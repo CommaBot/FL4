@@ -815,6 +815,170 @@ theorem rich_sq (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.
       · rw [vTV]; exact hb
 
 
+/-! ## `sr`: the scheduler relation with the SC relation -/
+
+theorem richK_ntfn {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Notification}
+    (h : richKA KB IB 1 now mt sl p = some (.notification x)) :
+    w1KA KB IB 1 now mt sl p = some (.notification x) := by
+  unfold richKA w1vKA at h
+  split_ifs at h <;> first | exact h | (cases h)
+
+theorem richTh_cases {p : U64} {k : ObjKindA} (h : richThA KB IB 1 p = some k) :
+    p = bwv TVn ∨ p = bwv VRn ∨ p = bwv VBn ∨ w1vThA KB IB 1 p = some k := by
+  unfold richThA at h
+  split_ifs at h with e1 e2
+  · exact Or.inl e1
+  · rcases e2 with e | e
+    · exact Or.inr (Or.inl e)
+    · exact Or.inr (Or.inr (Or.inl e))
+  · exact Or.inr (Or.inr (Or.inr h))
+
+theorem richMA_aff_tv : (richMA IB 1).tcbAffinity (specPtr (bwv TVn)) = some 0 := by
+  unfold richMA; dsimp only; rw [if_pos rfl]
+
+theorem richMA_aff_old {p : Fl4SpecA64.ObjRef} (h : p ≠ specPtr (bwv TVn)) :
+    (richMA IB 1).tcbAffinity p = (w1MA IB 1).tcbAffinity p := by
+  unfold richMA; dsimp only; rw [if_neg h]
+
+theorem w1_ne_tv {t : U64} (ht : t ∈ (w1H KB IB 1).tcbs) : specPtr t ≠ specPtr (bwv TVn) := fun e => by
+  have h := w1_tcb_end ht
+  rw [specPtr_inj e, vTV] at h
+  omega
+
+/-- An SC word (offset `< 512`, as an address) of a `w1` SC is `w1`'s. -/
+theorem s_scA {c a : U64} (hc : c ∈ (w1H KB IB 1).scs) (h1 : c.val ≤ a.val) (h2 : a.val < c.val + 512) :
+    bL.mem SR a = bL.mem S1 a := by
+  have hr : c.val + 512 ≤ RRn ∨ c.val = SCb := by
+    rcases w1H_scs lay1 hc with ⟨hb, -⟩ | ⟨e, -⟩
+    · obtain ⟨j, hj, rfl⟩ := bootC_of layA hb
+      left
+      rw [idleSA_val' layA hj]
+      have := ibv
+      omega
+    · exact Or.inr e
+  refine richMem_old (by norm_num) ?_
+  rcases hr with h | h
+  · exact Or.inl (by omega)
+  · exact Or.inr ⟨by omega, by omega, by omega, by omega, by omega⟩
+
+theorem rich_sr (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
+    (hth : ∀ t, (richZA KB IB 1).th t = some .tcb ↔ t ∈ (richZA KB IB 1).T)
+    (hpl : PlaceA (richZA KB IB 1).th (LawfulStore.ksb (st := bst) SR)) :
+    SchedSRA bst (richZA KB IB 1) (richMA IB 1) (w1SchedScCoreA IB) SR σR := by
+  getJ1
+  have R := J1.sr
+  have hcov := J1.scCov
+  have hcpu : LawfulStore.cpu (st := bst) SR = LawfulStore.cpu (st := bst) S1 := rfl
+  have hksb : LawfulStore.ksb (st := bst) SR = LawfulStore.ksb (st := bst) S1 := rfl
+  have hk : (LawfulStore.ksb (st := bst) S1).val = KBn := kbv
+  have hkw : ∀ K : U64, K.val < 4096 →
+      bL.mem SR (wa (LawfulStore.ksb (st := bst) S1) K) = bL.mem S1 (wa (LawfulStore.ksb (st := bst) S1) K) := by
+    intro K hK
+    apply s_mem_ks
+    have : (wa (LawfulStore.ksb (st := bst) S1) K).val = (LawfulStore.ksb (st := bst) S1).val + K.val := by
+      rw [wa_valP]
+      rw [hk]; omega
+    rw [this, hk]
+    omega
+  have hn0 : ∀ o : U64, o.val < 4288 →
+      bL.mem SR (LawfulStore.nodeAt (st := bst) SR (LawfulStore.cpu (st := bst) SR) o) =
+        bL.mem S1 (LawfulStore.nodeAt (st := bst) S1 (LawfulStore.cpu (st := bst) S1) o) := fun o ho => s_nodeA ho
+  have hc128 : ∀ c ∈ (w1ZA KB IB 1).Cs, c.val < 128 := fun c hc => by
+    have : c.val < 1 := hc
+    omega
+  have hrk : (σR).readyQueues = (w1SUA KB IB 1 now mt sl uw).readyQueues := rfl
+  have hq : ∀ d p, (σR).readyQueues d p = [] := fun _ _ => rfl
+  have hrl : (σR).releaseQueue = [] := rfl
+  have hsck : ∀ c ∈ (w1H KB IB 1).scs, (σR).kheap (scNameA (w1MA IB 1) c) =
+      (w1SUA KB IB 1 now mt sl uw).kheap (scNameA (w1MA IB 1) c) := fun c hc => richK_scName hc
+  have wsc : ∀ {t : U64}, t ∈ (w1H KB IB 1).tcbs → bL.mem SR (scA t) = bL.mem S1 (scA t) := fun ht =>
+    s_tcbW ht (K := 3464#u64) (by decide) (by decide)
+  have wst := fun {t : U64} (ht : t ∈ (w1H KB IB 1).tcbs) => s_tcbW ht (K := 3328#u64) (by decide) (by decide)
+  have tvsc : bL.mem SR (scA (bwv TVn)) = 0#u64 :=
+    tv_zero (K := 3464#u64) (by decide) (by decide) (by decide) (by decide) (by decide)
+  have tvdom : bL.mem SR (domA (bwv TVn)) = 0#u64 :=
+    tv_zero (K := 3432#u64) (by decide) (by decide) (by decide) (by decide) (by decide)
+  have tvaff : bL.mem SR (affA (bwv TVn)) = 0#u64 :=
+    tv_zero (K := 3520#u64) (by decide) (by decide) (by decide) (by decide) (by decide)
+  have tvprio : bL.mem SR (prioA (bwv TVn)) = 255#u64 := by
+    rw [prioA_eq', tvMemW (by decide)]; rfl
+  have sch : SchedRelNoStA (L := bL) (richZA KB IB 1).T (richZA KB IB 1).C (richZA KB IB 1).Cs
+      (richZA KB IB 1).curOf (richZA KB IB 1).curScOf SR σR (richMA IB 1) := by
+    have h := R.sch
+    refine
+      { core := h.core
+        cpuCs := h.cpuCs
+        curOfW := fun c hc => ?_
+        curScOfW := fun c hc => ?_
+        cur := h.cur
+        csc := h.csc
+        idle := ?_
+        idleOf := fun c hc => ?_
+        idleScOf := fun c hc => ?_
+        act := ?_
+        time := ?_
+        aff := fun t ht => ?_
+        affT := fun p c hp => ?_
+        tcb := fun t ht => ?_
+        sc := fun c hc => ?_
+        scOff := fun c hc => h.scOff c (rich_C.1 hc) }
+    · rw [s_node (hc128 c hc) (by simp [layout.node.CUR_THREAD])]; exact h.curOfW c hc
+    · rw [s_node (hc128 c hc) (by simp [layout.node.CUR_SC])]; exact h.curScOfW c hc
+    · have e := hn0 layout.node.IDLE_THREAD (by simp [layout.node.IDLE_THREAD])
+      have := h.idle
+      unfold LawfulStore.idleW at this ⊢
+      rw [e]; exact this
+    · rw [s_node (hc128 c hc) (by simp [layout.node.IDLE_THREAD])]; exact h.idleOf c hc
+    · rw [s_node (hc128 c hc) (by simp [layout.node.IDLE_SC])]; exact h.idleScOf c hc
+    · have hact : LawfulStore.actionW (st := bst) SR = LawfulStore.actionW (st := bst) S1 := by
+        unfold LawfulStore.actionW
+        exact s_nodeA (by simp [layout.node.SCHED_ACTION])
+      rw [hact]; exact h.act
+    · have e : bL.curTime SR = bL.curTime S1 :=
+        s_nodeA (o := layout.node.CUR_TIME) (by simp [layout.node.CUR_TIME])
+      rw [e]; exact h.time
+    · rcases rich_T.1 ht with ht | rfl
+      · rw [richMA_aff_old (w1_ne_tv ht)]
+        have e : bL.mem SR (affA t) = bL.mem S1 (affA t) := s_tcbW ht (K := 3520#u64) (by decide) (by decide)
+        rw [e]; exact h.aff t ht
+      · rw [richMA_aff_tv, tvaff]; rfl
+    · by_cases e : p = specPtr (bwv TVn)
+      · exact ⟨bwv TVn, rich_T.2 (Or.inr rfl), e.symm⟩
+      · rw [richMA_aff_old e] at hp
+        obtain ⟨t, ht, e2⟩ := h.affT p c hp
+        exact ⟨t, rich_T.2 (Or.inl ht), e2⟩
+    · rcases rich_T.1 ht with ht | rfl
+      · obtain ⟨x0, h0, e⟩ := h.tcb t ht
+        obtain ⟨x, hx, hxx⟩ := s_up ht h0
+        rcases hxx with rfl | ⟨rfl, rfl⟩ <;> exact ⟨_, hx, by rw [wsc ht]; exact e⟩
+      · refine ⟨tcbVmA, richK_tv, ?_⟩
+        show _ = optScA _ (bL.mem SR (scA (bwv TVn)))
+        rw [tvsc]
+        simp [optScA, tcbVmA, Fl4SpecA64.defaultTcb]
+    · have hc' := rich_C.1 hc
+      obtain ⟨y, n, e, f⟩ := h.sc c hc'
+      refine ⟨y, n, ?_, ?_⟩
+      · exact s_scUp hcov rfl e
+      · rw [s_scW hc' (K := 24#u64) (by decide)]; exact f
+  have scr : ScStateRelA bst (richZA KB IB 1).C (richMA IB 1) SR σR := by
+    refine ⟨fun c hc => ?_⟩
+    have hc' := rich_C.1 hc
+    obtain ⟨x, n, hkx, hx⟩ := R.scr.sc c hc'
+    refine ⟨x, n, ?_, hx.agree fun a ha hin => ?_⟩
+    · exact s_scUp hcov rfl hkx
+    · have ob : ScObjA c n a := hx.in_obj hin
+      have sz := (J1.scSize c hc' x n hkx).1
+      obtain ⟨z, hz⟩ := hc'
+      have hbz : (w1H KB IB 1).scBits c = z := by unfold Heap.scBits; rw [hz]
+      have hz8 : z ≤ 8 := by
+        rcases scLoc hc' with l | l <;> omega
+      have : 2 ^ (n + Fl4SpecA64.minSchedContextBits) ≤ 2 ^ 8 :=
+        Nat.pow_le_pow_right (by omega) (by omega)
+      unfold ScObjA at ob
+      exact (s_scA ⟨z, hz⟩ ob.1 (by omega))
+  sorry
+
 
 end g4s
 
