@@ -96,6 +96,111 @@ theorem rich_lkCap (P : BootLay1 kb ib nc) : CapInv bst LkCap (richOS kb ib nc) 
   · exact lk_triv _ (fun _ _ _ _ h => by simp [tvC] at h) (fun _ _ _ h => by simp [tvC] at h)
       (fun _ _ _ h => by simp [tvC] at h) (fun _ _ _ _ _ h => by simp [tvC] at h)
 
+/-! ## Words, pools and Stage-1 reachability -/
+
+theorem lk_tabH1 : wa (bwv (tabE H1n) &&& vspace.ADDR_MASK) layout.PPTR_BASE = bwv H1n := by
+  unfold vspace.ADDR_MASK layout.PPTR_BASE; rfl
+
+theorem lk_lv {p : U64} (hp : p ∈ w1Tb) : richLv p = w1Lv p := by
+  have h : p.val = VSb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b := hp
+  have n1 : p ≠ bwv KTb := fun e => by rw [e, vKT] at h; first | omega | norm_num at h
+  have n2 : p ≠ wa (bwv HWn) 4096#u64 := by
+    rw [waHW]; exact fun e => by rw [e, vH1] at h; first | omega | norm_num at h
+  have n3 : p ≠ bwv HWn := fun e => by rw [e, vHW] at h; first | omega | norm_num at h
+  unfold richLv
+  rw [Function.update_of_ne n3, Function.update_of_ne n2, Function.update_of_ne n1]
+
+/-- The window root's words: only `+4088` is nonzero. -/
+theorem lk_word_hw (hnc : nc ≤ 128) (o : U64) (ho : o.val < 4096) :
+    bL.mem SR (wa (bwv HWn) o) = if o.val = 4088 then bwv (tabE H1n) else 0#u64 := by
+  have hv : (wa (bwv HWn) o).val = HWn + o.val := by
+    rw [wa_val_lt' (by rw [vHW]; omega), vHW]
+  rw [richVs_eq (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (kb := kb) (ib := ib) hnc
+    (Or.inr (Or.inr ⟨by omega, by omega⟩))]
+  by_cases e : o.val = 4088
+  · rw [if_pos e, w1vM_wl (by omega)]
+  · rw [if_neg e, w1vM_zero (by omega) (by omega) (by omega) (by omega)]
+
+/-- The window's link page `H1n` is all zero. -/
+theorem lk_word_h1 (hnc : nc ≤ 128) (o : U64) (ho : o.val < 4096) :
+    bL.mem SR (wa (bwv H1n) o) = 0#u64 := by
+  have hv : (wa (bwv H1n) o).val = H1n + o.val := by
+    rw [wa_val_lt' (by rw [vH1]; omega), vH1]
+  rw [richVs_eq (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (kb := kb) (ib := ib) hnc
+    (Or.inr (Or.inr ⟨by omega, by omega⟩))]
+  exact w1vM_zero (by omega) (by omega) (by omega) (by omega)
+
+theorem rich_active_pool (P : BootLay1 kb ib nc) {pool : U64} (hp : pool ∈ PoolSet bst Set.univ SR) :
+    pool = bwv PLb := by
+  obtain ⟨_, o, h1, h2, h8, hm, hn⟩ := hp
+  change bL.mem SR (wa kb o) = pool at hm
+  have hk := P.w0.kbw
+  have hkb := P.kbR
+  have hv : (wa kb o).val = kb.val + o.val := wadd_val (by omega)
+  rw [rich_mem_lo (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (b := wa kb o) (by omega)] at hm
+  exact hm.symm.trans (w1_tab P _ ⟨o, h1, h2, h8, rfl⟩ (fun hz => hn (hm.symm.trans hz)))
+
+/-- The nonzero words of the active pool. -/
+theorem rich_active_word (P : BootLay1 kb ib nc) {pool o : U64} (hp : pool ∈ PoolSet bst Set.univ SR)
+    (ho : o.val < 4096) (hn : bL.mem SR (wa pool o) ≠ 0#u64) :
+    bL.mem SR (wa pool o) = bwv VSb ∨ bL.mem SR (wa pool o) = bwv (S2n + 1) ∨
+      bL.mem SR (wa pool o) = bwv (HWn + 2) := by
+  have hnc := P.w0.nc128
+  rw [rich_active_pool (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hp] at hn ⊢
+  rw [rich_pool_word (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P o ho] at hn ⊢
+  by_cases e16 : o.val = 16
+  · rw [if_pos e16]; exact Or.inr (Or.inl rfl)
+  by_cases e24 : o.val = 24
+  · rw [if_neg e16, if_pos e24]; exact Or.inr (Or.inr rfl)
+  by_cases e8 : o.val = 8
+  · rw [if_neg e16, if_neg e24, if_pos e8]; exact Or.inl rfl
+  · rw [if_neg e16, if_neg e24, if_neg e8] at hn; exact (hn rfl).elim
+
+/-- **Stage-1 reachability at `w1r`** stays in the old tables and the window's two pages. -/
+theorem rich_vsReach (P : BootLay1 kb ib nc) {p : U64}
+    (h : VsReach bst (PoolSet bst Set.univ SR) ∅ richLv SR p) :
+    p ∈ w1Tb ∨ p = bwv HWn ∨ p = bwv H1n := by
+  have hnc := P.w0.nc128
+  induction h with
+  | hr hp => exact (Set.notMem_empty _ hp).elim
+  | root0 hp ho _ hn h0 =>
+    rcases rich_active_word (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hp ho hn with e | e | e
+    · rw [e]; exact Or.inl (Or.inl vVS)
+    · rw [e, rich_untag_s2.2] at h0; exact absurd h0 (by decide)
+    · rw [e, rich_untag_hw.2] at h0; exact absurd h0 (by decide)
+  | @root2 pool off hp ho _ h2 =>
+    have hn : bL.mem SR (wa pool off) ≠ 0#u64 := by
+      intro e; rw [e] at h2; exact (show (0#u64 &&& 3#u64 : U64) ≠ 2#u64 by decide) h2
+    rcases rich_active_word (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hp ho hn with e | e | e
+    · rw [e] at h2; exact absurd h2 (by decide)
+    · rw [e, rich_untag_s2.2] at h2; exact absurd h2 (by decide)
+    · rw [e, rich_untag_hw.1]; exact Or.inr (Or.inl rfl)
+  | @step p o _ hl ho _ h3 ih =>
+    rcases ih with hp | rfl | rfl
+    · have hpw : p ∈ w1Pt := by
+        have h' : p.val = VSb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b := hp
+        show p.val = VSb ∨ p.val = PLb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b
+        omega
+      have hpl : p.val ≠ PLb := by
+        have h' : p.val = VSb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b := hp
+        omega
+      have ew := rich_mem_old (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (kb := kb) (ib := ib)
+        hnc hpw hpl (o := o) ho
+      rw [ew] at h3 ⊢
+      rw [lk_lv hp] at hl
+      have he := w1_edge (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (Lv := w1Lv)
+        (fun _ h => rfl) hp hl ho h3
+      rcases he with ⟨e, -⟩ | ⟨e, -⟩ | ⟨e, -⟩ <;> rw [e]
+      · exact Or.inl (Or.inr (Or.inl vL1))
+      · exact Or.inl (Or.inr (Or.inr (Or.inl vL2)))
+      · exact Or.inl (Or.inr (Or.inr (Or.inr vL3)))
+    · rw [lk_word_hw (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc o ho] at h3 ⊢
+      by_cases e : o.val = 4088
+      · rw [if_pos e, lk_tabH1]; exact Or.inr (Or.inr rfl)
+      · rw [if_neg e] at h3; exact (and3z h3).elim
+    · rw [lk_word_h1 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc o ho] at h3
+      exact (and3z h3).elim
+
 end r2lk
 
 end
