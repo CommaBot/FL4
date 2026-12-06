@@ -231,6 +231,228 @@ theorem decMakePool_invA {ar : machine.Arch A} (s : S) (a : A) (length buf slot 
         exact ⟨a0, a1, ptr, fi0, i', b', dst, hx0, hx1, hlen2, ha0, ha1, hcu, hnc, hiOk, hi, hz hi, hbaseOk, hbv,
           hlt, hcd⟩
 
+/-! ## The producer -/
+
+/-- A CNode cap reached by the walk from the root `c0` is valid: the root's validity and the slots' (`SlotsValidA`). -/
+theorem cnRefA_valid {th : TypedHeapA} {mem : U64 → U64} {c0 : capability.Cap} {p : U64}
+    (hV : ∀ (pp : U64) (idx : List Bool), th pp = some (.cnode idx.length) →
+      CapValidA th (capAtA mem (cslotAddrA (specPtr pp, idx))))
+    (h0 : CapValidA th c0) (h : CnRefA th mem c0 p) :
+    ∃ r gs g, (c0 = .CNode p r gs g ∨ ∃ pp idx, (th pp = some (.cnode idx.length)) ∧
+        capAtA mem (cslotAddrA (specPtr pp, idx)) = .CNode p r gs g) ∧ th p = some (.cnode r.val) ∧ r.val ≠ 0 := by
+  obtain ⟨r, gs, g, hr⟩ := h
+  refine ⟨r, gs, g, ?_, ?_⟩
+  · rcases hr with ⟨pp, r', idx, hth, hlen, hc⟩ | hr
+    · exact Or.inr ⟨pp, idx, by rw [hlen]; exact hth, hc⟩
+    · exact Or.inl hr.symm
+  · rcases hr with ⟨pp, r', idx, hth, hlen, hc⟩ | hr
+    · have := hV pp idx (by rw [hlen]; exact hth)
+      rw [hc] at this
+      exact this
+    · subst hr; exact h0
+
+set_option maxHeartbeats 8000000 in
+/-- **`ARMASIDControlMakePool`** (module docstring). -/
+theorem JSyscallA.asidMakePool_runA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64}
+    {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {s : S} {a : A} {σ : State Unit} {m : McState}
+    {Clock : A → Fl4SpecA64.MachineState → Prop} (hPl : ArchPlat ar)
+    {info : msginfo.MessageInfo} {buf slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {mi : MessageInfo}
+    {sl : CslotPtr} {c : Fl4SpecA64.Cap} {excaps : List (Fl4SpecA64.Cap × CslotPtr)} {buffer : Option ObjRef}
+    {argsU : List U64}
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa))
+      s a σ m)
+    (Q : SiteA st Z OS s σ info buf slot extra mi sl c excaps buffer argsU)
+    (hlab : info.label = fl4_abi.label.ARMASIDControlMakePool)
+    (hnN : n ≤ Fl4SpecA64.fl4A64Platform.numNodes) (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1)
+    (hCs : ∀ k ∈ Z.Cs, k.val < Fl4SpecA64.fl4A64Platform.numNodes)
+    (hn : hPl.ipa.val = fl4A64Platform.s2IpaBits) (hcteC : capA st s slot = .AsidControl)
+    {block call cd fp : Bool} {s' : S} {a' : A}
+    (hdec : syscall.decode_invocation st ar s a info.label (msgLenA info buf) slot (capA st s slot) block call cd fp
+      buf extra = ok (core.result.Result.Ok (), s', a')) :
+    ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
+      (msgLenA info buf) slot block call cd fp buf extra Out := by
+  rw [hcteC, hlab] at hdec
+  obtain ⟨a0, a1, frame, fi, i, base, dst, hx0, hx1, hlen2, ha0, ha1, hcu, hnc, hiOk, hi, hfree, hbaseOk, hbase,
+    hlt, hcd⟩ := decMakePool_invA s a _ buf slot block call cd fp extra hdec
+  have hP := J.j.1.place
+  -- the two extra caps
+  have hlen : 2 ≤ excaps.length := by
+    by_contra h
+    exact hx1 (Q.F.extra.2.2 1 (by omega) (by omega))
+  obtain ⟨y0, y1, rest, hexc⟩ : ∃ y0 y1 rest, excaps = y0 :: y1 :: rest := by
+    match excaps, hlen with
+    | y0 :: y1 :: rest, _ => exact ⟨y0, y1, rest, rfl⟩
+  obtain ⟨ps0, hth0, hsp0, haddr0, hrel0⟩ := Q.F.extra.2.1 0 (by simp [hexc])
+  obtain ⟨ps1, hth1, hsp1, haddr1, hrel1⟩ := Q.F.extra.2.1 1 (by simp [hexc])
+  simp only [hexc, List.getElem_cons_zero, List.getElem_cons_succ] at hth0 hsp0 haddr0 hrel0 hth1 hsp1 haddr1 hrel1
+  have hAp : AbsSlotA Z.th y0.2 := ⟨ps0, hsp0, Or.inl hth0⟩
+  have hAr : AbsSlotA Z.th y1.2 := ⟨ps1, hsp1, Or.inl hth1⟩
+  have hpa : cslotAddrA y0.2 = exAtA extra 0 := haddr0.symm
+  have hcp : capA st s (cslotAddrA y0.2) = .Untyped frame 12#u64 fi false := by rw [hpa]; exact hcu
+  have he0 : y0.1 = .untypedCap false (specPtr frame) (12#u64 : U64).val fi.val := by
+    have h := hrel0.2
+    rw [capAtA_eq (st := st), hcu] at h
+    exact h.symm
+  -- the parent has no children
+  have hpO : cslotAddrA y0.2 ∈ OS := J.j5.2.1 _ (hAp.isSlot hP)
+  have hncRel := noChildren_of_adjA hP J.sys.ent.os (J.j.1.cdt.tree.grow J.j5.2.1 (fun x hx hn => J.j5.2.2 x hx hn))
+    J.j.1.cdt hAp hpO hcp (J.sys.sysl.sys.stz.1.2.1 _ hpO (by rw [hcp]; rfl))
+  have hnc' : cdt.ensure_no_children st s (cslotAddrA y0.2) = ok (core.result.Result.Ok ()) := by rw [hpa]; exact hnc
+  have hhasC : ¬ ∃ x, σ.cdt x = some y0.2 := by
+    intro hh
+    unfold NoChildrenRelA at hncRel
+    rw [if_pos hh] at hncRel
+    cases okinj (hncRel.symm.trans hnc')
+  -- the destination
+  have hcr1 : CapRelA (capA st s (exAtA extra 1)) y1.1 := by
+    have h := hrel1; rwa [capAtA_eq (st := st)] at h
+  have hx1O : exAtA extra 1 ∈ OS := Q.hext _ (by
+    have : exAtA extra 1 ∈ extra.val := by
+      unfold exAtA
+      have h : 1 < extra.val.length := by rw [extra.property]; decide
+      rw [List.getD_eq_getElem _ _ h]; exact List.getElem_mem h
+    exact this) hx1
+  have hlr := lookup_slot_for_cnode_op_refinesA Z.th s σ J.j.1.st J.j.1.cv false (capA st s (exAtA extra 1)) y1.1 hcr1
+    (J.j.1.cv _ (by rw [haddr1]; exact hAr.isSlot hP)) a0 a1
+  obtain ⟨rl, hrl, e_l, he_l, hrel_l⟩ := spec_ex_fd hlr
+  have erl : rl = .Ok dst := okinj (hrl.symm.trans hlt)
+  subst erl
+  cases e_l with
+  | error _ => exact hrel_l.elim
+  | ok dest =>
+    obtain ⟨hdstEq, pCn, hpCn1, hpCnTh, hRef⟩ := hrel_l
+    subst hdstEq
+    have he_l' : (Fl4SpecA64.lookupTargetSlot (Z := Unit) y1.1 (Fl4SpecA64.toBl a0.bv) (Fl4SpecA64.unat a1.bv)).run σ =
+        ({(.ok dest, σ)}, False) := he_l
+    have hAd : AbsSlotA Z.th dest := ⟨pCn, hpCn1, Or.inl hpCnTh⟩
+    have hCp : ∃ pp, y0.2.1 = specPtr pp ∧ Z.th pp = some (.cnode y0.2.2.length) := ⟨ps0, hsp0, hth0⟩
+    have hCd : ∃ pd, dest.1 = specPtr pd ∧ Z.th pd = some (.cnode dest.2.length) := ⟨pCn, hpCn1, hpCnTh⟩
+    -- the destination's CNode cap
+    obtain ⟨r, gs, g, hwhere, hthr, hr0⟩ := cnRefA_valid
+      (fun pp idx h => J.j.1.cv _ (AbsSlotA.isSlot hP ⟨pp, rfl, Or.inl h⟩))
+      (J.j.1.cv _ (by rw [haddr1]; exact hAr.isSlot hP)) hRef
+    have hdr : dest.2.length ≠ 0 := by
+      intro h0
+      have h2 := Option.some.inj (hpCnTh.symm.trans hthr)
+      have h3 : dest.2.length = r.val := by injection h2
+      exact hr0 (h3 ▸ h0)
+    have hdc : ∃ y ∈ OS, ∃ q r gs g : U64, capA st s y = .CNode q r gs g ∧ dest.1 = specPtr q := by
+      rcases hwhere with h | ⟨pp, idx, hth, hc⟩
+      · exact ⟨exAtA extra 1, hx1O, pCn, r, gs, g, h, hpCn1⟩
+      · exact ⟨cslotAddrA (specPtr pp, idx), J.j5.2.1 _ (AbsSlotA.isSlot hP ⟨pp, rfl, Or.inl hth⟩), pCn, r, gs, g,
+          hc, hpCn1⟩
+    -- the destination is empty
+    obtain ⟨ad, hadRel, hgd⟩ := J.j.1.st.slot_capA hpCn1 hpCnTh
+    have hee := ensureEmpty_runA dest σ hgd
+    have hadn : ad = .nullCap := by
+      have h := hadRel.2
+      change CapEqA (capA st s _) ad at h
+      rw [hcd] at h
+      exact h.symm
+    simp only [hadn, ↓reduceIte] at hee
+    -- the ASID pool index
+    have hiFree := asidTable_free_of_loop0A J.j.1.vs hi hfree
+    have hbaseSpec := (asid_high_low_of_shl9A hi hbase).2.2
+    have hD := makePool_decOkA (cte := sl) (arest := []) (a0 := a0) (a1 := a1) (e0 := y0) (e1 := y1) (erest := rest)
+      he0 hhasC he_l' hee hiFree hbaseSpec
+    -- the pin
+    have hpin : DecPinA call Z.th σ slot (.invokeArchObject (.spec (.invokeASIDControl
+        (.makePool (specPtr frame) dest y0.2 (asidOfA base))))) := by
+      have hc : c = .archObjectCap .asidControlCap := Q.F.absA hcteC (fun _ _ _ e => by cases e)
+      have h2 : 2 ≤ argsU.length := by
+        have := Q.F.len
+        have : (2#u64 : U64).val ≤ (msgLenA info buf).val := by scalar_tac
+        have : (2#u64 : U64).val = 2 := rfl
+        omega
+      obtain ⟨u0, u1, urest, hargs⟩ : ∃ u0 u1 urest, argsU = u0 :: u1 :: urest := by
+        match argsU, h2 with
+        | u0 :: u1 :: urest, _ => exact ⟨u0, u1, urest, rfl⟩
+      have e0 : u0 = a0 := okinj ((Q.F.args 0#u64 u0 (by simp [hargs])).symm.trans ha0)
+      have e1 : u1 = a1 := okinj ((Q.F.args 1#u64 u1 (by simp [hargs])).symm.trans ha1)
+      subst e0 e1
+      have hl : fl4LabelOf mi.miLabel = fl4LabelOf fl4_abi.label.ARMASIDControlMakePool.bv := by
+        rw [Q.F.lab, hlab]
+      refine DecPinA.of_archA Q.F.pin hc hl fun cptr => ?_
+      rw [hexc, hargs]
+      have e := dec_asidCtrlA call fl4_abi.label.ARMASIDControlMakePool (List.map UScalar.bv (u0 :: u1 :: urest)) cptr
+        sl (y0 :: y1 :: rest) σ
+      rw [e]
+      exact hD.1
+    refine JSyscallA.asidMakePool_scopeA J Q hlab hnN h1 hCs hn hcteC y0.2 dest frame fi i base hAp hAd hdc hCp hCd hdr
+      block call cd fp hx0 hx1 hlen2 a0 a1 ha0 ha1 hpa hcp hnc' hiOk hi hfree hbaseOk hbase hlt hcd hpin
+
+end
+
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {Clock : A → Fl4SpecA64.MachineState → Prop}
+variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+  {n : Nat} {ar : machine.Arch A} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+variable (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+  (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+  (hfm : A64FrameMasks st s) (hIP : IrqPlatA st ar) (rep : Bool) {pending : SMonad Unit Unit} (call : Fl4SpecA64.Syscall)
+  (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall)
+variable (hFault : ∀ calling blocking donate,
+      DispatchInvokeAtA (L.mem s (regWA (L.curW s) layout.reg.CAP)) (L.mem s (regWA (L.curW s) layout.reg.REPLY))
+        (L.mem s (regWA (L.curW s) layout.reg.NBSEND_RECV_DEST)) call calling blocking donate false
+        (L.mem s (regWA (L.curW s) layout.reg.CAP)) →
+      blocking = true → ∀ (f : error.Fault) (f' : Fl4SpecA64.Fault), CapFaultCorrA f f' →
+      faults.handle_fault st ar s a (L.curW s) f ⦃ r => ∃ τ, ((), τ) ∈ (handleFault (Z := Unit) σ.curThread f' σ).1 ∧
+        A64RelS3 st AR ar hPl.ipa n Z.Cs r.1 r.2 τ m ⦄)
+  (hErr : ∀ calling blocking donate,
+      DispatchInvokeAtA (L.mem s (regWA (L.curW s) layout.reg.CAP)) (L.mem s (regWA (L.curW s) layout.reg.REPLY))
+        (L.mem s (regWA (L.curW s) layout.reg.NBSEND_RECV_DEST)) call calling blocking donate false
+        (L.mem s (regWA (L.curW s) layout.reg.CAP)) →
+      ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Resolved)
+        (e : Aeneas.Std.Array obj.Slot 3#usize) (x : error.Exc) (s' : S) (a' : A),
+      msg.msg_info st s (L.curW s) = ok info → msg.lookup_ipc_buffer st s false (L.curW s) = ok buf →
+      cspace.lookup_slot st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.CAP)) = ok (.Ok r1) →
+      ipc.lookup_extra_caps st s (L.curW s) buf info = ok (.Ok e) →
+      syscall.decode_invocation st ar s a info.label (msgLenA info buf) r1.slot (capA st s r1.slot) blocking
+        calling donate false buf e = ok (.Err x, s', a') → x ≠ error.Exc.Preempted →
+      (match x with
+        | .Sys e2 => if calling then (do let s2 ← syscall.reply_error st s' (L.curW s) e2
+                                         ok (core.result.Result.Ok (), s2, a'))
+                     else ok (core.result.Result.Ok (), s', a')
+        | _ => ok (core.result.Result.Ok (), s', a') : Result (core.result.Result Unit error.Exc × S × A))
+      ⦃ r => r.1 = .Ok () ∧ ∃ τ,
+        (.ok (), τ) ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
+          (Fl4SpecA64.toBl (L.mem s (regWA (L.curW s) layout.reg.CAP)).bv)).run σ).1 ∧ A64RelS3 st AR ar hPl.ipa n Z.Cs r.2.1 r.2.2 τ m ⦄)
+  (XP : ExitPlatA st ar Z) (HEnv : HPreEnvA st AR ar hPl n Z.Cs m Clock pending s a call)
+  (hCnt : Sched.CounterStepA σ)
+include hA hM hPl J hCnt hfm hIP hc hFault hErr XP HEnv
+
+set_option maxHeartbeats 1000000
+
+/-- **`ARMASIDControlMakePool` end to end** (module docstring). -/
+theorem JSyscallA.asidMakePoolBodyA [PlainStore st]
+    (hnN : n ≤ Fl4SpecA64.fl4A64Platform.numNodes) (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1)
+    (hCs : ∀ k ∈ Z.Cs, k.val < Fl4SpecA64.fl4A64Platform.numNodes)
+    (hn : hPl.ipa.val = fl4A64Platform.s2IpaBits)
+    -- this body's case
+    (hSel : ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Resolved) (e : Aeneas.Std.Array obj.Slot 3#usize)
+        (mi : Fl4SpecA64.MessageInfo) (sl : Fl4SpecA64.CslotPtr) (c : Fl4SpecA64.Cap)
+        (excaps : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)) (buffer : Option Fl4SpecA64.ObjRef) (argsU : List U64),
+      msg.msg_info st s (L.curW s) = ok info → msg.lookup_ipc_buffer st s false (L.curW s) = ok buf →
+      cspace.lookup_slot st s (L.curW s) (L.mem s (regWA (L.curW s) layout.reg.CAP)) = ok (.Ok r1) →
+      ipc.lookup_extra_caps st s (L.curW s) buf info = ok (.Ok e) →
+      SiteA st Z OS s σ info buf r1.slot e mi sl c excaps buffer argsU →
+      info.label = fl4_abi.label.ARMASIDControlMakePool ∧ capA st s r1.slot = .AsidControl) :
+    syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
+      StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
+        (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call)) σ r ⦄ :=
+  J.sendBodyRunA (hCnt := hCnt) hA hM hPl hfm hIP rep call hc hFault hErr XP HEnv
+    (fun calling blocking donate _ info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q r0 s0 a0 hdec => by
+      obtain ⟨hlab, hcap⟩ := hSel info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q
+      refine ⟨fun x hx => ?_, fun hr => ?_⟩
+      · have h := hdec
+        rw [hcap, decodeCtl_programA, hlab, hx] at h
+        exact asidControl_npA (st := st) ar s a _ _ _ _ _ _ x _ h
+      · rw [hr] at hdec
+        exact J.asidMakePool_runA (Clock := Clock) hPl Q hlab hnN h1 hCs hn hcap hdec)
+
 end
 
 end
