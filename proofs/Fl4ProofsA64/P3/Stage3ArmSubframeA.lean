@@ -152,6 +152,25 @@ theorem JStage3A.subframesA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (symL s2 hs2) (sysl s2 hs2) hjx hSI j5 (j7 s2 σ2 G2 hs2 hjx)
 
 
+/-- **A large RAM frame cap of an `OS` slot is 2 MiB aligned and canonical** (`FrAt.al` of the `J7` frame-object
+record; the cap decoder's `EncWf`). -/
+theorem JStage3A.largeFrAlCanA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
+    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {nA : U64} {s : S} {a : A}
+    {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    {y : U64} (hy : y ∈ OS) {fp rt asid va : U64} {mp e : Bool}
+    (hc : capAtA (L.mem s) y = .Frame fp .Large rt false mp e asid va) :
+    fp.val % 2 ^ 21 = 0 ∧ CapRt.Canonical fp := by
+  obtain ⟨Pt, Ub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits7, KLv, W⟩ := J7A.unp J.j7
+  have hc' : capA st s y = .Frame fp .Large rt false mp e asid va := hc
+  have hH : FrAt H fp 21#u64 := W.cc.fo y hy fp .Large rt mp e asid va hc' 21#u64 rfl
+  have hal := hH.al J.sys.ent.heap
+  have hw : CapRt.EncWf (capAtA (L.mem s) y) := CapRt.decodeF_encWf _ _
+  rw [hc] at hw
+  refine ⟨by simpa using hal, ?_⟩
+  cases e <;> exact hw.1
+
 set_option maxHeartbeats 8000000 in
 /-- **`JStage3A` across the `DeriveSubframe` arm's body**: the caller's restart, then `subframesA` at the restarted
 state; the 2 MiB alignment and canonicality of the source frame are derived (`FrAt.al`, `decodeF_encWf`). -/
@@ -180,6 +199,8 @@ theorem JStage3A.deriveSubframeA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
       J7A st (J7R2A st ar nA) { Z with G := G2 } H OS s2 σ2 m) :
     ∃ (x : Fl4SpecA64.Tcb) (s2 : S) (σ2 : Fl4SpecA64.State Unit) (G2 : MdbGhostA), σ.kheap σ.curThread = some (.tcb x) ∧
       sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
+      Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ =
+        ({((), stUpdA σ σ.curThread x .restart)}, False) ∧
       vspace.insert_subframes st (L.wr s (stA (L.curW s)) sched.TS_RESTART) (cslotAddrA ss) dest first
         (wa fp offset) count vm = ok s2 ∧
       ((), σ2) ∈ (Fl4Spec.NonDet.mapMx (fun d : Nat × Fl4SpecA64.CslotPtr =>
@@ -193,16 +214,8 @@ theorem JStage3A.deriveSubframeA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
       Sched.BodyKeepA (stUpdA σ σ.curThread x .restart) σ2 := by
   -- the source frame's alignment and canonicality
   have hsOS : cslotAddrA ss ∈ OS := RS.sub _ (hAs.isSlot J.j.1.place)
-  have hfp : fp.val % 2 ^ 21 = 0 ∧ CapRt.Canonical fp := by
-    obtain ⟨Pt, Ub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits7, KLv, W⟩ := J7A.unp J.j7
-    have hc' : capA st s (cslotAddrA ss) = .Frame fp .Large rt false mp e asid va := hsrc
-    have hH : FrAt H fp 21#u64 := W.cc.fo (cslotAddrA ss) hsOS fp .Large rt mp e asid va hc' 21#u64 rfl
-    have hal := hH.al J.sys.ent.heap
-    have hw : CapRt.EncWf (capAtA (L.mem s) (cslotAddrA ss)) := CapRt.decodeF_encWf _ _
-    rw [hsrc] at hw
-    refine ⟨by simpa using hal, ?_⟩
-    cases e <;> exact hw.1
-  obtain ⟨x, hk0, heq, -, J1, -, hOS1, -⟩ := J.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
+  have hfp := J.largeFrAlCanA hsOS hsrc
+  obtain ⟨x, hk0, heq, hset, J1, -, hOS1, -⟩ := J.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
     RS.sym RS.run hnvm RS.cur RS.vs RS.vc
   have hsrc1 : capAtA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)) (cslotAddrA ss) =
       .Frame fp .Large rt false mp e asid va := by
@@ -217,7 +230,7 @@ theorem JStage3A.deriveSubframeA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
     exact hall j hj
   obtain ⟨s2, σ2, G2, hs2, hm, hbk, J3⟩ := JStage3A.subframesA (J := J1) hAs hth hr hfp.2 hfp.1 hvm hoff hfc hcO hoff4
     hsrc1 hall1 symL sysl j7
-  exact ⟨x, s2, σ2, G2, hk0, heq, hs2, hm, J3, hbk⟩
+  exact ⟨x, s2, σ2, G2, hk0, heq, hset, hs2, hm, J3, hbk⟩
 
 end
 

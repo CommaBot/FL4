@@ -1877,7 +1877,7 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
 
-private theorem decode_frame_subframeA (ar : machine.Arch A) (length : U64) (slot : obj.Slot)
+theorem decode_frame_subframeA (ar : machine.Arch A) (length : U64) (slot : obj.Slot)
     (fp rt asid va : U64) (sz : capability.FrameSize) (dev mp e call : Bool) (buf : U64)
     (ex : Aeneas.Std.Array obj.Slot 3#usize) :
     vspace.decode_frame st ar s a fl4_abi.label.ARMPageDeriveSubframe length slot
