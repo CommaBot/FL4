@@ -121,9 +121,8 @@ theorem rich_uz : UtZeroA bst OSR SR := by
   · rw [vUT, show (0#u64 : U64).val = 0 from rfl] at h1
     rw [vUT, show (2 : Nat) ^ (20#u64 : U64).val = 1048576 from rfl] at h2
     have := P.kbR; have := P.ibR; have := P.w0.nc0; have := P.w0.nc128
-    show richFM nc (w1M kb ib nc r now mt sl uw) a = 0#u64
-    rw [richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega),
-      w1vFM_out (by omega)]
+    rw [memR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+      (by omega) (by omega) (by omega)]
     show w1M kb ib nc r now mt sl uw a = 0#u64
     unfold w1M bootM
     rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
@@ -189,11 +188,10 @@ theorem rich_utRV : UtRV bst HR OSR SR := by
 theorem rich_frameOK : FrameOK bst HR OSR SR := by
   intro y hy ptr size rights x1 x2 x3 x4 hc bits hb
   rcases (rich_fr P hy).fr _ _ _ _ _ _ _ _ hc with ⟨rfl, hF⟩ | ⟨rfl, rfl⟩
-  · rw [small_bits hb]
-    exact FrAt.ofObj (richH_of_w1 P (frPg_obj hF))
+  · exact FrAt.ofObj (by rw [small_bits hb]; exact richH_of_w1 P (frPg_obj hF))
   · have : bits = 21#u64 := (okinj hb).symm
     subst this
-    exact FrAt.ofObj (richH_new (by simp [newH, vFR]))
+    exact FrAt.ofObj (by rw [show (21#u64 : U64).val = 21 from rfl]; exact richH_new (by simp [newH, vFR]))
 
 /-- **`SysZ` at `w1r`.** -/
 theorem rich_sysZ : SysZ bst HR (bootCs nc) OSR SR :=
@@ -216,7 +214,7 @@ theorem rich_liveNamed (Cs : Set U64) : LiveNamed bst HR Cs OSR ib.val (ib.val +
       rw [if_neg (by omega), if_neg (by omega), if_pos rfl]
       have ep : ptrA tvC = bwv TVn := ptrA_of rfl
       refine ⟨RngKeyA.thread _, by rw [ep, vTV], by rw [ep, vTV]; simp only [HKind.bits, bw_two12]; omega,
-        by simp [kindA], rfl⟩
+        by unfold tvC; simp [kindA], rfl⟩
     all_goals exact (liveQ_other hq hl).elim
   · rcases w1H_pos P g with ⟨g, -⟩ | ⟨-, rfl⟩ | ⟨e, rfl⟩ | ⟨-, -, -, -, -, rfl⟩ | ⟨e, rfl⟩ | ⟨-, rfl⟩
     · rcases bootH_pos P.w0 g with ⟨-, rfl, -⟩ | ⟨c, hc, ⟨e, -⟩ | ⟨e, -⟩⟩
