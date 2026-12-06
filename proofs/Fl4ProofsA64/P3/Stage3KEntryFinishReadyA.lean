@@ -126,7 +126,12 @@ theorem JStage3A.finishCompleteA
   rintro ⟨s2, a2⟩ ⟨hw', σ2, hcr, J2, -, -, -, -, -, -, -, -⟩
   refine ⟨σ2, hcr, ?_⟩
   have Y := J2.yieldQueueA
-  exact ⟨⟨Y.sched.toSchedSRN, Y.sched.rd⟩, Y.states, Y.mcp, Y.links⟩
+  have N := Y.sched.toSchedSRN
+  exact { sched := { sch := N.sch, rest := N.rest, scr := N.scr, scp := N.scp, thT := N.thT, place := N.place,
+                     csN := N.csN, ksFit := N.ksFit, curT := N.curT, core := N.core, curOn := N.curOn, run := N.run,
+                     actOn := N.actOn, cscC := N.cscC, inv := N.inv, scCore := N.scCore, cscAll := N.cscAll,
+                     rd := Y.sched.rd }
+          states := Y.states, mcp := Y.mcp, links := Y.links }
 
 end
 
