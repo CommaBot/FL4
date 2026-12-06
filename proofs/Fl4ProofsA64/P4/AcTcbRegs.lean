@@ -91,7 +91,7 @@ theorem fl4CancelRun_piv {t : ObjRef} (hs : aag.objAbs t = aag.subject) : PIV aa
     obtain ⟨x2, hk2, e5⟩ := threadSet_mem h2
     subst e5
     exact ⟨Integrity.trans I1 (Integrity.of_ownedUpd _ t _ hs), P1.of_tcbPol hk2
-      ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inr rfl, Or.inl rfl, rfl⟩⟩
+      ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inr rfl, Or.inl rfl, Or.inl rfl⟩⟩
 
 /-! ### The register invocations -/
 
@@ -119,6 +119,37 @@ theorem fl4InvokeTcb_copyRegisters_pive (hmq : aag.mayEditReadyQueues) {dest src
   refine PIV.bind (PIV.when _ fun _ => PIV.mapMx (fun r => copyReg_piv hs hd guest r) _) fun _ => ?_
   refine PIV.bind (PIV.gets _) fun cur => PIV.bind (PIV.pure _) fun _ => ?_
   exact PIV.bind (PIV.when _ fun _ => rescheduleRequired_piv hmq) fun _ => PIV.pure _
+
+/-- `TCBWriteRegisters`. -/
+theorem fl4InvokeTcb_writeRegisters_pive (hmq : aag.mayEditReadyQueues) {dest : ObjRef}
+    (hd : aag.objAbs dest = aag.subject) (hRestart : PIV aag (fl4TcbRestart dest : SMonad Z Unit))
+    (rT : Bool) (values : List Word) (arch : ArchCopyRegisterSets) :
+    PIVE aag (fl4InvokeTcb (.writeRegisters dest rT values arch) : PMonad Z (List Data)) := by
+  simp only [fl4InvokeTcb]
+  refine PIVE.liftE ?_
+  refine PIV.bind (PIV.gets _) fun cur => PIV.bind (archGetSanitiseRegisterInfo_piv _) fun guest => ?_
+  refine PIV.bind (PIV.asUser hd) fun _ => PIV.bind (PIV.pure _) fun _ => ?_
+  refine PIV.bind (PIV.when _ fun _ => hRestart) fun _ => ?_
+  exact PIV.bind (PIV.when _ fun _ => rescheduleRequired_piv hmq) fun _ => PIV.pure _
+
+/-- `TCBReadRegisters`. `hSusp`: the c1 triple. -/
+theorem fl4InvokeTcb_readRegisters_pive {src : ObjRef} (hs : aag.objAbs src = aag.subject)
+    (hSusp : PIV aag (suspend src : SMonad Z Unit)) (sS : Bool) (n : Word) (arch : ArchCopyRegisterSets) :
+    PIVE aag (fl4InvokeTcb (.readRegisters src sS n arch) : PMonad Z (List Data)) := by
+  simp only [fl4InvokeTcb, invokeTcb]
+  refine PIVE.bind (PIVE.liftE (PIV.when _ fun _ => fl4CancelRun_piv hs)) fun _ => ?_
+  refine PIVE.liftE ?_
+  refine PIV.bind (PIV.when _ fun _ => hSusp) fun _ => PIV.bind (PIV.gets _) fun _ => PIV.bind (PIV.pure _) fun _ => ?_
+  exact PIV.asUser hs
+
+/-- `TCBSetTLSBase`. -/
+theorem fl4InvokeTcb_setTLSBase_pive (hmq : aag.mayEditReadyQueues) {tcb : ObjRef}
+    (ht : aag.objAbs tcb = aag.subject) (base : Word) :
+    PIVE aag (fl4InvokeTcb (.setTLSBase tcb base) : PMonad Z (List Data)) := by
+  simp only [fl4InvokeTcb, invokeTcb]
+  refine PIVE.liftE ?_
+  refine PIV.bind (archGetSanitiseRegisterInfo_piv _) fun _ => PIV.bind (PIV.asUser ht) fun _ => ?_
+  exact PIV.bind (PIV.gets _) fun _ => PIV.bind (PIV.when _ fun _ => rescheduleRequired_piv hmq) fun _ => PIV.pure _
 
 end
 

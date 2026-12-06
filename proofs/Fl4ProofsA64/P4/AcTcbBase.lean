@@ -53,7 +53,7 @@ theorem TcbPolEq.ipcBuffer (x : Tcb) (p : VSpaceRef) : TcbPolEq x { x with tcbIp
 /-- **The policy edges of the new TCB are among the old ones, or authorised additions** (`PasRefined.of_tcbPol`): the
 cap slots, domain kept; thread state, VCPU link, run VCPU and scheduling context kept or cleared (a state with no
 `tcbStToAuth` edge); the bound notification kept, cleared, or set to `n` with both its edges (`receive`, `reset`) already
-in the policy from the TCB's label. -/
+in the policy from the TCB's label; the domain kept, or changed to one whose label set contains the TCB's label (`domMap`). -/
 structure TcbPolSub (aag : PASA L) (t : ObjRef) (x x' : Tcb) : Prop where
   slots : tcbCnodeMap x' = tcbCnodeMap x
   state : x'.tcbState = x.tcbState ∨ tcbStToAuth x'.tcbState = ∅
@@ -63,10 +63,10 @@ structure TcbPolSub (aag : PASA L) (t : ObjRef) (x x' : Tcb) : Prop where
   vcpu : x'.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu ∨ x'.tcbArch.tcbVcpu = none
   run : x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu ∨ x'.tcbExt.tcbRunVcpu = none
   sc : x'.tcbSchedContext = x.tcbSchedContext ∨ x'.tcbSchedContext = none
-  dom : x'.tcbDomain = x.tcbDomain
+  dom : x'.tcbDomain = x.tcbDomain ∨ aag.objAbs t ∈ aag.domainAbs x'.tcbDomain
 
 theorem TcbPolEq.sub {aag : PASA L} {t : ObjRef} {x x' : Tcb} (h : TcbPolEq x x') : TcbPolSub aag t x x' :=
-  ⟨h.slots, Or.inl h.state, Or.inl h.bound, Or.inl h.vcpu, Or.inl h.run, Or.inl h.sc, h.dom⟩
+  ⟨h.slots, Or.inl h.state, Or.inl h.bound, Or.inl h.vcpu, Or.inl h.run, Or.inl h.sc, Or.inl h.dom⟩
 
 /-- **A TCB update that only removes policy edges (or adds authorised ones) keeps `PasRefined`.** -/
 theorem PasRefined.of_tcbPol {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef} {x x' : Tcb}
@@ -102,8 +102,9 @@ theorem PasRefined.of_tcbPol {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef
     · subst hqt
       simp only [updHeap, Function.update_self, Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
-      rw [he.dom]
-      exact hp.domMap _ _ hk
+      rcases he.dom with hd | hd
+      · rw [hd]; exact hp.domMap _ _ hk
+      · exact hd
     · exact hp.domMap p t' (by simpa [updHeap, Function.update_of_ne hqt] using h)
   · cases h with
     | caps ptr cap _ _ h1 h2 h3 => exact hp.objs _ _ _ (.caps ptr cap y a (by rwa [hcaps] at h1) h2 h3)

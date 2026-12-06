@@ -235,7 +235,7 @@ theorem bindNotification_step {σ : State Z} {tcb n : ObjRef} {y : Unit × State
   unfold setTcbObjRef at h1
   obtain ⟨x, hkx, rfl⟩ := threadSet_mem h1
   refine ⟨Integrity.trans I1 (Integrity.of_ownedUpd _ tcb _ hs), P1.of_tcbPol hkx ?_⟩
-  exact ⟨rfl, Or.inl rfl, Or.inr (Or.inr ⟨n, rfl, by rw [hs]; exact hr, by rw [hs]; exact hrs⟩), Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl⟩
+  exact ⟨rfl, Or.inl rfl, Or.inr (Or.inr ⟨n, rfl, by rw [hs]; exact hr, by rw [hs]; exact hrs⟩), Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl⟩
 
 /-- **`unbindNotification`**: no premise besides the TCB being the subject's. -/
 theorem unbindNotification_step {σ : State Z} {tcb : ObjRef} {y : Unit × State Z} (hp : PasRefined aag σ)
@@ -268,7 +268,7 @@ theorem unbindNotification_step {σ : State Z} {tcb : ObjRef} {y : Unit × State
     unfold setTcbObjRef at h2
     obtain ⟨x2, hkx, rfl⟩ := threadSet_mem h2
     refine ⟨Integrity.trans I1 (Integrity.of_ownedUpd _ tcb _ hs), P1.of_tcbPol hkx ?_⟩
-    exact ⟨rfl, Or.inl rfl, Or.inr (Or.inl rfl), Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl⟩
+    exact ⟨rfl, Or.inl rfl, Or.inr (Or.inl rfl), Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl⟩
 
 end
 
