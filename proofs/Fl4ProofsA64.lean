@@ -2409,6 +2409,12 @@ import Fl4ProofsA64.P3.Stage3T3ArmsVcpuRunA
 import Fl4ProofsA64.P3.Stage3VcpuExitA
 import Fl4ProofsA64.P3.Stage3VcpuExitChargeA
 import Fl4ProofsA64.P3.Stage3VcpuExitWireA
+import Fl4ProofsA64.P3.Stage3KEntryVmExitA
+import Fl4ProofsA64.P3.Stage3KEntryVmCheckA
+import Fl4ProofsA64.P3.Stage3KEntryVmFinishA
+import Fl4ProofsA64.P3.Stage3KEntryFinishVmA
+import Fl4ProofsA64.P3.Stage3KEntryTopVmA
+import Fl4ProofsA64.P3.Stage3KEntryTopsVmA
 import Fl4ProofsA64.P3.Stage3SignalVmA
 import Fl4ProofsA64.P3.Stage3TcbDebugLabelsA
 import Fl4ProofsA64.P3.Stage3TcbTimerRecA
