@@ -2498,6 +2498,7 @@ import Fl4ProofsA64.P3.A64WitRichG5A
 import Fl4ProofsA64.P3.A64WitRichG6A
 import Fl4ProofsA64.P3.A64WitRichG6EntA
 import Fl4ProofsA64.P3.A64WitRichG7A
+import Fl4ProofsA64.P3.A64WitRichG4SA
 import Fl4ProofsA64.P3.A64WitRichG1A
 import Fl4ProofsA64.P3.A64WitRichG2A
 import Fl4ProofsA64.P3.A64WitRichJHA

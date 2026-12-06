@@ -188,6 +188,8 @@ def tcbVmA : Fl4SpecA64.Tcb :=
     tcbState := .ext .runningVM
     tcbMcpriority := 255#8
     tcbPriority := 255#8
+    tcbArch := { (Fl4SpecA64.defaultTcb 0).tcbArch with
+      tcbContext := { (Fl4SpecA64.defaultTcb 0).tcbArch.tcbContext with userRegs := fun _ => 0 } }
     tcbExt := { (Fl4SpecA64.defaultTcb 0).tcbExt with tcbRunVcpu := some (specPtr (bwv VRn)) } }
 
 /-- **The root TCB bound to `vb`.** -/
