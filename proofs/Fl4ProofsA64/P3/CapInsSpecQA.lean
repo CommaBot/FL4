@@ -11,6 +11,7 @@ No named premise. New module.
 -/
 import Fl4ProofsA64.P3.Stage3CnInsA
 import Fl4ProofsA64.P3.Stage3ArmCnMoveA
+import Fl4ProofsA64.P3.IpcXferLoopA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
