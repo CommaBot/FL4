@@ -55,8 +55,8 @@ theorem newC_hv {k : Nat} {p : U64} {m : Bool} {a : U64} (h : newC k = .HighVSpa
   unfold newC at h
   split_ifs at h <;> first | (cases h; exact ⟨by omega, rfl⟩) | (cases h; done)
 
-theorem newC_frame {k : Nat} {ptr : U64} {size : capability.FrameSize} {rights : U64} {d : Bool} {x1 x2 x3 : Bool}
-    {x4 : U64} (h : newC k = .Frame ptr size rights d x1 x2 x3 x4) :
+theorem newC_frame {k : Nat} {ptr : U64} {size : capability.FrameSize} {rights : U64} {d : Bool} {x1 x2 : Bool}
+    {x3 x4 : U64} (h : newC k = .Frame ptr size rights d x1 x2 x3 x4) :
     ptr = bwv FRn ∧ size = .Large ∧ d = false := by
   unfold newC at h
   split_ifs at h <;> first | (cases h; exact ⟨rfl, rfl, rfl⟩) | (cases h; done)
@@ -79,7 +79,7 @@ theorem rich_frUb (P : BootLay1 kb ib nc) : FrUb bst richUb (richOS kb ib nc) SR
 
 /-- **`DevFrAl`** at `w1r`. -/
 theorem rich_devFrAl (P : BootLay1 kb ib nc) : DevFrAl bst (richOS kb ib nc) SR := by
-  refine rich_capInv P (w1_devFrAl P) ?_ (fun k _ _ _ _ _ _ _ h => by unfold vcC at h; split_ifs at h <;> cases h)
+  refine rich_capInv P (w1_devFrAl P) ?_ (fun k _ _ _ _ _ _ _ _ h => by unfold vcC at h; split_ifs at h <;> cases h)
     (fun _ _ _ _ _ _ _ h => by cases h) (fun _ _ _ _ _ _ _ h => by cases h)
   intro k hk p sz r m e a v h
   unfold newC at h
