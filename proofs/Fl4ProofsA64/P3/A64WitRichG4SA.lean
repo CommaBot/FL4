@@ -1069,7 +1069,7 @@ theorem rich_sr (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.
   have tv0 : ∀ x, (σR).kheap (specPtr (bwv TVn)) = some (.tcb x) → x = tcbVmA := fun x hx => by
     have e1 : richKA KB IB 1 now mt sl (specPtr (bwv TVn)) = some (.tcb x) := hx
     rw [richK_tv] at e1
-    exact (KernelObject.tcb.inj (Option.some.inj e1)).symm
+    exact (Fl4SpecA64.KernelObject.tcb.inj (Option.some.inj e1)).symm
   have tb : ∀ u x, u ≠ specPtr (bwv TVn) → (σR).kheap u = some (.tcb x) →
       ∃ x0, (w1SUA KB IB 1 now mt sl uw).kheap u = some (.tcb x0) ∧ (x = x0 ∨ (x = rootTcbBA ∧ x0 = rootTcbA)) := by
     intro u x hne hx
@@ -1084,8 +1084,8 @@ theorem rich_sr (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.
     refine
       { refills := fun p y k hy => I.refills p y k (scK' p y k hy)
         rr := fun p y k hy => I.rr p y k (scK' p y k hy)
-        ntfnIdle := fun p x hx => I.ntfnIdle p x (richK_ntfn (kb := KB) (ib := IB) (nc := 1) (now := now) (mt := mt) (sl := sl) hx)
-        ntfnIdleOf := fun p x hx => I.ntfnIdleOf p x (richK_ntfn (kb := KB) (ib := IB) (nc := 1) (now := now) (mt := mt) (sl := sl) hx)
+        ntfnIdle := fun p x hx => I.ntfnIdle p x (richK_ntfn hx)
+        ntfnIdleOf := fun p x hx => I.ntfnIdleOf p x (richK_ntfn hx)
         relSc := fun u hu => by rw [hrl] at hu; cases hu
         sorted := by rw [hrl]; exact List.Pairwise.nil
         back := fun u x p hx hs => ?_
