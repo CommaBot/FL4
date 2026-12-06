@@ -62,7 +62,7 @@ local notation "OSR" => richOS kb ib nc
 theorem rs_osR {i : Nat} (hi : i < 8192) : rs i ∈ OSR := Or.inl (slot_os hi)
 
 theorem capR_rs_old {i : Nat} (hi : i < 8192) (h : rcapOf nc i = capOf nc i) : capA bst SR (rs i) = capOf nc i := by
-  rw [rich_cap_rs P hi, h]
+  rw [rich_cap_rs_sl P hi, h]
 
 /-- Every `w1r` slot's cap, for frames. -/
 theorem rich_fr {y : U64} (hy : y ∈ OSR) : RichFr (capA bst SR y) := by
@@ -91,8 +91,8 @@ theorem rich_utRev : UtRev bst OSR SR := by
   have h128 := P.w0.nc128
   rw [revocable_eqA]
   have hb : ((bwv (3 * P48b) &&& RVB) != 0#u64) = true := by decide
-  rcases rich_ut P hu h with ⟨rfl, -⟩ | ⟨rfl, -⟩
-  · have hc := rich_cap_rs P (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (i := 52 + nc) (by omega)
+  rcases rich_ut_sl P hu h with ⟨rfl, -⟩ | ⟨rfl, -⟩
+  · have hc := rich_cap_rs_sl P (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (i := 52 + nc) (by omega)
     rw [rcapOf_lt (by omega), h] at hc
     obtain ⟨-, h0⟩ := capOf_ne (nc := nc) (i := 52 + nc) (by rw [← hc]; exact fun e => by cases e)
     rw [rs_old_mem (i := 52 + nc) (by omega) (Or.inl (by omega)) h128 (K := 24#u64) (Or.inr (by simp)),
@@ -108,7 +108,7 @@ theorem rich_utRev : UtRev bst OSR SR := by
 /-- **`ValidUntypedA` at `w1r`.** -/
 theorem rich_vu : ValidUntypedA bst HR OSR SR := by
   intro u hu p b i h q k hq
-  rcases rich_ut P hu h with ⟨-, rfl, rfl, rfl, -⟩ | ⟨-, -, -, -, hd⟩
+  rcases rich_ut_sl P hu h with ⟨-, rfl, rfl, rfl, -⟩ | ⟨-, -, -, -, hd⟩
   · have := rich_offUT P hq
     rw [vUT, show (2 : Nat) ^ (20#u64 : U64).val = 1048576 from rfl, show (0#u64 : U64).val = 0 from rfl]
     omega
@@ -117,7 +117,7 @@ theorem rich_vu : ValidUntypedA bst HR OSR SR := by
 /-- **`UtZeroA` at `w1r`**: the RAM untyped's memory is zero (every new word lies elsewhere). -/
 theorem rich_uz : UtZeroA bst OSR SR := by
   intro u hu p b i h a _ h1 h2
-  rcases rich_ut P hu h with ⟨-, rfl, rfl, rfl, -⟩ | ⟨-, -, -, -, hd⟩
+  rcases rich_ut_sl P hu h with ⟨-, rfl, rfl, rfl, -⟩ | ⟨-, -, -, -, hd⟩
   · rw [vUT, show (0#u64 : U64).val = 0 from rfl] at h1
     rw [vUT, show (2 : Nat) ^ (20#u64 : U64).val = 1048576 from rfl] at h2
     have := P.kbR; have := P.ibR; have := P.w0.nc0; have := P.w0.nc128
@@ -135,7 +135,7 @@ theorem rich_zf : ZombiesFinal bst OSR SR := fun _ hz p t n h => absurd h ((rich
 /-- **`KsOffA` at `w1r`.** -/
 theorem rich_ksOff : KsOffA bst (bootCs nc) OSR SR := by
   intro u hu p b i h
-  rcases rich_ut P hu h with ⟨-, rfl, rfl, -, -⟩ | ⟨-, -, -, -, hd⟩
+  rcases rich_ut_sl P hu h with ⟨-, rfl, rfl, -, -⟩ | ⟨-, -, -, -, hd⟩
   · have := P.kbR; have := P.w0.nc128
     refine ⟨fun c hc => Or.inl ?_, Or.inl ?_⟩
     · have hc' : c.val < nc := hc
@@ -149,7 +149,7 @@ theorem rich_ksOff : KsOffA bst (bootCs nc) OSR SR := by
 theorem cov_tsR {k : U64} (hk : k.val < 7) : ∃ z ∈ OSR, CovZ (capA bst SR z) (ts k) := by
   have hv := ts_val hk
   refine ⟨rs 1, rs_osR P (by omega), ?_⟩
-  rw [rich_cap_rs P (i := 1) (by omega), rcapOf_lt (by omega), cap1]
+  rw [rich_cap_rs_sl P (i := 1) (by omega), rcapOf_lt (by omega), cap1]
   exact ⟨covBy_ofA (ptrA_of rfl) (sz_th _) bw_two12 (by omega) (by rw [vRT]; norm_num) (physA_of rfl) rfl
       (by rw [vRT, hv]; omega) (by rw [vRT, hv]; omega), (fun _ _ _ e => by cases e),
     Or.inr (Or.inl ⟨_, rfl, by rw [vRT, hv]; omega⟩)⟩
@@ -162,7 +162,7 @@ theorem rich_coverZ : CoverZ bst OSR SR := by
   · exact absurd h hn
   · have hv := rs_val hi
     refine ⟨rs 2, rs_osR P (by omega), ?_⟩
-    rw [rich_cap_rs P (i := 2) (by omega), rcapOf_lt (by omega), cap2]
+    rw [rich_cap_rs_sl P (i := 2) (by omega), rcapOf_lt (by omega), cap2]
     exact ⟨covBy_ofA (ptrA_of rfl) (sz_cn _ _ _) bw_two18 (by omega) (by rw [vRR]; norm_num) (physA_of rfl) rfl
         (by rw [vRR, hv]; omega) (by rw [vRR, hv]; omega), (fun _ _ _ e => by cases e),
       Or.inl ⟨_, _, _, _, rfl⟩⟩
@@ -174,7 +174,7 @@ theorem rich_coverZ : CoverZ bst OSR SR := by
 /-- **`UtRV` at `w1r`**: both untypeds are aligned; the RAM one meets no heap object. -/
 theorem rich_utRV : UtRV bst HR OSR SR := by
   intro y hy p sb fi dev h
-  rcases rich_ut P hy h with ⟨-, rfl, rfl, -, rfl⟩ | ⟨-, rfl, rfl, -, rfl⟩
+  rcases rich_ut_sl P hy h with ⟨-, rfl, rfl, -, rfl⟩ | ⟨-, rfl, rfl, -, rfl⟩
   · rw [vUT, show (2 : Nat) ^ (20#u64 : U64).val = 1048576 from rfl]
     refine ⟨⟨by norm_num, by decide, by decide⟩, fun _ q k hq hm => ?_⟩
     exfalso
@@ -209,7 +209,7 @@ theorem rich_liveNamed (Cs : Set U64) : LiveNamed bst HR Cs OSR ib.val (ib.val +
   · rcases newH_cases g with ⟨e, rfl⟩ | ⟨e, rfl⟩ | ⟨e, rfl⟩ | ⟨e, rfl⟩ | ⟨e, rfl⟩ | ⟨e, rfl⟩ | ⟨e, rfl⟩ | ⟨e, rfl⟩
     · obtain rfl : q = bwv TVn := UScalar.eq_of_val_eq (by rw [e, vTV])
       refine ⟨rs (62 + nc), rs_osR P (by omega), ?_⟩
-      rw [rich_cap_rs P (i := 62 + nc) (by omega)]
+      rw [rich_cap_rs_sl P (i := 62 + nc) (by omega)]
       unfold rcapOf
       rw [if_neg (by omega), if_neg (by omega), if_pos rfl]
       have ep : ptrA tvC = bwv TVn := ptrA_of rfl
@@ -224,14 +224,14 @@ theorem rich_liveNamed (Cs : Set U64) : LiveNamed bst HR Cs OSR ib.val (ib.val +
     · exact (liveQ_other hq hl).elim
     · obtain rfl := rtEq e
       refine ⟨rs 1, rs_osR P (by omega), ?_⟩
-      rw [rich_cap_rs P (i := 1) (by omega), rcapOf_lt (by omega), cap1]
+      rw [rich_cap_rs_sl P (i := 1) (by omega), rcapOf_lt (by omega), cap1]
       have ep : ptrA (.Thread (bwv RTb)) = bwv RTb := ptrA_of rfl
       refine ⟨RngKeyA.thread _, by rw [ep], by rw [ep, vRT]; simp only [HKind.bits, bw_two12]; omega,
         by simp [kindA], rfl⟩
     · exact (liveQ_other hq hl).elim
     · obtain rfl : q = bwv SCb := UScalar.eq_of_val_eq (by rw [e, vSC])
       refine ⟨rs 14, rs_osR P (by omega), ?_⟩
-      rw [rich_cap_rs P (i := 14) (by omega), rcapOf_lt (by omega), cap14]
+      rw [rich_cap_rs_sl P (i := 14) (by omega), rcapOf_lt (by omega), cap14]
       have ep : ptrA (.SchedContext (bwv SCb) 7#u64) = bwv SCb := ptrA_of rfl
       refine ⟨RngKeyA.sc _ _, by rw [ep], by rw [ep, vSC]; simp only [HKind.bits, bw_two7]; omega,
         by simp [kindA], rfl⟩
@@ -251,10 +251,10 @@ theorem rich_a64Layout : A64Layout bst HR OSR ib.val (ib.val + nc * 8192) SR := 
   have hS' : (bL.mem SR (scA (bL.idleW SR))).val = ib.val + 4096 := by rw [idle_r P, r_sc_old P hid]; exact hS
   refine ⟨richH_zero P, P.w0.kbw, by rw [hI']; omega, by rw [hS']; omega, fun u hu p b i h => ?_,
     fun u hu p b i h => ?_, fun o ho y hy ⟨g1, g2⟩ => ?_⟩
-  · rcases rich_ut P hu h with ⟨-, rfl, rfl, -, -⟩ | ⟨-, -, -, -, hd⟩
+  · rcases rich_ut_sl P hu h with ⟨-, rfl, rfl, -, -⟩ | ⟨-, -, -, -, hd⟩
     · left; rw [vUT]; omega
     · exact absurd hd (by decide)
-  · rcases rich_ut P hu h with ⟨-, rfl, -, -, -⟩ | ⟨-, -, -, -, hd⟩
+  · rcases rich_ut_sl P hu h with ⟨-, rfl, -, -, -⟩ | ⟨-, -, -, -, hd⟩
     · rw [vUT]; norm_num
     · exact absurd hd (by decide)
   · have hk := P.w0.kbw; have hA := P.w0.apart; have hw := P.w0.ibw
