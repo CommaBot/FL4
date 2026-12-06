@@ -140,6 +140,95 @@ theorem rich_extFoot (hW : W1W kb ib nc r now mt sl uw) {w : U64}
       | wl0 y hy => exact absurd hy (Set.notMem_empty _)
       | wlo y i hy hi => exact absurd hy (Set.notMem_empty _)
 
+/-- The Stage-2 pages of `w1r` lie in `[S2n, NEn)`. -/
+theorem rich_s2pg {q : U64} (hq : q ∈ S2PgE (richZA kb ib nc).X (richZA kb ib nc).T2 ∨
+    ∃ y ∈ (richZA kb ib nc).Y, q = wa y 4096#u64) : S2n ≤ q.val ∧ q.val + 4096 ≤ NEn := by
+  have e4096 : (4096#u64 : U64).val = 4096 := rfl
+  rcases hq with (h | ⟨r', hr, h⟩) | ⟨y, hy, h⟩
+  · have h' : q = bwv T2n := h
+    rw [h', vT2]; omega
+  · have hr' : r' = bwv S2n := hr
+    subst hr'
+    rcases h with h | h
+    · rw [h, vS2]; omega
+    · rw [h, waV_A (by rw [vS2]; omega), vS2]; omega
+  · have hy' : y = bwv HWn := hy
+    subst hy'
+    rw [h, waV_A (by rw [vHW]; omega), vHW]; omega
+
+set_option maxHeartbeats 2000000 in
+include hL hK P in
+/-- **`ExtTabOffA.mem` at `w1r`**. -/
+theorem rich_extMem (hW : W1W kb ib nc r now mt sl uw) {q : U64}
+    (hq : q ∈ S2PgE (richZA kb ib nc).X (richZA kb ib nc).T2 ∨ ∃ y ∈ (richZA kb ib nc).Y, q = wa y 4096#u64)
+    {i : U64} (hi : i.val < 512) : ¬ FootA (L := bL) (extZA (richZA kb ib nc)) SR (peAF q i) := by
+  intro hF
+  have hq' := rich_s2pg hq
+  have hb := peAF_valA (p := q) (by omega) hi
+  have := rich_extFoot hL hK P hW hF
+  unfold Off2 at this
+  omega
+
+set_option maxHeartbeats 2000000 in
+include hL hK P in
+/-- **`ExtTabOffA.obj` at `w1r`**: no related object is named `specPtr` of a word in `[S2n, NEn)`. -/
+theorem rich_extObjA {p : U64} (hpv : S2n ≤ p.val ∧ p.val < NEn) {q : Fl4SpecA64.ObjRef}
+    (hq : RelPA (extZA (richZA kb ib nc)) (richMA ib nc) q) (e : q = specPtr p) : False := by
+  have h1 := P.kbR; have h2 := P.ibR; have hkw := P.w0.kbw; have h128 := P.w0.nc128
+  have hpq : ∀ x : U64, specPtr x = specPtr p → x.val = p.val := fun x h => by rw [specPtr_inj h]
+  rcases hq with ⟨q', hth, rfl⟩ | ⟨t, ht, rfl⟩ | ⟨c, hc, rfl⟩ | ⟨v, hv, e'⟩ | ⟨x, hx, e'⟩ | ⟨x, hx, e'⟩ |
+    ⟨q', hq', rfl⟩ | ⟨q', hq', -⟩ | ⟨q', hq', e'⟩
+  · have he := hpq q' e
+    obtain ⟨k, hk⟩ := Option.ne_none_iff_exists'.1 hth
+    rcases richTh_info hL hK P hk with ⟨e1, -⟩ | ⟨e1, -⟩ | ⟨e1, -⟩ | ⟨e1, -⟩ | ⟨hk', -⟩
+    · omega
+    · omega
+    · omega
+    · omega
+    · rcases w1ThA_cases hk' with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨hF, -⟩ | hb0
+      · rw [vRR] at he; omega
+      · rw [vRT] at he; omega
+      · unfold FrPg at hF; omega
+      · have := (bootTh_ltA hL hK P hb0).1; omega
+  · have he := hpq t e
+    rcases richTcbs_casesAp ht with e1 | ht'
+    · omega
+    · rcases w1H_tcbs P ht' with ⟨c, hc, e''⟩ | e'' <;> omega
+  · unfold scRenA at e
+    split_ifs at e
+    · have := specPtr_eq_idleSc.1 e.symm; omega
+    · have he := hpq c e
+      rcases w1H_scs P (richScs_casesE hc) with ⟨hb, -⟩ | ⟨e', -⟩
+      · obtain ⟨c', hc', rfl⟩ := bootC_of (kb := kb) hL hb
+        have := idleSA_val' hL hc'
+        omega
+      · omega
+  · have he := hpq v (e'.trans e)
+    rcases richV_cases hv with rfl | rfl
+    · rw [vVB] at he; omega
+    · rw [vVR] at he; omega
+  · exact absurd hx (Set.notMem_empty _)
+  · exact absurd hx (Set.notMem_empty _)
+  · have he := hpq q' e
+    have e'' : q'.val = PLb := hq'
+    omega
+  · exact absurd hq' (Set.notMem_empty _)
+  · exact absurd hq' (Set.notMem_empty _)
+
+include hL hK P in
+/-- **`tabExt` at `w1r`**. -/
+theorem rich_tabExt (hW : W1W kb ib nc r now mt sl uw) :
+    ExtTabOffA (L := bL) (richZA kb ib nc) (richMA ib nc) SR := by
+  refine ⟨fun q hq i hi => rich_extMem hL hK P hW hq hi, fun p hp hR => ?_⟩
+  refine rich_extObjA hL hK P ?_ hR rfl
+  rcases hp with h | h | h
+  · have h' : p = bwv S2n := h
+    rw [h', vS2]; omega
+  · have h' : p = bwv HWn := h
+    rw [h', vHW]; omega
+  · have h' : p = bwv T2n := h
+    rw [h', vT2]; omega
+
 end g3d
 end
 end Fl4ProofsA64.P3.Wit
