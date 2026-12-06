@@ -352,7 +352,7 @@ theorem vmR_placed : VcPlacedA ZV OSV ∅ (bL.ksb sV) where
     subst hv
     have hb : (wa vcV o).val = vcN + o.val := waK vcV vcN o o.val vcV_val rfl (by omg)
     have y8 : (wa y 8#u64).val = y.val + 8 := by
-      rcases slot_vals hy with ⟨i, hi, hv⟩ | ⟨i, hi, hv⟩ <;> exact waK y _ 8#u64 8 hv rfl (by omg)
+      rcases slot_vals hy with ⟨i, hi, hv⟩ | ⟨i, hi, hv⟩ <;> exact waK y y.val 8#u64 8 rfl rfl (by omg)
     refine ⟨fun h => ?_, fun h => ?_⟩
     · have := congrArg UScalar.val h; rw [hb] at this
       rcases slot_vals hy with ⟨i, hi, hv⟩ | ⟨i, hi, hv⟩ <;> omg
