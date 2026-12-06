@@ -284,6 +284,87 @@ theorem rich_ubAligned : ∀ b ∈ richUb, Aligned b := by
   · exact hb.1
   · exact hb
 
+/-- **An `Untyped` cap of `richOS`**: `w1`'s RAM untyped, or the device untyped. -/
+theorem rich_ut (P : BootLay1 kb ib nc) {u : U64} (hu : u ∈ richOS kb ib nc) {p b i : U64} {d : Bool}
+    (h : capA bst SR u = .Untyped p b i d) : (p = bwv UTb ∧ b = 20#u64) ∨ (p = bwv DVn ∧ b = 12#u64) := by
+  rcases capR_split (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hu with
+    ⟨hx, e⟩ | ⟨k, hk, -, e⟩ | ⟨hx, e⟩ | ⟨i, -, -, e⟩ | ⟨-, e⟩
+  · rcases capV_split (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx with e' | ⟨k, hk, -, e', -⟩
+    · obtain ⟨-, rfl, rfl, -, -⟩ := w1_ut P hx (by rw [← e', ← e]; exact h)
+      exact Or.inl ⟨rfl, rfl⟩
+    · rw [e, e'] at h; unfold newC at h; split_ifs at h <;> cases h
+  · rw [e] at h; unfold vcC at h; split_ifs at h <;> cases h
+  · rw [e] at h; unfold devC at h; cases h; exact Or.inr ⟨rfl, rfl⟩
+  · rw [e] at h; cases h
+  · rw [e] at h; cases h
+
+/-- **The kernel table's placement at `w1r`** (`w1K_out`'s, over `richH`). -/
+theorem rich_ktOut (P : BootLay1 kb ib nc) :
+    KtOut bst (richH kb ib nc) (bootCs nc) (richOS kb ib nc) richV richUb {bwv KTb} SR where
+  al q hq := by have := ktv hq; omega
+  fits q hq := by have := ktv hq; omega
+  nz q hq e := by have := ktv hq; rw [e] at this; simp at this
+  fresh q hq p k hp := by
+    have vq := ktv hq
+    rcases richH_cases hp with g | ⟨-, g⟩
+    · left; have := newH_ge g; omega
+    · right
+      rcases w1H_pos P g with ⟨-, h⟩ | ⟨h, rfl⟩ | ⟨h, rfl⟩ | ⟨j, -, hj, -, h, rfl⟩ | ⟨h, rfl⟩ | ⟨h, rfl⟩
+      · omega
+      · rw [p18]; omega
+      · rw [pT]; omega
+      · rw [two12]; omega
+      · rw [p7]; omega
+      · rw [two12]; omega
+  disj q hq q' hq' hne := absurd ((Set.mem_singleton_iff.1 hq).trans (Set.mem_singleton_iff.1 hq').symm) hne
+  nodes q hq c hc := by
+    have vq := ktv hq
+    have hc' : c.val < nc := hc
+    have := P.kbR; have := P.w0.nc128
+    right
+    show kb.val + 223488 + c.val * 4288 + 4288 ≤ q.val
+    omega
+  ks q hq := by
+    have vq := ktv hq
+    have := P.kbR
+    right
+    show kb.val + 788736 ≤ q.val
+    omega
+  ut q hq u hu p b i d h := by
+    have vq := ktv hq
+    rcases rich_ut (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hu h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · have h20 : (20#u64 : U64).val = 20 := by simp
+      right
+      rw [vUT, h20, show (2 : Nat) ^ 20 = 1048576 by norm_num]
+      omega
+    · have h12 : (12#u64 : U64).val = 12 := by simp
+      left
+      rw [vDV]
+      omega
+  os q hq y hy := by
+    have vq := ktv hq
+    have := P.kbR; have := P.ibR
+    rcases hy with hy | ⟨i, hi, rfl⟩
+    · right
+      rcases w1OS_val P hy with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ | ⟨j, hj, -, ex⟩ <;>
+        omega
+    · left
+      have := slotIdx_val (t := bwv TVn) (by rw [vTV]; norm_num) (i := i) hi
+      rw [vTV] at this
+      omega
+  vc q hq v hv := by
+    have vq := ktv hq
+    left
+    rcases richV_cases hv with rfl | rfl
+    · rw [vVB]; omega
+    · rw [vVR]; omega
+  ub q hq b hb := by
+    have vq := ktv hq
+    rcases hb with hb | ⟨-, h1, h2⟩
+    · left
+      rcases hb.2 with ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ <;> omega
+    · right; omega
+
 end g7
 
 end
