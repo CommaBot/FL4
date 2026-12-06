@@ -177,6 +177,36 @@ theorem σ3_not_integrity : ¬ Integrity aag0 ioAbs0 σ1 σ3 := by
     aag0_not_subject_2 (by simp [σ1]) (by simp [σ3, Function.update]) ?_
   simp [sc2']
 
+
+/-- **Negative example 3 (general, x86)**: changing the machine fields of a VCPU whose label is not a subject violates
+`IntegritySubjects` (`IntegrityHyp`; the VCPU atomic step is unconstrained, the hyp clause is what rejects it). -/
+theorem not_integrity_vcpuFields {aag : PASX L} {ioAbs : IoPort → L} {subjects : Set L} {activate : Prop}
+    {σ σ' : State Z} {p : ObjRef} {v v' : VcpuState} (hl : aag.objAbs p ∉ subjects)
+    (h0 : σ.kheap p = some (.archObj (.vcpu v))) (h1 : σ'.kheap p = some (.archObj (.vcpu v')))
+    (hb : v'.fields ≠ v.fields) : ¬ IntegritySubjects aag ioAbs subjects activate σ σ' := by
+  intro h
+  obtain ⟨v2, h2, e, -⟩ := h.hyp p hl v (by simp [vcpuAt, h0])
+  have h3 : vcpuAt σ' p = some v' := by simp [vcpuAt, h1]
+  rw [h3] at h2
+  obtain rfl := Option.some.inj h2
+  exact hb e
+
+/-- `σ1` with a VCPU at 1 (the label-1 object slot of `aag0`), and the same VCPU with other fields. -/
+noncomputable def σ4 : State Unit :=
+  { σ1 with kheap := Function.update σ1.kheap 1 (some (.archObj (.vcpu VcpuState.blank))) }
+
+noncomputable def σ5 : State Unit :=
+  { σ1 with kheap := Function.update σ1.kheap 1
+      (some (.archObj (.vcpu { VcpuState.blank with fields := fun _ => 1 }))) }
+
+/-- **Concrete negative example 3**: an unauthorised VCPU field change is rejected. -/
+theorem σ5_not_integrity : ¬ Integrity aag0 ioAbs0 σ4 σ5 := by
+  refine not_integrity_vcpuFields (p := 1) (v := VcpuState.blank) (v' := { VcpuState.blank with fields := fun _ => 1 })
+    aag0_not_subject_1 (by simp [σ4]) (by simp [σ5]) ?_
+  intro h
+  have := congrFun h (.gpr 0)
+  simp [VcpuState.blank] at this
+
 /-- The relation is not empty: the unchanged state is related to itself. -/
 theorem σ1_integrity : Integrity aag0 ioAbs0 σ1 σ1 := Integrity.refl _ _ _
 
