@@ -290,9 +290,9 @@ Open, stated as they are:
 
 - `hCs` holds at `w1r`: `rich_hCs` (`A64WitRichE10A`) proves it from `OpaqueWA.nodes`; in general it stays a named [P] premise (no new record field).
 - E4 and E11 (guest-run thread, `KExitVmAt`): deferred. `tv` is `runningVM` with no SchedContext, and the exit needs a live one.
-- E6: deferred. `w1r` has no non-device 4 KiB Untyped and no extra caps in the IPC buffer.
-- E8 (Untyped reset): deferred. A reset needs a first-index `fi ≠ 0` and no child Untyped, and no such Untyped exists in `w1r`.
-- E9 covers the arm's entry state only: the state after the single step (`retypeDev`) is not done.
+- E6 (MakePool): deferred. The real gap is that `w1r` has no non-device 4 KiB Untyped with no child (MakePool needs size 12, non-device; the RAM Untyped is 2^20, the device one is device). The IPC-buffer extra caps and the label are not world facts: they are the free parameters `uw` / `c0` of `rich_syscallA` (two extra-cap words, ~120 lines as for E9's one). The AsidControl cap's slot is unchecked.
+- E8 (Untyped reset): deferred. A reset needs `fi ≠ 0` and no child, and `w1r` has no such Untyped. `UtScopeA.retypeRst` at 2^12 with `fi ≠ 0` needs no `reset_untyped` run (`hS : sb < 16 ∨ fi = 0`); only `retypeRstBig` / `retypeRstPre` need one. `hPost` is [P] (opaque machine barriers).
+- E9 covers the arm's entry state only: the state after the single step (`retypeDev`, with a CDT child and `fi ≠ 0`) is not done. E6, E8 and this need a parametric overlay `w1u` on `w1r` (new slot `64+nc`, parameters `fiq` / `fid`, optional child); estimated 3.4–4.3k lines, deferred.
 - The guest-B entries therefore still have only the `*_hyps_but_hFin` shape, and the device-Untyped arm no post-step witness.
 
 The [S] scope is serial core entry after the gate, with one scheduling
