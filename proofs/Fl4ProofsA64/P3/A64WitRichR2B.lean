@@ -176,6 +176,85 @@ theorem rich_highLink (hnc : nc ≤ 128) : ∀ p ∈ ({bwv HWn} : Set U64),
   unfold dTabA dAddrA
   first | rfl | (simp [vspace.ADDR_MASK, layout.PPTR_BASE]) | decide
 
+/-- A word of the new block off the two descriptors is zero. -/
+theorem rich_blk_zero (hnc : nc ≤ 128) {b : U64} (h1 : S2n ≤ b.val) (h2 : b.val < NEn) (h3 : b.val ≠ S2n)
+    (h4 : b.val ≠ HWn + 4088) : bL.mem SR b = 0#u64 := by
+  rw [richVs_eq (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (kb := kb) (ib := ib) hnc (Or.inr (Or.inr ⟨h1, h2⟩))]
+  exact w1vM_zero h1 h2 h3 h4
+
+theorem rich_s2w (n : U64) : 8 ≤ s1aTableWidth 1#u64 n (s1aTopShift 1#u64 n) := by
+  have : 0 < 2 ^ (s1aIpaWidth n - s1aTopShift 1#u64 n) := by positivity
+  unfold s1aTableWidth
+  rw [if_pos rfl, if_pos rfl]
+  omega
+
+/-- `S1aRootSlots` at `w1r`. -/
+theorem rich_rootSlots (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) (n : U64) :
+    S1aRootSlots bst (richOS kb ib nc) {bwv KTb} n SR := by
+  have W := w1_rootSlots (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P {bwv KTb} n
+  have vS : (bwv VSb).val = VSb := vVS
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro x hx p m a cap o ho h8
+    obtain ⟨rfl, -⟩ := rich_pml4 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx p m a cap
+    have mem : bwv VSb ∈ w1Pt := Or.inl vVS
+    have hpl : (bwv VSb).val ≠ PLb := by rw [vS]; norm_num
+    rw [rich_mem_old hnc mem hpl (by omega)]
+    rcases rich_cap_cases (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx with
+      ⟨hxo, e⟩ | ⟨j, hj, -, e⟩ | ⟨j, hj, e⟩ | e | e | e
+    · exact W.native x hxo _ m a (by rw [← e]; exact cap) o ho h8
+    · rw [e] at cap; unfold newC at cap; split_ifs at cap <;> cases cap
+    · rw [e] at cap; unfold vcC at cap; split_ifs at cap <;> cases cap
+    · rw [e] at cap; cases cap
+    · rw [e] at cap; cases cap
+    · rw [e] at cap; cases cap
+  · intro x hx p m a v cap o ho h8
+    rcases rich_cap_cases (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx with
+      ⟨hxo, e⟩ | ⟨j, hj, -, e⟩ | ⟨j, hj, e⟩ | e | e | e
+    · rw [e] at cap
+      exact ((rich_old_ptP (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hxo).2.2.1 p 0#u64 m a v cap).elim
+    · rw [e] at cap; unfold newC at cap
+      split_ifs at cap <;> first | (cases cap; done) | skip
+      cases cap
+      have o8 := rich_s2w n
+      have v : (wa (bwv S2n) o).val = S2n + o.val := by
+        rw [wadd_val (by rw [vS2]; omega), vS2]
+      exact rich_blk_zero hnc (by omega) (by omega) (by omega) (by omega)
+    · rw [e] at cap; unfold vcC at cap; split_ifs at cap <;> cases cap
+    · rw [e] at cap; cases cap
+    · rw [e] at cap; cases cap
+    · rw [e] at cap; cases cap
+  · intro x hx p m a cap o ho h8 h3
+    rcases rich_cap_cases (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx with
+      ⟨hxo, e⟩ | ⟨j, hj, -, e⟩ | ⟨j, hj, e⟩ | e | e | e
+    · rw [e] at cap
+      exact ((rich_old_ptP (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hxo).2.2.2 p m a cap).elim
+    · rw [e] at cap
+      obtain ⟨-, rfl⟩ := newC_hv cap
+      have v : (wa (bwv HWn) o).val = HWn + o.val := by
+        rw [wadd_val (by rw [vHW]; omega), vHW]
+      rw [rich_blk_zero hnc (by omega) (by omega) (by omega) (by omega)] at h3
+      exact absurd h3 (by decide)
+    · rw [e] at cap; unfold vcC at cap; split_ifs at cap <;> cases cap
+    · rw [e] at cap; cases cap
+    · rw [e] at cap; cases cap
+    · rw [e] at cap; cases cap
+  · intro x hx p m a cap o ho h8
+    rcases rich_cap_cases (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx with
+      ⟨hxo, e⟩ | ⟨j, hj, -, e⟩ | ⟨j, hj, e⟩ | e | e | e
+    · rw [e] at cap
+      exact ((rich_old_ptP (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hxo).2.2.2 p m a cap).elim
+    · rw [e] at cap
+      obtain ⟨-, rfl⟩ := newC_hv cap
+      rw [waHW]
+      have v : (wa (bwv H1n) o).val = H1n + o.val := by
+        rw [wadd_val (by rw [vH1]; unfold s1aHighUnused at ho; omega), vH1]
+      unfold s1aHighUnused at ho
+      exact rich_blk_zero hnc (by omega) (by omega) (by omega) (by omega)
+    · rw [e] at cap; unfold vcC at cap; split_ifs at cap <;> cases cap
+    · rw [e] at cap; cases cap
+    · rw [e] at cap; cases cap
+    · rw [e] at cap; cases cap
+
 end r2b
 
 end
