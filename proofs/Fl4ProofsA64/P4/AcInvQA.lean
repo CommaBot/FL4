@@ -92,6 +92,33 @@ structure AcInvQcapA (σ : State Unit) : Prop where
       ∀ t, z.replyTcb = some t → ∃ x, σ.kheap t = some (.tcb x) ∧
         (x.tcbState = .blockedOnReply r ∨ ∃ ep d, x.tcbState = .blockedOnReceive ep (some r) d)
 
+/-- **The Reply ↔ scheduling-context link invariant** (O1; S2f's `replyRemove` / `replyUnlinkSc` / `schedContextUnbindReply`,
+S3's `replyPush` / `bindScReply`). Stated for the reply stacks of **every SC** (`ScCovA`: every spec SC is related), so
+it covers Reply objects **no cap names**: a stack member is reached from its SC, and a Reply object a thread is blocked
+on from that thread (the cap-reachable `capReplySc` is the same fact for a reply cap). Derived by `AcInvQrA.ofEntry`
+from `JStage3A.reply` (`ReplyStackRelA`: `stackRel`, `unique`, `owner`) and the Reply-typing facts of `EpStateRel`, with
+no new premise. A Reply object in no stack and named by no cap and no blocked thread is not constrained (the record does not
+cover it); no consumer reads such an object. -/
+structure AcInvQrA (σ : State Unit) : Prop where
+  /-- **Stack shape.** An SC's reply stack has no repeats; each member is a Reply object, and only the head points back
+  to the SC (`replySc = some sc` at the head, `none` below it: `reply_unlink_sc`'s two asserts). -/
+  scStack : ∀ sc y k, σ.kheap sc = some (.schedContext y k) →
+    y.scReplies.Nodup ∧ ∀ r ∈ y.scReplies, ∃ z, σ.kheap r = some (.reply z) ∧
+      z.replySc = (if y.scReplies.head? = some r then some sc else none)
+  /-- **A Reply object is in the stack of at most one SC** (`sc_with_reply`'s partial inverse is functional). -/
+  scStackUniq : ∀ sc y k sc' y' k' r, σ.kheap sc = some (.schedContext y k) →
+    σ.kheap sc' = some (.schedContext y' k') → r ∈ y.scReplies → r ∈ y'.scReplies → sc = sc'
+  /-- **Reachability: a thread blocked on a Reply object** (`blockedOnReply r`, or `blockedOnReceive … (some r) …`). A
+  `replySc` link of `r` names an SC whose stack head is `r`. -/
+  tcbReplySc : ∀ t x r z p, σ.kheap t = some (.tcb x) →
+    (x.tcbState = .blockedOnReply r ∨ ∃ ep d, x.tcbState = .blockedOnReceive ep (some r) d) →
+    σ.kheap r = some (.reply z) → z.replySc = some p →
+    ∃ y k, σ.kheap p = some (.schedContext y k) ∧ y.scReplies.head? = some r
+  /-- **Reachability: a reply cap** `capsOfState σ sl = some (.replyCap r _)` (as `AcInvQcapA.replyCap`). -/
+  capReplySc : ∀ sl r rr z p, HolderOkA σ sl.1 → capsOfState σ sl = some (.replyCap r rr) →
+    σ.kheap r = some (.reply z) → z.replySc = some p →
+    ∃ y k, σ.kheap p = some (.schedContext y k) ∧ y.scReplies.head? = some r
+
 end
 
 end Fl4ProofsA64.P4

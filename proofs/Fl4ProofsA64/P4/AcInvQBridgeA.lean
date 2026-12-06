@@ -210,6 +210,38 @@ theorem scNtfn_of
   rw [hs3, hnid]
   simp [Notif.optRef, h0]
 
+/-- A thread blocked on a Reply object `r` (waiting for the reply, or receiving with `r` reserved) names a related Reply
+object: `r = specPtr w`, `w ∈ H.replies`, and `w`'s TCB word is the thread. -/
+theorem blockedReply_key
+    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {q : ObjRef} {x : Tcb} {r : ObjRef} (hk : σ.kheap q = some (.tcb x))
+    (hb : x.tcbState = .blockedOnReply r ∨ ∃ ep d, x.tcbState = .blockedOnReceive ep (some r) d) :
+    ∃ w, r = specPtr w ∧ w ∈ H.replies ∧ L.mem s (Endp.rTcbA w) = fl4Ptr q := by
+  obtain ⟨hT, hq⟩ := specTcb_mem X hk
+  obtain ⟨x', hk2, hrel⟩ := X.ep.tcb _ hT
+  have hxx : x' = x := by
+    rw [hq] at hk2
+    exact (KernelObject.tcb.inj (Option.some.inj (hk2.symm.trans hk))).symm.symm ▸ rfl
+  subst hxx
+  obtain ⟨hq1, hb1, hx, hsg, hsc2⟩ := X.sys.ent.bxi
+  have hTH : fl4Ptr q ∈ H.tcbs := X.tcbs ▸ hT
+  have hrp := hx.2.1.toReplyInv0
+  rcases hb with hr | ⟨ep, d, hr⟩
+  · have hst := hrel.st
+    rw [hr] at hst
+    have hs : L.mem s (stA (fl4Ptr q)) = sched.TS_BLOCKED_ON_REPLY := ts_reply_eq (hst.trans rfl)
+    obtain ⟨hmem, hrt⟩ := hrp.reply _ hTH hs
+    exact ⟨_, (hrel.reply r hr).symm, hmem, hrt⟩
+  · have hst := hrel.st
+    rw [hr] at hst
+    have hs : L.mem s (stA (fl4Ptr q)) = sched.TS_BLOCKED_ON_RECV := ts_recv_eq (hst.trans rfl)
+    obtain ⟨hopt, -⟩ := hrel.recv ep (some r) d hr
+    have hw : L.mem s (Endp.tReplyA (fl4Ptr q)) ≠ 0#u64 := fun h0 => by
+      rw [h0] at hopt; simp [Notif.optRef] at hopt
+    have hp : r = specPtr (L.mem s (Endp.tReplyA (fl4Ptr q))) := by simpa [Notif.optRef, hw] using hopt.symm
+    obtain ⟨hmem, hrt⟩ := hrp.recv _ hTH hs hw
+    exact ⟨_, hp, hmem, hrt⟩
+
 /-- `tcbReply`. -/
 theorem tcbReply_of
     (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
@@ -226,22 +258,7 @@ theorem tcbReply_of
   have hTH : fl4Ptr q ∈ H.tcbs := X.tcbs ▸ hT
   have hrp := hx.2.1.toReplyInv0
   have h0 : fl4Ptr q ≠ 0#u64 := fun h0 => (X.sq.tcbs _ hTH).ne0 (by simp [h0])
-  have key : ∃ w, r = specPtr w ∧ w ∈ H.replies ∧ L.mem s (Endp.rTcbA w) = fl4Ptr q := by
-    rcases hb with hr | ⟨ep, d, hr⟩
-    · have hst := hrel.st
-      rw [hr] at hst
-      have hs : L.mem s (stA (fl4Ptr q)) = sched.TS_BLOCKED_ON_REPLY := ts_reply_eq (hst.trans rfl)
-      obtain ⟨hmem, hrt⟩ := hrp.reply _ hTH hs
-      exact ⟨_, (hrel.reply r hr).symm, hmem, hrt⟩
-    · have hst := hrel.st
-      rw [hr] at hst
-      have hs : L.mem s (stA (fl4Ptr q)) = sched.TS_BLOCKED_ON_RECV := ts_recv_eq (hst.trans rfl)
-      obtain ⟨hopt, -⟩ := hrel.recv ep (some r) d hr
-      have hw : L.mem s (Endp.tReplyA (fl4Ptr q)) ≠ 0#u64 := fun h0 => by
-        rw [h0] at hopt; simp [Notif.optRef] at hopt
-      have hp : r = specPtr (L.mem s (Endp.tReplyA (fl4Ptr q))) := by simpa [Notif.optRef, hw] using hopt.symm
-      obtain ⟨hmem, hrt⟩ := hrp.recv _ hTH hs hw
-      exact ⟨_, hp, hmem, hrt⟩
+  have key := blockedReply_key X hk hb
   obtain ⟨w, hrw, hwH, hwt⟩ := key
   have hwR : w ∈ Rp := X.ipcHeapCov.reply _ hwH
   obtain ⟨z, hz, hzt⟩ := X.ep.reply w hwR
@@ -506,6 +523,89 @@ theorem replyCap_of
     have : ro = some r := by rw [← hopt]; simp [Notif.optRef, hnz, hrp]
     rw [this]
 
+/-! ## Reply ↔ scheduling-context links -/
+
+/-- A spec SC is a related SC: its name is `scNameA m c` for `c ∈ Z.C`, and its reply stack is the related stack. -/
+theorem scStack_core
+    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {p : ObjRef} {y : SchedContext} {k : Nat} (hk : σ.kheap p = some (.schedContext y k)) :
+    ∃ c ∈ Z.C, p = scNameA m c ∧ y.scReplies = (stack c).map specPtr ∧ (∀ w ∈ stack c, w ∈ Rp) ∧
+      (stack c).Nodup := by
+  obtain ⟨c, hc, hpc⟩ := X.scCov p y k hk
+  subst hpc
+  obtain ⟨⟨x, n', hx, hxr⟩, hR, hnd, -⟩ := X.reply.stackRel c hc
+  have hxy : x = y := (KernelObject.schedContext.inj (Option.some.inj (hx.symm.trans hk))).1
+  subst hxy
+  exact ⟨c, hc, rfl, hxr, hR, hnd⟩
+
+/-- `scStack`. -/
+theorem scStack_of
+    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {p : ObjRef} {y : SchedContext} {k : Nat} (hk : σ.kheap p = some (.schedContext y k)) :
+    y.scReplies.Nodup ∧ ∀ r ∈ y.scReplies, ∃ z, σ.kheap r = some (.reply z) ∧
+      z.replySc = (if y.scReplies.head? = some r then some p else none) := by
+  obtain ⟨c, hc, hpc, hy, hR, hnd⟩ := scStack_core X hk
+  refine ⟨by rw [hy]; exact hnd.map (fun _ _ h => specPtr_inj h), fun r hr => ?_⟩
+  rw [hy] at hr ⊢
+  obtain ⟨w, hw, rfl⟩ := List.mem_map.1 hr
+  obtain ⟨z, hz, -⟩ := X.ep.reply w (hR w hw)
+  refine ⟨z, hz, ?_⟩
+  have hown := X.reply.owner w (hR w hw) z hz
+  by_cases hh : ((stack c).map specPtr).head? = some (specPtr w)
+  · rw [if_pos hh]
+    have hh' : (stack c).head? = some w := by
+      cases hs : stack c with
+      | nil => simp [hs] at hh
+      | cons a' l => simp [hs] at hh ⊢; exact specPtr_inj hh
+    exact (hown p).2 ⟨c, hc, hpc.symm, hh'⟩
+  · rw [if_neg hh]
+    cases hrs : z.replySc with
+    | none => rfl
+    | some q =>
+      exfalso
+      obtain ⟨c', hc', -, hh'⟩ := (hown q).1 hrs
+      have hcc : c' = c := X.reply.unique c' hc' c hc w (List.mem_of_mem_head? hh') hw
+      subst hcc
+      exact hh (by rw [List.head?_map, hh']; rfl)
+
+/-- `scStackUniq`. -/
+theorem scStackUniq_of
+    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {p p' : ObjRef} {y y' : SchedContext} {k k' : Nat} (hk : σ.kheap p = some (.schedContext y k))
+    (hk' : σ.kheap p' = some (.schedContext y' k')) {r : ObjRef} (h1 : r ∈ y.scReplies) (h2 : r ∈ y'.scReplies) :
+    p = p' := by
+  obtain ⟨c, hc, hpc, hy, -, -⟩ := scStack_core X hk
+  obtain ⟨c', hc', hpc', hy', -, -⟩ := scStack_core X hk'
+  rw [hy] at h1
+  rw [hy'] at h2
+  obtain ⟨w, hw, rfl⟩ := List.mem_map.1 h1
+  obtain ⟨w', hw', hww⟩ := List.mem_map.1 h2
+  have e : w' = w := specPtr_inj hww
+  subst e
+  have hcc : c = c' := X.reply.unique c hc c' hc' w' hw hw'
+  rw [hpc, hpc', hcc]
+
+/-- The `replySc` link of a related Reply object `w ∈ Rp` is the head link of the related stack. -/
+theorem replySc_head
+    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {w : U64} (hw : w ∈ Rp) {z : Reply} (hz : σ.kheap (specPtr w) = some (.reply z)) {p : ObjRef}
+    (hp : z.replySc = some p) :
+    ∃ y k, σ.kheap p = some (.schedContext y k) ∧ y.scReplies.head? = some (specPtr w) := by
+  obtain ⟨c, hc, hpc, hh⟩ := (X.reply.owner w hw z hz p).1 hp
+  obtain ⟨⟨x, n', hx, hxr⟩, -, -, -⟩ := X.reply.stackRel c hc
+  exact ⟨x, n', by rw [← hpc]; exact hx, by rw [hxr, List.head?_map, hh]; rfl⟩
+
+/-- `tcbReplySc`. -/
+theorem tcbReplySc_of
+    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {q : ObjRef} {x : Tcb} {r : ObjRef} {z : Reply} {p : ObjRef} (hk : σ.kheap q = some (.tcb x))
+    (hb : x.tcbState = .blockedOnReply r ∨ ∃ ep d, x.tcbState = .blockedOnReceive ep (some r) d)
+    (hz : σ.kheap r = some (.reply z)) (hp : z.replySc = some p) :
+    ∃ y k, σ.kheap p = some (.schedContext y k) ∧ y.scReplies.head? = some r := by
+  obtain ⟨w, hrw, hwH, -⟩ := blockedReply_key X hk hb
+  subst hrw
+  exact replySc_head X (X.ipcHeapCov.reply _ hwH) hz hp
+
 /-- **`JStage3EntryA ⇒ AcInvQcapA`**, 0 new premises: the slot-typing fact `hsub` is the second component of the concrete
 `J5A` slot (`Stage3J5A.lean`), which every P3 top instantiates (`Stage3TcbChainA`'s `Md.J.j5.2.1`). -/
 theorem AcInvQcapA.ofEntry
@@ -513,6 +613,26 @@ theorem AcInvQcapA.ofEntry
   epCap _ _ _ _ hh hc := epCap_of X X.j5.2.1 hh hc
   ntfnCap _ _ _ _ hh hc := ntfnCap_of X X.j5.2.1 hh hc
   replyCap _ _ _ hh hc := replyCap_of X X.j5.2.1 hh hc
+
+/-- `capReplySc`. -/
+theorem capReplySc_of
+    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) {sl : CslotPtr} {r : ObjRef} {rr} {z : Reply} {p : ObjRef}
+    (hh : HolderOkA σ sl.1) (hc : capsOfState σ sl = some (.replyCap r rr))
+    (hz : σ.kheap r = some (.reply z)) (hp : z.replySc = some p) :
+    ∃ y k, σ.kheap p = some (.schedContext y k) ∧ y.scReplies.head? = some r := by
+  obtain ⟨yv, hyOS, hrel⟩ := slotCap_rel X hsub hh hc
+  obtain ⟨rw', hR, hrp, -⟩ := replyCap_obj X hyOS hrel
+  subst hrp
+  exact replySc_head X hR hz hp
+
+/-- **`JStage3EntryA ⇒ AcInvQrA`**, 0 new premises (`hsub` is `J5A`'s second component, as for `AcInvQcapA`). -/
+theorem AcInvQrA.ofEntry
+    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) : AcInvQrA σ where
+  scStack _ _ _ hk := scStack_of X hk
+  scStackUniq _ _ _ _ _ _ _ hk hk' h1 h2 := scStackUniq_of X hk hk' h1 h2
+  tcbReplySc _ _ _ _ _ hk hb hz hp := tcbReplySc_of X hk hb hz hp
+  capReplySc _ _ _ _ _ hh hc hz hp := capReplySc_of X X.j5.2.1 hh hc hz hp
 
 end
 
@@ -526,5 +646,14 @@ theorem w1_acInvQcap {A : Type} (AR : A → HwRootA → Prop) (ar : machine.Arch
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
     AcInvQcapA (w1SUA KB IB 1 now mt sl uw) :=
   AcInvQcapA.ofEntry (w1_stage3_one AR ar r now mt sl uw n hAR h1 hsl hr)
+
+open Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3.Wit in
+/-- **`AcInvQrA` at the `w1` boot state on a one-node platform**. -/
+theorem w1_acInvQr {A : Type} (AR : A → HwRootA → Prop) (ar : machine.Arch A) {a : A}
+    (r now mt sl : U64) (uw : U64 → U64) (n : U64) (hAR : AR a bootHwA)
+    (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
+    AcInvQrA (w1SUA KB IB 1 now mt sl uw) :=
+  AcInvQrA.ofEntry (w1_stage3_one AR ar r now mt sl uw n hAR h1 hsl hr)
 
 end Fl4ProofsA64.P4
