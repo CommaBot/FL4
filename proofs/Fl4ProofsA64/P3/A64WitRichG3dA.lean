@@ -71,11 +71,11 @@ theorem rich_extFoot (hW : W1W kb ib nc r now mt sl uw) {w : U64}
   cases hF with
   | slot y w hy hw =>
     obtain ⟨q, k, j, hq, hs, hyv, htj⟩ := slotW_valA PL hy
-    have hy32 : y.val + 32 ≤ S2n ∨ NEn ≤ y.val := by
+    have hy32 : y.val + 32 ≤ S2n ∨ (NEn ≤ y.val ∧ y.val + 32 ≤ 2 ^ 64) := by
       rcases richTh_info hL hK P hq with ⟨e, s⟩ | ⟨e, s⟩ | ⟨e, s⟩ | ⟨e, s⟩ | ⟨hq', -⟩
-      · right; omega
-      · right; omega
-      · right; omega
+      · rw [s] at hs; right; omega
+      · rw [s] at hs; right; omega
+      · rw [s] at hs; right; omega
       · rw [s] at hs; left; omega
       · rcases w1ThA_cases hq' with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨hF, rfl⟩ | hb0
         · rw [show (ObjKindA.cnode 13).size = 262144 from rfl] at hs
