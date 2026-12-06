@@ -74,7 +74,8 @@ theorem insert_subframes_j5A
             .Frame (wa fp (wa offset z)) .Small vm false false false 0#u64 0#u64 ∧
           Fl4ProofsA64.P1.W7.R.ST.revA st s2 (cslotAddrA (specPtr dest, Fl4SpecA64.natToCref r (first.val + j))) = false) ∧
         WritesIn st s0 s2 (W7.CapW H.tcbs {b | InOS OS b} ∅) ∧
-        SubQA (SubDmA dest r first.val count.val) SubPcA σ0 σ2 ∧ SInvXA σ2 m n ⦄ := by
+        SubQA (SubDmA dest r first.val count.val) SubPcA σ0 σ2 ∧ SInvXA σ2 m n ∧
+        (∀ j < count.val, DerivA (capA st s2 (cslotAddrA (specPtr dest, Fl4SpecA64.natToCref r (first.val + j)))) (.Frame fp .Large rt false mp e asid va)) ⦄ := by
   unfold vspace.insert_subframes vspace.insert_subframes_loop
   have h2r58 : 2 ^ r ≤ 2 ^ 58 := Nat.pow_le_pow_right (by omega) hr.2
   apply loop.spec_decr_nat (measure := fun p : S × U64 => count.val - p.2.val)
@@ -102,8 +103,9 @@ theorem insert_subframes_j5A
             .Frame (wa fp (wa offset z)) .Small vm false false false 0#u64 0#u64 ∧
           Fl4ProofsA64.P1.W7.R.ST.revA st s1 (cslotAddrA (specPtr dest, Fl4SpecA64.natToCref r (first.val + j))) = false) ∧
         WritesIn st s0 s1 (W7.CapW H.tcbs {b | InOS OS b} ∅) ∧
-        SubQA (SubDmA dest r first.val count.val) SubPcA σ0 σ1 ∧ SInvXA σ1 m n)
-  · rintro ⟨s1, i⟩ ⟨hi, σ1, G1, hm1, hJ1, hT1, hks1, hcpu1, hnul1, hsrc1, hall1, hJ51, hLam1, hKeep1, hWin1, hWr1, hQ1, hSI1⟩
+        SubQA (SubDmA dest r first.val count.val) SubPcA σ0 σ1 ∧ SInvXA σ1 m n ∧
+        (∀ j < i.val, DerivA (capA st s1 (cslotAddrA (specPtr dest, Fl4SpecA64.natToCref r (first.val + j)))) (.Frame fp .Large rt false mp e asid va)))
+  · rintro ⟨s1, i⟩ ⟨hi, σ1, G1, hm1, hJ1, hT1, hks1, hcpu1, hnul1, hsrc1, hall1, hJ51, hLam1, hKeep1, hWin1, hWr1, hQ1, hSI1, hDer1⟩
     dsimp only
     unfold vspace.insert_subframes_loop.body
     by_cases hlt : i < count
@@ -289,9 +291,8 @@ theorem insert_subframes_j5A
       have hrv : ∀ y ∈ OS, y ≠ cslotAddrA sd →
           Fl4ProofsA64.P1.W7.R.ST.revA st s2 y = Fl4ProofsA64.P1.W7.R.ST.revA st s1 y := fun y hy hyd => (hbk y hy hyd).1
       have hrdf : Fl4ProofsA64.P1.W7.R.ST.revA st s2 (cslotAddrA sd) = false := by rw [hrd]; exact revFA_frame hcF (capA st s1 (cslotAddrA ss))
-      have hDsub : DerivA (.Frame (wa fp (wa offset i1)) .Small vm false false false 0#u64 0#u64)
-          (capA st s1 (cslotAddrA ss)) := by
-        rw [hcs1]
+      have hDsubF : DerivA (.Frame (wa fp (wa offset i1)) .Small vm false false false 0#u64 0#u64)
+          (.Frame fp .Large rt false mp e asid va) := by
         refine DerivA.sub fp (wa fp (wa offset i1)) .Large rt vm mp e asid va false false 0#u64 0#u64
           (offset.val / 4096 + i.val) hpk ?_
         intro bits hb
@@ -300,6 +301,8 @@ theorem insert_subframes_j5A
         have := okinj hb
         subst this
         exact ⟨by simpa using hkb, by simpa using hfit⟩
+      have hDsub : DerivA (.Frame (wa fp (wa offset i1)) .Small vm false false false 0#u64 0#u64)
+          (capA st s1 (cslotAddrA ss)) := by rw [hcs1]; exact hDsubF
       have FC : CapsFromA st OS s1 s2 :=
         CapsFromA.of_insA hsOS hdOS hDsub hdn edJ hfullJ (fun p b ii d h => by rw [hcs1] at h; cases h) ekJ
           (fun y hy hyd => (hbk y hy hyd).1) (fun _ => hrdf)
@@ -348,8 +351,19 @@ theorem insert_subframes_j5A
         refine SInvXA.capInsert hSI1 (r := ((), σ2)) ?_ hm2
         refine ⟨fun irq hirq e => ?_, fun ⟨irq, hirq, n, g, e⟩ => by cases e⟩
         exact absurd ((specPtr_fl4Ptr _).trans e) (offNode_ofA hJ1.1.irq hnode irq hirq)
+      have hDer2 : ∀ j < i4.val, DerivA (capA st s2 (cslotAddrA (specPtr dest, Fl4SpecA64.natToCref r (first.val + j))))
+          (.Frame fp .Large rt false mp e asid va) := by
+        intro j hj
+        by_cases hji : j = i.val
+        · subst hji; rw [edJ]; exact hDsubF
+        · have hne := hslne j (by omega) hji
+          have hj' : j < i.val := by omega
+          have hAdj : AbsSlotA Z.th (specPtr dest, Fl4SpecA64.natToCref r (first.val + j)) :=
+            ⟨dest, rfl, Or.inl (by rw [natToCref_lengthA r _ (by omega)]; exact hth)⟩
+          rw [hek _ (hsub _ (hAdj.isSlot hJ1.1.place)) hne]
+          exact hDer1 j hj'
       have J5new : J5A st { Z with G := G2 } H OS s2 σ2 m := by rw [hGJ]; exact J52
-      refine ⟨⟨by dsimp only; omega, σ2, G2, ?_, hJ2, hT2, hks2, hcpu2, hnul2, hsrc2, hall2, J5new, hLam2, hKeep2, hWin2, hWr2, hQ2, hSI2⟩, by dsimp only; omega⟩
+      refine ⟨⟨by dsimp only; omega, σ2, G2, ?_, hJ2, hT2, hks2, hcpu2, hnul2, hsrc2, hall2, J5new, hLam2, hKeep2, hWin2, hWr2, hQ2, hSI2, hDer2⟩, by dsimp only; omega⟩
       rw [hzip]
       exact mapMx_appendA _ _ _ hm1 (by
         unfold Fl4Spec.NonDet.mapMx Fl4Spec.NonDet.bind
@@ -357,9 +371,9 @@ theorem insert_subframes_j5A
     · rw [if_neg hlt, WP.spec_ok]
       have hieq : i.val = count.val := by have : ¬ (i.val < count.val) := hlt; omega
       rw [hieq] at hm1
-      refine ⟨σ1, G1, hm1, hJ1, hT1, hJ51, hLam1, fun y hy hyj => hKeep1 y hy (fun j hj => hyj j (by omega)), fun j hj z hz => hWin1 j (by omega) z hz, hWr1, hQ1, hSI1⟩
+      refine ⟨σ1, G1, hm1, hJ1, hT1, hJ51, hLam1, fun y hy hyj => hKeep1 y hy (fun j hj => hyj j (by omega)), fun j hj z hz => hWin1 j (by omega) z hz, hWr1, hQ1, hSI1, fun j hj => hDer1 j (by omega)⟩
   · exact ⟨by change 0 ≤ count.val; omega, σ0, Z.G, Set.mem_singleton _, hJ0, hT0, hks0, hcpu0, hnul0, hsrc0,
-      fun j _ hj => hall0 j hj, J50, hLam0, fun y hy _ => ⟨rfl, rfl⟩, fun j hj => absurd hj (by simp), WritesIn.refl s0 _, SubQA.refl σ0, hS0⟩
+      fun j _ hj => hall0 j hj, J50, hLam0, fun y hy _ => ⟨rfl, rfl⟩, fun j hj => absurd hj (by simp), WritesIn.refl s0 _, SubQA.refl σ0, hS0, fun j hj => absurd hj (by simp)⟩
 
 
 end subframe_j5
