@@ -357,14 +357,14 @@ theorem rich_ptMapHi_wit (ar : machine.Arch Unit) (hA : P0.ArchTotal (w1Ar ar)) 
           S1 := insert (bwv UPn) (XSetsA.S1 (richWZA KB IB 1)),
           Lv := Function.update (XSetsA.Lv (richWZA KB IB 1)) (bwv UPn) nL }
         (KtH (richH KB IB 1) {bwv KTb}) (richOS KB IB 1) w1U Ac' w1Pp Tb' Lv' (IB : U64).val
-        ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) 1 (J5A bst)
+        ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => []) (Fl4ProofsA64.P3.Endp.w1SchedScCoreA IB) 1 (J5A bst)
         (J7A bst (J7R2A bst (w1Ar ar) hPl.ipa)) s3 () σ3 (richMA IB 1) := by
   have J := RP.rich_syscallA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) MsgHi ar hPl.ipa h1 hsl hr hI hn
   have ag := vsAg_s2 (c0 := MsgHi) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
   obtain ⟨s3, hres⟩ := ptMapHiG ag
   have c := cteV layA layK lay1 (j := 53 + 1 + 3) (by norm_num)
   obtain ⟨x, iv, σ3, Ac', Tb', Lv', nL, -, -, -, -, J3, -⟩ := JSyscallA.ptMapHiA (hA := hA) (hM := hM) (hPl := hPl)
-    (J := J) (hfm := A64FrameMasks.of_plain _) (hnvm := hnvm2) (hTO := J.toJStage3A.tabS1) (hEO := J.toJStage3A.tabExt)
+    (J := J) (hfm := rfl) (hnvm := hnvm2) (hTO := J.toJStage3A.tabS1) (hEO := J.toJStage3A.tabExt)
     (cte := w1RrSlotA (53 + 1 + 3)) (hab := absRr57) (hcap := by rw [c.2.1]; exact cap2_new (k := 3) (by norm_num))
     (UP := unmPt2) (hS2 := (upNotS2 lay1).1) (hY := (upNotS2 lay1).2) (length := 2#u64) (buf := 0#u64)
     (extra := extraV (rsV (53 + 1 + 1))) (x0 := rsV (53 + 1 + 1))
@@ -389,7 +389,7 @@ theorem rich_ptMapS2_wit (ar : machine.Arch Unit) (hA : P0.ArchTotal (w1Ar ar)) 
           T2 := insert (bwv UPn) (XSetsA.T2 (richWZA KB IB 1)),
           Sh2 := Function.update (XSetsA.Sh2 (richWZA KB IB 1)) (bwv UPn) nS }
         (KtH (richH KB IB 1) {bwv KTb}) (richOS KB IB 1) w1U Ac' w1Pp Tb' Lv' (IB : U64).val
-        ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) 1 (J5A bst)
+        ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => []) (Fl4ProofsA64.P3.Endp.w1SchedScCoreA IB) 1 (J5A bst)
         (J7A bst (J7R2A bst (w1Ar ar) hPl.ipa)) s3 a3 σ3 (richMA IB 1) := by
   have J := RP.rich_syscallA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) MsgS2 ar hPl.ipa h1 hsl hr hI hn
   have ag := vsAg_s2 (c0 := MsgS2) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
@@ -400,7 +400,7 @@ theorem rich_ptMapS2_wit (ar : machine.Arch Unit) (hA : P0.ArchTotal (w1Ar ar)) 
     rw [hI]
     decide
   obtain ⟨x, iv, σ3, Ac', Tb', Lv', nS, -, -, -, -, J3, -⟩ := JSyscallA.ptMapS2A (hA := hA) (hM := hM) (hPl := hPl)
-    (J := J) (hfm := A64FrameMasks.of_plain _) (hnvm := hnvm2) (hTO := J.toJStage3A.tabS1) (hEO := J.toJStage3A.tabExt)
+    (J := J) (hfm := rfl) (hnvm := hnvm2) (hTO := J.toJStage3A.tabS1) (hEO := J.toJStage3A.tabExt)
     (hIpa := hIpa) (hIpa47 := lim) (cte := w1RrSlotA (53 + 1 + 3)) (hab := absRr57)
     (hcap := by rw [c.2.1]; exact cap2_new (k := 3) (by norm_num))
     (UP := unmPt2) (hS2 := (upNotS2 lay1).1) (hY := (upNotS2 lay1).2) (length := 2#u64) (buf := 0#u64)
