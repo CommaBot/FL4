@@ -92,7 +92,8 @@ theorem rich_stage2 (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) (n : U64) (hn : n
         have e' := congrArg (fun x : U64 => x.val) (Set.mem_singleton_iff.1 e)
         simp only [vVS, vHW] at e'
         omega
-    · exact absurd (by rw [hw, if_neg e16, if_neg e24, if_neg e8]) (show bL.mem SR (wa (bwv PLb) o) ≠ 0#u64 from nz)
+    · have w : bL.mem SR (wa (bwv PLb) o) = 0#u64 := by rw [hw, if_neg e16, if_neg e24, if_neg e8]
+      exact absurd w nz
   hi R hR := by
     rw [Set.mem_singleton_iff.1 hR]
     exact rich_hw_511 hnc
