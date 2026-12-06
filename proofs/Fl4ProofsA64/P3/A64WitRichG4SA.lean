@@ -624,7 +624,7 @@ theorem qrel_nil {m m' : U64 → U64} {T T' : Set U64} {l : tcbqueue.Link} {q q'
 theorem and0 (x : U64) : (0#u64 &&& x) = 0#u64 := by
   apply eq_of_bv
   have h0 : (0#u64 : U64).bv = 0#64 := rfl
-  rw [UScalar.bv_and, h0]
+  simp only [UScalar.bv_and, h0]
   simp
 
 theorem rich_sq (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
