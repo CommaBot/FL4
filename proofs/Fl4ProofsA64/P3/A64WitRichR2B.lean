@@ -2,6 +2,7 @@
 P3 (aarch64, A64 P7, line `rich`, R2 part 3): the cap-local fields of the rich `S1aR2`.
 -/
 import Fl4ProofsA64.P3.A64WitRichR2A
+import Fl4ProofsA64.P3.A64WitVsPremA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Wit
@@ -157,7 +158,9 @@ theorem rich_highLink (hnc : nc ≤ 128) : ∀ p ∈ ({bwv HWn} : Set U64),
     rw [wa_lit (y := 4088#u64) (n := 4088) rfl (by omega), hh]
   rw [richMem, richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega),
     w1vFM_out (by omega), w1vM_wl v, waHW]
-  exact (tabDesc_of (Or.inr rfl)).tab
+  rw [← (tabDesc_of (Or.inr rfl)).tab]
+  unfold dTabA dAddrA
+  first | rfl | (simp [vspace.ADDR_MASK, layout.PPTR_BASE]) | decide
 
 end r2b
 
