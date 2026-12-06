@@ -9,7 +9,7 @@ entry of `kGuestBodyA`).
   fault delivery (`JSyscallA.deliverFaultA`); `finish`.
 
 Named premises: [S] `hg` (`hsr₃₂ ≠ 0x2000000`, the EC-0 scope guard of `Fl4SpecA64.handleHypervisorFault_vcpu`; DESIGN.md §9),
-[P] `hw32` (ESR_EL2 is a 32-bit register: `hsr` has no bit above 31, so the spec's `Word32` cast loses nothing), [J] `hcase`
+[S] `hw32` (ESR_EL2[63:32] = 0, i.e. no ISS2: FL4 delivers all 64 bits of `esr` (`entry.rs`) where seL4 delivers the 32-bit field, so on a core with ISS2 FL4 differs from seL4; an FL4-vs-seL4 scope assumption, not a harmless cast), [J] `hcase`
 (the handler cap's scope at the post-write state, as `vmFault_recFA`), [J] `hCharge` (the exhausted-budget branch,
 `KEntryChargeA`). New module.
 -/

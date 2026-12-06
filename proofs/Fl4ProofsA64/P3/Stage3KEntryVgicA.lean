@@ -126,8 +126,8 @@ theorem q_bit_iffSc (x : U64) : (x &&& sched.Q_QUEUED = 0#u64) ↔ x.val &&& 1 =
 theorem nat_and_zero (v : Nat) (hv : v < 4) (h1 : v &&& 2 = 0) (h3 : v &&& 1 = 0) : v = 0 := by
   interval_cases v <;> simp_all
 
-/-- [S] **The `inq` word's scope**: it holds the `Q_QUEUED` and `Q_RELEASE` bits only (FL4's `in_queues != 0` tests the
-whole word, the spec's guard only the ready queue). -/
+/-- [J] **The `inq` word's scope**: it holds the `Q_QUEUED` and `Q_RELEASE` bits only, i.e. the word is < 4, to be derived from
+`SchedQueuesInvX` (backlog) (FL4's `in_queues != 0` tests the whole word, the spec's guard only the ready queue). -/
 def InqBitsA {S : Type} (st : machine.Store S) [L : LawfulStore st] (s : S) (t : U64) : Prop :=
   (L.mem s (inqA t)).val < 4
 
@@ -421,7 +421,7 @@ variable {AR' : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb :
 set_option maxHeartbeats 8000000 in
 /-- **`vcpu.handle_vgic_maintenance` at the record** (module docstring): the guard's reads agree with the spec's, a
 failed guard is a no-op on both sides, a passing one delivers the `VgicMaintenance` fault
-(`JSyscallA.deliverFaultA`, `usrFault_vgicA`). [S] `eisr ≠ 0`, `InqBitsA`; [J] `hcase` (the handler cap's scope at the
+(`JSyscallA.deliverFaultA`, `usrFault_vgicA`). [S] `eisr ≠ 0`; [J] `InqBitsA` (inq word < 4, to be derived from `SchedQueuesInvX`, backlog), `hcase` (the handler cap's scope at the
 state, as `vmFault_recFA`); the other branch of `hJ` is the exhausted charge's `GuardFailA`. -/
 theorem vgicHandler_refinesA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (eisr : U64) (heisr : eisr ≠ 0#u64)
     {s : S} {a : A} {τ : State Unit}
@@ -484,8 +484,8 @@ variable {AR AR' : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp T
   {s : S} {a : A} {σ : State Unit} {m : McState} {Clock : A → MachineState → Prop}
   {Final : S → A → State Unit → Prop} {tm : A → Nat → DeadlineViewA}
 
-/-- [S]/[J] **The VGIC entry's scope at the post-prefix state**, guarded by the run that reaches it: [S] the `inq`
-word of the current thread holds only the queue bits (`InqBitsA`); [J] the handler cap's scope for the delivery
+/-- [S]/[J] **The VGIC entry's scope at the post-prefix state**, guarded by the run that reaches it: [J] the `inq`
+word of the current thread holds only the queue bits (`InqBitsA`, < 4, backlog); [J] the handler cap's scope for the delivery
 (the last disjunct is the delivery itself, for the scopes no arm covers). -/
 def VgicScopeA (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A)
     (AR' : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)

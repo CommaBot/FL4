@@ -461,7 +461,7 @@ that has no FL4 object:
 
 **`Ext/GuestTrap`** (bound-VCPU guest trap entries, not inside an `ARMVCPURun`): `fl4VcpuFaultBody` is FL4 `handle_vcpu_fault`
 (budget gate, `FaultIP := NextIP`, l4v's `handleHypervisorFault` unmodified under the [S] guard `hsr₃₂ ≠ 0x2000000`: FL4 delivers a
-`VCPUFault` for EC = 0 where l4v delivers a user exception). `fl4VgicMaint eisr` differs from l4v's `vgicMaintenance`: FL4's entry
+`VCPUFault` for EC = 0 where l4v delivers a user exception; likewise [S] `hw32`: ESR_EL2[63:32] = 0 (no ISS2), because FL4 delivers all 64 bits of `esr` where seL4 delivers the 32-bit field). `fl4VgicMaint eisr` differs from l4v's `vgicMaintenance`: FL4's entry
 hands the EISR bits in (l4v reads GIC EISR0/1 and MISR), FL4 rewrites no list register (l4v clears `EOIIRQEN`), and delivers `none` for
 `eisr = 0` (scope [S]: `eisr ≠ 0` at the decode site, `FaultOKA`). `fl4VppiEvent irq` tests "the current thread is bound to a VCPU"
 where l4v tests `armCurrentVcpu = some (_, true)`, and has no `runnable` re-check (FL4 guards by `schedulable` and queue absence).

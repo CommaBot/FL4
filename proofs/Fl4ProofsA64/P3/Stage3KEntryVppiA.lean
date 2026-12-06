@@ -8,7 +8,7 @@ P3 (aarch64, A64 P6 guest-B, G4): **the bound-VCPU virtual-PPI entry** (`syscall
   `curSc`, `cur` are derived from the spec through the record's relations).
 * `vppi_specKeepA`: a step that changes only a VCPU object and the interrupt masks keeps those spec facts.
 
-Named premises: [S] `InqBitsA` (the `inq` word's scope, as `P3/Stage3KEntryVgicA`), [P] `irq.val < 2^13` (the IRQ number
+Named premises: [J] `InqBitsA` (the `inq` word < 4, to be derived from `SchedQueuesInvX`, backlog; as `P3/Stage3KEntryVgicA`), [P] `irq.val < 2^13` (the IRQ number
 of the vPPI line fits the spec's `irqLen`), [J] `hcase` (the handler cap's scope), the exhausted-charge guard
 (`ChargeGuardPremA`). New module.
 -/
@@ -455,7 +455,7 @@ variable {AR AR' : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp T
   {Final : S → A → State Unit → Prop} {tm : A → Nat → DeadlineViewA}
 
 /-- [S]/[J] **The vPPI entry's scope at the post-prefix state**, guarded by the run that reaches it (as `VgicScopeA`):
-[S] `InqBitsA`; [J] the handler cap's scope for the delivery at the post-write state, at the timer line
+[J] `InqBitsA` (inq word < 4, backlog); [J] the handler cap's scope for the delivery at the post-write state, at the timer line
 (`irq = TIMER_ID`: the bound VCPU's masked bit is set) and off it. The arch state `a2` of the delivery is the one FL4's
 `mask_irq` returns (`layout.irq.of` then `ar.mask_irq a' i3 true = ok a2`), not a free `∀ a2`. -/
 def VppiScopeA (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A)
