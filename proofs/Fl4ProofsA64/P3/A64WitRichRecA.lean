@@ -18,6 +18,7 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3 Fl4Pro
 
 section
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}
+include st
 
 /-- **Field group 1** of `JStage3A` (module docstring). -/
 structure RichG1 (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat)
