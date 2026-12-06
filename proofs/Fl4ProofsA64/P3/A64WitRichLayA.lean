@@ -223,20 +223,20 @@ theorem richFM_dv {b : U64} {d : Nat} (hd : d < 32) (hb : b.val = dvLo nc + d) :
   unfold richFM
   rw [if_neg (by omega), if_pos (by omega), show b.val - dvLo nc = d by omega]
 
-theorem richFM_tv {b : U64} {o : Nat} (ho : o < 4096) (hb : b.val = TVn + o) : richFM nc mem b = tvW o := by
+theorem richFM_tv {b : U64} {o : Nat} (hnc : nc ≤ 128) (ho : o < 4096) (hb : b.val = TVn + o) : richFM nc mem b = tvW o := by
   unfold richFM
   rw [if_neg (by omega), if_neg (by omega), if_pos (by omega), show b.val - TVn = o by omega]
 
-theorem richFM_vr {b : U64} {o : Nat} (ho : o < 4096) (hb : b.val = VRn + o) : richFM nc mem b = vrW o := by
+theorem richFM_vr {b : U64} {o : Nat} (hnc : nc ≤ 128) (ho : o < 4096) (hb : b.val = VRn + o) : richFM nc mem b = vrW o := by
   unfold richFM
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos (by omega), show b.val - VRn = o by omega]
 
-theorem richFM_vb {b : U64} {o : Nat} (ho : o < 4096) (hb : b.val = VBn + o) : richFM nc mem b = vbW o := by
+theorem richFM_vb {b : U64} {o : Nat} (hnc : nc ≤ 128) (ho : o < 4096) (hb : b.val = VBn + o) : richFM nc mem b = vbW o := by
   unfold richFM
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos (by omega),
     show b.val - VBn = o by omega]
 
-theorem richFM_rt {b : U64} (hb : b.val = RTb + 3664) : richFM nc mem b = bwv VBn := by
+theorem richFM_rt {b : U64} (hnc : nc ≤ 128) (hb : b.val = RTb + 3664) : richFM nc mem b = bwv VBn := by
   unfold richFM
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos hb]
 

@@ -74,12 +74,12 @@ theorem capR_dv {x : U64} (hx : x.val = dvLo nc) (hw : x.val + 32 ≤ 2 ^ 64) : 
   exact devC_dec
 
 /-- **A `tv` slot is `Null`.** -/
-theorem capR_tv {x : U64} {i : Nat} (hi : i < 7) (hx : x.val = TVn + 32 * i) : capA bst SR x = .Null := by
+theorem capR_tv {x : U64} {i : Nat} (hnc : nc ≤ 128) (hi : i < 7) (hx : x.val = TVn + 32 * i) : capA bst SR x = .Null := by
   have h8 := wa8 (x := x) (by omega)
   rw [capA_w]
   show CapRt.decodeF (bL.mem SR x).bv (bL.mem SR (wa x 8#u64)).bv = _
-  rw [richMem, richMem, richFM_tv (o := 32 * i) (by omega) (by omega),
-    richFM_tv (o := 32 * i + 8) (by omega) (by omega)]
+  rw [richMem, richMem, richFM_tv (o := 32 * i) hnc (by omega) (by omega),
+    richFM_tv (o := 32 * i + 8) hnc (by omega) (by omega)]
   have z : ∀ o, o < 224 → tvW o = 0#u64 := fun o ho => by
     unfold tvW; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
   rw [z _ (by omega), z _ (by omega)]
@@ -111,7 +111,7 @@ theorem capR_split (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ richOS kb ib nc
       rw [e]
       have := slotIdx_val (t := bwv TVn) (by rw [vTV]; norm_num) (i := i) (by omega)
       rw [this, vTV]; omega
-    exact Or.inr (Or.inr (Or.inr ⟨i.val, hi, hv, capR_tv hi hv⟩))
+    exact Or.inr (Or.inr (Or.inr ⟨i.val, hi, hv, capR_tv h128 hi hv⟩))
 
 end rd
 
