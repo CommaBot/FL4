@@ -39,19 +39,6 @@ theorem JStage3BA.pp_vsrA {J5 J7 : JSlotA S} [J7PpA st J7]
     exact J.asid_offStepA (by omega) (by omega)
   · exact J.vsr_offStepA vr hb h
 
-/-- The kinds of word the record reads outside the cap slots. -/
-inductive PpWhereA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (H : Heap) (m : McState) (s : S)
-    (σ : State Unit) (a : U64) : Prop
-  | tcb (t : U64) : t ∈ Z.T → t.val + 224 ≤ a.val → a.val < t.val + 4096 → PpWhereA st Z H m s σ a
-  | ibuf (t : U64) : t ∈ Z.T → a = sbWordA t ∨ a = wa (sbWordA t) 8#u64 → PpWhereA st Z H m s σ a
-  | other (q : U64) (len : Nat) : Z.th q = some (.other len) → q.val ≤ a.val → a.val < q.val + len →
-      PpWhereA st Z H m s σ a
-  | sc (c : U64) (x : SchedContext) (k : Nat) : c ∈ Z.C → σ.kheap (scNameA m c) = some (.schedContext x k) →
-      ScObjA c k a → PpWhereA st Z H m s σ a
-  | node (c o : U64) : c ∈ Z.Cs → o.val < 4288 → a = L.nodeAt s c o → PpWhereA st Z H m s σ a
-  | glob (o : U64) : o.val = 8 ∨ o.val = 16 → a = wa (L.ksb s) o → PpWhereA st Z H m s σ a
-
-
 section
 variable {J5 : JSlotA S} (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
 include J
@@ -248,6 +235,7 @@ theorem JStage3BA.vr_keepA (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E R
   have mt : L.mem s (Fl4ProofsA64.P1.rTcbA r) ∈ Z.T := by
     rw [← J.tcbs]
     exact (J.ent.bxi.2.2.1.2.1.back r (J.utIpc.reply r mR) old.tcb).2.1
+  exact ⟨by rw [hr r mR]; exact old.tcb, by rw [hr r mR, hs _ mt]; exact old.blk⟩
 
 set_option maxHeartbeats 2000000 in
 /-- **`preemption_point_refinesA`'s `hTs`** (module docstring). -/
