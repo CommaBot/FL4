@@ -2518,6 +2518,11 @@ import Fl4ProofsA64.P3.A64WitRichG3fA
 import Fl4ProofsA64.P3.A64WitRichG3gA
 import Fl4ProofsA64.P3.A64WitRichSysA
 import Fl4ProofsA64.P3.A64WitVsPremA
+import Fl4ProofsA64.P3.A64WitRichPostA
+import Fl4ProofsA64.P3.A64WitRichVsRdA
+import Fl4ProofsA64.P3.A64WitRichVsMapA
+import Fl4ProofsA64.P3.A64WitRichVsA
+import Fl4ProofsA64.P3.A64WitRichE9A
 import Fl4ProofsA64.P3.A64WitVsArmsA
 import Fl4ProofsA64.P3.A64WitSubA
 import Fl4ProofsA64.P3.Stage3TcbReadRegsA
