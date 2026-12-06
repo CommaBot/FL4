@@ -1585,6 +1585,8 @@ import Fl4ProofsA64.P3.DelCtOffA
 import Fl4ProofsA64.P3.DelStepAsmA
 import Fl4ProofsA64.P3.Stage3SchedWrTA
 import Fl4ProofsA64.P3.Stage3PreemptTA
+import Fl4ProofsA64.P3.Stage3TsBA
+import Fl4ProofsA64.P3.Stage3KEntryIrqVmA
 import Fl4ProofsA64.P3.Stage3SchedOpsTA
 import Fl4ProofsA64.P3.Stage3SchedWrNTA
 import Fl4ProofsA64.P3.DelPpA
@@ -2409,6 +2411,7 @@ import Fl4ProofsA64.P3.Stage3T3ArmsVcpuA
 import Fl4ProofsA64.P3.Stage3T3ArmsVcpu2A
 import Fl4ProofsA64.P3.Stage3T3ArmsVcpuRunA
 import Fl4ProofsA64.P3.Stage3VcpuExitA
+import Fl4ProofsA64.P3.Stage3VcpuExitChargeA
 import Fl4ProofsA64.P3.Stage3VcpuExitWireA
 import Fl4ProofsA64.P3.Stage3SignalVmA
 import Fl4ProofsA64.P3.Stage3TcbDebugLabelsA

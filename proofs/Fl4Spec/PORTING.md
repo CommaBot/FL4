@@ -239,6 +239,12 @@ Conventions of the ported base layer that later modules rely on.
   `timeoutMessage` (C `TIMEOUT_REPLY_MESSAGE`), `arch_cap_badge`,
   `reply_bits` (5), `parse_time_arg`, `words_from_time`; `ntfn_bits` is the
   MCS value 6, not X64's non-MCS 5.
+- **FL4 deviation, initial user selectors.** The x86-64 user context starts
+  with `CS = 0x33` and `SS = 0x2B`, matching [the Rust register constants](../../crates/fl4-core/src/arch/x86_64/regs.rs#L16-L17).
+  The pinned l4v context starts with `CS = 0x2B` and `SS = 0x33`.
+- **FL4 extension, architecture-relative object codes 7–11.** [`archDataToObjType`](Decode.lean#L461-L475)
+  decodes these as VCPU, EPT PML4, EPT PDPT, EPT PD, and EPT PT, respectively.
+  The pinned l4v decoder returns `None` for each of these codes.
 - **FL4 deviation, 1 GiB pages only with CPU support** (#65): `arch_state`
   has an extra field `x64Plat` (the platform record `X64Platform`, set at
   boot and never written after), whose `hugePages` is FL4's ks `FEATURES &

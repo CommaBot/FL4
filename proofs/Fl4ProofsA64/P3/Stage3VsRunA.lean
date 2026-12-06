@@ -10,13 +10,13 @@ per VSpace arm group:
 * `JSyscallA.frameMapS1_recA`, `JSyscallA.frameMapHi_runA`: `ARMPageMap` into a Stage-1 root / the high window.
 * `JSyscallA.asidAssign_runA`: `ARMASIDPoolAssign`.
 
-Open cases, as hypotheses: `ptr ∉ Z.S1` (`UnmPtA.nt`, the table map), Stage-2 tables (`ptr ∉ Z.T2`), a device
-frame outside the kernel window (`hdev`).
+Open cases, as hypotheses: `ptr ∉ Z.S1` (`UnmPtA.nt`, the table map), Stage-2 tables (`ptr ∉ Z.T2`). (A device frame's
+kernel-window bound, formerly the premise `hdev`, is `DevWinCapA` since Stage 6 `bk`.)
 
 **`ptr ∉ Z.S1` is strong**: `Retype` puts every new page table into `Z.S1` (`utS1NewA`, type 11) and the unmap arms
 keep it there, so `ptMapS1_recA` covers no table made by `Retype`.
 
-Named premises: [J] `JSyscallA`, `hcan` (high-window mapped tables), `hdev`. New module.
+Named premises: [J] `JSyscallA`, `hcan` (high-window mapped tables). New module.
 -/
 import Fl4ProofsA64.P3.Stage3VsArmFactsA
 import Fl4ProofsA64.P3.Stage3VsNoPreA
@@ -217,8 +217,7 @@ theorem JSyscallA.ptMapS1_recA (hlab : info.label = fl4_abi.label.ARMPageTableMa
 theorem JSyscallA.frameMapS1_recA (hlab : info.label = fl4_abi.label.ARMPageMap) {fp rt asid va : U64}
     {sz : capability.FrameSize} {dev mp bB call bD : Bool} (K : ArchKeepsA ar AR)
     (hcap : capA st s slot = .Frame fp sz rt dev mp false asid va)
-    -- [J] a device frame lies in the kernel window
-    (hdev : dev = true → (core.num.U64.wrapping_sub fp layout.PPTR_BASE).val < 2 ^ 44) {x0 : U64}
+    {x0 : U64}
     (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0)
     (hS1 : ∀ p l mp' asid va, capA st s x0 ≠ .Ept p l mp' asid va)
     (hHi : ∀ p mp' asid, capA st s x0 ≠ .HighVSpace p mp' asid) {s' : S} {a' : A}
@@ -226,15 +225,14 @@ theorem JSyscallA.frameMapS1_recA (hlab : info.label = fl4_abi.label.ARMPageMap)
       buf extra = ok (core.result.Result.Ok (), s', a')) :
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
       (msgLenA info buf) slot bB call bD false buf extra Out :=
-  J.frameMapS1_runA hA hM hPl hfm Q hlab (K := K) (hcap := hcap) (FP := J.frPlA Q.hOS hcap Q.F.cap.1 hdev)
+  J.frameMapS1_runA hA hM hPl hfm Q hlab (K := K) (hcap := hcap) (FP := J.frPlA Q.hOS hcap Q.F.cap.1)
     (hx0 := hx0) (hS1 := hS1) (hHi := hHi) (hdec := hdec)
 
 /-- **`ARMPageMap` into the high window** (module docstring). -/
 theorem JSyscallA.frameMapHi_runA (hlab : info.label = fl4_abi.label.ARMPageMap) {fp rt asid va : U64}
     {sz : capability.FrameSize} {dev mp bB call bD : Bool} (K : ArchKeepsA ar AR)
     (hcap : capA st s slot = .Frame fp sz rt dev mp false asid va)
-    -- [J] a device frame lies in the kernel window
-    (hdev : dev = true → (core.num.U64.wrapping_sub fp layout.PPTR_BASE).val < 2 ^ 44) {x0 p1 asid1 : U64}
+    {x0 p1 asid1 : U64}
     {mp1 : Bool} (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0)
     (hx0c : capA st s x0 = .HighVSpace p1 mp1 asid1) {s' : S} {a' : A}
     (hdec : syscall.decode_invocation st ar s a info.label (msgLenA info buf) slot (capA st s slot) bB call bD false
@@ -294,7 +292,7 @@ theorem JSyscallA.frameMapHi_runA (hlab : info.label = fl4_abi.label.ARMPageMap)
   exact J.frameMapHi_scopeA hA hM hPl hfm Q hlab (x0 := x0) (D := _) (dc := capA st s slot) (callD := call)
     (rr := rr) (bB := bB) (bD := bD) (bF := false) (K := K) (hTO := J.tabS1) (hEO := J.tabExt) (fp := fp) (rt := rt)
     (asid := asid) (va := va) (sz := sz) (dev := dev) (mp := mp) (hcap := hcap)
-    (FP := J.frPlA Q.hOS hcap Q.F.cap.1 hdev) (p1 := p1) (asid1 := asid1) (mp1 := mp1) (h16 := h16)
+    (FP := J.frPlA Q.hOS hcap Q.F.cap.1) (p1 := p1) (asid1 := asid1) (mp1 := mp1) (h16 := h16)
     (hx0 := Q.hext x0 hmem h0) (hx0c := hx0c) (vaddr := vaddr) (rightsMask := rmask) (vm := vm) (attr := attr)
     (hvmEq := hvmEq) (hD := rfl) (d := J.decPreA Q.hOS Q.hext) (hres := hres) (hx := hx) (hlen := hlen) (h0 := a0)
     (h1 := a1) (h2 := a2) (hr := hr) (hvm := hvm)
