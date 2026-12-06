@@ -90,7 +90,7 @@ followed by more statements skips every following statement in the other arm, wh
 | `Fl4SpecA64/Decode.lean`          | AARCH64/ArchDecode_A, Decode_A                                               |
 | `Fl4SpecA64/Init.lean`            | AARCH64/Init_A                                                               |
 | `Fl4SpecA64/Syscall.lean`         | Event_H (Haskell `SEL4/API/Syscall.lhs`), AARCH64/Hypervisor_A, Syscall_A    |
-| `Fl4SpecA64/Ext/*.lean`           | FL4 only (see "Ext boundary"): ArchTypes, MultiCore, Platform, Label, IrqControl, VSpace, Tcb, Stage2, ARMVCPURun, Finalise, ArmHighVSpace, Invocation, ReplyError, Entry, Timer, Tick, TcbSize, IrqNode, SchedControl, SchedBudget, SchedTail, Timestamp, Reply |
+| `Fl4SpecA64/Ext/*.lean`           | FL4 only (see "Ext boundary"): ArchTypes, MultiCore, Platform, Label, IrqControl, VSpace, Tcb, Stage2, ARMVCPURun, Finalise, ArmHighVSpace, Invocation, ReplyError, Entry, GuestTrap, Timer, Tick, TcbSize, IrqNode, SchedControl, SchedBudget, SchedTail, Timestamp, Reply |
 
 The module order is l4v `rt`'s AARCH64 import graph: KHeap_A (with
 ArchVSpaceAcc_A) → CSpaceAcc_A → Sporadic_A → ArchInvocation_A/Invocations_A
@@ -458,6 +458,19 @@ that has no FL4 object:
   it instead of `findVspaceForAsid`.
 
 ## Ext boundary
+
+**`Ext/GuestTrap`** (bound-VCPU guest trap entries, not inside an `ARMVCPURun`): `fl4VcpuFaultBody` is FL4 `handle_vcpu_fault`
+(budget gate, `FaultIP := NextIP`, l4v's `handleHypervisorFault` unmodified under the [S] guard `hsr₃₂ ≠ 0x2000000`: FL4 delivers a
+`VCPUFault` for EC = 0 where l4v delivers a user exception; likewise [S] `hw32`: ESR_EL2[63:32] = 0 (no ISS2), because FL4 delivers all 64 bits of `esr` where seL4 delivers the 32-bit field). `fl4VgicMaint eisr` differs from l4v's `vgicMaintenance`: FL4's entry
+hands the EISR bits in (l4v reads GIC EISR0/1 and MISR), FL4 rewrites no list register (l4v clears `EOIIRQEN`), and delivers `none` for
+`eisr = 0` (scope [S]: `eisr ≠ 0` at the decode site, `FaultOKA`). `fl4VppiEvent irq` tests "the current thread is bound to a VCPU"
+where l4v tests `armCurrentVcpu = some (_, true)`, and has no `runnable` re-check (FL4 guards by `schedulable` and queue absence).
+
+The two interrupt variants run under `fl4AcceptedIrqBody` and are proved against FL4 in `P3/Stage3KEntryVgicA` / `Stage3KEntryVppiA`.
+FL4's guard is `bound ≠ 0 ∧ is_schedulable ∧ in_queues = 0`; `in_queues` is the whole `inq` word, the spec's guard only the ready-queue
+membership, so the proof takes the scope [S] `InqBitsA` (the word has only the two queue bits). After an exhausted budget charge the
+current thread is requeued or postponed and the guard fails on both sides (`P3/Stage3ChargeGuardA`); the timeout-fault-IPC branch is proved at spec level too (`P3/Stage3ChargeTmoA`: the sender ends
+blockedOnSend / blockedOnReply / inactive, so it fails the guard); the entry tops' `hSend` is `kentryChargeIrqA`'s, unchanged.
 
 `Fl4SpecA64/Ext/` holds FL4's differences, modelled on FL4's AArch64 Rust
 (`crates/fl4-core/src/arch/aarch64`, `crates/fl4-core/src/*.rs`) as the x86

@@ -5,7 +5,7 @@ P3 (aarch64, A64-P3 Stage 3 assembly): **`DecErrSpecA` for every cap**, from the
 Named premises: the union of the pieces', none new. [P] `ArchTotal`, `ArchPlat`, `ArchKeepsA`, `MaxSpi`, `IrqPlatA`,
 `ScCfgTimeAgreeA`, `VcpuPlatAgreeA`, `VcpuArchKeepsA`, `A64FrameMasks`, `hfan`, `hv`, `S2IpaE`, `numDomains = 1`;
 [S] `numNodes = 1`, `hCs`, `hCsN`, the VCPU `hNoS2` / `hAgreeWS` / `hAgreeRun`; [J] `hsb`, `hYAs`, `hFI`, `hcO`, `hD`,
-`hPtMap`, `hFrMap`, `hAsidAssign`. Taken from the record here: `PtCapInA`, `hvcR`, the Domain piece's
+`hPtMap`, `hAsidAssign`. Taken from the record here: `PtCapInA`, `hvcR`, the Domain piece's
 schedule facts.
 
 New module.
@@ -53,7 +53,7 @@ theorem _root_.Fl4ProofsA64.P3.JSyscallA.decErrSpecA
     (hFI : FinInvA Z.th (L.mem s) σ Z.G) (hcO : ∀ y ∈ OS, obj.sext48 y = ok y)
     (hD : ∀ u frame fi, capA st s u = .Untyped frame 12#u64 fi false →
       cdt.ensure_no_children st s u = ok (core.result.Result.Ok ()) → DeadDrop4KA Z H frame fi)
-    (hPtMap : PtMapSiteA st Z H OS σ s) (hFrMap : FrMapSiteA st OS s)
+    (hPtMap : PtMapSiteA st Z H OS σ s)
     (hAsidAssign : ∀ (cap : capability.Cap) (lbl p base : U64), cap = .AsidPool p base →
       lbl = fl4_abi.label.ARMASIDPoolAssign →
       ∀ u ∈ OS, ∀ k root oldAsid oldVa, capA st s u = assignUnmappedA k root oldAsid oldVa →
@@ -86,7 +86,7 @@ theorem _root_.Fl4ProofsA64.P3.JSyscallA.decErrSpecA
     rwa [h0] at this
   refine DecErrSpecA.of_groups (DecErrSpecPA.untyped hA J hfm hfan hv) (DecErrSpecPA.cnode hA J)
     (DecErrSpecPA.schedCtl hA hT J hsb)
-    (DecErrSpecPA.archVs K J hvcR hYAs hIpa J.ptCapIn hFI hcO hD hPtMap hFrMap hAsidAssign)
+    (DecErrSpecPA.archVs K J hvcR hYAs hIpa J.ptCapIn hFI hcO hD hPtMap hAsidAssign)
     (DecErrSpecPA.rest_of J.j.1.place ?_)
   intro info buf r1 e x s' a' mi sl c excaps buffer args h1' h2 h3 h4 hd hne hR
   -- the open Rest caps: page tables, Domain, IRQControl, Thread, SchedContext, VCPU

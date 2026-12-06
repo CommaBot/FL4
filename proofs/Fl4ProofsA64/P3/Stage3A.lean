@@ -129,12 +129,17 @@ def UtWinCapA (OS : Set U64) (s : S) : Prop :=
   ∀ u ∈ OS, ∀ p sb fi, capA st s u = .Untyped p sb fi false →
     layout.PPTR_BASE.val ≤ p.val ∧ p.val + 2 ^ sb.val ≤ layout.PPTR_BASE.val + 2 ^ 44
 
-/-- (record edit #8b-C, item 14) Every device `Untyped` and device `Frame` cap of `OS` lies in the `2^44` device window:
-the device twin of `UtWinCapA`. -/
+/-- (record edit #8b-C, item 14) Every device `Untyped` and every device `Frame` cap of `OS` lies in the kernel window `[PPTR_BASE, PPTR_BASE + 2^44)`: the device twin of `UtWinCapA`. (Stage 6 `bk`: the
+Frame clause was the absolute bound `p + 2^bits ≤ 2^44`, which no frame cap holds, since a frame cap holds a `pptr`
+(`layout::paddr f.ptr` in `vspace.rs`); it is now the `pptr` window, so `JSyscallA.frPlA`'s `hdev` follows. Stage 6 `dev`:
+the Untyped clause had the same bug: a device Untyped's pointer is `layout::pptr(start)` (`boot.rs` `provide_untyped`), so
+the absolute bound `p + 2^sb ≤ 2^44` was unsatisfiable and a device Untyped retype was vacuously excluded.) -/
 def DevWinCapA (OS : Set U64) (s : S) : Prop :=
-  ∀ u ∈ OS, (∀ p sb fi, capA st s u = .Untyped p sb fi true → p.val + 2 ^ sb.val ≤ 2 ^ 44) ∧
+  ∀ u ∈ OS, (∀ p sb fi, capA st s u = .Untyped p sb fi true →
+      layout.PPTR_BASE.val ≤ p.val ∧ p.val + 2 ^ sb.val ≤ layout.PPTR_BASE.val + 2 ^ 44) ∧
     ∀ p sz r m e a v, capA st s u = .Frame p sz r true m e a v →
-      ∀ bits : U64, sz.bits = ok bits → p.val + 2 ^ bits.val ≤ 2 ^ 44
+      ∀ bits : U64, sz.bits = ok bits →
+        layout.PPTR_BASE.val ≤ p.val ∧ p.val + 2 ^ bits.val ≤ layout.PPTR_BASE.val + 2 ^ 44
 
 /-- (record edit #6) Narrow VCPU state snapshot read by `vcpu::complete_run`'s `read_state_to_frame`
 (`out_mask ≠ 0`): the 64 VCPU register words, `VPPI_MASKED` (exact `0`/`1`), `RUN_OFFSET`,
