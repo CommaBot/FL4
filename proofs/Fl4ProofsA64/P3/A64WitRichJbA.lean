@@ -258,6 +258,88 @@ theorem rich_sch (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb 
       exact ht
   scOff c hc := hW.j.1.sch.scOff c (richScs_cases (kb := kb) (ib := ib) (nc := nc) hc)
 
+/-- A kernel-state word (`o < 4096`) is `w1`'s. -/
+theorem richMem_ks (P : BootLay1 kb ib nc) {o : Nat} (ho : o < 4096) :
+    bL.mem SR (wa kb (BitVec.ofNat 64 o |> fun b => (⟨b⟩ : U64))) = bL.mem S1 (wa kb (BitVec.ofNat 64 o |> fun b => (⟨b⟩ : U64))) := by
+  have hk := P.w0.kbw
+  have hkb := P.kbR
+  have hv : (wa kb (⟨BitVec.ofNat 64 o⟩ : U64)).val = kb.val + o := by
+    rw [wa_valP]
+    show (kb.val + (BitVec.ofNat 64 o).toNat) % _ = _
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+    exact Nat.mod_eq_of_lt (by omega)
+  exact richMem_lo P.w0.nc128 (by rw [hv]; omega)
+
+theorem rich_rest (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc)
+    (hW : W1W kb ib nc r now mt sl uw) :
+    SchedRestA (L := bL) (richZA kb ib nc) SR σR (richMA ib nc) where
+  rq p hp := hW.j.1.rest.rq p hp
+  rqDom d p hd := hW.j.1.rest.rqDom d p hd
+  rel := hW.j.1.rest.rel
+  consumed := by
+    have e := richMem_node (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (c := 0#u64) hL.nc0
+      (K := layout.node.CONSUMED) (by simp [layout.node.CONSUMED])
+    exact hW.j.1.rest.consumed.trans (congrArg UScalar.bv e.symm)
+  repr := by
+    have e := richMem_node (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (c := 0#u64) hL.nc0
+      (K := layout.node.REPROGRAM) (by simp [layout.node.REPROGRAM])
+    have h := hW.j.1.rest.repr
+    rw [h]; simp only [e]
+  curDom := ⟨hW.j.1.rest.curDom.1, (richMem_ks (o := 8) P (by norm_num)).trans hW.j.1.rest.curDom.2⟩
+  domTime := by
+    have h := hW.j.1.rest.domTime
+    rw [h]; congr 1
+    exact congrArg UScalar.bv (richMem_ks (o := 16) P (by norm_num))
+  prio t ht := by
+    have hnc := P.w0.nc128
+    rcases richTcbs_cases (kb := kb) (ib := ib) (nc := nc) ht with rfl | ⟨hn, hw⟩
+    · refine ⟨tcbVmA, richK_tv, rfl, ?_, ?_⟩
+      · rw [show domA (bwv TVn) = wa (bwv TVn) 3432#u64 from rfl, tvWd hnc (k := 3432) rfl (by norm_num)]
+        unfold tvW; simp
+      · rw [show prioA (bwv TVn) = wa (bwv TVn) 3448#u64 from rfl, tvWd hnc (k := 3448) rfl (by norm_num)]
+        unfold tvW; simp [tcbVmA]
+    · obtain ⟨x, hx, hd, hm, hp⟩ := hW.j.1.rest.prio t hw
+      have hx' : w1KA kb ib nc now mt sl (specPtr t) = some (.tcb x) := hx
+      have e1 : bL.mem SR (domA t) = bL.mem S1 (domA t) :=
+        richT_mem hL P hw (y := 3432#u64) (k := 3432) rfl (by norm_num) (by norm_num) (Or.inr (by norm_num))
+      have e2 : bL.mem SR (prioA t) = bL.mem S1 (prioA t) :=
+        richT_mem hL P hw (y := 3448#u64) (k := 3448) rfl (by norm_num) (by norm_num) (Or.inr (by norm_num))
+      by_cases hrt : t = bwv RTb
+      · subst hrt
+        rw [w1KA_rt] at hx'
+        cases hx'
+        exact ⟨rootTcbBA, richK_rt, hd, by rw [e1]; exact hm, by rw [e2]; exact hp⟩
+      · have hl := w1T_loc hL P hw
+        have hkb := P.kbR
+        have hv : t.val + 4096 ≤ RRn := by
+          rcases hl with h | h
+          · exact h
+          · exact absurd h hrt
+        exact ⟨x, (richKA_w1 hL hK P (by omega) (by omega) (by omega) (by omega) (by omega)).trans hx', hd,
+          by rw [e1]; exact hm, by rw [e2]; exact hp⟩
+  scMem t ht hne := by
+    have hnc := P.w0.nc128
+    rcases richTcbs_cases (kb := kb) (ib := ib) (nc := nc) ht with rfl | ⟨hn, hw⟩
+    · exfalso; apply hne
+      rw [show scA (bwv TVn) = wa (bwv TVn) 3464#u64 from rfl, tvWd hnc (k := 3464) rfl (by norm_num)]
+      unfold tvW; simp
+    · have e2 : bL.mem SR (scA t) = bL.mem S1 (scA t) :=
+        richT_mem hL P hw (y := 3464#u64) (k := 3464) rfl (by norm_num) (by norm_num) (Or.inr (by norm_num))
+      rw [e2] at hne ⊢
+      exact w1Scs_rich P (hW.j.1.rest.scMem t hw hne)
+  refillMax c hc := by
+    have hc' := richScs_cases (kb := kb) (ib := ib) (nc := nc) hc
+    obtain ⟨y, n, hy, hr⟩ := hW.j.1.rest.refillMax c hc'
+    have hkb := P.kbR
+    have hl := w1Sc_loc hL P hc'
+    have hb : c.val < S2n ∧ c.val ≠ RTb ∧ c.val ≠ RRb ∧ c.val ≠ FRn ∧ c.val ≠ PLn := by
+      rcases hl with h | rfl
+      · exact ⟨by omega, by omega, by omega, by omega, by omega⟩
+      · rw [vSC]; exact ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
+    refine ⟨y, n, (richK_scRen hL hK P (richMA ib nc) hb.1 hb.2.1 hb.2.2.1 hb.2.2.2.1 hb.2.2.2.2).trans hy, ?_⟩
+    rw [richSC_mem hL P hc' (y := 72#u64) (k := 72) rfl (by norm_num)]
+    exact hr
+
 end jb
 
 end
