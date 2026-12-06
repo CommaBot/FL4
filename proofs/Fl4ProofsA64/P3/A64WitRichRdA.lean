@@ -158,7 +158,9 @@ theorem rich_tv_state (hnc : nc ≤ 128) : bL.mem SR (stA (bwv TVn)) = sched.TS_
   have h : (wa (bwv TVn) 3328#u64).val = TVn + 3328 := by
     rw [wal (y := 3328#u64) (k := 3328) rfl (by rw [vTV]; norm_num), vTV]
   rw [richMem, richFM_tv (o := 3328) hnc (by norm_num) h]
-  unfold tvW; simp; rfl
+  unfold tvW; simp
+  apply UScalar.eq_of_val_eq
+  rw [Fl4ProofsA64.P0.Consts.sched.TS_RUNNING_VM.val_eq]; rfl
 
 /-- `vr`'s run caller is `tv`; its `TCB` word is `0`. -/
 theorem rich_vr_caller (hnc : nc ≤ 128) : bL.mem SR (wa (bwv VRn) 24#u64) = bwv TVn := by
