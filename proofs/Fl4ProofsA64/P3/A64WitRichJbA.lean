@@ -563,7 +563,8 @@ theorem rich_ext (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb 
     · exact absurd (c.symm.trans e) ((w1_noExtA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hw).1
         p l mp asid va)
     · rw [c] at e
-      interval_cases k <;> simp [newC] at e <;> (try subst e) <;> first | rfl | simp [richZA]
+      interval_cases k <;> cases e
+      rfl
     · rw [c] at e; interval_cases k <;> simp [vcC] at e
     · rw [c] at e; simp [devC] at e
     · rw [c] at e; cases e
@@ -584,7 +585,8 @@ theorem rich_ext (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb 
     · exact absurd (c.symm.trans e) ((w1_noExtA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hw).2
         p mp asid)
     · rw [c] at e
-      interval_cases k <;> simp [newC] at e <;> (try subst e) <;> first | rfl | simp [richZA]
+      interval_cases k <;> cases e
+      rfl
     · rw [c] at e; interval_cases k <;> simp [vcC] at e
     · rw [c] at e; simp [devC] at e
     · rw [c] at e; cases e
