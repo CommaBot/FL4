@@ -317,7 +317,391 @@ theorem utCreate_recDevA (hA : P0.ArchTotal ar)
         (utRt_j5LoopA hA C hTr2 J2.j5.1.1 J2.j5.1.2.1 hrev a))))) ?_
   rintro res ⟨⟨⟨nfi, hnv, hnc⟩, hok, htree, hr1, hr2⟩, ⟨lo, hi, Ue⟩, w, har, L5, hrevL⟩
   refine ⟨hok, hex, fun r hr H'' Vn U0 Ac0 lo' hi' extra s ER arm ko j7at => ?_⟩
-  sorry
+  -- the heap and the slots of the creation's end are the record's
+  have hHH : H'' = H := utEnd_heapDevA ER.creation
+  have hH' : H' = H := utEnd_heapDevA Ue
+  have arm' : ArmQIVAt st H Z.Cs OS ia ie s H OS Vn res.2.1 := by
+    rw [hHH, utNewSl_devA, Set.union_empty] at arm; exact arm
+  have j7' : ∀ (Z'' : XSetsA) (σ'' : State Unit) (m'' : McState),
+      UtJ7SplitA st Z Z'' OS s res.2.1 (cslotAddrA sl) p sb nt us aligned win.val →
+        J7A st (J7R2A st ar nA) Z'' H OS res.2.1 σ'' m'' := by
+    intro Z'' σ'' m'' hs
+    have := j7at Z'' σ'' m''
+    rw [hHH, utNewSl_devA, Set.union_empty] at this
+    exact this hs
+  -- the spec body
+  obtain ⟨-, hCn, hNew, hK, hcdtB, horigB, hcdB⟩ := utRtBody_invA hr hkS hcapS hSa hdc
+  obtain ⟨σ1, HS, G1, ms, e1c, e1o, e1d, hkeepNc, hcnBack⟩ :=
+    utDevBody_splitA hty hr hkS hwfS hcapS hSa hdc hfreeA
+  have hcapS' : csS sl.2 = some (.untypedCap true (specPtr p) bS iS) := by rw [← eS]; exact hcapS
+  have hnt' : t ≠ .archObject .vcpuObj := by
+    rcases hty with rfl | h
+    · simp
+    · rintro rfl; simp [isFrameType, archIsFrameType] at h
+  -- the sites: `StateRelA` and `CdtRelA` after the writes
+  have hnewTh : ∀ j, j < win.val → Z.th (bjA aligned (zA nt.val us) j) = none := fun j hj => by
+    cases h : Z.th (bjA aligned (zA nt.val us) j) with
+    | none => rfl
+    | some k => exact absurd ⟨j, hj, rfl⟩ (thOff _ k h)
+  have hr0 : r ∈ (utRtBodyA ⟨sl.1, sl.2⟩ (specPtr p) (specPtr aligned) t us.val
+      (windowSlotsA dest rd off.val win.val) true σ2).1 := hr
+  obtain ⟨hSr, hCr⟩ := utSite_relsA (σ := σ2) (σ0 := σ0) Ue X hcap ⟨qS, eqS, hqS⟩ hc2 hnv hnc
+    (ksb := L.ksb s2) (by rw [eth]; exact J2.j.1.place) J2.j.1.place hsub hnul J2.j.1.st J2.j.1.cdt hr0 hnewTh hal8
+    hc47 hnewRel hrev' htree hr1 hr2 (fun x hx hx' => by rw [eth] at hx'; exact absurd hx' hx)
+  rw [eth] at hSr hCr
+  have hthP : ∀ p0, Z.th p0 ≠ none → ¬ (t ≠ .untyped ∧ specPtr p0 ∈ fl4RetypeAddrs fl4ObjBitsApi (specPtr aligned)
+      (windowSlotsA dest rd off.val win.val).length us.val t) := fun p0 hp0 hq => by
+    obtain ⟨k, hk⟩ := Option.ne_none_iff_exists'.1 hp0
+    exact thOff p0 k hk ((memA _).1 hq.2)
+  have hst1 : StateRelA Z.th (L.mem res.2.1) σ1 := G1.stateRelA hthP hSr
+  have hcdt1r : CdtRelA st Z.th res.2.1 σ1 ⟨utGA (cslotAddrA sl) (djA dest off) Z.G.chains win.val,
+      utPA (cslotAddrA sl) (djA dest off) Z.G.par win.val⟩ := hCr.ofEqA e1c e1o
+  -- the footprint
+  have hoff := footN_offA J2.toJEntA
+  have hal := FootNA.aligned J2.j.1 (bxi_nodes J2.sys.ent.bxi) J2.scAl J2.ap.vcAl
+  have wC : WritesIn st s2 res.2.1 (W7.CapW H.tcbs {b | InOS OS b} ∅) :=
+    w.mono fun b hb => Or.inr ⟨hb, Set.notMem_empty b⟩
+  have hInOff : ∀ b, InOS OS b → ¬ FootNA (L := L) Z s2 b := fun b hb hf => hoff b hf (Or.inr ⟨hb, Set.notMem_empty b⟩)
+  -- the caps
+  have F : CapsFromDevA st OS s2 res.2.1 :=
+    utDevCaps_fromA Ue hc2 hnc (by omega) hsO h1 h2 hpf C.dn hnt hus hn15
+  have frBase : FrBaseApartA st OS res.2.1 := utEnd_frBaseA Ue J2.frBase hTr2.ut hc2 h1 hrevL
+  have hcapOk : ∀ y, IsSlotA Z.th y → CapObjOkA Z (capAtA (L.mem res.2.1) y) := by
+    intro y hy
+    rcases utEnd_capsA Ue (y := y) with ⟨-, nfi', e⟩ | ⟨j, hj, -, e⟩ | ⟨-, -, k⟩
+    · show CapObjOkA Z (capA st res.2.1 y)
+      rw [e]
+      exact ⟨fun _ h => by cases h, fun _ _ _ _ _ h => by cases h, fun _ _ _ h => by cases h,
+        fun _ _ _ h => by cases h, trivial⟩
+    · show CapObjOkA Z (capA st res.2.1 y)
+      rw [e]
+      rcases hnt with h | h | h | h <;> rw [h] <;>
+        exact ⟨fun _ h => by simp [newCapA] at h, fun _ _ _ _ _ h => by simp [newCapA] at h,
+          fun _ _ _ h => by simp [newCapA] at h, fun _ _ _ h => by simp [newCapA] at h,
+          by simp [newCapA, CapValidA]⟩
+    · have := J2.j.capObj hy
+      show CapObjOkA Z (capA st res.2.1 y)
+      rw [k (hsub y hy)]
+      exact this
+  have hpt : PtClosedA Z.th Z.S1 Z.T2 (L.mem s2) (L.mem res.2.1) := PtClosedA.of_cap fun y hy => by
+    rcases utEnd_capsA Ue (y := y) with ⟨-, nfi', e⟩ | ⟨j, hj, -, e⟩ | ⟨-, -, k⟩
+    · right
+      show NoVsCapA (capA st res.2.1 y)
+      rw [e]
+      exact ⟨fun _ _ _ _ h => by cases h, NoRootKindA.untyped _ _ _ _⟩
+    · right
+      show NoVsCapA (capA st res.2.1 y)
+      rw [e]
+      rcases hnt with h | h | h | h <;> rw [h] <;>
+        exact ⟨fun _ _ _ _ h => by simp [newCapA] at h, NoRootKindA.of_ne (fun _ _ _ h => by simp [newCapA] at h)
+          (fun _ _ _ _ h => by simp [newCapA] at h) (fun _ _ _ h => by simp [newCapA] at h)⟩
+    · left
+      show capA st res.2.1 y = capA st s2 y
+      exact k (hsub y hy)
+  have J2' : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N Ep Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA))
+      s2 res.2.2 σ2 m := (J2.of_hwA (hw := Z.hw) har : _)
+  -- IRQ node facts for `SpecIrqA`
+  have haddr : t ≠ .untyped → ∀ i : Irq, σ2.interruptIrqNode i ∉ fl4RetypeAddrs fl4ObjBitsApi (specPtr aligned)
+      (windowSlotsA dest rd off.val win.val).length us.val t := by
+    intro _ i mem
+    rw [memA] at mem
+    by_cases hi : i.toNat < 5376
+    · obtain ⟨i64, ei⟩ : ∃ i64 : U64, i64.val = i.toNat :=
+        ⟨⟨BitVec.ofNat 64 i.toNat⟩, by rw [irqU_val]⟩
+      have hnode := J2.j.1.irq.node i64 (by omega)
+      have e13 : BitVec.ofNat 13 i64.val = i := by
+        apply BitVec.eq_of_toNat_eq
+        rw [BitVec.toNat_ofNat, ei]
+        exact Nat.mod_eq_of_lt i.isLt
+      rw [e13] at hnode
+      rw [hnode] at mem
+      exact thOff _ _ (J2.j.1.place.irq i64 (by omega)) mem
+    · rw [J2.j.1.irq.nodeHi i (by omega)] at mem
+      unfold irqNodeOfA at mem
+      obtain ⟨j, hj, e⟩ := mem
+      have fit : (L.ksb s2).val + ksSizeA ≤ 2 ^ 64 := J2.sys.ent.ksw
+      have lt : (⟨BitVec.ofNat 64 i.toNat⟩ : U64).val < 8192 := by rw [irqU_val]; exact irqU_lt i
+      have v := irqSlotA_val13 (kb := L.ksb s2) (i := ⟨BitVec.ofNat 64 i.toNat⟩) fit lt
+      rw [irqU_val] at v
+      have eq : irqSlotA (L.ksb s2) ⟨BitVec.ofNat 64 i.toNat⟩ = bjA aligned (zA nt.val us) j := ut_specPtr_injA e
+      rw [eq] at v
+      have bv := utRt_newValA W hj
+      have ltk := irqU_lt i
+      have := Cl.ks
+      omega
+  have hdstIrq : ∀ irq : Irq, irq.toNat < fl4IrqCount → ∀ d ∈ windowSlotsA dest rd off.val win.val,
+      d.1 ≠ σ2.interruptIrqNode irq := by
+    intro i hi d hd e
+    obtain ⟨q', eq', hq', ne'⟩ := hdst d hd
+    obtain ⟨i64, ei⟩ : ∃ i64 : U64, i64.val = i.toNat :=
+      ⟨⟨BitVec.ofNat 64 i.toNat⟩, by rw [irqU_val]⟩
+    have lt : i64.val < 5376 := by rw [ei]; exact hi
+    have hnode := J2.j.1.irq.node i64 lt
+    have e13 : BitVec.ofNat 13 i64.val = i := by
+      apply BitVec.eq_of_toNat_eq
+      rw [BitVec.toNat_ofNat, ei]
+      exact Nat.mod_eq_of_lt i.isLt
+    rw [e13] at hnode
+    rw [eq', hnode] at e
+    have := J2.j.1.place.irq i64 lt
+    rw [← ut_specPtr_injA e, hq'] at this
+    exact ne' (ObjKindA.cnode.inj (Option.some.inj this))
+  have hI0 : SpecIrqA r.2 := utRtBody_irqA hr hkS J2.sinv.irqN (d0 := true) (sbS := bS) (i0 := iS) hcapS' hwfS hSa hdc
+    rfl haddr hdstIrq
+  have hnodeP : ∀ i : Irq, ¬ (t ≠ .untyped ∧ r.2.interruptIrqNode i ∈ fl4RetypeAddrs fl4ObjBitsApi (specPtr aligned)
+      (windowSlotsA dest rd off.val win.val).length us.val t) := fun i hq => by
+    have := (utRtBody_globA hr).irqN
+    rw [this] at hq
+    exact haddr hq.1 i hq.2
+  have hI1 : SpecIrqA σ1 := G1.specIrqA hnodeP hI0
+  have sinv1 : SInvXA σ1 m n := J2.sinv.of_spec (SchedSameA.ofSlotA HS hkeepNc) HS.act hI1
+  -- the spec side of the slot stage
+  have hslotsMem : ∀ x ∈ windowSlotsA dest rd off.val win.val, (∃ sz cn, σ2.kheap x.1 = some (.cnode sz cn)) :=
+    fun x hx => (hdc x hx).1
+  have hcdt1 : ∀ x y, σ1.cdt x = some y → ∀ sl', sl' = x ∨ sl' = y →
+      σ2.kheap sl'.1 ≠ none ∨ ∃ x0 y0, σ2.cdt x0 = some y0 ∧ (sl' = x0 ∨ sl' = y0) := by
+    intro x y h sl' hsl
+    rw [e1c, hcdtB x] at h
+    by_cases hx : x ∈ windowSlotsA dest rd off.val win.val
+    · rw [if_pos hx] at h
+      have hy := Option.some.inj h
+      subst hy
+      rcases hsl with e | e
+      · obtain ⟨sz, cn, k⟩ := hslotsMem x hx
+        exact Or.inl (by rw [e, k]; simp)
+      · exact Or.inl (by rw [e, hkS]; simp)
+    · rw [if_neg hx] at h
+      exact Or.inr ⟨x, y, h, hsl⟩
+  have horig1 : ∀ x, σ1.isOriginalCap x = true → σ2.kheap x.1 ≠ none ∨ σ2.isOriginalCap x = true := by
+    intro x h
+    rw [e1o, horigB x] at h
+    by_cases hx : x ∈ windowSlotsA dest rd off.val win.val
+    · obtain ⟨sz, cn, k⟩ := hslotsMem x hx
+      exact Or.inl (by rw [k]; simp)
+    · rw [if_neg hx] at h
+      exact Or.inr h
+  have origLive1 : ∀ sl', σ1.isOriginalCap sl' = true → AbsSlotA Z.th sl' := by
+    intro x h
+    rw [e1o, horigB x] at h
+    by_cases hx : x ∈ windowSlotsA dest rd off.val win.val
+    · obtain ⟨q', eq', hq', -⟩ := hdst x hx
+      exact ⟨q', eq', Or.inl hq'⟩
+    · rw [if_neg hx] at h
+      exact J2.origLive x h
+  have hd' : ∀ d ∈ windowSlotsA dest rd off.val win.val, (∃ cn, σ2.kheap d.1 = some (.cnode d.2.length cn) ∧
+      wellFormedCnodeN d.2.length cn) ∧
+      d.1 ∉ fl4RetypeAddrs fl4ObjBitsApi (specPtr aligned) (windowSlotsA dest rd off.val win.val).length us.val t := by
+    intro d hd
+    obtain ⟨q', e', hq', -⟩ := hdst d hd
+    obtain ⟨cs, hk, wf, -⟩ := J2.j.1.st.cnode q' _ hq'
+    refine ⟨⟨cs, by rw [e']; exact hk, wf⟩, ?_⟩
+    rw [e', memA]
+    exact thOff q' _ hq'
+  have hold : ∀ sl', σ2.isOriginalCap sl' = true → sl'.1 ∉ fl4RetypeAddrs fl4ObjBitsApi (specPtr aligned)
+      (windowSlotsA dest rd off.val win.val).length us.val t := fun sl' h => by
+    obtain ⟨q', e', hq' | ⟨hq', -⟩⟩ := J2.origLive sl' h <;> (rw [e', memA]; exact thOff q' _ hq')
+  have hlen' : (windowSlotsA dest rd off.val win.val).length ≤ (fl4RetypeAddrs fl4ObjBitsApi (specPtr aligned)
+      (windowSlotsA dest rd off.val win.val).length us.val t).length := by
+    unfold fl4RetypeAddrs; simp
+  have OR := utRtBody_origA hr hkS hwfS hcapS' hSa hd' hold hlen'
+  have nullOrig1 : ∀ sl', specCapAtA σ1 sl' = some .nullCap → σ1.isOriginalCap sl' = false := by
+    intro sl' h
+    cases ho : σ1.isOriginalCap sl' with
+    | false => rfl
+    | true =>
+      exfalso
+      have h' := G1.specCapK h
+      have ho' : r.2.isOriginalCap sl' = true := by rw [← e1o]; exact ho
+      rcases OR sl' ho' with ⟨o2, e⟩ | ⟨-, n⟩ | ⟨o2, -, n⟩
+      · rw [e] at h'
+        rw [J2.nullOrig sl' h'] at o2
+        cases o2
+      · exact n h'
+      · exact n h'
+  have caps := utRtBody_capsNewA (m := m) (n := n) hr hkS hcapS hSa hdc (fun hne o ho => by
+    refine ⟨fun c hc' e => ?_, ?_⟩
+    · obtain ⟨y, hy, -⟩ := J2.sidle.f3 c hc'
+      rw [← e, hfreeA o ho hne] at hy
+      cases hy
+    · rw [memA] at ho
+      obtain ⟨j, hj, rfl⟩ := ho
+      exact anchor j hj)
+  have hsc1 : ∀ sl' a', specCapAtA σ1 sl' = some a' → (∃ sl0, specCapAtA σ2 sl0 = some a') ∨ NoIdleCapV m n a' := by
+    intro sl' a' h
+    have h' := G1.specCapK h
+    rcases caps sl' with ⟨sl0, e⟩ | e
+    · exact Or.inl ⟨sl0, e.symm.trans h'⟩
+    · exact Or.inr (e a' h')
+  have hvt1 : IdleSlotNewA σ2 σ1 m n := IdleSlotNewA.of_cnodeA J2.sidle fun sl' a' h => by
+    by_cases hc : ∃ r' cs, σ2.kheap sl'.1 = some (.cnode r' cs)
+    · exact Or.inr hc
+    · refine Or.inl ?_
+      unfold specCapAtA at h ⊢
+      rw [hkeepNc sl'.1 (fun r' cs e => hc ⟨r', cs, e⟩)] at h
+      exact h
+  have finCov1 : FinCovA Z.th σ1 := utRt_finCovA J2.finCov (th' := Z.th) (fun _ _ h => h)
+    (fun q' r' cs e wf => Or.inl (hcnBack q' r' cs e wf)) (fun q' y e => by
+      by_cases hc : ∃ r' cs, σ2.kheap q' = some (.cnode r' cs)
+      · obtain ⟨r', cs, e'⟩ := hc
+        exfalso
+        rcases HS.kh q' with e1 | ⟨r'', cs0, cs', e2, e3⟩ | ⟨x, x', e2, e3, -⟩
+        · rw [e1, e'] at e; cases e
+        · rw [e3] at e; cases e
+        · rw [e'] at e2; cases e2
+      · exact Or.inl ⟨y, (hkeepNc q' (fun r' cs h => hc ⟨r', cs, h⟩)).symm.trans e⟩)
+  -- the concrete side
+  have wA : WritesIn st s2 res.2.1 (fun b => Aligned b ∧ W7.CapW H.tcbs {b | InOS OS b} ∅ b) :=
+    ⟨wC.1, wC.2.1, fun b hb hn => wC.2.2 b hb fun h => hn ⟨hb, h⟩⟩
+  have hB : ∀ b, (Aligned b ∧ W7.CapW H.tcbs {b | InOS OS b} ∅ b) → W7.CapW H.tcbs H.omega H.frame b :=
+    fun b hb => os_capw J2.sys.ent.os hb.1 hb.2
+  obtain ⟨-, -, -, -, -, fld, -, -⟩ := W7.blk_of_capw (BXI.blk J2.sys.ent.bxi) wA hB
+  have sbS : ∀ t' ∈ Z.T, sbWordA t' ∈ OS := fun t' ht =>
+    J2.j5.2.1 _ ⟨t', Or.inr ⟨(J2.j.1.thT t').2 ht, 2, by simp [tcbSlotsA], (bufSlot_eqA t').symm⟩⟩
+  have hsrcC : ∀ t' ∈ Z.T, sbWordA t' ≠ cslotAddrA sl := fun t' ht =>
+    cnSlot_ne_sbA J2.j.1.place eqS hqS ((J2.j.1.thT t').2 ht)
+  have sbK : ∀ t' ∈ Z.T, capA st res.2.1 (sbWordA t') = capA st s2 (sbWordA t') := fun t' ht =>
+    Ue.E.keep _ (sbS t' ht) (hsrcC t' ht) (fun j hj e => by
+      obtain ⟨d, hd, ed⟩ := hdstA j hj
+      obtain ⟨q', e1', hq', -⟩ := hdst d hd
+      exact cnSlot_ne_sbA J2.j.1.place e1' hq' ((J2.j.1.thT t').2 ht) (by rw [← ed]; exact e))
+  have ib : ∀ t' ∈ Z.T, L.mem res.2.1 (ibWordA t') = L.mem s2 (ibWordA t') := fun t' ht =>
+    fld t' (by rw [J2.tcbs]; exact ht) 3512#u64 (by simp) (by simp) (by simp)
+  have bufCover1 : BufCover st Z.T Bf res.2.1 σ1 := BufCover.mapA J2.bufCover J2.bufNative J2.j.1.st hst1
+    (fun t' ht => (J2.j.1.thT t').2 ht) HS ib (fun t' ht => by rw [sbK t' ht]; exact .refl _)
+  have bufNative1 : BufNativeA Z.T (L.mem res.2.1) := BufNativeA.mapA J2.bufNative (fun t' ht q' sz' rr dv m' e' a' v' h => by
+    rw [sbK t' ht] at h
+    have hb := J2.bufNative t' ht
+    rw [bufSlot_eqA, capAtA_eq (st := st), h] at hb
+    exact hb)
+  have hfh : ∀ t' ∈ Z.T, capA st res.2.1 (slotIdx t' layout.tcb.SLOT_FAULT_HANDLER) =
+      capA st s2 (slotIdx t' layout.tcb.SLOT_FAULT_HANDLER) := fun t' ht =>
+    Ue.E.keep _ (hsub _ (isSlot_fhA ((J2.j.1.thT t').2 ht)))
+      (cnSlot_ne_fhA J2.j.1.place eqS hqS ((J2.j.1.thT t').2 ht)) (fun j hj e => by
+        obtain ⟨d, hd, ed⟩ := hdstA j hj
+        obtain ⟨q', e1', hq', -⟩ := hdst d hd
+        exact cnSlot_ne_fhA J2.j.1.place e1' hq' ((J2.j.1.thT t').2 ht) (by rw [← ed]; exact e))
+  have fhOK1 : ∀ t' ∈ Z.T, NullOrEp H (capA st res.2.1 (slotIdx t' layout.tcb.SLOT_FAULT_HANDLER)) := fun t' ht => by
+    rw [hfh t' ht]; exact J2.fhOK t' ht
+  have vk : ∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s2) Pt →
+      VsKeep st (L.ksb s2) Pt s2 res.2.1 := fun Pt Ub vr =>
+    VsKeep.of_w vr.al wC (fun b hb => J2.vsr_offCapWA vr hb)
+  have unmPt1 : UnmPtSpecA st (utDevZA Z (cslotAddrA sl) dest off win) m OS res.2.1 σ1 := by
+    obtain ⟨Pt, Ub, vr, -, -, -, -, -, -, link, -, -⟩ := J2.j7
+    exact UnmPtSpecA.devNewA F HS w.1 w.2.1 (vk Pt Ub vr) link
+      (fun p0 h => ⟨fun i hi hf => h.mem i hi (FootA.monoA
+        (Z := { utDevZA Z (cslotAddrA sl) dest off win with S1 := ∅ }) rfl rfl
+        (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h) (fun _ h => h)
+        (fun _ h => h) (FootA.of_ksA w.1.symm w.2.1.symm hf)), h.obj⟩) J2.unmPt
+  have bufOff1 : BufOffA st (utDevZA Z (cslotAddrA sl) dest off win) OS res.2.1 Bf :=
+    ⟨J2.bufOff.os, fun b hb => by rw [w.1]; exact J2.bufOff.vs b hb,
+      fun b hb q' hq => J2.bufOff.page b hb q' (SchedPageA.devNewBackA F rfl rfl rfl rfl rfl hq), J2.bufOff.vcw,
+      fun bp hbp => (J2.bufOff.pin bp hbp).keepC rfl rfl fun t' ht _ => sbK t' ht⟩
+  have hdstS : ∀ j, j < win.val → IsSlotA Z.th (djA dest off j) := fun j hj => by
+    obtain ⟨d, hd, e⟩ := hdstA j hj
+    obtain ⟨q', e1', hq', -⟩ := hdst d hd
+    rw [e]
+    exact AbsSlotA.isSlot J2.j.1.place ⟨q', e1', Or.inl hq'⟩
+  have hirq : ∀ i : U64, i.val < 5376 → L.mem res.2.1 (irqStAddrA (L.ksb s2) i) =
+      L.mem s2 (irqStAddrA (L.ksb s2) i) := fun i hi =>
+    w.mem_eq (hal _ (.irq i hi)) (fun hin => hInOff _ hin (.irq i hi))
+  have j5 : J5A st (utDevZA Z (cslotAddrA sl) dest off win) H OS res.2.1 σ1 m := by
+    have := utRt_j5A (σ := σ2) (σ' := σ1) (m := m) (m' := m) (Z' := utDevZA Z (cslotAddrA sl) dest off win)
+      J2.j5 Ue (by rw [eth]; rfl) rfl rfl hus hc47 (by rw [hc2]; exact fun h => by cases h)
+      (fun q' h => absurd h.1 (by simp)) hdstS L5 hirq
+    simp only [s1aRtSlots, utNewSl_devA, Set.union_empty, hH'] at this
+    exact this
+  have split : UtJ7SplitA st Z (utDevZA Z (cslotAddrA sl) dest off win) OS s res.2.1 (cslotAddrA sl) p sb nt us
+      aligned win.val := by
+    have off : ∀ x bytes, JointObjectA Z H x bytes → 0 < bytes → UtOffRgA st s (cslotAddrA sl) p sb x ∨ True := fun _ _ _ _ => Or.inr trivial
+    have offR : ∀ x bytes, JointObjectA Z H x bytes → bytes ≤ 8192 → x.val + 8192 ≤ 2 ^ 64 →
+        (x.val + bytes ≤ p.val ∨ p.val + 2 ^ sb.val ≤ x.val) := fun x bytes hj _ _ =>
+      J2.devUtOff.obj _ hsO p sb fi hc2 x bytes hj
+    have o4k : ∀ x, JointObjectA Z H x 4096 → UtOffRgA st s (cslotAddrA sl) p sb x := fun x hj _ => by
+      rcases J2.devUtOff.obj _ hsO p sb fi hc2 x 4096 hj with g | g
+      · exact Or.inl g
+      · exact Or.inr g
+    have o8k : ∀ x, x ∈ Z.X ∨ x ∈ Z.Y → UtOffRgA st s (cslotAddrA sl) p sb x ∧
+        UtOffRgA st s (cslotAddrA sl) p sb (wa x 4096#u64) := fun x hx => by
+      have hj : JointObjectA Z H x 8192 := Or.inr (Or.inl ⟨rfl, hx⟩)
+      obtain ⟨q', z, hz, g1, g2⟩ := J2.setsInH.roots x (by rcases hx with h | h; exact Or.inl h; exact Or.inr h)
+      have fit := J2.sys.ent.heap.fits q' _ hz
+      simp only [HKind.bits] at fit g2
+      have wv : (wa x 4096#u64).val = x.val + 4096 := by
+        rw [core.num.U64.wrapping_add_val_eq]
+        simp [U64.size_def, U64.numBits]
+        omega
+      refine ⟨fun _ => ?_, fun _ => ?_⟩
+      · rcases J2.devUtOff.obj _ hsO p sb fi hc2 x 8192 hj with g | g
+        · exact Or.inl (by omega)
+        · exact Or.inr g
+      · rcases J2.devUtOff.obj _ hsO p sb fi hc2 x 8192 hj with g | g
+        · exact Or.inl (by rw [wv]; omega)
+        · exact Or.inr (by rw [wv]; omega)
+    exact
+      { cs := rfl
+        pp := fun x h => ⟨h, o4k x (Or.inl ⟨rfl, Or.inl h⟩)⟩
+        s1 := fun x h => Or.inl ⟨h, o4k x (Or.inl ⟨rfl, Or.inr (Or.inl h)⟩)⟩
+        t2 := fun x h => Or.inl ⟨h, o4k x (Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl h))⟩)⟩
+        x := fun x h => Or.inl ⟨h, o8k x (Or.inl h)⟩
+        y := fun x h => Or.inl ⟨h, o8k x (Or.inr h)⟩
+        v := fun x h => Or.inl ⟨h, o4k x (Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr (Or.inl h)))⟩)⟩
+        vcc := by
+          obtain ⟨Pt, Ub, -, -, -, -, vc0, -⟩ := J2.j7
+          intro u hu r' hc
+          obtain ⟨v, hv, e⟩ := F.fixed hu (e := .Vcpu r') trivial (by simp) hc
+          exact vc0 v hv r' e }
+  have j7 : J7A st (J7R2A st ar nA) (utDevZA Z (cslotAddrA sl) dest off win) H OS res.2.1 σ1 m :=
+    j7' _ σ1 m split
+  -- the record at the spec state before the data pages
+  have J1 := JStage3A.of_devNewA (G' := ⟨utGA (cslotAddrA sl) (djA dest off) Z.G.chains win.val,
+      utPA (cslotAddrA sl) (djA dest off) Z.G.par win.val⟩) J2' wC F frBase HS finCov1 ms hoff hal hcdt1 horig1
+    origLive1 nullOrig1 hsc1 hvt1 hsub hnul fhOK1 arm'.2.1 arm'.1
+    (J2'.j.of_slotWrites (W := InOS OS) w hInOff hal _ HS hst1 hcdt1r hcapOk hpt) sinv1
+    J2'.ep J2'.iplaced J2'.ipcPlace J2'.bufVs J2'.bfSpec bufCover1 bufNative1 unmPt1 bufOff1 j5 j7
+  -- the data pages
+  have hnfree : ∀ p0 : U64, UtFreeA st OS res.2.1 (fun _ => True) p0.val →
+      ¬ (t ≠ .untyped ∧ specPtr p0 ∈ fl4RetypeAddrs fl4ObjBitsApi (specPtr aligned)
+        (windowSlotsA dest rd off.val win.val).length us.val t) := by
+    rintro p0 ⟨u, hu, q0, b0, f0, d0, hcu, -, g1, g2⟩ ⟨hne, hm⟩
+    rw [memA] at hm
+    obtain ⟨j, hj, e⟩ := hm
+    have ej : p0 = bjA aligned (zA nt.val us) j := ut_specPtr_injA e
+    have bv := utRt_newValA W hj
+    rw [← ej] at bv
+    have pos : 0 < win.val * 2 ^ (zA nt.val us).val := Nat.mul_pos X.window.1 (Nat.two_pow_pos _)
+    rcases utEnd_capsA Ue (y := u) with ⟨hu', nfi', e'⟩ | ⟨j', hj', hj'', e'⟩ | ⟨hne', hn', k⟩
+    · rw [hu', hnc] at hcu
+      injection hcu with c1 c2 c3 c4
+      subst c1 c2 c3
+      omega
+    · have := hcu.symm.trans e'
+      have h0 : nt.val = 0 := by
+        rcases hnt with h | h | h | h
+        · exact h
+        · rw [h] at this; simp [newCapA] at this
+        · rw [h] at this; simp [newCapA] at this
+        · rw [h] at this; simp [newCapA] at this
+      have := X.ty
+      rw [h0] at this
+      simp [objTypeOfA] at this
+      exact hne this.symm
+    · rw [k hu] at hcu
+      rcases utDev_hothA J2 hsO hc2 (lo := aligned.val) (W := win.val * 2 ^ (zA nt.val us).val) h1 h2 pos u hu hne'
+        q0 b0 f0 d0 hcu with (g | g) | g <;> omega
+  have specFree1 : SpecFreeA st OS res.2.1 r.2 :=
+    { heap := fun p0 hp0 => by
+        by_cases hP : (t ≠ .untyped ∧ specPtr p0 ∈ fl4RetypeAddrs fl4ObjBitsApi (specPtr aligned)
+          (windowSlotsA dest rd off.val win.val).length us.val t)
+        · exact absurd hP (hnfree p0 hp0)
+        · rw [G1.off _ hP]; exact J1.specFree.heap p0 hp0
+      cdt := fun x y h p0 hp0 => J1.specFree.cdt x y (by rw [← G1.cdt]; exact h) p0 hp0
+      orig := fun x h p0 hp0 => J1.specFree.orig x (by rw [← G1.orig]; exact h) p0 hp0 }
+  have JF := JStage3A.of_dpGrowA J1 G1 (fun q' hq hr' => hrel q' hq hr') hI0 specFree1 j5 j7
+  refine ⟨utInvVc_devA hnt' _ _ _ _, ?_, Ac, ?_⟩
+  · rw [utInvStA_devA hnt']
+    exact UtKeepA.ofNew (utRtBody_newObjA hr hkS hcapS hSa hdc hfreeA) (utRtBody_lastA hr)
+  · rw [utInvStA_devA hnt']
+    exact JF
 
 end top
 
