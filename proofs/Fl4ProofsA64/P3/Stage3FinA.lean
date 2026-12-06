@@ -23,6 +23,7 @@ import Fl4ProofsA64.P3.Stage3DelInA
 import Fl4ProofsA64.P3.Stage3SysPlaceA
 import Fl4ProofsA64.P3.Stage3OffAsEA
 import Fl4ProofsA64.P1.S1aStepPool
+import Fl4ProofsA64.P1.S1aSubFin
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
