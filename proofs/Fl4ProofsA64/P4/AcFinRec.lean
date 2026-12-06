@@ -13,6 +13,7 @@ No premises.
 -/
 import Fl4ProofsA64.P3.DelSpecA
 import Fl4ProofsA64.P4.AcFinEmpty
+import Fl4ProofsA64.P4.AcInvA
 
 namespace Fl4ProofsA64.P4
 
@@ -28,11 +29,30 @@ def ZombieOrNull (c : Cap) : Prop := c = .nullCap ∨ ∃ p b n, c = .zombie p b
 
 /-- The finaliser keeps `Integrity`, `PasRefined` and `K` (module docstring). -/
 def FinOk (aag : PASA L) (K : State Unit → Prop) (Fn : FinFnA) : Prop :=
-  ∀ (cap : Cap) (σ : State Unit) (slot : CslotPtr), PasRefined aag σ → K σ → capsOfState σ slot = some cap →
+  ∀ (cap : Cap) (σ : State Unit) (slot : CslotPtr), PasRefined aag σ → K σ → HolderOkA σ slot.1 →
+    capsOfState σ slot = some cap →
     aag.objAbs slot.1 = aag.subject →
     ∀ x ∈ (Fn cap (decide (isFinalCap' cap σ)) σ).1,
       Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ K x.2 ∧ ZombieOrNull x.1.1 ∧
         CapPolicyOk aag x.2 slot.1 x.1.1 ∧ CleanupOk aag x.1.2
+
+/-- `getCap` succeeds only in a TCB or a well-formed CNode. -/
+theorem getCap_holder {σ : State Unit} {ptr : CslotPtr} {y : Cap × State Unit}
+    (h : y ∈ ((getCap ptr : SMonad Unit Cap) σ).1) : HolderOkA σ ptr.1 := by
+  obtain ⟨oref, cref⟩ := ptr
+  unfold getCap at h
+  obtain ⟨y1, hy1, h1⟩ := bind_mem h
+  obtain ⟨ko, hk, rfl⟩ := getObject_mem hy1
+  cases ko with
+  | cnode sz cn =>
+    dsimp only at h1
+    obtain ⟨y2, hy2, -⟩ := bind_mem h1
+    exact Or.inr ⟨sz, cn, hk, hy2.1⟩
+  | tcb t => exact Or.inl ⟨t, hk⟩
+  | _ =>
+    dsimp only at h1
+    obtain ⟨y3, hy3, -⟩ := bind_mem h1
+    simp [NonDet.fail] at hy3
 
 /-- `K` is kept by the recursion's own cap writes. -/
 structure FinStable (aag : PASA L) (K : State Unit → Prop) : Prop where
@@ -136,6 +156,7 @@ theorem recDel_step (hF : FinOk aag K Fn) (hS : FinStable aag K) (c : RecDelCall
     · obtain ⟨_, _, _, e2⟩ := liftE_mem h1; cases e2
     obtain ⟨cap', s1', h1', e1⟩ := liftE_mem h1
     cases e1
+    have hholder := getCap_holder h1'
     obtain ⟨hcap, es⟩ := getCap_mem h1'
     dsimp only at hcap es
     subst es
@@ -157,7 +178,7 @@ theorem recDel_step (hF : FinOk aag K Fn) (hS : FinStable aag K) (c : RecDelCall
     · obtain ⟨_, _, _, e3⟩ := liftE_mem h3; cases e3
     obtain ⟨res', s3', h3', e3⟩ := liftE_mem h3
     cases e3
-    obtain ⟨I3, P3, K3, Z3, C3, CL3⟩ := hF cap _ slot hp hk hcap hown _ h3'
+    obtain ⟨I3, P3, K3, Z3, C3, CL3⟩ := hF cap _ slot hp hk hholder hcap hown _ h3'
     have F3 : FinPost aag K s1 s3 := ⟨I3, P3, K3⟩
     obtain ⟨rem, cl⟩ := res
     dsimp only at Z3 C3 CL3 hy3

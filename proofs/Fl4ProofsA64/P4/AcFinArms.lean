@@ -12,7 +12,8 @@ unbinding) and the VCPU cap.
 **`[W] ArchFinOk`** (approved by the Architect; discharged by S4): the arms of every arch cap except the VCPU cap. It
 covers (1) the page-table unmapping behind frame and page-table caps, which needs S4's `state_vrefs`
 (`extUnmapPage`, `extUnmapTable`, `unmapPage`, `unmapPageTable`); (2) ASID and ASID-pool deletion (`deleteAsid`,
-`deleteAsidPool`); (3) finalisation of the FL4 Ext root caps (Stage-2 VSpace, HighVSpace).
+`deleteAsidPool`); (3) finalisation of the FL4 Ext root caps (Stage-2 VSpace, HighVSpace). It also owes that these
+arms keep the loop invariant `K`.
 -/
 import Fl4ProofsA64.P4.AcFinRec
 
@@ -27,8 +28,8 @@ variable {L : Type} {aag : PASA L} {K : State Unit → Prop}
 
 /-- `FinOk` at one cap. -/
 def FinArm (aag : PASA L) (K : State Unit → Prop) (Fn : FinFnA) (cap : Cap) : Prop :=
-  ∀ (σ : State Unit) (slot : CslotPtr), PasRefined aag σ → K σ → capsOfState σ slot = some cap →
-    aag.objAbs slot.1 = aag.subject →
+  ∀ (σ : State Unit) (slot : CslotPtr), PasRefined aag σ → K σ → HolderOkA σ slot.1 →
+    capsOfState σ slot = some cap → aag.objAbs slot.1 = aag.subject →
     ∀ x ∈ (Fn cap (decide (isFinalCap' cap σ)) σ).1,
       Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ K x.2 ∧ ZombieOrNull x.1.1 ∧
         CapPolicyOk aag x.2 slot.1 x.1.1 ∧ CleanupOk aag x.1.2
@@ -41,7 +42,7 @@ theorem FinArm.pure {Fn : FinFnA} {cap : Cap} {rem : Cap}
     (h : ∀ σ slot, PasRefined aag σ → capsOfState σ slot = some cap → aag.objAbs slot.1 = aag.subject →
       ∀ x ∈ (Fn cap (decide (isFinalCap' cap σ)) σ).1, x = ((rem, .nullCap), σ) ∧ ZombieOrNull rem ∧
         CapPolicyOk aag σ slot.1 rem) : FinArm aag K Fn cap := by
-  intro σ slot hp hk hc ho x hx
+  intro σ slot hp hk _ hc ho x hx
   obtain ⟨rfl, hz, hpol⟩ := h σ slot hp hc ho x hx
   exact ⟨Integrity.refl _ _, hp, hk, hz, hpol, CleanupOk.null⟩
 
@@ -53,8 +54,8 @@ theorem FinArm.null {Fn : FinFnA} {cap : Cap}
 
 /-- The arm of a final cap. -/
 def FinalArm (aag : PASA L) (K : State Unit → Prop) (cap : Cap) : Prop :=
-  ∀ (σ : State Unit) (slot : CslotPtr), PasRefined aag σ → K σ → capsOfState σ slot = some cap →
-    aag.objAbs slot.1 = aag.subject → isFinalCap' cap σ →
+  ∀ (σ : State Unit) (slot : CslotPtr), PasRefined aag σ → K σ → HolderOkA σ slot.1 →
+    capsOfState σ slot = some cap → aag.objAbs slot.1 = aag.subject → isFinalCap' cap σ →
     ∀ x ∈ (fl4FinaliseCap cap true σ).1,
       Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ K x.2 ∧ ZombieOrNull x.1.1 ∧
         CapPolicyOk aag x.2 slot.1 x.1.1 ∧ CleanupOk aag x.1.2
@@ -63,10 +64,10 @@ def FinalArm (aag : PASA L) (K : State Unit → Prop) (cap : Cap) : Prop :=
 theorem FinArm.of_final {cap : Cap} (hf : FinalArm aag K cap)
     (hn : ∀ σ : State Unit, ∀ x ∈ (fl4FinaliseCap cap false σ).1, x = ((.nullCap, .nullCap), σ)) :
     FinArm aag K fl4FinaliseCap cap := by
-  intro σ slot hp hk hc ho x hx
+  intro σ slot hp hk hh hc ho x hx
   by_cases h : isFinalCap' cap σ
   · rw [decide_eq_true h] at hx
-    exact hf σ slot hp hk hc ho h x hx
+    exact hf σ slot hp hk hh hc ho h x hx
   · rw [decide_eq_false h] at hx
     obtain rfl := hn σ x hx
     exact ⟨Integrity.refl _ _, hp, hk, Or.inl rfl, CapPolicyOk.nullCap _ _, CleanupOk.null⟩
@@ -81,7 +82,9 @@ structure FinRest (aag : PASA L) (K : State Unit → Prop) : Prop where
   irqHandler : ∀ i, FinalArm aag K (.irqHandlerCap i)
   vcpu : ∀ v, FinArm aag K fl4FinaliseCap (.archObjectCap (.vcpuCap v))
 
-/-- **[W]** The S4 part of finalisation (module docstring): every arch cap but the VCPU cap. -/
+/-- **[W]** The S4 part of finalisation (module docstring): every arch cap but the VCPU cap. Besides `Integrity`,
+`PasRefined` and the remainder facts, each arm also states that it **keeps the loop invariant `K`** (`FinArm`'s
+`K x.2`): S4 owes that too (Architect ruling for `P4-FinInv`). -/
 structure ArchFinOk (aag : PASA L) (K : State Unit → Prop) : Prop where
   arch : ∀ a : ArchCap, (∀ v, a ≠ .vcpuCap v) → FinArm aag K fl4FinaliseCap (.archObjectCap a)
 
@@ -138,7 +141,7 @@ theorem fl4FinaliseCap_finOk (hr : FinRest aag K) (ha : ArchFinOk aag K) : FinOk
   | irqHandlerCap i =>
     exact FinArm.of_final (hr.irqHandler i) fun σ x hx => pure_mem hx
   | cnodeCap o bits g =>
-    intro σ slot hp hk hc ho x hx
+    intro σ slot hp hk _ hc ho x hx
     have e := pure_mem (show x ∈ ((Pure.pure (if decide (isFinalCap' (.cnodeCap o bits g) σ) = true then
       Cap.zombie o (some bits) (2 ^ bits) else .nullCap, Cap.nullCap) : SMonad Unit (Cap × Cap)) σ).1 from hx)
     subst e
