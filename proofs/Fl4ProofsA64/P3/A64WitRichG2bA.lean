@@ -201,6 +201,8 @@ theorem rich_specFree (hdk : DVn + 4096 ≤ kb.val) (hdi : DVn + 4096 ≤ ib.val
   have C := w1SA_cs (now := now) (mt := mt) (sl := sl) hL hK P
   refine ⟨fun p h => ?_, fun x y h p hp => ?_, fun x h p hp => ?_⟩
   · have hw := rich_free P h
+    have hS2 : p.val < S2n := by unfold S2n; omega
+    have hPL : p.val ≠ PLn := by unfold PLn; omega
     change richKA kb ib nc now mt sl (specPtr p) = none
     unfold richKA
     rw [if_neg (fun e => by have := congrArg UScalar.val (specPtr_inj e); rw [vTV] at this; omega),
@@ -209,7 +211,7 @@ theorem rich_specFree (hdk : DVn + 4096 ≤ kb.val) (hdi : DVn + 4096 ≤ ib.val
       if_neg (fun e => by have := congrArg UScalar.val (specPtr_inj e); rw [vRT] at this; omega),
       if_neg (fun e => by have := congrArg UScalar.val (specPtr_inj e); rw [vRR] at this; omega),
       if_neg (fun e => by have := congrArg UScalar.val (specPtr_inj e); rw [vFR] at this; omega),
-      w1vK_old (P := P) (q := p) (by omega) (by omega)]
+      w1vK_old (P := P) hS2 hPL]
     unfold w1KA
     rw [fl4Ptr_specPtr, if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
       if_neg (by rintro (h | h | h | h) <;> omega), if_neg (by unfold FrPg; omega)]
