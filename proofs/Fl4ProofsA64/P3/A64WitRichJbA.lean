@@ -30,7 +30,7 @@ local notation "σR" => richSA kb ib nc now mt sl
 
 /-- A word below the Stage-2 block, off the new slots, the root TCB's `vb` word and the two pool words, is `w1`'s. -/
 theorem richMem_w1 (hnc : nc ≤ 128) {b : U64} (hb : b.val < S2n) (h1 : b.val < vcLo nc ∨ vcLo nc + 64 ≤ b.val)
-    (h2 : b.val < dvLo nc ∨ dvLo nc + 32 ≤ b.val) (h6 : b.val ≠ RTb + 3664)
+    (h2 : b.val < tsLo nc ∨ dvLo nc + 32 ≤ b.val) (h6 : b.val ≠ RTb + 3664)
     (h7 : b.val < newLo nc ∨ newLo nc + 160 ≤ b.val) (h8 : b.val ≠ PLn + 16) (h9 : b.val ≠ PLn + 24) :
     bL.mem SR b = bL.mem S1 b := by
   rw [richMem, richFM_keep h1 h2 (by omega) (by omega) (by omega) h6]
@@ -338,7 +338,7 @@ theorem rich_rest (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb
 
 /-- A word off the new ranges is `w1v`'s. -/
 theorem richMem_v {b : U64} (h1 : b.val < vcLo nc ∨ vcLo nc + 64 ≤ b.val)
-    (h2 : b.val < dvLo nc ∨ dvLo nc + 32 ≤ b.val) (h3 : b.val < TVn ∨ TVn + 4096 ≤ b.val)
+    (h2 : b.val < tsLo nc ∨ dvLo nc + 32 ≤ b.val) (h3 : b.val < TVn ∨ TVn + 4096 ≤ b.val)
     (h4 : b.val < VRn ∨ VRn + 4096 ≤ b.val) (h5 : b.val < VBn ∨ VBn + 4096 ≤ b.val) (h6 : b.val ≠ RTb + 3664) :
     bL.mem SR b = bL.mem SV b := by
   rw [richMem, richFM_keep h1 h2 h3 h4 h5 h6]
@@ -539,13 +539,14 @@ theorem rich_ext (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb 
         · rw [e2]; exact h2
   · -- VCPU caps
     change capA bst SR y = _ at e
-    rcases rcap_cases P (hos y hy) with ⟨hw, c⟩ | ⟨k, hk, c⟩ | ⟨k, hk, c⟩ | c | c
+    rcases rcap_cases P (hos y hy) with ⟨hw, c⟩ | ⟨k, hk, c⟩ | ⟨k, hk, c⟩ | c | c | c
     · exact absurd (V1.cap y (w1os y hw) p (c.symm.trans e)) (Set.notMem_empty _)
     · rw [c] at e; interval_cases k <;> simp [newC] at e
     · rw [c] at e
       interval_cases k <;> simp [vcC] at e <;> subst e <;> simp [richZA, richV]
     · rw [c] at e; simp [devC] at e
     · rw [c] at e; cases e
+    · rw [c] at e; simp [tvC] at e
   · obtain rfl : q = bwv S2n := hq
     have e := vS2
     exact ⟨_, (richK_oldq (q := bwv S2n) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)).trans w1vK_s2⟩
@@ -559,7 +560,7 @@ theorem rich_ext (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb 
     · cases c
     · exact Sv.back p es c
   · change capA bst SR y = _ at e
-    rcases rcap_cases P (hos y hy) with ⟨hw, c⟩ | ⟨k, hk, c⟩ | ⟨k, hk, c⟩ | c | c
+    rcases rcap_cases P (hos y hy) with ⟨hw, c⟩ | ⟨k, hk, c⟩ | ⟨k, hk, c⟩ | c | c | c
     · exact absurd (c.symm.trans e) ((w1_noExtA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hw).1
         p l mp asid va)
     · rw [c] at e
@@ -568,6 +569,7 @@ theorem rich_ext (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb 
     · rw [c] at e; interval_cases k <;> simp [vcC] at e
     · rw [c] at e; simp [devC] at e
     · rw [c] at e; cases e
+    · rw [c] at e; simp [tvC] at e
   · obtain rfl : q = bwv HWn := hq
     have e := vHW
     exact ⟨_, (richK_oldq (q := bwv HWn) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)).trans w1vK_hw⟩
@@ -581,7 +583,7 @@ theorem rich_ext (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb 
     · cases c
     · exact Hv.back p l1 c
   · change capA bst SR y = _ at e
-    rcases rcap_cases P (hos y hy) with ⟨hw, c⟩ | ⟨k, hk, c⟩ | ⟨k, hk, c⟩ | c | c
+    rcases rcap_cases P (hos y hy) with ⟨hw, c⟩ | ⟨k, hk, c⟩ | ⟨k, hk, c⟩ | c | c | c
     · exact absurd (c.symm.trans e) ((w1_noExtA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hw).2
         p mp asid)
     · rw [c] at e
@@ -590,6 +592,7 @@ theorem rich_ext (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb 
     · rw [c] at e; interval_cases k <;> simp [vcC] at e
     · rw [c] at e; simp [devC] at e
     · rw [c] at e; cases e
+    · rw [c] at e; simp [tvC] at e
 
 end jb
 
