@@ -56,7 +56,8 @@ theorem JStage3A.shrinkS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       ptH := fun q hq => J.ptH q (by rcases hq with h | h; exact Or.inl h; exact Or.inr h.1)
       objAlloc := fun p0 bytes hp0 => J.objAlloc p0 bytes (JointObjectA.monoS1A hS hp0)
       vsVc := fun b hb => J.vsVc b (VsFootA.monoS1 hS hb)
-      sr := { J.sr with }
+      sr := { J.sr with rest := ⟨J.sr.rest.rq, J.sr.rest.rqDom, J.sr.rest.rel, J.sr.rest.consumed, J.sr.rest.repr,
+        J.sr.rest.curDom, J.sr.rest.domTime, J.sr.rest.prio, J.sr.rest.scMem, J.sr.rest.refillMax⟩ }
       setsInH := SetsInHA.shrinkS1A hS J.setsInH
       deadExt := { J.deadExt with }
       unmPt := J.unmPt.shrinkS1A
