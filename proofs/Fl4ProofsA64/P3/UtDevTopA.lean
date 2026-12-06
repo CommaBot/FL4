@@ -604,7 +604,7 @@ theorem utCreate_recDevA (hA : P0.ArchTotal ar)
     w.mem_eq (hal _ (.irq i hi)) (fun hin => hInOff _ hin (.irq i hi))
   have j5 : J5A st (utDevZA Z (cslotAddrA sl) dest off win) H OS res.2.1 σ1 m := by
     have := utRt_j5A (σ := σ2) (σ' := σ1) (m := m) (m' := m) (Z' := utDevZA Z (cslotAddrA sl) dest off win)
-      J2.j5 Ue (by rw [eth]; rfl) rfl rfl hus hc47 (by simp [hc2])
+      J2.j5 Ue eth.symm rfl rfl hus hc47 (by simp [hc2])
       (fun q' h => absurd h.1 (by simp)) hdstS L5 hirq
     simp only [s1aRtSlots, utNewSl_devA, Set.union_empty, hH'] at this
     exact this
