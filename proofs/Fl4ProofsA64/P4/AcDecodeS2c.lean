@@ -390,6 +390,32 @@ theorem decodeSchedContextInvocation_auth {σ : State Z} {label : Data} {sc : Ob
     | exact absurd rfl e1 | exact absurd rfl e2 | exact absurd rfl e3 | exact absurd rfl e4 | exact absurd rfl e5
     | (thr h)
 
+/-- One `unlessE … throw` check of the ok decode outcome `h`. -/
+macro "dU " h:ident : tactic => `(tactic| replace $h := (bindE_unless $h).2)
+
+/-- **`SchedControl_ConfigureFlags`**: the context configured is the one named by the (held) scheduling-context cap. -/
+theorem decodeFl4SchedControlInvocation_owned {σ : State Z} {label : Data} {args : List Data} {ex : List Cap}
+    {inv : SchedControlInvocation} {s' : State Z} (hp : PasRefined aag σ) (hx : ∀ c ∈ ex, HeldOwned aag σ c)
+    (h : (Except.ok inv, s') ∈ ((decodeFl4SchedControlInvocation label args ex : SEMonad Z SchedControlInvocation) σ).1) :
+    s' = σ ∧ ∃ p b pr m bd fl, inv = .invokeSchedControlConfigureFlags p b pr m bd fl ∧ aag.objAbs p = aag.subject := by
+  unfold decodeFl4SchedControlInvocation at h
+  dU h
+  obtain ⟨hne, h⟩ := bindE_when h
+  dW h
+  dR h; dW h; dR h; dW h; dW h; dW h; dW h
+  rcases ex with _ | ⟨c, cs⟩
+  · exact absurd rfl hne
+  have hxo := hx c List.mem_cons_self
+  cases c
+  case schedContextCap p sz =>
+    dH h; dW h; dR h; dL h; dR h; dW h; dR h; dR h
+    obtain ⟨rfl, rfl⟩ := returnOkE_ok h
+    exact ⟨rfl, _, _, _, _, _, _, rfl, hxo.schedContextCap hp⟩
+  all_goals
+    (dH h
+     obtain ⟨hn, h⟩ := bindE_when h
+     exact (hn (by simp [isSchedContextCap])).elim)
+
 end
 
 end Fl4ProofsA64.P4
