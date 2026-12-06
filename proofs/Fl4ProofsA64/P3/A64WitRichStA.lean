@@ -61,6 +61,7 @@ def richKA (kb ib : U64) (nc : Nat) (now mt sl : U64) : Fl4SpecA64.KHeap := fun 
   else if p = specPtr (bwv VBn) then some (.archObj (.vcpu vcpuBA))
   else if p = specPtr (bwv RTb) then some (.tcb rootTcbBA)
   else if p = specPtr (bwv RRb) then some (.cnode 13 (richCsA nc))
+  else if p = specPtr (bwv FRn) then some (.archObj (.dataPage false .armLargePage))
   else w1vKA kb ib nc now mt sl p
 
 /-- **The abstract state at `w1r`** (pre-`schedule`; heap and CSpace; as `w1vSA`). -/
@@ -159,6 +160,17 @@ theorem sp_vb_ne_rr : specPtr (bwv VBn) ≠ specPtr (bwv RRb) := fun h => by
 theorem sp_rt_ne_rr : specPtr (bwv RTb) ≠ specPtr (bwv RRb) := fun h => by
   have := congrArg UScalar.val (specPtr_inj h); rw [vRT', vRR] at this; omega
 
+theorem sp_tv_ne_fr : specPtr (bwv TVn) ≠ specPtr (bwv FRn) := fun h => by
+  have := congrArg UScalar.val (specPtr_inj h); rw [vTV, vFR] at this; omega
+theorem sp_vr_ne_fr : specPtr (bwv VRn) ≠ specPtr (bwv FRn) := fun h => by
+  have := congrArg UScalar.val (specPtr_inj h); rw [vVR, vFR] at this; omega
+theorem sp_vb_ne_fr : specPtr (bwv VBn) ≠ specPtr (bwv FRn) := fun h => by
+  have := congrArg UScalar.val (specPtr_inj h); rw [vVB, vFR] at this; omega
+theorem sp_rt_ne_fr : specPtr (bwv RTb) ≠ specPtr (bwv FRn) := fun h => by
+  have := congrArg UScalar.val (specPtr_inj h); rw [vRT', vFR] at this; omega
+theorem sp_rr_ne_fr : specPtr (bwv RRb) ≠ specPtr (bwv FRn) := fun h => by
+  have := congrArg UScalar.val (specPtr_inj h); rw [vRR, vFR] at this; omega
+
 theorem richK_tv : richKA kb ib nc now mt sl (specPtr (bwv TVn)) = some (.tcb tcbVmA) := by
   unfold richKA; rw [if_pos rfl]
 theorem richK_vr : richKA kb ib nc now mt sl (specPtr (bwv VRn)) = some (.archObj (.vcpu vcpuRA)) := by
@@ -174,9 +186,15 @@ theorem richK_rr : richKA kb ib nc now mt sl (specPtr (bwv RRb)) = some (.cnode 
 
 /-- A spec object off the five replaced / new addresses is `w1v`'s. -/
 theorem richK_old {p : Fl4SpecA64.ObjRef} (h1 : p ≠ specPtr (bwv TVn)) (h2 : p ≠ specPtr (bwv VRn))
-    (h3 : p ≠ specPtr (bwv VBn)) (h4 : p ≠ specPtr (bwv RTb)) (h5 : p ≠ specPtr (bwv RRb)) :
+    (h3 : p ≠ specPtr (bwv VBn)) (h4 : p ≠ specPtr (bwv RTb)) (h5 : p ≠ specPtr (bwv RRb))
+    (h6 : p ≠ specPtr (bwv FRn)) :
     richKA kb ib nc now mt sl p = w1vKA kb ib nc now mt sl p := by
-  unfold richKA; rw [if_neg h1, if_neg h2, if_neg h3, if_neg h4, if_neg h5]
+  unfold richKA; rw [if_neg h1, if_neg h2, if_neg h3, if_neg h4, if_neg h5, if_neg h6]
+
+theorem richK_fr : richKA kb ib nc now mt sl (specPtr (bwv FRn)) = some (.archObj (.dataPage false .armLargePage)) := by
+  unfold richKA
+  rw [if_neg sp_tv_ne_fr.symm, if_neg sp_vr_ne_fr.symm, if_neg sp_vb_ne_fr.symm, if_neg sp_rt_ne_fr.symm,
+    if_neg sp_rr_ne_fr.symm, if_pos rfl]
 
 theorem richTh_tv : richThA kb ib nc (bwv TVn) = some .tcb := by unfold richThA; rw [if_pos rfl]
 theorem richTh_vr : richThA kb ib nc (bwv VRn) = some (.other 4096) := by
