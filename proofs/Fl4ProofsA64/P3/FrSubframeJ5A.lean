@@ -32,7 +32,7 @@ def SubPcA : Fl4SpecA64.Cap → Prop :=
 section subframe_j5
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
-  {ia ie : Nat} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+  {ia ie : Nat} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState} {n : Nat}
 
 set_option maxHeartbeats 8000000 in
 /-- **`vspace.insert_subframes` with the J5 slot and `FrLamA`** (module docstring). -/
@@ -54,7 +54,8 @@ theorem insert_subframes_j5A
     (hnul0 : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s0 y = .Null)
     (hsrc0 : capAtA (L.mem s0) (cslotAddrA ss) = .Frame fp .Large rt false mp e asid va)
     (hall0 : ∀ j < count.val, capAtA (L.mem s0) (cslotAddrA (specPtr dest, Fl4SpecA64.natToCref r (first.val + j))) = .Null)
-    (J50 : J5A st Z H OS s0 σ0 m) (hLam0 : FrLamA st OS s0) (hoff4 : offset.val % 4096 = 0) :
+    (J50 : J5A st Z H OS s0 σ0 m) (hLam0 : FrLamA st OS s0) (hoff4 : offset.val % 4096 = 0)
+    (hS0 : SInvXA σ0 m n) (hdo : ¬ IrqNodeA (L.ksb s) dest) :
     vspace.insert_subframes st s0 (cslotAddrA ss) dest first (wa fp offset) count vm ⦃ s2 =>
       let ds := (List.range' first.val count.val).map fun j => (specPtr dest, Fl4SpecA64.natToCref r j)
       let ps := (List.range' 0 count.val).zip ds
@@ -73,7 +74,7 @@ theorem insert_subframes_j5A
             .Frame (wa fp (wa offset z)) .Small vm false false false 0#u64 0#u64 ∧
           Fl4ProofsA64.P1.W7.R.ST.revA st s2 (cslotAddrA (specPtr dest, Fl4SpecA64.natToCref r (first.val + j))) = false) ∧
         WritesIn st s0 s2 (W7.CapW H.tcbs {b | InOS OS b} ∅) ∧
-        SubQA (SubDmA dest r first.val count.val) SubPcA σ0 σ2 ⦄ := by
+        SubQA (SubDmA dest r first.val count.val) SubPcA σ0 σ2 ∧ SInvXA σ2 m n ⦄ := by
   unfold vspace.insert_subframes vspace.insert_subframes_loop
   have h2r58 : 2 ^ r ≤ 2 ^ 58 := Nat.pow_le_pow_right (by omega) hr.2
   apply loop.spec_decr_nat (measure := fun p : S × U64 => count.val - p.2.val)
@@ -101,8 +102,8 @@ theorem insert_subframes_j5A
             .Frame (wa fp (wa offset z)) .Small vm false false false 0#u64 0#u64 ∧
           Fl4ProofsA64.P1.W7.R.ST.revA st s1 (cslotAddrA (specPtr dest, Fl4SpecA64.natToCref r (first.val + j))) = false) ∧
         WritesIn st s0 s1 (W7.CapW H.tcbs {b | InOS OS b} ∅) ∧
-        SubQA (SubDmA dest r first.val count.val) SubPcA σ0 σ1)
-  · rintro ⟨s1, i⟩ ⟨hi, σ1, G1, hm1, hJ1, hT1, hks1, hcpu1, hnul1, hsrc1, hall1, hJ51, hLam1, hKeep1, hWin1, hWr1, hQ1⟩
+        SubQA (SubDmA dest r first.val count.val) SubPcA σ0 σ1 ∧ SInvXA σ1 m n)
+  · rintro ⟨s1, i⟩ ⟨hi, σ1, G1, hm1, hJ1, hT1, hks1, hcpu1, hnul1, hsrc1, hall1, hJ51, hLam1, hKeep1, hWin1, hWr1, hQ1, hSI1⟩
     dsimp only
     unfold vspace.insert_subframes_loop.body
     by_cases hlt : i < count
@@ -340,8 +341,13 @@ theorem insert_subframes_j5A
         exact hQ1.trans (SubQA.ofInsert hgs hgd hm2 hSS2 (absSlot_kheapA hJ1.1.st hAs)
           (absSlot_kheapA hJ1.1.st hAd) hmf hsa ⟨i.val, hiLt, rfl⟩
           ⟨_, _, by first | rfl | simp [absCapA, absFrameE]⟩)
+      have hSI2 : SInvXA σ2 m n := by
+        have hok : CapOkA σ1.interruptIrqNode sd
+            (absCapA (.Frame (wa fp (wa offset i1)) .Small vm false false false 0#u64 0#u64)) :=
+          capOk_insA hJ1.1.irq (Or.inl (by rw [hks1, fl4Ptr_specPtr]; exact hdo)) (fun p r g b e => by cases e)
+        exact hSI1.capInsert hok (r := ((), σ2)) hm2
       have J5new : J5A st { Z with G := G2 } H OS s2 σ2 m := by rw [hGJ]; exact J52
-      refine ⟨⟨by dsimp only; omega, σ2, G2, ?_, hJ2, hT2, hks2, hcpu2, hnul2, hsrc2, hall2, J5new, hLam2, hKeep2, hWin2, hWr2, hQ2⟩, by dsimp only; omega⟩
+      refine ⟨⟨by dsimp only; omega, σ2, G2, ?_, hJ2, hT2, hks2, hcpu2, hnul2, hsrc2, hall2, J5new, hLam2, hKeep2, hWin2, hWr2, hQ2, hSI2⟩, by dsimp only; omega⟩
       rw [hzip]
       exact mapMx_appendA _ _ _ hm1 (by
         unfold Fl4Spec.NonDet.mapMx Fl4Spec.NonDet.bind
@@ -349,9 +355,9 @@ theorem insert_subframes_j5A
     · rw [if_neg hlt, WP.spec_ok]
       have hieq : i.val = count.val := by have : ¬ (i.val < count.val) := hlt; omega
       rw [hieq] at hm1
-      refine ⟨σ1, G1, hm1, hJ1, hT1, hJ51, hLam1, fun y hy hyj => hKeep1 y hy (fun j hj => hyj j (by omega)), fun j hj z hz => hWin1 j (by omega) z hz, hWr1, hQ1⟩
+      refine ⟨σ1, G1, hm1, hJ1, hT1, hJ51, hLam1, fun y hy hyj => hKeep1 y hy (fun j hj => hyj j (by omega)), fun j hj z hz => hWin1 j (by omega) z hz, hWr1, hQ1, hSI1⟩
   · exact ⟨by change 0 ≤ count.val; omega, σ0, Z.G, Set.mem_singleton _, hJ0, hT0, hks0, hcpu0, hnul0, hsrc0,
-      fun j _ hj => hall0 j hj, J50, hLam0, fun y hy _ => ⟨rfl, rfl⟩, fun j hj => absurd hj (by simp), WritesIn.refl s0 _, SubQA.refl σ0⟩
+      fun j _ hj => hall0 j hj, J50, hLam0, fun y hy _ => ⟨rfl, rfl⟩, fun j hj => absurd hj (by simp), WritesIn.refl s0 _, SubQA.refl σ0, hS0⟩
 
 
 end subframe_j5
