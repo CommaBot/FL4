@@ -11,6 +11,7 @@ VCPUs, and the typed heap.
 Hypotheses: `BootLay1`. Named premises: none. New module.
 -/
 import Fl4ProofsA64.P3.A64WitRichStA
+import Fl4ProofsA64.P3.VcpuRelA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Wit
