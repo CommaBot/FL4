@@ -391,7 +391,7 @@ theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag σ) {oref : Obj
     · rw [e1]; exact hc.replyLbl r rr e2.symm
     · exact hp.replyCapLabel sl r rr h1'
   · intro t x ep r pl h hst
-    obtain ⟨t0, ht0, hs⟩ := htcb t x (by simp [tcbOf, h])
+    obtain ⟨t0, ht0, hs⟩ := htcb t x (by unfold tcbOf; rw [h])
     have h0 : σ.kheap t = some (.tcb t0) := kheap_of_tcbOf ht0
     exact hp.recvReplyLabel t t0 ep r pl h0 (by rw [← hs.state]; exact hst)
 
