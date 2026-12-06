@@ -334,6 +334,100 @@ theorem rich_rest (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb
     rw [richSC_mem hL P hc' (y := 72#u64) (k := 72) rfl (by norm_num)]
     exact hr
 
+/-! ## The VSpace relations -/
+
+/-- A word off the new ranges is `w1v`'s. -/
+theorem richMem_v {b : U64} (h1 : b.val < vcLo nc ∨ vcLo nc + 64 ≤ b.val)
+    (h2 : b.val < dvLo nc ∨ dvLo nc + 32 ≤ b.val) (h3 : b.val < TVn ∨ TVn + 4096 ≤ b.val)
+    (h4 : b.val < VRn ∨ VRn + 4096 ≤ b.val) (h5 : b.val < VBn ∨ VBn + 4096 ≤ b.val) (h6 : b.val ≠ RTb + 3664) :
+    bL.mem SR b = bL.mem SV b := by
+  rw [richMem, richFM_keep h1 h2 h3 h4 h5 h6]
+  rfl
+
+/-- A spec object off the six replaced / new addresses is `w1v`'s. -/
+theorem richK_oldq {q : U64} (h1 : q.val ≠ TVn) (h2 : q.val ≠ VRn) (h3 : q.val ≠ VBn) (h4 : q.val ≠ RTb)
+    (h5 : q.val ≠ RRb) (h6 : q.val ≠ FRn) :
+    richKA kb ib nc now mt sl (specPtr q) = w1vKA kb ib nc now mt sl (specPtr q) :=
+  richK_old (fun e => h1 (by have := congrArg UScalar.val (specPtr_inj e); rwa [vTV] at this))
+    (fun e => h2 (by have := congrArg UScalar.val (specPtr_inj e); rwa [vVR] at this))
+    (fun e => h3 (by have := congrArg UScalar.val (specPtr_inj e); rwa [vVB] at this))
+    (fun e => h4 (by have := congrArg UScalar.val (specPtr_inj e); rwa [vRT'] at this))
+    (fun e => h5 (by have := congrArg UScalar.val (specPtr_inj e); rwa [vRR] at this))
+    (fun e => h6 (by have := congrArg UScalar.val (specPtr_inj e); rwa [vFR] at this))
+
+theorem rich_vs (P : BootLay1 kb ib nc) (hI : Fl4SpecA64.fl4A64Platform.s2IpaBits = 40) :
+    VsRelA w1Pp w1Tb w1Lv w1vX w1vY (bL.mem SR) kb (richSA kb ib nc now mt sl) ∧
+      ExtVsRelA w1Pp w1Tb w1vX w1vY w1vT2 w1vSh2 (bL.mem SR) (richSA kb ib nc now mt sl) := by
+  have hkb := P.kbR
+  have h128 := P.w0.nc128
+  have hk := P.w0.kbw
+  refine ⟨((w1v_vsRelA_st (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P).of_mem
+    (mem' := bL.mem SR) fun b hb => ?_).of_spec rfl fun p hp => ?_,
+    ((w1v_extVsRelA_st (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hI).of_mem
+    (mem' := bL.mem SR) fun b hb => ?_).of_spec rfl fun q hq => ?_⟩
+  · cases hb with
+    | asid hi hh =>
+      have v := atAF_valA (kb := kb) hk hh
+      exact richMem_v (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+    | pool p lo hp hl =>
+      have e : p.val = PLn := hp
+      have v : (peAF p lo).val = p.val + 8 * lo.val := peAF_valA (by omega) hl
+      exact richMem_v (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+    | pt p i hp hi =>
+      have e := w1Tb_val hp
+      have v : (peAF p i).val = p.val + 8 * i.val := peAF_valA (by omega) hi
+      exact richMem_v (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+    | high y i hy hi =>
+      obtain rfl : y = bwv HWn := hy
+      have v : (peAF (wa (bwv HWn) 4096#u64) i).val = H1n + 8 * i.val := by
+        rw [waHW, peAF_valA (by rw [vH1]; norm_num) hi, vH1]
+      exact richMem_v (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+  · rcases hp with ⟨q, hq, rfl⟩ | ⟨q, hq, rfl⟩ | ⟨q, hq, rfl⟩
+    · have e : q.val = PLn := hq
+      exact richK_oldq (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+    · have e := w1Tb_val hq
+      exact richK_oldq (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+    · obtain rfl : q = bwv HWn := hq
+      rw [vHW]
+      exact richK_oldq (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+  · have z : (511#u64 : U64).val = 511 := rfl
+    cases hb with
+    | s2lo r i hr hi =>
+      obtain rfl : r = bwv S2n := hr
+      have v : (peAF (bwv S2n) i).val = S2n + 8 * i.val := by
+        rw [peAF_valA (by rw [vS2]; norm_num) hi, vS2]
+      exact richMem_v (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+    | s2hi r i hr hi =>
+      obtain rfl : r = bwv S2n := hr
+      have e : (wa (bwv S2n) 4096#u64).val = S2n + 4096 := by rw [waWin_valA (by rw [vS2]; norm_num), vS2]
+      have v : (peAF (wa (bwv S2n) 4096#u64) i).val = S2n + 4096 + 8 * i.val := by
+        rw [peAF_valA (by omega) hi, e]
+      exact richMem_v (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+    | s2pt t i ht hi =>
+      obtain rfl : t = bwv T2n := ht
+      have v : (peAF (bwv T2n) i).val = T2n + 8 * i.val := by
+        rw [peAF_valA (by rw [vT2]; norm_num) hi, vT2]
+      exact richMem_v (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+    | wl0 y hy =>
+      obtain rfl : y = bwv HWn := hy
+      have v : (peAF (bwv HWn) 511#u64).val = HWn + 8 * (511#u64 : U64).val := by
+        rw [peAF_valA (by rw [vHW]; norm_num) (by decide), vHW]
+      exact richMem_v (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+    | wlo y i hy hi =>
+      obtain rfl : y = bwv HWn := hy
+      have v : (peAF (bwv HWn) i).val = HWn + 8 * i.val := by
+        rw [peAF_valA (by rw [vHW]; norm_num) (by omega), vHW]
+      exact richMem_v (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+  · rcases hq with hp | hx | ht
+    · have e : q.val = PLn := hp
+      exact richK_oldq (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+    · obtain rfl : q = bwv S2n := hx
+      rw [vS2]
+      exact richK_oldq (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+    · obtain rfl : q = bwv T2n := ht
+      rw [vT2]
+      exact richK_oldq (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+
 end jb
 
 end
