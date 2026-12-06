@@ -35,7 +35,7 @@ theorem finishAt_ofBody (O : OpaqueWA) (arch : ArchSwFA bst AR1) {Z : XSetsA} {H
   intro stack Q Rl curOf curScOf J
   have hCs' : ∀ c ∈ ({ Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf } : XSetsA).Cs,
       c.val < Fl4SpecA64.fl4A64Platform.numNodes := hCs
-  exact ⟨(Wit2.schedGapFreeA_recA Wit2.ar1_total Wit2.ar1_plat arch hCs' O.nodes O.nd O.hag (Wit2.ar1_cfgTime O) O.max
+  exact ⟨(Sched.schedGapFreeA_recA Wit2.ar1_total Wit2.ar1_plat arch hCs' O.nodes O.nd O.hag (Wit2.ar1_cfgTime O) O.max
     Wit2.ar1_ticksToUs Wit2.ar1_sni hb
     ⟨{ Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf }, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf,
       stack, κ, rfl, J, B⟩).toGap _ κ⟩
