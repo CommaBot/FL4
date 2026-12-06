@@ -323,6 +323,8 @@ theorem unmPt2 : UnmPtA w1Tb w1vY (richOS KB IB 1) (KtH (richH KB IB 1) {bwv KTb
     · exact Or.inl (by omega)
 
 
+end s2
+
 /-! ## The two arms -/
 
 /-- `ptMapHi`'s message: `MR0` is the window address (the other registers do not enter the arm's premises). -/
@@ -410,7 +412,6 @@ theorem rich_ptMapS2_wit (ar : machine.Arch Unit) (hA : P0.ArchTotal (w1Ar ar)) 
     (hSC := fun x hx hne => by rw [extra1 _ x hx hne]; exact slotCov2 (by norm_num))
   exact ⟨s3, a3, σ3, Ac', Tb', Lv', nS, J3⟩
 
-end s2
 
 end
 
