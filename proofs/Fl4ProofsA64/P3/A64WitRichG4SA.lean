@@ -1121,6 +1121,181 @@ theorem rich_sr (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.
     exact rich_C.2 (R.cscAll c hc)
 
 
+theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+    {J5 J7 : JSlotA BS} (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
+    (hth : ∀ t, (richZA KB IB 1).th t = some .tcb ↔ t ∈ (richZA KB IB 1).T)
+    (hpl : PlaceA (richZA KB IB 1).th (LawfulStore.ksb (st := bst) (richS KB IB 1 r now mt sl uw))) :
+    RichG4 bst AR (richZA KB IB 1) (richH KB IB 1) OS U Ac Pp Tb Lv (IB : U64).val ((IB : U64).val + 1 * 8192) ∅ ∅ ∅
+      w1BfA (fun _ => []) (w1SchedScCoreA IB) 1 J5 J7 (richS KB IB 1 r now mt sl uw) a
+      (richSUA KB IB 1 now mt sl uw) (richMA IB 1) := by
+  have J1 := w1_stage3 (kb := KB) (ib := IB) (nc := 1) lay1 canon1.1 canon1.2.1 canon1.2.2 hsc1 hsk1
+    (fun (_ : Unit) _ => True) (a := ()) r now mt sl uw trivial (le_of_eq h1.symm) (le_of_eq h1) hsl hr
+    (fun _ _ _ _ _ _ => True) (fun _ _ _ _ _ _ => True) trivial trivial
+  refine
+    { sq := ?sq, sr := ?sr, scCov := ?scCov, scSize := ?scSize, ep := ?ep, ntfn := ?ntfn, reply := ?reply,
+      bufCover := ?bufCover, bufNative := ?bufNative, iplaced := ?iplaced, ipcPlace := ?ipcPlace,
+      idleNoFault := ?idleNoFault, mcp := ?mcp, yieldRel := ?yieldRel, sinv := ?sinv, blkQ := ?blkQ,
+      schedValid := ?schedValid, domOK := ?domOK, ipiZero := ?ipiZero, symL := ?symL, sidle := ?sidle,
+      idleAll := ?idleAll, activeReplyScs := ?activeReplyScs, ipcSorted := ?ipcSorted, ipcTh := ?ipcTh,
+      utIpc := ?utIpc, ipcHeapCov := ?ipcHeapCov, scCpu := ?scCpu, scNZ := ?scNZ, bufAl := ?bufAl }
+  case iplaced => exact rich_iplaced J1.iplaced
+  case ipcPlace => exact rich_ipcPlace J1.ipcPlace
+  case bufAl => exact rich_bufAl J1.bufAl
+  case ipcTh => exact rich_ipcTh
+  case utIpc => exact rich_utIpc
+  case ipcSorted => exact rich_ipcSorted
+  case ipcHeapCov => exact rich_ipcHeapCov J1.ipcHeapCov
+  case scCpu => exact fun c hc => J1.scCpu c (rich_C.1 hc)
+  case scNZ => exact fun c hc => J1.scNZ c (rich_C.1 hc)
+  case scCov =>
+    intro p x n h
+    obtain ⟨c, hc, e⟩ := J1.scCov p x n (richK_sc h)
+    exact ⟨c, rich_C.2 hc, e⟩
+  case scSize =>
+    intro c hc x n hk
+    have hc' : c ∈ (w1H KB IB 1).scs := rich_C.1 hc
+    have hk' : (w1SUA KB IB 1 now mt sl uw).kheap (scNameA (w1MA IB 1) c) = some (.schedContext x n) := by
+      have h2 : richKA KB IB 1 now mt sl (scNameA (w1MA IB 1) c) = some (.schedContext x n) := hk
+      rw [richK_scName hc'] at h2
+      exact h2
+    obtain ⟨h1, h2⟩ := J1.scSize c hc' x n hk'
+    exact ⟨by rw [rich_scBits hc']; exact h1, fun hni => by rw [rich_scBits hc']; exact h2 hni⟩
+  case idleNoFault =>
+    intro c hc
+    have hc1 : c < 1 := h1 ▸ hc
+    obtain ⟨x, hx, hf⟩ := J1.idleNoFault c hc
+    refine ⟨x, ?_, hf⟩
+    change richKA KB IB 1 now mt sl (specPtr (idleTA IB c)) = some (.tcb x)
+    rw [richK_idleT hc1]; exact hx
+  case activeReplyScs =>
+    intro p y k hk hne
+    exact J1.activeReplyScs p y k (richK_sc hk) hne
+  case ep =>
+    have hE := J1.ep
+    have hP := J1.iplaced.n.tcb
+    refine ⟨fun e h => absurd h (Set.notMem_empty _), fun r h => absurd h (Set.notMem_empty _),
+      fun t ht => ?_, fun bp hb k hk => ?_⟩
+    · rcases rich_T.1 ht with ht | rfl
+      · obtain ⟨x, hx, hrel⟩ := hE.tcb t ht
+        obtain ⟨y, hy, hyx⟩ := rich_tcb_old ht hx
+        refine ⟨y, hy, ?_⟩
+        have hrel' := rich_TcbRelE_old hP ht hrel
+        rcases hyx with rfl | ⟨rfl, rfl⟩
+        · exact hrel'
+        · exact tcbRelE_root hrel'
+      · exact ⟨tcbVmA, richK_tv, tv_TcbRelE⟩
+    · have h0 := hE.buf bp hb k hk
+      have e := richMem_old (kb := KB) (ib := IB) (nc := 1) (r := r) (now := now) (mt := mt) (sl := sl)
+        (uw := uw) (b := bufW bp.1 k) (by norm_num) (rich_bufOld ⟨bp, hb, k, hk, rfl⟩)
+      refine ⟨?_, h0.2⟩
+      show (bL.mem (richS KB IB 1 r now mt sl uw) (bufW bp.1 k)).bv = _
+      rw [e]; exact h0.1
+  case ntfn =>
+    have hN := J1.ntfn
+    have hP := J1.iplaced.n.tcb
+    refine ⟨fun n h => absurd h (Set.notMem_empty _), fun t ht => ?_⟩
+    rcases rich_T.1 ht with ht | rfl
+    · obtain ⟨x, hx, hrel⟩ := hN.tcb t ht
+      obtain ⟨y, hy, hyx⟩ := rich_tcb_old ht hx
+      refine ⟨y, hy, ?_⟩
+      have hf : TFieldsEq (bL.mem (w1S KB IB 1 r now mt sl uw)) (bL.mem (richS KB IB 1 r now mt sl uw)) t := by
+        refine ⟨?_, ?_, ?_, ?_⟩
+        · rw [stA_eq]; exact rich_oldF (hP t ht) ht (by decide) (by decide)
+        · rw [tBlockA_eq]; exact rich_oldF (hP t ht) ht (by decide) (by decide)
+        · rw [badgeRegA_eq]; exact rich_oldF (hP t ht) ht (by decide) (by decide)
+        · rw [prioA_eq']; exact rich_oldF (hP t ht) ht (by decide) (by decide)
+      have hrel' := hrel.frame hf
+      rcases hyx with rfl | ⟨rfl, rfl⟩
+      · exact hrel'
+      · exact tcbRel1_root hrel'
+    · exact ⟨tcbVmA, richK_tv, tv_TcbRel1⟩
+  case reply =>
+    have hR := J1.reply
+    refine ⟨fun sc hsc => ?_, fun _ _ _ _ r hr _ => by simp at hr, fun r h => absurd h (Set.notMem_empty _),
+      fun r h => absurd h (Set.notMem_empty _)⟩
+    have hc' : sc ∈ (w1H KB IB 1).scs := rich_C.1 hsc
+    obtain ⟨⟨x, n, hx, hs⟩, -, -, -⟩ := hR.stackRel sc hc'
+    refine ⟨⟨x, n, ?_, hs⟩, fun r h => by simp at h, List.nodup_nil, fun i hi => by simp at hi⟩
+    have h2 : richKA KB IB 1 now mt sl (scNameA (w1MA IB 1) sc) = w1KA KB IB 1 now mt sl (scNameA (w1MA IB 1) sc) :=
+      richK_scName hc'
+    exact h2.trans hx
+  case bufNative =>
+    have hP := J1.iplaced.n.tcb
+    intro t ht
+    rcases rich_T.1 ht with ht | rfl
+    · have hn := J1.bufNative t ht
+      have hw := rich_sbwords (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
+        (hP t ht) ht
+      rw [bufSlot_eqA] at hn ⊢
+      unfold capAtA at hn ⊢
+      rw [hw.1, hw.2]
+      exact hn
+    · rw [bufSlot_eqA]
+      unfold capAtA
+      have h0 : bL.mem (richS KB IB 1 r now mt sl uw) (sbWordA (bwv TVn)) = 0#u64 := by
+        rw [tvMem (o := 64) (by norm_num) (by rw [sb_val tvAddr, vTV])]
+        unfold tvW; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+      have h8 : bL.mem (richS KB IB 1 r now mt sl uw) (wa (sbWordA (bwv TVn)) 8#u64) = 0#u64 := by
+        rw [tvMem (o := 72) (by norm_num) (by rw [sb8_val tvAddr, vTV])]
+        unfold tvW; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+      show match Fl4ProofsA64.P1.CapRt.decodeF (bL.mem (richS KB IB 1 r now mt sl uw) (sbWordA (bwv TVn))).bv
+          (bL.mem (richS KB IB 1 r now mt sl uw) (wa (sbWordA (bwv TVn)) 8#u64)).bv with
+        | .Frame _ _ _ _ _ ept _ _ => ept = false
+        | _ => True
+      rw [h0, h8]
+      have : Fl4ProofsA64.P1.CapRt.decodeF (0#u64).bv (0#u64).bv = .Null :=
+        Fl4ProofsA64.P1.CapRt.rt_Null (by unfold Fl4ProofsA64.P1.CapRt.EncWf; trivial)
+      rw [this]; trivial
+  case bufCover =>
+    have hP := J1.iplaced.n.tcb
+    intro t ht x' b sb w hx' hb hl
+    rcases rich_T.1 ht with ht | rfl
+    · obtain ⟨x, hx, -⟩ := J1.ntfn.tcb t ht
+      obtain ⟨y, hy, hyx⟩ := rich_tcb_old ht hx
+      have hy' : richKA KB IB 1 now mt sl (specPtr t) = some (.tcb x') := hx'
+      rw [hy'] at hy; cases hy
+      have hf : x'.tcbIpcframe = x.tcbIpcframe ∧ x'.tcbIpcBuffer = x.tcbIpcBuffer := by
+        rcases hyx with rfl | ⟨rfl, rfl⟩ <;> exact ⟨rfl, rfl⟩
+      have hb0 : ipcBufOfA b x = some sb := by
+        rw [← hb]; unfold ipcBufOfA; rw [hf.1, hf.2]
+      have hw := rich_sbwords (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
+        (hP t ht) ht
+      have hi : bL.mem (richS KB IB 1 r now mt sl uw) (ibWordA t) =
+          bL.mem (w1S KB IB 1 r now mt sl uw) (ibWordA t) :=
+        rich_oldF (hP t ht) ht (by decide) (by decide)
+      have hk : capA bst (richS KB IB 1 r now mt sl uw) (sbWordA t) =
+          capA bst (w1S KB IB 1 r now mt sl uw) (sbWordA t) := by
+        show capAtA (bL.mem _) _ = capAtA (bL.mem _) _
+        unfold capAtA; rw [hw.1, hw.2]
+      have hlk : msg.lookup_ipc_buffer bst (richS KB IB 1 r now mt sl uw) b t =
+          msg.lookup_ipc_buffer bst (w1S KB IB 1 r now mt sl uw) b t := by
+        have hsl : obj.Tcb.slot t layout.tcb.SLOT_BUFFER = ok (sbWordA t) := by
+          simp [obj.Tcb.slot, lift, sbWordA]
+        unfold msg.lookup_ipc_buffer
+        rw [ipc_buffer_word, ipc_buffer_word, hi, hsl]
+        simp only [bind_ok]
+        rw [Fl4ProofsA64.P1.W7.R.ST.capA_eq, Fl4ProofsA64.P1.W7.R.ST.capA_eq, hk]
+      rw [hlk] at hl
+      exact J1.bufCover t ht x b sb w hx hb0 hl
+    · exfalso
+      have hy' : richKA KB IB 1 now mt sl (specPtr (bwv TVn)) = some (.tcb x') := hx'
+      rw [richK_tv] at hy'; cases hy'
+      simp [ipcBufOfA, tcbVmA, Fl4SpecA64.defaultTcb] at hb
+  case sq => exact rich_sq h1 hsl hr
+  case sr => exact rich_sr h1 hsl hr hth hpl
+  case mcp => exact rich_mcp h1 hsl hr
+  case yieldRel => exact rich_yieldRel h1 hsl hr
+  case sinv => exact rich_sinv h1 hsl hr
+  case blkQ => exact rich_blkQ h1 hsl hr
+  case schedValid => exact rich_schedValid h1 hsl hr
+  case domOK => exact rich_domOK h1 hsl hr
+  case ipiZero => exact rich_ipiZero h1 hsl hr
+  case symL => exact rich_symL h1 hsl hr
+  case sidle => exact rich_sidle h1 hsl hr
+  case idleAll => exact rich_idleAll h1 hsl hr
+
+
 end g4s
 
 end
