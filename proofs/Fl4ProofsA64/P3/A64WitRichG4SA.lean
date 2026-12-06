@@ -141,7 +141,7 @@ theorem s_ka_other {p : Fl4SpecA64.ObjRef} (hT : p ≠ specPtr (bwv TVn)) (hR : 
     | exact absurd ‹p = specPtr (bwv RTb)› hR
     | exact absurd ‹p = specPtr (bwv RRb)› hRR
     | exact Or.inl rfl
-    | exact Or.inr ⟨by simp, by simp⟩
+    | exact Or.inr ⟨fun z cn h => by cases h, fun t h => by cases h⟩
 
 theorem specCapAt_tcb {σ : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Tcb}
     (h : σ.kheap p = some (.tcb x)) (idx : Fl4SpecA64.CnodeIndex) :
@@ -177,12 +177,13 @@ theorem richCsA_wf (nc : Nat) : Fl4SpecA64.wellFormedCnodeN 13 (richCsA nc) := b
   ext x; by_cases h : x.length = 13 <;> simp [h]
 
 theorem rcap_cases (nc i : Nat) : rcapOf nc i = capOf nc i ∨ (∃ k, rcapOf nc i = newC k) ∨
-    (∃ k, rcapOf nc i = vcC k) ∨ rcapOf nc i = devC := by
+    (∃ k, rcapOf nc i = vcC k) ∨ rcapOf nc i = devC ∨ rcapOf nc i = tvC := by
   unfold rcapOf
   split_ifs
   · exact Or.inr (Or.inl ⟨_, rfl⟩)
   · exact Or.inr (Or.inr (Or.inl ⟨_, rfl⟩))
-  · exact Or.inr (Or.inr (Or.inr rfl))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr rfl)))
+  · exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
   · exact Or.inl rfl
 
 theorem nullV : NoIdleCapV (richMA IB 1) 1 .nullCap :=
@@ -203,6 +204,11 @@ theorem devV : NoIdleCapV (richMA IB 1) 1 (absCapA devC) := by
   refine ⟨fun c _ => ?_, fun b => ?_, ?_⟩ <;> first
     | (intro p asid' va' h; simp [devC, absCapA] at h)
     | simp [devC, absCapA]
+
+theorem tvV : NoIdleCapV (richMA IB 1) 1 (absCapA tvC) := by
+  refine ⟨fun c _ => ?_, fun b => ?_, ?_⟩ <;> first
+    | (intro p asid' va' h; simp [tvC, absCapA] at h)
+    | simp [tvC, absCapA]
 
 theorem s_f6 {now mt sl : U64} {uw : U64 → U64}
     (J : NoIdleCapA (w1SUA KB IB 1 now mt sl uw) (w1MA IB 1) 1) :
@@ -237,7 +243,7 @@ theorem s_f6 {now mt sl : U64} {uw : U64 → U64}
     unfold richCsA at e
     rw [if_pos hl] at e
     have ea : a = absCapA (rcapOf 1 (blvA idx)) := (Option.some.inj e).symm
-    rcases rcap_cases 1 (blvA idx) with h | ⟨k, h⟩ | ⟨k, h⟩ | h
+    rcases rcap_cases 1 (blvA idx) with h | ⟨k, h⟩ | ⟨k, h⟩ | h | h
     · left
       rw [specCapAt_cnode k1 (rootCsA_wf 1)]
       unfold rootCsA
@@ -245,6 +251,7 @@ theorem s_f6 {now mt sl : U64} {uw : U64 → U64}
     · right; rw [ea, h]; exact newV k
     · right; rw [ea, h]; exact vcV k
     · right; rw [ea, h]; exact devV
+    · right; rw [ea, h]; exact tvV
   · rcases s_ka_other hT hR hRR with h | ⟨a1, a2⟩
     · left
       have h2 := specCapAt_eq (σ := w1SUA KB IB 1 now mt sl uw) (σ' := richSUA KB IB 1 now mt sl uw) h idx
@@ -504,7 +511,7 @@ theorem rich_sinv (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA6
         unfold richCsA at ec'
         rw [if_pos hl] at ec'
         have ea : a = absCapA (rcapOf 1 (blvA b)) := (Option.some.inj ec').symm
-        rcases rcap_cases 1 (blvA b) with h | ⟨k', h⟩ | ⟨k', h⟩ | h
+        rcases rcap_cases 1 (blvA b) with h | ⟨k', h⟩ | ⟨k', h⟩ | h | h
         · refine I.irqN.ref (specPtr (bwv RRb)) (.cnode 13 (rootCsA 1)) b a w1KA_rr ?_
           show rootCsA 1 b = some a
           unfold rootCsA
@@ -519,6 +526,9 @@ theorem rich_sinv (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA6
         · rw [ea, h]
           rintro ⟨irq, -, n, g, hh⟩
           simp [devC, absCapA] at hh
+        · rw [ea, h]
+          rintro ⟨irq, -, n, g, hh⟩
+          simp [tvC, absCapA] at hh
       · rcases s_ka_other hT hR hRR with h | ⟨a1, a2⟩
         · exact I.irqN.ref p o b a (show (w1SUA KB IB 1 now mt sl uw).kheap p = some o by
             have : richKA KB IB 1 now mt sl p = some o := e
@@ -817,6 +827,7 @@ theorem rich_sq (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.
 
 /-! ## `sr`: the scheduler relation with the SC relation -/
 
+set_option maxHeartbeats 1600000 in
 theorem richK_ntfn {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Notification}
     (h : richKA KB IB 1 now mt sl p = some (.notification x)) :
     w1KA KB IB 1 now mt sl p = some (.notification x) := by
