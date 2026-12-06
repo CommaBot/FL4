@@ -321,6 +321,94 @@ theorem unmPt2 : UnmPtA w1Tb w1vY (richOS KB IB 1) (KtH (richH KB IB 1) {bwv KTb
     · omega
     · omega
 
+
+/-! ## The two arms -/
+
+/-- `ptMapHi`'s message: `MR0` is the window address (the other registers do not enter the arm's premises). -/
+abbrev MsgHi : WitMsg := ⟨0#u64, 0#u64, VAhi, 0#u64, 0#u64, 0#u64, 0#u64⟩
+/-- `ptMapS2`'s message: `MR0 = 2^30`. -/
+abbrev MsgS2 : WitMsg := ⟨0#u64, 0#u64, IPApt, 0#u64, 0#u64, 0#u64, 0#u64⟩
+
+theorem absRr57 : AbsSlotA (richThA KB IB 1) (w1RrSlotA (53 + 1 + 3)) :=
+  rich_absLift layA layK lay1 ⟨bwv RRn, rfl, Or.inl (by
+    rw [show (w1RrSlotA (53 + 1 + 3)).2.length = 13 from length_bitsOfA (53 + 1 + 3) 13]; exact w1ThA_rr)⟩
+
+theorem extra1 (x0 : U64) : ∀ x ∈ (extraV x0).val, x ≠ 0#u64 → x = x0 := by
+  intro x hx hne
+  have e : (extraV x0).val = [x0, 0#u64, 0#u64] := rfl
+  rw [e] at hx
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+  rcases hx with h | h | h
+  · exact h
+  · exact absurd h hne
+  · exact absurd h hne
+
+/-- **`ptMapHi` end to end at the rich post-`schedule` state** (module docstring). [P] the arch premises. -/
+theorem rich_ptMapHi_wit (ar : machine.Arch Unit) (hA : P0.ArchTotal (w1Ar ar)) (hM : MaxSpi (w1Ar ar))
+    (hPl : ArchPlat (w1Ar ar)) (hn : hPl.ipa.val = 40) (r now mt sl : U64) (uw : U64 → U64)
+    (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (hI : Fl4SpecA64.fl4A64Platform.s2IpaBits = 40) :
+    ∃ (s3 : BS) (σ3 : Fl4SpecA64.State Unit) (Ac' Tb' : Set U64) (Lv' : U64 → Nat) (nL : Nat),
+      JStage3A bst (fun _ _ => True)
+        { richWZA KB IB 1 with S1 := insert (bwv UPn) (richWZA KB IB 1).S1,
+          Lv := Function.update (richWZA KB IB 1).Lv (bwv UPn) nL }
+        (KtH (richH KB IB 1) {bwv KTb}) (richOS KB IB 1) w1U Ac' w1Pp Tb' Lv' (IB : U64).val
+        ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) 1 (J5A bst)
+        (J7A bst (J7R2A bst (w1Ar ar) hPl.ipa)) s3 () σ3 (richMA IB 1) := by
+  have J := RP.rich_syscallA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) MsgHi ar hPl.ipa h1 hsl hr hI hn
+  have ag := vsAg_s2 (c0 := MsgHi) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
+  obtain ⟨s3, hres⟩ := ptMapHiG ag
+  have c := cteV layA layK lay1 (j := 53 + 1 + 3) (by norm_num)
+  obtain ⟨x, iv, σ3, Ac', Tb', Lv', nL, -, -, -, -, J3, -⟩ := JSyscallA.ptMapHiA (hA := hA) (hM := hM) (hPl := hPl)
+    (J := J) (hfm := A64FrameMasks.of_plain _) (hnvm := hnvm2) (hTO := J.toJStage3A.tabS1) (hEO := J.toJStage3A.tabExt)
+    (cte := w1RrSlotA (53 + 1 + 3)) (hab := absRr57) (hcap := by rw [c.2.1]; exact cap2_new (k := 3) (by norm_num))
+    (UP := unmPt2) (hS2 := (upNotS2 lay1).1) (hY := (upNotS2 lay1).2) (length := 2#u64) (buf := 0#u64)
+    (extra := extraV (rsV (53 + 1 + 1))) (x0 := rsV (53 + 1 + 1))
+    (hx := extraR layA layK lay1 _ (j := 53 + 1 + 1) (by norm_num)) (hlen := by decide) (p1 := bwv HWn)
+    (asid1 := 3#u64) (mp1 := true) (h16 := by decide) (hx0c := cap2_new (k := 1) (by norm_num))
+    (vaddr := VAhi) (h0 := by rw [RP.curW2]; exact arg2 0#u64) (hD := rfl)
+    (hres := by rw [c.2.1]; exact hres)
+    (hcov := by rw [c.2.1]; exact slotCov2 (by norm_num))
+    (hext := fun x hx hne => by rw [extra1 _ x hx hne]; exact Or.inl (rsV_os (by norm_num)))
+    (hSC := fun x hx hne => by rw [extra1 _ x hx hne]; exact slotCov2 (by norm_num))
+  exact ⟨s3, σ3, Ac', Tb', Lv', nL, J3⟩
+
+/-- **`ptMapS2` end to end at the rich post-`schedule` state** (module docstring). [P] the arch premises. -/
+theorem rich_ptMapS2_wit (ar : machine.Arch Unit) (hA : P0.ArchTotal (w1Ar ar)) (hM : MaxSpi (w1Ar ar))
+    (hPl : ArchPlat (w1Ar ar)) (hn : hPl.ipa.val = 40) (hIpa : S2IpaE (w1Ar ar) ())
+    (hI40 : (w1Ar ar).s2_ipa_bits () = ok 40#u64) (r now mt sl : U64) (uw : U64 → U64)
+    (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (hI : Fl4SpecA64.fl4A64Platform.s2IpaBits = 40) :
+    ∃ (s3 : BS) (a3 : Unit) (σ3 : Fl4SpecA64.State Unit) (Ac' Tb' : Set U64) (Lv' : U64 → Nat) (nS : Nat),
+      JStage3A bst (fun _ _ => True)
+        { richWZA KB IB 1 with T2 := insert (bwv UPn) (richWZA KB IB 1).T2,
+          Sh2 := Function.update (richWZA KB IB 1).Sh2 (bwv UPn) nS }
+        (KtH (richH KB IB 1) {bwv KTb}) (richOS KB IB 1) w1U Ac' w1Pp Tb' Lv' (IB : U64).val
+        ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) 1 (J5A bst)
+        (J7A bst (J7R2A bst (w1Ar ar) hPl.ipa)) s3 a3 σ3 (richMA IB 1) := by
+  have J := RP.rich_syscallA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) MsgS2 ar hPl.ipa h1 hsl hr hI hn
+  have ag := vsAg_s2 (c0 := MsgS2) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
+  obtain ⟨s3, a3, hres⟩ := ptMapS2G ag (w1Ar ar) () hA hI40
+  have c := cteV layA layK lay1 (j := 53 + 1 + 3) (by norm_num)
+  have lim : Fl4SpecA64.s2IpaLimit.toNat < 2 ^ 47 := by
+    unfold Fl4SpecA64.s2IpaLimit
+    rw [hI]
+    decide
+  obtain ⟨x, iv, σ3, Ac', Tb', Lv', nS, -, -, -, -, J3, -⟩ := JSyscallA.ptMapS2A (hA := hA) (hM := hM) (hPl := hPl)
+    (J := J) (hfm := A64FrameMasks.of_plain _) (hnvm := hnvm2) (hTO := J.toJStage3A.tabS1) (hEO := J.toJStage3A.tabExt)
+    (hIpa := hIpa) (hIpa47 := lim) (cte := w1RrSlotA (53 + 1 + 3)) (hab := absRr57)
+    (hcap := by rw [c.2.1]; exact cap2_new (k := 3) (by norm_num))
+    (UP := unmPt2) (hS2 := (upNotS2 lay1).1) (hY := (upNotS2 lay1).2) (length := 2#u64) (buf := 0#u64)
+    (extra := extraV (rsV (53 + 1 + 0))) (x0 := rsV (53 + 1 + 0))
+    (hx := extraR layA layK lay1 _ (j := 53 + 1 + 0) (by norm_num)) (hlen := by decide) (vp := bwv S2n)
+    (vasid := 2#u64) (vva := 0#u64) (ha16 := by decide) (hx0c := cap2_new (k := 0) (by norm_num))
+    (vaddr := IPApt) (h0 := by rw [RP.curW2]; exact arg2 0#u64) (hD := rfl) (hrt := eptRootG ag)
+    (hres := by rw [c.2.1]; exact hres)
+    (hcov := by rw [c.2.1]; exact slotCov2 (by norm_num))
+    (hext := fun x hx hne => by rw [extra1 _ x hx hne]; exact Or.inl (rsV_os (by norm_num)))
+    (hSC := fun x hx hne => by rw [extra1 _ x hx hne]; exact slotCov2 (by norm_num))
+  exact ⟨s3, a3, σ3, Ac', Tb', Lv', nS, J3⟩
+
 end s2
 
 end
