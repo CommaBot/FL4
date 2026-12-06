@@ -34,8 +34,12 @@ theorem rich_vsOk (P : BootLay1 kb ib nc) :
       (richS kb ib nc r now mt sl uw) := by
   have sub : utVsPtA bst w1Pp w1Tb w1Lv (richS kb ib nc r now mt sl uw) ⊆ richPt := by
     rintro p (h | h)
-    · exact Or.inl (Or.inr (Or.inl h.1))
-    · refine Or.inl ?_
+    · refine Set.mem_union_left _ ?_
+      have e0 : p.val = PLb := h.1
+      have e : p = bwv PLb := UScalar.eq_of_val_eq (by rw [e0]; exact (bwv_val (by norm_num)).symm)
+      rw [e]
+      exact Or.inr (Or.inl (bwv_val (by norm_num)))
+    · refine Set.mem_union_left _ ?_
       rcases VsRt_sub h with g | g | g | g
       · exact Or.inl g
       · exact Or.inr (Or.inr (Or.inl g))
@@ -45,4 +49,5 @@ theorem rich_vsOk (P : BootLay1 kb ib nc) :
 
 end vs
 end g3
+end
 end Fl4ProofsA64.P3.Wit
