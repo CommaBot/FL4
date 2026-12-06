@@ -1,0 +1,15 @@
+Fl4ProofsA64.P1.W7.R.ST.vw_runB
+Fl4ProofsA64.P1.W7.R.ST.DMB.ofCw
+Fl4ProofsA64.P1.W7.R.ST.DMB.ofVW
+Fl4ProofsA64.P1.W7.R.ST.vcpu.decode_set_tcb.armQ
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.setTcb_armQIAt
+Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.restart_armQ
+Fl4ProofsA64.P1.W7.R.ST.vspace.decode_vspace_flush.armQ
+Fl4ProofsA64.P1.W7.R.ST.vspace.decode_page_flush.armQ
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.vsFl_armQIAt
+Fl4ProofsA64.P1.W7.R.ST.vspace.is_cache_label.of
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pgFl_armQIAt
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pdInv_armQIAt
+Fl4ProofsA64.P1.W7.R.ST.DecArmQH
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQHAt
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armQH

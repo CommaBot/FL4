@@ -1,0 +1,14 @@
+Fl4ProofsA64.P1.W7.R.ST.TcbSlotsOS
+Fl4ProofsA64.P1.W7.R.ST.OSN
+Fl4ProofsA64.P1.W7.R.ST.OSN.sub
+Fl4ProofsA64.P1.W7.R.ST.tcb_slot_notIslN
+Fl4ProofsA64.P1.W7.R.ST.objB_none
+Fl4ProofsA64.P1.W7.R.ST.zq_zl
+Fl4ProofsA64.P1.W7.R.ST.DomQ.of_sysL
+Fl4ProofsA64.P1.W7.R.ST.cdt.revoke.sysLT
+Fl4ProofsA64.P1.tcb.write_pac_keys_loop.rf
+Fl4ProofsA64.P1.W7.R.ST.tcb_wr_df
+Fl4ProofsA64.P1.W7.R.ST.tcb.decode.pacDF
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.pac_sysL
+Fl4ProofsA64.P1.W7.R.ST.DecArmL
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armL
