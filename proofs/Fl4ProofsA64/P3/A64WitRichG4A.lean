@@ -265,12 +265,15 @@ theorem tvAddr : TcbAddr (bwv TVn) :=
 theorem rich_tcbPlaced (h : TcbPlaced (w1ZA KB IB 1).T) : TcbPlaced (richZA KB IB 1).T := fun t ht =>
   (rich_T.1 ht).elim (h t) (fun e => e ▸ tvAddr)
 
-theorem w1Bf_off {a : U64} (h : BufW w1BfA a) : a.val < TVn := by
+theorem w1Bf_rng {a : U64} (h : BufW w1BfA a) : IPb ≤ a.val ∧ a.val < IPb + 1024 := by
   obtain ⟨bp, hbp, k, hk, rfl⟩ := h
   have : bp = (bwv IPb, specPtr (bwv IPb)) := hbp
   subst this
   rw [bufW_val (by rw [vIP]; norm_num) hk, vIP]
   omega
+
+theorem w1Bf_off {a : U64} (h : BufW w1BfA a) : a.val < TVn := by
+  have := w1Bf_rng h; omega
 
 theorem rich_iplaced (hJ : IPlacedA ∅ (w1ZA KB IB 1).T ∅ ∅ w1BfA) :
     IPlacedA ∅ (richZA KB IB 1).T ∅ ∅ w1BfA := by
@@ -364,6 +367,48 @@ theorem tv_TcbRelE : TcbRelE ∅ mR (bwv TVn) tcbVmA := by
   · simp [FaultRel, FaultRel', tcbVmA, Fl4SpecA64.defaultTcb, hfault]
 
 end tvfacts
+
+theorem w1_tcb_pos {t : U64} (h : t ∈ (w1H KB IB 1).tcbs) : t.val + 4096 ≤ RRn ∨ t.val = RTb := by
+  have h' : w1H KB IB 1 t = some .tcb := h
+  rcases w1H_pos lay1 h' with ⟨-, hb⟩ | ⟨-, e⟩ | ⟨e, -⟩ | ⟨j, -, -, -, -, e⟩ | ⟨-, e⟩ | ⟨-, e⟩
+  · left; simp [HKind.bits] at hb; omega
+  · cases e
+  · right; exact e
+  · cases e
+  · cases e
+  · cases e
+
+theorem tf_old {t a : U64} (ht : t ∈ (w1H KB IB 1).tcbs) (h : TF t a ∨ TL t a) :
+    a.val < RRn ∨ (RRn + 262144 ≤ a.val ∧ a.val < S2n ∧ a.val ≠ RTb + 3664 ∧ a.val ≠ PLn + 16 ∧
+      a.val ≠ PLn + 24) := by
+  have hb : t.val ≤ a.val ∧ a.val < t.val + 4096 ∧ a.val ≠ t.val + 3664 := by
+    rcases h with h | h <;> (unfold TF TL TOffN at h; omega)
+  rcases w1_tcb_pos ht with h1 | h1 <;> omega
+
+theorem rich_bufOld {b : U64} (h : BufW w1BfA b) :
+    b.val < RRn ∨ (RRn + 262144 ≤ b.val ∧ b.val < S2n ∧ b.val ≠ RTb + 3664 ∧ b.val ≠ PLn + 16 ∧
+      b.val ≠ PLn + 24) := by
+  have := w1Bf_rng h; omega
+
+section epfacts
+variable {r now mt sl : U64} {uw : U64 → U64}
+
+theorem rich_agree : Agree (bL.mem (w1S KB IB 1 r now mt sl uw)) (bL.mem (richS KB IB 1 r now mt sl uw))
+    (EFoot (w1H KB IB 1).tcbs ∅ ∅ w1BfA) := by
+  intro a _ h
+  refine richMem_old (by norm_num) ?_
+  rcases h with ⟨e, he, -⟩ | ⟨e, he, -⟩ | ⟨t, ht, h⟩ | h
+  · exact absurd he (Set.notMem_empty _)
+  · exact absurd he (Set.notMem_empty _)
+  · exact tf_old ht h
+  · exact rich_bufOld h
+
+theorem rich_TcbRelE_old {t : U64} {x : Fl4SpecA64.Tcb} (hP : TcbPlaced (w1H KB IB 1).tcbs)
+    (ht : t ∈ (w1H KB IB 1).tcbs) (h : TcbRelE ∅ (bL.mem (w1S KB IB 1 r now mt sl uw)) t x) :
+    TcbRelE ∅ (bL.mem (richS KB IB 1 r now mt sl uw)) t x :=
+  h.frame (hP t ht) (fun a ha hf => rich_agree a ha (Or.inr (Or.inr (Or.inl ⟨t, ht, Or.inl hf⟩))))
+
+end epfacts
 
 theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
     {J5 J7 : JSlotA BS} (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
