@@ -24,6 +24,8 @@ noncomputable section
 open Classical
 
 local notation "wa" => core.num.U64.wrapping_add
+local notation "revP1" => Fl4ProofsA64.P1.W7.R.ST.revA
+local notation "fbP1" => Fl4ProofsA64.P1.W7.R.ST.fbA
 
 section g6
 variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64}
@@ -79,8 +81,15 @@ theorem rich_w24_old (hnc : nc ≤ 128) {x : U64}
 theorem nx_of_flag {s : BS} {x : U64} (h : bL.mem s (wa x 24#u64) = bwv (3 * P48n)) : NxA bst s x = 0#u64 := by
   unfold NxA; rw [h]; exact sx_flag
 
-theorem rev_of_flag {s : BS} {x : U64} (h : bL.mem s (wa x 24#u64) = bwv (3 * P48n)) : revA bst s x = true := by
+theorem rev_of_flag {s : BS} {x : U64} (h : bL.mem s (wa x 24#u64) = bwv (3 * P48n)) : revP1 bst s x = true := by
   unfold revA; rw [h]; decide
+
+theorem rcapOf_old {nc i : Nat} (h : i < 53 + nc) : rcapOf nc i = capOf nc i := by
+  unfold rcapOf; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+
+theorem rcapOf_big {nc i : Nat} (h1 : ¬ i < 58 + nc) (h2 : ¬ i < 60 + nc) (h3 : i ≠ 63 + nc) (h4 : 53 + nc ≤ i) :
+    rcapOf nc i = capOf nc i := by
+  unfold rcapOf; rw [if_neg (by omega), if_neg (by omega), if_neg h3]
 
 /-- **A new slot's `NEXT` word is the flag word** (`write_slot` leaves `NEXT = REVOCABLE | FIRST_BADGED`). -/
 theorem rich_w24_new (P : BootLay1 kb ib nc) {i : Nat} (hi : i ∈ richSingle nc) (hn : 53 + nc ≤ i) :
@@ -134,10 +143,10 @@ theorem old_w24 (P : BootLay1 kb ib nc) {x : U64} (h : OldSl nc x) :
 theorem old_nx (P : BootLay1 kb ib nc) {x : U64} (h : OldSl nc x) : NxA bst SR x = NxA bst S1 x := by
   unfold NxA; rw [old_w24 P h]
 
-theorem old_rev (P : BootLay1 kb ib nc) {x : U64} (h : OldSl nc x) : revA bst SR x = revA bst S1 x := by
+theorem old_rev (P : BootLay1 kb ib nc) {x : U64} (h : OldSl nc x) : revP1 bst SR x = revP1 bst S1 x := by
   unfold revA; rw [old_w24 P h]
 
-theorem old_fb (P : BootLay1 kb ib nc) {x : U64} (h : OldSl nc x) : fbA bst SR x = fbA bst S1 x := by
+theorem old_fb (P : BootLay1 kb ib nc) {x : U64} (h : OldSl nc x) : fbP1 bst SR x = fbP1 bst S1 x := by
   unfold fbA; rw [old_w24 P h]
 
 theorem old_pm (P : BootLay1 kb ib nc) {x y : U64} (hx : OldSl nc x) (hy : OldSl nc y) :
@@ -162,13 +171,6 @@ theorem richG_len {nc : Nat} : ∀ ch ∈ richG nc, ch.length ≤ 2 := by
   intro ch h
   simp only [richG, List.mem_append, List.mem_cons, List.mem_nil_iff, or_false, List.mem_map] at h
   rcases h with (rfl | rfl | rfl) | ⟨i, -, rfl⟩ <;> simp
-
-theorem rcapOf_old {nc i : Nat} (h : i < 53 + nc) : rcapOf nc i = capOf nc i := by
-  unfold rcapOf; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
-
-theorem rcapOf_big {nc i : Nat} (h1 : ¬ i < 58 + nc) (h2 : ¬ i < 60 + nc) (h3 : i ≠ 63 + nc) (h4 : 53 + nc ≤ i) :
-    rcapOf nc i = capOf nc i := by
-  unfold rcapOf; rw [if_neg (by omega), if_neg (by omega), if_neg h3]
 
 /-- **The members of `richG`**: `w1`'s, or a new nonnull root slot. -/
 theorem richG_split {nc : Nat} {x : U64} (hx : x ∈ (richG nc).flatten) :
@@ -284,14 +286,14 @@ theorem rcapOf_new_no_irq {nc i : Nat} (h53 : 53 + nc ≤ i) (hi : i ∈ richSin
 
 /-- **A new single: `NEXT = 0` and revocable.** -/
 theorem rich_single_new (P : BootLay1 kb ib nc) {i : Nat} (hi : i ∈ richSingle nc) (h53 : 53 + nc ≤ i) :
-    NxA bst SR (rs i) = 0#u64 ∧ revA bst SR (rs i) = true :=
+    NxA bst SR (rs i) = 0#u64 ∧ revP1 bst SR (rs i) = true :=
   ⟨nx_of_flag (rich_w24_new P hi h53), rev_of_flag (rich_w24_new P hi h53)⟩
 
 theorem rich_mdbInvA (P : BootLay1 kb ib nc) : MdbInvA bst (richG nc) w1Par SR := by
   have hnc := P.w0.nc128
   have I1 := w1_mdbInvA (kb := kb) (ib := ib) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
   have hLk := w1_mdbLk (kb := kb) (ib := ib) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
-  have descOld : ∀ {x y : U64}, Mdb.Desc w1Par y x → OldSl nc x ∧ OldSl nc y := by
+  have descOld : ∀ {x y : U64}, Fl4Proofs.P3.Mdb.Desc w1Par y x → OldSl nc x ∧ OldSl nc y := by
     intro x y h
     rcases w1Par_desc_iff.1 h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
     · exact ⟨Or.inl ⟨2, by omega, rfl⟩, Or.inr ⟨0#u64, by simp, rfl⟩⟩
@@ -322,7 +324,7 @@ theorem rich_mdbInvA (P : BootLay1 kb ib nc) : MdbInvA bst (richG nc) w1Par SR :
       rcases ch with _ | ⟨a, _ | ⟨b, _ | ⟨c, L⟩⟩⟩
       · trivial
       · exact ⟨trivial, trivial⟩
-      · simp [Mdb.ChunkL, Mdb.CA]
+      · simp [Fl4Proofs.P3.Mdb.ChunkL, Fl4Proofs.P3.Mdb.CA]
       · simp at hl
   · -- badges
     rcases richG_split hy with hy1 | ⟨i, h53, hi, rfl⟩
