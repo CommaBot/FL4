@@ -19,8 +19,8 @@ page table and 2 MiB frame this is one world. (`PPTR_BASE = P = 0xffff_8000_0000
 * **ASIDs** (unchanged from `w1v`): ASID table entry 0 = the root pool `PLb`; pool entries 1 = the VSpace root (IT_ASID),
   2 = the Stage-2 root (tag 1), 3 = the high window (tag 2). The new objects take no ASID.
 * **root CNode slots** (`nc` cores): `16 + nc …` as `w1`; `53 + nc … 57 + nc` the five `w1v` caps (Ept, high window, mapped
-  Stage-2 table, unmapped page table, `Large` frame); **new** `58 + nc`: `Vcpu vb`, `59 + nc`: `Vcpu vr`; `60 + nc … 62 + nc`
-  stay `Null` (the DeriveSubframe window `60 + nc`, count 2, and a spare); **new** `63 + nc`: the device Untyped. Each new
+  Stage-2 table, unmapped page table, `Large` frame); **new** `58 + nc`: `Vcpu vb`, `59 + nc`: `Vcpu vr`; `60 + nc`, `61 + nc`
+  stay `Null` (the DeriveSubframe window `60 + nc`, count 2); **new** `62 + nc`: `Thread tv` (`LiveNamed`); **new** `63 + nc`: the device Untyped. Each new
   slot is written as `write_slot` leaves one (`PREV = 0`, `NEXT = REVOCABLE | FIRST_BADGED`). `tv`'s seven TCB cap slots
   are `Null` (words `0`).
 * **bound / run links**: root TCB `+3664 = vb`, `RUN_VCPU(+3672) = 0`; `vb +0 = root`; `tv +3664 = 0`, `RUN_VCPU(tv) = vr`,
@@ -31,7 +31,7 @@ page table and 2 MiB frame this is one world. (`PPTR_BASE = P = 0xffff_8000_0000
 (and its post-`schedule` form `richWS`, `witM`'s nine words on top); the spec heap `richKA` (root CNode contents `richCsA`
 with every new cap, the root TCB bound to `vb`, `tv`, `vr`, `vb`), the spec state `richSA` / `richWSA`, `richMA`, the
 P1 heap `richH`, the typed heap `richThA`, the slots `richOS`, the ghosts `richG` / `richZA` / `richWZA`; word readings
-and `capR_split` (every slot of `richOS` reads its `w1v` cap, or is one of three new slots, or is a `Null` slot of `tv`).
+and `capR_split` (every slot of `richOS` reads its `w1v` cap, or is one of four new slots, or is a `Null` slot of `tv`).
 No record field is proved here (`P3/A64WitRichRecA` is the skeleton). Hypotheses: `BootLay1`. Named premises: none.
 New module; no existing statement changed.
 -/

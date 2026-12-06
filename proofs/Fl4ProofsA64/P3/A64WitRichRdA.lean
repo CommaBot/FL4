@@ -3,7 +3,7 @@ P3 (aarch64, A64 P7, line `rich`, E0 part 3): **readings at `w1r`**: the caps of
 VCPUs, and the typed heap.
 
 * `capR_vc` / `capR_dv` / `capR_tv`: the two VCPU caps, the device Untyped and `tv`'s `Null` slots decode as `vcC` / `devC` /
-  `Null`; `capR_keep` / **`capR_split`**: every slot of `richOS` reads its `w1v` cap, or is one of the three new slots, or is a
+  `Null`; `capR_keep` / **`capR_split`**: every slot of `richOS` reads its `w1v` cap, or is one of the new slots (two VCPU caps, `Thread tv`, device Untyped), or is a
   `tv` slot (`Null`);
 * **`rich_bind_run`**: the words of the bound / run links of the root TCB, `tv`, `vb` and `vr` (`VcpuRelA.bind_v2t` /
   `bind_t2v` / `run_v2c` / `run_c2v` / `run_state` / `bind_run_disj` at these four objects).
