@@ -240,7 +240,7 @@ theorem rich_sch (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) (hW : W1W kb ib n
           rcases hl with h | h
           · exact h
           · exact absurd h hrt
-        refine ⟨x, (richKA_w1 (by omega) (by omega) (by omega) (by omega) (by omega)).trans hx', ?_, ?_⟩
+        refine ⟨x, (richKA_w1 hL (by omega) (by omega) (by omega) (by omega) (by omega)).trans hx', ?_, ?_⟩
         · rw [e1]; exact es
         · rw [e2]; exact esc
   sc c hc := by
@@ -253,7 +253,7 @@ theorem rich_sch (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) (hW : W1W kb ib n
       · exact ⟨by omega, by omega, by omega, by omega, by omega⟩
       · rw [vSC]; exact ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
     refine ⟨y, n, ?_, ?_⟩
-    · rw [richK_scRen (richMA ib nc) hb.1 hb.2.1 hb.2.2.1 hb.2.2.2.1 hb.2.2.2.2]
+    · rw [richK_scRen hL (richMA ib nc) hb.1 hb.2.1 hb.2.2.1 hb.2.2.2.1 hb.2.2.2.2]
       exact hy
     · rw [richSC_mem hL P hc' (y := 24#u64) (k := 24) rfl (by norm_num)]
       exact ht
