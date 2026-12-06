@@ -353,7 +353,8 @@ theorem tv_TcbRelE : TcbRelE ∅ mR (bwv TVn) tcbVmA := by
   · intro r h; simp [tcbVmA] at h
   · intro r
     rw [tv_regs _ (regIdxA_lt r)]
-    rfl
+    simp only [tcbVmA]
+    first | rfl | simp
   · rw [hprio]; rfl
   · rw [hfault]; simp [tcbVmA, Fl4SpecA64.defaultTcb]
   · rw [hfault]; simp [tcbVmA, Fl4SpecA64.defaultTcb]
