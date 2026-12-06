@@ -84,17 +84,17 @@ theorem w1Sc_loc (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) {c : U64} (hc : c
   · exact Or.inr h
 
 /-- The spec heap at a `w1` object away from the six special names is `w1`'s. -/
-theorem richKA_w1 (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) {q : U64} (hq : q.val < S2n) (h1 : q.val ≠ RTb) (h2 : q.val ≠ RRb) (h3 : q.val ≠ FRn)
+theorem richKA_w1 (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) {q : U64} (hq : q.val < S2n) (h1 : q.val ≠ RTb) (h2 : q.val ≠ RRb) (h3 : q.val ≠ FRn)
     (h4 : q.val ≠ PLn) :
     richKA kb ib nc now mt sl (specPtr q) = w1KA kb ib nc now mt sl (specPtr q) := by
   have n : ∀ {n : Nat}, n < 2 ^ 64 → q.val ≠ n → specPtr q ≠ specPtr (bwv n) := fun hn hne e => hne (by
     have := congrArg UScalar.val (specPtr_inj e); rw [bwv_val hn] at this; exact this)
   rw [richK_old (n (by norm_num) (by omega)) (n (by norm_num) (by omega)) (n (by norm_num) (by omega))
     (n (by norm_num) h1) (n (by norm_num) h2) (n (by norm_num) h3)]
-  exact w1vK_old hL hK hq h4
+  exact w1vK_old hL hK P hq h4
 
 /-- The spec heap at a renamed `w1` SC is `w1`'s. -/
-theorem richK_scRen (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (m : Fl4SpecA64.McState) {c : U64} (hq : c.val < S2n) (h1 : c.val ≠ RTb) (h2 : c.val ≠ RRb)
+theorem richK_scRen (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) (m : Fl4SpecA64.McState) {c : U64} (hq : c.val < S2n) (h1 : c.val ≠ RTb) (h2 : c.val ≠ RRb)
     (h3 : c.val ≠ FRn) (h4 : c.val ≠ PLn) :
     richKA kb ib nc now mt sl (scRenA m c) = w1KA kb ib nc now mt sl (scRenA m c) := by
   unfold scRenA
@@ -102,10 +102,10 @@ theorem richK_scRen (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (m : Fl4SpecA6
   · have e : specPtr (bwv 18446603336221208576) = Fl4SpecA64.idleScPtr :=
       specPtr_eq_idleSc.mpr (bwv_val (by norm_num))
     rw [← e]
-    exact richKA_w1 hL hK (by rw [bwv_val (by norm_num)]; norm_num) (by rw [bwv_val (by norm_num)]; norm_num)
+    exact richKA_w1 hL hK P (by rw [bwv_val (by norm_num)]; norm_num) (by rw [bwv_val (by norm_num)]; norm_num)
       (by rw [bwv_val (by norm_num)]; norm_num) (by rw [bwv_val (by norm_num)]; norm_num)
       (by rw [bwv_val (by norm_num)]; norm_num)
-  · exact richKA_w1 hL hK hq h1 h2 h3 h4
+  · exact richKA_w1 hL hK P hq h1 h2 h3 h4
 
 /-- A word of a `w1` TCB (other than the `vb` word of the root TCB) is `w1`'s. -/
 theorem richT_mem (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (w1H kb ib nc).tcbs)
@@ -240,7 +240,7 @@ theorem rich_sch (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb 
           rcases hl with h | h
           · exact h
           · exact absurd h hrt
-        refine ⟨x, (richKA_w1 hL hK (by omega) (by omega) (by omega) (by omega) (by omega)).trans hx', ?_, ?_⟩
+        refine ⟨x, (richKA_w1 hL hK P (by omega) (by omega) (by omega) (by omega) (by omega)).trans hx', ?_, ?_⟩
         · rw [e1]; exact es
         · rw [e2]; exact esc
   sc c hc := by
@@ -253,7 +253,7 @@ theorem rich_sch (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb 
       · exact ⟨by omega, by omega, by omega, by omega, by omega⟩
       · rw [vSC]; exact ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
     refine ⟨y, n, ?_, ?_⟩
-    · exact (richK_scRen hL hK (richMA ib nc) hb.1 hb.2.1 hb.2.2.1 hb.2.2.2.1 hb.2.2.2.2).trans hy
+    · exact (richK_scRen hL hK P (richMA ib nc) hb.1 hb.2.1 hb.2.2.1 hb.2.2.2.1 hb.2.2.2.2).trans hy
     · rw [richSC_mem hL P hc' (y := 24#u64) (k := 24) rfl (by norm_num)]
       exact ht
   scOff c hc := hW.j.1.sch.scOff c (richScs_cases (kb := kb) (ib := ib) (nc := nc) hc)
