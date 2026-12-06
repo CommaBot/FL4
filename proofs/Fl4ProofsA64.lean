@@ -2461,6 +2461,7 @@ import Fl4ProofsA64.P3.A64WitVsStA
 import Fl4ProofsA64.P3.A64WitVsExtA
 import Fl4ProofsA64.P3.A64WitVsPremA
 import Fl4ProofsA64.P3.A64WitVsArmsA
+import Fl4ProofsA64.P3.A64WitSubA
 import Fl4ProofsA64.P3.Stage3TcbReadRegsA
 import Fl4ProofsA64.P3.Stage3InvSpecTcbRegsA
 import Fl4ProofsA64.P3.TcbInvokeReadCallFineA
