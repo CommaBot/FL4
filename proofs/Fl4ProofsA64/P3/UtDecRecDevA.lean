@@ -119,8 +119,11 @@ theorem utDecode_recDevA (hA : P0.ArchTotal ar)
     unfold revA at h0 ⊢
     rw [e24]; exact h0
   have hc2 : capA st s2 (cslotAddrA sl) = .Untyped p sb fi true := by rw [hOS1.capA hsO]; exact hcap
+  have hw0 := (J.devWin _ hsO).1 p sb fi hcap
   have hb0 : 0 < aligned.val := by
-    have hp0 : 0 < p.val := J.sys.sysl.ly.ut0 _ hsO p sb fi hcap
+    have hp0 : 0 < p.val := by
+      have e : layout.PPTR_BASE.val = 18446603336221196288 := by simp [layout.PPTR_BASE]
+      omega
     have g := (CrtA.of_args R hU).pa
     omega
   -- the window is aligned to the object size
@@ -144,8 +147,8 @@ theorem utDecode_recDevA (hA : P0.ArchTotal ar)
     rw [g]
     exact Nat.mul_mod_left _ _
   have hpf : aligned.val + win.val * 2 ^ (zA nt.val us).val ≤ 2 ^ 64 := le_trans h2 CA.pf
-  have hno := (utRt_newPlaceGenA J.j.1.place (utDev_winClrA J.devUtOff hsO hcap (by omega) h2) J.sys.ent.ksw
-    (J.devWin _ hsO).1 p sb fi hcap) (utWinZ_decA C.hn X.size.1 C.hz hpf hal2) (by omega) h2 C.hn X.size.1 hb0).2
+  have hno := (utRt_newPlaceGenA J.j.1.place (utDev_winClrA J.devUtOff hsO hcap (by omega) h2) J.sys.ent.ksw hw0
+    (utWinZ_decA C.hn X.size.1 C.hz hpf hal2) (by omega) h2 C.hn X.size.1 hb0).2
   obtain ⟨H', hUe, hJ7⟩ := utRt_j7RetDevA hA J.sys D P RS.sym hcapF J.j7 J.ko hst a hU
   refine WP.spec_mono (WP.spec_and
     (utCreate_recDevA hA J2 C X hcap hsrc hUe hb0 hal8 hpf hal2 hno) hJ7) fun res g => ?_
