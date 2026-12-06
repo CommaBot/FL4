@@ -16,7 +16,8 @@ page-table cap (the arm itself is S1-C's).
 The module has no named premise (frame / monotonicity lemmas). The next module `VsUniqShrinkS1A` (E2) has
 `VsUniqA.shrinkS1` and `JAtZAX.shrinkS1A`. New module.
 -/
-import Fl4ProofsA64.P3.Stage3ArmPtUnmT2A
+import Fl4ProofsA64.P3.Stage3BodyKeepA
+import Fl4ProofsA64.P3.VsTabJA
 import Fl4ProofsA64.P3.VsUniqShrinkA
 open Aeneas Aeneas.Std Result
 
@@ -27,6 +28,22 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp F
 noncomputable section
 
 local notation "wa" => core.num.U64.wrapping_add
+
+/-- `RelPA.monoA2` of `Stage3ArmPtUnmT2A`, copied here to keep this module below `Stage3ArmPtUnmMA`. -/
+theorem RelPA.monoS1A2 {Z Z' : XSetsA} {m : Fl4SpecA64.McState} {p : Fl4SpecA64.ObjRef} (hth : Z'.th = Z.th)
+    (hT : Z'.T ⊆ Z.T) (hC : Z'.C ⊆ Z.C) (hV : Z'.V ⊆ Z.V) (hX : Z'.X ⊆ Z.X) (hY : Z'.Y ⊆ Z.Y)
+    (hP : Z'.Pp ⊆ Z.Pp) (hS : Z'.S1 ⊆ Z.S1) (h2 : Z'.T2 ⊆ Z.T2) (h : RelPA Z' m p) : RelPA Z m p := by
+  rcases h with ⟨q, hq, e⟩ | ⟨t, ht, e⟩ | ⟨c, hc, e⟩ | ⟨v, hv, e⟩ | ⟨r, hr, e⟩ | ⟨r, hr, e⟩ | ⟨q, hq, e⟩ |
+    ⟨q, hq, e⟩ | ⟨q, hq, e⟩
+  · exact Or.inl ⟨q, by rw [← hth]; exact hq, e⟩
+  · exact Or.inr (Or.inl ⟨t, hT ht, e⟩)
+  · exact Or.inr (Or.inr (Or.inl ⟨c, hC hc, e⟩))
+  · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨v, hV hv, e⟩)))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨r, hX hr, e⟩))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨r, hY hr, e⟩)))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨q, hP hq, e⟩))))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨q, hS hq, e⟩)))))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨q, h2 hq, e⟩)))))))
 
 /-! ## Reachability, footprint and pages at a smaller `S1` -/
 
@@ -176,7 +193,7 @@ theorem FootA.shrinkS1A {s : S} {w : U64} (hS : S1' ⊆ Z.S1) (h : FootA (L := L
 
 theorem RelPA.shrinkS1A {m : Fl4SpecA64.McState} {p : Fl4SpecA64.ObjRef} (hS : S1' ⊆ Z.S1)
     (h : RelPA { Z with S1 := S1' } m p) : RelPA Z m p :=
-  RelPA.monoA2 (Z := Z) (Z' := { Z with S1 := S1' }) rfl (fun _ h => h) (fun _ h => h) (fun _ h => h)
+  RelPA.monoS1A2 (Z := Z) (Z' := { Z with S1 := S1' }) rfl (fun _ h => h) (fun _ h => h) (fun _ h => h)
     (fun _ h => h) (fun _ h => h) (fun _ h => h) hS (fun _ h => h) h
 
 /-- `TabOffA` reads `{ Z with S1 := ∅ }`: it does not depend on `S1`. -/
