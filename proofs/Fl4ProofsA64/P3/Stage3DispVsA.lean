@@ -827,7 +827,7 @@ theorem VsScopeA.soundOk {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {
     subst ha3
     refine ⟨s3, _, σ3, ?_, ⟨x, iv, hc0, hc1, by rw [hD, hc2]; exact Set.mem_singleton _, hc3⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
     rw [show capA st s (cslotAddrA cte) = (.Frame fp .Large rt false mp e asid va) from (capAtA_eq (st := st) _ _).symm.trans hcap,
-      decInv_frameA ar s a _ length _ fp .Large rt false mp e asid va bB call bD bF buf ex]
+      decInv_frameA ar s _ _ length _ fp .Large rt false mp e asid va bB call bD bF buf ex]
     exact hdec
   | @ptMapHi x0 D s3 ptr asid0 va0 bB bC bD bF hnvm hTO hEO cte hab hcap UP hS2 hY length buf extra hx hlen p1 asid1 mp1 h16 hx0c vaddr h0 hD hres hcov hext hSC hpin =>
     obtain ⟨x, iv, σ3, Ac', Tb', Lv', nL, hc0, hc1, hc2, hc3, J3, K3⟩ := JSyscallA.ptMapHiA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (cte := cte) (hab := hab) (hcap := hcap) (UP := UP) (hS2 := hS2) (hY := hY) (length := length) (buf := buf) (extra := extra) (x0 := x0) (hx := hx) (hlen := hlen) (p1 := p1) (asid1 := asid1) (mp1 := mp1) (h16 := h16) (hx0c := hx0c) (vaddr := vaddr) (h0 := h0) (hD := hD) (hres := hres) (hcov := hcov) (hext := hext) (hSC := hSC)
