@@ -295,7 +295,9 @@ theorem rich_symL (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA6
   · rcases rich_T.1 ht with ht | rfl
     · rw [wy ht] at h0 ⊢
       have hm : _ ∈ (w1H KB IB 1).scs := hy.2.1 t ht h0
-      rw [s_scW hm (K := layout.sc.YIELD_FROM) (by simp [layout.sc.YIELD_FROM])]; exact Yd.yf t ht h0
+      have e2 : bL.mem SR (scYieldFromA (bL.mem S1 (yieldA t))) = bL.mem S1 (scYieldFromA (bL.mem S1 (yieldA t))) :=
+        s_scW hm (K := layout.sc.YIELD_FROM) (by simp [layout.sc.YIELD_FROM])
+      rw [e2]; exact Yd.yf t ht h0
     · exact absurd (tz (K := 3472#u64) (by decide) (by decide) (by decide) (by decide) (by decide)) h0
 
 end g4s
