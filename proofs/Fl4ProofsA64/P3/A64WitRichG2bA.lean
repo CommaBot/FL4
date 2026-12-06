@@ -211,7 +211,7 @@ theorem rich_specFree (hdk : DVn + 4096 ≤ kb.val) (hdi : DVn + 4096 ≤ ib.val
       if_neg (fun e => by have := congrArg UScalar.val (specPtr_inj e); rw [vRT] at this; omega),
       if_neg (fun e => by have := congrArg UScalar.val (specPtr_inj e); rw [vRR] at this; omega),
       if_neg (fun e => by have := congrArg UScalar.val (specPtr_inj e); rw [vFR] at this; omega),
-      w1vK_old (P := P) (q := p) (h := hS2) (hp := hPL)]
+      w1vK_old (hL := hL) (hK := hK) (P := P) (q := p) (h := hS2) (hp := hPL)]
     unfold w1KA
     rw [fl4Ptr_specPtr, if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
       if_neg (by rintro (h | h | h | h) <;> omega), if_neg (by unfold FrPg; omega)]
