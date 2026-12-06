@@ -1932,6 +1932,8 @@ import Fl4ProofsA64.P3.Stage3SiteA
 import Fl4ProofsA64.P3.Stage3ScopeArmsA
 import Fl4ProofsA64.P3.Stage3KEntryFaultFinA
 import Fl4ProofsA64.P3.Stage3KEntryVcpuFaultA
+import Fl4ProofsA64.P3.Stage3KEntryVgicA
+import Fl4ProofsA64.P3.Stage3ChargeGuardA
 import Fl4ProofsA64.P3.Stage3SysFaultIpA
 import Fl4ProofsA64.P3.Stage3SysFrontA
 import Fl4ProofsA64.P3.Stage3SysTopA
