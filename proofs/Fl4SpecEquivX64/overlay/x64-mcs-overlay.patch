@@ -1,0 +1,279 @@
+diff --git a/spec/abstract/X64/ArchIpcCancel_A.thy b/spec/abstract/X64/ArchIpcCancel_A.thy
+index 2a514a79..719d3d74 100644
+--- a/spec/abstract/X64/ArchIpcCancel_A.thy
++++ b/spec/abstract/X64/ArchIpcCancel_A.thy
+@@ -11,7 +11,7 @@ Arch Functions for cancelling IPC.
+ chapter \<open>Arch IPC Cancelling\<close>
+ 
+ theory ArchIpcCancel_A
+-imports CSpaceAcc_A
++imports Sporadic_A
+ begin
+ 
+ context Arch begin arch_global_naming (A)
+diff --git a/spec/abstract/X64/Arch_A.thy b/spec/abstract/X64/Arch_A.thy
+index 6cd85cc7..3a764efe 100644
+--- a/spec/abstract/X64/Arch_A.thy
++++ b/spec/abstract/X64/Arch_A.thy
+@@ -12,7 +12,7 @@ Entry point for architecture dependent definitions.
+ chapter "Toplevel x64 Definitions"
+ 
+ theory Arch_A
+-imports TcbAcc_A
++imports CSpace_A
+ begin
+ 
+ context Arch begin arch_global_naming (A)
+diff --git a/spec/abstract/X64/Arch_Structs_A.thy b/spec/abstract/X64/Arch_Structs_A.thy
+index 50ebff63..be5266f7 100644
+--- a/spec/abstract/X64/Arch_Structs_A.thy
++++ b/spec/abstract/X64/Arch_Structs_A.thy
+@@ -178,6 +178,12 @@ where
+ | "arch_cap_is_device (PDPointerTableCap _ _) = False"
+ | "arch_cap_is_device (PML4Cap _ _) = False"
+ 
++(* No badges on arch capabilities on this architecture *)
++definition arch_cap_badge :: "arch_cap \<Rightarrow> machine_word option" where
++  "arch_cap_badge acap \<equiv> None"
++
++lemmas arch_cap_badge_simps[simp] = arch_cap_badge_def
++
+ definition tcb_bits :: nat where
+   "tcb_bits \<equiv> 11"
+ 
+@@ -187,6 +193,10 @@ definition endpoint_bits :: nat where
+ definition ntfn_bits :: nat where
+   "ntfn_bits \<equiv> 5"
+ 
++definition reply_bits :: nat
++  where
++  "reply_bits \<equiv> 5"
++
+ definition untyped_min_bits :: nat where
+   "untyped_min_bits \<equiv> 4"
+ 
+@@ -448,6 +458,14 @@ definition
+ where
+   "arch_tcb_get_registers a_tcb \<equiv> user_regs (tcb_context a_tcb)"
+ 
++text \<open> Time \<close>
++
++definition parse_time_arg :: "nat \<Rightarrow> machine_word list \<Rightarrow> time" where
++  "parse_time_arg i args = ucast (args ! i)"
++
++definition words_from_time :: "time \<Rightarrow> machine_word list" where
++  "words_from_time t = [ucast t]"
++
+ end
+ 
+ end
+diff --git a/spec/abstract/X64/Init_A.thy b/spec/abstract/X64/Init_A.thy
+index 9e9bfe6b..22e06cc1 100644
+--- a/spec/abstract/X64/Init_A.thy
++++ b/spec/abstract/X64/Init_A.thy
+@@ -84,21 +84,27 @@ definition
+        TCB \<lparr>
+          tcb_ctable = NullCap,
+          tcb_vtable = NullCap,
+-         tcb_reply = NullCap,
+-         tcb_caller = NullCap,
+          tcb_ipcframe = NullCap,
++         tcb_fault_handler = NullCap,
++         tcb_timeout_handler = NullCap,
+          tcb_state = IdleThreadState,
+-         tcb_fault_handler = replicate word_bits False,
+          tcb_ipc_buffer = 0,
+          tcb_fault = None,
+          tcb_bound_notification = None,
+          tcb_mcpriority = minBound,
++         tcb_sched_context = Some idle_sc_ptr,
++         tcb_yield_to = None,
+          tcb_priority = 0,
+-         tcb_time_slice = timeSlice,
+          tcb_domain = default_domain,
+          tcb_flags = {},
+          tcb_arch = init_arch_tcb
+          \<rparr>,
++      idle_sc_ptr \<mapsto> SchedContext (default_sched_context
++                                    \<lparr>sc_tcb := Some idle_thread_ptr,
++                                     sc_refills := [\<lparr>r_time = 0, r_amount = MAX_PERIOD\<rparr>,
++                                                    \<lparr>r_time = MAX_PERIOD, r_amount = 0\<rparr>],
++                                     sc_budget := MAX_PERIOD,
++                                     sc_refill_max := MIN_REFILLS\<rparr>) 0,
+      init_global_pml4 \<mapsto> ArchObj (PageMapL4 global_pml4),
+      init_global_pdpt \<mapsto> ArchObj (PDPointerTable global_pdpt),
+      init_global_pd \<mapsto> ArchObj (PageDirectory global_pd)
+@@ -119,6 +125,10 @@ definition
+     is_original_cap = init_ioc,
+     cur_thread = idle_thread_ptr,
+     idle_thread = idle_thread_ptr,
++    consumed_time = 0,
++    cur_time = 0,
++    cur_sc = idle_sc_ptr,
++    reprogram_timer = False,
+     scheduler_action = resume_cur_thread,
+     domain_list = [(0, -1), (0, 0)],
+     domain_index = 0,
+@@ -126,6 +136,7 @@ definition
+     cur_domain = 0,
+     domain_time = 15,
+     ready_queues = const (const []),
++    release_queue = [],
+     machine_state = init_machine_state,
+     interrupt_irq_node = \<lambda>irq. init_irq_node_ptr + (ucast irq << cte_level_bits),
+     interrupt_states = \<lambda>_. Structures_A.IRQInactive,
+diff --git a/spec/abstract/X64/Machine_A.thy b/spec/abstract/X64/Machine_A.thy
+index b8d9aeb0..009f0a94 100644
+--- a/spec/abstract/X64/Machine_A.thy
++++ b/spec/abstract/X64/Machine_A.thy
+@@ -132,9 +132,12 @@ definition
+   idle_thread_ptr :: vspace_ref where
+   "idle_thread_ptr = kernel_base + 0x1000"
+ 
++definition idle_sc_ptr :: vspace_ref where
++  "idle_sc_ptr = kernel_base + 0x7000"
++
+ end
+ 
+-arch_requalify_consts (A) idle_thread_ptr
++arch_requalify_consts (A) idle_thread_ptr idle_sc_ptr
+ 
+ context Arch begin arch_global_naming (A)
+ 
+diff --git a/spec/design/m-skel/X64/MachineTypes.thy b/spec/design/m-skel/X64/MachineTypes.thy
+index 5a686861..e477135c 100644
+--- a/spec/design/m-skel/X64/MachineTypes.thy
++++ b/spec/design/m-skel/X64/MachineTypes.thy
+@@ -36,6 +36,17 @@ context Arch begin arch_global_naming
+ (*>*)
+ #INCLUDE_HASKELL SEL4/Machine/RegisterSet/X64.lhs CONTEXT X64 bodies_only NOT getRegister setRegister getFPUState setFPUState newContext
+ 
++definition replyRegister :: register where
++  "replyRegister \<equiv> R12"
++
++definition nbsendRecvDest :: register where
++  "nbsendRecvDest \<equiv> R13"
++
++definition timeoutMessage :: "register list" where
++  "timeoutMessage \<equiv>
++    [FaultIP, RSP, FLAGS, RAX, RBX, RCX, RDX, RSI, RDI, RBP,
++     R8, R9, R10, R11, R12, R13, R14, R15, FS_BASE]"
++
+ section "Machine State"
+ 
+ text \<open>
+@@ -52,6 +63,8 @@ qualify X64 (in Arch)
+ record machine_state =
+   irq_masks :: "X64.irq \<Rightarrow> bool"
+   irq_state :: nat
++  time_state :: nat \<comment> \<open>position in the time oracle\<close>
++  last_machine_time :: "64 word" \<comment> \<open>value we read from timer device\<close>
+   underlying_memory :: "word64 \<Rightarrow> word8"
+   device_state :: "word64 \<Rightarrow> word8 option"
+   fpu_enabled :: bool
+@@ -59,6 +72,10 @@ record machine_state =
+ 
+ consts irq_oracle :: "nat \<Rightarrow> word8"
+ 
++text \<open>The values the timer device will return (how much time passed since last query)\<close>
++axiomatization
++  time_oracle :: "nat \<Rightarrow> nat"
++
+ end_qualify
+ 
+ context Arch begin arch_global_naming
+@@ -85,6 +102,8 @@ text \<open>We leave open the underspecified rest of the machine state in the in
+ definition init_machine_state :: machine_state where
+   "init_machine_state \<equiv> \<lparr> irq_masks = init_irq_masks,
+                           irq_state = 0,
++                          time_state = 0,
++                          last_machine_time = 0,
+                           underlying_memory = init_underlying_memory,
+                           device_state = Map.empty,
+                           fpu_enabled = False,
+diff --git a/spec/design/skel/X64/Arch_Structs_B.thy b/spec/design/skel/X64/Arch_Structs_B.thy
+index 077fa728..5e886757 100644
+--- a/spec/design/skel/X64/Arch_Structs_B.thy
++++ b/spec/design/skel/X64/Arch_Structs_B.thy
+@@ -18,6 +18,12 @@ context Arch begin arch_global_naming (H)
+ #INCLUDE_HASKELL SEL4/Model/StateData/X64.lhs CONTEXT X64_H ONLY X64VSpaceRegionUse
+ #INCLUDE_HASKELL SEL4/Object/Structures/X64.lhs ONLY parseTimeArg
+ 
++definition timerPrecision :: "word64" where
++  "timerPrecision \<equiv> us_to_ticks 1"
++
+ end (* context X64 *)
+ 
++arch_requalify_consts (H)
++  timerPrecision
++
+ end
+diff --git a/spec/machine/X64/MachineOps.thy b/spec/machine/X64/MachineOps.thy
+index cac284dd..ebafdd4f 100644
+--- a/spec/machine/X64/MachineOps.thy
++++ b/spec/machine/X64/MachineOps.thy
+@@ -11,6 +11,7 @@ theory MachineOps
+     Word_Lib.WordSetup
+     Monads.Nondet_Monad
+     MachineMonad
++    Time
+ begin
+ 
+ section "Wrapping and Lifting Machine Operations"
+@@ -103,6 +104,32 @@ consts' resetTimer_impl :: "unit machine_rest_monad"
+ definition resetTimer :: "unit machine_monad" where
+   "resetTimer \<equiv> machine_op_lift resetTimer_impl"
+ 
++text \<open>
++This encodes the following assumptions:
++  a) time increases monotonically,
++  b) global 64-bit time does not overflow during the lifetime of the system.
++\<close>
++definition
++  getCurrentTime :: "64 word machine_monad"
++where
++  "getCurrentTime = do
++    modify (\<lambda>s. s \<lparr> time_state := time_state s + 1 \<rparr>);
++    passed \<leftarrow> gets $ time_oracle o time_state;
++    last' \<leftarrow> gets last_machine_time;
++    last \<leftarrow> return (unat last');
++    current \<leftarrow> return (min (unat (-(getCurrentTime_buffer + 1))) (last + passed));
++    modify (\<lambda>s. s\<lparr>last_machine_time := of_nat current\<rparr>);
++    return (of_nat current)
++  od"
++
++consts'
++  setDeadline_impl :: "64 word \<Rightarrow> unit machine_rest_monad"
++
++definition
++  setDeadline :: "64 word \<Rightarrow> unit machine_monad"
++where
++  "setDeadline d \<equiv> machine_op_lift (setDeadline_impl d)"
++
+ consts' invalidateTLB_impl :: "unit machine_rest_monad"
+ definition invalidateTLB :: "unit machine_monad" where
+   "invalidateTLB \<equiv> machine_op_lift invalidateTLB_impl"
+@@ -144,6 +171,9 @@ text \<open>Does nothing on imx31\<close>
+ definition ackInterrupt :: "irq \<Rightarrow> unit machine_monad" where
+   "ackInterrupt \<equiv> \<lambda>irq. return ()"
+ 
++definition ackDeadlineIRQ :: "unit machine_monad" where
++  "ackDeadlineIRQ \<equiv> return ()"
++
+ text \<open>Does nothing on imx31\<close>
+ definition setInterruptMode :: "irq \<Rightarrow> bool \<Rightarrow> bool \<Rightarrow> unit machine_monad" where
+   "setInterruptMode \<equiv> \<lambda>irq levelTrigger polarityLow. return ()"
+diff --git a/spec/machine/X64/Platform.thy b/spec/machine/X64/Platform.thy
+index 95b9c8e6..6c6adc7a 100644
+--- a/spec/machine/X64/Platform.thy
++++ b/spec/machine/X64/Platform.thy
+@@ -59,6 +59,9 @@ definition minIRQ :: "irq" where
+ definition maxIRQ :: "irq" where
+   "maxIRQ \<equiv> 125"
+ 
++definition timerIRQ :: "irq" where
++  "timerIRQ \<equiv> maxIRQ"
++
+ definition minUserIRQ :: "irq" where
+   "minUserIRQ \<equiv> 16"
+ 
