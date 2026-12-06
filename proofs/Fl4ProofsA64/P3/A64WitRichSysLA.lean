@@ -117,7 +117,7 @@ theorem rich_capS (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ richOS kb ib nc)
   have h128 : nc ≤ 128 := P.w0.nc128
   rcases hy with hy | ⟨i, hi, rfl⟩
   · rcases osR_loc P hy with h | ⟨h1, h2⟩ | ⟨i, hi, e⟩
-    · have e := rich_cap_lo P (x := y) (Or.inl h)
+    · have e := rich_cap_lo P (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (x := y) (Or.inl h)
       rcases w1_capS P hy with g | ⟨i, hi, rfl, g⟩ | ⟨rfl, g⟩ | ⟨rfl, g⟩ | ⟨rfl, g⟩ | ⟨i, h3, h4, rfl, g⟩
       · exact Or.inl (e.trans g)
       · exfalso; have := rs_val hi; omega
@@ -125,7 +125,7 @@ theorem rich_capS (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ richOS kb ib nc)
       · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, e.trans g⟩)))
       · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, e.trans g⟩))))
       · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨i, h3, h4, rfl, e.trans g⟩))))
-    · have e := rich_cap_lo P (x := y) (Or.inr ⟨h1, h2⟩)
+    · have e := rich_cap_lo P (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (x := y) (Or.inr ⟨h1, h2⟩)
       rcases w1_capS P hy with g | ⟨i, hi, rfl, g⟩ | ⟨rfl, g⟩ | ⟨rfl, g⟩ | ⟨rfl, g⟩ | ⟨i, h3, h4, rfl, g⟩
       · exact Or.inl (e.trans g)
       · exfalso; have := rs_val hi; omega
