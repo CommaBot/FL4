@@ -200,9 +200,9 @@ set_option maxHeartbeats 8000000 in
 /-- **The creation of a device retype with the whole record after it** (module docstring). -/
 theorem utCreate_recDevA (hA : P0.ArchTotal ar)
     (J2 : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N Ep Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2 m)
-    {p sb fi : U64} {aligned nt us dest off win fiv : U64} {t : ApiObjectType} {rd : Nat} {reset : Bool}
+    {p sb fi fi1 : U64} {aligned nt us dest off win fiv : U64} {t : ApiObjectType} {rd : Nat} {reset : Bool}
     {sd s0 : S} {σ0 : State Unit} {sl : CslotPtr} {H0 H' : Heap} {OS0 : Set U64}
-    (C : CrtP st H Z.Cs H.frame OS s2 (cslotAddrA sl) p sb fi true aligned nt us dest off win)
+    (C : CrtP st H Z.Cs H.frame OS s2 (cslotAddrA sl) p sb fi1 true aligned nt us dest off win)
     (X : UtCtxA st Z.th sd σ0 sl p sb fi true nt us dest off win t rd reset fiv)
     (hcap : capA st sd (cslotAddrA sl) = .Untyped p sb fi true)
     (hsrc : ∃ q, sl.1 = specPtr q ∧ Z.th q = some (.cnode sl.2.length))
@@ -236,7 +236,7 @@ theorem utCreate_recDevA (hA : P0.ArchTotal ar)
   have hsub : ∀ y, IsSlotA Z.th y → y ∈ OS := J2.j5.2.1
   have hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s2 y = .Null := J2.j5.2.2
   have hsO : cslotAddrA sl ∈ OS := C.src
-  have hc2 : capA st s2 (cslotAddrA sl) = .Untyped p sb fi true := C.cap
+  have hc2 : capA st s2 (cslotAddrA sl) = .Untyped p sb fi1 true := C.cap
   have hTr2 : TreeA st OS Z.G.chains Z.G.par s2 := J2.j.1.cdt.tree.grow hsub fun y hy hn => hnul y hy hn
   have hrv : obj.Slot.revocable st (cslotAddrA sl) s2 = ok true :=
     J2.sys.sysl.sys.stz.1.2.1 _ hsO (by rw [hc2]; rfl)
@@ -272,7 +272,7 @@ theorem utCreate_recDevA (hA : P0.ArchTotal ar)
   have eS : ∃ bb ii : Nat, capS = .untypedCap true (specPtr p) bb ii := by
     have ea : slotAddrA (specPtr qS) (Fl4SpecA64.ofBl sl.2) = cslotAddrA sl := by unfold cslotAddrA; rw [eqS]
     rw [ea, capAtA_eq, hc2] at hrelS
-    exact ⟨_, _, (show absCapA (.Untyped p sb fi true) = capS from hrelS.2).symm⟩
+    exact ⟨_, _, (show absCapA (.Untyped p sb fi1 true) = capS from hrelS.2).symm⟩
   obtain ⟨bS, iS, eS⟩ := eS
   have hfreeA : ∀ q ∈ fl4RetypeAddrs fl4ObjBitsApi (specPtr aligned) (windowSlotsA dest rd off.val win.val).length
       us.val t, t ≠ .untyped → σ2.kheap q = none := by
@@ -281,7 +281,7 @@ theorem utCreate_recDevA (hA : P0.ArchTotal ar)
     obtain ⟨j, hj, rfl⟩ := hq
     obtain ⟨g1, g2⟩ := utDev_regA hpf h1 h2 hj
     have := Nat.two_pow_pos (zA nt.val us).val
-    exact J2.specFree.heap _ ⟨cslotAddrA sl, hsO, p, sb, fi, true, hc2, trivial, g1, by omega⟩
+    exact J2.specFree.heap _ ⟨cslotAddrA sl, hsO, p, sb, fi1, true, hc2, trivial, g1, by omega⟩
   have hdc : ∀ d ∈ windowSlotsA dest rd off.val win.val, (∃ sz cn, σ2.kheap d.1 = some (.cnode sz cn)) ∧
       d.1 ∉ fl4RetypeAddrs fl4ObjBitsApi (specPtr aligned) (windowSlotsA dest rd off.val win.val).length us.val t := by
     intro d hd
@@ -611,7 +611,7 @@ theorem utCreate_recDevA (hA : P0.ArchTotal ar)
   have split : UtJ7SplitA st Z (utDevZA Z (cslotAddrA sl) dest off win) OS s res.2.1 (cslotAddrA sl) p sb nt us
       aligned win.val := by
     have o4k : ∀ x, JointObjectA Z H x 4096 → UtOffRgA st s (cslotAddrA sl) p sb x := fun x hj _ => by
-      rcases J2.devUtOff.obj _ hsO p sb fi hc2 x 4096 hj with g | g
+      rcases J2.devUtOff.obj _ hsO p sb fi1 hc2 x 4096 hj with g | g
       · exact Or.inl g
       · exact Or.inr g
     have o8k : ∀ x, x ∈ Z.X ∨ x ∈ Z.Y → UtOffRgA st s (cslotAddrA sl) p sb x ∧
@@ -625,10 +625,10 @@ theorem utCreate_recDevA (hA : P0.ArchTotal ar)
         simp [U64.size_def, U64.numBits]
         omega
       refine ⟨fun _ => ?_, fun _ => ?_⟩
-      · rcases J2.devUtOff.obj _ hsO p sb fi hc2 x 8192 hj with g | g
+      · rcases J2.devUtOff.obj _ hsO p sb fi1 hc2 x 8192 hj with g | g
         · exact Or.inl (by omega)
         · exact Or.inr g
-      · rcases J2.devUtOff.obj _ hsO p sb fi hc2 x 8192 hj with g | g
+      · rcases J2.devUtOff.obj _ hsO p sb fi1 hc2 x 8192 hj with g | g
         · exact Or.inl (by rw [wv]; omega)
         · exact Or.inr (by rw [wv]; omega)
     exact
