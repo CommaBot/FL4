@@ -615,8 +615,17 @@ theorem richH_epnt {q : U64} :
 theorem qrel_nil {m m' : U64 → U64} {T T' : Set U64} {l : tcbqueue.Link} {q q' : tcbqueue.Queue} {xs : List U64}
     (hxs : xs = []) (h : QueueRel m T l q xs) (hq : q' = q) : QueueRel m' T' l q' xs := by
   subst hxs
-  exact ⟨h.nodup, fun y hy => by cases hy, by rw [hq]; exact h.head, by rw [hq]; exact h.last,
-    h.seg.congr (fun x hx => by cases hx)⟩
+  refine ⟨h.nodup, fun y hy => ?_, ?_, ?_, ?_⟩
+  · cases hy
+  · rw [hq]; exact h.head
+  · rw [hq]; exact h.last
+  · exact h.seg.congr (fun x hx => by cases hx)
+
+theorem and0 (x : U64) : (0#u64 &&& x) = 0#u64 := by
+  apply eq_of_bv
+  have h0 : (0#u64 : U64).bv = 0#64 := rfl
+  rw [UScalar.bv_and, h0]
+  simp
 
 theorem rich_sq (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
@@ -657,7 +666,123 @@ theorem rich_sq (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.
       bL.mem SR (wa t K) = bL.mem S1 (wa t K) := fun {t} ht K h1 h2 => s_tcbW ht h1 h2
   have tvz : ∀ K : U64, K.val < 4096 → K.val ≠ 3328 → K.val ≠ 3672 → K.val ≠ 3440 → K.val ≠ 3448 →
       bL.mem SR (wa (bwv TVn) K) = 0#u64 := fun K a b c d e => tv_zero a b c d e
-  sorry
+  have hm : ∀ {t : U64}, t ∈ (richH KB IB 1).tcbs → t ∈ (w1H KB IB 1).tcbs ∨ t = bwv TVn := fun {t} ht =>
+    (rich_T (t := t)).1 ht
+  have hstTv : bL.mem SR (stA (bwv TVn)) = 8#u64 := by rw [stA_eq, tvMemW (by decide)]; rfl
+  have hprTv : bL.mem SR (prioA (bwv TVn)) = 255#u64 := by rw [prioA_eq', tvMemW (by decide)]; rfl
+  have hafTv : bL.mem SR (affA (bwv TVn)) = 0#u64 :=
+    tvz 3520#u64 (by decide) (by decide) (by decide) (by decide) (by decide)
+  have hinTv : bL.mem SR (inqA (bwv TVn)) = 0#u64 :=
+    tvz 3592#u64 (by decide) (by decide) (by decide) (by decide) (by decide)
+  have hv : ∀ c ∈ (w1ZA KB IB 1).Cs, ViewsEq bst S1 SR c := fun c hc => by
+    refine ⟨fun p hp => ?_, ?_, fun g hg => ?_⟩
+    · simp only [LawfulStore.rqQ]
+      rw [hn c hc _ (by rw [rqOff_val hp]; omega), hn c hc _ (by rw [rqTailOff_val hp]; omega)]
+    · exact hn c hc _ (by rw [l1Off_val]; omega)
+    · exact hn c hc _ (by rw [l2Off_val hg]; omega)
+  have hRel : ∀ c ∈ (w1ZA KB IB 1).Cs, LawfulStore.relQ (st := bst) SR c = LawfulStore.relQ (st := bst) S1 c :=
+    fun c hc => by
+      simp only [LawfulStore.relQ]
+      rw [hn c hc _ (by rw [relh_val]; omega), hn c hc _ (by rw [relt_val]; omega)]
+  have hact : LawfulStore.actionW (st := bst) SR = LawfulStore.actionW (st := bst) S1 := by
+    unfold LawfulStore.actionW
+    exact s_nodeA (by simp [layout.node.SCHED_ACTION])
+  refine
+    { tcbs := rich_tcbPlaced q.tcbs
+      nodes := fun c hc => ?_
+      cur := ?_
+      aff := fun t ht => ?_
+      prio := fun t ht => ?_
+      ready := fun c hc => ?_
+      release := fun c hc => ?_
+      inQ := fun c hc p hp t ht => absurd ht (hnil c p t)
+      inR := fun c hc t ht => absurd ht (hnilR c t)
+      queued := fun t ht => ?_
+      released := fun t ht => ?_
+      excl := fun t ht hm' => absurd hm' (hnil _ _ _)
+      action := ?_
+      runQ := fun c hc p hp t ht => absurd ht (hnil c p t)
+      runR := fun c hc t ht => absurd ht (hnilR c t)
+      actOK := fun ha => ?_
+      eps := ?_
+      curT := ?_
+      idleT := ?_
+      ksOut := fun t ht => ?_
+      omega := fun a ha => ?_ }
+  · have N := (q.nodes c hc).ksb hksb
+    refine ⟨N.align, N.fits, fun t ht => ?_⟩
+    rcases hm ht with ht | rfl
+    · exact N.disj t ht
+    · right
+      have := hnb c hc
+      rw [vTV]
+      omega
+  · rw [hcpu]; exact q.cur
+  · rcases hm ht with ht | rfl
+    · have e : bL.mem SR (affA t) = bL.mem S1 (affA t) := hw ht 3520#u64 (by decide) (by decide)
+      rw [e]; exact q.aff t ht
+    · rw [hafTv]
+      show (0#u64 : U64).val < 1
+      decide
+  · rcases hm ht with ht | rfl
+    · have e : bL.mem SR (prioA t) = bL.mem S1 (prioA t) := hw ht 3448#u64 (by decide) (by decide)
+      rw [e]; exact q.prio t ht
+    · rw [hprTv]; decide
+  · exact ⟨⟨fun p hp => qrel_nil (hQ c p) ((q.ready c hc).1.rel p hp) ((hv c hc).1 p hp),
+      (q.ready c hc).1.disj⟩, (q.ready c hc).2.views (hv c hc)⟩
+  · exact qrel_nil (hR c) (q.release c hc) (hRel c hc)
+  · refine ⟨fun hne => ?_, fun hm' => absurd hm' (hnil _ _ _)⟩
+    exfalso
+    rcases hm ht with ht | rfl
+    · have e : bL.mem SR (inqA t) = bL.mem S1 (inqA t) := hw ht 3592#u64 (by decide) (by decide)
+      rw [e] at hne
+      exact hnil _ _ _ ((q.queued t ht).1 hne)
+    · apply hne; rw [hinTv]; exact and0 _
+  · refine ⟨fun hne => ?_, fun hm' => absurd hm' (hnilR _ _)⟩
+    exfalso
+    rcases hm ht with ht | rfl
+    · have e : bL.mem SR (inqA t) = bL.mem S1 (inqA t) := hw ht 3592#u64 (by decide) (by decide)
+      rw [e] at hne
+      exact hnilR _ _ ((q.released t ht).1 hne)
+    · apply hne; rw [hinTv]; exact and0 _
+  · rw [hact]
+    rcases q.action with h | h | h
+    · exact Or.inl h
+    · exact Or.inr (Or.inl h)
+    · exact Or.inr (Or.inr (hold h))
+  · rw [hact] at ha ⊢
+    refine ⟨?_, fun c hc hm' => hnilR c _ hm'⟩
+    rcases hm ha with ha' | e
+    · have h0 := (q.actOK ha').1
+      have e : bL.mem SR (stA (LawfulStore.actionW (st := bst) S1)) =
+          bL.mem S1 (stA (LawfulStore.actionW (st := bst) S1)) := by
+        rw [stA_eq]
+        exact hw ha' 3328#u64 (by decide) (by decide)
+      rw [e]; exact h0
+    · rw [e, hstTv]
+      exact Or.inr (Or.inr (by unfold sched.TS_RUNNING_VM; rfl))
+  · sorry
+  · have e := s_nodeA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (o := layout.node.CUR_THREAD)
+      (by simp [layout.node.CUR_THREAD])
+    rw [e]; exact hold q.curT
+  · have e := s_nodeA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (o := layout.node.IDLE_THREAD)
+      (by simp [layout.node.IDLE_THREAD])
+    rw [e]; exact hold q.idleT
+  · rcases hm ht with ht | rfl
+    · rw [hksb]; exact q.ksOut t ht
+    · right; rw [hksb, hk, vTV]; omega
+  · have hal : Aligned a := ha.1
+    rcases rich_omega_cases ha with h | ⟨hs, hb⟩
+    · have o := (q.omega a h).ksb hksb
+      refine ⟨o.1, fun t ht => ?_, o.2.2⟩
+      rcases hm ht with ht | rfl
+      · exact o.2.1 t ht
+      · left; rw [vTV]; have := w1_omega_lt h; omega
+    · refine ⟨hal, fun t ht => ?_, fun c hc => Or.inr (by have := hnb c hc; omega)⟩
+      rcases hm ht with ht | rfl
+      · right; have := w1_tcb_end ht; omega
+      · rw [vTV]; exact hb
+
 
 
 end g4s
