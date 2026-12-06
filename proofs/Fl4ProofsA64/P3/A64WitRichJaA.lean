@@ -115,7 +115,7 @@ theorem rich_cv : ∀ y, IsSlotA (richThA kb ib nc) y →
   intro y hy
   have hy' := richIsSlot hL hK P hy
   show CapValidA _ (capA bst SR y)
-  rcases rcap_cases P hy' with ⟨h, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
+  rcases rcap_cases P hy' with ⟨h, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e | e
   · rw [e]
     have c := (rich_w1J (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hL hK P).cv y (by rw [← w1OS_eqA hL hK P] at h; exact h)
     change CapValidA (w1ThA kb ib nc) (capA bst S1 y) at c
@@ -129,16 +129,18 @@ theorem rich_cv : ∀ y, IsSlotA (richThA kb ib nc) y →
   · rw [e]; unfold vcC; split_ifs <;> exact trivial
   · rw [e]; exact trivial
   · rw [e]; exact trivial
+  · rw [e]; exact richTh_tv
 
 theorem rich_pml (y : U64) (hy : IsSlotA (richThA kb ib nc) y) (p : U64) (mp : Bool) (asid : U64)
     (hc : capAtA (bL.mem SR) y = .Pml4 p mp asid) : p ∈ w1Tb ∧ w1Lv p = 0 := by
   have hy' := richIsSlot hL hK P hy
   change capA bst SR y = .Pml4 p mp asid at hc
-  rcases rcap_cases P hy' with ⟨h, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
+  rcases rcap_cases P hy' with ⟨h, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e | e
   · rw [e] at hc
     exact (rich_w1J (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hL hK P).pml y (by rw [← w1OS_eqA hL hK P] at h; exact h) p mp asid hc
   · rw [e] at hc; interval_cases k <;> cases hc
   · rw [e] at hc; unfold vcC at hc; split_ifs at hc <;> cases hc
+  · rw [e] at hc; cases hc
   · rw [e] at hc; cases hc
   · rw [e] at hc; cases hc
 
