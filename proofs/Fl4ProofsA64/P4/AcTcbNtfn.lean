@@ -39,7 +39,7 @@ theorem getSimpleKo_ntfn {p : ObjRef} {σ : State Z} {y : Notification × State 
     σ.kheap p = some (.notification y.1) ∧ y.2 = σ := by
   unfold getSimpleKo at h
   obtain ⟨⟨ko, s1⟩, hy1, h1⟩ := bind_mem h
-  obtain ⟨ko', hk, e⟩ := getObject_mem hy1
+  obtain ⟨ko', hk, e⟩ := getObject_memC hy1
   have e' : ko = ko' ∧ s1 = σ := Prod.mk.inj e
   obtain ⟨rfl, rfl⟩ := e'
   obtain ⟨y2, hy2, h2⟩ := bind_mem h1
@@ -60,7 +60,7 @@ theorem setSimpleKo_ntfn {p : ObjRef} {n' : Notification} {σ : State Z} {y : Un
     ∃ n, σ.kheap p = some (.notification n) ∧ y = ((), updHeap σ p (.notification n')) := by
   unfold setSimpleKo at h
   obtain ⟨⟨ko, s1⟩, hy1, h1⟩ := bind_mem h
-  obtain ⟨ko', hk, e⟩ := getObject_mem hy1
+  obtain ⟨ko', hk, e⟩ := getObject_memC hy1
   have e' : ko = ko' ∧ s1 = σ := Prod.mk.inj e
   obtain ⟨rfl, rfl⟩ := e'
   obtain ⟨y2, hy2, h2⟩ := bind_mem h1
@@ -71,7 +71,7 @@ theorem setSimpleKo_ntfn {p : ObjRef} {n' : Notification} {σ : State Z} {y : Un
   have hne := hy3.1
   subst hy3'
   obtain ⟨a, ha⟩ := Option.ne_none_iff_exists'.1 hne
-  obtain ⟨old, hold, e4⟩ := setObject_mem h3
+  obtain ⟨old, hold, e4⟩ := setObject_memC h3
   refine ⟨a, ?_, e4⟩
   rw [hk]
   exact congrArg some (partialInv_spec ha).symm
@@ -219,10 +219,11 @@ theorem threadGet_mem {α : Type} {f : Tcb → α} {t : ObjRef} {σ : State Z} {
   subst e1
   exact ⟨x, getTcb_some hx, by rw [e2]⟩
 
-/-- **`bindNotification`** (the bind needs both `receive` and `reset` to the notification). -/
+/-- **`bindNotification`** (the bind needs `receive`, `reset` and, since S1, `timerBound` to the notification). -/
 theorem bindNotification_step {σ : State Z} {tcb n : ObjRef} {y : Unit × State Z} (hp : PasRefined aag σ)
     (hs : aag.objAbs tcb = aag.subject) (hr : (aag.subject, Auth.receive, aag.objAbs n) ∈ aag.policy)
     (hrs : (aag.subject, Auth.reset, aag.objAbs n) ∈ aag.policy)
+    (hrt : (aag.subject, Auth.timerBound, aag.objAbs n) ∈ aag.policy)
     (h : y ∈ ((bindNotification tcb n : SMonad Z Unit) σ).1) : Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
   unfold bindNotification at h
   obtain ⟨⟨u1, s1⟩, hy1, h1⟩ := bind_mem h
@@ -235,7 +236,7 @@ theorem bindNotification_step {σ : State Z} {tcb n : ObjRef} {y : Unit × State
   unfold setTcbObjRef at h1
   obtain ⟨x, hkx, rfl⟩ := threadSet_mem h1
   refine ⟨Integrity.trans I1 (Integrity.of_ownedUpd _ tcb _ hs), P1.of_tcbPol hkx ?_⟩
-  exact ⟨rfl, Or.inl rfl, Or.inr (Or.inr ⟨n, rfl, by rw [hs]; exact hr, by rw [hs]; exact hrs⟩), Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl⟩
+  exact ⟨rfl, Or.inl rfl, Or.inr (Or.inr ⟨n, rfl, by rw [hs]; exact hr, by rw [hs]; exact hrs, by rw [hs]; exact hrt⟩), Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl⟩
 
 /-- **`unbindNotification`**: no premise besides the TCB being the subject's. -/
 theorem unbindNotification_step {σ : State Z} {tcb : ObjRef} {y : Unit × State Z} (hp : PasRefined aag σ)
@@ -256,7 +257,7 @@ theorem unbindNotification_step {σ : State Z} {tcb : ObjRef} {y : Unit × State
   | some n =>
     rw [hb] at h1
     have hedge : (aag.subject, Auth.reset, aag.objAbs n) ∈ aag.policy := by
-      have := hp.objs _ _ _ (StateObjsToPolicy.bound tcb n .reset ⟨x, by simp [tcbOf, hkx0], hb⟩ (Or.inr rfl))
+      have := hp.objs _ _ _ (StateObjsToPolicy.bound tcb n .reset ⟨x, by simp [tcbOf, hkx0], hb⟩ (Or.inr (Or.inl rfl)))
       rwa [hs] at this
     obtain ⟨⟨u2, s2⟩, hy2, h2⟩ := bind_mem h1
     obtain ⟨ntf, hk, e2⟩ := setNtfnBound_mem hy2

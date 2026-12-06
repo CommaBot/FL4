@@ -147,12 +147,12 @@ theorem updateSchedContext_mem {p : ObjRef} {f : SchedContext → SchedContext} 
     ∃ s n, σ.kheap p = some (.schedContext s n) ∧ y = ((), updHeap σ p (.schedContext (f s) n)) := by
   unfold updateSchedContext at h
   obtain ⟨⟨ko, s1⟩, hy1, h1⟩ := bind_mem h
-  obtain ⟨ko', hk, e⟩ := getObject_mem hy1
+  obtain ⟨ko', hk, e⟩ := getObject_memC hy1
   have e' : ko = ko' ∧ s1 = σ := Prod.mk.inj e
   obtain ⟨rfl, rfl⟩ := e'
   cases ko with
   | schedContext sc n =>
-    obtain ⟨old, hold, e4⟩ := setObject_mem h1
+    obtain ⟨old, hold, e4⟩ := setObject_memC h1
     exact ⟨sc, n, hk, e4⟩
   | _ => simp [NonDet.fail] at h1
 
@@ -182,7 +182,7 @@ theorem PIV.ro {α : Type} {m : SMonad Z α} (h : ∀ s y, y ∈ (m s).1 → y.2
 
 theorem PIV.getObject (p : ObjRef) : PIV aag (getObject p : SMonad Z KernelObject) :=
   PIV.ro fun s y hy => by
-    obtain ⟨ko, -, e⟩ := getObject_mem hy
+    obtain ⟨ko, -, e⟩ := getObject_memC hy
     rw [e]
 
 theorem PIV.getSchedContext (p : ObjRef) : PIV aag (getSchedContext p : SMonad Z SchedContext) := by

@@ -52,14 +52,14 @@ theorem TcbPolEq.ipcBuffer (x : Tcb) (p : VSpaceRef) : TcbPolEq x { x with tcbIp
 
 /-- **The policy edges of the new TCB are among the old ones, or authorised additions** (`PasRefined.of_tcbPol`): the
 cap slots, domain kept; thread state, VCPU link, run VCPU and scheduling context kept or cleared (a state with no
-`tcbStToAuth` edge); the bound notification kept, cleared, or set to `n` with both its edges (`receive`, `reset`) already
+`tcbStToAuth` edge); the bound notification kept, cleared, or set to `n` with both its edges (`receive`, `reset`, `timerBound`) already
 in the policy from the TCB's label; the domain kept, or changed to one whose label set contains the TCB's label (`domMap`). -/
 structure TcbPolSub (aag : PASA L) (t : ObjRef) (x x' : Tcb) : Prop where
   slots : tcbCnodeMap x' = tcbCnodeMap x
   state : x'.tcbState = x.tcbState ∨ tcbStToAuth x'.tcbState = ∅
   bound : x'.tcbBoundNotification = x.tcbBoundNotification ∨ x'.tcbBoundNotification = none ∨
     ∃ n, x'.tcbBoundNotification = some n ∧ (aag.objAbs t, Auth.receive, aag.objAbs n) ∈ aag.policy ∧
-      (aag.objAbs t, Auth.reset, aag.objAbs n) ∈ aag.policy
+      (aag.objAbs t, Auth.reset, aag.objAbs n) ∈ aag.policy ∧ (aag.objAbs t, Auth.timerBound, aag.objAbs n) ∈ aag.policy
   vcpu : x'.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu ∨ x'.tcbArch.tcbVcpu = none
   run : x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu ∨ x'.tcbExt.tcbRunVcpu = none
   sc : x'.tcbSchedContext = x.tcbSchedContext ∨ x'.tcbSchedContext = none
@@ -124,15 +124,16 @@ theorem PasRefined.of_tcbPol {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef
     | bound _ _ _ h1 h2 =>
       obtain ⟨t', ht', hb⟩ := h1
       rcases hq x0 t' ht' with ⟨rfl, rfl⟩ | ⟨hne, hold⟩
-      · rcases he.bound with hb' | hb' | ⟨n, hn, hr, hre⟩
+      · rcases he.bound with hb' | hb' | ⟨n, hn, hr, hre, hrt⟩
         · rw [hb'] at hb; exact hp.objs _ _ _ (.bound x0 y a ⟨x, hxt, hb⟩ h2)
         · rw [hb'] at hb; simp at hb
         · rw [hn] at hb
           have : n = y := (Option.some.inj hb)
           subst this
-          rcases h2 with rfl | rfl
+          rcases h2 with rfl | rfl | rfl
           · exact hr
           · exact hre
+          · exact hrt
       · exact hp.objs _ _ _ (.bound x0 y a ⟨t', hold, hb⟩ h2)
     | cdt slot slot' h1 => exact hp.objs _ _ _ (.cdt slot slot' h1)
     | cdtDel slot slot' h1 => exact hp.objs _ _ _ (.cdtDel slot slot' h1)
@@ -210,7 +211,7 @@ theorem threadSet_mem {f : Tcb → Tcb} {t : ObjRef} {σ : State Z} {y : Unit ×
   obtain ⟨hx, e1⟩ := getsThe_mem' hy1
   simp only at hx e1
   subst e1
-  obtain ⟨old, hold, rfl⟩ := setObject_mem h1
+  obtain ⟨old, hold, rfl⟩ := setObject_memC h1
   exact ⟨x, getTcb_some hx, rfl⟩
 
 theorem PIV.threadSet {f : Tcb → Tcb} {t : ObjRef} (hown : aag.objAbs t = aag.subject)
@@ -235,7 +236,7 @@ theorem asUser_mem {α : Type} {f : UserMonad α} {t : ObjRef} {σ : State Z} {y
   have e4 := pure_mem hy4
   subst e4
   obtain ⟨⟨u5, s5⟩, hy5, h5⟩ := bind_mem h4
-  obtain ⟨old, hold, e5⟩ := setObject_mem hy5
+  obtain ⟨old, hold, e5⟩ := setObject_memC hy5
   have e5' : s5 = updHeap s3 t (.tcb { x with tcbArch := archTcbContextSet uc' x.tcbArch }) := (Prod.mk.inj e5).2
   have e6 := pure_mem h5
   rw [e6, e5', hs3, e1]

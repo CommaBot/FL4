@@ -4,7 +4,7 @@ P4 (DESIGN.md §9), S2c, AArch64: **scheduler primitives keep `Integrity` and `P
 `setTcbQueue`, `tcbSchedAction`, `rescheduleRequired`, `tcbReleaseRemove`, `possibleSwitchTo`, and the pure reads and
 asserts they use.
 
-`FrameQ` is S1's `Frame` without the two queue fields: with `hmq` those clauses are `Or.inl`. A scheduler action is not
+`FrameQT` is S1's `Frame` without the two queue fields: with `hmq` those clauses are `Or.inl`. A scheduler action is not
 read by `IntegritySubjects`, so `setSchedulerAction` is a `Frame`.
 
 Named premise: `hmq : aag.mayEditReadyQueues` (S0 flag; every theorem here that edits a queue takes it). No other premise.
@@ -22,7 +22,7 @@ noncomputable section
 variable {L Z : Type} [StateExt Z] {aag : PASA L}
 
 /-- `Frame` without the ready / release queues. -/
-structure FrameQ (σ σ' : State Z) : Prop where
+structure FrameQT (σ σ' : State Z) : Prop where
   kheap : σ'.kheap = σ.kheap
   cdt : σ'.cdt = σ.cdt
   orig : σ'.isOriginalCap = σ.isOriginalCap
@@ -31,7 +31,7 @@ structure FrameQ (σ σ' : State Z) : Prop where
   machine : MachineKeep σ.machineState σ'.machineState
   arch : σ'.archState = σ.archState
 
-theorem Integrity.of_frameQ {σ σ' : State Z} (hmq : aag.mayEditReadyQueues) (h : FrameQ σ σ') : Integrity aag σ σ' where
+theorem Integrity.of_frameQT {σ σ' : State Z} (hmq : aag.mayEditReadyQueues) (h : FrameQT σ σ') : Integrity aag σ σ' where
   obj x := by rw [h.kheap] <;> exact IntegrityObj.refl _ _
   cdt q := Or.inl (by simp [cdtView, h.cdt, h.orig])
   irq i := by rw [h.irqNode, h.irqState] <;> exact IntegrityIrq.refl _ _ _ _
@@ -49,12 +49,12 @@ theorem Integrity.of_frameQ {σ σ' : State Z} (hmq : aag.mayEditReadyQueues) (h
     have : tcbOf σ' = tcbOf σ := by funext p; simp [tcbOf, h.kheap]
     simp [fpuOfState, this, h.machine.fpu]
 
-theorem PasRefined.of_frameQ {σ σ' : State Z} (hp : PasRefined aag σ) (h : FrameQ σ σ') : PasRefined aag σ' :=
+theorem PasRefined.of_frameQ {σ σ' : State Z} (hp : PasRefined aag σ) (h : FrameQT σ σ') : PasRefined aag σ' :=
   PasRefined.of_same hp h.kheap h.cdt h.irqNode (by rw [h.arch])
 
-theorem PIV.modifyQ (hmq : aag.mayEditReadyQueues) (f : State Z → State Z) (hF : ∀ s, FrameQ s (f s)) :
+theorem PIV.modifyQ (hmq : aag.mayEditReadyQueues) (f : State Z → State Z) (hF : ∀ s, FrameQT s (f s)) :
     PIV aag (NonDet.modify f : SMonad Z Unit) :=
-  IV.modify f (fun s _ => Integrity.of_frameQ hmq (hF s)) fun s hs => hs.of_frameQ (hF s)
+  IV.modify f (fun s _ => Integrity.of_frameQT hmq (hF s)) fun s hs => hs.of_frameQ (hF s)
 
 /-! ### Reads and asserts -/
 

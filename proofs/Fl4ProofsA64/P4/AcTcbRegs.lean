@@ -68,7 +68,7 @@ theorem fl4CancelRun_piv {t : ObjRef} (hs : aag.objAbs t = aag.subject) : PIV aa
     have e3' := e3.symm
     subst e3'
     unfold setVcpu at h3
-    obtain ⟨old, hold, e4⟩ := setObject_mem h3
+    obtain ⟨old, hold, e4⟩ := setObject_memC h3
     have hs2 : s2 = updHeap s1 vc (.archObj (.vcpu { v with vcpuExt := { v.vcpuExt with runCaller := none } })) :=
       (Prod.mk.inj e4).2
     subst hs2
