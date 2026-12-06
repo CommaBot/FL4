@@ -64,6 +64,7 @@ def capRightsToAuth (r : CapRights) (sync : Bool) : Set Auth :=
   {a | a = .reset ∨ (a = .receive ∧ Rights.allowRead ∈ r) ∨
     (a = .syncSend ∧ Rights.allowWrite ∈ r ∧ sync = true) ∨
     (a = .notify ∧ Rights.allowWrite ∈ r ∧ sync = false) ∨ Rights.allowGrant ∈ r ∨
+    (a = .timerBound ∧ Rights.allowRead ∈ r ∧ sync = false) ∨
     (a = .call ∧ Rights.allowGrantReply ∈ r ∧ Rights.allowWrite ∈ r)}
 
 /-- **FL4 MCS design clause**: a reply cap names a Reply *object* (not a thread, no master flag), so it confers
@@ -164,7 +165,7 @@ inductive StateObjsToPolicy (σ : State Z) : ObjRef → Auth → ObjRef → Prop
       tcbStates σ oref = some st → (oref', a) ∈ tcbStToAuth st → StateObjsToPolicy σ oref a oref'
   /-- l4v `sbta_bounds`. -/
   | bound (oref oref' : ObjRef) (a : Auth) :
-      (∃ t, tcbOf σ oref = some t ∧ t.tcbBoundNotification = some oref') → (a = .receive ∨ a = .reset) →
+      (∃ t, tcbOf σ oref = some t ∧ t.tcbBoundNotification = some oref') → (a = .receive ∨ a = .reset ∨ a = .timerBound) →
       StateObjsToPolicy σ oref a oref'
   /-- l4v `sbta_cdt` (the `is_transferable` exception is dropped: no transferable reply caps in MCS). -/
   | cdt (slot slot' : CslotPtr) : σ.cdt slot' = some slot → StateObjsToPolicy σ slot.1 .control slot'.1

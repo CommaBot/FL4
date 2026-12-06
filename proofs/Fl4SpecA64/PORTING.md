@@ -159,7 +159,8 @@ differ from the x86 port only in the arch types they mention):
 - `Ext/Tick.lean`, `Ext/TcbSize.lean` and `Ext/Timer.lean` (the
   `fl4TimerSignal` ... `fl4Awaken` part): verbatim from the x86 `Ext/` files
   (FL4's clock reading, timer firing and TCB size are the same on both
-  architectures); `Ext/IrqNode.lean`: the x86 module with FL4's AArch64 IRQ
+  architectures), except `fl4TimerSignal`: the timer signal is the firing thread's bound notification
+  (B1, Wave 4; `timer.rs:375-387` `fire` → `send_signal(t.bound_ntfn(s), badge)`; the x86 twin follows later); `Ext/IrqNode.lean`: the x86 module with FL4's AArch64 IRQ
   count, the 13-bit `irq` and the AArch64 initial heap.
 
 Everything else in these files is written from the AARCH64 sources.

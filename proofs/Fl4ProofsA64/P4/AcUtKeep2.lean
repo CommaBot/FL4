@@ -74,7 +74,7 @@ theorem resetUntypedCap_inv {σ : State Z} {p : ObjRef} {cref : CnodeIndex} {y :
   rw [resetUntypedCap_eq] at h
   rcases bindE_mem h with ⟨a, s1, h1, h2⟩ | ⟨e, s1, h1, h2⟩
   · obtain ⟨a', s', hm, e1⟩ := liftE_mem h1
-    obtain ⟨hc, e2⟩ := getCap_mem hm
+    obtain ⟨hc, e2⟩ := getCap_memC hm
     simp only at hc e2 e1
     have e3 := (Prod.mk.inj e1).2
     subst e3

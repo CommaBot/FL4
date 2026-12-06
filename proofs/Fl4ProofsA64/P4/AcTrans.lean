@@ -75,7 +75,12 @@ theorem atomic_tcbStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l : 
   | epUnblock _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | scCharge _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | scReturn _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
-  | replyLink _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | replyLink _ _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | replyUnlinkRecv _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | replyScUnlink _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | scLink _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | scPushReply _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | epVia _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | replyDrop _ _ _ _ => exact none_tcb (by simp) (by simp)
   | asidPool _ _ _ => exact none_tcb (by simp) (by simp)
   | vcpu _ _ => exact none_tcb (by simp) (by simp)
@@ -87,7 +92,7 @@ theorem atomic_tcbStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l : 
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
       exact ⟨_, rfl, fun _ => rfl⟩
-  | tcbCallDonate t regs ep sc hd hs =>
+  | tcbCallDonate t regs ep sc hd hn hs =>
     refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
@@ -120,7 +125,7 @@ theorem atomic_tcbStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l : 
       subst h
       refine ⟨_, rfl, fun hrn => ?_⟩
       simp [sendBlockedOn, hrn] at hsb
-  | tcbRestart t ep hb ha =>
+  | tcbNtfnWake t regs ntfn sc' f' s' hs hn hr hst hsc hf =>
     refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
@@ -128,7 +133,56 @@ theorem atomic_tcbStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l : 
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
       refine ⟨_, rfl, fun hrn => ?_⟩
-      simp [blockedOn, hrn] at hb
+      simp [hst] at hrn
+  | scNtfnDonate _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | tcbActivateRegs t hrs hact =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨t, rfl, rfl, rfl, fun hc => by simp [hrs, canReceiveIpc] at hc⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, fun hrn => by simp [hrs] at hrn⟩
+  | tcbActivateRun t hrs hact =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨t, rfl, rfl, rfl, fun hc => by simp [canReceiveIpc] at hc⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, fun _ => rfl⟩
+  | tcbRestart t ep hb =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨t, rfl, rfl, rfl, fun hc => by simp [canReceiveIpc] at hc⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, fun hrn => absurd hrn hb.not_running⟩
+  | tcbInactiveFault t ep hb hf =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨t, rfl, rfl, rfl, fun hc => by simp [canReceiveIpc] at hc⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, fun hrn => absurd hrn hb.not_running⟩
+  | tcbSc t sc' ha =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨t, rfl, rfl, rfl, fun _ => rfl⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, id⟩
+  | tcbTimeoutBlock t f ep pl hw ha hp =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨t, rfl, rfl, rfl, fun hc => by simp [canReceiveIpc] at hc⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, fun hrn => by simp [awaitingReply, hrn] at hw⟩
   | tcbUnbind t n hb ha =>
     refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h

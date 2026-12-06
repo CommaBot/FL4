@@ -20,7 +20,7 @@ theorem pure_mem {α : Type} {σ : State Z} {a : α} {y : α × State Z} (h : y 
 theorem bind_mem {α β : Type} {σ : State Z} {m : SMonad Z α} {f : α → SMonad Z β} {x : β × State Z}
     (h : x ∈ ((m >>= f) σ).1) : ∃ y ∈ (m σ).1, x ∈ (f y.1 y.2).1 := h
 
-theorem getObject_mem {σ : State Z} {p : ObjRef} {y : KernelObject × State Z} (h : y ∈ ((getObject p : SMonad Z KernelObject) σ).1) :
+theorem getObject_memC {σ : State Z} {p : ObjRef} {y : KernelObject × State Z} (h : y ∈ ((getObject p : SMonad Z KernelObject) σ).1) :
     ∃ ko, σ.kheap p = some ko ∧ y = (ko, σ) := by
   unfold getObject NonDet.getsThe readObject at h
   cases hk : σ.kheap p with
@@ -29,12 +29,12 @@ theorem getObject_mem {σ : State Z} {p : ObjRef} {y : KernelObject × State Z} 
     simp [hk, NonDet.assertOpt, NonDet.pure] at h
     exact ⟨ko, rfl, h⟩
 
-theorem setObject_mem {σ : State Z} {p : ObjRef} {ko' : KernelObject} {x : Unit × State Z}
+theorem setObject_memC {σ : State Z} {p : ObjRef} {ko' : KernelObject} {x : Unit × State Z}
     (h : x ∈ ((setObject p ko' : SMonad Z Unit) σ).1) :
     ∃ old, σ.kheap p = some old ∧ x = ((), updHeap σ p ko') := by
   unfold setObject at h
   obtain ⟨y, hy, h1⟩ := bind_mem h
-  obtain ⟨old, hk, rfl⟩ := getObject_mem hy
+  obtain ⟨old, hk, rfl⟩ := getObject_memC hy
   obtain ⟨y2, hy2, h2⟩ := bind_mem h1
   have hy2' : y2 = ((), σ) := hy2.2
   subst hy2'
@@ -43,12 +43,12 @@ theorem setObject_mem {σ : State Z} {p : ObjRef} {ko' : KernelObject} {x : Unit
   subst hy3'
   exact ⟨old, hk, h3⟩
 
-theorem getCap_mem {σ : State Z} {ptr : CslotPtr} {y : Cap × State Z} (h : y ∈ ((getCap ptr : SMonad Z Cap) σ).1) :
+theorem getCap_memC {σ : State Z} {ptr : CslotPtr} {y : Cap × State Z} (h : y ∈ ((getCap ptr : SMonad Z Cap) σ).1) :
     capsOfState σ ptr = some y.1 ∧ y.2 = σ := by
   obtain ⟨oref, cref⟩ := ptr
   unfold getCap at h
   obtain ⟨y1, hy1, h1⟩ := bind_mem h
-  obtain ⟨ko, hk, rfl⟩ := getObject_mem hy1
+  obtain ⟨ko, hk, rfl⟩ := getObject_memC hy1
   cases ko with
   | cnode sz cn =>
     dsimp only at h1
@@ -89,7 +89,7 @@ theorem setCap_mem {σ : State Z} {c : Cap} {p : ObjRef} {cref : CnodeIndex} {x 
     ∃ ko ko', σ.kheap p = some ko ∧ CapSlotUpd cref c ko ko' ∧ x = ((), updHeap σ p ko') := by
   unfold setCap at h
   obtain ⟨y1, hy1, h1⟩ := bind_mem h
-  obtain ⟨ko, hk, rfl⟩ := getObject_mem hy1
+  obtain ⟨ko, hk, rfl⟩ := getObject_memC hy1
   cases ko with
   | cnode sz cn =>
     dsimp only at h1
@@ -98,7 +98,7 @@ theorem setCap_mem {σ : State Z} {c : Cap} {p : ObjRef} {cref : CnodeIndex} {x 
       obtain ⟨y2, hy2, h2⟩ := bind_mem h1
       have : y2 = (KernelObject.cnode sz (Function.update cn cref (some c)), σ) := hy2
       subst this
-      obtain ⟨old, hk', hx⟩ := setObject_mem h2
+      obtain ⟨old, hk', hx⟩ := setObject_memC h2
       exact ⟨_, KernelObject.cnode sz (Function.update cn cref (some c)), hk, ⟨rfl, rfl, hc.1⟩, hx⟩
     · rw [if_neg hc] at h1
       obtain ⟨y2, hy2, _⟩ := bind_mem h1
@@ -113,7 +113,7 @@ theorem setCap_mem {σ : State Z} {c : Cap} {p : ObjRef} {cref : CnodeIndex} {x 
       obtain ⟨y2, hy2, h2⟩ := bind_mem hx
       have : y2 = (KernelObject.tcb (tcbSetField t c i), σ) := hy2
       subst this
-      obtain ⟨old, hk', hx'⟩ := setObject_mem h2
+      obtain ⟨old, hk', hx'⟩ := setObject_memC h2
       exact ⟨_, KernelObject.tcb (tcbSetField t c i), hk, ⟨i, hi, hci, rfl⟩, hx'⟩
     by_cases h0 : cref = tcbCnodeIndex 0
     · rw [if_pos h0] at h1; exact key 0 (by omega) h0 h1

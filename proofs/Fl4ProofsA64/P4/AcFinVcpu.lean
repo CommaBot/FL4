@@ -125,23 +125,41 @@ theorem MK3.lift (f : MachineRestMonad Unit) : MK3 (machineOpLift f) :=
 
 /-! ## Steps that keep `CurVcpuOwned` -/
 
-/-- From a state whose current VCPU is the subject's, `m` keeps `Integrity`, `PasRefined`, that fact. -/
+/-- The only objects that change are VCPUs (so no cap slot moves). -/
+def OnlyVcpus (σ σ' : State Z) : Prop :=
+  ∀ q, σ'.kheap q = σ.kheap q ∨ ∃ v, σ'.kheap q = some (.archObj (.vcpu v))
+
+theorem OnlyVcpus.refl (σ : State Z) : OnlyVcpus σ σ := fun _ => Or.inl rfl
+
+theorem OnlyVcpus.of_kheap {σ σ' : State Z} (h : σ'.kheap = σ.kheap) : OnlyVcpus σ σ' :=
+  fun _ => Or.inl (by rw [h])
+
+theorem OnlyVcpus.trans {σ σ' σ'' : State Z} (h1 : OnlyVcpus σ σ') (h2 : OnlyVcpus σ' σ'') : OnlyVcpus σ σ'' := by
+  intro q
+  rcases h2 q with e | h
+  · rcases h1 q with e1 | ⟨v, h⟩
+    · exact Or.inl (e.trans e1)
+    · exact Or.inr ⟨v, e.trans h⟩
+  · exact Or.inr h
+
+/-- From a state whose current VCPU is the subject's, `m` keeps `Integrity`, `PasRefined`, that fact, and changes
+only VCPU objects. -/
 def VS (aag : PASA L) {α : Type} (m : SMonad Z α) : Prop :=
   ∀ σ, PasRefined aag σ → CurVcpuOwned aag σ → ∀ x ∈ (m σ).1,
-    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ CurVcpuOwned aag x.2
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ CurVcpuOwned aag x.2 ∧ OnlyVcpus σ x.2
 
 theorem VS.bind {α β : Type} {m : SMonad Z α} {f : α → SMonad Z β} (h1 : VS aag m) (h2 : ∀ a, VS aag (f a)) :
     VS aag (m >>= f) := by
   intro σ hp hc x hx
   obtain ⟨y, hy, hx'⟩ := bind_mem hx
-  obtain ⟨I1, P1, C1⟩ := h1 σ hp hc y hy
-  obtain ⟨I2, P2, C2⟩ := h2 y.1 y.2 P1 C1 x hx'
-  exact ⟨Integrity.trans I1 I2, P2, C2⟩
+  obtain ⟨I1, P1, C1, Q1⟩ := h1 σ hp hc y hy
+  obtain ⟨I2, P2, C2, Q2⟩ := h2 y.1 y.2 P1 C1 x hx'
+  exact ⟨Integrity.trans I1 I2, P2, C2, Q1.trans Q2⟩
 
 theorem VS.same {α : Type} {m : SMonad Z α} (h : ∀ σ, ∀ x ∈ (m σ).1, x.2 = σ) : VS aag m := by
   intro σ hp hc x hx
   rw [h σ x hx]
-  exact ⟨Integrity.refl _ _, hp, hc⟩
+  exact ⟨Integrity.refl _ _, hp, hc, OnlyVcpus.refl _⟩
 
 theorem VS.pure {α : Type} (a : α) : VS aag (Pure.pure a : SMonad Z α) :=
   VS.same fun _ _ h => by rw [pure_mem h]
@@ -188,7 +206,7 @@ theorem VS.doMachineOp {α : Type} {mop : NonDet MachineState α} (hk : MK3 mop)
   subst hx3'
   obtain ⟨a, b, c⟩ := hk _ _ hz1
   exact ⟨Integrity.of_vOwned (fun _ h => absurd rfl h) rfl rfl rfl rfl rfl rfl a b c rfl rfl (Or.inl rfl) (Or.inr hc),
-    hp.of_same rfl rfl rfl rfl, hc⟩
+    hp.of_same rfl rfl rfl rfl, hc, OnlyVcpus.refl _⟩
 
 theorem getVcpu_same {p : ObjRef} {σ : State Z} {x : Vcpu × State Z} (h : x ∈ ((getVcpu p : SMonad Z Vcpu) σ).1) :
     x.2 = σ := (getVcpu_mem h).2
@@ -210,11 +228,14 @@ theorem VS.vcpuUpdate {vr : ObjRef} {f : Vcpu → Vcpu} (hown : aag.objAbs vr = 
   dsimp only at hk es h1
   subst es
   unfold setVcpu at h1
-  obtain ⟨_, _, e⟩ := setObject_mem h1
+  obtain ⟨_, _, e⟩ := setObject_memC h1
   subst e
   obtain ⟨I, P⟩ := ownedWrite_fin (new := .archObj (.vcpu (f v))) hp hown hk
     ⟨Or.inl (hf v).1, Or.inl (hf v).2⟩
-  exact ⟨I, P, hc⟩
+  refine ⟨I, P, hc, fun q => ?_⟩
+  by_cases hq : q = vr
+  · exact Or.inr ⟨f v, by subst hq; simp [updHeap]⟩
+  · exact Or.inl (by simp [updHeap, Function.update_of_ne hq])
 
 theorem VS.vcpuSaveReg {vr : ObjRef} (hown : aag.objAbs vr = aag.subject) (reg : VCPUReg) :
     VS (Z := Z) aag (vcpuSaveReg vr reg) := by
@@ -324,7 +345,7 @@ theorem VS.vcpuInvalidateActive_step {σ : State Z} {x : Unit × State Z} (hp : 
     | true =>
       rw [hcur] at h1
       obtain ⟨⟨u, s⟩, h2, h3⟩ := bind_mem h1
-      obtain ⟨I, P, C⟩ := VS.vcpuDisableNone (aag := aag) σ hp hc _ h2
+      obtain ⟨I, P, C, -⟩ := VS.vcpuDisableNone (aag := aag) σ hp hc _ h2
       have K := vcpuDisableNone_kheap σ _ h2
       obtain ⟨I2, P2, C2, K2⟩ := clear s x P C h3
       exact ⟨Integrity.trans I I2, P2, C2, K2.trans K⟩
@@ -349,7 +370,7 @@ theorem asUser_owned {α : Type} {σ : State Z} {t : ObjRef} {f : UserMonad α} 
   have e4 := pure_mem hy4
   subst e4
   obtain ⟨⟨u5, s5⟩, hy5, g5⟩ := bind_mem g4
-  obtain ⟨_, _, e5⟩ := setObject_mem hy5
+  obtain ⟨_, _, e5⟩ := setObject_memC hy5
   cases e5
   have e := pure_mem g5
   subst e
@@ -404,13 +425,13 @@ theorem dissociateVcpuTcb_fin {σ : State Z} {vr t : ObjRef} {x : Unit × State 
   obtain ⟨hk7, es7⟩ := getsTheTcb_mem hz7
   dsimp only at hk7 es7 g7
   subst es7
-  obtain ⟨_, _, e6⟩ := setObject_mem g7
+  obtain ⟨_, _, e6⟩ := setObject_memC g7
   cases e6
   obtain ⟨I2, P2⟩ := ownedWrite_fin (new := .tcb { tc with tcbArch := { tc.tcbArch with tcbVcpu := none } }) P1 ht hk7
     ⟨rfl, Or.inl rfl, Or.inr rfl, Or.inl rfl, rfl, rfl, fun _ h => h⟩
   obtain ⟨⟨u8, s8⟩, hy8, g8⟩ := bind_mem g6
   unfold setVcpu at hy8
-  obtain ⟨_, _, e8⟩ := setObject_mem hy8
+  obtain ⟨_, _, e8⟩ := setObject_memC hy8
   cases e8
   have hne : vr ≠ t := by
     intro e
