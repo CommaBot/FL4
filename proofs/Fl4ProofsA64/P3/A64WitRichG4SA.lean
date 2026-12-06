@@ -466,9 +466,7 @@ theorem rich_sinv (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA6
     rw [irqNodeOfA_val layA layK, kbv]
     have := irq.isLt
     have h8 : irq.toNat < 8192 := by
-      have e : Fl4SpecA64.irqLen = 13 := rfl
-      rw [e] at this
-      simpa using this
+      exact this
     omega
   have hI : SpecIrqA σR := by
     refine ⟨?_, fun irq hi o b a e => I.irqN.slot irq hi o b a (by rw [← kirq irq]; exact e), ?_⟩
