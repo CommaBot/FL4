@@ -76,7 +76,6 @@ theorem JSyscallA.frameDeriveSubA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
       ⟨fp, .Large, rt, false, mp, e, asid, va, rfl, rfl⟩ hd σ' m
   have hFin : ∀ s2, vspace.insert_subframes st (L.wr s (stA (L.curW s)) sched.TS_RESTART) (cslotAddrA cte) dest first
       (wa fp offset) count vm = ok s2 → s2 = s3 := fun s2 h => okinj (h.symm.trans hins)
-  have hdestD : dest = dest := rfl
   obtain ⟨x, s2, σ2, G2, hk', heq, hset, hs2, hm, J3, hbk⟩ := JStage3A.deriveSubframeA (J := J.toJStage3A) RS hnvm
     (ss := cte) hab (dest := dest) (r := radix.val) hth ⟨hr1, hr58⟩ (fp := fp) (rt := rt) (asid := asid) (va := va)
     (offset := offset) (first := first) (count := count) (vm := vm) (mp := mp) (e := e) hvm13 hcnt hfc hcO hoff4 hcap hall
@@ -85,10 +84,14 @@ theorem JSyscallA.frameDeriveSubA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
     (fun s2 σ2 G2 hs2 _ => by rw [hFin s2 hs2]; exact (hF σ2).2.choose_spec.2.2.2.2)
   have hs23 : s2 = s3 := hFin s2 hs2
   subst hs23
-  refine ⟨x, _, σ2, G2, ha3, hk', hset, ?_, ?_, J3, hbk⟩
-  · rw [hD]
-    sorry
-  · sorry
+  have hl : (((List.range' first.val count.val).map fun i =>
+      ((specPtr dest : Fl4SpecA64.ObjRef), Fl4SpecA64.natToCref radix.val i)).length) = count.val := by simp
+  refine ⟨x, ⟨cte, specPtr fp + offset.bv, vmRightsOfA vm, (List.range' first.val count.val).map fun i =>
+    (specPtr dest, Fl4SpecA64.natToCref radix.val i)⟩, σ2, G2, ha3, hk', hset, hD, ?_, J3, hbk⟩
+  unfold Fl4SpecA64.performDeriveSubframe
+  dsimp only
+  rw [hl, List.range_eq_range']
+  exact hm
 
 end
 
