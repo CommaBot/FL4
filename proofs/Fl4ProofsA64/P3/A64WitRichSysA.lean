@@ -57,14 +57,18 @@ theorem rich_frame (P : BootLay1 kb ib nc) : (richH kb ib nc).frame = (w1H kb ib
     · exact ⟨ha, p, k, g, hk, hin⟩
   · rintro ⟨ha, p, k, hp, hk, hin⟩; exact ⟨ha, p, k, richH_of_w1 P hp, hk, hin⟩
 
-/-- A word of `w1r`'s `Ω` is `w1`'s or lies in the new block. -/
+/-- A word of `w1r`'s `Ω` is `w1`'s or lies in the new block, off `tv`'s page. -/
 theorem rich_omega (P : BootLay1 kb ib nc) {b : U64} (hb : b ∈ (richH kb ib nc).omega) :
-    b ∈ (w1H kb ib nc).omega ∨ S2n ≤ b.val := by
+    b ∈ (w1H kb ib nc).omega ∨ (S2n ≤ b.val ∧ (b.val < TVn ∨ TVn + 4096 ≤ b.val)) := by
   obtain ⟨ha, p, k, hp, hk, hin⟩ := hb
+  obtain ⟨hin1, hin2⟩ := hin
   rcases rich_kind P hp with ⟨g, -⟩ | g
-  · right; have := newH_ge g; obtain ⟨h1, -⟩ := hin; omega
+  · right
+    rcases newH_cases g with ⟨e, rfl⟩ | ⟨e, rfl⟩ | ⟨e, rfl⟩ | ⟨e, rfl⟩ | ⟨e, rfl⟩ | ⟨e, rfl⟩ | ⟨e, rfl⟩ | ⟨e, rfl⟩
+    · exfalso; rcases hk with h | ⟨z, h⟩ | ⟨z, h⟩ | ⟨h, -⟩ <;> cases h
+    all_goals (simp only [HKind.bits] at hin2; omega)
   · left
-    exact ⟨ha, p, k, g, hk, hin⟩
+    exact ⟨ha, p, k, g, hk, ⟨hin1, hin2⟩⟩
 
 theorem rich_omega_sup (P : BootLay1 kb ib nc) {b : U64} (hb : b ∈ (w1H kb ib nc).omega) :
     b ∈ (richH kb ib nc).omega := by
