@@ -25,6 +25,7 @@ import Fl4ProofsA64.P3.Stage3ArmFrUnmMA
 import Fl4ProofsA64.P3.UnmapPtS1JA
 import Fl4ProofsA64.P3.Stage3ShrinkS1A
 import Fl4ProofsA64.P3.VsUnmapHitS1A
+import Fl4ProofsA64.P3.Stage3CapVsFrameGA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
