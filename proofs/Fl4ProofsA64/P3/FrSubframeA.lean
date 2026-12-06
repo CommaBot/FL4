@@ -1568,6 +1568,38 @@ theorem ArchTopPostA.toErrA {AR : A → HwRootA → Prop} {Z : XSetsA} {OS : Set
   | (.Err _, _, _), h => h
   | (.Ok (), _, _), _ => trivial
 
+variable (st) in
+/-- **`ArchTopErrA`'s `Err` half, and the success view of `ARMPageDeriveSubframe`** (E0.5c): the `Ok` half names the
+arguments and the run: the caller's restart, the CNode `dest` (radix, window, ranges), the masked VM rights, the empty
+destination slots, `insert_subframes` at the restarted state, and the spec decode's `deriveSubframe` invocation
+(`performDeriveSubframe` is `cap_insert` of the `i`-th 4 KiB frame cap into the `i`-th destination). -/
+def ArchTopSubA (th : TypedHeapA) (s : S) (σ : Fl4SpecA64.State Unit) (cte : Fl4SpecA64.CslotPtr) (fp rt : U64)
+    (D : Set (Except Fl4SpecA64.SyscallError Fl4SpecA64.Fl4ArchInvocation × Fl4SpecA64.State Unit) × Prop) (a : A) :
+    core.result.Result Unit error.Exc × S × A → Prop
+  | (.Err e, s', a') => s' = s ∧ a' = a ∧ ∃ e', D = ({(.error e', σ)}, False) ∧ VsErrRelA e e'
+  | (.Ok (), s3, a3) => a3 = a ∧
+      ∃ (x : Fl4SpecA64.Tcb) (dest radix first offset count a5 vm : U64),
+        σ.kheap σ.curThread = some (.tcb x) ∧
+        sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
+        th dest = some (.cnode radix.val) ∧ 1 ≤ radix.val ∧ radix.val ≤ 58 ∧
+        offset.val + count.val * 4096 ≤ 2 ^ 21 ∧ first.val + count.val ≤ 2 ^ radix.val ∧
+        offset.val % 4096 = 0 ∧ (1 ≤ vm.val ∧ vm.val ≤ 3) ∧
+        vmRightsOfA vm = Fl4SpecA64.maskVmRights (vmRightsOfA rt) (Fl4SpecA64.dataToRights a5.bv) ∧
+        (∀ j < count.val, capAtA (L.mem s)
+          (cslotAddrA (specPtr dest, Fl4SpecA64.natToCref radix.val (first.val + j))) = .Null) ∧
+        vspace.insert_subframes st (L.wr s (stA (L.curW s)) sched.TS_RESTART) (cslotAddrA cte) dest first
+          (core.num.U64.wrapping_add fp offset) count vm = ok s3 ∧
+        D = ({(.ok (.deriveSubframe (Fl4SpecA64.Fl4SubframeInvocation.mk cte (specPtr fp + offset.bv)
+          (vmRightsOfA vm) ((List.range' first.val count.val).map fun i =>
+            (specPtr dest, Fl4SpecA64.natToCref radix.val i)))), σ)}, False)
+
+theorem ArchTopSubA.toErrA {th : TypedHeapA} {s : S} {σ : Fl4SpecA64.State Unit} {cte : Fl4SpecA64.CslotPtr}
+    {fp rt : U64}
+    {D : Set (Except Fl4SpecA64.SyscallError Fl4SpecA64.Fl4ArchInvocation × Fl4SpecA64.State Unit) × Prop} {a : A} :
+    ∀ {res}, ArchTopSubA st th s σ cte fp rt D a res → ArchTopErrA σ D s a res
+  | (.Err _, _, _), h => h
+  | (.Ok (), _, _), _ => trivial
+
 /-- **Label 55 (`ARMPageDeriveSubframe`) on `ArchTopErrA`** (module docstring): both plain and Stage-2 frames,
 covering all error paths (the success loop is run for its no-panic spec only). -/
 theorem derive_subframe_jA
@@ -1589,16 +1621,16 @@ theorem derive_subframe_jA
     (do
       let (r, s1) ← vspace.derive_subframe st s length (cslotAddrA cte) (.Frame fp sz rt dev mp e asid va) buf ex
       ok (r, s1, a)) ⦃ res =>
-        ArchTopErrA σ ((Fl4SpecA64.fl4ArchDecodeInvocation (Z := Unit) call
+        ArchTopSubA st Z.th s σ cte fp rt ((Fl4SpecA64.fl4ArchDecodeInvocation (Z := Unit) call
           (.ext .armPageDeriveSubframe) (args.map UScalar.bv) xSlot cte
-          (absFrameE e (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev (mapDataA mp asid va)) exs).run σ) s a res ⦄ := by
+          (absFrameE e (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev (mapDataA mp asid va)) exs).run σ) a res ⦄ := by
   rw [dec_deriveSubA]
   refine WP.spec_bind
-    (Pₘ := fun p => ArchTopErrA σ
+    (Pₘ := fun p => ArchTopSubA st Z.th s σ cte fp rt
       ((Fl4Spec.NonDetE.liftME Fl4SpecA64.Fl4ArchInvocation.deriveSubframe
         (Fl4SpecA64.decodeDeriveSubframe (Z := Unit) (args.map UScalar.bv) cte
           (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev (mapDataA mp asid va)) exs)).run σ)
-      s a (p.1, p.2, a)) ?_ fun ⟨r, s1⟩ hp => (WP.spec_ok _).2 hp
+      a (p.1, p.2, a)) ?_ fun ⟨r, s1⟩ hp => (WP.spec_ok _).2 hp
   unfold vspace.derive_subframe
   rw [cur_thread_ok, bind_ok]
   -- 1. Extra cap 0
@@ -1821,8 +1853,20 @@ theorem derive_subframe_jA
           -- 9. `insert_subframes`
           have hins := insert_subframes_refinesA E RS.sub hab hth ⟨hr1, hr58⟩ hfpC hfpAl ⟨hvm1, hvm3⟩
             hcntBound (by omega) hcO E1.j hTr1 hks1 hcpu1 hnul1 hsrc1 hall1
-          refine WP.spec_bind hins fun s2 _ => ?_
-          exact (WP.spec_ok _).2 trivial
+          obtain ⟨s2, hs2e, -⟩ := spec_existsA hins
+          have hdec : (Fl4SpecA64.decodeDeriveSubframe (Z := Unit)
+              (List.map UScalar.bv (a0 :: a1 :: a2 :: a3 :: a4 :: a5 :: rest)) cte
+              (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA .Large) false (mapDataA mp asid va)) exs).run σ =
+              ({(.ok (Fl4SpecA64.Fl4SubframeInvocation.mk cte (specPtr fp + a3.bv) (vmRightsOfA vm)
+                ((List.range' a2.val a4.val).map fun i => (specPtr dest, Fl4SpecA64.natToCref radix.val i))), σ)},
+                False) := by
+            rw [decodeDeriveSubframe_stepA hnotTrunc hnotOff hnotCnt hex0_eq, run_bind_okD hsdOk]
+            dsimp only
+            rw [run_bind_okD herOk, hvmSpec]
+            rfl
+          rw [hs2e, bind_ok]
+          exact (WP.spec_ok _).2 ⟨rfl, x, dest, radix, a2, a3, a4, a5, vm, hk, hst, hth, hr1, hr58, hcntBound,
+            by omega, hoffMod, ⟨hvm1, hvm3⟩, hvmSpec, hall0, hs2e, run_liftME_okA hdec⟩
 
 end subframe_top
 
@@ -1910,9 +1954,9 @@ theorem decInv_frame_all_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
       rw [fl4LabelOf_bvA, show fl4_abi.label.ARMPageDeriveSubframe.val = 55 by
         simp [fl4_abi.label.ARMPageDeriveSubframe]]; rfl
     rw [hlab]
-    exact derive_subframe_jA E RS hTr hnul hcO cte hab fp rt asid va sz dev mp e hcap
+    exact WP.spec_mono (derive_subframe_jA E RS hTr hnul hcO cte hab fp rt asid va sz dev mp e hcap
       (fun h1 h2 => hSub rfl h1 h2)
-      length buf call ex args hlen hargs x0 hx0 xSlot exs hex
+      length buf call ex args hlen hargs x0 hx0 xSlot exs hex) fun _ h => ArchTopSubA.toErrA h
   have hLbl : lbl.val ≤ 54 ∨ 57 < lbl.val := by
     have h55' : lbl.val ≠ 55 := fun h => h55 (UScalar.eq_of_val_eq (by rw [h]; simp [fl4_abi.label.ARMPageDeriveSubframe]))
     have h56' : lbl.val ≠ 56 := fun h => h56 (UScalar.eq_of_val_eq (by rw [h]; simp [fl4_abi.label.ARMPageTestAndClearAccessed]))
