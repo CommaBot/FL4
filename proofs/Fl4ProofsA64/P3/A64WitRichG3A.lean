@@ -12,10 +12,12 @@ section g3
 variable {kb ib : U64} {nc : Nat}
 
 /-- `pp` at `w1r` (the record's `Pp` is `w1Pp`). -/
-theorem rich_pp : (richZA kb ib nc).Pp = w1Pp := rfl
+theorem rich_pp : (richZA kb ib nc).Pp = Fl4ProofsA64.P1.w1Pp := by
+  unfold richZA w1vZA w1ZA; rfl
 
 /-- `s1` at `w1r` (the record's `Tb` is `w1Tb`). -/
-theorem rich_s1 : (richZA kb ib nc).S1 ⊆ w1Tb := fun _ h => h
+theorem rich_s1 : (richZA kb ib nc).S1 ⊆ Fl4ProofsA64.P1.w1Tb := by
+  unfold richZA w1vZA w1ZA; exact fun _ h => h
 
 end g3
 end Fl4ProofsA64.P3.Wit
