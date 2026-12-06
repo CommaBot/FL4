@@ -74,7 +74,7 @@ end Fl4ProofsA64.P3.Wit
 
 namespace Fl4ProofsA64.P3.Wit.RP
 open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3
-  Fl4ProofsA64.P3.Wit
+  Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.Sched Fl4ProofsA64.P3.Wit
 
 noncomputable section
 open Classical
