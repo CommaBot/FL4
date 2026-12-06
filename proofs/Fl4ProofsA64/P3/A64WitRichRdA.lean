@@ -14,7 +14,7 @@ import Fl4ProofsA64.P3.A64WitRichStA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Wit
-open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3  Fl4ProofsA64.P3.Vcpu
 
 noncomputable section
 open Classical
@@ -134,7 +134,7 @@ theorem rich_rt_run (P : BootLay1 kb ib nc) : bL.mem SR (runVcpuA (bwv RTb)) = 0
   rw [if_neg (by omega)]
   unfold w1vM
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
-  rw [w1M_root (o := 409600 + 3672) P (by norm_num) (by rw [h]; norm_num)]
+  rw [w1M_root (o := 409600 + 3672) P (by norm_num) (by omega)]
   simp [rootW, rtW]
 
 /-- `tv`'s `RUN_VCPU` word names `vr`. -/
@@ -167,12 +167,12 @@ theorem rich_vr_caller (hnc : nc ≤ 128) : bL.mem SR (wa (bwv VRn) 24#u64) = bw
   unfold vrW; simp
 
 theorem rich_vr_tcb (hnc : nc ≤ 128) : bL.mem SR (bwv VRn) = 0#u64 := by
-  rw [richMem, richFM_vr (o := 0) hnc (by norm_num) (by rw [vVR]; rfl)]
+  rw [richMem, richFM_vr (o := 0) hnc (by norm_num) (by rw [vVR])]
   unfold vrW; simp
 
 /-- `vb`'s `TCB` word is the root TCB. -/
 theorem rich_vb_tcb (hnc : nc ≤ 128) : bL.mem SR (bwv VBn) = bwv RTb := by
-  rw [richMem, richFM_vb (o := 0) hnc (by norm_num) (by rw [vVB]; rfl)]
+  rw [richMem, richFM_vb (o := 0) hnc (by norm_num) (by rw [vVB])]
   unfold vbW; simp
 
 end rd
