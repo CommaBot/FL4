@@ -30,6 +30,9 @@ inductive Auth where
   | control | receive | syncSend | notify | reset | grant | call | reply | write | read | deleteDerived
   | asidPoolMapsAsid
   | schedBind
+  /-- FL4 (S1, Architect ruling 2026-12-06): the label of a thread whose TCB timer fires a notification it is bound to
+  (a notification cap with the read right, or a TCB's bound notification) has this authority over that notification. -/
+  | timerBound
 deriving DecidableEq, Repr
 
 /-- l4v `'a auth_graph`. -/
@@ -46,6 +49,8 @@ structure PAS (L O I A D : Type) where
   mayActivate : Prop
   mayEditReadyQueues : Prop
   maySendIrqs : Prop
+  /-- **Policy flag** (with `mayActivate`, `mayEditReadyQueues`, `maySendIrqs`): TCB timers may fire. -/
+  mayFireTimers : Prop
   domainAbs : D → Set L
 
 namespace PAS
@@ -78,7 +83,9 @@ def PolicyWf (aag : PAS L O I A D) : Prop :=
   -- FL4 MCS design clause (S1, Architect ruling 2026-12-06): a thread waiting on a notification that is bound to a
   -- scheduling context can be handed that context by a signal, so the context's owner may bind it to the waiter.
   (∀ t ntfn sc, (t, .receive, ntfn) ∈ aag.policy → (ntfn, .schedBind, sc) ∈ aag.policy →
-      (sc, .schedBind, t) ∈ aag.policy)
+      (sc, .schedBind, t) ∈ aag.policy) ∧
+  -- a fired TCB timer signals the notification its thread is bound to, with the timer owner's authority
+  (aag.mayFireTimers → ∀ l n, (l, .timerBound, n) ∈ aag.policy → (aag.subject, .notify, n) ∈ aag.policy)
 
 end PAS
 

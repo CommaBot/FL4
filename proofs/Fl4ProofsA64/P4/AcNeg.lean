@@ -120,10 +120,11 @@ def aag0 : PASA Nat where
   mayActivate := False
   mayEditReadyQueues := False
   maySendIrqs := False
+  mayFireTimers := False
   domainAbs _ := ∅
 
 theorem aag0_policyWf : aag0.PolicyWf := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro a' h; exact h
   · intro a; rfl
   · intro s r ep h1 h2 ; exact ⟨h1.trans h2.symm, h2.trans h1.symm⟩
@@ -134,6 +135,7 @@ theorem aag0_policyWf : aag0.PolicyWf := by
   · intro l1 l2 l3 h1 h2; exact h1.trans h2
   · intro s r ep h1 h2 _; exact ⟨h1.trans h2.symm, h2.trans h1.symm⟩
   · intro t ntfn sc h1 h2; exact h2.symm.trans h1.symm
+  · intro h; exact absurd h id
 
 def tcb1 : Tcb := defaultTcb 0
 
