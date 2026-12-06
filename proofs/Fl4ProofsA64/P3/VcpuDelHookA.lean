@@ -3470,7 +3470,7 @@ theorem vcpu_check_missing_stage3A
   have hrun1 : runnable x1.tcbState = true := by rw [hst1, hct_st_spec]; rfl
   have hrv0_1 : L.mem (L.wr s (Endp.regA ct (regIdxA .faultIP)) (L.mem s (Endp.regA ct (regIdxA .nextIP))))
       (runVcpuA ct) = 0#u64 :=
-    (htcb1 ct hct 3672#u64 (by decide) (by decide) (Or.inr (Or.inl (by decide)))).trans hrv0
+    (htcb1 ct hct 3672#u64 (by decide) (by decide) (Or.inr (Or.inr (by decide)))).trans hrv0
   refine WP.spec_bind (set_thread_state_running_stage3A (Clock := fun _ _ => True) J1 hNoSw1 trivial hct hkc1
     hrun1 hrv0_1) ?_
   rintro s2 ⟨σ2, hsts, hkh2, J2, hNoSw2, -, -, -, -, -, -⟩
@@ -3493,7 +3493,8 @@ theorem vcpu_check_missing_stage3A
     have hy1 : σ1.kheap sc = some (.schedContext y k) := by rw [hne1 sc hsc_ne]; exact hy
     refine schedulable_ofA (x := { x1 with tcbState := .running }) (sc := sc) (y := y) (n := k) ?_ rfl ?_ ?_ ?_ ?_
     · simp [setObjA]
-    · rw [← hsc1, ← hx0e]; exact es
+    · show x1.tcbSchedContext = some sc
+      rw [hsc1, hx0e]; exact es
     · simp only [setObjA, Function.update_of_ne hsc_ne]; exact hy1
     · have h := hact
       simpa [scActive, activeSc] using h
@@ -3519,19 +3520,15 @@ theorem vcpu_check_missing_stage3A
         simp [NonDet.getsThe, getTcb, readObject, hkc, NonDet.assertOpt]; rfl
       rw [nd_bind_oneSc hg, nd_bind_oneSc (show (pure (archTcbContextGet xct.tcbArch) : SMonad Unit UserContext) σ = _ from rfl), hf_eq]
       rw [nd_bind_oneSc hg, nd_bind_oneSc (show (pure (archTcbContextGet xct.tcbArch) : SMonad Unit UserContext) σ = _ from rfl)]
-    have hopt : optRefA (L.mem s (runVcpuA ct)) = none := by rw [hrv0]; rfl
+    have hasU := hfault_eq.trans hsp1
     unfold fl4VcpuCheck
-    have hts : getThreadState (Z := Unit) (specPtr ct) σ = ({(.ext .runningVM, σ)}, False) := by
-      unfold getThreadState
-      simp [threadGet, getTcb, readObject, hkc, hct_st_spec, NonDet.assertOpt]
-      rfl
-    rw [nd_bind_oneSc hts]
-    simp only [NonDet.when, if_true]
-    rw [nd_bind_oneSc (getRunVcpu_eqA hkc), hrv_spec, hopt]
+    rw [nd_bind_oneSc (by unfold getThreadState; exact threadGet_eqSc _ hkc), hct_st_spec]
+    unfold NonDet.when; rw [if_pos rfl]
+    rw [nd_bind_oneSc (getRunVcpu_eqA hkc), hrv_spec]; unfold optRefA; rw [if_pos hrv0]
     dsimp only
     have hfr : faultRegister = .faultIP := rfl
     have hnr : nextInstructionRegister = .nextIP := rfl
-    rw [hnr, hfr, nd_bind_oneSc hfault_eq, nd_bind_oneSc hsp1]
+    rw [hnr, hfr, nd_bind_oneSc hasU]
     exact hsts
   · rw [hσ2eq]; exact hHS1.act
   · rw [hσ2eq]; exact hHS1.cur.trans (rfl)
