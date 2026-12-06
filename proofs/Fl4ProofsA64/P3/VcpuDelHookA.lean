@@ -3435,7 +3435,8 @@ theorem vcpu_check_missing_stage3A
           (J7A st (J7R2A st ar nA)) res.1 res.2 σ' m ∧
         (∀ u, σ'.schedulerAction ≠ .switchThread u) ∧
         σ'.schedulerAction = σ.schedulerAction ∧ σ'.curThread = σ.curThread ∧
-        (∃ x', σ'.kheap (specPtr ct) = some (.tcb x') ∧ x'.tcbState = .running) ⦄ := by
+        (∃ x', σ'.kheap (specPtr ct) = some (.tcb x') ∧ x'.tcbState = .running ∧
+          ∀ y, σ.kheap (specPtr ct) = some (.tcb y) → x'.tcbSchedContext = y.tcbSchedContext) ⦄ := by
   obtain ⟨Pt, Ub, Pp', Tb', Hr, Te, Kt, Lv', Re, bits, KLv, W⟩ := J7A.unp J.j7
   obtain ⟨xct, hkc, -, hrv_spec⟩ := J.j.2.1.tcb ct hct
   have hct_st_spec : xct.tcbState = .ext .runningVM := by
@@ -3506,7 +3507,7 @@ theorem vcpu_check_missing_stage3A
     congrArg Prod.snd (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst (hsts.symm.trans
       (setThreadState_eqA σ1 (specPtr ct) x1 hkc1 .running hs_sched))))
   rw [WP.spec_ok]
-  refine ⟨σ2, ?_, J2, hNoSw2, ?_, ?_, ⟨{ x1 with tcbState := .running }, ?_, rfl⟩⟩
+  refine ⟨σ2, ?_, J2, hNoSw2, ?_, ?_, ⟨{ x1 with tcbState := .running }, ?_, rfl, fun y hy => ?_⟩⟩
   · -- the spec side
     have hget_ip : (L.mem s (Endp.regA ct (regIdxA .nextIP))).bv = xct.tcbArch.tcbContext.userRegs .nextIP :=
       (J.ep.at_tcb hct hkc).regs .nextIP
@@ -3533,6 +3534,10 @@ theorem vcpu_check_missing_stage3A
   · rw [hσ2eq]; exact hHS1.act
   · rw [hσ2eq]; exact hHS1.cur.trans (rfl)
   · rw [hkh2]; exact updKSc_same _ _ _
+  · rw [hkc] at hy
+    have hyx := KernelObject.tcb.inj (Option.some.inj hy)
+    subst hyx
+    exact hsc1
 
 /-! ## Section 3: `vcpu.unbind` on `JStage3TA` -/
 
