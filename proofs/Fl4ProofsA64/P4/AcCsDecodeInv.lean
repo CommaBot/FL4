@@ -62,7 +62,7 @@ theorem bindE_getCap {ε β : Type} {σ : State Z} {p : CslotPtr} {f : Cap → N
     ∃ c, capsOfState σ p = some c ∧ (Except.ok b, s') ∈ ((f c) σ).1 := by
   rcases bindE_mem h with ⟨a', s1, h1, h2⟩ | ⟨e', s1, h1, h2⟩
   · obtain ⟨c, s2, h3, e3⟩ := liftE_mem h1
-    obtain ⟨hc, rfl⟩ := getCap_mem h3
+    obtain ⟨hc, rfl⟩ := getCap_memC h3
     have e4 : (Except.ok a', s1) = (Except.ok c, s2) := e3
     simp at e4
     obtain ⟨rfl, rfl⟩ := e4
@@ -77,7 +77,7 @@ theorem bindE_ensureEmpty {β : Type} {σ : State Z} {slot : CslotPtr}
   · unfold ensureEmpty at h1
     rcases bindE_mem h1 with ⟨a2, s2, h3, h4⟩ | ⟨e2, s2, h3, h4⟩
     · obtain ⟨c, s3, h5, e5⟩ := liftE_mem h3
-      obtain ⟨hc, rfl⟩ := getCap_mem h5
+      obtain ⟨hc, rfl⟩ := getCap_memC h5
       have e6 : (Except.ok a2, s2) = (Except.ok c, s3) := e5
       simp at e6
       obtain ⟨rfl, rfl⟩ := e6

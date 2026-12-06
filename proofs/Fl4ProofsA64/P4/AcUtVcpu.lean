@@ -75,7 +75,7 @@ theorem vcpuInit1_step {σ : State Z} {v : ObjRef} {x : Unit × State Z} (hp : P
   have e1' := e1.symm
   subst e1'
   unfold setVcpu at h1
-  obtain ⟨old, hold, rfl⟩ := setObject_mem h1
+  obtain ⟨old, hold, rfl⟩ := setObject_memC h1
   have hch : ∀ q, (updHeap σ v (.archObj (.vcpu (fl4VcpuInit vc)))).kheap q ≠ σ.kheap q → q = v := by
     intro q hq
     by_contra hqv

@@ -75,7 +75,7 @@ theorem capInsert_step {σ : State Z} {newCap : Cap} {src dest : CslotPtr} {x : 
   dsimp only at hd
   unfold capInsert at h
   obtain ⟨⟨srcCap, s1⟩, hy1, h1⟩ := bind_mem h
-  obtain ⟨hsrc, e1⟩ := getCap_mem hy1
+  obtain ⟨hsrc, e1⟩ := getCap_memC hy1
   simp only at hsrc e1
   have e1' := e1.symm
   subst e1'
@@ -83,7 +83,7 @@ theorem capInsert_step {σ : State Z} {newCap : Cap} {src dest : CslotPtr} {x : 
   have e2 := pure_mem hy2
   subst e2
   obtain ⟨⟨oldCap, s3⟩, hy3, h3⟩ := bind_mem h2
-  obtain ⟨-, e3⟩ := getCap_mem hy3
+  obtain ⟨-, e3⟩ := getCap_memC hy3
   simp only at e3
   have e3' := e3.symm
   subst e3'

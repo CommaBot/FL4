@@ -107,6 +107,130 @@ theorem not_integrity_tcbPriority {aag : PASA L} {subjects : Set L} {activate : 
   subst h2
   exact hb e
 
+/-! ### Reply-stack links of scheduling contexts and Reply objects -/
+
+/-- What a chain of atomic steps does to the reply-stack links outside the subjects: a scheduling context's reply stack
+changes only if a subject may reply to its label or its label has `schedBind` over another label (`scReturn`,
+`scPushReply`); a Reply object's scheduling context changes only to `none` or to a subject-owned context
+(`replyLink`, `replyScUnlink`, `replyDrop`). -/
+def LinkStep (aag : PASA L) (subjects : Set L) (l : L) (ko ko' : Option KernelObject) : Prop :=
+  (∀ sc n, ko = some (.schedContext sc n) → ∃ sc' n', ko' = some (.schedContext sc' n') ∧
+    (sc'.scReplies ≠ sc.scReplies → (∃ s ∈ subjects, (s, .reply, l) ∈ aag.policy) ∨
+      ∃ y, y ≠ l ∧ (l, .schedBind, y) ∈ aag.policy)) ∧
+  (∀ r, ko = some (.reply r) → ∃ r', ko' = some (.reply r') ∧
+    (r'.replySc ≠ r.replySc → r'.replySc = none ∨ ∃ sc, r'.replySc = some sc ∧ aag.objAbs sc ∈ subjects))
+
+theorem LinkStep.refl (aag : PASA L) (subjects : Set L) (l : L) (ko : Option KernelObject) :
+    LinkStep aag subjects l ko ko :=
+  ⟨fun sc n h => ⟨sc, n, h, fun e => absurd rfl e⟩, fun r h => ⟨r, h, fun e => absurd rfl e⟩⟩
+
+theorem LinkStep.trans {aag : PASA L} {subjects : Set L} {l : L} {a b c : Option KernelObject}
+    (h1 : LinkStep aag subjects l a b) (h2 : LinkStep aag subjects l b c) : LinkStep aag subjects l a c := by
+  refine ⟨fun sc n h => ?_, fun r h => ?_⟩
+  · obtain ⟨s1, n1, e1, d1⟩ := h1.1 sc n h
+    obtain ⟨s2, n2, e2, d2⟩ := h2.1 s1 n1 e1
+    refine ⟨s2, n2, e2, fun hne => ?_⟩
+    by_cases hb : s1.scReplies = sc.scReplies
+    · exact d2 fun e => hne (e.trans hb)
+    · exact d1 hb
+  · obtain ⟨r1, e1, d1⟩ := h1.2 r h
+    obtain ⟨r2, e2, d2⟩ := h2.2 r1 e1
+    refine ⟨r2, e2, fun hne => ?_⟩
+    by_cases hb : r2.replySc = r1.replySc
+    · rw [hb]; exact d1 fun e => hne (hb.trans e)
+    · exact d2 hb
+
+theorem atomic_linkStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l : L} {ko ko' : Option KernelObject}
+    (h : IntegrityAtomic aag activate subjects l ko ko') (hl : l ∉ subjects) : LinkStep aag subjects l ko ko' := by
+  have vac : ∀ {k : KernelObject}, (∀ sc n, k ≠ .schedContext sc n) → (∀ r, k ≠ .reply r) →
+      ∀ k', LinkStep aag subjects l (some k) k' := fun hk hk' _ =>
+    ⟨fun sc n h => absurd (Option.some.inj h) (hk sc n), fun r h => absurd (Option.some.inj h) (hk' r)⟩
+  have scSame : ∀ {sc : SchedContext} {n : Nat} {sc' : SchedContext}, sc'.scReplies = sc.scReplies →
+      LinkStep aag subjects l (some (.schedContext sc n)) (some (.schedContext sc' n)) := fun hs =>
+    ⟨fun sc0 n0 h => by
+      simp only [Option.some.injEq, KernelObject.schedContext.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact ⟨_, _, rfl, fun e => absurd hs e⟩, fun r h => by simp at h⟩
+  cases h with
+  | lrefl _ _ hs => exact absurd hs hl
+  | scCharge sc n _ _ _ _ => exact scSame rfl
+  | scLink sc n _ _ _ _ => exact scSame rfl
+  | scNtfnDonate sc n _ _ _ _ _ _ => exact scSame rfl
+  | scReturn sc n t rs y hr =>
+    exact ⟨fun sc0 n0 h => by
+      simp only [Option.some.injEq, KernelObject.schedContext.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact ⟨_, _, rfl, fun _ => Or.inl hr⟩, fun r h => by simp at h⟩
+  | scPushReply sc n t r tl hr hs hro hto =>
+    refine ⟨fun sc0 n0 h => ?_, fun r0 h => by simp at h⟩
+    simp only [Option.some.injEq, KernelObject.schedContext.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    refine ⟨_, _, rfl, fun _ => ?_⟩
+    by_cases htl : tl = l
+    · subst htl; exact Or.inl hr
+    · exact Or.inr ⟨tl, htl, hs⟩
+  | replyLink r t sc' ep s hs h1 h2 h3 h4 =>
+    refine ⟨fun sc n h => by simp at h, fun r0 h => ?_⟩
+    simp only [Option.some.injEq, KernelObject.reply.injEq] at h
+    subst h
+    refine ⟨_, rfl, fun hne => ?_⟩
+    rcases h4 with h4 | ⟨sc, h4, h5⟩
+    · exact absurd h4 hne
+    · exact Or.inr ⟨sc, h4, h5⟩
+  | replyUnlinkRecv r _ _ _ _ _ =>
+    exact ⟨fun sc n h => by simp at h, fun r0 h => by
+      simp only [Option.some.injEq, KernelObject.reply.injEq] at h
+      subst h; exact ⟨_, rfl, fun e => absurd rfl e⟩⟩
+  | replyScUnlink r sc _ _ =>
+    exact ⟨fun sc n h => by simp at h, fun r0 h => by
+      simp only [Option.some.injEq, KernelObject.reply.injEq] at h
+      subst h; exact ⟨_, rfl, fun _ => Or.inl rfl⟩⟩
+  | replyDrop r t _ _ =>
+    exact ⟨fun sc n h => by simp at h, fun r0 h => by
+      simp only [Option.some.injEq, KernelObject.reply.injEq] at h
+      subst h; exact ⟨_, rfl, fun _ => Or.inl rfl⟩⟩
+  | _ => exact vac (by simp) (by simp) _
+
+theorem linkStep_closure {aag : PASA L} {activate : Prop} {subjects : Set L} {l : L} {ko ko' : Option KernelObject}
+    (h : IntegrityObj (IntegrityAtomic aag activate subjects l) ko ko') (hl : l ∉ subjects) :
+    LinkStep aag subjects l ko ko' := by
+  induction h with
+  | refl => exact LinkStep.refl _ _ _ _
+  | tail _ step ih => exact ih.trans (atomic_linkStep step hl)
+
+/-- **Negative example 3 (general)**: the reply stack of a scheduling context whose label is not a subject cannot be
+changed by an unauthorised `scPushReply` / `scReturn`: no subject may reply to its label and it has no `schedBind`
+edge to another label. -/
+theorem not_integrity_scReplies {aag : PASA L} {subjects : Set L} {activate : Prop} {σ σ' : State Z}
+    {p : ObjRef} {sc sc' : SchedContext} {n n' : Nat}
+    (hl : aag.objAbs p ∉ subjects) (h0 : σ.kheap p = some (.schedContext sc n))
+    (h1 : σ'.kheap p = some (.schedContext sc' n')) (hb : sc'.scReplies ≠ sc.scReplies)
+    (hr : ¬ ∃ s ∈ subjects, (s, .reply, aag.objAbs p) ∈ aag.policy)
+    (hs : ¬ ∃ y, y ≠ aag.objAbs p ∧ (aag.objAbs p, .schedBind, y) ∈ aag.policy) :
+    ¬ IntegritySubjects aag subjects activate σ σ' := by
+  intro h
+  obtain ⟨sc2, n2, h2, e⟩ := (linkStep_closure (h.obj p) hl).1 sc n h0
+  rw [h1] at h2
+  simp only [Option.some.injEq, KernelObject.schedContext.injEq] at h2
+  obtain ⟨rfl, rfl⟩ := h2
+  exact (e hb).elim hr hs
+
+/-- **Negative example 4 (general)**: a Reply object whose label is not a subject cannot be linked to a context the
+subjects do not own. -/
+theorem not_integrity_replySc {aag : PASA L} {subjects : Set L} {activate : Prop} {σ σ' : State Z}
+    {p : ObjRef} {r r' : Reply} (hl : aag.objAbs p ∉ subjects) (h0 : σ.kheap p = some (.reply r))
+    (h1 : σ'.kheap p = some (.reply r')) (hb : r'.replySc ≠ r.replySc) (hn : r'.replySc ≠ none)
+    (hs : ∀ sc, r'.replySc = some sc → aag.objAbs sc ∉ subjects) :
+    ¬ IntegritySubjects aag subjects activate σ σ' := by
+  intro h
+  obtain ⟨r2, h2, e⟩ := (linkStep_closure (h.obj p) hl).2 r h0
+  rw [h1] at h2
+  simp only [Option.some.injEq, KernelObject.reply.injEq] at h2
+  subst h2
+  rcases e hb with e | ⟨sc, e, e'⟩
+  · exact hn e
+  · exact hs sc e e'
+
 /-! ### A concrete instance -/
 
 /-- Labels `Nat`: object 1 (the TCB) and 2 (the scheduling context) belong to label 1, everything else to label 0,
@@ -120,10 +244,12 @@ def aag0 : PASA Nat where
   mayActivate := False
   mayEditReadyQueues := False
   maySendIrqs := False
+  mayFireTimers := False
+  mayChangeDomains := False
   domainAbs _ := ∅
 
 theorem aag0_policyWf : aag0.PolicyWf := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro a' h; exact h
   · intro a; rfl
   · intro s r ep h1 h2 ; exact ⟨h1.trans h2.symm, h2.trans h1.symm⟩
@@ -133,6 +259,9 @@ theorem aag0_policyWf : aag0.PolicyWf := by
   · intro s r h; exact h.symm
   · intro l1 l2 l3 h1 h2; exact h1.trans h2
   · intro s r ep h1 h2 _; exact ⟨h1.trans h2.symm, h2.trans h1.symm⟩
+  · intro t ntfn sc h1 h2; exact h2.symm.trans h1.symm
+  · intro h; exact absurd h id
+  · intro h; exact absurd h id
 
 def tcb1 : Tcb := defaultTcb 0
 
@@ -173,6 +302,19 @@ theorem σ3_not_integrity : ¬ Integrity aag0 σ1 σ3 := by
   refine not_integrity_scBudget (p := 2) (sc := sc2) (sc' := sc2') (n := 7) (n' := 7)
     aag0_not_subject_2 (by simp [σ1]) (by simp [σ3, Function.update]) ?_
   simp [sc2']
+
+/-- `σ1` with an unauthorised `scPushReply` on the bystander context: bound to the TCB at 1, reply 3 pushed. -/
+def sc2p : SchedContext := { sc2 with scTcb := some 1, scReplies := [3] }
+
+noncomputable def σ4 : State Unit :=
+  { σ1 with kheap := Function.update σ1.kheap 2 (some (.schedContext sc2p 7)) }
+
+/-- **Concrete negative example 3**: an unauthorised `scPushReply` on a bystander context is rejected. -/
+theorem σ4_not_integrity : ¬ Integrity aag0 σ1 σ4 := by
+  refine not_integrity_scReplies (p := 2) (sc := sc2) (sc' := sc2p) (n := 7) (n' := 7) aag0_not_subject_2 (by simp [σ1])
+    (by simp [σ4, Function.update]) (by simp [sc2p, sc2, defaultSchedContext]) ?_ ?_
+  · rintro ⟨s, hs, h⟩; simp [aag0] at hs h; omega
+  · rintro ⟨y, hy, h⟩; simp [aag0] at hy h; omega
 
 /-- The relation is not empty: the unchanged state is related to itself. -/
 theorem σ1_integrity : Integrity aag0 σ1 σ1 := Integrity.refl _ _

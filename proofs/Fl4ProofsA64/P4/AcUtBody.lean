@@ -47,7 +47,7 @@ theorem untypedBody_step {bitsApi : ApiObjectType → Nat → Nat} {σ : State Z
   dsimp only at hs
   unfold untypedBody at h
   obtain ⟨⟨c1, s1⟩, hy1, h1⟩ := bind_mem h
-  obtain ⟨hc1, e1⟩ := getCap_mem hy1
+  obtain ⟨hc1, e1⟩ := getCap_memC hy1
   simp only at hc1 e1
   have e1' := e1.symm
   subst e1'
