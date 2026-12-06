@@ -81,7 +81,7 @@ local notation "wa" => core.num.U64.wrapping_add
 set_option maxRecDepth 100000
 
 /-- A device creation's new cap is no `HighVSpace` (its type is not 14). -/
-theorem utNewCap_notHighA {n : Nat} (hn : n < 15) (h14 : n ≠ 14) {b u : U64} {d : Bool} {t m a : U64} :
+theorem utNewCap_notHighA {n : Nat} (hn : n < 15) (h14 : n ≠ 14) {b u : U64} {d : Bool} {t a : U64} {m : Bool} :
     newCapA n b u d ≠ .HighVSpace t m a := by
   intro h
   interval_cases n <;> first | exact h14 rfl | (simp [newCapA] at h)
