@@ -702,7 +702,7 @@ theorem s2_map_pt_jA {ar : machine.Arch A}
     (by rw [hco]; exact ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ h => by cases h⟩)
     ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h),
       fun _ _ _ h => (by cases h), trivial⟩
-    (fun _ _ _ _ e => by cases e; exact Or.inr (Or.inl ⟨UP.nt, fun h => hS2 (Or.inl h)⟩))
+    (fun _ _ _ _ e => by cases e; exact Or.inr ⟨UP.nt, fun h => hS2 (Or.inl h)⟩)
   have hmem2 := unm_mem_keep_pt E.sq.curT (fun t ht => by have := (E.sq.tcbs t ht).fits; simp only [Nat.reducePow] at this; exact this)
     (by rw [stA_eq]; exact field_aligned (E.sq.tcbs _ E.sq.curT) (by simp) (by simp)) UP hw2
   obtain ⟨tp, hkp, htp, hep⟩ := UP.spec
@@ -1123,7 +1123,7 @@ theorem hi_map_pt_jA
     (by rw [hco]; exact ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ h => by cases h⟩)
     ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h),
       fun _ _ _ h => (by cases h), trivial⟩
-    (fun _ _ _ _ e => by cases e; exact Or.inr (Or.inl ⟨UP.nt, fun h => hS2 (Or.inl h)⟩))
+    (fun _ _ _ _ e => by cases e; exact Or.inr ⟨UP.nt, fun h => hS2 (Or.inl h)⟩)
   have hmem2 := unm_mem_keep_pt E.sq.curT (fun t ht => by have := (E.sq.tcbs t ht).fits; simp only [Nat.reducePow] at this; exact this)
     (by rw [stA_eq]; exact field_aligned (E.sq.tcbs _ E.sq.curT) (by simp) (by simp)) UP hw2
   obtain ⟨tp, hkp, htp, hep⟩ := UP.spec
