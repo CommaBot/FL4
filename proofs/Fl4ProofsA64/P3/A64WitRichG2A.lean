@@ -513,6 +513,53 @@ theorem rich_deadExt (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) 
           rw [rcap_old P h1 (fun i2 hi2 e2 => by rw [rs_val (by norm_num)] at e2; omega), hc1]
         exact hd (rs 1) (Or.inl h1) (Or.inl hc)
 
+theorem rich_userFr (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
+    UserFrSpecA bst (richH kb ib nc) (richOS kb ib nc) SR (richSUA kb ib nc now mt sl uw) := by
+  intro y hy p size rights mapped ept asid va hc
+  rcases rcap_cases P hy with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
+  · obtain ⟨b, pg, hb, hk, h1, h2⟩ := hW.userFr y hw p size rights mapped ept asid va (e.symm.trans hc)
+    refine ⟨b, pg, richH_of_w1 P hb, ?_, h1, h2⟩
+    have nn := w1H_not_new P hb
+    have hne : ∀ X, (X = TVn ∨ X = VRn ∨ X = VBn ∨ X = FRn ∨ X = S2n ∨ X = HWn ∨ X = T2n ∨ X = UPn) →
+        b.val ≠ X := by
+      intro X hX e'
+      unfold newH at nn
+      rcases hX with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [e'] at nn
+    have hk' : w1KA kb ib nc now mt sl (specPtr b) = some (.archObj (.dataPage false pg)) := hk
+    have nTV : specPtr b ≠ specPtr (bwv TVn) := fun h => hne TVn (Or.inl rfl) (by rw [← vTV]; exact congrArg _ (specPtr_inj h))
+    have nVR : specPtr b ≠ specPtr (bwv VRn) := fun h => hne VRn (by simp) (by rw [← vVR]; exact congrArg _ (specPtr_inj h))
+    have nVB : specPtr b ≠ specPtr (bwv VBn) := fun h => hne VBn (by simp) (by rw [← vVB]; exact congrArg _ (specPtr_inj h))
+    have nFR : specPtr b ≠ specPtr (bwv FRn) := fun h => hne FRn (by simp) (by rw [← vFR]; exact congrArg _ (specPtr_inj h))
+    have nRT : specPtr b ≠ specPtr (bwv RTb) := fun h => by
+      rw [h] at hk'; simp [w1KA, fl4Ptr_specPtr, vRT, vRR] at hk'
+    have nRR : specPtr b ≠ specPtr (bwv RRb) := fun h => by
+      rw [h] at hk'; simp [w1KA, fl4Ptr_specPtr, vRR] at hk'
+    show richKA kb ib nc now mt sl (specPtr b) = _
+    rw [richK_old nTV nVR nVB nRT nRR nFR]
+    have nPL : b.val ≠ PLn := fun h => by
+      have : b = bwv PLb := UScalar.eq_of_val_eq (h.trans vPL.symm)
+      rw [this] at hk'; simp [w1KA, fl4Ptr_specPtr, vPL, vRR, vRT, vSC] at hk'
+    unfold w1vKA
+    rw [fl4Ptr_specPtr, if_neg (hne S2n (by simp)), if_neg (hne HWn (by simp)), if_neg (hne T2n (by simp)),
+      if_neg (hne UPn (by simp)), if_neg nPL]
+    exact hk'
+  · rw [e] at hc
+    have h4 : k = 4 := by interval_cases k <;> simp [newC] at hc <;> rfl
+    subst h4
+    simp [newC] at hc
+    obtain ⟨rfl, rfl, -, rfl, -⟩ := hc
+    refine ⟨bwv FRn, .armLargePage, ?_, richK_fr, le_rfl, le_rfl⟩
+    rw [richH_eq]
+    have hn : newH (bwv FRn) = some (.other 21) := by
+      have f1 := vFR; have f2 := vTV; have f3 := vVR; have f4 := vVB
+      unfold newH
+      rw [if_neg (fun h => by omega), if_neg (fun h => by rcases h with h | h <;> omega), if_pos vFR]
+    rw [hn]
+    rfl
+  · rw [e] at hc; interval_cases k <;> simp [vcC] at hc
+  · rw [e] at hc; simp [devC] at hc
+  · rw [e] at hc; cases hc
+
 end g2
 
 end
