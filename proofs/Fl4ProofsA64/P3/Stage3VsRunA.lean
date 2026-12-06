@@ -10,11 +10,8 @@ per VSpace arm group:
 * `JSyscallA.frameMapS1_recA`, `JSyscallA.frameMapHi_runA`: `ARMPageMap` into a Stage-1 root / the high window.
 * `JSyscallA.asidAssign_runA`: `ARMASIDPoolAssign`.
 
-Open cases, as hypotheses: `ptr ∉ Z.S1` (`UnmPtA.nt`, the table map), Stage-2 tables (`ptr ∉ Z.T2`). (A device frame's
+Open case, as a hypothesis: Stage-2 tables (`ptr ∉ Z.T2`). (`UnmPtA.nt`, `ptr ∉ Z.S1`, is `VsUniqA.out`.) (A device frame's
 kernel-window bound, formerly the premise `hdev`, is `DevWinCapA` since Stage 6 `bk`.)
-
-**`ptr ∉ Z.S1` is strong**: `Retype` puts every new page table into `Z.S1` (`utS1NewA`, type 11) and the unmap arms
-keep it there, so `ptMapS1_recA` covers no table made by `Retype`.
 
 Named premises: [J] `JSyscallA`, `hcan` (high-window mapped tables). New module.
 -/
@@ -173,7 +170,7 @@ theorem JSyscallA.ptMapS1_recA (hlab : info.label = fl4_abi.label.ARMPageTableMa
     (hS1 : ∀ p l mp' asid va, capA st s x0 ≠ .Ept p l mp' asid va)
     (hHi : ∀ p mp' asid, capA st s x0 ≠ .HighVSpace p mp' asid)
     -- open (module docstring): every retyped table is already in `Z.S1`; Stage-2 tables
-    (hnt : ptr ∉ Z.S1) (hT2 : ptr ∉ Z.T2) {s' : S} {a' : A}
+    (hT2 : ptr ∉ Z.T2) {s' : S} {a' : A}
     (hdec : syscall.decode_invocation st ar s a info.label (msgLenA info buf) slot (capA st s slot) bB bC bD false
       buf extra = ok (core.result.Result.Ok (), s', a')) :
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
@@ -210,7 +207,7 @@ theorem JSyscallA.ptMapS1_recA (hlab : info.label = fl4_abi.label.ARMPageTableMa
     · exact hT2 h
     · exact (J.ptOffRootsA hH r (Or.inl hr)).1 h
     · exact (J.ptOffRootsA hH r (Or.inl hr)).2 h
-  exact J.ptMapS1_runA hA hM hPl hfm Q hlab (hcap := hcap) (UP := J.unmPtA Q.hOS hcap hnt) (hS2 := hS2)
+  exact J.ptMapS1_runA hA hM hPl hfm Q hlab (hcap := hcap) (UP := J.unmPtA Q.hOS hcap) (hS2 := hS2)
     (hY := fun h => (J.ptOffRootsA hH ptr (Or.inr h)).1 rfl) (hx0 := hx0) (hS1 := hS1) (hHi := hHi) (hdec := hdec)
 
 /-- **`ARMPageMap` into a Stage-1 root** (module docstring). -/
