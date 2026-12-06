@@ -13,6 +13,8 @@ open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Wit
 open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3 Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif
+  Fl4ProofsA64.P3.Sched Fl4ProofsA64.P3.Vcpu
+  Fl4ProofsA64.P3.Sched Fl4ProofsA64.P3.Vcpu
 
 section
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type}

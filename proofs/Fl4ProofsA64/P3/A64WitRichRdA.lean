@@ -113,6 +113,68 @@ theorem capR_split (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ richOS kb ib nc
       rw [this, vTV]; omega
     exact Or.inr (Or.inr (Or.inr ⟨i.val, hi, hv, capR_tv h128 hi hv⟩))
 
+/-! ## The bound / run links -/
+
+theorem wal {t : U64} {k : Nat} {y : U64} (hy : y.val = k) (ht : t.val + k < 2 ^ 64) : (wa t y).val = t.val + k :=
+  wa_lit hy ht
+
+/-- The root TCB's `+3664` word names `vb`. -/
+theorem rich_rt_bind (hnc : nc ≤ 128) : bL.mem SR (wa (bwv RTb) 3664#u64) = bwv VBn := by
+  have h := wal (t := bwv RTb) (y := 3664#u64) (k := 3664) rfl (by rw [vRT']; norm_num)
+  rw [richMem]; exact richFM_rt hnc (by rw [h, vRT'])
+
+/-- The root TCB's `RUN_VCPU` word is `0`. -/
+theorem rich_rt_run (P : BootLay1 kb ib nc) : bL.mem SR (runVcpuA (bwv RTb)) = 0#u64 := by
+  have h : (runVcpuA (bwv RTb)).val = RTb + 3672 := by
+    unfold runVcpuA; rw [wal (y := 3672#u64) (k := 3672) rfl (by rw [vRT']; norm_num), vRT']
+  have h128 : nc ≤ 128 := P.w0.nc128
+  have hk := P.kbR
+  rw [richMem, richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+  unfold w1vFM
+  rw [if_neg (by omega)]
+  unfold w1vM
+  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+  rw [w1M_root (o := 409600 + 3672) P (by norm_num) (by rw [h]; norm_num)]
+  simp [rootW, rtW]
+
+/-- `tv`'s `RUN_VCPU` word names `vr`. -/
+theorem rich_tv_run (hnc : nc ≤ 128) : bL.mem SR (runVcpuA (bwv TVn)) = bwv VRn := by
+  have h : (runVcpuA (bwv TVn)).val = TVn + 3672 := by
+    unfold runVcpuA; rw [wal (y := 3672#u64) (k := 3672) rfl (by rw [vTV]; norm_num), vTV]
+  rw [richMem, richFM_tv (o := 3672) hnc (by norm_num) h]
+  unfold tvW; simp
+
+/-- `tv` has no bound VCPU. -/
+theorem rich_tv_bind (hnc : nc ≤ 128) : bL.mem SR (wa (bwv TVn) 3664#u64) = 0#u64 := by
+  have h : (wa (bwv TVn) 3664#u64).val = TVn + 3664 := by
+    rw [wal (y := 3664#u64) (k := 3664) rfl (by rw [vTV]; norm_num), vTV]
+  rw [richMem, richFM_tv (o := 3664) hnc (by norm_num) h]
+  unfold tvW; simp
+
+/-- `tv` is `TS_RUNNING_VM`. -/
+theorem rich_tv_state (hnc : nc ≤ 128) : bL.mem SR (stA (bwv TVn)) = sched.TS_RUNNING_VM := by
+  rw [stA_eq_wa]
+  have h : (wa (bwv TVn) 3328#u64).val = TVn + 3328 := by
+    rw [wal (y := 3328#u64) (k := 3328) rfl (by rw [vTV]; norm_num), vTV]
+  rw [richMem, richFM_tv (o := 3328) hnc (by norm_num) h]
+  unfold tvW; simp; rfl
+
+/-- `vr`'s run caller is `tv`; its `TCB` word is `0`. -/
+theorem rich_vr_caller (hnc : nc ≤ 128) : bL.mem SR (wa (bwv VRn) 24#u64) = bwv TVn := by
+  have h : (wa (bwv VRn) 24#u64).val = VRn + 24 := by
+    rw [wal (y := 24#u64) (k := 24) rfl (by rw [vVR]; norm_num), vVR]
+  rw [richMem, richFM_vr (o := 24) hnc (by norm_num) h]
+  unfold vrW; simp
+
+theorem rich_vr_tcb (hnc : nc ≤ 128) : bL.mem SR (bwv VRn) = 0#u64 := by
+  rw [richMem, richFM_vr (o := 0) hnc (by norm_num) (by rw [vVR]; rfl)]
+  unfold vrW; simp
+
+/-- `vb`'s `TCB` word is the root TCB. -/
+theorem rich_vb_tcb (hnc : nc ≤ 128) : bL.mem SR (bwv VBn) = bwv RTb := by
+  rw [richMem, richFM_vb (o := 0) hnc (by norm_num) (by rw [vVB]; rfl)]
+  unfold vbW; simp
+
 end rd
 
 end
