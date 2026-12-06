@@ -281,8 +281,8 @@ theorem rich_highFootprint : Gran ({bwv HWn} : Set U64) (fun _ => 13) ⊆ richPt
   rw [Set.mem_singleton_iff] at hp
   subst hp
   rcases hq with rfl | ⟨-, rfl⟩
-  · exact Or.inr (Or.inr (Or.inl (Or.inr (Or.inl rfl))))
-  · rw [waHW]; exact Or.inr (Or.inr (Or.inl (Or.inr (Or.inr (Or.inl rfl)))))
+  · simp [richPt]
+  · rw [waHW]; simp [richPt]
 
 /-- `S1aHiK` at `w1r` (the kernel table and the window header have no table descriptors). -/
 theorem rich_hiK (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) (KLv : U64 → Nat) :
