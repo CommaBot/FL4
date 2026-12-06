@@ -144,7 +144,10 @@ theorem SubQA.ofInsert {Dm Pc} {σ σ2 : Fl4SpecA64.State Unit} {a asc : Fl4Spec
     (hmf : maxFreeIndexUpdate asc = asc) (hsa : specCapAtA σ ss = some asc)
     (hD : Dm sd) (hP : Pc a) : SubQA Dm Pc σ σ2 := by
   obtain ⟨W, ms, hc, ho, hod, hcap⟩ := capInsert_specQA hgs hgd hm HS hks hkd
-  refine ⟨HS, W, ms, hc, ho, fun p h => (hod p h).imp_right fun e => e ▸ hD, fun sl c h => ?_⟩
+  refine ⟨HS, W, ms, hc, ho, fun p h => by
+      rcases hod p h with e | e
+      · exact Or.inl e
+      · rw [e]; exact Or.inr hD, fun sl c h => ?_⟩
   rcases hcap sl c h with e | ⟨e1, e2⟩ | ⟨e1, e2⟩
   · exact Or.inl e
   · exact Or.inr ⟨e1 ▸ hD, e2 ▸ hP⟩
