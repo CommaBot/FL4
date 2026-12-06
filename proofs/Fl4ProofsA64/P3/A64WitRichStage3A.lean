@@ -117,7 +117,7 @@ theorem rich_stage3_base (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl
       (fun _ => []) (w1SchedScCoreA IB) 1 (fun _ _ _ _ _ _ => True) (fun _ _ _ _ _ _ => True)
       (richS KB IB 1 r now mt sl uw) () (richSUA KB IB 1 now mt sl uw) (richMA IB 1) :=
     { sys := ⟨⟨richH_ok P, ⟨⟨_, _, rich_sqi P⟩, rich_bound P, rich_xinv P, rich_sgok P, rich_scsok P⟩, rich_osOK P,
-          rich_userOK P, rich_vsTy P, by
+          rich_userOK P, rich_vsTy (kb := KB) (ib := IB) (nc := 1) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P, by
             change (KB : U64).val + 788736 ≤ 2 ^ 64
             rw [kbv]; norm_num⟩, rich_sysL P⟩
       tcbs := rfl
@@ -126,7 +126,8 @@ theorem rich_stage3_base (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl
       ko := rich_ko P
       ptH := fun p hp => rich_ptH P p (hp.imp id (fun h => rich_s1 h))
       setsInH := rich_setsInH P
-      finCov := rich_finCov (kb := KB) (ib := IB) (nc := 1) (now := now) (mt := mt) (sl := sl) layA layK P
+      finCov := ⟨fun q r' cs hk wf => (rich_finCov (kb := KB) (ib := IB) (nc := 1) (now := now) (mt := mt) (sl := sl) layA layK P).cnode q r' cs hk wf,
+        fun q x hk => (rich_finCov (kb := KB) (ib := IB) (nc := 1) (now := now) (mt := mt) (sl := sl) layA layK P).tcb q x hk⟩
       thPos := fun p z h => rich_thPos h
       heapWin := rich_heapWin P canon1.1 canon1.2.1 canon1.2.2
       coresAll := rich_coresAll P (le_of_eq h1) }
@@ -220,7 +221,7 @@ theorem rich_jStage3EntryA (ar : machine.Arch Unit) (n : U64) (h1 : Fl4SpecA64.f
   · have hq' := ktv hq
     obtain ⟨-, h1, h2⟩ := hb
     omega
-  ·     rcases rcap_cases P hy with ⟨hx, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e | e
+  · rcases rcap_cases P hy with ⟨hx, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e | e
     · rw [e] at h; exact (w1_noDevFrA lay1 hx h).elim
     · rw [e] at h
       rcases newC_cap_cases hk rfl with e' | e' | e' | e' | e' <;> rw [e'] at h <;> cases h
