@@ -43,7 +43,9 @@ theorem s_node {c o : U64} (hc : c.val < 128) (ho : o.val < 4288) :
   rw [e]
   apply s_mem_ks
   have hk : (LawfulStore.ksb (st := bst) S1).val = KBn := kbv
-  rw [nodeAt_valA, hk]
+  have hf : (LawfulStore.ksb (st := bst) S1).val + ksSizeA ≤ 2 ^ 64 := by
+    rw [hk]; unfold ksSizeA; norm_num
+  rw [nodeAt_valSc hf hc ho, hk]
   omega
 
 /-- The current core's node word. -/
@@ -58,7 +60,8 @@ theorem rich_ipiZero (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4Spe
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) : Sched.SilentScheduleIpiA (st := bst) SR := by
   getJ1
   obtain ⟨a, b⟩ := J1.ipiZero
-  exact ⟨by rw [s_nodeA (by decide)]; exact a, by rw [s_nodeA (by decide)]; exact b⟩
+  exact ⟨by rw [s_nodeA (by simp [layout.node.IPI_PENDING])]; exact a,
+    by rw [s_nodeA (by simp [layout.node.IPI_PENDING_HI])]; exact b⟩
 
 theorem rich_idleAll (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
@@ -67,8 +70,8 @@ theorem rich_idleAll (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4Spe
   have hc : ∀ c ∈ (richZA KB IB 1).Cs, c.val < 128 := fun c hc => by
     have : c.val < 1 := hc
     omega
-  exact ⟨fun c h => by rw [s_node (hc c h) (by decide)]; exact J1.idleAll.tcb c h,
-    fun c h => by rw [s_node (hc c h) (by decide)]; exact J1.idleAll.sc c h, J1.idleAll.spec⟩
+  exact ⟨fun c h => by rw [s_node (hc c h) (by simp [layout.node.IDLE_THREAD])]; exact J1.idleAll.tcb c h,
+    fun c h => by rw [s_node (hc c h) (by simp [layout.node.IDLE_SC])]; exact J1.idleAll.sc c h, J1.idleAll.spec⟩
 
 theorem rich_domOK (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) : Sched.NdOKA (st := bst) SR σR := by
@@ -76,9 +79,9 @@ theorem rich_domOK (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA
   refine J1.domOK.keep (DomKeepA.ofKey rfl) ⟨rfl, rfl, fun b _ lo hi => ?_⟩ ?_ ?_ ?_
   · have hk : (LawfulStore.ksb (st := bst) S1).val = KBn := kbv
     exact s_mem_ks (by omega)
-  · show KB.val + ksSizeA ≤ 2 ^ 64
+  · show (KB : U64).val + ksSizeA ≤ 2 ^ 64
     rw [kbv]; unfold ksSizeA; norm_num
-  · show KB.val % 8 = 0
+  · show (KB : U64).val % 8 = 0
     rw [kbv]; norm_num
   · show (0#u64 : U64).val < 128
     decide
