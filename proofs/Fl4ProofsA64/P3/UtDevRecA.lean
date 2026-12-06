@@ -15,7 +15,15 @@ import Fl4ProofsA64.P3.UtDevSpecA
 import Fl4ProofsA64.P3.UtDevCreateA
 import Fl4ProofsA64.P3.UtDevGrowA
 import Fl4ProofsA64.P3.UtDevAsmA
-import Fl4ProofsA64.P3.UtRtRecTopA
+import Fl4ProofsA64.P3.UtRtExA
+import Fl4ProofsA64.P3.UtApSchedA
+import Fl4ProofsA64.P3.UtApSpec2A
+import Fl4ProofsA64.P3.UtFullJ5A
+import Fl4ProofsA64.P3.UtFullJ7A
+import Fl4ProofsA64.P3.UtRtArchA
+import Fl4ProofsA64.P3.UtRtDecSiteA
+import Fl4ProofsA64.P3.UtRtSiteA
+import Fl4ProofsA64.P3.UtRtPostA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -61,6 +69,29 @@ theorem utNewCap_frameDevA {n : Nat} (h : n = 7 ∨ n = 9 ∨ n = 10) (base us :
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+
+/-- The destination slots of a decode's window: CNode slots of a nonzero radix, one per window index
+(`utCtx_dstLenA` of `P3/UtRtRecTopA`, which this module does not import). -/
+theorem utDevCtx_dstLenA {sd : S} {σ0 : State Unit} {sl : CslotPtr} {p sb fi : U64} {dev : Bool} {th : TypedHeapA}
+    {nt us dest off win fiv : U64} {t : ApiObjectType} {rd : Nat} {reset : Bool}
+    (X : UtCtxA st th sd σ0 sl p sb fi dev nt us dest off win t rd reset fiv) :
+    (∀ d ∈ windowSlotsA dest rd off.val win.val,
+      ∃ q, d.1 = specPtr q ∧ th q = some (.cnode d.2.length) ∧ d.2.length ≠ 0) ∧
+    (∀ j < win.val, ∃ d ∈ windowSlotsA dest rd off.val win.val, djA dest off j = cslotAddrA d) := by
+  refine ⟨fun d hd => ?_, fun j hj => ?_⟩
+  · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hd
+    obtain ⟨-, q, e, hq⟩ := utCtx_dstA X j hj
+    refine ⟨q, e, hq, ?_⟩
+    have hw : j < win.val := by rwa [utWindow_lengthA] at hj
+    have hr : rd < 64 := X.cnode.2.1
+    have es : (windowSlotsA dest rd off.val win.val)[j]'hj = (specPtr dest, natToCref rd (off.val + j)) := by
+      simp [windowSlotsA]
+    rw [es]
+    show (natToCref rd (off.val + j)).length ≠ 0
+    rw [natToCref_length_utA rd _ (by omega)]
+    exact X.cnode.2.2.1
+  · have h : j < (windowSlotsA dest rd off.val win.val).length := by rwa [utWindow_lengthA]
+    exact ⟨_, List.getElem_mem h, (utCtx_dstA X j h).1.symm⟩
 
 /-- **The creation window lies in the source's free part** (`utEnd_bjA`'s sibling, from the window arithmetic). -/
 theorem utDev_regA {p sb fi aligned nt us win : U64} (hpf : aligned.val + win.val * 2 ^ (zA nt.val us).val ≤ 2 ^ 64)
