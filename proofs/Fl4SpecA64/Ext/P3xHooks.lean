@@ -19,6 +19,8 @@ import Fl4SpecA64.Ext.GuestTrap
 
 namespace Fl4SpecA64
 
+open scoped P3xLaws
+
 open Fl4Spec
 
 noncomputable section

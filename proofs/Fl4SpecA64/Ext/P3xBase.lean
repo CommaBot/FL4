@@ -66,8 +66,11 @@ structure NoExtObjects {Z : Type} (σ : State Z) : Prop where
   noRunningVM : ∀ t tcb, σ.kheap t = some (.tcb tcb) → tcb.tcbState ≠ .ext .runningVM
   noCurVcpu : σ.archState.armCurrentVcpu = none
 
-/-- The `NonDet` monad satisfies the monad laws (so `ExceptT` over it does). -/
-instance ndLawfulMonad {σ : Type} : LawfulMonad (NonDet σ) :=
+namespace P3xLaws
+
+/-- The `NonDet` monad satisfies the monad laws (so `ExceptT` over it does). Scoped: a global instance
+changes `simp` on `NonDet` goals in unrelated modules (`ScEntryEndA`), so the P3x files `open scoped P3xLaws`. -/
+scoped instance ndLawfulMonad {σ : Type} : LawfulMonad (NonDet σ) :=
   LawfulMonad.mk'
     (id_map := by
       intro α x
@@ -97,6 +100,10 @@ instance ndLawfulMonad {σ : Type} : LawfulMonad (NonDet σ) :=
       · apply propext
         simp only [Set.mem_setOf_eq]
         constructor <;> aesop)
+
+end P3xLaws
+
+open scoped P3xLaws
 
 section
 variable {Z : Type} [StateExt Z]

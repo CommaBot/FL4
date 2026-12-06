@@ -18,6 +18,8 @@ import Fl4SpecA64.Ext.P3xHooks
 
 namespace Fl4SpecA64
 
+open scoped P3xLaws
+
 open Fl4Spec
 
 noncomputable section
