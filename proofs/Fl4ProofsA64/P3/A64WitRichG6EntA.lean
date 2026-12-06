@@ -70,20 +70,39 @@ theorem rich_entry {r : U64} {uw : U64 → U64} (hL : BootLayA ib nc) (P : BootL
   have hsc := rich_idleSc_k (kb := kb) (nc := nc) (now := now) (mt := mt) (sl := sl) hL
   have hb : (idleTcbA (scRenA (bootMA ib nc) (idleSA ib 0))).tcbSchedContext = some idleScPtr := by
     rw [bootRen0 hL]; rfl
+  have hc : (richSUA kb ib nc now mt sl uw).consumedTime = 0 := rfl
+  have hr : (richSUA kb ib nc now mt sl uw).releaseQueue = [] := rfl
   have hy : (richSUA kb ib nc now mt sl uw).kheap (richSUA kb ib nc now mt sl uw).curSc =
       some (.schedContext (idleScObjA now mt (specPtr (idleTA ib 0))) 0) := hsc
-  refine ⟨⟨⟨_, ht, hb, rfl⟩, ⟨_, _, hsc⟩, fun e => (e rfl).elim, by simp [richSUA, richSA, w1vSA, w1SA, bootSA, initASt]⟩,
-    ⟨fun hu => ?_, ?_⟩, ?_, ?_, ?_⟩
-  · have hc : (richSUA kb ib nc now mt sl uw).consumedTime = 0 := rfl
+  have ht' : (refillHd (idleScObjA now mt (specPtr (idleTA ib 0)))).rTime.toNat ≤
+      (richSUA kb ib nc now mt sl uw).curTime.toNat := Nat.le_refl _
+  refine ⟨⟨⟨_, ht, hb, rfl⟩, ⟨_, _, hsc⟩, fun e => (e rfl).elim, by simp [hr]⟩,
+    ?_, ?_, ⟨?_, ⟨_, ht, hb, rfl, by simp [hr]⟩⟩, ⟨?_, ⟨_, ht, Or.inr (Or.inr (Or.inr rfl))⟩⟩⟩
+  · intro hu
     rw [hc] at hu; exact (BitVec.lt_irrefl _ hu).elim
   · intro z k hz
     rw [hy] at hz; cases hz
-    have hc : (richSUA kb ib nc now mt sl uw).consumedTime = 0 := rfl
     simp only [hc]
-    sorry
-  · sorry
-  · sorry
-  · sorry
+    simpa using ht'
+  · intro t e
+    change SchedulerAction.switchThread (specPtr (bwv RTb)) = .switchThread t at e
+    cases e
+    have hkt := richK_rt (kb := kb) (ib := ib) (nc := nc) (now := now) (mt := mt) (sl := sl)
+    have hks := rich_sc_k (kb := kb) (ib := ib) (nc := nc) (now := now) (mt := mt) (sl := sl) hL
+    unfold schedulable
+    apply decide_eq_true
+    have ht0 : tcbsOf (richSUA kb ib nc now mt sl uw) (specPtr (bwv RTb)) = some rootTcbBA := by
+      show tcbsOfKh (richKA kb ib nc now mt sl) (specPtr (bwv RTb)) = _
+      simp [tcbsOfKh, optMap, tcbOf, hkt]
+    have hs0 : scsOf (richSUA kb ib nc now mt sl uw) (specPtr (bwv SCb)) = some (rootScA now sl) := by
+      show scsOfKh (richKA kb ib nc now mt sl) (specPtr (bwv SCb)) = _
+      simp [scsOfKh, optMap, scOf, hks]
+    simp [optPred, optMapSome, optMap, ht0, hs0, rootTcbBA, rootTcbA, rootScA, scActive, activeSc, hr, runnable]
+  · intro u h
+    change SchedulerAction.switchThread (specPtr (bwv RTb)) = .switchThread u at h
+    injection h with h
+    subst h
+    exact ⟨fun e => idle_ne_rtA hL P hL.nc0 e.symm, fun e => idle_ne_rtA hL P hL.nc0 e.symm⟩
 
 end ent
 
