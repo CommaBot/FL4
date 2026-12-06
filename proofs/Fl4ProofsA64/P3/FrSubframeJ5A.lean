@@ -307,10 +307,10 @@ theorem insert_subframes_j5A
         · have hne := hslne j (by omega) hji
           have hj' : j < i.val := by omega
           obtain ⟨c1, c2⟩ := hWin1 j hj' z hz
-          exact ⟨by rw [hek _ (hsub _ ((⟨dest, rfl, Or.inl (by rw [natToCref_lengthA r _ (by omega)]; exact hth)⟩ :
-              AbsSlotA Z.th (specPtr dest, Fl4SpecA64.natToCref r (first.val + j))).isSlot hJ1.1.place)) hne]; exact c1,
-            by rw [hrv _ (hsub _ ((⟨dest, rfl, Or.inl (by rw [natToCref_lengthA r _ (by omega)]; exact hth)⟩ :
-              AbsSlotA Z.th (specPtr dest, Fl4SpecA64.natToCref r (first.val + j))).isSlot hJ1.1.place)) hne]; exact c2⟩
+          have hAdj : AbsSlotA Z.th (specPtr dest, Fl4SpecA64.natToCref r (first.val + j)) :=
+            ⟨dest, rfl, Or.inl (by rw [natToCref_lengthA r _ (by omega)]; exact hth)⟩
+          have hOSj := hsub _ (hAdj.isSlot hJ1.1.place)
+          exact ⟨by rw [hek _ hOSj hne]; exact c1, by rw [hrv _ hOSj hne]; exact c2⟩
       have J5new : J5A st { Z with G := G2 } H OS s2 σ2 m := by rw [hGJ]; exact J52
       refine ⟨⟨by dsimp only; omega, σ2, G2, ?_, hJ2, hT2, hks2, hcpu2, hnul2, hsrc2, hall2, J5new, hLam2, hKeep2, hWin2⟩, by dsimp only; omega⟩
       rw [hzip]

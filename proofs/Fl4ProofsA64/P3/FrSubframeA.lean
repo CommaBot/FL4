@@ -1288,7 +1288,7 @@ private theorem mapMEx_ensureEmpty_appendA {σ : Fl4SpecA64.State Unit}
     rw [run_bind_okD (hx a (List.mem_cons_self ..))]
     exact ih fun x h => hx x (List.mem_cons_of_mem _ h)
 
-private theorem mapMx_appendA {α : Type} (f : α → Fl4SpecA64.SMonad Unit Unit)
+theorem mapMx_appendA {α : Type} (f : α → Fl4SpecA64.SMonad Unit Unit)
     {σ0 σ1 σ2 : Fl4SpecA64.State Unit} (xs ys : List α)
     (h1 : ((), σ1) ∈ (Fl4Spec.NonDet.mapMx f xs σ0).1)
     (h2 : ((), σ2) ∈ (Fl4Spec.NonDet.mapMx f ys σ1).1) :
