@@ -236,10 +236,10 @@ theorem rich_ipcHeapCov (hJ : IpcHeapCovA (w1H KB IB 1) ∅ ∅ ∅) : IpcHeapCo
     all_goals cases e
 
 theorem tcbVmA_buf : tcbVmA.tcbIpcBuffer.toNat % 1024 = 0 := by
-  simp [tcbVmA]
+  simp [tcbVmA, Fl4SpecA64.defaultTcb]
 
 theorem rootTcbBA_buf : rootTcbBA.tcbIpcBuffer.toNat % 1024 = 0 := by
-  simp [rootTcbBA]
+  simp [rootTcbBA, rootTcbA, BitVec.toNat_ofNat]
 
 theorem rich_bufAl {uw : U64 → U64}
     (hJ : UtBufAlA (w1ZA KB IB 1).T (w1SUA KB IB 1 now mt sl uw)) :
