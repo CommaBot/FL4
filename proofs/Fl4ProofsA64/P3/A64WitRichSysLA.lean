@@ -710,7 +710,7 @@ theorem rich_mdbLk (P : BootLay1 kb ib nc) : MdbLk bst OSR (richG nc) SR := by
     · exact richG_mem.2 (Or.inl (by simp))
     · exact absurd h hn
 
-theorem low_mem {x : U64} (hl : x.val + 32 ≤ RRn ∨ (18446604435733233664 ≤ x.val ∧ x.val + 32 ≤ 18446604435733233664 + 224))
+theorem low_mem (hnc : nc ≤ 128) {x : U64} (hl : x.val + 32 ≤ RRn ∨ (18446604435733233664 ≤ x.val ∧ x.val + 32 ≤ 18446604435733233664 + 224))
     {K : U64} (hK : K.val = 16 ∨ K.val = 24) : bL.mem SR (wa x K) = bL.mem S1 (wa x K) := by
   have hv : (wa x K).val = x.val + K.val := wadd_val (by omega)
   exact memR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
@@ -724,14 +724,14 @@ theorem rich_nullLk (P : BootLay1 kb ib nc) : NullLk bst OSR SR := by
   · rcases osR_loc P hx with h | h | ⟨j, hj, e⟩
     · have c := rich_cap_lo P (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (x := x) (Or.inl h)
       obtain ⟨a, b⟩ := w1_nullLk P x hx (by rw [← c]; exact hn)
-      refine ⟨by rw [low_mem (Or.inl h) (K := 16#u64) (Or.inl (by simp))]; exact a, ?_⟩
+      refine ⟨by rw [low_mem hnc (Or.inl h) (K := 16#u64) (Or.inl (by simp))]; exact a, ?_⟩
       unfold NxA at b ⊢
-      rw [low_mem (Or.inl h) (K := 24#u64) (Or.inr (by simp))]; exact b
+      rw [low_mem hnc (Or.inl h) (K := 24#u64) (Or.inr (by simp))]; exact b
     · have c := rich_cap_lo P (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (x := x) (Or.inr h)
       obtain ⟨a, b⟩ := w1_nullLk P x hx (by rw [← c]; exact hn)
-      refine ⟨by rw [low_mem (Or.inr h) (K := 16#u64) (Or.inl (by simp))]; exact a, ?_⟩
+      refine ⟨by rw [low_mem hnc (Or.inr h) (K := 16#u64) (Or.inl (by simp))]; exact a, ?_⟩
       unfold NxA at b ⊢
-      rw [low_mem (Or.inr h) (K := 24#u64) (Or.inr (by simp))]; exact b
+      rw [low_mem hnc (Or.inr h) (K := 24#u64) (Or.inr (by simp))]; exact b
     · have hy : x = rs j := UScalar.eq_of_val_eq (by rw [e, rs_val hj])
       subst hy
       rw [rich_cap_rs P hj] at hn
