@@ -2210,6 +2210,33 @@ theorem vcpu_check_running_vm_stage3A {ar : machine.Arch A} {nA : U64} {Ub : Set
 The block below is `set_thread_state_running_vm_*` with the target state `TS_RUNNING` / `.running` in place of
 `TS_RUNNING_VM` / `.ext .runningVM`: the old state is any runnable one (here `runningVM`). -/
 
+/-- `sched.set_thread_state … TS_RUNNING` on a bound thread with an active SC out of the release queue performs a
+single state-word write (`set_thread_state_vm_wrA` with the target `TS_RUNNING`). -/
+private theorem set_thread_state_run_wrA {s : S} {t : U64} (hta : TcbAddr t)
+    (hsc : L.mem s (scA t) ≠ 0#u64) (hrm : L.rmax s (L.mem s (scA t)) ≠ 0#u64)
+    (hiq : (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64)
+    (hma : Aligned (maxA (L.mem s (scA t)))) (hmx : stA t ≠ maxA (L.mem s (scA t))) :
+    sched.set_thread_state st s t sched.TS_RUNNING = ok (L.wr s (stA t) sched.TS_RUNNING) := by
+  have sA : Aligned (stA t) := by rw [stA_eq]; exact field_aligned hta (by simp) (by simp)
+  have aS : Aligned (scA t) := field_aligned (K := 3464#u64) hta (by simp) (by simp)
+  have aQ : Aligned (inqA t) := field_aligned (K := 3592#u64) hta (by simp) (by simp)
+  have nsc : stA t ≠ scA t := by
+    rw [stA_eq]; exact field_ne (K2 := 3464#u64) hta hta (by simp) (by simp) (fun _ => by simp)
+  have niq : stA t ≠ inqA t := by
+    rw [stA_eq]; exact field_ne (K2 := 3592#u64) hta hta (by simp) (by simp) (fun _ => by simp)
+  have hs : sched.is_schedulable st (L.wr s (stA t) sched.TS_RUNNING) t = ok true := by
+    apply is_schedA
+    · rw [L.mem_wr_same sA]; exact Or.inl rfl
+    · rw [mem_wr_ne' sA aS nsc]; exact hsc
+    · rw [mem_wr_ne' sA aQ niq]; exact hiq
+    · rw [mem_wr_ne' sA aS nsc]
+      show L.mem _ (maxA _) ≠ 0#u64
+      rw [mem_wr_ne' sA hma hmx]; exact hrm
+  unfold sched.set_thread_state
+  rw [eq_of_spec_fd (obj.Tcb.set_state.spec (L := L) s t _)]
+  simp only [bind_ok]
+  exact schedule_tcb_sch _ _ hs
+
 private theorem set_thread_state_vm_running_ipcA {ar : machine.Arch A} {nA : U64}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
       (J7A st (J7R2A st ar nA)) s a σ m)
@@ -2576,7 +2603,7 @@ private theorem set_thread_state_vm_running_rvA {ar : machine.Arch A} {nA : U64}
       (J7A st (J7R2A st ar nA)) s a σ m)
     {ct : U64} {x : Fl4SpecA64.Tcb}
     (hk : σ.kheap (specPtr ct) = some (.tcb x))
-    (hal_st : Aligned (stA ct))
+    (hal_st : Aligned (stA ct)) (hrv0 : L.mem s (runVcpuA ct) = 0#u64)
     (hTcbOff : ∀ u ∈ Z.T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
       (u ≠ ct ∨ K ≠ 3328#u64) → L.mem (L.wr s (stA ct) sched.TS_RUNNING) (wa u K) = L.mem s (wa u K)) :
     let s_vm := L.wr s (stA ct) sched.TS_RUNNING
@@ -2586,7 +2613,7 @@ private theorem set_thread_state_vm_running_rvA {ar : machine.Arch A} {nA : U64}
   have hrunVcpu' : RunVcpuInv st Z.T s_vm := fun u hu hne => by
     unfold runVcpuA at hne; rw [hTcbOff u hu 3672#u64 (by simp) (by simp) (Or.inr (by decide))] at hne
     by_cases eu : u = ct
-    · subst eu; exact L.mem_wr_same hal_st
+    · subst eu; exact absurd hrv0 hne
     · rw [stA_eq, hTcbOff u hu 3328#u64 (by simp) (by simp) (Or.inl eu), ← stA_eq]; exact J.runVcpu u hu hne
   have blkQ' : BlkQueuedA Z.T E N (L.mem s_vm) σ_vm := by
     refine ⟨fun u hu y hy e he => ?_, fun u hu y hy nu hnu => ?_⟩
@@ -2620,7 +2647,8 @@ theorem set_thread_state_vm_running_stage3A {ar : machine.Arch A} {nA : U64}
     (hrun : runnable x.tcbState = true)
     (hsc : L.mem s (scA ct) ≠ 0#u64) (hrm : L.rmax s (L.mem s (scA ct)) ≠ 0#u64)
     (hiq : (L.mem s (inqA ct) &&& sched.Q_RELEASE) = 0#u64)
-    (hNotRel : specPtr ct ∉ σ.releaseQueue) :
+    (hNotRel : specPtr ct ∉ σ.releaseQueue)
+    (hrv0 : L.mem s (runVcpuA ct) = 0#u64) :
     let s_vm := L.wr s (stA ct) sched.TS_RUNNING
     let σ_vm := updKSc σ (specPtr ct) (.tcb { x with tcbState := .running })
     setThreadState (Z := Unit) (specPtr ct) (.running) σ = ({((), σ_vm)}, False) ∧
@@ -2686,7 +2714,7 @@ theorem set_thread_state_vm_running_stage3A {ar : machine.Arch A} {nA : U64}
     have hev := congrArg UScalar.val e; rw [hv1, hv2] at hev
     change ct.val + 4096 ≤ (L.mem s (scA ct)).val ∨ (L.mem s (scA ct)).val + 2 ^ zsc ≤ ct.val at hd; omega
   have hsts_eq : sched.set_thread_state st s ct sched.TS_RUNNING = ok s_vm :=
-    set_thread_state_vm_wrA hta hsc hrm hiq hma_al hst_ne_ma
+    set_thread_state_run_wrA hta hsc hrm hiq hma_al hst_ne_ma
   -- Extract scheduler/queue/spec postconditions from `sc_set_runnable_stateA` + `sts_all`
   have hall := WP.spec_and (WP.spec_and
     (sc_set_runnable_stateA J.sr hst hct hk hrun (ts := .running) rfl hv)
@@ -2788,7 +2816,7 @@ theorem set_thread_state_vm_running_stage3A {ar : machine.Arch A} {nA : U64}
   have sinv' := set_thread_state_vm_running_sinvA J.sinv hk hrun
   have sidle' := set_thread_state_vm_running_sidleA J.sidle hk hrun
   have hSV' := set_thread_state_vm_running_svA J.schedValid hk
-  obtain ⟨hrunVcpu', blkQ'⟩ := set_thread_state_vm_running_rvA J hk hal_st hTcbOff
+  obtain ⟨hrunVcpu', blkQ'⟩ := set_thread_state_vm_running_rvA J hk hal_st hrv0 hTcbOff
   have wv_vm : WritesIn st s s_vm (VW st H.tcbs Z.Cs Z.V {b | b ∈ Ub ∧ FrBw H OS b ∧ FrCw st OS s b} (L.ksb s) (· = ct)) :=
     (writesIn_wr hal_st).mono fun _ e => by subst e; exact Or.inr (Or.inr (Or.inl ⟨ct, htH, Or.inr (Or.inr (Or.inr ⟨rfl, rfl⟩))⟩))
   have hi_vm : L.idleW s_vm = L.idleW s := by
