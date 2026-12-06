@@ -501,7 +501,7 @@ theorem rich_deadExt (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) 
           rcases rcap_old_or_null P hu with e' | e'
           · rw [← e']; exact hd u (Or.inl hu)
           · rw [e']; exact not_namesD_nullA _ _
-        have h0 := hW.tvcpu t (by rw [← hW.tcbs]; exact ht1) hdw
+        have h0 := hW.deadExt.tvcpu t (by rw [← hW.tcbs]; exact ht1) hdw
         have hw : (wa t 3664#u64).val = t.val + 3664 := wal (y := 3664#u64) (k := 3664) rfl (by omega)
         rw [rmem_old P (by omega)]
         exact h0
