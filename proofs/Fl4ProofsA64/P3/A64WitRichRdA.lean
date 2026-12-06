@@ -37,7 +37,7 @@ theorem wa8 {x : U64} (h : x.val + 8 < 2 ^ 64) : (wa x 8#u64).val = x.val + 8 :=
 
 /-- A slot off every new range and off the root TCB's bound-VCPU word reads its `w1v` cap. -/
 theorem capR_keep {x : U64} (h1 : x.val + 32 ≤ vcLo nc ∨ vcLo nc + 64 ≤ x.val)
-    (h2 : x.val + 32 ≤ dvLo nc ∨ dvLo nc + 32 ≤ x.val) (h3 : x.val + 32 ≤ TVn ∨ TVn + 4096 ≤ x.val)
+    (h2 : x.val + 32 ≤ tsLo nc ∨ dvLo nc + 32 ≤ x.val) (h3 : x.val + 32 ≤ TVn ∨ TVn + 4096 ≤ x.val)
     (h4 : x.val + 32 ≤ VRn ∨ VRn + 4096 ≤ x.val) (h5 : x.val + 32 ≤ VBn ∨ VBn + 4096 ≤ x.val)
     (h6 : x.val + 32 ≤ RTb + 3664 ∨ RTb + 3664 + 8 ≤ x.val) (hw : x.val + 32 ≤ 2 ^ 64) :
     capA bst SR x = capA bst SV x := by
@@ -63,6 +63,16 @@ theorem capR_vc {x : U64} {k : Nat} (hk : k < 2) (hx : x.val = vcLo nc + 32 * k)
     unfold vcSlotW; rw [if_neg (by omega), if_pos (by omega), show (32 * k + 8) / 32 = k by omega]
   rw [w0, w1]
   exact vcC_dec k
+
+/-- **The `Thread tv` slot's cap.** -/
+theorem capR_ts {x : U64} (hx : x.val = tsLo nc) (hw : x.val + 32 ≤ 2 ^ 64) : capA bst SR x = tvC := by
+  have h8 := wa8 (x := x) (by omega)
+  rw [capA_w]
+  show CapRt.decodeF (bL.mem SR x).bv (bL.mem SR (wa x 8#u64)).bv = _
+  rw [richMem, richMem, richFM_ts (d := 0) (by omega) (by omega), richFM_ts (d := 8) (by omega) (by omega)]
+  unfold tsSlotW
+  rw [if_pos rfl, if_neg (by omega), if_pos rfl]
+  exact tvC_dec
 
 /-- **The device slot's cap.** -/
 theorem capR_dv {x : U64} (hx : x.val = dvLo nc) (hw : x.val + 32 ≤ 2 ^ 64) : capA bst SR x = devC := by
@@ -97,7 +107,8 @@ theorem capR_split (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ richOS kb ib nc
     (x ∈ w1OS kb ib nc ∧ capA bst SR x = capA bst SV x) ∨
       (∃ k, k < 2 ∧ x.val = vcLo nc + 32 * k ∧ capA bst SR x = vcC k) ∨
       (x.val = dvLo nc ∧ capA bst SR x = devC) ∨
-      (∃ i : Nat, i < 7 ∧ x.val = TVn + 32 * i ∧ capA bst SR x = .Null) := by
+      (∃ i : Nat, i < 7 ∧ x.val = TVn + 32 * i ∧ capA bst SR x = .Null) ∨
+      (x.val = tsLo nc ∧ capA bst SR x = tvC) := by
   have h128 : nc ≤ 128 := P.w0.nc128
   rcases hx with hx | ⟨i, hi, e⟩
   · rcases osR_loc P hx with h | ⟨h1, h2⟩ | ⟨i, hi, e⟩
@@ -105,6 +116,8 @@ theorem capR_split (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ richOS kb ib nc
     · exact Or.inl ⟨hx, capR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)⟩
     · by_cases h1 : 58 + nc ≤ i ∧ i < 60 + nc
       · exact Or.inr (Or.inl ⟨i - (58 + nc), by omega, by omega, capR_vc (by omega) (by omega) (by omega)⟩)
+      by_cases h3 : i = 62 + nc
+      · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨by omega, capR_ts (by omega) (by omega)⟩)))
       by_cases h2 : i = 63 + nc
       · exact Or.inr (Or.inr (Or.inl ⟨by omega, capR_dv (by omega) (by omega)⟩))
       exact Or.inl ⟨hx, capR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)⟩
@@ -112,7 +125,7 @@ theorem capR_split (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ richOS kb ib nc
       rw [e]
       have := slotIdx_val (t := bwv TVn) (by rw [vTV]; norm_num) (i := i) (by omega)
       rw [this, vTV]; omega
-    exact Or.inr (Or.inr (Or.inr ⟨i.val, hi, hv, capR_tv h128 hi hv⟩))
+    exact Or.inr (Or.inr (Or.inr (Or.inl ⟨i.val, hi, hv, capR_tv h128 hi hv⟩)))
 
 /-! ## The bound / run links -/
 

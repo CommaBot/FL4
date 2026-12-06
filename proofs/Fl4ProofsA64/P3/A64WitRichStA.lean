@@ -29,6 +29,7 @@ local notation "wa" => core.num.U64.wrapping_add
 def rcapOf (nc i : Nat) : capability.Cap :=
   if 53 + nc ≤ i ∧ i < 58 + nc then newC (i - (53 + nc))
   else if 58 + nc ≤ i ∧ i < 60 + nc then vcC (i - (58 + nc))
+  else if i = 62 + nc then tvC
   else if i = 63 + nc then devC else capOf nc i
 
 /-- The spec root CNode's contents. -/
