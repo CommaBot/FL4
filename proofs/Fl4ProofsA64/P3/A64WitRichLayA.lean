@@ -62,6 +62,8 @@ scoped notation "NXn" => (18446612132322623488 : Nat)
 scoped notation "DVn" => (18446603336372191232 : Nat)
 /-- The root CNode slot `58 + nc`: `Vcpu vb` (then `59 + nc`: `Vcpu vr`). -/
 scoped notation:max "vcLo " nc:max => (18446604435732824064 + 32 * (58 + nc) : Nat)
+/-- The root CNode slot `62 + nc`: `Thread tv`. -/
+scoped notation:max "tsLo " nc:max => (18446604435732824064 + 32 * (62 + nc) : Nat)
 /-- The root CNode slot `63 + nc`: the device Untyped. -/
 scoped notation:max "dvLo " nc:max => (18446604435732824064 + 32 * (63 + nc) : Nat)
 
@@ -85,6 +87,9 @@ def vcC (k : Nat) : capability.Cap := .Vcpu (if k = 0 then bwv VBn else bwv VRn)
 /-- The device Untyped cap: `2^12` bytes at the PL011, free index 0, device. -/
 def devC : capability.Cap := .Untyped (bwv DVn) 12#u64 0#u64 true
 
+/-- The `Thread tv` cap (slot `62 + nc`; `LiveNamed` for the running VM thread). -/
+def tvC : capability.Cap := .Thread (bwv TVn)
+
 /-- A cap's first / second encoded word. -/
 def encW0 (c : capability.Cap) : U64 := ⟨(CapRt.encodeF c).1⟩
 def encW1 (c : capability.Cap) : U64 := ⟨(CapRt.encodeF c).2⟩
@@ -97,6 +102,10 @@ def vcSlotW (d : Nat) : U64 :=
 /-- Byte `d < 32` of the device slot. -/
 def devSlotW (d : Nat) : U64 :=
   if d = 0 then encW0 devC else if d = 8 then encW1 devC else if d = 24 then bwv (3 * P48n) else 0#u64
+
+/-- Byte `d < 32` of the `Thread tv` slot. -/
+def tsSlotW (d : Nat) : U64 :=
+  if d = 0 then encW0 tvC else if d = 8 then encW1 tvC else if d = 24 then bwv (3 * P48n) else 0#u64
 
 theorem canon_of {n : Nat} (h : n < 2 ^ 64) (hc : ∀ j, 47 ≤ j → j < 64 → n.testBit j = true) :
     CapRt.Canonical (bwv n) := by
@@ -126,6 +135,20 @@ theorem canon_dv : CapRt.Canonical (bwv DVn) := by
   have hv : (bwv DVn : U64).bv.toNat = DVn := vDV
   rw [BitVec.getElem_eq_testBit_toNat, hv]
   interval_cases j <;> decide
+
+theorem canon_tv : CapRt.Canonical (bwv TVn) := by
+  right
+  intro j hj h
+  have hv : (bwv TVn : U64).bv.toNat = TVn := vTV
+  rw [BitVec.getElem_eq_testBit_toNat, hv]
+  interval_cases j <;> decide
+
+theorem tvC_wf : CapRt.EncWf tvC := by
+  unfold tvC CapRt.EncWf
+  exact canon_tv
+
+theorem tvC_dec : CapRt.decodeF (encW0 tvC).bv (encW1 tvC).bv = tvC :=
+  CapRt.decodeF_encodeF _ tvC_wf
 
 theorem vcC_wf (k : Nat) : CapRt.EncWf (vcC k) := by
   unfold vcC CapRt.EncWf
@@ -192,6 +215,7 @@ def vbW (o : Nat) : U64 :=
 /-- **`w1r`'s memory** over `w1vFM` (module docstring). -/
 def richFM (nc : Nat) (mem : U64 → U64) (b : U64) : U64 :=
   if vcLo nc ≤ b.val ∧ b.val < vcLo nc + 64 then vcSlotW (b.val - vcLo nc)
+  else if tsLo nc ≤ b.val ∧ b.val < tsLo nc + 32 then tsSlotW (b.val - tsLo nc)
   else if dvLo nc ≤ b.val ∧ b.val < dvLo nc + 32 then devSlotW (b.val - dvLo nc)
   else if TVn ≤ b.val ∧ b.val < TVn + 4096 then tvW (b.val - TVn)
   else if VRn ≤ b.val ∧ b.val < VRn + 4096 then vrW (b.val - VRn)
@@ -208,12 +232,12 @@ variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64} {mem : U64 → 
 
 /-- A word off every new range is `w1v`'s. -/
 theorem richFM_keep {b : U64} (h1 : b.val < vcLo nc ∨ vcLo nc + 64 ≤ b.val)
-    (h2 : b.val < dvLo nc ∨ dvLo nc + 32 ≤ b.val) (h3 : b.val < TVn ∨ TVn + 4096 ≤ b.val)
+    (h2 : b.val < tsLo nc ∨ dvLo nc + 32 ≤ b.val) (h3 : b.val < TVn ∨ TVn + 4096 ≤ b.val)
     (h4 : b.val < VRn ∨ VRn + 4096 ≤ b.val) (h5 : b.val < VBn ∨ VBn + 4096 ≤ b.val) (h6 : b.val ≠ RTb + 3664) :
     richFM nc mem b = w1vFM nc mem b := by
   unfold richFM
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
-    if_neg h6]
+    if_neg (by omega), if_neg h6]
 
 theorem richFM_vc {b : U64} {d : Nat} (hd : d < 64) (hb : b.val = vcLo nc + d) :
     richFM nc mem b = vcSlotW d := by
@@ -223,24 +247,31 @@ theorem richFM_vc {b : U64} {d : Nat} (hd : d < 64) (hb : b.val = vcLo nc + d) :
 theorem richFM_dv {b : U64} {d : Nat} (hd : d < 32) (hb : b.val = dvLo nc + d) :
     richFM nc mem b = devSlotW d := by
   unfold richFM
-  rw [if_neg (by omega), if_pos (by omega), show b.val - dvLo nc = d by omega]
+  rw [if_neg (by omega), if_neg (by omega), if_pos (by omega), show b.val - dvLo nc = d by omega]
+
+theorem richFM_ts {b : U64} {d : Nat} (hd : d < 32) (hb : b.val = tsLo nc + d) :
+    richFM nc mem b = tsSlotW d := by
+  unfold richFM
+  rw [if_neg (by omega), if_pos (by omega), show b.val - tsLo nc = d by omega]
 
 theorem richFM_tv {b : U64} {o : Nat} (hnc : nc ≤ 128) (ho : o < 4096) (hb : b.val = TVn + o) : richFM nc mem b = tvW o := by
   unfold richFM
-  rw [if_neg (by omega), if_neg (by omega), if_pos (by omega), show b.val - TVn = o by omega]
+  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos (by omega), show b.val - TVn = o by omega]
 
 theorem richFM_vr {b : U64} {o : Nat} (hnc : nc ≤ 128) (ho : o < 4096) (hb : b.val = VRn + o) : richFM nc mem b = vrW o := by
   unfold richFM
-  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos (by omega), show b.val - VRn = o by omega]
+  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos (by omega),
+    show b.val - VRn = o by omega]
 
 theorem richFM_vb {b : U64} {o : Nat} (hnc : nc ≤ 128) (ho : o < 4096) (hb : b.val = VBn + o) : richFM nc mem b = vbW o := by
   unfold richFM
-  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos (by omega),
-    show b.val - VBn = o by omega]
+  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
+    if_pos (by omega), show b.val - VBn = o by omega]
 
 theorem richFM_rt {b : U64} (hnc : nc ≤ 128) (hb : b.val = RTb + 3664) : richFM nc mem b = bwv VBn := by
   unfold richFM
-  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos hb]
+  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
+    if_neg (by omega), if_pos hb]
 
 end rd
 
