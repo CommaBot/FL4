@@ -109,7 +109,7 @@ theorem fl4VcpuCheck_liveA {σ σ' : State Unit} {ct : ObjRef} {x : Tcb}
       obtain ⟨⟨ntfn, σg⟩, hg, h2⟩ := mem_bindA.1 h
       obtain ⟨hkn, hσg⟩ := getNotification_mem hg
       have hσg' : σg = σ := hσg
-      subst hσg'
+      rw [hσg'] at h2
       dsimp only at h2 hkn
       cases hno : ntfn.ntfnObj with
       | idleNtfn => rw [hno] at h2; exact Or.inl (hpure h2)
