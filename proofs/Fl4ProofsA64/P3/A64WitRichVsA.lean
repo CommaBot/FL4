@@ -190,12 +190,164 @@ theorem kind2 : Fl4SpecA64.asidRootKind (richWSA c0 KB IB 1 now mt sl uw) (BitVe
 
 end t2
 
+section fr
+variable {r now mt sl : U64} {uw : U64 → U64} {s : BS}
+
+/-- The Stage-2 walk for the `Large` frame's IPA. -/
+theorem lookupS2frG (ag : VsAg r now mt sl uw s) :
+    ept.lookup_slot bst s (bwv S2n) IPAfr 40#u64 =
+      ok { slot := peAF (bwv T2n) (idxA IPAfr 21#u64), shift := 21#u64 } := by
+  have i0 : idxME IPAfr 30#u64 10 = 0#u64 := by apply UScalar.eq_of_val_eq; rfl
+  have i21 : (idxA IPAfr 21#u64).val = 1 := by rw [idxA_val]; rfl
+  have w0 : bL.mem s (peAF (bwv S2n) 0#u64) = bwv (tabE T2n) := by
+    have v : (peAF (bwv S2n) 0#u64).val = S2n := by
+      rw [peAF_valA (by rw [vS2]; norm_num) (by decide), vS2]; rfl
+    rw [ag.vs (b := peAF (bwv S2n) 0#u64) (by omega) (Or.inr (by omega)) (by omega)]
+    exact w1vM_s2e v
+  have w1 : bL.mem s (peAF (bwv T2n) (idxA IPAfr 21#u64)) = 0#u64 := by
+    have v : (peAF (bwv T2n) (idxA IPAfr 21#u64)).val = T2n + 8 := by
+      rw [peAF_valA (by rw [vT2]; norm_num) (by omega), vT2, i21]
+    exact zeroG ag v (by omega) (by omega) (by omega) (by omega)
+  unfold ept.lookup_slot
+  rw [eptGeom40, bind_ok]
+  simp only []
+  rw [eptTop _ _ i0, bind_ok]
+  simp only [lift, bind_ok]
+  rw [ept_lookup_loopE, show core.num.U64.wrapping_sub 3#u64 1#u64 = 2#u64 from rfl,
+    loop_cont (body_tab (t := T2n) (lv1 := 1#u64) (sh1 := 21#u64) (Or.inl rfl) (by simp) (by decide) w0
+      (by rfl) (by rfl) (by simp)),
+    loop_done (body_zero (by simp) (by decide) w1), bind_ok]
+  rfl
+
+/-- **`frameMapS2`'s run.** -/
+theorem frameMapS2G (ag : VsAg r now mt sl uw s) {A : Type} (ar : machine.Arch A) (a : A) (hA : P0.ArchTotal ar)
+    (hI : ar.s2_ipa_bits a = ok 40#u64) (attr : U64) :
+    ∃ s3 a3, ept.map_frame bst ar s a (bwv S2n) 2#u64 IPAfr 3#u64 attr (bwv FRn) .Large 3#u64 false 0#u64
+      0#u64 (rsV (53 + 1 + 4)) = ok (core.result.Result.Ok (), s3, a3) := by
+  have hS := LawfulStore.total (st := bst)
+  suffices h : ept.map_frame bst ar s a (bwv S2n) 2#u64 IPAfr 3#u64 attr (bwv FRn) .Large 3#u64 false 0#u64
+      0#u64 (rsV (53 + 1 + 4)) ⦃ x => x.1 = core.result.Result.Ok () ⦄ by
+    obtain ⟨⟨c, s3, a3⟩, e, hc⟩ := spec_exists_u h
+    exact ⟨s3, a3, by rw [e]; simp only at hc; rw [hc]⟩
+  unfold ept.map_frame
+  have sh : capability.FrameSize.bits .Large = ok 21#u64 := rfl
+  have pw : (1#u64 <<< (21#u64 &&& 63#u64) : Result U64) = ok 2097152#u64 := by rfl
+  rw [sh, bind_ok, hI, bind_ok]
+  simp only [lift, bind_ok]
+  rw [pw, bind_ok]
+  rw [if_neg (show ¬ (IPAfr &&& core.num.U64.wrapping_sub 2097152#u64 1#u64) != 0#u64 by decide),
+    if_neg (show ¬ (0#u64 : U64) != 0#u64 by decide), bind_ok, ipaLimit40, bind_ok,
+    if_neg (show ¬ core.num.U64.wrapping_add IPAfr (core.num.U64.wrapping_sub 2097152#u64 1#u64) >
+      1099511627775#u64 by decide),
+    if_neg (show ¬ core.num.U64.wrapping_add IPAfr (core.num.U64.wrapping_sub 2097152#u64 1#u64) <
+      IPAfr by decide), lookupS2frG ag, bind_ok]
+  simp only []
+  rw [if_neg (show ¬ (21#u64 : U64) != 21#u64 by decide)]
+  step*
+
+end fr
+
+section fr2
+variable {c0 : WitMsg} {r now mt sl : U64} {uw : U64 → U64}
+
+local notation "S2" => richWS c0 1 r now mt sl uw
+local notation "RT" => (bwv RTb)
+
+theorem arg3 (buf : U64) : msg.syscall_arg bst S2 RT buf 1#u64 = ok c0.x3 := by
+  unfold msg.syscall_arg
+  rw [show msg.N_MSG_REGISTERS = 4#u64 by simp [msg.N_MSG_REGISTERS], if_pos (by decide),
+    show msg.msg_register 1#u64 = ok 3#u64 by simp [msg.msg_register, layout.reg.X3], bind_ok,
+    reg2 3#u64 (by decide)]
+  simp [witRtW]
+
+theorem arg4 (buf : U64) : msg.syscall_arg bst S2 RT buf 2#u64 = ok c0.x4 := by
+  unfold msg.syscall_arg
+  rw [show msg.N_MSG_REGISTERS = 4#u64 by simp [msg.N_MSG_REGISTERS], if_pos (by decide),
+    show msg.msg_register 2#u64 = ok 4#u64 by simp [msg.msg_register, layout.reg.X4], bind_ok,
+    reg2 4#u64 (by decide)]
+  simp [witRtW]
+
+end fr2
+
+/-- `frameMapS2`'s message: `MR0 = 2^21`, `MR1 = 3` (rights), `MR2 = attr`. -/
+abbrev MsgFr (attr : U64) : WitMsg := ⟨0#u64, 0#u64, IPAfr, 3#u64, attr, 0#u64, 0#u64⟩
+
+theorem frPlLarge : FrPlA .Large (bwv FRn) false 0#u64 := by
+  have e : (core.num.U64.wrapping_sub (bwv FRn) layout.PPTR_BASE).val = FRn - 18446603336221196288 := by
+    have b : (layout.PPTR_BASE : U64) = 18446603336221196288#u64 := by simp [layout.PPTR_BASE]
+    rw [b]; rfl
+  refine ⟨?_, by rw [e]; norm_num, by simp⟩
+  rw [e, show (psA .Large).val = 21 from rfl]
+  norm_num
+
+theorem maskRw3 : ∃ rr, capability.Rights.from_word 3#u64 = ok rr ∧ capability.mask_vm_rights 3#u64 rr = ok 3#u64 := by
+  refine ⟨⟨true, true, false, false⟩, ?_, ?_⟩
+  · unfold capability.Rights.from_word
+    simp only [lift, bind_ok]
+    rfl
+  simp [capability.mask_vm_rights, capability.VM_READ_ONLY, capability.VM_READ_WRITE]
+
+theorem specRw3 : vmRightsOfA 3#u64 =
+    Fl4SpecA64.maskVmRights (vmRightsOfA 3#u64) (Fl4SpecA64.dataToRights (3#u64 : U64).bv) := by
+  have rw3 : vmRightsOfA 3#u64 = Fl4SpecA64.vmReadWrite := by
+    unfold vmRightsOfA; rw [if_pos (by simp)]
+  rw [rw3]
+  unfold Fl4SpecA64.maskVmRights Fl4SpecA64.validateVmRights
+  have hr : Fl4SpecA64.Rights.allowRead ∈ Fl4SpecA64.vmReadWrite ∩ Fl4SpecA64.dataToRights (3#u64 : U64).bv :=
+    ⟨by simp [Fl4SpecA64.vmReadWrite], show _ = true by decide⟩
+  have hw : Fl4SpecA64.Rights.allowWrite ∈ Fl4SpecA64.vmReadWrite ∩ Fl4SpecA64.dataToRights (3#u64 : U64).bv :=
+    ⟨by simp [Fl4SpecA64.vmReadWrite], show _ = true by decide⟩
+  rw [if_pos hr, if_pos hw]
+
+/-- **`frameMapS2` end to end at the rich post-`schedule` state.** [P] as `rich_ptUnmapT2_wit`. -/
+theorem rich_frameMapS2_wit (ar : machine.Arch Unit) (hA : P0.ArchTotal (w1Ar ar)) (hM : MaxSpi (w1Ar ar))
+    (hPl : ArchPlat (w1Ar ar)) (hn : hPl.ipa.val = 40) (K : ArchKeepsA (w1Ar ar) (fun _ _ => True))
+    (hIpa : S2IpaE (w1Ar ar) ()) (hI40 : (w1Ar ar).s2_ipa_bits () = ok 40#u64) (attr : U64) (r now mt sl : U64)
+    (uw : U64 → U64) (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (hI : Fl4SpecA64.fl4A64Platform.s2IpaBits = 40) :
+    ∃ (s3 : BS) (a3 : Unit) (σ3 : Fl4SpecA64.State Unit) (Ac' : Set U64),
+      JStage3A bst (fun _ _ => True) (richWZA KB IB 1)
+        (KtH (richH KB IB 1) {bwv KTb}) (richOS KB IB 1) w1U Ac' w1Pp richTbS richLvS (IB : U64).val
+        ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => []) (Fl4ProofsA64.P3.Endp.w1SchedScCoreA IB) 1 (J5A bst)
+        (J7A bst (J7R2A bst (w1Ar ar) hPl.ipa)) s3 a3 σ3 (richMA IB 1) := by
+  have J := RP.rich_syscallA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (MsgFr attr) ar hPl.ipa h1 hsl hr hI hn
+  have ag := vsAg_s2 (c0 := MsgFr attr) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
+  obtain ⟨s3, a3, hres⟩ := frameMapS2G ag (w1Ar ar) () hA hI40 attr
+  have c := cteV layA layK lay1 (j := 53 + 1 + 4) (by norm_num)
+  have hslot : rsV (53 + 1 + 4) ∈ richOS KB IB 1 := Or.inl (rsV_os (by norm_num))
+  have hext0 : ∀ y ∈ (extraV (rsV (53 + 1 + 0))).val, y ≠ 0#u64 → y ∈ richOS KB IB 1 :=
+    fun x hx hne => by rw [extra1 _ x hx hne]; exact Or.inl (rsV_os (by norm_num))
+  have d := JSyscallA.decPreA J (x := rsV (53 + 1 + 4)) hslot hext0
+  obtain ⟨x, iv, σ3, Ac', -, -, -, -, J3, -⟩ := JSyscallA.frameMapS2A (hA := hA) (hM := hM) (hPl := hPl) (hIpa := hIpa)
+    (J := J) (hfm := rfl) (K := K) (hnvm := hnvm2) (hTO := J.toJStage3A.tabS1) (hEO := J.toJStage3A.tabExt)
+    (hK := J.toJStage3A.ksbAligned) (hT := J.toJStage3A.offAsE) (cte := w1RrSlotA (53 + 1 + 4)) (hab := absRr58)
+    (hCn := ⟨bwv RRn, rfl, richTh_oldG6 layA layK lay1 (by
+      rw [show (w1RrSlotA (53 + 1 + 4)).2.length = 13 from length_bitsOfA (53 + 1 + 4) 13]; exact w1ThA_rr)⟩)
+    (fp := bwv FRn) (rt := 3#u64) (asid := 0#u64) (va := 0#u64) (sz := .Large) (dev := false) (mp := false) (e := false)
+    (hcap := by rw [c.2.1]; exact (capAtA_eq (st := bst) _ _).symm.trans (cap2_new (k := 4) (by norm_num)))
+    (FP := frPlLarge) (hemp := rfl) (p1 := bwv S2n) (asid1 := 2#u64) (va1 := 0#u64) (mp1 := true) (h16 := by decide)
+    (hx0 := Or.inl (rsV_os (by norm_num))) (hx0c := cap2_new (k := 0) (by norm_num)) (hrt := eptRootG ag)
+    (vaddr := IPAfr) (rightsMask := 3#u64) (vm := 3#u64) (attr := attr)
+    (hvmRange := Or.inr (Or.inr (by simp [capability.VM_READ_WRITE]))) (hvmEq := specRw3) (hD := rfl) (d := d)
+    (hres := by rw [c.2.1]; exact hres)
+    (hcov := by rw [c.2.1]; exact slotCov2 (by norm_num))
+    (hext := hext0) (hSC := fun x hx hne => by rw [extra1 _ x hx hne]; exact slotCov2 (by norm_num))
+    (hx := extraR layA layK lay1 (richWS (MsgFr attr) 1 r now mt sl uw) (j := 53 + 1 + 0) (by norm_num))
+    (hlen := by decide) (h0 := by rw [RP.curW2]; exact arg2 0#u64)
+    (h1 := by rw [RP.curW2]; exact arg3 0#u64) (h2 := by rw [RP.curW2]; exact arg4 0#u64)
+    (hr := (maskRw3).choose_spec.1) (hvm := (maskRw3).choose_spec.2)
+  exact ⟨s3, a3, σ3, Ac', J3⟩
+
 /-- `ptUnmapT2`'s message (the arm reads no register). -/
 abbrev MsgT2 : WitMsg := ⟨0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩
 
 theorem absRr56 : AbsSlotA (richThA KB IB 1) (w1RrSlotA (53 + 1 + 2)) :=
   rich_absLift layA layK lay1 ⟨bwv RRn, rfl, Or.inl (by
     rw [show (w1RrSlotA (53 + 1 + 2)).2.length = 13 from length_bitsOfA (53 + 1 + 2) 13]; exact w1ThA_rr)⟩
+
+theorem absRr58 : AbsSlotA (richThA KB IB 1) (w1RrSlotA (53 + 1 + 4)) :=
+  rich_absLift layA layK lay1 ⟨bwv RRn, rfl, Or.inl (by
+    rw [show (w1RrSlotA (53 + 1 + 4)).2.length = 13 from length_bitsOfA (53 + 1 + 4) 13]; exact w1ThA_rr)⟩
 
 /-- **`ptUnmapT2` end to end at the rich post-`schedule` state.** [P] the arch premises, with `ArchKeepsA` of the arch with
 the one kernel table (its flushes keep the trivial root relation and `hw_access_flag` is the platform's). -/
