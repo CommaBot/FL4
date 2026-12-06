@@ -36,7 +36,9 @@ theorem richK_oldq (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 k
     have := congrArg UScalar.val (specPtr_inj e); rw [vRT'] at this; omega
   have h5 : specPtr q ≠ specPtr (bwv RRb) := fun e => by
     have := congrArg UScalar.val (specPtr_inj e); rw [vRR] at this; omega
-  rw [richK_old h1 h2 h3 h4 h5, w1vK_old hL hK P h hp]
+  have h6 : specPtr q ≠ specPtr (bwv FRn) := fun e => by
+    have := congrArg UScalar.val (specPtr_inj e); rw [vFR] at this; omega
+  rw [richK_old h1 h2 h3 h4 h5 h6, w1vK_old hL hK P h hp]
 
 theorem rich_idle_k (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) :
     richKA kb ib nc now mt sl (specPtr (idleTA ib 0)) =
