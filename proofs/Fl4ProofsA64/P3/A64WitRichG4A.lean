@@ -378,11 +378,11 @@ theorem w1_tcb_pos {t : U64} (h : t ∈ (w1H KB IB 1).tcbs) : t.val + 4096 ≤ R
   · cases e
   · cases e
 
-theorem tf_old {t a : U64} (ht : t ∈ (w1H KB IB 1).tcbs) (h : TF t a ∨ TL t a) :
+theorem tf_old {t a : U64} (ht : t ∈ (w1H KB IB 1).tcbs) (h : Endp.TF t a ∨ Endp.TL t a) :
     a.val < RRn ∨ (RRn + 262144 ≤ a.val ∧ a.val < S2n ∧ a.val ≠ RTb + 3664 ∧ a.val ≠ PLn + 16 ∧
       a.val ≠ PLn + 24) := by
   have hb : t.val ≤ a.val ∧ a.val < t.val + 4096 ∧ a.val ≠ t.val + 3664 := by
-    rcases h with h | h <;> (unfold TF TL TOffN at h; omega)
+    rcases h with h | h <;> (unfold Endp.TF Endp.TL Endp.TOffN at h; omega)
   rcases w1_tcb_pos ht with h1 | h1 <;> omega
 
 theorem rich_bufOld {b : U64} (h : BufW w1BfA b) :
