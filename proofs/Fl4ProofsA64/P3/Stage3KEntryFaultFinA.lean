@@ -12,6 +12,7 @@ Named premises: those of the `*_recFA` entries without `finish`; `FinishInA` at 
 `hNative`; [P] `ArchSwFA`, `FinPlatA` ([S] `h1`, [P] `arK`, `toUs`, `hmax`, `htu`). New module.
 -/
 import Fl4ProofsA64.P3.Stage3KEntryFaultA
+import Fl4ProofsA64.P3.VcpuPremisesA
 import Fl4ProofsA64.P3.Stage3KEntryFinishA
 import Fl4ProofsA64.P3.Stage3KEntryActRecA
 import Fl4ProofsA64.P3.Stage3KEntryFireSigA
@@ -36,6 +37,14 @@ structure FinPlatA (ar : machine.Arch A) (AR : A → HwRootA → Prop) : Prop wh
   toUs : ∀ a', Fl4TicksToUsAgreeA ar a'
   hmax : maxTicksToUs = core.num.U64.MAX.bv
   htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄
+  /-- [P] (A64 P6 guest-A) the VCPU platform constants agree with the spec's (the guest-resume `finish`'s
+  `vcpu::check` reads them, as the VM-exit entries' `VcpuExitInA.hP`). -/
+  vcpuPlat : VcpuPlatAgreeA ar
+  /-- [P] (A64 P6 guest-A) VCPU / FPU / IRQ architecture operations keep the hardware root relation. -/
+  vcpuKeeps : VcpuArchKeepsA ar AR
+  /-- [P] (A64 P6 guest-A) `vspace.set_vm_root` keeps the store and the hardware root relation, over every store
+  (the relation `VcpuVmRootA` names the store; `FinPlatA` does not). -/
+  vcpuVmRoot : ∀ {S : Type} (st : machine.Store S) [LawfulStore st], VcpuVmRootA st ar AR
 
 /-- **The premises of `finish` past the record and `BodyOKA`** (module docstring): [J] `hGap` (`SchedGapA`), [S4] `hNative`. -/
 structure FinishInA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64)
