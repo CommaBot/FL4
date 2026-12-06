@@ -420,7 +420,7 @@ theorem w1Th_lt (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb i
   rw [w1Th_hi hL hK P (by omega)] at h
   cases h
 
-theorem richTh_old (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) {p : U64} {k : ObjKindA}
+theorem richTh_oldG6 (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) {p : U64} {k : ObjKindA}
     (h : w1ThA kb ib nc p = some k) : richThA kb ib nc p = some k := by
   have hlt := w1Th_lt hL hK P h
   unfold richThA
@@ -455,8 +455,8 @@ theorem rich_slot_of (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1
   rcases hy with hy | ⟨i, hi, rfl⟩
   · have hy' : IsSlotA (w1ThA kb ib nc) y := by rw [← w1OS_eqA hL hK P] at hy; exact hy
     obtain ⟨p, ⟨n, hn, i, hi, e⟩ | ⟨ht, i, hi, e⟩⟩ := hy'
-    · exact ⟨p, Or.inl ⟨n, richTh_old hL hK P hn, i, hi, e⟩⟩
-    · exact ⟨p, Or.inr ⟨richTh_old hL hK P ht, i, hi, e⟩⟩
+    · exact ⟨p, Or.inl ⟨n, richTh_oldG6 hL hK P hn, i, hi, e⟩⟩
+    · exact ⟨p, Or.inr ⟨richTh_oldG6 hL hK P ht, i, hi, e⟩⟩
   · exact ⟨bwv TVn, Or.inr ⟨richTh_tv, i.val, by unfold tcbSlotsA; omega, (rich_tv_slot i hi).symm⟩⟩
 
 /-- **`J5A` at `w1r`** (module docstring). -/
