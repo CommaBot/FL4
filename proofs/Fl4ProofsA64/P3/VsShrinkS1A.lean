@@ -92,9 +92,19 @@ theorem VsRelA.shrinkS1 {Pp S1 : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {me
     (hno : ∀ w, S1EntryA Pp (S1 \ {p}) Y mem ksb w → (mem w &&& 3#u64) = 3#u64 → dTabA (mem w) ≠ p) :
     VsRelA Pp (S1 \ {p}) Lv X Y mem ksb σ := by
   have hT : S1 \ {p} ⊆ S1 := fun _ h => h.1
-  refine { table := R.table, tmem := R.tmem, pool := R.pool, kind := ?_, asid0 := R.asid0, pt := ?_, high := ?_,
-    lv := fun q hq => R.lv q hq.1, al := fun q hq => R.al q hq.1, pal := R.pal, yal := R.yal,
-    ytb := fun y hy hq => R.ytb y hy hq.1 }
+  refine
+    { table := R.table
+      tmem := R.tmem
+      pool := R.pool
+      kind := ?_
+      asid0 := R.asid0
+      pt := ?_
+      high := ?_
+      lv := fun q hq => R.lv q hq.1
+      al := fun q hq => R.al q hq.1
+      pal := R.pal
+      yal := R.yal
+      ytb := fun y hy hq => R.ytb y hy hq.1 }
   · intro q hq hact lo hlo
     have h := R.kind q hq hact lo hlo
     rcases h with h | h | h | h
@@ -188,7 +198,7 @@ theorem SchedPageA.shrinkS1A {OS : Set U64} {s : S} {q : U64} (hS : S1' ⊆ Z.S1
   · exact Or.inr (Or.inl (hS h))
   · exact Or.inr (Or.inr h)
 
-theorem JointObjectA.shrinkS1A {H : Heap} {p : U64} {bytes : Nat} (hS : S1' ⊆ Z.S1)
+theorem JointObjectA.monoS1A {H : Heap} {p : U64} {bytes : Nat} (hS : S1' ⊆ Z.S1)
     (h : JointObjectA { Z with S1 := S1' } H p bytes) : JointObjectA Z H p bytes := by
   rcases h with ⟨hb, h⟩ | h | h | h
   · rcases h with h | h | h | h | h
