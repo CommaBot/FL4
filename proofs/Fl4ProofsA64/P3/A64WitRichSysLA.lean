@@ -150,6 +150,114 @@ theorem rich_capK (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ richOS kb ib nc)
 
 end cap
 
+section loc
+variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64} (P : BootLay1 kb ib nc)
+include P
+
+local notation "SR" => richS kb ib nc r now mt sl uw
+local notation "S1" => w1S kb ib nc r now mt sl uw
+local notation "HR" => richH kb ib nc
+local notation "H1" => w1H kb ib nc
+local notation "OSR" => richOS kb ib nc
+
+/-- A `w1r` TCB `t`'s slot `x = t + d` (`d ∈ {64, 160}`): `Null`, or the root TCB's buffer slot. -/
+theorem rich_tcbslot {t x : U64} (ht : t ∈ (HR).tcbs) (hx : x ∈ OSR) {d : Nat} (hd : d = 64 ∨ d = 160)
+    (hxv : x.val = t.val + d) : capA bst SR x = .Null ∨ (x = ts 2#u64 ∧ capA bst SR x = bufC) := by
+  have h128 := P.w0.nc128
+  rcases (rich_tcbs_iff P).1 ht with rfl | h
+  · rcases hx with hx | ⟨i, hi, rfl⟩
+    · rcases osR_loc P hx with h | ⟨h1, h2⟩ | ⟨i, hi, e⟩ <;> omega
+    · exact Or.inl (capR_tv h128 (i := i.val) hi (tvslot_val hi))
+  · have ht' := w1_tcbV P h
+    rcases rich_capS P hx with g | ⟨i, hi, e, -⟩ | ⟨e, -⟩ | ⟨e, -⟩ | ⟨e, g⟩ | ⟨i, -, -, -, g⟩
+    · exact Or.inl g
+    · exfalso; have := congrArg UScalar.val e; rw [rs_val hi] at this; omega
+    · exfalso; have := congrArg UScalar.val e; rw [ts0v] at this; omega
+    · exfalso; have := congrArg UScalar.val e; rw [ts1v] at this; omega
+    · exact Or.inr ⟨e, g⟩
+    · exact Or.inl g
+
+/-- **`CnOmega` at `w1r`.** -/
+theorem rich_cnOmega : CnOmega bst HR OSR SR := fun y hy =>
+  ⟨fun p r g b h => by
+    obtain ⟨rfl, rfl⟩ := (rich_capK P hy).cn p r g b h
+    rw [show (13#u64 : U64).val + 5 = 18 from rfl]; exact richH_of_w1 P (w1H_cn vRR),
+   fun p t n h => absurd h ((rich_capK P hy).nz p t n)⟩
+
+/-- **`BufHold` at `w1r`.** -/
+theorem rich_bufHold : BufHold bst HR OSR SR := by
+  rintro x hx ⟨t, ht, rfl⟩
+  have hv : (sbWordA t).val = t.val + 64 := by
+    rw [sbWordA_eq]; exact wa_lit (n := 64) (by simp) (by
+      rcases (rich_tcbs_iff P).1 ht with rfl | h
+      · rw [vTV]; omega
+      · have := w1_tcbV P h; have := P.ibR; rcases this with h | rfl <;> omega)
+  rcases rich_tcbslot P ht hx (d := 64) (Or.inl rfl) hv with h | ⟨-, h⟩
+  · rw [h]; exact Or.inl rfl
+  · rw [h]; exact Or.inr ⟨_, _, _, _, _, _, _, rfl⟩
+
+/-- **`EptSlot` at `w1r`.** -/
+theorem rich_ept : EptSlot bst HR OSR SR := by
+  rintro x hx ⟨t, ht, rfl⟩
+  have hv : (slotIdx t 5#u64).val = t.val + 160 := by
+    rw [slotIdx_valG (by
+      rw [show (5#u64 : U64).val = 5 by simp]
+      rcases (rich_tcbs_iff P).1 ht with rfl | h
+      · rw [vTV]; omega
+      · have := w1_tcbV P h; have := P.ibR; rcases this with h | rfl <;> omega),
+      show (5#u64 : U64).val = 5 by simp]
+  rcases rich_tcbslot P ht hx (d := 160) (Or.inr rfl) hv with h | ⟨e, -⟩
+  · rw [h]; exact EptCap.null
+  · exfalso; have := congrArg UScalar.val e; rw [hv, ts2v] at this
+    rcases (rich_tcbs_iff P).1 ht with rfl | h
+    · rw [vTV] at this; omega
+    · have := w1_tcbV P h; omega
+
+/-- **`CapInv ScCapP` at `w1r`.** -/
+theorem rich_scCap : CapInv bst (ScCapP (HR).scs) OSR SR := fun y hy p b e => by
+  obtain rfl := (rich_capK P hy).sc p b e
+  rw [rich_scs P]
+  exact ⟨w1_rsc, fun h => by have := congrArg UScalar.val h; rw [vSC] at this; simp at this⟩
+
+/-- **`CtOff` at `w1r`.** -/
+theorem rich_ctOff : CtOff bst (bL.ksb SR) OSR SR := fun y hy => by
+  refine ⟨fun p r g b e i hi hisl => ?_, fun p t n e => absurd e ((rich_capK P hy).nz p t n)⟩
+  obtain ⟨rfl, rfl⟩ := (rich_capK P hy).cn p r g b e
+  have e13 : (2 : Nat) ^ ((13#u64 : U64).val % 64) = 8192 := by simp
+  rw [e13] at hi
+  obtain ⟨j, hj, ej⟩ := hisl
+  change slotIdx (bwv RRb) i = irqSlotA kb j at ej
+  have := P.kbR
+  have v1 := slotIdx_valG (t := bwv RRb) (i := i) (by rw [vRR]; omega)
+  have v2 := irqSlot_val P.w0.kbw hj
+  have := congrArg UScalar.val ej
+  rw [v1, v2, vRR] at this
+  omega
+
+/-- **`IpcAl` at `w1r`.** -/
+theorem rich_ipcAl : IpcAl bst HR SR := by
+  intro t ht
+  rcases (rich_tcbs_iff P).1 ht with rfl | h
+  · rw [ibWordA_eq, rd_tv P (K := 3512#u64) (k := 3512) (by simp) (by omega)]
+    simp [tvW]
+  · rw [ibWordA_eq, rd_old P h (K := 3512#u64) (k := 3512) (by simp) (by omega) (by omega), ← ibWordA_eq]
+    exact w1_ipcAl P (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) t h
+
+/-- **`CapInv IdP` at `w1r`.** -/
+theorem rich_idP : CapInv bst (IdP (bL.idleW SR) (bL.mem SR (scA (bL.idleW SR)))) OSR SR := by
+  intro y hy
+  have K : RichK (capA bst SR y) := rich_capK P hy
+  have hI := w1_idleV (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
+  have hS := w1_idleScV (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
+  have hid : bL.idleW S1 ∈ (H1).tcbs := w1_idleT P (bootH_tcbs (idle1_mem P))
+  rw [idle_r P, r_sc_old P hid]
+  have := P.ibR; have := P.w0.nc0
+  refine ⟨fun e => ?_, fun z e => ?_, fun f l o e => K.io f l o e⟩
+  · rcases K.th _ e with h | h <;> (have := congrArg UScalar.val h; rw [hI] at this; first | rw [vRT] at this | rw [vTV] at this) <;> omega
+  · have := congrArg UScalar.val (K.sc _ _ e); rw [hS, vSC] at this; omega
+
+end loc
+
 end
 
 end Fl4ProofsA64.P3.Wit
