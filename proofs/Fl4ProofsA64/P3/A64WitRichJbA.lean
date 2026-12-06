@@ -994,10 +994,13 @@ theorem rich_vsuA (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb
     rcases rcap_pt P hos hc with ⟨j, hj⟩ | ⟨-, -, hmp, -⟩ | ⟨-, hpt, -⟩
     · exact (capOf_noPtUnmA nc j ⟨asid, va, hj⟩).elim
     · exact absurd hmp (by decide)
-    · intro h
-      have h' : ptr = bwv T2n := h
-      rw [hpt] at h'
-      exact w1_bwvNeA (by norm_num) (by norm_num) (by norm_num) h'
+    · refine ⟨fun hptr => ?_, fun h => ?_⟩
+      · have := w1Tb_val hptr
+        rw [hpt] at this
+        first | omega | (revert this; decide) | (simp [bwv] at this) | (norm_num [bwv] at this)
+      · have h' : ptr = bwv T2n := h
+        rw [hpt] at h'
+        exact w1_bwvNeA (by norm_num) (by norm_num) (by norm_num) h'
   inj2 a b h1 h2 h31 h32 _ _ := (rich_s2E hI P h1 h31).trans (rich_s2E hI P h2 h32).symm
   rootInj2 a1 a2 r' h1 h2 := (rich_s2Root_inv h1).2.trans (rich_s2Root_inv h2).2.symm
   inj1 _ _ _ _ t t' i i' p1 _ h12 hi h3 p2 _ h12' hi' h3' he _ := by

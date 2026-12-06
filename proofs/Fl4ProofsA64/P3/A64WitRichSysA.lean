@@ -460,6 +460,7 @@ theorem rich_sqi (P : BootLay1 kb ib nc) :
     inR := fun _ _ _ h => (List.not_mem_nil h).elim
     queued := fun t ht => by rw [r_inq P ht]; simp
     released := fun t ht => by rw [r_inq P ht]; simp
+    inqLt := fun t ht => by rw [r_inq P ht]; simp
     excl := fun _ _ h => (List.not_mem_nil h).elim
     action := Or.inr (Or.inr (by rw [act_r P]; exact rt_mem P))
     runQ := fun _ _ _ _ _ h => (List.not_mem_nil h).elim

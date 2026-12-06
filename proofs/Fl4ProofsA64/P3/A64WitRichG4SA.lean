@@ -741,6 +741,7 @@ theorem rich_sq (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.
       inR := fun c hc t ht => absurd ht (hnilR c t)
       queued := fun t ht => ?_
       released := fun t ht => ?_
+      inqLt := fun t ht => ?_
       excl := fun t ht hm' => absurd hm' (hnil _ _ _)
       action := ?_
       runQ := fun c hc p hp t ht => absurd ht (hnil c p t)
@@ -855,6 +856,10 @@ theorem rich_sq (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.
       rcases hm ht with ht | rfl
       · right; have := w1_tcb_end ht; omega
       · rw [vTV]; exact hb
+  · rcases hm ht with ht | rfl
+    · have e : bL.mem SR (inqA t) = bL.mem S1 (inqA t) := hw ht 3592#u64 (by decide) (by decide)
+      rw [e]; exact q.inqLt t ht
+    · rw [hinTv]; decide
 
 
 /-! ## `sr`: the scheduler relation with the SC relation -/
