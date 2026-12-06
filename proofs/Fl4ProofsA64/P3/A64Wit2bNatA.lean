@@ -145,7 +145,7 @@ theorem noVm_timerFires {σ σ' : State Unit} (h : fl4TimerFires σ σ') (nv : N
   | tail _ step ih =>
     obtain ⟨σ1, c, rfl⟩ := step
     change NoVmA σ1
-    rcases c with rfl | ⟨n, b, e⟩
+    rcases c with rfl | ⟨_, _, n, b, _, _, e⟩
     · exact ih
     · refine ih.of_vm (sendSignal_vm n b _ ((), σ1) ?_)
       rw [e]; exact Set.mem_singleton _
