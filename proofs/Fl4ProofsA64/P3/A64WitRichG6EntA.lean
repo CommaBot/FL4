@@ -4,7 +4,7 @@ P3 (aarch64, A64 P7, line `rich`, E3 part 3): **the entry-phase facts of `JStage
 
 Before `schedule` the current thread is core 0's idle thread, the current SC is `idleScPtr`, and a `switchThread` to the root TCB
 is pending (the root TCB, bound to `vb`, is `schedulable`: running, active SC `SCb`, off the release queue). The new objects are
-off every address these facts read (`richK_oldq`), and `rootTcbBA` differs from `rootTcbA` in the VCPU binding only.
+off every address these facts read (`richK_oldqEnt`), and `rootTcbBA` differs from `rootTcbA` in the VCPU binding only.
 
 Hypotheses: `BootLay1`, `BootLayA`. Named premises: none. New module; no existing statement changed.
 -/
@@ -24,7 +24,7 @@ section ent
 variable {kb ib now mt sl : U64} {nc : Nat}
 
 /-- A spec object at an old address (below the new block, off the replaced objects) is `w1`'s. -/
-theorem richK_oldq (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) {q : U64} (h : q.val < S2n) (hp : q.val ≠ PLn) (hrt : q.val ≠ RTb) (hrr : q.val ≠ RRn) :
+theorem richK_oldqEnt (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) {q : U64} (h : q.val < S2n) (hp : q.val ≠ PLn) (hrt : q.val ≠ RTb) (hrr : q.val ≠ RRn) :
     richKA kb ib nc now mt sl (specPtr q) = w1KA kb ib nc now mt sl (specPtr q) := by
   have h1 : specPtr q ≠ specPtr (bwv TVn) := fun e => by
     have := congrArg UScalar.val (specPtr_inj e); rw [vTV] at this; omega
@@ -47,12 +47,12 @@ theorem rich_idle_k (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 
   have hib := P.ibR
   have hnc := P.w0.nc128
   have hn0 := hL.nc0
-  rw [richK_oldq hL hK P (by omega) (by omega) (by omega) (by omega)]
+  rw [richK_oldqEnt hL hK P (by omega) (by omega) (by omega) (by omega)]
   exact w1KA_idle hL P hL.nc0
 
 theorem rich_idleSc_k (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) :
     richKA kb ib nc now mt sl idleScPtr = some (.schedContext (idleScObjA now mt (specPtr (idleTA ib 0))) 0) := by
-  have e := richK_oldq (kb := kb) (ib := ib) (nc := nc) (now := now) (mt := mt) (sl := sl) hL hK P (q := fl4Ptr idleScPtr)
+  have e := richK_oldqEnt (kb := kb) (ib := ib) (nc := nc) (now := now) (mt := mt) (sl := sl) hL hK P (q := fl4Ptr idleScPtr)
     (by rw [fl4Ptr_idleSc]; omega) (by rw [fl4Ptr_idleSc]; omega) (by rw [fl4Ptr_idleSc]; omega)
     (by rw [fl4Ptr_idleSc]; omega)
   rw [specPtr_fl4Ptr] at e
@@ -61,7 +61,7 @@ theorem rich_idleSc_k (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay
 
 theorem rich_sc_k (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) :
     richKA kb ib nc now mt sl (specPtr (bwv SCb)) = some (.schedContext (rootScA now sl) 0) := by
-  rw [richK_oldq hL hK P (by rw [vSC]; omega) (by rw [vSC]; omega) (by rw [vSC]; omega) (by rw [vSC]; omega)]
+  rw [richK_oldqEnt hL hK P (by rw [vSC]; omega) (by rw [vSC]; omega) (by rw [vSC]; omega) (by rw [vSC]; omega)]
   exact w1KA_sc
 
 /-- **The entry-phase facts at `w1r`.** -/
