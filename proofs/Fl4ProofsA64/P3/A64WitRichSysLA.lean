@@ -932,9 +932,9 @@ theorem rich_phys3 (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ OSR) (hp : phys
         topA (capA bst SR y) = UTb + 1048575) ∨
       (isUtA (capA bst SR y) = true ∧ y = rs (63 + nc) ∧ baseA (capA bst SR y) = DVn ∧
         topA (capA bst SR y) = DVn + 4095)) := by
-  obtain ⟨⟨hle, hR⟩, hD⟩ : (baseA (capA bst SR y) ≤ topA (capA bst SR y) ∧ _) ∧ _ := by
-    have := rich_phys (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy
-    exact ⟨this.1 hp, this.2 hp⟩
+  have hph := rich_phys (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy
+  obtain ⟨hle, hR⟩ := hph.1 hp
+  have hD := hph.2 hp
   refine ⟨hle, ?_⟩
   by_cases hu : isUtA (capA bst SR y) = true
   · obtain ⟨p, b, i, d, hc⟩ := isUt_ex _ hu
