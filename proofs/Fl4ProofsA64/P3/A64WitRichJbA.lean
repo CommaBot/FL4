@@ -84,17 +84,17 @@ theorem w1Sc_loc (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) {c : U64} (hc : c
   · exact Or.inr h
 
 /-- The spec heap at a `w1` object away from the six special names is `w1`'s. -/
-theorem richKA_w1 {q : U64} (hq : q.val < S2n) (h1 : q.val ≠ RTb) (h2 : q.val ≠ RRb) (h3 : q.val ≠ FRn)
+theorem richKA_w1 (hL : BootLayA ib nc) {q : U64} (hq : q.val < S2n) (h1 : q.val ≠ RTb) (h2 : q.val ≠ RRb) (h3 : q.val ≠ FRn)
     (h4 : q.val ≠ PLn) :
     richKA kb ib nc now mt sl (specPtr q) = w1KA kb ib nc now mt sl (specPtr q) := by
   have n : ∀ {n : Nat}, n < 2 ^ 64 → q.val ≠ n → specPtr q ≠ specPtr (bwv n) := fun hn hne e => hne (by
     have := congrArg UScalar.val (specPtr_inj e); rw [bwv_val hn] at this; exact this)
   rw [richK_old (n (by norm_num) (by omega)) (n (by norm_num) (by omega)) (n (by norm_num) (by omega))
     (n (by norm_num) h1) (n (by norm_num) h2) (n (by norm_num) h3)]
-  exact w1vK_old hq h4
+  exact w1vK_old hL hq h4
 
 /-- The spec heap at a renamed `w1` SC is `w1`'s. -/
-theorem richK_scRen (m : Fl4SpecA64.McState) {c : U64} (hq : c.val < S2n) (h1 : c.val ≠ RTb) (h2 : c.val ≠ RRb)
+theorem richK_scRen (hL : BootLayA ib nc) (m : Fl4SpecA64.McState) {c : U64} (hq : c.val < S2n) (h1 : c.val ≠ RTb) (h2 : c.val ≠ RRb)
     (h3 : c.val ≠ FRn) (h4 : c.val ≠ PLn) :
     richKA kb ib nc now mt sl (scRenA m c) = w1KA kb ib nc now mt sl (scRenA m c) := by
   unfold scRenA
@@ -102,10 +102,10 @@ theorem richK_scRen (m : Fl4SpecA64.McState) {c : U64} (hq : c.val < S2n) (h1 : 
   · have e : specPtr (bwv 18446603336221208576) = Fl4SpecA64.idleScPtr :=
       specPtr_eq_idleSc.mpr (bwv_val (by norm_num))
     rw [← e]
-    exact richKA_w1 (by rw [bwv_val (by norm_num)]; norm_num) (by rw [bwv_val (by norm_num)]; norm_num)
+    exact richKA_w1 hL (by rw [bwv_val (by norm_num)]; norm_num) (by rw [bwv_val (by norm_num)]; norm_num)
       (by rw [bwv_val (by norm_num)]; norm_num) (by rw [bwv_val (by norm_num)]; norm_num)
       (by rw [bwv_val (by norm_num)]; norm_num)
-  · exact richKA_w1 hq h1 h2 h3 h4
+  · exact richKA_w1 hL hq h1 h2 h3 h4
 
 /-- A word of a `w1` TCB (other than the `vb` word of the root TCB) is `w1`'s. -/
 theorem richT_mem (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (w1H kb ib nc).tcbs)
@@ -116,7 +116,7 @@ theorem richT_mem (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) {t : U64} (ht : 
   rcases w1T_loc hL P ht with hl | rfl
   · have v : (wa t y).val = t.val + k := wal hy (by omega)
     exact richMem_lo hnc (b := wa t y) (by rw [v]; omega)
-  · have v : (wa (bwv RTb) y).val = RTb + k := by rw [wal hy (by rw [vRT']; norm_num), vRT']
+  · have v : (wa (bwv RTb) y).val = RTb + k := by rw [wal hy (by rw [vRT']; omega), vRT']
     have hk6' : k ≠ 3664 := by rcases hk6 with h | h; exact absurd rfl h; exact h
     exact richMem_w1 hnc (b := wa (bwv RTb) y) (by rw [v]; omega) (by rw [v]; omega) (by rw [v]; omega)
       (by rw [v]; omega) (by rw [v]; omega) (by rw [v]; omega) (by rw [v]; omega)
@@ -130,14 +130,14 @@ theorem richSC_mem (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) {c : U64} (hc :
   rcases w1Sc_loc hL P hc with hl | rfl
   · have v : (wa c y).val = c.val + k := wal hy (by omega)
     exact richMem_lo hnc (b := wa c y) (by rw [v]; omega)
-  · have v : (wa (bwv SCb) y).val = SCb + k := by rw [wal hy (by rw [vSC]; norm_num), vSC]
+  · have v : (wa (bwv SCb) y).val = SCb + k := by rw [wal hy (by rw [vSC]; omega), vSC]
     exact richMem_w1 hnc (b := wa (bwv SCb) y) (by rw [v]; omega) (by rw [v]; omega) (by rw [v]; omega)
       (by rw [v]; omega) (by rw [v]; omega) (by rw [v]; omega) (by rw [v]; omega)
 
 /-- A word of `tv`. -/
 theorem tvWd (hnc : nc ≤ 128) {y : U64} {k : Nat} (hy : y.val = k) (hk : k < 4096) :
     bL.mem SR (wa (bwv TVn) y) = tvW k := by
-  have h : (wa (bwv TVn) y).val = TVn + k := by rw [wal hy (by rw [vTV]; norm_num), vTV]
+  have h : (wa (bwv TVn) y).val = TVn + k := by rw [wal hy (by rw [vTV]; omega), vTV]
   rw [richMem, richFM_tv (o := k) hnc hk h]
 
 /-! ## The IRQ and scheduler relations -/
@@ -145,50 +145,50 @@ theorem tvWd (hnc : nc ≤ 128) {y : U64} {k : Nat} (hy : y.val = k) (hk : k < 4
 theorem rich_irq (P : BootLay1 kb ib nc) (hK : BootKsA kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
     IrqRelA (bL.mem SR) (bL.ksb SR) σR where
   st i hi := by
-    have h := hW.irq.st i hi
+    have h := hW.j.1.irq.st i hi
     have hk := P.kbR
     have hw := irqWordA_val hK.fit hi
     have e : bL.mem SR (irqWordA kb i) = bL.mem S1 (irqWordA kb i) :=
       richMem_lo P.w0.nc128 (b := irqWordA kb i) (by rw [hw]; omega)
     exact h.trans (by rw [show bL.ksb SR = kb from rfl, e]; rfl)
-  node i hi := hW.irq.node i hi
-  nodeHi i hi := hW.irq.nodeHi i hi
+  node i hi := hW.j.1.irq.node i hi
+  nodeHi i hi := hW.j.1.irq.nodeHi i hi
 
 theorem rich_sch (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
     SchedRelA (L := bL) (richZA kb ib nc).T (richZA kb ib nc).C (richZA kb ib nc).Cs (richZA kb ib nc).curOf
       (richZA kb ib nc).curScOf SR σR (richMA ib nc) where
-  core := hW.sch.core
-  cpuCs := hW.sch.cpuCs
+  core := hW.j.1.sch.core
+  cpuCs := hW.j.1.sch.cpuCs
   curOfW c hc := by
     have e := richMem_node (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hc
       (K := layout.node.CUR_THREAD) (by simp [layout.node.CUR_THREAD])
-    exact (hW.sch.curOfW c hc).trans (congrArg specPtr e.symm)
+    exact (hW.j.1.sch.curOfW c hc).trans (congrArg specPtr e.symm)
   curScOfW c hc := by
     have e := richMem_node (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hc
       (K := layout.node.CUR_SC) (by simp [layout.node.CUR_SC])
-    exact (hW.sch.curScOfW c hc).trans (by rw [e]; try rfl)
-  cur := hW.sch.cur
-  csc := hW.sch.csc
+    exact (hW.j.1.sch.curScOfW c hc).trans (by rw [e]; try rfl)
+  cur := hW.j.1.sch.cur
+  csc := hW.j.1.sch.csc
   idle := by
     have e := richMem_node (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (c := 0#u64) hL.nc0
       (K := layout.node.IDLE_THREAD) (by simp [layout.node.IDLE_THREAD])
-    exact hW.sch.idle.trans (congrArg specPtr e.symm)
+    exact hW.j.1.sch.idle.trans (congrArg specPtr e.symm)
   idleOf c hc := by
     have e := richMem_node (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hc
       (K := layout.node.IDLE_THREAD) (by simp [layout.node.IDLE_THREAD])
-    exact (hW.sch.idleOf c hc).trans (congrArg specPtr e.symm)
+    exact (hW.j.1.sch.idleOf c hc).trans (congrArg specPtr e.symm)
   idleScOf c hc := by
     have e := richMem_node (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hc
       (K := layout.node.IDLE_SC) (by simp [layout.node.IDLE_SC])
-    exact (hW.sch.idleScOf c hc).trans (congrArg specPtr e.symm)
+    exact (hW.j.1.sch.idleScOf c hc).trans (congrArg specPtr e.symm)
   act := by
     have e := richMem_node (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (c := 0#u64) hL.nc0
       (K := layout.node.SCHED_ACTION) (by simp [layout.node.SCHED_ACTION])
-    exact hW.sch.act.trans (congrArg actOfA e.symm)
+    exact hW.j.1.sch.act.trans (congrArg actOfA e.symm)
   time := by
     have e := richMem_node (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (c := 0#u64) hL.nc0
       (K := layout.node.CUR_TIME) (by simp [layout.node.CUR_TIME])
-    exact hW.sch.time.trans (congrArg (fun w : U64 => w.bv) e.symm)
+    exact hW.j.1.sch.time.trans (congrArg (fun w : U64 => w.bv) e.symm)
   aff t ht := by
     have hnc := P.w0.nc128
     rcases richTcbs_cases (kb := kb) (ib := ib) (nc := nc) ht with rfl | ⟨hn, hw⟩
@@ -203,12 +203,12 @@ theorem rich_sch (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) (hW : W1W kb ib n
       have e2 : bL.mem SR (affA t) = bL.mem S1 (affA t) :=
         richT_mem hL P hw (y := 3520#u64) (k := 3520) rfl (by norm_num) (by norm_num) (Or.inr (by norm_num))
       rw [e1, e2]
-      exact hW.sch.aff t hw
+      exact hW.j.1.sch.aff t hw
   affT p c h := by
     change (if p = specPtr (bwv TVn) then some 0 else (w1MA ib nc).tcbAffinity p) = some c at h
     split_ifs at h with hp
     · exact ⟨bwv TVn, richH_tv, hp.symm⟩
-    · obtain ⟨t, ht, e⟩ := hW.sch.affT p c h
+    · obtain ⟨t, ht, e⟩ := hW.j.1.sch.affT p c h
       exact ⟨t, w1_tcb_rich P ht, e⟩
   tcb t ht := by
     have hnc := P.w0.nc128
@@ -220,7 +220,7 @@ theorem rich_sch (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) (hW : W1W kb ib n
             tvWd hnc (k := 3464) rfl (by norm_num)]
           unfold tvW; simp
         rw [e]; simp [tcbVmA, Fl4SpecA64.defaultTcb, optScA]
-    · obtain ⟨x, hx, es, esc⟩ := hW.sch.tcb t hw
+    · obtain ⟨x, hx, es, esc⟩ := hW.j.1.sch.tcb t hw
       have hx' : w1KA kb ib nc now mt sl (specPtr t) = some (.tcb x) := hx
       have e1 : bL.mem SR (stA t) = bL.mem S1 (stA t) := by
         rw [Fl4ProofsA64.P3.Vcpu.stA_eq_wa]
@@ -245,7 +245,7 @@ theorem rich_sch (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) (hW : W1W kb ib n
         · rw [e2]; exact esc
   sc c hc := by
     have hc' := richScs_cases (kb := kb) (ib := ib) (nc := nc) hc
-    obtain ⟨y, n, hy, ht⟩ := hW.sch.sc c hc'
+    obtain ⟨y, n, hy, ht⟩ := hW.j.1.sch.sc c hc'
     have hkb := P.kbR
     have hl := w1Sc_loc hL P hc'
     have hb : c.val < S2n ∧ c.val ≠ RTb ∧ c.val ≠ RRb ∧ c.val ≠ FRn ∧ c.val ≠ PLn := by
@@ -257,7 +257,7 @@ theorem rich_sch (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) (hW : W1W kb ib n
       exact hy
     · rw [richSC_mem hL P hc' (y := 24#u64) (k := 24) rfl (by norm_num)]
       exact ht
-  scOff c hc := hW.sch.scOff c (richScs_cases (kb := kb) (ib := ib) (nc := nc) hc)
+  scOff c hc := hW.j.1.sch.scOff c (richScs_cases (kb := kb) (ib := ib) (nc := nc) hc)
 
 end jb
 
