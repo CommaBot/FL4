@@ -162,7 +162,8 @@ theorem retypeRegionWith_step {σ : State Z} {bitsApi : ApiObjectType → Nat �
     · refine PasRefined.of_noEdgeHeap hp ?_ ?_ rfl rfl rfl
       · intro q hne
         by_cases hqm : q ∈ x.1
-        · show NoEdgeObj (retypeHeap σ x.1 ty dev oBits q)
+        · left
+          show NoEdgeObj (retypeHeap σ x.1 ty dev oBits q)
           rw [retypeHeap_apply, if_pos hqm]
           exact defaultObject_noEdge hty dev oBits σ.curDomain
         · exfalso; apply hne; show retypeHeap σ x.1 ty dev oBits q = σ.kheap q
