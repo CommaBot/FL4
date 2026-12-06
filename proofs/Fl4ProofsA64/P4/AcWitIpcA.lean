@@ -1,17 +1,32 @@
 /-
-P4 (DESIGN.md §9), S3b, AArch64: **`σ_ipc`, a self-contained pure-spec IPC scenario** (Architect ruling, replacing the
-rich Rust world).  Two labels (`S` the subject, `B` a bystander), two TCBs `tS` (current, running, owns the SC `scS`) and
-`tR` (label `B`), one endpoint `ep`, one notification `nt`, one Reply `rp`, one CNode `cn` (holding the subject's endpoint,
-notification and reply caps) on top of `initAStFl4` (idle thread, idle SC, FL4's 5376 IRQ-node CNodes).  Three variants
-of `tR`'s state:
+P4 (DESIGN.md §9), S3b, AArch64: **`σ_ipc`, a self-contained pure-spec IPC scenario** (Architect ruling A′: the
+branch-coverage witness; the *joint* Rust + P4 witness is `wit_syscall_integrityA` at `w1`, built with S3b's syscall top).
+
+**The state.** `sg v` is FL4's initial state `initAStFl4` (idle thread, idle SC, the 5376 IRQ-node CNodes) plus: `tS`
+(current, running, subject label `S`, owns the SC `scS`), `tR` (label `B`, the bystander), the endpoint `ep`, the
+notification `nt`, the Reply object `rp` (all three `B`), and the CNode `cn` (label `S`) holding the subject's endpoint
+cap (`write` + `grantReply`: `syncSend`, `call`), notification cap (`write`) and reply cap.  Three variants `v` of `tR`'s
+state, one proof script for all three:
 * `call`  — `tR` waits on `ep` with `rp` reserved (the Call + SC-donation branch);
-* `reply` — `tR` is blocked on `rp` and the SC `scS` was donated to `tS` (the Reply branch);
+* `reply` — `tR` is blocked on `rp` and `scS` was donated to `tS` (the Reply branch);
 * `ntfn`  — `tR` waits on `nt` and is bound to it (the signal / timer-wake branch).
-The scenario satisfies `PasRefined`, `AcInvA`, `AcInvQA`, `AcInvQcapA`, `AcInvQrA` (this file) for each variant.
-Pure spec: no Rust relation (the joint P3/P4 witness lives at `w1`).  No premises.
+
+**What is proved** (no premises, no sorry): `sinv` (`SInvXA`, with `IrqNodeFl4` for FL4's 5376 IRQs: `irqNode_sg`,
+`specIrq`), `polWf` (`PolicyWf` of the two-label policy `pol`, with `mayChangeDomains`, `mayFireTimers`, `maySendIrqs`),
+`pas` (`PasRefined`: every `StateObjsToPolicy` constructor), `acInvA`, `acInvQ`, `acInvQcap`, `acInvQr`, `sigInv`
+(S1's `SigInv` for `{nt}`).  **Branches**: `call_exercise` (`tcbCallDonate` + `ep` + `replyLink`), `reply_exercise`
+(`tcbReply` + `replyDrop`; the SC hand-back is a write of an owned SC), `signal_exercise` (`tcbNtfnWake` + `ntfn`) each show `Integrity` of
+a concrete post state that changes the bystander's TCB, endpoint, notification and Reply object; `bystander_isolated`: a
+change of the bystander's priority is not an `Integrity` step.
+
+**Honest coverage.** This is *not* a Rust-related world: the P3 `JStage3EntryA` premise and the P4 premises are
+witnessed together only at `w1` (the syscall witness, S3b); the three branches are witnessed here, at `σ_ipc`, which no
+P3 record relates.  No IRQ handler is bound to `nt` (IRQ-handler branches are witnessed by S1's `wit_irq_integrityA`).
 -/
 import Fl4ProofsA64.P4.AcInvQA
 import Fl4ProofsA64.P4.AcCsLookup
+import Fl4ProofsA64.P4.AcSignal3
+import Fl4ProofsA64.P4.AcNeg
 
 namespace Fl4ProofsA64.P4.WitIpc
 
@@ -226,7 +241,8 @@ theorem init_cases {p : ObjRef} {o : KernelObject} (h : initKheapAt initIrqNodeP
         x.tcbSchedContext = some idleScPtr ∧ x.tcbFault = none ∧ x.tcbBoundNotification = none ∧
         x.tcbCtable = .nullCap ∧ x.tcbVtable = .nullCap ∧ x.tcbIpcframe = .nullCap ∧
         x.tcbFaultHandler = .nullCap ∧ x.tcbTimeoutHandler = .nullCap ∧ x.tcbExt.tcbStage2 = .nullCap ∧
-        x.tcbExt.tcbHighVSpace = .nullCap ∧ x.tcbArch.tcbVcpu = none ∧ x.tcbExt.tcbRunVcpu = none) ∨
+        x.tcbExt.tcbHighVSpace = .nullCap ∧ x.tcbArch.tcbVcpu = none ∧ x.tcbExt.tcbRunVcpu = none ∧
+        x.tcbYieldTo = none) ∨
     (p = idleScPtr ∧ ∃ y : SchedContext, o = .schedContext y 0 ∧ y.scTcb = some idleThreadPtr ∧
         y.scNtfn = none ∧ y.scReplies = [] ∧ y.scRefills ≠ []) ∨
     (p = armGlobalPtPtr ∧ o = .archObj globalPtObj) := by
@@ -235,7 +251,7 @@ theorem init_cases {p : ObjRef} {o : KernelObject} (h : initKheapAt initIrqNodeP
   split_ifs at h with h1 h2 h3 h4
   · exact Or.inr (Or.inr (Or.inr ⟨h1, (Option.some.inj h).symm⟩))
   · refine Or.inr (Or.inr (Or.inl ⟨h2, _, (Option.some.inj h).symm, rfl, rfl, rfl, by simp [MIN_REFILLS]⟩))
-  · refine Or.inr (Or.inl ⟨h3, _, (Option.some.inj h).symm, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+  · refine Or.inr (Or.inl ⟨h3, _, (Option.some.inj h).symm, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
   · obtain ⟨irq, hirq, he⟩ := h4
     exact Or.inl ⟨irq, hirq, he, (Option.some.inj h).symm⟩
 
@@ -351,7 +367,7 @@ theorem tcb_cases (v : Var) {t : ObjRef} {x : Tcb} (h : kh v t = some (.tcb x)) 
       x.tcbFault = none ∧ x.tcbBoundNotification = none ∧ x.tcbCtable = .nullCap ∧ x.tcbVtable = .nullCap ∧
       x.tcbIpcframe = .nullCap ∧ x.tcbFaultHandler = .nullCap ∧ x.tcbTimeoutHandler = .nullCap ∧
       x.tcbExt.tcbStage2 = .nullCap ∧ x.tcbExt.tcbHighVSpace = .nullCap ∧ x.tcbArch.tcbVcpu = none ∧
-      x.tcbExt.tcbRunVcpu = none) := by
+      x.tcbExt.tcbRunVcpu = none ∧ x.tcbYieldTo = none) := by
   rcases kh_cases v t with ⟨rfl, hk⟩ | ⟨rfl, hk⟩ | ⟨rfl, hk⟩ | ⟨rfl, hk⟩ | ⟨rfl, hk⟩ | ⟨rfl, hk⟩ | ⟨rfl, hk⟩ |
     ⟨-, -, -, -, -, -, -, hk⟩
   · rw [hk] at h; cases h; exact Or.inl ⟨rfl, rfl⟩
@@ -362,11 +378,11 @@ theorem tcb_cases (v : Var) {t : ObjRef} {x : Tcb} (h : kh v t = some (.tcb x)) 
   · rw [hk] at h; cases h
   · rw [hk] at h; cases h
   · rw [hk] at h
-    rcases init_cases h with ⟨irq, -, -, e⟩ | ⟨e, y, e2, hs, hsc, hf, hb, c1, c2, c3, c4, c5, c6, c7, av, rv⟩ | ⟨e, y, e2, -⟩ |
+    rcases init_cases h with ⟨irq, -, -, e⟩ | ⟨e, y, e2, hs, hsc, hf, hb, c1, c2, c3, c4, c5, c6, c7, av, rv, yt⟩ | ⟨e, y, e2, -⟩ |
       ⟨e, e2⟩
     · cases e
     · cases e2
-      exact Or.inr (Or.inr ⟨e, hs, hsc, hf, hb, c1, c2, c3, c4, c5, c6, c7, av, rv⟩)
+      exact Or.inr (Or.inr ⟨e, hs, hsc, hf, hb, c1, c2, c3, c4, c5, c6, c7, av, rv, yt⟩)
     · cases e2
     · cases e2
 
@@ -434,7 +450,7 @@ theorem specIrq (v : Var) : SpecIrqA (sg v) where
       unfold cnCap at e'
       split at e' <;> cases e'
     · rw [hk] at h'
-      rcases init_cases h' with ⟨irq, -, -, e⟩ | ⟨-, y, e2, -, -, -, -, c1, c2, c3, c4, c5, c6, c7, -, -⟩ | ⟨-, y, e2, -⟩ |
+      rcases init_cases h' with ⟨irq, -, -, e⟩ | ⟨-, y, e2, -, -, -, -, c1, c2, c3, c4, c5, c6, c7, -, -, -⟩ | ⟨-, y, e2, -⟩ |
         ⟨-, e2⟩
       · cases e
         have hc' : emptyCnode 0 b = some a := hc
@@ -514,7 +530,8 @@ def pol : AuthGraph Bool := {x : Bool × Auth × Bool |
   (x.1 = x.2.2 ∧ ¬ (x.1 = false ∧ x.2.1 = Auth.grant)) ∨
   x = (true, Auth.syncSend, false) ∨ x = (true, Auth.call, false) ∨ x = (true, Auth.reset, false) ∨
   x = (true, Auth.notify, false) ∨ x = (true, Auth.reply, false) ∨ x = (false, Auth.reply, true) ∨
-  x = (true, Auth.deleteDerived, false) ∨ x = (false, Auth.deleteDerived, true)}
+  x = (true, Auth.deleteDerived, false) ∨ x = (false, Auth.deleteDerived, true) ∨
+  x = (true, Auth.schedBind, false) ∨ x = (false, Auth.schedBind, true)}
 
 def aag : PASA Bool :=
   { objAbs := labelOf, asidAbs := fun _ => true, irqAbs := fun _ => true, policy := pol, subject := true,
@@ -600,7 +617,7 @@ theorem capsCases (v : Var) {ptr : CslotPtr} {cap : Cap} (h : capsOfState (sg v)
     · exact Or.inr (Or.inr ⟨e, Or.inr (Or.inr rfl)⟩)
     · exact Or.inl rfl
   · rw [hk'] at hk
-    rcases init_cases hk with ⟨irq, -, -, e⟩ | ⟨-, y, e2, -, -, -, -, c1, c2, c3, c4, c5, c6, c7, -, -⟩ | ⟨-, y, e2, -⟩ |
+    rcases init_cases hk with ⟨irq, -, -, e⟩ | ⟨-, y, e2, -, -, -, -, c1, c2, c3, c4, c5, c6, c7, -, -, -⟩ | ⟨-, y, e2, -⟩ |
       ⟨-, e2⟩
     · cases e
       have hc' : emptyCnode 0 ptr.2 = some cap := hc
@@ -795,7 +812,7 @@ theorem pas (v : Var) : PasRefined aag (sg v) where
       exact absurd hc (no_vcpu v x c)
     | runTcb _ _ h1 =>
       obtain ⟨t', ht, hb⟩ := h1
-      rcases tcb_cases v (tcbOf_kh ht) with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, -, -, -, -, -, -, -, -, -, -, -, -, hv⟩
+      rcases tcb_cases v (tcbOf_kh ht) with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, -, -, -, -, -, -, -, -, -, -, -, -, hv, -⟩
       · simp [tcbS, baseTcb, ExtTcb.default] at hb
       · simp [tcbR, baseTcb, ExtTcb.default] at hb
       · rw [hv] at hb; cases hb
@@ -860,7 +877,7 @@ theorem pas (v : Var) : PasRefined aag (sg v) where
 
 theorem init_caps_null {a : ObjRef} {o : KernelObject} {b : CnodeIndex} {c : Cap}
     (h : initKheapAt initIrqNodePtr fl4IrqCount a = some o) (hc : capOf o b = some c) : c = .nullCap := by
-  rcases init_cases h with ⟨irq, -, -, e⟩ | ⟨-, y, e2, -, -, -, -, c1, c2, c3, c4, c5, c6, c7, -, -⟩ | ⟨-, y, e2, -⟩ |
+  rcases init_cases h with ⟨irq, -, -, e⟩ | ⟨-, y, e2, -, -, -, -, c1, c2, c3, c4, c5, c6, c7, -, -, -⟩ | ⟨-, y, e2, -⟩ |
     ⟨-, e2⟩
   · cases e
     have hc' : emptyCnode 0 b = some c := hc
@@ -1037,6 +1054,324 @@ theorem acInvQr (v : Var) : AcInvQrA (sg v) where
       rw [kh_rp] at hz'; cases hz'
       cases v <;> simp [rpObj] at hp <;> subst hp
       exact ⟨scObj .reply, 0, kh_scS .reply, by simp [scObj]⟩
+
+/-! ## `SigInv` -/
+
+theorem sigInv (v : Var) : SigInv aag {nt} (sg v) where
+  pas := pas v
+  qb := by
+    intro n x q hn hk hq u hu
+    have hk' : kh v n = some (.notification x) := hk
+    obtain ⟨rfl, rfl⟩ := ntfn_cases v hk'
+    cases v <;> simp [ntObj] at hq
+    subst hq
+    simp at hu; subst hu
+    exact ⟨tcbR .ntfn, kh_tR .ntfn, rfl⟩
+  inv0 := by
+    intro p t h
+    rcases tcb_cases v h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, hs, -, -, -, -, -, -, -, -, -, -, -, -, hy⟩
+    · simp [tcbS, baseTcb]
+    · cases v <;> simp [tcbR, baseTcb]
+    · exact ⟨hy, fun e => by rw [hs] at e; cases e⟩
+  nrb := by
+    intro n x t tc hn hb ht
+    obtain ⟨-, rfl⟩ := ntfn_cases v (show kh v n = _ from hn)
+    cases v <;> simp [ntObj] at hb
+    subst hb
+    have ht' : kh .ntfn tR = some (.tcb tc) := ht
+    rw [kh_tR] at ht'
+    cases ht'
+    simp [tcbR, baseTcb, receiveBlocked]
+  bnd := by
+    intro t tc n h hb
+    have h' : kh v t = some (.tcb tc) := h
+    rcases tcb_cases v h' with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, -, -, -, hb', -⟩
+    · simp [tcbS, baseTcb] at hb
+    · cases v <;> simp [tcbR, baseTcb] at hb <;> simp [hb]
+    · rw [hb'] at hb; cases hb
+
+/-! ## Exercising the branches -/
+
+theorem tcbOf_iff {σ : State Unit} {x : ObjRef} {t : Tcb} : tcbOf σ x = some t ↔ σ.kheap x = some (.tcb t) := by
+  unfold tcbOf
+  constructor
+  · intro h
+    cases hk : σ.kheap x with
+    | none => rw [hk] at h; cases h
+    | some o =>
+      rw [hk] at h
+      cases o with
+      | tcb t' => simp at h; subst h; rfl
+      | _ => simp at h
+  · intro h; rw [h]
+
+/-- A heap change that touches only objects with an atomic integrity step, no ASID pool, no VCPU and keeps every
+TCB's architecture part. -/
+theorem Integrity.of_heap {σ : State Unit} {k' : KHeap}
+    (hobj : ∀ x, IntegrityObj (IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs x)) (σ.kheap x) (k' x))
+    (hpool : ∀ x pool, σ.kheap x ≠ some (.archObj (.asidPool pool)))
+    (hvc : ∀ x, vcpuAt σ x = none)
+    (hvc' : ∀ x, vcpuAt { σ with kheap := k' } x = none)
+    (harch : ∀ x, (∀ t, σ.kheap x = some (.tcb t) → ∃ t', k' x = some (.tcb t') ∧ t'.tcbArch = t.tcbArch) ∧
+      (∀ t', k' x = some (.tcb t') → ∃ t, σ.kheap x = some (.tcb t) ∧ t.tcbArch = t'.tcbArch)) :
+    Integrity aag σ { σ with kheap := k' } where
+  obj := hobj
+  cdt q := Or.inl rfl
+  irq i := IntegrityIrq.refl _ _ _ _
+  rq d p := IntegrityRq.refl _ _ _ _
+  relq := IntegrityRelQ.refl _ _ _ _
+  mem x := .orefl rfl
+  dev x := .orefl rfl
+  asids x a := ⟨fun h => absurd rfl h, fun _ pool hy => absurd hy (hpool x pool)⟩
+  hyp x := by
+    refine ⟨rfl, fun _ => ?_⟩
+    rw [hvc x, hvc' x]
+    exact ⟨rfl, rfl⟩
+  fpu x := fun _ => by
+    obtain ⟨f1, f2⟩ := harch x
+    unfold fpuOfState
+    cases h0 : tcbOf σ x with
+    | none =>
+      cases h1 : tcbOf { σ with kheap := k' } x with
+      | none => rfl
+      | some t' =>
+        obtain ⟨t, ht, -⟩ := f2 t' (tcbOf_iff.mp h1)
+        have := tcbOf_iff.mpr ht
+        rw [h0] at this; cases this
+    | some t =>
+      obtain ⟨t', ht', ha⟩ := f1 t (tcbOf_iff.mp h0)
+      have e : tcbOf { σ with kheap := k' } x = some t' := tcbOf_iff.mpr ht'
+      rw [e]
+      simp [ha]
+
+theorem no_pool (v : Var) (p : ObjRef) (pool : AsidPool) : kh v p ≠ some (.archObj (.asidPool pool)) := by
+  intro h
+  rcases kh_cases v p with ⟨rfl, hk⟩ | ⟨rfl, hk⟩ | ⟨rfl, hk⟩ | ⟨rfl, hk⟩ | ⟨rfl, hk⟩ | ⟨rfl, hk⟩ | ⟨rfl, hk⟩ |
+    ⟨-, -, -, -, -, -, -, hk⟩
+  all_goals first | (rw [hk] at h; cases h; done) | skip
+  rw [hk] at h
+  rcases init_cases h with ⟨irq, -, -, e⟩ | ⟨-, y, e2, -⟩ | ⟨-, y, e2, -⟩ | ⟨-, e2⟩
+  · cases e
+  · cases e2
+  · cases e2
+  · simp [globalPtObj] at e2
+
+theorem vcpuAt_none (σ : State Unit) (h : ∀ x vc, σ.kheap x ≠ some (.archObj (.vcpu vc))) (x : ObjRef) :
+    vcpuAt σ x = none := by
+  unfold vcpuAt
+  cases hk : σ.kheap x with
+  | none => rfl
+  | some o =>
+    cases o with
+    | archObj a =>
+      cases a with
+      | vcpu vc => exact absurd hk (h x vc)
+      | _ => rfl
+    | _ => rfl
+
+/-- One edit of the scenario's six mutable objects. -/
+def kE (v : Var) (ts tr sc e n r : Option KernelObject) (p : ObjRef) : Option KernelObject :=
+  if p = tS then ts else if p = tR then tr else if p = scS then sc else if p = ep then e
+  else if p = nt then n else if p = rp then r else kh v p
+
+theorem kE_far {v : Var} {ts tr sc e n r : Option KernelObject} {p : ObjRef}
+    (h1 : p ≠ tS) (h2 : p ≠ tR) (h3 : p ≠ scS) (h4 : p ≠ ep) (h5 : p ≠ nt) (h6 : p ≠ rp) :
+    kE v ts tr sc e n r p = kh v p := by simp [kE, h1, h2, h3, h4, h5, h6]
+
+theorem kE_tS {v ts tr sc e n r} : kE v ts tr sc e n r tS = ts := by simp [kE]
+theorem kE_tR {v ts tr sc e n r} : kE v ts tr sc e n r tR = tr := by simp [kE]
+theorem kE_scS {v ts tr sc e n r} : kE v ts tr sc e n r scS = sc := by simp [kE]
+theorem kE_ep {v ts tr sc e n r} : kE v ts tr sc e n r ep = e := by simp [kE]
+theorem kE_nt {v ts tr sc e n r} : kE v ts tr sc e n r nt = n := by simp [kE]
+theorem kE_rp {v ts tr sc e n r} : kE v ts tr sc e n r rp = r := by simp [kE]
+
+/-- An object that is neither a TCB nor an arch object. -/
+def PlainObj (o : Option KernelObject) : Prop :=
+  ∀ o', o = some o' → (∀ t, o' ≠ .tcb t) ∧ ∀ a, o' ≠ .archObj a
+
+def sgE (v : Var) (ts tr sc e n r : Option KernelObject) : State Unit :=
+  { (sg v) with kheap := kE v ts tr sc e n r }
+
+theorem integrity_kE (v : Var) {ts tr sc e n r : Option KernelObject}
+    (hS : IntegrityObj (IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs tS)) (kh v tS) ts)
+    (hR : IntegrityObj (IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs tR)) (kh v tR) tr)
+    (hSc : IntegrityObj (IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs scS)) (kh v scS) sc)
+    (hE : IntegrityObj (IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs ep)) (kh v ep) e)
+    (hN : IntegrityObj (IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs nt)) (kh v nt) n)
+    (hP : IntegrityObj (IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs rp)) (kh v rp) r)
+    (tsT : ∃ t', ts = some (.tcb t') ∧ t'.tcbArch = (tcbS v).tcbArch)
+    (trT : ∃ t', tr = some (.tcb t') ∧ t'.tcbArch = (tcbR v).tcbArch)
+    (scP : PlainObj sc) (eP : PlainObj e) (nP : PlainObj n) (rP : PlainObj r) :
+    Integrity aag (sg v) (sgE v ts tr sc e n r) := by
+  have hcases : ∀ x, x = tS ∨ x = tR ∨ x = scS ∨ x = ep ∨ x = nt ∨ x = rp ∨
+      (x ≠ tS ∧ x ≠ tR ∧ x ≠ scS ∧ x ≠ ep ∧ x ≠ nt ∧ x ≠ rp) := by
+    intro x
+    by_cases h1 : x = tS; · exact Or.inl h1
+    by_cases h2 : x = tR; · exact Or.inr (Or.inl h2)
+    by_cases h3 : x = scS; · exact Or.inr (Or.inr (Or.inl h3))
+    by_cases h4 : x = ep; · exact Or.inr (Or.inr (Or.inr (Or.inl h4)))
+    by_cases h5 : x = nt; · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h5))))
+    by_cases h6 : x = rp; · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h6)))))
+    exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨h1, h2, h3, h4, h5, h6⟩)))))
+  apply Integrity.of_heap
+  · intro x
+    rcases hcases x with rfl | rfl | rfl | rfl | rfl | rfl | ⟨h1, h2, h3, h4, h5, h6⟩
+    · rw [show (sg v).kheap tS = kh v tS from rfl, kE_tS]; exact hS
+    · rw [show (sg v).kheap tR = kh v tR from rfl, kE_tR]; exact hR
+    · rw [show (sg v).kheap scS = kh v scS from rfl, kE_scS]; exact hSc
+    · rw [show (sg v).kheap ep = kh v ep from rfl, kE_ep]; exact hE
+    · rw [show (sg v).kheap nt = kh v nt from rfl, kE_nt]; exact hN
+    · rw [show (sg v).kheap rp = kh v rp from rfl, kE_rp]; exact hP
+    · rw [show (sg v).kheap x = kh v x from rfl, kE_far h1 h2 h3 h4 h5 h6]
+      try exact IntegrityObj.refl _ _
+  · intro x pool; exact no_pool v x pool
+  · exact vcpuAt_none _ fun x vc => no_vcpu v x vc
+  · apply vcpuAt_none
+    intro x vc hx
+    rcases hcases x with rfl | rfl | rfl | rfl | rfl | rfl | ⟨h1, h2, h3, h4, h5, h6⟩
+    · obtain ⟨t', e1, -⟩ := tsT
+      have hx' : kE v ts tr sc e n r tS = some (.archObj (.vcpu vc)) := hx
+      rw [kE_tS, e1] at hx'; cases hx'
+    · obtain ⟨t', e1, -⟩ := trT
+      have hx' : kE v ts tr sc e n r tR = some (.archObj (.vcpu vc)) := hx
+      rw [kE_tR, e1] at hx'; cases hx'
+    · have hx' : kE v ts tr sc e n r scS = some (.archObj (.vcpu vc)) := hx
+      rw [kE_scS] at hx'; exact (scP _ hx').2 _ rfl
+    · have hx' : kE v ts tr sc e n r ep = some (.archObj (.vcpu vc)) := hx
+      rw [kE_ep] at hx'; exact (eP _ hx').2 _ rfl
+    · have hx' : kE v ts tr sc e n r nt = some (.archObj (.vcpu vc)) := hx
+      rw [kE_nt] at hx'; exact (nP _ hx').2 _ rfl
+    · have hx' : kE v ts tr sc e n r rp = some (.archObj (.vcpu vc)) := hx
+      rw [kE_rp] at hx'; exact (rP _ hx').2 _ rfl
+    · exact no_vcpu v x vc (by rw [← kE_far (ts := ts) (tr := tr) (sc := sc) (e := e) (n := n) (r := r) h1 h2 h3 h4 h5 h6]; exact hx)
+  · intro x
+    rcases hcases x with rfl | rfl | rfl | rfl | rfl | rfl | ⟨h1, h2, h3, h4, h5, h6⟩
+    · obtain ⟨t', e1, ea⟩ := tsT
+      refine ⟨fun t ht => ⟨t', by rw [kE_tS, e1], ?_⟩, fun t'' ht => ⟨tcbS v, kh_tS v, ?_⟩⟩
+      · have ht' : kh v tS = some (.tcb t) := ht
+        rw [kh_tS] at ht'; cases ht'; exact ea
+      · rw [kE_tS, e1] at ht; cases ht; exact ea.symm
+    · obtain ⟨t', e1, ea⟩ := trT
+      refine ⟨fun t ht => ⟨t', by rw [kE_tR, e1], ?_⟩, fun t'' ht => ⟨tcbR v, kh_tR v, ?_⟩⟩
+      · have ht' : kh v tR = some (.tcb t) := ht
+        rw [kh_tR] at ht'; cases ht'; exact ea
+      · rw [kE_tR, e1] at ht; cases ht; exact ea.symm
+    · refine ⟨fun t ht => ?_, fun t' ht => ?_⟩
+      · have ht' : kh v scS = some (.tcb t) := ht
+        rw [kh_scS] at ht'; cases ht'
+      · rw [kE_scS] at ht; exact absurd rfl ((scP _ ht).1 t')
+    · refine ⟨fun t ht => ?_, fun t' ht => ?_⟩
+      · have ht' : kh v ep = some (.tcb t) := ht
+        rw [kh_ep] at ht'; cases ht'
+      · rw [kE_ep] at ht; exact absurd rfl ((eP _ ht).1 t')
+    · refine ⟨fun t ht => ?_, fun t' ht => ?_⟩
+      · have ht' : kh v nt = some (.tcb t) := ht
+        rw [kh_nt] at ht'; cases ht'
+      · rw [kE_nt] at ht; exact absurd rfl ((nP _ ht).1 t')
+    · refine ⟨fun t ht => ?_, fun t' ht => ?_⟩
+      · have ht' : kh v rp = some (.tcb t) := ht
+        rw [kh_rp] at ht'; cases ht'
+      · rw [kE_rp] at ht; exact absurd rfl ((rP _ ht).1 t')
+    · have e := kE_far (v := v) (ts := ts) (tr := tr) (sc := sc) (e := e) (n := n) (r := r) h1 h2 h3 h4 h5 h6
+      refine ⟨fun t ht => ⟨t, ?_, rfl⟩, fun t' ht => ⟨t', ?_, rfl⟩⟩
+      · rw [e]; exact ht
+      · rw [e] at ht; exact ht
+
+theorem own_tS : aag.objAbs tS ∈ ({aag.subject} : Set Bool) := by show labelOf tS ∈ ({true} : Set Bool); simp [labelOf_tS]
+theorem own_scS : aag.objAbs scS ∈ ({aag.subject} : Set Bool) := by show labelOf scS ∈ ({true} : Set Bool); simp [labelOf_scS]
+
+theorem plain_some {o : KernelObject} (h1 : ∀ t, o ≠ .tcb t) (h2 : ∀ a, o ≠ .archObj a) : PlainObj (some o) :=
+  fun o' h => by cases h; exact ⟨h1, h2⟩
+
+theorem plain_scS (v : Var) : PlainObj (kh v scS) := fun o h => by
+  rw [kh_scS] at h; cases h; exact ⟨fun _ => by simp, fun _ => by simp⟩
+theorem plain_ep (v : Var) : PlainObj (kh v ep) := fun o h => by
+  rw [kh_ep] at h; cases h; exact ⟨fun _ => by simp, fun _ => by simp⟩
+theorem plain_nt (v : Var) : PlainObj (kh v nt) := fun o h => by
+  rw [kh_nt] at h; cases h; exact ⟨fun _ => by simp, fun _ => by simp⟩
+theorem plain_rp (v : Var) : PlainObj (kh v rp) := fun o h => by
+  rw [kh_rp] at h; cases h; exact ⟨fun _ => by simp, fun _ => by simp⟩
+
+theorem plain_keep (v : Var) {x : ObjRef} (hx : ∀ t, kh v x ≠ some (.tcb t)) (ha : ∀ a, kh v x ≠ some (.archObj a)) :
+    PlainObj (kh v x) := fun o' h => ⟨fun t e => hx t (by rw [h, e]), fun a e => ha a (by rw [h, e])⟩
+
+/-- **The Call + SC-donation branch** (`tS` calls `ep`, the waiting receiver `tR` of the bystander gets `tS`'s scheduling
+context and is linked to the Reply object `rp`): the post state carries `Integrity` for the subject. The bystander's
+TCB, its endpoint and its Reply object change through `tcbCallDonate`, `ep` and `replyLink`. -/
+theorem call_exercise :
+    Integrity aag (sg .call) (sgE .call
+      (some (.tcb { (tcbS .call) with tcbState := .blockedOnReply rp, tcbSchedContext := none }))
+      (some (.tcb { (tcbR .call) with tcbState := .running, tcbSchedContext := some scS }))
+      (some (.schedContext { (scObj .call) with scTcb := some tR, scReplies := [rp] } 0))
+      (some (.endpoint .idleEP)) (kh .call nt) (some (.reply { replyTcb := some tS, replySc := some scS }))) := by
+  refine integrity_kE .call ?_ ?_ ?_ ?_ (IntegrityObj.refl _ _) ?_ ⟨_, rfl, rfl⟩ ⟨_, rfl, rfl⟩
+    (plain_some (fun _ => by simp) (fun _ => by simp)) (plain_some (fun _ => by simp) (fun _ => by simp))
+    (plain_nt .call)
+    (plain_some (fun _ => by simp) (fun _ => by simp))
+  · rw [kh_tS]; exact Relation.ReflTransGen.single (IntegrityAtomic.lrefl _ _ own_tS)
+  · rw [kh_tR]
+    exact Relation.ReflTransGen.single (IntegrityAtomic.tcbCallDonate (tcbR .call)
+      (tcbR .call).tcbArch.tcbContext.userRegs ep scS
+      (Or.inr ⟨rfl, ⟨true, rfl, by show (true, Auth.call, labelOf ep) ∈ pol; simp [labelOf_ep, pol]⟩⟩) rfl own_scS)
+  · rw [kh_scS]; exact Relation.ReflTransGen.single (IntegrityAtomic.lrefl _ _ own_scS)
+  · rw [kh_ep]
+    exact Relation.ReflTransGen.single (IntegrityAtomic.ep (epObj .call) .idleEP .syncSend true (by simp) rfl
+      (by show (true, Auth.syncSend, labelOf ep) ∈ pol; simp [labelOf_ep, pol]))
+  · rw [kh_rp]
+    exact Relation.ReflTransGen.single (IntegrityAtomic.replyLink (rpObj .call) tS (some scS) false true rfl
+      (by show (true, Auth.call, false) ∈ pol; simp [pol]) (by show (labelOf rp, Auth.receive, false) ∈ pol; simp [labelOf_rp, pol]) own_tS
+      (Or.inr ⟨scS, rfl, own_scS⟩))
+
+/-- **The Reply branch** (`tS` replies to `tR` on `rp`): the donated scheduling context goes back to `tR`, the Reply
+object is dropped (`tcbReply`, `replyDrop`). -/
+theorem reply_exercise :
+    Integrity aag (sg .reply) (sgE .reply
+      (some (.tcb { (tcbS .reply) with tcbSchedContext := none }))
+      (some (.tcb { (tcbR .reply) with tcbState := .running, tcbSchedContext := some scS }))
+      (some (.schedContext { (scObj .reply) with scTcb := some tR, scReplies := [] } 0))
+      (kh .reply ep) (kh .reply nt) (some (.reply { replyTcb := none, replySc := none }))) := by
+  refine integrity_kE .reply ?_ ?_ ?_ (IntegrityObj.refl _ _) (IntegrityObj.refl _ _) ?_ ⟨_, rfl, rfl⟩ ⟨_, rfl, rfl⟩
+    (plain_some (fun _ => by simp) (fun _ => by simp))
+    (plain_ep .reply) (plain_nt .reply)
+    (plain_some (fun _ => by simp) (fun _ => by simp))
+  · rw [kh_tS]; exact Relation.ReflTransGen.single (IntegrityAtomic.lrefl _ _ own_tS)
+  · rw [kh_tR]
+    exact Relation.ReflTransGen.single (IntegrityAtomic.tcbReply (tcbR .reply)
+      (tcbR .reply).tcbArch.tcbContext.userRegs .running (some scS) (Or.inl rfl)
+      ⟨Or.inl trivial, ⟨true, rfl, by show (true, Auth.reply, labelOf tR) ∈ pol; simp [labelOf_tR, pol]⟩⟩)
+  · rw [kh_scS]; exact Relation.ReflTransGen.single (IntegrityAtomic.lrefl _ _ own_scS)
+  · rw [kh_rp]
+    exact Relation.ReflTransGen.single (IntegrityAtomic.replyDrop (rpObj .reply) tR rfl
+      (Or.inr ⟨true, rfl, by show (true, Auth.reply, labelOf tR) ∈ pol; simp [labelOf_tR, pol]⟩))
+
+/-- **The signal / timer-wake branch** (`tS` signals `nt`, or `tR`'s timer fires it; `tR` waits on and is bound to
+`nt`): the waiting thread of the bystander is woken (`tcbNtfnWake`) and the notification goes idle (`ntfn`). -/
+theorem signal_exercise :
+    Integrity aag (sg .ntfn) (sgE .ntfn (kh .ntfn tS)
+      (some (.tcb { (tcbR .ntfn) with tcbState := .running })) (kh .ntfn scS) (kh .ntfn ep)
+      (some (.notification { (ntObj .ntfn) with ntfnObj := .idleNtfn })) (kh .ntfn rp)) := by
+  refine integrity_kE .ntfn (IntegrityObj.refl _ _) ?_ (IntegrityObj.refl _ _) (IntegrityObj.refl _ _) ?_
+    (IntegrityObj.refl _ _) ⟨tcbS .ntfn, kh_tS .ntfn, rfl⟩ ⟨_, rfl, rfl⟩
+    (plain_scS .ntfn) (plain_ep .ntfn) (plain_some (fun _ => by simp) (fun _ => by simp)) (plain_rp .ntfn)
+  · rw [kh_tR]
+    exact Relation.ReflTransGen.single (IntegrityAtomic.tcbNtfnWake (tcbR .ntfn)
+      (tcbR .ntfn).tcbArch.tcbContext.userRegs nt (tcbR .ntfn).tcbSchedContext (tcbR .ntfn).tcbFault true rfl
+      (by show (true, Auth.notify, labelOf nt) ∈ pol; simp [labelOf_nt, pol])
+      (by show (labelOf tR, Auth.receive, labelOf nt) ∈ pol; simp [labelOf_tR, labelOf_nt, pol]) rfl
+      (Or.inl rfl) (Or.inl rfl))
+  · rw [kh_nt]
+    exact Relation.ReflTransGen.single (IntegrityAtomic.ntfn (ntObj .ntfn) _ .notify true (by simp) rfl
+      (by show (true, Auth.notify, labelOf nt) ∈ pol; simp [labelOf_nt, pol]))
+
+/-- **The bystander is isolated**: a change of `tR`'s priority is not an `Integrity` step of the subject. -/
+theorem bystander_isolated (v : Var) (p : Priority) (hp : p ≠ (tcbR v).tcbPriority) :
+    ¬ Integrity aag (sg v) (sgE v (kh v tS) (some (.tcb { (tcbR v) with tcbPriority := p }))
+      (kh v scS) (kh v ep) (kh v nt) (kh v rp)) :=
+  not_integrity_tcbPriority (p := tR) (t := tcbR v) (t' := { (tcbR v) with tcbPriority := p })
+    (by show labelOf tR ∉ ({true} : Set Bool); simp [labelOf_tR]) (kh_tR v)
+    (kE_tR (v := v) (ts := kh v tS) (tr := some (.tcb { (tcbR v) with tcbPriority := p })) (sc := kh v scS)
+      (e := kh v ep) (n := kh v nt) (r := kh v rp))
+    hp
 
 end
 
