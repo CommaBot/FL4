@@ -155,6 +155,7 @@ theorem atomic_linkStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l :
   | lrefl _ _ hs => exact absurd hs hl
   | scCharge sc n _ _ _ _ => exact scSame rfl
   | scLink sc n _ _ _ _ => exact scSame rfl
+  | scNtfnDonate sc n _ _ _ _ _ _ => exact scSame rfl
   | scReturn sc n t rs y hr =>
     exact ⟨fun sc0 n0 h => by
       simp only [Option.some.injEq, KernelObject.schedContext.injEq] at h

@@ -114,7 +114,10 @@ theorem witI_objs :
   exact ⟨fun p t h => (hk p _ h).1 t rfl, fun n x h => (hk n _ h).2 x rfl⟩
 
 /-- **The S1 integrity top at the witness**: the policy is well formed and refines the state, the subject does not
-control the bystander, and the conclusion of `kernelEntryIrq_integrityA` holds. -/
+control the bystander, and the conclusion of `kernelEntryIrq_integrityA` holds. **Scope**: this exercises only the
+reserved-IRQ path at `w1` (the line the oracle delivers is the reserved one); it proves that the premises, the policy with a
+non-trivial bystander and the conclusion are jointly satisfiable. A richer witness covering signal, IPC and timer-wake
+paths is an S3b deliverable. -/
 theorem wit_irq_integrityA {r : U64} (hL : ∀ n, irqOracle n = BitVec.ofNat 13 wIrq.val) (O : OpaqueWA)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
     (ha : WClock a (witISA mt sl uw).machineState) :

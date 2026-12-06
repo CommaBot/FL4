@@ -2629,3 +2629,4 @@ import Fl4ProofsA64.P4.AcInvUtA
 import Fl4ProofsA64.P4.AcUtEntry
 import Fl4ProofsA64.P4.AcIrqBridge
 import Fl4ProofsA64.P4.AcWitness
+import Fl4ProofsA64.P4.AcVfhSpecA
