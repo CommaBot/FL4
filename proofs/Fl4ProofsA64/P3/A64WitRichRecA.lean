@@ -150,7 +150,7 @@ structure RichRec (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac
   g3 : RichG3 st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m
   g4 : RichG4 st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m
   g5 : RichG5 st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m
-  g6 : RichG6 st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m
+  g6 : RichG6 AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m
 
 /-- **`JStage3A` from its groups.** -/
 theorem JStage3A.ofRich (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat)
