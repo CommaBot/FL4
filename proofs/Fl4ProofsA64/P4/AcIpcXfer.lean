@@ -663,23 +663,11 @@ theorem tcbCnodeMap_ctable (x : Tcb) : tcbCnodeMap x (tcbCnodeIndex 0) = some x.
   have h6 : ¬ tcbCnodeIndex 0 = tcbCnodeIndex 1 := by decide
   simp [tcbCnodeMap, Function.update_apply, h1, h2, h3, h4, h5, h6]
 
-/-- A CNode cap looked up in a subject thread's CSpace names a subject CNode. -/
-theorem lookupCap_cnode_owned {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef} (hown : aag.objAbs t = aag.subject)
-    {ref : CapRef} {c : Cap} {s' : State Z} (h : (Except.ok c, s') ∈ ((lookupCap t ref : LFMonad Z Cap) σ).1) :
-    ∀ o r g, c = .cnodeCap o r g → aag.objAbs o = aag.subject := by
-  have e0 : s' = σ := (roLookupCap (Z := Z) t ref).ro σ _ h
-  unfold lookupCap at h
-  rcases bindE_mem h with ⟨p, s1, h1, h2⟩ | ⟨e, s1, _, h2⟩
-  swap
-  · simp at h2
-  have e1 : s1 = σ := (roLookupSlot (Z := Z) t ref).ro σ _ h1
-  rw [e1] at h1 h2
-  obtain ⟨slot, rem⟩ := p
-  obtain ⟨a, s2, ha, e2⟩ := liftE_mem h2
-  obtain ⟨hc, -⟩ := getCap_memC ha
-  have ec : c = a := by
-    have := (Prod.mk.inj e2).1
-    simpa using this
+/-- A slot resolved in a subject thread's CSpace is a subject slot. -/
+theorem lookupSlotForThread_own {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef} (hown : aag.objAbs t = aag.subject)
+    {ref : CapRef} {slot : CslotPtr} {rem : CapRef} {s' : State Z}
+    (h1 : (Except.ok (slot, rem), s') ∈ ((lookupSlotForThread t ref : LFMonad Z (CslotPtr × CapRef)) σ).1) :
+    aag.objAbs slot.1 = aag.subject := by
   unfold lookupSlotForThread resolveAddressBits at h1
   rcases bindE_mem h1 with ⟨tcb, s3, h3, h4⟩ | ⟨e, s3, _, h4⟩
   swap
@@ -700,20 +688,36 @@ theorem lookupCap_cnode_owned {σ : State Z} (hp : PasRefined aag σ) {t : ObjRe
   have hct : capsOfState σ (t, tcbCnodeIndex 0) = some tcb.tcbCtable := by
     simp only [capsOfState, getTcb_eq.mp hk, capOf]
     exact tcbCnodeMap_ctable tcb
-  have hslot : aag.objAbs slot.1 = aag.subject := by
-    cases hcc : tcb.tcbCtable with
-    | cnodeCap o r g =>
-      rw [hcc] at h4 hct
-      have ho := hp.cnodeCap_owned (ptr := (t, tcbCnodeIndex 0)) hown hct
-      exact (resolveAddressBits'_owned hp _ _ ref le_rfl ⟨o, r, g, rfl, ho⟩ _ h4 slot rem rfl).2
-    | _ =>
-      rw [hcc] at h4
-      unfold resolveAddressBits' at h4
-      have := throwE_mem h4
-      simp at this
+  cases hcc : tcb.tcbCtable with
+  | cnodeCap o r g =>
+    rw [hcc] at h4 hct
+    have ho := hp.cnodeCap_owned (ptr := (t, tcbCnodeIndex 0)) hown hct
+    exact (resolveAddressBits'_owned hp _ _ ref le_rfl ⟨o, r, g, rfl, ho⟩ _ h4 slot rem rfl).2
+  | _ =>
+    rw [hcc] at h4
+    unfold resolveAddressBits' at h4
+    have := throwE_mem h4
+    simp at this
+
+/-- A CNode cap looked up in a subject thread's CSpace names a subject CNode. -/
+theorem lookupCap_cnode_owned {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef} (hown : aag.objAbs t = aag.subject)
+    {ref : CapRef} {c : Cap} {s' : State Z} (h : (Except.ok c, s') ∈ ((lookupCap t ref : LFMonad Z Cap) σ).1) :
+    ∀ o r g, c = .cnodeCap o r g → aag.objAbs o = aag.subject := by
+  unfold lookupCap at h
+  rcases bindE_mem h with ⟨p, s1, h1, h2⟩ | ⟨e, s1, _, h2⟩
+  swap
+  · simp at h2
+  have e1 : s1 = σ := (roLookupSlot (Z := Z) t ref).ro σ _ h1
+  rw [e1] at h1 h2
+  obtain ⟨slot, rem⟩ := p
+  obtain ⟨a, s2, ha, e2⟩ := liftE_mem h2
+  obtain ⟨hc, -⟩ := getCap_memC ha
+  have ec : c = a := by
+    have := (Prod.mk.inj e2).1
+    simpa using this
   intro o r g eo
   rw [← ec, eo] at hc
-  exact hp.cnodeCap_owned hslot hc
+  exact hp.cnodeCap_owned (lookupSlotForThread_own hp hown h1) hc
 
 /-- The receive slot of a subject receiver is a subject slot (at most one). -/
 theorem getReceiveSlots_own {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef} (hown : aag.objAbs t = aag.subject)
