@@ -62,7 +62,7 @@ theorem ut_getCap_msA (sl : CslotPtr) : UtMsA (getCap (Z := Unit) sl) := by
     | exact UtMsA.bind (UtMsA.pure _) fun _ => UtMsA.assertOpt _
     | exact UtMsA.bind (UtMsA.assert _) fun _ => UtMsA.bind (UtMsA.pure _) fun _ => UtMsA.assertOpt _
 
-theorem ut_setCap_msA (cap : Cap) (sl : CslotPtr) : UtMsA (setCap (Z := Unit) cap sl) := fun σ r hr => by
+theorem ut_setCap_msDevA (cap : Cap) (sl : CslotPtr) : UtMsA (setCap (Z := Unit) cap sl) := fun σ r hr => by
   obtain ⟨oref, cref⟩ := sl
   obtain ⟨x, hx, hr⟩ := mem_bindA.1 hr
   obtain ⟨e1, -⟩ := getObject_mem hx
@@ -122,7 +122,7 @@ theorem ut_createCap_msA (t : ApiObjectType) (bits : Nat) (src : CslotPtr) (dev 
   obtain ⟨dest, oref⟩ := x
   unfold createCap
   exact UtMsA.bind (UtMsA.gets _) fun _ => UtMsA.bind (UtMsA.gets _) fun _ => UtMsA.bind (ut_setCdt_msA _) fun _ =>
-    UtMsA.bind (ut_doExtendedOp_msA _) fun _ => UtMsA.bind (ut_setOriginal_msA _ _) fun _ => ut_setCap_msA _ _
+    UtMsA.bind (ut_doExtendedOp_msA _) fun _ => UtMsA.bind (ut_setOriginal_msA _ _) fun _ => ut_setCap_msDevA _ _
 
 theorem ut_mapMx_msA {α : Type} {f : α → NonDet (State Unit) Unit} (h : ∀ a, UtMsA (f a)) (l : List α) :
     UtMsA (NonDet.mapMx f l) := by
@@ -157,7 +157,7 @@ theorem utRtBody_msA {srcSlot : CslotPtr} {base retypeBase : Word} {t : ApiObjec
   have h : UtMsA (utRtBodyA srcSlot base retypeBase t objSz slots true) := by
     unfold utRtBodyA
     exact UtMsA.bind (ut_getCap_msA _) fun _ => UtMsA.bind (UtMsA.pure _) fun _ => UtMsA.bind (UtMsA.pure _) fun _ =>
-      UtMsA.bind (ut_setCap_msA _ _) fun _ => UtMsA.bind (ut_retRegion_msA _ _ _ _ _) fun _ =>
+      UtMsA.bind (ut_setCap_msDevA _ _) fun _ => UtMsA.bind (ut_retRegion_msA _ _ _ _ _) fun _ =>
         UtMsA.bind (ut_initArch_msA _ _ _ _ _ hty) fun _ => ut_mapMx_msA (fun x => ut_createCap_msA _ _ _ _ x) _
   exact h σ r hr
 
