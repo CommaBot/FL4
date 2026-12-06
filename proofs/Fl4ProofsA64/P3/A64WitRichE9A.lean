@@ -1,0 +1,366 @@
+/-
+P3 (aarch64, A64 P7, line `rich`, E9): **the device Untyped Retype arm at `w1r`: `UtScopeA.retypeDevRst`.**
+
+The root thread invokes the device Untyped (root CNode slot `63 + nc = 64`, `Untyped DVn 12 0 true`, no CDT child) with
+`UntypedRetype`: an `Untyped` child of `2^12` bytes (`new_type = 0`, `size_bits = 12`), the destination the root CNode itself
+(`node_depth = 0`), `node_offset = 1000`, `node_window = 1`. The IPC-buffer words are `UtUw`'s (the extra cap's cptr `2`,
+`MR4 = 1000`, `MR5 = 1`).
+
+* `RichMsgE9`: the message registers;
+* `rich_nullE9`, `rich_nochildE9`: root slot `1000` is empty and slot `64` has no CDT child;
+* `rich_decE9`: `fl4DecodeUntypedInvocationVirt` of the message succeeds, the state unchanged (`hdecS`).
+
+Named premises: [W] `OpaqueUtWA` (`fl4A64Virt = false`, `retypeFanOutLimit = 256`, as `A64WitUtScopeA`). New module.
+-/
+import Fl4ProofsA64.P3.A64WitUtScopeA
+import Fl4ProofsA64.P3.A64WitRichStage3A
+import Fl4ProofsA64.P3.A64WitRichPostA
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3.Wit
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3
+  Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.Sched Fl4Spec Fl4SpecA64
+
+noncomputable section
+
+/-- **The Retype message of the device witness** (module docstring): `x0 = 64` (the CAP cptr), `x1 = 4230`
+(label `UntypedRetype`, one extra cap, length 6), `MR0..MR3 = 0, 12, 0, 0`. -/
+abbrev RichMsgE9 : WitMsg := ⟨64#u64, 4230#u64, 0#u64, 12#u64, 0#u64, 0#u64, 0#u64⟩
+
+/-- The message's arguments, as the spec reads them. -/
+abbrev richArgsE9 : List Data := [0, 12, 0, 0, 1000, 1]
+
+/-- Root slot `1000` is empty at `w1r`. -/
+theorem rich_nullE9 : richCsA 1 (natToCref 13 1000) = some .nullCap := by
+  unfold richCsA
+  rw [if_pos (natToCref_length_utA 13 1000 (by norm_num)), natToCref_utA 13 1000 (by norm_num), blvA_bitsOfA]
+  have : rcapOf 1 (1000 % 2 ^ 64 % 2 ^ 13) = .Null := by
+    show rcapOf 1 1000 = .Null
+    unfold rcapOf
+    rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+    unfold BootWit.capOf
+    rw [slotC_hi (by omega), tailC_big (by omega)]
+  rw [this]; rfl
+
+/-- The device slot has no CDT child at `w1r`. -/
+theorem rich_nochildE9 : ¬ ∃ x, w1CdtA x = some (w1RrSlotA 64) := by
+  rintro ⟨x, hx⟩
+  unfold w1CdtA at hx
+  split_ifs at hx <;> simp only [Option.some.injEq] at hx <;>
+    exact absurd (congrArg (fun p => blvA p.2) hx) (by simp [w1RrSlotA, blvA_bitsOfA])
+
+/-- `run_whenE_falseA` with the decidability instance explicit (the spec's last guard uses a classical one). -/
+theorem whenE_falseE9 {σ ε : Type} {P : Prop} (i : Decidable P) (h : ¬ P) (m : NonDetE σ ε Unit) (s : σ) :
+    (@NonDetE.whenE σ ε P i m).run s = ({(.ok (), s)}, False) :=
+  @run_whenE_falseA σ ε P i h m s
+
+/-- **The device Retype decode returns `Ok`** at `w1r`, the state unchanged (`hdecS`). -/
+theorem rich_decE9 (OU : OpaqueUtWA) {τ : State Unit} {slbl : Data}
+    (hlbl : genInvocationType slbl = .untypedRetype)
+    (hk : τ.kheap (specPtr (bwv RRb)) = some (.cnode 13 (richCsA 1)))
+    (hcdt : τ.cdt = w1CdtA) {cap rc : Cap} (hcap : cap = .untypedCap true (specPtr (bwv DVn)) 12 0)
+    (hrc : rc = .cnodeCap (specPtr (bwv RRb)) 13 (bitsOfA 0 51)) :
+    ∃ inv, (fl4DecodeUntypedInvocationVirt (Z := Unit) slbl richArgsE9
+      (w1RrSlotA 64) cap [rc]).run τ = ({(.ok inv, τ)}, False) := by
+  classical
+  subst hcap hrc
+  rw [fl4DecodeUntypedInvocationVirt_other (by
+    simp [fl4UntypedVirtRefused, Fl4SpecA64.the, dataToNat, unat])]
+  unfold fl4DecodeUntypedInvocation decodeUntypedInvocationWith
+  refine ⟨?w, ?_⟩
+  rotate_left
+  simp only [NonDetE.returnOk, ndE_pure_bindA]
+  wU
+  wW
+  wW
+  have hT : (fl4DataToObjType (Z := Unit) (the richArgsE9[0]?)).run τ = ({(.ok .untyped, τ)}, False) := by
+    rw [fl4DataToObjType_runA]
+    simp [richArgsE9, Fl4SpecA64.the, objTypeOfA]
+  rw [run_bind_okA hT]
+  wU
+  wW
+  wW
+  wW
+  rw [ite_eq_left (show dataToNat (the richArgsE9[3]?) = 0 by simp [richArgsE9, Fl4SpecA64.the, dataToNat, unat])]
+  simp only [ndE_pure_bindA]
+  rw [ite_eq_left (show isCnodeCap (the [Cap.cnodeCap (specPtr (bwv RRb)) 13 (bitsOfA 0 51)][0]?) = true by
+    simp [isCnodeCap, Fl4SpecA64.the])]
+  wW
+  wW
+  wW
+  have hME : ∀ slots : List CslotPtr, (∀ sl ∈ slots, getCap (Z := Unit) sl τ = ({(.nullCap, τ)}, False)) →
+      (NonDetE.mapMEx (ensureEmpty (Z := Unit)) slots).run τ = ({(.ok (), τ)}, False) := fun slots h => by
+    rw [mapMEx_ensureEmpty_runA τ (fun _ => .nullCap) slots h]
+    simp
+  rw [run_bind_okA (hME _ ?_)]
+  have hnc : decide (¬ ∃ x, τ.cdt x = some (w1RrSlotA 64)) = true :=
+    decide_eq_true (by rw [hcdt]; exact rich_nochildE9)
+  have hcr := run_liftEA (ε := SyscallError) (constOnFailure_runA τ (w1RrSlotA 64))
+  rw [hnc] at hcr
+  erw [run_bind_okA hcr]
+  simp only [ndE_pure_bindA, if_true]
+  wW
+  rw [run_bind_okA (whenE_falseE9 _ ?_ _ _)]
+  all_goals first
+    | exact hlbl
+    | (congr 1 <;> first | rfl | decide +kernel)
+    | (simp [richArgsE9, Fl4SpecA64.the, dataToNat, unat, isFrameType, objSize, fl4ObjBitsApi, bitsOf, natToCref, wordBits, untypedMaxBits, untypedMinBits, objBitsApi, endpointBits]; done)
+    | (simp [richArgsE9, Fl4SpecA64.the, dataToNat, unat, OU.fan]; done)
+    | (intro sl hsl
+       simp [richArgsE9, Fl4SpecA64.the, dataToNat, unat, objRefOf, bitsOf] at hsl
+       subst hsl
+       have : getCap (Z := Unit) (specPtr (bwv RRb), natToCref 13 1000) τ = ({(.nullCap, τ)}, False) := by
+         unfold getCap
+         show (getObject _ >>= _) τ = _
+         rw [nd_bind_singleA (getObject_oneA hk)]
+         dsimp only
+         have h2 : (NonDet.assert (wellFormedCnodeN 13 (richCsA 1)) : NonDet (State Unit) Unit) τ = ({((), τ)}, False) := by
+           simp [NonDet.assert, richCsA_wf]
+         simp only [nd_bind_singleA h2, nd_pure_bindA]
+         exact assertOpt_oneA rich_nullE9 τ
+       exact this)
+
+/-! ## The reads of the post-`schedule` rich state -/
+
+section rd
+variable {r now mt sl : U64} {uw : U64 → U64}
+local notation "wa" => core.num.U64.wrapping_add
+local notation "S2" => richWS RichMsgE9 1 r now mt sl uw
+local notation "SR" => richS KB IB 1 r now mt sl uw
+local notation "RT" => (bwv RTb)
+local notation "RC" => capability.Cap.CNode (bwv RRb) 13#u64 51#u64 0#u64
+
+theorem rich_regE9 (i : U64) (hi : i.val < 6) :
+    obj.Tcb.reg bst RT S2 i = ok (witRtW RichMsgE9 (256 + 8 * i.val)) := by
+  rw [tcb_reg_eqA]
+  have v : (regWA RT i).val = RTb + (256 + 8 * i.val) := by
+    have h := Endp.regA_val (t := RT) (i := i) RP.rtAddr (by omega)
+    rw [vRT] at h
+    show (Endp.regA RT i).val = _
+    omega
+  refine congrArg ok ?_
+  have h : bL.mem S2 (regWA RT i) = RP.richRtW RichMsgE9 (256 + 8 * i.val) :=
+    RP.wit_rtWords (regWA RT i) (256 + 8 * i.val) (by omega) (by omega) (by rw [v, vRT])
+  rw [h]; unfold RP.richRtW; rw [if_neg (by omega)]
+
+theorem rich_ipbE9 {k : Nat} (hk : k < 512) {b : U64} (hb : b.val = IPb + 8 * k) : bL.mem S2 b = uw b := by
+  rw [RP.mem2 (by unfold WitW; omega), richMem_old (by norm_num) (Or.inr ⟨by omega, by omega, by omega, by omega, by omega⟩)]
+  change w1M KB IB 1 r now mt sl uw b = _
+  rw [w1M_root lay1 (o := 401408 + 8 * k) (by omega) (by omega)]
+  unfold rootW
+  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos (by omega)]
+
+theorem rich_bufE9 {k : U64} (hk : k.val < 512) {b : U64} (hb : b.val = IPb + 8 * k.val) :
+    msg.buf_get bst S2 (bwv IPb) k = ok (uw b) := by
+  rw [buf_get_eqA]
+  have e : bufWA (bwv IPb) k = b := by
+    apply UScalar.eq_of_val_eq
+    unfold bufWA
+    have e8 : (8#u64 : U64).val = 8 := rfl
+    rw [wa_valm, core.num.U64.wrapping_mul_val_eq, vIP, hb, e8]
+    have : UScalar.size UScalarTy.U64 = 2 ^ 64 := by simp [U64.size_def, U64.numBits]
+    rw [this, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
+    omega
+  rw [e, rich_ipbE9 (k := k.val) hk hb]
+
+/-- A root-CNode slot is read as at `w1r`. -/
+theorem rich_rsE9 {x : U64} {i : Nat} (hi : i < 8192) (hx : x.val = RRb + 32 * i) :
+    capA bst S2 x = capA bst SR x := by
+  have h8 : (wa x 8#u64).val = RRb + 32 * i + 8 := by rw [wa_valm, hx]; simp; omega
+  unfold capA
+  rw [RP.ks_keep (b := x) (Or.inr (Or.inl ⟨by omega, by omega⟩)),
+    RP.ks_keep (b := wa x 8#u64) (Or.inr (Or.inl ⟨by omega, by omega⟩))]
+
+local notation "SL2" => (bwv (RRb + 64))
+local notation "SLD" => (bwv (RRb + 32 * 64))
+
+theorem sl2vE9 : (SL2).val = RRb + 32 * 2 := bwv_val (by omega)
+theorem sldvE9 : (SLD).val = dvLo 1 := by rw [bwv_val (by omega)] <;> omega
+
+/-- Root slot 2 is the root CNode cap. -/
+theorem rich_sl2E9 : capA bst S2 SL2 = RC := by
+  rw [rich_rsE9 (i := 2) (by omega) sl2vE9,
+    richCapR_keep (by rw [sl2vE9]; omega) (by rw [sl2vE9]; omega) (by rw [sl2vE9]; omega) (by rw [sl2vE9]; omega)
+      (by rw [sl2vE9]; omega) (by rw [sl2vE9]; omega) (by rw [sl2vE9]; omega),
+    capV_keep (by rw [sl2vE9]; omega) (by rw [sl2vE9]; omega) (by rw [sl2vE9]; omega) (by rw [sl2vE9]; omega),
+    cap_root lay1 (by omega) sl2vE9]
+  unfold BootWit.capOf
+  rw [slotC_lo (by omega)]
+  rfl
+
+/-- **The invoked cap**: root slot `64` is the device Untyped. -/
+theorem rich_devE9 : capA bst S2 SLD = devC := by
+  rw [rich_rsE9 (i := 64) (by omega) (by rw [bwv_val (by omega)]), capR_dv sldvE9 (by rw [sldvE9]; omega)]
+
+/-- The root TCB's slot `i < 7` is `w1`'s. -/
+theorem rich_tsE9 {i : U64} (hi : i.val < 7) :
+    capA bst S2 (slotIdx RT i) = capA bst (w1S KB IB 1 r now mt sl uw) (slotIdx RT i) := by
+  have v : (slotIdx RT i).val = RTb + 32 * i.val := by
+    have e : slotIdx RT i = ts i := rfl
+    rw [e, ts_val (by omega)]; omega
+  rw [RP.capS2_ts hi, richCapR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega),
+    capV_keep (by omega) (by omega) (by omega) (by omega)]
+
+theorem rich_ipcBufE9 : msg.lookup_ipc_buffer bst S2 false RT = ok (bwv IPb) := by
+  have ipo : layout.tcb.IPC_BUFFER = ok 3512#u64 := by
+    unfold layout.tcb.IPC_BUFFER layout.tcb.F; rfl
+  have w : obj.Tcb.ipc_buffer bst RT S2 = ok (bwv 4198400) := by
+    unfold obj.Tcb.ipc_buffer
+    rw [ipo]
+    simp only [bind_ok, lift]
+    have v : (wa RT 3512#u64).val = RTb + 3512 := by
+      rw [RP.fldV RP.rtMem1 (by simp), vRT]; simp
+    refine congrArg ok ?_
+    exact (RP.wit_rtWords _ 3512 (by omega) (by omega) (by rw [v, vRT])).trans (by simp [RP.richRtW, witRtW, rtW])
+  have sb : layout.tcb.SLOT_BUFFER = 2#u64 := by simp [layout.tcb.SLOT_BUFFER]
+  have c : capA bst S2 (slotIdx RT 2#u64) = .Frame (bwv IPb) .Small 3#u64 false false false 0#u64 (bwv 0) := by
+    rw [rich_tsE9 (by simp), cap_rt lay1 (by simp)]
+    simp
+  unfold msg.lookup_ipc_buffer
+  rw [w, bind_ok, sb, RP.tcbSlot_ok 2#u64 (by simp), bind_ok, capA_eq, c, bind_ok]
+  have rw3 : (3#u64 : U64) = capability.VM_READ_WRITE := by simp [capability.VM_READ_WRITE]
+  simp only [Bool.false_eq_true, if_false, rw3, if_true]
+  have fb : capability.FrameSize.bits .Small = ok 12#u64 := by rfl
+  have s1 : (12#u64 : U64) &&& 63#u64 = 12#u64 := by rfl
+  have s2 : (1#u64 : U64) <<< (12#u64 : U64) = ok 4096#u64 := by rfl
+  have s3 : core.num.U64.wrapping_sub 4096#u64 1#u64 = 4095#u64 := by rfl
+  have s4 : (bwv 4198400) &&& 4095#u64 = 0#u64 := by rfl
+  have s5 : wa (bwv IPb) 0#u64 = bwv IPb := by
+    apply UScalar.eq_of_val_eq
+    rw [wa_valm, vIP]; simp
+  rw [fb, bind_ok]
+  simp only [lift, bind_ok, s1]
+  rw [s2, bind_ok]
+  simp only [bind_ok, s3, s4, s5]
+
+
+/-- **The CSpace walk of the root CNode**: one level, 13 bits behind a 51-bit zero guard. -/
+theorem rich_resolveE9 (s : BS) {cptr : U64} (hc : cptr.val < 8192) {slot : U64} (hs : slot.val = RRb + 32 * cptr.val) :
+    cspace.resolve_address_bits bst s RC cptr 64#u64 = ok (.Ok { slot := slot, bits_left := 0#u64 }) := by
+  have body : cspace.resolve_address_bits_loop.body bst s cptr RC 64#u64 65#u64 =
+      ok (ControlFlow.done (.Ok { slot := slot, bits_left := 0#u64 })) := by
+    have l : core.num.U64.wrapping_add 13#u64 51#u64 = 64#u64 := by rfl
+    have f : (65#u64 : U64) - 1#u64 = ok 64#u64 := by rfl
+    have sh : (core.num.U64.wrapping_sub 64#u64 51#u64) &&& 63#u64 = 13#u64 := by rfl
+    have c13 : cptr >>> (13#u64 : U64) = ok 0#u64 := by
+      obtain ⟨z, hz, hv⟩ := spec_ex_fd (U64.ShiftRight_spec cptr 13#u64 (by simp))
+      rw [hz]
+      refine congrArg ok (UScalar.eq_of_val_eq ?_)
+      rw [hv.1]
+      simp [Nat.shiftRight_eq_div_pow]
+      omega
+    have m51 : cspace.mask 51#u64 = ok 2251799813685247#u64 := by
+      have a : (51#u64 : U64) &&& 63#u64 = 51#u64 := by rfl
+      have b : (1#u64 : U64) <<< (51#u64 : U64) = ok 2251799813685248#u64 := by rfl
+      unfold cspace.mask
+      rw [if_neg (by scalar_tac)]
+      simp only [lift, bind_ok, a]
+      rw [b, bind_ok]
+      rfl
+    have g : (0#u64 : U64) &&& 2251799813685247#u64 = 0#u64 := by rfl
+    have s64 : (64#u64 : U64) - 64#u64 = ok 0#u64 := by rfl
+    have z63 : (0#u64 : U64) &&& 63#u64 = 0#u64 := by rfl
+    have c0 : cptr >>> (0#u64 : U64) = ok cptr := by
+      obtain ⟨z, hz, hv⟩ := spec_ex_fd (U64.ShiftRight_spec cptr 0#u64 (by simp))
+      rw [hz]
+      refine congrArg ok (UScalar.eq_of_val_eq ?_)
+      rw [hv.1]
+      simp
+    have m13 : cspace.mask 13#u64 = ok 8191#u64 := by
+      have a : (13#u64 : U64) &&& 63#u64 = 13#u64 := by rfl
+      have b : (1#u64 : U64) <<< (13#u64 : U64) = ok 8192#u64 := by rfl
+      unfold cspace.mask
+      rw [if_neg (by scalar_tac)]
+      simp only [lift, bind_ok, a]
+      rw [b, bind_ok]
+      rfl
+    have off : cptr &&& 8191#u64 = cptr := by
+      apply UScalar.eq_of_val_eq
+      rw [UScalar.val_and]
+      have : (8191#u64 : U64).val = 2 ^ 13 - 1 := rfl
+      rw [this, Nat.and_two_pow_sub_one_eq_mod]
+      omega
+    have idx : obj.Slot.index (bwv RRb) cptr = ok slot := by
+      unfold obj.Slot.index
+      simp only [lift, bind_ok]
+      refine congrArg ok (UScalar.eq_of_val_eq ?_)
+      have z : layout.cte.SIZE.val = 32 := by simp [layout.cte.SIZE]
+      have : UScalar.size UScalarTy.U64 = 2 ^ 64 := by simp [U64.size_def, U64.numBits]
+      rw [wa_valm, core.num.U64.wrapping_mul_val_eq, vRR, z, this, hs, Nat.mod_eq_of_lt (by omega),
+        Nat.mod_eq_of_lt (by omega)]
+      omega
+    unfold cspace.resolve_address_bits_loop.body
+    simp only [lift, bind_ok, l, f, sh, c13, m51, g, s64, z63, c0, m13, off, idx]
+    simp
+  unfold cspace.resolve_address_bits
+  rw [rabLoop_unfold, body, bind_ok]
+
+
+theorem rich_lookupE9 {cptr : U64} (hc : cptr.val < 8192) {slot : U64} (hs : slot.val = RRb + 32 * cptr.val) :
+    cspace.lookup_slot bst S2 RT cptr = ok (.Ok { slot := slot, bits_left := 0#u64 }) := by
+  have ct : layout.tcb.SLOT_CTABLE = 0#u64 := by simp [layout.tcb.SLOT_CTABLE]
+  have c : capA bst S2 (slotIdx RT 0#u64) = RC := by
+    rw [rich_tsE9 (by simp), cap_rt lay1 (by simp)]
+    simp
+  have w : cspace.WORD_BITS = 64#u64 := by simp [cspace.WORD_BITS]
+  unfold cspace.lookup_slot
+  rw [ct, RP.tcbSlot_ok 0#u64 (by simp), bind_ok, capA_eq, c, bind_ok, w]
+  exact rich_resolveE9 _ hc hs
+
+
+theorem rich_extraE9 {lbl len : U64} (hcap : ∀ b : U64, b.val = IPb + 976 → uw b = 2#u64) :
+    ipc.lookup_extra_caps bst S2 RT (bwv IPb)
+    { label := lbl, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := len } = ok (.Ok witExtra) := by
+  have ne : (bwv IPb) ≠ 0#u64 := fun e => by
+    have := congrArg UScalar.val e
+    rw [vIP] at this
+    simp at this
+  have bc : msg.BUF_CAPS = ok 122#u64 := by
+    have a : (1#u64 : U64) + 120#u64 = ok 121#u64 := by rfl
+    have b : (121#u64 : U64) + 1#u64 = ok 122#u64 := by rfl
+    have m : msg.MSG_MAX_LENGTH = 120#u64 := by simp [msg.MSG_MAX_LENGTH]
+    unfold msg.BUF_CAPS msg.BUF_USER_DATA
+    rw [m, a, bind_ok, b]
+  have g : msg.buf_get bst S2 (bwv IPb) 122#u64 = ok 2#u64 := by
+    have v : (bwv (IPb + 976)).val = IPb + 976 := bwv_val (by omega)
+    rw [rich_bufE9 (k := 122#u64) (b := bwv (IPb + 976)) (by simp) (by rw [v]; simp), hcap _ v]
+  have l := rich_lookupE9 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (cptr := 2#u64) (by simp)
+    (slot := SL2) (by rw [sl2vE9]; simp)
+  have b0 : ipc.lookup_extra_caps_loop.body bst S2 RT (bwv IPb) 1#u64 ipc.NO_EXTRA_CAPS 0#u64 =
+      ok (ControlFlow.cont (witExtra, 1#u64)) := by
+    unfold ipc.lookup_extra_caps_loop.body
+    rw [if_pos (by simp), if_pos (by simp), bc, bind_ok]
+    simp only [lift, bind_ok]
+    have u : ipc.NO_EXTRA_CAPS.update (UScalar.cast .Usize 0#u64) SL2 = ok witExtra := by
+      have c : UScalar.cast .Usize 0#u64 = 0#usize := by
+        apply UScalar.eq_of_val_eq; simp
+      rw [c]
+      obtain ⟨z, hz, hv⟩ := spec_ex_fd (Aeneas.Std.Array.update_spec ipc.NO_EXTRA_CAPS 0#usize SL2 (by simp))
+      rw [hz, hv]
+      refine congrArg ok ?_
+      first
+        | (apply Subtype.eq; rfl)
+        | (unfold ipc.NO_EXTRA_CAPS witExtra Aeneas.Std.Array.make Aeneas.Std.Array.set; rfl)
+        | (simp [ipc.NO_EXTRA_CAPS, witExtra, Aeneas.Std.Array.make, Aeneas.Std.Array.set]; done)
+    have q : (0#u64 : U64) + 1#u64 = ok 1#u64 := by rfl
+    rw [show core.num.U64.wrapping_add 122#u64 0#u64 = 122#u64 from rfl, g, bind_ok, l, bind_ok]
+    simp only []
+    rw [u, bind_ok, q, bind_ok]
+  have b1 : ipc.lookup_extra_caps_loop.body bst S2 RT (bwv IPb) 1#u64 witExtra 1#u64 =
+      ok (ControlFlow.done (.Ok witExtra)) := by
+    unfold ipc.lookup_extra_caps_loop.body
+    rw [if_neg (by simp)]
+  unfold ipc.lookup_extra_caps
+  rw [if_neg ne]
+  unfold ipc.lookup_extra_caps_loop
+  rw [loop.eq_def]
+  simp only [b0, bind_ok]
+  rw [loop.eq_def]
+  simp only [b1, bind_ok]
+
+
+end rd
+
+end
+
+end Fl4ProofsA64.P3.Wit
