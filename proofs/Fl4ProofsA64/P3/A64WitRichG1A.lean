@@ -188,6 +188,21 @@ theorem rich_thPos {p : U64} {z : Nat} (h : richThA kb ib nc p = some (.other z)
     · cases h; exact Nat.two_pow_pos 21
     · exact thPos_w1A h
 
+
+/-- `ko`: the new objects lie above the kernel-state block. -/
+theorem rich_ko (P : BootLay1 kb ib nc) : HeapKsOff (richH kb ib nc) kb := by
+  have W := w1H_ksOff P
+  have kR := P.kbR
+  refine ⟨fun q k hq hk => ?_, fun q z hq => ?_⟩
+  · rcases richH_cases hq with g | ⟨-, g⟩
+    · have a := newH_ge g
+      exact Or.inr (by omega)
+    · exact W.1 q k g hk
+  · rcases richH_cases hq with g | ⟨-, g⟩
+    · have a := newH_ge g
+      exact Or.inr (Or.inl (by omega))
+    · exact W.2 q z g
+
 end g1
 
 end
