@@ -359,6 +359,136 @@ theorem rich_extraE9 {lbl len : U64} (hcap : ∀ b : U64, b.val = IPb + 976 → 
   simp only [b1, bind_ok]
 
 
+theorem rich_msgInfoE9 : msg.msg_info bst S2 RT = ok witInfoU := by
+  have e : layout.reg.MSG_INFO = 1#u64 := by simp [layout.reg.MSG_INFO, layout.reg.X1]
+  have v : witRtW RichMsgE9 (256 + 8 * (1#u64 : U64).val) = 4230#u64 := by simp [witRtW, RichMsgE9]
+  have s12 : (4230#u64 : U64) >>> 12#i32 = ok 1#u64 := by rfl
+  have s9 : (4230#u64 : U64) >>> 9#i32 = ok 8#u64 := by rfl
+  have s7 : (4230#u64 : U64) >>> 7#i32 = ok 33#u64 := by rfl
+  have m1 : (8#u64 : U64) &&& 7#u64 = 0#u64 := by rfl
+  have m2 : (33#u64 : U64) &&& 3#u64 = 1#u64 := by rfl
+  have m3 : (4230#u64 : U64) &&& 127#u64 = 6#u64 := by rfl
+  have le : ¬ (6#u64 : U64) > fl4_abi.consts.MSG_MAX_LENGTH := by
+    simp [fl4_abi.consts.MSG_MAX_LENGTH]
+  unfold msg.msg_info
+  rw [e, rich_regE9 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) 1#u64 (by simp), bind_ok, v]
+  unfold msginfo.MessageInfo.from_word_clamped msginfo.MessageInfo.from_word
+  rw [s12, bind_ok, s9, bind_ok]
+  simp only [lift, bind_ok]
+  rw [s7, bind_ok]
+  simp only [bind_ok, m1, m2, m3]
+  rw [if_neg le]
+  rfl
+
+theorem rich_capWordE9 : bL.mem S2 (regWA RT layout.reg.CAP) = 64#u64 := by
+  have e : layout.reg.CAP = 0#u64 := by simp [layout.reg.CAP, layout.reg.X0]
+  have h := rich_regE9 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) 0#u64 (by simp)
+  rw [tcb_reg_eqA] at h
+  rw [e]
+  exact (ok_inj_ff h).trans (by simp [witRtW, RichMsgE9])
+
+/-- **The run's prefix**: any successful lookups are the device Retype's. -/
+theorem rich_prefixE9 (hcap : ∀ b : U64, b.val = IPb + 976 → uw b = 2#u64) {info : msginfo.MessageInfo} {buf : U64}
+    {r1 : cspace.Resolved} {e : Aeneas.Std.Array obj.Slot 3#usize}
+    (h1 : msg.msg_info bst S2 (bL.curW S2) = ok info)
+    (h2 : msg.lookup_ipc_buffer bst S2 false (bL.curW S2) = ok buf)
+    (h3 : cspace.lookup_slot bst S2 (bL.curW S2) (bL.mem S2 (regWA (bL.curW S2) layout.reg.CAP)) = ok (.Ok r1))
+    (h4 : ipc.lookup_extra_caps bst S2 (bL.curW S2) buf info = ok (.Ok e)) :
+    info = witInfoU ∧ buf = bwv IPb ∧ r1 = { slot := SLD, bits_left := 0#u64 } ∧ e = witExtra := by
+  rw [RP.curW2] at h1 h2 h3 h4
+  rw [rich_msgInfoE9 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)] at h1
+  rw [rich_ipcBufE9 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)] at h2
+  rw [rich_capWordE9 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw),
+    rich_lookupE9 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (cptr := 64#u64) (by simp)
+      (slot := SLD) (by rw [bwv_val (by omega)]; simp)] at h3
+  have e1 := ok_inj_ff h1
+  have e2 := ok_inj_ff h2
+  have e3 := ok_inj_ff h3
+  injection e3 with e3
+  subst e1 e2
+  rw [witInfoU, rich_extraE9 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hcap] at h4
+  have e4 := ok_inj_ff h4
+  injection e4 with e4
+  exact ⟨rfl, rfl, e3.symm, e4.symm⟩
+
+/-- **The extra caps**: exactly the root CNode cap of slot 2. -/
+theorem rich_excapsE9 {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb)
+    {excaps : List (Fl4SpecA64.Cap × CslotPtr)}
+    (hx : ExtraOKA th (bL.mem S2) witExtra excaps) :
+    ∃ y, excaps = [y] ∧ cslotAddrA y.2 = bwv (RRb + 64) ∧ y.1 = absCapA (.CNode (bwv RRb) 13#u64 51#u64 0#u64) := by
+  obtain ⟨-, H⟩ := ExtraOKA.xc hP hx
+  rw [exAt_witExtra0, exAt_witExtra1, exAt_witExtra2] at H
+  have ne : bwv (RRb + 64) ≠ 0#u64 := by
+    intro h
+    have := congrArg UScalar.val h
+    rw [bwv_val (by omega)] at this
+    simp at this
+  obtain ⟨h0a, h0b⟩ := H 0 (bwv (RRb + 64)) rfl
+  obtain ⟨h1a, -⟩ := H 1 0#u64 rfl
+  have l1 : excaps.length ≤ 1 := h1a.1 rfl
+  have l0 : ¬ excaps.length ≤ 0 := fun h => ne (h0a.2 h)
+  rcases excaps with _ | ⟨y, _ | ⟨y', t⟩⟩
+  · exact absurd (le_refl _) l0
+  · obtain ⟨hx0, hcap, -⟩ := h0b y rfl
+    refine ⟨y, rfl, hx0.symm, ?_⟩
+    rw [capAtA_eq (st := bst), rich_sl2E9 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)] at hcap
+    exact (show absCapA (.CNode (bwv RRb) 13#u64 51#u64 0#u64) = y.1 from hcap).symm
+  · simp at l1
+
+/-- **The message arguments**: `[0, 12, 0, 0, 1000, 1]`. -/
+theorem rich_argsE9 (hoff : ∀ b : U64, b.val = IPb + 40 → uw b = 1000#u64)
+    (hwin : ∀ b : U64, b.val = IPb + 48 → uw b = 1#u64) {args : List U64}
+    (hlen : (msgLenA witInfoU (bwv IPb)).val = args.length)
+    (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg bst S2 (bL.curW S2) (bwv IPb) i = ok x) :
+    args = [0#u64, 12#u64, 0#u64, 0#u64, 1000#u64, 1#u64] := by
+  rw [wit_msgLenU] at hlen
+  rw [RP.curW2] at hargs
+  have n : msg.N_MSG_REGISTERS = 4#u64 := by simp [msg.N_MSG_REGISTERS]
+  have arg : ∀ (i k : U64), i.val < 4 → msg.msg_register i = ok k → k.val < 6 →
+      msg.syscall_arg bst S2 (bwv RTb) (bwv IPb) i = ok (witRtW RichMsgE9 (256 + 8 * k.val)) := fun i k hi e hk => by
+    unfold msg.syscall_arg
+    rw [n, if_pos (by scalar_tac), e, bind_ok,
+      rich_regE9 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) k hk]
+  have a0 : msg.syscall_arg bst S2 (bwv RTb) (bwv IPb) 0#u64 = ok 0#u64 := by
+    rw [arg 0#u64 2#u64 (by simp) (by simp [msg.msg_register, layout.reg.X2]) (by simp)]
+    simp [witRtW, RichMsgE9]
+  have a1 : msg.syscall_arg bst S2 (bwv RTb) (bwv IPb) 1#u64 = ok 12#u64 := by
+    rw [arg 1#u64 3#u64 (by simp) (by simp [msg.msg_register, layout.reg.X3]) (by simp)]
+    simp [witRtW, RichMsgE9]
+  have a2 : msg.syscall_arg bst S2 (bwv RTb) (bwv IPb) 2#u64 = ok 0#u64 := by
+    rw [arg 2#u64 4#u64 (by simp) (by simp [msg.msg_register, layout.reg.X4]) (by simp)]
+    simp [witRtW, RichMsgE9]
+  have a3 : msg.syscall_arg bst S2 (bwv RTb) (bwv IPb) 3#u64 = ok 0#u64 := by
+    rw [arg 3#u64 5#u64 (by simp) (by simp [msg.msg_register, layout.reg.X5]) (by simp)]
+    simp [witRtW, RichMsgE9]
+  have ne : (bwv IPb) ≠ 0#u64 := fun e => by
+    have := congrArg UScalar.val e
+    rw [vIP] at this
+    simp at this
+  have a4 : msg.syscall_arg bst S2 (bwv RTb) (bwv IPb) 4#u64 = ok 1000#u64 := by
+    have v : (bwv (IPb + 40)).val = IPb + 40 := bwv_val (by omega)
+    unfold msg.syscall_arg
+    rw [n, if_neg (by scalar_tac), if_pos (by simpa using ne)]
+    simp only [lift, bind_ok]
+    rw [show core.num.U64.wrapping_add 4#u64 1#u64 = 5#u64 from rfl,
+      rich_bufE9 (k := 5#u64) (b := bwv (IPb + 40)) (by simp) (by rw [v]; simp), hoff _ v]
+  have a5 : msg.syscall_arg bst S2 (bwv RTb) (bwv IPb) 5#u64 = ok 1#u64 := by
+    have v : (bwv (IPb + 48)).val = IPb + 48 := bwv_val (by omega)
+    unfold msg.syscall_arg
+    rw [n, if_neg (by scalar_tac), if_pos (by simpa using ne)]
+    simp only [lift, bind_ok]
+    rw [show core.num.U64.wrapping_add 5#u64 1#u64 = 6#u64 from rfl,
+      rich_bufE9 (k := 6#u64) (b := bwv (IPb + 48)) (by simp) (by rw [v]; simp), hwin _ v]
+  rcases args with _ | ⟨x0, _ | ⟨x1, _ | ⟨x2, _ | ⟨x3, _ | ⟨x4, _ | ⟨x5, _ | ⟨x6, t⟩⟩⟩⟩⟩⟩⟩ <;> simp at hlen
+  have e0 := ok_inj_ff ((hargs 0#u64 x0 rfl).symm.trans a0)
+  have e1 := ok_inj_ff ((hargs 1#u64 x1 rfl).symm.trans a1)
+  have e2 := ok_inj_ff ((hargs 2#u64 x2 rfl).symm.trans a2)
+  have e3 := ok_inj_ff ((hargs 3#u64 x3 rfl).symm.trans a3)
+  have e4 := ok_inj_ff ((hargs 4#u64 x4 rfl).symm.trans a4)
+  have e5 := ok_inj_ff ((hargs 5#u64 x5 rfl).symm.trans a5)
+  rw [e0, e1, e2, e3, e4, e5]
+
+
 end rd
 
 end
