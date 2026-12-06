@@ -359,13 +359,13 @@ theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag σ) {oref : Obj
       obtain ⟨x', hx, hv⟩ := h1
       have h2 := hkeep x _ hx (fun _ _ => by simp) (fun _ => by simp)
       exact hp.objs _ _ _ (.ntfnSc x y ⟨x', h2, hv⟩)
-    | replyCapTcb ptr r _ a' h1 =>
+    | replyCapTcb ptr r _ a h1 =>
       obtain ⟨r', hcap, ha, rep, hk, ht⟩ := h1
       have hk' := hrep r rep hk
       rcases hcaps ptr _ hcap with ⟨e1, e2⟩ | h1'
       · rw [e1]
-        exact hc.reply r r' rep _ a' e2.symm ha hk' ht
-      · exact hp.objs _ _ _ (.replyCapTcb ptr r _ a' ⟨r', h1', ha, rep, hk', ht⟩)
+        exact hc.reply r r' rep _ a e2.symm ha hk' ht
+      · exact hp.objs _ _ _ (.replyCapTcb ptr r _ a ⟨r', h1', ha, rep, hk', ht⟩)
     | scReply _ _ h1 =>
       obtain ⟨s, n, hs, hr⟩ := h1
       have h2 := hkeep x _ hs (fun _ _ => by simp) (fun _ => by simp)
@@ -392,7 +392,7 @@ theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag σ) {oref : Obj
     · exact hp.replyCapLabel sl r rr h1'
   · intro t x ep r pl h hst
     obtain ⟨t0, ht0, hs⟩ := htcb t x (by simp [tcbOf, h])
-    have h0 : σ.kheap t = some (.tcb t0) := by simpa [tcbOf] using ht0
+    have h0 : σ.kheap t = some (.tcb t0) := kheap_of_tcbOf ht0
     exact hp.recvReplyLabel t t0 ep r pl h0 (by rw [← hs.state]; exact hst)
 
 end

@@ -63,7 +63,7 @@ theorem PasRefined.of_frameC {σ σ' : State Z} (hp : PasRefined aag σ) (h : Fr
     replyCapLabel := fun sl r rr hs => hp.replyCapLabel sl r rr (by simpa [cs] using hs)
     recvReplyLabel := fun t x ep r pl hk hst => by
       have h0 : tcbOf σ t = some x := by rw [← tc]; simp [tcbOf, hk]
-      exact hp.recvReplyLabel t x ep r pl (by simpa [tcbOf] using h0) hst
+      exact hp.recvReplyLabel t x ep r pl (kheap_of_tcbOf h0) hst
     irqMap := fun i => by rw [h.irqNode]; exact hp.irqMap i
     domMap := fun p t hk => hp.domMap p t (h.back hk (by rintro ⟨a, b, e⟩; cases e))
     objs := fun x a y hs => hp.objs x a y ?_

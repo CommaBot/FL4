@@ -46,6 +46,10 @@ def tcbOf (σ : State Z) (p : ObjRef) : Option Tcb :=
   | some (.tcb t) => some t
   | _ => none
 
+theorem kheap_of_tcbOf {σ : State Z} {p : ObjRef} {t : Tcb} (h : tcbOf σ p = some t) : σ.kheap p = some (.tcb t) := by
+  unfold tcbOf at h
+  split at h <;> simp_all
+
 /-- l4v `tcb_states_of_state`. -/
 def tcbStates (σ : State Z) (p : ObjRef) : Option ThreadState := (tcbOf σ p).map Tcb.tcbState
 
