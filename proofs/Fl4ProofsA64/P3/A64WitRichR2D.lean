@@ -127,6 +127,145 @@ theorem rich_stage2 (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) (n : U64) (hn : n
       rw [rich_new_word hnc (by omega) (by omega), if_neg (by omega), if_neg (by omega)] at h3'
       exact (and3z h3').elim
 
+theorem richLv_old {q : U64} (h : q ∈ insert (bwv KTb) w1Tb) : richLv q = Function.update w1Lv (bwv KTb) 1 q := by
+  have hq : q.val = KTb ∨ q.val = VSb ∨ q.val = L1b ∨ q.val = L2b ∨ q.val = L3b := by
+    rcases h with rfl | h
+    · exact Or.inl vKT
+    · exact Or.inr h
+  have nH : q ≠ bwv HWn := fun e => by
+    have := congrArg (fun x : U64 => x.val) e; simp only [vHW] at this; omega
+  have nH1 : q ≠ wa (bwv HWn) 4096#u64 := fun e => by
+    rw [waHW] at e
+    have := congrArg (fun x : U64 => x.val) e; simp only [vH1] at this; omega
+  unfold richLv
+  rw [Function.update_of_ne nH, Function.update_of_ne nH1]
+
+theorem richLv_hw : richLv (bwv HWn) = 0 := by
+  unfold richLv; simp
+
+theorem richLv_h1 : richLv (bwv H1n) = 1 := by
+  have n : bwv H1n ≠ bwv HWn := fun e => by
+    have := congrArg (fun x : U64 => x.val) e; simp only [vH1, vHW] at this; omega
+  unfold richLv
+  rw [waHW, Function.update_of_ne n, Function.update_self]
+
+theorem rich_h1_mem : bwv H1n ∈ richTb := by
+  unfold richTb; rw [waHW]; simp
+
+theorem rich_hw_mem : bwv HWn ∈ richTb := by
+  unfold richTb; simp
+
+theorem rich_pool_mem (P : BootLay1 kb ib nc) : bwv PLb ∈ PoolSet bst Set.univ SR := by
+  have ht : bL.mem SR (wa kb (AtOff 0#u64)) = bwv PLb := by
+    rw [rich_asid_word (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P _ (by simp)]
+    simp
+  have ⟨lo, hi, al⟩ := AtOff.v 0#u64
+  exact ⟨trivial, AtOff 0#u64, lo, hi, al, ht, by decide⟩
+
+/-- `VsTyR` at `w1r` over the active pool and `richTb` / `richLv`. -/
+theorem rich_stage1 (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) :
+    VsTyR bst kb (PoolSet bst Set.univ SR) ∅ richTb richLv SR where
+  tbl o h1 h2 h8 nz := by
+    have hk := P.w0.kbw
+    have hkb := P.kbR
+    have hv : (wa kb o).val = kb.val + o.val := wadd_val (by omega)
+    have hm : bL.mem SR (wa kb o) = bL.mem S1 (wa kb o) := rich_mem_lo P (by omega)
+    have nz' : bL.mem S1 (wa kb o) ≠ 0#u64 := fun h => nz (hm.trans h)
+    have e := w1_tab P _ ⟨o, h1, h2, h8, rfl⟩ nz'
+    show bL.mem SR (wa kb o) ∈ PoolSet bst Set.univ SR
+    rw [hm, e]
+    exact rich_pool_mem (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
+  pool p hp o ho h8 nz := by
+    have pl := rich_active_pool (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hp
+    subst pl
+    have hw := rich_pool_word (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P o ho
+    by_cases e16 : o.val = 16
+    · have w : bL.mem SR (wa (bwv PLb) o) = bwv (S2n + 1) := by rw [hw, if_pos e16]
+      refine ⟨fun h => ?_, fun h => ?_⟩
+      · have h' : (bL.mem SR (wa (bwv PLb) o) &&& 3#u64) = 0#u64 := h
+        rw [w, rich_untag_s2.2] at h'
+        exact absurd h' (by decide)
+      · have h' : (bL.mem SR (wa (bwv PLb) o) &&& 3#u64) = 2#u64 := h
+        rw [w, rich_untag_s2.2] at h'
+        exact absurd h' (by decide)
+    by_cases e24 : o.val = 24
+    · have w : bL.mem SR (wa (bwv PLb) o) = bwv (HWn + 2) := by rw [hw, if_neg e16, if_pos e24]
+      refine ⟨fun h => ?_, fun _ => ?_⟩
+      · have h' : (bL.mem SR (wa (bwv PLb) o) &&& 3#u64) = 0#u64 := h
+        rw [w, rich_untag_hw.2] at h'
+        exact absurd h' (by decide)
+      · show (bL.mem SR (wa (bwv PLb) o) &&& ~~~3#u64) ∈ richTb ∧
+          richLv (bL.mem SR (wa (bwv PLb) o) &&& ~~~3#u64) = 0
+        rw [w, rich_untag_hw.1]
+        exact ⟨rich_hw_mem, richLv_hw⟩
+    by_cases e8 : o.val = 8
+    · have w : bL.mem SR (wa (bwv PLb) o) = bwv VSb := by rw [hw, if_neg e16, if_neg e24, if_pos e8]
+      have vs : bwv VSb ∈ w1Tb := Or.inl vVS
+      refine ⟨fun _ => ?_, fun h => ?_⟩
+      · show bL.mem SR (wa (bwv PLb) o) ∈ richTb ∧ richLv (bL.mem SR (wa (bwv PLb) o)) = 0
+        rw [w]
+        refine ⟨Or.inr (Or.inr (Or.inr vs)), ?_⟩
+        rw [richLv_old (Or.inr vs), Function.update_of_ne (fun e => by
+          have := congrArg (fun x : U64 => x.val) e; simp only [vVS, vKT] at this; omega)]
+        simp only [w1Lv, vVS]; norm_num
+      · have h' : (bL.mem SR (wa (bwv PLb) o) &&& 3#u64) = 2#u64 := h
+        rw [w] at h'
+        exact absurd h' (by decide)
+    · have w : bL.mem SR (wa (bwv PLb) o) = 0#u64 := by rw [hw, if_neg e16, if_neg e24, if_neg e8]
+      exact absurd w nz
+  desc p hp _ hlt o ho h8 h3 := by
+    have hv0 : ∀ q : U64, (q.val = HWn ∨ q.val = H1n) → (wa q o).val = q.val + o.val :=
+      fun q hq => wa_val_lt' (by omega)
+    rcases hp with rfl | rfl | rfl | hp
+    · have h3' : (bL.mem SR (wa (bwv HWn) o) &&& 3#u64) = 3#u64 := h3
+      have hv := hv0 (bwv HWn) (Or.inl vHW)
+      rw [vHW] at hv
+      have hw := rich_new_word (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc
+        (b := wa (bwv HWn) o) (by omega) (by omega)
+      by_cases e : o.val = 4088
+      · rw [if_neg (by omega), if_pos (by omega)] at hw
+        have hm : vspace.ADDR_MASK = 281474976706560#u64 := by unfold vspace.ADDR_MASK; rfl
+        have hpp : layout.PPTR_BASE = 18446603336221196288#u64 := by unfold layout.PPTR_BASE; rfl
+        show wa (bL.mem SR (wa (bwv HWn) o) &&& vspace.ADDR_MASK) layout.PPTR_BASE ∈ richTb ∧
+          richLv (wa (bL.mem SR (wa (bwv HWn) o) &&& vspace.ADDR_MASK) layout.PPTR_BASE) = richLv (bwv HWn) + 1
+        rw [hw, hm, hpp]
+        have tb := (tabDesc_of (t := H1n) (Or.inr rfl)).tab
+        unfold dTabA dAddrA at tb
+        rw [tb, richLv_hw, richLv_h1]
+        exact ⟨rich_h1_mem, rfl⟩
+      · rw [hw, if_neg (by omega), if_neg (by omega)] at h3'
+        exact (and3z h3').elim
+    · have h3' : (bL.mem SR (wa (wa (bwv HWn) 4096#u64) o) &&& 3#u64) = 3#u64 := h3
+      rw [waHW] at h3'
+      have hv := hv0 (bwv H1n) (Or.inr vH1)
+      rw [vH1] at hv
+      rw [rich_new_word (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc
+        (b := wa (bwv H1n) o) (by omega) (by omega), if_neg (by omega), if_neg (by omega)] at h3'
+      exact (and3z h3').elim
+    · have h3' : (bL.mem SR (wa (bwv KTb) o) &&& 3#u64) = 3#u64 := h3
+      rw [rich_kt_zero (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P ho] at h3'
+      exact (and3z h3').elim
+    · have hpt : p ∈ w1Pt := by
+        rcases hp with e | e | e | e
+        · exact Or.inl e
+        · exact Or.inr (Or.inr (Or.inl e))
+        · exact Or.inr (Or.inr (Or.inr (Or.inl e)))
+        · exact Or.inr (Or.inr (Or.inr (Or.inr e)))
+      have hpl : p.val ≠ PLb := by
+        rcases hp with e | e | e | e <;> rw [e] <;> norm_num
+      have hm := rich_mem_old (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc hpt hpl ho
+      have hlt' : Function.update w1Lv (bwv KTb) 1 p < 3 := by
+        rw [← richLv_old (Or.inr hp)]; exact hlt
+      have h3' : (bL.mem S1 (wa p o) &&& 3#u64) = 3#u64 := by rw [← hm]; exact h3
+      obtain ⟨m1, m2⟩ := (w1K_vs (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P).1.desc p
+        (Or.inr hp) hlt' o ho h8 h3'
+      show wa (bL.mem SR (wa p o) &&& vspace.ADDR_MASK) layout.PPTR_BASE ∈ richTb ∧
+        richLv (wa (bL.mem SR (wa p o) &&& vspace.ADDR_MASK) layout.PPTR_BASE) = richLv p + 1
+      rw [hm]
+      refine ⟨Or.inr (Or.inr m1), ?_⟩
+      rw [richLv_old m1, richLv_old (Or.inr hp)]
+      exact m2
+
 end r2d
 
 end
