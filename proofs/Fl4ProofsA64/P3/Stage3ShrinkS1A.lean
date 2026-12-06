@@ -12,6 +12,7 @@ No named premise. New module.
 -/
 import Fl4ProofsA64.P3.VsUniqShrinkS1A
 import Fl4ProofsA64.P3.Stage3A
+import Fl4ProofsA64.P3.Stage3J5A
 import Fl4ProofsA64.P3.Stage3J7A
 open Aeneas Aeneas.Std Result
 
