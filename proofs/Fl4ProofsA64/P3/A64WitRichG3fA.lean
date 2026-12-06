@@ -104,6 +104,7 @@ theorem rich_bufOff (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
     | high y i hy hi =>
       have hy' := hY y hy
       subst hy'
+      have e4096 : (4096#u64 : U64).val = 4096 := rfl
       have h1 : (wa (bwv HWn) 4096#u64).val = HWn + 4096 := by
         rw [waV (by rw [vHW]; omega), vHW]; omega
       have h2 := peAF_valA (p := wa (bwv HWn) 4096#u64) (by omega) hi
