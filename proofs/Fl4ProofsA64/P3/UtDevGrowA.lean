@@ -146,7 +146,7 @@ theorem JStage3A.of_dpGrowA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     { J with
       j := J.j.of_spec SSm
       tabInj := fun i j p h1 h2 => J.tabInj i j p (by rw [← G.glob.asid]; exact h1) (by rw [← G.glob.asid]; exact h2)
-      sr := J.sr.stable (W := fun _ => False) (WritesIn.refl (fun _ => False) s) (fun _ h => h.elim) SS NB
+      sr := J.sr.stable (W := fun _ => False) (WritesIn.refl s (fun _ => False)) (fun _ h => h.elim) SS NB
       scCov := fun p x k h => J.scCov p x k (bs _ _ _ h)
       scSize := fun c hc x k h => J.scSize c hc x k (bs _ _ _ h)
       bufCover := fun t ht x b sb w hx hb hl => J.bufCover t ht x b sb w (bt _ _ hx) hb hl
@@ -157,6 +157,17 @@ theorem JStage3A.of_dpGrowA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       idleNoFault := fun c hc => by
         obtain ⟨x, hx, e⟩ := J.idleNoFault c hc
         exact ⟨x, kt _ _ hx, e⟩
+      mcp := fun t ht => by
+        obtain ⟨x, hx, e, hf⟩ := J.mcp t ht
+        exact ⟨x, kt _ _ hx, e, hf⟩
+      yieldRel :=
+        ⟨fun t ht => by
+            obtain ⟨x, hx, e⟩ := J.yieldRel.tcb t ht
+            exact ⟨x, kt _ _ hx, e⟩,
+          fun t ht h => by
+            obtain ⟨hC, y, k, hy, e⟩ := J.yieldRel.toSc t ht h
+            exact ⟨hC, y, k, ks _ _ _ hy, e⟩,
+          fun c hcc y k h p hp => J.yieldRel.frm c hcc y k (bs _ _ _ h) p hp⟩
       sinv := sinv
       deadExt :=
         { vcpu := fun v hv hd x hx => J.deadExt.vcpu v hv hd x (G.back hx (fun _ _ e => by cases e))
