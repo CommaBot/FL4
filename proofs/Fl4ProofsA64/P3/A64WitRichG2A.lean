@@ -13,6 +13,7 @@ open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Wit
 open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3
+  Fl4ProofsA64.P3.Endp
 
 noncomputable section
 open Classical
@@ -85,6 +86,81 @@ theorem capKind_new {H : Heap} {c : capability.Cap}
     (h : (∃ k, k < 5 ∧ c = newC k) ∨ (∃ k, k < 2 ∧ c = vcC k) ∨ c = devC ∨ c = .Null) : CapKindA H c := by
   refine capKind_other ?_ ?_ ?_ ?_ ?_ <;> intro <;> intros <;>
   rcases h with ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e <;> subst e <;> first | (interval_cases k <;> simp_all [newC, vcC]) | simp_all [vcC, devC]
+
+/-- **No cap of `richOS` is a zombie.** -/
+theorem rcap_noZombie (P : BootLay1 kb ib nc) {u : U64} (hu : u ∈ richOS kb ib nc) (p zt n : U64) :
+    capA bst SR u ≠ .Zombie p zt n := by
+  intro h
+  rcases rcap_cases P hu with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
+  · exact w1_no_zombie P hw p zt n (e.symm.trans h)
+  · rw [e] at h; interval_cases k <;> simp [newC] at h
+  · rw [e] at h; interval_cases k <;> simp [vcC] at h
+  · rw [e] at h; simp [devC] at h
+  · rw [e] at h; cases h
+
+theorem rich_zombieNoVcpu (P : BootLay1 kb ib nc) : ZombieTcbNoVcpuA bst (richOS kb ib nc) SR :=
+  fun u hu p n h => absurd h (rcap_noZombie P hu p _ n)
+
+theorem rich_zombieTcb (P : BootLay1 kb ib nc) : ZombieTcbTA bst (richH kb ib nc) (richOS kb ib nc) SR :=
+  fun u hu p n h => absurd h (rcap_noZombie P hu p _ n)
+
+theorem rich_zombieBnd (P : BootLay1 kb ib nc) : UtZombieA bst (richOS kb ib nc) SR :=
+  fun u hu p t n h => absurd h (rcap_noZombie P hu p t n)
+
+theorem rich_zwf (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) :
+    DelInvA bst (richThA kb ib nc) SR :=
+  fun y hy p zt n h => absurd h (rcap_noZombie P (richIsSlot hL hK P hy) p zt n)
+
+theorem rich_capTy (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
+    CapTyA bst (richH kb ib nc) (richOS kb ib nc) SR := by
+  intro u hu
+  rcases rcap_cases P hu with ⟨hw, e⟩ | h
+  · rw [e]
+    have c := hW.capTy u hw
+    exact ⟨fun p b x y z w h => richH_of_w1 P (c.1 p b x y z w h),
+      fun p b x y h => richH_of_w1 P (c.2.1 p b x y h), fun p g h => richH_of_w1 P (c.2.2.1 p g h),
+      fun p sz h => richH_of_w1 P (c.2.2.2.1 p sz h), c.2.2.2.2⟩
+  · exact capKind_new h
+
+theorem rich_utWin (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
+    UtWinCapA bst (richOS kb ib nc) SR := by
+  intro u hu p sb fi h
+  rcases rcap_cases P hu with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
+  · exact hW.utWin u hw p sb fi (e.symm.trans h)
+  · rw [e] at h; interval_cases k <;> simp [newC] at h
+  · rw [e] at h; interval_cases k <;> simp [vcC] at h
+  · rw [e] at h; simp [devC] at h
+  · rw [e] at h; cases h
+
+theorem rich_devWin (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
+    DevWinCapA bst (richOS kb ib nc) SR := by
+  intro u hu
+  have e1 := Fl4ProofsA64.P0.Consts.layout.PPTR_BASE.val_eq
+  rcases rcap_cases P hu with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
+  · exact ⟨fun p sb fi h => (hW.devWin u hw).1 p sb fi (e.symm.trans h),
+      fun p sz rt m e' a v h => (hW.devWin u hw).2 p sz rt m e' a v (e.symm.trans h)⟩
+  · refine ⟨fun p sb fi h => ?_, fun p sz rt m e' a v h => ?_⟩ <;> rw [e] at h <;> interval_cases k <;>
+      simp [newC] at h
+  · refine ⟨fun p sb fi h => ?_, fun p sz rt m e' a v h => ?_⟩ <;> rw [e] at h <;> interval_cases k <;>
+      simp [vcC] at h
+  · refine ⟨fun p sb fi h => ?_, fun p sz rt m e' a v h => ?_⟩
+    · rw [e] at h
+      simp only [devC, capability.Cap.Untyped.injEq] at h
+      obtain ⟨rfl, rfl, rfl, -⟩ := h
+      have e12 : (12#u64 : U64).val = 12 := rfl
+      rw [vDV, e1, e12]; norm_num
+    · rw [e] at h; simp [devC] at h
+  · refine ⟨fun p sb fi h => ?_, fun p sz rt m e' a v h => ?_⟩ <;> rw [e] at h <;> cases h
+
+theorem rich_devFr (P : BootLay1 kb ib nc) (σ : Fl4SpecA64.State Unit) :
+    DevFrDisjA bst (richH kb ib nc) (richOS kb ib nc) SR σ := by
+  intro y hy p size rights mapped ept asid va h
+  rcases rcap_cases P hy with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
+  · exact absurd (w1_noDevFrA P hw (e.symm.trans h)) id
+  · rw [e] at h; interval_cases k <;> simp [newC] at h
+  · rw [e] at h; interval_cases k <;> simp [vcC] at h
+  · rw [e] at h; simp [devC] at h
+  · rw [e] at h; cases h
 
 end g2
 
