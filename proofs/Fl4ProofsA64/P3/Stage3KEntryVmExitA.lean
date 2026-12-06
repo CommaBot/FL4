@@ -35,10 +35,6 @@ theorem KExitVmAt.toVcpuEntryA (h : KExitVmAt st ar AR nA m s a σ) : VcpuEntryA
     subst this
     exact Or.inr (Or.inr ⟨hs, hl⟩)
 
-/-- **`KExitA` at a resuming exit gives the guest entry facts**, at a grown view. -/
-theorem KExitA.vm_toVcpuEntryA {m' : McState}
-    (h : KExitVmAt st ar AR nA m' s a σ) : VcpuEntryA σ m' := h.toVcpuEntryA
-
 end
 
 end
