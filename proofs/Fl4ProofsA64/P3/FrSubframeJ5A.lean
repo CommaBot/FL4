@@ -342,13 +342,14 @@ theorem insert_subframes_j5A
           (absSlot_kheapA hJ1.1.st hAd) hmf hsa ⟨i.val, hiLt, rfl⟩
           ⟨_, _, by first | rfl | simp [absCapA, absFrameE]⟩)
       have hSI2 : SInvXA σ2 m n := by
-        refine SInvXA.capInsert hSI1 (r := ((), σ2)) ?_ hm2
-        have hok := capOk_insA (sd := sd) (nc := .Frame (wa fp (wa offset i1)) .Small vm false false false 0#u64 0#u64)
-          hJ1.1.irq (Or.inl (by
-            show ¬ IrqNodeA (L.ksb s1) (fl4Ptr (specPtr dest))
-            rw [hks1, fl4Ptr_specPtr]; exact hdo)) (fun p r g b e => by cases e)
-        convert hok using 2
-        simp [absCapA, absFrameE]
+        have hm2' : ((), σ2) ∈ (Fl4SpecA64.capInsert (Z := Unit)
+            (absCapA (.Frame (wa fp (wa offset i1)) .Small vm false false false 0#u64 0#u64)) ss sd σ1).1 := by
+          first | exact hm2 | simpa [absCapA, absFrameE] using hm2
+        exact SInvXA.capInsert hSI1
+          (capOk_insA (sd := sd) (nc := .Frame (wa fp (wa offset i1)) .Small vm false false false 0#u64 0#u64)
+            hJ1.1.irq (Or.inl (by
+              show ¬ IrqNodeA (L.ksb s1) (fl4Ptr (specPtr dest))
+              rw [hks1, fl4Ptr_specPtr]; exact hdo)) (fun p r g b e => by cases e)) hm2'
       have J5new : J5A st { Z with G := G2 } H OS s2 σ2 m := by rw [hGJ]; exact J52
       refine ⟨⟨by dsimp only; omega, σ2, G2, ?_, hJ2, hT2, hks2, hcpu2, hnul2, hsrc2, hall2, J5new, hLam2, hKeep2, hWin2, hWr2, hQ2, hSI2⟩, by dsimp only; omega⟩
       rw [hzip]
