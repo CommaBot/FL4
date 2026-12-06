@@ -54,6 +54,61 @@ theorem s_nodeA {o : U64} (ho : o.val < 4288) :
       bL.mem S1 (LawfulStore.nodeAt (st := bst) S1 (LawfulStore.cpu (st := bst) S1) o) :=
   s_node (c := 0#u64) (by decide) ho
 
+/-- A `w1` TCB is an idle TCB (below `RRn`) or the root TCB. -/
+theorem s_tcb_lt {t : U64} (ht : t ∈ (w1H KB IB 1).tcbs) : t.val + 4096 ≤ RRn ∨ t.val = RTb := by
+  rcases w1H_tcbs lay1 ht with ⟨c, hc, e⟩ | e
+  · left
+    rw [ibv] at e
+    omega
+  · exact Or.inr e
+
+/-- A TCB word (offset `< 4096`, not the bound-VCPU word) of a `w1` TCB is `w1`'s. -/
+theorem s_tcbW {t K : U64} (ht : t ∈ (w1H KB IB 1).tcbs) (hK : K.val < 4096) (hne : K.val ≠ 3664) :
+    bL.mem SR (wa t K) = bL.mem S1 (wa t K) := by
+  have hv : (wa t K).val = t.val + K.val := by
+    rw [wa_valP]
+    rcases s_tcb_lt ht with h | h <;> omega
+  refine richMem_old (by norm_num) ?_
+  rcases s_tcb_lt ht with h | h
+  · exact Or.inl (by omega)
+  · exact Or.inr ⟨by omega, by omega, by omega, by omega, by omega⟩
+
+/-- A `w1` TCB at `w1`'s spec heap is a TCB at `w1r`'s (the root TCB becomes the bound one). -/
+theorem s_up {t : U64} (ht : t ∈ (w1H KB IB 1).tcbs) {x0 : Fl4SpecA64.Tcb}
+    (h : w1KA KB IB 1 now mt sl (specPtr t) = some (.tcb x0)) :
+    ∃ x, richKA KB IB 1 now mt sl (specPtr t) = some (.tcb x) ∧ (x = x0 ∨ (x = rootTcbBA ∧ x0 = rootTcbA)) := by
+  rcases s_tcb_lt ht with hl | hl
+  · exact ⟨x0, by rw [richK_small (by rw [fl4Ptr_specPtr]; omega)]; exact h, Or.inl rfl⟩
+  · have e : t = bwv RTb := UScalar.eq_of_val_eq (hl.trans vRT'.symm)
+    subst e
+    rw [w1KA_rt] at h
+    have : x0 = rootTcbA := by cases h; rfl
+    subst this
+    exact ⟨rootTcbBA, richK_rt, Or.inr ⟨rfl, rfl⟩⟩
+
+/-- A `w1r` TCB at a `w1` TCB's address was a `w1` TCB (the converse of `s_up`). -/
+theorem s_tcb_old {t : U64} (ht : t ∈ (w1H KB IB 1).tcbs) {x : Fl4SpecA64.Tcb}
+    (hx : richKA KB IB 1 now mt sl (specPtr t) = some (.tcb x)) :
+    ∃ x0, w1KA KB IB 1 now mt sl (specPtr t) = some (.tcb x0) ∧ (x = x0 ∨ (x = rootTcbBA ∧ x0 = rootTcbA)) := by
+  rcases richK_tcb hx with ⟨e, -⟩ | ⟨e, rfl⟩ | h
+  · have h1 := w1H_lt (show w1H KB IB 1 t = some .tcb from ht)
+    rw [specPtr_inj e, vTV] at h1
+    omega
+  · have e' := specPtr_inj e
+    subst e'
+    exact ⟨rootTcbA, w1KA_rt, Or.inr ⟨rfl, rfl⟩⟩
+  · exact ⟨x, h, Or.inl rfl⟩
+
+/-- A `w1` SC is an SC at `w1r` (its name is `scNameA` of a related SC). -/
+theorem s_scUp {σ1 : Fl4SpecA64.State Unit} (hcov : ScCovA (w1ZA KB IB 1).C (w1MA IB 1) σ1)
+    (hk : σ1.kheap = w1KA KB IB 1 now mt sl) {p : Fl4SpecA64.ObjRef} {y : Fl4SpecA64.SchedContext} {n : Nat}
+    (h : σ1.kheap p = some (.schedContext y n)) :
+    richKA KB IB 1 now mt sl p = some (.schedContext y n) := by
+  obtain ⟨c, hc, rfl⟩ := hcov p y n h
+  rw [richK_scName (show c ∈ (w1H KB IB 1).scs from hc)]
+  rw [hk] at h
+  exact h
+
 /-! ## Fields -/
 
 theorem rich_ipiZero (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
@@ -82,9 +137,93 @@ theorem rich_domOK (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA
   · show (KB : U64).val + ksSizeA ≤ 2 ^ 64
     rw [kbv]; unfold ksSizeA; norm_num
   · show (KB : U64).val % 8 = 0
-    rw [kbv]; norm_num
+    rw [kbv]
   · show (0#u64 : U64).val < 128
     decide
+
+theorem rich_schedValid (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) : SchedValidA σR := by
+  getJ1
+  have hq : ∀ d p, σR.readyQueues d p = [] := fun _ _ => rfl
+  have hrl : σR.releaseQueue = [] := rfl
+  refine ⟨fun d p t h => by rw [hq] at h; cases h, fun ha => by cases ha, ?_, fun t h => by rw [hrl] at h; cases h⟩
+  intro t x sc hk hb hsc
+  have hcov := J1.scCov
+  rcases richK_tcb hk with ⟨-, rfl⟩ | ⟨e, rfl⟩ | h
+  · simp [tcbVmA, BlockedTsA] at hb
+  · subst e
+    obtain ⟨y, k, hy, ha⟩ := J1.schedValid.blk _ rootTcbA sc w1KA_rt hb hsc
+    exact ⟨y, k, s_scUp hcov rfl hy, ha⟩
+  · obtain ⟨y, k, hy, ha⟩ := J1.schedValid.blk _ x sc h hb hsc
+    exact ⟨y, k, s_scUp hcov rfl hy, ha⟩
+
+theorem rich_mcp (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) : McpRelA (richZA KB IB 1).T (richMA IB 1) (bL.mem SR) σR := by
+  getJ1
+  intro t ht
+  rcases rich_T.1 ht with ht | rfl
+  · obtain ⟨x0, h0, e1, e2⟩ := J1.mcp t ht
+    obtain ⟨x, hx, hxx⟩ := s_up ht h0
+    have w1 : bL.mem SR (mcpA t) = bL.mem S1 (mcpA t) := s_tcbW ht (K := 3440#u64) (by decide) (by decide)
+    have w2 : bL.mem SR (flagsA t) = bL.mem S1 (flagsA t) := s_tcbW ht (K := 3456#u64) (by decide) (by decide)
+    rcases hxx with rfl | ⟨rfl, rfl⟩ <;>
+      exact ⟨_, hx, by rw [w1]; exact e1, fun hn => (e2 hn).keep w2 rfl⟩
+  · refine ⟨tcbVmA, richK_tv, ?_, fun _ => ?_⟩
+    · show (bL.mem SR (wa (bwv TVn) 3440#u64)).val = _
+      rw [tvMemW (by decide)]
+      rfl
+    · show wordToTcbFlags (bL.mem SR (wa (bwv TVn) 3456#u64)).bv = _
+      rw [tv_zero (K := 3456#u64) (by decide) (by decide) (by decide) (by decide) (by decide)]
+      first | rfl | decide | simp [wordToTcbFlags, tcbVmA, Fl4SpecA64.defaultTcb]
+
+theorem rich_yieldRel (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
+    YieldRelA (richZA KB IB 1).T (richZA KB IB 1).C (richMA IB 1) (bL.mem SR) σR := by
+  getJ1
+  have hcov := J1.scCov
+  have wy : ∀ {t}, t ∈ (w1H KB IB 1).tcbs → bL.mem SR (yieldA t) = bL.mem S1 (yieldA t) := fun ht =>
+    s_tcbW ht (K := 3472#u64) (by decide) (by decide)
+  refine ⟨fun t ht => ?_, fun t ht h0 => ?_, fun c hc y n hk p hp => ?_⟩
+  · rcases rich_T.1 ht with ht | rfl
+    · obtain ⟨x0, h0, e⟩ := J1.yieldRel.tcb t ht
+      obtain ⟨x, hx, hxx⟩ := s_up ht h0
+      rcases hxx with rfl | ⟨rfl, rfl⟩ <;> exact ⟨_, hx, by rw [wy ht]; exact e⟩
+    · refine ⟨tcbVmA, richK_tv, ?_⟩
+      show _ = optScA _ (bL.mem SR (wa (bwv TVn) 3472#u64))
+      rw [tv_zero (K := 3472#u64) (by decide) (by decide) (by decide) (by decide) (by decide)]
+      simp [optScA, tcbVmA, Fl4SpecA64.defaultTcb]
+  · rcases rich_T.1 ht with ht | rfl
+    · rw [wy ht] at h0 ⊢
+      obtain ⟨hC, y, n, hy, e⟩ := J1.yieldRel.toSc t ht h0
+      exact ⟨rich_C.2 hC, y, n, s_scUp hcov rfl hy, e⟩
+    · exfalso
+      apply h0
+      rw [show yieldA (bwv TVn) = wa (bwv TVn) 3472#u64 from rfl]
+      exact tv_zero (K := 3472#u64) (by decide) (by decide) (by decide) (by decide) (by decide)
+  · have hc' : c ∈ (w1H KB IB 1).scs := rich_C.1 hc
+    have hk' : (w1SUA KB IB 1 now mt sl uw).kheap (scNameA (w1MA IB 1) c) = some (.schedContext y n) := by
+      have h2 : richKA KB IB 1 now mt sl (scNameA (w1MA IB 1) c) = some (.schedContext y n) := hk
+      rw [richK_scName hc'] at h2
+      exact h2
+    obtain ⟨t, ht, e1, e2⟩ := J1.yieldRel.frm c hc' y n hk' p hp
+    exact ⟨t, rich_T.2 (Or.inl ht), e1, by rw [wy ht]; exact e2⟩
+
+theorem rich_blkQ (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) : BlkQueuedA (richZA KB IB 1).T ∅ ∅ (bL.mem SR) σR := by
+  getJ1
+  refine ⟨fun t ht x hx e hb => ?_, fun t ht x hx p hb => ?_⟩
+  · rcases rich_T.1 ht with ht | rfl
+    · obtain ⟨x0, h0, hxx⟩ := s_tcb_old ht hx
+      rcases hxx with rfl | ⟨rfl, rfl⟩ <;> exact absurd (J1.blkQ.ep t ht _ h0 e hb).1 (Set.notMem_empty _)
+    · rw [richK_tv] at hx
+      cases hx
+      simp [tcbVmA, Fl4SpecA64.epBlocked] at hb
+  · rcases rich_T.1 ht with ht | rfl
+    · obtain ⟨x0, h0, hxx⟩ := s_tcb_old ht hx
+      rcases hxx with rfl | ⟨rfl, rfl⟩ <;> exact absurd (J1.blkQ.ntfn t ht _ h0 p hb).1 (Set.notMem_empty _)
+    · rw [richK_tv] at hx
+      cases hx
+      simp [tcbVmA] at hb
 
 end g4s
 
