@@ -18,7 +18,7 @@ import Fl4ProofsA64.P3.Stage3KEntryVppiA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Wit
-open fl4_core_a64 Fl4ProofsA64.P3 Fl4Spec Fl4SpecA64
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3 Fl4ProofsA64.P3.Sched Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif Fl4Spec Fl4SpecA64
 
 noncomputable section
 
