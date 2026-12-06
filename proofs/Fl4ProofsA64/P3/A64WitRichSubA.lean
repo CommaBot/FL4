@@ -289,6 +289,52 @@ theorem sub2_dec (h5 : uw (bufW (bwv IPb) 5#u64) = 2#u64) (h6 : uw (bufW (bwv IP
   rw [bind_ok]
   rfl
 
+
+/-- The window's slots `61`, `62` are `Null` at `richWS`. -/
+theorem sub2_emp {j : Nat} (hj : j < 8192) (h : 61 ≤ j ∧ j < 63) : capA bst S2 (rsR j) = .Null := by
+  rw [subS2_old hj (Or.inr (Or.inl h))]
+  unfold capOf
+  rw [slotC_hi (by omega), tailC_big (by omega)]
+
+/-- **The pure inputs of `JStage3A.subframesA` at `richWS`**: the source slot `57 + 1` (the `Large` frame cap on `FRn`), the
+destination root CNode (radix 13) with the window `[61, 63)` empty, `offset = 0`, `count = 2`, `vm = 3`. -/
+theorem sub2_ins :
+    AbsSlotA (richThA KB IB 1) (w1RrSlotA (57 + 1)) ∧
+    richThA KB IB 1 (bwv RRb) = some (.cnode 13) ∧ (1 ≤ 13 ∧ 13 ≤ 58) ∧
+    CapRt.Canonical (bwv FRn) ∧ (bwv FRn).val % 2 ^ 21 = 0 ∧
+    (1 ≤ (3#u64 : U64).val ∧ (3#u64 : U64).val ≤ 3) ∧
+    (0#u64 : U64).val + (2#u64 : U64).val * 4096 ≤ 2 ^ 21 ∧
+    (60 + 1) + (2#u64 : U64).val ≤ 2 ^ 13 ∧ (0#u64 : U64).val % 4096 = 0 ∧
+    capAtA (bL.mem S2) (cslotAddrA (w1RrSlotA (57 + 1))) =
+      .Frame (bwv FRn) .Large 3#u64 false false false 0#u64 0#u64 ∧
+    (∀ j < (2#u64 : U64).val, capAtA (bL.mem S2) (cslotAddrA
+      (specPtr (bwv RRb), Fl4SpecA64.natToCref 13 (60 + 1 + j))) = .Null) ∧
+    ¬ IrqNodeA (bL.ksb S2) (bwv RRb) := by
+  have vF : (bwv FRn : U64).val = FRn := vFR
+  have hkb := lay1.kbR
+  have h128 := lay1.w0.nc128
+  have hrr := richTh_rr (kb := KB) (ib := IB) (nc := 1) layA layK lay1
+  refine ⟨⟨bwv RRb, rfl, Or.inl (by rw [show (w1RrSlotA (57 + 1)).2.length = 13 from length_bitsOfA (57 + 1) 13]; exact hrr)⟩,
+    hrr, by omega, frn_canon, ?_, by simp, by simp, by simp, by simp, ?_, ?_, ?_⟩
+  · rw [vF]; norm_num
+  · rw [cslotAddr_rrA layA layK lay1 (by omega)]
+    exact subS2_src
+  · intro j hj
+    have hj : j < 2 := by simpa using hj
+    have e : (specPtr (bwv RRb), Fl4SpecA64.natToCref 13 (60 + 1 + j)) = w1RrSlotA (60 + 1 + j) := by
+      unfold w1RrSlotA
+      rw [natToCref_eqA _ _ (by norm_num), Nat.mod_eq_of_lt (by omega)]
+    rw [e, cslotAddr_rrA layA layK lay1 (by omega)]
+    exact sub2_emp (by omega) (by omega)
+  · rintro ⟨i, hi, e⟩
+    have vR : (bwv RRb : U64).val = RRb := bwv_val (by norm_num)
+    have k : bL.ksb S2 = KB := rfl
+    rw [k] at e
+    have h := congrArg UScalar.val e
+    rw [irqSlot_val (by omega) hi, vR] at h
+    have := lay1.kbR
+    omega
+
 end
 
 end Fl4ProofsA64.P3.Wit.RP
