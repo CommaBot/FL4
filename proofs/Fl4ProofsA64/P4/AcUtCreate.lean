@@ -45,7 +45,7 @@ theorem createCap_step {σ : State Z} {ty : ApiObjectType} {bits : Nat} {ut dest
     {oref : ObjRef} {x : Unit × State Z} (hp : PasRefined aag σ) (hu : aag.objAbs ut.1 = aag.subject)
     (hd : aag.objAbs dest.1 = aag.subject) (hf : NewCapFacts aag ty bits dev oref)
     (hoo : aag.objAbs oref = aag.subject)
-    (hrep : ∀ rep t, σ.kheap oref = some (.reply rep) → rep.replyTcb ≠ some t)
+    (hrep : ty = .replyObject → ∀ rep t, σ.kheap oref = some (.reply rep) → rep.replyTcb ≠ some t)
     (h : x ∈ ((createCap ty bits ut dev (dest, oref) : SMonad Z Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ ReplyKeep σ x.2 := by
   unfold createCap at h
@@ -80,10 +80,11 @@ theorem createCap_step {σ : State Z} {ty : ApiObjectType} {bits : Nat} {ut dest
     CapPolicyOk.of_new P5 hd hf.obj hf.untyped
       (fun r r' rep t hc hk => by
         have hk' := (R3.trans (R4.trans R5)) r rep hk
-        have hr : r = oref := by
-          cases ty <;> simp [defaultCap] at hc <;> exact hc.1.symm
+        have hr : ty = .replyObject ∧ r = oref := by
+          cases ty <;> simp [defaultCap] at hc <;> exact ⟨rfl, hc.1.symm⟩
+        obtain ⟨hty, hr⟩ := hr
         subst hr
-        exact hrep rep t hk')
+        exact hrep hty rep t hk')
       hf.asid hf.irq
   obtain ⟨dp, dc⟩ := dest
   obtain ⟨I6, P6, R6, -, -, -⟩ := setCap_step P5 hd hpol h5
@@ -95,7 +96,7 @@ theorem createCapLoop_step {ty : ApiObjectType} {bits : Nat} {ut : CslotPtr} {de
     ∀ (l : List (CslotPtr × ObjRef)) {σ : State Z} {x : Unit × State Z}, PasRefined aag σ →
     aag.objAbs ut.1 = aag.subject →
     (∀ p ∈ l, aag.objAbs p.1.1 = aag.subject ∧ aag.objAbs p.2 = aag.subject ∧ NewCapFacts aag ty bits dev p.2) →
-    (∀ p ∈ l, ∀ rep t, σ.kheap p.2 = some (.reply rep) → rep.replyTcb ≠ some t) →
+    (ty = .replyObject → ∀ p ∈ l, ∀ rep t, σ.kheap p.2 = some (.reply rep) → rep.replyTcb ≠ some t) →
     x ∈ ((NonDet.mapMx (createCap ty bits ut dev) l : SMonad Z Unit) σ).1 →
     Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ ReplyKeep σ x.2
   | [], σ, x, hp, _, _, _, h => by
@@ -105,9 +106,9 @@ theorem createCapLoop_step {ty : ApiObjectType} {bits : Nat} {ut : CslotPtr} {de
   | p :: ps, σ, x, hp, hu, hl, hr, h => by
     obtain ⟨y, hy, h1⟩ := bind_mem (m := createCap ty bits ut dev p) (f := fun _ => NonDet.mapMx (createCap ty bits ut dev) ps) h
     obtain ⟨hd, hoo, hf⟩ := hl p (List.mem_cons_self ..)
-    obtain ⟨I1, P1, R1⟩ := createCap_step hp hu hd hf hoo (hr p (List.mem_cons_self ..)) hy
+    obtain ⟨I1, P1, R1⟩ := createCap_step hp hu hd hf hoo (fun hty => hr hty p (List.mem_cons_self ..)) hy
     obtain ⟨I2, P2, R2⟩ := createCapLoop_step ps P1 hu (fun q hq => hl q (List.mem_cons_of_mem _ hq))
-      (fun q hq rep t hk => hr q (List.mem_cons_of_mem _ hq) rep t (R1 _ _ hk)) h1
+      (fun hty q hq rep t hk => hr hty q (List.mem_cons_of_mem _ hq) rep t (R1 _ _ hk)) h1
     exact ⟨Integrity.trans I1 I2, P2, R1.trans R2⟩
 
 end
