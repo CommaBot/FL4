@@ -116,6 +116,71 @@ theorem unmap_pt_loop_hitA {s : S} (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) 
       | down _ _ _ w' h3' hP W' => omega
   · exact ⟨hl3, hsh, tag, hpath, htb, W⟩
 
+set_option maxHeartbeats 4000000 in
+/-- **`unmap_page_table` at an active `ROOT_HIGH` window zeroes the walk slot that names the table** (module docstring). -/
+theorem unmap_page_table_hitXA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
+    (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) σ) (E : ExtVsRelA Pp Tb X Y T2 Sh2 (L.mem s) σ)
+    (F : VsForestA Pp Tb X Y T2 Sh2 (L.mem s) (L.ksb s) σ)
+    (hX : ∀ r ∈ X, ∃ es, σ.kheap (specPtr r) = some (.archObj (.ext (.stage2Root es))))
+    {asid : U64} (h16 : asid.val < 65536)
+    (hk : Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some .high) (va pt : U64) (hpt : pt ∈ Tb)
+    {raw w : U64} (hact : ActiveAsidRootA (L.mem s) (L.ksb s) Pp asid raw) (htag : tagA raw = 2)
+    (hy : untagA raw ∈ Y)
+    (W : WalkSlotA (S1TabA Tb Y) (L.mem s) va (wa (untagA raw) 4096#u64) 30 512 w)
+    (hS : S1EntryA Pp Tb Y (L.mem s) (L.ksb s) w)
+    (hv : (L.mem s w &&& 3#u64) = 3#u64) (hd : dTabA (L.mem s w) = pt) :
+    vspace.unmap_page_table st ar s a asid va pt = (do
+      let a1 ← ar.invalidate_high_vspace a (untagA raw)
+      ok (L.wr s w 0#u64, a1)) := by
+  obtain ⟨r, hr, hrel⟩ := spec_ex_fd (find_asid_rawA (st := st) R h16)
+  obtain ⟨y0, hv0, hk0⟩ := asidRootKind_someX hk
+  rcases r with w0 | e
+  swap
+  · have hn : Fl4SpecA64.vspaceForAsid (BitVec.ofNat 16 asid.val) σ = none := hrel
+    rw [hn] at hv0; cases hv0
+  obtain ⟨hv', hkind⟩ := rawKindE R hX hrel
+  have hvr := vspaceForAsid_of_activeA R h16 hact
+  have hun : untagA w0 = untagA raw := specPtr_inj (Option.some.inj (hv'.symm.trans hvr))
+  rw [hv'] at hv0
+  cases hv0
+  rcases hkind with ⟨-, h⟩ | ⟨-, -, h⟩ | ⟨ht2, hy', -⟩
+  · rw [h] at hk0; cases hk0
+  · rw [h] at hk0; cases hk0
+  have h2 : (w0 &&& 3#u64) = 2#u64 := (tagNE w0 2 2#u64 rfl).2 ht2
+  have hn21 : ¬ (2#u64 : U64) = 1#u64 := by decide
+  have h511 : vspace.HIGH_L0_INDEX.val = 511 := by simp [vspace.HIGH_L0_INDEX]
+  obtain ⟨i8, hie, hiv⟩ := spec_ex_fd (U64.mul_spec (x := vspace.HIGH_L0_INDEX) (y := 8#u64) (by
+    rw [h511]; scalar_tac))
+  have e8 : i8 = 4088#u64 := UScalar.eq_of_val_eq (by have := hiv; simp only [h511] at this; simpa using this)
+  subst e8
+  have hw8 : wa (untagA w0) 4088#u64 = peAF (untagA w0) 511#u64 := by
+    unfold peAF; rw [show core.num.U64.wrapping_mul 511#u64 8#u64 = 4088#u64 by decide]
+  obtain ⟨hb0, hb1, htab⟩ := E.wl0 _ hy'
+  have hprog : vspace.unmap_page_table st ar s a asid va pt =
+      Std.bind (vspace.unmap_page_table_loop st s va pt (wa (untagA w0) 4096#u64) 30#u64 1#u64) (fun found =>
+        match found with
+        | none => ok (s, a)
+        | some slot => do
+          let s1 ← st.write s slot 0#u64
+          let a1 ← ar.invalidate_high_vspace a (untagA w0)
+          ok (s1, a1)) := by
+    unfold vspace.unmap_page_table
+    rw [hr, bind_ok]
+    simp only [lift, bind_ok, rtag, rs2, rhigh, h2, hn21, untagE, ↓reduceIte]
+    rw [hie, bind_ok]
+    simp only [bind_ok, hw8, L.read_eq, table_of_eqA, htab]
+    rfl
+  rw [hun] at hprog
+  rw [hprog]
+  obtain ⟨fd, hfd, hres⟩ := spec_ex_fd (unmap_pt_loop_hitA (st := st) R F va pt hpt hS hv hd
+    (wa (untagA raw) 4096#u64) 30#u64 1#u64 (tag := 2#u64)
+    (by show (1#u64 : U64).val ≤ 3; decide) (by show (30 : Nat) = 12 + 9 * (3 - 1); decide)
+    (.high hact htag hy) (Or.inr ⟨untagA raw, hy, rfl⟩) W)
+  rw [hfd, bind_ok]
+  subst hres
+  simp only [L.write_eq, bind_ok]
+  try rfl
+
 end
 
 end
