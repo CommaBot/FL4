@@ -95,6 +95,18 @@ theorem DpGrowA.qkeep : QKeepA σ σ' :=
     fun p y k h => ⟨y, k, G.back h (fun _ _ e => by cases e), fun r => ⟨r, id⟩⟩,
     fun p y h => ⟨y, G.back h (fun _ _ e => by cases e), id⟩, G.glob.domk⟩
 
+theorem DpGrowA.specCapA {sl : CslotPtr} {a : Cap} (h : specCapAtA σ' sl = some a) :
+    specCapAtA σ sl = some a := by
+  unfold specCapAtA at h ⊢
+  cases hk : σ'.kheap sl.1 with
+  | none => rw [hk] at h; cases h
+  | some ko =>
+    rw [hk] at h
+    cases ko <;> simp only at h
+    all_goals first
+      | (rw [G.back hk (fun _ _ e => by cases e)]; exact h)
+      | cases h
+
 end grow
 
 section rec
@@ -169,27 +181,39 @@ theorem JStage3A.of_dpGrowA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       origLive := fun sl h => J.origLive sl (by rw [← G.orig]; exact h)
       nullOrig := fun sl h => by
         rw [G.orig]
-        refine J.nullOrig sl ?_
-        unfold specCapAtA at h ⊢
-        cases hk : σ'.kheap sl.1 with
-        | none => rw [hk] at h; cases h
-        | some ko =>
-          rw [hk] at h
-          cases ko <;> simp only at h
-          all_goals first
-            | (rw [G.back hk (fun _ _ e => by cases e)]; exact h)
-            | (cases h)
+        exact J.nullOrig sl (G.specCapA h)
       devFr := devFr
       finCov :=
         { cnode := fun q r cs hk hw => J.finCov.cnode q r cs (G.back hk (fun _ _ e => by cases e)) hw
           tcb := fun q x hk => J.finCov.tcb q x (G.back hk (fun _ _ e => by cases e)) }
-      sidle := sorry
-      bufAl := fun t ht y h => by
-        obtain ⟨x, hx⟩ : ∃ x, σ.kheap (specPtr t) = some (.tcb x) ∧ True := ⟨y, by exact ⟨bt _ _ h, trivial⟩⟩ |>.elim (fun _ => ⟨y, bt _ _ h⟩)
-        exact J.bufAl t ht y (bt _ _ h)
+      sidle :=
+        { f3 := fun c hc => by
+            obtain ⟨x, hx, e⟩ := J.sidle.f3 c hc
+            exact ⟨x, kt _ _ hx, e⟩
+          f4 := fun y k h => J.sidle.f4 y k (bs _ _ _ h)
+          f5 := fun p y k h e => J.sidle.f5 p y k (bs _ _ _ h) (by rw [G.glob.idle] at e; exact e)
+          f6 := fun sl => ⟨fun c hc h => (J.sidle.f6 sl).1 c hc (G.specCapA h),
+            fun b h => (J.sidle.f6 sl).2.1 b (G.specCapA h), fun a h => (J.sidle.f6 sl).2.2 a (G.specCapA h)⟩
+          f7 := fun y k h => by rw [G.glob.time]; exact J.sidle.f7 y k (bs _ _ _ h)
+          idleSlot := fun c hc => by
+            have e := J.sidle.idleSlot c hc
+            obtain ⟨x, hx, -⟩ := J.sidle.f3 c hc
+            unfold vtCapA at e ⊢
+            rw [hx] at e
+            rw [kt _ _ hx]
+            exact e
+          idleBound := fun c hc => by
+            have e := J.sidle.idleBound c hc
+            obtain ⟨x, hx, -⟩ := J.sidle.f3 c hc
+            unfold vcpuOfA at e ⊢
+            rw [hx] at e
+            rw [kt _ _ hx]
+            exact e }
+      bufAl := fun t ht y h => J.bufAl t ht y (bt _ _ h)
       blkQ := J.blkQ.keepA (fun _ _ => rfl) (fun t _ x' h => Or.inr ⟨x', bt _ _ h, rfl⟩) (fun p y h => G.keep h)
         (fun p y h => G.keep h)
-      schedValid := sorry
+      schedValid := J.schedValid.congr G.glob.rq G.glob.rls G.glob.act G.glob.cur G.glob.idle G.glob.csc
+        (fun p y k e => ks p y k e) (fun t x e => ⟨x, kt t x e, rfl⟩) (fun t x' e => ⟨x', bt t x' e, rfl, rfl⟩)
       vcSnap := J.vcSnap.keepA (fun _ _ _ _ _ => rfl) (fun v _ x hx => G.back hx (fun _ _ e => by cases e))
       userFr := fun y hy p size rights mapped ept asid va hc => by
         obtain ⟨b, pg, hb, hk, h1, h2⟩ := J.userFr y hy p size rights mapped ept asid va hc
@@ -197,7 +221,7 @@ theorem JStage3A.of_dpGrowA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       curVcpuNone := G.glob.vcur.trans J.curVcpuNone
       ipcSorted := J.ipcSorted.of_q G.qkeep
       activeReplyScs := J.activeReplyScs.of_q G.qkeep
-      domOK := sorry
+      domOK := J.domOK.keepS J.sr.toSchedSRN G.glob.domk rfl rfl (fun _ _ _ => rfl)
       j5 := j5
       j7 := j7 }
 
