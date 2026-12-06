@@ -16,7 +16,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type} [StateExt Z] {aag : PASA L}
+variable {L Z : Type} [StateExt Z] {aag : PASA L} {S : Set ObjRef}
 
 theorem PolicyWf.donate (h : aag.PolicyWf) {t n sc : L} (h1 : (t, .receive, n) ∈ aag.policy)
     (h2 : (n, .schedBind, sc) ∈ aag.policy) : (sc, .schedBind, t) ∈ aag.policy :=
@@ -85,12 +85,12 @@ theorem getNtfnObjRef_mem {σ : State Z} {f : Notification → Option ObjRef} {n
 
 /-! ### `SigInv` across the two writes of a donation -/
 
-theorem SigInv.of_scTcbSet {σ σ' : State Z} {p t : ObjRef} {s : SchedContext} {n : Nat} (hI : SigInv aag σ)
+theorem SigInv.of_scTcbSet {σ σ' : State Z} {p t : ObjRef} {s : SchedContext} {n : Nat} (hI : SigInv aag S σ)
     (hold : σ.kheap p = some (.schedContext s n))
     (hk : σ'.kheap = Function.update σ.kheap p (some (.schedContext { s with scTcb := some t } n)))
     (hcdt : σ'.cdt = σ.cdt) (hirq : σ'.interruptIrqNode = σ.interruptIrqNode)
     (harch : σ'.archState.armAsidTable = σ.archState.armAsidTable)
-    (hedge : (aag.objAbs p, .schedBind, aag.objAbs t) ∈ aag.policy) : SigInv aag σ' := by
+    (hedge : (aag.objAbs p, .schedBind, aag.objAbs t) ∈ aag.policy) : SigInv aag S σ' := by
   have nt : ∀ v ko, σ'.kheap v = some ko → (∀ y m, ko ≠ .schedContext y m) → σ.kheap v = some ko := by
     intro v ko hv hn
     by_cases hx : v = p
@@ -101,31 +101,33 @@ theorem SigInv.of_scTcbSet {σ σ' : State Z} {p t : ObjRef} {s : SchedContext} 
     by_cases hx : v = p
     · subst hx; rw [hold] at hv; cases hv; exact absurd rfl (hn _ _)
     · rw [hk, Function.update_of_ne hx]; exact hv
-  refine ⟨PasRefined.of_scTcbSet hI.pas hold hk hcdt hirq harch hedge, ?_, ?_, ?_⟩
-  · intro m y q2 hm hy2 t2 ht2
-    obtain ⟨tc, htc, hts⟩ := hI.qb m y q2 (nt m _ hm (by simp)) hy2 t2 ht2
+  refine ⟨PasRefined.of_scTcbSet hI.pas hold hk hcdt hirq harch hedge, ?_, ?_, ?_, ?_⟩
+  · intro m y q2 hmS hm hy2 t2 ht2
+    obtain ⟨tc, htc, hts⟩ := hI.qb m y q2 hmS (nt m _ hm (by simp)) hy2 t2 ht2
     exact ⟨tc, fw _ _ htc (by simp), hts⟩
   · intro q u hq
     exact hI.inv0 q u (nt q _ hq (by simp))
   · intro m y tp tc hm hb ht
     exact hI.nrb m y tp tc (nt m _ hm (by simp)) hb (nt tp _ ht (by simp))
+  · intro tp tc n2 ht hb
+    exact hI.bnd tp tc n2 (nt tp _ ht (by simp)) hb
 
-theorem SigInv.of_tcbScBind {σ σ' : State Z} {d sc : ObjRef} {t : Tcb} (hI : SigInv aag σ) (hnq : NotQueued d σ)
+theorem SigInv.of_tcbScBind {σ σ' : State Z} {d sc : ObjRef} {t : Tcb} (hI : SigInv aag S σ) (hnq : NotQueued S d σ)
     (hold : σ.kheap d = some (.tcb t))
     (hk : σ'.kheap = Function.update σ.kheap d (some (.tcb { t with tcbSchedContext := some sc })))
     (hcdt : σ'.cdt = σ.cdt) (hirq : σ'.interruptIrqNode = σ.interruptIrqNode)
     (harch : σ'.archState.armAsidTable = σ.archState.armAsidTable)
-    (hedge : (aag.objAbs sc, .schedBind, aag.objAbs d) ∈ aag.policy) : SigInv aag σ' ∧ NotQueued d σ' := by
+    (hedge : (aag.objAbs sc, .schedBind, aag.objAbs d) ∈ aag.policy) : SigInv aag S σ' ∧ NotQueued S d σ' := by
   have nt : ∀ v ko, σ'.kheap v = some ko → (∀ t2, ko ≠ .tcb t2) → σ.kheap v = some ko := by
     intro v ko hv hn
     by_cases hx : v = d
     · subst hx; rw [hk, Function.update_self] at hv; cases hv; exact absurd rfl (hn _)
     · rw [hk, Function.update_of_ne hx] at hv; exact hv
-  refine ⟨⟨PasRefined.of_tcbScBind hI.pas hold hk hcdt hirq harch hedge, ?_, ?_, ?_⟩, ?_⟩
-  · intro m y q2 hm hy2 t2 ht2
+  refine ⟨⟨PasRefined.of_tcbScBind hI.pas hold hk hcdt hirq harch hedge, ?_, ?_, ?_, ?_⟩, ?_⟩
+  · intro m y q2 hmS hm hy2 t2 ht2
     have hm' := nt m _ hm (by simp)
-    obtain ⟨tc, htc, hts⟩ := hI.qb m y q2 hm' hy2 t2 ht2
-    have hne : t2 ≠ d := fun e => hnq m y q2 hm' hy2 (e ▸ ht2)
+    obtain ⟨tc, htc, hts⟩ := hI.qb m y q2 hmS hm' hy2 t2 ht2
+    have hne : t2 ≠ d := fun e => hnq m y q2 hmS hm' hy2 (e ▸ ht2)
     exact ⟨tc, by rw [hk, Function.update_of_ne hne]; exact htc, hts⟩
   · intro q u hq
     by_cases hx : q = d
@@ -146,8 +148,17 @@ theorem SigInv.of_tcbScBind {σ σ' : State Z} {d sc : ObjRef} {t : Tcb} (hI : S
       exact hI.nrb m y tp t hm' hb hold
     · rw [hk, Function.update_of_ne hx] at ht
       exact hI.nrb m y tp tc hm' hb ht
-  · intro m y q2 hm hy2
-    exact hnq m y q2 (nt m _ hm (by simp)) hy2
+  · intro tp tc n2 ht hb
+    by_cases hx : tp = d
+    · subst hx
+      rw [hk, Function.update_self] at ht
+      simp only [Option.some.injEq, KernelObject.tcb.injEq] at ht
+      subst ht
+      exact hI.bnd tp t n2 hold hb
+    · rw [hk, Function.update_of_ne hx] at ht
+      exact hI.bnd tp tc n2 ht hb
+  · intro m y q2 hmS hm hy2
+    exact hnq m y q2 hmS (nt m _ hm (by simp)) hy2
 
 end
 

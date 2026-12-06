@@ -19,7 +19,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type} [StateExt Z] {aag : PASA L}
+variable {L Z : Type} [StateExt Z] {aag : PASA L} {S : Set ObjRef}
 
 theorem wake_chain {d n : ObjRef} (hauth : (aag.subject, .notify, aag.objAbs n) ∈ aag.policy)
     (hrecv : (aag.objAbs d, .receive, aag.objAbs n) ∈ aag.policy) {t0 : Tcb}

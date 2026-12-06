@@ -15,22 +15,22 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type} [StateExt Z] {aag : PASA L}
+variable {L Z : Type} [StateExt Z] {aag : PASA L} {S : Set ObjRef}
 
 theorem wakeRegs_ivh (hm : aag.mayEditReadyQueues) (d n : ObjRef) (badge : Badge)
     (hauth : (aag.subject, .notify, aag.objAbs n) ∈ aag.policy) (σ0 : State Z) (t0 : Tcb)
     (h0 : σ0.kheap d = some (.tcb t0)) (hb : t0.tcbState = .blockedOnNotification n)
-    (hI : SigInv aag σ0) (hnq : NotQueued d σ0) :
+    (hI : SigInv aag S σ0) (hnq : NotQueued S d σ0) :
     IVH aag σ0 (fun σ => Hold aag σ0 σ ∧ σ = σ0)
       ((setThreadState d .running >>= fun _ => asUser d (setRegister badge_register badge)) : SMonad Z Unit)
-      (fun _ σ => (SigInv aag σ ∧ NotQueued d σ) ∧ ∃ regs, σ.kheap d = some
+      (fun _ σ => (SigInv aag S σ ∧ NotQueued S d σ) ∧ ∃ regs, σ.kheap d = some
         (.tcb { t0 with tcbArch := setRegs t0.tcbArch regs, tcbState := .running })) := by
   have hrecv := recv_edge hI.pas h0 hb
   have hy := (hI.inv0 d t0 h0).1
   unfold setThreadState
-  refine IVH.bind (Q' := fun _ σ => (SigInv aag σ ∧ NotQueued d σ) ∧
+  refine IVH.bind (Q' := fun _ σ => (SigInv aag S σ ∧ NotQueued S d σ) ∧
       σ.kheap d = some (.tcb { t0 with tcbState := .running })) ?_ fun _ => ?_
-  · refine IVH.bind (Q' := fun _ σ => (SigInv aag σ ∧ NotQueued d σ) ∧
+  · refine IVH.bind (Q' := fun _ σ => (SigInv aag S σ ∧ NotQueued S d σ) ∧
         σ.kheap d = some (.tcb { t0 with tcbState := .running })) ?_ fun _ => ?_
     · refine IVH.threadSet_obj hm σ0 _ d (fun σ hs => hs.1) ?_ ?_
       · rintro σ t ⟨hh, hσ⟩ hk

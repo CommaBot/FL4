@@ -15,7 +15,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type} [StateExt Z] {aag : PASA L}
+variable {L Z : Type} [StateExt Z] {aag : PASA L} {S : Set ObjRef}
 
 theorem IV.assoc {α β γ : Type} {P : State Z → Prop} {Q : γ → State Z → Prop} {a : SMonad Z α}
     {b : α → SMonad Z β} {f : β → SMonad Z γ} (h : IV aag P (a >>= fun u => b u >>= f) Q) :
@@ -41,9 +41,9 @@ theorem getActiveIRQ_keep (k : Bool) : KeepOp (getActiveIRQ k) := by
       cases e; exact MachineKeep.refl _
 
 theorem fl4UpdateTimestamp_sig :
-    IV aag (fun s => SigInv aag s) (fl4UpdateTimestamp : SMonad Z Unit) (fun _ s => SigInv aag s) := by
+    IV aag (fun s => SigInv aag S s) (fl4UpdateTimestamp : SMonad Z Unit) (fun _ s => SigInv aag S s) := by
   unfold fl4UpdateTimestamp
-  refine IV.bind (Q' := fun _ s => SigInv aag s) ?_ fun now => ?_
+  refine IV.bind (Q' := fun _ s => SigInv aag S s) ?_ fun now => ?_
   · refine IV.doMachineOp _ (fun ms a ms' h => fl4ReadRawCounter_keep ms h) ?_
     intro a s ms' hs _
     exact hs.keep rfl rfl rfl rfl
@@ -52,14 +52,14 @@ theorem fl4UpdateTimestamp_sig :
 /-- The finish: TCB timers, the schedule, the activation. -/
 theorem fl4Finish_sig (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
     (limit : Nat) (view : State Z → Fl4TimerView) :
-    IV aag (fun s => SigInv aag s) (fl4Finish limit view : SMonad Z Unit) (fun _ s => PasRefined aag s) := by
-  have hrest : IV aag (fun s => SigInv aag s) (fl4ScheduleRest limit view : SMonad Z Unit) (fun _ s => SigInv aag s) :=
+    IV aag (fun s => SigInv aag S s) (fl4Finish limit view : SMonad Z Unit) (fun _ s => PasRefined aag s) := by
+  have hrest : IV aag (fun s => SigInv aag S s) (fl4ScheduleRest limit view : SMonad Z Unit) (fun _ s => SigInv aag S s) :=
     fun σ hs x hx =>
       have hf : FrameC σ x.2 := (inferInstance : IsFC (fl4ScheduleRest (Z := Z) limit view)).fc σ x hx
       ⟨Integrity.of_frameC hf hm, hs.of_frameC hf⟩
-  have hfin : IV aag (fun s => SigInv aag s) (fl4FinishAfterSchedule : SMonad Z Unit) (fun _ s => PasRefined aag s) :=
+  have hfin : IV aag (fun s => SigInv aag S s) (fl4FinishAfterSchedule : SMonad Z Unit) (fun _ s => PasRefined aag s) :=
     IV.conseq (fl4FinishAfterSchedule_iv hm hact) (fun s hs => ⟨hs.pas, hs.inv0⟩) fun _ _ h => h.1
-  have h : IV aag (fun s => SigInv aag s)
+  have h : IV aag (fun s => SigInv aag S s)
       (fl4Awaken >>= fun _ => fl4ScheduleRest limit view >>= fun _ => (fl4FinishAfterSchedule : SMonad Z Unit))
       (fun _ s => PasRefined aag s) :=
     IV.bind (fl4Awaken_iv hm hfire) fun _ => IV.bind hrest fun _ => hfin
@@ -72,19 +72,19 @@ theorem fl4Finish_sig (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hf
 
 /-- The interrupt dispatch, given the reserved-IRQ branch. -/
 theorem fl4HandleInterrupt_sig (hm : aag.mayEditReadyQueues) (hsend : aag.maySendIrqs) (irq : Irq)
-    (R : State Z → Prop)
-    (hres : IV aag (fun s => (SigInv aag s ∧ R s) ∧ ¬ irq > maxIRQ ∧ s.interruptStates irq = .irqReserved)
-      (fl4HandleInterrupt irq : SMonad Z Unit) (fun _ s => SigInv aag s)) :
-    IV aag (fun s => SigInv aag s ∧ R s) (fl4HandleInterrupt irq : SMonad Z Unit) (fun _ s => SigInv aag s) := by
+    (R : State Z → Prop) (hnode : ∀ s, R s → IrqNtfnIn S irq s)
+    (hres : IV aag (fun s => (SigInv aag S s ∧ R s) ∧ ¬ irq > maxIRQ ∧ s.interruptStates irq = .irqReserved)
+      (fl4HandleInterrupt irq : SMonad Z Unit) (fun _ s => SigInv aag S s)) :
+    IV aag (fun s => SigInv aag S s ∧ R s) (fl4HandleInterrupt irq : SMonad Z Unit) (fun _ s => SigInv aag S s) := by
   intro σ hs x hx
-  have hns : (irq > maxIRQ ∨ σ.interruptStates irq = .irqTimer) → Integrity aag σ x.2 ∧ SigInv aag x.2 :=
-    fun h => fl4HandleInterrupt_nonSignal_iv irq (fun s => SigInv aag s)
+  have hns : (irq > maxIRQ ∨ σ.interruptStates irq = .irqTimer) → Integrity aag σ x.2 ∧ SigInv aag S x.2 :=
+    fun h => fl4HandleInterrupt_nonSignal_iv irq (fun s => SigInv aag S s)
       (fun s s' h hk hc hi ha => h.keep hk hc hi ha) σ ⟨hs.1, h⟩ x hx
   by_cases hmax : irq > maxIRQ
   · exact hns (Or.inl hmax)
   cases hst : σ.interruptStates irq with
   | irqTimer => exact hns (Or.inr hst)
-  | irqSignal => exact fl4HandleInterrupt_signal_iv hm hsend irq σ ⟨hs.1, hmax, hst⟩ x hx
+  | irqSignal => exact fl4HandleInterrupt_signal_iv hm hsend irq σ ⟨hs.1, hmax, hst, hnode σ hs.2⟩ x hx
   | irqReserved => exact hres σ ⟨hs, hmax, hst⟩ x hx
   | irqInactive =>
     exfalso

@@ -17,8 +17,8 @@ noncomputable section
 variable {L Z : Type} [StateExt Z] {aag : PASA L}
 
 /-- [J] every thread queued on a waiting notification is blocked on it. -/
-def NtfnQueueBlockedA (σ : State Z) : Prop :=
-  ∀ n x q, σ.kheap n = some (.notification x) → x.ntfnObj = .waitingNtfn q →
+def NtfnQueueBlockedA (S : Set ObjRef) (σ : State Z) : Prop :=
+  ∀ n x q, n ∈ S → σ.kheap n = some (.notification x) → x.ntfnObj = .waitingNtfn q →
     ∀ t ∈ q, ∃ tc, σ.kheap t = some (.tcb tc) ∧ tc.tcbState = .blockedOnNotification n
 
 theorem partialInv_ne {α β : Type} [Nonempty α] (f : α → β) (x : β) (h : partialInv f x ≠ none) :

@@ -17,7 +17,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type} [StateExt Z] {aag : PASA L}
+variable {L Z : Type} [StateExt Z] {aag : PASA L} {S : Set ObjRef}
 
 instance (f : Notification → Option ObjRef) (n : ObjRef) : IsRO (getNtfnObjRef f n : SMonad Z (Option ObjRef)) :=
   ⟨fun σ x hx => by obtain ⟨_, _, rfl⟩ := getNtfnObjRef_mem hx; rfl⟩
@@ -47,11 +47,11 @@ theorem maybeDonateSc_ivh (hm : aag.mayEditReadyQueues) (d n : ObjRef)
     (hauth : (aag.subject, .notify, aag.objAbs n) ∈ aag.policy) (σ0 : State Z) (t0 : Tcb)
     (h0 : σ0.kheap d = some (.tcb t0)) (hb : t0.tcbState = .blockedOnNotification n)
     (hrecv : (aag.objAbs d, .receive, aag.objAbs n) ∈ aag.policy) :
-    IVH aag σ0 (fun σ => Hold aag σ0 σ ∧ (SigInv aag σ ∧ NotQueued d σ) ∧
+    IVH aag σ0 (fun σ => Hold aag σ0 σ ∧ (SigInv aag S σ ∧ NotQueued S d σ) ∧
         ∃ regs, σ.kheap d = some (.tcb { t0 with tcbArch := setRegs t0.tcbArch regs, tcbState := .running }))
-      (maybeDonateSc d n : SMonad Z Unit) (fun _ σ => SigInv aag σ ∧ NotQueued d σ) := by
+      (maybeDonateSc d n : SMonad Z Unit) (fun _ σ => SigInv aag S σ ∧ NotQueued S d σ) := by
   unfold maybeDonateSc
-  refine IVH.bind (Q' := fun o σ => (SigInv aag σ ∧ NotQueued d σ) ∧ (∃ regs, σ.kheap d = some
+  refine IVH.bind (Q' := fun o σ => (SigInv aag S σ ∧ NotQueued S d σ) ∧ (∃ regs, σ.kheap d = some
         (.tcb { t0 with tcbArch := setRegs t0.tcbArch regs, tcbState := .running })) ∧ o = t0.tcbSchedContext)
     (IVH.ofRO _ (fun σ hs => hs.1) fun σ x hs hx => ?_) fun o => ?_
   · obtain ⟨t, ht, rfl⟩ := getTcbObjRef_mem hx
@@ -60,7 +60,7 @@ theorem maybeDonateSc_ivh (hm : aag.mayEditReadyQueues) (d n : ObjRef)
     exact ⟨hK, ⟨regs, hk⟩, rfl⟩
   refine IVH.when' _ _ (fun hnone => ?_) fun _ σ hs => ⟨hs.1, hs.2.1⟩
   refine IVH.pull (φ := t0.tcbSchedContext = none) (fun σ hs => by rw [← hs.2.2.2]; exact hnone) fun hsc0 => ?_
-  refine IVH.bind (Q' := fun osc σ => ((SigInv aag σ ∧ NotQueued d σ) ∧ (∃ regs, σ.kheap d = some
+  refine IVH.bind (Q' := fun osc σ => ((SigInv aag S σ ∧ NotQueued S d σ) ∧ (∃ regs, σ.kheap d = some
         (.tcb { t0 with tcbArch := setRegs t0.tcbArch regs, tcbState := .running }))) ∧
         ∃ y, σ.kheap n = some (.notification y) ∧ osc = y.ntfnSc)
     (IVH.ofRO _ (fun σ hs => hs.1) fun σ x hs hx => ?_) fun osc => ?_
@@ -79,21 +79,21 @@ theorem maybeDonateSc_ivh (hm : aag.mayEditReadyQueues) (d n : ObjRef)
         exact hs.2.1.1.1.pas.objs _ _ _ (.ntfnSc n sc ⟨y, hy, he.symm⟩)) fun e2 => ?_
     refine IVH.pull (φ := (aag.objAbs sc, .schedBind, aag.objAbs d) ∈ aag.policy)
       (fun σ hs => PolicyWf.donate hs.2.1.1.1.pas.wf hrecv e2) fun e3 => ?_
-    refine IVH.bind (Q' := fun st σ => ((SigInv aag σ ∧ NotQueued d σ) ∧ (∃ regs, σ.kheap d = some
+    refine IVH.bind (Q' := fun st σ => ((SigInv aag S σ ∧ NotQueued S d σ) ∧ (∃ regs, σ.kheap d = some
           (.tcb { t0 with tcbArch := setRegs t0.tcbArch regs, tcbState := .running }))) ∧
           ∃ s k, σ.kheap sc = some (.schedContext s k) ∧ st = s.scTcb)
       (IVH.ofRO _ (fun σ hs => hs.1) fun σ x hs hx => ?_) fun st => ?_
     · obtain ⟨s, k, hk, rfl⟩ := getScObjRef_mem hx
       exact ⟨hs.2.1, s, k, hk, rfl⟩
     refine IVH.when' _ _ (fun hst => ?_) fun _ σ hs => ⟨hs.1, hs.2.1.1⟩
-    refine IVH.bind (Q' := fun _ σ => SigInv aag σ ∧ NotQueued d σ) ?_ fun _ => ?_
+    refine IVH.bind (Q' := fun _ σ => SigInv aag S σ ∧ NotQueued S d σ) ?_ fun _ => ?_
     swap
     · refine IVH.ofFC hm (inferInstance : IsFC _).fc (fun σ hs => hs.1) ?_
       rintro σ x ⟨hh, hK⟩ hx
       have hf := (inferInstance : IsFC (schedContextResume (Z := Z) sc)).fc σ x hx
       exact ⟨hK.1.of_frameC hf, hK.2.of_frameC hf⟩
     unfold schedContextDonate
-    refine IVH.bind (Q' := fun fo σ => (((SigInv aag σ ∧ NotQueued d σ) ∧ (∃ regs, σ.kheap d = some
+    refine IVH.bind (Q' := fun fo σ => (((SigInv aag S σ ∧ NotQueued S d σ) ∧ (∃ regs, σ.kheap d = some
           (.tcb { t0 with tcbArch := setRegs t0.tcbArch regs, tcbState := .running }))) ∧
           ∃ s k, σ.kheap sc = some (.schedContext s k)) ∧ fo = none)
       (IVH.ofRO _ (fun σ hs => hs.1) fun σ x hs hx => ?_) fun fo => ?_
@@ -101,14 +101,14 @@ theorem maybeDonateSc_ivh (hm : aag.mayEditReadyQueues) (d n : ObjRef)
       obtain ⟨_, hK, s', k', hk', hs'⟩ := hs
       rw [hk'] at hk; cases hk
       exact ⟨⟨hK, _, _, hk'⟩, by rw [← hs']; exact hst⟩
-    refine IVH.bind (Q' := fun _ σ => ((SigInv aag σ ∧ NotQueued d σ) ∧ (∃ regs, σ.kheap d = some
+    refine IVH.bind (Q' := fun _ σ => ((SigInv aag S σ ∧ NotQueued S d σ) ∧ (∃ regs, σ.kheap d = some
           (.tcb { t0 with tcbArch := setRegs t0.tcbArch regs, tcbState := .running }))) ∧
           ∃ s k, σ.kheap sc = some (.schedContext s k))
       (IVH.when' _ _ (fun hc σ hs => absurd hs.2.2 hc) fun _ σ hs => ⟨hs.1, hs.2.1⟩) fun _ => ?_
-    refine IVH.bind (Q' := fun _ σ => (SigInv aag σ ∧ NotQueued d σ) ∧ (∃ regs, σ.kheap d = some
+    refine IVH.bind (Q' := fun _ σ => (SigInv aag S σ ∧ NotQueued S d σ) ∧ (∃ regs, σ.kheap d = some
           (.tcb { t0 with tcbArch := setRegs t0.tcbArch regs, tcbState := .running }))) ?_ fun _ => ?_
     · unfold setScObjRef updateSchedContext
-      refine IVH.bind (Q' := fun obj σ => (((SigInv aag σ ∧ NotQueued d σ) ∧ (∃ regs, σ.kheap d = some
+      refine IVH.bind (Q' := fun obj σ => (((SigInv aag S σ ∧ NotQueued S d σ) ∧ (∃ regs, σ.kheap d = some
             (.tcb { t0 with tcbArch := setRegs t0.tcbArch regs, tcbState := .running }))) ∧
             ∃ s k, σ.kheap sc = some (.schedContext s k)) ∧ σ.kheap sc = some obj)
         (IVH.ofRO _ (fun σ hs => hs.1) fun σ x hs hx => ⟨hs.2, (getObject_mem hx).1⟩) fun obj => ?_
@@ -124,8 +124,8 @@ theorem maybeDonateSc_ivh (hm : aag.mayEditReadyQueues) (d n : ObjRef)
           have hne : d ≠ sc := by
             intro e; rw [e, hk] at hd; cases hd
           refine ⟨⟨hK.1.of_scTcbSet hk rfl rfl rfl rfl e3, ?_⟩, regs, ?_⟩
-          · intro m y q2 hm' hy
-            refine hK.2 m y q2 ?_ hy
+          · intro m y q2 hmS hm' hy
+            refine hK.2 m y q2 hmS ?_ hy
             by_cases hx : m = sc
             · subst hx; simp only [Function.update_self] at hm'; cases hm'
             · simpa only [Function.update_of_ne hx] using hm'
@@ -148,24 +148,24 @@ theorem maybeDonateSc_ivh (hm : aag.mayEditReadyQueues) (d n : ObjRef)
         exact SigInv.of_tcbScBind hK.1 hK.2 hk rfl rfl rfl rfl e3
 
 theorem updateWaitingNtfn_iv (hm : aag.mayEditReadyQueues) (n : ObjRef) (queue : List ObjRef) (badge : Badge)
-    (hauth : (aag.subject, .notify, aag.objAbs n) ∈ aag.policy) :
-    IV aag (fun σ => SigInv aag σ ∧ ∃ x q, σ.kheap n = some (.notification x) ∧ x.ntfnObj = .waitingNtfn q)
-      (updateWaitingNtfn n queue badge : SMonad Z Unit) (fun _ σ => SigInv aag σ) := by
+    (hauth : (aag.subject, .notify, aag.objAbs n) ∈ aag.policy) (hnS : n ∈ S) :
+    IV aag (fun σ => SigInv aag S σ ∧ ∃ x q, σ.kheap n = some (.notification x) ∧ x.ntfnObj = .waitingNtfn q)
+      (updateWaitingNtfn n queue badge : SMonad Z Unit) (fun _ σ => SigInv aag S σ) := by
   unfold updateWaitingNtfn
-  refine IV.bind (Q' := fun _ σ => SigInv aag σ ∧ ∃ x q, σ.kheap n = some (.notification x) ∧
+  refine IV.bind (Q' := fun _ σ => SigInv aag S σ ∧ ∃ x q, σ.kheap n = some (.notification x) ∧
       x.ntfnObj = .waitingNtfn q) (IV.assert' _ fun σ hs _ => hs) fun _ => ?_
-  refine IV.bind (Q' := fun _ σ => SigInv aag σ ∧ ∃ x q, σ.kheap n = some (.notification x) ∧
+  refine IV.bind (Q' := fun _ σ => SigInv aag S σ ∧ ∃ x q, σ.kheap n = some (.notification x) ∧
       x.ntfnObj = .waitingNtfn q) (IV.pure _ fun σ hs => hs) fun dest => ?_
-  refine IV.bind (tcbNtfnDequeue_iv hm dest n hauth) fun _ => ?_
+  refine IV.bind (tcbNtfnDequeue_iv hm dest n hauth hnS) fun _ => ?_
   refine IVH.toIV fun σ0 hP => ?_
   obtain ⟨hI, ⟨t0, h0, hb⟩, hnq⟩ := hP
   have hrecv := recv_edge hI.pas h0 hb
   refine IVH.assoc ?_
-  refine IVH.bind (Q' := fun _ σ => (SigInv aag σ ∧ NotQueued dest σ) ∧ ∃ regs, σ.kheap dest = some
+  refine IVH.bind (Q' := fun _ σ => (SigInv aag S σ ∧ NotQueued S dest σ) ∧ ∃ regs, σ.kheap dest = some
       (.tcb { t0 with tcbArch := setRegs t0.tcbArch regs, tcbState := .running }))
     (IVH.conseq (wakeRegs_ivh hm dest n badge hauth σ0 t0 h0 hb hI hnq) (fun σ hs => ⟨hs.1, hs.2.1⟩)
       fun _ _ h => h) fun _ => ?_
-  refine IVH.bind (Q' := fun _ σ => SigInv aag σ ∧ NotQueued dest σ)
+  refine IVH.bind (Q' := fun _ σ => SigInv aag S σ ∧ NotQueued S dest σ)
     (maybeDonateSc_ivh hm dest n hauth σ0 t0 h0 hb hrecv) fun _ => ?_
   refine IVH.ofFC hm (inferInstance : IsFC _).fc (fun σ hs => hs.1) ?_
   intro σ x hs hx

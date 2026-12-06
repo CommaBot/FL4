@@ -14,7 +14,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type} [StateExt Z] {aag : PASA L}
+variable {L Z : Type} [StateExt Z] {aag : PASA L} {S : Set ObjRef}
 
 /-- [S] The thread bound to notification `n`, if any, is not blocked receiving on an endpoint. -/
 def NotRecvBound (n : ObjRef) (σ : State Z) : Prop :=
@@ -22,21 +22,24 @@ def NotRecvBound (n : ObjRef) (σ : State Z) : Prop :=
     receiveBlocked tc.tcbState = false
 
 /-- The invariants the signal path carries. -/
-structure SigInv (aag : PASA L) (σ : State Z) : Prop where
+structure SigInv (aag : PASA L) (S : Set ObjRef) (σ : State Z) : Prop where
   pas : PasRefined aag σ
   /-- [J-pending] (discharged before the merge into `p4-int`) -/
-  qb : NtfnQueueBlockedA σ
+  qb : NtfnQueueBlockedA S σ
   inv0 : Inv0 σ
   /-- [S] (retired in S3b) no notification-bound thread waits on an endpoint (kept: a signal never blocks a thread). -/
   nrb : ∀ n, NotRecvBound n σ
+  /-- every bound notification is one the entry can signal -/
+  bnd : ∀ t tc n, σ.kheap t = some (.tcb tc) → tc.tcbBoundNotification = some n → n ∈ S
 
 /-- `SigInv` depends only on the objects, the CDT, the IRQ nodes and the arch state. -/
-theorem SigInv.keep {σ σ' : State Z} (h : SigInv aag σ) (hk : σ'.kheap = σ.kheap) (hc : σ'.cdt = σ.cdt)
-    (hi : σ'.interruptIrqNode = σ.interruptIrqNode) (ha : σ'.archState = σ.archState) : SigInv aag σ' where
+theorem SigInv.keep {σ σ' : State Z} (h : SigInv aag S σ) (hk : σ'.kheap = σ.kheap) (hc : σ'.cdt = σ.cdt)
+    (hi : σ'.interruptIrqNode = σ.interruptIrqNode) (ha : σ'.archState = σ.archState) : SigInv aag S σ' where
   pas := PasRefined.of_frame h.pas hk hc hi (by rw [ha])
   qb := by unfold NtfnQueueBlockedA; rw [hk]; exact h.qb
   inv0 := by unfold Inv0; rw [hk]; exact h.inv0
   nrb := by unfold NotRecvBound; rw [hk]; exact h.nrb
+  bnd := by rw [hk]; exact h.bnd
 
 theorem partialInv_some {α β : Type} [Nonempty α] (f : α → β) (x : β) {e : α} (h : partialInv f x = some e) :
     f e = x := by
