@@ -102,7 +102,7 @@ theorem rich_scs : (richH KB IB 1).scs = (w1H KB IB 1).scs := by sorry
 theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
     {J5 J7 : JSlotA BS} (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
-    RichG4 bst AR (richZA KB IB 1) (richH KB IB 1) OS U Ac Pp Tb Lv IB.val (IB.val + 1 * 8192) ∅ ∅ ∅ w1BfA
+    RichG4 bst AR (richZA KB IB 1) (richH KB IB 1) OS U Ac Pp Tb Lv (IB : U64).val ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA
       (fun _ => []) (w1SchedScCoreA IB) 1 J5 J7 (richS KB IB 1 r now mt sl uw) a (richSUA KB IB 1 now mt sl uw)
       (richMA IB 1) := by
   have J1 := w1_stage3 (kb := KB) (ib := IB) (nc := 1) lay1 canon1.1 canon1.2.1 canon1.2.2 hsc1 hsk1
@@ -115,7 +115,7 @@ theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb :
       schedValid := ?schedValid, domOK := ?domOK, ipiZero := ?ipiZero, symL := ?symL, sidle := ?sidle,
       idleAll := ?idleAll, activeReplyScs := ?activeReplyScs, ipcSorted := ?ipcSorted, ipcTh := ?ipcTh,
       utIpc := ?utIpc, ipcHeapCov := ?ipcHeapCov, scCpu := ?scCpu, scNZ := ?scNZ, bufAl := ?bufAl }
-  all_goals sorry
+  all_goals (trace_state; sorry)
 
 end g4
 
