@@ -125,6 +125,40 @@ theorem rich_ptHG (P : BootLay1 kb ib nc) : PtHG (KtH (richH kb ib nc) {bwv KTb}
     · exact ⟨by rw [vT2]; try norm_num, _, 12, rich_KtH_new n4 rich_T2, le_refl _, by rw [e12]⟩
     · exact ⟨by rw [vUP]; try norm_num, _, 12, rich_KtH_new n5 rich_UP, le_refl _, by rw [e12]⟩
 
+/-- `HvRt` at `w1r` is the window root. -/
+theorem rich_highRoots (P : BootLay1 kb ib nc) :
+    ({bwv HWn} : Set U64) = HvRt bst (richOS kb ib nc) SR := by
+  apply Set.eq_of_subset_of_subset
+  · intro p hp
+    rw [Set.mem_singleton_iff.1 hp]
+    refine ⟨rsV (53 + nc + 1), Or.inl (rsV_os (by have := P.w0.nc128; omega)), true, 3#u64, ?_⟩
+    rw [capR_new P (by norm_num)]
+    rfl
+  · rintro p ⟨y, hy, m, a, h⟩
+    rcases rich_cap_cases (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy with
+      ⟨hx, e⟩ | ⟨j, hj, -, e⟩ | ⟨j, hj, e⟩ | e | e | e
+    · rw [e] at h
+      exact ((rich_old_ptP (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx).2.2.2 p m a h).elim
+    · rw [e] at h
+      obtain ⟨-, rfl⟩ := newC_hv h
+      exact Set.mem_singleton _
+    · rw [e] at h; unfold vcC at h; split_ifs at h <;> cases h
+    · rw [e] at h; cases h
+    · rw [e] at h; cases h
+    · rw [e] at h; cases h
+
+/-- `highLink` at `w1r`. -/
+theorem rich_highLink (hnc : nc ≤ 128) : ∀ p ∈ ({bwv HWn} : Set U64),
+    wa (bL.mem SR (wa p 4088#u64) &&& vspace.ADDR_MASK) layout.PPTR_BASE = wa p 4096#u64 := by
+  intro p hp
+  rw [Set.mem_singleton_iff.1 hp]
+  have hh := vHW
+  have v : (wa (bwv HWn) 4088#u64).val = HWn + 4088 := by
+    rw [wa_lit (y := 4088#u64) (n := 4088) rfl (by omega), hh]
+  rw [richMem, richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega),
+    w1vFM_out (by omega), w1vM_wl v, waHW]
+  exact (tabDesc_of (Or.inr rfl)).tab
+
 end r2b
 
 end
