@@ -12,8 +12,8 @@ schedulable), not schedulable to begin with, or (the timeout send) blocked. The 
 * `chargeSteps_guardFailA`: a charge without the timeout send (`ChargeStepsA`, as exported by
   `JStage3A.checkBudgetNoSendA`) ends in `GuardFailA`.
 
-The timeout-send branch of the charge is the entry tops' named premise `hSend` (Lift 2b's fault-sender send); the entries
-state its guard half as part of it (`P3/Stage3KEntryVgicA`'s `hSendG`). New module.
+The timeout-send branch of the charge is in `P3/Stage3ChargeTmoA` (spec-level proof that the sender is not runnable
+after the timeout fault IPC); the entry tops' `ChargeGuardPremA` is there too. New module.
 -/
 import Fl4ProofsA64.P3.Stage3KEntryChargeA
 open Aeneas Aeneas.Std Result
@@ -271,73 +271,6 @@ theorem chargeSteps_guardFailA {σ τ : State Unit} (hS : ChargeStepsA σ τ)
     rw [hr4]
     exact hr
 
-/-! ## The exhausted-charge premise of the entries -/
-
-section charge
-variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
-variable {AR' : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
-  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
-  {nA : U64} {s : S} {a : A} {σ : State Unit} {m : McState}
-
-/-- **The exhausted-charge premise of the VGIC / vPPI entries** (the `hSend` family): the budget charge's record and
-the failed guard. Discharged by `chargeSteps_guardFailA` (`Stage3ChargeGuardA`) on the charges without the timeout
-send; the timeout send is the entry tops' `hSend`. -/
-def ChargeGuardPremA (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A) (AR' : A → HwRootA → Prop)
-    (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
-    (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64) (nA : U64) (m : McState)
-    (Clock : A → MachineState → Prop) (s : S) (a : A) (σ : State Unit) : Prop :=
-  ∀ s1 a1 σ1, sched.update_timestamp st ar s a = ok (s1, a1) →
-    fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
-    JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
-      (J7A st (J7R2A st ar nA)) s1 a1 σ1 m → ChargeEntryA st Ac s1 →
-    ValidMachineTimeA σ1 → CurInvA σ1 → OffReadyA σ1 → ActIdleA σ1 → Clock a1 σ1.machineState →
-    fl4GetScRefillSufficient (Z := Unit) σ1.curSc σ1.consumedTime σ1 = ({(false, σ1)}, False) →
-    sched.check_budget st ar s1 a1 ⦃ r => ∃ τ,
-      fl4CheckBudget (Z := Unit) σ1 = ({(r.1, τ)}, False) ∧
-      JStage3QA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m
-        r.2.1 r.2.2 τ ∧ GuardFailA τ ⦄
-
-
-set_option maxHeartbeats 2000000 in
-/-- **`ChargeGuardPremA` from the charge's cases** (`kentryChargeIrqA` with the guard): the charges without the timeout
-send by `JStage3A.checkBudgetNoSendA` and `chargeSteps_guardFailA`; the timeout send (`hSendG`) is the entry tops' `hSend`
-with the guard half. -/
-theorem kentryChargeGuardA {Clock : A → MachineState → Prop}
-    (noSwitch : ∀ u, σ.schedulerAction ≠ .switchThread u) (hni : σ.curSc ≠ idleScPtr → NotIdleScA m σ.curSc)
-    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (one : fl4A64Platform.numNodes = 1)
-    (hag : fl4MinBudget = MIN_BUDGET) (hmb : ∀ a', Fl4MinBudgetAgreeA ar a')
-    (hLimit : ∀ a', sporadic.max_release_time ar a' ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
-    (T : ∀ s1 a1 σ1, JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
-        (J7A st (J7R2A st ar nA)) s1 a1 σ1 m → EntryValidFromA (st := st) Z m κ Clock s1 σ1)
-    (hA : P0.ArchTotal ar)
-    (hSendG : ∀ s1 a1 σ1, sched.update_timestamp st ar s a = ok (s1, a1) → fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) →
-      JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
-        (J7A st (J7R2A st ar nA)) s1 a1 σ1 m →
-      ChargeEntryA st Ac s1 → CurInvA σ1 → ActIdleA σ1 → Clock a1 σ1.machineState →
-      fl4GetScRefillSufficient (Z := Unit) σ1.curSc σ1.consumedTime σ1 = ({(false, σ1)}, False) →
-      ¬ NoTimeoutA σ1.consumedTime σ1 →
-      sched.check_budget st ar s1 a1 ⦃ r => ∃ τ, fl4CheckBudget (Z := Unit) σ1 = ({(r.1, τ)}, False) ∧
-        JStage3QA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes nA m
-          r.2.1 r.2.2 τ ∧ GuardFailA τ ⦄) :
-    ChargeGuardPremA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m Clock s a σ := by
-  intro s1 a1 σ1 hu e1 J1 En1 V1 CI1 R1 Act1 Cl1 hex
-  have eσ1 : σ1 = fl4TimestampState (rawNextA σ.machineState) { σ with machineState := rawStateA σ.machineState } :=
-    (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst ((fl4UpdateTimestamp_eqA σ).symm.trans e1)))).2.symm
-  have sw1 : ∀ u, σ1.schedulerAction ≠ .switchThread u := by rw [eσ1]; exact noSwitch
-  have ni1 : σ1.curSc ≠ idleScPtr → NotIdleScA m σ1.curSc := by rw [eσ1]; exact hni
-  by_cases hns : NoTimeoutA σ1.consumedTime σ1
-  · refine WP.spec_mono (J1.checkBudgetNoSendA sw1 CI1 Act1 (J1.curScOnCoreA hCs one) ni1 Cl1 (T s1 a1 σ1 J1) hag
-      (hmb a1) (hLimit a1) hex hns hA En1) ?_
-    rintro r ⟨τ, h, Q, -, -, CS, -⟩
-    refine ⟨τ, h, Q, ?_⟩
-    obtain ⟨t, hkt, hB, -⟩ := CI1.tcb
-    obtain ⟨z, j, hz, ho⟩ := J1.sr.inv.back _ _ _ hkt hB
-    have hsc : ∀ y k, σ1.kheap σ1.curSc = some (.schedContext y k) → y.scTcb = some σ1.curThread := by
-      intro y k hy; rw [hy] at hz; cases hz; exact ho
-    exact chargeSteps_guardFailA CS hsc CI1.sc hkt
-  · exact hSendG s1 a1 σ1 hu e1 J1 En1 CI1 Act1 Cl1 hex hns
-
-end charge
 
 end
 
