@@ -28,8 +28,8 @@ variable {Pp Tb : Set U64} {Lv : U64 → Nat} {X Y : Set U64} {σ : Fl4SpecA64.S
 
 /-- **An active tag-0 root word is l4v's `vspace_for_asid`** (the converse of `activeAsidRootA_of_vspaceForAsid`). -/
 theorem vspaceForAsid_of_activeA {mem : U64 → U64} {ksb : U64} (R : VsRelA Pp Tb Lv X Y mem ksb σ)
-    {asid raw : U64} (h16 : asid.val < 65536) (hact : ActiveAsidRootA mem ksb Pp asid raw) (htag : tagA raw = 0) :
-    Fl4SpecA64.vspaceForAsid (BitVec.ofNat 16 asid.val) σ = some (specPtr raw) := by
+    {asid raw : U64} (h16 : asid.val < 65536) (hact : ActiveAsidRootA mem ksb Pp asid raw) :
+    Fl4SpecA64.vspaceForAsid (BitVec.ofNat 16 asid.val) σ = some (specPtr (untagA raw)) := by
   obtain ⟨hi, lo, hhi, hlo, ha, pool, hP, hpne, htab, hw, hrne⟩ := hact
   have hdiv : asid.val / 512 = hi.val := by omega
   have hmod : asid.val % 512 = lo.val := by omega
@@ -54,7 +54,7 @@ theorem vspaceForAsid_of_activeA {mem : U64 → U64} {ksb : U64} (R : VsRelA Pp 
   have ht : σ.archState.armAsidTable (Fl4SpecA64.asidHighBitsOf (BitVec.ofNat 16 asid.val)) =
       some (specPtr pool) := by
     rw [asidHi_eqA h16, hdiv]; exact htabR
-  rw [specVsA_eqA ht hkh0, asidLo_eqA h16, hmod, hloR, untagA_of htag]
+  rw [specVsA_eqA ht hkh0, asidLo_eqA h16, hmod, hloR]
   rfl
 
 end vs
@@ -80,7 +80,8 @@ theorem unmap_page_table_hitA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
       let a1 ← ar.invalidate_asid a asid
       ok (L.wr s w 0#u64, a1)) := by
   obtain ⟨r, hr, hrel⟩ := spec_ex_fd (find_asid_rawA (st := st) R h16)
-  have hvr := vspaceForAsid_of_activeA R h16 hact htag
+  have hvr := vspaceForAsid_of_activeA R h16 hact
+  rw [untagA_of htag] at hvr
   unfold vspace.unmap_page_table
   rw [hr, bind_ok]
   rcases r with w0 | e
@@ -108,11 +109,13 @@ theorem unmap_page_table_hitA {A : Type} {ar : machine.Arch A} {s : S} {a : A}
         unfold Fl4SpecA64.ptLookupFromLevel; rw [maxPtLevel_eqA]; rfl
       unfold LfPostA at hpost
       rw [hlk, hx] at hpost
-      have hm : ((.ok x : Except Fl4SpecA64.LookupFailure _), σ) ∈
+      have hset : ({(Except.ok x, σ)} :
+            Set (Except Fl4SpecA64.LookupFailure (Fl4SpecA64.Word × Fl4SpecA64.VmLevel) × Fl4SpecA64.State Unit)) =
+          {(Except.error Fl4SpecA64.LookupFailure.invalidRoot, σ)} := congrArg Prod.fst hpost
+      have hm : ((Except.ok x : Except Fl4SpecA64.LookupFailure (Fl4SpecA64.Word × Fl4SpecA64.VmLevel)), σ) ∈
           ({(Except.error Fl4SpecA64.LookupFailure.invalidRoot, σ)} :
             Set (Except Fl4SpecA64.LookupFailure (Fl4SpecA64.Word × Fl4SpecA64.VmLevel) × Fl4SpecA64.State Unit)) := by
-        have := congrArg Prod.fst hpost
-        rw [← this]; exact Set.mem_singleton _
+        rw [← hset]; exact Set.mem_singleton _
       simp at hm
     | some slot =>
       obtain ⟨p, hp, l, hl0, hl3, hlv, ⟨sh, hshv, hsl⟩, hdslot, -, hreachp, hvslot⟩ := hpost
