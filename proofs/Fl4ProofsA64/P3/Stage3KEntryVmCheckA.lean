@@ -73,6 +73,41 @@ theorem JStage3EntryA.ofDrRunning
   exact ⟨J', CI', O', R', AI', fun h => by rw [hcsc] at h ⊢; exact hni h, V',
     ⟨fun u h => absurd h (hNoSw u), x', hx', by rcases hrun with h | h; exacts [Or.inl h, Or.inr (Or.inl h)]⟩⟩
 
+/-- **`KExitAt` at a `Running` result of a `DrA` step** (`JStage3EntryA.ofDrRunning`, and `JSyscallA` for a non-idle
+current thread from the record's scheduler relations, as `JSyscallA.ofSchedExitAt` does at the activation). -/
+theorem KExitAt.ofRunning
+    {AR : A → HwRootA → Prop} {nA : U64} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+    {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+    {s' : S} {a' : A} {σ σ' : State Unit} {m : McState} {ar : machine.Arch A}
+    (J' : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
+      (J7A st (J7R2A st ar nA)) s' a' σ' m)
+    (CI : CurInvA σ) (hOff : OffOKA σ) (R : OffReadyA σ) (AI : ActIdleA σ)
+    (hni : σ.curSc ≠ idleScPtr → NotIdleScA m σ.curSc) (V : ValidMachineTimeA σ)
+    (K : DrA σ σ') (hact : σ'.schedulerAction = .resumeCurThread) (hidle : σ'.idleThread = σ.idleThread)
+    {x' : Tcb} (hx' : σ'.kheap σ'.curThread = some (.tcb x'))
+    (hrun : x'.tcbState = .running ∨ x'.tcbState = .restart)
+    (hsc : ∀ y, σ.kheap σ.curThread = some (.tcb y) → x'.tcbSchedContext = y.tcbSchedContext) :
+    KExitAt st ar AR nA m s' a' σ' := by
+  have EN := JStage3EntryA.ofDrRunning J' CI hOff R AI hni V K hact hidle hx' hrun hsc
+  refine ⟨Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, EN, fun _ => ?_⟩
+  have Y := J'.yieldQueueA
+  have hc : ∀ x, σ'.kheap σ'.curThread = some (.tcb x) → x.tcbSchedContext = some σ'.curSc := fun x hx => by
+    obtain ⟨t', ht', hts', -⟩ := EN.curInv.tcb
+    rw [ht'] at hx
+    obtain rfl := KernelObject.tcb.inj (Option.some.inj hx)
+    exact hts'
+  have hnid : σ'.curThread ≠ σ'.idleThread := fun e => by
+    obtain ⟨z, hz, hs⟩ := J'.sinv.idleTcb
+    rw [e, hz] at hx'
+    have hzx := KernelObject.tcb.inj (Option.some.inj hx')
+    rw [hzx] at hs
+    rcases hrun with h | h <;> rw [h] at hs <;> cases hs
+  obtain ⟨hcs, hcur⟩ := exit_cur_fields Y J'.scNZ hc hact hnid J'.schedValid
+  have hk' : σ'.kheap (specPtr (L.curW s')) = some (.tcb x') := by rw [← Y.sched.sch.curThread]; exact hx'
+  have hrunnable : Runnable (L.mem s' (stA (L.curW s'))) :=
+    (runnable_iffA (J'.ep.at_tcb Y.sched.curT hk').st).2 (by rcases hrun with h | h <;> rw [h] <;> rfl)
+  exact JSyscallA.ofExit EN hact hrunnable hcs hcur
+
 /-! ## `vcpu::check` of a caller with a run link, at the spec -/
 
 /-- **The spec's `vcpu::check` of a `TS_RUNNING_VM` caller with a run link**: nothing changes (no bound notification, or
