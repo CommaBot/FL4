@@ -368,7 +368,7 @@ private theorem retypeRegion_asidPool_memA (ptr : ObjRef) (σ : State Unit) :
   refine ⟨(Function.update σ.kheap ptr (some (.archObj (.asidPool fun _ => none))), σ),
     by simp [defaultObject, defaultArchObject], Set.mem_singleton _⟩
 
-private theorem asid_high_low_of_shl9A {i base : U64} (hi : i.val < 128) (hb : base.val = i.val * 512) :
+theorem asid_high_low_of_shl9A {i base : U64} (hi : i.val < 128) (hb : base.val = i.val * 512) :
     asidLowBitsOf (asidOfA base) = 0 ∧
     asidHighBitsOf (asidOfA base) = BitVec.ofNat 7 i.val ∧
     ((ucast asidRepLen (BitVec.ofNat 7 i.val) : Asid) <<< asidLowBits) = asidOfA base := by
