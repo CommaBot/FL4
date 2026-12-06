@@ -1,0 +1,1157 @@
+import L4vRefX64.Spec
+import L4vRefX64.Equiv.ArchCap
+import L4vRefX64.Equiv.ArchDecode
+import L4vRefX64.Equiv.ArchInvoke
+import L4vRefX64.Equiv.ArchSwitch
+import L4vRefX64.Equiv.ArchVSpace
+import L4vRefX64.Equiv.CSpace
+import L4vRefX64.Equiv.CSpaceAcc
+import L4vRefX64.Equiv.Decode
+import L4vRefX64.Equiv.Deterministic
+import L4vRefX64.Equiv.Fpu
+import L4vRefX64.Equiv.Hardware
+import L4vRefX64.Equiv.Interrupt
+import L4vRefX64.Equiv.InvocationDecode
+import L4vRefX64.Equiv.Ipc
+import L4vRefX64.Equiv.IpcCancel
+import L4vRefX64.Equiv.KHeap
+import L4vRefX64.Equiv.Machine
+import L4vRefX64.Equiv.Retype
+import L4vRefX64.Equiv.SchedContext
+import L4vRefX64.Equiv.Schedule
+import L4vRefX64.Equiv.Structures
+import L4vRefX64.Equiv.Syscall
+import L4vRefX64.Equiv.Tcb
+import L4vRefX64.Equiv.TcbAcc
+import L4vRefX64.Equiv.Types
+import L4vRefX64.Equiv.VSpaceAccess
+import L4vRefX64.Equiv.VSpaceRoot
+import L4vRefX64.Equiv.VSpaceUnmap
+import L4vRefX64.Equiv.Witness
+import L4vRefX64.Patched
+import L4vRefX64.Rel.Config
+import L4vRefX64.Rel.Embed
+import L4vRefX64.Rel.Extension
+import L4vRefX64.Rel.Invocation
+import L4vRefX64.Rel.Lift
+import L4vRefX64.Rel.Monad
+import L4vRefX64.Rel.State
+
+/-! Axiom audit for the public X64 correspondence and witness theorems. -/
+
+-- L4vRefX64.Equiv.ArchCap
+#print axioms L4vRefX64.Equiv.ArchCap.archIsPhysical_eq
+#print axioms L4vRefX64.Equiv.ArchCap.updateCnodeCapData_eq
+#print axioms L4vRefX64.Equiv.ArchCap.archSameRegionAs_iff
+#print axioms L4vRefX64.Equiv.ArchCap.sameAobjectAs_iff
+#print axioms L4vRefX64.Equiv.ArchCap.archIsCapRevocable_iff
+#print axioms L4vRefX64.Equiv.ArchCap.archCapCleanupOpt_eq
+#print axioms L4vRefX64.Equiv.ArchCap.archGenObjRefs_eq
+#print axioms L4vRefX64.Equiv.ArchCap.archDeriveCap_equiv
+#print axioms L4vRefX64.Equiv.ArchCap.setIoportMask_equiv
+#print axioms L4vRefX64.Equiv.ArchCap.archPostCapDeletion_equiv
+
+-- L4vRefX64.Equiv.ArchDecode
+#print axioms L4vRefX64.Equiv.ArchDecode.attribsFromWord_eq
+#print axioms L4vRefX64.Equiv.ArchDecode.filterVmAttributes_eq
+#print axioms L4vRefX64.Equiv.ArchDecode.patched_decodePageTableInvocation_equiv
+#print axioms L4vRefX64.Equiv.ArchDecode.patched_decodePageDirectoryInvocation_equiv
+#print axioms L4vRefX64.Equiv.ArchDecode.patched_decodePdptInvocation_equiv
+#print axioms L4vRefX64.Equiv.ArchDecode.attrMask_eq
+#print axioms L4vRefX64.Equiv.ArchDecode.attrMaskPat_eq
+#print axioms L4vRefX64.Equiv.ArchDecode.checkVpAlignment_equiv
+#print axioms L4vRefX64.Equiv.ArchDecode.ensureSafeMapping_equiv
+#print axioms L4vRefX64.Equiv.ArchDecode.patched_createMappingEntries_equiv
+#print axioms L4vRefX64.Equiv.ArchDecode.patched_decodeAsidPoolInvocation_equiv
+#print axioms L4vRefX64.Equiv.ArchDecode.patched_decodeAsidControlInvocation_equiv
+#print axioms L4vRefX64.Equiv.ArchDecode.patched_decodePageInvocation_equiv
+#print axioms L4vRefX64.Equiv.ArchDecode.patched_archDecodeInvocation_equiv
+
+-- L4vRefX64.Equiv.ArchInvoke
+#print axioms L4vRefX64.Equiv.ArchInvoke.performIoPortInvocation_equiv
+#print axioms L4vRefX64.Equiv.ArchInvoke.patched_performIoportControlInvocation_equiv
+#print axioms L4vRefX64.Equiv.ArchInvoke.storeAsidPoolEntry_equiv
+#print axioms L4vRefX64.Equiv.ArchInvoke.patched_performAsidPoolInvocation_equiv
+#print axioms L4vRefX64.Equiv.ArchInvoke.patched_performAsidControlInvocation_equiv
+#print axioms L4vRefX64.Equiv.ArchInvoke.patched_performPageMap_equiv
+#print axioms L4vRefX64.Equiv.ArchInvoke.patched_performPageTableMap_equiv
+#print axioms L4vRefX64.Equiv.ArchInvoke.patched_performPageDirectoryMap_equiv
+#print axioms L4vRefX64.Equiv.ArchInvoke.patched_performPdptMap_equiv
+#print axioms L4vRefX64.Equiv.ArchInvoke.patched_performPageInvocationUnmap_equiv
+#print axioms L4vRefX64.Equiv.ArchInvoke.patched_performPageTableUnmap_equiv
+#print axioms L4vRefX64.Equiv.ArchInvoke.patched_performPageDirectoryUnmap_equiv
+#print axioms L4vRefX64.Equiv.ArchInvoke.patched_performPdptUnmap_equiv
+#print axioms L4vRefX64.Equiv.ArchInvoke.patched_performPageInvocation_equiv
+#print axioms L4vRefX64.Equiv.ArchInvoke.patched_archPerformInvocation_equiv
+
+-- L4vRefX64.Equiv.ArchSwitch
+#print axioms L4vRefX64.Equiv.ArchSwitch.archSwitchToThread_equiv
+#print axioms L4vRefX64.Equiv.ArchSwitch.archSwitchToIdleThread_equiv
+#print axioms L4vRefX64.Equiv.ArchSwitch.archPrepareNextDomain_equiv
+#print axioms L4vRefX64.Equiv.ArchSwitch.archActivateIdleThread_equiv
+
+-- L4vRefX64.Equiv.ArchVSpace
+#print axioms L4vRefX64.Equiv.ArchVSpace.inUserFrame_iff
+#print axioms L4vRefX64.Equiv.ArchVSpace.patched_lookupIpcBuffer_equiv
+#print axioms L4vRefX64.Equiv.ArchVSpace.checkValidIpcBuffer_equiv
+
+-- L4vRefX64.Equiv.CSpace
+#print axioms L4vRefX64.Equiv.CSpace.acapRightsUpdate_eq
+#print axioms L4vRefX64.Equiv.CSpace.capRightsUpdate_eq
+#print axioms L4vRefX64.Equiv.CSpace.maskCap_eq
+#print axioms L4vRefX64.Equiv.CSpace.dataToRights_eq
+#print axioms L4vRefX64.Equiv.CSpace.maxFreeIndex_eq
+#print axioms L4vRefX64.Equiv.CSpace.isUntypedCap_eq
+#print axioms L4vRefX64.Equiv.CSpace.freeIndexUpdate_eq
+#print axioms L4vRefX64.Equiv.CSpace.untypedSzBits_eq
+#print axioms L4vRefX64.Equiv.CSpace.maxFreeIndexUpdate_eq
+#print axioms L4vRefX64.Equiv.CSpace.isEpCap_eq
+#print axioms L4vRefX64.Equiv.CSpace.isNtfnCap_eq
+#print axioms L4vRefX64.Equiv.CSpace.updateCapData_eq
+#print axioms L4vRefX64.Equiv.CSpace.longRunningDelete_eq
+#print axioms L4vRefX64.Equiv.CSpace.locateSlot_eq
+#print axioms L4vRefX64.Equiv.CSpace.canFastFinalise_eq
+#print axioms L4vRefX64.Equiv.CSpace.capRemoveable_iff_nullOrZombie
+#print axioms L4vRefX64.Equiv.CSpace.capCyclicZombie_iff
+#print axioms L4vRefX64.Equiv.CSpace.exposedRdcall_eq
+#print axioms L4vRefX64.Equiv.CSpace.isCTEDeleteCall_eq
+#print axioms L4vRefX64.Equiv.CSpace.slotRdcall_eq
+#print axioms L4vRefX64.Equiv.CSpace.getBadge_eq
+#print axioms L4vRefX64.Equiv.CSpace.isPhysical_eq
+#print axioms L4vRefX64.Equiv.CSpace.archObjSize_eq
+#print axioms L4vRefX64.Equiv.CSpace.objSize_eq_nonNtfn
+#print axioms L4vRefX64.Equiv.CSpace.objSize_ntfn_delta
+#print axioms L4vRefX64.Equiv.CSpace.isThreadCap_eq
+#print axioms L4vRefX64.Equiv.CSpace.isSchedContextCap_eq
+#print axioms L4vRefX64.Equiv.CSpace.sameRegionAs_iff_nonNtfn
+#print axioms L4vRefX64.Equiv.CSpace.patched_objSize_eq
+#print axioms L4vRefX64.Equiv.CSpace.patched_sameRegionAs_iff
+#print axioms L4vRefX64.Equiv.CSpace.sameObjectAs_iff
+#print axioms L4vRefX64.Equiv.CSpace.shouldBeParentOf_iff_nonNtfn
+#print axioms L4vRefX64.Equiv.CSpace.patched_shouldBeParentOf_iff
+#print axioms L4vRefX64.Equiv.CSpace.isCapRevocable_iff
+#print axioms L4vRefX64.Equiv.CSpace.hasCancelSendRights_iff
+#print axioms L4vRefX64.Equiv.CSpace.objRefs_eq
+#print axioms L4vRefX64.Equiv.CSpace.embGenObjRef_injective
+#print axioms L4vRefX64.Equiv.CSpace.archCapSetMap_eq
+#print axioms L4vRefX64.Equiv.CSpace.genObjRefs_eq
+#print axioms L4vRefX64.Equiv.CSpace.genObjRefs_nullCap
+#print axioms L4vRefX64.Equiv.CSpace.ensureNoChildren_equiv
+#print axioms L4vRefX64.Equiv.CSpace.setUntypedCapAsFull_equiv_nonExt
+#print axioms L4vRefX64.Equiv.CSpace.deriveCap_equiv
+#print axioms L4vRefX64.Equiv.CSpace.patched_getCap_equiv
+#print axioms L4vRefX64.Equiv.CSpace.patched_setCap_equiv_at
+#print axioms L4vRefX64.Equiv.CSpace.holTheDefault_of_existsUnique
+#print axioms L4vRefX64.Equiv.CSpace.holTheDefault_eq_of_iff
+#print axioms L4vRefX64.Equiv.CSpace.holBindE_returnOk_left
+#print axioms L4vRefX64.Equiv.CSpace.holBindE_congr_at
+#print axioms L4vRefX64.Equiv.CSpace.getCap_state_eq
+#print axioms L4vRefX64.Equiv.CSpace.resolveAddressBits'_graph_iff
+#print axioms L4vRefX64.Equiv.CSpace.resolveAddressBits_eq_rec
+#print axioms L4vRefX64.Equiv.CSpace.mrele_fail_liftE
+#print axioms L4vRefX64.Equiv.CSpace.patched_resolveAddressBits'_equiv
+#print axioms L4vRefX64.Equiv.CSpace.getCap_eq_patched_of_not_tcb
+#print axioms L4vRefX64.Equiv.CSpace.patched_lookupSlotForThread_equiv
+#print axioms L4vRefX64.Equiv.CSpace.patched_lookupCapAndSlot_equiv
+#print axioms L4vRefX64.Equiv.CSpace.patched_lookupCap_equiv
+#print axioms L4vRefX64.Equiv.CSpace.patched_lookupSlotForCnodeOp_equiv
+#print axioms L4vRefX64.Equiv.CSpace.captransferFromWords_equiv
+#print axioms L4vRefX64.Equiv.CSpace.loadCapTransfer_equiv
+#print axioms L4vRefX64.Equiv.CSpace.patched_getReceiveSlots_equiv
+#print axioms L4vRefX64.Equiv.CSpace.patched_setUntypedCapAsFull_equiv
+#print axioms L4vRefX64.Equiv.CSpace.patched_capInsert_equiv
+#print axioms L4vRefX64.Equiv.CSpace.isFinalCap'_iff
+#print axioms L4vRefX64.Equiv.CSpace.isFinalCap_equiv
+#print axioms L4vRefX64.Equiv.CSpace.patched_slotCapLongRunningDelete_equiv
+#print axioms L4vRefX64.Equiv.CSpace.patched_capSwap_equiv
+#print axioms L4vRefX64.Equiv.CSpace.patched_capMove_equiv
+#print axioms L4vRefX64.Equiv.CSpace.postCapDeletion_equiv
+#print axioms L4vRefX64.Equiv.CSpace.patched_setCap_equiv_null
+#print axioms L4vRefX64.Equiv.CSpace.patched_emptySlot_equiv
+#print axioms L4vRefX64.Equiv.CSpace.fastFinalise_equiv
+#print axioms L4vRefX64.Equiv.CSpace.patched_capDeleteOne_equiv
+#print axioms L4vRefX64.Equiv.CSpace.patched_deletingIrqHandler_equiv
+#print axioms L4vRefX64.Equiv.CSpace.archFinaliseCap_equiv
+#print axioms L4vRefX64.Equiv.CSpace.patched_finaliseCap_equiv
+#print axioms L4vRefX64.Equiv.CSpace.patched_capSwapForDelete_equiv
+#print axioms L4vRefX64.Equiv.CSpace.nonDet_lfp_unfold
+#print axioms L4vRefX64.Equiv.CSpace.recDelF_mono
+#print axioms L4vRefX64.Equiv.CSpace.recDel_unfold
+#print axioms L4vRefX64.Equiv.CSpace.capRevokeF_mono
+#print axioms L4vRefX64.Equiv.CSpace.capRevoke_unfold
+#print axioms L4vRefX64.Equiv.CSpace.firstCslotOf_eq
+#print axioms L4vRefX64.Equiv.CSpace.recDelPGraph_mrelStep
+#print axioms L4vRefX64.Equiv.CSpace.patched_recDel_equiv_on_dom
+#print axioms L4vRefX64.Equiv.CSpace.patched_capDelete_equiv_on_dom
+#print axioms L4vRefX64.Equiv.CSpace.patched_finaliseSlot_equiv_on_dom
+#print axioms L4vRefX64.Equiv.CSpace.capRevokePGraph_mrelStep
+#print axioms L4vRefX64.Equiv.CSpace.patched_capRevoke_equiv_on_dom
+#print axioms L4vRefX64.Equiv.CSpace.patched_invokeCnode_equiv
+
+-- L4vRefX64.Equiv.CSpaceAcc
+#print axioms L4vRefX64.Equiv.CSpaceAcc.isCdtParent_iff
+#print axioms L4vRefX64.Equiv.CSpaceAcc.cdtParentRel_eq
+#print axioms L4vRefX64.Equiv.CSpaceAcc.parentOf_iff
+#print axioms L4vRefX64.Equiv.CSpaceAcc.parentOfTrancl_iff
+#print axioms L4vRefX64.Equiv.CSpaceAcc.parentOfRtrancl_iff
+#print axioms L4vRefX64.Equiv.CSpaceAcc.descendantsOf_eq
+#print axioms L4vRefX64.Equiv.CSpaceAcc.canMergeRefill_iff
+#print axioms L4vRefX64.Equiv.CSpaceAcc.mergeRefill_eq
+#print axioms L4vRefX64.Equiv.CSpaceAcc.getCap_equiv_nonExt
+#print axioms L4vRefX64.Equiv.CSpaceAcc.getCap_member_heap
+#print axioms L4vRefX64.Equiv.CSpaceAcc.setCap_equiv_nonExt
+#print axioms L4vRefX64.Equiv.CSpaceAcc.ensureEmpty_equiv_nonExt
+#print axioms L4vRefX64.Equiv.CSpaceAcc.setCdt_equiv
+#print axioms L4vRefX64.Equiv.CSpaceAcc.updateCdt_equiv
+#print axioms L4vRefX64.Equiv.CSpaceAcc.setOriginal_equiv
+#print axioms L4vRefX64.Equiv.CSpaceAcc.isRoundRobin_equiv
+#print axioms L4vRefX64.Equiv.CSpaceAcc.refillPopHead_equiv
+#print axioms L4vRefX64.Equiv.CSpaceAcc.refillHeadOverlapping_equiv
+#print axioms L4vRefX64.Equiv.CSpaceAcc.updateRefillHd_equiv_nonEmpty
+#print axioms L4vRefX64.Equiv.CSpaceAcc.mergeOverlappingRefills_equiv_two
+#print axioms L4vRefX64.Equiv.CSpaceAcc.refillHeadOverlappingLoop_equiv_nonEmpty
+#print axioms L4vRefX64.Equiv.CSpaceAcc.refillUnblockCheck_equiv
+#print axioms L4vRefX64.Equiv.CSpaceAcc.ifCondRefillUnblockCheck_equiv
+#print axioms L4vRefX64.Equiv.CSpaceAcc.ifSporadicCurScAssertRefillUnblockCheck_equiv
+#print axioms L4vRefX64.Equiv.CSpaceAcc.ifSporadicAndActiveRefillUnblockCheck_equiv
+#print axioms L4vRefX64.Equiv.CSpaceAcc.ifSporadicCurScTestRefillUnblockCheck_equiv
+#print axioms L4vRefX64.Equiv.CSpaceAcc.ifSporadicActiveCurScTestRefillUnblockCheck_equiv
+#print axioms L4vRefX64.Equiv.CSpaceAcc.ifSporadicActiveCurScAssertRefillUnblockCheck_equiv
+#print axioms L4vRefX64.Equiv.CSpaceAcc.ifConstantBandwidthRefillUnblockCheck_equiv
+
+-- L4vRefX64.Equiv.Decode
+#print axioms L4vRefX64.Equiv.Decode.genInvocationType_eq
+#print axioms L4vRefX64.Equiv.Decode.the_getElem_map
+#print axioms L4vRefX64.Equiv.Decode.genInvocationLabels_fromEnum_eq
+#print axioms L4vRefX64.Equiv.Decode.genInvocationLabels_uptoEnum_eq
+#print axioms L4vRefX64.Equiv.Decode.mem_uptoEnum_genInvocationLabels_iff
+#print axioms L4vRefX64.Equiv.Decode.patched_ensureEmpty_equiv
+#print axioms L4vRefX64.Equiv.Decode.patched_lookupTargetSlot_equiv
+#print axioms L4vRefX64.Equiv.Decode.patched_lookupSourceSlot_equiv
+#print axioms L4vRefX64.Equiv.Decode.patched_lookupPivotSlot_equiv
+#print axioms L4vRefX64.Equiv.Decode.patched_decodeCnodeInvocation_equiv
+#print axioms L4vRefX64.Equiv.Decode.mrele_kbindE_whenE_throw'
+#print axioms L4vRefX64.Equiv.Decode.parseTimeArg_eq
+#print axioms L4vRefX64.Equiv.Decode.parseTimeArgA_eq
+#print axioms L4vRefX64.Equiv.Decode.decodeDomainSet_equiv
+#print axioms L4vRefX64.Equiv.Decode.decodeDomainScheduleSetStart_equiv
+#print axioms L4vRefX64.Equiv.Decode.decodeDomainScheduleConfigure_equiv
+#print axioms L4vRefX64.Equiv.Decode.decodeDomainInvocation_equiv
+#print axioms L4vRefX64.Equiv.Decode.decodeSchedContextBind_equiv
+#print axioms L4vRefX64.Equiv.Decode.decodeSchedContextUnbindObject_equiv
+#print axioms L4vRefX64.Equiv.Decode.decodeSchedContextYieldTo_equiv
+#print axioms L4vRefX64.Equiv.Decode.decodeSchedContextInvocation_equiv
+#print axioms L4vRefX64.Equiv.Decode.decodeSchedControlInvocationFlags_equiv
+#print axioms L4vRefX64.Equiv.Decode.alignUp_eq
+#print axioms L4vRefX64.Equiv.Decode.archDataToObjType_equiv_base
+#print axioms L4vRefX64.Equiv.Decode.dataToObjType_equiv
+#print axioms L4vRefX64.Equiv.Decode.patched_decodeUntypedInvocation_equiv
+#print axioms L4vRefX64.Equiv.Decode.archInvocationLabel_iff
+#print axioms L4vRefX64.Equiv.Decode.patched_archDecodeIrqControlInvocation_equiv
+#print axioms L4vRefX64.Equiv.Decode.patched_decodeIrqControlInvocation_equiv
+#print axioms L4vRefX64.Equiv.Decode.patched_decodeIrqHandlerInvocation_equiv
+#print axioms L4vRefX64.Equiv.Decode.decodeReadRegisters_equiv
+#print axioms L4vRefX64.Equiv.Decode.decodeCopyRegisters_equiv
+#print axioms L4vRefX64.Equiv.Decode.decodeWriteRegisters_equiv
+#print axioms L4vRefX64.Equiv.Decode.checkPrio_equiv
+#print axioms L4vRefX64.Equiv.Decode.decodeSetPriority_equiv
+#print axioms L4vRefX64.Equiv.Decode.decodeSetMcpriority_equiv
+#print axioms L4vRefX64.Equiv.Decode.hasHandlerRights_iff
+#print axioms L4vRefX64.Equiv.Decode.validFaultHandler_iff
+#print axioms L4vRefX64.Equiv.Decode.decodeSetIpcBuffer_equiv
+#print axioms L4vRefX64.Equiv.Decode.checkHandlerEp_equiv
+#print axioms L4vRefX64.Equiv.Decode.wordToTcbFlags_eq
+#print axioms L4vRefX64.Equiv.Decode.patched_decodeCvSpace_equiv
+#print axioms L4vRefX64.Equiv.Decode.patched_decodeSetSpace_equiv
+#print axioms L4vRefX64.Equiv.Decode.decodeUpdateSc_equiv
+#print axioms L4vRefX64.Equiv.Decode.patched_decodeTcbConfigure_equiv
+#print axioms L4vRefX64.Equiv.Decode.decodeSetTimeoutEp_equiv
+#print axioms L4vRefX64.Equiv.Decode.decodeBindNotification_equiv
+#print axioms L4vRefX64.Equiv.Decode.decodeUnbindNotification_equiv
+#print axioms L4vRefX64.Equiv.Decode.decodeSetTlsBase_equiv
+#print axioms L4vRefX64.Equiv.Decode.decodeSetFlags_equiv
+#print axioms L4vRefX64.Equiv.Decode.decodeSetSchedParams_equiv
+#print axioms L4vRefX64.Equiv.Decode.patched_decodeTcbInvocation_equiv
+#print axioms L4vRefX64.Equiv.Decode.ensurePortOperationAllowed_equiv
+#print axioms L4vRefX64.Equiv.Decode.patched_decodePortInvocation_equiv
+#print axioms L4vRefX64.Equiv.Decode.isIoportRangeFree_equiv
+#print axioms L4vRefX64.Equiv.Decode.patched_decodeIoportControlInvocation_equiv
+
+-- L4vRefX64.Equiv.Deterministic
+#print axioms L4vRefX64.Equiv.Deterministic.listReplace_eq
+#print axioms L4vRefX64.Equiv.Deterministic.listReplaceList_eq
+#print axioms L4vRefX64.Equiv.Deterministic.listSwap_eq
+#print axioms L4vRefX64.Equiv.Deterministic.listInsertAfter_eq
+#print axioms L4vRefX64.Equiv.Deterministic.listRemove_eq
+#print axioms L4vRefX64.Equiv.Deterministic.afterInList_eq
+#print axioms L4vRefX64.Equiv.Deterministic.workUnitsLimit_eq
+#print axioms L4vRefX64.Equiv.Deterministic.transState_rel
+#print axioms L4vRefX64.Equiv.Deterministic.truncateState_rel
+#print axioms L4vRefX64.Equiv.Deterministic.workUnitsCompleted_eq
+#print axioms L4vRefX64.Equiv.Deterministic.cdtList_eq
+#print axioms L4vRefX64.Equiv.Deterministic.nextChild_eq
+#print axioms L4vRefX64.Equiv.Deterministic.nextSib_eq
+#print axioms L4vRefX64.Equiv.Deterministic.holLfp_rel_eq_true
+#print axioms L4vRefX64.Equiv.Deterministic.next_not_child_graph_iff
+#print axioms L4vRefX64.Equiv.Deterministic.nextNotChildGraph_unique
+#print axioms L4vRefX64.Equiv.Deterministic.nextNotChild_eq_on_dom
+#print axioms L4vRefX64.Equiv.Deterministic.nextSlot_eq_on_dom
+#print axioms L4vRefX64.Equiv.Deterministic.nextRevokeCap_eq_on_some
+#print axioms L4vRefX64.Equiv.Deterministic.validList2_iff
+#print axioms L4vRefX64.Equiv.Deterministic.validList_iff
+#print axioms L4vRefX64.Equiv.Deterministic.setCdtList_equiv
+#print axioms L4vRefX64.Equiv.Deterministic.updateCdtList_equiv
+#print axioms L4vRefX64.Equiv.Deterministic.capSwapExt_equiv
+#print axioms L4vRefX64.Equiv.Deterministic.capMoveExt_equiv
+#print axioms L4vRefX64.Equiv.Deterministic.capInsertExt_equiv
+#print axioms L4vRefX64.Equiv.Deterministic.emptySlotExt_equiv
+#print axioms L4vRefX64.Equiv.Deterministic.createCapExt_equiv
+#print axioms L4vRefX64.Equiv.Deterministic.updateWorkUnits_equiv
+#print axioms L4vRefX64.Equiv.Deterministic.resetWorkUnits_equiv
+#print axioms L4vRefX64.Equiv.Deterministic.workUnitsLimitReached_equiv
+#print axioms L4vRefX64.Equiv.Deterministic.mrel_selectF_mkEf
+#print axioms L4vRefX64.Equiv.Deterministic.orChoice_equiv
+#print axioms L4vRefX64.Equiv.Deterministic.orChoiceE_equiv
+#print axioms L4vRefX64.Equiv.Deterministic.doExtendedOp_equiv
+#print axioms L4vRefX64.Equiv.Deterministic.selectExt_equiv
+#print axioms L4vRefX64.Equiv.Deterministic.withoutPreemption_equiv
+#print axioms L4vRefX64.Equiv.Deterministic.capFaultOnFailure_equiv
+#print axioms L4vRefX64.Equiv.Deterministic.lookupErrorOnFailure_equiv
+#print axioms L4vRefX64.Equiv.Deterministic.nullCapOnFailure_equiv
+#print axioms L4vRefX64.Equiv.Deterministic.unifyFailure_equiv
+#print axioms L4vRefX64.Equiv.Deterministic.emptyOnFailure_equiv
+#print axioms L4vRefX64.Equiv.Deterministic.constOnFailure_equiv
+#print axioms L4vRefX64.Equiv.Deterministic.rangeCheck_equiv
+
+-- L4vRefX64.Equiv.Fpu
+#print axioms L4vRefX64.Equiv.Fpu.saveFpuState_equiv
+#print axioms L4vRefX64.Equiv.Fpu.loadFpuState_equiv
+#print axioms L4vRefX64.Equiv.Fpu.setX64CurrentFpuOwner_equiv
+#print axioms L4vRefX64.Equiv.Fpu.switchLocalFpuOwner_equiv
+#print axioms L4vRefX64.Equiv.Fpu.fpuRelease_equiv
+#print axioms L4vRefX64.Equiv.Fpu.lazyFpuRestore_equiv
+
+-- L4vRefX64.Equiv.Hardware
+#print axioms L4vRefX64.Equiv.Hardware.setDeadline_equiv
+#print axioms L4vRefX64.Equiv.Hardware.invalidateASID_equiv
+#print axioms L4vRefX64.Equiv.Hardware.invalidateLocalPageStructureCacheASID_equiv
+#print axioms L4vRefX64.Equiv.Hardware.invalidateTranslationSingleASID_equiv
+#print axioms L4vRefX64.Equiv.Hardware.ioapicMapPinToVector_equiv
+#print axioms L4vRefX64.Equiv.Hardware.out8_equiv
+#print axioms L4vRefX64.Equiv.Hardware.out16_equiv
+#print axioms L4vRefX64.Equiv.Hardware.out32_equiv
+#print axioms L4vRefX64.Equiv.Hardware.in8_equiv
+#print axioms L4vRefX64.Equiv.Hardware.in16_equiv
+#print axioms L4vRefX64.Equiv.Hardware.in32_equiv
+#print axioms L4vRefX64.Equiv.Hardware.getFaultAddress_equiv
+#print axioms L4vRefX64.Equiv.Hardware.enableFpu_equiv
+#print axioms L4vRefX64.Equiv.Hardware.disableFpu_equiv
+#print axioms L4vRefX64.Equiv.Hardware.readFpuState_equiv
+#print axioms L4vRefX64.Equiv.Hardware.writeFpuState_equiv
+
+-- L4vRefX64.Equiv.Interrupt
+#print axioms L4vRefX64.Equiv.Interrupt.ackInterrupt_equiv
+#print axioms L4vRefX64.Equiv.Interrupt.ackDeadlineIRQ_equiv
+#print axioms L4vRefX64.Equiv.Interrupt.archMaskIrqSignal_equiv
+#print axioms L4vRefX64.Equiv.Interrupt.handleReservedIrq_equiv
+#print axioms L4vRefX64.Equiv.Interrupt.handleSpuriousIrq_equiv
+#print axioms L4vRefX64.Equiv.Interrupt.handleInterrupt_equiv
+#print axioms L4vRefX64.Equiv.Interrupt.maybeHandleInterrupt_equiv
+#print axioms L4vRefX64.Equiv.Interrupt.patched_invokeIrqHandler_equiv
+#print axioms L4vRefX64.Equiv.Interrupt.patched_invokeIrqControl_equiv
+
+-- L4vRefX64.Equiv.InvocationDecode
+#print axioms L4vRefX64.Equiv.InvocationDecode.patched_decodeInvocation_equiv
+
+-- L4vRefX64.Equiv.Ipc
+#print axioms L4vRefX64.Equiv.Ipc.bufferCptrIndex_eq
+#print axioms L4vRefX64.Equiv.Ipc.isActive_eq
+#print axioms L4vRefX64.Equiv.Ipc.isTimeoutFault_eq
+#print axioms L4vRefX64.Equiv.Ipc.receiveBlocked_eq
+#print axioms L4vRefX64.Equiv.Ipc.sendIpcBlocked_equiv
+#print axioms L4vRefX64.Equiv.Ipc.completeSignal_equiv
+#print axioms L4vRefX64.Equiv.Ipc.doNbrecvFailedTransfer_equiv
+#print axioms L4vRefX64.Equiv.Ipc.receiveIpcBlocked_equiv
+#print axioms L4vRefX64.Equiv.Ipc.updateWaitingNtfn_equiv
+#print axioms L4vRefX64.Equiv.Ipc.sendSignal_equiv
+#print axioms L4vRefX64.Equiv.Ipc.receiveSignalBlocked_equiv
+#print axioms L4vRefX64.Equiv.Ipc.receiveSignal_equiv
+#print axioms L4vRefX64.Equiv.Ipc.refillResetRr_equiv
+#print axioms L4vRefX64.Equiv.Ipc.schedulable_implies_tcb
+#print axioms L4vRefX64.Equiv.Ipc.checkBudget_run_sufficient
+#print axioms L4vRefX64.Equiv.Ipc.checkBudgetRestart_equiv_sufficient
+#print axioms L4vRefX64.Equiv.Ipc.isValidTimeoutHandler_equiv
+#print axioms L4vRefX64.Equiv.Ipc.endTimeslice_equiv_without_timeout
+#print axioms L4vRefX64.Equiv.Ipc.chargeBudget_equiv_without_timeout
+#print axioms L4vRefX64.Equiv.Ipc.getMessageInfo_equiv
+#print axioms L4vRefX64.Equiv.Ipc.getExtraCptrs_equiv
+#print axioms L4vRefX64.Equiv.Ipc.getExtraCptr_equiv
+#print axioms L4vRefX64.Equiv.Ipc.setExtraBadge_equiv
+#print axioms L4vRefX64.Equiv.Ipc.patched_lookupExtraCaps_equiv
+#print axioms L4vRefX64.Equiv.Ipc.patched_transferCapsLoop_equiv
+#print axioms L4vRefX64.Equiv.Ipc.patched_transferCaps_equiv
+#print axioms L4vRefX64.Equiv.Ipc.msgFromSyscallError_eq
+#print axioms L4vRefX64.Equiv.Ipc.sanitiseRegister_eq
+#print axioms L4vRefX64.Equiv.Ipc.archGetSanitiseRegisterInfo_equiv
+#print axioms L4vRefX64.Equiv.Ipc.handleFaultReply_equiv
+#print axioms L4vRefX64.Equiv.Ipc.patched_makeArchFaultMsg_equiv
+#print axioms L4vRefX64.Equiv.Ipc.patched_makeFaultMsg_equiv
+#print axioms L4vRefX64.Equiv.Ipc.patched_doFaultTransfer_equiv
+#print axioms L4vRefX64.Equiv.Ipc.patched_doNormalTransfer_equiv
+#print axioms L4vRefX64.Equiv.Ipc.patched_doIpcTransfer_equiv
+#print axioms L4vRefX64.Equiv.Ipc.patched_sendIpc_equiv
+#print axioms L4vRefX64.Equiv.Ipc.patched_receiveIpc_equiv
+#print axioms L4vRefX64.Equiv.Ipc.patched_sendFaultIpc_equiv
+#print axioms L4vRefX64.Equiv.Ipc.patched_handleTimeout_equiv
+#print axioms L4vRefX64.Equiv.Ipc.patched_handleFault_equiv
+#print axioms L4vRefX64.Equiv.Ipc.patched_doReplyTransfer_equiv
+#print axioms L4vRefX64.Equiv.Ipc.invokeSchedControlConfigureFlags_equiv
+#print axioms L4vRefX64.Equiv.Ipc.patched_endTimeslice_equiv
+#print axioms L4vRefX64.Equiv.Ipc.patched_chargeBudget_equiv
+#print axioms L4vRefX64.Equiv.Ipc.patched_checkBudget_equiv
+#print axioms L4vRefX64.Equiv.Ipc.patched_checkBudgetRestart_equiv
+
+-- L4vRefX64.Equiv.IpcCancel
+#print axioms L4vRefX64.Equiv.IpcCancel.holBind_kbind_return_left
+#print axioms L4vRefX64.Equiv.IpcCancel.holBind_kbind_assoc
+#print axioms L4vRefX64.Equiv.IpcCancel.nonDet_bind_pure_left
+#print axioms L4vRefX64.Equiv.IpcCancel.updateEpQueue_eq
+#print axioms L4vRefX64.Equiv.IpcCancel.ntfnQueueOf_eq
+#print axioms L4vRefX64.Equiv.IpcCancel.updateNtfnQueue_waiting_eq
+#print axioms L4vRefX64.Equiv.IpcCancel.epBlocked_eq
+#print axioms L4vRefX64.Equiv.IpcCancel.ntfnBlocked_eq
+#print axioms L4vRefX64.Equiv.IpcCancel.removeAll_eq
+#print axioms L4vRefX64.Equiv.IpcCancel.ntfn_isWaitingNtfn_eq
+#print axioms L4vRefX64.Equiv.IpcCancel.blockingIpcBadge_eq
+#print axioms L4vRefX64.Equiv.IpcCancel.capIrqOpt_eq
+#print axioms L4vRefX64.Equiv.IpcCancel.capIrqs_eq
+#print axioms L4vRefX64.Equiv.IpcCancel.schedContextBindNtfn_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.doUnbindNtfnSc_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.schedContextUnbindNtfn_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.schedContextMaybeUnbindNtfn_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.schedContextUnbindReply_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.schedContextUnbindTcb_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.testReschedule_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.schedContextDonate_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.replyUnlinkSc_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.replyUnlinkTcb_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.scWithReply_eq
+#print axioms L4vRefX64.Equiv.IpcCancel.replyRemove_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.replyRemoveTcb_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.noReplyInTs_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.bindScReply_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.replyPush_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.tcbEpDequeue_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.tcbNtfnDequeue_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.orderedInsert_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.tcbAppend_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.tcbEpAppend_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.tcbNtfnAppend_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.reorderEp_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.reorderNtfn_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.setPriority_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.restartThreadIfNoFault_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.removeAndRestartEpQueuedThread_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.cancelAllIpc_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.removeAndRestartBadgedThread_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.cancelBadgedSends_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.doUnbindNotification_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.unbindNotification_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.unbindMaybeNotification_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.removeAndRestartNtfnQueuedThread_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.cancelAllSignals_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.getBlockingObject_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.blockedCancelIpc_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.schedContextUnbindAllTcbs_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.cancelSignal_equiv
+#print axioms L4vRefX64.Equiv.IpcCancel.cancelIpc_equiv
+
+-- L4vRefX64.Equiv.KHeap
+#print axioms L4vRefX64.Equiv.KHeap.minBudget_eq
+#print axioms L4vRefX64.Equiv.KHeap.tcbOf_eq
+#print axioms L4vRefX64.Equiv.KHeap.scFieldsOf_eq
+#print axioms L4vRefX64.Equiv.KHeap.scOf_eq
+#print axioms L4vRefX64.Equiv.KHeap.cnodeOf_eq
+#print axioms L4vRefX64.Equiv.KHeap.isSimpleType_iff
+#print axioms L4vRefX64.Equiv.KHeap.ntfnSetBoundTcb_eq
+#print axioms L4vRefX64.Equiv.KHeap.ntfnSetObj_eq
+#print axioms L4vRefX64.Equiv.KHeap.activeSc_eq
+#print axioms L4vRefX64.Equiv.KHeap.scActive_eq
+#print axioms L4vRefX64.Equiv.KHeap.refillHd_eq
+#print axioms L4vRefX64.Equiv.KHeap.refillTl_eq
+#print axioms L4vRefX64.Equiv.KHeap.refillCapacity_eq
+#print axioms L4vRefX64.Equiv.KHeap.refillSufficient_eq
+#print axioms L4vRefX64.Equiv.KHeap.refillReady'_eq
+#print axioms L4vRefX64.Equiv.KHeap.refillReady_eq
+#print axioms L4vRefX64.Equiv.KHeap.scReleased_eq
+#print axioms L4vRefX64.Equiv.KHeap.tcbSchedEnqueue_eq
+#print axioms L4vRefX64.Equiv.KHeap.tcbSchedAppend_eq
+#print axioms L4vRefX64.Equiv.KHeap.tcbSchedDequeue_eq
+#print axioms L4vRefX64.Equiv.KHeap.tcbsOf_eq
+#print axioms L4vRefX64.Equiv.KHeap.scsFieldsOf_eq
+#print axioms L4vRefX64.Equiv.KHeap.scsOf_eq
+#print axioms L4vRefX64.Equiv.KHeap.holBind_return_left
+#print axioms L4vRefX64.Equiv.KHeap.holBind_assoc
+#print axioms L4vRefX64.Equiv.KHeap.lookup_bind
+#print axioms L4vRefX64.Equiv.KHeap.lookup_oassert'
+#print axioms L4vRefX64.Equiv.KHeap.mask_eq
+#print axioms L4vRefX64.Equiv.KHeap.scSizesOf_eq
+#print axioms L4vRefX64.Equiv.KHeap.cnodesOf_eq
+#print axioms L4vRefX64.Equiv.KHeap.cnodeSizesOf_eq
+#print axioms L4vRefX64.Equiv.KHeap.cnodeContentsOf_eq
+#print axioms L4vRefX64.Equiv.KHeap.readObject_equiv
+#print axioms L4vRefX64.Equiv.KHeap.getObject_equiv
+#print axioms L4vRefX64.Equiv.KHeap.getObject_member
+#print axioms L4vRefX64.Equiv.KHeap.setObject_equiv
+#print axioms L4vRefX64.Equiv.KHeap.getTcb_equiv
+#print axioms L4vRefX64.Equiv.KHeap.threadRead_equiv
+#print axioms L4vRefX64.Equiv.KHeap.threadGet_equiv
+#print axioms L4vRefX64.Equiv.KHeap.threadSet_equiv
+#print axioms L4vRefX64.Equiv.KHeap.archThreadGet_equiv
+#print axioms L4vRefX64.Equiv.KHeap.archThreadSet_equiv
+#print axioms L4vRefX64.Equiv.KHeap.readThreadState_equiv
+#print axioms L4vRefX64.Equiv.KHeap.getThreadState_equiv
+#print axioms L4vRefX64.Equiv.KHeap.readTcbObjRef_equiv
+#print axioms L4vRefX64.Equiv.KHeap.getTcbObjRef_equiv
+#print axioms L4vRefX64.Equiv.KHeap.setTcbObjRef_equiv
+#print axioms L4vRefX64.Equiv.KHeap.partialInv_rel
+#print axioms L4vRefX64.Equiv.KHeap.getSimpleKo_equiv
+#print axioms L4vRefX64.Equiv.KHeap.setSimpleKo_equiv
+#print axioms L4vRefX64.Equiv.KHeap.embEndpoint_injective
+#print axioms L4vRefX64.Equiv.KHeap.embNotification_injective
+#print axioms L4vRefX64.Equiv.KHeap.embReply_injective
+#print axioms L4vRefX64.Equiv.KHeap.getEndpoint_equiv
+#print axioms L4vRefX64.Equiv.KHeap.setEndpoint_equiv
+#print axioms L4vRefX64.Equiv.KHeap.getNotification_equiv
+#print axioms L4vRefX64.Equiv.KHeap.setNotification_equiv
+#print axioms L4vRefX64.Equiv.KHeap.getReply_equiv
+#print axioms L4vRefX64.Equiv.KHeap.setReply_equiv
+#print axioms L4vRefX64.Equiv.KHeap.getReplyTcb_equiv
+#print axioms L4vRefX64.Equiv.KHeap.getIrqState_equiv
+#print axioms L4vRefX64.Equiv.KHeap.setIrqState_equiv
+#print axioms L4vRefX64.Equiv.KHeap.getIrqSlot_equiv
+#print axioms L4vRefX64.Equiv.KHeap.readSchedContext_equiv
+#print axioms L4vRefX64.Equiv.KHeap.getSchedContext_equiv
+#print axioms L4vRefX64.Equiv.KHeap.readScObjRef_equiv
+#print axioms L4vRefX64.Equiv.KHeap.getScObjRef_equiv
+#print axioms L4vRefX64.Equiv.KHeap.setSchedContext_equiv
+#print axioms L4vRefX64.Equiv.KHeap.updateSchedContext_equiv
+#print axioms L4vRefX64.Equiv.KHeap.setScObjRef_equiv
+#print axioms L4vRefX64.Equiv.KHeap.readScActive_equiv
+#print axioms L4vRefX64.Equiv.KHeap.getScActive_equiv
+#print axioms L4vRefX64.Equiv.KHeap.inReleaseQueue_eq
+#print axioms L4vRefX64.Equiv.KHeap.schedulable_eq
+#print axioms L4vRefX64.Equiv.KHeap.ctSchedulable_eq
+#print axioms L4vRefX64.Equiv.KHeap.getRefills_equiv
+#print axioms L4vRefX64.Equiv.KHeap.readRefillHead_equiv
+#print axioms L4vRefX64.Equiv.KHeap.getRefillHead_equiv
+#print axioms L4vRefX64.Equiv.KHeap.readRefillTail_equiv
+#print axioms L4vRefX64.Equiv.KHeap.getRefillTail_equiv
+#print axioms L4vRefX64.Equiv.KHeap.readScRefillCapacity_equiv
+#print axioms L4vRefX64.Equiv.KHeap.getScRefillCapacity_equiv
+#print axioms L4vRefX64.Equiv.KHeap.readScRefillSufficient_equiv
+#print axioms L4vRefX64.Equiv.KHeap.getScRefillSufficient_equiv
+#print axioms L4vRefX64.Equiv.KHeap.readScRefillReady_equiv
+#print axioms L4vRefX64.Equiv.KHeap.getScRefillReady_equiv
+#print axioms L4vRefX64.Equiv.KHeap.readScReleased_equiv
+#print axioms L4vRefX64.Equiv.KHeap.getScReleased_equiv
+#print axioms L4vRefX64.Equiv.KHeap.getTcbQueue_equiv
+#print axioms L4vRefX64.Equiv.KHeap.setTcbQueue_equiv
+#print axioms L4vRefX64.Equiv.KHeap.tcbSchedAction_equiv
+#print axioms L4vRefX64.Equiv.KHeap.isBlocked_equiv
+#print axioms L4vRefX64.Equiv.KHeap.setReleaseQueue_equiv
+#print axioms L4vRefX64.Equiv.KHeap.tcbReleaseRemove_equiv
+#print axioms L4vRefX64.Equiv.KHeap.setSchedulerAction_equiv
+#print axioms L4vRefX64.Equiv.KHeap.threadSetPriority_equiv
+#print axioms L4vRefX64.Equiv.KHeap.threadSetDomain_equiv
+#print axioms L4vRefX64.Equiv.KHeap.rescheduleRequired_equiv
+#print axioms L4vRefX64.Equiv.KHeap.possibleSwitchTo_equiv
+#print axioms L4vRefX64.Equiv.KHeap.scheduleTcb_equiv
+#print axioms L4vRefX64.Equiv.KHeap.setThreadStateAct_equiv
+#print axioms L4vRefX64.Equiv.KHeap.setThreadState_equiv
+#print axioms L4vRefX64.Equiv.KHeap.setMcpriority_equiv
+#print axioms L4vRefX64.Equiv.KHeap.getSkObjRef_equiv
+#print axioms L4vRefX64.Equiv.KHeap.updateSkObjRef_equiv
+#print axioms L4vRefX64.Equiv.KHeap.getNtfnObjRef_equiv
+#print axioms L4vRefX64.Equiv.KHeap.setNtfnObjRef_equiv
+#print axioms L4vRefX64.Equiv.KHeap.getReplyObjRef_equiv
+#print axioms L4vRefX64.Equiv.KHeap.setReplyObjRef_equiv
+#print axioms L4vRefX64.Equiv.KHeap.isIrqActive_equiv
+#print axioms L4vRefX64.Equiv.KHeap.setFlags_equiv
+#print axioms L4vRefX64.Equiv.KHeap.asUser_equiv
+#print axioms L4vRefX64.Equiv.KHeap.throwOnFalse_equiv
+#print axioms L4vRefX64.Equiv.KHeap.isCurDomainExpired_eq
+#print axioms L4vRefX64.Equiv.KHeap.updateTimeStamp_equiv
+#print axioms L4vRefX64.Equiv.KHeap.preemptionPoint_equiv
+
+-- L4vRefX64.Equiv.Machine
+#print axioms L4vRefX64.Equiv.Machine.usToTicks_eq
+#print axioms L4vRefX64.Equiv.Machine.ticksToUs_eq
+#print axioms L4vRefX64.Equiv.Machine.MAX_PERIOD_eq
+#print axioms L4vRefX64.Equiv.Machine.MAX_RELEASE_TIME_eq
+#print axioms L4vRefX64.Equiv.Machine.getCurrentTime_equiv
+#print axioms L4vRefX64.Equiv.Machine.getActiveIRQ_equiv
+#print axioms L4vRefX64.Equiv.Machine.maskInterrupt_equiv
+#print axioms L4vRefX64.Equiv.Machine.getRegister_equiv
+#print axioms L4vRefX64.Equiv.Machine.setRegister_equiv
+#print axioms L4vRefX64.Equiv.Machine.wordSize_eq
+#print axioms L4vRefX64.Equiv.Machine.pageBitsForSize_eq
+#print axioms L4vRefX64.Equiv.Machine.ptrAdd_eq
+#print axioms L4vRefX64.Equiv.Machine.holUptoEnum_bv_eq
+#print axioms L4vRefX64.Equiv.Machine.holUptoEnumStep_eq
+#print axioms L4vRefX64.Equiv.Machine.wordBits_eq
+#print axioms L4vRefX64.Equiv.Machine.dataToCptr_eq
+#print axioms L4vRefX64.Equiv.Machine.natToLen_eq
+#print axioms L4vRefX64.Equiv.Machine.msg_info_register_eq
+#print axioms L4vRefX64.Equiv.Machine.msg_registers_eq
+#print axioms L4vRefX64.Equiv.Machine.badge_register_eq
+#print axioms L4vRefX64.Equiv.Machine.nextInstructionRegister_eq
+#print axioms L4vRefX64.Equiv.Machine.faultRegister_eq
+#print axioms L4vRefX64.Equiv.Machine.getRestartPC_equiv
+#print axioms L4vRefX64.Equiv.Machine.setNextPC_equiv
+#print axioms L4vRefX64.Equiv.Machine.loadWord_equiv
+#print axioms L4vRefX64.Equiv.Machine.storeWord_equiv
+#print axioms L4vRefX64.Equiv.Machine.clearMemory_equiv
+#print axioms L4vRefX64.Equiv.Machine.clearMemoryVM_equiv
+#print axioms L4vRefX64.Equiv.Machine.initMemory_equiv
+#print axioms L4vRefX64.Equiv.Machine.freeMemory_equiv
+#print axioms L4vRefX64.Equiv.Machine.isAligned_iff
+
+-- L4vRefX64.Equiv.Retype
+#print axioms L4vRefX64.Equiv.Retype.archDefaultCap_eq
+#print axioms L4vRefX64.Equiv.Retype.defaultArchObject_eq
+#print axioms L4vRefX64.Equiv.Retype.emptyContext_eq
+#print axioms L4vRefX64.Equiv.Retype.initArchTcb_eq
+#print axioms L4vRefX64.Equiv.Retype.defaultCap_eq
+#print axioms L4vRefX64.Equiv.Retype.emptyCnode_eq
+#print axioms L4vRefX64.Equiv.Retype.patched_defaultTcb_equiv
+#print axioms L4vRefX64.Equiv.Retype.patched_defaultObject_eq
+#print axioms L4vRefX64.Equiv.Retype.patched_objBitsApi_equiv
+#print axioms L4vRefX64.Equiv.Retype.objBitsApi_ntfn_delta
+#print axioms L4vRefX64.Equiv.Retype.getFreeRef_eq
+#print axioms L4vRefX64.Equiv.Retype.getFreeIndex_eq
+#print axioms L4vRefX64.Equiv.Retype.isDeviceUntypedCap_eq
+#print axioms L4vRefX64.Equiv.Retype.bitsOf_eq
+#print axioms L4vRefX64.Equiv.Retype.freeIndexOf_eq'
+#print axioms L4vRefX64.Equiv.Retype.objRefOf_eq
+#print axioms L4vRefX64.Equiv.Retype.reserveRegion_equiv
+#print axioms L4vRefX64.Equiv.Retype.archPostResetUntyped_equiv
+#print axioms L4vRefX64.Equiv.Retype.detype_rel
+#print axioms L4vRefX64.Equiv.Retype.deleteObjects_equiv
+#print axioms L4vRefX64.Equiv.Retype.createCap_equiv_nonExt
+#print axioms L4vRefX64.Equiv.Retype.patched_retypeRegion_equiv
+#print axioms L4vRefX64.Equiv.Retype.resetUntypedCap_equiv
+#print axioms L4vRefX64.Equiv.Retype.initArchObjects_equiv
+#print axioms L4vRefX64.Equiv.Retype.patched_invokeUntyped_equiv
+
+-- L4vRefX64.Equiv.SchedContext
+#print axioms L4vRefX64.Equiv.SchedContext.wordsFromTime_eq
+#print axioms L4vRefX64.Equiv.SchedContext.refillsSum_eq
+#print axioms L4vRefX64.Equiv.SchedContext.maxRefillsCap_eq
+#print axioms L4vRefX64.Equiv.SchedContext.readReadyTime_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.readTcbReadyTime_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.readyTimesAppend_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.tcbReleaseEnqueue_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.refillSize_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.refillFull_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.refillSingle_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.refillSum_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.setRefills_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.refillAddTail_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.updateRefillTl_equiv_nonEmpty
+#print axioms L4vRefX64.Equiv.SchedContext.setRefillHd_equiv_nonEmpty
+#print axioms L4vRefX64.Equiv.SchedContext.setRefillTl_equiv_nonEmpty
+#print axioms L4vRefX64.Equiv.SchedContext.maybeAddEmptyTail_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.refillNew_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.mrelStep_when
+#print axioms L4vRefX64.Equiv.SchedContext.mrel_bind_post
+#print axioms L4vRefX64.Equiv.SchedContext.mrel_strengthen_post
+#print axioms L4vRefX64.Equiv.SchedContext.mrel_drop_post
+#print axioms L4vRefX64.Equiv.SchedContext.mrel_lift_preserves_state
+#print axioms L4vRefX64.Equiv.SchedContext.holGetsThe_state_eq
+#print axioms L4vRefX64.Equiv.SchedContext.scheduleUsed_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.refillBudgetCheckRoundRobin_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.refillHeadInsufficient_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.mergeNonoverlappingHeadRefill_equiv_safe
+#print axioms L4vRefX64.Equiv.SchedContext.mrel_whileLoop_guarded
+#print axioms L4vRefX64.Equiv.SchedContext.headInsufficientLoop_equiv_safe
+#print axioms L4vRefX64.Equiv.SchedContext.headRefillOverrun_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.chargeEntireHeadRefill_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.handleOverrun_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.refillBudgetCheck_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.refillUpdate_equiv_nonEmpty
+#print axioms L4vRefX64.Equiv.SchedContext.postpone_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.schedContextResume_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.schedContextUpdateConsumed_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.returnConsumed_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.schedContextCancelYieldTo_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.patched_setConsumed_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.patched_completeYieldTo_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.patched_schedContextUnbindYieldFrom_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.patched_unbindFromSc_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.testPossibleSwitchTo_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.schedContextBindTcb_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.schedContextSetInactive_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.maybeDonateSc_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.maybeReturnSc_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.commitTime_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.updateRestartPc_equiv
+#print axioms L4vRefX64.Equiv.SchedContext.suspend_equiv
+
+-- L4vRefX64.Equiv.Schedule
+#print axioms L4vRefX64.Equiv.Schedule.idle_iff
+#print axioms L4vRefX64.Equiv.Schedule.domainEndMarker_eq
+#print axioms L4vRefX64.Equiv.Schedule.setMax_bitvec8_eq_holMax
+#print axioms L4vRefX64.Equiv.Schedule.maxNonEmptyQueue_eq
+#print axioms L4vRefX64.Equiv.Schedule.maxNonEmptyQueue_ne_nil
+#print axioms L4vRefX64.Equiv.Schedule.isHighestPrio_iff
+#print axioms L4vRefX64.Equiv.Schedule.switchToThread_equiv
+#print axioms L4vRefX64.Equiv.Schedule.guardedSwitchTo_equiv
+#print axioms L4vRefX64.Equiv.Schedule.switchToIdleThread_equiv
+#print axioms L4vRefX64.Equiv.Schedule.decDomainTime_equiv
+#print axioms L4vRefX64.Equiv.Schedule.domainScheduleConfigure_equiv
+#print axioms L4vRefX64.Equiv.Schedule.domainSetStart_equiv
+#print axioms L4vRefX64.Equiv.Schedule.nextDomain_equiv
+#print axioms L4vRefX64.Equiv.Schedule.setNextInterrupt_equiv
+#print axioms L4vRefX64.Equiv.Schedule.switchSchedContext_equiv
+#print axioms L4vRefX64.Equiv.Schedule.scAndTimer_equiv
+#print axioms L4vRefX64.Equiv.Schedule.readTcbRefillReady_equiv
+#print axioms L4vRefX64.Equiv.Schedule.readReleaseQNonEmptyAndReady_equiv
+#print axioms L4vRefX64.Equiv.Schedule.tcbReleaseDequeue_equiv
+#print axioms L4vRefX64.Equiv.Schedule.awaken_equiv
+#print axioms L4vRefX64.Equiv.Schedule.chooseThread_equiv
+#print axioms L4vRefX64.Equiv.Schedule.scheduleSwitchThreadFastfail_equiv
+#print axioms L4vRefX64.Equiv.Schedule.checkDomainTime_equiv
+#print axioms L4vRefX64.Equiv.Schedule.scheduleChooseNewThread_equiv
+#print axioms L4vRefX64.Equiv.Schedule.schedule_equiv
+#print axioms L4vRefX64.Equiv.Schedule.patched_schedContextYieldTo_equiv
+#print axioms L4vRefX64.Equiv.Schedule.patched_invokeSchedContext_equiv
+
+-- L4vRefX64.Equiv.Structures
+#print axioms L4vRefX64.Equiv.Structures.cteLevelBits_eq
+#print axioms L4vRefX64.Equiv.Structures.untypedMaxBits_eq
+#print axioms L4vRefX64.Equiv.Structures.aaType_eq
+#print axioms L4vRefX64.Equiv.Structures.runnable_eq
+#print axioms L4vRefX64.Equiv.Structures.ipcQueuedThreadState_eq
+#print axioms L4vRefX64.Equiv.Structures.MIN_REFILLS_eq
+#print axioms L4vRefX64.Equiv.Structures.MIN_BUDGET_US_eq
+#print axioms L4vRefX64.Equiv.Structures.minSchedContextBits_eq
+#print axioms L4vRefX64.Equiv.Structures.sizeofSchedContextT_eq
+#print axioms L4vRefX64.Equiv.Structures.refillSizeBytes_eq
+#print axioms L4vRefX64.Equiv.Structures.maxNumRefills_eq
+#print axioms L4vRefX64.Equiv.Structures.scSporadicFlag_eq
+#print axioms L4vRefX64.Equiv.Structures.defaultSchedContext_eq
+#print axioms L4vRefX64.Equiv.Structures.defaultReply_eq
+#print axioms L4vRefX64.Equiv.Structures.aobjOf_eq
+#print axioms L4vRefX64.Equiv.Structures.wellFormedCnodeN_iff
+#print axioms L4vRefX64.Equiv.Structures.validSchedContextSize_iff
+#print axioms L4vRefX64.Equiv.Structures.aType_eq
+#print axioms L4vRefX64.Equiv.Structures.tcbCnodeIndex_eq
+#print axioms L4vRefX64.Equiv.Structures.zombieCteBits_eq
+#print axioms L4vRefX64.Equiv.Structures.archTcbContextSet_eq
+#print axioms L4vRefX64.Equiv.Structures.archTcbContextGet_eq
+#print axioms L4vRefX64.Equiv.Structures.tcbCnodeMap_eq_nonExt
+#print axioms L4vRefX64.Equiv.Structures.isCnodeCap_eq
+#print axioms L4vRefX64.Equiv.Structures.capOf_eq_nonExt
+#print axioms L4vRefX64.Equiv.Structures.epQueue_eq
+#print axioms L4vRefX64.Equiv.Structures.ntfnQueue_eq
+#print axioms L4vRefX64.Equiv.Structures.ntfnBadge_eq
+#print axioms L4vRefX64.Equiv.Structures.defaultEp_eq
+#print axioms L4vRefX64.Equiv.Structures.defaultNtfn_eq
+#print axioms L4vRefX64.Equiv.Structures.defaultNotification_eq
+#print axioms L4vRefX64.Equiv.Structures.replyObject_eq
+#print axioms L4vRefX64.Equiv.Structures.isBlockedOnReceive_iff
+#print axioms L4vRefX64.Equiv.Structures.isBlockedOnSend_iff
+#print axioms L4vRefX64.Equiv.Structures.isBlockedOnReply_iff
+#print axioms L4vRefX64.Equiv.Structures.isBlockedOnNtfn_iff
+#print axioms L4vRefX64.Equiv.Structures.messageInfoToData_eq
+#print axioms L4vRefX64.Equiv.Structures.dataToMessageInfo_eq
+#print axioms L4vRefX64.Equiv.Structures.capTransferDataSize_eq
+#print axioms L4vRefX64.Equiv.Structures.msgMaxLength_eq
+#print axioms L4vRefX64.Equiv.Structures.msgMaxExtraCaps_eq
+#print axioms L4vRefX64.Equiv.Structures.maxIpcLength_eq
+#print axioms L4vRefX64.Equiv.Structures.msgAlignBits_eq
+
+-- L4vRefX64.Equiv.Syscall
+#print axioms L4vRefX64.Equiv.Syscall.patched_performInvocation_equiv
+#print axioms L4vRefX64.Equiv.Syscall.syscall_step_equiv
+#print axioms L4vRefX64.Equiv.Syscall.handleInterruptEvent_equiv_sufficient
+#print axioms L4vRefX64.Equiv.Syscall.patched_callKernel_interrupt_equiv_sufficient
+#print axioms L4vRefX64.Equiv.Syscall.getCapReg_equiv
+#print axioms L4vRefX64.Equiv.Syscall.patched_handleInvocation_equiv
+#print axioms L4vRefX64.Equiv.Syscall.patched_lookupReply_equiv
+#print axioms L4vRefX64.Equiv.Syscall.patched_handleRecv_equiv_notification
+#print axioms L4vRefX64.Equiv.Syscall.patched_handleRecv_equiv
+#print axioms L4vRefX64.Equiv.Syscall.patched_handleNbWait_equiv
+#print axioms L4vRefX64.Equiv.Syscall.patched_callKernel_nbwait_equiv
+#print axioms L4vRefX64.Equiv.Syscall.handleYield_equiv
+#print axioms L4vRefX64.Equiv.Syscall.patched_preemptionPath_equiv
+#print axioms L4vRefX64.Equiv.Syscall.handleVmFault_equiv
+#print axioms L4vRefX64.Equiv.Syscall.handleHypervisorFault_equiv
+#print axioms L4vRefX64.Equiv.Syscall.patched_handleInterrupt_equiv
+#print axioms L4vRefX64.Equiv.Syscall.patched_handleNonSyscall_equiv
+#print axioms L4vRefX64.Equiv.Syscall.patched_callKernelNonSyscall_equiv
+#print axioms L4vRefX64.Equiv.Syscall.patched_invocationFromReg_equiv
+#print axioms L4vRefX64.Equiv.Syscall.patched_invokeThenReceive_equiv
+#print axioms L4vRefX64.Equiv.Syscall.patched_handleSyscall_equiv
+#print axioms L4vRefX64.Equiv.Syscall.patched_handleEvent_equiv
+#print axioms L4vRefX64.Equiv.Syscall.patched_callKernel_equiv
+
+-- L4vRefX64.Equiv.Tcb
+#print axioms L4vRefX64.Equiv.Tcb.archPrepareSetDomain_equiv
+#print axioms L4vRefX64.Equiv.Tcb.setDomain_equiv
+#print axioms L4vRefX64.Equiv.Tcb.invokeSetDomain_equiv
+#print axioms L4vRefX64.Equiv.Tcb.invokeDomain_equiv
+#print axioms L4vRefX64.Equiv.Tcb.restart_equiv
+#print axioms L4vRefX64.Equiv.Tcb.patched_activateThread_equiv
+#print axioms L4vRefX64.Equiv.Tcb.bindNotification_equiv
+#print axioms L4vRefX64.Equiv.Tcb.patched_checkCapAt_equiv
+#print axioms L4vRefX64.Equiv.Tcb.patched_installTcbCap_equiv
+#print axioms L4vRefX64.Equiv.Tcb.patched_installTcbFrameCap_equiv
+#print axioms L4vRefX64.Equiv.Tcb.patched_invokeTcb_equiv
+
+-- L4vRefX64.Equiv.TcbAcc
+#print axioms L4vRefX64.Equiv.TcbAcc.loadWordOffs_equiv
+#print axioms L4vRefX64.Equiv.TcbAcc.storeWordOffs_equiv
+#print axioms L4vRefX64.Equiv.TcbAcc.setMessageInfo_equiv
+#print axioms L4vRefX64.Equiv.TcbAcc.setMrs_equiv
+#print axioms L4vRefX64.Equiv.TcbAcc.copyMrs_equiv
+#print axioms L4vRefX64.Equiv.TcbAcc.getMrs_equiv
+#print axioms L4vRefX64.Equiv.TcbAcc.replyFromKernel_body_equiv
+#print axioms L4vRefX64.Equiv.TcbAcc.patched_replyFromKernel_equiv
+
+-- L4vRefX64.Equiv.Types
+#print axioms L4vRefX64.Equiv.Types.vmReadOnly_eq
+#print axioms L4vRefX64.Equiv.Types.vmReadWrite_eq
+#print axioms L4vRefX64.Equiv.Types.vmKernelOnly_eq
+#print axioms L4vRefX64.Equiv.Types.validateVmRights_eq
+#print axioms L4vRefX64.Equiv.Types.maskVmRights_eq
+
+-- L4vRefX64.Equiv.VSpaceAccess
+#print axioms L4vRefX64.Equiv.VSpaceAccess.getPt_equiv
+#print axioms L4vRefX64.Equiv.VSpaceAccess.setPt_equiv
+#print axioms L4vRefX64.Equiv.VSpaceAccess.getPte_equiv
+#print axioms L4vRefX64.Equiv.VSpaceAccess.storePte_equiv
+#print axioms L4vRefX64.Equiv.VSpaceAccess.getPd_equiv
+#print axioms L4vRefX64.Equiv.VSpaceAccess.setPd_equiv
+#print axioms L4vRefX64.Equiv.VSpaceAccess.getPde_equiv
+#print axioms L4vRefX64.Equiv.VSpaceAccess.storePde_equiv
+#print axioms L4vRefX64.Equiv.VSpaceAccess.getPdpt_equiv
+#print axioms L4vRefX64.Equiv.VSpaceAccess.setPdpt_equiv
+#print axioms L4vRefX64.Equiv.VSpaceAccess.getPdpte_equiv
+#print axioms L4vRefX64.Equiv.VSpaceAccess.storePdpte_equiv
+#print axioms L4vRefX64.Equiv.VSpaceAccess.getPml4_equiv
+#print axioms L4vRefX64.Equiv.VSpaceAccess.setPml4_equiv
+#print axioms L4vRefX64.Equiv.VSpaceAccess.getPml4e_equiv
+#print axioms L4vRefX64.Equiv.VSpaceAccess.storePml4e_equiv
+#print axioms L4vRefX64.Equiv.VSpaceAccess.getPtIndex_eq
+#print axioms L4vRefX64.Equiv.VSpaceAccess.getPdIndex_eq
+#print axioms L4vRefX64.Equiv.VSpaceAccess.getPdptIndex_eq
+#print axioms L4vRefX64.Equiv.VSpaceAccess.getPml4Index_eq
+#print axioms L4vRefX64.Equiv.VSpaceAccess.ptrFromPAddr_eq
+#print axioms L4vRefX64.Equiv.VSpaceAccess.lookupPml4Slot_eq
+#print axioms L4vRefX64.Equiv.VSpaceAccess.lookupPdptSlot_equiv
+#print axioms L4vRefX64.Equiv.VSpaceAccess.lookupPdSlot_equiv
+#print axioms L4vRefX64.Equiv.VSpaceAccess.lookupPtSlot_equiv
+#print axioms L4vRefX64.Equiv.VSpaceAccess.copyGlobalMappings_equiv
+
+-- L4vRefX64.Equiv.VSpaceRoot
+#print axioms L4vRefX64.Equiv.VSpaceRoot.asidLowBitsOf_eq
+#print axioms L4vRefX64.Equiv.VSpaceRoot.asidHighBitsOf_cast
+#print axioms L4vRefX64.Equiv.VSpaceRoot.asidHighBitsOf_lt
+#print axioms L4vRefX64.Equiv.VSpaceRoot.asidTable_eq
+#print axioms L4vRefX64.Equiv.VSpaceRoot.getAsidPool_equiv
+#print axioms L4vRefX64.Equiv.VSpaceRoot.getAsidPool_member
+#print axioms L4vRefX64.Equiv.VSpaceRoot.findVspaceForAsid_equiv
+#print axioms L4vRefX64.Equiv.VSpaceRoot.getCurrentCr3_equiv
+#print axioms L4vRefX64.Equiv.VSpaceRoot.embCr3_injective
+#print axioms L4vRefX64.Equiv.VSpaceRoot.setCurrentCr3_equiv
+#print axioms L4vRefX64.Equiv.VSpaceRoot.makeCr3_eq
+#print axioms L4vRefX64.Equiv.VSpaceRoot.setCurrentVspaceRoot_equiv
+#print axioms L4vRefX64.Equiv.VSpaceRoot.addrFromPPtr_eq
+#print axioms L4vRefX64.Equiv.VSpaceRoot.addrFromKPPtr_eq
+#print axioms L4vRefX64.Equiv.VSpaceRoot.setVmRoot_equiv
+
+-- L4vRefX64.Equiv.VSpaceUnmap
+#print axioms L4vRefX64.Equiv.VSpaceUnmap.invalidatePageStructureCacheAsid_equiv
+#print axioms L4vRefX64.Equiv.VSpaceUnmap.flushAll_equiv
+#print axioms L4vRefX64.Equiv.VSpaceUnmap.flushTable_equiv
+#print axioms L4vRefX64.Equiv.VSpaceUnmap.checkMappingPptr_eq
+#print axioms L4vRefX64.Equiv.VSpaceUnmap.unmapPage_equiv
+#print axioms L4vRefX64.Equiv.VSpaceUnmap.unmapPageTable_equiv
+#print axioms L4vRefX64.Equiv.VSpaceUnmap.unmapPd_equiv
+#print axioms L4vRefX64.Equiv.VSpaceUnmap.unmapPdpt_equiv
+#print axioms L4vRefX64.Equiv.VSpaceUnmap.deleteAsid_equiv
+#print axioms L4vRefX64.Equiv.VSpaceUnmap.widenAsidTable_update
+#print axioms L4vRefX64.Equiv.VSpaceUnmap.deleteAsidPool_equiv
+
+-- L4vRefX64.Equiv.Witness
+#print axioms L4vRefX64.Equiv.Witness.pc99Config_exists
+#print axioms L4vRefX64.Equiv.Witness.leanMachine_related
+#print axioms L4vRefX64.Equiv.Witness.referenceState_base
+#print axioms L4vRefX64.Equiv.Witness.leanState_related
+#print axioms L4vRefX64.Equiv.Witness.referenceState_related
+#print axioms L4vRefX64.Equiv.Witness.liveThread
+#print axioms L4vRefX64.Equiv.Witness.maskedIrqWitness
+#print axioms L4vRefX64.Equiv.Witness.interruptEntry_base
+#print axioms L4vRefX64.Equiv.Witness.liveOneTickWitness
+#print axioms L4vRefX64.Equiv.Witness.liveInterruptRelated
+#print axioms L4vRefX64.Equiv.Witness.liveInterruptWitness
+#print axioms L4vRefX64.Equiv.Witness.nbWaitEntry_base
+#print axioms L4vRefX64.Equiv.Witness.liveSetCapWitness
+#print axioms L4vRefX64.Equiv.Witness.liveCapInsertWitness
+#print axioms L4vRefX64.Equiv.Witness.liveNbWaitWitness
+#print axioms L4vRefX64.Equiv.Witness.liveOneTickInterruptWitness
+#print axioms L4vRefX64.Equiv.Witness.livePageUnmapWitness
+#print axioms L4vRefX64.Equiv.Witness.liveArchPageUnmapWitness
+#print axioms L4vRefX64.Equiv.Witness.liveScheduleWitness
+#print axioms L4vRefX64.Equiv.Witness.livePageTableUnmapWitness
+#print axioms L4vRefX64.Equiv.Witness.livePageDirectoryUnmapWitness
+#print axioms L4vRefX64.Equiv.Witness.liveInvokeIrqControlWitness
+#print axioms L4vRefX64.Equiv.Witness.liveInvokeIrqHandlerWitness
+#print axioms L4vRefX64.Equiv.Witness.liveInvokeTcbInstallWitness
+#print axioms L4vRefX64.Equiv.Witness.liveMakeAsidPoolWitness
+#print axioms L4vRefX64.Equiv.Witness.liveLinkedFaultReplyWitness
+
+-- L4vRefX64.Patched
+#print axioms L4vRefX64.Patched.newContext_selectors_delta
+#print axioms L4vRefX64.Patched.newContext_equiv
+#print axioms L4vRefX64.Patched.decodeObjectType_common
+#print axioms L4vRefX64.Patched.decodeObjectType_codes7to11_delta
+#print axioms L4vRefX64.Patched.lookupIpcBuffer_slot_delta
+#print axioms L4vRefX64.Patched.notificationBits_delta
+#print axioms L4vRefX64.Patched.asidWidths_delta
+#print axioms L4vRefX64.Patched.cr3Mask_preserved
+#print axioms L4vRefX64.Patched.ioPortOwner_delta
+#print axioms L4vRefX64.Patched.tcbEptSlot_delta
+#print axioms L4vRefX64.Patched.makeArchFaultMsg_delta
+#print axioms L4vRefX64.Patched.compiledNumDomains_delta
+#print axioms L4vRefX64.Patched.asidFreeIndex_delta
+#print axioms L4vRefX64.Patched.patched_tcbCnodeMap_eq
+#print axioms L4vRefX64.Patched.invocationType_equiv
+#print axioms L4vRefX64.Patched.invocationLabel_numbering_delta
+#print axioms L4vRefX64.Patched.cnodeRevoke_label_delta
+#print axioms L4vRefX64.Patched.hugePages_delta
+#print axioms L4vRefX64.Patched.endTimeslice_runningVM_delta
+#print axioms L4vRefX64.Patched.finaliseTcbZombieSlots_delta
+#print axioms L4vRefX64.Patched.maxPeriodUs_delta
+
+-- L4vRefX64.Rel.Config
+
+-- L4vRefX64.Rel.Embed
+#print axioms L4vRefX64.Rel.set_image_inter
+#print axioms L4vRefX64.Rel.set_image_diff
+#print axioms L4vRefX64.Rel.set_image_union
+#print axioms L4vRefX64.Rel.set_image_univ
+#print axioms L4vRefX64.Rel.fun_update_comp
+#print axioms L4vRefX64.Rel.unembRights_emb
+#print axioms L4vRefX64.Rel.embRights_unemb
+#print axioms L4vRefX64.Rel.embRights_injective
+#print axioms L4vRefX64.Rel.embRights_surjective
+#print axioms L4vRefX64.Rel.embRightsSet_mem
+#print axioms L4vRefX64.Rel.embRightsSet_injective
+#print axioms L4vRefX64.Rel.embRightsSet_eq_iff
+#print axioms L4vRefX64.Rel.embRightsSet_empty
+#print axioms L4vRefX64.Rel.embRightsSet_univ
+#print axioms L4vRefX64.Rel.embRightsSet_insert
+#print axioms L4vRefX64.Rel.embRightsSet_inter
+#print axioms L4vRefX64.Rel.embRightsSet_union
+#print axioms L4vRefX64.Rel.embRightsSet_diff
+#print axioms L4vRefX64.Rel.unembTcbFlag_emb
+#print axioms L4vRefX64.Rel.embTcbFlag_unemb
+#print axioms L4vRefX64.Rel.embTcbFlag_injective
+#print axioms L4vRefX64.Rel.embTcbFlag_surjective
+#print axioms L4vRefX64.Rel.embTcbFlags_mem
+#print axioms L4vRefX64.Rel.embTcbFlags_injective
+#print axioms L4vRefX64.Rel.embTcbFlags_eq_iff
+#print axioms L4vRefX64.Rel.embTcbFlags_empty
+#print axioms L4vRefX64.Rel.embTcbFlags_insert
+#print axioms L4vRefX64.Rel.embTcbFlags_inter
+#print axioms L4vRefX64.Rel.embTcbFlags_union
+#print axioms L4vRefX64.Rel.embTcbFlags_diff
+#print axioms L4vRefX64.Rel.unembVMPageSize_emb
+#print axioms L4vRefX64.Rel.embVMPageSize_unemb
+#print axioms L4vRefX64.Rel.embVMPageSize_injective
+#print axioms L4vRefX64.Rel.embVMPageSize_eq_iff
+#print axioms L4vRefX64.Rel.unembSyscall_emb
+#print axioms L4vRefX64.Rel.embSyscall_unemb
+#print axioms L4vRefX64.Rel.unembIrqState_emb
+#print axioms L4vRefX64.Rel.embIrqState_unemb
+#print axioms L4vRefX64.Rel.embIrqState_injective
+#print axioms L4vRefX64.Rel.embIrqState_eq_iff
+#print axioms L4vRefX64.Rel.embSchedulerAction_injective
+#print axioms L4vRefX64.Rel.embSchedulerAction_eq_iff
+#print axioms L4vRefX64.Rel.embLookupFailure_injective
+#print axioms L4vRefX64.Rel.embLookupFailure_eq_iff
+#print axioms L4vRefX64.Rel.embArchFault_eq_iff
+#print axioms L4vRefX64.Rel.embFault_injective
+#print axioms L4vRefX64.Rel.embFault_eq_iff
+#print axioms L4vRefX64.Rel.embSyscallError_injective
+#print axioms L4vRefX64.Rel.embSyscallError_eq_iff
+#print axioms L4vRefX64.Rel.unembRegister_emb
+#print axioms L4vRefX64.Rel.embRegister_unemb
+#print axioms L4vRefX64.Rel.embRegister_injective
+#print axioms L4vRefX64.Rel.embUserRegs_embRegister
+#print axioms L4vRefX64.Rel.archTcbGetRegisters_eq
+#print axioms L4vRefX64.Rel.archTcbSetRegisters_eq
+#print axioms L4vRefX64.Rel.embVMMapType_eq_iff
+#print axioms L4vRefX64.Rel.embArchCap_injective
+#print axioms L4vRefX64.Rel.embArchCap_eq_iff
+#print axioms L4vRefX64.Rel.embCap_injective
+#print axioms L4vRefX64.Rel.embCap_eq_iff
+#print axioms L4vRefX64.Rel.embCnodeContents_injective
+#print axioms L4vRefX64.Rel.embMessageInfo_injective
+#print axioms L4vRefX64.Rel.embEndpoint_injective
+#print axioms L4vRefX64.Rel.embNtfn_injective
+#print axioms L4vRefX64.Rel.embNotification_injective
+#print axioms L4vRefX64.Rel.embSenderPayload_injective
+#print axioms L4vRefX64.Rel.embReceiverPayload_injective
+#print axioms L4vRefX64.Rel.embThreadState_injective
+#print axioms L4vRefX64.Rel.embThreadState_eq_iff
+#print axioms L4vRefX64.Rel.embRefill_injective
+#print axioms L4vRefX64.Rel.embAAType_injective
+#print axioms L4vRefX64.Rel.embDetExt_injective
+
+-- L4vRefX64.Rel.Extension
+
+-- L4vRefX64.Rel.Invocation
+#print axioms L4vRefX64.Rel.unembArchInvocationLabel_emb
+#print axioms L4vRefX64.Rel.embArchInvocationLabel_unemb
+#print axioms L4vRefX64.Rel.unembGenInvocationLabels_emb
+#print axioms L4vRefX64.Rel.embGenInvocationLabels_unemb
+#print axioms L4vRefX64.Rel.unembInvocationLabel_emb
+#print axioms L4vRefX64.Rel.embInvocationLabel_injective
+#print axioms L4vRefX64.Rel.embInvocationLabel_eq_iff
+#print axioms L4vRefX64.Rel.invocationLabels_enum_eq
+#print axioms L4vRefX64.Rel.genInvocationLabels_enum_eq
+
+-- L4vRefX64.Rel.Lift
+#print axioms L4vRefX64.Rel.mrel_ignoreFailure
+#print axioms L4vRefX64.Rel.mrel_machineRestLift
+#print axioms L4vRefX64.Rel.mrel_machineOpLift
+#print axioms L4vRefX64.Rel.mrel_doMachineOp
+
+-- L4vRefX64.Rel.Monad
+#print axioms L4vRefX64.Rel.holNot_eq_true
+#print axioms L4vRefX64.Rel.holConj_eq_true
+#print axioms L4vRefX64.Rel.holDisj_eq_true
+#print axioms L4vRefX64.Rel.holImp_eq_true
+#print axioms L4vRefX64.Rel.holEq_eq_true
+#print axioms L4vRefX64.Rel.holNotEq_eq_true
+#print axioms L4vRefX64.Rel.holAll_eq_true
+#print axioms L4vRefX64.Rel.holEx_eq_true
+#print axioms L4vRefX64.Rel.holEx1_eq_true
+#print axioms L4vRefX64.Rel.holIf_true
+#print axioms L4vRefX64.Rel.holIf_false
+#print axioms L4vRefX64.Rel.holIf_eq
+#print axioms L4vRefX64.Rel.holLet_eq
+#print axioms L4vRefX64.Rel.holFunApp_eq
+#print axioms L4vRefX64.Rel.holComp_eq
+#print axioms L4vRefX64.Rel.holId_eq
+#print axioms L4vRefX64.Rel.holKBind_eq
+#print axioms L4vRefX64.Rel.holFunUpd_eq
+#print axioms L4vRefX64.Rel.holCaseProd_eq
+#print axioms L4vRefX64.Rel.holCaseOption_none
+#print axioms L4vRefX64.Rel.holCaseOption_some
+#print axioms L4vRefX64.Rel.holCaseSum_inl
+#print axioms L4vRefX64.Rel.holCaseSum_inr
+#print axioms L4vRefX64.Rel.holCaseBool_true
+#print axioms L4vRefX64.Rel.holCaseBool_false
+#print axioms L4vRefX64.Rel.holCaseList_nil
+#print axioms L4vRefX64.Rel.holCaseList_cons
+#print axioms L4vRefX64.Rel.holMember_eq_true
+#print axioms L4vRefX64.Rel.holCollect_eq
+#print axioms L4vRefX64.Rel.holInsert_eq
+#print axioms L4vRefX64.Rel.holImage_eq
+#print axioms L4vRefX64.Rel.holLt_eq_true
+#print axioms L4vRefX64.Rel.holLe_eq_true
+#print axioms L4vRefX64.Rel.holDvd_nat_eq_true
+#print axioms L4vRefX64.Rel.holDvd_int_eq_true
+#print axioms L4vRefX64.Rel.holListSet_eq
+#print axioms L4vRefX64.Rel.holListMap_eq
+#print axioms L4vRefX64.Rel.holListAppend_eq
+#print axioms L4vRefX64.Rel.holListTake_eq
+#print axioms L4vRefX64.Rel.holListDrop_eq
+#print axioms L4vRefX64.Rel.holListFilter_eq
+#print axioms L4vRefX64.Rel.holListRev_eq
+#print axioms L4vRefX64.Rel.holListZip_eq
+#print axioms L4vRefX64.Rel.holListReplicate_eq
+#print axioms L4vRefX64.Rel.holListUpdate_eq
+#print axioms L4vRefX64.Rel.holListButlast_eq
+#print axioms L4vRefX64.Rel.holSize_list
+#print axioms L4vRefX64.Rel.holSize_fin
+#print axioms L4vRefX64.Rel.holSize_bv
+#print axioms L4vRefX64.Rel.holSize_nat
+#print axioms L4vRefX64.Rel.optRel_funRel
+#print axioms L4vRefX64.Rel.listRel_funRel
+#print axioms L4vRefX64.Rel.listRel_eq
+#print axioms L4vRefX64.Rel.setRel_funRel
+#print axioms L4vRefX64.Rel.setRel_eq
+#print axioms L4vRefX64.Rel.mrel_mono
+#print axioms L4vRefX64.Rel.mrel_conseq_res
+#print axioms L4vRefX64.Rel.mrel_weaken_pre
+#print axioms L4vRefX64.Rel.mrel_return
+#print axioms L4vRefX64.Rel.mrel_pure
+#print axioms L4vRefX64.Rel.mrel_bind
+#print axioms L4vRefX64.Rel.mrel_kbind
+#print axioms L4vRefX64.Rel.mrel_get
+#print axioms L4vRefX64.Rel.mrel_put
+#print axioms L4vRefX64.Rel.mrel_gets
+#print axioms L4vRefX64.Rel.mrel_modify
+#print axioms L4vRefX64.Rel.mrel_fail
+#print axioms L4vRefX64.Rel.mrel_assert
+#print axioms L4vRefX64.Rel.mrel_stateAssert
+#print axioms L4vRefX64.Rel.mrel_assertOpt
+#print axioms L4vRefX64.Rel.mrel_getsThe
+#print axioms L4vRefX64.Rel.mrel_getsMap
+#print axioms L4vRefX64.Rel.mrel_select
+#print axioms L4vRefX64.Rel.mrel_selectF
+#print axioms L4vRefX64.Rel.mrel_when
+#print axioms L4vRefX64.Rel.mrel_unless
+#print axioms L4vRefX64.Rel.mrel_if
+#print axioms L4vRefX64.Rel.mrel_liftM
+#print axioms L4vRefX64.Rel.mrel_maybeM
+#print axioms L4vRefX64.Rel.mrel_mapM
+#print axioms L4vRefX64.Rel.mrel_mapMx
+#print axioms L4vRefX64.Rel.mrel_zipWithM
+#print axioms L4vRefX64.Rel.mrel_zipWithMx
+#print axioms L4vRefX64.Rel.mrel_whileLoop
+#print axioms L4vRefX64.Rel.mrele_returnOk
+#print axioms L4vRefX64.Rel.mrele_pure
+#print axioms L4vRefX64.Rel.mrele_throwError
+#print axioms L4vRefX64.Rel.mrele_throw
+#print axioms L4vRefX64.Rel.mrele_liftE
+#print axioms L4vRefX64.Rel.mrele_bindE
+#print axioms L4vRefX64.Rel.mrele_kbindE
+#print axioms L4vRefX64.Rel.mrele_whenE
+#print axioms L4vRefX64.Rel.mrele_unlessE
+#print axioms L4vRefX64.Rel.mrele_assertE
+#print axioms L4vRefX64.Rel.mrele_throwOpt
+#print axioms L4vRefX64.Rel.mrele_catch
+#print axioms L4vRefX64.Rel.mrele_handleE'
+#print axioms L4vRefX64.Rel.mrele_handleE
+#print axioms L4vRefX64.Rel.mrele_liftME
+#print axioms L4vRefX64.Rel.mrele_mapME
+#print axioms L4vRefX64.Rel.mrele_mapMEx
+#print axioms L4vRefX64.Rel.mrele_if
+#print axioms L4vRefX64.Rel.lookup_oreturn
+#print axioms L4vRefX64.Rel.lookup_ofail
+#print axioms L4vRefX64.Rel.lookup_obind
+#print axioms L4vRefX64.Rel.lookup_oassert
+#print axioms L4vRefX64.Rel.lookup_optMap
+#print axioms L4vRefX64.Rel.mrelStep_bind_mem_both
+#print axioms L4vRefX64.Rel.mrelStep_bind_mem
+#print axioms L4vRefX64.Rel.nonDet_bind_gets_at
+#print axioms L4vRefX64.Rel.nonDet_bind_singleton_at
+#print axioms L4vRefX64.Rel.hol_bind_singleton_at
+#print axioms L4vRefX64.Rel.holBindE_assoc
+#print axioms L4vRefX64.Rel.mrelStep_bindE_mem_both
+#print axioms L4vRefX64.Rel.mrelStep_bindE_mem
+#print axioms L4vRefX64.Rel.mrelStep_kbindE_mem
+#print axioms L4vRefX64.Rel.mrelStep_liftE
+#print axioms L4vRefX64.Rel.mrelStep_handleE_mem
+#print axioms L4vRefX64.Rel.mrelStep_catch_mem
+
+-- L4vRefX64.Rel.State
+#print axioms L4vRefX64.Rel.BaseCarriers.noVirtObjects
+#print axioms L4vRefX64.Rel.StateRel.baseCarriers_iff
