@@ -107,8 +107,9 @@ theorem VsUniqA.shrinkS1 {th : TypedHeapA} (U : VsUniqA th Pp S1 X Y T2 Sh2 mem 
   inj2 := U.inj2
   rootInj2 := U.rootInj2
   inj1 tag tag' sh sh' t t' i i' p1 tb1 h12 hi v1 p2 tb2 h12' hi' v2 hd hS :=
-    U.inj1 tag tag' sh sh' t t' i i' (p1.monoS1 (fun _ h => h.1)) (tb1.monoS1 (fun _ h => h.1)) h12 hi v1
-      (p2.monoS1 (fun _ h => h.1)) (tb2.monoS1 (fun _ h => h.1)) h12' hi' v2 hd hS.1
+    let hT : S1 \ {p} ⊆ S1 := fun _ h => h.1
+    U.inj1 tag tag' sh sh' t t' i i' (p1.monoS1 hT) (tb1.monoS1 hT) h12 hi v1
+      (p2.monoS1 hT) (tb2.monoS1 hT) h12' hi' v2 hd hS.1
   rootInj1 := U.rootInj1
   rootOnce := U.rootOnce
   ptOnce := U.ptOnce
