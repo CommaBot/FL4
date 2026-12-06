@@ -845,6 +845,7 @@ no current VCPU) and caps that are not extension caps (`IsExtCap`; `NoExtCaps` s
 | `fl4FinaliseCap_eq` | `fl4FinaliseCap = finaliseCap` on a non-extension cap (a thread cap needs its TCB; the thread hook `fl4CancelRun` / `fl4VcpuEndRun` does nothing, `threadHook_noExt`) |
 | `fl4ArchDecodeInvocation_{plain,asidPool,vsRoot,pt,frame}` | the arch decode is l4v's `arch_decode_invocation`, off the labels of X3 / B4 |
 | `fl4DecodeInvocation_plain`, `fl4DecodeTcbInvocation_{spec,configure,setSpace}` | the top-level decode is l4v's `decode_invocation` (endpoint, notification, reply, IRQ handler, domain, scheduling context, CNode; thread caps off X2 / X3) |
+| `fl4DecodeInvocation_arch`, `fl4DecodeInvocation_thread` (`Ext/P3xTop`) | the top-level decode is l4v's `decode_invocation` **case by case, not as one closed equation**: for an arch cap, `_arch` reduces it to the arch decode and takes the per-label equality `fl4ArchDecodeInvocation_*` as its hypothesis `h` (the arch-cap case is listed on its own); for a thread cap, `_thread` reduces it to the TCB decode (`fl4DecodeTcbInvocation_*`, hypothesis `h`). The cases are composed from `_plain`, `_arch` and `_thread`; there is no single top-level equation over all caps |
 | `fl4DecodeUntypedInvocationVirt_noExt` | off the retype gate X1, l4v's untyped decode with FL4's object sizes (B2) |
 | `fl4PerformInvocation_spec` | every invocation outside `PerformSubst` is performed by the ported `perform_invocation` |
 | `fl4InvokeUntypedA64_eq` | off a retype to `ArmVcpu`, `vcpu::init` does nothing |
