@@ -1,20 +1,19 @@
 /-
 P3 (aarch64, A64-P3 Stage 3, kernel-entry composition, Plan A, item 4): **the record across `activate_thread`**
-(`hExit`), and `syscall.finish` at the record with it discharged.
+(`hExit`).
 
 * `JStage3A.activateA`: from the record at the schedule exit and `exitFactsA`'s facts there, `activate_thread` returns
   and the entry record `JStage3EntryA` holds at the activated state: the system invariants by A64 P1's walk
   (`activate_thread.sw`), the state relations from the exact outcome (`activate_thread_exactA`).
-* `JStage3A.finishEA`: `finishFA` with `hExit` proved; left: `SchedGapA`, `BodyExitA`, `hSig` (Lift 2a),
-  [P] `ArRootKeepA`, `Fl4TicksToUsAgreeA`, [S4] `hNative`, [S] `numNodes = 1`.
 
-Named premises of `activateA`: [P] `Fl4TicksToUsAgreeA`; [S4] `hNative` (the activated thread runs no guest);
-[S] `numNodes = 1`.
+Named premises of `activateA`: [P] `Fl4TicksToUsAgreeA`; [S] `numNodes = 1`. The activated thread may run a guest
+(`TS_RUNNING_VM`): the result is the entry record or the live-VM record.
 
 New module.
 -/
 import Fl4ProofsA64.P3.Stage3KEntryActSpecA
-import Fl4ProofsA64.P3.Stage3KEntryFinishFA
+import Fl4ProofsA64.P3.Stage3KEntryTailA
+import Fl4ProofsA64.P3.Stage3KEntryActA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Sched
@@ -788,66 +787,6 @@ theorem JStage3A.activateA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
       have := KernelObject.tcb.inj (Option.some.inj hy)
       subst this
       exact vm
-
-set_option maxHeartbeats 1000000 in
-/-- **`syscall.finish` at the record** with `hSched`, `hAct` and `hExit` discharged (module docstring). -/
-theorem JStage3A.finishEA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
-    {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
-    {stack : U64 → List U64} {κ : U64 → U64} {s : S} {a : A} {σ : State Unit} {m : McState}
-    {tm : A → Nat → DeadlineViewA} {view : State Unit → Fl4TimerView}
-    (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch : ArchSwFA st ar)
-    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
-    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
-      (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
-    (hSw : SwA σ) (B : BodyExitA σ)
-    (hSig : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) (s : S) (a : A) (σ : State Unit) (t badge : U64),
-      JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
-        (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m →
-      SwA σ → t ∈ Z.T → L.mem s (boundA t) ≠ 0#u64 →
-      notification.send_signal st ar s a (L.mem s (boundA t)) badge ⦃ r =>
-        ∃ σ' b Q' Rl', sendSignal (Z := Unit) (specPtr (L.mem s (boundA t))) b σ = ({((), σ')}, False) ∧
-          JStage3A st AR { Z with Q := Q', R := Rl' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
-            fl4A64Platform.numNodes (J5A st) (J7A st (J7R2A st ar hPl.ipa)) r.1 r.2 σ' m ⦄)
-    (G : SchedGapA (st := st) Z m κ s a σ ar tm view) (arK : ArRootKeepA ar AR)
-    (toUs : ∀ a', Fl4TicksToUsAgreeA ar a')
-    (hNative : ∀ τ1 τ2, ((), τ1) ∈ (fl4Schedule kLimitA view σ).1 →
-      ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
-      ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM) :
-    syscall.finish st ar s a ⦃ r =>
-      StepPostA (KExitAt st ar AR hPl.ipa m) (fl4Finish kLimitA view) σ r ⦄ := by
-  refine JStage3A.finishFA hA hPl arch hCs h1 J hSw B hSig G arK toUs hNative ?_
-  intro f out σ1 τ1 τ2 Q Rl ef eout J1 hf tail hact facts atExit
-  obtain ⟨s1, a1, Q', Rl', Tcur, Ccur, hw, sch, J2⟩ := atExit
-  have step := fl4Schedule_of_tail kLimitA view hf tail
-  have hn : ∀ τ, ((), τ) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
-      ∀ y, τ.kheap τ.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM :=
-    fun τ h => hNative τ1 τ step h
-  obtain ⟨r, er, ea, τ, e1, J3o, hidle⟩ :=
-    spec_ex_fd (JStage3A.activateA (ar := ar) hA hPl h1 J2 facts (toUs a1))
-  have eτ : τ2 = τ := by
-    rw [e1] at hact
-    exact (Prod.mk.inj (Set.mem_singleton_iff.1 hact)).2
-  subst eτ
-  obtain ⟨J3, hvm⟩ := J3o.resolve_right
-    (fun ⟨_, _, _, _, _, _, _, _, _, y, hy, hv⟩ => hn τ2 hact y hy hv)
-  have H3 := J3.toJStage3A.yieldQueueA
-  have ht := H3.sched.curT
-  obtain ⟨y, hy⟩ := J3.toJStage3A.sinv.curTcb
-  have hy' : τ2.kheap (specPtr (L.curW r.1)) = some (.tcb y) := by rw [← H3.sched.sch.curThread]; exact hy
-  have run := (vcpu_check_off_vmA (ar := ar) (s := r.1) H3 r.2 ht hy' (hvm y hy)).1
-  have eo : out = r := by
-    have : syscall.finish st ar s a = ok r := by
-      unfold syscall.finish
-      rw [sch, bind_ok]
-      simp only [uncurry_apply_pair]
-      rw [er, bind_ok]
-      obtain ⟨s2, a2⟩ := r
-      simp only [uncurry_apply_pair]
-      rw [eq_of_spec_fd (sched.cur_thread.spec s2), bind_ok]
-      exact run
-    exact ok_inj_ff (eout.symm.trans this)
-  rw [eo]
-  exact ⟨_, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, J3, hidle⟩
 
 end
 

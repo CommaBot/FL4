@@ -46,11 +46,6 @@ structure ExitEntryHyps (st : machine.Store S) [L : LawfulStore st] (ar : machin
   hGap : ∀ s' a' τ, kBodyA st ar s a (kRunExitE stop w1 w2 w3 stopSpec) = ok (s', a') →
       ((), τ) ∈ (kOpA (kRunExitE stop w1 w2 w3 stopSpec) σ).1 →
       ∀ m', A64RelS3at st AR ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view
-  hNat : ∀ s' a' τ, kBodyA st ar s a (kRunExitE stop w1 w2 w3 stopSpec) = ok (s', a') →
-      ((), τ) ∈ (kOpA (kRunExitE stop w1 w2 w3 stopSpec) σ).1 →
-      A64RelS3 st AR ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m → ∀ τ1 τ2,
-      ((), τ1) ∈ (fl4Schedule kLimitA view τ).1 → ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
-      ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM
 
 /-- The premises give `kernelEntry_runExitA`'s conclusion. -/
 theorem ExitEntryHyps.concl {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
@@ -63,7 +58,7 @@ theorem ExitEntryHyps.concl {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     kCodeA st ar s a (kRunExitE stop w1 w2 w3 stopSpec) ⦃ out =>
       StepPostA (KExitA st ar AR h.hPl.ipa m)
         (kOpA (kRunExitE stop w1 w2 w3 stopSpec) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ :=
-  kernelEntry_runExitA h.hA h.hPl h.arch h.hCs h.P h.J h.I h.hZ h.hstop h.hne w1 w2 w3 h.hGap h.hNat
+  kernelEntry_runExitA h.hA h.hPl h.arch h.hCs h.P h.J h.I h.hZ h.hstop h.hne w1 w2 w3 h.hGap
 
 /-- **The premises of `kernelEntry_runVppiA`** (module docstring). -/
 structure VppiEntryHyps (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A)
@@ -83,10 +78,6 @@ structure VppiEntryHyps (st : machine.Store S) [L : LawfulStore st] (ar : machin
   hClMask : ∀ a' ms (irq : U64) (b : Bool), Clock a' ms → ar.mask_irq a' irq b ⦃ a'' => Clock a'' ms ⦄
   hGap : ∀ s' a' τ, kBodyA st ar s a (kRunVppiE irq) = ok (s', a') → ((), τ) ∈ (kOpA (kRunVppiE irq) σ).1 →
       ∀ m', A64RelS3at st AR ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view
-  hNat : ∀ s' a' τ, kBodyA st ar s a (kRunVppiE irq) = ok (s', a') → ((), τ) ∈ (kOpA (kRunVppiE irq) σ).1 →
-      A64RelS3 st AR ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m → ∀ τ1 τ2,
-      ((), τ1) ∈ (fl4Schedule kLimitA view τ).1 → ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
-      ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM
 
 /-- The premises give `kernelEntry_runVppiA`'s conclusion. -/
 theorem VppiEntryHyps.concl {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
@@ -96,7 +87,7 @@ theorem VppiEntryHyps.concl {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (h : VppiEntryHyps st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ m Clock s a σ Cs tm view irq) :
     kCodeA st ar s a (kRunVppiE irq) ⦃ out =>
       StepPostA (KExitA st ar AR h.hPl.ipa m) (kOpA (kRunVppiE irq) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ :=
-  kernelEntry_runVppiA h.hA h.hPl h.arch h.hCs h.P h.J h.I h.hZ h.hClMask irq h.hGap h.hNat
+  kernelEntry_runVppiA h.hA h.hPl h.arch h.hCs h.P h.J h.I h.hZ h.hClMask irq h.hGap
 
 end
 

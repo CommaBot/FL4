@@ -5,7 +5,7 @@ P3 (aarch64, A64 P6 guest-A E4, A1w, part 3): **the run-link exit entry hypothes
 `runningVM` with a run link: the guest-resume exit `KExitVmAt`), the guest entry facts `VcpuEntryA` (`KExitVmAt.toVcpuEntryA`)
 and four facts about the arch clock at the state, every other premise of the two VM-exit tops is inhabited at the model arch
 (`A64Wit2ArchA`, `A64Wit3ClockA`): `hPl`, `arch`, `P`, `hGap` (`wit2b_hGapA`, at any record state), the [P] clock and VCPU
-premises of `VcpuExitInA`. `hCs` and `hNat` (the ratified [S4] premise `hNative`, to be dropped by A1e) are arguments.
+premises of `VcpuExitInA`. `hCs` is an argument.
 
 `ExitEntryHyps` / `VppiEntryHyps` take the `J` of their binder list as a field: here `J` is the argument, so the
 whole-record satisfiability at a live-VCPU state is *not* shown (queued: Wave-3 rich world). What this module shows: with `J`
@@ -62,14 +62,7 @@ def ExitEntryHyps.ofVmExit (O : Wit2.OpaqueWA)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (en : VcpuEntryA σ m)
     (hCl : Wit3.WClock' a σ.machineState) (hV : ValidMachineTimeA σ) (hCS : CounterStepA σ)
     (hNowEq : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
-    {stop : U64} {stopSpec : RunStop} (hstop : stop.bv = stopSpec.word) (hne : stopSpec ≠ .vppi) (w1 w2 w3 : U64)
-    (hNat : ∀ s' a' τ, kBodyA bst Wit2.AR1 s a (kRunExitE stop w1 w2 w3 stopSpec) = ok (s', a') →
-      ((), τ) ∈ (kOpA (kRunExitE stop w1 w2 w3 stopSpec) σ).1 →
-      A64RelS3 bst (fun _ _ => True) Wit2.AR1 Wit2.ar1_plat.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m → ∀ τ1 τ2,
-      ((), τ1) ∈ (fl4Schedule kLimitA
-        (gapViewA bst Wit2.AR1 (kBodyA bst Wit2.AR1 s a (kRunExitE stop w1 w2 w3 stopSpec))) τ).1 →
-      ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
-      ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM) :
+    {stop : U64} {stopSpec : RunStop} (hstop : stop.bv = stopSpec.word) (hne : stopSpec ≠ .vppi) (w1 w2 w3 : U64) :
     ExitEntryHyps bst Wit2.AR1 (fun _ _ => True) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ m Wit3.WClock' s a σ Z.Cs
       Wit2.witTm (gapViewA bst Wit2.AR1 (kBodyA bst Wit2.AR1 s a (kRunExitE stop w1 w2 w3 stopSpec)))
       stop stopSpec w1 w2 w3 :=
@@ -83,8 +76,7 @@ def ExitEntryHyps.ofVmExit (O : Wit2.OpaqueWA)
     hZ := rfl
     hstop := hstop
     hne := hne
-    hGap := Wit2.wit2b_hGapA O Wit2.witArchSwOf hCs _ a _ (kRunExitE stop w1 w2 w3 stopSpec)
-    hNat := hNat }
+    hGap := Wit2.wit2b_hGapA O Wit2.witArchSwOf hCs _ a _ (kRunExitE stop w1 w2 w3 stopSpec) }
 
 /-- **`kernelEntry_runVppiA`'s premises at a `runningVM` current thread, modulo `J`.** -/
 def VppiEntryHyps.ofVmExit (O : Wit2.OpaqueWA)
@@ -92,14 +84,7 @@ def VppiEntryHyps.ofVmExit (O : Wit2.OpaqueWA)
       (J7A bst (J7R2A bst Wit2.AR1 Wit2.ar1_plat.ipa)) s a σ m)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (en : VcpuEntryA σ m)
     (hCl : Wit3.WClock' a σ.machineState) (hV : ValidMachineTimeA σ) (hCS : CounterStepA σ)
-    (hNowEq : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState) (irq : U64)
-    (hNat : ∀ s' a' τ, kBodyA bst Wit2.AR1 s a (kRunVppiE irq) = ok (s', a') →
-      ((), τ) ∈ (kOpA (kRunVppiE irq) σ).1 →
-      A64RelS3 bst (fun _ _ => True) Wit2.AR1 Wit2.ar1_plat.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m → ∀ τ1 τ2,
-      ((), τ1) ∈ (fl4Schedule kLimitA
-        (gapViewA bst Wit2.AR1 (kBodyA bst Wit2.AR1 s a (kRunVppiE irq))) τ).1 →
-      ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
-      ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM) :
+    (hNowEq : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState) (irq : U64) :
     VppiEntryHyps bst Wit2.AR1 (fun _ _ => True) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ m Wit3.WClock' s a σ Z.Cs
       Wit2.witTm (gapViewA bst Wit2.AR1 (kBodyA bst Wit2.AR1 s a (kRunVppiE irq))) irq :=
   { hA := Wit2.ar1_total
@@ -111,8 +96,7 @@ def VppiEntryHyps.ofVmExit (O : Wit2.OpaqueWA)
     I := VcpuExitInA.ofVmExit O en hCl hV hCS hNowEq
     hZ := rfl
     hClMask := Wit3.ar1_clMask
-    hGap := Wit2.wit2b_hGapA O Wit2.witArchSwOf hCs _ a _ (kRunVppiE irq)
-    hNat := hNat }
+    hGap := Wit2.wit2b_hGapA O Wit2.witArchSwOf hCs _ a _ (kRunVppiE irq) }
 
 end
 

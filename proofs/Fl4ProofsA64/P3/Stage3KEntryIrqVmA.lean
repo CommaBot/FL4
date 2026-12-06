@@ -183,7 +183,7 @@ theorem interruptBodyVmA {Cs : Set U64} {Clock : A → MachineState → Prop}
   exact mem2
 
 set_option maxHeartbeats 4000000 in
-/-- **The interrupt kernel-entry top at a guest-run current thread** (`kernelEntryIrq_recGA` with `ChargeEntryVmA`; the post is `KExitA`, so `hNat` (the post-schedule current thread is not in `runningVM`) stays: the resume of a guest is A1's). -/
+/-- **The interrupt kernel-entry top at a guest-run current thread** (`kernelEntryIrq_recGA` with `ChargeEntryVmA`; the post is `KExitA`, which also covers a guest that resumes). -/
 theorem kernelEntryIrq_recVmGA {Cs : Set U64} {Clock : A → MachineState → Prop}
     (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (IE : IrqEnvA ar AR')
     (h1 : fl4A64Platform.numNodes = 1)
@@ -229,18 +229,13 @@ theorem kernelEntryIrq_recVmGA {Cs : Set U64} {Clock : A → MachineState → Pr
     (arch : ArchSwFA st ar) (PF : FinPlatA ar AR') {tm : A → Nat → DeadlineViewA} {view : State Unit → Fl4TimerView}
     (hGap : ∀ s' a' τ, kBodyA st ar s a (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) = ok (s', a') →
       ((), τ) ∈ (kOpA (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) σ).1 →
-      ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view)
-    (hNat : ∀ s' a' τ, kBodyA st ar s a (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) = ok (s', a') →
-      ((), τ) ∈ (kOpA (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m → ∀ τ1 τ2,
-      ((), τ1) ∈ (fl4Schedule kLimitA view τ).1 → ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
-      ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM) :
+      ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view) :
     kCodeA st ar s a (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) ⦃ out =>
       StepPostA (KExitA st ar AR' hPl.ipa m) (fl4CallKernel kLimitA view false .interrupt) σ out ⦄ := by
   rw [fl4CallKernel_interruptA]
   exact kernelEntry_recGA hA hPl arch hCs PF s a σ (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) trivial
     (interruptBodyVmA hA hPl IE h1 hCs hZ hmbA hag hmax htu v2 irq J noSwitch hvp P hClock hnd V C CI R Act hNow
-      hAr hEnt hni hct hsch hCharge line hres orc) hGap hNat
+      hAr hEnt hni hct hsch hCharge line hres orc) hGap
 
 end
 

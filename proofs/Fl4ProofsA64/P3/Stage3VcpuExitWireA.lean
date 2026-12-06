@@ -19,8 +19,7 @@ exhausted head is the charge (no send / send to a waiting receiver / send with n
   leaves).
 * `tsFactsA`: the time-stamp state's facts. `exitBudgetPlugA`: the exit's `check_budget` plug-in from the entry facts.
 * `kBody_runExitA` / `kBody_runVppiA`: `hbody` of `kernelEntry_recGA` for the two bodies, and
-  `kernelEntry_runExitA` / `kernelEntry_runVppiA`: the entry tops, with `hGap` and `hNat` (the ratified [S4]
-  `hNative`) as `kernelEntry_recGA`'s.
+  `kernelEntry_runExitA` / `kernelEntry_runVppiA`: the entry tops, with `hGap` as `kernelEntry_recGA`'s.
 
 `hE : CurEntryGA σ` is `CurEntryGA.of_cur` of `VcpuEntryA`'s `CurInvA` / `OffReadyA` (as `Stage3KEntryBudgetRecA`).
 Named premises: [J] entry facts as `JStage3EntryA`'s plus `act`, `ctRun`; [P] `minAgree`, `hLim`, `hmb`, `hLimit`,
@@ -291,7 +290,7 @@ theorem kBody_runVppiA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (hCsK : ∀ c 
   exact ⟨σ', hm, exitRelA hCs JQ B⟩
 
 /-- **The `runExit` entry at the unified top** (module docstring): `kernelEntry_recGA` with `hbody` from
-`kBody_runExitA`; `hGap` and `hNat` (the ratified [S4] `hNative`) are the top's. -/
+`kBody_runExitA`; `hGap` is the top's. -/
 theorem kernelEntry_runExitA {tm : A → Nat → DeadlineViewA} {view : State Unit → Fl4TimerView}
     (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch : ArchSwFA st ar)
     (hCs : ∀ c ∈ Cs, c.val < fl4A64Platform.numNodes) (P : FinPlatA ar AR)
@@ -301,18 +300,13 @@ theorem kernelEntry_runExitA {tm : A → Nat → DeadlineViewA} {view : State Un
     {stop : U64} {stopSpec : RunStop} (hstop : stop.bv = stopSpec.word) (hne : stopSpec ≠ .vppi) (w1 w2 w3 : U64)
     (hGap : ∀ s' a' τ, kBodyA st ar s a (kRunExitE stop w1 w2 w3 stopSpec) = ok (s', a') →
       ((), τ) ∈ (kOpA (kRunExitE stop w1 w2 w3 stopSpec) σ).1 →
-      ∀ m', A64RelS3at st AR ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view)
-    (hNat : ∀ s' a' τ, kBodyA st ar s a (kRunExitE stop w1 w2 w3 stopSpec) = ok (s', a') →
-      ((), τ) ∈ (kOpA (kRunExitE stop w1 w2 w3 stopSpec) σ).1 →
-      A64RelS3 st AR ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m → ∀ τ1 τ2,
-      ((), τ1) ∈ (fl4Schedule kLimitA view τ).1 → ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
-      ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM) :
+      ∀ m', A64RelS3at st AR ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view) :
     kCodeA st ar s a (kRunExitE stop w1 w2 w3 stopSpec) ⦃ out =>
       StepPostA (KExitA st ar AR hPl.ipa m)
         (kOpA (kRunExitE stop w1 w2 w3 stopSpec) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ :=
   kernelEntry_recGA hA hPl arch hCs P s a σ (kRunExitE stop w1 w2 w3 stopSpec) (show True from trivial)
     (kBody_runExitA hA hPl hCs P J I hZ hstop hne w1 w2 w3)
-    hGap hNat
+    hGap
 
 /-- **The `runVppi` entry at the unified top** (module docstring): as `kernelEntry_runExitA`. -/
 theorem kernelEntry_runVppiA {tm : A → Nat → DeadlineViewA} {view : State Unit → Fl4TimerView}
@@ -324,15 +318,11 @@ theorem kernelEntry_runVppiA {tm : A → Nat → DeadlineViewA} {view : State Un
     (hClMask : ∀ a' ms (irq : U64) (b : Bool), Clock a' ms → ar.mask_irq a' irq b ⦃ a'' => Clock a'' ms ⦄)
     (irq : U64)
     (hGap : ∀ s' a' τ, kBodyA st ar s a (kRunVppiE irq) = ok (s', a') → ((), τ) ∈ (kOpA (kRunVppiE irq) σ).1 →
-      ∀ m', A64RelS3at st AR ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view)
-    (hNat : ∀ s' a' τ, kBodyA st ar s a (kRunVppiE irq) = ok (s', a') → ((), τ) ∈ (kOpA (kRunVppiE irq) σ).1 →
-      A64RelS3 st AR ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m → ∀ τ1 τ2,
-      ((), τ1) ∈ (fl4Schedule kLimitA view τ).1 → ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
-      ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM) :
+      ∀ m', A64RelS3at st AR ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view) :
     kCodeA st ar s a (kRunVppiE irq) ⦃ out =>
       StepPostA (KExitA st ar AR hPl.ipa m) (kOpA (kRunVppiE irq) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ :=
   kernelEntry_recGA hA hPl arch hCs P s a σ (kRunVppiE irq) (show True from trivial)
-    (kBody_runVppiA hA hPl hCs P J I hZ hClMask irq) hGap hNat
+    (kBody_runVppiA hA hPl hCs P J I hZ hClMask irq) hGap
 
 end
 

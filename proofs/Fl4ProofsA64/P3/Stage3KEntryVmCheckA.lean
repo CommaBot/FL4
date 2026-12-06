@@ -12,9 +12,9 @@ pending signal ended the run, `complete_run`). The second is an ordinary kernel 
 
 Named premises: none new. New module.
 -/
-import Fl4ProofsA64.P3.Stage3KEntryVmExitA
+import Fl4ProofsA64.P3.Stage3KEntryFinishA
 import Fl4ProofsA64.P3.Stage3VcpuRunA
-import Fl4ProofsA64.P3.Stage3VcpuExitChargeA
+import Fl4ProofsA64.P3.Stage3VcpuCompleteRunA
 import Fl4ProofsA64.P3.Stage3DelSchedValidA
 import Fl4ProofsA64.P3.VcpuSpecA
 open Aeneas Aeneas.Std Result
