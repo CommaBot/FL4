@@ -507,6 +507,56 @@ theorem rich_path (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) {tag a t n : U64} {
         rw [rich_new_word hnc (by omega) (by omega), if_neg (by omega), if_neg (by omega)] at descriptor
         exact (and3z descriptor).elim
 
+theorem rich_tailCap (P : BootLay1 kb ib nc) (k : Nat) (hk : k < 3) :
+    ∃ x ∈ richOS kb ib nc, capA bst SR x = (tailC k).1 := by
+  obtain ⟨member, cap⟩ := w1_slotCap (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (i := 16 + nc + k) (by have := P.w0.nc128; omega)
+  have hne : capA bst S1 (bwv (RRb + 32 * (16 + nc + k))) ≠ .Null := by
+    rw [cap, capOf_tail k]; interval_cases k <;> simp [tailC]
+  exact ⟨_, Or.inl member, (rich_cap_w1 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P member hne).trans (cap.trans (capOf_tail k))⟩
+
+set_option maxHeartbeats 4000000 in
+theorem rich_paths (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) (n : U64) (hn : n.val ≤ 42) :
+    S1aPathBacking bst (KtH (richH kb ib nc) {bwv KTb}) (richOS kb ib nc) Set.univ richTb richTe richLv richRe
+      richBits n SR where
+  tables tag a sh va t path := by
+    rcases rich_path (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P hn path with ⟨rfl, rfl, old⟩ | ⟨rfl, rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, s2⟩
+    · rw [if_neg (by decide)]
+      rcases old with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+      · refine ⟨Or.inr (Or.inr (Or.inr (Or.inl vVS))), ?_⟩
+        rw [richLv_old (Or.inr (Or.inl vVS))]; decide
+      · refine ⟨Or.inr (Or.inr (Or.inr (Or.inr (Or.inl vL1)))), ?_⟩
+        rw [richLv_old (Or.inr (Or.inr (Or.inl vL1)))]; decide
+      · refine ⟨Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl vL2))))), ?_⟩
+        rw [richLv_old (Or.inr (Or.inr (Or.inr (Or.inl vL2))))]; decide
+      · refine ⟨Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr vL3))))), ?_⟩
+        rw [richLv_old (Or.inr (Or.inr (Or.inr (Or.inr vL3))))]; decide
+    · rw [if_neg (by decide)]
+      exact ⟨rich_h1_mem, by rw [richLv_h1]⟩
+    · rw [if_pos rfl]
+      rcases s2 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · refine ⟨Or.inl rfl, by simp [richRe], ?_⟩
+        simp [s1aTableWidth, s1aTopShift, s1aIpaWidth, hn, richBits]
+      · refine ⟨Or.inr rfl, by simp [richRe, t2_ne_s2], ?_⟩
+        simp [s1aTableWidth, s1aTopShift, s1aIpaWidth, hn, richBits, t2_ne_s2]
+  children tag a sh va t path child := by
+    rcases rich_path (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P hn path with ⟨rfl, rfl, old⟩ | ⟨rfl, rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, s2⟩
+    · rcases old with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+      · simp [s1aTopShift] at child
+      · obtain ⟨x, hx, c⟩ := rich_tailCap (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P 0 (by norm_num)
+        exact ⟨x, hx, 0#u64, c, rfl⟩
+      · obtain ⟨x, hx, c⟩ := rich_tailCap (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P 1 (by norm_num)
+        exact ⟨x, hx, 0#u64, c, rfl⟩
+      · obtain ⟨x, hx, c⟩ := rich_tailCap (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P 2 (by norm_num)
+        exact ⟨x, hx, bwv 4194304, c, rfl⟩
+    · simp [s1aTopShift] at child
+    · rcases s2 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · simp [s1aTopShift, hn] at child
+      · refine ⟨rsR (53 + nc + 2), Or.inl (rsR_os (by omega)), 0#u64, ?_, ?_⟩
+        · rw [capR_newR (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (k := 2) (by norm_num)]; simp [newC]
+        · simp [s1aCapAddress]
+  leaves tag a sh vaBase t path o width al range valid := by
+    sorry
+
 end r2d
 
 end
