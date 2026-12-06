@@ -109,36 +109,33 @@ theorem rich_bufOff (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
       have h2 := peAF_valA (p := wa (bwv HWn) 4096#u64) (by omega) hi
       omega
   · obtain ⟨b1, b2⟩ := bv b hb
-    have fin : ∀ q : U64, S2n ≤ q.val → q.val + 4096 ≤ NEn → False := fun q h1 h2 => by
-      have ev : (wa q o).val = q.val + o.val := waV (by omega)
+    have fin : S2n ≤ p.val → p.val + 4096 ≤ NEn → False := fun h1 h2 => by
+      have ev : (wa p o).val = p.val + o.val := waV (by omega)
       rw [e, ev] at b1 b2
       omega
-    have pv : ∀ q : U64, (q.val = PLb ∨ q.val = VSb ∨ q.val = L1b ∨ q.val = L2b ∨ q.val = L3b) → False := fun q h => by
-      have ev : (wa q o).val = q.val + o.val := waV (by omega)
+    have pv : (p.val = PLb ∨ p.val = VSb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b) → False := fun h => by
+      have ev : (wa p o).val = p.val + o.val := waV (by omega)
       rw [e, ev] at b1 b2
       omega
     rcases hp with hp | hp | hp | hp | ⟨r', hr, hp⟩ | hp | ⟨y, hy, hp⟩ | ⟨u, hu, hc⟩
     · have e' : p.val = PLb := hp
-      exact pv p (Or.inl e')
+      exact pv (Or.inl e')
     · rcases w1Tb_val (rich_s1 hp) with e' | e' | e' | e'
-      · exact pv p (Or.inr (Or.inl e'))
-      · exact pv p (Or.inr (Or.inr (Or.inl e')))
-      · exact pv p (Or.inr (Or.inr (Or.inr (Or.inl e'))))
-      · exact pv p (Or.inr (Or.inr (Or.inr (Or.inr e'))))
+      · exact pv (Or.inr (Or.inl e'))
+      · exact pv (Or.inr (Or.inr (Or.inl e')))
+      · exact pv (Or.inr (Or.inr (Or.inr (Or.inl e'))))
+      · exact pv (Or.inr (Or.inr (Or.inr (Or.inr e'))))
     · have f := rich_s2pg (Or.inl (Or.inl hp))
-      exact fin p f.1 f.2
+      exact fin f.1 f.2
     · have f := rich_s2pg (Or.inl (Or.inr ⟨p, hp, Or.inl rfl⟩))
-      exact fin p f.1 f.2
+      exact fin f.1 f.2
     · have f := rich_s2pg (Or.inl (Or.inr ⟨r', hr, Or.inr hp⟩))
-      exact fin p f.1 f.2
+      exact fin f.1 f.2
     · have e' : p = bwv HWn := hp
-      subst e'
-      rw [vHW] at b1 b2 e
-      have ev : (wa (bwv HWn) o).val = HWn + o.val := by rw [waV (by rw [vHW]; omega), vHW]
-      rw [e, ev] at b1 b2
-      omega
+      have e'' : p.val = HWn := by rw [e', vHW]
+      exact fin (by omega) (by omega)
     · have f := rich_s2pg (Or.inr ⟨y, hy, hp⟩)
-      exact fin p f.1 f.2
+      exact fin f.1 f.2
     · rcases rcap_cases P hu with ⟨huw, ec⟩ | hn
       · have sp : SchedPageA bst (w1ZA kb ib nc) (w1OS kb ib nc) S1 p := by
           unfold SchedPageA
@@ -149,7 +146,7 @@ theorem rich_bufOff (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
         rcases hn with ⟨k, hk, ek⟩ | hn
         · rw [ek] at hc'
           have f := pgCapA_new hk hc'
-          exact fin p f.1 f.2
+          exact fin f.1 f.2
         · exact pgCapA_other hn hc'
   · obtain ⟨b1, b2⟩ := bv b hb
     have hv' : v = bwv VBn ∨ v = bwv VRn := hv
