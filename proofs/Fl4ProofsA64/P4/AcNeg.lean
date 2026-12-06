@@ -272,7 +272,7 @@ def aag0 : PASA Nat where
   domainAbs _ := ∅
 
 theorem aag0_policyWf : aag0.PolicyWf := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro a' h; exact h
   · intro a; rfl
   · intro s r ep h1 h2 ; exact ⟨h1.trans h2.symm, h2.trans h1.symm⟩
@@ -285,7 +285,7 @@ theorem aag0_policyWf : aag0.PolicyWf := by
   · intro t ntfn sc h1 h2; exact h2.symm.trans h1.symm
   · intro h; exact absurd h id
   · intro h; exact absurd h id
-  · intro s t ep sc h1 h2 h3; exact (h3.trans h1).trans (h2.symm.trans rfl)
+  · intro s t ep sc h1 h2 h3; exact (h3.trans h1).trans h2.symm
   · intro t c sc h1 h2; exact h2.trans h1
 
 def tcb1 : Tcb := defaultTcb 0
@@ -370,9 +370,16 @@ theorem aag0_inert {ko ko' : Option KernelObject} (h : IntegrityAtomic aag0 Fals
   cases h
   case lrefl h => exact absurd rfl (fun e => bad 1 h e)
   case tcbFpu t a' h1 h2 => exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, h1⟩
-  all_goals exfalso
-  all_goals (simp only [Inert] at hi)
-  all_goals sorry
+  all_goals
+    exfalso
+    simp [Inert, aag0, Fl4AcBase.PAS.hasAuthTo, Fl4AcBase.PAS.hasAuthToLabel, directSend, directCall, directReply,
+      indirectSend, StopAuth, receiveBlockedOn, sendBlockedOn, epRecvBlocked, awaitingReply, callBlocked,
+      allowedCallBlocked, blockedOn] at *
+  all_goals first
+    | omega
+    | (simp_all; done)
+    | (simp_all; omega)
+    | (split_ifs at * <;> first | omega | (simp_all; done) | (simp_all; omega))
 
 theorem aag0_inert_closure {ko ko' : Option KernelObject}
     (h : IntegrityObj (IntegrityAtomic aag0 False {0} 1) ko ko') (hi : Inert ko) : Frozen ko ko' ∧ Inert ko' := by
