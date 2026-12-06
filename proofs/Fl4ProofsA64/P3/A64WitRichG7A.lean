@@ -191,7 +191,7 @@ theorem rich_ptCaps (P : BootLay1 kb ib nc) {u : U64} (hu : u ∈ richOS kb ib n
     (∀ p m a v, capA bst SR u = .PageTable p m a v → p ∈ richPt) ∧ (∀ p m a, capA bst SR u = .Pml4 p m a → p ∈ richPt) ∧
       (∀ p l m a v, capA bst SR u = .Ept p l m a v → m = true) ∧ (∀ q m a, capA bst SR u = .HighVSpace q m a → m = true) := by
   rcases capR_split (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hu with
-    ⟨hx, e⟩ | ⟨k, hk, -, e⟩ | ⟨-, e⟩ | ⟨i, -, -, e⟩
+    ⟨hx, e⟩ | ⟨k, hk, -, e⟩ | ⟨-, e⟩ | ⟨i, -, -, e⟩ | ⟨-, e⟩
   · rcases capV_split (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx with e' | ⟨k, hk, -, e', -⟩
     · obtain ⟨a1, a2, a3, a4⟩ := rich_old_ptP (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx
       refine ⟨fun p m a v h => ?_, fun p m a h => ?_, fun p l m a v h => ?_, fun q m a h => ?_⟩
@@ -209,6 +209,8 @@ theorem rich_ptCaps (P : BootLay1 kb ib nc) {u : U64} (hu : u ∈ richOS kb ib n
         split_ifs at h <;> first | (cases h; done) | (cases h; rfl)
   · refine ⟨fun p m a v h => ?_, fun p m a h => ?_, fun p l m a v h => ?_, fun q m a h => ?_⟩ <;>
       rw [e] at h <;> unfold vcC at h <;> split_ifs at h <;> cases h
+  · refine ⟨fun p m a v h => ?_, fun p m a h => ?_, fun p l m a v h => ?_, fun q m a h => ?_⟩ <;>
+      rw [e] at h <;> cases h
   · refine ⟨fun p m a v h => ?_, fun p m a h => ?_, fun p l m a v h => ?_, fun q m a h => ?_⟩ <;>
       rw [e] at h <;> cases h
   · refine ⟨fun p m a v h => ?_, fun p m a h => ?_, fun p l m a v h => ?_, fun q m a h => ?_⟩ <;>
