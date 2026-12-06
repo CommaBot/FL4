@@ -7,9 +7,9 @@ P4 (DESIGN.md §9), S2c, AArch64: **FL4 TCB invocations `invokeFl4Tcb` keep `Int
 * `setPacKeys`: no state change.
 * `fpuTransfer`: `fl4FpuFlush` (save the live FPU image into the owned TCB), then either a write of the 520-byte FPU
   image into the user frame (`toFrame`) or a read from it (`fromFrame`, followed by releasing the owner).  The write
-  needs **write authority over the frame bytes**: premise `hfr : ∀ n < 520, aag.objAbs (frame + n) = aag.subject`
-  [J-pending, S3b] (to be derived in S3b from the entry layer, the l4v `auth_ipc_buffers` shape, or carried as an
-  explicit [S] scope; the same shape as S2b's `regOwn_step`).
+  needs **write authority over the frame bytes**: premise `hfr : ∀ n < 520, aag.hasAuthTo {aag.subject} .write (frame + n)`
+  (l4v `integrity_mem` `write`; discharged at S3b from the frame cap's write right: `sbta_caps` +
+  `vspaceCapRightsToAuth`, so a frame of another label is allowed; ownership is *not* assumed).
 Premise otherwise: `aag.objAbs t = aag.subject` (from `ThreadCap`, `PolicyWf.1`).
 -/
 import Fl4ProofsA64.P4.AcTcbFpu
@@ -70,16 +70,41 @@ theorem fl4FpuToFrame_spec {frame : Word} {image : FpuState} {ms ms' : MachineSt
     rw [e, show (512 : Word) = BitVec.ofNat 64 512 from rfl]
     exact ofNat_add_k _ _ _
 
+/-- A machine-memory write with `write` authority over every changed byte (l4v `integrity_mem` `write`). -/
+theorem Integrity.of_memWrite (σ : State Z) (ms' : MachineState) (hm : MemOnly σ.machineState ms')
+    (hw : ∀ x, ms'.underlyingMemory x ≠ σ.machineState.underlyingMemory x → aag.hasAuthTo {aag.subject} .write x) :
+    Integrity aag σ { σ with machineState := ms' } where
+  obj x := IntegrityObj.refl _ _
+  cdt q := Or.inl rfl
+  irq i := IntegrityIrq.refl _ _ _ _
+  rq d p := IntegrityRq.refl _ _ _ _
+  relq := IntegrityRelQ.refl _ _ _ _
+  mem x := by
+    by_cases he : ms'.underlyingMemory x = σ.machineState.underlyingMemory x
+    · exact .orefl he.symm
+    · exact .write (hw x he)
+  dev x := .orefl (by rw [hm.dev])
+  asids x a := IntegrityAsids.of_eq rfl rfl x a
+  hyp x := by
+    refine ⟨rfl, fun _ => ⟨rfl, ?_⟩⟩
+    show _ = vcpuOfState ms'.vcpuState _ _ _
+    rw [hm.vcpu]
+    all_goals rfl
+  fpu x := fun _ => by
+    show _ = fpuOfState ms'.fpuState _ _
+    rw [hm.fpu]
+    all_goals rfl
+
 theorem fl4FpuToFrame_piv {frame : Word} {image : FpuState}
-    (hfr : ∀ n, n < 520 → aag.objAbs (frame + BitVec.ofNat 64 n) = aag.subject) :
+    (hfr : ∀ n, n < 520 → aag.hasAuthTo {aag.subject} .write (frame + BitVec.ofNat 64 n)) :
     PIV aag (doMachineOp (fl4FpuToFrame frame image) : SMonad Z Unit) := by
   intro s hs x hx
   obtain ⟨ms', e, hm⟩ := doMachineOp_mem hx
   obtain ⟨hmo, hw⟩ := fl4FpuToFrame_spec hm
   rw [e]
-  exact regOwn_step hs hmo fun z hz => by
+  exact ⟨Integrity.of_memWrite s ms' hmo fun z hz => by
     obtain ⟨n, hn, rfl⟩ := hw z hz
-    exact hfr n hn
+    exact hfr n hn, hs.of_same rfl rfl rfl rfl⟩
 
 theorem MKp.assert (P : Prop) : MKp (NonDet.assert P : NonDet MachineState Unit) := by
   intro ms y hy
@@ -113,7 +138,7 @@ theorem PIV.select {α : Type} (A : Set α) : PIV aag (NonDet.select A : SMonad 
 /-- `TCBFpuTransfer` (`hfr` only for `toFrame`). -/
 theorem invokeFl4Tcb_fpuTransfer_pive {t : ObjRef} (ho : aag.objAbs t = aag.subject) (toFrame : Bool)
     (frame : ObjRef)
-    (hfr : toFrame = true → ∀ n, n < 520 → aag.objAbs (frame + BitVec.ofNat 64 n) = aag.subject) :
+    (hfr : toFrame = true → ∀ n, n < 520 → aag.hasAuthTo {aag.subject} .write (frame + BitVec.ofNat 64 n)) :
     PIVE aag (invokeFl4Tcb (.fpuTransfer t toFrame frame) : PMonad Z (List Data)) := by
   simp only [invokeFl4Tcb]
   refine PIVE.liftE ?_
