@@ -388,7 +388,7 @@ theorem rich_vs (P : BootLay1 kb ib nc) (hI : Fl4SpecA64.fl4A64Platform.s2IpaBit
     · have e := w1Tb_val hq
       exact richK_oldq (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
     · obtain rfl : q = bwv HWn := hq
-      rw [vHW]
+      have e := vHW
       exact richK_oldq (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
   · have z : (511#u64 : U64).val = 511 := rfl
     cases hb with
@@ -422,10 +422,10 @@ theorem rich_vs (P : BootLay1 kb ib nc) (hI : Fl4SpecA64.fl4A64Platform.s2IpaBit
     · have e : q.val = PLn := hp
       exact richK_oldq (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
     · obtain rfl : q = bwv S2n := hx
-      rw [vS2]
+      have e := vS2
       exact richK_oldq (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
     · obtain rfl : q = bwv T2n := ht
-      rw [vT2]
+      have e := vT2
       exact richK_oldq (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
 
 end jb
