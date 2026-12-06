@@ -170,7 +170,7 @@ set_option maxHeartbeats 4000000 in
 theorem utDevBody_splitA (hty : t = .untyped ∨ isFrameType t = true)
     (hr : r ∈ (utRtBodyA srcSlot base retypeBase t objSz slots true σ).1)
     {rS : Nat} {csS : CnodeContents} (hS : σ.kheap srcSlot.1 = some (.cnode rS csS)) {capS : Cap}
-    (hcapS : csS srcSlot.2 = some capS)
+    (hSwf : wellFormedCnodeN rS csS) (hcapS : csS srcSlot.2 = some capS)
     (hSa : srcSlot.1 ∉ fl4RetypeAddrs fl4ObjBitsApi retypeBase slots.length objSz t)
     (hd : ∀ d ∈ slots, (∃ sz cn, σ.kheap d.1 = some (.cnode sz cn)) ∧
       d.1 ∉ fl4RetypeAddrs fl4ObjBitsApi retypeBase slots.length objSz t)
@@ -180,7 +180,9 @@ theorem utDevBody_splitA (hty : t = .untyped ∨ isFrameType t = true)
         (defaultObject t true objSz σ.curDomain) ∧
       σ1.machineState = σ.machineState ∧ σ1.cdt = r.2.cdt ∧ σ1.isOriginalCap = r.2.isOriginalCap ∧
       σ1.curDomain = σ.curDomain ∧
-      (∀ q, (∀ r cs, σ.kheap q ≠ some (.cnode r cs)) → σ1.kheap q = σ.kheap q) := by
+      (∀ q, (∀ r cs, σ.kheap q ≠ some (.cnode r cs)) → σ1.kheap q = σ.kheap q) ∧
+      (∀ q rr cs, σ1.kheap q = some (.cnode rr cs) → wellFormedCnodeN rr cs →
+        ∃ cs0, σ.kheap q = some (.cnode rr cs0) ∧ wellFormedCnodeN rr cs0) := by
   classical
   obtain ⟨hdom, hCn, hNew, hK, hcdt, horig, hcd⟩ := utRtBody_invA hr hS hcapS hSa hd
   have O := utRtBody_newObjA hr hS hcapS hSa hd hfree
@@ -237,7 +239,41 @@ theorem utDevBody_splitA (hty : t = .untyped ∨ isFrameType t = true)
       cases hσ : σ.kheap q with
       | none => exact hnone q hp hσ
       | some ko => exact O.keep q ko hσ (fun r cs e => hq r cs (by rw [hσ, e]))
-  refine ⟨σ1, SS, ?_, ms, rfl, rfl, G.dom, hkeepNc⟩
+  have hcnBack : ∀ q rr cs, σ1.kheap q = some (.cnode rr cs) → wellFormedCnodeN rr cs →
+      ∃ cs0, σ.kheap q = some (.cnode rr cs0) ∧ wellFormedCnodeN rr cs0 := by
+    intro q rr cs h wf
+    have hp : ¬ P q := fun hp => by rw [e2 q hp, hfree q hp.2 hp.1] at h; cases h
+    rw [e1 q hp] at h
+    have og := hnp q hp
+    by_cases c : ∃ sz cn, (setObjA σ srcSlot.1 (.cnode rS (Function.update csS srcSlot.2
+        (some (.untypedCap true base (bitsOf capS) (unat (retypeBase + BitVec.ofNat 64 slots.length <<<
+          fl4ObjBitsApi t objSz - base))))))).kheap q = some (.cnode sz cn)
+    swap
+    · rw [hK q og (fun sz cn k => c ⟨sz, cn, k⟩)] at h
+      exact absurd ⟨rr, cs, h⟩ c
+    obtain ⟨sz, cn, k⟩ := c
+    obtain ⟨e, dm⟩ := hCn q sz cn og k
+    rw [e] at h
+    injection (Option.some.inj h) with k1 k2
+    have wfc : wellFormedCnodeN rr cn := by
+      unfold wellFormedCnodeN at wf ⊢
+      rw [← wf, ← k2]
+      ext j
+      exact (not_congr (dm j)).symm
+    by_cases es : q = srcSlot.1
+    · have k' := k
+      rw [es] at k'
+      unfold setObjA at k'
+      simp only [Function.update_self, Option.some.injEq] at k'
+      injection k' with a1 a2
+      refine ⟨csS, ?_, ?_⟩
+      · rw [es, hS, a1, k1]
+      · rw [← k1, ← a1]
+        exact hSwf
+    · refine ⟨cn, ?_, wfc⟩
+      have k' : σ.kheap q = some (.cnode sz cn) := (Function.update_of_ne es _ _).symm.trans k
+      rw [k', k1]
+  refine ⟨σ1, SS, ?_, ms, rfl, rfl, G.dom, hkeepNc, hcnBack⟩
   refine ⟨fun q hq => (e1 q hq).symm, fun q hp => by rw [e2 q hp]; exact hfree q hp.2 hp.1, fun q hp => O.new q hp, SpecGlobA.ofKey rfl,
     rfl, rfl, rfl, fun ⟨q, hq⟩ => ?_⟩
   obtain ⟨dv, pg, hd⟩ : ∃ dv pg, defaultObject t true objSz σ.curDomain = .archObj (.dataPage dv pg) := by

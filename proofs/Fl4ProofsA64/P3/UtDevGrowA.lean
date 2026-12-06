@@ -108,6 +108,13 @@ theorem DpGrowA.specCapA {sl : CslotPtr} {a : Cap} (h : specCapAtA σ' sl = some
     rw [G.back hk hnd]
     exact h
 
+theorem DpGrowA.specCapK {sl : CslotPtr} {a : Cap} (h : specCapAtA σ sl = some a) :
+    specCapAtA σ' sl = some a := by
+  unfold specCapAtA at h ⊢
+  cases hk : σ.kheap sl.1 with
+  | none => rw [hk] at h; cases h
+  | some ko => rw [hk] at h; rw [G.keep hk]; exact h
+
 end grow
 
 section rec

@@ -32,7 +32,7 @@ theorem JStage3A.of_devNewA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     {G' : MdbGhostA} (w : WritesIn st s s' (W7.CapW H.tcbs {b | InOS OS b} ∅))
     (F : CapsFromDevA st OS s s')
     (frBase : FrBaseApartA st OS s')
-    (HS : SpecSlotA σ σ') (W : WfKeepA σ σ') (hms : σ'.machineState = σ.machineState)
+    (HS : SpecSlotA σ σ') (finCov : FinCovA Z.th σ') (hms : σ'.machineState = σ.machineState)
     (hoff : ∀ b, FootNA (L := L) Z s b → ¬ W7.CapW H.tcbs {b | InOS OS b} ∅ b)
     (hal : ∀ b, FootNA (L := L) Z s b → Aligned b)
     (hcdt : ∀ x y, σ'.cdt x = some y → ∀ sl, sl = x ∨ sl = y →
@@ -102,7 +102,7 @@ theorem JStage3A.of_devNewA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       (fun v hv => w.mem_eq (hal _ (.vcpu v _ hv (Or.inr rfl))) (hoff _ (.vcpu v _ hv (Or.inr rfl)))) J.deadExt)
     (SpecFreeA.devNewA F HS hcdt horig J.specFree) (UtBlk39A.devNewA F J.utBlk) unmPt
     (SpecZeroFreeA.devNewA F um J.specZero) origLive nullOrig
-    frBase (DevFrDisjA.devNewA F dp J.devUtOff (fun p k hk => Or.inr (Or.inr (Or.inr ⟨k, hk, rfl⟩))) J.devFr) (FinCovA.ofWfA J.finCov HS W)
+    frBase (DevFrDisjA.devNewA F dp J.devUtOff (fun p k hk => Or.inr (Or.inr (Or.inr ⟨k, hk, rfl⟩))) J.devFr) finCov
     (ZombieTcbNoVcpuA.devNewA F J.zombieTcb twH J.zombieNoVcpu) (ZombieTcbTA.devNewA F J.zombieTcb) bufOff
     (UtZombieA.devNewA F J.zombieBnd)
     (DevUtOffA.devNewA F (Z := Z) (Z' := { Z with G := G' }) w.1 (fun _ _ h => h) rfl J.devUtOff)

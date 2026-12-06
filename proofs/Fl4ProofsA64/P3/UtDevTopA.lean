@@ -81,6 +81,114 @@ theorem CdtRelA.ofEqA {S : Type} {st : machine.Store S} [L : LawfulStore st] {th
   par_slot := h.par_slot
   prev := h.prev
 
+/-- `SpecIrqA` before the new data pages. -/
+theorem DpGrowA.specIrqA {σ σ' : State Unit} {P : ObjRef → Prop} {d : KernelObject} (G : DpGrowA σ σ' P d)
+    (hn : ∀ i : Irq, ¬ P (σ'.interruptIrqNode i)) (h : SpecIrqA σ') : SpecIrqA σ := by
+  have eN : σ'.interruptIrqNode = σ.interruptIrqNode := G.glob.irqN
+  have hct : ∀ i n, capTableAt n (σ.interruptIrqNode i) σ ↔ capTableAt n (σ'.interruptIrqNode i) σ' := fun i n => by
+    have e1 := G.off (σ.interruptIrqNode i) (by rw [← eN]; exact hn i)
+    unfold capTableAt
+    rw [eN, e1]
+  refine ⟨⟨⟨fun i j hi hj e => h.node.1.1 i j hi hj (by rw [eN]; exact e),
+    fun irq hirq => (hct irq 0).2 (h.node.1.2 irq hirq)⟩,
+    fun irq hirq n hc => h.node.2 irq hirq n ((hct irq n).1 hc)⟩,
+    fun irq hi o b a ho hb => ?_, fun p o b a ho hb => ?_⟩
+  · exact h.slot irq hi o b a (by rw [eN]; exact G.keep ho) hb
+  · rw [← eN]; exact h.ref p o b a (G.keep ho) hb
+
+theorem SchedSameA.ofSlotA {σ σ1 : State Unit} (HS : SpecSlotA σ σ1)
+    (hk : ∀ q, (∀ r cs, σ.kheap q ≠ some (.cnode r cs)) → σ1.kheap q = σ.kheap q) : SchedSameA σ σ1 where
+  kh := fun p ko hs => by
+    have nc : ∀ r cs, ko ≠ .cnode r cs := by
+      rcases hs with ⟨x, rfl⟩ | ⟨y, k, rfl⟩ <;> intro _ _ e <;> cases e
+    constructor
+    · intro h
+      by_cases hc : ∃ r cs, σ.kheap p = some (.cnode r cs)
+      · obtain ⟨r, cs, e⟩ := hc
+        rcases HS.kh p with e' | ⟨r', cs0, cs', e1, e2⟩ | ⟨x, x', e1, e2, -⟩
+        · rw [e', e] at h; exact absurd (Option.some.inj h).symm (nc r cs)
+        · rw [e2] at h; exact absurd (Option.some.inj h).symm (nc r' cs')
+        · rw [e] at e1; cases e1
+      · rw [← hk p (fun r cs e => hc ⟨r, cs, e⟩)]; exact h
+    · intro h
+      rw [hk p (fun r cs e => nc r cs (by rw [h] at e; exact (Option.some.inj e)))]
+      exact h
+  cur := HS.cur
+  idle := HS.idle
+  csc := HS.csc
+  rq := HS.rq
+  rls := HS.rls
+  time := HS.time
+  cons := HS.cons
+
+theorem utInvStA_devA {t : ApiObjectType} (ht : t ≠ .archObject .vcpuObj) (rb : Word) (us : Nat)
+    (slots : List CslotPtr) (σ : State Unit) : utInvStA t rb us slots σ = σ := by
+  unfold utInvStA utVcInitA
+  have k : (fun q => if utVcRetQA t rb us slots q then (σ.kheap q).map utVcObjA else σ.kheap q) = σ.kheap := by
+    funext q
+    exact if_neg fun g => ht g.1
+  rw [k]
+
+theorem utInvVc_devA {t : ApiObjectType} (ht : t ≠ .archObject .vcpuObj) (rb : Word) (us : Nat)
+    (slots : List CslotPtr) (σ' : State Unit) : UtInvVcA t rb us slots σ' := by
+  intro srcSlot reset base dev σa h
+  rw [utInvStA_devA ht]
+  unfold fl4InvokeUntypedA64
+  refine mem_bindE_okD (a := ()) (s' := σ') h (mem_liftED ?_)
+  unfold Fl4Spec.NonDet.when
+  rw [ite_eq_right ht]
+  exact Set.mem_singleton _
+
+section hoth
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
+variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+  {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A} {σ : State Unit} {m : McState} {x p sb fi : U64}
+
+/-- **Every other untyped is off the window, or holds the source's region below its watermark**
+(`utRt_hothA` for a device source). -/
+theorem utDev_hothA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hx : x ∈ OS) (hc : capA st s x = .Untyped p sb fi true) {lo W : Nat} (h1 : p.val + fi.val ≤ lo)
+    (h3 : lo + W ≤ p.val + 2 ^ sb.val) (hne : 0 < W) :
+    ∀ u ∈ OS, u ≠ x → ∀ q b f d, capA st s u = .Untyped q b f d →
+      (q.val + 2 ^ b.val ≤ lo ∨ lo + W ≤ q.val) ∨ (q.val ≤ p.val ∧ p.val + 2 ^ sb.val ≤ q.val + f.val) := by
+  intro u hu ne q b f d e
+  obtain ⟨G, par, hT⟩ := J.sys.sysl.sys.stz.1.1.tu
+  have hU := hT.ut
+  have R : ∀ z ∈ OS, ∀ p b i d, capA st s z = .Untyped p b i d →
+      baseA (capA st s z) = p.val ∧ topA (capA st s z) = p.val + 2 ^ b.val - 1 ∧ p.val + 2 ^ b.val ≤ 2 ^ 64 :=
+    fun z hz p b i d h => by
+      rw [h]
+      exact ut_rangeA (capA_ut_b h) (by
+        have := hU.reg z hz (by rw [h]; exact physA_ut _ _ _ _); rwa [h] at this)
+  obtain ⟨xb, xt, -⟩ := R x hx p sb fi true hc
+  obtain ⟨ub, ut, -⟩ := R u hu q b f d e
+  have hb1 : 1 ≤ 2 ^ b.val := Nat.one_le_two_pow
+  have hs1 : 1 ≤ 2 ^ sb.val := Nat.one_le_two_pow
+  rcases hU.noov x hx p sb fi true hc u hu (by rw [e]; exact physA_ut _ _ _ _) with g | ⟨-, w⟩
+  · unfold DisjRA at g
+    rw [ub, ut] at g
+    left; omega
+  · unfold WithinA at w
+    rw [xb, xt, ub, ut] at w
+    rcases hU.noov u hu q b f d e x hx (by rw [hc]; exact physA_ut _ _ _ _) with g | ⟨-, w'⟩
+    · unfold DisjRA at g
+      rw [xb, xt] at g
+      right; omega
+    · unfold WithinA at w'
+      rw [xb, xt, ub, ut] at w'
+      have eq : q = p := UScalar.eq_of_val_eq (by omega)
+      have eb : b = sb := UScalar.eq_of_val_eq (Nat.pow_right_injective (le_refl 2) (by
+        show 2 ^ b.val = 2 ^ sb.val
+        omega))
+      subst eq eb
+      rcases hU.excl x hx u hu (fun c => ne c.symm) _ _ fi f true d hc e with g | g
+      · omega
+      · right; omega
+
+end hoth
+
 section top
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
