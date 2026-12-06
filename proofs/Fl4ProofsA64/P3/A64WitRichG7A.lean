@@ -120,6 +120,165 @@ theorem rich_hiCap511 (P : BootLay1 kb ib nc) : HiCap511 bst (richOS kb ib nc) S
   · rw [e] at h; cases h
   · rw [e] at h; cases h
 
+/-! ## `PoolNamed`, the `VcW` clauses, the scheduler pages -/
+
+set_option maxHeartbeats 4000000 in
+private theorem rich_capOf_pml4 (nc i : Nat) : ∀ p m a, capOf nc i = .Pml4 p m a → p ∈ w1Pt := by
+  capsplit (refine fun p m a h => ?_ <;> first
+    | (cases h; done)
+    | (cases h; exact Or.inl (bwv_val (by norm_num))))
+
+set_option maxHeartbeats 4000000 in
+private theorem rich_capOf_ept (nc i : Nat) : ∀ p l m a v, capOf nc i = .Ept p l m a v → False := by
+  capsplit (intro p l m a v h; cases h)
+
+set_option maxHeartbeats 4000000 in
+private theorem rich_capOf_hv (nc i : Nat) : ∀ y m a, capOf nc i = .HighVSpace y m a → False := by
+  capsplit (intro y m a h; cases h)
+
+/-- **An old slot's cap is a `w1` page-table-class cap**: page tables / `Pml4` name `w1Pt`, no `Ept`, no `HighVSpace`. -/
+theorem rich_old_ptP (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ w1OS kb ib nc) :
+    (∀ p m a v, capA bst S1 y = .PageTable p m a v → p ∈ w1Pt) ∧ (∀ p m a, capA bst S1 y = .Pml4 p m a → p ∈ w1Pt) ∧
+      (∀ p l m a v, capA bst S1 y = .Ept p l m a v → False) ∧ (∀ q m a, capA bst S1 y = .HighVSpace q m a → False) := by
+  have K := w1_ptCapK (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy
+  refine ⟨fun p m a v h => K.1 p m a v h, ?_, ?_, fun q m a h => K.2 q m a h⟩
+  · intro p m a h
+    rcases w1_capS (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy with
+      e | ⟨i, -, -, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, -, -, -, e⟩ <;> rw [e] at h
+    · cases h
+    · exact rich_capOf_pml4 _ _ _ _ _ h
+    · exact rich_capOf_pml4 _ _ _ _ _ h
+    · exact rich_capOf_pml4 _ _ _ _ _ h
+    · cases h
+    · cases h
+  · intro p l m a v h
+    rcases w1_capS (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy with
+      e | ⟨i, -, -, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, -, -, -, e⟩ <;> rw [e] at h
+    · cases h
+    · exact rich_capOf_ept _ _ _ _ _ _ h
+    · exact rich_capOf_ept _ _ _ _ _ _ h
+    · exact rich_capOf_ept _ _ _ _ _ _ h
+    · cases h
+    · cases h
+
+/-- **A `w1OS` slot with a non-`Null` `w1` cap reads it at `w1r`.** -/
+theorem rich_cap_w1 (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ w1OS kb ib nc) (hne : capA bst S1 y ≠ .Null) :
+    capA bst SR y = capA bst S1 y := by
+  rcases capR_split (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P (Or.inl hy) with
+    ⟨-, e⟩ | ⟨k, hk, hx, -⟩ | ⟨hx, -⟩ | ⟨i, hi, hx, -⟩
+  · rw [e]
+    rcases capV_split (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hy with e' | ⟨k, -, -, -, e'⟩
+    · exact e'
+    · exact absurd e' hne
+  all_goals
+    exfalso; apply hne
+    rcases osR_loc P hy with h | ⟨h1, h2⟩ | ⟨j, hj, e2⟩
+    · omega
+    · omega
+    · rw [cap_root P hj e2]
+      exact (capOf_null nc j).2 (capOf_big (by omega))
+
+theorem wa_s2 : wa (bwv S2n) 4096#u64 = bwv (S2n + 4096) := by
+  apply UScalar.eq_of_val_eq
+  rw [wa_lit (y := 4096#u64) (n := 4096) rfl (by rw [vS2]; omega), vS2]
+  exact (bwv_val (by norm_num)).symm
+
+/-- **The page-table-class caps of `richOS`**: `Pt` pages for page tables / `Pml4`, only the mapped flag `true` for `Ept` / `HighVSpace`. -/
+theorem rich_ptCaps (P : BootLay1 kb ib nc) {u : U64} (hu : u ∈ richOS kb ib nc) :
+    (∀ p m a v, capA bst SR u = .PageTable p m a v → p ∈ richPt) ∧ (∀ p m a, capA bst SR u = .Pml4 p m a → p ∈ richPt) ∧
+      (∀ p l m a v, capA bst SR u = .Ept p l m a v → m = true) ∧ (∀ q m a, capA bst SR u = .HighVSpace q m a → m = true) := by
+  rcases capR_split (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hu with
+    ⟨hx, e⟩ | ⟨k, hk, -, e⟩ | ⟨-, e⟩ | ⟨i, -, -, e⟩
+  · rcases capV_split (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx with e' | ⟨k, hk, -, e', -⟩
+    · obtain ⟨a1, a2, a3, a4⟩ := rich_old_ptP (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hx
+      refine ⟨fun p m a v h => ?_, fun p m a h => ?_, fun p l m a v h => ?_, fun q m a h => ?_⟩
+      · rw [e, e'] at h; exact Or.inl (Or.inl (a1 p m a v h))
+      · rw [e, e'] at h; exact Or.inl (Or.inl (a2 p m a h))
+      · rw [e, e'] at h; exact (a3 p l m a v h).elim
+      · rw [e, e'] at h; exact (a4 q m a h).elim
+    · refine ⟨fun p m a v h => ?_, fun p m a h => ?_, fun p l m a v h => ?_, fun q m a h => ?_⟩
+      · rw [e, e'] at h; unfold newC at h
+        split_ifs at h <;> first | (cases h; done) | (cases h; simp [richPt])
+      · rw [e, e'] at h; unfold newC at h; split_ifs at h <;> cases h
+      · rw [e, e'] at h; unfold newC at h
+        split_ifs at h <;> first | (cases h; done) | (cases h; rfl)
+      · rw [e, e'] at h; unfold newC at h
+        split_ifs at h <;> first | (cases h; done) | (cases h; rfl)
+  · refine ⟨fun p m a v h => ?_, fun p m a h => ?_, fun p l m a v h => ?_, fun q m a h => ?_⟩ <;>
+      rw [e] at h <;> unfold vcC at h <;> split_ifs at h <;> cases h
+  · refine ⟨fun p m a v h => ?_, fun p m a h => ?_, fun p l m a v h => ?_, fun q m a h => ?_⟩ <;>
+      rw [e] at h <;> cases h
+  · refine ⟨fun p m a v h => ?_, fun p m a h => ?_, fun p l m a v h => ?_, fun q m a h => ?_⟩ <;>
+      rw [e] at h <;> cases h
+
+/-- **`SchedPageA ⊆ richPt`.** -/
+theorem rich_schedPage (P : BootLay1 kb ib nc) :
+    ∀ p, SchedPageA bst (richZA kb ib nc) (richOS kb ib nc) SR p → p ∈ richPt := by
+  rintro p (h | h | h | h | ⟨r', hr, rfl⟩ | h | ⟨y, hy, rfl⟩ | ⟨u, hu, hc⟩)
+  · have h' : p.val = PLb := h
+    exact Or.inl (Or.inl (Or.inr (Or.inl h')))
+  · rcases h with h | h | h | h
+    · exact Or.inl (Or.inl (Or.inl h))
+    · exact Or.inl (Or.inl (Or.inr (Or.inr (Or.inl h))))
+    · exact Or.inl (Or.inl (Or.inr (Or.inr (Or.inr (Or.inl h)))))
+    · exact Or.inl (Or.inl (Or.inr (Or.inr (Or.inr (Or.inr h)))))
+  · have h' : p = bwv T2n := h
+    subst h'; simp [richPt]
+  · have h' : p = bwv S2n := h
+    subst h'; simp [richPt]
+  · have h' : r' = bwv S2n := hr
+    subst h'; rw [wa_s2]; simp [richPt]
+  · have h' : p = bwv HWn := h
+    subst h'; simp [richPt]
+  · have h' : y = bwv HWn := hy
+    subst h'; rw [waHW]; simp [richPt]
+  · obtain ⟨c1, c2, c3, c4⟩ := rich_ptCaps (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hu
+    rcases hc with ⟨m, a, v, h⟩ | ⟨m, a, h⟩ | ⟨a, v, h⟩ | ⟨q, a, v, h, rfl⟩ | ⟨y, a, h, rfl⟩
+    · exact c1 _ _ _ _ h
+    · exact c2 _ _ _ h
+    · exact absurd (c3 _ _ _ _ _ h) (by decide)
+    · exact absurd (c3 _ _ _ _ _ h) (by decide)
+    · exact absurd (c4 _ _ _ h) (by decide)
+
+/-- **`VcPoolNamed`**: `PoolNamed` at `w1r`: the ASID table is `w1`'s (the block is below the new slots), and the pool's
+`AsidPool` cap slot keeps its cap. -/
+theorem rich_poolNamed (P : BootLay1 kb ib nc) : PoolNamed bst (richOS kb ib nc) SR := by
+  obtain ⟨⟨-, -, hpn, -⟩, -⟩ := w1_column (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P Set.univ
+  intro i
+  have hnc := P.w0.nc128
+  have hk := P.kbR
+  have hA := AtOff.v i
+  have v : (wa kb (AtOff i)).val = kb.val + (AtOff i).val := wadd_val (by omega)
+  have hb : bL.mem SR (wa kb (AtOff i)) = bL.mem S1 (wa kb (AtOff i)) := rich_old hnc (Or.inl (by omega))
+  have e : vspace.asid_table bst SR i = vspace.asid_table bst S1 i := by
+    rw [vspace.asid_table.eq, vspace.asid_table.eq]
+    show ok (bL.mem SR (wa kb (AtOff i))) = ok (bL.mem S1 (wa kb (AtOff i)))
+    rw [hb]
+  rw [e]
+  refine WP.spec_mono (hpn i) fun pool hp hne => ?_
+  obtain ⟨y, hy, b, hc⟩ := hp hne
+  exact ⟨y, Or.inl hy, b, by rw [rich_cap_w1 P hy (by rw [hc]; intro h; cases h), hc]⟩
+
+/-- **The `VcW` words are off the kernel-state block** (`VRn > kb + 223488`). -/
+theorem rich_vcKs (P : BootLay1 kb ib nc) : ∀ b, VcW richV b → ∀ o : U64, o.val < 223488 → wa kb o ≠ b := by
+  intro b hb o ho e
+  obtain ⟨l1, -⟩ := rich_vcW_loc hb
+  have hk := P.kbR
+  have v : (wa kb o).val = kb.val + o.val := wadd_val (by omega)
+  rw [e] at v
+  omega
+
+/-- **The `VcW` words are not `richUb` words.** -/
+theorem rich_vcUb : ∀ b, VcW richV b → b ∉ richUb := by
+  intro b hb h
+  obtain ⟨l1, l2⟩ := rich_vcW_loc hb
+  rcases h with ⟨_, h | h | h⟩ | ⟨_, h1, h2⟩ <;> omega
+
+theorem rich_ubAligned : ∀ b ∈ richUb, Aligned b := by
+  rintro b (hb | ⟨hb, -⟩)
+  · exact hb.1
+  · exact hb
+
 end g7
 
 end
