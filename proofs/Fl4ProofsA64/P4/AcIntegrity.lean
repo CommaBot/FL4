@@ -148,6 +148,25 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
       (sc' = t.tcbSchedContext ∨ (sc' = none ∧ callBlocked ep t.tcbState)) →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbState := st, tcbSchedContext := sc' }))
+  /-- **FL4 MCS design clause** (S1): a signal wakes a thread blocked on a notification (`cancelIpc` clears its fault,
+  `setThreadState running`, the notification's bound scheduling context is donated to it if it has none). Guarded: the
+  waking subject `s` has `notify` authority to the notification's label, and the woken thread's label `l` has `receive`
+  authority to it (so an unrelated label cannot be woken). The thread must wait on that notification (an endpoint
+  receiver is S3: `epUnblock`). -/
+  | tcbNtfnWake (t : Tcb) (regs : UserRegs) (ntfn : ObjRef) (sc' : Option ObjRef) (f' : Option Fault) (s : L) :
+      s ∈ subjects → (s, .notify, aag.objAbs ntfn) ∈ aag.policy → (l, .receive, aag.objAbs ntfn) ∈ aag.policy →
+      t.tcbState = .blockedOnNotification ntfn →
+      (sc' = t.tcbSchedContext ∨ (t.tcbSchedContext = none ∧ sc' ≠ none)) → (f' = t.tcbFault ∨ f' = none) →
+      IntegrityAtomic aag activate subjects l (some (.tcb t))
+        (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running, tcbFault := f',
+                              tcbSchedContext := sc' }))
+  /-- **FL4 MCS design clause** (S1): the scheduling context a signalled notification donates is bound to the woken
+  thread (`scTcb`). Guarded as `tcbNtfnWake`, and the notification's label has `schedBind` authority to the context's
+  label `l` (the edge `PolicyWf` closes over the waiter). -/
+  | scNtfnDonate (sc : SchedContext) (n : Nat) (t' : Option ObjRef) (ntfn : ObjRef) (s : L) :
+      s ∈ subjects → (s, .notify, aag.objAbs ntfn) ∈ aag.policy → (aag.objAbs ntfn, .schedBind, l) ∈ aag.policy →
+      IntegrityAtomic aag activate subjects l (some (.schedContext sc n))
+        (some (.schedContext { sc with scTcb := t' } n))
   /-- l4v `troa_tcb_restart`. -/
   | tcbRestart (t : Tcb) (ep : ObjRef) : blockedOn ep t.tcbState → aag.hasAuthTo subjects .reset ep →
       IntegrityAtomic aag activate subjects l (some (.tcb t)) (some (.tcb { t with tcbState := .restart }))
@@ -159,6 +178,14 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
   | tcbActivate (t : Tcb) : t.tcbState = .restart → activate →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbArch := ipUpdate t.tcbArch, tcbState := .running }))
+  /-- **FL4 design clause** (S1): the two halves of `troa_tcb_activate` as separate steps, so a kernel that activates a
+  restarting thread by `asUser (setNextPC …)` and then `setThreadState running` is a chain of atomic steps: first the
+  registers (`NextIP := FaultIP`) of a thread still in `restart`, guarded by `activate` ... -/
+  | tcbActivateRegs (t : Tcb) : t.tcbState = .restart → activate →
+      IntegrityAtomic aag activate subjects l (some (.tcb t)) (some (.tcb { t with tcbArch := ipUpdate t.tcbArch }))
+  /-- ... then the state change `restart → running`, guarded by `activate`. -/
+  | tcbActivateRun (t : Tcb) : t.tcbState = .restart → activate →
+      IntegrityAtomic aag activate subjects l (some (.tcb t)) (some (.tcb { t with tcbState := .running }))
   /-- l4v `troa_tcb_fpu`: any FPU-side change (constrained by `integrity_fpu`); the registers and the VCPU link are
   kept. -/
   | tcbFpu (t : Tcb) (a' : ArchTcb) :
