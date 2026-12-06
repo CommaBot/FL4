@@ -247,8 +247,9 @@ theorem s_f6 {now mt sl : U64} {uw : U64 → U64}
     · right; rw [ea, h]; exact devV
   · rcases s_ka_other hT hR hRR with h | ⟨a1, a2⟩
     · left
-      rw [← e]
-      exact (specCapAt_eq (σ := w1SUA KB IB 1 now mt sl uw) (σ' := richSUA KB IB 1 now mt sl uw) h idx).symm.symm ▸ rfl
+      have h2 := specCapAt_eq (σ := w1SUA KB IB 1 now mt sl uw) (σ' := richSUA KB IB 1 now mt sl uw) h idx
+      rw [h2] at e
+      exact e
     · exfalso
       rw [specCapAt_none (σ := richSUA KB IB 1 now mt sl uw) a1 a2] at e
       cases e
