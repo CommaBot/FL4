@@ -552,6 +552,114 @@ theorem rich_sinv (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA6
     · exact I.faultSt (specPtr (bwv RTb)) rootTcbA w1KA_rt hf
     · exact I.faultSt t x h hf
 
+/-! ## `sq`: the scheduler queues invariant -/
+
+theorem w1H_end {q : U64} {k : HKind} (h : w1H KB IB 1 q = some k) : q.val + 2 ^ k.bits ≤ S2n := by
+  rcases w1H_pos lay1 h with ⟨-, hb⟩ | ⟨e, rfl⟩ | ⟨e, rfl⟩ | ⟨j, j1, j2, j3, e, rfl⟩ | ⟨e, rfl⟩ | ⟨e, rfl⟩ <;>
+    simp only [HKind.bits] at * <;> omega
+
+theorem w1_tcb_end {t : U64} (ht : t ∈ (w1H KB IB 1).tcbs) : t.val + 4096 ≤ S2n := by
+  have := w1H_end (show w1H KB IB 1 t = some .tcb from ht)
+  simp only [HKind.bits] at this
+  omega
+
+theorem w1H_epnt {q : U64} {k : HKind} (h : w1H KB IB 1 q = some k) (hk : k = .ep ∨ k = .ntfn) :
+    q.val + 16 ≤ RRb := by
+  rcases w1H_pos lay1 h with ⟨-, hb⟩ | ⟨e, rfl⟩ | ⟨e, rfl⟩ | ⟨j, j1, j2, j3, e, rfl⟩ | ⟨e, rfl⟩ | ⟨e, rfl⟩ <;>
+    rcases hk with hk | hk <;> cases hk <;> first | (simp only [HKind.bits] at hb; omega) | skip
+
+theorem richH_pos {q : U64} {k : HKind} (h : richH KB IB 1 q = some k) :
+    (q.val < S2n ∧ w1H KB IB 1 q = some k) ∨
+      (S2n ≤ q.val ∧ ((q.val = TVn ∧ k = .tcb) ∨ q.val + 2 ^ k.bits ≤ TVn ∨ TVn + 4096 ≤ q.val)) := by
+  by_cases hq : q.val < S2n
+  · exact Or.inl ⟨hq, by rwa [← rich_H_old hq]⟩
+  · right
+    refine ⟨by omega, ?_⟩
+    unfold richH at h
+    split_ifs at h with e1 e2 e3 e4 e5
+    · cases h; exact Or.inl ⟨e1, rfl⟩
+    · cases h; exact Or.inr (by simp only [HKind.bits]; omega)
+    · cases h; exact Or.inr (by simp only [HKind.bits]; omega)
+    · cases h; exact Or.inr (by simp only [HKind.bits]; omega)
+    · cases h; exact Or.inr (by simp only [HKind.bits]; omega)
+    · exact absurd (w1H_lt h) hq
+
+theorem rich_omega_cases {a : U64} (h : a ∈ (richH KB IB 1).omega) :
+    a ∈ (w1H KB IB 1).omega ∨ (S2n ≤ a.val ∧ (a.val < TVn ∨ TVn + 4096 ≤ a.val)) := by
+  obtain ⟨hal, p, k, hp, hk, hin⟩ := h
+  rcases richH_pos hp with ⟨-, hw⟩ | ⟨hs, e | e | e⟩
+  · exact Or.inl ⟨hal, p, k, hw, hk, hin⟩
+  · obtain ⟨-, rfl⟩ := e
+    rcases hk with h | ⟨z, h⟩ | ⟨z, h⟩ | ⟨h, -⟩ <;> cases h
+  · obtain ⟨h1, h2⟩ := hin
+    exact Or.inr ⟨by omega, by omega⟩
+  · obtain ⟨h1, h2⟩ := hin
+    exact Or.inr ⟨by omega, by omega⟩
+
+theorem w1_omega_lt {a : U64} (h : a ∈ (w1H KB IB 1).omega) : a.val < S2n := by
+  obtain ⟨-, p, k, hp, -, hin⟩ := h
+  have := w1H_end hp
+  obtain ⟨h1, h2⟩ := hin
+  omega
+
+theorem richH_epnt {q : U64} :
+    (richH KB IB 1 q = some .ep ∨ richH KB IB 1 q = some .ntfn) ↔
+      (w1H KB IB 1 q = some .ep ∨ w1H KB IB 1 q = some .ntfn) := by
+  constructor
+  · rintro (h | h) <;> rcases rich_H_cases h with ⟨hq, hw⟩ | hk | hk | hk | hk <;>
+      first | (cases hk; done) | (first | exact Or.inl hw | exact Or.inr hw)
+  · rintro (h | h)
+    · exact Or.inl (by rw [rich_H_old (w1H_lt h)]; exact h)
+    · exact Or.inr (by rw [rich_H_old (w1H_lt h)]; exact h)
+
+theorem qrel_nil {m m' : U64 → U64} {T T' : Set U64} {l : tcbqueue.Link} {q q' : tcbqueue.Queue} {xs : List U64}
+    (hxs : xs = []) (h : QueueRel m T l q xs) (hq : q' = q) : QueueRel m' T' l q' xs := by
+  subst hxs
+  exact ⟨h.nodup, fun y hy => by cases hy, by rw [hq]; exact h.head, by rw [hq]; exact h.last,
+    h.seg.congr (fun x hx => by cases hx)⟩
+
+theorem rich_sq (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
+    SchedQueuesInv bst (richH KB IB 1).tcbs (richZA KB IB 1).Cs (richH KB IB 1).omega (richH KB IB 1) SR
+      (richZA KB IB 1).Q (richZA KB IB 1).R := by
+  getJ1
+  show SchedQueuesInv bst (richH KB IB 1).tcbs (w1ZA KB IB 1).Cs (richH KB IB 1).omega (richH KB IB 1) SR
+      (w1ZA KB IB 1).Q (w1ZA KB IB 1).R
+  have q := J1.sq
+  have hQ : ∀ c p, (w1ZA KB IB 1).Q c p = [] := fun _ _ => rfl
+  have hR : ∀ c, (w1ZA KB IB 1).R c = [] := fun _ => rfl
+  have hnil : ∀ c p (t : U64), t ∉ (w1ZA KB IB 1).Q c p := fun c p t h => by
+    have h' : t ∈ ([] : List U64) := h
+    cases h'
+  have hnilR : ∀ c (t : U64), t ∉ (w1ZA KB IB 1).R c := fun c t h => by
+    have h' : t ∈ ([] : List U64) := h
+    cases h'
+  have hksb : LawfulStore.ksb (st := bst) SR = LawfulStore.ksb (st := bst) S1 := rfl
+  have hcpu : LawfulStore.cpu (st := bst) SR = LawfulStore.cpu (st := bst) S1 := rfl
+  have hk : (LawfulStore.ksb (st := bst) S1).val = KBn := kbv
+  have hc0 : ∀ c ∈ (w1ZA KB IB 1).Cs, c.val < 128 := fun c hc => by
+    have : c.val < 1 := hc
+    omega
+  have hcz : ∀ c ∈ (w1ZA KB IB 1).Cs, c.val = 0 := fun c hc => by
+    have : c.val < 1 := hc
+    omega
+  have hnb : ∀ c ∈ (w1ZA KB IB 1).Cs, LawfulStore.nodeBase (st := bst) SR c + 4288 ≤ S2n := fun c hc => by
+    have := hcz c hc
+    simp only [LawfulStore.nodeBase]
+    rw [hksb, hk, this]
+    omega
+  have hn : ∀ c ∈ (w1ZA KB IB 1).Cs, ∀ o : U64, o.val < 4288 →
+      bL.mem SR (LawfulStore.nodeAt (st := bst) SR c o) = bL.mem S1 (LawfulStore.nodeAt (st := bst) S1 c o) :=
+    fun c hc o ho => s_node (hc0 c hc) ho
+  have hold : ∀ {t : U64}, t ∈ (w1H KB IB 1).tcbs → t ∈ (richH KB IB 1).tcbs := fun {t} ht =>
+    (rich_T (t := t)).2 (Or.inl ht)
+  have hw : ∀ {t : U64}, t ∈ (w1H KB IB 1).tcbs → ∀ K : U64, K.val < 4096 → K.val ≠ 3664 →
+      bL.mem SR (wa t K) = bL.mem S1 (wa t K) := fun {t} ht K h1 h2 => s_tcbW ht h1 h2
+  have tvz : ∀ K : U64, K.val < 4096 → K.val ≠ 3328 → K.val ≠ 3672 → K.val ≠ 3440 → K.val ≠ 3448 →
+      bL.mem SR (wa (bwv TVn) K) = 0#u64 := fun K a b c d e => tv_zero a b c d e
+  sorry
+
+
 end g4s
 
 end
