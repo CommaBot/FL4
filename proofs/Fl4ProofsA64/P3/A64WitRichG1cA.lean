@@ -3,7 +3,7 @@ P3 (aarch64, A64 P7, line `rich`, E1 part 3): **group 1, the slot apartness `ap`
 
 * `rich_far`: a word at or above the Stage-2 block `NB` that is below `tv` or at or above `vr` lies in no slot of
   `richOS` and no TCB of `richH` (every `w1` slot / TCB ends below the image page; `tv`'s slots and TCB are `[NX, NX + 0x1000)`);
-* `rich_scApart`, `rich_irqSt`, `rich_vcAl`, `rich_vc`, `rich_vs`, `rich_ext`: the six fields;
+* `rich_scApart`, `rich_irqSt`, `rich_vcAl`, `rich_vc`, `rich_vsAp`, `rich_ext`: the six fields;
 * **`rich_slotApA`**: `SlotApA (richZA …) (richH …) (richOS …) kb`.
 
 Hypotheses: `BootLay1`. Named premises: none. New module.
@@ -124,7 +124,7 @@ theorem rich_vc (P : BootLay1 kb ib nc) : ∀ v ∈ richV, ∀ b, (b = v ∨ b =
   omega
 
 /-- `vs`. -/
-theorem rich_vs (P : BootLay1 kb ib nc) :
+theorem rich_vsAp (P : BootLay1 kb ib nc) :
     ∀ b, VsFootA (richZA kb ib nc).Pp (richZA kb ib nc).S1 (richZA kb ib nc).Y kb b →
       ¬ InOS (richOS kb ib nc) b ∧ ∀ t ∈ (richH kb ib nc).tcbs, b.val < t.val ∨ t.val + 4096 ≤ b.val := by
   intro b hb
@@ -209,7 +209,7 @@ theorem rich_slotApA (P : BootLay1 kb ib nc) : SlotApA (richZA kb ib nc) (richH 
   irqSt := rich_irqSt P
   vcAl := rich_vcAl
   vc := rich_vc P
-  vs := rich_vs P
+  vs := rich_vsAp P
   ext := rich_ext P
 
 end g1c
