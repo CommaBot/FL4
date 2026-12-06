@@ -489,6 +489,60 @@ theorem rich_argsE9 (hoff : ∀ b : U64, b.val = IPb + 40 → uw b = 1000#u64)
   rw [e0, e1, e2, e3, e4, e5]
 
 
+/-- **`UtScopeA.retypeDevRst` at `w1r`**: the device Retype at the invocation site `SiteA` of the post-`schedule` state. Every
+premise comes from the record, the facts above and the arch ([P] `hvir`, `hIpa`, `numNodes = 1`, `hCs`). -/
+theorem rich_utScopeE9 (OU : OpaqueUtWA) (U : UtUw uw) {A : Type} {AR : A → HwRootA → Prop} {ar : machine.Arch A} {a : A}
+    {Z : XSetsA} {τ : State Unit}
+    (hZ : Z.th = richThA KB IB 1) (hcdt : τ.cdt = w1CdtA) (hkh : τ.kheap = (richWSA RichMsgE9 KB IB 1 now mt sl uw).kheap)
+    {info : msginfo.MessageInfo} {buf : U64} {r1 : cspace.Resolved} {e : Aeneas.Std.Array obj.Slot 3#usize}
+    {mi : MessageInfo} {sl' : CslotPtr} {c : Cap} {excaps : List (Cap × CslotPtr)} {buffer : Option ObjRef}
+    {argsU : List U64}
+    (h1 : msg.msg_info bst S2 (bL.curW S2) = ok info) (h2 : msg.lookup_ipc_buffer bst S2 false (bL.curW S2) = ok buf)
+    (h3 : cspace.lookup_slot bst S2 (bL.curW S2) (bL.mem S2 (regWA (bL.curW S2) layout.reg.CAP)) = ok (.Ok r1))
+    (h4 : ipc.lookup_extra_caps bst S2 (bL.curW S2) buf info = ok (.Ok e))
+    (S : SiteA bst Z (richOS KB IB 1) S2 τ info buf r1.slot e mi sl' c excaps buffer argsU)
+    (hvir : ar.virtualization a = ok 0#u64) (hIpa : S2IpaE ar a)
+    (h1n : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hCs : ∀ c ∈ Z.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes)
+    (calling blocking donate : Bool) :
+    ∃ Out, UtScopeA bst AR Fl4SpecA64.fl4A64Platform.numNodes Z (richOS KB IB 1) ar S2 a τ
+      info.label (msgLenA info buf) r1.slot blocking calling donate false buf e Out := by
+  obtain ⟨rfl, rfl, rfl, rfl⟩ := rich_prefixE9 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) U.cap0 h1 h2 h3 h4
+  have hP := S.place
+  have hsl' : sl' = w1RrSlotA 64 :=
+    (cslotAddrA_inj hP (by rw [hZ]; exact rich_absLift layA layK lay1 (w1RrSlotA_abs 64)) S.F.pin.habs
+      ((cslotAddr_rrA layA layK lay1 (j := 64) (by norm_num)).trans S.F.pin.hslot)).symm
+  subst hsl'
+  have hargs := rich_argsE9 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) U.off U.win S.F.len S.F.args
+  have hc : c = .untypedCap true (specPtr (bwv DVn)) 12 0 := by
+    have h := S.F.cap.2
+    rw [rich_devE9 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)] at h
+    exact h.symm
+  obtain ⟨y, hy, hya, hy1⟩ := rich_excapsE9 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hP S.F.extra
+  subst hargs hy hc
+  have hrr : specPtr (bwv RRb) ≠ specPtr (bwv RTb) := fun h => by
+    have := congrArg UScalar.val (specPtr_inj h)
+    rw [vRR, vRT] at this
+    revert this
+    norm_num
+  have hk' : τ.kheap (specPtr (bwv RRb)) = some (.cnode 13 (richCsA 1)) := by
+    rw [hkh]
+    exact (Function.update_of_ne hrr _ _).trans richK_rr
+  have hlbl : genInvocationType (specLabelWord (fl4LabelOf mi.miLabel)) = .untypedRetype ↔
+      witInfoU.label = fl4_abi.label.UntypedRetype := by
+    rw [S.F.lab]; exact ut_labelA _
+  have hlbl' := hlbl.2 (by simp [witInfoU, fl4_abi.label.UntypedRetype])
+  obtain ⟨inv, hd⟩ := rich_decE9 OU hlbl' hk' hcdt (cap := .untypedCap true (specPtr (bwv DVn)) 12 0) rfl
+    (rc := y.1) hy1
+  exact ⟨_, UtScopeA.retypeDevRst (blk := blocking) (call := calling) (don := donate) (hslot := S.hOS) (hcov := S.cov)
+    (hext := S.hext) (hslc := rich_devE9 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw))
+    (sl := w1RrSlotA 64) (hsl := S.F.pin.hslot) (hsrc := S.F.cnode) (vi := 0#u64) (hvi := hvir)
+    (hvirt := ⟨fun _ => OU.virt, fun _ => rfl⟩) (hfan := OU.fan) (slbl := specLabelWord (fl4LabelOf mi.miLabel))
+    (hlbl := hlbl) (hlen := S.F.len) (hargs := S.F.args) (hex := S.F.extra)
+    (hnochild := by rw [hcdt]; exact rich_nochildE9) (inv := inv) (hdecS := hd)
+    (hnN := le_refl _) (h1 := h1n) (hCs := hCs) (hIpa := hIpa)
+    (hpin := DecPinA.of_frontA S.F.pin (fun cptr => run_liftME_okA hd))⟩
+
+
 end rd
 
 end
