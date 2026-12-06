@@ -9,8 +9,8 @@ after `ARMPageTableUnmap` of its (final) mapped page-table cap, and the arm `JSt
   `BufOffA`, `SetsInHA`, `JointObjectA`, `ExtFootE`) under `T2' ⊆ T2`, and `TabOffA.ofExtT2` (the unmapped table is off the
   shrunk footprint).
 
-Named premise (arm): [J] `hUniq` = `PtUniqT2A`, a **candidate record invariant** ("a mapped table is referenced by
-exactly one reachable entry"; see `JStage3A.ptUnmapT2A`). New module.
+No named premise (P7 `t2z`: the former [J] `hUniq` = `PtUniqT2A` is derived in `JStage3A.ptUnmapT2A` from `VsUniqA.t2` and
+`inj2` by `unmap_page_table_zeroA`, `P3/VsUnmapWalkS2A`). New module.
 -/
 import Fl4ProofsA64.P3.Stage3ArmPtUnmXA
 import Fl4ProofsA64.P3.VsUniqT2ShrinkA
@@ -25,25 +25,6 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp F
 noncomputable section
 
 local notation "wa" => core.num.U64.wrapping_add
-
-section uniq
-variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
-
-variable (st) in
-/-- **[J] `PtUniqT2A`** — **candidate record invariant** ("a mapped table is referenced by exactly one reachable
-entry"): at the restart state of an `ARMPageTableUnmap` of the Stage-2 table `ptr`, a valid table descriptor named
-`ptr` that is reachable from an active Stage-2 root at `σ` is zeroed by the unmap run. Guarded by the reached run and
-by reachability; it is the arm premise `hUniq` of `JStage3A.ptUnmapT2A`. -/
-def PtUniqT2A (ar : machine.Arch A) (Z : XSetsA) (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (asid va ptr : U64) :
-    Prop :=
-  ∀ (s2 : S) (a2 : A),
-    vspace.unmap_page_table st ar (L.wr s (stA (L.curW s)) sched.TS_RESTART) a asid va ptr = ok (s2, a2) →
-    ∀ w, S2EntryA Z.Pp Z.X Z.T2 Z.Sh2 (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)) σ w →
-      dBitA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART) w) 0 = true →
-      dBitA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART) w) 1 = true →
-      dTabA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART) w) = ptr → L.mem s2 w = 0#u64
-
-end uniq
 
 /-- Reachability at fewer tables, at a state whose valid descriptors are the old ones, is old reachability. -/
 theorem S2ReachA.backE {Pp X T2 T2' : Set U64} {Sh2 : U64 → Nat} {mem mem' : U64 → U64}
@@ -363,10 +344,9 @@ the cap write), and the record holds at the final state **with the ghost `T2` sh
 `UserOK`, J7 at the shrunk ghost) are the arm hypothesis `fin`.
 
 * `hno` (derived at the site, `JSyscallA.finPtOtherA`): no other slot names the table (the cap is final).
-* **[J] `hUniq`** (case premise, guarded by the reached run: the unmap run `vspace.unmap_page_table` from the restart
-  state returns `(s2, a2)`; the word is an entry of a table reachable from an active Stage-2 root at the entry
-  state `σ`): a reachable valid table descriptor naming `ptr` is zeroed by the unmap (the unique-reference fact J7's
-  `S2Ty` does not give; the reachability guard is needed for stale roots after `delete_asid`). -/
+* **`hUniq` is derived** (P7 `t2z`): a reachable valid table descriptor naming `ptr` is on the walk of `va` from the
+  Stage-2 root installed at `asid` (`VsUniqA.t2` of the record at the restart state), the unmap run zeroes the only such
+  descriptor (`unmap_page_table_zeroA`: the search finds it first, `VsUniqA.inj2`), so no descriptor names `ptr` after. -/
 theorem JStage3A.ptUnmapT2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {nA : U64} {s : S} {a : A}
