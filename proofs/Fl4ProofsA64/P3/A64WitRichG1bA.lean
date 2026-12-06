@@ -101,7 +101,7 @@ theorem rich_finCov : FinCovA (richZA kb ib nc).th (richSA kb ib nc now mt sl) :
   · change richKA kb ib nc now mt sl q = some (.tcb x) at hk
     unfold richKA at hk
     split_ifs at hk with h1 h2 h3 h4 h5
-    · rw [h1, fl4Ptr_specPtr]; exact richTh_tv
+    · rw [h1, fl4Ptr_specPtr]; exact richTh_tv (kb := kb) (ib := ib) (nc := nc)
     · cases hk
     · cases hk
     · rw [h4, fl4Ptr_specPtr]; exact richTh_old hL hK P w1ThA_rt
