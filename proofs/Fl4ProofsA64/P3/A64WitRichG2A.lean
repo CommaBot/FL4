@@ -30,7 +30,7 @@ abbrev W1W (kb ib : U64) (nc : Nat) (r now mt sl : U64) (uw : U64 → U64) : Pro
     (w1SUA kb ib nc now mt sl uw) (w1MA ib nc)
 
 section g2
-variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64}
+variable {kb ib r now mt sl sl' : U64} {nc : Nat} {uw : U64 → U64}
 
 local notation "SR" => richS kb ib nc r now mt sl uw
 local notation "S1" => w1S kb ib nc r now mt sl uw
@@ -160,6 +160,103 @@ theorem rich_devFr (P : BootLay1 kb ib nc) (σ : Fl4SpecA64.State Unit) :
   · rw [e] at h; interval_cases k <;> simp [newC] at h
   · rw [e] at h; interval_cases k <;> simp [vcC] at h
   · rw [e] at h; simp [devC] at h
+  · rw [e] at h; cases h
+
+/-! ## Old slots -/
+
+/-- A `w1` slot that is no root-CNode slot reads its `w1` cap. -/
+theorem rcap_old (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ w1OS kb ib nc)
+    (hn : ¬ ∃ i, i < 8192 ∧ x.val = RRn + 32 * i) : capA bst SR x = capA bst S1 x := by
+  have h128 := P.w0.nc128
+  have hk := P.kbR
+  have hi := P.ibR
+  have pos : x.val + 32 ≤ RRn ∨ (RTb ≤ x.val ∧ x.val + 32 ≤ RTb + 224) := by
+    rcases w1OS_val P hx with ⟨t, c, i, -, hc, et, hi7, -, ex⟩ | ⟨i, hi7, -, ex⟩ | h | ⟨j, hj, -, ex⟩
+    · left; omega
+    · right; omega
+    · exact absurd h hn
+    · left; omega
+  rcases capR_split P (Or.inl hx) with ⟨-, e⟩ | ⟨k, hk', hv, -⟩ | ⟨hv, -⟩ | ⟨i, hi', hv, -⟩
+  · rcases capV_split P hx with e' | ⟨k, hk', hv, -, -⟩
+    · exact e.trans e'
+    · exfalso; omega
+  · exfalso; omega
+  · exfalso; omega
+  · exfalso; omega
+
+/-! ## Original caps -/
+
+theorem richTh_rr (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) :
+    richThA kb ib nc (bwv RRb) = some (.cnode 13) := by
+  unfold richThA
+  rw [if_neg (fun h => by have := congrArg UScalar.val h; rw [vRR, vTV] at this; omega),
+    if_neg (fun h => by
+      rcases h with h | h <;> (have := congrArg UScalar.val h; first | rw [vRR, vVR] at this | rw [vRR, vVB] at this) <;>
+        omega)]
+  exact w1vTh_old hL hK P (w1ThA_rr (kb := kb) (ib := ib) (nc := nc))
+
+set_option maxHeartbeats 2000000 in
+theorem capOf_isNull {nc i : Nat} (h : absCapA (capOf nc i) = .nullCap) : capOf nc i = .Null := by
+  unfold capOf slotC at h ⊢
+  unfold fixC tailC at h ⊢
+  split_ifs at h ⊢ <;> first | rfl | (simp [absCapA, frC] at h)
+
+theorem rcapOf_isNull {nc j : Nat} (h : absCapA (rcapOf nc j) = .nullCap) : rcapOf nc j = .Null := by
+  unfold rcapOf at h ⊢
+  split_ifs at h ⊢
+  · exfalso; unfold newC at h; split_ifs at h <;> simp [absCapA] at h
+  · exfalso; simp [vcC, absCapA] at h
+  · exfalso; simp [devC, absCapA] at h
+  · exact capOf_isNull h
+
+theorem richCs_wf (nc : Nat) : Fl4SpecA64.wellFormedCnodeN 13 (richCsA nc) := by
+  unfold Fl4SpecA64.wellFormedCnodeN Fl4SpecA64.dom richCsA
+  ext x; by_cases h : x.length = 13 <;> simp [h]
+
+theorem rich_origLive (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) :
+    ∀ sl, (richSUA kb ib nc now mt sl').isOriginalCap sl = true → AbsSlotA (richThA kb ib nc) sl := by
+  intro sl h
+  change richOrigA nc sl = true at h
+  unfold richOrigA at h
+  by_cases hx : sl.1 = specPtr (bwv RRb) ∧ sl.2.length = 13
+  · refine ⟨bwv RRb, hx.1, Or.inl ?_⟩
+    rw [hx.2]
+    exact richTh_rr hL hK P
+  · rw [if_neg hx] at h; cases h
+
+theorem rich_nullOrig :
+    ∀ sl, specCapAtA (richSUA kb ib nc now mt sl' uw) sl = some .nullCap →
+      (richSUA kb ib nc now mt sl' uw).isOriginalCap sl = false := by
+  rintro ⟨q, idx⟩ h
+  change richOrigA nc (q, idx) = false
+  unfold richOrigA
+  by_cases hx : q = specPtr (bwv RRb) ∧ idx.length = 13
+  · rw [if_pos hx]
+    obtain ⟨hq, hl⟩ := hx
+    subst hq
+    unfold specCapAtA at h
+    have hk : (richSUA kb ib nc now mt sl' uw).kheap (specPtr (bwv RRb)) = some (.cnode 13 (richCsA nc)) := richK_rr
+    simp only at h
+    rw [hk] at h
+    simp only [richCs_wf nc, if_true] at h
+    unfold richCsA at h
+    rw [if_pos hl] at h
+    have := rcapOf_isNull (Option.some.inj h)
+    simp [this]
+  · rw [if_neg hx]
+
+theorem rich_idleAnchor (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
+    IdleAnchorOffA (st := bst) (richOS kb ib nc) SR := by
+  intro u hu q b fi d h
+  rcases rcap_cases P hu with ⟨hw, e⟩ | ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | e | e
+  · exact hW.idleAnchor u hw q b fi d (e.symm.trans h)
+  · rw [e] at h; interval_cases k <;> simp [newC] at h
+  · rw [e] at h; interval_cases k <;> simp [vcC] at h
+  · rw [e] at h
+    simp only [devC, capability.Cap.Untyped.injEq] at h
+    obtain ⟨rfl, rfl, rfl, -⟩ := h
+    have e12 : (12#u64 : U64).val = 12 := rfl
+    left; rw [fl4Ptr_idleSc, vDV]; norm_num
   · rw [e] at h; cases h
 
 end g2
