@@ -806,3 +806,20 @@ Resolved in generation 5 (Architect's rulings of generation 4):
   `State` unchanged except the VMID cache (`armAsidMap`, `armVmidTable`,
   `armNextVmid`) inside `archState`, and leaves
   `machineState.underlyingMemory` unchanged.
+
+### Machine-checked `l4v` equivalence (`Fl4SpecEquivA64`)
+
+The standalone machine-checked equivalence suite in
+`proofs/Fl4SpecEquivA64/` (`proofs/Fl4SpecEquivA64/REPORT.md`) proves
+single-step equivalence (conditional on `CallKernelSafe`) between
+`Fl4SpecA64` and upstream Isabelle `l4v` AArch64 MCS `ASpec`
+(`seL4/l4v@f44de69e`) modulo the six documented `PORTING.md` deltas
+above plus one `init_kheap` high-IRQ difference:
+
+- **`init_kheap` high IRQ CNodes (`Init.lean`)**: because `irqBits` is
+  widened from upstream `l4v`'s `9` (`BitVec 9`, 512 IRQs) to `13`
+  (`BitVec 13`, 8,192 IRQs), `Fl4SpecA64.initKheap` populates `8,192`
+  empty IRQ-node CNodes (`0..8191`) where upstream `l4v` `Init_A.init_kheap`
+  populates `512` (`0..511`), introducing `7,680` extra empty CNodes at
+  `512 ≤ irq < 8192` (machine-checked as `L4vRefA64.Equiv.Init.initKheap_delta_high_irqs`;
+  see `proofs/Fl4SpecEquivA64/REPORT.md` §4 for the full divergence inventory).

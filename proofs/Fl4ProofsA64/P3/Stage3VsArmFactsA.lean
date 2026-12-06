@@ -3,8 +3,8 @@ P3 (aarch64, A64-P3 Stage 3, Plan B): **the VSpace arms' decode-site facts from 
 
 * `JSyscallA.unmPtA`: `UnmPtA` of an unmapped page-table cap at an `OS` slot, except `nt` (`ptr ∉ Z.S1`).
 * `JSyscallA.ptOffRootsA`: such a table is no Stage-2 root page and no high window (`hY`; `hS2` up to `ptr ∉ Z.T2`).
-* `JSyscallA.frPlA`: `FrPlA` of a frame cap at an `OS` slot; for a device frame the kernel-window bound is asked
-  (`hdev`): no record field bounds a device frame's address.
+* `JSyscallA.frPlA`: `FrPlA` of a frame cap at an `OS` slot; for a device frame the kernel-window bound is
+  `DevWinCapA` (Stage 6 `bk`: formerly the premise `hdev`).
 * `JSyscallA.ptMappedA`: a mapped table cap's table is in `Z.S1` at depth ≥ 1, unless it is a Stage-2 table.
 
 Named premises: [J] `JSyscallA`. New module.
@@ -122,8 +122,7 @@ theorem JSyscallA.unmPtA {u ptr asid va : U64} (hu : u ∈ OS) (hcap : capA st s
 /-- **`FrPlA` of a frame cap at an `OS` slot** (module docstring). -/
 theorem JSyscallA.frPlA {u fp rt asid va : U64} {sz : capability.FrameSize} {dev mp ept : Bool} (hu : u ∈ OS)
     (hcap : capA st s u = .Frame fp sz rt dev mp ept asid va) (hwf : CapWfA (capA st s u))
-    -- [J] a device frame lies in the kernel window (no record field says so)
-    (hdev : dev = true → (core.num.U64.wrapping_sub fp layout.PPTR_BASE).val < 2 ^ 44) :
+    :
     FrPlA sz fp mp asid := by
   obtain ⟨Pt, Ub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, KLv, W⟩ := J7A.unp J.j7
   have hmz : mp = true ↔ asid ≠ 0#u64 := by
@@ -154,7 +153,13 @@ theorem JSyscallA.frPlA {u fp rt asid va : U64} {sz : capability.FrameSize} {dev
       rcases hv with h | h | h <;> rw [h] at w2' <;> omega
   | true =>
     have hal : fp.val % 2 ^ b.val = 0 := W.df u hu fp sz rt mp ept asid va hcap b hb
-    refine ⟨?_, hdev rfl, hmz⟩
+    -- a device frame lies in the kernel window: `DevWinCapA` (Stage 6 `bk`; was the premise `hdev`)
+    have hpa : (core.num.U64.wrapping_sub fp layout.PPTR_BASE).val < 2 ^ 44 := by
+      obtain ⟨d1, d2⟩ := (J.devWin u hu).2 fp sz rt mp ept asid va hcap b hb
+      rw [wsub_baseA d1]
+      have : 0 < 2 ^ b.val := by positivity
+      omega
+    refine ⟨?_, hpa, hmz⟩
     have e := Fl4ProofsA64.P0.Consts.layout.PPTR_BASE.val_eq
     rw [← hbv] at hv ⊢
     rcases hv with h | h | h <;> rw [h] at hal ⊢ <;>
