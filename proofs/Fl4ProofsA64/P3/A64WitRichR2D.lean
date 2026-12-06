@@ -366,7 +366,7 @@ theorem rich_place (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) :
          omega⟩
 
 /-- An active ASID root of `richS` is the old native root (ASID 1), the Stage-2 root (2) or the window (3). -/
-theorem rich_entry (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) {a raw : U64}
+theorem rich_entryR2 (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) {a raw : U64}
     (h : ActiveAsidRoot bst Set.univ SR a raw) :
     (a = 1#u64 ∧ raw = bwv VSb) ∨ (a = 2#u64 ∧ raw = bwv (S2n + 1)) ∨ (a = 3#u64 ∧ raw = bwv (HWn + 2)) := by
   obtain ⟨i, o, hi, ho, h8, ha, pool, hp, ht, hw, hne⟩ := h
@@ -418,13 +418,13 @@ theorem rich_path (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) {tag a t n : U64} {
     RichPath tag a shift vaBase t := by
   induction path with
   | native entry tg =>
-    rcases rich_entry (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P entry with
+    rcases rich_entryR2 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P entry with
       ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
     · exact Or.inl ⟨rfl, rfl, Or.inl ⟨rfl, rfl, rfl⟩⟩
     · rw [rich_untag_s2.2] at tg; exact absurd tg (by decide)
     · rw [rich_untag_hw.2] at tg; exact absurd tg (by decide)
   | high entry tg _ =>
-    rcases rich_entry (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P entry with
+    rcases rich_entryR2 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P entry with
       ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
     · exact absurd tg (by decide : (bwv VSb &&& 3#u64) ≠ 2#u64)
     · rw [rich_untag_s2.2] at tg; exact absurd tg (by decide)
@@ -433,7 +433,7 @@ theorem rich_path (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) {tag a t n : U64} {
       rw [rich_untag_hw.1, rich_hw_word hnc]
       unfold vspace.ADDR_MASK layout.PPTR_BASE; rfl
   | stage2 entry tg =>
-    rcases rich_entry (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P entry with
+    rcases rich_entryR2 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hnc P entry with
       ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
     · exact absurd tg (by decide : (bwv VSb &&& 3#u64) ≠ 1#u64)
     · have top : s1aTopShift 1#u64 n = 30 := by unfold s1aTopShift; simp [hn]

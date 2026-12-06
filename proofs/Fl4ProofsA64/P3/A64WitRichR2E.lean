@@ -28,5 +28,3 @@ end r2e
 end
 
 end Fl4ProofsA64.P3.Wit
-
-#print axioms Fl4ProofsA64.P3.Wit.rich_J7R2A
