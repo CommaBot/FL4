@@ -466,6 +466,12 @@ hands the EISR bits in (l4v reads GIC EISR0/1 and MISR), FL4 rewrites no list re
 `eisr = 0` (scope [S]: `eisr ≠ 0` at the decode site, `FaultOKA`). `fl4VppiEvent irq` tests "the current thread is bound to a VCPU"
 where l4v tests `armCurrentVcpu = some (_, true)`, and has no `runnable` re-check (FL4 guards by `schedulable` and queue absence).
 
+The two interrupt variants run under `fl4AcceptedIrqBody` and are proved against FL4 in `P3/Stage3KEntryVgicA` / `Stage3KEntryVppiA`.
+FL4's guard is `bound ≠ 0 ∧ is_schedulable ∧ in_queues = 0`; `in_queues` is the whole `inq` word, the spec's guard only the ready-queue
+membership, so the proof takes the scope [S] `InqBitsA` (the word has only the two queue bits). After an exhausted budget charge the
+current thread is requeued or postponed and the guard fails on both sides (`P3/Stage3ChargeGuardA`); the timeout-fault-IPC branch of the
+charge is the entry tops' `hSend` family.
+
 `Fl4SpecA64/Ext/` holds FL4's differences, modelled on FL4's AArch64 Rust
 (`crates/fl4-core/src/arch/aarch64`, `crates/fl4-core/src/*.rs`) as the x86
 port's `Fl4Spec/Ext/*` models the x86 ones. The port depends only on

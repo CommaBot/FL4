@@ -1934,6 +1934,9 @@ import Fl4ProofsA64.P3.Stage3SiteA
 import Fl4ProofsA64.P3.Stage3ScopeArmsA
 import Fl4ProofsA64.P3.Stage3KEntryFaultFinA
 import Fl4ProofsA64.P3.Stage3KEntryVcpuFaultA
+import Fl4ProofsA64.P3.Stage3KEntryVgicA
+import Fl4ProofsA64.P3.Stage3KEntryVppiA
+import Fl4ProofsA64.P3.Stage3ChargeGuardA
 import Fl4ProofsA64.P3.Stage3SysFaultIpA
 import Fl4ProofsA64.P3.Stage3SysFrontA
 import Fl4ProofsA64.P3.Stage3SysTopA
@@ -2415,6 +2418,7 @@ import Fl4ProofsA64.P3.Stage3KEntryVmFinishA
 import Fl4ProofsA64.P3.Stage3KEntryFinishVmA
 import Fl4ProofsA64.P3.Stage3KEntryTopVmA
 import Fl4ProofsA64.P3.Stage3KEntryTopsVmA
+import Fl4ProofsA64.P3.Stage3KEntryFinishReadyA
 import Fl4ProofsA64.P3.Stage3SignalVmA
 import Fl4ProofsA64.P3.Stage3TcbDebugLabelsA
 import Fl4ProofsA64.P3.Stage3TcbTimerRecA
@@ -2453,6 +2457,11 @@ import Fl4ProofsA64.P3.A64Wit3ClockA
 import Fl4ProofsA64.P3.A64Wit3ExitA
 import Fl4ProofsA64.P3.A64Wit3RunA
 import Fl4ProofsA64.P3.A64Wit3TopA
+import Fl4ProofsA64.P3.A64WitVmShapeA
+import Fl4ProofsA64.P3.A64WitVmWorldA
+import Fl4ProofsA64.P3.A64WitVmWorldBA
+import Fl4ProofsA64.P3.A64WitVmBHypsA
+import Fl4ProofsA64.P3.A64WitVmHypsA
 import Fl4ProofsA64.P3.A64WitRcA
 import Fl4ProofsA64.P3.A64WitRcCombA
 import Fl4ProofsA64.P3.Stage3DomIpiA
