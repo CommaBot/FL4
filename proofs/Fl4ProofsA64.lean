@@ -2506,6 +2506,7 @@ import Fl4ProofsA64.P3.A64WitRichJaA
 import Fl4ProofsA64.P3.A64WitRichClashChk
 import Fl4ProofsA64.P3.A64WitRichG3cA
 import Fl4ProofsA64.P3.A64WitRichG3dA
+import Fl4ProofsA64.P3.A64WitRichG3eA
 import Fl4ProofsA64.P3.A64WitVsPremA
 import Fl4ProofsA64.P3.A64WitVsArmsA
 import Fl4ProofsA64.P3.A64WitSubA
