@@ -106,7 +106,6 @@ instance (r : ObjRef) (ts : ThreadState) [NotRvm ts] : PI NeR (setThreadState (Z
 instance (t : ObjRef) : PI NeR (archActivateIdleThread (Z := Unit) t) :=
   ⟨by unfold archActivateIdleThread; pi⟩
 instance (t : ObjRef) : PI NeR (fl4ActivateState (Z := Unit) t) := ⟨by unfold fl4ActivateState; pi⟩
-instance : PI NeR (fl4ActivateThread (Z := Unit)) := ⟨by unfold fl4ActivateThread; pi⟩
 instance {α : Type} [Nonempty α] (C : α → KernelObject) (ptr : ObjRef) :
     PI NeR (getSimpleKo (Z := Unit) C ptr) := ⟨by unfold getSimpleKo; pi⟩
 instance {α : Type} [Nonempty α] (C : α → KernelObject) (f : α → Option ObjRef) (ptr : ObjRef) :
