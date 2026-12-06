@@ -401,8 +401,49 @@ theorem rich_vppiCore (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr
         intro h; rw [h] at hy; rw [hv] at hy; cases hy) rfl
     exact this
 
--- Integration note: at the `int` base `VgicScopeA` is `fun _ _ _ _ pe bs _ _ => Or.inl (rich_vgicCore ..)`
--- (no `InqBitsA` conjunct; deleted in `c104e400a`); the wrapper is added there, not here.
+/-! ## The scopes and the entry hypotheses (modulo `hFin`) -/
+
+theorem rich_vgicScope (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
+    (a : WA) (ha : WClock a (σ2).machineState) :
+    VgicScopeA bst AR1 (fun _ _ => True) ZW HK OSr w1U ACr w1Pp richTbS richLvS IA IE ∅ ∅ ∅
+      w1BfA (fun _ => []) κr ipa Mr S2 a σ2 1#u64 :=
+  fun _ _ _ _ pe bs _ _ => Or.inl (rich_vgicCore (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha pe bs)
+
+theorem rich_vppiScope (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
+    (a : WA) (ha : WClock a (σ2).machineState) (irq : U64) :
+    VppiScopeA bst AR1 (fun _ _ => True) ZW HK OSr w1U ACr w1Pp richTbS richLvS IA IE ∅ ∅ ∅
+      w1BfA (fun _ => []) κr ipa Mr S2 a σ2 irq := by
+  intro b s' a' τ pe bs
+  obtain ⟨_, e, _⟩ := rich_prefix (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha pe bs
+  subst e
+  have core := rich_vppiCore (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha pe bs irq _ rfl
+  refine ⟨fun _ v0 hv => ?_, fun _ _ _ _ _ => Or.inl core.1⟩
+  dsimp only
+  rw [rich_vc_val] at hv ⊢
+  exact fun _ _ _ _ => Or.inl (core.2 v0 hv _)
+
+section hyps
+variable (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
+  (a : WA) (ha : WClock a (σ2).machineState) (hCs : ∀ c ∈ ZW.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes)
+  {tm : WA → Nat → DeadlineViewA} {view : Fl4SpecA64.State Unit → Fl4TimerView}
+
+/-- **`VcpuFaultEntryHyps` at `w1r` modulo `hFin`** (the one [J] binder left, `hFin`, is the next argument). -/
+def rich_vcpuHyps :=
+  VcpuFaultEntryHyps.ofJ (tm := tm) (view := view) O hCs (rich_entryIn (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha)
+    (rich_hCharge (c0 := c0) (r := r) (mt := mt) (uw := uw) O hsl a) (rich_vcpuScope (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha)
+
+/-- **`VgicEntryHyps` at `w1r` modulo `hFin`.** -/
+def rich_vgicHyps :=
+  VgicEntryHyps.ofJ (tm := tm) (view := view) O hCs (rich_entryIn (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha)
+    (rich_hChargeG (c0 := c0) (r := r) (mt := mt) (uw := uw) O hsl a) (rich_vgicScope (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha)
+
+/-- **`VppiBoundEntryHyps` at `w1r` modulo `hFin`.** -/
+def rich_vppiHyps :=
+  VppiBoundEntryHyps.ofJ (tm := tm) (view := view) O hCs (rich_entryIn (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha)
+    (rich_hChargeG (c0 := c0) (r := r) (mt := mt) (uw := uw) O hsl a)
+    (rich_vppiScope (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha 27#u64)
+
+end hyps
 
 end
 
