@@ -256,7 +256,8 @@ set_option maxHeartbeats 8000000 in
 theorem JSyscallA.asidMakePool_runA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64}
     {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {s : S} {a : A} {σ : State Unit} {m : McState}
-    {Clock : A → Fl4SpecA64.MachineState → Prop} (hPl : ArchPlat ar)
+    {Clock : A → Fl4SpecA64.MachineState → Prop} (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (hfm : A64FrameMasks st s)
     {info : msginfo.MessageInfo} {buf slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {mi : MessageInfo}
     {sl : CslotPtr} {c : Fl4SpecA64.Cap} {excaps : List (Fl4SpecA64.Cap × CslotPtr)} {buffer : Option ObjRef}
     {argsU : List U64}
@@ -360,7 +361,8 @@ theorem JSyscallA.asidMakePool_runA {AR : A → HwRootA → Prop} {Z : XSetsA} {
       have hc : c = .archObjectCap .asidControlCap := Q.F.absA hcteC (fun _ _ _ e => by cases e)
       have h2 : 2 ≤ argsU.length := by
         have := Q.F.len
-        have : (2#u64 : U64).val ≤ (msgLenA info buf).val := by scalar_tac
+        have : (2#u64 : U64).val ≤ (msgLenA info buf).val := by
+          first | exact hlen2 | scalar_tac
         have : (2#u64 : U64).val = 2 := rfl
         omega
       obtain ⟨u0, u1, urest, hargs⟩ : ∃ u0 u1 urest, argsU = u0 :: u1 :: urest := by
@@ -378,7 +380,7 @@ theorem JSyscallA.asidMakePool_runA {AR : A → HwRootA → Prop} {Z : XSetsA} {
       rw [e]
       exact (makePool_decOkA (cte := sl) (arest := urest) (a0 := u0) (a1 := u1) (e0 := y0) (e1 := y1)
         (erest := rest) he0 hhasC he_l' hee hiFree hbaseSpec).1
-    refine JSyscallA.asidMakePool_scopeA J Q hlab hnN h1 hCs hn hcteC y0.2 dest frame fi i base hAp hAd hdc hCp hCd hdr
+    refine JSyscallA.asidMakePool_scopeA hA hM hPl hfm J Q hlab hnN h1 hCs hn hcteC y0.2 dest frame fi i base hAp hAd hdc hCp hCd hdr
       block call cd fp hx0 hx1 hlen2 a0 a1 ha0 ha1 hpa hcp hnc' hiOk hi hfree hbaseOk hbase hlt hcd hpin
 
 end
@@ -450,7 +452,7 @@ theorem JSyscallA.asidMakePoolBodyA [PlainStore st]
         rw [hcap, decodeCtl_programA, hlab, hx] at h
         exact asidControl_npA (st := st) ar s a _ _ _ _ _ _ x _ h
       · rw [hr] at hdec
-        exact J.asidMakePool_runA (Clock := Clock) hPl Q hlab hnN h1 hCs hn hcap hdec)
+        exact J.asidMakePool_runA (Clock := Clock) hA hM hPl hfm Q hlab hnN h1 hCs hn hcap hdec)
 
 end
 
