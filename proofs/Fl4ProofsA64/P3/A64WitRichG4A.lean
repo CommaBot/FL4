@@ -611,7 +611,8 @@ theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb :
         | .Frame _ _ _ _ _ ept _ _ => ept = false
         | _ => True
       rw [h0, h8]
-      have : Fl4ProofsA64.P1.CapRt.decodeF (0#u64).bv (0#u64).bv = .Null := decodeF_null
+      have : Fl4ProofsA64.P1.CapRt.decodeF (0#u64).bv (0#u64).bv = .Null :=
+        Fl4ProofsA64.P1.CapRt.rt_Null (by unfold Fl4ProofsA64.P1.CapRt.EncWf; trivial)
       rw [this]; trivial
   case bufCover =>
     have hP := J1.iplaced.n.tcb
