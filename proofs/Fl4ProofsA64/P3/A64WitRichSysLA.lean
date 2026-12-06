@@ -305,7 +305,7 @@ theorem rkPR_key {nc i : Nat} (hi : IsRkR nc i) :
   · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨a3, by unfold rkPR; rw [if_neg a1, if_neg a2, if_pos a3]⟩)))
   by_cases a4 : i = 62 + nc
   · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨a4, by unfold rkPR; rw [if_neg a1, if_neg a2, if_neg a3, if_pos a4]⟩)))
-  have ho : IsRk nc i := by unfold IsRkR at hi; unfold IsRk; omega
+  have ho : IsRk nc i := by unfold IsRkR IsRk at hi; unfold IsRk; omega
   exact Or.inl ⟨ho, rkPR_old ho⟩
 
 theorem rkPR_inj {nc i j : Nat} (hi : IsRkR nc i) (hj : IsRkR nc j) (e : rkPR nc i = rkPR nc j) : i = j := by
@@ -374,7 +374,7 @@ theorem rcapOf_ptr {nc i : Nat} (h : IsRkR nc i) : ptrA (rcapOf nc i) = bwv (rkP
     unfold rcapOf rkPR
     rw [if_neg (by omega), if_neg (by omega), if_pos rfl, if_neg a1, if_neg (by omega), if_neg (by omega), if_pos rfl]
     exact ptrA_of rfl
-  have ho : IsRk nc i := by unfold IsRkR at h; unfold IsRk; omega
+  have ho : IsRk nc i := by unfold IsRkR IsRk at h; unfold IsRk; omega
   rw [rkPR_old ho, rcapOf_lt (by unfold IsRk at ho; omega)]
   exact capOf_rkP ho
 
