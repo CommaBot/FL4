@@ -106,7 +106,7 @@ theorem rich_osOK (P : BootLay1 kb ib nc) : OSOK (HR).tcbs (HR).omega (HR).frame
     · obtain ⟨i, hi, ex, hv⟩ := tv hx
       refine ⟨show x.val % 8 = 0 by omega, fun o ho h8 => Or.inl ⟨bwv TVn, ?_, ?_⟩⟩
       · exact richH_new (by simp [newH, vTV])
-      · have hK : (⟨BitVec.ofNat 64 (i.val * 32 + o.val)⟩ : U64).val = i.val * 32 + o.val := wv (by omega)
+      · have hK : (⟨BitVec.ofNat 64 (i.val * 32 + o.val)⟩ : U64).val = i.val * 32 + o.val := bwv_val (by omega)
         refine ⟨⟨BitVec.ofNat 64 (i.val * 32 + o.val)⟩, by rw [hK]; omega, ?_⟩
         apply UScalar.eq_of_val_eq
         have e1 : (wa x o).val = x.val + o.val := wadd_val (by omega)
@@ -246,7 +246,7 @@ theorem rich_reach (P : BootLay1 kb ib nc) {p : U64}
     have hne : bL.mem SR (wa q o) ≠ 0#u64 := fun e => by rw [e] at htag; exact absurd htag (by decide)
     rcases pool_cases h128 hq.1 ho hne with ⟨-, e⟩ | ⟨-, e⟩ | e
     · rw [e, s2tag] at htag; exact absurd htag (by decide)
-    · rw [e, hwun]; exact Or.inr (Or.inl (wv (by norm_num)))
+    · rw [e, hwun]; exact Or.inr (Or.inl (bwv_val (by norm_num)))
     · rw [e] at hne htag ⊢
       exact Or.inl ((V1.pool q hq.1 o ho h8 hne).2 htag).1
   | @step q o hr hl ho h8 htag ih =>
@@ -266,7 +266,7 @@ theorem rich_reach (P : BootLay1 kb ib nc) {p : U64}
         · rw [if_pos e, if_neg (by omega), if_pos (by omega)]
         · rw [if_neg e, if_neg (by omega), if_neg (by omega)]
       by_cases e : o.val = 4088
-      · rw [hz, if_pos e, h1tab]; exact Or.inr (Or.inr (wv (by norm_num)))
+      · rw [hz, if_pos e, h1tab]; exact Or.inr (Or.inr (bwv_val (by norm_num)))
       · rw [hz, if_neg e] at htag; exact absurd htag (by decide)
     · have hv : (wa q o).val = q.val + o.val := wadd_val (by omega)
       have := rM_nb h128 (b := wa q o) (by omega) (by omega)
@@ -294,10 +294,10 @@ theorem rich_vsTy (P : BootLay1 kb ib nc) :
         exact ⟨w1Tb_rich a, by rw [richLv_w1 a]; exact b⟩
     · rcases pool_cases h128 hq.1 ho hne with ⟨-, e⟩ | ⟨-, e⟩ | e
       · rw [e, s2tag] at htag; exact absurd htag (by decide)
-      · rw [e, hwun]; refine ⟨Or.inr (Or.inl (wv (by norm_num))), ?_⟩
-        unfold richLv; rw [if_neg (by rw [wv (by norm_num)]; omega)]
-        unfold w1Lv; rw [if_neg (by rw [wv (by norm_num)]; omega), if_neg (by rw [wv (by norm_num)]; omega),
-          if_neg (by rw [wv (by norm_num)]; omega)]
+      · rw [e, hwun]; refine ⟨Or.inr (Or.inl (bwv_val (by norm_num))), ?_⟩
+        unfold richLv; rw [if_neg (by rw [bwv_val (by norm_num)]; omega)]
+        unfold w1Lv; rw [if_neg (by rw [bwv_val (by norm_num)]; omega), if_neg (by rw [bwv_val (by norm_num)]; omega),
+          if_neg (by rw [bwv_val (by norm_num)]; omega)]
       · rw [e] at hne htag ⊢
         obtain ⟨a, b⟩ := (V1.pool q hq.1 o ho h8 hne).2 htag
         exact ⟨w1Tb_rich a, by rw [richLv_w1 a]; exact b⟩
@@ -314,8 +314,8 @@ theorem rich_vsTy (P : BootLay1 kb ib nc) :
       have := rM_nb h128 (b := wa q o) (by omega) (by omega)
       by_cases e : o.val = 4088
       · rw [this, if_neg (by omega), if_pos (by omega), h1tab]
-        refine ⟨Or.inr (Or.inr (wv (by norm_num))), ?_⟩
-        unfold richLv; rw [if_pos (wv (by norm_num)), if_neg (by omega)]
+        refine ⟨Or.inr (Or.inr (bwv_val (by norm_num))), ?_⟩
+        unfold richLv; rw [if_pos (bwv_val (by norm_num)), if_neg (by omega)]
         unfold w1Lv; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
       · rw [this, if_neg (by omega), if_neg (by omega)] at htag; exact absurd htag (by decide)
     · have hv : (wa q o).val = q.val + o.val := wadd_val (by omega)
