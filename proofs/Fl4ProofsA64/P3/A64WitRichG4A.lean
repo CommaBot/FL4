@@ -333,8 +333,8 @@ theorem tv_zero {K : U64} (hK : K.val < 4096) (h1 : K.val ≠ 3328) (h2 : K.val 
   rw [tvMemW hK]; unfold tvW
   rw [if_neg h1, if_neg h2, if_neg (by omega)]
 
-theorem tv_regs (i : U64) (hi : i.val < 37) : mR (regA (bwv TVn) i) = 0#u64 := by
-  rw [tvMem (o := 256 + 8 * i.val) (by omega) (by rw [regA_val tvAddr hi, vTV]; omega)]
+theorem tv_regs (i : U64) (hi : i.val < 37) : mR (Endp.regA (bwv TVn) i) = 0#u64 := by
+  rw [tvMem (o := 256 + 8 * i.val) (by omega) (by rw [Endp.regA_val tvAddr hi, vTV]; omega)]
   unfold tvW
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
 
@@ -347,7 +347,7 @@ theorem tv_TcbRelE : TcbRelE ∅ mR (bwv TVn) tcbVmA := by
     (by decide) (by decide)
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hst]; rfl
-  · intro e h; simp [tcbVmA, epBlocked] at h
+  · intro e h; simp [tcbVmA, Endp.epBlocked] at h
   · intro e d h; simp [tcbVmA] at h
   · intro e r d h; simp [tcbVmA] at h
   · intro r h; simp [tcbVmA] at h
@@ -360,7 +360,7 @@ theorem tv_TcbRelE : TcbRelE ∅ mR (bwv TVn) tcbVmA := by
   · have : mR (tBoundA (bwv TVn)) = 0#u64 := tv_zero (K := 3368#u64) (by decide) (by decide) (by decide)
       (by decide) (by decide)
     rw [this]; simp [tcbVmA, Fl4SpecA64.defaultTcb, optRef]
-  · sorry
+  · simp [FaultRel, FaultRel', tcbVmA, Fl4SpecA64.defaultTcb, hfault]
 
 end tvfacts
 
