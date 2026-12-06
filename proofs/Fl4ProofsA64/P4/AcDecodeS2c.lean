@@ -187,6 +187,99 @@ theorem decodeBindNotification_owned {σ : State Z} {cap : Cap} {ex : List (Cap 
          exact ⟨rfl, t, ptr, rfl, hcap.threadCap hp, hxo.ntfn_receive hp hr, hxo.ntfn_reset hp,
            hxo.ntfn_timerBound hp hr⟩)
 
+/-! ### register transfer and domain decoders
+
+For `readRegisters`/`writeRegisters`/`copyRegisters` the invoked cap is a thread cap by the routing of
+`fl4DecodeTcbInvocation` (the `undefined` arm is never taken); ownership of `t` is `HeldOwned.threadCap` of the invoked
+cap. The decoders are read-only. -/
+
+/-- Close a goal whose hypothesis `h` is an ok outcome of a throwing step (possibly followed by a continuation). -/
+macro "thr " h:ident : tactic =>
+  `(tactic| first
+    | (have hh := throwE_mem $h; simp at hh; done)
+    | (obtain ⟨_, _, hh', _⟩ := bindE_ok $h; have hh := throwE_mem hh'; simp at hh; done))
+
+theorem decodeReadRegisters_ok {σ : State Z} {data : List Data} {t : ObjRef} {inv : TcbInvocation} {s' : State Z}
+    (h : (Except.ok inv, s') ∈ ((decodeReadRegisters data (.threadCap t) : SEMonad Z TcbInvocation) σ).1) :
+    s' = σ ∧ ∃ f n e, inv = .readRegisters t f n e := by
+  unfold decodeReadRegisters rangeCheck at h
+  rcases data with _ | ⟨fl, _ | ⟨n, rest⟩⟩
+  · thr h
+  · thr h
+  obtain ⟨-, h1⟩ := bindE_unless h
+  obtain ⟨p, s2, h2, h3⟩ := bindE_ok h1
+  have e2 := returnOkE_mem h2
+  simp only [Prod.mk.injEq, Except.ok.injEq] at e2
+  obtain ⟨rfl, rfl⟩ := e2
+  obtain ⟨a, s3, h4, h5⟩ := bindE_ok h3
+  obtain ⟨rfl, -⟩ := liftRO_ok h4
+  obtain ⟨-, h6⟩ := bindE_when h5
+  have e6 := returnOkE_mem h6
+  simp only [Prod.mk.injEq, Except.ok.injEq] at e6
+  obtain ⟨rfl, rfl⟩ := e6
+  exact ⟨rfl, _, _, _, rfl⟩
+
+theorem decodeWriteRegisters_ok {σ : State Z} {data : List Data} {t : ObjRef} {inv : TcbInvocation} {s' : State Z}
+    (h : (Except.ok inv, s') ∈ ((decodeWriteRegisters data (.threadCap t) : SEMonad Z TcbInvocation) σ).1) :
+    s' = σ ∧ ∃ f vs e, inv = .writeRegisters t f vs e := by
+  unfold decodeWriteRegisters at h
+  rcases data with _ | ⟨fl, _ | ⟨n, rest⟩⟩
+  · thr h
+  · thr h
+  obtain ⟨-, h1⟩ := bindE_when h
+  obtain ⟨p, s2, h2, h3⟩ := bindE_ok h1
+  have e2 := returnOkE_mem h2
+  simp only [Prod.mk.injEq, Except.ok.injEq] at e2
+  obtain ⟨rfl, rfl⟩ := e2
+  obtain ⟨a, s3, h4, h5⟩ := bindE_ok h3
+  obtain ⟨rfl, -⟩ := liftRO_ok h4
+  obtain ⟨-, h6⟩ := bindE_when h5
+  have e6 := returnOkE_mem h6
+  simp only [Prod.mk.injEq, Except.ok.injEq] at e6
+  obtain ⟨rfl, rfl⟩ := e6
+  exact ⟨rfl, _, _, _, rfl⟩
+
+theorem decodeCopyRegisters_ok {σ : State Z} {data : List Data} {t : ObjRef} {ex : List Cap} {inv : TcbInvocation}
+    {s' : State Z}
+    (h : (Except.ok inv, s') ∈ ((decodeCopyRegisters data (.threadCap t) ex : SEMonad Z TcbInvocation) σ).1) :
+    s' = σ ∧ ∃ src a b c d e, inv = .copyRegisters t src a b c d e ∧ Cap.threadCap src ∈ ex := by
+  unfold decodeCopyRegisters at h
+  rcases data with _ | ⟨fl, rest⟩
+  · thr h
+  obtain ⟨a1, s1, h1, h2⟩ := bindE_ok h
+  have e1 := returnOkE_mem h1
+  simp only [Prod.mk.injEq, Except.ok.injEq] at e1
+  obtain ⟨rfl, rfl⟩ := e1
+  obtain ⟨a2, s2, h3, h4⟩ := bindE_ok h2
+  have e3 := returnOkE_mem h3
+  simp only [Prod.mk.injEq, Except.ok.injEq] at e3
+  obtain ⟨rfl, rfl⟩ := e3
+  obtain ⟨a3, s3, h5, h6⟩ := bindE_ok h4
+  have e5 := returnOkE_mem h5
+  simp only [Prod.mk.injEq, Except.ok.injEq] at e5
+  obtain ⟨rfl, rfl⟩ := e5
+  obtain ⟨a4, s4, h7, h8⟩ := bindE_ok h6
+  have e7 := returnOkE_mem h7
+  simp only [Prod.mk.injEq, Except.ok.injEq] at e7
+  obtain ⟨rfl, rfl⟩ := e7
+  obtain ⟨hne, h9⟩ := bindE_when h8
+  rcases ex with _ | ⟨c, cs⟩
+  · exact absurd rfl hne
+  cases c <;> try (thr h9)
+  rename_i src
+  obtain ⟨a5, s5, h10, h11⟩ := bindE_ok h9
+  have e10 := returnOkE_mem h10
+  simp only [Prod.mk.injEq, Except.ok.injEq] at e10
+  obtain ⟨rfl, rfl⟩ := e10
+  obtain ⟨a6, s6, h12, h13⟩ := bindE_ok h11
+  have e12 := returnOkE_mem h12
+  simp only [Prod.mk.injEq, Except.ok.injEq] at e12
+  obtain ⟨rfl, rfl⟩ := e12
+  have e13 := returnOkE_mem h13
+  simp only [Prod.mk.injEq, Except.ok.injEq] at e13
+  obtain ⟨rfl, rfl⟩ := e13
+  exact ⟨rfl, _, _, _, _, _, _, rfl, List.mem_cons_self⟩
+
 end
 
 end Fl4ProofsA64.P4
