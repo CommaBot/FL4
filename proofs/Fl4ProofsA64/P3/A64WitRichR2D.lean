@@ -628,7 +628,7 @@ theorem rich_paths (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) (n : U64) (hn : n.
         exact ((by unfold s1aLeafValid; decide : ¬ s1aLeafValid 0#u64 21) valid).elim
 
 /-- **`rich_J7R2A`**: the `S1aR2` part of the rich J7, with E3's lookup and walk facts as hypotheses. -/
-theorem rich_J7R2A {A : Type} (ar : machine.Arch A) (P : BootLay1 kb ib nc) (n : U64) (hn : n.val ≤ 42)
+theorem rich_J7R2A_hyp {A : Type} (ar : machine.Arch A) (P : BootLay1 kb ib nc) (n : U64) (hn : n.val ≤ 42)
     (hlk : VsLk bst (KtH (richH kb ib nc) {bwv KTb}) (richOS kb ib nc) Set.univ richTb richTe {bwv KTb} richLv
       richRe richBits SR)
     (hpf : PtFndAll bst (richOS kb ib nc) Set.univ richLv richRe richBits n SR)
