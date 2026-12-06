@@ -83,7 +83,7 @@ theorem capR_tv {x : U64} {i : Nat} (hnc : nc ≤ 128) (hi : i < 7) (hx : x.val 
   have z : ∀ o, o < 224 → tvW o = 0#u64 := fun o ho => by
     unfold tvW; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
   rw [z _ (by omega), z _ (by omega)]
-  decide
+  rfl
 
 /-- Where the slots of `w1OS` lie (`w1v`'s `osV_loc`). -/
 theorem osR_loc (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ w1OS kb ib nc) :
