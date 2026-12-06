@@ -1280,7 +1280,7 @@ theorem hi_map_pt_jA
         · rw [hluEq] at hW' hwk hvf ⊢
           have hbal : Aligned (peAF t i) := peAF_alignedA (E.j.1.vs.al_mod ht) hi
           refine linkVsuA (p := t) (i := i) (v := ew) E.j.1.vs E.ap.vs hfr J2 hksb2 hfa2 hsubOS E.sys.ent.os
-            hFr2 hPC UP.nt (fun h => hS2 (Or.inl h)) hpal UP.ytb UP.inv (fun i hi => hmem2 i hi) (Or.inl ht) hi
+            hFr2 (hab.isSlot E.j.1.place) hPC UP.nt (fun h => hS2 (Or.inl h)) hpal UP.ytb UP.inv (fun i hi => hmem2 i hi) (Or.inl ht) hi
             ((E.ap.vs _ (.pt t i ht hi)).1) ?_ hvf
             ⟨raw, hactA, Or.inr ⟨htag2, hun ▸ hrootY, by rw [hun]; exact hwk⟩⟩ hW'.1 ?_ ?_ hdTab ?_
           · intro b hb heq
@@ -1303,7 +1303,7 @@ theorem hi_map_pt_jA
         · rw [hluEq] at hW' hwk hvf ⊢
           have hbal : Aligned (peAF (wa y 4096#u64) j) := peAF_alignedA (waWin_modA (J2.1.vs.yal y hy)) hj
           refine linkVsuA (p := wa y 4096#u64) (i := j) (v := ew) E.j.1.vs E.ap.vs hfr J2 hksb2 hfa2 hsubOS
-            E.sys.ent.os hFr2 hPC UP.nt (fun h => hS2 (Or.inl h)) hpal UP.ytb UP.inv (fun i hi => hmem2 i hi)
+            E.sys.ent.os hFr2 (hab.isSlot E.j.1.place) hPC UP.nt (fun h => hS2 (Or.inl h)) hpal UP.ytb UP.inv (fun i hi => hmem2 i hi)
             (Or.inr ⟨y, hy, rfl⟩) hj ((E.ap.vs _ (.high y j hy hj)).1) ?_ hvf
             ⟨raw, hactA, Or.inr ⟨htag2, hun ▸ hrootY, by rw [hun]; exact hwk⟩⟩ hW'.1 ?_ ?_ hdTab ?_
           · intro b hb heq

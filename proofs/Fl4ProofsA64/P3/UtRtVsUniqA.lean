@@ -20,7 +20,7 @@ theorem utGrow_vsUniqA (V : VsRelA Pp Tb Lv X Y mem ksb σ) (E : ExtVsRelA Pp Tb
     (G : UtVsGrowA Pp Tb Tb' X X' Y Y' T2 Lv Lv' mem mem' ksb σ σ')
     (U : VsUniqA th Pp Tb X Y T2 Sh2 mem ksb σ)
     (hc : ∀ y, IsSlotA th' y → ∀ ptr asid va : U64, ∀ mp : Bool, capAtA mem' y = .PageTable ptr mp asid va →
-      (∃ y0, IsSlotA th y0 ∧ capAtA mem y0 = .PageTable ptr mp asid va) ∨ (mp = false ∧ ptr ∉ T2))
+      (∃ y0, IsSlotA th y0 ∧ capAtA mem y0 = .PageTable ptr mp asid va) ∨ (mp = false ∧ ptr ∉ Tb' ∧ ptr ∉ T2))
     (hr : ∀ y, IsSlotA th' y → ∀ r, RootUnmA r (capAtA mem' y) →
       (∃ y0, IsSlotA th y0 ∧ RootUnmA r (capAtA mem y0) ∧ ∀ z, IsSlotA th' z → RootKindA r (capAtA mem' z) →
         z = y ∨ ∃ s, IsSlotA th s ∧ RootKindA r (capAtA mem s) ∧ s ≠ y0) ∨

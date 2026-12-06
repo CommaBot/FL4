@@ -360,7 +360,7 @@ theorem JStage3A.ptMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     ⟨fun _ _ e => (by cases e), fun _ e => (by cases e),
       fun _ _ _ e => by cases e; exact fun h => absurd hwlt (not_lt.2 h.1)⟩
   have main := JStage3A.of_capVsFrameGA (J := J1) (hptw := Or.inl (PtSetA.map (show capAtA (L.mem s1) (cslotAddrA cte) = .PageTable ptr false asid0 va0 from c1)))
-    (hS := fun q0 hq => by
+    (hS := fun _ _ _ q0 _ _ _ hq => by
       refine ⟨Set.mem_insert_of_mem _ hq.1, ?_⟩
       by_cases e : q0 = ptr
       · subst e; rw [Function.update_self]; omega

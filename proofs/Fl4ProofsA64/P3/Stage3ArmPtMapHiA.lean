@@ -465,7 +465,7 @@ theorem JStage3A.ptMapHiA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
         · rw [hluEq] at hW' hwk hvf ⊢
           have hbal : Aligned (peAF t i) := peAF_alignedA (E0.j.1.vs.al_mod ht) hi
           refine linkVsuA (p := t) (i := i) (v := ew) E0.j.1.vs E0.ap.vs hfr J2 hksb2 hfa2 hsubOS E0.sys.ent.os
-            hFr2 J.ptCapIn UP.nt (fun h => hS2 (Or.inl h)) hpal UP.ytb UP.inv (fun i hi => hmem2 i hi) (Or.inl ht) hi
+            hFr2 (hab.isSlot E0.j.1.place) J.ptCapIn UP.nt (fun h => hS2 (Or.inl h)) hpal UP.ytb UP.inv (fun i hi => hmem2 i hi) (Or.inl ht) hi
             ((E0.ap.vs _ (.pt t i ht hi)).1) ?_ hvf
             ⟨raw, hactA, Or.inr ⟨htag2, hun ▸ hrootY, by rw [hun]; exact hwk⟩⟩ hW'.1 ?_ ?_ hdTab ?_
           · intro b hb heq
@@ -488,7 +488,7 @@ theorem JStage3A.ptMapHiA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
         · rw [hluEq] at hW' hwk hvf ⊢
           have hbal : Aligned (peAF (wa y 4096#u64) j) := peAF_alignedA (waWin_modA (J2.1.vs.yal y hy)) hj
           refine linkVsuA (p := wa y 4096#u64) (i := j) (v := ew) E0.j.1.vs E0.ap.vs hfr J2 hksb2 hfa2 hsubOS
-            E0.sys.ent.os hFr2 J.ptCapIn UP.nt (fun h => hS2 (Or.inl h)) hpal UP.ytb UP.inv (fun i hi => hmem2 i hi)
+            E0.sys.ent.os hFr2 (hab.isSlot E0.j.1.place) J.ptCapIn UP.nt (fun h => hS2 (Or.inl h)) hpal UP.ytb UP.inv (fun i hi => hmem2 i hi)
             (Or.inr ⟨y, hy, rfl⟩) hj ((E0.ap.vs _ (.high y j hy hj)).1) ?_ hvf
             ⟨raw, hactA, Or.inr ⟨htag2, hun ▸ hrootY, by rw [hun]; exact hwk⟩⟩ hW'.1 ?_ ?_ hdTab ?_
           · intro b hb heq
@@ -651,7 +651,7 @@ theorem JStage3A.ptMapHiA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
         rw [mem_wr_ne' hal (peAF_alignedA hpa hj') hne, hmem2 j' hj']
         exact UP.inv j' hj'
     have main := JStage3A.of_capVsFrameGA (J := J1) (hptw := Or.inl (PtSetA.map (show capAtA (L.mem s1) (cslotAddrA cte) = .PageTable ptr false asid0 va0 from c1)))
-      (hS := fun q0 hq0 => by
+      (hS := fun _ _ _ q0 _ _ _ hq0 => by
         refine ⟨Set.mem_insert_of_mem _ hq0.1, ?_⟩
         by_cases e : q0 = ptr
         · subst e; rw [Function.update_self]; omega

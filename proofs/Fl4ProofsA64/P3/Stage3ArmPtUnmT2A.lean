@@ -474,7 +474,7 @@ theorem JStage3A.ptUnmapT2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     ⟨fun _ _ e => (by cases e), fun _ e => (by cases e), fun _ _ _ e => (by cases e)⟩
   have hno1 : ∀ y ∈ OS, y ≠ cslotAddrA cte → ∀ (mp : Bool) (a0 v0 : U64), capA st s1 y ≠ .PageTable ptr mp a0 v0 :=
     fun y hy e mp a0 v0 h => hno y hy e mp a0 v0 ((hOS1.capA hy).symm.trans h)
-  have main := J1.of_capVsFrameGA (hS := fun _ h => h)
+  have main := J1.of_capVsFrameGA (hS := fun _ _ _ _ _ _ _ h => h)
     (hptw := PtSetE.unmapHolder (by rw [capAtA_eq]; exact c1) (fun y hy hne mp a v => hno1 y (RS.sub y hy) hne mp a v))
     (hT2 := fun y hy e p0 a0' v0' hc hp0 => ⟨hp0, fun h => by
       have e0 := Set.mem_singleton_iff.1 h
