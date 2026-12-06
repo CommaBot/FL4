@@ -27,7 +27,7 @@ local notation "wa" => core.num.U64.wrapping_add
 `w1v` block (pool, tables, Stage-2 root, window) are `w1vM`'s. -/
 structure VsAg (r now mt sl : U64) (uw : U64 → U64) (s : BS) : Prop where
   cur : bL.curW s = bwv RTn
-  asid : bL.mem s (atAF KB 0#u64) = bwv PLb
+  asid : bL.mem s (atAF (bL.ksb s) 0#u64) = bwv PLb
   vs : ∀ {b : U64}, RRn + 397312 ≤ b.val → (b.val < RTn ∨ S2n ≤ b.val) → b.val < TVn →
     bL.mem s b = w1vM (w1M KB IB 1 r now mt sl uw) b
 
@@ -206,12 +206,120 @@ theorem memV2 {b : U64} (h : RRn + 397312 ≤ b.val) (h' : b.val < RTn ∨ S2n �
 theorem vsAg_s2 : VsAg r now mt sl uw S2 where
   cur := RP.curW2
   asid := by
+    show bL.mem S2 (atAF KB 0#u64) = _
     have v : (atAF KB 0#u64).val = KBn + 772352 := by rw [atAF_valA lay1.w0.kbw (by simp)]; simp
     have hw : ¬ WitW (atAF KB 0#u64) := by unfold WitW; omega
     rw [RP.mem2 hw, richMem, richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
     show w1vFM 1 _ _ = _
     rw [w1vFM_out (Or.inl (by omega)), w1v_asidW lay1 (by simp)]; simp
   vs := fun h h' h2 => memV2 h h' h2
+
+/-! ## Reads at `S2` -/
+
+theorem rs2 {x : U64} {i : Nat} (hi : i < 8192) (hx : x.val = RRb + 32 * i) : capA bst S2 x = capA bst S1 x := by
+  have h8 : (wa x 8#u64).val = RRb + 32 * i + 8 := by rw [wa_valm, hx]; simp; omega
+  unfold capA
+  rw [RP.ks_keep (b := x) (Or.inr (Or.inl ⟨by omega, by omega⟩)),
+    RP.ks_keep (b := wa x 8#u64) (Or.inr (Or.inl ⟨by omega, by omega⟩))]
+
+theorem cap2_new {k : Nat} (hk : k < 5) : capA bst S2 (rsV (53 + 1 + k)) = newC k := by
+  rw [rs2 (i := 53 + 1 + k) (by omega) (rsV_val (by omega))]
+  exact capR_newR lay1 hk
+
+theorem ts2 {i : U64} (hi : i.val < 7) :
+    capA bst S2 (slotIdx RT i) = capA bst (w1S KB IB 1 r now mt sl uw) (slotIdx RT i) := by
+  have v : (slotIdx RT i).val = RTb + 32 * i.val := by
+    have e : slotIdx RT i = ts i := rfl
+    rw [e, ts_val (by omega)]; omega
+  rw [RP.capS2_ts hi, richCapR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega),
+    capV_keep (by omega) (by omega) (by omega) (by omega)]
+
+theorem slotCov2 {j : Nat} (hj : j < 8192) : SlotCov bst (richOS KB IB 1) S2 (rsV j) := by
+  have hz : slotIdx RT 0#u64 ∈ richOS KB IB 1 := Or.inl (Or.inl (Or.inr ⟨0#u64, by simp, rfl⟩))
+  refine ⟨_, hz, bwv RRn, 13#u64, 51#u64, 0#u64, ?_, bwv j, ?_, ?_⟩
+  · rw [ts2 (by simp), cap_rt lay1 (i := 0#u64) (by simp)]; rfl
+  · rw [bwv_val (by omega)]; simp; omega
+  · apply UScalar.eq_of_val_eq
+    have a : (bwv j).val = j := bwv_val (by omega)
+    have b : (bwv RRn).val = RRn := bwv_val (by norm_num)
+    rw [slotIdx_valG (by rw [a, b]; omega), a, b, rsV_val hj]
+
+theorem hnvm2 : bL.mem S2 (stA (bL.curW S2)) ≠ sched.TS_RUNNING_VM := by
+  rw [RP.curW2, RP.stA2 RP.rtMem1, RP.rt_stA1]
+  intro h
+  have := congrArg UScalar.val h
+  simp [sched.TS_RUNNING_VM] at this
+
+theorem reg2 (i : U64) (hi : i.val < 6) : obj.Tcb.reg bst RT S2 i = ok (witRtW c0 (256 + 8 * i.val)) := by
+  rw [tcb_reg_eqA]
+  have v : (regWA RT i).val = RTb + (256 + 8 * i.val) := by
+    have h := Endp.regA_val (t := RT) (i := i) RP.rtAddr (by omega)
+    rw [vRT] at h
+    show (Endp.regA RT i).val = _
+    omega
+  refine congrArg ok ?_
+  have h : bL.mem S2 (regWA RT i) = RP.richRtW c0 (256 + 8 * i.val) :=
+    RP.wit_rtWords (regWA RT i) (256 + 8 * i.val) (by omega) (by omega) (by rw [v, vRT])
+  rw [h]; unfold RP.richRtW; rw [if_neg (by omega)]
+
+theorem arg2 (buf : U64) : msg.syscall_arg bst S2 RT buf 0#u64 = ok c0.x2 := by
+  unfold msg.syscall_arg
+  rw [show msg.N_MSG_REGISTERS = 4#u64 by simp [msg.N_MSG_REGISTERS], if_pos (by decide),
+    show msg.msg_register 0#u64 = ok 2#u64 by simp [msg.msg_register, layout.reg.X2], bind_ok,
+    reg2 2#u64 (by decide)]
+  simp [witRtW]
+
+theorem ktTcbs {t : U64} (h : t ∈ (KtH (richH KB IB 1) {bwv KTb}).tcbs) : t ∈ (richH KB IB 1).tcbs := by
+  rcases Heap.add_eq_some.1 h with ⟨-, e⟩ | ⟨-, e⟩
+  · cases e
+  · exact e
+
+theorem kh_up : (richWSA c0 KB IB 1 now mt sl uw).kheap (specPtr (bwv UPn)) = some (.archObj (.pageTable w1vPtA)) := by
+  have n : ∀ x : U64, x.val ≠ UPn → specPtr (bwv UPn) ≠ specPtr x := fun x hx e => by
+    have := congrArg UScalar.val (specPtr_inj e); rw [vUP] at this; exact hx this.symm
+  show Function.update _ _ _ (specPtr (bwv UPn)) = _
+  rw [Function.update_of_ne (n _ (by rw [vRT']; omega))]
+  unfold richKA
+  rw [if_neg (n _ (by rw [vTV]; omega)), if_neg (n _ (by rw [vVR]; omega)), if_neg (n _ (by rw [vVB]; omega)),
+    if_neg (n _ (by rw [vRT']; omega)), if_neg (n _ (by rw [vRR]; omega)), if_neg (n _ (by rw [vFR]; omega))]
+  exact w1vK_up
+
+/-- **`UnmPtA` of the unmapped table at `S2`** (`ptMapHi`, `ptMapS2`). -/
+theorem unmPt2 : UnmPtA w1Tb w1vY (richOS KB IB 1) (KtH (richH KB IB 1) {bwv KTb}).tcbs (bL.mem S2)
+    (richWSA c0 KB IB 1 now mt sl uw) (bwv UPn) := by
+  have pv : ∀ i : U64, i.val < 512 → (peAF (bwv UPn) i).val = UPn + 8 * i.val := fun i hi => by
+    rw [peAF_valA (by rw [vUP]; norm_num) hi, vUP]
+  refine ⟨fun h => ?_, by rw [vUP]; norm_num, fun y hy e => ?_, ?_, fun i hi => ?_, fun i hi ⟨y, hy, h1, h2⟩ => ?_,
+    fun i hi t ht => ?_, ⟨w1vPtA, kh_up, rfl, fun _ _ => rfl⟩⟩
+  · have := w1Tb_val h; rw [vUP] at this; omega
+  · obtain rfl : y = bwv HWn := hy
+    rw [waHW] at e
+    have := congrArg UScalar.val e
+    rw [vH1, vUP] at this; omega
+  · have e : (core.num.U64.wrapping_sub (bwv UPn) layout.PPTR_BASE).val = UPn - 18446603336221196288 := by
+      have b : (layout.PPTR_BASE : U64) = 18446603336221196288#u64 := by simp [layout.PPTR_BASE]
+      rw [b]; rfl
+    rw [e]; norm_num
+  · rw [zeroG vsAg_s2 (pv i hi) (by omega) (by omega) (by omega) (by omega)]
+    exact dBitA_zero 0
+  · have a := pv i hi
+    rcases hy with hy | ⟨k, hk, ey⟩
+    · have : y.val + 32 ≤ RRn + 262144 ∨ y.val + 32 ≤ RTn + 224 := by
+        rcases w1OS_val lay1 hy with ⟨t, c, k, -, hc, et, hk, -, ex⟩ | ⟨k, hk, -, ex⟩ | ⟨k, hk, ex⟩ | ⟨j, hj, -, ex⟩
+        · exact Or.inl (by omega)
+        · exact Or.inr (by omega)
+        · exact Or.inl (by omega)
+        · exact Or.inl (by omega)
+      omega
+    · have := slotIdx_val (t := bwv TVn) (by rw [vTV]; norm_num) (i := k) (by omega)
+      rw [← ey, vTV] at this
+      omega
+  · refine Or.inr ?_
+    rw [pv i hi]
+    rcases RP.tcbLoc (ktTcbs ht) with ⟨h1, h2⟩ | e | e
+    · omega
+    · omega
+    · omega
 
 end s2
 
