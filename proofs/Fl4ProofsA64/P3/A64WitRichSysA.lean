@@ -256,7 +256,7 @@ theorem rich_vsTy (P : BootLay1 kb ib nc) :
     change bL.mem SR (wa kb o) ≠ 0#u64 at hne
     have hne' : bL.mem S1 (wa kb o) ≠ 0#u64 := by rw [← kp]; exact hne
     show bL.mem SR (wa kb o) ∈ PoolSet bst PP SR
-    exact ⟨V1.tbl o h1 h2 h8 hne', o, h1, h2, h8, rfl, hne⟩
+    exact ⟨by rw [kp]; exact V1.tbl o h1 h2 h8 hne', o, h1, h2, h8, rfl, hne⟩
   · refine ⟨fun htag => ?_, fun htag => ?_⟩
     · rcases pool_cases P hq.1 ho hne with ⟨-, e⟩ | ⟨-, e⟩ | e
       · rw [e, s2tag] at htag; exact absurd htag (by decide)
