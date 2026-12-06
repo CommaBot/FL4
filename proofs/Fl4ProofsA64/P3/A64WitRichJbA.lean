@@ -1,6 +1,6 @@
 /-
 P3 (aarch64, A64 P7, line `rich`, E1 part G2-j(b)): the second half of `RichG2.j` at `w1r`: the scheduler, IRQ, VSpace,
-Stage-2 and VCPU relations (`RichJb`, `rich_jb`). The scheduler / IRQ parts are `w1`'s (`W1W`) re-based to the `w1r`
+Stage-2 and VCPU relations (`rich_sch`, `rich_irq`, `rich_rest`, `rich_vs`, `rich_vsuA`, `rich_ext`; `RichG2.j` is assembled in `A64WitRichG2A`). The scheduler / IRQ parts are `w1`'s (`W1W`) re-based to the `w1r`
 memory and heap (the new thread `tv` is the one new TCB); the VSpace parts are `w1v`'s (`P3/A64WitVsStA`,
 `P3/A64WitVsExtA`) with the footprint away from the new words; the VCPU / Stage-2 / high-window records are `w1v`'s
 `w1v_extA` with `vb` / `vr` added.
