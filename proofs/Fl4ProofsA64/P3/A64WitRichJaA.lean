@@ -9,6 +9,8 @@ Named premises: none. New module.
 import Fl4ProofsA64.P3.A64WitRichJHA
 import Fl4ProofsA64.P3.A64WitRichG1bA
 import Fl4ProofsA64.P3.A64WitRichG6A
+import Fl4ProofsA64.P3.A64WitRichG2A
+import Fl4ProofsA64.P3.A64WitRichJbA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Wit
@@ -17,6 +19,43 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.S
 
 noncomputable section
 open Classical
+
+section jaPure
+
+theorem newC_wfA {k : Nat} (hk : k < 5) : CapWfA (newC k) := by
+  unfold newC
+  split_ifs with h0 h1 h2 h3
+  · exact ⟨by decide, by decide⟩
+  · exact (by decide : (3 : Nat) < 2 ^ 16)
+  · exact (by decide : (2 : Nat) < 2 ^ 16)
+  · exact (by decide : (0 : Nat) < 2 ^ 16)
+  · refine ⟨by decide, by decide, by decide, ?_⟩
+    show SpNoOvA (bwv FRn) 21
+    exact spNoOvA_of (by rw [bwv_val (n := FRn) (by norm_num)]; omega)
+      (by rw [bwv_val (n := FRn) (by norm_num)]; omega)
+
+theorem devC_wfA : CapWfA devC := by
+  show SpNoOvA (bwv DVn) 12
+  exact spNoOvA_of (by rw [bwv_val (n := DVn) (by norm_num)]; omega)
+    (by rw [bwv_val (n := DVn) (by norm_num)]; omega)
+
+theorem rcapOf_wfA (nc i : Nat) : CapWfA (rcapOf nc i) := by
+  unfold rcapOf
+  split_ifs with h1 h2 h3 h4
+  · exact newC_wfA (by omega)
+  · unfold vcC; exact trivial
+  · unfold tvC; exact trivial
+  · exact devC_wfA
+  · exact capOf_wfA nc i
+
+theorem tcbVm_slot {i : Nat} (hi : i < tcbSlotsA) :
+    Fl4SpecA64.tcbCnodeMap tcbVmA (Fl4SpecA64.tcbCnodeIndex i) = some .nullCap := by
+  unfold tcbSlotsA at hi
+  interval_cases i <;>
+    simp [Fl4SpecA64.tcbCnodeMap, Function.update_apply, tcbIdx_eq, Fl4SpecA64.tcbStage2Slot,
+      Fl4SpecA64.tcbHighVSpaceSlot, tcbVmA, Fl4SpecA64.defaultTcb, Fl4SpecA64.ExtTcb.default]
+
+end jaPure
 
 section ja
 variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64}
@@ -200,6 +239,123 @@ theorem rich_place : PlaceA (richThA kb ib nc) (bL.ksb SR) := by
   · rcases richTh_info hL hK P h with ⟨e, s⟩ | ⟨e, s⟩ | ⟨e, s⟩ | ⟨e, s⟩ | ⟨ho, -⟩
     all_goals first | (intro e0; have : p.val = 0 := by rw [e0]; rfl
                        omega) | exact W.nz p k ho
+
+omit hW in
+theorem rich_boot_lt {p : U64} {k : ObjKindA} (hb : bootThA kb ib nc p = some k) : p.val + 4096 ≤ RRb := by
+  have hkb := P.kbR
+  have hib := P.ibR
+  rcases bootTh_loc hL hK hb with ⟨c, hc, -, hv, -⟩ | ⟨-, i, hi, hv, -⟩ <;> omega
+
+omit hW in
+/-- A boot slot (idle TCB / IRQ node) reads the same cap at `w1r` as at `w1` (`Null`). -/
+theorem rich_memEq {y : U64} (hy : IsSlotA (bootThA kb ib nc) y) :
+    capAtA (bL.mem SR) y = capAtA (bL.mem S1) y := by
+  have hnc := P.w0.nc128
+  have hle : y.val + 32 ≤ RRb := by
+    obtain ⟨p, ⟨n, hn, i, hi, e⟩ | ⟨ht, i, hi, e⟩⟩ := hy
+    · have hp := rich_boot_lt hL hK P hn
+      have hn0 : n = 0 := by
+        rcases bootTh_loc hL hK hn with ⟨-, -, -, -, e', -⟩ | ⟨-, -, -, -, e', -⟩
+        · cases e'
+        · exact ObjKindA.cnode.inj e'
+      subst hn0
+      have hi0 : i = 0 := by simpa using hi
+      subst hi0
+      rw [e, slotAddrA_zero]; omega
+    · have hp := rich_boot_lt hL hK P ht
+      unfold tcbSlotsA at hi
+      have := slotAddrA_valN (p := p) (j := i) (by omega)
+      rw [e, this]; omega
+  exact (rich_cap_keep hnc (Or.inl (by omega)) : capA bst SR y = capA bst S1 y)
+
+omit hW in
+/-- **`StateRelA` at `w1r`.** -/
+theorem rich_stateRelA :
+    StateRelA (richThA kb ib nc) (bL.mem SR) (richSA kb ib nc now mt sl) := by
+  have J := rich_w1J (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hL hK P
+  have hnc := P.w0.nc128
+  have back : ∀ {p : U64} {k : ObjKindA}, w1vThA kb ib nc p = some k → (∀ z, k ≠ .other z) →
+      w1ThA kb ib nc p = some k := by
+    intro p k h hk
+    unfold w1vThA at h
+    split_ifs at h
+    · cases h; exact absurd rfl (hk _)
+    · exact h
+  constructor
+  · intro p r' h
+    rcases richTh_cases h with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, -, -, h'⟩
+    · cases e
+    · cases e
+    · have hb := back h' (fun _ e => by cases e)
+      rcases w1ThA_cases hb with ⟨rfl, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | hbt
+      · obtain rfl : r' = 13 := ObjKindA.cnode.inj e
+        refine ⟨_, richK_rr, richCs_wf nc, fun idx hl => ?_⟩
+        obtain ⟨hj, ha, -⟩ := rr_capA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hl
+        refine ⟨absCapA (rcapOf nc (blvA idx)), by simp [richCsA, hl], ?_⟩
+        rw [ha]
+        have hc : capAtA (bL.mem SR) (rs (blvA idx)) = rcapOf nc (blvA idx) := rich_cap_rs P hj
+        rw [hc]
+        exact CapRelA.of_abs (rcapOf_wfA nc _) rfl
+      · cases e
+      · cases e
+      · rcases bootTh_loc hL hK hbt with ⟨-, -, -, -, e', -⟩ | ⟨-, -, -, -, e', -⟩
+        · cases e'
+        · obtain rfl : r' = 0 := ObjKindA.cnode.inj e'
+          obtain ⟨cs, hcs, wf, hsl⟩ := J.st.cnode p 0 hb
+          refine ⟨cs, ?_, wf, fun idx hl => ?_⟩
+          · have hp := rich_boot_lt hL hK P hbt
+            have hlt := w1Th_lt hL hK P hb
+            show richKA kb ib nc now mt sl (specPtr p) = _
+            rw [richKA_w1 hL hK P hlt (by omega) (by omega) (by omega) (by omega)]
+            exact hcs
+          · obtain ⟨ac, hac, hrel⟩ := hsl idx hl
+            refine ⟨ac, hac, ?_⟩
+            obtain rfl : idx = [] := List.eq_nil_of_length_eq_zero hl
+            rw [slotAddrA_nil] at hrel ⊢
+            rw [rich_memEq hL hK P (y := p) ⟨p, Or.inl ⟨0, hbt, 0, by norm_num, (slotAddrA_zero p).symm⟩⟩]
+            exact hrel
+  · intro t h
+    rcases richTh_cases h with ⟨rfl, -⟩ | ⟨-, e⟩ | ⟨-, -, -, h'⟩
+    · refine ⟨tcbVmA, richK_tv, fun i hi => ?_⟩
+      refine ⟨.nullCap, tcbVm_slot hi, ?_⟩
+      have hv : (slotAddrA (specPtr (bwv TVn)) (BitVec.ofNat 64 i)).val = TVn + 32 * i := by
+        unfold tcbSlotsA at hi
+        rw [slotAddrA_valN (by rw [vTV]; omega), vTV]
+      have hc : capAtA (bL.mem SR) (slotAddrA (specPtr (bwv TVn)) (BitVec.ofNat 64 i)) = .Null :=
+        capR_tv hnc (by unfold tcbSlotsA at hi; exact hi) hv
+      rw [hc]; exact CapRelA.null
+    · cases e
+    · have hb := back h' (fun _ e => by cases e)
+      rcases w1ThA_cases hb with ⟨-, e⟩ | ⟨rfl, -⟩ | ⟨-, e⟩ | hbt
+      · cases e
+      · refine ⟨rootTcbBA, richK_rt, fun i hi => ?_⟩
+        refine ⟨absCapA (rtCapA i), rootTcbA_slot hi, ?_⟩
+        have hi7 : i < 7 := hi
+        have hv : (slotAddrA (specPtr (bwv RTb)) (BitVec.ofNat 64 i)).val = RTb + 32 * i := by
+          unfold tcbSlotsA at hi
+          rw [slotAddrA_valN (by rw [vRT]; omega), vRT]
+        have hc : capAtA (bL.mem SR) (slotAddrA (specPtr (bwv RTb)) (BitVec.ofNat 64 i)) = rtCapA i := by
+          have h1 : capAtA (bL.mem SR) (slotAddrA (specPtr (bwv RTb)) (BitVec.ofNat 64 i)) =
+              capAtA (bL.mem S1) (slotAddrA (specPtr (bwv RTb)) (BitVec.ofNat 64 i)) :=
+            (rich_cap_keep hnc (Or.inr (Or.inr (Or.inr ⟨by omega, by omega⟩))) :
+              capA bst SR _ = capA bst S1 _)
+          rw [h1]
+          exact rt_capA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hi
+        rw [hc]
+        exact CapRelA.of_abs (rtCapA_wf i) rfl
+      · cases e
+      · have hp := rich_boot_lt hL hK P hbt
+        have hlt := w1Th_lt hL hK P hb
+        obtain ⟨x, hx, hs⟩ := J.st.tcb t hb
+        refine ⟨x, ?_, fun i hi => ?_⟩
+        · show richKA kb ib nc now mt sl (specPtr t) = _
+          rw [richKA_w1 hL hK P hlt (by omega) (by omega) (by omega) (by omega)]
+          exact hx
+        · obtain ⟨ac, hac, hrel⟩ := hs i hi
+          refine ⟨ac, hac, ?_⟩
+          rw [rich_memEq hL hK P (y := slotAddrA (specPtr t) (BitVec.ofNat 64 i))
+            ⟨t, Or.inr ⟨hbt, i, hi, rfl⟩⟩]
+          exact hrel
 
 end ja
 
