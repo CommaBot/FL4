@@ -277,6 +277,24 @@ instantiated except premises on opaque spec constants (`outer_schedControl`,
 `outer_untyped`). The premises are listed in
 [DESIGN.md §9](DESIGN.md#9-proof-plan).
 
+**AArch64 Wave-3 rich world (`w1r`, status of the whole-record witnesses).** `w1r` is `w1` plus the new VCPUs, the running-VM thread `tv`, the root-TCB update, a device Untyped and a 2 MiB `Large` frame (`P3/A64WitRich*`). Closed witnesses (theorem, module, remaining premise class; all end in the standard three axioms, no `sorry`):
+
+- `rich_jStage3A` (`A64WitRichStage3A`): the unconditional `JStage3A` / `JStage3EntryA` record at `w1r`, cur = root. [P] `numNodes = 1`, `MIN_BUDGET ≤ sl`, `specPtr r = armGlobalPtPtr`, `s2IpaBits = 40`, `n.val = 40`. Its `sys` field is `rich_sysL` (`A64WitRichSysLB`).
+- `rich_syscallA` / `rich_syscallAG` (`A64WitRichPostA`): `JSyscallA` at the post-`schedule` state `richWS c0 …` for a message `c0` in `x0`–`x6`, over any arch state type (`rich_syscallAG`). [P] the same five premises.
+- `rich_ptMapHi_wit`, `rich_ptMapS2_wit` (`A64WitRichVsMapA`), `rich_ptUnmapT2_wit`, `rich_frameMapS2_wit` (`A64WitRichVsA`): the Stage-2 / high-window VSpace arms end to end, closed `∃ s3 σ3 …, JStage3A …` conclusions. [P] `ArchTotal`, `MaxSpi`, `ArchPlat` (`ipa = 40`), `S2IpaE` for the three Stage-2 arms (`ptMapS2`, `ptUnmapT2`, `frameMapS2`), `s2_ipa_bits = 40` for `ptMapS2` / `frameMapS2`; `ptUnmapT2` / `frameMapS2` also take `ArchKeepsA`.
+- `rich_subframe_wit` (`A64WitRichSubA`): `ARMPageDeriveSubframe` (the `Large` frame cap in root slot 58, window `[61, 63)`, count 2, mask 3), via `JSyscallA.frameDeriveSubA`; `insert_subframes` succeeds by P0 totality. [P] as `rich_syscallA` plus `ArchTotal` / `ArchPlat`; [W] the IPC-buffer words 5 and 6 of `uw` are `2` and `3`. It reuses `A64WitRichVsMapA`'s root-slot facts.
+- `rich_utScopeE9` (`A64WitRichE9A`): the device Untyped Retype arm `UtScopeA.retypeDevRst` (an `Untyped` child of `2^12` bytes into root slot 1000, no CDT child). [W] `OpaqueUtWA` (`fl4A64Virt = false`, `retypeFanOutLimit = 256`) and `UtUw uw`.
+- E10 (`A64WitRichE10A`): `rich_vcpuScope`, `rich_vgicCore`, `rich_vppiCore` and the entry facts `rich_hvp`, `rich_hCharge`, `rich_hChargeG` for the bound-VCPU guest entries. [W] `OpaqueWA`. **Not end to end**: `hFin` stays a [J] binder (it needs the post-body `Sched.BodyOKA` facts of `kGuestBodyA` for each of the three bodies).
+
+Open, stated as they are:
+
+- `hCs` stays a named [P] premise at `w1r` (no new record field).
+- E4 and E11 (guest-run thread, `KExitVmAt`): deferred. `tv` is `runningVM` with no SchedContext, and the exit needs a live one.
+- E6: deferred. `w1r` has no non-device 4 KiB Untyped and no extra caps in the IPC buffer.
+- E8 (Untyped reset): deferred. A reset needs a first-index `fi ≠ 0` and no child Untyped, and no such Untyped exists in `w1r`.
+- E9 covers the arm's entry state only: the state after the single step (`retypeDev`) is not done.
+- The guest-B entries therefore still have only the `*_hyps_but_hFin` shape, and the device-Untyped arm no post-step witness.
+
 The [S] scope is serial core entry after the gate, with one scheduling
 domain and the single-core IRQ view. Assembly, hardware guest execution
 and the capture of the VCPU image and vector lie at the trusted boundary.
