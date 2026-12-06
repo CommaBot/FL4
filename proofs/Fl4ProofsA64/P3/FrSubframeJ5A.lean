@@ -262,6 +262,7 @@ theorem insert_subframes_j5A
           exact sbp_eqFrA _ _ _ rfl hcF hsr ((Fl4ProofsA64.P1.W7.R.ST.sraA_frame_iff rfl).2 ⟨hcF, hS'.win, hS'.reg⟩)
             trivial hwfN
         rw [hbeq]
+        rfl
       have hxk : capA st s2 (cslotAddrA ss) = capA st s1 (cslotAddrA ss) := by
         rcases hfullJ with e | ⟨p, b, ii, d, i1', h1, h2, -⟩
         · first | exact e | exact e.symm
