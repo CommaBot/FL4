@@ -11,6 +11,8 @@ Part 1 (this file so far): the cap and message readings at the entry state, re-l
 No named premise beyond the platform `[P]` ones of `rich_syscallA`. New module.
 -/
 import Fl4ProofsA64.P3.A64WitRichPostA
+import Fl4ProofsA64.P3.A64WitRichVsMapA
+import Fl4ProofsA64.P3.A64WitReadA
 import Fl4ProofsA64.P3.A64WitSubA
 import Fl4ProofsA64.P3.Stage3T3ArmSubA
 open Aeneas Aeneas.Std Result
@@ -334,6 +336,84 @@ theorem sub2_ins :
     rw [irqSlot_val (by omega) hi, vR] at h
     have := lay1.kbR
     omega
+
+/-! ## Part 5: `ARMPageDeriveSubframe` end to end at `rich_syscallA` -/
+
+theorem absRrJ {j : Nat} (hj : j < 8192) : AbsSlotA (richThA KB IB 1) (w1RrSlotA j) :=
+  rich_absLift layA layK lay1 ⟨bwv RRb, rfl, Or.inl (by
+    rw [show (w1RrSlotA j).2.length = 13 from length_bitsOfA j 13]; exact richTh_rr layA layK lay1)⟩
+
+theorem capRelRoot : CapRelA (.CNode (bwv RRb) 13#u64 51#u64 0#u64)
+    (absCapA (.CNode (bwv RRb) 13#u64 51#u64 0#u64)) :=
+  CapRelA.of_abs (by unfold CapWfA; first | decide | simp | (simp; omega)) rfl
+
+/-- **`ARMPageDeriveSubframe` end to end at the rich post-`schedule` state** (module docstring). [P] the arch premises;
+[W] `uw` holds the count `2` and the mask `3` at IPC-buffer words 5 and 6. -/
+theorem rich_subframe_wit (ar : machine.Arch Unit) (hA : P0.ArchTotal (w1Ar ar))
+    (hPl : ArchPlat (w1Ar ar)) (hn : hPl.ipa.val = 40) (r now mt sl : U64) (uw : U64 → U64)
+    (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (hI : Fl4SpecA64.fl4A64Platform.s2IpaBits = 40)
+    (h5 : uw (bufW (bwv IPb) 5#u64) = 2#u64) (h6 : uw (bufW (bwv IPb) 6#u64) = 3#u64) :
+    ∃ (s3 : BS) (σ3 : Fl4SpecA64.State Unit) (G2 : MdbGhostA),
+      JStage3A bst (fun _ _ => True) { richWZA KB IB 1 with G := G2 }
+        (KtH (richH KB IB 1) {bwv KTb}) (richOS KB IB 1) w1U (richH KB IB 1).scs w1Pp richTbS richLvS (IB : U64).val
+        ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => []) (Fl4ProofsA64.P3.Endp.w1SchedScCoreA IB) 1 (J5A bst)
+        (J7A bst (J7R2A bst (w1Ar ar) hPl.ipa)) s3 () σ3 (richMA IB 1) := by
+  have J := rich_syscallA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) subMsg ar hPl.ipa h1 hsl hr hI hn
+  obtain ⟨hab, hth, hrr, hC, hAl, hvm, hoff, hfc, hoff4, hsrc, hall, hdo⟩ :=
+    sub2_ins (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
+  obtain ⟨s1, hs1, hder⟩ := sub2_dec (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) h5 h6
+  obtain ⟨s3, hs3, -⟩ := spec_ex_fd (Fl4ProofsA64.P0.vspace.insert_subframes.p0 bst s1 (rsR (57 + 1)) (bwv RRb) (firstS 1)
+    (wa (bwv FRn) 0#u64) 2#u64 3#u64 bstTotal)
+  obtain ⟨a0, a1, a2, a3, a4, a5⟩ := sub2_args (uw := uw) (r := r) (now := now) (mt := mt) (sl := sl) (bwv IPb) rfl
+  have c := cteV layA layK lay1 (j := 57 + 1) (by norm_num)
+  have c2 := cteV layA layK lay1 (j := 2) (by norm_num)
+  have hexv : ExtraRelA (richWZA KB IB 1).th (bL.mem (richWS subMsg 1 r now mt sl uw)) (rsV 2)
+      [absCapA (.CNode (bwv RRb) 13#u64 51#u64 0#u64)] := Or.inr ⟨fun e => by have := congrArg UScalar.val e; rw [rsV_val (by norm_num)] at this; simp at this,
+      by rw [← c2.2.1]; exact (absRrJ (by norm_num)).isSlot J.j.1.place, absCapA (.CNode (bwv RRb) 13#u64 51#u64 0#u64), [], by
+        show CapRelA (capA bst (richWS subMsg 1 r now mt sl uw) (rsR 2)) _
+        rw [subS2_x0]
+        exact capRelRoot, rfl⟩
+  have hdecv : vspace.decode_frame bst (w1Ar ar) (richWS subMsg 1 r now mt sl uw) () fl4_abi.label.ARMPageDeriveSubframe
+      6#u64 (cslotAddrA (w1RrSlotA (57 + 1)))
+      (.Frame (bwv FRn) .Large 3#u64 false false false 0#u64 0#u64) false (bwv IPb) (extraV (rsV 2)) =
+      ok (core.result.Result.Ok (), s3, ()) := by
+      have hn4 : newC 4 = .Frame (bwv FRn) .Large 3#u64 false false false 0#u64 0#u64 := by simp [newC]
+      rw [decode_frame_subframeA (w1Ar ar) 6#u64 _ (bwv FRn) 3#u64 0#u64 0#u64 .Large false false false false (bwv IPb)
+        (extraV (rsV 2)), c.2.1, ← hn4]
+      show (do let (r, s1') ← vspace.derive_subframe bst (richWS subMsg 1 r now mt sl uw) 6#u64 (rsR (57 + 1)) (newC 4) (bwv IPb) (extraV (rsR 2))
+               ok (r, s1', ())) = _
+      rw [hder, hs3]
+      simp [bind_ok]
+  obtain ⟨x, iv, σ3, G2, -, -, -, -, -, J3, -⟩ := JSyscallA.frameDeriveSubA (hA := hA) (hPl := hPl) (J := J)
+    (hnvm := hnvm2 (c0 := subMsg)) (cte := w1RrSlotA (57 + 1)) (hab := hab) (fp := bwv FRn) (rt := 3#u64) (asid := 0#u64)
+    (va := 0#u64) (mp := false) (e := false) (hcap := hsrc)
+    (hcov := by rw [c.2.1]; exact slotCov2 (by norm_num))
+    (hcO := fun y hy => OSOK.canon J.sys.ent.os J.toJStage3A.winOK hy)
+    (length := 6#u64) (buf := bwv IPb) (call := false) (ex := extraV (rsV 2))
+    (hext := fun x hx hne => by rw [extra1 _ x hx hne]; exact Or.inl (rsV_os (by norm_num)))
+    (args := [0#u64, 0#u64, firstS 1, 0#u64, uw (bufW (bwv IPb) 5#u64), uw (bufW (bwv IPb) 6#u64)]) (hlen := rfl)
+    (hargs := by
+      intro i x hx
+      have hi : i.val < 6 := (List.getElem?_eq_some_iff.1 hx).1
+      have hc : LawfulStore.curW (richWS subMsg 1 r now mt sl uw) = bwv RTb := curW2
+      obtain h | h | h | h | h | h : i.val = 0 ∨ i.val = 1 ∨ i.val = 2 ∨ i.val = 3 ∨ i.val = 4 ∨ i.val = 5 := by omega
+      · have e : i = 0#u64 := UScalar.eq_of_val_eq (by simpa using h)
+        subst e; simp at hx; subst hx; rw [hc]; exact a0
+      · have e : i = 1#u64 := UScalar.eq_of_val_eq (by simpa using h)
+        subst e; simp at hx; subst hx; rw [hc]; exact a1
+      · have e : i = 2#u64 := UScalar.eq_of_val_eq (by simpa using h)
+        subst e; simp at hx; subst hx; rw [hc]; exact a2
+      · have e : i = 3#u64 := UScalar.eq_of_val_eq (by simpa using h)
+        subst e; simp at hx; subst hx; rw [hc]; exact a3
+      · have e : i = 4#u64 := UScalar.eq_of_val_eq (by simpa using h)
+        subst e; simp at hx; subst hx; rw [hc]; exact a4
+      · have e : i = 5#u64 := UScalar.eq_of_val_eq (by simpa using h)
+        subst e; simp at hx; subst hx; rw [hc]; exact a5)
+    (x0 := rsV 2) (hx0 := rfl) (xSlot := (w1RrSlotA 2).2) (exs := [(absCapA (.CNode (bwv RRb) 13#u64 51#u64 0#u64), w1RrSlotA 2)])
+    (hex := hexv)
+    (s3 := s3) (a3 := ()) (hdec := hdecv)
+  exact ⟨s3, σ3, G2, J3⟩
 
 end
 
