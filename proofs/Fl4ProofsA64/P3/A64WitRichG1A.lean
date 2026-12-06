@@ -130,7 +130,10 @@ theorem richH_ok (P : BootLay1 kb ib nc) : HeapOK (richH kb ib nc) := by
     · rcases newH_cases g with ⟨e, h⟩ | ⟨e, h⟩ | ⟨e, h⟩ | ⟨e, h⟩ | ⟨e, h⟩ | ⟨e, h⟩ | ⟨e, h⟩ | ⟨e, h⟩ <;> cases h
     · exact W.scmin q z g
   · rcases richH_cases hq with g | ⟨n, g⟩ <;> rcases richH_cases hq' with g' | ⟨n', g'⟩
-    · have := newH_size g; have := newH_size g'; omega
+    · have hv : q.val ≠ q'.val := fun e => hne (UScalar.eq_of_val_eq e)
+      rcases newH_size g with ⟨e, s⟩ | ⟨e, s⟩ | ⟨e, s⟩ | ⟨e, s⟩ | ⟨e, s⟩ | ⟨e, s⟩ | ⟨e, s⟩ | ⟨e, s⟩ <;>
+        rcases newH_size g' with ⟨e', s'⟩ | ⟨e', s'⟩ | ⟨e', s'⟩ | ⟨e', s'⟩ | ⟨e', s'⟩ | ⟨e', s'⟩ | ⟨e', s'⟩ | ⟨e', s'⟩ <;>
+        (rw [s, s']; omega)
     · have := newH_ge g; have := newH_size g; have := w1H_end P g'; omega
     · have := newH_ge g'; have := newH_size g'; have := w1H_end P g; omega
     · exact W.disj q k q' k' g g' hne
