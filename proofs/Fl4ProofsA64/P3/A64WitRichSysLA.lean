@@ -192,7 +192,7 @@ theorem rich_bufHold : BufHold bst HR OSR SR := by
     rw [sbWordA_eq]; exact wa_lit (n := 64) (by simp) (by
       rcases (rich_tcbs_iff P).1 ht with rfl | h
       · rw [vTV]; omega
-      · have h5 := w1_tcbV P h; have := P.ibR; rcases h5 with h | rfl <;> omega)
+      · have h5 := w1_tcbV P h; have := P.ibR; rcases h5 with h6 | h6 <;> omega)
   rcases rich_tcbslot P ht hx (d := 64) (Or.inl rfl) hv with h | ⟨-, h⟩
   · rw [h]; exact Or.inl rfl
   · rw [h]; exact Or.inr ⟨_, _, _, _, _, _, _, rfl⟩
@@ -205,7 +205,7 @@ theorem rich_ept : EptSlot bst HR OSR SR := by
       rw [show (5#u64 : U64).val = 5 by simp]
       rcases (rich_tcbs_iff P).1 ht with rfl | h
       · rw [vTV]; omega
-      · have h5 := w1_tcbV P h; have := P.ibR; rcases h5 with h | rfl <;> omega),
+      · have h5 := w1_tcbV P h; have := P.ibR; rcases h5 with h6 | h6 <;> omega),
       show (5#u64 : U64).val = 5 by simp]
   rcases rich_tcbslot P ht hx (d := 160) (Or.inr rfl) hv with h | ⟨e, -⟩
   · rw [h]; exact EptCap.null
