@@ -76,7 +76,7 @@ theorem unmap_pt_loop_hitA {s : S} (R : VsRelA Pp Tb Lv X Y (L.mem s) (L.ksb s) 
         rw [if_pos (decide_eq_true hc), table_of_eqA, bind_ok, if_pos hd]
         refine (WP.spec_ok _).2 ?_
         rw [hidx]
-      | down _ _ _ w' h3 hP W' =>
+      | down _ _ _ w' h3 _ hP W' =>
         rw [hidx] at h3 hP W'
         have hc : 12 < sh.val ∧ (L.mem s (peAF tb (idxA va sh)) &&& 3#u64) = 3#u64 := ⟨h12, h3⟩
         rw [if_pos (decide_eq_true hc), table_of_eqA, bind_ok]
