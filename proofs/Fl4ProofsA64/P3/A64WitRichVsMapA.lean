@@ -353,7 +353,8 @@ theorem rich_ptMapHi_wit (ar : machine.Arch Unit) (hA : P0.ArchTotal (w1Ar ar)) 
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (hI : Fl4SpecA64.fl4A64Platform.s2IpaBits = 40) :
     ∃ (s3 : BS) (σ3 : Fl4SpecA64.State Unit) (Ac' Tb' : Set U64) (Lv' : U64 → Nat) (nL : Nat),
       JStage3A bst (fun _ _ => True)
-        { richWZA KB IB 1 with S1 := insert (bwv UPn) (XSetsA.S1 (richWZA KB IB 1)),
+        { richWZA KB IB 1 with
+          S1 := insert (bwv UPn) (XSetsA.S1 (richWZA KB IB 1)),
           Lv := Function.update (XSetsA.Lv (richWZA KB IB 1)) (bwv UPn) nL }
         (KtH (richH KB IB 1) {bwv KTb}) (richOS KB IB 1) w1U Ac' w1Pp Tb' Lv' (IB : U64).val
         ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) 1 (J5A bst)
@@ -384,7 +385,8 @@ theorem rich_ptMapS2_wit (ar : machine.Arch Unit) (hA : P0.ArchTotal (w1Ar ar)) 
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (hI : Fl4SpecA64.fl4A64Platform.s2IpaBits = 40) :
     ∃ (s3 : BS) (a3 : Unit) (σ3 : Fl4SpecA64.State Unit) (Ac' Tb' : Set U64) (Lv' : U64 → Nat) (nS : Nat),
       JStage3A bst (fun _ _ => True)
-        { richWZA KB IB 1 with T2 := insert (bwv UPn) (XSetsA.T2 (richWZA KB IB 1)),
+        { richWZA KB IB 1 with
+          T2 := insert (bwv UPn) (XSetsA.T2 (richWZA KB IB 1)),
           Sh2 := Function.update (XSetsA.Sh2 (richWZA KB IB 1)) (bwv UPn) nS }
         (KtH (richH KB IB 1) {bwv KTb}) (richOS KB IB 1) w1U Ac' w1Pp Tb' Lv' (IB : U64).val
         ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA (fun _ => []) (w1SchedScCoreA IB) 1 (J5A bst)
