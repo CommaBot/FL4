@@ -961,23 +961,165 @@ theorem rich_sr (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.
       refine ⟨y, n, ?_, ?_⟩
       · exact s_scUp hcov rfl e
       · rw [s_scW hc' (K := 24#u64) (by decide)]; exact f
+  have hsz : ∀ c, c ∈ (richZA KB IB 1).C → ∀ x n, σR.kheap (scNameA (richMA IB 1) c) = some (.schedContext x n) →
+      ∀ a, ScObjA c n a → c.val ≤ a.val ∧ a.val < c.val + 512 := by
+    intro c hc x n hx a ob
+    have hc' := rich_C.1 hc
+    have hx' : (w1SUA KB IB 1 now mt sl uw).kheap (scNameA (w1MA IB 1) c) = some (.schedContext x n) := by
+      rw [← hsck c hc']; exact hx
+    have sz := (J1.scSize c hc' x n hx').1
+    have ⟨z, hz⟩ := hc'
+    have hbz : (w1H KB IB 1).scBits c = z := by unfold Heap.scBits; rw [hz]
+    have hz8 : z ≤ 8 := by
+      rcases scLoc hc' with l | l <;> omega
+    have : 2 ^ (n + Fl4SpecA64.minSchedContextBits) ≤ 2 ^ 8 :=
+      Nat.pow_le_pow_right (by omega) (by omega)
+    unfold ScObjA at ob
+    exact ⟨ob.1, by omega⟩
   have scr : ScStateRelA bst (richZA KB IB 1).C (richMA IB 1) SR σR := by
     refine ⟨fun c hc => ?_⟩
     have hc' := rich_C.1 hc
     obtain ⟨x, n, hkx, hx⟩ := R.scr.sc c hc'
-    refine ⟨x, n, ?_, hx.agree fun a ha hin => ?_⟩
-    · exact s_scUp hcov rfl hkx
-    · have ob : ScObjA c n a := hx.in_obj hin
-      have sz := (J1.scSize c hc' x n hkx).1
-      obtain ⟨z, hz⟩ := hc'
-      have hbz : (w1H KB IB 1).scBits c = z := by unfold Heap.scBits; rw [hz]
-      have hz8 : z ≤ 8 := by
-        rcases scLoc hc' with l | l <;> omega
-      have : 2 ^ (n + Fl4SpecA64.minSchedContextBits) ≤ 2 ^ 8 :=
-        Nat.pow_le_pow_right (by omega) (by omega)
-      unfold ScObjA at ob
-      exact (s_scA ⟨z, hz⟩ ob.1 (by omega))
-  sorry
+    have hkR := s_scUp hcov rfl hkx
+    refine ⟨x, n, hkR, hx.agree fun a ha hin => ?_⟩
+    have o := hsz c hc x n hkR a (hx.in_obj hin)
+    exact s_scA hc' o.1 o.2
+  have rest : SchedRestA (L := bL) (richZA KB IB 1) SR σR (richMA IB 1) := by
+    have T := R.rest
+    refine
+      { rq := fun p hp => T.rq p hp
+        rqDom := fun d p hd => hq d p
+        rel := T.rel
+        consumed := ?_
+        repr := ?_
+        curDom := ⟨T.curDom.1, ?_⟩
+        domTime := ?_
+        prio := fun t ht => ?_
+        scMem := fun t ht h0 => ?_
+        refillMax := fun c hc => ?_ }
+    · rw [hn0 _ (by simp [layout.node.CONSUMED])]; exact T.consumed
+    · rw [hn0 _ (by simp [layout.node.REPROGRAM])]; exact T.repr
+    · rw [hksb, hkw 8#u64 (by decide)]; exact T.curDom.2
+    · rw [hksb, hkw 16#u64 (by decide)]; exact T.domTime
+    · rcases rich_T.1 ht with ht | rfl
+      · obtain ⟨x, hx, d, dm, p⟩ := T.prio t ht
+        obtain ⟨x', hx', hxx⟩ := s_up ht hx
+        have ed : bL.mem SR (domA t) = bL.mem S1 (domA t) := s_tcbW ht (K := 3432#u64) (by decide) (by decide)
+        have ep : bL.mem SR (prioA t) = bL.mem S1 (prioA t) := s_tcbW ht (K := 3448#u64) (by decide) (by decide)
+        refine ⟨x', hx', ?_, ed.trans dm, ?_⟩
+        · rcases hxx with rfl | ⟨rfl, rfl⟩ <;> exact d
+        · rw [ep, p]
+          rcases hxx with rfl | ⟨rfl, rfl⟩ <;> rfl
+      · refine ⟨tcbVmA, richK_tv, ?_, tvdom, ?_⟩
+        · simp [tcbVmA, Fl4SpecA64.defaultTcb]
+        · rw [tvprio]; first | rfl | simp [tcbVmA]
+    · rcases rich_T.1 ht with ht | rfl
+      · rw [wsc ht] at h0 ⊢
+        exact rich_C.2 (T.scMem t ht h0)
+      · rw [tvsc] at h0; exact absurd rfl h0
+    · have hc' := rich_C.1 hc
+      obtain ⟨y, n, e, f⟩ := T.refillMax c hc'
+      refine ⟨y, n, s_scUp hcov rfl e, ?_⟩
+      rw [s_scW hc' (K := 72#u64) (by decide)]; exact f
+  have scp : ScPlacedA (richZA KB IB 1).th (LawfulStore.ksb (st := bst) SR) (richZA KB IB 1).C (richMA IB 1) σR := by
+    have P := R.scp
+    refine ⟨fun c hc c' hc' e => P.inj c (rich_C.1 hc) c' (rich_C.1 hc') e,
+      fun c hc c' hc' hne x n x' n' h1' h2' => P.disj c (rich_C.1 hc) c' (rich_C.1 hc') hne x n x' n'
+        (by rw [← hsck c (rich_C.1 hc)]; exact h1') (by rw [← hsck c' (rich_C.1 hc')]; exact h2'),
+      fun c hc x n hx a ha => ?_⟩
+    have hc' := rich_C.1 hc
+    have hx' : (w1SUA KB IB 1 now mt sl uw).kheap (scNameA (w1MA IB 1) c) = some (.schedContext x n) := by
+      rw [← hsck c hc']; exact hx
+    have o := P.out c hc' x n hx' a ha
+    have bd := hsz c hc x n hx a ha
+    have hv := w1_sc_val hc'
+    refine ⟨fun p k hp => ?_, by rw [hksb]; exact o.2⟩
+    rcases richTh_cases hp with e | e | e | h
+    · exact Or.inl (by rw [e, vTV]; omega)
+    · exact Or.inl (by rw [e, vVR]; omega)
+    · exact Or.inl (by rw [e, vVB]; omega)
+    · by_cases e : p = bwv FRn
+      · exact Or.inl (by rw [e, vFR]; omega)
+      · exact o.1 p k (by unfold w1vThA at h; rw [if_neg e] at h; exact h)
+  have ecur : LawfulStore.curW (st := bst) SR = LawfulStore.curW (st := bst) S1 := by
+    unfold LawfulStore.curW
+    exact s_nodeA (o := layout.node.CUR_THREAD) (by simp [layout.node.CUR_THREAD])
+  have curT : LawfulStore.curW (st := bst) SR ∈ (richZA KB IB 1).T := by
+    rw [ecur]; exact rich_T.2 (Or.inl R.curT)
+  have core : SchedCoreA bst (richZA KB IB 1).T (richZA KB IB 1).Cs SR (richZA KB IB 1).Q (richZA KB IB 1).R :=
+    (rich_sq h1 hsl hr).toCoreA
+  have curOn : bL.mem SR (affA (LawfulStore.curW (st := bst) SR)) = LawfulStore.cpu (st := bst) SR := by
+    rw [ecur, hcpu]
+    have e : bL.mem SR (affA (LawfulStore.curW (st := bst) S1)) = bL.mem S1 (affA (LawfulStore.curW (st := bst) S1)) :=
+      s_tcbW R.curT (K := 3520#u64) (by decide) (by decide)
+    rw [e]; exact R.curOn
+  have run : RunQA σR := ⟨fun d p t ht => by rw [hq d p] at ht; cases ht,
+    fun t ht => by rw [hrl] at ht; cases ht⟩
+  have actOn : ∀ u, σR.schedulerAction = .switchThread (specPtr u) →
+      u ∈ (richZA KB IB 1).T ∧ bL.mem SR (affA u) = LawfulStore.cpu (st := bst) SR := fun u hu => by
+    obtain ⟨hT, hA⟩ := R.actOn u hu
+    have e : bL.mem SR (affA u) = bL.mem S1 (affA u) := s_tcbW hT (K := 3520#u64) (by decide) (by decide)
+    exact ⟨rich_T.2 (Or.inl hT), by rw [e, hcpu]; exact hA⟩
+  have cscC : bL.mem SR (LawfulStore.nodeAt (st := bst) SR (LawfulStore.cpu (st := bst) SR) layout.node.CUR_SC) ∈
+      (richZA KB IB 1).C := by
+    rw [s_nodeA (o := layout.node.CUR_SC) (by simp [layout.node.CUR_SC])]
+    exact rich_C.2 R.cscC
+  have scK' : ∀ p y k, σR.kheap p = some (.schedContext y k) →
+      (w1SUA KB IB 1 now mt sl uw).kheap p = some (.schedContext y k) := fun p y k hy =>
+    richK_sc (kb := KB) (ib := IB) (nc := 1) (now := now) (mt := mt) (sl := sl) hy
+  have tv0 : ∀ x, σR.kheap (specPtr (bwv TVn)) = some (.tcb x) → x = tcbVmA := fun x hx => by
+    have e1 : richKA KB IB 1 now mt sl (specPtr (bwv TVn)) = some (.tcb x) := hx
+    rw [richK_tv] at e1
+    exact (KernelObject.tcb.inj (Option.some.inj e1)).symm
+  have tb : ∀ u x, u ≠ specPtr (bwv TVn) → σR.kheap u = some (.tcb x) →
+      ∃ x0, (w1SUA KB IB 1 now mt sl uw).kheap u = some (.tcb x0) ∧ (x = x0 ∨ (x = rootTcbBA ∧ x0 = rootTcbA)) := by
+    intro u x hne hx
+    rcases richK_tcb (kb := KB) (ib := IB) (nc := 1) (now := now) (mt := mt) (sl := sl) hx with
+      ⟨e, -⟩ | ⟨e, rfl⟩ | h
+    · exact absurd e hne
+    · subst e; exact ⟨rootTcbA, w1KA_rt, Or.inr ⟨rfl, rfl⟩⟩
+    · exact ⟨x, h, Or.inl rfl⟩
+  have tvsc0 : tcbVmA.tcbSchedContext = none := by simp [tcbVmA, Fl4SpecA64.defaultTcb]
+  have inv : ScInvA (richMA IB 1) σR := by
+    have I := R.inv
+    refine
+      { refills := fun p y k hy => I.refills p y k (scK' p y k hy)
+        rr := fun p y k hy => I.rr p y k (scK' p y k hy)
+        ntfnIdle := fun p x hx => I.ntfnIdle p x (richK_ntfn (kb := KB) (ib := IB) (nc := 1) (now := now) (mt := mt) (sl := sl) hx)
+        ntfnIdleOf := fun p x hx => I.ntfnIdleOf p x (richK_ntfn (kb := KB) (ib := IB) (nc := 1) (now := now) (mt := mt) (sl := sl) hx)
+        relSc := fun u hu => by rw [hrl] at hu; cases hu
+        sorted := by rw [hrl]; exact List.Pairwise.nil
+        back := fun u x p hx hs => ?_
+        tcbScNotIdle := fun u x p hx hs => ?_ }
+    · by_cases e : u = specPtr (bwv TVn)
+      · subst e; rw [tv0 x hx, tvsc0] at hs; cases hs
+      · obtain ⟨x0, h0, c⟩ := tb u x e hx
+        have hs0 : x0.tcbSchedContext = some p := by rcases c with rfl | ⟨rfl, rfl⟩ <;> exact hs
+        obtain ⟨y, k, e', f⟩ := I.back u x0 p h0 hs0
+        exact ⟨y, k, s_scUp hcov rfl e', f⟩
+    · by_cases e : u = specPtr (bwv TVn)
+      · subst e; rw [tv0 x hx, tvsc0] at hs; cases hs
+      · obtain ⟨x0, h0, c⟩ := tb u x e hx
+        have hs0 : x0.tcbSchedContext = some p := by rcases c with rfl | ⟨rfl, rfl⟩ <;> exact hs
+        exact I.tcbScNotIdle u x0 p h0 hs0
+  have rd : RdA σR := by
+    intro u x hx hc x' scp' y k h1' h2' h3' h4' h5'
+    by_cases e : u = specPtr (bwv TVn)
+    · subst e; rw [tv0 x' h1', tvsc0] at h2'; cases h2'
+    · obtain ⟨x0, h0, c⟩ := tb u x e hx
+      have hc0 : inClassRSc x0.tcbState x0.tcbFault := by rcases c with rfl | ⟨rfl, rfl⟩ <;> exact hc
+      obtain ⟨x1, g0, c'⟩ := tb u x' e h1'
+      have hs0 : x1.tcbSchedContext = some scp' := by rcases c' with rfl | ⟨rfl, rfl⟩ <;> exact h2'
+      exact R.rd u x0 h0 hc0 x1 scp' y k g0 hs0 (scK' _ _ _ h3') h4' (by
+        change u ∉ ([] : List _)
+        exact List.not_mem_nil)
+  refine ⟨⟨sch, rest, scr, scp, hth, hpl, R.csN, by rw [hksb]; exact R.ksFit, curT, core, curOn, run, actOn, cscC,
+    inv, fun c hc => ?_, fun c hc => ?_⟩, rd⟩
+  · unfold scCoreA
+    rw [s_scW (rich_C.1 hc) (K := layout.sc.CORE) (by simp [layout.sc.CORE])]
+    exact R.scCore c (rich_C.1 hc)
+  · rw [s_node (hc128 c hc) (by simp [layout.node.CUR_SC])]
+    exact rich_C.2 (R.cscAll c hc)
 
 
 end g4s
