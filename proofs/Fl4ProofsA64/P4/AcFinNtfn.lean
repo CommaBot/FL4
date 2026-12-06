@@ -60,7 +60,7 @@ theorem tcbUnbindWrite_fin {σ : State Z} {t n : ObjRef} {x : Tcb} (hp : PasRefi
     Integrity aag σ (updHeap σ t (.tcb { x with tcbBoundNotification := none })) ∧
       PasRefined aag (updHeap σ t (.tcb { x with tcbBoundNotification := none })) := by
   refine ⟨Integrity.of_finObj hold (by simp) (by simp) (fun _ => rfl) (Relation.ReflTransGen.single ?_),
-    hp.of_shrink hold ⟨rfl, Or.inr rfl, rfl, rfl, rfl, rfl, fun _ h => h⟩⟩
+    hp.of_shrink hold ⟨rfl, Or.inr rfl, Or.inl rfl, Or.inl rfl, rfl, rfl, fun _ h => h⟩⟩
   exact .tcbUnbind x n hb ⟨aag.subject, rfl, ha⟩
 
 theorem doUnbindNotification_fin {σ : State Z} {n t : ObjRef} {x : Unit × State Z} (hp : PasRefined aag σ)
@@ -220,7 +220,7 @@ theorem restartNtfnWaiter_fin (hS : FinSched Z aag) {σ : State Z} {t n : ObjRef
     refine Integrity.of_finObj htc (by simp) (by simp) (fun _ => rfl) (Relation.ReflTransGen.single ?_)
     exact .tcbRestart tc n (by rw [hst]; rfl) ⟨aag.subject, rfl, ha⟩
   have P2 := P1.of_shrink htc (new := .tcb { tc with tcbState := .restart })
-    ⟨rfl, Or.inl rfl, rfl, rfl, rfl, rfl, fun _ h => by simp [tcbStToAuth] at h⟩
+    ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, rfl, fun _ h => by simp [tcbStToAuth] at h⟩
   have Q2 : NtfnQueueOk (updHeap (updHeap s0 n (.notification nt')) t (.tcb { tc with tcbState := .restart })) n := by
     intro y q' hy hq' u hu
     have hy' : y = nt' := by

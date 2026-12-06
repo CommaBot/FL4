@@ -2599,3 +2599,5 @@ import Fl4ProofsA64.P4.AcFinRec
 import Fl4ProofsA64.P4.AcFinObj
 import Fl4ProofsA64.P4.AcFinNtfn
 import Fl4ProofsA64.P4.AcFinArms
+import Fl4ProofsA64.P4.AcFinVcpu
+import Fl4ProofsA64.P4.AcFinRun
