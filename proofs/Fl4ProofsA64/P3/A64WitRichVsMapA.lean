@@ -11,7 +11,6 @@ Named premises: [P] the arch's (`ArchTotal`, `MaxSpi`, `ArchPlat`, `S2IpaE`, `s2
 `s2IpaBits = 40`. New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.A64WitRichPostA
-import Fl4ProofsA64.P3.A64WitRichVsRdA
 import Fl4ProofsA64.P3.A64WitVsArmsA
 import Fl4ProofsA64.P3.Stage3T3ArmPtS2A
 open Aeneas Aeneas.Std Result
@@ -188,6 +187,33 @@ theorem ptMapS2G (ag : VsAg r now mt sl uw s) {A : Type} (ar : machine.Arch A) (
 
 
 end gen
+
+/-! ## The rich post-`schedule` state -/
+
+section s2
+variable {c0 : WitMsg} {r now mt sl : U64} {uw : U64 → U64}
+
+local notation "S2" => richWS c0 1 r now mt sl uw
+local notation "S1" => richS KB IB 1 r now mt sl uw
+local notation "RT" => (bwv RTb)
+
+theorem memV2 {b : U64} (h : RRn + 397312 ≤ b.val) (h' : b.val < RTn ∨ S2n ≤ b.val) (h2 : b.val < TVn) :
+    bL.mem S2 b = w1vM (w1M KB IB 1 r now mt sl uw) b := by
+  have hw : ¬ WitW b := by unfold WitW; omega
+  rw [RP.mem2 hw, richMem, richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+  exact w1vFM_out (by omega)
+
+theorem vsAg_s2 : VsAg r now mt sl uw S2 where
+  cur := RP.curW2
+  asid := by
+    have v : (atAF KB 0#u64).val = KBn + 772352 := by rw [atAF_valA lay1.w0.kbw (by simp)]; simp
+    have hw : ¬ WitW (atAF KB 0#u64) := by unfold WitW; omega
+    rw [RP.mem2 hw, richMem, richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+    show w1vFM 1 _ _ = _
+    rw [w1vFM_out (Or.inl (by omega)), w1v_asidW lay1 (by simp)]; simp
+  vs := fun h h' h2 => memV2 h h' h2
+
+end s2
 
 end
 
