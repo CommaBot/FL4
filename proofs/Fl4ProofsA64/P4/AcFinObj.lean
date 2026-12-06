@@ -1,0 +1,298 @@
+/-
+P4 (DESIGN.md §9), S2f, AArch64: **single-object updates that only drop authority** (finalisation's TCB,
+notification and endpoint writes). `Integrity.of_finObj`: replacing a non-arch object, FPU view unchanged, nothing else
+touched. `PasRefined.of_shrink`: the new object confers no policy edge the old one did not (`ObjShrink`). Unlike S1's
+`of_setObject` no `mayEditReadyQueues` is needed, since no queue moves. Outcome lemmas for `threadSet`,
+`getNotification` and `setNotification`. No premises.
+-/
+import Fl4ProofsA64.P4.AcCsPrim
+
+namespace Fl4ProofsA64.P4
+
+open Fl4AcBase Fl4SpecA64 Fl4Spec
+open Classical
+
+noncomputable section
+
+variable {L Z : Type} [StateExt Z] {aag : PASA L}
+
+/-- The new object confers no policy edge the old one did not. -/
+def ObjShrink : KernelObject → KernelObject → Prop
+  | .tcb t, .tcb t' => capOf (.tcb t') = capOf (.tcb t) ∧
+      (t'.tcbBoundNotification = t.tcbBoundNotification ∨ t'.tcbBoundNotification = none) ∧
+      t'.tcbArch.tcbVcpu = t.tcbArch.tcbVcpu ∧ t'.tcbExt.tcbRunVcpu = t.tcbExt.tcbRunVcpu ∧
+      t'.tcbSchedContext = t.tcbSchedContext ∧ t'.tcbDomain = t.tcbDomain ∧
+      (∀ x ∈ tcbStToAuth t'.tcbState, x ∈ tcbStToAuth t.tcbState)
+  | .notification x, .notification x' => x'.ntfnSc = x.ntfnSc
+  | .endpoint _, .endpoint _ => True
+  | _, _ => False
+
+/-- The FPU view of one object. -/
+def finObjFpu (hw : FpuState) : KernelObject → Option FpuState
+  | .tcb t => some (if t.tcbArch.tcbCurFpu = true then hw else t.tcbArch.tcbContext.userFpuState)
+  | _ => none
+
+theorem fpuOfState_fin (hw : FpuState) (σ : State Z) (t : ObjRef) :
+    fpuOfState hw σ t = (σ.kheap t).bind (finObjFpu hw) := by
+  unfold fpuOfState tcbOf
+  cases h : σ.kheap t with
+  | none => simp
+  | some ko => cases ko <;> simp [finObjFpu]
+
+theorem Integrity.of_finObj {σ : State Z} {p : ObjRef} {old new : KernelObject} (hold : σ.kheap p = some old)
+    (ho : ∀ a, old ≠ .archObj a) (hn : ∀ a, new ≠ .archObj a) (hfpu : ∀ hw, finObjFpu hw old = finObjFpu hw new)
+    (hobj : IntegrityObj (IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs p)) (some old) (some new)) :
+    Integrity aag σ (updHeap σ p new) where
+  obj x := by
+    by_cases hx : x = p
+    · subst hx
+      simp only [updHeap, Function.update_self, hold]; exact hobj
+    · simp only [updHeap, Function.update_of_ne hx]; exact IntegrityObj.refl _ _
+  cdt q := Or.inl rfl
+  irq i := IntegrityIrq.refl _ _ _ _
+  rq d p := IntegrityRq.refl _ _ _ _
+  relq := IntegrityRelQ.refl _ _ _ _
+  mem x := .orefl rfl
+  dev x := .orefl rfl
+  asids x a := by
+    refine ⟨fun h => absurd rfl h, fun _ pool hy => ?_⟩
+    have hxp : x ≠ p := by
+      rintro rfl
+      rw [hold] at hy
+      exact ho _ (Option.some.inj hy)
+    simp only [updHeap, Function.update_of_ne hxp]
+    refine ⟨⟨pool, hy⟩, fun pool' h hne => ?_⟩
+    rw [hy] at h
+    simp only [Option.some.injEq, KernelObject.archObj.injEq, ArchKernelObj.asidPool.injEq] at h
+    exact absurd h hne
+  hyp x := by
+    refine ⟨rfl, fun _ => ?_⟩
+    have hv : vcpuAt (updHeap σ p new) x = vcpuAt σ x := by
+      unfold vcpuAt
+      by_cases hx : x = p
+      · subst hx
+        simp only [updHeap, Function.update_self, hold]
+        cases old <;> cases new <;> first | rfl | exact absurd rfl (ho _) | exact absurd rfl (hn _)
+      · simp only [updHeap, Function.update_of_ne hx]
+    rw [hv]
+    exact ⟨rfl, rfl⟩
+  fpu x := fun _ => by
+    rw [fpuOfState_fin, fpuOfState_fin]
+    by_cases hx : x = p
+    · subst hx; simp [updHeap, hold, hfpu]
+    · simp [updHeap, Function.update_of_ne hx]
+
+theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject} (hp : PasRefined aag σ)
+    (hold : σ.kheap p = some old) (hs : ObjShrink old new) : PasRefined aag (updHeap σ p new) := by
+  have cs : ∀ ptr, capsOfState (updHeap σ p new) ptr = capsOfState σ ptr := by
+    intro ptr
+    rw [capsOfState_updHeap]
+    by_cases hx : ptr.1 = p
+    · rw [if_pos hx]
+      unfold capsOfState
+      rw [hx, hold]
+      cases old <;> cases new <;> simp only [ObjShrink] at hs
+      · exact congrFun hs.1 ptr.2
+      · rfl
+      · rfl
+    · rw [if_neg hx]
+  have same : ∀ v ko, (updHeap σ p new).kheap v = some ko → v ≠ p → σ.kheap v = some ko := by
+    intro v ko h hv; simpa [updHeap, Function.update_of_ne hv] using h
+  -- a heap object that is neither a TCB, a notification nor an endpoint is unchanged
+  have other : ∀ v ko, (updHeap σ p new).kheap v = some ko → (∀ t, ko ≠ .tcb t) → (∀ n, ko ≠ .notification n) →
+      (∀ e, ko ≠ .endpoint e) → σ.kheap v = some ko := by
+    intro v ko h h1 h2 h3
+    by_cases hv : v = p
+    · subst hv
+      simp only [updHeap, Function.update_self, Option.some.injEq] at h
+      subst h
+      cases old <;> cases new <;> simp only [ObjShrink] at hs
+      · exact absurd rfl (h1 _)
+      · exact absurd rfl (h3 _)
+      · exact absurd rfl (h2 _)
+    · exact same v ko h hv
+  have tc : ∀ q t', tcbOf (updHeap σ p new) q = some t' → ∃ t, tcbOf σ q = some t ∧
+      (t'.tcbBoundNotification = t.tcbBoundNotification ∨ t'.tcbBoundNotification = none) ∧
+      t'.tcbArch.tcbVcpu = t.tcbArch.tcbVcpu ∧ t'.tcbExt.tcbRunVcpu = t.tcbExt.tcbRunVcpu ∧
+      t'.tcbSchedContext = t.tcbSchedContext ∧ t'.tcbDomain = t.tcbDomain ∧
+      (∀ x ∈ tcbStToAuth t'.tcbState, x ∈ tcbStToAuth t.tcbState) := by
+    intro q t' h
+    by_cases hq : q = p
+    · subst hq
+      simp only [tcbOf, updHeap, Function.update_self] at h
+      cases new <;> simp at h
+      subst h
+      cases old <;> simp only [ObjShrink] at hs
+      rename_i t
+      exact ⟨t, by simp [tcbOf, hold], hs.2⟩
+    · rw [tcbOf_updHeap_ne σ new hq] at h
+      exact ⟨t', h, Or.inl rfl, rfl, rfl, rfl, rfl, fun _ hx => hx⟩
+  have ntf : ∀ v x', (updHeap σ p new).kheap v = some (.notification x') →
+      ∃ x, σ.kheap v = some (.notification x) ∧ x'.ntfnSc = x.ntfnSc := by
+    intro v x' h
+    by_cases hv : v = p
+    · subst hv
+      simp only [updHeap, Function.update_self, Option.some.injEq] at h
+      subst h
+      cases old <;> simp only [ObjShrink] at hs
+      exact ⟨_, hold, hs⟩
+    · exact ⟨x', same v _ h hv, rfl⟩
+  refine
+  { wf := hp.wf
+    irqMap := hp.irqMap
+    domMap := fun q tq hq => ?_
+    objs := fun x a y h => ?_
+    asids := fun l a l' h => hp.asids l a l' (by
+      cases h with
+      | asid ptr ac asid h1 h2 => exact .asid ptr ac asid (by simpa [cs] using h1) h2
+      | pool asid pp h1 h2 => exact .pool asid pp h1 h2)
+    irqs := fun l a l' h => hp.irqs l a l' (by
+      cases h with
+      | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2) }
+  · obtain ⟨t, ht, -, -, -, -, hd, -⟩ := tc q tq (by unfold tcbOf; rw [hq])
+    rw [hd]
+    refine hp.domMap q t ?_
+    unfold tcbOf at ht
+    cases hk : σ.kheap q with
+    | none => simp [hk] at ht
+    | some ko =>
+      cases ko <;> simp [hk] at ht
+      rw [ht]
+  · cases h with
+    | caps ptr cap _ _ h1 h2 h3 => exact hp.objs _ _ _ (.caps ptr cap _ _ (cs ptr ▸ h1) h2 h3)
+    | untyped ptr cap _ h1 h2 => exact hp.objs _ _ _ (.untyped ptr cap _ (cs ptr ▸ h1) h2)
+    | threadSt _ _ st _ h1 h2 =>
+      obtain ⟨t', ht', hst⟩ : ∃ t', tcbOf (updHeap σ p new) x = some t' ∧ t'.tcbState = st := by
+        simpa [tcbStates, Option.map_eq_some_iff] using h1
+      obtain ⟨t, ht, -, -, -, -, -, hsub⟩ := tc x t' ht'
+      exact hp.objs _ _ _ (.threadSt x y t.tcbState a (by simp [tcbStates, ht]) (hsub _ (hst ▸ h2)))
+    | bound _ _ _ h1 h2 =>
+      obtain ⟨t', ht', hb⟩ := h1
+      obtain ⟨t, ht, hbb, -⟩ := tc x t' ht'
+      rcases hbb with e | e
+      · exact hp.objs _ _ _ (.bound x y a ⟨t, ht, e ▸ hb⟩ h2)
+      · rw [e] at hb; cases hb
+    | cdt slot slot' h1 => exact hp.objs _ _ _ (.cdt slot slot' h1)
+    | cdtDel slot slot' h1 => exact hp.objs _ _ _ (.cdtDel slot slot' h1)
+    | hrefTcb _ _ h1 =>
+      obtain ⟨t', ht', hv⟩ := h1
+      obtain ⟨t, ht, -, e, -⟩ := tc x t' ht'
+      exact hp.objs _ _ _ (.hrefTcb x y ⟨t, ht, e ▸ hv⟩)
+    | hrefVcpu _ _ h1 =>
+      obtain ⟨vc, hv, ht⟩ := h1
+      exact hp.objs _ _ _ (.hrefVcpu x y ⟨vc, other x _ hv (by simp) (by simp) (by simp), ht⟩)
+    | runTcb _ _ h1 =>
+      obtain ⟨t', ht', hv⟩ := h1
+      obtain ⟨t, ht, -, -, e, -⟩ := tc x t' ht'
+      exact hp.objs _ _ _ (.runTcb x y ⟨t, ht, e ▸ hv⟩)
+    | runVcpu _ _ h1 =>
+      obtain ⟨vc, hv, ht⟩ := h1
+      exact hp.objs _ _ _ (.runVcpu x y ⟨vc, other x _ hv (by simp) (by simp) (by simp), ht⟩)
+    | scTcb _ _ h1 =>
+      obtain ⟨s0, n, hv, ht⟩ := h1
+      exact hp.objs _ _ _ (.scTcb x y ⟨s0, n, other x _ hv (by simp) (by simp) (by simp), ht⟩)
+    | tcbSc _ _ h1 =>
+      obtain ⟨t', ht', hv⟩ := h1
+      obtain ⟨t, ht, -, -, -, e, -⟩ := tc y t' ht'
+      exact hp.objs _ _ _ (.tcbSc y x ⟨t, ht, e ▸ hv⟩)
+    | ntfnSc _ _ h1 =>
+      obtain ⟨x', hv, ht⟩ := h1
+      obtain ⟨x0, h0, e⟩ := ntf x x' hv
+      exact hp.objs _ _ _ (.ntfnSc x y ⟨x0, h0, e ▸ ht⟩)
+    | replyCapTcb ptr r _ h1 =>
+      obtain ⟨r', hc, rep, hr, ht⟩ := h1
+      exact hp.objs _ _ _ (.replyCapTcb ptr r _ ⟨r', cs ptr ▸ hc, rep,
+        other r _ hr (by simp) (by simp) (by simp), ht⟩)
+
+/-! ## Outcomes -/
+
+theorem getsTheTcb_mem {σ : State Z} {p : ObjRef} {y : Tcb × State Z}
+    (h : y ∈ ((NonDet.getsThe (getTcb p) : SMonad Z Tcb) σ).1) : σ.kheap p = some (.tcb y.1) ∧ y.2 = σ := by
+  unfold NonDet.getsThe getTcb readObject at h
+  cases hk : σ.kheap p with
+  | none => simp [hk, NonDet.assertOpt, NonDet.fail] at h
+  | some ko =>
+    cases ko <;> simp [hk, NonDet.assertOpt, NonDet.fail, NonDet.pure] at h
+    subst h
+    exact ⟨rfl, rfl⟩
+
+theorem threadGet_mem {α : Type} {σ : State Z} {f : Tcb → α} {p : ObjRef} {y : α × State Z}
+    (h : y ∈ ((threadGet f p : SMonad Z α) σ).1) : ∃ t, σ.kheap p = some (.tcb t) ∧ y = (f t, σ) := by
+  unfold threadGet at h
+  obtain ⟨⟨t, s⟩, hz, h1⟩ := bind_mem h
+  obtain ⟨hk, es⟩ := getsTheTcb_mem hz
+  dsimp only at hk es h1
+  subst es
+  exact ⟨t, hk, pure_mem h1⟩
+
+theorem threadSet_mem {σ : State Z} {f : Tcb → Tcb} {p : ObjRef} {x : Unit × State Z}
+    (h : x ∈ ((threadSet f p : SMonad Z Unit) σ).1) :
+    ∃ t, σ.kheap p = some (.tcb t) ∧ x = ((), updHeap σ p (.tcb (f t))) := by
+  unfold threadSet at h
+  obtain ⟨⟨t, s⟩, hz, h1⟩ := bind_mem h
+  obtain ⟨hk, es⟩ := getsTheTcb_mem hz
+  dsimp only at hk es h1
+  subst es
+  obtain ⟨_, _, e⟩ := setObject_mem h1
+  exact ⟨t, hk, e⟩
+
+theorem partialInv_some_of_ne {α β : Type} [Nonempty α] {f : α → β} {x : β} (h : partialInv f x ≠ none) :
+    ∃ y, f y = x := by
+  by_cases hu : ∃! y, f y = x
+  · obtain ⟨y, hy, -⟩ := hu
+    exact ⟨y, hy⟩
+  · unfold partialInv at h
+    rw [if_neg hu] at h
+    exact absurd rfl h
+
+theorem getNotification_mem {σ : State Z} {p : ObjRef} {y : Notification × State Z}
+    (h : y ∈ ((getNotification p : SMonad Z Notification) σ).1) :
+    σ.kheap p = some (.notification y.1) ∧ y.2 = σ := by
+  unfold getNotification getSimpleKo at h
+  obtain ⟨⟨ko, s⟩, hz, h1⟩ := bind_mem h
+  obtain ⟨ko', hk, e⟩ := getObject_mem hz
+  cases e
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  obtain ⟨-, e2⟩ := hy2
+  subst e2
+  dsimp only at h2
+  cases hn : partialInv KernelObject.notification ko with
+  | none => rw [hn] at h2; simp [NonDet.fail] at h2
+  | some n =>
+    rw [hn] at h2
+    dsimp only at h2
+    have e := pure_mem h2
+    subst e
+    have hne : partialInv KernelObject.notification ko ≠ none := by rw [hn]; simp
+    obtain ⟨m, hm⟩ := partialInv_some_of_ne hne
+    have : partialInv KernelObject.notification ko = some m := by
+      rw [← hm]
+      unfold partialInv The
+      have hu : ∃! y, KernelObject.notification y = KernelObject.notification m :=
+        ⟨m, rfl, fun _ h => KernelObject.notification.inj h⟩
+      rw [if_pos hu, dif_pos hu]
+      exact congrArg some (KernelObject.notification.inj hu.choose_spec.1)
+    rw [hn] at this
+    cases this
+    exact ⟨hm ▸ hk, rfl⟩
+
+theorem setNotification_mem {σ : State Z} {p : ObjRef} {n : Notification} {x : Unit × State Z}
+    (h : x ∈ ((setNotification p n : SMonad Z Unit) σ).1) :
+    ∃ old, σ.kheap p = some (.notification old) ∧ x = ((), updHeap σ p (.notification n)) := by
+  unfold setNotification setSimpleKo at h
+  obtain ⟨⟨ko, s⟩, hz, h1⟩ := bind_mem h
+  obtain ⟨ko', hk, e⟩ := getObject_mem hz
+  cases e
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  obtain ⟨-, e2⟩ := hy2
+  subst e2
+  obtain ⟨y3, hy3, h3⟩ := bind_mem h2
+  obtain ⟨hne, e3⟩ := hy3
+  subst e3
+  obtain ⟨old, ho⟩ := partialInv_some_of_ne hne
+  obtain ⟨_, _, e⟩ := setObject_mem h3
+  exact ⟨old, ho ▸ hk, e⟩
+
+end
+
+end Fl4ProofsA64.P4

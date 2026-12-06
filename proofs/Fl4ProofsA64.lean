@@ -2594,3 +2594,8 @@ import Fl4ProofsA64.P4.AcUtDecode
 import Fl4ProofsA64.P4.AcUtFinal
 import Fl4ProofsA64.P4.AcInvUtA
 import Fl4ProofsA64.P4.AcUtEntry
+import Fl4ProofsA64.P4.AcFinEmpty
+import Fl4ProofsA64.P4.AcFinRec
+import Fl4ProofsA64.P4.AcFinObj
+import Fl4ProofsA64.P4.AcFinNtfn
+import Fl4ProofsA64.P4.AcFinArms
