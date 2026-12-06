@@ -852,9 +852,7 @@ no current VCPU) and caps that are not extension caps (`IsExtCap`; `NoExtCaps` s
 | `fl4InvokeUntypedA64_eq` | off a retype to `ArmVcpu`, `vcpu::init` does nothing |
 | `fl4VcpuCheck_not_runningVM`, `fl4BoundSchedGuard_noExt`, `fl4VgicMaint_noExt`, `fl4VppiEvent_noExt`, `fl4ActivateState_eq` | the guest and entry hooks do nothing (the `runningVM` arm of the activation is unreachable) |
 
-**Open: kernel-level `NoExtObjects ∧ NoExtCaps` preservation** (x86 VIRT-PLAN.md §11 R7): that every ported operation,
-`rec_del`'s fixed point (`fl4RecDel` vs `recDel`) and retype keep the predicates, so the theorems compose through
-`fl4HandleEvent` / `fl4CallKernel`. Not proved and **not** a conjunct of any P3 record (estimate 1.5–2.5k lines).
+**Kernel-level `NoExtObjects ∧ NoExtCaps` preservation** (x86 VIRT-PLAN.md §11 R7), **stage V1 proved** (`Fl4ProofsA64/P3/ExtPres{Core,Inst,E,Fin,Rec,Top,Wit}A`, not a conjunct of any P3 record): `NE σ` is `NoExtObjects σ ∧ NoExtCaps σ` (`NE_iff`); FL4's finalisation (`fl4FinaliseCap_ok`), `rec_del` (`fl4RecDel_noExt`, induction on the least fixed point), `cap_delete` and `cap_revoke` (`fl4CapRevoke_noExt`) keep it, the callees of `finalise_cap` being covered by a `PresR`-style calculus (`PI NeR`, `pie`); it is inhabited at `w1`'s state (`w1_noExt`). **Open (V2): the whole kernel step** (`fl4HandleEvent` / `fl4CallKernel`): deletion path ≈1.5k lines (V1, this stage), whole step ≈4.5k, and the whole step **needs the X1 `OffExtRetype` premise** — `NoExtObjects` is **not an invariant of the unrestricted kernel**, because a Retype to type 14 `ArmHighVSpace` succeeds even without virtualization (and to 13 / 12 with it).
 
 **Tier B (exceptions; documentation, no new proof).** Where FL4 differs from l4v even with no extension object.
 Tier A's exceptions (routes that exist without an extension object, the analogue of x86's three) first:
