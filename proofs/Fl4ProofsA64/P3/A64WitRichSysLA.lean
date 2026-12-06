@@ -757,6 +757,238 @@ theorem rich_nullLk (P : BootLay1 kb ib nc) : NullLk bst OSR SR := by
     exact ⟨hw 16#u64 (Or.inl (by simp)), nxA_zero _ _ (hw 24#u64 (Or.inr (by simp)))⟩
 
 end lkR
+/-! ## The untyped invariant at `w1r` (`PhysR` / `PhysD` of every slot's cap, the two untypeds, `UtInvA`, `MdbST`) -/
+
+/-- A physical cap's range is, unless it is untyped, apart from the device untyped's page. -/
+def PhysD (c : capability.Cap) : Prop :=
+  physA c = true → isUtA c = true ∨ topA c < DVn ∨ DVn + 4096 ≤ baseA c
+
+theorem physD_np {c : capability.Cap} (h : physA c = false) : PhysD c := fun h' => absurd (h.symm.trans h') (by decide)
+
+theorem physD_of {c : capability.Cap} {p : U64} {n : Nat} (hp : ptrA c = p) (hs : (sizeA c).val = n) (h64 : n < 64)
+    (hw : p.val + 2 ^ n ≤ 2 ^ 64)
+    (hr : isUtA c = true ∨ p.val + 2 ^ n ≤ DVn ∨ DVn + 4096 ≤ p.val) : PhysD c := by
+  intro _
+  have hm := mskA_val (b := sizeA c) (by omega)
+  rw [hs] at hm
+  have h1 : 1 ≤ 2 ^ n := Nat.one_le_two_pow
+  have hb : baseA c = p.val := by unfold baseA; rw [hp]
+  have ht : topA c = p.val + (2 ^ n - 1) := by
+    unfold topA; rw [hp, wadd_val (by rw [hm]; omega), hm]
+  rw [ht, hb]
+  generalize 2 ^ n = M at *
+  rcases hr with h | h | h
+  · exact Or.inl h
+  · exact Or.inr (Or.inl (by omega))
+  · exact Or.inr (Or.inr h)
+
+theorem sz_ept (p a : U64) (m : Bool) (b c : U64) : (sizeA (.Ept p a m b c)).val = 13 := by
+  rw [sizeA_of rfl]; first | rfl | (unfold fl4_abi.consts.bits.STAGE2_VSPACE; rfl)
+theorem sz_hvs (p : U64) (m : Bool) (a : U64) : (sizeA (.HighVSpace p m a)).val = 13 := by
+  rw [sizeA_of rfl]; first | rfl | (unfold fl4_abi.consts.bits.HIGH_VSPACE; rfl)
+theorem sz_vcpu (p : U64) : (sizeA (.Vcpu p)).val = 12 := by
+  rw [sizeA_of rfl]; first | rfl | (unfold fl4_abi.consts.bits.VCPU; rfl)
+theorem sz_frL (p r : U64) (d x1 x2 : Bool) (x3 x4 : U64) :
+    (sizeA (.Frame p .Large r d x1 x2 x3 x4)).val = 21 := by rw [sizeA_of rfl]; rfl
+theorem sz_utd (p i : U64) (d : Bool) : (sizeA (.Untyped p 12#u64 i d)).val = 12 := by rw [sizeA_of rfl]; rfl
+
+set_option hygiene false in
+/-- `PhysR` of a concrete cap, with the new kinds. -/
+macro "physx" : tactic => `(tactic| first
+  | physr
+  | (refine physR_of (ptrA_of rfl) (sz_ept _ _ _ _ _) (by decide) (by decide) ?_; first | exact Or.inr (Or.inl (by decide)) | exact Or.inr (Or.inr (by decide)))
+  | (refine physR_of (ptrA_of rfl) (sz_hvs _ _ _) (by decide) (by decide) ?_; first | exact Or.inr (Or.inl (by decide)) | exact Or.inr (Or.inr (by decide)))
+  | (refine physR_of (ptrA_of rfl) (sz_vcpu _) (by decide) (by decide) ?_; first | exact Or.inr (Or.inl (by decide)) | exact Or.inr (Or.inr (by decide)))
+  | (refine physR_of (ptrA_of rfl) (sz_frL _ _ _ _ _ _ _) (by decide) (by decide) ?_; first | exact Or.inr (Or.inl (by decide)) | exact Or.inr (Or.inr (by decide)))
+  | exact physR_of (ptrA_of rfl) (sz_utd _ _ _) (by decide) (by decide) (Or.inl rfl))
+
+set_option hygiene false in
+/-- `PhysD` of a concrete cap. -/
+macro "physd" : tactic => `(tactic| first
+  | exact physD_np (physA_of rfl)
+  | (refine physD_of (ptrA_of rfl) (sz_th _) (by decide) (by decide) ?_; first | exact Or.inr (Or.inl (by decide)) | exact Or.inr (Or.inr (by decide)))
+  | (refine physD_of (ptrA_of rfl) (sz_cn _ _ _) (by decide) (by decide) ?_; first | exact Or.inr (Or.inl (by decide)) | exact Or.inr (Or.inr (by decide)))
+  | (refine physD_of (ptrA_of rfl) (sz_vs _ _ _) (by decide) (by decide) ?_; first | exact Or.inr (Or.inl (by decide)) | exact Or.inr (Or.inr (by decide)))
+  | (refine physD_of (ptrA_of rfl) (sz_ap _ _) (by decide) (by decide) ?_; first | exact Or.inr (Or.inl (by decide)) | exact Or.inr (Or.inr (by decide)))
+  | (refine physD_of (ptrA_of rfl) (sz_sc _) (by decide) (by decide) ?_; first | exact Or.inr (Or.inl (by decide)) | exact Or.inr (Or.inr (by decide)))
+  | (refine physD_of (ptrA_of rfl) (sz_pt _ _ _ _) (by decide) (by decide) ?_; first | exact Or.inr (Or.inl (by decide)) | exact Or.inr (Or.inr (by decide)))
+  | (refine physD_of (ptrA_of rfl) (sz_fr _ _ _ _ _ _ _) (by decide) (by decide) ?_; first | exact Or.inr (Or.inl (by decide)) | exact Or.inr (Or.inr (by decide)))
+  | (refine physD_of (ptrA_of rfl) (sz_ept _ _ _ _ _) (by decide) (by decide) ?_; first | exact Or.inr (Or.inl (by decide)) | exact Or.inr (Or.inr (by decide)))
+  | (refine physD_of (ptrA_of rfl) (sz_hvs _ _ _) (by decide) (by decide) ?_; first | exact Or.inr (Or.inl (by decide)) | exact Or.inr (Or.inr (by decide)))
+  | (refine physD_of (ptrA_of rfl) (sz_vcpu _) (by decide) (by decide) ?_; first | exact Or.inr (Or.inl (by decide)) | exact Or.inr (Or.inr (by decide)))
+  | (refine physD_of (ptrA_of rfl) (sz_frL _ _ _ _ _ _ _) (by decide) (by decide) ?_; first | exact Or.inr (Or.inl (by decide)) | exact Or.inr (Or.inr (by decide)))
+  | exact physD_of (ptrA_of rfl) (sz_ut _ _ _) (by decide) (by decide) (Or.inl rfl)
+  | exact physD_of (ptrA_of rfl) (sz_utd _ _ _) (by decide) (by decide) (Or.inl rfl))
+
+set_option maxHeartbeats 4000000 in
+theorem capOf_physD (nc i : Nat) : PhysD (capOf nc i) := by
+  capsplit physd
+
+theorem bufC_physD : PhysD bufC := by physd
+
+theorem newC_phys (k : Nat) (hk : k < 5) : PhysR (newC k) ∧ PhysD (newC k) := by
+  interval_cases k
+  · exact ⟨by show PhysR (capability.Cap.Ept (bwv S2n) 0#u64 true 2#u64 0#u64); physx,
+      by show PhysD (capability.Cap.Ept (bwv S2n) 0#u64 true 2#u64 0#u64); physd⟩
+  · exact ⟨by show PhysR (capability.Cap.HighVSpace (bwv HWn) true 3#u64); physx,
+      by show PhysD (capability.Cap.HighVSpace (bwv HWn) true 3#u64); physd⟩
+  · exact ⟨by show PhysR (capability.Cap.PageTable (bwv T2n) true 2#u64 0#u64); physx,
+      by show PhysD (capability.Cap.PageTable (bwv T2n) true 2#u64 0#u64); physd⟩
+  · exact ⟨by show PhysR (capability.Cap.PageTable (bwv UPn) false 0#u64 0#u64); physx,
+      by show PhysD (capability.Cap.PageTable (bwv UPn) false 0#u64 0#u64); physd⟩
+  · exact ⟨by show PhysR (capability.Cap.Frame (bwv FRn) .Large 3#u64 false false false 0#u64 0#u64); physx,
+      by show PhysD (capability.Cap.Frame (bwv FRn) .Large 3#u64 false false false 0#u64 0#u64); physd⟩
+
+theorem vcC_phys (k : Nat) : PhysR (vcC k) ∧ PhysD (vcC k) := by
+  unfold vcC; split_ifs
+  · exact ⟨by physx, by physd⟩
+  · exact ⟨by physx, by physd⟩
+
+theorem tvC_phys : PhysR tvC ∧ PhysD tvC := by unfold tvC; exact ⟨by physx, by physd⟩
+theorem devC_phys : PhysR devC ∧ PhysD devC := by unfold devC; exact ⟨by physx, by physd⟩
+
+theorem rcapOf_phys (nc i : Nat) : PhysR (rcapOf nc i) ∧ PhysD (rcapOf nc i) := by
+  unfold rcapOf
+  split_ifs with a1 a2 a3 a4
+  · exact newC_phys _ (by omega)
+  · exact vcC_phys _
+  · exact tvC_phys
+  · exact devC_phys
+  · exact ⟨capOf_physR nc i, capOf_physD nc i⟩
+
+theorem rcapOf_ut {nc i : Nat} {p b j : U64} {d : Bool} (h : rcapOf nc i = .Untyped p b j d) :
+    (i = 52 + nc ∧ p = bwv UTb ∧ b = 20#u64 ∧ j = 0#u64 ∧ d = false) ∨
+    (i = 63 + nc ∧ p = bwv DVn ∧ b = 12#u64 ∧ j = 0#u64 ∧ d = true) := by
+  unfold rcapOf at h
+  split_ifs at h with a1 a2 a3 a4
+  · unfold newC at h; split_ifs at h <;> cases h
+  · unfold vcC at h; split_ifs at h <;> cases h
+  · unfold tvC at h; cases h
+  · right; unfold devC at h; cases h; exact ⟨by omega, rfl, rfl, rfl, rfl⟩
+  · exact Or.inl (capOf_ut h)
+
+theorem isUt_ex (c : capability.Cap) (hc : isUtA c = true) : ∃ p b i d, c = .Untyped p b i d := by
+  cases c <;> first | exact ⟨_, _, _, _, rfl⟩ | cases hc
+
+section utR
+variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64}
+
+set_option hygiene false in
+local notation "SR" => richS kb ib nc r now mt sl uw
+set_option hygiene false in
+local notation "OSR" => richOS kb ib nc
+
+theorem rich_phys (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ OSR) :
+    PhysR (capA bst SR y) ∧ PhysD (capA bst SR y) := by
+  rcases rich_capS P hy with h | ⟨i, -, -, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, -, -, -, h⟩ <;> rw [h]
+  · exact ⟨physR_np physA_null, physD_np physA_null⟩
+  · exact rcapOf_phys nc i
+  · exact ⟨capOf_physR nc 2, capOf_physD nc 2⟩
+  · exact ⟨capOf_physR nc 3, capOf_physD nc 3⟩
+  · exact ⟨bufC_physR, bufC_physD⟩
+  · exact ⟨physR_np physA_null, physD_np physA_null⟩
+
+/-- Every untyped cap of `w1r` is the RAM untyped (root slot `52 + nc`) or the device untyped (`63 + nc`). -/
+theorem rich_ut (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ OSR) {p b j : U64} {d : Bool}
+    (h : capA bst SR y = .Untyped p b j d) :
+    (y = rs (52 + nc) ∧ p = bwv UTb ∧ b = 20#u64 ∧ j = 0#u64 ∧ d = false) ∨
+    (y = rs (63 + nc) ∧ p = bwv DVn ∧ b = 12#u64 ∧ j = 0#u64 ∧ d = true) := by
+  rcases rich_capS P hy with h' | ⟨i, -, rfl, h'⟩ | ⟨-, h'⟩ | ⟨-, h'⟩ | ⟨-, h'⟩ | ⟨-, -, -, -, h'⟩ <;> rw [h'] at h
+  · cases h
+  · rcases rcapOf_ut h with ⟨rfl, h2⟩ | ⟨rfl, h2⟩
+    · exact Or.inl ⟨rfl, h2⟩
+    · exact Or.inr ⟨rfl, h2⟩
+  · rw [cap2] at h; cases h
+  · rw [cap3] at h; cases h
+  · cases h
+  · cases h
+
+theorem rich_utRng (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ OSR) {p b i : U64} {d : Bool}
+    (h : capA bst SR x = .Untyped p b i d) :
+    (x = rs (52 + nc) ∧ p = bwv UTb ∧ b = 20#u64 ∧ i = 0#u64 ∧ baseA (capA bst SR x) = UTb ∧
+      topA (capA bst SR x) = UTb + 1048575) ∨
+    (x = rs (63 + nc) ∧ p = bwv DVn ∧ b = 12#u64 ∧ i = 0#u64 ∧ baseA (capA bst SR x) = DVn ∧
+      topA (capA bst SR x) = DVn + 4095) := by
+  have e1 : ptrA (.Untyped (bwv UTb) 20#u64 0#u64 false) = bwv UTb := ptrA_of rfl
+  have e2 : sizeA (.Untyped (bwv UTb) 20#u64 0#u64 false) = 20#u64 := sizeA_of rfl
+  have hm := mskA_val (b := 20#u64) (by decide)
+  have e1d : ptrA (.Untyped (bwv DVn) 12#u64 0#u64 true) = bwv DVn := ptrA_of rfl
+  have e2d : sizeA (.Untyped (bwv DVn) 12#u64 0#u64 true) = 12#u64 := sizeA_of rfl
+  have hmd := mskA_val (b := 12#u64) (by decide)
+  rcases rich_ut P hx h with ⟨hxe, rfl, rfl, rfl, rfl⟩ | ⟨hxe, rfl, rfl, rfl, rfl⟩
+  · refine Or.inl ⟨hxe, rfl, rfl, rfl, ?_, ?_⟩
+    · unfold baseA; rw [h, e1, vUT]
+    · unfold topA; rw [h, e1, e2, wadd_val (by rw [hm, vUT]; decide), hm, vUT]; rfl
+  · refine Or.inr ⟨hxe, rfl, rfl, rfl, ?_, ?_⟩
+    · unfold baseA; rw [h, e1d, vDV]
+    · unfold topA; rw [h, e1d, e2d, wadd_val (by rw [hmd, vDV]; decide), hmd, vDV]; rfl
+
+/-- A physical slot's cap is either apart from both untypeds' ranges (and not untyped), or one of the two untypeds. -/
+theorem rich_phys3 (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ OSR) (hp : physA (capA bst SR y) = true) :
+    baseA (capA bst SR y) ≤ topA (capA bst SR y) ∧
+    ((isUtA (capA bst SR y) = false ∧ (topA (capA bst SR y) < UTb ∨ UTb + 1048576 ≤ baseA (capA bst SR y)) ∧
+        (topA (capA bst SR y) < DVn ∨ DVn + 4096 ≤ baseA (capA bst SR y))) ∨
+      (isUtA (capA bst SR y) = true ∧ y = rs (52 + nc) ∧ baseA (capA bst SR y) = UTb ∧
+        topA (capA bst SR y) = UTb + 1048575) ∨
+      (isUtA (capA bst SR y) = true ∧ y = rs (63 + nc) ∧ baseA (capA bst SR y) = DVn ∧
+        topA (capA bst SR y) = DVn + 4095)) := by
+  obtain ⟨⟨hle, hR⟩, hD⟩ : (baseA (capA bst SR y) ≤ topA (capA bst SR y) ∧ _) ∧ _ := by
+    have := rich_phys P hy
+    exact ⟨this.1 hp, this.2 hp⟩
+  refine ⟨hle, ?_⟩
+  by_cases hu : isUtA (capA bst SR y) = true
+  · obtain ⟨p, b, i, d, hc⟩ := isUt_ex _ hu
+    rcases rich_utRng P hy hc with ⟨hye, -, -, -, hb, ht⟩ | ⟨hye, -, -, -, hb, ht⟩
+    · exact Or.inr (Or.inl ⟨hu, hye, hb, ht⟩)
+    · exact Or.inr (Or.inr ⟨hu, hye, hb, ht⟩)
+  · have hf : isUtA (capA bst SR y) = false := by simpa using hu
+    exact Or.inl ⟨hf, hR.resolve_left hu, hD.resolve_left hu⟩
+
+/-- **`UtInvA` at `w1r`** at the empty parent map (two untypeds: the RAM one and the device one). -/
+theorem rich_utInvA (P : BootLay1 kb ib nc) : UtInvA bst OSR (fun _ => none) SR := by
+  have nd : ∀ y x : U64, ¬ Mdb.Desc (fun _ : U64 => (none : Option U64)) y x :=
+    fun y x => Mdb.not_desc_of_none rfl
+  have hv0 : (0#u64 : U64).val = 0 := rfl
+  have h20 : (2 : Nat) ^ (20#u64 : U64).val = 1048576 := rfl
+  have h12 : (2 : Nat) ^ (12#u64 : U64).val = 4096 := rfl
+  refine ⟨fun x hx hp => (rich_phys3 P hx hp).1, fun x _ _ _ _ _ _ y hd => absurd hd (nd _ _),
+    fun x hx p b i d h y hy hp => ?_, fun x hx y hy hne p b i i' d d' h h' => ?_,
+    fun x hx p b i d h => ?_, fun x hx p b i d h y hy hne hp hd => ?_, fun x y hd => absurd hd (nd _ _)⟩
+  · obtain ⟨-, hy3⟩ := rich_phys3 P hy hp
+    rcases rich_utRng P hx h with ⟨-, rfl, rfl, rfl, hbx, htx⟩ | ⟨-, rfl, rfl, rfl, hbx, htx⟩
+    · rw [vUT, hv0, h20]
+      unfold DisjRA WithinA
+      rcases hy3 with ⟨hf, h1, h2⟩ | ⟨hu, -, hby, hty⟩ | ⟨hu, -, hby, hty⟩ <;>
+        first | (left; omega) | (right; exact ⟨hu, by omega, by omega⟩)
+    · rw [vDV, hv0, h12]
+      unfold DisjRA WithinA
+      rcases hy3 with ⟨hf, h1, h2⟩ | ⟨hu, -, hby, hty⟩ | ⟨hu, -, hby, hty⟩ <;>
+        first | (left; omega) | (right; exact ⟨hu, by omega, by omega⟩)
+  · rcases rich_utRng P hx h with ⟨hxe, rfl, -, -, -, -⟩ | ⟨hxe, rfl, -, -, -, -⟩ <;>
+    rcases rich_utRng P hy h' with ⟨hye, hp', -, -, -, -⟩ | ⟨hye, hp', -, -, -, -⟩ <;>
+    first
+    | exact absurd (hxe.trans hye.symm) hne
+    | (exfalso; have := congrArg (fun z : U64 => z.val) hp'; simp only [vUT, vDV] at this <;> omega)
+  · rcases rich_utRng P hx h with ⟨-, -, rfl, rfl, -, -⟩ | ⟨-, -, rfl, rfl, -, -⟩ <;>
+      (rw [hv0]; exact Nat.zero_le _)
+  · exfalso
+    apply hd
+    obtain ⟨-, hy3⟩ := rich_phys3 P hy hp
+    unfold DisjA
+    rcases rich_utRng P hx h with ⟨hxe, -, -, -, hbx, htx⟩ | ⟨hxe, -, -, -, hbx, htx⟩ <;>
+    rcases hy3 with ⟨hf, h1, h2⟩ | ⟨hu, hye, hby, hty⟩ | ⟨hu, hye, hby, hty⟩ <;>
+    first | omega | exact absurd (hye.trans hxe.symm) hne
+
+/-- **`TreeA` at `w1r`** over the ghost `richG` and the empty parent map. -/
+theorem rich_treeA (P : BootLay1 kb ib nc) : TreeA bst OSR (richG nc) (fun _ => none) SR :=
+  ⟨rich_mdbLk P, mdbOK_none (richG_nodup P.w0.nc128), rich_utInvA P⟩
+
+/-- **The MDB facts and the tree at `w1r`** (`MdbST`). -/
+theorem rich_mdbST (P : BootLay1 kb ib nc) : MdbST bst OSR SR :=
+  ⟨richG nc, fun _ => none, rich_mdbLk P, rich_rngOne P, rich_kindA P, rich_nullLk P, rich_clsA P,
+    mdbOK_none (richG_nodup P.w0.nc128), rich_utInvA P⟩
+
+end utR
 
 end
 
