@@ -170,7 +170,7 @@ theorem richK_small {p : Fl4SpecA64.ObjRef} (h : (fl4Ptr p).val < RRn) :
 theorem richK_idleT {c : Nat} (hc : c < 1) :
     richKA KB IB 1 now mt sl (specPtr (idleTA IB c)) = w1KA KB IB 1 now mt sl (specPtr (idleTA IB c)) := by
   apply richK_small
-  rw [fl4Ptr_specPtr, idleTA_val (nc := 1) hc]
+  rw [fl4Ptr_specPtr, idleTA_val' layA hc]
   have := ibv
   omega
 
@@ -179,7 +179,7 @@ theorem w1_sc_val {c : U64} (hc : c ∈ (w1H KB IB 1).scs) : c.val < RRn ∨ c.v
   rcases w1H_scs lay1 hc with ⟨hb, -⟩ | ⟨e, -⟩
   · obtain ⟨j, hj, rfl⟩ := bootC_of layA hb
     left
-    rw [idleSA_val (nc := 1) hj]
+    rw [idleSA_val' layA hj]
     have := ibv
     omega
   · exact Or.inr e
@@ -210,6 +210,8 @@ theorem richK_scName {c : U64} (hc : c ∈ (w1H KB IB 1).scs) :
   · exact richK_spec (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
       (by omega) (by omega)
 
+theorem scNameA_richMA (c : U64) : scNameA (richMA IB 1) c = scNameA (w1MA IB 1) c := rfl
+
 theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
     {J5 J7 : JSlotA BS} (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
@@ -237,7 +239,7 @@ theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb :
     have hc' : c ∈ (w1H KB IB 1).scs := rich_C.1 hc
     have hk' : (w1SUA KB IB 1 now mt sl uw).kheap (scNameA (w1MA IB 1) c) = some (.schedContext x n) := by
       have := richK_sc hk
-      rwa [richK_scName hc'] at this
+      rwa [scNameA_richMA, richK_scName hc'] at this
     obtain ⟨h1, h2⟩ := J1.scSize c hc' x n hk'
     exact ⟨by rw [rich_scBits hc']; exact h1, fun hni => by rw [rich_scBits hc']; exact h2 hni⟩
   case idleNoFault =>
@@ -250,7 +252,7 @@ theorem richG4 {A : Type} {AR : A → HwRootA → Prop} {a : A} {OS U Ac Pp Tb :
   case activeReplyScs =>
     intro p y k hk hne
     exact J1.activeReplyScs p y k (richK_sc hk |> fun h => by
-      rw [richK_scName] at h
+      rw [scNameA_richMA, richK_scName] at h
       all_goals sorry) hne
   all_goals sorry
 
