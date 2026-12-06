@@ -8,6 +8,7 @@ Named premises: none. New module.
 -/
 import Fl4ProofsA64.P3.A64WitRichJHA
 import Fl4ProofsA64.P3.A64WitRichG1bA
+import Fl4ProofsA64.P3.A64WitRichG6A
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Wit
@@ -143,6 +144,62 @@ theorem rich_pml (y : U64) (hy : IsSlotA (richThA kb ib nc) y) (p : U64) (mp : B
   · rw [e] at hc; cases hc
   · rw [e] at hc; cases hc
   · rw [e] at hc; cases hc
+
+
+/-! ## Placement and the core count -/
+
+theorem rich_csN : ∃ n, 0 < n ∧ n ≤ 128 ∧ ∀ c : U64, c ∈ (richZA kb ib nc).Cs ↔ c.val < n :=
+  (rich_w1J (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hL hK P).csN
+
+omit hW in
+/-- Every `w1` object ends below the image page's end. -/
+theorem w1Th_end {p : U64} {k : ObjKindA} (h : w1ThA kb ib nc p = some k) : p.val + k.size ≤ IMb + 4096 := by
+  have hk := P.kbR
+  have hi := P.ibR
+  rcases w1ThA_cases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨hF, rfl⟩ | hb
+  · have : (ObjKindA.cnode 13).size = 262144 := rfl
+    rw [this, vRR]; norm_num
+  · have : ObjKindA.tcb.size = 4096 := rfl
+    rw [this, vRT]; norm_num
+  · have : (ObjKindA.other 4096).size = 4096 := rfl
+    rw [this]; unfold FrPg at hF; omega
+  · rcases bootTh_loc hL hK hb with ⟨c, hc, -, hv, -, hs⟩ | ⟨-, i, hi', hv, -, hs⟩ <;> rw [hs] <;> omega
+
+omit hW in
+/-- **The objects of `richThA`**: the four new ones, or a `w1` object. -/
+theorem richTh_info {p : U64} {k : ObjKindA} (h : richThA kb ib nc p = some k) :
+    (p.val = TVn ∧ k.size = 4096) ∨ (p.val = VRn ∧ k.size = 4096) ∨ (p.val = VBn ∧ k.size = 4096) ∨
+      (p.val = FRn ∧ k.size = 2 ^ 21) ∨ (w1ThA kb ib nc p = some k ∧ p.val + k.size ≤ IMb + 4096) := by
+  rcases richTh_cases h with ⟨rfl, rfl⟩ | ⟨hp, rfl⟩ | ⟨-, -, -, h'⟩
+  · exact Or.inl ⟨vTV, rfl⟩
+  · rcases hp with rfl | rfl
+    · exact Or.inr (Or.inl ⟨vVR, rfl⟩)
+    · exact Or.inr (Or.inr (Or.inl ⟨vVB, rfl⟩))
+  · unfold w1vThA at h'
+    split_ifs at h' with e
+    · cases h'; exact Or.inr (Or.inr (Or.inr (Or.inl ⟨by rw [e]; exact vFR, rfl⟩)))
+    · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨h', w1Th_end hL hK P h'⟩)))
+
+theorem rich_place : PlaceA (richThA kb ib nc) (bL.ksb SR) := by
+  have J := rich_w1J (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hL hK P
+  have W : PlaceA (w1ThA kb ib nc) kb := J.place
+  have hk := P.kbR
+  have hf : ksSizeA = 788736 := rfl
+  show PlaceA (richThA kb ib nc) kb
+  refine ⟨fun p k h => ?_, fun p k h => ?_, fun p q kp kq hp hq hne => ?_, fun p k h hn => ?_, fun i hi => ?_,
+    fun p k h => ?_⟩
+  · rcases richTh_info hL hK P h with ⟨e, s⟩ | ⟨e, s⟩ | ⟨e, s⟩ | ⟨e, s⟩ | ⟨ho, -⟩ <;> first | (rw [s]; omega) | exact W.align p k ho
+  · rcases richTh_info hL hK P h with ⟨e, s⟩ | ⟨e, s⟩ | ⟨e, s⟩ | ⟨e, s⟩ | ⟨ho, -⟩ <;> first | omega | exact W.fit p k ho
+  · have hne' : p.val ≠ q.val := fun h => hne (UScalar.eq_of_val_eq h)
+    rcases richTh_info hL hK P hp with ⟨e, s⟩ | ⟨e, s⟩ | ⟨e, s⟩ | ⟨e, s⟩ | ⟨ho, he⟩ <;>
+      rcases richTh_info hL hK P hq with ⟨e', s'⟩ | ⟨e', s'⟩ | ⟨e', s'⟩ | ⟨e', s'⟩ | ⟨ho', he'⟩
+    all_goals first | omega | exact W.apart p q kp kq ho ho' hne
+  · rcases richTh_info hL hK P h with ⟨e, s⟩ | ⟨e, s⟩ | ⟨e, s⟩ | ⟨e, s⟩ | ⟨ho, -⟩
+    all_goals first | (right; omega) | exact W.ks p k ho hn
+  · exact richTh_oldG6 hL hK P (W.irq i hi)
+  · rcases richTh_info hL hK P h with ⟨e, s⟩ | ⟨e, s⟩ | ⟨e, s⟩ | ⟨e, s⟩ | ⟨ho, -⟩
+    all_goals first | (intro e0; have : p.val = 0 := by rw [e0]; rfl
+                       omega) | exact W.nz p k ho
 
 end ja
 
