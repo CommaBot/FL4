@@ -20,7 +20,7 @@ import Fl4ProofsA64.P3.Stage3TsBA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
-open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.Sched Fl4SpecA64 Classical
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.Sched Fl4ProofsA64.P3.OuterEntry Fl4Spec Fl4SpecA64 Classical
 
 noncomputable section
 
@@ -281,8 +281,8 @@ theorem JStage3A.timestampVmA
       exact J.fhOK t ht)
     (zwf := J.zwf.keepW fun y hy => osk.capA (J.j5.2.1 y hy))
     (schedValid := sv)
-  have entK : ChargeEntryVmA st Ac s → ChargeEntryVmA st Ac s' := by
-    intro En
+  have entK : (ChargeEntryVmA st Ac s → ChargeEntryVmA st Ac s') ∧
+      (L.curW s' = L.curW s ∧ L.mem s' (stA (L.curW s)) = L.mem s (stA (L.curW s))) := by
     have nodeK : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → o.val ≠ 40 → o.val ≠ 48 →
         L.mem s' (L.nodeAt s' (L.cpu s') o) = L.mem s (L.nodeAt s (L.cpu s) o) := by
       intro o h1 h2 h3 h4
@@ -307,10 +307,11 @@ theorem JStage3A.timestampVmA
       rw [scA_eq]; exact tK _ htZ _ (by simp) (by simp)
     have eq' : L.mem s' (inqA (L.curW s)) = L.mem s (inqA (L.curW s)) := by
       rw [inqA_eq]; exact tK _ htZ _ (by simp) (by simp)
+    refine ⟨fun En => ?_, eC, est⟩
     refine ⟨by rw [eA]; exact En.act, by rw [eS]; exact En.cA, ?_⟩
     rw [eC, est, esc, eq', eS]
     exact En.run
-  exact ⟨τ, hτ, J2.arSwapA har, FK, V1, CI1, R1, Act1, hCl, entK, ⟨eC, est⟩⟩
+  exact ⟨τ, hτ, J2.arSwapA har, FK, V1, CI1, R1, Act1, hCl, entK.1, entK.2⟩
 
 set_option maxHeartbeats 2000000 in
 /-- **The interrupt entry's budget prefix ends in the body-end facts, at a guest-run current thread** (`JStage3A.irqBudgetEndA` with `timestampVmA` and `ChargeEntryVmA`). -/
