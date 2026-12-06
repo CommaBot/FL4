@@ -269,7 +269,7 @@ theorem JStage3A.ptUnmapT2StaleA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
       obtain ⟨s5, σ6, hsc, ⟨c', heq', hg⟩, hσ6, HSu, J6, T6⟩ := setcap_core2TA hT' E0 RS J5' 
         ((hOS1.trans' hk2).trans' hk3) (hks3.trans hks2') (hcpu3.trans hcpu2') cte hab hcap hEnc hca
         ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ h => by cases h⟩ hok' (fun h => by cases h) (fun h => by cases h) hTr0 hnul0
-        (PtSrcA.unmPtA (fun h => h.2 rfl))
+        (PtSrcA.unmPtA ⟨fun hS => (E0.j.1.ext.pgd ptr (Or.inl hpT)).1 (Or.inr (Or.inl hS)), fun h => h.2 rfl⟩)
         (hptw := PtSetE.unmapHolder (by rw [capAtA_eq, ((hOS1.trans' hk2).trans' hk3).capA hx, hcap]) (fun y hy hne mp a v => by
           rw [capAtA_eq, ((hOS1.trans' hk2).trans' hk3).capA (RS.sub y hy)]; exact hno y (RS.sub y hy) hne mp a v))
       obtain ⟨asid', va', rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp heq'
