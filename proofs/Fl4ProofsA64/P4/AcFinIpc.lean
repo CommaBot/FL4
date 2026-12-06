@@ -79,19 +79,19 @@ theorem finSimpleKo_set {α : Type} [Nonempty α] {C : α → KernelObject} {σ 
   obtain ⟨_, _, e⟩ := setObject_memC h3
   exact ⟨old, ho ▸ hk, e⟩
 
-theorem getEndpoint_mem {σ : State Z} {p : ObjRef} {y : Endpoint × State Z}
+theorem getEndpoint_finMem {σ : State Z} {p : ObjRef} {y : Endpoint × State Z}
     (h : y ∈ ((getEndpoint p : SMonad Z Endpoint) σ).1) : σ.kheap p = some (.endpoint y.1) ∧ y.2 = σ :=
   finSimpleKo_get (fun _ _ => KernelObject.endpoint.inj) h
 
-theorem getReply_mem {σ : State Z} {p : ObjRef} {y : Reply × State Z}
+theorem getReply_finMem {σ : State Z} {p : ObjRef} {y : Reply × State Z}
     (h : y ∈ ((getReply p : SMonad Z Reply) σ).1) : σ.kheap p = some (.reply y.1) ∧ y.2 = σ :=
   finSimpleKo_get (fun _ _ => KernelObject.reply.inj) h
 
-theorem setEndpoint_mem {σ : State Z} {p : ObjRef} {n : Endpoint} {x : Unit × State Z}
+theorem setEndpoint_finMem {σ : State Z} {p : ObjRef} {n : Endpoint} {x : Unit × State Z}
     (h : x ∈ ((setEndpoint p n : SMonad Z Unit) σ).1) :
     ∃ old, σ.kheap p = some (.endpoint old) ∧ x = ((), updHeap σ p (.endpoint n)) := finSimpleKo_set h
 
-theorem setReply_mem {σ : State Z} {p : ObjRef} {n : Reply} {x : Unit × State Z}
+theorem setReply_finMem {σ : State Z} {p : ObjRef} {n : Reply} {x : Unit × State Z}
     (h : x ∈ ((setReply p n : SMonad Z Unit) σ).1) :
     ∃ old, σ.kheap p = some (.reply old) ∧ x = ((), updHeap σ p (.reply n)) := finSimpleKo_set h
 
@@ -142,7 +142,7 @@ theorem restartEpWaiter_fin (hS : FinSched Z aag) (hR : ReplyCancelStep aag) {σ
   -- dequeue
   unfold tcbEpDequeue at h1
   obtain ⟨⟨y, s0⟩, hg, d1⟩ := bind_mem h1
-  obtain ⟨hk, es⟩ := getEndpoint_mem hg
+  obtain ⟨hk, es⟩ := getEndpoint_finMem hg
   dsimp only at hk es d1
   subst es
   obtain ⟨y2, hy2, d2⟩ := bind_mem d1
@@ -158,7 +158,7 @@ theorem restartEpWaiter_fin (hS : FinSched Z aag) (hR : ReplyCancelStep aag) {σ
   have e5 := pure_mem hy5
   subst e5
   dsimp only at hmem d5
-  obtain ⟨old, -, e1⟩ := setEndpoint_mem d5
+  obtain ⟨old, -, e1⟩ := setEndpoint_finMem d5
   have e1s := (Prod.mk.inj e1).2
   obtain ⟨ep', hep', hrest⟩ : ∃ ep' : Endpoint, s1 = updHeap s0 ep (.endpoint ep') ∧
       ∀ u ∈ ep'.epQueue, u ∈ y.epQueue ∧ u ≠ t := by
@@ -243,7 +243,7 @@ theorem restartEpWaiter_fin (hS : FinSched Z aag) (hR : ReplyCancelStep aag) {σ
       replace hy8 : (u8, s2) ∈ ((replyUnlinkTcb t r : SMonad Z Unit) s1).1 := hy8
       unfold replyUnlinkTcb at hy8
       obtain ⟨⟨rep, s3⟩, hz, k1⟩ := bind_mem hy8
-      obtain ⟨hkr, es3⟩ := getReply_mem hz
+      obtain ⟨hkr, es3⟩ := getReply_finMem hz
       dsimp only at hkr es3 k1
       subst es3
       obtain ⟨z2, hz2, k2⟩ := bind_mem k1
@@ -259,12 +259,12 @@ theorem restartEpWaiter_fin (hS : FinSched Z aag) (hR : ReplyCancelStep aag) {σ
       obtain ⟨⟨u5, s5⟩, hz5, k5⟩ := bind_mem k4
       unfold setReplyObjRef updateSkObjRef at hz5
       obtain ⟨⟨rep', s6⟩, hz6, k6⟩ := bind_mem hz5
-      obtain ⟨hkr', es6⟩ := getReply_mem hz6
+      obtain ⟨hkr', es6⟩ := getReply_finMem hz6
       dsimp only at hkr' es6 k6
       subst es6
       have : rep' = rep := by rw [hkr] at hkr'; simpa using hkr'.symm
       subst this
-      obtain ⟨_, -, e5⟩ := setReply_mem k6
+      obtain ⟨_, -, e5⟩ := setReply_finMem k6
       cases e5
       obtain ⟨tc7, htc7, fr⟩ := setThreadState_out k5
       have hrt' : r ≠ t := by
@@ -410,7 +410,7 @@ theorem cancelAllIpc_fin (hS : FinSched Z aag) (hR : ReplyCancelStep aag) {σ : 
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   unfold cancelAllIpc at h
   obtain ⟨⟨y, s0⟩, hg, h1⟩ := bind_mem h
-  obtain ⟨-, es⟩ := getEndpoint_mem hg
+  obtain ⟨-, es⟩ := getEndpoint_finMem hg
   dsimp only at es h1
   subst es
   have loop : ∀ (l : List ObjRef) (s : State Z) (z : Unit × State Z), PasRefined aag s → EpQueueOk s ep →

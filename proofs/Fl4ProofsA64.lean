@@ -2638,6 +2638,14 @@ import Fl4ProofsA64.P4.AcFinArms
 import Fl4ProofsA64.P4.AcInvFrA
 import Fl4ProofsA64.P4.AcFinVcpu
 import Fl4ProofsA64.P4.AcFinRun
+import Fl4ProofsA64.P4.AcFinInv
+import Fl4ProofsA64.P4.AcFinInvQ
+import Fl4ProofsA64.P4.AcFinInvVcpu
+import Fl4ProofsA64.P4.AcFinInvIpc
+import Fl4ProofsA64.P4.AcFinInvCancel
+import Fl4ProofsA64.P4.AcFinInvArms
+import Fl4ProofsA64.P4.AcFinInvSched
 import Fl4ProofsA64.P4.AcFinSched
 import Fl4ProofsA64.P4.AcFinIpc
 import Fl4ProofsA64.P4.AcFinSc
+import Fl4ProofsA64.P4.AcFinArmsK
