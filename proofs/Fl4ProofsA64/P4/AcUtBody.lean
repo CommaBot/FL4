@@ -8,6 +8,7 @@ object's extent is subject-labelled (`range_cover` + the Untyped cap's range, `N
 -/
 import Fl4ProofsA64.P4.AcUtCreate
 import Fl4ProofsA64.P4.AcUtMach
+import Fl4ProofsA64.P4.AcUtKeep
 
 namespace Fl4ProofsA64.P4
 
@@ -32,7 +33,8 @@ def untypedBody (bitsApi : ApiObjectType → Nat → Nat) (srcSlot : CslotPtr) (
 theorem untypedBody_step {bitsApi : ApiObjectType → Nat → Nat} {σ : State Z} {srcSlot : CslotPtr}
     {base retypeBase : ObjRef} {newType : ApiObjectType} {objSz : Nat} {slots : List CslotPtr} {isDevice : Bool}
     {x : Unit × State Z} (hp : PasRefined aag σ) (hs : aag.objAbs srcSlot.1 = aag.subject)
-    (hcap : ∃ bits free0, capsOfState σ srcSlot = some (.untypedCap isDevice base bits free0))
+    {bits : Nat} (hcap : CapOk srcSlot isDevice base bits σ)
+    (hreg : ∀ x : Word, base.toNat ≤ x.toNat → x.toNat < base.toNat + 2 ^ bits → aag.objAbs x = aag.subject)
     (hdom : aag.subject ∈ aag.domainAbs σ.curDomain)
     (hown : ∀ k, k < slots.length →
       aag.objAbs (ptrAdd retypeBase (k * 2 ^ bitsApi newType objSz)) = aag.subject)
@@ -41,7 +43,6 @@ theorem untypedBody_step {bitsApi : ApiObjectType → Nat → Nat} {σ : State Z
       NewCapFacts aag newType objSz isDevice (ptrAdd retypeBase (k * 2 ^ bitsApi newType objSz)))
     (h : x ∈ ((untypedBody bitsApi srcSlot base retypeBase newType objSz slots isDevice : SMonad Z Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
-  obtain ⟨bits, free0, hsrc⟩ := hcap
   obtain ⟨sp, sc⟩ := srcSlot
   dsimp only at hs
   unfold untypedBody at h
@@ -50,8 +51,7 @@ theorem untypedBody_step {bitsApi : ApiObjectType → Nat → Nat} {σ : State Z
   simp only at hc1 e1
   have e1' := e1.symm
   subst e1'
-  have hc1' : c1 = .untypedCap isDevice base bits free0 := by
-    rw [hsrc] at hc1; exact (Option.some.inj hc1).symm
+  obtain ⟨f1, hc1'⟩ := hcap c1 hc1
   subst hc1'
   obtain ⟨y2, hy2, h2⟩ := bind_mem h1
   have e2 := pure_mem hy2
@@ -62,9 +62,9 @@ theorem untypedBody_step {bitsApi : ApiObjectType → Nat → Nat} {σ : State Z
   obtain ⟨⟨u4, s4⟩, hy4, h4⟩ := bind_mem h3
   have hpol : CapPolicyOk aag σ sp (.untypedCap isDevice base bits
       (unat (retypeBase + BitVec.ofNat 64 slots.length <<< bitsApi newType objSz - base))) :=
-    (CapPolicyOk.of_slot hp hsrc).of_derived
-      (authDerived_freeIndex (fun _ => unat (retypeBase + BitVec.ofNat 64 slots.length <<< bitsApi newType objSz - base))
-        (.untypedCap isDevice base bits free0)) (ReplyKeep.refl σ)
+    CapPolicyOk.of_new hp hs (fun o ho => by simp [objRefsAc, objRefs] at ho)
+      (fun o ho => by simp only [untypedRange, ptrRange, Set.mem_setOf_eq] at ho; exact hreg o ho.1 ho.2)
+      (fun r r' rep t hc => by cases hc) (fun a hc => by cases hc) (by simp [capIrqsControlled])
   obtain ⟨I4, P4, R4, -, -, -⟩ := setCap_step hp hs hpol hy4
   simp only at I4 P4 R4
   have hd4 : s4.curDomain = σ.curDomain := by
