@@ -178,18 +178,18 @@ theorem σ3_not_integrity : ¬ Integrity aag0 ioAbs0 σ1 σ3 := by
   simp [sc2']
 
 
-/-- **Negative example 3 (general, x86)**: changing the machine fields of a VCPU whose label is not a subject violates
+/-- **Negative example 3 (general, x86)**: changing the machine fields of a VCPU (indeed any change of it) whose label is not a subject violates
 `IntegritySubjects` (`IntegrityHyp`; the VCPU atomic step is unconstrained, the hyp clause is what rejects it). -/
 theorem not_integrity_vcpuFields {aag : PASX L} {ioAbs : IoPort → L} {subjects : Set L} {activate : Prop}
     {σ σ' : State Z} {p : ObjRef} {v v' : VcpuState} (hl : aag.objAbs p ∉ subjects)
     (h0 : σ.kheap p = some (.archObj (.vcpu v))) (h1 : σ'.kheap p = some (.archObj (.vcpu v')))
     (hb : v'.fields ≠ v.fields) : ¬ IntegritySubjects aag ioAbs subjects activate σ σ' := by
   intro h
-  obtain ⟨v2, h2, e, -⟩ := h.hyp p hl v (by simp [vcpuAt, h0])
+  have h2 := h.hyp p hl v (by simp [vcpuAt, h0])
   have h3 : vcpuAt σ' p = some v' := by simp [vcpuAt, h1]
   rw [h3] at h2
   obtain rfl := Option.some.inj h2
-  exact hb e
+  exact hb rfl
 
 /-- The VCPU of the third example, and the same VCPU with other machine fields. -/
 def vcpuB : VcpuState := VcpuState.blank
