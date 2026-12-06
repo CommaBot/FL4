@@ -382,6 +382,105 @@ theorem vmR_sact : SActVmA σV where
   f1 := by intro u h; exact absurd h (by intro e; cases e)
   f2 := ⟨tcbV, khV_t, Or.inr (Or.inr (Or.inr (Or.inr rfl)))⟩
 
+theorem mV_vc0 : bL.mem sV vcV = 0#u64 := by rw [bmem, mV, vcV_val]; exact mW_vc0
+theorem mV_bind : bL.mem sV (wa tV 3664#u64) = 0#u64 := by
+  rw [bmem, mV_wa tV tN tV_val 3664#u64 3664 rfl (by unfold tN; norm_num)]; exact mW_bind
+theorem mV_run : bL.mem sV (runVcpuA tV) = vcV := by
+  change mV (wa tV 3672#u64) = _
+  rw [mV_wa tV tN tV_val 3672#u64 3672 rfl (by unfold tN; norm_num)]; exact mW_run
+theorem mV_vc24 : bL.mem sV (wa vcV 24#u64) = tV := by
+  rw [bmem, mV_wa vcV vcN vcV_val 24#u64 24 rfl (by unfold vcN; norm_num)]; exact mW_vc24
+theorem mV_st : bL.mem sV (stA tV) = sched.TS_RUNNING_VM := by
+  rw [stA_eq, bmem, mV_wa tV tN tV_val 3328#u64 3328 rfl (by unfold tN; norm_num), mW_st]
+  apply UScalar.eq_of_val_eq
+  rw [Fl4ProofsA64.P0.Consts.sched.TS_RUNNING_VM.val_eq]; rfl
+
+theorem vcpuV_of {v : U64} {x : Fl4SpecA64.Vcpu} (h : σV.kheap (specPtr v) = some (.archObj (.vcpu x))) :
+    v = vcV ∧ x = vcpuV := by
+  rcases khV_cases h with ⟨-, e⟩ | ⟨e, e2⟩
+  · cases e
+  · exact ⟨specPtr_inj e, by cases e2; rfl⟩
+
+theorem vmR_rel : VcpuRelA (L := bL) ZV OSV ∅ sV σV where
+  core := vmR_core
+  owner := by
+    intro v hv
+    have hv : v = vcV := hv
+    subst hv
+    change (mV (wa vcV 8#u64)).val ≤ 128
+    rw [mV_wa vcV vcN vcV_val 8#u64 8 rfl (by unfold vcN; norm_num), mW_vc8]
+    simp
+  vppi := by
+    intro v hv x h
+    obtain ⟨rfl, rfl⟩ := vcpuV_of h
+    change mV (wa vcV 16#u64) = _
+    rw [mV_wa vcV vcN vcV_val 16#u64 16 rfl (by unfold vcN; norm_num), mW_vc16]
+    simp [vcpuV]
+  runOff := by
+    intro v hv x h
+    obtain ⟨rfl, rfl⟩ := vcpuV_of h
+    change (mV (wa vcV 32#u64)).bv = _
+    rw [mV_wa vcV vcN vcV_val 32#u64 32 rfl (by unfold vcN; norm_num), mW_vc32]
+    simp [vcpuV, ExtVcpu.blank]
+  runOut := by
+    intro v hv x h
+    obtain ⟨rfl, rfl⟩ := vcpuV_of h
+    change (mV (wa vcV 40#u64)).bv = _ ∧ _
+    rw [mV_wa vcV vcN vcV_val 40#u64 40 rfl (by unfold vcN; norm_num), mW_vc40]
+    simp [vcpuV, ExtVcpu.blank]
+  regs := by
+    intro v hv x h i hi
+    obtain ⟨rfl, rfl⟩ := vcpuV_of h
+    have ho : (vcpuRegOffA i).val = 64 + 8 * i := by
+      show (BitVec.ofNat 64 (64 + 8 * i)).toNat = _
+      rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
+    unfold vcpuRegWA
+    change (mV (wa vcV (vcpuRegOffA i))).bv = _
+    rw [mV_wa vcV vcN vcV_val _ (64 + 8 * i) ho (by unfold vcN; omega), ← Nat.add_assoc, mW_reg i hi]
+  bind_v2t := by
+    intro v hv t ht tne
+    have hv : v = vcV := hv
+    subst hv
+    exact absurd (ht.symm.trans mV_vc0) tne
+  bind_t2v := by
+    intro t ht v hv vne
+    have ht : t = tV := ht
+    subst ht
+    exact absurd (hv.symm.trans mV_bind) vne
+  run_v2c := by
+    intro v hv c hc cne
+    have hv : v = vcV := hv
+    subst hv
+    have : c = tV := hc.symm.trans mV_vc24
+    subst this
+    exact ⟨rfl, mV_run⟩
+  run_c2v := by
+    intro c hc v hv vne
+    have hc : c = tV := hc
+    subst hc
+    have : v = vcV := hv.symm.trans mV_run
+    subst this
+    exact ⟨rfl, mV_vc24⟩
+  run_state := by
+    intro c hc _
+    have hc : c = tV := hc
+    subst hc
+    exact mV_st
+  bind_run_disj := by
+    intro t ht h
+    have ht : t = tV := ht
+    subst ht
+    exact absurd mV_bind h
+  idle_no_vcpu := by
+    intro c hc; exact absurd hc (Set.notMem_empty _)
+  live := by
+    intro v hv _
+    have hv : v = vcV := hv
+    subst hv
+    exact ⟨cnV, rfl, capAt_vcpu⟩
+  arch := rfl
+  place := vmR_placed
+
 end
 
 end Fl4ProofsA64.P3.Wit.Vm
