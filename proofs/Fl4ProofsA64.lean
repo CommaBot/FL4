@@ -2453,6 +2453,7 @@ import Fl4ProofsA64.P3.A64Wit3TopA
 import Fl4ProofsA64.P3.A64WitVmShapeA
 import Fl4ProofsA64.P3.A64WitVmWorldA
 import Fl4ProofsA64.P3.A64WitVmWorldBA
+import Fl4ProofsA64.P3.A64WitVmBHypsA
 import Fl4ProofsA64.P3.A64WitVmHypsA
 import Fl4ProofsA64.P3.A64WitRcA
 import Fl4ProofsA64.P3.A64WitRcCombA
