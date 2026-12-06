@@ -128,6 +128,132 @@ theorem s_scW {c K : U64} (hc : c ∈ (w1H KB IB 1).scs) (hK : K.val < 512) :
   · exact Or.inl (by omega)
   · exact Or.inr ⟨by omega, by omega, by omega, by omega, by omega⟩
 
+/-! ## Spec-side helpers: heap lookups and caps -/
+
+theorem s_ka_other {p : Fl4SpecA64.ObjRef} (hT : p ≠ specPtr (bwv TVn)) (hR : p ≠ specPtr (bwv RTb))
+    (hRR : p ≠ specPtr (bwv RRb)) :
+    richKA KB IB 1 now mt sl p = w1KA KB IB 1 now mt sl p ∨
+      ((∀ z cn, richKA KB IB 1 now mt sl p ≠ some (.cnode z cn)) ∧
+        (∀ t, richKA KB IB 1 now mt sl p ≠ some (.tcb t))) := by
+  unfold richKA w1vKA
+  split_ifs <;> first
+    | exact absurd ‹p = specPtr (bwv TVn)› hT
+    | exact absurd ‹p = specPtr (bwv RTb)› hR
+    | exact absurd ‹p = specPtr (bwv RRb)› hRR
+    | exact Or.inl rfl
+    | exact Or.inr ⟨by simp, by simp⟩
+
+theorem specCapAt_tcb {σ : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Tcb}
+    (h : σ.kheap p = some (.tcb x)) (idx : Fl4SpecA64.CnodeIndex) :
+    specCapAtA σ (p, idx) = Fl4SpecA64.tcbCnodeMap x idx := by
+  simp only [specCapAtA, h]
+
+theorem specCapAt_cnode {σ : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef} {z : Nat}
+    {cn : Fl4SpecA64.CnodeContents} (h : σ.kheap p = some (.cnode z cn)) (w : Fl4SpecA64.wellFormedCnodeN z cn)
+    (idx : Fl4SpecA64.CnodeIndex) : specCapAtA σ (p, idx) = cn idx := by
+  simp only [specCapAtA, h, if_pos w]
+
+theorem specCapAt_none {σ : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef}
+    (a1 : ∀ z cn, σ.kheap p ≠ some (.cnode z cn)) (a2 : ∀ t, σ.kheap p ≠ some (.tcb t))
+    (idx : Fl4SpecA64.CnodeIndex) : specCapAtA σ (p, idx) = none := by
+  unfold specCapAtA
+  cases hk : σ.kheap p with
+  | none => rfl
+  | some o =>
+    cases o <;> first | rfl | exact absurd hk (a1 _ _) | exact absurd hk (a2 _)
+
+theorem specCapAt_eq {σ σ' : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef} (h : σ'.kheap p = σ.kheap p)
+    (idx : Fl4SpecA64.CnodeIndex) : specCapAtA σ' (p, idx) = specCapAtA σ (p, idx) := by
+  simp only [specCapAtA, h]
+
+theorem tcbVm_caps {idx : Fl4SpecA64.CnodeIndex} {a : Fl4SpecA64.Cap}
+    (h : Fl4SpecA64.tcbCnodeMap tcbVmA idx = some a) : a = .nullCap := by
+  unfold Fl4SpecA64.tcbCnodeMap at h
+  simp only [Function.update_apply] at h
+  split_ifs at h <;> first | (cases h; rfl) | cases h
+
+theorem richCsA_wf (nc : Nat) : Fl4SpecA64.wellFormedCnodeN 13 (richCsA nc) := by
+  unfold Fl4SpecA64.wellFormedCnodeN Fl4SpecA64.dom richCsA
+  ext x; by_cases h : x.length = 13 <;> simp [h]
+
+theorem rcap_cases (nc i : Nat) : rcapOf nc i = capOf nc i ∨ (∃ k, rcapOf nc i = newC k) ∨
+    (∃ k, rcapOf nc i = vcC k) ∨ rcapOf nc i = devC := by
+  unfold rcapOf
+  split_ifs
+  · exact Or.inr (Or.inl ⟨_, rfl⟩)
+  · exact Or.inr (Or.inr (Or.inl ⟨_, rfl⟩))
+  · exact Or.inr (Or.inr (Or.inr rfl))
+  · exact Or.inl rfl
+
+theorem nullV : NoIdleCapV (richMA IB 1) 1 .nullCap :=
+  ⟨fun c _ => by simp, fun b => by simp, fun p a v h => by simp at h⟩
+
+theorem newV (k : Nat) : NoIdleCapV (richMA IB 1) 1 (absCapA (newC k)) := by
+  unfold newC
+  split_ifs <;> refine ⟨fun c _ => ?_, fun b => ?_, ?_⟩ <;> first
+    | (intro p asid' va' h; simp [absCapA, mapDataA, absFrameE] at h; try omega)
+    | simp [absCapA, absFrameE]
+
+theorem vcV (k : Nat) : NoIdleCapV (richMA IB 1) 1 (absCapA (vcC k)) := by
+  refine ⟨fun c _ => ?_, fun b => ?_, ?_⟩ <;> first
+    | (intro p asid' va' h; simp [vcC, absCapA] at h)
+    | simp [vcC, absCapA]
+
+theorem devV : NoIdleCapV (richMA IB 1) 1 (absCapA devC) := by
+  refine ⟨fun c _ => ?_, fun b => ?_, ?_⟩ <;> first
+    | (intro p asid' va' h; simp [devC, absCapA] at h)
+    | simp [devC, absCapA]
+
+theorem s_f6 {now mt sl : U64} {uw : U64 → U64}
+    (J : NoIdleCapA (w1SUA KB IB 1 now mt sl uw) (w1MA IB 1) 1) :
+    NoIdleCapA (richSUA KB IB 1 now mt sl uw) (richMA IB 1) 1 := by
+  refine NoIdleCapA.of_new (σ := w1SUA KB IB 1 now mt sl uw) (m := richMA IB 1) J ?_
+  rintro ⟨p, idx⟩ a e
+  by_cases hT : p = specPtr (bwv TVn)
+  · subst hT
+    right
+    have k : (richSUA KB IB 1 now mt sl uw).kheap (specPtr (bwv TVn)) = some (.tcb tcbVmA) := richK_tv
+    rw [specCapAt_tcb k] at e
+    rw [tcbVm_caps e]
+    exact nullV
+  by_cases hR : p = specPtr (bwv RTb)
+  · subst hR
+    left
+    have kR : (richSUA KB IB 1 now mt sl uw).kheap (specPtr (bwv RTb)) = some (.tcb rootTcbBA) := richK_rt
+    have k1 : (w1SUA KB IB 1 now mt sl uw).kheap (specPtr (bwv RTb)) = some (.tcb rootTcbA) := w1KA_rt
+    rw [specCapAt_tcb kR] at e
+    rw [specCapAt_tcb k1]
+    exact e
+  by_cases hRR : p = specPtr (bwv RRb)
+  · subst hRR
+    have kR : (richSUA KB IB 1 now mt sl uw).kheap (specPtr (bwv RRb)) = some (.cnode 13 (richCsA 1)) := richK_rr
+    have k1 : (w1SUA KB IB 1 now mt sl uw).kheap (specPtr (bwv RRb)) = some (.cnode 13 (rootCsA 1)) := w1KA_rr
+    rw [specCapAt_cnode kR (richCsA_wf 1)] at e
+    have hl : idx.length = 13 := by
+      unfold richCsA at e
+      by_contra hh
+      rw [if_neg hh] at e
+      cases e
+    unfold richCsA at e
+    rw [if_pos hl] at e
+    have ea : a = absCapA (rcapOf 1 (blvA idx)) := (Option.some.inj e).symm
+    rcases rcap_cases 1 (blvA idx) with h | ⟨k, h⟩ | ⟨k, h⟩ | h
+    · left
+      rw [specCapAt_cnode k1 (rootCsA_wf 1)]
+      unfold rootCsA
+      rw [if_pos hl, ea, h]
+    · right; rw [ea, h]; exact newV k
+    · right; rw [ea, h]; exact vcV k
+    · right; rw [ea, h]; exact devV
+  · rcases s_ka_other hT hR hRR with h | ⟨a1, a2⟩
+    · left
+      rw [← e]
+      exact (specCapAt_eq (σ := w1SUA KB IB 1 now mt sl uw) (σ' := richSUA KB IB 1 now mt sl uw) h idx).symm.symm ▸ rfl
+    · exfalso
+      rw [specCapAt_none (σ := richSUA KB IB 1 now mt sl uw) a1 a2] at e
+      cases e
+
+
 /-! ## Fields -/
 
 theorem rich_ipiZero (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
@@ -299,6 +425,130 @@ theorem rich_symL (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA6
         s_scW hm (K := layout.sc.YIELD_FROM) (by simp [layout.sc.YIELD_FROM])
       rw [e2]; exact Yd.yf t ht h0
     · exact absurd (tz (K := 3472#u64) (by decide) (by decide) (by decide) (by decide) (by decide)) h0
+
+theorem rich_sidle (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) : SIdleA σR (richMA IB 1) 1 := by
+  getJ1
+  have J := J1.sidle
+  have e0 : ∀ c, c < 1 → (σR).kheap ((richMA IB 1).idleThreadOf c) =
+      (w1SUA KB IB 1 now mt sl uw).kheap ((w1MA IB 1).idleThreadOf c) := fun c hc => richK_idleT hc
+  refine ⟨fun c hc => ?_, fun y k h => J.f4 y k (richK_sc h), fun p y k h e => J.f5 p y k (richK_sc h) e,
+    s_f6 J.f6, fun y k h => J.f7 y k (richK_sc h),
+    fun c hc => (idleVtSameA (σ := w1SUA KB IB 1 now mt sl uw) (σ' := σR) (e0 c hc) (J.idleSlot c hc) (J.idleBound c hc)).1,
+    fun c hc => (idleVtSameA (σ := w1SUA KB IB 1 now mt sl uw) (σ' := σR) (e0 c hc) (J.idleSlot c hc) (J.idleBound c hc)).2⟩
+  obtain ⟨x, hx, hs⟩ := J.f3 c hc
+  exact ⟨x, by rw [e0 c hc]; exact hx, hs⟩
+
+theorem rich_sinv (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) : SInvXA σR (richMA IB 1) 1 := by
+  getJ1
+  have I := J1.sinv
+  have hcov := J1.scCov
+  have e0 : (σR).kheap (σR).idleThread =
+      (w1SUA KB IB 1 now mt sl uw).kheap (w1SUA KB IB 1 now mt sl uw).idleThread := richK_idleT (c := 0) (by decide)
+  have hq : ∀ d p, (σR).readyQueues d p = [] := fun _ _ => rfl
+  have hrl : (σR).releaseQueue = [] := rfl
+  have mc : (richMA IB 1).WF 1 := by
+    refine ⟨I.mc.curCore_lt, I.mc.idleThread_inj, I.mc.idleSc_inj, fun t c h => ?_⟩
+    by_cases ht : t = specPtr (bwv TVn)
+    · rw [show (richMA IB 1).tcbAffinity t = if t = specPtr (bwv TVn) then some 0 else (w1MA IB 1).tcbAffinity t from rfl,
+        if_pos ht] at h
+      cases h
+      decide
+    · rw [show (richMA IB 1).tcbAffinity t = if t = specPtr (bwv TVn) then some 0 else (w1MA IB 1).tcbAffinity t from rfl,
+        if_neg ht] at h
+      exact I.mc.affinity_lt t c h
+  have kirq : ∀ irq : Fl4SpecA64.Irq, (σR).kheap ((σR).interruptIrqNode irq) =
+      (w1SUA KB IB 1 now mt sl uw).kheap ((w1SUA KB IB 1 now mt sl uw).interruptIrqNode irq) := fun irq => by
+    apply richK_small
+    show (fl4Ptr (irqNodeOfA KB irq)).val < RRn
+    rw [irqNodeOfA_val layA layK, kbv]
+    have := irq.isLt
+    have h8 : irq.toNat < 8192 := by simpa using this
+    omega
+  have hI : SpecIrqA σR := by
+    refine ⟨?_, fun irq hi o b a e => I.irqN.slot irq hi o b a (by rw [← kirq irq]; exact e), ?_⟩
+    · have := I.irqN.node
+      unfold Fl4SpecA64.IrqNodeFl4 Fl4SpecA64.validIrqNodeFl4 Fl4SpecA64.irqNodeDomFl4 Fl4SpecA64.capTableAt at this ⊢
+      simp only [kirq]
+      exact this
+    · intro p o b a e ec
+      by_cases hT : p = specPtr (bwv TVn)
+      · subst hT
+        have k : (σR).kheap (specPtr (bwv TVn)) = some (.tcb tcbVmA) := richK_tv
+        rw [k] at e
+        cases e
+        have := tcbVm_caps (a := a) ec
+        subst this
+        rintro ⟨irq, -, n, g, hh⟩
+        cases hh
+      by_cases hR : p = specPtr (bwv RTb)
+      · subst hR
+        have k : (σR).kheap (specPtr (bwv RTb)) = some (.tcb rootTcbBA) := richK_rt
+        rw [k] at e
+        cases e
+        exact I.irqN.ref (specPtr (bwv RTb)) (.tcb rootTcbA) b a w1KA_rt ec
+      by_cases hRR : p = specPtr (bwv RRb)
+      · subst hRR
+        have k : (σR).kheap (specPtr (bwv RRb)) = some (.cnode 13 (richCsA 1)) := richK_rr
+        rw [k] at e
+        cases e
+        have ec' : richCsA 1 b = some a := ec
+        have hl : b.length = 13 := by
+          unfold richCsA at ec'
+          by_contra hh
+          rw [if_neg hh] at ec'
+          cases ec'
+        unfold richCsA at ec'
+        rw [if_pos hl] at ec'
+        have ea : a = absCapA (rcapOf 1 (blvA b)) := (Option.some.inj ec').symm
+        rcases rcap_cases 1 (blvA b) with h | ⟨k', h⟩ | ⟨k', h⟩ | h
+        · refine I.irqN.ref (specPtr (bwv RRb)) (.cnode 13 (rootCsA 1)) b a w1KA_rr ?_
+          show rootCsA 1 b = some a
+          unfold rootCsA
+          rw [if_pos hl, ea, h]
+        · rw [ea, h]
+          rintro ⟨irq, -, n, g, hh⟩
+          unfold newC at hh
+          split_ifs at hh <;> simp [absCapA] at hh
+        · rw [ea, h]
+          rintro ⟨irq, -, n, g, hh⟩
+          simp [vcC, absCapA] at hh
+        · rw [ea, h]
+          rintro ⟨irq, -, n, g, hh⟩
+          simp [devC, absCapA] at hh
+      · rcases s_ka_other hT hR hRR with h | ⟨a1, a2⟩
+        · exact I.irqN.ref p o b a (show (w1SUA KB IB 1 now mt sl uw).kheap p = some o by
+            have : richKA KB IB 1 now mt sl p = some o := e
+            rw [h] at this; exact this) ec
+        · exfalso
+          cases o <;> first | exact absurd e (a1 _ _) | exact absurd e (a2 _) | (simp [Fl4SpecA64.capOf] at ec)
+  refine ⟨mc, I.view, ?_, ?_, fun t x h hs => ?_, ?_, ?_, fun _ d p => ?_, fun d p c _ => ?_,
+    fun d p t h => ?_, fun t h => ?_, fun p y k h a => I.rpos p y k (richK_sc h) a, hI,
+    fun t x _ _ h => ?_, fun t h => ?_, fun hne y k hy a => I.curScReady hne y k (richK_sc hy) a,
+    fun t x h hf => ?_⟩
+  · obtain ⟨x, hx, -⟩ := I.idleTcb
+    exact ⟨x, by rw [show (σR).curThread = (σR).idleThread from rfl, e0]; exact hx⟩
+  · obtain ⟨x, hx, hs⟩ := I.idleTcb
+    exact ⟨x, by rw [e0]; exact hx, hs⟩
+  · rcases richK_tcb h with ⟨-, rfl⟩ | ⟨-, rfl⟩ | h
+    · simp [tcbVmA] at hs
+    · simp [rootTcbBA, rootTcbA] at hs
+    · exact I.onlyIdle t x h hs
+  · obtain ⟨x, y, k, e1, e2, e3, e4⟩ := I.idleSc
+    exact ⟨x, y, k, by rw [e0]; exact e1, e2, s_scUp hcov rfl e3, e4⟩
+  · obtain ⟨y, k, e⟩ := I.curSc
+    exact ⟨y, k, s_scUp hcov rfl e⟩
+  · rw [hq]; simp
+  · rw [hq]; simp
+  · rw [hq] at h; cases h
+  · rw [hrl] at h; cases h
+  · rw [hrl] at h; cases h
+  · rw [hrl] at h; cases h
+  · rcases richK_tcb h with ⟨-, rfl⟩ | ⟨-, rfl⟩ | h
+    · exact (hf rfl).elim
+    · exact I.faultSt (specPtr (bwv RTb)) rootTcbA w1KA_rt hf
+    · exact I.faultSt t x h hf
 
 end g4s
 
