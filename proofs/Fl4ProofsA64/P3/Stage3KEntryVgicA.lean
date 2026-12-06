@@ -13,7 +13,7 @@ Named premises: [S] `eisr ≠ 0` (the decode-site scope: the transfer of `vgicMa
 import Fl4ProofsA64.P3.Stage3SysFrontA
 import Fl4ProofsA64.P3.Stage3KEntryIrqBodyA
 import Fl4ProofsA64.P3.Stage3KEntryBudgetSysA
-import Fl4ProofsA64.P3.Stage3ChargeGuardA
+import Fl4ProofsA64.P3.Stage3ChargeTmoA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -231,8 +231,7 @@ set_option maxHeartbeats 4000000 in
 /-- **The budget prefix of the bound-VCPU interrupt entries** (`update_timestamp; check_budget`, the spec's
 `fl4UpdateTimestamp; fl4CheckBudget`) at the syscall-entry record. The result is a `JStage3QA` with `BodyOKA`; a sufficient
 head leaves the syscall-entry record, an exhausted one (the charge) fails the handler's guard (`hChargeG`: the
-exhausted-charge branch, `GuardFailA` by `chargeSteps_guardFailA`; its timeout-send branch is the named premise `hSend`
-family). -/
+exhausted-charge branch, `GuardFailA` by `chargeSteps_guardFailA`; its timeout-send branch is `chargeTimeout_guardFailA`). -/
 theorem JSyscallA.vgicPrefixA
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes (J5A st)
       (J7A st (J7R2A st ar nA)) s a σ m)
