@@ -594,6 +594,203 @@ theorem rich_sgok (P : BootLay1 kb ib nc) : SgOK bst (HR).omega (HR).frame SR :=
   rw [rich_frame P]
   exact ⟨fun b hb => rich_omega_sup P (W.sub b hb), W.ks, fun o ho h8 => rich_omega_sup P (W.ksΩ o ho h8)⟩
 
+/-! ## `XInv` and `SCsOK` -/
+
+theorem richH_zero (P : BootLay1 kb ib nc) : richH kb ib nc 0#u64 = none := by
+  rw [richH_old (by simp [newH]), w1H_zero P]
+
+theorem r_tz (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (HR).tcbs) {K : U64} {k : Nat} (hk : K.val = k)
+    (hK : k < 4096) (h3 : k ≠ 3664) (htv : tvW k = 0#u64)
+    (h1 : ∀ t ∈ (H1).tcbs, Tz (H1).tcbs (bL.mem S1 (wa t K))) : Tz (HR).tcbs (bL.mem SR (wa t K)) := by
+  rcases (rich_tcbs_iff P).1 ht with rfl | h
+  · rw [rd_tv P hk hK, htv]; exact Tz.zero
+  · rw [rd_old P h hk hK h3]
+    exact (h1 t h).imp id fun hx => (rich_tcbs_iff P).2 (Or.inr hx)
+
+theorem r_scw (P : BootLay1 kb ib nc) {p : U64} (hp : p ∈ (H1).scs) {K : U64} (hK : K.val < 128) :
+    bL.mem SR (wa p K) = bL.mem S1 (wa p K) := by
+  have h128 := P.w0.nc128
+  have hv : (wa p K).val = p.val + K.val := wal rfl (by rcases sc_loc P hp with h | h <;> omega)
+  exact rM_keep (by rcases sc_loc P hp with h | h <;> omega)
+
+theorem r_scTcb (P : BootLay1 kb ib nc) {p : U64} (hp : p ∈ (H1).scs) : bL.mem SR (scTcbA p) = bL.mem S1 (scTcbA p) :=
+  r_scw P hp (K := layout.sc.TCB) (by simp [layout.sc.TCB])
+theorem r_scCore (P : BootLay1 kb ib nc) {p : U64} (hp : p ∈ (H1).scs) : bL.mem SR (scCoreA p) = bL.mem S1 (scCoreA p) :=
+  r_scw P hp (K := layout.sc.CORE) (by simp [layout.sc.CORE])
+theorem r_scNtfn (P : BootLay1 kb ib nc) {p : U64} (hp : p ∈ (H1).scs) : bL.mem SR (scNtfnA p) = bL.mem S1 (scNtfnA p) :=
+  r_scw P hp (K := layout.sc.NTFN) (by simp [layout.sc.NTFN])
+theorem r_scYf (P : BootLay1 kb ib nc) {p : U64} (hp : p ∈ (H1).scs) :
+    bL.mem SR (scYieldFromA p) = bL.mem S1 (scYieldFromA p) :=
+  r_scw P hp (K := layout.sc.YIELD_FROM) (by simp [layout.sc.YIELD_FROM])
+theorem r_rmax (P : BootLay1 kb ib nc) {p : U64} (hp : p ∈ (H1).scs) : bL.rmax SR p = bL.rmax S1 p :=
+  r_scw P hp (K := layout.sc.REFILL_MAX) (by simp [layout.sc.REFILL_MAX])
+theorem r_rhead (P : BootLay1 kb ib nc) {p : U64} (hp : p ∈ (H1).scs) : bL.rhead SR p = bL.rhead S1 p :=
+  r_scw P hp (K := layout.sc.REFILL_HEAD) (by simp [layout.sc.REFILL_HEAD])
+theorem r_rtail (P : BootLay1 kb ib nc) {p : U64} (hp : p ∈ (H1).scs) : bL.rtail SR p = bL.rtail S1 p :=
+  r_scw P hp (K := layout.sc.REFILL_TAIL) (by simp [layout.sc.REFILL_TAIL])
+
+theorem csc_r (P : BootLay1 kb ib nc) : bL.cscW SR = bL.cscW S1 :=
+  rd_node P (c := 0#u64) (K := layout.node.CUR_SC) (by rw [w0c]; exact P.w0.nc0) (by simp [layout.node.CUR_SC])
+
+theorem r_scA_tv (P : BootLay1 kb ib nc) : bL.mem SR (scA (bwv TVn)) = 0#u64 :=
+  (rd_tv P (K := 3464#u64) (k := 3464) (by simp) (by omega)).trans (by simp [tvW])
+
+theorem r_aff_old (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (H1).tcbs) : bL.mem SR (affA t) = bL.mem S1 (affA t) :=
+  rd_old P ht (K := 3520#u64) (k := 3520) (by simp) (by omega) (by omega)
+
+section zeros
+variable (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (HR).tcbs)
+include P ht
+theorem r_bound : bL.mem SR (boundA t) = 0#u64 :=
+  rd_zero P ht (K := 3368#u64) (k := 3368) (by simp) (by omega) (by omega) (by simp [tvW]) (fun t h => m1_bound P h)
+theorem r_yield : bL.mem SR (yieldA t) = 0#u64 :=
+  rd_zero P ht (K := 3472#u64) (k := 3472) (by simp) (by omega) (by omega) (by simp [tvW]) (fun t h => m1_yield P h)
+theorem r_td : bL.mem SR (tdA t) = 0#u64 :=
+  rd_zero P ht (K := 3528#u64) (k := 3528) (by simp) (by omega) (by omega) (by simp [tvW]) (fun t h => m1_td P h)
+theorem r_tl : bL.mem SR (tlA t) = 0#u64 :=
+  rd_zero P ht (K := 3544#u64) (k := 3544) (by simp) (by omega) (by omega) (by simp [tvW]) (fun t h => m1_tl P h)
+theorem r_tr : bL.mem SR (trA t) = 0#u64 :=
+  rd_zero P ht (K := 3552#u64) (k := 3552) (by simp) (by omega) (by omega) (by simp [tvW]) (fun t h => m1_tr P h)
+theorem r_tp : bL.mem SR (tpA t) = 0#u64 :=
+  rd_zero P ht (K := 3560#u64) (k := 3560) (by simp) (by omega) (by omega) (by simp [tvW]) (fun t h => m1_tp P h)
+end zeros
+
+theorem rich_noNt (P : BootLay1 kb ib nc) {n : U64} (hn : n ∈ (HR).ntfns) : False := by
+  rcases rich_kind P (show richH kb ib nc n = some .ntfn from hn) with ⟨-, e⟩ | g
+  · rcases e with e | ⟨z, e⟩ <;> cases e
+  · exact noNt1 P (show n ∈ (H1).ntfns from g)
+
+/-- **`ScExtra` at `w1r`.** -/
+theorem rich_scx (P : BootLay1 kb ib nc) : ScExtra bst (HR).tcbs (bootCs nc) (HR).scs (HR).ntfns SR := by
+  have W := w1_scx (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
+  have hS : (HR).scs = (H1).scs := rich_scs P
+  have hT : ∀ {x : U64}, x ∈ (H1).tcbs → x ∈ (HR).tcbs := fun hx => (rich_tcbs_iff P).2 (Or.inr hx)
+  have h128 := P.w0.nc128
+  refine
+  { bound := fun t ht h => ?_
+    cur := by rw [csc_r P, hS]; exact W.cur
+    core := fun c hc => ?_
+    bnd := fun t ht h => absurd (r_bound P ht) h
+    nsc := fun _ hn => (rich_noNt P hn).elim
+    tm := {
+      npl := fun c hc => ?_
+      lt := fun y hy => r_tz P hy (K := 3544#u64) (k := 3544) (by simp) (by omega) (by omega) (by simp [tvW])
+        fun t h => W.tm.lt t h
+      rt := fun y hy => r_tz P hy (K := 3552#u64) (k := 3552) (by simp) (by omega) (by omega) (by simp [tvW])
+        fun t h => W.tm.rt t h
+      pt := fun y hy => r_tz P hy (K := 3560#u64) (k := 3560) (by simp) (by omega) (by omega) (by simp [tvW])
+        fun t h => W.tm.pt t h
+      root := fun c hc => by
+        rw [rd_node P (show c.val < nc from hc) (by simp [layout.node.TIMER_ROOT])]
+        exact (W.tm.root c hc).imp id hT
+      min := fun c hc => by
+        rw [rd_node P (show c.val < nc from hc) (by simp [layout.node.TIMER_MIN])]
+        exact (W.tm.min c hc).imp id hT
+      core := fun y hy h => absurd (r_td P hy) h
+      dn := fun y hy => r_tz P hy (K := 3576#u64) (k := 3576) (by simp) (by omega) (by omega) (by simp [tvW])
+        fun t h => m1_dn P h
+      dp := fun y hy => r_tz P hy (K := 3584#u64) (k := 3584) (by simp) (by omega) (by omega) (by simp [tvW])
+        fun t h => m1_dp P h
+      dh := fun c hc => by
+        rw [rd_node P (show c.val < nc from hc) (by simp [layout.node.DEBUG_TCBS])]
+        exact (W.tm.dh c hc).imp id hT }
+    ntb := fun _ hn => (rich_noNt P hn).elim
+    rb := {
+      tree := fun c hc => ⟨.leaf, {
+        rep := TRB.Rep.leaf _ _ (nz_r P hc timer_root_val (by omega) (NZ.ge (by omega)) (by omega))
+        nodup := List.nodup_nil
+        inT := fun _ h => (List.not_mem_nil h).elim
+        armed := fun _ h => (List.not_mem_nil h).elim
+        core := fun _ h => (List.not_mem_nil h).elim
+        sorted := List.Pairwise.nil
+        bal := ⟨0, TRB.Bal.leaf⟩
+        black := rfl
+        min := nz_r P hc timer_min_val (by omega) (NZ.ge (by omega)) (by omega) }⟩
+      armed := fun y hy h => absurd (r_td P hy) h
+      idle := fun y hy _ => ⟨r_tl P hy, r_tr P hy, r_tp P hy⟩ }
+    scn := fun c hc h => absurd ((r_scNtfn P (by rwa [hS] at hc)).trans (m1_scNtfn P (by rwa [hS] at hc))) h
+    yt := ⟨fun c hc h => ?_, fun t ht h => absurd (r_yield P ht) h,
+      fun c hc h => absurd ((r_scYf P (by rwa [hS] at hc)).trans (m1_scYf P (by rwa [hS] at hc))) h⟩
+    bs := {
+      tb := fun t ht h => absurd (r_bound P ht) h
+      nt := fun _ hn => (rich_noNt P hn).elim
+      sn := fun c hc _ h => absurd ((r_scNtfn P (by rwa [hS] at hc)).trans (m1_scNtfn P (by rwa [hS] at hc))) h }
+    tsc := fun p hp hne h0 => ?_
+    aff := fun t ht h => ?_ }
+  · rcases (rich_tcbs_iff P).1 ht with rfl | h1
+    · exact absurd (r_scA_tv P) h
+    · rw [r_sc_old P h1] at h ⊢
+      obtain ⟨a, b, c⟩ := W.bound t h1 h
+      rw [r_scTcb P a, r_scCore P a]
+      exact ⟨by rw [hS]; exact a, b, c⟩
+  · have hc' : c ∈ (H1).scs := by rwa [hS] at hc
+    rw [r_scCore P hc']; exact W.core c hc'
+  · have N := w1_nodePlaced (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hc
+    have := lay_new
+    have := P.kbR
+    refine ⟨N.align, N.fits, fun t ht => ?_⟩
+    rcases (rich_tcbs_iff P).1 ht with rfl | h
+    · have h1 := N.fits
+      have h2 := N.align
+      show (bwv TVn).val + 2 ^ 12 ≤ kb.val + 223488 + c.val * 4288 ∨ kb.val + 223488 + c.val * 4288 + 4288 ≤ (bwv TVn).val
+      rw [vTV]; have : c.val < nc := hc
+      omega
+    · exact N.disj t h
+  · have hc' : c ∈ (H1).scs := by rwa [hS] at hc
+    rw [r_scTcb P hc'] at h ⊢
+    exact hT (W.yt.1 c hc' h)
+  · have hp' : p ∈ (H1).scs := by rwa [hS] at hp
+    rw [r_scTcb P hp'] at h0 ⊢
+    have hx := W.yt.1 p hp' h0
+    rw [r_sc_old P hx]
+    exact W.tsc p hp' hne h0
+  · rcases (rich_tcbs_iff P).1 ht with rfl | h1
+    · exact absurd (r_scA_tv P) h
+    · rw [r_sc_old P h1] at h ⊢
+      have a := (W.bound t h1 h).1
+      rw [r_scCore P a, r_aff_old P h1]
+      exact W.aff t h1 h
+
+/-- **`XInv` at `w1r`.** -/
+theorem rich_xinv (P : BootLay1 kb ib nc) :
+    XInv bst (HR).tcbs (bootCs nc) (HR).omega (HR).frame (HR).replies (HR).scs (HR).ntfns (HR).scBits SR :=
+  ⟨ObjsOK.of_heap (richH_ok P) (richH_zero P) _, rich_reply P, rich_scx P⟩
+
+/-- **`SCsOK` at `w1r`.** -/
+theorem rich_scsok (P : BootLay1 kb ib nc) :
+    SCsOK bst (HR).tcbs (HR).omega (HR).frame (HR).scs (HR).scBits (HR).scs SR := by
+  have W := w1_scsok (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
+  have X := w1_scx (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
+  have hS : (HR).scs = (H1).scs := rich_scs P
+  have hZ : ∀ p ∈ (H1).scs, (HR).scBits p = (H1).scBits p := fun p hp => by
+    obtain ⟨z, hz⟩ := hp
+    rw [Heap.scBits_eq hz, Heap.scBits_eq (richH_of_w1 P hz)]
+  rw [hS, rich_frame P]
+  refine { sub := fun b hb => rich_omega_sup P (W.sub b hb), ks := W.ks,
+    ksΩ := fun o ho h8 => rich_omega_sup P (W.ksΩ o ho h8), disj := ?_, all := ?_, act := ?_,
+    spor := fun c hc _ => hc, spSg := W.spSg, rep := fun c hc _ => hc, repSg := W.repSg, scKs := ?_ }
+  · intro t ht h1 h2 b hb
+    rcases (rich_tcbs_iff P).1 ht with rfl | h
+    · exact absurd (r_scA_tv P) h1
+    · have a := (X.bound t h (by rwa [r_sc_old P h] at h1)).1
+      have e := csc_r P
+      rw [r_sc_old P h] at h1 h2 hb
+      rw [e] at h2 ⊢
+      rw [hZ _ a] at hb
+      rw [hZ _ X.cur]
+      exact W.disj t h h1 h2 b hb
+  · intro c hc
+    obtain ⟨hwf, hm, hf⟩ := W.all c hc
+    rw [hZ c hc]
+    refine ⟨fun h => ?_, hm, hf⟩
+    rw [r_rmax P hc] at h
+    have w := hwf h
+    exact ⟨w.placed, by rw [r_rmax P hc]; exact w.min_le, by rw [r_rmax P hc]; exact w.le_abs,
+      by rw [r_rhead P hc, r_rmax P hc]; exact w.head_lt, by rw [r_rtail P hc, r_rmax P hc]; exact w.tail_lt⟩
+  · intro c hc
+    rw [r_rmax P hc]; exact W.act c hc
+  · intro c hc; rw [hZ c hc]; exact W.scKs c hc
+
 end bxi
 
 end
