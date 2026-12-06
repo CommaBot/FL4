@@ -1958,6 +1958,9 @@ import Fl4ProofsA64.P3.UtDevKeepA
 import Fl4ProofsA64.P3.UtDevRecA
 import Fl4ProofsA64.P3.UtDevTopA
 import Fl4ProofsA64.P3.UtRtResetDevA
+import Fl4ProofsA64.P3.UtCrtResetDevA
+import Fl4ProofsA64.P3.UtDevRstRetA
+import Fl4ProofsA64.P3.UtDecRecDevRstA
 import Fl4ProofsA64.P3.UtRtArchA
 import Fl4ProofsA64.P3.UtVsOkBootA
 import Fl4ProofsA64.P3.UtSbufA
