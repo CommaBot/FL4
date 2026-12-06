@@ -2557,3 +2557,5 @@ import Fl4ProofsA64.P4.AcNeg
 import Fl4ProofsA64.P4.AcBridge
 import Fl4ProofsA64.P4.AcInvA
 import Fl4ProofsA64.P4.AcInvBridgeA
+import Fl4ProofsA64.P4.AcInvQA
+import Fl4ProofsA64.P4.AcInvQBridgeA
