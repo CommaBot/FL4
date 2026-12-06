@@ -60,7 +60,7 @@ theorem JStage3A.finishPcA
   cases e
   have r := R.regs .nextIP
   have e : regIdxA .nextIP = layout.reg.NEXT_IP := by
-    apply UScalar.eq_of_val_eq; rw [layout.reg.NEXT_IP.val_eq]; rfl
+    apply UScalar.eq_of_val_eq; rw [Fl4ProofsA64.P0.Consts.layout.reg.NEXT_IP.val_eq]; rfl
   rw [e] at r
   exact r
 
@@ -128,13 +128,15 @@ theorem JStage3A.finishCompleteA
   refine ⟨σ2, hcr, ?_⟩
   have Y := J2.yieldQueueA
   have N := Y.sched.toSchedSRN
-  exact { sched := { sch := N.sch, rest := { rq := N.rest.rq, rqDom := N.rest.rqDom, rel := N.rest.rel, consumed := N.rest.consumed,
-                     repr := N.rest.repr, curDom := N.rest.curDom, domTime := N.rest.domTime, prio := N.rest.prio,
-                     scMem := N.rest.scMem, refillMax := N.rest.refillMax }, scr := N.scr, scp := N.scp, thT := N.thT, place := N.place,
-                     csN := N.csN, ksFit := N.ksFit, curT := N.curT, core := N.core, curOn := N.curOn, run := N.run,
-                     actOn := N.actOn, cscC := N.cscC, inv := N.inv, scCore := N.scCore, cscAll := N.cscAll,
-                     rd := Y.sched.rd }
-          states := Y.states, mcp := Y.mcp, links := Y.links }
+  have R := N.rest
+  have R' : SchedRestA (L := L) Z s2 σ2 m :=
+    { rq := R.rq, rqDom := R.rqDom, rel := R.rel, consumed := R.consumed, repr := R.repr, curDom := R.curDom,
+      domTime := R.domTime, prio := R.prio, scMem := R.scMem, refillMax := R.refillMax }
+  have N' : SchedSRN st Z m κ s2 σ2 :=
+    { sch := N.sch, rest := R', scr := N.scr, scp := N.scp, thT := N.thT, place := N.place, csN := N.csN,
+      ksFit := N.ksFit, curT := N.curT, core := N.core, curOn := N.curOn, run := N.run, actOn := N.actOn,
+      cscC := N.cscC, inv := N.inv, scCore := N.scCore, cscAll := N.cscAll }
+  exact { sched := { toSchedSRN := N', rd := Y.sched.rd }, states := Y.states, mcp := Y.mcp, links := Y.links }
 
 end
 
@@ -146,7 +148,7 @@ theorem JStage3A.finishVcpuReadyA
     (hP : VcpuPlatAgreeA ar) (hAK : VcpuArchKeepsA ar AR) (hVR : VcpuVmRootA st ar AR)
     {y : Tcb} (hy : σ.kheap σ.curThread = some (.tcb y)) :
     FinishVcpuReadyA (st := st) Z m κ s a σ y ar where
-  links := J.toVcpuCoreA hNoSw
+  links := J.j.2.1
   pc := fun _ => J.finishPcA hy
   notification := fun _ => J.finishNtfnA hy
   complete := fun _ => J.finishCompleteA hNoSw hP hAK hVR
