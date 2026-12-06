@@ -32,12 +32,12 @@ instance instAssertOpt (o : Option α) : IsFC (NonDet.assertOpt o : SMonad Z α)
 instance instGet : IsFC (NonDet.get : SMonad Z (State Z)) := ⟨FCOp.get⟩
 instance instBind (m : SMonad Z α) (f : α → SMonad Z β) [h1 : IsFC m] [h2 : ∀ a, IsFC (f a)] :
     IsFC (m >>= f) := ⟨FCOp.bind h1.fc fun a => (h2 a).fc⟩
-instance instIte (c : Prop) [Decidable c] (m1 m2 : SMonad Z α) [h1 : IsFC m1] [h2 : IsFC m2] :
-    IsFC (if c then m1 else m2) := ⟨FCOp.ite c h1.fc h2.fc⟩
-instance instWhen (c : Prop) [Decidable c] (m : SMonad Z Unit) [h : IsFC m] : IsFC (NonDet.when c m) :=
-  ⟨FCOp.when c h.fc⟩
-instance instUnless (c : Prop) [Decidable c] (m : SMonad Z Unit) [h : IsFC m] : IsFC (NonDet.unless c m) :=
-  ⟨FCOp.unless c h.fc⟩
+instance instIte (c : Prop) (d : Decidable c) (m1 m2 : SMonad Z α) [h1 : IsFC m1] [h2 : IsFC m2] :
+    IsFC (@ite _ c d m1 m2) := ⟨by letI := d; exact FCOp.ite c h1.fc h2.fc⟩
+instance instWhen (c : Prop) (d : Decidable c) (m : SMonad Z Unit) [h : IsFC m] : IsFC (@NonDet.when _ c d m) :=
+  ⟨by letI := d; exact FCOp.when c h.fc⟩
+instance instUnless (c : Prop) (d : Decidable c) (m : SMonad Z Unit) [h : IsFC m] : IsFC (@NonDet.unless _ c d m) :=
+  ⟨by letI := d; exact FCOp.unless c h.fc⟩
 instance instDoMachineOp (mop : NonDet MachineState α) [h : Fact (KeepOp mop)] : IsFC (doMachineOp mop : SMonad Z α) :=
   ⟨FCOp.doMachineOp mop h.out⟩
 
