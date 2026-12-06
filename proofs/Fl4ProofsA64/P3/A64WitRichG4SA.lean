@@ -151,6 +151,22 @@ theorem s_ka_other {p : Fl4SpecA64.ObjRef} (hT : p ≠ specPtr (bwv TVn)) (hR : 
   by_cases a4 : p = specPtr (bwv FRn)
   · right; rw [if_pos a4]; exact RR _ (fun z cn e => by cases e) (fun t e => by cases e)
   rw [if_neg a4]
+  unfold w1vKA
+  by_cases bS2n : (fl4Ptr p).val = S2n
+  · right; rw [if_pos bS2n]; exact RR _ (fun z cn e => by cases e) (fun t e => by cases e)
+  rw [if_neg bS2n]
+  by_cases bHWn : (fl4Ptr p).val = HWn
+  · right; rw [if_pos bHWn]; exact RR _ (fun z cn e => by cases e) (fun t e => by cases e)
+  rw [if_neg bHWn]
+  by_cases bT2n : (fl4Ptr p).val = T2n
+  · right; rw [if_pos bT2n]; exact RR _ (fun z cn e => by cases e) (fun t e => by cases e)
+  rw [if_neg bT2n]
+  by_cases bUPn : (fl4Ptr p).val = UPn
+  · right; rw [if_pos bUPn]; exact RR _ (fun z cn e => by cases e) (fun t e => by cases e)
+  rw [if_neg bUPn]
+  by_cases bPLn : (fl4Ptr p).val = PLn
+  · right; rw [if_pos bPLn]; exact RR _ (fun z cn e => by cases e) (fun t e => by cases e)
+  rw [if_neg bPLn]
   exact Or.inl rfl
 
 theorem specCapAt_tcb {σ : Fl4SpecA64.State Unit} {p : Fl4SpecA64.ObjRef} {x : Fl4SpecA64.Tcb}
