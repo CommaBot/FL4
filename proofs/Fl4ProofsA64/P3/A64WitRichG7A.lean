@@ -481,7 +481,7 @@ theorem rich_vr0 (P : BootLay1 kb ib nc) :
     · have := slotIdx_val (t := bwv TVn) (by rw [vTV]; norm_num) (i := i) hi
       rw [vTV] at this
       omega
-  · obtain ⟨o, o1, o2, -, -, hv⟩ := asW_v P hb
+  · obtain ⟨o, o1, o2, -, -, hv'⟩ := asW_v P hb
     obtain ⟨l1, l2⟩ := rich_vcW_loc hv
     omega
 
@@ -522,13 +522,13 @@ theorem rich_pages (P : BootLay1 kb ib nc) :
   have e12 : (2 : Nat) ^ 12 = 4096 := by norm_num
   have e13 : (2 : Nat) ^ 13 = 8192 := by norm_num
   rcases hp with hp | hp
-  · exact ⟨p, 12, richH_of_w1 P (w1_pt hp), le_refl _, by rw [e12]⟩
+  · exact ⟨p, 12, richH_of_w1 P (w1_pt p hp), le_refl _, by rw [e12]⟩
   · have s4 : (bwv (S2n + 4096)).val = S2n + 4096 := bwv_val (by norm_num)
     rcases hp with rfl | rfl | rfl | rfl | rfl | rfl
     · exact ⟨_, 13, rich_S2, le_refl _, by rw [e13, vS2]; omega⟩
-    · exact ⟨bwv S2n, 13, rich_S2, by rw [s4, vS2]; omega, by rw [e13, s4, vS2]; omega⟩
+    · exact ⟨bwv S2n, 13, rich_S2, by rw [s4, vS2]; omega, by rw [e13, s4, vS2] <;> omega⟩
     · exact ⟨_, 13, rich_HW, le_refl _, by rw [e13, vHW]; omega⟩
-    · exact ⟨bwv HWn, 13, rich_HW, by rw [vH1, vHW]; omega, by rw [e13, vH1, vHW]; omega⟩
+    · exact ⟨bwv HWn, 13, rich_HW, by rw [vH1, vHW]; omega, by rw [e13, vH1, vHW] <;> omega⟩
     · exact ⟨_, 12, rich_T2, le_refl _, by rw [e12]⟩
     · exact ⟨_, 12, rich_UP, le_refl _, by rw [e12]⟩
 
@@ -559,10 +559,9 @@ theorem rich_vrOK (P : BootLay1 kb ib nc) :
     · obtain ⟨-, h⟩ := rich_ptLoc hp
       rcases h with ⟨j, hj, e⟩ | ⟨h1, h2⟩ <;> omega
     · obtain ⟨-, h⟩ := rich_ptLoc hp
-      rcases richV_cases hv with rfl | rfl <;> rw [vVB] <;> try rw [vVR]
+      rcases richV_cases hv with rfl | rfl <;> (try rw [vVB]) <;> (try rw [vVR])
       all_goals rcases h with ⟨j, hj, e⟩ | ⟨h1, h2⟩ <;> omega
-    · rintro b hb
-      have := P.kbR
+    · have := P.kbR
       rcases hb with hb | hb
       · right; obtain ⟨-, h⟩ := hb; omega
       · right; obtain ⟨-, h1, h2⟩ := hb; omega
