@@ -2639,3 +2639,7 @@ import Fl4ProofsA64.P4.AcTcbFl4
 import Fl4ProofsA64.P4.AcDom
 import Fl4ProofsA64.P4.AcScBase
 import Fl4ProofsA64.P4.AcSc
+import Fl4ProofsA64.P4.AcScLink
+import Fl4ProofsA64.P4.AcScInv
+import Fl4ProofsA64.P4.AcScYield
+import Fl4ProofsA64.P4.AcDomDis

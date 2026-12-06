@@ -70,7 +70,7 @@ theorem getSchedContext_mem {p : ObjRef} {σ : State Z} {y : SchedContext × Sta
     exact ⟨n, hk, rfl⟩
   | _ => simp [NonDet.fail] at h1
 
-theorem getScObjRef_mem {f : SchedContext → Option ObjRef} {p : ObjRef} {σ : State Z} {y : Option ObjRef × State Z}
+theorem getScObjRef_memC {f : SchedContext → Option ObjRef} {p : ObjRef} {σ : State Z} {y : Option ObjRef × State Z}
     (h : y ∈ ((getScObjRef f p : SMonad Z (Option ObjRef)) σ).1) :
     ∃ s n, σ.kheap p = some (.schedContext s n) ∧ y = (f s, σ) := by
   unfold getScObjRef at h
@@ -330,7 +330,7 @@ theorem schedContextUnbindNtfn_step {σ : State Z} {sc : ObjRef} {y : Unit × St
     Integrity aag σ y.2 ∧ PasRefined aag y.2 ∧ (ScAux aag sc σ → ScAux aag sc y.2) := by
   unfold schedContextUnbindNtfn at h
   obtain ⟨⟨o, σ1⟩, hy1, h1⟩ := bind_mem h
-  obtain ⟨s0, n0, hk0, e1⟩ := getScObjRef_mem hy1
+  obtain ⟨s0, n0, hk0, e1⟩ := getScObjRef_memC hy1
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj e1
   rcases maybeM_cases h1 with ⟨_, rfl⟩ | ⟨n, hno, hy⟩
   · exact ⟨Integrity.refl _ _, hp, id⟩
