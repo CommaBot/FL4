@@ -30,11 +30,11 @@ local notation "wa" => core.num.U64.wrapping_add
 
 /-- **The REPLY register word of the receive witness is `cFail`.** -/
 theorem wit_replyWord {r now mt sl : U64} {uw : U64 → U64} :
-    bL.mem (witSc cFail r now mt sl uw) (regWA (bL.curW (witSc cFail r now mt sl uw)) layout.reg.REPLY) = cFail := by
+    bL.mem (witSc cFail r now mt sl uw) (regWA (bL.curW (witSc cFail r now mt sl uw)) layout.reg.REPLY) = 8192#u64 := by
   rw [curW2]
   have e : layout.reg.REPLY = 6#u64 := by simp [layout.reg.REPLY, layout.reg.X6]
   rw [e, wit_regWord (c0 := cFail) 6#u64 (by simp)]
-  simp [witRtW, v6]
+  simp [witRtW, cFail, WitMsg.fail]
 
 /-- **The REPLY cptr fails to look up.** -/
 theorem wit_replyLookup_fail {r now mt sl : U64} {uw : U64 → U64} :
@@ -206,30 +206,7 @@ theorem wit_kRunsC {r mt sl : U64} {uw : U64 → U64} (number : I64) (rep : Bool
     rcases hc with rfl | rfl | rfl <;> simp only [syscallNumberA] <;>
       first | decide | scalar_tac | (constructor <;> simp [fl4_abi.syscall.SYSCALL_MIN, fl4_abi.syscall.SYSCALL_MAX,
         fl4_abi.syscall.SysReplyRecv, fl4_abi.syscall.SysNBSendRecv, fl4_abi.syscall.SysNBSendWait] <;> decide)
-  have ct : sched.cur_thread bst (witSc cFail r wNow mt sl uw) = ok (bwv RTb) := by rw [cur_thread_ok, curW2]
-  have hset : obj.Tcb.set_reg bst (bwv RTb) (witSc cFail r wNow mt sl uw) layout.reg.FAULT_IP
-      (core.num.U64.wrapping_sub (bL.mem (witSc cFail r wNow mt sl uw) (regWA (bwv RTb) layout.reg.NEXT_IP)) 4#u64) =
-      ok (bL.wr (witSc cFail r wNow mt sl uw) (Endp.regA (bwv RTb) layout.reg.FAULT_IP)
-        (core.num.U64.wrapping_sub (bL.mem (witSc cFail r wNow mt sl uw) (regWA (bwv RTb) layout.reg.NEXT_IP)) 4#u64)) := by
-    obtain ⟨q, hq, e⟩ := spec_existsA (obj.Tcb.set_reg.spec (st := bst) (witSc cFail r wNow mt sl uw) (bwv RTb)
-      layout.reg.FAULT_IP (core.num.U64.wrapping_sub (bL.mem (witSc cFail r wNow mt sl uw)
-        (regWA (bwv RTb) layout.reg.NEXT_IP)) 4#u64))
-    rw [hq, e]
-  have fid : bL.wr (witSc cFail r wNow mt sl uw) (Endp.regA (bwv RTb) layout.reg.FAULT_IP)
-      (core.num.U64.wrapping_sub (bL.mem (witSc cFail r wNow mt sl uw) (regWA (bwv RTb) layout.reg.NEXT_IP)) 4#u64) =
-      witSc cFail r wNow mt sl uw := by
-    have := wit_faultIP_id (c0 := cFail) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)
-    rwa [curW2] at this
-  have hf : bL.mem (witSc cFail r wNow mt sl uw) (core.num.U64.wrapping_add (bwv RTb) 3456#u64) = 0#u64 := by
-    have v : (core.num.U64.wrapping_add (bwv RTb) 3456#u64).val = (bwv RTb).val + 3456 := by
-      rw [wa_valm, vRT]; exact Nat.mod_eq_of_lt (by simp)
-    have := wit_rtWords (c0 := cFail) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) _ 3456 (by norm_num)
-      (by norm_num) v
-    rw [this]; simp [witRtW, rtW]
-  refine ⟨rng.1, rng.2, bwv RTb, _, witSc cFail r wNow mt sl uw, 0#u64, ct, tcb_reg_eqA _ _ _,
-    hset.trans (by rw [fid]), ?_, ?_⟩
-  · rw [flags_ok, hf]
-  · simp
+  exact wit_kRunsG number rep call rng
 
 end
 

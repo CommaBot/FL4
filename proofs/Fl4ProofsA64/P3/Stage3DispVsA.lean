@@ -16,6 +16,10 @@ import Fl4ProofsA64.P3.Stage3DispBaseA
 import Fl4ProofsA64.P3.VsArmA
 import Fl4ProofsA64.P3.Stage3T3DecEqA
 import Fl4ProofsA64.P3.Stage3T3ArmT2A
+import Fl4ProofsA64.P3.Stage3T3PoolA
+import Fl4ProofsA64.P3.Stage3UtArmA
+import Fl4ProofsA64.P3.Stage3T3ArmStaleA
+import Fl4ProofsA64.P3.Stage3T3ArmSubA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -274,6 +278,7 @@ inductive VsScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
       (hpS : ptr ∈ Z.S1 ∧ 1 ≤ Z.Lv ptr)
       (hcap : capA st s (cslotAddrA cte) = .PageTable ptr true asid va)
       (hf : cdt.is_final_capability st s (cslotAddrA cte) = ok true)
+      (hno : ∀ y ∈ OS, y ≠ cslotAddrA cte → ∀ (mp : Bool) (a0 v0 : U64), capA st s y ≠ .PageTable ptr mp a0 v0)
       (hS1 : Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = none ∨
       Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some .stage1)
       (hcov : SlotCov st OS s (cslotAddrA cte))
@@ -302,6 +307,7 @@ inductive VsScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
       (hpS : ptr ∈ Z.S1 ∧ 1 ≤ Z.Lv ptr)
       (hcap : capA st s (cslotAddrA cte) = .PageTable ptr true asid va)
       (hf : cdt.is_final_capability st s (cslotAddrA cte) = ok true)
+      (hno : ∀ y ∈ OS, y ≠ cslotAddrA cte → ∀ (mp : Bool) (a0 v0 : U64), capA st s y ≠ .PageTable ptr mp a0 v0)
       (k : Fl4SpecA64.ExtRootKind)
       (hkR : Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some k)
       (hkR1 : k ≠ .stage1)
@@ -373,6 +379,46 @@ inductive VsScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
           ((.archObjectCap (assignRootCapA k (specPtr root) none), dst) :: rest)).run σ).1) ∧
           (.ok ([] : List Fl4SpecA64.Data), σ') ∈ ((fl4ArchPerformInvocation (Z := Unit)
         (assignInvA k (specPtr p) dst (asidOfA (wa base i)))).run (stUpdA σ σ.curThread x .restart)).1)
+  | asidMakePool
+      (hnN : n ≤ Fl4SpecA64.fl4A64Platform.numNodes)
+      (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hCs : ∀ c ∈ Z.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes)
+      (hn : nA.val = fl4A64Platform.s2IpaBits)
+      (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+      (cte : Fl4SpecA64.CslotPtr)
+      (hab : AbsSlotA Z.th cte)
+      (hcteC : capA st s (cslotAddrA cte) = .AsidControl)
+      (hcov : SlotCov st OS s (cslotAddrA cte))
+      (ex : Aeneas.Std.Array obj.Slot 3#usize)
+      (hext : ∀ x ∈ ex.val, x ≠ 0#u64 → x ∈ OS)
+      (hSC : ∀ x ∈ ex.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (parent dest : Fl4SpecA64.CslotPtr) (frame fi i base : U64)
+      (hAp : AbsSlotA Z.th parent) (hAd : AbsSlotA Z.th dest)
+      (hdc : ∃ y ∈ OS, ∃ q r gs g : U64, capA st s y = .CNode q r gs g ∧ dest.1 = specPtr q)
+      (hCp : ∃ pp, parent.1 = specPtr pp ∧ Z.th pp = some (.cnode parent.2.length))
+      (hCd : ∃ pd, dest.1 = specPtr pd ∧ Z.th pd = some (.cnode dest.2.length)) (hdr : dest.2.length ≠ 0)
+      (length buf : U64) (block call cd fp : Bool)
+      (hx0 : exAtA ex 0 ≠ 0#u64) (hx1 : exAtA ex 1 ≠ 0#u64) (hlen2 : length ≥ 2#u64) (a0 a1 : U64)
+      (ha0 : msg.syscall_arg st s (L.curW s) buf 0#u64 = ok a0)
+      (ha1 : msg.syscall_arg st s (L.curW s) buf 1#u64 = ok a1)
+      (hpa : cslotAddrA parent = exAtA ex 0) (hcp : capA st s (cslotAddrA parent) = .Untyped frame 12#u64 fi false)
+      (hnc : cdt.ensure_no_children st s (cslotAddrA parent) = ok (core.result.Result.Ok ()))
+      (hiOk : vspace.decode_loop0 st s 0#u64 = ok i) (hi : i.val < 128)
+      (hfree : L.mem s (atAF (L.ksb s) i) = 0#u64)
+      (hbaseOk : (i <<< vspace.ASID_LOW_BITS : Result U64) = ok base) (hbase : base.val = i.val * 512)
+      (hlt : cspace.lookup_slot_for_cnode_op st s false (capA st s (exAtA ex 1)) a0 a1 =
+        ok (core.result.Result.Ok (cslotAddrA dest)))
+      (hcd : capA st s (cslotAddrA dest) = .Null)
+      (hpin : DecPinA call Z.th σ (cslotAddrA cte) (.invokeArchObject (.spec (.invokeASIDControl
+        (.makePool (specPtr frame) dest parent (asidOfA base)))))) :
+      VsScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m fl4_abi.label.ARMASIDControlMakePool length
+        (cslotAddrA cte) block call cd fp buf ex
+        (fun σ' => ∃ (x : Fl4SpecA64.Tcb),
+          σ.kheap σ.curThread = some (.tcb x) ∧
+          Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ =
+        ({((), stUpdA σ σ.curThread x .restart)}, False) ∧
+          (.ok ([] : List Fl4SpecA64.Data), σ') ∈ ((fl4ArchPerformInvocation (Z := Unit)
+            (.spec (.invokeASIDControl (.makePool (specPtr frame) dest parent (asidOfA base))))).run
+              (stUpdA σ σ.curThread x .restart)).1)
   | frameMapHi
       {x0 : U64}
       {D : Set (Except SyscallError Fl4ArchInvocation × State Unit) × Prop}
@@ -489,6 +535,43 @@ inductive VsScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
           (([] : List Fl4SpecA64.Data), σ') ∈
         (Fl4SpecA64.performExtVSpace (Z := Unit) iv (stUpdA σ σ.curThread x .restart)).1)
 
+  | frameDeriveSub
+      {s3 : S}
+      {a3 : A}
+      {fp rt asid va : U64}
+      {mp e : Bool}
+      {bB bD bF : Bool}
+      {D : Set (Except SyscallError Fl4ArchInvocation × State Unit) × Prop}
+      (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+      (cte : Fl4SpecA64.CslotPtr)
+      (hab : AbsSlotA Z.th cte)
+      (hcap : capAtA (L.mem s) (cslotAddrA cte) = .Frame fp .Large rt false mp e asid va)
+      (length buf : U64)
+      (call : Bool)
+      (ex : Aeneas.Std.Array obj.Slot 3#usize)
+      (args : List U64)
+      (hlen : length.val = args.length)
+      (hargs : ∀ (i : U64) x, args[i.val]? = some x → msg.syscall_arg st s (L.curW s) buf i = ok x)
+      (x0 : U64)
+      (hx0 : Aeneas.Std.Array.index_usize ex 0#usize = ok x0)
+      (xSlot : Fl4SpecA64.CapRef)
+      (exs : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr))
+      (hex : ExtraRelA Z.th (L.mem s) x0 (exs.map Prod.fst))
+      (hD : D = (fl4ArchDecodeInvocation (Z := Unit) call (.ext .armPageDeriveSubframe) (args.map UScalar.bv) xSlot cte
+        (absFrameE e (specPtr fp) (vmRightsOfA rt) (frameSizeOfA .Large) false (mapDataA mp asid va)) exs).run σ)
+      (hdec : vspace.decode_frame st ar s a fl4_abi.label.ARMPageDeriveSubframe length (cslotAddrA cte)
+        (.Frame fp .Large rt false mp e asid va) call buf ex = ok (core.result.Result.Ok (), s3, a3))
+      (hcov : SlotCov st OS s (cslotAddrA cte))
+      (hext : ∀ x ∈ ex.val, x ≠ 0#u64 → x ∈ OS)
+      (hpin : ∀ iv, (.ok (.deriveSubframe iv), σ) ∈ D.1 →
+        DecPinA call Z.th σ (cslotAddrA cte) (.invokeArchObject (.deriveSubframe iv))) :
+      VsScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m fl4_abi.label.ARMPageDeriveSubframe length (cslotAddrA cte) bB call bD bF buf ex
+        (fun σ' => ∃ (x : Fl4SpecA64.Tcb) (iv : Fl4SubframeInvocation),
+          σ.kheap σ.curThread = some (.tcb x) ∧
+          Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ =
+        ({((), stUpdA σ σ.curThread x .restart)}, False) ∧
+          (.ok (.deriveSubframe iv), σ) ∈ D.1 ∧
+          ((), σ') ∈ (Fl4SpecA64.performDeriveSubframe (Z := Unit) iv (stUpdA σ σ.curThread x .restart)).1)
   | ptMapHi
       {x0 : U64}
       {D : Set (Except SyscallError Fl4ArchInvocation × State Unit) × Prop}
@@ -617,6 +700,34 @@ inductive VsScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
           (([] : List Fl4SpecA64.Data), σ') ∈ (Fl4SpecA64.performExtVSpace (Z := Unit) (.tableUnmap k (.pageTableCap
         (specPtr ptr) .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv))) cte) (stUpdA σ σ.curThread x .restart)).1)
 
+
+  | ptUnmapT2Stale
+      {bB bC bD bF : Bool}
+      (K : ArchKeepsA ar AR)
+      (hnvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+      (length buf : U64)
+      (ex : Aeneas.Std.Array obj.Slot 3#usize)
+      (cte : Fl4SpecA64.CslotPtr)
+      (hab : AbsSlotA Z.th cte)
+      (ptr asid va : U64)
+      (hpT : ptr ∈ Z.T2)
+      (hcap : capA st s (cslotAddrA cte) = .PageTable ptr true asid va)
+      (hf : cdt.is_final_capability st s (cslotAddrA cte) = ok true)
+      (hno : ∀ y ∈ OS, y ≠ cslotAddrA cte → ∀ (mp : Bool) (a0 v0 : U64), capA st s y ≠ .PageTable ptr mp a0 v0)
+      (hS1 : Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = none ∨
+      Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some .stage1)
+      (hcov : SlotCov st OS s (cslotAddrA cte))
+      (hext : ∀ x ∈ ex.val, x ≠ 0#u64 → x ∈ OS)
+      (hSC : ∀ x ∈ ex.val, x ≠ 0#u64 → SlotCov st OS s x)
+      (hpin : DecPinA bC Z.th σ (cslotAddrA cte) (.invokeArchObject (.spec (.invokePageTable (.pageTableUnmap (.pageTableCap (specPtr ptr) .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv))) cte))))) :
+      VsScopeA AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar nA s a σ m fl4_abi.label.ARMPageTableUnmap length (cslotAddrA cte) bB bC bD bF buf ex
+        (fun σ' => ∃ (x : Fl4SpecA64.Tcb),
+          σ.kheap σ.curThread = some (.tcb x) ∧
+          Fl4SpecA64.setThreadState (Z := Unit) σ.curThread .restart σ =
+        ({((), stUpdA σ σ.curThread x .restart)}, False) ∧
+          ((), σ') ∈ (Fl4SpecA64.performPageTableInvocation (Z := Unit) (.pageTableUnmap (.pageTableCap (specPtr ptr)
+        .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv))) cte) (stUpdA σ σ.curThread x .restart)).1)
+
 variable {st}
 
 set_option maxHeartbeats 8000000 in
@@ -668,13 +779,13 @@ theorem VsScopeA.soundOk {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {
     refine ⟨s3, a3, σ3, ?_, ⟨x, ivp, hc0, hc1, hc2, hc3⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
     rw [show capA st s (cslotAddrA cte) = (.PageTable ptr false asid0 va0) from (capAtA_eq (st := st) _ _).symm.trans hcap]
     exact (decInv_ptA ar s a _ length _ ptr false asid0 va0 bB bC bD bF buf extra).trans hdec
-  | @ptUnmapS1 bB bC bD bF K hnvm hTO hEO length buf ex cte hab ptr asid va hpS hcap hf hS1 hcov hext hSC hpin =>
-    obtain ⟨x, s3, a', σ3, Ac', hc0, hc1, hdec1, hc3, J3, K3⟩ := JSyscallA.ptUnmapS1A (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hK := J.toJStage3A.ksbAligned) (hT := J.toJStage3A.offAsE) (K := K) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (length := length) (buf := buf) (ex := ex) (cte := cte) (hab := hab) (ptr := ptr) (asid := asid) (va := va) (hpS := hpS) (hcap := hcap) (hf := hf) (hS1 := hS1) (hcov := hcov) (hext := hext) (hSC := hSC)
+  | @ptUnmapS1 bB bC bD bF K hnvm hTO hEO length buf ex cte hab ptr asid va hpS hcap hf hno hS1 hcov hext hSC hpin =>
+    obtain ⟨x, s3, a', σ3, Ac', hc0, hc1, hdec1, hc3, J3, K3⟩ := JSyscallA.ptUnmapS1A (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hK := J.toJStage3A.ksbAligned) (hT := J.toJStage3A.offAsE) (K := K) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (length := length) (buf := buf) (ex := ex) (cte := cte) (hab := hab) (ptr := ptr) (asid := asid) (va := va) (hpS := hpS) (hcap := hcap) (hf := hf) (hno := hno) (hS1 := hS1) (hcov := hcov) (hext := hext) (hSC := hSC)
     refine ⟨s3, a', σ3, ?_, ⟨x, hc0, hc1, hc3⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
     rw [show capA st s (cslotAddrA cte) = (.PageTable ptr true asid va) from hcap]
     exact (decInv_ptA ar s a _ length _ ptr true asid va bB bC bD bF buf ex).trans hdec1
-  | @ptUnmapX bB bC bD bF K hnvm hTO hEO hIpa length buf ex cte hab ptr asid va hpS hcap hf k hkR hkR1 hcov hext hSC hpin =>
-    obtain ⟨x, s3, a', σ3, Ac', hc0, hc1, hdec1, hc3, J3, K3⟩ := JSyscallA.ptUnmapXA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hK := J.toJStage3A.ksbAligned) (hT := J.toJStage3A.offAsE) (K := K) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (hIpa := hIpa) (length := length) (buf := buf) (ex := ex) (cte := cte) (hab := hab) (ptr := ptr) (asid := asid) (va := va) (hpS := hpS) (hcap := hcap) (hf := hf) (k := k) (hkR := hkR) (hkR1 := hkR1) (hcov := hcov) (hext := hext) (hSC := hSC)
+  | @ptUnmapX bB bC bD bF K hnvm hTO hEO hIpa length buf ex cte hab ptr asid va hpS hcap hf hno k hkR hkR1 hcov hext hSC hpin =>
+    obtain ⟨x, s3, a', σ3, Ac', hc0, hc1, hdec1, hc3, J3, K3⟩ := JSyscallA.ptUnmapXA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hK := J.toJStage3A.ksbAligned) (hT := J.toJStage3A.offAsE) (K := K) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (hIpa := hIpa) (length := length) (buf := buf) (ex := ex) (cte := cte) (hab := hab) (ptr := ptr) (asid := asid) (va := va) (hpS := hpS) (hcap := hcap) (hf := hf) (hno := hno) (k := k) (hkR := hkR) (hkR1 := hkR1) (hcov := hcov) (hext := hext) (hSC := hSC)
     refine ⟨s3, a', σ3, ?_, ⟨x, hc0, hc1, hc3⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
     rw [show capA st s (cslotAddrA cte) = (.PageTable ptr true asid va) from hcap]
     exact (decInv_ptA ar s a _ length _ ptr true asid va bB bC bD bF buf ex).trans hdec1
@@ -688,6 +799,16 @@ theorem VsScopeA.soundOk {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {
     refine ⟨s3, a, σ3, ?_, ⟨x, hc0, hc1, hc3, hc4⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
     rw [show capA st s (cslotAddrA cte) = .AsidPool p base from hpool]
     exact hdec1
+  | @asidMakePool hnN h1 hCs hn hnvm cte hab hcteC hcov ex hext hSC parent dest frame fi i base hAp hAd hdc hCp hCd hdr length buf block call cd fp hx0 hx1 hlen2 a0 a1 ha0 ha1 hpa hcp hnc hiOk hi hfree hbaseOk hbase hlt hcd hpin =>
+    haveI : Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes) := ⟨hnN⟩
+    obtain ⟨x, s3, σ3, Zn, Ac', hc0, hc1, hdec1, hc3, hBK, hZn, J3⟩ := JSyscallA.asidMakePoolA hPl J h1 hCs hn
+      hnvm cte hab hcteC hcov hext hSC hAp hAd hdc hCp hCd hdr length buf block call cd fp hx0 hx1 hlen2 ha0 ha1 hpa hcp hnc
+      hiOk hi hfree hbaseOk hbase hlt hcd
+    refine ⟨s3, a, σ3, ?_, ⟨x, hc0, hc1, hc3⟩, curW_keptA J.toJStage3A J3 hBK.cur,
+      A64RelS3.ofJg (dropMA_growA _ m) J3 (BodyOKA.ofGrow (dropMA_growA _ m) (Sched.BodyOKA.ofKeep J hc0 hBK))
+        (by rw [hZn]; rfl)⟩
+    rw [hcteC]
+    exact hdec1
   | @frameMapHi x0 D dc ex s3 a3 callD lenD bufD rr bB bD bF K hnvm hTO hEO cte hab fp rt asid va sz dev mp hcap FP p1 asid1 mp1 h16 hx0 hx0c vaddr rightsMask vm attr hvmEq hD d hres hcov hext hSC hx hlen h0 h1 h2 hr hvm hpin =>
     obtain ⟨x, iv, σ3, Ac', hc0, hc1, hc2, hc3, J3, K3⟩ := JSyscallA.frameMapHiA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (callD := callD) (hK := J.toJStage3A.ksbAligned) (hT := J.toJStage3A.offAsE) (K := K) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (cte := cte) (hab := hab) (fp := fp) (rt := rt) (asid := asid) (va := va) (sz := sz) (dev := dev) (mp := mp) (hcap := hcap) (FP := FP) (p1 := p1) (asid1 := asid1) (mp1 := mp1) (h16 := h16) (hx0 := hx0) (hx0c := hx0c) (vaddr := vaddr) (rightsMask := rightsMask) (vm := vm) (attr := attr) (hvmEq := hvmEq) (hD := hD) (d := d) (hres := hres) (hcov := hcov) (hext := hext) (hSC := hSC) (hx := hx) (hlen := hlen) (h0 := h0) (h1 := h1) (h2 := h2) (hr := hr) (hvm := hvm)
     refine ⟨s3, a3, σ3, ?_, ⟨x, iv, hc0, hc1, hc2, hc3⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
@@ -695,6 +816,13 @@ theorem VsScopeA.soundOk {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {
       decInv_frameA ar s a _ lenD _ fp sz rt dev mp false asid va bB callD bD bF bufD ex,
       decFrame_hiA hx hlen h0 h1 h2 hr hvm (by rw [capA_eq, hx0c])]
     exact hres
+  | @frameDeriveSub s3 a3 fp rt asid va mp e bB bD bF D hnvm cte hab hcap length buf call ex args hlen hargs x0 hx0 xSlot exs hex hD hdec hcov hext hpin =>
+    obtain ⟨x, iv, σ3, G2, ha3, hc0, hc1, hc2, hc3, J3, K3⟩ := JSyscallA.frameDeriveSubA (J := J) hA hPl hnvm cte hab fp rt asid va mp e hcap hcov (fun y hy => OSOK.canon J.sys.ent.os J.toJStage3A.winOK hy) length buf call ex hext args hlen hargs x0 hx0 xSlot exs hex hdec
+    subst ha3
+    refine ⟨s3, _, σ3, ?_, ⟨x, iv, hc0, hc1, by rw [hD, hc2]; exact Set.mem_singleton _, hc3⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
+    rw [show capA st s (cslotAddrA cte) = (.Frame fp .Large rt false mp e asid va) from (capAtA_eq (st := st) _ _).symm.trans hcap,
+      decInv_frameA ar s _ _ length _ fp .Large rt false mp e asid va bB call bD bF buf ex]
+    exact hdec
   | @ptMapHi x0 D s3 ptr asid0 va0 bB bC bD bF hnvm hTO hEO cte hab hcap UP hS2 hY length buf extra hx hlen p1 asid1 mp1 h16 hx0c vaddr h0 hD hres hcov hext hSC hpin =>
     obtain ⟨x, iv, σ3, Ac', Tb', Lv', nL, hc0, hc1, hc2, hc3, J3, K3⟩ := JSyscallA.ptMapHiA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (cte := cte) (hab := hab) (hcap := hcap) (UP := UP) (hS2 := hS2) (hY := hY) (length := length) (buf := buf) (extra := extra) (x0 := x0) (hx := hx) (hlen := hlen) (p1 := p1) (asid1 := asid1) (mp1 := mp1) (h16 := h16) (hx0c := hx0c) (vaddr := vaddr) (h0 := h0) (hD := hD) (hres := hres) (hcov := hcov) (hext := hext) (hSC := hSC)
     refine ⟨s3, a, σ3, ?_, ⟨x, iv, hc0, hc1, hc2, hc3⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
@@ -720,6 +848,11 @@ theorem VsScopeA.soundOk {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {
 
   | @ptUnmapT2 bB bC bD bF K hnvm hTO hEO hIpa length buf ex cte hab ptr asid va hpT hcap hf k hkR hkR1 hno hUniq hcov hext hSC hpin =>
     obtain ⟨x, s3, a', σ3, Ac', hc0, hc1, hdec1, hc3, J3, K3⟩ := JSyscallA.ptUnmapT2A (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hK := J.toJStage3A.ksbAligned) (hT := J.toJStage3A.offAsE) (K := K) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (hIpa := hIpa) (length := length) (buf := buf) (ex := ex) (cte := cte) (hab := hab) (ptr := ptr) (asid := asid) (va := va) (hpT := hpT) (hcap := hcap) (hf := hf) (k := k) (hkR := hkR) (hkR1 := hkR1) (hno := hno) (hUniq := hUniq) (hcov := hcov) (hext := hext) (hSC := hSC)
+    refine ⟨s3, a', σ3, ?_, ⟨x, hc0, hc1, hc3⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
+    rw [show capA st s (cslotAddrA cte) = (.PageTable ptr true asid va) from hcap]
+    exact (decInv_ptA ar s a _ length _ ptr true asid va bB bC bD bF buf ex).trans hdec1
+  | @ptUnmapT2Stale bB bC bD bF K hnvm length buf ex cte hab ptr asid va hpT hcap hf hno hS1 hcov hext hSC hpin =>
+    obtain ⟨x, s3, a', σ3, Ac', hc0, hc1, hdec1, hc3, J3, K3⟩ := JSyscallA.ptUnmapT2StaleA (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hK := J.toJStage3A.ksbAligned) (hT := J.toJStage3A.offAsE) (K := K) (hnvm := hnvm) (hTO := J.toJStage3A.tabS1) (hEO := J.toJStage3A.tabExt) (length := length) (buf := buf) (ex := ex) (cte := cte) (hab := hab) (ptr := ptr) (asid := asid) (va := va) (hpT := hpT) (hcap := hcap) (hf := hf) (hno := hno) (hS1 := hS1) (hcov := hcov) (hext := hext) (hSC := hSC)
     refine ⟨s3, a', σ3, ?_, ⟨x, hc0, hc1, hc3⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
     rw [show capA st s (cslotAddrA cte) = (.PageTable ptr true asid va) from hcap]
     exact (decInv_ptA ar s a _ length _ ptr true asid va bB bC bD bF buf ex).trans hdec1

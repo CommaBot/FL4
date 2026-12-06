@@ -111,28 +111,145 @@ theorem utRt_baseOffA {OS : Set U64} {par : U64 → Option U64} {s : S} (U : UtI
   · unfold baseA at h; omega
   · rw [hu] at h; cases h
 
-/-- **`FrBaseApartA` after Retype.** -/
+/-- **An old non-untyped physical cap is disjoint from an untyped's free part** (`UtInvA.noov`). -/
+theorem utRt_disjA {OS : Set U64} {par : U64 → Option U64} {s : S} (U : UtInvA st OS par s) {x p b i : U64}
+    {d : Bool} (hx : x ∈ OS) (hcx : capA st s x = .Untyped p b i d) {y : U64} (hy : y ∈ OS)
+    (hp : physA (capA st s y) = true) (hu : isUtA (capA st s y) = false) :
+    DisjRA (capA st s y) (p.val + i.val) (p.val + 2 ^ b.val) := by
+  rcases U.noov x hx p b i d hcx y hy hp with h | ⟨h, -⟩
+  · exact h
+  · rw [hu] at h; cases h
+
+/-- **The top of a new cap lies below the untyped's end** (the window `[aligned, aligned + win·2^z)` is inside it). -/
+theorem utRt_newTopA {n : Nat} (hn : n < 15) {aligned us p sb : U64} {win j : Nat} (hj : j < win)
+    (hsb : sb.val < 64) (h1 : p.val ≤ aligned.val)
+    (h2 : aligned.val + win * 2 ^ (zA n us).val ≤ p.val + 2 ^ sb.val)
+    (hfit : aligned.val + win * 2 ^ (zA n us).val ≤ 2 ^ 64) (d : Bool) :
+    topA (newCapA n (bjA aligned (zA n us) j) us d) < p.val + 2 ^ sb.val := by
+  have hpos := Nat.two_pow_pos (zA n us).val
+  have hs1 : j * 2 ^ (zA n us).val + 2 ^ (zA n us).val ≤ win * 2 ^ (zA n us).val := by
+    have := Nat.mul_le_mul_right (2 ^ (zA n us).val) (Nat.succ_le_of_lt hj)
+    rwa [Nat.succ_mul] at this
+  have hz : (zA n us).val < 64 := by
+    by_contra hz
+    push_neg at hz
+    have e1 : 2 ^ 64 ≤ 2 ^ (zA n us).val := Nat.pow_le_pow_right (by norm_num) hz
+    have e2 : 2 ^ sb.val < 2 ^ 64 := Nat.pow_lt_pow_right (by norm_num) hsb
+    omega
+  have hbj : (bjA aligned (zA n us) j).val = aligned.val + j * 2 ^ (zA n us).val := bjA_val (by omega)
+  obtain ⟨-, ht⟩ := newCapA_range hn (bjA aligned (zA n us) j) us d hz (by omega)
+  rw [ht]
+  omega
+
+/-- **`FrLamA` after Retype** (E0.5b): an old physical cap is disjoint from an untyped's free part or an untyped
+containing it (`UtInvA.noov`), the new caps lie in the free part and are pairwise disjoint or the same slot. -/
+theorem utRt_lamA {OS OS' : Set U64} {s s' : S} (h : FrLamA st OS s) {par : U64 → Option U64}
+    (U : UtInvA st OS par s) {x p b i : U64} {d : Bool} (hx : x ∈ OS) (hcx : capA st s x = .Untyped p b i d)
+    (New : U64 → Prop)
+    (hOldY : ∀ y ∈ OS', ¬ New y → ∀ (p0 rt : U64) (mp e : Bool) (asid va : U64),
+      capA st s' y = .Frame p0 .Large rt false mp e asid va →
+      ∃ y0 ∈ OS, ∃ (q0 rt0 : U64) (mp0 e0 : Bool) (a0 v0 : U64),
+        capA st s y0 = .Frame q0 .Large rt0 false mp0 e0 a0 v0 ∧
+        baseA (capA st s' y) = baseA (capA st s y0) ∧ topA (capA st s' y) = topA (capA st s y0))
+    (hOldZ : ∀ z ∈ OS', ¬ New z → physA (capA st s' z) = true →
+      ∃ z0 ∈ OS, physA (capA st s z0) = true ∧ baseA (capA st s' z) = baseA (capA st s z0) ∧
+        topA (capA st s' z) = topA (capA st s z0) ∧
+        (isFrA (capA st s z0) = true → Fl4ProofsA64.P1.W7.R.ST.revA st s z0 = false →
+          isFrA (capA st s' z) = true ∧ Fl4ProofsA64.P1.W7.R.ST.revA st s' z = false))
+    (hNewR : ∀ y ∈ OS', New y → physA (capA st s' y) = true →
+      p.val + i.val ≤ baseA (capA st s' y) ∧ topA (capA st s' y) < p.val + 2 ^ b.val)
+    (hNewS : ∀ y ∈ OS', ∀ z ∈ OS', New y → New z → y ≠ z → physA (capA st s' y) = true →
+      physA (capA st s' z) = true → DisjA (capA st s' y) (capA st s' z) ∨ WithinA (capA st s' y) (capA st s' z)) :
+    FrLamA st OS' s' := by
+  have hr := U.reg x hx (by rw [hcx]; exact physA_ut _ _ _ _)
+  rw [hcx] at hr
+  obtain ⟨r1, r2, -⟩ := ut_rangeA (capA_ut_b hcx) hr
+  have bx : baseA (capA st s x) = p.val := by rw [hcx]; exact r1
+  have tx : topA (capA st s x) = p.val + 2 ^ b.val - 1 := by rw [hcx]; exact r2
+  have h2 : 1 ≤ 2 ^ b.val := Nat.one_le_two_pow
+  intro y hy p0 rt mp e asid va hc z hz pz
+  have fy : isFrA (capA st s' y) = true := by rw [hc]; rfl
+  have py : physA (capA st s' y) = true := (utFr_physA fy).1
+  by_cases ny : New y
+  · obtain ⟨ylo, yhi⟩ := hNewR y hy ny py
+    by_cases nz : New z
+    · by_cases yz : y = z
+      · subst yz; exact Or.inr (Or.inr ⟨le_refl _, le_refl _⟩)
+      · exact (hNewS y hy z hz ny nz yz py pz).elim (fun d => Or.inl (Or.symm d)) fun w => Or.inr (Or.inr w)
+    · obtain ⟨z0, hz0, pz0, bz, tz, -⟩ := hOldZ z hz nz pz
+      rcases U.noov x hx p b i d hcx z0 hz0 pz0 with dj | ⟨-, wi⟩
+      · left
+        unfold DisjRA at dj
+        unfold DisjA
+        rw [bz, tz]
+        omega
+      · right; right
+        unfold WithinA at wi ⊢
+        rw [bx, tx] at wi
+        rw [bz, tz]
+        omega
+  · obtain ⟨y0, hy0, q0, rt0, mp0, e0, a0, v0, hc0, b1, t1⟩ := hOldY y hy ny p0 rt mp e asid va hc
+    have f0 : isFrA (capA st s y0) = true := by rw [hc0]; rfl
+    have p0' : physA (capA st s y0) = true := (utFr_physA f0).1
+    by_cases nz : New z
+    · obtain ⟨zlo, zhi⟩ := hNewR z hz nz pz
+      rcases U.noov x hx p b i d hcx y0 hy0 p0' with dj | ⟨hu, -⟩
+      · left
+        unfold DisjRA at dj
+        unfold DisjA
+        rw [b1, t1]
+        omega
+      · rw [(utFr_physA f0).2] at hu; cases hu
+    · obtain ⟨z0, hz0, pz0, bz, tz, fr⟩ := hOldZ z hz nz pz
+      rcases h y0 hy0 q0 rt0 mp0 e0 a0 v0 hc0 z0 hz0 pz0 with dj | ⟨f, r⟩ | w
+      · left; unfold DisjA at dj ⊢; rw [b1, t1, bz, tz]; exact dj
+      · right; left; exact fr f r
+      · right; right; unfold WithinA at w ⊢; rw [b1, t1, bz, tz]; exact w
+
+/-- **`FrBaseApartA` after Retype** (the base clause and the containment clause). -/
 theorem utRt_frBaseA {OS OS' : Set U64} {s s' : S} (h : FrBaseApartA st OS s) {par : U64 → Option U64}
     (U : UtInvA st OS par s) {x p b i : U64} {d : Bool} (hx : x ∈ OS) (hcx : capA st s x = .Untyped p b i d)
     (New : U64 → Prop)
     (hsplit : ∀ y ∈ OS', isFrA (capA st s' y) = true ∨ RngKeyA (capA st s' y) →
       (∃ y0 ∈ OS, capA st s y0 = capA st s' y) ∨
-        (New y ∧ p.val + i.val ≤ (ptrA (capA st s' y)).val ∧ (ptrA (capA st s' y)).val < p.val + 2 ^ b.val))
-    (huni : ∀ y z, New y → New z → isFrA (capA st s' y) = true → ¬ RngKeyA (capA st s' z)) :
+        (New y ∧ p.val + i.val ≤ (ptrA (capA st s' y)).val ∧ (ptrA (capA st s' y)).val < p.val + 2 ^ b.val ∧
+          (isFrA (capA st s' y) = true → topA (capA st s' y) < p.val + 2 ^ b.val)))
+    (huni : ∀ y z, New y → New z → isFrA (capA st s' y) = true → ¬ RngKeyA (capA st s' z))
+    (hl : FrLamA st OS' s') :
     FrBaseApartA st OS' s' := by
-  intro y hy z hz fy kz e
-  rcases hsplit y hy (Or.inl fy) with ⟨y0, hy0, ey⟩ | ⟨ny, y1, y2⟩ <;>
-    rcases hsplit z hz (Or.inr kz) with ⟨z0, hz0, ez⟩ | ⟨nz, z1, z2⟩
-  · exact h y0 hy0 z0 hz0 (ey ▸ fy) (ez ▸ kz) (by rw [ey, ez]; exact e)
-  · have f0 : isFrA (capA st s y0) = true := ey ▸ fy
-    have := utRt_baseOffA U hx hcx hy0 (utFr_physA f0).1 (utFr_physA f0).2
-    rw [ey, ← e] at this
-    exact this ⟨z1, z2⟩
-  · have k0 : RngKeyA (capA st s z0) := ez ▸ kz
-    have := utRt_baseOffA U hx hcx hz0 k0.1 k0.2.1
-    rw [ez, e] at this
-    exact this ⟨y1, y2⟩
-  · exact huni y z ny nz fy kz
+  refine ⟨fun y hy z hz fy kz e => ?_, fun y hy z hz fy kz => ?_, hl⟩
+  · rcases hsplit y hy (Or.inl fy) with ⟨y0, hy0, ey⟩ | ⟨ny, y1, y2, -⟩ <;>
+      rcases hsplit z hz (Or.inr kz) with ⟨z0, hz0, ez⟩ | ⟨nz, z1, z2, -⟩
+    · exact h.1 y0 hy0 z0 hz0 (ey ▸ fy) (ez ▸ kz) (by rw [ey, ez]; exact e)
+    · have f0 : isFrA (capA st s y0) = true := ey ▸ fy
+      have := utRt_baseOffA U hx hcx hy0 (utFr_physA f0).1 (utFr_physA f0).2
+      rw [ey, ← e] at this
+      exact this ⟨z1, z2⟩
+    · have k0 : RngKeyA (capA st s z0) := ez ▸ kz
+      have := utRt_baseOffA U hx hcx hz0 k0.1 k0.2.1
+      rw [ez, e] at this
+      exact this ⟨y1, y2⟩
+    · exact huni y z ny nz fy kz
+  · rintro ⟨c1, c2⟩
+    rcases hsplit y hy (Or.inl fy) with ⟨y0, hy0, ey⟩ | ⟨ny, y1, y2, yt⟩ <;>
+      rcases hsplit z hz (Or.inr kz) with ⟨z0, hz0, ez⟩ | ⟨nz, z1, z2, -⟩
+    · refine h.2.1 y0 hy0 z0 hz0 (ey ▸ fy) (ez ▸ kz) ⟨?_, ?_⟩
+      · rw [ey, ez]; exact c1
+      · rw [ey, ez]; exact c2
+    · have f0 : isFrA (capA st s y0) = true := ey ▸ fy
+      have hd := utRt_disjA U hx hcx hy0 (utFr_physA f0).1 (utFr_physA f0).2
+      rw [ey] at hd
+      unfold DisjRA at hd
+      have hb : baseA (capA st s' z) = (ptrA (capA st s' z)).val := rfl
+      omega
+    · have k0 : RngKeyA (capA st s z0) := ez ▸ kz
+      have := utRt_baseOffA U hx hcx hz0 k0.1 k0.2.1
+      rw [ez] at this
+      have hy1 : baseA (capA st s' y) = (ptrA (capA st s' y)).val := rfl
+      have hz1 : baseA (capA st s' z) = (ptrA (capA st s' z)).val := rfl
+      have ht := yt fy
+      exact this ⟨by omega, by omega⟩
+    · exact huni y z ny nz fy kz
 
 /-- **`DevFrDisjA` after Retype.** -/
 theorem utRt_devFrDisjA {H H' : Heap} {OS OS' : Set U64} {s s' : S} {σ σ' : Fl4SpecA64.State Unit}

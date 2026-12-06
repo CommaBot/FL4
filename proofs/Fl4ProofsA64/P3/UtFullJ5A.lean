@@ -35,10 +35,12 @@ theorem utRt_j5LoopA (hA : P0.ArchTotal ar) {H1 : Heap} {Cs Sg OS1 : Set U64} {s
     {par : U64 → Option U64} (hT : TreeA st OS1 G par s1) (hI : MdbInvA st G par s1) (hR : Fl4ProofsA64.P1.W7.R.ST.IrqRunA st G s1)
     (hrev : Fl4ProofsA64.P1.W7.R.ST.revA st s1 slot = true) (a1 : A) :
     untyped.retype st ar s1 a1 slot false aligned nt us dest off win dev ⦃ r =>
-      MdbInvA st (utGA slot (djA dest off) G win.val) (utPA slot (djA dest off) par win.val) r.2.1 ∧
+      (MdbInvA st (utGA slot (djA dest off) G win.val) (utPA slot (djA dest off) par win.val) r.2.1 ∧
       Fl4ProofsA64.P1.W7.R.ST.IrqRunA st (utGA slot (djA dest off) G win.val) r.2.1 ∧
       (∀ y ∈ (utGA slot (djA dest off) G win.val).flatten, ∀ k, capA st r.2.1 y = .IrqHandler k →
-        y ∈ G.flatten ∧ capA st s1 y = .IrqHandler k) ⦄ := by
+        y ∈ G.flatten ∧ capA st s1 y = .IrqHandler k)) ∧
+      (∀ y ∈ OS1, (∀ j, j < win.val → y ≠ djA dest off j) →
+        Fl4ProofsA64.P1.W7.R.ST.revA st r.2.1 y = Fl4ProofsA64.P1.W7.R.ST.revA st s1 y) ⦄ := by
   obtain ⟨hdev, hal, hfi, hA0, hAw, hinj, hcan, -⟩ := C.ar
   obtain ⟨hSA, -, hK1⟩ := C.stz
   obtain ⟨-, -, hV1, hUZ1, -⟩ := hSA

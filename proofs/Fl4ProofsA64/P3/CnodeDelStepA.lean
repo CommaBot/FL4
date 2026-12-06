@@ -107,14 +107,23 @@ variable {OS : Set U64} {s s' : S}
 state (somewhere in `OS`), at the same base. -/
 theorem FrBaseApartA.of (h : FrBaseApartA st OS s)
     (hf : ∀ y ∈ OS, isFrA (capA st s' y) = true →
-      ∃ y' ∈ OS, isFrA (capA st s y') = true ∧ ptrA (capA st s y') = ptrA (capA st s' y))
+      ∃ y' ∈ OS, isFrA (capA st s y') = true ∧ ptrA (capA st s y') = ptrA (capA st s' y) ∧
+        sizeA (capA st s y') = sizeA (capA st s' y))
     (hk : ∀ z ∈ OS, RngKeyA (capA st s' z) →
-      ∃ z' ∈ OS, RngKeyA (capA st s z') ∧ ptrA (capA st s z') = ptrA (capA st s' z)) :
+      ∃ z' ∈ OS, RngKeyA (capA st s z') ∧ ptrA (capA st s z') = ptrA (capA st s' z))
+    (hl : FrLamA st OS s') :
     FrBaseApartA st OS s' := by
-  intro y hy z hz fy kz e
-  obtain ⟨y', hy', fy', ey⟩ := hf y hy fy
-  obtain ⟨z', hz', kz', ez⟩ := hk z hz kz
-  exact h y' hy' z' hz' fy' kz' (by rw [ez, ey, e])
+  refine ⟨fun y hy z hz fy kz e => ?_, fun y hy z hz fy kz => ?_, hl⟩
+  · obtain ⟨y', hy', fy', ey, -⟩ := hf y hy fy
+    obtain ⟨z', hz', kz', ez⟩ := hk z hz kz
+    exact h.1 y' hy' z' hz' fy' kz' (by rw [ez, ey, e])
+  · obtain ⟨y', hy', fy', ey, sy⟩ := hf y hy fy
+    obtain ⟨z', hz', kz', ez⟩ := hk z hz kz
+    have by' : baseA (capA st s y') = baseA (capA st s' y) := by unfold baseA; rw [ey]
+    have bz : baseA (capA st s z') = baseA (capA st s' z) := by unfold baseA; rw [ez]
+    have ty : topA (capA st s y') = topA (capA st s' y) := by unfold topA; rw [ey, sy]
+    rw [← by', ← bz, ← ty]
+    exact h.2.1 y' hy' z' hz' fy' kz'
 
 /-- [J] `IrqRunA` along the renaming of two slots. -/
 theorem IrqRunA.ren {G : List (List U64)} (h : IrqRunA st G s) {x1 x2 : U64}
@@ -193,13 +202,41 @@ theorem DelInvA.of (D : DStateA st th OS s σ G)
   obtain ⟨y', hy', h'⟩ := hc y hy p zt n h
   exact D.zw y' (D.isSlot_of hy' (by rw [h']; exact fun e => by cases e)) p zt n h'
 
+/-- **`FrLamA` after two caps changed places** (their revocable bits with them). -/
+theorem FrLamA.swapped (h : FrLamA st OS s) {x1 x2 : U64} (hx1 : x1 ∈ OS) (hx2 : x2 ∈ OS)
+    (hc : ∀ y ∈ OS, capA st s' y = capA st s (swp x1 x2 y))
+    (hr : ∀ z ∈ OS, physA (capA st s' z) = true → Fl4ProofsA64.P1.W7.R.ST.revA st s' z = Fl4ProofsA64.P1.W7.R.ST.revA st s (swp x1 x2 z)) :
+    FrLamA st OS s' :=
+  h.tr (fun y hy p rt mp e asid va hcy => ⟨swp x1 x2 y, swp_os hx1 hx2 hy, p, rt, mp, e, asid, va,
+      by rw [← hc y hy]; exact hcy, by rw [hc y hy], by rw [hc y hy]⟩)
+    (fun z hz pz => by
+      have ez := hc z hz
+      rw [ez] at pz
+      exact ⟨swp x1 x2 z, swp_os hx1 hx2 hz, pz, by rw [ez], by rw [ez],
+        fun f r => ⟨by rw [ez]; exact f, by rw [hr z hz (by rw [ez]; exact pz)]; exact r⟩⟩)
+
+/-- **`FrLamA` after one slot was emptied.** -/
+theorem FrLamA.removed (h : FrLamA st OS s) {x : U64} (hx0 : capA st s' x = .Null)
+    (hk : ∀ y ∈ OS, y ≠ x → capA st s' y = capA st s y)
+    (hr : ∀ z ∈ OS, physA (capA st s' z) = true → Fl4ProofsA64.P1.W7.R.ST.revA st s' z = Fl4ProofsA64.P1.W7.R.ST.revA st s z) : FrLamA st OS s' := by
+  have back : ∀ y ∈ OS, capA st s' y ≠ .Null → capA st s y = capA st s' y := fun y hy hn =>
+    (hk y hy (fun e => hn (e ▸ hx0))).symm
+  exact h.tr (fun y hy p rt mp e asid va hcy => by
+      have n0 : capA st s' y ≠ .Null := fun e0 => by rw [hcy] at e0; cases e0
+      exact ⟨y, hy, p, rt, mp, e, asid, va, by rw [back y hy n0]; exact hcy, by rw [back y hy n0], by rw [back y hy n0]⟩)
+    (fun z hz pz => by
+      have n0 : capA st s' z ≠ .Null := fun e0 => by rw [e0, physA_null] at pz; cases pz
+      exact ⟨z, hz, by rw [back z hz n0]; exact pz, by rw [back z hz n0], by rw [back z hz n0],
+        fun f r => ⟨by rw [← back z hz n0]; exact f, by rw [hr z hz pz]; exact r⟩⟩)
+
 /-- **`DStateA` after two caps changed places** (the ghost renamed by the transposition). -/
 theorem DStateA.swapped (D : DStateA st th OS s σ G) {x1 x2 : U64} (hx1 : x1 ∈ OS) (hx2 : x2 ∈ OS)
     (hs1 : IsSlotA th x1) (hs2 : IsSlotA th x2)
     (hrel : StateRelA th (L.mem s') σ') (hplace : PlaceA th (L.ksb s'))
     (hcdt : CdtRelA st th s' σ' (swGA G x1 x2)) (htree : TreeA st OS (swGA G x1 x2).chains (swGA G x1 x2).par s')
     (hcov : FinCovA th σ') (hzf : ZombiesFinal st OS s') (hnl : NullLk st OS s')
-    (hc : ∀ y ∈ OS, capA st s' y = capA st s (swp x1 x2 y)) : DStateA st th OS s' σ' (swGA G x1 x2) := by
+    (hc : ∀ y ∈ OS, capA st s' y = capA st s (swp x1 x2 y)) (hmw : SwapMdbA st G.chains x1 x2 s s') :
+    DStateA st th OS s' σ' (swGA G x1 x2) := by
   have hc' : ∀ y ∈ OS, capA st s' (swp x1 x2 y) = capA st s y := fun y hy => by
     rw [hc _ (swp_os hx1 hx2 hy), swp_swp]
   have inOS : ∀ y ∈ G.chains.flatten, y ∈ OS := fun y hy => ((D.lk.members y).1 hy).1
@@ -213,9 +250,14 @@ theorem DStateA.swapped (D : DStateA st th OS s σ G) {x1 x2 : U64} (hx1 : x1 �
       unfold swp
       rw [if_neg (fun e => hn (by rw [e]; exact hs1)), if_neg (fun e => hn (by rw [e]; exact hs2))]
     rw [hc y hy, e]; exact D.nul y hy hn
-  · refine D.fr.of (fun y hy f => ?_) (fun z hz k => ?_)
-    · rw [hc y hy] at f ⊢; exact ⟨_, swp_os hx1 hx2 hy, f, rfl⟩
+  · refine D.fr.of (fun y hy f => ?_) (fun z hz k => ?_) (D.fr.2.2.swapped hx1 hx2 hc (fun z hz pz => ?_))
+    · rw [hc y hy] at f ⊢; exact ⟨_, swp_os hx1 hx2 hy, f, rfl, rfl⟩
     · rw [hc z hz] at k ⊢; exact ⟨_, swp_os hx1 hx2 hz, k, rfl⟩
+    · have n0 : capA st s (swp x1 x2 z) ≠ .Null := fun e0 => by rw [hc z hz, e0, physA_null] at pz; cases pz
+      have hzG : swp x1 x2 z ∈ G.chains.flatten := (D.lk.members _).2 ⟨swp_os hx1 hx2 hz, n0⟩
+      have := (hmw _ hzG).2.1
+      have e : ∀ a, Equiv.swap x1 x2 a = swp x1 x2 a := fun a => by rw [Equiv.swap_apply_def]; rfl
+      rwa [e, swp_swp] at this
   · refine DelInvA.of D (fun y hy p zt n h => ?_)
     have hyO := D.sub y hy
     rw [hc y hyO] at h
@@ -226,8 +268,8 @@ theorem DStateA.removed (D : DStateA st th OS s σ G) {x : U64} (hx : x ∈ OS)
     (hrel : StateRelA th (L.mem s') σ') (hplace : PlaceA th (L.ksb s'))
     (hcdt : CdtRelA st th s' σ' (remGA G x)) (htree : TreeA st OS (remGA G x).chains (remGA G x).par s')
     (hcov : FinCovA th σ') (hrng : RngOneA64 st (remGA G x).chains s') (hkind : KindA st OS s')
-    (hnl : NullLk st OS s') (hx0 : capA st s' x = .Null) (hk : ∀ y ∈ OS, y ≠ x → capA st s' y = capA st s y) :
-    DStateA st th OS s' σ' (remGA G x) := by
+    (hnl : NullLk st OS s') (hx0 : capA st s' x = .Null) (hk : ∀ y ∈ OS, y ≠ x → capA st s' y = capA st s y)
+    (hmw : EmpMdbA st G.chains x s s') : DStateA st th OS s' σ' (remGA G x) := by
   have kn : ∀ y ∈ OS, capA st s' y = capA st s y ∨ capA st s' y = .Null := fun y hy => by
     by_cases e : y = x
     · exact Or.inr (e ▸ hx0)
@@ -249,11 +291,14 @@ theorem DStateA.removed (D : DStateA st th OS s σ G) {x : U64} (hx : x ∈ OS)
   · rcases kn y hy with e | e
     · rw [e]; exact D.nul y hy hn
     · exact e
-  · refine D.fr.of (fun y hy f => ?_) (fun z hz k => ?_)
+  · refine D.fr.of (fun y hy f => ?_) (fun z hz k => ?_) (D.fr.2.2.removed hx0 hk (fun z hz pz => ?_))
     · have n0 : capA st s' y ≠ .Null := fun e => by rw [e] at f; exact Bool.false_ne_true f
-      exact ⟨y, hy, by rw [back y hy n0]; exact f, by rw [back y hy n0]⟩
+      exact ⟨y, hy, by rw [back y hy n0]; exact f, by rw [back y hy n0], by rw [back y hy n0]⟩
     · have n0 : capA st s' z ≠ .Null := fun e => RngKeyA.not_null (e ▸ k)
       exact ⟨z, hz, by rw [back z hz n0]; exact k, by rw [back z hz n0]⟩
+    · have n0 : capA st s' z ≠ .Null := fun e0 => by rw [e0, physA_null] at pz; cases pz
+      have hzx : z ≠ x := fun e0 => n0 (e0 ▸ hx0)
+      exact hmw.rev z ((D.lk.members z).2 ⟨hz, by rw [back z hz n0]; exact n0⟩) hzx
   · refine DelInvA.of D (fun y hy p zt n h => ?_)
     have hyO := D.sub y hy
     have n0 : capA st s' y ≠ .Null := fun e => by rw [e] at h; cases h
@@ -299,7 +344,7 @@ theorem empty_slot_sA {ar : machine.Arch A} (hO : OSOK T Ω Sg OS) (D : DStateA 
   have W : WfKeepA σ σ' := emptySlot_wfA xs .nullCap σ _ hm
   have hP : PlaceA th (L.ksb q.1) := by rw [hw.1]; exact D.place
   exact ⟨har, hw, hx0, hcr, σ', hm, hSS,
-    D.removed hxO hst hP hcdt hT (D.cov.step H W) hRO hK hnl hx0 hcr, hmw⟩
+    D.removed hxO hst hP hcdt hT (D.cov.step H W) hRO hK hnl hx0 hcr hmw, hmw⟩
 
 /-- **`cdt::cap_swap_for_delete` of two non-null slots keeps the deletion's states.** -/
 theorem cap_swap_for_delete_sA (hO : OSOK T Ω Sg OS) (D : DStateA st th OS s σ G)
@@ -363,7 +408,7 @@ theorem cap_swap_for_delete_sA (hO : OSOK T Ω Sg OS) (D : DStateA st th OS s σ
   have H : SchedFrA σ σ' := capSwapForDelete_ndr sa sb σ _ hm
   have W : WfKeepA σ σ' := capSwapForDelete_wfA sa sb σ _ hm
   have hP' : PlaceA th (L.ksb s') := by rw [hw.1]; exact D.place
-  exact ⟨hw, hc, σ', hm, hSS, D.swapped hx1 hx2 hS1 hS2 hst hP' hcdt hT (D.cov.step H W) hzf hnl hc, hmw⟩
+  exact ⟨hw, hc, σ', hm, hSS, D.swapped hx1 hx2 hS1 hS2 hst hP' hcdt hT (D.cov.step H W) hzf hnl hc hmw, hmw⟩
 
 end
 

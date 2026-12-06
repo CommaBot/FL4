@@ -52,14 +52,14 @@ theorem utKind_frameA {nt us b p rights x3 x4 bits : U64} {size : capability.Fra
     simp only [capability.FrameSize.bits] at hb <;> rw [← okinj hb] <;> simp [zA]
 
 /-- The record-edit-#6 fields of the grown record, but the VCPU snapshot. -/
-structure UtRec6OutA {S : Type} (st : machine.Store S) [L : LawfulStore st] (Z' : XSetsA) (OS' : Set U64) (s' : S)
+structure UtRec6OutA {S : Type} (st : machine.Store S) [L : LawfulStore st] (Z' : XSetsA) (H' : Heap) (OS' : Set U64) (s' : S)
     (σ' : State Unit) : Prop where
   utWin : UtWinCapA st OS' s'
   devWin : DevWinCapA st OS' s'
   vcBack : ∀ v ∈ Z'.V, L.mem s' v ≠ 0#u64 → L.mem s' (wa (L.mem s' v) 3664#u64) = v
   runBack : ∀ t ∈ Z'.T, L.mem s' (runVcpuA t) ≠ 0#u64 → L.mem s' (wa (L.mem s' (runVcpuA t)) 24#u64) = t
   vcOS : ∀ b, VcW Z'.V b → ¬ InOS OS' b
-  userFr : UserFrSpecA st OS' s' σ'
+  userFr : UserFrSpecA st H' OS' s' σ'
   frTh : FrThA st Z'.th OS' s'
 
 section
@@ -116,9 +116,11 @@ theorem utRt_rec6A
     (VW : nt.val = 12 → UtVcpuZW st aligned (zA nt.val us) win.val s')
     {t : ApiObjectType} (htt : objTypeOfA nt.val = some t)
     (O : UtNewObjA σ σ' (fun q => t ≠ .untyped ∧ UtNewSpA aligned (zA nt.val us) win.val q)
-      (utNewDA t us.val σ.curDomain)) :
+      (utNewDA t us.val σ.curDomain))
+    {H' : Heap} (hHH' : ∀ q k, H q = some k → H' q = some k)
+    (hHn : ∀ j, j < win.val → ∀ k, newKind nt.val us.val = some k → H' (bjA aligned (zA nt.val us) j) = some k) :
     UtRec6OutA st (utRtZA Z G' nt us aligned win.val (UtOfTyA 1 nt us aligned win.val) Cn
-      (UtOfTyA 12 nt us aligned win.val)) (OS ∪ NewSl false nt us aligned win) s' σ' := by
+      (UtOfTyA 12 nt us aligned win.val)) H' (OS ∪ NewSl false nt us aligned win) s' σ' := by
   have Cl : UtClrA st Z H s aligned.val (aligned.val + win.val * 2 ^ (zA nt.val us).val) :=
     utRt_winClrA J hx hc h1 h2
   have footK : ∀ b : U64, FootNA (L := L) Z s b → L.mem s' b = L.mem s b := fun b h =>
@@ -265,14 +267,20 @@ theorem utRt_rec6A
     rcases caps y hy with g | ⟨j, hj, g⟩ | ⟨-, i, g⟩ | ⟨yO, g⟩
     · rw [g] at hcy; cases hcy
     · rw [g] at hcy
-      obtain ⟨eq, -⟩ := newCapA_frame hn hcy
+      obtain ⟨eq, nk⟩ := newCapA_frame hn hcy
       obtain ⟨tn, d⟩ := utNewFrame_objA hn hcy htt σ.curDomain
       have o := O.new (specPtr q) ⟨tn, j, hj, by rw [eq]⟩
       rw [utNewDA_ne tn, d] at o
-      exact o
+      obtain ⟨bits, hbits⟩ : ∃ bits, size.bits = ok bits := by cases size <;> exact ⟨_, rfl⟩
+      have hpb : Fl4SpecA64.pageBitsForSize (frameSizeOfA size) = bits.val := by
+        cases size <;> simp [frameSizeOfA, Fl4SpecA64.pageBitsForSize, capability.FrameSize.bits] at hbits ⊢ <;>
+          cases hbits <;> decide
+      have hH : H' q = some (.other bits.val) := by rw [eq]; exact hHn j hj _ (nk bits hbits)
+      exact ⟨q, frameSizeOfA size, by rw [hpb]; exact hH, o, le_rfl, le_rfl⟩
     · rw [g] at hcy; cases hcy
     · rw [g] at hcy
-      exact O.keep _ _ (J.userFr y yO q size rights mapped ept asid va hcy) (fun _ _ e => by cases e)
+      obtain ⟨b, pg, hHb, hk, h1, h2⟩ := J.userFr y yO q size rights mapped ept asid va hcy
+      exact ⟨b, pg, hHH' _ _ hHb, O.keep _ _ hk (fun _ _ e => by cases e), h1, h2⟩
   case th =>
     intro y hy q size rights x1 x2 x3 x4 bits hcy hb
     rcases caps y hy with g | ⟨j, hj, g⟩ | ⟨-, i, g⟩ | ⟨yO, g⟩
@@ -281,11 +289,13 @@ theorem utRt_rec6A
       obtain ⟨eq, -⟩ := newCapA_frame hn hcy
       obtain ⟨n0, n5, uk⟩ := utKind_frameA hn hcy hb
       have nw : UtNewA false nt us aligned win.val q := ⟨rfl, n0, n5, j, hj, eq⟩
+      refine ⟨q, 2 ^ bits.val, ?_, le_rfl, le_rfl⟩
       show utRtThA Z.th false nt us aligned win.val q = _
       rw [utRtTh_newA nw, uk]
     · rw [g] at hcy; cases hcy
     · rw [g] at hcy
-      exact utRtTh_growA thFree (J.frTh y yO q size rights x1 x2 x3 x4 bits hcy hb)
+      obtain ⟨b0, len, hb0, g1, g2⟩ := J.frTh y yO q size rights x1 x2 x3 x4 bits hcy hb
+      exact ⟨b0, len, utRtTh_growA thFree hb0, g1, g2⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **`vcSnap` after the spec's `vcpu::init` step** (module docstring). -/

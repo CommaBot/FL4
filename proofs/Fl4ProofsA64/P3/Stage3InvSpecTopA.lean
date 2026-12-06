@@ -103,7 +103,7 @@ theorem DispScope4A.invSpecA [PlainStore st] {ar : machine.Arch A} (hA : P0.Arch
     · exact h
     · rw [e] at h; cases h
   have B := J.argsLabA hinfo hBV hmi gargs
-  rcases h with h | h | h | h | h | h | h
+  rcases h with h | h | (h | h) | h | h | h | h
   · obtain ⟨s0, a0, σ0, e0, -⟩ := VsScopeA.soundOk hA hM hPl J hfm h
     rw [done_of (Prod.mk.inj (okinj (hd.symm.trans e0))).1]
     exact VsScopeA.invSpecA J.j.1.place h hst hOut F cptr
@@ -129,6 +129,14 @@ theorem DispScope4A.invSpecA [PlainStore st] {ar : machine.Arch A} (hA : P0.Arch
   · obtain ⟨s0, a0, σ0, e0, -⟩ := UtScopeA.soundOk hA hPl J hfm h
     rw [done_of (Prod.mk.inj (okinj (hd.symm.trans e0))).1]
     exact UtScopeA.invSpecA J.j.1.place h hst hOut F cptr
+  · obtain ⟨s0, a0, σ0, e0, -⟩ := UtPreScopeA.soundPre (m := m) hA hPl J hfm h
+    have er := (Prod.mk.inj (okinj (hd.symm.trans e0))).1
+    have hdf : done = false := by
+      rcases hdone with ⟨-, h⟩ | ⟨h, -⟩
+      · rw [er] at h; cases h
+      · exact h
+    subst hdf
+    exact UtPreScopeA.invSpecA J.j.1.place h hst hOut F cptr
   · exact IpcScopeA.invSpecA hA hM hPl J hfm h hinfo hBV hd hOut hdone F hc cptr
   · exact ScScopeA.invSpecA hA hM hPl J hfm h hd hOut hdone B.1 hc _hok B rfl cptr
   · exact TcbScopeA.invSpecA hA hM hPl J hfm h hd hOut hdone B.1 hc _hok B rfl hBV gargs cptr hsl hab

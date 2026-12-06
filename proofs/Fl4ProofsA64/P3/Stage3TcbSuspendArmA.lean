@@ -102,7 +102,7 @@ theorem JSyscallA.suspendMidA
   have JT := J1.toTA sact noSw
   have JL : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7LA st (J7R2A st ar hPl.ipa))
       s1 a σ1 m := { JT with j7 := J7A.toLA JT.j7 }
-  have R6 : VcpuRec6A st Z OS Bf s1 σ1 :=
+  have R6 : VcpuRec6A st Z H OS Bf s1 σ1 :=
     ⟨J1.vcSnap, J1.vcSym1, J1.vcSym2, J1.vcBack, J1.runBack, J1.vcOS, J1.sys.sysl.fo, J1.userFr, J1.frTh, J1.bfSpec⟩
   -- the target is no core's idle thread
   have hcap1 : capA st s1 slot = .Thread t := (osk0.capA hslot).trans hcap

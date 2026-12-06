@@ -79,14 +79,13 @@ theorem frame_word (hH : HeapOK H) {ptr : U64} {z : Nat} (hp : H ptr = some (.ot
 
 /-- **The 65 words from `ptr + offset` of a frame object** (module docstring): words of `Ω \ Sg` inside
 `[ptr, ptr + 2^bits)`. -/
-theorem frame_words (hH : HeapOK H) {ptr offset bits : U64} (hp : H ptr = some (.other bits.val))
+theorem frame_words (hH : HeapOK H) {ptr offset bits : U64} (hp : FrAt H ptr bits)
     (h12 : 12 ≤ bits.val) (ho : offset.val % 64 = 0) (hob : offset.val + 520 ≤ 2 ^ bits.val) :
     Aligned (wa ptr offset) ∧ (wa ptr offset).val + 8 * (65#u64 : U64).val ≤ 2 ^ 64 ∧
       ∀ b, CWW (wa ptr offset) 65#u64 b → (ptr.val ≤ b.val ∧ b.val < ptr.val + 2 ^ bits.val) ∧
         b ∈ H.omega ∧ b ∉ H.frame := by
-  have hf := hH.fits ptr _ hp
-  have hal := hH.align ptr _ hp
-  simp only [HKind.bits] at hf hal
+  have hf := hp.fits hH
+  have hal := hp.al hH
   have h8 : 8 ∣ 2 ^ bits.val := by
     have : 2 ^ bits.val = 2 ^ 3 * 2 ^ (bits.val - 3) := by rw [← Nat.pow_add]; congr 1; omega
     rw [this]; exact Dvd.dvd.mul_right (by norm_num) _
@@ -98,12 +97,12 @@ theorem frame_words (hH : HeapOK H) {ptr offset bits : U64} (hp : H ptr = some (
   rw [h65] at hk
   rw [hfv] at e
   have hin : ptr.val ≤ b.val ∧ b.val < ptr.val + 2 ^ bits.val := by omega
-  exact ⟨hin, frame_word hH hp (by unfold Aligned; omega) hin⟩
+  exact ⟨hin, hp.word hH (by unfold Aligned; omega) hin⟩
 
 /-- (A64-S1A gen 29) **The 128 words at a checked offset of a frame object** (the common part of MdbRunQ's
 `runBuf_of`, MdbVcStQ's `frU_of` and MdbDelVsZ's `RunBuf.frUb`): each aligned and inside the object. -/
 theorem frame_off_words (hH : HeapOK H) {ptr bits sz off : U64} {size : capability.FrameSize}
-    (hp : H ptr = some (.other bits.val)) (hbits : capability.FrameSize.bits size = ok bits)
+    (hp : FrAt H ptr bits) (hbits : capability.FrameSize.bits size = ok bits)
     (hsz : (1#u64 <<< (bits &&& 63#u64) : Result U64) = ok sz)
     (h63 : (off &&& 63#u64) = 0#u64) (hlt : off.val < sz.val) (hge : 1024 ≤ sz.val - off.val)
     {i : U64} (hi : i.val < 128) :
@@ -122,8 +121,7 @@ theorem frame_off_words (hH : HeapOK H) {ptr bits sz off : U64} {size : capabili
     simpa using e
   rw [hszv] at hlt hge
   obtain ⟨hal, -, -⟩ := frame_words hH hp hb64.2 ho (by omega)
-  have hf := hH.fits ptr _ hp
-  simp only [HKind.bits] at hf
+  have hf := hp.fits hH
   have hpo : (wa ptr off).val = ptr.val + off.val := by
     simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
   have hv : (wa (wa ptr off) (core.num.U64.wrapping_mul i 8#u64)).val = ptr.val + off.val + 8 * i.val := by
@@ -289,7 +287,7 @@ theorem tcb.fpu_transfer.readLK (hA : P0.ArchTotal ar) {s s1 : S} {a1 : A} {t le
   have hcap0 : capA st s x = .Frame ptr sz r false m ep asid va := by rw [← k1.capA hxO]; exact hcp
   have h12 : 12 ≤ bits.val := by
     cases sz <;> simp only [capability.FrameSize.bits] at hb <;> rw [← okinj hb] <;> simp
-  have hH : H ptr = some (.other bits.val) := B.sys.fr x hxO ptr sz r m ep asid va hcap0 bits hb
+  have hH : FrAt H ptr bits := B.sys.fr x hxO ptr sz r m ep asid va hcap0 bits hb
   have hFo := (B.fo x hxO ptr sz r m ep asid va hcap0 bits hb).1
   obtain ⟨hfa, hff, hW⟩ := frame_words P.heap hH h12 ho hob
   -- the restart
@@ -322,7 +320,7 @@ theorem tcb.fpu_transfer.readLK (hA : P0.ArchTotal ar) {s s1 : S} {a1 : A} {t le
   refine WP.spec_bind (tcb.copy_words_loop.w s2 _ _ _ 0#u64 hfa hff) fun s3 w3 => ?_
   have hBo : ∀ b, CWW (wa ptr off) 65#u64 b → FrBw H OS b ∧ FrCw st OS s b := fun b hw' => by
     have hin := (hW b hw').1
-    refine ⟨⟨(hW b hw').2, ⟨ptr, bits.val, hH, h12, hin⟩, fun y hy g => ?_⟩,
+    refine ⟨⟨(hW b hw').2, hH.frBw h12 hin, fun y hy g => ?_⟩,
       x, hxO, ptr, sz, r, m, ep, asid, va, bits, hcap0, hb, hin⟩
     rcases hFo y hy with g' | g' <;> omega
   have X3 := SysL.cwO P2 h2.bxi run2 w3 (fun b hb => (hW b hb).2)

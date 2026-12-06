@@ -15,6 +15,7 @@ facts. No named premise. New definitions and theorems only.
 -/
 import Fl4ProofsA64.P3.UtRtKeptA
 import Fl4ProofsA64.P3.UtRtVsA
+import Fl4ProofsA64.P3.UtRtVsUniqA
 import Fl4ProofsA64.P3.UtRtSchedA
 import Fl4ProofsA64.P3.UtRtThA
 import Fl4ProofsA64.P3.UtRtWitA
@@ -48,9 +49,9 @@ def utRtZA (Z : XSetsA) (G' : MdbGhostA) (nt us aligned : U64) (win : Nat) (Tn C
     Lv := utLvNewA Z.Lv nt aligned (zA nt.val us) win }
 
 /-- What a slot of the new typed heap holds. -/
-def UtCapAfterA (th : TypedHeapA) (mem mem' : U64 → U64) (nt us aligned : U64) (win : Nat) (y : U64) : Prop :=
+def UtCapAfterA (th : TypedHeapA) (mem mem' : U64 → U64) (nt us aligned : U64) (win : Nat) (dd : Nat → U64) (y : U64) : Prop :=
   (IsSlotA th y ∧ capAtA mem' y = capAtA mem y) ∨
-    (∃ j < win, capAtA mem' y = newCapA nt.val (bjA aligned (zA nt.val us) j) us false) ∨
+    (∃ j < win, y = dd j ∧ capAtA mem' y = newCapA nt.val (bjA aligned (zA nt.val us) j) us false) ∨
     (∃ a b c d, capAtA mem' y = .Untyped a b c d) ∨ capAtA mem' y = .Null
 
 private theorem ut_ite_eqA {α : Type} {c : Prop} [Decidable c] {x y z : α} (h : (if c then x else y) = z) :
@@ -79,6 +80,16 @@ theorem utNewCap_vcpuA {n : Nat} {b u p} {d : Bool}
         | cases h
   cases h
 
+theorem utNewCap_ptA {n : Nat} {b u p asid va : U64} {mp d : Bool}
+    (h : newCapA n b u d = .PageTable p mp asid va) : mp = false ∧ p = b := by
+  unfold newCapA at h
+  repeat
+    rcases ut_ite_eqA h with ⟨-, h⟩ | ⟨-, h⟩
+    · first
+        | (cases h; exact ⟨rfl, rfl⟩)
+        | cases h
+  cases h
+
 theorem utNewCap_eptA {n : Nat} {b u p l mp asid va} {d : Bool}
     (h : newCapA n b u d = .Ept p l mp asid va) : n = 13 ∧ p = b := by
   unfold newCapA at h
@@ -98,6 +109,16 @@ theorem utNewCap_highA {n : Nat} {b u p mp asid} {d : Bool}
         | (cases h; exact ⟨e, rfl⟩)
         | cases h
   cases h
+
+theorem utNewCap_rootA {n : Nat} {b u r : U64} {d : Bool} (h : RootKindA r (newCapA n b u d)) : r = b := by
+  rcases h with ⟨_, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩
+  · exact (utNewCap_pmlA e).2
+  · exact (utNewCap_eptA e).2
+  · exact (utNewCap_highA e).2
+
+theorem utNewCap_ptKindA {n : Nat} {b u r : U64} {d : Bool} (h : PtKindA r (newCapA n b u d)) : r = b := by
+  obtain ⟨_, _, _, e⟩ := h
+  exact (utNewCap_ptA e).2
 
 /-- A new base lies in the window. -/
 theorem utRt_newValA {nt aligned z : U64} {win : Nat} (W : UtWinZA nt aligned z win) {j : Nat} (hj : j < win) :
@@ -163,6 +184,7 @@ theorem utRt_relOffA
 /-- **`JAtZAX` after a RAM creation** (module docstring). -/
 theorem utRt_postA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS)
     (hx : x ∈ OS) (hc : capA st s x = .Untyped p sb fi false) (W : UtWinZA nt aligned (zA nt.val us) win)
     (h1 : p.val + fi.val ≤ aligned.val) (h2 : aligned.val + win * 2 ^ (zA nt.val us).val ≤ p.val + 2 ^ sb.val)
     (hn : nt.val < 15) (hr4 : nt.val = 4 → us.val ≠ 0)
@@ -177,8 +199,9 @@ theorem utRt_postA
     (hCn : ∀ c ∈ Cn, c ∈ utBasesA aligned (zA nt.val us) win)
     (hVn : ∀ v ∈ Vn, v ∈ utBasesA aligned (zA nt.val us) win)
     (hVn12 : nt.val = 12 → ∀ v ∈ utBasesA aligned (zA nt.val us) win, v ∈ Vn)
+    {dd : Nat → U64}
     (hcap : ∀ y, IsSlotA (utRtThA Z.th false nt us aligned win) y →
-      UtCapAfterA Z.th (L.mem s) (L.mem s') nt us aligned win y)
+      UtCapAfterA Z.th (L.mem s) (L.mem s') nt us aligned win dd y)
     -- the new threads
     (hnt : ∀ t ∈ Tn, (L.mem s' (affA t)).val = 0 ∧ L.mem s' (stA t) = 0#u64 ∧ L.mem s' (scA t) = 0#u64 ∧
       L.mem s' (domA t) = 0#u64 ∧ (L.mem s' (prioA t)).val = 0 ∧ L.mem s' (wa t 3664#u64) = 0#u64 ∧
@@ -318,7 +341,7 @@ theorem utRt_postA
       (∃ y0, IsSlotA Z.th y0 ∧ capAtA (L.mem s) y0 = c) ∨
         ∃ j < win, newCapA nt.val (bjA aligned (zA nt.val us) j) us false = c := by
     intro y hy c e nu nn
-    rcases hcap y hy with ⟨h, k⟩ | ⟨j, hj, k⟩ | ⟨a, b, d, f, k⟩ | k
+    rcases hcap y hy with ⟨h, k⟩ | ⟨j, hj, -, k⟩ | ⟨a, b, d, f, k⟩ | k
     · exact Or.inl ⟨y, h, k.symm.trans e⟩
     · exact Or.inr ⟨j, hj, k.symm.trans e⟩
     · exact absurd (e.symm.trans k) (nu _ _ _ _)
@@ -344,7 +367,8 @@ theorem utRt_postA
         cv := ?_
         pml := ?_
         vs := ?_
-        ext := ?_ }
+        ext := ?_
+        vsu := ?_ }
     · refine utRt_schedRelA (Tn := Tn) (Cn := Cn) J.j.1.sch H'.cpu (fun c hc' o ho => ?_) ?_ H'.act H'.time
         (fun t ht => ⟨(H'.tcbW ht).2.2.1, (H'.tcbW ht).1, (H'.tcbW ht).2.1⟩) (fun c hc' => H'.scW hc') kth kch
         ⟨hglob.cur, hglob.csc, hglob.idle, hglob.act, hglob.time⟩ (fun t ht => ?_) (fun c hcm => ?_)
@@ -423,7 +447,7 @@ theorem utRt_postA
     · intro y hy
       change IsSlotA (utRtThA Z.th false nt us aligned win) y at hy
       show CapValidA (utRtThA Z.th false nt us aligned win) (capAtA (L.mem s') y)
-      rcases hcap y hy with ⟨h, k⟩ | ⟨j, hj, k⟩ | ⟨a, b, d, f, k⟩ | k
+      rcases hcap y hy with ⟨h, k⟩ | ⟨j, hj, -, k⟩ | ⟨a, b, d, f, k⟩ | k
       · rw [k]
         exact utRt_capValid_growA thFree (J.j.1.cv y h)
       · rw [k]
@@ -445,6 +469,120 @@ theorem utRt_postA
       rw [H'.ksb]
       exact utVsRel_growA V0 G
     · exact utExtVs_growA V0 E0 G
+    · show VsUniqA (utRtThA Z.th false nt us aligned win) Z.Pp _ _ _ Z.T2 Z.Sh2 (L.mem s') (L.ksb s') σ'
+      rw [H'.ksb]
+      refine utGrow_vsUniqA V0 E0 G J.j.1.vsu (fun y hy ptr asid va mp h => ?_) (fun y hy r hU => ?_)
+        (fun y hy r hU => ?_)
+      · rcases capOld y hy _ h (fun _ _ _ _ e => by cases e) (fun e => by cases e) with hh | ⟨j, hj, k⟩
+        · exact Or.inl hh
+        · obtain ⟨rfl, rfl⟩ := utNewCap_ptA k
+          refine Or.inr ⟨rfl, fun hT => ?_⟩
+          have v := newV _ ⟨j, hj, rfl⟩
+          rcases hoff _ (Or.inr (Or.inr (Or.inl hT))) with g | g <;> omega
+      · have oldRoot : ∀ y, IsSlotA Z.th y → ∀ r, RootKindA r (capAtA (L.mem s) y) →
+            ∀ j < win, r ≠ bjA aligned (zA nt.val us) j := by
+          intro y hy' r hk j hj e
+          have v := newV _ ⟨j, hj, rfl⟩
+          rw [← e] at v
+          obtain ⟨c1, c2, c3, c4, -⟩ := J.j.capObj hy'
+          rcases hk with ⟨mp, asid, hk⟩ | ⟨mp, asid, va, hk⟩ | ⟨mp, asid, hk⟩
+          · rcases hoff r (Or.inr (Or.inl (c4 _ _ _ hk).1)) with g | g <;> omega
+          · rcases hoff r (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (c2 _ _ _ _ _ hk))))))) with g | g <;> omega
+          · rcases hoff r (Or.inr (Or.inr (Or.inr (Or.inl (c3 _ _ _ hk))))) with g | g <;> omega
+        have rkU : ∀ a b d e, ¬ RootKindA r (.Untyped a b d e) := fun a b d e h => by
+          rcases h with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+        have rkN : ¬ RootKindA r (.Null : capability.Cap) := fun h => by
+          rcases h with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+        rcases hcap y hy with ⟨h, k⟩ | ⟨j, hj, hyd, k⟩ | ⟨a, b, d, f, k⟩ | k
+        · refine Or.inl ⟨y, h, k ▸ hU, fun z hz hk => ?_⟩
+          by_cases ez : z = y
+          · exact Or.inl ez
+          rcases hcap z hz with ⟨h2, k2⟩ | ⟨j, hj, hzd, k2⟩ | ⟨a, b, d, f, k2⟩ | k2
+          · exact Or.inr ⟨z, h2, k2 ▸ hk, ez⟩
+          · exact absurd (utNewCap_rootA (k2 ▸ hk)) (oldRoot y h r (k ▸ hU.kind) j hj)
+          · exact absurd (k2 ▸ hk) (rkU a b d f)
+          · exact absurd (k2 ▸ hk) rkN
+        · have hrb : r = bjA aligned (zA nt.val us) j := utNewCap_rootA (k ▸ hU.kind)
+          have v := newV _ ⟨j, hj, rfl⟩
+          rw [← hrb] at v
+          have bjinj : ∀ j' , j' < win → bjA aligned (zA nt.val us) j = bjA aligned (zA nt.val us) j' → j = j' := by
+            intro j' hj' e
+            have hz : 0 < 2 ^ (zA nt.val us).val := Nat.two_pow_pos _
+            have fit := W.fit
+            have h1 : (j + 1) * 2 ^ (zA nt.val us).val ≤ win * 2 ^ (zA nt.val us).val := Nat.mul_le_mul_right _ hj
+            have h2 : (j' + 1) * 2 ^ (zA nt.val us).val ≤ win * 2 ^ (zA nt.val us).val := Nat.mul_le_mul_right _ hj'
+            rw [Nat.add_mul, Nat.one_mul] at h1 h2
+            have e1 : (bjA aligned (zA nt.val us) j).val = aligned.val + j * 2 ^ (zA nt.val us).val := bjA_val (by omega)
+            have e2 : (bjA aligned (zA nt.val us) j').val = aligned.val + j' * 2 ^ (zA nt.val us).val := bjA_val (by omega)
+            have := congrArg UScalar.val e
+            rw [e1, e2] at this
+            exact Nat.eq_of_mul_eq_mul_right hz (by omega)
+          refine Or.inr ⟨fun hT => ?_, fun hT => ?_, fun hT => ?_, fun z hz hk => ?_⟩
+          rotate_left 3
+          rcases hcap z hz with ⟨h2, k2⟩ | ⟨j', hj', hzd, k2⟩ | ⟨a, b, d, f, k2⟩ | k2
+          · exact absurd hrb (oldRoot z h2 r (k2 ▸ hk) j hj)
+          · have := bjinj j' hj' (hrb.symm.trans (utNewCap_rootA (k2 ▸ hk)))
+            subst this; rw [hzd, hyd]
+          · exact absurd (k2 ▸ hk) (rkU a b d f)
+          · exact absurd (k2 ▸ hk) rkN
+          · rcases hoff r (Or.inr (Or.inl hT)) with g | g <;> omega
+          · rcases hoff r (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hT)))))) with g | g <;> omega
+          · rcases hoff r (Or.inr (Or.inr (Or.inr (Or.inl hT)))) with g | g <;> omega
+        · exact absurd (k ▸ hU.kind) (rkU a b d f)
+        · exact absurd (k ▸ hU.kind) rkN
+      · have oldPt : ∀ y, IsSlotA Z.th y → ∀ r, PtKindA r (capAtA (L.mem s) y) →
+            ∀ j < win, r ≠ bjA aligned (zA nt.val us) j := by
+          intro y hy' r hk j hj e
+          have v := newV _ ⟨j, hj, rfl⟩
+          subst e
+          obtain ⟨mp, a, vv, hkc⟩ := hk
+          cases mp
+          · -- an unmapped table: its spec object exists (J9), the window is spec-free (J3)
+            have hsp := (J.unmPt.pt y (hsub y hy') _ a vv (by rw [← capAtA_eq]; exact hkc)).spec
+            obtain ⟨t, ht, -⟩ := hsp
+            have hfree : UtFreeA st OS s (fun _ => True) (bjA aligned (zA nt.val us) j).val :=
+              ⟨x, hx, p, sb, fi, false, hc, trivial, by omega, by omega⟩
+            rw [J.specFree.heap _ hfree] at ht
+            cases ht
+          · rcases J.ptCapIn y hy' _ a vv hkc with ⟨hS, -⟩ | hT
+            · rcases hoff _ (Or.inr (Or.inl hS)) with g | g <;> omega
+            · rcases hoff _ (Or.inr (Or.inr (Or.inl hT))) with g | g <;> omega
+        have rkP : ∀ a b d e, ¬ PtKindA r (.Untyped a b d e) := fun a b d e h => by
+          obtain ⟨_, _, _, h⟩ := h; cases h
+        have rkPN : ¬ PtKindA r (.Null : capability.Cap) := fun h => by
+          obtain ⟨_, _, _, h⟩ := h; cases h
+        have bjinj : ∀ j j' : Nat, j < win → j' < win →
+            bjA aligned (zA nt.val us) j = bjA aligned (zA nt.val us) j' → j = j' := by
+          intro j j' hj hj' e
+          have hz : 0 < 2 ^ (zA nt.val us).val := Nat.two_pow_pos _
+          have fit := W.fit
+          have h1 : (j + 1) * 2 ^ (zA nt.val us).val ≤ win * 2 ^ (zA nt.val us).val := Nat.mul_le_mul_right _ hj
+          have h2 : (j' + 1) * 2 ^ (zA nt.val us).val ≤ win * 2 ^ (zA nt.val us).val := Nat.mul_le_mul_right _ hj'
+          rw [Nat.add_mul, Nat.one_mul] at h1 h2
+          have e1 : (bjA aligned (zA nt.val us) j).val = aligned.val + j * 2 ^ (zA nt.val us).val := bjA_val (by omega)
+          have e2 : (bjA aligned (zA nt.val us) j').val = aligned.val + j' * 2 ^ (zA nt.val us).val := bjA_val (by omega)
+          have := congrArg UScalar.val e
+          rw [e1, e2] at this
+          exact Nat.eq_of_mul_eq_mul_right hz (by omega)
+        rcases hcap y hy with ⟨h, k⟩ | ⟨j, hj, hyd, k⟩ | ⟨a, b, d, f, k⟩ | k
+        · refine Or.inl ⟨y, h, k ▸ hU, fun z hz hk => ?_⟩
+          by_cases ez : z = y
+          · exact Or.inl ez
+          rcases hcap z hz with ⟨h2, k2⟩ | ⟨j, hj, hzd, k2⟩ | ⟨a, b, d, f, k2⟩ | k2
+          · exact Or.inr ⟨z, h2, k2 ▸ hk, ez⟩
+          · exact absurd (utNewCap_ptKindA (k2 ▸ hk)) (oldPt y h r (k ▸ hU.kind) j hj)
+          · exact absurd (k2 ▸ hk) (rkP a b d f)
+          · exact absurd (k2 ▸ hk) rkPN
+        · have hrb : r = bjA aligned (zA nt.val us) j := utNewCap_ptKindA (k ▸ hU.kind)
+          refine Or.inr fun z hz hk => ?_
+          rcases hcap z hz with ⟨h2, k2⟩ | ⟨j', hj', hzd, k2⟩ | ⟨a, b, d, f, k2⟩ | k2
+          · exact absurd hrb (oldPt z h2 r (k2 ▸ hk) j hj)
+          · have := bjinj j j' hj hj' (hrb.symm.trans (utNewCap_ptKindA (k2 ▸ hk)))
+            subst this; rw [hzd, hyd]
+          · exact absurd (k2 ▸ hk) (rkP a b d f)
+          · exact absurd (k2 ▸ hk) rkPN
+        · exact absurd (k ▸ hU.kind) (rkP a b d f)
+        · exact absurd (k ▸ hU.kind) rkPN
   · refine utRt_vcpuCoreA (Z := Z) (Z' := utRtZA Z G' nt us aligned win Tn Cn Vn) (Tn := Tn) (Vn := Vn) J.j.2.1 rfl
       rfl (fun v hv => H'.vcW hv) (fun t ht => ⟨(H'.tcbW ht).2.2.2.1, (H'.tcbW ht).2.2.2.2⟩) kvh kth bvc hnv
       (fun t ht => ?_) (fun y hy q e => ?_)

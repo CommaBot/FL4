@@ -142,7 +142,7 @@ theorem SysL.dropR {s s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {x p s
       · rcases hO.disj y hy.1 x P.src hyx with g | g <;> omega
   have hf : RstF st (OffR p.val (p.val + 2 ^ sb.val) OS) x s s' :=
     ⟨w.1, w.2.1, kc, fun y hy => ⟨lk y hy _ (Or.inl rfl), lk y hy _ (Or.inr rfl)⟩⟩
-  obtain ⟨h1, h2, h3⟩ := RstF.bn hO B.sys.stz B.sys.fr B.sys.cz P.src hcx hnd hf hcx' hi hUZ
+  obtain ⟨h1, h2, h3⟩ := RstF.bn hO B.sys.stz B.sys.fr B.sys.cz P.src hcx hnd (R.ur.rin R.src R.cap) hf hcx' hi hUZ
     (not_islN_region q hnode)
   have hR1 : UtRV st (H.drop (RegionD H p.val (p.val + 2 ^ sb.val))) (OffR p.val (p.val + 2 ^ sb.val) OS) s' := by
     refine UtRV.mono (H := H) (fun y hy => ?_) fun q k hq => (Heap.drop_eq_some.1 hq).2

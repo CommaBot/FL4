@@ -236,9 +236,7 @@ theorem delTab_zeroKeepHwA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
   have site : DelSiteA st Z.th OS (L.wr s (atAF (L.ksb s) i) 0#u64) σ' Z.G.chains :=
     { cov := ⟨fun q r cs hk hw => D.cov.cnode q r cs (HS.back hk (fun _ e => by cases e)) hw,
         fun q x hk => D.cov.tcb q x (HS.back hk (fun _ e => by cases e))⟩
-      fr := fun y hy z hz h1 h2 => by
-        rw [capE y hy] at h1; rw [capE z hz] at h2; rw [capE y hy, capE z hz]
-        exact D.fr y hy z hz h1 h2
+      fr := D.fr.keepOS osk
       irq := Fl4ProofsA64.P3.IrqRunA.keepIrq D.irq fun y hy _ => by rw [capE y ((D.lk.members y).1 hy).1]
       zw := fun y hy q zt k hc => by
         rw [capE y (D.sub y hy)] at hc

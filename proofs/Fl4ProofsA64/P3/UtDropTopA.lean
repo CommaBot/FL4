@@ -12,6 +12,7 @@ retained object refers into `D`". None of `UtDropC` is derived in this module. `
 import Fl4ProofsA64.P3.Stage3Rec5A
 import Fl4ProofsA64.P3.UtDropJ57A
 import Fl4ProofsA64.P3.UtDropVs2A
+import Fl4ProofsA64.P3.UtDropVsUniqA
 import Fl4ProofsA64.P3.UtClosA
 import Fl4ProofsA64.P1.QueueHeapDrop
 import Fl4ProofsA64.P3.UtVsOkJA
@@ -36,6 +37,8 @@ structure UtDropG (st : machine.Store S) [L : LawfulStore st] (D : Set ObjRef) (
   -- A64 P1's drop of the region
   dropOK : DropOK st H (RegionD H p.val (p.val + 2 ^ sb.val)) Z.Cs s
   regionIn : RegionIn H p.val (p.val + 2 ^ sb.val)
+  hD : ∀ z : U64, specPtr z ∈ D ↔ p.val ≤ z.val ∧ z.val < p.val + 2 ^ sb.val
+  src : ∃ x ∈ OS, ∃ d, capA st s x = .Untyped p sb fi d
   -- the bridges
   heapB : H.drop (RegionD H p.val (p.val + 2 ^ sb.val)) = dropHA D H
   slotsB : OffR p.val (p.val + 2 ^ sb.val) OS = dropSetA D OS
@@ -333,6 +336,16 @@ theorem utDrop_blkQA
     rw [← ee, detype_keptA σ kb]
     exact hy
 
+/-- **A joint object that holds a word off the removed region is kept** (E0.3: the objects containing a kept frame
+range; `ObjAllocA` makes every joint object off the region or inside its used prefix). -/
+theorem utDrop_objKeptA {Z : XSetsA} {H : Heap} {OS : Set U64} {s : S} {D : Set ObjRef} {p sb fi : U64}
+    (hA : ObjAllocA (st := st) Z H OS s) (hD : ∀ z : U64, specPtr z ∈ D ↔ p.val ≤ z.val ∧ z.val < p.val + 2 ^ sb.val)
+    {x : U64} (hx : x ∈ OS) {d : Bool} (hc : capA st s x = .Untyped p sb fi d) (hfi : fi.val ≤ 2 ^ sb.val)
+    {q : U64} {bytes : Nat} (hj : JointObjectA Z H q bytes) {a : U64} (h1 : q.val ≤ a.val)
+    (h2 : a.val < q.val + bytes) (hoff : a.val < p.val ∨ p.val + 2 ^ sb.val ≤ a.val) : specPtr q ∉ D := fun hin => by
+  have hq := (hD q).1 hin
+  rcases hA q bytes hj x hx p sb fi d hc with o | o | o <;> omega
+
 /-- **The top drop at any removed region** (module docstring): `UtDropG` and A64 P1's `SysL ∧ SymL` over the dropped
 heap and slot set. -/
 theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
@@ -347,6 +360,7 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
       SymL st (dropHA D H) Z.Cs s := by
   have hent := utDrop_entA J.sys.ent C.dropOK C.regionIn
   have hsq := SchedQueuesInv.drop C.dropOK J.sq
+  have hfr0 := hsys.1.sys.fr
   rw [C.heapB, C.slotsB] at hent hsys
   rw [C.heapB] at hsq
   obtain ⟨eh, ebxi, eos, euser, eksw⟩ := hent
@@ -355,6 +369,18 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
   have hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null := J.j5.2.2
   have htr : TreeA st OS Z.G.chains Z.G.par s := J.j.1.cdt.tree.grow hsub fun y hy hn => hnul y hy hn
   have htree := utDrop_treeA (D := D) htr hsub hnul C.gone
+  obtain ⟨xs, hxs, ds, hcs⟩ := C.src
+  have hfis : fi.val ≤ 2 ^ sb.val := htr.ut.fib xs hxs p sb fi ds hcs
+  -- the frame range of a kept frame cap lies in objects (heap, typed heap, spec page) kept by the drop
+  have frKept : ∀ y ∈ dropSetA D OS, ∀ fp size rights x1 x2 x3 x4 bits,
+      capA st s y = .Frame fp size rights false x1 x2 x3 x4 → size.bits = ok bits →
+      fp.val < p.val ∨ p.val + 2 ^ sb.val ≤ fp.val := by
+    intro y hy fp size rights x1 x2 x3 x4 bits hc hb
+    have hy' : y ∈ OffR p.val (p.val + 2 ^ sb.val) OS := by rw [C.slotsB]; exact hy
+    obtain ⟨-, hoff⟩ := FrAt.undrop (hfr0 y hy' fp size rights x1 x2 x3 x4 hc bits hb)
+    have h1 : 1 ≤ 2 ^ bits.val := Nat.one_le_two_pow
+    unfold MeetsR at hoff
+    omega
   have hps : PoolSet st (dropSetA D Pp) s = PoolSet st Pp s := by
     ext p
     constructor
@@ -391,7 +417,8 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
       cv := utDrop_capValidA J.j.1.cv C.noCap
       pml := utDrop_pmlA J.j.1.pml C.pmlN
       vs := utDrop_vsRelA J.j.1.vs C.vsClos
-      ext := utDrop_extVsRelA J.j.1.ext C.vsClos }
+      ext := utDrop_extVsRelA J.j.1.ext C.vsClos
+      vsu := utDrop_vsUniqA J.j.1.vs J.j.1.ext C.vsClos J.j.1.vsu }
   have j7' : J7A st (J7R2A st ar nA) (dropZA D Z) (dropHA D H) (dropSetA D OS) s (detype D σ) (dropMA D m) :=
     utDrop_J7A J.j7 rfl C.restr C.kinds C.frames C.arm C.omega C.vcpuN C.pages
   refine ⟨?_, ssym⟩
@@ -433,7 +460,8 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
       sinv := utDrop_sinvA J.sinv C.spec C.anchor C.curThread C.curSc C.idleThread C.irqNode
       setsInH := utDrop_setsInHA J.setsInH C.whole
       utIpc := utDrop_utIpcA J.utIpc
-      frBase := fun y hy z hz => J.frBase y hy.1 z hz.1
+      frBase := ⟨fun y hy z hz => J.frBase.1 y hy.1 z hz.1, fun y hy z hz => J.frBase.2.1 y hy.1 z hz.1,
+        fun y hy p rt mp e asid va hc z hz pz => J.frBase.2.2 y hy.1 p rt mp e asid va hc z hz.1 pz⟩
       devFr := fun y hy q size rights mapped ept asid va hc k hk => by
         obtain ⟨kq, hq⟩ := dropHA_someA.1 hk
         obtain ⟨h1, dev, pg, h2⟩ := J.devFr y hy.1 q size rights mapped ept asid va hc k hq
@@ -512,13 +540,25 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
       vcSnap := ⟨fun v hv x hx => J.vcSnap.snap v hv.1 x (detype_someA.1 hx).2,
         fun v hv x hx => J.vcSnap.mask v hv.1 x (detype_someA.1 hx).2⟩
       vcOS := fun b ⟨v, hv, r⟩ ⟨y, hy, g⟩ => J.vcOS b ⟨v, hv.1, r⟩ ⟨y, hy.1, g⟩
-      userFr := fun y hy p size rights mapped ept asid va hc => by
+      userFr := fun y hy fp size rights mapped ept asid va hc => by
         obtain ⟨bits, hbits⟩ : ∃ bits, size.bits = ok bits := by cases size <;> exact ⟨_, rfl⟩
-        have kp := (dropHA_someA.1 (ssys.sys.fr y hy p size rights mapped ept asid va hc bits hbits)).1
-        exact (detype_keptA σ kp).trans (J.userFr y hy.1 p size rights mapped ept asid va hc)
-      frTh := fun y hy p size rights x1 x2 x3 x4 bits hc hb => by
-        have kp := (dropHA_someA.1 (ssys.sys.fr y hy p size rights x1 x2 x3 x4 hc bits hb)).1
-        exact dropThA_someA.2 ⟨kp, J.frTh y hy.1 p size rights x1 x2 x3 x4 bits hc hb⟩
+        have hfp := frKept y hy fp size rights mapped ept asid va bits hc hbits
+        obtain ⟨b, pg, hHb, hk, g1, g2⟩ := J.userFr y hy.1 fp size rights mapped ept asid va hc
+        have hpb : Fl4SpecA64.pageBitsForSize (frameSizeOfA size) = bits.val := by
+          cases size <;> simp [frameSizeOfA, Fl4SpecA64.pageBitsForSize, capability.FrameSize.bits] at hbits ⊢ <;>
+            cases hbits <;> decide
+        have h1 : 1 ≤ 2 ^ bits.val := Nat.one_le_two_pow
+        rw [hpb] at g2
+        have kb := utDrop_objKeptA J.objAlloc C.hD hxs hcs hfis (Or.inr (Or.inr (Or.inr ⟨_, hHb, rfl⟩))) g1
+          (by simp only [HKind.bits]; omega) hfp
+        exact ⟨b, pg, dropHA_someA.2 ⟨kb, hHb⟩, (detype_keptA σ kb).trans hk, g1, by rw [hpb]; exact g2⟩
+      frTh := fun y hy fp size rights x1 x2 x3 x4 bits hc hb => by
+        have hfp := frKept y hy fp size rights x1 x2 x3 x4 bits hc hb
+        obtain ⟨b, len, hb0, g1, g2⟩ := J.frTh y hy.1 fp size rights x1 x2 x3 x4 bits hc hb
+        have h1 : 1 ≤ 2 ^ bits.val := Nat.one_le_two_pow
+        have kb := utDrop_objKeptA J.objAlloc C.hD hxs hcs hfis (Or.inr (Or.inr (Or.inl ⟨_, hb0, rfl⟩))) g1
+          (by show _ < _ + (ObjKindA.other len).size; simp [ObjKindA.size]; omega) hfp
+        exact ⟨b, len, dropThA_someA.2 ⟨kb, hb0⟩, g1, g2⟩
       bfSpec := fun bp h => J.bfSpec bp h.1
       vcSym1 := fun t ht h => J.vcSym1 t ht.1 h
       runVcpu := fun t ht h => J.runVcpu t ht.1 h

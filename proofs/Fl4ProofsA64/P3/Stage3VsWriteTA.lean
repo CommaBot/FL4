@@ -441,7 +441,7 @@ theorem JStage3TA.of_vsWrite {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
         rw [horig]
         exact J.nullOrig sl (by rw [← sca sl]; exact h)
       thPos := fun p z h => J.thPos p z h
-      frBase := J.frBase.keepA capE
+      frBase := J.frBase.keepOS osk
       devFr := J.devFr.keepA capE hdp
       vsOk := vsOk'
       bufAl := fun t ht y h => J.bufAl t ht y (HS.back h (fun _ e => by cases e))

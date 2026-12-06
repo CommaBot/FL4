@@ -86,14 +86,14 @@ theorem frU_of {s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (B : SysL st H 
     (h63 : (off &&& 63#u64) = 0#u64) (hlt : off.val < sz.val) (hge : 1024 ≤ sz.val - off.val) :
     FrU {b | FrBw H OS b ∧ FrCw st OS s b} (wa ptr off) := by
   have hH := I.del.heap
-  have hp : H ptr = some (.other bits.val) := B.sys.fr _ hx ptr size rights x1 x2 x3 x4 hcap bits hbits
+  have hp : FrAt H ptr bits := B.sys.fr _ hx ptr size rights x1 x2 x3 x4 hcap bits hbits
   have hFo := (B.fo _ hx ptr size rights x1 x2 x3 x4 hcap bits hbits).1
   have hb64 : 12 ≤ bits.val := by
     cases size <;> simp only [capability.FrameSize.bits] at hbits <;> rw [← okinj hbits] <;> simp
   intro i hi
   obtain ⟨hal', hin⟩ := frame_off_words hH hp hbits hsz h63 hlt hge hi
   show FrBw H OS _ ∧ FrCw st OS s _
-  refine And.intro (And.intro (frame_word hH hp hal' hin) (And.intro ⟨ptr, bits.val, hp, hb64, hin⟩ fun z hz g => ?_))
+  refine And.intro (And.intro (hp.word hH hal' hin) (And.intro (hp.frBw hb64 hin) fun z hz g => ?_))
     ⟨x, hx, ptr, size, rights, x1, x2, x3, x4, bits, hcap, hbits, hin⟩
   rcases hFo z hz with g' | g' <;> omega
 

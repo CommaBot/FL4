@@ -275,6 +275,7 @@ theorem JAtZAX.of_s1ClearA (J : JAtZAX (L := L) AR Z s a σ m) (hfa : ∀ w, Foo
       cdt := hcdt
       orig := horig }
   exact J.of_sameS1A H HS (fun _ hq hl => ⟨hq, hl⟩) VR ER
+    (J.vsuShrinkS1A H HS fun q hq j hj => wrZero_shrinkA hal (peAF_alignedA (J.1.vs.al_mod hq) hj))
 
 /-- **The finaliser leaves' post with `JAtZAX`** (module docstring). -/
 def FinJA (AR : A → HwRootA → Prop) (Z : XSetsA) (σ : Fl4SpecA64.State Unit) (m : Fl4SpecA64.McState) (s : S)

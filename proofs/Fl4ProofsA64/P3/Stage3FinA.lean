@@ -23,6 +23,7 @@ import Fl4ProofsA64.P3.Stage3DelInA
 import Fl4ProofsA64.P3.Stage3SysPlaceA
 import Fl4ProofsA64.P3.Stage3OffAsEA
 import Fl4ProofsA64.P1.S1aStepPool
+import Fl4ProofsA64.P1.S1aSubFin
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -72,6 +73,32 @@ theorem JSyscallA.decPreA
     DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (capA st s x) extra :=
   J.toJStage3EntryA.decPreA J.actW J.running J.curSc J.cur hx hext
 
+/-- **The `fin` bundle from the entry facts at the post state** (the tail of `decodeFinA`, shared with the
+`DeriveSubframe` arm's `decodeFinSubA`). -/
+theorem JSyscallA.finTailA {ar : machine.Arch A} (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa))
+      s a σ m)
+    {Pt Ub Pp7 Tb7 Hr Te Kt : Set U64} {Lv7 Re bits KLv : U64 → Nat}
+    (W : J7UnpA st ar hPl.ipa Z H OS s Pt Ub Pp7 Tb7 Hr Te Kt Lv7 Re bits KLv) {s3 : S}
+    (hk : L.ksb s3 = L.ksb s)
+    (e1 : S1aStepEnt st H Z.Cs OS U ia ie s3)
+    (Fx : S1aStepFix st H Z.Cs OS Z.V Ub Pt Kt KLv ia ie hPl.ipa s3) (e4' : PoolNamed st OS s3)
+    (σ3 : Fl4SpecA64.State Unit) (m3 : Fl4SpecA64.McState) :
+    L.ksb s3 = L.ksb s ∧ ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie s3 ∧ SymL st H Z.Cs s3 ∧
+      BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s3 ∧
+      Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s3 ∧
+      J7A st (J7R2A st ar hPl.ipa) Z H OS s3 σ3 m3 := by
+  obtain ⟨S1, -, ⟨Ac', bx⟩, -, us, -, -⟩ := e1
+  have hsp : ∀ p, SchedPageA st Z OS s3 p → p ∈ Pt := by
+    obtain ⟨_, -, -, -, ⟨_, _, _, _, _, _, _, R'⟩, -⟩ := Fx
+    exact schedPage_ptA R' W.sp
+  have sym : SymL st H Z.Cs s3 := by
+    obtain ⟨_, i, _⟩ := Fx
+    exact i.2.1
+  exact ⟨hk, Ac', S1, sym, bx, us,
+    J7A.of_stepFixedA Fx W.vr hk W.al W.vu e4' hsp
+      (fun b hb o ho => by rw [hk]; exact W.ks b hb o ho) (J7R2K.of_stepFixedA (σ' := σ3) (m := m3) Fx W.ktK)⟩
+
 /-- **The `fin` bundle of the heap-keeping decode arms** (module docstring). -/
 theorem JSyscallA.decodeFinA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
     (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa))
@@ -113,18 +140,32 @@ theorem JSyscallA.decodeFinA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hM : 
   have e4 := post_of_okA (syscall.decode_invocation.poolNamedFix hA hM hPl I hPI D P B Y hrd J.ko W.col a hc hIq hSC
     mcp J.cur.2 fh hScC W.r2 W.df W.hiK W.pn len blk call don fp buf) hd
   have hk : L.ksb s3 = L.ksb s := e3.2.2
-  obtain ⟨-, S1, -, ⟨Ac', bx⟩, -, us, -, -⟩ := e1
-  have Fx : S1aStepFix st H Z.Cs OS Z.V Ub Pt Kt KLv ia ie hPl.ipa s3 := e2
-  have hsp : ∀ p, SchedPageA st Z OS s3 p → p ∈ Pt := by
-    obtain ⟨_, -, -, -, ⟨_, _, _, _, _, _, _, R'⟩, -⟩ := Fx
-    exact schedPage_ptA R' W.sp
-  have e4' : PoolNamed st OS s3 := e4
-  have sym : SymL st H Z.Cs s3 := by
-    obtain ⟨_, i, _⟩ := Fx
-    exact i.2.1
-  exact ⟨hk, Ac', S1, sym, bx, us,
-    J7A.of_stepFixedA Fx W.vr hk W.al W.vu e4' hsp
-      (fun b hb o ho => by rw [hk]; exact W.ks b hb o ho) (J7R2K.of_stepFixedA (σ' := σ3) (m := m3) Fx W.ktK)⟩
+  exact JSyscallA.finTailA hPl J W hk e1.2 e2 e4 σ3 m3
+
+/-- **The `fin` bundle after `DeriveSubframe`** (E0.5d): `decodeFinA` for the new arm, from `subFin`. -/
+theorem JSyscallA.decodeFinSubA {ar : machine.Arch A} (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa))
+      s a σ m)
+    {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    (hsl : slot ∈ OS) (hcap : capA st s slot = cap)
+    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hcov : SlotCov st OS s slot)
+    {lbl : U64} (hc : DecArmS1aSub cap lbl)
+    {len : U64} {blk call don fp : Bool} {buf : U64} {r : core.result.Result Unit error.Exc} {s3 : S} {a3 : A}
+    (hd : syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra = ok (r, s3, a3))
+    (σ3 : Fl4SpecA64.State Unit) (m3 : Fl4SpecA64.McState) :
+    L.ksb s3 = L.ksb s ∧ ∃ Ac' : Set U64, SysL st H Z.Cs OS ia ie s3 ∧ SymL st H Z.Cs s3 ∧
+      BXI st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' s3 ∧
+      Fl4ProofsA64.P1.UserOK st H.tcbs Z.Cs H.omega H U s3 ∧
+      J7A st (J7R2A st ar hPl.ipa) Z H OS s3 σ3 m3 := by
+  subst hcap
+  obtain ⟨Pt, Ub, Pp7, Tb7, Hr, Te, Kt, Lv7, Re, bits, KLv, W⟩ := J7A.unp J.j7
+  have I := J.toJStage3A.delIn hA hPl W
+  have D := J.decPreA hsl hext
+  have P := J.toJStage3A.sysPlace hext hsl hcov
+  have hrd : obj.Slot.cap st slot s = ok (capA st s slot) := capA_eq s slot
+  obtain ⟨-, e1, e2, e4, hk⟩ := post_of_okA (syscall.decode_invocation.subFin I D P J.sys.sysl J.symL hrd W.col W.cc
+    W.df a hc W.r2 W.sep W.hiK W.pn len blk call don fp buf) hd
+  exact JSyscallA.finTailA hPl J W hk e1 e2 e4 σ3 m3
 
 end
 

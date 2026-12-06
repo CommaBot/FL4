@@ -218,7 +218,8 @@ theorem lookup_frameA {t w : U64} {rcv : Bool} (hl : msg.lookup_ipc_buffer st s 
 /-- **The tracked buffers still pinned after a step that keeps or nulls each buffer slot still cover the IPC
 buffers**: a surviving thread's buffer is pinned by its own slot, whose frame is the heap object of the old pin. -/
 theorem BufCover.pinA {Bf : Set (U64 × Fl4SpecA64.Word)} (hH : HeapOK H) (hF : FrameOK st H OS s)
-    (C : BufCover st T Bf r σ') (hO : ∀ t ∈ T, sbWordA t ∈ OS)
+    (C : BufCover st T Bf r σ') 
+    (hO : ∀ t ∈ T, sbWordA t ∈ OS)
     (k : ∀ t ∈ T, capA st r (sbWordA t) = capA st s (sbWordA t) ∨ capA st r (sbWordA t) = .Null)
     (pin : ∀ bp ∈ Bf, BufPinA st T OS s bp.1) :
     BufCover st T {bp | bp ∈ Bf ∧ BufPinA st T OS r bp.1} r σ' := by
@@ -231,31 +232,29 @@ theorem BufCover.pinA {Bf : Set (U64 × Fl4SpecA64.Word)} (hH : HeapOK H) (hF : 
     · exact e.symm.trans hc
     · rw [e] at hc; cases hc
   obtain ⟨bits, hbits⟩ : ∃ bits, size.bits = ok bits := by cases size <;> exact ⟨_, rfl⟩
-  have hp : H ptr = some (.other bits.val) := hF _ (hO t ht) ptr size rights x1 x2 x3 x4 hcs bits hbits
-  have fit : ptr.val + 2 ^ bits.val ≤ 2 ^ 64 := by
-    have := hH.fits ptr _ hp; simpa only [HKind.bits] using this
+  have hpF : FrAt H ptr bits := hF _ (hO t ht) ptr size rights x1 x2 x3 x4 hcs bits hbits
+  have fit : ptr.val + 2 ^ bits.val ≤ 2 ^ 64 := hpF.fits hH
   obtain ⟨w1, w2⟩ := hin bits hbits fit
-  obtain ⟨t', -, hO', ptr', size', rights', y1, y2, y3, y4, bits', hc', hbits', hw'⟩ := pin _ hm
-  have hp' : H ptr' = some (.other bits'.val) := hF _ hO' ptr' size' rights' y1 y2 y3 y4 hc' bits' hbits'
-  have e0 : bufW w 0#u64 = w := by
-    apply UScalar.eq_of_val_eq
+  obtain ⟨hw1024, t', -, hO', ptr', size', rights', y1, y2, y3, y4, bits', hc', hbits', hw'⟩ := pin _ hm
+  have h10 : 10 ≤ bits.val := by
+    cases size <;> simp only [capability.FrameSize.bits] at hbits <;> rw [← ok_inj_ff hbits] <;> simp
+  have hpal : ptr.val % 2 ^ bits.val = 0 := hpF.al hH
+  have hdvd : 1024 ∣ 2 ^ bits.val := by
+    rw [show (1024 : Nat) = 2 ^ 10 by norm_num]
+    exact Nat.pow_dvd_pow 2 h10
+  have hP : 2 ^ bits.val % 1024 = 0 := Nat.mod_eq_zero_of_dvd hdvd
+  have hpal' : ptr.val % 1024 = 0 := by
+    rw [← Nat.mod_mod_of_dvd ptr.val hdvd, hpal]
+  have hw1024' : w.val % 1024 = 0 := hw1024
+  have w2' : w.val + 1024 ≤ ptr.val + 2 ^ bits.val := by omega
+  refine ⟨hw1024', t, ht, hO t ht, ptr, size, rights, x1, x2, x3, x4, bits, hc, hbits, fun j hj => ?_⟩
+  obtain ⟨hal_j, -, -⟩ := hw' j hj
+  have hv : (bufW w j).val = w.val + 8 * j.val := by
     unfold bufW
-    simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq]
-  obtain ⟨-, v1, v2⟩ := hw' 0#u64 (by simp)
-  rw [e0] at v1 v2
-  have ep : ptr = ptr' := by
-    by_contra ne
-    have := hH.disj ptr _ ptr' _ hp hp' ne
-    simp only [HKind.bits] at this
-    omega
-  subst ep
-  have eb : bits.val = bits'.val := by
-    rw [hp] at hp'
-    injection hp' with h
-    injection h
-  refine ⟨t, ht, hO t ht, ptr, size, rights, x1, x2, x3, x4, bits, hc, hbits, fun j hj => ?_⟩
-  rw [eb]
-  exact hw' j hj
+    have hj8 : (core.num.U64.wrapping_mul j 8#u64).val = j.val * 8 := by
+      simp [core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits]; omega
+    rw [wa_valP, hj8, Nat.mod_eq_of_lt (by omega)]; omega
+  exact ⟨hal_j, (by show ptr.val ≤ (bufW w j).val; omega), (by show (bufW w j).val < ptr.val + 2 ^ bits.val; omega)⟩
 
 end
 

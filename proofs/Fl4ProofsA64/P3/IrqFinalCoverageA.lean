@@ -88,7 +88,7 @@ theorem ntfnFinality_of_slotHeapA {s : S} {σ : State Unit} {th : TypedHeapA} {H
     (links : MdbLk st OS chains s) (ranges : RngOneA64 st chains s) (kind : KindA st OS s)
     (nonzero : ∀ y ∈ OS, y ≠ 0#u64) (slots : ∀ y, IsSlotA th y → y ∈ OS)
     (nullOutside : ∀ y ∈ OS, ¬ IsSlotA th y → capA st s y = .Null)
-    (frames : FrameOK st H OS s) {sl : CslotPtr} (hsl : AbsSlotA th sl)
+    (frames : FrameOK st H OS s) (hH : HeapOK H) {sl : CslotPtr} (hsl : AbsSlotA th sl)
     {p b : U64} {send recv : Bool} (ntfn : H p = some .ntfn)
     (cap : capAtA (L.mem s) (cslotAddrA sl) = .Notification p b send recv)
     (deviceFrames : DevFrDisjA st H OS s σ) :
@@ -108,9 +108,12 @@ theorem ntfnFinality_of_slotHeapA {s : S} {σ : State Unit} {th : TypedHeapA} {H
     cases dev
     · obtain ⟨bits, hbits⟩ : ∃ bits, size.bits = ok bits := by
         cases size <;> exact ⟨_, rfl⟩
-      have hFrameType := frames y hy p size rights mapped ept asid va hcap bits hbits
-      rw [ntfn] at hFrameType
-      cases hFrameType
+      have hq := frames y hy p size rights mapped ept asid va hcap bits hbits
+      have hd := hq.disjK hH ntfn (fun z => by simp)
+      have h1 : 1 ≤ 2 ^ bits.val := Nat.one_le_two_pow
+      have h2 : 1 ≤ 2 ^ HKind.ntfn.bits := Nat.one_le_two_pow
+      exfalso
+      omega
     · obtain ⟨⟨bits, htype⟩, _⟩ := deviceFrames y hy p size rights mapped ept asid va hcap .ntfn ntfn
       cases htype
 

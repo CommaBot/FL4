@@ -44,7 +44,9 @@ theorem JAtZAX.of_lowerA {AR : A → HwRootA → Prop} {Z : XSetsA} {s : S} {a :
     (hal : ∀ b, FootNA (L := L) Z s b → Aligned b)
     (cte : CslotPtr) {q : U64} (hq : cte.1 = specPtr q) (hth : Z.th q = some (.cnode cte.2.length))
     {c : capability.Cap} {sc : Cap} (hEnc : CapRt.EncWf c) (hca : CapRelA c sc)
-    (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) (hok : CapObjOkA Z c) {s2 : S}
+    (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null) (hok : CapObjOkA Z c)
+    (hptc : PtSrcA Z.th Z.S1 Z.T2 (L.mem s) c) (hrt : RootSetA (capAtA (L.mem s) (cslotAddrA cte)) c)
+    (hpt : PtSetE Z.th (L.mem s) (cslotAddrA cte) c := by pt_nr) {s2 : S}
     (hset : obj.Slot.set_cap st (cslotAddrA cte) s c = ok s2)
     (hT2 : TreeA st OS Z.G.chains Z.G.par s2) :
     ∃ cs, σ.kheap cte.1 = some (.cnode cte.2.length cs) ∧ wellFormedCnodeN cte.2.length cs ∧
@@ -101,7 +103,8 @@ theorem JAtZAX.of_lowerA {AR : A → HwRootA → Prop} {Z : XSetsA} {s : S} {a :
       (fun sl hsl => by rw [revA_wr2A hO hos (hsub _ (hsl.isSlot hP1))]; exact C1.orig sl hsl)
       C1.par_slot C1.po
   refine ⟨cs, hk', hwf, hmem, hw2,
-    J.of_slotWrites hw2 (fun b hb hf => hoff b hf hb) hal Z.G HS hSR hC fun y hy => ?_⟩
+    J.of_slotWrites hw2 (fun b hb hf => hoff b hf hb) hal Z.G HS hSR hC (fun y hy => ?_)
+      (PtClosedA.of_set hptc hcx hcapo hrt hpt)⟩
   by_cases hne : y = cslotAddrA (specPtr q, idx)
   · subst hne; rw [hcx]; exact hok
   · rw [hcapo y hy hne]; exact J.capObj hy
@@ -283,7 +286,9 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
     (footNAl_ksA hks1 hcpu1 hfal) cte hq hth hEnc hca
     (fun y hy hn => (osk1.capA hy).trans (hnul y hy hn))
     ⟨(fun _ h => by cases h), (fun _ _ _ _ _ h => by cases h), (fun _ _ _ h => by cases h), (fun _ _ _ h => by cases h),
-      trivial⟩ (s2 := s2) (by rw [hxc]; exact hset) hT2
+      trivial⟩ (PtSrcA.nopt fun _ _ _ _ h => by cases h)
+      (RootSetA.of_noRoot (NoRootKindA.untyped _ _ _ _))
+      (Or.inl (PtSetA.of_noPt (NoPtKindA.of_ne fun _ _ _ _ h => by cases h))) (s2 := s2) (by rw [hxc]; exact hset) hT2
   have hcsidx : cs cte.2 = some (.untypedCap dev (specPtr p) sb.val i.val) := by
     unfold specCapAtA at hacx
     rw [hk] at hacx
@@ -786,13 +791,35 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
     exact hw.mem_eq (nodeAt_aligned (J.sq.nodes c hc) ho h8) fun h =>
       hW _ h (Or.inl (Or.inl ⟨c, hc, o, ho, rfl⟩))
   have frBase2 : FrBaseApartA st OS s2 := by
-    intro y hy z hz fy kz
-    have ny : y ≠ x := fun e => by rw [e, hcx'] at fy; simp [isFrA] at fy
-    have nz : z ≠ x := fun e => by rw [e, hcx'] at kz; exact absurd kz.2.1 (by simp [isUtA])
-    rw [capK y hy ny] at fy
-    rw [capK z hz nz] at kz
-    rw [capK y hy ny, capK z hz nz]
-    exact J.frBase y hy z hz fy kz
+    have ny : ∀ y, y ∈ OS → isFrA (capA st s2 y) = true → y ≠ x := fun y hy fy e => by
+      rw [e, hcx'] at fy; simp [isFrA] at fy
+    have nz : ∀ z, z ∈ OS → RngKeyA (capA st s2 z) → z ≠ x := fun z hz kz e => by
+      rw [e, hcx'] at kz; exact absurd kz.2.1 (by simp [isUtA])
+    refine ⟨fun y hy z hz fy kz => ?_, fun y hy z hz fy kz => ?_, ?_⟩
+    · have ny' := ny y hy fy
+      have nz' := nz z hz kz
+      rw [capK y hy ny'] at fy
+      rw [capK z hz nz'] at kz
+      rw [capK y hy ny', capK z hz nz']
+      exact J.frBase.1 y hy z hz fy kz
+    · have ny' := ny y hy fy
+      have nz' := nz z hz kz
+      rw [capK y hy ny'] at fy
+      rw [capK z hz nz'] at kz
+      rw [capK y hy ny', capK z hz nz']
+      exact J.frBase.2.1 y hy z hz fy kz
+    · exact J.frBase.2.2.tr (fun y hy p0 rt mp e asid va hcy => by
+          have ny' : y ≠ x := fun h => by rw [h, hcx'] at hcy; cases hcy
+          exact ⟨y, hy, p0, rt, mp, e, asid, va, by rw [← capK y hy ny']; exact hcy, by rw [capK y hy ny'],
+            by rw [capK y hy ny']⟩)
+        (fun z hz pz => by
+          by_cases ez : z = x
+          · refine ⟨x, hx, (by rw [hcx]; exact physA_ut _ _ _ _), ?_, ?_, fun f _ => ?_⟩
+            · rw [ez, hcx', hcx]; unfold baseA; rw [ptrA_ut, ptrA_ut]
+            · rw [ez, hcx', hcx]; unfold topA; rw [ptrA_ut, sizeA_ut, ptrA_ut, sizeA_ut]
+            · rw [hcx] at f; simp [isFrA] at f
+          · exact ⟨z, hz, by rw [← capK z hz ez]; exact pz, by rw [capK z hz ez], by rw [capK z hz ez],
+              fun f r => ⟨by rw [capK z hz ez]; exact f, by rw [hrv z hz]; exact r⟩⟩)
   have devFr2 : DevFrDisjA st H OS s2 σ2 := by
     intro y hy q size rights mapped ept asid va hc k hk
     obtain ⟨-, hc0⟩ := capNU y hy _ (by simp [isUtA]) hc
@@ -978,8 +1005,9 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
         · exact J.vcOS _ ⟨v, hv, o, ho, h8, rfl⟩ (inOSx _ h))
         (fun v _ y hy => H2.back hy (fun _ _ e => by cases e))
       vcOS := J.vcOS
-      userFr := fun y hy q size rights mapped ept asid va hc =>
-        H2.keep (J.userFr y hy q size rights mapped ept asid va ((same y hy _ rfl).1 hc)) (fun _ _ e => by cases e)
+      userFr := fun y hy q size rights mapped ept asid va hc => by
+        obtain ⟨b, pg, hHb, hk, g1, g2⟩ := J.userFr y hy q size rights mapped ept asid va ((same y hy _ rfl).1 hc)
+        exact ⟨b, pg, hHb, H2.keep hk (fun _ _ e => by cases e), g1, g2⟩
       frTh := fun y hy q size rights x1 x2 x3 x4 bits hc hb =>
         J.frTh y hy q size rights x1 x2 x3 x4 bits ((same y hy _ rfl).1 hc) hb
       bfSpec := J.bfSpec

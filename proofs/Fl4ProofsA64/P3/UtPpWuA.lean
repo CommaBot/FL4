@@ -45,7 +45,7 @@ theorem JStage3A.of_workUnitsA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x) (Y : SymL st H Z.Cs s)
     (hrun : Runnable (L.mem s (stA (L.curW s))))
-    (hvw : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ wa (L.ksb s) layout.ks.WORK_UNITS) (v : U64) :
+    (hvw : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ wa (L.ksb s) layout.ks.WORK_UNITS) (v : U64) :
     JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA))
         (L.wr s (wa (L.ksb s) layout.ks.WORK_UNITS) v) a σ m ∧
       SymL st H Z.Cs (L.wr s (wa (L.ksb s) layout.ks.WORK_UNITS) v) ∧
@@ -77,7 +77,7 @@ theorem JStage3A.of_workUnitsA
     exact ⟨h1, h2⟩
   obtain ⟨sysl2, Y2⟩ := SysL.dfB P J.sys.ent.bxi hrun hKo (fun b e => by rw [e]; exact ⟨hΩ, hnS⟩) hBo J.sys.sysl Y d
   -- the record without `SysL` across the write is the shared module's
-  have T := (J.toTA sact noSwitch).workUnitsA (fun b hb => hvw b (hb.imp (ptw_mono utVsPtA_sub) id)) v
+  have T := (J.toTA sact noSwitch).workUnitsA hvw v
   rw [← ewu] at T
   have X := utTA_extraA J T.1 rfl
   have K6 := utRec6_keepA J (s' := L.wr s wu v) (σ' := σ) (fun u hu => T.2.capA hu) rfl
@@ -105,7 +105,7 @@ theorem JStage3A.of_workUnitsA
 /-- **The reset loop's invariant across the `WORK_UNITS` write** (`preemption_point_refinesA`'s `hW`). -/
 theorem UtRstInvA.workUnitsA {p sb x : U64} {i : U64} {s s1 : S} {a : A} {σ : State Unit}
     (I : UtRstInvA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s a σ i)
-    (hvw : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ b ≠ wa (L.ksb s) layout.ks.WORK_UNITS) {v : U64}
+    (hvw : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ b ≠ wa (L.ksb s) layout.ks.WORK_UNITS) {v : U64}
     (h : obj.ks_set st s layout.ks.WORK_UNITS v = ok s1) :
     UtRstInvA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m p sb x Rq Nt ex s1 a σ i ∧
       ∀ y ∈ OS, capA st s1 y = capA st s y := by

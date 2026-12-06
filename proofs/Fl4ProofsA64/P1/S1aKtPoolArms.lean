@@ -57,7 +57,7 @@ theorem syscall.decode_invocation.makePool_kt
       (q = s) ∨ ∃ (p sb : U64), S1aHiKeep st OS (OffR p.val (p.val + 2 ^ sb.val) OS) Kt s q ⦄ := by
   refine WP.spec_mono (syscall.decode_invocation.makePoolEndR2 D P B Y vr covered hks h sep a label len blk call don fp
     buf) ?_
-  rintro ⟨_, q, _⟩ (⟨same, _⟩ | ⟨x, v, p, sb, fi, i, base, Pt', Pp', Tb', Te', hx, source, size, childless, post,
+  rintro ⟨_, q, _⟩ (⟨same, _⟩ | ⟨x, v, p, sb, fi, i, base, Pp', Tb', Te', hx, source, size, childless, post,
     others, _⟩)
   · exact Or.inl same
   refine Or.inr ⟨p, sb, EdgeKeepOn.ofKept fun b hb e => ?_, fun y hy R m a c => ?_⟩

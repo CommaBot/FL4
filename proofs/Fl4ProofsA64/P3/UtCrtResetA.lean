@@ -65,7 +65,7 @@ theorem utCrtP_resetA (hA : P0.ArchTotal ar) {s0 s2 s3 : S} {extra : Aeneas.Std.
   have hdc' := untyped.retype_dest.covC hO R.ty hS0 (R.ext x hxm hx0) erd
   have hdn0 := UtArgs.hdn R.ty R.ext hU
   have hrun := WP.spec_and (untyped.reset_untyped.stZFC hA hH hO hb2 R.slotw hRk2 hSt2 hF2 hCZ2 hsrc hnd2
-    hW2 a) (WP.spec_and (untyped.reset_untyped.wr hA hb2 R.slotw hRk2 a)
+    hRin hW2 a) (WP.spec_and (untyped.reset_untyped.wr hA hb2 R.slotw hRk2 a)
     (resetP1Step_holds (st := st) hA H Cs Ac s2 a slot p sb fi false hb2 hRk2.1 R.slotw hpal hfit P2 hnode2 hsz))
   rw [eres, WP.spec_ok] at hrun
   obtain ⟨⟨⟨hS1, hF1, hC1⟩, i, hci, hi0⟩, hw1, H2, Ac2, hbR, hsh, -, -⟩ := hrun

@@ -26,6 +26,7 @@ import Fl4ProofsA64.P3.JBootW1SA
 import Fl4ProofsA64.P3.BootAddrA
 import Fl4ProofsA64.P3.JEntW0A
 import Fl4ProofsA64.P2.BootSysA
+import Fl4ProofsA64.P3.VsW1A
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -297,6 +298,13 @@ theorem w1_pmlA (y : U64) (hy : IsSlotA (w1ThA kb ib nc) y) (p : U64) (mp : Bool
   rw [vVS]
   decide
 
+include hL hK P in
+include hL hK P in
+/-- **`VsUniqA` at `w1`** (`P3/VsW1A`). -/
+theorem w1_vsuA : VsUniqA (w1ZA kb ib nc).th (w1ZA kb ib nc).Pp (w1ZA kb ib nc).S1 (w1ZA kb ib nc).X
+    (w1ZA kb ib nc).Y (w1ZA kb ib nc).T2 (w1ZA kb ib nc).Sh2 (bL.mem S1) (bL.ksb S1) (w1SA kb ib nc now mt sl) :=
+  w1_vsuA_of hL hK P _ _
+
 include hL hK P hW in
 /-- **`JAtZA` at `w1`** (module docstring). -/
 theorem w1_jAtZA {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bootHwA) :
@@ -359,6 +367,7 @@ theorem w1_jAtZA {A : Type} (AR : A → HwRootA → Prop) {a : A} (hAR : AR a bo
   pml := w1_pmlA hL hK P
   vs := w1_vsRelA P
   ext := ExtVsRelA.empty _ _ _ _ _
+  vsu := w1_vsuA hL hK P
 
 /-! ## The extension records at `w1` -/
 

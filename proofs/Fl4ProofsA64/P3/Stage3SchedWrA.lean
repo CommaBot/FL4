@@ -776,7 +776,7 @@ theorem JStage3A.of_schedWrD {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
         rw [HS.orig]
         exact J.nullOrig sl (by rw [← SpecSchedA.specCapAt HS sl]; exact h)
       thPos := fun p z h => J.thPos p z h
-      frBase := J.frBase.keepA capE
+      frBase := J.frBase.keepOS osk
       devFr := J.devFr.keepA capE fun p dev pg h => HS.keep h (fun _ e => by cases e)
         (fun e => by rcases e with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e)
       finCov := J.finCov.keepA
@@ -867,7 +867,7 @@ theorem JStage3A.of_schedWrD {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
         (fun v _ x hx => HS.back hx (fun _ e => by cases e)
           (fun e => by rcases e with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e))
       vcOS := J.vcOS
-      userFr := J.userFr.keepA capE fun p dev pg h => HS.keep h (fun _ e => by cases e)
+      userFr := J.userFr.keepA capE (fun _ _ e => e) fun p dev pg h => HS.keep h (fun _ e => by cases e)
         (fun e => by rcases e with ⟨_, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> cases e)
       frTh := J.frTh.keepA capE fun _ _ e => e
       bfSpec := J.bfSpec

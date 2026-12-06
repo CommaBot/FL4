@@ -485,7 +485,7 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   /-- [J] (record edit #6, G3) No `OS` slot covers a VCPU word (A64 P1's `VcOK.os`). -/
   vcOS : ∀ b, VcW Z.V b → ¬ InOS OS b
   /-- [J] (record edit #6, item 12) Non-device frame caps name spec data pages (`UserFrSpecA`). -/
-  userFr : UserFrSpecA st OS s σ
+  userFr : UserFrSpecA st H OS s σ
   /-- [J] (record edit #6, item 13) A tracked buffer's spec name is its FL4 address's. -/
   bfSpec : ∀ bp ∈ Bf, bp.2 = specPtr bp.1
   /-- [J] (record edit #7) No VCPU is loaded in the spec's `arm_current_vcpu` (FL4 switches VCPU registers lazily). -/

@@ -43,11 +43,11 @@ theorem hPre_ofA {Clock : A → MachineState → Prop} {poll : SMonad Unit (Opti
     (hLimit : ∀ a', sporadic.max_release_time ar a' ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
     (hmax : maxTicksToUs = core.num.U64.MAX.bv)
     (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
-    (hSend : ∀ (s' : S) (a' : A) (τ : State Unit), Rch s' a' → A64RelPS3 st AR ar nA n Cs s' a' τ m → PreExitA τ →
-      Clock a' τ.machineState →
+    (hSend : ∀ (s' : S) (a' : A) (τ : State Unit), Rch s' a' →
+      ∀ m', A64RelPS3at st AR ar nA n Cs s' a' τ m m' → PreExitA τ → Clock a' τ.machineState →
       ∀ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
       (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64), Z.Cs = Cs →
-      SendPA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m Clock s' a' τ)
+      SendPA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m' Clock s' a' τ)
     (line : ∀ (s' : S) (a' : A) (r : S × A) (τ : State Unit) (irq : U64) (a'' : A) (τ' : State Unit),
       syscall.mcs_preemption_point st ar s' a' = ok r → A64RelS3 st AR ar nA n Cs r.1 r.2 τ m →
       ar.take_pending_irq r.2 = ok (irq, a'') → irq ≠ syscall.NO_IRQ → (some irq.bv, τ') ∈ (poll τ).1 →
@@ -57,10 +57,14 @@ theorem hPre_ofA {Clock : A → MachineState → Prop} {poll : SMonad Unit (Opti
       syscall.after_invocation st ar s' a' (.Err .Preempted) ⦃ r =>
         r.1 = false ∧ StepPostA (fun s'' a'' υ => A64RelS3 st AR ar nA n Cs s'' a'' υ m)
           (fl4PreemptionPath (pendingIrqA poll preemptServiceA)) τ r.2 ⦄ := by
-  intro s' a' τ hr hRel hPre clk
+  intro s' a' τ hr ⟨m', hg, hRel⟩ hPre clk
   subst hn
-  exact afterPreemptA hA hPl hnA K hMax hpoll hCs one hnd rfl hag hmb hLimit hmax htu hconv clk
-    (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ J => BufOffXA.ofBufOff st J.bufOff) (hSend s' a' τ hr hRel hPre clk) hRel hPre (line s' a')
+  refine WP.spec_mono (afterPreemptA (m := m') hA hPl hnA K hMax hpoll hCs one hnd rfl hag hmb hLimit hmax htu hconv clk
+    (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ J => BufOffXA.ofBufOff st J.bufOff)
+    (hSend s' a' τ hr m' ⟨hg, hRel⟩ hPre clk) hRel hPre
+    (fun r τ2 irq a2 τ3 h1 h2 => line s' a' r τ2 irq a2 τ3 h1 (A64RelS3.grow hg h2))) ?_
+  rintro r ⟨e, τ4, mem, R⟩
+  exact ⟨e, τ4, mem, A64RelS3.grow hg R⟩
 
 variable (st) in
 /-- **The callers' plug-in `hPre`** (the statement of `sendBodyScopeA`'s / `cnodeCopyBodyA`'s / … premise). -/
@@ -100,10 +104,10 @@ structure HPreEnvA (AR : A → HwRootA → Prop) (ar : machine.Arch A) (hPl : Ar
         (L.mem s (regWA (L.curW s) layout.reg.CAP)) →
       syscall.handle_invocation st ar s a calling blocking donate false (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
         ok (.Err error.Exc.Preempted, s', a') →
-      A64RelPS3 st AR ar hPl.ipa n Cs s' a' τ m → PreExitA τ → Clock a' τ.machineState →
+      ∀ m', A64RelPS3at st AR ar hPl.ipa n Cs s' a' τ m m' → PreExitA τ → Clock a' τ.machineState →
       ∀ (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
       (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64), Z.Cs = Cs →
-      SendPA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s' a' τ
+      SendPA st ar AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m' Clock s' a' τ
   /-- [P] the poll, its pending interrupt, and [J] the accepted line. -/
   poll : ∃ poll : SMonad Unit (Option Word), PollAgreeA ar AR poll ∧ pendingIrqA poll preemptServiceA = pending ∧
     ∀ (s' : S) (a' : A) (r : S × A) (τ : State Unit) (irq : U64) (a'' : A) (τ' : State Unit),
@@ -122,7 +126,7 @@ theorem HPreA.ofEnv {Z : XSetsA} {Clock : A → MachineState → Prop} {pending 
   exact hPre_ofA (Rch := fun s2 a2 => syscall.handle_invocation st ar s a calling blocking donate false
       (L.mem s (regWA (L.curW s) layout.reg.CAP)) = ok (.Err error.Exc.Preempted, s2, a2)) hA hPl rfl E.irq.K E.irq.hMax hpoll XP.env.hCs XP.env.h1 XP.hnd E.hn XP.hag
     (fun a' => WP.spec_mono (XP.env.hmb a') fun mb h => h.trans XP.hag.symm) E.hLimit XP.env.hmax XP.env.htu XP.hconv
-    (fun s2 a2 τ2 hr2 hR hP clk => E.hSend calling blocking donate s2 a2 τ2 hd hr2 hR hP clk) line s' a' τ hh h.1 h.2.1 h.2.2
+    (fun s2 a2 τ2 hr2 m' hR hP clk => E.hSend calling blocking donate s2 a2 τ2 hd hr2 m' hR hP clk) line s' a' τ hh h.1 h.2.1 h.2.2
 
 end
 

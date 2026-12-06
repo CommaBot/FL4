@@ -68,12 +68,12 @@ variable {d c : capability.Cap}
 
 theorem MapAlikeA.shape (h : MapAlikeA d c) : shpA d = shpA c := by cases h <;> rfl
 
-theorem MapAlikeA.shape3 (h : MapAlikeA d c) : Fl4ProofsA64.P3.shapeA d = Fl4ProofsA64.P3.shapeA c := by cases h <;> rfl
-
 theorem MapAlikeA.isFr (h : MapAlikeA d c) : isFrA d = isFrA c := isFrA_of_shape h.shape
 
-theorem MapAlikeA.ua (h : MapAlikeA d c) : UA d c :=
-  UA.of_shapeA h.shape3 fun hu => by cases h <;> simp_all [isUtA]
+theorem MapAlikeA.ua (h : MapAlikeA d c) : UA d c := by
+  cases h with
+  | refl => exact UA.of_shapeA rfl fun _ => rfl
+  | _ => exact ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ h => by cases h⟩
 
 theorem MapAlikeA.back_eq (h : MapAlikeA d c) {e : capability.Cap} (he : StableCapA e) (hd : d = e) : c = e := by
   cases h with
@@ -194,13 +194,33 @@ theorem DevUtOffA.mapA {Z Z' : XSetsA} {H : Heap} {ia ie : Nat} (hM : ∀ u ∈ 
   rw [eC, hk]
   exact ⟨fun c hcs => by rw [hnb c]; exact r.1 c hcs, r.2⟩
 
-theorem FrBaseApartA.mapA (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u)) (h : FrBaseApartA st OS s) :
-    FrBaseApartA st OS s' := fun y hy z hz fy kz => by
-  have my := hM y hy
-  have mz := hM z hz
-  rw [my.isFr] at fy
-  rw [mz.ua.ptr, my.ua.ptr]
-  exact h y hy z hz fy (mz.rngKey.1 kz)
+theorem revA_of_wordA {s s' : S} {u : U64}
+    (h : L.mem s' (core.num.U64.wrapping_add u 24#u64) = L.mem s (core.num.U64.wrapping_add u 24#u64)) :
+    Fl4ProofsA64.P1.W7.R.ST.revA st s' u = Fl4ProofsA64.P1.W7.R.ST.revA st s u := by
+  unfold Fl4ProofsA64.P1.W7.R.ST.revA; rw [h]
+
+theorem FrLamA.mapA (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u)) (revE : ∀ u ∈ OS, Fl4ProofsA64.P1.W7.R.ST.revA st s' u = Fl4ProofsA64.P1.W7.R.ST.revA st s u)
+    (h : FrLamA st OS s) : FrLamA st OS s' :=
+  h.tr (fun y hy p rt mp e asid va hc => by
+      obtain ⟨m0, e0, a0, v0, hc0⟩ := (hM y hy).frame_back hc
+      exact ⟨y, hy, p, rt, m0, e0, a0, v0, hc0, by rw [(hM y hy).ua.base], by rw [(hM y hy).ua.top]⟩)
+    (fun z hz pz => ⟨z, hz, by rw [← (hM z hz).ua.phys]; exact pz, (hM z hz).ua.base, (hM z hz).ua.top,
+      fun f r => ⟨by rw [(hM z hz).isFr]; exact f, by rw [revE z hz]; exact r⟩⟩)
+
+theorem FrBaseApartA.mapA (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u)) (revE : ∀ u ∈ OS, Fl4ProofsA64.P1.W7.R.ST.revA st s' u = Fl4ProofsA64.P1.W7.R.ST.revA st s u)
+    (h : FrBaseApartA st OS s) : FrBaseApartA st OS s' :=
+  ⟨fun y hy z hz fy kz => by
+    have my := hM y hy
+    have mz := hM z hz
+    rw [my.isFr] at fy
+    rw [mz.ua.ptr, my.ua.ptr]
+    exact h.1 y hy z hz fy (mz.rngKey.1 kz),
+   fun y hy z hz fy kz => by
+    have my := hM y hy
+    have mz := hM z hz
+    rw [my.isFr] at fy
+    rw [mz.ua.base, my.ua.base, my.ua.top]
+    exact h.2.1 y hy z hz fy (mz.rngKey.1 kz), FrLamA.mapA hM revE h.2.2⟩
 
 theorem DevWinCapA.mapA (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u)) (o : DevWinCapA st OS s) :
     DevWinCapA st OS s' := fun u hu =>
@@ -217,12 +237,13 @@ theorem DevFrDisjA.mapA {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (hM : ∀ u 
   obtain ⟨h1, dev, pg, h2⟩ := h y hy p size rights m0 e0 a0 v0 hc0 k hk
   exact ⟨h1, dev, pg, dp _ _ _ h2⟩
 
-theorem UserFrSpecA.mapA {σ σ' : Fl4SpecA64.State Unit} (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u))
+theorem UserFrSpecA.mapA {H : Heap} {σ σ' : Fl4SpecA64.State Unit} (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u))
     (dp : ∀ p dev pg, σ.kheap p = some (.archObj (.dataPage dev pg)) → σ'.kheap p = some (.archObj (.dataPage dev pg)))
-    (h : UserFrSpecA st OS s σ) : UserFrSpecA st OS s' σ' := by
+    (h : UserFrSpecA st H OS s σ) : UserFrSpecA st H OS s' σ' := by
   intro y hy p size rights mapped ept asid va hc
   obtain ⟨m0, e0, a0, v0, hc0⟩ := (hM y hy).frame_back hc
-  exact dp _ _ _ (h y hy p size rights m0 e0 a0 v0 hc0)
+  obtain ⟨b, pg, hb, hk, h1, h2⟩ := h y hy p size rights m0 e0 a0 v0 hc0
+  exact ⟨b, pg, hb, dp _ _ _ hk, h1, h2⟩
 
 theorem FrThA.mapA {th th' : TypedHeapA} (hM : ∀ u ∈ OS, MapAlikeA (capA st s' u) (capA st s u))
     (thE : ∀ p z, th p = some (.other z) → th' p = some (.other z)) (h : FrThA st th OS s) : FrThA st th' OS s' :=

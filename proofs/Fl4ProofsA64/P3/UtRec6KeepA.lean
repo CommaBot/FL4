@@ -69,7 +69,7 @@ theorem utRec6_keepA
     UtWinCapA st OS s' ∧
       (∀ v ∈ Z.V, L.mem s' v ≠ 0#u64 → L.mem s' (wa (L.mem s' v) 3664#u64) = v) ∧
       (∀ t ∈ Z.T, L.mem s' (runVcpuA t) ≠ 0#u64 → L.mem s' (wa (L.mem s' (runVcpuA t)) 24#u64) = t) ∧
-      VcpuStateSnapA Z.V (L.mem s') σ' ∧ UserFrSpecA st OS s' σ' := by
+      VcpuStateSnapA Z.V (L.mem s') σ' ∧ UserFrSpecA st H OS s' σ' := by
   have v0 : ∀ v ∈ Z.V, L.mem s' v = L.mem s v := fun v hv => by
     have := vm v hv 0#u64 (by simp) (by simp)
     rwa [wa_zeroVcA] at this
@@ -79,7 +79,7 @@ theorem utRec6_keepA
     vcBack_keepA J.vcRun.vtcb v0 tw J.vcBack,
     runBack_keepA J.vcRun.run tr (fun v hv => vm v hv _ (by simp) (by simp)) J.runBack,
     J.vcSnap.keepA vm (fun v _ x h => by rw [← kh]; exact h),
-    J.userFr.keepA capE (fun p dev pg h => by rw [kh]; exact h)⟩
+    J.userFr.keepA capE (fun _ _ e => e) (fun p dev pg h => by rw [kh]; exact h)⟩
 
 end
 

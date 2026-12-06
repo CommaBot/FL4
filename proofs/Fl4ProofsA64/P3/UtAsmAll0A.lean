@@ -148,7 +148,7 @@ theorem utRt_asmAll0A
     (j5 : J5A st Z' H' OS' s' σ' m')
     (R5 : UtRec5OutA st Z' H' s' σ')
     -- the spec's `vcpu::init` step and the record-edit-#6 fields
-    {τ : State Unit} (Hτ : UtVcStepA σ' τ) (R6 : UtRec6OutA st Z' OS' s' σ')
+    {τ : State Unit} (Hτ : UtVcStepA σ' τ) (R6 : UtRec6OutA st Z' H' OS' s' σ')
     (vcS : VcpuStateSnapA Z'.V (L.mem s') τ)
     (hdom : Sched.NdOKA (st := st) s' τ) (hipi : Sched.SilentScheduleIpiA (st := st) s')
     (hbv : ∀ b, Endp.BufW Bf b → ¬ VsR (L.ksb s') (utVsPtA st Pp' Tb' Lv' s') b) :

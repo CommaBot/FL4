@@ -214,7 +214,7 @@ theorem vcpuHookA {ipa : U64} (s0 : S)
       have hpv : layout.PPTR_BASE.val = 18446603336221196288 := by unfold layout.PPTR_BASE; rfl
       rw [h0v, hpv] at hwin
       omega
-    have R6 : VcpuRec6A st { Z with G := G, Q := Q, R := R, hw := hw } OS Bf s σ :=
+    have R6 : VcpuRec6A st { Z with G := G, Q := Q, R := R, hw := hw } H OS Bf s σ :=
       { snap := X.vcSnap, vcSym1 := X.vcSym1, vcSym2 := X.vcSym2,
         vcBack := X.vcBack, runBack := X.runBack, vcOS := X.vcOS,
         frOff := X.frOff, userFr := X.userFr, frTh := X.frTh, bfSpec := X.bfSpec }

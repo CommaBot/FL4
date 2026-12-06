@@ -298,7 +298,7 @@ theorem JSyscallA.writeFpuA
     obtain ⟨Pt, Ub, -, -, -, cc, -⟩ := J.toJStage3A.j7
     have hfo := cc.fo fs hfs ptr size rights mapped stage2 asid va hfcap
     have key : ∀ b : U64, size.bits = ok b → 3 ≤ b.val → ptr.val % 8 = 0 := fun b hb h3 => by
-      have h : ptr.val % 2 ^ b.val = 0 := J.sys.ent.heap.align ptr _ (hfo b hb)
+      have h : ptr.val % 2 ^ b.val = 0 := (hfo b hb).al J.sys.ent.heap
       exact Nat.mod_eq_zero_of_dvd ((Nat.pow_dvd_pow 2 h3 : 2 ^ 3 ∣ 2 ^ b.val).trans (Nat.dvd_of_mod_eq_zero h))
     cases size
     · exact key 12#u64 rfl (by decide)

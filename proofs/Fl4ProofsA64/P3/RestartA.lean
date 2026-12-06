@@ -432,7 +432,16 @@ theorem JAtZAX.of_stA {t : U64} (J : JAtZAX (L := L) AR Z s a σ m) (O : StOffA 
         · rcases hq with hq | hq
           · exact absurd (by rw [ep]; exact hk) (J.vs.not_tcb (Or.inl ⟨q, hq, rfl⟩))
           · exact absurd (by rw [ep]; exact hk) (J.ext.not_tcb hq x)
-        · simp [σ1, setObjA, Function.update_of_ne ep] }
+        · simp [σ1, setObjA, Function.update_of_ne ep]
+      vsu := J.vsuOf kb (fun b hb => by
+          rcases hb with hb | hb
+          · exact hm b (.nslot _ (.ext b hb)) (O.ext b hb)
+          · exact hm b (.nslot _ (.vs b hb)) (O.vs b hb))
+        ⟨rfl, fun p hp => by
+          by_cases ep : specPtr p = specPtr t
+          · exact absurd (by rw [ep]; exact hk) (J.vs.not_tcb (Or.inl ⟨p, hp, rfl⟩))
+          · simp [σ1, setObjA, Function.update_of_ne ep]⟩
+        (PtClosedA.of_cap fun y hy => Or.inl (hcap y (Or.inl hy))) }
   have hVw : ∀ w ∈ Z.V, L.mem s2 w = L.mem s w ∧ L.mem s2 (wa w 24#u64) = L.mem s (wa w 24#u64) := fun w hw =>
     ⟨hm _ (.nslot _ (.vcpu _ _ hw (Or.inl rfl))) (O.vc w hw).1,
       hm _ (.nslot _ (.vcpu _ _ hw (Or.inr rfl))) (O.vc w hw).2⟩

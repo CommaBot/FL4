@@ -51,7 +51,7 @@ structure Std6GA (Ag : Set U64) (Z : XSetsA) (H : Heap) (OS : Set U64) (Bf : Set
   runBack : ∀ t ∈ Z.T, L.mem s (runVcpuA t) ≠ 0#u64 → L.mem s (wa (L.mem s (runVcpuA t)) 24#u64) = t
   vcSnap : VcpuStateSnapA Z.V (L.mem s) σ
   vcOS : ∀ b, VcW Z.V b → ¬ InOS OS b
-  userFr : UserFrSpecA st OS s σ
+  userFr : UserFrSpecA st H OS s σ
   frTh : FrThA st Z.th OS s
   bfSpec : ∀ bp ∈ Bf, bp.2 = specPtr bp.1
   vcSym1 : VcSym1A st Z.T s
@@ -105,9 +105,10 @@ theorem JStage3TA.frwA {R7 : Set U64 → JSlotA S}
       ((L.ksb s).val + 223488 ≤ b.val ∨ b.val < (L.ksb s).val) := by
   obtain ⟨u, hu, ptr, size, rights, x1, x2, x3, x4, bits, hc, hbits, h1, h2⟩ := lv
   obtain ⟨-, -, -, -, -, ⟨-, frOK⟩, -⟩ := J.j7
-  have hH : H ptr = some (.other bits.val) := frOK u hu ptr size rights x1 x2 x3 x4 hc bits hbits
+  have hH : FrAt H ptr bits := frOK u hu ptr size rights x1 x2 x3 x4 hc bits hbits
   obtain ⟨hos, -, hreg⟩ := fo u hu ptr size rights x1 x2 x3 x4 hc bits hbits
-  refine ⟨ptr, bits.val, hH, ⟨h1, by simpa [HKind.bits] using h2⟩, ?_, ?_⟩
+  obtain ⟨q, z, hq, hbz, hq1, hq2⟩ := hH.obj
+  refine ⟨q, z, hq, ⟨by omega, by simp only [HKind.bits]; omega⟩, ?_, ?_⟩
   · rintro ⟨y, hy, y1, y2⟩
     rcases hos y hy with e | e <;> omega
   · rcases hreg with e | e <;> omega
@@ -228,7 +229,7 @@ theorem Std6GA.keepA (h : Std6GA st Ag Z H OS Bf s σ) (R : VcRunA st Z.T Z.V s)
       runBack := runBack_keepA R.run hr h24 h.runBack
       vcSnap := h.vcSnap.keepA hv hk
       vcOS := h.vcOS
-      userFr := UserFrSpecA.keepA capE dp h.userFr
+      userFr := UserFrSpecA.keepA capE (fun _ _ e => e) dp h.userFr
       frTh := h.frTh.keepA capE fun _ _ e => e
       bfSpec := h.bfSpec
       vcSym1 := h.vcSym1.keepA R ht h0
@@ -278,7 +279,8 @@ theorem Std6GA.stepA (h : Std6GA st Ag Z H OS Bf s σ) (R : VcRunA st Z.T Z.V s)
         rcases caps y hy with c | ⟨_, _, _, c⟩ | ⟨z, hz, c⟩
         · rw [c] at e; cases e
         · rw [c] at e; cases e
-        · exact dp _ _ _ (h.userFr z hz p size rights mapped ept asid va (c.symm.trans e))
+        · obtain ⟨b, pg, hb, hk, h1, h2⟩ := h.userFr z hz p size rights mapped ept asid va (c.symm.trans e)
+          exact ⟨b, pg, hb, dp _ _ _ hk, h1, h2⟩
       frTh := fun y hy p size rights x1 x2 x3 x4 bits e hb => by
         rcases caps y hy with c | ⟨_, _, _, c⟩ | ⟨z, hz, c⟩
         · rw [c] at e; cases e

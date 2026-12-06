@@ -87,7 +87,7 @@ theorem JStage3A.frameMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
   have hSh := page_map_shapeA (L := L) (extra := extra) ar E0 RS cte hab hos hcap FP slbl hl length buf args hlen hargs
     call x0 hx0 exs hex hS1 hHi s3 a3 hdec
   obtain ⟨hfl, ivp, hD, x', s2, σ2, asid1, va, p, i, e, pte, σp, σ', hk', -, hsc, hσ2, HSs, hEnc, hca, hks2, hcpu2,
-    R2, hJ2, hFr2, hva, hp, hreach, hi, hk1, hk3', hwr, ⟨pa, sm, att, rg, hpte⟩, hA, hks3, hcpu3, hm3, ⟨t', hσp⟩, hms,
+    R2, hJ2, hFr2, hva, hp, hreach, hi, hk1, hk3', hwr, ⟨pa, sm, att, rg, hpte⟩, hA, hks3, hcpu3, hm3, ⟨t', hσp, happ⟩, hms,
     hperf, VR, HS2⟩ := hSh
   obtain ⟨x, hk, heq, hset, J1, -, hOS1, -⟩ := J.of_restartCurA RS.pl.choose_spec.choose_spec.choose_spec.choose_spec
     RS.sym RS.run hnvm RS.cur RS.vs RS.vc
@@ -220,7 +220,7 @@ theorem JStage3A.frameMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (Q := fun s' a' σ'' hw => s' = s3 ∧ a' = a3 ∧ σ'' = σ' ∧ hw = Z.hw)
     RS.sub (footNOff_ksA rfl rfl (footN_offA E1)) (footNAl_ksA rfl rfl (FootNA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl))
     cte hab hEnc hca hTr hnul (fun h => by cases h) (by rw [c1]; exact fun h => by cases h)
-    (c := .Frame fp sz rt dev true false asid1 va) (by rw [c1]; exact hM) hok hirq hsci
+    (c := .Frame fp sz rt dev true false asid1 va) (by rw [c1]; exact hM) hok hirq hsci (PtSrcA.nopt fun _ _ _ _ h => by cases h)
     (fun s2' σ2' hs2 hσ2' HS' w jx hcx => by
       obtain rfl : s2' = s2 := okinj (hs2.symm.trans hsc)
       obtain rfl : σ2' = σ2 := setCap_detA hσ2' hσ2
@@ -231,8 +231,9 @@ theorem JStage3A.frameMapS1A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
         simp only [Prod.mk.injEq, true_and] at e'
         rw [e']; exact h
       have J3 : JAtZAX (L := L) AR Z s3 a3 σ' m := by
-        have := map_finJA (S1' := Z.S1) (Lv' := Z.Lv) E0 J2 hT2 hks2 hcpu2 hp (J.tabS1 p hp) hi hks3 hcpu3
-          (fun b hb hne => wP.mem_eq hb hne) (hσp ▸ hms) (fun q hq => Or.inl hq) (fun _ hq hl => ⟨hq, hl⟩) VR hFr2 hos
+        have := map_finJA_leaf E0 J2 hT2 hks2 hcpu2 hp (J.tabS1 p hp) hi hks3 hcpu3
+          (fun b hb hne => wP.mem_eq hb hne) (hσp ▸ hms) VR
+          (fun ppn h => by rw [happ, hpte] at h; cases h) hFr2 hos
         exact this.1.of_arA hAR
       have eσ : σ'.kheap = σp.kheap := by
         obtain ⟨ms, h⟩ := hms

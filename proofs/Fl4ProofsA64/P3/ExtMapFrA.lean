@@ -19,6 +19,7 @@ followed by `set_thread_state Restart` and `performExtVSpace (.map …)`, with `
 
 Named premises: `ArchKeepsA` [P], `S2IpaE` [P] (standing). No new named premise.
 -/
+import Fl4ProofsA64.P3.VsLeafShrA
 import Fl4ProofsA64.P3.VsFlushA
 open Aeneas Aeneas.Std Result
 
@@ -1233,11 +1234,13 @@ theorem s2_map_frame_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
     have finish (ew : U64) (newC : capability.Cap) (newSC : ArchCap) (pte : PTE)
         (hEnc : CapRt.EncWf newC) (hca : CapRelA newC (.archObjectCap newSC))
         (hnn : newC ≠ .Null) (hUA : UA newC (.Frame fp sz rt dev mp e asid va))
+        (hnpt : ∀ x a' v' m', newC ≠ .PageTable x m' a' v')
         (hObj : CapObjOkA Z newC) (hpt : ∀ p a v, newC ≠ .PageTable p true a v)
         (hfe : CapFinEqA newC (.Frame fp sz rt dev mp e asid va))
         (hpte : DescRelE (G2E Z.T2 Z.Sh2) pos.shift ew pte ∧ S2AttrE pos.shift ew pte)
         (hnotPt : ∀ ppn, pte ≠ .pageTablePTE ppn)
-        (hInv : D = ({(.ok (.extVSpace (.map newSC cte pte pos.slot)), σ)}, False)) :
+        (hInv : D = ({(.ok (.extVSpace (.map newSC cte pte pos.slot)), σ)}, False))
+        (hnrt : NoRootKindA newC) :
         (do
           let ct ← sched.cur_thread st s
           let s1 ← sched.set_thread_state st s ct sched.TS_RESTART
@@ -1246,11 +1249,13 @@ theorem s2_map_frame_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
           ok (core.result.Result.Ok (), s3, a1)) ⦃ res => VsTopPostA (L := L) AR Z OS m σ D s a res ⦄ := by
       rw [cur_thread_ok, bind_ok]
       obtain ⟨x, s2, σ2, _, hst, hset, hsc, hσ2, HS, hksb2, R2, hcpu2, hwi2, hJ2, hFr2⟩ :=
-        restart_setcapJA E RS cte hab hos hEnc hca
+        restart_setcapJA E RS cte hab hos hEnc hca (hrt := RootSetA.of_noRoot hnrt)
+          (hpt := Or.inl (PtSetA.of_noPt (NoPtKindA.of_ne fun r mp a v => hnpt r a v mp)))
       rw [hst, bind_ok, hsc, bind_ok]
       have hcap0 : capA st s (cslotAddrA cte) = .Frame fp sz rt dev mp e asid va := by
         rw [← capAtA_eq]; exact hcap
       obtain ⟨J2, T2⟩ := hJ2 hTr hnul hnn (by rw [hcap0]; intro h; cases h) (by rw [hcap0]; exact hUA) hObj
+        (PtSrcA.nopt hnpt)
       have hSlotAl : Aligned lu.slot := by
         rcases hsl with ⟨t, i, ⟨ht, -⟩, hi, hluEq, -⟩ | ⟨r, j, hr, hj, hluEq, -, -⟩
         · rw [hluEq]; exact peAF_alignedA (Nat.mod_eq_zero_of_dvd (E.j.1.ext.tal t ht)) hi
@@ -1280,6 +1285,15 @@ theorem s2_map_frame_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
             (fun w hw hne => by rw [hW.2.2 w hw, if_neg (Ne.symm (hne i hi))])
             (Or.inr (Or.inr (Or.inl ht))) (fun p hp =>
               kheap_writeX (by rw [slotObjPtE (Nat.mod_eq_zero_of_dvd (J2.1.ext.tal t ht)) hi]; exact hp))
+            (hshr_oneA (q := t) (i := i) (Nat.mod_eq_zero_of_dvd (J2.1.ext.tal t ht)) (fun w hw hne => by rw [hW.2.2 w hw, if_neg (Ne.symm hne)])
+              (fun h => by
+                obtain ⟨pt0, hk0, -, -⟩ := J2.1.ext.s2pt t ht
+                refine h.notTab_of_rel hE3 rfl ht hi (pt := Fl4SpecA64.ptUpd pt0 i.bv pte) ?_ (fun ppn e => hnotPt ppn ?_)
+                · rw [extPtSetE hk0 (Nat.mod_eq_zero_of_dvd (J2.1.ext.tal t ht)) hi]; simp [ptSetA, setObjA]
+                · rw [ptApply_updA pt0 hi hi, if_pos rfl] at e; exact e)
+              (fun h => (s1Entry_offA J2.1.vs (Nat.mod_eq_zero_of_dvd (J2.1.ext.tal t ht)) hi
+                (fun m => (J2.1.ext.pgd t (Or.inl ht)).1 (Or.inr (Or.inl m)))
+                (fun y hy e => (J2.1.ext.pgd t (Or.inl ht)).1 (Or.inr (Or.inr ⟨y, hy, e⟩))) h).elim))
             (by rw [hW.1]; exact hV3) hE3
           exact hJ'.of_arA hAR'
         · rw [hluEq] at hW
@@ -1299,6 +1313,20 @@ theorem s2_map_frame_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
           have hJ' := J2.of_extPageA hfa2 hTO2 hEO2 (Or.inl (Or.inr ⟨r0, hr0, hq⟩)) hW.1 hW.2.1
             (fun w hw hne => by rw [hW.2.2 w hw, if_neg (by rw [hpeq]; exact Ne.symm (hne j' hj'))])
             (Or.inl hr0) (fun p hp => kheap_writeX (sl := .root (specPtr r0) j0.val) (pte := pte) hp)
+            (hshr_oneA (q := q) (i := j') (by
+                rcases hq with h | h <;> rw [h]
+                exacts [Nat.mod_eq_zero_of_dvd (dvd_trans (by decide : 4096 ∣ 8192) (J2.1.ext.xal r0 hr0)),
+                  waWin_modA (J2.1.ext.xal r0 hr0)] : q.val % 4096 = 0) (fun w hw hne => by rw [hW.2.2 w hw, if_neg (by rw [hpeq]; exact Ne.symm hne)])
+              (fun h => by
+                obtain ⟨es0, hk0, -⟩ := J2.1.ext.s2root r0 hr0
+                refine h.notTab_of_relRoot hE3 hpeq.symm hr0 hj1k hj0 (extRootSetE hk0 j0.val pte) (fun ppn e => hnotPt ppn ?_)
+                simpa using e)
+              (fun h => (s1Entry_offA J2.1.vs (by
+                rcases hq with h | h <;> rw [h]
+                exacts [Nat.mod_eq_zero_of_dvd (dvd_trans (by decide : 4096 ∣ 8192) (J2.1.ext.xal r0 hr0)),
+                  waWin_modA (J2.1.ext.xal r0 hr0)] : q.val % 4096 = 0) hj'
+                (fun m => (J2.1.ext.pgd q (Or.inr ⟨r0, hr0, hq⟩)).1 (Or.inr (Or.inl m)))
+                (fun y hy e => (J2.1.ext.pgd q (Or.inr ⟨r0, hr0, hq⟩)).1 (Or.inr (Or.inr ⟨y, hy, e⟩))) h).elim))
             (by rw [hW.1]; exact hV3) hE3
           exact hJ'.of_arA hAR'
       have hoffOS : ¬ InOS OS lu.slot := by
@@ -1338,11 +1366,12 @@ theorem s2_map_frame_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
         (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev none) .invalidPTE
         (by simp only [CapRt.EncWf]; exact ⟨hcanP, by omega, by decide, Or.inl (fun _ _ _ => by simp)⟩)
         ⟨⟨hr1, hr3, ⟨by decide, fun _ => rfl, by simp, by simp⟩, hov⟩, rfl⟩
-        (by intro h; cases h) (UA.of_shapeA rfl (by simp [isUtA]))
+        (by intro h; cases h) (UA.of_shapeA rfl (by simp [isUtA])) (fun _ _ _ _ h => by cases h)
         ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h),
           fun _ _ _ h => (by cases h), fun h _ => (by cases h)⟩
         (fun _ _ _ h => by cases h)
         (⟨by cases e <;> rfl, rfl, rfl, rfl⟩) ⟨descRelE_zero _ _, trivial⟩ (fun _ h => by cases h) hInv
+        (by intro r hk; rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h)
     · refine WP.spec_bind (make_s2_leaf_valA _ _ _ _ _ hvm23.symm) fun ew hew => ?_
       obtain ⟨hne0, hDesc, hAttr⟩ := s2_leaf_relA (G := G2E Z.T2 Z.Sh2) (R := vmRightsOfA rt)
         rfl hvm23.symm hew FP.al FP.pa
@@ -1372,12 +1401,13 @@ theorem s2_map_frame_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
           (vmRightsOfA rt) (frameSizeOfA sz))
         (by simp only [CapRt.EncWf]; exact ⟨hcanP, by omega, by omega, hipa48⟩)
         ⟨⟨hr1, hr3, ⟨ha16, by simp, fun _ => ha1, fun _ => rfl⟩, hov⟩, rfl⟩
-        (by intro h; cases h) (UA.of_shapeA rfl (by simp [isUtA]))
+        (by intro h; cases h) (UA.of_shapeA rfl (by simp [isUtA])) (fun _ _ _ _ h => by cases h)
         ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h),
           fun _ _ _ h => (by cases h), fun _ h => (by cases h)⟩
         (fun _ _ _ h => by cases h)
         (⟨by cases e <;> rfl, rfl, rfl, rfl⟩) ⟨hDesc, hAttr⟩
         (fun _ h => by unfold makeUserPte at h; cases h) hInv
+        (by intro r hk; rcases hk with ⟨_, _, h⟩ | ⟨_, _, _, h⟩ | ⟨_, _, h⟩ <;> cases h)
   -- Split on mapped_asid != 0 (which is mp = true by CapWfA)
   cases mp
   · have hz : asid = 0#u64 := UScalar.eq_of_val_eq (hmz0 rfl)
@@ -1671,7 +1701,7 @@ theorem hi_map_frame_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
             unfold fl4_abi.consts.HIGH_VSPACE_TOP; decide
           have h2' : last.val < fl4_abi.consts.HIGH_VSPACE_TOP.val := Nat.lt_of_not_ge h2
           have h3' : vaddr.val ≤ last.val := Nat.not_lt.mp h3
-          omega⟩⟩
+          omega⟩⟩ (PtSrcA.nopt fun _ _ _ _ h => by cases h)
     have hSlotAl : Aligned lu.slot := by
       rcases hsl with ⟨t, i, ⟨ht, -⟩, hi, hluEq, -⟩ | ⟨y, j, hy, hj, hluEq, -, -⟩
       · rw [hluEq]; exact peAF_alignedA (E.j.1.vs.al_mod ht) hi
@@ -1681,6 +1711,7 @@ theorem hi_map_frame_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
       (vmRightsOfA vm) (vmRightsOfA rt) (frameSizeOfA sz)
     have hExtOk : ExtSlotOkX σ2 pos.slot := extSlotOk_of_hiSlotA J2.1.vs hsl
     have hPerf := performExtMap_memA (pte := pte) hσ2 hExtOk
+    have hnotPt : ∀ ppn, pte ≠ .pageTablePTE ppn := fun _ h => by unfold pte makeUserPte at h; cases h
     have hInv : D = ({(.ok (.extVSpace (.map (.frameCap (specPtr fp) (vmRightsOfA rt) (frameSizeOfA sz) dev
         (some (asidOfA asid1, vaddr.bv))) cte pte pos.slot)), σ)}, False) := by
       rw [hD3]
@@ -1726,6 +1757,13 @@ theorem hi_map_frame_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
           (fun w hw hne => by rw [hW.2.2 w hw, if_neg (Ne.symm (hne i hi))])
           (Or.inr (Or.inr (Or.inr ht))) (fun p hp =>
             kheap_writeX (by rw [slotObjPtE (J2.1.vs.al_mod ht) hi]; exact hp))
+          (hshr_oneA (q := t) (i := i) (J2.1.vs.al_mod ht) (fun w hw hne => by rw [hW.2.2 w hw, if_neg (Ne.symm hne)])
+            (fun h => (s2Entry_offA J2.1.ext (J2.1.vs.al_mod ht) hi (Or.inr (Or.inl ht)) h).elim)
+            (fun h => by
+              obtain ⟨pt0, hk0, -, -⟩ := J2.1.vs.pt t ht
+              refine h.notTab_of_rel hV3 rfl ht hi (pt := Fl4SpecA64.ptUpd pt0 i.bv pte) ?_ (fun ppn e => hnotPt ppn ?_)
+              · rw [extPtSetE hk0 (J2.1.vs.al_mod ht) hi]; simp [ptSetA, setObjA]
+              · rw [ptApply_updA pt0 hi hi, if_pos rfl] at e; exact e))
           (by rw [hW.1]; exact hV3) hE3
         exact hJ'.of_arA hAR'
       · rw [hluEq] at hW
@@ -1743,6 +1781,12 @@ theorem hi_map_frame_jA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
         have hJ' := J2.of_extPageA hfa2 hTO2 hEO2 (Or.inr (Or.inl ⟨y, hy, rfl⟩)) hW.1 hW.2.1
           (fun w hw hne => by rw [hW.2.2 w hw, if_neg (Ne.symm (hne j hj))])
           (Or.inr (Or.inl hy)) (fun p hp => kheap_writeX (sl := .root (specPtr y) j.val) (pte := pte) hp)
+          (hshr_oneA (q := core.num.U64.wrapping_add y 4096#u64) (i := j) (waWin_modA (J2.1.vs.yal y hy)) (fun w hw hne => by rw [hW.2.2 w hw, if_neg (Ne.symm hne)])
+            (fun h => (s2Entry_offA J2.1.ext (waWin_modA (J2.1.vs.yal y hy)) hj (Or.inr (Or.inr ⟨y, hy, rfl⟩)) h).elim)
+            (fun h => by
+              obtain ⟨l1, hk0, -⟩ := J2.1.vs.high y hy
+              refine h.notTab_of_relHi hV3 rfl hy hj (extRootSetE hk0 j.val pte) (fun ppn e => hnotPt ppn ?_)
+              simpa using e))
           (by rw [hW.1]; exact hV3) hE3
         exact hJ'.of_arA hAR'
     have hoffOS : ¬ InOS OS lu.slot := by

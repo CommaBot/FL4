@@ -124,12 +124,78 @@ theorem utEnd_scSizeA {m : Fl4SpecA64.McState} {σ σ' : Fl4SpecA64.State Unit}
     refine Or.inr ⟨us.val, hz, ?_, e ▸ hnew hd h5 j hj⟩
     exact U.A.sc h5
 
-/-- **`FrBaseApartA` at the creation's end.** -/
+/-- **A new cap's range** (E0.5b): `[bj, bj + 2^z)`, inside the untyped's free part. -/
+theorem utEnd_newRngA {fi1 : U64} (hcx1 : capA st s1 slot = .Untyped p sb fi1 dev)
+    (hfa : p.val + fi1.val ≤ aligned.val) {j : Nat} (hj : j < win.val) :
+    baseA (newCapA nt.val (bjA aligned (zA nt.val us) j) us dev) = aligned.val + j * 2 ^ (zA nt.val us).val ∧
+      topA (newCapA nt.val (bjA aligned (zA nt.val us) j) us dev) =
+        aligned.val + j * 2 ^ (zA nt.val us).val + 2 ^ (zA nt.val us).val - 1 ∧
+      p.val + fi1.val ≤ baseA (newCapA nt.val (bjA aligned (zA nt.val us) j) us dev) ∧
+      topA (newCapA nt.val (bjA aligned (zA nt.val us) j) us dev) < p.val + 2 ^ sb.val := by
+  obtain ⟨hv, hlt⟩ := utEnd_bjA U hj
+  have hpos := Nat.two_pow_pos (zA nt.val us).val
+  have hs1 : j * 2 ^ (zA nt.val us).val + 2 ^ (zA nt.val us).val ≤ win.val * 2 ^ (zA nt.val us).val := by
+    have := Nat.mul_le_mul_right (2 ^ (zA nt.val us).val) (Nat.succ_le_of_lt hj)
+    rwa [Nat.succ_mul] at this
+  have hsb := capA_ut_b hcx1
+  have hz : (zA nt.val us).val < 64 := by
+    by_contra hz
+    push_neg at hz
+    have e1 : 2 ^ 64 ≤ 2 ^ (zA nt.val us).val := Nat.pow_le_pow_right (by norm_num) hz
+    have e2 : 2 ^ sb.val < 2 ^ 64 := Nat.pow_lt_pow_right (by norm_num) hsb
+    have := U.A.aw
+    omega
+  have hfit : (bjA aligned (zA nt.val us) j).val + 2 ^ (zA nt.val us).val ≤ 2 ^ 64 := by
+    have := U.A.aw
+    have := U.A.pf
+    omega
+  obtain ⟨b1, t1⟩ := newCapA_range U.A.hn (bjA aligned (zA nt.val us) j) us dev hz hfit
+  have := U.A.aw
+  refine ⟨by rw [b1, hv], by rw [t1, hv], by rw [b1, hv]; omega, by rw [t1, hv]; omega⟩
+
+/-- **`FrBaseApartA` at the creation's end.** `hrev`: the revocable bits of the kept slots. -/
 theorem utEnd_frBaseA {par : U64 → Option U64} (h : FrBaseApartA st OS1 s1) (I : UtInvA st OS1 par s1) {fi1 : U64}
-    (hcx1 : capA st s1 slot = .Untyped p sb fi1 dev) (hfa : p.val + fi1.val ≤ aligned.val) :
+    (hcx1 : capA st s1 slot = .Untyped p sb fi1 dev) (hfa : p.val + fi1.val ≤ aligned.val)
+    (hrev : ∀ y ∈ OS1, (∀ j, j < win.val → y ≠ djA dest off j) → Fl4ProofsA64.P1.W7.R.ST.revA st s' y = Fl4ProofsA64.P1.W7.R.ST.revA st s1 y) :
     FrBaseApartA st OS1 s' := by
+  have hl : FrLamA st OS1 s' := by
+    refine utRt_lamA h.2.2 I U.src hcx1 (fun y => ∃ j, j < win.val ∧ y = djA dest off j) ?_ ?_ ?_ ?_
+    · intro y hy ny p0 rt mp e asid va hc
+      rcases utEnd_capsA U (y := y) with ⟨-, nfi, e'⟩ | ⟨j, hj, ey, -⟩ | ⟨-, -, k⟩
+      · rw [e'] at hc; cases hc
+      · exact (ny ⟨j, hj, ey⟩).elim
+      · exact ⟨y, hy, p0, rt, mp, e, asid, va, by rw [← k hy]; exact hc, by rw [k hy], by rw [k hy]⟩
+    · intro z hz nz pz
+      rcases utEnd_capsA U (y := z) with ⟨ez, nfi, e'⟩ | ⟨j, hj, ey, -⟩ | ⟨-, hn, k⟩
+      · refine ⟨slot, U.src, by rw [hcx1]; exact physA_ut _ _ _ _, ?_, ?_, fun f _ => ?_⟩
+        · rw [e', hcx1]; unfold baseA; rw [ptrA_ut, ptrA_ut]
+        · rw [e', hcx1]; unfold topA; rw [ptrA_ut, sizeA_ut, ptrA_ut, sizeA_ut]
+        · rw [hcx1] at f; simp [isFrA] at f
+      · exact (nz ⟨j, hj, ey⟩).elim
+      · exact ⟨z, hz, by rw [← k hz]; exact pz, by rw [k hz], by rw [k hz],
+          fun f r => ⟨by rw [k hz]; exact f, by rw [hrev z hz hn]; exact r⟩⟩
+    · rintro y hy ⟨j, hj, ey⟩ _
+      obtain ⟨b1, t1, b2, t2⟩ := utEnd_newRngA U hcx1 hfa hj
+      rw [ey, U.E.new j hj]
+      exact ⟨b2, t2⟩
+    · rintro y hy z hz ⟨j, hj, ey⟩ ⟨l, hl, ez⟩ hne _ _
+      have hjl : j ≠ l := fun e' => hne (by rw [ey, ez, e'])
+      obtain ⟨b1, t1, -, -⟩ := utEnd_newRngA U hcx1 hfa hj
+      obtain ⟨b2, t2, -, -⟩ := utEnd_newRngA U hcx1 hfa hl
+      rw [ey, ez, U.E.new j hj, U.E.new l hl]
+      have hpos := Nat.two_pow_pos (zA nt.val us).val
+      refine Or.inl ?_
+      unfold DisjA
+      rw [b1, t1, b2, t2]
+      rcases Nat.lt_or_gt_of_ne hjl with hlt | hgt
+      · have := Nat.mul_le_mul_right (2 ^ (zA nt.val us).val) (Nat.succ_le_of_lt hlt)
+        rw [Nat.succ_mul] at this
+        left; omega
+      · have := Nat.mul_le_mul_right (2 ^ (zA nt.val us).val) (Nat.succ_le_of_lt hgt)
+        rw [Nat.succ_mul] at this
+        right; omega
   refine utRt_frBaseA h I U.src hcx1 (fun y => ∃ j, j < win.val ∧ y = djA dest off j) (fun y hy hk => ?_)
-    (fun y z hy hz fy kz => ?_)
+    (fun y z hy hz fy kz => ?_) hl
   · rcases utEnd_capsA U (y := y) with ⟨-, nfi, e⟩ | ⟨j, hj, ey, e⟩ | ⟨-, -, k⟩
     · rw [e] at hk
       rcases hk with hk | hk
@@ -138,7 +204,8 @@ theorem utEnd_frBaseA {par : U64 → Option U64} (h : FrBaseApartA st OS1 s1) (I
     · refine Or.inr ⟨⟨j, hj, ey⟩, ?_⟩
       obtain ⟨hv, hlt⟩ := utEnd_bjA U hj
       rw [e, newCapA_ptr, hv]
-      exact ⟨by omega, hlt⟩
+      exact ⟨by omega, hlt, fun _ => utRt_newTopA U.A.hn hj (capA_ut_b hcx1) U.A.pa U.A.aw
+        (le_trans U.A.aw U.A.pf) dev⟩
     · exact Or.inl ⟨y, hy, (k hy).symm⟩
   · obtain ⟨j, hj, rfl⟩ := hy
     obtain ⟨l, hl, rfl⟩ := hz

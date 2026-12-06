@@ -97,7 +97,7 @@ theorem irqDeleteNotification_entryA {AR : A → HwRootA → Prop} {Z : XSetsA} 
     (∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s1 y = .Null) ∧
     capAtA (L.mem s1) (cslotAddrA sl) ≠ .Null
   have hfin := ntfnFinality_of_slotHeapA cov E.j.1.st E.j.1.place tree.lk ranges kind E.sys.ent.os.nz
-    slots nullOutside E.sys.sysl.sys.fr ht ntfn cap deviceFrames
+    slots nullOutside E.sys.sysl.sys.fr E.sys.ent.heap ht ntfn cap deviceFrames
   have hf : objects.finalise_cap_object st ar s a c fin ⦃ r =>
       ∃ σ1, ((), σ1) ∈ (fastFinalise (Z := Unit) (absCapA c) fin σ).1 ∧ Mid r.2.1 r.2.2 σ1 ⦄ := by
     by_cases h : isFinalCap' (absCapA c) σ

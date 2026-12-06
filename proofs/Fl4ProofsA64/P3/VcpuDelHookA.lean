@@ -216,9 +216,9 @@ private theorem asUser_seqH {σ σ1 σ2 : State Unit} {t : ObjRef} {x : Tcb}
     rw [h2']; simp [updKSc, Function.update_idem]
   rw [h2'']; exact asUser_eq_updH hkt hfg
 
-private theorem VcpuRec6A.with_hw {Z : XSetsA} {OS : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
-    {s : S} {σ : Fl4SpecA64.State Unit} (R6 : VcpuRec6A st Z OS Bf s σ) (hw' : HwRootA) :
-    VcpuRec6A st { Z with hw := hw' } OS Bf s σ :=
+private theorem VcpuRec6A.with_hw {Z : XSetsA} {H : Heap} {OS : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {s : S} {σ : Fl4SpecA64.State Unit} (R6 : VcpuRec6A st Z H OS Bf s σ) (hw' : HwRootA) :
+    VcpuRec6A st { Z with hw := hw' } H OS Bf s σ :=
   ⟨R6.snap, R6.vcSym1, R6.vcSym2, R6.vcBack, R6.runBack, R6.vcOS, R6.frOff, R6.userFr, R6.frTh, R6.bfSpec⟩
 
 private def j3aVcpuRec6A {AR : A → HwRootA → Prop}
@@ -227,7 +227,7 @@ private def j3aVcpuRec6A {AR : A → HwRootA → Prop}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J5 J7 : JSlotA S}
     {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) :
-    VcpuRec6A st Z OS Bf s σ :=
+    VcpuRec6A st Z H OS Bf s σ :=
   ⟨J.vcSnap, J.vcSym1, J.vcSym2, J.vcBack, J.runBack, J.vcOS, J.sys.sysl.fo, J.userFr, J.frTh, J.bfSpec⟩
 
 /-! ## Section 0b: `SysL ∧ SymL` transport for VCPU / `set_thread_state` writes on `JStage3A` -/
@@ -279,12 +279,12 @@ private theorem vcpuWrNoSt_to_vwA
     · exact Or.inr (Or.inr (Or.inl ⟨t, htH, Or.inl ⟨K, hlo, hhi, hK, rfl⟩⟩))
     · exact Or.inr (Or.inr (Or.inl ⟨t, htH, Or.inr (Or.inl rfl)⟩))
     · exact Or.inr (Or.inr (Or.inl ⟨t, htH, Or.inr (Or.inr (Or.inl rfl))⟩))
-  · have hp : H ptr = some (.other bits.val) := W.cc.fo y hy ptr sz r mp ept asid va hc bits hbits
+  · have hp : FrAt H ptr bits := W.cc.fo y hy ptr sz r mp ept asid va hc bits hbits
     have hFo := (J.sys.sysl.fo y hy ptr sz r mp ept asid va hc bits hbits).1
     have hb12 : 12 ≤ bits.val := by
       cases sz <;> simp only [capability.FrameSize.bits] at hbits <;> rw [← okinj hbits] <;> simp
     exact Or.inl ⟨W.fu y hy ptr sz r mp ept asid va hc bits hbits b hal h1 h2,
-      ⟨frame_word J.sys.ent.heap hp hal ⟨h1, h2⟩, ⟨ptr, bits.val, hp, hb12, h1, h2⟩, fun z hz g => by
+      ⟨hp.word J.sys.ent.heap hal ⟨h1, h2⟩, hp.frBw hb12 ⟨h1, h2⟩, fun z hz g => by
         rcases hFo z hz with g' | g' <;> omega⟩,
       ⟨y, hy, ptr, sz, r, mp, ept, asid, va, bits, hc, hbits, h1, h2⟩⟩
 
@@ -360,7 +360,7 @@ private structure StsRunOutA
   j5' : J5A st Z H OS s' σ' m
   j7' : J7 Z H OS s' σ' m
   hSV' : SchedValidA σ'
-  hR6' : VcpuRec6A st Z OS Bf s' σ'
+  hR6' : VcpuRec6A st Z H OS Bf s' σ'
   hCl' : Clock a σ'.machineState
   kb : L.ksb s' = L.ksb s
   hc : L.cpu s' = L.cpu s
@@ -377,7 +377,7 @@ private theorem set_thread_state_running_coreA
     {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3VcpuCoreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (hSV : SchedValidA σ)
-    (R6 : VcpuRec6A st Z OS Bf s σ)
+    (R6 : VcpuRec6A st Z H OS Bf s σ)
     (hCl : Clock a σ.machineState)
     {t : U64} (ht : t ∈ Z.T) {x : Fl4SpecA64.Tcb}
     (hk : σ.kheap (specPtr t) = some (.tcb x))
@@ -1033,10 +1033,10 @@ private theorem set_thread_state_running_coreA
     intro u hu p0 sz0 r0 mp0 ept0 a0 va0 hc0 b0 hb0
     exact R6.frOff u hu p0 sz0 r0 mp0 ept0 a0 va0 ((capE u hu).symm.trans hc0) b0 hb0
   have hFrTh' : FrThA st Z.th OS s' := R6.frTh.keepA capE fun _ _ e => e
-  have hUserFr' : UserFrSpecA st OS s' σ' :=
-    R6.userFr.keepA capE fun p _ _ h => by
+  have hUserFr' : UserFrSpecA st H OS s' σ' :=
+    R6.userFr.keepA capE (fun _ _ e => e) fun p _ _ h => by
       rw [hKhOther p (fun e => by rw [e, hk] at h; cases h)]; exact h
-  have hR6' : VcpuRec6A st Z OS Bf s' σ' := by
+  have hR6' : VcpuRec6A st Z H OS Bf s' σ' := by
     refine ⟨hSnap', fun u hu => ?_, fun v hv => ?_, fun v hv hv0 => ?_, fun u hu hu0 => ?_,
       R6.vcOS, hFrOff', hUserFr', hFrTh', R6.bfSpec⟩
     · rw [hTcbOff u hu 3664#u64 (by simp) (by simp) (Or.inr (by decide))]
@@ -1074,7 +1074,7 @@ theorem set_thread_state_running_stage3TA
     {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (hSV : SchedValidA σ)
-    (R6 : VcpuRec6A st Z OS Bf s σ)
+    (R6 : VcpuRec6A st Z H OS Bf s σ)
     (hCl : Clock a σ.machineState)
     {t : U64} (ht : t ∈ Z.T) {x : Fl4SpecA64.Tcb}
     (hk : σ.kheap (specPtr t) = some (.tcb x))
@@ -1086,7 +1086,7 @@ theorem set_thread_state_running_stage3TA
         σ'.kheap = (updKSc σ (specPtr t) (.tcb { x with tcbState := .running })).kheap ∧
         JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s' a σ' m ∧
         SchedValidA σ' ∧
-        VcpuRec6A st Z OS Bf s' σ' ∧
+        VcpuRec6A st Z H OS Bf s' σ' ∧
         Clock a σ'.machineState ∧
         σ'.machineState = σ.machineState ∧
         L.ksb s' = L.ksb s ∧ L.cpu s' = L.cpu s ∧
@@ -1232,7 +1232,7 @@ private theorem vcpu_clear_run_pair_coreA
     {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3VcpuCoreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (hSV : SchedValidA σ)
-    (R6 : VcpuRec6A st Z OS Bf s σ)
+    (R6 : VcpuRec6A st Z H OS Bf s σ)
     (hCl : Clock a σ.machineState)
     {vc ct : U64} (hvc : vc ∈ Z.V) (hct : ct ∈ Z.T)
     (hlink : L.mem s (wa vc 24#u64) = ct) (hback : L.mem s (runVcpuA ct) = vc)
@@ -1247,7 +1247,7 @@ private theorem vcpu_clear_run_pair_coreA
     VcpuSpecStepA H σ σ' ∧
     WritesIn st s s2 (VcpuWrNoStA st Z OS s) ∧
     SchedValidA σ' ∧
-    VcpuRec6A st Z OS Bf s2 σ' ∧
+    VcpuRec6A st Z H OS Bf s2 σ' ∧
     Clock a σ'.machineState ∧
     L.mem s2 (wa vc 24#u64) = 0#u64 ∧
     L.mem s2 (runVcpuA ct) = 0#u64 ∧
@@ -1523,9 +1523,9 @@ private theorem vcpu_clear_run_pair_coreA
     rw [hw.1]; intro u hu p0 sz0 r0 mp0 ept0 a0 va0 hc0 b0 hb0
     exact R6.frOff u hu p0 sz0 r0 mp0 ept0 a0 va0 ((capE u hu).symm.trans hc0) b0 hb0
   have hFrTh' : FrThA st Z.th OS s2 := R6.frTh.keepA capE fun _ _ e => e
-  have hUserFr' : UserFrSpecA st OS s2 σ' :=
-    R6.userFr.keepA capE fun _ _ _ h => hHS.keepObj h (fun _ e => by cases e) (fun _ e => by cases e)
-  have hR6' : VcpuRec6A st Z OS Bf s2 σ' := by
+  have hUserFr' : UserFrSpecA st H OS s2 σ' :=
+    R6.userFr.keepA capE (fun _ _ e => e) fun _ _ _ h => hHS.keepObj h (fun _ e => by cases e) (fun _ e => by cases e)
+  have hR6' : VcpuRec6A st Z H OS Bf s2 σ' := by
     refine ⟨hSnap', fun u hu => ?_, fun v hv => ?_, fun v hv hv0 => ?_, fun u hu hu0 => ?_,
       R6.vcOS, hFrOff', hUserFr', hFrTh', R6.bfSpec⟩
     · rw [hmem_other _ (al_tcb u hu 3664#u64 (by decide) (by decide))
@@ -1595,7 +1595,7 @@ private theorem vcpu_tcb_reg_wr_coreA
     {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3VcpuCoreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (hSV : SchedValidA σ)
-    (R6 : VcpuRec6A st Z OS Bf s σ)
+    (R6 : VcpuRec6A st Z H OS Bf s σ)
     (hCl : Clock a σ.machineState)
     {ct : U64} (hct : ct ∈ Z.T) {x : Fl4SpecA64.Tcb}
     (hkt : σ.kheap (specPtr ct) = some (.tcb x))
@@ -1609,7 +1609,7 @@ private theorem vcpu_tcb_reg_wr_coreA
     VcpuSpecStepA H σ σ' ∧
     WritesIn st s s' (VcpuWrNoStA st Z OS s) ∧
     SchedValidA σ' ∧
-    VcpuRec6A st Z OS Bf s' σ' ∧
+    VcpuRec6A st Z H OS Bf s' σ' ∧
     Clock a σ'.machineState ∧
     (∀ vc ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s' (wa vc o) = L.mem s (wa vc o)) ∧
     (∀ u ∈ Z.T, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
@@ -1808,9 +1808,9 @@ private theorem vcpu_tcb_reg_wr_coreA
     rw [hw.1]; intro u hu p0 sz0 r0 mp0 ept0 a0 va0 hc0 b0 hb0
     exact R6.frOff u hu p0 sz0 r0 mp0 ept0 a0 va0 ((capE u hu).symm.trans hc0) b0 hb0
   have hFrTh' : FrThA st Z.th OS s' := R6.frTh.keepA capE fun _ _ e => e
-  have hUserFr' : UserFrSpecA st OS s' σ' :=
-    R6.userFr.keepA capE fun _ _ _ h => hHS.keepObj h (fun _ e => by cases e) (fun _ e => by cases e)
-  have hR6' : VcpuRec6A st Z OS Bf s' σ' := by
+  have hUserFr' : UserFrSpecA st H OS s' σ' :=
+    R6.userFr.keepA capE (fun _ _ e => e) fun _ _ _ h => hHS.keepObj h (fun _ e => by cases e) (fun _ e => by cases e)
+  have hR6' : VcpuRec6A st Z H OS Bf s' σ' := by
     refine ⟨hSnap', fun u hu => ?_, fun vc hvc => ?_, fun vc hvc hv0 => ?_, fun u hu hu0 => ?_,
       R6.vcOS, hFrOff', hUserFr', hFrTh', R6.bfSpec⟩
     · rw [hTcbEq u hu 3664#u64 (by decide) (by decide) (Or.inr (Or.inr (by decide)))]
@@ -1850,7 +1850,7 @@ private theorem vcpu_dissoc_bind_stage3TA
     {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (hSV : SchedValidA σ)
-    (R6 : VcpuRec6A st Z OS Bf s σ)
+    (R6 : VcpuRec6A st Z H OS Bf s σ)
     (hCl : Clock a σ.machineState)
     {vc t : U64} (hvc : vc ∈ Z.V) (hvc_nz : vc ≠ 0#u64) (ht : t ∈ Z.T)
     (hlink : L.mem s vc = t) (hback : L.mem s (wa t 3664#u64) = vc)
@@ -1867,7 +1867,7 @@ private theorem vcpu_dissoc_bind_stage3TA
     dissociateVcpuTcb (Z := Unit) (specPtr vc) (specPtr t) σ = ({((), σ')}, False) ∧
     JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s4 a σ' m ∧
     SchedValidA σ' ∧
-    VcpuRec6A st Z OS Bf s4 σ' ∧
+    VcpuRec6A st Z H OS Bf s4 σ' ∧
     Clock a σ'.machineState ∧
     L.mem s4 vc = 0#u64 ∧
     L.mem s4 (wa t 3664#u64) = 0#u64 ∧
@@ -2270,9 +2270,9 @@ private theorem vcpu_dissoc_bind_stage3TA
     rw [hw.1]; intro u hu p0 sz0 r0 mp0 ept0 a0 va0 hc0 b0 hb0
     exact R6.frOff u hu p0 sz0 r0 mp0 ept0 a0 va0 ((capE u hu).symm.trans hc0) b0 hb0
   have hFrTh' : FrThA st Z.th OS s4 := R6.frTh.keepA capE fun _ _ e => e
-  have hUserFr' : UserFrSpecA st OS s4 σ' :=
-    R6.userFr.keepA capE fun _ _ _ h => hHS.keepObj h (fun _ e => by cases e) (fun _ e => by cases e)
-  have hR6' : VcpuRec6A st Z OS Bf s4 σ' := by
+  have hUserFr' : UserFrSpecA st H OS s4 σ' :=
+    R6.userFr.keepA capE (fun _ _ e => e) fun _ _ _ h => hHS.keepObj h (fun _ e => by cases e) (fun _ e => by cases e)
+  have hR6' : VcpuRec6A st Z H OS Bf s4 σ' := by
     refine ⟨hSnap', fun u hu => ?_, fun v hv => ?_, fun v hv hv0 => ?_, fun u hu hu0 => ?_,
       R6.vcOS, hFrOff', hUserFr', hFrTh', R6.bfSpec⟩
     · by_cases eu : u = t
@@ -2326,7 +2326,7 @@ private theorem vcpu_set_vm_root_if_cur_coreA
     [J7PpA st J7] [J7PpKA st J7] [J7FrA st J7]
     {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3VcpuCoreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
-    (R6 : VcpuRec6A st Z OS Bf s σ)
+    (R6 : VcpuRec6A st Z H OS Bf s σ)
     (hCl : Clock a σ.machineState)
     (hClVm : ∀ s' a' ms (u : U64), Clock a' ms → vspace.set_vm_root st ar s' a' u ⦃ r => Clock r.2 ms ⦄)
     (hVR : VcpuVmRootA st ar AR) (u : U64) :
@@ -2364,7 +2364,7 @@ private theorem vcpu_tcb_reg_wr_step_coreA
     [J7PpA st J7] [J7PpKA st J7] [J7FrA st J7]
     {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3VcpuCoreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
-    (hSV : SchedValidA σ) (R6 : VcpuRec6A st Z OS Bf s σ) (hCl : Clock a σ.machineState)
+    (hSV : SchedValidA σ) (R6 : VcpuRec6A st Z H OS Bf s σ) (hCl : Clock a σ.machineState)
     {t : U64} (ht : t ∈ Z.T) {xt : Fl4SpecA64.Tcb}
     (hkt : σ.kheap (specPtr t) = some (.tcb xt)) (r : Fl4SpecA64.Register) (v : U64) :
     ∃ (σ' : Fl4SpecA64.State Unit) (x' : Fl4SpecA64.Tcb),
@@ -2379,7 +2379,7 @@ private theorem vcpu_tcb_reg_wr_step_coreA
       VcpuSpecStepA H σ σ' ∧
       WritesIn st s (L.wr s (Endp.regA t (regIdxA r)) v) (VcpuWrNoStA st Z OS s) ∧
       SchedValidA σ' ∧
-      VcpuRec6A st Z OS Bf (L.wr s (Endp.regA t (regIdxA r)) v) σ' ∧
+      VcpuRec6A st Z H OS Bf (L.wr s (Endp.regA t (regIdxA r)) v) σ' ∧
       Clock a σ'.machineState ∧
       σ'.machineState = σ.machineState ∧
       (∀ vc ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
@@ -2407,7 +2407,7 @@ private theorem vcpu_complete_run_4regs_coreA
     [J7PpA st J7] [J7PpKA st J7] [J7FrA st J7]
     {s4 : S} {a : A} {σ4 : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J4 : JStage3VcpuCoreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s4 a σ4 m)
-    (hSV4 : SchedValidA σ4) (R6_4 : VcpuRec6A st Z OS Bf s4 σ4) (hCl4 : Clock a σ4.machineState)
+    (hSV4 : SchedValidA σ4) (R6_4 : VcpuRec6A st Z H OS Bf s4 σ4) (hCl4 : Clock a σ4.machineState)
     {ct : U64} (hct : ct ∈ Z.T) {x4 : Fl4SpecA64.Tcb}
     (hkc4 : σ4.kheap (specPtr ct) = some (.tcb x4))
     {stop : U64} {stopSpec : RunStop} (hstop : stop.bv = stopSpec.word) (w1 w2 w3 : U64) :
@@ -2428,7 +2428,7 @@ private theorem vcpu_complete_run_4regs_coreA
       JStage3VcpuCoreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s8 a σ8 m ∧
       (SActA σ4 → SActA σ8) ∧
       WritesIn st s4 s8 (VcpuWrNoStA st Z OS s4) ∧
-      SchedValidA σ8 ∧ VcpuRec6A st Z OS Bf s8 σ8 ∧ Clock a σ8.machineState ∧
+      SchedValidA σ8 ∧ VcpuRec6A st Z H OS Bf s8 σ8 ∧ Clock a σ8.machineState ∧
       σ8.machineState = σ4.machineState ∧
       (∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s8 (wa v o) = L.mem s4 (wa v o)) ∧
       (∀ u ∈ Z.T, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 →
@@ -2487,7 +2487,7 @@ private theorem vcpu_complete_run_7regs_coreA
     {s3 : S} {a : A} {σ3 : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J3 : JStage3VcpuCoreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s3 a σ3 m)
     (hSV3 : SchedValidA σ3)
-    (R6_3 : VcpuRec6A st Z OS Bf s3 σ3)
+    (R6_3 : VcpuRec6A st Z H OS Bf s3 σ3)
     (hCl3 : Clock a σ3.machineState)
     {ct : U64} (hct : ct ∈ Z.T) {x3 : Fl4SpecA64.Tcb}
     (hkc3 : σ3.kheap (specPtr ct) = some (.tcb x3))
@@ -2522,7 +2522,7 @@ private theorem vcpu_complete_run_7regs_coreA
       (SActA σ3 → SActA σ10) ∧
       WritesIn st s3 s10 (VcpuWrNoStA st Z OS s3) ∧
       SchedValidA σ10 ∧
-      VcpuRec6A st Z OS Bf s10 σ10 ∧
+      VcpuRec6A st Z H OS Bf s10 σ10 ∧
       Clock a σ10.machineState ∧
       σ10.machineState = σ3.machineState ∧
       (∀ v ∈ Z.V, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s10 (wa v o) = L.mem s3 (wa v o)) ∧
@@ -2622,7 +2622,7 @@ private theorem vcpu_complete_run_pre_sts_coreA
     {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3VcpuCoreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (hSV : SchedValidA σ)
-    (R6 : VcpuRec6A st Z OS Bf s σ)
+    (R6 : VcpuRec6A st Z H OS Bf s σ)
     (hCl : Clock a σ.machineState)
     (hClFlushState : ∀ a' ms (vc om : U64), Clock a' ms → ar.vcpu_flush_state a' vc om ⦃ a'' => Clock a'' ms ⦄)
     (hClFr : ∀ a' ms ms', Clock a' ms → ms'.timeState = ms.timeState →
@@ -2647,7 +2647,7 @@ private theorem vcpu_complete_run_pre_sts_coreA
         (SActA σ → SActA σ10) ∧
         WritesIn st s s10 (VcpuWrNoStA st Z OS s) ∧
         SchedValidA σ10 ∧
-        VcpuRec6A st Z OS Bf s10 σ10 ∧
+        VcpuRec6A st Z H OS Bf s10 σ10 ∧
         Clock a1 σ10.machineState ∧
         σ10.machineState.timeState = σ.machineState.timeState ∧
         σ10.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧
@@ -2832,7 +2832,7 @@ private theorem vcpu_complete_run_pre_sts_coreA
         (SActA σ → SActA σ1) ∧
         WritesIn st s s1 (VcpuWrNoStA st Z OS s) ∧
         SchedValidA σ1 ∧
-        VcpuRec6A st Z OS Bf s1 σ1 ∧
+        VcpuRec6A st Z H OS Bf s1 σ1 ∧
         Clock a1 σ1.machineState ∧
         σ1.machineState.timeState = σ.machineState.timeState ∧
         σ1.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧
@@ -2875,7 +2875,7 @@ private theorem vcpu_complete_run_pre_sts_coreA
               | _, _ => pure ()) σ = ({((), σ1)}, False) ∧
             JStage3VcpuCoreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s1 a1 σ1 m ∧
             (SActA σ → SActA σ1) ∧ WritesIn st s s1 (VcpuWrNoStA st Z OS s) ∧
-            SchedValidA σ1 ∧ VcpuRec6A st Z OS Bf s1 σ1 ∧ Clock a1 σ1.machineState ∧
+            SchedValidA σ1 ∧ VcpuRec6A st Z H OS Bf s1 σ1 ∧ Clock a1 σ1.machineState ∧
             σ1.machineState.timeState = σ.machineState.timeState ∧
             σ1.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧
             σ1.kheap = σ.kheap ∧ L.ksb s1 = L.ksb s ∧ L.cpu s1 = L.cpu s ∧
@@ -2981,7 +2981,7 @@ private theorem vcpu_complete_run_pre_sts_coreA
                     unfold specPtr
                     obtain ⟨_, _, -, -, -, fo, -, -, -, -, -⟩ := J7FrA.fr (st := st) _ _ _ _ _ _ J.j7
                     have hpH := fo _ hos_buf ptr size _ mp false asid va hcap_rw _ hbits_ok
-                    have hpFit := J.ent.heap.fits ptr _ hpH; simp only [HKind.bits, hbits_val] at hpFit
+                    have hpFit := hpH.fits J.ent.heap; simp only [hbits_val] at hpFit
                     have hwa_bv : (wa ptr offset).bv = ptr.bv + offset.bv := by
                       apply BitVec.eq_of_toNat_eq
                       change (wa ptr offset).val = (ptr.bv + offset.bv).toNat
@@ -3169,7 +3169,7 @@ theorem vcpu_complete_run_stage3TA
     {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (hSV : SchedValidA σ)
-    (R6 : VcpuRec6A st Z OS Bf s σ)
+    (R6 : VcpuRec6A st Z H OS Bf s σ)
     (hCl : Clock a σ.machineState)
     (hClVm : ∀ s' a' ms (u : U64), Clock a' ms → vspace.set_vm_root st ar s' a' u ⦃ r => Clock r.2 ms ⦄)
     (hClFlushState : ∀ a' ms (vc om : U64), Clock a' ms → ar.vcpu_flush_state a' vc om ⦃ a'' => Clock a'' ms ⦄)
@@ -3183,7 +3183,7 @@ theorem vcpu_complete_run_stage3TA
         fl4CompleteRun (Z := Unit) (specPtr ct) stopSpec w1.bv w2.bv w3.bv σ = ({((), σ')}, False) ∧
         JStage3TA st AR { Z with hw := hw' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 res.1 res.2 σ' m ∧
         SchedValidA σ' ∧
-        VcpuRec6A st { Z with hw := hw' } OS Bf res.1 σ' ∧
+        VcpuRec6A st { Z with hw := hw' } H OS Bf res.1 σ' ∧
         Clock res.2 σ'.machineState ∧
         σ'.machineState.timeState = σ.machineState.timeState ∧
         σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧
@@ -3427,7 +3427,7 @@ private theorem vcpu_unbind_phaseA_vm_stage3TA
     [J7PpA st J7] [J7PpKA st J7] [J7FrA st J7]
     {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
-    (hSV : SchedValidA σ) (R6 : VcpuRec6A st Z OS Bf s σ) (hCl : Clock a σ.machineState)
+    (hSV : SchedValidA σ) (R6 : VcpuRec6A st Z H OS Bf s σ) (hCl : Clock a σ.machineState)
     (hClVm : ∀ s' a' ms (u : U64), Clock a' ms → vspace.set_vm_root st ar s' a' u ⦃ r => Clock r.2 ms ⦄)
     (hClFlushState : ∀ a' ms (vc om : U64), Clock a' ms → ar.vcpu_flush_state a' vc om ⦃ a'' => Clock a'' ms ⦄)
     (hClFr : ∀ a' ms ms', Clock a' ms → ms'.timeState = ms.timeState →
@@ -3444,7 +3444,7 @@ private theorem vcpu_unbind_phaseA_vm_stage3TA
       ∃ (hw1 : HwRootA) (σ1 : Fl4SpecA64.State Unit),
         fl4VcpuEndRun (Z := Unit) (specPtr vc) σ = ({((), σ1)}, False) ∧
         JStage3TA st AR { Z with hw := hw1 } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 r1.1 r1.2 σ1 m ∧
-        SchedValidA σ1 ∧ VcpuRec6A st { Z with hw := hw1 } OS Bf r1.1 σ1 ∧ Clock r1.2 σ1.machineState ∧
+        SchedValidA σ1 ∧ VcpuRec6A st { Z with hw := hw1 } H OS Bf r1.1 σ1 ∧ Clock r1.2 σ1.machineState ∧
         σ1.machineState.timeState = σ.machineState.timeState ∧
         σ1.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧
         L.mem r1.1 (wa vc 24#u64) = 0#u64 ∧ L.mem r1.1 vc = L.mem s vc ∧
@@ -3496,7 +3496,7 @@ private theorem vcpu_unbind_phaseA_stale_stage3TA
     [J7PpA st J7] [J7PpKA st J7] [J7FrA st J7]
     {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
-    (hSV : SchedValidA σ) (R6 : VcpuRec6A st Z OS Bf s σ) (hCl : Clock a σ.machineState)
+    (hSV : SchedValidA σ) (R6 : VcpuRec6A st Z H OS Bf s σ) (hCl : Clock a σ.machineState)
     {vc : U64} (hvc : vc ∈ Z.V)
     {xv : Vcpu} (hkv : σ.kheap (specPtr vc) = some (.archObj (.vcpu xv)))
     {xc : Tcb} (hcT : L.mem s (wa vc 24#u64) ∈ Z.T)
@@ -3514,7 +3514,7 @@ private theorem vcpu_unbind_phaseA_stale_stage3TA
       ∃ (hw1 : HwRootA) (σ1 : Fl4SpecA64.State Unit),
         fl4VcpuEndRun (Z := Unit) (specPtr vc) σ = ({((), σ1)}, False) ∧
         JStage3TA st AR { Z with hw := hw1 } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 r1.1 r1.2 σ1 m ∧
-        SchedValidA σ1 ∧ VcpuRec6A st { Z with hw := hw1 } OS Bf r1.1 σ1 ∧ Clock r1.2 σ1.machineState ∧
+        SchedValidA σ1 ∧ VcpuRec6A st { Z with hw := hw1 } H OS Bf r1.1 σ1 ∧ Clock r1.2 σ1.machineState ∧
         σ1.machineState.timeState = σ.machineState.timeState ∧
         σ1.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧
         L.mem r1.1 (wa vc 24#u64) = 0#u64 ∧ L.mem r1.1 vc = L.mem s vc ∧
@@ -3572,7 +3572,7 @@ private theorem vcpu_unbind_phaseA_stage3TA
     {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (hSV : SchedValidA σ)
-    (R6 : VcpuRec6A st Z OS Bf s σ)
+    (R6 : VcpuRec6A st Z H OS Bf s σ)
     (hCl : Clock a σ.machineState)
     (hClVm : ∀ s' a' ms (u : U64), Clock a' ms → vspace.set_vm_root st ar s' a' u ⦃ r => Clock r.2 ms ⦄)
     (hClFlushState : ∀ a' ms (vc om : U64), Clock a' ms → ar.vcpu_flush_state a' vc om ⦃ a'' => Clock a'' ms ⦄)
@@ -3599,7 +3599,7 @@ private theorem vcpu_unbind_phaseA_stage3TA
         fl4VcpuEndRun (Z := Unit) (specPtr vc) σ = ({((), σ1)}, False) ∧
         JStage3TA st AR { Z with hw := hw1 } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 r1.1 r1.2 σ1 m ∧
         SchedValidA σ1 ∧
-        VcpuRec6A st { Z with hw := hw1 } OS Bf r1.1 σ1 ∧
+        VcpuRec6A st { Z with hw := hw1 } H OS Bf r1.1 σ1 ∧
         Clock r1.2 σ1.machineState ∧
         σ1.machineState.timeState = σ.machineState.timeState ∧
         σ1.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧
@@ -3652,7 +3652,7 @@ private theorem vcpu_unbind_phaseB_stage3TA
     {s1 : S} {a1 : A} {σ1 : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J1 : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s1 a1 σ1 m)
     (hSV1 : SchedValidA σ1)
-    (R6_1 : VcpuRec6A st Z OS Bf s1 σ1)
+    (R6_1 : VcpuRec6A st Z H OS Bf s1 σ1)
     (hCl1 : Clock a1 σ1.machineState)
     (hClVm : ∀ s' a' ms (u : U64), Clock a' ms → vspace.set_vm_root st ar s' a' u ⦃ r => Clock r.2 ms ⦄)
     (hClFlush : ∀ a' ms (vc : U64), Clock a' ms → ar.vcpu_flush a' vc ⦃ a'' => Clock a'' ms ⦄)
@@ -3686,7 +3686,7 @@ private theorem vcpu_unbind_phaseB_stage3TA
           | none => pure ()) σ1 = ({((), σ')}, False) ∧
         JStage3TA st AR { Z with hw := hw' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 res.1 res.2 σ' m ∧
         SchedValidA σ' ∧
-        VcpuRec6A st { Z with hw := hw' } OS Bf res.1 σ' ∧
+        VcpuRec6A st { Z with hw := hw' } H OS Bf res.1 σ' ∧
         Clock res.2 σ'.machineState ∧
         σ'.machineState.timeState = σ1.machineState.timeState ∧
         σ'.machineState.lastMachineTime = σ1.machineState.lastMachineTime ∧
@@ -3783,7 +3783,7 @@ theorem vcpu_unbind_stage3TA
     {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (hSV : SchedValidA σ)
-    (R6 : VcpuRec6A st Z OS Bf s σ)
+    (R6 : VcpuRec6A st Z H OS Bf s σ)
     (hCl : Clock a σ.machineState)
     (hClVm : ∀ s' a' ms (u : U64), Clock a' ms → vspace.set_vm_root st ar s' a' u ⦃ r => Clock r.2 ms ⦄)
     (hClFlush : ∀ a' ms (vc : U64), Clock a' ms → ar.vcpu_flush a' vc ⦃ a'' => Clock a'' ms ⦄)
@@ -3799,7 +3799,7 @@ theorem vcpu_unbind_stage3TA
         fl4VcpuUnbind (specPtr vc) σ = ({((), σ')}, False) ∧
         JStage3TA st AR { Z with hw := hw' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 res.1 res.2 σ' m ∧
         SchedValidA σ' ∧
-        VcpuRec6A st { Z with hw := hw' } OS Bf res.1 σ' ∧
+        VcpuRec6A st { Z with hw := hw' } H OS Bf res.1 σ' ∧
         Clock res.2 σ'.machineState ∧
         σ'.machineState.timeState = σ.machineState.timeState ∧
         σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧
@@ -3855,7 +3855,7 @@ theorem vcpu_finalise_stage3TA
     {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (hSV : SchedValidA σ)
-    (R6 : VcpuRec6A st Z OS Bf s σ)
+    (R6 : VcpuRec6A st Z H OS Bf s σ)
     (hCl : Clock a σ.machineState)
     (hClVm : ∀ s' a' ms (u : U64), Clock a' ms → vspace.set_vm_root st ar s' a' u ⦃ r => Clock r.2 ms ⦄)
     (hClFlush : ∀ a' ms (vc : U64), Clock a' ms → ar.vcpu_flush a' vc ⦃ a'' => Clock a'' ms ⦄)
@@ -3871,7 +3871,7 @@ theorem vcpu_finalise_stage3TA
         fl4VcpuUnbind (specPtr vc) σ = ({((), σ')}, False) ∧
         JStage3TA st AR { Z with hw := hw' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 res.1 res.2 σ' m ∧
         SchedValidA σ' ∧
-        VcpuRec6A st { Z with hw := hw' } OS Bf res.1 σ' ∧
+        VcpuRec6A st { Z with hw := hw' } H OS Bf res.1 σ' ∧
         Clock res.2 σ'.machineState ∧
         σ'.machineState.timeState = σ.machineState.timeState ∧
         σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧
@@ -3918,7 +3918,7 @@ theorem vcpu_detach_stage3GA
     (hRunBack : ∀ t ∈ Z.T, L.mem s (runVcpuA t) ≠ 0#u64 → L.mem s (wa (L.mem s (runVcpuA t)) 24#u64) = t)
     (hVcOS : ∀ b, VcW Z.V b → ¬ InOS OS b)
     (hFrOff : FrOff st Z.Cs OS (L.ksb s) s)
-    (hUserFr : UserFrSpecA st OS s σ) (hFrTh : FrThA st Z.th OS s)
+    (hUserFr : UserFrSpecA st H OS s σ) (hFrTh : FrThA st Z.th OS s)
     (hBfSpec : ∀ bp ∈ Bf, bp.2 = specPtr bp.1)
     (hCl : Clock a σ.machineState)
     (hClVm : ∀ s' a' ms (u : U64), Clock a' ms → vspace.set_vm_root st ar s' a' u ⦃ r => Clock r.2 ms ⦄)
@@ -3940,7 +3940,7 @@ theorem vcpu_detach_stage3GA
         VcSym1A st Z.T res.1 ∧ VcSym2A st Z.V res.1 ∧
         (∀ v ∈ Z.V, L.mem res.1 v ≠ 0#u64 → L.mem res.1 (wa (L.mem res.1 v) 3664#u64) = v) ∧
         (∀ u ∈ Z.T, L.mem res.1 (runVcpuA u) ≠ 0#u64 → L.mem res.1 (wa (L.mem res.1 (runVcpuA u)) 24#u64) = u) ∧
-        UserFrSpecA st OS res.1 σ' ∧
+        UserFrSpecA st H OS res.1 σ' ∧
         Clock res.2 σ'.machineState ∧
         σ'.machineState.timeState = σ.machineState.timeState ∧
         σ'.machineState.lastMachineTime = σ.machineState.lastMachineTime ∧
@@ -3962,7 +3962,7 @@ theorem vcpu_detach_stage3GA
             x'.tcbSchedContext = x.tcbSchedContext ∧
             x'.tcbState = x.tcbState) ∧
       FrKeepA st OS s σ res.1 σ' ⦄ := by
-  let R6 : VcpuRec6A st Z OS Bf s σ :=
+  let R6 : VcpuRec6A st Z H OS Bf s σ :=
     ⟨hSnap, hVcSym1, hVcSym2, hVcBack, hRunBack, hVcOS, hFrOff, hUserFr, hFrTh, hBfSpec⟩
   unfold vcpu.detach
   refine WP.spec_bind (vcpu_cancel_run_stage3TA J hSV R6 hCl ht) ?_

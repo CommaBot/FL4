@@ -491,7 +491,7 @@ theorem JSyscallA.setSchedParamsEpA [PlainStore st]
         (absCapA (capA st sd (cslotAddrA κsrc))))))
     have hFs : ∀ s2, cdt.insert st sd (.Endpoint p b sn rv g gr) (cslotAddrA κsrc) (cslotAddrA sl) = ok s2 →
         s2 = s2a := fun s2 h2 => okinj (h2.symm.trans hs2a)
-    obtain ⟨s2, σ2, hs2, hm, hbk, -, J2⟩ := JStage3A.capInsertTcbSlotA (J := Jd) κsrc sl (ps := ps) ⟨hss1, hss2⟩
+    obtain ⟨s2, σ2, hs2, hm, hbk, -, J2⟩ := JStage3A.capInsertTcbSlotA (hrd := RootDerivA.of_no (NoRootKindA.of_ne (fun _ _ _ h => by cases h) (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)) (NoPtKindA.of_ne (fun _ _ _ _ h => by cases h))) (J := Jd) κsrc sl (ps := ps) ⟨hss1, hss2⟩
       (t0 := t) hthT (i := 3) (by decide) (by decide) (by decide) hsl
       (by rw [hS']; simp) hdn (J.delCanA _ hdOS)
       (nc := .Endpoint p b sn rv g gr) (anc := absCapA (.Endpoint p b sn rv g gr)) (fun _ => hN) hwf

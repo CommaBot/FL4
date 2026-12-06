@@ -113,7 +113,7 @@ instance j7FrA_j7LA {S : Type} {st : machine.Store S} [L : LawfulStore st]
 /-- Record-edit #6 per-step facts carried alongside `JStage3TA` (projected directly from `JStage3A`
 and `DelRecA`). -/
 structure VcpuRec6A {S : Type} (st : machine.Store S) [L : LawfulStore st]
-    (Z : XSetsA) (OS : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word))
+    (Z : XSetsA) (H : Heap) (OS : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word))
     (s : S) (σ : Fl4SpecA64.State Unit) : Prop where
   snap : VcpuStateSnapA Z.V (L.mem s) σ
   vcSym1 : VcSym1A st Z.T s
@@ -122,7 +122,7 @@ structure VcpuRec6A {S : Type} (st : machine.Store S) [L : LawfulStore st]
   runBack : ∀ t ∈ Z.T, L.mem s (runVcpuA t) ≠ 0#u64 → L.mem s (wa (L.mem s (runVcpuA t)) 24#u64) = t
   vcOS : ∀ b, VcW Z.V b → ¬ InOS OS b
   frOff : FrOff st Z.Cs OS (L.ksb s) s
-  userFr : UserFrSpecA st OS s σ
+  userFr : UserFrSpecA st H OS s σ
   frTh : FrThA st Z.th OS s
   bfSpec : ∀ bp ∈ Bf, bp.2 = specPtr bp.1
 
@@ -549,7 +549,7 @@ theorem JStage3VcpuCoreA.toJA
     (vcBack : ∀ v ∈ Z.V, L.mem s v ≠ 0#u64 → L.mem s (wa (L.mem s v) 3664#u64) = v)
     (runBack : ∀ t ∈ Z.T, L.mem s (runVcpuA t) ≠ 0#u64 → L.mem s (wa (L.mem s (runVcpuA t)) 24#u64) = t)
     (vcSnap : VcpuStateSnapA Z.V (L.mem s) σ) (vcOS : ∀ b, VcW Z.V b → ¬ InOS OS b)
-    (userFr : UserFrSpecA st OS s σ) (frTh : FrThA st Z.th OS s) (bfSpec : ∀ bp ∈ Bf, bp.2 = specPtr bp.1) :
+    (userFr : UserFrSpecA st H OS s σ) (frTh : FrThA st Z.th OS s) (bfSpec : ∀ bp ∈ Bf, bp.2 = specPtr bp.1) :
     JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m :=
   { toJEntA := ⟨⟨J.ent, sysl⟩, J.j, J.tcbs, J.scs, J.sq, J.ap, J.pp, J.s1, J.ko, J.ptH, J.tabInj,
       J.poolOff, J.objAlloc, J.idleAnchor, J.vsVc⟩
@@ -575,7 +575,7 @@ omit [J7PpA st J7] [J7FrA st J7] in
 theorem JStage3VcpuCoreA.toJA_vcpuA {hw' : HwRootA} {a' : A} {σ' : Fl4SpecA64.State Unit}
     (J0 : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (J' : JStage3VcpuCoreA st AR { Z with hw := hw' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s' a' σ' m)
-    (hSV' : SchedValidA σ') (R6' : VcpuRec6A st { Z with hw := hw' } OS Bf s' σ')
+    (hSV' : SchedValidA σ') (R6' : VcpuRec6A st { Z with hw := hw' } H OS Bf s' σ')
     (osk : OSKeep st OS s s') (sysl : SysL st H Z.Cs OS ia ie s') (symL : SymL st H Z.Cs s') :
     JStage3A st AR { Z with hw := hw' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s' a' σ' m :=
   have capE : ∀ y ∈ OS, capA st s' y = capA st s y := fun y hy => osk.capA hy
@@ -640,7 +640,8 @@ private theorem vcpuWr_inHeapA
       · exact Or.inr (Or.inr rfl)
     have ev : (wa t K).val = t.val + K.val := by rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
     exact Or.inr (Or.inl ⟨t, ht, htH, K, hKv, ev⟩)
-  · exact Or.inr (Or.inr ⟨ptr, bits.val, fo y hy ptr sz r mp ept asid va hc bits hbits, h1, h2⟩)
+  · obtain ⟨q, z, hq, hbz, hq1, hq2⟩ := (fo y hy ptr sz r mp ept asid va hc bits hbits).obj
+    exact Or.inr (Or.inr ⟨q, z, hq, by omega, by omega⟩)
 
 omit [J7PpA st J7] in
 /-- No `OS` slot word lies in `VcpuWrNoStA` (core). -/
@@ -939,16 +940,28 @@ theorem vcpuSnap_off_vcpuWrCoreA
     have hne : v ≠ t := fun h => by rw [h, htH] at hH; cases hH
     have hd := J.ent.heap.disj v (.other 12) t .tcb hH htH hne
     change v.val + 4096 ≤ t.val ∨ t.val + 4096 ≤ v.val at hd; have := congrArg UScalar.val e; omega
-  · have hptrH := fo u hu ptr sz r mp ept asid va hc bits hbits
+  · have hFr := fo u hu ptr sz r mp ept asid va hc bits hbits
+    have h12 : 12 ≤ bits.val := by
+      cases sz <;> simp only [capability.FrameSize.bits] at hbits <;> rw [← okinj hbits] <;> simp
     by_cases he : v = ptr
     · subst he
-      have hbits12 : bits.val = 12 := HKind.other.inj (Option.some.inj (hH.symm.trans hptrH)).symm
-      have hv_al : Aligned v := by
-        have := J.ent.heap.align v _ hH; change v.val % 4096 = 0 at this; show v.val % 8 = 0; omega
-      have hv_ub : v ∈ Ub := frub u hu v sz r mp ept asid va hc bits hbits v hv_al (le_refl _) (by rw [hbits12]; omega)
-      exact vcub.1 v ⟨v, hv, 0#u64, by simp, by simp, (wa_zeroVcA v).symm⟩ hv_ub
-    · have hd := J.ent.heap.disj v (.other 12) ptr (.other bits.val) hH hptrH he
-      change v.val + 4096 ≤ ptr.val ∨ ptr.val + 2 ^ bits.val ≤ v.val at hd; omega
+      obtain ⟨b0, k0, hb0, hbk, g1, g2⟩ := hFr.obj
+      have h1 : 1 ≤ 2 ^ bits.val := Nat.one_le_two_pow
+      have b0v : b0 = v := by
+        by_contra hne
+        have := J.ent.heap.disj b0 _ v _ hb0 hH hne
+        simp only [HKind.bits] at this
+        omega
+      subst b0v
+      rw [hH] at hb0
+      have hk0 : k0 = 12 := HKind.other.inj (Option.some.inj hb0).symm
+      have hbits12 : bits.val = 12 := by omega
+      have hv_al : Aligned b0 := by
+        have := J.ent.heap.align b0 _ hH; change b0.val % 4096 = 0 at this; show b0.val % 8 = 0; omega
+      have hv_ub : b0 ∈ Ub := frub u hu b0 sz r mp ept asid va hc bits hbits b0 hv_al (le_refl _) (by rw [hbits12]; omega)
+      exact vcub.1 b0 ⟨b0, hv, 0#u64, by simp, by simp, (wa_zeroVcA b0).symm⟩ hv_ub
+    · have hd := hFr.off12 J.ent.heap h12 hH (Ne.symm he)
+      omega
 
 omit [J7PpA st J7] in
 /-- Every `VcpuStateSnapA` word (`v + 16`, `v + 32`, `v + 40`, `v + 64 + 8*i` for `i < 64`)
@@ -1202,7 +1215,7 @@ set_option maxHeartbeats 1600000 in
 (serves both `JStage3TA.of_vcpuStepA` and `JStage3A.of_vcpuStepA` without requiring `SActA σ`). -/
 theorem JStage3VcpuCoreA.of_vcpuStepA
     (J : JStage3VcpuCoreA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
-    (R6 : VcpuRec6A st Z OS Bf s σ)
+    (R6 : VcpuRec6A st Z H OS Bf s σ)
     {hw' : HwRootA} {regWr : Bool}
     (w : WritesIn st s s' (VcpuWrFootA st regWr Z OS s))
     (HS : VcpuSpecStepA H σ σ' regWr)
@@ -1543,7 +1556,15 @@ theorem JStage3VcpuCoreA.of_vcpuStepA
       pml := fun y hy p mp asid h => by
         have hyOS : y ∈ OS := J.j5.2.1 y hy
         unfold capAtA at h; rw [(osk y hyOS).1, (osk y hyOS).2.1] at h; exact J.j.1.pml y hy p mp asid h,
-      vs := vsRel', ext := extRel' }
+      vs := vsRel', ext := extRel'
+      vsu := by
+        rw [hk]
+        exact J.j.1.vsu.of_frame J.j.1.ext.xal (fun b hb => hb.elim (extfoot b) (vsfoot b))
+          ⟨HS.asid, fun p hp => by
+            obtain ⟨f, hf, -⟩ := J.j.1.vs.pool p hp
+            rw [HS.keepObj hf (fun _ e => by cases e) (fun _ e => by cases e), hf]⟩
+          (PtClosedA.of_cap fun y hy => Or.inl (by
+            unfold capAtA; rw [(osk y (J.j5.2.1 y hy)).1, (osk y (J.j5.2.1 y hy)).2.1])) }
   have s2Core' : Stage2CoreA (L := L) { Z with hw := hw' } s' σ' :=
     ⟨fun r hr => let ⟨es, hes⟩ := J.j.2.2.1.obj r hr; ⟨es, HS.keepObj hes (fun _ e => by cases e) (fun _ e => by cases e)⟩,
      fun p es hp => J.j.2.2.1.back p es (HS.backObj hp (fun _ e => by cases e) (fun _ e => by cases e)),
@@ -1954,7 +1975,7 @@ theorem JStage3VcpuCoreA.of_vcpuStepA
       origLive := fun x h => J.origLive x (by rw [HS.orig] at h; exact h)
       nullOrig := fun sl h => by rw [HS.orig]; exact J.nullOrig sl (by rw [← HS.specCapAt sl]; exact h)
       thPos := J.thPos
-      frBase := J.frBase.keepA capE
+      frBase := J.frBase.keepOS osk
       devFr := J.devFr.keepA capE fun p dev pg h => HS.keepObj h (fun _ e => by cases e) (fun _ e => by cases e)
       finCov := J.finCov.keepA
         (fun q r cs h => HS.backObj h (fun _ e => by cases e) (fun _ e => by cases e))
@@ -2036,7 +2057,7 @@ theorem _root_.Fl4ProofsA64.P3.SActA.of_vcpuStepA {H : Heap} {σ σ' : Fl4SpecA6
 (wrapper over `JStage3VcpuCoreA.of_vcpuStepA`). -/
 theorem JStage3TA.of_vcpuStepA
     (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
-    (R6 : VcpuRec6A st Z OS Bf s σ)
+    (R6 : VcpuRec6A st Z H OS Bf s σ)
     {hw' : HwRootA} {regWr : Bool}
     (w : WritesIn st s s' (VcpuWrFootA st regWr Z OS s))
     (HS : VcpuSpecStepA H σ σ' regWr)
@@ -2063,7 +2084,7 @@ theorem JStage3TA.of_vcpuStepA
 theorem _root_.Fl4ProofsA64.P3.JStage3A.of_vcpuStepA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (hNoSw : ∀ u, σ.schedulerAction ≠ .switchThread u)
-    (R6 : VcpuRec6A st Z OS Bf s σ)
+    (R6 : VcpuRec6A st Z H OS Bf s σ)
     {hw' : HwRootA} {regWr : Bool}
     (w : WritesIn st s s' (VcpuWrFootA st regWr Z OS s))
     (HS : VcpuSpecStepA H σ σ' regWr)
@@ -2081,7 +2102,7 @@ theorem _root_.Fl4ProofsA64.P3.JStage3A.of_vcpuStepA
     (hDeadTvcpu : ∀ t ∈ Z.T, DeadA st OS .tcb s' t → L.mem s' (wa t 3664#u64) = 0#u64)
     (hDeadVcRun : ∀ v ∈ Z.V, DeadA st OS .vcpu s' v → L.mem s' (wa v 24#u64) = 0#u64)
     (hZombNoVc : ZombieTcbNoVcpuA st OS s')
-    (hSV' : SchedValidA σ') (R6' : VcpuRec6A st { Z with hw := hw' } OS Bf s' σ')
+    (hSV' : SchedValidA σ') (R6' : VcpuRec6A st { Z with hw := hw' } H OS Bf s' σ')
     (sysl : SysL st H Z.Cs OS ia ie s') (symL : SymL st H Z.Cs s') :
     JStage3A st AR { Z with hw := hw' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s' a' σ' m :=
   (JStage3VcpuCoreA.of_vcpuStepA (J.toVcpuCoreA hNoSw) R6 w HS har hUtVs hVcCore hVcRun hRunVcpu
@@ -2107,13 +2128,13 @@ theorem _root_.Fl4ProofsA64.P3.JStage3TA.liveOffKerA (J : JStage3TA st AR Z H OS
     ∃ p k, H p = some k ∧ p.val ≤ b.val ∧ b.val < p.val + 2 ^ k.bits := by
   obtain ⟨u, hu, ptr, size, rights, x1, x2, x3, x4, bits, hc, hb, lo, hi⟩ := lv
   obtain ⟨_, Ub, -, -, -, fo, -, frub, -, vcub, -⟩ := J7FrA.fr (st := st) _ _ _ _ _ _ J.j7
-  have hpH : H ptr = some (.other bits.val) := fo u hu ptr size rights x1 x2 x3 x4 hc bits hb
+  have hpH : FrAt H ptr bits := fo u hu ptr size rights x1 x2 x3 x4 hc bits hb
+  obtain ⟨q, k, hq, hbk, hq1, hq2⟩ := hpH.obj
   refine ⟨fun h => vcub b h (frub u hu ptr size rights x1 x2 x3 x4 hc bits hb b al lo hi),
-    fun t ht o ho e => ?_, ptr, .other bits.val, hpH, lo, hi⟩
+    fun t ht o ho e => ?_, q, .other k, hq, by omega, by show b.val < q.val + 2 ^ k; omega⟩
   have htH : H t = some .tcb := show t ∈ H.tcbs by rw [J.tcbs]; exact ht
   have hft := J.ent.heap.fits t .tcb htH; change t.val + 4096 ≤ 2 ^ 64 at hft
-  have hne : t ≠ ptr := fun e => by rw [e, hpH] at htH; cases htH
-  have hd := J.ent.heap.disj t .tcb ptr (.other bits.val) htH hpH hne
+  have hd := hpH.disjK J.ent.heap htH (fun z => by simp)
   change t.val + 4096 ≤ ptr.val ∨ ptr.val + 2 ^ bits.val ≤ t.val at hd
   have ev : (core.num.U64.wrapping_add t o).val = t.val + o.val := by
     rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)
@@ -2134,13 +2155,13 @@ theorem JStage3VcpuCoreA.liveOffKerCoreA (J : JStage3VcpuCoreA st AR Z H OS U Ac
     ∃ p k, H p = some k ∧ p.val ≤ b.val ∧ b.val < p.val + 2 ^ k.bits := by
   obtain ⟨u, hu, ptr, size, rights, x1, x2, x3, x4, bits, hc, hb, lo, hi⟩ := lv
   obtain ⟨_, Ub, -, -, -, fo, -, frub, -, vcub, -⟩ := J7FrA.fr (st := st) _ _ _ _ _ _ J.j7
-  have hpH : H ptr = some (.other bits.val) := fo u hu ptr size rights x1 x2 x3 x4 hc bits hb
+  have hpH : FrAt H ptr bits := fo u hu ptr size rights x1 x2 x3 x4 hc bits hb
+  obtain ⟨q, k, hq, hbk, hq1, hq2⟩ := hpH.obj
   refine ⟨fun h => vcub b h (frub u hu ptr size rights x1 x2 x3 x4 hc bits hb b al lo hi),
-    fun t ht o ho e => ?_, ptr, .other bits.val, hpH, lo, hi⟩
+    fun t ht o ho e => ?_, q, .other k, hq, by omega, by show b.val < q.val + 2 ^ k; omega⟩
   have htH : H t = some .tcb := show t ∈ H.tcbs by rw [J.tcbs]; exact ht
   have hft := J.ent.heap.fits t .tcb htH; change t.val + 4096 ≤ 2 ^ 64 at hft
-  have hne : t ≠ ptr := fun e => by rw [e, hpH] at htH; cases htH
-  have hd := J.ent.heap.disj t .tcb ptr (.other bits.val) htH hpH hne
+  have hd := hpH.disjK J.ent.heap htH (fun z => by simp)
   change t.val + 4096 ≤ ptr.val ∨ ptr.val + 2 ^ bits.val ≤ t.val at hd
   have ev : (core.num.U64.wrapping_add t o).val = t.val + o.val := by
     rw [wa_valm]; exact Nat.mod_eq_of_lt (by omega)

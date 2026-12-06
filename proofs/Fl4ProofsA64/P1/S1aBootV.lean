@@ -51,16 +51,10 @@ theorem UbFr.usrW (hH : HeapOK H) (hF : FrameOK st H OS s) (hU : UbFr st OS Ub s
     ∀ b ∈ Ub, UsrW st H.tcbs Cs H H.frame H.scs H.scBits s b := by
   intro b hb
   obtain ⟨y, hy, ptr, size, rights, x1, x2, x3, x4, bits, hc, hbits, h1, h2⟩ := hU b hb
-  have hq : H ptr = some (.other bits.val) := hF y hy ptr size rights x1 x2 x3 x4 hc bits hbits
+  have hq : FrAt H ptr bits := hF y hy ptr size rights x1 x2 x3 x4 hc bits hbits
   have hrk := (hfo y hy ptr size rights x1 x2 x3 x4 hc bits hbits).2
   have off : ∀ q k, H q = some k → (∀ z, k ≠ .other z) →
-      q.val + 2 ^ k.bits ≤ ptr.val ∨ ptr.val + 2 ^ bits.val ≤ q.val := fun q k hk hn => by
-    have e : q ≠ ptr := by
-      rintro rfl
-      rw [hq] at hk
-      exact hn _ (Option.some.inj hk).symm
-    have g := hH.disj q k ptr _ hk hq e
-    rwa [show (HKind.other bits.val).bits = bits.val from rfl] at g
+      q.val + 2 ^ k.bits ≤ ptr.val ∨ ptr.val + 2 ^ bits.val ≤ q.val := fun q k hk hn => hq.disjK hH hk hn
   have hb8 : b.val % 8 = 0 := hal b hb
   refine ⟨⟨hal b hb, fun t ht => ?_, fun c hc => ?_⟩, fun e he => ?_, (UbFr.omega hH hF hU hal b hb).2,
     fun o ho _ => ?_, fun c hc => ?_⟩
