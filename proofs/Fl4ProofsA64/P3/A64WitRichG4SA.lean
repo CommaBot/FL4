@@ -146,7 +146,7 @@ theorem rich_schedValid (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4
   getJ1
   have hq : ∀ d p, (σR).readyQueues d p = [] := fun _ _ => rfl
   have hrl : (σR).releaseQueue = [] := rfl
-  refine ⟨fun d p t h => by rw [hq] at h; cases h, fun ha => by cases ha, ?_, fun t h => by rw [hrl] at h; cases h⟩
+  refine ⟨fun d p t h => (by rw [hq] at h; cases h), fun ha => (by cases ha), ?_, fun t h => (by rw [hrl] at h; cases h)⟩
   intro t x sc hk hb hsc
   have hcov := J1.scCov
   rcases richK_tcb hk with ⟨-, rfl⟩ | ⟨e, rfl⟩ | h
