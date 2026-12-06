@@ -169,12 +169,14 @@ theorem insert_subframes_j5A
       rw [← hIns] at mJ
       obtain ⟨s2', hs2', wJ, edJ, hfullJ, ekJ, J52⟩ := spec_existsA mJ
       rw [hs2] at hs2'
-      obtain rfl : s2' = s2 := (okinj hs2').symm
+      have e1 : s2' = s2 := (okinj hs2').symm
+      subst s2'
       have mB := insWC_bitsA hO hsOS hdOS hss_ne_sd rfl hw hnN
       rw [← hIns] at mB
       obtain ⟨s2'', hs2'', hbk, hrd, hfd⟩ := spec_existsA mB
       rw [hs2] at hs2''
-      obtain rfl : s2'' = s2 := (okinj hs2'').symm
+      have e2 : s2'' = s2 := (okinj hs2'').symm
+      subst s2''
       rw [hs2, bind_ok]
       have hinc : (i + 1#u64) ⦃ i4 => i4.val = i.val + 1 ⦄ := by step as ⟨i4, hi4⟩; omega
       obtain ⟨i4, hi4Ok, hi4Val⟩ := spec_ex_fd hinc
