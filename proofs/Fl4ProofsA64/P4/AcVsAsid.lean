@@ -30,8 +30,24 @@ theorem vspaceForAsid_some {σ : State Z} {asid : Asid} {r : ObjRef} (h : vspace
       σ.kheap pl = some (.archObj (.asidPool f)) ∧ f (asidLowBitsOf asid) = some (.asidPoolVSpace r) := by
   unfold vspaceForAsid entryForAsid poolForAsid entryForPool at h
   simp [lookup_bind_eq, Lookup.oassert, Lookup.oreturn, Lookup.ofail, oapply, Option.bind_eq_some_iff] at h
-  trace_state
-  sorry
+  obtain ⟨-, pl, hp, ent, ⟨f, hq, he⟩, hr⟩ := h
+  refine ⟨pl, f, hp, ?_, ?_⟩
+  · unfold asidPoolsOf optMap aobjsOf aobjOf asidPoolOf at hq
+    unfold optMap at hq
+    cases hk : σ.kheap pl with
+    | none => rw [hk] at hq; simp at hq
+    | some ko =>
+      rw [hk] at hq
+      cases ko with
+      | archObj ao =>
+        cases ao with
+        | asidPool pp => simp at hq; subst hq; rfl
+        | _ => simp at hq
+      | _ => simp at hq
+  · cases ent
+    simp only [AsidPoolEntry.apVspace] at hr
+    subst hr
+    exact he
 
 theorem vspaceForAsid_reach {σ : State Z} {asid : Asid} {r : ObjRef} (h : vspaceForAsid asid σ = some r) :
     VsReach σ r (rootShift (σ.kheap r)) ∧
