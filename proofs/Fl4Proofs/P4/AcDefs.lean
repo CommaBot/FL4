@@ -200,6 +200,11 @@ on the VCPU only (`VcpuState.tcb`); `hrefTcb` is its thread-side edge (`tcbVcpuO
   own reply stack (`reply_unlink_sc` pops and truncates them). -/
   | scReply (sc r : ObjRef) : (∃ s n, σ.kheap sc = some (.schedContext s n) ∧ r ∈ s.scReplies) →
       StateObjsToPolicy σ sc .schedBind r
+  /-- **FL4 MCS design clause** (S0 delta 4): a Reply object may be addressed `reply` by its own label towards the thread
+  it links (the callee's Reply object linking its caller). With `scReply` and the return closure it gives a callee that owns
+  the Reply the `schedBind` authority over the caller's context chain (`replyRemove`'s writes). -/
+  | replyTcb (r t : ObjRef) : (∃ x, σ.kheap r = some (.reply x) ∧ x.replyTcb = some t) →
+      StateObjsToPolicy σ r .reply t
 
 /-- l4v `state_asids_to_policy_arch` (`state_asids_to_policy_aux`, X64 shape), without `sata_asid_lookup`
 (S4): the ASIDs a cap may affect, and the ASID-pool-maps-ASID edges. -/

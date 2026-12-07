@@ -83,7 +83,7 @@ theorem IV.setEndpoint_auth (hm : aag.mayEditReadyQueues) (e : ObjRef) (new : En
         left
         show NoEdgeObj (Function.update σ.kheap y (some (.endpoint new)) y)
         rw [Function.update_self]
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · intro _ _ h; simp [capOf] at h
         · intro _ h; cases h
         · intro _ h; cases h
@@ -91,6 +91,8 @@ theorem IV.setEndpoint_auth (hm : aag.mayEditReadyQueues) (e : ObjRef) (new : En
         · intro _ h; cases h
         · intro _ h; cases h
         · intro _ _ h; cases h
+        · intro _ h; cases h
+        · intro _ h; cases h
       · exact absurd (Function.update_of_ne h _ _) hy
     · by_cases h : y = e
       · subst h
@@ -170,7 +172,10 @@ theorem setReplyTcb_own_iv (hm : aag.mayEditReadyQueues) (r t : ObjRef) (hown : 
   · obtain ⟨x, hx⟩ := hs.2
     exact ⟨_, hx, trivial, trivial, fun hw => rfl, Relation.ReflTransGen.single (.lrefl _ _ hs.1.2.1)⟩
   · obtain ⟨x, hx⟩ := hs.2
-    refine PasRefined.of_replyUpdate (p := r) (ro := x) hs.1.1 hx rfl rfl rfl rfl (fun t' ht' => Or.inr ?_)
+    refine PasRefined.of_replyUpdate (p := r) (ro := x) hs.1.1 hx rfl rfl rfl rfl (fun t' ht' => Or.inr ⟨?_, ?_⟩)
+    · have e : t' = t := (Option.some.inj ht').symm
+      rw [e, hown, hs.1.2.1]
+      exact hs.1.1.wf.2.1 _
     intro ptr rr a hc _
     have e : t' = t := (Option.some.inj ht').symm
     rw [e, hown, hs.1.2.2 ptr rr hc]

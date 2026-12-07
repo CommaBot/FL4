@@ -27,8 +27,9 @@ theorem PasRefined.of_replyUpdate {σ σ' : State Z} {p : ObjRef} {ro ro' : Repl
     (hcdt : σ'.cdt = σ.cdt) (hirq : σ'.interruptIrqNode = σ.interruptIrqNode)
     (harch : σ'.archState.armAsidTable = σ.archState.armAsidTable)
     (hlink : ∀ t, ro'.replyTcb = some t → ro.replyTcb = some t ∨
-      ∀ ptr rr a, capsOfState σ ptr = some (.replyCap p rr) → a ∈ replyCapRightsToAuth rr →
-        (aag.objAbs ptr.1, a, aag.objAbs t) ∈ aag.policy) :
+      ((aag.objAbs p, Auth.reply, aag.objAbs t) ∈ aag.policy ∧
+        ∀ ptr rr a, capsOfState σ ptr = some (.replyCap p rr) → a ∈ replyCapRightsToAuth rr →
+          (aag.objAbs ptr.1, a, aag.objAbs t) ∈ aag.policy)) :
     PasRefined aag σ' := by
   have cs : ∀ ptr, capsOfState σ' ptr = capsOfState σ ptr := by
     intro ptr
@@ -41,6 +42,7 @@ theorem PasRefined.of_replyUpdate {σ σ' : State Z} {p : ObjRef} {ro ro' : Repl
     by_cases hx : q = p
     · subst hx; rw [hk, Function.update_self, hold]
     · rw [hk, Function.update_of_ne hx]
+  have hK : VsKeepA σ σ' := VsKeepA.of_update hold (by simp [IsVsObj]) (by simp [IsVsObj]) hk harch
   have nt : ∀ v ko, σ'.kheap v = some ko → (∀ y, ko ≠ .reply y) → σ.kheap v = some ko := by
     intro v ko hv hn
     by_cases hx : v = p
@@ -54,7 +56,8 @@ theorem PasRefined.of_replyUpdate {σ σ' : State Z} {p : ObjRef} {ro ro' : Repl
     asids := fun l a l' hs => hp.asids l a l' (by
       cases hs with
       | asid ptr ac asid h1 h2 => exact .asid ptr ac asid (by simpa [cs] using h1) h2
-      | pool asid pp h1 h2 => exact .pool asid pp (by simpa [harch] using h1) h2)
+      | pool asid pp h1 h2 => exact .pool asid pp (by simpa [harch] using h1) h2
+      | lookup asid pp root h1 h2 => exact .lookup_of_keep hK h1 h2)
     irqs := fun l a l' hs => hp.irqs l a l' (by
       cases hs with
       | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2)
@@ -84,6 +87,17 @@ theorem PasRefined.of_replyUpdate {σ σ' : State Z} {p : ObjRef} {ro ro' : Repl
   | .ntfnSc _ _ h1 =>
     obtain ⟨y, hv, ht⟩ := h1
     exact hp.objs _ _ _ (.ntfnSc _ _ ⟨y, nt _ _ hv (by simp), ht⟩)
+  | .replyTcb r t h1 =>
+    obtain ⟨rep, hr, ht⟩ := h1
+    by_cases hx : r = p
+    · subst hx
+      rw [hk, Function.update_self] at hr
+      cases hr
+      rcases hlink t ht with h | h
+      · exact hp.objs _ _ _ (.replyTcb r t ⟨ro, hold, h⟩)
+      · exact h.1
+    · rw [hk, Function.update_of_ne hx] at hr
+      exact hp.objs _ _ _ (.replyTcb r t ⟨rep, hr, ht⟩)
   | .replyCapTcb ptr r t a h1 =>
     obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
     rw [cs] at hc
@@ -93,9 +107,10 @@ theorem PasRefined.of_replyUpdate {σ σ' : State Z} {p : ObjRef} {ro ro' : Repl
       cases hr
       rcases hlink t ht with h | h
       · exact hp.objs _ _ _ (.replyCapTcb ptr r t a ⟨r', hc, ha, ro, hold, h⟩)
-      · exact h ptr r' a hc ha
+      · exact h.2 ptr r' a hc ha
     · rw [hk, Function.update_of_ne hx] at hr
       exact hp.objs _ _ _ (.replyCapTcb ptr r t a ⟨r', hc, ha, rep, hr, ht⟩)
+  | .vref _ _ _ h1 => exact hp.objs _ _ _ (.vref_of_keep hK h1)
   | .scReply sc r h1 =>
     obtain ⟨y, m, hv, hrr⟩ := h1
     exact hp.objs _ _ _ (.scReply sc r ⟨y, m, nt _ _ hv (by simp), hrr⟩)
@@ -123,6 +138,7 @@ theorem PasRefined.of_tcbLink {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp :
     intro q hq; unfold tcbOf; rw [hk, Function.update_of_ne hq]
   have tp : tcbOf σ' p = some t' := by unfold tcbOf; rw [hk, Function.update_self]
   have tp0 : tcbOf σ p = some t := by unfold tcbOf; rw [hold]
+  have hK : VsKeepA σ σ' := VsKeepA.of_update hold (by simp [IsVsObj]) (by simp [IsVsObj]) hk harch
   have nt : ∀ v ko, σ'.kheap v = some ko → (∀ t2, ko ≠ .tcb t2) → σ.kheap v = some ko := by
     intro v ko hv hn
     by_cases hx : v = p
@@ -136,7 +152,8 @@ theorem PasRefined.of_tcbLink {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp :
     asids := fun l a l' hs => hp.asids l a l' (by
       cases hs with
       | asid ptr ac asid h1 h2 => exact .asid ptr ac asid (by simpa [cs] using h1) h2
-      | pool asid pp h1 h2 => exact .pool asid pp (by simpa [harch] using h1) h2)
+      | pool asid pp h1 h2 => exact .pool asid pp (by simpa [harch] using h1) h2
+      | lookup asid pp root h1 h2 => exact .lookup_of_keep hK h1 h2)
     irqs := fun l a l' hs => hp.irqs l a l' (by
       cases hs with
       | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2)
@@ -206,9 +223,13 @@ theorem PasRefined.of_tcbLink {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp :
     | .ntfnSc n sc h1 =>
       obtain ⟨x, hv, ht⟩ := h1
       exact hp.objs _ _ _ (.ntfnSc n sc ⟨x, nt n _ hv (by simp), ht⟩)
+    | .replyTcb r q h1 =>
+      obtain ⟨rep, hr, ht⟩ := h1
+      exact hp.objs _ _ _ (.replyTcb r q ⟨rep, nt r _ hr (by simp), ht⟩)
     | .replyCapTcb ptr r q a h1 =>
       obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
       exact hp.objs _ _ _ (.replyCapTcb ptr r q a ⟨r', by rwa [cs] at hc, ha, rep, nt r _ hr (by simp), ht⟩)
+    | .vref _ _ _ h1 => exact hp.objs _ _ _ (.vref_of_keep hK h1)
     | .scReply sc r h1 =>
       obtain ⟨y, m, hv, hr⟩ := h1
       exact hp.objs _ _ _ (.scReply sc r ⟨y, m, nt sc _ hv (by simp), hr⟩)

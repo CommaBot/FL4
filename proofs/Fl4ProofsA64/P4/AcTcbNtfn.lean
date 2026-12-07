@@ -149,6 +149,7 @@ theorem PasRefined.of_ntfnUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjRe
     by_cases hq : q = p
     · subst hq; simp [tcbOf, updHeap, hk]
     · simp [tcbOf, updHeap, Function.update_of_ne hq]
+  have hK : VsKeepA σ (updHeap σ p (.notification n')) := VsKeepA.of_update hk (by simp [IsVsObj]) (by simp [IsVsObj]) rfl rfl
   have hcaps : capsOfState (updHeap σ p (.notification n')) = capsOfState σ := by
     funext ptr
     rw [capsOfState_updHeap]
@@ -197,10 +198,14 @@ theorem PasRefined.of_ntfnUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjRe
         rw [hsc] at hv
         exact hp.objs _ _ _ (.ntfnSc x0 y ⟨n, hk, hv⟩)
       · exact hp.objs _ _ _ (.ntfnSc x0 y ⟨n0, by simpa [updHeap, Function.update_of_ne hq] using hn, hv⟩)
+    | replyTcb _ _ h1 =>
+      obtain ⟨rep, hkk, ht⟩ := h1
+      exact hp.objs _ _ _ (.replyTcb _ _ ⟨rep, hnt _ _ (fun _ h => by cases h) hkk, ht⟩)
     | replyCapTcb ptr r _ a h1 =>
       obtain ⟨r', hcap, ha, rep, hkk, ht⟩ := h1
       exact hp.objs _ _ _ (.replyCapTcb ptr r y a ⟨r', by rwa [hcaps] at hcap, ha, rep,
         hnt r _ (fun _ h => by cases h) hkk, ht⟩)
+    | vref _ _ _ h1 => exact hp.objs _ _ _ (.vref_of_keep hK h1)
     | scReply _ _ h1 =>
       obtain ⟨s0, n0, hv, hr⟩ := h1
       exact hp.objs _ _ _ (.scReply x0 y ⟨s0, n0, hnt x0 _ (fun _ h => by cases h) hv, hr⟩)
@@ -208,6 +213,7 @@ theorem PasRefined.of_ntfnUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjRe
     cases h with
     | asid ptr ac asid h1 h2 => exact .asid ptr ac asid (by rwa [hcaps] at h1) h2
     | pool asid pp h1 h2 => exact .pool asid pp h1 h2
+    | lookup asid pp root h1 h2 => exact .lookup_of_keep hK h1 h2
   · apply hp.irqs
     cases h with
     | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by rwa [hcaps] at h1) h2

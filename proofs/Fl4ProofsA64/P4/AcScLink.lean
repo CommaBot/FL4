@@ -43,6 +43,7 @@ theorem PasRefined.of_scLink {σ : State Z} (hp : PasRefined aag σ) {p : ObjRef
     (hk : σ.kheap p = some (.schedContext s n)) (he : ∀ t, s'.scTcb = some t → s.scTcb = some t ∨ (aag.objAbs p, Auth.schedBind, aag.objAbs t) ∈ aag.policy)
     (hr : ∀ r ∈ s'.scReplies, r ∈ s.scReplies ∨ (aag.objAbs p, Auth.schedBind, aag.objAbs r) ∈ aag.policy) :
     PasRefined aag (updHeap σ p (.schedContext s' n)) := by
+  have hK : VsKeepA σ (updHeap σ p (.schedContext s' n)) := VsKeepA.of_update hk (by simp [IsVsObj]) (by simp [IsVsObj]) rfl rfl
   have hcaps : capsOfState (updHeap σ p (.schedContext s' n)) = capsOfState σ := by
     funext ptr
     rw [capsOfState_updHeap]
@@ -109,10 +110,14 @@ theorem PasRefined.of_scLink {σ : State Z} (hp : PasRefined aag σ) {p : ObjRef
     | ntfnSc _ _ h1 =>
       obtain ⟨n0, hn, hv⟩ := h1
       exact hp.objs _ _ _ (.ntfnSc x0 y ⟨n0, hot x0 _ (fun _ _ h => by cases h) hn, hv⟩)
+    | replyTcb _ _ h1 =>
+      obtain ⟨rep, hkk, ht⟩ := h1
+      exact hp.objs _ _ _ (.replyTcb _ _ ⟨rep, hot _ _ (fun _ _ h => by cases h) hkk, ht⟩)
     | replyCapTcb ptr r _ a h1 =>
       obtain ⟨r', hcap, ha, rep, hkk, ht⟩ := h1
       exact hp.objs _ _ _ (.replyCapTcb ptr r y a ⟨r', by rwa [hcaps] at hcap, ha, rep,
         hot r _ (fun _ _ h => by cases h) hkk, ht⟩)
+    | vref _ _ _ h1 => exact hp.objs _ _ _ (.vref_of_keep hK h1)
     | scReply _ _ h1 =>
       obtain ⟨s0, n0, hs, hrr⟩ := h1
       by_cases hq : x0 = p
@@ -127,6 +132,7 @@ theorem PasRefined.of_scLink {σ : State Z} (hp : PasRefined aag σ) {p : ObjRef
     cases h with
     | asid ptr ac asid h1 h2 => exact .asid ptr ac asid (by rwa [hcaps] at h1) h2
     | pool asid pp h1 h2 => exact .pool asid pp h1 h2
+    | lookup asid pp root h1 h2 => exact .lookup_of_keep hK h1 h2
   · apply hp.irqs
     cases h with
     | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by rwa [hcaps] at h1) h2
@@ -148,6 +154,7 @@ theorem PasRefined.of_ntfnScUpd {σ : State Z} (hp : PasRefined aag σ) {p : Obj
     by_cases hq : q = p
     · subst hq; simp [tcbOf, updHeap, hk]
     · simp [tcbOf, updHeap, Function.update_of_ne hq]
+  have hK : VsKeepA σ (updHeap σ p (.notification n')) := VsKeepA.of_update hk (by simp [IsVsObj]) (by simp [IsVsObj]) rfl rfl
   have hcaps : capsOfState (updHeap σ p (.notification n')) = capsOfState σ := by
     funext ptr
     rw [capsOfState_updHeap]
@@ -197,10 +204,14 @@ theorem PasRefined.of_ntfnScUpd {σ : State Z} (hp : PasRefined aag σ) {p : Obj
         · exact hp.objs _ _ _ (.ntfnSc x0 y ⟨n, hk, hv⟩)
         · exact hv
       · exact hp.objs _ _ _ (.ntfnSc x0 y ⟨n0, by simpa [updHeap, Function.update_of_ne hq] using hn, hv⟩)
+    | replyTcb _ _ h1 =>
+      obtain ⟨rep, hkk, ht⟩ := h1
+      exact hp.objs _ _ _ (.replyTcb _ _ ⟨rep, hnt _ _ (fun _ h => by cases h) hkk, ht⟩)
     | replyCapTcb ptr r _ a h1 =>
       obtain ⟨r', hcap, ha, rep, hkk, ht⟩ := h1
       exact hp.objs _ _ _ (.replyCapTcb ptr r y a ⟨r', by rwa [hcaps] at hcap, ha, rep,
         hnt r _ (fun _ h => by cases h) hkk, ht⟩)
+    | vref _ _ _ h1 => exact hp.objs _ _ _ (.vref_of_keep hK h1)
     | scReply _ _ h1 =>
       obtain ⟨s0, n0, hv, hrr⟩ := h1
       exact hp.objs _ _ _ (.scReply x0 y ⟨s0, n0, hnt x0 _ (fun _ h => by cases h) hv, hrr⟩)
@@ -208,6 +219,7 @@ theorem PasRefined.of_ntfnScUpd {σ : State Z} (hp : PasRefined aag σ) {p : Obj
     cases h with
     | asid ptr ac asid h1 h2 => exact .asid ptr ac asid (by rwa [hcaps] at h1) h2
     | pool asid pp h1 h2 => exact .pool asid pp h1 h2
+    | lookup asid pp root h1 h2 => exact .lookup_of_keep hK h1 h2
   · apply hp.irqs
     cases h with
     | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by rwa [hcaps] at h1) h2
@@ -215,6 +227,7 @@ theorem PasRefined.of_ntfnScUpd {σ : State Z} (hp : PasRefined aag σ) {p : Obj
 
 theorem PasRefined.of_tcbScSet {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef} {x x' : Tcb}
     (hk : σ.kheap t = some (.tcb x)) (he : TcbPolSubS aag t x x') : PasRefined aag (updHeap σ t (.tcb x')) := by
+  have hK : VsKeepA σ (updHeap σ t (.tcb x')) := VsKeepA.of_update hk (by simp [IsVsObj]) (by simp [IsVsObj]) rfl rfl
   have hcaps : capsOfState (updHeap σ t (.tcb x')) = capsOfState σ := by
     funext ptr
     rw [capsOfState_updHeap]
@@ -318,10 +331,14 @@ theorem PasRefined.of_tcbScSet {σ : State Z} (hp : PasRefined aag σ) {t : ObjR
     | ntfnSc _ _ h1 =>
       obtain ⟨n0, hn, hv⟩ := h1
       exact hp.objs _ _ _ (.ntfnSc x0 y ⟨n0, hot x0 _ (fun _ h => by cases h) hn, hv⟩)
+    | replyTcb _ _ h1 =>
+      obtain ⟨rep, hkk, ht⟩ := h1
+      exact hp.objs _ _ _ (.replyTcb _ _ ⟨rep, hot _ _ (fun _ h => by cases h) hkk, ht⟩)
     | replyCapTcb ptr r _ a h1 =>
       obtain ⟨r', hcap, ha, rep, hkk, ht⟩ := h1
       exact hp.objs _ _ _ (.replyCapTcb ptr r y a ⟨r', by rwa [hcaps] at hcap, ha, rep,
         hot r _ (fun _ h => by cases h) hkk, ht⟩)
+    | vref _ _ _ h1 => exact hp.objs _ _ _ (.vref_of_keep hK h1)
     | scReply _ _ h1 =>
       obtain ⟨s0, n0, hv, hrr⟩ := h1
       exact hp.objs _ _ _ (.scReply x0 y ⟨s0, n0, hot x0 _ (fun _ h => by cases h) hv, hrr⟩)
@@ -329,6 +346,7 @@ theorem PasRefined.of_tcbScSet {σ : State Z} (hp : PasRefined aag σ) {t : ObjR
     cases h with
     | asid ptr ac asid h1 h2 => exact .asid ptr ac asid (by rwa [hcaps] at h1) h2
     | pool asid pp h1 h2 => exact .pool asid pp h1 h2
+    | lookup asid pp root h1 h2 => exact .lookup_of_keep hK h1 h2
   · apply hp.irqs
     cases h with
     | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by rwa [hcaps] at h1) h2
@@ -363,6 +381,7 @@ theorem PasRefined.of_replyUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjR
     by_cases hq : q = p
     · subst hq; simp [tcbOf, updHeap, hk]
     · simp [tcbOf, updHeap, Function.update_of_ne hq]
+  have hK : VsKeepA σ (updHeap σ p (.reply r')) := VsKeepA.of_update hk (by simp [IsVsObj]) (by simp [IsVsObj]) rfl rfl
   have hcaps : capsOfState (updHeap σ p (.reply r')) = capsOfState σ := by
     funext ptr
     rw [capsOfState_updHeap]
@@ -405,9 +424,19 @@ theorem PasRefined.of_replyUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjR
     | ntfnSc _ _ h1 =>
       obtain ⟨n0, hn, hv⟩ := h1
       exact hp.objs _ _ _ (.ntfnSc x0 y ⟨n0, hnt x0 _ (fun _ h => by cases h) hn, hv⟩)
+    | vref _ _ _ h1 => exact hp.objs _ _ _ (.vref_of_keep hK h1)
     | scReply _ _ h1 =>
       obtain ⟨s0, n0, hv, hrr⟩ := h1
       exact hp.objs _ _ _ (.scReply x0 y ⟨s0, n0, hnt x0 _ (fun _ h => by cases h) hv, hrr⟩)
+    | replyTcb x0 _ h1 =>
+      obtain ⟨rep, hkk, ht⟩ := h1
+      by_cases hq : x0 = p
+      · subst hq
+        simp only [updHeap, Function.update_self, Option.some.injEq, KernelObject.reply.injEq] at hkk
+        subst hkk
+        rw [hrt] at ht
+        exact hp.objs _ _ _ (.replyTcb _ _ ⟨r, hk, ht⟩)
+      · exact hp.objs _ _ _ (.replyTcb _ _ ⟨rep, by simpa [updHeap, Function.update_of_ne hq] using hkk, ht⟩)
     | replyCapTcb ptr rr _ a h1 =>
       obtain ⟨r0, hcap, ha, rep, hkk, ht⟩ := h1
       by_cases hq : rr = p
@@ -422,6 +451,7 @@ theorem PasRefined.of_replyUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjR
     cases h with
     | asid ptr ac asid h1 h2 => exact .asid ptr ac asid (by rwa [hcaps] at h1) h2
     | pool asid pp h1 h2 => exact .pool asid pp h1 h2
+    | lookup asid pp root h1 h2 => exact .lookup_of_keep hK h1 h2
   · apply hp.irqs
     cases h with
     | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by rwa [hcaps] at h1) h2

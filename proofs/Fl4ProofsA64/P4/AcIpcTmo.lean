@@ -33,7 +33,7 @@ theorem PasRefined.of_epWrite (hp : PasRefined aag σ) {e : ObjRef} {new x : End
       left
       have e1 : (updHeap σ y (.endpoint new)).kheap y = some (.endpoint new) := updHeap_eq _ _
       rw [e1]
-      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · intro _ _ h; simp [capOf] at h
       · intro _ h; cases h
       · intro _ h; cases h
@@ -41,6 +41,8 @@ theorem PasRefined.of_epWrite (hp : PasRefined aag σ) {e : ObjRef} {new x : End
       · intro _ h; cases h
       · intro _ h; cases h
       · intro _ _ h; cases h
+      · intro _ h; cases h
+      · intro _ h; cases h
     · exact absurd (updHeap_ne h) hy
   · by_cases h : y = e
     · subst h

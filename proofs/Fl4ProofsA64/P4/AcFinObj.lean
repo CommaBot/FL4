@@ -89,8 +89,16 @@ theorem Integrity.of_finObj {σ : State Z} {p : ObjRef} {old new : KernelObject}
     · subst hx; simp [updHeap, hold, hfpu]
     · simp [updHeap, Function.update_of_ne hx]
 
+theorem ObjShrink.nonVs {old new : KernelObject} (h : ObjShrink old new) : ¬ IsVsObj old ∧ ¬ IsVsObj new := by
+  rcases old with _ | _ | _ | _ | _ | _ | a <;> rcases new with _ | _ | _ | _ | _ | _ | b <;>
+    simp only [ObjShrink] at h <;> first
+    | exact absurd h id
+    | (simp [IsVsObj]; done)
+    | ((cases a <;> cases b) <;> simp_all [ObjShrink, IsVsObj])
+
 theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject} (hp : PasRefined aag σ)
     (hold : σ.kheap p = some old) (hs : ObjShrink old new) : PasRefined aag (updHeap σ p new) := by
+  have hK : VsKeepA σ (updHeap σ p new) := VsKeepA.of_update hold hs.nonVs.1 hs.nonVs.2 rfl rfl
   have cs : ∀ ptr, capsOfState (updHeap σ p new) ptr = capsOfState σ ptr := by
     intro ptr
     rw [capsOfState_updHeap]
@@ -239,7 +247,8 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
     asids := fun l a l' h => hp.asids l a l' (by
       cases h with
       | asid ptr ac asid h1 h2 => exact .asid ptr ac asid (by simpa [cs] using h1) h2
-      | pool asid pp h1 h2 => exact .pool asid pp h1 h2)
+      | pool asid pp h1 h2 => exact .pool asid pp h1 h2
+      | lookup asid pp root h1 h2 => exact .lookup_of_keep hK h1 h2)
     irqs := fun l a l' h => hp.irqs l a l' (by
       cases h with
       | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2) }
@@ -308,12 +317,19 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
       obtain ⟨x', hv, ht⟩ := h1
       obtain ⟨x0, h0, e⟩ := ntf x x' hv
       exact hp.objs _ _ _ (.ntfnSc x y ⟨x0, h0, e ▸ ht⟩)
+    | replyTcb _ _ h1 =>
+      obtain ⟨rep, hr, ht⟩ := h1
+      obtain ⟨rep0, h0, e⟩ := rp _ rep hr
+      rcases e with e | e
+      · exact hp.objs _ _ _ (.replyTcb _ _ ⟨rep0, h0, e ▸ ht⟩)
+      · rw [e] at ht; cases ht
     | replyCapTcb ptr r _ a h1 =>
       obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
       obtain ⟨rep0, h0, e⟩ := rp r rep hr
       rcases e with e | e
       · exact hp.objs _ _ _ (.replyCapTcb ptr r _ a ⟨r', cs ptr ▸ hc, ha, rep0, h0, e ▸ ht⟩)
       · rw [e] at ht; cases ht
+    | vref _ _ _ h1 => exact hp.objs _ _ _ (.vref_of_keep hK h1)
     | scReply _ _ h1 =>
       obtain ⟨s0, n, hv, hr⟩ := h1
       obtain ⟨s1, n1, h1, -, e⟩ := scp x s0 n hv

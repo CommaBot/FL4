@@ -64,7 +64,8 @@ theorem IV.modify_frameQ {aag : PASA L} {P : State Z → Prop} {Qu : Unit → St
 
 /-! ### `PasRefined` across a frame -/
 
-theorem stateObjsToPolicy_of_eq {σ σ' : State Z} (hk : σ'.kheap = σ.kheap) (hc : σ'.cdt = σ.cdt) {x a y}
+theorem stateObjsToPolicy_of_eq {σ σ' : State Z} (hk : σ'.kheap = σ.kheap) (hc : σ'.cdt = σ.cdt)
+    (ha : σ'.archState.armAsidTable = σ.archState.armAsidTable) {x a y}
     (h : StateObjsToPolicy σ' x a y) : StateObjsToPolicy σ x a y := by
   have cs : capsOfState σ' = capsOfState σ := by funext p; simp [capsOfState, hk]
   have ts : tcbStates σ' = tcbStates σ := by funext p; simp [tcbStates, tcbOf, hk]
@@ -83,8 +84,10 @@ theorem stateObjsToPolicy_of_eq {σ σ' : State Z} (hk : σ'.kheap = σ.kheap) (
   | scTcb _ _ h1 => exact .scTcb _ _ (hk ▸ h1)
   | tcbSc _ _ h1 => exact .tcbSc _ _ (tcbo ▸ h1)
   | ntfnSc _ _ h1 => exact .ntfnSc _ _ (hk ▸ h1)
+  | replyTcb _ _ h1 => exact .replyTcb _ _ (hk ▸ h1)
   | replyCapTcb _ _ _ _ h1 => exact .replyCapTcb _ _ _ _ (by simpa [cs, hk] using h1)
   | scReply _ _ h1 => exact .scReply _ _ (hk ▸ h1)
+  | vref _ _ _ h1 => exact .vref_of_keep (VsKeepA.of_heap hk ha) h1
 
 theorem PasRefined.of_frame {aag : PASA L} {σ σ' : State Z} (hp : PasRefined aag σ) (hk : σ'.kheap = σ.kheap)
     (hc : σ'.cdt = σ.cdt) (hi : σ'.interruptIrqNode = σ.interruptIrqNode)
@@ -95,11 +98,12 @@ theorem PasRefined.of_frame {aag : PASA L} {σ σ' : State Z} (hp : PasRefined a
   recvReplyLabel := fun t x ep r pl h => hp.recvReplyLabel t x ep r pl (hk ▸ h)
   irqMap := fun i => by rw [hi]; exact hp.irqMap i
   domMap := fun p t h => hp.domMap p t (hk ▸ h)
-  objs := fun x a y h => hp.objs x a y (stateObjsToPolicy_of_eq hk hc h)
+  objs := fun x a y h => hp.objs x a y (stateObjsToPolicy_of_eq hk hc ha h)
   asids := fun l a l' h => hp.asids l a l' (by
     cases h with
     | asid ptr ac asid h1 h2 => exact .asid ptr ac asid (by simpa [capsOfState, hk] using h1) h2
-    | pool asid pp h1 h2 => exact .pool asid pp (by simpa [ha] using h1) h2)
+    | pool asid pp h1 h2 => exact .pool asid pp (by simpa [ha] using h1) h2
+    | lookup asid pp root h1 h2 => exact .lookup_of_keep (VsKeepA.of_heap hk ha) h1 h2)
   irqs := fun l a l' h => hp.irqs l a l' (by
     cases h with
     | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [capsOfState, hk] using h1) h2)

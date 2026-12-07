@@ -2,7 +2,7 @@
 P4 (DESIGN.md §9), S3b, AArch64: **the TCB, FL4-TCB and Reply arms of `fl4PerformInvocation`** at the perform state, and
 the carry of the signal path's invariants (`SigInv`).
 
-Hooks left in statements (none may reach the entry top): `hSusp`/`hRestart` (S2f), `TmoSide` (S3a-β2).
+Hooks left in statements (none may reach the entry top): `hSusp`/`hRestart` (S2f).
 The `readRegisters` / `setFlags` arms with their reply write are in the syscall-shell module.
 -/
 import Fl4ProofsA64.P4.AcPerformArmsS3b
@@ -48,7 +48,7 @@ theorem SigInv.carry (h : SigInv aag S σ) (hpp : PasRefined aag σp) (C : Carry
     obtain ⟨tc, h0, st, rfl, _⟩ := C.tcbB t tc' hk
     exact h.bnd t tc n h0 hb
 
-/-- **Reply invocation**, with S3a-T/β2's timeout branch (no side condition: `VfhSpecA` at the perform state). -/
+/-- **Reply invocation**, with S3a-T's timeout branch. No side condition: S3a-β2 closed the timeout branch. -/
 theorem perform_reply_t (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σp) (I : IpcInvA σ)
     (C : Carry σ.curThread σ σp) (hown : aag.objAbs σ.curThread = aag.subject) (hv : VfhSpecA σp)
     {sl : CslotPtr} {r : ObjRef} {R : CapRights} (H : HeldAt aag σ sl (.replyCap r R))

@@ -195,7 +195,7 @@ theorem SendK2.reply (hm : aag.mayEditReadyQueues) (k : SendK2 aag σ0 σb p q B
   refine PasRefined.of_replyUpdate (p := r) (ro := ro) k.pas hk rfl rfl rfl rfl (fun t ht => ?_)
   rcases hlink ro hk t ht with h1 | h1
   · exact Or.inl h1
-  · exact Or.inr (fun ptr rr a hc ha => h1 ptr rr a (by rwa [k.caps] at hc) ha)
+  · exact Or.inr ⟨h1.edge, fun ptr rr a hc ha => h1 ptr rr a (by rwa [k.caps] at hc) ha⟩
 
 /-- Dequeuing a receiver on behalf of a thread `tl` the subject may reply to (`epVia`). -/
 theorem SendK2.epDequeueVia (hm : aag.mayEditReadyQueues) (k : SendK2 aag σ0 σb p q B σ) {t ep : ObjRef} {tl : L}

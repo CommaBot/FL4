@@ -264,6 +264,13 @@ theorem PasRefined.of_flushRel {v : ObjRef} {σ σ' : State Z} (hp : PasRefined 
   have caps := h.capsOf_eq
   have tcbs := h.tcbOf_eq
   have ts : tcbStates σ' = tcbStates σ := by funext p; simp [tcbStates, tcbs]
+  have hK : VsKeepA σ σ' := VsKeepA.of_diff (fun x => by
+    by_cases hx : x = v
+    · subst hx
+      rcases h.vcpu with e | ⟨a, b, h1, h2, -, -⟩
+      · exact Or.inl e
+      · exact Or.inr ⟨_, _, h1, h2, by simp [IsVsObj], by simp [IsVsObj]⟩
+    · exact Or.inl (h.kheap x hx)) hasid
   refine
   { wf := hp.wf
     irqMap := fun i => by rw [h.irqNode]; exact hp.irqMap i
@@ -272,7 +279,8 @@ theorem PasRefined.of_flushRel {v : ObjRef} {σ σ' : State Z} (hp : PasRefined 
     asids := fun l a l' hs => hp.asids l a l' (by
       cases hs with
       | asid ptr ac asid h1 h2 => exact .asid ptr ac asid (by rw [← caps]; exact h1) h2
-      | pool asid pp h1 h2 => exact .pool asid pp (by rw [← hasid]; exact h1) h2)
+      | pool asid pp h1 h2 => exact .pool asid pp (by rw [← hasid]; exact h1) h2
+      | lookup asid pp root h1 h2 => exact .lookup_of_keep hK h1 h2)
     irqs := fun l a l' hs => hp.irqs l a l' (by
       cases hs with
       | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by rw [← caps]; exact h1) h2)
@@ -281,6 +289,7 @@ theorem PasRefined.of_flushRel {v : ObjRef} {σ σ' : State Z} (hp : PasRefined 
       hp.recvReplyLabel t x ep r pl (h.back hk (by intro vc e; cases e)) hst
     replyGrantLabel := fun sl r rr hc hg => hp.replyGrantLabel sl r rr (by rwa [caps] at hc) hg }
   cases hs with
+  | vref _ _ _ h1 => exact .vref_of_keep hK h1
   | caps ptr cap _ _ h1 h2 h3 => exact .caps ptr cap y a (by rw [← caps]; exact h1) h2 h3
   | untyped ptr cap _ h1 h2 => exact .untyped ptr cap y (by rw [← caps]; exact h1) h2
   | threadSt _ _ st _ h1 h2 => exact .threadSt x y st a (by rw [← ts]; exact h1) h2
@@ -328,6 +337,9 @@ theorem PasRefined.of_flushRel {v : ObjRef} {σ σ' : State Z} (hp : PasRefined 
   | ntfnSc _ _ h1 =>
     obtain ⟨x', hx, hv⟩ := h1
     exact .ntfnSc x y ⟨x', h.back hx (by intro vc e; cases e), hv⟩
+  | replyTcb _ _ h1 =>
+    obtain ⟨rep, hkk, ht⟩ := h1
+    exact .replyTcb _ _ ⟨rep, h.back hkk (by intro vc e; cases e), ht⟩
   | replyCapTcb ptr r _ _ h1 =>
     obtain ⟨r', hcap, ha, rep, hkk, ht⟩ := h1
     exact .replyCapTcb ptr r y a ⟨r', by rw [← caps]; exact hcap, ha, rep, h.back hkk (by intro vc e; cases e), ht⟩
