@@ -9,7 +9,7 @@ It closes four of the declared limits of #163 and adds the witnesses that go wit
 | `KEventA.unknownSyscall` and its P3 body (A2) | `P3/Stage3KEntryTopA` (+90), `P3/Stage3KEntryUnknownA` (new, 184) | the unknown-syscall / `TRAP_SYSCALLS` entry as a `kernelEntry_recA` body |
 | P4 top and witness for it (A2) | `P4/AcEntryUnknownS3b` (93), `P4/AcWitUnknownS3b` (114) | `kernelEntryUnknown_integrityA`, `wit_unknown_integrityA` |
 | Interrupt entry while the current thread may run a guest (A3) | `P4/AcIrqVmBridge` (124) | `kernelEntryIrqVm_integrityA` over P3's `kernelEntryIrq_recVmGA` |
-| Interrupt witness at the `wit_top_irqVm` world (E1) | pending (`par/p5-irqvmwit`) | `wit_irqVm_integrityA` |
+| Interrupt witness at the `wit_top_irqVm` world (E1) | `P4/AcWitIrqVm` (63) | `wit_irqVm_integrityA` |
 | Endpoint fault handler at spec level (A4b) | `P4/AcWitIpcFault` (242) | `wit_handleFault_ep` |
 | `BudgetSuff` removed from both interrupt tops (A1, S2f) | pending (`par/p5-budgetsuff`) | see "Premises" |
 
@@ -24,7 +24,7 @@ Each says, as in #163: every Rust result that P3 relates to a spec outcome `τ` 
 | Entry | Theorem | Witness | Witness status |
 |---|---|---|---|
 | Unknown syscall (trap, or number beyond the API range) | `kernelEntryUnknown_integrityA` | `wit_unknown_integrityA` | closed at `w1`; out-of-range branch (`-21`) with a `Null` handler; the trapped-thread branch is not witnessed |
-| Interrupt, current thread may be in `TS_RUNNING_VM` | `kernelEntryIrqVm_integrityA` | `wit_irqVm_integrityA` (pending) | at the `wit_top_irqVm` world: the premises hold; the guest-resume branch is not taken |
+| Interrupt, current thread may be in `TS_RUNNING_VM` | `kernelEntryIrqVm_integrityA` | `wit_irqVm_integrityA` (`P4/AcWitIrqVm`, 63) | at the `wit_top_irqVm` world: the premises hold; the current thread is `running`, so no guest is taken |
 
 `wit_handleFault_ep` (A4b) is a **spec-level** witness that the premises of `handleFault_cur` hold with an endpoint fault handler; it is not a Rust-level witness of delivery and does not compute an outcome of the run.
 
@@ -67,7 +67,7 @@ New binders, relative to #163's tables.
 | Theorem | Binders added over its sibling | Witness | Closed? | What the witness exercises | What it does not |
 |---|---|---|---|---|---|
 | `kernelEntryUnknown_integrityA` | `fnum`, `run : kRuns …`, `deliver`, `SysChargeA` (sibling `kernelEntryUserException_integrityA`) | `wit_unknown_integrityA` at `w1`, number `-21` | yes | `unknown_syscall_fault` with the bit-cast number, root thread not trapping, `Null` handler (the thread becomes `inactive`); the `FAULT_IP` write is the identity at `w1` | trapped-thread branch (`X8`); endpoint handler delivery; `buf ≠ 0` |
-| `kernelEntryIrqVm_integrityA` | none added; `sact` removed, `hEnt : ChargeEntryVmA` (sibling `kernelEntryIrq_integrityA`) | `wit_irqVm_integrityA` (E1, pending) at `wit_top_irqVm`'s state | pending | the premises hold at the root-thread state; the oracle line is the reserved one | the guest-resume branch of `finish` (no witness has a current thread in `runningVM` at the Rust level) |
+| `kernelEntryIrqVm_integrityA` | none added; `sact` removed, `hEnt : ChargeEntryVmA` (sibling `kernelEntryIrq_integrityA`) | `wit_irqVm_integrityA` (E1) at `wit_top_irqVm`'s state | yes | the premises hold at the root-thread state; the oracle line is the reserved one | the guest-resume branch of `finish` (no witness has a current thread in `runningVM` at the Rust level) |
 | handler delivery (`handleFault_cur`) | — | `wit_handleFault_ep` (A4b) | spec level | the premises of `handleFault_cur` with an endpoint handler on `σ_ipc`'s `call` variant | a Rust-level delivery run; non-emptiness of the outcome set |
 
 ## Declared limits
