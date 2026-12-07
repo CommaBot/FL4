@@ -88,27 +88,107 @@ theorem pair_ne : nIdle ≠ nAct := fun h => by
   have := congrArg Notification.ntfnObj h
   simp [nIdle, nAct] at this
 
+/-! ### No thread blocked receiving with a Reply object (for `recvReplyLabel` under a policy that separates labels) -/
+
+/-- No thread of the state is blocked receiving with a Reply object. -/
+def NRR (σ : State Unit) : Prop :=
+  ∀ t x ep r pl, σ.kheap t = some (.tcb x) → x.tcbState ≠ .blockedOnReceive ep (some r) pl
+
+theorem NRR.upd {σ : State Unit} (h : NRR σ) {p : ObjRef} {ko : KernelObject}
+    (hko : ∀ x, ko = .tcb x → ∀ ep r pl, x.tcbState ≠ .blockedOnReceive ep (some r) pl) : NRR (updK σ p ko) := fun t x ep r pl hk => by
+  rw [updK_kheap] at hk
+  by_cases e : t = p
+  · subst e; rw [Function.update_self] at hk; exact hko x (Option.some.inj hk).symm ep r pl
+  · rw [Function.update_of_ne e] at hk; exact h t x ep r pl hk
+
+theorem NRR.blockStep {σ : State Unit} (h : NRR σ) {t : ObjRef} {x : Tcb} {ts : ThreadState}
+    (hts : ∀ ep r pl, ts ≠ .blockedOnReceive ep (some r) pl) : NRR (blockStep σ t x ts) := fun t' x' ep r pl hk => by
+  rw [blockStep_kheap] at hk
+  by_cases e : t' = t
+  · subst e
+    rw [Function.update_self] at hk
+    simp only [Option.some.injEq, KernelObject.tcb.injEq] at hk
+    subst hk
+    exact hts ep r pl
+  · rw [Function.update_of_ne e] at hk; exact h t' x' ep r pl hk
+
+theorem NRR.of_runStep {σ : State Unit} (h : NRR σ) (d : ObjRef) : NRR (runStep σ d) :=
+  h.blockStep (fun _ _ _ h => nomatch h)
+
+theorem NRR.of_push {σ : State Unit} (h : NRR σ) (c r : ObjRef) : NRR (replyPushStep σ c r) := by
+  unfold replyPushStep
+  exact (h.upd (fun x h => nomatch h)).blockStep (fun _ _ _ h => nomatch h)
+
+theorem NRR.of_xfer {σ : State Unit} (h : NRR σ) {e snd rcv : ObjRef} {q : Endpoint} {xs xr : Tcb}
+    (hq : σ.kheap e = some (.endpoint q)) (hs : σ.kheap snd = some (.tcb xs)) (hr : σ.kheap rcv = some (.tcb xr)) (d : ObjRef)
+    (badge : Badge) : NRR (updK (deqStep σ e d) rcv (xferObj snd rcv badge (deqStep σ e d))) := by
+  have ens : e ≠ snd := fun c => by rw [c, hs] at hq; cases hq
+  have enr : e ≠ rcv := fun c => by rw [c, hr] at hq; cases hq
+  have hs' : (deqStep σ e d).kheap snd = some (.tcb xs) := by
+    unfold deqStep; rw [updK_kheap, Function.update_of_ne ens.symm]; exact hs
+  have hr' : (deqStep σ e d).kheap rcv = some (.tcb xr) := by
+    unfold deqStep; rw [updK_kheap, Function.update_of_ne enr.symm]; exact hr
+  have xo : xferObj snd rcv badge (deqStep σ e d) = .tcb (xferTcb xs xr badge) := by
+    unfold xferObj
+    simp only [Fl4ProofsA64.P4.tcbOf, hs', hr', Option.getD_some]
+  rw [xo]
+  have h1 : NRR (deqStep σ e d) := h.upd (fun x h => nomatch h)
+  exact h1.upd (fun x hx ep r' pl => by
+    have hx' := (Option.some.inj (KernelObject.tcb.inj hx)).symm
+    subst hx'
+    rw [(xferTcb_keep xs xr badge).1]
+    exact h _ xr ep r' pl hr)
+
+theorem jS_nrr {f : WFam} (h1 : ∀ ep r pl, f.t1.tcbState ≠ .blockedOnReceive ep (some r) pl)
+    (h5 : ∀ ep r pl, f.t5.tcbState ≠ .blockedOnReceive ep (some r) pl) : NRR (jS f) := fun t x ep r pl hk => by
+  rw [jS_kheap] at hk
+  unfold jK at hk
+  split_ifs at hk <;> first | (cases hk; done) | skip
+  · cases hk; exact h1 ep r pl
+  · cases hk; exact h5 ep r pl
+
+/-! ### The policy the witnesses are generic over -/
+
+/-- What the outcome witnesses use of a policy `aag` with subject `l`: the notification `0` is hidden, the objects of a state of the
+family are `PasRefined` (given no thread is blocked receiving with a Reply object), the CNode `4` is the subject thread's label, and
+the subject's thread `1` and the partner `5` are readable. -/
+structure WitAag {L : Type} (aag : PASA L) (l : L) : Prop where
+  lsub : l = aag.subject
+  refined : ∀ σ, WitSt σ → NRR σ → PasRefined aag σ
+  hidden : ¬ aag.canRead 0
+  cap4 : aag.objAbs 4 = aag.objAbs 1
+  rd1 : aag.canRead 1
+  rd5 : aag.canRead 5
+
+/-- The one-label policy. -/
+theorem A1 : WitAag (wAag gF ExL.lo) ExL.lo :=
+  ⟨rfl, fun _ S _ => wit_refined S, gF_hidden, by simp [wAag], gF_canRead (by decide), gF_canRead (by decide)⟩
+
 /-- **A plain Send to a waiting receiver**: both runs have an outcome, the outcomes are `ReadsEquiv` and `PasRefined`. -/
-theorem sendIpc_plain_core :
+theorem sendIpc_plain_core_gen {L : Type} {aag : PASA L} {l : L} (A : WitAag aag l) :
     ∃ s' t' : State Unit,
       ((), s') ∈ (sendIpc (Z := Unit) true false 7 false false false 1 2 (jS (fSend none nIdle))).1 ∧
       ((), t') ∈ (sendIpc (Z := Unit) true false 7 false false false 1 2 (jS (fSend none nAct))).1 ∧
-      ReadsEquiv (wAag gF ExL.lo) s' t' ∧ s'.kheap 0 = some (.notification nIdle) ∧ t'.kheap 0 = some (.notification nAct) ∧
-      PasRefined (wAag gF ExL.lo) s' ∧ PasRefined (wAag gF ExL.lo) t' := by
-  have ok : ∀ o, (o = nIdle ∨ o = nAct) → WitSt (plainStep (jS (fSend none o)) 1 2 5 7) := fun o ho => by
+      ReadsEquiv aag s' t' ∧ s'.kheap 0 = some (.notification nIdle) ∧ t'.kheap 0 = some (.notification nAct) ∧
+      PasRefined aag s' ∧ PasRefined aag t' := by
+  have ok : ∀ o, (o = nIdle ∨ o = nAct) → WitSt (plainStep (jS (fSend none o)) 1 2 5 7) ∧ NRR (plainStep (jS (fSend none o)) 1 2 5 7) := fun o ho => by
     have S := jS_witSt (fSend_ok none (fun _ h => nomatch h) o (ntfn_ok ho))
+    have N : NRR (jS (fSend none o)) := jS_nrr (fun _ _ _ h => nomatch h) (fun _ _ _ h => by cases h)
     obtain ⟨S', x, hx, w⟩ := S.of_xfer (e := 2) (snd := 1) (rcv := 5) (k2_of _) (k1_of _) (k5_of _) 5 7
-    exact S'.of_runStep (d := 5) (by decide) hx w
-  have P := jS_pair (fSend none nIdle) pair_ne
+    exact ⟨S'.of_runStep (d := 5) (by decide) hx w,
+      (N.of_xfer (e := 2) (snd := 1) (rcv := 5) (k2_of _) (k1_of _) (k5_of _) 5 7).of_runStep 5⟩
+  have P := jS_pair_gen aag l A.lsub A.hidden (fSend none nIdle) pair_ne
   have ms : ((), plainStep (jS (fSend none nIdle)) 1 2 5 7) ∈
       (sendIpc (Z := Unit) true false 7 false false false 1 2 (jS (fSend none nIdle))).1 := by
     rw [sendIpc_plain_out (fSend_head none nIdle)]; rfl
   have mt : ((), plainStep (jS (fSend none nAct)) 1 2 5 7) ∈
       (sendIpc (Z := Unit) true false 7 false false false 1 2 (jS (fSend none nAct))).1 := by
     rw [sendIpc_plain_out (fSend_head none nAct)]; rfl
-  exact ⟨_, _, ms, mt, (sendIpc_plain_reads_respects _ ExL.lo 1 2 5 (gF_canRead (by decide)) true 7 false false _ _
+  exact ⟨_, _, ms, mt, (sendIpc_plain_reads_respects _ l 1 2 5 A.rd1 true 7 false false _ _
     P.1 P.2.1 (fSend_head none _) (fSend_head none _) _ ms _ mt).2.1,
-    by k0tac, by k0tac, wit_refined (ok _ (Or.inl rfl)), wit_refined (ok _ (Or.inr rfl))⟩
+    by k0tac, by k0tac, A.refined _ (ok _ (Or.inl rfl)).1 (ok _ (Or.inl rfl)).2, A.refined _ (ok _ (Or.inr rfl)).1 (ok _ (Or.inr rfl)).2⟩
+
+theorem sendIpc_plain_core := sendIpc_plain_core_gen A1
 
 /-! ### Heap facts of the steps -/
 
@@ -190,51 +270,61 @@ theorem sendIpc_call_core :
     by k0tac, by k0tac, wit_refined (ok _ (Or.inl rfl)), wit_refined (ok _ (Or.inr rfl))⟩
 
 /-- **Receiving a plain Send**. -/
-theorem receiveIpc_plain_core :
+theorem receiveIpc_plain_core_gen {L : Type} {aag : PASA L} {l : L} (A : WitAag aag l) :
     ∃ s' t' : State Unit,
       ((), s') ∈ (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 {}) true .nullCap (jS (fRecv plP nIdle))).1 ∧
       ((), t') ∈ (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 {}) true .nullCap (jS (fRecv plP nAct))).1 ∧
-      ReadsEquiv (wAag gF ExL.lo) s' t' ∧ s'.kheap 0 = some (.notification nIdle) ∧ t'.kheap 0 = some (.notification nAct) ∧
-      PasRefined (wAag gF ExL.lo) s' ∧ PasRefined (wAag gF ExL.lo) t' := by
-  have ok : ∀ o, (o = nIdle ∨ o = nAct) → WitSt (runStep (rxStep (jS (fRecv plP o)) 1 2 5 plP.senderBadge) 5) := fun o ho => by
+      ReadsEquiv aag s' t' ∧ s'.kheap 0 = some (.notification nIdle) ∧ t'.kheap 0 = some (.notification nAct) ∧
+      PasRefined aag s' ∧ PasRefined aag t' := by
+  have ok : ∀ o, (o = nIdle ∨ o = nAct) → WitSt (runStep (rxStep (jS (fRecv plP o)) 1 2 5 plP.senderBadge) 5) ∧
+      NRR (runStep (rxStep (jS (fRecv plP o)) 1 2 5 plP.senderBadge) 5) := fun o ho => by
     have S := jS_witSt (fRecv_ok plP o (ntfn_ok ho))
+    have N : NRR (jS (fRecv plP o)) := jS_nrr (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h)
     have hrest := (recv_facts (fRecv_head plP rfl o)).rest
     obtain ⟨S1, x1, hx1, w1⟩ := S.of_xfer (e := 2) (snd := 5) (rcv := 1) (k2_of _) (k5_of _) (k1_of _) 5 plP.senderBadge
-    exact S1.of_runStep (d := 5) (by decide) ((hrest 5 (by decide) (by decide)).trans (k5_of _)) (S.tcb _ _ (k5_of _)).2
-  have P := jS_pair (fRecv plP nIdle) pair_ne
+    exact ⟨S1.of_runStep (d := 5) (by decide) ((hrest 5 (by decide) (by decide)).trans (k5_of _)) (S.tcb _ _ (k5_of _)).2,
+      (N.of_xfer (e := 2) (snd := 5) (rcv := 1) (k2_of _) (k5_of _) (k1_of _) 5 plP.senderBadge).of_runStep 5⟩
+  have P := jS_pair_gen aag l A.lsub A.hidden (fRecv plP nIdle) pair_ne
   have ms := receiveIpc_plain_out (fRecv_head plP rfl nIdle) rfl 0 {} true
   have mt := receiveIpc_plain_out (fRecv_head plP rfl nAct) rfl 0 {} true
   have ms' : ((), runStep (rxStep (jS (fRecv plP nIdle)) 1 2 5 plP.senderBadge) 5) ∈
       (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 {}) true .nullCap (jS (fRecv plP nIdle))).1 := by rw [ms]; rfl
   have mt' : ((), runStep (rxStep (jS (fRecv plP nAct)) 1 2 5 plP.senderBadge) 5) ∈
       (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 {}) true .nullCap (jS (fRecv plP nAct))).1 := by rw [mt]; rfl
-  exact ⟨_, _, ms', mt', (receiveIpc_plain_reads_respects _ ExL.lo 1 2 5 plP (gF_canRead (by decide)) rfl 0 {} true _ _
+  exact ⟨_, _, ms', mt', (receiveIpc_plain_reads_respects _ l 1 2 5 plP A.rd5 rfl 0 {} true _ _
     P.1 P.2.1 (fRecv_head plP rfl _) (fRecv_head plP rfl _) _ ms' _ mt').2.1,
-    by k0tac, by k0tac, wit_refined (ok _ (Or.inl rfl)), wit_refined (ok _ (Or.inr rfl))⟩
+    by k0tac, by k0tac, A.refined _ (ok _ (Or.inl rfl)).1 (ok _ (Or.inl rfl)).2, A.refined _ (ok _ (Or.inr rfl)).1 (ok _ (Or.inr rfl)).2⟩
+
+theorem receiveIpc_plain_core := receiveIpc_plain_core_gen A1
 
 /-- **Receiving a Call with GrantReply, with a Reply cap**. -/
-theorem receiveIpc_call_core :
+theorem receiveIpc_call_core_gen {L : Type} {aag : PASA L} {l : L} (A : WitAag aag l) :
     ∃ s' t' : State Unit,
       ((), s') ∈ (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 {}) true (.replyCap 3 {}) (jS (fRecv clP nIdle))).1 ∧
       ((), t') ∈ (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 {}) true (.replyCap 3 {}) (jS (fRecv clP nAct))).1 ∧
-      ReadsEquiv (wAag gF ExL.lo) s' t' ∧ s'.kheap 0 = some (.notification nIdle) ∧ t'.kheap 0 = some (.notification nAct) ∧
-      PasRefined (wAag gF ExL.lo) s' ∧ PasRefined (wAag gF ExL.lo) t' := by
-  have ok : ∀ o, (o = nIdle ∨ o = nAct) → WitSt (replyPushStep (rxStep (jS (fRecv clP o)) 1 2 5 clP.senderBadge) 5 3) := fun o ho => by
+      ReadsEquiv aag s' t' ∧ s'.kheap 0 = some (.notification nIdle) ∧ t'.kheap 0 = some (.notification nAct) ∧
+      PasRefined aag s' ∧ PasRefined aag t' := by
+  have ok : ∀ o, (o = nIdle ∨ o = nAct) → WitSt (replyPushStep (rxStep (jS (fRecv clP o)) 1 2 5 clP.senderBadge) 5 3) ∧
+      NRR (replyPushStep (rxStep (jS (fRecv clP o)) 1 2 5 clP.senderBadge) 5 3) := fun o ho => by
     have S := jS_witSt (fRecv_ok clP o (ntfn_ok ho))
+    have N : NRR (jS (fRecv clP o)) := jS_nrr (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h)
     have hrest := (recv_facts (fRecv_call clP rfl o).toSendHead).rest
     obtain ⟨S1, x1, hx1, w1⟩ := S.of_xfer (e := 2) (snd := 5) (rcv := 1) (k2_of _) (k5_of _) (k1_of _) 5 clP.senderBadge
-    exact (S1.of_push (c := 5) (r := 3) ((hrest 5 (by decide) (by decide)).trans (k5_of _))
-      ((hrest 3 (by decide) (by decide)).trans (k3_of _)) (by decide)).1
-  have P := jS_pair (fRecv clP nIdle) pair_ne
+    exact ⟨(S1.of_push (c := 5) (r := 3) ((hrest 5 (by decide) (by decide)).trans (k5_of _))
+      ((hrest 3 (by decide) (by decide)).trans (k3_of _)) (by decide)).1,
+      (N.of_xfer (e := 2) (snd := 5) (rcv := 1) (k2_of _) (k5_of _) (k1_of _) 5 clP.senderBadge).of_push 5 3⟩
+  have P := jS_pair_gen aag l A.lsub A.hidden (fRecv clP nIdle) pair_ne
   have ms := receiveIpc_call_out (fRecv_call clP rfl nIdle) rfl (Or.inr rfl) 0 {} {} true
   have mt := receiveIpc_call_out (fRecv_call clP rfl nAct) rfl (Or.inr rfl) 0 {} {} true
   have ms' : ((), replyPushStep (rxStep (jS (fRecv clP nIdle)) 1 2 5 clP.senderBadge) 5 3) ∈
       (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 {}) true (.replyCap 3 {}) (jS (fRecv clP nIdle))).1 := by rw [ms]; rfl
   have mt' : ((), replyPushStep (rxStep (jS (fRecv clP nAct)) 1 2 5 clP.senderBadge) 5 3) ∈
       (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 {}) true (.replyCap 3 {}) (jS (fRecv clP nAct))).1 := by rw [mt]; rfl
-  exact ⟨_, _, ms', mt', (receiveIpc_call_reads_respects _ ExL.lo 1 2 5 3 clP (gF_canRead (by decide)) rfl (Or.inr rfl)
+  exact ⟨_, _, ms', mt', (receiveIpc_call_reads_respects _ l 1 2 5 3 clP A.rd5 rfl (Or.inr rfl)
     0 {} {} true _ _ P.1 P.2.1 (fRecv_call clP rfl _) (fRecv_call clP rfl _) _ ms' _ mt').2.1,
-    by k0tac, by k0tac, wit_refined (ok _ (Or.inl rfl)), wit_refined (ok _ (Or.inr rfl))⟩
+    by k0tac, by k0tac, A.refined _ (ok _ (Or.inl rfl)).1 (ok _ (Or.inl rfl)).2, A.refined _ (ok _ (Or.inr rfl)).1 (ok _ (Or.inr rfl)).2⟩
+
+theorem receiveIpc_call_core := receiveIpc_call_core_gen A1
 
 /-- **A thread receiving its active bound notification**. -/
 theorem receiveIpc_bound_core :
@@ -476,64 +566,65 @@ theorem receiveIpcBlocked_nb_core : BlockedOutcome (receiveIpcBlocked false 1 2 
 
 /-! ### The assembled statements -/
 
-/-- One operation on the family, in full: every pre-state is `PasRefined`, has `AcInvQcapA` and `EpCapPre`; the two members of the
-pair are `ReadsEquiv` and differ; both runs have an outcome, the outcomes are `ReadsEquiv`, they differ at the notification `0`
-(so they are different states), and both are `PasRefined`. -/
-def FullOutcome (run : SMonad Unit Unit) (g : Notification → WFam) : Prop :=
-  (∀ o, (o = nIdle ∨ o = nAct) → PasRefined (wAag gF ExL.lo) (jS (g o)) ∧ AcInvQcapA (jS (g o)) ∧
-    EpCapPre (wAag gF ExL.lo) 1 2 rwF (jS (g o))) ∧
-  ReadsEquiv (wAag gF ExL.lo) (jS (g nIdle)) (jS (g nAct)) ∧ jS (g nIdle) ≠ jS (g nAct) ∧
+/-- One operation on the family, in full, under a policy `aag` (subject `l`): every pre-state is `PasRefined`, has `AcInvQcapA`
+and `EpCapPre`; the two members of the pair are `ReadsEquiv` and differ; both runs have an outcome, the outcomes are `ReadsEquiv`,
+they differ at the notification `0` (so they are different states), and both are `PasRefined`. -/
+def FullOutcome {L : Type} (aag : PASA L) (l : L) (run : SMonad Unit Unit) (g : Notification → WFam) : Prop :=
+  (∀ o, (o = nIdle ∨ o = nAct) → PasRefined aag (jS (g o)) ∧ AcInvQcapA (jS (g o)) ∧ EpCapPre aag 1 2 rwF (jS (g o))) ∧
+  ReadsEquiv aag (jS (g nIdle)) (jS (g nAct)) ∧ jS (g nIdle) ≠ jS (g nAct) ∧
   ∃ s' t' : State Unit, ((), s') ∈ (run (jS (g nIdle))).1 ∧ ((), t') ∈ (run (jS (g nAct))).1 ∧
-    ReadsEquiv (wAag gF ExL.lo) s' t' ∧ s'.kheap 0 = some (.notification nIdle) ∧ t'.kheap 0 = some (.notification nAct) ∧
-    PasRefined (wAag gF ExL.lo) s' ∧ PasRefined (wAag gF ExL.lo) t'
+    ReadsEquiv aag s' t' ∧ s'.kheap 0 = some (.notification nIdle) ∧ t'.kheap 0 = some (.notification nAct) ∧
+    PasRefined aag s' ∧ PasRefined aag t'
 
-theorem FullOutcome.of_core {run : SMonad Unit Unit} {g : Notification → WFam} (hok : ∀ o, (o = nIdle ∨ o = nAct) → FamOk (g o))
-    (hq : ∀ o, FamQ (g o)) (hfam : ∀ o, g o = { g nIdle with n0 := o })
+theorem FullOutcome.of_core {L : Type} {aag : PASA L} {l : L} (A : WitAag aag l) {run : SMonad Unit Unit} {g : Notification → WFam}
+    (hok : ∀ o, (o = nIdle ∨ o = nAct) → FamOk (g o)) (hq : ∀ o, FamQ (g o)) (hfam : ∀ o, g o = { g nIdle with n0 := o })
+    (hpre : ∀ o, (o = nIdle ∨ o = nAct) → PasRefined aag (jS (g o)))
     (core : ∃ s' t' : State Unit, ((), s') ∈ (run (jS (g nIdle))).1 ∧ ((), t') ∈ (run (jS (g nAct))).1 ∧
-      ReadsEquiv (wAag gF ExL.lo) s' t' ∧ s'.kheap 0 = some (.notification nIdle) ∧ t'.kheap 0 = some (.notification nAct) ∧
-      PasRefined (wAag gF ExL.lo) s' ∧ PasRefined (wAag gF ExL.lo) t') : FullOutcome run g := by
-  have P := jS_pair (g nIdle) pair_ne
+      ReadsEquiv aag s' t' ∧ s'.kheap 0 = some (.notification nIdle) ∧ t'.kheap 0 = some (.notification nAct) ∧
+      PasRefined aag s' ∧ PasRefined aag t') : FullOutcome aag l run g := by
+  have P := jS_pair_gen aag l A.lsub A.hidden (g nIdle) pair_ne
   rw [← hfam nIdle, ← hfam nAct] at P
-  exact ⟨fun o ho => fam_pre (hok o ho) (hq o), P.1, P.2.2, core⟩
+  exact ⟨fun o ho => ⟨hpre o ho, (jS_witSt (hok o ho)).invQ (jS_witQ (hq o)), jS_epCapPre_gen (hpre o ho) A.cap4 (hok o ho) (hq o)⟩,
+    P.1, P.2.2, core⟩
 
-theorem sendIpc_plain_outcome : FullOutcome (sendIpc (Z := Unit) true false 7 false false false 1 2) (fSend none) :=
-  FullOutcome.of_core (fun o ho => fSend_ok none (fun _ h => nomatch h) o (ntfn_ok ho)) (fSend_q none) (fun _ => rfl) sendIpc_plain_core
+theorem sendIpc_plain_outcome : FullOutcome (wAag gF ExL.lo) ExL.lo (sendIpc (Z := Unit) true false 7 false false false 1 2) (fSend none) :=
+  FullOutcome.of_core A1 (fun o ho => fSend_ok none (fun _ h => nomatch h) o (ntfn_ok ho)) (fSend_q none) (fun _ => rfl) (fun o ho => jS_refined ((fun o ho => fSend_ok none (fun _ h => nomatch h) o (ntfn_ok ho)) o ho)) sendIpc_plain_core
 
-theorem sendIpc_call_outcome : FullOutcome (sendIpc (Z := Unit) true true 7 false true false 1 2) (fSend (some 3)) :=
-  FullOutcome.of_core (fun o ho => fSend_ok (some 3) (fun _ h => by simp only [Option.some.injEq] at h; subst h; decide) o (ntfn_ok ho)) (fSend_q (some 3)) (fun _ => rfl) sendIpc_call_core
+theorem sendIpc_call_outcome : FullOutcome (wAag gF ExL.lo) ExL.lo (sendIpc (Z := Unit) true true 7 false true false 1 2) (fSend (some 3)) :=
+  FullOutcome.of_core A1 (fun o ho => fSend_ok (some 3) (fun _ h => by simp only [Option.some.injEq] at h; subst h; decide) o (ntfn_ok ho)) (fSend_q (some 3)) (fun _ => rfl) (fun o ho => jS_refined ((fun o ho => fSend_ok (some 3) (fun _ h => by simp only [Option.some.injEq] at h; subst h; decide) o (ntfn_ok ho)) o ho)) sendIpc_call_core
 
-theorem sendIpc_nogrant_plain_outcome : FullOutcome (sendIpc (Z := Unit) true true 7 false false false 1 2) (fSend none) :=
-  FullOutcome.of_core (fun o ho => fSend_ok none (fun _ h => nomatch h) o (ntfn_ok ho)) (fSend_q none) (fun _ => rfl) sendIpc_nogrant_plain_core
+theorem sendIpc_nogrant_plain_outcome : FullOutcome (wAag gF ExL.lo) ExL.lo (sendIpc (Z := Unit) true true 7 false false false 1 2) (fSend none) :=
+  FullOutcome.of_core A1 (fun o ho => fSend_ok none (fun _ h => nomatch h) o (ntfn_ok ho)) (fSend_q none) (fun _ => rfl) (fun o ho => jS_refined ((fun o ho => fSend_ok none (fun _ h => nomatch h) o (ntfn_ok ho)) o ho)) sendIpc_nogrant_plain_core
 
-theorem sendIpc_nogrant_linked_outcome : FullOutcome (sendIpc (Z := Unit) true true 7 false false false 1 2) (fSend (some 3)) :=
-  FullOutcome.of_core (fun o ho => fSend_ok (some 3) (fun _ h => by simp only [Option.some.injEq] at h; subst h; decide) o (ntfn_ok ho)) (fSend_q (some 3)) (fun _ => rfl) sendIpc_nogrant_linked_core
+theorem sendIpc_nogrant_linked_outcome : FullOutcome (wAag gF ExL.lo) ExL.lo (sendIpc (Z := Unit) true true 7 false false false 1 2) (fSend (some 3)) :=
+  FullOutcome.of_core A1 (fun o ho => fSend_ok (some 3) (fun _ h => by simp only [Option.some.injEq] at h; subst h; decide) o (ntfn_ok ho)) (fSend_q (some 3)) (fun _ => rfl) (fun o ho => jS_refined ((fun o ho => fSend_ok (some 3) (fun _ h => by simp only [Option.some.injEq] at h; subst h; decide) o (ntfn_ok ho)) o ho)) sendIpc_nogrant_linked_core
 
-theorem receiveIpc_plain_outcome : FullOutcome (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 {}) true .nullCap) (fRecv plP) :=
-  FullOutcome.of_core (fun o ho => fRecv_ok plP o (ntfn_ok ho)) (fRecv_q plP) (fun _ => rfl) receiveIpc_plain_core
+theorem receiveIpc_plain_outcome : FullOutcome (wAag gF ExL.lo) ExL.lo (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 {}) true .nullCap) (fRecv plP) :=
+  FullOutcome.of_core A1 (fun o ho => fRecv_ok plP o (ntfn_ok ho)) (fRecv_q plP) (fun _ => rfl) (fun o ho => jS_refined ((fun o ho => fRecv_ok plP o (ntfn_ok ho)) o ho)) receiveIpc_plain_core
 
-theorem receiveIpc_call_outcome : FullOutcome (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 {}) true (.replyCap 3 {})) (fRecv clP) :=
-  FullOutcome.of_core (fun o ho => fRecv_ok clP o (ntfn_ok ho)) (fRecv_q clP) (fun _ => rfl) receiveIpc_call_core
+theorem receiveIpc_call_outcome : FullOutcome (wAag gF ExL.lo) ExL.lo (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 {}) true (.replyCap 3 {})) (fRecv clP) :=
+  FullOutcome.of_core A1 (fun o ho => fRecv_ok clP o (ntfn_ok ho)) (fRecv_q clP) (fun _ => rfl) (fun o ho => jS_refined ((fun o ho => fRecv_ok clP o (ntfn_ok ho)) o ho)) receiveIpc_call_core
 
-theorem receiveIpc_call_null_outcome : FullOutcome (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 {}) true .nullCap) (fRecv clP) :=
-  FullOutcome.of_core (fun o ho => fRecv_ok clP o (ntfn_ok ho)) (fRecv_q clP) (fun _ => rfl) receiveIpc_call_null_core
+theorem receiveIpc_call_null_outcome : FullOutcome (wAag gF ExL.lo) ExL.lo (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 {}) true .nullCap) (fRecv clP) :=
+  FullOutcome.of_core A1 (fun o ho => fRecv_ok clP o (ntfn_ok ho)) (fRecv_q clP) (fun _ => rfl) (fun o ho => jS_refined ((fun o ho => fRecv_ok clP o (ntfn_ok ho)) o ho)) receiveIpc_call_null_core
 
-theorem receiveIpc_call_nogrant_outcome : FullOutcome (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 {}) true (.replyCap 3 {})) (fRecv cnP) :=
-  FullOutcome.of_core (fun o ho => fRecv_ok cnP o (ntfn_ok ho)) (fRecv_q cnP) (fun _ => rfl) receiveIpc_call_nogrant_core
+theorem receiveIpc_call_nogrant_outcome : FullOutcome (wAag gF ExL.lo) ExL.lo (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 {}) true (.replyCap 3 {})) (fRecv cnP) :=
+  FullOutcome.of_core A1 (fun o ho => fRecv_ok cnP o (ntfn_ok ho)) (fRecv_q cnP) (fun _ => rfl) (fun o ho => jS_refined ((fun o ho => fRecv_ok cnP o (ntfn_ok ho)) o ho)) receiveIpc_call_nogrant_core
 
-theorem receiveIpc_bound_outcome : FullOutcome (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 {}) true .nullCap) fBound :=
-  FullOutcome.of_core (fun o ho => fBound_ok o (ntfn_ok ho)) fBound_q (fun _ => rfl) receiveIpc_bound_core
+theorem receiveIpc_bound_outcome : FullOutcome (wAag gF ExL.lo) ExL.lo (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 {}) true .nullCap) fBound :=
+  FullOutcome.of_core A1 (fun o ho => fBound_ok o (ntfn_ok ho)) fBound_q (fun _ => rfl) (fun o ho => jS_refined ((fun o ho => fBound_ok o (ntfn_ok ho)) o ho)) receiveIpc_bound_core
 
-theorem sendIpcBlocked_outcome : FullOutcome (sendIpcBlocked 1 2 7 false false true) fBase :=
-  FullOutcome.of_core (fun o ho => fBase_ok o (ntfn_ok ho)) fBase_q (fun _ => rfl) sendIpcBlocked_core
+theorem sendIpcBlocked_outcome : FullOutcome (wAag gF ExL.lo) ExL.lo (sendIpcBlocked 1 2 7 false false true) fBase :=
+  FullOutcome.of_core A1 (fun o ho => fBase_ok o (ntfn_ok ho)) fBase_q (fun _ => rfl) (fun o ho => jS_refined ((fun o ho => fBase_ok o (ntfn_ok ho)) o ho)) sendIpcBlocked_core
 
-theorem receiveIpcBlocked_outcome : FullOutcome (receiveIpcBlocked true 1 2 none) fBase :=
-  FullOutcome.of_core (fun o ho => fBase_ok o (ntfn_ok ho)) fBase_q (fun _ => rfl) receiveIpcBlocked_core
+theorem receiveIpcBlocked_outcome : FullOutcome (wAag gF ExL.lo) ExL.lo (receiveIpcBlocked true 1 2 none) fBase :=
+  FullOutcome.of_core A1 (fun o ho => fBase_ok o (ntfn_ok ho)) fBase_q (fun _ => rfl) (fun o ho => jS_refined ((fun o ho => fBase_ok o (ntfn_ok ho)) o ho)) receiveIpcBlocked_core
 
-theorem receiveIpcBlocked_reply_outcome : FullOutcome (receiveIpcBlocked true 1 2 (some 3)) fBase :=
-  FullOutcome.of_core (fun o ho => fBase_ok o (ntfn_ok ho)) fBase_q (fun _ => rfl) receiveIpcBlocked_reply_core
+theorem receiveIpcBlocked_reply_outcome : FullOutcome (wAag gF ExL.lo) ExL.lo (receiveIpcBlocked true 1 2 (some 3)) fBase :=
+  FullOutcome.of_core A1 (fun o ho => fBase_ok o (ntfn_ok ho)) fBase_q (fun _ => rfl) (fun o ho => jS_refined ((fun o ho => fBase_ok o (ntfn_ok ho)) o ho)) receiveIpcBlocked_reply_core
 
-theorem receiveIpcBlocked_nb_outcome : FullOutcome (receiveIpcBlocked false 1 2 none) fBase :=
-  FullOutcome.of_core (fun o ho => fBase_ok o (ntfn_ok ho)) fBase_q (fun _ => rfl) receiveIpcBlocked_nb_core
+theorem receiveIpcBlocked_nb_outcome : FullOutcome (wAag gF ExL.lo) ExL.lo (receiveIpcBlocked false 1 2 none) fBase :=
+  FullOutcome.of_core A1 (fun o ho => fBase_ok o (ntfn_ok ho)) fBase_q (fun _ => rfl) (fun o ho => jS_refined ((fun o ho => fBase_ok o (ntfn_ok ho)) o ho)) receiveIpcBlocked_nb_core
 
 end
 
