@@ -6,6 +6,7 @@ Untyped cap. `TcbKeepH`: every TCB keeps its timeout handler (up to that). No [J
 -/
 import Fl4ProofsA64.P4.AcIpcGrant
 import Fl4ProofsA64.P4.AcInvUtA
+import Fl4ProofsA64.P4.AcIpcBuf
 
 set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
@@ -263,24 +264,34 @@ theorem getReceiveSlots_cn (hw : CnWfA σ) {t : ObjRef} {buf : Option ObjRef} {x
 
 /-! ### What the writes keep of a TCB -/
 
-/-- Every TCB stays a TCB with its timeout handler (an Untyped cap there may only become another Untyped cap). -/
+/-- Every TCB stays a TCB with its state and IPC buffer address, and with its timeout handler and IPC-buffer frame cap
+(an Untyped cap in either slot may only become another Untyped cap). -/
 def TcbKeepH (σ σ' : State Z) : Prop :=
   ∀ q t, σ.kheap q = some (.tcb t) → ∃ t', σ'.kheap q = some (.tcb t') ∧
     (t'.tcbTimeoutHandler = t.tcbTimeoutHandler ∨
-      (isUntypedCap t.tcbTimeoutHandler = true ∧ isUntypedCap t'.tcbTimeoutHandler = true))
+      (isUntypedCap t.tcbTimeoutHandler = true ∧ isUntypedCap t'.tcbTimeoutHandler = true)) ∧
+    t'.tcbState = t.tcbState ∧ t'.tcbIpcBuffer = t.tcbIpcBuffer ∧
+    (t'.tcbIpcframe = t.tcbIpcframe ∨
+      (isUntypedCap t.tcbIpcframe = true ∧ isUntypedCap t'.tcbIpcframe = true))
 
-theorem TcbKeepH.of_kheap (h : σ'.kheap = σ.kheap) : TcbKeepH σ σ' := fun _ t hq => ⟨t, by rw [h]; exact hq, Or.inl rfl⟩
+theorem TcbKeepH.of_kheap (h : σ'.kheap = σ.kheap) : TcbKeepH σ σ' :=
+  fun _ t hq => ⟨t, by rw [h]; exact hq, Or.inl rfl, rfl, rfl, Or.inl rfl⟩
 
 theorem TcbKeepH.trans (h1 : TcbKeepH σ σ') (h2 : TcbKeepH σ' σ'') : TcbKeepH σ σ'' := by
   intro q t hq
-  obtain ⟨t1, h1q, a1⟩ := h1 q t hq
-  obtain ⟨t2, h2q, a2⟩ := h2 q t1 h1q
-  refine ⟨t2, h2q, ?_⟩
-  rcases a1 with a1 | ⟨a1, b1⟩
-  · rw [← a1]; exact a2
-  · rcases a2 with a2 | ⟨_, b2⟩
-    · exact Or.inr ⟨a1, a2 ▸ b1⟩
-    · exact Or.inr ⟨a1, b2⟩
+  obtain ⟨t1, h1q, a1, s1, ib1, f1⟩ := h1 q t hq
+  obtain ⟨t2, h2q, a2, s2, ib2, f2⟩ := h2 q t1 h1q
+  refine ⟨t2, h2q, ?_, s2.trans s1, ib2.trans ib1, ?_⟩
+  · rcases a1 with a1 | ⟨a1, b1⟩
+    · rw [← a1]; exact a2
+    · rcases a2 with a2 | ⟨_, b2⟩
+      · exact Or.inr ⟨a1, a2 ▸ b1⟩
+      · exact Or.inr ⟨a1, b2⟩
+  · rcases f1 with f1 | ⟨f1, g1⟩
+    · rw [← f1]; exact f2
+    · rcases f2 with f2 | ⟨_, g2⟩
+      · exact Or.inr ⟨f1, f2 ▸ g1⟩
+      · exact Or.inr ⟨f1, g2⟩
 
 theorem TcbKeepH.of_xfer {recv : ObjRef} {B : Set ObjRef} (x : XferA recv B σ σ') : TcbKeepH σ σ' := by
   rcases x.heap with e | ⟨t0, regs, ht0, e⟩
@@ -289,8 +300,9 @@ theorem TcbKeepH.of_xfer {recv : ObjRef} {B : Set ObjRef} (x : XferA recv B σ �
   by_cases h : q = recv
   · rw [h, ht0] at hq
     cases hq
-    exact ⟨{ t0 with tcbArch := setRegs t0.tcbArch regs }, by rw [e, h, Function.update_self], Or.inl rfl⟩
-  · exact ⟨t, by rw [e, Function.update_of_ne h]; exact hq, Or.inl rfl⟩
+    exact ⟨{ t0 with tcbArch := setRegs t0.tcbArch regs }, by rw [e, h, Function.update_self], Or.inl rfl, rfl, rfl,
+      Or.inl rfl⟩
+  · exact ⟨t, by rw [e, Function.update_of_ne h]; exact hq, Or.inl rfl, rfl, rfl, Or.inl rfl⟩
 
 theorem setCap_tkh {c : Cap} {slot : CslotPtr} (hs : CnodeAtA σ slot.1) {x : Unit × State Z}
     (h : x ∈ ((setCap c slot : SMonad Z Unit) σ).1) : TcbKeepH σ x.2 := by
@@ -304,7 +316,7 @@ theorem setCap_tkh {c : Cap} {slot : CslotPtr} (hs : CnodeAtA σ slot.1) {x : Un
     rw [h'] at hq
     rw [show σ.kheap p = some (.cnode r cs) from hc] at hq
     cases hq
-  exact ⟨t, by rw [ex, updHeap_ne this]; exact hq, Or.inl rfl⟩
+  exact ⟨t, by rw [ex, updHeap_ne this]; exact hq, Or.inl rfl, rfl, rfl, Or.inl rfl⟩
 
 theorem maxFreeIndexUpdate_untyped {c : Cap} (h : isUntypedCap c = true) : isUntypedCap (maxFreeIndexUpdate c) = true := by
   cases c <;> simp [isUntypedCap] at h
@@ -325,7 +337,7 @@ theorem setUntypedCapAsFull_tkh {srcCap newCap : Cap} {src : CslotPtr} (hsrc : c
   intro q t hq
   by_cases hqp : q = p
   swap
-  · exact ⟨t, by rw [ex, updHeap_ne hqp]; exact hq, Or.inl rfl⟩
+  · exact ⟨t, by rw [ex, updHeap_ne hqp]; exact hq, Or.inl rfl, rfl, rfl, Or.inl rfl⟩
   rw [hqp, hk] at hq
   cases hq
   cases ko' <;> simp only [CapSlotUpd] at hup
@@ -333,21 +345,31 @@ theorem setUntypedCapAsFull_tkh {srcCap newCap : Cap} {src : CslotPtr} (hsrc : c
   obtain ⟨i, hi, ec, e'⟩ := hup
   refine ⟨t', by rw [ex, hqp, updHeap_eq], ?_⟩
   have : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 := by omega
-  rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rw [e']
+  rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rw [e'] <;> refine ⟨?_, rfl, rfl, ?_⟩
   all_goals first
     | exact Or.inl rfl
     | skip
-  have hold : srcCap = t.tcbTimeoutHandler := by
-    have h1 : capsOfState σ (p, cref) = some t.tcbTimeoutHandler := by
-      unfold capsOfState
-      simp only [hk, capOf, ec]
-      unfold tcbCnodeMap
-      simp [Function.update_apply, tcbCnodeIndex, tcbHighVSpaceSlot, tcbStage2Slot]
-      rw [if_neg (by decide), if_neg (by decide)]
-    rw [hsrc] at h1
-    exact Option.some.inj h1
-  refine Or.inr ⟨hold ▸ hu.1, ?_⟩
-  exact maxFreeIndexUpdate_untyped hu.1
+  · -- the IPC-buffer frame cap slot
+    have hold : srcCap = t.tcbIpcframe := by
+      have h1 : capsOfState σ (p, cref) = some t.tcbIpcframe := by
+        unfold capsOfState
+        simp only [hk, capOf, ec]
+        exact tcbCnodeMap_ipcframe t
+      rw [hsrc] at h1
+      exact Option.some.inj h1
+    refine Or.inr ⟨hold ▸ hu.1, ?_⟩
+    exact maxFreeIndexUpdate_untyped hu.1
+  · have hold : srcCap = t.tcbTimeoutHandler := by
+      have h1 : capsOfState σ (p, cref) = some t.tcbTimeoutHandler := by
+        unfold capsOfState
+        simp only [hk, capOf, ec]
+        unfold tcbCnodeMap
+        simp [Function.update_apply, tcbCnodeIndex, tcbHighVSpaceSlot, tcbStage2Slot]
+        rw [if_neg (by decide), if_neg (by decide)]
+      rw [hsrc] at h1
+      exact Option.some.inj h1
+    refine Or.inr ⟨hold ▸ hu.1, ?_⟩
+    exact maxFreeIndexUpdate_untyped hu.1
 
 theorem capInsert_tkh {newCap : Cap} {src dest : CslotPtr} (hd : CnodeAtA σ dest.1) {x : Unit × State Z}
     (h : x ∈ ((capInsert newCap src dest : SMonad Z Unit) σ).1) : TcbKeepH σ x.2 := by
