@@ -101,7 +101,7 @@ theorem FrameV.integrity {σ σ' : State Z} (h : FrameV σ σ') : Integrity aag 
     refine ⟨by rw [h.nlr], fun _ => ?_⟩
     have hv : vcpuAt σ' x = vcpuAt σ x := by simp [vcpuAt, h.kheap]
     rw [hv, h.nlr, h.vcpu, h.machine.vcpu]
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, VcpuRunRel.refl _ _⟩
   fpu x := fun _ => by
     have : tcbOf σ' = tcbOf σ := by funext p; simp [tcbOf, h.kheap]
     simp [fpuOfState, this, h.machine.fpu]

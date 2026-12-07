@@ -44,7 +44,7 @@ theorem Integrity.of_keep {σ σ' : State Z} (hk : σ'.kheap = σ.kheap) (hirq :
     refine ⟨by rw [ha], fun _ => ?_⟩
     have hv : vcpuAt σ' x = vcpuAt σ x := by simp [vcpuAt, hk]
     rw [hv, ha, hm.vcpu]
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, VcpuRunRel.refl _ _⟩
   fpu x := fun _ => by
     have : tcbOf σ' = tcbOf σ := by funext p; simp [tcbOf, hk]
     simp [fpuOfState, this, hm.fpu]

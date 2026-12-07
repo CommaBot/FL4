@@ -300,13 +300,170 @@ theorem prepareThreadDelete_fin {σ : State Unit} {t : ObjRef} {x : Unit × Stat
     obtain ⟨I2, P2⟩ := (fpuRelease_piv hown) s2 P1 x g4
     exact ⟨Integrity.trans I1 I2, P2⟩
 
-/-- **The final thread-cap arm** at `FinK''`, given the `cancelIpc` of a thread blocked on a Reply object
-(`hRY`, the one case this file does not prove). -/
-theorem threadArm_finK'' (hm : aag.mayEditReadyQueues) (t : ObjRef)
-    (hRY : ∀ (σ : State Unit) r, PasRefined aag σ → aag.objAbs t = aag.subject →
-      tcbStates σ t = some (.blockedOnReply r) →
-      ∀ y ∈ ((cancelIpc t : SMonad Unit Unit) σ).1, Integrity aag σ y.2 ∧ PasRefined aag y.2) :
-    FinalArm aag FinK'' (.threadCap t) := by
+/-! ## `cancelIpc` of a thread blocked on a Reply object (S0 delta 6, `replyDropKeep`) -/
+
+/-- `r.replyTcb := none` of a Reply object linking a thread of the subject (`replyDropKeep`: `replySc` is kept). -/
+theorem setReplyTcbNone_own {σ : State Unit} {r t : ObjRef} {x : Unit × State Unit} (hp : PasRefined aag σ)
+    (hown : aag.objAbs t = aag.subject) (hrt : ∀ rep, σ.kheap r = some (.reply rep) → rep.replyTcb = some t)
+    (h : x ∈ ((setReplyObjRef replyTcbUpdate r none : SMonad Unit Unit) σ).1) :
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+  unfold setReplyObjRef updateSkObjRef at h
+  obtain ⟨⟨rep, s1⟩, hz, hs⟩ := bind_mem h
+  obtain ⟨hk, es⟩ := getReply_finMem hz
+  dsimp only at hk es hs
+  subst es
+  obtain ⟨_, -, e⟩ := setReply_finMem hs
+  rw [e]
+  exact ⟨Integrity.of_finObj hk (by simp) (by simp) (fun _ => rfl) (Relation.ReflTransGen.single
+      (.replyDropKeep rep t (hrt rep hk) (Or.inl (by simp [hown])))),
+    hp.of_shrink hk (new := .reply (replyTcbUpdate (fun _ => none) rep)) (Or.inr rfl)⟩
+
+/-- A successful `replyUnlinkTcb t r` read `r.replyTcb = some t`. -/
+theorem replyUnlinkTcb_link {σ : State Unit} {t r : ObjRef} {x : Unit × State Unit}
+    (h : x ∈ ((replyUnlinkTcb t r : SMonad Unit Unit) σ).1) :
+    ∃ rep, σ.kheap r = some (.reply rep) ∧ rep.replyTcb = some t := by
+  unfold replyUnlinkTcb at h
+  obtain ⟨⟨rep, s1⟩, hz, h1⟩ := bind_mem h
+  obtain ⟨hk, -⟩ := getReply_finMem hz
+  obtain ⟨z2, hz2, -⟩ := bind_mem h1
+  exact ⟨rep, hk, hz2.1⟩
+
+/-- **`replyUnlinkTcb`** of a thread of the subject (the Reply object may be foreign). -/
+theorem replyUnlinkTcb_own_fin {σ : State Unit} {t r : ObjRef} {x : Unit × State Unit} (hp : PasRefined aag σ)
+    (hown : aag.objAbs t = aag.subject) (h : x ∈ ((replyUnlinkTcb t r : SMonad Unit Unit) σ).1) :
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+  obtain ⟨rep0, hk0, hrt0⟩ := replyUnlinkTcb_link h
+  unfold replyUnlinkTcb at h
+  obtain ⟨⟨rep, s1⟩, hz, h1⟩ := bind_mem h
+  obtain ⟨hk, es⟩ := getReply_finMem hz
+  dsimp only at hk es h1
+  rw [es] at h1
+  obtain ⟨z2, hz2, h2⟩ := bind_mem h1
+  have ez2 : z2 = ((), σ) := hz2.2
+  rw [ez2] at h2
+  obtain ⟨z3, hz3, h3⟩ := bind_mem h2
+  unfold getThreadState at hz3
+  obtain ⟨tc3, htc3, ez3⟩ := threadGet_memF hz3
+  rw [ez3] at h3
+  obtain ⟨z4, hz4, h4⟩ := bind_mem h3
+  have ez4 : z4 = ((), σ) := hz4.2
+  rw [ez4] at h4
+  obtain ⟨⟨u5, s5⟩, hz5, h5⟩ := bind_mem h4
+  obtain ⟨I1, P1⟩ := setReplyTcbNone_own hp hown (fun rep' hk' => by rw [hk0] at hk'; cases hk'; exact hrt0) hz5
+  dsimp only at h5
+  obtain ⟨I2, P2⟩ := setInactive_owned_fin P1 hown h5
+  exact ⟨Integrity.trans I1 I2, P2⟩
+
+theorem getReplyObjRef_same {σ : State Unit} {f : Reply → Option ObjRef} {r : ObjRef} {y : Option ObjRef × State Unit}
+    (h : y ∈ ((getReplyObjRef f r : SMonad Unit (Option ObjRef)) σ).1) : y.2 = σ := by
+  unfold getReplyObjRef getSkObjRef at h
+  obtain ⟨y1, hy1, h1⟩ := bind_mem h
+  have e := pure_mem h1
+  rw [e]
+  exact (getReply_finMem hy1).2
+
+/-- **`replyRemoveTcb`** of a thread of the subject blocked on `r`: the Reply's context stack is popped (the context has
+`schedBind` to the subject, by the return closure from the Reply's `replyTcb` edge), the Reply object's links are dropped
+(`replySetSc`, `replyDropKeep`), and the thread is left inactive. -/
+theorem replyRemoveTcb_own_fin {σ : State Unit} {t r : ObjRef} {x : Unit × State Unit} (hp : PasRefined aag σ)
+    (hown : aag.objAbs t = aag.subject) (h : x ∈ ((replyRemoveTcb t r : SMonad Unit Unit) σ).1) :
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+  unfold replyRemoveTcb at h
+  obtain ⟨⟨ts, s1⟩, a1, a2⟩ := bind_mem h
+  unfold getThreadState at a1
+  obtain ⟨tc, htc, e1⟩ := threadGet_memF a1
+  have es1 : s1 = σ := (Prod.mk.inj e1).2
+  rw [es1] at a2
+  obtain ⟨b1, hb1, a3⟩ := bind_mem a2
+  have eb1 : b1 = ((), σ) := hb1.2
+  rw [eb1] at a3
+  obtain ⟨⟨scOpt, s3⟩, a4, a5⟩ := bind_mem a3
+  have a4' : (scOpt, s3) = (scWithReply r σ, σ) := a4
+  have es3 : s3 = σ := (Prod.mk.inj a4').2
+  rw [es3] at a5
+  dsimp only at a5
+  cases scOpt with
+  | none => exact replyUnlinkTcb_own_fin hp hown a5
+  | some sc =>
+    have hw : scWithReply r σ = some sc := (Prod.mk.inj a4').1.symm
+    obtain ⟨s, n, hsc, hmem⟩ : ∃ s n, σ.kheap sc = some (.schedContext s n) ∧ r ∈ s.scReplies := by
+      have := partialInv_spec hw
+      exact of_decide_eq_true this
+    have hbr : (aag.objAbs sc, Auth.schedBind, aag.objAbs r) ∈ aag.policy :=
+      hp.objs _ _ _ (.scReply sc r ⟨s, n, hsc, hmem⟩)
+    obtain ⟨⟨replies, s4⟩, c1, c2⟩ := bind_mem a5
+    obtain ⟨s', n', hk', e'⟩ := getScReplies_mem c1
+    have es4 : s4 = σ := (Prod.mk.inj e').2
+    rw [es4] at c2
+    obtain ⟨⟨rsc, s5⟩, c3, c4⟩ := bind_mem c2
+    have es5 : s5 = σ := getReplyObjRef_same c3
+    rw [es5] at c4
+    obtain ⟨z6, hz6, c5⟩ := bind_mem c4
+    have ez6 : z6 = ((), σ) := hz6.2
+    rw [ez6] at c5
+    obtain ⟨⟨u7, s7⟩, c6, c7⟩ := bind_mem c5
+    obtain ⟨⟨u8, s8⟩, c8, c9⟩ := bind_mem c7
+    -- the Reply's thread link, read by the closing `replyUnlinkTcb`, is the same in `σ`
+    obtain ⟨rep8, hk8, hrt8⟩ := replyUnlinkTcb_link c9
+    obtain ⟨y7, k7, hy7, e7⟩ := updateSchedContext_mem c6
+    have es7 : s7 = updHeap σ sc (.schedContext _ k7) := (Prod.mk.inj e7).2
+    have c8o := c8
+    unfold setReplyObjRef updateSkObjRef at c8
+    obtain ⟨⟨rep7, s1'⟩, hz8, hs8⟩ := bind_mem c8
+    obtain ⟨hk7, es1'⟩ := getReply_finMem hz8
+    dsimp only at hk7 es1' hs8
+    obtain ⟨old, -, e8⟩ := setReply_finMem hs8
+    have hs8s : s8 = updHeap s7 r (.reply (replyScUpdate (fun _ => none) rep7)) := by
+      rw [es1'] at e8
+      exact (Prod.mk.inj e8).2
+    have hrs : r ≠ sc := by
+      rintro rfl
+      rw [es7, upd_eq] at hk7
+      cases hk7
+    have hkσ : σ.kheap r = some (.reply rep7) := by
+      rw [es7, upd_ne hrs] at hk7
+      exact hk7
+    have hrt7 : rep7.replyTcb = some t := by
+      rw [hs8s, upd_eq] at hk8
+      have := KernelObject.reply.inj (Option.some.inj hk8)
+      rw [← this] at hrt8
+      exact hrt8
+    have hedge : (aag.objAbs r, Auth.reply, aag.objAbs t) ∈ aag.policy :=
+      hp.objs _ _ _ (.replyTcb r t ⟨rep7, hkσ, hrt7⟩)
+    have hbs : (aag.objAbs sc, Auth.schedBind, aag.subject) ∈ aag.policy := by
+      have := hp.wf.2.2.2.2.2.2.2.2.2.2.2.2.2.1 _ _ _ hedge hbr
+      rwa [hown] at this
+    obtain ⟨I1, P1, -⟩ := updateSc_bound_pik (f := scRepliesUpdate (List.takeWhile fun r' => decide (r' ≠ r))) hbs
+      (fun s => ⟨s.scTcb, s.scReplies.takeWhile fun r' => decide (r' ≠ r), s.scYieldFrom, by cases s; rfl, Or.inl rfl⟩)
+      (fun s t h => Or.inl h) (fun s q hq => Or.inl ((List.takeWhile_prefix _).subset hq)) σ hp _ c6
+    obtain ⟨I2, P2, -⟩ := setReplySc_pik (r' := r) (Or.inr rfl) hbs hbr s7 P1 _ c8o
+    obtain ⟨I3, P3⟩ := replyUnlinkTcb_own_fin P2 hown c9
+    exact ⟨Integrity.trans I1 (Integrity.trans I2 I3), P3⟩
+
+/-- **`cancelIpc`** of a thread of the subject blocked on a Reply object. -/
+theorem cancelIpc_reply_fin {σ : State Unit} {t r : ObjRef} {x : Unit × State Unit} (hp : PasRefined aag σ)
+    (hown : aag.objAbs t = aag.subject) (hst : tcbStates σ t = some (.blockedOnReply r))
+    (h : x ∈ ((cancelIpc t : SMonad Unit Unit) σ).1) : Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+  unfold cancelIpc at h
+  obtain ⟨⟨st, s1⟩, h1, h2⟩ := bind_mem h
+  unfold getThreadState at h1
+  obtain ⟨tc, htc, e1⟩ := threadGet_memF h1
+  have es : st = tc.tcbState ∧ s1 = σ := ⟨(Prod.mk.inj e1).1, (Prod.mk.inj e1).2⟩
+  rw [es.2, es.1] at h2
+  have hs : tc.tcbState = .blockedOnReply r := by
+    have : tcbStates σ t = some tc.tcbState := by simp [tcbStates, tcbOf, htc]
+    rw [hst] at this
+    exact (Option.some.inj this).symm
+  obtain ⟨⟨u2, s2⟩, h3, h4⟩ := bind_mem h2
+  obtain ⟨I1, P1, -⟩ := threadSetOwned_pik (f := fun tcb => { tcb with tcbFault := none }) hown
+    (fun x => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) σ hp _ h3
+  rw [hs] at h4
+  dsimp only at h4
+  obtain ⟨I2, P2⟩ := replyRemoveTcb_own_fin P1 hown h4
+  exact ⟨Integrity.trans I1 I2, P2⟩
+
+/-- **The final thread-cap arm** at `FinK''`. -/
+theorem threadArm_finK'' (hm : aag.mayEditReadyQueues) (t : ObjRef) : FinalArm aag FinK'' (.threadCap t) := by
   intro σ slot hp hk hh hc ho _ x hx
   have K' := finaliseCap_K'' hk hh hc (fun _ e => by cases e) hx
   have hown : aag.objAbs t = aag.subject :=
@@ -354,7 +511,7 @@ theorem threadArm_finK'' (hm : aag.mayEditReadyQueues) (t : ObjRef)
   have hci : ∀ y ∈ ((cancelIpc t : SMonad Unit Unit) s2).1, Integrity aag s2 y.2 ∧ PasRefined aag y.2 := by
     by_cases hr : ∃ r, tcbStates s2 t = some (.blockedOnReply r)
     · obtain ⟨r, hr⟩ := hr
-      exact fun y hy => hRY s2 r P2 hown hr y hy
+      exact fun y hy => cancelIpc_reply_fin P2 hown hr hy
     · exact fun y hy => cancelIpc_own_fin P2 hown (fun r h => hr ⟨r, h⟩) hy
   obtain ⟨I3, P3⟩ := suspend_own_fin hm P2 hown L2 hci w3
   obtain ⟨I4, P4⟩ := prepareThreadDelete_fin P3 hown w4
@@ -365,31 +522,26 @@ theorem threadArm_finK'' (hm : aag.mayEditReadyQueues) (t : ObjRef)
 
 /-- **The restated `susp` hook**, guarded by the yield link (`Links`): `PIV` of `suspend` for a thread of the subject. Without
 the guard it is refutable (a context of another label whose `scYieldFrom` names a third thread, and the subject's thread
-`tcbYieldTo` pointing at it). `hRY` is the Reply case of `cancelIpc` (S0 delta 6). -/
+`tcbYieldTo` pointing at it). -/
 theorem suspend_guarded (hm : aag.mayEditReadyQueues) {t : ObjRef} (hown : aag.objAbs t = aag.subject)
-    (hRY : ∀ (σ : State Unit) r, PasRefined aag σ → tcbStates σ t = some (.blockedOnReply r) →
-      ∀ y ∈ ((cancelIpc t : SMonad Unit Unit) σ).1, Integrity aag σ y.2 ∧ PasRefined aag y.2)
     {σ : State Unit} (hp : PasRefined aag σ) (hl : Links σ) {x : Unit × State Unit}
     (h : x ∈ ((suspend t : SMonad Unit Unit) σ).1) : Integrity aag σ x.2 ∧ PasRefined aag x.2 :=
   suspend_own_fin hm hp hown hl (fun y hy => by
     by_cases hr : ∃ r, tcbStates σ t = some (.blockedOnReply r)
     · obtain ⟨r, hr⟩ := hr
-      exact hRY σ r hp hr y hy
+      exact cancelIpc_reply_fin hp hown hr hy
     · exact cancelIpc_own_fin hp hown (fun r h => hr ⟨r, h⟩) hy) h
 
-/-- **`FinRest aag FinK''`**: every non-arch final arm at the loop invariant `FinK''` (the thread arm up to `hRY`). -/
-theorem finRest_K'' (hm : aag.mayEditReadyQueues)
-    (hRY : ∀ (t : ObjRef) (σ : State Unit) r, PasRefined aag σ → aag.objAbs t = aag.subject →
-      tcbStates σ t = some (.blockedOnReply r) →
-      ∀ y ∈ ((cancelIpc t : SMonad Unit Unit) σ).1, Integrity aag σ y.2 ∧ PasRefined aag y.2) :
-    FinRest aag FinK'' where
+/-- **`FinRest aag FinK''`**: every non-arch final arm at the loop invariant `FinK''` . -/
+theorem finRest_K'' (hm : aag.mayEditReadyQueues) : FinRest aag FinK'' where
   reply r rr := replyArm_finK'' hm r rr
   endpoint p b r := endpointArm_finK'' hm p b r
   notification p b r := notificationArm_finK'' hm p b r
-  thread t := threadArm_finK'' hm t (hRY t)
+  thread t := threadArm_finK'' hm t
   schedContext sc n := schedContextArm_finK'' hm sc n
   irqHandler i := irqArm_finK'' hm i
   vcpu v := vcpuArm_finK'' v
+
 
 end
 

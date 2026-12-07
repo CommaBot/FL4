@@ -388,7 +388,7 @@ theorem FlushRel.integrity {v : ObjRef} {σ σ' : State Z} (hv : aag.objAbs v = 
     have hxv : x ≠ v := fun e => hn (show aag.objAbs x ∈ ({aag.subject} : Set L) by rw [e, hv]; rfl)
     have heq : σ'.kheap x = σ.kheap x := h.kheap x hxv
     have hva : vcpuAt σ' x = vcpuAt σ x := by simp [vcpuAt, heq]
-    refine ⟨by rw [hva, ← hnum], ?_⟩
+    refine ⟨by rw [hva, ← hnum], Or.inl ?_⟩
     rw [hva, ← hnum]
     rcases h.cur with ⟨hcu, hvs⟩ | ⟨b, hb, hb'⟩
     · rw [hcu]

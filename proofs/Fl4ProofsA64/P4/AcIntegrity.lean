@@ -144,6 +144,20 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
       (directSend aag subjects ep t ∨ ∃ n, indirectSend aag subjects n ep t) →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running }))
+  /-- **FL4 MCS design clause** (S0 delta 6, S1b ②; mirrors `tcbNtfnWake`): a thread blocked receiving on an endpoint is woken by
+  a signal to the notification it is **bound** to (`tcbBoundNotification`): the waking subject `s` has `notify` authority to
+  the notification's label, `l` has `receive` authority to it; as `tcbSend`, plus the notification's bound context may be
+  donated to a thread that has none (the notification's label has `schedBind` authority to the context's label), and the
+  thread's fault is cleared (`cancelIpc`: `tcbFault := none`). -/
+  | tcbBoundWake (t : Tcb) (regs : UserRegs) (ep ntfn : ObjRef) (sc' : Option ObjRef) (f' : Option Fault) (s : L) :
+      epRecvBlocked ep t.tcbState → t.tcbBoundNotification = some ntfn → s ∈ subjects →
+      (s, .notify, aag.objAbs ntfn) ∈ aag.policy → (l, .receive, aag.objAbs ntfn) ∈ aag.policy →
+      (sc' = t.tcbSchedContext ∨ (t.tcbSchedContext = none ∧ ∃ sc, sc' = some sc ∧
+        (aag.objAbs ntfn, .schedBind, aag.objAbs sc) ∈ aag.policy)) →
+      (f' = t.tcbFault ∨ f' = none) →
+      IntegrityAtomic aag activate subjects l (some (.tcb t))
+        (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running, tcbFault := f',
+                              tcbSchedContext := sc' }))
   /-- **FL4 MCS design clause**: a send to a blocked receiver donates the sender's scheduling context to it
   (`tcbSchedContext := some sc`, `sc` owned by the sending subject). Three spec paths: a `Call` (`replyPush`'s
   `schedContextDonate`, guard `directCall`), a plain `Send` with donation (`fl4SendIpc`'s `canDonate`, guard `directSend`)
@@ -245,6 +259,16 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
       (∃ s ∈ subjects, (sl, .schedBind, s) ∈ aag.policy) → (sl, .schedBind, l) ∈ aag.policy →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbYieldTo := none }))
+  /-- **FL4 MCS** (S0 delta 6, S1b ①): the same completion under `mayActivate` (`activate`), where the yielder's context is
+  not the subject's: the yielder's yield link is still required (`tcbYieldTo ≠ none`). -/
+  | tcbCompleteYieldToAct (t : Tcb) (regs : UserRegs) : activate → t.tcbYieldTo ≠ none →
+      IntegrityAtomic aag activate subjects l (some (.tcb t))
+        (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbYieldTo := none }))
+  /-- **FL4 MCS** (S0 delta 6, S1b ①): under `mayActivate` a context's `scYieldFrom` link, when set, is cleared (nothing else
+  changes; `scConsumed`/`scRefills` are `scCharge`'s). -/
+  | scYieldClear (sc : SchedContext) (n : Nat) : activate → sc.scYieldFrom ≠ none →
+      IntegrityAtomic aag activate subjects l (some (.schedContext sc n))
+        (some (.schedContext { sc with scYieldFrom := none } n))
   /-- **FL4 MCS** (S0 delta 2, G3): donation, return and reply-stack changes of a context whose label has `schedBind`
   over a subject. -/
   | scSubjectBound (sc : SchedContext) (n : Nat) (t' y' : Option ObjRef) (rs : List ObjRef) (s : L) :
@@ -295,6 +319,18 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
   /-- ... then the state change `restart → running`, guarded by `activate`. -/
   | tcbActivateRun (t : Tcb) : t.tcbState = .restart → activate →
       IntegrityAtomic aag activate subjects l (some (.tcb t)) (some (.tcb { t with tcbState := .running }))
+  /-- **FL4 MCS design clause** (S0 delta 6, `fl4VcpuCheck` / `fl4CompleteRun`, guarded by `activate`): the end of a guest's
+  run. A thread in `runningVM` is returned to `running` with its result registers and its run link cleared; every other
+  field is kept. The VCPU side is `IntegrityHyp`'s `runCaller` clause, the frame writes `IntegrityMem.vmRunBuf`. -/
+  | tcbVcpuComplete (t : Tcb) (regs : UserRegs) : t.tcbState = .ext .runningVM → activate →
+      IntegrityAtomic aag activate subjects l (some (.tcb t))
+        (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running,
+                              tcbExt := { t.tcbExt with tcbRunVcpu := none } }))
+  /-- **FL4 MCS design clause** (S0 delta 6, the consumption of the thread's bound notification by `fl4VcpuCheck`, guarded
+  by `activate`): an active notification that has a bound thread becomes idle (the badge is delivered to the guest's run). -/
+  | ntfnActivateConsume (x : Notification) (b : Badge) : x.ntfnBoundTcb ≠ none → x.ntfnObj = .activeNtfn b → activate →
+      IntegrityAtomic aag activate subjects l (some (.notification x))
+        (some (.notification (ntfnObjUpdate (fun _ => .idleNtfn) x)))
   /-- l4v `troa_tcb_fpu`: any FPU-side change (constrained by `integrity_fpu`); the registers and the VCPU link are
   kept. -/
   | tcbFpu (t : Tcb) (a' : ArchTcb) :
@@ -354,6 +390,11 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
       (aag.objAbs t ∈ subjects ∨ aag.hasAuthToLabel subjects .reply (aag.objAbs t)) →
       IntegrityAtomic aag activate subjects l (some (.reply r))
         (some (.reply { replyTcb := none, replySc := none }))
+  /-- **FL4 MCS design clause** (S0 delta 6, S2f G-I): the same drop with the `replySc` link **kept** (a Reply object's thread
+  link is dropped while its context stack is untouched). -/
+  | replyDropKeep (r : Reply) (t : ObjRef) : r.replyTcb = some t →
+      (aag.objAbs t ∈ subjects ∨ aag.hasAuthToLabel subjects .reply (aag.objAbs t)) →
+      IntegrityAtomic aag activate subjects l (some (.reply r)) (some (.reply { r with replyTcb := none }))
   /-- l4v `arch_troa_asidpool_clear`. -/
   | asidPool (p p' : AsidPool) : AsidPoolIntegrity aag subjects p p' →
       IntegrityAtomic aag activate subjects l (some (.archObj (.asidPool p))) (some (.archObj (.asidPool p')))
@@ -442,16 +483,38 @@ def vcpuAt (σ : State Z) (x : ObjRef) : Option Vcpu :=
   | some (.archObj (.vcpu v)) => some v
   | _ => none
 
-/-- l4v `integrity_hyp_2`. -/
-def IntegrityHyp (aag : PASA L) (subjects : Set L) (x : ObjRef) (σ σ' : State Z) : Prop :=
+/-- The VCPU with its run link dropped. -/
+def vcpuRunClear (v : Vcpu) : Vcpu := { v with vcpuExt := { v.vcpuExt with runCaller := none } }
+
+/-- **FL4** (S0 delta 6): the VCPU as the hardware completes it is the same before and after, or (guarded by
+`activate`) the end of a guest's run (`fl4VcpuCheck`'s `fl4CompleteRun`) drops the run link `runCaller` and nothing else. -/
+def VcpuRunRel (activate : Prop) (V V' : Option Vcpu) : Prop :=
+  V = V' ∨ (activate ∧ ∃ v, V = some v ∧ v.vcpuExt.runCaller ≠ none ∧ V' = some (vcpuRunClear v))
+
+theorem VcpuRunRel.refl (activate : Prop) (V : Option Vcpu) : VcpuRunRel activate V V := Or.inl rfl
+
+theorem VcpuRunRel.trans {activate : Prop} {V V' V'' : Option Vcpu} (h1 : VcpuRunRel activate V V')
+    (h2 : VcpuRunRel activate V' V'') : VcpuRunRel activate V V'' := by
+  rcases h1 with e | ⟨ha, v, hv, hr, hv'⟩
+  · subst e; exact h2
+  · rcases h2 with e | ⟨-, v2, hv2, hr2, -⟩
+    · subst e; exact Or.inr ⟨ha, v, hv, hr, hv'⟩
+    · exfalso
+      rw [hv'] at hv2
+      cases Option.some.inj hv2
+      exact hr2 rfl
+
+/-- l4v `integrity_hyp_2`, with FL4's guest-run completion (`VcpuRunRel`). -/
+def IntegrityHyp (aag : PASA L) (subjects : Set L) (activate : Prop) (x : ObjRef) (σ σ' : State Z) : Prop :=
   σ.archState.armGicvcpuNumlistregs = σ'.archState.armGicvcpuNumlistregs ∧
   (aag.objAbs x ∉ subjects →
     vcpuExtraLrs σ.archState.armGicvcpuNumlistregs (vcpuAt σ x) =
       vcpuExtraLrs σ'.archState.armGicvcpuNumlistregs (vcpuAt σ' x) ∧
-    vcpuOfState σ.machineState.vcpuState (curVcpuOf σ.archState.armCurrentVcpu x)
-        σ.archState.armGicvcpuNumlistregs (vcpuAt σ x) =
-      vcpuOfState σ'.machineState.vcpuState (curVcpuOf σ'.archState.armCurrentVcpu x)
-        σ'.archState.armGicvcpuNumlistregs (vcpuAt σ' x))
+    VcpuRunRel activate
+      (vcpuOfState σ.machineState.vcpuState (curVcpuOf σ.archState.armCurrentVcpu x)
+        σ.archState.armGicvcpuNumlistregs (vcpuAt σ x))
+      (vcpuOfState σ'.machineState.vcpuState (curVcpuOf σ'.archState.armCurrentVcpu x)
+        σ'.archState.armGicvcpuNumlistregs (vcpuAt σ' x)))
 
 /-- l4v `fpu_of_state`. -/
 def fpuOfState (hw : FpuState) (σ : State Z) (t : ObjRef) : Option FpuState :=
@@ -470,12 +533,13 @@ structure IntegritySubjects (aag : PASA L) (subjects : Set L) (activate : Prop) 
                 (σ'.interruptIrqNode i, σ'.interruptStates i)
   rq : ∀ d p, IntegrityRq aag subjects (aag.domainAbs d) (σ.readyQueues d p) (σ'.readyQueues d p)
   relq : IntegrityRelQ aag subjects aag.objAbs σ.releaseQueue σ'.releaseQueue
-  mem : ∀ x, IntegrityMem aag subjects aag.objAbs canReceiveIpc (· = ThreadState.running) blockedBR (tcbStates σ)
+  mem : ∀ x, IntegrityMem aag subjects aag.objAbs canReceiveIpc (· = ThreadState.running) blockedBR
+                (· = ThreadState.ext ExtThreadState.runningVM) activate (tcbStates σ)
                 (tcbStates σ') (authIpcBuffers σ) x (σ.machineState.underlyingMemory x)
                 (σ'.machineState.underlyingMemory x)
   dev : ∀ x, IntegrityDevice aag subjects aag.objAbs x (σ.machineState.deviceState x) (σ'.machineState.deviceState x)
   asids : ∀ x a, IntegrityAsids aag subjects x a σ σ'
-  hyp : ∀ x, IntegrityHyp aag subjects x σ σ'
+  hyp : ∀ x, IntegrityHyp aag subjects activate x σ σ'
   fpu : ∀ x, IntegrityFpu aag subjects x σ σ'
 
 /-- l4v `integrity aag X st s` = `integrity_subjects {pasSubject aag} aag (pasMayActivate aag) X st s`. -/
