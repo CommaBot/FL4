@@ -16,6 +16,8 @@ import Fl4ProofsA64.P4.AcReplyKernelS3b
 import Fl4ProofsA64.P4.AcDecodeTcbCapsS3b
 import Fl4ProofsA64.P4.AcDecodeS2c
 import Fl4ProofsA64.P3.VsTopFrA
+import Fl4ProofsA64.P4.AcVcpuInv
+import Fl4ProofsA64.P4.AcFinRun
 
 set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
@@ -414,30 +416,30 @@ theorem whenE_keep' {P : Prop} [Decidable P] {e : SyscallError} {τ : State Unit
 theorem injDec_shape {vc : ObjRef} {args : List Data} {r : Except SyscallError Fl4VcpuInvocation} {s' : State Unit}
     {τ : State Unit}
     (h : (r, s') ∈ ((decodeFl4VcpuInjectIrq vc args : SEMonad Unit Fl4VcpuInvocation) τ).1) :
-    s' = τ ∨ ∃ x ∈ ((fl4VcpuFlush vc : SMonad Unit Unit) τ).1, s' = x.2 ∧
+    (s' = τ ∧ ∀ inv, r ≠ .ok inv) ∨ ∃ x ∈ ((fl4VcpuFlush vc : SMonad Unit Unit) τ).1, s' = x.2 ∧
       ∀ inv, r = .ok inv → ∃ i lr, inv = .injectIrq vc i lr := by
   unfold decodeFl4VcpuInjectIrq at h
   rcases bindE_mem h with ⟨_, s1, h1, h2⟩ | ⟨e, s1, h1, h2⟩
   swap
-  · exact Or.inl ((Prod.mk.inj h2).2.trans (whenE_keep' h1))
+  · exact Or.inl ⟨(Prod.mk.inj h2).2.trans (whenE_keep' h1), fun inv hi => by rw [(Prod.mk.inj h2).1] at hi; cases hi⟩
   have eh1 := whenE_keep' h1
   dsimp only at eh1
   subst eh1
   rcases bindE_mem h2 with ⟨_, s2, h3, h4⟩ | ⟨e, s2, h3, h4⟩
   swap
-  · exact Or.inl ((Prod.mk.inj h4).2.trans (whenE_keep' h3))
+  · exact Or.inl ⟨(Prod.mk.inj h4).2.trans (whenE_keep' h3), fun inv hi => by rw [(Prod.mk.inj h4).1] at hi; cases hi⟩
   have eh3 := whenE_keep' h3
   dsimp only at eh3
   subst eh3
   rcases bindE_mem h4 with ⟨_, s3, h5, h6⟩ | ⟨e, s3, h5, h6⟩
   swap
-  · exact Or.inl ((Prod.mk.inj h6).2.trans (whenE_keep' h5))
+  · exact Or.inl ⟨(Prod.mk.inj h6).2.trans (whenE_keep' h5), fun inv hi => by rw [(Prod.mk.inj h6).1] at hi; cases hi⟩
   have eh5 := whenE_keep' h5
   dsimp only at eh5
   subst eh5
   rcases bindE_mem h6 with ⟨_, s4, h7, h8⟩ | ⟨e, s4, h7, h8⟩
   swap
-  · exact Or.inl ((Prod.mk.inj h8).2.trans (whenE_keep' h7))
+  · exact Or.inl ⟨(Prod.mk.inj h8).2.trans (whenE_keep' h7), fun inv hi => by rw [(Prod.mk.inj h8).1] at hi; cases hi⟩
   have eh7 := whenE_keep' h7
   dsimp only at eh7
   subst eh7
@@ -479,6 +481,17 @@ theorem injDec_shape {vc : ObjRef} {args : List Data} {r : Except SyscallError F
     rw [e7] at h14
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj h14
     exact ⟨rfl, fun inv hi => by cases hi⟩
+
+theorem liftME_shape {α β : Type} {f : α → β} {m : NonDetE (State Unit) SyscallError α} {τ : State Unit}
+    {r : Except SyscallError β} {s' : State Unit}
+    (h : (r, s') ∈ ((NonDetE.liftME f m : NonDetE (State Unit) SyscallError β) τ).1) :
+    ∃ r', (r', s') ∈ (m τ).1 ∧ ∀ b, r = .ok b → ∃ a, r' = .ok a ∧ b = f a := by
+  unfold NonDetE.liftME at h
+  rcases bindE_mem h with ⟨a, s1, h1, h2⟩ | ⟨e, s1, h1, h2⟩
+  · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (returnOkE_mem h2)
+    exact ⟨.ok a, h1, fun b hb => ⟨a, rfl, (Except.ok.inj hb).symm⟩⟩
+  · obtain ⟨rfl, rfl⟩ := Prod.mk.inj h2
+    exact ⟨.error e, h1, fun b hb => by cases hb⟩
 
 section inj
 variable {blocking calling donate first : Bool} {label : Data} {args : List Data} {capIndex : CapRef}
@@ -603,7 +616,97 @@ theorem decPost_injNonArch (hm : aag.mayEditReadyQueues) (hna : ∀ a, cap ≠ .
     unfold fl4DecodeInvocation at hx
     exact throw_no hx
 
+/-- **A VCPU cap under the InjectIRQ label.** `hFl` **[J-pending, S4]**: the VCPU flush keeps the current thread and
+the TCB objects; `hNV` **[J-pending, mechanical]**: any other architecture cap decodes read-only with no normal outcome
+at this label. -/
+theorem decPost_injArch (hFl : ∀ (vc : ObjRef) (τ : State Unit) (x : Unit × State Unit),
+      x ∈ ((fl4VcpuFlush vc : SMonad Unit Unit) τ).1 → x.2.curThread = τ.curThread ∧
+        ∀ q tc, τ.kheap q = some (.tcb tc) → x.2.kheap q = some (.tcb tc))
+    (hNV : ∀ a, (∀ v, a ≠ ArchCap.vcpuCap v) → cap = .archObjectCap a →
+      IsROE (fl4DecodeInvocation calling first label args capIndex slot cap ex buffer : SEMonad Unit Fl4Invocation) ∧
+      ∀ oper s, (Except.ok oper, s) ∉ ((fl4DecodeInvocation calling first label args capIndex slot cap ex buffer :
+        SEMonad Unit Fl4Invocation) σ).1)
+    {a : ArchCap} (hc : cap = .archObjectCap a) : DecPost aag σ blocking calling donate r s' := by
+  by_cases hv : ∃ v, a = .vcpuCap v
+  swap
+  · push_neg at hv
+    obtain ⟨hro, no⟩ := hNV a hv hc
+    exact decPost_noOk F hro h no
+  obtain ⟨v, rfl⟩ := hv
+  subst hc
+  have hvo : aag.objAbs v = aag.subject := F.pas.cap_ref_owned LU.cap.own LU.cap.cap
+    (by simp [capAuthConferred, archCapAuthConferred]) (o := v) (show v ∈ objRefsAc (.archObjectCap (.vcpuCap v)) from rfl)
+  unfold fl4DecodeInvocation at h
+  rw [hL] at h
+  dsimp only at h
+  obtain ⟨r1, h1, k1⟩ := liftME_shape (f := Fl4Invocation.invokeArchObject) h
+  have e : (fl4ArchDecodeInvocation calling (archL .armVCPUInjectIRQ) args capIndex slot (.vcpuCap v) ex :
+      SEMonad Unit Fl4ArchInvocation) =
+      (NonDetE.liftME Fl4ArchInvocation.vcpu (decodeFl4VcpuInjectIrq v args) : SEMonad Unit Fl4ArchInvocation) := by
+    unfold fl4ArchDecodeInvocation; rfl
+  rw [e] at h1
+  obtain ⟨r2, h2, k2⟩ := liftME_shape (f := Fl4ArchInvocation.vcpu) h1
+  have good : Integrity aag σ s' ∧ PasRefined aag s' ∧ s'.curThread = σ.curThread ∧ BufFactsA s' σ.curThread ∧
+      (∃ t, s'.kheap σ.curThread = some (.tcb t) ∧ IdleSt t.tcbState) ∧ FinK s' := by
+    rcases injDec_shape h2 with ⟨hs, -⟩ | ⟨x, hx, hs, -⟩
+    · subst hs; exact ⟨Integrity.refl _ _, F.pas, rfl, F.buf, F.tcb, F.ipc.k⟩
+    · have V := fl4VcpuFlush_fin F.pas hvo hx
+      obtain ⟨hcur, htcb⟩ := hFl v σ x hx
+      obtain ⟨t, ht, hi⟩ := F.tcb
+      obtain ⟨t', ht', a1, a2⟩ := F.buf
+      rw [hs]
+      exact ⟨V.1, V.2.1, hcur, ⟨t', htcb _ _ ht', a1, a2⟩, ⟨t, htcb _ _ ht, hi⟩,
+        (VK.flush hvo σ F.pas F.ipc.k x hx).2.2⟩
+  obtain ⟨gi, gp, gc, gb, gt, gk⟩ := good
+  refine ⟨gi, gp, gc, gb, gt, fun oper er σp C hcd hpp y hy => ?_⟩
+  obtain ⟨a1, ea1, eo⟩ := k1 oper er
+  obtain ⟨b, eb, ea⟩ := k2 a1 ea1
+  subst eo ea
+  obtain ⟨i, lr, rfl⟩ : ∃ i lr, b = .injectIrq v i lr := by
+    rcases injDec_shape h2 with ⟨-, hn⟩ | ⟨x, hx, -, hsh⟩
+    · exact absurd eb (hn b)
+    · exact hsh b eb
+  unfold fl4PerformInvocation fl4ArchPerformInvocation at hy
+  obtain ⟨a', s2, ha, e2⟩ := liftE_mem hy
+  have P := perform_vcpu_injectIrq hvo i lr σp hpp (C.k gk) (a', s2) ha
+  have ey : y.2 = s2 := (Prod.mk.inj e2).2
+  rw [ey]
+  have hns : ¬ IsSmc (Fl4Invocation.invokeArchObject (.vcpu (.injectIrq v i lr))) := by
+    rintro ⟨c, e⟩; cases e
+  exact ⟨P.1, P.2.1, fun rep hr => Or.inl (fl4PerformInvocation_short blocking calling donate _ hns σp y hy rep hr)⟩
+
 end inj
+
+/-- **`ArmRest`** from the entry's facts: the arms above, by cap kind and label. -/
+theorem armRest_of_facts (F : ArmFacts aag σ) {blocking calling donate first : Bool} {cptr : CapRef}
+    (hm : aag.mayEditReadyQueues) (hFR : FinRest aag FinK) (ha : ArchFinOk aag FinK) (HK : TcbHooks aag)
+    (hnw : ∀ (c : Cap × CslotPtr) (a : ArchCap), c.1 = .archObjectCap a → a.isFrameCap = true →
+      a.acapObj.toNat + 2 ^ pageBitsForSize a.acapFsize ≤ 2 ^ 64)
+    (hI0 : Inv0 σ) (hrb : ∀ n, NotRecvBound n σ) (hQ : NtfnQueueBlockedA (sigSet σ) σ)
+    (hNtfn : ∀ sc s k' n, σ.kheap sc = some (.schedContext s k') → s.scNtfn = some n →
+      (aag.subject, Auth.reset, aag.objAbs n) ∈ aag.policy)
+    (hYield : ∀ (σp : State Unit) sc', YieldPre aag sc' σp)
+    (hFl : ∀ (vc : ObjRef) (τ : State Unit) (x : Unit × State Unit),
+      x ∈ ((fl4VcpuFlush vc : SMonad Unit Unit) τ).1 → x.2.curThread = τ.curThread ∧
+        ∀ q tc, τ.kheap q = some (.tcb tc) → x.2.kheap q = some (.tcb tc))
+    (hNV : ∀ (label : Data) (args : List Data) (slot : CslotPtr) (cap : Cap) (ex : List (Cap × CslotPtr))
+      (buffer : Option ObjRef) (a : ArchCap), (∀ v, a ≠ ArchCap.vcpuCap v) → cap = .archObjectCap a →
+      fl4LabelOf label = archL .armVCPUInjectIRQ →
+      IsROE (fl4DecodeInvocation calling first label args cptr slot cap ex buffer : SEMonad Unit Fl4Invocation) ∧
+      ∀ oper s, (Except.ok oper, s) ∉ ((fl4DecodeInvocation calling first label args cptr slot cap ex buffer :
+        SEMonad Unit Fl4Invocation) σ).1) :
+    ArmRest aag σ blocking calling donate first cptr := by
+  intro label args slot cap ex buffer LU hr r s' h
+  by_cases hL : fl4LabelOf label = archL .armVCPUInjectIRQ
+  · cases cap with
+    | archObjectCap a =>
+      exact decPost_injArch F LU hL h hFl (fun a' hv hc => hNV label args slot _ ex buffer a' hv hc hL) rfl
+    | _ => exact decPost_injNonArch F LU hL h hm (fun a e => by cases e) hI0 hrb hQ
+  · rcases hr with ⟨p, b, R, rfl⟩ | ⟨t, rfl⟩ | ⟨sc, k, rfl⟩ | e
+    · exact decPost_notification F LU hL h hm hI0 hrb hQ rfl
+    · exact decPost_thread F LU hL h hm hFR ha HK rfl (fun c _ => hnw c)
+    · exact decPost_schedContext F LU hL h hm rfl (hNtfn sc) hYield
+    · exact absurd e hL
 
 end
 
