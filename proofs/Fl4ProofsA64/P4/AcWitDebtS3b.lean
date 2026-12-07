@@ -3,12 +3,9 @@ P4 (DESIGN.md §9), S3b, AArch64: **which fields of `EntryDebtA` can hold** (the
 
 | field | verdict | by |
 |---|---|---|
-| `delSrc` | **refutable** (it allows `src = sl`, the deleted slot) | `delSrc_refutable` |
+| `delSrc` | **refutable** as stated (it allows `src = sl`; proved for `src ≠ sl`, `capDeleteOne_caps_ne`) | `delSrc_refutable` |
 | `hooks.hYield` | retired (S1b ①: `yieldPre_of_links`) | — |
-| `hooks.hk.sf` | holds for every policy | `AcArmRestSf.invokeFl4Tcb_setFlags_cur` |
 | `noVM` | holds at `w1` | `AcWitSyscallS3b.wit_hNoVM` |
-| `replyCancel` (what is left of `finRest`), `hk.rr` | unknown (not yet proved) | |
-| `hk.susp`, `hk.restart` | unknown, **suspect**: every `PasRefined` state, with no queue invariant | |
 | `hooks.fin`, `preempt`, `finish` | unknown (facts of the run's own states; not yet proved at `w1`) | |
 
 No premise. New module.

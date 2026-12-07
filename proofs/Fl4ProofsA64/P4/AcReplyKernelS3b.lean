@@ -169,7 +169,10 @@ theorem perform_fl4Tcb_setFlags (hm : aag.mayEditReadyQueues) (hp : PasRefined a
 /-- **`TCBReadRegisters`**, with its reply. `hSusp` is S2f's hook; `hcur`/`hbuf` are about the invocation's outcome. -/
 theorem perform_tcb_readRegisters (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σp) {t : ObjRef}
     (ht : aag.objAbs t = aag.subject) (hown : aag.objAbs σp.curThread = aag.subject)
-    (hSusp : PIV aag (suspend t : SMonad Unit Unit)) (sS : Bool) (n : Word) (arch : ArchCopyRegisterSets)
+    {G : State Unit → Prop}
+    (hC : IV aag (fun s => PasRefined aag s ∧ G s) (fl4CancelRun t : SMonad Unit Unit) (fun _ s => PasRefined aag s ∧ G s))
+    (hSusp : IV aag (fun s => PasRefined aag s ∧ G s) (suspend t : SMonad Unit Unit) (fun _ s => PasRefined aag s))
+    (hg : G σp) (sS : Bool) (n : Word) (arch : ArchCopyRegisterSets)
     (hcur : ∀ y ∈ ((fl4InvokeTcb (.readRegisters t sS n arch) : PMonad Unit (List Data)) σp).1,
       y.2.curThread = σp.curThread ∧ BufFactsA y.2 σp.curThread)
     {block call donate : Bool} {y : Except Unit (List Data) × State Unit}
@@ -180,8 +183,8 @@ theorem perform_tcb_readRegisters (hm : aag.mayEditReadyQueues) (hp : PasRefined
   swap
   · have e2 : y.2 = s1 := (Prod.mk.inj h2).2
     rw [e2]
-    exact fl4InvokeTcb_readRegisters_pive ht hSusp sS n arch σp hp _ h1
-  have R1 := fl4InvokeTcb_readRegisters_pive ht hSusp sS n arch σp hp _ h1
+    exact fl4InvokeTcb_readRegisters_pive ht hC hSusp sS n arch σp hp hg _ h1
+  have R1 := fl4InvokeTcb_readRegisters_pive ht hC hSusp sS n arch σp hp hg _ h1
   obtain ⟨hc, hb⟩ := hcur _ h1
   rcases bindE_mem h2 with ⟨u, s2, h3, h4⟩ | ⟨e, s2, h3, h4⟩
   swap

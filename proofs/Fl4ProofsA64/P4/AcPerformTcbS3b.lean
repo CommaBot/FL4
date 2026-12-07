@@ -131,13 +131,16 @@ theorem perform_tcb_writeRegisters (hm : aag.mayEditReadyQueues) (hp : PasRefine
 /-- **`TCBCopyRegisters`.** `hSusp`/`hRestart` are S2f's hooks. -/
 theorem perform_tcb_copyRegisters (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σp) {dest src : ObjRef}
     (hs : aag.objAbs src = aag.subject) (hd : aag.objAbs dest = aag.subject)
-    (hSusp : PIV aag (suspend src : SMonad Unit Unit)) (hRestart : PIV aag (fl4TcbRestart dest : SMonad Unit Unit))
+    {G : State Unit → Prop}
+    (hC : IV aag (fun s => PasRefined aag s ∧ G s) (fl4CancelRun src : SMonad Unit Unit) (fun _ s => PasRefined aag s ∧ G s))
+    (hSusp : IV aag (fun s => PasRefined aag s ∧ G s) (suspend src : SMonad Unit Unit) (fun _ s => PasRefined aag s))
+    (hg : G σp) (hRestart : PIV aag (fl4TcbRestart dest : SMonad Unit Unit))
     (sS rT tF tI : Bool) (arch : ArchCopyRegisterSets) {block call donate : Bool}
     {y : Except Unit (List Data) × State Unit}
     (h : y ∈ ((fl4PerformInvocation block call donate (.invokeTCB (.copyRegisters dest src sS rT tF tI arch)) :
       PMonad Unit (List Data)) σp).1) : Integrity aag σp y.2 ∧ PasRefined aag y.2 := by
   unfold fl4PerformInvocation at h
-  exact fl4InvokeTcb_copyRegisters_pive hm hs hd hSusp hRestart sS rT tF tI arch σp hp y h
+  exact fl4InvokeTcb_copyRegisters_pive hm hs hd hC hSusp hRestart sS rT tF tI arch σp hp hg y h
 
 end
 

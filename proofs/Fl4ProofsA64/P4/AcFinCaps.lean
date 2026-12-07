@@ -40,11 +40,9 @@ theorem CE.assertOpt {α : Type} (o : Option α) : CE (NonDet.assertOpt o : SMon
   cases o with
   | none => intro σ x hx; simp [NonDet.assertOpt, NonDet.fail] at hx
   | some a => exact CE.pure a
-theorem CE.modify (f : State Unit → State Unit) (h : ∀ s, (f s).kheap = s.kheap) : CE (NonDet.modify f : SMonad Unit Unit) :=
-  fun σ x hx => by
-    have e : x = ((), f σ) := hx
-    subst e
-    exact capsOfState_of_kheap (h σ)
+theorem CE.modify (f : State Unit → State Unit) (h : ∀ s, (f s).kheap = s.kheap)
+    (a : ∀ s, (f s).archState.armAsidTable = s.archState.armAsidTable := by intro; rfl) : CE (NonDet.modify f : SMonad Unit Unit) :=
+  CE.ofKH (KH.modify f h a)
 
 theorem CE.when {c : Prop} [Decidable c] {m : SMonad Unit Unit} (h : CE m) : CE (NonDet.when c m) := by
   unfold NonDet.when
