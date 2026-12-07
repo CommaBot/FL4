@@ -19,7 +19,7 @@ noncomputable section
 
 /-- The scheduling context `7` of the thread `p`: not sporadic, empty Reply stack. -/
 def scW (p : ObjRef) : SchedContext :=
-  { Classical.ofNonempty with scTcb := some p, scReplies := [], scSporadic := false, scYieldFrom := none }
+  { (Classical.ofNonempty : SchedContext) with scTcb := some p, scReplies := [], scSporadic := false, scYieldFrom := none }
 
 /-- The state with the context `7` owned by the thread `p`, the current thread `1`, scheduler action `resumeCurThread`. -/
 def donM (p : ObjRef) (σ : State Unit) : State Unit :=
@@ -45,7 +45,7 @@ theorem donM_witSt {σ : State Unit} (S : WitSt σ) {p : ObjRef} {x : Tcb} (hp :
   have e : tcbAt σ p = x := by simp only [tcbAt, hp]
   have S1 := S.upd 7 (ko := .schedContext (scW p) 0)
     (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨scW p, 0, rfl, by decide, fun t h => by
-      simp only [scW, Option.some.injEq] at h; subst h; exact hp0, fun r hr => nomatch hr, rfl⟩))))))
+      simp only [scW, Option.some.injEq] at h; subst h; exact hp0, fun r hr => by simp [scW] at hr, rfl⟩))))))
   have S2 := S1.upd p (ko := .tcb { tcbAt σ p with tcbSchedContext := some 7 })
     (Or.inr (Or.inl ⟨_, rfl, hp0, by rw [e]; exact { w with sc := fun s h => by cases h; decide }⟩))
   exact S2.of_eq rfl rfl rfl rfl
