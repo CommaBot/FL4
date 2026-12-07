@@ -274,14 +274,10 @@ theorem atomic_tcbBlk {aag : PASX L} {activate : Prop} {subjects : Set L} {l : L
   | replyDrop _ _ _ _ => exact none_tcb (by simp)
   | asidPool _ _ _ => exact none_tcb (by simp)
   | vcpu _ _ => exact none_tcb (by simp)
-  | scNtfnDonate _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
   | tcbSend t regs ep hd => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
   | tcbCallDonate t regs ep sc hd hn hs => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
   | tcbReply t regs st sc' hst hd => exact TcbBlk.keep (Or.inl (by rcases hst with h | h | ⟨_, h⟩ <;> simp [h, blockedBR]))
   | tcbReceive t ep st sc' hst hsb hr hsc => exact TcbBlk.pre (by cases h' : t.tcbState <;> simp_all [sendBlockedOn, blockedBR])
-  | tcbNtfnWake t regs ntfn sc' f' s' hs hn hr hst hsc hf => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
-  | tcbActivateRegs t hrs hact => exact TcbBlk.keep (Or.inr rfl)
-  | tcbActivateRun t hrs hact => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
   | tcbRestart t ep hb => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
   | tcbInactiveFault t ep hb hf => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
   | tcbTimeoutReply t f ep regs sc' st hw ha hp hst => exact TcbBlk.pre (by cases h' : t.tcbState <;> simp_all [awaitingReply, blockedBR])
@@ -292,7 +288,7 @@ theorem atomic_tcbBlk {aag : PASX L} {activate : Prop} {subjects : Set L} {l : L
   | tcbTimeoutBlock t f ep pl regs sc' hw ha hp => exact TcbBlk.pre (by cases h' : t.tcbState <;> simp_all [awaitingReply, blockedBR])
   | tcbUnbind t n hb ha => exact TcbBlk.keep (Or.inr rfl)
   | tcbActivate t hrs hact => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
-  | tcbFpu t a' h1 h2 => exact TcbBlk.keep (Or.inr rfl)
+  | tcbFpu t a' h1 => exact TcbBlk.keep (Or.inr rfl)
 
 theorem tcbBlk_closure {aag : PASX L} {activate : Prop} {subjects : Set L} {l : L} {ko ko' : Option KernelObject}
     (h : IntegrityObj (IntegrityAtomic aag activate subjects l) ko ko') (hl : l ∉ subjects) : TcbBlk ko ko' := by
