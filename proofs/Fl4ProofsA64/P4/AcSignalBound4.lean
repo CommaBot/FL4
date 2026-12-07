@@ -39,6 +39,9 @@ def BoundWakeChain (aag : PASA L) (n t : ObjRef) : Prop :=
       IntegrityObj (IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs t)) (some (.tcb tc))
         (some (.tcb { tc with tcbFault := none, tcbState := .running, tcbArch := a', tcbSchedContext := osc }))
 
+/-- WIP ONLY (not in the delivery branch): placeholder until S0 `tcbBoundWake`. -/
+theorem boundWakeChain_pending (aag : PASA L) (n t : ObjRef) : BoundWakeChain aag n t := by sorry
+
 theorem wakeBranch_iv (hm : aag.mayEditReadyQueues) (n t : ObjRef) (badge : Badge)
     (hauth : (aag.subject, .notify, aag.objAbs n) ∈ aag.policy) (hnS : n ∈ S)
     (hchain : BoundWakeChain aag n t)

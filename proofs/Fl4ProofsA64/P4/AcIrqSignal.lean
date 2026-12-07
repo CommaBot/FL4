@@ -108,7 +108,7 @@ theorem fl4HandleInterrupt_signal_iv (hm : aag.mayEditReadyQueues) (hsend : aag.
           simp [capAuthConferred, capRightsToAuth, h2]
       rw [hI.pas.irqMap irq] at hedge
       exact hI.pas.wf.2.2.2.1 hsend irq _ hedge
-    obtain ⟨hi, hq⟩ := sendSignal_iv hm (objRefOf cap) (capEpBadge cap) hn (hnS cap hcap hc.1) σ hI x hx
+    obtain ⟨hi, hq⟩ := sendSignal_iv hm (objRefOf cap) (capEpBadge cap) hn (hnS cap hcap hc.1) (fun t' => boundWakeChain_pending aag _ t') σ hI x hx
     exact ⟨hi, hq⟩
   refine IV.bind (Q' := fun _ σ => SigInv aag S σ) ?_ fun _ => ?_
   · exact IV.doMachineOp' _ (KeepOp.mask true irq) fun a s ms' hs _ => hs.keep rfl rfl rfl rfl

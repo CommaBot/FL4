@@ -193,7 +193,7 @@ theorem kernelEntryIrq_integrityA {Cs : Set U64} {Clock : A → MachineState →
       ((), τ) ∈ (kOpA (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) σ).1 →
       ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view)
     {Lb : Type} (aag : PASA Lb) (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
-    (hsend : aag.maySendIrqs) (hP : PasRefined aag σ) (h0 : Inv0 σ) (hrb : ∀ n, NotRecvBound n σ)
+    (hsend : aag.maySendIrqs) (hP : PasRefined aag σ) (h0 : Inv0 σ)
     (hS : ∀ x ∈ (fl4UpdateTimestamp (Z := Unit) σ).1, BudgetSuff x.2 ∧ NoVirtNext x.2) :
     kCodeA st ar s a (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ PasRefined aag τ ∧ Integrity aag σ τ)
@@ -201,7 +201,7 @@ theorem kernelEntryIrq_integrityA {Cs : Set U64} {Clock : A → MachineState →
   refine WP.spec_mono (kernelEntryIrq_recGA hA hPl IE h1 hCs hZ hmbA hag hmax htu v2 irq X.toJStage3A sact noSwitch hvp P hClock hnd V C CI R Act hNow hAr hEnt hni hct hsch hCharge line hres orc arch PF hGap) fun _ h => ?_
   obtain ⟨τ, hmem, hk⟩ := h
   have hI : SigInv aag (sigSet σ) σ :=
-    { pas := hP, qb := sigSet_queueBlocked IE.hMax X.toJStage3A, inv0 := h0, nrb := hrb, bnd := sigSet_bound σ }
+    { pas := hP, qb := sigSet_queueBlocked IE.hMax X.toJStage3A, inv0 := h0, bs := sigSet_boundShape IE.hMax X.toJStage3A, bnd := sigSet_bound σ }
   have key := interrupt_integrityA hm hact hfire hsend kLimitA view σ ⟨⟨hI, sigSet_nodesIn σ⟩, hS⟩ ((), τ)
     (by rw [← fl4CallKernel_interruptA]; exact hmem)
   exact ⟨τ, hmem, hk, key.2, key.1⟩

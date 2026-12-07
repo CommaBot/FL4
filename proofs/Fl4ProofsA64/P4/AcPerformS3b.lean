@@ -101,7 +101,7 @@ theorem perform_notification (hm : aag.mayEditReadyQueues) {n : ObjRef} {badge :
   unfold fl4PerformInvocation at h
   rcases bindE_mem h with ⟨a, s1, h1, h2⟩ | ⟨e, s1, h1, h2⟩
   · obtain ⟨u, hu⟩ := arm_lift h1
-    have R' := sendSignal_iv hm n badge edge hn σp hsig _ hu
+    have R' := sendSignal_iv hm n badge edge hn (fun t' => boundWakeChain_pending aag n t') σp hsig _ hu
     have e2 : y.2 = s1 := by rw [returnOkE_mem h2]
     rw [e2]
     exact ⟨R'.1, R'.2.pas⟩
