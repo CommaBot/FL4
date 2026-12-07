@@ -60,7 +60,7 @@ theorem Integrity.of_poolClear {σ : State Z} {pl : ObjRef} {f : AsidPool} {lo :
         simp [updHeap, hold]
       · simp only [updHeap, Function.update_of_ne hx]
     rw [hv]
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, VcpuRunRel.refl _ _⟩
   fpu x := fun _ => by
     have : tcbOf (updHeap σ pl (.archObj (.asidPool (Function.update f lo none)))) = tcbOf σ := by
       funext p
@@ -222,7 +222,7 @@ theorem Integrity.of_tblNone (σ : State Z) (i : AsidHighIndex)
       rw [hy] at h'
       simp only [Option.some.injEq, KernelObject.archObj.injEq, ArchKernelObj.asidPool.injEq] at h'
       exact absurd h' hne
-  hyp x := ⟨rfl, fun _ => ⟨rfl, rfl⟩⟩
+  hyp x := ⟨rfl, fun _ => ⟨rfl, VcpuRunRel.refl _ _⟩⟩
   fpu x := fun _ => rfl
 
 theorem pas_tblNone {σ : State Z} (hp : PasRefined aag σ) (i : AsidHighIndex) :

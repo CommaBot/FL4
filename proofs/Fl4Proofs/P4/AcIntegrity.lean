@@ -224,6 +224,16 @@ inductive IntegrityAtomic (aag : PASX L) (activate : Prop) (subjects : Set L) (l
       (∃ s ∈ subjects, (sl, .schedBind, s) ∈ aag.policy) → (sl, .schedBind, l) ∈ aag.policy →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbYieldTo := none }))
+  /-- **FL4 MCS** (S0 delta 6, S1b ①): the same completion under `mayActivate` (`activate`), where the yielder's context is
+  not the subject's: the yielder's yield link is still required (`tcbYieldTo ≠ none`). -/
+  | tcbCompleteYieldToAct (t : Tcb) (regs : UserRegs) : activate → t.tcbYieldTo ≠ none →
+      IntegrityAtomic aag activate subjects l (some (.tcb t))
+        (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbYieldTo := none }))
+  /-- **FL4 MCS** (S0 delta 6, S1b ①): under `mayActivate` a context's `scYieldFrom` link, when set, is cleared (nothing else
+  changes; `scConsumed`/`scRefills` are `scCharge`'s). -/
+  | scYieldClear (sc : SchedContext) (n : Nat) : activate → sc.scYieldFrom ≠ none →
+      IntegrityAtomic aag activate subjects l (some (.schedContext sc n))
+        (some (.schedContext { sc with scYieldFrom := none } n))
   /-- **FL4 MCS** (S0 delta 2, G3): donation, return and reply-stack changes of a context whose label has `schedBind`
   over a subject. -/
   | scSubjectBound (sc : SchedContext) (n : Nat) (t' y' : Option ObjRef) (rs : List ObjRef) (s : L) :
@@ -325,6 +335,11 @@ inductive IntegrityAtomic (aag : PASX L) (activate : Prop) (subjects : Set L) (l
       (aag.objAbs t ∈ subjects ∨ aag.hasAuthToLabel subjects .reply (aag.objAbs t)) →
       IntegrityAtomic aag activate subjects l (some (.reply r))
         (some (.reply { replyTcb := none, replySc := none }))
+  /-- **FL4 MCS design clause** (S0 delta 6, S2f G-I): the same drop with the `replySc` link **kept** (a Reply object's thread
+  link is dropped while its context stack is untouched). -/
+  | replyDropKeep (r : Reply) (t : ObjRef) : r.replyTcb = some t →
+      (aag.objAbs t ∈ subjects ∨ aag.hasAuthToLabel subjects .reply (aag.objAbs t)) →
+      IntegrityAtomic aag activate subjects l (some (.reply r)) (some (.reply { r with replyTcb := none }))
   /-- l4v `arch_troa_asidpool_clear`. -/
   | asidPool (p p' : BitVec 9 → Option ObjRef) : AsidPoolIntegrity aag subjects p p' →
       IntegrityAtomic aag activate subjects l (some (.archObj (.asidPool p))) (some (.archObj (.asidPool p')))
@@ -403,7 +418,8 @@ structure IntegritySubjects (aag : PASX L) (ioAbs : IoPort → L) (subjects : Se
                 (σ'.interruptIrqNode i, σ'.interruptStates i)
   rq : ∀ d p, IntegrityRq aag subjects (aag.domainAbs d) (σ.readyQueues d p) (σ'.readyQueues d p)
   relq : IntegrityRelQ aag subjects aag.objAbs σ.releaseQueue σ'.releaseQueue
-  mem : ∀ x, IntegrityMem aag subjects aag.objAbs canReceiveIpc (· = ThreadState.running) blockedBR (tcbStates σ)
+  mem : ∀ x, IntegrityMem aag subjects aag.objAbs canReceiveIpc (· = ThreadState.running) blockedBR
+                (fun _ => False) False (tcbStates σ)
                 (tcbStates σ') (authIpcBuffers σ) x (σ.machineState.underlyingMemory x)
                 (σ'.machineState.underlyingMemory x)
   dev : ∀ x, IntegrityDevice aag subjects aag.objAbs x (σ.machineState.deviceState x) (σ'.machineState.deviceState x)

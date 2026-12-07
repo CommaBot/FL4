@@ -56,7 +56,7 @@ theorem Integrity.of_memWriteF {σ : State Z} {ms : MachineState} (hm : MemOnly 
   · by_cases h : ms.underlyingMemory x = σ.machineState.underlyingMemory x
     · exact .orefl h.symm
     · exact .write ⟨aag.subject, rfl, hw x h⟩
-  · refine ⟨rfl, fun _ => ⟨rfl, ?_⟩⟩
+  · refine ⟨rfl, fun _ => ⟨rfl, Or.inl ?_⟩⟩
     show _ = vcpuOfState ms.vcpuState _ _ _
     rw [hm.vcpu]
     rfl

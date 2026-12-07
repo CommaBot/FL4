@@ -81,6 +81,7 @@ theorem atomic_tcbStep {aag : PASX L} {activate : Prop} {subjects : Set L} {l : 
   | replyScUnlink _ _ _ _ => exact none_tcb (by simp) (by simp)
   | scSubjectBound _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | scUnbindNtfn _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | scYieldClear _ _ _ _ => exact none_tcb (by simp) (by simp)
   | ntfnUnbindSc _ _ _ _ => exact none_tcb (by simp) (by simp)
   | replyCancelRecv _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | replySetSc _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
@@ -90,6 +91,7 @@ theorem atomic_tcbStep {aag : PASX L} {activate : Prop} {subjects : Set L} {l : 
   | scPushReply _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | epVia _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | replyDrop _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | replyDropKeep _ _ _ _ => exact none_tcb (by simp) (by simp)
   | asidPool _ _ _ => exact none_tcb (by simp) (by simp)
   | vcpu _ _ => exact none_tcb (by simp) (by simp)
   | tcbSend t regs ep hd =>
@@ -184,6 +186,14 @@ theorem atomic_tcbStep {aag : PASX L} {activate : Prop} {subjects : Set L} {l : 
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
       exact ⟨_, rfl, id⟩
+  | tcbCompleteYieldToAct t regs h1 h2 =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨t, rfl, rfl, rfl, fun _ => rfl⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, id⟩
   | tcbSc t sc' ha =>
     refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
@@ -263,6 +273,7 @@ theorem atomic_tcbBlk {aag : PASX L} {activate : Prop} {subjects : Set L} {l : L
   | replyScUnlink _ _ _ _ => exact none_tcb (by simp)
   | scSubjectBound _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
   | scUnbindNtfn _ _ _ _ _ _ _ => exact none_tcb (by simp)
+  | scYieldClear _ _ _ _ => exact none_tcb (by simp)
   | ntfnUnbindSc _ _ _ _ => exact none_tcb (by simp)
   | replyCancelRecv _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
   | replySetSc _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
@@ -272,6 +283,7 @@ theorem atomic_tcbBlk {aag : PASX L} {activate : Prop} {subjects : Set L} {l : L
   | scPushReply _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
   | epVia _ _ _ _ _ => exact none_tcb (by simp)
   | replyDrop _ _ _ _ => exact none_tcb (by simp)
+  | replyDropKeep _ _ _ _ => exact none_tcb (by simp)
   | asidPool _ _ _ => exact none_tcb (by simp)
   | vcpu _ _ => exact none_tcb (by simp)
   | tcbSend t regs ep hd => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
@@ -284,6 +296,7 @@ theorem atomic_tcbBlk {aag : PASX L} {activate : Prop} {subjects : Set L} {l : L
   | tcbSendVia t regs ep tl hr hp hb => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
   | tcbScReclaim t sc h1 h2 => exact TcbBlk.keep (Or.inr rfl)
   | tcbCompleteYieldTo t regs sc h1 h2 h3 => exact TcbBlk.keep (Or.inr rfl)
+  | tcbCompleteYieldToAct t regs h1 h2 => exact TcbBlk.keep (Or.inr rfl)
   | tcbSc t sc' ha => exact TcbBlk.keep (Or.inr rfl)
   | tcbTimeoutBlock t f ep pl regs sc' hw ha hp => exact TcbBlk.pre (by cases h' : t.tcbState <;> simp_all [awaitingReply, blockedBR])
   | tcbUnbind t n hb ha => exact TcbBlk.keep (Or.inr rfl)
@@ -431,7 +444,7 @@ theorem IntegritySubjects.trans {aag : PASX L} {ioAbs : IoPort → L} {subjects 
   irq i := IntegrityIrq.trans (h1.irq i) (h2.irq i)
   rq d p := IntegrityRq.trans (h1.rq d p) (h2.rq d p)
   relq := IntegrityRelQ.trans h1.relq h2.relq
-  mem x := IntegrityMem.trans (mem_hBackB h1.obj) (mem_hBack h1.obj) (mem_hIpc h1.obj x) (mem_hFwd h2.obj) (h1.mem x) (h2.mem x)
+  mem x := IntegrityMem.trans (mem_hBackB h1.obj) (mem_hBack h1.obj) (fun _ h _ => absurd h.choose_spec.2 id) (mem_hIpc h1.obj x) (mem_hFwd h2.obj) (h1.mem x) (h2.mem x)
   dev x := IntegrityDevice.trans (h1.dev x) (h2.dev x)
   asids := asids_trans h1.asids h2.asids
   hyp x := fun hl v hv => h2.hyp x hl v (h1.hyp x hl v hv)
