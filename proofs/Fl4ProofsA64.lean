@@ -2899,6 +2899,7 @@ import Fl4ProofsA64.P4.ConfWitRefined
 import Fl4ProofsA64.P4.ConfWitFam
 import Fl4ProofsA64.P4.ConfWitVar
 import Fl4ProofsA64.P4.ConfWitOut
+import Fl4ProofsA64.P4.ConfWitLab
 import Fl4ProofsA64.P4.ConfNoGrant
 import Fl4ProofsA64.P4.ConfRecvNoGrant
 import Fl4ProofsA64.P4.ConfWitXfer
