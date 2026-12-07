@@ -64,14 +64,14 @@ theorem lookupIpcBuffer_ro (b : Bool) (t : ObjRef) : IsRO (lookupIpcBuffer b t :
     · exact roPure _
   · exact roPure _
 
-theorem lookupIpcBuffer_recv {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef} {x : Option ObjRef × State Z}
+theorem lookupIpcBuffer_recv' {σ : State Z} {t : ObjRef} {x : Option ObjRef × State Z}
     (h : x ∈ ((lookupIpcBuffer true t : SMonad Z (Option ObjRef)) σ).1) {tcb : Tcb}
     (hk : σ.kheap t = some (.tcb tcb)) (hal : tcb.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0)
     (hnw : ∀ p R sz dev md, tcb.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) →
       p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64) :
     x.2 = σ ∧ ∀ b, x.1 = some b → b.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧
       ptrRange b msgAlignBits ⊆ authIpcBuffers σ t ∧
-      ∀ a ∈ ptrRange b msgAlignBits, (aag.objAbs t, .write, aag.objAbs a) ∈ aag.policy := by
+      (PasRefined aag σ → ∀ a ∈ ptrRange b msgAlignBits, (aag.objAbs t, .write, aag.objAbs a) ∈ aag.policy) := by
   refine ⟨(lookupIpcBuffer_ro (Z := Z) true t).ro σ x h, fun b hb => ?_⟩
   unfold lookupIpcBuffer at h
   obtain ⟨y1, hy1, h1⟩ := bind_mem h
@@ -140,7 +140,7 @@ theorem lookupIpcBuffer_recv {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef
   have hbn : b.toNat = p.toNat + (tcb.tcbIpcBuffer &&& mask (pageBitsForSize vms)).toNat := by
     rw [eb, BitVec.toNat_add]
     exact Nat.mod_eq_of_lt (by omega)
-  refine ⟨by omega, ?_, fun a ha => ?_⟩
+  refine ⟨by omega, ?_, fun hp a ha => ?_⟩
   · have htcb : tcbOf σ t = some tcb := by unfold tcbOf; rw [hk]
     unfold authIpcBuffers
     simp only [htcb, hfr, if_pos hw]
@@ -152,6 +152,17 @@ theorem lookupIpcBuffer_recv {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef
     exact hp.objs t .write a (.caps (t, tcbCnodeIndex 2) _ a .write hcap
       (by simpa [objRefsAc, archObjRefsAc] using hin)
       (by simp [capAuthConferred, archCapAuthConferred, vspaceCapRightsToAuth, hw]))
+
+theorem lookupIpcBuffer_recv {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef} {x : Option ObjRef × State Z}
+    (h : x ∈ ((lookupIpcBuffer true t : SMonad Z (Option ObjRef)) σ).1) {tcb : Tcb}
+    (hk : σ.kheap t = some (.tcb tcb)) (hal : tcb.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0)
+    (hnw : ∀ p R sz dev md, tcb.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) →
+      p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64) :
+    x.2 = σ ∧ ∀ b, x.1 = some b → b.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧
+      ptrRange b msgAlignBits ⊆ authIpcBuffers σ t ∧
+      ∀ a ∈ ptrRange b msgAlignBits, (aag.objAbs t, .write, aag.objAbs a) ∈ aag.policy :=
+  let r := lookupIpcBuffer_recv' (aag := aag) h hk hal hnw
+  ⟨r.1, fun b hb => ⟨(r.2 b hb).1, (r.2 b hb).2.1, (r.2 b hb).2.2 hp⟩⟩
 
 /-! ### The fault reply -/
 

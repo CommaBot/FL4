@@ -1,6 +1,6 @@
 /-
 P4 (DESIGN.md §9), S4d, AArch64: **`fl4ChargeBudget` / `fl4CheckBudget` / `checkBudget` keep `Integrity` and `PasRefined`**
-(closes the `hcb` premise of `VKs.exit`; retires S1's `BudgetSuff` for these). The charge of the current scheduling context
+(closes the `hcb` premise of `VKs.exit`; retires S1's sufficient-refill scope for these). The charge of the current scheduling context
 is a *charge frame* (`FrameC`, `IsFC`) that also keeps the current thread (`IsCK`, below: `FrameC` does not constrain it);
 the end of the time slice is the current thread's own timeout fault (`fl4HandleTimeout_own`) or a queue operation
 (`tcbSchedAction`, `postpone`); then `rescheduleRequired`.

@@ -516,12 +516,14 @@ Sizes at the P4 freeze (`57a9ce527`): `proofs/Fl4AcBase/Pas.lean` 288 lines; `pr
 
 **The statement.** For a kernel entry, every Rust result that P3 relates to a spec outcome `τ` satisfies `KExitA ∧ Integrity aag σ τ ∧ PasRefined aag τ` for that same `τ`, where `aag` is the deployer's policy and `σ` the entry state. Each top composes P3's forward simulation with a spec-level theorem over every spec outcome, so no converse is needed.
 
-**The entry tops.** All nine AArch64 entry events have one.
+**The entry tops.** There are eleven tops over ten AArch64 entry events: the nine events of Phase 1, plus, in Phase 2a, the unknown-syscall event and a second top on the `interrupt` event (for a current thread that may run a guest).
 
 | Entry | Theorem | Module |
 |---|---|---|
 | system call (every `Syscall`) | `kernelEntrySyscall_integrityA` | `P4/AcEntrySyscallS3b` |
 | interrupt | `kernelEntryIrq_integrityA` | `P4/AcIrqBridge` |
+| interrupt, current thread may be in `TS_RUNNING_VM` | `kernelEntryIrqVm_integrityA` | `P4/AcIrqVmBridge` |
+| unknown system call (trap, or number beyond the API range) | `kernelEntryUnknown_integrityA` | `P4/AcEntryUnknownS3b` |
 | user exception | `kernelEntryUserException_integrityA` | `P4/AcEntryFaultE1` |
 | VM fault | `kernelEntryVmFault_integrityA` | `P4/AcEntryFaultE1` |
 | VCPU fault | `kernelEntryVcpuFault_integrityA` | `P4/AcEntryFaultE1` |
@@ -549,12 +551,12 @@ The system-call top dispatches to four class theorems: `kernelEntrySend_integrit
 | `mayEditReadyQueues`, `mayActivate`, `mayFireTimers` | policy | all |
 | `maySendIrqs` | policy | system call, interrupt |
 | `mayChangeDomains`, the subject in `replyGrantLabels` | policy | system call |
-| the current thread is the subject's (`hown`) | [S] | all but interrupt |
+| the current thread is the subject's (`hown`) | [S] | all (an interrupt taken while another label's thread is current is out of scope) |
 | `armGicvcpuNumlistregs ≤ 64` | [P] | all |
 | `maxIRQ = 5375` | [P] | all |
 | `s2IpaBits = 40`; `ResetChunkBitsP` (`resetChunkBits = 16`) | [P] | system call |
 | `EntryDebtA.noVM` | [S] | system call |
-| `BudgetSuff`: the current refill is sufficient after the timestamp | [S] | interrupt |
+| the unknown-syscall scope: a trapped thread, or a number beyond the API range that is none of the debug, `SetTLSBase` or `VMEnter` numbers; `buf = 0` for a trapped thread (a scope of the [J] `deliver` premise) | [S] | unknown syscall |
 
 **Witnesses.** Each theorem below instantiates its top with a two-label policy (`wsAag` or `witAag`) whose subject does not control the bystander, and takes only the witness world's parameters, `OpaqueWA` [P] and (system call, interrupt) the interrupt oracle.
 
@@ -584,9 +586,9 @@ The system-call top dispatches to four class theorems: `kernelEntrySend_integrit
 | 7 | `Auth.sigDonate` (a notification's authority to donate its context, split from `schedBind`); donation guards on `tcbNtfnWake` / `scNtfnDonate`; `ntfnActivateConsume` names the bound thread and its `receive` edge; completion rules write only `yieldRegs` / `vcpuCompleteRegs` (`RegsKeep`); the context link after reply and timeout steps is `ScBack` and a fault payload is `FaultPl`; further negative examples |
 
 **Declared limits.**
-- `BudgetSuff` on the interrupt top.
+- The interrupt tops no longer assume a sufficient refill after the timestamp (`BudgetSuff` is gone: the exhausted-budget branch is proved), but that branch has no witness (`hCharge` is vacuous at `w1`).
 - Delivery of a fault to an endpoint handler is proved but has no Rust-level witness; no witness has a current thread running a guest.
-- No integrity top for the `vcpuExit` guest entry, the unknown-syscall entry or the fast path (Phase 2).
+- No integrity top for the `vcpuExit` guest entry (it has no caller in the AArch64 `entry.rs`) or the fast path. The unknown-syscall entry has one (Phase 2a); its trapped-thread branch is not witnessed, and the trap extension with an IPC buffer is outside the spec.
 - Co-waiter reclaim: if a notification may donate a context and two labels may receive on it, either may reclaim the context from the other (as for a shared passive scheduling context in seL4 MCS).
 - `ntfnActivateConsume` is weak: an atomic rule sees one object, so it cannot require the bound thread to be running a guest.
 - Policy composition: `ntfnBind` gives `sigDonate`, and `sigDonate` with `receive` gives `schedBind`; so a label that may bind a notification to its context gets that context bound to every receiver of the notification.

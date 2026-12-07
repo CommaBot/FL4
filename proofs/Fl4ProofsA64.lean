@@ -1939,6 +1939,7 @@ import Fl4ProofsA64.P3.Stage3PinVsA
 import Fl4ProofsA64.P3.Stage3SiteA
 import Fl4ProofsA64.P3.Stage3ScopeArmsA
 import Fl4ProofsA64.P3.Stage3KEntryFaultFinA
+import Fl4ProofsA64.P3.Stage3KEntryUnknownA
 import Fl4ProofsA64.P3.Stage3KEntryVcpuFaultA
 import Fl4ProofsA64.P3.Stage3KEntryVgicA
 import Fl4ProofsA64.P3.Stage3KEntryVppiA
@@ -2588,6 +2589,10 @@ import Fl4ProofsA64.P4.AcBridge
 import Fl4ProofsA64.P4.AcHoare
 import Fl4ProofsA64.P4.AcIrqBase
 import Fl4ProofsA64.P4.AcIrqBranches
+import Fl4ProofsA64.P4.AcIrqSgOp
+import Fl4ProofsA64.P4.AcIrqSgPrim
+import Fl4ProofsA64.P4.AcIrqSgTmo
+import Fl4ProofsA64.P4.AcIrqBudSg
 import Fl4ProofsA64.P4.AcSetObj
 import Fl4ProofsA64.P4.AcHist
 import Fl4ProofsA64.P4.AcFC
@@ -2667,6 +2672,8 @@ import Fl4ProofsA64.P4.AcUtFinal
 import Fl4ProofsA64.P4.AcInvUtA
 import Fl4ProofsA64.P4.AcUtEntry
 import Fl4ProofsA64.P4.AcIrqBridge
+import Fl4ProofsA64.P4.AcIrqVmBridge
+import Fl4ProofsA64.P4.AcWitIrqVm
 import Fl4ProofsA64.P4.AcWitness
 import Fl4ProofsA64.P4.AcVfhSpecA
 import Fl4ProofsA64.P4.AcIpcXfer
@@ -2870,4 +2877,7 @@ import Fl4ProofsA64.P4.AcSignalBound3
 import Fl4ProofsA64.P4.AcSignalBound4
 import Fl4ProofsA64.P4.AcEntryFaultE1
 import Fl4ProofsA64.P4.AcWitFaultE1
+import Fl4ProofsA64.P4.AcEntryUnknownS3b
+import Fl4ProofsA64.P4.AcWitUnknownS3b
+import Fl4ProofsA64.P4.AcWitIpcFault
 import Fl4ProofsA64.P4.AcAwakenK

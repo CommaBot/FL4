@@ -1,7 +1,8 @@
 /-
 P4 (DESIGN.md §9), AArch64: **`VmFin` along the interrupt body** (`interrupt_body_vmfin`), hence `FinVm` at every
 post-body state (`finVm_irqBody`). The signal branch is S1b's `sendSignal_sigK`; every other step of the body writes
-neither the objects nor the arch state. No new premises: `BudgetSuff` / `NoVirtNext` [S] are the interrupt top's.
+neither the objects nor the arch state. The budget step's `VmFin` is an input (the J record at the post-budget state), with
+no sufficient-refill premise. No new premises: `NoVirtNext` [S] is the interrupt top's.
 -/
 import Fl4ProofsA64.P4.AcIrqTop
 import Fl4ProofsA64.P4.AcVmSched
@@ -107,19 +108,22 @@ theorem fl4HandleInterrupt_vmfin (aag : PASA L) (irq : Irq) {σ : State Unit} (h
         (fun _ _ _ hs _ => hs.of_kheap rfl rfl) s4 V _ h9).2
     exact ack s5 V5 x h10
 
-/-- **The interrupt body keeps `VmFin`.** -/
-theorem interrupt_body_vmfin (aag : PASA L) {σ : State Unit} (h : IrqVm S σ)
-    (hS : ∀ x ∈ (fl4UpdateTimestamp σ).1, BudgetSuff x.2 ∧ NoVirtNext x.2) :
+/-- **The interrupt body keeps `VmFin`** from the post-budget state (`hV`), with `SigInv` / `NodesIn` before the body. -/
+theorem interrupt_body_vmfin (aag : PASA L) (hm : aag.mayEditReadyQueues) {σ : State Unit} (hI : SigInv aag S σ)
+    (hn : NodesIn S σ) (hB : BudP aag σ)
+    (hV : ∀ x ∈ (fl4UpdateTimestamp σ).1, ∀ y ∈ ((fl4CheckBudget : SMonad Unit Bool) x.2).1, VmFin y.2)
+    (hNV : ∀ x ∈ (fl4UpdateTimestamp σ).1, ∀ y ∈ ((fl4CheckBudget : SMonad Unit Bool) x.2).1, NoVirtNext y.2) :
     ∀ x ∈ ((fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) : SMonad Unit Unit) σ).1, VmFin x.2 := by
   intro x hx
   unfold fl4AcceptedIrqBody at hx
   obtain ⟨⟨u, s1⟩, h1, h2⟩ := bind_mem hx
-  have I1 : IrqVm S s1 := (fl4UpdateTimestamp_keep (aag := aag) (IrqVm S)
-    (fun _ _ h hk _ hi ha => h.keep hk hi ha) σ h _ h1).2
-  obtain ⟨hb, hnv⟩ := hS _ h1
-  obtain ⟨⟨c, s2⟩, h3, h4⟩ := bind_mem h2
-  have I2 : IrqVm S s2 ∧ NoVirtNext s2 :=
-    (fl4CheckBudget_suff_iv (aag := aag) (fun s => IrqVm S s ∧ NoVirtNext s) s1 ⟨⟨I1, hnv⟩, hb⟩ _ h3).2
+  have I1 := (fl4UpdateTimestamp_keep (aag := aag) (fun s => SigInv aag S s ∧ NodesIn S s)
+    (fun s s' h hk hc hn ha => ⟨h.1.keep hk hc hn ha, by
+      unfold NodesIn IrqNtfnIn capsOfState; rw [hk, hn]; exact h.2⟩) σ ⟨hI, hn⟩ _ h1).2
+  obtain ⟨F, c⟩ := tsFrame h1
+  obtain ⟨⟨c', s2⟩, h3, h4⟩ := bind_mem h2
+  obtain ⟨-, hI2, hn2⟩ := fl4CheckBudget_sig hm I1.1 I1.2 (hB.fck F c) h3
+  have I2 : IrqVm S s2 ∧ NoVirtNext s2 := ⟨⟨hV _ h1 _ h3, hI2.qb, hn2⟩, hNV _ h1 _ h3⟩
   unfold fl4MaybeHandleInterrupt at h4
   obtain ⟨⟨o, s3⟩, h5, h6⟩ := bind_mem h4
   obtain ⟨-, ms', hmem, e⟩ := IV.doMachineOp (aag := aag) (P := fun s => s = s2)
@@ -140,11 +144,12 @@ theorem interrupt_body_vmfin (aag : PASA L) {σ : State Unit} (h : IrqVm S σ)
 /-- **`FinVm` at every post-body state of the interrupt entry.** -/
 theorem finVm_irqBody (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
     (hsend : aag.maySendIrqs) (limit : Nat) (view : State Unit → Fl4TimerView) {σ : State Unit}
-    (hI : SigInv aag S σ) (hn : NodesIn S σ) (hV : VmFin σ)
-    (hS : ∀ x ∈ (fl4UpdateTimestamp σ).1, BudgetSuff x.2 ∧ NoVirtNext x.2) :
+    (hI : SigInv aag S σ) (hn : NodesIn S σ) (hB : BudP aag σ)
+    (hV : ∀ x ∈ (fl4UpdateTimestamp σ).1, ∀ y ∈ ((fl4CheckBudget : SMonad Unit Bool) x.2).1, VmFin y.2)
+    (hNV : ∀ x ∈ (fl4UpdateTimestamp σ).1, ∀ y ∈ ((fl4CheckBudget : SMonad Unit Bool) x.2).1, NoVirtNext y.2) :
     ∀ x ∈ ((fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) : SMonad Unit Unit) σ).1, FinVm limit view x.2 :=
   fun x hx => postSchedVm_schedule hm hact hfire limit view
-    (interrupt_body_sig hm hsend σ ⟨⟨hI, hn⟩, hS⟩ x hx).2 (interrupt_body_vmfin aag ⟨hV, hI.qb, hn⟩ hS x hx)
+    (interrupt_body_sig hm hsend σ ⟨⟨hI, hn⟩, hB, hNV⟩ x hx).2 (interrupt_body_vmfin aag hm hI hn hB hV hNV x hx)
 
 end
 
