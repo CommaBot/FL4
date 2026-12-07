@@ -216,26 +216,56 @@ structure WitTcb (x : Tcb) : Prop where
   rr : ∀ ep r pl, x.tcbState = .blockedOnReceive ep (some r) pl → r ≠ 0
   bn : ∀ n, x.tcbBoundNotification = some n → n ≠ 0
 
+/-- One object of a unified witness state, at address `p`. -/
+def WitObj (p : ObjRef) (ko : KernelObject) : Prop :=
+  (∃ y, ko = .notification y ∧ y.ntfnSc = none) ∨ (∃ x, ko = .tcb x ∧ p ≠ 0 ∧ WitTcb x) ∨ (∃ q, ko = .endpoint q ∧ p ≠ 0) ∨
+  (∃ y, ko = .reply y ∧ p ≠ 0 ∧ y.replySc = none ∧ ∀ t, y.replyTcb = some t → t ≠ 0) ∨
+  (∃ n cs, ko = .cnode n cs ∧ p ≠ 0 ∧ ∀ l c, cs l = some c → c = .nullCap ∨ ∃ e b R, c = .endpointCap e b R ∧ e ≠ 0)
+
 /-- The shape of the unified witness states: no CDT, no ASID pools; notifications without scheduling context; `WitTcb` threads;
 endpoints; Reply objects without scheduling context linking nonzero threads; CNodes holding null and endpoint caps. Every object
-but a notification is at a nonzero address (`0` is the one `hi` notification). -/
+but a notification is at a nonzero address (`0` is the one `hi` notification). Closed under replacing one object by a `WitObj`. -/
 structure WitSt (σ : State Unit) : Prop where
   cdt : ∀ s, σ.cdt s = none
   irq : ∀ i, σ.interruptIrqNode i = 100
   asid : ∀ h, σ.archState.armAsidTable h = none
-  ntfn : ∀ p y, σ.kheap p = some (.notification y) → y.ntfnSc = none
-  tcb : ∀ p x, σ.kheap p = some (.tcb x) → p ≠ 0 ∧ WitTcb x
-  ep : ∀ p q, σ.kheap p = some (.endpoint q) → p ≠ 0
-  rep : ∀ p y, σ.kheap p = some (.reply y) → p ≠ 0 ∧ y.replySc = none ∧ ∀ t, y.replyTcb = some t → t ≠ 0
-  cn : ∀ p n cs, σ.kheap p = some (.cnode n cs) → p ≠ 0 ∧
-    ∀ l c, cs l = some c → c = .nullCap ∨ ∃ e b R, c = .endpointCap e b R ∧ e ≠ 0
+  shape : ∀ p ko, σ.kheap p = some ko → WitObj p ko
+
+/-- The queue facts of a pre-state (`AcInvQcapA`): queued threads are blocked on their endpoint, and an endpoint cap names an endpoint. -/
+structure WitQ (σ : State Unit) : Prop where
   queue : ∀ e q, σ.kheap e = some (.endpoint q) → ∀ u ∈ q.epQueue, ∃ x, σ.kheap u = some (.tcb x) ∧ EpQueuedSt q e x.tcbState
   capEp : ∀ p n cs l e b R, σ.kheap p = some (.cnode n cs) → cs l = some (.endpointCap e b R) → ∃ q, σ.kheap e = some (.endpoint q)
-  kinds : ∀ p ko, σ.kheap p = some ko → (∃ y, ko = .notification y) ∨ (∃ x, ko = .tcb x) ∨ (∃ q, ko = .endpoint q) ∨
-    (∃ y, ko = .reply y) ∨ (∃ n cs, ko = .cnode n cs)
 
 namespace WitSt
 variable {σ : State Unit}
+
+theorem ntfn (S : WitSt σ) (p : ObjRef) (y : Notification) (h : σ.kheap p = some (.notification y)) : y.ntfnSc = none := by
+  rcases S.shape _ _ h with ⟨y', e, hy⟩ | ⟨x, e, -⟩ | ⟨q, e, -⟩ | ⟨y', e, -⟩ | ⟨n, cs, e, -⟩ <;> cases e
+  exact hy
+
+theorem tcb (S : WitSt σ) (p : ObjRef) (x : Tcb) (h : σ.kheap p = some (.tcb x)) : p ≠ 0 ∧ WitTcb x := by
+  rcases S.shape _ _ h with ⟨y', e, -⟩ | ⟨x', e, hp, hx⟩ | ⟨q, e, -⟩ | ⟨y', e, -⟩ | ⟨n, cs, e, -⟩ <;> cases e
+  exact ⟨hp, hx⟩
+
+theorem rep (S : WitSt σ) (p : ObjRef) (y : Reply) (h : σ.kheap p = some (.reply y)) :
+    p ≠ 0 ∧ y.replySc = none ∧ ∀ t, y.replyTcb = some t → t ≠ 0 := by
+  rcases S.shape _ _ h with ⟨y', e, -⟩ | ⟨x', e, -⟩ | ⟨q, e, -⟩ | ⟨y', e, hp, h1, h2⟩ | ⟨n, cs, e, -⟩ <;> cases e
+  exact ⟨hp, h1, h2⟩
+
+theorem cn (S : WitSt σ) (p : ObjRef) (n : Nat) (cs : CnodeContents) (h : σ.kheap p = some (.cnode n cs)) :
+    p ≠ 0 ∧ ∀ l c, cs l = some c → c = .nullCap ∨ ∃ e b R, c = .endpointCap e b R ∧ e ≠ 0 := by
+  rcases S.shape _ _ h with ⟨y', e, -⟩ | ⟨x', e, -⟩ | ⟨q, e, -⟩ | ⟨y', e, -⟩ | ⟨n', cs', e, hp, hc⟩ <;> cases e
+  exact ⟨hp, hc⟩
+
+theorem kinds (S : WitSt σ) (p : ObjRef) (ko : KernelObject) (h : σ.kheap p = some ko) :
+    (∃ y, ko = .notification y) ∨ (∃ x, ko = .tcb x) ∨ (∃ q, ko = .endpoint q) ∨ (∃ y, ko = .reply y) ∨
+      (∃ n cs, ko = .cnode n cs) := by
+  rcases S.shape _ _ h with ⟨y, e, -⟩ | ⟨x, e, -⟩ | ⟨q, e, -⟩ | ⟨y, e, -⟩ | ⟨n, cs, e, -⟩
+  · exact Or.inl ⟨y, e⟩
+  · exact Or.inr (Or.inl ⟨x, e⟩)
+  · exact Or.inr (Or.inr (Or.inl ⟨q, e⟩))
+  · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨y, e⟩)))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨n, cs, e⟩)))
 
 theorem caps (S : WitSt σ) {ptr : CslotPtr} {cap : Cap} (h : capsOfState σ ptr = some cap) :
     ptr.1 ≠ 0 ∧ (cap = .nullCap ∨ ∃ e b R, cap = .endpointCap e b R ∧ e ≠ 0) := by
@@ -359,8 +389,26 @@ theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ
     | controlled ptr cap irq h1 h2 =>
       rcases (S.caps h1).2 with rfl | ⟨e, b, R, rfl, -⟩ <;> simp [capIrqsControlled] at h2
 
+theorem WitSt.upd {σ : State Unit} (S : WitSt σ) (p : ObjRef) {ko : KernelObject} (h : WitObj p ko) : WitSt (updK σ p ko) where
+  cdt := S.cdt
+  irq := S.irq
+  asid := S.asid
+  shape := fun q k hk => by
+    rw [updK_kheap] at hk
+    by_cases e : q = p
+    · subst e; rw [Function.update_self] at hk; cases hk; exact h
+    · rw [Function.update_of_ne e] at hk; exact S.shape q k hk
+
+/-- A witness state whose heap is that of another, with the same non-heap tables. -/
+theorem WitSt.of_eq {σ σ' : State Unit} (S : WitSt σ) (hk : σ'.kheap = σ.kheap) (hc : σ'.cdt = σ.cdt)
+    (hi : σ'.interruptIrqNode = σ.interruptIrqNode) (ha : σ'.archState.armAsidTable = σ.archState.armAsidTable) : WitSt σ' where
+  cdt := fun s => by rw [hc]; exact S.cdt s
+  irq := fun i => by rw [hi]; exact S.irq i
+  asid := fun h => by rw [ha]; exact S.asid h
+  shape := fun p ko h => S.shape p ko (by rw [← hk]; exact h)
+
 /-- The cap-reachable queue invariant of a witness state: queued threads are blocked on their endpoint, and no other caps. -/
-theorem WitSt.invQ {σ : State Unit} (S : WitSt σ) : AcInvQcapA σ where
+theorem WitSt.invQ {σ : State Unit} (S : WitSt σ) (Q : WitQ σ) : AcInvQcapA σ where
   epCap := fun sl p b r _ hc => by
     unfold capsOfState at hc
     cases hk : σ.kheap sl.1 with
@@ -375,8 +423,8 @@ theorem WitSt.invQ {σ : State Unit} (S : WitSt σ) : AcInvQcapA σ where
       · exact absurd hc (by simp [capOf])
       · exact absurd hc (by simp [capOf])
       · simp only [capOf] at hc
-        obtain ⟨q, hq⟩ := S.capEp _ _ _ _ _ _ _ hk hc
-        exact ⟨q, hq, S.queue _ _ hq⟩
+        obtain ⟨q, hq⟩ := Q.capEp _ _ _ _ _ _ _ hk hc
+        exact ⟨q, hq, Q.queue _ _ hq⟩
   ntfnCap := fun sl p b r _ hc => by
     rcases (S.caps hc).2 with h | ⟨e, b', R, h, -⟩ <;> cases h
   replyCap := fun sl r rr _ hc => by
