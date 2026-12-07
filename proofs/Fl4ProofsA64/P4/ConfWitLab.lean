@@ -42,6 +42,7 @@ def aag3 : PASA Lb3 where
 
 theorem aag3_rg : aag3.replyGrantLabels = ∅ := rfl
 
+set_option maxHeartbeats 3000000 in
 theorem aag3_wf : aag3.PolicyWf := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals intros
