@@ -169,9 +169,8 @@ theorem replyDonStep_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : Reads
   have W4 := write2_equiv W3.1 W3.2 r (NonArch.reply { { ys with replyTcb := some p } with replySc := some sc })
     (NonArch.reply { { yt with replyTcb := some p } with replySc := some sc }) fun h => by
       have c := kheap_eq_of_obs hI hA h
-      rw [hys, hyt] at c
-      simp only [Option.some.injEq, KernelObject.reply.injEq] at c
-      rw [c]
+      have e : ys = yt := by simpa [hys, hyt] using c
+      rw [e]
   obtain ⟨a1, a2, -, a4⟩ := replyPushStep_k (c := cs) (n := n) (xd := xds) hps hds hys hss pd
   obtain ⟨b1, b2, -, b4⟩ := replyPushStep_k (c := ct) (n := m) (xd := xdt) hpt hdt hyt hst pd
   obtain ⟨s1, s2, s3⟩ := bindStep_k (c := cs) (n := n) (y := { ys with replyTcb := some p }) sr pr sp dr sd
