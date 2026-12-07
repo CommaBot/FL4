@@ -22,11 +22,12 @@ noncomputable section
 
 variable {L Z : Type} [StateExt Z] {aag : PASA L}
 
-/-- The scheduler calls of finalisation: they keep `Integrity`, `PasRefined`, every TCB's state and every
-notification. -/
+/-- The scheduler calls of finalisation: they keep `Integrity`, `PasRefined`, every TCB's state and every object that
+is not a scheduling context. -/
 def SchedLeaf (aag : PASA L) (m : SMonad Z Unit) : Prop :=
   ∀ σ, PasRefined aag σ → ∀ x ∈ (m σ).1, Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧
-    tcbStates x.2 = tcbStates σ ∧ ∀ p n, x.2.kheap p = some (.notification n) ↔ σ.kheap p = some (.notification n)
+    tcbStates x.2 = tcbStates σ ∧
+      ∀ p ko, (∀ sc n, ko ≠ .schedContext sc n) → (x.2.kheap p = some ko ↔ σ.kheap p = some ko)
 
 structure FinSched (Z : Type) [StateExt Z] (aag : PASA L) : Prop where
   switch : ∀ t, SchedLeaf (Z := Z) aag (possibleSwitchTo t)
@@ -60,7 +61,7 @@ theorem tcbUnbindWrite_fin {σ : State Z} {t n : ObjRef} {x : Tcb} (hp : PasRefi
     Integrity aag σ (updHeap σ t (.tcb { x with tcbBoundNotification := none })) ∧
       PasRefined aag (updHeap σ t (.tcb { x with tcbBoundNotification := none })) := by
   refine ⟨Integrity.of_finObj hold (by simp) (by simp) (fun _ => rfl) (Relation.ReflTransGen.single ?_),
-    hp.of_shrink hold ⟨rfl, Or.inr rfl, Or.inl rfl, Or.inl rfl, rfl, rfl, fun _ h => h⟩⟩
+    hp.of_shrink hold ⟨rfl, Or.inr rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, fun _ h => h, fun _ _ _ h => h⟩⟩
   exact .tcbUnbind x n hb ⟨aag.subject, rfl, ha⟩
 
 theorem doUnbindNotification_fin {σ : State Z} {n t : ObjRef} {x : Unit × State Z} (hp : PasRefined aag σ)
@@ -85,7 +86,7 @@ theorem doUnbindNotification_fin {σ : State Z} {n t : ObjRef} {x : Unit × Stat
     simp at hk
   have htc1 : (updHeap s0 n (.notification (ntfnBoundTcbUpdate (fun _ => none) old))).kheap t = some (.tcb tc) := by
     simpa [updHeap, Function.update_of_ne hne] using htc
-  obtain ⟨tc', htc', e2⟩ := threadSet_mem h2
+  obtain ⟨tc', htc', e2⟩ := threadSet_memF h2
   have : tc' = tc := by rw [htc1] at htc'; simpa using htc'.symm
   subst this
   subst e2
@@ -98,7 +99,7 @@ theorem unbindNotification_fin {σ : State Z} {t : ObjRef} {x : Unit × State Z}
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   unfold unbindNotification getTcbObjRef at h
   obtain ⟨y, hy, h1⟩ := bind_mem h
-  obtain ⟨tc, htc, e⟩ := threadGet_mem hy
+  obtain ⟨tc, htc, e⟩ := threadGet_memF hy
   subst e
   dsimp only at h1
   cases hb : tc.tcbBoundNotification with
@@ -205,7 +206,7 @@ theorem restartNtfnWaiter_fin (hS : FinSched Z aag) {σ : State Z} {t n : ObjRef
   obtain ⟨⟨u2, s2⟩, h3, h4⟩ := bind_mem h2
   unfold setThreadState at h3
   obtain ⟨⟨u3, s3⟩, h5, h6⟩ := bind_mem h3
-  obtain ⟨tc, htc, e5⟩ := threadSet_mem h5
+  obtain ⟨tc, htc, e5⟩ := threadSet_memF h5
   cases e5
   have hne : t ≠ n := by
     rintro rfl
@@ -220,7 +221,7 @@ theorem restartNtfnWaiter_fin (hS : FinSched Z aag) {σ : State Z} {t n : ObjRef
     refine Integrity.of_finObj htc (by simp) (by simp) (fun _ => rfl) (Relation.ReflTransGen.single ?_)
     exact .tcbRestart tc n (Or.inl ⟨by rw [hst]; rfl, aag.subject, rfl, ha⟩)
   have P2 := P1.of_shrink htc (new := .tcb { tc with tcbState := .restart })
-    ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, rfl, fun _ h => by simp [tcbStToAuth] at h⟩
+    ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, fun _ h => by simp [tcbStToAuth] at h, fun _ _ _ h => by simp at h⟩
   have Q2 : NtfnQueueOk (updHeap (updHeap s0 n (.notification nt')) t (.tcb { tc with tcbState := .restart })) n := by
     intro y q' hy hq' u hu
     have hy' : y = nt' := by
@@ -242,7 +243,7 @@ theorem restartNtfnWaiter_fin (hS : FinSched Z aag) {σ : State Z} {t n : ObjRef
     dsimp only at I P T N
     refine ⟨I, P, fun y q' hy hq' w hw => ?_⟩
     rw [T]
-    exact hqs y q' ((N n y).1 hy) hq' w hw
+    exact hqs y q' ((N n _ (by simp)).1 hy) hq' w hw
   -- setThreadStateAct only writes the scheduler action
   have A : Integrity aag (updHeap (updHeap s0 n (.notification nt')) t (.tcb { tc with tcbState := .restart })) s2 ∧
       PasRefined aag s2 ∧ NtfnQueueOk s2 n := by
@@ -274,7 +275,7 @@ theorem restartNtfnWaiter_fin (hS : FinSched Z aag) {σ : State Z} {t n : ObjRef
       rwa [fr.2]
   obtain ⟨I3, P3, Q3⟩ := A
   obtain ⟨y6, hy6, h7⟩ := bind_mem h4
-  obtain ⟨tc2, -, e6⟩ := threadGet_mem (show y6 ∈ ((threadGet Tcb.tcbSchedContext t : SMonad Z (Option ObjRef)) s2).1
+  obtain ⟨tc2, -, e6⟩ := threadGet_memF (show y6 ∈ ((threadGet Tcb.tcbSchedContext t : SMonad Z (Option ObjRef)) s2).1
     from hy6)
   subst e6
   obtain ⟨⟨u8, s8⟩, h8, h9⟩ := bind_mem h7

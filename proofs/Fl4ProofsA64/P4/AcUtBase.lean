@@ -35,7 +35,8 @@ def NoEdgeObj : Option KernelObject → Prop
     (∀ vc, ko = .archObj (.vcpu vc) → vc.vcpuTcb = none ∧ vc.vcpuExt.runCaller = none) ∧
     (∀ sc n, ko = .schedContext sc n → sc.scTcb = none) ∧
     (∀ n, ko = .notification n → n.ntfnSc = none) ∧
-    (∀ r, ko = .reply r → r.replyTcb = none)
+    (∀ r, ko = .reply r → r.replyTcb = none) ∧
+    (∀ sc n, ko = .schedContext sc n → ∀ r, r ∉ sc.scReplies)
 
 theorem NoEdgeObj.none : NoEdgeObj none := trivial
 
@@ -54,6 +55,23 @@ theorem noEdge_nonVcpu {σ σ' : State Z}
   · rw [hko] at h1; exact h1
   · rw [hko] at h2; exact absurd (Option.some.inj h2) (hnv vc')
 
+theorem noEdge_caps {σ σ' : State Z}
+    (hk : ∀ x, σ'.kheap x ≠ σ.kheap x → NoEdgeObj (σ'.kheap x) ∨ VcSub σ x (σ'.kheap x)) :
+    ∀ ptr cap, capsOfState σ' ptr = some cap → capsOfState σ ptr = some cap ∨ cap = .nullCap := by
+  have hkN := noEdge_nonVcpu hk
+  intro ptr cap hc'
+  by_cases he : σ'.kheap ptr.1 = σ.kheap ptr.1
+  · left; unfold capsOfState at hc' ⊢; rw [← he]; exact hc'
+  · right
+    unfold capsOfState at hc'
+    cases hko : σ'.kheap ptr.1 with
+    | none => rw [hko] at hc'; simp at hc'
+    | some ko =>
+      rw [hko] at hc'
+      by_cases hv : ∃ vc, ko = .archObj (.vcpu vc)
+      · obtain ⟨vc, rfl⟩ := hv; simp [capOf] at hc'
+      · exact (hkN _ ko he hko (fun vc h => hv ⟨vc, h⟩)).1 _ _ hc'
+
 /-- `PasRefined` after replacing objects by no-edge objects. -/
 theorem PasRefined.of_noEdgeHeap {σ σ' : State Z} (hp : PasRefined aag σ)
     (hk : ∀ x, σ'.kheap x ≠ σ.kheap x → NoEdgeObj (σ'.kheap x) ∨ VcSub σ x (σ'.kheap x))
@@ -61,6 +79,20 @@ theorem PasRefined.of_noEdgeHeap {σ σ' : State Z} (hp : PasRefined aag σ)
     (hc : σ'.cdt = σ.cdt) (hi : σ'.interruptIrqNode = σ.interruptIrqNode)
     (ha : σ'.archState.armAsidTable = σ.archState.armAsidTable) : PasRefined aag σ' where
   wf := hp.wf
+  replyCapLabel := fun sl r rr h => by
+    rcases noEdge_caps hk sl _ h with h1 | h1
+    · exact hp.replyCapLabel sl r rr h1
+    · cases h1
+  recvReplyLabel := fun t x ep r pl h hst => by
+    by_cases he : σ'.kheap t = σ.kheap t
+    · exact hp.recvReplyLabel t x ep r pl (he ▸ h) hst
+    · exfalso
+      have hn := noEdge_nonVcpu hk t _ he h (fun vc h' => by cases h')
+      have := hn.2.1 x rfl
+      rw [hst] at this
+      have hm : (ep, Auth.receive) ∈ tcbStToAuth (.blockedOnReceive ep (some r) pl) := Or.inl rfl
+      rw [this.1] at hm
+      simp at hm
   irqMap := fun i => by rw [hi]; exact hp.irqMap i
   domMap := fun p t h => by
     by_cases he : σ'.kheap p = σ.kheap p
@@ -68,19 +100,7 @@ theorem PasRefined.of_noEdgeHeap {σ σ' : State Z} (hp : PasRefined aag σ)
     · exact hdom p t he h
   objs := fun x a y h => by
     have hkN := noEdge_nonVcpu hk
-    have caps : ∀ ptr cap, capsOfState σ' ptr = some cap → capsOfState σ ptr = some cap ∨ cap = .nullCap := by
-      intro ptr cap hc'
-      by_cases he : σ'.kheap ptr.1 = σ.kheap ptr.1
-      · left; unfold capsOfState at hc' ⊢; rw [← he]; exact hc'
-      · right
-        unfold capsOfState at hc'
-        cases hko : σ'.kheap ptr.1 with
-        | none => rw [hko] at hc'; simp at hc'
-        | some ko =>
-          rw [hko] at hc'
-          by_cases hv : ∃ vc, ko = .archObj (.vcpu vc)
-          · obtain ⟨vc, rfl⟩ := hv; simp [capOf] at hc'
-          · exact (hkN _ ko he hko (fun vc h => hv ⟨vc, h⟩)).1 _ _ hc'
+    have caps := noEdge_caps hk
     have tcbs : ∀ o t, tcbOf σ' o = some t → tcbOf σ o = some t ∨
         (tcbStToAuth t.tcbState = ∅ ∧ t.tcbBoundNotification = none ∧ t.tcbArch.tcbVcpu = none ∧
           t.tcbExt.tcbRunVcpu = none ∧ t.tcbSchedContext = none) := by
@@ -174,12 +194,18 @@ theorem PasRefined.of_noEdgeHeap {σ σ' : State Z} (hp : PasRefined aag σ)
       · exact hp.objs _ _ _ (.ntfnSc x y ⟨x', h3, hv⟩)
       · rw [h3.2.2.2.2.1 x' rfl] at hv; simp at hv
       · simp at hk1
-    | replyCapTcb ptr r _ h1 =>
-      obtain ⟨r', hcap, rep, hkk, ht⟩ := h1
+    | scReply _ _ h1 =>
+      obtain ⟨s0, n, hs, hr⟩ := h1
+      rcases objk x _ hs with h3 | h3 | ⟨_, _, _, hk1, _⟩
+      · exact hp.objs _ _ _ (.scReply x y ⟨s0, n, h3, hr⟩)
+      · exact absurd hr (h3.2.2.2.2.2.2 s0 n rfl y)
+      · simp at hk1
+    | replyCapTcb ptr r _ a h1 =>
+      obtain ⟨r', hcap, ha', rep, hkk, ht⟩ := h1
       rcases caps ptr _ hcap with h1' | h1'
       · rcases objk r _ hkk with h3 | h3 | ⟨_, _, _, hk1, _⟩
-        · exact hp.objs _ _ _ (.replyCapTcb ptr r _ ⟨r', h1', rep, h3, ht⟩)
-        · rw [h3.2.2.2.2.2 rep rfl] at ht; simp at ht
+        · exact hp.objs _ _ _ (.replyCapTcb ptr r _ a ⟨r', h1', ha', rep, h3, ht⟩)
+        · rw [h3.2.2.2.2.2.1 rep rfl] at ht; simp at ht
         · simp at hk1
       · cases h1'
   asids := fun l a l' h => hp.asids l a l' (by

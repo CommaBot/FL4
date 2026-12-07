@@ -180,17 +180,21 @@ theorem tcbSc_step (hmq : aag.mayEditReadyQueues) {σ : State Z} {t : ObjRef} {v
 theorem updateSc_link_step {σ : State Z} {p : ObjRef} {f : SchedContext → SchedContext} {y : Unit × State Z}
     (hp : PasRefined aag σ) (hown : aag.objAbs p = aag.subject)
     (hf : ∀ s t, (f s).scTcb = some t → s.scTcb = some t ∨ (aag.objAbs p, Auth.schedBind, aag.objAbs t) ∈ aag.policy)
-    (h : y ∈ ((updateSchedContext p f : SMonad Z Unit) σ).1) : Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+    (h : y ∈ ((updateSchedContext p f : SMonad Z Unit) σ).1)
+    (hr : ∀ s, ∀ r ∈ (f s).scReplies, r ∈ s.scReplies ∨ (aag.objAbs p, Auth.schedBind, aag.objAbs r) ∈ aag.policy := by
+      intro s r h; exact Or.inl (by first | exact h | simp_all)) : Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
   obtain ⟨s, n, hk, rfl⟩ := updateSchedContext_mem h
-  exact ⟨Integrity.of_scUpd σ p s _ n hk (IntegrityAtomic.lrefl _ _ (by rw [hown]; rfl)), hp.of_scLink hk (hf s)⟩
+  exact ⟨Integrity.of_scUpd σ p s _ n hk (IntegrityAtomic.lrefl _ _ (by rw [hown]; rfl)), hp.of_scLink hk (hf s) (hr s)⟩
 
 /-- `setScObjRef`: the same, for a record-field update. -/
 theorem setSc_link_step {α : Type} {f : (α → α) → SchedContext → SchedContext} {σ : State Z} {p : ObjRef} {v : α}
     {y : Unit × State Z} (hp : PasRefined aag σ) (hown : aag.objAbs p = aag.subject)
     (hf : ∀ s t, (f (fun _ => v) s).scTcb = some t → s.scTcb = some t ∨
       (aag.objAbs p, Auth.schedBind, aag.objAbs t) ∈ aag.policy)
-    (h : y ∈ ((setScObjRef f p v : SMonad Z Unit) σ).1) : Integrity aag σ y.2 ∧ PasRefined aag y.2 :=
-  updateSc_link_step hp hown hf h
+    (h : y ∈ ((setScObjRef f p v : SMonad Z Unit) σ).1)
+    (hr : ∀ s, ∀ r ∈ (f (fun _ => v) s).scReplies, r ∈ s.scReplies ∨ (aag.objAbs p, Auth.schedBind, aag.objAbs r) ∈ aag.policy := by
+      intro s r h; exact Or.inl (by first | exact h | simp_all)) : Integrity aag σ y.2 ∧ PasRefined aag y.2 :=
+  updateSc_link_step hp hown hf h hr
 
 /-- A notification's scheduling-context link written with `reset` authority from the subject; a new link needs its
 `schedBind` edge in the policy. -/
@@ -211,7 +215,7 @@ theorem replySc_none_step (hmq : aag.mayEditReadyQueues) {σ : State Z} {r sc : 
   refine ⟨?_, hp.of_replyUpd hk rfl⟩
   rcases hr z hk with hz | hz
   · refine Integrity.of_updAtomic hmq hk trivial trivial (fun hw => rfl) (Relation.ReflTransGen.single ?_)
-    exact IntegrityAtomic.replyScUnlink z sc hz (by rw [hown]; rfl)
+    exact IntegrityAtomic.replyScUnlink z sc hz (by rw [hown]; exact ⟨aag.subject, rfl, hp.wf.2.1 _⟩)
   · have : ({ z with replySc := none } : Reply) = z := by cases z; simp_all
     rw [this]
     have hu : updHeap σ r (.reply z) = σ := by
@@ -433,7 +437,8 @@ theorem schedContextUnbindReply_step (hmq : aag.mayEditReadyQueues) {σ : State 
     | cons r0 rs =>
       have I1 := replySc_none_step hmq hp hown (fun z hz => haux.2 s0 n0 r0 rs hk0 hrep z hz)
         (by simpa [the, hrep] using hy2)
-      exact chainIP I1 (setSc_link_step I1.2 hown (fun s t' ht' => Or.inl ht') h2)
+      exact chainIP I1 (setSc_link_step I1.2 hown (fun s t' ht' => Or.inl ht') h2
+        (fun s r hr' => absurd hr' (by simp [scRepliesUpdate])))
 
 /-- `schedContextUnbindAllTcbs`. -/
 theorem schedContextUnbindAllTcbs_step (hmq : aag.mayEditReadyQueues) {σ : State Z} {sc : ObjRef} {y : Unit × State Z}

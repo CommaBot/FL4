@@ -118,7 +118,8 @@ def LinkStep (aag : PASA L) (subjects : Set L) (l : L) (ko ko' : Option KernelOb
     (sc'.scReplies ≠ sc.scReplies → (∃ s ∈ subjects, (s, .reply, l) ∈ aag.policy) ∨
       ∃ y, y ≠ l ∧ (l, .schedBind, y) ∈ aag.policy)) ∧
   (∀ r, ko = some (.reply r) → ∃ r', ko' = some (.reply r') ∧
-    (r'.replySc ≠ r.replySc → r'.replySc = none ∨ ∃ sc, r'.replySc = some sc ∧ aag.objAbs sc ∈ subjects))
+    (r'.replySc ≠ r.replySc → r'.replySc = none ∨ ∃ sc, r'.replySc = some sc ∧
+      ∃ s ∈ subjects, (aag.objAbs sc, .schedBind, s) ∈ aag.policy))
 
 theorem LinkStep.refl (aag : PASA L) (subjects : Set L) (l : L) (ko : Option KernelObject) :
     LinkStep aag subjects l ko ko :=
@@ -142,6 +143,10 @@ theorem LinkStep.trans {aag : PASA L} {subjects : Set L} {l : L} {a b c : Option
 
 theorem atomic_linkStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l : L} {ko ko' : Option KernelObject}
     (h : IntegrityAtomic aag activate subjects l ko ko') (hl : l ∉ subjects) : LinkStep aag subjects l ko ko' := by
+  have repSame : ∀ {r r' : Reply}, r'.replySc = r.replySc → LinkStep aag subjects l (some (.reply r)) (some (.reply r')) :=
+    fun hs => ⟨fun sc n h => by simp at h, fun r0 h => by
+      simp only [Option.some.injEq, KernelObject.reply.injEq] at h
+      subst h; exact ⟨_, rfl, fun e => absurd hs e⟩⟩
   have vac : ∀ {k : KernelObject}, (∀ sc n, k ≠ .schedContext sc n) → (∀ r, k ≠ .reply r) →
       ∀ k', LinkStep aag subjects l (some k) k' := fun hk hk' _ =>
     ⟨fun sc n h => absurd (Option.some.inj h) (hk sc n), fun r h => absurd (Option.some.inj h) (hk' r)⟩
@@ -161,6 +166,23 @@ theorem atomic_linkStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l :
       simp only [Option.some.injEq, KernelObject.schedContext.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
       exact ⟨_, _, rfl, fun _ => Or.inl hr⟩, fun r h => by simp at h⟩
+  | scSubjectBound sc n t' y' rs s hs hp hy =>
+    refine ⟨fun sc0 n0 h => ?_, fun r0 h => by simp at h⟩
+    simp only [Option.some.injEq, KernelObject.schedContext.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨_, _, rfl, fun _ => Or.inr ⟨s, fun e => hl (e ▸ hs), hp⟩⟩
+  | scUnbindNtfn sc n nt s _ _ _ => exact scSame rfl
+  | replyCancelRecv r _ _ _ _ _ _ _ => exact repSame rfl
+  | replyUnlinkRecvVia r _ _ _ _ _ _ _ => exact repSame rfl
+  | replyLinkVia r _ _ _ _ _ _ => exact repSame rfl
+  | replySetSc r sc sc' s hs h1 h2 h3 =>
+    refine ⟨fun sc n h => by simp at h, fun r0 h => ?_⟩
+    simp only [Option.some.injEq, KernelObject.reply.injEq] at h
+    subst h
+    refine ⟨_, rfl, fun _ => ?_⟩
+    rcases h3 with h3 | h3
+    · exact Or.inr ⟨sc, h3, s, hs, h1⟩
+    · exact Or.inl h3
   | scPushReply sc n t r tl hr hs hro hto =>
     refine ⟨fun sc0 n0 h => ?_, fun r0 h => by simp at h⟩
     simp only [Option.some.injEq, KernelObject.schedContext.injEq] at h
@@ -220,7 +242,7 @@ subjects do not own. -/
 theorem not_integrity_replySc {aag : PASA L} {subjects : Set L} {activate : Prop} {σ σ' : State Z}
     {p : ObjRef} {r r' : Reply} (hl : aag.objAbs p ∉ subjects) (h0 : σ.kheap p = some (.reply r))
     (h1 : σ'.kheap p = some (.reply r')) (hb : r'.replySc ≠ r.replySc) (hn : r'.replySc ≠ none)
-    (hs : ∀ sc, r'.replySc = some sc → aag.objAbs sc ∉ subjects) :
+    (hs : ∀ sc, r'.replySc = some sc → ∀ s ∈ subjects, (aag.objAbs sc, .schedBind, s) ∉ aag.policy) :
     ¬ IntegritySubjects aag subjects activate σ σ' := by
   intro h
   obtain ⟨r2, h2, e⟩ := (linkStep_closure (h.obj p) hl).2 r h0
@@ -229,7 +251,8 @@ theorem not_integrity_replySc {aag : PASA L} {subjects : Set L} {activate : Prop
   subst h2
   rcases e hb with e | ⟨sc, e, e'⟩
   · exact hn e
-  · exact hs sc e e'
+  · obtain ⟨s, hs', hp⟩ := e'
+    exact hs sc e s hs' hp
 
 /-! ### A concrete instance -/
 
@@ -249,7 +272,7 @@ def aag0 : PASA Nat where
   domainAbs _ := ∅
 
 theorem aag0_policyWf : aag0.PolicyWf := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro a' h; exact h
   · intro a; rfl
   · intro s r ep h1 h2 ; exact ⟨h1.trans h2.symm, h2.trans h1.symm⟩
@@ -262,6 +285,9 @@ theorem aag0_policyWf : aag0.PolicyWf := by
   · intro t ntfn sc h1 h2; exact h2.symm.trans h1.symm
   · intro h; exact absurd h id
   · intro h; exact absurd h id
+  · intro s t ep sc h1 h2 h3; exact (h3.trans h1).trans h2.symm
+  · intro t c sc h1 h2; exact h2.trans h1
+  · intro s n h; exact h.symm
 
 def tcb1 : Tcb := defaultTcb 0
 
@@ -315,6 +341,80 @@ theorem σ4_not_integrity : ¬ Integrity aag0 σ1 σ4 := by
     (by simp [σ4, Function.update]) (by simp [sc2p, sc2, defaultSchedContext]) ?_ ?_
   · rintro ⟨s, hs, h⟩; simp [aag0] at hs h; omega
   · rintro ⟨y, hy, h⟩; simp [aag0] at hy h; omega
+
+/-! ### Every constructor is inert on an unconnected bystander (the negative example of each) -/
+
+/-- An object no thread, context or queue link names: an inactive, unbound thread; an unlinked Reply object,
+notification, context; any endpoint. -/
+def Inert : Option KernelObject → Prop
+  | some (.tcb t) => t.tcbState = .inactive ∧ t.tcbSchedContext = none ∧ t.tcbYieldTo = none ∧
+      t.tcbBoundNotification = none
+  | some (.schedContext sc _) => sc.scNtfn = none
+  | some (.reply r) => r.replyTcb = none ∧ r.replySc = none
+  | some (.notification x) => x.ntfnSc = none
+  | some (.endpoint _) => True
+  | _ => False
+
+/-- The authority-relevant part of an object is unchanged. -/
+def Frozen (ko ko' : Option KernelObject) : Prop :=
+  match ko with
+  | some (.tcb t) => ∃ t', ko' = some (.tcb t') ∧ t'.tcbState = t.tcbState ∧ t'.tcbSchedContext = t.tcbSchedContext ∧
+      t'.tcbYieldTo = t.tcbYieldTo ∧ t'.tcbBoundNotification = t.tcbBoundNotification ∧ t'.tcbFault = t.tcbFault ∧
+      t'.tcbArch.tcbContext.userRegs = t.tcbArch.tcbContext.userRegs
+  | _ => ko' = ko
+
+/-- In `aag0` (reflexive policy, no flags) no atomic step changes a bystander's inert object. -/
+theorem aag0_inert {ko ko' : Option KernelObject} (h : IntegrityAtomic aag0 False {0} 1 ko ko') (hi : Inert ko) :
+    Frozen ko ko' := by
+  have bad : ∀ s : Nat, s ∈ ({0} : Set Nat) → s = 1 → False := fun s hs e => by simp at hs; omega
+  have lab : ∀ a, aag0.hasAuthToLabel {0} a 1 → False := fun a ⟨s, hs, h⟩ => bad s hs h
+  cases h
+  case lrefl h => exact absurd rfl (fun e => bad 1 h e)
+  case tcbFpu t a' h1 h2 => exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, h1⟩
+  all_goals
+    exfalso
+    simp [Inert, aag0, Fl4AcBase.PAS.hasAuthTo, Fl4AcBase.PAS.hasAuthToLabel, directSend, directCall, directReply,
+      indirectSend, StopAuth, receiveBlockedOn, sendBlockedOn, epRecvBlocked, awaitingReply, callBlocked,
+      allowedCallBlocked, blockedOn] at *
+  all_goals first
+    | omega
+    | (simp_all; done)
+    | (simp_all; omega)
+    | (split_ifs at * <;> first | omega | (simp_all; done) | (simp_all; omega))
+
+theorem aag0_inert_closure {ko ko' : Option KernelObject}
+    (h : IntegrityObj (IntegrityAtomic aag0 False {0} 1) ko ko') (hi : Inert ko) : Frozen ko ko' ∧ Inert ko' := by
+  have keep : ∀ a b : Option KernelObject, Inert a → Frozen a b → Inert b := by
+    intro a b ha hf
+    unfold Frozen at hf
+    split at hf
+    · obtain ⟨t', rfl, a1, a2, a3, a4, -⟩ := hf
+      simp only [Inert] at ha ⊢
+      exact ⟨a1.trans ha.1, a2.trans ha.2.1, a3.trans ha.2.2.1, a4.trans ha.2.2.2⟩
+    · rw [hf]; exact ha
+  have trans : ∀ a b c : Option KernelObject, Frozen a b → Frozen b c → Frozen a c := by
+    intro a b c h1 h2
+    unfold Frozen at h1 ⊢
+    split at h1
+    · obtain ⟨t', rfl, a1, a2, a3, a4, a5, a6⟩ := h1
+      obtain ⟨t'', e, b1, b2, b3, b4, b5, b6⟩ := h2
+      exact ⟨t'', e, b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5, b6.trans a6⟩
+    · rename_i hn
+      subst h1
+      unfold Frozen at h2
+      split at h2
+      · exact absurd rfl (hn _)
+      · exact h2
+  induction h with
+  | refl =>
+    refine ⟨?_, hi⟩
+    unfold Frozen
+    split
+    · exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · rfl
+  | tail _ step ih =>
+    have f := aag0_inert step ih.2
+    exact ⟨trans _ _ _ ih.1 f, keep _ _ ih.2 f⟩
 
 /-- The relation is not empty: the unchanged state is related to itself. -/
 theorem σ1_integrity : Integrity aag0 σ1 σ1 := Integrity.refl _ _

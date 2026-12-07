@@ -2647,6 +2647,13 @@ import Fl4ProofsA64.P4.AcFinInvCancel
 import Fl4ProofsA64.P4.AcFinInvArms
 import Fl4ProofsA64.P4.AcFinInvSched
 import Fl4ProofsA64.P4.AcFinSched
+import Fl4ProofsA64.P4.AcFinIpc
+import Fl4ProofsA64.P4.AcFinSc
+import Fl4ProofsA64.P4.AcFinBlk
+import Fl4ProofsA64.P4.AcFinBlkCancel
+import Fl4ProofsA64.P4.AcFinBlkArms
+import Fl4ProofsA64.P4.AcFinBlkFin
+import Fl4ProofsA64.P4.AcFinArmsK
 import Fl4ProofsA64.P4.AcTcbBase
 import Fl4ProofsA64.P4.AcTcbNtfn
 import Fl4ProofsA64.P4.AcTcbSched
@@ -2675,3 +2682,4 @@ import Fl4ProofsA64.P3.ExtPresRecA
 import Fl4ProofsA64.P3.ExtPresTopA
 import Fl4ProofsA64.P3.ExtPresWitA
 import Fl4ProofsA64.P4.AcVfhBridgeA
+import Fl4ProofsA64.P4.AcTcbInstQ

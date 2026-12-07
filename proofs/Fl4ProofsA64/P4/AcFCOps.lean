@@ -60,6 +60,10 @@ theorem PasRefined.of_frameC {σ σ' : State Z} (hp : PasRefined aag σ) (h : Fr
     fun hh ⟨a, b, e⟩ => hh a b e
   refine
   { wf := hp.wf
+    replyCapLabel := fun sl r rr hs => hp.replyCapLabel sl r rr (by simpa [cs] using hs)
+    recvReplyLabel := fun t x ep r pl hk hst => by
+      have h0 : tcbOf σ t = some x := by rw [← tc]; simp [tcbOf, hk]
+      exact hp.recvReplyLabel t x ep r pl (kheap_of_tcbOf h0) hst
     irqMap := fun i => by rw [h.irqNode]; exact hp.irqMap i
     domMap := fun p t hk => hp.domMap p t (h.back hk (by rintro ⟨a, b, e⟩; cases e))
     objs := fun x a y hs => hp.objs x a y ?_
@@ -93,9 +97,13 @@ theorem PasRefined.of_frameC {σ σ' : State Z} (hp : PasRefined aag σ) (h : Fr
   | ntfnSc _ _ h1 =>
     obtain ⟨x, hv, ht⟩ := h1
     exact .ntfnSc _ _ ⟨x, h.back hv (by rintro ⟨a, b, e⟩; cases e), ht⟩
-  | replyCapTcb _ _ _ h1 =>
-    obtain ⟨r', hc, rep, hr, ht⟩ := h1
-    exact .replyCapTcb _ _ _ ⟨r', cs ▸ hc, rep, h.back hr (by rintro ⟨a, b, e⟩; cases e), ht⟩
+  | replyCapTcb _ _ _ _ h1 =>
+    obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
+    exact .replyCapTcb _ _ _ _ ⟨r', cs ▸ hc, ha, rep, h.back hr (by rintro ⟨a, b, e⟩; cases e), ht⟩
+  | scReply _ _ h1 =>
+    obtain ⟨s, n, hv, hr⟩ := h1
+    obtain ⟨s0, h0, hc⟩ := h.sc hv
+    exact .scReply _ _ ⟨s0, n, h0, by rw [← hc.2.2.2.2.2.2.1]; exact hr⟩
 
 /-! ### `FCOp` -/
 

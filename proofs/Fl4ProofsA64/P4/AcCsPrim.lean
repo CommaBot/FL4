@@ -95,13 +95,16 @@ theorem stateObjsToPolicy_cdtChange {σ σ' : State Z} (hk : σ'.kheap = σ.khea
   | scTcb _ _ h1 => exact Or.inl (.scTcb _ _ (hk ▸ h1))
   | tcbSc _ _ h1 => exact Or.inl (.tcbSc _ _ (tcbo ▸ h1))
   | ntfnSc _ _ h1 => exact Or.inl (.ntfnSc _ _ (hk ▸ h1))
-  | replyCapTcb _ _ _ h1 => exact Or.inl (.replyCapTcb _ _ _ (by simpa [cs, hk] using h1))
+  | replyCapTcb _ _ _ _ h1 => exact Or.inl (.replyCapTcb _ _ _ _ (by simpa [cs, hk] using h1))
+  | scReply _ _ h1 => exact Or.inl (.scReply _ _ (hk ▸ h1))
 
 /-- A state with the same heap, IRQ nodes and ASID table, whose CDT links are all `CdtEdgeOk`, keeps `PasRefined`. -/
 theorem PasRefined.of_sameHeap {σ σ' : State Z} (hp : PasRefined aag σ) (hk : σ'.kheap = σ.kheap)
     (hi : σ'.interruptIrqNode = σ.interruptIrqNode) (ha : σ'.archState.armAsidTable = σ.archState.armAsidTable)
     (hcd : ∀ s s', σ'.cdt s' = some s → CdtEdgeOk aag s s') : PasRefined aag σ' where
   wf := hp.wf
+  replyCapLabel := fun sl r rr h => hp.replyCapLabel sl r rr (by simpa [capsOfState, hk] using h)
+  recvReplyLabel := fun t x ep r pl h => hp.recvReplyLabel t x ep r pl (hk ▸ h)
   irqMap := fun i => by rw [hi]; exact hp.irqMap i
   domMap := fun p t h => hp.domMap p t (hk ▸ h)
   objs := fun x a y h => by

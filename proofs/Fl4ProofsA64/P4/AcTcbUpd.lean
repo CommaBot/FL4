@@ -21,7 +21,9 @@ theorem PasRefined.of_tcbUpdate {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp
     (hcaps : capOf (.tcb t') = capOf (.tcb t)) (hbound : t'.tcbBoundNotification = t.tcbBoundNotification)
     (hvcpu : t'.tcbArch.tcbVcpu = t.tcbArch.tcbVcpu) (hrun : t'.tcbExt.tcbRunVcpu = t.tcbExt.tcbRunVcpu)
     (hsc : t'.tcbSchedContext = t.tcbSchedContext) (hdom : t'.tcbDomain = t.tcbDomain)
-    (hst : ∀ x ∈ tcbStToAuth t'.tcbState, x ∈ tcbStToAuth t.tcbState) : PasRefined aag σ' := by
+    (hst : ∀ x ∈ tcbStToAuth t'.tcbState, x ∈ tcbStToAuth t.tcbState)
+    (hrr : ∀ ep r pl, t'.tcbState = .blockedOnReceive ep (some r) pl → t.tcbState = .blockedOnReceive ep (some r) pl := by
+      intro _ _ _ h; first | exact h | (simp at h) | simp_all) : PasRefined aag σ' := by
   have cs : ∀ ptr, capsOfState σ' ptr = capsOfState σ ptr := by
     intro ptr
     unfold capsOfState
@@ -40,6 +42,15 @@ theorem PasRefined.of_tcbUpdate {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp
     · rw [hk, Function.update_of_ne hx] at hv; exact hv
   refine
   { wf := hp.wf
+    replyCapLabel := fun sl r rr hs => hp.replyCapLabel sl r rr (by simpa [cs] using hs)
+    recvReplyLabel := fun q x ep r pl hq hst => by
+      by_cases hx : q = p
+      · subst hx
+        rw [hk, Function.update_self] at hq
+        cases hq
+        exact hp.recvReplyLabel q t ep r pl hold (hrr ep r pl hst)
+      · rw [hk, Function.update_of_ne hx] at hq
+        exact hp.recvReplyLabel q x ep r pl hq hst
     irqMap := fun i => by rw [hirq]; exact hp.irqMap i
     domMap := fun q tq hq => ?_
     objs := fun x a y hs => hp.objs x a y ?_
@@ -113,9 +124,12 @@ theorem PasRefined.of_tcbUpdate {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp
     | .ntfnSc n sc h1 =>
       obtain ⟨x, hv, ht⟩ := h1
       exact .ntfnSc n sc ⟨x, nt n (by rw [hv]; simp) _ hv (by simp), ht⟩
-    | .replyCapTcb ptr r q h1 =>
-      obtain ⟨r', hc, rep, hr, ht⟩ := h1
-      exact .replyCapTcb ptr r q ⟨r', by rwa [cs] at hc, rep, nt r (by rw [hr]; simp) _ hr (by simp), ht⟩
+    | .replyCapTcb ptr r q a h1 =>
+      obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
+      exact .replyCapTcb ptr r q a ⟨r', by rwa [cs] at hc, ha, rep, nt r (by rw [hr]; simp) _ hr (by simp), ht⟩
+    | .scReply sc r h1 =>
+      obtain ⟨s, n, hv, hr⟩ := h1
+      exact .scReply sc r ⟨s, n, nt sc (by rw [hv]; simp) _ hv (by simp), hr⟩
 
 end
 

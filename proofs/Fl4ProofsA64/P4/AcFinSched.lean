@@ -22,14 +22,14 @@ instance (o : Option ObjRef) : IsFC (ifSporadicCurScAssertRefillUnblockCheck o :
 theorem schedLeaf_of_fc (hm : aag.mayEditReadyQueues) (m : SMonad Z Unit) [h : IsFC m] : SchedLeaf aag m := by
   intro σ hp x hx
   have f := h.fc σ x hx
-  refine ⟨Integrity.of_frameC f hm, PasRefined.of_frameC hp f, ?_, fun p n => ⟨fun hk => ?_, fun hk => ?_⟩⟩
+  refine ⟨Integrity.of_frameC f hm, PasRefined.of_frameC hp f, ?_, fun p ko hn => ⟨fun hk => ?_, fun hk => ?_⟩⟩
   · funext q
     unfold tcbStates tcbOf
     rcases f.kheap q with e | ⟨sc, k, sc', a, b, -⟩
     · rw [e]
     · rw [a, b]
-  · exact f.back hk (by rintro ⟨_, _, h⟩; cases h)
-  · exact f.fwd hk (by rintro ⟨_, _, h⟩; cases h)
+  · exact f.back hk (by rintro ⟨sc, n, h⟩; exact hn sc n h)
+  · exact f.fwd hk (by rintro ⟨sc, n, h⟩; exact hn sc n h)
 
 theorem finSched_of_mayEdit (hm : aag.mayEditReadyQueues) : FinSched Z aag where
   switch t := schedLeaf_of_fc hm _

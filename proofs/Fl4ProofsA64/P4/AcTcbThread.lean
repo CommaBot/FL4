@@ -95,7 +95,7 @@ theorem fl4InstallTcbCap_fpe (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK) {
 
 theorem KP.threadSet_ipc (ptr : VSpaceRef) (t : ObjRef) :
     KP (Fl4SpecA64.threadSet (fun x => { x with tcbIpcBuffer := ptr }) t : SMonad Unit Unit) := fun σ hk y hy => by
-  obtain ⟨x, hold, rfl⟩ := threadSet_mem hy
+  obtain ⟨x, hold, rfl⟩ := threadSet_memF hy
   exact hk.setTcb hold rfl (Or.inl rfl) (Or.inl rfl)
 
 /-- The `fl4CheckTcbCapAt` chain of an install, from a state with `FinPost` data. -/
