@@ -23,30 +23,6 @@ noncomputable section
 
 variable {L : Type} {aag : PASA L}
 
-/-- The vTimer-mask block of a guest exit keeps what the budget check reads. -/
-theorem vppiBlk_EKm (ct : ObjRef) (e : RunExit) : EKm ct (NonDet.when (e.stop = .vppi) (do
-    let vcOpt ← getRunVcpu ct
-    match vcOpt with
-    | some vc => NonDet.when (e.w1 = 27) do
-        let v ← getVcpu vc
-        let mk := Function.update v.vcpuVppiMasked .vppiEventIRQ_VTimer true
-        setVcpu vc { v with vcpuVppiMasked := mk }
-    | none => pure ()
-    doMachineOp (maskInterrupt true (ucast irqLen e.w1))) : SMonad Unit Unit) := by
-  refine EKm.when ?_
-  unfold getRunVcpu threadGet
-  refine EKm.bind (EKm.bind (EKm.getsTheTcb _) fun _ => EKm.pure _) fun vo => ?_
-  rcases vo with _ | vc
-  · exact (EKm.bind (EKm.pure ()) fun _ => EKm.doMachineOp (maskInterrupt true (ucast irqLen e.w1)) :
-      EKm ct ((Pure.pure () : SMonad Unit Unit) >>= fun _ => doMachineOp (maskInterrupt true (ucast irqLen e.w1))))
-  · exact (EKm.bind (EKm.when (EKm.bind (EKm.getVcpu _) fun v => EKm.setVcpu _ _)) fun _ =>
-      EKm.doMachineOp (maskInterrupt true (ucast irqLen e.w1)) :
-      EKm ct ((NonDet.when (e.w1 = 27) (do
-        let v ← getVcpu vc
-        let mk := Function.update v.vcpuVppiMasked .vppiEventIRQ_VTimer true
-        setVcpu vc { v with vcpuVppiMasked := mk }) : SMonad Unit Unit) >>= fun _ =>
-        doMachineOp (maskInterrupt true (ucast irqLen e.w1))))
-
 theorem VKs.exit2 (e : RunExit) {σ : State Unit} (hB0 : BudP aag σ)
     (hcb : ∀ s5 : State Unit, BudP aag s5 → PasRefined aag s5 → ∀ x ∈ ((checkBudget : SMonad Unit Bool) s5).1,
       Integrity aag s5 x.2 ∧ PasRefined aag x.2)
@@ -67,9 +43,8 @@ theorem VKs.exit2 (e : RunExit) {σ : State Unit} (hB0 : BudP aag σ)
   have E1 : EK ct σ s2 := EKm.ck (fun σ' x hx => updateTimeStamp_ck σ' x hx) σ _ h1
   have hkt : s2.kheap ct = some (.tcb tc) := by rw [hk1, hct', hc1]; exact hk
   obtain ⟨⟨u3, s3⟩, h3, g3⟩ := bind_mem g2
-  have E3 : EK ct s2 s3 := vppiBlk_EKm ct e s2 _ h3
   have W : Integrity aag s2 s3 ∧ PasRefined aag s3 ∧ FinK s3 ∧ (∃ tc', s3.kheap ct = some (.tcb tc') ∧
-      tc'.tcbState = tc.tcbState) ∧ s3.curThread = s2.curThread := by
+      tc'.tcbState = tc.tcbState) ∧ s3.curThread = s2.curThread ∧ EK ct s2 s3 := by
     unfold NonDet.when at h3
     by_cases hv : e.stop = RunStop.vppi
     · rw [if_pos hv] at h3
@@ -86,13 +61,14 @@ theorem VKs.exit2 (e : RunExit) {σ : State Unit} (hB0 : BudP aag σ)
         obtain ⟨I, P, K⟩ := VK.mask true _ s2 P1 K1 _ g
         obtain ⟨o, -⟩ := (FKV.doMachineOp (maskInterrupt true (ucast irqLen e.w1))) s2 _ g
         obtain ⟨tc3, hk3, es3, -⟩ := o.tcb ct tc hkt
-        exact ⟨I, P, K, ⟨tc3, hk3, es3⟩, ((CK.doMachineOp (maskInterrupt true (ucast irqLen e.w1))) s2 _ g).1⟩
+        have ck := (CK.doMachineOp (maskInterrupt true (ucast irqLen e.w1))) s2 _ g
+        exact ⟨I, P, K, ⟨tc3, hk3, es3⟩, ck.1, EK.of_ck ck.1 ck.2⟩
       | some vc =>
         rw [hr] at g
         have hvc : aag.objAbs vc = aag.subject := P1.run_vcpu_owned hctσ hkt hr
         obtain ⟨⟨u4, s4⟩, h4, g4⟩ := bind_mem g
         have U : Integrity aag s2 s4 ∧ PasRefined aag s4 ∧ FinK s4 ∧ (∃ tc', s4.kheap ct = some (.tcb tc') ∧
-            tc'.tcbState = tc.tcbState) ∧ s4.curThread = s2.curThread := by
+            tc'.tcbState = tc.tcbState) ∧ s4.curThread = s2.curThread ∧ EK ct s2 s4 := by
           by_cases hw : e.w1 = 27
           · rw [if_pos hw] at h4
             obtain ⟨I, P⟩ := OK.vppiMask hvc true s2 P1 _ h4
@@ -101,22 +77,27 @@ theorem VKs.exit2 (e : RunExit) {σ : State Unit} (hB0 : BudP aag σ)
               FKV.vcpuUpdate _ _
             obtain ⟨o, c⟩ := fk s2 _ h4
             obtain ⟨tc3, hk3, es3, -⟩ := o.tcb ct tc hkt
-            exact ⟨I, P, K1.keep o c, ⟨tc3, hk3, es3⟩, vcpuUpdate_curThread h4⟩
+            have EKvu : EK ct s2 s4 := (show EKm ct (Fl4SpecA64.vcpuUpdate vc (fun v => { v with vcpuVppiMasked :=
+                (Function.update v.vcpuVppiMasked .vppiEventIRQ_VTimer true) }) : SMonad Unit Unit) by
+              unfold Fl4SpecA64.vcpuUpdate
+              exact EKm.bind (EKm.getVcpu _) fun _ => EKm.setVcpu _ _) s2 _ h4
+            exact ⟨I, P, K1.keep o c, ⟨tc3, hk3, es3⟩, vcpuUpdate_curThread h4, EKvu⟩
           · rw [if_neg hw] at h4
             have e4 : (u4, s4) = ((), s2) := pure_mem h4
             obtain ⟨-, rfl⟩ := Prod.mk.inj e4
-            exact ⟨Integrity.refl _ _, P1, K1, ⟨tc, hkt, rfl⟩, rfl⟩
-        obtain ⟨IU, PU, KU, ⟨tcU, hkU, esU⟩, cU⟩ := U
+            exact ⟨Integrity.refl _ _, P1, K1, ⟨tc, hkt, rfl⟩, rfl, EK.refl _ _⟩
+        obtain ⟨IU, PU, KU, ⟨tcU, hkU, esU⟩, cU, EU⟩ := U
         obtain ⟨I, P, K⟩ := VK.mask true _ s4 PU KU _ g4
         obtain ⟨o, -⟩ := (FKV.doMachineOp (maskInterrupt true (ucast irqLen e.w1))) s4 _ g4
         obtain ⟨tc3, hk3, es3, -⟩ := o.tcb ct tcU hkU
-        exact ⟨Integrity.trans IU I, P, K, ⟨tc3, hk3, by rw [es3, esU]⟩,
-          (((CK.doMachineOp (maskInterrupt true (ucast irqLen e.w1))) s4 _ g4).1).trans cU⟩
+        have ck4 := (CK.doMachineOp (maskInterrupt true (ucast irqLen e.w1))) s4 _ g4
+        exact ⟨Integrity.trans IU I, P, K, ⟨tc3, hk3, by rw [es3, esU]⟩, ck4.1.trans cU,
+          EU.trans (EK.of_ck ck4.1 ck4.2)⟩
     · rw [if_neg hv] at h3
       have e3 : (u3, s3) = ((), s2) := pure_mem h3
       obtain ⟨-, rfl⟩ := Prod.mk.inj e3
-      exact ⟨Integrity.refl _ _, P1, K1, ⟨tc, hkt, rfl⟩, rfl⟩
-  obtain ⟨I3, P3, K3, ⟨tc3, hk3, es3⟩, c3⟩ := W
+      exact ⟨Integrity.refl _ _, P1, K1, ⟨tc, hkt, rfl⟩, rfl, EK.refl _ _⟩
+  obtain ⟨I3, P3, K3, ⟨tc3, hk3, es3⟩, c3, E3⟩ := W
   obtain ⟨⟨u5, s5⟩, h5, g5⟩ := bind_mem g3
   obtain ⟨I5, P5, K5⟩ := VKs.completeRun hctσ hk3 (by rw [es3]; exact hf) e.stop e.w1 e.w2 e.w3 P3 K3 _ h5
   have E5 : EK ct s3 s5 := EKm.fl4CompleteRun (ct := ct) e.stop e.w1 e.w2 e.w3 s3 _ h5
