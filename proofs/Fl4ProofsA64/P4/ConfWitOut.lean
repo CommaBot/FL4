@@ -391,8 +391,11 @@ theorem WitSt.of_waitReply {σ : State Unit} (S : WitSt σ) {p e r : ObjRef} {x 
   have hp0 := (S.tcb _ _ hx).1
   have hrp : r ≠ p := fun c => by rw [c, hx] at hy; cases hy
   have S1 := S.of_blockStep (t := p) (x := x) (ts := .blockedOnReceive e (some r) { receiverCanGrant := false }) hp0
-    (witTcb_state (S.tcb _ _ hx).2 (stAuth_recv (S.ep e q hq) _ _) (fun ep r' pl h => by
-      simp only [ThreadState.blockedOnReceive.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact hr0))
+    (witTcb_state (S.tcb _ _ hx).2 (stAuth_recv he _ _) (fun ep r' pl h => by
+      simp only [ThreadState.blockedOnReceive.injEq] at h
+      obtain ⟨-, h2, -⟩ := h
+      have h3 := Option.some.inj h2
+      subst h3; exact hr0))
   have S2 := S1.upd r (ko := .reply { replyAt σ r with replyTcb := some p })
     (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, hr0, by rw [ey]; exact hsc, fun t h => by
       simp only [Option.some.injEq] at h; subst h; exact hp0⟩))))
