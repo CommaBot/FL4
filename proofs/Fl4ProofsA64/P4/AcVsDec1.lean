@@ -57,6 +57,39 @@ theorem whenE_ok {ε β : Type} {σ : State Z} {c : Prop} [Decidable c] {e : ε}
   subst e1
   exact ⟨hn, h2⟩
 
+theorem fail_no {α : Type} {σ : State Z} {a : α} {s' : State Z} (h : (a, s') ∈ ((NonDet.fail : SMonad Z α) σ).1) :
+    False := by
+  simp [NonDet.fail] at h
+
+theorem decodeFrInvFlush_shape {label : Data} {args : List Data} {cte : CslotPtr} {cap : ArchCap}
+    {ex : List (Cap × CslotPtr)} {σ : State Z} {inv : ArchInvocation} {s' : State Z}
+    (h : (Except.ok inv, s') ∈ ((decodeFrInvFlush label args cte cap ex : SEMonad Z ArchInvocation) σ).1) :
+    ∃ t s e ps sp a, inv = .invokePage (.pageFlush t s e ps sp a) := by
+  unfold decodeFrInvFlush at h
+  cases cap with
+  | frameCap p R sz d m =>
+    dsimp only at h
+    by_cases hl : args.length > 1
+    · rw [if_pos hl] at h
+      obtain ⟨a1, s1, -, h2⟩ := bindE_ok h
+      rcases a1 with ⟨asid, vaddr⟩
+      obtain ⟨a2, s2, -, h3⟩ := bindE_ok h2
+      obtain ⟨-, h4⟩ := whenE_ok h3
+      obtain ⟨a3, s3, -, h5⟩ := bindE_ok h4
+      obtain ⟨-, h6⟩ := whenE_ok h5
+      obtain ⟨a4, s4, -, h7⟩ := bindE_ok h6
+      obtain ⟨-, h8⟩ := whenE_ok h7
+      obtain ⟨e, -⟩ := returnOk_ok h8
+      exact ⟨_, _, _, _, _, _, e⟩
+    · rw [if_neg hl] at h
+      exact absurd (Prod.mk.inj (throwE_mem h)).1 (by intro x; cases x)
+  | _ => exact (fail_no (liftE_ok h)).elim
+
+/-- The shape of an ok outcome of the frame decoder. -/
+def FrameShape (cap : ArchCap) (cte : CslotPtr) (inv : ArchInvocation) : Prop :=
+  inv = .invokePage (.pageUnmap cap cte) ∨ (∃ ptr, inv = .invokePage (.pageGetAddr ptr)) ∨
+    (∃ t s e ps sp a, inv = .invokePage (.pageFlush t s e ps sp a)) ∨ ∃ c ent, inv = .invokePage (.pageMap c cte ent)
+
 end
 
 end Fl4ProofsA64.P4
