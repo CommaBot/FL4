@@ -11,7 +11,7 @@ It closes four of the declared limits of #163 and adds the witnesses that go wit
 | Interrupt entry while the current thread may run a guest (A3) | `P4/AcIrqVmBridge` (124) | `kernelEntryIrqVm_integrityA` over P3's `kernelEntryIrq_recVmGA` |
 | Interrupt witness at the `wit_top_irqVm` world (E1) | `P4/AcWitIrqVm` (63) | `wit_irqVm_integrityA` |
 | Endpoint fault handler at spec level (A4b) | `P4/AcWitIpcFault` (242) | `wit_handleFault_ep` |
-| `BudgetSuff` removed from both interrupt tops (A1, S2f) | pending (`par/p5-budgetsuff`) | see "Premises" |
+| `BudgetSuff` removed from both interrupt tops (A1, S2f) | `par/p5-budgetsuff@ea84a8dbb`: `AcIrqSgOp`, `AcIrqSgPrim`, `AcIrqSgTmo`, `AcIrqBudSg` (new), `AcIrqTop`, `AcIrqVm`, `AcIrqBridge`, `AcWitness` (edited) | `BudgetSuff` and `fl4CheckBudget_suff_iv` are deleted; the interrupt tops gain `hown` (the subject owns the current thread, for the budget step's `BudP`) |
 
 Root import lists carry one line per new module.
 
@@ -58,7 +58,7 @@ New binders, relative to #163's tables.
 | Theorem | [S] | [P] | [J] (P3 / fault-entry shaped) |
 |---|---|---|---|
 | `kernelEntryUnknown_integrityA` | `kRuns` scope: trap branch (`number = X8`), or out-of-range and not a debug / `SetTLSBase` / `VMEnter` number; `buf = 0` for a trapped thread (the l4h trap extension copies `TRAP_EXTRA` registers into the IPC buffer, which the spec does not model: `EpFaultMoreA.TrapOffA`); the policy flags | `hMax`, `hV` (`numListRegs ≤ 64`), config constants of `ordinaryUnknownRoute_eqA`, `FaultEnvA`/`ArchSwFA`/`FinPlatA` | `deliver` (the handler cap's scope after the gate, as `hcase` of the user-exception entry), `SysChargeA`, `hFin` |
-| `kernelEntryIrqVm_integrityA` | `hS` (`BudgetSuff`, **removed once A1 lands**), `numNodes = 1` | `hl` (`numListRegs ≤ 64`), `IrqEnvA`, `hmbA`, `hag`, `hmax`, `htu`, `v2` | `hCharge`, `hct`, `hsch`, `line`, `orc`, `hres`, `hGap` (P3's `kernelEntryIrq_recVmGA`) |
+| `kernelEntryIrqVm_integrityA` | `numNodes = 1`; `hown` (the current thread is the subject's, for the budget step's `BudP`) | `hl` (`numListRegs ≤ 64`), `IrqEnvA`, `hmbA`, `hag`, `hmax`, `htu`, `v2` | `hCharge`, `hct`, `hsch`, `line`, `orc`, `hres`, `hGap` (P3's `kernelEntryIrq_recVmGA`) |
 
 ## Binder and vacuity table
 
@@ -67,7 +67,7 @@ New binders, relative to #163's tables.
 | Theorem | Binders added over its sibling | Witness | Closed? | What the witness exercises | What it does not |
 |---|---|---|---|---|---|
 | `kernelEntryUnknown_integrityA` | `fnum`, `run : kRuns …`, `deliver`, `SysChargeA` (sibling `kernelEntryUserException_integrityA`) | `wit_unknown_integrityA` at `w1`, number `-21` | yes | `unknown_syscall_fault` with the bit-cast number, root thread not trapping, `Null` handler (the thread becomes `inactive`); the `FAULT_IP` write is the identity at `w1` | trapped-thread branch (`X8`); endpoint handler delivery; `buf ≠ 0` |
-| `kernelEntryIrqVm_integrityA` | none added; `sact` removed, `hEnt : ChargeEntryVmA` (sibling `kernelEntryIrq_integrityA`) | `wit_irqVm_integrityA` (E1) at `wit_top_irqVm`'s state | yes | the premises hold at the root-thread state; the oracle line is the reserved one | the guest-resume branch of `finish` (no witness has a current thread in `runningVM` at the Rust level) |
+| `kernelEntryIrqVm_integrityA` | none added; `sact` removed, `hEnt : ChargeEntryVmA`; no `BudgetSuff` binder, `hown` as in the sibling (sibling `kernelEntryIrq_integrityA`) | `wit_irqVm_integrityA` (E1) at `wit_top_irqVm`'s state | yes | the premises hold at the root-thread state; the oracle line is the reserved one | the guest-resume branch of `finish` (no witness has a current thread in `runningVM` at the Rust level) |
 | handler delivery (`handleFault_cur`) | — | `wit_handleFault_ep` (A4b) | spec level | the premises of `handleFault_cur` with an endpoint handler on `σ_ipc`'s `call` variant | a Rust-level delivery run; non-emptiness of the outcome set |
 
 ## Declared limits
@@ -82,6 +82,6 @@ New binders, relative to #163's tables.
 
 - A2 (`par/p5-unknown@c5040872d`): A64 root 9,831 jobs, 0 error, 0 `sorry`.
 - A3 (`par/p5-irqvm@a0073b6af`): A64 root 9,833 jobs, 0 error, 0 `sorry`.
-- Combined branch: A64 incremental root after each merge (numbers below, filled in at the final head).
+- Combined branch, after each merge (A64 root, incremental, 0 error, 0 `sorry` in the build log): A2 + A4b + A3 `796a10f86`: 9,835 jobs; + E1's witness `9bf42d7fb`: 9,837 jobs; + A1 `92075f10c`: **9,845 jobs**. `git grep BudgetSuff -- proofs` has no hit at the head.
 - Independent review: pending (together with the Phase-2a merge).
 
