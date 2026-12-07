@@ -2894,3 +2894,5 @@ import Fl4ProofsA64.P4.ConfSc
 import Fl4ProofsA64.P4.ConfLkpBase
 import Fl4ProofsA64.P4.ConfResolve
 import Fl4ProofsA64.P4.ConfLookup
+import Fl4ProofsA64.P4.ConfIpcBufRead
+import Fl4ProofsA64.P4.ConfRecvSlots
