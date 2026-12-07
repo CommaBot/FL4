@@ -382,7 +382,7 @@ theorem atomic_tcbRun {aag : PASA L} {activate : Prop} {subjects : Set L} {l : L
   intro t' h' hr
   cases h <;> first
     | (rename_i hs; exact absurd hs hl)
-    | (exfalso; simp at h')
+    | (exfalso; simp at h'; done)
     | (simp only [Option.some.injEq, KernelObject.tcb.injEq] at h'; subst h'
        first
          | exact ⟨_, rfl, by simpa using hr⟩
@@ -415,13 +415,12 @@ theorem mem_hBackV (hobj : ∀ x, IntegrityObj (IntegrityAtomic aag activate sub
   | some ko =>
     cases ko <;> simp [hk] at ha
     rename_i t'
-    subst ha
     have hc : TcbRun (σ.kheap p') (σ'.kheap p') := by
       have := hobj p'
       induction this with
       | refl => exact TcbRun.refl _
       | tail _ step ih => exact ih.trans (atomic_tcbRun step hl)
-    obtain ⟨t, ht, hr⟩ := hc t' hk rfl
+    obtain ⟨t, ht, hr⟩ := hc t' hk ha
     exact ⟨t.tcbState, by simp [ht], hr⟩
 
 theorem mem_hFwd (hobj : ∀ x, IntegrityObj (IntegrityAtomic aag activate subjects (aag.objAbs x)) (σ.kheap x)
