@@ -2641,6 +2641,7 @@ import Fl4ProofsA64.P4.AcIpcSendTop
 import Fl4ProofsA64.P4.AcIpcSignal
 import Fl4ProofsA64.P4.AcIpcRecv
 import Fl4ProofsA64.P4.AcIpcReply
+import Fl4ProofsA64.P4.AcIpcFault
 import Fl4ProofsA64.P4.AcIpcMsg
 import Fl4ProofsA64.P4.AcIpcBuf
 import Fl4ProofsA64.P4.AcInvBufA

@@ -353,76 +353,63 @@ theorem SendHyp.transport {call cg cgr donate : Bool} {thread ep dest : ObjRef} 
     exact ⟨hne0, ro0, keep r0 _ (fun _ _ e => by cases e) (fun _ e => by cases e) h0d hr0, h0⟩
   bound a b c := H.bound a (htd.symm.trans b) c
 
-/-- **`fl4SendIpc` to a waiting receiver, without grant.** -/
-theorem fl4SendIpc_recv_noGrant (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) {block call cgr donate : Bool}
-    {badge : Badge} {thread ep dest : ObjRef} {q : List ObjRef} {reply : Option ObjRef} {tc td : Tcb} {pl}
-    (hep : σ.kheap ep = some (.endpoint (.recvEP (dest :: q))))
-    (hd : σ.kheap dest = some (.tcb td)) (hst : td.tcbState = .blockedOnReceive ep reply pl)
-    (H : SendHyp aag call false cgr donate thread ep dest reply tc td σ)
+/-- The buffer a transfer into `dest` may write. -/
+def recvB (aag : PASA L) (dest : ObjRef) (σ : State Z) : Set ObjRef :=
+  {a | a ∈ authIpcBuffers σ dest ∧ (aag.objAbs dest, .write, aag.objAbs a) ∈ aag.policy}
+
+/-- The message transfer of a send without grant, with FL4's fault message or l4v's. -/
+theorem ipcXfer_noGrant {s1 : State Z} {thread dest : ObjRef} {ep : Option ObjRef} {badge : Badge} {td : Tcb}
+    (hd : σ.kheap dest = some (.tcb td)) (hd1 : s1.kheap dest = some (.tcb td)) (hp1 : PasRefined aag s1)
     (hal : td.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0)
     (hnw : ∀ p R sz dev md, td.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) →
       p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
-    {x : Unit × State Z}
-    (h : x ∈ ((fl4SendIpc block call badge false cgr donate thread ep : SMonad Z Unit) σ).1) :
+    (F : ObjRef → ObjRef → Option ObjRef → SMonad Z Unit)
+    (hF : ∀ (B : Set ObjRef) (s : State Z) (buf : Option ObjRef) (y : Unit × State Z),
+      (∀ b, buf = some b → b.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧ ptrRange b msgAlignBits ⊆ B) →
+      y ∈ (F thread dest buf s).1 → ∃ s', FrameC s s' ∧ XferA dest B s' y.2)
+    {y : Unit × State Z}
+    (h : y ∈ ((lookupIpcBuffer true dest >>= fun recvBuffer => threadGet Tcb.tcbFault thread >>= fun fault =>
+      match fault with
+      | none => lookupIpcBuffer false thread >>= fun sendBuffer =>
+          doNormalTransfer thread sendBuffer ep badge false dest recvBuffer
+      | some _ => F thread dest recvBuffer : SMonad Z Unit) s1).1) :
+    ∃ σ1, FrameC s1 σ1 ∧ XferA dest (recvB aag dest σ) σ1 y.2 := by
+  obtain ⟨⟨rbuf, a1⟩, b1, c1⟩ := bind_mem h
+  obtain ⟨ea, hbuf⟩ := lookupIpcBuffer_recv hp1 b1 hd1 hal hnw
+  simp only at ea hbuf
+  rw [ea] at c1
+  have hauth : authIpcBuffers s1 dest = authIpcBuffers σ dest := by
+    unfold authIpcBuffers tcbOf
+    rw [hd1, hd]
+  have hB : ∀ b, rbuf = some b → b.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧ ptrRange b msgAlignBits ⊆ recvB aag dest σ := by
+    intro b hb
+    obtain ⟨w, sub, wr⟩ := hbuf b hb
+    exact ⟨w, fun a ha => ⟨hauth ▸ sub ha, wr a ha⟩⟩
+  obtain ⟨⟨fault, a2⟩, b2, c2⟩ := bind_mem c1
+  have ea2 : a2 = s1 := (inferInstance : IsRO (threadGet (Z := Z) Tcb.tcbFault thread)).ro s1 _ b2
+  rw [ea2] at c2
+  cases fault with
+  | none =>
+    obtain ⟨⟨sbuf, a3⟩, b3, c3⟩ := bind_mem c2
+    have ea3 : a3 = s1 := (lookupIpcBuffer_ro (Z := Z) false thread).ro s1 _ b3
+    rw [ea3] at c3
+    exact ⟨s1, FrameC.refl _, doNormalTransfer_noGrant hB c3⟩
+  | some f => exact hF _ _ _ _ hB c2
+
+/-- The send arm from the transfer on: any transfer that writes only the receiver's registers and buffer (after a
+charge frame). -/
+theorem sendArm (hm : aag.mayEditReadyQueues) {call cgr donate : Bool} {thread ep dest : ObjRef}
+    {reply : Option ObjRef} {tc td : Tcb} {pl} {s1 sT : State Z}
+    (hd : σ.kheap dest = some (.tcb td)) (hst : td.tcbState = .blockedOnReceive ep reply pl)
+    (H : SendHyp aag call false cgr donate thread ep dest reply tc td σ)
+    (k1 : SendK aag σ dest (recvB aag dest σ) s1)
+    (keep1 : ∀ q ko, (∀ e, ko ≠ .endpoint e) → σ.kheap q = some ko → s1.kheap q = some ko)
+    (xf : ∃ σ1, FrameC s1 σ1 ∧ XferA dest (recvB aag dest σ) σ1 sT)
+    {x : Unit × State Z} (h8 : x ∈ ((sendTail call false cgr donate thread dest reply : SMonad Z Unit) sT).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
-  let B : Set ObjRef := {a | a ∈ authIpcBuffers σ dest ∧ (aag.objAbs dest, .write, aag.objAbs a) ∈ aag.policy}
-  have k0 : SendK aag σ dest B σ := SendK.start hp hd
-  unfold fl4SendIpc at h
-  obtain ⟨⟨e0, s0⟩, g1, g2⟩ := bind_mem h
-  obtain ⟨hk, es⟩ := getSimpleKo_val KernelObject.endpoint g1
-  simp only at hk es
-  rw [es] at g2
-  rw [hep] at hk
-  have ee : e0 = .recvEP (dest :: q) := by injection hk with a; injection a with b; exact b.symm
-  rw [ee] at g2
-  cases block <;> dsimp only at g2
-  all_goals
-  obtain ⟨⟨u1, s1⟩, h1, h2⟩ := bind_mem g2
-  obtain ⟨k1, keep1⟩ := k0.epDequeue hm H.send h1
   have hd1 : s1.kheap dest = some (.tcb td) := keep1 dest _ (fun _ e => by cases e) hd
-  obtain ⟨⟨rs, s2⟩, h3, h4⟩ := bind_mem h2
-  obtain ⟨t3, ht3, e3⟩ := threadGet_mem h3
-  rw [hd1] at ht3
-  cases ht3
-  have ers : rs = .blockedOnReceive ep reply pl := (Prod.mk.inj e3).1.trans hst
-  have es2 : s2 = s1 := (Prod.mk.inj e3).2
-  rw [ers, es2] at h4
-  dsimp only at h4
-  have h6 : x ∈ ((fl4DoIpcTransfer thread (some ep) badge false dest >>= fun _ =>
-      sendTail call false cgr donate thread dest reply : SMonad Z Unit) s1).1 := by
-    first
-      | exact h4
-      | (obtain ⟨⟨rp, s3⟩, h5, h6⟩ := bind_mem h4
-         have e5 : (rp, s3) = (reply, s1) := pure_mem h5
-         rw [(Prod.mk.inj e5).1, (Prod.mk.inj e5).2] at h6
-         exact h6)
-  obtain ⟨⟨u2, sT⟩, h7, h8⟩ := bind_mem h6
-  -- the transfer
-  have xf : ∃ σ1, FrameC s1 σ1 ∧ XferA dest B σ1 sT := by
-    unfold fl4DoIpcTransfer at h7
-    obtain ⟨⟨rbuf, a1⟩, b1, c1⟩ := bind_mem h7
-    obtain ⟨ea, hbuf⟩ := lookupIpcBuffer_recv k1.pas b1 hd1 hal hnw
-    simp only at ea hbuf
-    rw [ea] at c1
-    have hauth : authIpcBuffers s1 dest = authIpcBuffers σ dest := by
-      unfold authIpcBuffers tcbOf
-      rw [hd1, hd]
-    have hB : ∀ b, rbuf = some b → b.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧ ptrRange b msgAlignBits ⊆ B := by
-      intro b hb
-      obtain ⟨w, sub, wr⟩ := hbuf b hb
-      exact ⟨w, fun a ha => ⟨hauth ▸ sub ha, wr a ha⟩⟩
-    obtain ⟨⟨fault, a2⟩, b2, c2⟩ := bind_mem c1
-    have ea2 : a2 = s1 := (inferInstance : IsRO (threadGet (Z := Z) Tcb.tcbFault thread)).ro s1 _ b2
-    rw [ea2] at c2
-    cases fault with
-    | none =>
-      obtain ⟨⟨sbuf, a3⟩, b3, c3⟩ := bind_mem c2
-      have ea3 : a3 = s1 := (lookupIpcBuffer_ro (Z := Z) false thread).ro s1 _ b3
-      rw [ea3] at c3
-      exact ⟨s1, FrameC.refl _, doNormalTransfer_noGrant hB c3⟩
-    | some f => exact fl4DoFaultTransfer_xfer hB c2
   obtain ⟨σ1, f1, X⟩ := xf
-  have kT : SendK aag σ dest B sT := (k1.fc hm f1).xfer hm X
+  have kT : SendK aag σ dest (recvB aag dest σ) sT := (k1.fc hm f1).xfer hm X
   have hd2 : σ1.kheap dest = some (.tcb td) := f1.keep_obj hd1 (fun _ _ e => by cases e)
   have dT : ∃ regs, sT.kheap dest = some (.tcb { td with tcbArch := setRegs td.tcbArch regs }) := by
     rcases X.heap with e | ⟨t, regs, ht, e⟩
@@ -456,7 +443,7 @@ theorem fl4SendIpc_recv_noGrant (hm : aag.mayEditReadyQueues) (hp : PasRefined a
       exact IntegrityAtomic.tcbSend td regs ep (Or.inl ⟨hrb, Or.inl hsync⟩)
     · rw [esc]
       exact IntegrityAtomic.tcbCallDonate td regs ep sc (Or.inl ⟨hrb, Or.inl hsync⟩) e ⟨aag.subject, rfl, hbs⟩
-  · by_cases ha : a ∈ B
+  · by_cases ha : a ∈ recvB aag dest σ
     swap
     · exact .orefl (kf.mem a ha).symm
     by_cases hl : aag.objAbs dest ∈ ({aag.subject} : Set L)
@@ -466,6 +453,56 @@ theorem fl4SendIpc_recv_noGrant (hm : aag.mayEditReadyQueues) (hp : PasRefined a
       exact ha.2
     · exact .ipcBuf dest ⟨td.tcbState, by unfold tcbStates tcbOf; rw [hd]; rfl, by rw [hst]; trivial⟩
         ⟨.running, by unfold tcbStates tcbOf; rw [hdf]; rfl, rfl⟩ ha.1 hl
+
+/-- **`fl4SendIpc` to a waiting receiver, without grant.** -/
+theorem fl4SendIpc_recv_noGrant (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) {block call cgr donate : Bool}
+    {badge : Badge} {thread ep dest : ObjRef} {q : List ObjRef} {reply : Option ObjRef} {tc td : Tcb} {pl}
+    (hep : σ.kheap ep = some (.endpoint (.recvEP (dest :: q))))
+    (hd : σ.kheap dest = some (.tcb td)) (hst : td.tcbState = .blockedOnReceive ep reply pl)
+    (H : SendHyp aag call false cgr donate thread ep dest reply tc td σ)
+    (hal : td.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0)
+    (hnw : ∀ p R sz dev md, td.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) →
+      p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
+    {x : Unit × State Z}
+    (h : x ∈ ((fl4SendIpc block call badge false cgr donate thread ep : SMonad Z Unit) σ).1) :
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+  have k0 : SendK aag σ dest (recvB aag dest σ) σ := SendK.start hp hd
+  unfold fl4SendIpc at h
+  obtain ⟨⟨e0, s0⟩, g1, g2⟩ := bind_mem h
+  obtain ⟨hk, es⟩ := getSimpleKo_val KernelObject.endpoint g1
+  simp only at hk es
+  rw [es] at g2
+  rw [hep] at hk
+  have ee : e0 = .recvEP (dest :: q) := by injection hk with a; injection a with b; exact b.symm
+  rw [ee] at g2
+  cases block <;> dsimp only at g2
+  all_goals
+  obtain ⟨⟨u1, s1⟩, h1, h2⟩ := bind_mem g2
+  obtain ⟨k1, keep1⟩ := k0.epDequeue hm H.send h1
+  have hd1 : s1.kheap dest = some (.tcb td) := keep1 dest _ (fun _ e => by cases e) hd
+  obtain ⟨⟨rs, s2⟩, h3, h4⟩ := bind_mem h2
+  obtain ⟨t3, ht3, e3⟩ := threadGet_mem h3
+  rw [hd1] at ht3
+  cases ht3
+  have ers : rs = .blockedOnReceive ep reply pl := (Prod.mk.inj e3).1.trans hst
+  have es2 : s2 = s1 := (Prod.mk.inj e3).2
+  rw [ers, es2] at h4
+  dsimp only at h4
+  have h6 : x ∈ ((fl4DoIpcTransfer thread (some ep) badge false dest >>= fun _ =>
+      sendTail call false cgr donate thread dest reply : SMonad Z Unit) s1).1 := by
+    first
+      | exact h4
+      | (obtain ⟨⟨rp, s3⟩, h5, h6⟩ := bind_mem h4
+         have e5 : (rp, s3) = (reply, s1) := pure_mem h5
+         rw [(Prod.mk.inj e5).1, (Prod.mk.inj e5).2] at h6
+         exact h6)
+  obtain ⟨⟨u2, sT⟩, h7, h8⟩ := bind_mem h6
+  have xf : ∃ σ1, FrameC s1 σ1 ∧ XferA dest (recvB aag dest σ) σ1 sT := by
+    refine ipcXfer_noGrant (thread := thread) (ep := some ep) (badge := badge) (y := (u2, sT)) hd hd1 k1.pas hal hnw
+      (fun s d buf => fl4DoFaultTransfer badge s d buf) (fun B s buf y hb hy => fl4DoFaultTransfer_xfer hb hy) ?_
+    unfold fl4DoIpcTransfer at h7
+    exact h7
+  exact sendArm hm hd hst H k1 keep1 xf h8
 
 end
 
