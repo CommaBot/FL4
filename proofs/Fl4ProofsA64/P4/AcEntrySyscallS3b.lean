@@ -4,7 +4,7 @@ dispatch over the Send, Recv, combined and Yield tops. (`kernelEntry_integrityA`
 
 Premises beyond the class tops' platform and policy ones:
 * `Sc` (`SysScopeA`): the P3 body refinements' scope premises, each asked only for its class;
-* `D` (`EntryDebtA`): the run-guarded hypotheses of the call classes (`noVM` [S], `preempt` [S], `lrBound` [P]).
+* `D` (`EntryDebtA`): the run-guarded hypotheses of the call classes (`noVM` [S], `lrBound` [P]).
 `ArchInvOk` is not a premise (`ArchInvOk.of_ipa`, [P] `hI`). New module.
 -/
 import Fl4ProofsA64.P4.AcFinThread
@@ -73,13 +73,6 @@ structure EntryDebtA (st : machine.Store S) [LS : LawfulStore st] (ar : machine.
     (s : S) (a : A) (σ : State Unit) (aag : PASA Lb) (number : I64) (rep : Bool) (call : Syscall) : Prop where
   noVM : IsSendCall call ∨ IsCombCall call → AtPostBudgetA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
     hPl.ipa m s a σ (fun _ _ _ _ τ => ∀ x, τ.kheap τ.curThread = some (.tcb x) → x.tcbState ≠ .ext .runningVM)
-  preempt : IsSendCall call → AtPostBudgetA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ
-    (fun _ _ sb _ τ => ∀ (calling blocking donate : Bool) (τ1 : State Unit) (s1 : S) (a1 : A),
-      (.error (), τ1) ∈ ((fl4HandleInvocationR (Z := Unit) false calling blocking donate false
-        (Fl4SpecA64.toBl (LS.mem sb (regWA (LS.curW sb) layout.reg.CAP)).bv)).run τ).1 →
-      A64RelPS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s1 a1 τ1 m →
-      ∀ (r : S × A) (τm : State Unit), syscall.mcs_preemption_point st ar s1 a1 = ok r →
-        A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs r.1 r.2 τm m → NoVirtNext τm)
   /-- [P] platform bound on an entry-state field; the field is never written by the kernel (GICH_VTR.ListRegs). -/
   lrBound : σ.archState.armGicvcpuNumlistregs ≤ 64
 
@@ -118,7 +111,7 @@ theorem kernelEntrySyscall_integrityA [PlainStore st] (hA : P0.ArchTotal ar) (hM
   · have h : IsSendCall call ∨ IsCombCall call := Or.inl hc
     obtain rfl := hrep h
     exact kernelEntrySend_integrityA hA hM hPl hIP Env hlimit hag hconv v2 arch P number call hnum hc run I hCharge
-      (Sc.send hc) hGap aag (env h) hact hfire hMax hp hown (D.noVM h) hsend (D.preempt hc) D.lrBound
+      (Sc.send hc) hGap aag (env h) hact hfire hMax hp hown (D.noVM h) hsend D.lrBound
   · exact kernelEntryRecv_integrityA hPl Env hlimit hag hconv v2 arch P number rep call hnum hc run I hCharge
       (Sc.recv hc) hGap aag hmq hact hfire hMax hp hown D.lrBound
   · have h : IsSendCall call ∨ IsCombCall call := Or.inr hc
