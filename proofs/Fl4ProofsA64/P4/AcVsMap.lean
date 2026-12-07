@@ -4,7 +4,7 @@ direction; l4v `store_pte_pas_refined`, `perform_page_table_invocation_pas_refin
 map cases).
 
 * `PteEdge e sh`: the `stateVrefs` edges one entry `e` of a table at shift `sh` gives.
-* `MapPre aag σ Q e` ([J-empty], [W-link]): the edges of `e` are in the policy from `Q`'s label, and a table `e` links
+* `MapPre aag σ Q e` ([J-empty], [W-link]): the edges of `e` at every shift `Q` is reached with are in the policy from `Q`'s label, and a table `e` links
   is a distinct page table of `σ` with only invalid entries (l4v: an unmapped table is empty; not a pool, so `root` gives
   nothing new).
 * `VsReach.of_pteGrow`, `stateVrefs_pteGrow`: after the write, everything reached is reached before, or is the newly
@@ -30,7 +30,7 @@ def PteEdge (e : PTE) (sh : Nat) : Set (ObjRef × Auth) :=
 
 /-- The premises of a map write of `e` into the table `Q` (module docstring). -/
 structure MapPre (aag : PASA L) (σ : State Z) (Q : ObjRef) (e : PTE) : Prop where
-  edges : ∀ sh x, x ∈ PteEdge e sh → (aag.objAbs Q, x.2, aag.objAbs x.1) ∈ aag.policy
+  edges : ∀ sh x, VsReach σ Q sh → x ∈ PteEdge e sh → (aag.objAbs Q, x.2, aag.objAbs x.1) ∈ aag.policy
   newTbl : e.isPageTablePTE = true → ∃ pt0, σ.kheap (pptrFromPte e) = some (.archObj (.pageTable pt0)) ∧
     (∀ e0, PteIn (.archObj (.pageTable pt0)) e0 → e0 = .invalidPTE) ∧ pptrFromPte e ≠ Q
 
@@ -129,7 +129,7 @@ theorem stateVrefs_pteGrow {σ σ' : State Z} {Q : ObjRef} {pt : PT} {idx : Word
       · simp [PoolEnt] at hr'
       · rcases ptUpd_grow pt idx e e0 hpe with hpe' | rfl
         · exact Or.inl ⟨sh, _, hr0, hold, Or.inr ⟨e0, hpe', hsh, hc⟩⟩
-        · exact Or.inr (hm.edges sh x ⟨hsh, hc⟩)
+        · exact Or.inr (hm.edges sh x hr0 ⟨hsh, hc⟩)
     · rw [hk, Function.update_of_ne hqQ] at hq
       exact Or.inl ⟨sh, ko, hr0, hq, hx⟩
   · exfalso
