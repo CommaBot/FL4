@@ -207,12 +207,9 @@ theorem fl4HandleTimeout_blocked (hm : aag.mayEditReadyQueues) (k : SendK aag σ
         · exact hcallR (of_decide_eq_true g))
       (fun _ _ _ e => by cases e) i1
     obtain ⟨k9, keep9⟩ := k8.epAppendVia hm hrep hres hne i2
-    refine ⟨{ senderBadge := capEpBadge (.endpointCap ref badge rights),
-        senderCanGrant := decide (Rights.allowGrant ∈ rights),
-        senderCanGrantReply := decide (Rights.allowGrantReply ∈ rights), senderIsCall := false },
-      ⟨rfl, fun g => edge _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (of_decide_eq_true g)))))),
-      fun g => g.elim (fun g => hcallG (of_decide_eq_true g)) fun g => hcallR (of_decide_eq_true g)⟩, k9, ?_⟩
-    exact keep9 p _ (fun _ e => by cases e) (fun _ _ e => by cases e) h8c
+    refine ⟨_, ?_, k9, keep9 p _ (fun _ e => by cases e) (fun _ _ e => by cases e) h8c⟩
+    refine ⟨rfl, fun g => edge _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (of_decide_eq_true g)))))), fun g => ?_⟩
+    exact g.elim (fun g => hcallG (of_decide_eq_true g)) fun g => hcallR (of_decide_eq_true g)
   rw [e8]
   cases e0 with
   | idleEP => exact blocked d2
