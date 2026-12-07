@@ -111,7 +111,7 @@ theorem wakeBranch_iv (hm : aag.mayEditReadyQueues) (n t : ObjRef) (badge : Badg
     · subst hqt
       rw [hpy] at hq
       cases hq
-      exact ⟨(hs.inv0 q tc htc).1, fun e' => by cases e'⟩
+      exact fun e' => by cases e'
     · exact hs.inv0 q u (back q _ hqt (PlainKo.tcb _) hq)
   · intro n' hn'S x' t' tc' hk hb' ht'
     have hnt : n' ≠ t := fun e' => by rw [e', hpy] at hk; cases hk
