@@ -2641,6 +2641,13 @@ import Fl4ProofsA64.P4.AcFinRun
 import Fl4ProofsA64.P4.AcFinInv
 import Fl4ProofsA64.P4.AcFinInvQ
 import Fl4ProofsA64.P4.AcFinInvVcpu
+import Fl4ProofsA64.P4.AcVcpuGrow
+import Fl4ProofsA64.P4.AcVcpuWrite
+import Fl4ProofsA64.P4.AcVcpuInv
+import Fl4ProofsA64.P4.AcVcpuLink
+import Fl4ProofsA64.P4.AcVcpuRun
+import Fl4ProofsA64.P4.AcVcpuCheck
+import Fl4ProofsA64.P4.AcVcpuExit
 import Fl4ProofsA64.P4.AcFinInvIpc
 import Fl4ProofsA64.P4.AcFinInvCancel
 import Fl4ProofsA64.P4.AcFinInvArms
