@@ -24,7 +24,7 @@ noncomputable section
 variable {L : Type} {aag : PASA L}
 
 /-- The vTimer-mask block of a guest exit keeps what the budget check reads. -/
-theorem EKm.vppiBlk (ct : ObjRef) (e : RunExit) : EKm ct (NonDet.when (e.stop = .vppi) (do
+theorem vppiBlk_EKm (ct : ObjRef) (e : RunExit) : EKm ct (NonDet.when (e.stop = .vppi) (do
     let vcOpt ← getRunVcpu ct
     match vcOpt with
     | some vc => NonDet.when (e.w1 = 27) do
@@ -60,7 +60,7 @@ theorem VKs.exit2 (e : RunExit) {σ : State Unit} (hB0 : BudP aag σ)
   have E1 : EK ct σ s2 := EKm.ck (fun σ' x hx => updateTimeStamp_ck σ' x hx) σ _ h1
   have hkt : s2.kheap ct = some (.tcb tc) := by rw [hk1, hct', hc1]; exact hk
   obtain ⟨⟨u3, s3⟩, h3, g3⟩ := bind_mem g2
-  have E3 : EK ct s2 s3 := EKm.vppiBlk ct e s2 _ h3
+  have E3 : EK ct s2 s3 := vppiBlk_EKm ct e s2 _ h3
   have W : Integrity aag s2 s3 ∧ PasRefined aag s3 ∧ FinK s3 ∧ (∃ tc', s3.kheap ct = some (.tcb tc') ∧
       tc'.tcbState = tc.tcbState) ∧ s3.curThread = s2.curThread := by
     unfold NonDet.when at h3
