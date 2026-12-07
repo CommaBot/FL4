@@ -35,7 +35,7 @@ theorem bindScReply_eq {σ : State Unit} {sc r : ObjRef} {c : SchedContext} {n :
   have rsc : r ≠ sc := fun e => by rw [e, hsc] at hy; cases hy
   have hl : NonDet.liftM SchedContext.scReplies (getSchedContext (Z := Unit) sc) σ = ({(c.scReplies, σ)}, False) := by
     unfold NonDet.liftM
-    rw [nd_bind_one (getSchedContext_eq' hsc)]
+    rw [nd_bind_one' (getSchedContext_eq' hsc)]
     rfl
   unfold bindScReply
   rw [nd_bind_one hl]
