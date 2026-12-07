@@ -58,12 +58,14 @@ structure AcInvQA (σ : State Unit) : Prop where
     (x.tcbState = .blockedOnReply r ∨ ∃ ep d, x.tcbState = .blockedOnReceive ep (some r) d) →
     ∃ z, σ.kheap r = some (.reply z) ∧ z.replyTcb = some t
 
-/-- The thread state of a TCB queued on the endpoint `p` of shape `y`: blocked sending (a send queue) or receiving (a
-receive queue) on `p`. -/
+/-- The thread state of a TCB queued on the endpoint `p` of shape `y`: blocked on `p` (`epBlocked`). **x86 weakening:** the A64
+version also fixes the direction (`blockedOnSend` for a send queue, `blockedOnReceive` for a receive queue). x86 P3's `EpQB`
+(`SpecInvNtfnQ`) only has `epBlocked st = some e`, and no consumer reads the direction (`AcFinInvQ`, `AcFinInvCancel`, `AcFinInvIpc` carry
+the shape only through `hshape`, and `AcFinIpc` reads "blocked on the endpoint"), so the direction is dropped rather than added to P3. -/
 def EpQueuedSt : Endpoint → ObjRef → ThreadState → Prop
   | .idleEP, _, _ => False
-  | .sendEP _, p, st => ∃ d, st = .blockedOnSend p d
-  | .recvEP _, p, st => ∃ r d, st = .blockedOnReceive p r d
+  | .sendEP _, p, st => epBlocked st = some p
+  | .recvEP _, p, st => epBlocked st = some p
 
 /-- **The cap-reachable queue / link invariant**: the object-side facts for endpoints, notifications and Reply objects
 **named by a cap in a slot** (`capsOfState`, of a TCB or well-formed CNode: `HolderOkA`, as `AcInvA`). The reachability

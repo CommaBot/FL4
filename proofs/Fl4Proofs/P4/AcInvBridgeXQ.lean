@@ -23,9 +23,8 @@ structure BridgeQ (σ : State Unit) : Prop where
   /-- **[J-x86-bridge?]** l4v `valid_cap` for caps in holder slots of the spec heap: the object of the cap's kind exists
   (`P3.Sched.CapObjAt`, used by P3's finalise proofs; its entry-level source is not located). -/
   capObj : ∀ sl c, HolderOkA σ sl.1 → capsOfState σ sl = some c → Fl4Proofs.P3.Sched.CapObjAt σ c
-  /-- **[J-x86-bridge?]** the queue kind: a queued thread of a send (receive) queue is `blockedOnSend` (`blockedOnReceive`) on it
-  (`SchedValid.sendQ/recvQ` give the converse; `JEntryAt.epQ : EpQPre` is the candidate). -/
-  epKind : ∀ e y, σ.kheap e = some (.endpoint y) → ∀ u ∈ y.epQueue, ∃ x, σ.kheap u = some (.tcb x) ∧ EpQueuedSt y e x.tcbState
+  /-- x86 P3: `SInvA.epq` (`EpQB`): every queued thread is blocked on the endpoint (`epBlocked`). -/
+  epq : Fl4Proofs.P3.SInv.EpQB σ
   /-- **[J-x86-bridge?]** the notification back link: a notification's bound TCB is bound to it (`SchedValid.ntfnTcb` is existence only). -/
   boundBack : ∀ n y t, σ.kheap n = some (.notification y) → y.ntfnBoundTcb = some t →
     ∃ x, σ.kheap t = some (.tcb x) ∧ x.tcbBoundNotification = some n
@@ -43,7 +42,13 @@ variable {σ : State Unit}
 theorem AcInvQcapA.ofBridgeQ (X : BridgeQ σ) : AcInvQcapA σ where
   epCap sl p b r hh hc := by
     obtain ⟨y, hy⟩ := X.capObj sl _ hh hc
-    exact ⟨y, hy, fun u hu => X.epKind p y hy u hu⟩
+    refine ⟨y, hy, fun u hu => ?_⟩
+    obtain ⟨x, hx, hb⟩ := X.epq p y u hy hu
+    refine ⟨x, hx, ?_⟩
+    cases y with
+    | idleEP => simp [Endpoint.epQueue] at hu
+    | sendEP q => exact hb
+    | recvEP q => exact hb
   ntfnCap sl p b r hh hc := by
     obtain ⟨y, hy⟩ := X.capObj sl _ hh hc
     exact ⟨y, hy, fun q hq u hu => (Fl4Proofs.P3.SInv.ntfnQB_iff σ).1 X.nq p y q u hy hq hu |>.imp fun _ h => h,
