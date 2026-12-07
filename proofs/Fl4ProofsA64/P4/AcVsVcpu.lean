@@ -115,6 +115,26 @@ theorem decodeVcpuInvocation_shape {label : Word} {args : List Word} {cap : Arch
   · dsimp only at h; exact (thrE h).elim
   · cases a <;> dsimp only at h <;> first | exact decodeVcpuSetTcb_shape h | exact decodeVcpuReadRegister_shape h | exact decodeVcpuWriteRegister_shape h | exact decodeVcpuInjectIrq_shape h | exact decodeVcpuAckVppi_shape h | exact (thrE h).elim
 
+/-- **The `spec` arm of the arch decoder**, with the VCPU decoders discharged (`fl4ArchDecode_spec_ok`). -/
+theorem fl4ArchDecode_spec_ok' {σ : State Unit} (hp : PasRefined aag σ) (hroot : RootAlignedA σ)
+    (lvUniq : ∀ q sh sh', VsReach σ q sh → VsReach σ q sh' → sh = sh')
+    (hunm : ∀ cte p, HeldAt aag σ cte (.archObjectCap (.pageTableCap p .normalPtT none)) → UnmTblOk σ p)
+    (hptal : ∀ cte p t a v, HeldAt aag σ cte (.archObjectCap (.pageTableCap p t (some (a, v)))) → isAligned p (ptBits t))
+    (hctl : ∀ {label args cte ex inv s'},
+      (Except.ok inv, s') ∈ ((decodeAsidControlInvocation label args cte .asidControlCap ex : SEMonad Unit ArchInvocation) σ).1 →
+      VsArchInvOk aag σ inv)
+    (hpool : ∀ {label args cte p b ex inv s'},
+      (Except.ok inv, s') ∈ ((decodeAsidPoolInvocation label args cte (.asidPoolCap p b) ex : SEMonad Unit ArchInvocation) σ).1 →
+      VsArchInvOk aag σ inv)
+    {calling : Bool} {l : Fl4Label} {args : List Data} {xSlot : CapRef} {cte : CslotPtr} {cap : ArchCap}
+    {ex : List (Cap × CslotPtr)} {i : ArchInvocation} {s' : State Unit}
+    (hc : HeldAt aag σ cte (.archObjectCap cap)) (hex : ∀ c ∈ ex, HeldAt aag σ c.2 c.1)
+    (h : (Except.ok (Fl4ArchInvocation.spec i), s') ∈
+      ((fl4ArchDecodeInvocation calling l args xSlot cte cap ex : SEMonad Unit Fl4ArchInvocation) σ).1) :
+    VsArchInvOk aag σ i :=
+  fl4ArchDecode_spec_ok hp hroot lvUniq hunm hptal hctl hpool (fun h => (decodeVcpuInvocation_shape h).ok)
+    (fun h => (decodeVcpuSetTcb_shape h).ok) hc hex h
+
 end
 
 end Fl4ProofsA64.P4

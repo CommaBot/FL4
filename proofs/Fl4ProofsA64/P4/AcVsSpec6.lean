@@ -3,10 +3,12 @@ P4 (DESIGN.md §9), S4b-(4), AArch64: **the `spec` arm of `fl4ArchDecodeInvocati
 `fl4ArchDecodeInvocation` wraps l4v's `archDecodeInvocation` with FL4's Ext decoders; every ok outcome `.spec i` is an ok
 outcome of `archDecodeInvocation` on the held cap (`archDecode_vs_ok`) or of FL4's EL1 flush decoders (`FlushShape`);
 the other outcomes (`extVSpace`, `deriveSubframe`, `testAndClearAccessed`, `vcpu`) are not `.spec`.
-Premises (arguments): those of `archDecode_vs_ok`, and `hs2f` for a Stage-2 frame cap's plain-view fall-through (S4c).
+Premises (arguments): those of `archDecode_vs_ok`, and `hvset` (`AcVsVcpu.decodeVcpuSetTcb_shape`; the Stage-2 frame cap's
+plain-view fall-through is `AcVsS2f.s2f_ok`).
 -/
 import Fl4ProofsA64.P4.AcVsSpec5
 import Fl4ProofsA64.P4.AcDecodeIrq
+import Fl4ProofsA64.P4.AcVsS2f
 
 namespace Fl4ProofsA64.P4
 
@@ -52,9 +54,6 @@ theorem fl4ArchDecode_spec_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot 
     {ex : List (Cap × CslotPtr)} {i : ArchInvocation} {s' : State Unit}
     (hvset : ∀ {cap ex i s'}, (Except.ok i, s') ∈ ((decodeVcpuSetTcb cap ex : SEMonad Unit ArchInvocation) σ).1 →
       VsArchInvOk aag σ i)
-    (hs2f : ∀ p R sz d m, cap = .ext (.stage2FrameCap p R sz d m) →
-      ∀ {i s'}, (Except.ok i, s') ∈ ((archDecodeInvocation (specLabelWord l) args xSlot cte (.frameCap p R sz d m) ex :
-        SEMonad Unit ArchInvocation) σ).1 → VsArchInvOk aag σ i)
     (hc : HeldAt aag σ cte (.archObjectCap cap)) (hex : ∀ c ∈ ex, HeldAt aag σ c.2 c.1)
     (h : (Except.ok (Fl4ArchInvocation.spec i), s') ∈
       ((fl4ArchDecodeInvocation calling l args xSlot cte cap ex : SEMonad Unit Fl4ArchInvocation) σ).1) :
@@ -109,7 +108,7 @@ theorem fl4ArchDecode_spec_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot 
       by_cases c5 : l = archL .armPageUnmap
       · rw [if_pos c5] at h; have e := (returnOk_ok h).1; cases e
       rw [if_neg c5] at h
-      exact fin (fun hm => hs2f _ _ _ _ _ rfl hm) h
+      exact fin (fun hm => s2f_ok c4 c5 hm) h
   | frameCap p R sz d m =>
     try dsimp only at h
     by_cases c1 : l = .ext .armPageDeriveSubframe
