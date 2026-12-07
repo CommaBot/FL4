@@ -34,14 +34,14 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
 /-- A spec TCB is a related TCB: its FL4 address is in `Z.T` and names it back. -/
 theorem specTcb_mem
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {q : ObjRef} {x : Tcb} (hk : σ.kheap q = some (.tcb x)) :
     fl4Ptr q ∈ Z.T ∧ specPtr (fl4Ptr q) = q :=
   ⟨(X.j.1.thT _).1 (X.finCov.tcb q x hk), specPtr_fl4Ptr q⟩
 
 /-- `blkEp`. -/
 theorem blkEp_of
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {q : ObjRef} {x : Tcb} {e : ObjRef} (hk : σ.kheap q = some (.tcb x)) (hb : epBlocked x.tcbState = some e) :
     ∃ y, σ.kheap e = some (.endpoint y) ∧ q ∈ y.epQueue := by
   obtain ⟨hT, hq⟩ := specTcb_mem X hk
@@ -51,7 +51,7 @@ theorem blkEp_of
 
 /-- `blkNtfn`. -/
 theorem blkNtfn_of
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {q : ObjRef} {x : Tcb} {p : ObjRef} (hk : σ.kheap q = some (.tcb x)) (hb : x.tcbState = .blockedOnNotification p) :
     ∃ y qs, σ.kheap p = some (.notification y) ∧ y.ntfnObj = .waitingNtfn qs ∧ q ∈ qs := by
   obtain ⟨hT, hq⟩ := specTcb_mem X hk
@@ -61,7 +61,7 @@ theorem blkNtfn_of
 
 /-- `tcbBound`. -/
 theorem tcbBound_of
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {q : ObjRef} {x : Tcb} {p : ObjRef} (hk : σ.kheap q = some (.tcb x)) (hb : x.tcbBoundNotification = some p) :
     ∃ y, σ.kheap p = some (.notification y) ∧ y.ntfnBoundTcb = some q := by
   obtain ⟨hT, hq⟩ := specTcb_mem X hk
@@ -119,7 +119,7 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
 /-- `tcbSc`. -/
 theorem tcbSc_of
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {q : ObjRef} {x : Tcb} {sc : ObjRef} (hk : σ.kheap q = some (.tcb x)) (hb : x.tcbSchedContext = some sc) :
     ∃ y k, σ.kheap sc = some (.schedContext y k) ∧ y.scTcb = some q := by
   obtain ⟨hT, hq⟩ := specTcb_mem X hk
@@ -146,7 +146,7 @@ theorem tcbSc_of
 
 /-- `scTcb`. -/
 theorem scTcb_of
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {p : ObjRef} {y : SchedContext} {k : Nat} {t : ObjRef} (hk : σ.kheap p = some (.schedContext y k))
     (hb : y.scTcb = some t) : ∃ x, σ.kheap t = some (.tcb x) ∧ x.tcbSchedContext = some p := by
   obtain ⟨c, hc, hpc⟩ := X.scCov p y k hk
@@ -174,7 +174,7 @@ theorem scTcb_of
 
 /-- `scNtfn`. -/
 theorem scNtfn_of
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {p : ObjRef} {y : SchedContext} {k : Nat} {nt : ObjRef} (hk : σ.kheap p = some (.schedContext y k))
     (hne : p ≠ idleScPtr) (hb : y.scNtfn = some nt) :
     ∃ z, σ.kheap nt = some (.notification z) ∧ z.ntfnSc = some p := by
@@ -213,7 +213,7 @@ theorem scNtfn_of
 /-- A thread blocked on a Reply object `r` (waiting for the reply, or receiving with `r` reserved) names a related Reply
 object: `r = specPtr w`, `w ∈ H.replies`, and `w`'s TCB word is the thread. -/
 theorem blockedReply_key
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {q : ObjRef} {x : Tcb} {r : ObjRef} (hk : σ.kheap q = some (.tcb x))
     (hb : x.tcbState = .blockedOnReply r ∨ ∃ ep d, x.tcbState = .blockedOnReceive ep (some r) d) :
     ∃ w, r = specPtr w ∧ w ∈ H.replies ∧ L.mem s (Endp.rTcbA w) = fl4Ptr q := by
@@ -244,7 +244,7 @@ theorem blockedReply_key
 
 /-- `tcbReply`. -/
 theorem tcbReply_of
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {q : ObjRef} {x : Tcb} {r : ObjRef} (hk : σ.kheap q = some (.tcb x))
     (hb : x.tcbState = .blockedOnReply r ∨ ∃ ep d, x.tcbState = .blockedOnReceive ep (some r) d) :
     ∃ z, σ.kheap r = some (.reply z) ∧ z.replyTcb = some q := by
@@ -270,7 +270,7 @@ theorem tcbReply_of
 /-- **`JStage3EntryA ⇒ AcInvQA`**: every field of `AcInvQA` is a consequence of the kernel-entry record (module
 docstring). -/
 theorem AcInvQA.ofEntry
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) : AcInvQA σ where
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) : AcInvQA σ where
   blkEp _ _ _ hk hb := blkEp_of X hk hb
   blkNtfn _ _ _ hk hb := blkNtfn_of X hk hb
   tcbBound _ _ _ hk hb := tcbBound_of X hk hb
@@ -290,7 +290,7 @@ theorem w1_acInvQ {A : Type} (AR : A → HwRootA → Prop) (ar : machine.Arch A)
     (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
     AcInvQA (w1SUA KB IB 1 now mt sl uw) :=
-  AcInvQA.ofEntry (w1_stage3_one AR ar r now mt sl uw n hAR h1 hsl hr)
+  AcInvQA.ofEntry (w1_stage3_one AR ar r now mt sl uw n hAR h1 hsl hr).toJStage3A
 
 
 section
@@ -304,7 +304,7 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 /-- A cap of a slot of a TCB or well-formed CNode, with the slot's FL4 address in `OS` and the FL4 cap related to it
 (`AcInvA.ofEntry`'s `capOk` derivation, up to the relation). -/
 theorem slotCap_rel
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) {sl : CslotPtr} {cap : Cap} (hh : HolderOkA σ sl.1)
     (hc : capsOfState σ sl = some cap) : ∃ y, y ∈ OS ∧ CapRelA (capAtA (L.mem s) y) cap := by
   have SR := X.j.1.st
@@ -343,7 +343,7 @@ theorem slotCap_rel
 
 /-- An endpoint cap names a related endpoint: its FL4 address is in `E`, and the spec endpoint at `p` is related. -/
 theorem epCap_obj
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {y : U64} (hy : y ∈ OS) {p : ObjRef} {b r}
     (hrel : CapRelA (capAtA (L.mem s) y) (.endpointCap p b r)) :
     ∃ e ∈ E, specPtr e = p ∧ ∃ x, σ.kheap p = some (.endpoint x) ∧ Endp.EpObjRel (L.mem s) Z.T e x := by
@@ -363,7 +363,7 @@ theorem epCap_obj
 
 /-- A notification cap names a related notification. -/
 theorem ntfnCap_obj
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {y : U64} (hy : y ∈ OS) {p : ObjRef} {b r}
     (hrel : CapRelA (capAtA (L.mem s) y) (.notificationCap p b r)) :
     ∃ nn ∈ N, specPtr nn = p ∧ ∃ x, σ.kheap p = some (.notification x) ∧ Notif.NtfnRel1 (L.mem s) Z.T nn x := by
@@ -383,7 +383,7 @@ theorem ntfnCap_obj
 
 /-- A reply cap names a related Reply object. -/
 theorem replyCap_obj
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {y : U64} (hy : y ∈ OS) {p : ObjRef} {rr}
     (hrel : CapRelA (capAtA (L.mem s) y) (.replyCap p rr)) :
     ∃ r ∈ Rp, specPtr r = p ∧ ∃ x, σ.kheap p = some (.reply x) ∧ x.replyTcb = Notif.optRef (L.mem s (Endp.rTcbA r)) := by
@@ -403,7 +403,7 @@ theorem replyCap_obj
 
 /-- `epCap`. -/
 theorem epCap_of
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) {sl : CslotPtr} {p : ObjRef} {b r} (hh : HolderOkA σ sl.1)
     (hc : capsOfState σ sl = some (.endpointCap p b r)) :
     ∃ y, σ.kheap p = some (.endpoint y) ∧
@@ -436,7 +436,7 @@ theorem epCap_of
 
 /-- `ntfnCap`. -/
 theorem ntfnCap_of
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) {sl : CslotPtr} {p : ObjRef} {b r} (hh : HolderOkA σ sl.1)
     (hc : capsOfState σ sl = some (.notificationCap p b r)) :
     ∃ y, σ.kheap p = some (.notification y) ∧
@@ -478,7 +478,7 @@ theorem ntfnCap_of
 
 /-- `replyCap`. -/
 theorem replyCap_of
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) {sl : CslotPtr} {r : ObjRef} {rr} (hh : HolderOkA σ sl.1)
     (hc : capsOfState σ sl = some (.replyCap r rr)) :
     ∃ z, σ.kheap r = some (.reply z) ∧
@@ -527,7 +527,7 @@ theorem replyCap_of
 
 /-- A spec SC is a related SC: its name is `scNameA m c` for `c ∈ Z.C`, and its reply stack is the related stack. -/
 theorem scStack_core
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {p : ObjRef} {y : SchedContext} {k : Nat} (hk : σ.kheap p = some (.schedContext y k)) :
     ∃ c ∈ Z.C, p = scNameA m c ∧ y.scReplies = (stack c).map specPtr ∧ (∀ w ∈ stack c, w ∈ Rp) ∧
       (stack c).Nodup := by
@@ -540,7 +540,7 @@ theorem scStack_core
 
 /-- `scStack`. -/
 theorem scStack_of
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {p : ObjRef} {y : SchedContext} {k : Nat} (hk : σ.kheap p = some (.schedContext y k)) :
     y.scReplies.Nodup ∧ ∀ r ∈ y.scReplies, ∃ z, σ.kheap r = some (.reply z) ∧
       z.replySc = (if y.scReplies.head? = some r then some p else none) := by
@@ -570,7 +570,7 @@ theorem scStack_of
 
 /-- `scStackUniq`. -/
 theorem scStackUniq_of
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {p p' : ObjRef} {y y' : SchedContext} {k k' : Nat} (hk : σ.kheap p = some (.schedContext y k))
     (hk' : σ.kheap p' = some (.schedContext y' k')) {r : ObjRef} (h1 : r ∈ y.scReplies) (h2 : r ∈ y'.scReplies) :
     p = p' := by
@@ -587,7 +587,7 @@ theorem scStackUniq_of
 
 /-- The `replySc` link of a related Reply object `w ∈ Rp` is the head link of the related stack. -/
 theorem replySc_head
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {w : U64} (hw : w ∈ Rp) {z : Reply} (hz : σ.kheap (specPtr w) = some (.reply z)) {p : ObjRef}
     (hp : z.replySc = some p) :
     ∃ y k, σ.kheap p = some (.schedContext y k) ∧ y.scReplies.head? = some (specPtr w) := by
@@ -597,7 +597,7 @@ theorem replySc_head
 
 /-- `tcbReplySc`. -/
 theorem tcbReplySc_of
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {q : ObjRef} {x : Tcb} {r : ObjRef} {z : Reply} {p : ObjRef} (hk : σ.kheap q = some (.tcb x))
     (hb : x.tcbState = .blockedOnReply r ∨ ∃ ep d, x.tcbState = .blockedOnReceive ep (some r) d)
     (hz : σ.kheap r = some (.reply z)) (hp : z.replySc = some p) :
@@ -609,14 +609,14 @@ theorem tcbReplySc_of
 /-- **`JStage3EntryA ⇒ AcInvQcapA`**, 0 new premises: the slot-typing fact `hsub` is the second component of the concrete
 `J5A` slot (`Stage3J5A.lean`), which every P3 top instantiates (`Stage3TcbChainA`'s `Md.J.j5.2.1`). -/
 theorem AcInvQcapA.ofEntry
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) : AcInvQcapA σ where
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) : AcInvQcapA σ where
   epCap _ _ _ _ hh hc := epCap_of X X.j5.2.1 hh hc
   ntfnCap _ _ _ _ hh hc := ntfnCap_of X X.j5.2.1 hh hc
   replyCap _ _ _ hh hc := replyCap_of X X.j5.2.1 hh hc
 
 /-- `capReplySc`. -/
 theorem capReplySc_of
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) {sl : CslotPtr} {r : ObjRef} {rr} {z : Reply} {p : ObjRef}
     (hh : HolderOkA σ sl.1) (hc : capsOfState σ sl = some (.replyCap r rr))
     (hz : σ.kheap r = some (.reply z)) (hp : z.replySc = some p) :
@@ -628,7 +628,7 @@ theorem capReplySc_of
 
 /-- **`JStage3EntryA ⇒ AcInvQrA`**, 0 new premises (`hsub` is `J5A`'s second component, as for `AcInvQcapA`). -/
 theorem AcInvQrA.ofEntry
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) : AcInvQrA σ where
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) : AcInvQrA σ where
   scStack _ _ _ hk := scStack_of X hk
   scStackUniq _ _ _ _ _ _ _ hk hk' h1 h2 := scStackUniq_of X hk hk' h1 h2
   tcbReplySc _ _ _ _ _ hk hb hz hp := tcbReplySc_of X hk hb hz hp
@@ -645,7 +645,7 @@ theorem w1_acInvQcap {A : Type} (AR : A → HwRootA → Prop) (ar : machine.Arch
     (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
     AcInvQcapA (w1SUA KB IB 1 now mt sl uw) :=
-  AcInvQcapA.ofEntry (w1_stage3_one AR ar r now mt sl uw n hAR h1 hsl hr)
+  AcInvQcapA.ofEntry (w1_stage3_one AR ar r now mt sl uw n hAR h1 hsl hr).toJStage3A
 
 open Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3.Wit in
 /-- **`AcInvQrA` at the `w1` boot state on a one-node platform**. -/
@@ -654,6 +654,6 @@ theorem w1_acInvQr {A : Type} (AR : A → HwRootA → Prop) (ar : machine.Arch A
     (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
     AcInvQrA (w1SUA KB IB 1 now mt sl uw) :=
-  AcInvQrA.ofEntry (w1_stage3_one AR ar r now mt sl uw n hAR h1 hsl hr)
+  AcInvQrA.ofEntry (w1_stage3_one AR ar r now mt sl uw n hAR h1 hsl hr).toJStage3A
 
 end Fl4ProofsA64.P4

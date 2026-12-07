@@ -662,7 +662,7 @@ theorem CnWfA.ofEntry {S : Type} {st : machine.Store S} [LawfulStore st] {A : Ty
     {a : A} {σ : State Unit} {m : McState}
     (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) : CnWfA σ := by
   intro sl c hh hc
-  obtain ⟨b, hb, hrel⟩ := slotCapRel X hh hc
+  obtain ⟨b, hb, hrel⟩ := slotCapRel X.toJStage3A hh hc
   exact cnTarget_of_rel X.j.1.st hrel (X.j.1.cv _ hb)
 
 end Fl4ProofsA64.P4

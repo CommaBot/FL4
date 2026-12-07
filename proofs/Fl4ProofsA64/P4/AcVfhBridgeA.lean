@@ -68,7 +68,7 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
 /-- **`VfhSpecA` from the entry record** (module docstring): no premise. -/
 theorem vfhSpec_of_entry
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) : VfhSpecA σ := by
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) : VfhSpecA σ := by
   intro q x hk
   obtain ⟨hT, hq⟩ := specTcb_mem X hk
   obtain ⟨x', hk', hsl⟩ := X.j.1.st.tcb (fl4Ptr q) ((X.j.1.thT _).2 hT)
