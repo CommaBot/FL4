@@ -93,11 +93,10 @@ theorem BudP.ofEK {σ σ' : State Unit} (h : BudP aag σ) (E : EK σ.curThread �
   refine ⟨hp, by rw [E.cur]; exact ho, ⟨t', by rw [E.cur]; exact h'⟩, ?_⟩
   intro tc htc
   rw [E.cur] at htc
-  have et : tc = t' := Option.some.inj (htc.symm.trans h')
+  have et : tc = t' := KernelObject.tcb.inj (Option.some.inj (htc.symm.trans h'))
   subst et
   obtain ⟨hv, hw⟩ := hT tc0 hk0
-  rw [hh'] at hv
-  refine ⟨hv, fun ref badge rights hh dest q hep => ?_⟩
+  refine ⟨by rw [hh']; exact hv, fun ref badge rights hh dest q hep => ?_⟩
   rw [hh'] at hh
   obtain ⟨reply, td, pl, hd, hst, hal, hnw⟩ := hw ref badge rights hh dest q ((E.ep ref _).1 hep)
   have hne : dest ≠ σ.curThread := by
