@@ -169,10 +169,12 @@ theorem updateSchedContext_mem {p : ObjRef} {f : SchedContext → SchedContext} 
 
 /-- A link-preserving update of a subject-owned scheduling context. -/
 theorem PIV.updateSc_owned {p : ObjRef} (hown : aag.objAbs p = aag.subject) {f : SchedContext → SchedContext}
-    (hf : ∀ s, (f s).scTcb = s.scTcb ∨ (f s).scTcb = none) : PIV aag (updateSchedContext p f : SMonad Z Unit) := by
+    (hf : ∀ s, (f s).scTcb = s.scTcb ∨ (f s).scTcb = none) (hr : ∀ s, (f s).scReplies = s.scReplies) :
+    PIV aag (updateSchedContext p f : SMonad Z Unit) := by
   intro σ hs y hy
   obtain ⟨s, n, hk, rfl⟩ := updateSchedContext_mem hy
-  exact ⟨Integrity.of_scUpd σ p s _ n hk (IntegrityAtomic.lrefl _ _ (by rw [hown]; rfl)), hs.of_scPol hk (hf s)⟩
+  exact ⟨Integrity.of_scUpd σ p s _ n hk (IntegrityAtomic.lrefl _ _ (by rw [hown]; rfl)),
+    hs.of_scPol hk (hf s) (fun r h => by rw [hr s] at h; exact h)⟩
 
 /-- A refill / consumed-time / `refillMax` update of any scheduling context, under `hmq` (S0 clause `scCharge`). -/
 theorem PIV.updateSc_charge (hmq : aag.mayEditReadyQueues) {p : ObjRef} {f : SchedContext → SchedContext}
@@ -181,7 +183,7 @@ theorem PIV.updateSc_charge (hmq : aag.mayEditReadyQueues) {p : ObjRef} {f : Sch
   intro σ hs y hy
   obtain ⟨s, n, hk, rfl⟩ := updateSchedContext_mem hy
   obtain ⟨r, c, m, hfs⟩ := hf s
-  refine ⟨Integrity.of_scUpd σ p s _ n hk ?_, hs.of_scPol hk (Or.inl (by rw [hfs]))⟩
+  refine ⟨Integrity.of_scUpd σ p s _ n hk ?_, hs.of_scPol hk (Or.inl (by rw [hfs])) (fun r h => by rw [hfs] at h; exact h)⟩
   rw [hfs]
   exact IntegrityAtomic.scCharge s n r c m hmq
 
