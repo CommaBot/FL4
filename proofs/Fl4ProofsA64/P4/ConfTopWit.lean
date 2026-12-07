@@ -6,6 +6,9 @@ read `1`, `2` and the head thread, and `lo` cannot tell the two states apart. Co
 without Grant to a receiver with and without a Reply object; a plain receive, a Call received without a Reply cap, a Call received
 with a Reply cap with GrantReply and without Grant.
 
+**Limit:** the states `pW` / `qW` are not shown to be `PasRefined`, so this is satisfiability of the predicates, not a reachability
+result; the same-state witness with `PasRefined` is the end-of-wave-2 item.
+
 These use the raw tops (`canRead e` and `canRead p` as hypotheses, discharged here by the policy); the invariant-form tops need
 `EpCapPre` at a state that also has a waiting thread, which is not built. No premises.
 -/

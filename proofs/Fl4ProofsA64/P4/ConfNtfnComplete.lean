@@ -206,7 +206,7 @@ theorem bound_not_unbound {aag : PASA L} {l : L} {p e n : ObjRef} (hp : aag.canR
   rw [hx, hy] at this
   simp only [Option.some.injEq, KernelObject.tcb.injEq] at this
   subst this
-  rw [hu y hy] at hb
+  rw [hu y hx] at hb
   cases hb
 
 /-- The notification a thread is bound to is the same in both runs. -/
