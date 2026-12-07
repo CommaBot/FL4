@@ -65,6 +65,25 @@ theorem ro_keep {α : Type} {m : SMonad Z α} {P : State Z → Prop} (h : ∀ s 
 theorem TcbPolEq.yieldTo (x : Tcb) (v : Option ObjRef) : TcbPolEq x (tcbYieldToUpdate (fun _ => v) x) := by
   constructor <;> rfl
 
+/-- A subject-owned scheduling context given a yield link to a thread of the subject (S0 delta 5: the `scYieldFrom` edge is
+reflexive). -/
+theorem PIV.updateSc_yieldSet {p ct : ObjRef} (hown : aag.objAbs p = aag.subject) (hct : aag.objAbs ct = aag.subject)
+    {f : SchedContext → SchedContext} (hf : ∀ s, (f s).scTcb = s.scTcb) (hr : ∀ s, (f s).scReplies = s.scReplies)
+    (hy : ∀ s, (f s).scYieldFrom = s.scYieldFrom ∨ (f s).scYieldFrom = some ct) :
+    PIV aag (updateSchedContext p f : SMonad Z Unit) := by
+  intro σ hs y hy'
+  obtain ⟨s, n, hk, rfl⟩ := updateSchedContext_mem hy'
+  refine ⟨Integrity.of_scUpd σ p s _ n hk (IntegrityAtomic.lrefl _ _ (by rw [hown]; rfl)),
+    hs.of_scLink hk (fun t h => Or.inl (by rw [← hf s]; exact h)) (fun r h => Or.inl (by rw [hr s] at h; exact h))
+      (fun t h => ?_)⟩
+  rcases hy s with e | e
+  · exact Or.inl (e ▸ h)
+  · rw [e] at h
+    have : ct = t := Option.some.inj h
+    subst this
+    rw [hown, hct]
+    exact Or.inr (hs.wf.2.1 _)
+
 /-- **`yieldBlock` keeps `Integrity` and `PasRefined`** from a state whose current thread is the subject's. -/
 theorem yieldBlock_iv (hmq : aag.mayEditReadyQueues) {sc : ObjRef} (hown : aag.objAbs sc = aag.subject) :
     IV aag (fun s => PasRefined aag s ∧ aag.objAbs s.curThread = aag.subject) (yieldBlock sc : SMonad Z Bool)
@@ -89,10 +108,14 @@ theorem yieldBlock_iv (hmq : aag.mayEditReadyQueues) {sc : ObjRef} (hown : aag.o
     refine IV.bind (Q' := fun _ s => PasRefined aag s)
       (IV.conseq (tcbSchedAction_piv hmq _ _) (fun s hs => hs) fun _ _ h => h) fun _ => ?_
     exact IV.pure _ fun s hs => hs
-  · refine IV.bind (Q' := fun _ s => PasRefined aag s)
-      (fun σ hs y hy => PIV.threadSet (f := tcbYieldToUpdate fun _ => some sc) hs.2
-        (fun x => TcbPolEq.yieldTo x _) σ hs.1 y hy) fun _ => ?_
-    refine IV.bind (Q' := fun _ s => PasRefined aag s) (PIV.updateSc_owned hown (fun s => Or.inl rfl) (fun s => rfl)) fun _ => ?_
+  · refine IV.bind (Q' := fun _ s => PasRefined aag s ∧ aag.objAbs ct = aag.subject)
+      (fun σ hs y hy => by
+        have r := PIV.threadSet (f := tcbYieldToUpdate fun _ => some sc) hs.2
+          (fun x => TcbPolEq.yieldTo x _) σ hs.1 y hy
+        exact ⟨r.1, r.2, hs.2⟩) fun _ => ?_
+    refine IV.bind (Q' := fun _ s => PasRefined aag s)
+      (fun σ hs y hy => PIV.updateSc_yieldSet (f := scYieldFromUpdate fun _ => some ct) hown hs.2 (fun s => rfl) (fun s => rfl)
+        (fun s => Or.inr rfl) σ hs.1 y hy) fun _ => ?_
     refine IV.bind (Q' := fun _ s => PasRefined aag s) (tcbSchedAction_piv hmq _ _) fun _ => ?_
     refine IV.bind (Q' := fun _ s => PasRefined aag s) (tcbSchedAction_piv hmq _ _) fun _ => ?_
     refine IV.bind (Q' := fun _ s => PasRefined aag s) (tcbSchedAction_piv hmq _ _) fun _ => ?_

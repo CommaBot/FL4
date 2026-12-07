@@ -205,6 +205,10 @@ on the VCPU only (`VcpuState.tcb`); `hrefTcb` is its thread-side edge (`tcbVcpuO
   the Reply the `schedBind` authority over the caller's context chain (`replyRemove`'s writes). -/
   | replyTcb (r t : ObjRef) : (∃ x, σ.kheap r = some (.reply x) ∧ x.replyTcb = some t) →
       StateObjsToPolicy σ r .reply t
+  /-- **FL4 MCS design clause** (S0 delta 5): a scheduling context a thread yielded to may be bound to the yielder by its
+  owner (`schedBind`, like `scTcb`): `completeYieldTo` writes the yielder's registers and the context's yield link. -/
+  | scYieldFrom (sc t : ObjRef) : (∃ s n, σ.kheap sc = some (.schedContext s n) ∧ s.scYieldFrom = some t) →
+      StateObjsToPolicy σ sc .schedBind t
 
 /-- l4v `state_asids_to_policy_arch` (`state_asids_to_policy_aux`, X64 shape), without `sata_asid_lookup`
 (S4): the ASIDs a cap may affect, and the ASID-pool-maps-ASID edges. -/

@@ -83,6 +83,9 @@ theorem PasRefined.of_replyUpdate {σ σ' : State Z} {p : ObjRef} {ro ro' : Repl
   | .scTcb _ _ h1 =>
     obtain ⟨s, n0, hv, ht⟩ := h1
     exact hp.objs _ _ _ (.scTcb _ _ ⟨s, n0, nt _ _ hv (by simp), ht⟩)
+  | .scYieldFrom _ _ h1 =>
+    obtain ⟨s, n0, hv, ht⟩ := h1
+    exact hp.objs _ _ _ (.scYieldFrom _ _ ⟨s, n0, nt _ _ hv (by simp), ht⟩)
   | .tcbSc _ _ h1 => exact hp.objs _ _ _ (.tcbSc _ _ (by rwa [tc] at h1))
   | .ntfnSc _ _ h1 =>
     obtain ⟨y, hv, ht⟩ := h1
@@ -211,6 +214,9 @@ theorem PasRefined.of_tcbLink {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp :
     | .scTcb sc q h1 =>
       obtain ⟨s, n, hv, ht⟩ := h1
       exact hp.objs _ _ _ (.scTcb sc q ⟨s, n, nt sc _ hv (by simp), ht⟩)
+    | .scYieldFrom sc q h1 =>
+      obtain ⟨s, n, hv, ht⟩ := h1
+      exact hp.objs _ _ _ (.scYieldFrom sc q ⟨s, n, nt sc _ hv (by simp), ht⟩)
     | .tcbSc q sc h1 =>
       obtain ⟨t2, ht2, hb⟩ := h1
       by_cases hx : q = p

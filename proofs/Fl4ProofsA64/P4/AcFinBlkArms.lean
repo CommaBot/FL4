@@ -85,7 +85,22 @@ theorem KB.setCapQ (c : Cap) (slot : CslotPtr) (hc : ¬ NamesQS c) :
     (a c' hav).elim (fun h => absurd (h ▸ hn) hc) id
   rw [e] at hcap ⊢
   refine BRL.write hk (fun x' e => ?_) (fun y e => ?_) (fun y q e _ => ?_)
-    (fun _ _ e => ?_) (fun _ _ e => ?_) (fun _ e => ?_) (fun _ e => ?_) hcap
+    (fun _ _ e => ?_) (fun _ _ e => ?_) (fun _ e => ?_) (fun _ e => ?_)
+    (fun x' e => ?htY) (fun x0 e => ?htYF) (fun _ _ e => ?_) (fun _ _ e => ?_) hcap
+  case htY =>
+    subst e
+    cases ko with
+    | tcb t =>
+      obtain ⟨i, hi, -, rfl⟩ := hup
+      exact ⟨t, rfl, by interval_cases i <;> rfl⟩
+    | _ => simp only [CapSlotUpd] at hup
+  case htYF =>
+    subst e
+    cases ko' with
+    | tcb t' =>
+      obtain ⟨i, hi, -, rfl⟩ := hup
+      exact ⟨_, rfl, by interval_cases i <;> rfl⟩
+    | _ => simp only [CapSlotUpd] at hup
   · subst e
     cases ko with
     | tcb t =>
@@ -150,6 +165,7 @@ theorem KB.setVcpu (p : ObjRef) (v : Vcpu) : KB (Fl4SpecA64.setVcpu p v : SMonad
   obtain ⟨a, rfl⟩ := hold
   exact BRL.write hk (fun _ e => by cases e) (fun _ e => by cases e) (fun _ _ e => by cases e)
     (fun _ _ e => by cases e) (fun _ _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e)
+    (fun _ e => by cases e) (fun _ e => by cases e) (fun _ _ e => by cases e) (fun _ _ e => by cases e)
     (fun c _ hav => avail_write (new := .archObj (.vcpu v)) hk ⟨rfl, fun ⟨_, e⟩ => (by cases e), fun _ _ e => by cases e⟩ c hav)
 
 theorem KB.archThreadSet (f : ArchTcb → ArchTcb) (t : ObjRef) :
@@ -389,7 +405,7 @@ theorem KQ.suspend (hS : SchedKeepB) (t : ObjRef) : KQ (Fl4SpecA64.suspend t : S
   unfold getThreadState updateRestartPc
   refine KQ.bind (KB.kq (KB.threadGet _ _)) fun _ => KQ.bind (KB.kq (KB.when (KB.asUser _ _))) fun _ =>
     KQ.bind (KB.kq (KB.tcbSchedAction _ _)) fun _ => KQ.bind (KB.kq (KB.tcbReleaseRemove _)) fun _ =>
-    KQ.bind (KB.kq (KB.schedContextCancelYieldTo _)) fun _ => ?_
+    KQ.bind (KBb.kq (KBb.schedContextCancelYieldTo _)) fun _ => ?_
   exact (KF.setState t unblk_inactive).kq
 
 theorem KQ.replyArm (hS : SchedKeepB) (r : ObjRef) : KQ (getReplyTcb r >>= fun tptr =>

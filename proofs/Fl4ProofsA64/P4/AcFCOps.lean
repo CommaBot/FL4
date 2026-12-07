@@ -97,6 +97,10 @@ theorem PasRefined.of_frameC {σ σ' : State Z} (hp : PasRefined aag σ) (h : Fr
     obtain ⟨s, n, hv, ht⟩ := h1
     obtain ⟨s0, h0, hc⟩ := h.sc hv
     exact .scTcb _ _ ⟨s0, n, h0, hc.2.2.1.symm ▸ ht⟩
+  | scYieldFrom _ _ h1 =>
+    obtain ⟨s, n, hv, ht⟩ := h1
+    obtain ⟨s0, h0, hc⟩ := h.sc hv
+    exact .scYieldFrom _ _ ⟨s0, n, h0, hc.2.2.2.2.2.1.symm ▸ ht⟩
   | tcbSc _ _ h1 => exact .tcbSc _ _ (tc ▸ h1)
   | ntfnSc _ _ h1 =>
     obtain ⟨x, hv, ht⟩ := h1

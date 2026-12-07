@@ -15,7 +15,7 @@ open Classical
 noncomputable section
 
 /-- The link fields of `BRL`. -/
-structure LK (σ σ' : State Unit) : Prop where
+structure LK0 (σ σ' : State Unit) : Prop where
   sc : ∀ p y' k', σ'.kheap p = some (.schedContext y' k') →
     ∃ y k, σ.kheap p = some (.schedContext y k) ∧ y'.scNtfn = y.scNtfn
   scF : ∀ p y k, σ.kheap p = some (.schedContext y k) →
@@ -25,7 +25,11 @@ structure LK (σ σ' : State Unit) : Prop where
   ntF : ∀ p z, σ.kheap p = some (.notification z) →
     ∃ z', σ'.kheap p = some (.notification z') ∧ z'.ntfnSc = z.ntfnSc
 
-theorem LK.trans {σ σ' σ'' : State Unit} (a : LK σ σ') (b : LK σ' σ'') : LK σ σ'' where
+/-- `LK0` and the yield fields. -/
+structure LK (σ σ' : State Unit) : Prop extends LK0 σ σ' where
+  yk : YK σ σ'
+
+theorem LK0.trans {σ σ' σ'' : State Unit} (a : LK0 σ σ') (b : LK0 σ' σ'') : LK0 σ σ'' where
   sc p y k h := by
     obtain ⟨y1, k1, h1, e1⟩ := b.sc p y k h
     obtain ⟨y0, k0, h0, e0⟩ := a.sc p y1 k1 h1
@@ -43,12 +47,15 @@ theorem LK.trans {σ σ' σ'' : State Unit} (a : LK σ σ') (b : LK σ' σ'') : 
     obtain ⟨z2, h2, e2⟩ := b.ntF p z1 h1
     exact ⟨z2, h2, e2.trans e1⟩
 
-theorem LK.write {σ : State Unit} {p : ObjRef} {old new : KernelObject} (hold : σ.kheap p = some old)
+theorem LK.trans {σ σ' σ'' : State Unit} (a : LK σ σ') (b : LK σ' σ'') : LK σ σ'' :=
+  { toLK0 := a.toLK0.trans b.toLK0, yk := a.yk.trans b.yk }
+
+theorem LK0.write {σ : State Unit} {p : ObjRef} {old new : KernelObject} (hold : σ.kheap p = some old)
     (hsc : ∀ y' k', new = .schedContext y' k' → ∃ y k, old = .schedContext y k ∧ y'.scNtfn = y.scNtfn)
     (hscF : ∀ y k, old = .schedContext y k → ∃ y' k', new = .schedContext y' k' ∧ y'.scNtfn = y.scNtfn)
     (hnt : ∀ z', new = .notification z' → ∃ z, old = .notification z ∧ z'.ntfnSc = z.ntfnSc)
     (hntF : ∀ z, old = .notification z → ∃ z', new = .notification z' ∧ z'.ntfnSc = z.ntfnSc) :
-    LK σ (updHeap σ p new) where
+    LK0 σ (updHeap σ p new) where
   sc q y' k' h := by
     by_cases e : q = p
     · subst e
@@ -80,6 +87,14 @@ theorem LK.write {σ : State Unit} {p : ObjRef} {old new : KernelObject} (hold :
       exact ⟨z', by rw [upd_eq, hn'], es⟩
     · exact ⟨z, by rw [upd_ne e]; exact h, rfl⟩
 
+theorem LK.write {σ : State Unit} {p : ObjRef} {old new : KernelObject} (hold : σ.kheap p = some old)
+    (hsc : ∀ y' k', new = .schedContext y' k' → ∃ y k, old = .schedContext y k ∧ y'.scNtfn = y.scNtfn)
+    (hscF : ∀ y k, old = .schedContext y k → ∃ y' k', new = .schedContext y' k' ∧ y'.scNtfn = y.scNtfn)
+    (hnt : ∀ z', new = .notification z' → ∃ z, old = .notification z ∧ z'.ntfnSc = z.ntfnSc)
+    (hntF : ∀ z, old = .notification z → ∃ z', new = .notification z' ∧ z'.ntfnSc = z.ntfnSc)
+    (hyk : YK σ (updHeap σ p new)) : LK σ (updHeap σ p new) :=
+  { toLK0 := LK0.write hold hsc hscF hnt hntF, yk := hyk }
+
 theorem LK.of_setCap {σ : State Unit} {c : Cap} {slot : CslotPtr} {x : Unit × State Unit}
     (h : x ∈ ((setCap c slot : SMonad Unit Unit) σ).1) : LK σ x.2 := by
   obtain ⟨p, cref⟩ := slot
@@ -88,8 +103,26 @@ theorem LK.of_setCap {σ : State Unit} {c : Cap} {slot : CslotPtr} {x : Unit × 
   exact LK.write hk (fun _ _ e => by subst e; simp only [CapSlotUpd] at hup)
     (fun _ _ e => by subst e; simp only [CapSlotUpd] at hup)
     (fun _ e => by subst e; simp only [CapSlotUpd] at hup) (fun _ e => by subst e; simp only [CapSlotUpd] at hup)
+    (YK.write hk
+      (fun x' e => by
+        subst e
+        cases ko with
+        | tcb t =>
+          obtain ⟨i, hi, -, rfl⟩ := hup
+          exact ⟨t, rfl, by interval_cases i <;> rfl⟩
+        | _ => simp only [CapSlotUpd] at hup)
+      (fun x e => by
+        subst e
+        cases ko' with
+        | tcb t' =>
+          obtain ⟨i, hi, -, rfl⟩ := hup
+          exact ⟨_, rfl, by interval_cases i <;> rfl⟩
+        | _ => simp only [CapSlotUpd] at hup)
+      (fun _ _ e => by subst e; simp only [CapSlotUpd] at hup)
+      (fun _ _ e => by subst e; simp only [CapSlotUpd] at hup))
 
-theorem Links.of_LK {σ σ' : State Unit} (h : Links σ) (r : LK σ σ') (hc : CapKeepS σ σ') : Links σ' where
+theorem Links.of_LK0 {σ σ' : State Unit} (h : Links σ) (r : LK0 σ σ') (hc : CapKeepS σ σ') (hy : YL σ') : Links σ' where
+  yl := hy
   scNtfn sc y' k' n h1 hne h2 := by
     obtain ⟨y, k, h0, e⟩ := r.sc sc y' k' h1
     obtain ⟨z, hz, hs⟩ := h.scNtfn sc y k n h0 hne (e.symm.trans h2)
@@ -102,6 +135,9 @@ theorem Links.of_LK {σ σ' : State Unit} (h : Links σ) (r : LK σ σ') (hc : C
     obtain ⟨y, k, hy, e2⟩ := r.sc sc y' k' h3
     exact e2.trans (h.ntfnSc p nm0 z sc y k hz (e.symm.trans h2) hy)
   noIdleSc sc n av := h.noIdleSc sc n (hc _ (Or.inr ⟨sc, n, rfl⟩) av)
+
+theorem Links.of_LK {σ σ' : State Unit} (h : Links σ) (r : LK σ σ') (hc : CapKeepS σ σ') : Links σ' :=
+  h.of_LK0 r.toLK0 hc (h.yl.keep r.yk)
 
 /-! ## The recursion's cap writes -/
 
@@ -224,7 +260,7 @@ theorem Links.doUnbindNtfnSc {σ : State Unit} (h : Links σ) {n sc : ObjRef} {n
           (.schedContext (scNtfnUpdate (fun _ => none) sc') k)) :=
       fun c _ hav => avail_write (new := .schedContext (scNtfnUpdate (fun _ => none) sc') k) hko
         ⟨rfl, fun ⟨_, e⟩ => (by cases e), fun _ _ e => by cases e⟩ c hav
-    refine ⟨?_, ?_, ?_⟩
+    refine ⟨?_, ?_, ?_, ?_⟩
     · intro q y' k' n' h1 hne h2
       by_cases hq : q = sc
       · subst hq
@@ -282,6 +318,10 @@ theorem Links.doUnbindNtfnSc {σ : State Unit} (h : Links σ) {n sc : ObjRef} {n
             exact h.ntfnSc p nm0 z sc2 y k2 hz1 hz2 hz3
     · intro sc2 n2 av
       exact h.noIdleSc sc2 n2 (capA _ (Or.inr ⟨sc2, n2, rfl⟩) (capB _ (Or.inr ⟨sc2, n2, rfl⟩) av))
+    · exact h.yl.keep ((YK.write hk (fun _ e => by cases e) (fun _ e => by cases e) (fun _ _ e => by cases e)
+        (fun _ _ e => by cases e)).trans
+        (YK.write hko (fun _ e => by cases e) (fun _ e => by cases e)
+          (fun y2 k2 e => by cases e; exact ⟨sc', k, rfl, rfl⟩) (fun y2 k2 e => by cases e; exact ⟨_, _, rfl, rfl⟩)))
   | _ => simp [NonDet.fail] at g2
 
 

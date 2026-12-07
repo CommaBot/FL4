@@ -33,7 +33,7 @@ def NoEdgeObj : Option KernelObject → Prop
     (∀ t, ko = .tcb t → tcbStToAuth t.tcbState = ∅ ∧ t.tcbBoundNotification = none ∧ t.tcbArch.tcbVcpu = none ∧
       t.tcbExt.tcbRunVcpu = none ∧ t.tcbSchedContext = none) ∧
     (∀ vc, ko = .archObj (.vcpu vc) → vc.vcpuTcb = none ∧ vc.vcpuExt.runCaller = none) ∧
-    (∀ sc n, ko = .schedContext sc n → sc.scTcb = none) ∧
+    (∀ sc n, ko = .schedContext sc n → sc.scTcb = none ∧ sc.scYieldFrom = none) ∧
     (∀ n, ko = .notification n → n.ntfnSc = none) ∧
     (∀ r, ko = .reply r → r.replyTcb = none) ∧
     (∀ sc n, ko = .schedContext sc n → ∀ r, r ∉ sc.scReplies) ∧
@@ -239,7 +239,13 @@ theorem PasRefined.of_noEdgeHeap {σ σ' : State Z} (hp : PasRefined aag σ)
       obtain ⟨s0, n, hs, ht⟩ := h1
       rcases objk x _ hs with h3 | h3 | ⟨_, _, _, hk1, _⟩
       · exact hp.objs _ _ _ (.scTcb x y ⟨s0, n, h3, ht⟩)
-      · rw [h3.2.2.2.1 s0 n rfl] at ht; simp at ht
+      · rw [(h3.2.2.2.1 s0 n rfl).1] at ht; simp at ht
+      · simp at hk1
+    | scYieldFrom _ _ h1 =>
+      obtain ⟨s0, n, hs, ht⟩ := h1
+      rcases objk x _ hs with h3 | h3 | ⟨_, _, _, hk1, _⟩
+      · exact hp.objs _ _ _ (.scYieldFrom x y ⟨s0, n, h3, ht⟩)
+      · rw [(h3.2.2.2.1 s0 n rfl).2] at ht; simp at ht
       · simp at hk1
     | tcbSc _ _ h1 =>
       obtain ⟨x', hx, hv⟩ := h1

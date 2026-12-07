@@ -21,7 +21,8 @@ theorem updateSc_owned {σ : State Z} {p : ObjRef} {f : SchedContext → SchedCo
     (hp : PasRefined aag σ) (hown : aag.objAbs p = aag.subject)
     (hf : ∀ s, (f s).scTcb = s.scTcb ∨ (f s).scTcb = none)
     (hn : ∀ s, (f s).scNtfn = s.scNtfn) (hr : ∀ s, ∀ r ∈ (f s).scReplies, r ∈ s.scReplies)
-    (h : x ∈ ((updateSchedContext p f : SMonad Z Unit) σ).1) :
+    (h : x ∈ ((updateSchedContext p f : SMonad Z Unit) σ).1)
+    (hy : ∀ s, (f s).scYieldFrom = s.scYieldFrom ∨ (f s).scYieldFrom = none := by intro s; exact Or.inl rfl) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   unfold updateSchedContext at h
   obtain ⟨⟨ko, s⟩, hz, g⟩ := bind_mem h
@@ -34,7 +35,7 @@ theorem updateSc_owned {σ : State Z} {p : ObjRef} {f : SchedContext → SchedCo
     unfold setSchedContext at g
     obtain ⟨_, _, e⟩ := setObject_memC g
     subst e
-    exact ⟨Integrity.of_ownedUpd _ p _ hown, hp.of_shrink hk (new := .schedContext (f sc) n) ⟨hf sc, hr sc⟩⟩
+    exact ⟨Integrity.of_ownedUpd _ p _ hown, hp.of_shrink hk (new := .schedContext (f sc) n) ⟨hf sc, hr sc, hy sc⟩⟩
   | _ => simp [NonDet.fail] at g
 
 /-- **`schedContextSetInactive`** of a context of the subject. -/
