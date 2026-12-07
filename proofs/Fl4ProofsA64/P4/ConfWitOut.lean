@@ -101,44 +101,6 @@ theorem NRR.upd {σ : State Unit} (h : NRR σ) {p : ObjRef} {ko : KernelObject}
   · subst e; rw [Function.update_self] at hk; exact hko x (Option.some.inj hk) ep r pl
   · rw [Function.update_of_ne e] at hk; exact h t x ep r pl hk
 
-theorem NRR.blockStep {σ : State Unit} (h : NRR σ) {t : ObjRef} {x : Tcb} {ts : ThreadState}
-    (hts : ∀ ep r pl, ts ≠ .blockedOnReceive ep (some r) pl) : NRR (blockStep σ t x ts) := fun t' x' ep r pl hk => by
-  rw [blockStep_kheap] at hk
-  by_cases e : t' = t
-  · subst e
-    rw [Function.update_self] at hk
-    simp only [Option.some.injEq, KernelObject.tcb.injEq] at hk
-    subst hk
-    exact hts ep r pl
-  · rw [Function.update_of_ne e] at hk; exact h t' x' ep r pl hk
-
-theorem NRR.of_runStep {σ : State Unit} (h : NRR σ) (d : ObjRef) : NRR (runStep σ d) :=
-  h.blockStep (fun _ _ _ h => nomatch h)
-
-theorem NRR.of_push {σ : State Unit} (h : NRR σ) (c r : ObjRef) : NRR (replyPushStep σ c r) := by
-  unfold replyPushStep
-  exact (h.upd (fun x h => by cases h)).blockStep (fun _ _ _ h => nomatch h)
-
-theorem NRR.of_xfer {σ : State Unit} (h : NRR σ) {e snd rcv : ObjRef} {q : Endpoint} {xs xr : Tcb}
-    (hq : σ.kheap e = some (.endpoint q)) (hs : σ.kheap snd = some (.tcb xs)) (hr : σ.kheap rcv = some (.tcb xr)) (d : ObjRef)
-    (badge : Badge) : NRR (updK (deqStep σ e d) rcv (xferObj snd rcv badge (deqStep σ e d))) := by
-  have ens : e ≠ snd := fun c => by rw [c, hs] at hq; cases hq
-  have enr : e ≠ rcv := fun c => by rw [c, hr] at hq; cases hq
-  have hs' : (deqStep σ e d).kheap snd = some (.tcb xs) := by
-    unfold deqStep; rw [updK_kheap, Function.update_of_ne ens.symm]; exact hs
-  have hr' : (deqStep σ e d).kheap rcv = some (.tcb xr) := by
-    unfold deqStep; rw [updK_kheap, Function.update_of_ne enr.symm]; exact hr
-  have xo : xferObj snd rcv badge (deqStep σ e d) = .tcb (xferTcb xs xr badge) := by
-    unfold xferObj
-    simp only [Fl4ProofsA64.P4.tcbOf, hs', hr', Option.getD_some]
-  rw [xo]
-  have h1 : NRR (deqStep σ e d) := h.upd (fun x h => by cases h)
-  exact h1.upd (fun x hx ep r' pl => by
-    have hx' := KernelObject.tcb.inj hx
-    subst hx'
-    rw [(xferTcb_keep xs xr badge).1]
-    exact h _ xr ep r' pl hr)
-
 theorem jS_nrr {f : WFam} (h1 : ∀ ep r pl, f.t1.tcbState ≠ .blockedOnReceive ep (some r) pl)
     (h5 : ∀ ep r pl, f.t5.tcbState ≠ .blockedOnReceive ep (some r) pl) : NRR (jS f) := fun t x ep r pl hk => by
   rw [jS_kheap] at hk
