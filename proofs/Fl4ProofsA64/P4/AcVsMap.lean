@@ -107,7 +107,7 @@ theorem VsReach.of_pteGrow {σ σ' : State Z} {Q : ObjRef} {pt : PT} {idx : Word
           obtain ⟨pt0, hpt0, -, hne2⟩ := hT ht
           exact hne2 hq.symm
       · rcases ih with ih | ⟨ht, hq, -⟩
-        · exact Or.inr ⟨ht2, hpp, q0, ih, hsh, rfl⟩
+        · exact Or.inr ⟨ht2, hpp, sh0, ih, hsh, rfl⟩
         · exfalso
           obtain ⟨pt0, hpt0, -, hne2⟩ := hT ht
           exact hne2 hq.symm
@@ -153,7 +153,7 @@ theorem storePte_map_step {σ : State Z} (hp : PasRefined aag σ) {ptT : PtType}
   refine ⟨Integrity.of_ownedUpd σ _ _ hown, ?_, hv⟩
   refine hp.of_vsGrow hv.nv hv.cdt hv.irq (fun q y hy => ?_) (fun hi p0 hp0 => by rw [← hv.asid]; exact hp0)
     (fun asid pp root f hf he => ?_)
-  · exact stateVrefs_pteGrow hk rfl rfl hm q y hy
+  · exact stateVrefs_pteGrow (σ' := updHeap σ (tableBase ptT p) (.archObj (.pageTable (ptUpd pt (tableIndex ptT p) e)))) hk rfl rfl hm q y hy
   · by_cases hpp : pp = tableBase ptT p
     · subst hpp
       simp only [updHeap, Function.update_self, Option.some.injEq] at hf
