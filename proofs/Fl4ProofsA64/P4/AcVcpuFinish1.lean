@@ -8,6 +8,9 @@ scheduler action changed (`TailForm`). Closed under the six primitives; `tail_ne
 write of a thread outside the subjects one `tcbVcpuComplete` atom (S0 delta 6). No premises.
 -/
 import Fl4ProofsA64.P4.AcVcpuCRRun
+import Fl4ProofsA64.P4.AcTcbSched
+import Fl4ProofsA64.P4.AcIrqBase
+import Fl4ProofsA64.P4.AcFinObj
 
 set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
@@ -166,6 +169,33 @@ theorem completeTail_net {σ : State Unit} {ct : ObjRef} {t : Tcb} (hk : σ.khea
   have T5 := T4.asUser (f := do let ip ← getRegister nextInstructionRegister; setRegister faultRegister ip)
     ((URO.getRegister _).bind fun _ => URO.setRegister _ _) h5
   exact T5.setThreadState _ g5
+
+variable {L : Type} {aag : PASA L}
+
+/-- **The tail is one `tcbVcpuComplete` atom** (S0 delta 6): `Integrity` (guarded by `mayActivate`) and `PasRefined` (the new TCB
+confers no edge the old one did not: `ObjShrink`). -/
+theorem completeTail_int {σ : State Unit} {ct : ObjRef} {t : Tcb} (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate)
+    (hp : PasRefined aag σ) (hk : σ.kheap ct = some (.tcb t)) (hst : t.tcbState = .ext .runningVM)
+    (stop : RunStop) (w1 w2 w3 : Word) {x : Unit × State Unit}
+    (hx : x ∈ ((completeTail ct stop w1 w2 w3 : SMonad Unit Unit) σ).1) :
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+  obtain ⟨regs, A, hσ⟩ := completeTail_net hk stop w1 w2 w3 hx
+  let t' : Tcb := { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running, tcbExt := { t.tcbExt with tcbRunVcpu := none } }
+  have e : x.2 = { updHeap σ ct (.tcb t') with schedulerAction := A } := by rw [hσ]; rfl
+  have hI : Integrity aag σ (updHeap σ ct (.tcb t')) :=
+    Integrity.of_finObj hk (by simp) (by simp) (fun _ => rfl)
+      (Relation.ReflTransGen.single (.tcbVcpuComplete t regs hst hact))
+  have hP : PasRefined aag (updHeap σ ct (.tcb t')) := by
+    refine hp.of_shrink hk (new := .tcb t') ?_
+    refine ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inr rfl, Or.inl rfl, rfl, ?_, ?_⟩
+    · intro y hy; simp [tcbStToAuth, t'] at hy
+    · intro ep r pl h; cases h
+  have hq : FrameQ (updHeap σ ct (.tcb t')) { updHeap σ ct (.tcb t') with schedulerAction := A } :=
+    { kheap := rfl, cdt := rfl, orig := rfl, irqNode := rfl, irqState := rfl, machine := MachineKeep.refl _, arch := rfl }
+  have hq' : FrameQT (updHeap σ ct (.tcb t')) { updHeap σ ct (.tcb t') with schedulerAction := A } :=
+    { kheap := rfl, cdt := rfl, orig := rfl, irqNode := rfl, irqState := rfl, machine := MachineKeep.refl _, arch := rfl }
+  rw [e]
+  exact ⟨hI.trans (Integrity.of_frameQ hq hm), hP.of_frameQ hq'⟩
 
 end
 
