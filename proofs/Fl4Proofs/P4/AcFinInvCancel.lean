@@ -722,7 +722,7 @@ theorem KT.schedContextUnbindTcb (hS : SchedKeepK) (sc : ObjRef) :
 theorem KT.schedContextUnbindAllTcbs (hS : SchedKeepK) (sc : ObjRef) :
     KT (Fl4Spec.schedContextUnbindAllTcbs sc : SMonad Unit Unit) := by
   unfold Fl4Spec.schedContextUnbindAllTcbs
-  exact KT.bind (KT.getSchedContext _) fun _ => KT.when (KT.schedContextUnbindTcb hS _)
+  exact KT.bind (KT.getSchedContext _) fun _ => KT.bind (KT.gets _) fun _ => KT.when (KT.schedContextUnbindTcb hS _)
 
 theorem KT.storeWordOffs (p : ObjRef) (o : Nat) (v : Word) :
     KT (Fl4Spec.storeWordOffs p o v : SMonad Unit Unit) := by

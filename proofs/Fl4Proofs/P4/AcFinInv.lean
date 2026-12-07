@@ -1,5 +1,5 @@
 /-
-P4 (DESIGN.md §9), FinInv, AArch64: **the loop invariant `K` of finalisation** and its preservation by the cap writes of
+P4 (DESIGN.md §9), FinInv, x86: **the loop invariant `K` of finalisation** and its preservation by the cap writes of
 the recursion (`FinStable`, `P4/AcFinRec`).
 
 `K` is `FinK`: the cap-reachable queue / link invariant `AcInvQcapA` (`P4/AcInvQA`) and `FrameNoWrapA` (`P4/AcInvFrA`): the facts `unbindMaybeNotification`,
@@ -14,7 +14,7 @@ import Fl4Proofs.P4.AcFinArms
 import Fl4Proofs.P4.AcInvQA
 import Fl4Proofs.P4.AcInvBridgeXQ
 import Fl4Proofs.P4.AcInvFrA
-import Fl4Proofs.P4.AcVsAsid
+import Fl4Proofs.P4.AcVsRootAl
 
 namespace Fl4Proofs.P4
 
@@ -30,11 +30,11 @@ variable {Z : Type} [StateExt Z]
 /-- The cap names an object whose queue or link `K` speaks of. -/
 def NamesQ (c : Cap) : Prop :=
   (∃ p b r, c = .endpointCap p b r) ∨ (∃ p b r, c = .notificationCap p b r) ∨ (∃ r rr, c = .replyCap r rr) ∨
-    ∃ p R sz dev md, c = .archObjectCap (.frameCap p R sz dev md)
+    ∃ dev p R mt sz md, c = .archObjectCap (.pageCap dev p R mt sz md)
 
 theorem ZombieOrNull.not_namesQ {c : Cap} (h : ZombieOrNull c) : ¬ NamesQ c := by
   rcases h with rfl | ⟨_, _, _, rfl⟩ <;>
-    rintro (⟨_, _, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, e⟩) <;> cases e
+    rintro (⟨_, _, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, _, e⟩) <;> cases e
 
 /-- The cap is in a slot of a TCB or a well-formed CNode. -/
 def Avail (σ : State Z) (c : Cap) : Prop := ∃ sl : CslotPtr, HolderOkA σ sl.1 ∧ capsOfState σ sl = some c
@@ -72,9 +72,9 @@ structure FinK (σ : State Unit) : Prop extends AcInvQcapA σ where
   rootAligned : RootAlignedA σ
 
 theorem frameNoWrap_keep {σ σ' : State Unit} (h : FrameNoWrapA σ) (c : CapKeep σ σ') : FrameNoWrapA σ' := by
-  intro sl p R sz dev md hh hc
-  obtain ⟨sl0, h0, c0⟩ := c _ (Or.inr (Or.inr (Or.inr ⟨p, R, sz, dev, md, rfl⟩))) ⟨sl, hh, hc⟩
-  exact h sl0 p R sz dev md h0 c0
+  intro sl dev p R mt sz md hh hc
+  obtain ⟨sl0, h0, c0⟩ := c _ (Or.inr (Or.inr (Or.inr ⟨dev, p, R, mt, sz, md, rfl⟩))) ⟨sl, hh, hc⟩
+  exact h sl0 dev p R mt sz md h0 c0
 
 /-- **The preservation rule of `K`.** -/
 theorem FinK.keep {σ σ' : State Unit} (h : FinK σ) (o : ObjKeep σ σ') (c : CapKeep σ σ') :
@@ -336,6 +336,19 @@ theorem postCapDeletion_kheap {σ : State Z} {cl : Cap} {x : Unit × State Z}
     subst e4
     have e5 := pure_mem h4
     rw [e5, e3]; exact ⟨rfl, rfl⟩
+  case archObjectCap a =>
+    cases a
+    case ioPortCap f l o =>
+      unfold postCapDeletion archPostCapDeletion freeIoportRange setIoportMask at h
+      obtain ⟨y1, hy1, h1⟩ := bind_mem h
+      have e1 : y1 = (σ.archState.x64AllocatedIoPorts, σ) := hy1
+      subst e1
+      obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+      have e2 := pure_mem hy2
+      subst e2
+      rw [show x = _ from h2]
+      exact ⟨rfl, rfl⟩
+    all_goals exact triv (pure_mem h)
   all_goals exact triv h
 
 theorem FinK.emptySlot {σ : State Unit} (h : FinK σ) {slot : CslotPtr} {cl : Cap} {x : Unit × State Unit}
@@ -373,7 +386,7 @@ theorem FinK.emptySlot {σ : State Unit} (h : FinK σ) {slot : CslotPtr} {cl : C
   obtain ⟨⟨u8, t8⟩, hy8, h8⟩ := bind_mem h7
   refine FinK.of_kheap ?_ (postCapDeletion_kheap h8).1 (postCapDeletion_kheap h8).2
   refine FinK.setCap (h.of_kheap (by rfl) (by rfl)) (fun hn => ?_) hy8
-  rcases hn with ⟨_, _, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, e⟩ <;> cases e
+  rcases hn with ⟨_, _, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, _, e⟩ <;> cases e
 
 /-! ## The preemption point leaves the heap -/
 
@@ -470,7 +483,7 @@ theorem preemptionPoint_khe : KHE (preemptionPoint : PMonad Unit Unit) := by
     rw [returnOkE_mem hx]; exact HeapSame.refl _
 
 /-- **`K` is stable** under the cap writes of `recDel` and its preemption points. -/
-theorem finStable_qcap {L : Type} (aag : PASX L) : FinStable aag FinK where
+theorem finStable_qcap {L : Type} [HasIoAbs L] (aag : PASX L) : FinStable aag FinK where
   setCap σ c slot x _ h hz _ hx := h.setCap (fun hn => absurd hn hz.not_namesQ) hx
   empty σ slot cl x _ h _ hx := h.emptySlot hx
   swap σ s1 s2 x _ h _ _ hx := h.capSwapForDelete hx
@@ -478,23 +491,10 @@ theorem finStable_qcap {L : Type} (aag : PASX L) : FinStable aag FinK where
 
 end
 
-open Aeneas Aeneas.Std Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST fl4_core_a64 in
-/-- **`K` holds at every kernel entry** (no premise beyond the entry record). -/
-theorem FinK.ofEntry {S : Type} {st : machine.Store S} [LawfulStore st] {A : Type} {AR : A → HwRootA → Prop}
-    {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64}
-    {Bf : Set (U64 × Fl4Spec.Word)} {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J7 : JSlotA S} {s : S}
-    {a : A} {σ : State Unit} {m : McState}
-    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) : FinK σ :=
-  ⟨AcInvQcapA.ofEntry X, frameNoWrap_of_entry X, rootAligned_of_j X⟩
-
-open Aeneas Aeneas.Std Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4Proofs.P3.Wit
-  fl4_core_a64 in
-/-- **`K` at the `w1` boot state** on a one-node platform. -/
-theorem w1_finK {A : Type} (AR : A → HwRootA → Prop) (ar : machine.Arch A) {a : A}
-    (r now mt sl : U64) (uw : U64 → U64) (n : U64) (hAR : AR a bootHwA)
-    (h1 : Fl4Spec.fl4A64Platform.numNodes = 1) (hsl : Fl4Spec.MIN_BUDGET ≤ sl.bv)
-    (hr : specPtr r = Fl4Spec.armGlobalPtPtr) : FinK (w1SUA KB IB 1 now mt sl uw) :=
-  ⟨w1_acInvQcap AR ar r now mt sl uw n hAR h1 hsl hr, w1_acInvFr AR ar r now mt sl uw n hAR h1 hsl hr,
-    rootAligned_of_j (w1_stage3_one AR ar r now mt sl uw n hAR h1 hsl hr).toJStage3A⟩
+/-- **`K` from its parts** — **[J-x86-bridge]**: the A64 `FinK.ofEntry` / `w1_finK` derived the three facts from the entry record
+(`JStage3EntryA`); on x86 `AcInvBridgeX` / `AcInvBridgeXQ` (L2) provide `AcInvQcapA` (`AcInvQcapA.ofBridgeQ`) and `FrameNoWrapA`
+(`FrameNoWrapA.ofBridgeX`), and `RootAlignedA` is the stand-in of `AcVsRootAl`, so top-level theorems take the parts. -/
+theorem FinK.ofParts {σ : State Unit} (hq : AcInvQcapA σ) (hf : FrameNoWrapA σ) (hr : RootAlignedA σ) : FinK σ :=
+  ⟨hq, hf, hr⟩
 
 end Fl4Proofs.P4

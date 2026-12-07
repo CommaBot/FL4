@@ -37,7 +37,7 @@ theorem KS.of_frameC {α : Type} {m : SMonad Unit α} (h : FCOp m) : KS m := fun
       rw [e]
     · unfold capsOfState
       rw [a, b]
-      exact ⟨fun h => by simp [capOf] at h, fun h => by simp [capOf] at h⟩
+      exact ⟨fun h => by simp [Fl4Spec.capOf] at h, fun h => by simp [Fl4Spec.capOf] at h⟩
   exact ⟨fun ⟨sl, h⟩ => ⟨sl, (slot sl).1 h⟩, fun ⟨sl, h⟩ => ⟨sl, (slot sl).2 h⟩⟩
 
 instance (o : Option ObjRef) (a b : Option Bool) : IsFC (ifCondRefillUnblockCheck o a b : SMonad Unit Unit) := by
@@ -56,7 +56,7 @@ theorem finK_frame (σ : State Unit) (h : FinK σ) : FrameNoWrapA σ := h.frame
 /-- **Every `finaliseCap` arm keeps `K`** (`AcFinInvArms.fl4FinaliseCap_K`, interface discharged). -/
 theorem finaliseCap_K {σ : State Unit} (h : FinK σ) {cap : Cap} {slot : CslotPtr}
     (hh : HolderOkA σ slot.1) (hc : capsOfState σ slot = some cap)
-    (harch : ∀ a, cap = .archObjectCap a → ∃ v, a = .vcpuCap v) {final : Bool} {x : (Cap × Cap) × State Unit}
+    (harch : ∀ a, cap ≠ .archObjectCap a) {final : Bool} {x : (Cap × Cap) × State Unit}
     (hx : x ∈ (finaliseCap cap final σ).1) : FinK x.2 :=
   fl4FinaliseCap_K schedKeepK h hh hc harch hx
 

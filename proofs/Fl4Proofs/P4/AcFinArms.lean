@@ -27,18 +27,18 @@ noncomputable section
 variable {L : Type} [HasIoAbs L] {aag : PASX L} {K : State Unit → Prop}
 
 /-- `FinOk` at one cap. -/
-def FinArm (aag : PASX L) (K : State Unit → Prop) (Fn : FinFnA) (cap : Cap) : Prop :=
+def FinArm (aag : PASX L) (K : State Unit → Prop) (Fn : FinFn) (cap : Cap) : Prop :=
   ∀ (σ : State Unit) (slot : CslotPtr), PasRefined aag σ → K σ → HolderOkA σ slot.1 →
     capsOfState σ slot = some cap → aag.objAbs slot.1 = aag.subject →
     ∀ x ∈ (Fn cap (decide (isFinalCap' cap σ)) σ).1,
       Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ K x.2 ∧ ZombieOrNull x.1.1 ∧
         CapPolicyOk aag x.2 slot.1 x.1.1 ∧ CleanupOk aag x.1.2
 
-theorem FinOk.of_arms {Fn : FinFnA} (h : ∀ cap, FinArm aag K Fn cap) : FinOk aag K Fn :=
+theorem FinOk.of_arms {Fn : FinFn} (h : ∀ cap, FinArm aag K Fn cap) : FinOk aag K Fn :=
   fun cap σ slot => h cap σ slot
 
 /-- An arm that returns without writing. -/
-theorem FinArm.pure {Fn : FinFnA} {cap : Cap} {rem : Cap}
+theorem FinArm.pure {Fn : FinFn} {cap : Cap} {rem : Cap}
     (h : ∀ σ slot, PasRefined aag σ → capsOfState σ slot = some cap → aag.objAbs slot.1 = aag.subject →
       ∀ x ∈ (Fn cap (decide (isFinalCap' cap σ)) σ).1, x = ((rem, .nullCap), σ) ∧ ZombieOrNull rem ∧
         CapPolicyOk aag σ slot.1 rem) : FinArm aag K Fn cap := by
@@ -47,7 +47,7 @@ theorem FinArm.pure {Fn : FinFnA} {cap : Cap} {rem : Cap}
   exact ⟨Integrity.refl _ _, hp, hk, hz, hpol, CleanupOk.null⟩
 
 /-- An arm that returns the null cap without writing. -/
-theorem FinArm.null {Fn : FinFnA} {cap : Cap}
+theorem FinArm.null {Fn : FinFn} {cap : Cap}
     (h : ∀ σ : State Unit, ∀ x ∈ (Fn cap (decide (isFinalCap' cap σ)) σ).1, x = ((.nullCap, .nullCap), σ)) :
     FinArm aag K Fn cap :=
   FinArm.pure fun σ _ _ _ _ x hx => ⟨h σ x hx, Or.inl rfl, CapPolicyOk.nullCap _ _⟩
@@ -121,7 +121,7 @@ theorem fl4FinaliseCap_finOk (hr : FinRest aag K) (ha : ArchFinOk aag K) : FinOk
     exact FinArm.of_final (hr.notification p b r) fun σ x hx => liftM_when_false (by simp) hx
   | threadCap t =>
     refine FinArm.of_final (hr.thread t) fun σ x hx => ?_
-    have h0 := when_false_bind (f := fun _ => finaliseCap (.threadCap t) false) (by simp) hx
+    have h0 : x ∈ ((finaliseCap (.threadCap t) false : SMonad Unit (Cap × Cap)) σ).1 := hx
     unfold finaliseCap at h0
     have h1 := when_false_bind (by simp) h0
     have h2 := when_false_bind (by simp) h1
@@ -174,14 +174,14 @@ theorem fl4FinaliseCap_finOk (hr : FinRest aag K) (ha : ArchFinOk aag K) : FinOk
 theorem fl4CapDelete_fin (hr : FinRest aag K) (ha : ArchFinOk aag K) (hS : FinStable aag K) {slot : CslotPtr}
     {σ : State Unit} (hp : PasRefined aag σ) (hk : K σ) (hown : aag.objAbs slot.1 = aag.subject)
     {y : Except Unit Unit × State Unit} (hy : y ∈ (capDelete slot σ).1) : FinPost aag K σ y.2 :=
-  capDelete_fin (fl4FinaliseCap_finOk hr ha) hS hp hk hown (by rw [capDeleteGA_fl4]; exact hy)
+  capDelete_fin (fl4FinaliseCap_finOk hr ha) hS hp hk hown (by rw [capDeleteG_cap]; exact hy)
 
 /-- **`capRevoke`** keeps `Integrity` and `PasRefined`. -/
 theorem fl4CapRevoke_fin (hr : FinRest aag K) (ha : ArchFinOk aag K) (hS : FinStable aag K) {slot : CslotPtr}
     {σ : State Unit} (hp : PasRefined aag σ) (hk : K σ) (hown : aag.objAbs slot.1 = aag.subject)
     {y : Except Unit Unit × State Unit} (hy : y ∈ (capRevoke slot σ).1) : FinPost aag K σ y.2 := by
   refine capRevoke_fin (fl4FinaliseCap_finOk hr ha) hS hp hk hown ?_
-  rw [capDeleteGA_fl4, capRevokeGA_fl4]
+  rw [capDeleteG_cap, capRevokeG_cap]
   exact hy
 
 end

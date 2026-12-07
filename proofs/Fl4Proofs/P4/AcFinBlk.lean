@@ -4,7 +4,7 @@ P4 (DESIGN.md §9), S2f, AArch64: **"blocked ⇒ in queue" across finalisation, 
 endpoint queue and every waiting-notification queue of `σ` and has no TCB `σ` lacks; it implies `BlkQ σ → BlkQ σ'`.
 `KB m`: every outcome of `m` is `BR`-related to its start (no `FinK`, no premise). The leaves mirror `KT` (`P4/AcFinInvCancel`).
 -/
-import Fl4Proofs.P4.AcFinInvVcpu
+import Fl4Proofs.P4.AcFinInvKeep
 import Fl4Proofs.P4.AcFinInvCancel
 import Fl4Proofs.P4.AcInvQA
 
@@ -105,7 +105,7 @@ theorem CapKeepS.of_kheap {σ σ' : State Unit} (e : σ'.kheap = σ.kheap) : Cap
   fun c _ h => (avail_kh e c).1 h
 
 theorem not_namesQS_null : ¬ NamesQS .nullCap := fun h => by
-  rcases h with (⟨_, _, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, e⟩) | ⟨_, _, e⟩ <;> cases e
+  rcases h with (⟨_, _, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, _, e⟩) | ⟨_, _, e⟩ <;> cases e
 
 theorem ZombieOrNull.not_namesQS {c : Cap} (h : ZombieOrNull c) : ¬ NamesQS c := fun hn => by
   rcases hn with hq | ⟨sc, n, e⟩

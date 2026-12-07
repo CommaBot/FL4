@@ -75,7 +75,7 @@ theorem BRL.of_frameC {σ σ' : State Unit} (f : FrameC σ σ') : BRL σ σ' := 
       exact ⟨hh, hc⟩
     · unfold capsOfState at hc
       rw [b] at hc
-      simp [capOf] at hc
+      simp [Fl4Spec.capOf] at hc
 
 /-- The scheduler calls of IPC cancellation keep `BR`. -/
 structure SchedKeepB : Prop where
@@ -161,7 +161,7 @@ theorem KB.schedContextUnbindTcb (hS : SchedKeepB) (sc : ObjRef) :
 theorem KB.schedContextUnbindAllTcbs (hS : SchedKeepB) (sc : ObjRef) :
     KB (Fl4Spec.schedContextUnbindAllTcbs sc : SMonad Unit Unit) := by
   unfold Fl4Spec.schedContextUnbindAllTcbs
-  exact KB.bind (KB.getSchedContext _) fun _ => KB.when (KB.schedContextUnbindTcb hS _)
+  exact KB.bind (KB.getSchedContext _) fun _ => KB.bind (KB.gets _) fun _ => KB.when (KB.schedContextUnbindTcb hS _)
 
 theorem KB.storeWordOffs (p : ObjRef) (o : Nat) (v : Word) :
     KB (Fl4Spec.storeWordOffs p o v : SMonad Unit Unit) := by

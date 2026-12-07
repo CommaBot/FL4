@@ -18,67 +18,8 @@ set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
 
 theorem KB.prepThreadDel (t : ObjRef) : KB (prepareThreadDelete t : SMonad Unit Unit) := by
-  unfold prepareThreadDelete Fl4Spec.archThreadGet
-  refine KB.bind (KB.bind (KB.getsTheTcb _) fun _ => KB.pure _) fun o => ?_
-  cases o with
-  | none =>
-    first
-    | exact KB.fpuRelease t
-    | exact KB.bind (KB.pure _) fun _ => KB.fpuRelease t
-  | some v => exact KB.bind (KB.dissociateVcpuTcb _ _) fun _ => KB.fpuRelease t
-
-/-- `complete_run` of a thread. -/
-theorem KQ.completeRun (ct : ObjRef) (stop : RunStop) (w1 w2 w3 : Word) :
-    KQ (fl4CompleteRun ct stop w1 w2 w3 : SMonad Unit Unit) := by
-  unfold fl4CompleteRun
-  refine KQ.bind (KB.kq (by unfold getRunVcpu; exact KB.threadGet _ _)) fun o => ?_
-  cases o with
-  | none => exact KB.kq (KB.pure _)
-  | some vc =>
-    refine KQ.bind (KB.kq (KB.fl4VcpuFlush _)) fun _ => KQ.bind (KB.kq (KB.getVcpu _)) fun v => ?_
-    refine KQ.bind (KB.kq (KB.when ?_)) fun _ => ?_
-    · refine KB.bind (KB.getCap _) fun buf => ?_
-      split
-      · exact KB.when (KB.fl4ReadStateToFrame _ _ _)
-      · exact KB.pure _
-    refine KQ.bind (KB.kq (by unfold fl4VcpuExtUpdate; exact KB.bind (KB.getVcpu _) fun _ => KB.setVcpu _ _)) fun _ => ?_
-    refine KQ.bind (KB.kq (KB.setRunVcpu _ _)) fun _ => KQ.bind (KB.kq (KB.asUser _ _)) fun _ =>
-      KQ.bind (KB.kq (KB.asUser _ _)) fun _ => KQ.bind (KB.kq (by unfold setMessageInfo; exact KB.asUser _ _)) fun _ =>
-      KQ.bind (KB.kq (KB.asUser _ _)) fun _ => ?_
-    exact (KF.setState ct unblk_running).kq
-
-theorem KQ.vcpuEndRun (v : ObjRef) : KQ (fl4VcpuEndRun v : SMonad Unit Unit) := by
-  unfold fl4VcpuEndRun
-  refine KQ.bind (KB.kq (KB.getVcpu _)) fun vc => ?_
-  cases hc : vc.vcpuExt.runCaller with
-  | none => exact KB.kq (KB.pure _)
-  | some c =>
-    refine KQ.bind (KB.kq (by unfold getThreadState; exact KB.threadGet _ _)) fun st => ?_
-    split
-    · exact KQ.completeRun _ _ _ _ _
-    · exact KB.kq (KB.bind (by unfold fl4VcpuExtUpdate; exact KB.bind (KB.getVcpu _) fun _ => KB.setVcpu _ _) fun _ =>
-        KB.setRunVcpu _ _)
-
-/-- **The VCPU cap arm keeps `BlkQ`.** -/
-theorem vcpuArm_Q (v : ObjRef) (σ : State Unit) (final : Bool) (h : BlkQ σ) :
-    ∀ x ∈ (finaliseCap (.archObjectCap (.vcpuCap v)) final σ).1, BlkQ x.2 := by
-  intro x hx
-  unfold finaliseCap at hx
-  obtain ⟨⟨u, s⟩, h1, g⟩ := bind_mem hx
-  have K1 : BlkQ s := by
-    rcases when_mem h1 with h' | h'
-    · exact KQ.vcpuEndRun v σ h _ h'
-    · cases h'; exact h
-  unfold finaliseCap archFinaliseCap at g
-  cases final with
-  | false =>
-    have e := pure_mem g
-    rw [e]; exact K1
-  | true =>
-    obtain ⟨⟨u2, s2⟩, h2, g2⟩ := bind_mem g
-    have e := pure_mem g2
-    rw [e]
-    exact KB.kq (KB.vcpuFinalise v) s K1 _ h2
+  unfold prepareThreadDelete
+  exact KB.fpuRelease t
 
 theorem KQ.ntfnArm (hS : SchedKeepB) (n : ObjRef) : KQ (Fl4Spec.schedContextMaybeUnbindNtfn n >>= fun _ =>
     Fl4Spec.unbindMaybeNotification n >>= fun _ => Fl4Spec.cancelAllSignals n : SMonad Unit Unit) :=
@@ -111,7 +52,7 @@ theorem KQ.delIrq (hS : SchedKeepB) (irq : Irq) : KQ (deletingIrqHandler irq : S
 
 /-- **Every `finaliseCap` arm keeps `BlkQ`**, for every cap but the arch caps `ArchFinOk` covers. -/
 theorem fl4FinaliseCap_Q (hS : SchedKeepB) {σ : State Unit} (h : BlkQ σ) {cap : Cap}
-    (harch : ∀ a, cap = .archObjectCap a → ∃ v, a = .vcpuCap v) {final : Bool} {x : (Cap × Cap) × State Unit}
+    (harch : ∀ a, cap ≠ .archObjectCap a) {final : Bool} {x : (Cap × Cap) × State Unit}
     (hx : x ∈ (finaliseCap cap final σ).1) : BlkQ x.2 := by
   have ret : ∀ {α β : Type} (m : SMonad Unit α) (g : α → β), KQ m → KQ (NonDet.liftM g m) := fun m g hm =>
     KQ.bind hm fun _ => KB.kq (KB.pure _)
@@ -146,18 +87,7 @@ theorem fl4FinaliseCap_Q (hS : SchedKeepB) {σ : State Unit} (h : BlkQ σ) {cap 
       refine KQ.bind (KQ.when (KBb.kq (KBb.unbindFromSc hS t))) fun _ => ?_
       refine KQ.bind (KQ.when (KQ.suspend hS t)) fun _ => ?_
       exact KQ.bind (KQ.when (KB.kq (KB.prepThreadDel t))) fun _ => KB.kq (KB.pure _)
-    refine (KQ.bind (KQ.when ?_) fun _ => rest) σ h x hx
-    unfold fl4CancelRun Fl4Spec.archThreadGet getRunVcpu
-    refine KQ.bind (KB.kq ?_) fun _ => KQ.bind (KB.kq (KB.bind (KB.getsTheTcb _) fun _ => KB.pure _)) fun o => ?_
-    · refine KB.bind (KB.same fun _ _ w => by obtain ⟨_, -, e⟩ := threadGet_memF w; rw [e]) fun o => ?_
-      cases o with
-      | none => exact KB.pure _
-      | some v =>
-        unfold fl4VcpuExtUpdate
-        exact KB.bind (KB.bind (KB.getVcpu _) fun _ => KB.setVcpu _ _) fun _ => KB.setRunVcpu _ _
-    · cases o with
-      | none => exact KB.kq (KB.pure _)
-      | some v => exact KQ.vcpuEndRun v
+    exact rest σ h x hx
   | schedContextCap sc n =>
     refine (?_ : KQ (finaliseCap (.schedContextCap sc n) final : SMonad Unit (Cap × Cap))) σ h x hx
     unfold finaliseCap
@@ -174,11 +104,10 @@ theorem fl4FinaliseCap_Q (hS : SchedKeepB) {σ : State Unit} (h : BlkQ σ) {cap 
     · exact KQ.bind (KQ.delIrq hS i) fun _ => KB.kq (KB.pure _)
     · exact KB.kq (KB.pure _)
   | archObjectCap a =>
-    obtain ⟨v, rfl⟩ := harch a rfl
-    exact vcpuArm_Q v σ final h x hx
+    exact absurd rfl (harch a)
 
 /-- **`BlkQ` is stable** under the cap writes of `recDel` and its preemption points. -/
-theorem finStable_blk {L : Type} (aag : PASX L) : FinStable aag BlkQ where
+theorem finStable_blk {L : Type} [HasIoAbs L] (aag : PASX L) : FinStable aag BlkQ where
   setCap σ c slot x _ h _ _ hx := h.of_BR (KBb.setCap c slot σ x hx)
   empty σ slot cl x _ h _ hx := h.of_BR (KB.emptySlot slot cl σ x hx).toBR
   swap σ s1 s2 x _ h _ _ hx := h.of_BR (KBb.capSwapForDelete s1 s2 σ x hx)
@@ -190,7 +119,7 @@ structure FinK' (σ : State Unit) : Prop where
   blk : BlkQ σ
 
 /-- `FinK'` is stable under the cap writes of `recDel`. -/
-theorem finStable_k' {L : Type} (aag : PASX L) : FinStable aag FinK' where
+theorem finStable_k' {L : Type} [HasIoAbs L] (aag : PASX L) : FinStable aag FinK' where
   setCap σ c slot x hp h hz ho hx :=
     ⟨(finStable_qcap aag).setCap σ c slot x hp h.k hz ho hx, (finStable_blk aag).setCap σ c slot x hp h.blk hz ho hx⟩
   empty σ slot cl x hp h ho hx :=
@@ -203,7 +132,7 @@ theorem finStable_k' {L : Type} (aag : PASX L) : FinStable aag FinK' where
 /-- **Every `finaliseCap` arm keeps `FinK'`** (the arch caps `ArchFinOk` covers excepted). -/
 theorem finaliseCap_K' {σ : State Unit} (h : FinK' σ) {cap : Cap} {slot : CslotPtr}
     (hh : HolderOkA σ slot.1) (hc : capsOfState σ slot = some cap)
-    (harch : ∀ a, cap = .archObjectCap a → ∃ v, a = .vcpuCap v) {final : Bool} {x : (Cap × Cap) × State Unit}
+    (harch : ∀ a, cap ≠ .archObjectCap a) {final : Bool} {x : (Cap × Cap) × State Unit}
     (hx : x ∈ (finaliseCap cap final σ).1) : FinK' x.2 :=
   ⟨finaliseCap_K h.k hh hc harch hx, fl4FinaliseCap_Q schedKeepB h.blk harch hx⟩
 

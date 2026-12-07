@@ -5,7 +5,7 @@ first (the spec asserts it is in the queue), after which no named object refers 
 `SchedKeepK` lists the scheduler calls these make: they keep everything `K` reads. It is the interface to S1's charge
 frames (`IsFC`, not on this base), supplied after the rebase; not a premise of any entry theorem. No premises.
 -/
-import Fl4Proofs.P4.AcFinInvVcpu
+import Fl4Proofs.P4.AcFinInvKeep
 
 namespace Fl4Proofs.P4
 

@@ -1,5 +1,5 @@
 /-
-P4 (DESIGN.md §9), S2f, AArch64: **the SC ↔ notification link `Links`**, the part of the finalisation loop invariant
+P4 (DESIGN.md §9), S2f, x86: **the SC ↔ notification link `Links`**, the part of the finalisation loop invariant
 that the final notification and SC arms read (`P4/AcFinBlk` `BRL`): an SC's notification names the SC back, and a
 cap-named notification's SC (when it is an SC object) names the notification back. `FinK'' := FinK' ∧ Links`.
 `Links.ofEntry` derives both from `JStage3EntryA` (`ScExtra0.nsc` for the second), 0 premises. `Links.of_BRL`: every
@@ -8,11 +8,9 @@ cap-named notification's SC (when it is an SC object) names the notification bac
 import Fl4Proofs.P4.AcFinBlkFin
 import Fl4Proofs.P4.AcInvBridgeXQ
 
-open Aeneas Aeneas.Std Result
-
 namespace Fl4Proofs.P4
 
-open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4Proofs.P3 Fl4Proofs.P3.Sched Fl4Spec
+open Fl4Proofs.P3 Fl4Proofs.P3.Sched Fl4Spec
 open Classical
 
 noncomputable section
@@ -138,106 +136,9 @@ theorem Links.of_BRL {σ σ' : State Unit} (h : Links σ) (r : BRL σ σ') : Lin
     exact e2.trans (h.ntfnSc p nm0 z sc y k hz (e.symm.trans h2) hy)
   noIdleSc sc n av := h.noIdleSc sc n (r.cap _ (Or.inr ⟨sc, n, rfl⟩) av)
 
-section
-variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
-  {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
-  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4Spec.Word)} {stack : U64 → List U64} {κ : U64 → U64}
-  {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A} {σ : State Unit} {m : McState}
-
-/-- **`ntfnSc` at a cap-named notification**, from the entry record (`ScExtra0.nsc`). -/
-theorem ntfnScCap_of
-    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) {sl : CslotPtr} {p : ObjRef} {b r} (hh : HolderOkA σ sl.1)
-    (hc : capsOfState σ sl = some (.notificationCap p b r)) {z : Notification} {sc : ObjRef}
-    {y : SchedContext} {k : Nat} (hz : σ.kheap p = some (.notification z)) (hs : z.ntfnSc = some sc)
-    (hk : σ.kheap sc = some (.schedContext y k)) : y.scNtfn = some p := by
-  obtain ⟨yv, hyOS, hrel⟩ := slotCap_rel X hsub hh hc
-  obtain ⟨nn, hN, hnp, y0, hy0, hobj⟩ := ntfnCap_obj X hyOS hrel
-  have hzz : y0 = z := by
-    rw [hy0] at hz
-    exact KernelObject.notification.inj (Option.some.inj hz)
-  subst hzz
-  have hs3 := hobj.sc
-  rw [hs] at hs3
-  have hw : L.mem s (Notif.nScA nn) ≠ 0#u64 := fun h0 => by
-    rw [h0] at hs3; simp [Notif.optRef] at hs3
-  have hsc : sc = specPtr (L.mem s (Notif.nScA nn)) := by simpa [Notif.optRef, hw] using hs3
-  obtain ⟨hq1, hb1, hx, hsg, hsc2⟩ := X.sys.ent.bxi
-  have hNH : nn ∈ H.ntfns := X.utIpc.ntfn nn hN
-  have hbs := hx.2.2.toScExtra0
-  obtain ⟨hcS, e2⟩ := hbs.nsc nn hNH hw
-  have hwC : L.mem s (Notif.nScA nn) ∈ Z.C := X.scs.symm ▸ hcS
-  obtain ⟨y', k', hk', hrel'⟩ := X.sr.scr.sc _ hwC
-  have e2' : L.mem s (scNtfnA (L.mem s (Notif.nScA nn))) = nn := e2
-  have hb2 := hrel'.ntfn
-  rw [scWA_ntfn, e2', optRefS_ne (hx.1.nt0 nn hNH), hnp] at hb2
-  by_cases hn : scNameA m (L.mem s (Notif.nScA nn)) = sc
-  · rw [hn] at hk'
-    have := (KernelObject.schedContext.inj (Option.some.inj (hk'.symm.trans hk))).1
-    rw [← this]
-    exact hb2
-  · exfalso
-    obtain ⟨c, hcC, hpc⟩ := X.scCov sc y k hk
-    unfold scNameA at hn hpc
-    by_cases h1 : specPtr (L.mem s (Notif.nScA nn)) = m.idleScOf m.curCore
-    · rw [if_pos h1] at hn
-      by_cases h2 : specPtr c = m.idleScOf m.curCore
-      · rw [if_pos h2] at hpc
-        exact hn hpc.symm
-      · rw [if_neg h2] at hpc
-        exact h2 (hpc.symm.trans (hsc.trans h1))
-    · rw [if_neg h1] at hn
-      exact hn hsc.symm
-
-/-- The yield link, context side (`YieldRelA.frm` and `.tcb`). -/
-theorem yFwd_of
-    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    {p : ObjRef} {y : SchedContext} {k : Nat} {t : ObjRef} (hk : σ.kheap p = some (.schedContext y k))
-    (hb : y.scYieldFrom = some t) : ∃ x, σ.kheap t = some (.tcb x) ∧ x.tcbYieldTo = some p := by
-  obtain ⟨c, hc, hpc⟩ := X.scCov p y k hk
-  subst hpc
-  obtain ⟨t', htT, hspec, hmem⟩ := X.yieldRel.frm c hc y k hk t hb
-  obtain ⟨x, hx, hyt⟩ := X.yieldRel.tcb t' htT
-  refine ⟨x, by rw [← hspec]; exact hx, ?_⟩
-  rw [hyt, hmem]
-  have h0 : c ≠ 0#u64 := X.scNZ c hc
-  unfold optScA
-  rw [if_neg h0]
-  rfl
-
-/-- The yield link, thread side (`YieldRelA.tcb` and `.toSc`). -/
-theorem yBwd_of
-    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    {q : ObjRef} {x : Tcb} {sc : ObjRef} (hk : σ.kheap q = some (.tcb x)) (hb : x.tcbYieldTo = some sc) :
-    ∃ y k, σ.kheap sc = some (.schedContext y k) ∧ y.scYieldFrom = some q := by
-  obtain ⟨hT, hq⟩ := specTcb_mem X hk
-  obtain ⟨x', hk2, hyt⟩ := X.yieldRel.tcb _ hT
-  have hxx : x' = x := by
-    rw [hq] at hk2
-    exact (KernelObject.tcb.inj (Option.some.inj (hk2.symm.trans hk)))
-  subst hxx
-  rw [hb] at hyt
-  have hw : L.mem s (yieldA (fl4Ptr q)) ≠ 0#u64 := fun h0 => by
-    rw [h0] at hyt; simp [optScA] at hyt
-  have hp : sc = scRenA m (L.mem s (yieldA (fl4Ptr q))) := by simpa [optScA, hw] using hyt
-  obtain ⟨hC, y, n', hy, hyf⟩ := X.yieldRel.toSc _ hT hw
-  refine ⟨y, n', by rw [hp]; exact hy, ?_⟩
-  rw [hyf, hq]
-
-/-- **`Links` at every kernel entry** (no premise beyond the entry record). -/
-theorem Links.ofEntry
-    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) : Links σ where
-  scNtfn sc y k n h1 hne h2 := (AcInvQA.ofEntry X).scNtfn sc y k n h1 hne h2
-  ntfnSc p nm z sc y k h1 h2 h3 := by
-    obtain ⟨b, r, sl, hh, hc⟩ := nm
-    exact ntfnScCap_of X X.j5.2.1 hh hc h1 h2 h3
-  noIdleSc sc n av := by
-    rintro rfl
-    obtain ⟨sl, hh, hc⟩ := av
-    exact (X.sidle.f6 sl).2.1 n (by rw [specCapAtA_eq_capsOfState hh]; exact hc)
-  yl := ⟨fun _ _ _ _ h1 h2 => yFwd_of X h1 h2, fun _ _ _ h1 h2 => yBwd_of X h1 h2⟩
-
-end
+/-! **[J-x86-bridge]** The A64 `Links.ofEntry` (with `ntfnScCap_of`, `yFwd_of`, `yBwd_of`) derived the three fields from the entry record
+(`JStage3EntryA`); on x86 they come from L2's `AcInvBridgeX*` (`AcInvQcapA.scNtfn`, the yield and `ScExtra0.nsc` facts) once those
+exist: until then top-level theorems take `Links σ` as a hypothesis. -/
 
 end
 

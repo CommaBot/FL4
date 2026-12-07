@@ -152,21 +152,7 @@ theorem KB.emptySlot (slot : CslotPtr) (cl : Cap) : KB (Fl4Spec.emptySlot slot c
       KB.bind (KB.setOriginal _ _) fun _ => KB.bind (KB.setCapQ _ _ not_namesQS_null) fun _ =>
       KB.ofKH fun σ x hx => postCapDeletion_kheap hx
 
-/-! ## The VCPU arm's leaves -/
-
-theorem KB.setVcpu (p : ObjRef) (v : Vcpu) : KB (Fl4Spec.setVcpu p v : SMonad Unit Unit) := by
-  intro σ x hx
-  unfold Fl4Spec.setVcpu at hx
-  obtain ⟨old, hk, ht, hx2⟩ := setObject_type hx
-  rw [hx2]
-  have hold : ∃ a, old = .archObj a := by
-    cases old <;> simp [aType] at ht ⊢
-    all_goals (split at ht <;> simp at ht)
-  obtain ⟨a, rfl⟩ := hold
-  exact BRL.write hk (fun _ e => by cases e) (fun _ e => by cases e) (fun _ _ e => by cases e)
-    (fun _ _ e => by cases e) (fun _ _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e)
-    (fun _ e => by cases e) (fun _ e => by cases e) (fun _ _ e => by cases e) (fun _ _ e => by cases e)
-    (fun c _ hav => avail_write (new := .archObj (.vcpu v)) hk ⟨rfl, fun ⟨_, e⟩ => (by cases e), fun _ _ e => by cases e⟩ c hav)
+/-! ## The leaves -/
 
 theorem KB.archThreadSet (f : ArchTcb → ArchTcb) (t : ObjRef) :
     KB (Fl4Spec.archThreadSet f t : SMonad Unit Unit) := by
@@ -180,12 +166,6 @@ theorem KB.archThreadSet (f : ArchTcb → ArchTcb) (t : ObjRef) :
   rw [e]
   exact brl_tcb (x' := { tc with tcbArch := f tc.tcbArch }) hk rfl rfl
 
-theorem KB.setRunVcpu (t : ObjRef) (v : Option ObjRef) : KB (Fl4Spec.setRunVcpu t v : SMonad Unit Unit) :=
-  KB.threadSet _ _ (fun _ => rfl)
-
-theorem KB.getVcpu (p : ObjRef) : KB (Fl4Spec.getVcpu p : SMonad Unit Vcpu) :=
-  KB.same fun _ _ hx => getVcpu_same hx
-
 /-- Closes `KB` goals made of binds, guards, loops and the cheap leaves. -/
 macro "kbsteps" : tactic => `(tactic| repeat' first
   | exact KB.pure _
@@ -194,12 +174,9 @@ macro "kbsteps" : tactic => `(tactic| repeat' first
   | exact KB.fail
   | exact KB.assert _
   | exact KB.doMachineOp _
-  | exact KB.getVcpu _
   | exact KB.getsTheTcb _
-  | exact KB.setVcpu _ _
   | exact KB.asUser _ _
   | exact KB.archThreadSet _ _
-  | exact KB.setRunVcpu _ _
   | exact KB.storeWordOffs _ _ _
   | exact KB.setCdt _
   | exact KB.setOriginal _ _
@@ -211,55 +188,6 @@ macro "kbsteps" : tactic => `(tactic| repeat' first
   | refine KB.bind ?_ (fun _ => ?_)
   | split)
 
-theorem KB.vcpuDisable (o : Option ObjRef) : KB (Fl4Spec.vcpuDisable o : SMonad Unit Unit) := by
-  unfold Fl4Spec.vcpuDisable vgicUpdate Fl4Spec.vcpuUpdate Fl4Spec.vcpuSaveReg
-  kbsteps
-
-theorem KB.vcpuInvalidateActive : KB (Fl4Spec.vcpuInvalidateActive : SMonad Unit Unit) := by
-  unfold Fl4Spec.vcpuInvalidateActive
-  refine KB.bind (KB.gets _) fun c => ?_
-  rcases c with _ | ⟨p, b⟩
-  swap
-  cases b
-  all_goals
-    dsimp only
-    repeat' first
-      | exact KB.vcpuDisable _
-      | exact KB.pure _
-      | exact KB.ofKH (KH.modify _ (fun _ => rfl))
-      | refine KB.bind ?_ (fun _ => ?_)
-
-theorem KB.vcpuSave (o : Option (ObjRef × Bool)) : KB (Fl4Spec.vcpuSave o : SMonad Unit Unit) := by
-  unfold Fl4Spec.vcpuSave disableVirtTimer vcpuSaveRegRange vgicUpdateLr vgicUpdate Fl4Spec.vcpuUpdate
-    Fl4Spec.vcpuSaveReg
-  kbsteps
-
-theorem KB.fl4VcpuFlush (vc : ObjRef) : KB (Fl4Spec.fl4VcpuFlush vc : SMonad Unit Unit) := by
-  unfold Fl4Spec.fl4VcpuFlush
-  refine KB.bind (KB.gets _) fun _ => KB.when ?_
-  unfold vcpuFlush
-  exact KB.bind (KB.gets _) fun c => KB.when (KB.bind (KB.vcpuSave c) fun _ => KB.vcpuInvalidateActive)
-
-theorem KB.dissociateVcpuTcb (vr t : ObjRef) : KB (Fl4Spec.dissociateVcpuTcb vr t : SMonad Unit Unit) := by
-  unfold Fl4Spec.dissociateVcpuTcb Fl4Spec.archThreadGet
-  refine KB.bind (KB.bind (KB.getsTheTcb _) fun _ => KB.pure _) fun _ => KB.bind (KB.getVcpu _) fun _ =>
-    KB.bind (KB.assert _) fun _ => KB.bind (KB.gets _) fun _ =>
-    KB.bind (KB.when KB.vcpuInvalidateActive) fun _ => KB.bind (KB.archThreadSet _ _) fun _ =>
-    KB.bind (KB.setVcpu _ _) fun _ => KB.asUser _ _
-
-theorem KB.vcpuFinalise (vr : ObjRef) : KB (Fl4Spec.vcpuFinalise vr : SMonad Unit Unit) := by
-  unfold Fl4Spec.vcpuFinalise
-  refine KB.bind (KB.getVcpu _) fun v => ?_
-  cases v.vcpuTcb with
-  | none => exact KB.pure _
-  | some t => exact KB.dissociateVcpuTcb _ _
-
-theorem KB.fl4ReadStateToFrame (vc frame : ObjRef) (m : Word) :
-    KB (Fl4Spec.fl4ReadStateToFrame vc frame m : SMonad Unit Unit) := by
-  unfold Fl4Spec.fl4ReadStateToFrame copyRegsToFrame fl4VcpuGet
-  kbsteps
-
-/-! ## The end of a run -/
 theorem KB.fpuRelease (t : ObjRef) : KB (Fl4Spec.fpuRelease t : SMonad Unit Unit) := by
   unfold Fl4Spec.fpuRelease switchLocalFpuOwner saveFpuState loadFpuState setX64CurrentFpuOwner
   refine KB.bind (KB.gets _) fun _ => KB.when ?_

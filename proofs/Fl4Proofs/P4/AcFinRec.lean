@@ -27,7 +27,7 @@ variable {L : Type} [HasIoAbs L] {aag : PASX L}
 def ZombieOrNull (c : Cap) : Prop := c = .nullCap ∨ ∃ p b n, c = .zombie p b n
 
 /-- The finaliser keeps `Integrity`, `PasRefined` and `K` (module docstring). -/
-def FinOk (aag : PASX L) (K : State Unit → Prop) (Fn : FinFnA) : Prop :=
+def FinOk (aag : PASX L) (K : State Unit → Prop) (Fn : FinFn) : Prop :=
   ∀ (cap : Cap) (σ : State Unit) (slot : CslotPtr), PasRefined aag σ → K σ → HolderOkA σ slot.1 →
     capsOfState σ slot = some cap →
     aag.objAbs slot.1 = aag.subject →
@@ -95,6 +95,15 @@ theorem CapPolicyOk.zombie_of_owned {σ : State Unit} (hp : PasRefined aag σ) {
   replyGrantOk r r' hc _ := by cases hc
   asid a asid hc := by cases hc
   irq i h := by simp [capIrqsControlled] at h
+  io f l o q hc := by cases hc
+
+/-- Every outcome of `recDelG Fn` satisfies `P` when `P` is closed under one step (x86 P3 has `rd_of_FG`, not the induction form). -/
+theorem rd_inductG {Fn : FinFn} (P : RecDelCall → State Unit → Except Unit (Bool × Cap) × State Unit → Prop)
+    (hstep : ∀ c σ y, y ∈ ((recDelFG Fn (fun c' σ' => ({z | P c' σ' z}, True)) c).run σ).1 → P c σ y)
+    {c : RecDelCall} {σ : State Unit} {y : Except Unit (Bool × Cap) × State Unit} (hy : RDG Fn c σ y) : P c σ y := by
+  let f : RecDelCall → NonDet (State Unit) (Except Unit (Bool × Cap)) := fun c' σ' => ({z | P c' σ' z}, True)
+  have hf : ∀ k t, RDFG Fn f k t ≤ f k t := fun k t => ⟨fun z hz => hstep k t z hz, fun _ => trivial⟩
+  exact (lfp_le_prefixed _ f hf c σ).1 hy
 
 /-- What a `rec_del` call asks of its arguments. -/
 def RdPre (aag : PASX L) : RecDelCall → Prop
@@ -114,7 +123,7 @@ def RdGood (aag : PASX L) (K : State Unit → Prop) (c : RecDelCall) (σ : State
   PasRefined aag σ → K σ → RdPre aag c → FinPost aag K σ y.2 ∧ RdRes aag c y.1
 
 section
-variable {K : State Unit → Prop} {Fn : FinFnA}
+variable {K : State Unit → Prop} {Fn : FinFn}
 
 theorem preemptionPoint_fin (hS : FinStable aag K) {σ : State Unit} (hp : PasRefined aag σ) (hk : K σ)
     {y : Except Unit Unit × State Unit} (h : y ∈ ((preemptionPoint : PMonad Unit Unit) σ).1) : FinPost aag K σ y.2 := by
@@ -124,11 +133,11 @@ theorem preemptionPoint_fin (hS : FinStable aag K) {σ : State Unit} (hp : PasRe
 /-- One unfolding of `rec_del`, the recursive calls being good. -/
 theorem recDel_step (hF : FinOk aag K Fn) (hS : FinStable aag K) (c : RecDelCall) (σ : State Unit)
     (y : Except Unit (Bool × Cap) × State Unit)
-    (hy : y ∈ (recDelFGA Fn (fun c' σ' => ({z | RdGood aag K c' σ' z}, True)) c σ).1) : RdGood aag K c σ y := by
+    (hy : y ∈ (recDelFG Fn (fun c' σ' => ({z | RdGood aag K c' σ' z}, True)) c σ).1) : RdGood aag K c σ y := by
   intro hp hk hpre
   cases c with
   | cTEDeleteCall slot exposed =>
-    unfold recDelFGA withoutPreemption at hy
+    unfold recDelFG withoutPreemption at hy
     rcases bindE_mem hy with ⟨a, s1, h1, hy1⟩ | ⟨e, s1, h1, rfl⟩
     · obtain ⟨F1, R1⟩ := (show RdGood aag K (.finaliseSlotCall slot exposed) σ (.ok a, s1) from h1) hp hk hpre
       obtain ⟨success, cl⟩ := a
@@ -151,7 +160,7 @@ theorem recDel_step (hF : FinOk aag K Fn) (hS : FinStable aag K) (c : RecDelCall
     · exact ⟨((show RdGood aag K (.finaliseSlotCall slot exposed) σ (.error e, s1) from h1) hp hk hpre).1, True.intro⟩
   | finaliseSlotCall slot exposed =>
     have hown : aag.objAbs slot.1 = aag.subject := hpre
-    unfold recDelFGA withoutPreemption at hy
+    unfold recDelFG withoutPreemption at hy
     rcases bindE_mem hy with ⟨cap, s1, h1, hy1⟩ | ⟨e, s1, h1, -⟩
     swap
     · obtain ⟨_, _, _, e2⟩ := liftE_mem h1; cases e2
@@ -243,7 +252,7 @@ theorem recDel_step (hF : FinOk aag K Fn) (hS : FinStable aag K) (c : RecDelCall
         have hptr : aag.objAbs ptr = aag.subject := hz _ _ _ rfl
         cases exposed with
         | false =>
-          unfold recDelFGA withoutPreemption at hy
+          unfold recDelFG withoutPreemption at hy
           rcases bindE_mem hy with ⟨cn, s1, h1, hy1⟩ | ⟨e, s1, h1, -⟩
           swap
           · have := returnOkE_mem h1; cases this
@@ -269,7 +278,7 @@ theorem recDel_step (hF : FinOk aag K Fn) (hS : FinStable aag K) (c : RecDelCall
           subst e
           exact ⟨⟨I, P, hS.swap _ _ _ _ hp hk hcn hown h3'⟩, True.intro⟩
         | true =>
-          unfold recDelFGA withoutPreemption at hy
+          unfold recDelFG withoutPreemption at hy
           rcases bindE_mem hy with ⟨es, s1, h1, hy1⟩ | ⟨e, s1, h1, -⟩
           swap
           · have := returnOkE_mem h1; cases this
@@ -322,20 +331,20 @@ theorem recDel_step (hF : FinOk aag K Fn) (hS : FinStable aag K) (c : RecDelCall
 
 /-- **`rec_del`** over a good finaliser. -/
 theorem recDel_fin (hF : FinOk aag K Fn) (hS : FinStable aag K) {c : RecDelCall} {σ : State Unit}
-    {y : Except Unit (Bool × Cap) × State Unit} (hy : RDGA Fn c σ y) : RdGood aag K c σ y :=
-  rd_inductGA (RdGood aag K) (fun c σ y h => recDel_step hF hS c σ y h) hy
+    {y : Except Unit (Bool × Cap) × State Unit} (hy : RDG Fn c σ y) : RdGood aag K c σ y :=
+  rd_inductG (RdGood aag K) (fun c σ y h => recDel_step hF hS c σ y h) hy
 
 /-- **`cap_delete`**. -/
 theorem capDelete_fin (hF : FinOk aag K Fn) (hS : FinStable aag K) {slot : CslotPtr} {σ : State Unit}
     (hp : PasRefined aag σ) (hk : K σ) (hown : aag.objAbs slot.1 = aag.subject)
-    {y : Except Unit Unit × State Unit} (hy : y ∈ (capDeleteGA Fn slot σ).1) : FinPost aag K σ y.2 := by
-  unfold capDeleteGA at hy
+    {y : Except Unit Unit × State Unit} (hy : y ∈ (capDeleteG Fn slot σ).1) : FinPost aag K σ y.2 := by
+  unfold capDeleteG at hy
   rcases bindE_mem hy with ⟨v, s1, h1, hy1⟩ | ⟨e, s1, h1, rfl⟩
-  · have F1 := (recDel_fin hF hS (show RDGA Fn _ σ (.ok v, s1) from h1) hp hk hown).1
+  · have F1 := (recDel_fin hF hS (show RDG Fn _ σ (.ok v, s1) from h1) hp hk hown).1
     have e := returnOkE_mem hy1
     subst e
     exact F1
-  · exact (recDel_fin hF hS (show RDGA Fn _ σ (.error e, s1) from h1) hp hk hown).1
+  · exact (recDel_fin hF hS (show RDG Fn _ σ (.error e, s1) from h1) hp hk hown).1
 
 end
 
@@ -368,17 +377,17 @@ def CrGood (aag : PASX L) (K : State Unit → Prop) (slot : CslotPtr) (σ : Stat
   PasRefined aag σ → K σ → aag.objAbs slot.1 = aag.subject → FinPost aag K σ y.2
 
 /-- **`cap_revoke`** over a good finaliser. -/
-theorem capRevoke_fin {K : State Unit → Prop} {Fn : FinFnA} (hF : FinOk aag K Fn) (hS : FinStable aag K)
+theorem capRevoke_fin {K : State Unit → Prop} {Fn : FinFn} (hF : FinOk aag K Fn) (hS : FinStable aag K)
     {slot : CslotPtr} {σ : State Unit} (hp : PasRefined aag σ) (hk : K σ) (hown : aag.objAbs slot.1 = aag.subject)
-    {y : Except Unit Unit × State Unit} (hy : y ∈ (capRevokeGA (capDeleteGA Fn) slot σ).1) :
+    {y : Except Unit Unit × State Unit} (hy : y ∈ (capRevokeG (capDeleteG Fn) slot σ).1) :
     FinPost aag K σ y.2 := by
   let f : CslotPtr → NonDet (State Unit) (Except Unit Unit) := fun c' σ' => ({z | CrGood aag K c' σ' z}, True)
-  have hf : ∀ k t, capRevokeFGA (capDeleteGA Fn) f k t ≤ f k t := by
+  have hf : ∀ k t, capRevokeFG (capDeleteG Fn) f k t ≤ f k t := by
     intro sl s
     refine ⟨fun z hz => ?_, fun _ => True.intro⟩
     show CrGood aag K sl s z
     intro hp hk hown
-    unfold capRevokeFGA withoutPreemption at hz
+    unfold capRevokeFG withoutPreemption at hz
     rcases bindE_mem hz with ⟨cap, s1, h1, hz1⟩ | ⟨e, s1, h1, -⟩
     swap
     · obtain ⟨_, _, _, e1⟩ := liftE_mem h1; cases e1
@@ -440,7 +449,7 @@ theorem capRevoke_fin {K : State Unit → Prop} {Fn : FinFnA} (hF : FinOk aag K 
     · exact F7.trans (preemptionPoint_fin hS F7.2.1 F7.2.2 h8)
     have F8 := F7.trans (preemptionPoint_fin hS F7.2.1 F7.2.2 h8)
     exact F8.trans ((show CrGood aag K sl s8 z from hz8) F8.2.1 F8.2.2 hown)
-  exact (lfp_le_prefixedA _ f hf slot σ).1 hy hp hk hown
+  exact (lfp_le_prefixed _ f hf slot σ).1 hy hp hk hown
 
 end
 

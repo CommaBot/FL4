@@ -33,15 +33,8 @@ theorem KT.fpuRelease (t : ObjRef) : KT (Fl4Spec.fpuRelease t : SMonad Unit Unit
     KT.bind (KT.modify _ fun _ => rfl) fun _ => KT.maybeM (fun _ => KT.archThreadSet _ _) _
 
 theorem prepareThreadDelete_K (t : ObjRef) : KP (prepareThreadDelete t : SMonad Unit Unit) := by
-  unfold prepareThreadDelete Fl4Spec.archThreadGet
-  refine KP.bind (KP.ofFKV (FKV.bind (FKV.getsTheTcb _) fun _ => FKV.pure _)) fun o => ?_
-  have f : KP (Fl4Spec.fpuRelease t : SMonad Unit Unit) := fun σ h x hx => (KT.fpuRelease t σ h x hx).1
-  cases o with
-  | none =>
-    first
-    | exact f
-    | exact KP.bind (KP.ofFKV (FKV.pure _)) fun _ => f
-  | some v => exact KP.bind (KP.ofFKV (FKV.dissociateVcpuTcb _ _)) fun _ => f
+  unfold prepareThreadDelete
+  exact fun σ h x hx => (KT.fpuRelease t σ h x hx).1
 
 theorem KP.when {c : Prop} [Decidable c] {m : SMonad Unit Unit} (h : KP m) : KP (NonDet.when c m) := by
   unfold NonDet.when
@@ -178,7 +171,7 @@ theorem deletingIrqHandler_K (hS : SchedKeepK) (irq : Irq) : KP (deletingIrqHand
 /-- **`finaliseCap` keeps `K`**, for every cap but the arch caps `ArchFinOk` covers. -/
 theorem fl4FinaliseCap_K (hS : SchedKeepK) {σ : State Unit} (h : FinK σ) {cap : Cap} {slot : CslotPtr}
     (hh : HolderOkA σ slot.1) (hc : capsOfState σ slot = some cap)
-    (harch : ∀ a, cap = .archObjectCap a → ∃ v, a = .vcpuCap v) {final : Bool} {x : (Cap × Cap) × State Unit}
+    (harch : ∀ a, cap ≠ .archObjectCap a) {final : Bool} {x : (Cap × Cap) × State Unit}
     (hx : x ∈ (finaliseCap cap final σ).1) : FinK x.2 := by
   have ha : Avail σ cap := ⟨slot, hh, hc⟩
   have ret : ∀ {α β : Type} (m : SMonad Unit α) (g : α → β), KP m → KP (NonDet.liftM g m) := fun m g hm =>
@@ -218,18 +211,7 @@ theorem fl4FinaliseCap_K (hS : SchedKeepK) {σ : State Unit} (h : FinK σ) {cap 
       refine KP.bind (KP.when (KT.unbindFromSc hS t).kp) fun _ => ?_
       refine KP.bind (KP.when fun s hs y hy => suspend_K hs hy) fun _ => ?_
       exact KP.bind (KP.when (prepareThreadDelete_K t)) fun _ => KP.ofFKV (FKV.pure _)
-    refine (KP.bind (KP.when ?_) fun _ => rest) σ h x hx
-    unfold fl4CancelRun Fl4Spec.archThreadGet getRunVcpu
-    refine KP.bind (KP.ofFKV ?_) fun _ => KP.bind (KP.ofFKV (FKV.bind (FKV.getsTheTcb _) fun _ => FKV.pure _)) fun o => ?_
-    · refine FKV.bind (FKV.same fun _ _ w => by obtain ⟨_, -, e⟩ := threadGet_memF w; rw [e]) fun o => ?_
-      cases o with
-      | none => exact FKV.pure _
-      | some v =>
-        unfold fl4VcpuExtUpdate
-        exact FKV.bind (FKV.bind (FKV.getVcpu _) fun _ => FKV.setVcpu _ _) fun _ => FKV.setRunVcpu _ _
-    · cases o with
-      | none => exact KP.ofFKV (FKV.pure _)
-      | some v => exact fl4VcpuEndRun_K v
+    exact rest σ h x hx
   | schedContextCap sc n =>
     refine (?_ : KP (finaliseCap (.schedContextCap sc n) final : SMonad Unit (Cap × Cap))) σ h x hx
     unfold finaliseCap
@@ -246,8 +228,7 @@ theorem fl4FinaliseCap_K (hS : SchedKeepK) {σ : State Unit} (h : FinK σ) {cap 
     · exact KP.bind (deletingIrqHandler_K hS i) fun _ => KP.ofFKV (FKV.pure _)
     · exact KP.ofFKV (FKV.pure _)
   | archObjectCap a =>
-    obtain ⟨v, rfl⟩ := harch a rfl
-    exact vcpuArm_K v σ final h x hx
+    exact absurd rfl (harch a)
 
 end
 
