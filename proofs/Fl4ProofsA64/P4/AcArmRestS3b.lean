@@ -387,6 +387,99 @@ theorem roe_nonArch (calling first : Bool) (label : Data) (args : List Data) (ca
       | split
       | dsimp only)
 
+/-- A read-only decoder with no normal outcome. -/
+theorem decPost_noOk {calling first blocking donate : Bool} {label : Data} {args : List Data} {capIndex : CapRef}
+    {slot : CslotPtr} {cap : Cap} {ex : List (Cap × CslotPtr)} {buffer : Option ObjRef}
+    {r : Except SyscallError Fl4Invocation} {s' : State Unit} (F : ArmFacts aag σ)
+    (hro : IsROE (fl4DecodeInvocation calling first label args capIndex slot cap ex buffer : SEMonad Unit Fl4Invocation))
+    (h : (r, s') ∈ ((fl4DecodeInvocation calling first label args capIndex slot cap ex buffer :
+      SEMonad Unit Fl4Invocation) σ).1)
+    (no : ∀ oper s, (Except.ok oper, s) ∉ ((fl4DecodeInvocation calling first label args capIndex slot cap ex buffer :
+      SEMonad Unit Fl4Invocation) σ).1) : DecPost aag σ blocking calling donate r s' := by
+  have es : s' = σ := hro.ro σ _ h
+  subst es
+  refine ⟨Integrity.refl _ _, F.pas, rfl, F.buf, F.tcb, fun oper er σp C hcd hpp y hy => ?_⟩
+  subst er
+  exact absurd h (no oper _)
+
+theorem whenE_keep' {P : Prop} [Decidable P] {e : SyscallError} {τ : State Unit}
+    {y : Except SyscallError Unit × State Unit}
+    (h : y ∈ ((NonDetE.whenE P (NonDetE.throwError e) : NonDetE (State Unit) SyscallError Unit) τ).1) : y.2 = τ := by
+  unfold NonDetE.whenE at h
+  by_cases hP : P
+  · rw [if_pos hP] at h; rw [throwE_mem h]
+  · rw [if_neg hP] at h; rw [returnOkE_mem h]
+
+/-- **The InjectIRQ decoder's states**: the start state (a check failed first), or a state of the VCPU flush. -/
+theorem injDec_shape {vc : ObjRef} {args : List Data} {r : Except SyscallError Fl4VcpuInvocation} {s' : State Unit}
+    {τ : State Unit}
+    (h : (r, s') ∈ ((decodeFl4VcpuInjectIrq vc args : SEMonad Unit Fl4VcpuInvocation) τ).1) :
+    s' = τ ∨ ∃ x ∈ ((fl4VcpuFlush vc : SMonad Unit Unit) τ).1, s' = x.2 ∧
+      ∀ inv, r = .ok inv → ∃ i lr, inv = .injectIrq vc i lr := by
+  unfold decodeFl4VcpuInjectIrq at h
+  rcases bindE_mem h with ⟨_, s1, h1, h2⟩ | ⟨e, s1, h1, h2⟩
+  swap
+  · exact Or.inl ((Prod.mk.inj h2).2.trans (whenE_keep' h1))
+  have eh1 := whenE_keep' h1
+  dsimp only at eh1
+  subst eh1
+  rcases bindE_mem h2 with ⟨_, s2, h3, h4⟩ | ⟨e, s2, h3, h4⟩
+  swap
+  · exact Or.inl ((Prod.mk.inj h4).2.trans (whenE_keep' h3))
+  have eh3 := whenE_keep' h3
+  dsimp only at eh3
+  subst eh3
+  rcases bindE_mem h4 with ⟨_, s3, h5, h6⟩ | ⟨e, s3, h5, h6⟩
+  swap
+  · exact Or.inl ((Prod.mk.inj h6).2.trans (whenE_keep' h5))
+  have eh5 := whenE_keep' h5
+  dsimp only at eh5
+  subst eh5
+  rcases bindE_mem h6 with ⟨_, s4, h7, h8⟩ | ⟨e, s4, h7, h8⟩
+  swap
+  · exact Or.inl ((Prod.mk.inj h8).2.trans (whenE_keep' h7))
+  have eh7 := whenE_keep' h7
+  dsimp only at eh7
+  subst eh7
+  rcases bindE_mem h8 with ⟨_, s5, h9, h10⟩ | ⟨e, s5, h9, h10⟩
+  swap
+  · obtain ⟨a, s, -, e'⟩ := liftE_mem h9
+    cases (Prod.mk.inj e').1
+  obtain ⟨a, s5', hfl, e5⟩ := liftE_mem h9
+  have e5' : s5 = s5' := (Prod.mk.inj e5).2
+  subst e5'
+  right
+  refine ⟨((), s5), hfl, ?_⟩
+  rcases bindE_mem h10 with ⟨cur, s6, h11, h12⟩ | ⟨e, s6, h11, h12⟩
+  swap
+  · obtain ⟨a, s, -, e'⟩ := liftE_mem h11
+    cases (Prod.mk.inj e').1
+  obtain ⟨a, s6', hg, e6⟩ := liftE_mem h11
+  have e6' : s6 = s6' := (Prod.mk.inj e6).2
+  subst e6'
+  have hr : s6 = s5 := by
+    unfold fl4VcpuGet at hg
+    obtain ⟨y, hy, g⟩ := bind_mem hg
+    rw [(Prod.mk.inj (pure_mem g)).2]
+    exact (getVcpu_mem hy).2
+  rw [hr] at h12
+  have keepU : ∀ {c : Prop} [Decidable c] {y : Except SyscallError Unit × State Unit},
+      y ∈ ((NonDetE.unlessE c (NonDetE.throwError SyscallError.deleteFirst) : NonDetE (State Unit) SyscallError Unit)
+        s5).1 → y.2 = s5 := fun {c} _ {y} hy => by
+    unfold NonDetE.unlessE at hy
+    by_cases hc : c
+    · rw [if_pos hc] at hy; rw [returnOkE_mem hy]
+    · rw [if_neg hc] at hy; rw [throwE_mem hy]
+  rcases bindE_mem h12 with ⟨_, s7, h13, h14⟩ | ⟨e, s7, h13, h14⟩
+  · have e7 : s7 = s5 := keepU h13
+    rw [e7] at h14
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (returnOkE_mem h14)
+    exact ⟨rfl, fun inv hi => ⟨_, _, (Except.ok.inj hi).symm⟩⟩
+  · have e7 : s7 = s5 := keepU h13
+    rw [e7] at h14
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj h14
+    exact ⟨rfl, fun inv hi => by cases hi⟩
+
 section inj
 variable {blocking calling donate first : Bool} {label : Data} {args : List Data} {capIndex : CapRef}
   {slot : CslotPtr} {cap : Cap} {ex : List (Cap × CslotPtr)} {buffer : Option ObjRef}
@@ -409,12 +502,8 @@ theorem decPost_injNonArch (hm : aag.mayEditReadyQueues) (hna : ∀ a, cap ≠ .
         SEMonad Unit Fl4Invocation) σ).1 := fun c hc e => by
     subst hc; rw [← e]; exact h
   have noOk : (∀ oper s, (Except.ok oper, s) ∉ ((fl4DecodeInvocation calling first label args capIndex slot cap ex buffer :
-      SEMonad Unit Fl4Invocation) σ).1) → DecPost aag σ blocking calling donate r s' := fun no => by
-    have es : s' = σ := (roe_nonArch calling first label args capIndex slot cap ex buffer hna).ro σ _ h
-    subst es
-    refine ⟨Integrity.refl _ _, F.pas, rfl, F.buf, F.tcb, fun oper er σp C hcd hpp y hy => ?_⟩
-    subst er
-    exact absurd h (no oper _)
+      SEMonad Unit Fl4Invocation) σ).1) → DecPost aag σ blocking calling donate r s' := fun no =>
+    decPost_noOk F (roe_nonArch calling first label args capIndex slot cap ex buffer hna) h no
   cases cap with
   | endpointCap p b R =>
     exact decPost_endpoint F LU hl0 (sw _ rfl (by unfold fl4DecodeInvocation; rfl)) hm rfl
