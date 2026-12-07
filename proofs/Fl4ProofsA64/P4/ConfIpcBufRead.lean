@@ -26,6 +26,8 @@ theorem lookupIpcBuffer_recv_read {σ : State Z} (hp : PasRefined aag σ) {t : O
     (hnw : ∀ p R sz dev md, tcb.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) →
       p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64) :
     x.2 = σ ∧ ∀ b, x.1 = some b → b.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧
+      (∃ p R vms md, tcb.tcbIpcframe = .archObjectCap (.frameCap p R vms false md) ∧
+        b = p + (tcb.tcbIpcBuffer &&& mask (pageBitsForSize vms))) ∧
       ∀ a ∈ ptrRange b msgAlignBits, (aag.objAbs t, .read, aag.objAbs a) ∈ aag.policy := by
   refine ⟨(lookupIpcBuffer_ro (Z := Z) true t).ro σ x h, fun b hb => ?_⟩
   unfold lookupIpcBuffer at h
@@ -95,7 +97,7 @@ theorem lookupIpcBuffer_recv_read {σ : State Z} (hp : PasRefined aag σ) {t : O
   have hbn : b.toNat = p.toNat + (tcb.tcbIpcBuffer &&& mask (pageBitsForSize vms)).toNat := by
     rw [eb, BitVec.toNat_add]
     exact Nat.mod_eq_of_lt (by omega)
-  refine ⟨by omega, fun a ha => ?_⟩
+  refine ⟨by omega, ⟨p, R, vms, md, hfr, eb⟩, fun a ha => ?_⟩
   · have hin : a ∈ ptrRange p (pageBitsForSize vms) := by
       obtain ⟨a1, a2⟩ := ha
       exact ⟨by omega, by omega⟩
@@ -112,6 +114,47 @@ theorem ptrRange_canRead {t : ObjRef} (hown : aag.objAbs t = aag.subject) {b : O
   have := h a ha
   rw [hown] at this
   exact SubjectReads.read this
+
+/-- The page offset of an aligned buffer address keeps the alignment. -/
+theorem ipcBuf_aligned {p ib : Word} {k : Nat} (hm0 : (mask k : Word).toNat = 2 ^ k - 1) (hk : msgAlignBits ≤ k) (hp : p.toNat % 2 ^ msgAlignBits = 0)
+    (hib : ib.toNat % 2 ^ msgAlignBits = 0) (hnw : p.toNat + 2 ^ k ≤ 2 ^ 64) :
+    (p + (ib &&& mask k)).toNat % 2 ^ msgAlignBits = 0 := by
+  have hd : 2 ^ msgAlignBits ∣ 2 ^ k := Nat.pow_dvd_pow 2 hk
+  have hm : (ib &&& mask k).toNat = ib.toNat % 2 ^ k := by
+    rw [BitVec.toNat_and, hm0, Nat.and_two_pow_sub_one_eq_mod]
+  have hlt : ib.toNat % 2 ^ k < 2 ^ k := Nat.mod_lt _ (Nat.two_pow_pos _)
+  have hlt' : (ib &&& mask k).toNat < 2 ^ k := by rw [hm]; exact hlt
+  have hsum : (p + (ib &&& mask k)).toNat = p.toNat + (ib &&& mask k).toNat := by
+    rw [BitVec.toNat_add]; exact Nat.mod_eq_of_lt (by omega)
+  rw [hsum, hm]
+  have h1 : 2 ^ msgAlignBits ∣ ib.toNat % 2 ^ k :=
+    (Nat.dvd_mod_iff hd).mpr (Nat.dvd_of_mod_eq_zero hib)
+  exact Nat.mod_eq_zero_of_dvd (dvd_add (Nat.dvd_of_mod_eq_zero hp) h1)
+
+/-- **The receive buffer of `lookupIpcBuffer true thread`, all three facts at once**: aligned, not wrapping, readable by the subject.
+`hpal`: the frame base is aligned to the buffer size (cap validity; not derivable from `PasRefined`, so an explicit precondition, as
+`hal` and `hnw` already are). -/
+theorem lookupIpcBuffer_recv_buf {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef} (hown : aag.objAbs t = aag.subject)
+    {x : Option ObjRef × State Z} (h : x ∈ ((lookupIpcBuffer true t : SMonad Z (Option ObjRef)) σ).1) {tcb : Tcb}
+    (hk : σ.kheap t = some (.tcb tcb)) (hal : tcb.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0)
+    (hnw : ∀ p R sz dev md, tcb.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) → p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
+    (hpal : ∀ p R sz dev md, tcb.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) → p.toNat % 2 ^ msgAlignBits = 0) :
+    ∀ b, x.1 = some b → b.toNat % 2 ^ msgAlignBits = 0 ∧ b.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧
+      ∀ a ∈ ptrRange b msgAlignBits, aag.canRead a := by
+  intro b hb
+  obtain ⟨-, hr⟩ := lookupIpcBuffer_recv_read hp h hk hal hnw
+  obtain ⟨hnw', ⟨p, R, vms, md, hfr, eb⟩, hrd⟩ := hr b hb
+  refine ⟨?_, hnw', ptrRange_canRead hown hrd⟩
+  rw [eb]
+  have hk10 : msgAlignBits ≤ pageBitsForSize vms := by
+    rw [msgAlignBits_eq]
+    cases vms
+    · rw [show pageBitsForSize .armSmallPage = 12 from rfl]; omega
+    · rw [show pageBitsForSize .armLargePage = 21 from rfl]; omega
+    · rw [show pageBitsForSize .armHugePage = 30 from rfl]; omega
+  have hm0 : (mask (pageBitsForSize vms) : Word).toNat = 2 ^ pageBitsForSize vms - 1 := by
+    cases vms <;> decide
+  exact ipcBuf_aligned hm0 hk10 (hpal p R vms false md hfr) hal (hnw p R vms false md hfr)
 
 end
 
