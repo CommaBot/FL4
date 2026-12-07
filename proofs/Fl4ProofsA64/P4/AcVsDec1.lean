@@ -71,16 +71,20 @@ theorem decodeFrInvFlush_shape {label : Data} {args : List Data} {cte : CslotPtr
     dsimp only at h
     by_cases hl : args.length > 1
     · rw [if_pos hl] at h
-      obtain ⟨a1, s1, -, h2⟩ := bindE_ok h
-      rcases a1 with ⟨asid, vaddr⟩
-      obtain ⟨a2, s2, -, h3⟩ := bindE_ok h2
-      obtain ⟨-, h4⟩ := whenE_ok h3
-      obtain ⟨a3, s3, -, h5⟩ := bindE_ok h4
-      obtain ⟨-, h6⟩ := whenE_ok h5
-      obtain ⟨a4, s4, -, h7⟩ := bindE_ok h6
-      obtain ⟨-, h8⟩ := whenE_ok h7
-      obtain ⟨e, -⟩ := returnOk_ok h8
-      exact ⟨_, _, _, _, _, _, e⟩
+      cases m with
+      | none =>
+        obtain ⟨a1, s1, h1, -⟩ := bindE_ok h
+        exact absurd (Prod.mk.inj (throwE_mem h1)).1 (by intro x; cases x)
+      | some a =>
+        obtain ⟨a1, s1, -, h2⟩ := bindE_ok h
+        obtain ⟨a2, s2, -, h3⟩ := bindE_ok h2
+        obtain ⟨-, h4⟩ := whenE_ok h3
+        obtain ⟨a3, s3, -, h5⟩ := bindE_ok h4
+        obtain ⟨-, h6⟩ := whenE_ok h5
+        obtain ⟨a4, s4, -, h7⟩ := bindE_ok h6
+        obtain ⟨-, h8⟩ := whenE_ok h7
+        obtain ⟨e, -⟩ := returnOk_ok h8
+        exact ⟨_, _, _, _, _, _, e⟩
     · rw [if_neg hl] at h
       exact absurd (Prod.mk.inj (throwE_mem h)).1 (by intro x; cases x)
   | _ => exact (fail_no (liftE_ok h)).elim
