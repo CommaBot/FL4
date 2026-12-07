@@ -157,10 +157,11 @@ theorem jS_n0 (f : WFam) (o : Notification) : jS { f with n0 := o } = updK (jS f
   rfl
 
 /-- The two members of a pair, differing in the notification `0` of `hi`, are indistinguishable when `0` is not readable. -/
-theorem jS_pair_gen {L : Type} (aag : PASA L) (l : L) (hid : ¬ aag.canRead 0) (f : WFam) {o o' : Notification} (hne : o ≠ o') :
+theorem jS_pair_gen {L : Type} (aag : PASA L) (l : L) (hl : l = aag.subject) (hid : ¬ aag.canRead 0) (f : WFam) {o o' : Notification} (hne : o ≠ o') :
     ReadsEquiv aag (jS { f with n0 := o }) (jS { f with n0 := o' }) ∧
       AffectsEquiv aag l (jS { f with n0 := o }) (jS { f with n0 := o' }) ∧
       jS { f with n0 := o } ≠ jS { f with n0 := o' } := by
+  subst hl
   rw [jS_n0 f o, jS_n0 f o']
   refine ⟨(ReadsEquiv.refl _ (jS f)).write_unobs (NonArch.notification _) (NonArch.notification _) hid,
     (show AffectsEquiv aag l (jS f) (jS f) from fun _ => StatesEquivForLabels.refl _ _ _).write_unobs
@@ -173,7 +174,7 @@ theorem jS_pair (f : WFam) {o o' : Notification} (hne : o ≠ o') :
     ReadsEquiv (wAag gF ExL.lo) (jS { f with n0 := o }) (jS { f with n0 := o' }) ∧
       AffectsEquiv (wAag gF ExL.lo) ExL.lo (jS { f with n0 := o }) (jS { f with n0 := o' }) ∧
       jS { f with n0 := o } ≠ jS { f with n0 := o' } :=
-  jS_pair_gen _ ExL.lo gF_hidden f hne
+  jS_pair_gen _ ExL.lo rfl gF_hidden f hne
 
 /-- A thread of the family: default but for its state and its bound notification. -/
 def tcbF (st : ThreadState) (bn : Option ObjRef) : Tcb := { defaultTcb 0 with tcbState := st, tcbBoundNotification := bn }
