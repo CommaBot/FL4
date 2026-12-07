@@ -98,7 +98,8 @@ theorem PasRefined.of_tcbPol {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef
       simpa [tcbOf, updHeap, Function.update_of_ne hqt] using h
   have hxt : tcbOf σ t = some x := by simp [tcbOf, hk]
   refine ⟨hp.wf, fun i => hp.irqMap i, fun p t' h => ?_, fun x0 a y h => ?_, fun l a l' h => ?_, fun l a l' h => ?_,
-    fun sl r rr h => hp.replyCapLabel sl r rr (by rwa [hcaps] at h), ?_⟩
+    fun sl r rr h => hp.replyCapLabel sl r rr (by rwa [hcaps] at h), ?_,
+    fun sl r rr h hg => hp.replyGrantLabel sl r rr (by rwa [hcaps] at h) hg⟩
   · by_cases hqt : p = t
     · subst hqt
       simp only [updHeap, Function.update_self, Option.some.injEq, KernelObject.tcb.injEq] at h
