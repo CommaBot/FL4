@@ -58,7 +58,7 @@ theorem receiveIpc_noSender_reads_respects (aag : PASA L) (l : L) (p e : ObjRef)
     nd_bind_one (show getTcbObjRef (Z := Z) Tcb.tcbBoundNotification p σ = ({(none, σ)}, False) by
       rw [← hb]; exact threadGet_eq _ hx)]
   simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
-  rcases h.2.1 q hq with rfl | ⟨ts, rfl⟩ <;> rfl
+  rcases h.2.1 q hq with rfl | ⟨ts, rfl⟩ <;> exact nd_pure_bind' () _ σ
 
 /-- The Reply object at `r` is not in use. -/
 def ReplyFree (r : ObjRef) (σ : State Z) : Prop := ∀ y, σ.kheap r = some (.reply y) → y.replyTcb = none
@@ -79,11 +79,13 @@ theorem receiveIpc_noSender_reply_reads_respects (aag : PASA L) (l : L) (p e r :
   simp only [nd_pure_bind']
   rw [nd_bind_one (show getReplyTcb (Z := Z) r σ = ({(none, σ)}, False) by rw [← hf]; exact getReplyTcb_eq hy)]
   simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
+  refine (nd_pure_bind' () _ σ).trans ?_
+  simp only [nd_pure_bind']
   rw [nd_bind_one (getEndpoint_eq hq),
     nd_bind_one (show getTcbObjRef (Z := Z) Tcb.tcbBoundNotification p σ = ({(none, σ)}, False) by
       rw [← hb]; exact threadGet_eq _ hx)]
   simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
-  rcases h.2.1 q hq with rfl | ⟨ts, rfl⟩ <;> rfl
+  rcases h.2.1 q hq with rfl | ⟨ts, rfl⟩ <;> exact nd_pure_bind' () _ σ
 
 end
 
