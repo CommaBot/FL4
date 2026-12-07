@@ -46,21 +46,33 @@ local notation "σ2" => richWSA c0 KB IB 1 wNow mt sl uw
 
 /-- **`VcpuFaultEntryHyps` at `w1r`, no [J] binder left.** -/
 def rich_vcpuHyps_full (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
-    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA) (ha : WClock a (σ2).machineState) :=
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA) (ha : WClock a (σ2).machineState) :
+    VcpuFaultEntryHyps bst AR1 (fun _ _ => True) (fun _ _ => True) (richWZA KB IB 1) (KtH (richH KB IB 1) {bwv KTb})
+      (richOS KB IB 1) w1U (richH KB IB 1).scs w1Pp richTbS richLvS (IB : U64).val ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA
+      (fun _ => []) (w1SchedScCoreA IB) (richMA IB 1) WClock S2 a σ2 witTm
+      (gapViewA bst AR1 (kGuestBodyA bst AR1 S2 a (.vcpuFault 0#u64))) 0#u64 :=
   rich_vcpuHyps (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha (tm := witTm)
     (view := gapViewA bst AR1 (kGuestBodyA bst AR1 S2 a (.vcpuFault 0#u64)))
     (fun _ _ _ hb _ B => finishAt_ofBody O Wit2.witArchSwOf (rich_hCs O) hb B)
 
 /-- **`VgicEntryHyps` at `w1r`, no [J] binder left.** -/
 def rich_vgicHyps_full (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
-    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA) (ha : WClock a (σ2).machineState) :=
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA) (ha : WClock a (σ2).machineState) :
+    VgicEntryHyps bst AR1 (fun _ _ => True) (fun _ _ => True) (richWZA KB IB 1) (KtH (richH KB IB 1) {bwv KTb})
+      (richOS KB IB 1) w1U (richH KB IB 1).scs w1Pp richTbS richLvS (IB : U64).val ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA
+      (fun _ => []) (w1SchedScCoreA IB) (richMA IB 1) WClock S2 a σ2 witTm
+      (gapViewA bst AR1 (kGuestBodyA bst AR1 S2 a (.vgic 1#u64))) 1#u64 :=
   rich_vgicHyps (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha (tm := witTm)
     (view := gapViewA bst AR1 (kGuestBodyA bst AR1 S2 a (.vgic 1#u64)))
     (fun _ _ _ hb _ B => finishAt_ofBody O Wit2.witArchSwOf (rich_hCs O) hb B)
 
 /-- **`VppiBoundEntryHyps` at `w1r`, no [J] binder left.** -/
 def rich_vppiHyps_full (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
-    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA) (ha : WClock a (σ2).machineState) :=
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA) (ha : WClock a (σ2).machineState) :
+    VppiBoundEntryHyps bst AR1 (fun _ _ => True) (fun _ _ => True) (richWZA KB IB 1) (KtH (richH KB IB 1) {bwv KTb})
+      (richOS KB IB 1) w1U (richH KB IB 1).scs w1Pp richTbS richLvS (IB : U64).val ((IB : U64).val + 1 * 8192) ∅ ∅ ∅ w1BfA
+      (fun _ => []) (w1SchedScCoreA IB) (richMA IB 1) WClock S2 a σ2 witTm
+      (gapViewA bst AR1 (kGuestBodyA bst AR1 S2 a (.vppi 27#u64))) 27#u64 :=
   rich_vppiHyps (c0 := c0) (uw := uw) (mt := mt) O hsl hr a ha (tm := witTm)
     (view := gapViewA bst AR1 (kGuestBodyA bst AR1 S2 a (.vppi 27#u64)))
     (fun _ _ _ hb _ B => finishAt_ofBody O Wit2.witArchSwOf (rich_hCs O) hb B)
