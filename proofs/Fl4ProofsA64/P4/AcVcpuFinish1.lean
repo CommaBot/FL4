@@ -21,26 +21,27 @@ noncomputable section
 
 /-- A user-level computation that only changes the register file. -/
 def UserRegsOnly {α : Type} (f : UserMonad α) : Prop :=
-  ∀ uc a uc', (a, uc') ∈ (f uc).1 → ∃ regs, uc' = ⟨uc.userFpuState, regs⟩
+  ∀ (uc : UserContext) (y : α × UserContext), y ∈ (f uc).1 → ∃ regs, y.2 = ⟨uc.userFpuState, regs⟩
 
 theorem UserRegsOnly.bind {α β : Type} {f : UserMonad α} {g : α → UserMonad β} (h1 : UserRegsOnly f)
     (h2 : ∀ a, UserRegsOnly (g a)) : UserRegsOnly (f >>= g) := by
-  intro uc b uc' h
-  obtain ⟨⟨a, uc1⟩, hy, hg⟩ := (h : ∃ y ∈ (f uc).1, (b, uc') ∈ (g y.1 y.2).1)
-  obtain ⟨r1, e1⟩ := h1 uc a uc1 hy
-  obtain ⟨r2, e2⟩ := h2 a uc1 b uc' hg
-  subst e1
+  intro uc y h
+  obtain ⟨⟨a, uc1⟩, hy, hg⟩ := (h : ∃ z ∈ (f uc).1, y ∈ (g z.1 z.2).1)
+  obtain ⟨r1, e1⟩ := h1 uc _ hy
+  obtain ⟨r2, e2⟩ := h2 a uc1 y hg
+  have e1' : uc1 = ⟨uc.userFpuState, r1⟩ := e1
+  subst e1'
   exact ⟨r2, e2⟩
 
 theorem UserRegsOnly.setRegister (r : Register) (v : Word) : UserRegsOnly (setRegister r v) := by
-  intro uc a uc' h
-  have e : (a, uc') = ((), (⟨uc.userFpuState, Function.update uc.userRegs r v⟩ : UserContext)) := h
-  exact ⟨_, (Prod.mk.inj e).2⟩
+  intro uc y h
+  have e : y = ((), (⟨uc.userFpuState, Function.update uc.userRegs r v⟩ : UserContext)) := h
+  exact ⟨_, by rw [e]⟩
 
 theorem UserRegsOnly.getRegister (r : Register) : UserRegsOnly (getRegister r) := by
-  intro uc a uc' h
-  have e : (a, uc') = (uc.userRegs r, uc) := h
-  exact ⟨uc.userRegs, by rw [(Prod.mk.inj e).2]⟩
+  intro uc y h
+  have e : y = (uc.userRegs r, uc) := h
+  exact ⟨uc.userRegs, by rw [e]⟩
 
 /-- `σ` is `σ0` with `ct`'s TCB replaced by a net completion of `t` and the scheduler action moved. -/
 def TailForm (σ0 : State Unit) (ct : ObjRef) (t : Tcb) (σ : State Unit) : Prop :=
@@ -50,7 +51,7 @@ def TailForm (σ0 : State Unit) (ct : ObjRef) (t : Tcb) (σ : State Unit) : Prop
 theorem TailForm.asUser {σ0 : State Unit} {ct : ObjRef} {t : Tcb} {σ : State Unit} (h : TailForm σ0 ct t σ)
     {α : Type} {f : UserMonad α} (hf : UserRegsOnly f) {x : α × State Unit}
     (hx : x ∈ ((Fl4SpecA64.asUser ct f : SMonad Unit α) σ).1) : TailForm σ0 ct t x.2 := by
-  obtain ⟨regs, s, r, A, rfl⟩ := h
+  obtain ⟨regs, s, r, A, hσ⟩ := h
   unfold Fl4SpecA64.asUser at hx
   obtain ⟨⟨tc, s0⟩, h1, g1⟩ := bind_mem hx
   obtain ⟨hk, es⟩ := getsTheTcb_mem h1
@@ -60,7 +61,7 @@ theorem TailForm.asUser {σ0 : State Unit} {ct : ObjRef} {t : Tcb} {σ : State U
   have e2 := pure_mem h2
   subst e2
   obtain ⟨⟨⟨a, uc'⟩, s3⟩, h3, g3⟩ := bind_mem g2
-  have es3 : s3 = _ := by
+  have es3 : s3 = s0 := by
     unfold NonDet.selectF at h3
     exact h3.2
   subst es3
@@ -71,10 +72,12 @@ theorem TailForm.asUser {σ0 : State Unit} {ct : ObjRef} {t : Tcb} {σ : State U
   obtain ⟨-, -, e5⟩ := setObject_memC h5
   have e6 := pure_mem g5
   rw [e6, e5]
+  rw [hσ] at hk
   simp only [Function.update_self, Option.some.injEq, KernelObject.tcb.injEq] at hk
   subst hk
-  obtain ⟨r', hr'⟩ := hf _ _ _ h3.1
+  obtain ⟨r', hr'⟩ := hf _ _ h3.1
   refine ⟨r', s, r, A, ?_⟩
+  rw [hσ]
   simp only [updHeap, Function.update_idem, archTcbContextSet, archTcbContextGet, setRegs] at hr' ⊢
   rw [hr']
 
