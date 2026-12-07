@@ -32,6 +32,7 @@ theorem CapPolicyOk.nullCap (σ : State Z) (x : ObjRef) : CapPolicyOk aag σ x .
   replyGrantOk r r' hc _ := by cases hc
   asid a asid hc := by cases hc
   irq i hi := by simp [capIrqsControlled] at hi
+  io f l o q hc := by cases hc
 
 theorem setIrqState_fin {σ : State Z} {st : IrqState} {i : Irq} {x : Unit × State Z} (hp : PasRefined aag σ)
     (hi : aag.irqAbs i = aag.subject) (h : x ∈ ((setIrqState st i : SMonad Z Unit) σ).1) :
@@ -50,7 +51,7 @@ theorem setIrqState_fin {σ : State Z} {st : IrqState} {i : Irq} {x : Unit × St
     hp.of_same rfl rfl rfl rfl
   have hk : MKp (maskInterrupt (decide (st = .irqInactive)) i) := by
     unfold maskInterrupt
-    exact MKp.modify _ fun _ => ⟨rfl, rfl, rfl, rfl⟩
+    exact MKp.modify _ fun _ => ⟨rfl, rfl, rfl⟩
   obtain ⟨I2, P2⟩ := PIV.doMachineOp (aag := aag) (Z := Z) hk _ P1 x h1
   exact ⟨Integrity.trans I1 I2, P2⟩
 
