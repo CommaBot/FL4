@@ -101,7 +101,7 @@ theorem fl4DoReplyTransfer_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aa
   have hrep : (aag.subject, .reply, aag.objAbs c) ∈ aag.policy := by
     rw [← hholder]
     exact hp.objs _ _ _ (.replyCapTcb rsl r c .reply ⟨rr, hcap, Or.inl rfl, ro, hr, hrt⟩)
-  refine fl4DoReplyTransfer_noGrant hm hp (c := c) (tc := tc) ?_ h
+  refine fl4DoReplyTransfer_noGrant hm hp (c := c) (tc := tc) ?_ hnt h
   exact
   { own := hown
     rOwn := (hp.replyCapLabel rsl r rr hcap).symm.trans hholder
@@ -110,8 +110,7 @@ theorem fl4DoReplyTransfer_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aa
     link := ⟨ro, hr, hrt⟩
     remove := fun sc _ => I.removeHyp r sc
     al := hal
-    nw := hnw
-    noTimeout := hnt }
+    nw := hnw }
 
 end
 

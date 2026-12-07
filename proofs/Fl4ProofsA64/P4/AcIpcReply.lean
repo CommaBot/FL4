@@ -332,7 +332,6 @@ structure ReplyHyp (aag : PASA L) (sender r c : ObjRef) (tc : Tcb) (σ : State Z
   al : tc.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0
   nw : ∀ p R sz dev md, tc.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) →
     p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64
-  noTimeout : ¬(isEpCap tc.tcbTimeoutHandler = true) ∨ tc.tcbFault.elim false isTimeoutFault = true
 
 /-- The timeout fault of a replied-to thread is sent to a handler endpoint that has no waiting receiver (β1): its
 timeout handler is an endpoint cap with the send right. -/
@@ -598,10 +597,12 @@ theorem fl4DoReplyTransfer_noGrant_t (hm : aag.mayEditReadyQueues) (hp : PasRefi
 
 /-- **`fl4DoReplyTransfer`** without grant and with no timeout fault. -/
 theorem fl4DoReplyTransfer_noGrant (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) {sender r c : ObjRef}
-    {tc : Tcb} (H : ReplyHyp aag sender r c tc σ) {x : Unit × State Z}
+    {tc : Tcb} (H : ReplyHyp aag sender r c tc σ)
+    (hnt : ¬(isEpCap tc.tcbTimeoutHandler = true) ∨ tc.tcbFault.elim false isTimeoutFault = true)
+    {x : Unit × State Z}
     (h : x ∈ ((fl4DoReplyTransfer sender r false : SMonad Z Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 :=
-  fl4DoReplyTransfer_noGrant_t hm hp H (H.noTimeout.imp id Or.inl) h
+  fl4DoReplyTransfer_noGrant_t hm hp H (hnt.imp id Or.inl) h
 
 end
 

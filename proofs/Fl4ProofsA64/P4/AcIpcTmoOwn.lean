@@ -163,7 +163,10 @@ theorem TmoFacts.transport {c : ObjRef} {tc t9 : Tcb} {fault : Option Fault} {s9
     exact hnr _ _ _ hst
   obtain ⟨td', hd', s', b', f'⟩ := hK dest td hne hd
   exact ⟨reply, td', pl, hd', by rw [s']; exact hst, by rw [b']; exact hal,
-    fun p R sz dev md h => hnw p R sz dev md (by rw [← f']; exact h)⟩
+    fun p R sz dev md h => hnw p R sz dev md (by
+      rcases f' with f' | ⟨_, g⟩
+      · rw [← f']; exact h
+      · rw [h] at g; simp [isUntypedCap] at g)⟩
 
 end
 

@@ -161,25 +161,32 @@ theorem epOp_replyRemove (c r : ObjRef) : EpOp (Fl4SpecA64.replyRemove c r : SMo
 
 /-! ### Other threads keep their state and IPC-buffer fields -/
 
-/-- Threads other than `c` keep their state and IPC buffer (the receivers waiting at a handler endpoint stay what they are). -/
+/-- Threads other than `c` keep their state and IPC buffer address, and their IPC-buffer frame cap up to an Untyped cap
+becoming another Untyped cap (the receivers waiting at a handler endpoint stay what they are). -/
 def TcbKeep (c : ObjRef) (σ σ' : State Z) : Prop :=
   ∀ q t, q ≠ c → σ.kheap q = some (.tcb t) → ∃ t', σ'.kheap q = some (.tcb t') ∧ t'.tcbState = t.tcbState ∧
-    t'.tcbIpcBuffer = t.tcbIpcBuffer ∧ t'.tcbIpcframe = t.tcbIpcframe
+    t'.tcbIpcBuffer = t.tcbIpcBuffer ∧ (t'.tcbIpcframe = t.tcbIpcframe ∨
+      (isUntypedCap t.tcbIpcframe = true ∧ isUntypedCap t'.tcbIpcframe = true))
 
-theorem TcbKeep.refl (c : ObjRef) (σ : State Z) : TcbKeep c σ σ := fun _ t _ h => ⟨t, h, rfl, rfl, rfl⟩
+theorem TcbKeep.refl (c : ObjRef) (σ : State Z) : TcbKeep c σ σ := fun _ t _ h => ⟨t, h, rfl, rfl, Or.inl rfl⟩
 
 theorem TcbKeep.trans {c : ObjRef} (h1 : TcbKeep c σ σ') (h2 : TcbKeep c σ' σ'') : TcbKeep c σ σ'' :=
   fun q t hq hk => by
     obtain ⟨t1, k1, a1, b1, c1⟩ := h1 q t hq hk
     obtain ⟨t2, k2, a2, b2, c2⟩ := h2 q t1 hq k1
-    exact ⟨t2, k2, a2.trans a1, b2.trans b1, c2.trans c1⟩
+    refine ⟨t2, k2, a2.trans a1, b2.trans b1, ?_⟩
+    rcases c1 with c1 | ⟨c1, g1⟩
+    · rw [← c1]; exact c2
+    · rcases c2 with c2 | ⟨_, g2⟩
+      · exact Or.inr ⟨c1, c2 ▸ g1⟩
+      · exact Or.inr ⟨c1, g2⟩
 
 theorem TcbKeep.of_frameC {c : ObjRef} (f : FrameC σ σ') : TcbKeep c σ σ' :=
-  fun _ t _ h => ⟨t, f.keep_obj h (fun _ _ e => by cases e), rfl, rfl, rfl⟩
+  fun _ t _ h => ⟨t, f.keep_obj h (fun _ _ e => by cases e), rfl, rfl, Or.inl rfl⟩
 
 theorem TcbKeep.of_xfer {c : ObjRef} {B : Set ObjRef} (x : XferA c B σ σ') : TcbKeep c σ σ' := by
   intro q t hq hk
-  refine ⟨t, ?_, rfl, rfl, rfl⟩
+  refine ⟨t, ?_, rfl, rfl, Or.inl rfl⟩
   rcases x.heap with h | ⟨t0, regs, _, h⟩
   · rw [h]; exact hk
   · rw [h, Function.update_of_ne hq]; exact hk
@@ -188,7 +195,7 @@ theorem TcbKeep.of_xfer {c : ObjRef} {B : Set ObjRef} (x : XferA c B σ σ') : T
 theorem TcbKeep.of_upd {c q : ObjRef} {new : KernelObject} (h : q = c ∨ ((∀ t, σ.kheap q ≠ some (.tcb t)) ∧
     ∀ t, new ≠ .tcb t)) : TcbKeep c σ (updHeap σ q new) := by
   intro q' t hq' hk
-  refine ⟨t, ?_, rfl, rfl, rfl⟩
+  refine ⟨t, ?_, rfl, rfl, Or.inl rfl⟩
   by_cases e : q' = q
   · subst e
     rcases h with h | ⟨h1, _⟩
@@ -205,8 +212,8 @@ theorem TcbKeep.of_upd_tcb {c q : ObjRef} {t0 : Tcb} (hk0 : σ.kheap q = some (.
   · subst e
     rw [hk0] at hk
     cases hk
-    exact ⟨t1, updHeap_eq _ _, h.1, h.2.1, h.2.2⟩
-  · exact ⟨t, by rw [updHeap_ne e]; exact hk, rfl, rfl, rfl⟩
+    exact ⟨t1, updHeap_eq _ _, h.1, h.2.1, Or.inl h.2.2⟩
+  · exact ⟨t, by rw [updHeap_ne e]; exact hk, rfl, rfl, Or.inl rfl⟩
 
 /-- Every outcome of `m` is a `TcbKeep c` step. -/
 def TkOp (c : ObjRef) {α : Type} (m : SMonad Z α) : Prop := ∀ σ, ∀ x ∈ (m σ).1, TcbKeep c σ x.2
