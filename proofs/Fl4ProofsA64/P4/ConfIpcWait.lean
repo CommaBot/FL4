@@ -73,8 +73,9 @@ theorem setThreadState_block_eq {σ : State Z} {t : ObjRef} {x : Tcb} {ts : Thre
     simp [schedulable, optPred, optMapSome, optMap, tcbsOf, tcbsOfKh, Fl4SpecA64.tcbOf, updK, hr]
   have e : stsAct (updK σ t (.tcb { x with tcbState := ts })) t = blockStep σ t x ts := by
     unfold stsAct blockStep
-    simp only [hs, not_false_eq_true, and_true]
-    rfl
+    by_cases h : t = σ.curThread ∧ σ.schedulerAction = .resumeCurThread
+    · rw [if_pos h]; exact if_pos ⟨h.1, h.2, hs⟩
+    · rw [if_neg h]; exact if_neg fun c => h ⟨c.1, c.2.1⟩
   rw [e]
 
 theorem blockStep_equiv {aag : PASA L} {l : L} {s t : State Z} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
@@ -233,6 +234,14 @@ theorem receiveIpcBlocked_reads_respects (aag : PASA L) (l : L) (p e : ObjRef) :
   refine ReadsRespects.of_outcome_unit aag l
     (fun σ => waitStep σ p e (.blockedOnReceive e none { receiverCanGrant := false }) true)
     (fun σ h => ?_) (fun _ _ hI hA hs ht => wait_equiv hI hA hs ht true)
+  have u : receiveIpcBlocked (Z := Z) true p e none σ =
+      (setThreadState p (.blockedOnReceive e none { receiverCanGrant := false }) >>= fun _ => tcbEpAppend p e true) σ := by
+    unfold receiveIpcBlocked
+    rw [if_pos rfl]
+    congr 2
+    funext _ s
+    exact nd_pure_bind' () _ s
+  rw [u]
   exact congrArg Prod.fst (wait_out (ts := .blockedOnReceive e none { receiverCanGrant := false }) h rfl true)
 
 /-- `EpWaitPre` with a Reply object at `r`. -/
