@@ -294,7 +294,7 @@ theorem aag0_policyWf : aag0.PolicyWf := by
 /-- **Negative example (S0 delta 3, G15)**: a caller `0` of endpoint `1` whose receiver `1` may hold a Grant reply cap,
 without the link `(0, control, 1)`, is not a well-formed policy. -/
 def aagG : PASA Nat where
-  objAbs p := p
+  objAbs p := if p = 1 then 1 else 0
   asidAbs _ := 0
   irqAbs _ := 0
   policy := {x | x.1 = x.2.2 ∨ x = (0, .call, 1) ∨ x = (1, .receive, 1)}
@@ -309,7 +309,7 @@ def aagG : PASA Nat where
 
 theorem aagG_not_wf : ¬ aagG.PolicyWf := by
   intro h
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hG⟩ := h
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hG⟩ := h
   have := (hG 0 1 1 (Or.inr (Or.inl rfl)) (Or.inr (Or.inr rfl)) rfl).1
   simp [aagG] at this
 
