@@ -6,7 +6,9 @@ every endpoint state, grant or not) applies. The handler endpoint's send right c
 
 No [J]/[P]/[W] premises beyond `VfhSpecA` (derived by `vfhSpec_of_entry`).
 -/
-import Fl4ProofsA64.P4.AcIpcEntry
+import Fl4ProofsA64.P4.AcIpcDisp
+import Fl4ProofsA64.P4.AcVfhSpecA
+import Fl4ProofsA64.P4.AcIpcTmoKeep
 
 set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
@@ -33,8 +35,9 @@ structure TmoHyp (thread : ObjRef) (tc : Tcb) (σ : State Z) : Prop where
         p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
 
 /-- **`fl4HandleTimeout`** of the subject's thread. -/
-theorem fl4HandleTimeout_own (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (hv : VfhSpecA σ) {c : ObjRef}
-    {ex : Fault} {tc : Tcb} (hown : aag.objAbs c = aag.subject) (H : TmoHyp c tc σ) {x : Unit × State Z}
+theorem fl4HandleTimeout_own (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) {c : ObjRef}
+    {ex : Fault} {tc : Tcb} (hvh : validFaultHandler tc.tcbTimeoutHandler) (hown : aag.objAbs c = aag.subject)
+    (H : TmoHyp c tc σ) {x : Unit × State Z}
     (h : x ∈ ((fl4HandleTimeout c ex : SMonad Z Unit) σ).1) : Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   have htc := H.thr
   have hcs0 : capsOfState σ (getTcbTimeoutHandlerPtr c) = some tc.tcbTimeoutHandler := capsOfState_timeout htc
@@ -88,7 +91,7 @@ theorem fl4HandleTimeout_own (hm : aag.mayEditReadyQueues) (hp : PasRefined aag 
     have keep : ∀ q ko, q ≠ c → σ.kheap q = some ko → s6.kheap q = some ko := fun q ko hq hk => by
       rw [es5, updHeap_ne hq]; exact hk
     have hsend : Rights.allowWrite ∈ rights :=
-      validFaultHandler_send (hv c tc htc).2 hth
+      validFaultHandler_send hvh hth
     have hcs : capsOfState σ (getTcbTimeoutHandlerPtr c) = some (.endpointCap ref badge rights) := by
       rw [hcs0, hth]
     have edge : ∀ a, a ∈ capRightsToAuth rights true → (aag.subject, a, aag.objAbs ref) ∈ aag.policy := fun a ha => by
@@ -122,6 +125,45 @@ theorem fl4HandleTimeout_own (hm : aag.mayEditReadyQueues) (hp : PasRefined aag 
   | _ =>
     rw [hth] at hvalid
     simp [isEpCap] at hvalid
+
+/-- What a reply needs of the state its caller is resumed in, when the caller then gets a timeout fault: its timeout
+handler is valid and a receiver waiting at it is a good receiver. -/
+def TmoFacts (σ : State Z) (t : Tcb) (fault : Option Fault) : Prop :=
+  (isEpCap t.tcbTimeoutHandler = true ∧ ¬(fault.elim false isTimeoutFault = true)) →
+    validFaultHandler t.tcbTimeoutHandler ∧
+    ∀ ref badge rights, t.tcbTimeoutHandler = .endpointCap ref badge rights →
+      ∀ dest q, σ.kheap ref = some (.endpoint (.recvEP (dest :: q))) → ∃ reply td pl,
+        σ.kheap dest = some (.tcb td) ∧ td.tcbState = .blockedOnReceive ref reply pl ∧
+        td.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0 ∧
+        (∀ p R sz dev md, td.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) →
+          p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
+
+/-- No timeout fault follows: nothing is needed. -/
+theorem TmoFacts.of_no {t : Tcb} {fault : Option Fault}
+    (h : ¬(isEpCap t.tcbTimeoutHandler = true) ∨ fault.elim false isTimeoutFault = true) : TmoFacts σ t fault :=
+  fun hc => by rcases h with n | n; exact absurd hc.1 n; exact absurd n hc.2
+
+/-- The facts at the entry state carry over to a later state of the reply: endpoints are the same, other threads keep
+their state and IPC buffer, and the caller's timeout handler is the same (when it is an endpoint). -/
+theorem TmoFacts.transport {c : ObjRef} {tc t9 : Tcb} {fault : Option Fault} {s9 : State Z}
+    (H : TmoFacts σ tc fault) (hE : EpIff σ s9) (hK : TcbKeep c σ s9) (htc : σ.kheap c = some (.tcb tc))
+    (hnr : ∀ ep r pl, tc.tcbState ≠ .blockedOnReceive ep r pl)
+    (hh : isEpCap t9.tcbTimeoutHandler = true → t9.tcbTimeoutHandler = tc.tcbTimeoutHandler) :
+    TmoFacts s9 t9 fault := by
+  intro ⟨he, hf⟩
+  have e := hh he
+  obtain ⟨hv, hw⟩ := H ⟨by rw [← e]; exact he, hf⟩
+  refine ⟨by rw [e]; exact hv, fun ref badge rights hcap dest q hep => ?_⟩
+  rw [e] at hcap
+  obtain ⟨reply, td, pl, hd, hst, hal, hnw⟩ := hw ref badge rights hcap dest q ((hE ref _).2 hep)
+  have hne : dest ≠ c := by
+    intro e'
+    rw [e', htc] at hd
+    cases hd
+    exact hnr _ _ _ hst
+  obtain ⟨td', hd', s', b', f'⟩ := hK dest td hne hd
+  exact ⟨reply, td', pl, hd', by rw [s']; exact hst, by rw [b']; exact hal,
+    fun p R sz dev md h => hnw p R sz dev md (by rw [← f']; exact h)⟩
 
 end
 
