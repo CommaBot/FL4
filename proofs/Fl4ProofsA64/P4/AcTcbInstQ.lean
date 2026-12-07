@@ -2,7 +2,7 @@
 P4 (DESIGN.md §9), S2c, AArch64: **c3 at S2f's `FinK'`** (`FinK ∧ BlkQ`, `P4/AcFinBlkFin`): the TCB-slot install keeps
 `FinK'`, and `threadControlSched` closes its `hInst` / `hKt` sockets from it.
 
-* `KB.capInsert`: `capInsert` keeps thread states and queue members (`BR`), so `BlkQ`.
+* `KBb.capInsert`: `capInsert` keeps thread states and queue members (`BR`), so `BlkQ`.
 * `fl4InstallTcbCap_fin'`: the delete (`fl4CapDelete_fin` at `FinK'`, `finStable_k'`) then the insert, at `FinK'`.
 * `fl4InvokeTcb_sched_fin'`: `threadControlSched` from `FinK'` at the entry; `BlkAt` of the target at the tail comes from
   the post-delete `BlkQ` (`hInst` discharged), the tail keeps `FinK` (`schedTail_K`, `hKt` closed).
@@ -21,13 +21,15 @@ noncomputable section
 
 variable {L : Type} {aag : PASA L}
 
-theorem KB.capInsert (newCap : Cap) (src dest : CslotPtr) : KB (capInsert newCap src dest : SMonad Unit Unit) := by
+theorem KBb.capInsert (newCap : Cap) (src dest : CslotPtr) : KBb (capInsert newCap src dest : SMonad Unit Unit) := by
   unfold Fl4SpecA64.capInsert Fl4SpecA64.setUntypedCapAsFull Fl4SpecA64.updateCdt
-  refine KB.bind (KB.getCap _) fun _ => KB.bind (KB.pure _) fun _ => KB.bind (KB.getCap _) fun _ =>
-    KB.bind (KB.assert _) fun _ => KB.bind (KB.ite (KB.setCap _ _) (KB.pure _)) fun _ =>
-    KB.bind (KB.setCap _ _) fun _ => KB.bind (KB.gets _) fun _ => KB.bind (KB.pure _) fun _ =>
-    KB.bind (KB.gets _) fun _ => KB.bind (KB.gets _) fun _ => KB.bind (KB.bind (KB.gets _) fun _ => KB.setCdt _) fun _ =>
-    KB.bind (KB.ofKH (KH.doExtendedOp _)) fun _ => KB.setOriginal _ _
+  refine KBb.bind (KB.toB (KB.getCap _)) fun _ => KBb.bind (KB.toB (KB.pure _)) fun _ =>
+    KBb.bind (KB.toB (KB.getCap _)) fun _ => KBb.bind (KB.toB (KB.assert _)) fun _ =>
+    KBb.bind (by split <;> first | exact KBb.setCap _ _ | exact KB.toB (KB.pure _)) fun _ =>
+    KBb.bind (KBb.setCap _ _) fun _ => KBb.bind (KB.toB (KB.gets _)) fun _ => KBb.bind (KB.toB (KB.pure _)) fun _ =>
+    KBb.bind (KB.toB (KB.gets _)) fun _ => KBb.bind (KB.toB (KB.gets _)) fun _ =>
+    KBb.bind (KBb.bind (KB.toB (KB.gets _)) fun _ => KB.toB (KB.setCdt _)) fun _ =>
+    KBb.bind (KB.toB (KB.ofKH (KH.doExtendedOp _))) fun _ => KB.toB (KB.setOriginal _ _)
 
 theorem BlkAt.of_blkQ {σ : State Unit} (h : BlkQ σ) (t : ObjRef) : BlkAt σ t := ⟨h.ep t, h.ntfn t⟩
 
@@ -69,7 +71,7 @@ theorem fl4InstallTcbCap_fin' (hr : FinRest aag FinK') (ha : ArchFinOk aag FinK'
         · rw [if_pos c2] at g2
           have I := capInsert_step_pol F.2.1 hsrc hown hpol g2
           have K := FinK.ofCapInsert F.2.2.k (KeyIn.of_same av1 c1 hfb) g2
-          have B := F.2.2.blk.of_BR (KB.capInsert _ _ _ _ _ g2)
+          have B := F.2.2.blk.of_BR (KBb.capInsert _ _ _ _ _ g2)
           exact ⟨Integrity.trans F.1 I.1, I.2, ⟨K, B⟩⟩
         · rw [if_neg c2] at g2
           have e' := (Prod.mk.inj (show (a2, s2) = _ from g2)).2

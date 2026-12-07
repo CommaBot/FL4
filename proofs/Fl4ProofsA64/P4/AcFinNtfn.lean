@@ -46,7 +46,7 @@ def NtfnBoundOk (σ : State Z) (n : ObjRef) : Prop :=
 
 /-- A write of a notification the subject may `reset`. -/
 theorem ntfnWrite_fin {σ : State Z} {n : ObjRef} {old new : Notification} (hp : PasRefined aag σ)
-    (hold : σ.kheap n = some (.notification old)) (hsc : new.ntfnSc = old.ntfnSc)
+    (hold : σ.kheap n = some (.notification old)) (hsc : new.ntfnSc = old.ntfnSc ∨ new.ntfnSc = none)
     (ha : (aag.subject, Auth.reset, aag.objAbs n) ∈ aag.policy) :
     Integrity aag σ (updHeap σ n (.notification new)) ∧ PasRefined aag (updHeap σ n (.notification new)) := by
   refine ⟨Integrity.of_finObj hold (by simp) (by simp) (fun _ => rfl) (Relation.ReflTransGen.single ?_),
@@ -78,7 +78,7 @@ theorem doUnbindNotification_fin {σ : State Z} {n t : ObjRef} {x : Unit × Stat
   have : old = nt := by rw [hk] at hk'; simpa using hk'.symm
   subst this
   cases e1
-  obtain ⟨I1, P1⟩ := ntfnWrite_fin (new := ntfnBoundTcbUpdate (fun _ => none) old) hp hk rfl ha
+  obtain ⟨I1, P1⟩ := ntfnWrite_fin (new := ntfnBoundTcbUpdate (fun _ => none) old) hp hk (Or.inl rfl) ha
   obtain ⟨tc, htc, hbn⟩ := hb
   have hne : t ≠ n := by
     rintro rfl
@@ -186,7 +186,7 @@ theorem restartNtfnWaiter_fin (hS : FinSched Z aag) {σ : State Z} {t n : ObjRef
   set nt' := ntfnObjUpdate (fun _ => match removeAll t (ntfnQueueOf nt) with
     | [] => Ntfn.idleNtfn
     | _ => Ntfn.waitingNtfn (removeAll t (ntfnQueueOf nt))) nt with hnt'
-  obtain ⟨I1, P1⟩ := ntfnWrite_fin (new := nt') hp hk (by rw [hnt']; rfl) ha
+  obtain ⟨I1, P1⟩ := ntfnWrite_fin (new := nt') hp hk (Or.inl (by rw [hnt']; rfl)) ha
   -- the waiters left after the dequeue
   have hrest : ∀ q', nt'.ntfnObj = .waitingNtfn q' → ∀ u ∈ q', u ∈ q ∧ u ≠ t := by
     intro q' h' u hu
