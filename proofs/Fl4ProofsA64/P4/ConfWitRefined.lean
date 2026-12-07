@@ -310,7 +310,7 @@ theorem WitSt.noSc {σ : State Unit} (S : WitSt σ) {p : ObjRef} {s : SchedConte
 /-- **`PasRefined` for the unified witness states.** The policy has every edge between nonzero objects (`hall`), all nonzero
 objects share a label (`hlab`), and a thread waiting on the notification `0` has the edge to it (`hrecv`). -/
 theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ) (hwf : aag.PolicyWf)
-    (hirq : ∀ i, aag.objAbs 100 = aag.irqAbs i) (hdom : ∀ p, aag.objAbs p ∈ aag.domainAbs 0)
+    (hirq : ∀ i, aag.objAbs 100 = aag.irqAbs i) (hdom : ∀ p, p ≠ 0 → aag.objAbs p ∈ aag.domainAbs 0)
     (hall : ∀ x y a, x ≠ 0 → y ≠ 0 → (aag.objAbs x, a, aag.objAbs y) ∈ aag.policy)
     (hlab : ∀ p q, p ≠ 0 → q ≠ 0 → aag.objAbs p = aag.objAbs q)
     (hrecv : ∀ p x, σ.kheap p = some (.tcb x) → x.tcbState = .blockedOnNotification 0 →
@@ -320,7 +320,7 @@ theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ
   refine
     { wf := hwf
       irqMap := fun i => by rw [S.irq]; exact hirq i
-      domMap := fun p t hk => by rw [(S.tcb p t hk).2.dom]; exact hdom p
+      domMap := fun p t hk => by rw [(S.tcb p t hk).2.dom]; exact hdom p (S.tcb p t hk).1
       objs := ?_
       asids := ?_
       irqs := ?_

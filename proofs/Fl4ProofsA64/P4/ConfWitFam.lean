@@ -121,13 +121,17 @@ theorem jS_witQ {f : WFam} (hq : FamQ f) : WitQ (jS f) where
 
 theorem jS_refined {f : WFam} (h : FamOk f) : PasRefined (wAag gF ExL.lo) (jS f) := by
   have lab : ∀ x : ObjRef, x ≠ 0 → (wAag gF ExL.lo).objAbs x = ExL.lo := fun x hx => if_neg hx
-  refine pasRefined_wit _ (jS_witSt h) gF_wf (fun i => ?_) (fun p => ?_) (fun x y a hx hy => ?_)
+  refine pasRefined_wit _ (jS_witSt h) gF_wf (fun i => ?_) (fun p hp => ?_) (fun x y a hx hy => ?_)
     (fun p q hp hq => by rw [lab p hp, lab q hq]) (fun p x hk hst => ?_)
   · show (wAag gF ExL.lo).objAbs 100 = ExL.lo; exact lab 100 (by decide)
-  · show ExL.lo ∈ ({ExL.lo} : Set ExL) ∨ _
-    sorry
+  · show (wAag gF ExL.lo).objAbs p ∈ ({ExL.lo} : Set ExL)
+    rw [lab p hp]; rfl
   · exact ⟨lab x hx, lab y hy⟩
-  · sorry
+  · rw [jS_kheap] at hk
+    unfold jK at hk
+    split_ifs at hk <;> first | (cases hk; done) | skip
+    · cases hk; exact absurd hst h.nw1
+    · cases hk; exact absurd hst h.nw5
 
 end
 
