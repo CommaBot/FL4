@@ -103,6 +103,7 @@ theorem fl4ArchDecode_spec_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot 
       rw [if_neg c3] at h
       by_cases c4 : l = archL .armPageMap ∧ args.length > 2 ∧ ex.length > 0
       · rw [if_pos c4] at h
+        generalize (the ex[0]?).1 = vc at h
         split at h <;> first | exact fin2 (fun a e => by cases e) h | exact (thr h).elim
       rw [if_neg c4] at h
       by_cases c5 : l = archL .armPageUnmap
@@ -146,6 +147,7 @@ theorem fl4ArchDecode_spec_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot 
     rw [if_neg c3] at h
     by_cases c4 : l = archL .armPageMap ∧ args.length > 2 ∧ ex.length > 0
     · rw [if_pos c4] at h
+      generalize (the ex[0]?).1 = vc at h
       split at h <;> first | exact fin2 (fun a e => by cases e) h | exact fin A h
     rw [if_neg c4] at h
     by_cases c5 : l = archL .armPageUnmap
@@ -172,6 +174,7 @@ theorem fl4ArchDecode_spec_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot 
       try dsimp only at h
       by_cases c1 : l = archL .armPageTableMap ∧ args.length > 1 ∧ ex.length > 0
       · rw [if_pos c1] at h
+        generalize (the ex[0]?).1 = vc at h
         split at h
         · obtain ⟨-, h2⟩ := whenE_ok h
           split at h2 <;> first | exact fin2 (fun a e => by cases e) h2 | exact fin A h2
