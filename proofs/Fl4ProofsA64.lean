@@ -2872,3 +2872,4 @@ import Fl4ProofsA64.P4.AcEntryFaultE1
 import Fl4ProofsA64.P4.AcWitFaultE1
 import Fl4ProofsA64.P4.AcAwakenK
 import Fl4ProofsA64.P4.AcConf
+import Fl4ProofsA64.P4.ConfEquiv
