@@ -11,6 +11,7 @@ aligned, non-wrapping IPC buffer; discharged from `IpcInvA` + `VfhSpecA` by `Tmo
 (l4v's) the FL4 consistency constants `hlimit`, `hmin`, `hcap`, `hconv` of `fl4CheckBudget_eq_l4v`.
 -/
 import Fl4ProofsA64.P4.AcIpcTmoOwn
+import Fl4ProofsA64.P4.AcIpcTmoTop
 import Fl4ProofsA64.P4.AcSched4
 import Fl4ProofsA64.P4.AcSc
 import Fl4ProofsA64.P4.AcTcbSched
@@ -174,6 +175,18 @@ def TmoCur (σ : State Z) : Prop :=
         (∀ p R sz dev md, td.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) →
           p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
 
+/-- `TmoCur` from the IPC invariant and the valid-fault-handler spec (the derivation of `TmoFacts.ofInv`, at the current
+thread). -/
+theorem TmoCur.ofInv {σ : State Unit} (I : IpcInvA σ) (hv : VfhSpecA σ) : TmoCur σ := by
+  intro tc htc
+  refine ⟨(hv σ.curThread tc htc).2, fun ref badge rights hcap' dest q hep => ?_⟩
+  have hh : HolderOkA σ (getTcbTimeoutHandlerPtr σ.curThread).1 := Or.inl ⟨tc, htc⟩
+  have hc3 : capsOfState σ (getTcbTimeoutHandlerPtr σ.curThread) = some (.endpointCap ref badge rights) := by
+    rw [capsOfState_timeout htc, hcap']
+  obtain ⟨td, reply, pl, hd, hst⟩ := I.recvHead hh hc3 hep
+  obtain ⟨hal', hnw'⟩ := I.buf hd
+  exact ⟨reply, td, pl, hd, hst, hal', hnw'⟩
+
 /-- What the end of the time slice reads: the policy invariant, the current thread is the subject's and a TCB, its
 timeout facts. -/
 def BudP (aag : PASA L) (σ : State Z) : Prop :=
@@ -181,6 +194,12 @@ def BudP (aag : PASA L) (σ : State Z) : Prop :=
 
 private theorem notSc_tcb (tc : Tcb) : ¬ IsSc (.tcb tc) := fun ⟨_, _, e⟩ => by cases e
 private theorem notSc_ep (e : Endpoint) : ¬ IsSc (.endpoint e) := fun ⟨_, _, h⟩ => by cases h
+
+/-- `BudP` from the entry facts: `PasRefined`, the current thread is the subject's and a TCB, the IPC invariant and the valid
+fault handlers. -/
+theorem BudP.ofInv {σ : State Unit} (hp : PasRefined aag σ) (ho : aag.objAbs σ.curThread = aag.subject)
+    (htc : ∃ tc, σ.kheap σ.curThread = some (.tcb tc)) (I : IpcInvA σ) (hv : VfhSpecA σ) : BudP aag σ :=
+  ⟨hp, ho, htc, TmoCur.ofInv I hv⟩
 
 theorem BudP.fck {σ σ' : State Z} (h : BudP aag σ) (F : FrameC σ σ') (c : σ'.curThread = σ.curThread) :
     BudP aag σ' := by
