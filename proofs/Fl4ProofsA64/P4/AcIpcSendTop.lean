@@ -181,12 +181,28 @@ theorem SendK.tail (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {thr
       rw [hr] at a1
       change (u9, s4) ∈ ((Fl4SpecA64.replyPush thread p r donate : SMonad Z Unit) s1).1 at a1
       obtain ⟨hcall, hlk⟩ := H.link r hr hc hc2.1
-      obtain ⟨k4, osc, hp4, hres⟩ := k1.replyPush hm H.own H.ne hcall (by rw [hlab r hr]; exact hrecv) (hcaps r hlk) hd1
-        (fun tc' sc htc' hsc' hnone hdonate => by
-          rw [htc1] at htc'
-          cases htc'
+      have hrr : (aag.objAbs r, .receive, aag.objAbs ep) ∈ aag.policy := by rw [hlab r hr]; exact hrecv
+      have hownl : aag.objAbs thread ∈ ({aag.subject} : Set L) := by rw [H.own]; rfl
+      obtain ⟨k4, hres4⟩ := k1.replyPush hm (c := thread) (d := p) (fun _ => H.own) (fun e => absurd rfl e) H.ne
+        (hcaps r hlk) (fun _ _ _ => IntegrityAtomic.lrefl _ _ hownl)
+        (fun z => IntegrityAtomic.replyLink z thread z.replySc (aag.objAbs ep) aag.subject rfl hcall hrr hownl
+          (Or.inl rfl))
+        (fun sc z hz hbs => by
+          have := IntegrityAtomic.replyLink (aag := aag) (activate := aag.mayActivate) (subjects := {aag.subject})
+            (l := aag.objAbs r) z thread (some sc) (aag.objAbs ep) aag.subject rfl hcall hrr hownl
+            (Or.inr ⟨sc, rfl, aag.subject, rfl, hbs⟩)
+          rw [← hz] at this
+          exact this)
+        htc1 hd1
+        (fun sc hsc' hnone hdonate => by
           have E := donEdges k.pas H.own H.send H.thr hsc' hd hst
           exact ⟨hr ▸ hdon1 sc hsc' hnone hdonate, E.1, E.2.1, by rw [hlab r hr]; exact E.2.1⟩) a1
+      have res : ∃ osc, s4.kheap p = some (.tcb { td with tcbState := st1, tcbSchedContext := osc }) ∧
+          DonRes aag td.tcbSchedContext osc := by
+        rcases hres4 with ⟨_, h4d⟩ | ⟨sc, hnone, _, hbs, _, h4d⟩
+        · exact ⟨td.tcbSchedContext, h4d, Or.inl rfl⟩
+        · exact ⟨some sc, h4d, Or.inr ⟨hnone, sc, rfl, hbs⟩⟩
+      obtain ⟨osc, hp4, hres⟩ := res
       exact fin s4 osc st1 k4 hp4 hres x a2
     · rw [if_neg hc2] at h6
       obtain ⟨⟨u9, s4⟩, a1, a2⟩ := bind_mem h6
@@ -215,7 +231,7 @@ theorem SendK.tail (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {thr
     change (u9, s4) ∈ ((schedContextDonate sc p : SMonad Z Unit) s1).1 at b2
     have E := donEdges k.pas H.own H.send H.thr hsc hd hst
     obtain ⟨s, n, hsck, hh, _⟩ := (hdon1 sc hsc hnone' hdonate).sc
-    obtain ⟨k4, hp4⟩ := k1.donate hm hsck hh H.own E.1 E.2.1 hd1 H.ne b2
+    obtain ⟨k4, hp4, _⟩ := k1.donate hm hsck hh (fun _ => H.own) (fun e => absurd rfl e) E.1 E.2.1 htc1 hd1 H.ne b2
     exact fin s4 (some sc) st1 k4 hp4 (Or.inr ⟨hnone', sc, rfl, E.1⟩) x a2
 
 theorem getSimpleKo_val {α : Type} [Nonempty α] (C : α → KernelObject) {q : ObjRef} {y : α × State Z}

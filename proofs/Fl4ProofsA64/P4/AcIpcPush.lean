@@ -210,16 +210,17 @@ theorem updHeap_eq (q : ObjRef) (ko : KernelObject) : (updHeap σ q ko).kheap q 
 
 /-! ### Donation -/
 
-/-- **`schedContextDonate`** from a subject thread (the context's holder) to the deferred receiver `p`. The receiver's
-TCB gets the context; its other fields are unchanged. -/
-theorem SendK.donate (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {sc from_ : ObjRef} {s : SchedContext}
+/-- **`schedContextDonate`** of a held context from its holder `from_` to the thread `dst`; each of the two is the
+deferred thread or the subject's. -/
+theorem SendK.donate (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {sc from_ dst : ObjRef} {s : SchedContext}
     {n : Nat} (hsc : σ.kheap sc = some (.schedContext s n)) (hfrom : s.scTcb = some from_)
-    (hown : aag.objAbs from_ = aag.subject)
+    (hownf : from_ ≠ p → aag.objAbs from_ = aag.subject) (hownt : dst ≠ p → aag.objAbs dst = aag.subject)
     (hbs : (aag.objAbs sc, .schedBind, aag.subject) ∈ aag.policy)
-    (hbp : (aag.objAbs sc, .schedBind, aag.objAbs p) ∈ aag.policy)
-    {tp : Tcb} (htp : σ.kheap p = some (.tcb tp)) (hne : from_ ≠ p)
-    {x : Unit × State Z} (h : x ∈ ((schedContextDonate sc p : SMonad Z Unit) σ).1) :
-    SendK aag σ0 p B x.2 ∧ x.2.kheap p = some (.tcb { tp with tcbSchedContext := some sc }) := by
+    (hbt : (aag.objAbs sc, .schedBind, aag.objAbs dst) ∈ aag.policy)
+    {tf tt : Tcb} (htf0 : σ.kheap from_ = some (.tcb tf)) (htt : σ.kheap dst = some (.tcb tt)) (hne : from_ ≠ dst)
+    {x : Unit × State Z} (h : x ∈ ((schedContextDonate sc dst : SMonad Z Unit) σ).1) :
+    SendK aag σ0 p B x.2 ∧ x.2.kheap dst = some (.tcb { tt with tcbSchedContext := some sc }) ∧
+      x.2.kheap from_ = some (.tcb { tf with tcbSchedContext := none }) := by
   unfold schedContextDonate at h
   obtain ⟨⟨fo, s0⟩, h1, h2⟩ := bind_mem h
   obtain ⟨s', n', hk', e⟩ := getScObjRef_mem h1
@@ -230,12 +231,14 @@ theorem SendK.donate (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {s
   cases hk'
   rw [hfrom] at e1
   obtain ⟨⟨u, s1⟩, h3, h4⟩ := bind_mem h2
-  have mid : SendK aag σ0 p B s1 ∧ s1.kheap p = some (.tcb tp) ∧ ∃ s2, s1.kheap sc = some (.schedContext s2 n) := by
-    rcases when_memS h3 with ⟨_, h3⟩ | ⟨_, h3⟩
+  have hfs : from_ ≠ sc := by intro e; rw [e, hsc] at htf0; cases htf0
+  have hts : dst ≠ sc := by intro e; rw [e, hsc] at htt; cases htt
+  have mid : SendK aag σ0 p B s1 ∧ s1.kheap dst = some (.tcb tt) ∧
+      s1.kheap from_ = some (.tcb { tf with tcbSchedContext := none }) ∧
+      ∃ s2, s1.kheap sc = some (.schedContext s2 n) := by
+    rcases when_memS h3 with ⟨_, h3⟩ | ⟨c, _⟩
     swap
-    · have es : s1 = σ := (Prod.mk.inj h3).2
-      rw [es]
-      exact ⟨k, htp, s, hsc⟩
+    · exact absurd (by rw [e1]; simp) c
     obtain ⟨⟨f0, s3⟩, a1, b1⟩ := bind_mem h3
     rw [e1] at a1
     have a1' : (f0, s3) = (from_, σ) := a1
@@ -248,45 +251,47 @@ theorem SendK.donate (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {s
     have f5 := (inferInstance : IsFC (tcbReleaseRemove (Z := Z) from_)).fc _ _ a3
     obtain ⟨⟨u4, s6⟩, a4, b4⟩ := bind_mem b3
     have k5 := (k.fc hm f4).fc hm f5
-    obtain ⟨tf, htf, k6, e6⟩ := k5.setSc hm a4 (fun _ e => by cases e)
-      (fun _ t _ => IntegrityAtomic.lrefl _ _ (by rw [hown]; rfl))
+    have kt : ∀ q t, σ.kheap q = some (.tcb t) → s5.kheap q = some (.tcb t) := fun q t hq =>
+      f5.keep_obj (f4.keep_obj hq (fun _ _ e => by cases e)) (fun _ _ e => by cases e)
+    obtain ⟨tf', htf', k6, e6⟩ := k5.setSc hm a4 (fun _ e => by cases e)
+      (fun hq _ _ => IntegrityAtomic.lrefl _ _ (by rw [hownf hq]; rfl))
+    rw [kt _ _ htf0] at htf'
+    cases htf'
     have f7 := (inferInstance : IsFC (testReschedule (Z := Z) from_)).fc _ _ b4
-    refine ⟨k6.fc hm f7, ?_, ?_⟩
-    · have a := f5.keep_obj (f4.keep_obj htp (fun _ _ e => by cases e)) (fun _ _ e => by cases e)
-      refine f7.keep_obj ?_ (fun _ _ e => by cases e)
+    refine ⟨k6.fc hm f7, ?_, ?_, ?_⟩
+    · refine f7.keep_obj ?_ (fun _ _ e => by cases e)
       rw [show s6 = _ from e6, updHeap_ne (Ne.symm hne)]
-      exact a
+      exact kt _ _ htt
+    · refine f7.keep_obj ?_ (fun _ _ e => by cases e)
+      rw [show s6 = _ from e6, updHeap_eq]
     · obtain ⟨y4, hy4, _⟩ := f4.keep_sc hsc
       obtain ⟨y5, hy5, _⟩ := f5.keep_sc hy4
-      have hscf : sc ≠ from_ := by
-        intro e'
-        rw [← e', hy5] at htf
-        cases htf
       have : s6.kheap sc = some (.schedContext y5 n) := by
-        rw [show s6 = _ from e6, updHeap_ne hscf]
+        rw [show s6 = _ from e6, updHeap_ne (Ne.symm hfs)]
         exact hy5
       exact (f7.keep_sc this).imp fun _ h => h.1
-  obtain ⟨k1, htp1, s2, hsc1⟩ := mid
+  obtain ⟨k1, htt1, htf1, s2, hsc1⟩ := mid
   obtain ⟨⟨u5, s7⟩, h5, h6⟩ := bind_mem h4
   obtain ⟨s3, n3, hk3, k7, e7⟩ := k1.sc hm h5
     (fun _ _ _ t ht => by
-      have : p = t := Option.some.inj ht
-      exact Or.inr (this ▸ hbp))
+      have : dst = t := Option.some.inj ht
+      exact Or.inr (this ▸ hbt))
     (fun _ _ _ r hr => Or.inl hr)
-    (fun y m _ => IntegrityAtomic.scSubjectBound y m (some p) y.scYieldFrom y.scReplies aag.subject rfl hbs (Or.inl rfl))
-  have hsp : p ≠ sc := by
-    intro e'
-    rw [e', hsc1] at htp1
-    cases htp1
-  have htp7 : s7.kheap p = some (.tcb tp) := by
-    rw [show s7 = _ from e7, updHeap_ne hsp]
-    exact htp1
-  obtain ⟨tq, htq, k8, e8⟩ := k7.setSc hm h6 (fun c e => by cases e; exact hbp) (fun hq => absurd rfl hq)
-  refine ⟨k8, ?_⟩
-  have htq' : s7.kheap p = some (.tcb tq) := htq
-  rw [htp7] at htq'
-  cases htq'
-  rw [e8, updHeap_eq]
+    (fun y m _ => IntegrityAtomic.scSubjectBound y m (some dst) y.scYieldFrom y.scReplies aag.subject rfl hbs (Or.inl rfl))
+  have htt7 : s7.kheap dst = some (.tcb tt) := by
+    rw [show s7 = _ from e7, updHeap_ne hts]
+    exact htt1
+  have htf7 : s7.kheap from_ = some (.tcb { tf with tcbSchedContext := none }) := by
+    rw [show s7 = _ from e7, updHeap_ne hfs]
+    exact htf1
+  obtain ⟨tq, htq, k8, e8⟩ := k7.setSc hm h6 (fun c e => by cases e; exact hbt)
+    (fun hq _ _ => IntegrityAtomic.lrefl _ _ (by rw [hownt hq]; rfl))
+  rw [htt7] at htq
+  cases htq
+  refine ⟨k8, ?_, ?_⟩
+  · rw [e8, updHeap_eq]
+  · rw [e8, updHeap_ne hne]
+    exact htf7
 
 end
 
