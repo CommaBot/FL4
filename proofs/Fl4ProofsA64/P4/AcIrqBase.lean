@@ -91,6 +91,7 @@ theorem PasRefined.of_frame {aag : PASA L} {σ σ' : State Z} (hp : PasRefined a
     (ha : σ'.archState.armAsidTable = σ.archState.armAsidTable) : PasRefined aag σ' where
   wf := hp.wf
   replyCapLabel := fun sl r rr h => hp.replyCapLabel sl r rr (by simpa [capsOfState, hk] using h)
+  replyGrantLabel := fun sl r rr h hg => hp.replyGrantLabel sl r rr (by simpa [capsOfState, hk] using h) hg
   recvReplyLabel := fun t x ep r pl h => hp.recvReplyLabel t x ep r pl (hk ▸ h)
   irqMap := fun i => by rw [hi]; exact hp.irqMap i
   domMap := fun p t h => hp.domMap p t (hk ▸ h)

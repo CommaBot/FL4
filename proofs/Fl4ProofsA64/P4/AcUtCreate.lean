@@ -25,7 +25,8 @@ theorem CapPolicyOk.of_new {σ : State Z} (hp : PasRefined aag σ) {x : ObjRef} 
     (hx : aag.objAbs x = aag.subject) (hobj : ∀ o ∈ objRefsAc c, aag.objAbs o = aag.subject)
     (hun : ∀ o ∈ untypedRange c, aag.objAbs o = aag.subject)
     (hrep : ∀ r r' rep t, c = .replyCap r r' → σ.kheap r = some (.reply rep) → rep.replyTcb ≠ some t)
-    (hasid : ∀ a, c = .archObjectCap a → acapAsid a = ∅) (hirq : capIrqsControlled c = ∅) :
+    (hasid : ∀ a, c = .archObjectCap a → acapAsid a = ∅) (hirq : capIrqsControlled c = ∅)
+    (hgr : ∀ r r', c = .replyCap r r' → Rights.allowGrant ∈ r' → aag.subject ∈ aag.replyGrantLabels) :
     CapPolicyOk aag σ x c where
   objs a o ho _ := by rw [hx, hobj o ho]; exact hp.wf.2.1 a
   untyped o ho := by rw [hx, hun o ho]; exact hp.wf.2.1 _
@@ -33,6 +34,7 @@ theorem CapPolicyOk.of_new {σ : State Z} (hp : PasRefined aag σ) {x : ObjRef} 
   replyLbl r r' hc := by
     subst hc
     rw [hx, hobj r (by simp [objRefsAc, objRefs])]
+  replyGrantOk r r' hc hg := by rw [hx]; exact hgr r r' hc hg
   asid a asid hc ha := by rw [hasid a hc] at ha; exact absurd ha (by simp)
   irq i hi := by rw [hirq] at hi; exact absurd hi (by simp)
 
@@ -42,6 +44,8 @@ structure NewCapFacts (aag : PASA L) (ty : ApiObjectType) (bits : Nat) (dev : Bo
   untyped : ∀ o ∈ untypedRange (defaultCap ty oref bits dev), aag.objAbs o = aag.subject
   irq : capIrqsControlled (defaultCap ty oref bits dev) = ∅
   asid : ∀ a, defaultCap ty oref bits dev = .archObjectCap a → acapAsid a = ∅
+  /-- **[J-decode]** (S0 delta 3, G15): a retyped Reply object's Grant cap is held at a `replyGrantLabels` label. -/
+  grant : ∀ r r', defaultCap ty oref bits dev = .replyCap r r' → Rights.allowGrant ∈ r' → aag.subject ∈ aag.replyGrantLabels
 
 /-- The CDT after `createCap`'s `setCdt`. -/
 theorem createCap_step {σ : State Z} {ty : ApiObjectType} {bits : Nat} {ut dest : CslotPtr} {dev : Bool}
@@ -88,7 +92,7 @@ theorem createCap_step {σ : State Z} {ty : ApiObjectType} {bits : Nat} {ut dest
         obtain ⟨hty, hr⟩ := hr
         subst hr
         exact hrep hty rep t hk')
-      hf.asid hf.irq
+      hf.asid hf.irq hf.grant
   obtain ⟨dp, dc⟩ := dest
   obtain ⟨I6, P6, R6, -, -, -⟩ := setCap_step P5 hd hpol h5
   exact ⟨Integrity.trans I3 (Integrity.trans I4 (Integrity.trans I5 I6)), P6,

@@ -236,6 +236,9 @@ structure PasRefined (aag : PASA L) (σ : State Z) : Prop where
   /-- **FL4 MCS** (S0 delta 2, G2): a thread receiving with a Reply object reserved has its label. -/
   recvReplyLabel : ∀ t x ep r pl, σ.kheap t = some (.tcb x) → x.tcbState = .blockedOnReceive ep (some r) pl →
     aag.objAbs t = aag.objAbs r
+  /-- **FL4 MCS** (S0 delta 3, G15): a Grant reply cap is held only at a label of `replyGrantLabels`. -/
+  replyGrantLabel : ∀ sl r rr, capsOfState σ sl = some (.replyCap r rr) → Rights.allowGrant ∈ rr →
+    aag.objAbs sl.1 ∈ aag.replyGrantLabels
 
 end
 
