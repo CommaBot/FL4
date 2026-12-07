@@ -183,6 +183,10 @@ theorem CapSlotUpd.tcb {cref : CnodeIndex} {c : Cap} {ko : KernelObject} {t' : T
     obtain ⟨i, hi, -, rfl⟩ := h
     exact ⟨t, rfl, tcbSetField_same t c hi⟩
 
+theorem CapSlotUpd.nonVs {cref : CnodeIndex} {c : Cap} {ko ko' : KernelObject} (h : CapSlotUpd cref c ko ko') :
+    ¬ IsVsObj ko ∧ ¬ IsVsObj ko' := by
+  cases ko <;> cases ko' <;> simp only [CapSlotUpd] at h <;> simp [IsVsObj]
+
 theorem CapSlotUpd.cnode_of {cref : CnodeIndex} {c : Cap} {ko : KernelObject} {sz : Nat} {cn' : CnodeIndex → Option Cap}
     (h : CapSlotUpd cref c ko (.cnode sz cn')) : ∃ cn, ko = .cnode sz cn := by
   cases ko <;> simp only [CapSlotUpd] at h
@@ -305,6 +309,7 @@ theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag σ) {oref : Obj
       exact ⟨t, by simp [tcbOf, hold], hs⟩
     · rw [tcbOf_updHeap_ne σ ko' ho] at h
       exact ⟨t', h, TcbSameNonCap.refl t'⟩
+  have hK : VsKeepA σ (updHeap σ oref ko') := VsKeepA.of_update hold hup.nonVs.1 hup.nonVs.2 rfl rfl
   refine { wf := hp.wf, irqMap := hp.irqMap, domMap := ?_, objs := ?_, asids := ?_, irqs := ?_, replyCapLabel := ?_, recvReplyLabel := ?_, replyGrantLabel := ?_ }
   · intro q t h
     by_cases hq : q = oref
@@ -386,6 +391,7 @@ theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag σ) {oref : Obj
       obtain ⟨s, n, hs, hr⟩ := h1
       have h2 := hkeep x _ hs (fun _ _ => by simp) (fun _ => by simp)
       exact hp.objs _ _ _ (.scReply x y ⟨s, n, h2, hr⟩)
+    | vref _ _ _ h1 => exact hp.objs _ _ _ (.vref_of_keep hK h1)
   · intro l a l' h
     cases h with
     | asid ptr a' asid h1 h2 =>
@@ -394,6 +400,7 @@ theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag σ) {oref : Obj
         exact hc.asid a' asid e2.symm h2
       · exact hp.asids _ _ _ (.asid ptr a' asid h1' h2)
     | pool asid poolptr h1 h2 => exact hp.asids _ _ _ (.pool asid poolptr h1 h2)
+    | lookup asid pp root h1 h2 => exact hp.asids _ _ _ (.lookup_of_keep hK h1 h2)
   · intro l a l' h
     cases h with
     | controlled ptr cap irq h1 h2 =>

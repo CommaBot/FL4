@@ -20,6 +20,7 @@ No premises. No [J]/[P]/[W].
 -/
 import Fl4SpecA64
 import Fl4AcBase
+import Fl4ProofsA64.P4.AcVsDefs
 
 namespace Fl4ProofsA64.P4
 
@@ -54,9 +55,6 @@ theorem kheap_of_tcbOf {σ : State Z} {p : ObjRef} {t : Tcb} (h : tcbOf σ p = s
 def tcbStates (σ : State Z) (p : ObjRef) : Option ThreadState := (tcbOf σ p).map Tcb.tcbState
 
 end
-
-/-- l4v `ptr_range`: the addresses `[p, p + 2^bits)`. -/
-def ptrRange (p : ObjRef) (bits : Nat) : Set ObjRef := {q | p.toNat ≤ q.toNat ∧ q.toNat < p.toNat + 2 ^ bits}
 
 /-! ### Authority conferred by a capability (l4v `cap_auth_conferred`) -/
 
@@ -212,6 +210,8 @@ inductive StateObjsToPolicy (σ : State Z) : ObjRef → Auth → ObjRef → Prop
   owner (`schedBind`, like `scTcb`): `completeYieldTo` writes the yielder's registers and the context's yield link. -/
   | scYieldFrom (sc t : ObjRef) : (∃ s n, σ.kheap sc = some (.schedContext s n) ∧ s.scYieldFrom = some t) →
       StateObjsToPolicy σ sc .schedBind t
+  /-- l4v `sbta_vref` (S4-0): the edges of a VSpace object reached from the ASID table (`stateVrefs`). -/
+  | vref (p p' : ObjRef) (a : Auth) : (p', a) ∈ stateVrefs σ p → StateObjsToPolicy σ p a p'
 
 /-- l4v `state_asids_to_policy_arch` (`state_asids_to_policy_aux` AARCH64), without `sata_asid_lookup`
 (S4): the ASIDs a cap may affect, and the ASID-pool-maps-ASID edges. -/
@@ -222,6 +222,22 @@ inductive StateAsidsToPolicy (aag : PASA L) (σ : State Z) : L → Auth → L �
   | pool (asid : Asid) (poolptr : ObjRef) :
       σ.archState.armAsidTable (asidHighBitsOf asid) = some poolptr → asid ≠ 0 →
       StateAsidsToPolicy aag σ (aag.objAbs poolptr) .asidPoolMapsAsid (aag.asidAbs asid)
+  /-- l4v `sata_asid_lookup` (S4-0): the ASID's label has `control` over the root its pool entry names. -/
+  | lookup (asid : Asid) (poolptr root : ObjRef) :
+      σ.archState.armAsidTable (asidHighBitsOf asid) = some poolptr →
+      (∃ f, σ.kheap poolptr = some (.archObj (.asidPool f)) ∧ f (asidLowBitsOf asid) = some (.asidPoolVSpace root)) →
+      StateAsidsToPolicy aag σ (aag.asidAbs asid) .control (aag.objAbs root)
+
+theorem StateObjsToPolicy.vref_of_keep {σ σ' : State Z} (h : VsKeepA σ σ') {p p' : ObjRef} {a : Auth}
+    (hx : (p', a) ∈ stateVrefs σ' p) : StateObjsToPolicy σ p a p' :=
+  .vref p p' a (stateVrefs_subset_of_keep h p hx)
+
+theorem StateAsidsToPolicy.lookup_of_keep {aag : PASA L} {σ σ' : State Z} (h : VsKeepA σ σ') {asid : Asid}
+    {pp root : ObjRef} (h1 : σ'.archState.armAsidTable (asidHighBitsOf asid) = some pp)
+    (h2 : ∃ f, σ'.kheap pp = some (.archObj (.asidPool f)) ∧ f (asidLowBitsOf asid) = some (.asidPoolVSpace root)) :
+    StateAsidsToPolicy aag σ (aag.asidAbs asid) .control (aag.objAbs root) :=
+  .lookup asid pp root (by rw [← h.table]; exact h1)
+    (by obtain ⟨f, hk, he⟩ := h2; exact ⟨f, (h.obj pp (by simp [IsVsObj])).1 hk, he⟩)
 
 /-- l4v `state_irqs_to_policy`. -/
 inductive StateIrqsToPolicy (aag : PASA L) (σ : State Z) : L → Auth → L → Prop where

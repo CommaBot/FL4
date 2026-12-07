@@ -580,6 +580,15 @@ theorem utCreate_recDevA (hA : P0.ArchTotal ar)
         exact cnSlot_ne_fhA J2.j.1.place e1' hq' ((J2.j.1.thT t').2 ht) (by rw [← ed]; exact e))
   have fhOK1 : ∀ t' ∈ Z.T, NullOrEp H (capA st res.2.1 (slotIdx t' layout.tcb.SLOT_FAULT_HANDLER)) := fun t' ht => by
     rw [hfh t' ht]; exact J2.fhOK t' ht
+  have htmo : ∀ t' ∈ Z.T, capA st res.2.1 (slotIdx t' layout.tcb.SLOT_TIMEOUT_HANDLER) =
+      capA st s2 (slotIdx t' layout.tcb.SLOT_TIMEOUT_HANDLER) := fun t' ht =>
+    Ue.E.keep _ (hsub _ (isSlot_tmoA ((J2.j.1.thT t').2 ht)))
+      (cnSlot_ne_tmoA J2.j.1.place eqS hqS ((J2.j.1.thT t').2 ht)) (fun j hj e => by
+        obtain ⟨d, hd, ed⟩ := hdstA j hj
+        obtain ⟨q', e1', hq', -⟩ := hdst d hd
+        exact cnSlot_ne_tmoA J2.j.1.place e1' hq' ((J2.j.1.thT t').2 ht) (by rw [← ed]; exact e))
+  have vfh1 : VfhA st Z.T res.2.1 := fun t' ht => by
+    rw [hfh t' ht, htmo t' ht]; exact J2.vfh t' ht
   have vk : ∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s2) Pt →
       VsKeep st (L.ksb s2) Pt s2 res.2.1 := fun Pt Ub vr =>
     VsKeep.of_w vr.al wC (fun b hb => J2.vsr_offCapWA vr hb)
@@ -649,7 +658,7 @@ theorem utCreate_recDevA (hA : P0.ArchTotal ar)
   -- the record at the spec state before the data pages
   have J1 := JStage3A.of_devNewA (G' := ⟨utGA (cslotAddrA sl) (djA dest off) Z.G.chains win.val,
       utPA (cslotAddrA sl) (djA dest off) Z.G.par win.val⟩) J2' wC F frBase HS finCov1 ms hoff hal hcdt1 horig1
-    origLive1 nullOrig1 hsc1 hvt1 hsub hnul fhOK1 arm'.2.1 arm'.1
+    origLive1 nullOrig1 hsc1 hvt1 hsub hnul fhOK1 vfh1 arm'.2.1 arm'.1
     (J2'.j.of_slotWrites (W := InOS OS) w hInOff hal _ HS hst1 hcdt1r hcapOk hpt) sinv1
     J2'.ep J2'.iplaced J2'.ipcPlace J2'.bufVs J2'.bfSpec bufCover1 bufNative1 unmPt1 bufOff1 j5 j7
   -- the data pages

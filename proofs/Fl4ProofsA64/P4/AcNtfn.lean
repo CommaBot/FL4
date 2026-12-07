@@ -65,6 +65,7 @@ theorem PasRefined.of_ntfnUpdate {σ σ' : State Z} {n : ObjRef} {xo xo' : Notif
     (hcdt : σ'.cdt = σ.cdt) (hirq : σ'.interruptIrqNode = σ.interruptIrqNode)
     (harch : σ'.archState.armAsidTable = σ.archState.armAsidTable) (hsc : xo'.ntfnSc = xo.ntfnSc) :
     PasRefined aag σ' := by
+  have hK : VsKeepA σ σ' := VsKeepA.of_update hold (by simp [IsVsObj]) (by simp [IsVsObj]) hk harch
   have cs : ∀ ptr, capsOfState σ' ptr = capsOfState σ ptr := by
     intro ptr
     unfold capsOfState
@@ -93,7 +94,8 @@ theorem PasRefined.of_ntfnUpdate {σ σ' : State Z} {n : ObjRef} {xo xo' : Notif
     asids := fun l a l' hs => hp.asids l a l' (by
       cases hs with
       | asid ptr ac asid h1 h2 => exact .asid ptr ac asid (by simpa [cs] using h1) h2
-      | pool asid pp h1 h2 => exact .pool asid pp (by simpa [harch] using h1) h2)
+      | pool asid pp h1 h2 => exact .pool asid pp (by simpa [harch] using h1) h2
+      | lookup asid pp root h1 h2 => exact .lookup_of_keep hK h1 h2)
     irqs := fun l a l' hs => hp.irqs l a l' (by
       cases hs with
       | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2) }
@@ -134,6 +136,7 @@ theorem PasRefined.of_ntfnUpdate {σ σ' : State Z} {n : ObjRef} {xo xo' : Notif
   | .replyCapTcb _ _ _ _ h1 =>
     obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
     exact .replyCapTcb _ _ _ _ ⟨r', by rwa [cs] at hc, ha, rep, nt _ _ hr (by simp), ht⟩
+  | .vref _ _ _ h1 => exact .vref_of_keep hK h1
   | .scReply _ _ h1 =>
     obtain ⟨s, n0, hv, hr⟩ := h1
     exact .scReply _ _ ⟨s, n0, nt _ _ hv (by simp), hr⟩

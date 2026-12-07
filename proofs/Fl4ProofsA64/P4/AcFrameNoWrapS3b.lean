@@ -30,7 +30,7 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
   {n : Nat} {J7 : JSlotA S} {s : S} {a : A} {σ : State Unit} {m : McState}
 
 theorem stage2FrameNoWrap_of_entry
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) :
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) :
     Stage2FrameNoWrapA σ := by
   intro sl p R sz dev md hh hc
   obtain ⟨b, -, hw, he⟩ := slotCapRel X hh hc
@@ -50,7 +50,7 @@ theorem stage2FrameNoWrap_of_entry
 
 /-- **Both no-wrap facts at a `JStage3EntryA` state.** -/
 theorem frameNoWrap_both_of_entry
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) :
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) :
     FrameNoWrapA σ ∧ Stage2FrameNoWrapA σ :=
   ⟨frameNoWrap_of_entry X, stage2FrameNoWrap_of_entry X⟩
 

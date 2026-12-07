@@ -146,7 +146,7 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
 /-- **`ntfnSc` at a cap-named notification**, from the entry record (`ScExtra0.nsc`). -/
 theorem ntfnScCap_of
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) {sl : CslotPtr} {p : ObjRef} {b r} (hh : HolderOkA σ sl.1)
     (hc : capsOfState σ sl = some (.notificationCap p b r)) {z : Notification} {sc : ObjRef}
     {y : SchedContext} {k : Nat} (hz : σ.kheap p = some (.notification z)) (hs : z.ntfnSc = some sc)
@@ -191,7 +191,7 @@ theorem ntfnScCap_of
 
 /-- The yield link, context side (`YieldRelA.frm` and `.tcb`). -/
 theorem yFwd_of
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {p : ObjRef} {y : SchedContext} {k : Nat} {t : ObjRef} (hk : σ.kheap p = some (.schedContext y k))
     (hb : y.scYieldFrom = some t) : ∃ x, σ.kheap t = some (.tcb x) ∧ x.tcbYieldTo = some p := by
   obtain ⟨c, hc, hpc⟩ := X.scCov p y k hk
@@ -207,7 +207,7 @@ theorem yFwd_of
 
 /-- The yield link, thread side (`YieldRelA.tcb` and `.toSc`). -/
 theorem yBwd_of
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
     {q : ObjRef} {x : Tcb} {sc : ObjRef} (hk : σ.kheap q = some (.tcb x)) (hb : x.tcbYieldTo = some sc) :
     ∃ y k, σ.kheap sc = some (.schedContext y k) ∧ y.scYieldFrom = some q := by
   obtain ⟨hT, hq⟩ := specTcb_mem X hk
@@ -226,7 +226,7 @@ theorem yBwd_of
 
 /-- **`Links` at every kernel entry** (no premise beyond the entry record). -/
 theorem Links.ofEntry
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) : Links σ where
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) : Links σ where
   scNtfn sc y k n h1 hne h2 := (AcInvQA.ofEntry X).scNtfn sc y k n h1 hne h2
   ntfnSc p nm z sc y k h1 h2 h3 := by
     obtain ⟨b, r, sl, hh, hc⟩ := nm

@@ -75,7 +75,8 @@ theorem PasRefined.cdt_child_owned {σ : State Z} (hp : PasRefined aag σ) {q r 
   rw [hq] at this
   exact (hp.wf.1 _ this).symm
 
-theorem stateObjsToPolicy_cdtChange {σ σ' : State Z} (hk : σ'.kheap = σ.kheap) {x a y}
+theorem stateObjsToPolicy_cdtChange {σ σ' : State Z} (hk : σ'.kheap = σ.kheap)
+    (ha : σ'.archState.armAsidTable = σ.archState.armAsidTable) {x a y}
     (h : StateObjsToPolicy σ' x a y) :
     StateObjsToPolicy σ x a y ∨ ∃ s s', σ'.cdt s' = some s ∧ x = s.1 ∧ y = s'.1 ∧ (a = .control ∨ a = .deleteDerived) := by
   have cs : capsOfState σ' = capsOfState σ := by funext p; simp [capsOfState, hk]
@@ -99,6 +100,7 @@ theorem stateObjsToPolicy_cdtChange {σ σ' : State Z} (hk : σ'.kheap = σ.khea
   | replyTcb _ _ h1 => exact Or.inl (.replyTcb _ _ (hk ▸ h1))
   | replyCapTcb _ _ _ _ h1 => exact Or.inl (.replyCapTcb _ _ _ _ (by simpa [cs, hk] using h1))
   | scReply _ _ h1 => exact Or.inl (.scReply _ _ (hk ▸ h1))
+  | vref _ _ _ h1 => exact Or.inl (.vref_of_keep (VsKeepA.of_heap hk ha) h1)
 
 /-- A state with the same heap, IRQ nodes and ASID table, whose CDT links are all `CdtEdgeOk`, keeps `PasRefined`. -/
 theorem PasRefined.of_sameHeap {σ σ' : State Z} (hp : PasRefined aag σ) (hk : σ'.kheap = σ.kheap)
@@ -111,7 +113,7 @@ theorem PasRefined.of_sameHeap {σ σ' : State Z} (hp : PasRefined aag σ) (hk :
   irqMap := fun i => by rw [hi]; exact hp.irqMap i
   domMap := fun p t h => hp.domMap p t (hk ▸ h)
   objs := fun x a y h => by
-    rcases stateObjsToPolicy_cdtChange (σ := σ) hk h with h1 | ⟨s, s', h1, rfl, rfl, ha'⟩
+    rcases stateObjsToPolicy_cdtChange (σ := σ) hk ha h with h1 | ⟨s, s', h1, rfl, rfl, ha'⟩
     · exact hp.objs x a y h1
     · rcases ha' with rfl | rfl
       · exact (hcd s s' h1).1
@@ -119,7 +121,8 @@ theorem PasRefined.of_sameHeap {σ σ' : State Z} (hp : PasRefined aag σ) (hk :
   asids := fun l a l' h => hp.asids l a l' (by
     cases h with
     | asid ptr ac asid h1 h2 => exact .asid ptr ac asid (by simpa [capsOfState, hk] using h1) h2
-    | pool asid pp h1 h2 => exact .pool asid pp (by simpa [ha] using h1) h2)
+    | pool asid pp h1 h2 => exact .pool asid pp (by simpa [ha] using h1) h2
+    | lookup asid pp root h1 h2 => exact .lookup_of_keep (VsKeepA.of_heap hk ha) h1 h2)
   irqs := fun l a l' h => hp.irqs l a l' (by
     cases h with
     | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [capsOfState, hk] using h1) h2)

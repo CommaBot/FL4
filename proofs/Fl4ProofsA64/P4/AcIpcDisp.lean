@@ -7,6 +7,7 @@ subject.
 The Reply link of a grant-reply send comes from **G15** (`ReplyLinkOk.of_edges`). No [J]/[P]/[W] premises.
 -/
 import Fl4ProofsA64.P4.AcIpcInv
+import Fl4ProofsA64.P4.AcIpcSendG
 
 set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
@@ -21,65 +22,6 @@ noncomputable section
 variable {L Z : Type} [StateExt Z] {aag : PASA L}
 variable {σ σ' σ'' : State Z}
 
-/-- The message transfer, with the fault message `FT`. -/
-def xferG (FT : Badge → ObjRef → ObjRef → Option ObjRef → SMonad Z Unit) (sender : ObjRef) (ep : Option ObjRef)
-    (badge : Badge) (grant : Bool) (receiver : ObjRef) : SMonad Z Unit := do
-  let recvBuffer ← lookupIpcBuffer true receiver
-  let fault ← threadGet Tcb.tcbFault sender
-  match fault with
-  | none => do
-    let sendBuffer ← lookupIpcBuffer false sender
-    doNormalTransfer sender sendBuffer ep badge grant receiver recvBuffer
-  | some _f => FT badge sender receiver recvBuffer
-
-/-- `fl4SendIpc` / `sendIpc` (their text, with the fault message `FT`). -/
-def sendG (FT : Badge → ObjRef → ObjRef → Option ObjRef → SMonad Z Unit)
-    (block call : Bool) (badge : Badge) (canGrant canGrantReply canDonate : Bool)
-    (thread epptr : ObjRef) : SMonad Z Unit := do
-  let ep ← getEndpoint epptr
-  match ep, block with
-  | .idleEP, true => sendIpcBlocked thread epptr badge canGrant canGrantReply call
-  | .sendEP _queue, true => sendIpcBlocked thread epptr badge canGrant canGrantReply call
-  | .idleEP, false => return ()
-  | .sendEP _queue, false => return ()
-  | .recvEP (dest :: _queue), _ => do
-    tcbEpDequeue dest epptr
-    let recvState ← getThreadState dest
-    let reply ← match recvState with
-      | .blockedOnReceive _ reply _data => pure reply
-      | _ => NonDet.fail
-    xferG FT thread (some epptr) badge canGrant dest
-    NonDet.maybeM (replyUnlinkTcb dest) reply
-    let scOpt ← getTcbObjRef Tcb.tcbSchedContext dest
-    let fault ← threadGet Tcb.tcbFault thread
-    if call ∨ fault ≠ none then
-      if (canGrant ∨ canGrantReply) ∧ reply ≠ none then
-        replyPush thread dest (the reply) canDonate
-      else
-        setThreadState thread .inactive
-    else NonDet.when (canDonate ∧ scOpt = none) <| do
-      let threadSc ← getTcbObjRef Tcb.tcbSchedContext thread
-      schedContextDonate (the threadSc) dest
-    setThreadState dest .running
-    let destSc ← getTcbObjRef Tcb.tcbSchedContext dest
-    ifSporadicCurScTestRefillUnblockCheck destSc
-    possibleSwitchTo dest
-  | .recvEP [], _ => NonDet.fail
-
-theorem fl4SendIpc_eqG : (fl4SendIpc : _ → _ → _ → _ → _ → _ → _ → _ → SMonad Z Unit) = sendG fl4DoFaultTransfer := rfl
-
-theorem sendIpc_eqG : (sendIpc : _ → _ → _ → _ → _ → _ → _ → _ → SMonad Z Unit) = sendG doFaultTransfer := rfl
-
-/-- A fault message writes only the receiver's registers and buffer, after scheduler-neutral steps. -/
-def FaultXfer (FT : Badge → ObjRef → ObjRef → Option ObjRef → SMonad Z Unit) : Prop :=
-  ∀ {σ : State Z} {badge : Badge} {sender recv : ObjRef} {buf : Option ObjRef} {B : Set ObjRef} {x : Unit × State Z},
-    (∀ b, buf = some b → b.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧ ptrRange b msgAlignBits ⊆ B) →
-    x ∈ ((FT badge sender recv buf : SMonad Z Unit) σ).1 → ∃ σ1, FrameC σ σ1 ∧ XferA recv B σ1 x.2
-
-theorem faultXfer_fl4 : FaultXfer (Z := Z) fl4DoFaultTransfer := fun hb h => fl4DoFaultTransfer_xfer hb h
-
-theorem faultXfer_l4v : FaultXfer (Z := Z) doFaultTransfer := fun hb h => doFaultTransfer_xfer hb h
-
 /-- **A send with grant to a waiting receiver**, FL4's fault message or l4v's. -/
 theorem sendG_recv_grant {FT : Badge → ObjRef → ObjRef → Option ObjRef → SMonad Z Unit} (hFT : FaultXfer FT)
     (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) {block call cgr donate : Bool}
@@ -91,8 +33,8 @@ theorem sendG_recv_grant {FT : Badge → ObjRef → ObjRef → Option ObjRef →
     (hgrant : (aag.subject, .grant, aag.objAbs ep) ∈ aag.policy)
     (hcall : (call ∨ tc.tcbFault ≠ none) → reply ≠ none → (aag.subject, .call, aag.objAbs ep) ∈ aag.policy)
     (htc : σ.kheap thread = some (.tcb tc))
-    (hdon : ∀ sc, tc.tcbSchedContext = some sc → DonOk σ thread sc)
-    (hbound : tc.tcbSchedContext ≠ none)
+    (hdon : donate = true → ∀ sc, tc.tcbSchedContext = some sc → DonOk σ thread sc)
+    (hbound : donate = true → tc.tcbSchedContext ≠ none)
     (hal : td.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0)
     (hnw : ∀ p R sz dev md, td.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) →
       p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
@@ -182,15 +124,15 @@ theorem sendG_recv_grant {FT : Badge → ObjRef → ObjRef → Option ObjRef →
         pT.recvReplyLabel dest td' ep r pl hdT (est.trans (er ▸ hst))
       rw [← hlab]
       exact hdo
-    don := fun sc a _ _ => by
-      have D := hdon sc (esc'.symm.trans a)
+    don := fun sc a _ hdn => by
+      have D := hdon hdn sc (esc'.symm.trans a)
       obtain ⟨s, n, hsc, hh, hhd⟩ := D.sc
       obtain ⟨s', hsc', ce⟩ := F.sc sc s n (keep1 sc _ (fun _ e => by cases e) hsc)
       refine ⟨⟨tc', htT, a⟩, s', n, hsc', ce.2.2.1.trans hh, fun r0 rs e => ?_⟩
       rw [ce.2.2.2.2.2.2.1] at e
       obtain ⟨ro, hro, h0⟩ := hhd r0 rs e
       exact ⟨ro, keepR _ _ hro, h0⟩
-    bound := fun _ _ _ => by rw [esc']; exact hbound }
+    bound := fun hdn _ _ => by rw [esc']; exact hbound hdn }
   obtain ⟨kf, osc, hdf, _⟩ := kT.tail hm hdT (est.trans hst) HT (fun _ h => h) h8
   refine ⟨Integrity.trans i1 (Integrity.trans iT ?_), kf.pas⟩
   exact kf.close_own hm hdo hdT hdf (fun _ => rfl)
@@ -249,22 +191,27 @@ theorem sendG_recv_noGrant {FT : Badge → ObjRef → ObjRef → Option ObjRef �
 
 
 /-- What the send uses of the sending thread and of a waiting receiver. -/
-structure DispFacts (thread ep : ObjRef) (tc : Tcb) (σ : State Z) : Prop where
+structure DispBase (thread ep : ObjRef) (tc : Tcb) (σ : State Z) : Prop where
   thr : σ.kheap thread = some (.tcb tc)
-  bound : tc.tcbSchedContext ≠ none
-  don : ∀ sc, tc.tcbSchedContext = some sc → DonOk σ thread sc
   waiting : ∀ dest q, σ.kheap ep = some (.endpoint (.recvEP (dest :: q))) → ∃ reply td pl,
     σ.kheap dest = some (.tcb td) ∧ td.tcbState = .blockedOnReceive ep reply pl ∧ thread ≠ dest ∧
     td.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0 ∧
     (∀ p R sz dev md, td.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) →
       p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
 
-/-- **The send dispatcher** (every endpoint state) for rights `R` of a cap on `ep` whose edges the subject has. -/
-theorem sendG_dispatch {FT : Badge → ObjRef → ObjRef → Option ObjRef → SMonad Z Unit} (hFT : FaultXfer FT)
+/-- `DispBase` and the donation facts (needed only when the send donates). -/
+structure DispFacts (thread ep : ObjRef) (tc : Tcb) (σ : State Z) : Prop extends DispBase thread ep tc σ where
+  bound : tc.tcbSchedContext ≠ none
+  don : ∀ sc, tc.tcbSchedContext = some sc → DonOk σ thread sc
+
+/-- **The send dispatcher** (every endpoint state) for rights `R` of a cap on `ep` whose edges the subject has;
+the donation facts are needed only when `donate`. -/
+theorem sendG_dispatch' {FT : Badge → ObjRef → ObjRef → Option ObjRef → SMonad Z Unit} (hFT : FaultXfer FT)
     (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) {block call donate : Bool} {badge : Badge}
     {thread ep : ObjRef} {tc : Tcb} {R : CapRights} (hown : aag.objAbs thread = aag.subject)
     (hw : Rights.allowWrite ∈ R) (edge : ∀ a, a ∈ capRightsToAuth R true → (aag.subject, a, aag.objAbs ep) ∈ aag.policy)
-    (F : DispFacts thread ep tc σ)
+    (F : DispBase thread ep tc σ) (hdon : donate = true → ∀ sc, tc.tcbSchedContext = some sc → DonOk σ thread sc)
+    (hbound : donate = true → tc.tcbSchedContext ≠ none)
     {x : Unit × State Z}
     (h : x ∈ ((sendG FT block call badge (decide (Rights.allowGrant ∈ R)) (decide (Rights.allowGrantReply ∈ R))
       donate thread ep : SMonad Z Unit) σ).1) :
@@ -312,7 +259,7 @@ theorem sendG_dispatch {FT : Badge → ObjRef → ObjRef → Option ObjRef → S
       by_cases hg : Rights.allowGrant ∈ R
       · rw [decide_eq_true hg] at h0
         exact sendG_recv_grant hFT hm hp hk hd hst hown hne hsend
-          (edge _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hg)))))) (fun _ _ => hcallG hg) F.thr F.don F.bound hal hnw h0
+          (edge _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hg)))))) (fun _ _ => hcallG hg) F.thr hdon hbound hal hnw h0
       · rw [decide_eq_false hg] at h0
         refine sendG_recv_noGrant (tc := tc) hFT hm hp hk hd hst ?_ hal hnw h0
         exact
@@ -330,8 +277,20 @@ theorem sendG_dispatch {FT : Badge → ObjRef → ObjRef → Option ObjRef → S
               exact hp.objs _ _ _ (.threadSt dest ep td.tcbState .receive (by unfold tcbStates tcbOf; rw [hd]; rfl)
                 (by rw [hst]; exact Or.inl rfl))
             exact ⟨hcallR gr, ReplyLinkOk.of_edges hp (by rw [hown]; exact hcallR gr) hrr⟩
-          don := fun sc a _ _ => F.don sc a
-          bound := fun _ _ _ => F.bound }
+          don := fun sc a _ hdn => hdon hdn sc a
+          bound := fun hdn _ _ => hbound hdn }
+
+/-- **The send dispatcher** with the donation facts. -/
+theorem sendG_dispatch {FT : Badge → ObjRef → ObjRef → Option ObjRef → SMonad Z Unit} (hFT : FaultXfer FT)
+    (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) {block call donate : Bool} {badge : Badge}
+    {thread ep : ObjRef} {tc : Tcb} {R : CapRights} (hown : aag.objAbs thread = aag.subject)
+    (hw : Rights.allowWrite ∈ R) (edge : ∀ a, a ∈ capRightsToAuth R true → (aag.subject, a, aag.objAbs ep) ∈ aag.policy)
+    (F : DispFacts thread ep tc σ)
+    {x : Unit × State Z}
+    (h : x ∈ ((sendG FT block call badge (decide (Rights.allowGrant ∈ R)) (decide (Rights.allowGrantReply ∈ R))
+      donate thread ep : SMonad Z Unit) σ).1) :
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 :=
+  sendG_dispatch' hFT hm hp hown hw edge F.toDispBase (fun _ => F.don) (fun _ => F.bound) h
 
 end
 

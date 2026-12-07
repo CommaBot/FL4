@@ -774,6 +774,12 @@ theorem no_vcpu (v : Var) (p : ObjRef) (vc : Vcpu) : kh v p ≠ some (.archObj (
   · cases e2
   · simp [globalPtObj] at e2
 
+theorem noVsReach (v : Var) {q : ObjRef} {sh : Nat} (hr : VsReach (sg v) q sh) : False := by
+  induction hr with
+  | pool hi p f h _ => simp [sg, initAStFl4, initAStAt, initASt, initArchState] at h
+  | root _ _ _ _ _ _ _ ih => exact ih
+  | child _ _ _ _ _ _ _ _ _ _ _ ih => exact ih
+
 theorem pas (v : Var) : PasRefined aag (sg v) where
   wf := polWf
   irqMap := fun i => labelOf_irq i
@@ -781,6 +787,7 @@ theorem pas (v : Var) : PasRefined aag (sg v) where
   objs := by
     intro x a y h
     cases h with
+    | vref _ _ _ h1 => obtain ⟨sh, ko, hr, -⟩ := h1; exact (noVsReach v hr).elim
     | caps ptr cap _ _ h1 h2 h3 =>
       rcases capsCases v h1 with hn | ⟨he, hc⟩ | ⟨he, hc⟩
       · subst hn; simp [objRefsAc, objRefs] at h2
@@ -948,6 +955,7 @@ theorem pas (v : Var) : PasRefined aag (sg v) where
       · cases hc
       · rcases hc with e | e | e <;> cases e
     | pool asid pp h1 h2 => simp [sg, initAStFl4, initAStAt, initASt, initArchState] at h1
+    | lookup asid pp root h1 h2 => simp [sg, initAStFl4, initAStAt, initASt, initArchState] at h1
   irqs := by
     intro l a l' h
     cases h with

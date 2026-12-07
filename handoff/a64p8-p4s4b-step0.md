@@ -1,0 +1,38 @@
+# P4-S4b Step-0 (A64): discharging the S4a premises at the top (read-only study)
+
+Scope: S4b = decode authorisation, cap 800 lines, **0 [J]/[W] premises left at the top** (Lead, 2026-12-07).
+Base: `par/p4-s4a` @ `a908c6d38` (whole `Fl4ProofsA64` green, 9515 jobs). Template for every bridge below:
+`AcInvUtA.slotCapRel` + `utValid_of_entry` (spec slot cap -> concrete `CapRelA (capAtA mem b) cap` from `JStage3EntryA`) and
+`AcUtEntry.pasCurDomain_of_entry`.
+
+## 1. The premises S4a introduced and where each comes from
+
+| S4a premise | used by | source of the fact | status |
+|---|---|---|---|
+| `RootAlignedA σ` (all pools) | `unmapPage/unmapPageTable` (via `hroot`) | **too strong**: `VsRelA.pool` constrains only *active* pools (`ActivePoolA`), `VsRelA.kind` only their entries. Refine to "pool installed in the ASID table, root not an Ext object" - exactly what `vspaceForAsid_reach` + `findVspaceForAsid_mem` hand to the step lemmas (table slot `ht`, `hnx`). Then: active pool entry word `w` is `EntKindA`: tag 0 -> `untagA w ∈ Tb` -> `VsRelA.al : 4096 ∣ p` (and `ptBits .vsRootPtT = 12`: `config_ARM_PA_SIZE_BITS_40 = false`); tags 1/2 are Ext roots by `A64ArchSwD.ent_kind` (`RootKindOfTag`), excluded by `hnx`. | derivable, 1 small refactor of S4a (`RootAlignedA` gets `hi`, `¬ext`) |
+| `hcal` (`isAligned cap.acapObj (ptBits cap.acapPtType)`) | `performPtInvUnmap_step` | page-table cap object: spec `pageTableCap p t m` <- concrete `PageTable p'` (`CapRelA`); `p' ∈ Tb` / `UnmTabA` for unmapped, mapped ones by the P3 PT-map arm invariant (`Stage3ArmPtMapA`: `CapObjOkA`, `MapAlikeA`). `Tb` members are 4096-aligned (`VsRelA.al`); `ptType = ptTyA (Lv p)`, `ptBits` = 12 for both types. | derivable if every `PageTable` cap's object is in `Tb` (**to confirm**: `CapObjOkA` for mapped caps; `UnmPtSpecA.pt` for unmapped) |
+| [J-slot] `capsOfState σ ctSlot = some (.archObjectCap cap)` | all `perform*` | decode returns the cap it was given: `decodeFrameInvocation` (`.pageUnmap cap cte`), `decodePageTableInvocation` (`.pageTableUnmap cap cte`) take `cap`/`cte` from `decodeInvocation`'s lookup; S3b `AcLookupS3b`/`HeldOwned` already gives `capsOfState σ slot = some cap` for the looked-up cap. Map arms return `cap'` = cap with map data set, `cte` the same slot (`pageMap (.frameCap … (some (asid,vaddr))) cte …`): the *stored* cap is the new one, the *slot* cap is the old one -> premise is on the old cap (`updateMapData`), already how S4a's `hslot` is phrased for assign. | derivable from S3b (no new P3 fact) |
+| `hown : objAbs ctSlot.1 = subject` | all | `HeldOwned` (S3b) | have |
+| `CapPolicyOk aag σ ctSlot.1 (.archObjectCap cap')` ([W-cap], map/assign) | `performPtInvMap/PgInvMap/AsidPool.assign` | `cap'` = old cap + map data `(asid, vaddr)`. `CapPolicyOk.objs/untyped/reply/irq` are unchanged (same object, same rights): `AuthDerived`-style lemma `authDerived_setMapData` (new, like `authDerived_unmapData`). The `asid` clause needs `(subject, control, asidAbs asid) ∈ policy`: `asid` comes from `checkVspaceRoot vspaceCap` = the ASID in a vspace cap held by the subject (`extraCaps[0]`, `HeldOwned`) -> `CapPolicyOk.of_slot` of that cap gives `(objAbs holder, control, asidAbs asid)` and `wf.1`. | derivable (decode-side) |
+| `MapPre` edges (`pteEdge ⊆ policy` from Q's label) | `storePte_map_step` | PT map: `pte = pageTablePTE (ppnFromPptr p)`: edge `(p, control)` = `objRefsAc cap ∧ control ∈ capAuthConferred` of the *subject's* PT cap (`CapPolicyOk.objs`) + `Q` owned. Frame map: `pte = makeUserPte (addrFromPPtr p) attribs vmRights R pgsz` with `vmRights = maskVmRights R rights`: edge auth `⊆ vspaceCapRightsToAuth R'` where `R' ⊆ R`: lemma on `makeUserPte`/`pteAuth` (new, ~60 lines). | derivable; needs `makeUserPte_pteAuth` |
+| `Q` owned (`objAbs (tableBase (levelType level) slot) = subject`) | map steps | `ptLookupSlot pt vaddr` from `pt = findVspaceForAsid asid` (checked `pt' = pt` by decode) with the vspace cap's ASID the subject's: `vspaceForAsid_owned` + `ptWalkN_reachP` with `P := owned` (already in S4a: `ptLookupSlot_reach`). | have (S4a) |
+| `MapPre.newTbl` ([J-empty]) | `performPtInvMap` | `cap` is an **unmapped** PT cap (`decodePtInvMap`: `mappedAddress ≠ none -> throw`), so `UnmPtSpecA.pt` (`u ∈ OS`, `capA = .PageTable p false …`) gives `UnmTabA`: spec table all-invalid, type normal. `T ≠ Q`: `UnmTabA.off` (footprint) vs `Q` reached from a live root -> **to confirm** (`TabOffA`/`VsReachA`); otherwise a one-line extra decode fact (`Q` = table of an *existing* mapping, `T` unmapped). | derivable, T≠Q to confirm |
+| `PoolPre` ([J-empty], [W-link]) | `performAsidPoolInvocation_assign_step` | `decodeAsidPoolInvocation`: cap is an unmapped PT cap whose type is `vsRootPtT` (check `asid` free: pool entry `none`); root empty by `UnmPtSpecA.vs` (`Pml4 p false asid`); pool owned: pool cap in `extraCaps` (`HeldOwned`) + `objRefsAc` + `control`; `(objAbs pool, control, objAbs R)`: same cap-level argument as `MapPre.edges` using the *PT cap in the slot*; lookup edge `(asidAbs a', control, objAbs R)` for every `a'` sharing the pool entry slot: only `a' = asid` can hit the table slot (`asidLowBitsOf a' = asidLowBitsOf asid`, `armAsidTable (high a') = some pl`); for the pool's own base this is `asid` itself, other highs pointing at `pl` need the injectivity of the ASID table (**to confirm** `VsRelA.table` + `tmem`: distinct indices -> distinct pools? not stated; else restate `PoolPre.lookup` for the single `asid` and strengthen `of_vsGrow`'s `hpool` to be about the written entry only - small S4a change) | derivable with a small S4a change |
+| MakePool premises (`UtGeom`, `hreg`, `hpol`, `hrange`, `hdom`) | `performAsidControlInvocation_makePool_step` | region: untyped cap (`UtValid` from `utValid_of_entry`, S2b) + `untypedRange` edges; `hdom`: `pasCurDomain_of_entry`; `hrange` (the new pool's ASID range is the subject's): decode `freeAsidSelect`: the range is free (not in the table); its **label** is the subject's only if `asidAbs` of unassigned ASIDs is - **not derivable from the policy**: l4v gets it from `asid_control_cap` authority `(subject, control, asidAbs a)` for every `a` in the asid-control cap's range (`acapAsid .asidControlCap = univ`, so `CapPolicyOk.asid` of the ASID control cap gives `(objAbs holder, control, asidAbs a)` for ALL `a`) -> `wf.1`: `asidAbs a = subject`. OK, derivable. | derivable |
+
+## 2. Risks / things to confirm while coding (each is a stop-and-report if it fails)
+1. `T ≠ Q` and "unmapped PT cap object ∈ Tb" for `hcal`: `UnmTabA.off` / `CapObjOkA`.
+2. ASID-table injectivity for `PoolPre.lookup` (see row above); fallback is a local S4a change, not a P3 premise.
+3. `makeUserPte` rights lemma: `pteAuth` of a PTE built from `maskVmRights R m` is within `vspaceCapRightsToAuth R`.
+
+## 3. Plan and size (cap 800)
+| module | content | est. lines |
+|---|---|---|
+| `AcVsBridge` | `RootAlignedA` refinement (S4a edit ~10 lines) + `rootAligned_of_entry`; `hcal_of_entry` | 120 |
+| `AcVsDecode1` | `authDerived_setMapData`, `makeUserPte_pteAuth`, `decodeFrInvMap/decodePtInvMap` -> `MapPre`, `CapPolicyOk`, `Q` owned | 260 |
+| `AcVsDecode2` | `decodeAsidPoolInvocation`/`decodeAsidControlInvocation` -> `PoolPre`, MakePool premises; unmap decoders -> [J-slot] | 220 |
+| `AcVsTop` | `archPerformInvocation_step`: dispatcher over `invokePage/PageTable/ASIDControl/ASIDPool` (Vspace flush/Sgi/Smc/Vcpu: no VSpace change; Vcpu is S4d) | 120 |
+Total about 720, inside the cap.
+
+## 4. Order
+RootAligned refinement (S4a edit) first (needed by the unmap path), then the map/pool decoders, then the dispatcher.
