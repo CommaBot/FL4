@@ -101,6 +101,56 @@ theorem sendIpc_plain_outcome :
     P.1 P.2.1 (fSend_head none _) (fSend_head none _) _ ms _ mt).2.1,
     wit_refined (ok _ (Or.inl rfl)), wit_refined (ok _ (Or.inr rfl))⟩
 
+/-! ### Heap facts of the steps -/
+
+theorem blockStep_other {σ : State Unit} {t z : ObjRef} {x : Tcb} {ts : ThreadState} (h : z ≠ t) :
+    (blockStep σ t x ts).kheap z = σ.kheap z := by
+  rw [blockStep_kheap, Function.update_of_ne h]
+
+theorem blockStep_self {σ : State Unit} {t : ObjRef} {x : Tcb} {ts : ThreadState} :
+    (blockStep σ t x ts).kheap t = some (.tcb { x with tcbState := ts }) := by
+  rw [blockStep_kheap, Function.update_self]
+
+theorem updK_other {σ : State Unit} {r z : ObjRef} {ko : KernelObject} (h : z ≠ r) : (updK σ r ko).kheap z = σ.kheap z := by
+  rw [updK_kheap, Function.update_of_ne h]
+
+theorem updK_self {σ : State Unit} {r : ObjRef} {ko : KernelObject} : (updK σ r ko).kheap r = some ko := by
+  rw [updK_kheap, Function.update_self]
+
+/-- `reply_unlink_tcb d r`: the Reply object forgets its thread, the thread goes inactive. -/
+theorem WitSt.of_unlink {σ : State Unit} (S : WitSt σ) {d r : ObjRef} {x : Tcb} {y : Reply} (hx : σ.kheap d = some (.tcb x))
+    (hy : σ.kheap r = some (.reply y)) (hdr : d ≠ r) :
+    WitSt (unlinkStep σ d r) ∧ (∀ z, z ≠ d → z ≠ r → (unlinkStep σ d r).kheap z = σ.kheap z) ∧
+      (unlinkStep σ d r).kheap r = some (.reply { y with replyTcb := none }) ∧
+      (unlinkStep σ d r).kheap d = some (.tcb { x with tcbState := .inactive }) := by
+  have ex : tcbAt σ d = x := by simp only [tcbAt, hx]
+  have ey : replyAt σ r = y := by simp only [replyAt, hy]
+  obtain ⟨hr0, hsc, -⟩ := S.rep _ _ hy
+  have R := S.upd r (ko := .reply { replyAt σ r with replyTcb := none })
+    (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, hr0, by rw [ey]; exact hsc, fun t h => nomatch h⟩))))
+  unfold unlinkStep
+  rw [ex, ey] at *
+  refine ⟨R.of_blockStep (S.tcb _ _ hx).1 (witTcb_inactive (S.tcb _ _ hx).2), fun z h1 h2 => ?_, ?_, blockStep_self⟩
+  · rw [blockStep_other h1, updK_other h2]
+  · rw [blockStep_other hdr.symm, updK_self]
+
+/-- `reply_push c _ r false`: the Reply object links `c`, which blocks on it. -/
+theorem WitSt.of_push {σ : State Unit} (S : WitSt σ) {c r : ObjRef} {x : Tcb} {y : Reply} (hx : σ.kheap c = some (.tcb x))
+    (hy : σ.kheap r = some (.reply y)) (hcr : c ≠ r) :
+    WitSt (replyPushStep σ c r) ∧ (∀ z, z ≠ c → z ≠ r → (replyPushStep σ c r).kheap z = σ.kheap z) ∧
+      (replyPushStep σ c r).kheap c = some (.tcb { x with tcbState := .blockedOnReply r }) := by
+  have ex : tcbAt σ c = x := by simp only [tcbAt, hx]
+  have ey : replyAt σ r = y := by simp only [replyAt, hy]
+  obtain ⟨hr0, hsc, -⟩ := S.rep _ _ hy
+  have hc0 := (S.tcb _ _ hx).1
+  have R := S.upd r (ko := .reply { replyAt σ r with replyTcb := some c })
+    (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, hr0, by rw [ey]; exact hsc, fun t h => by
+      simp only [Option.some.injEq] at h; subst h; exact hc0⟩))))
+  unfold replyPushStep
+  rw [ex, ey] at *
+  refine ⟨R.of_blockStep hc0 (witTcb_reply (S.tcb _ _ hx).2 r), fun z h1 h2 => ?_, blockStep_self⟩
+  rw [blockStep_other h1, updK_other h2]
+
 end
 
 end Fl4ProofsA64.P4
