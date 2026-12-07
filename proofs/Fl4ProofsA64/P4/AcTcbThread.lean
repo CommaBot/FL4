@@ -79,20 +79,6 @@ def InstOk (aag : PASA L) (target : ObjRef) (o : Option (Cap × CslotPtr)) : Pro
   ∀ nc src, o = some (nc, src) →
     aag.objAbs src.1 = aag.subject ∧ (∀ σ' : State Unit, CapPolicyOk aag σ' target nc) ∧ FrameBound nc
 
-theorem fl4CapDelete_fpe (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK) {slot : CslotPtr}
-    (hown : aag.objAbs slot.1 = aag.subject) : FPE aag (fl4CapDelete slot : PMonad Unit Unit) :=
-  fun σ hp hk y hy => fl4CapDelete_fin hr ha (finStable_qcap aag) hp hk hown hy
-
-theorem fl4InstallTcbCap_fpe (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK) {target : ObjRef} {slot : CslotPtr}
-    {n : Nat} {o : Option (Cap × CslotPtr)} (hown : aag.objAbs target = aag.subject) (hI : InstOk aag target o) :
-    FPE aag (fl4InstallTcbCap target slot n o : PMonad Unit Unit) := by
-  cases o with
-  | none => unfold fl4InstallTcbCap; exact FPE.returnOk _
-  | some p =>
-    obtain ⟨nc, src⟩ := p
-    obtain ⟨hs, hpol, hfb⟩ := hI nc src rfl
-    exact fun σ hp hk y hy => fl4InstallTcbCap_fin hr ha hp hk hown hs hpol hfb hy
-
 theorem KP.threadSet_ipc (ptr : VSpaceRef) (t : ObjRef) :
     KP (Fl4SpecA64.threadSet (fun x => { x with tcbIpcBuffer := ptr }) t : SMonad Unit Unit) := fun σ hk y hy => by
   obtain ⟨x, hold, rfl⟩ := threadSet_memF hy
@@ -136,46 +122,6 @@ theorem chkInsert_fin {target : ObjRef} {slot src : CslotPtr} {idx : CnodeIndex}
     show FinPost aag FinK _ x.2
     rw [e']
     exact FinPost.refl hp hk
-
-theorem fl4InstallTcbFrameCap_fpe (hmq : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK)
-    {target : ObjRef} {slot : CslotPtr} {buffer : Option (VSpaceRef × Option (Cap × CslotPtr))}
-    (hown : aag.objAbs target = aag.subject) (hI : ∀ ptr o, buffer = some (ptr, o) → InstOk aag target o) :
-    FPE aag (fl4InstallTcbFrameCap target slot buffer : PMonad Unit Unit) := by
-  cases buffer with
-  | none => unfold fl4InstallTcbFrameCap; exact FPE.returnOk _
-  | some p =>
-    obtain ⟨ptr, o⟩ := p
-    have hI' := hI ptr o rfl
-    unfold fl4InstallTcbFrameCap
-    refine FPE.bind (fl4CapDelete_fpe hr ha hown) fun _ => FPE.bind ?_ fun _ => FPE.bind ?_ fun _ =>
-      FPE.bind (FPE.liftE (FPS.gets _)) fun cur => FPE.liftE ?_
-    · exact FPE.liftE (FPS.of (PIV.threadSet hown fun x => TcbPolEq.ipcBuffer x ptr) (KP.threadSet_ipc ptr target))
-    · cases o with
-      | none => exact FPE.liftE (FPS.pure _)
-      | some q =>
-        obtain ⟨nc, src⟩ := q
-        obtain ⟨hs, hpol, hfb⟩ := hI' nc src rfl
-        exact FPE.liftE fun σ hp hk y hy => chkInsert_fin hp hk hown hs hpol hfb hy
-    · refine FPS.when _ fun _ => FPS.of (rescheduleRequired_piv hmq) ?_
-      intro σ hk y hy
-      obtain ⟨o', a'⟩ := schedKeepK.resched σ y hy
-      exact hk.keep o' fun c _ hav => (a' c).1 hav
-
-/-- **`threadControlCaps` keeps `FinPost`**: the four slot installs (fault handler, timeout handler, croot, vroot) and the
-IPC-buffer frame install.  Premises per optional cap: `InstOk` (named: the source slot is the subject's, the new cap's
-policy check is state-free, its frame range does not wrap); `hown` is the target TCB's ownership; `hmq` is `S0`'s flag. -/
-theorem fl4InvokeTcb_caps_fpe (hmq : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK)
-    {target : ObjRef} {slot : CslotPtr} {fh th cr vr : Option (Cap × CslotPtr)}
-    {buffer : Option (VSpaceRef × Option (Cap × CslotPtr))} (hown : aag.objAbs target = aag.subject)
-    (hfh : InstOk aag target fh) (hth : InstOk aag target th) (hcr : InstOk aag target cr)
-    (hvr : InstOk aag target vr) (hbuf : ∀ ptr o, buffer = some (ptr, o) → InstOk aag target o) :
-    FPE aag (fl4InvokeTcb (.threadControlCaps target slot fh th cr vr buffer) : PMonad Unit (List Data)) := by
-  simp only [fl4InvokeTcb]
-  exact FPE.bind (fl4InstallTcbCap_fpe hr ha hown hfh) fun _ =>
-    FPE.bind (fl4InstallTcbCap_fpe hr ha hown hth) fun _ =>
-    FPE.bind (fl4InstallTcbCap_fpe hr ha hown hcr) fun _ =>
-    FPE.bind (fl4InstallTcbCap_fpe hr ha hown hvr) fun _ =>
-    FPE.bind (fl4InstallTcbFrameCap_fpe hmq hr ha hown hbuf) fun _ => FPE.returnOk _
 
 end
 

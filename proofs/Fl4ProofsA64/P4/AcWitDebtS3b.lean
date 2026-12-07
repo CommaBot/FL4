@@ -6,7 +6,7 @@ P4 (DESIGN.md §9), S3b, AArch64: **which fields of `EntryDebtA` can hold** (the
 | `delSrc` | **refutable** (it allows `src = sl`, the deleted slot) | `delSrc_refutable` |
 | `hooks.hYield` | **refutable** as soon as the policy has two labels | `hYield_refutable` |
 | `noVM` | holds at `w1` | `AcWitSyscallS3b.wit_hNoVM` |
-| `replyCancel` (what is left of `finRest`), `hk.sched`, `hk.rr` | unknown (not yet proved) | |
+| `replyCancel` (what is left of `finRest`), `hk.rr` | unknown (not yet proved) | |
 | `hk.susp`, `hk.restart` | unknown, **suspect**: every `PasRefined` state, with no queue invariant | |
 | `hooks.fin`, `preempt`, `finish` | unknown (facts of the run's own states; not yet proved at `w1`) | |
 
