@@ -11,7 +11,7 @@ fields no x86 P3 record states are labelled **`[J-x86-bridge?]`** for L2's bridg
 | `YL.yFwd` (SC's yielder yields to it) | `SchedValid.scYieldFrom` (`P3/SchedValid`) |
 | `Links.scNtfn` (SC's notification names the SC back) | **[J-x86-bridge?]** `SchedValid.scNtfn` is existence only; the back link is the reverse of `NtfnScB`; Rust side `ScRelW`'s `scNtfn` word with the notification's `ntfnSc` word |
 | `YL.yBwd` (thread's yield target names it) | `JAtZ.yld` (`Sched.YieldRel`, `P3/ScYield`) and `Z.T` covering the spec TCBs (`JAtZ.tcbs_eq`): derived |
-| `Links.noIdleSc` (no available cap names `idleScPtr`) | `SInvAV.idleSc : IdleScOutV` (`P3/SpecInvViH`: no cap's `covR` contains `σ.idleSc`) plus **[J-x86-bridge?]** `σ.idleSc = idleScPtr` (P3 proves it only at boot, `σ1_idleSc`; no x86 record carries it) |
+| `Links.noIdleSc` (no available cap names `idleScPtr`) | `SInvAV.idleSc : IdleScOutV` (`P3/SpecInvViH`: no cap's `covR` contains `σ.idleSc`) plus **[B] boot-invariant** `σ.idleSc = idleScPtr` (boot: `σ1_idleSc`; kept by `SInvL.idleP_kentry` / `idleP_kcall`) |
 | `RootAlignedA` | `Vs.VsRel` + `Vs.PoolsIn` (pool entries ∈ `L4`) + `Vs.PtPlaced` (`Vs.TopPlaced.pt`, `P3/VsTop`; defs in `P3/VsRel`, `P3/VsPt`): `RootAlignedA.ofVs` |
 No premises beyond those named here.
 -/
@@ -105,8 +105,9 @@ structure BridgeL (σ : State Unit) : Prop where
   /-- x86 P3: `JAtZ.xtop`'s VSpace parts: `VsRel`, `PoolsIn` and `PtPlaced` (of `Vs.TopPlaced`) over the ghost sets `P`, `L4`..`L1`. -/
   vs : ∃ (P L4 L3 L2 L1 : Set U64) (m : U64 → U64) (ksb : U64), Fl4Proofs.P3.Vs.VsRel P m ksb σ ∧
     Fl4Proofs.P3.Vs.PoolsIn P L4 m ∧ Fl4Proofs.P3.Vs.PtPlaced L4 L3 L2 L1
-  /-- **[J-x86-bridge?]** the idle SC pointer is the constant `idleScPtr`. P3 states it only at boot (`σ1_idleSc`); the kernel never writes
-  `idleSc`, but no x86 P3 record carries it as an invariant. -/
+  /-- **[B] boot-invariant**: the idle SC pointer is the constant `idleScPtr`. Holds at boot (`σ1_idleSc`, `P3/JBoot1St`) and is kept by every
+  top-level kernel step, which never writes `idleSc` (`SInvL.idleP_kentry`, `SInvL.idleP_kcall`, `P3/SpecInvSlC`: `idleP y.2 = idleP σ`), so it
+  is a boot premise carried by the top-level theorem, not an entry fact. -/
   hidle : σ.idleSc = idleScPtr
 
 variable {σ : State Unit}
