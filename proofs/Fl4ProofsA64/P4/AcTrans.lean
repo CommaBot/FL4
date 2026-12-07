@@ -385,9 +385,9 @@ theorem atomic_tcbRun {aag : PASA L} {activate : Prop} {subjects : Set L} {l : L
     | (exfalso; simp at h'; done)
     | (simp only [Option.some.injEq, KernelObject.tcb.injEq] at h'; subst h'
        first
-         | exact ⟨_, rfl, by simpa using hr⟩
-         | (exfalso; simp_all)
-         | (exfalso; simp_all [awaitingReply, callBlocked, allowedCallBlocked]))
+         | (exact ⟨_, rfl, by simpa using hr⟩; done)
+         | (exfalso; simp_all; done)
+         | (exfalso; simp_all [awaitingReply, callBlocked, allowedCallBlocked]; done))
 
 theorem tcbRun_closure {aag : PASA L} {activate : Prop} {subjects : Set L} {l : L} {ko ko' : Option KernelObject}
     (h : IntegrityObj (IntegrityAtomic aag activate subjects l) ko ko') (hl : l ∉ subjects) : TcbRun ko ko' := by
