@@ -57,9 +57,8 @@ theorem extSlot_read_pteIn {σ : State Z} {sl : ExtSlot} (ht : (sl.read σ).isPa
     show ∃ ko, σ.kheap r = some ko ∧ PteIn ko ((ExtSlot.root r i).read σ)
     rw [hrd] at ht ⊢
     cases hx : extObjAt σ r with
-    | none => rw [hx] at ht; simp [PTE.isPageTablePTE] at ht
+    | none => simp [PTE.isPageTablePTE] at ht
     | some o =>
-      rw [hx] at ht ⊢
       have hk : σ.kheap r = some (.archObj (.ext o)) := by
         unfold extObjAt at hx
         split at hx
@@ -83,9 +82,8 @@ theorem extSlot_read_pteIn {σ : State Z} {sl : ExtSlot} (ht : (sl.read σ).isPa
     show ∃ ko, σ.kheap (tableBase .normalPtT a) = some ko ∧ PteIn ko ((ExtSlot.pt a).read σ)
     rw [hrd] at ht ⊢
     cases hp : ptesOf σ .normalPtT a with
-    | none => rw [hp] at ht; simp [PTE.isPageTablePTE] at ht
+    | none => simp [PTE.isPageTablePTE] at ht
     | some e0 =>
-      rw [hp] at ht ⊢
       simp only [Option.getD_some] at ht ⊢
       unfold ptesOf at hp
       obtain ⟨pt, hpt, hpe⟩ := levelPteOf_some hp
