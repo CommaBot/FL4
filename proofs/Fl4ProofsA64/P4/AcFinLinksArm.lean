@@ -59,6 +59,16 @@ theorem KL.mapMx {α β : Type} {f : α → SMonad Unit β} (h : ∀ a, KL (f a)
 
 /-! ## The queue and thread-state writes -/
 
+theorem capKeepS_ntfn {σ : State Unit} {n : ObjRef} {z : Notification} (h : σ.kheap n = some (.notification z))
+    (z' : Notification) : CapKeepS σ (updHeap σ n (.notification z')) :=
+  fun c _ hav => avail_write (new := .notification z') h
+    ⟨rfl, fun ⟨_, e⟩ => (by cases e), fun _ _ e => by cases e⟩ c hav
+
+theorem capKeepS_ep {σ : State Unit} {n : ObjRef} {z : Endpoint} (h : σ.kheap n = some (.endpoint z))
+    (z' : Endpoint) : CapKeepS σ (updHeap σ n (.endpoint z')) :=
+  fun c _ hav => avail_write (new := .endpoint z') h
+    ⟨rfl, fun ⟨_, e⟩ => (by cases e), fun _ _ e => by cases e⟩ c hav
+
 theorem KL.epDequeue (t p : ObjRef) : KL (tcbEpDequeue t p : SMonad Unit Unit) := by
   intro σ x hx
   unfold tcbEpDequeue at hx
@@ -83,7 +93,7 @@ theorem KL.epDequeue (t p : ObjRef) : KL (tcbEpDequeue t p : SMonad Unit Unit) :
   cases e1
   exact ⟨LK.write hk (fun _ _ e => by cases e) (fun _ _ e => by cases e) (fun _ e => by cases e)
     (fun _ e => by cases e),
-    fun c _ hav => avail_write (new := .endpoint _) hk ⟨rfl, fun ⟨_, e⟩ => (by cases e), fun _ _ e => by cases e⟩ c hav⟩
+    capKeepS_ep hk _⟩
 
 theorem KL.ntfnDequeue (t n : ObjRef) : KL (tcbNtfnDequeue t n : SMonad Unit Unit) := by
   intro σ x hx
@@ -109,7 +119,7 @@ theorem KL.ntfnDequeue (t n : ObjRef) : KL (tcbNtfnDequeue t n : SMonad Unit Uni
   rw [e1]
   exact ⟨LK.write hk (fun _ _ e => by cases e) (fun _ _ e => by cases e)
     (fun z' e => by cases e; exact ⟨nt, rfl, rfl⟩) (fun z e => by cases e; exact ⟨_, rfl, rfl⟩),
-    fun c _ hav => avail_write (new := .notification _) hk ⟨rfl, fun ⟨_, e⟩ => (by cases e), fun _ _ e => by cases e⟩ c hav⟩
+    capKeepS_ntfn hk _⟩
 
 /-- Any thread-state write. -/
 theorem KL.setState (t : ObjRef) (st : ThreadState) : KL (Fl4SpecA64.setThreadState t st : SMonad Unit Unit) := by
@@ -125,6 +135,153 @@ theorem KL.setState (t : ObjRef) (st : ThreadState) : KL (Fl4SpecA64.setThreadSt
      fun c _ hav => avail_write (new := .tcb { tc with tcbState := st }) hk
        ⟨rfl, fun _ => ⟨tc, rfl⟩, fun _ _ e => by cases e⟩ c hav⟩
   exact w.trans ⟨LK.of_kheap heap, CapKeepS.of_kheap heap⟩
+
+/-! ## The cancellation steps -/
+
+theorem KL.replyUnlinkTcb (t r : ObjRef) : KL (Fl4SpecA64.replyUnlinkTcb t r : SMonad Unit Unit) := by
+  unfold Fl4SpecA64.replyUnlinkTcb
+  refine KL.bind (KL.ofKB (KB.same fun _ _ hx => (getReply_mem hx).2)) fun _ => ?_
+  refine KL.bind (KL.ofKB (KB.assert _)) fun _ => ?_
+  refine KL.bind (KL.ofKB (by unfold getThreadState; exact KB.threadGet _ _)) fun _ => ?_
+  refine KL.bind (KL.ofKB (KB.assert _)) fun _ => ?_
+  exact KL.bind (KL.ofKB (KB.setReplyRef _ _ _)) fun _ => KL.setState t .inactive
+
+theorem KL.restartThreadIfNoFault (hS : SchedKeepB) (t : ObjRef) :
+    KL (Fl4SpecA64.restartThreadIfNoFault t : SMonad Unit Unit) := by
+  unfold Fl4SpecA64.restartThreadIfNoFault
+  refine KL.bind (KL.ofKB (KB.threadGet _ _)) fun f => ?_
+  split
+  · exact KL.bind (KL.setState t .restart) fun _ =>
+      KL.ofKB (KB.bind (KB.threadGet _ _) fun _ => KB.bind (hS.unblock _) fun _ => hS.switch _)
+  · exact KL.setState t .inactive
+
+theorem KL.removeAndRestartEp (hS : SchedKeepB) (t p : ObjRef) :
+    KL (Fl4SpecA64.removeAndRestartEpQueuedThread t p : SMonad Unit Unit) := by
+  unfold Fl4SpecA64.removeAndRestartEpQueuedThread
+  refine KL.bind (KL.epDequeue t p) fun _ => ?_
+  refine KL.bind (KL.ofKB (by unfold getThreadState; exact KB.threadGet _ _)) fun st => ?_
+  refine KL.bind (KL.ofKB (KB.pure _)) fun ro => ?_
+  exact KL.bind (KL.maybeM (fun r => KL.replyUnlinkTcb t r) ro) fun _ => KL.restartThreadIfNoFault hS t
+
+theorem KL.cancelAllIpc (hS : SchedKeepB) (p : ObjRef) : KL (Fl4SpecA64.cancelAllIpc p : SMonad Unit Unit) := by
+  unfold Fl4SpecA64.cancelAllIpc
+  refine KL.bind (KL.ofKB (KB.same fun _ _ hx => (getEndpoint_mem hx).2)) fun ep => ?_
+  cases ep with
+  | idleEP => exact KL.pure _
+  | sendEP q =>
+    exact KL.bind (KL.ofKB (KB.pure _)) fun _ => KL.bind (KL.mapMx (fun a => KL.removeAndRestartEp hS a p) _)
+      fun _ => KL.ofKB hS.resched
+  | recvEP q =>
+    exact KL.bind (KL.ofKB (KB.pure _)) fun _ => KL.bind (KL.mapMx (fun a => KL.removeAndRestartEp hS a p) _)
+      fun _ => KL.ofKB hS.resched
+
+theorem KL.removeAndRestartNtfn (hS : SchedKeepB) (t n : ObjRef) :
+    KL (Fl4SpecA64.removeAndRestartNtfnQueuedThread t n : SMonad Unit Unit) := by
+  unfold Fl4SpecA64.removeAndRestartNtfnQueuedThread
+  refine KL.bind (KL.ntfnDequeue t n) fun _ => ?_
+  exact KL.bind (KL.setState t .restart) fun _ =>
+    KL.ofKB (KB.bind (KB.threadGet _ _) fun _ => KB.bind (hS.unblock _) fun _ => hS.switch _)
+
+theorem KL.cancelAllSignals (hS : SchedKeepB) (n : ObjRef) :
+    KL (Fl4SpecA64.cancelAllSignals n : SMonad Unit Unit) := by
+  unfold Fl4SpecA64.cancelAllSignals
+  refine KL.bind (KL.ofKB (KB.same fun _ _ hx => (getNotification_mem hx).2)) fun nt => ?_
+  cases h : nt.ntfnObj with
+  | waitingNtfn q =>
+    exact KL.bind (KL.mapMx (fun a => KL.removeAndRestartNtfn hS a n) _) fun _ => KL.ofKB hS.resched
+  | idleNtfn => exact KL.pure _
+  | activeNtfn b => exact KL.pure _
+
+theorem KL.blockedCancelIpc (st : ThreadState) (t : ObjRef) (ro : Option ObjRef) :
+    KL (Fl4SpecA64.blockedCancelIpc st t ro : SMonad Unit Unit) := by
+  unfold Fl4SpecA64.blockedCancelIpc getBlockingObject
+  refine KL.bind (KL.ofKB (KB.assertOpt _)) fun e => ?_
+  refine KL.bind (KL.epDequeue t e) fun _ => ?_
+  cases ro with
+  | none =>
+    first
+    | exact KL.setState t .inactive
+    | exact KL.bind (KL.ofKB (KB.pure _)) fun _ => KL.setState t .inactive
+  | some r => exact KL.bind (KL.replyUnlinkTcb t r) fun _ => KL.setState t .inactive
+
+theorem KL.cancelSignal (t n : ObjRef) : KL (Fl4SpecA64.cancelSignal t n : SMonad Unit Unit) := by
+  unfold Fl4SpecA64.cancelSignal
+  exact KL.bind (KL.ntfnDequeue t n) fun _ => KL.setState t .inactive
+
+theorem KL.replyRemoveTcb (t r : ObjRef) : KL (Fl4SpecA64.replyRemoveTcb t r : SMonad Unit Unit) := by
+  unfold Fl4SpecA64.replyRemoveTcb
+  refine KL.bind (KL.ofKB (by unfold getThreadState; exact KB.threadGet _ _)) fun _ => ?_
+  refine KL.bind (KL.ofKB (KB.assert _)) fun _ => ?_
+  refine KL.bind (KL.ofKB (KB.gets _)) fun o => ?_
+  cases o with
+  | none =>
+    first
+    | exact KL.replyUnlinkTcb t r
+    | exact KL.bind (KL.ofKB (KB.pure _)) fun _ => KL.replyUnlinkTcb t r
+  | some sc =>
+    dsimp only
+    unfold NonDet.liftM
+    refine KL.bind (KL.ofKB (KB.bind (KB.getSchedContext _) fun _ => KB.pure _)) fun _ => ?_
+    refine KL.bind (KL.ofKB (KB.getSkObjRef _ _ _)) fun _ => ?_
+    refine KL.bind (KL.ofKB (KB.assert _)) fun _ => ?_
+    refine KL.bind (KL.ofKB (KB.updateSchedContext _ _)) fun _ => ?_
+    refine KL.bind (KL.ofKB (KB.setReplySc _ _)) fun _ => ?_
+    exact KL.replyUnlinkTcb t r
+
+theorem KL.cancelIpc (t : ObjRef) : KL (Fl4SpecA64.cancelIpc t : SMonad Unit Unit) := by
+  unfold Fl4SpecA64.cancelIpc
+  refine KL.bind (KL.ofKB (by unfold getThreadState; exact KB.threadGet _ _)) fun st => ?_
+  refine KL.bind (KL.ofKB (KB.threadSet _ _ (fun _ => rfl))) fun _ => ?_
+  cases st <;> first
+    | exact KL.blockedCancelIpc _ _ _
+    | exact KL.cancelSignal _ _
+    | exact KL.replyRemoveTcb _ _
+    | exact KL.pure _
+
+theorem KL.replyRemove (hS : SchedKeepB) (t r : ObjRef) :
+    KL (Fl4SpecA64.replyRemove t r : SMonad Unit Unit) := by
+  unfold Fl4SpecA64.replyRemove
+  refine KL.bind (KL.ofKB (KB.same fun _ _ hx => (getReply_mem hx).2)) fun _ => ?_
+  refine KL.bind (KL.ofKB (KB.assert _)) fun _ => ?_
+  refine KL.bind (KL.ofKB (KB.gets _)) fun o => ?_
+  cases o with
+  | none =>
+    first
+    | exact KL.replyUnlinkTcb t r
+    | exact KL.bind (KL.ofKB (KB.pure _)) fun _ => KL.replyUnlinkTcb t r
+  | some sc =>
+    dsimp only
+    unfold NonDet.liftM
+    refine KL.bind (KL.ofKB (KB.bind (KB.getSchedContext _) fun _ => KB.pure _)) fun _ => ?_
+    refine KL.bind (KL.ofKB (KB.threadGet _ _)) fun _ => ?_
+    refine KL.bind (KL.ofKB (KB.replyUnlinkSc _ _)) fun _ => ?_
+    refine KL.bind (KL.ofKB (KB.when (KB.schedContextDonate hS _ _))) fun _ => ?_
+    exact KL.replyUnlinkTcb t r
+
+theorem KL.suspend (hS : SchedKeepB) (t : ObjRef) : KL (Fl4SpecA64.suspend t : SMonad Unit Unit) := by
+  unfold Fl4SpecA64.suspend
+  refine KL.bind (KL.cancelIpc t) fun _ => ?_
+  unfold getThreadState updateRestartPc
+  refine KL.bind (KL.ofKB (KB.threadGet _ _)) fun _ => KL.bind (KL.ofKB (KB.when (KB.asUser _ _))) fun _ =>
+    KL.bind (KL.ofKB (KB.tcbSchedAction _ _)) fun _ => KL.bind (KL.ofKB (KB.tcbReleaseRemove _)) fun _ =>
+    KL.bind (KL.ofKB (KB.schedContextCancelYieldTo _)) fun _ => ?_
+  exact KL.setState t .inactive
+
+theorem KL.replyArm (hS : SchedKeepB) (r : ObjRef) : KL (getReplyTcb r >>= fun tptr =>
+    match tptr with
+    | none => (Pure.pure () : SMonad Unit Unit)
+    | some tp => getThreadState tp >>= fun state =>
+        match state with
+        | .blockedOnReply r => Fl4SpecA64.replyRemove tp r
+        | _ => Fl4SpecA64.cancelIpc tp) := by
+  refine KL.bind (KL.ofKB (by unfold getReplyTcb NonDet.liftM; exact KB.bind (KB.same fun _ _ hx => (getReply_mem hx).2) fun _ => KB.pure _)) fun o => ?_
+  cases o with
+  | none => exact KL.pure _
+  | some tp =>
+    refine KL.bind (KL.ofKB (by unfold getThreadState; exact KB.threadGet _ _)) fun st => ?_
+    cases st <;> first
+      | exact KL.replyRemove hS _ _
+      | exact KL.cancelIpc _
 
 end
 
