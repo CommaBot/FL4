@@ -81,14 +81,6 @@ theorem fl4ArchDecode_spec_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot 
   have thr : ∀ {e : SyscallError},
       (Except.ok (Fl4ArchInvocation.spec i), s') ∈ ((NonDetE.throwError e : SEMonad Unit Fl4ArchInvocation) σ).1 → False :=
     fun h => absurd (Prod.mk.inj (throwE_mem h)).1 (by intro x; cases x)
-  have kind : ∀ {mapped : Option (Asid × VSpaceRef)} {k : Option ExtRootKind} {s1 : State Unit},
-      (Except.ok k, s1) ∈ ((match mapped with
-        | some (asid, _) => NonDetE.liftE (extKindOfAsid asid)
-        | none => NonDetE.returnOk none : SEMonad Unit (Option ExtRootKind)) σ).1 → s1 = σ := by
-    intro mapped k s1 hk
-    cases mapped with
-    | none => exact (returnOk_ok hk).2
-    | some av => obtain ⟨asid, v⟩ := av; exact extKindOfAsid_state (liftE_ok hk)
   cases cap with
   | ext e =>
     cases e with
@@ -124,17 +116,33 @@ theorem fl4ArchDecode_spec_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot 
     rw [if_neg c1] at h
     by_cases c2 : l = .ext .armPageTestAndClearAccessed
     · rw [if_pos c2] at h
-      obtain ⟨k, s1, hk, h2⟩ := bindE_ok h
-      have e := kind hk; subst e
-      cases k <;> exact fin2 (fun a e => by cases e) h2
+      cases m with
+      | none =>
+        obtain ⟨k, s1, hk, h2⟩ := bindE_ok h
+        have e := (returnOk_ok hk).2; subst e
+        cases k <;> exact fin2 (fun a e => by cases e) h2
+      | some av =>
+        obtain ⟨asid, v⟩ := av
+        obtain ⟨k, s1, hk, h2⟩ := bindE_ok h
+        have e := extKindOfAsid_state (liftE_ok hk); subst e
+        cases k <;> exact fin2 (fun a e => by cases e) h2
     rw [if_neg c2] at h
     by_cases c3 : isPageFlushLabel (invocationType (specLabelWord l))
     · rw [if_pos c3] at h
-      obtain ⟨k, s1, hk, h2⟩ := bindE_ok h
-      have e := kind hk; subst e
-      cases k with
-      | some _ => exact fin2 (fun a e => by cases e) h2
-      | none => exact fin (fun hm => (decodeFl4FrInvFlush_shape hm).ok) h2
+      cases m with
+      | none =>
+        obtain ⟨k, s1, hk, h2⟩ := bindE_ok h
+        have e := (returnOk_ok hk).2; subst e
+        cases k with
+        | some _ => exact fin2 (fun a e => by cases e) h2
+        | none => exact fin (fun hm => (decodeFl4FrInvFlush_shape hm).ok) h2
+      | some av =>
+        obtain ⟨asid, v⟩ := av
+        obtain ⟨k, s1, hk, h2⟩ := bindE_ok h
+        have e := extKindOfAsid_state (liftE_ok hk); subst e
+        cases k with
+        | some _ => exact fin2 (fun a e => by cases e) h2
+        | none => exact fin (fun hm => (decodeFl4FrInvFlush_shape hm).ok) h2
     rw [if_neg c3] at h
     by_cases c4 : l = archL .armPageMap ∧ args.length > 2 ∧ ex.length > 0
     · rw [if_pos c4] at h
@@ -142,13 +150,15 @@ theorem fl4ArchDecode_spec_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot 
     rw [if_neg c4] at h
     by_cases c5 : l = archL .armPageUnmap
     · rw [if_pos c5] at h
-      split at h
-      · obtain ⟨k, s1, hk, h2⟩ := bindE_ok h
+      cases m with
+      | some av =>
+        obtain ⟨asid, v⟩ := av
+        obtain ⟨k, s1, hk, h2⟩ := bindE_ok h
         have e := extKindOfAsid_state (liftE_ok hk); subst e
         cases k with
         | some _ => have e := (returnOk_ok h2).1; cases e
         | none => exact fin A h2
-      · exact fin A h
+      | none => exact fin A h
     rw [if_neg c5] at h
     exact fin A h
   | pageTableCap p t m =>
@@ -169,8 +179,10 @@ theorem fl4ArchDecode_spec_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot 
       rw [if_neg c1] at h
       by_cases c2 : l = archL .armPageTableUnmap
       · rw [if_pos c2] at h
-        split at h
-        · obtain ⟨k, s1, hk, h2⟩ := bindE_ok h
+        cases m with
+        | some av =>
+          obtain ⟨asid, v⟩ := av
+          obtain ⟨k, s1, hk, h2⟩ := bindE_ok h
           have e := extKindOfAsid_state (liftE_ok hk); subst e
           cases k with
           | some _ =>
@@ -178,7 +190,7 @@ theorem fl4ArchDecode_spec_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot 
             obtain ⟨-, h4⟩ := unlessE_ok h3
             have e := (returnOk_ok h4).1; cases e
           | none => exact fin A h2
-        · exact fin A h
+        | none => exact fin A h
       rw [if_neg c2] at h
       exact fin A h
   | asidPoolCap p b =>
