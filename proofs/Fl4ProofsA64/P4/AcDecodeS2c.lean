@@ -320,7 +320,7 @@ macro "dH " h:ident : tactic =>
 theorem decodeSchedContextBind_auth {σ : State Z} {sc : ObjRef} {ex : List Cap} {inv : SchedContextInvocation}
     {s' : State Z} (hp : PasRefined aag σ) (hs : aag.objAbs sc = aag.subject)
     (hx : ∀ c ∈ ex, HeldOwned aag σ c)
-    (hsb : ∀ n b r, Cap.notificationCap n b r ∈ ex → (aag.objAbs n, Auth.schedBind, aag.objAbs sc) ∈ aag.policy)
+    (hsb : ∀ n b r, Cap.notificationCap n b r ∈ ex → (aag.objAbs n, Auth.sigDonate, aag.objAbs sc) ∈ aag.policy)
     (h : (Except.ok inv, s') ∈ ((decodeSchedContextBind sc ex : SEMonad Z SchedContextInvocation) σ).1) :
     s' = σ ∧ ScInvAuth aag σ inv := by
   unfold decodeSchedContextBind at h
@@ -362,7 +362,7 @@ set_option maxHeartbeats 800000 in
 theorem decodeSchedContextInvocation_auth {σ : State Z} {label : Data} {sc : ObjRef} {ex : List Cap}
     {inv : SchedContextInvocation} {s' : State Z} (hp : PasRefined aag σ) (hs : aag.objAbs sc = aag.subject)
     (hx : ∀ c ∈ ex, HeldOwned aag σ c) (hAux : ScAux aag sc σ)
-    (hsb : ∀ n b r, Cap.notificationCap n b r ∈ ex → (aag.objAbs n, Auth.schedBind, aag.objAbs sc) ∈ aag.policy)
+    (hsb : ∀ n b r, Cap.notificationCap n b r ∈ ex → (aag.objAbs n, Auth.sigDonate, aag.objAbs sc) ∈ aag.policy)
     (h : (Except.ok inv, s') ∈ ((decodeSchedContextInvocation label sc ex : SEMonad Z SchedContextInvocation) σ).1) :
     s' = σ ∧ ScInvAuth aag σ inv := by
   unfold decodeSchedContextInvocation at h

@@ -147,13 +147,13 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
   /-- **FL4 MCS design clause** (S0 delta 6, S1b ②; mirrors `tcbNtfnWake`): a thread blocked receiving on an endpoint is woken by
   a signal to the notification it is **bound** to (`tcbBoundNotification`): the waking subject `s` has `notify` authority to
   the notification's label, `l` has `receive` authority to it; as `tcbSend`, plus the notification's bound context may be
-  donated to a thread that has none (the notification's label has `schedBind` authority to the context's label), and the
+  donated to a thread that has none (the notification's label has `sigDonate` authority to the context's label), and the
   thread's fault is cleared (`cancelIpc`: `tcbFault := none`). -/
   | tcbBoundWake (t : Tcb) (regs : UserRegs) (ep ntfn : ObjRef) (sc' : Option ObjRef) (f' : Option Fault) (s : L) :
       epRecvBlocked ep t.tcbState → t.tcbBoundNotification = some ntfn → s ∈ subjects →
       (s, .notify, aag.objAbs ntfn) ∈ aag.policy → (l, .receive, aag.objAbs ntfn) ∈ aag.policy →
       (sc' = t.tcbSchedContext ∨ (t.tcbSchedContext = none ∧ ∃ sc, sc' = some sc ∧
-        (aag.objAbs ntfn, .schedBind, aag.objAbs sc) ∈ aag.policy)) →
+        (aag.objAbs ntfn, .sigDonate, aag.objAbs sc) ∈ aag.policy)) →
       (f' = t.tcbFault ∨ f' = none) →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running, tcbFault := f',
@@ -199,10 +199,10 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
         (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running, tcbFault := f',
                               tcbSchedContext := sc' }))
   /-- **FL4 MCS design clause** (S1): the scheduling context a signalled notification donates is bound to the woken
-  thread (`scTcb`). Guarded as `tcbNtfnWake`, and the notification's label has `schedBind` authority to the context's
+  thread (`scTcb`). Guarded as `tcbNtfnWake`, and the notification's label has `sigDonate` authority to the context's
   label `l` (the edge `PolicyWf` closes over the waiter). -/
   | scNtfnDonate (sc : SchedContext) (n : Nat) (t' : Option ObjRef) (ntfn : ObjRef) (s : L) :
-      s ∈ subjects → (s, .notify, aag.objAbs ntfn) ∈ aag.policy → (aag.objAbs ntfn, .schedBind, l) ∈ aag.policy →
+      s ∈ subjects → (s, .notify, aag.objAbs ntfn) ∈ aag.policy → (aag.objAbs ntfn, .sigDonate, l) ∈ aag.policy →
       IntegrityAtomic aag activate subjects l (some (.schedContext sc n))
         (some (.schedContext { sc with scTcb := t' } n))
   /-- l4v `troa_tcb_restart` (guard `StopAuth`: MCS adds the thread waiting for a reply). -/

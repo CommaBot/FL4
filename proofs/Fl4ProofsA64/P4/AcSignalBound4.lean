@@ -34,7 +34,7 @@ def BoundWakeChain (aag : PASA L) (n t : ObjRef) : Prop :=
   ∀ (tc : Tcb) e rr pl, tc.tcbState = .blockedOnReceive e rr pl → tc.tcbBoundNotification = some n →
       (aag.subject, .notify, aag.objAbs n) ∈ aag.policy → (aag.objAbs t, .receive, aag.objAbs n) ∈ aag.policy → ∀ a' osc,
       (a' = tc.tcbArch ∨ ∃ regs, a' = setRegs tc.tcbArch regs) →
-      (osc = tc.tcbSchedContext ∨ (tc.tcbSchedContext = none ∧ ∃ sc, osc = some sc ∧ (aag.objAbs n, .schedBind, aag.objAbs sc) ∈ aag.policy)) →
+      (osc = tc.tcbSchedContext ∨ (tc.tcbSchedContext = none ∧ ∃ sc, osc = some sc ∧ (aag.objAbs n, .sigDonate, aag.objAbs sc) ∈ aag.policy)) →
       IntegrityObj (IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs t)) (some (.tcb tc))
         (some (.tcb { tc with tcbFault := none, tcbState := .running, tcbArch := a', tcbSchedContext := osc }))
 

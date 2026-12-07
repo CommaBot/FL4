@@ -207,7 +207,7 @@ theorem setSc_link_step {α : Type} {f : (α → α) → SchedContext → SchedC
 `schedBind` edge in the policy. -/
 theorem ntfnSc_step {σ : State Z} {n : ObjRef} {v : Option ObjRef} {y : Unit × State Z} (hp : PasRefined aag σ)
     (hres : (aag.subject, Auth.reset, aag.objAbs n) ∈ aag.policy)
-    (hv : ∀ sc, v = some sc → (aag.objAbs n, Auth.schedBind, aag.objAbs sc) ∈ aag.policy)
+    (hv : ∀ sc, v = some sc → (aag.objAbs n, Auth.sigDonate, aag.objAbs sc) ∈ aag.policy)
     (h : y ∈ ((setNtfnObjRef ntfnScUpdate n v : SMonad Z Unit) σ).1) : Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
   obtain ⟨ntf, hk, rfl⟩ := setNtfnSc_mem h
   exact ⟨Integrity.of_ntfnUpd σ n ntf _ .reset hk (by simp) hres, hp.of_ntfnScUpd hk fun sc hsc => Or.inr (hv sc hsc)⟩
@@ -350,7 +350,7 @@ theorem schedContextUnbindNtfn_step {σ : State Z} {sc : ObjRef} {y : Unit × St
 /-- `schedContextBindNtfn`: needs the `schedBind` edge `(label ntfn, label sc)` in the policy and `reset` to the notification. -/
 theorem schedContextBindNtfn_step {σ : State Z} {sc n : ObjRef} {y : Unit × State Z} (hp : PasRefined aag σ)
     (hown : aag.objAbs sc = aag.subject) (hres : (aag.subject, Auth.reset, aag.objAbs n) ∈ aag.policy)
-    (hedge : (aag.objAbs n, Auth.schedBind, aag.objAbs sc) ∈ aag.policy)
+    (hedge : (aag.objAbs n, Auth.sigDonate, aag.objAbs sc) ∈ aag.policy)
     (h : y ∈ ((schedContextBindNtfn sc n : SMonad Z Unit) σ).1) : Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
   unfold schedContextBindNtfn at h
   obtain ⟨⟨u1, σ1⟩, hy1, h1⟩ := bind_mem h
@@ -518,7 +518,7 @@ def ScInvAuth (aag : PASA L) (σ : State Z) : SchedContextInvocation → Prop
   | .invokeSchedContextConsumed sc => aag.objAbs sc = aag.subject
   | .invokeSchedContextBind sc (.threadCap t) => aag.objAbs sc = aag.subject ∧ aag.objAbs t = aag.subject
   | .invokeSchedContextBind sc (.notificationCap n _ _) => aag.objAbs sc = aag.subject ∧
-      (aag.subject, Auth.reset, aag.objAbs n) ∈ aag.policy ∧ (aag.objAbs n, Auth.schedBind, aag.objAbs sc) ∈ aag.policy
+      (aag.subject, Auth.reset, aag.objAbs n) ∈ aag.policy ∧ (aag.objAbs n, Auth.sigDonate, aag.objAbs sc) ∈ aag.policy
   | .invokeSchedContextBind _ _ => False
   | .invokeSchedContextUnbindObject sc (.threadCap _) => aag.objAbs sc = aag.subject
   | .invokeSchedContextUnbindObject sc (.notificationCap _ _ _) => aag.objAbs sc = aag.subject ∧ ScAux aag sc σ

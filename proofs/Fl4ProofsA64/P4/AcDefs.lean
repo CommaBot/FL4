@@ -190,7 +190,7 @@ inductive StateObjsToPolicy (σ : State Z) : ObjRef → Auth → ObjRef → Prop
       StateObjsToPolicy σ sc .schedBind t
   /-- **FL4 MCS design clause**: a notification bound to a scheduling context may donate to it. -/
   | ntfnSc (n sc : ObjRef) : (∃ x, σ.kheap n = some (.notification x) ∧ x.ntfnSc = some sc) →
-      StateObjsToPolicy σ n .schedBind sc
+      StateObjsToPolicy σ n .sigDonate sc
   /-- **FL4 MCS design clause**: a holder of a reply cap may reply to the thread the Reply object links
   (l4v: a non-MCS reply cap names the thread directly; the MCS cap names a Reply object). -/
   | replyCapTcb (ptr : CslotPtr) (r t : ObjRef) (a : Auth) :

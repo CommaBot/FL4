@@ -148,7 +148,7 @@ theorem SendK.maybeDonate (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B �
     swap
     · exact same x a2
     obtain ⟨⟨u, s4⟩, b1, b2⟩ := bind_mem a2
-    have hlink : (aag.objAbs n, .schedBind, aag.objAbs sc) ∈ aag.policy :=
+    have hlink : (aag.objAbs n, .sigDonate, aag.objAbs sc) ∈ aag.policy :=
       k.pas.objs _ _ _ (.ntfnSc n sc ⟨nt, hnt, ensc.symm.trans hs⟩)
     have hbs : (aag.objAbs sc, .schedBind, aag.subject) ∈ aag.policy := PolicyWf.donate k.pas.wf hrecv hlink
     obtain ⟨k4, hp4⟩ := k.donateFree hm hsc (est.symm.trans hfree) hbs (by rw [hown]; exact hbs) htp b1

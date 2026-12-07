@@ -396,7 +396,7 @@ theorem invokeSchedContext_fullB (hmq : aag.mayEditReadyQueues) {iv : SchedConte
 
 theorem decodeSchedContextBind_authB {sc : ObjRef} {ex : List Cap} {inv : SchedContextInvocation} {s' : State Unit}
     (hp : PasRefined aag σ) (hs : aag.objAbs sc = aag.subject) (hx : ∀ c ∈ ex, HeldOwned aag σ c)
-    (hsb : ∀ n b r, Cap.notificationCap n b r ∈ ex → (aag.objAbs n, Auth.schedBind, aag.objAbs sc) ∈ aag.policy)
+    (hsb : ∀ n b r, Cap.notificationCap n b r ∈ ex → (aag.objAbs n, Auth.sigDonate, aag.objAbs sc) ∈ aag.policy)
     (h : (Except.ok inv, s') ∈ ((decodeSchedContextBind sc ex : SEMonad Unit SchedContextInvocation) σ).1) :
     s' = σ ∧ ScInvAuthB aag σ inv := by
   unfold decodeSchedContextBind at h
@@ -438,7 +438,7 @@ set_option maxHeartbeats 800000 in
 theorem decodeSchedContextInvocation_authB {label : Data} {sc : ObjRef} {ex : List Cap} {inv : SchedContextInvocation}
     {s' : State Unit} (hp : PasRefined aag σ) (hs : aag.objAbs sc = aag.subject) (hx : ∀ c ∈ ex, HeldOwned aag σ c)
     (hAux : ScAuxN aag sc σ)
-    (hsb : ∀ n b r, Cap.notificationCap n b r ∈ ex → (aag.objAbs n, Auth.schedBind, aag.objAbs sc) ∈ aag.policy)
+    (hsb : ∀ n b r, Cap.notificationCap n b r ∈ ex → (aag.objAbs n, Auth.sigDonate, aag.objAbs sc) ∈ aag.policy)
     (h : (Except.ok inv, s') ∈ ((decodeSchedContextInvocation label sc ex : SEMonad Unit SchedContextInvocation) σ).1) :
     s' = σ ∧ ScInvAuthB aag σ inv := by
   unfold decodeSchedContextInvocation at h
@@ -472,7 +472,7 @@ theorem perform_schedContextB (hmq : aag.mayEditReadyQueues) {σp : State Unit} 
     (C : Carry t0 σ σp) (hcur : aag.objAbs σ.curThread = aag.subject) {label : Data} {sc : ObjRef} {ex : List Cap}
     {inv : SchedContextInvocation} {s' : State Unit} (hs : aag.objAbs sc = aag.subject)
     (hx : ∀ c ∈ ex, HeldOwned aag σ c) (hAux : ScAuxN aag sc σ)
-    (hsb : ∀ n b r, Cap.notificationCap n b r ∈ ex → (aag.objAbs n, Auth.schedBind, aag.objAbs sc) ∈ aag.policy)
+    (hsb : ∀ n b r, Cap.notificationCap n b r ∈ ex → (aag.objAbs n, Auth.sigDonate, aag.objAbs sc) ∈ aag.policy)
     (hLk : Links σ)
     (hrescur : ∀ sc', inv = .invokeSchedContextYieldTo sc' → ∀ σ' (y : Unit × State Unit),
       y ∈ ((schedContextResume sc' : SMonad Unit Unit) σ').1 → y.2.curThread = σ'.curThread)
@@ -516,7 +516,7 @@ theorem decPost_schedContextB (hm : aag.mayEditReadyQueues) {sc : ObjRef} {k : N
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hcm
     exact HeldOwned.of_slot (LU.extra x hx).own (LU.extra x hx).cap
   have hsb : ∀ n b R, Cap.notificationCap n b R ∈ ex.map Prod.fst →
-      (aag.objAbs n, Auth.schedBind, aag.objAbs sc) ∈ aag.policy := fun n b R hm' => by
+      (aag.objAbs n, Auth.sigDonate, aag.objAbs sc) ∈ aag.policy := fun n b R hm' => by
     obtain ⟨x, hx', ex'⟩ := List.mem_map.1 hm'
     have H := LU.extra x hx'
     rw [ex'] at H

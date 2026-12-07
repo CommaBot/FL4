@@ -95,7 +95,7 @@ end notif
 
 /-- `PolicyWf`'s clause: the label that may bind a notification is the context's peer. -/
 theorem PolicyWf.ntfnBind_sched {aag : PASA L} (hw : aag.PolicyWf) :
-    ∀ s n, (s, Auth.ntfnBind, n) ∈ aag.policy → (n, Auth.schedBind, s) ∈ aag.policy := by
+    ∀ s n, (s, Auth.ntfnBind, n) ∈ aag.policy → (n, Auth.sigDonate, s) ∈ aag.policy := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, h, _⟩ := hw
   exact h
 

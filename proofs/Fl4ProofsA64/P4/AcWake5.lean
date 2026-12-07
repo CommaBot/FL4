@@ -73,7 +73,7 @@ theorem maybeDonateSc_ivh (hm : aag.mayEditReadyQueues) (d n : ObjRef)
   | some sc =>
     unfold NonDet.maybeM
     dsimp only
-    refine IVH.pull (φ := (aag.objAbs n, .schedBind, aag.objAbs sc) ∈ aag.policy)
+    refine IVH.pull (φ := (aag.objAbs n, .sigDonate, aag.objAbs sc) ∈ aag.policy)
       (fun σ hs => by
         obtain ⟨y, hy, he⟩ := hs.2.2
         exact hs.2.1.1.1.pas.objs _ _ _ (.ntfnSc n sc ⟨y, hy, he.symm⟩)) fun e2 => ?_
