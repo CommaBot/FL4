@@ -6,7 +6,7 @@ P4 (DESIGN.md §9), S3b, AArch64: **Rust-level integrity of the Send, NBSend and
 **Not the final top.** Beyond `syscallSend_refinesA`'s premises, the policy flags, [P] `hMax`, debug reply off and
 `ArmEnv` (`ArchInvOk`, `ArchFinOk` [W], S2f's hooks, [P] constants), it still carries, all guarded by the syscall-entry
 record at the post-budget state:
-* `hHooks` (`RestHooksA`, `AcArmWireS3b`): the named hooks of S3b-A's `armRest_of_facts` (`ArmRest` itself is `armRest_entry`),
+* `hHooks` (`RestHooksA`, `AcArmWireS3b`): the named hooks of S3b-A's `armRest_of_factsB` (`ArmRest` itself is `armRest_entry`),
   **not yet theorems** (S3b-A2, S2f, line (b)); guarded by the run that reaches the post-budget record (`AtPostBudgetA`);
 * the preemption path is proved (`preempt_send_kept`); it takes `maySendIrqs` and [S] `hFm`: `FinFacts` and the S1 scope
   `NoVirtNext` (the next accepted line is not a virtualisation line) at the record between the budget step and the interrupt,

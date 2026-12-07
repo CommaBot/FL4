@@ -3,8 +3,6 @@ P4 (DESIGN.md §9), L3, AArch64: **the VCPU decoders' outcomes** — the decode 
 `performVcpuInvocation`.
 
 * `okp`: the normal results of a decoder have a given shape (`OkP`, `AcShellArmsS3b`), by unfolding the do-block.
-* `hvcpu_ok` / `hvset_ok`: every normal result of l4v's `decodeVcpuInvocation` / `decodeVcpuSetTcb` is an
-  `.invokeVCPU _`, so `VsArchInvOk` of it is `True` (the hooks of `archInv_spec_vs`).
 * `decodeFl4Vcpu*_shape`: FL4's decoders name the VCPU cap's VCPU (the perform steps of `AcVcpuInv` need only its owner).
 New module.
 -/
@@ -44,34 +42,6 @@ macro "okp" : tactic => `(tactic|
     | split
     | intro _
     | dsimp only))
-
-/-! ## l4v's VCPU decoders -/
-
-theorem decodeVcpuInvocation_okp (label : Data) (args : List Data) (v : ObjRef) (ex : List (Cap × CslotPtr)) :
-    OkP (fun i => ∃ iv, i = .invokeVCPU iv) (decodeVcpuInvocation label args (.vcpuCap v) ex : SEMonad Unit ArchInvocation) := by
-  unfold decodeVcpuInvocation decodeVcpuSetTcb decodeVcpuReadRegister decodeVcpuWriteRegister decodeVcpuInjectIrq
-    decodeVcpuAckVppi rangeCheck archCheckIrq
-  okp
-
-theorem decodeVcpuSetTcb_okp (v : ObjRef) (ex : List (Cap × CslotPtr)) :
-    OkP (fun i => ∃ iv, i = .invokeVCPU iv) (decodeVcpuSetTcb (.vcpuCap v) ex : SEMonad Unit ArchInvocation) := by
-  unfold decodeVcpuSetTcb
-  okp
-
-/-- **`hvcpu`** of `archInv_spec_vs`. -/
-theorem hvcpu_ok {label : Data} {args : List Data} {v : ObjRef} {ex : List (Cap × CslotPtr)} {inv : ArchInvocation}
-    {s' : State Unit}
-    (h : (Except.ok inv, s') ∈ ((decodeVcpuInvocation label args (.vcpuCap v) ex : SEMonad Unit ArchInvocation) σ).1) :
-    VsArchInvOk aag σ inv := by
-  obtain ⟨iv, rfl⟩ := decodeVcpuInvocation_okp label args v ex σ _ h _ rfl
-  trivial
-
-/-- **`hvset`** of `archInv_spec_vs`. -/
-theorem hvset_ok {v : ObjRef} {ex : List (Cap × CslotPtr)} {i : ArchInvocation} {s' : State Unit}
-    (h : (Except.ok i, s') ∈ ((decodeVcpuSetTcb (.vcpuCap v) ex : SEMonad Unit ArchInvocation) σ).1) :
-    VsArchInvOk aag σ i := by
-  obtain ⟨iv, rfl⟩ := decodeVcpuSetTcb_okp v ex σ _ h _ rfl
-  trivial
 
 /-! ## FL4's VCPU decoders -/
 
@@ -187,7 +157,7 @@ theorem decodeVcpuStateTransfer_shape {vc : ObjRef} {args : List Data} {ex : Lis
     okp
   exact ⟨frame, m, vg, sl, p, R', sz, dev', md, _, rest, by rw [ec], ef, hh1, hh2, hrw, e⟩
 
-theorem decodeVcpuSetTcb_shape {v : ObjRef} {ex : List (Cap × CslotPtr)} {i : ArchInvocation} {s' : State Unit}
+theorem decodeVcpuSetTcb_shapeV {v : ObjRef} {ex : List (Cap × CslotPtr)} {i : ArchInvocation} {s' : State Unit}
     (h : (Except.ok i, s') ∈ ((decodeVcpuSetTcb (.vcpuCap v) ex : SEMonad Unit ArchInvocation) σ).1) :
     ∃ t sl rest, ex = (.threadCap t, sl) :: rest ∧ i = .invokeVCPU (.vcpuSetTCB v t) := by
   unfold decodeVcpuSetTcb at h
@@ -244,8 +214,7 @@ theorem vcpuInv_perform {σp : State Unit} {i : Fl4VcpuInvocation} (hpp : PasRef
 theorem stateTransfer_auth {σ : State Unit} (hp : PasRefined aag σ) {vc : ObjRef} (hv : aag.objAbs vc = aag.subject)
     {args : List Data} {ex : List (Cap × CslotPtr)} {toFrame : Bool} {inv : Fl4VcpuInvocation} {s' : State Unit}
     (hx : ∀ c ∈ ex, HeldAt aag σ c.2 c.1)
-    (hnw : ∀ (c : Cap × CslotPtr) (a : ArchCap), c.1 = .archObjectCap a → a.isFrameCap = true →
-      a.acapObj.toNat + 2 ^ pageBitsForSize a.acapFsize ≤ 2 ^ 64)
+    (hnw : FrameNoWrapA σ)
     (hd : (Except.ok inv, s') ∈ ((decodeVcpuStateTransfer vc args ex toFrame : SEMonad Unit Fl4VcpuInvocation) σ).1) :
     VcpuInvAuth aag σ.curThread inv := by
   obtain ⟨frame, m, vg, sl, p, R, sz, dev, md, offset, rest, hex, hf, h1, h2, hrw, rfl⟩ := decodeVcpuStateTransfer_shape hd
@@ -254,14 +223,13 @@ theorem stateTransfer_auth {σ : State Unit} (hp : PasRefined aag σ) {vc : ObjR
   have hR : Rights.allowWrite ∈ R := by rw [hrw ht]; simp [vmReadWrite]
   rw [hf]
   exact windowOk_of_slot hp H.own H.cap hR
-    (hnw (.archObjectCap (.frameCap p R sz dev md), sl) (.frameCap p R sz dev md) rfl rfl) h1 h2
+    (hnw sl p R sz dev md H.holder H.cap) h1 h2
 
 /-- **The VCPU arms of `fl4ArchDecodeInvocation`**: a decoded `.vcpu i` through the held VCPU cap `v` has `VcpuInvAuth`. -/
 theorem vcpuArm_auth {σ : State Unit} (hp : PasRefined aag σ) {calling : Bool} {l : Fl4Label} {args : List Data}
     {xSlot : CapRef} {cte : CslotPtr} {v : ObjRef} {ex : List (Cap × CslotPtr)} {i : Fl4VcpuInvocation}
     {s' : State Unit} (H : HeldAt aag σ cte (.archObjectCap (.vcpuCap v))) (hx : ∀ c ∈ ex, HeldAt aag σ c.2 c.1)
-    (hnw : ∀ (c : Cap × CslotPtr) (a : ArchCap), c.1 = .archObjectCap a → a.isFrameCap = true →
-      a.acapObj.toNat + 2 ^ pageBitsForSize a.acapFsize ≤ 2 ^ 64)
+    (hnw : FrameNoWrapA σ)
     (hown : aag.objAbs σ.curThread = aag.subject)
     (h : (Except.ok (Fl4ArchInvocation.vcpu i), s') ∈
       ((fl4ArchDecodeInvocation calling l args xSlot cte (.vcpuCap v) ex : SEMonad Unit Fl4ArchInvocation) σ).1) :
@@ -306,7 +274,7 @@ theorem vcpuArm_auth {σ : State Unit} (hp : PasRefined aag σ) {calling : Bool}
     exact hv
   split at h
   · obtain ⟨i0, s1, h1, h2⟩ := bindE_ok h
-    obtain ⟨t, sl, rest, hex, rfl⟩ := decodeVcpuSetTcb_shape h1
+    obtain ⟨t, sl, rest, hex, rfl⟩ := decodeVcpuSetTcb_shapeV h1
     dsimp only at h2
     obtain ⟨hi, -⟩ := returnOkE_ok h2
     obtain rfl := Fl4ArchInvocation.vcpu.inj hi
@@ -340,7 +308,7 @@ theorem vcpuDec_vcpu {calling : Bool} {l : Fl4Label} {args : List Data} {xSlot :
     | (obtain ⟨d, ed, hd⟩ := liftME_ok h; exact ⟨_, ed⟩)
     | skip
   · obtain ⟨i0, s1, h1, h2⟩ := bindE_ok h
-    obtain ⟨t, sl, rest, hex, rfl⟩ := decodeVcpuSetTcb_shape h1
+    obtain ⟨t, sl, rest, hex, rfl⟩ := decodeVcpuSetTcb_shapeV h1
     dsimp only at h2
     obtain ⟨hi, -⟩ := returnOkE_ok h2
     exact ⟨_, hi⟩
@@ -363,8 +331,7 @@ theorem archVcpu_ok {σp : State Unit} {calling : Bool} {l : Fl4Label} {args : L
     (hp : PasRefined aag σ) (hpp : PasRefined aag σp) (C : Carry σ.curThread σ σp) (I : FinK σp)
     (hcur : ∃ tc, σ.kheap σ.curThread = some (.tcb tc) ∧ FreeSt tc.tcbState)
     (H : HeldAt aag σ cte (.archObjectCap (.vcpuCap v))) (hx : ∀ c ∈ ex, HeldAt aag σ c.2 c.1)
-    (hnw : ∀ (c : Cap × CslotPtr) (a : ArchCap), c.1 = .archObjectCap a → a.isFrameCap = true →
-      a.acapObj.toNat + 2 ^ pageBitsForSize a.acapFsize ≤ 2 ^ 64)
+    (hnw : FrameNoWrapA σ)
     (hown : aag.objAbs σ.curThread = aag.subject)
     (h : (Except.ok inv, s') ∈
       ((fl4ArchDecodeInvocation calling l args xSlot cte (.vcpuCap v) ex : SEMonad Unit Fl4ArchInvocation) σ).1)
