@@ -37,10 +37,11 @@ structure SigInvB (aag : PASA L) (S : Set ObjRef) (σ : State Z) : Prop where
 def PlainKo (ko : KernelObject) : Prop :=
   (∀ s m, ko ≠ .schedContext s m) ∧ (∀ z, ko ≠ .endpoint z) ∧ (∀ z, ko ≠ .reply z)
 
-theorem PlainKo.tcb (u : Tcb) : PlainKo (.tcb u) := ⟨fun _ _ e => by cases e, fun _ e => by cases e, fun _ e => by cases e⟩
+theorem PlainKo.tcb (u : Tcb) : PlainKo (.tcb u) := by
+  refine ⟨fun s m e => ?_, fun z e => ?_, fun z e => ?_⟩ <;> cases e
 
-theorem PlainKo.ntfn (u : Notification) : PlainKo (.notification u) :=
-  ⟨fun _ _ e => by cases e, fun _ e => by cases e, fun _ e => by cases e⟩
+theorem PlainKo.ntfn (u : Notification) : PlainKo (.notification u) := by
+  refine ⟨fun s m e => ?_, fun z e => ?_, fun z e => ?_⟩ <;> cases e
 
 theorem wakeBranch_iv (hm : aag.mayEditReadyQueues) (n t : ObjRef) (badge : Badge)
     (hauth : (aag.subject, .notify, aag.objAbs n) ∈ aag.policy)
@@ -74,9 +75,9 @@ theorem wakeBranch_iv (hm : aag.mayEditReadyQueues) (n t : ObjRef) (badge : Badg
     by_cases hqe : q = e
     · subst hqe; rw [hee] at hk; cases hk; exact absurd rfl (hp.2.1 _)
     by_cases hqr : ∃ r, rr = some r ∧ q = r
-    · obtain ⟨r, hr1, rfl⟩ := hqr
-      obtain ⟨ro, _, hro⟩ := hrp r hr1 
-      rw [hro] at hk; cases hk; exact absurd rfl (hp.2.2 _)
+    · obtain ⟨r, hr1, hqr'⟩ := hqr
+      obtain ⟨ro, _, hro⟩ := hrp r hr1
+      rw [hqr', hro] at hk; cases hk; exact absurd rfl (hp.2.2 _)
     · have hq' : ∀ r, rr = some r → q ≠ r := fun r hr1 hqr' => hqr ⟨r, hr1, hqr'⟩
       rcases hkk q hq hqe hq' with e1 | ⟨s, m, s', m', a1, b1⟩
       · rw [← e1]; exact hk
@@ -86,9 +87,9 @@ theorem wakeBranch_iv (hm : aag.mayEditReadyQueues) (n t : ObjRef) (badge : Badg
     by_cases hqe : q = e
     · subst hqe; rw [hoe] at hk; cases hk; exact absurd rfl (hp.2.1 _)
     by_cases hqr : ∃ r, rr = some r ∧ q = r
-    · obtain ⟨r, hr1, rfl⟩ := hqr
+    · obtain ⟨r, hr1, hqr'⟩ := hqr
       obtain ⟨ro, hro, _⟩ := hrp r hr1
-      rw [hro] at hk; cases hk; exact absurd rfl (hp.2.2 _)
+      rw [hqr', hro] at hk; cases hk; exact absurd rfl (hp.2.2 _)
     · have hq' : ∀ r, rr = some r → q ≠ r := fun r hr1 hqr' => hqr ⟨r, hr1, hqr'⟩
       rcases hkk q hq hqe hq' with e1 | ⟨s, m, s', m', a1, b1⟩
       · rw [e1]; exact hk
@@ -121,7 +122,7 @@ theorem wakeBranch_iv (hm : aag.mayEditReadyQueues) (n t : ObjRef) (badge : Badg
     · subst htt
       rw [hpy] at ht'
       cases ht'
-      exact ⟨(hs.bs n' x' t' tc hk0 hb' htc).1, fun e' => by rw [show (ThreadState.running) = _ from rfl] at e'; cases e'⟩
+      exact ⟨(hs.bs n' x' t' tc hk0 hb' htc).1, fun e' => by simp [receiveBlocked] at e'⟩
     · exact hs.bs n' x' t' tc' hk0 hb' (back t' _ htt (PlainKo.tcb _) ht')
   · intro t' tc' n' ht' hb'
     by_cases htt : t' = t
