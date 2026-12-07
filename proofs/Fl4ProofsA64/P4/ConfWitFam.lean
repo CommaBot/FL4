@@ -147,10 +147,12 @@ theorem jS_epCapPre {f : WFam} (h : FamOk f) (hq : FamQ f) : EpCapPre (wAag gF E
   thread := ⟨f.t1, by simp [jS_kheap, jK]⟩
 
 theorem jS_n0 (f : WFam) (o : Notification) : jS { f with n0 := o } = updK (jS f) 0 (.notification o) := by
-  unfold updK jS
+  have e : jS { f with n0 := o } = { jS f with kheap := jK { f with n0 := o } } := rfl
+  rw [e]
+  unfold updK
   congr 1
   funext x
-  simp only [jK, Function.update_apply]
+  simp only [jS, jK, Function.update_apply]
   split_ifs <;> simp_all
 
 /-- The two members of a pair, differing in the notification `0` of `hi`, are indistinguishable for `lo`. -/
@@ -158,7 +160,7 @@ theorem jS_pair (f : WFam) {o o' : Notification} (hne : o ≠ o') :
     ReadsEquiv (wAag gF ExL.lo) (jS { f with n0 := o }) (jS { f with n0 := o' }) ∧
       AffectsEquiv (wAag gF ExL.lo) ExL.lo (jS { f with n0 := o }) (jS { f with n0 := o' }) ∧
       jS { f with n0 := o } ≠ jS { f with n0 := o' } := by
-  rw [jS_n0, jS_n0]
+  rw [jS_n0 f o, jS_n0 f o']
   refine ⟨(ReadsEquiv.refl _ (jS f)).write_unobs (NonArch.notification _) (NonArch.notification _) gF_hidden,
     (show AffectsEquiv (wAag gF ExL.lo) ExL.lo (jS f) (jS f) from fun _ => StatesEquivForLabels.refl _ _ _).write_unobs
       (NonArch.notification _) (NonArch.notification _) fun h => gF_hidden h.2, fun h => hne ?_⟩
@@ -194,7 +196,7 @@ theorem stAuth_recv {ep : ObjRef} (hne : ep ≠ 0) (r : Option ObjRef) (pl : Rec
 
 /-! ### Closure of the post-states -/
 
-theorem WitSt.blockStep {σ : State Unit} (S : WitSt σ) {t : ObjRef} {x : Tcb} {ts : ThreadState} (ht : t ≠ 0)
+theorem WitSt.of_blockStep {σ : State Unit} (S : WitSt σ) {t : ObjRef} {x : Tcb} {ts : ThreadState} (ht : t ≠ 0)
     (hx : WitTcb { x with tcbState := ts }) : WitSt (blockStep σ t x ts) := by
   unfold blockStep
   have U := S.upd t (ko := .tcb { x with tcbState := ts }) (Or.inr (Or.inl ⟨_, rfl, ht, hx⟩))
