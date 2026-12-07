@@ -132,10 +132,10 @@ theorem epOp_replyUnlinkSc (sc r : ObjRef) : EpOp (replyUnlinkSc sc r : SMonad Z
   refine EpOp.bind (epOp_getReply _) fun reply => ?_
   refine EpOp.ite ?_ ?_
   · refine EpOp.bind (EpOp.assert _) fun _ => EpOp.bind (epOp_updateSchedContext _ _) fun _ => ?_
-    refine EpOp.bind (Z := Z) (α := Unit) ?_ fun _ => epOp_setReplyObjRef _ _ _
+    dsimp only
     cases scReplies.tail with
-    | nil => exact EpOp.pure _
-    | cons r' _ => exact epOp_setReplyObjRef _ _ _
+    | nil => exact epOp_setReplyObjRef _ _ _
+    | cons r' _ => exact EpOp.bind (epOp_setReplyObjRef _ _ _) fun _ => epOp_setReplyObjRef _ _ _
   · exact EpOp.bind (EpOp.assert _) fun _ => epOp_updateSchedContext _ _
 
 theorem epOp_schedContextDonate (sc t : ObjRef) : EpOp (schedContextDonate sc t : SMonad Z Unit) := by
@@ -150,13 +150,13 @@ theorem epOp_replyRemove (c r : ObjRef) : EpOp (Fl4SpecA64.replyRemove c r : SMo
   unfold Fl4SpecA64.replyRemove
   refine EpOp.bind (epOp_getReply _) fun reply => EpOp.bind (EpOp.assert _) fun _ =>
     EpOp.bind EpOp.of_ro fun rScOpt => ?_
-  refine EpOp.bind (Z := Z) (α := Unit) ?_ fun _ => epOp_replyUnlinkTcb _ _
+  dsimp only
   cases rScOpt with
-  | none => exact EpOp.pure _
+  | none => exact epOp_replyUnlinkTcb _ _
   | some scPtr =>
-    refine EpOp.bind (epOp_liftSc (Z := Z) _ _) fun replies => ?_
-    refine EpOp.bind EpOp.of_ro fun callerSc => EpOp.bind (epOp_replyUnlinkSc _ _) fun _ => ?_
-    exact EpOp.when (epOp_schedContextDonate _ _)
+    exact EpOp.bind (epOp_liftSc (Z := Z) _ _) fun replies => EpOp.bind EpOp.of_ro fun callerSc =>
+      EpOp.bind (epOp_replyUnlinkSc _ _) fun _ => EpOp.bind (EpOp.when (epOp_schedContextDonate _ _)) fun _ =>
+        epOp_replyUnlinkTcb _ _
 
 end
 
