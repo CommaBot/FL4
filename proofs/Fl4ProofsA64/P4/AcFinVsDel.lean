@@ -60,7 +60,7 @@ theorem Integrity.of_poolClear {σ : State Z} {pl : ObjRef} {f : AsidPool} {lo :
         simp [updHeap, hold]
       · simp only [updHeap, Function.update_of_ne hx]
     rw [hv]
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, VcpuRunRel.refl _ _⟩
   fpu x := fun _ => by
     have : tcbOf (updHeap σ pl (.archObj (.asidPool (Function.update f lo none)))) = tcbOf σ := by
       funext p
