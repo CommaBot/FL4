@@ -3190,3 +3190,6 @@ import Fl4Proofs.P4.AcObjOps
 import Fl4Proofs.P4.AcTcbUpd
 import Fl4Proofs.P4.AcActivate
 import Fl4Proofs.P4.AcActivate2
+import Fl4Proofs.P4.AcTcbFpu
+import Fl4Proofs.P4.AcDom
+import Fl4Proofs.P4.AcDomDis
