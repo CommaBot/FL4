@@ -82,7 +82,7 @@ theorem vcpuArm_Q (v : ObjRef) (σ : State Unit) (final : Bool) (h : BlkQ σ) :
 
 theorem KQ.ntfnArm (hS : SchedKeepB) (n : ObjRef) : KQ (Fl4SpecA64.schedContextMaybeUnbindNtfn n >>= fun _ =>
     Fl4SpecA64.unbindMaybeNotification n >>= fun _ => Fl4SpecA64.cancelAllSignals n : SMonad Unit Unit) :=
-  KQ.bind (KB.kq (KB.schedContextMaybeUnbindNtfn n)) fun _ =>
+  KQ.bind (KBb.kq (KBb.schedContextMaybeUnbindNtfn n)) fun _ =>
     KQ.bind (KB.kq (KB.unbindMaybeNotification n)) fun _ => KQ.cancelAllSignals hS n
 
 theorem KQ.fastFinalise (hS : SchedKeepB) (cap : Cap) (final : Bool) :
@@ -162,7 +162,7 @@ theorem fl4FinaliseCap_Q (hS : SchedKeepB) {σ : State Unit} (h : BlkQ σ) {cap 
     refine (?_ : KQ (finaliseCap (.schedContextCap sc n) final : SMonad Unit (Cap × Cap))) σ h x hx
     unfold finaliseCap
     exact KQ.bind (KQ.when (KB.kq (KB.schedContextUnbindAllTcbs hS sc))) fun _ =>
-      KQ.bind (KQ.when (KB.kq (KB.schedContextUnbindNtfn sc))) fun _ =>
+      KQ.bind (KQ.when (KBb.kq (KBb.schedContextUnbindNtfn sc))) fun _ =>
       KQ.bind (KQ.when (KB.kq (KB.schedContextUnbindReply sc))) fun _ =>
       KQ.bind (KQ.when (KB.kq (KB.schedContextUnbindYieldFrom sc))) fun _ =>
       KQ.bind (KQ.when (KB.kq (KB.schedContextSetInactive sc))) fun _ => KB.kq (KB.pure _)
@@ -179,9 +179,9 @@ theorem fl4FinaliseCap_Q (hS : SchedKeepB) {σ : State Unit} (h : BlkQ σ) {cap 
 
 /-- **`BlkQ` is stable** under the cap writes of `recDel` and its preemption points. -/
 theorem finStable_blk {L : Type} (aag : PASA L) : FinStable aag BlkQ where
-  setCap σ c slot x _ h _ _ hx := h.of_BR (KB.setCap c slot σ x hx)
-  empty σ slot cl x _ h _ hx := h.of_BR (KB.emptySlot slot cl σ x hx)
-  swap σ s1 s2 x _ h _ _ hx := h.of_BR (KB.capSwapForDelete s1 s2 σ x hx)
+  setCap σ c slot x _ h _ _ hx := h.of_BR (KBb.setCap c slot σ x hx)
+  empty σ slot cl x _ h _ hx := h.of_BR (KB.emptySlot slot cl σ x hx).toBR
+  swap σ s1 s2 x _ h _ _ hx := h.of_BR (KBb.capSwapForDelete s1 s2 σ x hx)
   preempt σ y h hy := h.of_BR (BR.of_kheap (preemptionPoint_khe σ y hy))
 
 /-- **`FinK'`**: `FinK` and "blocked ⇒ in queue" (the loop invariant for a delete that is followed by a queue reorder). -/

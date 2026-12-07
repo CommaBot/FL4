@@ -31,6 +31,38 @@ theorem BR.of_frameC {σ σ' : State Unit} (f : FrameC σ σ') : BR σ σ' := by
     ep := fun p y h => ⟨y, (same p _ (by simp)).2 h, rfl⟩
     ntfn := fun p y q h e => ⟨y, (same p _ (by simp)).2 h, e⟩ }
 
+theorem BRL.of_frameC {σ σ' : State Unit} (f : FrameC σ σ') : BRL σ σ' := by
+  have same : ∀ q (o : KernelObject), (∀ s n, o ≠ .schedContext s n) →
+      (σ'.kheap q = some o ↔ σ.kheap q = some o) := fun q o ho => by
+    have ns : ¬ IsSc o := fun ⟨s, n, e⟩ => ho s n e
+    exact ⟨fun hk => f.back hk ns, fun hk => f.fwd hk ns⟩
+  refine
+  { toBR := BR.of_frameC f
+    sc := fun p y' k' h => ?_
+    scF := fun p y k h => ?_
+    nt := fun p z' h => ⟨z', (same p _ (by simp)).1 h, rfl⟩
+    ntF := fun p z h => ⟨z, (same p _ (by simp)).2 h, rfl⟩
+    cap := fun c _ ⟨sl, hh, hc⟩ => ?_ }
+  · rcases f.kheap p with e | ⟨sc, n, sc', a, b, ce⟩
+    · exact ⟨y', k', by rw [← e]; exact h, rfl⟩
+    · rw [b] at h
+      cases h
+      exact ⟨_, _, a, ce.2.2.2.1⟩
+  · rcases f.kheap p with e | ⟨sc, n, sc', a, b, ce⟩
+    · exact ⟨y, k, by rw [e]; exact h, rfl⟩
+    · rw [a] at h
+      cases h
+      exact ⟨_, _, b, ce.2.2.2.1⟩
+  · refine ⟨sl, ?_⟩
+    rcases f.kheap sl.1 with e | ⟨sc, n, sc', a, b, -⟩
+    · unfold HolderOkA at hh ⊢
+      unfold capsOfState at hc ⊢
+      rw [e] at hh hc
+      exact ⟨hh, hc⟩
+    · unfold capsOfState at hc
+      rw [b] at hc
+      simp [capOf] at hc
+
 /-- The scheduler calls of IPC cancellation keep `BR`. -/
 structure SchedKeepB : Prop where
   switch : ∀ t, KB (possibleSwitchTo (Z := Unit) t)
@@ -38,9 +70,9 @@ structure SchedKeepB : Prop where
   unblock : ∀ o, KB (ifSporadicCurScAssertRefillUnblockCheck (Z := Unit) o)
 
 theorem schedKeepB : SchedKeepB where
-  switch t := fun σ x hx => BR.of_frameC ((inferInstance : IsFC (possibleSwitchTo (Z := Unit) t)).fc σ x hx)
-  resched := fun σ x hx => BR.of_frameC ((inferInstance : IsFC (rescheduleRequired (Z := Unit))).fc σ x hx)
-  unblock o := fun σ x hx => BR.of_frameC
+  switch t := fun σ x hx => BRL.of_frameC ((inferInstance : IsFC (possibleSwitchTo (Z := Unit) t)).fc σ x hx)
+  resched := fun σ x hx => BRL.of_frameC ((inferInstance : IsFC (rescheduleRequired (Z := Unit))).fc σ x hx)
+  unblock o := fun σ x hx => BRL.of_frameC
     ((inferInstance : IsFC (ifCondRefillUnblockCheck o (some false) (some true) : SMonad Unit Unit)).fc σ x hx)
 
 theorem KB.resched (hS : SchedKeepB) : KB (rescheduleRequired : SMonad Unit Unit) := hS.resched
@@ -75,19 +107,26 @@ theorem KB.replyUnlinkSc (sc r : ObjRef) : KB (Fl4SpecA64.replyUnlinkSc sc r : S
       | exact KB.updateSchedContext _ _
       | refine KB.bind ?_ (fun _ => ?_)
       | split
-theorem KB.doUnbindNtfnSc (n sc : ObjRef) : KB (Fl4SpecA64.doUnbindNtfnSc n sc : SMonad Unit Unit) := by
+theorem KBb.maybeM {α : Type} {f : α → SMonad Unit Unit} (h : ∀ a, KBb (f a)) (o : Option α) :
+    KBb (NonDet.maybeM f o) := by
+  unfold NonDet.maybeM
+  cases o with
+  | none => exact KB.toB (KB.pure _)
+  | some a => exact h a
+
+theorem KBb.doUnbindNtfnSc (n sc : ObjRef) : KBb (Fl4SpecA64.doUnbindNtfnSc n sc : SMonad Unit Unit) := by
   unfold Fl4SpecA64.doUnbindNtfnSc setScObjRef
-  exact KB.bind (KB.setNtfnSc _ _) fun _ => KB.updateSchedContext _ _
+  exact KBb.bind (KBb.setNtfnSc _ _) fun _ => KBb.updateSchedContext _ _
 
-theorem KB.schedContextMaybeUnbindNtfn (n : ObjRef) :
-    KB (Fl4SpecA64.schedContextMaybeUnbindNtfn n : SMonad Unit Unit) := by
+theorem KBb.schedContextMaybeUnbindNtfn (n : ObjRef) :
+    KBb (Fl4SpecA64.schedContextMaybeUnbindNtfn n : SMonad Unit Unit) := by
   unfold Fl4SpecA64.schedContextMaybeUnbindNtfn getNtfnObjRef
-  exact KB.bind (KB.getSkObjRef _ _ _) fun _ => KB.maybeM (fun _ => KB.doUnbindNtfnSc _ _) _
+  exact KBb.bind (KB.toB (KB.getSkObjRef _ _ _)) fun _ => KBb.maybeM (fun _ => KBb.doUnbindNtfnSc _ _) _
 
-theorem KB.schedContextUnbindNtfn (sc : ObjRef) : KB (Fl4SpecA64.schedContextUnbindNtfn sc : SMonad Unit Unit) := by
+theorem KBb.schedContextUnbindNtfn (sc : ObjRef) : KBb (Fl4SpecA64.schedContextUnbindNtfn sc : SMonad Unit Unit) := by
   unfold Fl4SpecA64.schedContextUnbindNtfn getScObjRef
-  exact KB.bind (KB.bind (KB.getSchedContext _) fun _ => KB.pure _) fun _ =>
-    KB.maybeM (fun _ => KB.doUnbindNtfnSc _ _) _
+  exact KBb.bind (KB.toB (KB.bind (KB.getSchedContext _) fun _ => KB.pure _)) fun _ =>
+    KBb.maybeM (fun _ => KBb.doUnbindNtfnSc _ _) _
 
 theorem KB.schedContextUnbindReply (sc : ObjRef) :
     KB (Fl4SpecA64.schedContextUnbindReply sc : SMonad Unit Unit) := by
@@ -133,9 +172,9 @@ theorem KB.setMrs (t : ObjRef) (buf : Option ObjRef) (msgs : List Message) :
   obtain ⟨⟨u4, s4⟩, h4, g4⟩ := bind_mem g3
   obtain ⟨-, -, e4⟩ := setObject_memC h4
   cases e4
-  have W := br_tcb (x' := { tc with tcbArch := archTcbSetRegisters (fun reg =>
+  have W := brl_tcb (x' := { tc with tcbArch := archTcbSetRegisters (fun reg =>
       if reg ∈ msg_registers.take msgs.length then the msgs[theIndex msg_registers reg]?
-      else archTcbGetRegisters tc.tcbArch reg) tc.tcbArch }) hkt rfl
+      else archTcbGetRegisters tc.tcbArch reg) tc.tcbArch }) hkt rfl rfl
   have rest : KB (Pure.pure (msgs.drop msg_registers.length) >>= fun remaining =>
       match buf with
       | none => (Pure.pure (natToLen (min msg_registers.length msgs.length)) : SMonad Unit LengthType)
@@ -260,16 +299,19 @@ theorem KF.bindX {t : ObjRef} {α β : Type} {m : SMonad Unit α} {f : α → SM
 theorem KF.bindB {t : ObjRef} {α β : Type} {m : SMonad Unit α} {f : α → SMonad Unit β} (h1 : KF t m)
     (h2 : ∀ a, KB (f a)) : KF t (m >>= f) := fun σ h x hx => by
   obtain ⟨y, hy, hx'⟩ := bind_mem hx
-  exact (h1 σ h y hy).of_BR (h2 y.1 y.2 x hx')
+  exact (h1 σ h y hy).of_BR (h2 y.1 y.2 x hx').toBR
 
 theorem KB.kx {t : ObjRef} {α : Type} {m : SMonad Unit α} (h : KB m) : KX t m :=
-  fun σ hb x hx => hb.of_BR (h σ x hx)
+  fun σ hb x hx => hb.of_BR (h σ x hx).toBR
 
 theorem KF.kx {t : ObjRef} {α : Type} {m : SMonad Unit α} (h : KF t m) : KX t m :=
   fun σ hb x hx => (h σ hb x hx).toX t
 
-theorem KB.kq {α : Type} {m : SMonad Unit α} (h : KB m) : KQ m :=
+theorem KBb.kq {α : Type} {m : SMonad Unit α} (h : KBb m) : KQ m :=
   fun σ hb x hx => hb.of_BR (h σ x hx)
+
+theorem KB.kq {α : Type} {m : SMonad Unit α} (h : KB m) : KQ m :=
+  fun σ hb x hx => hb.of_BR (h σ x hx).toBR
 
 theorem KF.kq {t : ObjRef} {α : Type} {m : SMonad Unit α} (h : KF t m) : KQ m :=
   fun σ hb x hx => h σ (hb.toX t) x hx
