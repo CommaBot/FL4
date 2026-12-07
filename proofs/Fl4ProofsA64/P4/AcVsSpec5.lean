@@ -33,7 +33,7 @@ theorem decodeSmc_vs {label : Data} {args : List Data} {cap : ArchCap} {σ : Sta
   unfold decodeSmcInvocation at h
   obtain ⟨-, h1⟩ := unlessE_ok h
   obtain ⟨-, h2⟩ := unlessE_ok h1
-  obtain ⟨-, -, -, h3⟩ := bindE_ok h2
+  obtain ⟨a0, s0, -, h3⟩ := bindE_ok h2
   obtain ⟨b, sb, -, h4⟩ := bindE_ok h3
   obtain ⟨b2, sb2, -, h5⟩ := bindE_ok h4
   obtain ⟨-, h6⟩ := whenE_ok h5
