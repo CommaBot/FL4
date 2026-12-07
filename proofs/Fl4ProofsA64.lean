@@ -2519,6 +2519,7 @@ import Fl4ProofsA64.P3.A64WitRichSysA
 import Fl4ProofsA64.P3.A64WitVsPremA
 import Fl4ProofsA64.P3.A64WitRichPostA
 import Fl4ProofsA64.P3.A64WitRichE10A
+import Fl4ProofsA64.P3.A64WitRichE10bA
 import Fl4ProofsA64.P3.A64WitRichVsRdA
 import Fl4ProofsA64.P3.A64WitRichVsMapA
 import Fl4ProofsA64.P3.A64WitRichVsA
@@ -2697,6 +2698,15 @@ import Fl4ProofsA64.P4.AcTcbThread
 import Fl4ProofsA64.P4.AcTcbPrio
 import Fl4ProofsA64.P4.AcTcbPrioK
 import Fl4ProofsA64.P4.AcWitIpcA
+import Fl4ProofsA64.P3.ExtPresCoreA
+import Fl4ProofsA64.P3.ExtPresInstA
+import Fl4ProofsA64.P3.ExtPresDelA
+import Fl4ProofsA64.P3.ExtPresEA
+import Fl4ProofsA64.P3.ExtPresFinA
+import Fl4ProofsA64.P3.ExtPresRecA
+import Fl4ProofsA64.P3.ExtPresTopA
+import Fl4ProofsA64.P3.ExtPresWitA
+import Fl4ProofsA64.P4.AcVfhBridgeA
 import Fl4ProofsA64.P4.AcTcbInstQ
 import Fl4ProofsA64.P4.AcLookupS3b
 import Fl4ProofsA64.P4.AcDecodeS2c

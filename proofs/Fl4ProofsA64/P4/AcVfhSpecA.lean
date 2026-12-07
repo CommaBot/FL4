@@ -8,13 +8,13 @@ with `AllowSend ∧ (AllowGrant ∨ AllowGrantReply)`, or null). For the integri
 current thread's fault, β2 of the timeout fault of a replied-to thread with a receiver waiting at the handler endpoint) the
 sender needs `syncSend` over the handler endpoint, which the handler cap confers exactly when it has `AllowSend`.
 
-* `VfhSpecA σ`: every TCB's fault and timeout handler is `validFaultHandler`. **[W]**: not yet derived from the entry
-  record. The A64 P3 record has no such field (the A64 P1 files carry only the typed-kind fact `vfh_tk`; x86 has `VfhAll` /
-  `JEntryAt.vfh`). The tag goes away when the P3 line `VfhA` lands and `JStage3EntryA ⇒ VfhSpecA` is bridged.
+* `VfhSpecA σ`: every TCB's fault and timeout handler is `validFaultHandler`. **Derived** (the former [W] tag is gone):
+  Wave 4's `VfhA` is a field of the A64 P3 record (`JStage3A.vfh`) and `vfhSpec_of_entry` (`P4/AcVfhBridgeA`) bridges
+  `JStage3EntryA ⇒ VfhSpecA` with no premise.
 * `VfhSpecA.timeout_sendEdge` / `.fault_sendEdge`: under `PasRefined`, a TCB whose handler cap is an endpoint cap has the
   edge `(objAbs t, syncSend, objAbs ep)` in the policy (`StateObjsToPolicy.caps` on the TCB's own slot).
 
-No other premises. New module.
+No premises (`vfhSpec_of_entry`). New module.
 -/
 import Fl4ProofsA64.P4.AcDefs
 
@@ -27,7 +27,7 @@ noncomputable section
 
 variable {L Z : Type}
 
-/-- **[W]** Every TCB's fault and timeout handler is valid (null, or an endpoint cap with send and grant / grant-reply
+/-- Every TCB's fault and timeout handler is valid (null, or an endpoint cap with send and grant / grant-reply
 rights): l4v `valid_tcb`'s `valid_fault_handler`. -/
 def VfhSpecA (σ : State Z) : Prop :=
   ∀ t x, σ.kheap t = some (.tcb x) → validFaultHandler x.tcbFaultHandler ∧ validFaultHandler x.tcbTimeoutHandler

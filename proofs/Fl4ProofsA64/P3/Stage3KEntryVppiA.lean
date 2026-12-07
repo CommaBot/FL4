@@ -545,12 +545,12 @@ theorem vppi_recFinA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hAK : Fl4Pro
     (hscope : VppiScopeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ irq)
     (arch : ArchSwFA st ar) (P : FinPlatA ar AR')
     (hFin : ∀ s' a' τ, kGuestBodyA st ar s a (.vppi irq) = ok (s', a') →
-      ((), τ) ∈ (fl4VppiEntryBody (Z := Unit) irq.bv σ).1 → SwA τ →
+      ((), τ) ∈ (fl4VppiEntryBody (Z := Unit) irq.bv σ).1 → Sched.BodyOKA τ m →
       FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ) :
     syscall.handle_vppi_event_entry st ar s a irq ⦃ r =>
       StepPostA (KExitA st ar AR' hPl.ipa m) (fl4VppiEntryBody irq.bv >>= fun _ => fl4Finish kLimitA view) σ r ⦄ :=
   vppi_recFA hPl Env hAK irq hirq kLimitA view I hChargeG hscope fun s' a' τ hr mem R B =>
-    FaultRelA.finishA Env.hA hPl arch Env.hCs P R B (hFin s' a' τ hr mem B.sw)
+    FaultRelA.finishA Env.hA hPl arch Env.hCs P R B (hFin s' a' τ hr mem B)
 
 /-- **The `vppi` guest entry at the unified top**: FL4's exported `handle_vppi_event_entry` refines the spec entry
 `fl4VppiEntryBody irq` followed by `finish`, under the [P] `irq.val < 2^irqLen` and the `VppiScopeA`. No `hNat`. -/
@@ -561,7 +561,7 @@ theorem kernelEntry_vppiA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hAK : F
     (hscope : VppiScopeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ irq)
     (arch : ArchSwFA st ar) (P : FinPlatA ar AR')
     (hFin : ∀ s' a' τ, kGuestBodyA st ar s a (.vppi irq) = ok (s', a') →
-      ((), τ) ∈ (fl4VppiEntryBody (Z := Unit) irq.bv σ).1 → SwA τ →
+      ((), τ) ∈ (fl4VppiEntryBody (Z := Unit) irq.bv σ).1 → Sched.BodyOKA τ m →
       FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ) :
     kCodeA st ar s a (.guest (.vppi irq) (fl4VppiEntryBody irq.bv)) ⦃ out =>
       StepPostA (KExitA st ar AR' hPl.ipa m)
@@ -585,7 +585,7 @@ structure VppiBoundEntryHyps (st : machine.Store S) [L : LawfulStore st] (ar : m
   arch : ArchSwFA st ar
   P : FinPlatA ar AR'
   hFin : ∀ s' a' τ, kGuestBodyA st ar s a (.vppi irq) = ok (s', a') →
-    ((), τ) ∈ (fl4VppiEntryBody (Z := Unit) irq.bv σ).1 → SwA τ →
+    ((), τ) ∈ (fl4VppiEntryBody (Z := Unit) irq.bv σ).1 → Sched.BodyOKA τ m →
     FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ
 
 /-- The premises give `kernelEntry_vppiA`'s conclusion. -/
