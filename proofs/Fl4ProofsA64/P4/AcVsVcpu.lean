@@ -84,10 +84,9 @@ theorem decodeVcpuInjectIrq_shape {args : List Word} {cap : ArchCap} {σ : State
     obtain ⟨a6, s6, -, h6⟩ := bindE_ok h5
     obtain ⟨a7, s7, -, h7⟩ := bindE_ok h6
     obtain ⟨a8, s8, -, h8⟩ := bindE_ok h7
-    obtain ⟨a9, s9, -, h9⟩ := bindE_ok h8
-    obtain ⟨-, h10⟩ := whenE_ok h9
-    obtain ⟨a11, s11, -, h11⟩ := bindE_ok h10
-    rw [(returnOk_ok h11).1]; trivial
+    obtain ⟨-, h9⟩ := whenE_ok h8
+    obtain ⟨a10, s10, -, h10⟩ := bindE_ok h9
+    rw [(returnOk_ok h10).1]; trivial
 
 theorem decodeVcpuAckVppi_shape {args : List Word} {cap : ArchCap} {σ : State Unit} {inv : ArchInvocation}
     {s' : State Unit} (h : (Except.ok inv, s') ∈ ((decodeVcpuAckVppi args cap : SEMonad Unit ArchInvocation) σ).1) :
