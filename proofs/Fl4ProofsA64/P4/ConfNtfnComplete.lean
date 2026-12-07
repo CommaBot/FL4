@@ -50,8 +50,8 @@ theorem completeSignal_out {σ : State Unit} {n p : ObjRef} {x : Tcb} {nt : Noti
     unfold maybeDonateSc
     rw [nd_bind_one sc2]
     simp only [NonDet.when, if_true]
-    rw [nd_bind_one (getNtfnObjRef_eqC hn2 _)]
-    have : (ntfnObjUpdate (fun _ => .idleNtfn) nt).ntfnSc = none := hns
+    refine (nd_bind_one (getNtfnObjRef_eqC hn2 Notification.ntfnSc) _).trans ?_
+    have : Notification.ntfnSc (ntfnObjUpdate (fun _ => .idleNtfn) nt) = none := hns
     rw [this]
     rfl
   simp only [csStep] at md sc2
