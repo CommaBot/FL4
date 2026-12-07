@@ -190,8 +190,7 @@ theorem fl4MaybeHandleInterrupt_sig (hm : aag.mayEditReadyQueues) (hsend : aag.m
       σ ⟨hs.1.1, hs.1.2 irq hmax, hs.2 irq rfl hmax⟩ x hx
 
 /-- The body of the interrupt entry. -/
-theorem interrupt_body_sig (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
-    (hsend : aag.maySendIrqs) :
+theorem interrupt_body_sig (hm : aag.mayEditReadyQueues) (hsend : aag.maySendIrqs) :
     IV aag (fun σ => (SigInv aag S σ ∧ NodesIn S σ) ∧ ∀ x ∈ (fl4UpdateTimestamp σ).1, BudgetSuff x.2 ∧ NoVirtNext x.2)
       (fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) : SMonad Unit Unit) (fun _ s => SigInv aag S s) := by
   unfold fl4AcceptedIrqBody
