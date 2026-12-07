@@ -43,6 +43,7 @@ theorem PasRefined.of_tcbUpdate {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp
   refine
   { wf := hp.wf
     replyCapLabel := fun sl r rr hs => hp.replyCapLabel sl r rr (by simpa [cs] using hs)
+    replyGrantLabel := fun sl r rr hs hg => hp.replyGrantLabel sl r rr (by simpa [cs] using hs) hg
     recvReplyLabel := fun q x ep r pl hq hst => by
       by_cases hx : q = p
       · subst hx

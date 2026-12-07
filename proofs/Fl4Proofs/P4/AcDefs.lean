@@ -240,6 +240,9 @@ structure PasRefined (aag : PASX L) (ioAbs : IoPort → L) (σ : State Z) : Prop
   /-- **FL4 MCS** (S0 delta 2, G2): a thread receiving with a Reply object reserved has its label. -/
   recvReplyLabel : ∀ t x ep r pl, σ.kheap t = some (.tcb x) → x.tcbState = .blockedOnReceive ep (some r) pl →
     aag.objAbs t = aag.objAbs r
+  /-- **FL4 MCS** (S0 delta 3, G15): a Grant reply cap is held only at a label of `replyGrantLabels`. -/
+  replyGrantLabel : ∀ sl r rr, capsOfState σ sl = some (.replyCap r rr) → Rights.allowGrant ∈ rr →
+    aag.objAbs sl.1 ∈ aag.replyGrantLabels
   /-- **FL4 x86 design clause**: the I/O port edges are in the policy. -/
   io : ∀ l a l', StateIoToPolicy aag ioAbs σ l a l' → (l, a, l') ∈ aag.policy
 

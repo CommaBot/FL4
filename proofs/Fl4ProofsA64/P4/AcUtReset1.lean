@@ -127,6 +127,7 @@ theorem setUtCap_piv {p : ObjRef} {cref : CnodeIndex} {dev : Bool} {base : ObjRe
     CapPolicyOk.of_new hs' hs (fun o ho => by simp [objRefsAc, objRefs] at ho)
       (fun o ho => by simp only [untypedRange, ptrRange, Set.mem_setOf_eq] at ho; exact hreg o ho.1 ho.2)
       (fun r r' rep t hc => by cases hc) (fun a hc => by cases hc) (by simp [capIrqsControlled])
+      (fun r r' hc => by cases hc)
   obtain ⟨I, P, -⟩ := setCap_step hs' hs hpol hx
   exact ⟨I, P⟩
 

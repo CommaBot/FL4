@@ -58,6 +58,9 @@ structure PAS (L O I A D : Type) where
   (`invokeDomain`, `setDomain`); `PolicyWf` then requires it to be in every domain. -/
   mayChangeDomains : Prop
   domainAbs : D → Set L
+  /-- **FL4 MCS** (S0 delta 3, G15): the labels that may hold a reply cap with the Grant right (kept outside `policy`; a
+  grant-bearing reply cap is a link to its target, `PolicyWf`'s closure). -/
+  replyGrantLabels : Set L
 
 namespace PAS
 
@@ -100,7 +103,10 @@ def PolicyWf (aag : PAS L O I A D) : Prop :=
   -- FL4 MCS (S0 delta 2, G1): a reply returns it to the caller
   (∀ t c sc, (t, .reply, c) ∈ aag.policy → (sc, .schedBind, t) ∈ aag.policy → (sc, .schedBind, c) ∈ aag.policy) ∧
   -- FL4 MCS (S0 delta 2, Architect): whoever may bind a notification to a context is the context's peer
-  (∀ s n, (s, .ntfnBind, n) ∈ aag.policy → (n, .schedBind, s) ∈ aag.policy)
+  (∀ s n, (s, .ntfnBind, n) ∈ aag.policy → (n, .schedBind, s) ∈ aag.policy) ∧
+  -- FL4 MCS (S0 delta 3, G15): a caller of an endpoint whose receiver may hold a Grant reply cap is linked both ways
+  (∀ s t ep, (s, .call, ep) ∈ aag.policy → (t, .receive, ep) ∈ aag.policy → t ∈ aag.replyGrantLabels →
+      (s, .control, t) ∈ aag.policy ∧ ∀ a, (t, a, s) ∈ aag.policy)
 
 end PAS
 
