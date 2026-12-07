@@ -21,9 +21,12 @@ theorem vcpuAt_upd {σ σ' : State Z} {p : ObjRef} {old new : KernelObject} (hol
   unfold vcpuAt
   by_cases hx : v = p
   · subst hx
-    rw [hk, Function.update_self, hold]
-    cases old <;> cases new <;> first | rfl | exact absurd rfl (ho _) | exact absurd rfl (hn _) |
-      (rename_i a b; cases a <;> cases b <;> first | rfl | exact absurd rfl (ho _) | exact absurd rfl (hn _))
+    have e1 : ∀ ko : KernelObject, (∀ v, ko ≠ .archObj (.vcpu v)) →
+        (match (some ko : Option KernelObject) with | some (.archObj (.vcpu v)) => some v | _ => none) =
+          (none : Option VcpuState) := by
+      intro ko h
+      cases ko <;> first | rfl | (rename_i a; cases a <;> first | rfl | exact absurd rfl (h _))
+    rw [hk, Function.update_self, hold, e1 new hn, e1 old ho]
   · rw [hk, Function.update_of_ne hx]
 
 theorem PasRefined.of_tcbUpdate {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp : PasRefined aag σ)
