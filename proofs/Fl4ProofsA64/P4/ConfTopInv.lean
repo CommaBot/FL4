@@ -32,9 +32,11 @@ theorem EpCapPre.canRead_ep {aag : PASA L} {p e : ObjRef} {R : CapRights} {σ : 
   · exact .ep (edge _ (Or.inr (Or.inr (Or.inl ⟨rfl, hw, rfl⟩)))) (Or.inl rfl)
   · exact .ep (edge _ (Or.inr (Or.inl ⟨rfl, hr⟩))) (Or.inr rfl)
 
-theorem canRead_subject {aag : PASA L} {p : ObjRef} (hown : aag.objAbs p = aag.subject) : aag.canRead p := by
-  show SubjectReads aag.policy aag.subject (aag.objAbs p)
-  rw [hown]; exact .lrefl
+/-- The bound-notification edge comes from `PasRefined`: a TCB bound to `n` has a `receive` edge to it (`sbta_bounds`). -/
+theorem boundEdge_of_refined {aag : PASA L} {σ : State Unit} (hp : PasRefined aag σ) {p e n : ObjRef}
+    (h : BoundActive p e n σ) : BoundEdge aag p n := by
+  obtain ⟨x, hx, hb, -⟩ := h.thread
+  exact hp.objs _ _ _ (.bound p n .receive ⟨x, by simp [Fl4ProofsA64.P4.tcbOf, hx], hb⟩ (Or.inl rfl))
 
 /-- **`sendIpc`, stitched, from invariants, with the no-grant arms.** -/
 theorem sendIpc_inv_reads_respects (aag : PASA L) (l : L) (block call : Bool) (badge : Badge) (cg cgr : Bool) (p e : ObjRef)
@@ -90,14 +92,14 @@ theorem receiveIpc_top_nonvacuous :
     (∀ o, (o = nIdle ∨ o = nAct) → EpCapPre (wAag gI ExL.lo) 1 2 rwI (iW o) ∧ RecvPre (wAag gI ExL.lo) 1 2 true (iW o)) ∧
     ReadsEquiv (wAag gI ExL.lo) (iW nIdle) (iW nAct) ∧ AffectsEquiv (wAag gI ExL.lo) ExL.lo (iW nIdle) (iW nAct) ∧
       iW nIdle ≠ iW nAct :=
-  ⟨fun o ho => ⟨iW_pre ho, Or.inr (Or.inl ⟨rfl, iW_wait o ho, (iW_recv o).1, (iW_recv o).2.1⟩)⟩, iW_pair.1, iW_affects, iW_pair.2⟩
+  ⟨fun o ho => ⟨iW_pre ho, Or.inl (Or.inr (Or.inl ⟨rfl, iW_wait o ho, (iW_recv o).1, (iW_recv o).2.1⟩))⟩, iW_pair.1, iW_affects, iW_pair.2⟩
 
 /-- The same for a blocking receive with a free Reply object. -/
 theorem receiveIpc_reply_top_nonvacuous :
     (∀ o, (o = nIdle ∨ o = nAct) → EpCapPre (wAag gI ExL.lo) 1 2 rwI (iW o) ∧ RecvReplyPre (wAag gI ExL.lo) 1 2 3 (iW o)) ∧
     ReadsEquiv (wAag gI ExL.lo) (iW nIdle) (iW nAct) ∧ AffectsEquiv (wAag gI ExL.lo) ExL.lo (iW nIdle) (iW nAct) ∧
       iW nIdle ≠ iW nAct :=
-  ⟨fun o ho => ⟨iW_pre ho, Or.inr ⟨⟨iW_wait o ho, (iW_recv o).2.2.1⟩, (iW_recv o).1, (iW_recv o).2.1, (iW_recv o).2.2.2⟩⟩,
+  ⟨fun o ho => ⟨iW_pre ho, Or.inl (Or.inr ⟨⟨iW_wait o ho, (iW_recv o).2.2.1⟩, (iW_recv o).1, (iW_recv o).2.1, (iW_recv o).2.2.2⟩)⟩,
     iW_pair.1, iW_affects, iW_pair.2⟩
 
 end

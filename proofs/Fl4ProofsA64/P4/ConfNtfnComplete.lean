@@ -184,6 +184,10 @@ theorem BoundEdge.canRead {aag : PASA L} {p n : ObjRef} (h : BoundEdge aag p n) 
   rw [hown] at h
   exact .ep h (Or.inr rfl)
 
+theorem canRead_subject {aag : PASA L} {p : ObjRef} (hown : aag.objAbs p = aag.subject) : aag.canRead p := by
+  show SubjectReads aag.policy aag.subject (aag.objAbs p)
+  rw [hown]; exact .lrefl
+
 /-- The thread is a TCB without a bound notification: it excludes `BoundActive` for the same TCB. -/
 def UnboundTcb (p : ObjRef) (σ : State Unit) : Prop := (∃ x, σ.kheap p = some (.tcb x)) ∧ Unbound p σ
 

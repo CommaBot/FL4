@@ -65,8 +65,8 @@ theorem receiveIpc_top_partner_nonvacuous :
     (∀ p, ReadsEquiv (wAag gW ExL.lo) (qW p nIdle) (qW p nAct) ∧ AffectsEquiv (wAag gW ExL.lo) ExL.lo (qW p nIdle) (qW p nAct) ∧
       qW p nIdle ≠ qW p nAct) ∧
     (wAag gW ExL.lo).canRead (2 : ObjRef) := by
-  refine ⟨fun o => Or.inl ⟨(5, plP), qW_head plP rfl o, ep52⟩, fun o => Or.inl ⟨(5, clP), qW_head clP rfl o, ep52⟩,
-    fun o => Or.inl ⟨(5, clP), qW_call o, rfl, ep52⟩, fun o => Or.inl ⟨(5, cnP), qW_callN o, rfl, ep52⟩,
+  refine ⟨fun o => Or.inl (Or.inl ⟨(5, plP), qW_head plP rfl o, ep52⟩), fun o => Or.inl (Or.inl ⟨(5, clP), qW_head clP rfl o, ep52⟩),
+    fun o => Or.inl (Or.inl ⟨(5, clP), qW_call o, rfl, ep52⟩), fun o => Or.inl (Or.inl ⟨(5, cnP), qW_callN o, rfl, ep52⟩),
     fun p => ⟨(qW_pair p).1, (qW_pair p).2.1, (qW_pair p).2.2⟩, canRead_lo (by decide)⟩
 
 end
