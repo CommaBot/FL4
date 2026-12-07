@@ -1444,7 +1444,8 @@ theorem reply_exercise :
   · rw [kh_tR]
     exact Relation.ReflTransGen.single (IntegrityAtomic.tcbReply (tcbR .reply)
       (tcbR .reply).tcbArch.tcbContext.userRegs .running (some scS) (Or.inl rfl)
-      ⟨Or.inl trivial, ⟨true, rfl, by show (true, Auth.reply, labelOf tR) ∈ pol; simp [labelOf_tR, pol]⟩⟩)
+      ⟨Or.inl trivial, ⟨true, rfl, by show (true, Auth.reply, labelOf tR) ∈ pol; simp [labelOf_tR, pol]⟩⟩
+      (Or.inr (Or.inr ⟨scS, rfl, by show (labelOf scS, Auth.schedBind, labelOf tR) ∈ pol; simp [labelOf_scS, labelOf_tR, pol]⟩)))
   · rw [kh_scS]; exact Relation.ReflTransGen.single (IntegrityAtomic.lrefl _ _ own_scS)
   · rw [kh_rs]
     exact Relation.ReflTransGen.single (IntegrityAtomic.replyDrop (rsObj .reply) tR rfl

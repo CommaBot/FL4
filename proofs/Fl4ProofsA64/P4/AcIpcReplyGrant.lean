@@ -140,7 +140,7 @@ theorem fl4DoReplyTransfer_grant_t (hm : aag.mayEditReadyQueues) (hp : PasRefine
     have es3 : s3 = σ := (Prod.mk.inj (assert_memS a1).2).2
     rw [es3] at a2
     obtain ⟨⟨u2, s4⟩, a3, a4⟩ := bind_mem a2
-    obtain ⟨k4, osc, h4c⟩ := k0.replyRemove hm H.rOwn H.reply H.rcv H.remove a3
+    obtain ⟨k4, osc, -, h4c⟩ := k0.replyRemove hm H.rOwn H.reply H.rcv H.remove a3
     obtain ⟨⟨scOpt, s5⟩, a5, a6⟩ := bind_mem a4
     have e5 : s5 = s4 := (inferInstance : IsRO (getTcbObjRef (Z := Z) Tcb.tcbSchedContext c)).ro s4 _ a5
     rw [e5] at a6

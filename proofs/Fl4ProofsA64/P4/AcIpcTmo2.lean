@@ -302,6 +302,7 @@ state and IPC-buffer authority at the entry state). The result is `Integrity` an
 theorem fl4HandleTimeout_waiting (hm : aag.mayEditReadyQueues) {σ0 σ : State Z} {c : ObjRef} {B : Set ObjRef}
     (k : SendK aag σ0 c B σ) {tc t : Tcb} (htc0 : σ0.kheap c = some (.tcb tc)) (ht : σ.kheap c = some (.tcb t))
     {regs : UserRegs} {stX : ThreadState} {osc : Option ObjRef}
+    (hsb : ScBack aag (aag.objAbs c) tc.tcbSchedContext osc)
     (hrel : t = { tc with tcbArch := setRegs tc.tcbArch regs, tcbState := stX, tcbFault := none, tcbSchedContext := osc })
     (hawait : awaitingReply tc.tcbState)
     (hB : B = {a | a ∈ authIpcBuffers σ0 c ∧ (aag.objAbs c, .write, aag.objAbs a) ∈ aag.policy})
@@ -388,7 +389,7 @@ theorem fl4HandleTimeout_waiting (hm : aag.mayEditReadyQueues) {σ0 σ : State Z
   have hint : Integrity aag σ0 s7 := by
     refine kF.hold.close2 hm hcd htc0 hdb hcF hdF (fun _ => rfl) (fun _ => rfl) ?_ hchq ?_ ?_
     · refine Relation.ReflTransGen.single (IntegrityAtomic.tcbTimeoutReply tc ex ref regs osc st' hawait hrep
-        (Or.inl hsendE) ?_)
+        (Or.inl hsendE) ?_ hsb)
       rcases hst' with e | ⟨r', _, e⟩
       · exact Or.inr e
       · exact Or.inl (by rw [e]; exact trivial)

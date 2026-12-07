@@ -116,7 +116,7 @@ changes only if a subject may reply to its label or its label has `schedBind` ov
 def LinkStep (aag : PASA L) (subjects : Set L) (l : L) (ko ko' : Option KernelObject) : Prop :=
   (∀ sc n, ko = some (.schedContext sc n) → ∃ sc' n', ko' = some (.schedContext sc' n') ∧
     (sc'.scReplies ≠ sc.scReplies → (∃ s ∈ subjects, (s, .reply, l) ∈ aag.policy) ∨
-      ∃ y, y ≠ l ∧ (l, .schedBind, y) ∈ aag.policy)) ∧
+      ∃ y, (l, .schedBind, y) ∈ aag.policy ∧ (y ∈ subjects ∨ aag.hasAuthToLabel subjects .reply y))) ∧
   (∀ r, ko = some (.reply r) → ∃ r', ko' = some (.reply r') ∧
     (r'.replySc ≠ r.replySc → r'.replySc = none ∨ ∃ sc, r'.replySc = some sc ∧
       ∃ s ∈ subjects, (aag.objAbs sc, .schedBind, s) ∈ aag.policy))
@@ -170,7 +170,7 @@ theorem atomic_linkStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l :
     refine ⟨fun sc0 n0 h => ?_, fun r0 h => by simp at h⟩
     simp only [Option.some.injEq, KernelObject.schedContext.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
-    exact ⟨_, _, rfl, fun _ => Or.inr ⟨s, fun e => hl (e ▸ hs), hp⟩⟩
+    exact ⟨_, _, rfl, fun _ => Or.inr ⟨s, hp, Or.inl hs⟩⟩
   | scUnbindNtfn sc n nt s _ _ _ => exact scSame rfl
   | scYieldClear sc n _ _ => exact scSame rfl
   | replyCancelRecv r _ _ _ _ _ _ _ => exact repSame rfl
@@ -189,9 +189,7 @@ theorem atomic_linkStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l :
     simp only [Option.some.injEq, KernelObject.schedContext.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
     refine ⟨_, _, rfl, fun _ => ?_⟩
-    by_cases htl : tl = l
-    · subst htl; exact Or.inl hr
-    · exact Or.inr ⟨tl, htl, hs⟩
+    exact Or.inr ⟨tl, hs, Or.inr hr⟩
   | replyLink r t sc' ep s hs h1 h2 h3 h4 =>
     refine ⟨fun sc n h => by simp at h, fun r0 h => ?_⟩
     simp only [Option.some.injEq, KernelObject.reply.injEq] at h
@@ -226,21 +224,21 @@ theorem linkStep_closure {aag : PASA L} {activate : Prop} {subjects : Set L} {l 
   | tail _ step ih => exact ih.trans (atomic_linkStep step hl)
 
 /-- **Negative example 3 (general)**: the reply stack of a scheduling context whose label is not a subject cannot be
-changed by an unauthorised `scPushReply` / `scReturn`: no subject may reply to its label and it has no `schedBind`
-edge to another label. -/
+changed by an unauthorised `scPushReply` / `scReturn`: no subject may reply to its label, and every label it has
+`schedBind` over (a context bound across labels included) is neither a subject nor one a subject may reply to. -/
 theorem not_integrity_scReplies {aag : PASA L} {subjects : Set L} {activate : Prop} {σ σ' : State Z}
     {p : ObjRef} {sc sc' : SchedContext} {n n' : Nat}
     (hl : aag.objAbs p ∉ subjects) (h0 : σ.kheap p = some (.schedContext sc n))
     (h1 : σ'.kheap p = some (.schedContext sc' n')) (hb : sc'.scReplies ≠ sc.scReplies)
     (hr : ¬ ∃ s ∈ subjects, (s, .reply, aag.objAbs p) ∈ aag.policy)
-    (hs : ¬ ∃ y, y ≠ aag.objAbs p ∧ (aag.objAbs p, .schedBind, y) ∈ aag.policy) :
+    (hs : ∀ y, (aag.objAbs p, .schedBind, y) ∈ aag.policy → y ∉ subjects ∧ ¬ aag.hasAuthToLabel subjects .reply y) :
     ¬ IntegritySubjects aag subjects activate σ σ' := by
   intro h
   obtain ⟨sc2, n2, h2, e⟩ := (linkStep_closure (h.obj p) hl).1 sc n h0
   rw [h1] at h2
   simp only [Option.some.injEq, KernelObject.schedContext.injEq] at h2
   obtain ⟨rfl, rfl⟩ := h2
-  exact (e hb).elim hr hs
+  exact (e hb).elim hr fun ⟨y, hy, h⟩ => h.elim (hs y hy).1 (hs y hy).2
 
 /-- **Negative example 4 (general)**: a Reply object whose label is not a subject cannot be linked to a context the
 subjects do not own. -/
@@ -369,7 +367,13 @@ theorem σ4_not_integrity : ¬ Integrity aag0 σ1 σ4 := by
   refine not_integrity_scReplies (p := 2) (sc := sc2) (sc' := sc2p) (n := 7) (n' := 7) aag0_not_subject_2 (by simp [σ1])
     (by simp [σ4, Function.update]) (by simp [sc2p, sc2, defaultSchedContext]) ?_ ?_
   · rintro ⟨s, hs, h⟩; simp [aag0] at hs h; omega
-  · rintro ⟨y, hy, h⟩; simp [aag0] at hy h; omega
+  · intro y h
+    simp [aag0] at h
+    subst h
+    refine ⟨by simp [aag0], ?_⟩
+    rintro ⟨s, hs, h⟩
+    simp [aag0] at hs h
+    omega
 
 /-! ### Every constructor is inert on an unconnected bystander (the negative example of each) -/
 
