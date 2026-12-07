@@ -12,7 +12,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type}  {aag : PASX L}
+variable {L Z : Type} [HasIoAbs L]  {aag : PASX L}
 
 theorem pure_mem {α : Type} {σ : State Z} {a : α} {y : α × State Z} (h : y ∈ ((Pure.pure a : SMonad Z α) σ).1) :
     y = (a, σ) := h

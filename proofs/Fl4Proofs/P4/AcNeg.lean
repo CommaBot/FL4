@@ -17,7 +17,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type}
+variable {L Z : Type} [HasIoAbs L]
 
 /-- A step property for scheduling contexts: forward existence and the budget. -/
 def ScStep (ko ko' : Option KernelObject) : Prop :=
@@ -259,7 +259,7 @@ theorem not_integrity_replySc {aag : PASX L} {subjects : Set L} {activate : Prop
 /-! ### A concrete instance -/
 
 /-- The I/O port map of the concrete instance: every port belongs to label 0. -/
-def ioAbs0 : IoPort → Nat := fun _ => 0
+instance : HasIoAbs Nat := ⟨fun _ => 0⟩
 
 /-- Labels `Nat`: object 1 (the TCB) and 2 (the scheduling context) belong to label 1, everything else to label 0,
 the subject. The policy is reflexive only: nobody has any authority over anybody else. -/
@@ -276,7 +276,6 @@ def aag0 : PASX Nat where
   mayChangeDomains := False
   domainAbs _ := ∅
   replyGrantLabels := ∅
-  ioAbs := ioAbs0
 
 theorem aag0_policyWf : aag0.PolicyWf := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩

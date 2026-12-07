@@ -22,7 +22,7 @@ open Classical fl4_core Fl4Proofs.P1 Fl4Proofs.P3 Fl4Proofs.P3.Vs Fl4Proofs.P3.N
 noncomputable section
 
 variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
-variable {AR : A → Fl4Spec.Cr3 → Prop} {MR : A → Fl4Spec.MachineState → Prop} {Lb : Type}
+variable {AR : A → Fl4Spec.Cr3 → Prop} {MR : A → Fl4Spec.MachineState → Prop} {Lb : Type} [HasIoAbs Lb]
 
 /-- **[W] spec-level integrity of the entry** `e` at `σ`: every spec outcome the P3 relation `S3Ev.Out` allows is
 integrity-related to `σ`. S1-S5 prove it from `PasRefined` and the spec invariants. -/

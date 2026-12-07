@@ -16,7 +16,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type}  {aag : PASX L}
+variable {L Z : Type} [HasIoAbs L]  {aag : PASX L}
 
 /-- Integrity from the initial state with the memory-visible machine state unchanged. -/
 structure Hold (aag : PASX L) (σ0 σ : State Z) : Prop where

@@ -19,7 +19,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type} 
+variable {L Z : Type} [HasIoAbs L] 
 
 /-! ### Queue-neutral frames -/
 

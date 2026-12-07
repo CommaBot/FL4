@@ -17,7 +17,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type}  {aag : PASX L}
+variable {L Z : Type} [HasIoAbs L]  {aag : PASX L}
 
 /-- Two scheduling contexts that differ at most in refills, consumed time and refill maximum. -/
 def ChargeEq (sc sc' : SchedContext) : Prop :=

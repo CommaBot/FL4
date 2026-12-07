@@ -14,7 +14,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type}  {aag : PASX L}
+variable {L Z : Type} [HasIoAbs L]  {aag : PASX L}
 
 /-- `FCOp` as a type class. -/
 class IsFC {α : Type} (m : SMonad Z α) : Prop where

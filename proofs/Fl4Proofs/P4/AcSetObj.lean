@@ -14,7 +14,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type}  {aag : PASX L}
+variable {L Z : Type} [HasIoAbs L]  {aag : PASX L}
 
 /-- Objects that are neither ASID pools nor VCPUs (the objects `IntegrityAsids` / `IntegrityHyp` look at). -/
 def NonArchObj : KernelObject → Prop

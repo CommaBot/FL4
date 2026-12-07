@@ -15,7 +15,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type}  {aag : PASX L}
+variable {L Z : Type} [HasIoAbs L]  {aag : PASX L}
 
 /-! ## Integrity and `PasRefined` of a CDT / originality / extended-state change -/
 

@@ -12,7 +12,7 @@ open Fl4AcBase Fl4Spec
 
 noncomputable section
 
-variable {Z L : Type}
+variable {Z L : Type} [HasIoAbs L]
 
 /-- Every outcome of `m` keeps the VCPU object at `v` equal to `w`. -/
 def Keeps (v : ObjRef) (w : VcpuState) {α : Type} (m : SMonad Z α) : Prop :=

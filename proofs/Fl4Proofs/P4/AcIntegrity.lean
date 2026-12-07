@@ -19,7 +19,7 @@ open Classical
 
 noncomputable section
 
-variable {L : Type}
+variable {L : Type} [HasIoAbs L]
 
 /-! ### Thread-state predicates (l4v `Access.thy:326-386`) -/
 
@@ -426,7 +426,7 @@ def IntegrityFpu (aag : PASX L) (subjects : Set L) (x : ObjRef) (σ σ' : State 
 /-- **FL4 x86 design clause**: the allocated-I/O-port bitmap changes at a port only under `control` over the label
 `ioAbs p`. -/
 def IntegrityIo (aag : PASX L) (subjects : Set L) (σ σ' : State Z) (p : IoPort) : Prop :=
-  σ.archState.x64AllocatedIoPorts p = σ'.archState.x64AllocatedIoPorts p ∨ aag.hasAuthToLabel subjects .control (aag.ioAbs p)
+  σ.archState.x64AllocatedIoPorts p = σ'.archState.x64AllocatedIoPorts p ∨ aag.hasAuthToLabel subjects .control (HasIoAbs.ioAbs p)
 
 /-- l4v `integrity_subjects` (`Access.thy:898`), without the obsolete `X` (globals) parameter: the state-wide
 integrity relation for the kernel run on behalf of `subjects`. `rq` / `relq` are ready / release queues (MCS). -/

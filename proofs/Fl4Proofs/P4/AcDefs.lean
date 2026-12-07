@@ -24,8 +24,11 @@ open Fl4AcBase Fl4Spec
 open Classical
 
 /-- The policy abstraction at `Fl4Spec`'s object, IRQ, ASID and domain types. -/
-structure PASX (L : Type) extends PAS L ObjRef Irq Asid Domain where
-  /-- the I/O port labels (ports have no object, so no `objAbs`) -/
+abbrev PASX (L : Type) := PAS L ObjRef Irq Asid Domain
+
+/-- The I/O port labels (ports have no object, so no `objAbs`). A class so that `Integrity` / `PasRefined` keep the A64
+argument lists and ported proofs need no edit at call sites. -/
+class HasIoAbs (L : Type) where
   ioAbs : IoPort → L
 
 /-! ### Helpers over the state -/
@@ -230,13 +233,13 @@ inductive StateIrqsToPolicy (aag : PASX L) (σ : State Z) : L → Auth → L →
 
 /-- **FL4 x86 design clause** (no l4v counterpart): the holder of an I/O port cap controls the labels of the ports in
 its range (`ioAbs`, the port-to-label map of the policy: ports have no object, so no `objAbs`). -/
-inductive StateIoToPolicy (aag : PASX L) (σ : State Z) : L → Auth → L → Prop where
+inductive StateIoToPolicy [HasIoAbs L] (aag : PASX L) (σ : State Z) : L → Auth → L → Prop where
   | port (ptr : CslotPtr) (first last : IoPort) (owner : Option ObjRef) (p : IoPort) :
       capsOfState σ ptr = some (.archObjectCap (.ioPortCap first last owner)) → first ≤ p → p ≤ last →
-      StateIoToPolicy aag σ (aag.objAbs ptr.1) .control (aag.ioAbs p)
+      StateIoToPolicy aag σ (aag.objAbs ptr.1) .control (HasIoAbs.ioAbs p)
 
 /-- l4v `pas_refined`, with the x86 I/O port map `ioAbs`. -/
-structure PasRefined (aag : PASX L) (σ : State Z) : Prop where
+structure PasRefined [HasIoAbs L] (aag : PASX L) (σ : State Z) : Prop where
   wf : aag.PolicyWf
   /-- l4v `irq_map_wellformed` -/
   irqMap : ∀ i, aag.objAbs (σ.interruptIrqNode i) = aag.irqAbs i
