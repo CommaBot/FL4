@@ -10,6 +10,8 @@ import Fl4ProofsA64.P4.AcFinInvSched
 import Fl4ProofsA64.P4.AcFinInvVcpu
 import Fl4ProofsA64.P4.AcNtfn
 import Fl4ProofsA64.P4.AcTcbBase
+import Fl4ProofsA64.P4.AcScBase
+import Fl4ProofsA64.P4.AcWake4
 import Fl4ProofsA64.P4.AcVmFacts
 import Fl4ProofsA64.P3.Stage3WkKeepA
 
@@ -189,14 +191,15 @@ theorem KT.maybeDonateSc (t n : ObjRef) : KT (Fl4SpecA64.maybeDonateSc t n : SMo
 def ArK (σ σ' : State Unit) : Prop := σ'.archState = σ.archState
 instance : PreO ArK := ⟨fun _ => rfl, fun h1 h2 => Eq.trans h2 h1⟩
 theorem ar_fc {α : Type} {m : SMonad Unit α} [h : IsFC m] : PresR ArK m := fun σ x hx => (h.fc σ x hx).arch
-
 theorem ar_maybeDonateSc (t n : ObjRef) : PresR ArK (maybeDonateSc (Z := Unit) t n) := by
   have ts : ∀ f p, PresR ArK (threadSet (Z := Unit) f p) := fun f p σ x hx => by
     obtain ⟨_, -, e⟩ := threadSet_memT hx; rw [e]; rfl
   have us : ∀ p f, PresR ArK (updateSchedContext p f : SMonad Unit Unit) := fun p f σ x hx => by
     obtain ⟨_, _, -, e⟩ := updateSchedContext_mem hx; rw [e]; rfl
-  unfold maybeDonateSc getTcbObjRef getNtfnObjRef getScObjRef NonDet.maybeM
-  refine PresR.bind ar_fc fun _ => PresR.when (PresR.bind ar_fc fun o => ?_)
+  have gn : PresR ArK (getNtfnObjRef Notification.ntfnSc n : SMonad Unit (Option ObjRef)) := fun σ x hx => by
+    obtain ⟨_, -, e⟩ := getNtfnObjRef_mem hx; unfold ArK; rw [e]
+  unfold maybeDonateSc getTcbObjRef getScObjRef NonDet.maybeM
+  refine PresR.bind ar_fc fun _ => PresR.when (PresR.bind gn fun o => ?_)
   cases o with
   | none => exact PresR.pure _
   | some sc =>
@@ -216,24 +219,18 @@ theorem wake_K {σ : State Unit} (h : FinK σ) {d n : ObjRef} {b : Badge} (U : U
   have K2 := (KT.asUser d _ s1 K1 _ h3).1
   have a2 : AK d s1 s2 := by
     obtain ⟨y, uc, hy, e⟩ := asUser_mem h3
-    have e' : s2 = _ := e
-    rw [e']
+    rw [show s2 = _ from e]
     exact AK.upd hy (Or.inl ⟨y, _, rfl, rfl, rfl, rfl, fun _ => rfl⟩)
   have ts := (specWakeTail_wkA d n s2 x h4).2
   unfold specWakeTail at h4
   obtain ⟨⟨u3, s3⟩, h5, h6⟩ := bind_mem h4
   have K3 := (KT.maybeDonateSc d n s2 K2 _ h5).1
-  have a3 : AK d s2 x.2 := AK.of_ts ts (((inferInstance : IsFC (NonDet.gets (schedulable d) >>= fun sched =>
+  have fc := (inferInstance : IsFC (NonDet.gets (schedulable d) >>= fun sched =>
     NonDet.when sched (possibleSwitchTo d) >>= fun _ => getTcbObjRef Tcb.tcbSchedContext d >>= fun o =>
-      ifSporadicCurScTestRefillUnblockCheck o : SMonad Unit Unit)).fc s3 x h6).arch.trans
-        (ar_maybeDonateSc d n s2 _ h5))
-  refine ⟨?_, PreO.trans a1 (PreO.trans a2 a3)⟩
-  exact (KS.of_frameC (inferInstance : IsFC (NonDet.gets (schedulable d) >>= fun sched =>
-    NonDet.when sched (possibleSwitchTo d) >>= fun _ => getTcbObjRef Tcb.tcbSchedContext d >>= fun o =>
-      ifSporadicCurScTestRefillUnblockCheck o : SMonad Unit Unit)).fc s3 x h6).1 |> K3.keep <| fun c _ =>
-        ((KS.of_frameC (inferInstance : IsFC (NonDet.gets (schedulable d) >>= fun sched =>
-          NonDet.when sched (possibleSwitchTo d) >>= fun _ => getTcbObjRef Tcb.tcbSchedContext d >>= fun o =>
-            ifSporadicCurScTestRefillUnblockCheck o : SMonad Unit Unit)).fc s3 x h6).2 c).1
+      ifSporadicCurScTestRefillUnblockCheck o : SMonad Unit Unit)).fc
+  have a3 : AK d s2 x.2 := AK.of_ts ts ((fc s3 x h6).arch.trans (ar_maybeDonateSc d n s2 _ h5))
+  have kf := KS.of_frameC fc s3 x h6
+  exact ⟨K3.keep kf.1 fun c _ => (kf.2 c).1, PreO.trans a1 (PreO.trans a2 a3)⟩
 
 /-- The result of one signal: `K`, the bound links, and queue-blockedness of any set of notifications. -/
 structure SigK (σ σ' : State Unit) : Prop where
