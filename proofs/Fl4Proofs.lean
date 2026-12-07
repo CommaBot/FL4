@@ -3186,3 +3186,7 @@ import Fl4Proofs.P4.AcUtMem
 import Fl4Proofs.P4.AcUtMem2
 import Fl4Proofs.P4.AcUtCreate
 import Fl4Proofs.P4.AcUtReset1
+import Fl4Proofs.P4.AcObjOps
+import Fl4Proofs.P4.AcTcbUpd
+import Fl4Proofs.P4.AcActivate
+import Fl4Proofs.P4.AcActivate2
