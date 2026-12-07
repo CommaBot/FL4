@@ -271,7 +271,12 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running }))
   /-- **FL4 MCS** (S0 delta 2, G8; delta 4c): a reply takes the context back from a third thread it had moved on to: a context label with
-  `schedBind` to a subject and to the thread's label (the double-`schedBind` shape of `replySetSc`). -/
+  `schedBind` to a subject and to the thread's label (the double-`schedBind` shape of `replySetSc`).
+
+  **Known boundary (cross-waiter reclaim).** `PolicyWf` closes `sigDonate` over every receiver: if a notification may
+  donate the context and two labels both hold `receive` on it, the context has `schedBind` to both, so either may reclaim
+  the shared context from the other. This matches the donation and return of a shared passive scheduling context in
+  seL4-MCS. -/
   | tcbScReclaim (t : Tcb) (sl : L) :
       (∃ s ∈ subjects, (sl, .schedBind, s) ∈ aag.policy) → (sl, .schedBind, l) ∈ aag.policy →
       IntegrityAtomic aag activate subjects l (some (.tcb t)) (some (.tcb { t with tcbSchedContext := none }))
