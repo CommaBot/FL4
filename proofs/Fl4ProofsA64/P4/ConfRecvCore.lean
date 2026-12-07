@@ -70,7 +70,7 @@ theorem maybeReturnSc_noop {σ : State Unit} {n p : ObjRef} {x : Tcb} {nt : Noti
   refine (nd_bind_one (show getTcbObjRef (Z := Unit) Tcb.tcbSchedContext p σ = ({(none, σ)}, False) by
     rw [← hsc]; exact threadGet_eq _ hx) _).trans ?_
   simp only [NonDet.when, ne_eq, not_true_eq_false, and_false, if_false]
-  exact nd_pure_bind' () _ σ
+  rfl
 
 theorem when_bind_noop {σ : State Unit} {c : Prop} [Decidable c] {m : SMonad Unit Unit} (hm : m σ = ({((), σ)}, False))
     (k : Unit → SMonad Unit Unit) : (NonDet.when c m >>= k) σ = k () σ := by
@@ -82,7 +82,7 @@ theorem when_bind_noop {σ : State Unit} {c : Prop} [Decidable c] {m : SMonad Un
 /-- **The reduction**: for a quiet thread, the bound-notification prefix of `receiveIpc` does nothing. -/
 theorem quiet_inner {σ : State Unit} {p e : ObjRef} (hQ : NtfnQuiet p σ) {x : Tcb} (hx : σ.kheap p = some (.tcb x))
     (block : Bool) (reply : Option ObjRef) (ep : Endpoint) :
-    ((getTcbObjRef Tcb.tcbBoundNotification p >>= fun ntfnptr =>
+    (getTcbObjRef Tcb.tcbBoundNotification p >>= fun ntfnptr =>
       (match ntfnptr with
         | none => pure defaultNotification
         | some q => getNotification q) >>= fun ntfn =>
