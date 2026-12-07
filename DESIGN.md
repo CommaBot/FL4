@@ -519,7 +519,7 @@ Line counts are of `par/p4-int` at `d98089cb1`: `proofs/Fl4AcBase/Pas.lean` 257;
 - It composes two results with `WP.spec_mono`: P3's `kernelEntryIrq_recGA`, a forward simulation whose spec outcome is existential (`StepPostA`), and the spec-level `interrupt_integrityA` (`P4/AcIrqTop`: the timestamp, the budget check, the accepted line, then `fl4Finish`). Integrity is a safety property over every spec outcome, so it transfers along the simulation with no converse.
 - The syscall entry has the same shape, `kernelEntry_integrityA` (`P4/AcBridge`), but takes the spec-level theorem as the named premise `EntryIntegrity` [W]. The sibling tops (Recv, Send, Comb, `runExitA`, `runVppiA`) are composed as their spec-level theorem lands. The AArch64 syscall-entry theorems are proved modulo the debt listed under "The syscall entry" below.
 
-**The syscall entry.** On `par/p4-l2ext` at `f2bd98f05`, not in `par/p4-int` yet. Each theorem concludes `KExitA ∧ Integrity aag σ τ ∧ PasRefined aag τ` for the spec outcome that P3 relates to the Rust result. None of these is unconditional: each still takes the unproved facts below.
+**The syscall entry.** On `par/p4-l2ext` at `6d3956464`, not in `par/p4-int` yet. Each theorem concludes `KExitA ∧ Integrity aag σ τ ∧ PasRefined aag τ` for the spec outcome that P3 relates to the Rust result. None of these is unconditional: each still takes the unproved facts below.
 
 | Theorem | Module | Syscalls | Debt it takes |
 |---|---|---|---|
@@ -544,7 +544,7 @@ The combined theorem asks its platform and policy premises of every call (for ex
 
 | `RestHooksA` field | Meaning | Kind | Owner line |
 |---|---|---|---|
-| `hk` | `TcbHooks`: facts about the TCB invocations (suspend, restart, the scheduling hook, register and flag frames) | [J] | S2f c1 (`susp`, `restart`); S2f-follow+ (`sched` via `InstKeeps`, `rr`); `sf` not assigned |
+| `hk` | `TcbHooks`: facts about the TCB invocations (suspend, restart, register and flag frames) | [J] | S2f c1 (`susp`, `restart`); S2f-follow+ (`rr`); `sched` is proved (`schedHookU`); `sf` not assigned |
 | `fin` | `FinFacts`: no pending yield, no `runningVM` thread, no notification-bound thread receive-blocked | [S] | S1b ② and ① |
 | `hYield` | `YieldPre` for the SchedContext yield | [J] | S1b ① (after delta 6) |
 
