@@ -142,7 +142,7 @@ theorem ak_cancelRecv {d : ObjRef} {σ : State Unit} {tc : Tcb} (htc : σ.kheap 
     have ul : ∀ r, PresR (AK d) (replyUnlinkTcb d r : SMonad Unit Unit) := fun r => by
       unfold replyUnlinkTcb setReplyObjRef updateSkObjRef
       refine PresR.bind (ak_ro fun s y hy => (getReply_mem hy).2) fun rp => PresR.bind (PresR.assert _) fun _ =>
-        PresR.bind (ak_ro fun s y hy => (roGetThreadState d).ro s y hy) fun _ => PresR.bind (PresR.assert _)
+        PresR.bind (ak_ro fun s y hy => by unfold getThreadState at hy; obtain ⟨_, -, e⟩ := threadGet_memF hy; rw [e]) fun _ => PresR.bind (PresR.assert _)
           fun _ => PresR.bind (PresR.bind (ak_ro fun s y hy => (getReply_mem hy).2) fun _ => fun s y hy => ?_)
             fun _ => ak_setState d _
       obtain ⟨old, hk, e⟩ := setReply_mem hy
@@ -374,7 +374,7 @@ theorem sendSignal_sigK {σ σ' : State Unit} {n : ObjRef} {b : Data} (h : FinK 
     change ((), σ') ∈ ((updateWaitingNtfn n queue b : SMonad Unit Unit) s0).1 at h1
     unfold updateWaitingNtfn at h1
     obtain ⟨⟨u0, s1⟩, h2, h3⟩ := bind_mem h1
-    have e1 : s1 = s0 := h2.2
+    have e1 : s1 = s0 := (Prod.mk.inj h2.2).2
     obtain ⟨⟨dest, s2⟩, h4, h5⟩ := bind_mem h3
     have e2 := pure_mem h4
     cases e2
