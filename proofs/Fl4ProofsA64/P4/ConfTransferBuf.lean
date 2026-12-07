@@ -14,7 +14,9 @@ frame, one outcome of `getReceiveSlots` at the post-copy state, whose result is 
 buffers do not wrap and are readable by the subject; `BufRead.of_state` derives it from `PasRefined`, the receiver being the subject's, the
 sender readable, every TCB's buffer address aligned, no frame wrapping, and the receiver's frame base aligned (`hpal`, cap validity, the one
 fact `PasRefined` cannot give; via `lookupIpcBuffer_recv_buf` and `lookupIpcBuffer_send_buf`). Hypotheses of the theorem: the receiver is
-the subject's (`hown`), the sender readable (`hsnd`).
+the subject's (`hown`), the sender readable (`hsnd`). **Note**: `bufStep_equiv` reads only the sender half of `BufRead` (the receiver's buffer
+words are written, not read), so `hpal` (`[P]`: the receiver's frame base is aligned; cap validity, not derivable from `PasRefined`, `CapWfA`
+or `IpcBufAlignA`) is not needed for it; the receive half is kept for `getReceiveSlots_sim` and the extra-cap transfer.
 
 Not covered: extra capabilities (`transferCaps` with slots), the fault transfer. No [J]/[P]/[W].
 -/
