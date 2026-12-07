@@ -2,10 +2,12 @@
 P4 (DESIGN.md §9), confidentiality **C3b/C3c, `EpPeer` derived**: the no-partner theorems of `P4/ConfIpcNoPartner` with their
 queue-side policy condition replaced by invariants. `PasRefined` gives the edge of a queued thread from its blocked state
 (`tcbStToAuth`); `AcInvQcapA.epCap` says the queued threads of an endpoint named by a cap are blocked on it; the entering
-thread's own edge comes from the cap, held at its label, with the right the operation needs. No [J]/[P]/[W].
+thread's own edge comes from the cap, held at its label, with the right the operation needs. `EpCapPre.of_lookup` gets that
+precondition from `FinK''` and the cap lookup. No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfIpcNoPartner
-import Fl4ProofsA64.P4.AcInvQA
+import Fl4ProofsA64.P4.AcFinKpp
+import Fl4ProofsA64.P4.AcLookupS3b
 
 namespace Fl4ProofsA64.P4
 
@@ -48,6 +50,16 @@ theorem EpCapPre.waitPre {aag : PASA L} {p e : ObjRef} {R : CapRights} {σ : Sta
     · exact ⟨.receive, Or.inr (Or.inr rfl), edge _ (Or.inr (Or.inl ⟨rfl, hr⟩))⟩
   · obtain ⟨x, hx, hs⟩ := hm u hu
     exact ⟨⟨x, hx⟩, EpPeer.of_blocked h.refined hx hs⟩
+
+/-- **How a syscall gets `EpCapPre`**: from the entry invariants (`PasRefined`, `FinK''`) and the run of the cap lookup of a
+thread of the subject. `HolderOkA` and the cap's label are results of the lookup, not premises. -/
+theorem EpCapPre.of_lookup {aag : PASA L} {σ s' : State Unit} (hp : PasRefined aag σ) (hk : FinK'' σ) {p e : ObjRef}
+    (hown : aag.objAbs p = aag.subject) (ht : ∃ x, σ.kheap p = some (.tcb x)) {cptr : CapRef} {slot : CslotPtr}
+    {badge : Badge} {R : CapRights}
+    (h : (Except.ok (.endpointCap e badge R, slot), s') ∈
+      ((lookupCapAndSlot p cptr : LFMonad Unit (Cap × CslotPtr)) σ).1) : s' = σ ∧ EpCapPre aag p e R σ := by
+  obtain ⟨es, hl, hc, hh⟩ := lookupCapAndSlot_owned hp hown h
+  exact ⟨es, hp, hk.k.toAcInvQcapA, ⟨slot, badge, hc, hh, hl.trans hown.symm⟩, ht⟩
 
 /-- **Blocking `sendIpc` with no receiver**, invariants in place of `EpPeer`. -/
 theorem sendIpc_noReceiver_inv (aag : PASA L) (l : L) (call : Bool) (badge : Badge) (cg cgr cd : Bool) (p e : ObjRef)
