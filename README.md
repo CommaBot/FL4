@@ -309,6 +309,44 @@ unknown syscalls use `UnkSys`, exclude debug/TLS calls, and require the
 spec to select the ordinary fault case. Software-trap vectors are below
 256 and use FL4's zero-extended payload.
 
+#### P4 Integrity (AArch64, in progress)
+
+Line counts are of `par/p4-int` at `d98089cb1`: `proofs/Fl4AcBase/Pas.lean` 257; `proofs/Fl4ProofsA64/P4` 123 files, 25,167; `proofs/Fl4Proofs/P4` (x86_64) 5 files, 1,326.
+
+**The statement.**
+- `kernelEntryIrq_integrityA` (`P4/AcIrqBridge`) is the first Rust-level integrity theorem. For the interrupt entry `kCodeA … (.interrupt irq (fl4MaybeHandleInterrupt false))`, every Rust result that P3 relates to a spec outcome `τ` satisfies `KExitA ∧ PasRefined aag τ ∧ Integrity aag σ τ` for that same `τ`.
+- It composes two results with `WP.spec_mono`: P3's `kernelEntryIrq_recGA`, a forward simulation whose spec outcome is existential (`StepPostA`), and the spec-level `interrupt_integrityA` (`P4/AcIrqTop`: the timestamp, the budget check, the accepted line, then `fl4Finish`). Integrity is a safety property over every spec outcome, so it transfers along the simulation with no converse.
+- The syscall entry has the same shape, `kernelEntry_integrityA` (`P4/AcBridge`), but takes the spec-level theorem as the named premise `EntryIntegrity` [W]. The sibling tops (Recv, Send, Comb, `runExitA`, `runVppiA`) are composed as their spec-level theorem lands. No AArch64 syscall-entry integrity theorem is proved yet.
+
+**The definition layer.**
+- `Fl4AcBase` (`Pas.lean`) is generic over the label, object, IRQ, ASID and domain types: `Auth`, the policy record `PAS` with `PolicyWf`, and the architecture-independent clauses of `integrity` (`IntegrityObj`, `IntegrityIrq`, `IntegrityRq`, `IntegrityRelQ`, `IntegrityMem`, `IntegrityDevice`) with `refl` and `trans`.
+- Two instantiations. AArch64 (`Fl4ProofsA64/P4`): `PASA`, `PasRefined`, `StateObjsToPolicy`, `IntegrityAtomic`, `Integrity`, `integrity_refl` / `integrity_trans` (`AcTrans`), two negative examples (`AcNeg`). x86_64 (`Fl4Proofs/P4`): the same S0 files over `PASX` and `EntryIntegrityX`; no later stage has started there.
+- Relation to l4v: `Types.thy`, `Access.thy` and `Access_AC.thy` of `proof/access-control` (rt commit `f44de69e426184f5edff14aeb8d8e03385f33c01`) are transcribed under their names. l4v has no access-control proof for the MCS configuration, so every MCS clause is FL4's own design, tagged "FL4 MCS design clause" in its docstring and decided by the Architect: MCS thread states, scheduling-context donation (`tcbCallDonate`, `tcbSc`, `scSubjectBound`), Reply objects (`replyLink`, `replyDrop`, `replyScUnlink`), the release queue, TCB timers (`Auth.timerBound`), `Auth.schedBind`, `Auth.ntfnBind`.
+
+**Stages** (lines, files; by the stage tag of each module docstring).
+- S0 (1,683, 5 files, + `Pas.lean`): the definition layer above and the bridge `kernelEntry_integrityA`. S0-delta: `AcVfhSpecA` (92).
+- S1 (4,111, 36 files): the interrupt entry. The Hoare base `IV` (`AcHoare`), charge frames (`AcFC`, `AcFCOps`, `AcSched*`), single-object updates (`AcSetObj`, `AcHist*`), the timestamp and budget check, TCB timers (`AcTimer`), the signal and wake-up path (`AcSignal*`, `AcWake*`), `fl4ActivateThread` (`AcFinish`), and `interrupt_integrityA`.
+- S2a (2,158, 14 files): CSpace. Lookup, `capInsert`, `capMove`, `capSwap`, derive and mint, and the CNode invocations; `Integrity ∧ PasRefined`.
+- S2b (2,723, 20 files, with `AcInvUtA`): Untyped retype and reset, and the entry theorem `AcUtEntry` (`UtValid` derived from the entry record).
+- S2c (4,273, 19 files): TCB invocations (registers, notification bind and unbind, flags, FPU, timers, TCB-slot installs `fl4InstallTcbCap`, `threadControlCaps`, `threadControlSched`), `invokeDomain`, SchedControl configure, and the SchedContext invocations. Installs end in `FinPost` (`Integrity ∧ PasRefined ∧ FinK`).
+- S2f (4,648 + `FinInv` 3,003, 23 files): finalisation. `fl4CapDelete_fin` and `fl4CapRevoke_fin` over any good finaliser (`FinRest`, `ArchFinOk`, `FinStable`), `cancelAllIpc`, scheduling-context unbinding, and the loop invariant `FinK` (`AcInvQcapA ∧ FrameNoWrapA`; `FinInv`) and its strengthening `FinK' = FinK ∧ BlkQ` (blocked ⇒ queued).
+- S3a (IPC steps) and S3b (the syscall entry layer: the decode-side lemmas that discharge the perform-arm premises, the hooks below, `EntryIntegrity`): not in `par/p4-int` yet. S3b's only merged module is σ_ipc (`AcWitIpcA`, 1,458).
+- Invariants derived from `JStage3EntryA` with no premise (`AcInvA`, `AcInvBridgeA`, `AcInvQA`, `AcInvQBridgeA`: S2-0, 1,018; the others in their stage): `AcInvA` (`AcInvA.ofEntry`), `AcInvQA`, `AcInvQcapA`, `AcInvQrA` (`ofEntry` in `AcInvQBridgeA`), `UtValid` (`utValid_of_entry`), `FrameNoWrapA` (`frameNoWrap_of_entry`), `FinK` and `FinK'` (`FinK.ofEntry`, `FinK'.ofEntry`), each with non-vacuity at `w1` (`w1_acInv`, `w1_acInvQ`, `w1_acInvQcap`, `w1_acInvQr`, `w1_acInvUt`, `w1_acInvFr`).
+- Not started: S4 (VSpace, ASID, VCPU), the x86_64 stages after S0, confidentiality.
+
+**Premises of the proved top and how each is discharged.**
+- Policy: `PasRefined aag σ` is a premise (the deployer's policy refines the state). The flags are premises of the top and each is a `Prop` field of `PAS` (`mayActivate`, `mayEditReadyQueues`, `maySendIrqs`, `mayFireTimers`; `mayChangeDomains` for `invokeDomain`, where `AcDomDis` derives the domain premise from it). `PolicyWf` constrains them: for example `mayFireTimers` implies that a `timerBound` edge gives the subject `notify`, and `mayChangeDomains` that the subject is in every domain. `replyGrantLabels` (S0 delta 3: the labels that may hold a reply cap with Grant) is in `par/p4-s0delta3`, not yet in `par/p4-int`.
+- [S] scope premises of `kernelEntryIrq_integrityA`: `Inv0` (no pending `tcbYieldTo`, no `runningVM` thread; the yield half is for S2c/S3b, the VCPU half for S4); `BudgetSuff` (the current refill is sufficient after the timestamp); `NotRecvBound` (no notification-bound thread is receive-blocked; retired in S3b); `NoVirtNext` (the next accepted line is not a virtualisation line; retired in S4).
+- [P] `ResetChunkBitsP` (`resetChunkBits = 16`, the Rust `RESET_CHUNK_BITS`), in the Untyped reset. P3's [P] platform premises (`OpaqueWA`, `h1 : numNodes = 1`) are the entry's own and unchanged.
+- [W] `ArchFinOk` (finalisation of every arch cap but the VCPU cap: page-table unmapping, ASID and pool deletion, the Ext root caps; discharged by S4); `FinRest` (the final-cap arms of `fl4FinaliseCap`: VCPU and endpoint are proved at `FinK` and `FinK'` (`vcpuArm_finK'`, `endpointArm_finK'`, the latter modulo `ReplyCancelStep`); reply, notification, thread, scheduling-context and IRQ-handler are open, S2f); `VfhSpecA` (every fault and timeout handler is valid; waits for the P3 line that derives it); `EntryIntegrity` for every entry other than the interrupt entry.
+- [J-pending, S3b] hooks of the perform arms, owed by the entry layer: `hSusp` / `hRestart`, `hFlush` (`vcpuFlushIfCurrent`), `YieldPre` / `hrescur` (`AcScYield`), `hScOwn` and `hsc` (the bound scheduling context belongs to the subject), `hfr` (`hasAuthTo write` on the user frame, `AcTcbFl4`), and the target-ownership facts (`objAbs t = aag.subject`, from a cap plus `PolicyWf`).
+- Facts taken from P3 records, not assumed: `AcInvA`, `AcInvQA`, `AcInvQcapA`, `AcInvQrA`, `UtValid`, `FrameNoWrapA`, `FinK`, `FinK'`, and `SigInv`'s queue fact `NtfnQueueBlockedA` (`sigSet_queueBlocked`), all from `JStage3EntryA`.
+
+**Witnesses.**
+- `wit_irq_integrityA` (`P4/AcWitness`) is the joint Rust + P4 witness at `w1`: the premises of `kernelEntryIrq_integrityA`, a two-label policy with a bystander the subject does not control, and the conclusion hold together at `wit_top_irq`. It exercises the reserved-IRQ path only.
+- `σ_ipc` (`P4/AcWitIpcA`) is a pure-spec scenario, FL4's `initAStFl4` plus a subject, a bystander, an endpoint, a notification, two Reply objects and a CNode, in three variants (`call`, `reply`, `ntfn`). It satisfies `PasRefined`, `AcInvA`, `AcInvQA`, `AcInvQcapA`, `AcInvQrA` and `SigInv` with no premise, and `call_exercise`, `reply_exercise`, `signal_exercise` give `Integrity` of a concrete post state for the Call with donation, Reply and signal branches. `bystander_isolated`: changing the bystander's priority is not an integrity step.
+- These are not the same σ. `σ_ipc` is related to no P3 record, so `JStage3EntryA` and the P4 premises are witnessed together only at `w1`; the branch coverage is witnessed only at `σ_ipc`. The joint witness for the syscall entry (planned name `wit_syscall_integrityA`) waits for S3b.
+
 ## x86 virtualization
 
 FL4 exposes the seL4 VCPU/EPT API and the l4h extensions from patches
