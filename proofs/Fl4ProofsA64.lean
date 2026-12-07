@@ -2664,6 +2664,8 @@ import Fl4ProofsA64.P4.AcReplyKernelS3b
 import Fl4ProofsA64.P4.AcIrqFl4S3b
 import Fl4ProofsA64.P4.AcCancelBadgedS3b
 import Fl4ProofsA64.P4.AcDecodeTcbCapsS3b
+import Fl4ProofsA64.P4.AcDecodeTcbSchedS3b
+import Fl4ProofsA64.P4.AcPerformTcbArmsS3b
 import Fl4ProofsA64.P4.AcInvBufA
 import Fl4ProofsA64.P4.AcInvCurA
 import Fl4ProofsA64.P4.AcFinEmpty
