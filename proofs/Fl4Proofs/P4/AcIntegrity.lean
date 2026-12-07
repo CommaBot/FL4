@@ -7,7 +7,7 @@ MCS clauses are the twins of `Fl4ProofsA64/P4/AcIntegrity`. The object relation 
 x86 differences, all **FL4 x86 design clauses**: the ASID pool holds PML4 pointers (`BitVec 9 → Option ObjRef`); the VCPU
 is a `VcpuState` (`tcb`, `fields`, `exit`, `ioDenied`) bound from the VCPU side only, so `IntegrityHyp` requires a VCPU
 outside the subjects to be unchanged; the FPU owner is `x64CurrentFpuOwner` and the effective FPU state of
-a thread is its saved `userFpuState`; the allocated-I/O-port bitmap (`x64AllocatedIoPorts`) changes only under `control`
+a thread is `fpuOfState` (the hardware image for the owner, the saved `userFpuState` otherwise); the allocated-I/O-port bitmap (`x64AllocatedIoPorts`) changes only under `control`
 over the port's label (`ioAbs`).
 -/
 import Fl4Proofs.P4.AcDefs
@@ -471,12 +471,28 @@ def vmRunBuffers (σ : State Z) (p : ObjRef) : Set ObjRef :=
     | _ => ∅
   | none => ∅
 
-/-- l4v `integrity_fpu_2`, **FL4 x86 design clause**: the effective FPU state of a thread outside the subjects (its saved
-`userFpuState`: the spec has no separate hardware FPU image) is kept. -/
+/-- l4v `fpu_of_state`: the effective FPU state of a thread. The FPU owner's lives in the hardware
+(`readFpuStateVal`), any other thread's is its saved `userFpuState`. -/
+def fpuOfState (σ : State Z) (t : ObjRef) : Option FpuState :=
+  (tcbOf σ t).map fun x =>
+    if σ.archState.x64CurrentFpuOwner = some t then readFpuStateVal σ.machineState.machineStateRest
+    else x.tcbArch.tcbContext.userFpuState
+
+/-- `fpuOfState` is unchanged when the saved image, the owner and the hardware image are. -/
+theorem fpuOfState_congr {σ σ' : State Z} {t : ObjRef}
+    (h : (tcbOf σ t).map (fun x => x.tcbArch.tcbContext.userFpuState) =
+      (tcbOf σ' t).map (fun x => x.tcbArch.tcbContext.userFpuState))
+    (ho : σ'.archState.x64CurrentFpuOwner = σ.archState.x64CurrentFpuOwner)
+    (hm : readFpuStateVal σ'.machineState.machineStateRest = readFpuStateVal σ.machineState.machineStateRest) :
+    fpuOfState σ t = fpuOfState σ' t := by
+  unfold fpuOfState
+  rw [ho, hm]
+  cases h1 : tcbOf σ t <;> cases h2 : tcbOf σ' t <;> simp [h1, h2] at h ⊢
+  split <;> simp [h]
+
+/-- l4v `integrity_fpu_2`: the effective FPU state of a thread outside the subjects is kept. -/
 def IntegrityFpu (aag : PASX L) (subjects : Set L) (x : ObjRef) (σ σ' : State Z) : Prop :=
-  aag.objAbs x ∉ subjects →
-    (tcbOf σ x).map (fun t => t.tcbArch.tcbContext.userFpuState) =
-      (tcbOf σ' x).map (fun t => t.tcbArch.tcbContext.userFpuState)
+  aag.objAbs x ∉ subjects → fpuOfState σ x = fpuOfState σ' x
 
 /-- **FL4 x86 design clause**: the allocated-I/O-port bitmap changes at a port only under `control` over the label
 `ioAbs p`. -/

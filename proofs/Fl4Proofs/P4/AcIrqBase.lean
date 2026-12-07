@@ -52,6 +52,7 @@ theorem Integrity.of_frameQ {aag : PASX L} {σ σ' : State Z} (h : FrameQ σ σ'
     have e : vcpuAt σ' x = vcpuAt σ x := by simp [vcpuAt, h.kheap]
     rw [e]; exact Or.inl hv
   fpu x := fun _ => by
+    refine fpuOfState_congr ?_ (by rw [h.arch]) h.machine.fpu
     have : tcbOf σ' x = tcbOf σ x := by simp [tcbOf, h.kheap]
     rw [this]
   io p := Or.inl (by rw [h.arch])
@@ -115,7 +116,7 @@ theorem maskInterrupt_keep (m : Bool) (irq : Irq) (ms : MachineState) {a ms'}
     (h : (a, ms') ∈ (maskInterrupt m irq ms).1) : MachineKeep ms ms' := by
   simp only [maskInterrupt, NonDet.modify, Set.mem_singleton_iff, Prod.mk.injEq] at h
   obtain ⟨-, rfl⟩ := h
-  exact ⟨rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl⟩
 
 theorem ackInterrupt_keep (irq : Irq) (ms : MachineState) {a ms'} (h : (a, ms') ∈ (ackInterrupt irq ms).1) :
     MachineKeep ms ms' := by
@@ -132,7 +133,7 @@ theorem getCurrentTime_keep (ms : MachineState) {a ms'} (h : (a, ms') ∈ (getCu
   obtain ⟨-, rfl, -⟩ := (by
     simp [Bind.bind, Pure.pure, NonDet.bind, NonDet.pure, NonDet.modify, NonDet.gets] at h
     exact (⟨trivial, h.2, trivial⟩ : True ∧ _ ∧ True))
-  exact ⟨rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl⟩
 
 /-! ### The timestamp -/
 

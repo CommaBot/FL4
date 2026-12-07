@@ -261,6 +261,7 @@ theorem Integrity.of_ownedUpd (σ : State Z) (p : ObjRef) (ko : KernelObject) (h
     have e : vcpuAt (updHeap σ p ko) x = vcpuAt σ x := by simp [vcpuAt, updHeap, Function.update_of_ne hx]
     rw [e]; exact Or.inl hv
   fpu x := fun hn => by
+    refine fpuOfState_congr ?_ rfl rfl
     have hx : x ≠ p := by intro hx; subst hx; exact hn (by rw [hown]; rfl)
     rw [tcbOf_updHeap_ne σ ko hx]
   io p := Or.inl rfl

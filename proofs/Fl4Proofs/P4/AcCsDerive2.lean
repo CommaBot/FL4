@@ -20,6 +20,7 @@ theorem AuthDerived.same_shape {new src : Cap} (hr : ∀ o, o ∈ objRefsAc new 
     (hi : ∀ i, i ∈ capIrqsControlled new → i ∈ capIrqsControlled src)
     (hn : ∀ r r', new ≠ .replyCap r r') (hn' : ∀ a, new ≠ .archObjectCap a) : AuthDerived new src :=
   AuthDerived.of_parts hr ha hu (fun r r' h => absurd h (hn r r')) (fun a asid h => absurd h (hn' a)) hi
+    (fun _ _ _ _ h => absurd h (hn' _))
 
 /-- A badge change keeps object and rights. -/
 theorem authDerived_badgeUpdate (w : Badge) (c : Cap) : AuthDerived (badgeUpdate w c) c := by
@@ -62,17 +63,7 @@ theorem authDerived_updateCapData (preserve : Bool) (w : Data) (c : Cap) :
     cases c <;> simp [isArchCap, Cap.theArchCap] at ha ⊢
     rename_i a
     unfold archUpdateCapData
-    by_cases hs : a.isSMCCap = true
-    · rw [if_pos hs]
-      split_ifs
-      · cases a <;> simp [ArchCap.isSMCCap] at hs
-        exact AuthDerived.of_parts (fun o h => by simpa [objRefsAc, archObjRefsAc, aobjRef] using h)
-          (fun a h => by simpa [capAuthConferred, archCapAuthConferred] using h)
-          (fun o h => by simp [untypedRange] at h) (fun r r' h => by cases h)
-          (fun a asid h ha => by cases h; simp [acapAsid] at ha) (fun i h => by simp [capIrqsControlled] at h)
-      · exact AuthDerived.null _
-    · rw [if_neg hs]
-      exact AuthDerived.refl _
+    exact AuthDerived.refl _
   rw [if_neg ha]
   exact AuthDerived.refl _
 

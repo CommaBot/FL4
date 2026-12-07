@@ -61,21 +61,22 @@ theorem KeepOp.selectF' {α : Type} (S : Set α × Prop) : KeepOp (NonDet.select
   subst this
   exact MachineKeep.refl _
 
-theorem KeepOp.modifyRest (f : MachineStateRest → MachineStateRest) :
-    KeepOp (NonDet.modify (fun s : MachineState => { s with machineStateRest := f s.machineStateRest }) :
-      NonDet MachineState Unit) := by
+theorem KeepOp.machineOpLift (f : MachineRestMonad Unit) (hf : FpuKeeps f) : KeepOp (machineOpLift f) := by
   intro ms b ms' h
-  have : (b, ms') = ((), { ms with machineStateRest := f ms.machineStateRest }) := h
-  simp only [Prod.mk.injEq] at this
-  obtain ⟨-, rfl⟩ := this
-  exact ⟨rfl, rfl⟩
+  unfold Fl4Spec.machineOpLift Fl4Spec.machineRestLift at h
+  simp only [Bind.bind, Pure.pure, NonDet.bind, NonDet.pure, NonDet.modify, NonDet.gets, NonDet.selectF] at h
+  have key : ∃ p ∈ (ignoreFailure f ms.machineStateRest).1, ms' = { ms with machineStateRest := p.2 } := by
+    simp at h
+    obtain ⟨u, mr, h1, h2⟩ := h
+    exact ⟨(u, mr), h1, by simp_all⟩
+  obtain ⟨⟨u, mr⟩, hp, rfl⟩ := key
+  refine ⟨rfl, rfl, ?_⟩
+  unfold ignoreFailure at hp
+  split at hp
+  · simp at hp; rw [hp]
+  · exact hf _ _ _ hp
 
-theorem KeepOp.machineRestLift {α : Type} (f : MachineRestMonad α) : KeepOp (machineRestLift f) := by
-  unfold Fl4Spec.machineRestLift
-  refine KeepOp.bind (KeepOp.gets' _) fun mr => KeepOp.bind (KeepOp.selectF' _) fun p => ?_
-  exact KeepOp.bind (KeepOp.modifyRest (fun _ => p.2)) fun _ => KeepOp.pure' _
-
-instance (d : Word64) : Fact (KeepOp (setDeadline d)) := ⟨KeepOp.machineRestLift _⟩
+instance [FpuBankP] (d : Word64) : Fact (KeepOp (setDeadline d)) := ⟨KeepOp.machineOpLift _ (FpuBankP.deadline d)⟩
 
 /-! ### `selectF`, the extended state -/
 

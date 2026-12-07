@@ -73,14 +73,12 @@ theorem Integrity.update_obj {σ0 σ σ' : State Z} (hm : aag.mayEditReadyQueues
     hyp := fun x hl v hv => by
       rw [vcpuAt_update_nonarch hold hk ho hn x]; exact hi.hyp x hl v hv
     fpu := fun x hl => by
-      have h1 := hi.fpu x hl
-      rw [fpuOfState_eq, fpuOfState_eq] at h1 ⊢
-      rw [hk]
+      refine (hi.fpu x hl).trans (fpuOfState_congr ?_ (by rw [harch]) hmach.fpu)
+      rw [fpuOfState_eq, fpuOfState_eq, hk]
       by_cases hx : x = p
       · subst hx
-        simp only [Function.update_self, hold] at h1 ⊢
-        simpa [hfpu ()] using h1
-      · simpa [Function.update_of_ne hx] using h1
+        simp [Function.update_self, hold, hfpu ()]
+      · simp [Function.update_of_ne hx]
     io := fun q => by unfold IntegrityIo; rw [harch]; exact hi.io q }
 
 /-! ### History triples -/

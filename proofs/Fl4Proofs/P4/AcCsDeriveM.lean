@@ -14,10 +14,10 @@ noncomputable section
 variable {L Z : Type} [HasIoAbs L] [StateExt Z] {aag : PASX L}
 
 /-- An unmapped copy of a frame cap confers what the frame cap does, and no ASID. -/
-theorem authDerived_frame_unmapped {c : Cap} {p : ObjRef} {R : CapRights} {sz : VMPageSize} {d : Bool}
-    (hrefs : ∀ o, o ∈ objRefsAc (.archObjectCap (.frameCap p R sz d none)) → o ∈ objRefsAc c)
-    (hauth : ∀ a, a ∈ capAuthConferred (.archObjectCap (.frameCap p R sz d none)) → a ∈ capAuthConferred c) :
-    AuthDerived (.archObjectCap (.frameCap p R sz d none)) c :=
+theorem authDerived_frame_unmapped {c : Cap} {p : ObjRef} {R : CapRights} {sz : VMPageSize} {d : Bool} {m : VMMapType}
+    (hrefs : ∀ o, o ∈ objRefsAc (.archObjectCap (.pageCap d p R m sz none)) → o ∈ objRefsAc c)
+    (hauth : ∀ a, a ∈ capAuthConferred (.archObjectCap (.pageCap d p R m sz none)) → a ∈ capAuthConferred c) :
+    AuthDerived (.archObjectCap (.pageCap d p R m sz none)) c :=
   AuthDerived.of_parts hrefs hauth (fun o h => by simp [untypedRange] at h) (fun r r' h => by cases h)
     (fun a asid h ha => by cases h; simp [acapAsid] at ha) (fun i h => by simp [capIrqsControlled] at h)
 
@@ -34,29 +34,30 @@ theorem deriveCap_derived {σ : State Z} {slot : CslotPtr} {cap c' : Cap} {s' : 
     simp only at h
     unfold archDeriveCap at h
     cases a with
-    | pageTableCap p ty md =>
+    | eptCap p l md =>
       cases md with
       | none => have := throwE_mem h; simp at this
       | some m => obtain ⟨rfl, rfl⟩ := ret h; exact ⟨AuthDerived.refl _, rfl⟩
-    | frameCap p R sz d md =>
+    | pageTableCap p md =>
+      cases md with
+      | none => have := throwE_mem h; simp at this
+      | some m => obtain ⟨rfl, rfl⟩ := ret h; exact ⟨AuthDerived.refl _, rfl⟩
+    | pageDirectoryCap p md =>
+      cases md with
+      | none => have := throwE_mem h; simp at this
+      | some m => obtain ⟨rfl, rfl⟩ := ret h; exact ⟨AuthDerived.refl _, rfl⟩
+    | pdPointerTableCap p md =>
+      cases md with
+      | none => have := throwE_mem h; simp at this
+      | some m => obtain ⟨rfl, rfl⟩ := ret h; exact ⟨AuthDerived.refl _, rfl⟩
+    | pml4Cap p md =>
+      cases md with
+      | none => have := throwE_mem h; simp at this
+      | some m => obtain ⟨rfl, rfl⟩ := ret h; exact ⟨AuthDerived.refl _, rfl⟩
+    | pageCap d p R mt sz md =>
       obtain ⟨rfl, rfl⟩ := ret h
       exact ⟨authDerived_frame_unmapped (fun _ h => h) (fun _ h => h), rfl⟩
-    | ext e =>
-      cases e with
-      | stage2VSpaceCap p md =>
-        simp only [ExtArchCap.deriveWith] at h
-        by_cases hm : md.isSome
-        · rw [if_pos hm] at h; obtain ⟨rfl, rfl⟩ := ret h; exact ⟨AuthDerived.refl _, rfl⟩
-        · rw [if_neg hm] at h; have := throwE_mem h; simp at this
-      | highVSpaceCap p md =>
-        simp only [ExtArchCap.deriveWith] at h
-        by_cases hm : md.isSome
-        · rw [if_pos hm] at h; obtain ⟨rfl, rfl⟩ := ret h; exact ⟨AuthDerived.refl _, rfl⟩
-        · rw [if_neg hm] at h; have := throwE_mem h; simp at this
-      | stage2FrameCap p R sz d md =>
-        simp only [ExtArchCap.deriveWith] at h
-        obtain ⟨rfl, rfl⟩ := ret h
-        exact ⟨authDerived_frame_unmapped (fun _ h => h) (fun _ h => h), rfl⟩
+    | ioPortControlCap => obtain ⟨rfl, rfl⟩ := ret h; exact ⟨AuthDerived.null _, rfl⟩
     | _ => obtain ⟨rfl, rfl⟩ := ret h; exact ⟨AuthDerived.refl _, rfl⟩
   | untypedCap d p b f =>
     simp only at h
