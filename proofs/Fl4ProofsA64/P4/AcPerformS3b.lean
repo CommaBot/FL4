@@ -1,15 +1,17 @@
 /-
 P4 (DESIGN.md §9), S3b, AArch64: **arms of `fl4PerformInvocation`**, from the entry invariants at the decode state `σ`
 and the perform state `σp` (`Carry`: time accounting and the `restart` write): the endpoint, notification, Reply and
-arch invocations. The invoked cap is the one the decoder read, held in a slot of the subject's objects (`HeldAt`).
+(in `AcArchWireS3b`) arch invocations. The invoked cap is the one the decoder read, held in a slot of the subject's objects (`HeldAt`).
 
-Premises: `ArchInvOk` **[W]** (all arch invocations; S4). Hooks left in statements: the notification arm's `SigInv`
+The arch arm is `AcArchWireS3b`; its premises are `ArchInvOk`. Hooks left in statements: the notification arm's `SigInv`
 (S1, with its scoped [S] facts) and the Reply arm's no-timeout condition (S3a-T). They must not reach the entry top.
 -/
 import Fl4ProofsA64.P4.AcIpcCarry
 import Fl4ProofsA64.P4.AcIpcDisp
 import Fl4ProofsA64.P4.AcIpcEntry
 import Fl4ProofsA64.P4.AcSignal6
+import Fl4ProofsA64.P4.AcInvUtA
+import Fl4ProofsA64.P3.Stage3J7A
 
 set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
@@ -29,17 +31,27 @@ structure HeldAt (aag : PASA L) (σ : State Unit) (sl : CslotPtr) (c : Cap) : Pr
   own : aag.objAbs sl.1 = aag.subject
   cap : capsOfState σ sl = some c
 
-/-- **[W] The arch invocations** (S4): a decoded arch invocation, performed after the `restart` write, keeps
-`Integrity ∧ PasRefined`. Covers every arm of `fl4ArchPerformInvocation`: `spec` (l4v's `archPerformInvocation`: page
-table and frame map / unmap, cache flushes, ASIDControl, ASIDPool, VSpace, VCPU and SGI operations), `deriveSubframe`,
-`testAndClearAccessed`, `extVSpace` (Stage-2 and high VSpace) and `vcpu`. -/
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3 in
+/-- The syscall-entry record at the decode state `σ`, whatever the store and arch types. -/
+def ArchEntryA (σ : State Unit) : Prop :=
+  ∃ (S : Type) (st : machine.Store S) (_ : LawfulStore st) (A : Type) (ar : machine.Arch A) (nA : Aeneas.Std.U64)
+    (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set Aeneas.Std.U64) (Lv : Aeneas.Std.U64 → Nat)
+    (ia ie : Nat) (N E Rp : Set Aeneas.Std.U64) (Bf : Set (Aeneas.Std.U64 × Fl4SpecA64.Word))
+    (stack : Aeneas.Std.U64 → List Aeneas.Std.U64) (κ : Aeneas.Std.U64 → Aeneas.Std.U64) (n : Nat) (s : S) (a : A)
+    (m : McState),
+    JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m
+
+/-- What the arch arm still takes (`perform_arch`, `AcArchWireS3b`): **[P]** `ipa`, the Stage-2 width; **[W]** `vcpu` (L3),
+the VCPU outcomes `.vcpu _` and `.spec (.invokeVCPU _)`, performed after the `restart` write. -/
 structure ArchInvOk (aag : PASA L) : Prop where
-  arch : ∀ (σ σp : State Unit) (calling : Bool) (l : Fl4Label) (args : List Data) (xSlot : CapRef) (cte : CslotPtr)
+  ipa : fl4A64Platform.s2IpaBits = 40
+  vcpu : ∀ (σ σp : State Unit) (calling : Bool) (l : Fl4Label) (args : List Data) (xSlot : CapRef) (cte : CslotPtr)
     (cap : ArchCap) (ex : List (Cap × CslotPtr)) (inv : Fl4ArchInvocation) (s' : State Unit),
-    PasRefined aag σ → PasRefined aag σp → Carry σ.curThread σ σp → σp.curDomain = σ.curDomain →
+    ArchEntryA σ → PasRefined aag σ → PasRefined aag σp → Carry σ.curThread σ σp → σp.curDomain = σ.curDomain →
     aag.objAbs σ.curThread = aag.subject → HeldAt aag σ cte (.archObjectCap cap) → (∀ c ∈ ex, HeldAt aag σ c.2 c.1) →
     (Except.ok inv, s') ∈ ((fl4ArchDecodeInvocation calling l args xSlot cte cap ex :
       SEMonad Unit Fl4ArchInvocation) σ).1 →
+    ((∃ i, inv = .vcpu i) ∨ ∃ j, inv = .spec (.invokeVCPU j)) →
     ∀ y ∈ ((fl4ArchPerformInvocation inv : PMonad Unit (List Data)) σp).1,
       Integrity aag σp y.2 ∧ PasRefined aag y.2
 
@@ -165,21 +177,6 @@ theorem perform_reply (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σp) (I
       rw [es4, est, hst] at k2
       dsimp only at k2
       exact same (Prod.mk.inj (pure_mem k2)).2
-
-/-- **Arch invocation**, from `ArchInvOk` [W]. -/
-theorem perform_arch (W : ArchInvOk aag) (hp0 : PasRefined aag σ) (hp : PasRefined aag σp)
-    (C : Carry σ.curThread σ σp) (hcd : σp.curDomain = σ.curDomain) (hown : aag.objAbs σ.curThread = aag.subject)
-    {calling : Bool} {l : Fl4Label}
-    {args : List Data} {xSlot : CapRef} {cte : CslotPtr} {cap : ArchCap} {ex : List (Cap × CslotPtr)}
-    {inv : Fl4ArchInvocation} {s' : State Unit} (H : HeldAt aag σ cte (.archObjectCap cap))
-    (hx : ∀ c ∈ ex, HeldAt aag σ c.2 c.1)
-    (hdec : (Except.ok inv, s') ∈ ((fl4ArchDecodeInvocation calling l args xSlot cte cap ex :
-      SEMonad Unit Fl4ArchInvocation) σ).1)
-    {block call donate : Bool} {y : Except Unit (List Data) × State Unit}
-    (h : y ∈ ((fl4PerformInvocation block call donate (.invokeArchObject inv) : PMonad Unit (List Data)) σp).1) :
-    Integrity aag σp y.2 ∧ PasRefined aag y.2 :=
-  W.arch σ σp calling l args xSlot cte cap ex inv s' hp0 hp C hcd hown H hx hdec y
-    (by unfold fl4PerformInvocation at h; exact h)
 
 end
 

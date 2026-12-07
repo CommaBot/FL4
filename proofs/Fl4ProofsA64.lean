@@ -2762,6 +2762,10 @@ import Fl4ProofsA64.P4.AcArmWireS3b
 import Fl4ProofsA64.P4.AcWitPolS3b
 import Fl4ProofsA64.P4.AcArchSpecS3b
 import Fl4ProofsA64.P4.AcArchInvS3b
+import Fl4ProofsA64.P4.AcExtDec1
+import Fl4ProofsA64.P4.AcExtDec2
+import Fl4ProofsA64.P4.AcArchWireS3b
+import Fl4ProofsA64.P4.AcWitDebtS3b
 import Fl4ProofsA64.P4.AcWitSyscallS3b
 import Fl4ProofsA64.P4.AcWitRecvS3b
 import Fl4ProofsA64.P4.AcWitCombS3b
@@ -2784,6 +2788,7 @@ import Fl4ProofsA64.P4.AcPreemptS3b
 import Fl4ProofsA64.P4.AcRecvS3b
 import Fl4ProofsA64.P4.AcEntryRecvS3b
 import Fl4ProofsA64.P4.AcEntryYieldS3b
+import Fl4ProofsA64.P4.AcEntrySyscallS3b
 import Fl4ProofsA64.P4.AcDecodeIrq
 import Fl4ProofsA64.P4.AcFrameNoWrapS3b
 import Fl4ProofsA64.P4.AcIpcSendG
@@ -2822,3 +2827,5 @@ import Fl4ProofsA64.P4.AcVsVcpu
 import Fl4ProofsA64.P4.AcVsLevel
 import Fl4ProofsA64.P4.AcVsDecAsid
 import Fl4ProofsA64.P4.AcVsAsidOk
+import Fl4ProofsA64.P4.AcVcpuDecode
+import Fl4ProofsA64.P4.AcVcpuNv
