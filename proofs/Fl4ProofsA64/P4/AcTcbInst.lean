@@ -93,7 +93,8 @@ theorem CapPolicyOk.stateFree {σ : State Z} {x : ObjRef} {c : Cap} (h : CapPoli
     (hNR : ∀ r r', c ≠ .replyCap r r') (σ' : State Z) : CapPolicyOk aag σ' x c where
   objs := h.objs
   untyped := h.untyped
-  reply r r' rep t hc _ _ := absurd hc (hNR r r')
+  reply r r' rep t a hc _ _ _ := absurd hc (hNR r r')
+  replyLbl r r' hc := absurd hc (hNR r r')
   asid := h.asid
   irq := h.irq
 
