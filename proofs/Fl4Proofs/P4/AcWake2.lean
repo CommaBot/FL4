@@ -37,7 +37,7 @@ theorem SigInv.of_tcbUpdate {σ σ' : State Z} {d : ObjRef} {t t' : Tcb} (hI : S
     (hcaps : capOf (.tcb t') = capOf (.tcb t)) (hbound : t'.tcbBoundNotification = t.tcbBoundNotification)
     (hsc : t'.tcbSchedContext = t.tcbSchedContext) (hdom : t'.tcbDomain = t.tcbDomain)
     (hst : ∀ x ∈ tcbStToAuth t'.tcbState, x ∈ tcbStToAuth t.tcbState)
-    (_hv : t'.tcbState ≠ .ext .runningVM) (hrb : receiveBlocked t'.tcbState = true → t'.tcbState = t.tcbState) :
+    (_hv : t'.tcbState ≠ .runningVM) (hrb : receiveBlocked t'.tcbState = true → t'.tcbState = t.tcbState) :
     SigInv aag S σ' ∧ NotQueued S d σ' := by
   have nt : ∀ v ko, σ'.kheap v = some ko → (∀ t2, ko ≠ .tcb t2) → σ.kheap v = some ko := by
     intro v ko hv hn
