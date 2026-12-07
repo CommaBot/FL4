@@ -460,6 +460,17 @@ theorem σsc_not_integrity : ¬ Integrity aag0 σ1 σsc := by
   subst h2
   simp [tcb1, defaultTcb] at hsc
 
+/-- **Concrete negative example (S0 delta 4c)**: a bystander outside every context's bind set is still rejected: in `aag0`
+no context label has `schedBind` both to a subject and to the bystander's label, so neither `tcbScReclaim` nor
+`tcbCompleteYieldTo` fires on it. -/
+theorem aag0_no_double_schedBind : ¬ ∃ sl : Nat, (∃ s ∈ ({0} : Set Nat), (sl, Auth.schedBind, s) ∈ aag0.policy) ∧
+    (sl, Auth.schedBind, 1) ∈ aag0.policy := by
+  rintro ⟨sl, ⟨s, hs, h1⟩, h2⟩
+  simp only [Set.mem_singleton_iff] at hs
+  subst hs
+  simp [aag0] at h1 h2
+  omega
+
 /-- The relation is not empty: the unchanged state is related to itself. -/
 theorem σ1_integrity : Integrity aag0 σ1 σ1 := Integrity.refl _ _
 
