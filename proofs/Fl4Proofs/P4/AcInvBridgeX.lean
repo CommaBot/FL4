@@ -40,11 +40,11 @@ structure BridgeX (th : Fl4Proofs.P3.TypedHeap) (mem : U64 → U64) (σ : State 
   crel : Fl4Proofs.P3.CRel th mem σ G
   /-- x86 P3: `LiveDN`'s `NullOrig` (`P3/LiveDefs.lean`). -/
   nullOrig : Fl4Proofs.P3.NullOrig th mem σ
-  /-- **[J-x86-bridge?]** the converse cover: every holder object of the spec heap (a TCB or a well-formed CNode) is a typed-heap object
-  (candidates `JAtZ.thk`, `Sched.ObjCover`, `Sched.SpecCover`). -/
-  cover : ∀ o : ObjRef, HolderOkA σ o → ∃ p : U64, p.bv = o ∧ ((∃ r, th p = some (.cnode r)) ∨ th p = some .tcb)
-  /-- **[J-x86-bridge?]** (1) an original cap's slot is a slot of the heap. -/
-  origSlot : ∀ sl, σ.isOriginalCap sl = true → SpecSlotA σ sl
+  /-- x86 P3: `FinInv.kt` (`JAtZ.dstate.2.2.1`): every well-formed CNode and every TCB of the spec heap is a typed-heap object. -/
+  kt : Fl4Proofs.P3.KTyped th σ
+  /-- x86 P3: the `horig` premise of the P3 decode theorems (`decode_invocation_untyped`, `P3/DecodeTop.lean:314`): an original cap's slot is a
+  typed-heap slot.  Not a field of `JAtZ`; carried by P3 as a premise, established at boot (`JBoot*Cs.w*_orig`). **[J-x86-bridge?]** -/
+  horig : ∀ sl, σ.isOriginalCap sl = true → Fl4Proofs.P3.AbsSlot th sl
   /-- **[J-x86-bridge?]** an Untyped cap in a spec slot does not wrap (`UtInv`/`utc` give it for RAM untypeds, not traced). -/
   utOk : ∀ sl d p bits fi, HolderOkA σ sl.1 → capsOfState σ sl = some (.untypedCap d p bits fi) →
     p ≤ p + ((1 : BitVec 64) <<< bits) - 1
@@ -56,7 +56,10 @@ theorem BridgeX.holder_rel (X : BridgeX th mem σ G) {sl : CslotPtr} {cap : Cap}
     (hc : capsOfState σ sl = some cap) :
     Fl4Proofs.P3.AbsSlot th sl ∧ ∃ c, Fl4Proofs.P3.capAt mem (Fl4Proofs.P3.cslotAddr sl) = ok c ∧
       Fl4Proofs.P3.CapRel c cap := by
-  obtain ⟨p, hp, hk⟩ := X.cover sl.1 hh
+  obtain ⟨p, hp, hk⟩ : ∃ p : U64, p.bv = sl.1 ∧ ((∃ r, th p = some (.cnode r)) ∨ th p = some .tcb) := by
+    rcases hh with ⟨t, ht⟩ | ⟨r, cs, hkc, hwf⟩
+    · exact ⟨⟨sl.1⟩, rfl, Or.inr ((X.kt sl.1).2 t ht)⟩
+    · exact ⟨⟨sl.1⟩, rfl, Or.inl ⟨r, (X.kt sl.1).1 r cs hkc hwf⟩⟩
   obtain ⟨o, idx⟩ := sl
   simp only at hp hh hc ⊢
   subst hp
@@ -109,7 +112,7 @@ theorem AcInvA.ofBridgeX (m : McState) (n : Nat) (hS : Fl4Proofs.P3.SInvR.G4.SIn
     have e' : G.par (Fl4Proofs.P3.cslotAddr sl) = some (Fl4Proofs.P3.cslotAddr q) := by simpa using e.symm
     rw [X.crel.2.2.2.1.orig q hs.2]
     exact X.crel.2.2.2.2.orig _ _ e'
-  origSlot := X.origSlot
+  origSlot sl h := absSlot_spec X.crel.1 (X.horig sl h)
   nullOrig sl hh hc := by
     obtain ⟨hA, c, hca, hrel⟩ := X.holder_rel hh hc
     have hnull : c = .Null := (hrel.null_iff.1 rfl)
