@@ -96,12 +96,15 @@ theorem receiveIpc_eq_after_null {σ : State Z} {p e : ObjRef} (hQ : NtfnQuiet p
     simp only [nd_pure_bind']
     rw [nd_bind_one (getNotification_eq hn)]
     have hia := quiet_hia hna
-    simp only [hia, Bool.false_eq_true, and_false, if_false, ne_eq, reduceCtorEq, not_false_eq_true, true_and, NonDet.when]
+    rw [if_neg (show ¬ ((some n : Option ObjRef) ≠ none ∧ isActive nt = true) by simp [hia])]
+    simp only [NonDet.when]
     by_cases hbl : block = true
-    · simp only [hbl, if_true]
-      have hnoop : maybeReturnSc (Z := Z) (the (some n)) p σ = ({((), σ)}, False) := maybeReturnSc_noop hx hn hsc hns
-      rw [nd_bind_one hnoop]
-      first | rfl | simp [recvAfter]
+    · have hnoop : maybeReturnSc (Z := Z) (the (some n)) p σ = ({((), σ)}, False) := maybeReturnSc_noop hx hn hsc hns
+      rw [if_pos (show (some n : Option ObjRef) ≠ none ∧ block = true from ⟨by simp, hbl⟩), nd_bind_one hnoop]
+      rfl
+    · rw [if_neg (show ¬ ((some n : Option ObjRef) ≠ none ∧ block = true) from fun h => hbl h.2)]
+      refine (nd_pure_bind' () _ σ).trans ?_
+      rfl
     · simp only [hbl, if_false]
       refine (nd_pure_bind' () _ σ).trans ?_
       first | rfl | simp [recvAfter]
@@ -129,12 +132,15 @@ theorem receiveIpc_eq_after_reply {σ : State Z} {p e r : ObjRef} (hQ : NtfnQuie
     simp only [nd_pure_bind']
     rw [nd_bind_one (getNotification_eq hn)]
     have hia := quiet_hia hna
-    simp only [hia, Bool.false_eq_true, and_false, if_false, ne_eq, reduceCtorEq, not_false_eq_true, true_and, NonDet.when]
+    rw [if_neg (show ¬ ((some n : Option ObjRef) ≠ none ∧ isActive nt = true) by simp [hia])]
+    simp only [NonDet.when]
     by_cases hbl : block = true
-    · simp only [hbl, if_true]
-      have hnoop : maybeReturnSc (Z := Z) (the (some n)) p σ = ({((), σ)}, False) := maybeReturnSc_noop hx hn hsc hns
-      rw [nd_bind_one hnoop]
-      first | rfl | simp [recvAfter]
+    · have hnoop : maybeReturnSc (Z := Z) (the (some n)) p σ = ({((), σ)}, False) := maybeReturnSc_noop hx hn hsc hns
+      rw [if_pos (show (some n : Option ObjRef) ≠ none ∧ block = true from ⟨by simp, hbl⟩), nd_bind_one hnoop]
+      rfl
+    · rw [if_neg (show ¬ ((some n : Option ObjRef) ≠ none ∧ block = true) from fun h => hbl h.2)]
+      refine (nd_pure_bind' () _ σ).trans ?_
+      rfl
     · simp only [hbl, if_false]
       refine (nd_pure_bind' () _ σ).trans ?_
       first | rfl | simp [recvAfter]
