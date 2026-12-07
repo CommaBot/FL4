@@ -38,7 +38,7 @@ theorem IntegritySubjects.refl (aag : PASX L) (subjects : Set L) (activate : Pro
   io _ := Or.inl rfl
 
 theorem Integrity.refl (aag : PASX L) (σ : State Z) : Integrity aag σ σ :=
-  IntegritySubjects.refl _ _ _ _ _
+  IntegritySubjects.refl _ _ _ _
 
 /-! ### The thread facts of `integrity_trans` -/
 

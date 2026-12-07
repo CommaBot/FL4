@@ -17,7 +17,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type} [HasIoAbs L]  {aag : PASX L}
+variable {L Z : Type} [HasIoAbs L] [StateExt Z] {aag : PASX L}
 
 /-- Two scheduling contexts that differ at most in refills, consumed time and refill maximum. -/
 def ChargeEq (sc sc' : SchedContext) : Prop :=
@@ -132,20 +132,19 @@ theorem Integrity.of_frameC {σ σ' : State Z} (h : FrameC σ σ') (hm : aag.may
       rw [hk'] at hh
       simp only [Option.some.injEq, KernelObject.archObj.injEq, ArchKernelObj.asidPool.injEq] at hh
       exact absurd hh hne⟩
-  hyp x := by
-    refine ⟨by rw [h.arch], fun _ => ?_⟩
-    have hv : vcpuAt σ' x = vcpuAt σ x := by
+  hyp x := fun _ v hv => by
+    have e : vcpuAt σ' x = vcpuAt σ x := by
       unfold vcpuAt
       rcases h.kheap x with e | ⟨sc, n, sc', a, b, c⟩
       · rw [e]
       · rw [a, b]
-    rw [hv, h.arch, h.machine.vcpu]
-    exact ⟨rfl, VcpuRunRel.refl _ _⟩
+    rw [e]; exact hv
   fpu x := fun _ => by
-    rw [fpuOfState_eq, fpuOfState_eq, h.machine.fpu]
+    rw [fpuOfState_eq, fpuOfState_eq]
     rcases h.kheap x with e | ⟨sc, n, sc', a, b, c⟩
     · rw [e]
     · rw [a, b]; simp [objFpu]
+  io q := Or.inl (by rw [h.arch])
 
 end
 

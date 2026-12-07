@@ -16,7 +16,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type} [HasIoAbs L]  {aag : PASX L}
+variable {L Z : Type} [HasIoAbs L] [StateExt Z] {aag : PASX L}
 
 /-- Integrity from the initial state with the memory-visible machine state unchanged. -/
 structure Hold (aag : PASX L) (σ0 σ : State Z) : Prop where
@@ -70,21 +70,18 @@ theorem Integrity.update_obj {σ0 σ σ' : State Z} (hm : aag.mayEditReadyQueues
         cases old <;> simp_all [NonArchObj]
       rw [hk, Function.update_of_ne hxp]
       exact ⟨⟨pool1, hp1⟩, fun pool' h' hne => k1 pool' h' hne⟩
-    hyp := fun x => by
-      have h1 := hi.hyp x
-      have hv : vcpuAt σ' x = vcpuAt σ x := vcpuAt_update_nonarch hold hk ho hn x
-      unfold IntegrityHyp at h1 ⊢
-      rw [hv, harch, hmach.vcpu]
-      exact h1
+    hyp := fun x hl v hv => by
+      rw [vcpuAt_update_nonarch hold hk ho hn x]; exact hi.hyp x hl v hv
     fpu := fun x hl => by
       have h1 := hi.fpu x hl
-      rw [fpuOfState_eq, fpuOfState_eq, hmach.fpu, hk]
-      rw [fpuOfState_eq, fpuOfState_eq] at h1
+      rw [fpuOfState_eq, fpuOfState_eq] at h1 ⊢
+      rw [hk]
       by_cases hx : x = p
       · subst hx
         simp only [Function.update_self, hold] at h1 ⊢
-        simpa [hfpu] using h1
-      · simpa [Function.update_of_ne hx] using h1 }
+        simpa [hfpu ()] using h1
+      · simpa [Function.update_of_ne hx] using h1
+    io := fun q => by unfold IntegrityIo; rw [harch]; exact hi.io q }
 
 /-! ### History triples -/
 

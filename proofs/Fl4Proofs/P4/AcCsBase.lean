@@ -9,6 +9,7 @@ P4 (DESIGN.md §9), S2a, AArch64: **the base of the CSpace integrity proofs.**
 No premises. New module; S0 / S1 files untouched.
 -/
 import Fl4Proofs.P4.AcHoare
+import Fl4Proofs.P3.MdbInsert
 
 namespace Fl4Proofs.P4
 
@@ -21,50 +22,46 @@ variable {L Z : Type} [HasIoAbs L]  {aag : PASX L}
 
 /-! ## The seven TCB cap slots -/
 
-/-- The cap in TCB slot `i` (`i < 7`). -/
+/-- The cap in TCB slot `i` (`i < 6`). -/
 def tcbField (t : Tcb) : Nat → Cap
   | 0 => t.tcbCtable
   | 1 => t.tcbVtable
   | 2 => t.tcbIpcframe
   | 3 => t.tcbFaultHandler
   | 4 => t.tcbTimeoutHandler
-  | 5 => t.tcbExt.tcbStage2
-  | _ => t.tcbExt.tcbHighVSpace
+  | _ => t.tcbEpt
 
-/-- Set the cap in TCB slot `i` (`i < 7`). -/
+/-- Set the cap in TCB slot `i` (`i < 6`). -/
 def tcbSetField (t : Tcb) (c : Cap) : Nat → Tcb
   | 0 => { t with tcbCtable := c }
   | 1 => { t with tcbVtable := c }
   | 2 => { t with tcbIpcframe := c }
   | 3 => { t with tcbFaultHandler := c }
   | 4 => { t with tcbTimeoutHandler := c }
-  | 5 => { t with tcbExt := { t.tcbExt with tcbStage2 := c } }
-  | _ => { t with tcbExt := { t.tcbExt with tcbHighVSpace := c } }
+  | _ => { t with tcbEpt := c }
 
-theorem tcbIdx_eq_iff {i j : Nat} (hi : i < 7) (hj : j < 7) : tcbCnodeIndex i = tcbCnodeIndex j ↔ i = j :=
-  ⟨fun e => Fl4Proofs.P3.tcbIdx_inj i (by omega) j (by omega) e, fun h => h ▸ rfl⟩
+theorem tcbIdx_eq_iff {i j : Nat} (hi : i < 6) (hj : j < 6) : tcbCnodeIndex i = tcbCnodeIndex j ↔ i = j :=
+  ⟨fun e => Fl4Proofs.P3.tcbCnodeIndex_inj (by simp [Fl4Proofs.P3.tcbSlots]; omega) (by simp [Fl4Proofs.P3.tcbSlots]; omega) e, fun h => h ▸ rfl⟩
 
-theorem tcbCnodeMap_field (t : Tcb) {i : Nat} (hi : i < 7) : tcbCnodeMap t (tcbCnodeIndex i) = some (tcbField t i) := by
+theorem tcbCnodeMap_field (t : Tcb) {i : Nat} (hi : i < 6) : tcbCnodeMap t (tcbCnodeIndex i) = some (tcbField t i) := by
   unfold tcbCnodeMap
   simp only [Function.update_apply]
-  interval_cases i <;> simp (disch := omega) [tcbField, tcbStage2Slot, tcbHighVSpaceSlot, tcbIdx_eq_iff]
+  interval_cases i <;> simp (disch := omega) [tcbField, tcbIdx_eq_iff]
 
 /-- A cap a TCB's slot map holds is one of its seven fields. -/
 theorem tcbCnodeMap_some' {t : Tcb} {idx : CnodeIndex} {c : Cap} (h : tcbCnodeMap t idx = some c) :
-    ∃ i, i < 7 ∧ idx = tcbCnodeIndex i ∧ c = tcbField t i := by
-  by_cases hex : ∃ i, i < 7 ∧ idx = tcbCnodeIndex i
+    ∃ i, i < 6 ∧ idx = tcbCnodeIndex i ∧ c = tcbField t i := by
+  by_cases hex : ∃ i, i < 6 ∧ idx = tcbCnodeIndex i
   · obtain ⟨i, hi, rfl⟩ := hex
     rw [tcbCnodeMap_field t hi] at h
     exact ⟨i, hi, rfl, (Option.some.inj h).symm⟩
   · exfalso
-    have hn : ∀ i, i < 7 → idx ≠ tcbCnodeIndex i := fun i hi e => hex ⟨i, hi, e⟩
-    have h6 : idx ≠ tcbCnodeIndex tcbHighVSpaceSlot := hn 6 (by omega)
-    have h5 : idx ≠ tcbCnodeIndex tcbStage2Slot := hn 5 (by omega)
+    have hn : ∀ i, i < 6 → idx ≠ tcbCnodeIndex i := fun i hi e => hex ⟨i, hi, e⟩
     unfold tcbCnodeMap at h
     simp only [Function.update_apply] at h
-    simp [h6, h5, hn 4 (by omega), hn 3 (by omega), hn 2 (by omega), hn 1 (by omega), hn 0 (by omega)] at h
+    simp [hn 5 (by omega), hn 4 (by omega), hn 3 (by omega), hn 2 (by omega), hn 1 (by omega), hn 0 (by omega)] at h
 
-theorem tcbField_set (t : Tcb) (c : Cap) {i j : Nat} (hi : i < 7) (hj : j < 7) :
+theorem tcbField_set (t : Tcb) (c : Cap) {i j : Nat} (hi : i < 6) (hj : j < 6) :
     tcbField (tcbSetField t c i) j = if j = i then c else tcbField t j := by
   interval_cases i <;> interval_cases j <;> simp [tcbField, tcbSetField]
 
@@ -75,24 +72,20 @@ structure TcbSameNonCap (t t' : Tcb) : Prop where
   arch : t'.tcbArch = t.tcbArch
   sc : t'.tcbSchedContext = t.tcbSchedContext
   dom : t'.tcbDomain = t.tcbDomain
-  run : t'.tcbExt.tcbRunVcpu = t.tcbExt.tcbRunVcpu
 
-theorem tcbSetField_same (t : Tcb) (c : Cap) {i : Nat} (hi : i < 7) : TcbSameNonCap t (tcbSetField t c i) := by
-  interval_cases i <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+theorem tcbSetField_same (t : Tcb) (c : Cap) {i : Nat} (hi : i < 6) : TcbSameNonCap t (tcbSetField t c i) := by
+  interval_cases i <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- `setCap`'s TCB arms, as `tcbSetField`. -/
-theorem setCap_tcb_arm (t : Tcb) (c : Cap) {i : Nat} (hi : i < 7) :
+theorem setCap_tcb_arm (t : Tcb) (c : Cap) {i : Nat} (hi : i < 6) :
     (if tcbCnodeIndex i = tcbCnodeIndex 0 then some { t with tcbCtable := c }
      else if tcbCnodeIndex i = tcbCnodeIndex 1 then some { t with tcbVtable := c }
      else if tcbCnodeIndex i = tcbCnodeIndex 2 then some { t with tcbIpcframe := c }
      else if tcbCnodeIndex i = tcbCnodeIndex 3 then some { t with tcbFaultHandler := c }
      else if tcbCnodeIndex i = tcbCnodeIndex 4 then some { t with tcbTimeoutHandler := c }
-     else if tcbCnodeIndex i = tcbCnodeIndex tcbStage2Slot then
-       some { t with tcbExt := { t.tcbExt with tcbStage2 := c } }
-     else if tcbCnodeIndex i = tcbCnodeIndex tcbHighVSpaceSlot then
-       some { t with tcbExt := { t.tcbExt with tcbHighVSpace := c } }
+     else if tcbCnodeIndex i = tcbCnodeIndex 5 then some { t with tcbEpt := c }
      else none) = some (tcbSetField t c i) := by
-  interval_cases i <;> simp (disch := omega) [tcbSetField, tcbStage2Slot, tcbHighVSpaceSlot, tcbIdx_eq_iff]
+  interval_cases i <;> simp (disch := omega) [tcbSetField, tcbIdx_eq_iff]
 
 end
 

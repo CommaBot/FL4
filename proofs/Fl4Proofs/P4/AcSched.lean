@@ -12,7 +12,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type} [HasIoAbs L]  {aag : PASX L}
+variable {L Z : Type} [HasIoAbs L] [StateExt Z] {aag : PASX L}
 
 /-! ### Heap readers -/
 

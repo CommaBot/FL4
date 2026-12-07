@@ -12,7 +12,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type} [HasIoAbs L]  {aag : PASX L}
+variable {L Z : Type} [HasIoAbs L] [StateExt Z] {aag : PASX L}
 
 theorem pure_mem {α : Type} {σ : State Z} {a : α} {y : α × State Z} (h : y ∈ ((Pure.pure a : SMonad Z α) σ).1) :
     y = (a, σ) := h
@@ -105,7 +105,7 @@ theorem setCap_mem {σ : State Z} {c : Cap} {p : ObjRef} {cref : CnodeIndex} {x 
       simp [NonDet.fail] at hy2
   | tcb t =>
     dsimp only at h1
-    have key : ∀ i, i < 7 → cref = tcbCnodeIndex i →
+    have key : ∀ i, i < 6 → cref = tcbCnodeIndex i →
         x ∈ ((bind (pure (KernelObject.tcb (tcbSetField t c i)) : SMonad Z KernelObject)
           (fun obj' => setObject p obj')) σ).1 →
         ∃ ko ko', σ.kheap p = some ko ∧ CapSlotUpd cref c ko ko' ∧ x = ((), updHeap σ p ko') := by

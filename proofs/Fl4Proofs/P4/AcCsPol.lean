@@ -20,7 +20,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type} [HasIoAbs L]  {aag : PASX L}
+variable {L Z : Type} [HasIoAbs L] [StateExt Z] {aag : PASX L}
 
 /-! ## The policy edges of a cap -/
 
@@ -122,7 +122,7 @@ theorem CapPolicyOk.of_reply {σ σ' : State Z} {x : ObjRef} {c : Cap} (h : CapP
 /-- What `setCap c (_, cref)` does to the object. -/
 def CapSlotUpd (cref : CnodeIndex) (c : Cap) : KernelObject → KernelObject → Prop
   | .cnode sz cn, .cnode sz' cn' => sz' = sz ∧ cn' = Function.update cn cref (some c) ∧ cref ∈ dom cn
-  | .tcb t, .tcb t' => ∃ i, i < 7 ∧ cref = tcbCnodeIndex i ∧ t' = tcbSetField t c i
+  | .tcb t, .tcb t' => ∃ i, i < 6 ∧ cref = tcbCnodeIndex i ∧ t' = tcbSetField t c i
   | _, _ => False
 
 theorem CapSlotUpd.capOf_cases {cref : CnodeIndex} {c : Cap} {ko ko' : KernelObject} (h : CapSlotUpd cref c ko ko')
@@ -183,10 +183,6 @@ theorem CapSlotUpd.tcb {cref : CnodeIndex} {c : Cap} {ko : KernelObject} {t' : T
     obtain ⟨i, hi, -, rfl⟩ := h
     exact ⟨t, rfl, tcbSetField_same t c hi⟩
 
-theorem CapSlotUpd.nonVs {cref : CnodeIndex} {c : Cap} {ko ko' : KernelObject} (h : CapSlotUpd cref c ko ko') :
-    ¬ IsVsObj ko ∧ ¬ IsVsObj ko' := by
-  cases ko <;> cases ko' <;> simp only [CapSlotUpd] at h <;> simp [IsVsObj]
-
 theorem CapSlotUpd.cnode_of {cref : CnodeIndex} {c : Cap} {ko : KernelObject} {sz : Nat} {cn' : CnodeIndex → Option Cap}
     (h : CapSlotUpd cref c ko (.cnode sz cn')) : ∃ cn, ko = .cnode sz cn := by
   cases ko <;> simp only [CapSlotUpd] at h
@@ -240,19 +236,18 @@ theorem Integrity.of_ownedUpd (σ : State Z) (p : ObjRef) (ko : KernelObject) (h
       rw [hy] at h
       simp only [Option.some.injEq, KernelObject.archObj.injEq, ArchKernelObj.asidPool.injEq] at h
       exact absurd h hne⟩
-  hyp x := by
-    refine ⟨rfl, fun hn => ?_⟩
+  hyp x := fun hn v hv => by
     have hx : x ≠ p := by intro hx; subst hx; exact hn (by rw [hown]; rfl)
-    have hv : vcpuAt (updHeap σ p ko) x = vcpuAt σ x := by simp [vcpuAt, updHeap, Function.update_of_ne hx]
-    rw [hv]
-    exact ⟨rfl, VcpuRunRel.refl _ _⟩
+    have e : vcpuAt (updHeap σ p ko) x = vcpuAt σ x := by simp [vcpuAt, updHeap, Function.update_of_ne hx]
+    rw [e]; exact hv
   fpu x := fun hn => by
     have hx : x ≠ p := by intro hx; subst hx; exact hn (by rw [hown]; rfl)
-    simp [fpuOfState, tcbOf_updHeap_ne σ ko hx]
+    rw [tcbOf_updHeap_ne σ ko hx]
+  io p := Or.inl rfl
 
 /-! ## `PasRefined` after a cap-slot write -/
 
-theorem TcbSameNonCap.refl (t : Tcb) : TcbSameNonCap t t := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+theorem TcbSameNonCap.refl (t : Tcb) : TcbSameNonCap t t := ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- **A cap-slot write of a `CapPolicyOk` cap into an object keeps `PasRefined`.** -/
 theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag σ) {oref : ObjRef} {cref : CnodeIndex} {c : Cap}
@@ -309,8 +304,17 @@ theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag σ) {oref : Obj
       exact ⟨t, by simp [tcbOf, hold], hs⟩
     · rw [tcbOf_updHeap_ne σ ko' ho] at h
       exact ⟨t', h, TcbSameNonCap.refl t'⟩
-  have hK : VsKeepA σ (updHeap σ oref ko') := VsKeepA.of_update hold hup.nonVs.1 hup.nonVs.2 rfl rfl
-  refine { wf := hp.wf, irqMap := hp.irqMap, domMap := ?_, objs := ?_, asids := ?_, irqs := ?_, replyCapLabel := ?_, recvReplyLabel := ?_, replyGrantLabel := ?_ }
+  have hvcpu : ∀ v, vcpuAt (updHeap σ oref ko') v = vcpuAt σ v := by
+    intro v
+    by_cases hv : v = oref
+    · subst hv
+      have e1 : vcpuAt σ v = none := by
+        unfold vcpuAt; rw [hold]; cases ko <;> cases ko' <;> simp [CapSlotUpd] at hup ⊢
+      have e2 : vcpuAt (updHeap σ v ko') v = none := by
+        rcases hup.other with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ <;> simp [vcpuAt, updHeap]
+      rw [e1, e2]
+    · simp [vcpuAt, updHeap, Function.update_of_ne hv]
+  refine { io := ?hio, wf := hp.wf, irqMap := hp.irqMap, domMap := ?_, objs := ?_, asids := ?_, irqs := ?_, replyCapLabel := ?_, recvReplyLabel := ?_, replyGrantLabel := ?_ }
   · intro q t h
     by_cases hq : q = oref
     · subst hq
@@ -346,21 +350,11 @@ theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag σ) {oref : Obj
     | cdt slot slot' h1 => exact hp.objs _ _ _ (.cdt slot slot' h1)
     | cdtDel slot slot' h1 => exact hp.objs _ _ _ (.cdtDel slot slot' h1)
     | hrefTcb _ _ h1 =>
-      obtain ⟨x', hx, hv⟩ := h1
-      obtain ⟨t, ht, hs⟩ := htcb x x' hx
-      exact hp.objs _ _ _ (.hrefTcb x y ⟨t, ht, by rw [← hs.arch]; exact hv⟩)
+      obtain ⟨vc, hvc, ht⟩ := h1
+      exact hp.objs _ _ _ (.hrefTcb x y ⟨vc, by rwa [hvcpu] at hvc, ht⟩)
     | hrefVcpu _ _ h1 =>
       obtain ⟨vc, hvc, ht⟩ := h1
-      have h2 := hkeep x _ hvc (fun _ _ => by simp) (fun _ => by simp)
-      exact hp.objs _ _ _ (.hrefVcpu x y ⟨vc, h2, ht⟩)
-    | runTcb _ _ h1 =>
-      obtain ⟨x', hx, hv⟩ := h1
-      obtain ⟨t, ht, hs⟩ := htcb x x' hx
-      exact hp.objs _ _ _ (.runTcb x y ⟨t, ht, by rw [← hs.run]; exact hv⟩)
-    | runVcpu _ _ h1 =>
-      obtain ⟨vc, hvc, ht⟩ := h1
-      have h2 := hkeep x _ hvc (fun _ _ => by simp) (fun _ => by simp)
-      exact hp.objs _ _ _ (.runVcpu x y ⟨vc, h2, ht⟩)
+      exact hp.objs _ _ _ (.hrefVcpu x y ⟨vc, by rwa [hvcpu] at hvc, ht⟩)
     | scTcb _ _ h1 =>
       obtain ⟨s0, n, hs, ht⟩ := h1
       have h2 := hkeep x _ hs (fun _ _ => by simp) (fun _ => by simp)
@@ -391,7 +385,6 @@ theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag σ) {oref : Obj
       obtain ⟨s, n, hs, hr⟩ := h1
       have h2 := hkeep x _ hs (fun _ _ => by simp) (fun _ => by simp)
       exact hp.objs _ _ _ (.scReply x y ⟨s, n, h2, hr⟩)
-    | vref _ _ _ h1 => exact hp.objs _ _ _ (.vref_of_keep hK h1)
   · intro l a l' h
     cases h with
     | asid ptr a' asid h1 h2 =>
@@ -400,7 +393,6 @@ theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag σ) {oref : Obj
         exact hc.asid a' asid e2.symm h2
       · exact hp.asids _ _ _ (.asid ptr a' asid h1' h2)
     | pool asid poolptr h1 h2 => exact hp.asids _ _ _ (.pool asid poolptr h1 h2)
-    | lookup asid pp root h1 h2 => exact hp.asids _ _ _ (.lookup_of_keep hK h1 h2)
   · intro l a l' h
     cases h with
     | controlled ptr cap irq h1 h2 =>
@@ -421,6 +413,13 @@ theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag σ) {oref : Obj
     rcases hcaps sl _ h with ⟨e1, e2⟩ | h1'
     · rw [e1]; exact hc.replyGrantOk r rr e2.symm hg
     · exact hp.replyGrantLabel sl r rr h1' hg
+  case hio =>
+    intro l a l' h
+    cases h with
+    | port ptr f la o q h1 h2 h3 =>
+      rcases hcaps ptr _ h1 with ⟨e1, e2⟩ | h1'
+      · rw [e1]; exact hc.io f la o q e2.symm h2 h3
+      · exact hp.io _ _ _ (.port ptr f la o q h1' h2 h3)
 
 end
 

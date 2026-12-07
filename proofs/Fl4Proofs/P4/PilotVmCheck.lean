@@ -182,6 +182,9 @@ theorem vmReportF_reported (t : ObjRef) (badge : Word) (σ : State Z) (hb : tcbV
   simp only at hx
   obtain ⟨b, hb', hx⟩ := hx
   rw [getVcpu_mem hv hb'] at hx
+  obtain ⟨p0, hp0, hx⟩ := hx
+  change p0 ∈ ({(some w, σ)} : Set _) at hp0
+  rw [Set.mem_singleton_iff.1 hp0] at hx
   -- the reads before the VCPU write
   obtain ⟨f, hf, hx⟩ := hx
   have kf : vcpuAt f.2 v = some w :=
@@ -262,7 +265,10 @@ theorem vmCheckF_pending_not_integrity (aag : PASX L) (t : ObjRef) (x0 : Tcb) (�
     simp only at hy
     obtain ⟨c, hc, hy⟩ := hy
     rw [getVcpu_mem hv hc] at hy
-    simp only [hp, if_true] at hy
+    obtain ⟨p0, hp0, hy⟩ := hy
+    change p0 ∈ ({(w.exit.pending, σ)} : Set _) at hp0
+    rw [Set.mem_singleton_iff.1 hp0] at hy
+    simp only [hp, ite_true] at hy
     exact vmReportF_reported t 0 σ hb hv hp y hy
   have hkeep := hI.hyp v (by simpa using hl) w hv
   rw [hrep] at hkeep
