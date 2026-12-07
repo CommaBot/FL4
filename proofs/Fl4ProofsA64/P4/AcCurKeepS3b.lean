@@ -80,6 +80,15 @@ theorem ctWhileLoop {C : α → State Z → Prop} {B : α → SMonad Z α} (h : 
 instance ctWhileLoop' (C : α → State Z → Prop) (B : α → SMonad Z α) (r : α) [h : ∀ r, IsCT (B r)] :
     IsCT (NonDet.whileLoop C B r) := ctWhileLoop h r
 
+instance ctMapM {γ : Type} (f : γ → SMonad Z β) (l : List γ) [h : ∀ c, IsCT (f c)] : IsCT (NonDet.mapM f l) := by
+  induction l with
+  | nil => unfold NonDet.mapM; infer_instance
+  | cons a tl ih =>
+    unfold NonDet.mapM
+    haveI := ih
+    show IsCT ((f a) >>= fun b => (NonDet.mapM f tl) >>= fun bs => (NonDet.pure (b :: bs) : SMonad Z (List β)))
+    infer_instance
+
 /-- A `modify` that keeps the current thread. -/
 theorem ctModify (f : State Z → State Z) (h : ∀ s, (f s).curThread = s.curThread) :
     IsCT (NonDet.modify f : SMonad Z Unit) := ⟨fun s x hx => by have : x = ((), f s) := hx; subst this; exact h s⟩
@@ -200,6 +209,11 @@ instance (l m u : Ticks) : IsCT (refillBudgetCheckWith l m u : SMonad Z Unit) :=
 instance (u : Ticks) : IsCT (fl4RefillBudgetCheck u : SMonad Z Unit) := by unfold fl4RefillBudgetCheck; infer_instance
 instance (p : ObjRef) : IsCT (refillResetRr p : SMonad Z Unit) := by unfold refillResetRr; infer_instance
 
+instance {α β : Type} [Nonempty β] (t : α) (ts : List α) (f : α → RMonad Z β) (R : β → β → Prop) :
+    IsCT (orderedInsert t ts f R : SMonad Z (List α)) := by unfold orderedInsert; infer_instance
+instance (t : ObjRef) (qs : List ObjRef) : IsCT (readyTimesAppend t qs : SMonad Z (List ObjRef)) := by
+  unfold readyTimesAppend; infer_instance
+
 macro "ctInst" f:ident : tactic =>
   `(tactic| (unfold $f; (try simp only [letFun]); (try split) <;> infer_instance))
 
@@ -210,7 +224,7 @@ instance (p : ObjRef) (u : Ticks) : IsCT (getScRefillSufficient p u : SMonad Z B
 instance : IsCT (rescheduleRequired : SMonad Z Unit) := by
   unfold rescheduleRequired
   try simp only [letFun]
-  exact @ctBind Z _ _ _ _ _ inferInstance fun action => by cases action <;> infer_instance
+  exact ctBind _ _ (h2 := fun action => by cases action <;> infer_instance)
 instance (t : ObjRef) : IsCT (possibleSwitchTo t : SMonad Z Unit) := by ctInst possibleSwitchTo
 
 end
