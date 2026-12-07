@@ -48,7 +48,7 @@ theorem VsStep.trans {σ σ' σ'' : State Z} (h1 : VsStep σ σ') (h2 : VsStep �
 
 theorem VsStep.of_mOnly {σ σ' : State Z} (h : MOnly σ σ') : VsStep σ σ' := by
   obtain ⟨ms, rfl, -⟩ := h
-  exact VsStep.refl _
+  exact { nv := fun _ _ _ => Iff.rfl, cdt := rfl, orig := rfl, irq := rfl, asid := rfl }
 
 /-- `m` keeps `Integrity`, `PasRefined` and `VsStep` on every outcome from the state `σ`. -/
 def PIVEat (aag : PASA L) {ε α : Type} (σ : State Z) (m : NonDetE (State Z) ε α) : Prop :=
@@ -304,11 +304,15 @@ theorem invalidateTlbByAsid_mon (asid : Asid) {σ : State Z} {x : Unit × State 
   have e0 : y0 = (asidMap σ, σ) := hy0
   have e1 : y1 = (asidMap σ asid, σ) := by subst e0; exact h0
   subst e1
-  split at h1
-  · have : x = ((), σ) := h1
+  cases hm : asidMap σ asid with
+  | none =>
+    simp only [hm] at h1
+    have : x = ((), σ) := h1
     subst this
     exact MOnly.refl _
-  · exact doMachineOp_MOnly (machineOpLift_keep _) h1
+  | some v =>
+    simp only [hm] at h1
+    exact doMachineOp_MOnly (machineOpLift_keep _) h1
 
 theorem invalidateTlbByAsidVa_mon (asid : Asid) (va : VSpaceRef) {σ : State Z} {x : Unit × State Z}
     (h : x ∈ ((invalidateTlbByAsidVa asid va : SMonad Z Unit) σ).1) : MOnly σ x.2 := by
@@ -318,11 +322,15 @@ theorem invalidateTlbByAsidVa_mon (asid : Asid) (va : VSpaceRef) {σ : State Z} 
   have e0 : y0 = (asidMap σ, σ) := hy0
   have e1 : y1 = (asidMap σ asid, σ) := by subst e0; exact h0
   subst e1
-  split at h1
-  · have : x = ((), σ) := h1
+  cases hm : asidMap σ asid with
+  | none =>
+    simp only [hm] at h1
+    have : x = ((), σ) := h1
     subst this
     exact MOnly.refl _
-  · exact doMachineOp_MOnly (machineOpLift_keep _) h1
+  | some v =>
+    simp only [hm] at h1
+    exact doMachineOp_MOnly (machineOpLift_keep _) h1
 
 /-- The common tail of an unmap: write an invalid entry into an owned table, clean the cache, flush the TLB. -/
 theorem unmapTail_step {σ : State Z} (hp : PasRefined aag σ) {ptT : PtType} {slot : ObjRef}
