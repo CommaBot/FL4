@@ -366,7 +366,7 @@ theorem Integrity.of_ownedChange {σ σ' : State Z}
       exact hn (show aag.objAbs x ∈ ({aag.subject} : Set L) by rw [hk x hne]; rfl)
     have hv : vcpuAt σ' x = vcpuAt σ x := by simp [vcpuAt, heq]
     rw [hv, ha, hvcpu]
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, VcpuRunRel.refl _ _⟩
   fpu x := fun hn => by
     have heq : σ'.kheap x = σ.kheap x := by
       by_contra hne
