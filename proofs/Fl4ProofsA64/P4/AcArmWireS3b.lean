@@ -27,7 +27,6 @@ variable {Lb : Type}
 structure RestHooksA (aag : PASA Lb) (σ : State Unit) : Prop where
   hk : TcbHooks aag
   fin : FinFacts σ
-  hYield : ∀ (σp : State Unit) sc', YieldPre aag sc' σp
 
 section
 variable {S : Type} {st : machine.Store S} [LS : LawfulStore st] {A : Type}
@@ -50,7 +49,7 @@ theorem armRest_entry {aag : PASA Lb}
     ⟨S, st, ‹_›, A, ar, nA, AR, Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, n, s, a, m, X⟩⟩
   exact armRest_of_factsB F Env.mq Env.finRest Env.archFin Env.arch H'.hk H'.fin.1 H'.fin.2
     (sigSet_queueBlocked hMax X.toJStage3A)
-    (fun sl sc k hh hc => (Links.ofEntry X.toJStage3A).noIdleSc sc k ⟨sl, hh, hc⟩) H'.hYield
+    (fun sl sc k hh hc => (Links.ofEntry X.toJStage3A).noIdleSc sc k ⟨sl, hh, hc⟩) (Links.ofEntry X.toJStage3A)
 
 end
 

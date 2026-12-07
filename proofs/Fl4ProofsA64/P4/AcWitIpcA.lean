@@ -1163,7 +1163,7 @@ theorem sigInv (v : Var) : SigInv aag {nt} (sg v) where
     rcases tcb_cases v h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, hs, -, -, -, -, -, -, -, -, -, -, -, -, hy⟩
     · simp [tcbS, baseTcb]
     · cases v <;> simp [tcbR, baseTcb]
-    · exact ⟨hy, fun e => by rw [hs] at e; cases e⟩
+    · exact fun e => by rw [hs] at e; cases e
   nrb := by
     intro n x t tc hn hb ht
     obtain ⟨-, rfl⟩ := ntfn_cases v (show kh v n = _ from hn)

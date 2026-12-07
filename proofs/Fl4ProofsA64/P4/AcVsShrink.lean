@@ -119,9 +119,6 @@ theorem StateObjsToPolicy.of_nv_gen {σ σ' : State Z} (P : ObjRef → ObjRef ×
   | replyTcb _ _ h1 =>
     obtain ⟨rep, hk, ht⟩ := h1
     exact Or.inl (.replyTcb _ _ ⟨rep, h.obj (by simp [IsVsObj]) hk, ht⟩)
-  | scYieldFrom _ _ h1 =>
-    obtain ⟨s, n, hk, ht⟩ := h1
-    exact Or.inl (.scYieldFrom _ _ ⟨s, n, h.obj (by simp [IsVsObj]) hk, ht⟩)
   | vref _ _ _ h1 =>
     rcases hv _ _ h1 with h2 | h2
     · exact Or.inl (.vref _ _ _ h2)

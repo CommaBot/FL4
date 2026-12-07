@@ -32,10 +32,9 @@ theorem SigInv.carry (h : SigInv aag S σ) (hpp : PasRefined aag σp) (C : Carry
     exact ⟨_, htc', es.trans hs⟩
   inv0 p t' hk := by
     obtain ⟨t, h0, st, rfl, hs⟩ := C.tcbB p t' hk
-    refine ⟨(h.inv0 p t h0).1, ?_⟩
     show st ≠ .ext .runningVM
     rcases hs with e | ⟨i, _⟩
-    · rw [e]; exact (h.inv0 p t h0).2
+    · rw [e]; exact h.inv0 p t h0
     · rcases i with i | i | i <;> (rw [i]; exact fun e => by cases e)
   nrb n x t tc' hk hb ht := by
     obtain ⟨tc, h0, st, rfl, hs⟩ := C.tcbB t tc' ht
