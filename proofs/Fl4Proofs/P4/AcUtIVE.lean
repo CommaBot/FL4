@@ -69,7 +69,7 @@ theorem PIV.doExtendedOp (eop : DetExtMonad Unit) : PIV aag (doExtendedOp eop : 
   exact ⟨I, P⟩
 
 theorem MachineKeep.transU {m1 m2 m3 : MachineState} (h1 : MachineKeep m1 m2) (h2 : MachineKeep m2 m3) :
-    MachineKeep m1 m3 := ⟨h2.mem.trans h1.mem, h2.dev.trans h1.dev, h2.vcpu.trans h1.vcpu, h2.fpu.trans h1.fpu⟩
+    MachineKeep m1 m3 := ⟨h2.mem.trans h1.mem, h2.dev.trans h1.dev, h2.fpu.trans h1.fpu⟩
 
 /-- A machine operation that keeps the integrity-visible machine state. -/
 def MKp {α : Type} (m : NonDet MachineState α) : Prop :=
@@ -107,14 +107,14 @@ theorem MKp.ite {α : Type} (c : Prop) [Decidable c] {m1 m2 : NonDet MachineStat
 
 theorem getActiveIRQ_keepU (b : Bool) : MKp (getActiveIRQ b) := by
   unfold getActiveIRQ
-  refine MKp.bind (MKp.gets _) fun _ => MKp.bind (MKp.modify _ fun _ => ⟨rfl, rfl, rfl, rfl⟩) fun _ =>
+  refine MKp.bind (MKp.gets _) fun _ => MKp.bind (MKp.modify _ fun _ => ⟨rfl, rfl, rfl⟩) fun _ =>
     MKp.bind (MKp.gets _) fun _ => MKp.ite _ (MKp.pure _) (MKp.pure _)
 
 theorem getCurrentTime_keep : MKp getCurrentTime := by
   unfold getCurrentTime
-  refine MKp.bind (MKp.modify _ fun _ => ⟨rfl, rfl, rfl, rfl⟩) fun _ => MKp.bind (MKp.gets _) fun _ =>
+  refine MKp.bind (MKp.modify _ fun _ => ⟨rfl, rfl, rfl⟩) fun _ => MKp.bind (MKp.gets _) fun _ =>
     MKp.bind (MKp.gets _) fun _ => MKp.bind (MKp.pure _) fun _ => MKp.bind (MKp.pure _) fun _ =>
-    MKp.bind (MKp.modify _ fun _ => ⟨rfl, rfl, rfl, rfl⟩) fun _ => MKp.pure _
+    MKp.bind (MKp.modify _ fun _ => ⟨rfl, rfl, rfl⟩) fun _ => MKp.pure _
 
 theorem PIV.doMachineOp {α : Type} {mop : NonDet MachineState α} (hk : MKp mop) :
     PIV aag (doMachineOp mop : SMonad Z α) :=
