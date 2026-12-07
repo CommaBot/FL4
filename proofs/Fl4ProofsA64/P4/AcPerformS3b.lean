@@ -36,8 +36,8 @@ table and frame map / unmap, cache flushes, ASIDControl, ASIDPool, VSpace, VCPU 
 structure ArchInvOk (aag : PASA L) : Prop where
   arch : ∀ (σ σp : State Unit) (calling : Bool) (l : Fl4Label) (args : List Data) (xSlot : CapRef) (cte : CslotPtr)
     (cap : ArchCap) (ex : List (Cap × CslotPtr)) (inv : Fl4ArchInvocation) (s' : State Unit),
-    PasRefined aag σ → PasRefined aag σp → Carry σ.curThread σ σp → aag.objAbs σ.curThread = aag.subject →
-    HeldAt aag σ cte (.archObjectCap cap) → (∀ c ∈ ex, HeldAt aag σ c.2 c.1) →
+    PasRefined aag σ → PasRefined aag σp → Carry σ.curThread σ σp → σp.curDomain = σ.curDomain →
+    aag.objAbs σ.curThread = aag.subject → HeldAt aag σ cte (.archObjectCap cap) → (∀ c ∈ ex, HeldAt aag σ c.2 c.1) →
     (Except.ok inv, s') ∈ ((fl4ArchDecodeInvocation calling l args xSlot cte cap ex :
       SEMonad Unit Fl4ArchInvocation) σ).1 →
     ∀ y ∈ ((fl4ArchPerformInvocation inv : PMonad Unit (List Data)) σp).1,
@@ -168,7 +168,8 @@ theorem perform_reply (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σp) (I
 
 /-- **Arch invocation**, from `ArchInvOk` [W]. -/
 theorem perform_arch (W : ArchInvOk aag) (hp0 : PasRefined aag σ) (hp : PasRefined aag σp)
-    (C : Carry σ.curThread σ σp) (hown : aag.objAbs σ.curThread = aag.subject) {calling : Bool} {l : Fl4Label}
+    (C : Carry σ.curThread σ σp) (hcd : σp.curDomain = σ.curDomain) (hown : aag.objAbs σ.curThread = aag.subject)
+    {calling : Bool} {l : Fl4Label}
     {args : List Data} {xSlot : CapRef} {cte : CslotPtr} {cap : ArchCap} {ex : List (Cap × CslotPtr)}
     {inv : Fl4ArchInvocation} {s' : State Unit} (H : HeldAt aag σ cte (.archObjectCap cap))
     (hx : ∀ c ∈ ex, HeldAt aag σ c.2 c.1)
@@ -177,7 +178,7 @@ theorem perform_arch (W : ArchInvOk aag) (hp0 : PasRefined aag σ) (hp : PasRefi
     {block call donate : Bool} {y : Except Unit (List Data) × State Unit}
     (h : y ∈ ((fl4PerformInvocation block call donate (.invokeArchObject inv) : PMonad Unit (List Data)) σp).1) :
     Integrity aag σp y.2 ∧ PasRefined aag y.2 :=
-  W.arch σ σp calling l args xSlot cte cap ex inv s' hp0 hp C hown H hx hdec y
+  W.arch σ σp calling l args xSlot cte cap ex inv s' hp0 hp C hcd hown H hx hdec y
     (by unfold fl4PerformInvocation at h; exact h)
 
 end

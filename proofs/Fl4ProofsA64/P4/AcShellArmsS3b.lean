@@ -157,7 +157,7 @@ theorem decPost_arch (W : ArchInvOk aag) {a : ArchCap} (hc : cap = .archObjectCa
   dsimp only at ho
   obtain ⟨inv, eo, hi⟩ := liftME_ok ho
   subst eo
-  exact perform_arch W F.pas hpp C F.own LU.cap LU.extra hi hy
+  exact perform_arch W F.pas hpp C hcd F.own LU.cap LU.extra hi hy
 
 theorem decPost_irqControl (hc : cap = .irqControlCap) : DecPost aag σ blocking calling donate r s' := by
   refine decPost_ro F hl h fun oper ho σp C hcd hpp y hy => ?_
