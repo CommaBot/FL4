@@ -33,7 +33,7 @@ theorem VcpuRunRel.clear (activate : Prop) (hact : activate) (v : Vcpu) :
 theorem extUpdate_int {σ : State Unit} {vc : ObjRef} {v : Vcpu} (hact : aag.mayActivate) (hp : PasRefined aag σ)
     (hk : σ.kheap vc = some (.archObj (.vcpu v))) {x : Unit × State Unit}
     (h : x ∈ ((fl4VcpuExtUpdate vc fun e => { e with runCaller := none } : SMonad Unit Unit) σ).1) :
-    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ OnlyVcpus σ x.2 := by
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ OnlyVcpus σ x.2 ∧ ∀ q, q ≠ vc → x.2.kheap q = σ.kheap q := by
   unfold fl4VcpuExtUpdate at h
   obtain ⟨⟨v0, s⟩, hg0, g⟩ := bind_mem h
   obtain ⟨hk0, es⟩ := getVcpu_mem hg0
@@ -47,7 +47,7 @@ theorem extUpdate_int {σ : State Unit} {vc : ObjRef} {v : Vcpu} (hact : aag.may
   have hvv : v0 = v := by simpa using hk0.symm
   rw [hvv]
   rw [show ({ v with vcpuExt := { v.vcpuExt with runCaller := none } } : Vcpu) = vcpuRunClear v from rfl]
-  refine ⟨?_, hp.of_shrink hk (new := .archObj (.vcpu (vcpuRunClear v))) ⟨Or.inl rfl, Or.inr rfl⟩, ?_⟩
+  refine ⟨?_, hp.of_shrink hk (new := .archObj (.vcpu (vcpuRunClear v))) ⟨Or.inl rfl, Or.inr rfl⟩, ?_, fun q hq => by simp [updHeap, Function.update_of_ne hq]⟩
   · refine
     { obj := fun y => ?_, cdt := fun q => Or.inl rfl, irq := fun i => IntegrityIrq.refl _ _ _ _,
       rq := fun d p => IntegrityRq.refl _ _ _ _, relq := IntegrityRelQ.refl _ _ _ _,

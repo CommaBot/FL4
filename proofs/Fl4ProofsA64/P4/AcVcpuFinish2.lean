@@ -245,7 +245,7 @@ theorem runFrameCopy_vmInt {σ : State Unit} {ct vc : ObjRef} {t : Tcb} {offset 
     (hact : aag.mayActivate) (hnsub : aag.objAbs ct ≠ aag.subject) (hp : PasRefined aag σ)
     (hk : σ.kheap ct = some (.tcb t)) (hst : t.tcbState = .ext .runningVM) (hW : FrameNoWrapA σ)
     (h : x ∈ ((runFrameCopy ct vc offset outMask : SMonad Unit Unit) σ).1) :
-    Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ x.2.kheap = σ.kheap := by
   unfold runFrameCopy at h
   obtain ⟨⟨c, s⟩, hy, g⟩ := bind_mem h
   have hh := getCap_holderZ hy
@@ -253,8 +253,8 @@ theorem runFrameCopy_vmInt {σ : State Unit} {ct vc : ObjRef} {t : Tcb} {offset 
   dsimp only at hc es g
   subst es
   have hrun : tcbStates s ct = some (.ext .runningVM) := by simp [tcbStates, tcbOf, hk, hst]
-  have idle : x = ((), s) → Integrity aag s x.2 ∧ PasRefined aag x.2 := by
-    rintro rfl; exact ⟨Integrity.refl _ _, hp⟩
+  have idle : x = ((), s) → Integrity aag s x.2 ∧ PasRefined aag x.2 ∧ x.2.kheap = s.kheap := by
+    rintro rfl; exact ⟨Integrity.refl _ _, hp, rfl⟩
   have hcap : capsOfState s (ct, tcbCnodeIndex 2) = some t.tcbIpcframe := by
     simp only [capsOfState, hk, capOf]
     exact tcbCnodeMap_ipcframe t
@@ -293,7 +293,7 @@ theorem runFrameCopy_vmInt {σ : State Unit} {ct vc : ObjRef} {t : Tcb} {offset 
         refine ⟨Integrity.of_memWin hact hnsub hrun hsub hm, ?_⟩
         obtain ⟨m, e, -⟩ := hm
         rw [e]
-        exact hp.of_same rfl rfl rfl rfl
+        exact ⟨hp.of_same rfl rfl rfl rfl, rfl⟩
     | _ => exact idle g
   | _ => rw [hf] at ec; subst ec; exact idle g
 
