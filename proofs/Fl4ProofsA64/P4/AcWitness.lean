@@ -96,6 +96,8 @@ theorem witAag_refined (σ : State Unit) : PasRefined witAag σ where
   wf := witAag_wf
   irqMap := fun _ => rfl
   domMap := fun _ _ _ => rfl
+  replyCapLabel := fun _ _ _ _ => rfl
+  recvReplyLabel := fun _ _ _ _ _ _ _ => rfl
   objs := fun _ _ _ _ => witPol_refl true
   asids := fun _ _ _ h => by cases h <;> exact witPol_refl true
   irqs := fun _ _ _ h => by cases h <;> exact witPol_refl true

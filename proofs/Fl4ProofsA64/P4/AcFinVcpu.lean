@@ -375,7 +375,7 @@ theorem asUser_owned {α : Type} {σ : State Z} {t : ObjRef} {f : UserMonad α} 
   have e := pure_mem g5
   subst e
   exact ownedWrite_fin (new := .tcb { tc with tcbArch := archTcbContextSet uc tc.tcbArch }) hp hown hk
-    ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, rfl, fun _ h => h⟩
+    ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, rfl, fun _ h => h, fun _ _ _ h => h⟩
 
 /-- **`dissociateVcpuTcb`** of the subject's VCPU and thread. -/
 theorem dissociateVcpuTcb_fin {σ : State Z} {vr t : ObjRef} {x : Unit × State Z} (hp : PasRefined aag σ)
@@ -428,7 +428,7 @@ theorem dissociateVcpuTcb_fin {σ : State Z} {vr t : ObjRef} {x : Unit × State 
   obtain ⟨_, _, e6⟩ := setObject_memC g7
   cases e6
   obtain ⟨I2, P2⟩ := ownedWrite_fin (new := .tcb { tc with tcbArch := { tc.tcbArch with tcbVcpu := none } }) P1 ht hk7
-    ⟨rfl, Or.inl rfl, Or.inr rfl, Or.inl rfl, rfl, rfl, fun _ h => h⟩
+    ⟨rfl, Or.inl rfl, Or.inr rfl, Or.inl rfl, rfl, rfl, fun _ h => h, fun _ _ _ h => h⟩
   obtain ⟨⟨u8, s8⟩, hy8, g8⟩ := bind_mem g6
   unfold setVcpu at hy8
   obtain ⟨_, _, e8⟩ := setObject_memC hy8
