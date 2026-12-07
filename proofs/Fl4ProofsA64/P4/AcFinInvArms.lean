@@ -79,7 +79,7 @@ theorem unbindMaybeNotification_avail {σ : State Unit} {n : ObjRef} {x : Unit �
     subst s2
     obtain ⟨_, -, e1⟩ := setNotification_mem w4
     cases e1
-    obtain ⟨tc, htc, e2⟩ := threadSet_mem w2
+    obtain ⟨tc, htc, e2⟩ := threadSet_memF w2
     rw [e2]
     refine avail_write_fwd (new := .tcb { tc with tcbBoundNotification := none }) htc
       ⟨rfl, fun _ => ⟨tc, rfl⟩, fun _ _ e => by cases e⟩ (fun _ => ⟨_, rfl⟩) (fun _ _ e => by cases e) c ?_
@@ -111,7 +111,7 @@ theorem replyArm_K (hS : SchedKeepK) (r : ObjRef) : KP (getReplyTcb r >>= fun tp
   | some tp =>
     obtain ⟨⟨st, s1⟩, w2, v2⟩ := bind_mem v1
     unfold getThreadState at w2
-    obtain ⟨tc, htc, e2⟩ := threadGet_mem w2
+    obtain ⟨tc, htc, e2⟩ := threadGet_memF w2
     cases e2
     cases hs : tc.tcbState with
     | blockedOnReply r' =>
@@ -221,7 +221,7 @@ theorem fl4FinaliseCap_K (hS : SchedKeepK) {σ : State Unit} (h : FinK σ) {cap 
     refine (KP.bind (KP.when ?_) fun _ => rest) σ h x hx
     unfold fl4CancelRun Fl4SpecA64.archThreadGet getRunVcpu
     refine KP.bind (KP.ofFKV ?_) fun _ => KP.bind (KP.ofFKV (FKV.bind (FKV.getsTheTcb _) fun _ => FKV.pure _)) fun o => ?_
-    · refine FKV.bind (FKV.same fun _ _ w => by obtain ⟨_, -, e⟩ := threadGet_mem w; rw [e]) fun o => ?_
+    · refine FKV.bind (FKV.same fun _ _ w => by obtain ⟨_, -, e⟩ := threadGet_memF w; rw [e]) fun o => ?_
       cases o with
       | none => exact FKV.pure _
       | some v =>

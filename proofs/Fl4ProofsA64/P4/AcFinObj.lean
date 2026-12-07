@@ -289,7 +289,7 @@ theorem getsTheTcb_mem {σ : State Z} {p : ObjRef} {y : Tcb × State Z}
     subst h
     exact ⟨rfl, rfl⟩
 
-theorem threadGet_mem {α : Type} {σ : State Z} {f : Tcb → α} {p : ObjRef} {y : α × State Z}
+theorem threadGet_memF {α : Type} {σ : State Z} {f : Tcb → α} {p : ObjRef} {y : α × State Z}
     (h : y ∈ ((threadGet f p : SMonad Z α) σ).1) : ∃ t, σ.kheap p = some (.tcb t) ∧ y = (f t, σ) := by
   unfold threadGet at h
   obtain ⟨⟨t, s⟩, hz, h1⟩ := bind_mem h
@@ -298,7 +298,7 @@ theorem threadGet_mem {α : Type} {σ : State Z} {f : Tcb → α} {p : ObjRef} {
   subst es
   exact ⟨t, hk, pure_mem h1⟩
 
-theorem threadSet_mem {σ : State Z} {f : Tcb → Tcb} {p : ObjRef} {x : Unit × State Z}
+theorem threadSet_memF {σ : State Z} {f : Tcb → Tcb} {p : ObjRef} {x : Unit × State Z}
     (h : x ∈ ((threadSet f p : SMonad Z Unit) σ).1) :
     ∃ t, σ.kheap p = some (.tcb t) ∧ x = ((), updHeap σ p (.tcb (f t))) := by
   unfold threadSet at h

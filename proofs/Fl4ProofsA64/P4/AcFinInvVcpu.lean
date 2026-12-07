@@ -216,7 +216,7 @@ theorem FKV.archThreadSet (f : ArchTcb → ArchTcb) (t : ObjRef) : FKV (Fl4SpecA
 theorem FKV.setRunVcpu (t : ObjRef) (v : Option ObjRef) : FKV (Fl4SpecA64.setRunVcpu t v : SMonad Unit Unit) := by
   intro σ x hx
   unfold Fl4SpecA64.setRunVcpu at hx
-  obtain ⟨tc, hk, e⟩ := threadSet_mem hx
+  obtain ⟨tc, hk, e⟩ := threadSet_memF hx
   rw [e]
   refine kv_tcb hk rfl rfl ?_
   rfl
@@ -306,7 +306,7 @@ theorem fl4CompleteRun_K {σ : State Unit} (h : FinK σ) {ct : ObjRef} {tc : Tcb
   unfold fl4CompleteRun at hx
   obtain ⟨⟨vcOpt, s0⟩, h1, g1⟩ := bind_mem hx
   unfold getRunVcpu at h1
-  obtain ⟨y0, -, e1⟩ := threadGet_mem h1
+  obtain ⟨y0, -, e1⟩ := threadGet_memF h1
   cases e1
   dsimp only at g1
   cases hv : y0.tcbExt.tcbRunVcpu with
@@ -322,7 +322,7 @@ theorem fl4CompleteRun_K {σ : State Unit} (h : FinK σ) {ct : ObjRef} {tc : Tcb
     intro s hs y hy hfy x hx
     unfold setThreadState at hx
     obtain ⟨⟨u, s1⟩, h2, g2⟩ := bind_mem hx
-    obtain ⟨y', hy', e2⟩ := threadSet_mem h2
+    obtain ⟨y', hy', e2⟩ := threadSet_memF h2
     rw [hy] at hy'; cases hy'
     cases e2
     have K1 := hs.setTcb (x' := { y with tcbState := .running }) hy rfl (Or.inr (Unqueued.of_free hs hy hfy))
@@ -377,7 +377,7 @@ theorem fl4VcpuEndRun_K (v : ObjRef) : KP (fl4VcpuEndRun v : SMonad Unit Unit) :
   dsimp only at g1
   obtain ⟨⟨st, s1⟩, h2, g2⟩ := bind_mem g1
   unfold getThreadState at h2
-  obtain ⟨tc, htc, e2⟩ := threadGet_mem h2
+  obtain ⟨tc, htc, e2⟩ := threadGet_memF h2
   cases e2
   dsimp only at g2
   split at g2

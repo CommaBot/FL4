@@ -85,7 +85,7 @@ theorem doUnbindNotification_fin {σ : State Z} {n t : ObjRef} {x : Unit × Stat
     simp at hk
   have htc1 : (updHeap s0 n (.notification (ntfnBoundTcbUpdate (fun _ => none) old))).kheap t = some (.tcb tc) := by
     simpa [updHeap, Function.update_of_ne hne] using htc
-  obtain ⟨tc', htc', e2⟩ := threadSet_mem h2
+  obtain ⟨tc', htc', e2⟩ := threadSet_memF h2
   have : tc' = tc := by rw [htc1] at htc'; simpa using htc'.symm
   subst this
   subst e2
@@ -98,7 +98,7 @@ theorem unbindNotification_fin {σ : State Z} {t : ObjRef} {x : Unit × State Z}
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   unfold unbindNotification getTcbObjRef at h
   obtain ⟨y, hy, h1⟩ := bind_mem h
-  obtain ⟨tc, htc, e⟩ := threadGet_mem hy
+  obtain ⟨tc, htc, e⟩ := threadGet_memF hy
   subst e
   dsimp only at h1
   cases hb : tc.tcbBoundNotification with
@@ -205,7 +205,7 @@ theorem restartNtfnWaiter_fin (hS : FinSched Z aag) {σ : State Z} {t n : ObjRef
   obtain ⟨⟨u2, s2⟩, h3, h4⟩ := bind_mem h2
   unfold setThreadState at h3
   obtain ⟨⟨u3, s3⟩, h5, h6⟩ := bind_mem h3
-  obtain ⟨tc, htc, e5⟩ := threadSet_mem h5
+  obtain ⟨tc, htc, e5⟩ := threadSet_memF h5
   cases e5
   have hne : t ≠ n := by
     rintro rfl
@@ -274,7 +274,7 @@ theorem restartNtfnWaiter_fin (hS : FinSched Z aag) {σ : State Z} {t n : ObjRef
       rwa [fr.2]
   obtain ⟨I3, P3, Q3⟩ := A
   obtain ⟨y6, hy6, h7⟩ := bind_mem h4
-  obtain ⟨tc2, -, e6⟩ := threadGet_mem (show y6 ∈ ((threadGet Tcb.tcbSchedContext t : SMonad Z (Option ObjRef)) s2).1
+  obtain ⟨tc2, -, e6⟩ := threadGet_memF (show y6 ∈ ((threadGet Tcb.tcbSchedContext t : SMonad Z (Option ObjRef)) s2).1
     from hy6)
   subst e6
   obtain ⟨⟨u8, s8⟩, h8, h9⟩ := bind_mem h7
