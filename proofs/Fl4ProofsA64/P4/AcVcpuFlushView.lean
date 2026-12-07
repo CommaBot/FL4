@@ -26,7 +26,7 @@ noncomputable section
 def EQ (vst0 s : VcpuState) : Prop := s = vst0
 
 /-- Hardware VCPU state agrees with `vst0` but for the two timer registers `disableVirtTimer` writes. -/
-def SK (vst0 s : VcpuState) : Prop :=
+private def SK (vst0 s : VcpuState) : Prop :=
   (∀ r, r ≠ VCPUReg.vcpuRegCNTV_CTL → r ≠ VCPUReg.vcpuRegCNTKCTL_EL1 → s.vcpuRegs r = vst0.vcpuRegs r) ∧
     s.vcpuVgic = vst0.vcpuVgic
 
