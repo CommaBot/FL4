@@ -87,6 +87,17 @@ theorem unmapTail {σ : State Z} (hp : PasRefined aag σ) {m : SMonad Z Unit} {s
   rw [e4]
   exact ⟨Integrity.trans i1 i2, p2⟩
 
+theorem tailOnly {σ : State Z} (hp : PasRefined aag σ) {slot : CslotPtr} {old new : Cap}
+    (hown : aag.objAbs slot.1 = aag.subject) (hcap : capsOfState σ slot = some old) (hd : AuthDerived new old)
+    {x : List Data × State Z}
+    (h : x ∈ ((setCap new slot >>= fun _ => (pure ([] : List Data) : SMonad Z (List Data)) : SMonad Z (List Data)) σ).1) :
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+  obtain ⟨⟨u2, s2⟩, h3, h4⟩ := bind_mem h
+  obtain ⟨i, p⟩ := setCap_derived_tail hp hown hcap hd h3
+  have e4 : x = ([], s2) := pure_mem h4
+  rw [e4]
+  exact ⟨i, p⟩
+
 theorem triple_pure {σ : State Z} (hp : PasRefined aag σ) :
     ∀ y ∈ ((pure () : SMonad Z Unit) σ).1, Integrity aag σ y.2 ∧ PasRefined aag y.2 ∧ NvEq σ y.2 := fun y hy => by
   rw [(Prod.mk.inj (pure_mem hy)).2]
@@ -105,8 +116,8 @@ theorem triple_when {σ : State Z} (hp : PasRefined aag σ) {c : Prop} {d : Deci
 theorem perform_pageUnmap_frame_none (k : ExtRootKind) (p : ObjRef) (R : CapRights) (sz : VMPageSize) (d : Bool)
     (slot : CslotPtr) :
     (performExtVSpace (Z := Z) (.pageUnmap k (.frameCap p R sz d none) slot)) =
-      ((pure () : SMonad Z Unit) >>= fun _ => (setCap (.archObjectCap (extUnmappedFrame (.frameCap p R sz d none))) slot >>=
-        fun _ => (pure ([] : List Data) : SMonad Z (List Data)))) := by first | rfl | simp only [performExtVSpace] | (simp only [performExtVSpace]; rfl) | (unfold performExtVSpace; rfl) | simp [performExtVSpace]
+      (setCap (.archObjectCap (extUnmappedFrame (.frameCap p R sz d none))) slot >>=
+        fun _ => (pure ([] : List Data) : SMonad Z (List Data))) := by first | rfl | simp only [performExtVSpace] | (simp only [performExtVSpace]; rfl) | (unfold performExtVSpace; rfl) | simp [performExtVSpace]
 
 theorem perform_pageUnmap_frame_some (k : ExtRootKind) (p : ObjRef) (R : CapRights) (sz : VMPageSize) (d : Bool)
     (asid : Asid) (va : VSpaceRef) (slot : CslotPtr) :
@@ -118,8 +129,8 @@ theorem perform_pageUnmap_frame_some (k : ExtRootKind) (p : ObjRef) (R : CapRigh
 theorem perform_pageUnmap_s2_none (k : ExtRootKind) (p : ObjRef) (R : CapRights) (sz : VMPageSize) (d : Bool)
     (slot : CslotPtr) :
     (performExtVSpace (Z := Z) (.pageUnmap k (.ext (.stage2FrameCap p R sz d none)) slot)) =
-      ((pure () : SMonad Z Unit) >>= fun _ => (setCap (.archObjectCap (extUnmappedFrame (.ext (.stage2FrameCap p R sz d none)))) slot >>=
-        fun _ => (pure ([] : List Data) : SMonad Z (List Data)))) := by first | rfl | simp only [performExtVSpace] | (simp only [performExtVSpace]; rfl) | (unfold performExtVSpace; rfl) | simp [performExtVSpace]
+      (setCap (.archObjectCap (extUnmappedFrame (.ext (.stage2FrameCap p R sz d none)))) slot >>=
+        fun _ => (pure ([] : List Data) : SMonad Z (List Data))) := by first | rfl | simp only [performExtVSpace] | (simp only [performExtVSpace]; rfl) | (unfold performExtVSpace; rfl) | simp [performExtVSpace]
 
 theorem perform_pageUnmap_s2_some (k : ExtRootKind) (p : ObjRef) (R : CapRights) (sz : VMPageSize) (d : Bool)
     (asid : Asid) (va : VSpaceRef) (slot : CslotPtr) :
@@ -130,15 +141,15 @@ theorem perform_pageUnmap_s2_some (k : ExtRootKind) (p : ObjRef) (R : CapRights)
 
 theorem perform_tableUnmap_none (k : ExtRootKind) (p : ObjRef) (t : PtType) (slot : CslotPtr) :
     (performExtVSpace (Z := Z) (.tableUnmap k (.pageTableCap p t none) slot)) =
-      ((pure () : SMonad Z Unit) >>= fun _ => (setCap (.archObjectCap (updateMapData (.pageTableCap p t none) none)) slot >>=
-        fun _ => (pure ([] : List Data) : SMonad Z (List Data)))) := by first | rfl | simp only [performExtVSpace] | (simp only [performExtVSpace]; rfl) | (unfold performExtVSpace; rfl) | simp [performExtVSpace]
+      (setCap (.archObjectCap (updateMapData (.pageTableCap p t none) none)) slot >>=
+        fun _ => (pure ([] : List Data) : SMonad Z (List Data))) := by first | rfl | simp only [performExtVSpace] | (simp only [performExtVSpace]; rfl) | (unfold performExtVSpace; rfl) | simp [performExtVSpace]
 
 theorem perform_tableUnmap_some (k : ExtRootKind) (p : ObjRef) (t : PtType) (asid : Asid) (va : VSpaceRef)
     (slot : CslotPtr) :
     (performExtVSpace (Z := Z) (.tableUnmap k (.pageTableCap p t (some (asid, va))) slot)) =
-      (((extUnmapTable k asid va p : SMonad Z Unit) >>= fun _ =>
-        NonDet.mapMx (fun sl => storePte t sl .invalidPTE)
-          (uptoEnumStep p (p + ((1 : Word) <<< pteBits)) (p + mask (ptBits t)))) >>= fun _ =>
+      ((extUnmapTable k asid va p : SMonad Z Unit) >>= fun _ =>
+        (NonDet.mapMx (fun sl => storePte t sl .invalidPTE)
+          (uptoEnumStep p (p + ((1 : Word) <<< pteBits)) (p + mask (ptBits t))) : SMonad Z Unit) >>= fun _ =>
         (setCap (.archObjectCap (updateMapData (.pageTableCap p t (some (asid, va))) none)) slot >>=
         fun _ => (pure ([] : List Data) : SMonad Z (List Data)))) := by first | rfl | simp only [performExtVSpace] | (simp only [performExtVSpace]; rfl) | (unfold performExtVSpace; rfl) | simp [performExtVSpace]
 
@@ -153,7 +164,7 @@ theorem performExtPageUnmap_step {σ : State Z} (hp : PasRefined aag σ) {k : Ex
   · cases m with
     | none =>
       rw [perform_pageUnmap_frame_none] at h
-      exact unmapTail hp (triple_pure hp) hown hcap (derived_unmapped_frame p R sz d none) h
+      exact tailOnly hp hown hcap (derived_unmapped_frame p R sz d none) h
     | some av =>
       obtain ⟨asid, va⟩ := av
       rw [perform_pageUnmap_frame_some] at h
@@ -163,7 +174,7 @@ theorem performExtPageUnmap_step {σ : State Z} (hp : PasRefined aag σ) {k : Ex
   · cases m with
     | none =>
       rw [perform_pageUnmap_s2_none] at h
-      exact unmapTail hp (triple_pure hp) hown hcap (derived_unmapped_s2frame p R sz d none) h
+      exact tailOnly hp hown hcap (derived_unmapped_s2frame p R sz d none) h
     | some av =>
       obtain ⟨asid, va⟩ := av
       rw [perform_pageUnmap_s2_some] at h
@@ -212,15 +223,18 @@ theorem performExtTableUnmap_step {σ : State Z} (hp : PasRefined aag σ) {k : E
   cases m with
   | none =>
     rw [perform_tableUnmap_none] at h
-    exact unmapTail hp (triple_pure hp) hown hcap (derived_unmapped_pt p t none) h
+    exact tailOnly hp hown hcap (derived_unmapped_pt p t none) h
   | some av =>
     obtain ⟨asid, va⟩ := av
     rw [perform_tableUnmap_some] at h
-    refine unmapTail hp (fun y hy => ?_) hown hcap (derived_unmapped_pt p t _) h
-    obtain ⟨⟨u1, s1'⟩, hA, hB⟩ := bind_mem hy
+    obtain ⟨⟨u1, s1⟩, hA, hB⟩ := bind_mem h
     obtain ⟨i1, p1, n1⟩ := extUnmapTable_step hp hk asid va p (asid_of_cap hp hown hcap ⟨va, rfl⟩) hA
-    obtain ⟨i2, p2, n2⟩ := mapMx_clear hall _ s1' p1 hB
-    exact ⟨Integrity.trans i1 i2, p2, NvEq.trans' n1 n2⟩
+    obtain ⟨⟨u2, s2⟩, hC, hD⟩ := bind_mem hB
+    obtain ⟨i2, p2, n2⟩ := mapMx_clear hall _ s1 p1 hC
+    have hcap2 : capsOfState s2 slot = some (.archObjectCap (.pageTableCap p t (some (asid, va)))) := by
+      rw [(NvEq.trans' n1 n2).caps]; exact hcap
+    obtain ⟨i3, p3⟩ := tailOnly p2 hown hcap2 (derived_unmapped_pt p t _) hD
+    exact ⟨Integrity.trans i1 (Integrity.trans i2 i3), p3⟩
 
 end
 
