@@ -56,8 +56,6 @@ def tcbStates (σ : State Z) (p : ObjRef) : Option ThreadState := (tcbOf σ p).m
 
 end
 
-/-- l4v `ptr_range`: the addresses `[p, p + 2^bits)`. -/
-
 /-! ### Authority conferred by a capability (l4v `cap_auth_conferred`) -/
 
 /-- l4v `cap_rights_to_auth`. -/
