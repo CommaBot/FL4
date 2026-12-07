@@ -8,6 +8,7 @@ state, and it is read off the entry state through `EpIff σ σ1` (`σ.kheap q` i
 Reply object or scheduling-context write never touches an endpoint). No [J]/[P]/[W] premises.
 -/
 import Fl4ProofsA64.P4.AcIpcTmo
+import Fl4ProofsA64.P4.AcVfhSpecA
 
 set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
@@ -320,6 +321,87 @@ theorem tkOp_replyRemove (c r : ObjRef) : TkOp c (Fl4SpecA64.replyRemove c r : S
     exact TkOp.bind (tkOp_liftSc (Z := Z) _ _ _) fun replies => TkOp.bind TkOp.of_ro fun callerSc =>
       TkOp.bind (tkOp_replyUnlinkSc _ _ _) fun _ => TkOp.bind (TkOp.when (tkOp_schedContextDonate _ _ _)) fun _ =>
         tkOp_replyUnlinkTcb_self _ _
+
+/-- What a reply needs of the state its caller is resumed in, when the caller then gets a timeout fault: its timeout
+handler is valid and a receiver waiting at it is a good receiver. -/
+def TmoFacts (σ : State Z) (t : Tcb) (fault : Option Fault) : Prop :=
+  (isEpCap t.tcbTimeoutHandler = true ∧ ¬(fault.elim false isTimeoutFault = true)) →
+    validFaultHandler t.tcbTimeoutHandler ∧
+    ∀ ref badge rights, t.tcbTimeoutHandler = .endpointCap ref badge rights →
+      ∀ dest q, σ.kheap ref = some (.endpoint (.recvEP (dest :: q))) → ∃ reply td pl,
+        σ.kheap dest = some (.tcb td) ∧ td.tcbState = .blockedOnReceive ref reply pl ∧
+        td.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0 ∧
+        (∀ p R sz dev md, td.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) →
+          p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
+
+/-- No timeout fault follows: nothing is needed. -/
+theorem TmoFacts.of_no {t : Tcb} {fault : Option Fault}
+    (h : ¬(isEpCap t.tcbTimeoutHandler = true) ∨ fault.elim false isTimeoutFault = true) : TmoFacts σ t fault :=
+  fun hc => by rcases h with n | n; exact absurd hc.1 n; exact absurd n hc.2
+
+/-- The facts at the entry state carry over to a later state of the reply: endpoints are the same, other threads keep
+their state and IPC buffer, and the caller's timeout handler is the same (when it is an endpoint). -/
+theorem TmoFacts.transport {c : ObjRef} {tc t9 : Tcb} {fault : Option Fault} {s9 : State Z}
+    (H : TmoFacts σ tc fault) (hE : EpIff σ s9) (hK : TcbKeep c σ s9) (htc : σ.kheap c = some (.tcb tc))
+    (hnr : ∀ ep r pl, tc.tcbState ≠ .blockedOnReceive ep r pl)
+    (hh : isEpCap t9.tcbTimeoutHandler = true → t9.tcbTimeoutHandler = tc.tcbTimeoutHandler) :
+    TmoFacts s9 t9 fault := by
+  intro ⟨he, hf⟩
+  have e := hh he
+  obtain ⟨hv, hw⟩ := H ⟨by rw [← e]; exact he, hf⟩
+  refine ⟨by rw [e]; exact hv, fun ref badge rights hcap dest q hep => ?_⟩
+  rw [e] at hcap
+  obtain ⟨reply, td, pl, hd, hst, hal, hnw⟩ := hw ref badge rights hcap dest q ((hE ref _).2 hep)
+  have hne : dest ≠ c := by
+    intro e'
+    rw [e', htc] at hd
+    cases hd
+    exact hnr _ _ _ hst
+  obtain ⟨td', hd', s', b', f'⟩ := hK dest td hne hd
+  exact ⟨reply, td', pl, hd', by rw [s']; exact hst, by rw [b']; exact hal,
+    fun p R sz dev md h => hnw p R sz dev md (by
+      rcases f' with f' | ⟨_, g⟩
+      · rw [← f']; exact h
+      · rw [h] at g; simp [isUntypedCap] at g)⟩
+
+/-- The receiver waiting at the caller's timeout handler, at a later state `s9` of the reply: its heap facts there, and its
+thread state and IPC-buffer authority at the entry state (`β2`). -/
+theorem tmoWait_of {c : ObjRef} {tc : Tcb} {fault : Option Fault} {σ s9 : State Z}
+    (H : TmoFacts σ tc fault) (hE : EpIff σ s9) (hK : TcbKeep c σ s9) (htc : σ.kheap c = some (.tcb tc))
+    (hnr : ∀ ep r pl, tc.tcbState ≠ .blockedOnReceive ep r pl)
+    (hc : isEpCap tc.tcbTimeoutHandler = true ∧ ¬(fault.elim false isTimeoutFault = true))
+    {ref : ObjRef} {badge : Badge} {rights : CapRights} (hcap : tc.tcbTimeoutHandler = .endpointCap ref badge rights)
+    {dest : ObjRef} {q : List ObjRef} (hep : s9.kheap ref = some (.endpoint (.recvEP (dest :: q)))) :
+    ∃ reply td pl, s9.kheap dest = some (.tcb td) ∧ td.tcbState = .blockedOnReceive ref reply pl ∧
+      td.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0 ∧
+      (∀ p R sz dev md, td.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) →
+        p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64) ∧
+      (∃ a, tcbStates σ dest = some a ∧ canReceiveIpc a) ∧
+      (∀ a, a ∈ authIpcBuffers s9 dest → a ∈ authIpcBuffers σ dest) ∧ c ≠ dest := by
+  obtain ⟨_, hw⟩ := H hc
+  obtain ⟨reply, td, pl, hd0, hst, hal, hnw⟩ := hw ref badge rights hcap dest q ((hE ref _).2 hep)
+  have hne : dest ≠ c := by
+    intro e'
+    rw [e', htc] at hd0
+    cases hd0
+    exact hnr _ _ _ hst
+  obtain ⟨td', hd', s', b', f'⟩ := hK dest td hne hd0
+  refine ⟨reply, td', pl, hd', by rw [s']; exact hst, by rw [b']; exact hal,
+    fun p R sz dev md h => hnw p R sz dev md (by
+      rcases f' with f' | ⟨_, g⟩
+      · rw [← f']; exact h
+      · rw [h] at g; simp [isUntypedCap] at g),
+    ⟨td.tcbState, by unfold tcbStates tcbOf; rw [hd0]; rfl, by rw [hst]; exact trivial⟩, ?_, Ne.symm hne⟩
+  intro a ha
+  unfold authIpcBuffers tcbOf at ha ⊢
+  rw [hd'] at ha
+  rw [hd0]
+  simp only at ha ⊢
+  rcases f' with f' | ⟨g0, g1⟩
+  · rw [f', b'] at ha
+    exact ha
+  · revert ha g1
+    cases h : td'.tcbIpcframe <;> simp [isUntypedCap]
 
 end
 
