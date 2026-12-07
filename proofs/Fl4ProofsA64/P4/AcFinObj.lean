@@ -25,7 +25,7 @@ def ObjShrink : KernelObject → KernelObject → Prop
       (t'.tcbSchedContext = t.tcbSchedContext ∨ t'.tcbSchedContext = none) ∧ t'.tcbDomain = t.tcbDomain ∧
       (∀ x ∈ tcbStToAuth t'.tcbState, x ∈ tcbStToAuth t.tcbState) ∧
       (∀ ep r pl, t'.tcbState = .blockedOnReceive ep (some r) pl → t.tcbState = .blockedOnReceive ep (some r) pl)
-  | .notification x, .notification x' => x'.ntfnSc = x.ntfnSc
+  | .notification x, .notification x' => x'.ntfnSc = x.ntfnSc ∨ x'.ntfnSc = none
   | .endpoint _, .endpoint _ => True
   | .reply r, .reply r' => r'.replyTcb = r.replyTcb ∨ r'.replyTcb = none
   | .schedContext s _, .schedContext s' _ => (s'.scTcb = s.scTcb ∨ s'.scTcb = none) ∧
@@ -185,7 +185,7 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
     · rw [tcbOf_updHeap_ne σ new hq] at h
       exact ⟨t', h, fun _ _ _ h => h⟩
   have ntf : ∀ v x', (updHeap σ p new).kheap v = some (.notification x') →
-      ∃ x, σ.kheap v = some (.notification x) ∧ x'.ntfnSc = x.ntfnSc := by
+      ∃ x, σ.kheap v = some (.notification x) ∧ (x'.ntfnSc = x.ntfnSc ∨ x'.ntfnSc = none) := by
     intro v x' h
     by_cases hv : v = p
     · subst hv
@@ -193,7 +193,7 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
       subst h
       cases old <;> simp only [ObjShrink] at hs
       exact ⟨_, hold, hs⟩
-    · exact ⟨x', same v _ h hv, rfl⟩
+    · exact ⟨x', same v _ h hv, Or.inl rfl⟩
   have vcp : ∀ v vc', (updHeap σ p new).kheap v = some (.archObj (.vcpu vc')) →
       ∃ vc, σ.kheap v = some (.archObj (.vcpu vc)) ∧ (vc'.vcpuTcb = vc.vcpuTcb ∨ vc'.vcpuTcb = none) ∧
         (vc'.vcpuExt.runCaller = vc.vcpuExt.runCaller ∨ vc'.vcpuExt.runCaller = none) := by
@@ -316,7 +316,15 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
     | ntfnSc _ _ h1 =>
       obtain ⟨x', hv, ht⟩ := h1
       obtain ⟨x0, h0, e⟩ := ntf x x' hv
-      exact hp.objs _ _ _ (.ntfnSc x y ⟨x0, h0, e ▸ ht⟩)
+      rcases e with e | e
+      · exact hp.objs _ _ _ (.ntfnSc x y ⟨x0, h0, e ▸ ht⟩)
+      · rw [e] at ht; cases ht
+    | replyTcb _ _ h1 =>
+      obtain ⟨rep, hr, ht⟩ := h1
+      obtain ⟨rep0, h0, e⟩ := rp _ rep hr
+      rcases e with e | e
+      · exact hp.objs _ _ _ (.replyTcb _ _ ⟨rep0, h0, e ▸ ht⟩)
+      · rw [e] at ht; cases ht
     | replyCapTcb ptr r _ a h1 =>
       obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
       obtain ⟨rep0, h0, e⟩ := rp r rep hr

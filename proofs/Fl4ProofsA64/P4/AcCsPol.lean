@@ -373,6 +373,9 @@ theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag σ) {oref : Obj
       obtain ⟨x', hx, hv⟩ := h1
       have h2 := hkeep x _ hx (fun _ _ => by simp) (fun _ => by simp)
       exact hp.objs _ _ _ (.ntfnSc x y ⟨x', h2, hv⟩)
+    | replyTcb _ _ h1 =>
+      obtain ⟨rep, hk, ht⟩ := h1
+      exact hp.objs _ _ _ (.replyTcb _ _ ⟨rep, hrep _ rep hk, ht⟩)
     | replyCapTcb ptr r _ a h1 =>
       obtain ⟨r', hcap, ha, rep, hk, ht⟩ := h1
       have hk' := hrep r rep hk

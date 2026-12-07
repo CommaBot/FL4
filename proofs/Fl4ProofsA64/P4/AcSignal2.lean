@@ -87,6 +87,9 @@ theorem PasRefined.of_scTcbSet {σ σ' : State Z} {p t : ObjRef} {s : SchedConte
   | .ntfnSc _ _ h1 =>
     obtain ⟨y, hv, ht⟩ := h1
     exact hp.objs _ _ _ (.ntfnSc _ _ ⟨y, nt _ _ hv (by simp), ht⟩)
+  | .replyTcb _ _ h1 =>
+    obtain ⟨rep, hr, ht⟩ := h1
+    exact hp.objs _ _ _ (.replyTcb _ _ ⟨rep, nt _ _ hr (by simp), ht⟩)
   | .replyCapTcb _ _ _ _ h1 =>
     obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
     exact hp.objs _ _ _ (.replyCapTcb _ _ _ _ ⟨r', by rwa [cs] at hc, ha, rep, nt _ _ hr (by simp), ht⟩)
@@ -209,6 +212,9 @@ theorem PasRefined.of_tcbScBind {σ σ' : State Z} {p sc : ObjRef} {t : Tcb} (hp
     | .ntfnSc _ _ h1 =>
       obtain ⟨y, hv, ht⟩ := h1
       exact hp.objs _ _ _ (.ntfnSc _ _ ⟨y, nt _ _ hv (by simp), ht⟩)
+    | .replyTcb _ _ h1 =>
+      obtain ⟨rep, hr, ht⟩ := h1
+      exact hp.objs _ _ _ (.replyTcb _ _ ⟨rep, nt _ _ hr (by simp), ht⟩)
     | .replyCapTcb _ _ _ _ h1 =>
       obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
       exact hp.objs _ _ _ (.replyCapTcb _ _ _ _ ⟨r', by rwa [cs] at hc, ha, rep, nt _ _ hr (by simp), ht⟩)

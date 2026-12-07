@@ -203,6 +203,11 @@ inductive StateObjsToPolicy (σ : State Z) : ObjRef → Auth → ObjRef → Prop
       StateObjsToPolicy σ sc .schedBind r
   /-- l4v `sbta_vref` (S4-0): the edges of a VSpace object reached from the ASID table (`stateVrefs`). -/
   | vref (p p' : ObjRef) (a : Auth) : (p', a) ∈ stateVrefs σ p → StateObjsToPolicy σ p a p'
+  /-- **FL4 MCS design clause** (S0 delta 4): a Reply object may be addressed `reply` by its own label towards the thread
+  it links (the callee's Reply object linking its caller). With `scReply` and the return closure it gives a callee that owns
+  the Reply the `schedBind` authority over the caller's context chain (`replyRemove`'s writes). -/
+  | replyTcb (r t : ObjRef) : (∃ x, σ.kheap r = some (.reply x) ∧ x.replyTcb = some t) →
+      StateObjsToPolicy σ r .reply t
 
 /-- l4v `state_asids_to_policy_arch` (`state_asids_to_policy_aux` AARCH64), without `sata_asid_lookup`
 (S4): the ASIDs a cap may affect, and the ASID-pool-maps-ASID edges. -/

@@ -110,6 +110,9 @@ theorem PasRefined.of_scLink {σ : State Z} (hp : PasRefined aag σ) {p : ObjRef
     | ntfnSc _ _ h1 =>
       obtain ⟨n0, hn, hv⟩ := h1
       exact hp.objs _ _ _ (.ntfnSc x0 y ⟨n0, hot x0 _ (fun _ _ h => by cases h) hn, hv⟩)
+    | replyTcb _ _ h1 =>
+      obtain ⟨rep, hkk, ht⟩ := h1
+      exact hp.objs _ _ _ (.replyTcb _ _ ⟨rep, hot _ _ (fun _ _ h => by cases h) hkk, ht⟩)
     | replyCapTcb ptr r _ a h1 =>
       obtain ⟨r', hcap, ha, rep, hkk, ht⟩ := h1
       exact hp.objs _ _ _ (.replyCapTcb ptr r y a ⟨r', by rwa [hcaps] at hcap, ha, rep,
@@ -201,6 +204,9 @@ theorem PasRefined.of_ntfnScUpd {σ : State Z} (hp : PasRefined aag σ) {p : Obj
         · exact hp.objs _ _ _ (.ntfnSc x0 y ⟨n, hk, hv⟩)
         · exact hv
       · exact hp.objs _ _ _ (.ntfnSc x0 y ⟨n0, by simpa [updHeap, Function.update_of_ne hq] using hn, hv⟩)
+    | replyTcb _ _ h1 =>
+      obtain ⟨rep, hkk, ht⟩ := h1
+      exact hp.objs _ _ _ (.replyTcb _ _ ⟨rep, hnt _ _ (fun _ h => by cases h) hkk, ht⟩)
     | replyCapTcb ptr r _ a h1 =>
       obtain ⟨r', hcap, ha, rep, hkk, ht⟩ := h1
       exact hp.objs _ _ _ (.replyCapTcb ptr r y a ⟨r', by rwa [hcaps] at hcap, ha, rep,
@@ -325,6 +331,9 @@ theorem PasRefined.of_tcbScSet {σ : State Z} (hp : PasRefined aag σ) {t : ObjR
     | ntfnSc _ _ h1 =>
       obtain ⟨n0, hn, hv⟩ := h1
       exact hp.objs _ _ _ (.ntfnSc x0 y ⟨n0, hot x0 _ (fun _ h => by cases h) hn, hv⟩)
+    | replyTcb _ _ h1 =>
+      obtain ⟨rep, hkk, ht⟩ := h1
+      exact hp.objs _ _ _ (.replyTcb _ _ ⟨rep, hot _ _ (fun _ h => by cases h) hkk, ht⟩)
     | replyCapTcb ptr r _ a h1 =>
       obtain ⟨r', hcap, ha, rep, hkk, ht⟩ := h1
       exact hp.objs _ _ _ (.replyCapTcb ptr r y a ⟨r', by rwa [hcaps] at hcap, ha, rep,
@@ -419,6 +428,15 @@ theorem PasRefined.of_replyUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjR
     | scReply _ _ h1 =>
       obtain ⟨s0, n0, hv, hrr⟩ := h1
       exact hp.objs _ _ _ (.scReply x0 y ⟨s0, n0, hnt x0 _ (fun _ h => by cases h) hv, hrr⟩)
+    | replyTcb x0 _ h1 =>
+      obtain ⟨rep, hkk, ht⟩ := h1
+      by_cases hq : x0 = p
+      · subst hq
+        simp only [updHeap, Function.update_self, Option.some.injEq, KernelObject.reply.injEq] at hkk
+        subst hkk
+        rw [hrt] at ht
+        exact hp.objs _ _ _ (.replyTcb _ _ ⟨r, hk, ht⟩)
+      · exact hp.objs _ _ _ (.replyTcb _ _ ⟨rep, by simpa [updHeap, Function.update_of_ne hq] using hkk, ht⟩)
     | replyCapTcb ptr rr _ a h1 =>
       obtain ⟨r0, hcap, ha, rep, hkk, ht⟩ := h1
       by_cases hq : rr = p

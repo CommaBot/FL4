@@ -883,6 +883,10 @@ theorem pas (v : Var) : PasRefined aag (sg v) where
       have hz' : kh v x = some (.notification z) := hz
       obtain ⟨-, rfl⟩ := ntfn_cases v hz'
       cases v <;> simp [ntObj] at hs
+    | replyTcb _ _ h1 =>
+      obtain ⟨rep, hr, ht⟩ := h1
+      rcases rp_cases v hr with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> cases v <;> (try simp [rpObj, rsObj] at ht) <;>
+        (try subst ht) <;> simp [aag, labelOf_rs, labelOf_rp, labelOf_tR, pol]
     | replyCapTcb ptr r _ a h1 =>
       obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
       rcases capsCases v hc with hn | ⟨he, hc'⟩ | ⟨he, hc'⟩

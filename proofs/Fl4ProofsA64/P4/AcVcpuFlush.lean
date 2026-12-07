@@ -337,6 +337,9 @@ theorem PasRefined.of_flushRel {v : ObjRef} {σ σ' : State Z} (hp : PasRefined 
   | ntfnSc _ _ h1 =>
     obtain ⟨x', hx, hv⟩ := h1
     exact .ntfnSc x y ⟨x', h.back hx (by intro vc e; cases e), hv⟩
+  | replyTcb _ _ h1 =>
+    obtain ⟨rep, hkk, ht⟩ := h1
+    exact .replyTcb _ _ ⟨rep, h.back hkk (by intro vc e; cases e), ht⟩
   | replyCapTcb ptr r _ _ h1 =>
     obtain ⟨r', hcap, ha, rep, hkk, ht⟩ := h1
     exact .replyCapTcb ptr r y a ⟨r', by rw [← caps]; exact hcap, ha, rep, h.back hkk (by intro vc e; cases e), ht⟩

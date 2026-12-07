@@ -127,6 +127,9 @@ theorem PasRefined.of_tcbUpdate {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp
     | .ntfnSc n sc h1 =>
       obtain ⟨x, hv, ht⟩ := h1
       exact .ntfnSc n sc ⟨x, nt n (by rw [hv]; simp) _ hv (by simp), ht⟩
+    | .replyTcb r q h1 =>
+      obtain ⟨rep, hr, ht⟩ := h1
+      exact .replyTcb r q ⟨rep, nt r (by rw [hr]; simp) _ hr (by simp), ht⟩
     | .replyCapTcb ptr r q a h1 =>
       obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
       exact .replyCapTcb ptr r q a ⟨r', by rwa [cs] at hc, ha, rep, nt r (by rw [hr]; simp) _ hr (by simp), ht⟩
