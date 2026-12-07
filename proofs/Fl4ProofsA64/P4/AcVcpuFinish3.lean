@@ -92,7 +92,7 @@ theorem extUpdate_int {σ : State Unit} {vc : ObjRef} {v : Vcpu} (hact : aag.may
       · simp [updHeap, Function.update_of_ne hx]
   · intro q
     by_cases hq : q = vc
-    · subst hq; exact Or.inr ⟨_, by simp [updHeap]⟩
+    · subst hq; exact Or.inr ⟨vcpuRunClear v, by simp [updHeap]⟩
     · exact Or.inl (by simp [updHeap, Function.update_of_ne hq])
 
 end
