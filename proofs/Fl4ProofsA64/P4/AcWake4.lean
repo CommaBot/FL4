@@ -107,8 +107,8 @@ theorem SigInv.of_scTcbSet {σ σ' : State Z} {p t : ObjRef} {s : SchedContext} 
     exact ⟨tc, fw _ _ htc (by simp), hts⟩
   · intro q u hq
     exact hI.inv0 q u (nt q _ hq (by simp))
-  · intro m y tp tc hm hb ht
-    exact hI.bs m y tp tc (nt m _ hm (by simp)) hb (nt tp _ ht (by simp))
+  · intro m hmS y tp tc hm hb ht
+    exact hI.bs m hmS y tp tc (nt m _ hm (by simp)) hb (nt tp _ ht (by simp))
   · intro tp tc n2 ht hb
     exact hI.bnd tp tc n2 (nt tp _ ht (by simp)) hb
 
@@ -138,16 +138,16 @@ theorem SigInv.of_tcbScBind {σ σ' : State Z} {d sc : ObjRef} {t : Tcb} (hI : S
       exact hI.inv0 q t hold
     · rw [hk, Function.update_of_ne hx] at hq
       exact hI.inv0 q u hq
-  · intro m y tp tc hm hb ht
+  · intro m hmS y tp tc hm hb ht
     have hm' := nt m _ hm (by simp)
     by_cases hx : tp = d
     · subst hx
       rw [hk, Function.update_self] at ht
       simp only [Option.some.injEq, KernelObject.tcb.injEq] at ht
       subst ht
-      exact hI.bs m y tp t hm' hb hold
+      exact hI.bs m hmS y tp t hm' hb hold
     · rw [hk, Function.update_of_ne hx] at ht
-      exact hI.bs m y tp tc hm' hb ht
+      exact hI.bs m hmS y tp tc hm' hb ht
   · intro tp tc n2 ht hb
     by_cases hx : tp = d
     · subst hx

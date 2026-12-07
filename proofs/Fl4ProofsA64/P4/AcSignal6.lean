@@ -54,16 +54,16 @@ theorem setActive_iv (hm : aag.mayEditReadyQueues) (n : ObjRef) (badge : Badge) 
       rw [Function.update_of_ne hne]; exact htc
   · intro p u hp
     exact hs.1.inv0 p u (nt p _ hp (by simp))
-  · intro m z tp tc hmz hb htc
+  · intro m hmS z tp tc hmz hb htc
     have htc' := nt tp _ htc (by simp)
     by_cases hx : m = n
     · subst hx
       simp only [Function.update_self, Option.some.injEq, KernelObject.notification.injEq] at hmz
       subst hmz
-      exact hs.1.bs m y tp tc hk hb htc'
+      exact hs.1.bs m hmS y tp tc hk hb htc'
     · change Function.update _ _ _ m = _ at hmz
       rw [Function.update_of_ne hx] at hmz
-      exact hs.1.bs m z tp tc hmz hb htc'
+      exact hs.1.bs m hmS z tp tc hmz hb htc'
   · intro tp tc n2 htc hb
     exact hs.1.bnd tp tc n2 (nt tp _ htc (by simp)) hb
 
@@ -92,7 +92,7 @@ theorem sendSignal_iv (hm : aag.mayEditReadyQueues) (n : ObjRef) (badge : Badge)
       · refine IV.ite' _ _ (fun hr => fun σ hs y hy => ?_) fun _ => ?_
         · obtain ⟨⟨hI, hx⟩, tc, htc, hst⟩ := hs
           rw [hst] at hr
-          exact wakeBranch_iv hm n t badge hauth (hchain t) hI hx hbound htc hr hy
+          exact wakeBranch_iv hm n t badge hauth hnS (hchain t) hI hx hbound htc hr hy
         · exact IV.conseq (setActive_iv hm n badge x hauth) (fun σ hs => hs.1) fun _ _ h => h
   | waitingNtfn queue =>
     cases hbound : x.ntfnBoundTcb <;> dsimp only <;>

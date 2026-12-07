@@ -40,13 +40,13 @@ def BoundWakeChain (aag : PASA L) (n t : ObjRef) : Prop :=
         (some (.tcb { tc with tcbFault := none, tcbState := .running, tcbArch := a', tcbSchedContext := osc }))
 
 theorem wakeBranch_iv (hm : aag.mayEditReadyQueues) (n t : ObjRef) (badge : Badge)
-    (hauth : (aag.subject, .notify, aag.objAbs n) ∈ aag.policy)
+    (hauth : (aag.subject, .notify, aag.objAbs n) ∈ aag.policy) (hnS : n ∈ S)
     (hchain : BoundWakeChain aag n t)
     {σ : State Z} (hs : SigInv aag S σ) {x : Notification} (hx : σ.kheap n = some (.notification x))
     {tc : Tcb} (hb : x.ntfnBoundTcb = some t) (htc : σ.kheap t = some (.tcb tc)) (hr : receiveBlocked tc.tcbState = true)
     {y : Unit × State Z} (h : y ∈ ((wakeBranch t n badge : SMonad Z Unit) σ).1) :
     Integrity aag σ y.2 ∧ SigInv aag S y.2 := by
-  have hlink := hs.bs n x t tc hx hb htc
+  have hlink := hs.bs n hnS x t tc hx hb htc
   obtain ⟨e, rr, pl, hst⟩ : ∃ e rr pl, tc.tcbState = .blockedOnReceive e rr pl := by
     cases hts : tc.tcbState <;> rw [hts] at hr <;> first | exact ⟨_, _, _, rfl⟩ | simp [receiveBlocked] at hr
   have hto : tcbOf σ t = some tc := by unfold tcbOf; rw [htc]
@@ -103,15 +103,15 @@ theorem wakeBranch_iv (hm : aag.mayEditReadyQueues) (n t : ObjRef) (badge : Badg
       cases hq
       exact ⟨(hs.inv0 q tc htc).1, fun e' => by cases e'⟩
     · exact hs.inv0 q u (back q _ hqt (PlainKo.tcb _) hq)
-  · intro n' x' t' tc' hk hb' ht'
+  · intro n' hn'S x' t' tc' hk hb' ht'
     have hnt : n' ≠ t := fun e' => by rw [e', hpy] at hk; cases hk
     have hk0 := back n' _ hnt (PlainKo.ntfn _) hk
     by_cases htt : t' = t
     · subst htt
       rw [hpy] at ht'
       cases ht'
-      exact hs.bs n' x' t' tc hk0 hb' htc
-    · exact hs.bs n' x' t' tc' hk0 hb' (back t' _ htt (PlainKo.tcb _) ht')
+      exact hs.bs n' hn'S x' t' tc hk0 hb' htc
+    · exact hs.bs n' hn'S x' t' tc' hk0 hb' (back t' _ htt (PlainKo.tcb _) ht')
   · intro t' tc' n' ht' hb'
     by_cases htt : t' = t
     · subst htt

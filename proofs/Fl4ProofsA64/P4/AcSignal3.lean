@@ -18,8 +18,8 @@ variable {L Z : Type} [StateExt Z] {aag : PASA L} {S : Set ObjRef}
 
 /-- A thread bound to a notification has the link back (S1b: replaces `NotRecvBound`; the receive-blocked bound thread's wake is
 `wakeBranch_iv`). -/
-def BoundShape (σ : State Z) : Prop :=
-  ∀ n x t tc, σ.kheap n = some (.notification x) → x.ntfnBoundTcb = some t → σ.kheap t = some (.tcb tc) →
+def BoundShape (S : Set ObjRef) (σ : State Z) : Prop :=
+  ∀ n ∈ S, ∀ x t tc, σ.kheap n = some (.notification x) → x.ntfnBoundTcb = some t → σ.kheap t = some (.tcb tc) →
     tc.tcbBoundNotification = some n
 
 /-- The invariants the signal path carries. -/
@@ -29,7 +29,7 @@ structure SigInv (aag : PASA L) (S : Set ObjRef) (σ : State Z) : Prop where
   qb : NtfnQueueBlockedA S σ
   inv0 : Inv0 σ
   /-- the bound thread's link back (local; derived at the entries from the notification relation). -/
-  bs : BoundShape σ
+  bs : BoundShape S σ
   /-- every bound notification is one the entry can signal -/
   bnd : ∀ t tc n, σ.kheap t = some (.tcb tc) → tc.tcbBoundNotification = some n → n ∈ S
 
