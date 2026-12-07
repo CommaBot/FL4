@@ -57,12 +57,12 @@ theorem tcbEpDequeue_keep {t p : ObjRef} {σ : State Unit} {x : Unit × State Un
 theorem SgKeep.of_xfer {recv : ObjRef} {B : Set ObjRef} {σ σ' : State Z} (x : XferA recv B σ σ') :
     SgKeep a b σ σ' := by
   rcases x.heap with h | ⟨t, regs, hk, h⟩
-  · refine ⟨fun p y => ?_, capsOfState_of_kheap h, x.irqNode, fun t x' hx => ⟨x', ?_, rfl, fun _ _ => rfl⟩,
+  · refine ⟨fun p y => ?_, capsOfState_of_kheap h, x.irqNode, x.arch, fun t x' hx => ⟨x', ?_, rfl, fun _ _ => rfl⟩,
       fun t x' hx => ⟨x', ?_, rfl⟩⟩
     · rw [h]
     · rw [h]; exact hx
     · rwa [h] at hx
-  · exact SgKeep.of_upd_tcb hk h x.irqNode rfl rfl (Or.inr (Or.inr rfl))
+  · exact SgKeep.of_upd_tcb hk h x.irqNode x.arch rfl rfl (Or.inr (Or.inr rfl))
 
 /-- The transfer of a fault message to a receiver with an aligned buffer and a non-wrapping frame cap. -/
 theorem xferG_sg {L : Type} (aag : PASA L) {c dest ref : ObjRef} {badge : Badge} {g : Bool} {s1 : State Z} {tcf td : Tcb}
@@ -239,7 +239,7 @@ theorem fl4HandleTimeout_sg {L : Type} (aag : PASA L) {σ : State Unit} {c : Obj
         exact ⟨reply, td, pl, by rw [es5, updHeap_ne hnd]; exact hd, hst, hal, hnw⟩) c1
     have k0 : SgKeep c b' σ s6 := by
       rw [es5]
-      exact SgKeep.of_upd_tcb htc rfl rfl rfl rfl (Or.inl rfl)
+      exact SgKeep.of_upd_tcb htc rfl rfl rfl rfl rfl (Or.inl rfl)
     have e7 : (hb, s5) = (true, s7) := pure_mem c2
     have e8 : x.2 = s7 := by
       rw [(Prod.mk.inj (pure_mem a8)).2]

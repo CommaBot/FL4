@@ -1,13 +1,13 @@
 /-
 P4 (DESIGN.md §9), S1/S2f, AArch64: **`SgKeep`, the relation the IPC steps of the budget-exhausted branch keep `SigInv` by.**
 Between `σ` and `σ'`: every notification object is the same (`ntfn`), every `capsOfState` is the same (`caps`), the IRQ
-nodes are the same, a TCB keeps its bound notification (`tcbB`, `tcbF`) and keeps its state except at
+nodes and the arch state are the same, a TCB keeps its bound notification (`tcbB`, `tcbF`) and keeps its state except at
 the two threads `a` (the current thread) and `b` (the receiver the fault is delivered to). Those two are the threads
 the fault IPC may move; at the start neither is blocked on a notification (`SgFree`), so neither is queued on one.
 `SgOp a b m`: every outcome of `m` is an `SgKeep a b` step (closed under `bind`, `when`, `ite`, the frame steps).
 No [J]/[P]/[W]/[S] premises.
 -/
-import Fl4ProofsA64.P4.AcIrqTop
+import Fl4ProofsA64.P4.AcIrqSignal
 import Fl4ProofsA64.P4.AcIpcTmoKeep
 
 set_option synthInstance.maxSize 4096
@@ -30,18 +30,20 @@ structure SgKeep (a b : ObjRef) (σ σ' : State Z) : Prop where
   ntfn : ∀ p y, σ'.kheap p = some (.notification y) ↔ σ.kheap p = some (.notification y)
   caps : capsOfState σ' = capsOfState σ
   irqNode : σ'.interruptIrqNode = σ.interruptIrqNode
+  arch : σ'.archState = σ.archState
   tcbF : ∀ t x, σ.kheap t = some (.tcb x) → ∃ x', σ'.kheap t = some (.tcb x') ∧ SgSame x x' ∧
     (t ≠ a → t ≠ b → x'.tcbState = x.tcbState)
   tcbB : ∀ t x', σ'.kheap t = some (.tcb x') → ∃ x, σ.kheap t = some (.tcb x) ∧
     x'.tcbBoundNotification = x.tcbBoundNotification
 
 theorem SgKeep.refl (a b : ObjRef) (σ : State Z) : SgKeep a b σ σ :=
-  ⟨fun _ _ => Iff.rfl, rfl, rfl, fun _ x h => ⟨x, h, rfl, fun _ _ => rfl⟩, fun _ x h => ⟨x, h, rfl⟩⟩
+  ⟨fun _ _ => Iff.rfl, rfl, rfl, rfl, fun _ x h => ⟨x, h, rfl, fun _ _ => rfl⟩, fun _ x h => ⟨x, h, rfl⟩⟩
 
 theorem SgKeep.trans {a b : ObjRef} (h1 : SgKeep a b σ σ') (h2 : SgKeep a b σ' σ'') : SgKeep a b σ σ'' where
   ntfn p y := (h2.ntfn p y).trans (h1.ntfn p y)
   caps := h2.caps.trans h1.caps
   irqNode := h2.irqNode.trans h1.irqNode
+  arch := h2.arch.trans h1.arch
   tcbF t x hx := by
     obtain ⟨x1, k1, b1, s1⟩ := h1.tcbF t x hx
     obtain ⟨x2, k2, b2, s2⟩ := h2.tcbF t x1 k1
@@ -74,13 +76,6 @@ theorem SigInv.of_sgKeep {a b : ObjRef} (hI : SigInv aag S σ) (hf : SgFree a b 
   bnd t tc' n hk hb := by
     obtain ⟨tc, h0, e⟩ := k.tcbB t tc' hk
     exact hI.bnd t tc n h0 (e ▸ hb)
-
-theorem NodesIn.of_sgKeep {a b : ObjRef} (h : NodesIn S σ) (k : SgKeep a b σ σ') : NodesIn S σ' := by
-  intro irq hi
-  have := h irq hi
-  unfold IrqNtfnIn at this ⊢
-  rw [k.caps, k.irqNode]
-  exact this
 
 /-- Every outcome of `m` is an `SgKeep a b` step. -/
 def SgOp (a b : ObjRef) {α : Type} (m : SMonad Z α) : Prop := ∀ σ, ∀ x ∈ (m σ).1, SgKeep a b σ x.2
@@ -115,6 +110,7 @@ theorem SgKeep.of_frameC (f : FrameC σ σ') : SgKeep a b σ σ' where
     · rw [e]
     · rw [a1, b1]; rfl
   irqNode := f.irqNode
+  arch := f.arch
   tcbF t x hx := ⟨x, f.keep_obj hx (fun _ _ e => by cases e), rfl, fun _ _ => rfl⟩
   tcbB t x' hx := by
     rcases f.kheap t with e | ⟨sc, n, sc', a1, b1, c1⟩

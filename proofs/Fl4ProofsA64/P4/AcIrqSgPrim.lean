@@ -23,7 +23,7 @@ variable {L Z : Type} [StateExt Z] {σ σ' : State Z} {a b : ObjRef}
 
 /-- A TCB write keeping the bound notification and the cap slots, at an exempt thread or keeping the state. -/
 theorem SgKeep.of_upd_tcb {q : ObjRef} {t0 t1 : Tcb} (hk : σ.kheap q = some (.tcb t0))
-    (hk' : σ'.kheap = Function.update σ.kheap q (some (.tcb t1))) (hi : σ'.interruptIrqNode = σ.interruptIrqNode)
+    (hk' : σ'.kheap = Function.update σ.kheap q (some (.tcb t1))) (hi : σ'.interruptIrqNode = σ.interruptIrqNode) (ha : σ'.archState = σ.archState)
     (hc : capOf (.tcb t1) = capOf (.tcb t0)) (hb : SgSame t0 t1)
     (hs : q = a ∨ q = b ∨ t1.tcbState = t0.tcbState) : SgKeep a b σ σ' where
   ntfn p y := by
@@ -32,6 +32,7 @@ theorem SgKeep.of_upd_tcb {q : ObjRef} {t0 t1 : Tcb} (hk : σ.kheap q = some (.t
     · rw [hk', Function.update_of_ne e]
   caps := capsOfState_update_same hk hk' hc
   irqNode := hi
+  arch := ha
   tcbF t x hx := by
     by_cases e : t = q
     · subst e
@@ -51,7 +52,7 @@ theorem SgKeep.of_upd_tcb {q : ObjRef} {t0 t1 : Tcb} (hk : σ.kheap q = some (.t
 
 /-- A write of a non-TCB, non-notification object with another such, with the same cap slots. -/
 theorem SgKeep.of_upd_obj {q : ObjRef} {old new : KernelObject} (hk : σ.kheap q = some old)
-    (hk' : σ'.kheap = Function.update σ.kheap q (some new)) (hi : σ'.interruptIrqNode = σ.interruptIrqNode)
+    (hk' : σ'.kheap = Function.update σ.kheap q (some new)) (hi : σ'.interruptIrqNode = σ.interruptIrqNode) (ha : σ'.archState = σ.archState)
     (h1 : ∀ t, old ≠ .tcb t) (h2 : ∀ y, old ≠ .notification y) (h3 : ∀ t, new ≠ .tcb t)
     (h4 : ∀ y, new ≠ .notification y) (hc : capOf new = capOf old) : SgKeep a b σ σ' where
   ntfn p y := by
@@ -62,6 +63,7 @@ theorem SgKeep.of_upd_obj {q : ObjRef} {old new : KernelObject} (hk : σ.kheap q
     · rw [hk', Function.update_of_ne e]
   caps := capsOfState_update_same hk hk' hc
   irqNode := hi
+  arch := ha
   tcbF t x hx := by
     by_cases e : t = q
     · subst e; rw [hk] at hx; exact absurd (Option.some.inj hx) (h1 x)
@@ -76,7 +78,7 @@ theorem sgOp_threadSet (f : Tcb → Tcb) (t : ObjRef)
       (t = a ∨ t = b ∨ (f tc).tcbState = tc.tcbState)) : SgOp a b (threadSet f t : SMonad Z Unit) := fun σ x hx => by
   obtain ⟨t', hk, e⟩ := threadSet_memT hx
   rw [e]
-  exact SgKeep.of_upd_tcb hk rfl rfl (hf t').1 (hf t').2.1 (hf t').2.2
+  exact SgKeep.of_upd_tcb hk rfl rfl rfl (hf t').1 (hf t').2.1 (hf t').2.2
 
 theorem sgOp_setThreadState (t : ObjRef) (st : ThreadState) (h : t = a ∨ t = b) :
     SgOp a b (setThreadState t st : SMonad Z Unit) := by
@@ -87,14 +89,14 @@ theorem sgOp_setReplyObjRef (u : (Option ObjRef → Option ObjRef) → Reply →
     SgOp a b (setReplyObjRef u r new : SMonad Z Unit) := fun σ x hx => by
   obtain ⟨n, hk, e⟩ := setReplyRef_mem u hx
   rw [e]
-  exact SgKeep.of_upd_obj hk rfl rfl (fun _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e)
+  exact SgKeep.of_upd_obj hk rfl rfl rfl (fun _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e)
     (fun _ e => by cases e) rfl
 
 theorem sgOp_updateSchedContext (q : ObjRef) (f : SchedContext → SchedContext) :
     SgOp a b (updateSchedContext q f : SMonad Z Unit) := fun σ x hx => by
   obtain ⟨s, n, hk, e⟩ := updateSchedContext_mem hx
   rw [e]
-  exact SgKeep.of_upd_obj hk rfl rfl (fun _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e)
+  exact SgKeep.of_upd_obj hk rfl rfl rfl (fun _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e)
     (fun _ e => by cases e) rfl
 
 theorem sgOp_getReply (r : ObjRef) : SgOp a b (getReply r : SMonad Z Reply) := fun σ x hx => by
@@ -109,7 +111,7 @@ theorem sgOp_liftSc {γ : Type} (f : SchedContext → γ) (p : ObjRef) :
 theorem sgOp_setEndpoint (p : ObjRef) (e : Endpoint) : SgOp a b (setEndpoint p e : SMonad Unit Unit) := fun σ x hx => by
   obtain ⟨old, hk, e⟩ := setEndpoint_mem hx
   rw [e]
-  exact SgKeep.of_upd_obj hk rfl rfl (fun _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e)
+  exact SgKeep.of_upd_obj hk rfl rfl rfl (fun _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e)
     (fun _ e => by cases e) rfl
 
 theorem sgOp_replyUnlinkTcb (t r : ObjRef) (h : t = a ∨ t = b) : SgOp a b (replyUnlinkTcb t r : SMonad Z Unit) := by

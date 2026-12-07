@@ -1,9 +1,9 @@
 /-
 P4 (DESIGN.md §9), S1, AArch64: **`kernelEntryIrq_integrityA` is not vacuous.** At the interrupt witness of the P3 top
 (`wit_top_irq`: the `w1` boot state with a running root thread and line 5 unmasked) all premises hold together for a
-two-label policy: every object belongs to the bystander label `true`; the subject `false` owns nothing and has, over the
-bystander, only `notify` (what the interrupt and timer flags require). The subject does not control the bystander
-(`witAag_nontrivial`). Named premises: those of `wit_top_irq` (`OpaqueWA` [P], the oracle's line).
+two-label policy: every object belongs to the subject `false` (so it owns the current thread, as the budget step's `BudP`
+needs); the bystander label `true` owns nothing; the subject has, over the bystander, only `notify` (what the interrupt and timer
+flags require). The subject does not control the bystander (`witAag_nontrivial`). Named premises: those of `wit_top_irq` (`OpaqueWA` [P], the oracle's line).
 -/
 import Fl4ProofsA64.P4.AcIrqBridge
 import Fl4ProofsA64.P3.A64WitIrqA
@@ -26,9 +26,9 @@ def witPol : Set (Bool × Auth × Bool) :=
     (p.1 = false ∧ p.2.1 = .notify ∧ p.2.2 = true)}
 
 def witAag : PASA Bool :=
-  { objAbs := fun _ => true, asidAbs := fun _ => true, irqAbs := fun _ => true, policy := witPol, subject := false,
+  { objAbs := fun _ => false, asidAbs := fun _ => false, irqAbs := fun _ => false, policy := witPol, subject := false,
     mayActivate := True, mayEditReadyQueues := True, maySendIrqs := True, mayFireTimers := True, mayChangeDomains := False,
-    domainAbs := fun _ => {true}, replyGrantLabels := Set.univ }
+    domainAbs := fun _ => {false}, replyGrantLabels := Set.univ }
 
 /-- Every authority but `control` and `notify` stays within a label. -/
 theorem witPol_same {l l' : Bool} {a : Auth} (h : (l, a, l') ∈ witPol) (hc : a ≠ .control) (hn : a ≠ .notify) :
@@ -103,9 +103,9 @@ theorem witAag_refined (σ : State Unit) : PasRefined witAag σ where
   replyCapLabel := fun _ _ _ _ => rfl
   replyGrantLabel := fun _ _ _ _ _ => Set.mem_univ _
   recvReplyLabel := fun _ _ _ _ _ _ _ => rfl
-  objs := fun _ _ _ _ => witPol_refl true
-  asids := fun _ _ _ h => by cases h <;> exact witPol_refl true
-  irqs := fun _ _ _ h => by cases h <;> exact witPol_refl true
+  objs := fun _ _ _ _ => witPol_refl false
+  asids := fun _ _ _ h => by cases h <;> exact witPol_refl false
+  irqs := fun _ _ _ h => by cases h <;> exact witPol_refl false
 
 variable {mt sl : U64} {uw : U64 → U64}
 
@@ -153,16 +153,7 @@ theorem wit_irq_integrityA {r : U64} (hL : ∀ n, irqOracle n = BitVec.ofNat 13 
   have X := (wit_irqJ O hsl hr a (uw := uw) (mt := mt) (r := r)).toJStage3EntryA
   refine kernelEntryIrq_integrityA h.hA h.hPl h.IE h.h1 h.hCs h.hZ h.hmbA h.hag h.hmax h.htu h.v2 wIrq X h.sact
     h.noSwitch h.hvp h.P h.hClock h.hnd h.V h.C h.CI h.R h.Act h.hNow h.hAr h.hEnt h.hni h.hct h.hsch h.hCharge h.line
-    h.hres h.orc h.arch h.PF h.hGap witAag trivial trivial trivial trivial (witAag_refined _) (by show (20 : Nat) ≤ 64; decide)
-    (fun y hy => ?_)
-  have eX := Sched.fl4UpdateTimestamp_eqA (witISA mt sl uw)
-  rw [eX] at hy
-  have e := Set.mem_singleton_iff.1 hy
-  subst e
-  refine fun z hz => ?_
-  rw [wit_hsufI O hsl eX] at hz
-  have e := Set.mem_singleton_iff.1 hz
-  rw [e]
+    h.hres h.orc h.arch h.PF h.hGap witAag trivial trivial trivial trivial (witAag_refined _) (by show (20 : Nat) ≤ 64; decide) rfl
 
 end
 
