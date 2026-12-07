@@ -39,7 +39,7 @@ theorem fl4FinishAfterSchedule_vm_iv (hm : aag.mayEditReadyQueues) (hact : aag.m
   unfold fl4FinishAfterSchedule at hx
   obtain ⟨⟨u, s1⟩, h1, g⟩ := bind_mem hx
   obtain ⟨I1, P1, -⟩ := fl4ActivateThread_ivI (aag := aag) hm hact (I := fun _ => True) (fun _ _ _ _ => trivial)
-    (fun _ _ _ _ _ => trivial) (fun _ _ _ _ _ => trivial) (fun _ _ _ _ => trivial) σ ⟨hs.1, trivial⟩ _ h1
+    (fun _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ => trivial) σ ⟨hs.1, trivial⟩ _ h1
   obtain ⟨⟨ct, s2⟩, h2, g2⟩ := bind_mem g
   simp only [NonDet.gets, Set.mem_singleton_iff, Prod.mk.injEq] at h2
   obtain ⟨ect, es⟩ := h2

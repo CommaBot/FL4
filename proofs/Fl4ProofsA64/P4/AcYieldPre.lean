@@ -69,7 +69,7 @@ theorem yieldPre_of_links (hm : aag.mayEditReadyQueues) {σ : State Unit} {sc : 
     have h1' : (u1, σ1) ∈ ((completeYieldTo t : SMonad Unit Unit) σ).1 := by
       have : the s0.scYieldFrom = t := by rw [ht]; rfl
       rw [this] at h1; exact h1
-    obtain ⟨⟨hi, hr⟩, -, hc1⟩ := completeYieldToWith_fin maxTicksToUs ticksToUs hm hp (Or.inl ⟨hbs, hbt⟩) (Or.inl hs) hY
+    obtain ⟨⟨hi, hr⟩, -, hc1, -⟩ := completeYieldToWith_fin maxTicksToUs ticksToUs hm hp (Or.inl ⟨hbs, hbt⟩) (Or.inl hs) hY
       (by rw [completeYieldToWith_eq_l4v]; exact h1')
     have e3 := getScObjRef_memC h3
     obtain ⟨s', n', -, e3⟩ := e3
