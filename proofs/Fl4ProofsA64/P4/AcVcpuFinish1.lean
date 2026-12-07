@@ -127,15 +127,11 @@ theorem TailForm.setThreadState {σ0 : State Unit} {ct : ObjRef} {t : Tcb} {s : 
   simp only [updHeap, hσ, ← hk, Function.update_idem]
 
 theorem TailForm.base {σ : State Unit} {ct : ObjRef} {t : Tcb} (hk : σ.kheap ct = some (.tcb t)) :
-    TailForm σ ct t t.tcbState t.tcbExt.tcbRunVcpu σ :=
-  ⟨t.tcbArch.tcbContext.userRegs, σ.schedulerAction, by
-    have e : Function.update σ.kheap ct (some (.tcb { t with tcbArch := setRegs t.tcbArch t.tcbArch.tcbContext.userRegs,
-        tcbState := t.tcbState, tcbExt := { t.tcbExt with tcbRunVcpu := t.tcbExt.tcbRunVcpu } })) = σ.kheap := by
-      have e1 : ({ t with tcbArch := setRegs t.tcbArch t.tcbArch.tcbContext.userRegs, tcbState := t.tcbState,
-          tcbExt := { t.tcbExt with tcbRunVcpu := t.tcbExt.tcbRunVcpu } } : Tcb) = t := rfl
-      rw [e1, ← hk]
-      exact Function.update_eq_self _ _
-    rw [e]⟩
+    TailForm σ ct t t.tcbState t.tcbExt.tcbRunVcpu σ := by
+  refine ⟨t.tcbArch.tcbContext.userRegs, σ.schedulerAction, ?_⟩
+  have e1 : ({ t with tcbArch := setRegs t.tcbArch t.tcbArch.tcbContext.userRegs, tcbState := t.tcbState,
+    tcbExt := { t.tcbExt with tcbRunVcpu := t.tcbExt.tcbRunVcpu } } : Tcb) = t := rfl
+  rw [e1, ← hk, Function.update_eq_self]
 
 /-- The last six steps of `fl4CompleteRun` (copied from its `do` block). -/
 def completeTail (ct : ObjRef) (stop : RunStop) (w1 w2 w3 : Word) : SMonad Unit Unit := do
