@@ -2661,6 +2661,7 @@ import Fl4ProofsA64.P4.AcPerformS3b
 import Fl4ProofsA64.P4.AcPerformArmsS3b
 import Fl4ProofsA64.P4.AcPerformTcbS3b
 import Fl4ProofsA64.P4.AcReplyKernelS3b
+import Fl4ProofsA64.P4.AcIrqFl4S3b
 import Fl4ProofsA64.P4.AcInvBufA
 import Fl4ProofsA64.P4.AcInvCurA
 import Fl4ProofsA64.P4.AcFinEmpty
