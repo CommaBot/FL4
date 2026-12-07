@@ -195,6 +195,80 @@ theorem pasRefined_simple {L : Type} (aag : PASA L) {σ : State Unit} (S : Simpl
     · obtain rfl := KernelObject.tcb.inj h
       rcases hs0 with h0 | h0 | h0 <;> simp [h0] at hst
 
+/-! ### The generalisation: endpoints, CNodes with endpoint caps, Reply objects, bound notifications, threads blocked on endpoints -/
+
+/-- A thread of a witness state: default capabilities, no scheduling context, no VCPU, domain `0`; its blocked state, Reply
+object and bound notification name objects other than `0` (or it waits on the notification `0`). -/
+structure WitTcb (x : Tcb) : Prop where
+  c1 : x.tcbCtable = .nullCap
+  c2 : x.tcbVtable = .nullCap
+  c3 : x.tcbIpcframe = .nullCap
+  c4 : x.tcbFaultHandler = .nullCap
+  c5 : x.tcbTimeoutHandler = .nullCap
+  c6 : x.tcbExt.tcbStage2 = .nullCap
+  c7 : x.tcbExt.tcbHighVSpace = .nullCap
+  sc : x.tcbSchedContext = none
+  vcpu : x.tcbArch.tcbVcpu = none
+  run : x.tcbExt.tcbRunVcpu = none
+  dom : x.tcbDomain = 0
+  st : (∀ o a, (o, a) ∈ tcbStToAuth x.tcbState → o ≠ 0) ∨ x.tcbState = .blockedOnNotification 0
+  rr : ∀ ep r pl, x.tcbState = .blockedOnReceive ep (some r) pl → r ≠ 0
+  bn : ∀ n, x.tcbBoundNotification = some n → n ≠ 0
+
+/-- The shape of the unified witness states: no CDT, no ASID pools; notifications without scheduling context; `WitTcb` threads;
+endpoints; Reply objects without scheduling context linking nonzero threads; CNodes holding null and endpoint caps. Every object
+but a notification is at a nonzero address (`0` is the one `hi` notification). -/
+structure WitSt (σ : State Unit) : Prop where
+  cdt : ∀ s, σ.cdt s = none
+  irq : ∀ i, σ.interruptIrqNode i = 100
+  asid : ∀ h, σ.archState.armAsidTable h = none
+  ntfn : ∀ p y, σ.kheap p = some (.notification y) → y.ntfnSc = none
+  tcb : ∀ p x, σ.kheap p = some (.tcb x) → p ≠ 0 ∧ WitTcb x
+  ep : ∀ p q, σ.kheap p = some (.endpoint q) → p ≠ 0
+  rep : ∀ p y, σ.kheap p = some (.reply y) → p ≠ 0 ∧ y.replySc = none ∧ ∀ t, y.replyTcb = some t → t ≠ 0
+  cn : ∀ p n cs, σ.kheap p = some (.cnode n cs) → p ≠ 0 ∧
+    ∀ l c, cs l = some c → c = .nullCap ∨ ∃ e b R, c = .endpointCap e b R ∧ e ≠ 0
+  kinds : ∀ p ko, σ.kheap p = some ko → (∃ y, ko = .notification y) ∨ (∃ x, ko = .tcb x) ∨ (∃ q, ko = .endpoint q) ∨
+    (∃ y, ko = .reply y) ∨ (∃ n cs, ko = .cnode n cs)
+
+namespace WitSt
+variable {σ : State Unit}
+
+theorem caps (S : WitSt σ) {ptr : CslotPtr} {cap : Cap} (h : capsOfState σ ptr = some cap) :
+    ptr.1 ≠ 0 ∧ (cap = .nullCap ∨ ∃ e b R, cap = .endpointCap e b R ∧ e ≠ 0) := by
+  unfold capsOfState at h
+  cases hk : σ.kheap ptr.1 with
+  | none => rw [hk] at h; cases h
+  | some ko =>
+    rw [hk] at h
+    rcases S.kinds _ _ hk with ⟨y, rfl⟩ | ⟨x, rfl⟩ | ⟨q, rfl⟩ | ⟨y, rfl⟩ | ⟨n, cs, rfl⟩
+    · exact absurd h (by simp [capOf])
+    · have ⟨hp, w⟩ := S.tcb _ _ hk
+      exact ⟨hp, Or.inl (tcbCnodeMap_null x w.c1 w.c2 w.c3 w.c4 w.c5 w.c6 w.c7 h)⟩
+    · exact absurd h (by simp [capOf])
+    · exact absurd h (by simp [capOf])
+    · have ⟨hp, hc⟩ := S.cn _ _ _ hk
+      refine ⟨hp, ?_⟩
+      simp only [capOf] at h
+      split_ifs at h
+      · exact hc _ _ h
+      all_goals simp at h
+
+theorem noVs (S : WitSt σ) {p : ObjRef} {sh : Nat} : ¬ VsReach σ p sh := by
+  intro h
+  induction h with
+  | pool hi p f ht _ => rw [S.asid] at ht; cases ht
+  | root pl sh r ko _ _ _ ih => exact ih
+  | child q' sh ko e p _ _ _ _ _ _ ih => exact ih
+
+theorem vrefs (S : WitSt σ) {p : ObjRef} : stateVrefs σ p = ∅ := by
+  ext x
+  simp only [stateVrefs, Set.mem_setOf_eq, Set.mem_empty_iff_false, iff_false]
+  rintro ⟨sh, ko, hr, _⟩
+  exact S.noVs hr
+
+end WitSt
+
 end
 
 end Fl4ProofsA64.P4
