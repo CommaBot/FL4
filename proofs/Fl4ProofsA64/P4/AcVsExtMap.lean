@@ -96,7 +96,7 @@ theorem stateVrefs_extGrow {σ σ' : State Z} {Q : ObjRef} {o : ExtArchObj PTE} 
       rcases hx with ⟨r, hr', -⟩ | ⟨e0, hpe, hsh, hc⟩
       · simp [PoolEnt] at hr'
       · rcases PteIn_extSetEntry hpe with rfl | hpe'
-        · exact Or.inr (hm.edges sh x ⟨hsh, hc⟩)
+        · exact Or.inr (hm.edges sh x hr0 ⟨hsh, hc⟩)
         · exact Or.inl ⟨sh, _, hr0, hold, Or.inr ⟨e0, hpe', hsh, hc⟩⟩
     · rw [hk, Function.update_of_ne hqQ] at hq
       exact Or.inl ⟨sh, ko, hr0, hq, hx⟩
