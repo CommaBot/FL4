@@ -147,14 +147,17 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
   /-- **FL4 MCS design clause** (S0 delta 6, S1b ②; mirrors `tcbNtfnWake`): a thread blocked receiving on an endpoint is woken by
   a signal to the notification it is **bound** to (`tcbBoundNotification`): the waking subject `s` has `notify` authority to
   the notification's label, `l` has `receive` authority to it; as `tcbSend`, plus the notification's bound context may be
-  donated to a thread that has none (the notification's label has `schedBind` authority to the context's label). -/
-  | tcbBoundWake (t : Tcb) (regs : UserRegs) (ep ntfn : ObjRef) (sc' : Option ObjRef) (s : L) :
+  donated to a thread that has none (the notification's label has `schedBind` authority to the context's label), and the
+  thread's fault is cleared (`cancelIpc`: `tcbFault := none`). -/
+  | tcbBoundWake (t : Tcb) (regs : UserRegs) (ep ntfn : ObjRef) (sc' : Option ObjRef) (f' : Option Fault) (s : L) :
       epRecvBlocked ep t.tcbState → t.tcbBoundNotification = some ntfn → s ∈ subjects →
       (s, .notify, aag.objAbs ntfn) ∈ aag.policy → (l, .receive, aag.objAbs ntfn) ∈ aag.policy →
       (sc' = t.tcbSchedContext ∨ (t.tcbSchedContext = none ∧ ∃ sc, sc' = some sc ∧
         (aag.objAbs ntfn, .schedBind, aag.objAbs sc) ∈ aag.policy)) →
+      (f' = t.tcbFault ∨ f' = none) →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
-        (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running, tcbSchedContext := sc' }))
+        (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running, tcbFault := f',
+                              tcbSchedContext := sc' }))
   /-- **FL4 MCS design clause**: a send to a blocked receiver donates the sender's scheduling context to it
   (`tcbSchedContext := some sc`, `sc` owned by the sending subject). Three spec paths: a `Call` (`replyPush`'s
   `schedContextDonate`, guard `directCall`), a plain `Send` with donation (`fl4SendIpc`'s `canDonate`, guard `directSend`)
