@@ -119,7 +119,7 @@ theorem KT.threadSet (f : Tcb → Tcb) (t : ObjRef) (hs : ∀ x, (f x).tcbState 
 
 theorem KT.asUser {α : Type} (t : ObjRef) (f : UserMonad α) : KT (Fl4SpecA64.asUser t f : SMonad Unit α) := by
   intro σ hk x hx
-  obtain ⟨o, c⟩ := KV.asUser t f σ x hx
+  obtain ⟨o, c⟩ := FKV.asUser t f σ x hx
   refine ⟨hk.keep o c, ?_, fun u tc hu => o.tcb u tc hu⟩
   unfold Fl4SpecA64.asUser at hx
   obtain ⟨⟨tc, s0⟩, h1, g1⟩ := bind_mem hx
