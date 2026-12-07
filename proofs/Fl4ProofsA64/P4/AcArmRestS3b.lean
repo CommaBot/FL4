@@ -157,15 +157,22 @@ theorem gen_zero : genInvocationType 0 = .invalidInvocation := by
     rfl
   exact this
 
+/-- The scheduling arm (`perform_tcb_sched` without `hScOwn`, `AcArmRestSched.perform_tcb_schedL`): the link-based form. -/
+def SchedHook (aag : PASA L) : Prop :=
+  ∀ (σ0 σp0 : State Unit) (t00 t : ObjRef), aag.mayEditReadyQueues → FinRest aag FinK → ArchFinOk aag FinK →
+    PasRefined aag σp0 → FinK σ0 → AcInvQA σ0 → Carry t00 σ0 σp0 → aag.objAbs t = aag.subject →
+    ∀ inv, SchedOk aag t inv → ∀ (block call donate : Bool) (y : Except Unit (List Data) × State Unit),
+      y ∈ ((fl4PerformInvocation block call donate (.invokeTCB inv) : PMonad Unit (List Data)) σp0).1 →
+      Integrity aag σp0 y.2 ∧ PasRefined aag y.2
+
 /-- The hooks of the TCB arms. `susp`/`restart` **[J-pending, S2f]** (the c1 triples of `suspend` and `fl4TcbRestart`),
-`scOwn` **[J, design]** (the scheduling context bound to a thread of the subject is the subject's: the `hScOwn` of
-`perform_tcb_sched`), `rr`/`sf` **[J-pending, S3b]** (the outcome of the register read / flag write keeps the current
-thread (and its buffer facts)). -/
+`sched` (`SchedHook`, proved by `AcArmRestSched.schedHook` from `InstKeeps` **[S2f-pending]**: the install of a TCB cap keeps
+the link `t.tcbSchedContext = some sc → sc.scTcb = some t`), `rr` **[J-pending, S2f]** (the outcome of the register read keeps
+the current thread and its buffer facts), `sf` (proved: `invokeFl4Tcb_setFlags_cur`). -/
 structure TcbHooks (aag : PASA L) : Prop where
   susp : ∀ t, aag.objAbs t = aag.subject → PIV aag (suspend t : SMonad Unit Unit)
   restart : ∀ t, aag.objAbs t = aag.subject → PIV aag (fl4TcbRestart t : SMonad Unit Unit)
-  scOwn : ∀ t, aag.objAbs t = aag.subject → ∀ s : State Unit, PasRefined aag s → ∀ x sc,
-    s.kheap t = some (.tcb x) → x.tcbSchedContext = some sc → aag.objAbs sc = aag.subject
+  sched : SchedHook aag
   rr : ∀ (σp : State Unit) t sS n arch, BufFactsA σp σp.curThread →
     ∀ y ∈ ((fl4InvokeTcb (.readRegisters t sS n arch) : PMonad Unit (List Data)) σp).1,
       y.2.curThread = σp.curThread ∧ BufFactsA y.2 σp.curThread
@@ -303,14 +310,14 @@ theorem decPost_thread (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (ha
         subst e
         exact perform_tcb_resume hpp (HK.restart t0 ht) hy
       | tcbSetPriority =>
-        exact perform_tcb_sched hm hr ha hpp F.ipc.k C ht (decodeSetPriority_ok hi')
-          (fun _ _ _ _ _ => HK.scOwn t0 ht) hy
+        exact HK.sched σ σp σ.curThread t0 hm hr ha hpp F.ipc.k F.ipc.q C ht _ (decodeSetPriority_ok hi')
+          blocking calling donate _ hy
       | tcbSetMCPriority =>
-        exact perform_tcb_sched hm hr ha hpp F.ipc.k C ht (decodeSetMcpriority_ok hi')
-          (fun _ _ _ _ _ => HK.scOwn t0 ht) hy
+        exact HK.sched σ σp σ.curThread t0 hm hr ha hpp F.ipc.k F.ipc.q C ht _ (decodeSetMcpriority_ok hi')
+          blocking calling donate _ hy
       | tcbSetSchedParams =>
-        exact perform_tcb_sched hm hr ha hpp F.ipc.k C ht (decodeSetSchedParams_ok F.pas hEx ht' hi')
-          (fun _ _ _ _ _ => HK.scOwn t0 ht) hy
+        exact HK.sched σ σp σ.curThread t0 hm hr ha hpp F.ipc.k F.ipc.q C ht _ (decodeSetSchedParams_ok F.pas hEx ht' hi')
+          blocking calling donate _ hy
       | tcbSetTimeoutEndpoint =>
         exact perform_tcb_caps hm hr ha hpp F.ipc.k C ht (timeoutEp_ok F.pas hEx ht' hi') hy
       | tcbSetIPCBuffer =>
