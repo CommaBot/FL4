@@ -127,7 +127,7 @@ theorem cancelCaller_core (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ)
       have hdir : directReply aag {aag.subject} (aag.objAbs t) tc := ⟨Or.inl (by rw [hst]; trivial), hrp'⟩
       exact k4.hold.close hm htc hf (fun _ => rfl)
         (Relation.ReflTransGen.single (IntegrityAtomic.tcbReply tc tc.tcbArch.tcbContext.userRegs .inactive
-          tc.tcbSchedContext (Or.inr (Or.inl rfl)) hdir))
+          tc.tcbSchedContext (Or.inr (Or.inl rfl)) hdir (Or.inl rfl)))
         (fun a => .orefl (k4.mem a (by simp)).symm)
     have fwd : ∀ q tt, q ≠ t → σ.kheap q = some (.tcb tt) → y.2.kheap q = some (.tcb tt) := by
       intro q tt hq hk

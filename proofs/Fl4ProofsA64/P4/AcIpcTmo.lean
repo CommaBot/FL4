@@ -130,7 +130,7 @@ theorem fl4HandleTimeout_blocked (hm : aag.mayEditReadyQueues) (k : SendK aag σ
     (hrep : aag.hasAuthToLabel {aag.subject} .reply (aag.objAbs p))
     (hnw : ∀ dest q, σ.kheap ref ≠ some (.endpoint (.recvEP (dest :: q))))
     {x : Unit × State Z} (h : x ∈ ((fl4HandleTimeout p ex : SMonad Z Unit) σ).1) :
-    ∃ pl, SendK aag σ0 p B x.2 ∧
+    ∃ pl, FaultPl aag (aag.objAbs p) ref pl ∧ SendK aag σ0 p B x.2 ∧
       x.2.kheap p = some (.tcb { t with tcbFault := some ex, tcbState := .blockedOnSend ref pl }) := by
   have hcs : capsOfState σ (getTcbTimeoutHandlerPtr p) = some (.endpointCap ref badge rights) := by
     rw [capsOfState_timeout ht, hcap]
@@ -190,7 +190,7 @@ theorem fl4HandleTimeout_blocked (hm : aag.mayEditReadyQueues) (k : SendK aag σ
   have hk6 : s6.kheap ref = σ.kheap ref := h6o ref hne
   have blocked : ∀ (hb : (u2, s7) ∈ ((sendIpcBlocked p ref (capEpBadge (.endpointCap ref badge rights))
         (decide (Rights.allowGrant ∈ rights)) (decide (Rights.allowGrantReply ∈ rights)) false : SMonad Z Unit) s6).1),
-      ∃ pl, SendK aag σ0 p B s7 ∧
+      ∃ pl, FaultPl aag (aag.objAbs p) ref pl ∧ SendK aag σ0 p B s7 ∧
         s7.kheap p = some (.tcb { t with tcbFault := some ex, tcbState := .blockedOnSend ref pl }) := by
     intro hb
     unfold sendIpcBlocked at hb
@@ -207,7 +207,9 @@ theorem fl4HandleTimeout_blocked (hm : aag.mayEditReadyQueues) (k : SendK aag σ
         · exact hcallR (of_decide_eq_true g))
       (fun _ _ _ e => by cases e) i1
     obtain ⟨k9, keep9⟩ := k8.epAppendVia hm hrep hres hne i2
-    exact ⟨_, k9, keep9 p _ (fun _ e => by cases e) (fun _ _ e => by cases e) h8c⟩
+    refine ⟨_, ⟨rfl, fun g => edge _ (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (of_decide_eq_true g)))))),
+      fun g => g.elim (fun g => hcallG (of_decide_eq_true g)) fun g => hcallR (of_decide_eq_true g)⟩, k9, ?_⟩
+    exact keep9 p _ (fun _ e => by cases e) (fun _ _ e => by cases e) h8c⟩
   rw [e8]
   cases e0 with
   | idleEP => exact blocked d2

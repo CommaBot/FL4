@@ -169,7 +169,8 @@ theorem SendK.replyRemove (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B �
     (hown : aag.objAbs r = aag.subject) (hrep : (aag.subject, .reply, aag.objAbs p) ∈ aag.policy)
     {tp : Tcb} (htp : σ.kheap p = some (.tcb tp)) (hR : ∀ sc, scWithReply r σ = some sc → RemoveHyp σ r sc)
     {x : Unit × State Z} (h : x ∈ ((Fl4SpecA64.replyRemove p r : SMonad Z Unit) σ).1) :
-    SendK aag σ0 p B x.2 ∧ ∃ osc, x.2.kheap p = some (.tcb { tp with tcbState := .inactive, tcbSchedContext := osc }) := by
+    SendK aag σ0 p B x.2 ∧ ∃ osc, ScBack aag (aag.objAbs p) tp.tcbSchedContext osc ∧
+      x.2.kheap p = some (.tcb { tp with tcbState := .inactive, tcbSchedContext := osc }) := by
   have hsubr : aag.objAbs r ∈ ({aag.subject} : Set L) := by rw [hown]; rfl
   unfold Fl4SpecA64.replyRemove at h
   obtain ⟨⟨reply, s1⟩, h1, h2⟩ := bind_mem h
@@ -185,15 +186,17 @@ theorem SendK.replyRemove (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B �
   have es3 : s3 = σ := (Prod.mk.inj h5').2
   rw [es3] at h6
   -- the final unlink of the caller
-  have fin : ∀ (σ1 : State Z) (osc : Option ObjRef), SendK aag σ0 p B σ1 →
+  have fin : ∀ (σ1 : State Z) (osc : Option ObjRef), ScBack aag (aag.objAbs p) tp.tcbSchedContext osc →
+      SendK aag σ0 p B σ1 →
       σ1.kheap p = some (.tcb { tp with tcbSchedContext := osc }) → ∀ y : Unit × State Z,
       y ∈ ((replyUnlinkTcb p r : SMonad Z Unit) σ1).1 →
-      SendK aag σ0 p B y.2 ∧ ∃ osc, y.2.kheap p = some (.tcb { tp with tcbState := .inactive, tcbSchedContext := osc }) := by
-    intro σ1 osc k1 h1p y hy
+      SendK aag σ0 p B y.2 ∧ ∃ osc, ScBack aag (aag.objAbs p) tp.tcbSchedContext osc ∧
+        y.2.kheap p = some (.tcb { tp with tcbState := .inactive, tcbSchedContext := osc }) := by
+    intro σ1 osc hsb k1 h1p y hy
     obtain ⟨ro, t1, hro, ht1, k2, f⟩ := k1.replyUnlink hm (fun _ => IntegrityAtomic.lrefl _ _ hsubr) hy
     rw [h1p] at ht1
     cases ht1
-    exact ⟨k2, osc, f.keep_obj (updHeap_eq _ _) (fun _ _ e => by cases e)⟩
+    exact ⟨k2, osc, hsb, f.keep_obj (updHeap_eq _ _) (fun _ _ e => by cases e)⟩
   cases hsco : scOpt with
   | none =>
     rw [hsco] at h6
@@ -204,7 +207,7 @@ theorem SendK.replyRemove (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B �
            have e := pure_mem hy
            subst e
            exact h7)
-    exact fin σ tp.tcbSchedContext k htp x h7
+    exact fin σ tp.tcbSchedContext (Or.inl rfl) k htp x h7
   | some sc =>
     rw [hsco] at h6
     have hw : scWithReply r σ = some sc := escOpt.symm.trans hsco
@@ -245,7 +248,7 @@ theorem SendK.replyRemove (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B �
     swap
     · have e : s7 = s6 := (Prod.mk.inj a7).2
       rw [e] at a8
-      exact fin s6 tp.tcbSchedContext k6 htp6 x a8
+      exact fin s6 tp.tcbSchedContext (Or.inl rfl) k6 htp6 x a8
     have hnone' : tp.tcbSchedContext = none := ecs.symm.trans hnone
     cases hf : s.scTcb with
     | none =>
@@ -279,7 +282,7 @@ theorem SendK.replyRemove (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B �
         rw [htp7] at htq
         cases htq
         exact ⟨k8, by rw [show s7 = _ from e8, updHeap_eq]⟩
-      exact fin s7 (some sc) k7 h7p x a8
+      exact fin s7 (some sc) (Or.inr (Or.inr ⟨sc, rfl, hbp⟩)) k7 h7p x a8
     | some f =>
       obtain ⟨tf, htf, htfsc⟩ := R.holder s n hsc f hf
       have hfp : f ≠ p := by
@@ -295,7 +298,7 @@ theorem SendK.replyRemove (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B �
           exact IntegrityAtomic.tcbScReclaim tf (aag.objAbs sc) ⟨aag.subject, rfl, hbs⟩
             (k.pas.objs _ _ _ (.tcbSc f sc ⟨tf, by simp [tcbOf, htf], htfsc⟩)))
         (fun e => absurd rfl e) hbs hbp (tk6 f tf htf) htp6 hfp a7
-      exact fin s7 (some sc) k7 h7p x a8
+      exact fin s7 (some sc) (Or.inr (Or.inr ⟨sc, rfl, hbp⟩)) k7 h7p x a8
 
 theorem getMrs_ro (t : ObjRef) (buf : Option ObjRef) (mi : MessageInfo) :
     IsRO (getMrs t buf mi : SMonad Z (List Message)) := by
@@ -377,7 +380,7 @@ theorem fl4DoReplyTransfer_noGrant_t (hm : aag.mayEditReadyQueues) (hp : PasRefi
     have es3 : s3 = σ := (Prod.mk.inj (assert_memS a1).2).2
     rw [es3] at a2
     obtain ⟨⟨u2, s4⟩, a3, a4⟩ := bind_mem a2
-    obtain ⟨k4, osc, h4c⟩ := k0.replyRemove hm H.rOwn H.reply H.rcv H.remove a3
+    obtain ⟨k4, osc, hsb, h4c⟩ := k0.replyRemove hm H.rOwn H.reply H.rcv H.remove a3
     obtain ⟨⟨scOpt, s5⟩, a5, a6⟩ := bind_mem a4
     have e5 : s5 = s4 := (inferInstance : IsRO (getTcbObjRef (Z := Z) Tcb.tcbSchedContext c)).ro s4 _ a5
     rw [e5] at a6
@@ -437,7 +440,7 @@ theorem fl4DoReplyTransfer_noGrant_t (hm : aag.mayEditReadyQueues) (hp : PasRefi
         have hdir : directReply aag {aag.subject} (aag.objAbs c) tc :=
           ⟨Or.inl (by rw [hs]; trivial), hrep⟩
         exact closeG sf _ kf hf (fun _ => rfl)
-          (Relation.ReflTransGen.single (IntegrityAtomic.tcbReply tc regs st osc hst hdir))
+          (Relation.ReflTransGen.single (IntegrityAtomic.tcbReply tc regs st osc hst hdir hsb))
       obtain ⟨⟨sco, b1⟩, c1, d1⟩ := bind_mem hy
       have eb1 : b1 = σ1 := (inferInstance : IsRO (getTcbObjRef (Z := Z) Tcb.tcbSchedContext c)).ro σ1 _ c1
       rw [eb1] at d1
@@ -493,14 +496,14 @@ theorem fl4DoReplyTransfer_noGrant_t (hm : aag.mayEditReadyQueues) (hp : PasRefi
         by_cases hwait : ∃ dest q', σ1.kheap ref = some (.endpoint (.recvEP (dest :: q')))
         · obtain ⟨dest, q', hep⟩ := hwait
           have W := tmoWait_of hT hE hK H.rcv hnr hcond hcap hep
-          exact fl4HandleTimeout_waiting hm k1 H.rcv h1c (regs := regs) (stX := st) (osc := osc) rfl
+          exact fl4HandleTimeout_waiting hm k1 H.rcv h1c (regs := regs) (stX := st) (osc := osc) hsb rfl
             (by rw [hs]; exact trivial) rfl (ex := .timeout sc.scBadge) hcap hw edge hrep hep W d6
         · have hnw : ∀ dest q, σ1.kheap ref ≠ some (.endpoint (.recvEP (dest :: q))) := fun dest q e =>
             hwait ⟨dest, q, e⟩
-          obtain ⟨pl, kT, hTc⟩ := fl4HandleTimeout_blocked hm k1 h1c (ex := .timeout sc.scBadge) hcap hw edge hrep hnw d6
+          obtain ⟨pl, hpl, kT, hTc⟩ := fl4HandleTimeout_blocked hm k1 h1c (ex := .timeout sc.scBadge) hcap hw edge hrep hnw d6
           refine closeG y.2 _ kT hTc (fun _ => rfl) (Relation.ReflTransGen.single ?_)
           exact IntegrityAtomic.tcbTimeoutBlock tc (.timeout sc.scBadge) ref pl regs osc (by rw [hs]; trivial) hrep
-            (edge .reset (Or.inl rfl))
+            (edge .reset (Or.inl rfl)) hsb hpl
       | _ => rw [hth] at hcond; simp [isEpCap] at hcond
     cases hf : tc.tcbFault with
     | none =>

@@ -347,7 +347,7 @@ theorem replyUnlinkTcb_fin {σ : State Z} {tp r : ObjRef} {x : Unit × State Z} 
       by_cases hf : tc7.tcbFault = none
       · have := IntegrityAtomic.tcbReply (aag := aag) (activate := aag.mayActivate) (subjects := {aag.subject})
           (l := aag.objAbs tp) tc7 tc7.tcbArch.tcbContext.userRegs .inactive tc7.tcbSchedContext
-          (Or.inr (Or.inl rfl)) hdir
+          (Or.inr (Or.inl rfl)) hdir (Or.inl rfl)
         rwa [tcbReply_eta tc7 hf] at this
       · exact IntegrityAtomic.tcbInactiveFault tc7 0 (Or.inr ⟨by rw [hst]; trivial, ⟨aag.subject, rfl, hrep⟩⟩) hf
     exact hrest (Integrity.of_finObj htc7 (by simp) (by simp) (fun _ => rfl) (Relation.ReflTransGen.single hat)) hshr
