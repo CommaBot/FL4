@@ -250,9 +250,7 @@ theorem caps (S : WitSt σ) {ptr : CslotPtr} {cap : Cap} (h : capsOfState σ ptr
     · have ⟨hp, hc⟩ := S.cn _ _ _ hk
       refine ⟨hp, ?_⟩
       simp only [capOf] at h
-      split_ifs at h
-      · exact hc _ _ h
-      all_goals simp at h
+      exact hc _ _ h
 
 theorem noVs (S : WitSt σ) {p : ObjRef} {sh : Nat} : ¬ VsReach σ p sh := by
   intro h
