@@ -70,7 +70,7 @@ theorem tcbNtfnDequeue_iv (hm : aag.mayEditReadyQueues) (d n : ObjRef)
   have hdq : d ∈ q0 := by rw [← hq0', ← hq]; exact hd
   obtain ⟨tc, htc, hts⟩ := hI.qb n x' q0 hnS hk' hq0 d hdq
   have hiff := tcb_iff_of_ntfn_update (σ' := { σ with kheap := Function.update σ.kheap n (some (.notification (ntfnObjUpdate (fun _ => deqObj q') x'))) }) hk' rfl
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_⟩, ⟨tc, (hiff d tc).mpr htc, hts⟩, ?_⟩
+  refine ⟨⟨?_, ?_, ?_, ?_⟩, ⟨tc, (hiff d tc).mpr htc, hts⟩, ?_⟩
   · exact PasRefined.of_ntfnUpdate hI.pas hk' rfl rfl rfl rfl rfl
   · intro m y q2 hmS hm2 hy t ht
     by_cases hx : m = n
@@ -86,8 +86,6 @@ theorem tcbNtfnDequeue_iv (hm : aag.mayEditReadyQueues) (d n : ObjRef)
     · simp only [Function.update_of_ne hx] at hm2
       obtain ⟨tc2, htc2, hts2⟩ := hI.qb m y q2 hmS hm2 hy t ht
       exact ⟨tc2, (hiff t tc2).mpr htc2, hts2⟩
-  · intro p t ht
-    exact hI.inv0 p t ((hiff p t).mp ht)
   · intro m hmS y tp tc2 hm2 hb htc2
     by_cases hx : m = n
     · subst hx

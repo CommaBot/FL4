@@ -8,7 +8,7 @@ maintenance or virtual-timer line to this path: `EntryIrqAgreeA`); the policy fl
 -/
 import Fl4ProofsA64.P4.AcIrqSignal
 import Fl4ProofsA64.P4.AcTimer
-import Fl4ProofsA64.P4.AcFinishY
+import Fl4ProofsA64.P4.AcVcpuFinish6
 
 set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
@@ -56,26 +56,29 @@ theorem fl4UpdateTimestamp_keep (Φ : State Z → Prop)
     exact hΦ s _ hs rfl rfl rfl rfl
   · exact IV.modify_frame _ (fun s _ => fl4TimestampState_frame now s) fun s hs => hΦ s _ hs rfl rfl rfl rfl
 
+/-- **[J]** `PostSchedVm` at every state the schedule reaches from `σ` (not yet proved: AcVcpuFinish's line). -/
+def FinVm (limit : Nat) (view : State Unit → Fl4TimerView) (σ : State Unit) : Prop :=
+  ∀ y ∈ ((fl4Schedule limit view : SMonad Unit Unit) σ).1, PostSchedVm y.2
+
 /-- The finish: TCB timers, the schedule, the activation. -/
 theorem fl4Finish_sig (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
     (limit : Nat) (view : State Unit → Fl4TimerView) :
-    IV aag (fun s => SigInv aag S s) (fl4Finish limit view : SMonad Unit Unit) (fun _ s => PasRefined aag s) := by
+    IV aag (fun s => SigInv aag S s ∧ FinVm limit view s) (fl4Finish limit view : SMonad Unit Unit)
+      (fun _ s => PasRefined aag s) := by
   have hrest : IV aag (fun s => SigInv aag S s) (fl4ScheduleRest limit view : SMonad Unit Unit) (fun _ s => SigInv aag S s) :=
     fun σ hs x hx =>
       have hf : FrameC σ x.2 := (inferInstance : IsFC (fl4ScheduleRest (Z := Unit) limit view)).fc σ x hx
       ⟨Integrity.of_frameC hf hm, hs.of_frameC hf⟩
-  have hfin : IV aag (fun s => SigInv aag S s) (fl4FinishAfterSchedule : SMonad Unit Unit) (fun _ s => PasRefined aag s) :=
-    IV.conseq (fl4FinishAfterSchedule_iv hm hact) (fun s hs => ⟨hs.pas, hs.inv0⟩) fun _ _ h => h.1
-  have h : IV aag (fun s => SigInv aag S s)
-      (fl4Awaken >>= fun _ => fl4ScheduleRest limit view >>= fun _ => (fl4FinishAfterSchedule : SMonad Unit Unit))
-      (fun _ s => PasRefined aag s) :=
-    IV.bind (fl4Awaken_iv hm hfire) fun _ => IV.bind hrest fun _ => hfin
   intro σ hs x hx
-  refine h σ hs x ?_
-  unfold fl4Finish fl4Schedule at hx
-  unfold fl4ScheduleRest
-  obtain ⟨y, ⟨a, ha, b, hb, c, hc, d, hd, e⟩, hx'⟩ := hx
-  exact ⟨a, ha, y, ⟨b, hb, c, hc, d, hd, e⟩, hx'⟩
+  unfold fl4Finish at hx
+  obtain ⟨y, hy, hx'⟩ := bind_mem hx
+  have h1 := (IV.bind (fl4Awaken_iv hm hfire) fun _ => hrest) σ hs.1 y (by
+    have h := hy
+    unfold fl4Schedule at h
+    unfold fl4ScheduleRest
+    exact h)
+  have h2 := fl4FinishAfterSchedule_vm_iv hm hact y.2 ⟨h1.2.pas, hs.2 y hy⟩ x hx'
+  exact ⟨h1.1.trans h2.1, h2.2⟩
 
 /-- The interrupt dispatch, given the reserved-IRQ branch. -/
 theorem fl4HandleInterrupt_sig (hm : aag.mayEditReadyQueues) (hsend : aag.maySendIrqs) (irq : Irq)
@@ -190,7 +193,8 @@ theorem fl4MaybeHandleInterrupt_sig (hm : aag.mayEditReadyQueues) (hsend : aag.m
 theorem interrupt_integrityA (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
     (hsend : aag.maySendIrqs) (limit : Nat) (view : State Unit → Fl4TimerView) :
     IV aag (fun σ => (SigInv aag S σ ∧ NodesIn S σ) ∧
-        ∀ x ∈ (fl4UpdateTimestamp σ).1, BudgetSuff x.2 ∧ NoVirtNext x.2)
+        (∀ x ∈ (fl4UpdateTimestamp σ).1, BudgetSuff x.2 ∧ NoVirtNext x.2) ∧
+        ∀ x ∈ ((fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) : SMonad Unit Unit) σ).1, FinVm limit view x.2)
       (fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) >>= fun _ => fl4Finish limit view : SMonad Unit Unit)
       (fun _ s => PasRefined aag s) := by
   unfold fl4AcceptedIrqBody

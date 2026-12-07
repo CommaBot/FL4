@@ -25,7 +25,6 @@ theorem SigInv.of_frameC {σ σ' : State Z} (hI : SigInv aag S σ) (hf : FrameC 
   qb := fun m y q2 hmS hm hy t ht => by
     obtain ⟨tc, htc, hts⟩ := hI.qb m y q2 hmS (hf.back hm (by rintro ⟨a, b, e⟩; cases e)) hy t ht
     exact ⟨tc, hf.fwd htc (by rintro ⟨a, b, e⟩; cases e), hts⟩
-  inv0 := Inv0.of_frameC hI.inv0 hf
   bnd := fun tp tc n ht hb => hI.bnd tp tc n (hf.back ht (by rintro ⟨a, b, e⟩; cases e)) hb
   bs := fun m hmS y tp tc hm hb ht =>
     hI.bs m hmS y tp tc (hf.back hm (by rintro ⟨a, b, e⟩; cases e)) hb (hf.back ht (by rintro ⟨a, b, e⟩; cases e))
@@ -39,7 +38,7 @@ theorem SigInv.of_tcbUpdate {σ σ' : State Z} {d : ObjRef} {t t' : Tcb} (hI : S
     (hvcpu : t'.tcbArch.tcbVcpu = t.tcbArch.tcbVcpu) (hrun : t'.tcbExt.tcbRunVcpu = t.tcbExt.tcbRunVcpu)
     (hsc : t'.tcbSchedContext = t.tcbSchedContext) (hdom : t'.tcbDomain = t.tcbDomain)
     (hst : ∀ x ∈ tcbStToAuth t'.tcbState, x ∈ tcbStToAuth t.tcbState)
-    (hv : t'.tcbState ≠ .ext .runningVM) (hrb : receiveBlocked t'.tcbState = true → t'.tcbState = t.tcbState) :
+    (_hv : t'.tcbState ≠ .ext .runningVM) (hrb : receiveBlocked t'.tcbState = true → t'.tcbState = t.tcbState) :
     SigInv aag S σ' ∧ NotQueued S d σ' := by
   have nt : ∀ v ko, σ'.kheap v = some ko → (∀ t2, ko ≠ .tcb t2) → σ.kheap v = some ko := by
     intro v ko hv hn
@@ -47,21 +46,12 @@ theorem SigInv.of_tcbUpdate {σ σ' : State Z} {d : ObjRef} {t t' : Tcb} (hI : S
     · subst hx; rw [hk, Function.update_self] at hv; cases hv; exact absurd rfl (hn _)
     · rw [hk, Function.update_of_ne hx] at hv; exact hv
   refine ⟨⟨PasRefined.of_tcbUpdate hI.pas hold hk hcdt hirq harch hcaps hbound hvcpu hrun hsc hdom hst
-    (fun ep r pl h => (hrb (by simp [h, receiveBlocked])).symm.trans h), ?_, ?_, ?_, ?_⟩, ?_⟩
+    (fun ep r pl h => (hrb (by simp [h, receiveBlocked])).symm.trans h), ?_, ?_, ?_⟩, ?_⟩
   · intro m y q2 hmS hm hy2 t2 ht2
     have hm' := nt m _ hm (by simp)
     obtain ⟨tc, htc, hts⟩ := hI.qb m y q2 hmS hm' hy2 t2 ht2
     have hne : t2 ≠ d := fun e => hnq m y q2 hmS hm' hy2 (e ▸ ht2)
     exact ⟨tc, by rw [hk, Function.update_of_ne hne]; exact htc, hts⟩
-  · intro q u hq
-    by_cases hx : q = d
-    · subst hx
-      rw [hk, Function.update_self] at hq
-      simp only [Option.some.injEq, KernelObject.tcb.injEq] at hq
-      subst hq
-      exact hv
-    · rw [hk, Function.update_of_ne hx] at hq
-      exact hI.inv0 q u hq
   · intro m hmS y tp tc hm hb ht
     have hm' := nt m _ hm (by simp)
     by_cases hx : tp = d

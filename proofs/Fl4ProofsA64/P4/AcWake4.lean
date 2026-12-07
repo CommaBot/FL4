@@ -101,12 +101,10 @@ theorem SigInv.of_scTcbSet {σ σ' : State Z} {p t : ObjRef} {s : SchedContext} 
     by_cases hx : v = p
     · subst hx; rw [hold] at hv; cases hv; exact absurd rfl (hn _ _)
     · rw [hk, Function.update_of_ne hx]; exact hv
-  refine ⟨PasRefined.of_scTcbSet hI.pas hold hk hcdt hirq harch hedge, ?_, ?_, ?_, ?_⟩
+  refine ⟨PasRefined.of_scTcbSet hI.pas hold hk hcdt hirq harch hedge, ?_, ?_, ?_⟩
   · intro m y q2 hmS hm hy2 t2 ht2
     obtain ⟨tc, htc, hts⟩ := hI.qb m y q2 hmS (nt m _ hm (by simp)) hy2 t2 ht2
     exact ⟨tc, fw _ _ htc (by simp), hts⟩
-  · intro q u hq
-    exact hI.inv0 q u (nt q _ hq (by simp))
   · intro m hmS y tp tc hm hb ht
     exact hI.bs m hmS y tp tc (nt m _ hm (by simp)) hb (nt tp _ ht (by simp))
   · intro tp tc n2 ht hb
@@ -123,21 +121,12 @@ theorem SigInv.of_tcbScBind {σ σ' : State Z} {d sc : ObjRef} {t : Tcb} (hI : S
     by_cases hx : v = d
     · subst hx; rw [hk, Function.update_self] at hv; cases hv; exact absurd rfl (hn _)
     · rw [hk, Function.update_of_ne hx] at hv; exact hv
-  refine ⟨⟨PasRefined.of_tcbScBind hI.pas hold hk hcdt hirq harch hedge, ?_, ?_, ?_, ?_⟩, ?_⟩
+  refine ⟨⟨PasRefined.of_tcbScBind hI.pas hold hk hcdt hirq harch hedge, ?_, ?_, ?_⟩, ?_⟩
   · intro m y q2 hmS hm hy2 t2 ht2
     have hm' := nt m _ hm (by simp)
     obtain ⟨tc, htc, hts⟩ := hI.qb m y q2 hmS hm' hy2 t2 ht2
     have hne : t2 ≠ d := fun e => hnq m y q2 hmS hm' hy2 (e ▸ ht2)
     exact ⟨tc, by rw [hk, Function.update_of_ne hne]; exact htc, hts⟩
-  · intro q u hq
-    by_cases hx : q = d
-    · subst hx
-      rw [hk, Function.update_self] at hq
-      simp only [Option.some.injEq, KernelObject.tcb.injEq] at hq
-      subst hq
-      exact hI.inv0 q t hold
-    · rw [hk, Function.update_of_ne hx] at hq
-      exact hI.inv0 q u hq
   · intro m hmS y tp tc hm hb ht
     have hm' := nt m _ hm (by simp)
     by_cases hx : tp = d
