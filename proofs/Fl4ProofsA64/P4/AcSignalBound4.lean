@@ -92,7 +92,7 @@ theorem wakeBranch_iv (hm : aag.mayEditReadyQueues) (n t : ObjRef) (badge : Badg
       rcases hkk q hq hqe hq' with e1 | ⟨s, m, s', m', a1, b1⟩
       · rw [e1]; exact hk
       · rw [hk] at a1; exact absurd (Option.some.inj a1) (hp.1 s m)
-  refine ⟨?_, ⟨k'.pas, ?_, ?_, ?_, ?_⟩⟩
+  refine ⟨?_, ⟨k'.pas, ?_, ?_, ?_⟩⟩
   · refine k'.hold.close hm htc hpy ?_ (boundWake_chain aag n t tc e rr pl hst hlink hauth hn a' osc ha' hosc)
       (fun a => .orefl (k'.mem a (by simp)).symm)
     rcases ha' with rfl | ⟨regs, rfl⟩ <;> intro hw <;> rfl
@@ -106,13 +106,6 @@ theorem wakeBranch_iv (hm : aag.mayEditReadyQueues) (n t : ObjRef) (badge : Badg
       rw [hst] at hts
       cases hts
     exact ⟨tc', fwd t' _ htt (PlainKo.tcb _) htc', hts⟩
-  · intro q u hq
-    by_cases hqt : q = t
-    · subst hqt
-      rw [hpy] at hq
-      cases hq
-      exact fun e' => by cases e'
-    · exact hs.inv0 q u (back q _ hqt (PlainKo.tcb _) hq)
   · intro n' hn'S x' t' tc' hk hb' ht'
     have hnt : n' ≠ t := fun e' => by rw [e', hpy] at hk; cases hk
     have hk0 := back n' _ hnt (PlainKo.ntfn _) hk

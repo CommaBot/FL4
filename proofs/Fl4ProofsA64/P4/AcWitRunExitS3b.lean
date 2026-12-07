@@ -30,7 +30,8 @@ variable {mt sl : U64} {uw : U64 → U64}
 /-- **`kernelEntry_runExit_integrityA` at the guest-exit witness world** (module docstring). -/
 theorem wit_runExit_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {r : U64}
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA) (ha : WClock a (witSA wNow mt sl uw).machineState)
-    {stop : U64} {stopSpec : RunStop} (hstop : stop.bv = stopSpec.word) (hne : stopSpec ≠ .vppi) (w1 w2 w3 : U64) :
+    {stop : U64} {stopSpec : RunStop} (hstop : stop.bv = stopSpec.word) (hne : stopSpec ≠ .vppi) (w1 w2 w3 : U64)
+    (hLR : ∀ τp : State Unit, ((), τp) ∈ (kOpA (kRunExitE stop w1 w2 w3 stopSpec) (witSA wNow mt sl uw)).1 → τp.archState.armGicvcpuNumlistregs ≤ 64) :
     (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).PolicyWf ∧
     PasRefined (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) (witSA wNow mt sl uw) ∧
     ((wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).subject, Auth.control, true) ∉
@@ -46,12 +47,13 @@ theorem wit_runExit_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ s
   refine ⟨wsAag_wf _ _, wsAag_refined _ _, wsAag_nontrivial _ _, ?_⟩
   exact kernelEntry_runExit_integrityA H.hA H.hPl H.arch H.hCs H.P H.J H.I H.hZ hstop hne w1 w2 w3 H.hGap
     (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) trivial trivial trivial O.maxIRQ (wsAag_refined _ _)
-    (wsAag_own _ _) (fun _ _ _ _ op _ => wit_exit_noVm O hsl hne w1 w2 w3 op)
+    (wsAag_own _ _) (fun _ _ τp _ op _ => hLR τp op)
 
 /-- **`kernelEntry_runVppi_integrityA` at the guest-exit witness world.** -/
 theorem wit_runVppi_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {r : U64}
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA) (ha : WClock a (witSA wNow mt sl uw).machineState)
-    (irq : U64) :
+    (irq : U64)
+    (hLR : ∀ τp : State Unit, ((), τp) ∈ (kOpA (kRunVppiE irq) (witSA wNow mt sl uw)).1 → τp.archState.armGicvcpuNumlistregs ≤ 64) :
     (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).PolicyWf ∧
     PasRefined (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) (witSA wNow mt sl uw) ∧
     ((wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).subject, Auth.control, true) ∉
@@ -67,7 +69,7 @@ theorem wit_runVppi_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ s
   refine ⟨wsAag_wf _ _, wsAag_refined _ _, wsAag_nontrivial _ _, ?_⟩
   exact kernelEntry_runVppi_integrityA H.hA H.hPl H.arch H.hCs H.P H.J H.I H.hZ H.hClMask irq H.hGap
     (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) trivial trivial trivial O.maxIRQ (wsAag_refined _ _)
-    (wsAag_own _ _) (fun _ _ _ _ op _ => wit_vppi_noVm O hsl irq op)
+    (wsAag_own _ _) (fun _ _ τp _ op _ => hLR τp op)
 
 end
 

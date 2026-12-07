@@ -34,7 +34,7 @@ theorem wit_yield_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.
     (hV : ∀ s' a' τp, kBodyA bst AR1 (witS r wNow mt sl uw) a (.syscall number rep .sysYield) = ok (s', a') →
       ((), τp) ∈ (kOpA (.syscall number rep .sysYield) (witSA wNow mt sl uw)).1 →
       A64RelS3 bst (fun _ _ => True) AR1 Wit2.ar1_plat.ipa fl4A64Platform.numNodes witZA.Cs s' a' τp (w1MA IB 1) →
-        FinFacts τp) :
+        τp.archState.armGicvcpuNumlistregs ≤ 64) :
     (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).PolicyWf ∧
     PasRefined (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) (witSA wNow mt sl uw) ∧
     ((wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).subject, Auth.control, true) ∉

@@ -170,6 +170,13 @@ theorem sc_charge_id (y : SchedContext) (h : y.scYieldFrom = none) :
       { y with scYieldFrom := none } := by
   cases y; simp_all
 
+/-- The net heap effect of a completed yield-to: one scheduling context rewritten in place, and the yielder's registers and
+yield link (the TCB keeps everything else), the architecture state untouched. -/
+def YieldStep (σ σ' : State Unit) : Prop :=
+  σ'.archState = σ.archState ∧ ∃ t tc sc y y' k tc', σ.kheap t = some (.tcb tc) ∧ σ.kheap sc = some (.schedContext y k) ∧
+    σ'.kheap = Function.update (Function.update σ.kheap sc (some (.schedContext y' k))) t (some (.tcb tc')) ∧
+    tc' = { tc with tcbArch := tc'.tcbArch, tcbYieldTo := none }
+
 theorem completeYieldToWith_fin (cap : Ticks) (toUs : Ticks → Word64) (hm : aag.mayEditReadyQueues)
     {σ : State Unit} {t sc : ObjRef} {x : Unit × State Unit}
     (hp : PasRefined aag σ)
@@ -181,7 +188,7 @@ theorem completeYieldToWith_fin (cap : Ticks) (toUs : Ticks → Word64) (hm : aa
     (h : x ∈ ((completeYieldToWith cap toUs t : SMonad Unit Unit) σ).1) :
     (Integrity aag σ x.2 ∧ PasRefined aag x.2) ∧
       (∀ q u, x.2.kheap q = some (.tcb u) → ∃ u0, σ.kheap q = some (.tcb u0) ∧ u.tcbState = u0.tcbState) ∧
-      x.2.curThread = σ.curThread := by
+      (x.2.curThread = σ.curThread ∧ YieldStep σ x.2) := by
   unfold completeYieldToWith getTcbObjRef at h
   obtain ⟨⟨o, s1⟩, h1, h2⟩ := bind_mem h
   obtain ⟨tc, htc, e⟩ := threadGet_memF h1
@@ -331,7 +338,12 @@ theorem completeYieldToWith_fin (cap : Ticks) (toUs : Ticks → Word64) (hm : aa
   have hct : x.2.curThread = σ.curThread := by
     calc x.2.curThread = sa.curThread := by rw [hσx]
       _ = σ.curThread := by rw [hsa']; try rfl
-  exact ⟨⟨Integrity.trans I1 (Integrity.trans I2 I3), P3⟩, hTS, hct⟩
+  refine ⟨⟨Integrity.trans I1 (Integrity.trans I2 I3), P3⟩, hTS, hct, ?_, t, tc, sc, y, { yA with scYieldFrom := none }, k,
+    tcN, htc, hk, ?_, rfl⟩
+  · rw [hσx, hsa']
+  · have hσek : σe.kheap = Function.update sa.kheap sc (some (.schedContext { yA with scYieldFrom := none } k)) := rfl
+    have hsk : sa.kheap = Function.update σ.kheap sc (some (.schedContext yA k)) := by rw [hsa']
+    rw [hKx, hσek, hsk, Function.update_idem]
 
 /-- **`completeYieldTo t`** (l4v constants), authorised by the two `schedBind` edges. -/
 theorem completeYieldTo_fin (hm : aag.mayEditReadyQueues) {σ : State Unit} {t sc : ObjRef} {x : Unit × State Unit}

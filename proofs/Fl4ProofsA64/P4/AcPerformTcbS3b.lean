@@ -30,12 +30,6 @@ theorem SigInv.carry (h : SigInv aag S σ) (hpp : PasRefined aag σp) (C : Carry
     have es : st = tc.tcbState := not_idle_keep hst (fun i => by
       rcases i with i | i | i <;> (rw [i] at hs; cases hs))
     exact ⟨_, htc', es.trans hs⟩
-  inv0 p t' hk := by
-    obtain ⟨t, h0, st, rfl, hs⟩ := C.tcbB p t' hk
-    show st ≠ .ext .runningVM
-    rcases hs with e | ⟨i, _⟩
-    · rw [e]; exact h.inv0 p t h0
-    · rcases i with i | i | i <;> (rw [i]; exact fun e => by cases e)
   bs n hS x t tc' hk hb ht := by
     obtain ⟨tc, h0, st, rfl, _⟩ := C.tcbB t tc' ht
     exact h.bs n hS x t tc ((C.ntfn _ _).1 hk) hb h0

@@ -474,6 +474,19 @@ theorem mem_hIpc (hobj : ∀ x, IntegrityObj (IntegrityAtomic aag activate subje
     obtain ⟨t, ht, f1, f2, _⟩ := (tcbStep_at hobj hl).1 t' hk
     simpa [ht, f1, f2] using hp
 
+theorem mem_hVmb (hobj : ∀ x, IntegrityObj (IntegrityAtomic aag activate subjects (aag.objAbs x)) (σ.kheap x)
+    (σ'.kheap x)) (p : ObjRef) :
+    ∀ p', p ∈ vmRunBuffers σ' p' → aag.objAbs p' ∉ subjects → p ∈ vmRunBuffers σ p' := by
+  intro p' hp hl
+  unfold vmRunBuffers tcbOf at hp ⊢
+  cases hk : σ'.kheap p' with
+  | none => simp [hk] at hp
+  | some ko =>
+    cases ko <;> simp [hk] at hp
+    rename_i t'
+    obtain ⟨t, ht, f1, f2, _⟩ := (tcbStep_at hobj hl).1 t' hk
+    simpa [ht, f1] using hp
+
 end
 
 /-! ### CDT and ASID clauses -/
@@ -536,7 +549,7 @@ theorem IntegritySubjects.trans {aag : PASA L} {subjects : Set L} {activate : Pr
   irq i := IntegrityIrq.trans (h1.irq i) (h2.irq i)
   rq d p := IntegrityRq.trans (h1.rq d p) (h2.rq d p)
   relq := IntegrityRelQ.trans h1.relq h2.relq
-  mem x := IntegrityMem.trans (mem_hBackB h1.obj) (mem_hBack h1.obj) (mem_hBackV h1.obj) (mem_hIpc h1.obj x) (mem_hFwd h2.obj) (h1.mem x) (h2.mem x)
+  mem x := IntegrityMem.trans (mem_hBackB h1.obj) (mem_hBack h1.obj) (mem_hBackV h1.obj) (mem_hIpc h1.obj x) (mem_hVmb h1.obj x) (mem_hFwd h2.obj) (h1.mem x) (h2.mem x)
   dev x := IntegrityDevice.trans (h1.dev x) (h2.dev x)
   asids := asids_trans h1.asids h2.asids
   hyp x := ⟨(h1.hyp x).1.trans (h2.hyp x).1, fun hl =>

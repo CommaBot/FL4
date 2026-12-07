@@ -56,19 +56,24 @@ theorem IV.ofFC_inv (hm : aag.mayEditReadyQueues) {α : Type} {m : SMonad Z α} 
   fun σ hs x hx => ⟨Integrity.of_frameC (h σ x hx) hm, PasRefined.of_frameC hs.1 (h σ x hx),
     Inv0.of_frameC hs.2 (h σ x hx)⟩
 
-theorem fl4ActivateState_iv (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (ct : ObjRef) :
-    IV aag (fun σ => PasRefined aag σ ∧ Inv0 σ) (fl4ActivateState ct : SMonad Z Unit)
-      (fun _ s => PasRefined aag s ∧ Inv0 s) := by
+theorem fl4ActivateState_ivI (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (ct : ObjRef) {I : State Z → Prop}
+    (hfc : ∀ σ σ' : State Z, I σ → FrameC σ σ' → I σ')
+    (hsame : ∀ (σ : State Z) p ko, I σ → σ.kheap p = some ko → I { σ with kheap := Function.update σ.kheap p (some ko) })
+    (hup : ∀ (σ : State Z) p (t0 t' : Tcb), I σ → σ.kheap p = some (.tcb t0) → t0.tcbState = .restart →
+      (t'.tcbState = .restart ∨ t'.tcbState = .running) → t' = { t0 with tcbState := t'.tcbState, tcbArch := t'.tcbArch } →
+      I { σ with kheap := Function.update σ.kheap p (some (.tcb t')) }) :
+    IV aag (fun σ => PasRefined aag σ ∧ I σ) (fl4ActivateState ct : SMonad Z Unit)
+      (fun _ s => PasRefined aag s ∧ I s) := by
   unfold fl4ActivateState
-  refine IV.bind (Q' := fun st σ => (PasRefined aag σ ∧ Inv0 σ) ∧ ∃ t, σ.kheap ct = some (.tcb t) ∧ t.tcbState = st)
+  refine IV.bind (Q' := fun st σ => (PasRefined aag σ ∧ I σ) ∧ ∃ t, σ.kheap ct = some (.tcb t) ∧ t.tcbState = st)
     ?_ fun st => ?_
   · unfold getThreadState threadGet
-    refine IV.bind (Q' := fun tcb σ => (PasRefined aag σ ∧ Inv0 σ) ∧ σ.kheap ct = some (.tcb tcb))
+    refine IV.bind (Q' := fun tcb σ => (PasRefined aag σ ∧ I σ) ∧ σ.kheap ct = some (.tcb tcb))
       (IV.getsThe (getTcb ct) fun σ tcb hs h => ⟨hs, getTcb_eq.mp h⟩) fun tcb => ?_
     exact IV.pure _ fun σ hs => ⟨hs.1, tcb, hs.2, rfl⟩
   · cases st
     case restart =>
-      refine IV.bind (Q' := fun pc σ => (PasRefined aag σ ∧ Inv0 σ) ∧ ∃ t, σ.kheap ct = some (.tcb t) ∧
+      refine IV.bind (Q' := fun pc σ => (PasRefined aag σ ∧ I σ) ∧ ∃ t, σ.kheap ct = some (.tcb t) ∧
           t.tcbState = .restart ∧ pc = t.tcbArch.tcbContext.userRegs faultRegister) ?_ fun pc => ?_
       · refine IV.asUser_ctx hm ct getRestartPC ?_
         rintro σ tcb a uc' ⟨⟨hs, hi⟩, t, hk, hrs⟩ hk' hmem
@@ -78,8 +83,8 @@ theorem fl4ActivateState_iv (hm : aag.mayEditReadyQueues) (hact : aag.mayActivat
         obtain ⟨rfl, rfl⟩ := hmem
         have e : ({ tcb with tcbArch := archTcbContextSet tcb.tcbArch.tcbContext tcb.tcbArch } : Tcb) = tcb := rfl
         rw [e]
-        exact ⟨IntegrityObj.refl _ _, fun _ => rfl, ⟨pasRefined_update_same hs hk, hi.same hk⟩, tcb, by simp, hrs, rfl⟩
-      · refine IV.bind (Q' := fun _ σ => (PasRefined aag σ ∧ Inv0 σ) ∧ ∃ t, σ.kheap ct = some (.tcb t) ∧
+        exact ⟨IntegrityObj.refl _ _, fun _ => rfl, ⟨pasRefined_update_same hs hk, hsame _ _ _ hi hk⟩, tcb, by simp, hrs, rfl⟩
+      · refine IV.bind (Q' := fun _ σ => (PasRefined aag σ ∧ I σ) ∧ ∃ t, σ.kheap ct = some (.tcb t) ∧
             t.tcbState = .restart) ?_ fun _ => ?_
         · refine IV.asUser_ctx hm ct (setNextPC pc) ?_
           rintro σ tcb a uc' ⟨⟨hs, hi⟩, t, hk, hrs, hpc⟩ hk' hmem
@@ -92,12 +97,13 @@ theorem fl4ActivateState_iv (hm : aag.mayEditReadyQueues) (hact : aag.mayActivat
               { tcb with tcbArch := ipUpdate tcb.tcbArch } := by
             subst hpc; rfl
           rw [e]
-          have hv := hi ct tcb hk
           refine ⟨Relation.ReflTransGen.single (IntegrityAtomic.tcbActivateRegs tcb hrs hact), fun hw => rfl,
-            ⟨?_, hi.update_tcb (by rw [hrs]; simp)⟩, { tcb with tcbArch := ipUpdate tcb.tcbArch }, by simp, hrs⟩
+            ⟨?_, hup _ _ tcb _ hi hk hrs (Or.inl hrs) rfl⟩, { tcb with tcbArch := ipUpdate tcb.tcbArch }, by simp, hrs⟩
           exact PasRefined.of_tcbUpdate hs hk rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun x hx => hx)
         · unfold setThreadState
-          refine IV.bind (Q' := fun _ σ => PasRefined aag σ ∧ Inv0 σ) ?_ fun _ => IV.ofFC_inv hm (inferInstance : IsFC _).fc
+          refine IV.bind (Q' := fun _ σ => PasRefined aag σ ∧ I σ) ?_ fun _ => fun σ hs x hx =>
+            have h := (inferInstance : IsFC _).fc σ x hx
+            ⟨Integrity.of_frameC h hm, PasRefined.of_frameC hs.1 h, hfc _ _ hs.2 h⟩
           refine IV.threadSet_obj hm _ ct ?_ ?_
           · rintro σ t ⟨⟨hs, hi⟩, t0, hk, hrs⟩ hk'
             rw [hk] at hk'
@@ -106,9 +112,8 @@ theorem fl4ActivateState_iv (hm : aag.mayEditReadyQueues) (hact : aag.mayActivat
           · rintro σ t ⟨⟨hs, hi⟩, t0, hk, hrs⟩ hk'
             rw [hk] at hk'
             cases hk'
-            have hv := hi ct t hk
             exact ⟨PasRefined.of_tcbUpdate hs hk rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-              (fun x hx => by simp [tcbStToAuth] at hx), hi.update_tcb (by simp)⟩
+              (fun x hx => by simp [tcbStToAuth] at hx), hup _ _ t _ hi hk hrs (Or.inr rfl) rfl⟩
     all_goals first
       | exact IV.fail
       | exact IV.pure () (fun σ hs => hs.1)
