@@ -20,8 +20,6 @@ variable {L Z : Type} [HasIoAbs L] [StateExt Z] {aag : PASX L}
 def ObjShrink : KernelObject → KernelObject → Prop
   | .tcb t, .tcb t' => capOf (.tcb t') = capOf (.tcb t) ∧
       (t'.tcbBoundNotification = t.tcbBoundNotification ∨ t'.tcbBoundNotification = none) ∧
-      (t'.tcbArch.tcbVcpu = t.tcbArch.tcbVcpu ∨ t'.tcbArch.tcbVcpu = none) ∧
-      (t'.tcbExt.tcbRunVcpu = t.tcbExt.tcbRunVcpu ∨ t'.tcbExt.tcbRunVcpu = none) ∧
       (t'.tcbSchedContext = t.tcbSchedContext ∨ t'.tcbSchedContext = none) ∧ t'.tcbDomain = t.tcbDomain ∧
       (∀ x ∈ tcbStToAuth t'.tcbState, x ∈ tcbStToAuth t.tcbState) ∧
       (∀ ep r pl, t'.tcbState = .blockedOnReceive ep (some r) pl → t.tcbState = .blockedOnReceive ep (some r) pl)
@@ -30,8 +28,6 @@ def ObjShrink : KernelObject → KernelObject → Prop
   | .reply r, .reply r' => r'.replyTcb = r.replyTcb ∨ r'.replyTcb = none
   | .schedContext s _, .schedContext s' _ => (s'.scTcb = s.scTcb ∨ s'.scTcb = none) ∧
       (∀ r ∈ s'.scReplies, r ∈ s.scReplies) ∧ (s'.scYieldFrom = s.scYieldFrom ∨ s'.scYieldFrom = none)
-  | .archObj (.vcpu v), .archObj (.vcpu v') => (v'.vcpuTcb = v.vcpuTcb ∨ v'.vcpuTcb = none) ∧
-      (v'.vcpuExt.runCaller = v.vcpuExt.runCaller ∨ v'.vcpuExt.runCaller = none)
   | _, _ => False
 
 /-- The FPU view of one object. -/
@@ -156,8 +152,6 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
     · exact same v ko h hv
   have tc : ∀ q t', tcbOf (updHeap σ p new) q = some t' → ∃ t, tcbOf σ q = some t ∧
       (t'.tcbBoundNotification = t.tcbBoundNotification ∨ t'.tcbBoundNotification = none) ∧
-      (t'.tcbArch.tcbVcpu = t.tcbArch.tcbVcpu ∨ t'.tcbArch.tcbVcpu = none) ∧
-      (t'.tcbExt.tcbRunVcpu = t.tcbExt.tcbRunVcpu ∨ t'.tcbExt.tcbRunVcpu = none) ∧
       (t'.tcbSchedContext = t.tcbSchedContext ∨ t'.tcbSchedContext = none) ∧ t'.tcbDomain = t.tcbDomain ∧
       (∀ x ∈ tcbStToAuth t'.tcbState, x ∈ tcbStToAuth t.tcbState) := by
     intro q t' h
