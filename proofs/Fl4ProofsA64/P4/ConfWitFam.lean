@@ -121,7 +121,9 @@ theorem jS_witQ {f : WFam} (hq : FamQ f) : WitQ (jS f) where
 theorem wit_refined {σ : State Unit} (S : WitSt σ) : PasRefined (wAag gF ExL.lo) σ := by
   have lab : ∀ x : ObjRef, x ≠ 0 → (wAag gF ExL.lo).objAbs x = ExL.lo := fun x hx => if_neg hx
   refine pasRefined_wit _ S gF_wf (fun i => ?_) (fun p hp => ?_) (fun x y a hx hy => ?_)
-    (fun p q hp hq => by rw [lab p hp, lab q hq])
+    (fun t x ep r pl hk hst => by
+      have w := S.tcb t x hk
+      rw [lab t w.1, lab r (w.2.rr ep r pl hst)])
   · show (wAag gF ExL.lo).objAbs 100 = ExL.lo; exact lab 100 (by decide)
   · show (wAag gF ExL.lo).objAbs p ∈ ({ExL.lo} : Set ExL)
     rw [lab p hp]; rfl
@@ -129,17 +131,21 @@ theorem wit_refined {σ : State Unit} (S : WitSt σ) : PasRefined (wAag gF ExL.l
 
 theorem jS_refined {f : WFam} (h : FamOk f) : PasRefined (wAag gF ExL.lo) (jS f) := wit_refined (jS_witSt h)
 
-theorem jS_epCapPre {f : WFam} (h : FamOk f) (hq : FamQ f) : EpCapPre (wAag gF ExL.lo) 1 2 rwF (jS f) where
-  refined := jS_refined h
+theorem jS_epCapPre_gen {L : Type} {aag : PASA L} {f : WFam} (hp : PasRefined aag (jS f)) (h4 : aag.objAbs 4 = aag.objAbs 1)
+    (h : FamOk f) (hq : FamQ f) : EpCapPre aag 1 2 rwF (jS f) where
+  refined := hp
   inv := (jS_witSt h).invQ (jS_witQ hq)
   cap := by
     have k : (jS f).kheap 4 = some (.cnode 1 csF) := by simp [jS_kheap, jK]
-    refine ⟨(4, [false]), 0, ?_, Or.inr ⟨1, csF, k, csF_wf⟩, by simp [wAag]⟩
+    refine ⟨(4, [false]), 0, ?_, Or.inr ⟨1, csF, k, csF_wf⟩, h4⟩
     unfold capsOfState
     dsimp only
     rw [k]
     simp [capOf, csF]
   thread := ⟨f.t1, by simp [jS_kheap, jK]⟩
+
+theorem jS_epCapPre {f : WFam} (h : FamOk f) (hq : FamQ f) : EpCapPre (wAag gF ExL.lo) 1 2 rwF (jS f) :=
+  jS_epCapPre_gen (jS_refined h) (by simp [wAag]) h hq
 
 theorem jS_n0 (f : WFam) (o : Notification) : jS { f with n0 := o } = updK (jS f) 0 (.notification o) := by
   have hk : jK { f with n0 := o } = Function.update (jK f) 0 (some (.notification o)) := by
@@ -150,18 +156,24 @@ theorem jS_n0 (f : WFam) (o : Notification) : jS { f with n0 := o } = updK (jS f
   rw [e, hk]
   rfl
 
-/-- The two members of a pair, differing in the notification `0` of `hi`, are indistinguishable for `lo`. -/
-theorem jS_pair (f : WFam) {o o' : Notification} (hne : o ≠ o') :
-    ReadsEquiv (wAag gF ExL.lo) (jS { f with n0 := o }) (jS { f with n0 := o' }) ∧
-      AffectsEquiv (wAag gF ExL.lo) ExL.lo (jS { f with n0 := o }) (jS { f with n0 := o' }) ∧
+/-- The two members of a pair, differing in the notification `0` of `hi`, are indistinguishable when `0` is not readable. -/
+theorem jS_pair_gen {L : Type} (aag : PASA L) (l : L) (hid : ¬ aag.canRead 0) (f : WFam) {o o' : Notification} (hne : o ≠ o') :
+    ReadsEquiv aag (jS { f with n0 := o }) (jS { f with n0 := o' }) ∧
+      AffectsEquiv aag l (jS { f with n0 := o }) (jS { f with n0 := o' }) ∧
       jS { f with n0 := o } ≠ jS { f with n0 := o' } := by
   rw [jS_n0 f o, jS_n0 f o']
-  refine ⟨(ReadsEquiv.refl _ (jS f)).write_unobs (NonArch.notification _) (NonArch.notification _) gF_hidden,
-    (show AffectsEquiv (wAag gF ExL.lo) ExL.lo (jS f) (jS f) from fun _ => StatesEquivForLabels.refl _ _ _).write_unobs
-      (NonArch.notification _) (NonArch.notification _) fun h => gF_hidden h.2, fun h => hne ?_⟩
+  refine ⟨(ReadsEquiv.refl _ (jS f)).write_unobs (NonArch.notification _) (NonArch.notification _) hid,
+    (show AffectsEquiv aag l (jS f) (jS f) from fun _ => StatesEquivForLabels.refl _ _ _).write_unobs
+      (NonArch.notification _) (NonArch.notification _) fun h => hid h.2, fun h => hne ?_⟩
   have := congrArg (fun σ : State Unit => σ.kheap 0) h
   simp [updK] at this
   exact this
+
+theorem jS_pair (f : WFam) {o o' : Notification} (hne : o ≠ o') :
+    ReadsEquiv (wAag gF ExL.lo) (jS { f with n0 := o }) (jS { f with n0 := o' }) ∧
+      AffectsEquiv (wAag gF ExL.lo) ExL.lo (jS { f with n0 := o }) (jS { f with n0 := o' }) ∧
+      jS { f with n0 := o } ≠ jS { f with n0 := o' } :=
+  jS_pair_gen _ ExL.lo gF_hidden f hne
 
 /-- A thread of the family: default but for its state and its bound notification. -/
 def tcbF (st : ThreadState) (bn : Option ObjRef) : Tcb := { defaultTcb 0 with tcbState := st, tcbBoundNotification := bn }

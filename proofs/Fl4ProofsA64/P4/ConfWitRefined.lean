@@ -308,11 +308,12 @@ theorem WitSt.noSc {σ : State Unit} (S : WitSt σ) {p : ObjRef} {s : SchedConte
   rcases S.kinds _ _ h with ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, _, e⟩ <;> cases e
 
 /-- **`PasRefined` for the unified witness states.** The policy has every edge between nonzero objects (`hall`), all nonzero
-objects share a label (`hlab`); no thread waits on the notification `0`. -/
+a thread blocked receiving with a Reply object has that object's label (`hrl`); no thread waits on the notification `0`. -/
 theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ) (hwf : aag.PolicyWf)
     (hirq : ∀ i, aag.objAbs 100 = aag.irqAbs i) (hdom : ∀ p, p ≠ 0 → aag.objAbs p ∈ aag.domainAbs 0)
     (hall : ∀ x y a, x ≠ 0 → y ≠ 0 → (aag.objAbs x, a, aag.objAbs y) ∈ aag.policy)
-    (hlab : ∀ p q, p ≠ 0 → q ≠ 0 → aag.objAbs p = aag.objAbs q) : PasRefined aag σ := by
+    (hrl : ∀ t x ep r pl, σ.kheap t = some (.tcb x) → x.tcbState = .blockedOnReceive ep (some r) pl →
+      aag.objAbs t = aag.objAbs r) : PasRefined aag σ := by
   have noRc : ∀ sl r rr, capsOfState σ sl ≠ some (.replyCap r rr) := fun sl r rr h => by
     rcases (S.caps h).2 with c | ⟨e, b, R, c, -⟩ <;> cases c
   refine
@@ -323,7 +324,7 @@ theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ
       asids := ?_
       irqs := ?_
       replyCapLabel := fun sl r rr h => absurd h (noRc sl r rr)
-      recvReplyLabel := fun t x ep r pl hk hst => hlab _ _ (S.tcb t x hk).1 ((S.tcb t x hk).2.rr ep r pl hst)
+      recvReplyLabel := hrl
       replyGrantLabel := fun sl r rr h => absurd h (noRc sl r rr) }
   · intro x a y h
     cases h with
