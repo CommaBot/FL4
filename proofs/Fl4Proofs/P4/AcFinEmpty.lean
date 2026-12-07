@@ -19,9 +19,12 @@ noncomputable section
 variable {L Z : Type} [HasIoAbs L] [StateExt Z] {aag : PASX L}
 
 /-- The post-deletion cap `cl` asks only for IRQs of the subject's label. -/
-def CleanupOk (aag : PASX L) (cl : Cap) : Prop := ∀ i, cl = .irqHandlerCap i → aag.irqAbs i = aag.subject
+def CleanupOk (aag : PASX L) (cl : Cap) : Prop :=
+  (∀ i, cl = .irqHandlerCap i → aag.irqAbs i = aag.subject) ∧
+  ∀ f l o q, cl = .archObjectCap (.ioPortCap f l o) → f ≤ q → q ≤ l →
+    aag.hasAuthToLabel {aag.subject} .control (HasIoAbs.ioAbs q)
 
-theorem CleanupOk.null : CleanupOk aag .nullCap := fun _ h => by cases h
+theorem CleanupOk.null : CleanupOk aag .nullCap := ⟨fun _ h => by cases h, fun _ _ _ _ h => by cases h⟩
 
 /-- The null cap confers nothing. -/
 theorem CapPolicyOk.nullCap (σ : State Z) (x : ObjRef) : CapPolicyOk aag σ x .nullCap where
@@ -62,7 +65,26 @@ theorem postCapDeletion_fin {σ : State Z} {cl : Cap} {x : Unit × State Z} (hp 
     rintro rfl; exact ⟨Integrity.refl _ _, hp⟩
   cases cl
   case irqHandlerCap i =>
-    exact setIrqState_fin hp (hcl i rfl) h
+    exact setIrqState_fin hp (hcl.1 i rfl) h
+  case archObjectCap a =>
+    cases a
+    case ioPortCap f l o =>
+      unfold postCapDeletion archPostCapDeletion freeIoportRange setIoportMask at h
+      obtain ⟨y1, hy1, h1⟩ := bind_mem h
+      obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+      have e : x = ((), { σ with archState := { σ.archState with
+          x64AllocatedIoPorts := fun p => if p ≥ f ∧ p ≤ l then false else σ.archState.x64AllocatedIoPorts p } }) := by
+        have a1 : y1 = (σ.archState.x64AllocatedIoPorts, σ) := hy1
+        subst a1
+        have a2 := pure_mem hy2
+        subst a2
+        exact h2
+      subst e
+      refine ⟨{ Integrity.refl aag σ with io := fun q => ?_ }, hp.of_same rfl rfl rfl rfl⟩
+      by_cases hq : q ≥ f ∧ q ≤ l
+      · exact Or.inr (hcl.2 f l o q rfl hq.1 hq.2)
+      · exact Or.inl (by simp [hq])
+    all_goals exact triv h
   all_goals exact triv h
 
 /-- **`emptySlot`** (module docstring). -/
