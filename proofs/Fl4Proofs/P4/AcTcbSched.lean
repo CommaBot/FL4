@@ -40,14 +40,11 @@ theorem Integrity.of_frameQT {σ σ' : State Z} (hmq : aag.mayEditReadyQueues) (
   mem x := .orefl (by rw [h.machine.mem])
   dev x := .orefl (by rw [h.machine.dev])
   asids x a := IntegrityAsids.of_eq h.kheap h.arch x a
-  hyp x := by
-    refine ⟨by rw [h.arch], fun _ => ?_⟩
-    have hv : vcpuAt σ' x = vcpuAt σ x := by simp [vcpuAt, h.kheap]
-    rw [hv, h.arch, h.machine.vcpu]
-    exact ⟨rfl, VcpuRunRel.refl _ _⟩
-  fpu x := fun _ => by
-    have : tcbOf σ' = tcbOf σ := by funext p; simp [tcbOf, h.kheap]
-    simp [fpuOfState, this, h.machine.fpu]
+  hyp x := fun _ v hv => by
+    have e : vcpuAt σ' x = vcpuAt σ x := by simp [vcpuAt, h.kheap]
+    exact Or.inl (by rw [e]; exact hv)
+  fpu x := fun _ => fpuOfState_congr (by simp [tcbOf, h.kheap]) (by rw [h.arch]) h.machine.fpu
+  io q := Or.inl (by rw [h.arch])
 
 theorem PasRefined.of_frameQ {σ σ' : State Z} (hp : PasRefined aag σ) (h : FrameQT σ σ') : PasRefined aag σ' :=
   PasRefined.of_same hp h.kheap h.cdt h.irqNode (by rw [h.arch])

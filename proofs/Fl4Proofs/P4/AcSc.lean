@@ -132,7 +132,7 @@ theorem refillBudgetCheck_piv (hmq : aag.mayEditReadyQueues) (u : Ticks) :
 
 theorem commitTime_piv (hmq : aag.mayEditReadyQueues) : PIV aag (commitTime : SMonad Z Unit) := by
   unfold commitTime
-  refine PIV.bind (PIV.gets _) fun csc => PIV.bind (PIV.getsThe _) fun active => ?_
+  refine PIV.bind (PIV.gets _) fun csc => PIV.bind (PIV.getsThe _) fun active => PIV.bind (PIV.gets _) fun _ => ?_
   refine PIV.bind (PIV.when _ fun _ => ?_) fun _ => PIV.modify _ fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, MachineKeep.refl _, rfl⟩
   refine PIV.bind (PIV.gets _) fun consumed => PIV.bind (PIV.when _ fun _ => ?_) fun _ => ?_
   · refine PIV.bind (isRoundRobin_piv csc) fun robin => PIV.ite _ (fun _ => refillBudgetCheckRoundRobin_piv hmq _)

@@ -118,20 +118,19 @@ theorem Integrity.of_ntfnUpd (σ : State Z) (p : ObjRef) (n n' : Notification) (
       rw [hy] at h
       simp only [Option.some.injEq, KernelObject.archObj.injEq, ArchKernelObj.asidPool.injEq] at h
       exact absurd h hne⟩
-  hyp x := by
-    refine ⟨rfl, fun hn => ?_⟩
-    have hv : vcpuAt (updHeap σ p (.notification n')) x = vcpuAt σ x := by
+  hyp x := fun _ v hv => by
+    have hv' : vcpuAt (updHeap σ p (.notification n')) x = vcpuAt σ x := by
       by_cases hx : x = p
       · subst hx; simp [vcpuAt, updHeap, hk]
       · simp [vcpuAt, updHeap, Function.update_of_ne hx]
-    rw [hv]
-    exact ⟨rfl, VcpuRunRel.refl _ _⟩
+    exact Or.inl (by rw [hv']; exact hv)
   fpu x := fun hn => by
     have hto : tcbOf (updHeap σ p (.notification n')) x = tcbOf σ x := by
       by_cases hx : x = p
       · subst hx; simp [tcbOf, updHeap, hk]
       · simp [tcbOf, updHeap, Function.update_of_ne hx]
-    simp [fpuOfState, hto]
+    exact fpuOfState_congr (by rw [hto]) rfl rfl
+  io q := Or.inl rfl
 
 theorem PasRefined.of_ntfnUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjRef} {n n' : Notification}
     (hk : σ.kheap p = some (.notification n)) (hsc : n'.ntfnSc = n.ntfnSc) :
@@ -164,7 +163,10 @@ theorem PasRefined.of_ntfnUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjRe
   refine ⟨hp.wf, fun i => hp.irqMap i, fun q t' h => ?_, fun x0 a y h => ?_, fun l a l' h => ?_,
     fun l a l' h => ?_, fun sl r rr h => hp.replyCapLabel sl r rr (by rwa [hcaps] at h),
     fun t x ep r pl h hst => hp.recvReplyLabel t x ep r pl (hnt t _ (fun _ h => by cases h) h) hst,
-    fun sl r rr h hg => hp.replyGrantLabel sl r rr (by rwa [hcaps] at h) hg⟩
+    fun sl r rr h hg => hp.replyGrantLabel sl r rr (by rwa [hcaps] at h) hg,
+    fun l a l' h => hp.io l a l' (by
+      cases h with
+      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by rwa [hcaps] at h1) h2 h3)⟩
   · have : σ.kheap q = some (.tcb t') := by
       by_cases hq : q = p
       · subst hq; simp [updHeap] at h
@@ -177,14 +179,20 @@ theorem PasRefined.of_ntfnUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjRe
     | bound _ _ _ h1 h2 => exact hp.objs _ _ _ (.bound x0 y a (by rwa [hto] at h1) h2)
     | cdt slot slot' h1 => exact hp.objs _ _ _ (.cdt slot slot' h1)
     | cdtDel slot slot' h1 => exact hp.objs _ _ _ (.cdtDel slot slot' h1)
-    | hrefTcb _ _ h1 => exact hp.objs _ _ _ (.hrefTcb x0 y (by rwa [hto] at h1))
+    | hrefTcb _ _ h1 =>
+      obtain ⟨vc, hvc, ht⟩ := h1
+      have hv : vcpuAt (updHeap σ p (.notification n')) y = vcpuAt σ y := by
+        by_cases hx : y = p
+        · subst hx; simp [vcpuAt, updHeap, hk]
+        · simp [vcpuAt, updHeap, Function.update_of_ne hx]
+      exact hp.objs _ _ _ (.hrefTcb x0 y ⟨vc, by rwa [hv] at hvc, ht⟩)
     | hrefVcpu _ _ h1 =>
       obtain ⟨vc, hvc, ht⟩ := h1
-      exact hp.objs _ _ _ (.hrefVcpu x0 y ⟨vc, hnt x0 _ (fun _ h => by cases h) hvc, ht⟩)
-    | runTcb _ _ h1 => exact hp.objs _ _ _ (.runTcb x0 y (by rwa [hto] at h1))
-    | runVcpu _ _ h1 =>
-      obtain ⟨vc, hvc, ht⟩ := h1
-      exact hp.objs _ _ _ (.runVcpu x0 y ⟨vc, hnt x0 _ (fun _ h => by cases h) hvc, ht⟩)
+      have hv : vcpuAt (updHeap σ p (.notification n')) x0 = vcpuAt σ x0 := by
+        by_cases hx : x0 = p
+        · subst hx; simp [vcpuAt, updHeap, hk]
+        · simp [vcpuAt, updHeap, Function.update_of_ne hx]
+      exact hp.objs _ _ _ (.hrefVcpu x0 y ⟨vc, by rwa [hv] at hvc, ht⟩)
     | scTcb _ _ h1 =>
       obtain ⟨s0, m, hs, ht⟩ := h1
       exact hp.objs _ _ _ (.scTcb x0 y ⟨s0, m, hnt x0 _ (fun _ h => by cases h) hs, ht⟩)
@@ -250,7 +258,7 @@ theorem bindNotification_step {σ : State Z} {tcb n : ObjRef} {y : Unit × State
   unfold setTcbObjRef at h1
   obtain ⟨x, hkx, rfl⟩ := threadSet_memT h1
   refine ⟨Integrity.trans I1 (Integrity.of_ownedUpd _ tcb _ hs), P1.of_tcbPol hkx ?_⟩
-  exact ⟨rfl, Or.inl rfl, Or.inr (Or.inr ⟨n, rfl, by rw [hs]; exact hr, by rw [hs]; exact hrs, by rw [hs]; exact hrt⟩), Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl⟩
+  exact ⟨rfl, Or.inl rfl, Or.inr (Or.inr ⟨n, rfl, by rw [hs]; exact hr, by rw [hs]; exact hrs, by rw [hs]; exact hrt⟩), Or.inl rfl, Or.inl rfl⟩
 
 /-- **`unbindNotification`**: no premise besides the TCB being the subject's. -/
 theorem unbindNotification_step {σ : State Z} {tcb : ObjRef} {y : Unit × State Z} (hp : PasRefined aag σ)
@@ -283,7 +291,7 @@ theorem unbindNotification_step {σ : State Z} {tcb : ObjRef} {y : Unit × State
     unfold setTcbObjRef at h2
     obtain ⟨x2, hkx, rfl⟩ := threadSet_memT h2
     refine ⟨Integrity.trans I1 (Integrity.of_ownedUpd _ tcb _ hs), P1.of_tcbPol hkx ?_⟩
-    exact ⟨rfl, Or.inl rfl, Or.inr (Or.inl rfl), Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl⟩
+    exact ⟨rfl, Or.inl rfl, Or.inr (Or.inl rfl), Or.inl rfl, Or.inl rfl⟩
 
 end
 
