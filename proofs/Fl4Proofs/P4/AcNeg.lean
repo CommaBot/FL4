@@ -17,7 +17,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type}
+variable {L Z : Type} [HasIoAbs L]
 
 /-- A step property for scheduling contexts: forward existence and the budget. -/
 def ScStep (ko ko' : Option KernelObject) : Prop :=
@@ -52,11 +52,11 @@ theorem scStep_closure {aag : PASX L} {activate : Prop} {subjects : Set L} {l : 
 
 /-- **Negative example 1 (general)**: changing the budget of a scheduling context whose label is not a subject
 violates `IntegritySubjects`. -/
-theorem not_integrity_scBudget {aag : PASX L} {ioAbs : IoPort → L} {subjects : Set L} {activate : Prop} {σ σ' : State Z}
+theorem not_integrity_scBudget {aag : PASX L} {subjects : Set L} {activate : Prop} {σ σ' : State Z}
     {p : ObjRef} {sc sc' : SchedContext} {n n' : Nat}
     (hl : aag.objAbs p ∉ subjects) (h0 : σ.kheap p = some (.schedContext sc n))
     (h1 : σ'.kheap p = some (.schedContext sc' n')) (hb : sc'.scBudget ≠ sc.scBudget) :
-    ¬ IntegritySubjects aag ioAbs subjects activate σ σ' := by
+    ¬ IntegritySubjects aag subjects activate σ σ' := by
   intro h
   obtain ⟨sc2, n2, h2, e⟩ := scStep_closure (h.obj p) hl sc n h0
   rw [h1] at h2
@@ -96,10 +96,10 @@ theorem prioStep_closure {aag : PASX L} {activate : Prop} {subjects : Set L} {l 
 
 /-- **Negative example 2 (general)**: changing the priority of a TCB whose label is not a subject violates
 `IntegritySubjects`. -/
-theorem not_integrity_tcbPriority {aag : PASX L} {ioAbs : IoPort → L} {subjects : Set L} {activate : Prop} {σ σ' : State Z}
+theorem not_integrity_tcbPriority {aag : PASX L} {subjects : Set L} {activate : Prop} {σ σ' : State Z}
     {p : ObjRef} {t t' : Tcb} (hl : aag.objAbs p ∉ subjects) (h0 : σ.kheap p = some (.tcb t))
     (h1 : σ'.kheap p = some (.tcb t')) (hb : t'.tcbPriority ≠ t.tcbPriority) :
-    ¬ IntegritySubjects aag ioAbs subjects activate σ σ' := by
+    ¬ IntegritySubjects aag subjects activate σ σ' := by
   intro h
   obtain ⟨t2, h2, e⟩ := prioStep_closure (h.obj p) hl t h0
   rw [h1] at h2
@@ -160,6 +160,7 @@ theorem atomic_linkStep {aag : PASX L} {activate : Prop} {subjects : Set L} {l :
   | lrefl _ _ hs => exact absurd hs hl
   | scCharge sc n _ _ _ _ => exact scSame rfl
   | scLink sc n _ _ _ _ => exact scSame rfl
+  | scNtfnDonate sc n _ _ _ _ _ _ _ _ => exact scSame rfl
   | scReturn sc n t rs y hr =>
     exact ⟨fun sc0 n0 h => by
       simp only [Option.some.injEq, KernelObject.schedContext.injEq] at h
@@ -225,13 +226,13 @@ theorem linkStep_closure {aag : PASX L} {activate : Prop} {subjects : Set L} {l 
 /-- **Negative example 3 (general)**: the reply stack of a scheduling context whose label is not a subject cannot be
 changed by an unauthorised `scPushReply` / `scReturn`: no subject may reply to its label, and every label it has
 `schedBind` over (a context bound across labels included) is neither a subject nor one a subject may reply to. -/
-theorem not_integrity_scReplies {aag : PASX L} {ioAbs : IoPort → L} {subjects : Set L} {activate : Prop} {σ σ' : State Z}
+theorem not_integrity_scReplies {aag : PASX L} {subjects : Set L} {activate : Prop} {σ σ' : State Z}
     {p : ObjRef} {sc sc' : SchedContext} {n n' : Nat}
     (hl : aag.objAbs p ∉ subjects) (h0 : σ.kheap p = some (.schedContext sc n))
     (h1 : σ'.kheap p = some (.schedContext sc' n')) (hb : sc'.scReplies ≠ sc.scReplies)
     (hr : ¬ ∃ s ∈ subjects, (s, .reply, aag.objAbs p) ∈ aag.policy)
     (hs : ∀ y, (aag.objAbs p, .schedBind, y) ∈ aag.policy → y ∉ subjects ∧ ¬ aag.hasAuthToLabel subjects .reply y) :
-    ¬ IntegritySubjects aag ioAbs subjects activate σ σ' := by
+    ¬ IntegritySubjects aag subjects activate σ σ' := by
   intro h
   obtain ⟨sc2, n2, h2, e⟩ := (linkStep_closure (h.obj p) hl).1 sc n h0
   rw [h1] at h2
@@ -241,11 +242,11 @@ theorem not_integrity_scReplies {aag : PASX L} {ioAbs : IoPort → L} {subjects 
 
 /-- **Negative example 4 (general)**: a Reply object whose label is not a subject cannot be linked to a context the
 subjects do not own. -/
-theorem not_integrity_replySc {aag : PASX L} {ioAbs : IoPort → L} {subjects : Set L} {activate : Prop} {σ σ' : State Z}
+theorem not_integrity_replySc {aag : PASX L} {subjects : Set L} {activate : Prop} {σ σ' : State Z}
     {p : ObjRef} {r r' : Reply} (hl : aag.objAbs p ∉ subjects) (h0 : σ.kheap p = some (.reply r))
     (h1 : σ'.kheap p = some (.reply r')) (hb : r'.replySc ≠ r.replySc) (hn : r'.replySc ≠ none)
     (hs : ∀ sc, r'.replySc = some sc → ∀ s ∈ subjects, (aag.objAbs sc, .schedBind, s) ∉ aag.policy) :
-    ¬ IntegritySubjects aag ioAbs subjects activate σ σ' := by
+    ¬ IntegritySubjects aag subjects activate σ σ' := by
   intro h
   obtain ⟨r2, h2, e⟩ := (linkStep_closure (h.obj p) hl).2 r h0
   rw [h1] at h2
@@ -259,7 +260,7 @@ theorem not_integrity_replySc {aag : PASX L} {ioAbs : IoPort → L} {subjects : 
 /-! ### A concrete instance -/
 
 /-- The I/O port map of the concrete instance: every port belongs to label 0. -/
-def ioAbs0 : IoPort → Nat := fun _ => 0
+instance : HasIoAbs Nat := ⟨fun _ => 0⟩
 
 /-- Labels `Nat`: object 1 (the TCB) and 2 (the scheduling context) belong to label 1, everything else to label 0,
 the subject. The policy is reflexive only: nobody has any authority over anybody else. -/
@@ -347,30 +348,58 @@ theorem aag0_not_subject_2 : aag0.objAbs 2 ∉ ({aag0.subject} : Set Nat) := by
   simp [aag0]
 
 /-- **Concrete negative example 1**: an unauthorised TCB mutation is rejected. -/
-theorem σ2_not_integrity : ¬ Integrity aag0 ioAbs0 σ1 σ2 := by
+theorem σ2_not_integrity : ¬ Integrity aag0 σ1 σ2 := by
   refine not_integrity_tcbPriority (p := 1) (t := tcb1) (t' := tcb1')
     aag0_not_subject_1 (by simp [σ1]) (by simp [σ2, Function.update]) ?_
   simp [tcb1', tcb1, defaultTcb, defaultPriority]
 
 /-- **Concrete negative example 2**: an unauthorised scheduling-context mutation is rejected. -/
-theorem σ3_not_integrity : ¬ Integrity aag0 ioAbs0 σ1 σ3 := by
+theorem σ3_not_integrity : ¬ Integrity aag0 σ1 σ3 := by
   refine not_integrity_scBudget (p := 2) (sc := sc2) (sc' := sc2') (n := 7) (n' := 7)
     aag0_not_subject_2 (by simp [σ1]) (by simp [σ3, Function.update]) ?_
   simp [sc2']
 
 
-/-- **Negative example 3 (general, x86)**: changing the machine fields of a VCPU (indeed any change of it) whose label is not a subject violates
-`IntegritySubjects` (`IntegrityHyp`; the VCPU atomic step is unconstrained, the hyp clause is what rejects it). -/
-theorem not_integrity_vcpuFields {aag : PASX L} {ioAbs : IoPort → L} {subjects : Set L} {activate : Prop}
+/-- **Negative example 3 (general, x86)**: the only change `IntegritySubjects` allows to a VCPU whose label is not a
+subject is the report of a pending exit, at activation (`IntegrityHyp`; the VCPU atomic step is unconstrained, the hyp
+clause is what rejects the rest). -/
+theorem not_integrity_vcpu {aag : PASX L} {subjects : Set L} {activate : Prop} {σ σ' : State Z} {p : ObjRef}
+    {v v' : VcpuState} (hl : aag.objAbs p ∉ subjects) (h0 : σ.kheap p = some (.archObj (.vcpu v)))
+    (h1 : σ'.kheap p = some (.archObj (.vcpu v'))) (hne : v' ≠ v)
+    (hr : activate → v.exit.pending = true → v' ≠ v.reported) : ¬ IntegritySubjects aag subjects activate σ σ' := by
+  intro h
+  have e : vcpuAt σ' p = some v' := by simp [vcpuAt, h1]
+  rcases h.hyp p hl v (by simp [vcpuAt, h0]) with h2 | ⟨a, hp, h2⟩ <;> rw [e] at h2
+  · exact hne (Option.some.inj h2)
+  · exact hr a hp (Option.some.inj h2)
+
+/-- The machine fields never change. -/
+theorem not_integrity_vcpuFields {aag : PASX L} {subjects : Set L} {activate : Prop}
     {σ σ' : State Z} {p : ObjRef} {v v' : VcpuState} (hl : aag.objAbs p ∉ subjects)
     (h0 : σ.kheap p = some (.archObj (.vcpu v))) (h1 : σ'.kheap p = some (.archObj (.vcpu v')))
-    (hb : v'.fields ≠ v.fields) : ¬ IntegritySubjects aag ioAbs subjects activate σ σ' := by
-  intro h
-  have h2 := h.hyp p hl v (by simp [vcpuAt, h0])
-  have h3 : vcpuAt σ' p = some v' := by simp [vcpuAt, h1]
-  rw [h3] at h2
-  obtain rfl := Option.some.inj h2
-  exact hb rfl
+    (hb : v'.fields ≠ v.fields) : ¬ IntegritySubjects aag subjects activate σ σ' :=
+  not_integrity_vcpu hl h0 h1 (fun e => hb (e ▸ rfl)) fun _ _ e => hb (e ▸ rfl)
+
+/-- The binding `tcb` never changes, activation or not. -/
+theorem not_integrity_vcpuTcb {aag : PASX L} {subjects : Set L} {activate : Prop}
+    {σ σ' : State Z} {p : ObjRef} {v v' : VcpuState} (hl : aag.objAbs p ∉ subjects)
+    (h0 : σ.kheap p = some (.archObj (.vcpu v))) (h1 : σ'.kheap p = some (.archObj (.vcpu v')))
+    (hb : v'.tcb ≠ v.tcb) : ¬ IntegritySubjects aag subjects activate σ σ' :=
+  not_integrity_vcpu hl h0 h1 (fun e => hb (e ▸ rfl)) fun _ _ e => hb (e ▸ rfl)
+
+/-- Without `activate` the exit record, too, is fixed. -/
+theorem not_integrity_vcpuExit_noActivate {aag : PASX L} {subjects : Set L}
+    {σ σ' : State Z} {p : ObjRef} {v v' : VcpuState} (hl : aag.objAbs p ∉ subjects)
+    (h0 : σ.kheap p = some (.archObj (.vcpu v))) (h1 : σ'.kheap p = some (.archObj (.vcpu v')))
+    (hb : v'.exit ≠ v.exit) : ¬ IntegritySubjects aag subjects False σ σ' :=
+  not_integrity_vcpu hl h0 h1 (fun e => hb (e ▸ rfl)) fun a => a.elim
+
+/-- The completion clause admits the report: at activation, marking a pending exit reported satisfies `IntegrityHyp`. -/
+theorem integrityHyp_report {aag : PASX L} {subjects : Set L} {σ σ' : State Z} {p : ObjRef} {v : VcpuState}
+    (h0 : vcpuAt σ p = some v) (hp : v.exit.pending = true) (h1 : vcpuAt σ' p = some v.reported) :
+    IntegrityHyp aag subjects True p σ σ' := fun _ w hw => by
+  obtain rfl : v = w := Option.some.inj (h0.symm.trans hw)
+  exact Or.inr ⟨trivial, hp, h1⟩
 
 /-- The VCPU of the third example, and the same VCPU with other machine fields. -/
 def vcpuB : VcpuState := VcpuState.blank
@@ -385,7 +414,7 @@ noncomputable def σ5 : State Unit :=
   { σ1 with kheap := Function.update σ1.kheap 1 (some (.archObj (.vcpu vcpuB'))) }
 
 /-- **Concrete negative example 3**: an unauthorised VCPU field change is rejected. -/
-theorem σ5_not_integrity : ¬ Integrity aag0 ioAbs0 σ4 σ5 := by
+theorem σ5_not_integrity : ¬ Integrity aag0 σ4 σ5 := by
   refine not_integrity_vcpuFields (p := 1) (v := vcpuB) (v' := vcpuB')
     aag0_not_subject_1 (by simp [σ4]) (by simp [σ5]) ?_
   intro h
@@ -399,7 +428,7 @@ noncomputable def σ6 : State Unit :=
   { σ1 with kheap := Function.update σ1.kheap 2 (some (.schedContext sc2p 7)) }
 
 /-- **Concrete negative example 4**: an unauthorised `scPushReply` on a bystander context is rejected. -/
-theorem σ6_not_integrity : ¬ Integrity aag0 ioAbs0 σ1 σ6 := by
+theorem σ6_not_integrity : ¬ Integrity aag0 σ1 σ6 := by
   refine not_integrity_scReplies (p := 2) (sc := sc2) (sc' := sc2p) (n := 7) (n' := 7) aag0_not_subject_2
     (by simp [σ1]) (by simp [σ6, Function.update]) (by simp [sc2p, sc2, defaultSchedContext]) ?_ ?_
   · rintro ⟨s, hs, h⟩; simp [aag0] at hs h; omega
@@ -492,7 +521,7 @@ noncomputable def σsc : State Unit :=
 
 /-- **Concrete negative example (S0 delta 4b)**: a subject with no scheduling-context authority cannot set a
 bystander thread's `tcbSchedContext`: neither disjunct of `tcbSc`'s guard holds in `aag0`. -/
-theorem σsc_not_integrity : ¬ Integrity aag0 ioAbs0 σ1 σsc := by
+theorem σsc_not_integrity : ¬ Integrity aag0 σ1 σsc := by
   intro h
   have hi : Inert (σ1.kheap 1) := by simp [σ1, Inert, tcb1, defaultTcb]
   have hf := (aag0_inert_closure (by simpa [aag0] using h.obj 1) hi).1
@@ -517,7 +546,58 @@ theorem aag0_no_double_schedBind : ¬ ∃ sl : Nat, (∃ s ∈ ({0} : Set Nat), 
   omega
 
 /-- The relation is not empty: the unchanged state is related to itself. -/
-theorem σ1_integrity : Integrity aag0 ioAbs0 σ1 σ1 := Integrity.refl _ _ _
+theorem σ1_integrity : Integrity aag0 σ1 σ1 := Integrity.refl _ _
+
+/-! ### Ending a guest run (delta 6 / 7 guards) -/
+
+/-- A bystander thread running a guest (or just back), its registers outside the report's set as in `R`. -/
+def VmQ (R : UserRegs) : Option KernelObject → Prop
+  | some (.tcb t) => (t.tcbState = .runningVM ∨ t.tcbState = .running) ∧ t.tcbSchedContext = none ∧
+      t.tcbYieldTo = none ∧ t.tcbBoundNotification = none ∧ RegsKeep vcpuCompleteRegs R t.tcbArch.tcbContext.userRegs
+  | _ => False
+
+local macro "close_nat" : tactic => `(tactic| all_goals first
+  | omega
+  | (split_ifs at * <;> first | omega | (simp_all; done) | (simp_all; omega)))
+
+theorem vmQ_step (R : UserRegs) (a b : Option KernelObject) (h : IntegrityAtomic aag0 True {0} 1 a b) (q : VmQ R a) :
+    VmQ R b := by
+  cases h
+  case lrefl h => simp at h
+  case tcbFpu t a' h1 => simpa [VmQ, h1] using q
+  case tcbVcpuComplete t regs hs _ hr =>
+    exact ⟨Or.inr rfl, q.2.1, q.2.2.1, q.2.2.2.1, fun r hr' => (hr r hr').trans (q.2.2.2.2 r hr')⟩
+  case tcbSc t sc' h =>
+    rcases h with h | ⟨sc, -, h1, h2⟩
+    · simp_all [aag0, Fl4AcBase.PAS.hasAuthTo, Fl4AcBase.PAS.hasAuthToLabel, directSend, directCall, directReply,
+        indirectSend, StopAuth, receiveBlockedOn, sendBlockedOn, epRecvBlocked, awaitingReply, callBlocked,
+        allowedCallBlocked, blockedOn]
+    · exfalso; simp [aag0] at h1 h2; exact h1.2 (h2 h1.1)
+  all_goals
+    exfalso
+    obtain ⟨hst, -, hy, hbn, -⟩ := q <;> rcases hst with hst | hst <;>
+      simp_all [aag0, Fl4AcBase.PAS.hasAuthTo, Fl4AcBase.PAS.hasAuthToLabel, directSend, directCall, directReply,
+        indirectSend, StopAuth, receiveBlockedOn, sendBlockedOn, epRecvBlocked, awaitingReply, callBlocked,
+        allowedCallBlocked, blockedOn]
+    close_nat
+
+/-- **Ending a bystander's guest run writes no register outside `vcpuCompleteRegs`.** -/
+theorem not_integrity_vcpuRegs {σ σ' : State Unit} {p : ObjRef} {t t' : Tcb} {r : Register}
+    (hp : aag0.objAbs p = 1) (h0 : σ.kheap p = some (.tcb t)) (h1 : σ'.kheap p = some (.tcb t'))
+    (hs : t.tcbState = .runningVM) (hsc : t.tcbSchedContext = none) (hy : t.tcbYieldTo = none)
+    (hb : t.tcbBoundNotification = none) (hr : r ∉ vcpuCompleteRegs)
+    (hne : t'.tcbArch.tcbContext.userRegs r ≠ t.tcbArch.tcbContext.userRegs r) :
+    ¬ IntegritySubjects aag0 {0} True σ σ' := by
+  intro h
+  have key : ∀ a b, IntegrityObj (IntegrityAtomic aag0 True {0} 1) a b →
+      VmQ t.tcbArch.tcbContext.userRegs a → VmQ t.tcbArch.tcbContext.userRegs b := by
+    intro a b hab ha
+    induction hab with
+    | refl => exact ha
+    | tail _ step ih => exact vmQ_step _ _ _ step ih
+  have ho := h.obj p
+  rw [hp, h0, h1] at ho
+  exact hne ((key _ _ ho ⟨Or.inl hs, hsc, hy, hb, fun _ _ => rfl⟩).2.2.2.2 r hr)
 
 end
 
