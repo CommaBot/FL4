@@ -144,13 +144,13 @@ theorem FVm.modify (f : State Z → State Z) (hF : ∀ s, FrameV s (f s)) : FVm 
   rw [this]
   exact hF σ
 
-theorem FVm.ite {α : Type} (c : Prop) [Decidable c] {m1 m2 : SMonad Z α} (h1 : FVm m1) (h2 : FVm m2) :
+theorem FVm.ite {α : Type} (c : Prop) {_i : Decidable c} {m1 m2 : SMonad Z α} (h1 : FVm m1) (h2 : FVm m2) :
     FVm (if c then m1 else m2) := by
   by_cases hc : c
   · rw [if_pos hc]; exact h1
   · rw [if_neg hc]; exact h2
 
-theorem FVm.when (c : Prop) [Decidable c] {m : SMonad Z Unit} (h : FVm m) : FVm (NonDet.when c m) := by
+theorem FVm.when (c : Prop) {_i : Decidable c} {m : SMonad Z Unit} (h : FVm m) : FVm (NonDet.when c m) := by
   unfold NonDet.when
   exact FVm.ite c h (FVm.pure _)
 
@@ -204,13 +204,13 @@ theorem FVE.bind {ε α β : Type} {m : NonDetE (State Z) ε α} {f : α → Non
   · subst h2'
     exact h1 s _ h1'
 
-theorem FVE.ite {ε α : Type} (c : Prop) [Decidable c] {m1 m2 : NonDetE (State Z) ε α} (h1 : FVE m1) (h2 : FVE m2) :
+theorem FVE.ite {ε α : Type} (c : Prop) {_i : Decidable c} {m1 m2 : NonDetE (State Z) ε α} (h1 : FVE m1) (h2 : FVE m2) :
     FVE (if c then m1 else m2) := by
   by_cases hc : c
   · rw [if_pos hc]; exact h1
   · rw [if_neg hc]; exact h2
 
-theorem FVE.whenE {ε : Type} (c : Prop) [Decidable c] {m : NonDetE (State Z) ε Unit} (h : FVE m) :
+theorem FVE.whenE {ε : Type} (c : Prop) {_i : Decidable c} {m : NonDetE (State Z) ε Unit} (h : FVE m) :
     FVE (NonDetE.whenE c m) := by
   unfold NonDetE.whenE
   exact FVE.ite c h (FVE.returnOk _)

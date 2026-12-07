@@ -234,7 +234,7 @@ theorem pas_tblNone {σ : State Z} (hp : PasRefined aag σ) (i : AsidHighIndex) 
     · simpa [Function.update_of_ne e] using h
   refine hp.of_vsShrink (fun q ko hn => Iff.rfl) rfl rfl (fun p y hy => ?_) hat (fun asid pp root f hf he => ⟨f, hf, he⟩)
   obtain ⟨sh, ko, hr, hq, hx⟩ := hy
-  exact ⟨sh, ko, VsReach.of_tblShrink rfl hat hr, hq, hx⟩
+  exact ⟨sh, ko, VsReach.of_tblShrink (σ := σ) rfl hat hr, hq, hx⟩
 
 theorem deleteAsidPool_step {σ : State Z} (hp : PasRefined aag σ) (base : Asid) (ptr : ObjRef)
     (hall : ∀ a, a ≠ 0 → asidHighBitsOf a = asidHighBitsOf base → aag.asidAbs a = aag.subject) {x : Unit × State Z}
@@ -243,7 +243,7 @@ theorem deleteAsidPool_step {σ : State Z} (hp : PasRefined aag σ) (base : Asid
   unfold deleteAsidPool at h
   obtain ⟨y1, hy1, h1⟩ := bind_mem h
   obtain ⟨-, e1⟩ := hy1
-  have e1' : y1.2 = σ := e1
+  have e1' : y1.2 = σ := congrArg Prod.snd e1
   rw [e1'] at h1
   obtain ⟨y2, hy2, h2⟩ := bind_mem h1
   have e2 : y2 = (asidTable σ, σ) := hy2
@@ -256,12 +256,10 @@ theorem deleteAsidPool_step {σ : State Z} (hp : PasRefined aag σ) (base : Asid
     have e3' : y3.2 = σ := e3
     obtain ⟨y4, hy4, h4⟩ := bind_mem h3
     have f4 : FrameV σ y4.2 := by
-      have := FVm.mapM (f := fun offset : Asid => NonDet.when (y3.1 (ucast asidLowLen offset) ≠ none) (do
-        invalidateTlbByAsid (base + offset)
-        invalidateAsidEntry (base + offset) : SMonad Z Unit))
-        (fun a => FVm.when _ (FVm.bind (invalidateTlbByAsid_fv _) fun _ => invalidateAsidEntry_fv _)) _ y3.2 y4 hy4
-      rw [e3'] at this
-      exact this
+      have := FVm.mapM ?_ _ y3.2 y4 hy4
+      · rw [e3'] at this; exact this
+      · intro a
+        exact FVm.when _ (FVm.bind (invalidateTlbByAsid_fv _) fun _ => invalidateAsidEntry_fv _)
     obtain ⟨y5, hy5, h5⟩ := bind_mem h4
     have e5 : y5 = (Function.update (asidTable σ) (asidHighBitsOf base) none, y4.2) := hy5
     rw [e5] at h5
@@ -271,7 +269,7 @@ theorem deleteAsidPool_step {σ : State Z} (hp : PasRefined aag σ) (base : Asid
     obtain ⟨y7, hy7, h7⟩ := bind_mem h6
     have e7 : y7 = (y6.2.curThread, y6.2) := hy7
     have f7 := setVmRoot_fv y7.1 y7.2 x h7
-    have htb : asidTable σ = y4.2.archState.armAsidTable := by rw [f4.tbl]; rfl
+    have htb : asidTable σ = y4.2.archState.armAsidTable := by rw [f4.tbl]
     have hp1 : PasRefined aag y4.2 := f4.pas hp
     have e72 : y7.2 = { y4.2 with archState := { y4.2.archState with
         armAsidTable := Function.update y4.2.archState.armAsidTable (asidHighBitsOf base) none } } := by
