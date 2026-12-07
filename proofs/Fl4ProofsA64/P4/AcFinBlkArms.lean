@@ -74,17 +74,14 @@ theorem KBb.setCap (c : Cap) (slot : CslotPtr) : KBb (Fl4SpecA64.setCap c slot :
   · subst e; simp only [CapSlotUpd] at hup
   · subst e; simp only [CapSlotUpd] at hup
 
-theorem not_namesQ_null : ¬ NamesQ .nullCap := fun h => by
-  rcases h with ⟨_, _, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, e⟩ <;> cases e
-
 /-- Writing a cap that names no queue keeps everything `BRL` speaks of. -/
-theorem KB.setCapQ (c : Cap) (slot : CslotPtr) (hc : ¬ NamesQ c) :
+theorem KB.setCapQ (c : Cap) (slot : CslotPtr) (hc : ¬ NamesQS c) :
     KB (Fl4SpecA64.setCap c slot : SMonad Unit Unit) := by
   intro σ x hx
   obtain ⟨p, cref⟩ := slot
   obtain ⟨o, a⟩ := setCap_keep hx
   obtain ⟨ko, ko', hk, hup, e⟩ := setCap_mem hx
-  have hcap : CapKeep σ x.2 := fun c' hn hav =>
+  have hcap : CapKeepS σ x.2 := fun c' hn hav =>
     (a c' hav).elim (fun h => absurd (h ▸ hn) hc) id
   rw [e] at hcap ⊢
   refine BRL.write hk (fun x' e => ?_) (fun y e => ?_) (fun y q e _ => ?_)
@@ -137,7 +134,7 @@ theorem KB.emptySlot (slot : CslotPtr) (cl : Cap) : KB (Fl4SpecA64.emptySlot slo
   · exact KB.pure _
   · exact KB.bind (KB.gets _) fun _ => KB.bind (KB.gets _) fun _ => KB.bind (KB.pure _) fun _ =>
       KB.bind (KB.setCdt _) fun _ => KB.bind (KB.ofKH (KH.doExtendedOp _)) fun _ =>
-      KB.bind (KB.setOriginal _ _) fun _ => KB.bind (KB.setCapQ _ _ not_namesQ_null) fun _ =>
+      KB.bind (KB.setOriginal _ _) fun _ => KB.bind (KB.setCapQ _ _ not_namesQS_null) fun _ =>
       KB.ofKH fun σ x hx => postCapDeletion_kheap hx
 
 /-! ## The VCPU arm's leaves -/

@@ -89,18 +89,19 @@ theorem LK.of_setCap {σ : State Unit} {c : Cap} {slot : CslotPtr} {x : Unit × 
     (fun _ _ e => by subst e; simp only [CapSlotUpd] at hup)
     (fun _ e => by subst e; simp only [CapSlotUpd] at hup) (fun _ e => by subst e; simp only [CapSlotUpd] at hup)
 
-theorem Links.of_LK {σ σ' : State Unit} (h : Links σ) (r : LK σ σ') (hc : CapKeep σ σ') : Links σ' where
+theorem Links.of_LK {σ σ' : State Unit} (h : Links σ) (r : LK σ σ') (hc : CapKeepS σ σ') : Links σ' where
   scNtfn sc y' k' n h1 hne h2 := by
     obtain ⟨y, k, h0, e⟩ := r.sc sc y' k' h1
     obtain ⟨z, hz, hs⟩ := h.scNtfn sc y k n h0 hne (e.symm.trans h2)
     obtain ⟨z', hz', e'⟩ := r.ntF n z hz
     exact ⟨z', hz', e'.trans hs⟩
-  ntfnSc p nm z' sc y' k' h1 h2 h3 hne := by
+  ntfnSc p nm z' sc y' k' h1 h2 h3 := by
     obtain ⟨b, rr, av⟩ := nm
-    have nm0 : NamedNtfn σ p := ⟨b, rr, hc _ (Or.inr (Or.inl ⟨p, b, rr, rfl⟩)) av⟩
+    have nm0 : NamedNtfn σ p := ⟨b, rr, hc _ (Or.inl (Or.inr (Or.inl ⟨p, b, rr, rfl⟩))) av⟩
     obtain ⟨z, hz, e⟩ := r.nt p z' h1
     obtain ⟨y, k, hy, e2⟩ := r.sc sc y' k' h3
-    exact e2.trans (h.ntfnSc p nm0 z sc y k hz (e.symm.trans h2) hy hne)
+    exact e2.trans (h.ntfnSc p nm0 z sc y k hz (e.symm.trans h2) hy)
+  noIdleSc sc n av := h.noIdleSc sc n (hc _ (Or.inr ⟨sc, n, rfl⟩) av)
 
 /-! ## The recursion's cap writes -/
 
@@ -113,7 +114,7 @@ theorem Links.capSwap {σ : State Unit} (h : Links σ) {c1 c2 : Cap} {s1 s2 : Cs
   obtain ⟨o1, a1⟩ := setCap_keep w1
   obtain ⟨o2, a2⟩ := setCap_keep w2
   have lk : LK σ t2 := (LK.of_setCap w1).trans (LK.of_setCap w2)
-  have cap : CapKeep σ t2 := fun c _ hav => by
+  have cap : CapKeepS σ t2 := fun c _ hav => by
     rcases a2 c hav with rfl | h'
     · exact h1
     rcases a1 c h' with rfl | h''
@@ -170,12 +171,119 @@ theorem Links.capSwapForDelete {σ : State Unit} (h : Links σ) {s1 s2 : CslotPt
 
 /-- **`Links` is stable** under the cap writes of `recDel` and its preemption points. -/
 theorem finStable_links {L : Type} (aag : PASA L) : FinStable aag (fun σ => Links σ) where
-  setCap σ c slot x _ h hz _ hx := h.of_BRL (KB.setCapQ c slot hz.not_namesQ σ x hx)
+  setCap σ c slot x _ h hz _ hx := h.of_BRL (KB.setCapQ c slot hz.not_namesQS σ x hx)
   empty σ slot cl x _ h _ hx := h.of_BRL (KB.emptySlot slot cl σ x hx)
   swap σ s1 s2 x _ h _ _ hx := h.capSwapForDelete hx
   preempt σ y h hy := h.of_BRL (BRL.of_kheap (preemptionPoint_khe σ y hy))
 
 /-! ## The notification unbind (the pair of writes) -/
+
+/-- **The pair of writes of `doUnbindNtfnSc`** keeps `Links`: the notification `n` and the context `sc` name each other. -/
+theorem Links.doUnbindNtfnSc {σ : State Unit} (h : Links σ) {n sc : ObjRef} {nt : Notification}
+    (hk : σ.kheap n = some (.notification nt)) (hsc : nt.ntfnSc = some sc)
+    (hP2 : ∀ y k, σ.kheap sc = some (.schedContext y k) → y.scNtfn = some n)
+    {x : Unit × State Unit} (h1 : x ∈ ((Fl4SpecA64.doUnbindNtfnSc n sc : SMonad Unit Unit) σ).1) : Links x.2 := by
+  unfold Fl4SpecA64.doUnbindNtfnSc setNtfnObjRef updateSkObjRef setScObjRef at h1
+  obtain ⟨⟨u1, s1⟩, h2, h3⟩ := bind_mem h1
+  obtain ⟨⟨nt', s0'⟩, hg', g'⟩ := bind_mem h2
+  obtain ⟨hk', es'⟩ := getNotification_mem hg'
+  dsimp only at hk' es' g'
+  subst es'
+  have hnn : nt' = nt := by
+    rw [hk] at hk'
+    exact (KernelObject.notification.inj (Option.some.inj hk')).symm
+  subst hnn
+  obtain ⟨old, hk'', e1⟩ := setNotification_mem g'
+  have hoo : old = nt' := by
+    rw [hk] at hk''
+    exact (KernelObject.notification.inj (Option.some.inj hk'')).symm
+  subst hoo
+  cases e1
+  unfold Fl4SpecA64.updateSchedContext at h3
+  obtain ⟨y2, hy2, g2⟩ := bind_mem h3
+  obtain ⟨ko, hko, e2⟩ := getObject_memC hy2
+  subst e2
+  cases ko with
+  | schedContext sc' k =>
+    dsimp only at g2
+    unfold setSchedContext at g2
+    obtain ⟨_, _, e3⟩ := setObject_memC g2
+    subst e3
+    have hsn : sc ≠ n := by
+      rintro rfl
+      rw [upd_eq] at hko
+      cases hko
+    have hsk : s0'.kheap sc = some (.schedContext sc' k) := by
+      rw [upd_ne hsn] at hko
+      exact hko
+    have capA : CapKeepS s0' (updHeap s0' n (.notification (ntfnScUpdate (fun _ => none) old))) :=
+      fun c _ hav => avail_write (new := .notification (ntfnScUpdate (fun _ => none) old)) hk
+        ⟨rfl, fun ⟨_, e⟩ => (by cases e), fun _ _ e => by cases e⟩ c hav
+    have capB : CapKeepS (updHeap s0' n (.notification (ntfnScUpdate (fun _ => none) old)))
+        (updHeap (updHeap s0' n (.notification (ntfnScUpdate (fun _ => none) old))) sc
+          (.schedContext (scNtfnUpdate (fun _ => none) sc') k)) :=
+      fun c _ hav => avail_write (new := .schedContext (scNtfnUpdate (fun _ => none) sc') k) hko
+        ⟨rfl, fun ⟨_, e⟩ => (by cases e), fun _ _ e => by cases e⟩ c hav
+    refine ⟨?_, ?_, ?_⟩
+    · intro q y' k' n' h1 hne h2
+      by_cases hq : q = sc
+      · subst hq
+        rw [upd_eq] at h1
+        have := (KernelObject.schedContext.inj (Option.some.inj h1)).1
+        subst this
+        simp [scNtfnUpdate] at h2
+      · rw [upd_ne hq] at h1
+        by_cases hqn : q = n
+        · subst hqn
+          rw [upd_eq] at h1
+          cases h1
+        · rw [upd_ne hqn] at h1
+          obtain ⟨z, hz, hzs⟩ := h.scNtfn q y' k' n' h1 hne h2
+          have hn'sc : n' ≠ sc := by
+            rintro rfl
+            rw [hsk] at hz
+            cases hz
+          by_cases hnn : n' = n
+          · subst hnn
+            rw [hk] at hz
+            cases hz
+            exact absurd (Option.some.inj (hzs.symm.trans hsc)) hq
+          · exact ⟨z, by rw [upd_ne hn'sc, upd_ne hnn]; exact hz, hzs⟩
+    · intro p nm z sc2 y k2 hz1 hz2 hz3
+      obtain ⟨b, rr, av⟩ := nm
+      have nm0 : NamedNtfn s0' p := ⟨b, rr, capA _ (Or.inl (Or.inr (Or.inl ⟨p, b, rr, rfl⟩)))
+        (capB _ (Or.inl (Or.inr (Or.inl ⟨p, b, rr, rfl⟩))) av)⟩
+      have hps : p ≠ sc := by
+        rintro rfl
+        rw [upd_eq] at hz1
+        cases hz1
+      rw [upd_ne hps] at hz1
+      by_cases hpn : p = n
+      · subst hpn
+        rw [upd_eq] at hz1
+        have := KernelObject.notification.inj (Option.some.inj hz1)
+        subst this
+        simp [ntfnScUpdate] at hz2
+      · rw [upd_ne hpn] at hz1
+        by_cases hs2 : sc2 = sc
+        · subst hs2
+          rw [upd_eq] at hz3
+          have := (KernelObject.schedContext.inj (Option.some.inj hz3)).1
+          subst this
+          have P2n := hP2 sc' k hsk
+          have P2p := h.ntfnSc p nm0 z sc2 sc' k hz1 hz2 hsk
+          exact absurd (Option.some.inj (P2n.symm.trans P2p)).symm hpn
+        · rw [upd_ne hs2] at hz3
+          by_cases hs2n : sc2 = n
+          · subst hs2n
+            rw [upd_eq] at hz3
+            cases hz3
+          · rw [upd_ne hs2n] at hz3
+            exact h.ntfnSc p nm0 z sc2 y k2 hz1 hz2 hz3
+    · intro sc2 n2 av
+      exact h.noIdleSc sc2 n2 (capA _ (Or.inr ⟨sc2, n2, rfl⟩) (capB _ (Or.inr ⟨sc2, n2, rfl⟩) av))
+  | _ => simp [NonDet.fail] at g2
+
 
 theorem Links.maybeUnbindNtfn {σ : State Unit} (h : Links σ) {n : ObjRef} (hn : NamedNtfn σ n)
     {x : Unit × State Unit} (hx : x ∈ ((Fl4SpecA64.schedContextMaybeUnbindNtfn n : SMonad Unit Unit) σ).1) :
@@ -197,104 +305,42 @@ theorem Links.maybeUnbindNtfn {σ : State Unit} (h : Links σ) {n : ObjRef} (hn 
     exact h
   | some sc =>
     rw [hsc] at h1
-    unfold Fl4SpecA64.doUnbindNtfnSc setNtfnObjRef updateSkObjRef setScObjRef at h1
-    obtain ⟨⟨u1, s1⟩, h2, h3⟩ := bind_mem h1
-    obtain ⟨⟨nt', s0'⟩, hg', g'⟩ := bind_mem h2
-    obtain ⟨hk', es'⟩ := getNotification_mem hg'
-    dsimp only at hk' es' g'
-    subst es'
-    have hnn : nt' = nt := by
-      rw [hk] at hk'
-      exact (KernelObject.notification.inj (Option.some.inj hk')).symm
-    subst hnn
-    obtain ⟨old, hk'', e1⟩ := setNotification_mem g'
-    have hoo : old = nt' := by
-      rw [hk] at hk''
-      exact (KernelObject.notification.inj (Option.some.inj hk'')).symm
-    subst hoo
-    cases e1
-    unfold Fl4SpecA64.updateSchedContext at h3
-    obtain ⟨y2, hy2, g2⟩ := bind_mem h3
-    obtain ⟨ko, hko, e2⟩ := getObject_memC hy2
-    subst e2
-    cases ko with
-    | schedContext sc' k =>
-      dsimp only at g2
-      unfold setSchedContext at g2
-      obtain ⟨_, _, e3⟩ := setObject_memC g2
-      subst e3
-      have hsn : sc ≠ n := by
-        rintro rfl
-        rw [upd_eq] at hko
-        cases hko
-      have hsk : s0'.kheap sc = some (.schedContext sc' k) := by
-        rw [upd_ne hsn] at hko
-        exact hko
-      have capA : CapKeep s0' (updHeap s0' n (.notification (ntfnScUpdate (fun _ => none) old))) :=
-        fun c _ hav => avail_write (new := .notification (ntfnScUpdate (fun _ => none) old)) hk
-          ⟨rfl, fun ⟨_, e⟩ => (by cases e), fun _ _ e => by cases e⟩ c hav
-      have capB : CapKeep (updHeap s0' n (.notification (ntfnScUpdate (fun _ => none) old)))
-          (updHeap (updHeap s0' n (.notification (ntfnScUpdate (fun _ => none) old))) sc
-            (.schedContext (scNtfnUpdate (fun _ => none) sc') k)) :=
-        fun c _ hav => avail_write (new := .schedContext (scNtfnUpdate (fun _ => none) sc') k) hko
-          ⟨rfl, fun ⟨_, e⟩ => (by cases e), fun _ _ e => by cases e⟩ c hav
-      refine ⟨?_, ?_⟩
-      · intro q y' k' n' h1 hne h2
-        by_cases hq : q = sc
-        · subst hq
-          rw [upd_eq] at h1
-          have := (KernelObject.schedContext.inj (Option.some.inj h1)).1
-          subst this
-          simp [scNtfnUpdate] at h2
-        · rw [upd_ne hq] at h1
-          by_cases hqn : q = n
-          · subst hqn
-            rw [upd_eq] at h1
-            cases h1
-          · rw [upd_ne hqn] at h1
-            obtain ⟨z, hz, hzs⟩ := h.scNtfn q y' k' n' h1 hne h2
-            have hn'sc : n' ≠ sc := by
-              rintro rfl
-              rw [hsk] at hz
-              cases hz
-            by_cases hnn : n' = n
-            · subst hnn
-              rw [hk] at hz
-              cases hz
-              exact absurd (Option.some.inj (hzs.symm.trans hsc)) hq
-            · exact ⟨z, by rw [upd_ne hn'sc, upd_ne hnn]; exact hz, hzs⟩
-      · intro p nm z sc2 y k2 hz1 hz2 hz3 hne2
-        obtain ⟨b, rr, av⟩ := nm
-        have nm0 : NamedNtfn s0' p := ⟨b, rr, capA _ (Or.inr (Or.inl ⟨p, b, rr, rfl⟩))
-          (capB _ (Or.inr (Or.inl ⟨p, b, rr, rfl⟩)) av)⟩
-        have hps : p ≠ sc := by
-          rintro rfl
-          rw [upd_eq] at hz1
-          cases hz1
-        rw [upd_ne hps] at hz1
-        by_cases hpn : p = n
-        · subst hpn
-          rw [upd_eq] at hz1
-          have := KernelObject.notification.inj (Option.some.inj hz1)
-          subst this
-          simp [ntfnScUpdate] at hz2
-        · rw [upd_ne hpn] at hz1
-          by_cases hs2 : sc2 = sc
-          · subst hs2
-            rw [upd_eq] at hz3
-            have := (KernelObject.schedContext.inj (Option.some.inj hz3)).1
-            subst this
-            have P2n := h.ntfnSc n hn old sc2 sc' k hk hsc hsk hne2
-            have P2p := h.ntfnSc p nm0 z sc2 sc' k hz1 hz2 hsk hne2
-            exact absurd (Option.some.inj (P2n.symm.trans P2p)).symm hpn
-          · rw [upd_ne hs2] at hz3
-            by_cases hs2n : sc2 = n
-            · subst hs2n
-              rw [upd_eq] at hz3
-              cases hz3
-            · rw [upd_ne hs2n] at hz3
-              exact h.ntfnSc p nm0 z sc2 y k2 hz1 hz2 hz3 hne2
-    | _ => simp [NonDet.fail] at g2
+    exact Links.doUnbindNtfnSc h hk hsc (fun y k hy => h.ntfnSc n hn nt sc y k hk hsc hy) h1
+
+/-- **`schedContextUnbindNtfn`** of a context no cap-free idle exception applies to (`sc ≠ idle_sc_ptr`). -/
+theorem Links.unbindNtfn {σ : State Unit} (h : Links σ) {sc : ObjRef} (hne : sc ≠ idleScPtr)
+    {x : Unit × State Unit} (hx : x ∈ ((Fl4SpecA64.schedContextUnbindNtfn sc : SMonad Unit Unit) σ).1) :
+    Links x.2 := by
+  unfold Fl4SpecA64.schedContextUnbindNtfn getScObjRef at hx
+  obtain ⟨y, hy, h1⟩ := bind_mem hx
+  obtain ⟨⟨scv, s0⟩, hg, hy'⟩ := bind_mem hy
+  unfold Fl4SpecA64.getSchedContext at hg
+  obtain ⟨⟨ko, sa⟩, hg1, hg2⟩ := bind_mem hg
+  obtain ⟨ko', hko, e⟩ := getObject_memC hg1
+  cases e
+  dsimp only at hg2
+  cases ko with
+  | schedContext sc0 k =>
+    have e0 := pure_mem hg2
+    cases e0
+    have e := pure_mem hy'
+    subst e
+    dsimp only at h1
+    cases hn : scv.scNtfn with
+    | none =>
+      rw [hn] at h1
+      have e := pure_mem (show x ∈ ((Pure.pure () : SMonad Unit Unit) _).1 from h1)
+      subst e
+      exact h
+    | some n =>
+      rw [hn] at h1
+      obtain ⟨z, hz, hzs⟩ := h.scNtfn sc scv k n hko hne hn
+      exact Links.doUnbindNtfnSc h hz hzs (fun y2 k2 hy2 => by
+        rw [hko] at hy2
+        have := (KernelObject.schedContext.inj (Option.some.inj hy2)).1
+        subst this
+        exact hn) h1
+  | _ => simp [NonDet.fail] at hg2
 
 end
 

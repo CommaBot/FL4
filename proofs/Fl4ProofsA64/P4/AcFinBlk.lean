@@ -95,6 +95,23 @@ theorem BR.write {σ : State Unit} {p : ObjRef} {old new : KernelObject} (hold :
       exact ⟨y', by rw [upd_eq, hn'], eq⟩
     · exact ⟨y, by rw [upd_ne e]; exact h, hq⟩
 
+/-- The cap is queue-naming or a scheduling-context cap. -/
+def NamesQS (c : Cap) : Prop := NamesQ c ∨ ∃ sc n, c = .schedContextCap sc n
+
+/-- Every queue-naming or SC cap of `σ'` is one of `σ`. -/
+def CapKeepS (σ σ' : State Unit) : Prop := ∀ c, NamesQS c → Avail σ' c → Avail σ c
+
+theorem CapKeepS.of_kheap {σ σ' : State Unit} (e : σ'.kheap = σ.kheap) : CapKeepS σ σ' :=
+  fun c _ h => (avail_kh e c).1 h
+
+theorem not_namesQS_null : ¬ NamesQS .nullCap := fun h => by
+  rcases h with (⟨_, _, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, e⟩) | ⟨_, _, e⟩ <;> cases e
+
+theorem ZombieOrNull.not_namesQS {c : Cap} (h : ZombieOrNull c) : ¬ NamesQS c := fun hn => by
+  rcases hn with hq | ⟨sc, n, e⟩
+  · exact h.not_namesQ hq
+  · rcases h with rfl | ⟨_, _, _, rfl⟩ <;> cases e
+
 /-- `BR` and the link fields `Links` reads: SC `scNtfn` and notification `ntfnSc` are kept, no object of those kinds
 appears or vanishes, and no queue-naming cap appears. -/
 structure BRL (σ σ' : State Unit) : Prop extends BR σ σ' where
@@ -106,7 +123,7 @@ structure BRL (σ σ' : State Unit) : Prop extends BR σ σ' where
     ∃ z, σ.kheap p = some (.notification z) ∧ z'.ntfnSc = z.ntfnSc
   ntF : ∀ p z, σ.kheap p = some (.notification z) →
     ∃ z', σ'.kheap p = some (.notification z') ∧ z'.ntfnSc = z.ntfnSc
-  cap : CapKeep σ σ'
+  cap : CapKeepS σ σ'
 
 theorem BRL.refl (σ : State Unit) : BRL σ σ where
   toBR := BR.refl σ
@@ -142,7 +159,7 @@ theorem BRL.of_kheap {σ σ' : State Unit} (e : σ'.kheap = σ.kheap) : BRL σ �
   scF p y k h := ⟨y, k, by rw [e]; exact h, rfl⟩
   nt p z h := ⟨z, by rw [← e]; exact h, rfl⟩
   ntF p z h := ⟨z, by rw [e]; exact h, rfl⟩
-  cap := CapKeep.of_kheap e
+  cap := CapKeepS.of_kheap e
 
 /-- A write of one object that keeps the facts `BRL` speaks of. -/
 theorem BRL.write {σ : State Unit} {p : ObjRef} {old new : KernelObject} (hold : σ.kheap p = some old)
@@ -154,7 +171,7 @@ theorem BRL.write {σ : State Unit} {p : ObjRef} {old new : KernelObject} (hold 
     (hscF : ∀ y k, old = .schedContext y k → ∃ y' k', new = .schedContext y' k' ∧ y'.scNtfn = y.scNtfn)
     (hnt : ∀ z', new = .notification z' → ∃ z, old = .notification z ∧ z'.ntfnSc = z.ntfnSc)
     (hntF : ∀ z, old = .notification z → ∃ z', new = .notification z' ∧ z'.ntfnSc = z.ntfnSc)
-    (hcap : CapKeep σ (updHeap σ p new)) : BRL σ (updHeap σ p new) where
+    (hcap : CapKeepS σ (updHeap σ p new)) : BRL σ (updHeap σ p new) where
   toBR := BR.write hold ht he hn
   sc q y' k' h := by
     by_cases e : q = p
