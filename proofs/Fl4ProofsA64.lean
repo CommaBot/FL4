@@ -2650,6 +2650,10 @@ import Fl4ProofsA64.P4.AcIpcRecvGrant
 import Fl4ProofsA64.P4.AcIpcDisp
 import Fl4ProofsA64.P4.AcIpcEntry
 import Fl4ProofsA64.P4.AcIpcCancel
+import Fl4ProofsA64.P4.AcIpcTmo
+import Fl4ProofsA64.P4.AcIpcTmoKeep
+import Fl4ProofsA64.P4.AcIpcTmoOwn
+import Fl4ProofsA64.P4.AcIpcTmoTop
 import Fl4ProofsA64.P4.AcIpcRecvDisp
 import Fl4ProofsA64.P4.AcInvBufA
 import Fl4ProofsA64.P4.AcInvCurA
@@ -2703,3 +2707,7 @@ import Fl4ProofsA64.P4.AcVcpuFlush
 import Fl4ProofsA64.P4.AcS3bTops
 import Fl4ProofsA64.P4.AcDecodeIrq
 import Fl4ProofsA64.P4.AcFrameNoWrapS3b
+import Fl4ProofsA64.P4.AcIpcSendG
+import Fl4ProofsA64.P4.AcIpcHold2
+import Fl4ProofsA64.P4.AcIpcSend2
+import Fl4ProofsA64.P4.AcIpcTmo2
