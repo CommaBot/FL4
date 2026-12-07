@@ -2558,6 +2558,7 @@ import Fl4ProofsA64.P4.AcVsExtUnmap
 import Fl4ProofsA64.P4.AcVsExtPerform
 import Fl4ProofsA64.P4.AcVsExtOps
 import Fl4ProofsA64.P4.AcVsExtMap
+import Fl4ProofsA64.P4.AcVsExtAssign
 import Fl4ProofsA64.P4.AcIntegrity
 import Fl4ProofsA64.P4.AcTrans
 import Fl4ProofsA64.P4.AcNeg
