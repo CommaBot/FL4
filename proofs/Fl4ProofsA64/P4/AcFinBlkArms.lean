@@ -20,7 +20,8 @@ set_option synthInstance.maxHeartbeats 400000
 /-! ## Field updates -/
 
 theorem KB.setNtfnRef (upd : (Option ObjRef → Option ObjRef) → Notification → Notification)
-    (hu : ∀ g y, (upd g y).ntfnObj = y.ntfnObj) (p : ObjRef) (v : Option ObjRef) :
+    (hu : ∀ g y, (upd g y).ntfnObj = y.ntfnObj) (hu2 : ∀ g y, (upd g y).ntfnSc = y.ntfnSc)
+    (p : ObjRef) (v : Option ObjRef) :
     KB (setNtfnObjRef upd p v : SMonad Unit Unit) := by
   intro σ x hx
   unfold setNtfnObjRef updateSkObjRef at hx
@@ -30,11 +31,7 @@ theorem KB.setNtfnRef (upd : (Option ObjRef → Option ObjRef) → Notification 
   subst es
   obtain ⟨_, -, e⟩ := setNotification_mem g
   rw [e]
-  exact BR.write h (fun _ e => by cases e)
-    (fun _ e => by cases e)
-    (fun y q e hq => by
-      cases e
-      exact ⟨upd (fun _ => v) nt, rfl, by rw [hu]; exact hq⟩)
+  exact brl_ntfn h (fun q hq => by rw [hu]; exact hq) (hu2 _ _)
 
 theorem KB.setReplyRef (upd : (Option ObjRef → Option ObjRef) → Reply → Reply) (p : ObjRef) (v : Option ObjRef) :
     KB (setReplyObjRef upd p v : SMonad Unit Unit) := by
@@ -46,11 +43,11 @@ theorem KB.setReplyRef (upd : (Option ObjRef → Option ObjRef) → Reply → Re
   subst es
   obtain ⟨_, -, e⟩ := setReply_mem g
   rw [e]
-  exact br_other h (fun _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e)
+  exact brl_reply h
 
 theorem KB.doUnbindNotification (n t : ObjRef) : KB (Fl4SpecA64.doUnbindNotification n t : SMonad Unit Unit) := by
   unfold Fl4SpecA64.doUnbindNotification
-  exact KB.bind (KB.setNtfnRef ntfnBoundTcbUpdate (fun _ _ => rfl) _ _) fun _ => KB.threadSet _ _ (fun _ => rfl)
+  exact KB.bind (KB.setNtfnRef ntfnBoundTcbUpdate (fun _ _ => rfl) (fun _ _ => rfl) _ _) fun _ => KB.threadSet _ _ (fun _ => rfl)
 
 theorem KB.unbindNotification (t : ObjRef) : KB (Fl4SpecA64.unbindNotification t : SMonad Unit Unit) := by
   unfold Fl4SpecA64.unbindNotification
@@ -62,7 +59,7 @@ theorem KB.unbindMaybeNotification (n : ObjRef) : KB (Fl4SpecA64.unbindMaybeNoti
 
 /-! ## Cap writes -/
 
-theorem KB.setCap (c : Cap) (slot : CslotPtr) : KB (Fl4SpecA64.setCap c slot : SMonad Unit Unit) := by
+theorem KBb.setCap (c : Cap) (slot : CslotPtr) : KBb (Fl4SpecA64.setCap c slot : SMonad Unit Unit) := by
   intro σ x hx
   obtain ⟨p, cref⟩ := slot
   obtain ⟨ko, ko', hk, hup, e⟩ := setCap_mem hx
@@ -76,6 +73,26 @@ theorem KB.setCap (c : Cap) (slot : CslotPtr) : KB (Fl4SpecA64.setCap c slot : S
     | _ => simp only [CapSlotUpd] at hup
   · subst e; simp only [CapSlotUpd] at hup
   · subst e; simp only [CapSlotUpd] at hup
+
+/-- Writing a cap that names no queue keeps everything `BRL` speaks of. -/
+theorem KB.setCapQ (c : Cap) (slot : CslotPtr) (hc : ¬ NamesQS c) :
+    KB (Fl4SpecA64.setCap c slot : SMonad Unit Unit) := by
+  intro σ x hx
+  obtain ⟨p, cref⟩ := slot
+  obtain ⟨o, a⟩ := setCap_keep hx
+  obtain ⟨ko, ko', hk, hup, e⟩ := setCap_mem hx
+  have hcap : CapKeepS σ x.2 := fun c' hn hav =>
+    (a c' hav).elim (fun h => absurd (h ▸ hn) hc) id
+  rw [e] at hcap ⊢
+  refine BRL.write hk (fun x' e => ?_) (fun y e => ?_) (fun y q e _ => ?_)
+    (fun _ _ e => ?_) (fun _ _ e => ?_) (fun _ e => ?_) (fun _ e => ?_) hcap
+  · subst e
+    cases ko with
+    | tcb t =>
+      obtain ⟨i, hi, -, rfl⟩ := hup
+      exact ⟨t, rfl, (tcbSetField_same t c hi).state⟩
+    | _ => simp only [CapSlotUpd] at hup
+  all_goals (subst e; simp only [CapSlotUpd] at hup)
 
 theorem KB.setCdt (t : Cdt) : KB (Fl4SpecA64.setCdt t : SMonad Unit Unit) :=
   KB.ofKH fun σ x hx => by rw [setCdt_mem hx]
@@ -91,17 +108,24 @@ theorem KB.mapM {α β : Type} {f : α → SMonad Unit β} (h : ∀ a, KB (f a))
   | a :: l => show KB (f a >>= fun b => NonDet.mapM f l >>= fun bs => Pure.pure (b :: bs)) from
       KB.bind (h a) fun _ => KB.bind (KB.mapM h l) fun _ => KB.pure _
 
-theorem KB.capSwap (c1 : Cap) (s1 : CslotPtr) (c2 : Cap) (s2 : CslotPtr) :
-    KB (Fl4SpecA64.capSwap c1 s1 c2 s2 : SMonad Unit Unit) := by
+theorem KBb.when {c : Prop} [Decidable c] {m : SMonad Unit Unit} (h : KBb m) : KBb (NonDet.when c m) := by
+  unfold NonDet.when
+  split
+  · exact h
+  · exact KB.toB (KB.pure _)
+
+theorem KBb.capSwap (c1 : Cap) (s1 : CslotPtr) (c2 : Cap) (s2 : CslotPtr) :
+    KBb (Fl4SpecA64.capSwap c1 s1 c2 s2 : SMonad Unit Unit) := by
   unfold Fl4SpecA64.capSwap
-  refine KB.bind (KB.setCap _ _) fun _ => KB.bind (KB.setCap _ _) fun _ => ?_
-  refine KB.bind (KB.gets _) fun _ => KB.bind (KB.gets _) fun _ => KB.bind (KB.gets _) fun _ =>
+  refine KBb.bind (KBb.setCap _ _) fun _ => KBb.bind (KBb.setCap _ _) fun _ => KB.toB ?_
+  exact KB.bind (KB.gets _) fun _ => KB.bind (KB.gets _) fun _ => KB.bind (KB.gets _) fun _ =>
     KB.bind (KB.pure _) fun _ => KB.bind (KB.setCdt _) fun _ => KB.bind (KB.ofKH (KH.doExtendedOp _)) fun _ =>
     KB.bind (KB.gets _) fun _ => KB.bind (KB.setOriginal _ _) fun _ => KB.setOriginal _ _
 
-theorem KB.capSwapForDelete (s1 s2 : CslotPtr) : KB (Fl4SpecA64.capSwapForDelete s1 s2 : SMonad Unit Unit) := by
+theorem KBb.capSwapForDelete (s1 s2 : CslotPtr) :
+    KBb (Fl4SpecA64.capSwapForDelete s1 s2 : SMonad Unit Unit) := by
   unfold Fl4SpecA64.capSwapForDelete
-  exact KB.when (KB.bind (KB.getCap _) fun _ => KB.bind (KB.getCap _) fun _ => KB.capSwap _ _ _ _)
+  exact KBb.when (KBb.bind (KB.toB (KB.getCap _)) fun _ => KBb.bind (KB.toB (KB.getCap _)) fun _ => KBb.capSwap _ _ _ _)
 
 theorem KB.emptySlot (slot : CslotPtr) (cl : Cap) : KB (Fl4SpecA64.emptySlot slot cl : SMonad Unit Unit) := by
   unfold Fl4SpecA64.emptySlot
@@ -110,7 +134,7 @@ theorem KB.emptySlot (slot : CslotPtr) (cl : Cap) : KB (Fl4SpecA64.emptySlot slo
   · exact KB.pure _
   · exact KB.bind (KB.gets _) fun _ => KB.bind (KB.gets _) fun _ => KB.bind (KB.pure _) fun _ =>
       KB.bind (KB.setCdt _) fun _ => KB.bind (KB.ofKH (KH.doExtendedOp _)) fun _ =>
-      KB.bind (KB.setOriginal _ _) fun _ => KB.bind (KB.setCap _ _) fun _ =>
+      KB.bind (KB.setOriginal _ _) fun _ => KB.bind (KB.setCapQ _ _ not_namesQS_null) fun _ =>
       KB.ofKH fun σ x hx => postCapDeletion_kheap hx
 
 /-! ## The VCPU arm's leaves -/
@@ -124,7 +148,9 @@ theorem KB.setVcpu (p : ObjRef) (v : Vcpu) : KB (Fl4SpecA64.setVcpu p v : SMonad
     cases old <;> simp [aType] at ht ⊢
     all_goals (split at ht <;> simp at ht)
   obtain ⟨a, rfl⟩ := hold
-  exact br_other hk (fun _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e)
+  exact BRL.write hk (fun _ e => by cases e) (fun _ e => by cases e) (fun _ _ e => by cases e)
+    (fun _ _ e => by cases e) (fun _ _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e)
+    (fun c _ hav => avail_write (new := .archObj (.vcpu v)) hk ⟨rfl, fun ⟨_, e⟩ => (by cases e), fun _ _ e => by cases e⟩ c hav)
 
 theorem KB.archThreadSet (f : ArchTcb → ArchTcb) (t : ObjRef) :
     KB (Fl4SpecA64.archThreadSet f t : SMonad Unit Unit) := by
@@ -136,7 +162,7 @@ theorem KB.archThreadSet (f : ArchTcb → ArchTcb) (t : ObjRef) :
   subst es
   obtain ⟨-, -, e⟩ := setObject_memC g1
   rw [e]
-  exact br_tcb (x' := { tc with tcbArch := f tc.tcbArch }) hk rfl
+  exact brl_tcb (x' := { tc with tcbArch := f tc.tcbArch }) hk rfl rfl
 
 theorem KB.setRunVcpu (t : ObjRef) (v : Option ObjRef) : KB (Fl4SpecA64.setRunVcpu t v : SMonad Unit Unit) :=
   KB.threadSet _ _ (fun _ => rfl)
@@ -158,7 +184,6 @@ macro "kbsteps" : tactic => `(tactic| repeat' first
   | exact KB.asUser _ _
   | exact KB.archThreadSet _ _
   | exact KB.setRunVcpu _ _
-  | exact KB.setCap _ _
   | exact KB.storeWordOffs _ _ _
   | exact KB.setCdt _
   | exact KB.setOriginal _ _

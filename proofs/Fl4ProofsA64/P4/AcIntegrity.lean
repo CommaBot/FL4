@@ -201,8 +201,11 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
   /-- **FL4 MCS design clause** (S2c `tcNewSc` / `fl4TcbBindSc`, S2f `schedContextUnbindTcb` / `schedContextDonate` /
   `maybeReturnSc`, S3 reply donation): the thread side of binding, unbinding or swapping its scheduling context: a
   subject with `schedBind` authority to the thread's label (the owner of the context: `StateObjsToPolicy.scTcb` /
-  `tcbSc`, closed by `PolicyWf`). -/
-  | tcbSc (t : Tcb) (sc' : Option ObjRef) : aag.hasAuthToLabel subjects .schedBind l →
+  `tcbSc`, closed by `PolicyWf`), or (delta-4b, caller-side donate) a subject holding `schedBind` from the new context `sc`
+  to itself while `sc` has `schedBind` to the thread's label (same double-`schedBind` shape as `replySetSc`). -/
+  | tcbSc (t : Tcb) (sc' : Option ObjRef) : (aag.hasAuthToLabel subjects .schedBind l ∨
+        (∃ sc, sc' = some sc ∧ (∃ s ∈ subjects, (aag.objAbs sc, Auth.schedBind, s) ∈ aag.policy) ∧
+          (aag.objAbs sc, Auth.schedBind, l) ∈ aag.policy)) →
       IntegrityAtomic aag activate subjects l (some (.tcb t)) (some (.tcb { t with tcbSchedContext := sc' }))
   /-- **FL4 MCS design clause** (S3, β1): the kernel-sent **timeout fault** of a thread whose reply the subject delivers
   (`fl4DoReplyTransfer` → `fl4HandleTimeout` → `fl4SendFaultIpc`, handler endpoint idle or with a send queue): the thread
@@ -231,14 +234,15 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
       epRecvBlocked ep t.tcbState →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running }))
-  /-- **FL4 MCS** (S0 delta 2, G8): a reply takes the context back from a third thread it had moved on to. -/
-  | tcbScReclaim (t : Tcb) (sc : ObjRef) : t.tcbSchedContext = some sc →
-      (∃ s ∈ subjects, (aag.objAbs sc, .schedBind, s) ∈ aag.policy) →
+  /-- **FL4 MCS** (S0 delta 2, G8; delta 4c): a reply takes the context back from a third thread it had moved on to: a context label with
+  `schedBind` to a subject and to the thread's label (the double-`schedBind` shape of `replySetSc`). -/
+  | tcbScReclaim (t : Tcb) (sl : L) :
+      (∃ s ∈ subjects, (sl, .schedBind, s) ∈ aag.policy) → (sl, .schedBind, l) ∈ aag.policy →
       IntegrityAtomic aag activate subjects l (some (.tcb t)) (some (.tcb { t with tcbSchedContext := none }))
   /-- **FL4 MCS** (S0 delta 2, S2f row 4, `completeYieldTo`): the yielder receives the consumed time in its message
   registers and its yield link is dropped. -/
-  | tcbCompleteYieldTo (t : Tcb) (regs : UserRegs) (sc : ObjRef) : t.tcbYieldTo = some sc →
-      (∃ s ∈ subjects, (aag.objAbs sc, .schedBind, s) ∈ aag.policy) →
+  | tcbCompleteYieldTo (t : Tcb) (regs : UserRegs) (sl : L) : t.tcbYieldTo ≠ none →
+      (∃ s ∈ subjects, (sl, .schedBind, s) ∈ aag.policy) → (sl, .schedBind, l) ∈ aag.policy →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbYieldTo := none }))
   /-- **FL4 MCS** (S0 delta 2, G3): donation, return and reply-stack changes of a context whose label has `schedBind`

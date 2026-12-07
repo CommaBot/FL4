@@ -114,7 +114,7 @@ theorem schedContextUnbindTcb_fin (hm : aag.mayEditReadyQueues) {σ : State Z} {
   cases e6
   have I6 : Integrity aag s5 (updHeap s5 t (.tcb (tcbSchedContextUpdate (fun _ => none) tc))) :=
     Integrity.of_finObj htc (by simp) (by simp) (fun _ => rfl)
-      (Relation.ReflTransGen.single (.tcbSc tc none ⟨aag.subject, rfl, ha⟩))
+      (Relation.ReflTransGen.single (.tcbSc tc none (Or.inl ⟨aag.subject, rfl, ha⟩)))
   have P6 := P5.of_shrink htc (new := .tcb (tcbSchedContextUpdate (fun _ => none) tc))
     ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inr rfl, rfl, fun _ h => h, fun _ _ _ h => h⟩
   obtain ⟨I7, P7⟩ := updateSc_owned (f := scTcbUpdate (fun _ => none)) P6 hown (fun _ => Or.inr rfl)
