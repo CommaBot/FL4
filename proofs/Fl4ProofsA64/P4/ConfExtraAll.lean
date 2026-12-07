@@ -7,8 +7,8 @@ the prefix (`getMessageInfo`, `lookupExtraCaps`, `copyMrs`) has one outcome in e
 `transferCaps` (`transferCaps_rr`) and the tail `xtail` (`setMessageInfo`, the badge register: the receiver is readable, so both runs write
 the same TCB object, or neither runs: `xtail_rr`).
 
-Named facts beyond `BufPre`/`BufRead`: none; the owned slots of the caps come from `lookupExtraCaps_owned`. The number of caps is bounded
-in `XPre` (at most three: `miExtraCaps_le`; kept as a premise, it follows from the length of the looked-up list).
+Named facts beyond `BufPre`/`BufRead`: the sender buffer's alignment, tagged `[P]` in `XPre` (twin of `hpal`); the owned slots of the caps come from `lookupExtraCaps_owned`, and their number (at most
+three) from `mapME` preserving length (`lookupExtraCaps_len`) and `miExtraCaps_le`.
 -/
 import Fl4ProofsA64.P4.ConfTransferCaps
 import Fl4ProofsA64.P4.ConfExtraTransfer
@@ -68,11 +68,70 @@ theorem xtail_rr (aag : PASA L) (l : L) (rcv : ObjRef) (hrcv : aag.canRead rcv) 
     obtain ⟨z, hz, -⟩ := hx
     exact asUser_none hs _ z hz
 
-/-- The extra caps found by the lookup belong to the subject. -/
-theorem caps_owned (aag : PASA L) {s : State Unit} (hp : PasRefined aag s) {snd : ObjRef} (hsndO : aag.objAbs snd = aag.subject)
+theorem mapM_length {S α β : Type} (f : α → NonDet S β) :
+    ∀ (l : List α) (s : S) (y : List β × S), y ∈ (NonDet.mapM f l s).1 → y.1.length = l.length
+  | [], s, y, hy => by
+    have : y = ([], s) := hy
+    subst this; rfl
+  | a :: rest, s, y, hy => by
+    unfold NonDet.mapM at hy
+    obtain ⟨x1, hx1, x2h⟩ := hy
+    obtain ⟨x2, hx2, hx3⟩ := x2h
+    have : y = (x1.1 :: x2.1, x2.2) := hx3
+    subst this
+    simp [mapM_length f rest x1.2 x2 hx2]
+
+theorem mapME_length {α β ε : Type} (f : α → NonDetE (State Unit) ε β) :
+    ∀ (l : List α) (σ : State Unit) (y : Except ε (List β) × State Unit), y ∈ ((NonDetE.mapME f l : NonDetE (State Unit) ε (List β)) σ).1 →
+      ∀ cs, y.1 = Except.ok cs → cs.length = l.length
+  | [], σ, y, hy, cs, hcs => by
+    unfold NonDetE.mapME at hy
+    have e : y = (Except.ok [], σ) := hy
+    subst e
+    have : cs = [] := by simpa using hcs.symm
+    subst this; rfl
+  | a :: rest, σ, y, hy, cs, hcs => by
+    unfold NonDetE.mapME at hy
+    rcases bindE_mem hy with ⟨b, s1, h1, h2⟩ | ⟨er, s1, h1, h2⟩
+    swap
+    · rw [h2] at hcs; simp at hcs
+    rcases bindE_mem h2 with ⟨bs, s2, h3, h4⟩ | ⟨er, s2, h3, h4⟩
+    swap
+    · rw [h4] at hcs; simp at hcs
+    have e3 : y = (Except.ok (b :: bs), s2) := h4
+    rw [e3] at hcs
+    have ecs : cs = b :: bs := by simpa using hcs.symm
+    subst ecs
+    simpa using mapME_length f rest s1 _ h3 bs rfl
+
+set_option linter.constructorNameAsVariable false in
+theorem lookupExtraCaps_len {snd sb : ObjRef} {mi : MessageInfo} {σ s' : State Unit} {caps : List (Cap × CslotPtr)}
+    (h : (Except.ok caps, s') ∈ ((lookupExtraCaps (Z := Unit) snd (some sb) mi : FMonad Unit (List (Cap × CslotPtr))) σ).1) :
+    caps.length ≤ unat mi.miExtraCaps := by
+  unfold lookupExtraCaps at h
+  rcases bindE_mem h with ⟨cptrs, s1, h1, h2⟩ | ⟨e, s1, h1, h2⟩
+  swap
+  · exact absurd (Prod.mk.inj h2).1 (by simp)
+  obtain ⟨a, s2, ha, e2⟩ := liftE_mem h1
+  have e3 : cptrs = a := Except.ok.inj (Prod.mk.inj e2).1
+  subst e3
+  have ha' : (cptrs, s2) ∈ ((NonDet.liftM (List.map dataToCptr) (NonDet.mapM (loadWordOffs sb)
+      (List.range' bufferCptrIndex (bufferCptrIndex + unat mi.miExtraCaps - bufferCptrIndex))) : SMonad Unit (List CapRef)) σ).1 := ha
+  obtain ⟨y, hy, hp⟩ := ha'
+  have hp' : (cptrs, s2) = (List.map dataToCptr y.1, y.2) := hp
+  generalize hl0 : List.range' bufferCptrIndex (bufferCptrIndex + unat mi.miExtraCaps - bufferCptrIndex) = l0 at hy
+  have hl := mapM_length _ l0 σ y hy
+  rw [← hl0] at hl
+  have hc := mapME_length _ cptrs s1 _ h2 caps rfl
+  rw [(Prod.mk.inj hp').1] at hc
+  simp only [List.length_map, hl, List.length_range'] at hc
+  omega
+
+/-- The extra caps found by the lookup belong to the subject, and there are at most as many as the message names. -/
+theorem caps_facts (aag : PASA L) {s : State Unit} (hp : PasRefined aag s) {snd : ObjRef} (hsndO : aag.objAbs snd = aag.subject)
     {sb : ObjRef} {mi : MessageInfo} {caps : List (Cap × CslotPtr)}
     (hcl : Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Unit) snd (some sb) mi) (fun _ => pure []) s = ({(caps, s)}, False)) :
-    ∀ e ∈ caps, aag.objAbs e.2.1 = aag.subject := by
+    (∀ e ∈ caps, aag.objAbs e.2.1 = aag.subject) ∧ caps.length ≤ unat mi.miExtraCaps := by
   have hm : (caps, s) ∈ (Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Unit) snd (some sb) mi) (fun _ => pure []) s).1 := by
     rw [hcl]; rfl
   unfold Fl4Spec.NonDetE.catch at hm
@@ -80,12 +139,12 @@ theorem caps_owned (aag : PASA L) {s : State Unit} (hp : PasRefined aag s) {snd 
   cases r with
   | error e =>
     have : caps = [] := (Prod.mk.inj hm2).1
-    subst this; intro e he; simp at he
+    subst this
+    exact ⟨fun e he => by simp at he, by simp⟩
   | ok a =>
     have h0 : (caps, s) = (a, s1) := hm2
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj h0
-    intro e he
-    exact (lookupExtraCaps_owned (aag := aag) hp hsndO hr).2 e he |>.1
+    exact ⟨fun e he => (lookupExtraCaps_owned (aag := aag) hp hsndO hr).2 e he |>.1, lookupExtraCaps_len hr⟩
 
 theorem doIpcTransfer_pre_eq {σ : State Unit} {snd rcv : ObjRef} (ep : Option ObjRef) (badge : Badge)
     {xs xr : Tcb} {rb sb : ObjRef} {caps : List (Cap × CslotPtr)}
@@ -116,8 +175,9 @@ theorem doIpcTransfer_pre_eq {σ : State Unit} {snd rcv : ObjRef} (ep : Option O
   rw [nd_bind_one hcl, nd_bind_one hcopy]
   rfl
 
-/-- The per-run precondition: the extra-cap lookup and the receive-slot lookup do not fail, and whatever caps the lookup returns number at
-most three, with their badge words in a user frame. -/
+/-- The per-run precondition: the extra-cap lookup does not fail, and whatever caps it returns have their badge words in a user frame.
+**`[P]`**: the sender's buffer is aligned to its size (`sb % 2 ^ msgAlignBits = 0`), the sender-side twin of `hpal` (the base of the frame
+named by the sender's `tcbIpcframe` is aligned: cap validity, not derivable from `PasRefined`; `ipcBuf_aligned` turns it into this). -/
 def XPre (snd rcv : ObjRef) (σ : State Unit) : Prop :=
   snd ≠ rcv ∧ ∃ xs xr rb sb, σ.kheap snd = some (.tcb xs) ∧ σ.kheap rcv = some (.tcb xr) ∧ xs.tcbFault = none ∧
     ipcBufOfA true xr = some rb ∧ ipcBufOfA false xs = some sb ∧ sb.toNat % 2 ^ msgAlignBits = 0 ∧
@@ -126,7 +186,7 @@ def XPre (snd rcv : ObjRef) (σ : State Unit) : Prop :=
       (fun _ => pure []) σ).2 ∧
     (∀ caps, Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Unit) snd (some sb) (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)))
       (fun _ => pure []) σ = ({(caps, σ)}, False) →
-      caps.length ≤ 3 ∧ ∀ i, i < caps.length → inUserFrame (bufAddr rb (bufferCptrIndex + 0 + i)) σ)
+      ∀ i, i < caps.length → inUserFrame (bufAddr rb (bufferCptrIndex + 0 + i)) σ)
 
 /-- The strong form of `XPre`, with the looked-up caps given. -/
 def XPreS (snd rcv : ObjRef) (σ : State Unit) : Prop :=
@@ -134,7 +194,7 @@ def XPreS (snd rcv : ObjRef) (σ : State Unit) : Prop :=
     ipcBufOfA true xr = some rb ∧ ipcBufOfA false xs = some sb ∧ sb.toNat % 2 ^ msgAlignBits = 0 ∧
     (∀ x ∈ bufIdxA (nLen xs), (bufAddr sb x).toNat % 8 = 0 ∧ (bufAddr rb x).toNat % 8 = 0 ∧ inUserFrame (bufAddr rb x) σ) ∧
     Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Unit) snd (some sb) (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)))
-      (fun _ => pure []) σ = ({(caps, σ)}, False) ∧ caps.length ≤ 3 ∧
+      (fun _ => pure []) σ = ({(caps, σ)}, False) ∧
     ∀ i, i < caps.length → inUserFrame (bufAddr rb (bufferCptrIndex + 0 + i)) σ
 
 theorem XPre.strong (aag : PASA L) (l : L) {snd rcv : ObjRef} {s : State Unit} (hp : PasRefined aag s)
@@ -146,8 +206,8 @@ theorem XPre.strong (aag : PASA L) (l : L) {snd rcv : ObjRef} {s : State Unit} (
     NdSim.catch (lookupExtraCaps_sim aag l hp (ReadsEquiv.refl aag s) (AffectsEquiv.refl aag l s) hsndO _ (miExtraCaps_le _)
       (fun b hb => by obtain rfl := Option.some.inj hb; exact ⟨hsal, hnw, hrdb⟩)) (fun _ _ => NdSim.pure _ s s)
   obtain ⟨caps, hcl⟩ := NdSim.one hsim hnf
-  obtain ⟨hn, hbw⟩ := hex caps hcl
-  exact ⟨hne, xs, xr, rb, sb, caps, hks, hkr, hf, hrb, hsb, hsal, hbuf, hcl, hn, hbw⟩
+  have hbw := hex caps hcl
+  exact ⟨hne, xs, xr, rb, sb, caps, hks, hkr, hf, hrb, hsb, hsal, hbuf, hcl, hbw⟩
 
 /-- **`reads_respects` of `do_ipc_transfer` with arbitrary extra caps** (unwrapped or copied). -/
 theorem doIpcTransfer_all_reads_respects_strong (aag : PASA L) (l : L) (snd rcv : ObjRef) (ep : Option ObjRef) (badge : Badge)
@@ -157,8 +217,8 @@ theorem doIpcTransfer_all_reads_respects_strong (aag : PASA L) (l : L) (snd rcv 
   have hsnd : aag.canRead snd := canRead_of_owned hsndO
   have hrcv : aag.canRead rcv := canRead_of_owned hown
   intro s t hI hA hs ht x hx y hy
-  obtain ⟨hp, ⟨hne, xs, xr, rb, sb, caps, hks, hkr, hf, hrb, hsb, hsal, hbuf, hcl, hn, hbw⟩, hrd⟩ := hs
-  obtain ⟨hpt, ⟨-, xs', xr', rb', sb', caps', hks', hkr', hf', hrb', hsb', hsal', hbuf', hcl', hn', hbw'⟩, hrd'⟩ := ht
+  obtain ⟨hp, ⟨hne, xs, xr, rb, sb, caps, hks, hkr, hf, hrb, hsb, hsal, hbuf, hcl, hbw⟩, hrd⟩ := hs
+  obtain ⟨hpt, ⟨-, xs', xr', rb', sb', caps', hks', hkr', hf', hrb', hsb', hsal', hbuf', hcl', hbw'⟩, hrd'⟩ := ht
   have ex : xs' = xs := by
     have := kheap_eq_of_obs hI hA (Or.inl hsnd : aag.canRead snd ∨ aag.canAffect l snd)
     rw [hks, hks'] at this
@@ -181,7 +241,8 @@ theorem doIpcTransfer_all_reads_respects_strong (aag : PASA L) (l : L) (snd rcv 
   rw [hcl'] at hmem
   have hcc : caps' = caps := (Prod.mk.inj (Set.mem_singleton_iff.mp hmem)).1.symm
   subst hcc
-  have hc := caps_owned aag hp hsndO hcl
+  obtain ⟨hc, hlen⟩ := caps_facts aag hp hsndO hcl
+  have hn : caps'.length ≤ 3 := le_trans hlen (miExtraCaps_le _)
   have hbwc : ∀ σ' : State Unit, σ'.kheap rcv = some (.tcb xr') → (∀ i, i < caps'.length → inUserFrame (bufAddr rb' (bufferCptrIndex + 0 + i)) σ') →
       ∀ i, i < caps'.length → inUserFrame (bufAddr rb' (bufferCptrIndex + 0 + i)) (copySt σ' rcv xs' xr' rb') := by
     intro σ' hk h i hi

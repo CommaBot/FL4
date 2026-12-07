@@ -9,7 +9,7 @@ transfer needs on top, for `State Unit` and `ReadsRespects`:
 * `ReadsRespects.bindE`: sequencing in the exception monad, the results compared as `Except` values (equal in both runs);
 * `ReadsRespects.catch`: `constOnFailure`/`emptyOnFailure` with a constant handler.
 
-**Not yet used** (written for C3x-B, the copied-cap branch of the extra-cap loop, whose `capInsert` is a chain of steps composed with `bindE`).
+Used by `ConfTransferCaps` (`of_ndsim`, `NdSim.keep`) and `ConfExtraLoopB` (`bindE`, `catch`: the copy branch of the loop).
 No premises. No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfExtraLookup
