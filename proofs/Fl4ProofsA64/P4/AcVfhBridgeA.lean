@@ -1,6 +1,6 @@
 /-
-P4 (DESIGN.md §9), S0-delta / Wave 4, AArch64: **`JStage3EntryA ⇒ VfhSpecA`**, the bridge that removes the **[W]** tag of
-`P4/AcVfhSpecA`.
+P4 (DESIGN.md §9), S0-delta / Wave 4, AArch64: **`JStage3EntryA ⇒ VfhSpecA`**, the bridge that removes the former [W] tag of
+`P4/AcVfhSpecA` (`VfhSpecA` is now derived).
 
 Wave 4's `VfhA` (`P3/Stage3Rec5A`) says every FL4 TCB's fault- and timeout-handler slot holds `Null` or an endpoint cap
 that passes Rust `faults::valid_fault_handler` (`send ∧ (grant ∨ grant_reply)`); the entry record exports it
