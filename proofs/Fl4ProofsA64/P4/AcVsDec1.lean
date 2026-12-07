@@ -279,10 +279,51 @@ theorem decodePtInvMap_facts {label : Data} {args : List Data} {cte : CslotPtr} 
       exact absurd (Prod.mk.inj (throwE_mem h)).1 (by intro x; cases x)
   | _ => exact (fail_no (liftE_ok h)).elim
 
-/-- The shape of an ok outcome of the frame decoder. -/
-def FrameShape (cap : ArchCap) (cte : CslotPtr) (inv : ArchInvocation) : Prop :=
-  inv = .invokePage (.pageUnmap cap cte) ∨ (∃ ptr, inv = .invokePage (.pageGetAddr ptr)) ∨
-    (∃ t s e ps sp a, inv = .invokePage (.pageFlush t s e ps sp a)) ∨ ∃ c ent, inv = .invokePage (.pageMap c cte ent)
+/-- **The frame decoder's outcomes** (l4v `decode_frame_invocation`): unmap, get-address, flush, or a page map (whose
+facts are `decodeFrInvMap_facts`). -/
+theorem decodeFrameInvocation_cases {label : Data} {args : List Data} {cte : CslotPtr} {cap : ArchCap}
+    {ex : List (Cap × CslotPtr)} {σ : State Z} {inv : ArchInvocation} {s' : State Z}
+    (h : (Except.ok inv, s') ∈ ((decodeFrameInvocation label args cte cap ex : SEMonad Z ArchInvocation) σ).1) :
+    inv = .invokePage (.pageUnmap cap cte) ∨ (∃ ptr, inv = .invokePage (.pageGetAddr ptr)) ∨
+      (∃ t s e ps sp a, inv = .invokePage (.pageFlush t s e ps sp a)) ∨
+      (Except.ok inv, s') ∈ ((decodeFrInvMap label args cte cap ex : SEMonad Z ArchInvocation) σ).1 := by
+  unfold decodeFrameInvocation at h
+  by_cases h1 : invocationType label = .archInvocationLabel .armPageMap
+  · rw [if_pos h1] at h
+    exact Or.inr (Or.inr (Or.inr h))
+  · rw [if_neg h1] at h
+    by_cases h2 : invocationType label = .archInvocationLabel .armPageUnmap
+    · rw [if_pos h2] at h
+      exact Or.inl (returnOk_ok h).1
+    · rw [if_neg h2] at h
+      by_cases h3 : invocationType label = .archInvocationLabel .armPageGetAddress
+      · rw [if_pos h3] at h
+        exact Or.inr (Or.inl ⟨_, (returnOk_ok h).1⟩)
+      · rw [if_neg h3] at h
+        by_cases h4 : isPageFlushLabel (invocationType label)
+        · rw [if_pos h4] at h
+          exact Or.inr (Or.inr (Or.inl (decodeFrInvFlush_shape h)))
+        · rw [if_neg h4] at h
+          exact absurd (Prod.mk.inj (throwE_mem h)).1 (by intro x; cases x)
+
+/-- **The page-table decoder's outcomes** (l4v `decode_page_table_invocation`): unmap, or a page-table map. -/
+theorem decodePageTableInvocation_cases {label : Data} {args : List Data} {cte : CslotPtr} {cap : ArchCap}
+    {ex : List (Cap × CslotPtr)} {σ : State Z} {inv : ArchInvocation} {s' : State Z}
+    (h : (Except.ok inv, s') ∈ ((decodePageTableInvocation label args cte cap ex : SEMonad Z ArchInvocation) σ).1) :
+    inv = .invokePageTable (.pageTableUnmap cap cte) ∨
+      (Except.ok inv, s') ∈ ((decodePtInvMap label args cte cap ex : SEMonad Z ArchInvocation) σ).1 := by
+  unfold decodePageTableInvocation at h
+  by_cases h1 : invocationType label = .archInvocationLabel .armPageTableMap
+  · rw [if_pos h1] at h
+    exact Or.inr h
+  · rw [if_neg h1] at h
+    by_cases h2 : invocationType label = .archInvocationLabel .armPageTableUnmap
+    · rw [if_pos h2] at h
+      obtain ⟨a1, s1, -, h3⟩ := bindE_ok h
+      obtain ⟨-, h4⟩ := unlessE_ok h3
+      exact Or.inl (returnOk_ok h4).1
+    · rw [if_neg h2] at h
+      exact absurd (Prod.mk.inj (throwE_mem h)).1 (by intro x; cases x)
 
 end
 
