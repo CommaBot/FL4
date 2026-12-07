@@ -7,8 +7,7 @@ invocations): the decoder gives `VsArchInvOk aag σ i` (`fl4ArchDecode_spec_ok`,
 `ptCapAligned_of_entry`); it carries to the perform state (`VsArchInvOk.carry`, `RootAlignedA.of_keep`); and
 `archPerformInvocation_vs_step` gives `Integrity ∧ PasRefined`.
 
-Premises (arguments): [P] `hI` (`s2IpaBits = 40`); the VCPU hooks `hvcpu`, `hvset` and the Stage-2 frame fall-through
-`hs2f` (S4d / S4c). New module.
+Premises (arguments): [P] `hI` (`s2IpaBits = 40`); the VCPU hooks `hvcpu`, `hvset` (S4d). New module.
 -/
 import Fl4ProofsA64.P4.AcVsAsidOk
 import Fl4ProofsA64.P4.AcVsSpec6
@@ -24,13 +23,6 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3 Fl4Spe
 open Classical
 
 noncomputable section
-
-/-- The ASID roots stay aligned along a step that keeps the VSpace objects and the ASID table. -/
-theorem RootAlignedA.of_keep {σ σ' : State Unit} (hK : VsKeepA σ σ') (h : RootAlignedA σ) : RootAlignedA σ' := by
-  intro hi pl ko r htab hk hpe hnx
-  have hv : IsVsObj ko := hpe.vs
-  refine h hi pl ko r (by rw [← hK.table]; exact htab) ((hK.obj pl hv).1 hk) hpe (fun e he => ?_)
-  exact hnx e ((hK.obj r (by simp [IsVsObj])).2 he)
 
 private theorem pb_asidRep : (2 : Nat) ^ asidRepLen = 65536 := rfl
 private theorem pb_asidLow : (2 : Nat) ^ asidLowLen = 512 := rfl
@@ -83,9 +75,6 @@ theorem archInv_spec_vs
     (C : Carry σ.curThread σ σp) (hcd : σp.curDomain = σ.curDomain)
     {calling : Bool} {l : Fl4Label} {args : List Data} {xSlot : CapRef} {cte : CslotPtr} {cap : ArchCap}
     {ex : List (Cap × CslotPtr)} {i : ArchInvocation} {s' : State Unit}
-    (hs2f : ∀ p R sz d m, cap = .ext (.stage2FrameCap p R sz d m) →
-      ∀ {i s'}, (Except.ok i, s') ∈ ((archDecodeInvocation (specLabelWord l) args xSlot cte (.frameCap p R sz d m) ex :
-        SEMonad Unit ArchInvocation) σ).1 → VsArchInvOk aag σ i)
     (hc : HeldAt aag σ cte (.archObjectCap cap)) (hex : ∀ c ∈ ex, HeldAt aag σ c.2 c.1)
     (h : (Except.ok (Fl4ArchInvocation.spec i), s') ∈
       ((fl4ArchDecodeInvocation calling l args xSlot cte cap ex : SEMonad Unit Fl4ArchInvocation) σ).1)

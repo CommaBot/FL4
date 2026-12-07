@@ -6,14 +6,14 @@ P4 (DESIGN.md §9), S3b, AArch64: **Rust-level integrity of the Send, NBSend and
 **Not the final top.** Beyond `syscallSend_refinesA`'s premises, the policy flags, [P] `hMax`, debug reply off and
 `ArmEnv` (`ArchInvOk`, `ArchFinOk` [W], S2f's hooks, [P] constants), it still carries, all guarded by the syscall-entry
 record at the post-budget state:
-* `hHooks` (`RestHooksA`, `AcArmWireS3b`): the named hooks of S3b-A's `armRest_of_facts` (`ArmRest` itself is `armRest_entry`),
+* `hHooks` (`RestHooksA`, `AcArmWireS3b`): the named hooks of S3b-A's `armRest_of_factsB` (`ArmRest` itself is `armRest_entry`),
   **not yet theorems** (S3b-A2, S2f, line (b)); guarded by the run that reaches the post-budget record (`AtPostBudgetA`);
 * the preemption path is proved (`preempt_send_kept`); it takes `maySendIrqs` and [S] `hFm`: `FinFacts` and the S1 scope
   `NoVirtNext` (the next accepted line is not a virtualisation line) at the record between the budget step and the interrupt,
   guarded by the preempted run (`herr`, `R1`). The global `∀ k, NoVirt (irqOracle k)` is gone: the `w1` witness world's oracle
   is the VGIC-maintenance line ("no pending interrupt"), so it does not reach the preempt branch and a witness does not
   exercise this path;
-* `hNoVM` [S] (VCPU), run-guarded, and `FinFacts` [S] (the finish half: `Inv0`, `NotRecvBound`).
+* `hNoVM` [S] (VCPU), run-guarded, and `FinFacts` [S] (the finish half: `Inv0`).
 New module.
 -/
 import Fl4ProofsA64.P4.AcEntryTopS3b
@@ -79,7 +79,7 @@ theorem preempt_send_kept {aag : PASA Lb} (hm : aag.mayEditReadyQueues) (hsend :
   have hF := hFm r τm seen Rm
   obtain ⟨m2, -, Z2, H2, OS2, U2, Ac2, Pp2, Tb2, Lv2, ia2, ie2, N2, E2, Rp2, Bf2, stack2, κ2, -, J2, -⟩ := Rm
   have SI : SigInv aag (sigSet τm) τm :=
-    { pas := K1.2, qb := sigSet_queueBlocked hMax J2, inv0 := hF.1.1, nrb := hF.1.2, bnd := sigSet_bound τm }
+    { pas := K1.2, qb := sigSet_queueBlocked hMax J2, inv0 := hF.1, bs := sigSet_boundShape hMax J2, bnd := sigSet_bound τm }
   rw [← fl4MaybeHandleInterrupt_eq_l4v v2] at tail
   have K2 := fl4MaybeHandleInterrupt_sig_true hm hsend τm ⟨⟨SI, sigSet_nodesIn τm⟩, hF.2⟩ _ tail
   exact ⟨Integrity.trans K1.1 K2.1, K2.2.pas⟩

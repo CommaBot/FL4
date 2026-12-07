@@ -105,12 +105,18 @@ theorem copyReg_piv {src dest : ObjRef} (hs : aag.objAbs src = aag.subject) (hd 
 /-- `TCBCopyRegisters`. `hSusp` / `hRestart`: the c1 triples (module docstring). -/
 theorem fl4InvokeTcb_copyRegisters_pive (hmq : aag.mayEditReadyQueues) {dest src : ObjRef}
     (hs : aag.objAbs src = aag.subject) (hd : aag.objAbs dest = aag.subject)
-    (hSusp : PIV aag (suspend src : SMonad Z Unit)) (hRestart : PIV aag (fl4TcbRestart dest : SMonad Z Unit))
+    {G : State Z → Prop}
+    (hC : IV aag (fun s => PasRefined aag s ∧ G s) (fl4CancelRun src : SMonad Z Unit) (fun _ s => PasRefined aag s ∧ G s))
+    (hSusp : IV aag (fun s => PasRefined aag s ∧ G s) (suspend src : SMonad Z Unit) (fun _ s => PasRefined aag s)) (hRestart : PIV aag (fl4TcbRestart dest : SMonad Z Unit))
     (sS rT tF tI : Bool) (arch : ArchCopyRegisterSets) :
-    PIVE aag (fl4InvokeTcb (.copyRegisters dest src sS rT tF tI arch) : PMonad Z (List Data)) := by
-  simp only [fl4InvokeTcb]
-  refine PIVE.liftE ?_
-  refine PIV.bind (PIV.when _ fun _ => PIV.bind (fl4CancelRun_piv hs) fun _ => hSusp) fun _ => ?_
+    ∀ σ : State Z, PasRefined aag σ → G σ → ∀ y ∈ ((fl4InvokeTcb (.copyRegisters dest src sS rT tF tI arch) : PMonad Z (List Data)) σ).1,
+      Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+  intro σ hp hg y hy
+  simp only [fl4InvokeTcb] at hy
+  obtain ⟨a, s', ha, rfl⟩ := liftE_mem hy
+  refine (?_ : IV aag (fun s => PasRefined aag s ∧ G s) _ (fun _ s => PasRefined aag s)) σ ⟨hp, hg⟩ (a, s') ha
+  refine IV.bind (Q' := fun _ s => PasRefined aag s)
+    (IV.when _ (fun _ => IV.bind hC fun _ => hSusp) fun _ h _ => h.1) fun _ => ?_
   refine PIV.bind (PIV.when _ fun _ => hRestart) fun _ => ?_
   refine PIV.bind (archGetSanitiseRegisterInfo_piv _) fun guest => ?_
   refine PIV.bind (PIV.when _ fun _ => ?_) fun _ => ?_
@@ -134,13 +140,36 @@ theorem fl4InvokeTcb_writeRegisters_pive (hmq : aag.mayEditReadyQueues) {dest : 
 
 /-- `TCBReadRegisters`. `hSusp`: the c1 triple. -/
 theorem fl4InvokeTcb_readRegisters_pive {src : ObjRef} (hs : aag.objAbs src = aag.subject)
-    (hSusp : PIV aag (suspend src : SMonad Z Unit)) (sS : Bool) (n : Word) (arch : ArchCopyRegisterSets) :
-    PIVE aag (fl4InvokeTcb (.readRegisters src sS n arch) : PMonad Z (List Data)) := by
-  simp only [fl4InvokeTcb, invokeTcb]
-  refine PIVE.bind (PIVE.liftE (PIV.when _ fun _ => fl4CancelRun_piv hs)) fun _ => ?_
-  refine PIVE.liftE ?_
-  refine PIV.bind (PIV.when _ fun _ => hSusp) fun _ => PIV.bind (PIV.gets _) fun _ => PIV.bind (PIV.pure _) fun _ => ?_
-  exact PIV.asUser hs
+    {G : State Z → Prop}
+    (hC : IV aag (fun s => PasRefined aag s ∧ G s) (fl4CancelRun src : SMonad Z Unit) (fun _ s => PasRefined aag s ∧ G s))
+    (hSusp : IV aag (fun s => PasRefined aag s ∧ G s) (suspend src : SMonad Z Unit) (fun _ s => PasRefined aag s))
+    (sS : Bool) (n : Word) (arch : ArchCopyRegisterSets) :
+    ∀ σ : State Z, PasRefined aag σ → G σ → ∀ y ∈ ((fl4InvokeTcb (.readRegisters src sS n arch) : PMonad Z (List Data)) σ).1,
+      Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+  intro σ hp hg y hy
+  simp only [fl4InvokeTcb, invokeTcb] at hy
+  have A : IV aag (fun s => PasRefined aag s ∧ G s) (NonDet.when sS (fl4CancelRun src))
+      (fun _ s => PasRefined aag s ∧ (sS = true → G s)) :=
+    IV.when _ (fun _ s h x hx => ⟨(hC s h x hx).1, (hC s h x hx).2.1, fun _ => (hC s h x hx).2.2⟩)
+      fun _ h hn => ⟨h.1, fun e => absurd e hn⟩
+  rcases bindE_mem hy with ⟨a, s1, h1, h2⟩ | ⟨e, s1, h1, h2⟩
+  swap
+  · obtain ⟨_, _, _, e'⟩ := liftE_mem h1
+    simp at e'
+  obtain ⟨u, s2, hu, e1⟩ := liftE_mem h1
+  obtain rfl : s1 = s2 := (Prod.mk.inj e1).2
+  have R := A σ ⟨hp, hg⟩ (u, s1) hu
+  obtain ⟨v, s3, hv, rfl⟩ := liftE_mem h2
+  have B : IV aag (fun s => PasRefined aag s ∧ (sS = true → G s)) (do
+      NonDet.when sS (suspend src)
+      let _self ← NonDet.gets fun s : State Z => s.curThread
+      let regs ← pure ((frame_registers ++ gp_registers).take (unat n))
+      asUser src <| NonDet.mapM getRegister regs) (fun _ s => PasRefined aag s) := by
+    refine IV.bind (Q' := fun _ s => PasRefined aag s)
+      (IV.when _ (fun c s h x hx => hSusp s ⟨h.1, h.2 c⟩ x hx) fun _ h _ => h.1) fun _ => ?_
+    exact PIV.bind (PIV.gets _) fun _ => PIV.bind (PIV.pure _) fun _ => PIV.asUser hs
+  have T := B s1 R.2 (v, s3) hv
+  exact ⟨Integrity.trans R.1 T.1, T.2⟩
 
 /-- `TCBSetTLSBase`. -/
 theorem fl4InvokeTcb_setTLSBase_pive (hmq : aag.mayEditReadyQueues) {tcb : ObjRef}

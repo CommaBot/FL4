@@ -26,20 +26,21 @@ variable {L Z : Type} [StateExt Z] {aag : PASA L}
 /-- **`storeExtSlot` of `invalidPTE` into a slot of a subject-owned table.** -/
 theorem storeExtSlot_clear {σ : State Z} (hp : PasRefined aag σ) {sl : ExtSlot} (hown : aag.objAbs (extSlotObj sl) = aag.subject)
     {x : Unit × State Z} (h : x ∈ ((storeExtSlot sl .invalidPTE : SMonad Z Unit) σ).1) :
-    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ NvEq σ x.2 := by
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ NvRa σ x.2 := by
   cases sl with
   | root r i => exact storeExtSlot_root_clear hp hown h
   | pt a =>
     have h' : x ∈ ((storePte .normalPtT a .invalidPTE : SMonad Z Unit) σ).1 := h
     obtain ⟨i1, p1⟩ := storePte_invalid_step hp hown h'
     obtain ⟨pt, hk, rfl⟩ := storePte_mem h'
-    exact ⟨i1, p1, NvEq.of_vsUpd hk (by simp [IsVsObj]) (by simp [IsVsObj])⟩
+    exact ⟨i1, p1, NvEq.of_vsUpd hk (by simp [IsVsObj]) (by simp [IsVsObj]),
+      RootAlignedA.write hk (fun _ h => by simp [PoolEnt] at h) (fun ⟨_, e⟩ => by cases e)⟩
 
 /-- `NonDetE.catch` with `pure ()`: every outcome keeps the triple (copy of S4a's `catch_pive`). -/
 theorem catch_ipn {ε : Type} {σ : State Z} {m : NonDetE (State Z) ε Unit}
-    (hm : ∀ y ∈ (m σ).1, Integrity aag σ y.2 ∧ PasRefined aag y.2 ∧ NvEq σ y.2) {x : Unit × State Z}
+    (hm : ∀ y ∈ (m σ).1, Integrity aag σ y.2 ∧ PasRefined aag y.2 ∧ NvRa σ y.2) {x : Unit × State Z}
     (h : x ∈ ((NonDetE.catch m (fun _ => return ()) : SMonad Z Unit) σ).1) :
-    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ NvEq σ x.2 := by
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ NvRa σ x.2 := by
   unfold NonDetE.catch at h
   obtain ⟨⟨r, s'⟩, hr, h2⟩ := bind_mem h
   have hx : x.2 = s' := by
@@ -122,10 +123,10 @@ theorem owned_hP {σ : State Z} (hp : PasRefined aag σ) :
 theorem extUnmapPage_step {σ : State Z} (hp : PasRefined aag σ) {k : ExtRootKind} (hk : k ≠ .stage1) (pgsz : VMPageSize)
     (asid : Asid) (va : VSpaceRef) (pptr : ObjRef) (hasid : aag.asidAbs asid = aag.subject) {x : Unit × State Z}
     (h : x ∈ ((extUnmapPage k pgsz asid va pptr : SMonad Z Unit) σ).1) :
-    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ NvEq σ x.2 := by
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ NvRa σ x.2 := by
   refine catch_ipn (fun y hy => ?_) h
-  have same : y.2 = σ → Integrity aag σ y.2 ∧ PasRefined aag y.2 ∧ NvEq σ y.2 := fun e => by
-    rw [e]; exact ⟨Integrity.refl _ _, hp, fun _ _ _ => Iff.rfl⟩
+  have same : y.2 = σ → Integrity aag σ y.2 ∧ PasRefined aag y.2 ∧ NvRa σ y.2 := fun e => by
+    rw [e]; exact ⟨Integrity.refl _ _, hp, NvRa.refl _⟩
   rcases unlessE_bind_mem hy with ⟨-, h1⟩ | ⟨-, h1⟩
   swap
   · exact same (Prod.mk.inj h1).2
@@ -167,10 +168,10 @@ theorem extUnmapPage_step {σ : State Z} (hp : PasRefined aag σ) {k : ExtRootKi
 theorem extUnmapTable_step {σ : State Z} (hp : PasRefined aag σ) {k : ExtRootKind} (hk : k ≠ .stage1) (asid : Asid)
     (va : VSpaceRef) (pt : ObjRef) (hasid : aag.asidAbs asid = aag.subject) {x : Unit × State Z}
     (h : x ∈ ((extUnmapTable k asid va pt : SMonad Z Unit) σ).1) :
-    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ NvEq σ x.2 := by
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ NvRa σ x.2 := by
   refine catch_ipn (fun y hy => ?_) h
-  have same : y.2 = σ → Integrity aag σ y.2 ∧ PasRefined aag y.2 ∧ NvEq σ y.2 := fun e => by
-    rw [e]; exact ⟨Integrity.refl _ _, hp, fun _ _ _ => Iff.rfl⟩
+  have same : y.2 = σ → Integrity aag σ y.2 ∧ PasRefined aag y.2 ∧ NvRa σ y.2 := fun e => by
+    rw [e]; exact ⟨Integrity.refl _ _, hp, NvRa.refl _⟩
   rcases bindE_mem hy with ⟨r, s1, h2, h3⟩ | ⟨e, s1, h2, h3⟩
   swap
   · obtain ⟨hs, -⟩ := findExtRoot_mem h2
@@ -189,7 +190,7 @@ theorem extUnmapTable_step {σ : State Z} (hp : PasRefined aag σ) {k : ExtRootK
   | none =>
     have := returnOkE_mem (show y ∈ ((NonDetE.returnOk () : NonDetE (State Z) LookupFailure Unit) σ).1 from h5)
     rw [this]
-    exact ⟨Integrity.refl _ _, hp, fun _ _ _ => Iff.rfl⟩
+    exact ⟨Integrity.refl _ _, hp, NvRa.refl _⟩
   | some sl0 =>
     obtain ⟨a, s4, h10, h11⟩ := liftE_mem (show y ∈ ((NonDetE.liftE (storeExtSlot sl0 .invalidPTE) :
       NonDetE (State Z) LookupFailure Unit) σ).1 from h5)

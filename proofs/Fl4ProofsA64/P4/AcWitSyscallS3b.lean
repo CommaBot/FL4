@@ -1,24 +1,16 @@
 /-
-P4 (DESIGN.md §9), S3b, AArch64: **`kernelEntrySend_integrityA` is not vacuous at the Send witness** (interim:
-`wit_syscall_integrityA_partial`).
+P4 (DESIGN.md §9), S3b, AArch64: **`kernelEntrySyscall_integrityA` is not vacuous** (`wit_syscall_integrityA`).
 
 At the P3 Send witness (`wit_top_send`: the `w1` boot state, the root thread running, a CNode Copy message through slot 2;
-oracle = VGIC maintenance, i.e. "no pending interrupt") the premises of `kernelEntrySend_integrityA` are instantiated:
-* the whole P3 side is `wit_top_send`'s `SendEntryHyps`;
-* the policy is `wsAag σ0 c0` (`AcWitPolS3b`): a two-label policy refining `σ0`, the subject owning the root thread and its
-  class, the bystander `true` unable to be controlled by the subject (`wsAag_nontrivial`); the flags hold;
-* `hNoVM` is **proved** here (`budgetOk_vm` and the witness state having no `runningVM` thread);
-* `hact`, `hfire`, `hsend`, `hMax`, `limit`, `minBudget`, `chunk`, `mq`, `domains`, `grant` hold.
-
-Still **hypotheses** (not yet theorems elsewhere; the interim witness is exactly as vacuity-complete as they are): the [W] hooks
-of `ArmEnv` (`ArchInvOk`, `FinRest`, `ArchFinOk`, S2f's `del` / `delSrc`); the hooks of `armRest_of_facts` (`RestHooksA`:
-`TcbHooks`, `hnw`, `hNtfn`, `hYield`, `hFl`, `hNV`; `FinFacts` at the post-budget state is a hypothesis too); `hFm` (the
-preemption path: `w1`'s oracle does not reach it, so that coverage is not exercised); `hV` (`FinFacts` at the outcome, line (b)).
-A closing `wit_syscall_integrityA` replaces this once S4, S2f and S3b-A2 deliver them. Named premises: `OpaqueWA` [P], `hI`
-(the witness world's oracle), the witness parameters. New module.
+oracle = VGIC maintenance) every premise is instantiated, the whole of `EntryDebtA` included:
+* the P3 side is `wit_top_send`'s `SendEntryHyps`; the policy is `wsAag σ0 c0` (`AcWitPolS3b`): two labels, the subject
+  unable to control the bystander;
+* `noVM`, `hooks`, `finish`: no thread of the run runs a guest (`budgetOk_vm`, `wit_postBudget`, `wit_bodyNoVm`);
+* `preempt`: the witness's invocation returns `ok` (`wit_postBudget`), so the preemption path is **not exercised**.
+Named premises: `OpaqueWA` [P], `hI` (the witness world's oracle), the witness parameters. Arm exercised: Send class only.
 -/
 import Fl4ProofsA64.P4.AcWitPolS3b
-import Fl4ProofsA64.P4.AcEntryRecvS3b
+import Fl4ProofsA64.P4.AcEntrySyscallS3b
 import Fl4ProofsA64.P3.A64Wit2TopA
 
 set_option maxHeartbeats 4000000
@@ -38,7 +30,7 @@ noncomputable section
 variable {mt sl : U64} {uw : U64 → U64}
 
 /-- No thread of the witness state runs a guest. -/
-theorem wit_noVm : NoVmA (witSA wNow mt sl uw) := fun p x h => (witI_objs (mt := mt) (sl := sl) (uw := uw)).1 p x h |>.2
+theorem wit_noVm : NoVmA (witSA wNow mt sl uw) := fun p x h => (witI_objs (mt := mt) (sl := sl) (uw := uw)).1 p x h
 
 /-- **`hNoVM` at the witness**: the post-budget state of the witness run has no `runningVM` thread. -/
 theorem wit_hNoVM {τ : State Unit}
@@ -56,39 +48,12 @@ abbrev WAt (r : U64) (a : WA)
     w1BfA (fun _ => []) (w1SchedScCoreA IB) Wit2.ar1_plat.ipa (w1MA IB 1) (witS r wNow mt sl uw) a
     (witSA wNow mt sl uw) P
 
-/-- **`kernelEntrySend_integrityA` at the Send witness, modulo the hooks that are not yet theorems** (module docstring). -/
-theorem wit_syscall_integrityA_partial (O : OpaqueWA)
+/-- **`kernelEntrySyscall_integrityA` at the Send witness** (module docstring). -/
+theorem wit_syscall_integrityA (O : OpaqueWA)
     (hI : ∀ n, Fl4SpecA64.irqOracle n = Fl4SpecA64.irqVGICMaintenance) (U : WitUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {r : U64} (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
     (ha : WClock a (witSA wNow mt sl uw).machineState) (number : I64) (call : Fl4SpecA64.Syscall)
-    (hnum : number = syscallNumberA call) (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall)
-    -- [W] / S2f hooks of `ArmEnv` (not yet theorems)
-    (hArch : ArchInvOk (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread))
-    (hFR : FinRest (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) FinK)
-    (hAF : ArchFinOk (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) FinK)
-    (hdel : ∀ slp : CslotPtr, (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).objAbs slp.1 =
-      (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).subject →
-      PIV (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) (capDeleteOne slp : SMonad Unit Unit))
-    (hdelSrc : ∀ slp src c, (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).objAbs slp.1 =
-      (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).subject → ∀ s : State Unit,
-      PasRefined (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) s →
-      capsOfState s src = some c → ∀ x ∈ ((capDeleteOne slp : SMonad Unit Unit) s).1, capsOfState x.2 src = some c)
-    -- `ArmRest`'s hooks (S3b-A2, S2f, line (b))
-    (hHooks : WAt (mt := mt) (sl := sl) (uw := uw) r a
-      (fun _ _ _ _ τ => RestHooksA (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) τ))
-    -- the preemption path (`w1` does not reach it) and `FinFacts` at the outcome (line (b))
-    (hFm : WAt (mt := mt) (sl := sl) (uw := uw) r a
-      (fun _ _ sb _ τ => ∀ (calling blocking donate : Bool) (τ1 : State Unit) (s1 : BS) (a1 : WA),
-        (.error (), τ1) ∈ ((fl4HandleInvocationR (Z := Unit) false calling blocking donate false
-          (Fl4SpecA64.toBl (bL.mem sb (regWA (bL.curW sb) layout.reg.CAP)).bv)).run τ).1 →
-        A64RelPS3 bst (fun _ _ => True) AR1 Wit2.ar1_plat.ipa fl4A64Platform.numNodes witZA.Cs s1 a1 τ1 (w1MA IB 1) →
-        ∀ (r' : BS × WA) (τm : State Unit), syscall.mcs_preemption_point bst AR1 s1 a1 = ok r' →
-          A64RelS3 bst (fun _ _ => True) AR1 Wit2.ar1_plat.ipa fl4A64Platform.numNodes witZA.Cs r'.1 r'.2 τm (w1MA IB 1) →
-            FinFacts τm ∧ NoVirtNext τm))
-    (hV : ∀ s' a' τp, kBodyA bst AR1 (witS r wNow mt sl uw) a (.syscall number false call) = ok (s', a') →
-      ((), τp) ∈ (kOpA (.syscall number false call) (witSA wNow mt sl uw)).1 →
-      A64RelS3 bst (fun _ _ => True) AR1 Wit2.ar1_plat.ipa fl4A64Platform.numNodes witZA.Cs s' a' τp (w1MA IB 1) →
-        FinFacts τp) :
+    (hnum : number = syscallNumberA call) (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall) :
     (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).PolicyWf ∧
     PasRefined (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) (witSA wNow mt sl uw) ∧
     ((wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).subject, Auth.control, true) ∉
@@ -110,11 +75,48 @@ theorem wit_syscall_integrityA_partial (O : OpaqueWA)
       exact (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst this))).2
     subst e
     exact wit_hNoVM (by rw [eb]; exact Set.mem_singleton _)
+  obtain ⟨τ0, eτ, nvτ, -, invOk⟩ := Wit.wit_postBudget O U hsl hr a ha (mt := mt) (r := r)
+  have post : ∀ {sb : BS} {ab : WA} {τ : State Unit}, PostBudgetA bst AR1 (witS r wNow mt sl uw) a (witSA wNow mt sl uw)
+      sb ab τ → sb = witS r wNow mt sl uw ∧ τ = τ0 := by
+    intro sb ab τ ⟨τPC, pc, ebr, eb⟩
+    have e : τPC = witSA wNow mt sl uw := by
+      have := pc.symm.trans wit_pc
+      exact (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst this))).2
+    subst e
+    obtain ⟨a1, hb, -⟩ := Wit.wit_budget_id O hsl hr a ha (uw := uw) (mt := mt) (r := r)
+    refine ⟨?_, ?_⟩
+    · rw [show faultIpWrA bst (witS r wNow mt sl uw) = witS r wNow mt sl uw from Wit.wit_faultIP_id] at ebr
+      exact congrArg (fun p => p.2.1) (ok_inj_ff (ebr.symm.trans hb))
+    · rw [eτ] at eb
+      exact (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst eb))).2.symm
+  have hHooks : WAt (mt := mt) (sl := sl) (uw := uw) r a
+      (fun _ _ _ _ τ => RestHooksA (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) τ) :=
+    fun _ _ sb ab τ P _ => ⟨by rw [(post P).2]; exact nvτ⟩
+  have hFm : WAt (mt := mt) (sl := sl) (uw := uw) r a
+      (fun _ _ sb _ τ => ∀ (calling blocking donate : Bool) (τ1 : State Unit) (s1 : BS) (a1 : WA),
+        (.error (), τ1) ∈ ((fl4HandleInvocationR (Z := Unit) false calling blocking donate false
+          (Fl4SpecA64.toBl (bL.mem sb (regWA (bL.curW sb) layout.reg.CAP)).bv)).run τ).1 →
+        A64RelPS3 bst (fun _ _ => True) AR1 Wit2.ar1_plat.ipa fl4A64Platform.numNodes witZA.Cs s1 a1 τ1 (w1MA IB 1) →
+        ∀ (r' : BS × WA) (τm : State Unit), syscall.mcs_preemption_point bst AR1 s1 a1 = ok r' →
+          A64RelS3 bst (fun _ _ => True) AR1 Wit2.ar1_plat.ipa fl4A64Platform.numNodes witZA.Cs r'.1 r'.2 τm (w1MA IB 1) →
+            FinFacts τm ∧ NoVirtNext τm) := by
+    intro Q Rl sb ab τ P J calling blocking donate τ1 s1 a1 h
+    rw [(post P).1, (post P).2] at h
+    cases (invOk false calling blocking donate _ h).1
+  have hV : ∀ s' a' τp, kBodyA bst AR1 (witS r wNow mt sl uw) a (.syscall number false call) = ok (s', a') →
+      ((), τp) ∈ (kOpA (.syscall number false call) (witSA wNow mt sl uw)).1 →
+      A64RelS3 bst (fun _ _ => True) AR1 Wit2.ar1_plat.ipa fl4A64Platform.numNodes witZA.Cs s' a' τp (w1MA IB 1) →
+        FinFacts τp := fun _ _ _ _ m _ => Wit.wit_bodyNoVm O U hsl hr a ha number false call hc m
   refine ⟨wsAag_wf _ _, wsAag_refined _ _, wsAag_nontrivial _ _, ?_⟩
-  exact kernelEntrySend_integrityA Hy.hA Hy.hM Hy.hPl Hy.hIP Hy.Env Hy.hlimit Hy.hag Hy.hconv Hy.v2 Hy.arch Hy.P
-    number call hnum hc Hy.run Hy.I Hy.hCharge Hy.hScope Hy.hGap (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread)
-    ⟨trivial, trivial, Set.mem_univ _, O.hlimit, O.hag, O.chunk, hArch, hFR, hAF, hdel, hdelSrc⟩ trivial trivial O.maxIRQ
-    (wsAag_refined _ _) (wsAag_own _ _) hNoVM hHooks trivial hFm hV
+  have notRecv : ¬ IsRecvCall call := by rcases hc with rfl | rfl | rfl <;> simp [IsRecvCall]
+  have notComb : ¬ IsCombCall call := by rcases hc with rfl | rfl | rfl <;> simp [IsCombCall]
+  have notYield : call ≠ .sysYield := by rcases hc with rfl | rfl | rfl <;> decide
+  exact kernelEntrySyscall_integrityA Hy.hA Hy.hM Hy.hPl Hy.hIP Hy.Env Hy.hlimit Hy.hag Hy.hconv Hy.v2
+    (fun a' => Wit2.ar1_limit O a') Hy.arch Hy.P number false call hnum (fun _ => rfl) Hy.run Hy.I Hy.hCharge
+    ⟨fun _ => Hy.hScope, fun h => absurd h notRecv, fun h => absurd h notComb⟩ Hy.hGap
+    (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) trivial trivial (Set.mem_univ _) trivial trivial
+    trivial O.chunk O.ipaBits O.maxIRQ (wsAag_refined _ _) (wsAag_own _ _)
+    ⟨fun _ => hNoVM, fun _ => hHooks, fun _ => hFm, hV⟩
 
 end
 

@@ -28,13 +28,13 @@ noncomputable section
 variable {L : Type} {aag : PASA L} {K : State Unit → Prop}
 
 /-- A step that is a VSpace-only write. -/
-def VsOut (aag : PASA L) (σ σ' : State Unit) : Prop := Integrity aag σ σ' ∧ PasRefined aag σ' ∧ NvEq σ σ'
+def VsOut (aag : PASA L) (σ σ' : State Unit) : Prop := Integrity aag σ σ' ∧ PasRefined aag σ' ∧ NvRa σ σ'
 
 theorem VsOut.refl {σ : State Unit} (hp : PasRefined aag σ) : VsOut aag σ σ :=
-  ⟨Integrity.refl _ _, hp, fun _ _ _ => Iff.rfl⟩
+  ⟨Integrity.refl _ _, hp, NvRa.refl _⟩
 
 theorem VsOut.of_step {σ σ' : State Unit} (h : Integrity aag σ σ' ∧ PasRefined aag σ' ∧ VsStep σ σ') : VsOut aag σ σ' :=
-  ⟨h.1, h.2.1, h.2.2.nv⟩
+  ⟨h.1, h.2.1, h.2.2.nv, h.2.2.ra⟩
 
 /-- `m` then `(.nullCap, .nullCap)`. -/
 theorem bindNull_vs {σ : State Unit} {m : SMonad Unit Unit} {x : (Cap × Cap) × State Unit}
@@ -47,7 +47,7 @@ theorem bindNull_vs {σ : State Unit} {m : SMonad Unit Unit} {x : (Cap × Cap) �
   exact ⟨rfl, hm y hy⟩
 
 /-- An arm whose every outcome is `(.nullCap, .nullCap)` with a `VsOut` step. -/
-theorem FinArm.of_vs {cap : Cap} (hK : ∀ σ σ' : State Unit, NvEq σ σ' → K σ → K σ')
+theorem FinArm.of_vs {cap : Cap} (hK : ∀ σ σ' : State Unit, NvRa σ σ' → K σ → K σ')
     (h : ∀ (σ : State Unit) (slot : CslotPtr), PasRefined aag σ → K σ → capsOfState σ slot = some cap →
       aag.objAbs slot.1 = aag.subject → ∀ x ∈ (fl4FinaliseCap cap (decide (isFinalCap' cap σ)) σ).1,
         x.1 = (.nullCap, .nullCap) ∧ VsOut aag σ x.2) : FinArm aag K fl4FinaliseCap cap := by
@@ -82,7 +82,7 @@ theorem pure_null {σ : State Unit} {x : (Cap × Cap) × State Unit}
 /-! ### The arms -/
 
 /-- Frame caps. -/
-theorem finArm_frame (hK : ∀ σ σ' : State Unit, NvEq σ σ' → K σ → K σ') (hRA : ∀ σ, K σ → RootAlignedA σ)
+theorem finArm_frame (hK : ∀ σ σ' : State Unit, NvRa σ σ' → K σ → K σ') (hRA : ∀ σ, K σ → RootAlignedA σ)
     (p : ObjRef) (r : CapRights) (sz : VMPageSize) (d : Bool) (m : Option (Asid × VSpaceRef)) :
     FinArm aag K fl4FinaliseCap (.archObjectCap (.frameCap p r sz d m)) := by
   refine FinArm.of_vs hK fun σ slot hp hk hc ho x hx => ?_
@@ -118,7 +118,7 @@ theorem finArm_frame (hK : ∀ σ σ' : State Unit, NvEq σ σ' → K σ → K �
       | stage2 => exact pure_null h1 hp
 
 /-- Stage-2 frame caps. -/
-theorem finArm_s2frame (hK : ∀ σ σ' : State Unit, NvEq σ σ' → K σ → K σ')
+theorem finArm_s2frame (hK : ∀ σ σ' : State Unit, NvRa σ σ' → K σ → K σ')
     (p : ObjRef) (r : CapRights) (sz : VMPageSize) (d : Bool) (m : Option (Asid × VSpaceRef)) :
     FinArm aag K fl4FinaliseCap (.archObjectCap (.ext (.stage2FrameCap p r sz d m))) := by
   refine FinArm.of_vs hK fun σ slot hp hk hc ho x hx => ?_
@@ -138,7 +138,7 @@ theorem finArm_s2frame (hK : ∀ σ σ' : State Unit, NvEq σ σ' → K σ → K
     exact bindNull_vs (fun y hy => extUnmapPage_step hp (k := .stage2) (by simp) sz asid va p hasid hy) hx
 
 /-- Page table caps. -/
-theorem finArm_pt (hK : ∀ σ σ' : State Unit, NvEq σ σ' → K σ → K σ') (hRA : ∀ σ, K σ → RootAlignedA σ)
+theorem finArm_pt (hK : ∀ σ σ' : State Unit, NvRa σ σ' → K σ → K σ') (hRA : ∀ σ, K σ → RootAlignedA σ)
     (p : ObjRef) (t : PtType) (m : Option (Asid × VSpaceRef)) :
     FinArm aag K fl4FinaliseCap (.archObjectCap (.pageTableCap p t m)) := by
   refine FinArm.of_vs hK fun σ slot hp hk hc ho x hx => ?_
@@ -198,7 +198,7 @@ theorem finArm_pt (hK : ∀ σ σ' : State Unit, NvEq σ σ' → K σ → K σ')
           exact bindNull_vs (fun y hy => extUnmapTable_step hp (hne k rfl) asid va p hasid hy) h1
 
 /-- ASID pool caps. -/
-theorem finArm_pool (hK : ∀ σ σ' : State Unit, NvEq σ σ' → K σ → K σ') (p : ObjRef) (b : Asid) :
+theorem finArm_pool (hK : ∀ σ σ' : State Unit, NvRa σ σ' → K σ → K σ') (p : ObjRef) (b : Asid) :
     FinArm aag K fl4FinaliseCap (.archObjectCap (.asidPoolCap p b)) := by
   refine FinArm.of_vs hK fun σ slot hp hk hc ho x hx => ?_
   generalize decide (isFinalCap' (.archObjectCap (.asidPoolCap p b)) σ) = fin at hx
@@ -216,7 +216,7 @@ theorem finArm_pool (hK : ∀ σ σ' : State Unit, NvEq σ σ' → K σ → K σ
       (fun a h0 h1 => asid_of_cap hp ho hc (show a ∈ acapAsid (.asidPoolCap p b) from ⟨h1, h0⟩)) hy) hx
 
 /-- The arms that write nothing: ASID control, SGI signal, SMC caps. -/
-theorem finArm_nothing (hK : ∀ σ σ' : State Unit, NvEq σ σ' → K σ → K σ') {a : ArchCap}
+theorem finArm_nothing (hK : ∀ σ σ' : State Unit, NvRa σ σ' → K σ → K σ') {a : ArchCap}
     (h : ∀ fin, fl4FinaliseCap (.archObjectCap a) fin = (pure (Cap.nullCap, Cap.nullCap) : SMonad Unit (Cap × Cap))) :
     FinArm aag K fl4FinaliseCap (.archObjectCap a) := by
   refine FinArm.of_vs hK fun σ slot hp hk hc ho x hx => ?_
@@ -224,7 +224,7 @@ theorem finArm_nothing (hK : ∀ σ σ' : State Unit, NvEq σ σ' → K σ → K
   exact pure_null hx hp
 
 /-- FL4 root caps (Stage-2 VSpace, HighVSpace): `deleteAsid` of the ASID of the final cap. -/
-theorem finArm_ext_root (hK : ∀ σ σ' : State Unit, NvEq σ σ' → K σ → K σ') (c : ExtArchCap) (q : ObjRef)
+theorem finArm_ext_root (hK : ∀ σ σ' : State Unit, NvRa σ σ' → K σ → K σ') (c : ExtArchCap) (q : ObjRef)
     (m : Option Asid)
     (h0 : ∀ fin, fl4FinaliseCap (.archObjectCap (.ext c)) fin = (match m, fin with
       | some asid, true => deleteAsid asid q >>= fun _ => pure (Cap.nullCap, Cap.nullCap)
@@ -243,7 +243,7 @@ theorem finArm_ext_root (hK : ∀ σ σ' : State Unit, NvEq σ σ' → K σ → 
       exact bindNull_vs (fun y hy => VsOut.of_step (deleteAsid_step hp asid q (asid_of_cap hp ho hc (hm asid rfl)) hy)) hx
 
 /-- **`[W] ArchFinOk` discharged**: every arch cap but the VCPU cap finalises with `Integrity`, `PasRefined` and `K`. -/
-theorem archFinOk_holds (hK : ∀ σ σ' : State Unit, NvEq σ σ' → K σ → K σ') (hRA : ∀ σ, K σ → RootAlignedA σ) :
+theorem archFinOk_holds (hK : ∀ σ σ' : State Unit, NvRa σ σ' → K σ → K σ') (hRA : ∀ σ, K σ → RootAlignedA σ) :
     ArchFinOk aag K where
   arch a hv := by
     cases a with
@@ -262,9 +262,13 @@ theorem archFinOk_holds (hK : ∀ σ σ' : State Unit, NvEq σ σ' → K σ → 
         exact finArm_ext_root hK _ q m (fun fin => by cases m <;> cases fin <;> rfl) (by rintro asid rfl; rfl)
       | stage2FrameCap p r sz d m => exact finArm_s2frame hK p r sz d m
 
-/-- `archFinOk_holds` for S2f's loop invariant `FinK''`: the S4 root alignment is the only parameter. -/
-theorem archFinOk_holds_K'' (hRA : ∀ σ, FinK'' σ → RootAlignedA σ) : ArchFinOk aag FinK'' :=
-  archFinOk_holds (fun _ _ nv hk => hk.of_nv nv) hRA
+/-- **`ArchFinOk` at `FinK`**: the root alignment is `FinK.rootAligned`. -/
+theorem archFinOk_holds_K : ArchFinOk aag FinK :=
+  archFinOk_holds (fun _ _ nv hk => hk.of_nv nv) (fun _ h => h.rootAligned)
+
+/-- `ArchFinOk` for S2f's loop invariant `FinK''`. -/
+theorem archFinOk_holds_K'' : ArchFinOk aag FinK'' :=
+  archFinOk_holds (fun _ _ nv hk => hk.of_nv nv) (fun _ h => h.k.rootAligned)
 
 end
 

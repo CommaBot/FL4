@@ -26,7 +26,6 @@ theorem wakeRegs_ivh (hm : aag.mayEditReadyQueues) (d n : ObjRef) (badge : Badge
       (fun _ σ => (SigInv aag S σ ∧ NotQueued S d σ) ∧ ∃ regs, σ.kheap d = some
         (.tcb { t0 with tcbArch := setRegs t0.tcbArch regs, tcbState := .running })) := by
   have hrecv := recv_edge hI.pas h0 hb
-  have hy := (hI.inv0 d t0 h0).1
   unfold setThreadState
   refine IVH.bind (Q' := fun _ σ => (SigInv aag S σ ∧ NotQueued S d σ) ∧
       σ.kheap d = some (.tcb { t0 with tcbState := .running })) ?_ fun _ => ?_
@@ -47,7 +46,7 @@ theorem wakeRegs_ivh (hm : aag.mayEditReadyQueues) (d n : ObjRef) (badge : Badge
         cases hk
         refine ⟨?_, by simp⟩
         exact SigInv.of_tcbUpdate hI hnq h0 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-          (fun x hx => by simp [tcbStToAuth] at hx) hy (by simp)
+          (fun x hx => by simp [tcbStToAuth] at hx) (by simp)
           (by simp [receiveBlocked])
     · refine IVH.ofFC hm (inferInstance : IsFC _).fc (fun σ hs => hs.1) ?_
       rintro σ x ⟨hh, ⟨hK, hk⟩⟩ hx
@@ -64,7 +63,7 @@ theorem wakeRegs_ivh (hm : aag.mayEditReadyQueues) (d n : ObjRef) (badge : Badge
       exact wake_chain hauth hrecv hb (Function.update t0.tcbArch.tcbContext.userRegs badge_register badge)
         t0.tcbSchedContext t0.tcbFault (Or.inl rfl) (Or.inl rfl)
     · refine ⟨?_, ⟨Function.update t0.tcbArch.tcbContext.userRegs badge_register badge, ?_⟩⟩
-      · exact SigInv.of_tcbUpdate hK.1 hK.2 hk1 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun x hx => hx) hy (by simp) (fun _ => rfl)
+      · exact SigInv.of_tcbUpdate hK.1 hK.2 hk1 rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun x hx => hx) (by simp) (fun _ => rfl)
       · show Function.update _ _ _ d = _
         rw [Function.update_self]
         rfl

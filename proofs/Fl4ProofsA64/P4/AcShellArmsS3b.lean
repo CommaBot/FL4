@@ -7,7 +7,9 @@ IRQHandler, TCB, SchedContext, Untyped, VCPU InjectIRQ.
 Premises carried: `ArchInvOk` **[W]**, `FinRest` (S2f's hook), `ArchFinOk` **[W]**, the policy flags, [P] constants.
 New module.
 -/
+import Fl4ProofsA64.P4.AcFinKppCarry
 import Fl4ProofsA64.P4.AcShellS3b
+import Fl4ProofsA64.P4.AcArchWireS3b
 import Fl4ProofsA64.P4.AcPerformArmsS3b
 import Fl4ProofsA64.P4.AcCancelBadgedS3b
 import Fl4ProofsA64.P4.AcIrqFl4S3b
@@ -43,6 +45,11 @@ structure ArmFacts (aag : PASA L) (σ : State Unit) : Prop where
   own : aag.objAbs σ.curThread = aag.subject
   tcb : ∃ t, σ.kheap σ.curThread = some (.tcb t) ∧ IdleSt t.tcbState
   buf : BufFactsA σ σ.curThread
+  entry : ArchEntryA σ
+
+theorem ArmFacts.kk {L : Type} {aag : PASA L} {σ : State Unit} (F : ArmFacts aag σ) : FinK'' σ := by
+  obtain ⟨S, st, inst, A, ar, nA, AR, Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, n, s, a, m, X⟩ := F.entry
+  exact FinK''.ofEntry X
 
 section
 variable {blocking calling donate first : Bool} {label : Data} {args : List Data} {capIndex : CapRef}
@@ -157,7 +164,7 @@ theorem decPost_arch (W : ArchInvOk aag) {a : ArchCap} (hc : cap = .archObjectCa
   dsimp only at ho
   obtain ⟨inv, eo, hi⟩ := liftME_ok ho
   subst eo
-  exact perform_arch W F.pas hpp C hcd F.own LU.cap LU.extra hi hy
+  exact perform_arch W F.entry F.pas hpp C hcd F.own LU.cap LU.extra hi hy
 
 theorem decPost_irqControl (hc : cap = .irqControlCap) : DecPost aag σ blocking calling donate r s' := by
   refine decPost_ro F hl h fun oper ho σp C hcd hpp y hy => ?_
@@ -217,7 +224,7 @@ theorem decPost_domain (hmq : aag.mayEditReadyQueues) (hmd : aag.mayChangeDomain
   exact invokeDomain_of_mayChange hmq hpp.wf hmd _ (fun t d' ei => ⟨set t d' ei, vcpuFlushIfCurrent_piv (set t d' ei)⟩)
     σp hpp _ h1
 
-theorem decPost_cnode (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK)
+theorem decPost_cnode (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK'') (ha : ArchFinOk aag FinK'')
     {o : ObjRef} {bits : Nat} {g : List Bool} (hc : cap = .cnodeCap o bits g) :
     DecPost aag σ blocking calling donate r s' := by
   refine decPost_ro F hl h fun oper ho σp C hcd hpp y hy => ?_
@@ -242,14 +249,12 @@ theorem decPost_cnode (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (ha 
   | insertCall c s d => exact perform_cnode hpp C A hy
   | moveCall c s d => exact perform_cnode hpp C A hy
   | rotateCall c1 c2 s1 s2 s3 => exact perform_cnode hpp C A hy
-  | deleteCall s => exact perform_cnode_delete hr ha hpp F.ipc.k C D hy
-  | revokeCall s => exact perform_cnode_revoke hr ha hpp F.ipc.k C D hy
+  | deleteCall s => exact perform_cnode_delete hr ha hpp F.kk C D hy
+  | revokeCall s => exact perform_cnode_revoke hr ha hpp F.kk C D hy
   | cancelBadgedSendsCall c => exact perform_cnode_cancelBadged hm hpp F.ipc.k C D hy
 
 theorem decPost_irqHandler {irq : Irq} (hc : cap = .irqHandlerCap irq)
-    (hDel : ∀ sl : CslotPtr, aag.objAbs sl.1 = aag.subject → PIV aag (capDeleteOne sl : SMonad Unit Unit))
-    (hDelSrc : ∀ sl src c, aag.objAbs sl.1 = aag.subject → ∀ s : State Unit, PasRefined aag s →
-      capsOfState s src = some c → ∀ x ∈ ((capDeleteOne sl : SMonad Unit Unit) s).1, capsOfState x.2 src = some c) :
+    (hm : aag.mayEditReadyQueues) :
     DecPost aag σ blocking calling donate r s' := by
   refine decPost_ro F hl h fun oper ho σp C hcd hpp y hy => ?_
   subst hc
@@ -258,7 +263,7 @@ theorem decPost_irqHandler {irq : Irq} (hc : cap = .irqHandlerCap irq)
   obtain ⟨inv, eo, hi⟩ := liftME_ok ho
   subst eo
   exact perform_irqHandler F.pas hpp C (HeldOwned.of_slot LU.cap.own LU.cap.cap)
-    (fun c hcm => ⟨(LU.extra c hcm).own, (LU.extra c hcm).cap⟩) hDel hDelSrc hi hy
+    (fun c hcm => ⟨(LU.extra c hcm).own, (LU.extra c hcm).cap⟩) hm (F.kk.carry C) hi hy
 
 theorem decPost_untyped {dev : Bool} {p : ObjRef} {n f : Nat} (hc : cap = .untypedCap dev p n f)
     (hv : UtValid p n f) (hdom : aag.subject ∈ aag.domainAbs σ.curDomain) (hP : ResetChunkBitsP)

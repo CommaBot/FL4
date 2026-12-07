@@ -273,12 +273,17 @@ theorem wit_invoke_okVm {Z : XSetsA} {r mt sl : U64} {uw : U64 → U64} (U : Wit
   exact ⟨e, k⟩
 
 set_option maxHeartbeats 4000000 in
-/-- **No thread runs a guest after any outcome of the witness's `Send` / `NBSend` / `Call`.** -/
-theorem wit_bodyNoVm (O : OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (U : WitUw uw)
+/-- The post-budget record of the witness's send: no guest runs there, the cptr register reads as booted, and the
+invocation returns `ok` (it is not preempted). -/
+theorem wit_postBudget (O : OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (U : WitUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
-    (ha : WClock a (witSA wNow mt sl uw).machineState) (number : I64) (rep : Bool) (call : Syscall)
-    (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall) {τf : Fl4SpecA64.State Unit}
-    (h : ((), τf) ∈ (kOpA (.syscall number rep call) (witSA wNow mt sl uw)).1) : NoVmA τf := by
+    (ha : WClock a (witSA wNow mt sl uw).machineState) :
+    ∃ τ, fl4BudgetOk (Z := Unit) (witSA wNow mt sl uw) = ({(true, τ)}, False) ∧ NoVmA τ ∧
+      getCapReg (Z := Unit) cap_register τ = ({(toBl
+        (bL.mem (witS r wNow mt sl uw) (regWA (bL.curW (witS r wNow mt sl uw)) layout.reg.CAP)).bv, τ)}, False) ∧
+      ∀ rep calling blocking donate y, y ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
+          (toBl (bL.mem (witS r wNow mt sl uw) (regWA (bL.curW (witS r wNow mt sl uw)) layout.reg.CAP)).bv)).run τ).1 →
+        y.1 = .ok () ∧ VmKA τ y.2 := by
   -- the post-budget record
   have I := wit_entryIn O (r := r) (mt := mt) (uw := uw) hsl hr a ha
   obtain ⟨a1, hb, -⟩ := wit_budget_id O hsl hr a ha (uw := uw) (mt := mt) (r := r)
@@ -313,12 +318,22 @@ theorem wit_bodyNoVm (O : OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (U : WitU
     unfold getCapReg NonDet.liftM
     rw [nd_gets_bindSc, ct, nd_bind_singleA' (asUser_getRegister_eqA hk _), reg]
     rfl
+  exact ⟨τ, e1', nvτ, capRead, fun rep calling blocking donate y hy => wit_invoke_okVm U Jr rep calling blocking donate hk y hy⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **No thread runs a guest after any outcome of the witness's `Send` / `NBSend` / `Call`.** -/
+theorem wit_bodyNoVm (O : OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (U : WitUw uw)
+    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
+    (ha : WClock a (witSA wNow mt sl uw).machineState) (number : I64) (rep : Bool) (call : Syscall)
+    (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall) {τf : Fl4SpecA64.State Unit}
+    (h : ((), τf) ∈ (kOpA (.syscall number rep call) (witSA wNow mt sl uw)).1) : NoVmA τf := by
+  obtain ⟨τ, e1', nvτ, capRead, invOk⟩ := wit_postBudget O U hsl hr a ha (mt := mt) (r := r)
   have inv : ∀ calling blocking donate y,
       y ∈ ((NonDetE.liftE (getCapReg (Z := Unit) cap_register) >>= fun cptr =>
         fl4HandleInvocationR (Z := Unit) rep calling blocking donate false cptr).run τ).1 →
       y.1 = .ok () ∧ VmKA τ y.2 := fun calling blocking donate y hy => by
     rw [run_bind_okA (run_liftEA capRead)] at hy
-    exact wit_invoke_okVm U Jr rep calling blocking donate hk y hy
+    exact invOk rep calling blocking donate y hy
   have body : ∀ y, y ∈ ((fl4HandleEvent (Z := Unit) rep (.syscallEvent call)).run (witSA wNow mt sl uw)).1 →
       y.1 = .ok () ∧ VmKA τ y.2 := fun y hy => by
     unfold fl4HandleEvent at hy

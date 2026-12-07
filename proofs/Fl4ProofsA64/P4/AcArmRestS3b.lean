@@ -2,7 +2,7 @@
 P4 (DESIGN.md §9), S3b-A, AArch64: **`ArmRest`, per arm**: `DecPost` for the notification cap, (TCB, SchedContext caps and the VCPU
 InjectIRQ label in the following sections), joining the decoder's inversion to the performed arm (`AcShellArmsS3b`'s pattern).
 
-Premises (named): the S1 scoped facts at the invocation's start `Inv0 σ` and `NotRecvBound` (carried by the entry top as
+Premises (named): the S1 scoped facts at the invocation's start `Inv0 σ` and `BoundShape` (carried by the entry top as
 `FinFacts`; to be retired by S1's author). New module; no S3b-top file is edited.
 -/
 import Fl4ProofsA64.P4.AcDispatchS3b
@@ -46,6 +46,21 @@ theorem ntfnQB_insert {S : Set ObjRef} (hk : FinK σ) {n : ObjRef} {sl : CslotPt
     exact hbl q hq t ht
   · exact hQ p x q hp hx hq t ht
 
+/-- ... and its `BoundShape` (the link back is the held notification's third component). -/
+theorem ntfnBS_insert {S : Set ObjRef} (hk : FinK σ) {n : ObjRef} {sl : CslotPtr} {b : Badge} {R : CapRights}
+    (hh : HolderOkA σ sl.1) (hc : capsOfState σ sl = some (.notificationCap n b R)) (hB : BoundShape S σ) :
+    BoundShape (insert n S) σ := by
+  intro p hp x t tc hx hb ht
+  rcases hp with rfl | hp
+  · obtain ⟨y, hy, -, hlk⟩ := hk.ofNtfn (⟨b, R, sl, hh, hc⟩ : NamedNtfn σ p)
+    rw [hx] at hy
+    cases hy
+    obtain ⟨xt, hkt, hxb⟩ := hlk t hb
+    rw [ht] at hkt
+    cases hkt
+    exact hxb
+  · exact hB p hp x t tc hx hb ht
+
 section notif
 variable {blocking calling donate first : Bool} {label : Data} {args : List Data} {capIndex : CapRef}
   {slot : CslotPtr} {cap : Cap} {ex : List (Cap × CslotPtr)} {buffer : Option ObjRef}
@@ -56,8 +71,8 @@ variable (F : ArmFacts aag σ) (LU : LookedUp aag σ slot cap ex)
     SEMonad Unit Fl4Invocation) σ).1)
 include F LU hl h
 
-/-- **A signal through a held notification cap**: `hQ` is the entry's `sigSet_queueBlocked`, `hI0`/`hrb` S1's scoped facts. -/
-theorem decPost_notification (hm : aag.mayEditReadyQueues) (hI0 : Inv0 σ) (hrb : ∀ n, NotRecvBound n σ)
+/-- **A signal through a held notification cap**: `hQ` is the entry's `sigSet_queueBlocked`, `hI0`/`hbs` S1's scoped facts. -/
+theorem decPost_notification (hm : aag.mayEditReadyQueues) (hI0 : Inv0 σ) (hbs : BoundShape (sigSet σ) σ)
     (hQ : NtfnQueueBlockedA (sigSet σ) σ) {p : ObjRef} {b : Badge} {R : CapRights}
     (hc : cap = .notificationCap p b R) : DecPost aag σ blocking calling donate r s' := by
   refine decPost_ro F hl h fun oper ho σp C hcd hpp y hy => ?_
@@ -70,7 +85,7 @@ theorem decPost_notification (hm : aag.mayEditReadyQueues) (hI0 : Inv0 σ) (hrb 
     have eo := Except.ok.inj (Prod.mk.inj e).1
     subst eo
     have hsig : SigInv aag (insert p (sigSet σ)) σ :=
-      ⟨F.pas, ntfnQB_insert F.ipc.k LU.cap.holder LU.cap.cap hQ, hI0, hrb,
+      ⟨F.pas, ntfnQB_insert F.ipc.k LU.cap.holder LU.cap.cap hQ, hI0, ntfnBS_insert F.ipc.k LU.cap.holder LU.cap.cap hbs,
         fun t tc n hk hb => Set.mem_insert_of_mem _ (sigSet_bound σ t tc n hk hb)⟩
     exact perform_notification hm (LU.cap.carry C) hs (Set.mem_insert _ _) (hsig.carry hpp C) hy
   · exact absurd ho throw_no
@@ -98,42 +113,6 @@ variable (F : ArmFacts aag σ) (LU : LookedUp aag σ slot cap ex)
     SEMonad Unit Fl4Invocation) σ).1)
 include F LU hl h
 
-/-- **A SchedContext invocation** through a held SchedContext cap. Named hooks: `hNtfn` **[J, design]** (the notification
-bound to the context is one the subject may reset: no S0 clause gives it), `hYield` **[J-pending, S3b]** (`YieldPre`: the
-completion of a pending yield, vacuous under S1's `Inv0`). -/
-theorem decPost_schedContext (hm : aag.mayEditReadyQueues) {sc : ObjRef} {k : Nat} (hc : cap = .schedContextCap sc k)
-    (hNtfn : ∀ s k' n, σ.kheap sc = some (.schedContext s k') → s.scNtfn = some n →
-      (aag.subject, Auth.reset, aag.objAbs n) ∈ aag.policy)
-    (hYield : ∀ (σp : State Unit) sc', YieldPre aag sc' σp) :
-    DecPost aag σ blocking calling donate r s' := by
-  refine decPost_ro F hl h fun oper ho σp C hcd hpp y hy => ?_
-  subst hc
-  unfold fl4DecodeInvocation at ho
-  dsimp only at ho
-  split at ho
-  · exact absurd ho throw_no
-  obtain ⟨inv, eo, hi⟩ := liftME_ok ho
-  subst eo
-  have hs : aag.objAbs sc = aag.subject :=
-    (HeldOwned.of_slot LU.cap.own LU.cap.cap).schedContextCap F.pas
-  have hx : ∀ c ∈ ex.map Prod.fst, HeldOwned aag σ c := fun c hcm => by
-    obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hcm
-    exact HeldOwned.of_slot (LU.extra x hx).own (LU.extra x hx).cap
-  have hsb : ∀ n b R, Cap.notificationCap n b R ∈ ex.map Prod.fst →
-      (aag.objAbs n, Auth.schedBind, aag.objAbs sc) ∈ aag.policy := fun n b R hm' => by
-    obtain ⟨x, hx', ex'⟩ := List.mem_map.1 hm'
-    have H := LU.extra x hx'
-    rw [ex'] at H
-    have edge : (aag.subject, Auth.ntfnBind, aag.objAbs n) ∈ aag.policy := by
-      rw [← H.own]
-      exact F.pas.objs _ _ _ (.caps x.2 _ n .ntfnBind H.cap (by simp [objRefsAc, objRefs])
-        (by simp [capAuthConferred, capRightsToAuth]))
-    rw [hs]
-    exact PolicyWf.ntfnBind_sched F.pas.wf _ _ edge
-  have hAux : ScAux aag sc σ := ScAux.of_inv F.ipc.qr hNtfn
-  exact perform_schedContext hm F.pas hpp C F.own hs hx hAux hsb (fun sc' _ => hYield σp sc')
-    (fun sc' _ σ' y hy' => (inferInstance : IsCT (schedContextResume sc' : SMonad Unit Unit)).ct σ' y hy') hi hy
-
 end
 
 /-! ## TCB caps -/
@@ -159,18 +138,34 @@ theorem gen_zero : genInvocationType 0 = .invalidInvocation := by
 
 /-- The scheduling arm (`perform_tcb_sched` without `hScOwn`, `AcArmRestSched.perform_tcb_schedL`): the link-based form. -/
 def SchedHook (aag : PASA L) : Prop :=
-  ∀ (σ0 σp0 : State Unit) (t00 t : ObjRef), aag.mayEditReadyQueues → FinRest aag FinK → ArchFinOk aag FinK →
-    PasRefined aag σp0 → FinK σ0 → AcInvQA σ0 → Carry t00 σ0 σp0 → aag.objAbs t = aag.subject →
+  ∀ (σ0 σp0 : State Unit) (t00 t : ObjRef), aag.mayEditReadyQueues → FinRest aag FinK'' → ArchFinOk aag FinK'' →
+    PasRefined aag σp0 → FinK'' σ0 → AcInvQA σ0 → Carry t00 σ0 σp0 → aag.objAbs t = aag.subject →
     ∀ inv, SchedOk aag t inv → ∀ (block call donate : Bool) (y : Except Unit (List Data) × State Unit),
       y ∈ ((fl4PerformInvocation block call donate (.invokeTCB inv) : PMonad Unit (List Data)) σp0).1 →
       Integrity aag σp0 y.2 ∧ PasRefined aag y.2
+
+/-- `fl4CancelRun` of a subject's thread keeps `Links`. -/
+theorem fl4CancelRun_links {aag : PASA L} {t : ObjRef} (ht : aag.objAbs t = aag.subject) :
+    IV aag (fun s => PasRefined aag s ∧ Links s) (fl4CancelRun t : SMonad Unit Unit)
+      (fun _ s => PasRefined aag s ∧ Links s) := fun s h x hx => by
+  have kb : KB (fl4CancelRun t : SMonad Unit Unit) := by
+    unfold fl4CancelRun getRunVcpu
+    refine KB.bind (KB.same fun _ _ w => by obtain ⟨_, -, e⟩ := threadGet_memF w; rw [e]) fun o => ?_
+    cases o with
+    | none => exact KB.pure _
+    | some v =>
+      unfold fl4VcpuExtUpdate
+      exact KB.bind (KB.bind (KB.getVcpu _) fun _ => KB.setVcpu _ _) fun _ => KB.setRunVcpu _ _
+  have P := fl4CancelRun_piv ht s h.1 x hx
+  exact ⟨P.1, P.2, h.2.of_BRL (kb s x hx)⟩
 
 /-- The hooks of the TCB arms. `susp`/`restart` **[J-pending, S2f]** (the c1 triples of `suspend` and `fl4TcbRestart`),
 `sched` (`SchedHook`, proved by `AcArmRestSched.schedHook` from `InstKeeps` **[S2f-pending]**: the install of a TCB cap keeps
 the link `t.tcbSchedContext = some sc → sc.scTcb = some t`), `rr` **[J-pending, S2f]** (the outcome of the register read keeps
 the current thread and its buffer facts), `sf` (proved: `invokeFl4Tcb_setFlags_cur`). -/
 structure TcbHooks (aag : PASA L) : Prop where
-  susp : ∀ t, aag.objAbs t = aag.subject → PIV aag (suspend t : SMonad Unit Unit)
+  susp : ∀ t, aag.objAbs t = aag.subject →
+    IV aag (fun s => PasRefined aag s ∧ Links s) (suspend t : SMonad Unit Unit) (fun _ s => PasRefined aag s)
   restart : ∀ t, aag.objAbs t = aag.subject → PIV aag (fl4TcbRestart t : SMonad Unit Unit)
   sched : SchedHook aag
   rr : ∀ (σp : State Unit) t sS n arch, BufFactsA σp σp.curThread →
@@ -238,7 +233,7 @@ include F LU hl h
 
 /-- **A TCB invocation** through a held thread cap, every label. `hnw` **[J-pending, S3b]**: a held frame cap's range
 does not wrap the address space (`FrameNoWrapA`). -/
-theorem decPost_thread (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK)
+theorem decPost_thread (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK'') (ha : ArchFinOk aag FinK'')
     (HK : TcbHooks aag) {t0 : ObjRef} (hc : cap = .threadCap t0)
     (hnw : ∀ c ∈ ex, ∀ a, c.1 = .archObjectCap a → a.isFrameCap = true →
       a.acapObj.toNat + 2 ^ pageBitsForSize a.acapFsize ≤ 2 ^ 64) :
@@ -268,13 +263,13 @@ theorem decPost_thread (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (ha
         simp only [fl4DecodeTcbInvocation] at ho
         obtain ⟨inv, eo, hi⟩ := liftME_ok ho
         subst eo
-        exact perform_tcb_caps hm hr ha hpp F.ipc.k C ht (configure_ok F.pas hEx ht' hi) hy
+        exact perform_tcb_caps hm hr ha hpp F.kk C ht (configure_ok F.pas hEx ht' hi) hy
       by_cases hss : g = .tcbSetSpace
       · subst hss
         simp only [fl4DecodeTcbInvocation] at ho
         obtain ⟨inv, eo, hi⟩ := liftME_ok ho
         subst eo
-        exact perform_tcb_caps hm hr ha hpp F.ipc.k C ht (setSpace_ok F.pas hEx ht' hi) hy
+        exact perform_tcb_caps hm hr ha hpp F.kk C ht (setSpace_ok F.pas hEx ht' hi) hy
       by_cases hsf : g = .tcbSetFlags
       · subst hsf
         simp only [fl4DecodeTcbInvocation] at ho
@@ -289,7 +284,7 @@ theorem decPost_thread (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (ha
       cases g with
       | tcbReadRegisters =>
         obtain ⟨-, f, n, e, rfl⟩ := decodeReadRegisters_ok hi'
-        exact perform_tcb_readRegisters hm hpp ht hown (HK.susp t0 ht) f n e (HK.rr σp t0 f n e hbuf) hy
+        exact perform_tcb_readRegisters hm hpp ht hown (fl4CancelRun_links ht) (HK.susp t0 ht) (F.kk.carry C).links f n e (HK.rr σp t0 f n e hbuf) hy
       | tcbWriteRegisters =>
         obtain ⟨-, f, vs, e, rfl⟩ := decodeWriteRegisters_ok hi'
         exact perform_tcb_writeRegisters hm hpp ht (HK.restart t0 ht) f vs e hy
@@ -300,28 +295,28 @@ theorem decPost_thread (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (ha
           have := hx x hxm
           rw [ex'] at this
           exact this.threadCap F.pas
-        exact perform_tcb_copyRegisters hm hpp hs ht (HK.susp src hs) (HK.restart t0 ht) a1 b1 c1 d1 e1 hy
+        exact perform_tcb_copyRegisters hm hpp hs ht (fl4CancelRun_links hs) (HK.susp src hs) (F.kk.carry C).links (HK.restart t0 ht) a1 b1 c1 d1 e1 hy
       | tcbSuspend =>
         have e := decodeSuspend_ok (gen_spec_gen .tcbSuspend) hi
         subst e
-        exact perform_tcb_suspend hpp ht (HK.susp t0 ht) hy
+        exact perform_tcb_suspend hpp ht (fl4CancelRun_links ht) (HK.susp t0 ht) (F.kk.carry C).links hy
       | tcbResume =>
         have e := decodeResume_ok (gen_spec_gen .tcbResume) hi
         subst e
         exact perform_tcb_resume hpp (HK.restart t0 ht) hy
       | tcbSetPriority =>
-        exact HK.sched σ σp σ.curThread t0 hm hr ha hpp F.ipc.k F.ipc.q C ht _ (decodeSetPriority_ok hi')
+        exact HK.sched σ σp σ.curThread t0 hm hr ha hpp F.kk F.ipc.q C ht _ (decodeSetPriority_ok hi')
           blocking calling donate _ hy
       | tcbSetMCPriority =>
-        exact HK.sched σ σp σ.curThread t0 hm hr ha hpp F.ipc.k F.ipc.q C ht _ (decodeSetMcpriority_ok hi')
+        exact HK.sched σ σp σ.curThread t0 hm hr ha hpp F.kk F.ipc.q C ht _ (decodeSetMcpriority_ok hi')
           blocking calling donate _ hy
       | tcbSetSchedParams =>
-        exact HK.sched σ σp σ.curThread t0 hm hr ha hpp F.ipc.k F.ipc.q C ht _ (decodeSetSchedParams_ok F.pas hEx ht' hi')
+        exact HK.sched σ σp σ.curThread t0 hm hr ha hpp F.kk F.ipc.q C ht _ (decodeSetSchedParams_ok F.pas hEx ht' hi')
           blocking calling donate _ hy
       | tcbSetTimeoutEndpoint =>
-        exact perform_tcb_caps hm hr ha hpp F.ipc.k C ht (timeoutEp_ok F.pas hEx ht' hi') hy
+        exact perform_tcb_caps hm hr ha hpp F.kk C ht (timeoutEp_ok F.pas hEx ht' hi') hy
       | tcbSetIPCBuffer =>
-        exact perform_tcb_caps hm hr ha hpp F.ipc.k C ht (ipcBuffer_ok F.pas hEx ht' hi') hy
+        exact perform_tcb_caps hm hr ha hpp F.kk C ht (ipcBuffer_ok F.pas hEx ht' hi') hy
       | tcbBindNotification =>
         exact perform_tcb_bindNotification F.pas hpp hcap hx hi' hy
       | tcbUnbindNotification =>
@@ -344,7 +339,7 @@ theorem decPost_thread (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (ha
       obtain ⟨i, eo, hi⟩ := liftME_ok ho
       subst eo
       obtain ⟨hit, hinst⟩ := decodeSetHighVSpace_ok F.pas ht hEx hi
-      exact perform_setHighVSpace hr ha hpp F.ipc.k C (i := i) (by rw [hit]; exact ht)
+      exact perform_setHighVSpace hr ha hpp F.kk C (i := i) (by rw [hit]; exact ht)
         (by rw [hit]; exact hinst) hy
     case tcbReadFpu =>
       simp only [fl4DecodeTcbInvocation, decodeFl4TcbExt?] at ho
@@ -513,7 +508,7 @@ include F LU hL h
 /-- **A cap that is not an architecture cap, under the InjectIRQ label**: the label-independent caps decode as at label 0;
 every other decoder refuses an architecture label. -/
 theorem decPost_injNonArch (hm : aag.mayEditReadyQueues) (hna : ∀ a, cap ≠ .archObjectCap a)
-    (hI0 : Inv0 σ) (hrb : ∀ n, NotRecvBound n σ) (hQ : NtfnQueueBlockedA (sigSet σ) σ) :
+    (hI0 : Inv0 σ) (hbs : BoundShape (sigSet σ) σ) (hQ : NtfnQueueBlockedA (sigSet σ) σ) :
     DecPost aag σ blocking calling donate r s' := by
   have hl0 : fl4LabelOf 0 ≠ archL .armVCPUInjectIRQ := by decide
   have sw : ∀ c, c = cap → fl4DecodeInvocation (Z := Unit) calling first label args capIndex slot c ex buffer =
@@ -530,7 +525,7 @@ theorem decPost_injNonArch (hm : aag.mayEditReadyQueues) (hna : ∀ a, cap ≠ .
   | replyCap p R =>
     exact decPost_reply F LU hl0 (sw _ rfl (by unfold fl4DecodeInvocation; rfl)) hm rfl
   | notificationCap p b R =>
-    exact decPost_notification F LU hl0 (sw _ rfl (by unfold fl4DecodeInvocation; rfl)) hm hI0 hrb hQ rfl
+    exact decPost_notification F LU hl0 (sw _ rfl (by unfold fl4DecodeInvocation; rfl)) hm hI0 hbs hQ rfl
   | archObjectCap a => exact absurd rfl (hna a)
   | irqControlCap =>
     refine noOk (fun oper s hx => ?_)
@@ -683,37 +678,6 @@ theorem decPost_injArch (hFl : ∀ (vc : ObjRef) (τ : State Unit) (x : Unit × 
   exact ⟨P.1, P.2.1, fun rep hr => Or.inl (fl4PerformInvocation_short blocking calling donate _ hns σp y hy rep hr)⟩
 
 end inj
-
-/-- **`ArmRest`** from the entry's facts: the arms above, by cap kind and label. -/
-theorem armRest_of_facts (F : ArmFacts aag σ) {blocking calling donate first : Bool} {cptr : CapRef}
-    (hm : aag.mayEditReadyQueues) (hFR : FinRest aag FinK) (ha : ArchFinOk aag FinK) (HK : TcbHooks aag)
-    (hnw : ∀ (c : Cap × CslotPtr) (a : ArchCap), c.1 = .archObjectCap a → a.isFrameCap = true →
-      a.acapObj.toNat + 2 ^ pageBitsForSize a.acapFsize ≤ 2 ^ 64)
-    (hI0 : Inv0 σ) (hrb : ∀ n, NotRecvBound n σ) (hQ : NtfnQueueBlockedA (sigSet σ) σ)
-    (hNtfn : ∀ sc s k' n, σ.kheap sc = some (.schedContext s k') → s.scNtfn = some n →
-      (aag.subject, Auth.reset, aag.objAbs n) ∈ aag.policy)
-    (hYield : ∀ (σp : State Unit) sc', YieldPre aag sc' σp)
-    (hFl : ∀ (vc : ObjRef) (τ : State Unit) (x : Unit × State Unit),
-      x ∈ ((fl4VcpuFlush vc : SMonad Unit Unit) τ).1 → x.2.curThread = τ.curThread ∧
-        ∀ q tc, τ.kheap q = some (.tcb tc) → x.2.kheap q = some (.tcb tc))
-    (hNV : ∀ (label : Data) (args : List Data) (slot : CslotPtr) (cap : Cap) (ex : List (Cap × CslotPtr))
-      (buffer : Option ObjRef) (a : ArchCap), (∀ v, a ≠ ArchCap.vcpuCap v) → cap = .archObjectCap a →
-      fl4LabelOf label = archL .armVCPUInjectIRQ →
-      IsROE (fl4DecodeInvocation calling first label args cptr slot cap ex buffer : SEMonad Unit Fl4Invocation) ∧
-      ∀ oper s, (Except.ok oper, s) ∉ ((fl4DecodeInvocation calling first label args cptr slot cap ex buffer :
-        SEMonad Unit Fl4Invocation) σ).1) :
-    ArmRest aag σ blocking calling donate first cptr := by
-  intro label args slot cap ex buffer LU hr r s' h
-  by_cases hL : fl4LabelOf label = archL .armVCPUInjectIRQ
-  · cases cap with
-    | archObjectCap a =>
-      exact decPost_injArch F LU hL h hFl (fun a' hv hc => hNV label args slot _ ex buffer a' hv hc hL) rfl
-    | _ => exact decPost_injNonArch F LU hL h hm (fun a e => by cases e) hI0 hrb hQ
-  · rcases hr with ⟨p, b, R, rfl⟩ | ⟨t, rfl⟩ | ⟨sc, k, rfl⟩ | e
-    · exact decPost_notification F LU hL h hm hI0 hrb hQ rfl
-    · exact decPost_thread F LU hL h hm hFR ha HK rfl (fun c _ => hnw c)
-    · exact decPost_schedContext F LU hL h hm rfl (hNtfn sc) hYield
-    · exact absurd e hL
 
 end
 

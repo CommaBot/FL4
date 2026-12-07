@@ -31,17 +31,18 @@ theorem KT.bind {α β : Type} {m : SMonad Unit α} {f : α → SMonad Unit β} 
 
 /-- An operation that leaves the heap. -/
 theorem KT.ofKH {α : Type} {m : SMonad Unit α} (h : KH m) : KT m := fun σ hk x hx => by
-  have e := h σ x hx
-  exact ⟨hk.of_kheap e, fun c => (avail_kh e c).2, fun t tc ht => ⟨tc, by rw [e]; exact ht, rfl, rfl⟩⟩
+  have e := (h σ x hx).1
+  exact ⟨hk.of_kheap e (h σ x hx).2, fun c => (avail_kh e c).2, fun t tc ht => ⟨tc, by rw [e]; exact ht, rfl, rfl⟩⟩
 
 theorem KT.pure {α : Type} (a : α) : KT (Pure.pure a : SMonad Unit α) := KT.ofKH (KH.pure a)
 theorem KT.gets {α : Type} (f : State Unit → α) : KT (NonDet.gets f : SMonad Unit α) := KT.ofKH (KH.gets f)
-theorem KT.modify (f : State Unit → State Unit) (h : ∀ s, (f s).kheap = s.kheap) :
-    KT (NonDet.modify f : SMonad Unit Unit) := KT.ofKH (KH.modify f h)
+theorem KT.modify (f : State Unit → State Unit) (h : ∀ s, (f s).kheap = s.kheap)
+    (a : ∀ s, (f s).archState.armAsidTable = s.archState.armAsidTable := by intro; rfl) :
+    KT (NonDet.modify f : SMonad Unit Unit) := KT.ofKH (KH.modify f h a)
 theorem KT.doMachineOp {α : Type} (m : NonDet MachineState α) : KT (Fl4SpecA64.doMachineOp m : SMonad Unit α) :=
   KT.ofKH (KH.doMachineOp m)
 theorem KT.same {α : Type} {m : SMonad Unit α} (h : ∀ σ, ∀ x ∈ (m σ).1, x.2 = σ) : KT m :=
-  KT.ofKH fun σ x hx => by rw [h σ x hx]
+  KT.ofKH fun σ x hx => by rw [h σ x hx]; exact HeapSame.refl _
 theorem KT.assert (c : Prop) : KT (NonDet.assert c : SMonad Unit Unit) := KT.same fun σ x hx => by
   obtain ⟨-, e⟩ := hx
   rw [e]
@@ -166,7 +167,8 @@ theorem KT.updateSchedContext (p : ObjRef) (f : SchedContext → SchedContext) :
         exact ⟨fun e => absurd (Option.some.inj e).symm (ho _ _), fun e => absurd (Option.some.inj e).symm (ho _ _)⟩
       · rw [upd_ne hq]
     have o : ObjKeep σ (updHeap σ p (.schedContext (f sc) n)) :=
-      { ep := fun q y => ne q _ (by simp), ntfn := fun q y => ne q _ (by simp)
+      { ra := RootAlignedA.upd h (by simp [IsVsObj]) (by simp [IsVsObj])
+        ep := fun q y => ne q _ (by simp), ntfn := fun q y => ne q _ (by simp)
         reply := fun q y => ne q _ (by simp), tcb := fun t y hy => ⟨y, (ne t _ (by simp)).2 hy, rfl, rfl⟩ }
     exact ⟨hk.keep o fun c _ => avail_write h cs c,
       avail_write_fwd h cs (fun ⟨_, e⟩ => by cases e) (fun _ _ e => by cases e), fun u tc hu => o.tcb u tc hu⟩

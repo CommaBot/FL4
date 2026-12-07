@@ -170,7 +170,7 @@ theorem performExtPageUnmap_step {σ : State Z} (hp : PasRefined aag σ) {k : Ex
       obtain ⟨asid, va⟩ := av
       rw [perform_pageUnmap_frame_some] at h
       exact unmapTail hp (triple_when hp fun _ => fun y hy =>
-        extUnmapPage_step hp (by decide) _ asid va p (asid_of_cap hp hown hcap ⟨va, rfl⟩) hy)
+        (let t := extUnmapPage_step (aag := aag) hp (by decide) _ asid va p (asid_of_cap hp hown hcap ⟨va, rfl⟩) hy; ⟨t.1, t.2.1, t.2.2.1⟩))
         hown hcap (derived_unmapped_frame p R sz d _) h
   · cases m with
     | none =>
@@ -180,7 +180,7 @@ theorem performExtPageUnmap_step {σ : State Z} (hp : PasRefined aag σ) {k : Ex
       obtain ⟨asid, va⟩ := av
       rw [perform_pageUnmap_s2_some] at h
       exact unmapTail hp (fun y hy =>
-        extUnmapPage_step hp (by decide) _ asid va p (asid_of_cap hp hown hcap ⟨va, rfl⟩) hy)
+        (let t := extUnmapPage_step (aag := aag) hp (by decide) _ asid va p (asid_of_cap hp hown hcap ⟨va, rfl⟩) hy; ⟨t.1, t.2.1, t.2.2.1⟩))
         hown hcap (derived_unmapped_s2frame p R sz d _) h
 
 theorem NvEq.trans' {σ σ' σ'' : State Z} (h1 : NvEq σ σ') (h2 : NvEq σ' σ'') : NvEq σ σ'' :=
@@ -230,7 +230,7 @@ theorem performExtTableUnmap_step {σ : State Z} (hp : PasRefined aag σ) {k : E
     obtain ⟨asid, va⟩ := av
     rw [perform_tableUnmap_some] at h
     obtain ⟨⟨u1, s1⟩, hA, hB⟩ := bind_mem h
-    obtain ⟨i1, p1, n1⟩ := extUnmapTable_step hp hk asid va p (asid_of_cap hp hown hcap ⟨va, rfl⟩) hA
+    obtain ⟨i1, p1, n1, -⟩ := extUnmapTable_step hp hk asid va p (asid_of_cap hp hown hcap ⟨va, rfl⟩) hA
     obtain ⟨⟨u2, s2⟩, hC, hD⟩ := bind_mem hB
     have hpobj : aag.objAbs p = aag.subject := by
       have hobj : p ∈ objRefsAc (.archObjectCap (.pageTableCap p t (some (asid, va)))) := by

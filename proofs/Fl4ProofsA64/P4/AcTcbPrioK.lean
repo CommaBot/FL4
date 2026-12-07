@@ -331,36 +331,3 @@ theorem schedTail_K {α β : Type} {σ : State Unit} {target : ObjRef} {mcp : Op
     cases scopt with
     | none => exact (unbindOwn_kt target _ step2 y h2).1
     | some p => exact (fl4TcbBindSc_kt p target _ step2 y h2).1
-
-/-- **`threadControlSched` keeps `FinPost`** when the fault-handler install keeps `BlkAt` of the target
-(`hInst` [J-pending, S2f finaliser line]: the delete's finaliser does not unqueue a blocked target without
-unblocking it) and the target is queued at the entry (`BlkAt`, from `AcInvQA`). -/
-theorem fl4InvokeTcb_sched_fin (hmq : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK)
-    {target : ObjRef} {slot : CslotPtr} {fh : Option (Cap × CslotPtr)} {α β : Type}
-    {mcp : Option (Priority × α)} {priority : Option (Priority × β)} {sc : Option (Option ObjRef)}
-    (hown : aag.objAbs target = aag.subject) (hfh : InstOk aag target fh)
-    (hsc : ∀ p, sc = some (some p) → aag.objAbs p = aag.subject)
-    (hScOwn : ∀ σ : State Unit, PasRefined aag σ → ∀ x s, σ.kheap target = some (.tcb x) →
-      x.tcbSchedContext = some s → aag.objAbs s = aag.subject)
-    (σ : State Unit) (hp : PasRefined aag σ) (hk : FinK σ) (hb : BlkAt σ target)
-    (hInst : ∀ y ∈ ((fl4InstallTcbCap target slot 3 fh : PMonad Unit Unit) σ).1, BlkAt y.2 target) :
-    ∀ y ∈ ((do
-      fl4InstallTcbCap target slot 3 fh
-      NonDetE.liftE <| schedTail target mcp priority sc
-      NonDetE.returnOk [] : PMonad Unit (List Data)) σ).1, FinPost aag FinK σ y.2 := by
-  intro y hy
-  rcases bindE_mem hy with ⟨a, s', h1, h2⟩ | ⟨e, s', h1, h2⟩
-  · have F := fl4InstallTcbCap_fpe hr ha hown hfh σ hp hk _ h1
-    rcases bindE_mem h2 with ⟨a2, s2, h3, h4⟩ | ⟨e2, s2, h3, h4⟩
-    · obtain ⟨a3, s3, h5, e5⟩ := liftE_mem h3
-      have e5' : s2 = s3 := (Prod.mk.inj e5).2
-      subst e5'
-      have P := schedTail_piv hmq hown mcp priority sc hsc hScOwn s' F.2.1 (a3, s2) h5
-      have K := schedTail_K F.2.2 (hInst _ h1) h5
-      have e4 := returnOkE_mem h4
-      subst e4
-      exact ⟨Integrity.trans F.1 P.1, P.2, K⟩
-    · obtain ⟨a3, s3, h5, e5⟩ := liftE_mem h3
-      cases (Prod.mk.inj e5).1
-  · subst h2
-    exact fl4InstallTcbCap_fpe hr ha hown hfh σ hp hk _ h1

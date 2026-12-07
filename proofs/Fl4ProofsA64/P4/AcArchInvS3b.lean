@@ -155,7 +155,7 @@ theorem fl4PerformVcpuInv_step {σ : State Unit} (hp : PasRefined aag σ) (hK : 
 def Fl4ArchInvOk (aag : PASA L) (σ : State Unit) : Fl4ArchInvocation → Prop
   | .spec i => VsArchInvOk aag σ i
   | .deriveSubframe iv => ∃ srcCap, aag.objAbs iv.src.1 = aag.subject ∧ capsOfState σ iv.src = some srcCap ∧
-      (∀ n : Nat, AuthDerived (.archObjectCap (.frameCap (iv.base + BitVec.ofNat 64 (n * 4096)) iv.rights
+      (∀ n < iv.dests.length, AuthDerived (.archObjectCap (.frameCap (iv.base + BitVec.ofNat 64 (n * 4096)) iv.rights
         .armSmallPage false none)) srcCap) ∧ ∀ d ∈ iv.dests, aag.objAbs d.1 = aag.subject
   | .testAndClearAccessed _ => True
   | .extVSpace i => ExtInvOk aag σ i
@@ -163,8 +163,8 @@ def Fl4ArchInvOk (aag : PASA L) (σ : State Unit) : Fl4ArchInvocation → Prop
 
 /-- **Every arm of `fl4ArchPerformInvocation` keeps `Integrity` and `PasRefined`** (the spec VCPU invocations `hvspec` and the
 `FinK` of the perform state `hK` are parameters). -/
-theorem fl4ArchPerform_step {σ : State Unit} (hp : PasRefined aag σ) (hroot : RootAlignedA σ) (hK : FinK σ)
-    {inv : Fl4ArchInvocation} (hok : Fl4ArchInvOk aag σ inv)
+theorem fl4ArchPerform_step {σ : State Unit} (hp : PasRefined aag σ) (hroot : RootAlignedA σ)
+    {inv : Fl4ArchInvocation} (hK : ∀ i, inv = .vcpu i → FinK σ) (hok : Fl4ArchInvOk aag σ inv)
     (hvspec : ∀ i, inv = .spec (.invokeVCPU i) → ∀ y ∈ ((performVcpuInvocation i : SMonad Unit (List Data)) σ).1,
       Integrity aag σ y.2 ∧ PasRefined aag y.2)
     {x : Except Unit (List Data) × State Unit} (h : x ∈ ((fl4ArchPerformInvocation inv : PMonad Unit (List Data)) σ).1) :
@@ -193,7 +193,7 @@ theorem fl4ArchPerform_step {σ : State Unit} (hp : PasRefined aag σ) (hroot : 
     obtain ⟨a, s', ha, e⟩ := liftE_mem h
     have hx : x.2 = s' := by rw [e]
     rw [hx]
-    obtain ⟨i1, p1, -⟩ := fl4PerformVcpuInv_step hp hK hok ha
+    obtain ⟨i1, p1, -⟩ := fl4PerformVcpuInv_step hp (hK i rfl) hok ha
     exact ⟨i1, p1⟩
 
 end

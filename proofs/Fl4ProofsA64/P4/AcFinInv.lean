@@ -14,6 +14,7 @@ import Fl4ProofsA64.P4.AcFinArms
 import Fl4ProofsA64.P4.AcInvQA
 import Fl4ProofsA64.P4.AcInvQBridgeA
 import Fl4ProofsA64.P4.AcInvFrA
+import Fl4ProofsA64.P4.AcVsBridge
 
 namespace Fl4ProofsA64.P4
 
@@ -48,8 +49,12 @@ structure ObjKeep (σ σ' : State Z) : Prop where
   reply : ∀ p y, σ'.kheap p = some (.reply y) ↔ σ.kheap p = some (.reply y)
   tcb : ∀ t x, σ.kheap t = some (.tcb x) → ∃ x', σ'.kheap t = some (.tcb x') ∧ x'.tcbState = x.tcbState ∧
     x'.tcbBoundNotification = x.tcbBoundNotification
+  /-- the ASID roots stay aligned (`FinK.rootAligned`) -/
+  ra : RootAlignedA σ → RootAlignedA σ'
 
-theorem ObjKeep.of_kheap {σ σ' : State Z} (h : σ'.kheap = σ.kheap) : ObjKeep σ σ' where
+theorem ObjKeep.of_kheap {σ σ' : State Z} (h : σ'.kheap = σ.kheap)
+    (a : σ'.archState.armAsidTable = σ.archState.armAsidTable) : ObjKeep σ σ' where
+  ra := RootAlignedA.of_diff (fun x => Or.inl (by rw [h])) a
   ep _ _ := by rw [h]
   ntfn _ _ := by rw [h]
   reply _ _ := by rw [h]
@@ -64,6 +69,7 @@ theorem CapKeep.of_kheap {σ σ' : State Z} (h : σ'.kheap = σ.kheap) : CapKeep
 /-- **`K`**: the cap-reachable queue / link invariant, and no frame cap in a slot wraps (`vcpuArm_fin`'s `hW`). -/
 structure FinK (σ : State Unit) : Prop extends AcInvQcapA σ where
   frame : FrameNoWrapA σ
+  rootAligned : RootAlignedA σ
 
 theorem frameNoWrap_keep {σ σ' : State Unit} (h : FrameNoWrapA σ) (c : CapKeep σ σ') : FrameNoWrapA σ' := by
   intro sl p R sz dev md hh hc
@@ -74,6 +80,7 @@ theorem frameNoWrap_keep {σ σ' : State Unit} (h : FrameNoWrapA σ) (c : CapKee
 theorem FinK.keep {σ σ' : State Unit} (h : FinK σ) (o : ObjKeep σ σ') (c : CapKeep σ σ') :
     FinK σ' where
   frame := frameNoWrap_keep h.frame c
+  rootAligned := o.ra h.rootAligned
   epCap sl p b r hh hc := by
     obtain ⟨sl0, h0, c0⟩ := c _ (Or.inl ⟨p, b, r, rfl⟩) ⟨sl, hh, hc⟩
     obtain ⟨y, hy, hq⟩ := h.epCap sl0 p b r h0 c0
@@ -99,8 +106,25 @@ theorem FinK.keep {σ σ' : State Unit} (h : FinK σ) (o : ObjKeep σ σ') (c : 
     obtain ⟨x', hx', es, -⟩ := o.tcb t x hx
     exact ⟨x', hx', es ▸ hs⟩
 
-theorem FinK.of_kheap {σ σ' : State Unit} (h : FinK σ) (e : σ'.kheap = σ.kheap) : FinK σ' :=
-  h.keep (ObjKeep.of_kheap e) (CapKeep.of_kheap e)
+theorem FinK.of_kheap {σ σ' : State Unit} (h : FinK σ) (e : σ'.kheap = σ.kheap)
+    (a : σ'.archState.armAsidTable = σ.archState.armAsidTable) : FinK σ' :=
+  h.keep (ObjKeep.of_kheap e a) (CapKeep.of_kheap e)
+
+/-- The heap and the ASID table of `σ'` are those of `σ`. -/
+abbrev HeapSame (σ σ' : State Z) : Prop := σ'.kheap = σ.kheap ∧ σ'.archState.armAsidTable = σ.archState.armAsidTable
+
+theorem HeapSame.refl (σ : State Z) : HeapSame σ σ := ⟨rfl, rfl⟩
+
+theorem HeapSame.trans {σ σ' σ'' : State Z} (h1 : HeapSame σ σ') (h2 : HeapSame σ' σ'') : HeapSame σ σ'' :=
+  ⟨h2.1.trans h1.1, h2.2.trans h1.2⟩
+
+/-- A write of one non-VSpace object by another keeps the ASID roots aligned. -/
+theorem RootAlignedA.upd {Z : Type} {σ : State Z} {p : ObjRef} {old new : KernelObject} (h : σ.kheap p = some old)
+    (n1 : ¬ IsVsObj old) (n2 : ¬ IsVsObj new) : RootAlignedA σ → RootAlignedA (updHeap σ p new) :=
+  RootAlignedA.of_diff (fun x => by
+    by_cases hx : x = p
+    · subst hx; exact Or.inr ⟨old, new, h, by simp [updHeap], n1, n2⟩
+    · exact Or.inl (by simp [updHeap, Function.update_of_ne hx])) rfl
 
 /-! ## `setCap` -/
 
@@ -144,7 +168,11 @@ theorem setCap_keep {σ : State Z} {c : Cap} {slot : CslotPtr} {x : Unit × Stat
         · exact absurd rfl (hc _ _)
         · exact absurd rfl (ht _)
     · simp [updHeap, Function.update_of_ne hq]
-  refine ⟨{ ep := fun q y => ne q _ (by simp) (by simp), ntfn := fun q y => ne q _ (by simp) (by simp)
+  have nvs : ¬ IsVsObj ko ∧ ¬ IsVsObj ko' := by
+    cases ko <;> cases ko' <;> simp only [CapSlotUpd] at hup <;> simp [IsVsObj]
+  have hra : RootAlignedA σ → RootAlignedA (updHeap σ p ko') :=
+    RootAlignedA.upd hk nvs.1 nvs.2
+  refine ⟨{ ra := hra, ep := fun q y => ne q _ (by simp) (by simp), ntfn := fun q y => ne q _ (by simp) (by simp)
             reply := fun q y => ne q _ (by simp) (by simp), tcb := fun t y hy => ?_ }, fun c' hav => ?_⟩
   · by_cases ht : t = p
     · subst ht
@@ -222,7 +250,7 @@ theorem FinK.capSwap {σ : State Unit} (h : FinK σ) {c1 c2 : Cap} {s1 s2 : Cslo
   obtain ⟨o2, a2⟩ := setCap_keep w2
   have K2 : FinK t2 := by
     have K12 : ObjKeep σ t2 :=
-      { ep := fun p y => (o2.ep p y).trans (o1.ep p y), ntfn := fun p y => (o2.ntfn p y).trans (o1.ntfn p y)
+      { ra := fun h => o2.ra (o1.ra h), ep := fun p y => (o2.ep p y).trans (o1.ep p y), ntfn := fun p y => (o2.ntfn p y).trans (o1.ntfn p y)
         reply := fun p y => (o2.reply p y).trans (o1.reply p y)
         tcb := fun t y hy => by
           obtain ⟨y1, hy1, e1, b1⟩ := o1.tcb t y hy
@@ -234,7 +262,7 @@ theorem FinK.capSwap {σ : State Unit} (h : FinK σ) {c1 c2 : Cap} {s1 s2 : Cslo
     rcases a1 c h' with rfl | h''
     · exact h2
     · exact h''
-  refine K2.of_kheap ?_
+  suffices hs : HeapSame t2 x.2 from K2.of_kheap hs.1 hs.2
   obtain ⟨y3, w3, g3⟩ := bind_mem g2
   have e3 : y3 = (t2.cdt s1, t2) := w3
   subst e3
@@ -260,7 +288,7 @@ theorem FinK.capSwap {σ : State Unit} (h : FinK σ) {c1 c2 : Cap} {s1 s2 : Cslo
   have e10 := setOriginal_mem w10
   cases e10
   have e11 := setOriginal_mem g10
-  rw [e11]
+  rw [e11]; exact ⟨rfl, rfl⟩
 
 theorem FinK.capSwapForDelete {σ : State Unit} (h : FinK σ) {s1 s2 : CslotPtr} {x : Unit × State Unit}
     (hx : x ∈ ((Fl4SpecA64.capSwapForDelete s1 s2 : SMonad Unit Unit) σ).1) : FinK x.2 := by
@@ -284,8 +312,10 @@ theorem FinK.capSwapForDelete {σ : State Unit} (h : FinK σ) {s1 s2 : CslotPtr}
     exact h
 
 theorem postCapDeletion_kheap {σ : State Z} {cl : Cap} {x : Unit × State Z}
-    (h : x ∈ ((postCapDeletion cl : SMonad Z Unit) σ).1) : x.2.kheap = σ.kheap := by
-  have triv : x = ((), σ) → x.2.kheap = σ.kheap := by rintro rfl; rfl
+    (h : x ∈ ((postCapDeletion cl : SMonad Z Unit) σ).1) : x.2.kheap = σ.kheap ∧
+      x.2.archState.armAsidTable = σ.archState.armAsidTable := by
+  have triv : x = ((), σ) → x.2.kheap = σ.kheap ∧ x.2.archState.armAsidTable = σ.archState.armAsidTable := by
+    rintro rfl; exact ⟨rfl, rfl⟩
   cases cl
   case irqHandlerCap i =>
     change x ∈ ((setIrqState .irqInactive i : SMonad Z Unit) σ).1 at h
@@ -305,7 +335,7 @@ theorem postCapDeletion_kheap {σ : State Z} {cl : Cap} {x : Unit × State Z}
     have e4 : y4 = ((), { y3.2 with machineState := y3.1.2 }) := hy4
     subst e4
     have e5 := pure_mem h4
-    rw [e5, e3]
+    rw [e5, e3]; exact ⟨rfl, rfl⟩
   all_goals exact triv h
 
 theorem FinK.emptySlot {σ : State Unit} (h : FinK σ) {slot : CslotPtr} {cl : Cap} {x : Unit × State Unit}
@@ -341,27 +371,27 @@ theorem FinK.emptySlot {σ : State Unit} (h : FinK σ) {slot : CslotPtr} {cl : C
   have e7 := setOriginal_mem hy7
   cases e7
   obtain ⟨⟨u8, t8⟩, hy8, h8⟩ := bind_mem h7
-  refine FinK.of_kheap ?_ (postCapDeletion_kheap h8)
-  refine FinK.setCap (h.of_kheap (by rfl)) (fun hn => ?_) hy8
+  refine FinK.of_kheap ?_ (postCapDeletion_kheap h8).1 (postCapDeletion_kheap h8).2
+  refine FinK.setCap (h.of_kheap (by rfl) (by rfl)) (fun hn => ?_) hy8
   rcases hn with ⟨_, _, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, e⟩ <;> cases e
 
 /-! ## The preemption point leaves the heap -/
 
-/-- Every outcome of `m` has the heap of its start state. -/
-def KH {α : Type} (m : SMonad Z α) : Prop := ∀ σ, ∀ x ∈ (m σ).1, x.2.kheap = σ.kheap
+/-- Every outcome of `m` has the heap and ASID table of its start state. -/
+def KH {α : Type} (m : SMonad Z α) : Prop := ∀ σ, ∀ x ∈ (m σ).1, HeapSame σ x.2
 
 /-- The same for the preemptible monad. -/
-def KHE {ε α : Type} (m : NonDetE (State Z) ε α) : Prop := ∀ σ, ∀ x ∈ (m σ).1, x.2.kheap = σ.kheap
+def KHE {ε α : Type} (m : NonDetE (State Z) ε α) : Prop := ∀ σ, ∀ x ∈ (m σ).1, HeapSame σ x.2
 
 theorem KH.bind {α β : Type} {m : SMonad Z α} {f : α → SMonad Z β} (h1 : KH m) (h2 : ∀ a, KH (f a)) :
     KH (m >>= f) := fun σ x hx => by
   obtain ⟨y, hy, hx'⟩ := bind_mem hx
-  exact (h2 y.1 y.2 x hx').trans (h1 σ y hy)
+  exact (h1 σ y hy).trans (h2 y.1 y.2 x hx')
 
 theorem KHE.bind {ε α β : Type} {m : NonDetE (State Z) ε α} {f : α → NonDetE (State Z) ε β} (h1 : KHE m)
     (h2 : ∀ a, KHE (f a)) : KHE (m >>= f) := fun σ x hx => by
   rcases bindE_mem hx with ⟨a, s', hy, hx'⟩ | ⟨e, s', hy, rfl⟩
-  · exact (h2 a s' x hx').trans (h1 σ _ hy)
+  · exact (h1 σ _ hy).trans (h2 a s' x hx')
   · exact h1 σ _ hy
 
 theorem KHE.liftE {ε α : Type} {m : SMonad Z α} (h : KH m) : KHE (NonDetE.liftE m : NonDetE (State Z) ε α) :=
@@ -371,14 +401,15 @@ theorem KHE.liftE {ε α : Type} {m : SMonad Z α} (h : KH m) : KHE (NonDetE.lif
 
 theorem KH.gets {α : Type} (f : State Z → α) : KH (NonDet.gets f : SMonad Z α) := fun σ x hx => by
   have e : x = (f σ, σ) := hx
-  rw [e]
+  rw [e]; exact HeapSame.refl _
 
-theorem KH.modify (f : State Z → State Z) (h : ∀ s, (f s).kheap = s.kheap) : KH (NonDet.modify f : SMonad Z Unit) :=
+theorem KH.modify (f : State Z → State Z) (h : ∀ s, (f s).kheap = s.kheap)
+    (a : ∀ s, (f s).archState.armAsidTable = s.archState.armAsidTable := by intro; rfl) : KH (NonDet.modify f : SMonad Z Unit) :=
   fun σ x hx => by
     have e : x = ((), f σ) := hx
-    rw [e]; exact h σ
+    rw [e]; exact ⟨h σ, a σ⟩
 
-theorem KH.pure {α : Type} (a : α) : KH (Pure.pure a : SMonad Z α) := fun σ x hx => by rw [pure_mem hx]
+theorem KH.pure {α : Type} (a : α) : KH (Pure.pure a : SMonad Z α) := fun σ x hx => by rw [pure_mem hx]; exact HeapSame.refl _
 
 theorem KH.getsThe {α : Type} (f : State Z → Option α) : KH (NonDet.getsThe f : SMonad Z α) := fun σ x hx => by
   unfold NonDet.getsThe at hx
@@ -386,13 +417,13 @@ theorem KH.getsThe {α : Type} (f : State Z → Option α) : KH (NonDet.getsThe 
   | none => simp [hf, NonDet.assertOpt, NonDet.fail] at hx
   | some a =>
     simp only [hf, NonDet.assertOpt, NonDet.pure, Set.mem_singleton_iff] at hx
-    rw [hx]
+    rw [hx]; exact HeapSame.refl _
 
 theorem KH.selectF {α : Type} (s : Set α × Prop) : KH (NonDet.selectF s : SMonad Z α) := fun σ x hx => by
   have : x.2 = σ := by
     unfold NonDet.selectF at hx
     exact hx.2
-  rw [this]
+  rw [this]; exact HeapSame.refl _
 
 theorem KH.ite {α : Type} (c : Prop) [Decidable c] {m1 m2 : SMonad Z α} (h1 : KH m1) (h2 : KH m2) :
     KH (if c then m1 else m2) := by split <;> assumption
@@ -400,7 +431,7 @@ theorem KH.ite {α : Type} (c : Prop) [Decidable c] {m1 m2 : SMonad Z α} (h1 : 
 theorem KH.doExtendedOp (eop : DetExtMonad Unit) : KH (Fl4SpecA64.doExtendedOp eop : SMonad Z Unit) :=
   fun σ x hx => by
     obtain ⟨e, e'⟩ := doExtendedOp_mem hx
-    rw [e']
+    rw [e']; exact ⟨rfl, rfl⟩
 
 theorem KH.doMachineOp {α : Type} (mop : NonDet MachineState α) : KH (Fl4SpecA64.doMachineOp mop : SMonad Z α) := by
   unfold Fl4SpecA64.doMachineOp
@@ -422,8 +453,8 @@ theorem preemptionPoint_khe : KHE (preemptionPoint : PMonad Unit Unit) := by
     intro c _ σ x hx
     unfold NonDetE.whenE at hx
     split at hx
-    · rw [throwE_mem hx]
-    · rw [returnOkE_mem hx]
+    · rw [throwE_mem hx]; exact HeapSame.refl _
+    · rw [returnOkE_mem hx]; exact HeapSame.refl _
   refine KHE.bind (KHE.liftE (KH.doExtendedOp _)) fun _ => KHE.bind (KHE.liftE (KH.gets id)) fun ex =>
     KHE.bind (KHE.liftE (KH.selectF _)) fun p => ?_
   obtain ⟨rv, _⟩ := p
@@ -436,14 +467,14 @@ theorem preemptionPoint_khe : KHE (preemptionPoint : PMonad Unit Unit) := by
     unfold getScActive
     exact KH.getsThe _
   · intro σ x hx
-    rw [returnOkE_mem hx]
+    rw [returnOkE_mem hx]; exact HeapSame.refl _
 
 /-- **`K` is stable** under the cap writes of `recDel` and its preemption points. -/
 theorem finStable_qcap {L : Type} (aag : PASA L) : FinStable aag FinK where
   setCap σ c slot x _ h hz _ hx := h.setCap (fun hn => absurd hn hz.not_namesQ) hx
   empty σ slot cl x _ h _ hx := h.emptySlot hx
   swap σ s1 s2 x _ h _ _ hx := h.capSwapForDelete hx
-  preempt σ y h hy := h.of_kheap (preemptionPoint_khe σ y hy)
+  preempt σ y h hy := h.of_kheap (preemptionPoint_khe σ y hy).1 (preemptionPoint_khe σ y hy).2
 
 end
 
@@ -454,7 +485,7 @@ theorem FinK.ofEntry {S : Type} {st : machine.Store S} [LawfulStore st] {A : Typ
     {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J7 : JSlotA S} {s : S}
     {a : A} {σ : State Unit} {m : McState}
     (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) : FinK σ :=
-  ⟨AcInvQcapA.ofEntry X, frameNoWrap_of_entry X⟩
+  ⟨AcInvQcapA.ofEntry X, frameNoWrap_of_entry X, rootAligned_of_j X⟩
 
 open Aeneas Aeneas.Std Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3.Wit
   fl4_core_a64 in
@@ -463,6 +494,7 @@ theorem w1_finK {A : Type} (AR : A → HwRootA → Prop) (ar : machine.Arch A) {
     (r now mt sl : U64) (uw : U64 → U64) (n : U64) (hAR : AR a bootHwA)
     (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) : FinK (w1SUA KB IB 1 now mt sl uw) :=
-  ⟨w1_acInvQcap AR ar r now mt sl uw n hAR h1 hsl hr, w1_acInvFr AR ar r now mt sl uw n hAR h1 hsl hr⟩
+  ⟨w1_acInvQcap AR ar r now mt sl uw n hAR h1 hsl hr, w1_acInvFr AR ar r now mt sl uw n hAR h1 hsl hr,
+    rootAligned_of_j (w1_stage3_one AR ar r now mt sl uw n hAR h1 hsl hr).toJStage3A⟩
 
 end Fl4ProofsA64.P4

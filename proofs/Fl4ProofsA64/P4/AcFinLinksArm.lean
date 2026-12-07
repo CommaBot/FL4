@@ -135,7 +135,7 @@ theorem KL.setState (t : ObjRef) (st : ThreadState) : KL (Fl4SpecA64.setThreadSt
   obtain ⟨tc, hk, e⟩ := threadSet_memF h2
   have e1 : s1 = updHeap σ t (.tcb { tc with tcbState := st }) := (Prod.mk.inj e).2
   subst e1
-  have heap : x.2.kheap = (updHeap σ t (.tcb { tc with tcbState := st })).kheap := setThreadStateAct_kh t _ x g2
+  have heap : x.2.kheap = (updHeap σ t (.tcb { tc with tcbState := st })).kheap := (setThreadStateAct_kh t _ x g2).1
   have w : LKC σ (updHeap σ t (.tcb { tc with tcbState := st })) :=
     ⟨LK.write hk (fun _ _ e => by cases e) (fun _ _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e)
       (YK.write hk (fun x' e => by cases e; exact ⟨tc, rfl, rfl⟩) (fun x e => by cases e; exact ⟨_, rfl, rfl⟩)
