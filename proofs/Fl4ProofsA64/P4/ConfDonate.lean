@@ -187,6 +187,53 @@ theorem schedContextDonate_eq {σ : State Unit} {sc d f : ObjRef} {c : SchedCont
   refine (threadSet_eq _ kd).trans ?_
   rfl
 
+/-- **The donation step keeps the equivalences**: the old owner `f` is the subject's own thread (`hf`); the context and the receiver `d`
+are written with the same object in both runs when observed. -/
+theorem donStep_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    {sc d f : ObjRef} {cs ct : SchedContext} {n m : Nat} {xfs xft xds xdt : Tcb} (hf : aag.canRead f)
+    (hfs : s.kheap f = some (.tcb xfs)) (hft : t.kheap f = some (.tcb xft))
+    (hscs : s.kheap sc = some (.schedContext cs n)) (hsct : t.kheap sc = some (.schedContext ct m))
+    (hds : s.kheap d = some (.tcb xds)) (hdt : t.kheap d = some (.tcb xdt)) :
+    ReadsEquiv aag (donStep s sc d f cs n xfs xds) (donStep t sc d f ct m xft xdt) ∧
+      AffectsEquiv aag l (donStep s sc d f cs n xfs xds) (donStep t sc d f ct m xft xdt) := by
+  have exf : xfs = xft := by
+    have e := kheap_eq_of_obs hI hA (Or.inl hf)
+    rw [hfs, hft] at e
+    simpa using e
+  subst exf
+  have mid : ReadsEquiv aag (donMid s f xfs) (donMid t f xfs) ∧ AffectsEquiv aag l (donMid s f xfs) (donMid t f xfs) := by
+    unfold donMid
+    have r1 := rqMap_equiv hI hA xfs.tcbDomain xfs.tcbPriority (tcbSchedDequeue f)
+    have r2 := (⟨r1.1.relDeq f _ _, r1.2.relDeq f _ _⟩ :
+      ReadsEquiv aag (relDeq (rqMap s xfs.tcbDomain xfs.tcbPriority (tcbSchedDequeue f)) f
+        (if s.releaseQueue ≠ [] ∧ the s.releaseQueue.head? = f then true else s.reprogramTimer))
+        (relDeq (rqMap t xfs.tcbDomain xfs.tcbPriority (tcbSchedDequeue f)) f
+          (if t.releaseQueue ≠ [] ∧ the t.releaseQueue.head? = f then true else t.reprogramTimer)) ∧
+      AffectsEquiv aag l (relDeq (rqMap s xfs.tcbDomain xfs.tcbPriority (tcbSchedDequeue f)) f
+        (if s.releaseQueue ≠ [] ∧ the s.releaseQueue.head? = f then true else s.reprogramTimer))
+        (relDeq (rqMap t xfs.tcbDomain xfs.tcbPriority (tcbSchedDequeue f)) f
+          (if t.releaseQueue ≠ [] ∧ the t.releaseQueue.head? = f then true else t.reprogramTimer)))
+    have r3 := write2_equiv r2.1 r2.2 f (NonArch.tcb { xfs with tcbSchedContext := none })
+      (NonArch.tcb { xfs with tcbSchedContext := none }) fun _ => rfl
+    rw [← hI.curThread]
+    split_ifs
+    · exact ⟨r3.1.schedUpd_same _, r3.2.schedUpd_any _ _⟩
+    · exact r3
+  have w1 := write2_equiv mid.1 mid.2 sc (NonArch.schedContext { cs with scTcb := some d } n)
+    (NonArch.schedContext { ct with scTcb := some d } m) fun h => by
+      have e := kheap_eq_of_obs hI hA h
+      rw [hscs, hsct] at e
+      simp only [Option.some.injEq, KernelObject.schedContext.injEq] at e
+      obtain ⟨rfl, rfl⟩ := e
+      rfl
+  have w2 := write2_equiv w1.1 w1.2 d (NonArch.tcb { xds with tcbSchedContext := some sc })
+    (NonArch.tcb { xdt with tcbSchedContext := some sc }) fun h => by
+      have e := kheap_eq_of_obs hI hA h
+      rw [hds, hdt] at e
+      simp only [Option.some.injEq, KernelObject.tcb.injEq] at e
+      rw [e]
+  exact w2
+
 end
 
 end Fl4ProofsA64.P4
