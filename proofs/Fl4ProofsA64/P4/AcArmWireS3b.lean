@@ -1,10 +1,7 @@
 /-
 P4 (DESIGN.md §9), S3b, AArch64: **`ArmRest` at the syscall-entry record** (`armRest_entry`): S3b-A's `armRest_of_factsB` with the
 facts it takes from the entry (`ArmFacts`, `NtfnQueueBlockedA` by `sigSet_queueBlocked`) derived, and its remaining named
-premises bundled as `RestHooksA`, so the Send and combined entry tops carry one hook record instead of `ArmRest`.
-
-`RestHooksA` (all **not yet theorems**, S2f / line (b) replace them): `FinFacts` at the post-budget state (`Inv0`: line (b)),
-`hYield` is retired (`yieldPre_of_links`). `ArchInvOk` is `ArmEnv.arch`
+premises derived too. `hYield` is retired (`yieldPre_of_links`). `ArchInvOk` is `ArmEnv.arch`
 (`ArchInvOk.of_ipa`: only the platform width remains). New module.
 -/
 import Fl4ProofsA64.P4.AcArmRestS3b
@@ -24,10 +21,6 @@ noncomputable section
 
 variable {Lb : Type}
 
-/-- The named hooks of `armRest_of_factsB` (module docstring), at the post-budget record `σ`. -/
-structure RestHooksA (aag : PASA Lb) (σ : State Unit) : Prop where
-  fin : FinFacts σ
-
 section
 variable {S : Type} {st : machine.Store S} [LS : LawfulStore st] {A : Type}
   {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
@@ -39,7 +32,7 @@ theorem armRest_entry {aag : PASA Lb}
     (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (Env : ArmEnv aag) (hp : PasRefined aag σ) (hown : aag.objAbs σ.curThread = aag.subject)
     (htcb : ∃ t, σ.kheap σ.curThread = some (.tcb t) ∧ IdleSt t.tcbState)
-    (hMax : kernelConfig.maxIRQ = 5375) (H' : RestHooksA aag σ)
+    (hMax : kernelConfig.maxIRQ = 5375)
     (blocking calling donate first : Bool) (cptr : CapRef) : ArmRest aag σ blocking calling donate first cptr := by
   have I : IpcInvA σ := IpcInvA.ofEntry X
   have hbuf : BufFactsA σ σ.curThread := by
@@ -50,7 +43,7 @@ theorem armRest_entry {aag : PASA Lb}
   exact armRest_of_factsB F Env.mq Env.finRest Env.archFin Env.arch
     { susp := fun _ o _ h _ hx => suspend_guarded Env.mq o h.1 h.2 hx, restart := fun _ o => restart_fin Env.mq o,
       sched := schedHookU, rr := fun σp t sS n arch hb y hy => rr_hook σp t sS n arch hb y hy,
-      sf := fun σp t c s y hy => invokeFl4Tcb_setFlags_cur t c s σp y hy } H'.fin (sigSet_boundShape hMax X.toJStage3A)
+      sf := fun σp t c s y hy => invokeFl4Tcb_setFlags_cur t c s σp y hy } (sigSet_boundShape hMax X.toJStage3A)
     (sigSet_queueBlocked hMax X.toJStage3A)
     (fun sl sc k hh hc => (Links.ofEntry X.toJStage3A).noIdleSc sc k ⟨sl, hh, hc⟩) (Links.ofEntry X.toJStage3A)
 

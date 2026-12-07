@@ -112,25 +112,6 @@ theorem wit_faultSide (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr
     obtain ⟨τ, e, -⟩ := h
     exact ⟨a1, τ, eb, e⟩
 
-/-- A `budget; handle_fault` body at `w1` ends with no thread running a guest. -/
-theorem wit_faultBody_noVm (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
-    (a : WA) (ha : WClock a (σ1).machineState) {f : Fl4SpecA64.Fault} {τp : State Unit}
-    (h : ((), τp) ∈ (fl4BudgetFault (Z := Unit) f σ1).1) : FinFacts τp := by
-  have I := wit_entryIn (c0 := .copy) (uw := uw) (mt := mt) O hsl hr a ha
-  obtain ⟨hC, hP, a1, τ, eb, bs⟩ := wit_faultSide (r := r) (mt := mt) (uw := uw) O hsl hr a ha
-  have J := (I.J.budgetOkTrueA I.hvp I.P I.hClock I.hnd I.C I.hC I.hNow I.hAr I.hmb
-    (fun s1 a1 σ2 hu e J1 En V CI R Act Cl suf => hC s1 a1 σ2 hu e J1 En V CI R Act Cl suf) eb bs).1
-  unfold fl4BudgetFault at h
-  obtain ⟨⟨p, s1⟩, h1, h2⟩ := bind_mem h
-  rw [bs] at h1
-  obtain ⟨e1, e2⟩ := Prod.mk.inj (show (p, s1) = (true, τ) from h1)
-  rw [e1, e2] at h2
-  have h3 : ((), τp) ∈ ((NonDet.gets (fun k : State Unit => k.curThread) >>= fun ct => handleFault ct f :
-      SMonad Unit Unit) τ).1 := h2
-  rw [nd_gets_bindSc] at h3
-  exact handleFault_null_noVm (faultNull_spec J rfl
-    (wit_faultCap (c0 := .copy) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw))) (hP _ _ _ eb bs).2 h3
-
 /-- **`kernelEntryUserException_integrityA` at `w1`** (module docstring: the no-handler path only). -/
 theorem wit_userException_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA) (ha : WClock a (σ1).machineState) (number code : U64) :
@@ -147,7 +128,7 @@ theorem wit_userException_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET
     Wit2.witArchSwOf (Wit2.ar1_finPlat O) (tm := witTm)
     (fun _ _ _ hb _ B => Wit.RE.finishAt_ofBody O Wit2.witArchSwOf (wit_hCs O) hb B)
     trivial trivial trivial O.maxIRQ (wsAag_refined _ _) (wsAag_own _ _)
-    (fun _ _ _ _ h => wit_faultBody_noVm O hsl hr a ha h)
+    (show (20 : Nat) ≤ 64 by decide)
   obtain ⟨rfl, -⟩ := hP _ _ _ e bs
   have hcap := wit_faultCap (c0 := .copy) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)
   exact Or.inl ⟨hcap, faultNull_spec J rfl hcap⟩
@@ -168,7 +149,7 @@ theorem wit_vmFault_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ s
     Wit2.witArchSwOf (Wit2.ar1_finPlat O) (tm := witTm)
     (fun _ _ _ hb _ B => Wit.RE.finishAt_ofBody O Wit2.witArchSwOf (wit_hCs O) hb B)
     trivial trivial trivial O.maxIRQ (wsAag_refined _ _) (wsAag_own _ _)
-    (fun _ _ _ _ h => wit_faultBody_noVm O hsl hr a ha h)
+    (show (20 : Nat) ≤ 64 by decide)
   obtain ⟨rfl, -⟩ := hP _ _ _ e bs
   have hcap := wit_faultCap (c0 := .copy) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)
   exact Or.inl ⟨hcap, faultNull_spec J rfl hcap⟩
@@ -261,7 +242,7 @@ theorem wit_vcpuFault_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤
   refine kernelEntryVcpuFault_integrityA Wit2.ar1_plat (Wit2.ar1_faultEnv O witZA (wit_hCs O)) 0#u64 hsr0_ok.1 hsr0_ok.2
     I hC (fun Q Rl sb ab τ τPC e bs pc J => ?_) Wit2.witArchSwOf (Wit2.ar1_finPlat O) (tm := witTm)
     (fun _ _ _ hb _ B => Wit.RE.finishAt_ofBody O Wit2.witArchSwOf (wit_hCs O) hb B)
-    trivial trivial trivial O.maxIRQ (wsAag_refined _ _) (wsAag_own _ _) (fun _ _ τp _ h => ?_)
+    trivial trivial trivial O.maxIRQ (wsAag_refined _ _) (wsAag_own _ _) (show (20 : Nat) ≤ 64 by decide)
   · -- the handler scope after the `FAULT_IP` write
     obtain ⟨rfl, -⟩ := hP _ _ _ e bs
     have eab : ab = a1 := by
@@ -274,27 +255,6 @@ theorem wit_vcpuFault_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤
       exact (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst pc))).2.symm
     have hcur := specPtr_inj (J.sr.sch.curThread.symm.trans (eW ▸ ctW))
     exact Or.inl ⟨by rw [hcur]; exact hcap, faultNull_spec J hcur hcap⟩
-  · -- `FinFacts` at the body's end
-    unfold fl4BudgetVcpuFault at h
-    obtain ⟨⟨p, s1⟩, h1, h2⟩ := bind_mem h
-    rw [bs1] at h1
-    obtain ⟨e1, e2⟩ := Prod.mk.inj (show (p, s1) = (true, τ1) from h1)
-    rw [e1, e2] at h2
-    have h3 : ((), τp) ∈ ((NonDet.gets (fun k : State Unit => k.curThread) >>= fun ct =>
-        fl4VcpuFaultIP ct >>= fun _ => handleFault ct (.archFault (.vcpuFault (0#u64).bv)) : SMonad Unit Unit) τ1).1 := h2
-    rw [nd_gets_bindSc] at h3
-    obtain ⟨τW, pw, ctW, nvW, Q, Rl, J2⟩ := wit_vcpuWr (r := r) (mt := mt) (uw := uw) O hsl hr a ha eb1 bs1
-    obtain ⟨⟨u, s2⟩, h4, h5⟩ := bind_mem h3
-    rw [pw] at h4
-    rw [(Prod.mk.inj (show (u, s2) = ((), τW) from h4)).2] at h5
-    have hcur := specPtr_inj (J2.sr.sch.curThread.symm.trans ctW)
-    have hc := faultNull_spec J2 hcur hcap
-    have ec : τ1.curThread = τW.curThread := by
-      have J := (I.J.budgetOkTrueA I.hvp I.P I.hClock I.hnd I.C I.hC I.hNow I.hAr I.hmb
-        (fun s1 a1 σ2 hu e J1 En V CI R Act Cl suf => hC s1 a1 σ2 hu e J1 En V CI R Act Cl suf) eb1 bs1).1
-      rw [ctW, ← cur]; exact J.sr.sch.curThread
-    rw [ec] at h5
-    exact handleFault_null_noVm hc nvW h5
 
 end
 

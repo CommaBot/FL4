@@ -39,7 +39,7 @@ theorem setActive_iv (hm : aag.mayEditReadyQueues) (n : ObjRef) (badge : Badge) 
     by_cases hx : v = n
     · subst hx; rw [Function.update_self] at hv; cases hv; exact absurd rfl (hn _)
     · rw [Function.update_of_ne hx] at hv; exact hv
-  refine ⟨PasRefined.of_ntfnUpdate hs.1.pas hk rfl rfl rfl rfl rfl, ?_, ?_, ?_, ?_⟩
+  refine ⟨PasRefined.of_ntfnUpdate hs.1.pas hk rfl rfl rfl rfl rfl, ?_, ?_, ?_⟩
   · intro m z q hmS hmz hz t ht
     by_cases hx : m = n
     · subst hx
@@ -54,8 +54,6 @@ theorem setActive_iv (hm : aag.mayEditReadyQueues) (n : ObjRef) (badge : Badge) 
         intro e; rw [e, hk] at htc; cases htc
       show Function.update _ _ _ t = _
       rw [Function.update_of_ne hne]; exact htc
-  · intro p u hp
-    exact hs.1.inv0 p u (nt p _ hp (by simp))
   · intro m hmS z tp tc hmz hb htc
     have htc' := nt tp _ htc (by simp)
     by_cases hx : m = n

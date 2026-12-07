@@ -5,8 +5,7 @@ NBSendWait). The second half of a combined call runs from the first half's recor
 `IpcInvA`, since a passive server has no scheduling context there.
 
 Premises: those of `syscallRecv_refinesA` / `syscallComb_refinesA`, the policy flags, [P] `hMax`, debug reply off for the
-combined calls, `FinFacts` [S]; for the combined calls also `ArmEnv`, `hHooks` (`RestHooksA`: S3b-A's
-named hooks, not yet theorems) and `hNoVM` [S], both guarded by the run (`AtPostBudgetA`). New module.
+combined calls, [P] `hV` (`numListRegs ≤ 64` at the entry state); for the combined calls also `ArmEnv` and `hNoVM` [S], run-guarded (`AtPostBudgetA`). New module.
 -/
 import Fl4ProofsA64.P4.AcEntrySendS3b
 import Fl4ProofsA64.P4.AcRecvS3b
@@ -77,9 +76,7 @@ theorem kernelEntryRecv_integrityA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z)
       ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view)
     (aag : PASA Lb) (hmq : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
     (hMax : kernelConfig.maxIRQ = 5375) (hp : PasRefined aag σ) (hown : aag.objAbs σ.curThread = aag.subject)
-    (hV : ∀ s' a' τp, kBodyA st ar s a (.syscall number rep call) = ok (s', a') →
-      ((), τp) ∈ (kOpA (.syscall number rep call) σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τp m → FinFacts τp) :
+    (hV : σ.archState.armGicvcpuNumlistregs ≤ 64) :
     kCodeA st ar s a (.syscall number rep call) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ Integrity aag σ τ ∧ PasRefined aag τ)
         (kOpA (.syscall number rep call) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ := by
@@ -134,11 +131,7 @@ theorem kernelEntryComb_integrityA [PlainStore st] (hM : MaxSpi ar) (hPl : ArchP
     (hMax : kernelConfig.maxIRQ = 5375) (hp : PasRefined aag σ) (hown : aag.objAbs σ.curThread = aag.subject)
     (hNoVM : AtPostBudgetA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ
       (fun _ _ _ _ τ => ∀ x, τ.kheap τ.curThread = some (.tcb x) → x.tcbState ≠ .ext .runningVM))
-    (hHooks : AtPostBudgetA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ
-      (fun _ _ _ _ τ => RestHooksA aag τ))
-    (hV : ∀ s' a' τp, kBodyA st ar s a (.syscall number false call) = ok (s', a') →
-      ((), τp) ∈ (kOpA (.syscall number false call) σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τp m → FinFacts τp) :
+    (hV : σ.archState.armGicvcpuNumlistregs ≤ 64) :
     kCodeA st ar s a (.syscall number false call) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ Integrity aag σ τ ∧ PasRefined aag τ)
         (kOpA (.syscall number false call) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ := by
@@ -154,7 +147,7 @@ theorem kernelEntryComb_integrityA [PlainStore st] (hM : MaxSpi ar) (hPl : ArchP
   have ownτ : aag.objAbs τ.curThread = aag.subject := by rw [hct]; exact hown
   have htcb := curIdle_of_entry J (hNoVM Q Rl sb ab τ G J)
   have K1 := handleInvocation_entry J.toJStage3EntryA EnvP hpτ ownτ htcb false false true true _
-    (armRest_entry J.toJStage3EntryA EnvP hpτ ownτ htcb hMax (hHooks Q Rl sb ab τ G J) _ _ _ _ _) _ first
+    (armRest_entry J.toJStage3EntryA EnvP hpτ ownτ htcb hMax _ _ _ _ _) _ first
   obtain ⟨core, hv, tc, htc3, hnq⟩ := recvFacts_of_pre P3
   have c3 : σ3.curThread = τ.curThread := by
     rw [show σ3.curThread = specPtr (LS.curW s3) from P3.sr.sch.curThread,

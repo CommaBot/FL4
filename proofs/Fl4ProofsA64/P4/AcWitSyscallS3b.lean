@@ -89,9 +89,6 @@ theorem wit_syscall_integrityA (O : OpaqueWA)
       exact congrArg (fun p => p.2.1) (ok_inj_ff (ebr.symm.trans hb))
     · rw [eτ] at eb
       exact (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst eb))).2.symm
-  have hHooks : WAt (mt := mt) (sl := sl) (uw := uw) r a
-      (fun _ _ _ _ τ => RestHooksA (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) τ) :=
-    fun _ _ sb ab τ P _ => ⟨by rw [(post P).2]; exact nvτ⟩
   have hFm : WAt (mt := mt) (sl := sl) (uw := uw) r a
       (fun _ _ sb _ τ => ∀ (calling blocking donate : Bool) (τ1 : State Unit) (s1 : BS) (a1 : WA),
         (.error (), τ1) ∈ ((fl4HandleInvocationR (Z := Unit) false calling blocking donate false
@@ -99,14 +96,10 @@ theorem wit_syscall_integrityA (O : OpaqueWA)
         A64RelPS3 bst (fun _ _ => True) AR1 Wit2.ar1_plat.ipa fl4A64Platform.numNodes witZA.Cs s1 a1 τ1 (w1MA IB 1) →
         ∀ (r' : BS × WA) (τm : State Unit), syscall.mcs_preemption_point bst AR1 s1 a1 = ok r' →
           A64RelS3 bst (fun _ _ => True) AR1 Wit2.ar1_plat.ipa fl4A64Platform.numNodes witZA.Cs r'.1 r'.2 τm (w1MA IB 1) →
-            FinFacts τm ∧ NoVirtNext τm) := by
+            NoVirtNext τm) := by
     intro Q Rl sb ab τ P J calling blocking donate τ1 s1 a1 h
     rw [(post P).1, (post P).2] at h
     cases (invOk false calling blocking donate _ h).1
-  have hV : ∀ s' a' τp, kBodyA bst AR1 (witS r wNow mt sl uw) a (.syscall number false call) = ok (s', a') →
-      ((), τp) ∈ (kOpA (.syscall number false call) (witSA wNow mt sl uw)).1 →
-      A64RelS3 bst (fun _ _ => True) AR1 Wit2.ar1_plat.ipa fl4A64Platform.numNodes witZA.Cs s' a' τp (w1MA IB 1) →
-        FinFacts τp := fun _ _ _ _ m _ => Wit.wit_bodyNoVm O U hsl hr a ha number false call hc m
   refine ⟨wsAag_wf _ _, wsAag_refined _ _, wsAag_nontrivial _ _, ?_⟩
   have notRecv : ¬ IsRecvCall call := by rcases hc with rfl | rfl | rfl <;> simp [IsRecvCall]
   have notComb : ¬ IsCombCall call := by rcases hc with rfl | rfl | rfl <;> simp [IsCombCall]
@@ -116,7 +109,7 @@ theorem wit_syscall_integrityA (O : OpaqueWA)
     ⟨fun _ => Hy.hScope, fun h => absurd h notRecv, fun h => absurd h notComb⟩ Hy.hGap
     (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) trivial trivial (Set.mem_univ _) trivial trivial
     trivial O.chunk O.ipaBits O.maxIRQ (wsAag_refined _ _) (wsAag_own _ _)
-    ⟨fun _ => hNoVM, fun _ => hHooks, fun _ => hFm, hV⟩
+    ⟨fun _ => hNoVM, fun _ => hFm, show (20 : Nat) ≤ 64 by decide⟩
 
 end
 

@@ -5,7 +5,7 @@ P4 (DESIGN.md §9), S3b-W, AArch64: **`kernelEntryRecv_integrityA` is not vacuou
 At the P3 receive witness (`wit_recv_top`: the `w1` boot state whose CAP register names a cptr the CSpace walk rejects, so
 every receive takes the cap-fault arm with a `Null` handler) the premises of `kernelEntryRecv_integrityA` are instantiated: the
 P3 side is `RecvEntryHyps`, the policy is `wsAag` (`AcWitPolS3b`), `hown` and the flags hold. The theorem takes no `ArmEnv`.
-No finish hypothesis is left: `FinFacts` at the outcome (`Inv0`, the `runningVM` clause) is proved (`wit_recvNoVm`). Arm exercised: the cap-fault arm only (`w1` has no endpoint or notification). Named premises: `OpaqueWA` [P],
+Arm exercised: the cap-fault arm only (`w1` has no endpoint or notification). Named premises: `OpaqueWA` [P],
 the witness parameters. New module.
 -/
 import Fl4ProofsA64.P4.AcWitPolS3b
@@ -51,7 +51,7 @@ theorem wit_recv_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.b
   exact kernelEntryRecv_integrityA Hy.hPl Hy.Env Hy.hlimit Hy.hag Hy.hconv Hy.v2 Hy.arch Hy.P number rep call hnum hc
     Hy.run Hy.I Hy.hCharge Hy.hScope Hy.hGap (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread)
     trivial trivial trivial O.maxIRQ (wsAag_refined _ _) (wsAag_own _ _)
-    (fun s' a' τp e m' R p t h => wit_recvNoVm O hsl hr a ha number rep call hc m' p t h)
+    (show (20 : Nat) ≤ 64 by decide)
 
 end
 

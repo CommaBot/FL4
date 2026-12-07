@@ -133,7 +133,8 @@ theorem witI_objs :
 /-- **The S1 integrity top at the witness**: the policy is well formed and refines the state, the subject does not
 control the bystander, and the conclusion of `kernelEntryIrq_integrityA` holds. **Scope**: this exercises only the
 reserved-IRQ path at `w1` (the line the oracle delivers is the reserved one); it proves that the premises, the policy with a
-non-trivial bystander and the conclusion are jointly satisfiable. A richer witness covering signal, IPC and timer-wake
+non-trivial bystander and the conclusion are jointly satisfiable. `FinVm` after the body is `finVm_irqBody`
+(entry `VmFin` from the record; the list-register bound is the witness's 20). A richer witness covering signal, IPC and timer-wake
 paths is an S3b deliverable. -/
 theorem wit_irq_integrityA {r : U64} (hL : ∀ n, irqOracle n = BitVec.ofNat 13 wIrq.val) (O : OpaqueWA)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
@@ -150,21 +151,18 @@ theorem wit_irq_integrityA {r : U64} (hL : ∀ n, irqOracle n = BitVec.ofNat 13 
   refine ⟨witAag_wf, witAag_refined _, witAag_nontrivial, ?_⟩
   obtain ⟨h, -⟩ := wit_top_irq hL O hsl hr a ha (uw := uw) (mt := mt) (r := r)
   have X := (wit_irqJ O hsl hr a (uw := uw) (mt := mt) (r := r)).toJStage3EntryA
-  obtain ⟨h0, -⟩ := witI_objs (mt := mt) (sl := sl) (uw := uw)
   refine kernelEntryIrq_integrityA h.hA h.hPl h.IE h.h1 h.hCs h.hZ h.hmbA h.hag h.hmax h.htu h.v2 wIrq X h.sact
     h.noSwitch h.hvp h.P h.hClock h.hnd h.V h.C h.CI h.R h.Act h.hNow h.hAr h.hEnt h.hni h.hct h.hsch h.hCharge h.line
-    h.hres h.orc h.arch h.PF h.hGap witAag trivial trivial trivial trivial (witAag_refined _) h0
+    h.hres h.orc h.arch h.PF h.hGap witAag trivial trivial trivial trivial (witAag_refined _) (by show (20 : Nat) ≤ 64; decide)
     (fun y hy => ?_)
   have eX := Sched.fl4UpdateTimestamp_eqA (witISA mt sl uw)
   rw [eX] at hy
   have e := Set.mem_singleton_iff.1 hy
   subst e
-  refine ⟨fun z hz => ?_, fun _ => ?_⟩
-  · rw [wit_hsufI O hsl eX] at hz
-    have e := Set.mem_singleton_iff.1 hz
-    rw [e]
-  · rw [hL]
-    exact wit_hres (by decide : wIrq.val < 5376)
+  refine fun z hz => ?_
+  rw [wit_hsufI O hsl eX] at hz
+  have e := Set.mem_singleton_iff.1 hz
+  rw [e]
 
 end
 

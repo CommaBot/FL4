@@ -2,8 +2,7 @@
 P4 (DESIGN.md §9), S3b-A, AArch64: **`ArmRest`, per arm**: `DecPost` for the notification cap, (TCB, SchedContext caps and the VCPU
 InjectIRQ label in the following sections), joining the decoder's inversion to the performed arm (`AcShellArmsS3b`'s pattern).
 
-Premises (named): the S1 scoped facts at the invocation's start `Inv0 σ` and `BoundShape` (carried by the entry top as
-`FinFacts`; to be retired by S1's author). New module; no S3b-top file is edited.
+Premises (named): `BoundShape` at the invocation's start. New module; no S3b-top file is edited.
 -/
 import Fl4ProofsA64.P4.AcDispatchS3b
 import Fl4ProofsA64.P4.AcPerformTcbS3b
@@ -72,7 +71,7 @@ variable (F : ArmFacts aag σ) (LU : LookedUp aag σ slot cap ex)
 include F LU hl h
 
 /-- **A signal through a held notification cap**: `hQ` is the entry's `sigSet_queueBlocked`, `hI0`/`hbs` S1's scoped facts. -/
-theorem decPost_notification (hm : aag.mayEditReadyQueues) (hI0 : Inv0 σ) (hbs : BoundShape (sigSet σ) σ)
+theorem decPost_notification (hm : aag.mayEditReadyQueues) (hbs : BoundShape (sigSet σ) σ)
     (hQ : NtfnQueueBlockedA (sigSet σ) σ) {p : ObjRef} {b : Badge} {R : CapRights}
     (hc : cap = .notificationCap p b R) : DecPost aag σ blocking calling donate r s' := by
   refine decPost_ro F hl h fun oper ho σp C hcd hpp y hy => ?_
@@ -85,7 +84,7 @@ theorem decPost_notification (hm : aag.mayEditReadyQueues) (hI0 : Inv0 σ) (hbs 
     have eo := Except.ok.inj (Prod.mk.inj e).1
     subst eo
     have hsig : SigInv aag (insert p (sigSet σ)) σ :=
-      ⟨F.pas, ntfnQB_insert F.ipc.k LU.cap.holder LU.cap.cap hQ, hI0, ntfnBS_insert F.ipc.k LU.cap.holder LU.cap.cap hbs,
+      ⟨F.pas, ntfnQB_insert F.ipc.k LU.cap.holder LU.cap.cap hQ, ntfnBS_insert F.ipc.k LU.cap.holder LU.cap.cap hbs,
         fun t tc n hk hb => Set.mem_insert_of_mem _ (sigSet_bound σ t tc n hk hb)⟩
     exact perform_notification hm (LU.cap.carry C) hs (Set.mem_insert _ _) (hsig.carry hpp C) hy
   · exact absurd ho throw_no
@@ -508,7 +507,7 @@ include F LU hL h
 /-- **A cap that is not an architecture cap, under the InjectIRQ label**: the label-independent caps decode as at label 0;
 every other decoder refuses an architecture label. -/
 theorem decPost_injNonArch (hm : aag.mayEditReadyQueues) (hna : ∀ a, cap ≠ .archObjectCap a)
-    (hI0 : Inv0 σ) (hbs : BoundShape (sigSet σ) σ) (hQ : NtfnQueueBlockedA (sigSet σ) σ) :
+    (hbs : BoundShape (sigSet σ) σ) (hQ : NtfnQueueBlockedA (sigSet σ) σ) :
     DecPost aag σ blocking calling donate r s' := by
   have hl0 : fl4LabelOf 0 ≠ archL .armVCPUInjectIRQ := by decide
   have sw : ∀ c, c = cap → fl4DecodeInvocation (Z := Unit) calling first label args capIndex slot c ex buffer =
@@ -525,7 +524,7 @@ theorem decPost_injNonArch (hm : aag.mayEditReadyQueues) (hna : ∀ a, cap ≠ .
   | replyCap p R =>
     exact decPost_reply F LU hl0 (sw _ rfl (by unfold fl4DecodeInvocation; rfl)) hm rfl
   | notificationCap p b R =>
-    exact decPost_notification F LU hl0 (sw _ rfl (by unfold fl4DecodeInvocation; rfl)) hm hI0 hbs hQ rfl
+    exact decPost_notification F LU hl0 (sw _ rfl (by unfold fl4DecodeInvocation; rfl)) hm hbs hQ rfl
   | archObjectCap a => exact absurd rfl (hna a)
   | irqControlCap =>
     refine noOk (fun oper s hx => ?_)

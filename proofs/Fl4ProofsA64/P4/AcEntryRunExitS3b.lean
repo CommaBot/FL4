@@ -7,11 +7,9 @@ spec body `fl4HandleVcpuRunExit`) composed from P3's `kBody_runExitA` / `kBody_r
 * `runExit_bodyIntegrity`: the body half, `fl4HandleVcpuRunExit_ok'` (S4d/S4f) with `BudP` from the entry facts
   (`BudP.ofInv`: `PasRefined`, the current thread the subject's, `IpcInvA`, `VfhSpecA`), `FinK` from the record, `FreeSt` of the
   current thread from `CurInvA` (`ipcQueuedThreadState = false`), and the [P] constants from `VcpuExitInA`/`FinPlatA`.
-* the finish half is `AcEntryTwoStageS3b.fl4Finish_of_rel` (`fl4Finish_sig` at the record); its scoped fact `FinFacts` ([S],
-  S1/S4: no thread runs a guest at the post-body state) is the **one guarded hypothesis** `hV`, as in every other entry top.
 
 Premises (named): P3's, the policy flags, [P] `hMax`, `PasRefined` and the current thread the subject's at the entry state
-(`hp`, `hown`: the P4 entry facts), [S] `hV` (guarded by the run). No [W], no hook. New module.
+(`hp`, `hown`: the P4 entry facts), [P] `hV` (`numListRegs ≤ 64` at the entry state). No [W], no hook. New module.
 -/
 import Fl4ProofsA64.P4.AcEntryTwoStageS3b
 import Fl4ProofsA64.P4.AcVcpuExit2
@@ -80,9 +78,7 @@ theorem kernelEntry_runExit_integrityA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar
       ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view)
     (aag : PASA Lb) (hmq : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
     (hMax : kernelConfig.maxIRQ = 5375) (hp : PasRefined aag σ) (hown : aag.objAbs σ.curThread = aag.subject)
-    (hV : ∀ s' a' τp, kBodyA st ar s a (kRunExitE stop w1 w2 w3 stopSpec) = ok (s', a') →
-      ((), τp) ∈ (kOpA (kRunExitE stop w1 w2 w3 stopSpec) σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τp m → FinFacts τp) :
+    (hV : σ.archState.armGicvcpuNumlistregs ≤ 64) :
     kCodeA st ar s a (kRunExitE stop w1 w2 w3 stopSpec) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ Integrity aag σ τ ∧ PasRefined aag τ)
         (kOpA (kRunExitE stop w1 w2 w3 stopSpec) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ :=
@@ -103,8 +99,7 @@ theorem kernelEntry_runVppi_integrityA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar
       ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view)
     (aag : PASA Lb) (hmq : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
     (hMax : kernelConfig.maxIRQ = 5375) (hp : PasRefined aag σ) (hown : aag.objAbs σ.curThread = aag.subject)
-    (hV : ∀ s' a' τp, kBodyA st ar s a (kRunVppiE irq) = ok (s', a') → ((), τp) ∈ (kOpA (kRunVppiE irq) σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τp m → FinFacts τp) :
+    (hV : σ.archState.armGicvcpuNumlistregs ≤ 64) :
     kCodeA st ar s a (kRunVppiE irq) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ Integrity aag σ τ ∧ PasRefined aag τ)
         (kOpA (kRunVppiE irq) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ :=
