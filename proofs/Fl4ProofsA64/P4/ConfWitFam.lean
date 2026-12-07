@@ -134,6 +134,75 @@ theorem jS_refined {f : WFam} (h : FamOk f) : PasRefined (wAag gF ExL.lo) (jS f)
     · cases hk; exact absurd hst h.nw1
     · cases hk; exact absurd hst h.nw5
 
+theorem jS_epCapPre {f : WFam} (h : FamOk f) (hq : FamQ f) : EpCapPre (wAag gF ExL.lo) 1 2 rwF (jS f) where
+  refined := jS_refined h
+  inv := (jS_witSt h).invQ (jS_witQ hq)
+  cap := by
+    have k : (jS f).kheap 4 = some (.cnode 1 csF) := by simp [jS_kheap, jK]
+    refine ⟨(4, [false]), 0, ?_, Or.inr ⟨1, csF, k, csF_wf⟩, by simp [wAag]⟩
+    unfold capsOfState
+    dsimp only
+    rw [k]
+    simp [capOf, csF]
+  thread := ⟨f.t1, by simp [jS_kheap, jK]⟩
+
+theorem jS_n0 (f : WFam) (o : Notification) : jS { f with n0 := o } = updK (jS f) 0 (.notification o) := by
+  unfold updK jS
+  congr 1
+  funext x
+  simp only [jK, Function.update_apply]
+  split_ifs <;> simp_all
+
+/-- The two members of a pair, differing in the notification `0` of `hi`, are indistinguishable for `lo`. -/
+theorem jS_pair (f : WFam) {o o' : Notification} (hne : o ≠ o') :
+    ReadsEquiv (wAag gF ExL.lo) (jS { f with n0 := o }) (jS { f with n0 := o' }) ∧
+      AffectsEquiv (wAag gF ExL.lo) ExL.lo (jS { f with n0 := o }) (jS { f with n0 := o' }) ∧
+      jS { f with n0 := o } ≠ jS { f with n0 := o' } := by
+  rw [jS_n0, jS_n0]
+  refine ⟨(ReadsEquiv.refl _ (jS f)).write_unobs (NonArch.notification _) (NonArch.notification _) gF_hidden,
+    (show AffectsEquiv (wAag gF ExL.lo) ExL.lo (jS f) (jS f) from fun _ => StatesEquivForLabels.refl _ _ _).write_unobs
+      (NonArch.notification _) (NonArch.notification _) fun h => gF_hidden h.2, fun h => hne ?_⟩
+  have := congrArg (fun σ : State Unit => σ.kheap 0) h
+  simp [updK] at this
+  exact this
+
+/-- A thread of the family: default but for its state and its bound notification. -/
+def tcbF (st : ThreadState) (bn : Option ObjRef) : Tcb := { defaultTcb 0 with tcbState := st, tcbBoundNotification := bn }
+
+theorem witTcb_of {st : ThreadState} {bn : Option ObjRef} (hst : ∀ o a, (o, a) ∈ tcbStToAuth st → o ≠ 0)
+    (hnw : st ≠ .blockedOnNotification 0) (hrr : ∀ ep r pl, st = .blockedOnReceive ep (some r) pl → r ≠ 0)
+    (hbn : ∀ n, bn = some n → n ≠ 0) : WitTcb (tcbF st bn) :=
+  { c1 := rfl, c2 := rfl, c3 := rfl, c4 := rfl, c5 := rfl, c6 := rfl, c7 := rfl, sc := rfl, vcpu := rfl, run := rfl, dom := rfl
+    st := Or.inl hst, rr := hrr, bn := hbn }
+
+theorem stAuth_none {st : ThreadState} (h : st = .running ∨ st = .inactive ∨ ∃ r, st = .blockedOnReply r) :
+    ∀ o a, (o, a) ∈ tcbStToAuth st → o ≠ 0 := by
+  intro o a hm
+  rcases h with rfl | rfl | ⟨r, rfl⟩ <;> simp [tcbStToAuth] at hm
+
+theorem stAuth_send {ep : ObjRef} (hne : ep ≠ 0) (pl : SenderPayload) :
+    ∀ o a, (o, a) ∈ tcbStToAuth (.blockedOnSend ep pl) → o ≠ 0 := by
+  intro o a hm
+  simp only [tcbStToAuth, Set.mem_setOf_eq] at hm
+  rcases hm with h | ⟨-, h | h⟩ | ⟨-, h⟩ <;> (simp only [Prod.mk.injEq] at h; obtain ⟨rfl, -⟩ := h; exact hne)
+
+theorem stAuth_recv {ep : ObjRef} (hne : ep ≠ 0) (r : Option ObjRef) (pl : ReceiverPayload) :
+    ∀ o a, (o, a) ∈ tcbStToAuth (.blockedOnReceive ep r pl) → o ≠ 0 := by
+  intro o a hm
+  simp only [tcbStToAuth, Set.mem_setOf_eq] at hm
+  rcases hm with h | ⟨-, h⟩ <;> (simp only [Prod.mk.injEq] at h; obtain ⟨rfl, -⟩ := h; exact hne)
+
+/-! ### Closure of the post-states -/
+
+theorem WitSt.blockStep {σ : State Unit} (S : WitSt σ) {t : ObjRef} {x : Tcb} {ts : ThreadState} (ht : t ≠ 0)
+    (hx : WitTcb { x with tcbState := ts }) : WitSt (blockStep σ t x ts) := by
+  unfold blockStep
+  have U := S.upd t (ko := .tcb { x with tcbState := ts }) (Or.inr (Or.inl ⟨_, rfl, ht, hx⟩))
+  split_ifs
+  · exact U.of_eq rfl rfl rfl rfl
+  · exact U
+
+
 end
 
 end Fl4ProofsA64.P4
