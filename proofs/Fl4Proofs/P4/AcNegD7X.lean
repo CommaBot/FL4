@@ -31,10 +31,6 @@ local macro "auth_simp" : tactic => `(tactic| simp_all [aag0, aagE, Fl4AcBase.PA
   Fl4AcBase.PAS.hasAuthToLabel, directSend, directCall, directReply, indirectSend, StopAuth, receiveBlockedOn,
   sendBlockedOn, epRecvBlocked, awaitingReply, callBlocked, allowedCallBlocked, blockedOn])
 
-local macro "close_nat" : tactic => `(tactic| all_goals first
-  | omega
-  | (split_ifs at * <;> first | omega | (simp_all; done) | (simp_all; omega)))
-
 /-! ### Registers of a completed yield -/
 
 /-- A bystander thread that yielded and is `inactive`, with the registers outside the yield's reply as in `R`. -/
@@ -56,8 +52,8 @@ theorem ydQ_step (R : UserRegs) (a b : Option KernelObject) (h : IntegrityAtomic
     · exfalso; simp [aag0] at h1 h2; exact h1.2 (h2 h1.1)
   all_goals
     exfalso
-    obtain ⟨hst, -, hbn, -⟩ := q <;> auth_simp
-    all_goals close_nat
+    obtain ⟨hst, -, hbn, -⟩ := q
+    auth_simp
 
 /-- **Completing a yield writes no register outside `yieldRegs`.** -/
 theorem not_integrity_yieldRegs {σ σ' : State Unit} {p : ObjRef} {t t' : Tcb} {r : Register}
@@ -116,8 +112,7 @@ theorem noScQ_step {q : ObjRef} (hq : aagR.objAbs q = 1) (a b : Option KernelObj
     | exact k
     | (exfalso; simp [aagR, NoScQ] at *; done)
     | (exfalso; simp only [aagR] at *
-       auth_simp
-       all_goals close_nat)
+       auth_simp)
 
 /-- **A signal or `activate` gives a bystander thread no context of the bystander's own label.** -/
 theorem not_integrity_tcbSc_of {σ σ' : State Unit} {p q : ObjRef} {t t' : Tcb} (hp : aagR.objAbs p = 1)
@@ -168,9 +163,7 @@ theorem scTcbQ_step {E : Set (Nat × Auth × Nat)} (hE : E ⊆ {(1, .receive, 0)
     rcases mem _ h with e | e | e <;> simp at e
     subst e
     rcases mem _ hs with e | e | e <;> simp at e
-  all_goals first
-    | exact k
-    | (exfalso; simp [ScTcbQ] at k; done)
+  all_goals exact k
 
 /-- **A signal or `activate` rebinds no bystander context**: without a `sigDonate` edge to it, or when already bound. -/
 theorem not_integrity_scTcb_of {E : Set (Nat × Auth × Nat)} (hE : E ⊆ {(1, .receive, 0), (0, .sigDonate, 1)})
