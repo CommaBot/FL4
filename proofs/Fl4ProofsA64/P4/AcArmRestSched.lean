@@ -5,6 +5,7 @@ holds at the invocation's start (`AcInvQA.tcbSc`) and is kept by the install and
 **[S2f-pending]**: `fl4InstallTcbCap` keeps `TcbScLink t` (the install runs `fl4CapDelete`, whose finalise arms write contexts
 and TCBs; FinInv's `AcInvQcapA` does not mention this link). New module.
 -/
+import Fl4ProofsA64.P4.AcTcbInstQ
 import Fl4ProofsA64.P4.AcArmRestLink
 
 set_option synthInstance.maxSize 4096
@@ -58,8 +59,8 @@ theorem bindE_liftE {α β : Type} {m : SMonad Unit α} {f : α → PMonad Unit 
     cases (Prod.mk.inj e).1
 
 /-- **`threadControlSched`**, `hScOwn` replaced by the link. -/
-theorem perform_tcb_schedL (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK)
-    (hpp : PasRefined aag σp) (I : FinK σ) (hq : AcInvQA σ) (C : Carry t0 σ σp) {t : ObjRef}
+theorem perform_tcb_schedL (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK'') (ha : ArchFinOk aag FinK'')
+    (hpp : PasRefined aag σp) (I : FinK'' σ) (hq : AcInvQA σ) (C : Carry t0 σ σp) {t : ObjRef}
     (ht : aag.objAbs t = aag.subject) (hInst : InstKeeps t) {inv : TcbInvocation} (hi : SchedOk aag t inv)
     {block call donate : Bool} {y : Except Unit (List Data) × State Unit}
     (h : y ∈ ((fl4PerformInvocation block call donate (.invokeTCB inv) : PMonad Unit (List Data)) σp).1) :
@@ -80,7 +81,7 @@ theorem perform_tcb_schedL (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK)
           | some scPtr => fl4TcbBindSc scPtr tg) sc
       NonDetE.returnOk [] : PMonad Unit (List Data)) σp).1 := h
   rcases bindE_mem h' with ⟨a, s1, h1, h2⟩ | ⟨e, s1, h1, h2⟩
-  · have F := fl4InstallTcbCap_fpe hr ha ht hfh σp hpp (C.k I) _ h1
+  · have F := fl4InstallTcbCap_fpeK hr ha ht hfh σp hpp (I.carry C) _ h1
     have hl1 : TcbScLink tg s1 := hInst σp slot 3 fh _ h1 (TcbScLink.of_inv (C.q hq)) a rfl
     obtain ⟨u1, s2, hA, g1⟩ := bindE_liftE h2
     have P1 : Integrity aag s1 s2 ∧ PasRefined aag s2 := by
@@ -111,7 +112,7 @@ theorem perform_tcb_schedL (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK)
     rw [e4]
     exact ⟨Integrity.trans F.1 (Integrity.trans P1.1 (Integrity.trans P2.1 P3.1)), P3.2⟩
   · subst h2
-    have F := fl4InstallTcbCap_fpe hr ha ht hfh σp hpp (C.k I) _ h1
+    have F := fl4InstallTcbCap_fpeK hr ha ht hfh σp hpp (I.carry C) _ h1
     exact ⟨F.1, F.2.1⟩
 
 /-- **`TcbHooks.sched`** from `InstKeeps`. -/

@@ -8,6 +8,8 @@ Hooks left in statements (none may reach the entry top): S2f's `FinRest` (CNode 
 `fl4MaxReleaseTime = MAX_RELEASE_TIME`, `fl4MinBudget = MIN_BUDGET`.
 Not covered: `cancelBadgedSends` (no theorem exists yet).
 -/
+import Fl4ProofsA64.P4.AcFinDel
+import Fl4ProofsA64.P4.AcFinKppCarry
 import Fl4ProofsA64.P4.AcPerformS3b
 import Fl4ProofsA64.P4.AcS3bTops
 import Fl4ProofsA64.P4.AcUtFinal
@@ -101,25 +103,25 @@ theorem perform_cnode (hpp : PasRefined aag σp) (C : Carry t0 σ σp) {i : Cnod
   exact arm_unit h fun z hz => invokeCnode_step hpp ha' hz
 
 /-- **CNode delete.** `hr` is S2f's hook. -/
-theorem perform_cnode_delete (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK) (hpp : PasRefined aag σp)
-    (I : FinK σ) (C : Carry t0 σ σp) {slot : CslotPtr} (hown : aag.objAbs slot.1 = aag.subject)
+theorem perform_cnode_delete (hr : FinRest aag FinK'') (ha : ArchFinOk aag FinK'') (hpp : PasRefined aag σp)
+    (I : FinK'' σ) (C : Carry t0 σ σp) {slot : CslotPtr} (hown : aag.objAbs slot.1 = aag.subject)
     {block call donate : Bool} {y : Except Unit (List Data) × State Unit}
     (h : y ∈ ((fl4PerformInvocation block call donate (.invokeCNode (.deleteCall slot)) :
       PMonad Unit (List Data)) σp).1) : Integrity aag σp y.2 ∧ PasRefined aag y.2 := by
   unfold fl4PerformInvocation at h
   refine arm_unit h fun z hz => ?_
-  have P := fl4CapDelete_fin hr ha (finStable_qcap aag) hpp (C.k I) hown hz
+  have P := fl4CapDelete_fin hr ha (finStable_k'' aag) hpp (I.carry C) hown hz
   exact ⟨P.1, P.2.1⟩
 
 /-- **CNode revoke.** -/
-theorem perform_cnode_revoke (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK) (hpp : PasRefined aag σp)
-    (I : FinK σ) (C : Carry t0 σ σp) {slot : CslotPtr} (hown : aag.objAbs slot.1 = aag.subject)
+theorem perform_cnode_revoke (hr : FinRest aag FinK'') (ha : ArchFinOk aag FinK'') (hpp : PasRefined aag σp)
+    (I : FinK'' σ) (C : Carry t0 σ σp) {slot : CslotPtr} (hown : aag.objAbs slot.1 = aag.subject)
     {block call donate : Bool} {y : Except Unit (List Data) × State Unit}
     (h : y ∈ ((fl4PerformInvocation block call donate (.invokeCNode (.revokeCall slot)) :
       PMonad Unit (List Data)) σp).1) : Integrity aag σp y.2 ∧ PasRefined aag y.2 := by
   unfold fl4PerformInvocation at h
   refine arm_unit h fun z hz => ?_
-  have P := fl4CapRevoke_fin hr ha (finStable_qcap aag) hpp (C.k I) hown hz
+  have P := fl4CapRevoke_fin hr ha (finStable_k'' aag) hpp (I.carry C) hown hz
   exact ⟨P.1, P.2.1⟩
 
 /-- **Domain invocation** (`DomainSet`). -/
@@ -215,7 +217,7 @@ theorem perform_irqHandler (hp : PasRefined aag σ) (hpp : PasRefined aag σp) (
     {irq : Irq} {cps : List (Cap × CslotPtr)} {inv : IrqHandlerInvocation} {s' : State Unit}
     (hh : HeldOwned aag σ (.irqHandlerCap irq))
     (hx : ∀ c ∈ cps, aag.objAbs c.2.1 = aag.subject ∧ capsOfState σ c.2 = some c.1)
-    (hDel : ∀ slot, aag.objAbs slot.1 = aag.subject → PIV aag (capDeleteOne slot : SMonad Unit Unit))
+    (hm : aag.mayEditReadyQueues) (hk : FinK'' σp)
     (hDelSrc : ∀ slot src cap, aag.objAbs slot.1 = aag.subject → ∀ s : State Unit, PasRefined aag s →
       capsOfState s src = some cap → ∀ x ∈ ((capDeleteOne slot : SMonad Unit Unit) s).1, capsOfState x.2 src = some cap)
     (hdec : (Except.ok inv, s') ∈ ((decodeIrqHandlerInvocation label irq cps :
@@ -230,13 +232,16 @@ theorem perform_irqHandler (hp : PasRefined aag σ) (hpp : PasRefined aag σp) (
   obtain ⟨a, s1, h1, e⟩ := liftE_mem hz
   have ey : z.2 = s1 := (Prod.mk.inj e).2
   rw [ey]
+  have del : ∀ sl : CslotPtr, aag.objAbs sl.1 = aag.subject → ∀ s : State Unit, PasRefined aag s → FinK'' s →
+      ∀ x ∈ ((capDeleteOne sl : SMonad Unit Unit) s).1, Integrity aag s x.2 ∧ PasRefined aag x.2 :=
+    fun _ o _ p k _ hx => ⟨(capDeleteOne_guarded hm p k o hx).1, (capDeleteOne_guarded hm p k o hx).2.1⟩
   cases inv with
   | aCKIrq i =>
     have hk : MKp (maskInterrupt false i) := by
       unfold maskInterrupt; exact MKp.modify _ fun _ => ⟨rfl, rfl, rfl, rfl⟩
     exact PIV.doMachineOp hk σp hpp _ h1
-  | setIRQHandler i c sl => exact invokeIrqHandler_step hpp ha' hDel hDelSrc h1
-  | clearIRQHandler i => exact invokeIrqHandler_step hpp ha' hDel hDelSrc h1
+  | setIRQHandler i c sl => exact invokeIrqHandler_step hpp ha' (G := FinK'') del hk hDelSrc h1
+  | clearIRQHandler i => exact invokeIrqHandler_step hpp ha' (G := FinK'') del hk hDelSrc h1
 
 end
 

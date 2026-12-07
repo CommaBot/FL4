@@ -48,9 +48,8 @@ structure ArmEnv (aag : PASA L) : Prop where
   minBudget : fl4MinBudget = MIN_BUDGET
   chunk : ResetChunkBitsP
   arch : ArchInvOk aag
-  finRest : FinRest aag FinK
-  archFin : ArchFinOk aag FinK
-  del : ∀ sl : CslotPtr, aag.objAbs sl.1 = aag.subject → PIV aag (capDeleteOne sl : SMonad Unit Unit)
+  finRest : FinRest aag FinK''
+  archFin : ArchFinOk aag FinK''
   delSrc : ∀ sl src c, aag.objAbs sl.1 = aag.subject → ∀ s : State Unit, PasRefined aag s →
     capsOfState s src = some c → ∀ x ∈ ((capDeleteOne sl : SMonad Unit Unit) s).1, capsOfState x.2 src = some c
 
@@ -84,7 +83,7 @@ theorem handleInvocation_entry {S : Type} {st : machine.Store S} [LawfulStore st
   | endpointCap p b R => exact decPost_endpoint F LU hl h Env.mq rfl
   | replyCap p R => exact decPost_reply F LU hl h Env.mq rfl
   | irqControlCap => exact decPost_irqControl F LU hl h rfl
-  | irqHandlerCap irq => exact decPost_irqHandler F LU hl h rfl Env.del Env.delSrc
+  | irqHandlerCap irq => exact decPost_irqHandler F LU hl h rfl Env.mq Env.delSrc
   | domainCap => exact decPost_domain F LU hl h Env.mq Env.domains rfl
   | schedControlCap => exact decPost_schedControl F LU hl h Env.mq Env.limit Env.minBudget rfl
   | cnodeCap o bits g => exact decPost_cnode F LU hl h Env.mq Env.finRest Env.archFin rfl

@@ -12,7 +12,7 @@ oracle = VGIC maintenance, i.e. "no pending interrupt") the premises of the theo
 * `hact`, `hfire`, `hsend`, `hMax`, `limit`, `minBudget`, `chunk`, `mq`, `domains`, `grant` hold.
 
 Still **hypotheses** (not yet theorems elsewhere; the interim witness is exactly as vacuity-complete as they are): the [W] hooks
-of `ArmEnv` (`FinRest`, S2f's `del` / `delSrc`); the hooks of `armRest_of_factsB` (`RestHooksA`:
+of `ArmEnv` (the reply cancel `hRY`, S2f's `delSrc`); the hooks of `armRest_of_factsB` (`RestHooksA`:
 `TcbHooks`, `hne`, `hYield`; `FinFacts` at the post-budget state is a hypothesis too); `hFm` (the
 preemption path: `w1`'s oracle does not reach it, so that coverage is not exercised); `hV` (`FinFacts` at the outcome, line (b)).
 A closing `wit_syscall_integrityA` replaces this once S4, S2f and S3b-A2 deliver them. Named premises: `OpaqueWA` [P], `hI`
@@ -64,10 +64,12 @@ theorem wit_syscall_integrityA_partial (O : OpaqueWA)
     (ha : WClock a (witSA wNow mt sl uw).machineState) (number : I64) (call : Fl4SpecA64.Syscall)
     (hnum : number = syscallNumberA call) (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall)
     -- [W] / S2f hooks of `ArmEnv` (not yet theorems)
-    (hFR : FinRest (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) FinK)
-    (hdel : ∀ slp : CslotPtr, (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).objAbs slp.1 =
-      (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).subject →
-      PIV (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) (capDeleteOne slp : SMonad Unit Unit))
+    (hRY : ∀ (t : ObjRef) (σ : State Unit) r, PasRefined (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) σ →
+      (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).objAbs t =
+        (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).subject → tcbStates σ t = some (.blockedOnReply r) →
+      ∀ y ∈ ((cancelIpc t : SMonad Unit Unit) σ).1,
+        Integrity (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) σ y.2 ∧
+        PasRefined (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) y.2)
     (hdelSrc : ∀ slp src c, (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).objAbs slp.1 =
       (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).subject → ∀ s : State Unit,
       PasRefined (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) s →
@@ -118,7 +120,7 @@ theorem wit_syscall_integrityA_partial (O : OpaqueWA)
     ⟨fun _ => Hy.hScope, fun h => absurd h notRecv, fun h => absurd h notComb⟩ Hy.hGap
     (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) trivial trivial (Set.mem_univ _) trivial trivial
     trivial O.chunk O.ipaBits O.maxIRQ (wsAag_refined _ _) (wsAag_own _ _)
-    ⟨fun _ => hFR, fun _ => hdel, fun _ => hdelSrc, fun _ => hNoVM, fun _ => hHooks, fun _ => hFm, hV⟩
+    ⟨fun _ => hRY, fun _ => hdelSrc, fun _ => hNoVM, fun _ => hHooks, fun _ => hFm, hV⟩
 
 end
 

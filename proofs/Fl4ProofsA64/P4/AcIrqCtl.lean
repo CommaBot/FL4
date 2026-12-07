@@ -151,8 +151,9 @@ theorem irqAbs_of_handler {σ : State Z} (hp : PasRefined aag σ) {irq : Irq}
 subject's objects keeps `PasRefined` and (`hDelSrc`) the content of the slot the new cap is copied from. -/
 theorem invokeIrqHandler_step {σ : State Z} {ih : IrqHandlerInvocation} {y : Unit × State Z} (hp : PasRefined aag σ)
     (ha : IrqHdlAuth aag σ ih)
-    (hDel : ∀ slot, aag.objAbs slot.1 = aag.subject → PIV aag (capDeleteOne slot : SMonad Z Unit))
-    (hDelSrc : ∀ slot src cap, aag.objAbs slot.1 = aag.subject → ∀ s : State Z, PasRefined aag s →
+    {G : State Z → Prop} (hDel : ∀ slot : CslotPtr, aag.objAbs slot.1 = aag.subject → ∀ s : State Z, PasRefined aag s → G s →
+      ∀ x ∈ ((capDeleteOne slot : SMonad Z Unit) s).1, Integrity aag s x.2 ∧ PasRefined aag x.2)
+    (hG : G σ) (hDelSrc : ∀ slot src cap, aag.objAbs slot.1 = aag.subject → ∀ s : State Z, PasRefined aag s →
       capsOfState s src = some cap → ∀ x ∈ ((capDeleteOne slot : SMonad Z Unit) s).1, capsOfState x.2 src = some cap)
     (h : y ∈ ((invokeIrqHandler ih : SMonad Z Unit) σ).1) : Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
   cases ih with
@@ -162,28 +163,29 @@ theorem invokeIrqHandler_step {σ : State Z} {ih : IrqHandlerInvocation} {y : Un
   | clearIRQHandler irq =>
     unfold invokeIrqHandler at h
     have hirq := irqAbs_of_handler hp ha
-    have key : IV aag (fun s : State Z => PasRefined aag s) (getIrqSlot irq >>= fun slot => capDeleteOne slot)
+    have key : IV aag (fun s : State Z => PasRefined aag s ∧ G s) (getIrqSlot irq >>= fun slot => capDeleteOne slot)
         (fun _ s => PasRefined aag s) :=
-      IV.bind (Q' := fun slot s => PasRefined aag s ∧ aag.objAbs slot.1 = aag.subject)
-        (IV.gets _ fun s hs => ⟨hs, by simp only; rw [hs.irqMap]; exact hirq⟩)
-        (fun slot s hs x hx => hDel slot hs.2 s hs.1 x hx)
-    exact key σ hp y h
+      IV.bind (Q' := fun slot s => (PasRefined aag s ∧ G s) ∧ aag.objAbs slot.1 = aag.subject)
+        (IV.gets _ fun s hs => ⟨hs, by simp only; rw [hs.1.irqMap]; exact hirq⟩)
+        (fun slot s hs x hx => hDel slot hs.2 s hs.1.1 hs.1.2 x hx)
+    exact key σ ⟨hp, hG⟩ y h
   | setIRQHandler irq cap src =>
     obtain ⟨hh, hsrc, hcap⟩ := ha
     unfold invokeIrqHandler at h
     have hirq := irqAbs_of_handler hp hh
-    have key : IV aag (fun s : State Z => PasRefined aag s ∧ capsOfState s src = some cap)
+    have key : IV aag (fun s : State Z => (PasRefined aag s ∧ capsOfState s src = some cap) ∧ G s)
         (getIrqSlot irq >>= fun irqSlot => capDeleteOne irqSlot >>= fun _ => capInsert cap src irqSlot)
         (fun _ s => PasRefined aag s) :=
-      IV.bind (Q' := fun slot s => (PasRefined aag s ∧ capsOfState s src = some cap) ∧ aag.objAbs slot.1 = aag.subject)
-        (IV.gets _ fun s hs => ⟨hs, by simp only; rw [hs.1.irqMap]; exact hirq⟩)
+      IV.bind (Q' := fun slot s => ((PasRefined aag s ∧ capsOfState s src = some cap) ∧ G s) ∧
+          aag.objAbs slot.1 = aag.subject)
+        (IV.gets _ fun s hs => ⟨hs, by simp only; rw [hs.1.1.irqMap]; exact hirq⟩)
         (fun slot => IV.bind
           (Q' := fun _ s => (PasRefined aag s ∧ capsOfState s src = some cap) ∧ aag.objAbs slot.1 = aag.subject)
-          (fun s hs x hx => ⟨(hDel slot hs.2 s hs.1.1 x hx).1,
-            ⟨(hDel slot hs.2 s hs.1.1 x hx).2, hDelSrc slot src cap hs.2 s hs.1.1 hs.1.2 x hx⟩, hs.2⟩)
+          (fun s hs x hx => ⟨(hDel slot hs.2 s hs.1.1.1 hs.1.2 x hx).1,
+            ⟨(hDel slot hs.2 s hs.1.1.1 hs.1.2 x hx).2, hDelSrc slot src cap hs.2 s hs.1.1.1 hs.1.1.2 x hx⟩, hs.2⟩)
           (fun _ s hs x hx => capInsert_step hs.1.1 hsrc hs.2
             (fun sc h' => by rw [hs.1.2] at h'; cases h'; exact AuthDerived.refl _) hx))
-    exact key σ ⟨hp, hcap⟩ y h
+    exact key σ ⟨⟨hp, hcap⟩, hG⟩ y h
 
 end
 
