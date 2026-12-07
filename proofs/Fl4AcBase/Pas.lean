@@ -188,43 +188,45 @@ address, `ts` / `ts'` the thread states of the two states (`tcb_states_of_state`
 range of thread `p'` in the *initial* state, `recv` is l4v `can_receive_ipc`, `running` the running state. -/
 inductive IntegrityMem {L O I A D W TS : Type} (aag : PAS L O I A D) (subjects : Set L) (objAbsOf : O → L)
     (recv : TS → Prop) (running : TS → Prop) (blk : TS → Prop) (runVm : TS → Prop) (act : Prop)
-    (ts ts' : O → Option TS) (ipc : O → Set O) (p : O)
+    (ts ts' : O → Option TS) (ipc vmb : O → Set O) (p : O)
     (w w' : W) : Prop where
-  | lrefl : objAbsOf p ∈ subjects → IntegrityMem aag subjects objAbsOf recv running blk runVm act ts ts' ipc p w w'
-  | orefl : w = w' → IntegrityMem aag subjects objAbsOf recv running blk runVm act ts ts' ipc p w w'
-  | write : aag.hasAuthTo subjects .write p → IntegrityMem aag subjects objAbsOf recv running blk runVm act ts ts' ipc p w w'
+  | lrefl : objAbsOf p ∈ subjects → IntegrityMem aag subjects objAbsOf recv running blk runVm act ts ts' ipc vmb p w w'
+  | orefl : w = w' → IntegrityMem aag subjects objAbsOf recv running blk runVm act ts ts' ipc vmb p w w'
+  | write : aag.hasAuthTo subjects .write p → IntegrityMem aag subjects objAbsOf recv running blk runVm act ts ts' ipc vmb p w w'
   | ipcBuf (p' : O) :
       (∃ a, ts p' = some a ∧ recv a) → (∃ a, ts' p' = some a ∧ running a) → p ∈ ipc p' →
-      objAbsOf p' ∉ subjects → IntegrityMem aag subjects objAbsOf recv running blk runVm act ts ts' ipc p w w'
+      objAbsOf p' ∉ subjects → IntegrityMem aag subjects objAbsOf recv running blk runVm act ts ts' ipc vmb p w w'
   /-- **FL4** (S0 delta 6, `fl4CompleteRun`'s copy of the VCPU state into the caller's buffer frame, guarded by `act` =
   `mayActivate`): the IPC-buffer frame of a thread (outside the subjects) that is in the guest-running state (`runVm`) in the
   initial state may be written. No terminal-state condition (the thread leaves `runVm` by `tcbVcpuComplete`). -/
   | vmRunBuf (p' : O) :
-      act → (∃ a, ts p' = some a ∧ runVm a) → p ∈ ipc p' →
-      objAbsOf p' ∉ subjects → IntegrityMem aag subjects objAbsOf recv running blk runVm act ts ts' ipc p w w'
+      act → (∃ a, ts p' = some a ∧ runVm a) → p ∈ vmb p' →
+      objAbsOf p' ∉ subjects → IntegrityMem aag subjects objAbsOf recv running blk runVm act ts ts' ipc vmb p w w'
   /-- **FL4 MCS** (S0 delta 2, G10/G11): the IPC buffer of a thread blocked on a send / reply (`blk`) in the initial
   state may be written by a subject that has `.reply` authority to its label (the reply transfer, the timeout fault).
   No terminal-state condition, so `trans` needs only the backward fact `hBackB`. -/
   | replyBuf (p' : O) :
       (∃ a, ts p' = some a ∧ blk a) → aag.hasAuthToLabel subjects .reply (objAbsOf p') → p ∈ ipc p' →
-      objAbsOf p' ∉ subjects → IntegrityMem aag subjects objAbsOf recv running blk runVm act ts ts' ipc p w w'
+      objAbsOf p' ∉ subjects → IntegrityMem aag subjects objAbsOf recv running blk runVm act ts ts' ipc vmb p w w'
 
 
 /-- l4v `integrity_mem` transitivity (`integrity_trans`'s `intm` step). The three hypotheses are the thread-state
 facts l4v proves from object integrity (`can_receive_ipc_backward`, `auth_ipc_buffers_tro`, `tsos_tro_running`);
-`ipc` / `ipc'` are the IPC-buffer ranges of the first and second initial state. -/
+`ipc` / `ipc'` are the IPC-buffer ranges of the first and second initial state, `vmb` / `vmb'` the run-frame ranges
+(`vmRunBuf`, S0 delta 6) likewise. -/
 theorem IntegrityMem.trans {L O I A D W TS : Type} {aag : PAS L O I A D} {subjects : Set L} {objAbsOf : O → L}
-    {recv running blk runVm : TS → Prop} {act : Prop} {ts ts' ts'' : O → Option TS} {ipc ipc' : O → Set O} {p : O}
+    {recv running blk runVm : TS → Prop} {act : Prop} {ts ts' ts'' : O → Option TS} {ipc ipc' vmb vmb' : O → Set O} {p : O}
     {w w' w'' : W}
     (hBackB : ∀ p', (∃ a, ts' p' = some a ∧ blk a) → objAbsOf p' ∉ subjects → ∃ a, ts p' = some a ∧ blk a)
     (hBack : ∀ p', (∃ a, ts' p' = some a ∧ recv a) → objAbsOf p' ∉ subjects → ∃ a, ts p' = some a ∧ recv a)
     (hBackV : ∀ p', (∃ a, ts' p' = some a ∧ runVm a) → objAbsOf p' ∉ subjects → ∃ a, ts p' = some a ∧ runVm a)
     (hIpc : ∀ p', p ∈ ipc' p' → objAbsOf p' ∉ subjects → p ∈ ipc p')
+    (hVmb : ∀ p', p ∈ vmb' p' → objAbsOf p' ∉ subjects → p ∈ vmb p')
     (hFwd : ∀ p', (∃ a, ts' p' = some a ∧ running a) → objAbsOf p' ∉ subjects →
       ∃ a, ts'' p' = some a ∧ running a)
-    (h1 : IntegrityMem aag subjects objAbsOf recv running blk runVm act ts ts' ipc p w w')
-    (h2 : IntegrityMem aag subjects objAbsOf recv running blk runVm act ts' ts'' ipc' p w' w'') :
-    IntegrityMem aag subjects objAbsOf recv running blk runVm act ts ts'' ipc p w w'' := by
+    (h1 : IntegrityMem aag subjects objAbsOf recv running blk runVm act ts ts' ipc vmb p w w')
+    (h2 : IntegrityMem aag subjects objAbsOf recv running blk runVm act ts' ts'' ipc' vmb' p w' w'') :
+    IntegrityMem aag subjects objAbsOf recv running blk runVm act ts ts'' ipc vmb p w w'' := by
   cases h1 with
   | lrefl h => exact .lrefl h
   | write h => exact .write h
@@ -235,7 +237,7 @@ theorem IntegrityMem.trans {L O I A D W TS : Type} {aag : PAS L O I A D} {subjec
     | orefl e' => exact .orefl (e.trans e')
     | ipcBuf p' hr hrun hp hl => exact .ipcBuf p' (hBack p' hr hl) hrun (hIpc p' hp hl) hl
     | replyBuf p' hb ha hp hl => exact .replyBuf p' (hBackB p' hb hl) ha (hIpc p' hp hl) hl
-    | vmRunBuf p' ha hv hp hl => exact .vmRunBuf p' ha (hBackV p' hv hl) (hIpc p' hp hl) hl
+    | vmRunBuf p' ha hv hp hl => exact .vmRunBuf p' ha (hBackV p' hv hl) (hVmb p' hp hl) hl
   | replyBuf p' hb ha hp hl =>
     cases h2 with
     | lrefl h => exact .lrefl h

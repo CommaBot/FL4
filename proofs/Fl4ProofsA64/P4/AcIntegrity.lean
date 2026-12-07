@@ -419,6 +419,16 @@ def authIpcBuffers (σ : State Z) (p : ObjRef) : Set ObjRef :=
     | _ => ∅
   | none => ∅
 
+/-- **FL4** (S0 delta 6): the frame a thread's IPC-buffer slot holds, when it is a read-write non-device frame cap: the whole
+frame is the window `fl4CompleteRun` copies the guest state into (`stateWindow`: any 64-aligned offset of the frame). -/
+def vmRunBuffers (σ : State Z) (p : ObjRef) : Set ObjRef :=
+  match tcbOf σ p with
+  | some t =>
+    match t.tcbIpcframe with
+    | .archObjectCap (.frameCap p' R sz false _) => if R = vmReadWrite then ptrRange p' (pageBitsForSize sz) else ∅
+    | _ => ∅
+  | none => ∅
+
 /-- l4v `cdt_change_allowed`'s ancestry: `Desc m p q` iff `q` is `p` or a descendant (`m` maps a child to its
 parent). -/
 abbrev CdtDesc {S : Type} (m : S → Option S) (p q : S) : Prop :=
@@ -535,7 +545,7 @@ structure IntegritySubjects (aag : PASA L) (subjects : Set L) (activate : Prop) 
   relq : IntegrityRelQ aag subjects aag.objAbs σ.releaseQueue σ'.releaseQueue
   mem : ∀ x, IntegrityMem aag subjects aag.objAbs canReceiveIpc (· = ThreadState.running) blockedBR
                 (· = ThreadState.ext ExtThreadState.runningVM) activate (tcbStates σ)
-                (tcbStates σ') (authIpcBuffers σ) x (σ.machineState.underlyingMemory x)
+                (tcbStates σ') (authIpcBuffers σ) (vmRunBuffers σ) x (σ.machineState.underlyingMemory x)
                 (σ'.machineState.underlyingMemory x)
   dev : ∀ x, IntegrityDevice aag subjects aag.objAbs x (σ.machineState.deviceState x) (σ'.machineState.deviceState x)
   asids : ∀ x a, IntegrityAsids aag subjects x a σ σ'

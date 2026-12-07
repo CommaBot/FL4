@@ -420,7 +420,7 @@ structure IntegritySubjects (aag : PASX L) (ioAbs : IoPort → L) (subjects : Se
   relq : IntegrityRelQ aag subjects aag.objAbs σ.releaseQueue σ'.releaseQueue
   mem : ∀ x, IntegrityMem aag subjects aag.objAbs canReceiveIpc (· = ThreadState.running) blockedBR
                 (fun _ => False) False (tcbStates σ)
-                (tcbStates σ') (authIpcBuffers σ) x (σ.machineState.underlyingMemory x)
+                (tcbStates σ') (authIpcBuffers σ) (fun _ => ∅) x (σ.machineState.underlyingMemory x)
                 (σ'.machineState.underlyingMemory x)
   dev : ∀ x, IntegrityDevice aag subjects aag.objAbs x (σ.machineState.deviceState x) (σ'.machineState.deviceState x)
   asids : ∀ x a, IntegrityAsids aag subjects x a σ σ'
