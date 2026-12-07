@@ -6,8 +6,10 @@ P4 (DESIGN.md §9), S0 delta 7, AArch64: **negative examples for the narrowed ru
   `vcpuCompleteRegs`, completing a yield only `yieldRegs`;
 * `not_integrity_tcbSc_of`, `not_integrity_scTcb_of`: `activate` and a signal do not hand a bystander thread a
   bystander context, nor rebind a bystander context (also when the notification may `sigDonate` it but it is bound);
-* `not_integrity_scNtfn_sigDonate`, `not_integrity_tcbSc_sigDonate`: in the well-formed policy `aagD`, `sigDonate` over
-  the bystander does not let the subject bind its context to a notification or take a thread's context away.
+* `not_integrity_scNtfn_sigDonate`: in the well-formed policy `aagD`, `sigDonate` over the bystander does not let the
+  subject bind its context to a notification. `PolicyWf` does add `(bystander, schedBind, waiter)`, so more is not
+  claimed there;
+* `not_integrity_tcbSc_sigDonate`: the edge on its own (`aagS`, not `PolicyWf`) takes no thread's context away.
 
 **Residual** (not a negative example): `ntfnActivateConsume` asks that the bound thread receives on the notification and
 `mayActivate`, not that it is in `runningVM`; an atom sees one object only.
@@ -38,10 +40,9 @@ theorem not_integrity_of_keep {aag : PASA Nat} {act : Prop} {σ σ' : State Unit
     ¬ IntegritySubjects aag {0} act σ σ' := fun h =>
   h1 (obj_keep step (hp ▸ h.obj p) h0)
 
-local macro "no_atom" : tactic => `(tactic| (
-  simp [aag0, aagE, Fl4AcBase.PAS.hasAuthTo, Fl4AcBase.PAS.hasAuthToLabel, directSend, directCall, directReply,
-    indirectSend, StopAuth, receiveBlockedOn, sendBlockedOn, epRecvBlocked, awaitingReply, callBlocked,
-    allowedCallBlocked, blockedOn] at *))
+local macro "close_nat" : tactic => `(tactic| all_goals first
+  | omega
+  | (split_ifs at * <;> first | omega | (simp_all; done) | (simp_all; omega)))
 
 /-! ### Registers -/
 
@@ -60,9 +61,14 @@ theorem vmQ_step (R : UserRegs) (a b : Option KernelObject) (h : IntegrityAtomic
     exact ⟨Or.inr rfl, q.2.1, q.2.2.1, q.2.2.2.1, fun r hr' => (hr r hr').trans (q.2.2.2.2 r hr')⟩
   case tcbSc t sc' h =>
     rcases h with h | ⟨sc, -, h1, h2⟩
-    · no_atom
-    · exfalso; simp [aag0] at h1 h2; split_ifs at h1 h2 <;> omega
-  all_goals exfalso; simp only [VmQ] at q; try (obtain ⟨hs | hs, -⟩ := q) <;> no_atom <;> omega
+    · simp_all [aag0, aagE, PAS.hasAuthTo, PAS.hasAuthToLabel, directSend, directCall, directReply, indirectSend,
+      StopAuth, receiveBlockedOn, sendBlockedOn, epRecvBlocked, awaitingReply, callBlocked, allowedCallBlocked, blockedOn]
+    · exfalso; simp [aag0] at h1 h2; exact h1.2 (h2 h1.1)
+  all_goals
+    exfalso
+    obtain ⟨hst, -, hy, hbn, -⟩ := q <;> rcases hst with hst | hst <;> simp_all [aag0, aagE, PAS.hasAuthTo, PAS.hasAuthToLabel, directSend, directCall, directReply, indirectSend,
+      StopAuth, receiveBlockedOn, sendBlockedOn, epRecvBlocked, awaitingReply, callBlocked, allowedCallBlocked, blockedOn]
+    all_goals close_nat
 
 /-- A bystander thread that yielded and is `inactive`, with the registers outside the yield's reply as in `R`. -/
 def YdQ (R : UserRegs) : Option KernelObject → Prop
@@ -79,9 +85,14 @@ theorem ydQ_step (R : UserRegs) (a b : Option KernelObject) (h : IntegrityAtomic
     exact ⟨q.1, q.2.1, q.2.2.1, fun r hr' => (hr r hr').trans (q.2.2.2 r hr')⟩
   case tcbSc t sc' h =>
     rcases h with h | ⟨sc, -, h1, h2⟩
-    · no_atom
-    · exfalso; simp [aag0] at h1 h2; split_ifs at h1 h2 <;> omega
-  all_goals exfalso; simp only [YdQ] at q; try (obtain ⟨hs, -⟩ := q) <;> no_atom <;> omega
+    · simp_all [aag0, aagE, PAS.hasAuthTo, PAS.hasAuthToLabel, directSend, directCall, directReply, indirectSend,
+      StopAuth, receiveBlockedOn, sendBlockedOn, epRecvBlocked, awaitingReply, callBlocked, allowedCallBlocked, blockedOn]
+    · exfalso; simp [aag0] at h1 h2; exact h1.2 (h2 h1.1)
+  all_goals
+    exfalso
+    obtain ⟨hst, -, hbn, -⟩ := q <;> simp_all [aag0, aagE, PAS.hasAuthTo, PAS.hasAuthToLabel, directSend, directCall, directReply, indirectSend,
+      StopAuth, receiveBlockedOn, sendBlockedOn, epRecvBlocked, awaitingReply, callBlocked, allowedCallBlocked, blockedOn]
+    all_goals close_nat
 
 /-- **Ending a guest run writes no register outside `vcpuCompleteRegs`.** -/
 theorem not_integrity_vcpuRegs {σ σ' : State Unit} {p : ObjRef} {t t' : Tcb} {r : Register}
@@ -149,7 +160,10 @@ theorem noScQ_step {q : ObjRef} (hq : aagR.objAbs q = 1) (a b : Option KernelObj
   all_goals first
     | exact k
     | (exfalso; simp [aagR, NoScQ] at *; done)
-    | (exfalso; simp only [aagR] at *; no_atom <;> omega)
+    | (exfalso; simp only [aagR] at *
+       simp_all [aag0, aagE, PAS.hasAuthTo, PAS.hasAuthToLabel, directSend, directCall, directReply, indirectSend,
+      StopAuth, receiveBlockedOn, sendBlockedOn, epRecvBlocked, awaitingReply, callBlocked, allowedCallBlocked, blockedOn]
+       all_goals close_nat)
 
 /-- **A signal or `activate` gives a bystander thread no context of the bystander's own label.** -/
 theorem not_integrity_tcbSc_of {σ σ' : State Unit} {p q : ObjRef} {t t' : Tcb} (hp : aagR.objAbs p = 1)
@@ -266,28 +280,38 @@ theorem not_integrity_scNtfn_sigDonate {σ σ' : State Unit} {p : ObjRef} {sc sc
     ¬ IntegritySubjects aagD {0} True σ σ' :=
   not_integrity_of_keep hp ScNtfnQ scNtfnQ_step (by rw [h0]; exact hn) (by rw [h1]; exact hc)
 
+/-- `sigDonate` on its own, **not** closed under `PolicyWf`: the closure adds `(1, schedBind, 0)`, with which
+`tcbScReclaim` takes the bystander thread's context away, by design. -/
+def aagS : PASA Nat := aagE {(0, .sigDonate, 1)}
+
 /-- A bystander thread, `inactive`, with a context. -/
 def HasScQ : Option KernelObject → Prop
   | some (.tcb t) => t.tcbState = .inactive ∧ t.tcbSchedContext ≠ none
   | _ => False
 
-theorem hasScQ_step (a b : Option KernelObject) (h : IntegrityAtomic aagD True {0} 1 a b) (k : HasScQ a) :
+theorem hasScQ_step (a b : Option KernelObject) (h : IntegrityAtomic aagS True {0} 1 a b) (k : HasScQ a) :
     HasScQ b := by
   cases h
   case lrefl h => simp at h
   case tcbFpu t a' h1 h2 => exact k
   case tcbSc t sc' h =>
     rcases h with ⟨s, hs, h⟩ | ⟨sc, e, -, -⟩
-    · simp [aagD, aagE] at hs h; omega
+    · simp [aagS, aagE] at hs h; omega
     · exact ⟨k.1, by simp [e]⟩
+  case tcbUnbind => exact k
+  case tcbCompleteYieldToAct => exact k
   all_goals first
     | (exfalso; simp [HasScQ] at k; done)
-    | (exfalso; simp only [HasScQ] at k; obtain ⟨hs, hc⟩ := k; simp only [aagD] at *; no_atom <;> omega)
+    | (exfalso; simp only [HasScQ] at k; obtain ⟨hs, hc⟩ := k; try simp only [aagS] at *
+       simp_all [aag0, aagE, PAS.hasAuthTo, PAS.hasAuthToLabel, directSend, directCall, directReply, indirectSend,
+      StopAuth, receiveBlockedOn, sendBlockedOn, epRecvBlocked, awaitingReply, callBlocked, allowedCallBlocked, blockedOn]
+       all_goals close_nat)
 
-/-- **`sigDonate` does not let the subject take a bystander thread's context away** (`tcbSc` needs `schedBind`). -/
-theorem not_integrity_tcbSc_sigDonate {σ σ' : State Unit} {p : ObjRef} {t t' : Tcb} (hp : aagD.objAbs p = 1)
+/-- **The `sigDonate` edge itself takes no bystander thread's context away** (`tcbSc` and `tcbScReclaim` need
+`schedBind`; policy `aagS`, see there). -/
+theorem not_integrity_tcbSc_sigDonate {σ σ' : State Unit} {p : ObjRef} {t t' : Tcb} (hp : aagS.objAbs p = 1)
     (h0 : σ.kheap p = some (.tcb t)) (h1 : σ'.kheap p = some (.tcb t')) (hs : t.tcbState = .inactive)
-    (hn : t.tcbSchedContext ≠ none) (hc : t'.tcbSchedContext = none) : ¬ IntegritySubjects aagD {0} True σ σ' :=
+    (hn : t.tcbSchedContext ≠ none) (hc : t'.tcbSchedContext = none) : ¬ IntegritySubjects aagS {0} True σ σ' :=
   not_integrity_of_keep hp HasScQ hasScQ_step (by rw [h0]; exact ⟨hs, hn⟩) (by rw [h1]; exact fun k => k.2 hc)
 
 end
