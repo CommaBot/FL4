@@ -121,8 +121,8 @@ theorem rootShift_vsOf (o : Option KernelObject) : rootShift (vsOf o) = rootShif
   · rfl
   · rcases k with _ | _ | _ | _ | _ | _ | a
     all_goals first
-      | rfl
-      | (cases a <;> try (rename_i t; cases t)) <;> simp [vsOf, IsVsObj, rootShift]
+      | (simp [vsOf, IsVsObj, rootShift]; done)
+      | ((cases a <;> try (rename_i t; cases t)) <;> simp [vsOf, IsVsObj, rootShift])
 
 /-- **`VsKey`**: everything `stateVrefs` reads (the VSpace objects and the ASID table). -/
 abbrev VsKeyT := (ObjRef → Option KernelObject) × (AsidHighIndex → Option ObjRef)
@@ -135,7 +135,8 @@ def VsKeepA (σ σ' : State Z) : Prop := vsKey σ' = vsKey σ
 
 theorem VsKeepA.ofKey {σ σ' : State Z} (h : vsKey σ' = vsKey σ) : VsKeepA σ σ' := h
 theorem VsKeepA.refl (σ : State Z) : VsKeepA σ σ := rfl
-theorem VsKeepA.trans {σ σ' σ'' : State Z} (h1 : VsKeepA σ σ') (h2 : VsKeepA σ' σ'') : VsKeepA σ σ'' := h2.trans h1
+theorem VsKeepA.trans {σ σ' σ'' : State Z} (h1 : VsKeepA σ σ') (h2 : VsKeepA σ' σ'') : VsKeepA σ σ'' :=
+  Eq.trans (show vsKey σ'' = vsKey σ' from h2) (show vsKey σ' = vsKey σ from h1)
 
 theorem VsKeepA.table {σ σ' : State Z} (h : VsKeepA σ σ') : σ'.archState.armAsidTable = σ.archState.armAsidTable :=
   congrArg Prod.snd h
@@ -188,6 +189,7 @@ theorem VsReach.of_keep {σ σ' : State Z} (h : VsKeepA σ σ') {q : ObjRef} {sh
     exact .child q sh ko e p ih (key q ko hk hpe.vs) hpe ht2 hsh hp
 
 theorem VsEdge.vs {ko : KernelObject} {sh : Nat} {x : ObjRef × Auth} (hx : x ∈ VsEdge ko sh) : IsVsObj ko := by
+  simp only [VsEdge, Set.mem_setOf_eq] at hx
   rcases hx with ⟨r, hr, -⟩ | ⟨e, he, -⟩
   · exact hr.vs
   · exact he.vs
