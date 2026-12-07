@@ -107,7 +107,8 @@ theorem SendK.cancelBound (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p ∅
   have h3e : s3.kheap e = some (.endpoint new) := by rw [e3, updHeap_eq]
   dsimp only at c3
   -- the common tail: `setThreadState p inactive`
-  have tail : ∀ (s4 : State Z), SendK aag σ0 p ∅ s4 → s4.kheap p = some (.tcb { tc with tcbFault := none }) →
+  have tail : ∀ (s4 : State Z) (t5 : Tcb), SendK aag σ0 p ∅ s4 → s4.kheap p = some (.tcb t5) →
+      ({ t5 with tcbState := ThreadState.inactive } : Tcb) = { tc with tcbFault := none, tcbState := .inactive } →
       (∀ q ko, q ≠ p → q ≠ e → (∀ r, rr = some r → q ≠ r) → (∀ s m, ko ≠ KernelObject.schedContext s m) →
         σ.kheap q = some ko → s4.kheap q = some ko) →
       (∀ q s m, q ≠ p → q ≠ e → (∀ r, rr = some r → q ≠ r) → σ.kheap q = some (.schedContext s m) →
@@ -120,11 +121,12 @@ theorem SendK.cancelBound (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p ∅
       (∀ q s m, q ≠ p → q ≠ e → (∀ r, rr = some r → q ≠ r) → σ.kheap q = some (.schedContext s m) →
         ∃ s', x.2.kheap q = some (.schedContext s' m) ∧ ChargeEq s s') ∧
       (∃ ne, x.2.kheap e = some (.endpoint ne)) := by
-    intro s4 k4 h4t keep keepSc hE hx
-    obtain ⟨t5, ht5, k5, f5⟩ := k4.setState hm (st := .inactive) rfl hx (fun e' => absurd rfl e')
-    rw [h4t] at ht5
-    cases ht5
+    intro s4 t5 k4 h4t h5e keep keepSc hE hx
+    obtain ⟨t6, ht6, k5, f5⟩ := k4.setState hm (st := .inactive) rfl hx (fun e' => absurd rfl e')
+    rw [h4t] at ht6
+    cases ht6
     have hf := f5.keep_obj (updHeap_eq _ _) (fun _ _ e => by cases e)
+    rw [h5e] at hf
     refine ⟨k5, hf, fun q ko a b c d hk => ?_, fun q s' m a b c hk => ?_, ?_⟩
     · have h1 := keep q ko a b c d hk
       have h2 := f5.keep_obj (q := q) (ko := ko) (by rw [updHeap_ne a]; exact h1) d
@@ -137,10 +139,8 @@ theorem SendK.cancelBound (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p ∅
       exact ⟨ne, f5.keep_obj (q := e) (ko := .endpoint ne) (by rw [updHeap_ne hep']; exact hne) (fun _ _ e => by cases e)⟩
   cases rr with
   | none =>
-    obtain ⟨⟨u5, s4⟩, b5, c5⟩ := bind_mem c3
-    have es4 : s4 = s3 := (Prod.mk.inj (pure_mem b5)).2
-    rw [es4] at c5
-    refine tail s3 k3 h3t (fun q ko a b _ d hk => ?_) (fun q s' m a b _ hk => ?_) ⟨new, h3e⟩ c5
+    have c5 : x ∈ ((setThreadState p .inactive : SMonad Z Unit) s3).1 := c3
+    refine tail s3 _ k3 h3t rfl (fun q ko a b _ d hk => ?_) (fun q s' m a b _ hk => ?_) ⟨new, h3e⟩ c5
     · rw [o3 q a b]; exact hk
     · exact ⟨s', by rw [o3 q a b]; exact hk, ChargeEq.refl _⟩
   | some r =>
@@ -160,7 +160,7 @@ theorem SendK.cancelBound (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p ∅
       intro e'
       rw [← e', h3e] at hro
       cases hro
-    refine tail s4 k4 h4t (fun q ko a b c d hk => ?_) (fun q s' m a b c hk => ?_) ?_ c5
+    refine tail s4 _ k4 h4t rfl (fun q ko a b c d hk => ?_) (fun q s' m a b c hk => ?_) ?_ c5
     · have hq : q ≠ r := c r rfl
       have hk3 : s3.kheap q = some ko := by rw [o3 q a b]; exact hk
       exact f.keep_obj (q := q) (ko := ko) (by rw [updHeap_ne a, updHeap_ne hq]; exact hk3) d
@@ -168,7 +168,7 @@ theorem SendK.cancelBound (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p ∅
       have hk3 : s3.kheap q = some (.schedContext s' m) := by rw [o3 q a b]; exact hk
       exact f.keep_sc (q := q) (s := s') (n := m) (by rw [updHeap_ne a, updHeap_ne hq]; exact hk3)
     · exact ⟨new, f.keep_obj (q := e) (ko := .endpoint new)
-        (by rw [updHeap_ne (Ne.symm hep), updHeap_ne her]; exact h3e) (fun _ _ e => by cases e)⟩
+        (by simpa [updHeap_ne (Ne.symm hep), updHeap_ne her] using h3e) (fun _ _ e => by cases e)⟩
 
 end
 
