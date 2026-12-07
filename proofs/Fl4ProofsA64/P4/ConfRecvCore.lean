@@ -90,7 +90,7 @@ theorem receiveIpc_eq_after_null {σ : State Z} {p e : ObjRef} (hQ : NtfnQuiet p
       rw [← hb]; exact threadGet_eq _ hx)]
     simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
     refine (nd_pure_bind' () _ σ).trans ?_
-    rfl
+    first | rfl | simp [recvAfter]
   · rw [nd_bind_one (show getTcbObjRef (Z := Z) Tcb.tcbBoundNotification p σ = ({(some n, σ)}, False) by
       rw [← hb]; exact threadGet_eq _ hx)]
     simp only [nd_pure_bind']
@@ -123,7 +123,7 @@ theorem receiveIpc_eq_after_reply {σ : State Z} {p e r : ObjRef} (hQ : NtfnQuie
       rw [← hb]; exact threadGet_eq _ hx)]
     simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
     refine (nd_pure_bind' () _ σ).trans ?_
-    rfl
+    first | rfl | simp [recvAfter]
   · rw [nd_bind_one (show getTcbObjRef (Z := Z) Tcb.tcbBoundNotification p σ = ({(some n, σ)}, False) by
       rw [← hb]; exact threadGet_eq _ hx)]
     simp only [nd_pure_bind']
