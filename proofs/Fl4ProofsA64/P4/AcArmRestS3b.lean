@@ -368,6 +368,154 @@ theorem decPost_thread (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (ha
 
 end tcb
 
+/-! ## The InjectIRQ label -/
+
+/-- The whole decoder is read-only for a cap that is not an architecture cap, at every label. -/
+theorem roe_nonArch (calling first : Bool) (label : Data) (args : List Data) (capIndex : CapRef) (slot : CslotPtr)
+    (cap : Cap) (ex : List (Cap × CslotPtr)) (buffer : Option ObjRef) (hc : ∀ a, cap ≠ .archObjectCap a) :
+    IsROE (fl4DecodeInvocation calling first label args capIndex slot cap ex buffer : SEMonad Unit Fl4Invocation) := by
+  unfold fl4DecodeInvocation
+  cases cap with
+  | archObjectCap a => exact absurd rfl (hc a)
+  | _ =>
+    repeat' (first
+      | infer_instance
+      | refine @roeBind _ _ _ _ _ _ _ ?_ ?_
+      | refine @roeIte _ _ _ _ _ _ _ _ ?_ ?_
+      | refine @roeLiftME _ _ _ _ _ _ _ ?_
+      | intro _
+      | split
+      | dsimp only)
+
+section inj
+variable {blocking calling donate first : Bool} {label : Data} {args : List Data} {capIndex : CapRef}
+  {slot : CslotPtr} {cap : Cap} {ex : List (Cap × CslotPtr)} {buffer : Option ObjRef}
+  {r : Except SyscallError Fl4Invocation} {s' : State Unit}
+variable (F : ArmFacts aag σ) (LU : LookedUp aag σ slot cap ex)
+  (hL : fl4LabelOf label = archL .armVCPUInjectIRQ)
+  (h : (r, s') ∈ ((fl4DecodeInvocation calling first label args capIndex slot cap ex buffer :
+    SEMonad Unit Fl4Invocation) σ).1)
+include F LU hL h
+
+/-- **A cap that is not an architecture cap, under the InjectIRQ label**: the label-independent caps decode as at label 0;
+every other decoder refuses an architecture label. -/
+theorem decPost_injNonArch (hm : aag.mayEditReadyQueues) (hna : ∀ a, cap ≠ .archObjectCap a)
+    (hI0 : Inv0 σ) (hrb : ∀ n, NotRecvBound n σ) (hQ : NtfnQueueBlockedA (sigSet σ) σ) :
+    DecPost aag σ blocking calling donate r s' := by
+  have hl0 : fl4LabelOf 0 ≠ archL .armVCPUInjectIRQ := by decide
+  have sw : ∀ c, c = cap → fl4DecodeInvocation (Z := Unit) calling first label args capIndex slot c ex buffer =
+      fl4DecodeInvocation calling first 0 args capIndex slot c ex buffer →
+      (r, s') ∈ ((fl4DecodeInvocation calling first 0 args capIndex slot cap ex buffer :
+        SEMonad Unit Fl4Invocation) σ).1 := fun c hc e => by
+    subst hc; rw [← e]; exact h
+  have noOk : (∀ oper s, (Except.ok oper, s) ∉ ((fl4DecodeInvocation calling first label args capIndex slot cap ex buffer :
+      SEMonad Unit Fl4Invocation) σ).1) → DecPost aag σ blocking calling donate r s' := fun no => by
+    have es : s' = σ := (roe_nonArch calling first label args capIndex slot cap ex buffer hna).ro σ _ h
+    subst es
+    refine ⟨Integrity.refl _ _, F.pas, rfl, F.buf, F.tcb, fun oper er σp C hcd hpp y hy => ?_⟩
+    subst er
+    exact absurd h (no oper _)
+  cases cap with
+  | endpointCap p b R =>
+    exact decPost_endpoint F LU hl0 (sw _ rfl (by unfold fl4DecodeInvocation; rfl)) hm rfl
+  | replyCap p R =>
+    exact decPost_reply F LU hl0 (sw _ rfl (by unfold fl4DecodeInvocation; rfl)) hm rfl
+  | notificationCap p b R =>
+    exact decPost_notification F LU hl0 (sw _ rfl (by unfold fl4DecodeInvocation; rfl)) hm hI0 hrb hQ rfl
+  | archObjectCap a => exact absurd rfl (hna a)
+  | irqControlCap =>
+    refine noOk (fun oper s hx => ?_)
+    unfold fl4DecodeInvocation at hx
+    rw [hL] at hx
+    obtain ⟨inv, eo, hi⟩ := liftME_ok hx
+    exact throw_no hi
+  | irqHandlerCap irq =>
+    refine noOk (fun oper s hx => ?_)
+    unfold fl4DecodeInvocation at hx
+    rw [hL] at hx
+    obtain ⟨inv, eo, hi⟩ := liftME_ok hx
+    unfold decodeIrqHandlerInvocation at hi
+    rw [gen_spec_arch] at hi
+    simp at hi
+    exact throw_no hi
+  | threadCap t =>
+    refine noOk (fun oper s hx => ?_)
+    unfold fl4DecodeInvocation at hx
+    rw [hL] at hx
+    dsimp only at hx
+    split at hx
+    · exact throw_no hx
+    unfold fl4DecodeTcbInvocation at hx
+    obtain ⟨inv, eo, hi⟩ := liftME_ok hx
+    unfold decodeTcbInvocation at hi
+    rw [gen_spec_arch] at hi
+    exact throw_no hi
+  | domainCap =>
+    refine noOk (fun oper s hx => ?_)
+    unfold fl4DecodeInvocation at hx
+    rw [hL] at hx
+    dsimp only at hx
+    split at hx
+    · exact throw_no hx
+    obtain ⟨inv, eo, hi⟩ := liftME_ok hx
+    unfold decodeDomainInvocation at hi
+    rw [gen_spec_arch] at hi
+    exact throw_no hi
+  | schedContextCap sc k =>
+    refine noOk (fun oper s hx => ?_)
+    unfold fl4DecodeInvocation at hx
+    rw [hL] at hx
+    dsimp only at hx
+    split at hx
+    · exact throw_no hx
+    obtain ⟨inv, eo, hi⟩ := liftME_ok hx
+    unfold decodeSchedContextInvocation at hi
+    rw [gen_spec_arch] at hi
+    exact throw_no hi
+  | schedControlCap =>
+    refine noOk (fun oper s hx => ?_)
+    unfold fl4DecodeInvocation at hx
+    rw [hL] at hx
+    dsimp only at hx
+    split at hx
+    · exact throw_no hx
+    obtain ⟨inv, eo, hi⟩ := liftME_ok hx
+    unfold decodeFl4SchedControlInvocation at hi
+    obtain ⟨hc', -⟩ := bindE_unless hi
+    rw [gen_spec_arch] at hc'
+    cases hc'
+  | cnodeCap o bits g =>
+    refine noOk (fun oper s hx => ?_)
+    unfold fl4DecodeInvocation at hx
+    rw [hL] at hx
+    dsimp only at hx
+    split at hx
+    · exact throw_no hx
+    obtain ⟨inv, eo, hi⟩ := liftME_ok hx
+    unfold decodeCnodeInvocation at hi
+    obtain ⟨hc', -⟩ := bindE_unless hi
+    rw [gen_spec_arch] at hc'
+    revert hc'
+    decide
+  | untypedCap dev p sz f =>
+    refine noOk (fun oper s hx => ?_)
+    unfold fl4DecodeInvocation at hx
+    rw [hL] at hx
+    obtain ⟨inv, eo, hi⟩ := liftME_ok hx
+    unfold fl4DecodeUntypedInvocationVirt at hi
+    split at hi
+    · exact throw_no hi
+    unfold fl4DecodeUntypedInvocation decodeUntypedInvocationWith at hi
+    obtain ⟨hc', -⟩ := bindE_unless hi
+    rw [gen_spec_arch] at hc'
+    cases hc'
+  | _ =>
+    refine noOk (fun oper s hx => ?_)
+    unfold fl4DecodeInvocation at hx
+    exact throw_no hx
+
+end inj
+
 end
 
 end Fl4ProofsA64.P4
