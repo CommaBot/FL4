@@ -510,6 +510,89 @@ The proof is staged so each level is useful by itself and later levels build on 
   - Hypotheses still to discharge are named in each file. The main ones: the state facts after the TCB fault-handler install, finalisation of a final Endpoint, Notification, Reply, Thread or SchedContext cap on the spec side (`FinWorkHyp`; FL4's side and the VSpace cases are proved), the reply and fault paths, and the placement link between P3's typed heap and P1's object sets.
   - The proofs so far found no disagreement between FL4 and the spec.
 
+#### P4 Integrity (AArch64)
+
+Sizes at the P4 freeze (`57a9ce527`): `proofs/Fl4AcBase/Pas.lean` 288 lines; `proofs/Fl4ProofsA64/P4` 311 files, 67,939 lines; `proofs/Fl4Proofs/P4` (x86_64, definition layer only) 5 files, 1,765 lines. Standard axioms only, no `sorry`. Confidentiality is not started.
+
+**The statement.** For a kernel entry, every Rust result that P3 relates to a spec outcome `τ` satisfies `KExitA ∧ Integrity aag σ τ ∧ PasRefined aag τ` for that same `τ`, where `aag` is the deployer's policy and `σ` the entry state. Each top composes P3's forward simulation with a spec-level theorem over every spec outcome, so no converse is needed.
+
+**The entry tops.** All nine AArch64 entry events have one.
+
+| Entry | Theorem | Module |
+|---|---|---|
+| system call (every `Syscall`) | `kernelEntrySyscall_integrityA` | `P4/AcEntrySyscallS3b` |
+| interrupt | `kernelEntryIrq_integrityA` | `P4/AcIrqBridge` |
+| user exception | `kernelEntryUserException_integrityA` | `P4/AcEntryFaultE1` |
+| VM fault | `kernelEntryVmFault_integrityA` | `P4/AcEntryFaultE1` |
+| VCPU fault | `kernelEntryVcpuFault_integrityA` | `P4/AcEntryFaultE1` |
+| VGIC maintenance | `kernelEntry_vgic_integrityA` | `P4/AcEntryVgicS3b` |
+| virtual PPI | `kernelEntry_vppi_integrityA` | `P4/AcEntryVgicS3b` |
+| guest run exit | `kernelEntry_runExit_integrityA` | `P4/AcEntryRunExitS3b` |
+| guest run virtual PPI | `kernelEntry_runVppi_integrityA` | `P4/AcEntryRunExitS3b` |
+
+The system-call top dispatches to four class theorems: `kernelEntrySend_integrityA` (Send, NBSend, Call), `kernelEntryRecv_integrityA`, `kernelEntryComb_integrityA` and `kernelEntryYield_integrityA`.
+
+**The guest check at the finish.** `fl4Finish` may leave a guest running, so no top assumes that no thread runs a VCPU. The facts the check needs are derived from P3's record at the body's end (`postSchedVm_of_rec`, `fl4FinishAfterSchedule_vm_iv`); the interrupt top carries them along the interrupt body (`finVm_irqBody`).
+
+**`EntryDebtA`** is what the system-call top asks beyond P3's premises and the policy:
+
+| Field | Meaning | Kind |
+|---|---|---|
+| `noVM` | Send and combined calls: after the budget step the current thread is not `runningVM` (an entry-event fact: `fl4_entry` sends a guest's exceptions to the VM-exit path before the `SVC` branch) | [S] |
+| `lrBound` | `armGicvcpuNumlistregs ≤ 64` in the entry state; the kernel never writes the field (`GICH_VTR.ListRegs`) | [P] |
+
+**Premises.** P3's own premises are inherited unchanged (the platform records, `KEntryFaultInA`, the charge and scope premises, `hGap`, `hFin`, and for the interrupt top the line and oracle facts); see the P3 bullets. What P4 adds:
+
+| Premise | Kind | Tops |
+|---|---|---|
+| `PasRefined aag σ`: the policy refines the entry state | policy | all |
+| `mayEditReadyQueues`, `mayActivate`, `mayFireTimers` | policy | all |
+| `maySendIrqs` | policy | system call, interrupt |
+| `mayChangeDomains`, the subject in `replyGrantLabels` | policy | system call |
+| the current thread is the subject's (`hown`) | [S] | all but interrupt |
+| `armGicvcpuNumlistregs ≤ 64` | [P] | all |
+| `maxIRQ = 5375` | [P] | all |
+| `s2IpaBits = 40`; `ResetChunkBitsP` (`resetChunkBits = 16`) | [P] | system call |
+| `EntryDebtA.noVM` | [S] | system call |
+| `BudgetSuff`: the current refill is sufficient after the timestamp | [S] | interrupt |
+
+**Witnesses.** Each theorem below instantiates its top with a two-label policy (`wsAag` or `witAag`) whose subject does not control the bystander, and takes only the witness world's parameters, `OpaqueWA` [P] and (system call, interrupt) the interrupt oracle.
+
+| Witness | Path it exercises |
+|---|---|
+| `wit_syscall_integrityA` | Send class, a CNode Copy, no preemption |
+| `wit_recv_integrityA` | the receive capability-fault arm |
+| `wit_comb_integrityA` | ReplyRecv: failed lookup, then the capability-fault receive |
+| `wit_yield_integrityA` | Yield |
+| `wit_irq_integrityA` | the reserved interrupt line |
+| `wit_userException_integrityA`, `wit_vmFault_integrityA`, `wit_vcpuFault_integrityA` | fault with no handler (the thread becomes inactive) |
+| `wit_vgic_integrityA`, `wit_vppi_integrityA` | at `w1r`, a world with a second thread running a guest |
+| `wit_runExit_integrityA`, `wit_runVppi_integrityA` | a current thread with no VCPU; again at `w1r` as `wit_runExit_rich`, `wit_runVppi_rich` |
+
+`σ_ipc` (`P4/AcWitIpcA`) is a spec-only scenario for the Call-with-donation, Reply and signal branches; it is related to no P3 record.
+
+**The definition layer.** `Fl4AcBase/Pas.lean` (shared) has `Auth`, the policy record with `PolicyWf`, and the architecture-independent clauses of `integrity`; `P4/AcDefs` and `P4/AcIntegrity` have `StateObjsToPolicy`, `PasRefined`, `IntegrityAtomic` and `Integrity`. `AcTrans` proves `Integrity.refl` / `Integrity.trans`; `AcNeg` has negative examples. l4v's `proof/access-control` is transcribed under its names; l4v has no access control for MCS, so every MCS rule is FL4's own design:
+
+| Delta | What it added |
+|---|---|
+| 1 | `scNtfnDonate`; `mayChangeDomains`; the handler-validity invariant `VfhSpecA` (derived from the record) |
+| 2 | scheduling-context and Reply rules: `Auth.ntfnBind`, the donate-and-return closures of `PolicyWf`, the Reply-object labels and the `scReply` edge, `scSubjectBound`, `tcbScReclaim`, the delegated timeout-fault rules, unbinding and yield-completion rules |
+| 3 | `replyGrantLabels` and its `PolicyWf` closure |
+| 4 | the `replyTcb` edge; wider `tcbSc` and reclaim guards |
+| 5 | the `scYieldFrom` edge |
+| 6 | rules under `mayActivate` and for guests: `tcbBoundWake`, `replyDropKeep`, `tcbCompleteYieldToAct`, `scYieldClear`, `tcbVcpuComplete`, `ntfnActivateConsume`; `IntegrityMem.vmRunBuf` and `VcpuRunRel` |
+| 7 | `Auth.sigDonate` (a notification's authority to donate its context, split from `schedBind`); donation guards on `tcbNtfnWake` / `scNtfnDonate`; `ntfnActivateConsume` names the bound thread and its `receive` edge; completion rules write only `yieldRegs` / `vcpuCompleteRegs` (`RegsKeep`); the context link after reply and timeout steps is `ScBack` and a fault payload is `FaultPl`; further negative examples |
+
+**Declared limits.**
+- `BudgetSuff` on the interrupt top.
+- Delivery of a fault to an endpoint handler is proved but has no Rust-level witness; no witness has a current thread running a guest.
+- No integrity top for the `vcpuExit` guest entry, the unknown-syscall entry or the fast path (Phase 2).
+- Co-waiter reclaim: if a notification may donate a context and two labels may receive on it, either may reclaim the context from the other (as for a shared passive scheduling context in seL4 MCS).
+- `ntfnActivateConsume` is weak: an atomic rule sees one object, so it cannot require the bound thread to be running a guest.
+- Policy composition: `ntfnBind` gives `sigDonate`, and `sigDonate` with `receive` gives `schedBind`; so a label that may bind a notification to its context gets that context bound to every receiver of the notification.
+- The x86_64 twin has the definition layer only, and lacks seven AArch64 rules: the five MCS rules `tcbBoundWake`, `tcbNtfnWake`, `scNtfnDonate`, `tcbVcpuComplete`, `ntfnActivateConsume`, and the split activation pair `tcbActivateRegs` / `tcbActivateRun`.
+- P3's limits apply to every top (single core, and the AArch64 scope-and-limits bullet above).
+
 ### The abstract spec
 
 Decided: we port seL4's Isabelle abstract specification (the MCS version, from `l4v/spec/abstract`) to Lean 4 as a nondeterministic state monad. It is long but close to a transliteration, and it keeps FL4 tied to the meaning the seL4 proofs have already validated. The semantic port covers the MCS native paths; non-MCS paths and IO page tables remain excluded. The cap and object representations include VCPU/EPT objects, and ASID pools retain guest tags as occupied entries while native lookup rejects them. The FL4 x86 extension supplies the VMEnter, SetEPTRoot, EPT mapping, guest-root ASID assignment, and VCPU/EPT operations used by the Stage 2 refinement over `VmEptState`. Its boundary and remaining hypotheses are listed above. Where FL4 must differ, such as per-core state, the difference is written down in the spec and listed in one place.

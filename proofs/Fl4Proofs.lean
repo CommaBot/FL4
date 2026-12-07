@@ -3138,3 +3138,8 @@ import Fl4Proofs.P3.VmKEntryX
 import Fl4Proofs.P3.VmHandleX
 import Fl4Proofs.P3.VmHandleTopX
 import Fl4Proofs.P3.VmInvAfterX
+import Fl4Proofs.P4.AcDefs
+import Fl4Proofs.P4.AcIntegrity
+import Fl4Proofs.P4.AcTrans
+import Fl4Proofs.P4.AcNeg
+import Fl4Proofs.P4.AcBridge
