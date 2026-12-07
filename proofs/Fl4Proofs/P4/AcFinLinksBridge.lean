@@ -9,7 +9,7 @@ fields no x86 P3 record states are labelled **`[J-x86-bridge?]`** for L2's bridg
 | `FrameNoWrapA` | `FrameNoWrapA.ofBridgeX` (`AcInvBridgeX`) |
 | `Links.ntfnSc` (notification names SC ⇒ SC names it back) | `SInvL.NtfnScB` (`P3/SpecInvSlNK`) — no cap condition needed |
 | `YL.yFwd` (SC's yielder yields to it) | `SchedValid.scYieldFrom` (`P3/SchedValid`) |
-| `Links.scNtfn` (SC's notification names the SC back) | **[J-x86-bridge?]** `SchedValid.scNtfn` is existence only; the back link is the reverse of `NtfnScB`; Rust side `ScRelW`'s `scNtfn` word with the notification's `ntfnSc` word |
+| `Links.scNtfn` (SC's notification names the SC back) | `JAtZ.scNtfnBack` (`P4/AcInvBndSym`: `BndSym` clause 3 from `ScExtra0`): derived |
 | `YL.yBwd` (thread's yield target names it) | `JAtZ.yld` (`Sched.YieldRel`, `P3/ScYield`) and `Z.T` covering the spec TCBs (`JAtZ.tcbs_eq`): derived |
 | `Links.noIdleSc` (no available cap names `idleScPtr`) | `SInvAV.idleSc : IdleScOutV` (`P3/SpecInvViH`: no cap's `covR` contains `σ.idleSc`) plus **[B] boot-invariant** `σ.idleSc = idleScPtr` (boot: `σ1_idleSc`; kept by `SInvL.idleP_kentry` / `idleP_kcall`) |
 | `RootAlignedA` | `Vs.VsRel` + `Vs.PoolsIn` (pool entries ∈ `L4`) + `Vs.PtPlaced` (`Vs.TopPlaced.pt`, `P3/VsTop`; defs in `P3/VsRel`, `P3/VsPt`): `RootAlignedA.ofVs` |
@@ -95,8 +95,9 @@ structure BridgeL (σ : State Unit) : Prop where
   sv : Fl4Proofs.P3.Sched.SchedValid σ
   /-- x86 P3: `SInvL.NtfnScB` (`SInvAV.sl`'s). -/
   ntfnScB : Fl4Proofs.P3.SInvL.NtfnScB σ
-  /-- **[J-x86-bridge?]** the reverse of `ntfnScB`: an SC's notification names the SC back (off `idleScPtr`). -/
-  scNtfnBack : ∀ sc y k n, σ.kheap sc = some (.schedContext y k) → sc ≠ idleScPtr → y.scNtfn = some n →
+  /-- x86 P3: `JAtZ.scNtfnBack` (`P4/AcInvBndSym`, from P1's `ScExtra0` via `ScRelW.ntfn` / `NtfnRel1.sc`): `BndSym` clause 3, an SC's notification
+  names the SC back. -/
+  scNtfnBack : ∀ sc y k n, σ.kheap sc = some (.schedContext y k) → y.scNtfn = some n →
     ∃ z, σ.kheap n = some (.notification z) ∧ z.ntfnSc = some sc
   /-- x86 P3: `JAtZ.yld` (`Sched.YieldRel`) with the TCB set `Z.T` covering the spec heap's TCBs (`JAtZ.tcbs_eq`). -/
   yld : ∃ (T C : Set U64) (m : U64 → U64), Fl4Proofs.P3.Sched.YieldRel T C m σ ∧
@@ -141,7 +142,7 @@ theorem RootAlignedA.ofBridgeL (X : BridgeL σ) : RootAlignedA σ := by
   exact RootAlignedA.ofVs h1 h2 h3
 
 theorem Links.ofBridgeL (X : BridgeL σ) : Links σ where
-  scNtfn := X.scNtfnBack
+  scNtfn sc y k n h1 _ h2 := X.scNtfnBack sc y k n h1 h2
   ntfnSc p _ z sc y k h1 h2 h3 := by
     obtain ⟨y', k', h3', e⟩ := X.ntfnScB p z sc h1 h2
     rw [h3] at h3'
