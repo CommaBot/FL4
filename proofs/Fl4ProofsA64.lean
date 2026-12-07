@@ -2705,3 +2705,14 @@ import Fl4ProofsA64.P4.AcDecodeIrq
 import Fl4ProofsA64.P4.AcFrameNoWrapS3b
 import Fl4ProofsA64.P4.AcVsShrink
 import Fl4ProofsA64.P4.AcVsUnmap
+import Fl4ProofsA64.P4.AcVsPt
+import Fl4ProofsA64.P4.AcVsAlign
+import Fl4ProofsA64.P4.AcVsWalk
+import Fl4ProofsA64.P4.AcVsAsid
+import Fl4ProofsA64.P4.AcVsUnmapOps
+import Fl4ProofsA64.P4.AcVsOps
+import Fl4ProofsA64.P4.AcVsOps2
+import Fl4ProofsA64.P4.AcVsMap
+import Fl4ProofsA64.P4.AcVsMapOps
+import Fl4ProofsA64.P4.AcVsPool
+import Fl4ProofsA64.P4.AcVsMake
