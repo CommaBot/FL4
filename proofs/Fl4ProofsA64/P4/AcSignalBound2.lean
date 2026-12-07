@@ -128,7 +128,7 @@ theorem SendK.maybeDonateWake (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p
     refine ⟨k4.fc hm f, some sc, f.keep_obj hp4 (fun _ _ e => by cases e), Or.inr ⟨?_, by simp⟩, sc, fun q a b => ?_, ?_⟩
     · rw [← eo1]; exact hnone
     · have h := f.kheap q
-      exact (Or.inl (hq4 q a b)).trans h
+      exact NE.trans (Or.inl (hq4 q a b)) h
     · intro s' m' hk'
       obtain ⟨s2, m2, h2⟩ := hsc4
       rw [hsc] at hk'
