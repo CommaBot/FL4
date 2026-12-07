@@ -126,6 +126,46 @@ theorem TailForm.setThreadState {σ0 : State Unit} {ct : ObjRef} {t : Tcb} {s : 
   rw [hA]
   simp only [updHeap, hσ, ← hk, Function.update_idem]
 
+theorem TailForm.base {σ : State Unit} {ct : ObjRef} {t : Tcb} (hk : σ.kheap ct = some (.tcb t)) :
+    TailForm σ ct t t.tcbState t.tcbExt.tcbRunVcpu σ :=
+  ⟨t.tcbArch.tcbContext.userRegs, σ.schedulerAction, by
+    cases σ; cases t; simp_all [setRegs, Function.update_eq_self_iff]⟩
+
+/-- The last six steps of `fl4CompleteRun` (copied from its `do` block). -/
+def completeTail (ct : ObjRef) (stop : RunStop) (w1 w2 w3 : Word) : SMonad Unit Unit := do
+  setRunVcpu ct none
+  asUser ct (setRegister badge_register 0)
+  asUser ct do
+    setRegister .x2 stop.word
+    setRegister .x3 w1
+    setRegister .x4 w2
+    setRegister .x5 w3
+  setMessageInfo ct ⟨4, 0, 0, 0⟩
+  asUser ct do
+    let ip ← getRegister nextInstructionRegister
+    setRegister faultRegister ip
+  setThreadState ct .running
+
+/-- **The tail is one net write**: `ct`'s TCB with a new register file, in `running`, run link dropped. -/
+theorem completeTail_net {σ : State Unit} {ct : ObjRef} {t : Tcb} (hk : σ.kheap ct = some (.tcb t))
+    (stop : RunStop) (w1 w2 w3 : Word) {x : Unit × State Unit}
+    (hx : x ∈ ((completeTail ct stop w1 w2 w3 : SMonad Unit Unit) σ).1) : TailForm σ ct t .running none x.2 := by
+  unfold completeTail at hx
+  obtain ⟨y1, h1, g1⟩ := bind_mem hx
+  have T1 := (TailForm.base hk).setRunVcpuNone h1
+  obtain ⟨y2, h2, g2⟩ := bind_mem g1
+  have T2 := T1.asUser (URO.setRegister _ _) h2
+  obtain ⟨y3, h3, g3⟩ := bind_mem g2
+  have T3 := T2.asUser (f := do setRegister .x2 stop.word; setRegister .x3 w1; setRegister .x4 w2; setRegister .x5 w3)
+    ((URO.setRegister _ _).bind fun _ => (URO.setRegister _ _).bind fun _ => (URO.setRegister _ _).bind fun _ =>
+      URO.setRegister _ _) h3
+  obtain ⟨y4, h4, g4⟩ := bind_mem g3
+  have T4 := T3.asUser (URO.setRegister _ _) (by unfold setMessageInfo at h4; exact h4)
+  obtain ⟨y5, h5, g5⟩ := bind_mem g4
+  have T5 := T4.asUser (f := do let ip ← getRegister nextInstructionRegister; setRegister faultRegister ip)
+    ((URO.getRegister _).bind fun _ => URO.setRegister _ _) h5
+  exact T5.setThreadState _ g5
+
 end
 
 end Fl4ProofsA64.P4
