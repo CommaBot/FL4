@@ -164,8 +164,7 @@ theorem fBase_reply_wait (o : Notification) : EpWaitReplyPre (wAag gF ExL.lo) 1 
   reply := ⟨_, k3_of _⟩
 
 /-- Every branch of the stitched tops, at both states of a pair: `PasRefined`, `AcInvQcapA` and `EpCapPre` come with the state. -/
-theorem tops_wit {o : Notification} (ho : o = nIdle ∨ o = nAct) :
-    (∀ f, FamOk f → FamQ f → EpCapPre (wAag gF ExL.lo) 1 2 rwF (jS f)) →
+theorem tops_wit (o : Notification) :
     SendPre (wAag gF ExL.lo) 1 2 true false false false (jS (fSend none o)) ∧                 -- plain Send
     SendPre (wAag gF ExL.lo) 1 2 true true false true (jS (fSend (some 3) o)) ∧                 -- Call, GrantReply
     SendPre (wAag gF ExL.lo) 1 2 true true false false (jS (fSend none o)) ∧                   -- Call, no grant, no Reply object
@@ -179,7 +178,6 @@ theorem tops_wit {o : Notification} (ho : o = nIdle ∨ o = nAct) :
     RecvReplyPre (wAag gF ExL.lo) 1 2 3 (jS (fBase o)) ∧                                       -- Reply cap, no sender
     RecvPre (wAag gF ExL.lo) 1 2 true (jS (fBound o)) ∧                                        -- bound active notification
     RecvReplyPre (wAag gF ExL.lo) 1 2 3 (jS (fBound o)) := by
-  intro _
   have p5 := gF_peer 5 (by decide)
   have pa : PartA (wAag gF ExL.lo) 1 2 false (jS (fSend none o)) := ⟨5, fSend_head none o, p5⟩
   have pb : PartB (wAag gF ExL.lo) 1 2 false (jS (fSend (some 3) o)) := ⟨(5, 3), fSend_call o, p5⟩
@@ -193,6 +191,11 @@ theorem tops_wit {o : Notification} (ho : o = nIdle ∨ o = nAct) :
     Or.inl (Or.inr ⟨fBase_reply_wait o, fBase_ns o, fBase_quiet o, fun y h => by
       rw [k3_of] at h; simp only [Option.some.injEq, KernelObject.reply.injEq] at h; subst h; rfl⟩),
     Or.inr ⟨6, fBound_active o, fBound_edge⟩, Or.inr ⟨6, ⟨fBound_active o, fBound_edge⟩, _, k3_of _, rfl⟩⟩
+
+/-- A state of the family: `PasRefined`, `AcInvQcapA` and `EpCapPre`. -/
+theorem fam_pre {f : WFam} (h : FamOk f) (hq : FamQ f) :
+    PasRefined (wAag gF ExL.lo) (jS f) ∧ AcInvQcapA (jS f) ∧ EpCapPre (wAag gF ExL.lo) 1 2 rwF (jS f) :=
+  ⟨jS_refined h, (jS_witSt h).invQ (jS_witQ hq), jS_epCapPre h hq⟩
 
 end
 

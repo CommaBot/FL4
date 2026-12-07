@@ -2883,7 +2883,6 @@ import Fl4ProofsA64.P4.ConfIpcWait
 import Fl4ProofsA64.P4.ConfIpcWaitWit
 import Fl4ProofsA64.P4.ConfIpcNoPartner
 import Fl4ProofsA64.P4.ConfIpcInv
-import Fl4ProofsA64.P4.ConfIpcInvWit
 import Fl4ProofsA64.P4.ConfReplyPush
 import Fl4ProofsA64.P4.ConfWait
 import Fl4ProofsA64.P4.ConfFrame2
@@ -2897,16 +2896,17 @@ import Fl4ProofsA64.P4.ConfRecvPartnerWit
 import Fl4ProofsA64.P4.ConfSendTop
 import Fl4ProofsA64.P4.ConfRecvTop
 import Fl4ProofsA64.P4.ConfTopInv
-import Fl4ProofsA64.P4.ConfTopWit
 import Fl4ProofsA64.P4.ConfRecvCore
 import Fl4ProofsA64.P4.ConfNtfnComplete
+import Fl4ProofsA64.P4.ConfWitRefined
+import Fl4ProofsA64.P4.ConfWitFam
+import Fl4ProofsA64.P4.ConfWitVar
 import Fl4ProofsA64.P4.ConfNoGrant
 import Fl4ProofsA64.P4.ConfRecvNoGrant
 import Fl4ProofsA64.P4.ConfWitXfer
 import Fl4ProofsA64.P4.ConfWitWake
 import Fl4ProofsA64.P4.ConfWaitBlock
 import Fl4ProofsA64.P4.ConfCancel
-import Fl4ProofsA64.P4.ConfWitRefined
 import Fl4ProofsA64.P4.ConfWitWait
 import Fl4ProofsA64.P4.ConfSc
 import Fl4ProofsA64.P4.ConfLkpBase
