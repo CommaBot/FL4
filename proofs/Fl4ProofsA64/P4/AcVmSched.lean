@@ -7,6 +7,7 @@ post-body state `τp`, every outcome `y` of `fl4Schedule` satisfies `PostSchedVm
 import Fl4ProofsA64.P4.AcVmAct
 import Fl4ProofsA64.P4.AcTimer
 import Fl4ProofsA64.P4.AcAwakenK
+import Fl4ProofsA64.P4.AcVmRec
 
 namespace Fl4ProofsA64.P4
 
@@ -45,6 +46,20 @@ theorem postSchedVm_schedule (hm : aag.mayEditReadyQueues) (hact : aag.mayActiva
   obtain ⟨-, hI1⟩ := fl4Awaken_iv (S := S) hm hfire τp hI ((), s1) h1
   exact postSchedVm_of hm hact (PasRefined.of_frameC hI1.pas hf) ((vmFin_timerFires hV (fun m x q hm hk hq' t ht => hI.qb m x q (by
       obtain ⟨t', tc, e1, e2⟩ := hm; exact hI.bnd t' tc m e1 e2) hk hq' t ht) h1).of_frameC hf)
+
+open Aeneas Aeneas.Std fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3 in
+/-- **The entry-facing form**: from the stage-3 record `X` at the post-body state `σ` (and the [P] platform bound
+`numListRegs ≤ 64`), `PostSchedVm` holds at every outcome of `fl4Schedule`. -/
+theorem postSchedVm_of_rec {S' : Type} {st : machine.Store S'} [LawfulStore st] {A : Type} {AR : A → HwRootA → Prop}
+    {Zx : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64}
+    {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64} {nn : Nat} {J7 : JSlotA S'} {s : S'}
+    {a : A} {σ : State Unit} {m : McState}
+    (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers) (limit : Nat)
+    (view : State Unit → Fl4TimerView)
+    (X : JStage3A st AR Zx H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nn (J5A st) J7 s a σ m)
+    (hl : σ.archState.armGicvcpuNumlistregs ≤ 64) (hI : SigInv aag S σ) :
+    ∀ y ∈ ((fl4Schedule limit view : SMonad Unit Unit) σ).1, PostSchedVm y.2 :=
+  postSchedVm_schedule hm hact hfire limit view hI (vmFin_of_rec X hl)
 
 end
 
