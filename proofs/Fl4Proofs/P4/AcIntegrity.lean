@@ -86,11 +86,11 @@ def indirectSend (aag : PASX L) (subjects : Set L) (ntfn recvEp : ObjRef) (t : T
 
 /-- (S0 delta 7, P2) A thread's context link after a reply or timeout step: unchanged, dropped, or a context that has
 `schedBind` over the thread's label `l`. -/
-def ScBack (aag : PASA L) (l : L) (old new : Option ObjRef) : Prop :=
+def ScBack (aag : PASX L) (l : L) (old new : Option ObjRef) : Prop :=
   new = old ∨ new = none ∨ ∃ sc, new = some sc ∧ (aag.objAbs sc, Auth.schedBind, l) ∈ aag.policy
 
 /-- (S0 delta 7, P2) The payload `fl4SendFaultIpc` blocks with: not a call, and its grant bits are policy edges. -/
-def FaultPl (aag : PASA L) (l : L) (ep : ObjRef) (pl : SenderPayload) : Prop :=
+def FaultPl (aag : PASX L) (l : L) (ep : ObjRef) (pl : SenderPayload) : Prop :=
   pl.senderIsCall = false ∧ (pl.senderCanGrant = true → (l, Auth.grant, aag.objAbs ep) ∈ aag.policy) ∧
     (pl.senderCanGrant = true ∨ pl.senderCanGrantReply = true → (l, Auth.call, aag.objAbs ep) ∈ aag.policy)
 
