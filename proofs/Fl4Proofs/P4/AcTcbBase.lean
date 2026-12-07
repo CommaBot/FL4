@@ -1,10 +1,10 @@
 /-
-P4 (DESIGN.md §9), S2c, AArch64: **a policy-neutral TCB update keeps `PasRefined`; an update of a subject's TCB keeps
+P4 (DESIGN.md §9), S2c, x86: **a policy-neutral TCB update keeps `PasRefined`; an update of a subject's TCB keeps
 `Integrity`** (l4v `thread_set_pas_refined`, `thread_set_integrity_autarch`, `as_user_pas_refined`,
 `as_user_integrity_autarch`).
 
-`TcbPolEq x x'`: the TCBs agree on everything the policy reads: the seven cap slots (`tcbCnodeMap`), the thread state,
-the bound notification, the VCPU link, the run VCPU, the scheduling context and the domain. Registers, priority, MCP,
+`TcbPolEq x x'`: the TCBs agree on everything the policy reads: the cap slots (`tcbCnodeMap`), the thread state,
+the bound notification, the scheduling context and the domain. Registers, priority, MCP,
 flags, the IPC buffer address and the FPU words are not read, so `threadSet` / `asUser` with such an update keep
 `PasRefined` (`PasRefined.of_tcbPol`); a write to a TCB labelled `subject` is `lrefl` (`Integrity.of_ownedUpd`).
 `PIV.threadSet` / `PIV.asUser` package both as `AcUtIVE`'s `PIV` triples.
@@ -27,31 +27,29 @@ structure TcbPolEq (x x' : Tcb) : Prop where
   slots : tcbCnodeMap x' = tcbCnodeMap x
   state : x'.tcbState = x.tcbState
   bound : x'.tcbBoundNotification = x.tcbBoundNotification
-  vcpu : x'.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu
-  run : x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu
   sc : x'.tcbSchedContext = x.tcbSchedContext
   dom : x'.tcbDomain = x.tcbDomain
 
-theorem TcbPolEq.refl (x : Tcb) : TcbPolEq x x := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+theorem TcbPolEq.refl (x : Tcb) : TcbPolEq x x := ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem TcbPolEq.priority (x : Tcb) (p : Priority) : TcbPolEq x { x with tcbPriority := p } :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem TcbPolEq.mcp (x : Tcb) (p : Priority) : TcbPolEq x { x with tcbMcpriority := p } :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem TcbPolEq.flags (x : Tcb) (f : TcbFlags) : TcbPolEq x { x with tcbFlags := f } :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem TcbPolEq.context (x : Tcb) (uc : UserContext) :
     TcbPolEq x { x with tcbArch := archTcbContextSet uc x.tcbArch } :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 theorem TcbPolEq.ipcBuffer (x : Tcb) (p : VSpaceRef) : TcbPolEq x { x with tcbIpcBuffer := p } :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- **The policy edges of the new TCB are among the old ones, or authorised additions** (`PasRefined.of_tcbPol`): the
-cap slots, domain kept; thread state, VCPU link, run VCPU and scheduling context kept or cleared (a state with no
+cap slots, domain kept; thread state and scheduling context kept or cleared (a state with no
 `tcbStToAuth` edge); the bound notification kept, cleared, or set to `n` with both its edges (`receive`, `reset`, `timerBound`) already
 in the policy from the TCB's label; the domain kept, or changed to one whose label set contains the TCB's label (`domMap`). -/
 structure TcbPolSub (aag : PASX L) (t : ObjRef) (x x' : Tcb) : Prop where
@@ -60,13 +58,11 @@ structure TcbPolSub (aag : PASX L) (t : ObjRef) (x x' : Tcb) : Prop where
   bound : x'.tcbBoundNotification = x.tcbBoundNotification ∨ x'.tcbBoundNotification = none ∨
     ∃ n, x'.tcbBoundNotification = some n ∧ (aag.objAbs t, Auth.receive, aag.objAbs n) ∈ aag.policy ∧
       (aag.objAbs t, Auth.reset, aag.objAbs n) ∈ aag.policy ∧ (aag.objAbs t, Auth.timerBound, aag.objAbs n) ∈ aag.policy
-  vcpu : x'.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu ∨ x'.tcbArch.tcbVcpu = none
-  run : x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu ∨ x'.tcbExt.tcbRunVcpu = none
   sc : x'.tcbSchedContext = x.tcbSchedContext ∨ x'.tcbSchedContext = none
   dom : x'.tcbDomain = x.tcbDomain ∨ aag.objAbs t ∈ aag.domainAbs x'.tcbDomain
 
 theorem TcbPolEq.sub {aag : PASX L} {t : ObjRef} {x x' : Tcb} (h : TcbPolEq x x') : TcbPolSub aag t x x' :=
-  ⟨h.slots, Or.inl h.state, Or.inl h.bound, Or.inl h.vcpu, Or.inl h.run, Or.inl h.sc, Or.inl h.dom⟩
+  ⟨h.slots, Or.inl h.state, Or.inl h.bound, Or.inl h.sc, Or.inl h.dom⟩
 
 /-- **A TCB update that only removes policy edges (or adds authorised ones) keeps `PasRefined`.** -/
 theorem PasRefined.of_tcbPol {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef} {x x' : Tcb}
@@ -100,7 +96,10 @@ theorem PasRefined.of_tcbPol {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef
   have hxt : tcbOf σ t = some x := by simp [tcbOf, hk]
   refine ⟨hp.wf, fun i => hp.irqMap i, fun p t' h => ?_, fun x0 a y h => ?_, fun l a l' h => ?_, fun l a l' h => ?_,
     fun sl r rr h => hp.replyCapLabel sl r rr (by rwa [hcaps] at h), ?_,
-    fun sl r rr h hg => hp.replyGrantLabel sl r rr (by rwa [hcaps] at h) hg⟩
+    fun sl r rr h hg => hp.replyGrantLabel sl r rr (by rwa [hcaps] at h) hg,
+    fun l a l' h => hp.io l a l' (by
+      cases h with
+      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by rwa [hcaps] at h1) h2 h3)⟩
   · by_cases hqt : p = t
     · subst hqt
       simp only [updHeap, Function.update_self, Option.some.injEq, KernelObject.tcb.injEq] at h
@@ -141,25 +140,15 @@ theorem PasRefined.of_tcbPol {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef
     | cdt slot slot' h1 => exact hp.objs _ _ _ (.cdt slot slot' h1)
     | cdtDel slot slot' h1 => exact hp.objs _ _ _ (.cdtDel slot slot' h1)
     | hrefTcb _ _ h1 =>
-      obtain ⟨x1, hx1, hv⟩ := h1
-      rcases hq x0 x1 hx1 with ⟨rfl, rfl⟩ | ⟨hne, hold⟩
-      · rcases he.vcpu with h3 | h3
-        · rw [h3] at hv; exact hp.objs _ _ _ (.hrefTcb x0 y ⟨x, hxt, hv⟩)
-        · rw [h3] at hv; simp at hv
-      · exact hp.objs _ _ _ (.hrefTcb x0 y ⟨x1, hold, hv⟩)
+      obtain ⟨vc, hvc, ht⟩ := h1
+      have hvc' : (updHeap σ t (.tcb x')).kheap y = some (.archObj (.vcpu vc)) := by
+        unfold vcpuAt at hvc; split at hvc <;> simp_all
+      exact hp.objs _ _ _ (.hrefTcb x0 y ⟨vc, by simp [vcpuAt, hot y _ (fun _ h => by cases h) hvc'], ht⟩)
     | hrefVcpu _ _ h1 =>
       obtain ⟨vc, hvc, ht⟩ := h1
-      exact hp.objs _ _ _ (.hrefVcpu x0 y ⟨vc, hot x0 _ (fun _ h => by cases h) hvc, ht⟩)
-    | runTcb _ _ h1 =>
-      obtain ⟨x1, hx1, hv⟩ := h1
-      rcases hq x0 x1 hx1 with ⟨rfl, rfl⟩ | ⟨hne, hold⟩
-      · rcases he.run with h3 | h3
-        · rw [h3] at hv; exact hp.objs _ _ _ (.runTcb x0 y ⟨x, hxt, hv⟩)
-        · rw [h3] at hv; simp at hv
-      · exact hp.objs _ _ _ (.runTcb x0 y ⟨x1, hold, hv⟩)
-    | runVcpu _ _ h1 =>
-      obtain ⟨vc, hvc, ht⟩ := h1
-      exact hp.objs _ _ _ (.runVcpu x0 y ⟨vc, hot x0 _ (fun _ h => by cases h) hvc, ht⟩)
+      have hvc' : (updHeap σ t (.tcb x')).kheap x0 = some (.archObj (.vcpu vc)) := by
+        unfold vcpuAt at hvc; split at hvc <;> simp_all
+      exact hp.objs _ _ _ (.hrefVcpu x0 y ⟨vc, by simp [vcpuAt, hot x0 _ (fun _ h => by cases h) hvc'], ht⟩)
     | scTcb _ _ h1 =>
       obtain ⟨s0, n, hs, ht⟩ := h1
       exact hp.objs _ _ _ (.scTcb x0 y ⟨s0, n, hot x0 _ (fun _ h => by cases h) hs, ht⟩)

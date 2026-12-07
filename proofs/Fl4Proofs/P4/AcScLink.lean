@@ -33,8 +33,6 @@ structure TcbPolSubS (aag : PASX L) (t : ObjRef) (x x' : Tcb) : Prop where
   bound : x'.tcbBoundNotification = x.tcbBoundNotification ∨ x'.tcbBoundNotification = none ∨
     ∃ n, x'.tcbBoundNotification = some n ∧ (aag.objAbs t, Auth.receive, aag.objAbs n) ∈ aag.policy ∧
       (aag.objAbs t, Auth.reset, aag.objAbs n) ∈ aag.policy ∧ (aag.objAbs t, Auth.timerBound, aag.objAbs n) ∈ aag.policy
-  vcpu : x'.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu ∨ x'.tcbArch.tcbVcpu = none
-  run : x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu ∨ x'.tcbExt.tcbRunVcpu = none
   sc : x'.tcbSchedContext = x.tcbSchedContext ∨ x'.tcbSchedContext = none ∨
     ∃ sc, x'.tcbSchedContext = some sc ∧ (aag.objAbs sc, Auth.schedBind, aag.objAbs t) ∈ aag.policy
   dom : x'.tcbDomain = x.tcbDomain ∨ aag.objAbs t ∈ aag.domainAbs x'.tcbDomain
@@ -63,6 +61,11 @@ theorem PasRefined.of_scLink {σ : State Z} (hp : PasRefined aag σ) {p : ObjRef
       simp only [updHeap, Function.update_self, Option.some.injEq] at h
       exact absurd h.symm (hko s' n)
     · simpa [updHeap, Function.update_of_ne hq] using h
+  have vcBack : ∀ v w, vcpuAt (updHeap σ p (.schedContext s' n)) v = some w → vcpuAt σ v = some w := by
+    intro v w h
+    have h' : (updHeap σ p (.schedContext s' n)).kheap v = some (.archObj (.vcpu w)) := by
+      unfold vcpuAt at h; split at h <;> simp_all
+    simp [vcpuAt, hot v _ (fun _ _ h => by cases h) h']
   have htcb : ∀ q, tcbOf (updHeap σ p (.schedContext s' n)) q = tcbOf σ q := by
     intro q
     by_cases hq : q = p
@@ -73,7 +76,10 @@ theorem PasRefined.of_scLink {σ : State Z} (hp : PasRefined aag σ) {p : ObjRef
   refine ⟨hp.wf, fun i => hp.irqMap i, fun q t h => ?_, fun x0 a y h => ?_, fun l a l' h => ?_, fun l a l' h => ?_,
     fun sl r rr h => hp.replyCapLabel sl r rr (by rwa [hcaps] at h),
     fun t x ep r pl h hst => hp.recvReplyLabel t x ep r pl (hot t _ (fun _ _ h => by cases h) h) hst,
-    fun sl r rr h hg => hp.replyGrantLabel sl r rr (by rwa [hcaps] at h) hg⟩
+    fun sl r rr h hg => hp.replyGrantLabel sl r rr (by rwa [hcaps] at h) hg,
+    fun l a l' h => hp.io l a l' (by
+      cases h with
+      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by rwa [hcaps] at h1) h2 h3)⟩
   · exact hp.domMap q t (hot q _ (fun _ _ h => by cases h) h)
   · cases h with
     | caps ptr cap _ _ h1 h2 h3 => exact hp.objs _ _ _ (.caps ptr cap y a (by rwa [hcaps] at h1) h2 h3)
@@ -85,17 +91,11 @@ theorem PasRefined.of_scLink {σ : State Z} (hp : PasRefined aag σ) {p : ObjRef
     | cdt slot slot' h1 => exact hp.objs _ _ _ (.cdt slot slot' h1)
     | cdtDel slot slot' h1 => exact hp.objs _ _ _ (.cdtDel slot slot' h1)
     | hrefTcb _ _ h1 =>
-      obtain ⟨x1, hx1, hv⟩ := h1
-      exact hp.objs _ _ _ (.hrefTcb x0 y ⟨x1, by rwa [htcb] at hx1, hv⟩)
+      obtain ⟨vc, hvc, ht⟩ := h1
+      exact hp.objs _ _ _ (.hrefTcb x0 y ⟨vc, vcBack y vc hvc, ht⟩)
     | hrefVcpu _ _ h1 =>
       obtain ⟨vc, hvc, ht⟩ := h1
-      exact hp.objs _ _ _ (.hrefVcpu x0 y ⟨vc, hot x0 _ (fun _ _ h => by cases h) hvc, ht⟩)
-    | runTcb _ _ h1 =>
-      obtain ⟨x1, hx1, hv⟩ := h1
-      exact hp.objs _ _ _ (.runTcb x0 y ⟨x1, by rwa [htcb] at hx1, hv⟩)
-    | runVcpu _ _ h1 =>
-      obtain ⟨vc, hvc, ht⟩ := h1
-      exact hp.objs _ _ _ (.runVcpu x0 y ⟨vc, hot x0 _ (fun _ _ h => by cases h) hvc, ht⟩)
+      exact hp.objs _ _ _ (.hrefVcpu x0 y ⟨vc, vcBack x0 vc hvc, ht⟩)
     | scTcb _ _ h1 =>
       obtain ⟨s0, n0, hs, ht⟩ := h1
       by_cases hq : x0 = p
@@ -181,7 +181,10 @@ theorem PasRefined.of_ntfnScUpd {σ : State Z} (hp : PasRefined aag σ) {p : Obj
   refine ⟨hp.wf, fun i => hp.irqMap i, fun q t' h => ?_, fun x0 a y h => ?_, fun l a l' h => ?_, fun l a l' h => ?_,
     fun sl r rr h => hp.replyCapLabel sl r rr (by rwa [hcaps] at h),
     fun t x ep r pl h hst => hp.recvReplyLabel t x ep r pl (hnt t _ (fun _ h => by cases h) h) hst,
-    fun sl r rr h hg => hp.replyGrantLabel sl r rr (by rwa [hcaps] at h) hg⟩
+    fun sl r rr h hg => hp.replyGrantLabel sl r rr (by rwa [hcaps] at h) hg,
+    fun l a l' h => hp.io l a l' (by
+      cases h with
+      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by rwa [hcaps] at h1) h2 h3)⟩
   · have : σ.kheap q = some (.tcb t') := by
       by_cases hq : q = p
       · subst hq; simp [updHeap] at h
@@ -194,14 +197,20 @@ theorem PasRefined.of_ntfnScUpd {σ : State Z} (hp : PasRefined aag σ) {p : Obj
     | bound _ _ _ h1 h2 => exact hp.objs _ _ _ (.bound x0 y a (by rwa [hto] at h1) h2)
     | cdt slot slot' h1 => exact hp.objs _ _ _ (.cdt slot slot' h1)
     | cdtDel slot slot' h1 => exact hp.objs _ _ _ (.cdtDel slot slot' h1)
-    | hrefTcb _ _ h1 => exact hp.objs _ _ _ (.hrefTcb x0 y (by rwa [hto] at h1))
+    | hrefTcb _ _ h1 =>
+      obtain ⟨vc, hvc, ht⟩ := h1
+      have hv : vcpuAt (updHeap σ p (.notification n')) y = vcpuAt σ y := by
+        by_cases hx : y = p
+        · subst hx; simp [vcpuAt, updHeap, hk]
+        · simp [vcpuAt, updHeap, Function.update_of_ne hx]
+      exact hp.objs _ _ _ (.hrefTcb x0 y ⟨vc, by rwa [hv] at hvc, ht⟩)
     | hrefVcpu _ _ h1 =>
       obtain ⟨vc, hvc, ht⟩ := h1
-      exact hp.objs _ _ _ (.hrefVcpu x0 y ⟨vc, hnt x0 _ (fun _ h => by cases h) hvc, ht⟩)
-    | runTcb _ _ h1 => exact hp.objs _ _ _ (.runTcb x0 y (by rwa [hto] at h1))
-    | runVcpu _ _ h1 =>
-      obtain ⟨vc, hvc, ht⟩ := h1
-      exact hp.objs _ _ _ (.runVcpu x0 y ⟨vc, hnt x0 _ (fun _ h => by cases h) hvc, ht⟩)
+      have hv : vcpuAt (updHeap σ p (.notification n')) x0 = vcpuAt σ x0 := by
+        by_cases hx : x0 = p
+        · subst hx; simp [vcpuAt, updHeap, hk]
+        · simp [vcpuAt, updHeap, Function.update_of_ne hx]
+      exact hp.objs _ _ _ (.hrefVcpu x0 y ⟨vc, by rwa [hv] at hvc, ht⟩)
     | scTcb _ _ h1 =>
       obtain ⟨s0, m, hs, ht⟩ := h1
       exact hp.objs _ _ _ (.scTcb x0 y ⟨s0, m, hnt x0 _ (fun _ h => by cases h) hs, ht⟩)
@@ -260,6 +269,11 @@ theorem PasRefined.of_tcbScSet {σ : State Z} (hp : PasRefined aag σ) {t : ObjR
       simp only [updHeap, Function.update_self, Option.some.injEq] at h
       exact absurd h.symm (hko x')
     · simpa [updHeap, Function.update_of_ne hq] using h
+  have vcBack : ∀ v w, vcpuAt (updHeap σ t (.tcb x')) v = some w → vcpuAt σ v = some w := by
+    intro v w h
+    have h' : (updHeap σ t (.tcb x')).kheap v = some (.archObj (.vcpu w)) := by
+      unfold vcpuAt at h; split at h <;> simp_all
+    simp [vcpuAt, hot v _ (fun _ h => by cases h) h']
   have hq : ∀ q y', tcbOf (updHeap σ t (.tcb x')) q = some y' → (q = t ∧ y' = x') ∨ (q ≠ t ∧ tcbOf σ q = some y') := by
     intro q y' h
     by_cases hqt : q = t
@@ -272,7 +286,10 @@ theorem PasRefined.of_tcbScSet {σ : State Z} (hp : PasRefined aag σ) {t : ObjR
   refine ⟨hp.wf, fun i => hp.irqMap i, fun p t' h => ?_, fun x0 a y h => ?_, fun l a l' h => ?_, fun l a l' h => ?_,
     fun sl r rr h => hp.replyCapLabel sl r rr (by rwa [hcaps] at h),
     ?_,
-    fun sl r rr h hg => hp.replyGrantLabel sl r rr (by rwa [hcaps] at h) hg⟩
+    fun sl r rr h hg => hp.replyGrantLabel sl r rr (by rwa [hcaps] at h) hg,
+    fun l a l' h => hp.io l a l' (by
+      cases h with
+      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by rwa [hcaps] at h1) h2 h3)⟩
   · by_cases hqt : p = t
     · subst hqt
       simp only [updHeap, Function.update_self, Option.some.injEq, KernelObject.tcb.injEq] at h
@@ -313,25 +330,11 @@ theorem PasRefined.of_tcbScSet {σ : State Z} (hp : PasRefined aag σ) {t : ObjR
     | cdt slot slot' h1 => exact hp.objs _ _ _ (.cdt slot slot' h1)
     | cdtDel slot slot' h1 => exact hp.objs _ _ _ (.cdtDel slot slot' h1)
     | hrefTcb _ _ h1 =>
-      obtain ⟨x1, hx1, hv⟩ := h1
-      rcases hq x0 x1 hx1 with ⟨rfl, rfl⟩ | ⟨hne, hold⟩
-      · rcases he.vcpu with h3 | h3
-        · rw [h3] at hv; exact hp.objs _ _ _ (.hrefTcb x0 y ⟨x, hxt, hv⟩)
-        · rw [h3] at hv; simp at hv
-      · exact hp.objs _ _ _ (.hrefTcb x0 y ⟨x1, hold, hv⟩)
+      obtain ⟨vc, hvc, ht⟩ := h1
+      exact hp.objs _ _ _ (.hrefTcb x0 y ⟨vc, vcBack y vc hvc, ht⟩)
     | hrefVcpu _ _ h1 =>
       obtain ⟨vc, hvc, ht⟩ := h1
-      exact hp.objs _ _ _ (.hrefVcpu x0 y ⟨vc, hot x0 _ (fun _ h => by cases h) hvc, ht⟩)
-    | runTcb _ _ h1 =>
-      obtain ⟨x1, hx1, hv⟩ := h1
-      rcases hq x0 x1 hx1 with ⟨rfl, rfl⟩ | ⟨hne, hold⟩
-      · rcases he.run with h3 | h3
-        · rw [h3] at hv; exact hp.objs _ _ _ (.runTcb x0 y ⟨x, hxt, hv⟩)
-        · rw [h3] at hv; simp at hv
-      · exact hp.objs _ _ _ (.runTcb x0 y ⟨x1, hold, hv⟩)
-    | runVcpu _ _ h1 =>
-      obtain ⟨vc, hvc, ht⟩ := h1
-      exact hp.objs _ _ _ (.runVcpu x0 y ⟨vc, hot x0 _ (fun _ h => by cases h) hvc, ht⟩)
+      exact hp.objs _ _ _ (.hrefVcpu x0 y ⟨vc, vcBack x0 vc hvc, ht⟩)
     | scTcb _ _ h1 =>
       obtain ⟨s0, n, hs, ht⟩ := h1
       exact hp.objs _ _ _ (.scTcb x0 y ⟨s0, n, hot x0 _ (fun _ h => by cases h) hs, ht⟩)
@@ -414,7 +417,10 @@ theorem PasRefined.of_replyUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjR
   refine ⟨hp.wf, fun i => hp.irqMap i, fun q t' h => ?_, fun x0 a y h => ?_, fun l a l' h => ?_, fun l a l' h => ?_,
     fun sl r rr h => hp.replyCapLabel sl r rr (by rwa [hcaps] at h),
     fun t x ep r pl h hst => hp.recvReplyLabel t x ep r pl (hnt t _ (fun _ h => by cases h) h) hst,
-    fun sl r rr h hg => hp.replyGrantLabel sl r rr (by rwa [hcaps] at h) hg⟩
+    fun sl r rr h hg => hp.replyGrantLabel sl r rr (by rwa [hcaps] at h) hg,
+    fun l a l' h => hp.io l a l' (by
+      cases h with
+      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by rwa [hcaps] at h1) h2 h3)⟩
   · have : σ.kheap q = some (.tcb t') := by
       by_cases hq : q = p
       · subst hq; simp [updHeap] at h
@@ -427,14 +433,20 @@ theorem PasRefined.of_replyUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjR
     | bound _ _ _ h1 h2 => exact hp.objs _ _ _ (.bound x0 y a (by rwa [hto] at h1) h2)
     | cdt slot slot' h1 => exact hp.objs _ _ _ (.cdt slot slot' h1)
     | cdtDel slot slot' h1 => exact hp.objs _ _ _ (.cdtDel slot slot' h1)
-    | hrefTcb _ _ h1 => exact hp.objs _ _ _ (.hrefTcb x0 y (by rwa [hto] at h1))
+    | hrefTcb _ _ h1 =>
+      obtain ⟨vc, hvc, ht⟩ := h1
+      have hv : vcpuAt (updHeap σ p (.reply r')) y = vcpuAt σ y := by
+        by_cases hx : y = p
+        · subst hx; simp [vcpuAt, updHeap, hk]
+        · simp [vcpuAt, updHeap, Function.update_of_ne hx]
+      exact hp.objs _ _ _ (.hrefTcb x0 y ⟨vc, by rwa [hv] at hvc, ht⟩)
     | hrefVcpu _ _ h1 =>
       obtain ⟨vc, hvc, ht⟩ := h1
-      exact hp.objs _ _ _ (.hrefVcpu x0 y ⟨vc, hnt x0 _ (fun _ h => by cases h) hvc, ht⟩)
-    | runTcb _ _ h1 => exact hp.objs _ _ _ (.runTcb x0 y (by rwa [hto] at h1))
-    | runVcpu _ _ h1 =>
-      obtain ⟨vc, hvc, ht⟩ := h1
-      exact hp.objs _ _ _ (.runVcpu x0 y ⟨vc, hnt x0 _ (fun _ h => by cases h) hvc, ht⟩)
+      have hv : vcpuAt (updHeap σ p (.reply r')) x0 = vcpuAt σ x0 := by
+        by_cases hx : x0 = p
+        · subst hx; simp [vcpuAt, updHeap, hk]
+        · simp [vcpuAt, updHeap, Function.update_of_ne hx]
+      exact hp.objs _ _ _ (.hrefVcpu x0 y ⟨vc, by rwa [hv] at hvc, ht⟩)
     | scTcb _ _ h1 =>
       obtain ⟨s0, m, hs, ht⟩ := h1
       exact hp.objs _ _ _ (.scTcb x0 y ⟨s0, m, hnt x0 _ (fun _ h => by cases h) hs, ht⟩)

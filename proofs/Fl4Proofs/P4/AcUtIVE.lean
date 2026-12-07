@@ -110,7 +110,7 @@ theorem getActiveIRQ_keepU (b : Bool) : MKp (getActiveIRQ b) := by
   refine MKp.bind (MKp.gets _) fun _ => MKp.bind (MKp.modify _ fun _ => ⟨rfl, rfl, rfl⟩) fun _ =>
     MKp.bind (MKp.gets _) fun _ => MKp.ite _ (MKp.pure _) (MKp.pure _)
 
-theorem getCurrentTime_keep : MKp getCurrentTime := by
+theorem getCurrentTime_mkp : MKp getCurrentTime := by
   unfold getCurrentTime
   refine MKp.bind (MKp.modify _ fun _ => ⟨rfl, rfl, rfl⟩) fun _ => MKp.bind (MKp.gets _) fun _ =>
     MKp.bind (MKp.gets _) fun _ => MKp.bind (MKp.pure _) fun _ => MKp.bind (MKp.pure _) fun _ =>
@@ -122,7 +122,7 @@ theorem PIV.doMachineOp {α : Type} {mop : NonDet MachineState α} (hk : MKp mop
 
 theorem updateTimeStamp_piv : PIV aag (updateTimeStamp : SMonad Z Unit) := by
   unfold updateTimeStamp
-  refine PIV.bind (PIV.gets _) fun _ => PIV.bind (PIV.doMachineOp getCurrentTime_keep) fun _ =>
+  refine PIV.bind (PIV.gets _) fun _ => PIV.bind (PIV.doMachineOp getCurrentTime_mkp) fun _ =>
     PIV.bind (PIV.pure _) fun _ => PIV.bind (PIV.modify _ fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, MachineKeep.refl _, rfl⟩)
       fun _ => PIV.bind (PIV.modify _ fun _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, MachineKeep.refl _, rfl⟩) fun _ =>
     PIV.bind (PIV.gets _) fun _ => PIV.when _ fun _ => PIV.ite _
