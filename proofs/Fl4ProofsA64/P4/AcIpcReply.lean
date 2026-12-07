@@ -9,6 +9,7 @@ points back to it. Not covered: grant (G9/G15, after S0 delta 3) and the timeout
 [J]/[P]/[W] premises.
 -/
 import Fl4ProofsA64.P4.AcIpcRecv
+import Fl4ProofsA64.P4.AcIpcBuf
 
 set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
@@ -292,6 +293,275 @@ theorem SendK.replyRemove (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B �
           exact IntegrityAtomic.tcbScReclaim tf sc htfsc ⟨aag.subject, rfl, hbs⟩)
         (fun e => absurd rfl e) hbs hbp (tk6 f tf htf) htp6 hfp a7
       exact fin s7 (some sc) k7 h7p x a8
+
+theorem getMrs_ro (t : ObjRef) (buf : Option ObjRef) (mi : MessageInfo) :
+    IsRO (getMrs t buf mi : SMonad Z (List Message)) := by
+  unfold getMrs
+  refine roBind _ _ (h1 := inferInstance) (h2 := fun _ => roBind _ _ (h1 := roPure _) (h2 := fun _ => ?_))
+  have key : ∀ (q : ObjRef) (l : List Nat), IsRO (NonDet.mapM (fun x => loadWordOffs q x) l : SMonad Z (List Word)) := by
+    intro q l
+    induction l with
+    | nil => exact roPure _
+    | cons a l ih =>
+      exact roBind _ _ (h1 := inferInstance) (h2 := fun _ => roBind _ _ (h1 := ih) (h2 := fun _ => roPure _))
+  cases buf with
+  | none => exact roBind _ _ (h1 := roPure _) (h2 := fun _ => roPure _)
+  | some q => exact roBind _ _ (h1 := key q _) (h2 := fun _ => roPure _)
+
+/-- The subject's reply writes the caller's fault field: `PasRefined` and the deferred integrity are kept. -/
+theorem SendK.clearFault (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {x : Unit × State Z}
+    (h : x ∈ ((threadSet (fun tcb => { tcb with tcbFault := none }) p : SMonad Z Unit) σ).1) :
+    ∃ t, σ.kheap p = some (.tcb t) ∧ SendK aag σ0 p B x.2 ∧ x.2.kheap p = some (.tcb { t with tcbFault := none }) := by
+  obtain ⟨t, hk, e⟩ := threadSet_mem h
+  have ex : x.2 = updHeap σ p (.tcb { t with tcbFault := none }) := by rw [e]
+  refine ⟨t, hk, ?_, by rw [ex, updHeap_eq]⟩
+  rw [ex]
+  refine k.write hm hk trivial trivial (fun _ => rfl) rfl ?_ (fun _ => ⟨_, rfl⟩) (fun hq => absurd rfl hq)
+  exact PasRefined.of_tcbLink (p := p) (t := t) (t' := { t with tcbFault := none }) k.pas hk rfl rfl rfl rfl rfl rfl rfl
+    rfl rfl (fun sc h => Or.inl h) (fun y hy => Or.inl hy) (fun _ _ _ _ => Or.inl rfl)
+
+/-- Hypotheses of a reply by `sender` through its Reply object `r` to the caller `c` (entry TCB `tc`). -/
+structure ReplyHyp (aag : PASA L) (sender r c : ObjRef) (tc : Tcb) (σ : State Z) : Prop where
+  own : aag.objAbs sender = aag.subject
+  ne : c ≠ sender
+  rOwn : aag.objAbs r = aag.subject
+  reply : (aag.subject, .reply, aag.objAbs c) ∈ aag.policy
+  rcv : σ.kheap c = some (.tcb tc)
+  link : ∃ ro, σ.kheap r = some (.reply ro) ∧ ro.replyTcb = some c
+  remove : ∀ sc, scWithReply r σ = some sc → RemoveHyp σ r sc
+  al : tc.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0
+  nw : ∀ p R sz dev md, tc.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) →
+    p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64
+  noTimeout : ¬(isEpCap tc.tcbTimeoutHandler = true) ∨ tc.tcbFault.elim false isTimeoutFault = true
+
+/-- **`fl4DoReplyTransfer`** without grant and with no timeout fault. -/
+theorem fl4DoReplyTransfer_noGrant (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) {sender r c : ObjRef}
+    {tc : Tcb} (H : ReplyHyp aag sender r c tc σ) {x : Unit × State Z}
+    (h : x ∈ ((fl4DoReplyTransfer sender r false : SMonad Z Unit) σ).1) :
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+  let B : Set ObjRef := {a | a ∈ authIpcBuffers σ c ∧ (aag.objAbs c, .write, aag.objAbs a) ∈ aag.policy}
+  have k0 : SendK aag σ c B σ := SendK.start hp H.rcv
+  have same : x.2 = σ → Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+    intro e
+    rw [e]
+    exact ⟨Integrity.refl _ _, hp⟩
+  unfold fl4DoReplyTransfer at h
+  obtain ⟨⟨recvOpt, s1⟩, h1, h2⟩ := bind_mem h
+  obtain ⟨ro, hr, hrt⟩ := H.link
+  have h1' : recvOpt = some c ∧ s1 = σ := by
+    unfold getReplyTcb NonDet.liftM at h1
+    obtain ⟨y, hy, h1b⟩ := h1
+    obtain ⟨hk, e⟩ := getSimpleKo_val KernelObject.reply hy
+    have e1 : (recvOpt, s1) = (Reply.replyTcb y.1, y.2) := h1b
+    rw [hr] at hk
+    have ey : ro = y.1 := by injection hk with h; injection h
+    exact ⟨(Prod.mk.inj e1).1.trans (by rw [← ey]; exact hrt), (Prod.mk.inj e1).2.trans e⟩
+  rw [h1'.1, h1'.2] at h2
+  dsimp only [NonDet.maybeM] at h2
+  obtain ⟨⟨state, s2⟩, h3, h4⟩ := bind_mem h2
+  obtain ⟨t3, ht3, e3⟩ := threadGet_mem h3
+  rw [H.rcv] at ht3
+  cases ht3
+  have est : state = tc.tcbState := (Prod.mk.inj e3).1
+  have es2 : s2 = σ := (Prod.mk.inj e3).2
+  rw [es2, est] at h4
+  cases hs : tc.tcbState with
+  | blockedOnReply r' =>
+    rw [hs] at h4
+    dsimp only at h4
+    obtain ⟨⟨u1, s3⟩, a1, a2⟩ := bind_mem h4
+    have er : r' = r := (assert_memS a1).1
+    have es3 : s3 = σ := (Prod.mk.inj (assert_memS a1).2).2
+    rw [es3] at a2
+    obtain ⟨⟨u2, s4⟩, a3, a4⟩ := bind_mem a2
+    obtain ⟨k4, osc, h4c⟩ := k0.replyRemove hm H.rOwn H.reply H.rcv H.remove a3
+    obtain ⟨⟨scOpt, s5⟩, a5, a6⟩ := bind_mem a4
+    have e5 : s5 = s4 := (inferInstance : IsRO (getTcbObjRef (Z := Z) Tcb.tcbSchedContext c)).ro s4 _ a5
+    rw [e5] at a6
+    obtain ⟨⟨u3, s6⟩, a7, a8⟩ := bind_mem a6
+    have f6 := (inferInstance : IsFC (ifSporadicCurScTestRefillUnblockCheck (Z := Z) scOpt)).fc _ _ a7
+    have k6 := k4.fc hm f6
+    have h6c := f6.keep_obj h4c (fun _ _ e => by cases e)
+    obtain ⟨⟨fault, s7⟩, a9, a10⟩ := bind_mem a8
+    obtain ⟨t7, ht7, e7⟩ := threadGet_mem a9
+    rw [h6c] at ht7
+    cases ht7
+    have efault : fault = tc.tcbFault := (Prod.mk.inj e7).1
+    have es7 : s7 = s6 := (Prod.mk.inj e7).2
+    rw [es7] at a10
+    -- schedule the caller; the timeout-fault branch is excluded
+    have fin : ∀ (σ1 : State Z) (regs : UserRegs) (st : ThreadState), SendK aag σ c B σ1 →
+        σ1.kheap c = some (.tcb { tc with
+          tcbArch := setRegs tc.tcbArch regs
+          tcbState := st
+          tcbFault := none
+          tcbSchedContext := osc }) →
+        (st = .running ∨ st = .inactive ∨ (tc.tcbFault ≠ none ∧ st = .restart)) → ∀ y : Unit × State Z,
+        y ∈ ((getTcbObjRef Tcb.tcbSchedContext c >>= fun scOpt => getThreadState c >>= fun state =>
+          NonDet.when (scOpt ≠ none ∧ runnable state) (NonDet.assertOpt scOpt >>= fun scPtr =>
+            getSchedContext scPtr >>= fun sc => NonDet.gets (fun s : State Z => s.curTime) >>= fun curtime =>
+            if refillReady curtime (refillHd sc) ∧ fl4RefillSufficient 0 (refillHd sc) then possibleSwitchTo c
+            else NonDet.getsThe (getTcb c) >>= fun tcb =>
+              if isEpCap tcb.tcbTimeoutHandler ∧ ¬(fault.elim false isTimeoutFault = true)
+              then fl4HandleTimeout c (.timeout sc.scBadge) else postpone scPtr) : SMonad Z Unit) σ1).1 →
+        Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+      intro σ1 regs st k1 h1c hst y hy
+      have close : ∀ sf : State Z, SendK aag σ c B sf → sf.kheap c = some (.tcb { tc with
+            tcbArch := setRegs tc.tcbArch regs
+            tcbState := st
+            tcbFault := none
+            tcbSchedContext := osc }) → Integrity aag σ sf ∧ PasRefined aag sf := by
+        intro sf kf hf
+        refine ⟨?_, kf.pas⟩
+        have hrep : aag.hasAuthToLabel {aag.subject} .reply (aag.objAbs c) := ⟨aag.subject, rfl, H.reply⟩
+        have hdir : directReply aag {aag.subject} (aag.objAbs c) tc :=
+          ⟨Or.inl (by rw [hs]; trivial), hrep⟩
+        refine kf.hold.close hm H.rcv hf (fun _ => rfl)
+          (Relation.ReflTransGen.single (IntegrityAtomic.tcbReply tc regs st osc hst hdir)) (fun a => ?_)
+        by_cases ha : a ∈ B
+        swap
+        · exact .orefl (kf.mem a ha).symm
+        by_cases hl : aag.objAbs c ∈ ({aag.subject} : Set L)
+        · refine .write ⟨aag.subject, rfl, ?_⟩
+          have es : aag.objAbs c = aag.subject := hl
+          rw [← es]
+          exact ha.2
+        · exact .replyBuf c ⟨tc.tcbState, by unfold tcbStates tcbOf; rw [H.rcv]; rfl, by rw [hs]; trivial⟩ hrep ha.1 hl
+      obtain ⟨⟨sco, b1⟩, c1, d1⟩ := bind_mem hy
+      have eb1 : b1 = σ1 := (inferInstance : IsRO (getTcbObjRef (Z := Z) Tcb.tcbSchedContext c)).ro σ1 _ c1
+      rw [eb1] at d1
+      obtain ⟨⟨st', b2⟩, c2, d2⟩ := bind_mem d1
+      have eb2 : b2 = σ1 := (inferInstance : IsRO (threadGet (Z := Z) Tcb.tcbState c)).ro σ1 _ c2
+      rw [eb2] at d2
+      rcases when_memS d2 with ⟨_, d2⟩ | ⟨_, d2⟩
+      swap
+      · have e : y.2 = σ1 := (Prod.mk.inj d2).2
+        rw [e]
+        exact close σ1 k1 h1c
+      obtain ⟨⟨scPtr, b3⟩, c3, d3⟩ := bind_mem d2
+      have eb3 : b3 = σ1 := (inferInstance : IsRO (NonDet.assertOpt sco : SMonad Z ObjRef)).ro σ1 _ c3
+      rw [eb3] at d3
+      obtain ⟨⟨sc, b4⟩, c4, d4⟩ := bind_mem d3
+      obtain ⟨_, _, eb4⟩ := getSchedContext_mem c4
+      have eb4' : b4 = σ1 := eb4
+      rw [eb4'] at d4
+      obtain ⟨⟨curtime, b5⟩, c5, d5⟩ := bind_mem d4
+      have eb5 : b5 = σ1 := (Prod.mk.inj (c5 : (curtime, b5) = (σ1.curTime, σ1))).2
+      rw [eb5] at d5
+      have fcase : ∀ f : SMonad Z Unit, FCOp f → y ∈ (f σ1).1 → Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+        intro f hf hy'
+        have F := hf _ _ hy'
+        exact close _ (k1.fc hm F) (F.keep_obj h1c (fun _ _ e => by cases e))
+      split at d5
+      · exact fcase _ IsFC.fc d5
+      obtain ⟨⟨tcb, b6⟩, c6, d6⟩ := bind_mem d5
+      obtain ⟨hg, eb6⟩ := getsThe_mem' c6
+      simp only at hg eb6
+      rw [eb6] at d6
+      have htcb : tcb.tcbTimeoutHandler = tc.tcbTimeoutHandler := by
+        have := getTcb_eq.mp hg
+        rw [h1c] at this
+        cases this
+        rfl
+      rw [if_neg] at d6
+      · exact fcase _ IsFC.fc d6
+      · rw [htcb, efault]
+        rintro ⟨a, b⟩
+        rcases H.noTimeout with n | n
+        · exact n a
+        · exact b n
+    cases hf : tc.tcbFault with
+    | none =>
+      rw [efault, hf] at a10
+      dsimp only at a10
+      obtain ⟨⟨u4, s8⟩, b1, b2⟩ := bind_mem a10
+      have xf : ∃ σ1, FrameC s6 σ1 ∧ XferA c B σ1 s8 := by
+        unfold fl4DoIpcTransfer at b1
+        obtain ⟨⟨rbuf, c1⟩, d1, g1⟩ := bind_mem b1
+        obtain ⟨ea, hbuf⟩ := lookupIpcBuffer_recv k6.pas d1 h6c H.al H.nw
+        simp only at ea hbuf
+        rw [ea] at g1
+        have hauth : authIpcBuffers s6 c = authIpcBuffers σ c := by
+          unfold authIpcBuffers tcbOf
+          rw [h6c, H.rcv]
+        have hB : ∀ b, rbuf = some b → b.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧ ptrRange b msgAlignBits ⊆ B := by
+          intro b hb
+          obtain ⟨w, sub, wr⟩ := hbuf b hb
+          exact ⟨w, fun a ha => ⟨hauth ▸ sub ha, wr a ha⟩⟩
+        obtain ⟨⟨sf, c2⟩, d2, g2⟩ := bind_mem g1
+        have ec2 : c2 = s6 := (inferInstance : IsRO (threadGet (Z := Z) Tcb.tcbFault sender)).ro s6 _ d2
+        rw [ec2] at g2
+        cases sf with
+        | none =>
+          obtain ⟨⟨sbuf, c3⟩, d3, g3⟩ := bind_mem g2
+          have ec3 : c3 = s6 := (lookupIpcBuffer_ro (Z := Z) false sender).ro s6 _ d3
+          rw [ec3] at g3
+          exact ⟨s6, FrameC.refl _, doNormalTransfer_noGrant hB g3⟩
+        | some f => exact fl4DoFaultTransfer_xfer hB g2
+      obtain ⟨σ1, f1, X⟩ := xf
+      have k8 := (k6.fc hm f1).xfer hm X
+      have d1c := f1.keep_obj h6c (fun _ _ e => by cases e)
+      have d8 : ∃ regs, s8.kheap c = some (.tcb { tc with
+          tcbArch := setRegs tc.tcbArch regs
+          tcbState := .inactive
+          tcbSchedContext := osc }) := by
+        rcases X.heap with e | ⟨t, regs, ht, e⟩
+        · exact ⟨tc.tcbArch.tcbContext.userRegs, by rw [e]; exact d1c⟩
+        · rw [d1c] at ht
+          cases ht
+          exact ⟨regs, by rw [e, Function.update_self]⟩
+      obtain ⟨regs, h8c⟩ := d8
+      obtain ⟨⟨u5, s9⟩, b3, b4⟩ := bind_mem b2
+      obtain ⟨t9, ht9, k9, f9⟩ := k8.setState hm (st := .running) rfl b3 (fun e => absurd rfl e)
+      rw [h8c] at ht9
+      cases ht9
+      have h9c := f9.keep_obj (updHeap_eq _ _) (fun _ _ e => by cases e)
+      refine fin s9 regs .running k9 (h9c.trans ?_) (Or.inl rfl) x (by rw [efault, hf]; exact b4)
+      rw [← hf]
+    | some f =>
+      rw [efault, hf] at a10
+      dsimp only at a10
+      obtain ⟨⟨mi, s8⟩, b1, b2⟩ := bind_mem a10
+      have e8 : s8 = s6 := (roGetMessageInfo (Z := Z) sender).ro s6 _ b1
+      rw [e8] at b2
+      obtain ⟨⟨buf, s9⟩, b3, b4⟩ := bind_mem b2
+      have e9 : s9 = s6 := (lookupIpcBuffer_ro (Z := Z) false sender).ro s6 _ b3
+      rw [e9] at b4
+      obtain ⟨⟨mrs, s10⟩, b5, b6⟩ := bind_mem b4
+      have e10 : s10 = s6 := (getMrs_ro (Z := Z) sender buf mi).ro s6 _ b5
+      rw [e10] at b6
+      obtain ⟨⟨restart, s11⟩, b7, b8⟩ := bind_mem b6
+      have X := fl4HandleFaultReply_xfer B b7
+      have k11 := k6.xfer hm X
+      have d11 : ∃ regs, s11.kheap c = some (.tcb { tc with
+          tcbArch := setRegs tc.tcbArch regs
+          tcbState := .inactive
+          tcbSchedContext := osc }) := by
+        rcases X.heap with e | ⟨t, regs, ht, e⟩
+        · exact ⟨tc.tcbArch.tcbContext.userRegs, by rw [show s11.kheap = s6.kheap from e]; exact h6c⟩
+        · rw [h6c] at ht
+          cases ht
+          exact ⟨regs, by rw [show s11.kheap = _ from e, Function.update_self]⟩
+      obtain ⟨regs, h11c⟩ := d11
+      obtain ⟨⟨u12, s12⟩, b9, b10⟩ := bind_mem b8
+      obtain ⟨t12, ht12, k12, h12c⟩ := k11.clearFault hm b9
+      rw [h11c] at ht12
+      cases ht12
+      obtain ⟨⟨u13, s13⟩, b11, b12⟩ := bind_mem b10
+      have hst : tcbStToAuth (if restart then ThreadState.restart else ThreadState.inactive) = ∅ := by
+        cases restart <;> rfl
+      obtain ⟨t13, ht13, k13, f13⟩ := k12.setState hm hst b11 (fun e => absurd rfl e)
+      rw [h12c] at ht13
+      cases ht13
+      have h13c := f13.keep_obj (updHeap_eq _ _) (fun _ _ e => by cases e)
+      refine fin s13 regs (if restart then .restart else .inactive) k13 h13c ?_ x (by rw [efault, hf]; exact b12)
+      cases restart
+      · exact Or.inr (Or.inl rfl)
+      · exact Or.inr (Or.inr ⟨by rw [hf]; simp, rfl⟩)
+  | _ =>
+    rw [hs] at h4
+    dsimp only at h4
+    exact same (Prod.mk.inj (pure_mem h4)).2
 
 end
 
