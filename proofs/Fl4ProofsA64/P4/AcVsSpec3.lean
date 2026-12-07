@@ -99,9 +99,9 @@ theorem frameMap_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot : RootAlig
       rw [hQ, ← hc.own]
       exact hpol.objs x.2 x.1 (by simpa [objRefsAc, archObjRefsAc] using hxr)
         (by simpa [capAuthConferred, archCapAuthConferred] using pteAuth_mask hxa)
-    · simp [makeUserPte] at hpt
+    · simp [makeUserPte, PTE.isPageTablePTE] at hpt
   · intro hpt
-    simp [makeUserPte] at hpt
+    simp [makeUserPte, PTE.isPageTablePTE] at hpt
 
 end
 
