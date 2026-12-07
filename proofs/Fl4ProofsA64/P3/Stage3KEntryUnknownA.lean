@@ -97,10 +97,10 @@ theorem unknownFront_recA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (number 
     rw [e1] at h
     exact unkOkInj h
   subst ht
-  have hn : next = L.mem s (regWA t layout.reg.NEXT_IP) := by
+  have hn : next = L.mem s (regWA (L.curW s) layout.reg.NEXT_IP) := by
     rw [tcb_reg_eqA] at e2
     exact (unkOkInj e2).symm
-  have hs1 : s1 = L.wr s (Endp.regA t layout.reg.FAULT_IP) v := by
+  have hs1 : s1 = L.wr s (Endp.regA (L.curW s) layout.reg.FAULT_IP) v := by
     rw [hn] at e3
     exact unkOkInj (e3.symm.trans hset)
   subst hs1
@@ -114,7 +114,7 @@ theorem unknownFront_recA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (number 
     exact h
   have front : ∀ nn : U64, (hnn : nn = fnum) →
       (do
-        let (b, s2, a1) ← syscall.budget_ok st ar (L.wr s (Endp.regA t layout.reg.FAULT_IP) v) a
+        let (b, s2, a1) ← syscall.budget_ok st ar (L.wr s (Endp.regA (L.curW s) layout.reg.FAULT_IP) v) a
         if b then do
           let t' ← sched.cur_thread st s2
           faults.handle_fault st ar s2 a1 t' (error.Fault.UnknownSyscall nn)
