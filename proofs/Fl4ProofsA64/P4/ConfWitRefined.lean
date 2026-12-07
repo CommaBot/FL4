@@ -305,23 +305,17 @@ theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ
         exact hall _ _ _ hp he
     | untyped ptr cap oref h1 h2 =>
       rcases (S.caps h1).2 with rfl | ⟨e, b, R, rfl, -⟩ <;> simp [untypedRange] at h2
-    | threadSt oref oref' st a h1 h2 =>
-      simp only [tcbStates, tcbOf, Option.map_eq_some_iff] at h1
-      obtain ⟨k, hk, rfl⟩ := h1
-      cases hs : σ.kheap oref with
-      | none => rw [hs] at hk; cases hk
-      | some ko =>
-        rw [hs] at hk
-        cases ko <;> simp at hk
-        rename_i t
-        subst hk
-        obtain ⟨hp, w⟩ := S.tcb _ _ hs
-        rcases w.st with hn | hb
-        · exact hall _ _ _ hp (hn _ _ h2)
-        · rw [hb] at h2
-          have h2' : (oref', a) = (0, Auth.receive) := h2
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj h2'
-          exact hrecv _ _ hs hb
+    | threadSt o o' st a h1 h2 =>
+      simp only [tcbStates, Option.map_eq_some_iff] at h1
+      obtain ⟨t, ht, rfl⟩ := h1
+      have hs := kheap_of_tcbOf ht
+      obtain ⟨hp, w⟩ := S.tcb _ _ hs
+      rcases w.st with hn | hb
+      · exact hall _ _ _ hp (hn _ _ h2)
+      · rw [hb] at h2
+        have h2' : (o', a) = (0, Auth.receive) := h2
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj h2'
+        exact hrecv _ _ hs hb
     | bound oref oref' a h1 h2 =>
       obtain ⟨t, ht, hb⟩ := h1
       have hs := kheap_of_tcbOf ht
