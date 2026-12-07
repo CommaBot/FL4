@@ -14,7 +14,7 @@ open Classical
 
 noncomputable section
 
-variable {L : Type} [HasIoAbs L] {aag : PASX L}
+variable {L : Type} [HasIoAbs L] [FpuBankP] {aag : PASX L}
 
 /-- **`del`**: `capDeleteOne sl` for a slot of the subject keeps `Integrity`, `PasRefined` and the loop invariant. -/
 theorem capDeleteOne_guarded (hm : aag.mayEditReadyQueues) {σ : State Unit} {sl : CslotPtr} {x : Unit × State Unit}

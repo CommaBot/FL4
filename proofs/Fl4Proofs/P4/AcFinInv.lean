@@ -14,7 +14,7 @@ import Fl4Proofs.P4.AcFinArms
 import Fl4Proofs.P4.AcInvQA
 import Fl4Proofs.P4.AcInvBridgeXQ
 import Fl4Proofs.P4.AcInvFrA
-import Fl4Proofs.P4.AcVsRootAl
+import Fl4Proofs.P4.AcVsAsid
 
 namespace Fl4Proofs.P4
 
@@ -493,7 +493,7 @@ end
 
 /-- **`K` from its parts** — **[J-x86-bridge]**: the A64 `FinK.ofEntry` / `w1_finK` derived the three facts from the entry record
 (`JStage3EntryA`); on x86 `AcInvBridgeX` / `AcInvBridgeXQ` (L2) provide `AcInvQcapA` (`AcInvQcapA.ofBridgeQ`) and `FrameNoWrapA`
-(`FrameNoWrapA.ofBridgeX`), and `RootAlignedA` is the stand-in of `AcVsRootAl`, so top-level theorems take the parts. -/
+(`FrameNoWrapA.ofBridgeX`), and `RootAlignedA` is the stand-in of `AcVsAsid`, so top-level theorems take the parts. -/
 theorem FinK.ofParts {σ : State Unit} (hq : AcInvQcapA σ) (hf : FrameNoWrapA σ) (hr : RootAlignedA σ) : FinK σ :=
   ⟨hq, hf, hr⟩
 
