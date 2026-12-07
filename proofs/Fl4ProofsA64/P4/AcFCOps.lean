@@ -61,6 +61,7 @@ theorem PasRefined.of_frameC {σ σ' : State Z} (hp : PasRefined aag σ) (h : Fr
   refine
   { wf := hp.wf
     replyCapLabel := fun sl r rr hs => hp.replyCapLabel sl r rr (by simpa [cs] using hs)
+    replyGrantLabel := fun sl r rr hs hg => hp.replyGrantLabel sl r rr (by simpa [cs] using hs) hg
     recvReplyLabel := fun t x ep r pl hk hst => by
       have h0 : tcbOf σ t = some x := by rw [← tc]; simp [tcbOf, hk]
       exact hp.recvReplyLabel t x ep r pl (kheap_of_tcbOf h0) hst

@@ -230,6 +230,7 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
   { wf := hp.wf
     irqMap := hp.irqMap
     replyCapLabel := fun sl r rr h => hp.replyCapLabel sl r rr (cs sl ▸ h)
+    replyGrantLabel := fun sl r rr h hg => hp.replyGrantLabel sl r rr (cs sl ▸ h) hg
     recvReplyLabel := fun t x ep r pl hk hst => by
       obtain ⟨t0, ht0, hr⟩ := rcvT t x (by unfold tcbOf; rw [hk])
       exact hp.recvReplyLabel t t0 ep r pl (kheap_of_tcbOf ht0) (hr ep r pl hst)
