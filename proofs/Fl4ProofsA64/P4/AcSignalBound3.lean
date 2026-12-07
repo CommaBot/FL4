@@ -45,7 +45,7 @@ theorem SendK.wakeBound (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p ∅ �
     (he : (aag.objAbs p, .receive, aag.objAbs e) ∈ aag.policy)
     (hrl : ∀ r, rr = some r → aag.objAbs r = aag.objAbs p) (badge : Badge)
     {x : Unit × State Z} (h : x ∈ ((wakeBranch p n badge : SMonad Z Unit) σ).1) :
-    e ≠ p ∧ SendK aag σ0 p ∅ x.2 ∧ ∃ a' osc, (a' = tc.tcbArch ∨ ∃ regs, a' = setRegs tc.tcbArch regs) ∧
+    e ≠ p ∧ (∃ oe, σ.kheap e = some (.endpoint oe)) ∧ SendK aag σ0 p ∅ x.2 ∧ ∃ a' osc, (a' = tc.tcbArch ∨ ∃ regs, a' = setRegs tc.tcbArch regs) ∧
       (osc = tc.tcbSchedContext ∨ (tc.tcbSchedContext = none ∧ osc ≠ none)) ∧
       x.2.kheap p = some (.tcb { tc with tcbFault := none, tcbState := .running, tcbArch := a', tcbSchedContext := osc }) ∧
       (∀ q, q ≠ p → q ≠ e → (∀ r, rr = some r → q ≠ r) → KK (σ.kheap q) (x.2.kheap q)) ∧
@@ -53,7 +53,7 @@ theorem SendK.wakeBound (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p ∅ �
       (∀ r, rr = some r → ∃ ro, σ.kheap r = some (.reply ro) ∧ x.2.kheap r = some (.reply { ro with replyTcb := none })) := by
   unfold wakeBranch at h
   obtain ⟨⟨u1, s1⟩, h1, h2⟩ := bind_mem h
-  obtain ⟨hep, k1, ht1, hne1, hee, hrp⟩ := k.cancelBound (hnotS := rfl) hm htc hst hnot hn he hrl h1
+  obtain ⟨hep, hoe, k1, ht1, hne1, hee, hrp⟩ := k.cancelBound (hnotS := rfl) hm htc hst hnot hn he hrl h1
   obtain ⟨⟨u2, s2⟩, h2a, h3⟩ := bind_mem h2
   obtain ⟨t2, ht2, k2, f2⟩ := k1.setState hm (q := p) (st := .running) rfl h2a (fun hq => absurd rfl hq)
   rw [ht1] at ht2
@@ -85,7 +85,7 @@ theorem SendK.wakeBound (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p ∅ �
     · subst hs
       exact (kk12.trans hkk).trans (NE.ofFrame f q).kk
     · exact (kk12.trans (hq4 q hq hs).kk).trans (NE.ofFrame f q).kk
-  refine ⟨hep, k4.fc hm f, a', osc, ha', hosc, f.keep_obj hp4 (fun _ _ e => by cases e), fun q hq he' hr => ?_, ?_, ?_⟩
+  refine ⟨hep, hoe, k4.fc hm f, a', osc, ha', hosc, f.keep_obj hp4 (fun _ _ e => by cases e), fun q hq he' hr => ?_, ?_, ?_⟩
   · exact (hne1 q hq he' hr).kk.trans (K q hq)
   · obtain ⟨ne, hne⟩ := hee
     exact ⟨ne, (KK.keep (K e hep) (fun s m => by rw [hne]; simp)).trans hne⟩
