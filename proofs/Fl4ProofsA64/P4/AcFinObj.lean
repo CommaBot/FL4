@@ -90,7 +90,7 @@ theorem ObjShrink.nonVs {old new : KernelObject} (h : ObjShrink old new) : ¬ Is
   rcases old with _ | _ | _ | _ | _ | _ | a <;> rcases new with _ | _ | _ | _ | _ | _ | b <;>
     simp only [ObjShrink] at h <;> first
     | exact absurd h id
-    | simp [IsVsObj]
+    | (simp [IsVsObj]; done)
     | ((cases a <;> cases b) <;> simp_all [ObjShrink, IsVsObj])
 
 theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject} (hp : PasRefined aag σ)

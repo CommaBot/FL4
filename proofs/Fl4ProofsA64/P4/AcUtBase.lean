@@ -252,7 +252,7 @@ theorem PasRefined.of_noEdgeHeap {σ σ' : State Z} (hp : PasRefined aag σ)
       · exact hp.objs _ _ _ (.ntfnSc x y ⟨x', h3, hv⟩)
       · rw [h3.2.2.2.2.1 x' rfl] at hv; simp at hv
       · simp at hk1
-    | vref p p' a h1 => exact hp.objs _ _ _ (.vref p p' a (stateVrefs_subset_noEdge hk ha p h1))
+    | vref _ _ _ h1 => exact hp.objs _ _ _ (.vref _ _ _ (stateVrefs_subset_noEdge hk ha _ h1))
     | scReply _ _ h1 =>
       obtain ⟨s0, n, hs, hr⟩ := h1
       rcases objk x _ hs with h3 | h3 | ⟨_, _, _, hk1, _⟩
