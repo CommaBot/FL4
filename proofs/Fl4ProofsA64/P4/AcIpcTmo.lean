@@ -51,7 +51,7 @@ theorem PasRefined.of_epWrite (hp : PasRefined aag σ) {e : ObjRef} {new x : End
 the endpoint (`epVia`). -/
 theorem SendK.epAppendVia (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {t ep : ObjRef} {tl : L}
     (hrep : aag.hasAuthToLabel {aag.subject} .reply tl) (hres : (tl, .reset, aag.objAbs ep) ∈ aag.policy)
-    (hep : ∀ e, σ.kheap ep = some (.endpoint e) → ep ≠ p) {isRecv : Bool}
+    (hep : ep ≠ p) {isRecv : Bool}
     {x : Unit × State Z} (h : x ∈ ((tcbEpAppend t ep isRecv : SMonad Z Unit) σ).1) :
     SendK aag σ0 p B x.2 ∧ ∀ q ko, (∀ e, ko ≠ .endpoint e) → (∀ s n, ko ≠ .schedContext s n) →
       σ.kheap q = some ko → x.2.kheap q = some ko := by
@@ -68,19 +68,7 @@ theorem SendK.epAppendVia (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B �
   change x ∈ ((setSimpleKo KernelObject.endpoint ep (updateEpQueue e0 q1 isRecv) : SMonad Z Unit) s3).1 at h6
   obtain ⟨old, hold, ex⟩ := setSimpleKo_val KernelObject.endpoint h6
   have ex2 : x.2 = updHeap s3 ep (.endpoint (updateEpQueue e0 q1 isRecv)) := by rw [ex]
-  have hold0 : σ.kheap ep = some (.endpoint old) := by
-    have fk : ∀ y, σ.kheap y = some (.endpoint old) → σ.kheap y = some (.endpoint old) := fun _ h => h
-    rcases f1.kheap ep with e | ⟨sc, n, sc', a, _, _⟩
-    · rcases f3.kheap ep with e' | ⟨sc, n, sc', a', _, _⟩
-      · rw [← e, ← e']; exact hold
-      · rw [hold] at a'; cases a'
-    · rcases f3.kheap ep with e' | ⟨sc, n, sc', a', _, _⟩
-      · rw [← e'] at hold
-        rw [hold] at *
-        rw [a] at hold
-        cases hold
-      · rw [hold] at a'; cases a'
-  have hne : ep ≠ p := hep old hold0
+  have hne : ep ≠ p := hep
   refine ⟨?_, fun q ko hn hs hq => ?_⟩
   · rw [ex2]
     exact k3.write hm hold trivial trivial (fun _ => rfl) rfl (PasRefined.of_epWrite k3.pas hold)
@@ -189,10 +177,12 @@ theorem fl4HandleTimeout_blocked (hm : aag.mayEditReadyQueues) (k : SendK aag σ
   obtain ⟨hk, es⟩ := getSimpleKo_val KernelObject.endpoint d1
   simp only at hk es
   rw [es] at d2
+  have h6c' : s6.kheap p = some (.tcb { t with tcbFault := some ex }) := h6c
+  have hk' : s6.kheap ref = some (.endpoint e0) := hk
   have hne : ref ≠ p := by
     intro e'
-    rw [e', h6c] at hk
-    cases hk
+    rw [e', h6c'] at hk'
+    cases hk'
   have hk6 : s6.kheap ref = σ.kheap ref := h6o ref hne
   have blocked : ∀ (hb : (u2, s7) ∈ ((sendIpcBlocked p ref (capEpBadge (.endpointCap ref badge rights))
         (decide (Rights.allowGrant ∈ rights)) (decide (Rights.allowGrantReply ∈ rights)) false : SMonad Z Unit) s6).1),
@@ -212,7 +202,7 @@ theorem fl4HandleTimeout_blocked (hm : aag.mayEditReadyQueues) (k : SendK aag σ
         · exact hcallG (of_decide_eq_true g)
         · exact hcallR (of_decide_eq_true g))
       (fun _ _ _ e => by cases e) i1
-    obtain ⟨k9, keep9⟩ := k8.epAppendVia hm hrep hres (fun _ _ => hne) i2
+    obtain ⟨k9, keep9⟩ := k8.epAppendVia hm hrep hres hne i2
     exact ⟨_, k9, keep9 p _ (fun _ e => by cases e) (fun _ _ e => by cases e) h8c⟩
   rw [e8]
   cases e0 with
@@ -222,7 +212,7 @@ theorem fl4HandleTimeout_blocked (hm : aag.mayEditReadyQueues) (k : SendK aag σ
     cases q with
     | nil => exact absurd d2 (by simp [NonDet.fail])
     | cons dest q =>
-      exact absurd (hk6.symm.trans hk) (hnw dest q)
+      exact absurd (hk6.symm.trans hk') (hnw dest q)
 
 end
 
