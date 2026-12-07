@@ -5,7 +5,7 @@ integrity with the receiver `p` deferred (`HoldBut`), memory unchanged outside t
 capability map of the entry state.
 
 The reply link `r.replyTcb := caller` takes the edges `StateObjsToPolicy.replyCapTcb` will ask for as the hypothesis
-`ReplyLinkOk` (S3a **G15**: `PolicyWf` does not give them across labels, `AcIpcGap`). The other hypotheses are authority
+`ReplyLinkOk` (**G15**; callers discharge it with `ReplyLinkOk.of_edges` or `.own`). The other hypotheses are authority
 edges of the entry state and link facts of the objects written. No [J]/[P]/[W] premises.
 -/
 import Fl4ProofsA64.P4.AcIpcHold
@@ -39,6 +39,20 @@ theorem ReplyLinkOk.own {σ : State Z} (hp : PasRefined aag σ) {r t : ObjRef} (
   intro ptr rr a hc _
   rw [hp.replyCapLabel ptr r rr hc, hr, ht]
   exact hp.wf.2.1 a
+
+/-- **G15** (S0 delta 3): a caller that may `call` an endpoint on which the Reply's label receives may be linked: the
+reply authority from `PolicyWf`, and every authority when that label may hold a Grant reply cap. -/
+theorem ReplyLinkOk.of_edges {σ : State Z} (hp : PasRefined aag σ) {r t ep : ObjRef}
+    (hcall : (aag.objAbs t, .call, aag.objAbs ep) ∈ aag.policy)
+    (hrecv : (aag.objAbs r, .receive, aag.objAbs ep) ∈ aag.policy) : ReplyLinkOk aag r t (capsOfState σ) := by
+  intro ptr rr a hc ha
+  have hl := hp.replyCapLabel ptr r rr hc
+  rcases ha with e | g
+  · rw [hl, e]
+    exact hp.wf.2.2.2.2.2.1 _ _ _ hcall hrecv
+  · have hg := hp.replyGrantLabel ptr r rr hc g
+    rw [hl] at hg ⊢
+    exact (hp.wf.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 _ _ _ hcall hrecv hg).2 a
 
 structure SendK (aag : PASA L) (σ0 : State Z) (p : ObjRef) (B : Set ObjRef) (σ : State Z) : Prop where
   pas : PasRefined aag σ

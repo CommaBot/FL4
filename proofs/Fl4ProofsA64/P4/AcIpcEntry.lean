@@ -4,8 +4,7 @@ P4 (DESIGN.md §9), S3a, AArch64: **the fault events and the Reply invocation**:
 or not; `invokeReply`).
 
 The send right on the handler endpoint comes from `VfhSpecA` (`P4/AcVfhSpecA`; `vfhSpec_of_entry` derives it from the
-entry record on `par/p4-int-w4`). Named hypotheses left: `ReplyLinkOk` (**G15**, S0 delta 3); for the reply, no timeout
-fault. No [J]/[P]/[W] premises.
+entry record on `par/p4-int-w4`). Named hypothesis left: for the reply, no timeout fault. No [J]/[P]/[W] premises.
 -/
 import Fl4ProofsA64.P4.AcIpcDisp
 import Fl4ProofsA64.P4.AcIpcReplyGrant
@@ -53,9 +52,6 @@ theorem FaultHyp.congr {thread : ObjRef} {tc : Tcb} (H : FaultHyp thread tc σ) 
 /-- **`handleFault`** of the subject's thread, for any valid handler. -/
 theorem handleFault_all (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (hv : VfhSpecA σ) {thread : ObjRef}
     {ex : Fault} {tc : Tcb} (hown : aag.objAbs thread = aag.subject) (H : FaultHyp thread tc σ)
-    (hlink : ∀ ref badge rights, capsOfState σ (getTcbFaultHandlerPtr thread) = some (.endpointCap ref badge rights) →
-      Rights.allowGrant ∉ rights → Rights.allowGrantReply ∈ rights → ∀ dest td r pl, σ.kheap dest = some (.tcb td) →
-      td.tcbState = .blockedOnReceive ref (some r) pl → ReplyLinkOk aag r thread (capsOfState σ))
     {x : Unit × State Z} (h : x ∈ ((handleFault thread ex : SMonad Z Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   have htc := H.thr
@@ -153,15 +149,7 @@ theorem handleFault_all (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (
         exact ⟨reply, td, pl, keep _ _ (Ne.symm hnd) hd, hst, hnd, hal, hnw⟩ }
     obtain ⟨⟨u2, s6⟩, a3, a4⟩ := bind_mem a2
     rw [sendIpc_eqG] at a3
-    have R := sendG_dispatch faultXfer_l4v hm k5.pas hown hsend edge F (fun ng gr dest td r pl hd hst => by
-      have hnd : dest ≠ thread := by
-        intro e'
-        rw [e', h5t] at hd
-        cases hd
-        exact H.notRecv _ _ _ hst
-      rw [es5, updHeap_ne hnd] at hd
-      rw [k5.caps]
-      exact hlink ref badge rights hcs ng gr dest td r pl hd hst) a3
+    have R := sendG_dispatch faultXfer_l4v hm k5.pas hown hsend edge F a3
     have e7 : (has, s4) = (true, s6) := pure_mem a4
     rw [(Prod.mk.inj e7).1, (Prod.mk.inj e7).2] at h8
     exact done s6 (Integrity.trans i5 R.1) R.2 x h8
@@ -289,39 +277,28 @@ theorem IpcInvA.faultHyp (I : IpcInvA σ) {tc : Tcb} (htc : σ.kheap σ.curThrea
     obtain ⟨hal, hnw⟩ := I.buf hd
     exact ⟨reply, td, pl, hd, hst, hal, hnw⟩
 
-/-- **G15**, at the current thread's fault handler. -/
-def FaultLinkOk (aag : PASA L) (σ : State Unit) : Prop :=
-  ∀ ref badge rights, capsOfState σ (getTcbFaultHandlerPtr σ.curThread) = some (.endpointCap ref badge rights) →
-    Rights.allowGrant ∉ rights → Rights.allowGrantReply ∈ rights → ∀ dest td r pl, σ.kheap dest = some (.tcb td) →
-    td.tcbState = .blockedOnReceive ref (some r) pl → ReplyLinkOk aag r σ.curThread (capsOfState σ)
-
 /-- `handleFault` of the current thread after machine reads. -/
 theorem handleFault_step (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcInvA σ) (hv : VfhSpecA σ)
-    (hown : aag.objAbs σ.curThread = aag.subject) (hlink : FaultLinkOk aag σ) {σ1 : State Unit}
+    (hown : aag.objAbs σ.curThread = aag.subject) {σ1 : State Unit}
     (S : MachStep σ σ1) {ex : Fault} {x : Unit × State Unit}
     (h : x ∈ ((handleFault σ.curThread ex : SMonad Unit Unit) σ1).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   obtain ⟨tc, _, htc, _, _⟩ := I.cur.cur
   have p1 : PasRefined aag σ1 := PasRefined.of_frameC hp S.frame
-  have caps : capsOfState σ1 = capsOfState σ := capsOfState_of_kheap S.heap
   have hv1 : VfhSpecA σ1 := fun t y hk => hv t y (by rw [← S.heap]; exact hk)
-  have R := handleFault_all hm p1 hv1 hown ((I.faultHyp htc).congr S.heap)
-    (fun ref badge rights hc ng gr dest td r pl hd hst => by
-      rw [caps] at hc ⊢
-      rw [S.heap] at hd
-      exact hlink ref badge rights hc ng gr dest td r pl hd hst) h
+  have R := handleFault_all hm p1 hv1 hown ((I.faultHyp htc).congr S.heap) h
   exact ⟨Integrity.trans (Integrity.of_frameC S.frame hm) R.1, R.2⟩
 
 /-- **The current thread's fault** (user exception, unknown syscall, capability fault). -/
 theorem handleFault_cur (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcInvA σ) (hv : VfhSpecA σ)
-    (hown : aag.objAbs σ.curThread = aag.subject) (hlink : FaultLinkOk aag σ) {ex : Fault}
+    (hown : aag.objAbs σ.curThread = aag.subject) {ex : Fault}
     {x : Unit × State Unit} (h : x ∈ ((handleFault σ.curThread ex : SMonad Unit Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 :=
-  handleFault_step hm hp I hv hown hlink (MachStep.refl _) h
+  handleFault_step hm hp I hv hown (MachStep.refl _) h
 
 /-- **The VM fault event** of the current thread. -/
 theorem vmFault_cur (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcInvA σ) (hv : VfhSpecA σ)
-    (hown : aag.objAbs σ.curThread = aag.subject) (hlink : FaultLinkOk aag σ) {ft : VMFaultType}
+    (hown : aag.objAbs σ.curThread = aag.subject) {ft : VMFaultType}
     {x : Unit × State Unit}
     (h : x ∈ ((NonDetE.catch (handleVmFault σ.curThread ft) (handleFault σ.curThread) : SMonad Unit Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
@@ -330,11 +307,11 @@ theorem vmFault_cur (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : 
   obtain ⟨⟨f, ef⟩, S⟩ := handleVmFault_throws _ _ _ _ h1
   have er : r = .error f := ef
   rw [er] at h2
-  exact handleFault_step hm hp I hv hown hlink S h2
+  exact handleFault_step hm hp I hv hown S h2
 
 /-- **The hypervisor fault event** of the current thread. -/
 theorem hypFault_cur (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcInvA σ) (hv : VfhSpecA σ)
-    (hown : aag.objAbs σ.curThread = aag.subject) (hlink : FaultLinkOk aag σ) {ft : HypFaultType}
+    (hown : aag.objAbs σ.curThread = aag.subject) {ft : HypFaultType}
     {x : Unit × State Unit}
     (h : x ∈ ((handleHypervisorFault σ.curThread ft : SMonad Unit Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
@@ -343,9 +320,9 @@ theorem hypFault_cur (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I :
     by_cases hc : hsr = 0x2000000
     · simp only [handleHypervisorFault, hc, if_true] at h
       obtain ⟨⟨esr, s1⟩, h1, h2⟩ := bind_mem h
-      exact handleFault_step hm hp I hv hown hlink (doMachineOp_step (gets_keep _) h1) h2
+      exact handleFault_step hm hp I hv hown (doMachineOp_step (gets_keep _) h1) h2
     · simp only [handleHypervisorFault, hc, if_false] at h
-      exact handleFault_cur hm hp I hv hown hlink h
+      exact handleFault_cur hm hp I hv hown h
 
 /-- **The Reply invocation** through a Reply cap the subject holds, with its grant right, with no timeout fault. -/
 theorem fl4DoReplyTransfer_cap (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcInvA σ)

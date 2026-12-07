@@ -2633,7 +2633,6 @@ import Fl4ProofsA64.P4.AcVfhSpecA
 import Fl4ProofsA64.P4.AcIpcXfer
 import Fl4ProofsA64.P4.AcIpcSc
 import Fl4ProofsA64.P4.AcIpcBlock
-import Fl4ProofsA64.P4.AcIpcGap
 import Fl4ProofsA64.P4.AcIpcHold
 import Fl4ProofsA64.P4.AcIpcPush
 import Fl4ProofsA64.P4.AcIpcSend
@@ -2641,7 +2640,6 @@ import Fl4ProofsA64.P4.AcIpcSendTop
 import Fl4ProofsA64.P4.AcIpcSignal
 import Fl4ProofsA64.P4.AcIpcRecv
 import Fl4ProofsA64.P4.AcIpcReply
-import Fl4ProofsA64.P4.AcIpcFault
 import Fl4ProofsA64.P4.AcIpcInv
 import Fl4ProofsA64.P4.AcIpcGrant
 import Fl4ProofsA64.P4.AcIpcMsg

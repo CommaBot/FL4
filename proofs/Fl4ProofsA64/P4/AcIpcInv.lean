@@ -4,10 +4,10 @@ P4 (DESIGN.md §9), S3a, AArch64: **the IPC tops from the entry invariants.** `I
 link facts, the reply stacks, IPC-buffer alignment and frame bounds, and the current thread's facts. The `_inv` forms
 discharge the link and buffer hypotheses of the tops with it.
 
-What stays a hypothesis: authority edges of the invoked caps, `ReplyLinkOk` (**G15**, S0 delta 3), no grant, and for the
-reply no timeout fault. No [J]/[P]/[W] premises.
+The send, fault and receive tops are the dispatchers (`AcIpcDisp`, `AcIpcEntry`, `AcIpcRecvDisp`). The reply here
+is without grant and with no timeout fault. No [J]/[P]/[W] premises.
 -/
-import Fl4ProofsA64.P4.AcIpcFault
+import Fl4ProofsA64.P4.AcIpcReply
 import Fl4ProofsA64.P4.AcIpcCn
 import Fl4ProofsA64.P4.AcInvBufA
 import Fl4ProofsA64.P4.AcInvCurA
@@ -87,141 +87,6 @@ theorem IpcInvA.sendHead (I : IpcInvA σ) {sl : CslotPtr} {ep : ObjRef} {b : Bad
   cases hy
   obtain ⟨x, hx, d, hst⟩ := hq s (by simp [Endpoint.epQueue])
   exact ⟨x, d, hx, hst⟩
-
-/-- `SendHyp` of the current thread to a thread blocked receiving, from the invariants. -/
-theorem IpcInvA.sendHyp (I : IpcInvA σ) {call cgr donate : Bool} {ep dest : ObjRef} {reply : Option ObjRef}
-    {tc td : Tcb} {pl} (hown : aag.objAbs σ.curThread = aag.subject)
-    (hsend : (aag.subject, .syncSend, aag.objAbs ep) ∈ aag.policy)
-    (htc : σ.kheap σ.curThread = some (.tcb tc)) (hd : σ.kheap dest = some (.tcb td))
-    (hst : td.tcbState = .blockedOnReceive ep reply pl)
-    (hlink : ∀ r, reply = some r → (call ∨ tc.tcbFault ≠ none) → (false ∨ cgr) →
-      (aag.subject, .call, aag.objAbs ep) ∈ aag.policy ∧ ReplyLinkOk aag r σ.curThread (capsOfState σ)) :
-    SendHyp aag call false cgr donate σ.curThread ep dest reply tc td σ where
-  own := hown
-  ne := I.cur.ne_queued hd (by rw [hst]; rfl)
-  send := hsend
-  thr := htc
-  link r a b c := hlink r a b (by simpa using c)
-  don _ a _ _ := I.donOk htc a
-  bound _ _ _ := I.cur.hasSc htc
-
-/-- **`fl4SendIpc` by the current thread to a waiting receiver, without grant.** -/
-theorem fl4SendIpc_recv_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcInvA σ)
-    {block call cgr donate : Bool} {badge b : Badge} {ep dest : ObjRef} {q : List ObjRef} {sl : CslotPtr}
-    {R : CapRights} (hh : HolderOkA σ sl.1) (hc : capsOfState σ sl = some (.endpointCap ep b R))
-    (hown : aag.objAbs σ.curThread = aag.subject)
-    (hsend : (aag.subject, .syncSend, aag.objAbs ep) ∈ aag.policy)
-    (hlink : ∀ td r pl, σ.kheap dest = some (.tcb td) → td.tcbState = .blockedOnReceive ep (some r) pl →
-      cgr = true → (aag.subject, .call, aag.objAbs ep) ∈ aag.policy ∧
-        ReplyLinkOk aag r σ.curThread (capsOfState σ))
-    (hep : σ.kheap ep = some (.endpoint (.recvEP (dest :: q)))) {x : Unit × State Unit}
-    (h : x ∈ ((fl4SendIpc block call badge false cgr donate σ.curThread ep : SMonad Unit Unit) σ).1) :
-    Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
-  obtain ⟨td, reply, pl, hd, hst⟩ := I.recvHead hh hc hep
-  obtain ⟨tc, _, htc, _, _⟩ := I.cur.cur
-  obtain ⟨hal, hnw⟩ := I.buf hd
-  refine fl4SendIpc_recv_noGrant hm hp hep hd hst (I.sendHyp hown hsend htc hd hst (fun r e _ hg => ?_)) hal hnw h
-  exact hlink td r pl hd (e ▸ hst) (by simpa using hg)
-
-/-- **`handleFault`** of the current thread: the hypotheses are on the entry state; recording the fault writes only
-`tcbFault`. -/
-theorem handleFault_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcInvA σ) {ex : Fault}
-    (hown : aag.objAbs σ.curThread = aag.subject)
-    (hcap : ∀ ref badge rights,
-      capsOfState σ (getTcbFaultHandlerPtr σ.curThread) = some (.endpointCap ref badge rights) →
-      Rights.allowGrant ∉ rights ∧ (aag.subject, .syncSend, aag.objAbs ref) ∈ aag.policy ∧
-      (∀ y ∈ tcbStToAuth (.blockedOnSend ref
-          { senderBadge := badge, senderCanGrant := false,
-            senderCanGrantReply := decide (Rights.allowGrantReply ∈ rights), senderIsCall := false }),
-        (aag.objAbs σ.curThread, y.2, aag.objAbs y.1) ∈ aag.policy) ∧
-      (∀ dest td r pl, σ.kheap dest = some (.tcb td) → td.tcbState = .blockedOnReceive ref (some r) pl →
-        Rights.allowGrantReply ∈ rights → (aag.subject, .call, aag.objAbs ref) ∈ aag.policy ∧
-          ReplyLinkOk aag r σ.curThread (capsOfState σ)))
-    {x : Unit × State Unit} (h : x ∈ ((handleFault σ.curThread ex : SMonad Unit Unit) σ).1) :
-    Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
-  obtain ⟨tc, _, htc, _, hnq⟩ := I.cur.cur
-  refine handleFault_noGrant hm hp hown htc (fun c y hy e ref badge rights ec => ?_) h
-  obtain ⟨_, hcs⟩ := getCap_mem hy
-  rw [e, ec] at hcs
-  obtain ⟨hng, hsend, hblk, hlink⟩ := hcap ref badge rights hcs
-  refine ⟨hng, ?_⟩
-  rw [ec]
-  show SendDisp aag false (decide (Rights.allowGrantReply ∈ rights)) (decide (tc.tcbSchedContext ≠ none)) badge
-    σ.curThread ref { tc with tcbFault := some ex } (updHeap σ σ.curThread (.tcb { tc with tcbFault := some ex }))
-  have hh : HolderOkA σ σ.curThread := Or.inl ⟨tc, htc⟩
-  refine { own := hown, send := hsend, blockEdges := hblk, waiting := fun dest q hep => ?_ }
-  have hepne : ref ≠ σ.curThread := by
-    intro e'
-    rw [e', updHeap_eq] at hep
-    cases hep
-  rw [updHeap_ne hepne] at hep
-  obtain ⟨td, reply, pl, hd, hst⟩ := I.recvHead (sl := getTcbFaultHandlerPtr σ.curThread) hh hcs hep
-  have hne : σ.curThread ≠ dest := I.cur.ne_queued hd (by rw [hst]; rfl)
-  have keep : ∀ q ko, (∀ t, ko ≠ KernelObject.tcb t) → σ.kheap q = some ko →
-      (updHeap σ σ.curThread (.tcb { tc with tcbFault := some ex })).kheap q = some ko := by
-    intro q ko hk hq
-    have : q ≠ σ.curThread := by
-      intro e'
-      rw [e', htc] at hq
-      cases hq
-      exact hk _ rfl
-    rw [updHeap_ne this]
-    exact hq
-  have hcaps : capsOfState (updHeap σ σ.curThread (.tcb { tc with tcbFault := some ex })) = capsOfState σ :=
-    capsOfState_update_same (σ' := updHeap σ σ.curThread (.tcb { tc with tcbFault := some ex })) htc rfl rfl
-  have hbound : tc.tcbSchedContext ≠ none := I.cur.hasSc htc
-  obtain ⟨hal, hnw⟩ := I.buf hd
-  refine ⟨reply, td, pl, by rw [updHeap_ne (Ne.symm hne)]; exact hd, hst, ?_, hal, hnw⟩
-  exact
-  { own := hown
-    ne := hne
-    send := hsend
-    thr := updHeap_eq _ _
-    link := fun r er _ hg => by
-      rw [hcaps]
-      exact hlink dest td r pl hd (er ▸ hst) (by simpa using hg)
-    don := fun sc a _ _ => by
-      have D := I.donOk htc a
-      obtain ⟨s, n, hsc, hhold, hhd⟩ := D.sc
-      refine ⟨⟨_, updHeap_eq _ _, a⟩, s, n, keep _ _ (fun _ e => by cases e) hsc, hhold, fun r0 rs e => ?_⟩
-      obtain ⟨ro, hro, h0⟩ := hhd r0 rs e
-      exact ⟨ro, keep _ _ (fun _ e => by cases e) hro, h0⟩
-    bound := fun _ _ _ => hbound }
-
-/-- **Receive by the current thread from a waiting sender, without grant** (from the dequeue on). -/
-theorem recvTail_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcInvA σ) {ep sender : ObjRef}
-    {q : List ObjRef} {reply : Option ObjRef} {sl : CslotPtr} {b : Badge} {R : CapRights}
-    (hh : HolderOkA σ sl.1) (hc : capsOfState σ sl = some (.endpointCap ep b R))
-    (hown : aag.objAbs σ.curThread = aag.subject)
-    (hrecv : (aag.subject, .receive, aag.objAbs ep) ∈ aag.policy)
-    (hep : σ.kheap ep = some (.endpoint (.sendEP (sender :: q))))
-    (hreply : ∀ r, reply = some r → ∃ rsl rr, capsOfState σ rsl = some (.replyCap r rr) ∧
-      aag.objAbs rsl.1 = aag.subject)
-    (hsender : ∀ ts data, σ.kheap sender = some (.tcb ts) → ts.tcbState = .blockedOnSend ep data →
-      data.senderCanGrant = false ∧ (∀ r, reply = some r → data.senderCanGrantReply = true →
-        ReplyLinkOk aag r sender (capsOfState σ)))
-    {x : Unit × State Unit} (h : x ∈ ((recvTail σ.curThread sender ep reply : SMonad Unit Unit) σ).1) :
-    Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
-  obtain ⟨ts, data, hs, hst⟩ := I.sendHead hh hc hep
-  obtain ⟨tc, _, htc, _, _⟩ := I.cur.cur
-  obtain ⟨hng, hlink⟩ := hsender ts data hs hst
-  obtain ⟨hal, hnw⟩ := I.buf htc
-  refine recvTail_integrity hm hp (data := data) (ts := ts) (tr := tc) ?_ h
-  exact
-  { own := hown
-    ne := I.cur.ne_queued hs (by rw [hst]; rfl)
-    recv := hrecv
-    snd := hs
-    st := hst
-    noGrant := hng
-    rcv := htc
-    replyOwn := fun r e => by
-      obtain ⟨rsl, rr, hcap, ho⟩ := hreply r e
-      exact (hp.replyCapLabel rsl r rr hcap).symm.trans ho
-    link := fun r e _ hg => hlink r e hg
-    don := fun sc a _ => I.donOk hs a
-    al := hal
-    nw := hnw }
 
 /-- **Reply by the current thread through a Reply cap it holds**, without grant or timeout fault. -/
 theorem fl4DoReplyTransfer_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcInvA σ)

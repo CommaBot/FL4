@@ -459,56 +459,6 @@ theorem sendArm (hm : aag.mayEditReadyQueues) {call cgr donate : Bool} {thread e
     · exact .ipcBuf dest ⟨td.tcbState, by unfold tcbStates tcbOf; rw [hd]; rfl, by rw [hst]; trivial⟩
         ⟨.running, by unfold tcbStates tcbOf; rw [hdf]; rfl, rfl⟩ ha.1 hl
 
-/-- **`fl4SendIpc` to a waiting receiver, without grant.** -/
-theorem fl4SendIpc_recv_noGrant (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) {block call cgr donate : Bool}
-    {badge : Badge} {thread ep dest : ObjRef} {q : List ObjRef} {reply : Option ObjRef} {tc td : Tcb} {pl}
-    (hep : σ.kheap ep = some (.endpoint (.recvEP (dest :: q))))
-    (hd : σ.kheap dest = some (.tcb td)) (hst : td.tcbState = .blockedOnReceive ep reply pl)
-    (H : SendHyp aag call false cgr donate thread ep dest reply tc td σ)
-    (hal : td.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0)
-    (hnw : ∀ p R sz dev md, td.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) →
-      p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
-    {x : Unit × State Z}
-    (h : x ∈ ((fl4SendIpc block call badge false cgr donate thread ep : SMonad Z Unit) σ).1) :
-    Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
-  have k0 : SendK aag σ dest (recvB aag dest σ) σ := SendK.start hp hd
-  unfold fl4SendIpc at h
-  obtain ⟨⟨e0, s0⟩, g1, g2⟩ := bind_mem h
-  obtain ⟨hk, es⟩ := getSimpleKo_val KernelObject.endpoint g1
-  simp only at hk es
-  rw [es] at g2
-  rw [hep] at hk
-  have ee : e0 = .recvEP (dest :: q) := by injection hk with a; injection a with b; exact b.symm
-  rw [ee] at g2
-  cases block <;> dsimp only at g2
-  all_goals
-  obtain ⟨⟨u1, s1⟩, h1, h2⟩ := bind_mem g2
-  obtain ⟨k1, keep1⟩ := k0.epDequeue hm H.send h1
-  have hd1 : s1.kheap dest = some (.tcb td) := keep1 dest _ (fun _ e => by cases e) hd
-  obtain ⟨⟨rs, s2⟩, h3, h4⟩ := bind_mem h2
-  obtain ⟨t3, ht3, e3⟩ := threadGet_mem h3
-  rw [hd1] at ht3
-  cases ht3
-  have ers : rs = .blockedOnReceive ep reply pl := (Prod.mk.inj e3).1.trans hst
-  have es2 : s2 = s1 := (Prod.mk.inj e3).2
-  rw [ers, es2] at h4
-  dsimp only at h4
-  have h6 : x ∈ ((fl4DoIpcTransfer thread (some ep) badge false dest >>= fun _ =>
-      sendTail call false cgr donate thread dest reply : SMonad Z Unit) s1).1 := by
-    first
-      | exact h4
-      | (obtain ⟨⟨rp, s3⟩, h5, h6⟩ := bind_mem h4
-         have e5 : (rp, s3) = (reply, s1) := pure_mem h5
-         rw [(Prod.mk.inj e5).1, (Prod.mk.inj e5).2] at h6
-         exact h6)
-  obtain ⟨⟨u2, sT⟩, h7, h8⟩ := bind_mem h6
-  have xf : ∃ σ1, FrameC s1 σ1 ∧ XferA dest (recvB aag dest σ) σ1 sT := by
-    refine ipcXfer_noGrant (thread := thread) (ep := some ep) (badge := badge) (y := (u2, sT)) hd hd1 k1.pas hal hnw
-      (fun s d buf => fl4DoFaultTransfer badge s d buf) (fun B s buf y hb hy => fl4DoFaultTransfer_xfer hb hy) ?_
-    unfold fl4DoIpcTransfer at h7
-    exact h7
-  exact sendArm hm hd hst H k1 keep1 xf h8
-
 end
 
 end Fl4ProofsA64.P4

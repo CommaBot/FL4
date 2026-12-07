@@ -5,7 +5,7 @@ Reply object (its label is the subject's, G2); every context write is justified 
 return of the context by `PolicyWf`'s G1 closure.
 
 Link facts of the entry state (`RemoveHyp`): the Reply below the head is another Reply object, and the context's holder
-points back to it. Not covered: grant (G9/G15, after S0 delta 3) and the timeout-fault branch (`AcIpcFault`). No
+points back to it. Grant is `AcIpcReplyGrant`. Not covered: the timeout-fault branch. No
 [J]/[P]/[W] premises.
 -/
 import Fl4ProofsA64.P4.AcIpcRecv

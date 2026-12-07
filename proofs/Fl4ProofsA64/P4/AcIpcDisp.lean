@@ -4,8 +4,7 @@ calls) on every endpoint state, with or without grant, for the subject's current
 in one of its slots. Every edge on the endpoint comes from that cap (`SendCap.edge`); with grant the receiver is the
 subject.
 
-Named hypothesis left: `ReplyLinkOk` on a grant-reply send without grant (**G15**, S0 delta 3). No [J]/[P]/[W]
-premises.
+The Reply link of a grant-reply send comes from **G15** (`ReplyLinkOk.of_edges`). No [J]/[P]/[W] premises.
 -/
 import Fl4ProofsA64.P4.AcIpcInv
 
@@ -266,8 +265,6 @@ theorem sendG_dispatch {FT : Badge → ObjRef → ObjRef → Option ObjRef → S
     {thread ep : ObjRef} {tc : Tcb} {R : CapRights} (hown : aag.objAbs thread = aag.subject)
     (hw : Rights.allowWrite ∈ R) (edge : ∀ a, a ∈ capRightsToAuth R true → (aag.subject, a, aag.objAbs ep) ∈ aag.policy)
     (F : DispFacts thread ep tc σ)
-    (hlink : Rights.allowGrant ∉ R → Rights.allowGrantReply ∈ R → ∀ dest td r pl, σ.kheap dest = some (.tcb td) →
-      td.tcbState = .blockedOnReceive ep (some r) pl → ReplyLinkOk aag r thread (capsOfState σ))
     {x : Unit × State Z}
     (h : x ∈ ((sendG FT block call badge (decide (Rights.allowGrant ∈ R)) (decide (Rights.allowGrantReply ∈ R))
       donate thread ep : SMonad Z Unit) σ).1) :
@@ -328,7 +325,11 @@ theorem sendG_dispatch {FT : Badge → ObjRef → ObjRef → Option ObjRef → S
               rcases c with c | c
               · cases c
               · exact of_decide_eq_true c
-            exact ⟨hcallR gr, hlink hg gr dest td r pl hd (er ▸ hst)⟩
+            have hrr : (aag.objAbs r, .receive, aag.objAbs ep) ∈ aag.policy := by
+              rw [← hp.recvReplyLabel dest td ep r pl hd (er ▸ hst)]
+              exact hp.objs _ _ _ (.threadSt dest ep td.tcbState .receive (by unfold tcbStates tcbOf; rw [hd]; rfl)
+                (by rw [hst]; exact Or.inl rfl))
+            exact ⟨hcallR gr, ReplyLinkOk.of_edges hp (by rw [hown]; exact hcallR gr) hrr⟩
           don := fun sc a _ _ => F.don sc a
           bound := fun _ _ _ => F.bound }
 
@@ -355,8 +356,6 @@ theorem fl4SendIpc_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I
     (hh : HolderOkA σ sl.1) (hc : capsOfState σ sl = some (.endpointCap ep b R))
     (hholder : aag.objAbs sl.1 = aag.subject) (hown : aag.objAbs σ.curThread = aag.subject)
     (hw : Rights.allowWrite ∈ R)
-    (hlink : Rights.allowGrant ∉ R → Rights.allowGrantReply ∈ R → ∀ dest td r pl, σ.kheap dest = some (.tcb td) →
-      td.tcbState = .blockedOnReceive ep (some r) pl → ReplyLinkOk aag r σ.curThread (capsOfState σ))
     {x : Unit × State Unit}
     (h : x ∈ ((fl4SendIpc block call badge (decide (Rights.allowGrant ∈ R)) (decide (Rights.allowGrantReply ∈ R))
       donate σ.curThread ep : SMonad Unit Unit) σ).1) :
@@ -366,7 +365,7 @@ theorem fl4SendIpc_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I
     rw [← hholder]
     exact hp.objs _ _ _ (.caps sl _ ep a hc (by simp [objRefsAc, objRefs]) ha)
   rw [fl4SendIpc_eqG] at h
-  exact sendG_dispatch faultXfer_fl4 hm hp hown hw edge (I.dispFacts hh hc htc) hlink h
+  exact sendG_dispatch faultXfer_fl4 hm hp hown hw edge (I.dispFacts hh hc htc) h
 
 end
 

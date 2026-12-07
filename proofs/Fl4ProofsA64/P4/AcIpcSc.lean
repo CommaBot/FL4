@@ -59,6 +59,7 @@ theorem PasRefined.of_replyUpdate {σ σ' : State Z} {p : ObjRef} {ro ro' : Repl
       cases hs with
       | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2)
     replyCapLabel := fun sl r rr h => hp.replyCapLabel sl r rr (by simpa [cs] using h)
+    replyGrantLabel := fun sl r rr h hg => hp.replyGrantLabel sl r rr (by simpa [cs] using h) hg
     recvReplyLabel := fun q x ep r pl h hst => hp.recvReplyLabel q x ep r pl (nt q _ h (by simp)) hst }
   match hs with
   | .caps _ _ _ _ h1 h2 h3 => exact hp.objs _ _ _ (.caps _ _ _ _ (by rwa [cs] at h1) h2 h3)
@@ -140,6 +141,7 @@ theorem PasRefined.of_tcbLink {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp :
       cases hs with
       | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2)
     replyCapLabel := fun sl r rr h => hp.replyCapLabel sl r rr (by simpa [cs] using h)
+    replyGrantLabel := fun sl r rr h hg => hp.replyGrantLabel sl r rr (by simpa [cs] using h) hg
     recvReplyLabel := fun q x ep r pl h hs => ?_ }
   · by_cases hx : q = p
     · subst hx

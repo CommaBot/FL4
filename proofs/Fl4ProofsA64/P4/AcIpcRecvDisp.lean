@@ -3,8 +3,8 @@ P4 (DESIGN.md §9), S3a, AArch64: **the receive dispatcher**: `receiveIpc` by th
 endpoint cap it holds: the bound notification's pending signal, `maybeReturnSc`, a waiting sender (with or without
 grant), or blocking / the failed non-blocking receive.
 
-**Reply reuse** (the Reply object still links another thread) goes through `cancelIpc` first (`AcIpcCancel`). Named
-hypothesis left: `ReplyLinkOk` on a grant-reply sender without grant (**G15**, S0 delta 3). No [J]/[P]/[W] premises.
+**Reply reuse** (the Reply object still links another thread) goes through `cancelIpc` first (`AcIpcCancel`). The
+Reply link of a grant-reply sender comes from **G15** (`ReplyLinkOk.of_edges`). No [J]/[P]/[W] premises.
 -/
 import Fl4ProofsA64.P4.AcIpcRecvGrant
 import Fl4ProofsA64.P4.AcIpcCancel
@@ -188,9 +188,6 @@ theorem recvRest_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) {thr
     {reply : Option ObjRef} {blocking : Bool} (F : RecvFacts thread ep tr σ) (hown : aag.objAbs thread = aag.subject)
     (hrecv : (aag.subject, .receive, aag.objAbs ep) ∈ aag.policy)
     (hro : ∀ r, reply = some r → ∃ rsl rr, capsOfState σ rsl = some (.replyCap r rr) ∧ aag.objAbs rsl.1 = aag.subject)
-    (hlink : ∀ sender ts data r, σ.kheap sender = some (.tcb ts) → ts.tcbState = .blockedOnSend ep data →
-      data.senderCanGrant = false → data.senderCanGrantReply = true → reply = some r →
-      ReplyLinkOk aag r sender (capsOfState σ))
     {x : Unit × State Unit} (h : x ∈ ((recvRest thread ep reply blocking : SMonad Unit Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   have htr := F.thr
@@ -302,8 +299,10 @@ theorem recvRest_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) {thr
         rcv := htr4
         replyOwn := hro'
         link := fun r e _ gr => by
-          rw [c4]
-          exact hlink s0 ts data r hs hst hg gr e
+          have hcl : (aag.objAbs s0, .call, aag.objAbs ep) ∈ aag.policy :=
+            p4.objs _ _ _ (.threadSt s0 ep ts.tcbState .call (by unfold tcbStates tcbOf; rw [hs4]; rfl)
+              (by rw [hst]; exact Or.inr (Or.inr ⟨gr, rfl⟩)))
+          exact ReplyLinkOk.of_edges p4 hcl (by rw [hro' r e]; exact hrecv)
         don := fun sc a _ => don sc a
         al := F.al
         nw := F.nw }
@@ -314,9 +313,6 @@ theorem receiveIpc_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I
     (hh : HolderOkA σ sl.1) (hc : capsOfState σ sl = some (.endpointCap ep b R))
     (hholder : aag.objAbs sl.1 = aag.subject) (hown : aag.objAbs σ.curThread = aag.subject)
     (hread : Rights.allowRead ∈ R) (hrep : RecvReplyA aag σ rcap reply)
-    (hlink : ∀ sender ts data r, σ.kheap sender = some (.tcb ts) → ts.tcbState = .blockedOnSend ep data →
-      data.senderCanGrant = false → data.senderCanGrantReply = true → reply = some r →
-      ReplyLinkOk aag r sender (capsOfState σ))
     {x : Unit × State Unit}
     (h : x ∈ ((receiveIpc σ.curThread (.endpointCap ep b R) blocking rcap : SMonad Unit Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
@@ -353,7 +349,7 @@ theorem receiveIpc_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I
       exact ⟨ts, data, hs, hst, hne, fun sc a => ⟨I.donOk hs a, hns sender ts sc hs a hne⟩⟩ }
   have rest : x ∈ ((recvRest σ.curThread ep reply blocking : SMonad Unit Unit) σ).1 →
       Integrity aag σ x.2 ∧ PasRefined aag x.2 :=
-    recvRest_inv hm hp F hown hrecv hro hlink
+    recvRest_inv hm hp F hown hrecv hro
   -- after a cancel of the thread the Reply object still links
   have reuse : ∀ (t : ObjRef) (tc : Tcb) (r : ObjRef), σ.kheap t = some (.tcb tc) → t ≠ σ.curThread →
       (∀ ep' d, tc.tcbState ≠ .blockedOnSend ep' d) → reply = some r → ∀ s3 : State Unit,
@@ -377,12 +373,7 @@ theorem receiveIpc_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I
           exact hns' _ _ hst
         exact ⟨ts, data, K.fwd _ _ hst' hs, hst, hne, fun sc a =>
           ⟨K.don _ _ hst' (I.donOk hs a), hns sender ts sc hs a hne⟩⟩ }
-    have R := recvRest_inv hm p3 F3 hown hrecv (fun r0 e0 => by rw [c3]; exact hro r0 e0)
-      (fun sender ts data r0 hs hst ng gr e0 => by
-        rw [c3]
-        rcases K.back _ _ hs with ⟨_, e⟩ | hs0
-        · rw [e] at hst; cases hst
-        · exact hlink sender ts data r0 hs0 hst ng gr e0) hx
+    have R := recvRest_inv hm p3 F3 hown hrecv (fun r0 e0 => by rw [c3]; exact hro r0 e0) hx
     exact ⟨Integrity.trans i3 R.1, R.2⟩
   unfold receiveIpc at h
   dsimp only at h
