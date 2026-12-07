@@ -275,7 +275,11 @@ theorem PasRefined.of_flushRel {v : ObjRef} {σ σ' : State Z} (hp : PasRefined 
       | pool asid pp h1 h2 => exact .pool asid pp (by rw [← hasid]; exact h1) h2)
     irqs := fun l a l' hs => hp.irqs l a l' (by
       cases hs with
-      | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by rw [← caps]; exact h1) h2) }
+      | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by rw [← caps]; exact h1) h2)
+    replyCapLabel := fun sl r rr hc => hp.replyCapLabel sl r rr (by rwa [caps] at hc)
+    recvReplyLabel := fun t x ep r pl hk hst =>
+      hp.recvReplyLabel t x ep r pl (h.back hk (by intro vc e; cases e)) hst
+    replyGrantLabel := fun sl r rr hc hg => hp.replyGrantLabel sl r rr (by rwa [caps] at hc) hg }
   cases hs with
   | caps ptr cap _ _ h1 h2 h3 => exact .caps ptr cap y a (by rw [← caps]; exact h1) h2 h3
   | untyped ptr cap _ h1 h2 => exact .untyped ptr cap y (by rw [← caps]; exact h1) h2
@@ -324,9 +328,12 @@ theorem PasRefined.of_flushRel {v : ObjRef} {σ σ' : State Z} (hp : PasRefined 
   | ntfnSc _ _ h1 =>
     obtain ⟨x', hx, hv⟩ := h1
     exact .ntfnSc x y ⟨x', h.back hx (by intro vc e; cases e), hv⟩
-  | replyCapTcb ptr r _ h1 =>
-    obtain ⟨r', hcap, rep, hkk, ht⟩ := h1
-    exact .replyCapTcb ptr r _ ⟨r', by rw [← caps]; exact hcap, rep, h.back hkk (by intro vc e; cases e), ht⟩
+  | replyCapTcb ptr r _ _ h1 =>
+    obtain ⟨r', hcap, ha, rep, hkk, ht⟩ := h1
+    exact .replyCapTcb ptr r y a ⟨r', by rw [← caps]; exact hcap, ha, rep, h.back hkk (by intro vc e; cases e), ht⟩
+  | scReply _ _ h1 =>
+    obtain ⟨s0, n, hs0, hr⟩ := h1
+    exact .scReply x y ⟨s0, n, h.back hs0 (by intro vc e; cases e), hr⟩
 
 /-! ## `FlushRel` ⇒ `Integrity` -/
 
