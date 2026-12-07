@@ -179,6 +179,129 @@ theorem replyDonStep_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : Reads
     (replyPushStep_k hpt hdt hyt hst pd).2.2.1 b4
   exact donStep_equiv W4.1 W4.2 hp s2 t2 s1 t1 s3 t3
 
+/-! ### The donating Call -/
+
+/-- `CallHead`, the sender `p` owns the context `sc` (not sporadic, empty reply stack); the receiver is not the current thread. -/
+structure DonCallHead (p e d r : ObjRef) (grant : Bool) (sc : ObjRef) (σ : State Unit) : Prop extends CallHead p e d r grant σ where
+  owns : ∀ x, σ.kheap p = some (.tcb x) → x.tcbSchedContext = some sc
+  ctx : ∃ c n, σ.kheap sc = some (.schedContext c n) ∧ c.scTcb = some p ∧ c.scSporadic = false ∧ c.scReplies = []
+  quiet : NoSwitch σ
+  dcur : d ≠ σ.curThread
+
+/-- The state after the donating Call. -/
+def callDonStep (σ : State Unit) (p e d r : ObjRef) (badge : Badge) (sc : ObjRef) : State Unit :=
+  let σ2 := unlinkStep (xferStep σ p e d badge) d r
+  runSwStep (replyDonStep σ2 p d r sc (scAt σ2 sc).1 (scAt σ2 sc).2 (tcbAt σ2 p) (tcbAt σ2 d) (replyAt σ2 r)) d
+    { tcbAt σ2 d with tcbSchedContext := some sc }
+
+theorem unl_other {σ : State Unit} {d r y : ObjRef} (hd : y ≠ d) (hr : y ≠ r) :
+    (unlinkStep σ d r).kheap y = σ.kheap y := by
+  unfold unlinkStep; rw [blockStep_kheap, Function.update_of_ne hd, updK_kheap, Function.update_of_ne hr]
+
+/-- The heap facts of the donating Call after the unlink, and its outcome in terms of them. -/
+theorem callDon_facts {p e d r sc : ObjRef} {cg : Bool} {σ : State Unit} (h : DonCallHead p e d r cg sc σ) (badge : Badge) :
+    ∃ c n xp xd y, (unlinkStep (xferStep σ p e d badge) d r).kheap sc = some (.schedContext c n) ∧ c.scTcb = some p ∧
+      c.scSporadic = false ∧ c.scReplies = [] ∧ (unlinkStep (xferStep σ p e d badge) d r).kheap p = some (.tcb xp) ∧
+      xp.tcbSchedContext = some sc ∧ xp.tcbFault = none ∧ (unlinkStep (xferStep σ p e d badge) d r).kheap d = some (.tcb xd) ∧
+      xd.tcbSchedContext = none ∧ (unlinkStep (xferStep σ p e d badge) d r).kheap r = some (.reply y) ∧
+      callDonStep σ p e d r badge sc = runSwStep (replyDonStep (unlinkStep (xferStep σ p e d badge) d r) p d r sc c n xp xd y) d
+        { xd with tcbSchedContext := some sc } := by
+  obtain ⟨q, hq⟩ := h.ep
+  obtain ⟨c, n, hsc, hcp, hsp, hs⟩ := h.ctx
+  obtain ⟨-, xs, xr1, hks, hkr1, hf, -⟩ := h.xfer
+  have pd : p ≠ d := h.xfer.1
+  have ha := (prefix_facts h.toRecvHead badge).2.2.2.2
+  obtain ⟨x2, hx2, -, hsc2⟩ := ha.dest
+  obtain ⟨x, y, hxd, hyr, rd⟩ := call_side h.toCallHead badge
+  rw [hx2] at hxd
+  cases hxd
+  have pe : p ≠ e := fun c => by rw [c, hq] at hks; simp at hks
+  have sd : sc ≠ d := fun c => by rw [c, hkr1] at hsc; cases hsc
+  have se : sc ≠ e := fun c => by rw [c, hq] at hsc; cases hsc
+  have hp1 : (xferStep σ p e d badge).kheap p = some (.tcb xs) := (ha.rest p pd pe).trans hks
+  have hsc1 : (xferStep σ p e d badge).kheap sc = some (.schedContext c n) := (ha.rest sc sd se).trans hsc
+  have rp : r ≠ p := fun c => by rw [c, hp1] at hyr; cases hyr
+  have sr : sc ≠ r := fun c => by rw [c, hyr] at hsc1; cases hsc1
+  have hp2 : (unlinkStep (xferStep σ p e d badge) d r).kheap p = some (.tcb xs) := (unl_other pd rp).trans hp1
+  have hsc2' : (unlinkStep (xferStep σ p e d badge) d r).kheap sc = some (.schedContext c n) := (unl_other sd sr).trans hsc1
+  have et : tcbAt (xferStep σ p e d badge) d = x := by simp only [tcbAt, hx2]
+  have er : replyAt (xferStep σ p e d badge) r = y := by simp only [replyAt, hyr]
+  have hd2 : (unlinkStep (xferStep σ p e d badge) d r).kheap d = some (.tcb { x with tcbState := .inactive }) := by
+    unfold unlinkStep; rw [blockStep_kheap, Function.update_self, et]
+  have hy2 : (unlinkStep (xferStep σ p e d badge) d r).kheap r = some (.reply { y with replyTcb := none }) := by
+    unfold unlinkStep; rw [blockStep_kheap, Function.update_of_ne rd, updK_kheap, Function.update_self, er]
+  refine ⟨c, n, xs, { x with tcbState := .inactive }, { y with replyTcb := none }, hsc2', hcp, hsp, hs, hp2, h.owns xs hks, hf,
+    hd2, hsc2, hy2, ?_⟩
+  have e1 : tcbAt (unlinkStep (xferStep σ p e d badge) d r) p = xs := by simp only [tcbAt, hp2]
+  have e2 : tcbAt (unlinkStep (xferStep σ p e d badge) d r) d = { x with tcbState := .inactive } := by simp only [tcbAt, hd2]
+  have e3 : replyAt (unlinkStep (xferStep σ p e d badge) d r) r = { y with replyTcb := none } := by simp only [replyAt, hy2]
+  simp only [callDonStep, scAt_eq hsc2', e1, e2, e3]
+
+theorem sendIpc_calldon_out {p e d r sc : ObjRef} {cg : Bool} {σ : State Unit} (h : DonCallHead p e d r cg sc σ)
+    (cgr : Bool) (hg : cg = true ∨ cgr = true) (block : Bool) (badge : Badge) :
+    sendIpc (Z := Unit) block true badge cg cgr true p e σ = ({((), callDonStep σ p e d r badge sc)}, False) := by
+  obtain ⟨q, hq⟩ := h.ep
+  obtain ⟨hdq, -, ⟨x1, hx1, pl, hst⟩, hx, ha⟩ := prefix_facts h.toRecvHead badge
+  obtain ⟨hul, -, -⟩ := call_facts h.toCallHead badge
+  obtain ⟨c, n, xp, xd, y, hsc2, hcp, hsp, hs, hp2, hxp, hxf, hd2, hxd, hy2, es⟩ := callDon_facts h badge
+  have pd : p ≠ d := h.xfer.1
+  have sd : sc ≠ d := fun e' => by rw [e', hd2] at hsc2; cases hsc2
+  have hq1 : NoSwitch (unlinkStep (xferStep σ p e d badge) d r) := h.quiet
+  have sc1 : getTcbObjRef (Z := Unit) Tcb.tcbSchedContext d (unlinkStep (xferStep σ p e d badge) d r) =
+      ({(none, unlinkStep (xferStep σ p e d badge) d r)}, False) := by rw [getTcbObjRef_eq hd2, hxd]
+  have fp : threadGet (Z := Unit) Tcb.tcbFault p (unlinkStep (xferStep σ p e d badge) d r) =
+      ({(none, unlinkStep (xferStep σ p e d badge) d r)}, False) := by rw [← hxf]; exact threadGet_eq _ hp2
+  have push := replyPush_don_eq hp2 hxp hd2 hxd hy2 hsc2 hcp hs pd hq1
+  have kd : (replyDonStep (unlinkStep (xferStep σ p e d badge) d r) p d r sc c n xp xd y).kheap d =
+      some (.tcb { xd with tcbSchedContext := some sc }) := donStep_kd _ _ _ _ _ _ _ _
+  have ksc : (replyDonStep (unlinkStep (xferStep σ p e d badge) d r) p d r sc c n xp xd y).kheap sc =
+      some (.schedContext { { c with scReplies := [r] } with scTcb := some d } n) := by
+    unfold replyDonStep donStep bindStep
+    rw [updK_kheap, Function.update_of_ne sd, updK_kheap, Function.update_self]
+  have nq3 : NoSwitch (replyPushStep (unlinkStep (xferStep σ p e d badge) d r) p r) := by
+    rw [replyPushStep_eq hp2 hy2]
+    exact blockStep_noSwitch (σ := updK (unlinkStep (xferStep σ p e d badge) d r) r (.reply { y with replyTcb := some p })) hq1 _ _ _
+  have nq : NoSwitch (replyDonStep (unlinkStep (xferStep σ p e d badge) d r) p d r sc c n xp xd y) := donMid_noSwitch nq3 p _
+  have dc : d ≠ (replyDonStep (unlinkStep (xferStep σ p e d badge) d r) p d r sc c n xp xd y).curThread := by
+    show d ≠ (donMid (bindStep (replyPushStep (unlinkStep (xferStep σ p e d badge) d r) p r) sc r c n _) p _).curThread
+    rw [donMid_cur]
+    show d ≠ (replyPushStep (unlinkStep (xferStep σ p e d badge) d r) p r).curThread
+    rw [replyPushStep_eq hp2 hy2, blockStep_cur]
+    show d ≠ (unlinkStep (xferStep σ p e d badge) d r).curThread
+    unfold unlinkStep
+    rw [blockStep_cur]
+    exact h.dcur
+  have run := runSw_out (c := { { c with scReplies := [r] } with scTcb := some d }) kd dc rfl ksc hsp nq
+  rw [es]
+  unfold sendIpc
+  rw [nd_bind_one (getEndpoint_eq hq)]
+  dsimp only
+  rw [nd_bind_one hdq, nd_bind_one (getThreadState_eq hx1), hst]
+  dsimp only
+  simp only [nd_pure_bind']
+  rw [nd_bind_one hx]
+  refine (nd_bind_one (show NonDet.maybeM (fun r' => replyUnlinkTcb (Z := Unit) d r') (some r)
+    (xferStep σ p e d badge) = ({((), unlinkStep (xferStep σ p e d badge) d r)}, False) from hul) _).trans ?_
+  rw [nd_bind_one sc1, nd_bind_one fp]
+  rw [if_pos (Or.inl trivial), if_pos ⟨hg, Option.some_ne_none r⟩]
+  rw [nd_bind_one (show replyPush (Z := Unit) p d (the (some r)) true (unlinkStep (xferStep σ p e d badge) d r) =
+    ({((), replyDonStep (unlinkStep (xferStep σ p e d badge) d r) p d r sc c n xp xd y)}, False) from push)]
+  exact run
+
+/-- **A Call that donates its scheduling context to a waiting receiver respects reads** (registers only, receiver linked to its
+Reply object, no scheduling context; `NoSwitch`, non-sporadic context, `FreshStack`). -/
+theorem sendIpc_calldon_reads_respects (aag : PASA L) (l : L) (p e d r sc : ObjRef) (hp : aag.canRead p) (hd : aag.canRead d)
+    (block : Bool) (badge : Badge) (cg cgr : Bool) (hg : cg = true ∨ cgr = true) :
+    ReadsRespects aag l (DonCallHead p e d r cg sc) (sendIpc block true badge cg cgr true p e : SMonad Unit Unit) := by
+  refine ReadsRespects.of_outcome_unit aag l (fun σ => callDonStep σ p e d r badge sc)
+    (fun σ h => congrArg Prod.fst (sendIpc_calldon_out h cgr hg block badge)) (fun s t hI hA hs ht => ?_)
+  have u := call_unlink_equiv badge hI hA hp hs.toCallHead ht.toCallHead
+  obtain ⟨c, n, xp, xd, y, hsc, -, -, -, hp2, -, -, hd2, -, hy2, es⟩ := callDon_facts hs badge
+  obtain ⟨c', n', xp', xd', y', hsc', -, -, -, hp2', -, -, hd2', -, hy2', et⟩ := callDon_facts ht badge
+  rw [es, et]
+  have R := replyDonStep_equiv u.1 u.2 hp hs.toCallHead.xfer.1 hp2 hp2' hd2 hd2' hy2 hy2' hsc hsc'
+  exact runSw_equiv R.1 R.2 hd (donStep_kd _ _ _ _ _ _ _ _) (donStep_kd _ _ _ _ _ _ _ _)
+
 end
 
 end Fl4ProofsA64.P4
