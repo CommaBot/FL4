@@ -71,6 +71,7 @@ theorem TcbPolEq.sub {aag : PASA L} {t : ObjRef} {x x' : Tcb} (h : TcbPolEq x x'
 /-- **A TCB update that only removes policy edges (or adds authorised ones) keeps `PasRefined`.** -/
 theorem PasRefined.of_tcbPol {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef} {x x' : Tcb}
     (hk : σ.kheap t = some (.tcb x)) (he : TcbPolSub aag t x x') : PasRefined aag (updHeap σ t (.tcb x')) := by
+  have hK : VsKeepA σ (updHeap σ t (.tcb x')) := VsKeepA.of_update hk (by simp [IsVsObj]) (by simp [IsVsObj]) rfl rfl
   have hcaps : capsOfState (updHeap σ t (.tcb x')) = capsOfState σ := by
     funext ptr
     rw [capsOfState_updHeap]
@@ -176,6 +177,7 @@ theorem PasRefined.of_tcbPol {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef
       obtain ⟨r', hcap, ha, rep, hkk, ht⟩ := h1
       exact hp.objs _ _ _ (.replyCapTcb ptr r y a ⟨r', by rwa [hcaps] at hcap, ha, rep,
         hot r _ (fun _ h => by cases h) hkk, ht⟩)
+    | vref _ _ _ h1 => exact hp.objs _ _ _ (.vref_of_keep hK h1)
     | scReply _ _ h1 =>
       obtain ⟨s0, n0, hv, hr⟩ := h1
       exact hp.objs _ _ _ (.scReply x0 y ⟨s0, n0, hot x0 _ (fun _ h => by cases h) hv, hr⟩)
@@ -183,6 +185,7 @@ theorem PasRefined.of_tcbPol {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef
     cases h with
     | asid ptr ac asid h1 h2 => exact .asid ptr ac asid (by rwa [hcaps] at h1) h2
     | pool asid pp h1 h2 => exact .pool asid pp h1 h2
+    | lookup asid pp root h1 h2 => exact .lookup_of_keep hK h1 h2
   · apply hp.irqs
     cases h with
     | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by rwa [hcaps] at h1) h2
