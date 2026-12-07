@@ -401,6 +401,7 @@ theorem aag0_inert {ko ko' : Option KernelObject} (h : IntegrityAtomic aag0 Fals
       indirectSend, StopAuth, receiveBlockedOn, sendBlockedOn, epRecvBlocked, awaitingReply, callBlocked,
       allowedCallBlocked, blockedOn] at *
   all_goals first
+    | (obtain ⟨sc, -, ⟨h1, h2⟩, h3⟩ := ‹∃ sc, _›; exact h2 (h3 h1))
     | omega
     | (simp_all; done)
     | (simp_all; omega)
@@ -439,6 +440,25 @@ theorem aag0_inert_closure {ko ko' : Option KernelObject}
   | tail _ step ih =>
     have f := aag0_inert step ih.2
     exact ⟨trans _ _ _ ih.1 f, keep _ _ ih.2 f⟩
+
+/-- `σ1` with the bystander TCB at 1 handed the scheduling context at 2 (the `tcbSc` write). -/
+noncomputable def σsc : State Unit :=
+  { σ1 with kheap := Function.update σ1.kheap 1 (some (.tcb { tcb1 with tcbSchedContext := some 2 })) }
+
+/-- **Concrete negative example (S0 delta 4b)**: a subject with no scheduling-context authority cannot set a
+bystander thread's `tcbSchedContext`: neither disjunct of `tcbSc`'s guard holds in `aag0`. -/
+theorem σsc_not_integrity : ¬ Integrity aag0 σ1 σsc := by
+  intro h
+  have hi : Inert (σ1.kheap 1) := by simp [σ1, Inert, tcb1, defaultTcb]
+  have hf := (aag0_inert_closure (by simpa [aag0] using h.obj 1) hi).1
+  have e : σsc.kheap 1 = some (.tcb { tcb1 with tcbSchedContext := some 2 }) := by simp [σsc, Function.update]
+  have e1 : σ1.kheap 1 = some (.tcb tcb1) := by simp [σ1]
+  rw [e1] at hf
+  obtain ⟨t', ht, -, hsc, -⟩ := hf
+  have h2 := ht.symm.trans e
+  simp only [Option.some.injEq, KernelObject.tcb.injEq] at h2
+  subst h2
+  simp [tcb1, defaultTcb] at hsc
 
 /-- The relation is not empty: the unchanged state is related to itself. -/
 theorem σ1_integrity : Integrity aag0 σ1 σ1 := Integrity.refl _ _
