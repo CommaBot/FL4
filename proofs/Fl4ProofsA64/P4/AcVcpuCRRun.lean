@@ -143,7 +143,7 @@ theorem EKm.asUserGet (t : ObjRef) (r : Register) : EKm ct (Fl4SpecA64.asUser t 
     unfold NonDet.selectF at h3
     exact h3.2
   subst es3
-  have hu : (a, uc') = ((archTcbContextGet tc.tcbArch) r, archTcbContextGet tc.tcbArch) := h3.1
+  have hu : (a, uc') = ((archTcbContextGet tc.tcbArch).userRegs r, archTcbContextGet tc.tcbArch) := h3.1
   obtain ⟨-, hu'⟩ := Prod.mk.inj hu
   subst hu'
   obtain ⟨y4, h4, g4⟩ := bind_mem g3
@@ -157,7 +157,7 @@ theorem EKm.asUserGet (t : ObjRef) (r : Register) : EKm ct (Fl4SpecA64.asUser t 
   refine EK.of_ck rfl ?_
   funext q
   by_cases hq : q = t
-  · subst hq; simp [updHeap, hk]; rfl
+  · subst hq; simp [hk]
   · simp [updHeap, Function.update_of_ne hq]
 
 theorem EKm.setRunVcpu (v : Option ObjRef) : EKm ct (Fl4SpecA64.setRunVcpu ct v : SMonad Unit Unit) := by
@@ -178,7 +178,8 @@ theorem EKm.setThreadState (st : ThreadState) : EKm ct (Fl4SpecA64.setThreadStat
     refine EKm.bind (EKm.gets _) fun _ => EKm.bind (EKm.gets _) fun _ => EKm.bind (EKm.gets _) fun _ => ?_
     unfold setSchedulerAction
     exact EKm.when (EKm.modify _ fun _ => ⟨rfl, rfl⟩)
-  exact (EK.of_ctSet rfl hk (by simp [updHeap]) rfl).trans (hs _ x g)
+  have g' : x ∈ ((setThreadStateAct ct : SMonad Unit Unit) (updHeap σ ct (.tcb { tc with tcbState := st }))).1 := g
+  exact (EK.of_ctSet (σ' := updHeap σ ct (.tcb { tc with tcbState := st })) rfl hk rfl rfl).trans (hs _ x g')
 
 /-- Closes `EKm` goals made of binds, guards, loops, VCPU writes, `ct`'s register / run-link writes, machine operations. -/
 macro "ekv" : tactic => `(tactic| repeat' first
