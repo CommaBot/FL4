@@ -118,6 +118,75 @@ theorem testReschedule_eq {σ : State Unit} (h : NoSwitch σ) (f : ObjRef) :
     · simp only [hc, or_false, if_true]; exact rescheduleRequired_eq h
     · simp only [hc, or_false, if_false]; exact np σ
 
+/-! ### `schedContextDonate` -/
+
+theorem getSchedContext_eq' {σ : State Unit} {p : ObjRef} {c : SchedContext} {n : Nat} (hk : σ.kheap p = some (.schedContext c n)) :
+    getSchedContext (Z := Unit) p σ = ({(c, σ)}, False) := by
+  unfold getSchedContext
+  rw [nd_bind_one (getObject_eq hk)]
+  rfl
+
+theorem updateSchedContext_eq {σ : State Unit} {p : ObjRef} {c : SchedContext} {n : Nat} (f : SchedContext → SchedContext)
+    (hk : σ.kheap p = some (.schedContext c n)) :
+    updateSchedContext (Z := Unit) p f σ = ({((), updK σ p (.schedContext (f c) n))}, False) := by
+  unfold updateSchedContext
+  rw [nd_bind_one (getObject_eq hk)]
+  exact setObject_eq hk rfl
+
+/-- The state after `schedContextDonate sc d` for the context `c` owned by `f` (TCBs `xf`, `xd`), up to the reschedule. -/
+def donMid (σ : State Unit) (f : ObjRef) (xf : Tcb) : State Unit :=
+  if f = σ.curThread then
+    schedUpd (updK (relDeq (rqMap σ xf.tcbDomain xf.tcbPriority (tcbSchedDequeue f)) f
+      (if σ.releaseQueue ≠ [] ∧ the σ.releaseQueue.head? = f then true else σ.reprogramTimer))
+      f (.tcb { xf with tcbSchedContext := none })) .chooseNewThread
+  else
+    updK (relDeq (rqMap σ xf.tcbDomain xf.tcbPriority (tcbSchedDequeue f)) f
+      (if σ.releaseQueue ≠ [] ∧ the σ.releaseQueue.head? = f then true else σ.reprogramTimer))
+      f (.tcb { xf with tcbSchedContext := none })
+
+def donStep (σ : State Unit) (sc d f : ObjRef) (c : SchedContext) (n : Nat) (xf xd : Tcb) : State Unit :=
+  updK (updK (donMid σ f xf) sc (.schedContext { c with scTcb := some d } n)) d (.tcb { xd with tcbSchedContext := some sc })
+
+theorem donMid_kheap (σ : State Unit) (f : ObjRef) (xf : Tcb) :
+    (donMid σ f xf).kheap = Function.update σ.kheap f (some (.tcb { xf with tcbSchedContext := none })) := by
+  unfold donMid
+  split_ifs <;> rfl
+
+theorem donInner_eq {σ : State Unit} {f : ObjRef} {xf : Tcb} (hf : σ.kheap f = some (.tcb xf)) (hq : NoSwitch σ) :
+    (do let fromTptr ← NonDet.assertOpt (some f)
+        tcbSchedAction tcbSchedDequeue fromTptr
+        tcbReleaseRemove fromTptr
+        setTcbObjRef tcbSchedContextUpdate fromTptr none
+        testReschedule fromTptr : SMonad Unit Unit) σ = ({((), donMid σ f xf)}, False) := by
+  rw [nd_bind_one (show NonDet.assertOpt (some f) σ = ({(f, σ)}, False) from rfl)]
+  rw [nd_bind_one (tcbSchedAction_eq _ hf)]
+  rw [nd_bind_one (tcbReleaseRemove_eq _ f)]
+  have kf : ∀ b, (relDeq (rqMap σ xf.tcbDomain xf.tcbPriority (tcbSchedDequeue f)) f b).kheap f = some (.tcb xf) := fun b => hf
+  rw [nd_bind_one (threadSet_eq _ (kf _))]
+  have nq : ∀ b, NoSwitch (updK (relDeq (rqMap σ xf.tcbDomain xf.tcbPriority (tcbSchedDequeue f)) f b) f
+      (.tcb (tcbSchedContextUpdate (fun _ => none) xf))) := fun b => hq
+  rw [testReschedule_eq (nq _)]
+  rfl
+
+theorem schedContextDonate_eq {σ : State Unit} {sc d f : ObjRef} {c : SchedContext} {n : Nat} {xf xd : Tcb}
+    (hsc : σ.kheap sc = some (.schedContext c n)) (hcf : c.scTcb = some f) (hf : σ.kheap f = some (.tcb xf))
+    (hd : σ.kheap d = some (.tcb xd)) (hfd : f ≠ d) (hq : NoSwitch σ) :
+    schedContextDonate (Z := Unit) sc d σ = ({((), donStep σ sc d f c n xf xd)}, False) := by
+  have fsc : f ≠ sc := fun e => by rw [e, hsc] at hf; cases hf
+  have dsc : d ≠ sc := fun e => by rw [e, hsc] at hd; cases hd
+  unfold schedContextDonate
+  rw [nd_bind_one (show getScObjRef (Z := Unit) SchedContext.scTcb sc σ = ({(some f, σ)}, False) by
+    unfold getScObjRef; rw [nd_bind_one (getSchedContext_eq' hsc), hcf]; rfl)]
+  unfold NonDet.when
+  rw [if_pos (Option.some_ne_none f), nd_bind_one (donInner_eq hf hq)]
+  have ksc : (donMid σ f xf).kheap sc = some (.schedContext c n) := by
+    rw [donMid_kheap, Function.update_of_ne fsc.symm]; exact hsc
+  rw [nd_bind_one (updateSchedContext_eq _ ksc)]
+  have kd : (updK (donMid σ f xf) sc (.schedContext (scTcbUpdate (fun _ => some d) c) n)).kheap d = some (.tcb xd) := by
+    rw [updK_kheap, Function.update_of_ne dsc, donMid_kheap, Function.update_of_ne hfd.symm]; exact hd
+  rw [threadSet_eq _ kd]
+  rfl
+
 end
 
 end Fl4ProofsA64.P4
