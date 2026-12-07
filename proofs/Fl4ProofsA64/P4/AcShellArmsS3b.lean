@@ -8,6 +8,7 @@ Premises carried: `ArchInvOk` **[W]**, `FinRest` (S2f's hook), `ArchFinOk` **[W]
 New module.
 -/
 import Fl4ProofsA64.P4.AcShellS3b
+import Fl4ProofsA64.P4.AcArchWireS3b
 import Fl4ProofsA64.P4.AcPerformArmsS3b
 import Fl4ProofsA64.P4.AcCancelBadgedS3b
 import Fl4ProofsA64.P4.AcIrqFl4S3b
@@ -43,6 +44,7 @@ structure ArmFacts (aag : PASA L) (σ : State Unit) : Prop where
   own : aag.objAbs σ.curThread = aag.subject
   tcb : ∃ t, σ.kheap σ.curThread = some (.tcb t) ∧ IdleSt t.tcbState
   buf : BufFactsA σ σ.curThread
+  entry : ArchEntryA σ
 
 section
 variable {blocking calling donate first : Bool} {label : Data} {args : List Data} {capIndex : CapRef}
@@ -157,7 +159,7 @@ theorem decPost_arch (W : ArchInvOk aag) {a : ArchCap} (hc : cap = .archObjectCa
   dsimp only at ho
   obtain ⟨inv, eo, hi⟩ := liftME_ok ho
   subst eo
-  exact perform_arch W F.pas hpp C hcd F.own LU.cap LU.extra hi hy
+  exact perform_arch W F.entry F.pas hpp C hcd F.own LU.cap LU.extra hi hy
 
 theorem decPost_irqControl (hc : cap = .irqControlCap) : DecPost aag σ blocking calling donate r s' := by
   refine decPost_ro F hl h fun oper ho σp C hcd hpp y hy => ?_

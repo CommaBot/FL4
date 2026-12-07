@@ -58,7 +58,7 @@ theorem decPost_injNonVcpu (W : ArchInvOk aag) {a : ArchCap} (hv : ∀ v, a ≠ 
   dsimp only at h
   obtain ⟨inv, eo, hi⟩ := liftME_ok h
   subst eo
-  have R := perform_arch W F.pas hpp C hcd F.own LU.cap LU.extra hi hy
+  have R := perform_arch W F.entry F.pas hpp C hcd F.own LU.cap LU.extra hi hy
   refine ⟨R.1, R.2, fun rep hr => ?_⟩
   by_cases hs : IsSmc (Fl4Invocation.invokeArchObject inv)
   · obtain ⟨c, e⟩ := hs

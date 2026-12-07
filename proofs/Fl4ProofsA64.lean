@@ -2762,6 +2762,9 @@ import Fl4ProofsA64.P4.AcArmWireS3b
 import Fl4ProofsA64.P4.AcWitPolS3b
 import Fl4ProofsA64.P4.AcArchSpecS3b
 import Fl4ProofsA64.P4.AcArchInvS3b
+import Fl4ProofsA64.P4.AcExtDec1
+import Fl4ProofsA64.P4.AcExtDec2
+import Fl4ProofsA64.P4.AcArchWireS3b
 import Fl4ProofsA64.P4.AcWitSyscallS3b
 import Fl4ProofsA64.P4.AcWitRecvS3b
 import Fl4ProofsA64.P4.AcWitCombS3b
