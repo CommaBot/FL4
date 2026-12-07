@@ -52,21 +52,21 @@ theorem wt_send (pl : SenderPayload) : WitTcb (tcbF (.blockedOnSend 2 pl) none) 
   witTcb_of (stAuth_send (by decide) pl) (fun h => nomatch h) (fun _ _ _ h => nomatch h) (fun _ h => nomatch h)
 
 theorem fBase_ok (o : Notification) (ho : o.ntfnSc = none) : FamOk (fBase o) :=
-  { n0 := ho, n6 := rfl, t1 := wt_run (fun _ h => nomatch h), t5 := wt_inact, nw1 := fun h => nomatch h, nw5 := fun h => nomatch h,
-    rp := rfl, rpt := fun _ h => nomatch h }
+  { n0 := ho, n6 := rfl, t1 := wt_run (fun _ h => nomatch h), t5 := wt_inact, nw1 := (fun h => nomatch h), nw5 := (fun h => nomatch h),
+    rp := rfl, rpt := (fun _ h => nomatch h) }
 
 theorem fSend_ok (r : Option ObjRef) (hr : ∀ r', r = some r' → r' ≠ 0) (o : Notification) (ho : o.ntfnSc = none) :
     FamOk (fSend r o) :=
-  { n0 := ho, n6 := rfl, t1 := wt_run (fun _ h => nomatch h), t5 := wt_recv hr _, nw1 := fun h => nomatch h,
-    nw5 := fun h => nomatch h, rp := rfl, rpt := fun t h => by simp only [fSend, Option.some.injEq] at h; subst h; decide }
+  { n0 := ho, n6 := rfl, t1 := wt_run (fun _ h => nomatch h), t5 := wt_recv hr _, nw1 := (fun h => nomatch h),
+    nw5 := (fun h => nomatch h), rp := rfl, rpt := fun t h => by simp only [fSend, Option.some.injEq] at h; subst h; decide }
 
 theorem fRecv_ok (pl : SenderPayload) (o : Notification) (ho : o.ntfnSc = none) : FamOk (fRecv pl o) :=
-  { n0 := ho, n6 := rfl, t1 := wt_run (fun _ h => nomatch h), t5 := wt_send pl, nw1 := fun h => nomatch h,
-    nw5 := fun h => nomatch h, rp := rfl, rpt := fun _ h => nomatch h }
+  { n0 := ho, n6 := rfl, t1 := wt_run (fun _ h => nomatch h), t5 := wt_send pl, nw1 := (fun h => nomatch h),
+    nw5 := (fun h => nomatch h), rp := rfl, rpt := (fun _ h => nomatch h) }
 
 theorem fBound_ok (o : Notification) (ho : o.ntfnSc = none) : FamOk (fBound o) :=
   { n0 := ho, n6 := rfl, t1 := wt_run (fun n h => by simp only [Option.some.injEq] at h; subst h; decide), t5 := wt_inact,
-    nw1 := fun h => nomatch h, nw5 := fun h => nomatch h, rp := rfl, rpt := fun _ h => nomatch h }
+    nw1 := (fun h => nomatch h), nw5 := (fun h => nomatch h), rp := rfl, rpt := (fun _ h => nomatch h) }
 
 theorem fBase_q (o : Notification) : FamQ (fBase o) := ⟨fun u hu => by simp [fBase, Endpoint.epQueue] at hu⟩
 
