@@ -77,7 +77,7 @@ Architect question), `hAux` (`ScAux`), and the yield arm's `hpre`/`hrescur` (c4)
 theorem invokeSchedContext_decoded (hmq : aag.mayEditReadyQueues) {σ : State Z} {label : Data} {sc : ObjRef}
     {ex : List Cap} {inv : SchedContextInvocation} {s' : State Z} (hp : PasRefined aag σ)
     (hs : aag.objAbs sc = aag.subject) (hx : ∀ c ∈ ex, HeldOwned aag σ c) (hAux : ScAux aag sc σ)
-    (hsb : ∀ n b r, Cap.notificationCap n b r ∈ ex → (aag.objAbs n, Auth.schedBind, aag.objAbs sc) ∈ aag.policy)
+    (hsb : ∀ n b r, Cap.notificationCap n b r ∈ ex → (aag.objAbs n, Auth.sigDonate, aag.objAbs sc) ∈ aag.policy)
     (hcur : aag.objAbs σ.curThread = aag.subject)
     (hpre : ∀ sc', inv = .invokeSchedContextYieldTo sc' → YieldPre aag sc' σ)
     (hrescur : ∀ sc', inv = .invokeSchedContextYieldTo sc' → ∀ σ' (y : Unit × State Z),

@@ -553,7 +553,8 @@ def pol : AuthGraph Bool := {x : Bool × Auth × Bool |
   x = (true, Auth.syncSend, false) ∨ x = (true, Auth.call, false) ∨ x = (true, Auth.reset, false) ∨
   x = (true, Auth.notify, false) ∨ x = (true, Auth.reply, false) ∨ x = (false, Auth.reply, true) ∨
   x = (true, Auth.deleteDerived, false) ∨ x = (false, Auth.deleteDerived, true) ∨
-  x = (true, Auth.schedBind, false) ∨ x = (false, Auth.schedBind, true) ∨ x = (true, Auth.ntfnBind, false)}
+  x = (true, Auth.schedBind, false) ∨ x = (false, Auth.schedBind, true) ∨ x = (true, Auth.ntfnBind, false) ∨
+  x = (false, Auth.sigDonate, true)}
 
 def aag : PASA Bool :=
   { objAbs := labelOf, asidAbs := fun _ => true, irqAbs := fun _ => true, policy := pol, subject := true,

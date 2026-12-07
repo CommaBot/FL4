@@ -22,7 +22,7 @@ variable {L : Type} {aag : PASA L}
 theorem fl4VcpuCheck_vmInt {σ : State Unit} {ct : ObjRef} {t : Tcb} (hm : aag.mayEditReadyQueues)
     (hact : aag.mayActivate) (hnsub : aag.objAbs ct ≠ aag.subject) (hp : PasRefined aag σ)
     (hk : σ.kheap ct = some (.tcb t)) (hW : FrameNoWrapA σ) (hn : σ.archState.armGicvcpuNumlistregs ≤ 2 ^ 64)
-    (hbd : ∀ n y, t.tcbBoundNotification = some n → σ.kheap n = some (.notification y) → y.ntfnBoundTcb ≠ none)
+    (hbd : ∀ n y, t.tcbBoundNotification = some n → σ.kheap n = some (.notification y) → y.ntfnBoundTcb = some ct)
     (FV : ∀ vc, FlushViewOk vc) {x : Unit × State Unit} (hx : x ∈ ((fl4VcpuCheck ct : SMonad Unit Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   have done : ∀ y : Unit × State Unit, y = ((), σ) → Integrity aag σ y.2 ∧ PasRefined aag y.2 := fun y e => by
@@ -51,14 +51,14 @@ theorem fl4VcpuCheck_vmInt {σ : State Unit} {ct : ObjRef} {t : Tcb} (hm : aag.m
     rw [hr] at g1
     dsimp only at g1
     obtain ⟨⟨u, s2⟩, h2, h3⟩ := bind_mem g1
-    have T2 := (TailForm.base hk).asUser ((URO.getRegister _).bind fun _ => URO.setRegister _ _) h2
-    obtain ⟨regs, A, e⟩ := T2.setThreadState _ h3
+    have T2 := (TailForm.base hk).asUser ((URO.getRegister _).bind fun _ => URO.setRegister _ _ (by decide)) h2
+    obtain ⟨regs, A, hw, e⟩ := T2.setThreadState _ h3
     let t' : Tcb := { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running,
                              tcbExt := { t.tcbExt with tcbRunVcpu := none } }
     have e' : x.2 = { updHeap σ ct (.tcb t') with schedulerAction := A } := by rw [e, hr] <;> rfl
     have hI : Integrity aag σ (updHeap σ ct (.tcb t')) :=
       Integrity.of_finObj hk (by simp) (by simp) (fun _ => rfl)
-        (Relation.ReflTransGen.single (.tcbVcpuComplete t regs hst hact))
+        (Relation.ReflTransGen.single (.tcbVcpuComplete t regs hst hact hw))
     have hP : PasRefined aag (updHeap σ ct (.tcb t')) := by
       refine hp.of_shrink hk (new := .tcb t') ?_
       refine ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inr rfl, Or.inl rfl, rfl, ?_, ?_⟩
@@ -96,10 +96,12 @@ theorem fl4VcpuCheck_vmInt {σ : State Unit} {ct : ObjRef} {t : Tcb} (hm : aag.m
         obtain ⟨⟨u, s4⟩, h4, g4⟩ := bind_mem g3
         obtain ⟨old, -, e4⟩ := setNotification_mem h4
         have es4 : s4 = updHeap σ n (.notification { y with ntfnObj := .idleNtfn }) := (Prod.mk.inj e4).2
+        have hrecv : (aag.objAbs ct, .receive, aag.objAbs n) ∈ aag.policy :=
+          hp.objs ct .receive n (.bound ct n .receive ⟨t, by unfold tcbOf; rw [hk], hb⟩ (Or.inl rfl))
         have I1 : Integrity aag σ s4 := by
           rw [es4]
           exact Integrity.of_finObj hkn (by simp) (by simp) (fun _ => rfl)
-            (Relation.ReflTransGen.single (.ntfnActivateConsume y badge (hbd n y hb hkn) ho hact))
+            (Relation.ReflTransGen.single (.ntfnActivateConsume y badge ct (hbd n y hb hkn) hrecv ho hact))
         have P1 : PasRefined aag s4 := by rw [es4]; exact hp.of_shrink hkn (new := .notification _) (Or.inl rfl)
         have ne : ∀ q o, (∀ z, o ≠ KernelObject.notification z) → σ.kheap q = some o → s4.kheap q = some o := by
           intro q o hno h

@@ -95,6 +95,15 @@ def directReply (aag : PASA L) (subjects : Set L) (owner : L) (t : Tcb) : Prop :
 def setRegs (a : ArchTcb) (regs : UserRegs) : ArchTcb :=
   { a with tcbContext := { a.tcbContext with userRegs := regs } }
 
+/-- `new` agrees with `old` outside the registers `W` (S0 delta 7, P1-1). -/
+def RegsKeep (W : List Register) (old new : UserRegs) : Prop := ∀ r, r ∉ W → new r = old r
+
+/-- The registers `completeYieldTo`'s reply writes: badge, message info and the first message register. -/
+def yieldRegs : List Register := badge_register :: msg_info_register :: msg_registers.take 1
+
+/-- The registers the end of a guest's run writes (`fl4CompleteRun` / `fl4VcpuCheck`). -/
+def vcpuCompleteRegs : List Register := [badge_register, .x2, .x3, .x4, .x5, msg_info_register, faultRegister]
+
 /-- l4v `arch_IP_update`: `NextIP := FaultIP`. -/
 def ipUpdate (a : ArchTcb) : ArchTcb :=
   setRegs a (Function.update a.tcbContext.userRegs nextInstructionRegister
@@ -147,13 +156,13 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
   /-- **FL4 MCS design clause** (S0 delta 6, S1b ②; mirrors `tcbNtfnWake`): a thread blocked receiving on an endpoint is woken by
   a signal to the notification it is **bound** to (`tcbBoundNotification`): the waking subject `s` has `notify` authority to
   the notification's label, `l` has `receive` authority to it; as `tcbSend`, plus the notification's bound context may be
-  donated to a thread that has none (the notification's label has `schedBind` authority to the context's label), and the
+  donated to a thread that has none (the notification's label has `sigDonate` authority to the context's label), and the
   thread's fault is cleared (`cancelIpc`: `tcbFault := none`). -/
   | tcbBoundWake (t : Tcb) (regs : UserRegs) (ep ntfn : ObjRef) (sc' : Option ObjRef) (f' : Option Fault) (s : L) :
       epRecvBlocked ep t.tcbState → t.tcbBoundNotification = some ntfn → s ∈ subjects →
       (s, .notify, aag.objAbs ntfn) ∈ aag.policy → (l, .receive, aag.objAbs ntfn) ∈ aag.policy →
       (sc' = t.tcbSchedContext ∨ (t.tcbSchedContext = none ∧ ∃ sc, sc' = some sc ∧
-        (aag.objAbs ntfn, .schedBind, aag.objAbs sc) ∈ aag.policy)) →
+        (aag.objAbs ntfn, .sigDonate, aag.objAbs sc) ∈ aag.policy)) →
       (f' = t.tcbFault ∨ f' = none) →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running, tcbFault := f',
@@ -194,15 +203,17 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
   | tcbNtfnWake (t : Tcb) (regs : UserRegs) (ntfn : ObjRef) (sc' : Option ObjRef) (f' : Option Fault) (s : L) :
       s ∈ subjects → (s, .notify, aag.objAbs ntfn) ∈ aag.policy → (l, .receive, aag.objAbs ntfn) ∈ aag.policy →
       t.tcbState = .blockedOnNotification ntfn →
-      (sc' = t.tcbSchedContext ∨ (t.tcbSchedContext = none ∧ sc' ≠ none)) → (f' = t.tcbFault ∨ f' = none) →
+      (sc' = t.tcbSchedContext ∨ (t.tcbSchedContext = none ∧ ∃ sc, sc' = some sc ∧
+        (aag.objAbs ntfn, .sigDonate, aag.objAbs sc) ∈ aag.policy)) → (f' = t.tcbFault ∨ f' = none) →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running, tcbFault := f',
                               tcbSchedContext := sc' }))
   /-- **FL4 MCS design clause** (S1): the scheduling context a signalled notification donates is bound to the woken
-  thread (`scTcb`). Guarded as `tcbNtfnWake`, and the notification's label has `schedBind` authority to the context's
+  thread (`scTcb`). Guarded as `tcbNtfnWake`, the context is unbound (`sc.scTcb = none`, as `maybeDonateSc`), the new owner is a thread that `receive`s on the notification, and the notification's label has `sigDonate` authority to the context's
   label `l` (the edge `PolicyWf` closes over the waiter). -/
   | scNtfnDonate (sc : SchedContext) (n : Nat) (t' : Option ObjRef) (ntfn : ObjRef) (s : L) :
-      s ∈ subjects → (s, .notify, aag.objAbs ntfn) ∈ aag.policy → (aag.objAbs ntfn, .schedBind, l) ∈ aag.policy →
+      s ∈ subjects → (s, .notify, aag.objAbs ntfn) ∈ aag.policy → (aag.objAbs ntfn, .sigDonate, l) ∈ aag.policy →
+      sc.scTcb = none → (∃ w, t' = some w ∧ (aag.objAbs w, .receive, aag.objAbs ntfn) ∈ aag.policy) →
       IntegrityAtomic aag activate subjects l (some (.schedContext sc n))
         (some (.schedContext { sc with scTcb := t' } n))
   /-- l4v `troa_tcb_restart` (guard `StopAuth`: MCS adds the thread waiting for a reply). -/
@@ -257,11 +268,13 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
   registers and its yield link is dropped. -/
   | tcbCompleteYieldTo (t : Tcb) (regs : UserRegs) (sl : L) : t.tcbYieldTo ≠ none →
       (∃ s ∈ subjects, (sl, .schedBind, s) ∈ aag.policy) → (sl, .schedBind, l) ∈ aag.policy →
+      RegsKeep yieldRegs t.tcbArch.tcbContext.userRegs regs →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbYieldTo := none }))
   /-- **FL4 MCS** (S0 delta 6, S1b ①): the same completion under `mayActivate` (`activate`), where the yielder's context is
   not the subject's: the yielder's yield link is still required (`tcbYieldTo ≠ none`). -/
   | tcbCompleteYieldToAct (t : Tcb) (regs : UserRegs) : activate → t.tcbYieldTo ≠ none →
+      RegsKeep yieldRegs t.tcbArch.tcbContext.userRegs regs →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbYieldTo := none }))
   /-- **FL4 MCS** (S0 delta 6, S1b ①): under `mayActivate` a context's `scYieldFrom` link, when set, is cleared (nothing else
@@ -323,12 +336,14 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
   run. A thread in `runningVM` is returned to `running` with its result registers and its run link cleared; every other
   field is kept. The VCPU side is `IntegrityHyp`'s `runCaller` clause, the frame writes `IntegrityMem.vmRunBuf`. -/
   | tcbVcpuComplete (t : Tcb) (regs : UserRegs) : t.tcbState = .ext .runningVM → activate →
+      RegsKeep vcpuCompleteRegs t.tcbArch.tcbContext.userRegs regs →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running,
                               tcbExt := { t.tcbExt with tcbRunVcpu := none } }))
   /-- **FL4 MCS design clause** (S0 delta 6, the consumption of the thread's bound notification by `fl4VcpuCheck`, guarded
   by `activate`): an active notification that has a bound thread becomes idle (the badge is delivered to the guest's run). -/
-  | ntfnActivateConsume (x : Notification) (b : Badge) : x.ntfnBoundTcb ≠ none → x.ntfnObj = .activeNtfn b → activate →
+  | ntfnActivateConsume (x : Notification) (b : Badge) (tid : ObjRef) : x.ntfnBoundTcb = some tid →
+      (aag.objAbs tid, .receive, l) ∈ aag.policy → x.ntfnObj = .activeNtfn b → activate →
       IntegrityAtomic aag activate subjects l (some (.notification x))
         (some (.notification (ntfnObjUpdate (fun _ => .idleNtfn) x)))
   /-- l4v `troa_tcb_fpu`: any FPU-side change (constrained by `integrity_fpu`); the registers and the VCPU link are

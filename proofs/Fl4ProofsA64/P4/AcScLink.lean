@@ -151,7 +151,7 @@ theorem PasRefined.of_scLink {σ : State Z} (hp : PasRefined aag σ) {p : ObjRef
 
 
 theorem PasRefined.of_ntfnScUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjRef} {n n' : Notification}
-    (hk : σ.kheap p = some (.notification n)) (hsc : ∀ sc, n'.ntfnSc = some sc → n.ntfnSc = some sc ∨ (aag.objAbs p, Auth.schedBind, aag.objAbs sc) ∈ aag.policy) :
+    (hk : σ.kheap p = some (.notification n)) (hsc : ∀ sc, n'.ntfnSc = some sc → n.ntfnSc = some sc ∨ (aag.objAbs p, Auth.sigDonate, aag.objAbs sc) ∈ aag.policy) :
     PasRefined aag (updHeap σ p (.notification n')) := by
   have hnt : ∀ q ko, (∀ y, ko ≠ .notification y) → (updHeap σ p (.notification n')).kheap q = some ko →
       σ.kheap q = some ko := by

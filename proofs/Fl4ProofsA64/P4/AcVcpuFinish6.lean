@@ -22,7 +22,7 @@ variable {L : Type} {aag : PASA L}
 structure VmBase (σ : State Unit) : Prop where
   lr : σ.archState.armGicvcpuNumlistregs ≤ 2 ^ 64
   bound : ∀ p t n y, σ.kheap p = some (.tcb t) → t.tcbBoundNotification = some n →
-    σ.kheap n = some (.notification y) → y.ntfnBoundTcb ≠ none
+    σ.kheap n = some (.notification y) → y.ntfnBoundTcb = some p
 
 /-- **[J]** At the start `τ` of `fl4FinishAfterSchedule`: if the activation leaves the current thread running a guest, the
 invariant `FinK` and `VmBase` hold there. -/

@@ -36,6 +36,9 @@ inductive Auth where
   /-- FL4 MCS (S0 delta 2, Architect): a notification cap, whatever its rights, may be named by `schedContextBind`
   (`decodeSchedContextBind` checks no `AllowRead`, as in seL4 MCS). -/
   | ntfnBind
+  /-- FL4 MCS (S0 delta 7, P1-4): a notification's authority to **donate** the scheduling context it is bound to (to a thread
+  waiting on it), and nothing else: it is distinct from `schedBind`, the owner's authority to rewrite a context's links. -/
+  | sigDonate
 deriving DecidableEq, Repr
 
 /-- l4v `'a auth_graph`. -/
@@ -91,7 +94,7 @@ def PolicyWf (aag : PAS L O I A D) : Prop :=
       (s, .control, r) ∈ aag.policy ∧ (r, .control, s) ∈ aag.policy) ∧
   -- FL4 MCS design clause (S1, Architect ruling 2026-12-06): a thread waiting on a notification that is bound to a
   -- scheduling context can be handed that context by a signal, so the context's owner may bind it to the waiter.
-  (∀ t ntfn sc, (t, .receive, ntfn) ∈ aag.policy → (ntfn, .schedBind, sc) ∈ aag.policy →
+  (∀ t ntfn sc, (t, .receive, ntfn) ∈ aag.policy → (ntfn, .sigDonate, sc) ∈ aag.policy →
       (sc, .schedBind, t) ∈ aag.policy) ∧
   -- a fired TCB timer signals the notification its thread is bound to, with the timer owner's authority
   (aag.mayFireTimers → ∀ l n, (l, .timerBound, n) ∈ aag.policy → (aag.subject, .notify, n) ∈ aag.policy) ∧
@@ -103,7 +106,7 @@ def PolicyWf (aag : PAS L O I A D) : Prop :=
   -- FL4 MCS (S0 delta 2, G1): a reply returns it to the caller
   (∀ t c sc, (t, .reply, c) ∈ aag.policy → (sc, .schedBind, t) ∈ aag.policy → (sc, .schedBind, c) ∈ aag.policy) ∧
   -- FL4 MCS (S0 delta 2, Architect): whoever may bind a notification to a context is the context's peer
-  (∀ s n, (s, .ntfnBind, n) ∈ aag.policy → (n, .schedBind, s) ∈ aag.policy) ∧
+  (∀ s n, (s, .ntfnBind, n) ∈ aag.policy → (n, .sigDonate, s) ∈ aag.policy) ∧
   -- FL4 MCS (S0 delta 3, G15): a caller of an endpoint whose receiver may hold a Grant reply cap is linked both ways
   (∀ s t ep, (s, .call, ep) ∈ aag.policy → (t, .receive, ep) ∈ aag.policy → t ∈ aag.replyGrantLabels →
       (s, .control, t) ∈ aag.policy ∧ ∀ a, (t, a, s) ∈ aag.policy)

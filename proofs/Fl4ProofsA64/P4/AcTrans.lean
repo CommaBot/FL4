@@ -151,7 +151,7 @@ theorem atomic_tcbStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l : 
       subst h
       refine ⟨_, rfl, fun hrn => ?_⟩
       simp [hst] at hrn
-  | scNtfnDonate _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | scNtfnDonate _ _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | tcbActivateRegs t hrs hact =>
     refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
@@ -160,7 +160,7 @@ theorem atomic_tcbStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l : 
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
       exact ⟨_, rfl, fun hrn => by simp [hrs] at hrn⟩
-  | ntfnActivateConsume _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | ntfnActivateConsume _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | tcbVcpuComplete t regs hst hact =>
     refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
@@ -328,7 +328,7 @@ theorem atomic_tcbBlk {aag : PASA L} {activate : Prop} {subjects : Set L} {l : L
   | replyDropKeep _ _ _ _ => exact none_tcb (by simp)
   | asidPool _ _ _ => exact none_tcb (by simp)
   | vcpu _ _ => exact none_tcb (by simp)
-  | scNtfnDonate _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
+  | scNtfnDonate _ _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
   | tcbSend t regs ep hd => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
   | tcbBoundWake t regs ep ntfn sc' f' s' hr hb hs hn hrc hsc => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
   | tcbCallDonate t regs ep sc hd hn hs => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
@@ -338,7 +338,7 @@ theorem atomic_tcbBlk {aag : PASA L} {activate : Prop} {subjects : Set L} {l : L
   | tcbActivateRegs t hrs hact => exact TcbBlk.keep (Or.inr rfl)
   | tcbActivateRun t hrs hact => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
   | tcbVcpuComplete t regs hst hact => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
-  | ntfnActivateConsume _ _ _ _ _ => exact none_tcb (by simp)
+  | ntfnActivateConsume _ _ _ _ _ _ _ => exact none_tcb (by simp)
   | tcbRestart t ep hb => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
   | tcbInactiveFault t ep hb hf => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
   | tcbTimeoutReply t f ep regs sc' st hw ha hp hst => exact TcbBlk.pre (by cases h' : t.tcbState <;> simp_all [awaitingReply, blockedBR])

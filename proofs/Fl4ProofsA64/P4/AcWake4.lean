@@ -19,7 +19,7 @@ noncomputable section
 variable {L Z : Type} [StateExt Z] {aag : PASA L} {S : Set ObjRef}
 
 theorem PolicyWf.donate (h : aag.PolicyWf) {t n sc : L} (h1 : (t, .receive, n) ∈ aag.policy)
-    (h2 : (n, .schedBind, sc) ∈ aag.policy) : (sc, .schedBind, t) ∈ aag.policy :=
+    (h2 : (n, .sigDonate, sc) ∈ aag.policy) : (sc, .schedBind, t) ∈ aag.policy :=
   h.2.2.2.2.2.2.2.2.2.1 t n sc h1 h2
 
 /-! ### Reader values -/

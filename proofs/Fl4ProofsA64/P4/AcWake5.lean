@@ -73,7 +73,7 @@ theorem maybeDonateSc_ivh (hm : aag.mayEditReadyQueues) (d n : ObjRef)
   | some sc =>
     unfold NonDet.maybeM
     dsimp only
-    refine IVH.pull (φ := (aag.objAbs n, .schedBind, aag.objAbs sc) ∈ aag.policy)
+    refine IVH.pull (φ := (aag.objAbs n, .sigDonate, aag.objAbs sc) ∈ aag.policy)
       (fun σ hs => by
         obtain ⟨y, hy, he⟩ := hs.2.2
         exact hs.2.1.1.1.pas.objs _ _ _ (.ntfnSc n sc ⟨y, hy, he.symm⟩)) fun e2 => ?_
@@ -95,31 +95,35 @@ theorem maybeDonateSc_ivh (hm : aag.mayEditReadyQueues) (d n : ObjRef)
     unfold schedContextDonate
     refine IVH.bind (Q' := fun fo σ => (((SigInv aag S σ ∧ NotQueued S d σ) ∧ (∃ regs, σ.kheap d = some
           (.tcb { t0 with tcbArch := setRegs t0.tcbArch regs, tcbState := .running }))) ∧
-          ∃ s k, σ.kheap sc = some (.schedContext s k)) ∧ fo = none)
+          ∃ s k, σ.kheap sc = some (.schedContext s k) ∧ s.scTcb = none) ∧ fo = none)
       (IVH.ofRO _ (fun σ hs => hs.1) fun σ x hs hx => ?_) fun fo => ?_
     · obtain ⟨s, k, hk, rfl⟩ := getScObjRef_mem hx
       obtain ⟨_, hK, s', k', hk', hs'⟩ := hs
       rw [hk'] at hk; cases hk
-      exact ⟨⟨hK, _, _, hk'⟩, by rw [← hs']; exact hst⟩
+      exact ⟨⟨hK, _, _, hk', by rw [← hs']; exact hst⟩, by rw [← hs']; exact hst⟩
     refine IVH.bind (Q' := fun _ σ => ((SigInv aag S σ ∧ NotQueued S d σ) ∧ (∃ regs, σ.kheap d = some
           (.tcb { t0 with tcbArch := setRegs t0.tcbArch regs, tcbState := .running }))) ∧
-          ∃ s k, σ.kheap sc = some (.schedContext s k))
+          ∃ s k, σ.kheap sc = some (.schedContext s k) ∧ s.scTcb = none)
       (IVH.when' _ _ (fun hc σ hs => absurd hs.2.2 hc) fun _ σ hs => ⟨hs.1, hs.2.1⟩) fun _ => ?_
     refine IVH.bind (Q' := fun _ σ => (SigInv aag S σ ∧ NotQueued S d σ) ∧ (∃ regs, σ.kheap d = some
           (.tcb { t0 with tcbArch := setRegs t0.tcbArch regs, tcbState := .running }))) ?_ fun _ => ?_
     · unfold setScObjRef updateSchedContext
       refine IVH.bind (Q' := fun obj σ => (((SigInv aag S σ ∧ NotQueued S d σ) ∧ (∃ regs, σ.kheap d = some
             (.tcb { t0 with tcbArch := setRegs t0.tcbArch regs, tcbState := .running }))) ∧
-            ∃ s k, σ.kheap sc = some (.schedContext s k)) ∧ σ.kheap sc = some obj)
+            ∃ s k, σ.kheap sc = some (.schedContext s k) ∧ s.scTcb = none) ∧ σ.kheap sc = some obj)
         (IVH.ofRO _ (fun σ hs => hs.1) fun σ x hs hx => ⟨hs.2, (getObject_mem hx).1⟩) fun obj => ?_
       cases obj
       case schedContext s k =>
         refine IVH.setObject_rule hm σ0 sc _ (fun σ hs => ?_) fun σ hs => ?_
-        · obtain ⟨hh, _, hk⟩ := hs
+        · obtain ⟨hh, hQ, hk⟩ := hs
+          have hfree0 : s.scTcb = none := by
+            obtain ⟨s0, k0, hk0, hf0⟩ := hQ.2
+            have e := KernelObject.schedContext.inj (Option.some.inj (hk0.symm.trans hk))
+            rw [← e.1]; exact hf0
           refine ⟨hh, _, hk, trivial, trivial, fun hw => rfl, ?_⟩
           refine Relation.ReflTransGen.tail (hh.int.obj sc) ?_
           rw [hk]
-          exact IntegrityAtomic.scNtfnDonate s k (some d) n aag.subject rfl hauth e2
+          exact IntegrityAtomic.scNtfnDonate s k (some d) n aag.subject rfl hauth e2 hfree0 ⟨d, rfl, hrecv⟩
         · obtain ⟨_, ⟨⟨hK, regs, hd⟩, _⟩, hk⟩ := hs
           have hne : d ≠ sc := by
             intro e; rw [e, hk] at hd; cases hd
@@ -133,7 +137,7 @@ theorem maybeDonateSc_ivh (hm : aag.mayEditReadyQueues) (d n : ObjRef)
             rw [Function.update_of_ne hne]; exact hd
       all_goals
         intro σ hs
-        obtain ⟨_, ⟨_, s, k, h1⟩, h2⟩ := hs
+        obtain ⟨_, ⟨_, s, k, h1, -⟩, h2⟩ := hs
         rw [h1] at h2
         cases h2
     · unfold setTcbObjRef
@@ -142,7 +146,7 @@ theorem maybeDonateSc_ivh (hm : aag.mayEditReadyQueues) (d n : ObjRef)
         rw [hk] at hkt; cases hkt
         refine ⟨?_, fun hw => rfl⟩
         rw [h0]
-        exact wake_chain hauth hrecv hb regs (some sc) t0.tcbFault (Or.inr ⟨hsc0, by simp⟩) (Or.inl rfl)
+        exact wake_chain hauth hrecv hb regs (some sc) t0.tcbFault (Or.inr ⟨hsc0, sc, rfl, e2⟩) (Or.inl rfl)
       · rintro σ t ⟨hh, hK, regs, hk⟩ hkt
         rw [hk] at hkt; cases hkt
         exact SigInv.of_tcbScBind hK.1 hK.2 hk rfl rfl rfl rfl e3

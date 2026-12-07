@@ -191,7 +191,7 @@ theorem perform_schedContext (hmq : aag.mayEditReadyQueues) (hp : PasRefined aag
     (C : Carry t0 σ σp) (hcur : aag.objAbs σ.curThread = aag.subject) {label : Data} {sc : ObjRef} {ex : List Cap}
     {inv : SchedContextInvocation} {s' : State Unit} (hs : aag.objAbs sc = aag.subject)
     (hx : ∀ c ∈ ex, HeldOwned aag σ c) (hAux : ScAux aag sc σ)
-    (hsb : ∀ n b r, Cap.notificationCap n b r ∈ ex → (aag.objAbs n, Auth.schedBind, aag.objAbs sc) ∈ aag.policy)
+    (hsb : ∀ n b r, Cap.notificationCap n b r ∈ ex → (aag.objAbs n, Auth.sigDonate, aag.objAbs sc) ∈ aag.policy)
     (hpre : ∀ sc', inv = .invokeSchedContextYieldTo sc' → YieldPre aag sc' σp)
     (hrescur : ∀ sc', inv = .invokeSchedContextYieldTo sc' → ∀ σ' (y : Unit × State Unit),
       y ∈ ((schedContextResume sc' : SMonad Unit Unit) σ').1 → y.2.curThread = σ'.curThread)

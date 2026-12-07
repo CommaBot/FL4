@@ -46,7 +46,7 @@ theorem SendK.wakeBound (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p ∅ �
     (hrl : ∀ r, rr = some r → aag.objAbs r = aag.objAbs p) (badge : Badge)
     {x : Unit × State Z} (h : x ∈ ((wakeBranch p n badge : SMonad Z Unit) σ).1) :
     e ≠ p ∧ (∃ oe, σ.kheap e = some (.endpoint oe)) ∧ SendK aag σ0 p ∅ x.2 ∧ ∃ a' osc, (a' = tc.tcbArch ∨ ∃ regs, a' = setRegs tc.tcbArch regs) ∧
-      (osc = tc.tcbSchedContext ∨ (tc.tcbSchedContext = none ∧ ∃ sc, osc = some sc ∧ (aag.objAbs n, .schedBind, aag.objAbs sc) ∈ aag.policy)) ∧
+      (osc = tc.tcbSchedContext ∨ (tc.tcbSchedContext = none ∧ ∃ sc, osc = some sc ∧ (aag.objAbs n, .sigDonate, aag.objAbs sc) ∈ aag.policy)) ∧
       x.2.kheap p = some (.tcb { tc with tcbFault := none, tcbState := .running, tcbArch := a', tcbSchedContext := osc }) ∧
       (∀ q, q ≠ p → q ≠ e → (∀ r, rr = some r → q ≠ r) → KK (σ.kheap q) (x.2.kheap q)) ∧
       (∃ ne, x.2.kheap e = some (.endpoint ne)) ∧

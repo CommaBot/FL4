@@ -24,7 +24,8 @@ variable {L Z : Type} [StateExt Z] {aag : PASA L} {S : Set ObjRef}
 theorem wake_chain {d n : ObjRef} (hauth : (aag.subject, .notify, aag.objAbs n) ∈ aag.policy)
     (hrecv : (aag.objAbs d, .receive, aag.objAbs n) ∈ aag.policy) {t0 : Tcb}
     (hb : t0.tcbState = .blockedOnNotification n) (regs : UserRegs) (sc' : Option ObjRef) (f' : Option Fault)
-    (hsc : sc' = t0.tcbSchedContext ∨ (t0.tcbSchedContext = none ∧ sc' ≠ none))
+    (hsc : sc' = t0.tcbSchedContext ∨ (t0.tcbSchedContext = none ∧ ∃ sc, sc' = some sc ∧
+      (aag.objAbs n, .sigDonate, aag.objAbs sc) ∈ aag.policy))
     (hf : f' = t0.tcbFault ∨ f' = none) :
     IntegrityObj (IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs d)) (some (.tcb t0))
       (some (.tcb { t0 with tcbArch := setRegs t0.tcbArch regs, tcbState := .running, tcbFault := f',
