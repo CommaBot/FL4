@@ -163,17 +163,20 @@ theorem decodeFrInvMap_facts {label : Data} {args : List Data} {cte : CslotPtr} 
         subst es5'
         obtain ⟨hlev, h13⟩ := unlessE_ok h12
         obtain ⟨a6, s6, h14, h15⟩ := bindE_ok h13
-        obtain ⟨-, es6⟩ := returnOk_ok h14
+        obtain ⟨ea6, es6⟩ := returnOk_ok h14
         have es6' := es6.symm
         subst es6'
+        subst ea6
         obtain ⟨a7, s7, h16, h17⟩ := bindE_ok h15
-        obtain ⟨-, es7⟩ := returnOk_ok h16
+        obtain ⟨ea7, es7⟩ := returnOk_ok h16
         have es7' := es7.symm
         subst es7'
+        subst ea7
         obtain ⟨a8, s8, h18, h19⟩ := bindE_ok h17
-        obtain ⟨-, es8⟩ := returnOk_ok h18
+        obtain ⟨ea8, es8⟩ := returnOk_ok h18
         have es8' := es8.symm
         subst es8'
+        subst ea8
         obtain ⟨e8, es9⟩ := returnOk_ok h19
         refine ⟨es9, hl.2, p, R, sz, dev, none, asid, the args[0]?, a2, v0, a5.1, a5.2, rfl, hvc, hv2, hn2, hl5,
           hlev, the args[1]?, the args[2]?, ?_⟩
@@ -189,17 +192,20 @@ theorem decodeFrInvMap_facts {label : Data} {args : List Data} {cte : CslotPtr} 
         subst es5'
         obtain ⟨hlev, h13⟩ := unlessE_ok h12
         obtain ⟨a6, s6, h14, h15⟩ := bindE_ok h13
-        obtain ⟨-, es6⟩ := returnOk_ok h14
+        obtain ⟨ea6, es6⟩ := returnOk_ok h14
         have es6' := es6.symm
         subst es6'
+        subst ea6
         obtain ⟨a7, s7, h16, h17⟩ := bindE_ok h15
-        obtain ⟨-, es7⟩ := returnOk_ok h16
+        obtain ⟨ea7, es7⟩ := returnOk_ok h16
         have es7' := es7.symm
         subst es7'
+        subst ea7
         obtain ⟨a8, s8, h18, h19⟩ := bindE_ok h17
-        obtain ⟨-, es8⟩ := returnOk_ok h18
+        obtain ⟨ea8, es8⟩ := returnOk_ok h18
         have es8' := es8.symm
         subst es8'
+        subst ea8
         obtain ⟨e8, es9⟩ := returnOk_ok h19
         refine ⟨es9, hl.2, p, R, sz, dev, some (asid', vaddr'), asid, the args[0]?, a2, v0, a5.1, a5.2, rfl, hvc, hv2, hn2,
           hl5, hlev, the args[1]?, the args[2]?, ?_⟩
