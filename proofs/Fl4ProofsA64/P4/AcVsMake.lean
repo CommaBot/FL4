@@ -118,7 +118,7 @@ theorem asidTableSet_step {σ : State Z} (hp : PasRefined aag σ) {fr : ObjRef} 
               rw [hy] at h'
               simpa using h'.symm
             exact absurd this.symm hne⟩
-      hyp := fun x => ⟨rfl, fun _ => ⟨rfl, rfl⟩⟩
+      hyp := fun x => ⟨rfl, fun _ => ⟨rfl, VcpuRunRel.refl _ _⟩⟩
       fpu := fun x _ => rfl }
   · refine hp.of_vsGrow (fun q ko hv => Iff.rfl) rfl rfl (fun q y hy => ?_) (fun hi p0 hp0 => ?_)
       (fun asid pp root f' ht' hf he => ?_)
