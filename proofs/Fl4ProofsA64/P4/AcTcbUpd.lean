@@ -24,6 +24,7 @@ theorem PasRefined.of_tcbUpdate {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp
     (hst : ∀ x ∈ tcbStToAuth t'.tcbState, x ∈ tcbStToAuth t.tcbState)
     (hrr : ∀ ep r pl, t'.tcbState = .blockedOnReceive ep (some r) pl → t.tcbState = .blockedOnReceive ep (some r) pl := by
       intro _ _ _ h; first | exact h | (simp at h) | simp_all) : PasRefined aag σ' := by
+  have hK : VsKeepA σ σ' := VsKeepA.of_update hold (by simp [IsVsObj]) (by simp [IsVsObj]) hk harch
   have cs : ∀ ptr, capsOfState σ' ptr = capsOfState σ ptr := by
     intro ptr
     unfold capsOfState
@@ -58,7 +59,8 @@ theorem PasRefined.of_tcbUpdate {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp
     asids := fun l a l' hs => hp.asids l a l' (by
       cases hs with
       | asid ptr ac asid h1 h2 => exact .asid ptr ac asid (by simpa [cs] using h1) h2
-      | pool asid pp h1 h2 => exact .pool asid pp (by simpa [harch] using h1) h2)
+      | pool asid pp h1 h2 => exact .pool asid pp (by simpa [harch] using h1) h2
+      | lookup asid pp root h1 h2 => exact .lookup_of_keep hK h1 h2)
     irqs := fun l a l' hs => hp.irqs l a l' (by
       cases hs with
       | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2) }
@@ -128,6 +130,7 @@ theorem PasRefined.of_tcbUpdate {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp
     | .replyCapTcb ptr r q a h1 =>
       obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
       exact .replyCapTcb ptr r q a ⟨r', by rwa [cs] at hc, ha, rep, nt r (by rw [hr]; simp) _ hr (by simp), ht⟩
+    | .vref _ _ _ h1 => exact .vref_of_keep hK h1
     | .scReply sc r h1 =>
       obtain ⟨s, n, hv, hr⟩ := h1
       exact .scReply sc r ⟨s, n, nt sc (by rw [hv]; simp) _ hv (by simp), hr⟩
