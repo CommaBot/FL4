@@ -1,12 +1,13 @@
 /-
-P4 (DESIGN.md §9), S2b, AArch64: **`retypeRegionWith` keeps `Integrity` and `PasRefined`** (l4v `retype_region_integrity`,
-`retype_region_pas_refined`), for FL4's `fl4ObjBitsApi` and every object type, Ext kinds included.
+P4 (DESIGN.md §9), S2b, x86: **`retypeRegionWith` keeps `Integrity` and `PasRefined`** (l4v `retype_region_integrity`,
+`retype_region_pas_refined`), for FL4's `fl4ObjBitsApi` and every object type.
 
 Premises: every address a new object is created at has the subject's label (the Untyped cap's range and the decode's
 `range_cover`: S2b-decode), and the subject's domain is the current domain (l4v `pas_cur_domain`; a new TCB carries
 `curDomain`). No other premises.
 -/
 import Fl4Proofs.P4.AcUtBase
+import Fl4Spec.Ext.TcbSize
 
 namespace Fl4Proofs.P4
 
@@ -21,63 +22,70 @@ variable {L Z : Type} [HasIoAbs L] [StateExt Z] {aag : PASX L}
 
 theorem defaultObject_noEdge {ty : ApiObjectType} (h : ty ≠ .untyped) (dev : Bool) (n : Nat) (d : Domain) :
     NoEdgeObj (some (defaultObject ty dev n d)) := by
-  cases ty with
-  | untyped => exact absurd rfl h
-  | capTableObject =>
-    refine ⟨fun idx cap hc => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try (intros; simp [defaultObject, PteIn, PoolEnt] at *; done)
-    simp only [defaultObject, capOf, emptyCnode] at hc
-    split_ifs at hc
-    · exact (Option.some.inj hc).symm
-  | tcbObject =>
-    refine ⟨fun idx cap hc => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try (intros; simp [defaultObject, PteIn, PoolEnt] at *; done)
-    · simp only [defaultObject, capOf] at hc
+  have vs : (∀ p, ¬ VsTable (defaultObject ty dev n d) p) ∧ (∀ r, ¬ PoolEnt (defaultObject ty dev n d) r) ∧
+      ∀ p b r, ¬ VsFrame (defaultObject ty dev n d) p b r := by
+    cases ty with
+    | untyped => exact absurd rfl h
+    | archObject a => cases a <;> simp [defaultObject, defaultArchObject, VsTable, PoolEnt, VsFrame, nativeAsidRoot]
+    | _ => simp [defaultObject, VsTable, PoolEnt, VsFrame]
+  refine ⟨fun idx cap hc => ?_, fun t ht => ?_, fun vc hv => ?_, fun sc m hs => ?_, fun nt hn => ?_,
+    fun r hr => ?_, fun sc m hs r hr => ?_, vs.1, vs.2.1, fun x hx => ?_⟩
+  · cases ty with
+    | untyped => exact absurd rfl h
+    | capTableObject =>
+      simp only [defaultObject, capOf, emptyCnode] at hc
+      split_ifs at hc
+      exact (Option.some.inj hc).symm
+    | tcbObject =>
+      simp only [defaultObject, capOf] at hc
       obtain ⟨i, hi, -, hcap⟩ := tcbCnodeMap_some' hc
       subst hcap
-      interval_cases i <;> simp [tcbField, defaultTcb, ExtTcb.default]
-    · intro t ht
+      interval_cases i <;> simp [tcbField, defaultTcb]
+    | _ => simp [defaultObject, capOf] at hc
+  · cases ty with
+    | untyped => exact absurd rfl h
+    | tcbObject =>
       simp only [defaultObject, KernelObject.tcb.injEq] at ht
       subst ht
-      simp [defaultTcb, tcbStToAuth, defaultArchTcb, ExtTcb.default]
-  | endpointObject =>
-    refine ⟨fun idx cap hc => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try (intros; simp [defaultObject, PteIn, PoolEnt] at *; done)
-    simp [defaultObject, capOf] at hc
-  | notificationObject =>
-    refine ⟨fun idx cap hc => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try (intros; simp [defaultObject, PteIn, PoolEnt] at *; done)
-    · simp [defaultObject, capOf] at hc
-    · intro n0 hn
-      simp only [defaultObject, KernelObject.notification.injEq] at hn
-      subst hn
+      simp [defaultTcb, tcbStToAuth]
+    | _ => simp [defaultObject] at ht
+  · cases ty with
+    | untyped => exact absurd rfl h
+    | archObject a =>
+      cases a <;> simp [defaultObject, defaultArchObject] at hv
+      subst hv
       rfl
-  | schedContextObject =>
-    refine ⟨fun idx cap hc => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try (intros; simp [defaultObject, PteIn, PoolEnt] at *; done)
-    · simp [defaultObject, capOf] at hc
-    · intro sc n0 hs
+    | _ => simp [defaultObject] at hv
+  · cases ty with
+    | untyped => exact absurd rfl h
+    | schedContextObject =>
       simp only [defaultObject, KernelObject.schedContext.injEq] at hs
       obtain ⟨rfl, -⟩ := hs
       exact ⟨rfl, rfl⟩
-    all_goals (intro sc n0 hs r hr; simp only [defaultObject, KernelObject.schedContext.injEq] at hs
-               obtain ⟨rfl, -⟩ := hs; simp [defaultSchedContext] at hr)
-  | replyObject =>
-    refine ⟨fun idx cap hc => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try (intros; simp [defaultObject, PteIn, PoolEnt] at *; done)
-    · simp [defaultObject, capOf] at hc
-    · intro r hr
+    | _ => simp [defaultObject] at hs
+  · cases ty with
+    | untyped => exact absurd rfl h
+    | notificationObject =>
+      simp only [defaultObject, KernelObject.notification.injEq] at hn
+      subst hn
+      rfl
+    | _ => simp [defaultObject] at hn
+  · cases ty with
+    | untyped => exact absurd rfl h
+    | replyObject =>
       simp only [defaultObject, KernelObject.reply.injEq] at hr
       subst hr
       rfl
-  | archObject a =>
-    refine ⟨fun idx cap hc => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try (intros; simp [defaultObject, PteIn, PoolEnt] at *; done)
-    · simp [defaultObject, capOf] at hc
-    · intro vc hv
-      cases a <;> simp [defaultObject, defaultArchObject] at hv
-      subst hv
-      simp [defaultVcpu, ExtVcpu.blank]
-    · intro e he
-      cases a <;> simp [defaultObject, defaultArchObject, PteIn] at he
-      · obtain ⟨i, rfl⟩ := he; rfl
-      · obtain ⟨i, rfl⟩ := he; rfl
-      · rename_i t; cases t <;> simp [ExtAObjectType.defaultObject, PteIn] at he <;> (obtain ⟨i, rfl⟩ := he; rfl)
-    · intro r hr
-      cases a <;> simp [defaultObject, defaultArchObject, PoolEnt] at hr
+    | _ => simp [defaultObject] at hr
+  · cases ty with
+    | untyped => exact absurd rfl h
+    | schedContextObject =>
+      simp only [defaultObject, KernelObject.schedContext.injEq] at hs
+      obtain ⟨rfl, -⟩ := hs
+      simp [defaultSchedContext] at hr
+    | _ => simp [defaultObject] at hs
+  · rcases hx with ⟨r, hr, -⟩ | ⟨p, hp, -⟩ | ⟨p, b, r, hf, -⟩
+    exacts [vs.2.1 _ hr, vs.1 _ hp, vs.2.2 _ _ _ hf]
 
 /-! ## The heap after a retype -/
 
@@ -161,7 +169,7 @@ theorem retypeRegionWith_step {σ : State Z} {bitsApi : ApiObjectType → Nat �
     rw [this]
     exact ⟨Integrity.refl _ _, hp, hq, fun h => absurd hty h, rfl, rfl, rfl⟩
   · rw [e3 hty]
-    refine ⟨Integrity.of_ownedChange ?_ (fun _ h => absurd rfl h) rfl rfl rfl rfl rfl rfl rfl rfl
+    refine ⟨Integrity.of_ownedChange ?_ (fun _ h => absurd rfl h) rfl rfl rfl rfl rfl rfl rfl
       (fun _ h => by rcases h with h | h <;> exact absurd rfl h), ?_, hq, fun _ q hqm => ?_, rfl, rfl, rfl⟩
     · intro q hne
       by_cases hqm : q ∈ x.1

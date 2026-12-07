@@ -1,9 +1,8 @@
 /-
-P4 (DESIGN.md §9), S2b, AArch64: **the base of the Untyped integrity proofs.**
+P4 (DESIGN.md §9), S2b, x86: **the base of the Untyped integrity proofs.**
 
-* `NoEdgeObj`: an object (or its absence) that contributes no policy edge: its slots hold null caps, a TCB is inactive
-  with no bound notification, VCPU, run VCPU or scheduling context, a VCPU has no TCB and no run caller, a scheduling
-  context no TCB, a notification no scheduling context, a Reply no TCB. Fresh objects (`defaultObject`) and the absence
+* `NoEdgeObj`: an object (or its absence) that contributes no policy edge: its slots hold null caps, a TCB is inactive with no bound notification or
+  scheduling context, a VCPU has no TCB, a scheduling context no TCB, a notification no scheduling context, a Reply no TCB. Fresh objects (`defaultObject`) and the absence
   of an object (`detype`) are such.
 * `PasRefined.of_noEdgeHeap`: replacing objects by such objects keeps `PasRefined` (a retype that overwrites a live
   object only removes edges: no `pspace_no_overlap` is needed).
@@ -30,38 +29,35 @@ def NoEdgeObj : Option KernelObject → Prop
   | none => True
   | some ko =>
     (∀ idx cap, capOf ko idx = some cap → cap = .nullCap) ∧
-    (∀ t, ko = .tcb t → tcbStToAuth t.tcbState = ∅ ∧ t.tcbBoundNotification = none ∧ t.tcbArch.tcbVcpu = none ∧
-      t.tcbExt.tcbRunVcpu = none ∧ t.tcbSchedContext = none) ∧
-    (∀ vc, ko = .archObj (.vcpu vc) → vc.vcpuTcb = none ∧ vc.vcpuExt.runCaller = none) ∧
+    (∀ t, ko = .tcb t → tcbStToAuth t.tcbState = ∅ ∧ t.tcbBoundNotification = none ∧ t.tcbSchedContext = none) ∧
+    (∀ vc, ko = .archObj (.vcpu vc) → vc.tcb = none) ∧
     (∀ sc n, ko = .schedContext sc n → sc.scTcb = none ∧ sc.scYieldFrom = none) ∧
     (∀ n, ko = .notification n → n.ntfnSc = none) ∧
     (∀ r, ko = .reply r → r.replyTcb = none) ∧
     (∀ sc n, ko = .schedContext sc n → ∀ r, r ∉ sc.scReplies) ∧
-    (∀ e, PteIn ko e → e = .invalidPTE) ∧ (∀ r, ¬ PoolEnt ko r)
+    (∀ p, ¬ VsTable ko p) ∧ (∀ r, ¬ PoolEnt ko r) ∧ (∀ x, x ∉ VsEdge ko)
 
 theorem NoEdgeObj.none : NoEdgeObj none := trivial
 
-/-- A VCPU replaced by one with the same TCB link and no run-caller (`vcpu::init` on a retyped VCPU): it asks for
-no edge the old one did not. -/
+/-- A VCPU replaced by one with the same TCB link: it asks for no edge the old one did not. -/
 def VcSub (σ : State Z) (x : ObjRef) (ob : Option KernelObject) : Prop :=
-  ∃ vc vc', σ.kheap x = some (.archObj (.vcpu vc)) ∧ ob = some (.archObj (.vcpu vc')) ∧
-    vc'.vcpuTcb = vc.vcpuTcb ∧ vc'.vcpuExt.runCaller = none
+  ∃ vc vc', σ.kheap x = some (.archObj (.vcpu vc)) ∧ ob = some (.archObj (.vcpu vc')) ∧ vc'.tcb = vc.tcb
 
-/-- An object with an edge or a pool entry is not one `of_noEdgeHeap` replaced. -/
+/-- An object the VSpace walk reads is not one `of_noEdgeHeap` replaced. -/
 theorem noEdge_unchanged {σ σ' : State Z}
     (hk : ∀ x, σ'.kheap x ≠ σ.kheap x → NoEdgeObj (σ'.kheap x) ∨ VcSub σ x (σ'.kheap x))
     {q : ObjRef} {ko : KernelObject} (h : σ'.kheap q = some ko)
-    (hv : (∃ r, PoolEnt ko r) ∨ ∃ e, PteIn ko e ∧ e ≠ .invalidPTE) : σ.kheap q = some ko := by
+    (hv : (∃ r, PoolEnt ko r) ∨ ∃ p, VsTable ko p) : σ.kheap q = some ko := by
   by_contra hne
   have he : σ'.kheap q ≠ σ.kheap q := by rw [h]; exact fun e => hne e.symm
   rcases hk q he with h1 | ⟨vc, vc', -, h2, -⟩
   · rw [h] at h1
-    rcases hv with ⟨r, hr⟩ | ⟨e, he', hne'⟩
-    · exact h1.2.2.2.2.2.2.2.2 r hr
-    · exact hne' (h1.2.2.2.2.2.2.2.1 e he')
+    rcases hv with ⟨r, hr⟩ | ⟨p, hp⟩
+    · exact h1.2.2.2.2.2.2.2.2.1 r hr
+    · exact h1.2.2.2.2.2.2.2.1 p hp
   · rw [h] at h2
     cases h2
-    rcases hv with ⟨r, hr⟩ | ⟨e, he', -⟩ <;> simp [PoolEnt, PteIn] at *
+    rcases hv with ⟨r, hr⟩ | ⟨p, hp⟩ <;> simp [PoolEnt, VsTable] at *
 
 /-- **`stateVrefs` after replacing objects by no-edge objects**: a changed object contributes no edge, and a
 path of the new state only passes through unchanged objects. -/
@@ -69,36 +65,29 @@ theorem stateVrefs_subset_noEdge {σ σ' : State Z}
     (hk : ∀ x, σ'.kheap x ≠ σ.kheap x → NoEdgeObj (σ'.kheap x) ∨ VcSub σ x (σ'.kheap x))
     (ha : σ'.archState.x64AsidTable = σ.archState.x64AsidTable) (q : ObjRef) :
     stateVrefs σ' q ⊆ stateVrefs σ q := by
-  have key : ∀ q sh, VsReach σ' q sh → σ'.kheap q = σ.kheap q → VsReach σ q sh := by
-    intro q sh hr
+  have key : ∀ q, VsReach σ' q → σ'.kheap q = σ.kheap q → VsReach σ q := by
+    intro q hr
     induction hr with
     | pool hi p f hp hf => intro hu; exact .pool hi p f (by rw [← ha]; exact hp) (by rw [← hu]; exact hf)
-    | root pl sh0 r ko0 hr' hk' hpe ih =>
-      intro hu
-      have hu' := noEdge_unchanged hk hk' (Or.inl ⟨r, hpe⟩)
-      have := ih (by rw [hk', hu'])
-      rw [hu]
-      exact .root pl sh0 r ko0 this hu' hpe
-    | child q0 sh0 ko e p hr' hk' hpe ht2 hsh hp ih =>
+    | root pl r ko0 hr' hk' hpe ih =>
       intro _
-      have hne : e ≠ .invalidPTE := by rintro rfl; simp [PTE.isPageTablePTE] at ht2
-      have hu' := noEdge_unchanged hk hk' (Or.inr ⟨e, hpe, hne⟩)
-      exact .child q0 sh0 ko e p (ih (by rw [hk', hu'])) hu' hpe ht2 hsh hp
-  rintro x ⟨sh, ko, hr, hq, hx⟩
+      have hu' := noEdge_unchanged hk hk' (Or.inl ⟨r, hpe⟩)
+      exact .root pl r ko0 (ih (by rw [hk', hu'])) hu' hpe
+    | child q0 p ko0 hr' hk' ht ih =>
+      intro _
+      have hu' := noEdge_unchanged hk hk' (Or.inr ⟨p, ht⟩)
+      exact .child q0 p ko0 (ih (by rw [hk', hu'])) hu' ht
+  rintro x ⟨ko, hr, hq, hx⟩
   by_cases hqe : σ'.kheap q = σ.kheap q
-  · exact ⟨sh, ko, key q sh hr hqe, hqe ▸ hq, hx⟩
+  · exact ⟨ko, key q hr hqe, hqe ▸ hq, hx⟩
   · exfalso
     have h1 := hk q hqe
-    simp only [VsEdge, Set.mem_setOf_eq] at hx
     rw [hq] at h1
     rcases h1 with h1 | ⟨vc, vc', -, h2, -⟩
-    · rcases hx with ⟨r, hr', -⟩ | ⟨e, he, -, hc⟩
-      · exact h1.2.2.2.2.2.2.2.2 r hr'
-      · have e0 := h1.2.2.2.2.2.2.2.1 e he
-        subst e0
-        rcases hc with ⟨pa, sm, ab, rt, h, -⟩ | ⟨h, -⟩ <;> simp_all [PTE.isPageTablePTE]
+    · exact h1.2.2.2.2.2.2.2.2.2 x hx
     · cases h2
-      rcases hx with ⟨r, hr', -⟩ | ⟨e, he, -⟩ <;> simp [PoolEnt, PteIn] at *
+      have := VsEdge.vs hx
+      simp [IsVsObj] at this
 
 theorem noEdge_nonVcpu {σ σ' : State Z}
     (hk : ∀ x, σ'.kheap x ≠ σ.kheap x → NoEdgeObj (σ'.kheap x) ∨ VcSub σ x (σ'.kheap x)) :
@@ -160,8 +149,7 @@ theorem PasRefined.of_noEdgeHeap {σ σ' : State Z} (hp : PasRefined aag σ)
     have hkN := noEdge_nonVcpu hk
     have caps := noEdge_caps hk
     have tcbs : ∀ o t, tcbOf σ' o = some t → tcbOf σ o = some t ∨
-        (tcbStToAuth t.tcbState = ∅ ∧ t.tcbBoundNotification = none ∧ t.tcbArch.tcbVcpu = none ∧
-          t.tcbExt.tcbRunVcpu = none ∧ t.tcbSchedContext = none) := by
+        (tcbStToAuth t.tcbState = ∅ ∧ t.tcbBoundNotification = none ∧ t.tcbSchedContext = none) := by
       intro o t ht
       by_cases he : σ'.kheap o = σ.kheap o
       · left; unfold tcbOf at ht ⊢; rw [← he]; exact ht
@@ -204,37 +192,31 @@ theorem PasRefined.of_noEdgeHeap {σ σ' : State Z} (hp : PasRefined aag σ)
     | cdt slot slot' h1 => exact hp.objs _ _ _ (.cdt slot slot' (hc ▸ h1))
     | cdtDel slot slot' h1 => exact hp.objs _ _ _ (.cdtDel slot slot' (hc ▸ h1))
     | hrefTcb _ _ h1 =>
-      obtain ⟨x', hx, hv⟩ := h1
-      rcases tcbs x x' hx with h3 | h3
-      · exact hp.objs _ _ _ (.hrefTcb x y ⟨x', h3, hv⟩)
-      · rw [h3.2.2.1] at hv; simp at hv
+      obtain ⟨vc, hvc, ht⟩ := h1
+      have hvc' : σ'.kheap y = some (.archObj (.vcpu vc)) := by
+        unfold vcpuAt at hvc; split at hvc <;> simp_all
+      rcases objk y _ hvc' with h3 | h3 | ⟨vc0, vc1, ho, hk1, hs1⟩
+      · exact hp.objs _ _ _ (.hrefTcb x y ⟨vc, by simp [vcpuAt, h3], ht⟩)
+      · rw [h3.2.2.1 vc rfl] at ht; simp at ht
+      · have e : vc1 = vc := by
+          have := Option.some.inj hk1.symm
+          simp only [KernelObject.archObj.injEq, ArchKernelObj.vcpu.injEq] at this
+          exact this
+        subst e
+        exact hp.objs _ _ _ (.hrefTcb x y ⟨vc0, by simp [vcpuAt, ho], by rw [← hs1]; exact ht⟩)
     | hrefVcpu _ _ h1 =>
       obtain ⟨vc, hvc, ht⟩ := h1
-      rcases objk x _ hvc with h3 | h3 | ⟨vc0, vc1, ho, hk1, hs1⟩
-      · exact hp.objs _ _ _ (.hrefVcpu x y ⟨vc, h3, ht⟩)
-      · rw [h3.2.2.1 vc rfl |>.1] at ht; simp at ht
+      have hvc' : σ'.kheap x = some (.archObj (.vcpu vc)) := by
+        unfold vcpuAt at hvc; split at hvc <;> simp_all
+      rcases objk x _ hvc' with h3 | h3 | ⟨vc0, vc1, ho, hk1, hs1⟩
+      · exact hp.objs _ _ _ (.hrefVcpu x y ⟨vc, by simp [vcpuAt, h3], ht⟩)
+      · rw [h3.2.2.1 vc rfl] at ht; simp at ht
       · have e : vc1 = vc := by
           have := Option.some.inj hk1.symm
           simp only [KernelObject.archObj.injEq, ArchKernelObj.vcpu.injEq] at this
           exact this
         subst e
-        exact hp.objs _ _ _ (.hrefVcpu x y ⟨vc0, ho, by rw [← hs1.1]; exact ht⟩)
-    | runTcb _ _ h1 =>
-      obtain ⟨x', hx, hv⟩ := h1
-      rcases tcbs x x' hx with h3 | h3
-      · exact hp.objs _ _ _ (.runTcb x y ⟨x', h3, hv⟩)
-      · rw [h3.2.2.2.1] at hv; simp at hv
-    | runVcpu _ _ h1 =>
-      obtain ⟨vc, hvc, ht⟩ := h1
-      rcases objk x _ hvc with h3 | h3 | ⟨vc0, vc1, ho, hk1, hs1⟩
-      · exact hp.objs _ _ _ (.runVcpu x y ⟨vc, h3, ht⟩)
-      · rw [h3.2.2.1 vc rfl |>.2] at ht; simp at ht
-      · have e : vc1 = vc := by
-          have := Option.some.inj hk1.symm
-          simp only [KernelObject.archObj.injEq, ArchKernelObj.vcpu.injEq] at this
-          exact this
-        subst e
-        rw [hs1.2] at ht; simp at ht
+        exact hp.objs _ _ _ (.hrefVcpu x y ⟨vc0, by simp [vcpuAt, ho], by rw [← hs1]; exact ht⟩)
     | scTcb _ _ h1 =>
       obtain ⟨s0, n, hs, ht⟩ := h1
       rcases objk x _ hs with h3 | h3 | ⟨_, _, _, hk1, _⟩
@@ -251,7 +233,7 @@ theorem PasRefined.of_noEdgeHeap {σ σ' : State Z} (hp : PasRefined aag σ)
       obtain ⟨x', hx, hv⟩ := h1
       rcases tcbs y x' hx with h3 | h3
       · exact hp.objs _ _ _ (.tcbSc y x ⟨x', h3, hv⟩)
-      · rw [h3.2.2.2.2] at hv; simp at hv
+      · rw [h3.2.2] at hv; simp at hv
     | ntfnSc _ _ h1 =>
       obtain ⟨x', hx, hv⟩ := h1
       rcases objk x _ hx with h3 | h3 | ⟨_, _, _, hk1, _⟩
@@ -316,6 +298,13 @@ theorem PasRefined.of_noEdgeHeap {σ σ' : State Z} (hp : PasRefined aag σ)
             subst this
             simp [capIrqsControlled] at h2)
 
+  io := fun l a l' h => hp.io l a l' (by
+    cases h with
+    | port ptr f la o q h1 h2 h3 =>
+      rcases noEdge_caps hk ptr _ h1 with h1' | h1'
+      · exact .port ptr f la o q h1' h2 h3
+      · cases h1')
+
 /-! ## Integrity of an owned change -/
 
 theorem Integrity.of_ownedChange {σ σ' : State Z}
@@ -323,8 +312,7 @@ theorem Integrity.of_ownedChange {σ σ' : State Z}
     (hmem : ∀ x, σ'.machineState.underlyingMemory x ≠ σ.machineState.underlyingMemory x →
       aag.objAbs x = aag.subject)
     (hdev : σ'.machineState.deviceState = σ.machineState.deviceState)
-    (hvcpu : σ'.machineState.vcpuState = σ.machineState.vcpuState)
-    (hfpu : σ'.machineState.fpuState = σ.machineState.fpuState)
+    (hfpu : readFpuStateVal σ'.machineState.machineStateRest = readFpuStateVal σ.machineState.machineStateRest)
     (hirq : σ'.interruptIrqNode = σ.interruptIrqNode) (his : σ'.interruptStates = σ.interruptStates)
     (hrq : σ'.readyQueues = σ.readyQueues) (hrl : σ'.releaseQueue = σ.releaseQueue)
     (ha : σ'.archState = σ.archState)
@@ -359,20 +347,17 @@ theorem Integrity.of_ownedChange {σ σ' : State Z}
     rw [heq, hy] at h
     simp only [Option.some.injEq, KernelObject.archObj.injEq, ArchKernelObj.asidPool.injEq] at h
     exact absurd h hne
-  hyp x := by
-    refine ⟨by rw [ha], fun hn => ?_⟩
+  hyp x := fun hn v hv => by
     have heq : σ'.kheap x = σ.kheap x := by
       by_contra hne
       exact hn (show aag.objAbs x ∈ ({aag.subject} : Set L) by rw [hk x hne]; rfl)
-    have hv : vcpuAt σ' x = vcpuAt σ x := by simp [vcpuAt, heq]
-    rw [hv, ha, hvcpu]
-    exact ⟨rfl, VcpuRunRel.refl _ _⟩
+    exact Or.inl (by simpa [vcpuAt, heq] using hv)
   fpu x := fun hn => by
     have heq : σ'.kheap x = σ.kheap x := by
       by_contra hne
       exact hn (show aag.objAbs x ∈ ({aag.subject} : Set L) by rw [hk x hne]; rfl)
-    have : tcbOf σ' x = tcbOf σ x := by simp [tcbOf, heq]
-    simp [fpuOfState, this, hfpu]
+    exact fpuOfState_congr (by simp [tcbOf, heq]) (by rw [ha]) hfpu
+  io q := Or.inl (by rw [ha])
 
 end
 
