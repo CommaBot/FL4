@@ -101,7 +101,7 @@ theorem archInv_spec_vs
     (fun hc' hx' hm => by
       obtain ⟨-, i', hinv, hok⟩ := decodeAsidPool_ok X hp (poolBase_of_entry X.toJStage3A hc'.holder hc'.cap) hc' hx' hm
       rw [hinv]; exact hok)
-    hvcpu hvset hs2f hc hex h
+    hvcpu hvset hc hex h
   have ok' := VsArchInvOk.carry C hcd ok
   intro y hy
   exact archPerformInvocation_vs_step hp' (RootAlignedA.of_keep (vsKeep_of_carry C) (rootAligned_of_entry X)) hvs ok' hy
