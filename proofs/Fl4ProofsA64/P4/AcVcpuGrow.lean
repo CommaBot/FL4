@@ -229,6 +229,9 @@ theorem PasRefined.of_grow {σ : State Z} {p : ObjRef} {old new : KernelObject} 
       obtain ⟨x', hv, ht⟩ := h1
       obtain ⟨x0, h0, e⟩ := ntf x x' hv
       exact hp.objs _ _ _ (.ntfnSc x y ⟨x0, h0, e ▸ ht⟩)
+    | replyTcb _ _ h1 =>
+      obtain ⟨rep, hr, ht⟩ := h1
+      exact hp.objs _ _ _ (.replyTcb x y ⟨rep, other x _ hr (by simp) (by simp) (by simp) (by simp), ht⟩)
     | replyCapTcb ptr r _ a h1 =>
       obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
       exact hp.objs _ _ _ (.replyCapTcb ptr r _ a ⟨r', cs ptr ▸ hc, ha, rep,
