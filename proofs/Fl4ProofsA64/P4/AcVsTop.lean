@@ -67,22 +67,18 @@ theorem performFlush_step {σ : State Z} (hp : PasRefined aag σ) (type : FlushT
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   unfold performFlush at h
   obtain ⟨y1, hy1, h1⟩ := bind_mem h
+  have e1 : y1 = (ptrFromPAddr pstart, σ) := pure_mem hy1
+  subst e1
   obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  have e2 : y2 = (ptrFromPAddr pstart + (vend - vstart), σ) := pure_mem hy2
+  subst e2
   unfold NonDet.when at h2
   by_cases hc : ptrFromPAddr pstart < ptrFromPAddr pstart + (vend - vstart)
   · rw [if_pos hc] at h2
-    have m := doMachineOp_MOnly (doFlush_mkp _ _ _ _ |> fun hk ms a ms' hh => hk ms (a, ms') hh) h2
-    have e1 : y1 = (ptrFromPAddr pstart, σ) := pure_mem hy1
-    subst e1
-    have e2 : y2 = (_, σ) := pure_mem hy2
-    subst e2
+    have m := doMachineOp_MOnly (fun ms a ms' hh => doFlush_mkp _ _ _ _ ms (a, ms') hh) h2
     obtain ⟨i, p, -⟩ := MOnly.step hp m
     exact ⟨i, p⟩
   · rw [if_neg hc] at h2
-    have e1 : y1 = (ptrFromPAddr pstart, σ) := pure_mem hy1
-    subst e1
-    have e2 : y2 = (_, σ) := pure_mem hy2
-    subst e2
     have : x = ((), σ) := h2
     subst this
     exact ⟨Integrity.refl _ _, hp⟩
