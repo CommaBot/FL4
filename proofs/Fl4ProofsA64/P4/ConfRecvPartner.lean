@@ -49,6 +49,8 @@ structure RecvFactsG (p e d : ObjRef) (pl : SenderPayload) (sco : Option ObjRef)
     ({((), rxStep σ p e d pl.senderBadge)}, False)
   sender : ∃ x, (rxStep σ p e d pl.senderBadge).kheap d = some (.tcb x) ∧ x.tcbSchedContext = sco ∧ x.tcbFault = none
   receiver : ∃ x, (rxStep σ p e d pl.senderBadge).kheap p = some (.tcb x)
+  recvSc : ∀ xr', σ.kheap p = some (.tcb xr') → ∃ x, (rxStep σ p e d pl.senderBadge).kheap p = some (.tcb x) ∧
+    x.tcbSchedContext = xr'.tcbSchedContext
   rest : ∀ y, y ≠ p → y ≠ e → (rxStep σ p e d pl.senderBadge).kheap y = σ.kheap y
 
 abbrev RecvFacts (p e d : ObjRef) (pl : SenderPayload) (σ : State Unit) : Prop := RecvFactsG p e d pl none σ
@@ -71,7 +73,11 @@ theorem recv_facts_g {p e d : ObjRef} {pl : SenderPayload} {sco : Option ObjRef}
     unfold rxStep; rw [updK_kheap, Function.update_of_ne yp, k y ye]
   refine ⟨?_, tx, ⟨xs, (k d de).trans hks, (h.sender xs hks).1⟩, ?_,
     ⟨xs, (rest d hne de).trans hks, (h.sender xs hks).2, hf⟩,
-    ⟨xferTcb xs xr pl.senderBadge, by unfold rxStep; rw [updK_kheap, Function.update_self, xo]⟩, rest⟩
+    ⟨xferTcb xs xr pl.senderBadge, by unfold rxStep; rw [updK_kheap, Function.update_self, xo]⟩,
+    fun xr' hk => ⟨xferTcb xs xr pl.senderBadge, by unfold rxStep; rw [updK_kheap, Function.update_self, xo], by
+      rw [(xferTcb_keep xs xr pl.senderBadge).2]
+      rw [hkr] at hk
+      exact congrArg Tcb.tcbSchedContext (KernelObject.tcb.inj (Option.some.inj hk))⟩, rest⟩
   · unfold deqStep; rw [eq]; exact tcbEpDequeue_eq hq (by simp [Endpoint.epQueue])
   · obtain ⟨xs', xr', h1, h2, h3⟩ := doIpcTransfer_regs_eq (some e) pl.senderBadge pl.senderCanGrant tx
     rw [(k d de).trans hks] at h1
