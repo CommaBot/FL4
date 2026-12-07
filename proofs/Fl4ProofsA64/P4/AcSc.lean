@@ -28,7 +28,8 @@ theorem PIV.updateSc_w {p : ObjRef} (hw : ScW aag p) {f : SchedContext → Sched
     (hf : ∀ s, ∃ r c m, f s = { s with scRefills := r, scConsumed := c, scRefillMax := m }) :
     PIV aag (updateSchedContext p f : SMonad Z Unit) := by
   rcases hw with h | h
-  · exact PIV.updateSc_owned h (fun s => Or.inl (by obtain ⟨r, c, m, e⟩ := hf s; rw [e])) (fun s => by obtain ⟨r, c, m, e⟩ := hf s; rw [e])
+  · exact PIV.updateSc_owned h (fun s => Or.inl (by obtain ⟨r, c, m, e⟩ := hf s; rw [e])) (fun s => (by obtain ⟨r, c, m, e⟩ := hf s; rw [e]))
+      (fun s => Or.inl (by obtain ⟨r, c, m, e⟩ := hf s; rw [e]))
   · exact PIV.updateSc_charge h hf
 
 theorem PIV.mapM {α β : Type} {f : α → SMonad Z β} (h : ∀ a, PIV aag (f a)) :
@@ -143,20 +144,22 @@ theorem commitTime_piv (hmq : aag.mayEditReadyQueues) : PIV aag (commitTime : SM
 theorem refillNew_piv {p : ObjRef} (hown : aag.objAbs p = aag.subject) (m : Nat) (b per : Ticks) :
     PIV aag (refillNew p m b per : SMonad Z Unit) := by
   unfold refillNew
-  have o : ∀ f : SchedContext → SchedContext, (∀ s, (f s).scTcb = s.scTcb) → (∀ s, (f s).scReplies = s.scReplies) → PIV aag (updateSchedContext p f : SMonad Z Unit) :=
-    fun f hf hr => PIV.updateSc_owned hown (fun s => Or.inl (hf s)) hr
-  refine PIV.bind (PIV.gets _) fun _ => PIV.bind (o _ (fun _ => rfl) (fun _ => rfl)) fun _ => PIV.bind (o _ (fun _ => rfl) (fun _ => rfl)) fun _ =>
-    PIV.bind (o _ (fun _ => rfl) (fun _ => rfl)) fun _ => PIV.bind (PIV.pure _) fun _ => PIV.bind (o _ (fun _ => rfl) (fun _ => rfl)) fun _ => ?_
+  have o : ∀ f : SchedContext → SchedContext, (∀ s, (f s).scTcb = s.scTcb) → (∀ s, (f s).scReplies = s.scReplies) → (∀ s, (f s).scYieldFrom = s.scYieldFrom) →
+      PIV aag (updateSchedContext p f : SMonad Z Unit) :=
+    fun f hf hr hy => PIV.updateSc_owned hown (fun s => Or.inl (hf s)) hr (fun s => Or.inl (hy s))
+  refine PIV.bind (PIV.gets _) fun _ => PIV.bind (o _ (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)) fun _ => PIV.bind (o _ (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)) fun _ =>
+    PIV.bind (o _ (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)) fun _ => PIV.bind (PIV.pure _) fun _ => PIV.bind (o _ (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)) fun _ => ?_
   exact maybeAddEmptyTail_piv (Or.inl hown)
 
 theorem refillUpdate_piv {p : ObjRef} (hown : aag.objAbs p = aag.subject) (per b : Ticks) (m : Nat) :
     PIV aag (refillUpdate p per b m : SMonad Z Unit) := by
   unfold refillUpdate
   have hw : ScW aag p := Or.inl hown
-  have o : ∀ f : SchedContext → SchedContext, (∀ s, (f s).scTcb = s.scTcb) → (∀ s, (f s).scReplies = s.scReplies) → PIV aag (updateSchedContext p f : SMonad Z Unit) :=
-    fun f hf hr => PIV.updateSc_owned hown (fun s => Or.inl (hf s)) hr
-  refine PIV.bind (o _ (fun _ => rfl) (fun _ => rfl)) fun _ => PIV.bind (o _ (fun _ => rfl) (fun _ => rfl)) fun _ => PIV.bind (o _ (fun _ => rfl) (fun _ => rfl)) fun _ =>
-    PIV.bind (o _ (fun _ => rfl) (fun _ => rfl)) fun _ => PIV.bind (PIV.getsThe _) fun _ => ?_
+  have o : ∀ f : SchedContext → SchedContext, (∀ s, (f s).scTcb = s.scTcb) → (∀ s, (f s).scReplies = s.scReplies) → (∀ s, (f s).scYieldFrom = s.scYieldFrom) →
+      PIV aag (updateSchedContext p f : SMonad Z Unit) :=
+    fun f hf hr hy => PIV.updateSc_owned hown (fun s => Or.inl (hf s)) hr (fun s => Or.inl (hy s))
+  refine PIV.bind (o _ (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)) fun _ => PIV.bind (o _ (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)) fun _ => PIV.bind (o _ (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)) fun _ =>
+    PIV.bind (o _ (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)) fun _ => PIV.bind (PIV.getsThe _) fun _ => ?_
   refine PIV.bind (PIV.when _ fun _ => ?_) fun _ => PIV.bind (PIV.getsThe _) fun head => ?_
   · exact PIV.bind (PIV.gets _) fun _ => updateRefillHd_piv hw _
   refine PIV.ite _ (fun _ => PIV.bind (updateRefillHd_piv hw _) fun _ => maybeAddEmptyTail_piv hw) fun _ => ?_

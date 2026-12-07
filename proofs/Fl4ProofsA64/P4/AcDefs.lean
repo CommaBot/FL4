@@ -206,6 +206,10 @@ inductive StateObjsToPolicy (σ : State Z) : ObjRef → Auth → ObjRef → Prop
   the Reply the `schedBind` authority over the caller's context chain (`replyRemove`'s writes). -/
   | replyTcb (r t : ObjRef) : (∃ x, σ.kheap r = some (.reply x) ∧ x.replyTcb = some t) →
       StateObjsToPolicy σ r .reply t
+  /-- **FL4 MCS design clause** (S0 delta 5): a scheduling context a thread yielded to may be bound to the yielder by its
+  owner (`schedBind`, like `scTcb`): `completeYieldTo` writes the yielder's registers and the context's yield link. -/
+  | scYieldFrom (sc t : ObjRef) : (∃ s n, σ.kheap sc = some (.schedContext s n) ∧ s.scYieldFrom = some t) →
+      StateObjsToPolicy σ sc .schedBind t
   /-- l4v `sbta_vref` (S4-0): the edges of a VSpace object reached from the ASID table (`stateVrefs`). -/
   | vref (p p' : ObjRef) (a : Auth) : (p', a) ∈ stateVrefs σ p → StateObjsToPolicy σ p a p'
 

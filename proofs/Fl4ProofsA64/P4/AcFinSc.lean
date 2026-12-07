@@ -6,6 +6,7 @@ and `schedContextSetInactive` of a context of the subject. The bound thread may 
 The notification, yield-from and reply-stack unbindings are not here: no S0 constructor covers their writes.
 -/
 import Fl4ProofsA64.P4.AcFinSched
+import Fl4ProofsA64.P4.AcScBase
 
 namespace Fl4ProofsA64.P4
 
@@ -21,7 +22,8 @@ theorem updateSc_owned {σ : State Z} {p : ObjRef} {f : SchedContext → SchedCo
     (hp : PasRefined aag σ) (hown : aag.objAbs p = aag.subject)
     (hf : ∀ s, (f s).scTcb = s.scTcb ∨ (f s).scTcb = none)
     (hn : ∀ s, (f s).scNtfn = s.scNtfn) (hr : ∀ s, ∀ r ∈ (f s).scReplies, r ∈ s.scReplies)
-    (h : x ∈ ((updateSchedContext p f : SMonad Z Unit) σ).1) :
+    (h : x ∈ ((updateSchedContext p f : SMonad Z Unit) σ).1)
+    (hy : ∀ s, (f s).scYieldFrom = s.scYieldFrom ∨ (f s).scYieldFrom = none := by intro s; exact Or.inl rfl) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   unfold updateSchedContext at h
   obtain ⟨⟨ko, s⟩, hz, g⟩ := bind_mem h
@@ -34,7 +36,7 @@ theorem updateSc_owned {σ : State Z} {p : ObjRef} {f : SchedContext → SchedCo
     unfold setSchedContext at g
     obtain ⟨_, _, e⟩ := setObject_memC g
     subst e
-    exact ⟨Integrity.of_ownedUpd _ p _ hown, hp.of_shrink hk (new := .schedContext (f sc) n) ⟨hf sc, hr sc⟩⟩
+    exact ⟨Integrity.of_ownedUpd _ p _ hown, hp.of_shrink hk (new := .schedContext (f sc) n) ⟨hf sc, hr sc, hy sc⟩⟩
   | _ => simp [NonDet.fail] at g
 
 /-- **`schedContextSetInactive`** of a context of the subject. -/
@@ -55,9 +57,10 @@ theorem schedContextSetInactive_fin {σ : State Z} {p : ObjRef} {x : Unit × Sta
     (fun _ => rfl) (fun _ _ h => h) g3
   exact ⟨Integrity.trans I1 (Integrity.trans I2 (Integrity.trans I3 I4)), P4⟩
 
-/-- **`schedContextUnbindTcb`** of a context of the subject. -/
-theorem schedContextUnbindTcb_fin (hm : aag.mayEditReadyQueues) {σ : State Z} {scp : ObjRef} {x : Unit × State Z}
-    (hp : PasRefined aag σ) (hown : aag.objAbs scp = aag.subject)
+/-- **`schedContextUnbindTcb`** of a context whose label has `schedBind` to the subject (its thread's side is
+`tcbScReclaim`). -/
+theorem schedContextUnbindTcb_bound_fin (hm : aag.mayEditReadyQueues) {σ : State Z} {scp : ObjRef} {x : Unit × State Z}
+    (hp : PasRefined aag σ) (hbs : (aag.objAbs scp, Auth.schedBind, aag.subject) ∈ aag.policy)
     (h : x ∈ ((schedContextUnbindTcb scp : SMonad Z Unit) σ).1) : Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   unfold schedContextUnbindTcb at h
   obtain ⟨⟨sc, s0⟩, hz, g⟩ := bind_mem h
@@ -86,9 +89,7 @@ theorem schedContextUnbindTcb_fin (hm : aag.mayEditReadyQueues) {σ : State Z} {
       exact ⟨rfl, rfl⟩
   dsimp only at g1
   subst es1
-  have ha : (aag.subject, Auth.schedBind, aag.objAbs t) ∈ aag.policy := by
-    have := hp.objs _ _ _ (.scTcb scp t ⟨sc, n, hk, ht⟩)
-    rwa [hown] at this
+  have ha : (aag.objAbs scp, Auth.schedBind, aag.objAbs t) ∈ aag.policy := hp.objs _ _ _ (.scTcb scp t ⟨sc, n, hk, ht⟩)
   obtain ⟨y2, hy2, g2⟩ := bind_mem g1
   have e2 : y2 = (s1.curThread, s1) := hy2
   subst e2
@@ -114,12 +115,30 @@ theorem schedContextUnbindTcb_fin (hm : aag.mayEditReadyQueues) {σ : State Z} {
   cases e6
   have I6 : Integrity aag s5 (updHeap s5 t (.tcb (tcbSchedContextUpdate (fun _ => none) tc))) :=
     Integrity.of_finObj htc (by simp) (by simp) (fun _ => rfl)
-      (Relation.ReflTransGen.single (.tcbSc tc none (Or.inl ⟨aag.subject, rfl, ha⟩)))
+      (Relation.ReflTransGen.single (.tcbScReclaim tc (aag.objAbs scp) ⟨aag.subject, rfl, hbs⟩ ha))
   have P6 := P5.of_shrink htc (new := .tcb (tcbSchedContextUpdate (fun _ => none) tc))
     ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inr rfl, rfl, fun _ h => h, fun _ _ _ h => h⟩
-  obtain ⟨I7, P7⟩ := updateSc_owned (f := scTcbUpdate (fun _ => none)) P6 hown (fun _ => Or.inr rfl)
-    (fun _ => rfl) (fun _ _ h => h) g6
-  exact ⟨Integrity.trans I3 (Integrity.trans I4 (Integrity.trans I5 (Integrity.trans I6 I7))), P7⟩
+  unfold setScObjRef updateSchedContext at g6
+  obtain ⟨⟨ko, s7⟩, hz7, g7⟩ := bind_mem g6
+  obtain ⟨ko', hk7, e7⟩ := getObject_memC hz7
+  cases e7
+  dsimp only at g7
+  cases ko with
+  | schedContext y7 k7 =>
+    dsimp only at g7
+    unfold setSchedContext at g7
+    obtain ⟨_, _, e8⟩ := setObject_memC g7
+    subst e8
+    exact ⟨Integrity.trans I3 (Integrity.trans I4 (Integrity.trans I5 (Integrity.trans I6
+      (Integrity.of_scUpd _ scp y7 _ k7 hk7 (IntegrityAtomic.scSubjectBound y7 k7 none y7.scYieldFrom y7.scReplies
+        aag.subject rfl hbs (Or.inl rfl)))))), P6.of_scPol hk7 (Or.inr rfl) (fun r h => h)⟩
+  | _ => simp [NonDet.fail] at g7
+
+/-- **`schedContextUnbindTcb`** of a context of the subject. -/
+theorem schedContextUnbindTcb_fin (hm : aag.mayEditReadyQueues) {σ : State Z} {scp : ObjRef} {x : Unit × State Z}
+    (hp : PasRefined aag σ) (hown : aag.objAbs scp = aag.subject)
+    (h : x ∈ ((schedContextUnbindTcb scp : SMonad Z Unit) σ).1) : Integrity aag σ x.2 ∧ PasRefined aag x.2 :=
+  schedContextUnbindTcb_bound_fin hm hp (by rw [hown]; exact hp.wf.2.1 _) h
 
 end
 

@@ -82,6 +82,7 @@ theorem stateObjsToPolicy_of_eq {σ σ' : State Z} (hk : σ'.kheap = σ.kheap) (
   | runTcb _ _ h1 => exact .runTcb _ _ (tcbo ▸ h1)
   | runVcpu _ _ h1 => exact .runVcpu _ _ (hk ▸ h1)
   | scTcb _ _ h1 => exact .scTcb _ _ (hk ▸ h1)
+  | scYieldFrom _ _ h1 => exact .scYieldFrom _ _ (hk ▸ h1)
   | tcbSc _ _ h1 => exact .tcbSc _ _ (tcbo ▸ h1)
   | ntfnSc _ _ h1 => exact .ntfnSc _ _ (hk ▸ h1)
   | replyTcb _ _ h1 => exact .replyTcb _ _ (hk ▸ h1)

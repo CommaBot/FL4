@@ -103,6 +103,9 @@ theorem StateObjsToPolicy.of_nv_gen {σ σ' : State Z} (P : ObjRef → ObjRef ×
   | scTcb _ _ h1 =>
     obtain ⟨s, n, hk, ht⟩ := h1
     exact Or.inl (.scTcb _ _ ⟨s, n, h.obj (by simp [IsVsObj]) hk, ht⟩)
+  | scYieldFrom _ _ h1 =>
+    obtain ⟨s, n, hk, ht⟩ := h1
+    exact Or.inl (.scYieldFrom _ _ ⟨s, n, h.obj (by simp [IsVsObj]) hk, ht⟩)
   | tcbSc _ _ h1 => exact Or.inl (.tcbSc _ _ (tc ▸ h1))
   | ntfnSc _ _ h1 =>
     obtain ⟨x, hk, ht⟩ := h1

@@ -29,7 +29,7 @@ def ObjShrink : KernelObject → KernelObject → Prop
   | .endpoint _, .endpoint _ => True
   | .reply r, .reply r' => r'.replyTcb = r.replyTcb ∨ r'.replyTcb = none
   | .schedContext s _, .schedContext s' _ => (s'.scTcb = s.scTcb ∨ s'.scTcb = none) ∧
-      (∀ r ∈ s'.scReplies, r ∈ s.scReplies)
+      (∀ r ∈ s'.scReplies, r ∈ s.scReplies) ∧ (s'.scYieldFrom = s.scYieldFrom ∨ s'.scYieldFrom = none)
   | .archObj (.vcpu v), .archObj (.vcpu v') => (v'.vcpuTcb = v.vcpuTcb ∨ v'.vcpuTcb = none) ∧
       (v'.vcpuExt.runCaller = v.vcpuExt.runCaller ∨ v'.vcpuExt.runCaller = none)
   | _, _ => False
@@ -223,7 +223,7 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
     · exact ⟨r', same v _ h hv, Or.inl rfl⟩
   have scp : ∀ v s' n', (updHeap σ p new).kheap v = some (.schedContext s' n') →
       ∃ s n, σ.kheap v = some (.schedContext s n) ∧ (s'.scTcb = s.scTcb ∨ s'.scTcb = none) ∧
-        (∀ r ∈ s'.scReplies, r ∈ s.scReplies) := by
+        (∀ r ∈ s'.scReplies, r ∈ s.scReplies) ∧ (s'.scYieldFrom = s.scYieldFrom ∨ s'.scYieldFrom = none) := by
     intro v s' n' h
     by_cases hv : v = p
     · subst hv
@@ -233,7 +233,7 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
       | schedContext s n => exact ⟨s, n, hold, hs⟩
       | archObj b => cases b <;> simp only [ObjShrink] at hs
       | _ => simp only [ObjShrink] at hs
-    · exact ⟨s', n', same v _ h hv, Or.inl rfl, fun _ h => h⟩
+    · exact ⟨s', n', same v _ h hv, Or.inl rfl, fun _ h => h, Or.inl rfl⟩
   refine
   { wf := hp.wf
     irqMap := hp.irqMap
@@ -303,9 +303,15 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
       · rw [e] at ht; cases ht
     | scTcb _ _ h1 =>
       obtain ⟨s0, n, hv, ht⟩ := h1
-      obtain ⟨s1, n1, h1, e, -⟩ := scp x s0 n hv
+      obtain ⟨s1, n1, h1, e, -, -⟩ := scp x s0 n hv
       rcases e with e | e
       · exact hp.objs _ _ _ (.scTcb x y ⟨s1, n1, h1, e ▸ ht⟩)
+      · rw [e] at ht; cases ht
+    | scYieldFrom _ _ h1 =>
+      obtain ⟨s0, n, hv, ht⟩ := h1
+      obtain ⟨s1, n1, h1, -, -, e⟩ := scp x s0 n hv
+      rcases e with e | e
+      · exact hp.objs _ _ _ (.scYieldFrom x y ⟨s1, n1, h1, e ▸ ht⟩)
       · rw [e] at ht; cases ht
     | tcbSc _ _ h1 =>
       obtain ⟨t', ht', hv⟩ := h1
@@ -334,7 +340,7 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
     | vref _ _ _ h1 => exact hp.objs _ _ _ (.vref_of_keep hK h1)
     | scReply _ _ h1 =>
       obtain ⟨s0, n, hv, hr⟩ := h1
-      obtain ⟨s1, n1, h1, -, e⟩ := scp x s0 n hv
+      obtain ⟨s1, n1, h1, -, e, -⟩ := scp x s0 n hv
       exact hp.objs _ _ _ (.scReply x y ⟨s1, n1, h1, e _ hr⟩)
 
 /-! ## Outcomes -/
