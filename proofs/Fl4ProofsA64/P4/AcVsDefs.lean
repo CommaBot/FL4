@@ -82,7 +82,7 @@ theorem PteIn.vs {ko : KernelObject} {e : PTE} (h : PteIn ko e) : IsVsObj ko := 
 def VsEdge (ko : KernelObject) (sh : Nat) : Set (ObjRef × Auth) :=
   {x | (∃ r, PoolEnt ko r ∧ x = (r, .control)) ∨
        (∃ e, PteIn ko e ∧ pageBits < sh ∧
-         ((∃ pa sm at rt, e = .pagePTE pa sm at rt ∧ x.1 ∈ ptrRange (ptrFromPAddr pa) sh ∧ x.2 ∈ pteAuth rt at) ∨
+         ((∃ pa sm ab rt, e = .pagePTE pa sm ab rt ∧ x.1 ∈ ptrRange (ptrFromPAddr pa) sh ∧ x.2 ∈ pteAuth rt ab) ∨
           (e.isPageTablePTE = true ∧ x = (pptrFromPte e, .control))))}
 
 /-- **The tables reached from the ASID table** (module docstring), each with the shift of its entries. A pool is
@@ -197,7 +197,7 @@ theorem VsEdge.vs {ko : KernelObject} {sh : Nat} {x : ObjRef × Auth} (hx : x �
 theorem stateVrefs_subset_of_keep {σ σ' : State Z} (h : VsKeepA σ σ') (q : ObjRef) :
     stateVrefs σ' q ⊆ stateVrefs σ q := by
   rintro x ⟨sh, ko, hr, hk, hx⟩
-  exact ⟨sh, ko, hr.of_keep h, (h.obj q hx.vs).1 hk, hx⟩
+  exact ⟨sh, ko, hr.of_keep h, (h.obj q (VsEdge.vs hx)).1 hk, hx⟩
 
 end
 
