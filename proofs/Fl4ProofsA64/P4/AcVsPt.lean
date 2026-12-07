@@ -21,6 +21,10 @@ noncomputable section
 
 variable {L Z : Type} [StateExt Z] {aag : PASA L}
 
+theorem vsAssert_mem {σ : State Z} {c : Prop} {y : Unit × State Z}
+    (h : y ∈ ((NonDet.assert c : SMonad Z Unit) σ).1) : c ∧ y = ((), σ) :=
+  ⟨h.1, h.2⟩
+
 theorem getPt_mem {σ : State Z} {b : ObjRef} {y : PT × State Z} (h : y ∈ ((getPt b : SMonad Z PT) σ).1) :
     σ.kheap b = some (.archObj (.pageTable y.1)) ∧ y.2 = σ := by
   unfold getPt NonDet.getsMap at h
@@ -54,13 +58,13 @@ theorem storePte_mem {σ : State Z} {ptT : PtType} {p : ObjRef} {pte : PTE} {x :
   obtain ⟨y1, hy1, h1⟩ := bind_mem h
   obtain ⟨y2, hy2, h2⟩ := bind_mem h1
   have e2 : y2 = (tableBase ptT p, y1.2) := pure_mem hy2
-  have e1 : y1 = ((), σ) := (assert_memS hy1).2
+  have e1 : y1 = ((), σ) := (vsAssert_mem hy1).2
   subst e1
   subst e2
   obtain ⟨y3, hy3, h3⟩ := bind_mem h2
   obtain ⟨hk3, e3⟩ := getPt_mem hy3
   obtain ⟨y4, hy4, h4⟩ := bind_mem h3
-  have e4 : y4 = ((), y3.2) := (assert_memS hy4).2
+  have e4 : y4 = ((), y3.2) := (vsAssert_mem hy4).2
   subst e4
   unfold setPt at h4
   obtain ⟨y5, hy5, h5⟩ := bind_mem h4
