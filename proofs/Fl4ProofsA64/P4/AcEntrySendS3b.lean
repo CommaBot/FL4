@@ -6,16 +6,21 @@ P4 (DESIGN.md §9), S3b, AArch64: **Rust-level integrity of the Send, NBSend and
 **Not the final top.** Beyond `syscallSend_refinesA`'s premises, the policy flags, [P] `hMax`, debug reply off and
 `ArmEnv` (`ArchInvOk`, `ArchFinOk` [W], S2f's hooks, [P] constants), it still carries, all guarded by the syscall-entry
 record at the post-budget state:
-* `hRest` (**not yet proved**): `ArmRest`, the notification / TCB / SchedContext / InjectIRQ arms;
-* the preemption path is proved (`preempt_send_kept`); it takes `maySendIrqs`, [S] `hVirt` (no virtualisation lines)
-  and [S] `hFm` (`FinFacts` at the record between the budget step and the interrupt);
-* `hNoVM` [S] (VCPU) and `FinFacts` [S] (the finish half: `Inv0`, `NotRecvBound`).
+* `hHooks` (`RestHooksA`, `AcArmWireS3b`): the named hooks of S3b-A's `armRest_of_facts` (`ArmRest` itself is `armRest_entry`),
+  **not yet theorems** (S3b-A2, S2f, line (b)); guarded by the run that reaches the post-budget record (`AtPostBudgetA`);
+* the preemption path is proved (`preempt_send_kept`); it takes `maySendIrqs` and [S] `hFm`: `FinFacts` and the S1 scope
+  `NoVirtNext` (the next accepted line is not a virtualisation line) at the record between the budget step and the interrupt,
+  guarded by the preempted run (`herr`, `R1`). The global `∀ k, NoVirt (irqOracle k)` is gone: the `w1` witness world's oracle
+  is the VGIC-maintenance line ("no pending interrupt"), so it does not reach the preempt branch and a witness does not
+  exercise this path;
+* `hNoVM` [S] (VCPU), run-guarded, and `FinFacts` [S] (the finish half: `Inv0`, `NotRecvBound`).
 New module.
 -/
 import Fl4ProofsA64.P4.AcEntryTopS3b
 import Fl4ProofsA64.P4.AcDispatchS3b
 import Fl4ProofsA64.P4.AcPreemptS3b
 import Fl4ProofsA64.P4.AcIrqBridge
+import Fl4ProofsA64.P4.AcArmWireS3b
 
 set_option maxHeartbeats 2000000
 
@@ -52,8 +57,7 @@ theorem preempt_send_kept {aag : PASA Lb} (hm : aag.mayEditReadyQueues) (hsend :
     (R1 : A64RelPS3 st AR' ar nA n Cs s1 a1 τ1 m)
     (mid : PreemptMidA st ar AR' nA n Cs m s1 a1 τ1 (maybeHandleInterrupt true) σp)
     (hFm : ∀ (r : S × A) (τm : State Unit), syscall.mcs_preemption_point st ar s1 a1 = ok r →
-      A64RelS3 st AR' ar nA n Cs r.1 r.2 τm m → FinFacts τm)
-    (hVirt : ∀ k, NoVirt (irqOracle k)) : Integrity aag τ1 σp ∧ PasRefined aag σp := by
+      A64RelS3 st AR' ar nA n Cs r.1 r.2 τm m → FinFacts τm ∧ NoVirtNext τm) : Integrity aag τ1 σp ∧ PasRefined aag σp := by
   obtain ⟨m', -, Z', H', OS', U', Ac', Pp', Tb', Lv', ia', ie', N', E', Rp', Bf', stack', κ', -, J, -⟩ := R1
   have core : IpcCoreA τ1 :=
     { q := AcInvQA.ofEntry J
@@ -75,9 +79,9 @@ theorem preempt_send_kept {aag : PASA Lb} (hm : aag.mayEditReadyQueues) (hsend :
   have hF := hFm r τm seen Rm
   obtain ⟨m2, -, Z2, H2, OS2, U2, Ac2, Pp2, Tb2, Lv2, ia2, ie2, N2, E2, Rp2, Bf2, stack2, κ2, -, J2, -⟩ := Rm
   have SI : SigInv aag (sigSet τm) τm :=
-    { pas := K1.2, qb := sigSet_queueBlocked hMax J2, inv0 := hF.1, nrb := hF.2, bnd := sigSet_bound τm }
+    { pas := K1.2, qb := sigSet_queueBlocked hMax J2, inv0 := hF.1.1, nrb := hF.1.2, bnd := sigSet_bound τm }
   rw [← fl4MaybeHandleInterrupt_eq_l4v v2] at tail
-  have K2 := fl4MaybeHandleInterrupt_sig_true hm hsend τm ⟨⟨SI, sigSet_nodesIn τm⟩, fun _ => hVirt _⟩ _ tail
+  have K2 := fl4MaybeHandleInterrupt_sig_true hm hsend τm ⟨⟨SI, sigSet_nodesIn τm⟩, hF.2⟩ _ tail
   exact ⟨Integrity.trans K1.1 K2.1, K2.2.pas⟩
 
 /-- At the syscall-entry record, a current thread not running a VM is `running` or `restart`. -/
@@ -120,17 +124,18 @@ theorem kernelEntrySend_integrityA [PlainStore st] (hA : P0.ArchTotal ar) (hM : 
       ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view)
     (aag : PASA Lb) (EnvP : ArmEnv aag) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
     (hMax : kernelConfig.maxIRQ = 5375) (hp : PasRefined aag σ) (hown : aag.objAbs σ.curThread = aag.subject)
-    (hNoVM : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) (sb : S) (ab : A) (τ : State Unit),
-      JSyscallA st AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
-        (J5A st) (J7A st (J7R2A st ar hPl.ipa)) sb ab τ m →
-      ∀ x, τ.kheap τ.curThread = some (.tcb x) → x.tcbState ≠ .ext .runningVM)
-    (hRest : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) (sb : S) (ab : A) (τ : State Unit),
-      JSyscallA st AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
-        (J5A st) (J7A st (J7R2A st ar hPl.ipa)) sb ab τ m →
-      ∀ calling blocking donate cptr, ArmRest aag τ blocking calling donate false cptr)
-    (hsend : aag.maySendIrqs) (hVirt : ∀ k, NoVirt (irqOracle k))
-    (hFm : ∀ (s1 : S) (a1 : A) (r : S × A) (τm : State Unit), syscall.mcs_preemption_point st ar s1 a1 = ok r →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs r.1 r.2 τm m → FinFacts τm)
+    (hNoVM : AtPostBudgetA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ
+      (fun _ _ _ _ τ => ∀ x, τ.kheap τ.curThread = some (.tcb x) → x.tcbState ≠ .ext .runningVM))
+    (hHooks : AtPostBudgetA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ
+      (fun _ _ _ _ τ => RestHooksA aag τ))
+    (hsend : aag.maySendIrqs)
+    (hFm : AtPostBudgetA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ
+      (fun _ _ sb _ τ => ∀ (calling blocking donate : Bool) (τ1 : State Unit) (s1 : S) (a1 : A),
+        (.error (), τ1) ∈ ((fl4HandleInvocationR (Z := Unit) false calling blocking donate false
+          (Fl4SpecA64.toBl (LS.mem sb (regWA (LS.curW sb) layout.reg.CAP)).bv)).run τ).1 →
+        A64RelPS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s1 a1 τ1 m →
+        ∀ (r : S × A) (τm : State Unit), syscall.mcs_preemption_point st ar s1 a1 = ok r →
+          A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs r.1 r.2 τm m → FinFacts τm ∧ NoVirtNext τm))
     (hV : ∀ s' a' τp, kBodyA st ar s a (.syscall number false call) = ok (s', a') →
       ((), τp) ∈ (kOpA (.syscall number false call) σ).1 →
       A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τp m → FinFacts τp) :
@@ -144,12 +149,12 @@ theorem kernelEntrySend_integrityA [PlainStore st] (hA : P0.ArchTotal ar) (hM : 
   refine kernelEntry_integrityA3 Env.hA hPl arch Env.hCs P _ run hbody hGap aag EnvP.mq hact hfire hMax
     (fun τp R => ?_) hV
   refine sysRun_integrity EnvP.mq hp hown htc R ?_
-  intro Q Rl sb ab τ J hpτ hct _ mid
+  intro Q Rl sb ab τ G J hpτ hct _ mid
   have ownτ : aag.objAbs τ.curThread = aag.subject := by rw [hct]; exact hown
-  have htcb := curIdle_of_entry J (hNoVM Q Rl sb ab τ J)
+  have htcb := curIdle_of_entry J (hNoVM Q Rl sb ab τ G J)
   obtain ⟨calling, blocking, donate, -, hm⟩ := mid
   have inv := handleInvocation_entry J.toJStage3EntryA EnvP hpτ ownτ htcb calling blocking donate false
-    (Fl4SpecA64.toBl (LS.mem sb (regWA (LS.curW sb) layout.reg.CAP)).bv) (hRest Q Rl sb ab τ J _ _ _ _)
+    (Fl4SpecA64.toBl (LS.mem sb (regWA (LS.curW sb) layout.reg.CAP)).bv) (armRest_entry J.toJStage3EntryA EnvP hpτ ownτ htcb hMax (hHooks Q Rl sb ab τ G J) blocking calling donate false _)
   rcases hm with hok | ⟨τ1, s1, a1, herr, R1, -, -, hcw, mid'⟩
   · exact inv _ hok
   · have K1 := inv _ herr
@@ -158,7 +163,7 @@ theorem kernelEntrySend_integrityA [PlainStore st] (hA : P0.ArchTotal ar) (hM : 
       rw [show τ1.curThread = specPtr (LS.curW s1) from J1.sr.sch.curThread,
         show τ.curThread = specPtr (LS.curW sb) from J.sr.sch.curThread, hcw]
     have own1 : aag.objAbs τ1.curThread = aag.subject := by rw [c1]; exact ownτ
-    have K2 := preempt_send_kept EnvP.mq hsend hMax v2 K1.2 own1 R1 mid' (hFm s1 a1) hVirt
+    have K2 := preempt_send_kept EnvP.mq hsend hMax v2 K1.2 own1 R1 mid' (hFm Q Rl sb ab τ G J calling blocking donate τ1 s1 a1 herr R1 ) 
     exact ⟨Integrity.trans K1.1 K2.1, K2.2⟩
 
 end

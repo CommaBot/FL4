@@ -44,6 +44,25 @@ instance ctSetThreadStateA (t : ObjRef) (v : ThreadState) : IsCT (setThreadState
     obtain ⟨_, hk, -⟩ := setThreadState_out hx
     exact (setThreadState_shape hk hx).2.1⟩
 
+/-- **The run facts that reach the post-budget state** `τ` (at the store `sb`, arch `ab`): the `FAULT_IP` write, the budget
+gate returning `true`, `fl4BudgetOk`. The guard of every premise the syscall tops ask at the post-budget record. -/
+def PostBudgetA (st : machine.Store S) [LS : LawfulStore st] (ar : machine.Arch A) (s : S) (a : A)
+    (σ : Fl4SpecA64.State Unit) (sb : S) (ab : A) (τ : Fl4SpecA64.State Unit) : Prop :=
+  ∃ τPC : Fl4SpecA64.State Unit, fl4SyscallFaultIP (Z := Unit) σ.curThread σ = ({((), τPC)}, False) ∧
+    syscall.budget_ok st ar (faultIpWrA st s) a = ok (true, sb, ab) ∧
+    fl4BudgetOk (Z := Unit) τPC = ({(true, τ)}, False)
+
+/-- A property of the post-budget record, **guarded by the run** that reaches it (as `hScope`'s antecedents). -/
+def AtPostBudgetA (st : machine.Store S) [LS : LawfulStore st] (ar : machine.Arch A)
+    (AR' : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
+    (N E Rp : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64) (nA : U64)
+    (m : McState) (s : S) (a : A) (σ : Fl4SpecA64.State Unit)
+    (P : (U64 → U64 → List U64) → (U64 → List U64) → S → A → Fl4SpecA64.State Unit → Prop) : Prop :=
+  ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) (sb : S) (ab : A) (τ : Fl4SpecA64.State Unit),
+    PostBudgetA st ar s a σ sb ab τ →
+    JSyscallA st AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
+      (J5A st) (J7A st (J7R2A st ar nA)) sb ab τ m → P Q Rl sb ab τ
+
 /-- **Integrity along a system call's run** (module docstring). -/
 theorem sysRun_integrity {aag : PASA Lb} {rep : Bool} {call : Fl4SpecA64.Syscall}
     {Mid : (U64 → U64 → List U64) → (U64 → List U64) → S → A → Fl4SpecA64.State Unit → Fl4SpecA64.State Unit → Prop}
@@ -51,13 +70,14 @@ theorem sysRun_integrity {aag : PASA Lb} {rep : Bool} {call : Fl4SpecA64.Syscall
     (hown : aag.objAbs σ.curThread = aag.subject) (htc : ∃ x, σ.kheap σ.curThread = some (.tcb x))
     (R : SysRunA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m s a σ rep call Mid σp)
     (hD : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) (sb : S) (ab : A) (τ : Fl4SpecA64.State Unit),
+      PostBudgetA st ar s a σ sb ab τ →
       JSyscallA st AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
         (J5A st) (J7A st (J7R2A st ar nA)) sb ab τ m →
       PasRefined aag τ → τ.curThread = σ.curThread →
       ((), σp) ∈ (NonDetE.catch (fl4HandleSyscall (Z := Unit) rep call) (fun _ => fl4PreemptionPathIrq) τ).1 →
       Mid Q Rl sb ab τ σp → Integrity aag τ σp ∧ PasRefined aag σp) :
     Integrity aag σ σp ∧ PasRefined aag σp := by
-  obtain ⟨Q, Rl, τPC, τ, b, sb, ab, pc, Jw, -, eb, hf, ht⟩ := R
+  obtain ⟨Q, Rl, τPC, τ, b, sb, ab, pc, Jw, ebr, eb, hf, ht⟩ := R
   have mpc : ((), τPC) ∈ ((fl4SyscallFaultIP σ.curThread : SMonad Unit Unit) σ).1 := by
     rw [pc]; exact Set.mem_singleton _
   have K1 : Kept aag σ τPC := faultIP_kept hp hown mpc
@@ -85,7 +105,7 @@ theorem sysRun_integrity {aag : PASA Lb} {rep : Bool} {call : Fl4SpecA64.Syscall
       unfold fl4BudgetOk fl4CheckBudgetRestart
       infer_instance
     have cτ : τ.curThread = σ.curThread := (ctb.ct τPC _ mb).trans cPC
-    have D := hD Q Rl sb ab τ J K2.2 cτ mem mid
+    have D := hD Q Rl sb ab τ ⟨τPC, pc, ebr, eb⟩ J K2.2 cτ mem mid
     exact ⟨Integrity.trans K D.1, D.2⟩
 
 section

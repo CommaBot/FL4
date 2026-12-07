@@ -2744,6 +2744,7 @@ import Fl4ProofsA64.P4.AcIrqCtl
 import Fl4ProofsA64.P4.AcVcpuFlush
 import Fl4ProofsA64.P4.AcS3bTops
 import Fl4ProofsA64.P4.AcArmRestS3b
+import Fl4ProofsA64.P4.AcArmWireS3b
 import Fl4ProofsA64.P4.AcDecodeRoS3b
 import Fl4ProofsA64.P4.AcReplyLenS3b
 import Fl4ProofsA64.P4.AcShellS3b
