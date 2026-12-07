@@ -136,8 +136,8 @@ theorem receiveIpc_reads_respects (aag : PASA L) (l : L) (block : Bool) (badge :
     (hown : aag.objAbs p = aag.subject) (he : aag.canRead e) :
     ReadsRespects aag l (RecvPre aag p e block) (receiveIpc p (.endpointCap e badge R) block .nullCap : SMonad Unit Unit) := by
   refine receiveIpc_gen_reads_respects aag l block badge R p e hown he (RecvPartner aag p e) ?_
-    (fun σ ⟨i, h, -⟩ => by obtain ⟨q, hq⟩ := h.ep; exact ⟨i.1, q, hq⟩)
-    (fun σ ⟨i, h, -⟩ => by obtain ⟨-, -, xr, -, hkr, -⟩ := h.xfer; exact ⟨⟨xr, hkr⟩, h.unbound⟩)
+    (fun σ hσ => by obtain ⟨i, h, -⟩ := hσ; obtain ⟨q, hq⟩ := h.ep; exact ⟨i.1, q, hq⟩)
+    (fun σ hσ => by obtain ⟨i, h, -⟩ := hσ; obtain ⟨-, -, xr, -, hkr, -⟩ := h.xfer; exact ⟨⟨xr, hkr⟩, h.unbound⟩)
   refine ReadsRespects.ex (P := fun (i : ObjRef × Fl4SpecA64.SenderPayload) σ => SendHead p e i.1 i.2 σ ∧ EpPeer aag i.1 e)
     (fun i => ?_) ?_
   · by_cases hd : aag.canRead i.1
@@ -197,8 +197,8 @@ theorem receiveIpc_reply_reads_respects (aag : PASA L) (l : L) (badge : Badge) (
     ReadsRespects aag l (RecvReplyPre aag p e r)
       (receiveIpc p (.endpointCap e badge R) true (.replyCap r m) : SMonad Unit Unit) := by
   refine receiveIpc_reply_gen_reads_respects aag l badge R m p e r hown he (RecvCallPartner aag p e r) ?_
-    (fun σ ⟨i, h, -⟩ => by obtain ⟨q, hq⟩ := h.ep; exact ⟨i.1, q, hq⟩)
-    (fun σ ⟨i, h, -⟩ => by obtain ⟨-, -, xr, -, hkr, -⟩ := h.xfer; exact ⟨⟨xr, hkr⟩, h.unbound⟩)
+    (fun σ hσ => by obtain ⟨i, h, -⟩ := hσ; obtain ⟨q, hq⟩ := h.ep; exact ⟨i.1, q, hq⟩)
+    (fun σ hσ => by obtain ⟨i, h, -⟩ := hσ; obtain ⟨-, -, xr, -, hkr, -⟩ := h.xfer; exact ⟨⟨xr, hkr⟩, h.unbound⟩)
   refine ReadsRespects.ex (P := fun (i : ObjRef × Fl4SpecA64.SenderPayload) σ =>
     CallWait p e i.1 r i.2 σ ∧ i.2.senderIsCall = true ∧ EpPeer aag i.1 e) (fun i => ?_) ?_
   · by_cases hd : aag.canRead i.1
