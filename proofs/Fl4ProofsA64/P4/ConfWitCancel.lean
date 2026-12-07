@@ -80,6 +80,67 @@ theorem cancel_ntfn_nonvacuous :
   rw [e1, e2] at this
   simp at this
 
+/-! ### Blocking Wait -/
+
+theorem specIns_single_mem (g : ObjRef → Priority) (v : Priority) (a t : ObjRef) : a ∈ specIns [a] g v t := by
+  unfold specIns; simp only [List.takeWhile, List.dropWhile]; split <;> simp
+
+theorem specIns_single_not (g : ObjRef → Priority) (v : Priority) {a b t : ObjRef} (hab : a ≠ b) (hat : a ≠ t) :
+    a ∉ specIns [b] g v t := by
+  unfold specIns; simp only [List.takeWhile, List.dropWhile]; split <;> simp [hab, hat]
+
+theorem kAag_canRead_two : kAag.canRead 2 := by
+  have : kAag.objAbs 2 = Lv.lo := by simp [kAag]
+  show SubjectReads kAag.policy kAag.subject (kAag.objAbs 2)
+  rw [this]; exact SubjectReads.lrefl
+
+theorem kS_block (q : ObjRef) (hq : q = 1 ∨ q = 3) : BlockPre 2 0 (kS q) := by
+  have hq0 : q ≠ 0 := by rcases hq with rfl | rfl <;> decide
+  have hq2 : q ≠ 2 := by rcases hq with rfl | rfl <;> decide
+  refine ⟨⟨.waitingNtfn [q], none, none⟩, { defaultTcb 0 with tcbState := .running }, by simp [kS], ?_, ?_, ?_, ?_⟩
+  · simp [kS]; exact fun e => hq2 e.symm
+  · intro b'; simp
+  · intro y hy
+    have : y = q := List.mem_singleton.mp hy
+    subst this
+    exact ⟨{ defaultTcb 0 with tcbState := .blockedOnNotification 0 }, by unfold kS; dsimp only; rw [if_neg hq0, if_pos rfl], rfl⟩
+  · simp
+
+/-- **Blocking Wait witness**: the `lo` thread `2` blocks on `hi`'s notification `0`, on which a different `hi` thread waits in each state;
+the queues differ afterwards, the states are still `ReadsEquiv` for `lo`. -/
+theorem wait_block_nonvacuous :
+    ∃ s t s' t' : State Unit, ReadsEquiv kAag s t ∧
+      (receiveSignal (Z := Unit) 2 (.notificationCap 0 0 (∅ : CapRights)) true s).1 = {((), s')} ∧
+      (receiveSignal (Z := Unit) 2 (.notificationCap 0 0 (∅ : CapRights)) true t).1 = {((), t')} ∧
+      s'.kheap 0 ≠ t'.kheap 0 ∧ ReadsEquiv kAag s' t' := by
+  have hI : ReadsEquiv kAag (kS 1) (kS 3) :=
+    ReadsEquiv.of_kheap kAag (kS 1) (kS 3).kheap (fun x hx => kS_kheap_eq (kAag_canRead_ne hx)) (fun _ => rfl)
+  have hA : AffectsEquiv kAag Lv.lo (kS 1) (kS 3) :=
+    AffectsEquiv.of_kheap kAag Lv.lo (kS 1) (kS 3).kheap (fun x hx => kS_kheap_eq (kAag_canRead_ne hx.2)) (fun _ => rfl)
+  obtain ⟨x, xt, hk, hkt, -, e⟩ := block_outcome (σ := kS 1) (t := 2) (n := 0) 0 (∅ : CapRights) (kS_block 1 (Or.inl rfl))
+  obtain ⟨x', xt', hk', hkt', -, e'⟩ := block_outcome (σ := kS 3) (t := 2) (n := 0) 0 (∅ : CapRights) (kS_block 3 (Or.inr rfl))
+  have R := receiveSignal_block_reads_respects kAag Lv.lo 2 0 0 (∅ : CapRights) kAag_canRead_two (kS 1) (kS 3) hI hA
+    ⟨kS_pasRefined 1 (Or.inl rfl), kS_block 1 (Or.inl rfl)⟩ ⟨kS_pasRefined 3 (Or.inr rfl), kS_block 3 (Or.inr rfl)⟩
+    _ (by rw [e]; rfl) _ (by rw [e']; rfl)
+  refine ⟨kS 1, kS 3, _, _, hI, by rw [e], by rw [e'], ?_, R.2.1⟩
+  have hx : x = ⟨.waitingNtfn [1], none, none⟩ := by simpa [kS] using hk.symm
+  have hx' : x' = ⟨.waitingNtfn [3], none, none⟩ := by simpa [kS] using hk'.symm
+  subst hx hx'
+  intro h
+  have hb : ∀ (σ : State Unit) (x : Notification) (g : ObjRef → Priority),
+      (blockSt σ 2 0 x xt g).kheap 0 = some (.notification { x with ntfnObj := .waitingNtfn (specIns (ntfnQueueOf x) g xt.tcbPriority 2) }) := by
+    intro σ x g; unfold blockSt; rw [updK_kheap, Function.update_self]
+  have hb' : ∀ (σ : State Unit) (x : Notification) (g : ObjRef → Priority),
+      (blockSt σ 2 0 x xt' g).kheap 0 = some (.notification { x with ntfnObj := .waitingNtfn (specIns (ntfnQueueOf x) g xt'.tcbPriority 2) }) := by
+    intro σ x g; unfold blockSt; rw [updK_kheap, Function.update_self]
+  rw [hb, hb'] at h
+  have h3 := KernelObject.notification.inj (Option.some.inj h)
+  have h' : specIns [1] (prioOf (kS 1)) xt.tcbPriority 2 = specIns [3] (prioOf (kS 3)) xt'.tcbPriority 2 := by
+    have := Ntfn.waitingNtfn.inj (congrArg Notification.ntfnObj h3)
+    exact this
+  exact specIns_single_not (a := 1) (b := 3) (t := 2) _ _ (by decide) (by decide) (by rw [← h']; exact specIns_single_mem _ _ _ _)
+
 end
+
 
 end Fl4ProofsA64.P4
