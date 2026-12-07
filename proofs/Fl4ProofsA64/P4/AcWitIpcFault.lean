@@ -31,8 +31,8 @@ def σf : State Unit := updHeap (sg .call) tS (.tcb tcbF)
 
 theorem σf_ne {p : ObjRef} (h : p ≠ tS) : σf.kheap p = kh .call p := by
   unfold σf updHeap
-  show Function.update (sg .call).kheap tS (some (.tcb tcbF)) p = _
-  rw [Function.update_of_ne h]
+  simp only [Function.update_apply]
+  rw [if_neg h]
   rfl
 theorem σf_tS : σf.kheap tS = some (.tcb tcbF) := by
   unfold σf updHeap
