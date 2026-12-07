@@ -189,17 +189,13 @@ theorem fl4MaybeHandleInterrupt_sig (hm : aag.mayEditReadyQueues) (hsend : aag.m
       (fun σ' hs' x' hx' => fl4HandleInterrupt_reserved_iv irq hs'.1.2.2 σ' ⟨hs'.1.1, hs'.2⟩ x' hx')
       σ ⟨hs.1.1, hs.1.2 irq hmax, hs.2 irq rfl hmax⟩ x hx
 
-/-- **Integrity of the interrupt entry.** -/
-theorem interrupt_integrityA (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
-    (hsend : aag.maySendIrqs) (limit : Nat) (view : State Unit → Fl4TimerView) :
-    IV aag (fun σ => (SigInv aag S σ ∧ NodesIn S σ) ∧
-        (∀ x ∈ (fl4UpdateTimestamp σ).1, BudgetSuff x.2 ∧ NoVirtNext x.2) ∧
-        ∀ x ∈ ((fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) : SMonad Unit Unit) σ).1, FinVm limit view x.2)
-      (fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) >>= fun _ => fl4Finish limit view : SMonad Unit Unit)
-      (fun _ s => PasRefined aag s) := by
+/-- The body of the interrupt entry. -/
+theorem interrupt_body_sig (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
+    (hsend : aag.maySendIrqs) :
+    IV aag (fun σ => (SigInv aag S σ ∧ NodesIn S σ) ∧ ∀ x ∈ (fl4UpdateTimestamp σ).1, BudgetSuff x.2 ∧ NoVirtNext x.2)
+      (fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) : SMonad Unit Unit) (fun _ s => SigInv aag S s) := by
   unfold fl4AcceptedIrqBody
-  refine IV.assoc (IV.bind (Q' := fun _ s => (SigInv aag S s ∧ NodesIn S s) ∧ BudgetSuff s ∧ NoVirtNext s) ?_
-    fun _ => IV.assoc ?_)
+  refine IV.bind (Q' := fun _ s => (SigInv aag S s ∧ NodesIn S s) ∧ BudgetSuff s ∧ NoVirtNext s) ?_ fun _ => ?_
   · intro σ hs x hx
     obtain ⟨hi, hq⟩ := fl4UpdateTimestamp_keep (aag := aag) (fun s => SigInv aag S s ∧ NodesIn S s)
       (fun s s' h hk hc hn ha => ⟨h.1.keep hk hc hn ha, by
@@ -208,7 +204,21 @@ theorem interrupt_integrityA (hm : aag.mayEditReadyQueues) (hact : aag.mayActiva
   refine IV.bind (Q' := fun _ s => (SigInv aag S s ∧ NodesIn S s) ∧ NoVirtNext s) ?_ fun _ => ?_
   · exact IV.conseq (fl4CheckBudget_suff_iv (fun s => (SigInv aag S s ∧ NodesIn S s) ∧ NoVirtNext s))
       (fun s hs => ⟨⟨hs.1, hs.2.2⟩, hs.2.1⟩) fun _ _ h => h
-  exact IV.bind (fl4MaybeHandleInterrupt_sig hm hsend) fun _ => fl4Finish_sig hm hact hfire limit view
+  exact fl4MaybeHandleInterrupt_sig hm hsend
+
+/-- **Integrity of the interrupt entry.** -/
+theorem interrupt_integrityA (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
+    (hsend : aag.maySendIrqs) (limit : Nat) (view : State Unit → Fl4TimerView) :
+    IV aag (fun σ => (SigInv aag S σ ∧ NodesIn S σ) ∧
+        (∀ x ∈ (fl4UpdateTimestamp σ).1, BudgetSuff x.2 ∧ NoVirtNext x.2) ∧
+        ∀ x ∈ ((fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) : SMonad Unit Unit) σ).1, FinVm limit view x.2)
+      (fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) >>= fun _ => fl4Finish limit view : SMonad Unit Unit)
+      (fun _ s => PasRefined aag s) := by
+  intro σ hs x hx
+  obtain ⟨y, hy, hx'⟩ := bind_mem hx
+  have h1 := interrupt_body_sig hm hsend σ ⟨hs.1, hs.2.1⟩ y hy
+  have h2 := fl4Finish_sig hm hact hfire limit view y.2 ⟨h1.2, hs.2.2 y hy⟩ x hx'
+  exact ⟨h1.1.trans h2.1, h2.2⟩
 
 end
 

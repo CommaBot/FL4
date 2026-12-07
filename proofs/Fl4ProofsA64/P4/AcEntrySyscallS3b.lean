@@ -5,7 +5,7 @@ dispatch over the Send, Recv, combined and Yield tops. (`kernelEntry_integrityA`
 Premises beyond the class tops' platform and policy ones:
 * `Sc` (`SysScopeA`): the P3 body refinements' scope premises, each asked only for its class;
 * `D` (`EntryDebtA`): **everything P4 has not proved yet** (`RestHooksA`,
-  `FinFacts` [S], the VCPU scope [S]). Discharging one of them changes this record, not the theorem.
+  `FinVm` [S], the VCPU scope [S]). Discharging one of them changes this record, not the theorem.
 `ArchInvOk` is not a premise (`ArchInvOk.of_ipa`, [P] `hI`). New module.
 -/
 import Fl4ProofsA64.P4.AcFinThread
@@ -74,18 +74,16 @@ structure EntryDebtA (st : machine.Store S) [LS : LawfulStore st] (ar : machine.
     (s : S) (a : A) (σ : State Unit) (aag : PASA Lb) (number : I64) (rep : Bool) (call : Syscall) : Prop where
   noVM : IsSendCall call ∨ IsCombCall call → AtPostBudgetA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
     hPl.ipa m s a σ (fun _ _ _ _ τ => ∀ x, τ.kheap τ.curThread = some (.tcb x) → x.tcbState ≠ .ext .runningVM)
-  hooks : IsSendCall call ∨ IsCombCall call → AtPostBudgetA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
-    hPl.ipa m s a σ (fun _ _ _ _ τ => RestHooksA aag τ)
   preempt : IsSendCall call → AtPostBudgetA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ
     (fun _ _ sb _ τ => ∀ (calling blocking donate : Bool) (τ1 : State Unit) (s1 : S) (a1 : A),
       (.error (), τ1) ∈ ((fl4HandleInvocationR (Z := Unit) false calling blocking donate false
         (Fl4SpecA64.toBl (LS.mem sb (regWA (LS.curW sb) layout.reg.CAP)).bv)).run τ).1 →
       A64RelPS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s1 a1 τ1 m →
       ∀ (r : S × A) (τm : State Unit), syscall.mcs_preemption_point st ar s1 a1 = ok r →
-        A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs r.1 r.2 τm m → FinFacts τm ∧ NoVirtNext τm)
+        A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs r.1 r.2 τm m → NoVirtNext τm)
   finish : ∀ s' a' τp, kBodyA st ar s a (.syscall number rep call) = ok (s', a') →
     ((), τp) ∈ (kOpA (.syscall number rep call) σ).1 →
-    A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τp m → FinFacts τp
+    A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τp m → FinVm kLimitA view τp
 
 variable {tm : A → Nat → DeadlineViewA} {view : State Unit → Fl4TimerView}
 
@@ -122,13 +120,13 @@ theorem kernelEntrySyscall_integrityA [PlainStore st] (hA : P0.ArchTotal ar) (hM
   · have h : IsSendCall call ∨ IsCombCall call := Or.inl hc
     obtain rfl := hrep h
     exact kernelEntrySend_integrityA hA hM hPl hIP Env hlimit hag hconv v2 arch P number call hnum hc run I hCharge
-      (Sc.send hc) hGap aag (env h) hact hfire hMax hp hown (D.noVM h) (D.hooks h) hsend (D.preempt hc) D.finish
+      (Sc.send hc) hGap aag (env h) hact hfire hMax hp hown (D.noVM h) hsend (D.preempt hc) D.finish
   · exact kernelEntryRecv_integrityA hPl Env hlimit hag hconv v2 arch P number rep call hnum hc run I hCharge
       (Sc.recv hc) hGap aag hmq hact hfire hMax hp hown D.finish
   · have h : IsSendCall call ∨ IsCombCall call := Or.inr hc
     obtain rfl := hrep h
     exact kernelEntryComb_integrityA hM hPl Env hlimit hag hconv v2 arch P number call hnum hc run I hCharge
-      (Sc.comb hc) hGap aag (env h) hact hfire hMax hp hown (D.noVM h) (D.hooks h) D.finish
+      (Sc.comb hc) hGap aag (env h) hact hfire hMax hp hown (D.noVM h) D.finish
   · exact kernelEntryYield_integrityA hPl Env hlimit hag hconv v2 hLimit arch P number rep hnum run I hCharge hGap aag
       hmq hact hfire hMax hp hown D.finish
 

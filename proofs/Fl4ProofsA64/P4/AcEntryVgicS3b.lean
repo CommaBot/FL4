@@ -5,7 +5,7 @@ P4 (DESIGN.md §9), E3, AArch64: **Rust-level integrity of the virtualisation IR
 * `acceptedPrefix`: the timestamp and budget steps keep `Integrity`, `PasRefined` and the current thread;
 * `vgicMaint_integrity` / `vppiEvent_integrity`: the handlers, a fault of the current thread; the vPPI one first masks the
   line of its bound VCPU (the subject's, `PasRefined.tcb_vcpu_owned`) and the interrupt;
-* `finish_of_fault`: `fl4Finish_sig` at P3's record. `FinFacts` ([S]: no thread runs a guest after the body) is the one
+* `finish_of_fault`: `fl4Finish_sig` at P3's record. `FinVm` ([S]: no thread runs a guest after the body) is the one
   guarded hypothesis `hV`, as in the other entry tops.
 Premises: those of P3's `kernelEntry_vgicA` / `kernelEntry_vppiA`, the policy flags, [P] `hMax`, `PasRefined` and the current
 thread the subject's at entry, [S] `hV`. No [W], no hook. New module.
@@ -197,12 +197,12 @@ variable {S : Type} {st : machine.Store S} [LS : LawfulStore st] {A : Type} {ar 
 /-- The finish half at P3's record of a fault entry. -/
 theorem finish_of_fault {nA : U64} {s' : S} {a' : A} {τp τ : State Unit} (hMax : kernelConfig.maxIRQ = 5375)
     (R : FaultRelA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ nA m s' a' τp) (hp : PasRefined aag τp)
-    (hF : FinFacts τp) (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
-    (limit : Nat) (h : ((), τ) ∈ (fl4Finish limit view τp).1) : Integrity aag τp τ ∧ PasRefined aag τ := by
+    {limit : Nat} (hF : FinVm limit view τp) (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
+    (h : ((), τ) ∈ (fl4Finish limit view τp).1) : Integrity aag τp τ ∧ PasRefined aag τ := by
   obtain ⟨_, _, _, _, _, J⟩ := R
   have hI : SigInv aag (sigSet τp) τp :=
-    { pas := hp, qb := sigSet_queueBlocked hMax J, inv0 := hF, bs := sigSet_boundShape hMax J, bnd := sigSet_bound τp }
-  exact fl4Finish_sig hm hact hfire limit view τp hI ((), τ) h
+    { pas := hp, qb := sigSet_queueBlocked hMax J, bs := sigSet_boundShape hMax J, bnd := sigSet_bound τp }
+  exact fl4Finish_sig hm hact hfire limit view τp ⟨hI, hF⟩ ((), τ) h
 
 /-- The body half of an accepted-IRQ entry: the prefix, then a handler that keeps integrity where its guard passes. -/
 theorem accepted_bodyIntegrity (hm : aag.mayEditReadyQueues) {nA : U64}
@@ -238,7 +238,7 @@ theorem kernelEntry_vgic_integrityA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z
     (aag : PASA Lb) (hmq : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
     (hMax : kernelConfig.maxIRQ = 5375) (hp : PasRefined aag σ) (hown : aag.objAbs σ.curThread = aag.subject)
     (hV : ∀ s' a' τp, kGuestBodyA st ar s a (.vgic eisr) = ok (s', a') →
-      ((), τp) ∈ (fl4VgicEntryBody (Z := Unit) eisr.bv σ).1 → FinFacts τp) :
+      ((), τp) ∈ (fl4VgicEntryBody (Z := Unit) eisr.bv σ).1 → FinVm kLimitA view τp) :
     kCodeA st ar s a (.guest (.vgic eisr) (fl4VgicEntryBody eisr.bv)) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ Integrity aag σ τ ∧ PasRefined aag τ)
         (kOpA (.guest (.vgic eisr) (fl4VgicEntryBody eisr.bv)) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ := by
@@ -247,7 +247,7 @@ theorem kernelEntry_vgic_integrityA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z
     (fun τ p o G x hx => vgicMaint_integrity hmq p o G eisr.bv hx) mem
   refine WP.spec_mono (FaultRelA.finishA Env.hA hPl arch Env.hCs P R B (hFin s' a' τp hr mem B)) ?_
   rintro out ⟨τ, hm, k⟩
-  have F := finish_of_fault hMax R Bd.2 (hV s' a' τp hr mem) hmq hact hfire kLimitA hm
+  have F := finish_of_fault hMax R Bd.2 (hV s' a' τp hr mem) hmq hact hfire hm
   exact ⟨τ, hm, k, Integrity.trans Bd.1 F.1, F.2⟩
 
 /-- **Rust-level integrity of the vPPI entry.** -/
@@ -263,7 +263,7 @@ theorem kernelEntry_vppi_integrityA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z
     (aag : PASA Lb) (hmq : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
     (hMax : kernelConfig.maxIRQ = 5375) (hp : PasRefined aag σ) (hown : aag.objAbs σ.curThread = aag.subject)
     (hV : ∀ s' a' τp, kGuestBodyA st ar s a (.vppi irq) = ok (s', a') →
-      ((), τp) ∈ (fl4VppiEntryBody (Z := Unit) irq.bv σ).1 → FinFacts τp) :
+      ((), τp) ∈ (fl4VppiEntryBody (Z := Unit) irq.bv σ).1 → FinVm kLimitA view τp) :
     kCodeA st ar s a (.guest (.vppi irq) (fl4VppiEntryBody irq.bv)) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ Integrity aag σ τ ∧ PasRefined aag τ)
         (kOpA (.guest (.vppi irq) (fl4VppiEntryBody irq.bv)) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ := by
@@ -272,7 +272,7 @@ theorem kernelEntry_vppi_integrityA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z
     (fun τ p o G x hx => vppiEvent_integrity hmq p o G irq.bv hx) mem
   refine WP.spec_mono (FaultRelA.finishA Env.hA hPl arch Env.hCs P R B (hFin s' a' τp hr mem B)) ?_
   rintro out ⟨τ, hm, k⟩
-  have F := finish_of_fault hMax R Bd.2 (hV s' a' τp hr mem) hmq hact hfire kLimitA hm
+  have F := finish_of_fault hMax R Bd.2 (hV s' a' τp hr mem) hmq hact hfire hm
   exact ⟨τ, hm, k, Integrity.trans Bd.1 F.1, F.2⟩
 
 end
