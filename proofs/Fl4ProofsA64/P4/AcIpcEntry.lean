@@ -64,7 +64,7 @@ theorem handleFault_all (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (
   have hcs : capsOfState σ (getTcbFaultHandlerPtr thread) = some c := (getCap_mem h3).2
   rw [e3] at h4
   obtain ⟨⟨scOpt, s3⟩, h5, h6⟩ := bind_mem h4
-  obtain ⟨t5, ht5, e5⟩ := threadGet_mem h5
+  obtain ⟨t5, ht5, e5⟩ := threadGet_memT h5
   rw [htc] at ht5
   cases ht5
   have esc : scOpt = tc.tcbSchedContext := (Prod.mk.inj e5).1
@@ -101,7 +101,7 @@ theorem handleFault_all (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (
   | endpointCap ref badge rights =>
     dsimp only at h7
     obtain ⟨⟨u1, s5⟩, a1, a2⟩ := bind_mem h7
-    obtain ⟨t6, ht6, ex6⟩ := threadSet_mem a1
+    obtain ⟨t6, ht6, ex6⟩ := threadSet_memT a1
     rw [htc] at ht6
     cases ht6
     have es5 : s5 = updHeap σ thread (.tcb { tc with tcbFault := some ex }) := (Prod.mk.inj ex6).2

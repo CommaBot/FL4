@@ -120,7 +120,7 @@ theorem sendG_recv_grant {FT : Badge → ObjRef → ObjRef → Option ObjRef →
   have hd1 : s1.kheap dest = some (.tcb td) := keep1 dest _ (fun _ e => by cases e) hd
   have i1 : Integrity aag σ s1 := k1.close_own hm hdo hd hd1 (fun _ => rfl)
   obtain ⟨⟨rs, s2⟩, h3, h4⟩ := bind_mem h2
-  obtain ⟨t3, ht3, e3⟩ := threadGet_mem h3
+  obtain ⟨t3, ht3, e3⟩ := threadGet_memT h3
   rw [hd1] at ht3
   cases ht3
   have ers : rs = .blockedOnReceive ep reply pl := (Prod.mk.inj e3).1.trans hst
@@ -224,7 +224,7 @@ theorem sendG_recv_noGrant {FT : Badge → ObjRef → ObjRef → Option ObjRef �
   obtain ⟨k1, keep1⟩ := k0.epDequeue hm H.send h1
   have hd1 : s1.kheap dest = some (.tcb td) := keep1 dest _ (fun _ e => by cases e) hd
   obtain ⟨⟨rs, s2⟩, h3, h4⟩ := bind_mem h2
-  obtain ⟨t3, ht3, e3⟩ := threadGet_mem h3
+  obtain ⟨t3, ht3, e3⟩ := threadGet_memT h3
   rw [hd1] at ht3
   cases ht3
   have ers : rs = .blockedOnReceive ep reply pl := (Prod.mk.inj e3).1.trans hst

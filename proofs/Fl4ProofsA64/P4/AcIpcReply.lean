@@ -312,7 +312,7 @@ theorem getMrs_ro (t : ObjRef) (buf : Option ObjRef) (mi : MessageInfo) :
 theorem SendK.clearFault (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {x : Unit × State Z}
     (h : x ∈ ((threadSet (fun tcb => { tcb with tcbFault := none }) p : SMonad Z Unit) σ).1) :
     ∃ t, σ.kheap p = some (.tcb t) ∧ SendK aag σ0 p B x.2 ∧ x.2.kheap p = some (.tcb { t with tcbFault := none }) := by
-  obtain ⟨t, hk, e⟩ := threadSet_mem h
+  obtain ⟨t, hk, e⟩ := threadSet_memT h
   have ex : x.2 = updHeap σ p (.tcb { t with tcbFault := none }) := by rw [e]
   refine ⟨t, hk, ?_, by rw [ex, updHeap_eq]⟩
   rw [ex]
@@ -358,7 +358,7 @@ theorem fl4DoReplyTransfer_noGrant (hm : aag.mayEditReadyQueues) (hp : PasRefine
   rw [h1'.1, h1'.2] at h2
   dsimp only [NonDet.maybeM] at h2
   obtain ⟨⟨state, s2⟩, h3, h4⟩ := bind_mem h2
-  obtain ⟨t3, ht3, e3⟩ := threadGet_mem h3
+  obtain ⟨t3, ht3, e3⟩ := threadGet_memT h3
   rw [H.rcv] at ht3
   cases ht3
   have est : state = tc.tcbState := (Prod.mk.inj e3).1
@@ -382,7 +382,7 @@ theorem fl4DoReplyTransfer_noGrant (hm : aag.mayEditReadyQueues) (hp : PasRefine
     have k6 := k4.fc hm f6
     have h6c := f6.keep_obj h4c (fun _ _ e => by cases e)
     obtain ⟨⟨fault, s7⟩, a9, a10⟩ := bind_mem a8
-    obtain ⟨t7, ht7, e7⟩ := threadGet_mem a9
+    obtain ⟨t7, ht7, e7⟩ := threadGet_memT a9
     rw [h6c] at ht7
     cases ht7
     have efault : fault = tc.tcbFault := (Prod.mk.inj e7).1

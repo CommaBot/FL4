@@ -155,7 +155,7 @@ theorem SendK.setState (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) 
       FrameC (updHeap σ q (.tcb { t with tcbState := st })) x.2 := by
   unfold setThreadState at h
   obtain ⟨⟨u, s1⟩, h1, h2⟩ := bind_mem h
-  obtain ⟨t, hk, e⟩ := threadSet_mem h1
+  obtain ⟨t, hk, e⟩ := threadSet_memT h1
   have es : s1 = updHeap σ q (.tcb { t with tcbState := st }) := (Prod.mk.inj e).2
   subst es
   have f := (inferInstance : IsFC (setThreadStateAct (Z := Z) q)).fc _ x h2
@@ -176,7 +176,7 @@ theorem SendK.setSc (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {q 
     (hat : q ≠ p → ∀ t, σ.kheap q = some (.tcb t) → IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs q)
       (some (.tcb t)) (some (.tcb { t with tcbSchedContext := osc }))) :
     ∃ t, σ.kheap q = some (.tcb t) ∧ SendK aag σ0 p B x.2 ∧ x.2 = updHeap σ q (.tcb { t with tcbSchedContext := osc }) := by
-  obtain ⟨t, hk, e⟩ := threadSet_mem h
+  obtain ⟨t, hk, e⟩ := threadSet_memT h
   have ex : x.2 = updHeap σ q (.tcb { t with tcbSchedContext := osc }) := by rw [e]; rfl
   refine ⟨t, hk, ?_, ex⟩
   rw [ex]

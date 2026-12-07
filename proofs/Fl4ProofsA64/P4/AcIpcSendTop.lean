@@ -145,7 +145,7 @@ theorem SendK.tail (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {thr
   have es2 : s2 = s1 := (Prod.mk.inj e3).2
   rw [es2] at h4
   obtain ⟨⟨fault, s3⟩, h5, h6⟩ := bind_mem h4
-  obtain ⟨t5, ht5, e5⟩ := threadGet_mem h5
+  obtain ⟨t5, ht5, e5⟩ := threadGet_memT h5
   rw [htc1] at ht5
   cases ht5
   have efault : fault = tc.tcbFault := (Prod.mk.inj e5).1

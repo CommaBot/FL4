@@ -108,7 +108,7 @@ theorem fl4DoReplyTransfer_grant (hm : aag.mayEditReadyQueues) (hp : PasRefined 
   rw [h1'.1, h1'.2] at h2
   dsimp only [NonDet.maybeM] at h2
   obtain ⟨⟨state, s2⟩, h3, h4⟩ := bind_mem h2
-  obtain ⟨t3, ht3, e3⟩ := threadGet_mem h3
+  obtain ⟨t3, ht3, e3⟩ := threadGet_memT h3
   rw [H.rcv] at ht3
   cases ht3
   have est : state = tc.tcbState := (Prod.mk.inj e3).1
@@ -132,7 +132,7 @@ theorem fl4DoReplyTransfer_grant (hm : aag.mayEditReadyQueues) (hp : PasRefined 
     have h6c := f6.keep_obj h4c (fun _ _ e => by cases e)
     have i6 : Integrity aag σ s6 := k6.close_own hm hc H.rcv h6c (fun _ => rfl)
     obtain ⟨⟨fault, s7⟩, a9, a10⟩ := bind_mem a8
-    obtain ⟨t7, ht7, e7⟩ := threadGet_mem a9
+    obtain ⟨t7, ht7, e7⟩ := threadGet_memT a9
     rw [h6c] at ht7
     cases ht7
     have efault : fault = tc.tcbFault := (Prod.mk.inj e7).1
