@@ -9,7 +9,7 @@ RISCV64 only), so the x86 clauses are FL4 design clauses modelled on the AARCH64
 * "FL4 x86 design clause" = an x86 edge or clause with no l4v counterpart (VCPU binding kept on the VCPU object, EPT,
   I/O ports, the TDX control cap, the per-VCPU I/O denial bitmap).
 
-What is **not** here (S1-S5): the page-table walk (`state_vrefs`, S4); `domain_sep_inv`, `silc_inv`; the CDT clause
+What is **not** here (S1-S5): EPT walk edges (VT-x phase); `domain_sep_inv`, `silc_inv`; the CDT clause
 drops l4v's `cdca_reply` and `cdt_list` as on AArch64. x86 has no GIC, no `armCurrentVcpu`; the VCPU of a thread is the
 inverse of `VcpuState.tcb` (`tcbVcpuOf`), so there is no `tcbVcpu` field to guard.
 
@@ -17,6 +17,7 @@ No premises. No [J]/[P]/[W].
 -/
 import Fl4Spec
 import Fl4AcBase
+import Fl4Proofs.P4.AcVsDefs
 
 namespace Fl4Proofs.P4
 
@@ -58,9 +59,6 @@ def vcpuAt (σ : State Z) (x : ObjRef) : Option VcpuState :=
 
 end
 
-/-- l4v `ptr_range`: the addresses `[p, p + 2^bits)`. -/
-def ptrRange (p : ObjRef) (bits : Nat) : Set ObjRef := {q | p.toNat ≤ q.toNat ∧ q.toNat < p.toNat + 2 ^ bits}
-
 /-! ### Authority conferred by a capability (l4v `cap_auth_conferred`) -/
 
 /-- l4v `cap_rights_to_auth`. -/
@@ -74,11 +72,6 @@ def capRightsToAuth (r : CapRights) (sync : Bool) : Set Auth :=
 /-- **FL4 MCS design clause**: a reply cap names a Reply *object* (not a thread, no master flag), so it confers
 `reply`, and everything with the grant right. l4v: `reply_cap_rights_to_auth`. -/
 def replyCapRightsToAuth (r : CapRights) : Set Auth := {a | a = .reply ∨ Rights.allowGrant ∈ r}
-
-/-- x86_64 `vspace_cap_rights_to_auth` (l4v `ArchAccess`-style, X64 `AInvs`): read / write authority over the frame's
-memory. -/
-def vspaceCapRightsToAuth (r : CapRights) : Set Auth :=
-  {a | (a = .read ∧ Rights.allowRead ∈ r) ∨ (a = .write ∧ Rights.allowWrite ∈ r)}
 
 /-- l4v `arch_cap_auth_conferred` (the AARCH64 shape, **FL4 x86 design clause** for X64): a page cap's rights give
 read / write over the memory it maps; every other arch cap (page tables, PML4, ASID pool / control, VCPU, EPT, I/O port
@@ -209,9 +202,10 @@ on the VCPU only (`VcpuState.tcb`); `hrefTcb` is its thread-side edge (`tcbVcpuO
   owner (`schedBind`, like `scTcb`): `completeYieldTo` writes the yielder's registers and the context's yield link. -/
   | scYieldFrom (sc t : ObjRef) : (∃ s n, σ.kheap sc = some (.schedContext s n) ∧ s.scYieldFrom = some t) →
       StateObjsToPolicy σ sc .schedBind t
+  /-- l4v `sbta_vref`: the edges of a VSpace object reached from the ASID table. -/
+  | vref (p p' : ObjRef) (a : Auth) : (p', a) ∈ stateVrefs σ p → StateObjsToPolicy σ p a p'
 
-/-- l4v `state_asids_to_policy_arch` (`state_asids_to_policy_aux`, X64 shape), without `sata_asid_lookup`
-(S4): the ASIDs a cap may affect, and the ASID-pool-maps-ASID edges. -/
+/-- l4v `state_asids_to_policy_arch` (`state_asids_to_policy_aux`, X64 shape): the ASIDs a cap may affect, and the ASID-pool-maps-ASID edges. -/
 inductive StateAsidsToPolicy (aag : PASX L) (σ : State Z) : L → Auth → L → Prop where
   | asid (ptr : CslotPtr) (a : ArchCap) (asid : Asid) :
       capsOfState σ ptr = some (.archObjectCap a) → asid ∈ acapAsid a →
@@ -219,6 +213,22 @@ inductive StateAsidsToPolicy (aag : PASX L) (σ : State Z) : L → Auth → L �
   | pool (asid : Asid) (poolptr : ObjRef) :
       σ.archState.x64AsidTable (asidHighBitsOf asid) = some poolptr → asid ≠ 0 →
       StateAsidsToPolicy aag σ (aag.objAbs poolptr) .asidPoolMapsAsid (aag.asidAbs asid)
+  /-- l4v `sata_asid_lookup`: the ASID's label has `control` over the PML4 its (native) pool entry names. -/
+  | lookup (asid : Asid) (poolptr root : ObjRef) :
+      σ.archState.x64AsidTable (asidHighBitsOf asid) = some poolptr →
+      (∃ f, σ.kheap poolptr = some (.archObj (.asidPool f)) ∧ nativeAsidRoot (f (asidLowBitsOf asid)) = some root) →
+      StateAsidsToPolicy aag σ (aag.asidAbs asid) .control (aag.objAbs root)
+
+theorem StateObjsToPolicy.vref_of_keep {σ σ' : State Z} (h : VsKeepA σ σ') {p p' : ObjRef} {a : Auth}
+    (hx : (p', a) ∈ stateVrefs σ' p) : StateObjsToPolicy σ p a p' :=
+  .vref p p' a (stateVrefs_subset_of_keep h p hx)
+
+theorem StateAsidsToPolicy.lookup_of_keep {aag : PASX L} {σ σ' : State Z} (h : VsKeepA σ σ') {asid : Asid}
+    {pp root : ObjRef} (h1 : σ'.archState.x64AsidTable (asidHighBitsOf asid) = some pp)
+    (h2 : ∃ f, σ'.kheap pp = some (.archObj (.asidPool f)) ∧ nativeAsidRoot (f (asidLowBitsOf asid)) = some root) :
+    StateAsidsToPolicy aag σ (aag.asidAbs asid) .control (aag.objAbs root) :=
+  .lookup asid pp root (by rw [← h.table]; exact h1)
+    (by obtain ⟨f, hk, he⟩ := h2; exact ⟨f, (h.obj pp (by simp [IsVsObj])).1 hk, he⟩)
 
 /-- l4v `state_irqs_to_policy`. -/
 inductive StateIrqsToPolicy (aag : PASX L) (σ : State Z) : L → Auth → L → Prop where
