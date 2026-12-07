@@ -2902,3 +2902,5 @@ import Fl4ProofsA64.P4.ConfExtraLookup
 import Fl4ProofsA64.P4.ConfRRDet
 import Fl4ProofsA64.P4.ConfExtraLoop
 import Fl4ProofsA64.P4.ConfExtraTransfer
+import Fl4ProofsA64.P4.ConfCapInsert
+import Fl4ProofsA64.P4.ConfDerive
