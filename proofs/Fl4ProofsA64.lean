@@ -2552,6 +2552,7 @@ import Fl4ProofsA64.P3.Stage3PoolJ5A
 import Fl4ProofsA64.P3.Stage3T3PoolA
 import Fl4ProofsA64.P4.AcDefs
 import Fl4ProofsA64.P4.AcVsExtShrink
+import Fl4ProofsA64.P4.AcVsExtClear
 import Fl4ProofsA64.P4.AcIntegrity
 import Fl4ProofsA64.P4.AcTrans
 import Fl4ProofsA64.P4.AcNeg
