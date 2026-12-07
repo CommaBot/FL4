@@ -200,11 +200,11 @@ theorem PasRefined.of_noEdgeHeap {σ σ' : State Z} (hp : PasRefined aag σ)
       · exact hp.objs _ _ _ (.scReply x y ⟨s0, n, h3, hr⟩)
       · exact absurd hr (h3.2.2.2.2.2.2 s0 n rfl y)
       · simp at hk1
-    | replyCapTcb ptr r _ a' h1 =>
+    | replyCapTcb ptr r _ a h1 =>
       obtain ⟨r', hcap, ha', rep, hkk, ht⟩ := h1
       rcases caps ptr _ hcap with h1' | h1'
       · rcases objk r _ hkk with h3 | h3 | ⟨_, _, _, hk1, _⟩
-        · exact hp.objs _ _ _ (.replyCapTcb ptr r _ a' ⟨r', h1', ha', rep, h3, ht⟩)
+        · exact hp.objs _ _ _ (.replyCapTcb ptr r _ a ⟨r', h1', ha', rep, h3, ht⟩)
         · rw [h3.2.2.2.2.2.1 rep rfl] at ht; simp at ht
         · simp at hk1
       · cases h1'
