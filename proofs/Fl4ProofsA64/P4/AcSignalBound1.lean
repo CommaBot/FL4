@@ -99,6 +99,7 @@ theorem SendK.cancelBound (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p ∅
   rw [hb.1, hb.2] at c1
   obtain ⟨⟨u3, s3⟩, b3, c3⟩ := bind_mem c1
   obtain ⟨k3, new, e3⟩ := k2.epDequeueUnblock hm hnotA hn he hep b3
+  have e3 : s3 = updHeap s2 e (.endpoint new) := e3
   have o3 : ∀ q, q ≠ p → q ≠ e → s3.kheap q = σ.kheap q := fun q a b => by
     rw [e3, updHeap_ne b, h2o q a]
   have h3t : s3.kheap p = some (.tcb { tc with tcbFault := none }) := by
@@ -168,7 +169,7 @@ theorem SendK.cancelBound (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p ∅
       have hk3 : s3.kheap q = some (.schedContext s' m) := by rw [o3 q a b]; exact hk
       exact f.keep_sc (q := q) (s := s') (n := m) (by rw [updHeap_ne a, updHeap_ne hq]; exact hk3)
     · exact ⟨new, f.keep_obj (q := e) (ko := .endpoint new)
-        (by simpa [updHeap_ne (Ne.symm hep), updHeap_ne her] using h3e) (fun _ _ e => by cases e)⟩
+        (by simp only [updHeap_ne hep, updHeap_ne her]; exact h3e) (fun _ _ e => by cases e)⟩
 
 end
 
