@@ -147,6 +147,157 @@ theorem jS_nrr {f : WFam} (h1 : ∀ ep r pl, f.t1.tcbState ≠ .blockedOnReceive
   · cases hk; exact h1 ep r pl
   · cases hk; exact h5 ep r pl
 
+
+/-! ### What a policy with two labels needs of the states -/
+
+theorem copyRegs_bound (vals : Register → Word) : ∀ (rs : List Register) (x : Tcb),
+    (copyRegsTcbA x vals rs).tcbBoundNotification = x.tcbBoundNotification
+  | [], _ => rfl
+  | r :: rs, x => copyRegs_bound vals rs (setReg x r (vals r))
+
+theorem xferTcb_bound (xs xr : Tcb) (badge : Badge) : (xferTcb xs xr badge).tcbBoundNotification = xr.tcbBoundNotification :=
+  copyRegs_bound _ _ xr
+
+/-- The thread `t` confers no `grant`; the partner `5` waits on the endpoint `2` only and is bound to nothing. -/
+abbrev TI (t : ObjRef) (x : Tcb) : Prop :=
+  (∀ o a, (o, a) ∈ tcbStToAuth x.tcbState → a ≠ .grant ∧ (t = 5 → o = 2)) ∧ (t = 5 → x.tcbBoundNotification = none)
+
+theorem TI.state {t : ObjRef} {x : Tcb} (h : TI t x) {ts : ThreadState} (hts : ∀ o a, (o, a) ∉ tcbStToAuth ts) :
+    TI t { x with tcbState := ts } := ⟨fun o a m => absurd m (hts o a), h.2⟩
+
+/-- What the two-label policy needs of a state: `NRR`, the threads are `TI`, the endpoint `2` and the partner `5` are what they
+are, and no endpoint cap carries `grant`. Closed under the steps of the outcomes. -/
+structure Good (σ : State Unit) : Prop where
+  nrr : NRR σ
+  tcb : ∀ t x, σ.kheap t = some (.tcb x) → TI t x
+  q2 : ∃ q, σ.kheap 2 = some (.endpoint q)
+  t5 : ∃ x, σ.kheap 5 = some (.tcb x)
+  cn : ∀ p n cs l e b R, σ.kheap p = some (.cnode n cs) → cs l = some (.endpointCap e b R) → Rights.allowGrant ∉ R
+
+theorem Good.congr {σ σ' : State Unit} (h : Good σ) (e : σ'.kheap = σ.kheap) : Good σ' where
+  nrr := fun t x ep r pl hk => h.nrr t x ep r pl (by rw [← e]; exact hk)
+  tcb := fun t x hk => h.tcb t x (by rw [← e]; exact hk)
+  q2 := by rw [e]; exact h.q2
+  t5 := by rw [e]; exact h.t5
+  cn := fun p n cs l e' b R hk => h.cn p n cs l e' b R (by rw [← e]; exact hk)
+
+theorem Good.upd {σ : State Unit} (h : Good σ) {p : ObjRef} {ko : KernelObject}
+    (hn : ∀ x, ko = .tcb x → ∀ ep r pl, x.tcbState ≠ .blockedOnReceive ep (some r) pl)
+    (ht : ∀ x, ko = .tcb x → TI p x) (h2 : p = 2 → ∃ q, ko = .endpoint q) (h5 : p = 5 → ∃ x, ko = .tcb x)
+    (hc : ∀ n cs, ko ≠ .cnode n cs) : Good (updK σ p ko) where
+  nrr := h.nrr.upd hn
+  tcb := fun t x hk => by
+    rw [updK_kheap] at hk
+    by_cases e : t = p
+    · subst e; rw [Function.update_self] at hk; exact ht x (Option.some.inj hk)
+    · rw [Function.update_of_ne e] at hk; exact h.tcb t x hk
+  q2 := by
+    by_cases e : p = 2
+    · obtain ⟨q, hq⟩ := h2 e
+      subst e
+      exact ⟨q, by rw [updK_kheap, Function.update_self, hq]⟩
+    · obtain ⟨q, hq⟩ := h.q2
+      exact ⟨q, by rw [updK_kheap, Function.update_of_ne (Ne.symm e)]; exact hq⟩
+  t5 := by
+    by_cases e : p = 5
+    · obtain ⟨x, hx⟩ := h5 e
+      subst e
+      exact ⟨x, by rw [updK_kheap, Function.update_self, hx]⟩
+    · obtain ⟨x, hx⟩ := h.t5
+      exact ⟨x, by rw [updK_kheap, Function.update_of_ne (Ne.symm e)]; exact hx⟩
+  cn := fun q n cs l e b R hk hc' => by
+    rw [updK_kheap] at hk
+    by_cases e' : q = p
+    · subst e'; rw [Function.update_self] at hk; exact absurd (Option.some.inj hk) (hc n cs)
+    · rw [Function.update_of_ne e'] at hk; exact h.cn q n cs l e b R hk hc'
+
+theorem Good.of_blockStep {σ : State Unit} (h : Good σ) {t : ObjRef} {x : Tcb} {ts : ThreadState} (hx : σ.kheap t = some (.tcb x))
+    (hts : ∀ ep r pl, ts ≠ .blockedOnReceive ep (some r) pl) (hti : TI t { x with tcbState := ts }) :
+    Good (blockStep σ t x ts) :=
+  (h.upd (p := t) (ko := .tcb { x with tcbState := ts }) (fun y hy ep r pl => by cases hy; exact hts ep r pl)
+    (fun y hy => by cases hy; exact hti)
+    (fun e => by subst e; obtain ⟨q, hq⟩ := h.q2; rw [hx] at hq; cases hq) (fun _ => ⟨_, rfl⟩) (fun _ _ => nofun)).congr
+    (by rw [blockStep_kheap, updK_kheap])
+
+theorem Good.of_runStep {σ : State Unit} (h : Good σ) {d : ObjRef} {x : Tcb} (hx : σ.kheap d = some (.tcb x)) : Good (runStep σ d) := by
+  have e : tcbAt σ d = x := by simp only [tcbAt, hx]
+  unfold runStep
+  rw [e]
+  exact h.of_blockStep hx (fun _ _ _ h => nomatch h) ((h.tcb d x hx).state (fun o a m => by simp [tcbStToAuth] at m))
+
+theorem Good.of_push {σ : State Unit} (h : Good σ) {c r : ObjRef} {x : Tcb} {y : Reply} (hx : σ.kheap c = some (.tcb x))
+    (hy : σ.kheap r = some (.reply y)) (hcr : c ≠ r) : Good (replyPushStep σ c r) := by
+  have ex : tcbAt σ c = x := by simp only [tcbAt, hx]
+  have ey : replyAt σ r = y := by simp only [replyAt, hy]
+  have hx' : (updK σ r (.reply { y with replyTcb := some c })).kheap c = some (.tcb x) := by
+    rw [updK_kheap, Function.update_of_ne hcr]; exact hx
+  unfold replyPushStep
+  rw [ex, ey]
+  exact (h.upd (p := r) (ko := .reply { y with replyTcb := some c }) (fun _ hx => by cases hx) (fun _ hx => by cases hx)
+    (fun e => by subst e; obtain ⟨q, hq⟩ := h.q2; rw [hy] at hq; cases hq)
+    (fun e => by subst e; obtain ⟨z, hz⟩ := h.t5; rw [hy] at hz; cases hz) (fun _ _ => nofun)).of_blockStep hx'
+    (fun _ _ _ h => nomatch h) ((h.tcb c x hx).state (fun o a m => by simp [tcbStToAuth] at m))
+
+theorem Good.of_xfer {σ : State Unit} (h : Good σ) {e snd rcv : ObjRef} {q : Endpoint} {xs xr : Tcb}
+    (hq : σ.kheap e = some (.endpoint q)) (hs : σ.kheap snd = some (.tcb xs)) (hr : σ.kheap rcv = some (.tcb xr)) (d : ObjRef)
+    (badge : Badge) : Good (updK (deqStep σ e d) rcv (xferObj snd rcv badge (deqStep σ e d))) := by
+  have ens : e ≠ snd := fun c => by rw [c, hs] at hq; cases hq
+  have enr : e ≠ rcv := fun c => by rw [c, hr] at hq; cases hq
+  have hs' : (deqStep σ e d).kheap snd = some (.tcb xs) := by
+    unfold deqStep; rw [updK_kheap, Function.update_of_ne ens.symm]; exact hs
+  have hr' : (deqStep σ e d).kheap rcv = some (.tcb xr) := by
+    unfold deqStep; rw [updK_kheap, Function.update_of_ne enr.symm]; exact hr
+  have xo : xferObj snd rcv badge (deqStep σ e d) = .tcb (xferTcb xs xr badge) := by
+    unfold xferObj
+    simp only [Fl4ProofsA64.P4.tcbOf, hs', hr', Option.getD_some]
+  have h1 : Good (deqStep σ e d) := h.upd (p := e) (ko := .endpoint (epDeq (epAt σ e) d)) (fun x hx => by cases hx)
+    (fun x hx => by cases hx) (fun _ => ⟨_, rfl⟩)
+    (fun e5 => by subst e5; obtain ⟨x, hx⟩ := h.t5; rw [hx] at hq; cases hq) (fun _ _ => nofun)
+  rw [xo]
+  have t := h.tcb rcv xr hr
+  refine h1.upd (p := rcv) (ko := .tcb (xferTcb xs xr badge)) (fun x hx ep r' pl => ?_) (fun x hx => ?_)
+    (fun e2 => by subst e2; obtain ⟨q', hq'⟩ := h.q2; rw [hr] at hq'; cases hq') (fun _ => ⟨_, rfl⟩) (fun _ _ => nofun)
+  · cases hx; rw [(xferTcb_keep xs xr badge).1]; exact h.nrr _ xr ep r' pl hr
+  · cases hx
+    exact ⟨by rw [(xferTcb_keep xs xr badge).1]; exact t.1, fun e5 => by rw [xferTcb_bound]; exact t.2 e5⟩
+
+theorem jS_good {f : WFam} (h1 : ∀ ep r pl, f.t1.tcbState ≠ .blockedOnReceive ep (some r) pl)
+    (h5 : ∀ ep r pl, f.t5.tcbState ≠ .blockedOnReceive ep (some r) pl) (t1 : TI 1 f.t1) (t5 : TI 5 f.t5) : Good (jS f) where
+  nrr := jS_nrr h1 h5
+  tcb := fun t x hk => by
+    rw [jS_kheap] at hk
+    unfold jK at hk
+    split_ifs at hk with h0 h1' h2 h3 h4 h5' h6
+    · cases hk
+    · cases hk; rw [h1']; exact t1
+    · cases hk
+    · cases hk
+    · cases hk
+    · cases hk; rw [h5']; exact t5
+    · cases hk
+  q2 := ⟨f.ep, k2_of f⟩
+  t5 := ⟨f.t5, k5_of f⟩
+  cn := fun p n cs l e b R hk hc => by
+    rw [jS_kheap] at hk
+    unfold jK at hk
+    split_ifs at hk with h0 h1 h2 h3 h4 <;> try (cases hk; done)
+    cases hk
+    unfold csF at hc
+    split_ifs at hc
+    · cases hc; simp [rwF]
+    · cases hc
+
+theorem tiF_run (t : ObjRef) : TI t (tcbF .running none) := ⟨fun o a m => by simp [tcbF, tcbStToAuth] at m, fun _ => rfl⟩
+
+theorem tiF_rcv (r : Option ObjRef) : TI 5 (tcbF (rcvSt r) none) := ⟨fun o a m => by
+  simp [tcbF, rcvSt, tcbStToAuth] at m
+  obtain ⟨rfl, rfl⟩ := m
+  exact ⟨by decide, fun _ => rfl⟩, fun _ => rfl⟩
+
+theorem tiF_snd (pl : SenderPayload) (hg : pl.senderCanGrant = false) : TI 5 (tcbF (.blockedOnSend 2 pl) none) := ⟨fun o a m => by
+  simp [tcbF, tcbStToAuth, hg] at m
+  rcases m with ⟨rfl, rfl⟩ | ⟨-, rfl, rfl⟩ <;> exact ⟨by decide, fun _ => rfl⟩, fun _ => rfl⟩
+
 /-! ### The policy the witnesses are generic over -/
 
 /-- What the outcome witnesses use of a policy `aag` with subject `l`: the notification `0` is hidden, the objects of a state of the
@@ -154,7 +305,7 @@ family are `PasRefined` (given no thread is blocked receiving with a Reply objec
 the subject's thread `1` and the partner `5` are readable. -/
 structure WitAag {L : Type} (aag : PASA L) (l : L) : Prop where
   lsub : l = aag.subject
-  refined : ∀ σ, WitSt σ → NRR σ → PasRefined aag σ
+  refined : ∀ σ, WitSt σ → Good σ → PasRefined aag σ
   hidden : ¬ aag.canRead 0
   cap4 : aag.objAbs 4 = aag.objAbs 1
   rd1 : aag.canRead 1
@@ -171,12 +322,12 @@ theorem sendIpc_plain_core_gen {L : Type} {aag : PASA L} {l : L} (A : WitAag aag
       ((), t') ∈ (sendIpc (Z := Unit) true false 7 false false false 1 2 (jS (fSend none nAct))).1 ∧
       ReadsEquiv aag s' t' ∧ s'.kheap 0 = some (.notification nIdle) ∧ t'.kheap 0 = some (.notification nAct) ∧
       PasRefined aag s' ∧ PasRefined aag t' := by
-  have ok : ∀ o, (o = nIdle ∨ o = nAct) → WitSt (plainStep (jS (fSend none o)) 1 2 5 7) ∧ NRR (plainStep (jS (fSend none o)) 1 2 5 7) := fun o ho => by
+  have ok : ∀ o, (o = nIdle ∨ o = nAct) → WitSt (plainStep (jS (fSend none o)) 1 2 5 7) ∧ Good (plainStep (jS (fSend none o)) 1 2 5 7) := fun o ho => by
     have S := jS_witSt (fSend_ok none (fun _ h => nomatch h) o (ntfn_ok ho))
-    have N : NRR (jS (fSend none o)) := jS_nrr (fun _ _ _ h => nomatch h) (fun _ _ _ h => by cases h)
+    have N : Good (jS (fSend none o)) := jS_good (fun _ _ _ h => nomatch h) (fun _ _ _ h => by cases h) (tiF_run 1) (tiF_rcv none)
     obtain ⟨S', x, hx, w⟩ := S.of_xfer (e := 2) (snd := 1) (rcv := 5) (k2_of _) (k1_of _) (k5_of _) 5 7
     exact ⟨S'.of_runStep (d := 5) (by decide) hx w,
-      (N.of_xfer (e := 2) (snd := 1) (rcv := 5) (k2_of _) (k1_of _) (k5_of _) 5 7).of_runStep 5⟩
+      (N.of_xfer (e := 2) (snd := 1) (rcv := 5) (k2_of _) (k1_of _) (k5_of _) 5 7).of_runStep hx⟩
   have P := jS_pair_gen aag l A.lsub A.hidden (fSend none nIdle) pair_ne
   have ms : ((), plainStep (jS (fSend none nIdle)) 1 2 5 7) ∈
       (sendIpc (Z := Unit) true false 7 false false false 1 2 (jS (fSend none nIdle))).1 := by
@@ -276,13 +427,14 @@ theorem receiveIpc_plain_core_gen {L : Type} {aag : PASA L} {l : L} (A : WitAag 
       ReadsEquiv aag s' t' ∧ s'.kheap 0 = some (.notification nIdle) ∧ t'.kheap 0 = some (.notification nAct) ∧
       PasRefined aag s' ∧ PasRefined aag t' := by
   have ok : ∀ o, (o = nIdle ∨ o = nAct) → WitSt (runStep (rxStep (jS (fRecv plP o)) 1 2 5 plP.senderBadge) 5) ∧
-      NRR (runStep (rxStep (jS (fRecv plP o)) 1 2 5 plP.senderBadge) 5) := fun o ho => by
+      Good (runStep (rxStep (jS (fRecv plP o)) 1 2 5 plP.senderBadge) 5) := fun o ho => by
     have S := jS_witSt (fRecv_ok plP o (ntfn_ok ho))
-    have N : NRR (jS (fRecv plP o)) := jS_nrr (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h)
+    have N : Good (jS (fRecv plP o)) := jS_good (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h) (tiF_run 1) (tiF_snd plP rfl)
     have hrest := (recv_facts (fRecv_head plP rfl o)).rest
     obtain ⟨S1, x1, hx1, w1⟩ := S.of_xfer (e := 2) (snd := 5) (rcv := 1) (k2_of _) (k5_of _) (k1_of _) 5 plP.senderBadge
     exact ⟨S1.of_runStep (d := 5) (by decide) ((hrest 5 (by decide) (by decide)).trans (k5_of _)) (S.tcb _ _ (k5_of _)).2,
-      (N.of_xfer (e := 2) (snd := 5) (rcv := 1) (k2_of _) (k5_of _) (k1_of _) 5 plP.senderBadge).of_runStep 5⟩
+      (N.of_xfer (e := 2) (snd := 5) (rcv := 1) (k2_of _) (k5_of _) (k1_of _) 5 plP.senderBadge).of_runStep
+        ((hrest 5 (by decide) (by decide)).trans (k5_of _))⟩
   have P := jS_pair_gen aag l A.lsub A.hidden (fRecv plP nIdle) pair_ne
   have ms := receiveIpc_plain_out (fRecv_head plP rfl nIdle) rfl 0 {} true
   have mt := receiveIpc_plain_out (fRecv_head plP rfl nAct) rfl 0 {} true
@@ -303,14 +455,15 @@ theorem receiveIpc_call_core_gen {L : Type} {aag : PASA L} {l : L} (A : WitAag a
       ReadsEquiv aag s' t' ∧ s'.kheap 0 = some (.notification nIdle) ∧ t'.kheap 0 = some (.notification nAct) ∧
       PasRefined aag s' ∧ PasRefined aag t' := by
   have ok : ∀ o, (o = nIdle ∨ o = nAct) → WitSt (replyPushStep (rxStep (jS (fRecv clP o)) 1 2 5 clP.senderBadge) 5 3) ∧
-      NRR (replyPushStep (rxStep (jS (fRecv clP o)) 1 2 5 clP.senderBadge) 5 3) := fun o ho => by
+      Good (replyPushStep (rxStep (jS (fRecv clP o)) 1 2 5 clP.senderBadge) 5 3) := fun o ho => by
     have S := jS_witSt (fRecv_ok clP o (ntfn_ok ho))
-    have N : NRR (jS (fRecv clP o)) := jS_nrr (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h)
+    have N : Good (jS (fRecv clP o)) := jS_good (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h) (tiF_run 1) (tiF_snd clP rfl)
     have hrest := (recv_facts (fRecv_call clP rfl o).toSendHead).rest
     obtain ⟨S1, x1, hx1, w1⟩ := S.of_xfer (e := 2) (snd := 5) (rcv := 1) (k2_of _) (k5_of _) (k1_of _) 5 clP.senderBadge
     exact ⟨(S1.of_push (c := 5) (r := 3) ((hrest 5 (by decide) (by decide)).trans (k5_of _))
       ((hrest 3 (by decide) (by decide)).trans (k3_of _)) (by decide)).1,
-      (N.of_xfer (e := 2) (snd := 5) (rcv := 1) (k2_of _) (k5_of _) (k1_of _) 5 clP.senderBadge).of_push 5 3⟩
+      (N.of_xfer (e := 2) (snd := 5) (rcv := 1) (k2_of _) (k5_of _) (k1_of _) 5 clP.senderBadge).of_push
+        ((hrest 5 (by decide) (by decide)).trans (k5_of _)) ((hrest 3 (by decide) (by decide)).trans (k3_of _)) (by decide)⟩
   have P := jS_pair_gen aag l A.lsub A.hidden (fRecv clP nIdle) pair_ne
   have ms := receiveIpc_call_out (fRecv_call clP rfl nIdle) rfl (Or.inr rfl) 0 {} {} true
   have mt := receiveIpc_call_out (fRecv_call clP rfl nAct) rfl (Or.inr rfl) 0 {} {} true

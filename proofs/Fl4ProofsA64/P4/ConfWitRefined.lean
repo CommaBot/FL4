@@ -307,11 +307,37 @@ theorem WitSt.noSc {σ : State Unit} (S : WitSt σ) {p : ObjRef} {s : SchedConte
     σ.kheap p ≠ some (.schedContext s n) := fun h => by
   rcases S.kinds _ _ h with ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, _, e⟩ <;> cases e
 
-/-- **`PasRefined` for the unified witness states.** The policy has every edge between nonzero objects (`hall`), all nonzero
-a thread blocked receiving with a Reply object has that object's label (`hrl`); no thread waits on the notification `0`. -/
+/-- The cap of a witness state that confers authority is an endpoint cap in a CNode (the TCBs' caps are null). -/
+theorem WitSt.capsEp {σ : State Unit} (S : WitSt σ) {ptr : CslotPtr} {e : ObjRef} {b : Badge} {R : CapRights}
+    (h : capsOfState σ ptr = some (.endpointCap e b R)) :
+    ∃ n cs, σ.kheap ptr.1 = some (.cnode n cs) ∧ cs ptr.2 = some (.endpointCap e b R) := by
+  unfold capsOfState at h
+  cases hk : σ.kheap ptr.1 with
+  | none => rw [hk] at h; cases h
+  | some ko =>
+    rw [hk] at h
+    rcases S.kinds _ _ hk with ⟨y, rfl⟩ | ⟨x, rfl⟩ | ⟨q, rfl⟩ | ⟨y, rfl⟩ | ⟨n, cs, rfl⟩
+    · exact absurd h (by simp [capOf])
+    · have w := (S.tcb _ _ hk).2
+      cases tcbCnodeMap_null x w.c1 w.c2 w.c3 w.c4 w.c5 w.c6 w.c7 h
+    · exact absurd h (by simp [capOf])
+    · exact absurd h (by simp [capOf])
+    · simp only [capOf] at h
+      exact ⟨n, cs, rfl, h⟩
+
+/-- **`PasRefined` for the unified witness states.** The policy has every edge between nonzero objects except the excluded ones
+`ex` (`hall`); the state uses none of them: not by its caps (`hcap`), thread states (`hst`), bound notifications (`hbd`) or Reply
+links (`hrp`). All nonzero, a thread blocked receiving with a Reply object has that object's label (`hrl`); no thread waits on the
+notification `0`. -/
 theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ) (hwf : aag.PolicyWf)
     (hirq : ∀ i, aag.objAbs 100 = aag.irqAbs i) (hdom : ∀ p, p ≠ 0 → aag.objAbs p ∈ aag.domainAbs 0)
-    (hall : ∀ x y a, x ≠ 0 → y ≠ 0 → (aag.objAbs x, a, aag.objAbs y) ∈ aag.policy)
+    (ex : ObjRef → Auth → ObjRef → Prop)
+    (hall : ∀ x y a, x ≠ 0 → y ≠ 0 → ¬ ex x a y → (aag.objAbs x, a, aag.objAbs y) ∈ aag.policy)
+    (hcap : ∀ ptr e b R a, capsOfState σ ptr = some (.endpointCap e b R) → a ∈ capAuthConferred (.endpointCap e b R) → ¬ ex ptr.1 a e)
+    (hst : ∀ t x o a, σ.kheap t = some (.tcb x) → (o, a) ∈ tcbStToAuth x.tcbState → ¬ ex t a o)
+    (hbd : ∀ t x n a, σ.kheap t = some (.tcb x) → x.tcbBoundNotification = some n →
+      (a = .receive ∨ a = .reset ∨ a = .timerBound) → ¬ ex t a n)
+    (hrp : ∀ r y t, σ.kheap r = some (.reply y) → y.replyTcb = some t → ¬ ex r .reply t)
     (hrl : ∀ t x ep r pl, σ.kheap t = some (.tcb x) → x.tcbState = .blockedOnReceive ep (some r) pl →
       aag.objAbs t = aag.objAbs r) : PasRefined aag σ := by
   have noRc : ∀ sl r rr, capsOfState σ sl ≠ some (.replyCap r rr) := fun sl r rr h => by
@@ -334,7 +360,7 @@ theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ
       · simp [capAuthConferred] at h3
       · simp only [objRefsAc, objRefs, Set.mem_singleton_iff] at h2
         subst h2
-        exact hall _ _ _ hp he
+        exact hall _ _ _ hp he (hcap _ _ _ _ _ h1 h3)
     | untyped ptr cap oref h1 h2 =>
       rcases (S.caps h1).2 with rfl | ⟨e, b, R, rfl, -⟩ <;> simp [untypedRange] at h2
     | threadSt o o' st a h1 h2 =>
@@ -342,12 +368,12 @@ theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ
       obtain ⟨t, ht, rfl⟩ := h1
       have hs := kheap_of_tcbOf ht
       obtain ⟨hp, w⟩ := S.tcb _ _ hs
-      exact hall _ _ _ hp (w.st _ _ h2)
+      exact hall _ _ _ hp (w.st _ _ h2) (hst _ _ _ _ hs h2)
     | bound oref oref' a h1 h2 =>
       obtain ⟨t, ht, hb⟩ := h1
       have hs := kheap_of_tcbOf ht
       obtain ⟨hp, w⟩ := S.tcb _ _ hs
-      exact hall _ _ _ hp (w.bn _ hb)
+      exact hall _ _ _ hp (w.bn _ hb) (hbd _ _ _ _ hs hb h2)
     | cdt slot slot' h1 => rw [S.cdt] at h1; cases h1
     | cdtDel slot slot' h1 => rw [S.cdt] at h1; cases h1
     | hrefTcb t v h1 =>
@@ -370,7 +396,7 @@ theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ
     | replyTcb r t h1 =>
       obtain ⟨x, hx, ht⟩ := h1
       obtain ⟨hp, -, hn⟩ := S.rep _ _ hx
-      exact hall _ _ _ hp (hn _ ht)
+      exact hall _ _ _ hp (hn _ ht) (hrp _ _ _ hx ht)
     | vref p p' a h1 => rw [S.vrefs] at h1; cases h1
     | scYieldFrom sc t h1 => obtain ⟨s, n, hs, _⟩ := h1; exact absurd hs S.noSc
   · intro l a l' h
