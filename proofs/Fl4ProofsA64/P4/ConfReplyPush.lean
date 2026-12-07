@@ -17,9 +17,9 @@ variable {L Z : Type} [StateExt Z] [ExtView Z]
 
 /-- Caller, callee and Reply object exist, and the push does not donate a scheduling context. -/
 structure NoDonatePre (caller callee r : ObjRef) (canDonate : Bool) (σ : State Z) : Prop where
-  caller : ∃ x, σ.kheap caller = some (.tcb x)
-  callee : ∃ x, σ.kheap callee = some (.tcb x)
-  reply : ∃ y, σ.kheap r = some (.reply y)
+  hasCaller : ∃ x, σ.kheap caller = some (.tcb x)
+  hasCallee : ∃ x, σ.kheap callee = some (.tcb x)
+  hasReply : ∃ y, σ.kheap r = some (.reply y)
   noDonate : ¬ ((tcbAt σ caller).tcbSchedContext ≠ none ∧ (tcbAt σ callee).tcbSchedContext = none ∧ canDonate = true)
 
 def replyPushStep (σ : State Z) (caller r : ObjRef) : State Z :=
@@ -28,9 +28,9 @@ def replyPushStep (σ : State Z) (caller r : ObjRef) : State Z :=
 theorem replyPush_noDonate_out {caller callee r : ObjRef} {cd : Bool} {σ : State Z}
     (h : NoDonatePre caller callee r cd σ) :
     replyPush (Z := Z) caller callee r cd σ = ({((), replyPushStep σ caller r)}, False) := by
-  obtain ⟨x, hx⟩ := h.caller
-  obtain ⟨z, hz⟩ := h.callee
-  obtain ⟨y, hy⟩ := h.reply
+  obtain ⟨x, hx⟩ := h.hasCaller
+  obtain ⟨z, hz⟩ := h.hasCallee
+  obtain ⟨y, hy⟩ := h.hasReply
   have ex : tcbAt σ caller = x := by simp only [tcbAt, hx]
   have ez : tcbAt σ callee = z := by simp only [tcbAt, hz]
   have ey : replyAt σ r = y := by simp only [replyAt, hy]
@@ -56,10 +56,10 @@ theorem replyPush_noDonate_reads_respects (aag : PASA L) (l : L) (caller callee 
     ReadsRespects aag l (NoDonatePre (Z := Z) caller callee r cd) (replyPush caller callee r cd) := by
   refine ReadsRespects.of_outcome_unit aag l (fun σ => replyPushStep σ caller r)
     (fun σ h => congrArg Prod.fst (replyPush_noDonate_out h)) (fun s t hI hA hs ht => ?_)
-  obtain ⟨x, hx⟩ := hs.caller
-  obtain ⟨x', hx'⟩ := ht.caller
-  obtain ⟨y, hy⟩ := hs.reply
-  obtain ⟨y', hy'⟩ := ht.reply
+  obtain ⟨x, hx⟩ := hs.hasCaller
+  obtain ⟨x', hx'⟩ := ht.hasCaller
+  obtain ⟨y, hy⟩ := hs.hasReply
+  obtain ⟨y', hy'⟩ := ht.hasReply
   have e1 : tcbAt s caller = x := by simp only [tcbAt, hx]
   have e2 : tcbAt t caller = x' := by simp only [tcbAt, hx']
   have e3 : replyAt s r = y := by simp only [replyAt, hy]
