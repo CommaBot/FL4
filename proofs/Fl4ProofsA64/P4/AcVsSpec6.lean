@@ -6,6 +6,7 @@ the other outcomes (`extVSpace`, `deriveSubframe`, `testAndClearAccessed`, `vcpu
 Premises (arguments): those of `archDecode_vs_ok`, and `hs2f` for a Stage-2 frame cap's plain-view fall-through (S4c).
 -/
 import Fl4ProofsA64.P4.AcVsSpec5
+import Fl4ProofsA64.P4.AcDecodeIrq
 
 namespace Fl4ProofsA64.P4
 
@@ -32,6 +33,7 @@ theorem extKindOfAsid_state {asid : Asid} {σ : State Unit} {k : Option ExtRootK
   subst e1
   exact congrArg Prod.snd (pure_mem h1)
 
+set_option maxHeartbeats 4000000 in
 /-- **The `spec` arm of the arch decoder.** -/
 theorem fl4ArchDecode_spec_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot : RootAlignedA σ)
     (lvUniq : ∀ q sh sh', VsReach σ q sh → VsReach σ q sh' → sh = sh')
@@ -93,46 +95,73 @@ theorem fl4ArchDecode_spec_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot 
     | stage2VSpaceCap a b => exact fin2 (fun a e => by cases e) h
     | highVSpaceCap a b => exact (thr h).elim
     | stage2FrameCap p R sz d m =>
-      split_ifs at h
-      · exact fin2 (fun a e => by cases e) h
-      · exact fin2 (fun a e => by cases e) h
-      · exact fin2 (fun a e => by cases e) h
-      · split at h <;> first | exact fin2 (fun a e => by cases e) h | exact (thr h).elim
-      · have e := (returnOk_ok h).1; cases e
-      · exact fin (fun hm => hs2f _ _ _ _ _ rfl hm) h
+      by_cases c1 : l = .ext .armPageDeriveSubframe
+      · rw [if_pos c1] at h; exact fin2 (fun a e => by cases e) h
+      rw [if_neg c1] at h
+      by_cases c2 : l = .ext .armPageTestAndClearAccessed
+      · rw [if_pos c2] at h; exact fin2 (fun a e => by cases e) h
+      rw [if_neg c2] at h
+      by_cases c3 : isPageFlushLabel (invocationType (specLabelWord l))
+      · rw [if_pos c3] at h; exact fin2 (fun a e => by cases e) h
+      rw [if_neg c3] at h
+      by_cases c4 : l = archL .armPageMap ∧ args.length > 2 ∧ ex.length > 0
+      · rw [if_pos c4] at h
+        split at h <;> first | exact fin2 (fun a e => by cases e) h | exact (thr h).elim
+      rw [if_neg c4] at h
+      by_cases c5 : l = archL .armPageUnmap
+      · rw [if_pos c5] at h; have e := (returnOk_ok h).1; cases e
+      rw [if_neg c5] at h
+      exact fin (fun hm => hs2f _ _ _ _ _ rfl hm) h
   | frameCap p R sz d m =>
-    split_ifs at h
-    · exact fin2 (fun a e => by cases e) h
-    · obtain ⟨k, s1, hk, h2⟩ := bindE_ok h
+    by_cases c1 : l = .ext .armPageDeriveSubframe
+    · rw [if_pos c1] at h; exact fin2 (fun a e => by cases e) h
+    rw [if_neg c1] at h
+    by_cases c2 : l = .ext .armPageTestAndClearAccessed
+    · rw [if_pos c2] at h
+      obtain ⟨k, s1, hk, h2⟩ := bindE_ok h
       have e := kind hk; subst e
       cases k <;> exact fin2 (fun a e => by cases e) h2
-    · obtain ⟨k, s1, hk, h2⟩ := bindE_ok h
+    rw [if_neg c2] at h
+    by_cases c3 : isPageFlushLabel (invocationType (specLabelWord l))
+    · rw [if_pos c3] at h
+      obtain ⟨k, s1, hk, h2⟩ := bindE_ok h
       have e := kind hk; subst e
       cases k with
       | some _ => exact fin2 (fun a e => by cases e) h2
       | none => exact fin (fun hm => (decodeFl4FrInvFlush_shape hm).ok) h2
-    · split at h <;> first | exact fin2 (fun a e => by cases e) h | exact fin A h
-    · split at h
+    rw [if_neg c3] at h
+    by_cases c4 : l = archL .armPageMap ∧ args.length > 2 ∧ ex.length > 0
+    · rw [if_pos c4] at h
+      split at h <;> first | exact fin2 (fun a e => by cases e) h | exact fin A h
+    rw [if_neg c4] at h
+    by_cases c5 : l = archL .armPageUnmap
+    · rw [if_pos c5] at h
+      split at h
       · obtain ⟨k, s1, hk, h2⟩ := bindE_ok h
         have e := extKindOfAsid_state (liftE_ok hk); subst e
         cases k with
         | some _ => have e := (returnOk_ok h2).1; cases e
         | none => exact fin A h2
       · exact fin A h
-    · exact fin A h
+    rw [if_neg c5] at h
+    exact fin A h
   | pageTableCap p t m =>
     cases t with
     | vsRootPtT =>
-      split_ifs at h
-      · exact fin (fun hm => (decodeFl4VsInvFlush_shape hm).ok) h
-      · exact fin A h
+      by_cases c1 : isVSpaceFlushLabel (invocationType (specLabelWord l))
+      · rw [if_pos c1] at h; exact fin (fun hm => (decodeFl4VsInvFlush_shape hm).ok) h
+      rw [if_neg c1] at h; exact fin A h
     | normalPtT =>
-      split_ifs at h
-      · split at h
+      by_cases c1 : l = archL .armPageTableMap ∧ args.length > 1 ∧ ex.length > 0
+      · rw [if_pos c1] at h
+        split at h
         · obtain ⟨-, h2⟩ := whenE_ok h
           split at h2 <;> first | exact fin2 (fun a e => by cases e) h2 | exact fin A h2
         · exact fin A h
-      · split at h
+      rw [if_neg c1] at h
+      by_cases c2 : l = archL .armPageTableUnmap
+      · rw [if_pos c2] at h
+        split at h
         · obtain ⟨k, s1, hk, h2⟩ := bindE_ok h
           have e := extKindOfAsid_state (liftE_ok hk); subst e
           cases k with
@@ -142,29 +171,46 @@ theorem fl4ArchDecode_spec_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot 
             have e := (returnOk_ok h4).1; cases e
           | none => exact fin A h2
         · exact fin A h
-      · exact fin A h
+      rw [if_neg c2] at h
+      exact fin A h
   | asidPoolCap p b =>
     split at h
-    · split_ifs at h
-      · exact fin2 (fun a e => by cases e) h
-      · exact fin A h
+    · by_cases c1 : l = archL .armASIDPoolAssign
+      · rw [if_pos c1] at h; exact fin2 (fun a e => by cases e) h
+      rw [if_neg c1] at h; exact fin A h
     · exact fin A h
   | vcpuCap v =>
-    split_ifs at h
-    · exact fin2 (fun a e => by cases e) h
-    · exact fin2 (fun a e => by cases e) h
-    · exact fin2 (fun a e => by cases e) h
-    · exact fin2 (fun a e => by cases e) h
-    · exact fin2 (fun a e => by cases e) h
-    · exact fin2 (fun a e => by cases e) h
-    · exact fin2 (fun a e => by cases e) h
-    · obtain ⟨j, s1, hj, h2⟩ := bindE_ok h
+    by_cases c1 : l = .ext .armVCPUReadState
+    · rw [if_pos c1] at h; exact fin2 (fun a e => by cases e) h
+    rw [if_neg c1] at h
+    by_cases c2 : l = .ext .armVCPUWriteState
+    · rw [if_pos c2] at h; exact fin2 (fun a e => by cases e) h
+    rw [if_neg c2] at h
+    by_cases c3 : l = .ext .armVCPURun
+    · rw [if_pos c3] at h; exact fin2 (fun a e => by cases e) h
+    rw [if_neg c3] at h
+    by_cases c4 : l = archL .armVCPUReadReg
+    · rw [if_pos c4] at h; exact fin2 (fun a e => by cases e) h
+    rw [if_neg c4] at h
+    by_cases c5 : l = archL .armVCPUWriteReg
+    · rw [if_pos c5] at h; exact fin2 (fun a e => by cases e) h
+    rw [if_neg c5] at h
+    by_cases c6 : l = archL .armVCPUInjectIRQ
+    · rw [if_pos c6] at h; exact fin2 (fun a e => by cases e) h
+    rw [if_neg c6] at h
+    by_cases c7 : l = archL .armVCPUAckVPPI
+    · rw [if_pos c7] at h; exact fin2 (fun a e => by cases e) h
+    rw [if_neg c7] at h
+    by_cases c8 : l = archL .armVCPUSetTCB
+    · rw [if_pos c8] at h
+      obtain ⟨j, s1, hj, h2⟩ := bindE_ok h
       split at h2
       · have e := (returnOk_ok h2).1; cases e
       · have e := (returnOk_ok h2).1
         cases e
         exact hvset hj
-    · exact fin A h
+    rw [if_neg c8] at h
+    exact fin A h
   | asidControlCap => exact fin A h
   | sgiSignalCap a b => exact fin A h
   | smcCap a => exact fin A h
