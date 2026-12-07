@@ -43,9 +43,9 @@ theorem inactStep_equiv {aag : PASA L} {l : L} {s t : State Unit} {p d : ObjRef}
 /-- The tail of the no-grant arm, from a state `σ1` where the sender `p` (no fault) and receiver `d` (no scheduling context) are TCBs. -/
 theorem inact_tail {σ1 : State Unit} {p d : ObjRef} (pd : p ≠ d) {yp xd : Tcb} (hyp : σ1.kheap p = some (.tcb yp))
     (hxd : σ1.kheap d = some (.tcb xd)) (hsc : xd.tcbSchedContext = none) :
-    (setThreadState (Z := Unit) p .inactive σ1 >>= fun _ => setThreadState (Z := Unit) d .running >>= fun _ =>
+    ((setThreadState (Z := Unit) p .inactive >>= fun _ => setThreadState (Z := Unit) d .running >>= fun _ =>
       getTcbObjRef (Z := Unit) Tcb.tcbSchedContext d >>= fun destSc => ifSporadicCurScTestRefillUnblockCheck destSc >>= fun _ =>
-      possibleSwitchTo d) = ({((), inactStep σ1 p d)}, False) := by
+      possibleSwitchTo d : SMonad Unit Unit) σ1) = ({((), inactStep σ1 p d)}, False) := by
   have e1 : tcbAt σ1 p = yp := by simp only [tcbAt, hyp]
   have inact := setThreadState_unsched_eq (ts := .inactive) hyp (Or.inl rfl)
   have hd2 : (blockStep σ1 p yp .inactive).kheap d = some (.tcb xd) := by
