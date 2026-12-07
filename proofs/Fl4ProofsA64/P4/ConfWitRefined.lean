@@ -284,9 +284,7 @@ theorem _root_.Fl4ProofsA64.P4.WitTcb.cap_cases {x : Tcb} (w : WitTcb x) {i : Cn
     unfold tcbCnodeMap at h
     simp only [Function.update_apply] at h
     split_ifs at h <;> first
-      | (obtain rfl := Option.some.inj h
-         first | exact Or.inl w.c1 | exact Or.inl w.c2 | exact Or.inr rfl | exact Or.inl w.c4 | exact Or.inl w.c5
-           | exact Or.inl w.c6 | exact Or.inl w.c7)
+      | (obtain rfl := Option.some.inj h; first | exact Or.inl w.c1 | exact Or.inl w.c2 | exact Or.inr rfl | exact Or.inl w.c4 | exact Or.inl w.c5 | exact Or.inl w.c6 | exact Or.inl w.c7)
       | simp at h
   rcases key with e | e
   · exact Or.inl e
@@ -393,9 +391,9 @@ theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ
       · simp only [objRefsAc, objRefs, Set.mem_singleton_iff] at h2
         subst h2
         exact hall _ _ _ hp he (hcap _ _ _ _ _ h1 h3)
-      · have h2' : oref ∈ ptrRange p0 (pageBitsForSize vms) := h2
-        have ho : oref ≠ 0 := fun e => by
-          have e' : oref.toNat = 0 := by rw [e]; rfl
+      · have h2' : y ∈ ptrRange p0 (pageBitsForSize vms) := h2
+        have ho : y ≠ 0 := fun e => by
+          have e' : y.toNat = 0 := by rw [e]; rfl
           have h1' := h2'.1
           have hp0' : p0.toNat ≠ 0 := fun c => hp0 (BitVec.eq_of_toNat_eq (by simpa using c))
           omega
