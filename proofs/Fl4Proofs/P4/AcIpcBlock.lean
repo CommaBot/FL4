@@ -124,7 +124,7 @@ theorem setThreadState_own_iv (hm : aag.mayEditReadyQueues) (t : ObjRef) (st : T
   · refine IV.threadSet_obj hm _ t (fun σ tcb _ _ => ⟨?_, fun hw => rfl⟩) fun σ tcb hs hk => ⟨?_, ?_⟩
     · exact Relation.ReflTransGen.single (.lrefl _ _ hown)
     · exact PasRefined.of_tcbLink (p := t) (t := tcb) (t' := { tcb with tcbState := st }) hs.1 hk rfl rfl rfl rfl rfl
-        rfl rfl rfl rfl (fun sc h => Or.inl h) (fun x hx => Or.inr (hst x hx))
+        rfl rfl (fun sc h => Or.inl h) (fun x hx => Or.inr (hst x hx))
         (fun ep r pl h => Or.inr (hrr _ hs.2 ep r pl h))
     · rw [capsOfState_update_same (new := .tcb { tcb with tcbState := st }) hk rfl (by rfl)]
       exact hs.2
@@ -194,7 +194,7 @@ theorem doNbrecvFailedTransfer_iv (hm : aag.mayEditReadyQueues) (t : ObjRef)
     obtain ⟨_, rfl⟩ := h
     rfl
   · exact PasRefined.of_tcbLink (p := t) (t := tcb) (t' := { tcb with tcbArch := archTcbContextSet uc' tcb.tcbArch })
-      hp hk rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun sc h => Or.inl h) (fun x hx => Or.inl hx)
+      hp hk rfl rfl rfl rfl rfl rfl rfl (fun sc h => Or.inl h) (fun x hx => Or.inl hx)
       (fun _ _ _ _ => Or.inl rfl)
 
 /-- **`receiveIpcBlocked`**: no sender waits; the receiver blocks (or, non-blocking, fails). -/

@@ -275,7 +275,7 @@ theorem XferA.pas {aag : PASX L} {σ σ' : State Z} (h : XferA recv B σ σ') (h
   rcases h.heap with e | ⟨t, regs, k, e⟩
   · exact PasRefined.of_same hp e h.cdt h.irqNode (by rw [h.arch])
   · exact PasRefined.of_tcbLink (p := recv) (t := t) (t' := { t with tcbArch := setRegs t.tcbArch regs }) hp k e
-      h.cdt h.irqNode (by rw [h.arch]) rfl rfl rfl rfl rfl (fun _ h => Or.inl h) (fun _ h => Or.inl h)
+      h.cdt h.irqNode (by rw [h.arch]) rfl rfl rfl (fun _ h => Or.inl h) (fun _ h => Or.inl h)
       (fun _ _ _ _ => Or.inl rfl)
 
 /-- A transfer to a **subject** receiver, into memory the subject may write, preserves integrity. -/
