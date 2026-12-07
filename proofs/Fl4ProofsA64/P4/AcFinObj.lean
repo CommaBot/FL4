@@ -308,6 +308,12 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
       obtain ⟨x', hv, ht⟩ := h1
       obtain ⟨x0, h0, e⟩ := ntf x x' hv
       exact hp.objs _ _ _ (.ntfnSc x y ⟨x0, h0, e ▸ ht⟩)
+    | replyTcb _ _ h1 =>
+      obtain ⟨rep, hr, ht⟩ := h1
+      obtain ⟨rep0, h0, e⟩ := rp _ rep hr
+      rcases e with e | e
+      · exact hp.objs _ _ _ (.replyTcb _ _ ⟨rep0, h0, e ▸ ht⟩)
+      · rw [e] at ht; cases ht
     | replyCapTcb ptr r _ a h1 =>
       obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
       obtain ⟨rep0, h0, e⟩ := rp r rep hr

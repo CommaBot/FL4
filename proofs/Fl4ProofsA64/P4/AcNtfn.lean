@@ -125,6 +125,9 @@ theorem PasRefined.of_ntfnUpdate {σ σ' : State Z} {n : ObjRef} {xo xo' : Notif
       exact .ntfnSc m sc ⟨xo, hold, by rw [← hsc]; exact ht⟩
     · rw [hk, Function.update_of_ne hx] at hv
       exact .ntfnSc m sc ⟨y, hv, ht⟩
+  | .replyTcb _ _ h1 =>
+    obtain ⟨rep, hr, ht⟩ := h1
+    exact .replyTcb _ _ ⟨rep, nt _ _ hr (by simp), ht⟩
   | .replyCapTcb _ _ _ _ h1 =>
     obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
     exact .replyCapTcb _ _ _ _ ⟨r', by rwa [cs] at hc, ha, rep, nt _ _ hr (by simp), ht⟩

@@ -98,6 +98,9 @@ theorem PasRefined.of_frameC {σ σ' : State Z} (hp : PasRefined aag σ) (h : Fr
   | ntfnSc _ _ h1 =>
     obtain ⟨x, hv, ht⟩ := h1
     exact .ntfnSc _ _ ⟨x, h.back hv (by rintro ⟨a, b, e⟩; cases e), ht⟩
+  | replyTcb _ _ h1 =>
+    obtain ⟨rep, hr, ht⟩ := h1
+    exact .replyTcb _ _ ⟨rep, h.back hr (by rintro ⟨a, b, e⟩; cases e), ht⟩
   | replyCapTcb _ _ _ _ h1 =>
     obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
     exact .replyCapTcb _ _ _ _ ⟨r', cs ▸ hc, ha, rep, h.back hr (by rintro ⟨a, b, e⟩; cases e), ht⟩
