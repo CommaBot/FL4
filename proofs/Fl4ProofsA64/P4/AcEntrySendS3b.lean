@@ -11,7 +11,7 @@ record at the post-budget state:
   guarded by the preempted run (`herr`, `R1`). The global `∀ k, NoVirt (irqOracle k)` is gone: the `w1` witness world's oracle
   is the VGIC-maintenance line ("no pending interrupt"), so it does not reach the preempt branch and a witness does not
   exercise this path;
-* `hNoVM` [S] (VCPU), run-guarded, and [P] `hV` (`numListRegs ≤ 64` at the body's outcomes).
+* `hNoVM` [S] (VCPU), run-guarded, and [P] `hV` (`numListRegs ≤ 64` at the entry state).
 New module.
 -/
 import Fl4ProofsA64.P4.AcEntryTopS3b
@@ -132,9 +132,7 @@ theorem kernelEntrySend_integrityA [PlainStore st] (hA : P0.ArchTotal ar) (hM : 
         A64RelPS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s1 a1 τ1 m →
         ∀ (r : S × A) (τm : State Unit), syscall.mcs_preemption_point st ar s1 a1 = ok r →
           A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs r.1 r.2 τm m → NoVirtNext τm))
-    (hV : ∀ s' a' τp, kBodyA st ar s a (.syscall number false call) = ok (s', a') →
-      ((), τp) ∈ (kOpA (.syscall number false call) σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τp m → τp.archState.armGicvcpuNumlistregs ≤ 64) :
+    (hV : σ.archState.armGicvcpuNumlistregs ≤ 64) :
     kCodeA st ar s a (.syscall number false call) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ Integrity aag σ τ ∧ PasRefined aag τ)
         (kOpA (.syscall number false call) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ := by

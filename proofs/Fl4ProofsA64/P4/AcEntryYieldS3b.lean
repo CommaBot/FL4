@@ -3,7 +3,7 @@ P4 (DESIGN.md §9), S3b, AArch64: **`handleYield`** (`yield_kept`) and the Rust-
 (`kernelEntryYield_integrityA`).
 
 The body refinement is `syscallYield_midA` (P3). Premises: its premises (`SysChargeA` [J], [P] `hLimit` and the
-platform), the policy flags, [P] `hV` (`numListRegs ≤ 64` at the body's outcomes). New module.
+platform), the policy flags, [P] `hV` (`numListRegs ≤ 64` at the entry state). New module.
 -/
 import Fl4ProofsA64.P4.AcEntrySendS3b
 import Fl4ProofsA64.P4.AcSched2
@@ -70,9 +70,7 @@ theorem kernelEntryYield_integrityA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z
       ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view)
     (aag : PASA Lb) (hmq : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
     (hMax : kernelConfig.maxIRQ = 5375) (hp : PasRefined aag σ) (hown : aag.objAbs σ.curThread = aag.subject)
-    (hV : ∀ s' a' τp, kBodyA st ar s a (.syscall number rep .sysYield) = ok (s', a') →
-      ((), τp) ∈ (kOpA (.syscall number rep .sysYield) σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τp m → τp.archState.armGicvcpuNumlistregs ≤ 64) :
+    (hV : σ.archState.armGicvcpuNumlistregs ≤ 64) :
     kCodeA st ar s a (.syscall number rep .sysYield) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ Integrity aag σ τ ∧ PasRefined aag τ)
         (kOpA (.syscall number rep .sysYield) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ := by

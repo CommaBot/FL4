@@ -11,7 +11,7 @@ P4 (DESIGN.md §9), S3b, AArch64: **the two-stage composition of the entry integ
 `kernelEntry_integrityA2` re-runs the composition of `kernelEntry_stage3A` (`kCodeA_body`, `reachedResultA`,
 `A64RelS3.finishA`) keeping the intermediate state σp, so both halves attach to the same σp, and joins them by
 `Integrity.trans` (`WP.spec_mono`). No premise beyond `kernelEntry_recGA`'s, the policy flags, [P] `hMax`, `BodyIntegrity`
-(the body half, the rest of S3b) and [P] `hV` (`numListRegs ≤ 64` at the body's outcomes); the guest facts come from the record (`postSchedVm_of_rec`).
+(the body half, the rest of S3b) and [P] `hV` (`numListRegs ≤ 64` at the entry state); the guest facts come from the record (`postSchedVm_of_rec`).
 -/
 import Fl4ProofsA64.P4.AcVmSched
 import Fl4ProofsA64.P4.AcBridge
@@ -64,8 +64,7 @@ theorem kernelEntry_integrityA2 (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch
         SchedGapFreeA st m' s' a' τ ar tm view)
     (aag : PASA Lb) (hmq : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
     (hMax : kernelConfig.maxIRQ = 5375) (hB : BodyIntegrity aag e σ)
-    (hV : ∀ s' a' τp, kBodyA st ar s a e = ok (s', a') → ((), τp) ∈ (kOpA e σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τp m → τp.archState.armGicvcpuNumlistregs ≤ 64) :
+    (hV : σ.archState.armGicvcpuNumlistregs ≤ 64) :
     kCodeA st ar s a e ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ Integrity aag σ τ ∧ PasRefined aag τ)
         (kOpA e >>= fun _ => fl4Finish kLimitA view) σ out ⦄ := by
@@ -76,7 +75,7 @@ theorem kernelEntry_integrityA2 (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch
   refine WP.spec_mono (A64RelS3.finishA hA hPl arch hCs P (hGap s1 a1 τp eb op) R) ?_
   rintro out ⟨τ, hm, k⟩
   have hb := hB τp op
-  have hf := fl4Finish_of_rel (ar := ar) hMax R hb.2 (hV s1 a1 τp eb op R) hmq hact hfire hm
+  have hf := fl4Finish_of_rel (ar := ar) hMax R hb.2 ((hb.1.hyp 0).1 ▸ hV) hmq hact hfire hm
   exact ⟨τ, mem_bindA.2 ⟨((), τp), op, hm⟩, k, Integrity.trans hb.1 hf.1, hf.2⟩
 
 end

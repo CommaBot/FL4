@@ -53,8 +53,7 @@ theorem wit_syscall_integrityA (O : OpaqueWA)
     (hI : ∀ n, Fl4SpecA64.irqOracle n = Fl4SpecA64.irqVGICMaintenance) (U : WitUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {r : U64} (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
     (ha : WClock a (witSA wNow mt sl uw).machineState) (number : I64) (call : Fl4SpecA64.Syscall)
-    (hnum : number = syscallNumberA call) (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall)
-    (hLR : ∀ τp : State Unit, ((), τp) ∈ (kOpA (.syscall number false call) (witSA wNow mt sl uw)).1 → τp.archState.armGicvcpuNumlistregs ≤ 64) :
+    (hnum : number = syscallNumberA call) (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall) :
     (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).PolicyWf ∧
     PasRefined (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) (witSA wNow mt sl uw) ∧
     ((wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).subject, Auth.control, true) ∉
@@ -110,7 +109,7 @@ theorem wit_syscall_integrityA (O : OpaqueWA)
     ⟨fun _ => Hy.hScope, fun h => absurd h notRecv, fun h => absurd h notComb⟩ Hy.hGap
     (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) trivial trivial (Set.mem_univ _) trivial trivial
     trivial O.chunk O.ipaBits O.maxIRQ (wsAag_refined _ _) (wsAag_own _ _)
-    ⟨fun _ => hNoVM, fun _ => hFm, fun _ _ τp _ op _ => hLR τp op⟩
+    ⟨fun _ => hNoVM, fun _ => hFm, show (20 : Nat) ≤ 64 by decide⟩
 
 end
 
