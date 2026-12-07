@@ -24,7 +24,7 @@ def CleanupOk (aag : PASX L) (cl : Cap) : Prop :=
   ∀ f l o q, cl = .archObjectCap (.ioPortCap f l o) → f ≤ q → q ≤ l →
     aag.hasAuthToLabel {aag.subject} .control (HasIoAbs.ioAbs q)
 
-theorem CleanupOk.null : CleanupOk aag .nullCap := ⟨fun _ h => by cases h, fun _ _ _ _ h => by cases h⟩
+theorem CleanupOk.null : CleanupOk aag .nullCap := ⟨fun _ h => (by cases h), fun _ _ _ _ h => (by cases h)⟩
 
 /-- The null cap confers nothing. -/
 theorem CapPolicyOk.nullCap (σ : State Z) (x : ObjRef) : CapPolicyOk aag σ x .nullCap where
