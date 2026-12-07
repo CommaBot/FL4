@@ -2885,3 +2885,8 @@ import Fl4ProofsA64.P4.ConfIpcNoPartner
 import Fl4ProofsA64.P4.ConfIpcInv
 import Fl4ProofsA64.P4.ConfIpcInvWit
 import Fl4ProofsA64.P4.ConfReplyPush
+import Fl4ProofsA64.P4.ConfWait
+import Fl4ProofsA64.P4.ConfFrame2
+import Fl4ProofsA64.P4.ConfRelease
+import Fl4ProofsA64.P4.ConfTransfer
+import Fl4ProofsA64.P4.ConfWake
