@@ -75,7 +75,7 @@ theorem defaultObject_noEdge {ty : ApiObjectType} (h : ty ≠ .untyped) (dev : B
       cases a <;> simp [defaultObject, defaultArchObject, PteIn] at he
       · obtain ⟨i, rfl⟩ := he; rfl
       · obtain ⟨i, rfl⟩ := he; rfl
-      · rename_i t; cases t <;> simp [ExtAObjectType.defaultObject, PteIn] at he <;> (obtain ⟨i, rfl⟩ := he; rfl)
+      · rename_i t; cases t <;> simp [ExtAObjectType.defaultObject, PteIn] at he <;> (first | (obtain ⟨i, rfl⟩ := he; rfl) | (obtain ⟨i, -, rfl⟩ := he; rfl))
     · intro r hr
       cases a <;> simp [defaultObject, defaultArchObject, PoolEnt] at hr
 

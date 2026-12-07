@@ -368,7 +368,7 @@ theorem unmapPage_step {σ : State Z} (hp : PasRefined aag σ) (hroot : RootAlig
     subst hs1'
     obtain ⟨hv, hnx⟩ := hok top rfl
     obtain ⟨hreach, pl, f, hk, hpe, ht⟩ := vspaceForAsid_reach hv
-    have hal := hroot pl _ top hk hpe
+    have hal := hroot _ pl _ top ht hk hpe (fun e he => hnx e he)
     have hsh := rootShift_noext (fun e he => hnx e he)
     rw [hsh] at hreach
     have hto := vspaceForAsid_owned hp hv hasid
@@ -408,7 +408,7 @@ theorem unmapPageTable_step {σ : State Z} (hp : PasRefined aag σ) (hroot : Roo
     subst hs1'
     obtain ⟨hv, hnx⟩ := hok top rfl
     obtain ⟨hreach, pl, f, hk, hpe, ht⟩ := vspaceForAsid_reach hv
-    have hal := hroot pl _ top hk hpe
+    have hal := hroot _ pl _ top ht hk hpe (fun e he => hnx e he)
     have hsh := rootShift_noext (fun e he => hnx e he)
     rw [hsh] at hreach
     have hto := vspaceForAsid_owned hp hv hasid

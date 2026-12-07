@@ -57,7 +57,7 @@ def rootShift : Option KernelObject → Nat
 def PteIn : KernelObject → PTE → Prop
   | .archObj (.pageTable (.vsRootPT f)), e => ∃ i, f i = e
   | .archObj (.pageTable (.normalPT f)), e => ∃ i, f i = e
-  | .archObj (.ext (.stage2Root f)), e => ∃ i, f i = e
+  | .archObj (.ext (.stage2Root f)), e => ∃ i : Fin 1024, i.val ≤ s2Geom.topMask ∧ f i = e
   | .archObj (.ext (.highVSpace f)), e => ∃ i, f i = e
   | _, _ => False
 
