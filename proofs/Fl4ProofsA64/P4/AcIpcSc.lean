@@ -41,6 +41,7 @@ theorem PasRefined.of_replyUpdate {σ σ' : State Z} {p : ObjRef} {ro ro' : Repl
     by_cases hx : q = p
     · subst hx; rw [hk, Function.update_self, hold]
     · rw [hk, Function.update_of_ne hx]
+  have hK : VsKeepA σ σ' := VsKeepA.of_update hold (by simp [IsVsObj]) (by simp [IsVsObj]) hk harch
   have nt : ∀ v ko, σ'.kheap v = some ko → (∀ y, ko ≠ .reply y) → σ.kheap v = some ko := by
     intro v ko hv hn
     by_cases hx : v = p
@@ -54,7 +55,8 @@ theorem PasRefined.of_replyUpdate {σ σ' : State Z} {p : ObjRef} {ro ro' : Repl
     asids := fun l a l' hs => hp.asids l a l' (by
       cases hs with
       | asid ptr ac asid h1 h2 => exact .asid ptr ac asid (by simpa [cs] using h1) h2
-      | pool asid pp h1 h2 => exact .pool asid pp (by simpa [harch] using h1) h2)
+      | pool asid pp h1 h2 => exact .pool asid pp (by simpa [harch] using h1) h2
+      | lookup asid pp root h1 h2 => exact .lookup_of_keep hK h1 h2)
     irqs := fun l a l' hs => hp.irqs l a l' (by
       cases hs with
       | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2)
@@ -96,6 +98,7 @@ theorem PasRefined.of_replyUpdate {σ σ' : State Z} {p : ObjRef} {ro ro' : Repl
       · exact h ptr r' a hc ha
     · rw [hk, Function.update_of_ne hx] at hr
       exact hp.objs _ _ _ (.replyCapTcb ptr r t a ⟨r', hc, ha, rep, hr, ht⟩)
+  | .vref _ _ _ h1 => exact hp.objs _ _ _ (.vref_of_keep hK h1)
   | .scReply sc r h1 =>
     obtain ⟨y, m, hv, hrr⟩ := h1
     exact hp.objs _ _ _ (.scReply sc r ⟨y, m, nt _ _ hv (by simp), hrr⟩)
@@ -123,6 +126,7 @@ theorem PasRefined.of_tcbLink {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp :
     intro q hq; unfold tcbOf; rw [hk, Function.update_of_ne hq]
   have tp : tcbOf σ' p = some t' := by unfold tcbOf; rw [hk, Function.update_self]
   have tp0 : tcbOf σ p = some t := by unfold tcbOf; rw [hold]
+  have hK : VsKeepA σ σ' := VsKeepA.of_update hold (by simp [IsVsObj]) (by simp [IsVsObj]) hk harch
   have nt : ∀ v ko, σ'.kheap v = some ko → (∀ t2, ko ≠ .tcb t2) → σ.kheap v = some ko := by
     intro v ko hv hn
     by_cases hx : v = p
@@ -136,7 +140,8 @@ theorem PasRefined.of_tcbLink {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp :
     asids := fun l a l' hs => hp.asids l a l' (by
       cases hs with
       | asid ptr ac asid h1 h2 => exact .asid ptr ac asid (by simpa [cs] using h1) h2
-      | pool asid pp h1 h2 => exact .pool asid pp (by simpa [harch] using h1) h2)
+      | pool asid pp h1 h2 => exact .pool asid pp (by simpa [harch] using h1) h2
+      | lookup asid pp root h1 h2 => exact .lookup_of_keep hK h1 h2)
     irqs := fun l a l' hs => hp.irqs l a l' (by
       cases hs with
       | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2)
@@ -209,6 +214,7 @@ theorem PasRefined.of_tcbLink {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp :
     | .replyCapTcb ptr r q a h1 =>
       obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
       exact hp.objs _ _ _ (.replyCapTcb ptr r q a ⟨r', by rwa [cs] at hc, ha, rep, nt r _ hr (by simp), ht⟩)
+    | .vref _ _ _ h1 => exact hp.objs _ _ _ (.vref_of_keep hK h1)
     | .scReply sc r h1 =>
       obtain ⟨y, m, hv, hr⟩ := h1
       exact hp.objs _ _ _ (.scReply sc r ⟨y, m, nt sc _ hv (by simp), hr⟩)
