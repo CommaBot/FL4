@@ -44,7 +44,9 @@ theorem extUpdate_int {σ : State Unit} {vc : ObjRef} {v : Vcpu} (hact : aag.may
   subst e
   dsimp only
   rw [hk] at hk0
-  obtain rfl : v = v0 := by simpa using hk0
+  have hvv : v0 = v := by simpa using hk0.symm
+  rw [hvv]
+  rw [show ({ v with vcpuExt := { v.vcpuExt with runCaller := none } } : Vcpu) = vcpuRunClear v from rfl]
   refine ⟨?_, hp.of_shrink hk (new := .archObj (.vcpu (vcpuRunClear v))) ⟨Or.inl rfl, Or.inr rfl⟩, ?_⟩
   · refine
     { obj := fun y => ?_, cdt := fun q => Or.inl rfl, irq := fun i => IntegrityIrq.refl _ _ _ _,
