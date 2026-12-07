@@ -83,7 +83,7 @@ theorem IV.setEndpoint_auth (hm : aag.mayEditReadyQueues) (e : ObjRef) (new : En
         left
         show NoEdgeObj (Function.update σ.kheap y (some (.endpoint new)) y)
         rw [Function.update_self]
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · intro _ _ h; simp [capOf] at h
         · intro _ h; cases h
         · intro _ h; cases h
@@ -91,6 +91,8 @@ theorem IV.setEndpoint_auth (hm : aag.mayEditReadyQueues) (e : ObjRef) (new : En
         · intro _ h; cases h
         · intro _ h; cases h
         · intro _ _ h; cases h
+        · intro _ h; cases h
+        · intro _ h; cases h
       · exact absurd (Function.update_of_ne h _ _) hy
     · by_cases h : y = e
       · subst h

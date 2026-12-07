@@ -778,7 +778,7 @@ theorem noVsReach (v : Var) {q : ObjRef} {sh : Nat} (hr : VsReach (sg v) q sh) :
   induction hr with
   | pool hi p f h _ => simp [sg, initAStFl4, initAStAt, initASt, initArchState] at h
   | root _ _ _ _ _ _ _ ih => exact ih
-  | child _ _ _ _ _ _ _ _ _ _ ih => exact ih
+  | child _ _ _ _ _ _ _ _ _ _ _ ih => exact ih
 
 theorem pas (v : Var) : PasRefined aag (sg v) where
   wf := polWf
