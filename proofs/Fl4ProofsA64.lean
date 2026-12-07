@@ -2898,3 +2898,4 @@ import Fl4ProofsA64.P4.ConfIpcBufRead
 import Fl4ProofsA64.P4.ConfRecvSlots
 import Fl4ProofsA64.P4.ConfBufCopy
 import Fl4ProofsA64.P4.ConfTransferBuf
+import Fl4ProofsA64.P4.ConfExtraLookup
