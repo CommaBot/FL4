@@ -2676,6 +2676,7 @@ import Fl4ProofsA64.P4.AcFinReplyArm
 import Fl4ProofsA64.P4.AcFinScArm
 import Fl4ProofsA64.P4.AcFinIrqArm
 import Fl4ProofsA64.P4.AcFinYield
+import Fl4ProofsA64.P4.AcFinScFin
 import Fl4ProofsA64.P4.AcFinBlk
 import Fl4ProofsA64.P4.AcFinBlkCancel
 import Fl4ProofsA64.P4.AcFinBlkArms
