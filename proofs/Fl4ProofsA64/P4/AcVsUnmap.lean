@@ -54,7 +54,7 @@ theorem VsReach.of_pteShrink {σ σ' : State Z} {p : ObjRef} {ko ko' : KernelObj
   | pool hi p0 f hp0 hf =>
     rcases back p0 _ hf with hf' | ⟨rfl, e⟩
     · exact .pool hi p0 f (by rw [← ha]; exact hp0) hf'
-    · obtain ⟨f0, e0⟩ := h.isPool f e
+    · obtain ⟨f0, e0⟩ := h.isPool f e.symm
       exact .pool hi p0 f0 (by rw [← ha]; exact hp0) (by rw [hold, e0])
   | root pl sh0 r ko0 hr' hk' hpe ih =>
     have hs : rootShift (σ'.kheap r) = rootShift (σ.kheap r) := by
@@ -105,8 +105,8 @@ theorem PasRefined.of_vsObjShrink {σ σ' : State Z} {p : ObjRef} {ko ko' : Kern
     · subst hpp
       rw [hk, Function.update_self] at hf
       have e := (Option.some.inj hf).symm
-      obtain ⟨f0, e0⟩ := h.isPool f e
-      exact ⟨f0, by rw [hold, e0], h.pool f f0 e e0 _ _ he⟩
+      obtain ⟨f0, e0⟩ := h.isPool f e.symm
+      exact ⟨f0, by rw [hold, e0], h.pool f f0 e.symm e0 _ _ he⟩
     · rw [hk, Function.update_of_ne hpp] at hf
       exact ⟨f, hf, he⟩
 
