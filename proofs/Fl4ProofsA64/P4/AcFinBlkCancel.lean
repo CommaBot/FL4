@@ -42,6 +42,10 @@ theorem BRL.of_frameC {σ σ' : State Unit} (f : FrameC σ σ') : BRL σ σ' := 
     scF := fun p y k h => ?_
     nt := fun p z' h => ⟨z', (same p _ (by simp)).1 h, rfl⟩
     ntF := fun p z h => ⟨z, (same p _ (by simp)).2 h, rfl⟩
+    scY := fun p y' k' h => ?_
+    scYF := fun p y k h => ?_
+    tcY := fun p x' h => ⟨x', (same p _ (by simp)).1 h, rfl⟩
+    tcYF := fun p x h => ⟨x, (same p _ (by simp)).2 h, rfl⟩
     cap := fun c _ ⟨sl, hh, hc⟩ => ?_ }
   · rcases f.kheap p with e | ⟨sc, n, sc', a, b, ce⟩
     · exact ⟨y', k', by rw [← e]; exact h, rfl⟩
@@ -53,6 +57,16 @@ theorem BRL.of_frameC {σ σ' : State Unit} (f : FrameC σ σ') : BRL σ σ' := 
     · rw [a] at h
       cases h
       exact ⟨_, _, b, ce.2.2.2.1⟩
+  · rcases f.kheap p with e | ⟨sc, n, sc', a, b, ce⟩
+    · exact ⟨y', k', by rw [← e]; exact h, rfl⟩
+    · rw [b] at h
+      cases h
+      exact ⟨_, _, a, ce.2.2.2.2.2.1⟩
+  · rcases f.kheap p with e | ⟨sc, n, sc', a, b, ce⟩
+    · exact ⟨y, k, by rw [e]; exact h, rfl⟩
+    · rw [a] at h
+      cases h
+      exact ⟨_, _, b, ce.2.2.2.2.2.1⟩
   · refine ⟨sl, ?_⟩
     rcases f.kheap sl.1 with e | ⟨sc, n, sc', a, b, -⟩
     · unfold HolderOkA at hh ⊢
@@ -200,26 +214,42 @@ theorem KB.replyFromKernel (t : ObjRef) (m : Data × List Data) :
     | exact KB.fail
     | split
 
-theorem KB.schedContextCancelYieldTo (t : ObjRef) :
-    KB (Fl4SpecA64.schedContextCancelYieldTo t : SMonad Unit Unit) := by
-  unfold Fl4SpecA64.schedContextCancelYieldTo getTcbObjRef setScObjRef setTcbObjRef
-  refine KB.bind (KB.threadGet _ _) fun o => KB.maybeM (fun sc => ?_) o
-  refine KB.bind (KB.updateSchedContext _ _) fun _ => ?_
-  exact KB.threadSet _ _ (fun _ => rfl)
+/-- A thread write that keeps the thread's state (any other field). -/
+theorem KBb.threadSetAny (f : Tcb → Tcb) (t : ObjRef) (hs : ∀ x, (f x).tcbState = x.tcbState) :
+    KBb (Fl4SpecA64.threadSet f t : SMonad Unit Unit) := fun σ x hx => by
+  obtain ⟨tc, h, e⟩ := threadSet_memF hx
+  rw [e]
+  exact br_tcb h (hs _)
 
-theorem KB.completeYieldTo (t : ObjRef) : KB (Fl4SpecA64.completeYieldTo t : SMonad Unit Unit) := by
-  unfold Fl4SpecA64.completeYieldTo getTcbObjRef setConsumed schedContextUpdateConsumed setScObjRef
-  refine KB.bind (KB.threadGet _ _) fun _ => KB.maybeM (fun sc => ?_) _
-  refine KB.bind (KB.bind ?_ fun _ => KB.replyFromKernel _ _) fun _ => KB.schedContextCancelYieldTo _
+/-- **`schedContextCancelYieldTo` changes the yield link**, so it is `KBb` only (its effect on `Links` is
+`PL.cancelYieldTo`). -/
+theorem KBb.schedContextCancelYieldTo (t : ObjRef) :
+    KBb (Fl4SpecA64.schedContextCancelYieldTo t : SMonad Unit Unit) := by
+  unfold Fl4SpecA64.schedContextCancelYieldTo getTcbObjRef setScObjRef setTcbObjRef
+  refine KBb.bind (KB.toB (KB.threadGet _ _)) fun o => KBb.maybeM (fun sc => ?_) o
+  refine KBb.bind (KBb.updateSchedContext _ _) fun _ => ?_
+  exact KBb.threadSetAny _ _ (fun _ => rfl)
+
+/-- The first half of `completeYieldTo` (the consumed time and the reply message), which keeps the yield link. -/
+theorem KB.yieldConsumed (sc t : ObjRef) :
+    KB (Fl4SpecA64.setConsumed sc t : SMonad Unit Unit) := by
+  unfold Fl4SpecA64.setConsumed
+  refine KB.bind ?_ fun _ => KB.replyFromKernel _ _
+  unfold Fl4SpecA64.schedContextUpdateConsumed setScObjRef
   refine KB.bind (KB.getSchedContext _) fun _ => KB.bind (KB.pure _) fun _ => ?_
   split
   · exact KB.bind (KB.updateSchedContext _ _) fun _ => KB.pure _
   · exact KB.bind (KB.updateSchedContext _ _) fun _ => KB.pure _
 
-theorem KB.schedContextUnbindYieldFrom (sc : ObjRef) :
-    KB (Fl4SpecA64.schedContextUnbindYieldFrom sc : SMonad Unit Unit) := by
+theorem KBb.completeYieldTo (t : ObjRef) : KBb (Fl4SpecA64.completeYieldTo t : SMonad Unit Unit) := by
+  unfold Fl4SpecA64.completeYieldTo getTcbObjRef
+  refine KBb.bind (KB.toB (KB.threadGet _ _)) fun _ => KBb.maybeM (fun sc => ?_) _
+  exact KBb.bind (KB.toB (KB.yieldConsumed _ _)) fun _ => KBb.schedContextCancelYieldTo _
+
+theorem KBb.schedContextUnbindYieldFrom (sc : ObjRef) :
+    KBb (Fl4SpecA64.schedContextUnbindYieldFrom sc : SMonad Unit Unit) := by
   unfold Fl4SpecA64.schedContextUnbindYieldFrom
-  exact KB.bind (KB.getSchedContext _) fun _ => KB.maybeM (fun _ => KB.completeYieldTo _) _
+  exact KBb.bind (KB.toB (KB.getSchedContext _)) fun _ => KBb.maybeM (fun _ => KBb.completeYieldTo _) _
 
 theorem KB.schedContextSetInactive (sc : ObjRef) :
     KB (Fl4SpecA64.schedContextSetInactive sc : SMonad Unit Unit) := by
@@ -227,10 +257,13 @@ theorem KB.schedContextSetInactive (sc : ObjRef) :
   exact KB.bind (KB.updateSchedContext _ _) fun _ => KB.bind (KB.updateSchedContext _ _) fun _ =>
     KB.bind (KB.updateSchedContext _ _) fun _ => KB.updateSchedContext _ _
 
-theorem KB.unbindFromSc (hS : SchedKeepB) (t : ObjRef) : KB (Fl4SpecA64.unbindFromSc t : SMonad Unit Unit) := by
+theorem KBb.unbindFromSc (hS : SchedKeepB) (t : ObjRef) :
+    KBb (Fl4SpecA64.unbindFromSc t : SMonad Unit Unit) := by
   unfold Fl4SpecA64.unbindFromSc getTcbObjRef
-  refine KB.bind (KB.threadGet _ _) fun o => KB.bind (KB.maybeM (fun _ => KB.schedContextUnbindTcb hS _) _) fun _ =>
-    KB.maybeM (fun _ => KB.bind (KB.getSchedContext _) fun _ => KB.maybeM (fun _ => KB.completeYieldTo _) _) _
+  refine KBb.bind (KB.toB (KB.threadGet _ _)) fun o => KBb.bind
+    (KBb.maybeM (fun _ => KB.toB (KB.schedContextUnbindTcb hS _)) _) fun _ =>
+    KBb.maybeM (fun _ => KBb.bind (KB.toB (KB.getSchedContext _)) fun _ =>
+      KBb.maybeM (fun _ => KBb.completeYieldTo _) _) _
 
 
 /-! ## `BlkX`: `BlkQ` but for one thread -/

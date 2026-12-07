@@ -123,6 +123,12 @@ structure BRL (σ σ' : State Unit) : Prop extends BR σ σ' where
     ∃ z, σ.kheap p = some (.notification z) ∧ z'.ntfnSc = z.ntfnSc
   ntF : ∀ p z, σ.kheap p = some (.notification z) →
     ∃ z', σ'.kheap p = some (.notification z') ∧ z'.ntfnSc = z.ntfnSc
+  scY : ∀ p y' k', σ'.kheap p = some (.schedContext y' k') →
+    ∃ y k, σ.kheap p = some (.schedContext y k) ∧ y'.scYieldFrom = y.scYieldFrom
+  scYF : ∀ p y k, σ.kheap p = some (.schedContext y k) →
+    ∃ y' k', σ'.kheap p = some (.schedContext y' k') ∧ y'.scYieldFrom = y.scYieldFrom
+  tcY : ∀ p x', σ'.kheap p = some (.tcb x') → ∃ x, σ.kheap p = some (.tcb x) ∧ x'.tcbYieldTo = x.tcbYieldTo
+  tcYF : ∀ p x, σ.kheap p = some (.tcb x) → ∃ x', σ'.kheap p = some (.tcb x') ∧ x'.tcbYieldTo = x.tcbYieldTo
   cap : CapKeepS σ σ'
 
 theorem BRL.refl (σ : State Unit) : BRL σ σ where
@@ -131,6 +137,10 @@ theorem BRL.refl (σ : State Unit) : BRL σ σ where
   scF _ y k h := ⟨y, k, h, rfl⟩
   nt _ z h := ⟨z, h, rfl⟩
   ntF _ z h := ⟨z, h, rfl⟩
+  scY _ y k h := ⟨y, k, h, rfl⟩
+  scYF _ y k h := ⟨y, k, h, rfl⟩
+  tcY _ x h := ⟨x, h, rfl⟩
+  tcYF _ x h := ⟨x, h, rfl⟩
   cap _ _ h := h
 
 theorem BRL.trans {σ σ' σ'' : State Unit} (a : BRL σ σ') (b : BRL σ' σ'') : BRL σ σ'' where
@@ -151,6 +161,22 @@ theorem BRL.trans {σ σ' σ'' : State Unit} (a : BRL σ σ') (b : BRL σ' σ'')
     obtain ⟨z1, h1, e1⟩ := a.ntF p z h
     obtain ⟨z2, h2, e2⟩ := b.ntF p z1 h1
     exact ⟨z2, h2, e2.trans e1⟩
+  scY p y k h := by
+    obtain ⟨y1, k1, h1, e1⟩ := b.scY p y k h
+    obtain ⟨y0, k0, h0, e0⟩ := a.scY p y1 k1 h1
+    exact ⟨y0, k0, h0, e1.trans e0⟩
+  scYF p y k h := by
+    obtain ⟨y1, k1, h1, e1⟩ := a.scYF p y k h
+    obtain ⟨y2, k2, h2, e2⟩ := b.scYF p y1 k1 h1
+    exact ⟨y2, k2, h2, e2.trans e1⟩
+  tcY p x h := by
+    obtain ⟨x1, h1, e1⟩ := b.tcY p x h
+    obtain ⟨x0, h0, e0⟩ := a.tcY p x1 h1
+    exact ⟨x0, h0, e1.trans e0⟩
+  tcYF p x h := by
+    obtain ⟨x1, h1, e1⟩ := a.tcYF p x h
+    obtain ⟨x2, h2, e2⟩ := b.tcYF p x1 h1
+    exact ⟨x2, h2, e2.trans e1⟩
   cap c hn h := a.cap c hn (b.cap c hn h)
 
 theorem BRL.of_kheap {σ σ' : State Unit} (e : σ'.kheap = σ.kheap) : BRL σ σ' where
@@ -159,6 +185,10 @@ theorem BRL.of_kheap {σ σ' : State Unit} (e : σ'.kheap = σ.kheap) : BRL σ �
   scF p y k h := ⟨y, k, by rw [e]; exact h, rfl⟩
   nt p z h := ⟨z, by rw [← e]; exact h, rfl⟩
   ntF p z h := ⟨z, by rw [e]; exact h, rfl⟩
+  scY p y k h := ⟨y, k, by rw [← e]; exact h, rfl⟩
+  scYF p y k h := ⟨y, k, by rw [e]; exact h, rfl⟩
+  tcY p x h := ⟨x, by rw [← e]; exact h, rfl⟩
+  tcYF p x h := ⟨x, by rw [e]; exact h, rfl⟩
   cap := CapKeepS.of_kheap e
 
 /-- A write of one object that keeps the facts `BRL` speaks of. -/
@@ -171,6 +201,10 @@ theorem BRL.write {σ : State Unit} {p : ObjRef} {old new : KernelObject} (hold 
     (hscF : ∀ y k, old = .schedContext y k → ∃ y' k', new = .schedContext y' k' ∧ y'.scNtfn = y.scNtfn)
     (hnt : ∀ z', new = .notification z' → ∃ z, old = .notification z ∧ z'.ntfnSc = z.ntfnSc)
     (hntF : ∀ z, old = .notification z → ∃ z', new = .notification z' ∧ z'.ntfnSc = z.ntfnSc)
+    (htY : ∀ x', new = .tcb x' → ∃ x, old = .tcb x ∧ x'.tcbYieldTo = x.tcbYieldTo)
+    (htYF : ∀ x, old = .tcb x → ∃ x', new = .tcb x' ∧ x'.tcbYieldTo = x.tcbYieldTo)
+    (hscY : ∀ y' k', new = .schedContext y' k' → ∃ y k, old = .schedContext y k ∧ y'.scYieldFrom = y.scYieldFrom)
+    (hscYF : ∀ y k, old = .schedContext y k → ∃ y' k', new = .schedContext y' k' ∧ y'.scYieldFrom = y.scYieldFrom)
     (hcap : CapKeepS σ (updHeap σ p new)) : BRL σ (updHeap σ p new) where
   toBR := BR.write hold ht he hn
   sc q y' k' h := by
@@ -203,6 +237,36 @@ theorem BRL.write {σ : State Unit} {p : ObjRef} {old new : KernelObject} (hold 
       obtain ⟨z', hn', es⟩ := hntF z (Option.some.inj h)
       exact ⟨z', by rw [upd_eq, hn'], es⟩
     · exact ⟨z, by rw [upd_ne e]; exact h, rfl⟩
+  scY q y' k' h := by
+    by_cases e : q = p
+    · subst e
+      rw [upd_eq] at h
+      obtain ⟨y, k, ho, es⟩ := hscY y' k' (Option.some.inj h)
+      exact ⟨y, k, ho ▸ hold, es⟩
+    · rw [upd_ne e] at h
+      exact ⟨y', k', h, rfl⟩
+  scYF q y k h := by
+    by_cases e : q = p
+    · subst e
+      rw [hold] at h
+      obtain ⟨y', k', hn', es⟩ := hscYF y k (Option.some.inj h)
+      exact ⟨y', k', by rw [upd_eq, hn'], es⟩
+    · exact ⟨y, k, by rw [upd_ne e]; exact h, rfl⟩
+  tcY q x' h := by
+    by_cases e : q = p
+    · subst e
+      rw [upd_eq] at h
+      obtain ⟨x, ho, es⟩ := htY x' (Option.some.inj h)
+      exact ⟨x, ho ▸ hold, es⟩
+    · rw [upd_ne e] at h
+      exact ⟨x', h, rfl⟩
+  tcYF q x h := by
+    by_cases e : q = p
+    · subst e
+      rw [hold] at h
+      obtain ⟨x', hn', es⟩ := htYF x (Option.some.inj h)
+      exact ⟨x', by rw [upd_eq, hn'], es⟩
+    · exact ⟨x, by rw [upd_ne e]; exact h, rfl⟩
   cap := hcap
 
 /-- `m` is `BRL`-related to its start in every outcome. -/
@@ -295,18 +359,22 @@ theorem br_tcb {σ : State Unit} {t : ObjRef} {x x' : Tcb} (h : σ.kheap t = som
 
 /-- A TCB write keeping its state and its cap slots. -/
 theorem brl_tcb {σ : State Unit} {t : ObjRef} {x x' : Tcb} (h : σ.kheap t = some (.tcb x))
-    (hs : x'.tcbState = x.tcbState) (hc : capOf (.tcb x') = capOf (.tcb x)) : BRL σ (updHeap σ t (.tcb x')) :=
+    (hs : x'.tcbState = x.tcbState) (hc : capOf (.tcb x') = capOf (.tcb x))
+    (hy : x'.tcbYieldTo = x.tcbYieldTo := by rfl) : BRL σ (updHeap σ t (.tcb x')) :=
   BRL.write h (fun y e => ⟨x, by cases e; rfl, by cases e; exact hs⟩) (fun _ e => by cases e)
     (fun _ _ e => by cases e) (fun _ _ e => by cases e) (fun _ _ e => by cases e) (fun _ e => by cases e)
     (fun _ e => by cases e)
+    (fun y e => ⟨x, by cases e; rfl, by cases e; exact hy⟩) (fun x0 e => by cases e; exact ⟨x', rfl, hy⟩)
+    (fun _ _ e => by cases e) (fun _ _ e => by cases e)
     (fun c _ hav => avail_write h ⟨hc, fun _ => ⟨x, rfl⟩, fun _ _ e => by cases e⟩ c hav)
 
 theorem KB.threadSet (f : Tcb → Tcb) (t : ObjRef) (hs : ∀ x, (f x).tcbState = x.tcbState)
-    (hc : ∀ x, capOf (.tcb (f x)) = capOf (.tcb x) := by intro x; rfl) :
+    (hc : ∀ x, capOf (.tcb (f x)) = capOf (.tcb x) := by intro x; rfl)
+    (hy : ∀ x, (f x).tcbYieldTo = x.tcbYieldTo := by intro x; rfl) :
     KB (Fl4SpecA64.threadSet f t : SMonad Unit Unit) := fun σ x hx => by
   obtain ⟨tc, h, e⟩ := threadSet_memF hx
   rw [e]
-  exact brl_tcb h (hs _) (hc _)
+  exact brl_tcb h (hs _) (hc _) (hy _)
 
 theorem KB.asUser {α : Type} (t : ObjRef) (f : UserMonad α) : KB (Fl4SpecA64.asUser t f : SMonad Unit α) := by
   intro σ x hx
@@ -341,11 +409,14 @@ theorem br_other {σ : State Unit} {p : ObjRef} {old new : KernelObject} (hold :
 
 /-- A write of a scheduling context keeping `scNtfn`. -/
 theorem brl_sc {σ : State Unit} {p : ObjRef} {y y' : SchedContext} {k k' : Nat}
-    (h : σ.kheap p = some (.schedContext y k)) (hn : y'.scNtfn = y.scNtfn) :
+    (h : σ.kheap p = some (.schedContext y k)) (hn : y'.scNtfn = y.scNtfn)
+    (hy : y'.scYieldFrom = y.scYieldFrom := by rfl) :
     BRL σ (updHeap σ p (.schedContext y' k')) :=
   BRL.write h (fun _ e => by cases e) (fun _ e => by cases e) (fun _ _ e => by cases e)
     (fun y2 k2 e => by cases e; exact ⟨y, k, rfl, hn⟩) (fun y2 k2 e => by cases e; exact ⟨y', k', rfl, hn⟩)
     (fun _ e => by cases e) (fun _ e => by cases e)
+    (fun _ e => by cases e) (fun _ e => by cases e)
+    (fun y2 k2 e => by cases e; exact ⟨y, k, rfl, hy⟩) (fun y2 k2 e => by cases e; exact ⟨y', k', rfl, hy⟩)
     (fun c _ hav => avail_write (new := .schedContext y' k') h ⟨rfl, fun ⟨_, e⟩ => (by cases e), fun _ _ e => by cases e⟩ c hav)
 
 /-- A write of a Reply object. -/
@@ -353,6 +424,7 @@ theorem brl_reply {σ : State Unit} {p : ObjRef} {z z' : Reply} (h : σ.kheap p 
     BRL σ (updHeap σ p (.reply z')) :=
   BRL.write h (fun _ e => by cases e) (fun _ e => by cases e) (fun _ _ e => by cases e)
     (fun _ _ e => by cases e) (fun _ _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e)
+    (fun _ e => by cases e) (fun _ e => by cases e) (fun _ _ e => by cases e) (fun _ _ e => by cases e)
     (fun c _ hav => avail_write (new := .reply z') h ⟨rfl, fun ⟨_, e⟩ => (by cases e), fun _ _ e => by cases e⟩ c hav)
 
 /-- A write of a notification keeping its waiting queue and `ntfnSc`. -/
@@ -363,10 +435,12 @@ theorem brl_ntfn {σ : State Unit} {p : ObjRef} {z z' : Notification} (h : σ.kh
     (fun y q e hq' => by cases e; exact ⟨z', rfl, hq q hq'⟩)
     (fun _ _ e => by cases e) (fun _ _ e => by cases e)
     (fun z2 e => by cases e; exact ⟨z, rfl, hs⟩) (fun z2 e => by cases e; exact ⟨z', rfl, hs⟩)
+    (fun _ e => by cases e) (fun _ e => by cases e) (fun _ _ e => by cases e) (fun _ _ e => by cases e)
     (fun c _ hav => avail_write (new := .notification z') h ⟨rfl, fun ⟨_, e⟩ => (by cases e), fun _ _ e => by cases e⟩ c hav)
 
 theorem KB.updateSchedContext (p : ObjRef) (f : SchedContext → SchedContext)
-    (hn : ∀ s, (f s).scNtfn = s.scNtfn := by intro s; rfl) :
+    (hn : ∀ s, (f s).scNtfn = s.scNtfn := by intro s; rfl)
+    (hyf : ∀ s, (f s).scYieldFrom = s.scYieldFrom := by intro s; rfl) :
     KB (Fl4SpecA64.updateSchedContext p f : SMonad Unit Unit) := by
   intro σ x hx
   unfold Fl4SpecA64.updateSchedContext at hx
@@ -377,7 +451,7 @@ theorem KB.updateSchedContext (p : ObjRef) (f : SchedContext → SchedContext)
   | schedContext sc n =>
     obtain ⟨-, -, e⟩ := setObject_memC g
     rw [e]
-    exact brl_sc h (hn sc)
+    exact brl_sc h (hn sc) (hyf sc)
   | _ => simp [NonDet.fail] at g
 
 /-- Blocked-queue part of `updateSchedContext` (any update). -/

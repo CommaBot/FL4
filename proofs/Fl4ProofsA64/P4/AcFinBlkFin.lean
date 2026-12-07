@@ -143,7 +143,7 @@ theorem fl4FinaliseCap_Q (hS : SchedKeepB) {σ : State Unit} (h : BlkQ σ) {cap 
     have rest : KQ (finaliseCap (.threadCap t) final : SMonad Unit (Cap × Cap)) := by
       unfold finaliseCap
       refine KQ.bind (KQ.when (KB.kq (KB.unbindNotification t))) fun _ => ?_
-      refine KQ.bind (KQ.when (KB.kq (KB.unbindFromSc hS t))) fun _ => ?_
+      refine KQ.bind (KQ.when (KBb.kq (KBb.unbindFromSc hS t))) fun _ => ?_
       refine KQ.bind (KQ.when (KQ.suspend hS t)) fun _ => ?_
       exact KQ.bind (KQ.when (KB.kq (KB.prepThreadDel t))) fun _ => KB.kq (KB.pure _)
     refine (KQ.bind (KQ.when ?_) fun _ => rest) σ h x hx
@@ -164,7 +164,7 @@ theorem fl4FinaliseCap_Q (hS : SchedKeepB) {σ : State Unit} (h : BlkQ σ) {cap 
     exact KQ.bind (KQ.when (KB.kq (KB.schedContextUnbindAllTcbs hS sc))) fun _ =>
       KQ.bind (KQ.when (KBb.kq (KBb.schedContextUnbindNtfn sc))) fun _ =>
       KQ.bind (KQ.when (KB.kq (KB.schedContextUnbindReply sc))) fun _ =>
-      KQ.bind (KQ.when (KB.kq (KB.schedContextUnbindYieldFrom sc))) fun _ =>
+      KQ.bind (KQ.when (KBb.kq (KBb.schedContextUnbindYieldFrom sc))) fun _ =>
       KQ.bind (KQ.when (KB.kq (KB.schedContextSetInactive sc))) fun _ => KB.kq (KB.pure _)
   | irqHandlerCap i =>
     refine (?_ : KQ (if final then deletingIrqHandler i >>= fun _ =>
