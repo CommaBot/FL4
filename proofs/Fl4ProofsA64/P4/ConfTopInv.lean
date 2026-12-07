@@ -36,17 +36,16 @@ theorem canRead_subject {aag : PASA L} {p : ObjRef} (hown : aag.objAbs p = aag.s
   show SubjectReads aag.policy aag.subject (aag.objAbs p)
   rw [hown]; exact .lrefl
 
-/-- **`sendIpc`, stitched, from invariants.** -/
+/-- **`sendIpc`, stitched, from invariants, with the no-grant arms.** -/
 theorem sendIpc_inv_reads_respects (aag : PASA L) (l : L) (block call : Bool) (badge : Badge) (cg cgr : Bool) (p e : ObjRef)
-    (R : CapRights) (hown : aag.objAbs p = aag.subject) (hw : Rights.allowWrite ∈ R)
-    (hg : call = true → cg = true ∨ cgr = true) :
-    ReadsRespects aag l (fun σ => EpCapPre aag p e R σ ∧ SendPre aag p e block call cg σ)
+    (R : CapRights) (hown : aag.objAbs p = aag.subject) (hw : Rights.allowWrite ∈ R) :
+    ReadsRespects aag l (fun σ => EpCapPre aag p e R σ ∧ SendPre aag p e block call cg cgr σ)
       (sendIpc block call badge cg cgr false p e) := by
   intro s t hI hA ⟨cs, ps⟩ ⟨ct, pt⟩ x hx y hy
-  exact sendIpc_reads_respects aag l block call badge cg cgr p e (canRead_subject hown) (cs.canRead_ep hown (Or.inl hw)) hg
+  exact sendIpc_reads_respects aag l block call badge cg cgr p e (canRead_subject hown) (cs.canRead_ep hown (Or.inl hw))
     s t hI hA ps pt x hx y hy
 
-/-- **`receiveIpc` (no Reply cap), stitched, from invariants.** -/
+
 theorem receiveIpc_inv_reads_respects (aag : PASA L) (l : L) (block : Bool) (badge : Badge) (R : CapRights) (p e : ObjRef)
     (hown : aag.objAbs p = aag.subject) (hr : Rights.allowRead ∈ R) :
     ReadsRespects aag l (fun σ => EpCapPre aag p e R σ ∧ RecvPre aag p e block σ)
@@ -54,13 +53,13 @@ theorem receiveIpc_inv_reads_respects (aag : PASA L) (l : L) (block : Bool) (bad
   intro s t hI hA ⟨cs, ps⟩ ⟨ct, pt⟩ x hx y hy
   exact receiveIpc_reads_respects aag l block badge R p e (cs.canRead_ep hown (Or.inr hr)) s t hI hA ps pt x hx y hy
 
-/-- **`receiveIpc` with a Reply cap (blocking), stitched, from invariants.** -/
 theorem receiveIpc_reply_inv_reads_respects (aag : PASA L) (l : L) (badge : Badge) (R m : CapRights) (p e r : ObjRef)
     (hown : aag.objAbs p = aag.subject) (hr : Rights.allowRead ∈ R) :
     ReadsRespects aag l (fun σ => EpCapPre aag p e R σ ∧ RecvReplyPre aag p e r σ)
       (receiveIpc p (.endpointCap e badge R) true (.replyCap r m) : SMonad Unit Unit) := by
   intro s t hI hA ⟨cs, ps⟩ ⟨ct, pt⟩ x hx y hy
   exact receiveIpc_reply_reads_respects aag l badge R m p e r (cs.canRead_ep hown (Or.inr hr)) s t hI hA ps pt x hx y hy
+
 
 /-! ### The tops' premises hold together at both states of the pair -/
 
@@ -81,7 +80,7 @@ theorem iW_nr (o : Notification) : NoReceiver 2 (iW o) := fun q h => by
 
 /-- Both runs of a blocking Send satisfy the top's premises, and `lo` cannot tell the states apart. -/
 theorem sendIpc_top_nonvacuous :
-    (∀ o, (o = nIdle ∨ o = nAct) → EpCapPre (wAag gI ExL.lo) 1 2 rwI (iW o) ∧ SendPre (wAag gI ExL.lo) 1 2 true false false (iW o)) ∧
+    (∀ o, (o = nIdle ∨ o = nAct) → EpCapPre (wAag gI ExL.lo) 1 2 rwI (iW o) ∧ SendPre (wAag gI ExL.lo) 1 2 true false false false (iW o)) ∧
     ReadsEquiv (wAag gI ExL.lo) (iW nIdle) (iW nAct) ∧ AffectsEquiv (wAag gI ExL.lo) ExL.lo (iW nIdle) (iW nAct) ∧
       iW nIdle ≠ iW nAct :=
   ⟨fun o ho => ⟨iW_pre ho, Or.inr (Or.inl ⟨rfl, iW_wait o ho, iW_nr o⟩)⟩, iW_pair.1, iW_affects, iW_pair.2⟩

@@ -4,19 +4,21 @@ state where it takes one of the branches proved so far, as `ReadsRespects` theor
 the caller observes (`canRead e`), so it is the same in both runs; the sender at the head of the queue is observed through its
 `EpPeer` edge.
 
-* `receiveIpc_reads_respects` (no Reply cap): a plain Send waiting at the endpoint (`P4/ConfRecvPartner`); a blocking receive, or a
-  non-blocking one, on an endpoint with no sender (`P4/ConfIpcNoPartner`).
-* `receiveIpc_reply_reads_respects` (Reply cap `r`, blocking): a Call with Grant or GrantReply waiting; no sender, `r` free.
+* `receiveIpc_reads_respects` (no Reply cap): any waiting sender, a plain Send or a Call (the Call's sender goes inactive:
+  `P4/ConfRecvPartner`, `P4/ConfRecvNoGrant`); a blocking receive, or a non-blocking one, on an endpoint with no sender
+  (`P4/ConfIpcNoPartner`).
+* `receiveIpc_reply_reads_respects` (Reply cap `r`, blocking): a waiting Call, with or without Grant / GrantReply; no sender, `r` free.
 
 **Scope preconditions** (named in the predicates, to be removed by the line named):
-* `RegsOnly`: the partner branch is the register-only transfer (`TransferRegsPre`: no IPC buffers, no extra caps, sender without
-  a fault) and the sender has no scheduling context. Removed by the full-transfer line (C3e) and the donation line (C3d).
+* the partner branch is the register-only transfer (`TransferRegsPre`) and the sender has no scheduling context. Removed by the
+  full-transfer line (C3e) and the donation line (C3d).
 * `Unbound p`: the receiver has no bound notification. Removed by the bound-notification line (C3f).
 * `ReplyFree r` / `CallWait`: the Reply object is not in use; a Reply object in use is the donation / return line (C3d).
-* the reply-cap receive is blocking, and a Call sender has no donation (inside `CallWait`).
+* the Reply-cap receive is blocking and takes a Call (a plain Send with a Reply cap is not covered).
 No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfRecvPartner
+import Fl4ProofsA64.P4.ConfRecvNoGrant
 import Fl4ProofsA64.P4.ConfSendTop
 
 namespace Fl4ProofsA64.P4
@@ -27,14 +29,6 @@ open Classical
 noncomputable section
 
 variable {L : Type}
-
-/-- Whoever reads an endpoint reads each thread that may be queued at it. -/
-theorem EpPeer.read {aag : PASA L} {y e : ObjRef} (h : EpPeer aag y e) (he : aag.canRead e) : aag.canRead y := by
-  obtain ⟨a, ha, hm⟩ := h
-  rcases ha with rfl | rfl | rfl
-  · exact .epSenders he hm
-  · exact .epCallers he hm
-  · exact .epReceivers he hm
 
 /-- The endpoint at `e` has a sender at the head of its queue. -/
 def HasSend (e : ObjRef) (σ : State Unit) : Prop := ∃ d q, σ.kheap e = some (.endpoint (.sendEP (d :: q)))
@@ -76,25 +70,28 @@ theorem sender_unique {aag : PASA L} {l : L} {p e : ObjRef} (he : aag.canRead e)
   injection h2 with _ h3
   rw [h3]
 
-/-- The covered branches of `receiveIpc p (endpointCap e …) block nullCap`. -/
+/-- The covered branches of `receiveIpc p (endpointCap e …) block nullCap`: any waiting sender (plain or Call). -/
 def RecvPre (aag : PASA L) (p e : ObjRef) (block : Bool) (σ : State Unit) : Prop :=
-  (∃ i : ObjRef × Fl4SpecA64.SenderPayload, SendHead p e i.1 i.2 σ ∧ i.2.senderIsCall = false ∧ EpPeer aag i.1 e) ∨
+  (∃ i : ObjRef × Fl4SpecA64.SenderPayload, SendHead p e i.1 i.2 σ ∧ EpPeer aag i.1 e) ∨
   ((block = true ∧ EpWaitPre aag p e σ ∧ NoSender e σ ∧ Unbound p σ) ∨
     (block = false ∧ (∃ x, σ.kheap p = some (.tcb x)) ∧ (∃ q, σ.kheap e = some (.endpoint q)) ∧ NoSender e σ ∧ Unbound p σ))
 
-/-- **`receiveIpc` (no Reply cap), stitched: respects reads** on the covered branches. -/
+/-- **`receiveIpc` (no Reply cap), stitched, any waiting sender: respects reads.** -/
 theorem receiveIpc_reads_respects (aag : PASA L) (l : L) (block : Bool) (badge : Badge) (R : CapRights) (p e : ObjRef)
     (he : aag.canRead e) :
     ReadsRespects aag l (RecvPre aag p e block) (receiveIpc p (.endpointCap e badge R) block .nullCap : SMonad Unit Unit) := by
   have hpart : ReadsRespects aag l
-      (fun σ : State Unit => ∃ i : ObjRef × Fl4SpecA64.SenderPayload, SendHead p e i.1 i.2 σ ∧ i.2.senderIsCall = false ∧ EpPeer aag i.1 e)
+      (fun σ : State Unit => ∃ i : ObjRef × Fl4SpecA64.SenderPayload, SendHead p e i.1 i.2 σ ∧ EpPeer aag i.1 e)
       (receiveIpc p (.endpointCap e badge R) block .nullCap : SMonad Unit Unit) := by
-    refine ReadsRespects.ex (P := fun (i : ObjRef × Fl4SpecA64.SenderPayload) σ => SendHead p e i.1 i.2 σ ∧ i.2.senderIsCall = false ∧ EpPeer aag i.1 e) (fun i => ?_) ?_
+    refine ReadsRespects.ex (P := fun (i : ObjRef × Fl4SpecA64.SenderPayload) σ => SendHead p e i.1 i.2 σ ∧ EpPeer aag i.1 e)
+      (fun i => ?_) ?_
     · by_cases hd : aag.canRead i.1
-      · rintro s t hI hA ⟨hs, hc, -⟩ ⟨ht, -, -⟩ x hx y hy
-        exact receiveIpc_plain_reads_respects aag l p e i.1 i.2 hd hc badge R block s t hI hA hs ht x hx y hy
-      · intro s t hI hA hs; exact (hd (hs.2.2.read he)).elim
-    · rintro s t hI hA i j ⟨hs, -, ps⟩ ⟨ht, -, -⟩
+      · rintro s t hI hA ⟨hs, -⟩ ⟨ht, -⟩ x hx y hy
+        cases hc : i.2.senderIsCall
+        · exact receiveIpc_plain_reads_respects aag l p e i.1 i.2 hd hc badge R block s t hI hA hs ht x hx y hy
+        · exact receiveIpc_call_null_reads_respects aag l p e i.1 i.2 hd hc badge R block s t hI hA hs ht x hx y hy
+      · intro s t hI hA hs; exact (hd (hs.2.read he)).elim
+    · rintro s t hI hA i j ⟨hs, ps⟩ ⟨ht, -⟩
       exact sender_unique he hI hA hs ht ps
   have hnop : ReadsRespects aag l
       (fun σ : State Unit => (block = true ∧ EpWaitPre aag p e σ ∧ NoSender e σ ∧ Unbound p σ) ∨
@@ -109,7 +106,7 @@ theorem receiveIpc_reads_respects (aag : PASA L) (l : L) (block : Bool) (badge :
       rintro σ (⟨-, h⟩ | ⟨h, -⟩)
       · exact h
       · exact absurd h (by decide)
-  have hhs : ∀ σ : State Unit, (∃ i : ObjRef × Fl4SpecA64.SenderPayload, SendHead p e i.1 i.2 σ ∧ i.2.senderIsCall = false ∧ EpPeer aag i.1 e) →
+  have hhs : ∀ σ : State Unit, (∃ i : ObjRef × Fl4SpecA64.SenderPayload, SendHead p e i.1 i.2 σ ∧ EpPeer aag i.1 e) →
       HasSend e σ := by
     rintro σ ⟨i, h, -⟩; obtain ⟨q, hq⟩ := h.ep; exact ⟨i.1, q, hq⟩
   have hns : ∀ σ : State Unit, ((block = true ∧ EpWaitPre aag p e σ ∧ NoSender e σ ∧ Unbound p σ) ∨
@@ -118,35 +115,39 @@ theorem receiveIpc_reads_respects (aag : PASA L) (l : L) (block : Bool) (badge :
   exact hpart.or hnop (fun s t hI hA hs ht => hasSend_not_noSender he hI hA (hhs s hs) (hns t ht))
     (fun s t hI hA hs ht => noSender_not_hasSend he hI hA (hns s hs) (hhs t ht))
 
-/-- The covered branches of `receiveIpc p (endpointCap e …) true (replyCap r m)`. -/
+/-- The covered branches of `receiveIpc p (endpointCap e …) true (replyCap r m)`: a waiting Call, with or without Grant. -/
 def RecvReplyPre (aag : PASA L) (p e r : ObjRef) (σ : State Unit) : Prop :=
-  (∃ i : ObjRef × Fl4SpecA64.SenderPayload, CallWait p e i.1 r i.2 σ ∧ i.2.senderIsCall = true ∧
-      (i.2.senderCanGrant = true ∨ i.2.senderCanGrantReply = true) ∧ EpPeer aag i.1 e) ∨
+  (∃ i : ObjRef × Fl4SpecA64.SenderPayload, CallWait p e i.1 r i.2 σ ∧ i.2.senderIsCall = true ∧ EpPeer aag i.1 e) ∨
   (EpWaitReplyPre aag p e r σ ∧ NoSender e σ ∧ Unbound p σ ∧ ReplyFree r σ)
 
-/-- **`receiveIpc` with a Reply cap (blocking), stitched: respects reads** on the covered branches. -/
+/-- **`receiveIpc` with a Reply cap (blocking), stitched, a Call with or without Grant: respects reads.** -/
 theorem receiveIpc_reply_reads_respects (aag : PASA L) (l : L) (badge : Badge) (R m : CapRights) (p e r : ObjRef)
     (he : aag.canRead e) :
     ReadsRespects aag l (RecvReplyPre aag p e r)
       (receiveIpc p (.endpointCap e badge R) true (.replyCap r m) : SMonad Unit Unit) := by
   have hpart : ReadsRespects aag l
       (fun σ : State Unit => ∃ i : ObjRef × Fl4SpecA64.SenderPayload, CallWait p e i.1 r i.2 σ ∧ i.2.senderIsCall = true ∧
-        (i.2.senderCanGrant = true ∨ i.2.senderCanGrantReply = true) ∧ EpPeer aag i.1 e)
+        EpPeer aag i.1 e)
       (receiveIpc p (.endpointCap e badge R) true (.replyCap r m) : SMonad Unit Unit) := by
-    refine ReadsRespects.ex (P := fun (i : ObjRef × Fl4SpecA64.SenderPayload) σ => CallWait p e i.1 r i.2 σ ∧ i.2.senderIsCall = true ∧
-      (i.2.senderCanGrant = true ∨ i.2.senderCanGrantReply = true) ∧ EpPeer aag i.1 e) (fun i => ?_) ?_
+    refine ReadsRespects.ex (P := fun (i : ObjRef × Fl4SpecA64.SenderPayload) σ =>
+      CallWait p e i.1 r i.2 σ ∧ i.2.senderIsCall = true ∧ EpPeer aag i.1 e) (fun i => ?_) ?_
     · by_cases hd : aag.canRead i.1
-      · rintro s t hI hA ⟨hs, hc, hg, -⟩ ⟨ht, -, -, -⟩ x hx y hy
-        exact receiveIpc_call_reads_respects aag l p e i.1 r i.2 hd hc hg badge R m true s t hI hA hs ht x hx y hy
-      · intro s t hI hA hs; exact (hd (hs.2.2.2.read he)).elim
-    · rintro s t hI hA i j ⟨hs, -, -, ps⟩ ⟨ht, -, -, -⟩
+      · rintro s t hI hA ⟨hs, hc, -⟩ ⟨ht, -, -⟩ x hx y hy
+        cases hg : i.2.senderCanGrant <;> cases hgr : i.2.senderCanGrantReply
+        · exact receiveIpc_call_nogrant_reads_respects aag l p e i.1 r i.2 hd hc ⟨hg, hgr⟩ badge R m true s t hI hA hs ht x hx y hy
+        · exact receiveIpc_call_reads_respects aag l p e i.1 r i.2 hd hc (Or.inr hgr) badge R m true s t hI hA hs ht x hx y hy
+        · exact receiveIpc_call_reads_respects aag l p e i.1 r i.2 hd hc (Or.inl hg) badge R m true s t hI hA hs ht x hx y hy
+        · exact receiveIpc_call_reads_respects aag l p e i.1 r i.2 hd hc (Or.inl hg) badge R m true s t hI hA hs ht x hx y hy
+      · intro s t hI hA hs; exact (hd (hs.2.2.read he)).elim
+    · rintro s t hI hA i j ⟨hs, -, ps⟩ ⟨ht, -, -⟩
       exact sender_unique he hI hA hs.toSendHead ht.toSendHead ps
   have hnop := receiveIpc_noSender_reply_reads_respects (Z := Unit) aag l p e r badge R (rc := .replyCap r m) ⟨m, rfl⟩
   have hhs : ∀ σ : State Unit, (∃ i : ObjRef × Fl4SpecA64.SenderPayload, CallWait p e i.1 r i.2 σ ∧ i.2.senderIsCall = true ∧
-      (i.2.senderCanGrant = true ∨ i.2.senderCanGrantReply = true) ∧ EpPeer aag i.1 e) → HasSend e σ :=
-    by rintro σ ⟨i, h, -⟩; obtain ⟨q, hq⟩ := h.ep; exact ⟨i.1, q, hq⟩
+      EpPeer aag i.1 e) → HasSend e σ := by
+    rintro σ ⟨i, h, -⟩; obtain ⟨q, hq⟩ := h.ep; exact ⟨i.1, q, hq⟩
   exact hpart.or hnop (fun s t hI hA hs ht => hasSend_not_noSender he hI hA (hhs s hs) ht.2.1)
     (fun s t hI hA hs ht => noSender_not_hasSend he hI hA hs.2.1 (hhs t ht))
+
 
 end
 
