@@ -2873,4 +2873,5 @@ import Fl4ProofsA64.P4.AcEntryFaultE1
 import Fl4ProofsA64.P4.AcWitFaultE1
 import Fl4ProofsA64.P4.AcEntryUnknownS3b
 import Fl4ProofsA64.P4.AcWitUnknownS3b
+import Fl4ProofsA64.P4.AcWitIpcFault
 import Fl4ProofsA64.P4.AcAwakenK
