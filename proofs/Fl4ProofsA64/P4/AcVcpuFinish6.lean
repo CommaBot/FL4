@@ -1,5 +1,5 @@
 /-
-P4 (DESIGN.md §9), AcVcpuFinish ③, AArch64: **`fl4FinishAfterSchedule` without `Inv0`** (`fl4FinishAfterSchedule_vm_iv`):
+P4 (DESIGN.md §9), AcVcpuFinish ③, AArch64: **`fl4FinishAfterSchedule` integrity** (`fl4FinishAfterSchedule_vm_iv`):
 the activation, then the guest check: a current thread of the subject by `VK.check`, any other by `fl4VcpuCheck_vmInt`.
 Named premise: `PostSchedVm` at the start state (not yet proved: AcVcpuFinish's line).
 New module.
