@@ -267,6 +267,101 @@ theorem vrefs (S : WitSt σ) {p : ObjRef} : stateVrefs σ p = ∅ := by
 
 end WitSt
 
+theorem WitSt.noArch {σ : State Unit} (S : WitSt σ) {p : ObjRef} {a : ArchObj} : σ.kheap p ≠ some (.archObj a) := fun h => by
+  rcases S.kinds _ _ h with ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, _, e⟩ <;> cases e
+
+theorem WitSt.noSc {σ : State Unit} (S : WitSt σ) {p : ObjRef} {s : SchedContext} {n : Nat} :
+    σ.kheap p ≠ some (.schedContext s n) := fun h => by
+  rcases S.kinds _ _ h with ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, _, e⟩ <;> cases e
+
+/-- **`PasRefined` for the unified witness states.** The policy has every edge between nonzero objects (`hall`), all nonzero
+objects share a label (`hlab`), and a thread waiting on the notification `0` has the edge to it (`hrecv`). -/
+theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ) (hwf : aag.PolicyWf)
+    (hirq : ∀ i, aag.objAbs 100 = aag.irqAbs i) (hdom : ∀ p, aag.objAbs p ∈ aag.domainAbs 0)
+    (hall : ∀ x y a, x ≠ 0 → y ≠ 0 → (aag.objAbs x, a, aag.objAbs y) ∈ aag.policy)
+    (hlab : ∀ p q, p ≠ 0 → q ≠ 0 → aag.objAbs p = aag.objAbs q)
+    (hrecv : ∀ p x, σ.kheap p = some (.tcb x) → x.tcbState = .blockedOnNotification 0 →
+      (aag.objAbs p, Auth.receive, aag.objAbs 0) ∈ aag.policy) : PasRefined aag σ := by
+  have noRc : ∀ sl r rr, capsOfState σ sl ≠ some (.replyCap r rr) := fun sl r rr h => by
+    rcases (S.caps h).2 with c | ⟨e, b, R, c, -⟩ <;> cases c
+  refine
+    { wf := hwf
+      irqMap := fun i => by rw [S.irq]; exact hirq i
+      domMap := fun p t hk => by rw [(S.tcb p t hk).2.dom]; exact hdom p
+      objs := ?_
+      asids := ?_
+      irqs := ?_
+      replyCapLabel := fun sl r rr h => absurd h (noRc sl r rr)
+      recvReplyLabel := fun t x ep r pl hk hst => hlab _ _ (S.tcb t x hk).1 ((S.tcb t x hk).2.rr ep r pl hst)
+      replyGrantLabel := fun sl r rr h => absurd h (noRc sl r rr) }
+  · intro x a y h
+    cases h with
+    | caps ptr cap oref a h1 h2 h3 =>
+      obtain ⟨hp, hc⟩ := S.caps h1
+      rcases hc with rfl | ⟨e, b, R, rfl, he⟩
+      · simp [capAuthConferred] at h3
+      · simp only [objRefsAc, objRefs, Set.mem_singleton_iff] at h2
+        subst h2
+        exact hall _ _ _ hp he
+    | untyped ptr cap oref h1 h2 =>
+      rcases (S.caps h1).2 with rfl | ⟨e, b, R, rfl, -⟩ <;> simp [untypedRange] at h2
+    | threadSt oref oref' st a h1 h2 =>
+      simp only [tcbStates, tcbOf, Option.map_eq_some_iff] at h1
+      obtain ⟨k, hk, rfl⟩ := h1
+      cases hs : σ.kheap oref with
+      | none => rw [hs] at hk; cases hk
+      | some ko =>
+        rw [hs] at hk
+        cases ko <;> simp at hk
+        rename_i t
+        subst hk
+        obtain ⟨hp, w⟩ := S.tcb _ _ hs
+        rcases w.st with hn | hb
+        · exact hall _ _ _ hp (hn _ _ h2)
+        · rw [hb] at h2
+          have h2' : (oref', a) = (0, Auth.receive) := h2
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj h2'
+          exact hrecv oref _ hs hb
+    | bound oref oref' a h1 h2 =>
+      obtain ⟨t, ht, hb⟩ := h1
+      have hs := kheap_of_tcbOf ht
+      obtain ⟨hp, w⟩ := S.tcb _ _ hs
+      exact hall _ _ _ hp (w.bn _ hb)
+    | cdt slot slot' h1 => rw [S.cdt] at h1; cases h1
+    | cdtDel slot slot' h1 => rw [S.cdt] at h1; cases h1
+    | hrefTcb t v h1 =>
+      obtain ⟨x, hx, hv⟩ := h1
+      rw [(S.tcb _ _ (kheap_of_tcbOf hx)).2.vcpu] at hv; cases hv
+    | hrefVcpu v t h1 => obtain ⟨vc, hv, _⟩ := h1; exact absurd hv S.noArch
+    | runTcb t v h1 =>
+      obtain ⟨x, hx, hv⟩ := h1
+      rw [(S.tcb _ _ (kheap_of_tcbOf hx)).2.run] at hv; cases hv
+    | runVcpu v t h1 => obtain ⟨vc, hv, _⟩ := h1; exact absurd hv S.noArch
+    | scTcb sc t h1 => obtain ⟨s, n, hs, _⟩ := h1; exact absurd hs S.noSc
+    | tcbSc t sc h1 =>
+      obtain ⟨x, hx, hv⟩ := h1
+      rw [(S.tcb _ _ (kheap_of_tcbOf hx)).2.sc] at hv; cases hv
+    | ntfnSc n sc h1 =>
+      obtain ⟨x, hx, hv⟩ := h1
+      rw [S.ntfn _ _ hx] at hv; cases hv
+    | replyCapTcb ptr r t a h1 => obtain ⟨r', hc, _⟩ := h1; exact absurd hc (noRc _ _ _)
+    | scReply sc r h1 => obtain ⟨s, n, hs, _⟩ := h1; exact absurd hs S.noSc
+    | replyTcb r t h1 =>
+      obtain ⟨x, hx, ht⟩ := h1
+      obtain ⟨hp, -, hn⟩ := S.rep _ _ hx
+      exact hall _ _ _ hp (hn _ ht)
+    | vref p p' a h1 => rw [S.vrefs] at h1; cases h1
+    | scYieldFrom sc t h1 => obtain ⟨s, n, hs, _⟩ := h1; exact absurd hs S.noSc
+  · intro l a l' h
+    cases h with
+    | asid ptr a' asid h1 _ => rcases (S.caps h1).2 with rfl | ⟨e, b, R, rfl, -⟩ <;> simp [acapAsid] at *
+    | pool asid poolptr h1 _ => simp [S.asid] at h1
+    | lookup asid poolptr root h1 _ => simp [S.asid] at h1
+  · intro l a l' h
+    cases h with
+    | controlled ptr cap irq h1 h2 =>
+      rcases (S.caps h1).2 with rfl | ⟨e, b, R, rfl, -⟩ <;> simp [capIrqsControlled] at h2
+
 end
 
 end Fl4ProofsA64.P4
