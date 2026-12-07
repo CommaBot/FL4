@@ -113,7 +113,7 @@ theorem storeWord_shape {p w : Word} {ms ms' : MachineState} {a : Unit} (h : (a,
   subst e1
   have e3 := (Prod.mk.inj (show (a, ms') = _ from h1)).2
   exact ⟨(intUpto 0 7).foldl (fun m i => Function.update m (p + BitVec.ofInt 64 i)
-    ((wordRsplit w : List Word8).getD (7 - i.toNat) 0)) ms.underlyingMemory, e3.symm⟩
+    ((wordRsplit w : List Word8).getD (7 - i.toNat) 0)) ms.underlyingMemory, e3⟩
 
 theorem MWm.storeWordOffs {frame : ObjRef} {k : Nat} (hk : k < 128) (w : Word) :
     MWm (vmWin frame) (storeWordOffs frame k w : SMonad Unit Unit) := by
