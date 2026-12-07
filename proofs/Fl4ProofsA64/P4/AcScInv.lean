@@ -182,9 +182,13 @@ theorem updateSc_link_step {σ : State Z} {p : ObjRef} {f : SchedContext → Sch
     (hf : ∀ s t, (f s).scTcb = some t → s.scTcb = some t ∨ (aag.objAbs p, Auth.schedBind, aag.objAbs t) ∈ aag.policy)
     (h : y ∈ ((updateSchedContext p f : SMonad Z Unit) σ).1)
     (hr : ∀ s, ∀ r ∈ (f s).scReplies, r ∈ s.scReplies ∨ (aag.objAbs p, Auth.schedBind, aag.objAbs r) ∈ aag.policy := by
-      intro s r h; exact Or.inl (by first | exact h | simp_all)) : Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+      intro s r h; exact Or.inl (by first | exact h | simp_all))
+    (hy : ∀ s t, (f s).scYieldFrom = some t → s.scYieldFrom = some t ∨
+        (aag.objAbs p, Auth.schedBind, aag.objAbs t) ∈ aag.policy := by
+      intro s t h; exact Or.inl (by first | exact h | simp_all)) : Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
   obtain ⟨s, n, hk, rfl⟩ := updateSchedContext_mem h
-  exact ⟨Integrity.of_scUpd σ p s _ n hk (IntegrityAtomic.lrefl _ _ (by rw [hown]; rfl)), hp.of_scLink hk (hf s) (hr s)⟩
+  exact ⟨Integrity.of_scUpd σ p s _ n hk (IntegrityAtomic.lrefl _ _ (by rw [hown]; rfl)),
+    hp.of_scLink hk (hf s) (hr s) (hy s)⟩
 
 /-- `setScObjRef`: the same, for a record-field update. -/
 theorem setSc_link_step {α : Type} {f : (α → α) → SchedContext → SchedContext} {σ : State Z} {p : ObjRef} {v : α}
@@ -193,8 +197,11 @@ theorem setSc_link_step {α : Type} {f : (α → α) → SchedContext → SchedC
       (aag.objAbs p, Auth.schedBind, aag.objAbs t) ∈ aag.policy)
     (h : y ∈ ((setScObjRef f p v : SMonad Z Unit) σ).1)
     (hr : ∀ s, ∀ r ∈ (f (fun _ => v) s).scReplies, r ∈ s.scReplies ∨ (aag.objAbs p, Auth.schedBind, aag.objAbs r) ∈ aag.policy := by
-      intro s r h; exact Or.inl (by first | exact h | simp_all)) : Integrity aag σ y.2 ∧ PasRefined aag y.2 :=
-  updateSc_link_step hp hown hf h hr
+      intro s r h; exact Or.inl (by first | exact h | simp_all))
+    (hy : ∀ s t, (f (fun _ => v) s).scYieldFrom = some t → s.scYieldFrom = some t ∨
+        (aag.objAbs p, Auth.schedBind, aag.objAbs t) ∈ aag.policy := by
+      intro s t h; exact Or.inl (by first | exact h | simp_all)) : Integrity aag σ y.2 ∧ PasRefined aag y.2 :=
+  updateSc_link_step hp hown hf h hr hy
 
 /-- A notification's scheduling-context link written with `reset` authority from the subject; a new link needs its
 `schedBind` edge in the policy. -/

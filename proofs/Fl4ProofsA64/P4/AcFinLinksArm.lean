@@ -19,6 +19,7 @@ theorem LK.of_kheap {σ σ' : State Unit} (e : σ'.kheap = σ.kheap) : LK σ σ'
   scF p y k h := ⟨y, k, by rw [e]; exact h, rfl⟩
   nt p z h := ⟨z, by rw [← e]; exact h, rfl⟩
   ntF p z h := ⟨z, by rw [e]; exact h, rfl⟩
+  yk := YK.of_kheap e
 
 /-- Link- and cap-keeping. -/
 structure LKC (σ σ' : State Unit) : Prop where
@@ -36,7 +37,8 @@ theorem KL.bind {α β : Type} {m : SMonad Unit α} {f : α → SMonad Unit β} 
   exact (h1 σ y hy).trans (h2 y.1 y.2 x hx')
 
 theorem KL.ofKB {α : Type} {m : SMonad Unit α} (h : KB m) : KL m := fun σ x hx =>
-  ⟨⟨(h σ x hx).sc, (h σ x hx).scF, (h σ x hx).nt, (h σ x hx).ntF⟩, (h σ x hx).cap⟩
+  ⟨{ sc := (h σ x hx).sc, scF := (h σ x hx).scF, nt := (h σ x hx).nt, ntF := (h σ x hx).ntF, yk := (h σ x hx).yk },
+    (h σ x hx).cap⟩
 
 theorem KL.pure {α : Type} (a : α) : KL (Pure.pure a : SMonad Unit α) := KL.ofKB (KB.pure a)
 
@@ -92,7 +94,9 @@ theorem KL.epDequeue (t p : ObjRef) : KL (tcbEpDequeue t p : SMonad Unit Unit) :
   obtain ⟨old, hk', e1⟩ := setEndpoint_mem d5
   cases e1
   exact ⟨LK.write hk (fun _ _ e => by cases e) (fun _ _ e => by cases e) (fun _ e => by cases e)
-    (fun _ e => by cases e),
+    (fun _ e => by cases e)
+    (YK.write hk (fun _ e => by cases e) (fun _ e => by cases e) (fun _ _ e => by cases e)
+      (fun _ _ e => by cases e)),
     capKeepS_ep hk _⟩
 
 theorem KL.ntfnDequeue (t n : ObjRef) : KL (tcbNtfnDequeue t n : SMonad Unit Unit) := by
@@ -118,7 +122,9 @@ theorem KL.ntfnDequeue (t n : ObjRef) : KL (tcbNtfnDequeue t n : SMonad Unit Uni
   obtain ⟨old, hk', e1⟩ := setNotification_mem d5
   rw [e1]
   exact ⟨LK.write hk (fun _ _ e => by cases e) (fun _ _ e => by cases e)
-    (fun z' e => by cases e; exact ⟨nt, rfl, rfl⟩) (fun z e => by cases e; exact ⟨_, rfl, rfl⟩),
+    (fun z' e => by cases e; exact ⟨nt, rfl, rfl⟩) (fun z e => by cases e; exact ⟨_, rfl, rfl⟩)
+    (YK.write hk (fun _ e => by cases e) (fun _ e => by cases e) (fun _ _ e => by cases e)
+      (fun _ _ e => by cases e)),
     capKeepS_ntfn hk _⟩
 
 /-- Any thread-state write. -/
@@ -131,7 +137,9 @@ theorem KL.setState (t : ObjRef) (st : ThreadState) : KL (Fl4SpecA64.setThreadSt
   subst e1
   have heap : x.2.kheap = (updHeap σ t (.tcb { tc with tcbState := st })).kheap := setThreadStateAct_kh t _ x g2
   have w : LKC σ (updHeap σ t (.tcb { tc with tcbState := st })) :=
-    ⟨LK.write hk (fun _ _ e => by cases e) (fun _ _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e),
+    ⟨LK.write hk (fun _ _ e => by cases e) (fun _ _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e)
+      (YK.write hk (fun x' e => by cases e; exact ⟨tc, rfl, rfl⟩) (fun x e => by cases e; exact ⟨_, rfl, rfl⟩)
+        (fun _ _ e => by cases e) (fun _ _ e => by cases e)),
      fun c _ hav => avail_write (new := .tcb { tc with tcbState := st }) hk
        ⟨rfl, fun _ => ⟨tc, rfl⟩, fun _ _ e => by cases e⟩ c hav⟩
   exact w.trans ⟨LK.of_kheap heap, CapKeepS.of_kheap heap⟩
@@ -257,15 +265,6 @@ theorem KL.replyRemove (hS : SchedKeepB) (t r : ObjRef) :
     refine KL.bind (KL.ofKB (KB.replyUnlinkSc _ _)) fun _ => ?_
     refine KL.bind (KL.ofKB (KB.when (KB.schedContextDonate hS _ _))) fun _ => ?_
     exact KL.replyUnlinkTcb t r
-
-theorem KL.suspend (hS : SchedKeepB) (t : ObjRef) : KL (Fl4SpecA64.suspend t : SMonad Unit Unit) := by
-  unfold Fl4SpecA64.suspend
-  refine KL.bind (KL.cancelIpc t) fun _ => ?_
-  unfold getThreadState updateRestartPc
-  refine KL.bind (KL.ofKB (KB.threadGet _ _)) fun _ => KL.bind (KL.ofKB (KB.when (KB.asUser _ _))) fun _ =>
-    KL.bind (KL.ofKB (KB.tcbSchedAction _ _)) fun _ => KL.bind (KL.ofKB (KB.tcbReleaseRemove _)) fun _ =>
-    KL.bind (KL.ofKB (KB.schedContextCancelYieldTo _)) fun _ => ?_
-  exact KL.setState t .inactive
 
 theorem KL.replyArm (hS : SchedKeepB) (r : ObjRef) : KL (getReplyTcb r >>= fun tptr =>
     match tptr with

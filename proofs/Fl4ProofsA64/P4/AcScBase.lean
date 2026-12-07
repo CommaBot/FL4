@@ -24,7 +24,8 @@ variable {L Z : Type} [StateExt Z] {aag : PASA L}
 /-- **An SC update keeping (or clearing) the bound-thread link keeps `PasRefined`.** -/
 theorem PasRefined.of_scPol {σ : State Z} (hp : PasRefined aag σ) {p : ObjRef} {s s' : SchedContext} {n : Nat}
     (hk : σ.kheap p = some (.schedContext s n)) (he : s'.scTcb = s.scTcb ∨ s'.scTcb = none)
-    (hrp : ∀ r ∈ s'.scReplies, r ∈ s.scReplies := by intro r h; first | exact h | simp_all) :
+    (hrp : ∀ r ∈ s'.scReplies, r ∈ s.scReplies := by intro r h; first | exact h | simp_all)
+    (hy : s'.scYieldFrom = s.scYieldFrom ∨ s'.scYieldFrom = none := by first | exact Or.inl rfl | simp_all) :
     PasRefined aag (updHeap σ p (.schedContext s' n)) := by
   have hK : VsKeepA σ (updHeap σ p (.schedContext s' n)) := VsKeepA.of_update hk (by simp [IsVsObj]) (by simp [IsVsObj]) rfl rfl
   have hcaps : capsOfState (updHeap σ p (.schedContext s' n)) = capsOfState σ := by
@@ -87,6 +88,16 @@ theorem PasRefined.of_scPol {σ : State Z} (hp : PasRefined aag σ) {p : ObjRef}
         · rw [he] at ht; exact hp.objs _ _ _ (.scTcb x0 y ⟨s, n, hk, ht⟩)
         · rw [he] at ht; simp at ht
       · exact hp.objs _ _ _ (.scTcb x0 y ⟨s0, n0, by simpa [updHeap, Function.update_of_ne hq] using hs, ht⟩)
+    | scYieldFrom _ _ h1 =>
+      obtain ⟨s0, n0, hs, ht⟩ := h1
+      by_cases hq : x0 = p
+      · subst hq
+        simp only [updHeap, Function.update_self, Option.some.injEq, KernelObject.schedContext.injEq] at hs
+        obtain ⟨rfl, rfl⟩ := hs
+        rcases hy with hy | hy
+        · rw [hy] at ht; exact hp.objs _ _ _ (.scYieldFrom x0 y ⟨s, n, hk, ht⟩)
+        · rw [hy] at ht; simp at ht
+      · exact hp.objs _ _ _ (.scYieldFrom x0 y ⟨s0, n0, by simpa [updHeap, Function.update_of_ne hq] using hs, ht⟩)
     | tcbSc _ _ h1 =>
       obtain ⟨x1, hx1, hv⟩ := h1
       exact hp.objs _ _ _ (.tcbSc y x0 ⟨x1, by rwa [htcb] at hx1, hv⟩)
@@ -176,12 +187,13 @@ theorem updateSchedContext_mem {p : ObjRef} {f : SchedContext → SchedContext} 
 
 /-- A link-preserving update of a subject-owned scheduling context. -/
 theorem PIV.updateSc_owned {p : ObjRef} (hown : aag.objAbs p = aag.subject) {f : SchedContext → SchedContext}
-    (hf : ∀ s, (f s).scTcb = s.scTcb ∨ (f s).scTcb = none) (hr : ∀ s, (f s).scReplies = s.scReplies) :
+    (hf : ∀ s, (f s).scTcb = s.scTcb ∨ (f s).scTcb = none) (hr : ∀ s, (f s).scReplies = s.scReplies)
+    (hyf : ∀ s, (f s).scYieldFrom = s.scYieldFrom ∨ (f s).scYieldFrom = none := by intro s; exact Or.inl rfl) :
     PIV aag (updateSchedContext p f : SMonad Z Unit) := by
   intro σ hs y hy
   obtain ⟨s, n, hk, rfl⟩ := updateSchedContext_mem hy
   exact ⟨Integrity.of_scUpd σ p s _ n hk (IntegrityAtomic.lrefl _ _ (by rw [hown]; rfl)),
-    hs.of_scPol hk (hf s) (fun r h => by rw [hr s] at h; exact h)⟩
+    hs.of_scPol hk (hf s) (fun r h => by rw [hr s] at h; exact h) (hyf s)⟩
 
 /-- A refill / consumed-time / `refillMax` update of any scheduling context, under `hmq` (S0 clause `scCharge`). -/
 theorem PIV.updateSc_charge (hmq : aag.mayEditReadyQueues) {p : ObjRef} {f : SchedContext → SchedContext}
@@ -190,7 +202,8 @@ theorem PIV.updateSc_charge (hmq : aag.mayEditReadyQueues) {p : ObjRef} {f : Sch
   intro σ hs y hy
   obtain ⟨s, n, hk, rfl⟩ := updateSchedContext_mem hy
   obtain ⟨r, c, m, hfs⟩ := hf s
-  refine ⟨Integrity.of_scUpd σ p s _ n hk ?_, hs.of_scPol hk (Or.inl (by rw [hfs])) (fun r h => by rw [hfs] at h; exact h)⟩
+  refine ⟨Integrity.of_scUpd σ p s _ n hk ?_, hs.of_scPol hk (Or.inl (by rw [hfs])) (fun r h => by rw [hfs] at h; exact h)
+    (Or.inl (by rw [hfs]))⟩
   rw [hfs]
   exact IntegrityAtomic.scCharge s n r c m hmq
 

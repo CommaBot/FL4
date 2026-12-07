@@ -2712,6 +2712,12 @@ import Fl4ProofsA64.P4.AcFinSched
 import Fl4ProofsA64.P4.AcFinIpc
 import Fl4ProofsA64.P4.AcFinSc
 import Fl4ProofsA64.P4.AcFinReply
+import Fl4ProofsA64.P4.AcFinReplyArm
+import Fl4ProofsA64.P4.AcFinScArm
+import Fl4ProofsA64.P4.AcFinIrqArm
+import Fl4ProofsA64.P4.AcFinYield
+import Fl4ProofsA64.P4.AcFinScFin
+import Fl4ProofsA64.P4.AcFinThread
 import Fl4ProofsA64.P4.AcFinBlk
 import Fl4ProofsA64.P4.AcFinBlkCancel
 import Fl4ProofsA64.P4.AcFinBlkArms
@@ -2829,3 +2835,4 @@ import Fl4ProofsA64.P4.AcVsDecAsid
 import Fl4ProofsA64.P4.AcVsAsidOk
 import Fl4ProofsA64.P4.AcVcpuDecode
 import Fl4ProofsA64.P4.AcVcpuNv
+import Fl4ProofsA64.P4.AcSuspBuf

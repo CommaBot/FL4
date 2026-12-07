@@ -365,6 +365,10 @@ theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag σ) {oref : Obj
       obtain ⟨s0, n, hs, ht⟩ := h1
       have h2 := hkeep x _ hs (fun _ _ => by simp) (fun _ => by simp)
       exact hp.objs _ _ _ (.scTcb x y ⟨s0, n, h2, ht⟩)
+    | scYieldFrom _ _ h1 =>
+      obtain ⟨s0, n, hs, ht⟩ := h1
+      have h2 := hkeep x _ hs (fun _ _ => by simp) (fun _ => by simp)
+      exact hp.objs _ _ _ (.scYieldFrom x y ⟨s0, n, h2, ht⟩)
     | tcbSc _ _ h1 =>
       obtain ⟨x', hx, hv⟩ := h1
       obtain ⟨t, ht, hs⟩ := htcb y x' hx

@@ -42,6 +42,10 @@ theorem BRL.of_nv {σ σ' : State Unit} (h : NvEq σ σ') : BRL σ σ' where
   scF p y k hy := ⟨y, k, (h p (.schedContext y k) (by simp [IsVsObj])).2 hy, rfl⟩
   nt p z' hz := ⟨z', h.obj (by simp [IsVsObj]) hz, rfl⟩
   ntF p z hz := ⟨z, (h p (.notification z) (by simp [IsVsObj])).2 hz, rfl⟩
+  scY p y' k' hy := ⟨y', k', h.obj (by simp [IsVsObj]) hy, rfl⟩
+  scYF p y k hy := ⟨y, k, (h p (.schedContext y k) (by simp [IsVsObj])).2 hy, rfl⟩
+  tcY p x' hx := ⟨x', h.obj (by simp [IsVsObj]) hx, rfl⟩
+  tcYF p x hx := ⟨x, (h p (.tcb x) (by simp [IsVsObj])).2 hx, rfl⟩
   cap _ _ hv := h.avail hv
 
 theorem FinK.of_nv {σ σ' : State Unit} (hk : FinK σ) (h : NvEq σ σ') : FinK σ' :=

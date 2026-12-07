@@ -237,7 +237,10 @@ theorem SendK.sc (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {q : O
     (hrep : ∀ s n, σ.kheap q = some (.schedContext s n) → ∀ r ∈ (f s).scReplies, r ∈ s.scReplies ∨
       (aag.objAbs q, Auth.schedBind, aag.objAbs r) ∈ aag.policy)
     (hat : ∀ s n, σ.kheap q = some (.schedContext s n) → IntegrityAtomic aag aag.mayActivate {aag.subject}
-      (aag.objAbs q) (some (.schedContext s n)) (some (.schedContext (f s) n))) :
+      (aag.objAbs q) (some (.schedContext s n)) (some (.schedContext (f s) n)))
+    (hyf : ∀ s n, σ.kheap q = some (.schedContext s n) → ∀ t, (f s).scYieldFrom = some t → s.scYieldFrom = some t ∨
+      (aag.objAbs q, Auth.schedBind, aag.objAbs t) ∈ aag.policy := by
+      intro s n _ t h; exact Or.inl (by first | exact h | simp_all)) :
     ∃ s n, σ.kheap q = some (.schedContext s n) ∧ SendK aag σ0 p B x.2 ∧
       x.2 = updHeap σ q (.schedContext (f s) n) := by
   obtain ⟨s, n, hk, e⟩ := updateSchedContext_mem h
@@ -249,7 +252,7 @@ theorem SendK.sc (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {q : O
     obtain ⟨t, ht⟩ := k.tcbp
     rw [← e', hk] at ht
     cases ht
-  exact k.write hm hk trivial trivial (fun _ => rfl) rfl (k.pas.of_scLink hk (htcb s n hk) (hrep s n hk))
+  exact k.write hm hk trivial trivial (fun _ => rfl) rfl (k.pas.of_scLink hk (htcb s n hk) (hrep s n hk) (hyf s n hk))
     (fun e' => absurd e' hqp) (fun _ => hat s n hk)
 
 theorem updHeap_ne {q q' : ObjRef} {ko : KernelObject} (h : q' ≠ q) : (updHeap σ q ko).kheap q' = σ.kheap q' := by

@@ -117,6 +117,9 @@ theorem PasRefined.of_ntfnUpdate {σ σ' : State Z} {n : ObjRef} {xo xo' : Notif
   | .scTcb _ _ h1 =>
     obtain ⟨s, n0, hv, ht⟩ := h1
     exact .scTcb _ _ ⟨s, n0, nt _ _ hv (by simp), ht⟩
+  | .scYieldFrom _ _ h1 =>
+    obtain ⟨s, n0, hv, ht⟩ := h1
+    exact .scYieldFrom _ _ ⟨s, n0, nt _ _ hv (by simp), ht⟩
   | .tcbSc _ _ h1 => exact .tcbSc _ _ (by rwa [tc] at h1)
   | .ntfnSc m sc h1 =>
     obtain ⟨y, hv, ht⟩ := h1
