@@ -1,0 +1,8 @@
+Fl4ProofsA64.P1.W7.R.ST.obj.Tcb.set_reg.dfX
+Fl4ProofsA64.P1.W7.R.ST.msg.set_mr.df0
+Fl4ProofsA64.P1.W7.R.ST.tcb.reply_words.df
+Fl4ProofsA64.P1.W7.R.ST.sched.set_thread_state.dfA
+Fl4ProofsA64.P1.W7.R.ST.tcb.decode.flagsDF
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.flags_sysL
+Fl4ProofsA64.P1.W7.R.ST.DecArmL
+Fl4ProofsA64.P1.W7.R.ST.syscall.decode_invocation.armL
