@@ -184,7 +184,7 @@ structure CallWait (p e d r : ObjRef) (pl : SenderPayload) (σ : State Unit) : P
 
 theorem callWait_noDonate {p e d r : ObjRef} {pl : SenderPayload} {σ : State Unit} (h : CallWait p e d r pl σ) :
     NoDonatePre d p r false (rxStep σ p e d pl.senderBadge) := by
-  have f := recv_facts h.toSendHead
+  have f := recv_facts h.toSendHeadG
   obtain ⟨q, hq⟩ := h.ep
   obtain ⟨y, hy, -⟩ := h.reply
   obtain ⟨x, hx, -⟩ := f.sender
@@ -200,7 +200,7 @@ theorem receiveIpc_call_out {p e d r : ObjRef} {pl : SenderPayload} {σ : State 
     receiveIpc (Z := Unit) p (.endpointCap e badge R) block (.replyCap r m) σ =
       ({((), replyPushStep (rxStep σ p e d pl.senderBadge) d r)}, False) := by
   obtain ⟨q, hq⟩ := h.ep
-  have f := recv_facts h.toSendHead
+  have f := recv_facts h.toSendHeadG
   obtain ⟨x1, hx1, hst⟩ := f.state
   obtain ⟨x2, hx2, hsc, hf⟩ := f.sender
   obtain ⟨y, hy, hfree⟩ := h.reply
@@ -241,7 +241,7 @@ theorem receiveIpc_call_reads_respects (aag : PASA L) (l : L) (p e d r : ObjRef)
       (receiveIpc p (.endpointCap e badge R) block (.replyCap r m) : SMonad Unit Unit) := by
   refine ReadsRespects.of_outcome_unit aag l (fun σ => replyPushStep (rxStep σ p e d pl.senderBadge) d r)
     (fun σ h => congrArg Prod.fst (receiveIpc_call_out h hc hg badge R m block)) (fun s t hI hA hs ht => ?_)
-  have w := recv_equiv hd hI hA hs.toSendHead ht.toSendHead
+  have w := recv_equiv hd hI hA hs.toSendHeadG ht.toSendHeadG
   have ns := callWait_noDonate hs
   have nt := callWait_noDonate ht
   have m1 : ((), replyPushStep (rxStep s p e d pl.senderBadge) d r) ∈

@@ -132,7 +132,7 @@ theorem fRecv_head (pl : SenderPayload) (hg : pl.senderCanGrant = false) (o : No
 
 theorem fRecv_call (pl : SenderPayload) (hg : pl.senderCanGrant = false) (o : Notification) :
     CallWait 1 2 5 3 pl (jS (fRecv pl o)) where
-  toSendHead := fRecv_head pl hg o
+  toSendHeadG := fRecv_head pl hg o
   reply := ⟨defaultReply, k3_of _, rfl⟩
 
 theorem fBase_wait (o : Notification) : EpWaitPre (wAag gF ExL.lo) 1 2 (jS (fBase o)) where

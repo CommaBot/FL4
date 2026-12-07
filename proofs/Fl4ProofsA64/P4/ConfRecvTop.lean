@@ -163,7 +163,7 @@ theorem receiveIpc_reply_reads_respects (aag : PASA L) (l : L) (badge : Badge) (
         · exact receiveIpc_call_reads_respects aag l p e i.1 r i.2 hd hc (Or.inl hg) badge R m true s t hI hA hs ht x hx y hy
       · intro s t hI hA hs; exact (hd (hs.2.2.read he)).elim
     · rintro s t hI hA i j ⟨hs, -, ps⟩ ⟨ht, -, -⟩
-      exact sender_unique he hI hA hs.toSendHead ht.toSendHead ps
+      exact sender_unique he hI hA hs.toSendHeadG ht.toSendHeadG ps
   have hnop := receiveIpc_noSender_reply_reads_respects (Z := Unit) aag l p e r badge R (rc := .replyCap r m) ⟨m, rfl⟩
   have hhs : ∀ σ : State Unit, (∃ i : ObjRef × Fl4SpecA64.SenderPayload, CallWait p e i.1 r i.2 σ ∧ i.2.senderIsCall = true ∧
       EpPeer aag i.1 e) → HasSend e σ := by

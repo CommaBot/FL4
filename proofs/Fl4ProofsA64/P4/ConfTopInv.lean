@@ -124,7 +124,7 @@ def RecvReplyPreI (p e r : ObjRef) (σ : State Unit) : Prop :=
 theorem recvReplyPre_of_I {aag : PASA L} {σ : State Unit} {p e r : ObjRef} {R : CapRights} (c : EpCapPre aag p e R σ)
     (hr : Rights.allowRead ∈ R) (h : RecvReplyPreI p e r σ) : RecvReplyPre aag p e r σ := by
   rcases h with (⟨i, hs, hc⟩ | ⟨hn, hq, hf, y, hy⟩) | ⟨n, hb, hrep⟩
-  · exact Or.inl (Or.inl ⟨i, hs, hc, send_peer c.refined hs.toSendHead⟩)
+  · exact Or.inl (Or.inl ⟨i, hs, hc, send_peer c.refined hs.toSendHeadG⟩)
   · exact Or.inl (Or.inr ⟨⟨c.waitPre (Or.inr hr), y, hy⟩, hn, hq, hf⟩)
   · exact Or.inr ⟨n, ⟨hb, boundEdge_of_refined c.refined hb⟩, hrep⟩
 

@@ -90,7 +90,7 @@ theorem receiveIpc_call_nogrant_out {p e d r : ObjRef} {pl : SenderPayload} {σ 
     receiveIpc (Z := Unit) p (.endpointCap e badge R) block (.replyCap r m) σ =
       ({((), inactRx (rxStep σ p e d pl.senderBadge) d)}, False) := by
   obtain ⟨q, hq⟩ := h.ep
-  have f := recv_facts h.toSendHead
+  have f := recv_facts h.toSendHeadG
   obtain ⟨x1, hx1, hst⟩ := f.state
   obtain ⟨x2, hx2, hsc, hf⟩ := f.sender
   obtain ⟨y, hy, hfree⟩ := h.reply
@@ -127,9 +127,9 @@ theorem receiveIpc_call_nogrant_reads_respects (aag : PASA L) (l : L) (p e d r :
       (receiveIpc p (.endpointCap e badge R) block (.replyCap r m) : SMonad Unit Unit) := by
   refine ReadsRespects.of_outcome_unit aag l (fun σ => inactRx (rxStep σ p e d pl.senderBadge) d)
     (fun σ h => congrArg Prod.fst (receiveIpc_call_nogrant_out h hc hg badge R m block)) (fun s t hI hA hs ht => ?_)
-  have w := recv_equiv hd hI hA hs.toSendHead ht.toSendHead
-  obtain ⟨x, hx, -⟩ := (recv_facts hs.toSendHead).sender
-  obtain ⟨y, hy, -⟩ := (recv_facts ht.toSendHead).sender
+  have w := recv_equiv hd hI hA hs.toSendHeadG ht.toSendHeadG
+  obtain ⟨x, hx, -⟩ := (recv_facts hs.toSendHeadG).sender
+  obtain ⟨y, hy, -⟩ := (recv_facts ht.toSendHeadG).sender
   exact inactRx_equiv w.1 w.2 ⟨x, hx⟩ ⟨y, hy⟩
 
 end

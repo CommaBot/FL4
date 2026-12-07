@@ -425,7 +425,7 @@ theorem receiveIpc_call_core_gen {L : Type} {aag : PASA L} {l : L} (A : WitAag a
       Good Q (replyPushStep (rxStep (jS (fRecv clP o)) 1 2 5 clP.senderBadge) 5 3) := fun o ho => by
     have S := jS_witSt (fRecv_ok clP o (ntfn_ok ho))
     have N : Good Q (jS (fRecv clP o)) := jS_good (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h) (tiF_run 1) (tiF_snd clP rfl hs (fun _ => hc))
-    have hrest := (recv_facts (fRecv_call clP rfl o).toSendHead).rest
+    have hrest := (recv_facts (fRecv_call clP rfl o).toSendHeadG).rest
     obtain ⟨S1, x1, hx1, w1⟩ := S.of_xfer (e := 2) (snd := 5) (rcv := 1) (k2_of _) (k5_of _) (k1_of _) 5 clP.senderBadge
     exact ⟨(S1.of_push (c := 5) (r := 3) ((hrest 5 (by decide) (by decide)).trans (k5_of _))
       ((hrest 3 (by decide) (by decide)).trans (k3_of _)) (by decide)).1,
