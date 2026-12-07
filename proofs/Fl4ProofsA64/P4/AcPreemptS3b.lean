@@ -24,7 +24,7 @@ noncomputable section
 variable {L : Type} {aag : PASA L} {S : Set ObjRef} {σ : State Unit}
 
 theorem getActiveIRQ_some_true {ms ms' : MachineState} {i : Irq} (h : (some i, ms') ∈ (getActiveIRQ true ms).1) :
-    i = irqOracle (ms.irqState + 1) := by
+    i = irqOracle (ms.irqState + 1) ∧ NoVirt i := by
   unfold getActiveIRQ at h
   obtain ⟨⟨masked, s1⟩, h1, h2⟩ := h
   have e1 : (masked, s1) = (ms.irqMasks, ms) := h1
@@ -39,12 +39,16 @@ theorem getActiveIRQ_some_true {ms ms' : MachineState} {i : Irq} (h : (some i, m
   split at h6
   · have e : (some i, ms') = (none, _) := h6
     cases e
-  · have e : (some i, ms') = (some (irqOracle (ms.irqState + 1)), _) := h6
-    cases e; rfl
+  · rename_i hc
+    have e : (some i, ms') = (some (irqOracle (ms.irqState + 1)), _) := h6
+    cases e
+    have hn : ¬ (irqOracle (ms.irqState + 1) = irqVGICMaintenance ∨ irqOracle (ms.irqState + 1) = irqVTimerEvent) :=
+      fun h => hc (Or.inr ⟨rfl, by simpa [nonKernelIRQs] using h⟩)
+    exact ⟨rfl, fun h => hn (Or.inl h), by unfold irqVppiEventIndex; exact if_neg fun h => hn (Or.inr h)⟩
 
-/-- **The in-kernel interrupt** (`fl4MaybeHandleInterrupt_sig` for `inKernel = true`). -/
-theorem fl4MaybeHandleInterrupt_sig_true (hm : aag.mayEditReadyQueues) (hsend : aag.maySendIrqs) :
-    IV aag (fun s : State Unit => (SigInv aag S s ∧ NodesIn S s) ∧ NoVirtNext s)
+/-- **The in-kernel interrupt** (`fl4MaybeHandleInterrupt_sig` for `inKernel = true`): **no `NoVirtNext`** (the in-kernel\npoll never accepts a VGIC / virtual-timer line, `nonKernelIRQs`). -/
+theorem fl4MaybeHandleInterrupt_sig_true' (hm : aag.mayEditReadyQueues) (hsend : aag.maySendIrqs) :
+    IV aag (fun s : State Unit => SigInv aag S s ∧ NodesIn S s)
       (fl4MaybeHandleInterrupt true : SMonad Unit Unit) (fun _ s => SigInv aag S s) := by
   unfold fl4MaybeHandleInterrupt
   refine IV.bind (Q' := fun o s => (SigInv aag S s ∧ NodesIn S s) ∧ ∀ i, o = some i → ¬ i > maxIRQ → NoVirt i)
@@ -57,10 +61,11 @@ theorem fl4MaybeHandleInterrupt_sig_true (hm : aag.mayEditReadyQueues) (hsend : 
     obtain ⟨hi, ms', hmem, e⟩ := key
     refine ⟨hi, ?_⟩
     rw [e]
-    refine ⟨⟨hs.1.1.keep rfl rfl rfl rfl, hs.1.2⟩, fun i hi' => ?_⟩
+    refine ⟨⟨hs.1.keep rfl rfl rfl rfl, hs.2⟩, fun i hi' => ?_⟩
     rw [hi'] at hmem
-    rw [getActiveIRQ_some_true hmem]
-    exact hs.2
+    obtain ⟨hio, hnv⟩ := getActiveIRQ_some_true hmem
+    subst hio
+    exact fun _ => hnv
   cases o with
   | none => exact IV.pure () fun s hs => hs.1.1
   | some irq =>
@@ -71,6 +76,12 @@ theorem fl4MaybeHandleInterrupt_sig_true (hm : aag.mayEditReadyQueues) (hsend : 
     refine fl4HandleInterrupt_sig hm hsend irq (fun s => IrqNtfnIn S irq s ∧ NoVirt irq) (fun s h => h.1)
       (fun σ' hs' x' hx' => fl4HandleInterrupt_reserved_iv irq hs'.1.2.2 σ' ⟨hs'.1.1, hs'.2⟩ x' hx')
       σ ⟨hs.1.1, hs.1.2 irq hmax, hs.2 irq rfl hmax⟩ x hx
+
+/-- **The in-kernel interrupt** with the `NoVirtNext` precondition (kept for callers; implied by the version without it). -/
+theorem fl4MaybeHandleInterrupt_sig_true (hm : aag.mayEditReadyQueues) (hsend : aag.maySendIrqs) :
+    IV aag (fun s : State Unit => (SigInv aag S s ∧ NodesIn S s) ∧ NoVirtNext s)
+      (fl4MaybeHandleInterrupt true : SMonad Unit Unit) (fun _ s => SigInv aag S s) :=
+  IV.conseq (fl4MaybeHandleInterrupt_sig_true' hm hsend) (fun s hs => hs.1) (fun _ _ h => h)
 
 /-- The budget step of the preemption path. -/
 def preemptBudget : SMonad Unit Unit := do
@@ -159,20 +170,31 @@ theorem preemptionPath_split (pending : SMonad Unit Unit) {x : Unit × State Uni
       rw [if_neg ha]
       exact k1
 
-/-- **The preemption path.** -/
-theorem preemption_kept (hm : aag.mayEditReadyQueues) (hsend : aag.maySendIrqs)
+/-- **The preemption path**, without `NoVirtNext`. -/
+theorem preemption_kept' (hm : aag.mayEditReadyQueues) (hsend : aag.maySendIrqs)
     (hlimit : fl4MaxReleaseTime = MAX_RELEASE_TIME) (hag : fl4MinBudget = MIN_BUDGET)
     (hmax : maxTicksToUs = Aeneas.Std.core.num.U64.MAX.bv) (hconv : Fl4TicksToUsLegacyAgree)
     (v2 : config_ARM_GIC_V3 = false) (B : BudP aag σ)
-    (hMid : ∀ y ∈ (preemptBudget σ).1, PasRefined aag y.2 → (SigInv aag S y.2 ∧ NodesIn S y.2) ∧ NoVirtNext y.2)
+    (hMid : ∀ y ∈ (preemptBudget σ).1, PasRefined aag y.2 → SigInv aag S y.2 ∧ NodesIn S y.2)
     {x : Unit × State Unit} (h : x ∈ ((fl4PreemptionPathIrq : SMonad Unit Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   rw [← Fl4ProofsA64.P3.preemptionPath_agreeA hlimit hag hmax hconv v2,
     ← fl4MaybeHandleInterrupt_eq_l4v v2] at h
   obtain ⟨y, hy, hx⟩ := preemptionPath_split _ h
   have K1 := preemptBudget_kept hm B hy
-  have K2 := fl4MaybeHandleInterrupt_sig_true hm hsend y.2 (hMid y hy K1.2) _ hx
+  have K2 := fl4MaybeHandleInterrupt_sig_true' hm hsend y.2 (hMid y hy K1.2) _ hx
   exact ⟨Integrity.trans K1.1 K2.1, K2.2.pas⟩
+
+
+/-- **The preemption path** (with the `NoVirtNext` part of `hMid`, kept for callers). -/
+theorem preemption_kept (hm : aag.mayEditReadyQueues) (hsend : aag.maySendIrqs)
+    (hlimit : fl4MaxReleaseTime = MAX_RELEASE_TIME) (hag : fl4MinBudget = MIN_BUDGET)
+    (hmax : maxTicksToUs = Aeneas.Std.core.num.U64.MAX.bv) (hconv : Fl4TicksToUsLegacyAgree)
+    (v2 : config_ARM_GIC_V3 = false) (B : BudP aag σ)
+    (hMid : ∀ y ∈ (preemptBudget σ).1, PasRefined aag y.2 → (SigInv aag S y.2 ∧ NodesIn S y.2) ∧ NoVirtNext y.2)
+    {x : Unit × State Unit} (h : x ∈ ((fl4PreemptionPathIrq : SMonad Unit Unit) σ).1) :
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 :=
+  preemption_kept' hm hsend hlimit hag hmax hconv v2 B (fun y hy hp => (hMid y hy hp).1) h
 
 end
 
