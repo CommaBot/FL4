@@ -129,12 +129,28 @@ def SchedHook (aag : PASA L) : Prop :=
       y ∈ ((fl4PerformInvocation block call donate (.invokeTCB inv) : PMonad Unit (List Data)) σp0).1 →
       Integrity aag σp0 y.2 ∧ PasRefined aag y.2
 
+/-- `fl4CancelRun` of a subject's thread keeps `Links`. -/
+theorem fl4CancelRun_links {aag : PASA L} {t : ObjRef} (ht : aag.objAbs t = aag.subject) :
+    IV aag (fun s => PasRefined aag s ∧ Links s) (fl4CancelRun t : SMonad Unit Unit)
+      (fun _ s => PasRefined aag s ∧ Links s) := fun s h x hx => by
+  have kb : KB (fl4CancelRun t : SMonad Unit Unit) := by
+    unfold fl4CancelRun getRunVcpu
+    refine KB.bind (KB.same fun _ _ w => by obtain ⟨_, -, e⟩ := threadGet_memF w; rw [e]) fun o => ?_
+    cases o with
+    | none => exact KB.pure _
+    | some v =>
+      unfold fl4VcpuExtUpdate
+      exact KB.bind (KB.bind (KB.getVcpu _) fun _ => KB.setVcpu _ _) fun _ => KB.setRunVcpu _ _
+  have P := fl4CancelRun_piv ht s h.1 x hx
+  exact ⟨P.1, P.2, h.2.of_BRL (kb s x hx)⟩
+
 /-- The hooks of the TCB arms. `susp`/`restart` **[J-pending, S2f]** (the c1 triples of `suspend` and `fl4TcbRestart`),
 `sched` (`SchedHook`, proved by `AcArmRestSched.schedHook` from `InstKeeps` **[S2f-pending]**: the install of a TCB cap keeps
 the link `t.tcbSchedContext = some sc → sc.scTcb = some t`), `rr` **[J-pending, S2f]** (the outcome of the register read keeps
 the current thread and its buffer facts), `sf` (proved: `invokeFl4Tcb_setFlags_cur`). -/
 structure TcbHooks (aag : PASA L) : Prop where
-  susp : ∀ t, aag.objAbs t = aag.subject → PIV aag (suspend t : SMonad Unit Unit)
+  susp : ∀ t, aag.objAbs t = aag.subject →
+    IV aag (fun s => PasRefined aag s ∧ Links s) (suspend t : SMonad Unit Unit) (fun _ s => PasRefined aag s)
   restart : ∀ t, aag.objAbs t = aag.subject → PIV aag (fl4TcbRestart t : SMonad Unit Unit)
   sched : SchedHook aag
   rr : ∀ (σp : State Unit) t sS n arch, BufFactsA σp σp.curThread →
@@ -253,7 +269,7 @@ theorem decPost_thread (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK'') (
       cases g with
       | tcbReadRegisters =>
         obtain ⟨-, f, n, e, rfl⟩ := decodeReadRegisters_ok hi'
-        exact perform_tcb_readRegisters hm hpp ht hown (HK.susp t0 ht) f n e (HK.rr σp t0 f n e hbuf) hy
+        exact perform_tcb_readRegisters hm hpp ht hown (fl4CancelRun_links ht) (HK.susp t0 ht) (F.kk.carry C).links f n e (HK.rr σp t0 f n e hbuf) hy
       | tcbWriteRegisters =>
         obtain ⟨-, f, vs, e, rfl⟩ := decodeWriteRegisters_ok hi'
         exact perform_tcb_writeRegisters hm hpp ht (HK.restart t0 ht) f vs e hy
@@ -264,11 +280,11 @@ theorem decPost_thread (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK'') (
           have := hx x hxm
           rw [ex'] at this
           exact this.threadCap F.pas
-        exact perform_tcb_copyRegisters hm hpp hs ht (HK.susp src hs) (HK.restart t0 ht) a1 b1 c1 d1 e1 hy
+        exact perform_tcb_copyRegisters hm hpp hs ht (fl4CancelRun_links hs) (HK.susp src hs) (F.kk.carry C).links (HK.restart t0 ht) a1 b1 c1 d1 e1 hy
       | tcbSuspend =>
         have e := decodeSuspend_ok (gen_spec_gen .tcbSuspend) hi
         subst e
-        exact perform_tcb_suspend hpp ht (HK.susp t0 ht) hy
+        exact perform_tcb_suspend hpp ht (fl4CancelRun_links ht) (HK.susp t0 ht) (F.kk.carry C).links hy
       | tcbResume =>
         have e := decodeResume_ok (gen_spec_gen .tcbResume) hi
         subst e

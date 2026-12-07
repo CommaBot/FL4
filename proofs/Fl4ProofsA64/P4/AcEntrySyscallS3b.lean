@@ -4,7 +4,7 @@ dispatch over the Send, Recv, combined and Yield tops. (`kernelEntry_integrityA`
 
 Premises beyond the class tops' platform and policy ones:
 * `Sc` (`SysScopeA`): the P3 body refinements' scope premises, each asked only for its class;
-* `D` (`EntryDebtA`): **everything P4 has not proved yet** (the reply cancel `hRY`, `delSrc`, `RestHooksA`,
+* `D` (`EntryDebtA`): **everything P4 has not proved yet** (`delSrc`, `RestHooksA`,
   `FinFacts` [S], the VCPU scope [S]). Discharging one of them changes this record, not the theorem.
 `ArchInvOk` is not a premise (`ArchInvOk.of_ipa`, [P] `hI`). New module.
 -/
@@ -72,10 +72,6 @@ structure EntryDebtA (st : machine.Store S) [LS : LawfulStore st] (ar : machine.
     (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64)
     (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64) (hPl : ArchPlat ar) (m : McState)
     (s : S) (a : A) (σ : State Unit) (aag : PASA Lb) (number : I64) (rep : Bool) (call : Syscall) : Prop where
-  /-- Stands in for S2f's `hRY` **[J-pending]**: unguarded (every `PasRefined` state), goes away once S2f proves it. -/
-  replyCancel : IsSendCall call ∨ IsCombCall call → ∀ (t : ObjRef) (σ : State Unit) r, PasRefined aag σ →
-    aag.objAbs t = aag.subject → tcbStates σ t = some (.blockedOnReply r) →
-    ∀ y ∈ ((cancelIpc t : SMonad Unit Unit) σ).1, Integrity aag σ y.2 ∧ PasRefined aag y.2
   delSrc : IsSendCall call ∨ IsCombCall call → ∀ sl src c, aag.objAbs sl.1 = aag.subject → ∀ s : State Unit,
     PasRefined aag s → capsOfState s src = some c → ∀ x ∈ ((capDeleteOne sl : SMonad Unit Unit) s).1,
     capsOfState x.2 src = some c
@@ -121,7 +117,7 @@ theorem kernelEntrySyscall_integrityA [PlainStore st] (hA : P0.ArchTotal ar) (hM
         (kOpA (.syscall number rep call) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ := by
   have env : IsSendCall call ∨ IsCombCall call → ArmEnv aag := fun h =>
     { mq := hmq, domains := hdom, grant := hgrant, limit := hlimit, minBudget := hag, chunk := hchunk
-      arch := ArchInvOk.of_ipa aag hI, finRest := finRest_K'' hmq (D.replyCancel h), archFin := archFinOk_holds_K''
+      arch := ArchInvOk.of_ipa aag hI, finRest := finRest_K'' hmq, archFin := archFinOk_holds_K''
       delSrc := D.delSrc h }
   have cls : IsSendCall call ∨ IsRecvCall call ∨ IsCombCall call ∨ call = .sysYield := by
     cases call <;> simp [IsSendCall, IsRecvCall, IsCombCall]

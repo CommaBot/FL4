@@ -27,13 +27,24 @@ variable {L : Type} {aag : PASA L} {σ σp : State Unit} {t0 : ObjRef}
 
 /-- **`TCBSuspend`**: `hSusp` is S2f's c1 triple for `suspend`. -/
 theorem perform_tcb_suspend (hpp : PasRefined aag σp) {t : ObjRef} (ht : aag.objAbs t = aag.subject)
-    (hSusp : PIV aag (suspend t : SMonad Unit Unit)) {block call donate : Bool}
+    {G : State Unit → Prop}
+    (hC : IV aag (fun s => PasRefined aag s ∧ G s) (fl4CancelRun t : SMonad Unit Unit) (fun _ s => PasRefined aag s ∧ G s))
+    (hSusp : IV aag (fun s => PasRefined aag s ∧ G s) (suspend t : SMonad Unit Unit) (fun _ s => PasRefined aag s))
+    (hg : G σp) {block call donate : Bool}
     {y : Except Unit (List Data) × State Unit}
     (h : y ∈ ((fl4PerformInvocation block call donate (.invokeTCB (.suspend t)) : PMonad Unit (List Data)) σp).1) :
     Integrity aag σp y.2 ∧ PasRefined aag y.2 := by
   unfold fl4PerformInvocation fl4InvokeTcb invokeTcb at h
-  exact (PIVE.bind (PIVE.liftE (fl4CancelRun_piv ht)) fun _ =>
-    PIVE.liftE (PIV.bind hSusp fun _ => PIV.pure _)) σp hpp y h
+  rcases bindE_mem h with ⟨a, s1, h1, h2⟩ | ⟨e, s1, h1, h2⟩
+  swap
+  · obtain ⟨_, _, _, e'⟩ := liftE_mem h1
+    simp at e'
+  obtain ⟨u, s2, hu, e1⟩ := liftE_mem h1
+  obtain rfl : s1 = s2 := (Prod.mk.inj e1).2
+  have R := hC σp ⟨hpp, hg⟩ (u, s1) hu
+  obtain ⟨v, s3, hv, rfl⟩ := liftE_mem h2
+  have T := (IV.bind hSusp fun _ => (PIV.pure _ : PIV aag (Pure.pure ([] : List Data) : SMonad Unit (List Data)))) s1 R.2 (v, s3) hv
+  exact ⟨Integrity.trans R.1 T.1, T.2⟩
 
 /-- **`TCBResume`**: `hRestart` is S2f's c1 triple for `fl4TcbRestart`. -/
 theorem perform_tcb_resume (hpp : PasRefined aag σp) {t : ObjRef}
