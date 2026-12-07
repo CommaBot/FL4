@@ -28,6 +28,9 @@ def BoundSym (σ : State Z) : Prop :=
 structure VmFacts (σ : State Z) : Prop where
   lr : σ.archState.armGicvcpuNumlistregs ≤ 2 ^ 64
   bound : BoundSym σ
+  /-- the other direction (`VmBase.bound`): a TCB's bound notification names its thread back -/
+  boundN : ∀ p t n y, σ.kheap p = some (.tcb t) → t.tcbBoundNotification = some n →
+    σ.kheap n = some (.notification y) → y.ntfnBoundTcb ≠ none
   runVcpu : ∀ t tc vc, σ.kheap t = some (.tcb tc) → tc.tcbExt.tcbRunVcpu = some vc →
     ∃ v, σ.kheap vc = some (.archObj (.vcpu v))
   frame : FrameNoWrapA σ
@@ -113,11 +116,15 @@ theorem VmFacts.of_update {σ σ' : State Z} (h : VmFacts σ) {d : ObjRef} {old 
         have e := hc.holder r cs (Option.some.inj ht)
         rw [hold, e, Option.some.inj ht]
       · rw [Function.update_of_ne hx] at ht; exact ht
-  refine { lr := hl ▸ h.lr, bound := ?_, runVcpu := ?_, frame := ?_ }
+  refine { lr := hl ▸ h.lr, bound := ?_, boundN := ?_, runVcpu := ?_, frame := ?_ }
   · intro n x t tc hn hb ht
     obtain ⟨x0, hn0, e⟩ := backN n x hn
     obtain ⟨tc0, ht0, e1, -⟩ := backT t tc ht
     rw [e1]; exact h.bound n x0 t tc0 hn0 (e ▸ hb) ht0
+  · intro p t n y hp hb hn
+    obtain ⟨y0, hn0, e⟩ := backN n y hn
+    obtain ⟨t0, hp0, e1, -⟩ := backT p t hp
+    rw [e]; exact h.boundN p t0 n y0 hp0 (e1 ▸ hb) hn0
   · intro t tc vc ht hr
     obtain ⟨tc0, ht0, -, e2⟩ := backT t tc ht
     obtain ⟨v, hv⟩ := h.runVcpu t tc0 vc ht0 (e2 ▸ hr)
