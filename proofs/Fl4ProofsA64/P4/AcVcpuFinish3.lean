@@ -23,9 +23,11 @@ theorem vcpuOfState_runClear (vst : VcpuState) (cv : Option Bool) (n : Nat) (v :
 theorem VcpuRunRel.clear (activate : Prop) (hact : activate) (v : Vcpu) :
     VcpuRunRel activate (some v) (some (vcpuRunClear v)) := by
   by_cases hrc : v.vcpuExt.runCaller = none
-  · refine Or.inl (congrArg some ?_)
+  · have key : ∀ d : ExtVcpu, d.runCaller = none → d = { d with runCaller := none } := by
+      intro d h; cases d; simp_all
+    refine Or.inl (congrArg some ?_)
     cases v with
-    | mk a b c d e f g h i => cases e; simp_all [vcpuRunClear]
+    | mk a b c d => simp only [vcpuRunClear]; rw [← key d hrc]
   · exact Or.inr ⟨hact, v, rfl, hrc, rfl⟩
 
 theorem extUpdate_int {σ : State Unit} {vc : ObjRef} {v : Vcpu} (hact : aag.mayActivate) (hp : PasRefined aag σ)
@@ -33,8 +35,8 @@ theorem extUpdate_int {σ : State Unit} {vc : ObjRef} {v : Vcpu} (hact : aag.may
     (h : x ∈ ((fl4VcpuExtUpdate vc fun e => { e with runCaller := none } : SMonad Unit Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ OnlyVcpus σ x.2 := by
   unfold fl4VcpuExtUpdate at h
-  obtain ⟨⟨v0, s⟩, hy, g⟩ := bind_mem h
-  obtain ⟨hk0, es⟩ := getVcpu_mem hy
+  obtain ⟨⟨v0, s⟩, hg0, g⟩ := bind_mem h
+  obtain ⟨hk0, es⟩ := getVcpu_mem hg0
   dsimp only at hk0 es g
   subst es
   unfold setVcpu at g
@@ -54,30 +56,30 @@ theorem extUpdate_int {σ : State Unit} {vc : ObjRef} {v : Vcpu} (hact : aag.may
         exact Relation.ReflTransGen.single (IntegrityAtomic.vcpu v (vcpuRunClear v))
       · simp only [updHeap, Function.update_of_ne hy]
         exact IntegrityObj.refl _ _
-    · refine ⟨fun h => absurd rfl h, fun _ pool hy => ?_⟩
+    · refine ⟨fun h => absurd rfl h, fun _ pool hyp' => ?_⟩
       have hxp : y ≠ vc := by
         rintro rfl
-        rw [hk] at hy
-        cases hy
+        rw [hk] at hyp'
+        cases hyp'
       simp only [updHeap, Function.update_of_ne hxp]
-      refine ⟨⟨pool, hy⟩, fun pool' h hne => ?_⟩
-      rw [hy] at h
+      refine ⟨⟨pool, hyp'⟩, fun pool' h hne => ?_⟩
+      rw [hyp'] at h
       simp only [Option.some.injEq, KernelObject.archObj.injEq, ArchKernelObj.asidPool.injEq] at h
       exact absurd h hne
     · refine ⟨rfl, fun _ => ?_⟩
       by_cases hy : y = vc
       · subst hy
-        have e1 : vcpuAt σ y = some v := by simp [vcpuAt, hk]
-        have e2 : vcpuAt (updHeap σ y (.archObj (.vcpu (vcpuRunClear v)))) y = some (vcpuRunClear v) := by
+        have e1 : vcpuAt s y = some v := by simp [vcpuAt, hk]
+        have e2 : vcpuAt (updHeap s y (.archObj (.vcpu (vcpuRunClear v)))) y = some (vcpuRunClear v) := by
           simp [vcpuAt, updHeap]
         rw [e1, e2]
-        obtain ⟨v'', h1, h2⟩ := vcpuOfState_runClear σ.machineState.vcpuState (curVcpuOf σ.archState.armCurrentVcpu y)
-          σ.archState.armGicvcpuNumlistregs v
+        obtain ⟨v'', h1, h2⟩ := vcpuOfState_runClear s.machineState.vcpuState (curVcpuOf s.archState.armCurrentVcpu y)
+          s.archState.armGicvcpuNumlistregs v
         refine ⟨rfl, ?_⟩
         show VcpuRunRel aag.mayActivate (vcpuOfState _ _ _ _) (vcpuOfState _ _ _ _)
         rw [h1, h2]
         exact VcpuRunRel.clear _ hact v''
-      · have hv : vcpuAt (updHeap σ vc (.archObj (.vcpu (vcpuRunClear v)))) y = vcpuAt σ y := by
+      · have hv : vcpuAt (updHeap s vc (.archObj (.vcpu (vcpuRunClear v)))) y = vcpuAt s y := by
           simp [vcpuAt, updHeap, Function.update_of_ne hy]
         rw [hv]
         exact ⟨rfl, VcpuRunRel.refl _ _⟩
