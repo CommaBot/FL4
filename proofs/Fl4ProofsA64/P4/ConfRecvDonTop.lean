@@ -66,7 +66,7 @@ theorem recvPartnerD_rr (aag : PASA L) (l : L) (block : Bool) (badge : Badge) (R
     ReadsRespects aag l (RecvPartnerD aag p e) (receiveIpc p (.endpointCap e badge R) block .nullCap : SMonad Unit Unit) := by
   refine (recvPartner_rr aag l block badge R p e he).or (recvScPartner_rr aag l block badge R p e he) ?_ ?_
   · rintro s t hI hA ⟨i, hs, ps⟩ ⟨j, ht, -⟩
-    have := sendHeadG_sco_unique he hI hA hs ht ps
+    have := sendHeadG_sco_unique he hI hA hs ht.toSendHeadG ps
     cases this
   · rintro s t hI hA ⟨j, hs, ps⟩ ⟨i, ht, -⟩
     have := sendHeadG_sco_unique he hI hA hs.toSendHeadG ht ps
