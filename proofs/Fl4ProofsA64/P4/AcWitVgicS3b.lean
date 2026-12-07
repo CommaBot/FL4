@@ -9,6 +9,7 @@ import Fl4ProofsA64.P4.AcEntryVgicS3b
 import Fl4ProofsA64.P3.A64WitRichE10bA
 
 set_option maxHeartbeats 4000000
+set_option quotPrecheck false
 
 open Aeneas Aeneas.Std Result
 
