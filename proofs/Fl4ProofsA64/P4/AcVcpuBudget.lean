@@ -12,6 +12,7 @@ aligned, non-wrapping IPC buffer; discharged from `IpcInvA` + `VfhSpecA` by `Tmo
 -/
 import Fl4ProofsA64.P4.AcIpcTmoOwn
 import Fl4ProofsA64.P4.AcIpcTmoTop
+import Fl4ProofsA64.P4.AcVcpuExit
 import Fl4ProofsA64.P4.AcSched4
 import Fl4ProofsA64.P4.AcSc
 import Fl4ProofsA64.P4.AcTcbSched
@@ -356,6 +357,22 @@ theorem checkBudget_iv (hm : aag.mayEditReadyQueues) (hlimit : fl4MaxReleaseTime
     IV aag (fun s => BudP aag s) (checkBudget : SMonad Z Bool) (fun _ s => PasRefined aag s) := by
   rw [← fl4CheckBudget_eq_l4v hlimit hmin hcap hconv]
   exact fl4CheckBudget_iv hm
+
+/-- **A guest exit of an `ARMVCPURun`** (`fl4HandleVcpuRunExit`): `Integrity ∧ PasRefined`. The budget check is
+`checkBudget_iv`; the one remaining named premise `hCR` [J] says the end of the run (`fl4CompleteRun` of the subject's current
+thread) keeps `BudP` (the current thread, its timeout handler and the handler's waiting receivers are untouched: it writes the
+thread's own registers, state and run link, and the run VCPU). -/
+theorem fl4HandleVcpuRunExit_ok (hm : aag.mayEditReadyQueues) (hlimit : fl4MaxReleaseTime = MAX_RELEASE_TIME)
+    (hmin : fl4MinBudget = MIN_BUDGET) (hcap : fl4MaxConsumedTicks = maxTicksToUs)
+    (hconv : Fl4TicksToUsLegacyAgree) (e : RunExit) {σ : State Unit}
+    (hCR : ∀ s3 s5 : State Unit, PasRefined aag s3 → aag.objAbs s3.curThread = aag.subject →
+      ((), s5) ∈ ((fl4CompleteRun s3.curThread e.stop e.w1 e.w2 e.w3 : SMonad Unit Unit) s3).1 → BudP aag s5)
+    (hct : aag.objAbs σ.curThread = aag.subject) {tc : Tcb} (hk : σ.kheap σ.curThread = some (.tcb tc))
+    (hf : FreeSt tc.tcbState) :
+    PasRefined aag σ → FinK σ → ∀ x ∈ ((fl4HandleVcpuRunExit e : SMonad Unit Unit) σ).1,
+      Integrity aag σ x.2 ∧ PasRefined aag x.2 :=
+  VKs.exit e (B := fun s => BudP aag s) hCR
+    (fun s5 hB _ => checkBudget_iv hm hlimit hmin hcap hconv s5 hB) hct hk hf
 
 end
 
