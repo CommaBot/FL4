@@ -34,9 +34,11 @@ theorem σf_ne {p : ObjRef} (h : p ≠ tS) : σf.kheap p = kh .call p := by
   simp only [Function.update_apply]
   rw [if_neg h]
   rfl
+
 theorem σf_tS : σf.kheap tS = some (.tcb tcbF) := by
   unfold σf updHeap
-  exact Function.update_self _ _ _
+  simp only [Function.update_apply]
+  rw [if_pos rfl]
 
 /-- An object of `σf` that is not a TCB is `σ_ipc`'s. -/
 theorem σf_obj {p : ObjRef} {o : KernelObject} (ho : ∀ x, o ≠ .tcb x) : σf.kheap p = some o ↔ kh .call p = some o := by
