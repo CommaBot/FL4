@@ -2886,3 +2886,5 @@ import Fl4ProofsA64.P4.ConfTransfer
 import Fl4ProofsA64.P4.ConfWake
 import Fl4ProofsA64.P4.ConfWitXfer
 import Fl4ProofsA64.P4.ConfWitWake
+import Fl4ProofsA64.P4.ConfWaitBlock
+import Fl4ProofsA64.P4.ConfCancel
