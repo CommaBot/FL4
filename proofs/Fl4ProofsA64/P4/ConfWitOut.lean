@@ -81,7 +81,7 @@ theorem WitSt.of_xfer {σ : State Unit} (S : WitSt σ) {e snd rcv : ObjRef} {q :
     WitSt (updK (deqStep σ e d) rcv (xferObj snd rcv badge (deqStep σ e d))) ∧
       ∃ x, (updK (deqStep σ e d) rcv (xferObj snd rcv badge (deqStep σ e d))).kheap rcv = some (.tcb x) ∧ WitTcb x := by
   have he : e ≠ 0 := by
-    rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ | ⟨d, sz, e', -⟩ <;> cases e'
+    rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ | ⟨d, sz, e', -⟩ | ⟨c, n, e', -⟩ <;> cases e'
     exact ‹_›
   have ens : e ≠ snd := fun c => by rw [c, hs] at hq; cases hq
   have enr : e ≠ rcv := fun c => by rw [c, hr] at hq; cases hq
@@ -607,7 +607,7 @@ theorem WitSt.of_wait {σ : State Unit} (S : WitSt σ) {p e : ObjRef} {x : Tcb} 
     (hq : σ.kheap e = some (.endpoint q)) {ts : ThreadState} (hst : ∀ o a, (o, a) ∈ tcbStToAuth ts → o ≠ 0)
     (hrr : ∀ ep r pl, ts = .blockedOnReceive ep (some r) pl → r ≠ 0) (isRecv : Bool) : WitSt (waitStep σ p e ts isRecv) := by
   have he : e ≠ 0 := by
-    rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ | ⟨d, sz, e', -⟩ <;> cases e'
+    rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ | ⟨d, sz, e', -⟩ | ⟨c, n, e', -⟩ <;> cases e'
     exact ‹_›
   have ex : tcbAt σ p = x := by simp only [tcbAt, hx]
   unfold waitStep
@@ -619,7 +619,7 @@ theorem WitSt.of_waitReply {σ : State Unit} (S : WitSt σ) {p e r : ObjRef} {x 
     (hx : σ.kheap p = some (.tcb x)) (hq : σ.kheap e = some (.endpoint q)) (hy : σ.kheap r = some (.reply y)) :
     WitSt (waitReplyStep σ p e r) := by
   have he : e ≠ 0 := by
-    rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ | ⟨d, sz, e', -⟩ <;> cases e'
+    rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ | ⟨d, sz, e', -⟩ | ⟨c, n, e', -⟩ <;> cases e'
     exact ‹_›
   have ex : tcbAt σ p = x := by simp only [tcbAt, hx]
   have ey : replyAt σ r = y := by simp only [replyAt, hy]
