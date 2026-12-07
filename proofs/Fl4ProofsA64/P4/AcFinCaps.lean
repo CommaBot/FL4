@@ -31,7 +31,7 @@ theorem CE.bind {α β : Type} {m : SMonad Unit α} {f : α → SMonad Unit β} 
   obtain ⟨y, hy, hx'⟩ := bind_mem hx
   exact (h2 y.1 y.2 x hx').trans (h1 σ y hy)
 
-theorem CE.ofKH {α : Type} {m : SMonad Unit α} (h : KH m) : CE m := fun σ x hx => capsOfState_of_kheap (h σ x hx)
+theorem CE.ofKH {α : Type} {m : SMonad Unit α} (h : KH m) : CE m := fun σ x hx => capsOfState_of_kheap (h σ x hx).1
 theorem CE.same {α : Type} {m : SMonad Unit α} (h : ∀ σ, ∀ x ∈ (m σ).1, x.2 = σ) : CE m := fun σ x hx => by rw [h σ x hx]
 theorem CE.pure {α : Type} (a : α) : CE (Pure.pure a : SMonad Unit α) := CE.ofKH (KH.pure a)
 theorem CE.gets {α : Type} (f : State Unit → α) : CE (NonDet.gets f : SMonad Unit α) := CE.ofKH (KH.gets f)
@@ -41,7 +41,10 @@ theorem CE.assertOpt {α : Type} (o : Option α) : CE (NonDet.assertOpt o : SMon
   | none => intro σ x hx; simp [NonDet.assertOpt, NonDet.fail] at hx
   | some a => exact CE.pure a
 theorem CE.modify (f : State Unit → State Unit) (h : ∀ s, (f s).kheap = s.kheap) : CE (NonDet.modify f : SMonad Unit Unit) :=
-  CE.ofKH (KH.modify f h)
+  fun σ x hx => by
+    have e : x = ((), f σ) := hx
+    subst e
+    exact capsOfState_of_kheap (h σ)
 
 theorem CE.when {c : Prop} [Decidable c] {m : SMonad Unit Unit} (h : CE m) : CE (NonDet.when c m) := by
   unfold NonDet.when
@@ -234,7 +237,7 @@ theorem CE.setState (t : ObjRef) (st : ThreadState) : CE (Fl4SpecA64.setThreadSt
   obtain ⟨tc, hk, e⟩ := threadSet_memF h2
   have e1 : s1 = updHeap σ t (.tcb { tc with tcbState := st }) := (Prod.mk.inj e).2
   subst e1
-  have heap : x.2.kheap = (updHeap σ t (.tcb { tc with tcbState := st })).kheap := setThreadStateAct_kh t _ x g2
+  have heap : x.2.kheap = (updHeap σ t (.tcb { tc with tcbState := st })).kheap := (setThreadStateAct_kh t _ x g2).1
   exact (capsOfState_of_kheap heap).trans (ce_update_same hk rfl rfl)
 
 /-! ## The cancellation steps -/
@@ -420,9 +423,9 @@ theorem CEn.emptySlot (slot : CslotPtr) (cl : Cap) : CEn slot (Fl4SpecA64.emptyS
   split
   · exact (CE.pure _).toN _
   · refine CEn.bind ((CE.gets _).toN _) fun _ => CEn.bind ((CE.gets _).toN _) fun _ => CEn.bind ((CE.pure _).toN _) fun _ => ?_
-    refine CEn.bind ((CE.ofKH fun σ x hx => by rw [setCdt_mem hx]).toN _) fun _ => ?_
+    refine CEn.bind ((CE.ofKH fun σ x hx => by rw [setCdt_mem hx]; exact ⟨rfl, rfl⟩).toN _) fun _ => ?_
     refine CEn.bind ((CE.ofKH (KH.doExtendedOp _)).toN _) fun _ => ?_
-    refine CEn.bind ((CE.ofKH fun σ x hx => by rw [setOriginal_mem hx]).toN _) fun _ => ?_
+    refine CEn.bind ((CE.ofKH fun σ x hx => by rw [setOriginal_mem hx]; exact ⟨rfl, rfl⟩).toN _) fun _ => ?_
     exact CEn.bind (CEn.setCap _ _) fun _ => (CE.ofKH fun σ x hx => postCapDeletion_kheap hx).toN _
 
 /-- **`delSrc`**: `capDeleteOne sl` keeps the cap in every other slot. -/

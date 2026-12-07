@@ -121,7 +121,7 @@ theorem kernelEntrySyscall_integrityA [PlainStore st] (hA : P0.ArchTotal ar) (hM
         (kOpA (.syscall number rep call) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ := by
   have env : IsSendCall call ∨ IsCombCall call → ArmEnv aag := fun h =>
     { mq := hmq, domains := hdom, grant := hgrant, limit := hlimit, minBudget := hag, chunk := hchunk
-      arch := ArchInvOk.of_ipa aag hI, finRest := finRest_K'' hmq (D.replyCancel h), archFin := archFinOk_holds_K''
+      arch := ArchInvOk.of_ipa aag hI, finRest := finRest_K'' hmq, archFin := archFinOk_holds_K''
       delSrc := D.delSrc h }
   have cls : IsSendCall call ∨ IsRecvCall call ∨ IsCombCall call ∨ call = .sysYield := by
     cases call <;> simp [IsSendCall, IsRecvCall, IsCombCall]
