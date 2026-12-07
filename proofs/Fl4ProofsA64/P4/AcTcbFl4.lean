@@ -71,7 +71,7 @@ theorem fl4FpuToFrame_spec {frame : Word} {image : FpuState} {ms ms' : MachineSt
     exact ofNat_add_k _ _ _
 
 /-- A machine-memory write with `write` authority over every changed byte (l4v `integrity_mem` `write`). -/
-theorem Integrity.of_memWrite (σ : State Z) (ms' : MachineState) (hm : MemOnly σ.machineState ms')
+theorem Integrity.of_memWriteT (σ : State Z) (ms' : MachineState) (hm : MemOnly σ.machineState ms')
     (hw : ∀ x, ms'.underlyingMemory x ≠ σ.machineState.underlyingMemory x → aag.hasAuthTo {aag.subject} .write x) :
     Integrity aag σ { σ with machineState := ms' } where
   obj x := IntegrityObj.refl _ _
@@ -102,7 +102,7 @@ theorem fl4FpuToFrame_piv {frame : Word} {image : FpuState}
   obtain ⟨ms', e, hm⟩ := doMachineOp_mem hx
   obtain ⟨hmo, hw⟩ := fl4FpuToFrame_spec hm
   rw [e]
-  exact ⟨Integrity.of_memWrite s ms' hmo fun z hz => by
+  exact ⟨Integrity.of_memWriteT s ms' hmo fun z hz => by
     obtain ⟨n, hn, rfl⟩ := hw z hz
     exact hfr n hn, hs.of_same rfl rfl rfl rfl⟩
 

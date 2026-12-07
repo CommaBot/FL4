@@ -203,6 +203,11 @@ inductive StateObjsToPolicy (σ : State Z) : ObjRef → Auth → ObjRef → Prop
   own reply stack (`reply_unlink_sc` pops and truncates them). -/
   | scReply (sc r : ObjRef) : (∃ s n, σ.kheap sc = some (.schedContext s n) ∧ r ∈ s.scReplies) →
       StateObjsToPolicy σ sc .schedBind r
+  /-- **FL4 MCS design clause** (S0 delta 4): a Reply object may be addressed `reply` by its own label towards the thread
+  it links (the callee's Reply object linking its caller). With `scReply` and the return closure it gives a callee that owns
+  the Reply the `schedBind` authority over the caller's context chain (`replyRemove`'s writes). -/
+  | replyTcb (r t : ObjRef) : (∃ x, σ.kheap r = some (.reply x) ∧ x.replyTcb = some t) →
+      StateObjsToPolicy σ r .reply t
 
 /-- l4v `state_asids_to_policy_arch` (`state_asids_to_policy_aux` AARCH64), without `sata_asid_lookup`
 (S4): the ASIDs a cap may affect, and the ASID-pool-maps-ASID edges. -/
@@ -236,6 +241,9 @@ structure PasRefined (aag : PASA L) (σ : State Z) : Prop where
   /-- **FL4 MCS** (S0 delta 2, G2): a thread receiving with a Reply object reserved has its label. -/
   recvReplyLabel : ∀ t x ep r pl, σ.kheap t = some (.tcb x) → x.tcbState = .blockedOnReceive ep (some r) pl →
     aag.objAbs t = aag.objAbs r
+  /-- **FL4 MCS** (S0 delta 3, G15): a Grant reply cap is held only at a label of `replyGrantLabels`. -/
+  replyGrantLabel : ∀ sl r rr, capsOfState σ sl = some (.replyCap r rr) → Rights.allowGrant ∈ rr →
+    aag.objAbs sl.1 ∈ aag.replyGrantLabels
 
 end
 

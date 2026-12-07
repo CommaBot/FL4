@@ -43,6 +43,7 @@ theorem PasRefined.of_tcbUpdate {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp
   refine
   { wf := hp.wf
     replyCapLabel := fun sl r rr hs => hp.replyCapLabel sl r rr (by simpa [cs] using hs)
+    replyGrantLabel := fun sl r rr hs hg => hp.replyGrantLabel sl r rr (by simpa [cs] using hs) hg
     recvReplyLabel := fun q x ep r pl hq hst => by
       by_cases hx : q = p
       · subst hx
@@ -124,6 +125,9 @@ theorem PasRefined.of_tcbUpdate {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp
     | .ntfnSc n sc h1 =>
       obtain ⟨x, hv, ht⟩ := h1
       exact .ntfnSc n sc ⟨x, nt n (by rw [hv]; simp) _ hv (by simp), ht⟩
+    | .replyTcb r q h1 =>
+      obtain ⟨rep, hr, ht⟩ := h1
+      exact .replyTcb r q ⟨rep, nt r (by rw [hr]; simp) _ hr (by simp), ht⟩
     | .replyCapTcb ptr r q a h1 =>
       obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
       exact .replyCapTcb ptr r q a ⟨r', by rwa [cs] at hc, ha, rep, nt r (by rw [hr]; simp) _ hr (by simp), ht⟩

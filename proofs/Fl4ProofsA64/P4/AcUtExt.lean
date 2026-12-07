@@ -20,7 +20,8 @@ variable {L : Type} {aag : PASA L}
 theorem NewCapFacts.of_extent {ty : ApiObjectType} {bits : Nat} {dev : Bool} {oref : ObjRef}
     (hty : ty ≠ .archObject .asidPoolObj)
     (hext : ∀ o : Word, oref.toNat ≤ o.toNat → o.toNat < oref.toNat + 2 ^ fl4ObjBitsApi ty bits →
-      aag.objAbs o = aag.subject) : NewCapFacts aag ty bits dev oref where
+      aag.objAbs o = aag.subject) (hg : aag.subject ∈ aag.replyGrantLabels) : NewCapFacts aag ty bits dev oref where
+  grant _ _ _ _ := hg
   obj o ho := by
     have hself : aag.objAbs oref = aag.subject := hext oref le_rfl (by have := Nat.two_pow_pos (fl4ObjBitsApi ty bits); omega)
     cases ty with

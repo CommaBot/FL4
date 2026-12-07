@@ -83,6 +83,10 @@ theorem PasRefined.of_noEdgeHeap {σ σ' : State Z} (hp : PasRefined aag σ)
     rcases noEdge_caps hk sl _ h with h1 | h1
     · exact hp.replyCapLabel sl r rr h1
     · cases h1
+  replyGrantLabel := fun sl r rr h hg => by
+    rcases noEdge_caps hk sl _ h with h1 | h1
+    · exact hp.replyGrantLabel sl r rr h1 hg
+    · cases h1
   recvReplyLabel := fun t x ep r pl h hst => by
     by_cases he : σ'.kheap t = σ.kheap t
     · exact hp.recvReplyLabel t x ep r pl (he ▸ h) hst
@@ -199,6 +203,12 @@ theorem PasRefined.of_noEdgeHeap {σ σ' : State Z} (hp : PasRefined aag σ)
       rcases objk x _ hs with h3 | h3 | ⟨_, _, _, hk1, _⟩
       · exact hp.objs _ _ _ (.scReply x y ⟨s0, n, h3, hr⟩)
       · exact absurd hr (h3.2.2.2.2.2.2 s0 n rfl y)
+      · simp at hk1
+    | replyTcb _ _ h1 =>
+      obtain ⟨rep, hkk, ht⟩ := h1
+      rcases objk _ _ hkk with h3 | h3 | ⟨_, _, _, hk1, _⟩
+      · exact hp.objs _ _ _ (.replyTcb _ _ ⟨rep, h3, ht⟩)
+      · rw [h3.2.2.2.2.2.1 rep rfl] at ht; simp at ht
       · simp at hk1
     | replyCapTcb ptr r _ a h1 =>
       obtain ⟨r', hcap, ha', rep, hkk, ht⟩ := h1

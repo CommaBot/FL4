@@ -65,6 +65,13 @@ def canReceiveIpc : ThreadState → Prop
   | .blockedOnReceive .. => True
   | _ => False
 
+/-- **FL4 MCS** (S0 delta 2, G10/G11): a thread blocked on a send or a reply, the states whose IPC buffer the `replyBuf`
+clause of `IntegrityMem` opens to a subject with `.reply` authority to its label. -/
+def blockedBR : ThreadState → Prop
+  | .blockedOnSend .. => True
+  | .blockedOnReply .. => True
+  | _ => False
+
 /-- l4v `direct_send`. -/
 def directSend (aag : PASX L) (subjects : Set L) (ep : ObjRef) (t : Tcb) : Prop :=
   receiveBlockedOn ep t.tcbState ∧ (aag.hasAuthTo subjects .syncSend ep ∨ aag.hasAuthTo subjects .notify ep)
@@ -143,13 +150,13 @@ inductive IntegrityAtomic (aag : PASX L) (activate : Prop) (subjects : Set L) (l
   (`t.tcbSchedContext = none`). l4v has no scheduling contexts. -/
   | tcbCallDonate (t : Tcb) (regs : UserRegs) (ep sc : ObjRef) :
       (directSend aag subjects ep t ∨ directCall aag subjects ep t.tcbState) → t.tcbSchedContext = none →
-      aag.objAbs sc ∈ subjects →
+      (∃ s ∈ subjects, (aag.objAbs sc, .schedBind, s) ∈ aag.policy) →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running,
                               tcbSchedContext := some sc }))
   /-- l4v `troa_tcb_reply` (MCS: also returns the donated scheduling context, `tcbSchedContext := sc'`). -/
   | tcbReply (t : Tcb) (regs : UserRegs) (st : ThreadState) (sc' : Option ObjRef) :
-      (st = .running ∨ (t.tcbFault ≠ none ∧ (st = .restart ∨ st = .inactive))) →
+      (st = .running ∨ st = .inactive ∨ (t.tcbFault ≠ none ∧ st = .restart)) →
       directReply aag subjects l t →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbState := st, tcbFault := none,
@@ -157,10 +164,10 @@ inductive IntegrityAtomic (aag : PASX L) (activate : Prop) (subjects : Set L) (l
   /-- l4v `troa_tcb_receive` (MCS: a `Call`er blocks on the Reply object, and its scheduling context is donated
   away). -/
   | tcbReceive (t : Tcb) (ep : ObjRef) (st : ThreadState) (sc' : Option ObjRef) :
-      (st = .running ∨ (st = .inactive ∧ callBlocked ep t.tcbState) ∨
-        (awaitingReply st ∧ allowedCallBlocked ep t.tcbState)) →
+      (st = .running ∨ (st = .inactive ∧ (callBlocked ep t.tcbState ∨ t.tcbFault ≠ none)) ∨
+        (awaitingReply st ∧ (allowedCallBlocked ep t.tcbState ∨ t.tcbFault ≠ none))) →
       sendBlockedOn ep t.tcbState → aag.hasAuthTo subjects .receive ep →
-      (sc' = t.tcbSchedContext ∨ (sc' = none ∧ callBlocked ep t.tcbState)) →
+      (sc' = t.tcbSchedContext ∨ (sc' = none ∧ (callBlocked ep t.tcbState ∨ t.tcbFault ≠ none))) →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbState := st, tcbSchedContext := sc' }))
   /-- l4v `troa_tcb_restart` (guard `StopAuth`: MCS adds the thread waiting for a reply). -/
@@ -182,10 +189,71 @@ inductive IntegrityAtomic (aag : PASX L) (activate : Prop) (subjects : Set L) (l
   the subject may reply to `t`'s label, and `t`'s label has `reset` over the endpoint (every endpoint cap confers
   `reset`: the handler cap in `t`'s slot gives the edge). A receiver waiting at the handler endpoint (β2) needs `syncSend`
   (`VfhSpecA`) and is not covered. -/
-  | tcbTimeoutBlock (t : Tcb) (f : Fault) (ep : ObjRef) (pl : SenderPayload) :
+  | tcbTimeoutBlock (t : Tcb) (f : Fault) (ep : ObjRef) (pl : SenderPayload) (regs : UserRegs) (sc' : Option ObjRef) :
       awaitingReply t.tcbState → aag.hasAuthToLabel subjects .reply l → (l, .reset, aag.objAbs ep) ∈ aag.policy →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
-        (some (.tcb { t with tcbFault := some f, tcbState := .blockedOnSend ep pl }))
+        (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbFault := some f,
+                              tcbState := .blockedOnSend ep pl, tcbSchedContext := sc' }))
+  /-- **FL4 MCS** (S0 delta 2, G13, β2): the timeout fault of a replied-to thread delivered to a waiting handler: the
+  thread ends waiting for the handler's reply, or `inactive`. -/
+  | tcbTimeoutReply (t : Tcb) (f : Fault) (ep : ObjRef) (regs : UserRegs) (sc' : Option ObjRef) (st : ThreadState) :
+      awaitingReply t.tcbState → aag.hasAuthToLabel subjects .reply l →
+      ((l, .syncSend, aag.objAbs ep) ∈ aag.policy ∨ (l, .call, aag.objAbs ep) ∈ aag.policy) →
+      (awaitingReply st ∨ st = .inactive) →
+      IntegrityAtomic aag activate subjects l (some (.tcb t))
+        (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbFault := some f, tcbState := st,
+                              tcbSchedContext := sc' }))
+  /-- **FL4 MCS** (S0 delta 2, G13): the waiting handler receives the delegated fault message. `tl` is the faulting
+  thread's label: the subject may reply to it, and it may send on the handler endpoint. -/
+  | tcbSendVia (t : Tcb) (regs : UserRegs) (ep : ObjRef) (tl : L) : aag.hasAuthToLabel subjects .reply tl →
+      ((tl, .syncSend, aag.objAbs ep) ∈ aag.policy ∨ (tl, .call, aag.objAbs ep) ∈ aag.policy) →
+      epRecvBlocked ep t.tcbState →
+      IntegrityAtomic aag activate subjects l (some (.tcb t))
+        (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running }))
+  /-- **FL4 MCS** (S0 delta 2, G8): a reply takes the context back from a third thread it had moved on to. -/
+  | tcbScReclaim (t : Tcb) (sc : ObjRef) : t.tcbSchedContext = some sc →
+      (∃ s ∈ subjects, (aag.objAbs sc, .schedBind, s) ∈ aag.policy) →
+      IntegrityAtomic aag activate subjects l (some (.tcb t)) (some (.tcb { t with tcbSchedContext := none }))
+  /-- **FL4 MCS** (S0 delta 2, S2f row 4, `completeYieldTo`): the yielder receives the consumed time in its message
+  registers and its yield link is dropped. -/
+  | tcbCompleteYieldTo (t : Tcb) (regs : UserRegs) (sc : ObjRef) : t.tcbYieldTo = some sc →
+      (∃ s ∈ subjects, (aag.objAbs sc, .schedBind, s) ∈ aag.policy) →
+      IntegrityAtomic aag activate subjects l (some (.tcb t))
+        (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbYieldTo := none }))
+  /-- **FL4 MCS** (S0 delta 2, G3): donation, return and reply-stack changes of a context whose label has `schedBind`
+  over a subject. -/
+  | scSubjectBound (sc : SchedContext) (n : Nat) (t' y' : Option ObjRef) (rs : List ObjRef) (s : L) :
+      s ∈ subjects → (l, .schedBind, s) ∈ aag.policy → (y' = sc.scYieldFrom ∨ y' = none) →
+      IntegrityAtomic aag activate subjects l (some (.schedContext sc n))
+        (some (.schedContext { sc with scTcb := t', scReplies := rs, scYieldFrom := y' } n))
+  /-- **FL4 MCS** (S0 delta 2, S2f row 2): unbinding a notification the subject may `reset`, context side. -/
+  | scUnbindNtfn (sc : SchedContext) (n : Nat) (nt : ObjRef) (s : L) : sc.scNtfn = some nt → s ∈ subjects →
+      (s, .reset, aag.objAbs nt) ∈ aag.policy →
+      IntegrityAtomic aag activate subjects l (some (.schedContext sc n))
+        (some (.schedContext { sc with scNtfn := none } n))
+  /-- **FL4 MCS** (S0 delta 2, S2f row 3): unbinding a context of the subject, notification side. -/
+  | ntfnUnbindSc (x : Notification) (sc : ObjRef) : x.ntfnSc = some sc → aag.objAbs sc ∈ subjects →
+      IntegrityAtomic aag activate subjects l (some (.notification x)) (some (.notification { x with ntfnSc := none }))
+  /-- **FL4 MCS** (S0 delta 2, S2f row 1): cancelling the receivers of an endpoint the subject may `reset` drops
+  their reserved Reply objects' thread link. -/
+  | replyCancelRecv (r : Reply) (t ep : ObjRef) (s : L) : r.replyTcb = some t →
+      (aag.objAbs t, .receive, aag.objAbs ep) ∈ aag.policy → s ∈ subjects → (s, .reset, aag.objAbs ep) ∈ aag.policy →
+      IntegrityAtomic aag activate subjects l (some (.reply r)) (some (.reply { r with replyTcb := none }))
+  /-- **FL4 MCS** (S0 delta 2, S2f row 5 / G7): popping a reply stack re-heads the next Reply object. -/
+  | replySetSc (r : Reply) (sc : ObjRef) (sc' : Option ObjRef) (s : L) : s ∈ subjects →
+      (aag.objAbs sc, .schedBind, s) ∈ aag.policy → (aag.objAbs sc, .schedBind, l) ∈ aag.policy →
+      (sc' = some sc ∨ sc' = none) →
+      IntegrityAtomic aag activate subjects l (some (.reply r)) (some (.reply { r with replySc := sc' }))
+  /-- **FL4 MCS** (S0 delta 2, G13): the waiting handler's reserved Reply object, unlinked and linked to the faulting
+  thread on its behalf. -/
+  | replyUnlinkRecvVia (r : Reply) (t ep : ObjRef) (tl : L) : aag.hasAuthToLabel subjects .reply tl →
+      ((tl, .syncSend, aag.objAbs ep) ∈ aag.policy ∨ (tl, .call, aag.objAbs ep) ∈ aag.policy) →
+      r.replyTcb = some t → (aag.objAbs t, .receive, aag.objAbs ep) ∈ aag.policy →
+      IntegrityAtomic aag activate subjects l (some (.reply r)) (some (.reply { r with replyTcb := none }))
+  | replyLinkVia (r : Reply) (t ep : ObjRef) : aag.hasAuthToLabel subjects .reply (aag.objAbs t) →
+      (aag.objAbs t, .call, aag.objAbs ep) ∈ aag.policy → (l, .receive, aag.objAbs ep) ∈ aag.policy →
+      r.replyTcb = none →
+      IntegrityAtomic aag activate subjects l (some (.reply r)) (some (.reply { r with replyTcb := some t }))
   /-- l4v `troa_tcb_unbind`. -/
   | tcbUnbind (t : Tcb) (n : ObjRef) : t.tcbBoundNotification = some n → aag.hasAuthTo subjects .reset n →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
@@ -232,7 +300,8 @@ inductive IntegrityAtomic (aag : PASX L) (activate : Prop) (subjects : Set L) (l
   caller may `call`: `replyTcb` / `replySc` are set to a thread / context of the calling subject. -/
   | replyLink (r : Reply) (t : ObjRef) (sc' : Option ObjRef) (ep s : L) :
       s ∈ subjects → (s, .call, ep) ∈ aag.policy → (l, .receive, ep) ∈ aag.policy →
-      aag.objAbs t ∈ subjects → (sc' = r.replySc ∨ ∃ sc, sc' = some sc ∧ aag.objAbs sc ∈ subjects) →
+      aag.objAbs t ∈ subjects →
+      (sc' = r.replySc ∨ ∃ sc, sc' = some sc ∧ ∃ s' ∈ subjects, (aag.objAbs sc, .schedBind, s') ∈ aag.policy) →
       IntegrityAtomic aag activate subjects l (some (.reply r))
         (some (.reply { replyTcb := some t, replySc := sc' }))
   /-- **FL4 MCS design clause** (S3): the receiver's reservation of a Reply object is dropped by a sender (`fl4SendIpc`'s
@@ -243,7 +312,8 @@ inductive IntegrityAtomic (aag : PASX L) (activate : Prop) (subjects : Set L) (l
       IntegrityAtomic aag activate subjects l (some (.reply r)) (some (.reply { r with replyTcb := none }))
   /-- **FL4 MCS design clause** (S2f `replyUnlinkSc` / `schedContextUnbindReply`, S3 `bindScReply`'s previous head):
   the head link of a **subject** scheduling context is dropped. -/
-  | replyScUnlink (r : Reply) (sc : ObjRef) : r.replySc = some sc → aag.objAbs sc ∈ subjects →
+  | replyScUnlink (r : Reply) (sc : ObjRef) : r.replySc = some sc →
+      (∃ s ∈ subjects, (aag.objAbs sc, .schedBind, s) ∈ aag.policy) →
       IntegrityAtomic aag activate subjects l (some (.reply r)) (some (.reply { r with replySc := none }))
   /-- **FL4 MCS design clause**: the thread a Reply object links may unlink it (suspension, deletion of the
   caller), and so may a subject that may reply to the thread's label (`replyRemove` after a reply). -/
@@ -329,7 +399,7 @@ structure IntegritySubjects (aag : PASX L) (ioAbs : IoPort → L) (subjects : Se
                 (σ'.interruptIrqNode i, σ'.interruptStates i)
   rq : ∀ d p, IntegrityRq aag subjects (aag.domainAbs d) (σ.readyQueues d p) (σ'.readyQueues d p)
   relq : IntegrityRelQ aag subjects aag.objAbs σ.releaseQueue σ'.releaseQueue
-  mem : ∀ x, IntegrityMem aag subjects aag.objAbs canReceiveIpc (· = ThreadState.running) (tcbStates σ)
+  mem : ∀ x, IntegrityMem aag subjects aag.objAbs canReceiveIpc (· = ThreadState.running) blockedBR (tcbStates σ)
                 (tcbStates σ') (authIpcBuffers σ) x (σ.machineState.underlyingMemory x)
                 (σ'.machineState.underlyingMemory x)
   dev : ∀ x, IntegrityDevice aag subjects aag.objAbs x (σ.machineState.deviceState x) (σ'.machineState.deviceState x)

@@ -52,7 +52,8 @@ theorem PasRefined.of_scPol {σ : State Z} (hp : PasRefined aag σ) {p : ObjRef}
     funext q; simp [tcbStates, htcb]
   refine ⟨hp.wf, fun i => hp.irqMap i, fun q t h => ?_, fun x0 a y h => ?_, fun l a l' h => ?_, fun l a l' h => ?_,
     fun sl r rr h => hp.replyCapLabel sl r rr (by rwa [hcaps] at h),
-    fun t x ep r pl h hst => hp.recvReplyLabel t x ep r pl (hot t _ (fun _ _ h => by cases h) h) hst⟩
+    fun t x ep r pl h hst => hp.recvReplyLabel t x ep r pl (hot t _ (fun _ _ h => by cases h) h) hst,
+    fun sl r rr h hg => hp.replyGrantLabel sl r rr (by rwa [hcaps] at h) hg⟩
   · exact hp.domMap q t (hot q _ (fun _ _ h => by cases h) h)
   · cases h with
     | caps ptr cap _ _ h1 h2 h3 => exact hp.objs _ _ _ (.caps ptr cap y a (by rwa [hcaps] at h1) h2 h3)
@@ -91,6 +92,9 @@ theorem PasRefined.of_scPol {σ : State Z} (hp : PasRefined aag σ) {p : ObjRef}
     | ntfnSc _ _ h1 =>
       obtain ⟨n0, hn, hv⟩ := h1
       exact hp.objs _ _ _ (.ntfnSc x0 y ⟨n0, hot x0 _ (fun _ _ h => by cases h) hn, hv⟩)
+    | replyTcb _ _ h1 =>
+      obtain ⟨rep, hkk, ht⟩ := h1
+      exact hp.objs _ _ _ (.replyTcb _ _ ⟨rep, hot _ _ (fun _ _ h => by cases h) hkk, ht⟩)
     | replyCapTcb ptr r _ a h1 =>
       obtain ⟨r', hcap, ha, rep, hkk, ht⟩ := h1
       exact hp.objs _ _ _ (.replyCapTcb ptr r y a ⟨r', by rwa [hcaps] at hcap, ha, rep,

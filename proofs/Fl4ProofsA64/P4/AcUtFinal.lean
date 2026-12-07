@@ -26,6 +26,7 @@ theorem fl4UntypedRetype_step {σ : State Z} {label : Data} {args : List Data} {
     (hcap : capsOfState σ (pp, cref) = some (.untypedCap dev p n f)) (hv : UtValid p n f)
     (hroot : ∀ o r g, (the (excaps[0]?)) = .cnodeCap o r g → aag.objAbs o = aag.subject)
     (hdom : aag.subject ∈ aag.domainAbs σ.curDomain) (hP : ResetChunkBitsP)
+    (hgs : aag.subject ∈ aag.replyGrantLabels)
     (hdec : (Except.ok ui, s') ∈ ((fl4DecodeUntypedInvocationVirt label args (pp, cref) (.untypedCap dev p n f) excaps :
       SEMonad Z UntypedInvocation) σ).1)
     (hinv : y ∈ ((fl4InvokeUntypedA64 ui : PMonad Z Unit) s').1) : Integrity aag s' y.2 ∧ PasRefined aag y.2 := by
@@ -40,7 +41,7 @@ theorem fl4UntypedRetype_step {σ : State Z} {label : Data} {args : List Data} {
     (fun h => hreg o h.1 h.2) (hext k hk o h1 h2)
   exact fl4InvokeUntypedA64_step hp hs hcap (fun _ => hv.geom) (fun _ => hP.ge3) hdom
     (fun k hk => hext' k hk _ le_rfl (by have := Nat.two_pow_pos (fl4ObjBitsApi nt os); omega)) hsl
-    (fun k hk => NewCapFacts.of_extent hty (hext' k hk)) hinv
+    (fun k hk => NewCapFacts.of_extent hty (hext' k hk) hgs) hinv
 
 end
 

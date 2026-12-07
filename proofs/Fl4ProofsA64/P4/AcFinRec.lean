@@ -93,6 +93,7 @@ theorem CapPolicyOk.zombie_of_owned {σ : State Unit} (hp : PasRefined aag σ) {
   untyped o h := by simp [untypedRange] at h
   reply r r' rep t a hc := by cases hc
   replyLbl r r' hc := by cases hc
+  replyGrantOk r r' hc _ := by cases hc
   asid a asid hc := by cases hc
   irq i h := by simp [capIrqsControlled] at h
 

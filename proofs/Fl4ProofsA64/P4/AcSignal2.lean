@@ -41,6 +41,7 @@ theorem PasRefined.of_scTcbSet {σ σ' : State Z} {p t : ObjRef} {s : SchedConte
   refine
   { wf := hp.wf
     replyCapLabel := fun sl r rr hs => hp.replyCapLabel sl r rr (by simpa [cs] using hs)
+    replyGrantLabel := fun sl r rr hs hg => hp.replyGrantLabel sl r rr (by simpa [cs] using hs) hg
     recvReplyLabel := fun t x ep r pl hq hst => hp.recvReplyLabel t x ep r pl (nt t _ hq (by simp)) hst
     irqMap := fun i => by rw [hirq]; exact hp.irqMap i
     domMap := fun q tq hq => hp.domMap q tq (nt q _ hq (by simp))
@@ -84,6 +85,9 @@ theorem PasRefined.of_scTcbSet {σ σ' : State Z} {p t : ObjRef} {s : SchedConte
   | .ntfnSc _ _ h1 =>
     obtain ⟨y, hv, ht⟩ := h1
     exact hp.objs _ _ _ (.ntfnSc _ _ ⟨y, nt _ _ hv (by simp), ht⟩)
+  | .replyTcb _ _ h1 =>
+    obtain ⟨rep, hr, ht⟩ := h1
+    exact hp.objs _ _ _ (.replyTcb _ _ ⟨rep, nt _ _ hr (by simp), ht⟩)
   | .replyCapTcb _ _ _ _ h1 =>
     obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
     exact hp.objs _ _ _ (.replyCapTcb _ _ _ _ ⟨r', by rwa [cs] at hc, ha, rep, nt _ _ hr (by simp), ht⟩)
@@ -119,6 +123,7 @@ theorem PasRefined.of_tcbScBind {σ σ' : State Z} {p sc : ObjRef} {t : Tcb} (hp
   refine
   { wf := hp.wf
     replyCapLabel := fun sl r rr hs => hp.replyCapLabel sl r rr (by simpa [cs] using hs)
+    replyGrantLabel := fun sl r rr hs hg => hp.replyGrantLabel sl r rr (by simpa [cs] using hs) hg
     recvReplyLabel := fun q x ep r pl hq hst => by
       by_cases hx : q = p
       · subst hx
@@ -202,6 +207,9 @@ theorem PasRefined.of_tcbScBind {σ σ' : State Z} {p sc : ObjRef} {t : Tcb} (hp
     | .ntfnSc _ _ h1 =>
       obtain ⟨y, hv, ht⟩ := h1
       exact hp.objs _ _ _ (.ntfnSc _ _ ⟨y, nt _ _ hv (by simp), ht⟩)
+    | .replyTcb _ _ h1 =>
+      obtain ⟨rep, hr, ht⟩ := h1
+      exact hp.objs _ _ _ (.replyTcb _ _ ⟨rep, nt _ _ hr (by simp), ht⟩)
     | .replyCapTcb _ _ _ _ h1 =>
       obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
       exact hp.objs _ _ _ (.replyCapTcb _ _ _ _ ⟨r', by rwa [cs] at hc, ha, rep, nt _ _ hr (by simp), ht⟩)

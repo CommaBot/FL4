@@ -98,7 +98,8 @@ theorem PasRefined.of_tcbPol {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef
       simpa [tcbOf, updHeap, Function.update_of_ne hqt] using h
   have hxt : tcbOf σ t = some x := by simp [tcbOf, hk]
   refine ⟨hp.wf, fun i => hp.irqMap i, fun p t' h => ?_, fun x0 a y h => ?_, fun l a l' h => ?_, fun l a l' h => ?_,
-    fun sl r rr h => hp.replyCapLabel sl r rr (by rwa [hcaps] at h), ?_⟩
+    fun sl r rr h => hp.replyCapLabel sl r rr (by rwa [hcaps] at h), ?_,
+    fun sl r rr h hg => hp.replyGrantLabel sl r rr (by rwa [hcaps] at h) hg⟩
   · by_cases hqt : p = t
     · subst hqt
       simp only [updHeap, Function.update_self, Option.some.injEq, KernelObject.tcb.injEq] at h
@@ -171,6 +172,9 @@ theorem PasRefined.of_tcbPol {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef
     | ntfnSc _ _ h1 =>
       obtain ⟨n0, hn, hv⟩ := h1
       exact hp.objs _ _ _ (.ntfnSc x0 y ⟨n0, hot x0 _ (fun _ h => by cases h) hn, hv⟩)
+    | replyTcb _ _ h1 =>
+      obtain ⟨rep, hkk, ht⟩ := h1
+      exact hp.objs _ _ _ (.replyTcb _ _ ⟨rep, hot _ _ (fun _ h => by cases h) hkk, ht⟩)
     | replyCapTcb ptr r _ a h1 =>
       obtain ⟨r', hcap, ha, rep, hkk, ht⟩ := h1
       exact hp.objs _ _ _ (.replyCapTcb ptr r y a ⟨r', by rwa [hcaps] at hcap, ha, rep,
@@ -220,7 +224,7 @@ theorem getTcb_some {t : ObjRef} {σ : State Z} {x : Tcb} (h : getTcb t σ = som
     cases ko <;> simp at h
     subst h; rfl
 
-theorem threadSet_mem {f : Tcb → Tcb} {t : ObjRef} {σ : State Z} {y : Unit × State Z}
+theorem threadSet_memT {f : Tcb → Tcb} {t : ObjRef} {σ : State Z} {y : Unit × State Z}
     (h : y ∈ ((threadSet f t : SMonad Z Unit) σ).1) :
     ∃ x, σ.kheap t = some (.tcb x) ∧ y = ((), updHeap σ t (.tcb (f x))) := by
   unfold threadSet at h
@@ -234,7 +238,7 @@ theorem threadSet_mem {f : Tcb → Tcb} {t : ObjRef} {σ : State Z} {y : Unit ×
 theorem PIV.threadSet {f : Tcb → Tcb} {t : ObjRef} (hown : aag.objAbs t = aag.subject)
     (hf : ∀ x, TcbPolEq x (f x)) : PIV aag (threadSet f t : SMonad Z Unit) := by
   intro s hs y hy
-  obtain ⟨x, hk, rfl⟩ := threadSet_mem hy
+  obtain ⟨x, hk, rfl⟩ := threadSet_memT hy
   exact ⟨Integrity.of_ownedUpd s t _ hown, hs.of_tcbPol hk (hf x).sub⟩
 
 theorem asUser_mem {α : Type} {f : UserMonad α} {t : ObjRef} {σ : State Z} {y : α × State Z}

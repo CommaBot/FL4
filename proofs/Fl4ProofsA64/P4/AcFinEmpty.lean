@@ -29,6 +29,7 @@ theorem CapPolicyOk.nullCap (σ : State Z) (x : ObjRef) : CapPolicyOk aag σ x .
   untyped o ho := by simp [untypedRange] at ho
   reply r r' rep t a hc := by cases hc
   replyLbl r r' hc := by cases hc
+  replyGrantOk r r' hc _ := by cases hc
   asid a asid hc := by cases hc
   irq i hi := by simp [capIrqsControlled] at hi
 

@@ -165,7 +165,7 @@ theorem tcbSc_step (hmq : aag.mayEditReadyQueues) {σ : State Z} {t : ObjRef} {v
     (h : y ∈ ((setTcbObjRef tcbSchedContextUpdate t v : SMonad Z Unit) σ).1) :
     Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
   unfold setTcbObjRef at h
-  obtain ⟨x, hk, rfl⟩ := threadSet_mem h
+  obtain ⟨x, hk, rfl⟩ := threadSet_memT h
   refine ⟨Integrity.of_updAtomic hmq hk trivial trivial (fun hw => rfl) ?_, hp.of_tcbScSet hk ?_⟩
   · refine Relation.ReflTransGen.single ?_
     rcases hauth with ho | ha
@@ -382,7 +382,7 @@ theorem schedContextUnbindTcb_step (hmq : aag.mayEditReadyQueues) {σ : State Z}
     I8.2, fun ha => ?_⟩
   have A6 := (((ha.of_frameC F3).of_frameC F4).of_frameC F5).of_frameC F6
   unfold setTcbObjRef at hy7
-  obtain ⟨x, hkx, e7⟩ := threadSet_mem hy7
+  obtain ⟨x, hkx, e7⟩ := threadSet_memT hy7
   obtain ⟨-, rfl⟩ := Prod.mk.inj e7
   have A7 := ScAux.of_updOther A6 (p := tptr) (ko := .tcb (tcbSchedContextUpdate (fun _ => none) x)) (fun _ _ h => by cases h)
     (fun _ h => by cases h)

@@ -162,7 +162,8 @@ theorem PasRefined.of_ntfnUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjRe
     funext q; unfold tcbStates; rw [hto]
   refine ⟨hp.wf, fun i => hp.irqMap i, fun q t' h => ?_, fun x0 a y h => ?_, fun l a l' h => ?_,
     fun l a l' h => ?_, fun sl r rr h => hp.replyCapLabel sl r rr (by rwa [hcaps] at h),
-    fun t x ep r pl h hst => hp.recvReplyLabel t x ep r pl (hnt t _ (fun _ h => by cases h) h) hst⟩
+    fun t x ep r pl h hst => hp.recvReplyLabel t x ep r pl (hnt t _ (fun _ h => by cases h) h) hst,
+    fun sl r rr h hg => hp.replyGrantLabel sl r rr (by rwa [hcaps] at h) hg⟩
   · have : σ.kheap q = some (.tcb t') := by
       by_cases hq : q = p
       · subst hq; simp [updHeap] at h
@@ -196,6 +197,9 @@ theorem PasRefined.of_ntfnUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjRe
         rw [hsc] at hv
         exact hp.objs _ _ _ (.ntfnSc x0 y ⟨n, hk, hv⟩)
       · exact hp.objs _ _ _ (.ntfnSc x0 y ⟨n0, by simpa [updHeap, Function.update_of_ne hq] using hn, hv⟩)
+    | replyTcb _ _ h1 =>
+      obtain ⟨rep, hkk, ht⟩ := h1
+      exact hp.objs _ _ _ (.replyTcb _ _ ⟨rep, hnt _ _ (fun _ h => by cases h) hkk, ht⟩)
     | replyCapTcb ptr r _ a h1 =>
       obtain ⟨r', hcap, ha, rep, hkk, ht⟩ := h1
       exact hp.objs _ _ _ (.replyCapTcb ptr r y a ⟨r', by rwa [hcaps] at hcap, ha, rep,
@@ -213,7 +217,7 @@ theorem PasRefined.of_ntfnUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjRe
 
 /-! ### The steps -/
 
-theorem threadGet_mem {α : Type} {f : Tcb → α} {t : ObjRef} {σ : State Z} {y : α × State Z}
+theorem threadGet_memT {α : Type} {f : Tcb → α} {t : ObjRef} {σ : State Z} {y : α × State Z}
     (h : y ∈ ((threadGet f t : SMonad Z α) σ).1) : ∃ x, σ.kheap t = some (.tcb x) ∧ y = (f x, σ) := by
   unfold threadGet at h
   obtain ⟨⟨x, s1⟩, hy1, h1⟩ := bind_mem h
@@ -238,7 +242,7 @@ theorem bindNotification_step {σ : State Z} {tcb n : ObjRef} {y : Unit × State
   have P1 : PasRefined aag (updHeap σ n (.notification { ntf with ntfnBoundTcb := some tcb })) :=
     hp.of_ntfnUpd hk rfl
   unfold setTcbObjRef at h1
-  obtain ⟨x, hkx, rfl⟩ := threadSet_mem h1
+  obtain ⟨x, hkx, rfl⟩ := threadSet_memT h1
   refine ⟨Integrity.trans I1 (Integrity.of_ownedUpd _ tcb _ hs), P1.of_tcbPol hkx ?_⟩
   exact ⟨rfl, Or.inl rfl, Or.inr (Or.inr ⟨n, rfl, by rw [hs]; exact hr, by rw [hs]; exact hrs, by rw [hs]; exact hrt⟩), Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl⟩
 
@@ -249,7 +253,7 @@ theorem unbindNotification_step {σ : State Z} {tcb : ObjRef} {y : Unit × State
   unfold unbindNotification at h
   obtain ⟨⟨no, s1⟩, hy1, h1⟩ := bind_mem h
   unfold getTcbObjRef at hy1
-  obtain ⟨x, hkx0, e1⟩ := threadGet_mem hy1
+  obtain ⟨x, hkx0, e1⟩ := threadGet_memT hy1
   have e1' : no = x.tcbBoundNotification ∧ s1 = σ := Prod.mk.inj e1
   obtain ⟨rfl, rfl⟩ := e1'
   cases hb : x.tcbBoundNotification with
@@ -271,7 +275,7 @@ theorem unbindNotification_step {σ : State Z} {tcb : ObjRef} {y : Unit × State
     have P1 : PasRefined aag (updHeap s1 n (.notification { ntf with ntfnBoundTcb := none })) :=
       hp.of_ntfnUpd hk rfl
     unfold setTcbObjRef at h2
-    obtain ⟨x2, hkx, rfl⟩ := threadSet_mem h2
+    obtain ⟨x2, hkx, rfl⟩ := threadSet_memT h2
     refine ⟨Integrity.trans I1 (Integrity.of_ownedUpd _ tcb _ hs), P1.of_tcbPol hkx ?_⟩
     exact ⟨rfl, Or.inl rfl, Or.inr (Or.inl rfl), Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl⟩
 
