@@ -182,30 +182,51 @@ theorem canRead_subject {aag : PASA L} {p : ObjRef} (hown : aag.objAbs p = aag.s
   show SubjectReads aag.policy aag.subject (aag.objAbs p)
   rw [hown]; exact .lrefl
 
-/-- The thread is a TCB without a bound notification: it excludes `BoundActive` for the same TCB. -/
-def UnboundTcb (p : ObjRef) (σ : State Unit) : Prop := (∃ x, σ.kheap p = some (.tcb x)) ∧ Unbound p σ
+/-- The thread is a TCB, quiet: no bound notification, or bound to one that is not active, with no scheduling context either side. -/
+def QuietTcb (p : ObjRef) (σ : State Unit) : Prop := (∃ x, σ.kheap p = some (.tcb x)) ∧ NtfnQuiet p σ
 
-theorem unbound_not_bound {aag : PASA L} {l : L} {p e n : ObjRef} (hp : aag.canRead p) {s t : State Unit}
-    (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : UnboundTcb p s) (ht : BoundActive p e n t) : False := by
-  obtain ⟨⟨x, hx⟩, hu⟩ := hs
-  obtain ⟨y, hy, hb, -⟩ := ht.thread
-  have := kheap_eq_of_obs hI hA (Or.inl hp)
-  rw [hx, hy] at this
-  simp only [Option.some.injEq, KernelObject.tcb.injEq] at this
-  subst this
-  rw [hu x hx] at hb
-  cases hb
+/-- A quiet run and a bound-active run of the same thread cannot be related: the bound notification is read, so it is the same. -/
+theorem quiet_not_bound {aag : PASA L} {l : L} {p e n : ObjRef} (hown : aag.objAbs p = aag.subject) {s t : State Unit}
+    (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : QuietTcb p s) (ht : BoundPre aag p e n t) : False := by
+  obtain ⟨⟨x, hx⟩, hq⟩ := hs
+  obtain ⟨hbd, hed⟩ := ht
+  obtain ⟨y, hy, hb, -⟩ := hbd.thread
+  obtain ⟨nt, b, hn, hact, -⟩ := hbd.ntfn
+  have e1 := kheap_eq_of_obs hI hA (Or.inl (canRead_subject hown))
+  rw [hx, hy] at e1
+  simp only [Option.some.injEq, KernelObject.tcb.injEq] at e1
+  subst e1
+  rcases hq x hx with h0 | ⟨n0, nt0, h1, -, hk, hna, -⟩
+  · rw [h0] at hb; cases hb
+  · rw [h1] at hb
+    have : n0 = n := Option.some.inj hb
+    subst this
+    have e2 := kheap_eq_of_obs hI hA (Or.inl (hed.canRead hown))
+    rw [hk, hn] at e2
+    simp only [Option.some.injEq, KernelObject.notification.injEq] at e2
+    subst e2
+    exact hna b hact
 
-theorem bound_not_unbound {aag : PASA L} {l : L} {p e n : ObjRef} (hp : aag.canRead p) {s t : State Unit}
-    (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : BoundActive p e n s) (ht : UnboundTcb p t) : False := by
-  obtain ⟨⟨x, hx⟩, hu⟩ := ht
-  obtain ⟨y, hy, hb, -⟩ := hs.thread
-  have := kheap_eq_of_obs hI hA (Or.inl hp)
-  rw [hx, hy] at this
-  simp only [Option.some.injEq, KernelObject.tcb.injEq] at this
-  subst this
-  rw [hu y hx] at hb
-  cases hb
+theorem bound_not_quiet {aag : PASA L} {l : L} {p e n : ObjRef} (hown : aag.objAbs p = aag.subject) {s t : State Unit}
+    (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : BoundPre aag p e n s) (ht : QuietTcb p t) : False := by
+  obtain ⟨⟨x, hx⟩, hq⟩ := ht
+  obtain ⟨hbd, hed⟩ := hs
+  obtain ⟨y, hy, hb, -⟩ := hbd.thread
+  obtain ⟨nt, b, hn, hact, -⟩ := hbd.ntfn
+  have e1 := kheap_eq_of_obs hI hA (Or.inl (canRead_subject hown))
+  rw [hx, hy] at e1
+  simp only [Option.some.injEq, KernelObject.tcb.injEq] at e1
+  subst e1
+  rcases hq x hx with h0 | ⟨n0, nt0, h1, -, hk, hna, -⟩
+  · rw [h0] at hb; cases hb
+  · rw [h1] at hb
+    have : n0 = n := Option.some.inj hb
+    subst this
+    have e2 := kheap_eq_of_obs hI hA (Or.inl (hed.canRead hown))
+    rw [hk, hn] at e2
+    simp only [Option.some.injEq, KernelObject.notification.injEq] at e2
+    subst e2
+    exact hna b hact
 
 /-- The notification a thread is bound to is the same in both runs. -/
 theorem bound_unique {aag : PASA L} {l : L} {p e n n' : ObjRef} (hp : aag.canRead p) {s t : State Unit}

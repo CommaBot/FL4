@@ -12,7 +12,7 @@ the caller observes (`canRead e`), so it is the same in both runs; the sender at
 **Scope preconditions** (named in the predicates, to be removed by the line named):
 * the partner branch is the register-only transfer (`TransferRegsPre`) and the sender has no scheduling context. Removed by the
   full-transfer line (C3e) and the donation line (C3d).
-* `Unbound p`: the receiver has no bound notification. Removed by the bound-notification line (C3f).
+* `NtfnQuiet p`: the receiver has no bound notification, or one that is not active, and no scheduling context on either side (`maybeReturnSc` is then a no-op). The active bound notification is a branch (`BoundPre`); the case with scheduling contexts is the donation line (C3d).
 * `ReplyFree r` / `CallWait`: the Reply object is not in use; a Reply object in use is the donation / return line (C3d).
 * the Reply-cap receive is blocking and takes a Call (a plain Send with a Reply cap is not covered).
 No [J]/[P]/[W].
@@ -74,8 +74,8 @@ theorem sender_unique {aag : PASA L} {l : L} {p e : ObjRef} (he : aag.canRead e)
 /-- The covered branches of `receiveIpc p (endpointCap e …) block nullCap`: any waiting sender (plain or Call). -/
 def RecvPre (aag : PASA L) (p e : ObjRef) (block : Bool) (σ : State Unit) : Prop :=
   ((∃ i : ObjRef × Fl4SpecA64.SenderPayload, SendHead p e i.1 i.2 σ ∧ EpPeer aag i.1 e) ∨
-    ((block = true ∧ EpWaitPre aag p e σ ∧ NoSender e σ ∧ Unbound p σ) ∨
-      (block = false ∧ (∃ x, σ.kheap p = some (.tcb x)) ∧ (∃ q, σ.kheap e = some (.endpoint q)) ∧ NoSender e σ ∧ Unbound p σ))) ∨
+    ((block = true ∧ EpWaitPre aag p e σ ∧ NoSender e σ ∧ NtfnQuiet p σ) ∨
+      (block = false ∧ (∃ x, σ.kheap p = some (.tcb x)) ∧ (∃ q, σ.kheap e = some (.endpoint q)) ∧ NoSender e σ ∧ NtfnQuiet p σ))) ∨
   ∃ n, BoundPre aag p e n σ
 
 /-- **`receiveIpc` (no Reply cap), stitched, any waiting sender: respects reads.** -/
@@ -96,8 +96,8 @@ theorem receiveIpc_reads_respects (aag : PASA L) (l : L) (block : Bool) (badge :
     · rintro s t hI hA i j ⟨hs, ps⟩ ⟨ht, -⟩
       exact sender_unique he hI hA hs ht ps
   have hnop : ReadsRespects aag l
-      (fun σ : State Unit => (block = true ∧ EpWaitPre aag p e σ ∧ NoSender e σ ∧ Unbound p σ) ∨
-        (block = false ∧ (∃ x, σ.kheap p = some (.tcb x)) ∧ (∃ q, σ.kheap e = some (.endpoint q)) ∧ NoSender e σ ∧ Unbound p σ))
+      (fun σ : State Unit => (block = true ∧ EpWaitPre aag p e σ ∧ NoSender e σ ∧ NtfnQuiet p σ) ∨
+        (block = false ∧ (∃ x, σ.kheap p = some (.tcb x)) ∧ (∃ q, σ.kheap e = some (.endpoint q)) ∧ NoSender e σ ∧ NtfnQuiet p σ))
       (receiveIpc p (.endpointCap e badge R) block .nullCap : SMonad Unit Unit) := by
     cases block
     · refine (receiveIpc_noSender_nb_reads_respects aag l p e badge R).of_agree ?_ (fun _ _ => rfl)
@@ -111,8 +111,8 @@ theorem receiveIpc_reads_respects (aag : PASA L) (l : L) (block : Bool) (badge :
   have hhs : ∀ σ : State Unit, (∃ i : ObjRef × Fl4SpecA64.SenderPayload, SendHead p e i.1 i.2 σ ∧ EpPeer aag i.1 e) →
       HasSend e σ := by
     rintro σ ⟨i, h, -⟩; obtain ⟨q, hq⟩ := h.ep; exact ⟨i.1, q, hq⟩
-  have hns : ∀ σ : State Unit, ((block = true ∧ EpWaitPre aag p e σ ∧ NoSender e σ ∧ Unbound p σ) ∨
-        (block = false ∧ (∃ x, σ.kheap p = some (.tcb x)) ∧ (∃ q, σ.kheap e = some (.endpoint q)) ∧ NoSender e σ ∧ Unbound p σ)) →
+  have hns : ∀ σ : State Unit, ((block = true ∧ EpWaitPre aag p e σ ∧ NoSender e σ ∧ NtfnQuiet p σ) ∨
+        (block = false ∧ (∃ x, σ.kheap p = some (.tcb x)) ∧ (∃ q, σ.kheap e = some (.endpoint q)) ∧ NoSender e σ ∧ NtfnQuiet p σ)) →
       NoSender e σ := fun σ h => h.elim (fun h => h.2.2.1) (fun h => h.2.2.2.1)
   have hpn := hpart.or hnop (fun s t hI hA hs ht => hasSend_not_noSender he hI hA (hhs s hs) (hns t ht))
     (fun s t hI hA hs ht => noSender_not_hasSend he hI hA (hns s hs) (hhs t ht))
@@ -125,22 +125,22 @@ theorem receiveIpc_reads_respects (aag : PASA L) (l : L) (block : Bool) (badge :
     · rintro s t hI hA n n' ⟨hs, -⟩ ⟨ht, -⟩
       exact bound_unique hp hI hA hs ht
   have unb : ∀ σ : State Unit, ((∃ i : ObjRef × Fl4SpecA64.SenderPayload, SendHead p e i.1 i.2 σ ∧ EpPeer aag i.1 e) ∨
-      ((block = true ∧ EpWaitPre aag p e σ ∧ NoSender e σ ∧ Unbound p σ) ∨
-        (block = false ∧ (∃ x, σ.kheap p = some (.tcb x)) ∧ (∃ q, σ.kheap e = some (.endpoint q)) ∧ NoSender e σ ∧ Unbound p σ))) →
-      UnboundTcb p σ := by
+      ((block = true ∧ EpWaitPre aag p e σ ∧ NoSender e σ ∧ NtfnQuiet p σ) ∨
+        (block = false ∧ (∃ x, σ.kheap p = some (.tcb x)) ∧ (∃ q, σ.kheap e = some (.endpoint q)) ∧ NoSender e σ ∧ NtfnQuiet p σ))) →
+      QuietTcb p σ := by
     rintro σ (⟨i, h, -⟩ | ⟨-, hw, -, hu⟩ | ⟨-, hx, -, -, hu⟩)
     · obtain ⟨-, -, xr, -, hkr, -⟩ := h.xfer
       exact ⟨⟨xr, hkr⟩, h.unbound⟩
     · exact ⟨hw.thread, hu⟩
     · exact ⟨hx, hu⟩
   exact hpn.or hbd
-    (fun s t hI hA hs hb => by obtain ⟨n, ht, -⟩ := hb; exact unbound_not_bound hp hI hA (unb s hs) ht)
-    (fun s t hI hA hb ht => by obtain ⟨n, hs, -⟩ := hb; exact bound_not_unbound hp hI hA hs (unb t ht))
+    (fun s t hI hA hs hb => by obtain ⟨n, ht⟩ := hb; exact quiet_not_bound hown hI hA (unb s hs) ht)
+    (fun s t hI hA hb ht => by obtain ⟨n, hs⟩ := hb; exact bound_not_quiet hown hI hA hs (unb t ht))
 
 /-- The covered branches of `receiveIpc p (endpointCap e …) true (replyCap r m)`: a waiting Call, with or without Grant. -/
 def RecvReplyPre (aag : PASA L) (p e r : ObjRef) (σ : State Unit) : Prop :=
   ((∃ i : ObjRef × Fl4SpecA64.SenderPayload, CallWait p e i.1 r i.2 σ ∧ i.2.senderIsCall = true ∧ EpPeer aag i.1 e) ∨
-    (EpWaitReplyPre aag p e r σ ∧ NoSender e σ ∧ Unbound p σ ∧ ReplyFree r σ)) ∨
+    (EpWaitReplyPre aag p e r σ ∧ NoSender e σ ∧ NtfnQuiet p σ ∧ ReplyFree r σ)) ∨
   ∃ n, BoundPre aag p e n σ ∧ ∃ y, σ.kheap r = some (.reply y) ∧ y.replyTcb = none
 
 /-- **`receiveIpc` with a Reply cap (blocking), stitched, a Call with or without Grant: respects reads.** -/
@@ -182,14 +182,14 @@ theorem receiveIpc_reply_reads_respects (aag : PASA L) (l : L) (badge : Badge) (
     · rintro s t hI hA n n' ⟨⟨hs, -⟩, -⟩ ⟨⟨ht, -⟩, -⟩
       exact bound_unique hp hI hA hs ht
   have unb : ∀ σ : State Unit, ((∃ i : ObjRef × Fl4SpecA64.SenderPayload, CallWait p e i.1 r i.2 σ ∧ i.2.senderIsCall = true ∧
-      EpPeer aag i.1 e) ∨ (EpWaitReplyPre aag p e r σ ∧ NoSender e σ ∧ Unbound p σ ∧ ReplyFree r σ)) → UnboundTcb p σ := by
+      EpPeer aag i.1 e) ∨ (EpWaitReplyPre aag p e r σ ∧ NoSender e σ ∧ NtfnQuiet p σ ∧ ReplyFree r σ)) → QuietTcb p σ := by
     rintro σ (⟨i, h, -⟩ | ⟨h, -, hu, -⟩)
     · obtain ⟨-, -, xr, -, hkr, -⟩ := h.xfer
       exact ⟨⟨xr, hkr⟩, h.unbound⟩
     · exact ⟨h.thread, hu⟩
   exact hpn.or hbd
-    (fun s t hI hA hs hb => by obtain ⟨n, ⟨ht, -⟩, -⟩ := hb; exact unbound_not_bound hp hI hA (unb s hs) ht)
-    (fun s t hI hA hb ht => by obtain ⟨n, ⟨hs, -⟩, -⟩ := hb; exact bound_not_unbound hp hI hA hs (unb t ht))
+    (fun s t hI hA hs hb => by obtain ⟨n, ht, -⟩ := hb; exact quiet_not_bound hown hI hA (unb s hs) ht)
+    (fun s t hI hA hb ht => by obtain ⟨n, hs, -⟩ := hb; exact bound_not_quiet hown hI hA hs (unb t ht))
 
 
 end
