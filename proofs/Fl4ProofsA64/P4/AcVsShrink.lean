@@ -31,9 +31,8 @@ theorem NvEq.symm {σ σ' : State Z} (h : NvEq σ σ') : NvEq σ' σ := fun q ko
 theorem capOf_some_nonVs {ko : KernelObject} {i : CnodeIndex} {c : Cap} (h : capOf ko i = some c) : ¬ IsVsObj ko := by
   rcases ko with _ | _ | _ | _ | _ | _ | a
   all_goals first
-    | simp [IsVsObj]
+    | (simp [IsVsObj]; done)
     | (simp [capOf] at h; done)
-    | (cases a <;> simp_all [capOf, IsVsObj])
 
 theorem NvEq.capsFwd {σ σ' : State Z} (h : NvEq σ σ') {p : CslotPtr} {c : Cap} (hc : capsOfState σ' p = some c) :
     capsOfState σ p = some c := by
@@ -81,7 +80,7 @@ theorem NvEq.obj {σ σ' : State Z} (h : NvEq σ σ') {q : ObjRef} {ko : KernelO
 
 /-- **Edges of `σ'` are edges of `σ`** (VSpace-shrinking steps). -/
 theorem StateObjsToPolicy.of_nv {σ σ' : State Z} (h : NvEq σ σ') (hc : σ'.cdt = σ.cdt)
-    (hv : ∀ p, stateVrefs σ' p ⊆ stateVrefs σ p) {x a y : ObjRef} (hs : StateObjsToPolicy σ' x a y) :
+    (hv : ∀ p, stateVrefs σ' p ⊆ stateVrefs σ p) {x y : ObjRef} {a : Auth} (hs : StateObjsToPolicy σ' x a y) :
     StateObjsToPolicy σ x a y := by
   have cs := h.caps
   have tc := h.tcbs
@@ -165,7 +164,7 @@ theorem VsReach.owned {σ : State Z} (hp : PasRefined aag σ) {q : ObjRef} {sh :
         ⟨sh, ko, hr, hk, Or.inr ⟨e, hpe, hsh, Or.inr ⟨ht2, by rw [hpp]⟩⟩⟩
       have := hp.objs q .control p (.vref q p .control hedge)
       rw [hq] at this
-      exact (hp.wf.1 _ this).symm
+      exact Or.inr (hp.wf.1 _ this).symm
 
 end
 
