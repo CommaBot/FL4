@@ -66,6 +66,7 @@ theorem ptCapAligned_of_entry
         subst hp
         rw [ptBits_vsRoot]
         exact al12 p0 (V.al p0 (X.j.1.pml b hb p0 true asid0 hcap).1)
+  | Frame p0 sz r dev m0 ept asid0 va0 => cases ept <;> cases t <;> simp [CapEqA, absCapA, absFrameE] at he'
   | _ => cases t <;> simp [CapEqA, absCapA] at he'
 
 end
