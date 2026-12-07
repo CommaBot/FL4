@@ -30,12 +30,20 @@ instance (t : ObjRef) : IsFC (testReschedule t : SMonad Z Unit) := by fcInst tes
 
 /-- The edges linking Reply object `r` to the thread `t` asks for: every holder of a cap to `r` gets what its rights
 confer over `t`. -/
-def ReplyLinkOk (aag : PASA L) (r t : ObjRef) (c : CslotPtr → Option Cap) : Prop :=
-  ∀ ptr rr a, c ptr = some (.replyCap r rr) → a ∈ replyCapRightsToAuth rr → (aag.objAbs ptr.1, a, aag.objAbs t) ∈ aag.policy
+structure ReplyLinkOk (aag : PASA L) (r t : ObjRef) (c : CslotPtr → Option Cap) : Prop where
+  /-- The Reply object's own label may reply to the thread (S0 delta 4's `StateObjsToPolicy.replyTcb`). -/
+  edge : (aag.objAbs r, Auth.reply, aag.objAbs t) ∈ aag.policy
+  caps : ∀ ptr rr a, c ptr = some (.replyCap r rr) → a ∈ replyCapRightsToAuth rr →
+    (aag.objAbs ptr.1, a, aag.objAbs t) ∈ aag.policy
+
+instance {aag : PASA L} {r t : ObjRef} {c : CslotPtr → Option Cap} : CoeFun (ReplyLinkOk aag r t c)
+    (fun _ => ∀ ptr rr a, c ptr = some (.replyCap r rr) → a ∈ replyCapRightsToAuth rr →
+      (aag.objAbs ptr.1, a, aag.objAbs t) ∈ aag.policy) := ⟨ReplyLinkOk.caps⟩
 
 /-- A same-label link needs nothing: the holders have `r`'s label (G2) and the policy is reflexive at the subject. -/
 theorem ReplyLinkOk.own {σ : State Z} (hp : PasRefined aag σ) {r t : ObjRef} (hr : aag.objAbs r = aag.subject)
     (ht : aag.objAbs t = aag.subject) : ReplyLinkOk aag r t (capsOfState σ) := by
+  refine ⟨by rw [hr, ht]; exact hp.wf.2.1 _, ?_⟩
   intro ptr rr a hc _
   rw [hp.replyCapLabel ptr r rr hc, hr, ht]
   exact hp.wf.2.1 a
@@ -45,6 +53,7 @@ reply authority from `PolicyWf`, and every authority when that label may hold a 
 theorem ReplyLinkOk.of_edges {σ : State Z} (hp : PasRefined aag σ) {r t ep : ObjRef}
     (hcall : (aag.objAbs t, .call, aag.objAbs ep) ∈ aag.policy)
     (hrecv : (aag.objAbs r, .receive, aag.objAbs ep) ∈ aag.policy) : ReplyLinkOk aag r t (capsOfState σ) := by
+  refine ⟨hp.wf.2.2.2.2.2.1 _ _ _ hcall hrecv, ?_⟩
   intro ptr rr a hc ha
   have hl := hp.replyCapLabel ptr r rr hc
   rcases ha with e | g
@@ -218,7 +227,7 @@ theorem SendK.reply (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ)
   refine PasRefined.of_replyUpdate (p := r) (ro := ro) k.pas hk rfl rfl rfl rfl (fun t ht => ?_)
   rcases hlink ro hk t ht with h1 | h1
   · exact Or.inl h1
-  · exact Or.inr (fun ptr rr a hc ha => h1 ptr rr a (by rwa [k.caps] at hc) ha)
+  · exact Or.inr ⟨h1.edge, fun ptr rr a hc ha => h1 ptr rr a (by rwa [k.caps] at hc) ha⟩
 
 /-- A scheduling-context write: new thread and reply-stack links have their edges. -/
 theorem SendK.sc (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {q : ObjRef} {f : SchedContext → SchedContext}

@@ -95,6 +95,7 @@ theorem stateObjsToPolicy_cdtChange {σ σ' : State Z} (hk : σ'.kheap = σ.khea
   | scTcb _ _ h1 => exact Or.inl (.scTcb _ _ (hk ▸ h1))
   | tcbSc _ _ h1 => exact Or.inl (.tcbSc _ _ (tcbo ▸ h1))
   | ntfnSc _ _ h1 => exact Or.inl (.ntfnSc _ _ (hk ▸ h1))
+  | replyTcb _ _ h1 => exact Or.inl (.replyTcb _ _ (hk ▸ h1))
   | replyCapTcb _ _ _ _ h1 => exact Or.inl (.replyCapTcb _ _ _ _ (by simpa [cs, hk] using h1))
   | scReply _ _ h1 => exact Or.inl (.scReply _ _ (hk ▸ h1))
 
