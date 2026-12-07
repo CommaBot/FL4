@@ -44,11 +44,11 @@ section
 variable {S : Type} {st : machine.Store S} [LS : LawfulStore st] {A : Type}
   {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
-  {n : Nat} {J7 : JSlotA S} {s : S} {a : A} {σ : State Unit} {m : McState}
+  {n : Nat} {ar : machine.Arch A} {nA : U64} {s : S} {a : A} {σ : State Unit} {m : McState}
 
 /-- **`ArmRest` at the syscall-entry record.** -/
 theorem armRest_entry {aag : PASA Lb}
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (Env : ArmEnv aag) (hp : PasRefined aag σ) (hown : aag.objAbs σ.curThread = aag.subject)
     (htcb : ∃ t, σ.kheap σ.curThread = some (.tcb t) ∧ IdleSt t.tcbState)
     (hMax : kernelConfig.maxIRQ = 5375) (H' : RestHooksA aag σ)
@@ -57,7 +57,8 @@ theorem armRest_entry {aag : PASA Lb}
   have hbuf : BufFactsA σ σ.curThread := by
     obtain ⟨t, ht, -⟩ := htcb
     exact ⟨t, ht, (I.buf ht).1, (I.buf ht).2⟩
-  have F : ArmFacts aag σ := ⟨hp, I, vfhSpec_of_entry X.toJStage3A, hown, htcb, hbuf⟩
+  have F : ArmFacts aag σ := ⟨hp, I, vfhSpec_of_entry X.toJStage3A, hown, htcb, hbuf,
+    ⟨S, st, ‹_›, A, ar, nA, AR, Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, n, s, a, m, X⟩⟩
   exact armRest_of_facts F Env.mq Env.finRest Env.archFin H'.hk H'.hnw H'.fin.1 H'.fin.2
     (sigSet_queueBlocked hMax X.toJStage3A) H'.hNtfn H'.hYield H'.hFl
     (fun label args slot cap ex buffer a' hv hc hL => H'.hNV calling first cptr label args slot cap ex buffer a' hv hc hL)
