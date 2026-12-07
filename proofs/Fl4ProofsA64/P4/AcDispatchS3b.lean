@@ -58,8 +58,8 @@ structure ArmEnv (aag : PASA L) : Prop where
 theorem handleInvocation_entry {S : Type} {st : machine.Store S} [LawfulStore st] {A : Type}
     {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
     {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64} {n : Nat}
-    {J7 : JSlotA S} {s : S} {a : A} {m : McState}
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+    {ar : machine.Arch A} {nA : U64} {s : S} {a : A} {m : McState}
+    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
     (Env : ArmEnv aag) (hp : PasRefined aag σ) (hown : aag.objAbs σ.curThread = aag.subject)
     (htcb : ∃ t, σ.kheap σ.curThread = some (.tcb t) ∧ IdleSt t.tcbState)
     (calling blocking donate first : Bool) (cptr : CapRef)
@@ -71,7 +71,8 @@ theorem handleInvocation_entry {S : Type} {st : machine.Store S} [LawfulStore st
   have hbuf : BufFactsA σ σ.curThread := by
     obtain ⟨t, ht, -⟩ := htcb
     exact ⟨t, ht, (I.buf ht).1, (I.buf ht).2⟩
-  have F : ArmFacts aag σ := ⟨hp, I, hv, hown, htcb, hbuf⟩
+  have F : ArmFacts aag σ := ⟨hp, I, hv, hown, htcb, hbuf,
+    ⟨S, st, _, A, ar, nA, AR, Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, n, s, a, m, X⟩⟩
   refine handleInvocation_shell Env.mq hp I hv hown htcb hbuf calling blocking donate first cptr ?_
   intro label args slot cap ex buffer LU r s' h
   by_cases hr : RestCase cap label

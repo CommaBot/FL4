@@ -530,35 +530,6 @@ theorem decPost_schedContextB (hm : aag.mayEditReadyQueues) {sc : ObjRef} {k : N
 
 end sc
 
-/-- **`ArmRest`** without `hNtfn`: `armRest_of_facts` with `decPost_schedContextB` (`hne`: no cap names the idle context). -/
-theorem armRest_of_factsB (F : ArmFacts aag σ) {blocking calling donate first : Bool} {cptr : CapRef}
-    (hm : aag.mayEditReadyQueues) (hFR : FinRest aag FinK) (ha : ArchFinOk aag FinK) (HK : TcbHooks aag)
-    (hnw : ∀ (c : Cap × CslotPtr) (a : ArchCap), c.1 = .archObjectCap a → a.isFrameCap = true →
-      a.acapObj.toNat + 2 ^ pageBitsForSize a.acapFsize ≤ 2 ^ 64)
-    (hI0 : Inv0 σ) (hrb : ∀ n, NotRecvBound n σ) (hQ : NtfnQueueBlockedA (sigSet σ) σ)
-    (hne : ∀ sc : ObjRef, sc ≠ idleScPtr) (hYield : ∀ (σp : State Unit) sc', YieldPre aag sc' σp)
-    (hFl : ∀ (vc : ObjRef) (τ : State Unit) (x : Unit × State Unit),
-      x ∈ ((fl4VcpuFlush vc : SMonad Unit Unit) τ).1 → x.2.curThread = τ.curThread ∧
-        ∀ q tc, τ.kheap q = some (.tcb tc) → x.2.kheap q = some (.tcb tc))
-    (hNV : ∀ (label : Data) (args : List Data) (slot : CslotPtr) (cap : Cap) (ex : List (Cap × CslotPtr))
-      (buffer : Option ObjRef) (a : ArchCap), (∀ v, a ≠ ArchCap.vcpuCap v) → cap = .archObjectCap a →
-      fl4LabelOf label = archL .armVCPUInjectIRQ →
-      IsROE (fl4DecodeInvocation calling first label args cptr slot cap ex buffer : SEMonad Unit Fl4Invocation) ∧
-      ∀ oper s, (Except.ok oper, s) ∉ ((fl4DecodeInvocation calling first label args cptr slot cap ex buffer :
-        SEMonad Unit Fl4Invocation) σ).1) :
-    ArmRest aag σ blocking calling donate first cptr := by
-  intro label args slot cap ex buffer LU hr r s' h
-  by_cases hL : fl4LabelOf label = archL .armVCPUInjectIRQ
-  · cases cap with
-    | archObjectCap a =>
-      exact decPost_injArch F LU hL h hFl (fun a' hv hc => hNV label args slot _ ex buffer a' hv hc hL) rfl
-    | _ => exact decPost_injNonArch F LU hL h hm (fun a e => by cases e) hI0 hrb hQ
-  · rcases hr with ⟨p, b, R, rfl⟩ | ⟨t, rfl⟩ | ⟨sc, k, rfl⟩ | e
-    · exact decPost_notification F LU hL h hm hI0 hrb hQ rfl
-    · exact decPost_thread F LU hL h hm hFR ha HK rfl (fun c _ => hnw c)
-    · exact decPost_schedContextB F LU hL h hm rfl (hne sc) hYield
-    · exact absurd e hL
-
 end
 
 end Fl4ProofsA64.P4

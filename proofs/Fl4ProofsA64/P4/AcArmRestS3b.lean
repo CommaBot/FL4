@@ -98,42 +98,6 @@ variable (F : ArmFacts aag σ) (LU : LookedUp aag σ slot cap ex)
     SEMonad Unit Fl4Invocation) σ).1)
 include F LU hl h
 
-/-- **A SchedContext invocation** through a held SchedContext cap. Named hooks: `hNtfn` **[J, design]** (the notification
-bound to the context is one the subject may reset: no S0 clause gives it), `hYield` **[J-pending, S3b]** (`YieldPre`: the
-completion of a pending yield, vacuous under S1's `Inv0`). -/
-theorem decPost_schedContext (hm : aag.mayEditReadyQueues) {sc : ObjRef} {k : Nat} (hc : cap = .schedContextCap sc k)
-    (hNtfn : ∀ s k' n, σ.kheap sc = some (.schedContext s k') → s.scNtfn = some n →
-      (aag.subject, Auth.reset, aag.objAbs n) ∈ aag.policy)
-    (hYield : ∀ (σp : State Unit) sc', YieldPre aag sc' σp) :
-    DecPost aag σ blocking calling donate r s' := by
-  refine decPost_ro F hl h fun oper ho σp C hcd hpp y hy => ?_
-  subst hc
-  unfold fl4DecodeInvocation at ho
-  dsimp only at ho
-  split at ho
-  · exact absurd ho throw_no
-  obtain ⟨inv, eo, hi⟩ := liftME_ok ho
-  subst eo
-  have hs : aag.objAbs sc = aag.subject :=
-    (HeldOwned.of_slot LU.cap.own LU.cap.cap).schedContextCap F.pas
-  have hx : ∀ c ∈ ex.map Prod.fst, HeldOwned aag σ c := fun c hcm => by
-    obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hcm
-    exact HeldOwned.of_slot (LU.extra x hx).own (LU.extra x hx).cap
-  have hsb : ∀ n b R, Cap.notificationCap n b R ∈ ex.map Prod.fst →
-      (aag.objAbs n, Auth.schedBind, aag.objAbs sc) ∈ aag.policy := fun n b R hm' => by
-    obtain ⟨x, hx', ex'⟩ := List.mem_map.1 hm'
-    have H := LU.extra x hx'
-    rw [ex'] at H
-    have edge : (aag.subject, Auth.ntfnBind, aag.objAbs n) ∈ aag.policy := by
-      rw [← H.own]
-      exact F.pas.objs _ _ _ (.caps x.2 _ n .ntfnBind H.cap (by simp [objRefsAc, objRefs])
-        (by simp [capAuthConferred, capRightsToAuth]))
-    rw [hs]
-    exact PolicyWf.ntfnBind_sched F.pas.wf _ _ edge
-  have hAux : ScAux aag sc σ := ScAux.of_inv F.ipc.qr hNtfn
-  exact perform_schedContext hm F.pas hpp C F.own hs hx hAux hsb (fun sc' _ => hYield σp sc')
-    (fun sc' _ σ' y hy' => (inferInstance : IsCT (schedContextResume sc' : SMonad Unit Unit)).ct σ' y hy') hi hy
-
 end
 
 /-! ## TCB caps -/
@@ -683,37 +647,6 @@ theorem decPost_injArch (hFl : ∀ (vc : ObjRef) (τ : State Unit) (x : Unit × 
   exact ⟨P.1, P.2.1, fun rep hr => Or.inl (fl4PerformInvocation_short blocking calling donate _ hns σp y hy rep hr)⟩
 
 end inj
-
-/-- **`ArmRest`** from the entry's facts: the arms above, by cap kind and label. -/
-theorem armRest_of_facts (F : ArmFacts aag σ) {blocking calling donate first : Bool} {cptr : CapRef}
-    (hm : aag.mayEditReadyQueues) (hFR : FinRest aag FinK) (ha : ArchFinOk aag FinK) (HK : TcbHooks aag)
-    (hnw : ∀ (c : Cap × CslotPtr) (a : ArchCap), c.1 = .archObjectCap a → a.isFrameCap = true →
-      a.acapObj.toNat + 2 ^ pageBitsForSize a.acapFsize ≤ 2 ^ 64)
-    (hI0 : Inv0 σ) (hrb : ∀ n, NotRecvBound n σ) (hQ : NtfnQueueBlockedA (sigSet σ) σ)
-    (hNtfn : ∀ sc s k' n, σ.kheap sc = some (.schedContext s k') → s.scNtfn = some n →
-      (aag.subject, Auth.reset, aag.objAbs n) ∈ aag.policy)
-    (hYield : ∀ (σp : State Unit) sc', YieldPre aag sc' σp)
-    (hFl : ∀ (vc : ObjRef) (τ : State Unit) (x : Unit × State Unit),
-      x ∈ ((fl4VcpuFlush vc : SMonad Unit Unit) τ).1 → x.2.curThread = τ.curThread ∧
-        ∀ q tc, τ.kheap q = some (.tcb tc) → x.2.kheap q = some (.tcb tc))
-    (hNV : ∀ (label : Data) (args : List Data) (slot : CslotPtr) (cap : Cap) (ex : List (Cap × CslotPtr))
-      (buffer : Option ObjRef) (a : ArchCap), (∀ v, a ≠ ArchCap.vcpuCap v) → cap = .archObjectCap a →
-      fl4LabelOf label = archL .armVCPUInjectIRQ →
-      IsROE (fl4DecodeInvocation calling first label args cptr slot cap ex buffer : SEMonad Unit Fl4Invocation) ∧
-      ∀ oper s, (Except.ok oper, s) ∉ ((fl4DecodeInvocation calling first label args cptr slot cap ex buffer :
-        SEMonad Unit Fl4Invocation) σ).1) :
-    ArmRest aag σ blocking calling donate first cptr := by
-  intro label args slot cap ex buffer LU hr r s' h
-  by_cases hL : fl4LabelOf label = archL .armVCPUInjectIRQ
-  · cases cap with
-    | archObjectCap a =>
-      exact decPost_injArch F LU hL h hFl (fun a' hv hc => hNV label args slot _ ex buffer a' hv hc hL) rfl
-    | _ => exact decPost_injNonArch F LU hL h hm (fun a e => by cases e) hI0 hrb hQ
-  · rcases hr with ⟨p, b, R, rfl⟩ | ⟨t, rfl⟩ | ⟨sc, k, rfl⟩ | e
-    · exact decPost_notification F LU hL h hm hI0 hrb hQ rfl
-    · exact decPost_thread F LU hL h hm hFR ha HK rfl (fun c _ => hnw c)
-    · exact decPost_schedContext F LU hL h hm rfl (hNtfn sc) hYield
-    · exact absurd e hL
 
 end
 
