@@ -276,7 +276,7 @@ theorem sendIpc_call_out {p e d r : ObjRef} {cg cgr : Bool} {σ : State Unit} (h
         some (.tcb { tcbAt (xferStep σ p e d badge) d with tcbState := .inactive }) := by
       unfold unlinkStep; rw [blockStep_kheap, Function.update_self]
     have c : (tcbAt (xferStep σ p e d badge) d).tcbSchedContext = none := by simp only [tcbAt, hx2, hsc]
-    rw [← c]; exact threadGet_eq _ k
+    rw [← c]; exact threadGet_eq (x := { tcbAt (xferStep σ p e d badge) d with tcbState := .inactive }) _ k
   obtain ⟨yp, hyp⟩ := hnd.hasCaller
   have fp : threadGet (Z := Unit) Tcb.tcbFault p (unlinkStep (xferStep σ p e d badge) d r) =
       ({(none, unlinkStep (xferStep σ p e d badge) d r)}, False) := by
@@ -314,7 +314,7 @@ theorem sendIpc_call_out {p e d r : ObjRef} {cg cgr : Bool} {σ : State Unit} (h
   refine (nd_bind_one (show NonDet.maybeM (fun r' => replyUnlinkTcb (Z := Unit) d r') (some r)
     (xferStep σ p e d badge) = ({((), unlinkStep (xferStep σ p e d badge) d r)}, False) from hul) _).trans ?_
   rw [nd_bind_one sc1, nd_bind_one fp]
-  rw [if_pos (Or.inl rfl), if_pos ⟨hg, Option.some_ne_none r⟩]
+  rw [if_pos (Or.inl trivial), if_pos ⟨hg, Option.some_ne_none r⟩]
   rw [nd_bind_one (show replyPush (Z := Unit) p d (the (some r)) false (unlinkStep (xferStep σ p e d badge) d r) =
     ({((), replyPushStep (unlinkStep (xferStep σ p e d badge) d r) p r)}, False) from push)]
   rw [nd_bind_one run, nd_bind_one sc2]
