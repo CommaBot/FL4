@@ -48,7 +48,9 @@ theorem pW_call (o : Notification) : CallHead 1 2 5 3 false (pW (some 3) o) wher
   reply := ⟨{ replyTcb := some 5, replySc := none }, by simp [pW, pB, updK], rfl⟩
 
 theorem pW_sender : (wAag gW ExL.lo).canRead (1 : ObjRef) := by
-  have e : (wAag gW ExL.lo).objAbs (1 : ObjRef) = ExL.lo := if_neg (by decide)
+  have e : (wAag gW ExL.lo).objAbs (1 : ObjRef) = ExL.lo := by
+    show (if (1 : ObjRef) = 0 then ExL.hi else ExL.lo) = ExL.lo
+    exact if_neg (by decide)
   show SubjectReads gW ExL.lo ((wAag gW ExL.lo).objAbs (1 : ObjRef))
   rw [e]
   exact .lrefl
