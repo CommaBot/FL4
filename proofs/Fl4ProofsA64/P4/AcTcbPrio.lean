@@ -46,7 +46,7 @@ theorem PasRefined.of_epUpd {σ : State Unit} (hp : PasRefined aag σ) {p : ObjR
     · subst h
       simp only [updHeap, Function.update_self]
       simp only [NoEdgeObj]
-      refine ⟨fun idx cap h => ?_, fun t h => ?_, fun vc h => ?_, fun sc n h => ?_, fun n h => ?_, fun r h => ?_, fun sc n h => ?_⟩
+      refine ⟨fun idx cap h => ?_, fun t h => ?_, fun vc h => ?_, fun sc n h => ?_, fun n h => ?_, fun r h => ?_, fun sc n h => ?_, fun e h => ?_, fun r h => ?_⟩
       · simp [capOf] at h
       all_goals cases h
     · exact absurd (by simp [updHeap, Function.update_of_ne h]) hx

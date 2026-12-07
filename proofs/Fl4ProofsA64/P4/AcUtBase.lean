@@ -36,7 +36,8 @@ def NoEdgeObj : Option KernelObject → Prop
     (∀ sc n, ko = .schedContext sc n → sc.scTcb = none) ∧
     (∀ n, ko = .notification n → n.ntfnSc = none) ∧
     (∀ r, ko = .reply r → r.replyTcb = none) ∧
-    (∀ sc n, ko = .schedContext sc n → ∀ r, r ∉ sc.scReplies)
+    (∀ sc n, ko = .schedContext sc n → ∀ r, r ∉ sc.scReplies) ∧
+    (∀ e, PteIn ko e → e = .invalidPTE) ∧ (∀ r, ¬ PoolEnt ko r)
 
 theorem NoEdgeObj.none : NoEdgeObj none := trivial
 
@@ -45,6 +46,59 @@ no edge the old one did not. -/
 def VcSub (σ : State Z) (x : ObjRef) (ob : Option KernelObject) : Prop :=
   ∃ vc vc', σ.kheap x = some (.archObj (.vcpu vc)) ∧ ob = some (.archObj (.vcpu vc')) ∧
     vc'.vcpuTcb = vc.vcpuTcb ∧ vc'.vcpuExt.runCaller = none
+
+/-- An object with an edge or a pool entry is not one `of_noEdgeHeap` replaced. -/
+theorem noEdge_unchanged {σ σ' : State Z}
+    (hk : ∀ x, σ'.kheap x ≠ σ.kheap x → NoEdgeObj (σ'.kheap x) ∨ VcSub σ x (σ'.kheap x))
+    {q : ObjRef} {ko : KernelObject} (h : σ'.kheap q = some ko)
+    (hv : (∃ r, PoolEnt ko r) ∨ ∃ e, PteIn ko e ∧ e ≠ .invalidPTE) : σ.kheap q = some ko := by
+  by_contra hne
+  have he : σ'.kheap q ≠ σ.kheap q := by rw [h]; exact fun e => hne e.symm
+  rcases hk q he with h1 | ⟨vc, vc', -, h2, -⟩
+  · rw [h] at h1
+    rcases hv with ⟨r, hr⟩ | ⟨e, he', hne'⟩
+    · exact h1.2.2.2.2.2.2.2.2 r hr
+    · exact hne' (h1.2.2.2.2.2.2.2.1 e he')
+  · rw [h] at h2
+    cases h2
+    rcases hv with ⟨r, hr⟩ | ⟨e, he', -⟩ <;> simp [PoolEnt, PteIn] at *
+
+/-- **`stateVrefs` after replacing objects by no-edge objects**: a changed object contributes no edge, and a
+path of the new state only passes through unchanged objects. -/
+theorem stateVrefs_subset_noEdge {σ σ' : State Z}
+    (hk : ∀ x, σ'.kheap x ≠ σ.kheap x → NoEdgeObj (σ'.kheap x) ∨ VcSub σ x (σ'.kheap x))
+    (ha : σ'.archState.armAsidTable = σ.archState.armAsidTable) (q : ObjRef) :
+    stateVrefs σ' q ⊆ stateVrefs σ q := by
+  have key : ∀ q sh, VsReach σ' q sh → σ'.kheap q = σ.kheap q → VsReach σ q sh := by
+    intro q sh hr
+    induction hr with
+    | pool hi p f hp hf => intro hu; exact .pool hi p f (by rw [← ha]; exact hp) (by rw [← hu]; exact hf)
+    | root pl sh0 r ko0 hr' hk' hpe ih =>
+      intro hu
+      have hu' := noEdge_unchanged hk hk' (Or.inl ⟨r, hpe⟩)
+      have := ih (by rw [hk', hu'])
+      rw [hu]
+      exact .root pl sh0 r ko0 this hu' hpe
+    | child q0 sh0 ko e p hr' hk' hpe ht2 hsh hp ih =>
+      intro _
+      have hne : e ≠ .invalidPTE := by rintro rfl; simp [PTE.isPageTablePTE] at ht2
+      have hu' := noEdge_unchanged hk hk' (Or.inr ⟨e, hpe, hne⟩)
+      exact .child q0 sh0 ko e p (ih (by rw [hk', hu'])) hu' hpe ht2 hsh hp
+  rintro x ⟨sh, ko, hr, hq, hx⟩
+  by_cases hqe : σ'.kheap q = σ.kheap q
+  · exact ⟨sh, ko, key q sh hr hqe, hqe ▸ hq, hx⟩
+  · exfalso
+    have h1 := hk q hqe
+    simp only [VsEdge, Set.mem_setOf_eq] at hx
+    rw [hq] at h1
+    rcases h1 with h1 | ⟨vc, vc', -, h2, -⟩
+    · rcases hx with ⟨r, hr', -⟩ | ⟨e, he, -, hc⟩
+      · exact h1.2.2.2.2.2.2.2.2 r hr'
+      · have e0 := h1.2.2.2.2.2.2.2.1 e he
+        subst e0
+        rcases hc with ⟨pa, sm, ab, rt, h, -⟩ | ⟨h, -⟩ <;> simp_all [PTE.isPageTablePTE]
+    · cases h2
+      rcases hx with ⟨r, hr', -⟩ | ⟨e, he, -⟩ <;> simp [PoolEnt, PteIn] at *
 
 theorem noEdge_nonVcpu {σ σ' : State Z}
     (hk : ∀ x, σ'.kheap x ≠ σ.kheap x → NoEdgeObj (σ'.kheap x) ∨ VcSub σ x (σ'.kheap x)) :
@@ -198,11 +252,12 @@ theorem PasRefined.of_noEdgeHeap {σ σ' : State Z} (hp : PasRefined aag σ)
       · exact hp.objs _ _ _ (.ntfnSc x y ⟨x', h3, hv⟩)
       · rw [h3.2.2.2.2.1 x' rfl] at hv; simp at hv
       · simp at hk1
+    | vref _ _ _ h1 => exact hp.objs _ _ _ (.vref _ _ _ (stateVrefs_subset_noEdge hk ha _ h1))
     | scReply _ _ h1 =>
       obtain ⟨s0, n, hs, hr⟩ := h1
       rcases objk x _ hs with h3 | h3 | ⟨_, _, _, hk1, _⟩
       · exact hp.objs _ _ _ (.scReply x y ⟨s0, n, h3, hr⟩)
-      · exact absurd hr (h3.2.2.2.2.2.2 s0 n rfl y)
+      · exact absurd hr (h3.2.2.2.2.2.2.1 s0 n rfl y)
       · simp at hk1
     | replyTcb _ _ h1 =>
       obtain ⟨rep, hkk, ht⟩ := h1
@@ -233,7 +288,11 @@ theorem PasRefined.of_noEdgeHeap {σ σ' : State Z} (hp : PasRefined aag σ)
           · obtain ⟨vc, rfl⟩ := hv; simp [capOf] at h1
           · have := (noEdge_nonVcpu hk _ ko he hko (fun vc h => hv ⟨vc, h⟩)).1 _ _ h1
             cases this
-    | pool asid pp h1 h2 => exact .pool asid pp (by simpa [ha] using h1) h2)
+    | pool asid pp h1 h2 => exact .pool asid pp (by simpa [ha] using h1) h2
+    | lookup asid pp root h1 h2 =>
+      obtain ⟨f, hf, he⟩ := h2
+      exact .lookup asid pp root (by rw [← ha]; exact h1)
+        ⟨f, noEdge_unchanged hk hf (Or.inl ⟨root, asidLowBitsOf asid, he⟩), he⟩)
   irqs := fun l a l' h => hp.irqs l a l' (by
     cases h with
     | controlled ptr cap irq h1 h2 =>
