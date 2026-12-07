@@ -2,12 +2,13 @@
 P4 (DESIGN.md §9), S3b, AArch64: **`handleYield`** (`yield_kept`) and the Rust-level integrity of the Yield entry
 (`kernelEntryYield_integrityA`).
 
-P3 has no entry theorem for Yield (only the dispatch-level `yieldBodyA`), so the top takes the body refinement `hbody`
-(the record and `SysRunA`) as a premise **[J]**. Other premises: the policy flags, [P] constants, `FinFacts` [S]. New module.
+The body refinement is `syscallYield_midA` (P3). Premises: its premises (`SysChargeA` [J], [P] `hLimit` and the
+platform), the policy flags, `FinFacts` [S]. New module.
 -/
 import Fl4ProofsA64.P4.AcEntrySendS3b
 import Fl4ProofsA64.P4.AcSched2
 import Fl4ProofsA64.P4.AcSched
+import Fl4ProofsA64.P3.Stage3MidA
 
 set_option maxHeartbeats 2000000
 
@@ -58,14 +59,12 @@ variable {AR AR' : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp T
 /-- **Yield: integrity at the Rust entry** (module docstring). -/
 theorem kernelEntryYield_integrityA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z)
     (hlimit : fl4MaxReleaseTime = MAX_RELEASE_TIME) (hag : fl4MinBudget = MIN_BUDGET)
-    (hconv : Fl4TicksToUsLegacyAgree) (arch : ArchSwFA st ar) (P : FinPlatA ar AR')
-    (number : I64) (rep : Bool) (run : kRuns st s (.syscall number rep .sysYield))
+    (hconv : Fl4TicksToUsLegacyAgree) (v2 : config_ARM_GIC_V3 = false)
+    (hLimit : ∀ a', sporadic.max_release_time ar a' ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
+    (arch : ArchSwFA st ar) (P : FinPlatA ar AR')
+    (number : I64) (rep : Bool) (hnum : number = syscallNumberA .sysYield) (run : kRuns st s (.syscall number rep .sysYield))
     (I : KEntryFaultInA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
-    (hbody : kBodyA st ar s a (.syscall number rep .sysYield) ⦃ r =>
-      StepPostA (fun s' a' σp => A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' σp m ∧
-          SysRunA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ rep .sysYield
-            (fun _ _ _ _ _ _ => True) σp)
-        (kOpA (.syscall number rep .sysYield)) σ r ⦄)
+    (hCharge : SysChargeA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
     (hGap : ∀ s' a' τ, kBodyA st ar s a (.syscall number rep .sysYield) = ok (s', a') →
       ((), τ) ∈ (kOpA (.syscall number rep .sysYield) σ).1 →
       ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view)
@@ -80,6 +79,7 @@ theorem kernelEntryYield_integrityA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z
   have htc : ∃ x, σ.kheap σ.curThread = some (.tcb x) := by
     obtain ⟨x, hk, -⟩ := I.J.ep.tcb _ I.J.sr.curT
     exact ⟨x, by rw [show σ.curThread = specPtr (LS.curW s) from I.J.sr.sch.curThread]; exact hk⟩
+  have hbody := syscallYield_midA hPl Env hlimit hag hconv v2 hLimit number rep hnum I hCharge
   refine kernelEntry_integrityA3 Env.hA hPl arch Env.hCs P _ run hbody hGap aag hmq hact hfire hMax
     (fun τp R => ?_) hV
   refine sysRun_integrity hmq hp hown htc R ?_
