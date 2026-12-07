@@ -36,7 +36,7 @@ def PageInvOk (aag : PASA L) (σ : State Z) : PageInvocation → Prop
 
 def PtInvOk (aag : PASA L) (σ : State Z) : PageTableInvocation → Prop
   | .pageTableMap cap ctSlot pte slot level => MapInvOk aag σ ctSlot cap pte slot level
-  | .pageTableUnmap cap ctSlot => UnmapInvOk aag σ ctSlot cap ∧ isAligned cap.acapObj (ptBits cap.acapPtType)
+  | .pageTableUnmap cap ctSlot => UnmapInvOk aag σ ctSlot cap ∧ (cap.acapMapData ≠ none → isAligned cap.acapObj (ptBits cap.acapPtType))
 
 def AsidCtlInvOk (aag : PASA L) (σ : State Z) : AsidControlInvocation → Prop
   | .makePool frame slot parent base => UtGeom frame pageBits ∧
