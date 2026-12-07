@@ -64,7 +64,7 @@ theorem inact_tail {σ1 : State Unit} {p d : ObjRef} (pd : p ≠ d) {yp xd : Tcb
     unfold NonDet.when
     rw [if_neg (fun c => c.1 rfl)]
     rfl
-  rw [nd_bind_one inact, e1 ▸ nd_bind_one run, nd_bind_one sc2]
+  rw [nd_bind_one inact, nd_bind_one run, nd_bind_one sc2]
   refine (nd_pure_bind' () _ _).trans ?_
   exact sw
 
