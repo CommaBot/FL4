@@ -89,10 +89,11 @@ theorem fl4HandleTimeout_own (hm : aag.mayEditReadyQueues) (hp : PasRefined aag 
       rw [es5, updHeap_ne hq]; exact hk
     have hsend : Rights.allowWrite ∈ rights :=
       validFaultHandler_send (hv c tc htc).2 hth
+    have hcs : capsOfState σ (getTcbTimeoutHandlerPtr c) = some (.endpointCap ref badge rights) := by
+      rw [hcs0, hth]
     have edge : ∀ a, a ∈ capRightsToAuth rights true → (aag.subject, a, aag.objAbs ref) ∈ aag.policy := fun a ha => by
       rw [← hown]
-      refine hp.objs _ _ _ (.caps (getTcbTimeoutHandlerPtr c) _ ref a ?_ (by simp [objRefsAc, objRefs]) ha)
-      rw [hcs0, hth]
+      exact hp.objs _ _ _ (.caps (getTcbTimeoutHandlerPtr c) _ ref a hcs (by simp [objRefsAc, objRefs]) ha)
     have F : DispBase c ref { tc with tcbFault := some ex } s6 :=
     { thr := h5t
       waiting := fun dest q hep => by
