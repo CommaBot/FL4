@@ -6,6 +6,7 @@ arm and the final endpoint-cap arm with their `hQ` / `hK` / `hW` hypotheses disc
 import Fl4ProofsA64.P4.AcFinRun
 import Fl4ProofsA64.P4.AcFinIpc
 import Fl4ProofsA64.P4.AcFinInvSched
+import Fl4ProofsA64.P4.AcFinBlkFin
 
 namespace Fl4ProofsA64.P4
 
@@ -42,6 +43,28 @@ theorem endpointArm_finK (hm : aag.mayEditReadyQueues) (hR : ReplyCancelStep aag
     (r : CapRights) : FinalArm aag FinK (.endpointCap p b r) :=
   endpointArm_fin hm hR p b r (fun _ slot hk hh hc => hk.epQueueOk ⟨b, r, slot, hh, hc⟩)
     (fun _ _ _ hk hh hc _ hx => finaliseCap_K hk hh hc (fun _ e => by cases e) hx)
+
+/-! ## The arms at `FinK'` (`FinK` and "blocked ⇒ in queue", `P4/AcFinBlkFin`) -/
+
+/-- **The VCPU cap arm** at `FinK'`. -/
+theorem vcpuArm_finK' (v : ObjRef) : FinArm aag FinK' fl4FinaliseCap (.archObjectCap (.vcpuCap v)) :=
+  vcpuArm_fin (fun _ h => h.k.frame) v
+    (fun σ final _ hk _ x hx => ⟨vcpuArm_K v σ final hk.k x hx, vcpuArm_Q v σ final hk.blk x hx⟩)
+
+/-- **The final endpoint-cap arm** at `FinK'`. -/
+theorem endpointArm_finK' (hm : aag.mayEditReadyQueues) (hR : ReplyCancelStep aag) (p : ObjRef) (b : Badge)
+    (r : CapRights) : FinalArm aag FinK' (.endpointCap p b r) :=
+  endpointArm_fin hm hR p b r (fun _ slot hk hh hc => hk.k.epQueueOk ⟨b, r, slot, hh, hc⟩)
+    (fun _ _ _ hk hh hc _ hx => finaliseCap_K' hk hh hc (fun _ e => by cases e) hx)
+
+open Aeneas Aeneas.Std Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST fl4_core_a64 in
+/-- **`FinK'` holds at every kernel entry** (no premise beyond the entry record). -/
+theorem FinK'.ofEntry {S : Type} {st : machine.Store S} [LawfulStore st] {A : Type} {AR : A → HwRootA → Prop}
+    {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64}
+    {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J7 : JSlotA S} {s : S}
+    {a : A} {σ : State Unit} {m : McState}
+    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) : FinK' σ :=
+  ⟨FinK.ofEntry X, (AcInvQA.ofEntry X).blkQ⟩
 
 end
 
