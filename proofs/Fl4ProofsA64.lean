@@ -2643,6 +2643,7 @@ import Fl4ProofsA64.P4.AcIpcRecv
 import Fl4ProofsA64.P4.AcIpcReply
 import Fl4ProofsA64.P4.AcIpcFault
 import Fl4ProofsA64.P4.AcIpcInv
+import Fl4ProofsA64.P4.AcIpcGrant
 import Fl4ProofsA64.P4.AcIpcMsg
 import Fl4ProofsA64.P4.AcIpcBuf
 import Fl4ProofsA64.P4.AcInvBufA
