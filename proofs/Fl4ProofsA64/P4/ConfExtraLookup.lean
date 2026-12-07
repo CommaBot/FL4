@@ -9,7 +9,7 @@ identically (`NdSimE`) in two related states: `NdSim.mapM`, `NdSimE.mapME` (the 
 The extra-cap lookup needs the sender to be the subject's **own** thread (the CSpace lookups need an owned root, as l4v's
 `lookup_extra_caps_rev` needs `is_subject`), not only readable: an extra-cap transfer from a merely readable sender is not covered.
 
-No premises. No [J]/[P]/[W].
+`hmi` (at most 3 extra caps) bounds the buffer word indices below 128; it comes from `miExtraCaps_le`. No premises. No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfTransferBuf
 import Fl4ProofsA64.P3.FrontEndExtraA

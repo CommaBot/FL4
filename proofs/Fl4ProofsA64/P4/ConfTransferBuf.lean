@@ -16,7 +16,7 @@ sender readable, every TCB's buffer address aligned, no frame wrapping, and the 
 fact `PasRefined` cannot give; via `lookupIpcBuffer_recv_buf` and `lookupIpcBuffer_send_buf`). Hypotheses of the theorem: the receiver is
 the subject's (`hown`), the sender readable (`hsnd`). **Note**: `bufStep_equiv` reads only the sender half of `BufRead` (the receiver's buffer words are written, not read); the receive half (aligned, not wrapping, readable; `hpal` `[P]`: the receiver's frame base is aligned, cap validity, not derivable from `PasRefined`, `CapWfA` or `IpcBufAlignA`) is used by `getReceiveSlots_one`, which turns "`getReceiveSlots` does not fail at the post-copy state" (`BufPre`) into one value.
 
-Not covered: extra capabilities (`transferCaps` with slots), the fault transfer. No [J]/[P]/[W].
+Not covered: extra capabilities (`transferCaps` with slots), the fault transfer. One named premise: `hpal` `[P]` (above); no [J]/[W].
 -/
 import Fl4ProofsA64.P4.ConfBufCopy
 import Fl4ProofsA64.P4.ConfStep

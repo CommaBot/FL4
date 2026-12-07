@@ -3,6 +3,8 @@ P4 (DESIGN.md §9), confidentiality **C3i, CSpace lookups: the simulation combin
 
 A CSpace lookup reads the state and returns it unchanged. `NdSim m s s'` says that `m` behaves identically in the two states `s`, `s'`:
 the same failure, the same results, the state kept in both (`m` is read-only) and every result of one run is a result of the other.
+`NdSim` also includes **determinism** (`NdDet`: at most one result, one when `m` does not fail), so it does not apply to nondeterministic reads
+such as `select`.
 This is stronger than l4v's `equiv_valid_2` for a read-only computation and needs no relational bind: the proof of a lookup is a chain
 of `NdSim` combinators, the leaves being the reads (`getCap`) which agree because the two states agree on the slot's object.
 
