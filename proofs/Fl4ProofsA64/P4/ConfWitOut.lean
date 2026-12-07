@@ -190,7 +190,7 @@ theorem receiveIpc_plain_outcome :
     have S := jS_witSt (fRecv_ok plP o (ntfn_ok ho))
     have hrest := (recv_facts (fRecv_head plP rfl o)).rest
     obtain ⟨S1, x1, hx1, w1⟩ := S.of_xfer (e := 2) (snd := 5) (rcv := 1) (k2_of _) (k5_of _) (k1_of _) 5 plP.senderBadge
-    exact S1.of_runStep (d := 5) (by decide) (by rw [hrest 5 (by decide) (by decide)]; exact k5_of _) (S.tcb _ _ (k5_of _)).2
+    exact S1.of_runStep (d := 5) (by decide) ((hrest 5 (by decide) (by decide)).trans (k5_of _)) (S.tcb _ _ (k5_of _)).2
   have P := jS_pair (fRecv plP nIdle) pair_ne
   have ms := receiveIpc_plain_out (fRecv_head plP rfl nIdle) rfl 0 {} true
   have mt := receiveIpc_plain_out (fRecv_head plP rfl nAct) rfl 0 {} true
@@ -212,8 +212,8 @@ theorem receiveIpc_call_outcome :
     have S := jS_witSt (fRecv_ok clP o (ntfn_ok ho))
     have hrest := (recv_facts (fRecv_call clP rfl o).toSendHead).rest
     obtain ⟨S1, x1, hx1, w1⟩ := S.of_xfer (e := 2) (snd := 5) (rcv := 1) (k2_of _) (k5_of _) (k1_of _) 5 clP.senderBadge
-    exact (S1.of_push (c := 5) (r := 3) (by rw [hrest 5 (by decide) (by decide)]; exact k5_of _)
-      (by rw [hrest 3 (by decide) (by decide)]; exact k3_of _) (by decide)).1
+    exact (S1.of_push (c := 5) (r := 3) ((hrest 5 (by decide) (by decide)).trans (k5_of _))
+      ((hrest 3 (by decide) (by decide)).trans (k3_of _)) (by decide)).1
   have P := jS_pair (fRecv clP nIdle) pair_ne
   have ms := receiveIpc_call_out (fRecv_call clP rfl nIdle) rfl (Or.inr rfl) 0 {} {} true
   have mt := receiveIpc_call_out (fRecv_call clP rfl nAct) rfl (Or.inr rfl) 0 {} {} true
@@ -237,7 +237,10 @@ theorem receiveIpc_bound_outcome :
     have w := (S.tcb _ _ hx).2
     have S1 := S.upd 1 (ko := objB1 1 6 (jS (fBound o))) (Or.inr (Or.inl ⟨_, rfl, (S.tcb _ _ hx).1, witTcb_setReg w _ _⟩))
     unfold bStep
-    exact S1.upd 6 (Or.inl ⟨_, rfl, by simp [objB2, ntfnObjUpdate, ntfnOf, updK_other, k6_of, fBound]⟩)
+    exact S1.upd 6 (Or.inl ⟨_, rfl, by
+      show (ntfnOf _ 6).ntfnSc = none
+      simp only [ntfnOf, updK_other (show (6 : ObjRef) ≠ 1 by decide), k6_of]
+      rfl⟩)
   have P := jS_pair (fBound nIdle) pair_ne
   have ms := receiveIpc_bound_out (fBound_active nIdle) 0 {} true
   have mt := receiveIpc_bound_out (fBound_active nAct) 0 {} true
