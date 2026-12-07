@@ -80,7 +80,7 @@ theorem SendK.maybeDonateWake (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p
     SendK aag σ0 p B x.2 ∧ ∃ osc, x.2.kheap p = some (.tcb { tp with tcbSchedContext := osc }) ∧
       (osc = tp.tcbSchedContext ∨ (tp.tcbSchedContext = none ∧ osc ≠ none)) ∧
       ∃ sc0, (∀ q, q ≠ p → q ≠ sc0 → NE (σ.kheap q) (x.2.kheap q)) ∧
-        ∀ s m, σ.kheap sc0 = some (.schedContext s m) → ∃ s2, x.2.kheap sc0 = some (.schedContext s2 m) := by
+        KK (σ.kheap sc0) (x.2.kheap sc0) := by
   unfold maybeDonateSc at h
   obtain ⟨⟨scOpt, s1⟩, h1, h2⟩ := bind_mem h
   obtain ⟨t1, ht1, e1⟩ := getTcbObjRef_mem h1
@@ -93,10 +93,10 @@ theorem SendK.maybeDonateWake (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p
       SendK aag σ0 p B y.2 ∧ ∃ osc, y.2.kheap p = some (.tcb { tp with tcbSchedContext := osc }) ∧
         (osc = tp.tcbSchedContext ∨ (tp.tcbSchedContext = none ∧ osc ≠ none)) ∧
         ∃ sc0, (∀ q, q ≠ p → q ≠ sc0 → NE (σ.kheap q) (y.2.kheap q)) ∧
-          ∀ s m, σ.kheap sc0 = some (.schedContext s m) → ∃ s2, y.2.kheap sc0 = some (.schedContext s2 m) := by
+          KK (σ.kheap sc0) (y.2.kheap sc0) := by
     intro y e
     rw [e]
-    exact ⟨k, tp.tcbSchedContext, htp, Or.inl rfl, p, fun q _ _ => NE.refl _, fun s m h => ⟨s, h⟩⟩
+    exact ⟨k, tp.tcbSchedContext, htp, Or.inl rfl, p, fun q _ _ => NE.refl _, Or.inl rfl⟩
   rcases when_memS h2 with ⟨hnone, h2⟩ | ⟨_, h2⟩
   swap
   · exact same x h2
@@ -131,12 +131,9 @@ theorem SendK.maybeDonateWake (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p
     · rw [← eo1]; exact hnone
     · have h := f.kheap q
       exact NE.trans (Or.inl (hq4 q a b)) h
-    · intro s' m' hk'
-      obtain ⟨s2, h2⟩ := hsc4
-      rw [hsc] at hk'
-      cases hk'
+    · obtain ⟨s2, h2⟩ := hsc4
       obtain ⟨s3, h3, _⟩ := f.keep_sc h2
-      exact ⟨s3, h3⟩
+      exact Or.inr ⟨s, m, s3, m, hsc, h3⟩
 
 end
 

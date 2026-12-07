@@ -71,6 +71,32 @@ theorem NE.trans {a b c : Option KernelObject} (h1 : NE a b) (h2 : NE b c) : NE 
       obtain ⟨rfl, rfl⟩ := a2
       exact Or.inr ⟨sc, n, sc3, a1, b2, c1.trans c2⟩
 
+/-- An object is kept, or a scheduling context stays a scheduling context. -/
+def KK (o o' : Option KernelObject) : Prop :=
+  o' = o ∨ ∃ s m s' m', o = some (.schedContext s m) ∧ o' = some (.schedContext s' m')
+
+theorem NE.kk {o o' : Option KernelObject} (h : NE o o') : KK o o' := by
+  rcases h with e | ⟨s, m, s', a, b, _⟩
+  · exact Or.inl e
+  · exact Or.inr ⟨s, m, s', m, a, b⟩
+
+theorem KK.keep {o o' : Option KernelObject} (h : KK o o') (hn : ∀ s m, o ≠ some (.schedContext s m)) : o' = o := by
+  rcases h with e | ⟨s, m, s', m', a, _⟩
+  · exact e
+  · exact absurd a (hn s m)
+
+theorem KK.trans {a b c : Option KernelObject} (h1 : KK a b) (h2 : KK b c) : KK a c := by
+  rcases h1 with e1 | ⟨s, m, s', m', a1, b1⟩
+  · rcases h2 with e2 | u2
+    · exact Or.inl (e2.trans e1)
+    · rw [e1] at u2; exact Or.inr u2
+  · rcases h2 with e2 | ⟨s2, m2, s3, m3, a2, b2⟩
+    · exact Or.inr ⟨s, m, s', m', a1, by rw [e2]; exact b1⟩
+    · rw [b1] at a2
+      simp only [Option.some.injEq, KernelObject.schedContext.injEq] at a2
+      obtain ⟨rfl, rfl⟩ := a2
+      exact Or.inr ⟨s, m, s3, m3, a1, b2⟩
+
 theorem NE.ofFrame {σ σ' : State Z} (f : FrameC σ σ') (q : ObjRef) : NE (σ.kheap q) (σ'.kheap q) := f.kheap q
 
 /-- **`cancelIpc` of a receive-blocked thread `p` of another label**, woken by a signal on the notification `n` it is bound
