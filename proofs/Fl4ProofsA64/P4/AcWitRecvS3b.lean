@@ -5,7 +5,7 @@ P4 (DESIGN.md §9), S3b-W, AArch64: **`kernelEntryRecv_integrityA` is not vacuou
 At the P3 receive witness (`wit_recv_top`: the `w1` boot state whose CAP register names a cptr the CSpace walk rejects, so
 every receive takes the cap-fault arm with a `Null` handler) the premises of `kernelEntryRecv_integrityA` are instantiated: the
 P3 side is `RecvEntryHyps`, the policy is `wsAag` (`AcWitPolS3b`), `hown` and the flags hold. The theorem takes no `ArmEnv`.
-Still a **hypothesis**: `hY`, the `tcbYieldTo = none` half of `Inv0` and `NotRecvBound` at the outcome (line (b)); the `runningVM` half
+Still a **hypothesis**: `hY`, the `tcbYieldTo = none` half of `Inv0` at the outcome (line (b)); the `runningVM` half
 of `Inv0` is proved (`wit_recvNoVm`). Arm exercised: the cap-fault arm only (`w1` has no endpoint or notification). Named premises: `OpaqueWA` [P],
 the witness parameters. New module.
 -/
@@ -38,7 +38,7 @@ theorem wit_recv_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.b
     (hY : ∀ s' a' τp, kBodyA bst AR1 (witSc cFail r wNow mt sl uw) a (.syscall number rep call) = ok (s', a') →
       ((), τp) ∈ (kOpA (.syscall number rep call) (witSAc cFail wNow mt sl uw)).1 →
       A64RelS3 bst (fun _ _ => True) AR1 Wit2.ar1_plat.ipa fl4A64Platform.numNodes witZA.Cs s' a' τp (w1MA IB 1) →
-        (∀ p t, τp.kheap p = some (.tcb t) → t.tcbYieldTo = none) ∧ ∀ n, NotRecvBound n τp) :
+        (∀ p t, τp.kheap p = some (.tcb t) → t.tcbYieldTo = none)) :
     (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread).PolicyWf ∧
     PasRefined (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) (witSAc cFail wNow mt sl uw) ∧
     ((wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread).subject, Auth.control, true) ∉
@@ -56,8 +56,8 @@ theorem wit_recv_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.b
   exact kernelEntryRecv_integrityA Hy.hPl Hy.Env Hy.hlimit Hy.hag Hy.hconv Hy.v2 Hy.arch Hy.P number rep call hnum hc
     Hy.run Hy.I Hy.hCharge Hy.hScope Hy.hGap (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread)
     trivial trivial trivial O.maxIRQ (wsAag_refined _ _) (wsAag_own _ _)
-    (fun s' a' τp e m' R => ⟨fun p t h => ⟨(hY s' a' τp e m' R).1 p t h,
-      wit_recvNoVm O hsl hr a ha number rep call hc m' p t h⟩, (hY s' a' τp e m' R).2⟩)
+    (fun s' a' τp e m' R p t h => ⟨hY s' a' τp e m' R p t h,
+      wit_recvNoVm O hsl hr a ha number rep call hc m' p t h⟩)
 
 end
 

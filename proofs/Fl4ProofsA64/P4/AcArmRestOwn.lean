@@ -535,7 +535,7 @@ theorem armRest_of_factsB (F : ArmFacts aag σ) {blocking calling donate first :
     (hm : aag.mayEditReadyQueues) (hFR : FinRest aag FinK) (ha : ArchFinOk aag FinK) (HK : TcbHooks aag)
     (hnw : ∀ (c : Cap × CslotPtr) (a : ArchCap), c.1 = .archObjectCap a → a.isFrameCap = true →
       a.acapObj.toNat + 2 ^ pageBitsForSize a.acapFsize ≤ 2 ^ 64)
-    (hI0 : Inv0 σ) (hrb : ∀ n, NotRecvBound n σ) (hQ : NtfnQueueBlockedA (sigSet σ) σ)
+    (hI0 : Inv0 σ) (hbs : BoundShape (sigSet σ) σ) (hQ : NtfnQueueBlockedA (sigSet σ) σ)
     (hne : ∀ sc : ObjRef, sc ≠ idleScPtr) (hYield : ∀ (σp : State Unit) sc', YieldPre aag sc' σp)
     (hFl : ∀ (vc : ObjRef) (τ : State Unit) (x : Unit × State Unit),
       x ∈ ((fl4VcpuFlush vc : SMonad Unit Unit) τ).1 → x.2.curThread = τ.curThread ∧
@@ -552,9 +552,9 @@ theorem armRest_of_factsB (F : ArmFacts aag σ) {blocking calling donate first :
   · cases cap with
     | archObjectCap a =>
       exact decPost_injArch F LU hL h hFl (fun a' hv hc => hNV label args slot _ ex buffer a' hv hc hL) rfl
-    | _ => exact decPost_injNonArch F LU hL h hm (fun a e => by cases e) hI0 hrb hQ
+    | _ => exact decPost_injNonArch F LU hL h hm (fun a e => by cases e) hI0 hbs hQ
   · rcases hr with ⟨p, b, R, rfl⟩ | ⟨t, rfl⟩ | ⟨sc, k, rfl⟩ | e
-    · exact decPost_notification F LU hL h hm hI0 hrb hQ rfl
+    · exact decPost_notification F LU hL h hm hI0 hbs hQ rfl
     · exact decPost_thread F LU hL h hm hFR ha HK rfl (fun c _ => hnw c)
     · exact decPost_schedContextB F LU hL h hm rfl (hne sc) hYield
     · exact absurd e hL
