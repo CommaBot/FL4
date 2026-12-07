@@ -18,7 +18,7 @@ variable {L Z : Type} [HasIoAbs L] [StateExt Z] {aag : PASX L}
 /-! ### Machine-operation keeps through `bind` -/
 
 theorem MachineKeep.trans {a b c : MachineState} (h1 : MachineKeep a b) (h2 : MachineKeep b c) : MachineKeep a c :=
-  ⟨h2.mem.trans h1.mem, h2.dev.trans h1.dev, h2.vcpu.trans h1.vcpu, h2.fpu.trans h1.fpu⟩
+  ⟨h2.mem.trans h1.mem, h2.dev.trans h1.dev⟩
 
 /-- The machine operation keeps the integrity-visible machine state. -/
 def KeepOp {α : Type} (mop : NonDet MachineState α) : Prop :=

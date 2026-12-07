@@ -22,13 +22,13 @@ def NonArchObj : KernelObject → Prop
   | _ => True
 
 /-- The FPU view of one object (`fpu_of_state`'s per-object part). -/
-def objFpu (hw : FpuState) : KernelObject → Option FpuState
-  | .tcb t => some (if t.tcbArch.tcbCurFpu = true then hw else t.tcbArch.tcbContext.userFpuState)
+def objFpu (_ : Unit) : KernelObject → Option FpuState
+  | .tcb t => some t.tcbArch.tcbContext.userFpuState
   | _ => none
 
-theorem fpuOfState_eq (hw : FpuState) (σ : State Z) (t : ObjRef) :
-    fpuOfState hw σ t = (σ.kheap t).bind (objFpu hw) := by
-  unfold fpuOfState tcbOf
+theorem fpuOfState_eq {Z : Type} (σ : State Z) (t : ObjRef) :
+    (tcbOf σ t).map (fun t => t.tcbArch.tcbContext.userFpuState) = (σ.kheap t).bind (objFpu ()) := by
+  unfold tcbOf
   cases h : σ.kheap t with
   | none => simp
   | some ko => cases ko <;> simp [objFpu]
@@ -74,15 +74,19 @@ theorem Integrity.of_setObject {σ σ' : State Z} (hm : aag.mayEditReadyQueues) 
     rw [hy] at h
     simp only [Option.some.injEq, KernelObject.archObj.injEq, ArchKernelObj.asidPool.injEq] at h
     exact absurd h hne
-  hyp x := by
-    refine ⟨by rw [harch], fun _ => ?_⟩
-    rw [vcpuAt_update_nonarch hold hk ho hn x, harch, hmach.vcpu]
-    exact ⟨rfl, VcpuRunRel.refl _ _⟩
+  hyp x := fun _ v hv => by rw [vcpuAt_update_nonarch hold hk ho hn x]; exact Or.inl hv
   fpu x := fun _ => by
-    rw [fpuOfState_eq, fpuOfState_eq, hmach.fpu, hk]
+    have e : ∀ σ : State Z, (tcbOf σ x).map (fun t => t.tcbArch.tcbContext.userFpuState) = (σ.kheap x).bind (objFpu ()) := by
+      intro σ
+      unfold tcbOf
+      cases h : σ.kheap x with
+      | none => simp
+      | some ko => cases ko <;> simp [objFpu]
+    rw [e, e, hk]
     by_cases hx : x = p
-    · subst hx; simp [hold, hfpu]
+    · subst hx; simp [hold, hfpu ()]
     · simp [Function.update_of_ne hx]
+  io q := Or.inl (by rw [harch])
 
 end
 

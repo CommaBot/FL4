@@ -3144,3 +3144,16 @@ import Fl4Proofs.P4.AcTrans
 import Fl4Proofs.P4.AcNeg
 import Fl4Proofs.P4.AcNegD7X
 import Fl4Proofs.P4.AcBridge
+import Fl4Proofs.P4.AcHoare
+import Fl4Proofs.P4.AcSetObj
+import Fl4Proofs.P4.AcHist
+import Fl4Proofs.P4.AcFC
+import Fl4Proofs.P4.AcFCOps
+import Fl4Proofs.P4.AcSchedBase
+import Fl4Proofs.P4.AcSched
+import Fl4Proofs.P4.AcIrqBase
+import Fl4Proofs.P4.AcIrqBranches
+import Fl4Proofs.P4.AcCsBase
+import Fl4Proofs.P4.AcCsMon
+import Fl4Proofs.P4.AcCsPol
+import Fl4Proofs.P4.AcCsPrim

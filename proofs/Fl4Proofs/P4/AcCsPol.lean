@@ -36,6 +36,9 @@ structure CapPolicyOk (aag : PASX L) (σ : State Z) (x : ObjRef) (c : Cap) : Pro
   replyGrantOk : ∀ r r', c = .replyCap r r' → Rights.allowGrant ∈ r' → aag.objAbs x ∈ aag.replyGrantLabels
   asid : ∀ a asid, c = .archObjectCap a → asid ∈ acapAsid a → (aag.objAbs x, .control, aag.asidAbs asid) ∈ aag.policy
   irq : ∀ i, i ∈ capIrqsControlled c → (aag.objAbs x, .control, aag.irqAbs i) ∈ aag.policy
+  /-- **x86**: an I/O port cap's holder controls the labels of its ports. -/
+  io : ∀ f l o q, c = .archObjectCap (.ioPortCap f l o) → f ≤ q → q ≤ l →
+    (aag.objAbs x, .control, HasIoAbs.ioAbs q) ∈ aag.policy
 
 /-- A cap in a slot already has its edges in the policy. -/
 theorem CapPolicyOk.of_slot {σ : State Z} (hp : PasRefined aag σ) {ptr : CslotPtr} {c : Cap}
@@ -55,6 +58,9 @@ theorem CapPolicyOk.of_slot {σ : State Z} (hp : PasRefined aag σ) {ptr : Cslot
     subst hc
     exact hp.asids _ _ _ (.asid ptr a asid h ha)
   irq i hi := hp.irqs _ _ _ (.controlled ptr c i h hi)
+  io f l o q hc hf hl := by
+    subst hc
+    exact hp.io _ _ _ (.port ptr f l o q h hf hl)
 
 /-- `new` confers no more than `src` in each of the five policy views. -/
 structure AuthDerived (new src : Cap) : Prop where
@@ -64,9 +70,12 @@ structure AuthDerived (new src : Cap) : Prop where
   reply : ∀ r r', new = .replyCap r r' → ∃ r'', src = .replyCap r r'' ∧ (Rights.allowGrant ∈ r' → Rights.allowGrant ∈ r'')
   asid : ∀ a asid, new = .archObjectCap a → asid ∈ acapAsid a → ∃ a', src = .archObjectCap a' ∧ asid ∈ acapAsid a'
   irq : ∀ i, i ∈ capIrqsControlled new → i ∈ capIrqsControlled src
+  io : ∀ f l o q, new = .archObjectCap (.ioPortCap f l o) → f ≤ q → q ≤ l →
+    ∃ f' l' o', src = .archObjectCap (.ioPortCap f' l' o') ∧ f' ≤ q ∧ q ≤ l'
 
 theorem AuthDerived.refl (c : Cap) : AuthDerived c c :=
-  ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun r r' h => ⟨r', h, id⟩, fun a asid h ha => ⟨a, h, ha⟩, fun _ h => h⟩
+  ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun r r' h => ⟨r', h, id⟩, fun a asid h ha => ⟨a, h, ha⟩, fun _ h => h,
+    fun f l o _ h hf hl => ⟨f, l, o, h, hf, hl⟩⟩
 
 theorem AuthDerived.trans {a b c : Cap} (h1 : AuthDerived a b) (h2 : AuthDerived b c) : AuthDerived a c :=
   ⟨fun o h => h2.refs o (h1.refs o h), fun x h => h2.auth x (h1.auth x h), fun o h => h2.untyped o (h1.untyped o h),
@@ -77,7 +86,10 @@ theorem AuthDerived.trans {a b c : Cap} (h1 : AuthDerived a b) (h2 : AuthDerived
    fun x asid h ha => by
      obtain ⟨a', h', ha'⟩ := h1.asid x asid h ha
      exact h2.asid a' asid h' ha',
-   fun i h => h2.irq i (h1.irq i h)⟩
+   fun i h => h2.irq i (h1.irq i h),
+   fun f l o q h hf hl => by
+     obtain ⟨f', l', o', h', hf', hl'⟩ := h1.io f l o q h hf hl
+     exact h2.io f' l' o' q h' hf' hl'⟩
 
 /-- A cap derived from one whose edges are in the policy has its edges in the policy. -/
 theorem CapPolicyOk.of_derived {σ σ' : State Z} {x : ObjRef} {new src : Cap} (h : CapPolicyOk aag σ x src)
@@ -98,12 +110,15 @@ theorem CapPolicyOk.of_derived {σ σ' : State Z} {x : ObjRef} {new src : Cap} (
     obtain ⟨a', hs, ha'⟩ := hd.asid a asid hc ha
     exact h.asid a' asid hs ha'
   irq i hi := h.irq i (hd.irq i hi)
+  io f l o q hc hf hl := by
+    obtain ⟨f', l', o', hs, hf', hl'⟩ := hd.io f l o q hc hf hl
+    exact h.io f' l' o' q hs hf' hl'
 
 /-- The edges depend on the holder only through its label. -/
 theorem CapPolicyOk.relabel {σ : State Z} {x x' : ObjRef} {c : Cap} (h : CapPolicyOk aag σ x c)
     (e : aag.objAbs x' = aag.objAbs x) : CapPolicyOk aag σ x' c := by
   refine ⟨fun a o ho ha => ?_, fun o ho => ?_, fun r r' rep t a hc ha hk ht => ?_, fun r r' hc => ?_,
-    fun r r' hc hg => ?_, fun a asid hc ha => ?_, fun i hi => ?_⟩
+    fun r r' hc hg => ?_, fun a asid hc ha => ?_, fun i hi => ?_, fun f l o q hc hf hl => ?_⟩
   · rw [e]; exact h.objs a o ho ha
   · rw [e]; exact h.untyped o ho
   · rw [e]; exact h.reply r r' rep t a hc ha hk ht
@@ -111,6 +126,7 @@ theorem CapPolicyOk.relabel {σ : State Z} {x x' : ObjRef} {c : Cap} (h : CapPol
   · rw [e]; exact h.replyGrantOk r r' hc hg
   · rw [e]; exact h.asid a asid hc ha
   · rw [e]; exact h.irq i hi
+  · rw [e]; exact h.io f l o q hc hf hl
 
 /-- A state with the same reply objects. -/
 theorem CapPolicyOk.of_reply {σ σ' : State Z} {x : ObjRef} {c : Cap} (h : CapPolicyOk aag σ x c)
@@ -122,7 +138,7 @@ theorem CapPolicyOk.of_reply {σ σ' : State Z} {x : ObjRef} {c : Cap} (h : CapP
 /-- What `setCap c (_, cref)` does to the object. -/
 def CapSlotUpd (cref : CnodeIndex) (c : Cap) : KernelObject → KernelObject → Prop
   | .cnode sz cn, .cnode sz' cn' => sz' = sz ∧ cn' = Function.update cn cref (some c) ∧ cref ∈ dom cn
-  | .tcb t, .tcb t' => ∃ i, i < 7 ∧ cref = tcbCnodeIndex i ∧ t' = tcbSetField t c i
+  | .tcb t, .tcb t' => ∃ i, i < 6 ∧ cref = tcbCnodeIndex i ∧ t' = tcbSetField t c i
   | _, _ => False
 
 theorem CapSlotUpd.capOf_cases {cref : CnodeIndex} {c : Cap} {ko ko' : KernelObject} (h : CapSlotUpd cref c ko ko')
@@ -151,6 +167,10 @@ theorem CapSlotUpd.capOf_cases {cref : CnodeIndex} {c : Cap} {ko ko' : KernelObj
       simp [hii] at hcap
       rw [hidx, hcap]
       simpa [capOf] using tcbCnodeMap_field t hi
+
+theorem CapSlotUpd.nonVs {cref : CnodeIndex} {c : Cap} {ko ko' : KernelObject} (h : CapSlotUpd cref c ko ko') :
+    ¬ IsVsObj ko ∧ ¬ IsVsObj ko' := by
+  cases ko <;> cases ko' <;> simp only [CapSlotUpd] at h <;> simp [IsVsObj]
 
 theorem CapSlotUpd.capOf_ne {cref : CnodeIndex} {c : Cap} {ko ko' : KernelObject} (h : CapSlotUpd cref c ko ko')
     {idx : CnodeIndex} (hne : idx ≠ cref) : capOf ko' idx = capOf ko idx := by
@@ -182,10 +202,6 @@ theorem CapSlotUpd.tcb {cref : CnodeIndex} {c : Cap} {ko : KernelObject} {t' : T
   case tcb t =>
     obtain ⟨i, hi, -, rfl⟩ := h
     exact ⟨t, rfl, tcbSetField_same t c hi⟩
-
-theorem CapSlotUpd.nonVs {cref : CnodeIndex} {c : Cap} {ko ko' : KernelObject} (h : CapSlotUpd cref c ko ko') :
-    ¬ IsVsObj ko ∧ ¬ IsVsObj ko' := by
-  cases ko <;> cases ko' <;> simp only [CapSlotUpd] at h <;> simp [IsVsObj]
 
 theorem CapSlotUpd.cnode_of {cref : CnodeIndex} {c : Cap} {ko : KernelObject} {sz : Nat} {cn' : CnodeIndex → Option Cap}
     (h : CapSlotUpd cref c ko (.cnode sz cn')) : ∃ cn, ko = .cnode sz cn := by
@@ -240,19 +256,18 @@ theorem Integrity.of_ownedUpd (σ : State Z) (p : ObjRef) (ko : KernelObject) (h
       rw [hy] at h
       simp only [Option.some.injEq, KernelObject.archObj.injEq, ArchKernelObj.asidPool.injEq] at h
       exact absurd h hne⟩
-  hyp x := by
-    refine ⟨rfl, fun hn => ?_⟩
+  hyp x := fun hn v hv => by
     have hx : x ≠ p := by intro hx; subst hx; exact hn (by rw [hown]; rfl)
-    have hv : vcpuAt (updHeap σ p ko) x = vcpuAt σ x := by simp [vcpuAt, updHeap, Function.update_of_ne hx]
-    rw [hv]
-    exact ⟨rfl, VcpuRunRel.refl _ _⟩
+    have e : vcpuAt (updHeap σ p ko) x = vcpuAt σ x := by simp [vcpuAt, updHeap, Function.update_of_ne hx]
+    rw [e]; exact Or.inl hv
   fpu x := fun hn => by
     have hx : x ≠ p := by intro hx; subst hx; exact hn (by rw [hown]; rfl)
-    simp [fpuOfState, tcbOf_updHeap_ne σ ko hx]
+    rw [tcbOf_updHeap_ne σ ko hx]
+  io p := Or.inl rfl
 
 /-! ## `PasRefined` after a cap-slot write -/
 
-theorem TcbSameNonCap.refl (t : Tcb) : TcbSameNonCap t t := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+theorem TcbSameNonCap.refl (t : Tcb) : TcbSameNonCap t t := ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- **A cap-slot write of a `CapPolicyOk` cap into an object keeps `PasRefined`.** -/
 theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag σ) {oref : ObjRef} {cref : CnodeIndex} {c : Cap}
@@ -309,8 +324,18 @@ theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag σ) {oref : Obj
       exact ⟨t, by simp [tcbOf, hold], hs⟩
     · rw [tcbOf_updHeap_ne σ ko' ho] at h
       exact ⟨t', h, TcbSameNonCap.refl t'⟩
+  have hvcpu : ∀ v, vcpuAt (updHeap σ oref ko') v = vcpuAt σ v := by
+    intro v
+    by_cases hv : v = oref
+    · subst hv
+      have e1 : vcpuAt σ v = none := by
+        unfold vcpuAt; rw [hold]; cases ko <;> cases ko' <;> simp [CapSlotUpd] at hup ⊢
+      have e2 : vcpuAt (updHeap σ v ko') v = none := by
+        rcases hup.other with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ <;> simp [vcpuAt, updHeap]
+      rw [e1, e2]
+    · simp [vcpuAt, updHeap, Function.update_of_ne hv]
   have hK : VsKeepA σ (updHeap σ oref ko') := VsKeepA.of_update hold hup.nonVs.1 hup.nonVs.2 rfl rfl
-  refine { wf := hp.wf, irqMap := hp.irqMap, domMap := ?_, objs := ?_, asids := ?_, irqs := ?_, replyCapLabel := ?_, recvReplyLabel := ?_, replyGrantLabel := ?_ }
+  refine { io := ?hio, wf := hp.wf, irqMap := hp.irqMap, domMap := ?_, objs := ?_, asids := ?_, irqs := ?_, replyCapLabel := ?_, recvReplyLabel := ?_, replyGrantLabel := ?_ }
   · intro q t h
     by_cases hq : q = oref
     · subst hq
@@ -346,21 +371,11 @@ theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag σ) {oref : Obj
     | cdt slot slot' h1 => exact hp.objs _ _ _ (.cdt slot slot' h1)
     | cdtDel slot slot' h1 => exact hp.objs _ _ _ (.cdtDel slot slot' h1)
     | hrefTcb _ _ h1 =>
-      obtain ⟨x', hx, hv⟩ := h1
-      obtain ⟨t, ht, hs⟩ := htcb x x' hx
-      exact hp.objs _ _ _ (.hrefTcb x y ⟨t, ht, by rw [← hs.arch]; exact hv⟩)
+      obtain ⟨vc, hvc, ht⟩ := h1
+      exact hp.objs _ _ _ (.hrefTcb x y ⟨vc, by rwa [hvcpu] at hvc, ht⟩)
     | hrefVcpu _ _ h1 =>
       obtain ⟨vc, hvc, ht⟩ := h1
-      have h2 := hkeep x _ hvc (fun _ _ => by simp) (fun _ => by simp)
-      exact hp.objs _ _ _ (.hrefVcpu x y ⟨vc, h2, ht⟩)
-    | runTcb _ _ h1 =>
-      obtain ⟨x', hx, hv⟩ := h1
-      obtain ⟨t, ht, hs⟩ := htcb x x' hx
-      exact hp.objs _ _ _ (.runTcb x y ⟨t, ht, by rw [← hs.run]; exact hv⟩)
-    | runVcpu _ _ h1 =>
-      obtain ⟨vc, hvc, ht⟩ := h1
-      have h2 := hkeep x _ hvc (fun _ _ => by simp) (fun _ => by simp)
-      exact hp.objs _ _ _ (.runVcpu x y ⟨vc, h2, ht⟩)
+      exact hp.objs _ _ _ (.hrefVcpu x y ⟨vc, by rwa [hvcpu] at hvc, ht⟩)
     | scTcb _ _ h1 =>
       obtain ⟨s0, n, hs, ht⟩ := h1
       have h2 := hkeep x _ hs (fun _ _ => by simp) (fun _ => by simp)
@@ -421,6 +436,13 @@ theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag σ) {oref : Obj
     rcases hcaps sl _ h with ⟨e1, e2⟩ | h1'
     · rw [e1]; exact hc.replyGrantOk r rr e2.symm hg
     · exact hp.replyGrantLabel sl r rr h1' hg
+  case hio =>
+    intro l a l' h
+    cases h with
+    | port ptr f la o q h1 h2 h3 =>
+      rcases hcaps ptr _ h1 with ⟨e1, e2⟩ | h1'
+      · rw [e1]; exact hc.io f la o q e2.symm h2 h3
+      · exact hp.io _ _ _ (.port ptr f la o q h1' h2 h3)
 
 end
 

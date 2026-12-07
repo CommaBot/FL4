@@ -7,7 +7,7 @@ queue is integrity-neutral (`FrameQ`, `Integrity.of_frameQ`), so queue operation
 * `PasRefined.of_frame`: a state change that keeps the heap, CDT, IRQ-node table and ASID table keeps `PasRefined`.
 * machine-operation keeps (`MachineKeep`): `getActiveIRQ`, `maskInterrupt`, `ackInterrupt`, `ackDeadlineIRQ`,
   `fl4ReadRawCounter`.
-* `fl4UpdateTimestamp` is an `IV` step that keeps `PasRefined`.
+* `updateTimeStamp` is an `IV` step that keeps `PasRefined`.
 No premises beyond the stated `mayEditReadyQueues`.
 -/
 import Fl4Proofs.P4.AcHoare
@@ -19,7 +19,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type} [HasIoAbs L] [StateExt Z]
+variable {L Z : Type} [HasIoAbs L] 
 
 /-! ### Queue-neutral frames -/
 
@@ -48,14 +48,13 @@ theorem Integrity.of_frameQ {aag : PASX L} {σ σ' : State Z} (h : FrameQ σ σ'
   mem x := .orefl (by rw [h.machine.mem])
   dev x := .orefl (by rw [h.machine.dev])
   asids x a := IntegrityAsids.of_eq h.kheap h.arch x a
-  hyp x := by
-    refine ⟨by rw [h.arch], fun _ => ?_⟩
-    have hv : vcpuAt σ' x = vcpuAt σ x := by simp [vcpuAt, h.kheap]
-    rw [hv, h.arch, h.machine.vcpu]
-    exact ⟨rfl, VcpuRunRel.refl _ _⟩
+  hyp x := fun _ v hv => by
+    have e : vcpuAt σ' x = vcpuAt σ x := by simp [vcpuAt, h.kheap]
+    rw [e]; exact Or.inl hv
   fpu x := fun _ => by
-    have : tcbOf σ' = tcbOf σ := by funext p; simp [tcbOf, h.kheap]
-    simp [fpuOfState, this, h.machine.fpu]
+    have : tcbOf σ' x = tcbOf σ x := by simp [tcbOf, h.kheap]
+    rw [this]
+  io p := Or.inl (by rw [h.arch])
 
 theorem IV.modify_frameQ {aag : PASX L} {P : State Z → Prop} {Qu : Unit → State Z → Prop}
     (hm : aag.mayEditReadyQueues) (f : State Z → State Z) (hF : ∀ s, P s → FrameQ s (f s))
@@ -77,10 +76,8 @@ theorem stateObjsToPolicy_of_eq {σ σ' : State Z} (hk : σ'.kheap = σ.kheap) (
   | bound _ _ _ h1 h2 => exact .bound _ _ _ (tcbo ▸ h1) h2
   | cdt _ _ h1 => exact .cdt _ _ (hc ▸ h1)
   | cdtDel _ _ h1 => exact .cdtDel _ _ (hc ▸ h1)
-  | hrefTcb _ _ h1 => exact .hrefTcb _ _ (tcbo ▸ h1)
-  | hrefVcpu _ _ h1 => exact .hrefVcpu _ _ (hk ▸ h1)
-  | runTcb _ _ h1 => exact .runTcb _ _ (tcbo ▸ h1)
-  | runVcpu _ _ h1 => exact .runVcpu _ _ (hk ▸ h1)
+  | hrefTcb _ _ h1 => exact .hrefTcb _ _ (by obtain ⟨v, a, b⟩ := h1; exact ⟨v, by simpa [vcpuAt, hk] using a, b⟩)
+  | hrefVcpu _ _ h1 => exact .hrefVcpu _ _ (by obtain ⟨v, a, b⟩ := h1; exact ⟨v, by simpa [vcpuAt, hk] using a, b⟩)
   | scTcb _ _ h1 => exact .scTcb _ _ (hk ▸ h1)
   | scYieldFrom _ _ h1 => exact .scYieldFrom _ _ (hk ▸ h1)
   | tcbSc _ _ h1 => exact .tcbSc _ _ (tcbo ▸ h1)
@@ -108,6 +105,9 @@ theorem PasRefined.of_frame {aag : PASX L} {σ σ' : State Z} (hp : PasRefined a
   irqs := fun l a l' h => hp.irqs l a l' (by
     cases h with
     | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [capsOfState, hk] using h1) h2)
+  io := fun l a l' h => hp.io l a l' (by
+    cases h with
+    | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by simpa [capsOfState, hk] using h1) h2 h3)
 
 /-! ### Machine operations keep the integrity-visible machine state -/
 
@@ -115,7 +115,7 @@ theorem maskInterrupt_keep (m : Bool) (irq : Irq) (ms : MachineState) {a ms'}
     (h : (a, ms') ∈ (maskInterrupt m irq ms).1) : MachineKeep ms ms' := by
   simp only [maskInterrupt, NonDet.modify, Set.mem_singleton_iff, Prod.mk.injEq] at h
   obtain ⟨-, rfl⟩ := h
-  exact ⟨rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl⟩
 
 theorem ackInterrupt_keep (irq : Irq) (ms : MachineState) {a ms'} (h : (a, ms') ∈ (ackInterrupt irq ms).1) :
     MachineKeep ms ms' := by
@@ -126,27 +126,44 @@ theorem ackInterrupt_keep (irq : Irq) (ms : MachineState) {a ms'} (h : (a, ms') 
 theorem ackDeadlineIRQ_keep (ms : MachineState) {a ms'} (h : (a, ms') ∈ (ackDeadlineIRQ ms).1) :
     MachineKeep ms ms' := ackInterrupt_keep _ ms h
 
-theorem fl4ReadRawCounter_keep (ms : MachineState) {a ms'} (h : (a, ms') ∈ (fl4ReadRawCounter ms).1) :
+theorem getCurrentTime_keep (ms : MachineState) {a ms'} (h : (a, ms') ∈ (getCurrentTime ms).1) :
     MachineKeep ms ms' := by
-  simp only [fl4ReadRawCounter, Set.mem_singleton_iff, Prod.mk.injEq] at h
-  obtain ⟨-, rfl⟩ := h
-  exact ⟨rfl, rfl, rfl, rfl⟩
+  unfold getCurrentTime at h
+  obtain ⟨-, rfl, -⟩ := (by
+    simp [Bind.bind, Pure.pure, NonDet.bind, NonDet.pure, NonDet.modify, NonDet.gets] at h
+    exact (⟨trivial, h.2, trivial⟩ : True ∧ _ ∧ True))
+  exact ⟨rfl, rfl⟩
 
 /-! ### The timestamp -/
 
-theorem fl4TimestampState_frame (now : Ticks) (σ : State Z) : Frame σ (fl4TimestampState now σ) :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, MachineKeep.refl _, rfl⟩
-
-/-- `fl4UpdateTimestamp` is integrity-neutral and keeps `PasRefined`. -/
-theorem fl4UpdateTimestamp_iv (aag : PASX L) :
-    IV aag (PasRefined aag) (fl4UpdateTimestamp : SMonad Z Unit) (fun _ s => PasRefined aag s) := by
-  unfold fl4UpdateTimestamp
+/-- `updateTimeStamp` is integrity-neutral and keeps `PasRefined` (x86: the core spec's, with the domain clock). -/
+theorem updateTimeStamp_iv (aag : PASX L) :
+    IV aag (PasRefined aag) (updateTimeStamp : SMonad Z Unit) (fun _ s => PasRefined aag s) := by
+  have md : ∀ f : State Z → State Z, (∀ s, Frame s (f s)) → (∀ s, PasRefined aag s → PasRefined aag (f s)) →
+      IV aag (PasRefined aag) (NonDet.modify f : SMonad Z Unit) (fun _ s => PasRefined aag s) :=
+    fun f hF hP => IV.modify_frame f (fun s _ => hF s) fun s hs => hP s hs
+  have keep : ∀ s s' : State Z, PasRefined aag s → s'.kheap = s.kheap → s'.cdt = s.cdt →
+      s'.interruptIrqNode = s.interruptIrqNode → s'.archState.x64AsidTable = s.archState.x64AsidTable →
+      PasRefined aag s' := fun _ _ h a b c d => PasRefined.of_frame h a b c d
+  unfold updateTimeStamp
+  refine IV.bind (Q' := fun _ s => PasRefined aag s) (IV.gets _ fun s hs => hs) fun prev => ?_
   refine IV.bind (Q' := fun _ s => PasRefined aag s) ?_ fun now => ?_
-  · refine IV.doMachineOp _ (fun ms a ms' h => fl4ReadRawCounter_keep ms h) ?_
+  · refine IV.doMachineOp _ (fun ms a ms' h => getCurrentTime_keep ms h) ?_
     intro a s ms' hs _
-    exact PasRefined.of_frame hs rfl rfl rfl rfl
-  · refine IV.modify_frame _ (fun s _ => fl4TimestampState_frame now s) fun s hs => ?_
-    exact PasRefined.of_frame hs rfl rfl rfl rfl
+    exact keep _ _ hs rfl rfl rfl rfl
+  refine IV.bind (Q' := fun _ s => PasRefined aag s) (IV.pure _ fun s hs => hs) fun c => ?_
+  refine IV.bind (Q' := fun _ s => PasRefined aag s)
+    (md _ (fun s => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, MachineKeep.refl _, rfl⟩) fun s hs => keep _ _ hs rfl rfl rfl rfl)
+    fun _ => ?_
+  refine IV.bind (Q' := fun _ s => PasRefined aag s)
+    (md _ (fun s => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, MachineKeep.refl _, rfl⟩) fun s hs => keep _ _ hs rfl rfl rfl rfl)
+    fun _ => ?_
+  refine IV.bind (Q' := fun _ s => PasRefined aag s) (IV.gets _ fun s hs => hs) fun dt => ?_
+  unfold NonDet.when
+  split
+  · split <;> exact md _ (fun s => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, MachineKeep.refl _, rfl⟩) fun s hs =>
+      keep _ _ hs rfl rfl rfl rfl
+  · exact IV.pure _ fun s hs => hs
 
 end
 

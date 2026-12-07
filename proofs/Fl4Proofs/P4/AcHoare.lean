@@ -19,7 +19,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type} [HasIoAbs L] [StateExt Z]
+variable {L Z : Type} [HasIoAbs L] 
 
 /-! ### The frame lemma -/
 
@@ -27,10 +27,8 @@ variable {L Z : Type} [HasIoAbs L] [StateExt Z]
 structure MachineKeep (ms ms' : MachineState) : Prop where
   mem : ms'.underlyingMemory = ms.underlyingMemory
   dev : ms'.deviceState = ms.deviceState
-  vcpu : ms'.vcpuState = ms.vcpuState
-  fpu : ms'.fpuState = ms.fpuState
 
-theorem MachineKeep.refl (ms : MachineState) : MachineKeep ms ms := ⟨rfl, rfl, rfl, rfl⟩
+theorem MachineKeep.refl (ms : MachineState) : MachineKeep ms ms := ⟨rfl, rfl⟩
 
 /-- A state change `Integrity` cannot see. -/
 structure Frame (σ σ' : State Z) : Prop where
@@ -64,14 +62,13 @@ theorem Integrity.of_frame {aag : PASX L} {σ σ' : State Z} (h : Frame σ σ') 
   mem x := .orefl (by rw [h.machine.mem])
   dev x := .orefl (by rw [h.machine.dev])
   asids x a := IntegrityAsids.of_eq h.kheap h.arch x a
-  hyp x := by
-    refine ⟨by rw [h.arch], fun _ => ?_⟩
-    have hv : vcpuAt σ' x = vcpuAt σ x := by simp [vcpuAt, h.kheap]
-    rw [hv, h.arch, h.machine.vcpu]
-    exact ⟨rfl, VcpuRunRel.refl _ _⟩
+  hyp x := fun _ v hv => by
+    have e : vcpuAt σ' x = vcpuAt σ x := by simp [vcpuAt, h.kheap]
+    rw [e]; exact Or.inl hv
   fpu x := fun _ => by
-    have : tcbOf σ' = tcbOf σ := by funext p; simp [tcbOf, h.kheap]
-    simp [fpuOfState, this, h.machine.fpu]
+    have : tcbOf σ' x = tcbOf σ x := by simp [tcbOf, h.kheap]
+    rw [this]
+  io p := Or.inl (by rw [h.arch])
 
 /-! ### The triple -/
 

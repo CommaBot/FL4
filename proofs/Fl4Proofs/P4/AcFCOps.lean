@@ -55,11 +55,16 @@ theorem tcbOf_frameC {σ σ' : State Z} (h : FrameC σ σ') : tcbOf σ' = tcbOf 
 theorem PasRefined.of_frameC {σ σ' : State Z} (hp : PasRefined aag σ) (h : FrameC σ σ') : PasRefined aag σ' := by
   have cs := capsOfState_frameC h
   have tc := tcbOf_frameC h
-  have hK : VsKeepA σ σ' := VsKeepA.of_diff (fun x => (h.kheap x).imp_right fun ⟨sc, n, sc', a, b, _⟩ =>
-    ⟨_, _, a, b, by simp [IsVsObj], by simp [IsVsObj]⟩) (by rw [h.arch])
+  have vc : ∀ v w, vcpuAt σ' v = some w → vcpuAt σ v = some w := fun v w hv => by
+    unfold vcpuAt at hv ⊢
+    rcases h.kheap v with e | ⟨sc, n, sc', a, b, c⟩
+    · rwa [← e]
+    · rw [b] at hv; simp at hv
   have ts : tcbStates σ' = tcbStates σ := by funext p; simp [tcbStates, tc]
   have notSc : ∀ {ko : KernelObject}, (∀ sc n, ko ≠ .schedContext sc n) → ¬ IsSc ko :=
     fun hh ⟨a, b, e⟩ => hh a b e
+  have hK : VsKeepA σ σ' := VsKeepA.of_diff (fun x => (h.kheap x).imp_right fun ⟨sc, n, sc', a, b, _⟩ =>
+    ⟨_, _, a, b, by simp [IsVsObj], by simp [IsVsObj]⟩) (by rw [h.arch])
   refine
   { wf := hp.wf
     replyCapLabel := fun sl r rr hs => hp.replyCapLabel sl r rr (by simpa [cs] using hs)
@@ -77,7 +82,10 @@ theorem PasRefined.of_frameC {σ σ' : State Z} (hp : PasRefined aag σ) (h : Fr
       | lookup asid pp root h1 h2 => exact .lookup_of_keep hK h1 h2)
     irqs := fun l a l' hs => hp.irqs l a l' (by
       cases hs with
-      | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2) }
+      | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2)
+    io := fun l a l' hs => hp.io l a l' (by
+      cases hs with
+      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by simpa [cs] using h1) h2 h3) }
   cases hs with
   | caps _ _ _ _ h1 h2 h3 => exact .caps _ _ _ _ (cs ▸ h1) h2 h3
   | untyped _ _ _ h1 h2 => exact .untyped _ _ _ (cs ▸ h1) h2
@@ -85,14 +93,12 @@ theorem PasRefined.of_frameC {σ σ' : State Z} (hp : PasRefined aag σ) (h : Fr
   | bound _ _ _ h1 h2 => exact .bound _ _ _ (tc ▸ h1) h2
   | cdt _ _ h1 => exact .cdt _ _ (h.cdt ▸ h1)
   | cdtDel _ _ h1 => exact .cdtDel _ _ (h.cdt ▸ h1)
-  | hrefTcb _ _ h1 => exact .hrefTcb _ _ (tc ▸ h1)
+  | hrefTcb _ _ h1 =>
+    obtain ⟨w, hv, ht⟩ := h1
+    exact .hrefTcb _ _ ⟨w, vc _ _ hv, ht⟩
   | hrefVcpu _ _ h1 =>
-    obtain ⟨vc, hv, ht⟩ := h1
-    exact .hrefVcpu _ _ ⟨vc, h.back hv (by rintro ⟨a, b, e⟩; cases e), ht⟩
-  | runTcb _ _ h1 => exact .runTcb _ _ (tc ▸ h1)
-  | runVcpu _ _ h1 =>
-    obtain ⟨vc, hv, ht⟩ := h1
-    exact .runVcpu _ _ ⟨vc, h.back hv (by rintro ⟨a, b, e⟩; cases e), ht⟩
+    obtain ⟨w, hv, ht⟩ := h1
+    exact .hrefVcpu _ _ ⟨w, vc _ _ hv, ht⟩
   | scTcb _ _ h1 =>
     obtain ⟨s, n, hv, ht⟩ := h1
     obtain ⟨s0, h0, hc⟩ := h.sc hv
@@ -111,11 +117,11 @@ theorem PasRefined.of_frameC {σ σ' : State Z} (hp : PasRefined aag σ) (h : Fr
   | replyCapTcb _ _ _ _ h1 =>
     obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
     exact .replyCapTcb _ _ _ _ ⟨r', cs ▸ hc, ha, rep, h.back hr (by rintro ⟨a, b, e⟩; cases e), ht⟩
-  | vref _ _ _ h1 => exact .vref_of_keep hK h1
   | scReply _ _ h1 =>
     obtain ⟨s, n, hv, hr⟩ := h1
     obtain ⟨s0, h0, hc⟩ := h.sc hv
     exact .scReply _ _ ⟨s0, n, h0, by rw [← hc.2.2.2.2.2.2.1]; exact hr⟩
+  | vref _ _ _ h1 => exact .vref_of_keep hK h1
 
 /-! ### `FCOp` -/
 
