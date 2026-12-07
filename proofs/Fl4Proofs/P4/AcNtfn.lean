@@ -78,6 +78,10 @@ theorem PasRefined.of_ntfnUpdate {σ σ' : State Z} {n : ObjRef} {xo xo' : Notif
     · subst hx; rw [hk, Function.update_self, hold]
     · rw [hk, Function.update_of_ne hx]
   have ts : tcbStates σ' = tcbStates σ := by funext p; simp [tcbStates, tc]
+  have vc : ∀ v, vcpuAt σ' v = vcpuAt σ v := fun v => by
+    by_cases hx : v = n
+    · subst hx; simp [vcpuAt, hk, hold]
+    · simp [vcpuAt, hk, Function.update_of_ne hx]
   have nt : ∀ v ko, σ'.kheap v = some ko → (∀ y, ko ≠ .notification y) → σ.kheap v = some ko := by
     intro v ko hv hn
     by_cases hx : v = n
@@ -98,7 +102,10 @@ theorem PasRefined.of_ntfnUpdate {σ σ' : State Z} {n : ObjRef} {xo xo' : Notif
       | lookup asid pp root h1 h2 => exact .lookup_of_keep hK h1 h2)
     irqs := fun l a l' hs => hp.irqs l a l' (by
       cases hs with
-      | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2) }
+      | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2)
+    io := fun l a l' hs => hp.io l a l' (by
+      cases hs with
+      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by simpa [cs] using h1) h2 h3) }
   match hs with
   | .caps _ _ _ _ h1 h2 h3 => exact .caps _ _ _ _ (by rwa [cs] at h1) h2 h3
   | .untyped _ _ _ h1 h2 => exact .untyped _ _ _ (by rwa [cs] at h1) h2
@@ -106,14 +113,8 @@ theorem PasRefined.of_ntfnUpdate {σ σ' : State Z} {n : ObjRef} {xo xo' : Notif
   | .bound _ _ _ h1 h2 => exact .bound _ _ _ (by rwa [tc] at h1) h2
   | .cdt _ _ h1 => exact .cdt _ _ (hcdt ▸ h1)
   | .cdtDel _ _ h1 => exact .cdtDel _ _ (hcdt ▸ h1)
-  | .hrefTcb _ _ h1 => exact .hrefTcb _ _ (by rwa [tc] at h1)
-  | .hrefVcpu _ _ h1 =>
-    obtain ⟨vc, hv, ht⟩ := h1
-    exact .hrefVcpu _ _ ⟨vc, nt _ _ hv (by simp), ht⟩
-  | .runTcb _ _ h1 => exact .runTcb _ _ (by rwa [tc] at h1)
-  | .runVcpu _ _ h1 =>
-    obtain ⟨vc, hv, ht⟩ := h1
-    exact .runVcpu _ _ ⟨vc, nt _ _ hv (by simp), ht⟩
+  | .hrefTcb q v h1 => obtain ⟨w, hv, ht⟩ := h1; exact .hrefTcb q v ⟨w, (vc v) ▸ hv, ht⟩
+  | .hrefVcpu v q h1 => obtain ⟨w, hv, ht⟩ := h1; exact .hrefVcpu v q ⟨w, (vc v) ▸ hv, ht⟩
   | .scTcb _ _ h1 =>
     obtain ⟨s, n0, hv, ht⟩ := h1
     exact .scTcb _ _ ⟨s, n0, nt _ _ hv (by simp), ht⟩
