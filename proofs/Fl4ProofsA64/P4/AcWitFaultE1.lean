@@ -230,7 +230,9 @@ theorem wit_vcpuWr (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : 
     rfl
   obtain ⟨Q, Rl, J2⟩ := J.faultIpA Env.hA Wit2.ar1_plat rfl hc Env.hmb Env.hmax Env.htu hkt
     (bL.mem S1 (regWA (bL.curW S1) layout.reg.NEXT_IP))
-  refine ⟨_, by rw [faultIPnext_eqA hk', ct, ← nreg], ct.trans (by rw [cur]), ?_, Q, Rl, J2⟩
+  refine ⟨updK τ (specPtr (bL.curW S1)) (.tcb (setReg xt faultRegister
+      (bL.mem S1 (regWA (bL.curW S1) layout.reg.NEXT_IP)).bv)),
+    by rw [faultIPnext_eqA hk', ct, ← nreg], ct.trans (by rw [cur]), ?_, Q, Rl, J2⟩
   intro p y hy
   change Function.update τ.kheap (specPtr (bL.curW S1)) _ p = some (.tcb y) at hy
   by_cases c : p = specPtr (bL.curW S1)
