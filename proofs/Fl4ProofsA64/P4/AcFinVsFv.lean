@@ -170,8 +170,7 @@ theorem FVm.doMachineOp {α : Type} {mop : NonDet MachineState α} (hk : MKp mop
   have hx3' : x = (z.1.1, { s with machineState := z.1.2 }) := hx3
   subst hx3'
   have hmem : (z.1.1, z.1.2) ∈ (mop s.machineState).1 := hz1
-  exact { kheap := rfl, cdt := rfl, orig := rfl, irqNode := rfl, irqState := rfl, rq := rfl, relq := rfl,
-    machine := hk _ _ hmem, tbl := rfl, vcpu := rfl, nlr := rfl }
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hk _ _ hmem, rfl, rfl, rfl⟩
 
 theorem FVE.liftE {ε α : Type} {m : SMonad Z α} (h : FVm m) : FVE (NonDetE.liftE m : NonDetE (State Z) ε α) := by
   intro s y hy
@@ -192,7 +191,7 @@ theorem FVE.throwError {ε α : Type} (e : ε) : FVE (NonDetE.throwError e : Non
 
 theorem FVE.bind {ε α β : Type} {m : NonDetE (State Z) ε α} {f : α → NonDetE (State Z) ε β} (h1 : FVE m)
     (h2 : ∀ a, FVE (f a)) : FVE (m >>= f) := by
-  intro s hs y hy
+  intro s y hy
   rcases bindE_mem hy with ⟨a, s', h1', h2'⟩ | ⟨e, s', h1', h2'⟩
   · exact (h1 s _ h1').trans (h2 a s' y h2')
   · subst h2'
@@ -254,7 +253,9 @@ theorem invalidateAsidEntry_fv (asid : Asid) : FVm (invalidateAsidEntry asid : S
   refine FVm.bind (loadVmid_fv _) fun mv => FVm.bind (FVm.when _ (invalidateVmidEntry_fv _)) fun _ =>
     invalidateAsid_fv _
 
-theorem storeVmid_fv (asid : Asid) (v : Vmid) : FVm (storeVmid asid v : SMonad Z Unit) := updateAsidMap_fv _ _
+theorem storeVmid_fv (asid : Asid) (v : Vmid) : FVm (storeVmid asid v : SMonad Z Unit) := by
+  unfold storeVmid
+  exact updateAsidMap_fv _ _
 
 theorem findFreeVmid_fv : FVm (findFreeVmid : SMonad Z Vmid) := by
   unfold findFreeVmid
