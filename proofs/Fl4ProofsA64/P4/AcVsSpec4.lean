@@ -64,7 +64,7 @@ theorem ptMap_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot : RootAligned
       cases he
     · subst hx
       rw [hpp, hQ, ← hc.own]
-      exact hpol.objs .control p (by simp [objRefsAc, archObjRefsAc, aobjRef]) (by simp [capAuthConferred, archCapAuthConferred])
+      exact hpol.objs .control p (by simp [objRefsAc, archObjRefsAc, aobjRef, ArchCap.acapObj]) (by simp [capAuthConferred, archCapAuthConferred])
   · intro _
     exact ⟨pt0, by rw [hpp]; exact hk0, hemp, by rw [hpp]; exact fun e => hnr _ _ hQr e.symm⟩
 
