@@ -130,12 +130,9 @@ theorem setCap_mem {σ : State Z} {c : Cap} {p : ObjRef} {cref : CnodeIndex} {x 
     by_cases h4 : cref = tcbCnodeIndex 4
     · rw [if_pos h4] at h1; exact key 4 (by omega) h4 h1
     rw [if_neg h4] at h1
-    by_cases h5 : cref = tcbCnodeIndex tcbStage2Slot
+    by_cases h5 : cref = tcbCnodeIndex 5
     · rw [if_pos h5] at h1; exact key 5 (by omega) h5 h1
     rw [if_neg h5] at h1
-    by_cases h6 : cref = tcbCnodeIndex tcbHighVSpaceSlot
-    · rw [if_pos h6] at h1; exact key 6 (by omega) h6 h1
-    rw [if_neg h6] at h1
     obtain ⟨y2, hy2, _⟩ := bind_mem h1
     simp [NonDet.fail] at hy2
   | _ =>

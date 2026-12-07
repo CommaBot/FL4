@@ -40,14 +40,13 @@ theorem Integrity.of_keep {σ σ' : State Z} (hk : σ'.kheap = σ.kheap) (hirq :
   mem x := .orefl (by rw [hm.mem])
   dev x := .orefl (by rw [hm.dev])
   asids x a := IntegrityAsids.of_eq hk ha x a
-  hyp x := by
-    refine ⟨by rw [ha], fun _ => ?_⟩
-    have hv : vcpuAt σ' x = vcpuAt σ x := by simp [vcpuAt, hk]
-    rw [hv, ha, hm.vcpu]
-    exact ⟨rfl, VcpuRunRel.refl _ _⟩
+  hyp x := fun _ v hv => by
+    have e : vcpuAt σ' x = vcpuAt σ x := by simp [vcpuAt, hk]
+    rw [e]; exact hv
   fpu x := fun _ => by
-    have : tcbOf σ' = tcbOf σ := by funext p; simp [tcbOf, hk]
-    simp [fpuOfState, this, hm.fpu]
+    have : tcbOf σ' x = tcbOf σ x := by simp [tcbOf, hk]
+    rw [this]
+  io q := Or.inl (by rw [ha])
 
 /-- The policy edge a CDT link `slot ← slot'` asks for. -/
 def CdtEdgeOk (aag : PASX L) (slot slot' : CslotPtr) : Prop :=
@@ -89,10 +88,8 @@ theorem stateObjsToPolicy_cdtChange {σ σ' : State Z} (hk : σ'.kheap = σ.khea
   | bound _ _ _ h1 h2 => exact Or.inl (.bound _ _ _ (tcbo ▸ h1) h2)
   | cdt s s' h1 => exact Or.inr ⟨s, s', h1, rfl, rfl, Or.inl rfl⟩
   | cdtDel s s' h1 => exact Or.inr ⟨s, s', h1, rfl, rfl, Or.inr rfl⟩
-  | hrefTcb _ _ h1 => exact Or.inl (.hrefTcb _ _ (tcbo ▸ h1))
-  | hrefVcpu _ _ h1 => exact Or.inl (.hrefVcpu _ _ (hk ▸ h1))
-  | runTcb _ _ h1 => exact Or.inl (.runTcb _ _ (tcbo ▸ h1))
-  | runVcpu _ _ h1 => exact Or.inl (.runVcpu _ _ (hk ▸ h1))
+  | hrefTcb _ _ h1 => exact Or.inl (.hrefTcb _ _ (by obtain ⟨w, a, b⟩ := h1; exact ⟨w, by simpa [vcpuAt, hk] using a, b⟩))
+  | hrefVcpu _ _ h1 => exact Or.inl (.hrefVcpu _ _ (by obtain ⟨w, a, b⟩ := h1; exact ⟨w, by simpa [vcpuAt, hk] using a, b⟩))
   | scTcb _ _ h1 => exact Or.inl (.scTcb _ _ (hk ▸ h1))
   | scYieldFrom _ _ h1 => exact Or.inl (.scYieldFrom _ _ (hk ▸ h1))
   | tcbSc _ _ h1 => exact Or.inl (.tcbSc _ _ (tcbo ▸ h1))
@@ -100,7 +97,6 @@ theorem stateObjsToPolicy_cdtChange {σ σ' : State Z} (hk : σ'.kheap = σ.khea
   | replyTcb _ _ h1 => exact Or.inl (.replyTcb _ _ (hk ▸ h1))
   | replyCapTcb _ _ _ _ h1 => exact Or.inl (.replyCapTcb _ _ _ _ (by simpa [cs, hk] using h1))
   | scReply _ _ h1 => exact Or.inl (.scReply _ _ (hk ▸ h1))
-  | vref _ _ _ h1 => exact Or.inl (.vref_of_keep (VsKeepA.of_heap hk ha) h1)
 
 /-- A state with the same heap, IRQ nodes and ASID table, whose CDT links are all `CdtEdgeOk`, keeps `PasRefined`. -/
 theorem PasRefined.of_sameHeap {σ σ' : State Z} (hp : PasRefined aag σ) (hk : σ'.kheap = σ.kheap)
@@ -121,11 +117,13 @@ theorem PasRefined.of_sameHeap {σ σ' : State Z} (hp : PasRefined aag σ) (hk :
   asids := fun l a l' h => hp.asids l a l' (by
     cases h with
     | asid ptr ac asid h1 h2 => exact .asid ptr ac asid (by simpa [capsOfState, hk] using h1) h2
-    | pool asid pp h1 h2 => exact .pool asid pp (by simpa [ha] using h1) h2
-    | lookup asid pp root h1 h2 => exact .lookup_of_keep (VsKeepA.of_heap hk ha) h1 h2)
+    | pool asid pp h1 h2 => exact .pool asid pp (by simpa [ha] using h1) h2)
   irqs := fun l a l' h => hp.irqs l a l' (by
     cases h with
     | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [capsOfState, hk] using h1) h2)
+  io := fun l a l' h => hp.io l a l' (by
+    cases h with
+    | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by simpa [capsOfState, hk] using h1) h2 h3)
 
 /-! ## The steps -/
 

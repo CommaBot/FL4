@@ -36,6 +36,9 @@ structure CapPolicyOk (aag : PASX L) (σ : State Z) (x : ObjRef) (c : Cap) : Pro
   replyGrantOk : ∀ r r', c = .replyCap r r' → Rights.allowGrant ∈ r' → aag.objAbs x ∈ aag.replyGrantLabels
   asid : ∀ a asid, c = .archObjectCap a → asid ∈ acapAsid a → (aag.objAbs x, .control, aag.asidAbs asid) ∈ aag.policy
   irq : ∀ i, i ∈ capIrqsControlled c → (aag.objAbs x, .control, aag.irqAbs i) ∈ aag.policy
+  /-- **x86**: an I/O port cap's holder controls the labels of its ports. -/
+  io : ∀ f l o q, c = .archObjectCap (.ioPortCap f l o) → f ≤ q → q ≤ l →
+    (aag.objAbs x, .control, HasIoAbs.ioAbs q) ∈ aag.policy
 
 /-- A cap in a slot already has its edges in the policy. -/
 theorem CapPolicyOk.of_slot {σ : State Z} (hp : PasRefined aag σ) {ptr : CslotPtr} {c : Cap}
@@ -55,6 +58,9 @@ theorem CapPolicyOk.of_slot {σ : State Z} (hp : PasRefined aag σ) {ptr : Cslot
     subst hc
     exact hp.asids _ _ _ (.asid ptr a asid h ha)
   irq i hi := hp.irqs _ _ _ (.controlled ptr c i h hi)
+  io f l o q hc hf hl := by
+    subst hc
+    exact hp.io _ _ _ (.port ptr f l o q h hf hl)
 
 /-- `new` confers no more than `src` in each of the five policy views. -/
 structure AuthDerived (new src : Cap) : Prop where
@@ -64,9 +70,12 @@ structure AuthDerived (new src : Cap) : Prop where
   reply : ∀ r r', new = .replyCap r r' → ∃ r'', src = .replyCap r r'' ∧ (Rights.allowGrant ∈ r' → Rights.allowGrant ∈ r'')
   asid : ∀ a asid, new = .archObjectCap a → asid ∈ acapAsid a → ∃ a', src = .archObjectCap a' ∧ asid ∈ acapAsid a'
   irq : ∀ i, i ∈ capIrqsControlled new → i ∈ capIrqsControlled src
+  io : ∀ f l o q, new = .archObjectCap (.ioPortCap f l o) → f ≤ q → q ≤ l →
+    ∃ f' l' o', src = .archObjectCap (.ioPortCap f' l' o') ∧ f' ≤ q ∧ q ≤ l'
 
 theorem AuthDerived.refl (c : Cap) : AuthDerived c c :=
-  ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun r r' h => ⟨r', h, id⟩, fun a asid h ha => ⟨a, h, ha⟩, fun _ h => h⟩
+  ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun r r' h => ⟨r', h, id⟩, fun a asid h ha => ⟨a, h, ha⟩, fun _ h => h,
+    fun f l o _ h hf hl => ⟨f, l, o, h, hf, hl⟩⟩
 
 theorem AuthDerived.trans {a b c : Cap} (h1 : AuthDerived a b) (h2 : AuthDerived b c) : AuthDerived a c :=
   ⟨fun o h => h2.refs o (h1.refs o h), fun x h => h2.auth x (h1.auth x h), fun o h => h2.untyped o (h1.untyped o h),
@@ -77,7 +86,10 @@ theorem AuthDerived.trans {a b c : Cap} (h1 : AuthDerived a b) (h2 : AuthDerived
    fun x asid h ha => by
      obtain ⟨a', h', ha'⟩ := h1.asid x asid h ha
      exact h2.asid a' asid h' ha',
-   fun i h => h2.irq i (h1.irq i h)⟩
+   fun i h => h2.irq i (h1.irq i h),
+   fun f l o q h hf hl => by
+     obtain ⟨f', l', o', h', hf', hl'⟩ := h1.io f l o q h hf hl
+     exact h2.io f' l' o' q h' hf' hl'⟩
 
 /-- A cap derived from one whose edges are in the policy has its edges in the policy. -/
 theorem CapPolicyOk.of_derived {σ σ' : State Z} {x : ObjRef} {new src : Cap} (h : CapPolicyOk aag σ x src)
@@ -98,12 +110,15 @@ theorem CapPolicyOk.of_derived {σ σ' : State Z} {x : ObjRef} {new src : Cap} (
     obtain ⟨a', hs, ha'⟩ := hd.asid a asid hc ha
     exact h.asid a' asid hs ha'
   irq i hi := h.irq i (hd.irq i hi)
+  io f l o q hc hf hl := by
+    obtain ⟨f', l', o', hs, hf', hl'⟩ := hd.io f l o q hc hf hl
+    exact h.io f' l' o' q hs hf' hl'
 
 /-- The edges depend on the holder only through its label. -/
 theorem CapPolicyOk.relabel {σ : State Z} {x x' : ObjRef} {c : Cap} (h : CapPolicyOk aag σ x c)
     (e : aag.objAbs x' = aag.objAbs x) : CapPolicyOk aag σ x' c := by
   refine ⟨fun a o ho ha => ?_, fun o ho => ?_, fun r r' rep t a hc ha hk ht => ?_, fun r r' hc => ?_,
-    fun r r' hc hg => ?_, fun a asid hc ha => ?_, fun i hi => ?_⟩
+    fun r r' hc hg => ?_, fun a asid hc ha => ?_, fun i hi => ?_, fun f l o q hc hf hl => ?_⟩
   · rw [e]; exact h.objs a o ho ha
   · rw [e]; exact h.untyped o ho
   · rw [e]; exact h.reply r r' rep t a hc ha hk ht
@@ -111,6 +126,7 @@ theorem CapPolicyOk.relabel {σ : State Z} {x x' : ObjRef} {c : Cap} (h : CapPol
   · rw [e]; exact h.replyGrantOk r r' hc hg
   · rw [e]; exact h.asid a asid hc ha
   · rw [e]; exact h.irq i hi
+  · rw [e]; exact h.io f l o q hc hf hl
 
 /-- A state with the same reply objects. -/
 theorem CapPolicyOk.of_reply {σ σ' : State Z} {x : ObjRef} {c : Cap} (h : CapPolicyOk aag σ x c)
