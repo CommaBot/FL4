@@ -1,9 +1,10 @@
 /-
-P4 (DESIGN.md §9), S3b, AArch64: **`kernelEntrySend_integrityA` is not vacuous at the Send witness** (interim:
-`wit_syscall_integrityA_partial`).
+P4 (DESIGN.md §9), S3b, AArch64: **the scaffold of `wit_syscall_integrityA`**: `kernelEntrySyscall_integrityA` at the
+Send witness (`wit_syscall_integrityA_partial`). It takes the debt as hypotheses, and `delSrc` and `hYield` cannot hold as
+stated (`AcWitDebtS3b`), so it is **not** yet a non-vacuity witness.
 
 At the P3 Send witness (`wit_top_send`: the `w1` boot state, the root thread running, a CNode Copy message through slot 2;
-oracle = VGIC maintenance, i.e. "no pending interrupt") the premises of `kernelEntrySend_integrityA` are instantiated:
+oracle = VGIC maintenance, i.e. "no pending interrupt") the premises of the theorem other than the debt are instantiated:
 * the whole P3 side is `wit_top_send`'s `SendEntryHyps`;
 * the policy is `wsAag σ0 c0` (`AcWitPolS3b`): a two-label policy refining `σ0`, the subject owning the root thread and its
   class, the bystander `true` unable to be controlled by the subject (`wsAag_nontrivial`); the flags hold;
@@ -11,14 +12,14 @@ oracle = VGIC maintenance, i.e. "no pending interrupt") the premises of `kernelE
 * `hact`, `hfire`, `hsend`, `hMax`, `limit`, `minBudget`, `chunk`, `mq`, `domains`, `grant` hold.
 
 Still **hypotheses** (not yet theorems elsewhere; the interim witness is exactly as vacuity-complete as they are): the [W] hooks
-of `ArmEnv` (`ArchInvOk`, `FinRest`, `ArchFinOk`, S2f's `del` / `delSrc`); the hooks of `armRest_of_factsB` (`RestHooksA`:
+of `ArmEnv` (`FinRest`, `ArchFinOk`, S2f's `del` / `delSrc`); the hooks of `armRest_of_factsB` (`RestHooksA`:
 `TcbHooks`, `hne`, `hYield`; `FinFacts` at the post-budget state is a hypothesis too); `hFm` (the
 preemption path: `w1`'s oracle does not reach it, so that coverage is not exercised); `hV` (`FinFacts` at the outcome, line (b)).
 A closing `wit_syscall_integrityA` replaces this once S4, S2f and S3b-A2 deliver them. Named premises: `OpaqueWA` [P], `hI`
 (the witness world's oracle), the witness parameters. New module.
 -/
 import Fl4ProofsA64.P4.AcWitPolS3b
-import Fl4ProofsA64.P4.AcEntryRecvS3b
+import Fl4ProofsA64.P4.AcEntrySyscallS3b
 import Fl4ProofsA64.P3.A64Wit2TopA
 
 set_option maxHeartbeats 4000000
@@ -56,14 +57,13 @@ abbrev WAt (r : U64) (a : WA)
     w1BfA (fun _ => []) (w1SchedScCoreA IB) Wit2.ar1_plat.ipa (w1MA IB 1) (witS r wNow mt sl uw) a
     (witSA wNow mt sl uw) P
 
-/-- **`kernelEntrySend_integrityA` at the Send witness, modulo the hooks that are not yet theorems** (module docstring). -/
+/-- **`kernelEntrySyscall_integrityA` at the Send witness, modulo the debt** (module docstring). -/
 theorem wit_syscall_integrityA_partial (O : OpaqueWA)
     (hI : ∀ n, Fl4SpecA64.irqOracle n = Fl4SpecA64.irqVGICMaintenance) (U : WitUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {r : U64} (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
     (ha : WClock a (witSA wNow mt sl uw).machineState) (number : I64) (call : Fl4SpecA64.Syscall)
     (hnum : number = syscallNumberA call) (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall)
     -- [W] / S2f hooks of `ArmEnv` (not yet theorems)
-    (hArch : ArchInvOk (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread))
     (hFR : FinRest (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) FinK)
     (hAF : ArchFinOk (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) FinK)
     (hdel : ∀ slp : CslotPtr, (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).objAbs slp.1 =
@@ -111,10 +111,15 @@ theorem wit_syscall_integrityA_partial (O : OpaqueWA)
     subst e
     exact wit_hNoVM (by rw [eb]; exact Set.mem_singleton _)
   refine ⟨wsAag_wf _ _, wsAag_refined _ _, wsAag_nontrivial _ _, ?_⟩
-  exact kernelEntrySend_integrityA Hy.hA Hy.hM Hy.hPl Hy.hIP Hy.Env Hy.hlimit Hy.hag Hy.hconv Hy.v2 Hy.arch Hy.P
-    number call hnum hc Hy.run Hy.I Hy.hCharge Hy.hScope Hy.hGap (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread)
-    ⟨trivial, trivial, Set.mem_univ _, O.hlimit, O.hag, O.chunk, hArch, hFR, hAF, hdel, hdelSrc⟩ trivial trivial O.maxIRQ
-    (wsAag_refined _ _) (wsAag_own _ _) hNoVM hHooks trivial hFm hV
+  have notRecv : ¬ IsRecvCall call := by rcases hc with rfl | rfl | rfl <;> simp [IsRecvCall]
+  have notComb : ¬ IsCombCall call := by rcases hc with rfl | rfl | rfl <;> simp [IsCombCall]
+  have notYield : call ≠ .sysYield := by rcases hc with rfl | rfl | rfl <;> decide
+  exact kernelEntrySyscall_integrityA Hy.hA Hy.hM Hy.hPl Hy.hIP Hy.Env Hy.hlimit Hy.hag Hy.hconv Hy.v2
+    (fun a' => Wit2.ar1_limit O a') Hy.arch Hy.P number false call hnum (fun _ => rfl) Hy.run Hy.I Hy.hCharge
+    ⟨fun _ => Hy.hScope, fun h => absurd h notRecv, fun h => absurd h notComb⟩ Hy.hGap
+    (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) trivial trivial (Set.mem_univ _) trivial trivial
+    trivial O.chunk O.ipaBits O.maxIRQ (wsAag_refined _ _) (wsAag_own _ _)
+    ⟨fun _ => hFR, fun _ => hAF, fun _ => hdel, fun _ => hdelSrc, fun _ => hNoVM, fun _ => hHooks, fun _ => hFm, hV⟩
 
 end
 
