@@ -2589,6 +2589,10 @@ import Fl4ProofsA64.P4.AcBridge
 import Fl4ProofsA64.P4.AcHoare
 import Fl4ProofsA64.P4.AcIrqBase
 import Fl4ProofsA64.P4.AcIrqBranches
+import Fl4ProofsA64.P4.AcIrqSgOp
+import Fl4ProofsA64.P4.AcIrqSgPrim
+import Fl4ProofsA64.P4.AcIrqSgTmo
+import Fl4ProofsA64.P4.AcIrqBudSg
 import Fl4ProofsA64.P4.AcSetObj
 import Fl4ProofsA64.P4.AcHist
 import Fl4ProofsA64.P4.AcFC

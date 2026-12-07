@@ -2,11 +2,12 @@
 P4 (DESIGN.md §9), S1, AArch64: **integrity of the interrupt entry** (`interrupt_integrityA`): the timestamp, the budget
 check, the dispatch of the accepted line, then `fl4Finish` (TCB timers, schedule, activate, VCPU check).
 Premises: `SigInv aag S σ` (`PasRefined`; [J-pending] `NtfnQueueBlockedA S`, discharged by `P4/AcIrqBridge`); `FinVm` after the body (discharged by `P4/AcIrqBridge`);
-[S] (retired in S3b) no notification-bound thread is receive-blocked); `NodesIn S σ` (holds by the choice of `S`);
-[S] the current SC's refill is sufficient after the timestamp; [S] `NoVirtNext` (the S1 non-virtualisation IRQ scope, retired in S4: the entry glue hands no VGIC
-maintenance or virtual-timer line to this path: `EntryIrqAgreeA`); the policy flags.
+`NodesIn S σ` (holds by the choice of `S`); `BudP aag σ` (the current thread is the subject's, its timeout facts; the exhausted-budget
+branch is handled by `P4/AcIrqBudSg`, so no [S] sufficient-refill premise); [S] `NoVirtNext` after the budget step (the S1 non-virtualisation
+IRQ scope, retired in S4: the entry glue hands no VGIC maintenance or virtual-timer line to this path: `EntryIrqAgreeA`); the policy flags.
 -/
 import Fl4ProofsA64.P4.AcIrqSignal
+import Fl4ProofsA64.P4.AcIrqBudSg
 import Fl4ProofsA64.P4.AcTimer
 import Fl4ProofsA64.P4.AcVcpuFinish6
 
@@ -110,6 +111,33 @@ theorem fl4HandleInterrupt_sig (hm : aag.mayEditReadyQueues) (hsend : aag.maySen
 /-- Every notification an in-range IRQ node's cap names is in `S`. -/
 def NodesIn (S : Set ObjRef) (σ : State Z) : Prop := ∀ irq, ¬ irq > maxIRQ → IrqNtfnIn S irq σ
 
+theorem NodesIn.of_sgKeep {a b : ObjRef} {σ σ' : State Z} (h : NodesIn S σ) (k : SgKeep a b σ σ') : NodesIn S σ' := by
+  intro irq hi
+  have := h irq hi
+  unfold IrqNtfnIn at this ⊢
+  rw [k.caps, k.irqNode]
+  exact this
+
+/-- **`fl4CheckBudget`** keeps `SigInv` and `NodesIn`, with S4d's `Integrity`, from `BudP`. -/
+theorem fl4CheckBudget_sig (hm : aag.mayEditReadyQueues) {s : State Unit} (hI : SigInv aag S s) (hn : NodesIn S s)
+    (hB : BudP aag s) {x : Bool × State Unit} (hx : x ∈ ((fl4CheckBudget : SMonad Unit Bool) s).1) :
+    Integrity aag s x.2 ∧ SigInv aag S x.2 ∧ NodesIn S x.2 := by
+  obtain ⟨I, hp⟩ := fl4CheckBudget_iv hm s hB x hx
+  rcases fl4CheckBudget_sg hB hx with F | ⟨a, b, k, fr⟩
+  · exact ⟨I, hI.of_frameC F, hn.of_sgKeep (a := 0) (b := 0) (SgKeep.of_frameC F)⟩
+  · exact ⟨I, hI.of_sgKeep fr k hp, hn.of_sgKeep k⟩
+
+/-- The timestamp is a frame that keeps the current thread. -/
+theorem tsFrame {σ : State Unit} {x : Unit × State Unit} (h : x ∈ ((fl4UpdateTimestamp : SMonad Unit Unit) σ).1) :
+    FrameC σ x.2 ∧ x.2.curThread = σ.curThread := by
+  unfold fl4UpdateTimestamp at h
+  obtain ⟨⟨now, s1⟩, h1, h2⟩ := bind_mem h
+  obtain ⟨ms, e1, hm⟩ := doMachineOp_mem h1
+  have e2 : x = ((), fl4TimestampState now s1) := h2
+  have es : s1 = { σ with machineState := ms } := e1
+  rw [e2, es]
+  exact ⟨⟨fun _ => Or.inl rfl, rfl, rfl, rfl, rfl, fl4ReadRawCounter_keep _ hm, rfl⟩, rfl⟩
+
 /-- The line is neither VGIC maintenance nor a virtual PPI. -/
 def NoVirt (irq : Irq) : Prop := irq ≠ irqVGICMaintenance ∧ irqVppiEventIndex irq = none
 
@@ -191,32 +219,36 @@ theorem fl4MaybeHandleInterrupt_sig (hm : aag.mayEditReadyQueues) (hsend : aag.m
 
 /-- The body of the interrupt entry. -/
 theorem interrupt_body_sig (hm : aag.mayEditReadyQueues) (hsend : aag.maySendIrqs) :
-    IV aag (fun σ => (SigInv aag S σ ∧ NodesIn S σ) ∧ ∀ x ∈ (fl4UpdateTimestamp σ).1, BudgetSuff x.2 ∧ NoVirtNext x.2)
+    IV aag (fun σ => (SigInv aag S σ ∧ NodesIn S σ) ∧ BudP aag σ ∧
+        ∀ x ∈ (fl4UpdateTimestamp σ).1, ∀ y ∈ ((fl4CheckBudget : SMonad Unit Bool) x.2).1, NoVirtNext y.2)
       (fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) : SMonad Unit Unit) (fun _ s => SigInv aag S s) := by
   unfold fl4AcceptedIrqBody
-  refine IV.bind (Q' := fun _ s => (SigInv aag S s ∧ NodesIn S s) ∧ BudgetSuff s ∧ NoVirtNext s) ?_ fun _ => ?_
+  refine IV.bind (Q' := fun _ s => (SigInv aag S s ∧ NodesIn S s) ∧ BudP aag s ∧
+    ∀ y ∈ ((fl4CheckBudget : SMonad Unit Bool) s).1, NoVirtNext y.2) ?_ fun _ => ?_
   · intro σ hs x hx
     obtain ⟨hi, hq⟩ := fl4UpdateTimestamp_keep (aag := aag) (fun s => SigInv aag S s ∧ NodesIn S s)
       (fun s s' h hk hc hn ha => ⟨h.1.keep hk hc hn ha, by
         unfold NodesIn IrqNtfnIn capsOfState; rw [hk, hn]; exact h.2⟩) σ hs.1 x hx
-    exact ⟨hi, hq, hs.2 x hx⟩
+    obtain ⟨F, c⟩ := tsFrame hx
+    exact ⟨hi, hq, hs.2.1.fck F c, hs.2.2 x hx⟩
   refine IV.bind (Q' := fun _ s => (SigInv aag S s ∧ NodesIn S s) ∧ NoVirtNext s) ?_ fun _ => ?_
-  · exact IV.conseq (fl4CheckBudget_suff_iv (fun s => (SigInv aag S s ∧ NodesIn S s) ∧ NoVirtNext s))
-      (fun s hs => ⟨⟨hs.1, hs.2.2⟩, hs.2.1⟩) fun _ _ h => h
+  · intro s hs x hx
+    obtain ⟨I, hI, hn⟩ := fl4CheckBudget_sig hm hs.1.1 hs.1.2 hs.2.1 hx
+    exact ⟨I, ⟨hI, hn⟩, hs.2.2 x hx⟩
   exact fl4MaybeHandleInterrupt_sig hm hsend
 
 /-- **Integrity of the interrupt entry.** -/
 theorem interrupt_integrityA (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
     (hsend : aag.maySendIrqs) (limit : Nat) (view : State Unit → Fl4TimerView) :
-    IV aag (fun σ => (SigInv aag S σ ∧ NodesIn S σ) ∧
-        (∀ x ∈ (fl4UpdateTimestamp σ).1, BudgetSuff x.2 ∧ NoVirtNext x.2) ∧
+    IV aag (fun σ => (SigInv aag S σ ∧ NodesIn S σ) ∧ BudP aag σ ∧
+        (∀ x ∈ (fl4UpdateTimestamp σ).1, ∀ y ∈ ((fl4CheckBudget : SMonad Unit Bool) x.2).1, NoVirtNext y.2) ∧
         ∀ x ∈ ((fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) : SMonad Unit Unit) σ).1, FinVm limit view x.2)
       (fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) >>= fun _ => fl4Finish limit view : SMonad Unit Unit)
       (fun _ s => PasRefined aag s) := by
   intro σ hs x hx
   obtain ⟨y, hy, hx'⟩ := bind_mem hx
-  have h1 := interrupt_body_sig hm hsend σ ⟨hs.1, hs.2.1⟩ y hy
-  have h2 := fl4Finish_sig hm hact hfire limit view y.2 ⟨h1.2, hs.2.2 y hy⟩ x hx'
+  have h1 := interrupt_body_sig hm hsend σ ⟨hs.1, hs.2.1, hs.2.2.1⟩ y hy
+  have h2 := fl4Finish_sig hm hact hfire limit view y.2 ⟨h1.2, hs.2.2.2 y hy⟩ x hx'
   exact ⟨h1.1.trans h2.1, h2.2⟩
 
 end

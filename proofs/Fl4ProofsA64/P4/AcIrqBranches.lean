@@ -1,8 +1,7 @@
 /-
-P4 (DESIGN.md §9), S1, AArch64: **the interrupt-entry steps that do not touch objects**: the sufficient branch of
-`fl4CheckBudget` ([S] `BudgetSuff`: the current scheduling context's head refill is sufficient for the consumed time,
-so the timeout-fault path is not reached; Architect ruling 2026-12-06) and `fl4HandleInterrupt` for an IRQ above
-`maxIRQ` or a timer IRQ ([S] the IRQ is not a signal or reserved IRQ; the signal branch is `P4/AcIrqSignal`).
+P4 (DESIGN.md §9), S1, AArch64: **the interrupt-entry steps that do not touch objects**: `fl4HandleInterrupt` for an IRQ above
+`maxIRQ` or a timer IRQ ([S] the IRQ is not a signal or reserved IRQ; the signal branch is `P4/AcIrqSignal`). (The budget
+step is `P4/AcIrqBudSg`; the [S] `BudgetSuff` scope is retired.)
 -/
 import Fl4ProofsA64.P4.AcIrqBase
 
@@ -56,30 +55,6 @@ theorem IV.getsThe {α : Type} {P : State Z → Prop} {Q : α → State Z → Pr
     simp only [hf, NonDet.assertOpt, NonDet.pure, Set.mem_singleton_iff] at hx
     subst hx
     exact ⟨Integrity.refl _ _, hQ s a hs hf⟩
-
-/-! ### `fl4CheckBudget`, sufficient branch -/
-
-/-- [S] The current scheduling context's refill is sufficient for the consumed time: `fl4CheckBudget` takes its
-first branch. -/
-def BudgetSuff (σ : State Z) : Prop :=
-  ∀ x ∈ (fl4GetScRefillSufficient (Z := Z) σ.curSc σ.consumedTime σ).1, x.1 = true
-
-theorem fl4CheckBudget_suff_iv (Φ : State Z → Prop) :
-    IV aag (fun s => Φ s ∧ BudgetSuff s) (fl4CheckBudget : SMonad Z Bool) (fun _ s => Φ s) := by
-  unfold fl4CheckBudget
-  refine IV.bind (Q' := fun c s => (Φ s ∧ BudgetSuff s) ∧ c = s.curSc)
-    (IV.gets _ fun s hs => ⟨hs, rfl⟩) fun csc => ?_
-  refine IV.bind (Q' := fun c s => (Φ s ∧ BudgetSuff s) ∧ csc = s.curSc ∧ c = s.consumedTime)
-    (IV.gets _ fun s hs => ⟨hs.1, hs.2, rfl⟩) fun consumed => ?_
-  refine IV.bind (Q' := fun suf s => Φ s ∧ suf = true) ?_ fun suf => ?_
-  · unfold fl4GetScRefillSufficient
-    refine IV.getsThe _ fun s a hs hf => ⟨hs.1.1, ?_⟩
-    obtain ⟨hc, hc'⟩ := hs.2
-    subst hc hc'
-    exact hs.1.2 (a, s) (getsThe_mem _ hf)
-  · refine IV.ite (suf = true) (fun _ => ?_) (fun hn => fun s hs => absurd hs.2 hn)
-    refine IV.bind (Q' := fun _ s => Φ s) (IV.gets _ fun s hs => hs.1) fun _ => ?_
-    exact IV.pure _ fun s hs => hs
 
 /-! ### `fl4HandleInterrupt`, non-signal branches -/
 
