@@ -10,6 +10,7 @@ points back to it. Grant is `AcIpcReplyGrant`. Not covered: the timeout-fault br
 -/
 import Fl4ProofsA64.P4.AcIpcRecv
 import Fl4ProofsA64.P4.AcIpcBuf
+import Fl4ProofsA64.P4.AcIpcTmoKeep
 
 set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
@@ -333,9 +334,18 @@ structure ReplyHyp (aag : PASA L) (sender r c : ObjRef) (tc : Tcb) (σ : State Z
     p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64
   noTimeout : ¬(isEpCap tc.tcbTimeoutHandler = true) ∨ tc.tcbFault.elim false isTimeoutFault = true
 
-/-- **`fl4DoReplyTransfer`** without grant and with no timeout fault. -/
-theorem fl4DoReplyTransfer_noGrant (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) {sender r c : ObjRef}
-    {tc : Tcb} (H : ReplyHyp aag sender r c tc σ) {x : Unit × State Z}
+/-- The timeout fault of a replied-to thread is sent to a handler endpoint that has no waiting receiver (β1): its
+timeout handler is an endpoint cap with the send right. -/
+def TmoSide (σ : State Z) (tc : Tcb) : Prop :=
+  ∃ ref badge rights, tc.tcbTimeoutHandler = .endpointCap ref badge rights ∧ Rights.allowWrite ∈ rights ∧
+    ∀ dest q, σ.kheap ref ≠ some (.endpoint (.recvEP (dest :: q)))
+
+/-- **`fl4DoReplyTransfer`** without grant: no timeout fault follows, or it is sent to a handler endpoint without a
+waiting receiver. -/
+theorem fl4DoReplyTransfer_noGrant_t (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) {sender r c : ObjRef}
+    {tc : Tcb} (H : ReplyHyp aag sender r c tc σ)
+    (hT : ¬(isEpCap tc.tcbTimeoutHandler = true) ∨ tc.tcbFault.elim false isTimeoutFault = true ∨ TmoSide σ tc)
+    {x : Unit × State Z}
     (h : x ∈ ((fl4DoReplyTransfer sender r false : SMonad Z Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   let B : Set ObjRef := {a | a ∈ authIpcBuffers σ c ∧ (aag.objAbs c, .write, aag.objAbs a) ∈ aag.policy}
@@ -381,6 +391,7 @@ theorem fl4DoReplyTransfer_noGrant (hm : aag.mayEditReadyQueues) (hp : PasRefine
     have f6 := (inferInstance : IsFC (ifSporadicCurScTestRefillUnblockCheck (Z := Z) scOpt)).fc _ _ a7
     have k6 := k4.fc hm f6
     have h6c := f6.keep_obj h4c (fun _ _ e => by cases e)
+    have hE6 : EpIff σ s6 := (epOp_replyRemove c r σ _ a3).trans (EpIff.of_frameC f6)
     obtain ⟨⟨fault, s7⟩, a9, a10⟩ := bind_mem a8
     obtain ⟨t7, ht7, e7⟩ := threadGet_mem a9
     rw [h6c] at ht7
@@ -389,7 +400,7 @@ theorem fl4DoReplyTransfer_noGrant (hm : aag.mayEditReadyQueues) (hp : PasRefine
     have es7 : s7 = s6 := (Prod.mk.inj e7).2
     rw [es7] at a10
     -- schedule the caller; the timeout-fault branch is excluded
-    have fin : ∀ (σ1 : State Z) (regs : UserRegs) (st : ThreadState), SendK aag σ c B σ1 →
+    have fin : ∀ (σ1 : State Z) (regs : UserRegs) (st : ThreadState), SendK aag σ c B σ1 → EpIff σ σ1 →
         σ1.kheap c = some (.tcb { tc with
           tcbArch := setRegs tc.tcbArch regs
           tcbState := st
@@ -404,19 +415,15 @@ theorem fl4DoReplyTransfer_noGrant (hm : aag.mayEditReadyQueues) (hp : PasRefine
               if isEpCap tcb.tcbTimeoutHandler ∧ ¬(fault.elim false isTimeoutFault = true)
               then fl4HandleTimeout c (.timeout sc.scBadge) else postpone scPtr) : SMonad Z Unit) σ1).1 →
         Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
-      intro σ1 regs st k1 h1c hst y hy
-      have close : ∀ sf : State Z, SendK aag σ c B sf → sf.kheap c = some (.tcb { tc with
-            tcbArch := setRegs tc.tcbArch regs
-            tcbState := st
-            tcbFault := none
-            tcbSchedContext := osc }) → Integrity aag σ sf ∧ PasRefined aag sf := by
-        intro sf kf hf
+      intro σ1 regs st k1 hE h1c hst y hy
+      have hrep : aag.hasAuthToLabel {aag.subject} .reply (aag.objAbs c) := ⟨aag.subject, rfl, H.reply⟩
+      have closeG : ∀ (sf : State Z) (Tf : Tcb), SendK aag σ c B sf → sf.kheap c = some (.tcb Tf) →
+          (∀ hw, objFpu hw (.tcb tc) = objFpu hw (.tcb Tf)) →
+          IntegrityObj (IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs c)) (some (.tcb tc))
+            (some (.tcb Tf)) → Integrity aag σ sf ∧ PasRefined aag sf := by
+        intro sf Tf kf hf hfpu hat
         refine ⟨?_, kf.pas⟩
-        have hrep : aag.hasAuthToLabel {aag.subject} .reply (aag.objAbs c) := ⟨aag.subject, rfl, H.reply⟩
-        have hdir : directReply aag {aag.subject} (aag.objAbs c) tc :=
-          ⟨Or.inl (by rw [hs]; trivial), hrep⟩
-        refine kf.hold.close hm H.rcv hf (fun _ => rfl)
-          (Relation.ReflTransGen.single (IntegrityAtomic.tcbReply tc regs st osc hst hdir)) (fun a => ?_)
+        refine kf.hold.close hm H.rcv hf hfpu hat (fun a => ?_)
         by_cases ha : a ∈ B
         swap
         · exact .orefl (kf.mem a ha).symm
@@ -426,6 +433,16 @@ theorem fl4DoReplyTransfer_noGrant (hm : aag.mayEditReadyQueues) (hp : PasRefine
           rw [← es]
           exact ha.2
         · exact .replyBuf c ⟨tc.tcbState, by unfold tcbStates tcbOf; rw [H.rcv]; rfl, by rw [hs]; trivial⟩ hrep ha.1 hl
+      have close : ∀ sf : State Z, SendK aag σ c B sf → sf.kheap c = some (.tcb { tc with
+            tcbArch := setRegs tc.tcbArch regs
+            tcbState := st
+            tcbFault := none
+            tcbSchedContext := osc }) → Integrity aag σ sf ∧ PasRefined aag sf := by
+        intro sf kf hf
+        have hdir : directReply aag {aag.subject} (aag.objAbs c) tc :=
+          ⟨Or.inl (by rw [hs]; trivial), hrep⟩
+        exact closeG sf _ kf hf (fun _ => rfl)
+          (Relation.ReflTransGen.single (IntegrityAtomic.tcbReply tc regs st osc hst hdir))
       obtain ⟨⟨sco, b1⟩, c1, d1⟩ := bind_mem hy
       have eb1 : b1 = σ1 := (inferInstance : IsRO (getTcbObjRef (Z := Z) Tcb.tcbSchedContext c)).ro σ1 _ c1
       rw [eb1] at d1
@@ -462,13 +479,25 @@ theorem fl4DoReplyTransfer_noGrant (hm : aag.mayEditReadyQueues) (hp : PasRefine
         rw [h1c] at this
         cases this
         rfl
-      rw [if_neg] at d6
-      · exact fcase _ IsFC.fc d6
-      · rw [htcb, efault]
-        rintro ⟨a, b⟩
-        rcases H.noTimeout with n | n
-        · exact n a
-        · exact b n
+      by_cases hcond : isEpCap tcb.tcbTimeoutHandler = true ∧ ¬(fault.elim false isTimeoutFault = true)
+      swap
+      · rw [if_neg hcond] at d6
+        exact fcase _ IsFC.fc d6
+      rw [if_pos hcond] at d6
+      rw [htcb, efault] at hcond
+      rcases hT with n | n | ⟨ref, badge, rights, hcap, hw, hno⟩
+      · exact absurd hcond.1 n
+      · exact absurd n hcond.2
+      have hcs : capsOfState σ (getTcbTimeoutHandlerPtr c) = some (.endpointCap ref badge rights) := by
+        rw [capsOfState_timeout H.rcv, hcap]
+      have edge : ∀ a, a ∈ capRightsToAuth rights true → (aag.objAbs c, a, aag.objAbs ref) ∈ aag.policy :=
+        fun a ha => hp.objs _ _ _ (.caps (getTcbTimeoutHandlerPtr c) _ ref a hcs (by simp [objRefsAc, objRefs]) ha)
+      have hnw : ∀ dest q, σ1.kheap ref ≠ some (.endpoint (.recvEP (dest :: q))) := fun dest q e =>
+        hno dest q ((hE ref _).2 e)
+      obtain ⟨pl, kT, hTc⟩ := fl4HandleTimeout_blocked hm k1 h1c (ex := .timeout sc.scBadge) hcap hw edge hrep hnw d6
+      refine closeG y.2 _ kT hTc (fun _ => rfl) (Relation.ReflTransGen.single ?_)
+      exact IntegrityAtomic.tcbTimeoutBlock tc (.timeout sc.scBadge) ref pl regs osc (by rw [hs]; trivial) hrep
+        (edge .reset (Or.inl rfl))
     cases hf : tc.tcbFault with
     | none =>
       rw [efault, hf] at a10
@@ -515,7 +544,9 @@ theorem fl4DoReplyTransfer_noGrant (hm : aag.mayEditReadyQueues) (hp : PasRefine
       rw [h8c] at ht9
       cases ht9
       have h9c := f9.keep_obj (updHeap_eq _ _) (fun _ _ e => by cases e)
-      refine fin s9 regs .running k9 (h9c.trans ?_) (Or.inl rfl) x (by rw [efault, hf]; exact b4)
+      have hE9 : EpIff σ s9 := ((hE6.trans (EpIff.of_frameC f1)).trans (EpIff.of_xfer X)).trans
+        (epOp_setThreadState c .running s8 _ b3)
+      refine fin s9 regs .running k9 hE9 (h9c.trans ?_) (Or.inl rfl) x (by rw [efault, hf]; exact b4)
       rw [← hf]
     | some f =>
       rw [efault, hf] at a10
@@ -553,7 +584,10 @@ theorem fl4DoReplyTransfer_noGrant (hm : aag.mayEditReadyQueues) (hp : PasRefine
       rw [h12c] at ht13
       cases ht13
       have h13c := f13.keep_obj (updHeap_eq _ _) (fun _ _ e => by cases e)
-      refine fin s13 regs (if restart then .restart else .inactive) k13 h13c ?_ x (by rw [efault, hf]; exact b12)
+      have hE13 : EpIff σ s13 := ((hE6.trans (EpIff.of_xfer X)).trans (epOp_threadSet _ _ s11 _ b9)).trans
+        (epOp_setThreadState c _ s12 _ b11)
+      refine fin s13 regs (if restart then .restart else .inactive) k13 hE13 h13c ?_ x
+        (by rw [efault, hf]; exact b12)
       cases restart
       · exact Or.inr (Or.inl rfl)
       · exact Or.inr (Or.inr ⟨by rw [hf]; simp, rfl⟩)
@@ -561,6 +595,13 @@ theorem fl4DoReplyTransfer_noGrant (hm : aag.mayEditReadyQueues) (hp : PasRefine
     rw [hs] at h4
     dsimp only at h4
     exact same (Prod.mk.inj (pure_mem h4)).2
+
+/-- **`fl4DoReplyTransfer`** without grant and with no timeout fault. -/
+theorem fl4DoReplyTransfer_noGrant (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) {sender r c : ObjRef}
+    {tc : Tcb} (H : ReplyHyp aag sender r c tc σ) {x : Unit × State Z}
+    (h : x ∈ ((fl4DoReplyTransfer sender r false : SMonad Z Unit) σ).1) :
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 :=
+  fl4DoReplyTransfer_noGrant_t hm hp H (H.noTimeout.imp id Or.inl) h
 
 end
 

@@ -7,7 +7,8 @@ over the endpoint, which every endpoint cap in `c`'s timeout slot confers).
 
 No [J]/[P]/[W] premises. A handler endpoint with a waiting receiver (β2) is not covered here.
 -/
-import Fl4ProofsA64.P4.AcIpcEntry
+import Fl4ProofsA64.P4.AcIpcSendTop
+import Fl4ProofsA64.P4.AcVfhSpecA
 
 set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
