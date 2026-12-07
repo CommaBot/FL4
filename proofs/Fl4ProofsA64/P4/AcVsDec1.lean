@@ -214,6 +214,71 @@ theorem decodeFrInvMap_facts {label : Data} {args : List Data} {cte : CslotPtr} 
       exact absurd (Prod.mk.inj (throwE_mem h)).1 (by intro x; cases x)
   | _ => exact (fail_no (liftE_ok h)).elim
 
+/-- **What a successful page-table map decode names** (l4v `decode_pt_inv_map`): an unmapped page-table cap, the VSpace
+root cap (the first extra cap), the slot found, and that it is an invalid entry below page level. -/
+theorem decodePtInvMap_facts {label : Data} {args : List Data} {cte : CslotPtr} {cap : ArchCap}
+    {ex : List (Cap × CslotPtr)} {σ : State Z} {inv : ArchInvocation} {s' : State Z}
+    (h : (Except.ok inv, s') ∈ ((decodePtInvMap label args cte cap ex : SEMonad Z ArchInvocation) σ).1) :
+    s' = σ ∧ 0 < ex.length ∧ ∃ p t asid vaddr pt v0 level slot,
+      cap = .pageTableCap p t none ∧ (the ex[0]?).1 = .archObjectCap (.pageTableCap pt .vsRootPtT (some (asid, v0))) ∧
+      vspaceForAsid asid σ = some pt ∧ (∀ e, σ.kheap pt ≠ some (.archObj (.ext e))) ∧
+      ptLookupSlot pt vaddr (ptesOf σ) = some (level, slot) ∧ ptesOf σ (levelType level) slot = some .invalidPTE ∧
+      ptBitsLeft level ≠ pageBits ∧
+      inv = .invokePageTable (.pageTableMap (.pageTableCap p t (some (asid, vaddr &&& ~~~(mask (ptBitsLeft level)))))
+        cte (.pageTablePTE (ppnFromPptr p)) slot level) := by
+  unfold decodePtInvMap at h
+  cases cap with
+  | pageTableCap p t md =>
+    dsimp only at h
+    by_cases hl : args.length > 1 ∧ ex.length > 0
+    · rw [if_pos hl] at h
+      obtain ⟨hmd, h1⟩ := whenE_ok h
+      have hmd' : md = none := by simpa using hmd
+      subst hmd'
+      obtain ⟨a1, s1, h2, h3⟩ := bindE_ok h1
+      obtain ⟨es1, ⟨pt, asid, v0, hvc, ea1⟩⟩ := checkVspaceRoot_ok h2
+      have es1' := es1.symm
+      subst es1'
+      subst ea1
+      obtain ⟨-, h4⟩ := whenE_ok h3
+      obtain ⟨a2, s2, h5, h6⟩ := bindE_ok h4
+      obtain ⟨es2, hv2, hn2⟩ := lookupErrorOnFailure_findVspace h5
+      have es2' := es2.symm
+      subst es2'
+      obtain ⟨hne, h7⟩ := whenE_ok h6
+      have hpt : a2 = pt := by simpa using hne
+      subst hpt
+      obtain ⟨a3, s3, h8, h9⟩ := bindE_ok h7
+      obtain ⟨hl3, es3⟩ := getsThe_memV (liftE_ok h8)
+      have es3' := es3.symm
+      subst es3'
+      obtain ⟨a4, s4, h10, h11⟩ := bindE_ok h9
+      obtain ⟨hl4, es4⟩ := getPte_mem (liftE_ok h10)
+      have es4' := es4.symm
+      subst es4'
+      obtain ⟨hnot, h12⟩ := whenE_ok h11
+      have hold : a4 = .invalidPTE := by
+        by_contra hne4
+        exact hnot (Or.inr hne4)
+      have hbits : ptBitsLeft a3.1 ≠ pageBits := fun e => hnot (Or.inl e)
+      obtain ⟨a5, s5, h13, h14⟩ := bindE_ok h12
+      obtain ⟨ea5, es5⟩ := returnOk_ok h13
+      have es5' := es5.symm
+      subst es5'
+      subst ea5
+      obtain ⟨a6, s6, h15, h16⟩ := bindE_ok h14
+      obtain ⟨ea6, es6⟩ := returnOk_ok h15
+      have es6' := es6.symm
+      subst es6'
+      subst ea6
+      obtain ⟨e7, es7⟩ := returnOk_ok h16
+      refine ⟨es7, hl.2, p, t, asid, _, a2, v0, a3.1, a3.2, rfl, hvc, hv2, hn2, hl3, ?_, hbits, ?_⟩
+      · rw [← hold]; exact hl4
+      · rw [e7]
+    · rw [if_neg hl] at h
+      exact absurd (Prod.mk.inj (throwE_mem h)).1 (by intro x; cases x)
+  | _ => exact (fail_no (liftE_ok h)).elim
+
 /-- The shape of an ok outcome of the frame decoder. -/
 def FrameShape (cap : ArchCap) (cte : CslotPtr) (inv : ArchInvocation) : Prop :=
   inv = .invokePage (.pageUnmap cap cte) ∨ (∃ ptr, inv = .invokePage (.pageGetAddr ptr)) ∨
