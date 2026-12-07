@@ -24,6 +24,14 @@ theorem spec_of_liftME {α : Type} {σ : State Unit} {f : α → Fl4ArchInvocati
   obtain ⟨a, hb, hm⟩ := liftME_ok h
   exact ⟨a, hb.symm, hm⟩
 
+theorem extKindOfAsid_state {asid : Asid} {σ : State Unit} {k : Option ExtRootKind} {s1 : State Unit}
+    (h : (k, s1) ∈ ((extKindOfAsid asid : SMonad Unit (Option ExtRootKind)) σ).1) : s1 = σ := by
+  unfold extKindOfAsid at h
+  obtain ⟨y1, hy1, h1⟩ := bind_mem h
+  have e1 : y1 = (asidRootKind σ asid, σ) := hy1
+  subst e1
+  exact congrArg Prod.snd (pure_mem h1)
+
 /-- **The `spec` arm of the arch decoder.** -/
 theorem fl4ArchDecode_spec_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot : RootAlignedA σ)
     (lvUniq : ∀ q sh sh', VsReach σ q sh → VsReach σ q sh' → sh = sh')
@@ -40,6 +48,8 @@ theorem fl4ArchDecode_spec_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot 
       VsArchInvOk aag σ inv)
     {calling : Bool} {l : Fl4Label} {args : List Data} {xSlot : CapRef} {cte : CslotPtr} {cap : ArchCap}
     {ex : List (Cap × CslotPtr)} {i : ArchInvocation} {s' : State Unit}
+    (hvset : ∀ {cap ex i s'}, (Except.ok i, s') ∈ ((decodeVcpuSetTcb cap ex : SEMonad Unit ArchInvocation) σ).1 →
+      VsArchInvOk aag σ i)
     (hs2f : ∀ p R sz d m, cap = .ext (.stage2FrameCap p R sz d m) →
       ∀ {i s'}, (Except.ok i, s') ∈ ((archDecodeInvocation (specLabelWord l) args xSlot cte (.frameCap p R sz d m) ex :
         SEMonad Unit ArchInvocation) σ).1 → VsArchInvOk aag σ i)
@@ -52,8 +62,112 @@ theorem fl4ArchDecode_spec_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot 
     fun hm => archDecode_vs_ok hp hroot lvUniq hunm hptal hctl hpool hvcpu hc hex hm
   unfold fl4ArchDecodeInvocation at h
   dsimp only at h
-  sorry
-
+  -- the leaves: a throw, a `liftME` / `returnOk` of a non-`spec` invocation, or the `spec` decoders
+  have fin : ∀ {m : SEMonad Unit ArchInvocation}, (∀ {i s'}, (Except.ok i, s') ∈ (m σ).1 → VsArchInvOk aag σ i) →
+      (Except.ok (Fl4ArchInvocation.spec i), s') ∈ ((NonDetE.liftME Fl4ArchInvocation.spec m : SEMonad Unit Fl4ArchInvocation) σ).1 →
+      VsArchInvOk aag σ i := by
+    intro m hm h
+    obtain ⟨a, hb, hm'⟩ := spec_of_liftME h
+    cases hb
+    exact hm hm'
+  have fin2 : ∀ {α : Type} {f : α → Fl4ArchInvocation} {m : SEMonad Unit α}, (∀ a, f a ≠ .spec i) →
+      (Except.ok (Fl4ArchInvocation.spec i), s') ∈ ((NonDetE.liftME f m : SEMonad Unit Fl4ArchInvocation) σ).1 →
+      VsArchInvOk aag σ i := by
+    intro α f m hne h
+    obtain ⟨a, hb, -⟩ := spec_of_liftME h
+    exact absurd hb (hne a)
+  have thr : ∀ {e : SyscallError},
+      (Except.ok (Fl4ArchInvocation.spec i), s') ∈ ((NonDetE.throwError e : SEMonad Unit Fl4ArchInvocation) σ).1 → False :=
+    fun h => absurd (Prod.mk.inj (throwE_mem h)).1 (by intro x; cases x)
+  have kind : ∀ {mapped : Option (Asid × VSpaceRef)} {k : Option ExtRootKind} {s1 : State Unit},
+      (Except.ok k, s1) ∈ ((match mapped with
+        | some (asid, _) => NonDetE.liftE (extKindOfAsid asid)
+        | none => NonDetE.returnOk none : SEMonad Unit (Option ExtRootKind)) σ).1 → s1 = σ := by
+    intro mapped k s1 hk
+    cases mapped with
+    | none => exact (returnOk_ok hk).2
+    | some av => obtain ⟨asid, v⟩ := av; exact extKindOfAsid_state (liftE_ok hk)
+  cases cap with
+  | ext e =>
+    cases e with
+    | stage2VSpaceCap a b => exact fin2 (fun a e => by cases e) h
+    | highVSpaceCap a b => exact (thr h).elim
+    | stage2FrameCap p R sz d m =>
+      split_ifs at h
+      · exact fin2 (fun a e => by cases e) h
+      · exact fin2 (fun a e => by cases e) h
+      · exact fin2 (fun a e => by cases e) h
+      · split at h <;> first | exact fin2 (fun a e => by cases e) h | exact (thr h).elim
+      · have e := (returnOk_ok h).1; cases e
+      · exact fin (fun hm => hs2f _ _ _ _ _ rfl hm) h
+  | frameCap p R sz d m =>
+    split_ifs at h
+    · exact fin2 (fun a e => by cases e) h
+    · obtain ⟨k, s1, hk, h2⟩ := bindE_ok h
+      have e := kind hk; subst e
+      cases k <;> exact fin2 (fun a e => by cases e) h2
+    · obtain ⟨k, s1, hk, h2⟩ := bindE_ok h
+      have e := kind hk; subst e
+      cases k with
+      | some _ => exact fin2 (fun a e => by cases e) h2
+      | none => exact fin (fun hm => (decodeFl4FrInvFlush_shape hm).ok) h2
+    · split at h <;> first | exact fin2 (fun a e => by cases e) h | exact fin A h
+    · split at h
+      · obtain ⟨k, s1, hk, h2⟩ := bindE_ok h
+        have e := extKindOfAsid_state (liftE_ok hk); subst e
+        cases k with
+        | some _ => have e := (returnOk_ok h2).1; cases e
+        | none => exact fin A h2
+      · exact fin A h
+    · exact fin A h
+  | pageTableCap p t m =>
+    cases t with
+    | vsRootPtT =>
+      split_ifs at h
+      · exact fin (fun hm => (decodeFl4VsInvFlush_shape hm).ok) h
+      · exact fin A h
+    | normalPtT =>
+      split_ifs at h
+      · split at h
+        · obtain ⟨-, h2⟩ := whenE_ok h
+          split at h2 <;> first | exact fin2 (fun a e => by cases e) h2 | exact fin A h2
+        · exact fin A h
+      · split at h
+        · obtain ⟨k, s1, hk, h2⟩ := bindE_ok h
+          have e := extKindOfAsid_state (liftE_ok hk); subst e
+          cases k with
+          | some _ =>
+            obtain ⟨f, s2, -, h3⟩ := bindE_ok h2
+            obtain ⟨-, h4⟩ := unlessE_ok h3
+            have e := (returnOk_ok h4).1; cases e
+          | none => exact fin A h2
+        · exact fin A h
+      · exact fin A h
+  | asidPoolCap p b =>
+    split at h
+    · split_ifs at h
+      · exact fin2 (fun a e => by cases e) h
+      · exact fin A h
+    · exact fin A h
+  | vcpuCap v =>
+    split_ifs at h
+    · exact fin2 (fun a e => by cases e) h
+    · exact fin2 (fun a e => by cases e) h
+    · exact fin2 (fun a e => by cases e) h
+    · exact fin2 (fun a e => by cases e) h
+    · exact fin2 (fun a e => by cases e) h
+    · exact fin2 (fun a e => by cases e) h
+    · exact fin2 (fun a e => by cases e) h
+    · obtain ⟨j, s1, hj, h2⟩ := bindE_ok h
+      split at h2
+      · have e := (returnOk_ok h2).1; cases e
+      · have e := (returnOk_ok h2).1
+        cases e
+        exact hvset hj
+    · exact fin A h
+  | asidControlCap => exact fin A h
+  | sgiSignalCap a b => exact fin A h
+  | smcCap a => exact fin A h
 end
 
 end Fl4ProofsA64.P4
