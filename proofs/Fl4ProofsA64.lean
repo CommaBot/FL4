@@ -2893,3 +2893,7 @@ import Fl4ProofsA64.P4.ConfWake
 import Fl4ProofsA64.P4.ConfSendPartner
 import Fl4ProofsA64.P4.ConfSendPartnerWit
 import Fl4ProofsA64.P4.ConfRecvPartner
+import Fl4ProofsA64.P4.ConfRecvPartnerWit
+import Fl4ProofsA64.P4.ConfSendTop
+import Fl4ProofsA64.P4.ConfRecvTop
+import Fl4ProofsA64.P4.ConfTopInv
