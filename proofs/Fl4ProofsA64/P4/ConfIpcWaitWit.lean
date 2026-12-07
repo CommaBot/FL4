@@ -6,6 +6,7 @@ an outcome, the outcomes still differ and are `ReadsEquiv` for `lo`. `wW_noPartn
 whole-function theorems. No premises.
 -/
 import Fl4ProofsA64.P4.ConfIpcNoPartner
+import Fl4ProofsA64.P4.ConfReplyPush
 import Fl4ProofsA64.P4.ConfSignal
 
 namespace Fl4ProofsA64.P4
@@ -127,6 +128,17 @@ theorem wW_noPartner (o : Notification) :
   · rw [k2] at h; simp at h; exact h.symm
   · rw [k1] at h; simp at h; subst h; rfl
   · rw [k3] at h; simp at h; subst h; rfl
+
+theorem replyPush_noDonate_nonvacuous : WaitNonvacuous (replyPush 1 1 3 false) := by
+  have p : ∀ o, NoDonatePre 1 1 3 false (wW o) := fun o =>
+    ⟨(wW_pre o).thread, (wW_pre o).thread, (wW_pre o).reply, fun h => Bool.noConfusion h.2.2⟩
+  have k : ∀ o, (replyPushStep (wW o) 1 3).kheap 0 = some (.notification o) := fun o => by
+    unfold replyPushStep
+    rw [blockStep_kheap, Function.update_of_ne (by decide), updK_kheap, Function.update_of_ne (by decide)]
+    simp [wW, updK]
+  exact waitNonvacuous_of (step := fun σ => replyPushStep σ 1 3) (replyPush_noDonate_reads_respects _ _ 1 1 3 false)
+    (p _) (p _) (congrArg Prod.fst (replyPush_noDonate_out (p nIdle)))
+    (congrArg Prod.fst (replyPush_noDonate_out (p nAct))) (k _) (k _)
 
 end
 
