@@ -9,6 +9,7 @@ import Fl4ProofsA64.P4.AcFinScFin
 import Fl4ProofsA64.P4.AcFinReplyArm
 import Fl4ProofsA64.P4.AcTcbFpu
 import Fl4ProofsA64.P4.AcFinIrqArm
+import Fl4ProofsA64.P4.AcTcbPrio
 
 namespace Fl4ProofsA64.P4
 
@@ -542,6 +543,54 @@ theorem finRest_K'' (hm : aag.mayEditReadyQueues) : FinRest aag FinK'' where
   irqHandler i := irqArm_finK'' hm i
   vcpu v := vcpuArm_finK'' v
 
+
+/-- `setThreadState t .restart` of a thread of the subject. -/
+theorem setRestart_own_fin {σ : State Unit} {t : ObjRef} {x : Unit × State Unit} (hp : PasRefined aag σ)
+    (hown : aag.objAbs t = aag.subject) (h : x ∈ ((setThreadState t .restart : SMonad Unit Unit) σ).1) :
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+  obtain ⟨tc, htc, fr⟩ := setThreadState_out h
+  exact ⟨Integrity.trans (Integrity.of_ownedUpd σ t _ hown) (Integrity.of_frame fr),
+    (hp.of_shrink htc (new := .tcb { tc with tcbState := .restart })
+      ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, fun _ h => by simp [tcbStToAuth] at h,
+        fun _ _ _ h => by simp at h⟩).of_frameU fr⟩
+
+/-- **The restated `restart` hook, proved unguarded**: `fl4TcbRestart` of a thread of the subject (`cancelIpc` for every
+state, then `restart`, the scheduler steps and `fl4SchedContextResume`). -/
+theorem restart_fin (hm : aag.mayEditReadyQueues) {t : ObjRef} (hown : aag.objAbs t = aag.subject) :
+    PIV aag (fl4TcbRestart t : SMonad Unit Unit) := by
+  intro σ hp x h
+  unfold fl4TcbRestart at h
+  obtain ⟨⟨st, s1⟩, h1, h2⟩ := bind_mem h
+  unfold getThreadState at h1
+  obtain ⟨tc, htc, e1⟩ := threadGet_memF h1
+  have es : s1 = σ := (Prod.mk.inj e1).2
+  rw [es] at h2
+  rcases when_mem h2 with w | w
+  · obtain ⟨⟨u1, s2⟩, w1, w2⟩ := bind_mem w
+    obtain ⟨I1, P1⟩ : Integrity aag σ s2 ∧ PasRefined aag s2 := by
+      by_cases hr : ∃ r, tcbStates σ t = some (.blockedOnReply r)
+      · obtain ⟨r, hr⟩ := hr
+        exact cancelIpc_reply_fin hp hown hr w1
+      · exact cancelIpc_own_fin hp hown (fun r h => hr ⟨r, h⟩) w1
+    obtain ⟨⟨u2, s3⟩, w3, w4⟩ := bind_mem w2
+    obtain ⟨I2, P2⟩ := setRestart_own_fin P1 hown w3
+    obtain ⟨⟨sc, s4⟩, w5, w6⟩ := bind_mem w4
+    obtain ⟨t5, -, e5⟩ := getTcbObjRef_mem w5
+    have es4 : s4 = s3 := (Prod.mk.inj e5).2
+    rw [es4] at w6
+    obtain ⟨⟨u3, s5⟩, w7, w8⟩ := bind_mem w6
+    obtain ⟨I3, P3⟩ := schedLeaf_fin hm P2 w7
+    obtain ⟨⟨u4, s6⟩, w9, w10⟩ := bind_mem w8
+    obtain ⟨I4, P4⟩ : Integrity aag s5 s6 ∧ PasRefined aag s6 := by
+      cases sc with
+      | none =>
+        have e : (u4, s6) = ((), s5) := w9
+        rw [(Prod.mk.inj e).2]; exact ⟨Integrity.refl _ _, P3⟩
+      | some p => exact (fl4SchedContextResume_piv hm p) s5 P3 _ w9
+    obtain ⟨I5, P5⟩ := schedLeaf_fin hm P4 w10
+    exact ⟨Integrity.trans I1 (Integrity.trans I2 (Integrity.trans I3 (Integrity.trans I4 I5))), P5⟩
+  · have e : x = ((), σ) := w
+    rw [e]; exact ⟨Integrity.refl _ _, hp⟩
 
 end
 
