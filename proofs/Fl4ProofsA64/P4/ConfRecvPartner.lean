@@ -28,21 +28,33 @@ structure SendHead (p e d : ObjRef) (pl : SenderPayload) (σ : State Unit) : Pro
   sender : ∀ x, σ.kheap d = some (.tcb x) → x.tcbState = .blockedOnSend e pl ∧ x.tcbSchedContext = none
   unbound : NtfnQuiet p σ
 
+/-- `SendHead` with the sender's scheduling context `sco` (`none` for `SendHead`): donation round 1. -/
+structure SendHeadG (p e d : ObjRef) (pl : SenderPayload) (sco : Option ObjRef) (σ : State Unit) : Prop where
+  ep : ∃ q, σ.kheap e = some (.endpoint (.sendEP (d :: q)))
+  xfer : TransferRegsPre d p pl.senderCanGrant σ
+  sender : ∀ x, σ.kheap d = some (.tcb x) → x.tcbState = .blockedOnSend e pl ∧ x.tcbSchedContext = sco
+  unbound : NtfnQuiet p σ
+
+theorem SendHead.toG {p e d : ObjRef} {pl : SenderPayload} {σ : State Unit} (h : SendHead p e d pl σ) :
+    SendHeadG p e d pl none σ := ⟨h.ep, h.xfer, h.sender, h.unbound⟩
+
 def rxStep (σ : State Unit) (p e d : ObjRef) (badge : Badge) : State Unit :=
   updK (deqStep σ e d) p (xferObj d p badge (deqStep σ e d))
 
-structure RecvFacts (p e d : ObjRef) (pl : SenderPayload) (σ : State Unit) : Prop where
+structure RecvFactsG (p e d : ObjRef) (pl : SenderPayload) (sco : Option ObjRef) (σ : State Unit) : Prop where
   deq : tcbEpDequeue (Z := Unit) d e σ = ({((), deqStep σ e d)}, False)
   pre : TransferRegsPre d p pl.senderCanGrant (deqStep σ e d)
   state : ∃ x, (deqStep σ e d).kheap d = some (.tcb x) ∧ x.tcbState = .blockedOnSend e pl
   move : doIpcTransfer (Z := Unit) d (some e) pl.senderBadge pl.senderCanGrant p (deqStep σ e d) =
     ({((), rxStep σ p e d pl.senderBadge)}, False)
-  sender : ∃ x, (rxStep σ p e d pl.senderBadge).kheap d = some (.tcb x) ∧ x.tcbSchedContext = none ∧ x.tcbFault = none
+  sender : ∃ x, (rxStep σ p e d pl.senderBadge).kheap d = some (.tcb x) ∧ x.tcbSchedContext = sco ∧ x.tcbFault = none
   receiver : ∃ x, (rxStep σ p e d pl.senderBadge).kheap p = some (.tcb x)
   rest : ∀ y, y ≠ p → y ≠ e → (rxStep σ p e d pl.senderBadge).kheap y = σ.kheap y
 
-theorem recv_facts {p e d : ObjRef} {pl : SenderPayload} {σ : State Unit} (h : SendHead p e d pl σ) :
-    RecvFacts p e d pl σ := by
+abbrev RecvFacts (p e d : ObjRef) (pl : SenderPayload) (σ : State Unit) : Prop := RecvFactsG p e d pl none σ
+
+theorem recv_facts_g {p e d : ObjRef} {pl : SenderPayload} {sco : Option ObjRef} {σ : State Unit} (h : SendHeadG p e d pl sco σ) :
+    RecvFactsG p e d pl sco σ := by
   obtain ⟨q, hq⟩ := h.ep
   obtain ⟨hne, xs, xr, hks, hkr, hf, hnb, hc⟩ := h.xfer
   have de : d ≠ e := fun c => by rw [c, hq] at hks; simp at hks
@@ -68,8 +80,12 @@ theorem recv_facts {p e d : ObjRef} {pl : SenderPayload} {σ : State Unit} (h : 
     subst h1 h2
     rw [h3]; unfold rxStep; rw [xo]
 
-theorem recv_equiv {aag : PASA L} {l : L} {p e d : ObjRef} {pl : SenderPayload} {s t : State Unit} (hd : aag.canRead d)
-    (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : SendHead p e d pl s) (ht : SendHead p e d pl t) :
+theorem recv_facts {p e d : ObjRef} {pl : SenderPayload} {σ : State Unit} (h : SendHead p e d pl σ) :
+    RecvFacts p e d pl σ := recv_facts_g h.toG
+
+theorem recv_equiv_g {aag : PASA L} {l : L} {p e d : ObjRef} {pl : SenderPayload} {sco : Option ObjRef} {s t : State Unit}
+    (hd : aag.canRead d) (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : SendHeadG p e d pl sco s)
+    (ht : SendHeadG p e d pl sco t) :
     ReadsEquiv aag (rxStep s p e d pl.senderBadge) (rxStep t p e d pl.senderBadge) ∧
       AffectsEquiv aag l (rxStep s p e d pl.senderBadge) (rxStep t p e d pl.senderBadge) := by
   obtain ⟨q, hq⟩ := hs.ep
@@ -82,14 +98,20 @@ theorem recv_equiv {aag : PASA L} {l : L} {p e d : ObjRef} {pl : SenderPayload} 
       rw [hq, hq'] at c
       simp only [Option.some.injEq, KernelObject.endpoint.injEq] at c
       rw [es, et, c]
-  have fs := recv_facts hs
-  have ft := recv_facts ht
+  have fs := recv_facts_g hs
+  have ft := recv_facts_g ht
   have m1 : ((), rxStep s p e d pl.senderBadge) ∈
       (doIpcTransfer (Z := Unit) d (some e) pl.senderBadge pl.senderCanGrant p (deqStep s e d)).1 := by rw [fs.move]; rfl
   have m2 : ((), rxStep t p e d pl.senderBadge) ∈
       (doIpcTransfer (Z := Unit) d (some e) pl.senderBadge pl.senderCanGrant p (deqStep t e d)).1 := by rw [ft.move]; rfl
   exact (doIpcTransfer_regs_reads_respects aag l d p (some e) pl.senderBadge pl.senderCanGrant hd _ _ w.1 w.2 fs.pre ft.pre
     _ m1 _ m2).2
+
+theorem recv_equiv {aag : PASA L} {l : L} {p e d : ObjRef} {pl : SenderPayload} {s t : State Unit} (hd : aag.canRead d)
+    (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : SendHead p e d pl s) (ht : SendHead p e d pl t) :
+    ReadsEquiv aag (rxStep s p e d pl.senderBadge) (rxStep t p e d pl.senderBadge) ∧
+      AffectsEquiv aag l (rxStep s p e d pl.senderBadge) (rxStep t p e d pl.senderBadge) :=
+  recv_equiv_g hd hI hA hs.toG ht.toG
 
 /-! ### Plain Send waiting -/
 

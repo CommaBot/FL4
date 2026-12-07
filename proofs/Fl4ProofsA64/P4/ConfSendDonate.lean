@@ -21,15 +21,30 @@ variable {L : Type}
 /-! ### The thread running again with its (donated) scheduling context -/
 
 /-- **[S] `sporadic`, removed by round 2 `ConfRefill`**: with a non-sporadic context the refill test is a no-op. -/
-theorem ifSporadic_nop {σ : State Unit} {scp : ObjRef} {c : SchedContext} {n : Nat}
+theorem ifCond_nop {σ : State Unit} {scp : ObjRef} {c : SchedContext} {n : Nat} (asst : Option Bool)
     (hk : σ.kheap scp = some (.schedContext c n)) (hs : c.scSporadic = false) :
-    ifSporadicCurScTestRefillUnblockCheck (Z := Unit) (some scp) σ = ({((), σ)}, False) := by
-  unfold ifSporadicCurScTestRefillUnblockCheck ifCondRefillUnblockCheck
+    ifCondRefillUnblockCheck (Z := Unit) (some scp) (some false) asst σ = ({((), σ)}, False) := by
+  unfold ifCondRefillUnblockCheck
   simp only [NonDet.maybeM]
   rw [nd_bind_one (getSchedContext_eq' hk), nd_gets_bind, nd_pure_bind']
   unfold NonDet.when
   rw [if_neg (fun h => by simp [hs] at h)]
   exact np σ
+
+theorem ifSporadic_nop {σ : State Unit} {scp : ObjRef} {c : SchedContext} {n : Nat}
+    (hk : σ.kheap scp = some (.schedContext c n)) (hs : c.scSporadic = false) :
+    ifSporadicCurScTestRefillUnblockCheck (Z := Unit) (some scp) σ = ({((), σ)}, False) := ifCond_nop _ hk hs
+
+theorem ifSporadicAssert_nop {σ : State Unit} {scp : ObjRef} {c : SchedContext} {n : Nat}
+    (hk : σ.kheap scp = some (.schedContext c n)) (hs : c.scSporadic = false) :
+    ifSporadicCurScAssertRefillUnblockCheck (Z := Unit) (some scp) σ = ({((), σ)}, False) := ifCond_nop _ hk hs
+
+/-- `set_thread_state d Running` of a thread that is not the current one: only its TCB changes. -/
+theorem setRun_eq {σ : State Unit} {d : ObjRef} {x : Tcb} (hk : σ.kheap d = some (.tcb x)) (hdc : d ≠ σ.curThread) :
+    setThreadState (Z := Unit) d .running σ = ({((), updK σ d (.tcb { x with tcbState := .running }))}, False) := by
+  rw [setThreadState_eq _ hk]
+  unfold stsAct
+  rw [if_neg (fun c => hdc c.1)]
 
 /-- `d` (not the current thread) with its context `sc` becomes `Running`, the refill test is a no-op, `possibleSwitchTo d`. -/
 def runSwStep (σ : State Unit) (d : ObjRef) (x : Tcb) : State Unit :=
@@ -42,10 +57,7 @@ theorem runSw_out {σ : State Unit} {d sc : ObjRef} {c : SchedContext} {n : Nat}
         let destSc ← getTcbObjRef Tcb.tcbSchedContext d
         ifSporadicCurScTestRefillUnblockCheck destSc
         possibleSwitchTo d : SMonad Unit Unit) σ = ({((), runSwStep σ d x)}, False) := by
-  have hset : setThreadState (Z := Unit) d .running σ = ({((), updK σ d (.tcb { x with tcbState := .running }))}, False) := by
-    rw [setThreadState_eq _ hk]
-    unfold stsAct
-    rw [if_neg (fun c => hdc c.1)]
+  have hset := setRun_eq hk hdc
   have kd : (updK σ d (.tcb { x with tcbState := .running })).kheap d = some (.tcb { x with tcbState := .running }) := by
     rw [updK_kheap, Function.update_self]
   have dsc : sc ≠ d := fun e => by rw [e, hk] at hsc; cases hsc
