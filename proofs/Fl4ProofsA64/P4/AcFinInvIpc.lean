@@ -81,7 +81,7 @@ theorem setThreadState_K {σ : State Unit} (h : FinK σ) {t : ObjRef} (u : Unque
     FinK x.2 ∧ (∀ c, Avail σ c → Avail x.2 c) ∧ ∃ y, x.2.kheap t = some (.tcb y) ∧ y.tcbState = st := by
   unfold setThreadState at hx
   obtain ⟨⟨v, s1⟩, h1, g⟩ := bind_mem hx
-  obtain ⟨y, hy, e⟩ := threadSet_mem h1
+  obtain ⟨y, hy, e⟩ := threadSet_memF h1
   cases e
   have K1 := h.setTcb (x' := { y with tcbState := st }) hy rfl (Or.inr u) (Or.inl rfl)
   have kh := setThreadStateAct_kh t _ x g
@@ -187,7 +187,7 @@ theorem restartNtfnWaiter_K (hS : SchedKeepK) {σ : State Unit} (h : FinK σ) {t
       ifSporadicCurScAssertRefillUnblockCheck sc >>= fun _ => (possibleSwitchTo t : SMonad Unit Unit)) := by
     refine KN.bind (fun σ hk x hx => ?_) fun sc => KN.bind (KN.of_KS (hS.unblock sc)) fun _ => KN.of_KS (hS.switch t)
     unfold getTcbObjRef at hx
-    obtain ⟨_, -, e⟩ := threadGet_mem hx
+    obtain ⟨_, -, e⟩ := threadGet_memF hx
     rw [e]; exact ⟨hk, fun _ h => h⟩
   obtain ⟨K3, A3⟩ := rest s2 K2 x h4
   exact ⟨K3, fun c hc => A3 c (A2 c (A1 c hc))⟩
@@ -373,7 +373,7 @@ theorem restartThreadIfNoFault_K (hS : SchedKeepK) {σ : State Unit} (h : FinK �
     FinK x.2 ∧ ∀ c, Avail σ c → Avail x.2 c := by
   unfold restartThreadIfNoFault at hx
   obtain ⟨⟨f, s0⟩, h1, g⟩ := bind_mem hx
-  obtain ⟨_, -, e⟩ := threadGet_mem h1
+  obtain ⟨_, -, e⟩ := threadGet_memF h1
   cases e
   dsimp only at g
   split at g
@@ -383,7 +383,7 @@ theorem restartThreadIfNoFault_K (hS : SchedKeepK) {σ : State Unit} (h : FinK �
         ifSporadicCurScAssertRefillUnblockCheck sc >>= fun _ => (possibleSwitchTo t : SMonad Unit Unit)) := by
       refine KN.bind (fun σ hk x hx => ?_) fun sc => KN.bind (KN.of_KS (hS.unblock sc)) fun _ => KN.of_KS (hS.switch t)
       unfold getTcbObjRef at hx
-      obtain ⟨_, -, e⟩ := threadGet_mem hx
+      obtain ⟨_, -, e⟩ := threadGet_memF hx
       rw [e]; exact ⟨hk, fun _ h => h⟩
     obtain ⟨K2, A2⟩ := rest s1 K1 x g2
     exact ⟨K2, fun c hc => A2 c (A1 c hc)⟩
@@ -467,7 +467,7 @@ theorem restartEpWaiter_K (hS : SchedKeepK) {σ : State Unit} (h : FinK σ) {t p
     exact (hsub t hm).2 rfl
   obtain ⟨⟨st, s2⟩, h3, g3⟩ := bind_mem h2
   unfold getThreadState at h3
-  obtain ⟨tc', htc', e⟩ := threadGet_mem h3
+  obtain ⟨tc', htc', e⟩ := threadGet_memF h3
   cases htc1.symm.trans htc'
   cases e
   obtain ⟨y6, hy6, g4⟩ := bind_mem g3
@@ -512,7 +512,7 @@ theorem restartEpWaiter_K (hS : SchedKeepK) {σ : State Unit} (h : FinK σ) {t p
       subst e8
       obtain ⟨⟨st9, t9⟩, w3, v3⟩ := bind_mem v2
       unfold getThreadState at w3
-      obtain ⟨_, -, e9⟩ := threadGet_mem w3
+      obtain ⟨_, -, e9⟩ := threadGet_memF w3
       cases e9
       obtain ⟨y10, w4, v4⟩ := bind_mem v3
       obtain ⟨-, e10⟩ := w4

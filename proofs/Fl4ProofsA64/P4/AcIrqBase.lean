@@ -83,12 +83,15 @@ theorem stateObjsToPolicy_of_eq {σ σ' : State Z} (hk : σ'.kheap = σ.kheap) (
   | scTcb _ _ h1 => exact .scTcb _ _ (hk ▸ h1)
   | tcbSc _ _ h1 => exact .tcbSc _ _ (tcbo ▸ h1)
   | ntfnSc _ _ h1 => exact .ntfnSc _ _ (hk ▸ h1)
-  | replyCapTcb _ _ _ h1 => exact .replyCapTcb _ _ _ (by simpa [cs, hk] using h1)
+  | replyCapTcb _ _ _ _ h1 => exact .replyCapTcb _ _ _ _ (by simpa [cs, hk] using h1)
+  | scReply _ _ h1 => exact .scReply _ _ (hk ▸ h1)
 
 theorem PasRefined.of_frame {aag : PASA L} {σ σ' : State Z} (hp : PasRefined aag σ) (hk : σ'.kheap = σ.kheap)
     (hc : σ'.cdt = σ.cdt) (hi : σ'.interruptIrqNode = σ.interruptIrqNode)
     (ha : σ'.archState.armAsidTable = σ.archState.armAsidTable) : PasRefined aag σ' where
   wf := hp.wf
+  replyCapLabel := fun sl r rr h => hp.replyCapLabel sl r rr (by simpa [capsOfState, hk] using h)
+  recvReplyLabel := fun t x ep r pl h => hp.recvReplyLabel t x ep r pl (hk ▸ h)
   irqMap := fun i => by rw [hi]; exact hp.irqMap i
   domMap := fun p t h => hp.domMap p t (hk ▸ h)
   objs := fun x a y h => hp.objs x a y (stateObjsToPolicy_of_eq hk hc h)

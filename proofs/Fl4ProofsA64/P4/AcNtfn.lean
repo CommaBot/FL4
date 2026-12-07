@@ -84,6 +84,8 @@ theorem PasRefined.of_ntfnUpdate {σ σ' : State Z} {n : ObjRef} {xo xo' : Notif
     · rw [hk, Function.update_of_ne hx] at hv; exact hv
   refine
   { wf := hp.wf
+    replyCapLabel := fun sl r rr hs => hp.replyCapLabel sl r rr (by simpa [cs] using hs)
+    recvReplyLabel := fun t x ep r pl hq hst => hp.recvReplyLabel t x ep r pl (nt t _ hq (by simp)) hst
     irqMap := fun i => by rw [hirq]; exact hp.irqMap i
     domMap := fun q tq hq => hp.domMap q tq (nt q _ hq (by simp))
     objs := fun x a y hs => hp.objs x a y ?_
@@ -122,9 +124,12 @@ theorem PasRefined.of_ntfnUpdate {σ σ' : State Z} {n : ObjRef} {xo xo' : Notif
       exact .ntfnSc m sc ⟨xo, hold, by rw [← hsc]; exact ht⟩
     · rw [hk, Function.update_of_ne hx] at hv
       exact .ntfnSc m sc ⟨y, hv, ht⟩
-  | .replyCapTcb _ _ _ h1 =>
-    obtain ⟨r', hc, rep, hr, ht⟩ := h1
-    exact .replyCapTcb _ _ _ ⟨r', by rwa [cs] at hc, rep, nt _ _ hr (by simp), ht⟩
+  | .replyCapTcb _ _ _ _ h1 =>
+    obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
+    exact .replyCapTcb _ _ _ _ ⟨r', by rwa [cs] at hc, ha, rep, nt _ _ hr (by simp), ht⟩
+  | .scReply _ _ h1 =>
+    obtain ⟨s, n0, hv, hr⟩ := h1
+    exact .scReply _ _ ⟨s, n0, nt _ _ hv (by simp), hr⟩
 
 end
 

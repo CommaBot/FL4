@@ -23,11 +23,13 @@ def ObjShrink : KernelObject → KernelObject → Prop
       (t'.tcbArch.tcbVcpu = t.tcbArch.tcbVcpu ∨ t'.tcbArch.tcbVcpu = none) ∧
       (t'.tcbExt.tcbRunVcpu = t.tcbExt.tcbRunVcpu ∨ t'.tcbExt.tcbRunVcpu = none) ∧
       (t'.tcbSchedContext = t.tcbSchedContext ∨ t'.tcbSchedContext = none) ∧ t'.tcbDomain = t.tcbDomain ∧
-      (∀ x ∈ tcbStToAuth t'.tcbState, x ∈ tcbStToAuth t.tcbState)
+      (∀ x ∈ tcbStToAuth t'.tcbState, x ∈ tcbStToAuth t.tcbState) ∧
+      (∀ ep r pl, t'.tcbState = .blockedOnReceive ep (some r) pl → t.tcbState = .blockedOnReceive ep (some r) pl)
   | .notification x, .notification x' => x'.ntfnSc = x.ntfnSc
   | .endpoint _, .endpoint _ => True
   | .reply r, .reply r' => r'.replyTcb = r.replyTcb ∨ r'.replyTcb = none
-  | .schedContext s _, .schedContext s' _ => (s'.scTcb = s.scTcb ∨ s'.scTcb = none)
+  | .schedContext s _, .schedContext s' _ => (s'.scTcb = s.scTcb ∨ s'.scTcb = none) ∧
+      (∀ r ∈ s'.scReplies, r ∈ s.scReplies)
   | .archObj (.vcpu v), .archObj (.vcpu v') => (v'.vcpuTcb = v.vcpuTcb ∨ v'.vcpuTcb = none) ∧
       (v'.vcpuExt.runCaller = v.vcpuExt.runCaller ∨ v'.vcpuExt.runCaller = none)
   | _, _ => False
@@ -158,9 +160,22 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
       subst h
       cases old <;> simp only [ObjShrink] at hs
       rename_i t
-      exact ⟨t, by simp [tcbOf, hold], hs.2⟩
+      exact ⟨t, by simp [tcbOf, hold], hs.2.1, hs.2.2.1, hs.2.2.2.1, hs.2.2.2.2.1, hs.2.2.2.2.2.1, hs.2.2.2.2.2.2.1⟩
     · rw [tcbOf_updHeap_ne σ new hq] at h
       exact ⟨t', h, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, fun _ hx => hx⟩
+  have rcvT : ∀ q t', tcbOf (updHeap σ p new) q = some t' → ∃ t, tcbOf σ q = some t ∧
+      ∀ ep r pl, t'.tcbState = .blockedOnReceive ep (some r) pl → t.tcbState = .blockedOnReceive ep (some r) pl := by
+    intro q t' h
+    by_cases hq : q = p
+    · subst hq
+      simp only [tcbOf, updHeap, Function.update_self] at h
+      cases new <;> simp at h
+      subst h
+      cases old <;> simp only [ObjShrink] at hs
+      rename_i t
+      exact ⟨t, by simp [tcbOf, hold], hs.2.2.2.2.2.2.2⟩
+    · rw [tcbOf_updHeap_ne σ new hq] at h
+      exact ⟨t', h, fun _ _ _ h => h⟩
   have ntf : ∀ v x', (updHeap σ p new).kheap v = some (.notification x') →
       ∃ x, σ.kheap v = some (.notification x) ∧ x'.ntfnSc = x.ntfnSc := by
     intro v x' h
@@ -199,7 +214,8 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
       | _ => simp only [ObjShrink] at hs
     · exact ⟨r', same v _ h hv, Or.inl rfl⟩
   have scp : ∀ v s' n', (updHeap σ p new).kheap v = some (.schedContext s' n') →
-      ∃ s n, σ.kheap v = some (.schedContext s n) ∧ (s'.scTcb = s.scTcb ∨ s'.scTcb = none) := by
+      ∃ s n, σ.kheap v = some (.schedContext s n) ∧ (s'.scTcb = s.scTcb ∨ s'.scTcb = none) ∧
+        (∀ r ∈ s'.scReplies, r ∈ s.scReplies) := by
     intro v s' n' h
     by_cases hv : v = p
     · subst hv
@@ -209,10 +225,14 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
       | schedContext s n => exact ⟨s, n, hold, hs⟩
       | archObj b => cases b <;> simp only [ObjShrink] at hs
       | _ => simp only [ObjShrink] at hs
-    · exact ⟨s', n', same v _ h hv, Or.inl rfl⟩
+    · exact ⟨s', n', same v _ h hv, Or.inl rfl, fun _ h => h⟩
   refine
   { wf := hp.wf
     irqMap := hp.irqMap
+    replyCapLabel := fun sl r rr h => hp.replyCapLabel sl r rr (cs sl ▸ h)
+    recvReplyLabel := fun t x ep r pl hk hst => by
+      obtain ⟨t0, ht0, hr⟩ := rcvT t x (by unfold tcbOf; rw [hk])
+      exact hp.recvReplyLabel t t0 ep r pl (kheap_of_tcbOf ht0) (hr ep r pl hst)
     domMap := fun q tq hq => ?_
     objs := fun x a y h => ?_
     asids := fun l a l' h => hp.asids l a l' (by
@@ -273,7 +293,7 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
       · rw [e] at ht; cases ht
     | scTcb _ _ h1 =>
       obtain ⟨s0, n, hv, ht⟩ := h1
-      obtain ⟨s1, n1, h1, e⟩ := scp x s0 n hv
+      obtain ⟨s1, n1, h1, e, -⟩ := scp x s0 n hv
       rcases e with e | e
       · exact hp.objs _ _ _ (.scTcb x y ⟨s1, n1, h1, e ▸ ht⟩)
       · rw [e] at ht; cases ht
@@ -287,12 +307,16 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
       obtain ⟨x', hv, ht⟩ := h1
       obtain ⟨x0, h0, e⟩ := ntf x x' hv
       exact hp.objs _ _ _ (.ntfnSc x y ⟨x0, h0, e ▸ ht⟩)
-    | replyCapTcb ptr r _ h1 =>
-      obtain ⟨r', hc, rep, hr, ht⟩ := h1
+    | replyCapTcb ptr r _ a h1 =>
+      obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
       obtain ⟨rep0, h0, e⟩ := rp r rep hr
       rcases e with e | e
-      · exact hp.objs _ _ _ (.replyCapTcb ptr r _ ⟨r', cs ptr ▸ hc, rep0, h0, e ▸ ht⟩)
+      · exact hp.objs _ _ _ (.replyCapTcb ptr r _ a ⟨r', cs ptr ▸ hc, ha, rep0, h0, e ▸ ht⟩)
       · rw [e] at ht; cases ht
+    | scReply _ _ h1 =>
+      obtain ⟨s0, n, hv, hr⟩ := h1
+      obtain ⟨s1, n1, h1, -, e⟩ := scp x s0 n hv
+      exact hp.objs _ _ _ (.scReply x y ⟨s1, n1, h1, e _ hr⟩)
 
 /-! ## Outcomes -/
 
@@ -306,7 +330,7 @@ theorem getsTheTcb_mem {σ : State Z} {p : ObjRef} {y : Tcb × State Z}
     subst h
     exact ⟨rfl, rfl⟩
 
-theorem threadGet_mem {α : Type} {σ : State Z} {f : Tcb → α} {p : ObjRef} {y : α × State Z}
+theorem threadGet_memF {α : Type} {σ : State Z} {f : Tcb → α} {p : ObjRef} {y : α × State Z}
     (h : y ∈ ((threadGet f p : SMonad Z α) σ).1) : ∃ t, σ.kheap p = some (.tcb t) ∧ y = (f t, σ) := by
   unfold threadGet at h
   obtain ⟨⟨t, s⟩, hz, h1⟩ := bind_mem h
@@ -315,7 +339,7 @@ theorem threadGet_mem {α : Type} {σ : State Z} {f : Tcb → α} {p : ObjRef} {
   subst es
   exact ⟨t, hk, pure_mem h1⟩
 
-theorem threadSet_mem {σ : State Z} {f : Tcb → Tcb} {p : ObjRef} {x : Unit × State Z}
+theorem threadSet_memF {σ : State Z} {f : Tcb → Tcb} {p : ObjRef} {x : Unit × State Z}
     (h : x ∈ ((threadSet f p : SMonad Z Unit) σ).1) :
     ∃ t, σ.kheap p = some (.tcb t) ∧ x = ((), updHeap σ p (.tcb (f t))) := by
   unfold threadSet at h

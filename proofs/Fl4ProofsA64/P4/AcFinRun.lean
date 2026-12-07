@@ -43,7 +43,7 @@ theorem OK.bind {α β : Type} {m : SMonad Z α} {f : α → SMonad Z β} (h1 : 
 /-! ## The copy into the caller's buffer frame -/
 
 /-- A change of memory only, at addresses the subject may write. -/
-theorem Integrity.of_memWrite {σ : State Z} {ms : MachineState} (hm : MemOnly σ.machineState ms)
+theorem Integrity.of_memWriteF {σ : State Z} {ms : MachineState} (hm : MemOnly σ.machineState ms)
     (hw : ∀ x, ms.underlyingMemory x ≠ σ.machineState.underlyingMemory x → (aag.subject, Auth.write, aag.objAbs x) ∈ aag.policy) :
     Integrity aag σ { σ with machineState := ms } := by
   have R := Integrity.refl aag σ
@@ -122,7 +122,7 @@ theorem OK.storeWordOffs {frame : ObjRef} (hw : WindowOk aag frame) {k : Nat} (h
   have hx3' : x = (z.1.1, { σ with machineState := z.1.2 }) := hx3
   subst hx3'
   obtain ⟨-, hm, hch⟩ := storeWord_spec (a := z.1.1) (ms' := z.1.2) hz1
-  refine ⟨Integrity.of_memWrite hm (fun a ha => ?_), hp.of_same rfl rfl rfl rfl⟩
+  refine ⟨Integrity.of_memWriteF hm (fun a ha => ?_), hp.of_same rfl rfl rfl rfl⟩
   obtain ⟨i, hi, rfl⟩ := hch a ha
   exact hw k i hk hi
 
@@ -353,20 +353,20 @@ theorem setRunVcpuNone_fin {σ : State Z} {t : ObjRef} {x : Unit × State Z} (hp
     (ht : aag.objAbs t = aag.subject) (h : x ∈ ((setRunVcpu t none : SMonad Z Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   unfold setRunVcpu at h
-  obtain ⟨tc, hk, e⟩ := threadSet_mem h
+  obtain ⟨tc, hk, e⟩ := threadSet_memF h
   subst e
   exact ownedWrite_fin (new := .tcb { tc with tcbExt := { tc.tcbExt with tcbRunVcpu := none } }) hp ht hk
-    ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inr rfl, Or.inl rfl, rfl, fun _ h => h⟩
+    ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inr rfl, Or.inl rfl, rfl, fun _ h => h, fun _ _ _ h => h⟩
 
 theorem setThreadStateRunning_fin {σ : State Z} {t : ObjRef} {x : Unit × State Z} (hp : PasRefined aag σ)
     (ht : aag.objAbs t = aag.subject) (h : x ∈ ((setThreadState t .running : SMonad Z Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   unfold setThreadState at h
   obtain ⟨⟨u, s⟩, h1, g⟩ := bind_mem h
-  obtain ⟨tc, hk, e⟩ := threadSet_mem h1
+  obtain ⟨tc, hk, e⟩ := threadSet_memF h1
   cases e
   obtain ⟨I1, P1⟩ := ownedWrite_fin (new := .tcb { tc with tcbState := .running }) hp ht hk
-    ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, fun _ h => by simp [tcbStToAuth] at h⟩
+    ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, fun _ h => by simp [tcbStToAuth] at h, fun _ _ _ h => by simp at h⟩
   have fr : Frame (updHeap σ t (.tcb { tc with tcbState := .running })) x.2 := by
     unfold setThreadStateAct at g
     obtain ⟨z1, hz1, g1⟩ := bind_mem g
@@ -409,7 +409,7 @@ theorem fl4CompleteRun_fin {ct : ObjRef} (ht : aag.objAbs ct = aag.subject) (sto
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   unfold fl4CompleteRun getRunVcpu at hx
   obtain ⟨y, hy, g⟩ := bind_mem hx
-  obtain ⟨tc, hk, e⟩ := threadGet_mem hy
+  obtain ⟨tc, hk, e⟩ := threadGet_memF hy
   subst e
   dsimp only at g
   cases hr : tc.tcbExt.tcbRunVcpu with
@@ -471,7 +471,7 @@ theorem fl4VcpuEndRun_fin {vc : ObjRef} (hv : aag.objAbs vc = aag.subject) {σ :
     have hc := hp.run_caller_owned hv hk hr
     obtain ⟨y2, h2, g2⟩ := bind_mem g
     unfold getThreadState at h2
-    obtain ⟨tc, -, e⟩ := threadGet_mem h2
+    obtain ⟨tc, -, e⟩ := threadGet_memF h2
     subst e
     dsimp only at g2
     split at g2

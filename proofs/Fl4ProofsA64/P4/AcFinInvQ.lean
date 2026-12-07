@@ -302,7 +302,7 @@ theorem FinK.doUnbindNotification {σ : State Unit} (h : FinK σ) {n t : ObjRef}
     simp at hk
   have htc1 : (updHeap s0 n (.notification (ntfnBoundTcbUpdate (fun _ => none) nt))).kheap t = some (.tcb tc) := by
     rw [upd_ne hne]; exact htc
-  obtain ⟨tc', htc', e2⟩ := threadSet_mem h2
+  obtain ⟨tc', htc', e2⟩ := threadSet_memF h2
   rw [htc1] at htc'; cases htc'
   rw [e2]
   refine K1.setTcb htc1 rfl (Or.inl rfl) (Or.inr fun p y hn hy hbt => ?_)
@@ -322,7 +322,7 @@ theorem FinK.unbindNotification {σ : State Unit} (h : FinK σ) {t : ObjRef} {x 
     (hx : x ∈ ((Fl4SpecA64.unbindNotification t : SMonad Unit Unit) σ).1) : FinK x.2 := by
   unfold Fl4SpecA64.unbindNotification getTcbObjRef at hx
   obtain ⟨y, hy, h1⟩ := bind_mem hx
-  obtain ⟨tc, htc, e⟩ := threadGet_mem hy
+  obtain ⟨tc, htc, e⟩ := threadGet_memF hy
   subst e
   dsimp only at h1
   cases hb : tc.tcbBoundNotification with

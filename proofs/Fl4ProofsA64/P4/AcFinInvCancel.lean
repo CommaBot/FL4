@@ -113,13 +113,13 @@ theorem kt_tcb {σ : State Unit} (hk : FinK σ) {t : ObjRef} {x x' : Tcb} (h : �
 theorem KT.threadSet (f : Tcb → Tcb) (t : ObjRef) (hs : ∀ x, (f x).tcbState = x.tcbState)
     (hb : ∀ x, (f x).tcbBoundNotification = x.tcbBoundNotification) (hc : ∀ x, capOf (.tcb (f x)) = capOf (.tcb x)) :
     KT (Fl4SpecA64.threadSet f t : SMonad Unit Unit) := fun σ hk x hx => by
-  obtain ⟨tc, h, e⟩ := threadSet_mem hx
+  obtain ⟨tc, h, e⟩ := threadSet_memF hx
   rw [e]
   exact kt_tcb hk h (hs _) (hb _) (hc _)
 
 theorem KT.asUser {α : Type} (t : ObjRef) (f : UserMonad α) : KT (Fl4SpecA64.asUser t f : SMonad Unit α) := by
   intro σ hk x hx
-  obtain ⟨o, c⟩ := KV.asUser t f σ x hx
+  obtain ⟨o, c⟩ := FKV.asUser t f σ x hx
   refine ⟨hk.keep o c, ?_, fun u tc hu => o.tcb u tc hu⟩
   unfold Fl4SpecA64.asUser at hx
   obtain ⟨⟨tc, s0⟩, h1, g1⟩ := bind_mem hx
@@ -444,7 +444,7 @@ theorem replyUnlinkTcb_K {σ : State Unit} (h : FinK σ) {t r : ObjRef} {x : Uni
   subst e2
   obtain ⟨⟨st, s1⟩, w3, v3⟩ := bind_mem v2
   unfold getThreadState at w3
-  obtain ⟨tc, htc, e3⟩ := threadGet_mem w3
+  obtain ⟨tc, htc, e3⟩ := threadGet_memF w3
   cases e3
   obtain ⟨y4, w4, v4⟩ := bind_mem v3
   obtain ⟨hst, e4⟩ := w4
@@ -524,7 +524,7 @@ theorem replyRemoveTcb_K {σ : State Unit} (h : FinK σ) {t r : ObjRef} {x : Uni
   unfold replyRemoveTcb at hx
   obtain ⟨⟨st, s0⟩, w1, v1⟩ := bind_mem hx
   unfold getThreadState at w1
-  obtain ⟨tc, htc, e1⟩ := threadGet_mem w1
+  obtain ⟨tc, htc, e1⟩ := threadGet_memF w1
   cases e1
   obtain ⟨y2, w2, v2⟩ := bind_mem v1
   obtain ⟨hst, e2⟩ := w2
@@ -566,7 +566,7 @@ theorem cancelIpc_K {σ : State Unit} (h : FinK σ) {t : ObjRef} {x : Unit × St
   unfold cancelIpc at hx
   obtain ⟨⟨st, s0⟩, w1, v1⟩ := bind_mem hx
   unfold getThreadState at w1
-  obtain ⟨tc, htc, e1⟩ := threadGet_mem w1
+  obtain ⟨tc, htc, e1⟩ := threadGet_memF w1
   cases e1
   obtain ⟨⟨u2, s2⟩, w2, v2⟩ := bind_mem v1
   obtain ⟨K2, -, T2⟩ := KT.threadSet (fun tcb => { tcb with tcbFault := none }) t (fun _ => rfl) (fun _ => rfl)
