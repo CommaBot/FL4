@@ -1,8 +1,7 @@
 /-
 P4 (DESIGN.md §9), confidentiality **the unified witness family: the variants** (`P4/ConfWitFam`). Concrete members of the family for
 each branch of the stitched tops, with `FamOk`/`FamQ` (so `PasRefined`, `AcInvQcapA` and `EpCapPre`), the branch predicates of the
-tops at both states of a pair, and the pair facts. Replaces the states `pW`, `qW` (`P4/ConfSendPartnerWit`, `P4/ConfRecvPartnerWit`,
-`P4/ConfTopWit`) and `iW` (`P4/ConfIpcInvWit`, `P4/ConfTopInv`). No premises.
+tops at both states of a pair, and the pair facts. Replaces the earlier pair states (`iW`, `pW`, `qW`, `wW`) and their witness modules. No premises.
 -/
 import Fl4ProofsA64.P4.ConfWitFam
 import Fl4ProofsA64.P4.ConfSendTop

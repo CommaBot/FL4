@@ -9,7 +9,6 @@ operation are `WitSt`, hence `PasRefined`, by `WitSt.upd`. No premises.
 -/
 import Fl4ProofsA64.P4.ConfWitRefined
 import Fl4ProofsA64.P4.ConfIpcInv
-import Fl4ProofsA64.P4.ConfIpcWaitWit
 
 namespace Fl4ProofsA64.P4
 
