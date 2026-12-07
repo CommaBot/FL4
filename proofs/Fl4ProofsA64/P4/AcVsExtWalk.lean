@@ -48,43 +48,52 @@ theorem extOff_lt (x : Word) : (((x &&& mask 9) <<< pteBits : Word)).toNat < 2 ^
   simp only [pteBits, wordSizeBits, Nat.shiftLeft_eq, Nat.reducePow] at this ⊢
   omega
 
+theorem entry_pteIn (o : ExtArchObj PTE) (i : Nat) (h : (o.entry i).isPageTablePTE = true) :
+    PteIn (.archObj (.ext o)) (o.entry i) := by
+  cases o with
+  | stage2Root f =>
+    unfold ExtArchObj.entry at h ⊢
+    by_cases hi : i < 1024
+    · rw [dif_pos hi]; exact ⟨_, rfl⟩
+    · rw [dif_neg hi] at h; simp [PTE.isPageTablePTE] at h
+  | highVSpace f =>
+    unfold ExtArchObj.entry at h ⊢
+    by_cases hi : i < 512
+    · rw [dif_pos hi]; exact ⟨_, rfl⟩
+    · rw [dif_neg hi] at h; simp [PTE.isPageTablePTE] at h
+
 /-- **A table descriptor read from a slot is an entry of the slot's table.** -/
 theorem extSlot_read_pteIn {σ : State Z} {sl : ExtSlot} (ht : (sl.read σ).isPageTablePTE = true) :
     ∃ ko, σ.kheap (extSlotObj sl) = some ko ∧ PteIn ko (sl.read σ) := by
   cases sl with
   | root r i =>
-    have hrd : (ExtSlot.root r i).read σ = ((extObjAt σ r).map (·.entry i)).getD .invalidPTE := rfl
     show ∃ ko, σ.kheap r = some ko ∧ PteIn ko ((ExtSlot.root r i).read σ)
-    rw [hrd] at ht ⊢
     cases hx : extObjAt σ r with
-    | none => simp [PTE.isPageTablePTE] at ht
+    | none =>
+      exfalso
+      have : (ExtSlot.root r i).read σ = .invalidPTE := by simp [ExtSlot.read, hx]
+      rw [this] at ht
+      simp [PTE.isPageTablePTE] at ht
     | some o =>
       have hk : σ.kheap r = some (.archObj (.ext o)) := by
         unfold extObjAt at hx
         split at hx
         · rename_i o' hk'; cases hx; exact hk'
         · cases hx
-      refine ⟨_, hk, ?_⟩
-      simp only [Option.map_some, Option.getD_some] at ht ⊢
-      cases o with
-      | stage2Root f =>
-        simp only [ExtArchObj.entry] at ht ⊢
-        by_cases hi : i < 1024
-        · rw [dif_pos hi] at ht ⊢; exact ⟨_, rfl⟩
-        · rw [dif_neg hi] at ht; simp [PTE.isPageTablePTE] at ht
-      | highVSpace f =>
-        simp only [ExtArchObj.entry] at ht ⊢
-        by_cases hi : i < 512
-        · rw [dif_pos hi] at ht ⊢; exact ⟨_, rfl⟩
-        · rw [dif_neg hi] at ht; simp [PTE.isPageTablePTE] at ht
+      have hrd : (ExtSlot.root r i).read σ = o.entry i := by simp [ExtSlot.read, hx]
+      rw [hrd] at ht ⊢
+      exact ⟨_, hk, entry_pteIn o i ht⟩
   | pt a =>
-    have hrd : (ExtSlot.pt a).read σ = (ptesOf σ .normalPtT a).getD .invalidPTE := rfl
     show ∃ ko, σ.kheap (tableBase .normalPtT a) = some ko ∧ PteIn ko ((ExtSlot.pt a).read σ)
-    rw [hrd] at ht ⊢
     cases hp : ptesOf σ .normalPtT a with
-    | none => simp [PTE.isPageTablePTE] at ht
+    | none =>
+      exfalso
+      have : (ExtSlot.pt a).read σ = .invalidPTE := by simp [ExtSlot.read, hp]
+      rw [this] at ht
+      simp [PTE.isPageTablePTE] at ht
     | some e0 =>
-      simp only [Option.getD_some] at ht ⊢
+      have hrd : (ExtSlot.pt a).read σ = e0 := by simp [ExtSlot.read, hp]
+      rw [hrd]
       unfold ptesOf at hp
       obtain ⟨pt, hpt, hpe⟩ := levelPteOf_some hp
       refine ⟨_, ptsOf_some hpt, ?_⟩
