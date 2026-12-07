@@ -14,6 +14,24 @@ noncomputable section
 
 variable {L Z : Type} [HasIoAbs L] [StateExt Z] {aag : PASX L}
 
+/-- The VCPU an object is (`vcpuAt`'s match). -/
+def vcpuOfKo : Option KernelObject → Option VcpuState
+  | some (.archObj (.vcpu v)) => some v
+  | _ => none
+
+theorem vcpuOfKo_none {ko : KernelObject} (h : ∀ v, ko ≠ .archObj (.vcpu v)) : vcpuOfKo (some ko) = none := by
+  cases ko <;> first | rfl | (rename_i a; cases a <;> first | rfl | exact absurd rfl (h _))
+
+/-- A write replacing a non-VCPU object by a non-VCPU object leaves every VCPU view alone (x86 `hrefTcb`/`hrefVcpu` edges). -/
+theorem vcpuAt_upd {σ σ' : State Z} {p : ObjRef} {old new : KernelObject} (hold : σ.kheap p = some old)
+    (hk : σ'.kheap = Function.update σ.kheap p (some new)) (ho : ∀ v, old ≠ .archObj (.vcpu v))
+    (hn : ∀ v, new ≠ .archObj (.vcpu v)) (v : ObjRef) : vcpuAt σ' v = vcpuAt σ v := by
+  show vcpuOfKo (σ'.kheap v) = vcpuOfKo (σ.kheap v)
+  by_cases hx : v = p
+  · subst hx
+    rw [hk, Function.update_self, hold, vcpuOfKo_none hn, vcpuOfKo_none ho]
+  · rw [hk, Function.update_of_ne hx]
+
 theorem PasRefined.of_tcbUpdate {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp : PasRefined aag σ)
     (hold : σ.kheap p = some (.tcb t)) (hk : σ'.kheap = Function.update σ.kheap p (some (.tcb t')))
     (hcdt : σ'.cdt = σ.cdt) (hirq : σ'.interruptIrqNode = σ.interruptIrqNode)
@@ -32,13 +50,12 @@ theorem PasRefined.of_tcbUpdate {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp
     · rw [hk, Function.update_of_ne hx]
   have tc : ∀ q, q ≠ p → tcbOf σ' q = tcbOf σ q := by
     intro q hq; unfold tcbOf; rw [hk, Function.update_of_ne hq]
-  have hvs : ∀ v st, vcpuAt σ' v = some st → vcpuAt σ v = some st := by
-    intro v st h
-    by_cases hx : v = p
-    · subst hx; simp [vcpuAt, hk] at h
-    · simpa [vcpuAt, hk, Function.update_of_ne hx] using h
   have tp : tcbOf σ' p = some t' := by unfold tcbOf; rw [hk, Function.update_self]
   have tp0 : tcbOf σ p = some t := by unfold tcbOf; rw [hold]
+  have vc : ∀ v, vcpuAt σ' v = vcpuAt σ v := fun v => by
+    by_cases hx : v = p
+    · subst hx; simp [vcpuAt, hk, hold]
+    · simp [vcpuAt, hk, Function.update_of_ne hx]
   have nt : ∀ v, σ'.kheap v ≠ some (.tcb t') → ∀ ko, σ'.kheap v = some ko → (∀ t2, ko ≠ .tcb t2) → σ.kheap v = some ko := by
     intro v _ ko hv hn
     by_cases hx : v = p
@@ -98,12 +115,8 @@ theorem PasRefined.of_tcbUpdate {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp
         exact .bound q q' a ⟨t2, by rwa [tc q hx] at ht2, hb⟩ h2
     | .cdt _ _ h1 => exact .cdt _ _ (hcdt ▸ h1)
     | .cdtDel _ _ h1 => exact .cdtDel _ _ (hcdt ▸ h1)
-    | .hrefTcb q v h1 =>
-      obtain ⟨st, hv, ht⟩ := h1
-      exact .hrefTcb q v ⟨st, hvs v st hv, ht⟩
-    | .hrefVcpu v q h1 =>
-      obtain ⟨st, hv, ht⟩ := h1
-      exact .hrefVcpu v q ⟨st, hvs v st hv, ht⟩
+    | .hrefTcb q v h1 => obtain ⟨w, hv, ht⟩ := h1; exact .hrefTcb q v ⟨w, (vc v) ▸ hv, ht⟩
+    | .hrefVcpu v q h1 => obtain ⟨w, hv, ht⟩ := h1; exact .hrefVcpu v q ⟨w, (vc v) ▸ hv, ht⟩
     | .scTcb sc q h1 =>
       obtain ⟨s, n, hv, ht⟩ := h1
       exact .scTcb sc q ⟨s, n, nt sc (by rw [hv]; simp) _ hv (by simp), ht⟩
