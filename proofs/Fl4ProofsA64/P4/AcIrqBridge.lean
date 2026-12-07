@@ -8,6 +8,7 @@ entry can signal (named by an in-range IRQ node's cap, or bound to a thread). `s
 -/
 import Fl4ProofsA64.P4.AcIrqTop
 import Fl4ProofsA64.P4.AcCsMon
+import Fl4ProofsA64.P4.AcIrqVm
 import Fl4ProofsA64.P4.AcInvQBridgeA
 import Fl4ProofsA64.P3.Stage3KEntryIrqTopA
 open Aeneas Aeneas.Std Result
@@ -162,8 +163,9 @@ theorem noVirtNext_of {σ : State Unit} {irq : U64} (hMax : kernelConfig.maxIRQ 
 
 set_option maxHeartbeats 4000000 in
 /-- **Integrity of the interrupt entry at the Rust level**: `kernelEntryIrq_recGA` with `PasRefined` and `Integrity` at
-the related spec outcome. Premises beyond the refinement top: `PasRefined` and the policy flags; [J] `FinVm` after the body,
-sufficient refill after the timestamp. `NoVirtNext` is derived (`noVirtNext_of`).
+the related spec outcome. Premises beyond the refinement top: `PasRefined` and the policy flags; [P] `hl` (`numListRegs ≤ 64`
+at entry; `FinVm` after the body follows, `finVm_irqBody`), sufficient refill after the timestamp. `NoVirtNext` is derived
+(`noVirtNext_of`).
 The entry record `X` replaces `J` (it extends it) and discharges the queue-blocked fact. -/
 theorem kernelEntryIrq_integrityA {Cs : Set U64} {Clock : A → MachineState → Prop}
     (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (IE : IrqEnvA ar AR')
@@ -212,7 +214,7 @@ theorem kernelEntryIrq_integrityA {Cs : Set U64} {Clock : A → MachineState →
       ((), τ) ∈ (kOpA (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) σ).1 →
       ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view)
     {Lb : Type} (aag : PASA Lb) (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
-    (hsend : aag.maySendIrqs) (hP : PasRefined aag σ) (hFv : ∀ x ∈ ((fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) : SMonad Unit Unit) σ).1, FinVm kLimitA view x.2)
+    (hsend : aag.maySendIrqs) (hP : PasRefined aag σ) (hl : σ.archState.armGicvcpuNumlistregs ≤ 64)
     (hS : ∀ x ∈ (fl4UpdateTimestamp (Z := Unit) σ).1, BudgetSuff x.2) :
     kCodeA st ar s a (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ PasRefined aag τ ∧ Integrity aag σ τ)
@@ -240,8 +242,10 @@ theorem kernelEntryIrq_integrityA {Cs : Set U64} {Clock : A → MachineState →
     exact noVirtNext_of IE.hMax hL.num hres hO.1
   have hI : SigInv aag (sigSet σ) σ :=
     { pas := hP, qb := sigSet_queueBlocked IE.hMax X.toJStage3A, bs := sigSet_boundShape IE.hMax X.toJStage3A, bnd := sigSet_bound σ }
-  have key := interrupt_integrityA hm hact hfire hsend kLimitA view σ
-    ⟨⟨hI, sigSet_nodesIn σ⟩, fun x hx => ⟨hS x hx, hNV x hx⟩, hFv⟩ ((), τ)
+  have hS' : ∀ x ∈ (fl4UpdateTimestamp (Z := Unit) σ).1, BudgetSuff x.2 ∧ NoVirtNext x.2 :=
+    fun x hx => ⟨hS x hx, hNV x hx⟩
+  have key := interrupt_integrityA hm hact hfire hsend kLimitA view σ ⟨⟨hI, sigSet_nodesIn σ⟩, hS',
+    finVm_irqBody hm hact hfire hsend kLimitA view hI (sigSet_nodesIn σ) (vmFin_of_rec X.toJStage3A hl) hS'⟩ ((), τ)
     (by rw [← fl4CallKernel_interruptA]; exact hmem)
   exact ⟨τ, hmem, hk, key.2, key.1⟩
 

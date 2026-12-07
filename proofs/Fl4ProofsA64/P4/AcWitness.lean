@@ -133,14 +133,12 @@ theorem witI_objs :
 /-- **The S1 integrity top at the witness**: the policy is well formed and refines the state, the subject does not
 control the bystander, and the conclusion of `kernelEntryIrq_integrityA` holds. **Scope**: this exercises only the
 reserved-IRQ path at `w1` (the line the oracle delivers is the reserved one); it proves that the premises, the policy with a
-non-trivial bystander and the conclusion are jointly satisfiable. **Not closed yet**: `hFv` ([J]) is a parameter until AcVcpuFinish's line lands. A richer witness covering signal, IPC and timer-wake
+non-trivial bystander and the conclusion are jointly satisfiable. `FinVm` after the body is `finVm_irqBody`
+(entry `VmFin` from the record; the list-register bound is the witness's 20). A richer witness covering signal, IPC and timer-wake
 paths is an S3b deliverable. -/
 theorem wit_irq_integrityA {r : U64} (hL : ∀ n, irqOracle n = BitVec.ofNat 13 wIrq.val) (O : OpaqueWA)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
-    (ha : WClock a (witISA mt sl uw).machineState)
-    (hFv : ∀ x ∈ ((fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) : SMonad Unit Unit) (witISA mt sl uw)).1,
-      FinVm kLimitA (gapViewA bst AR1 (kBodyA bst AR1 (witS r wNow mt sl uw) a
-        (.interrupt wIrq (fl4MaybeHandleInterrupt (Z := Unit) false)))) x.2) :
+    (ha : WClock a (witISA mt sl uw).machineState) :
     witAag.PolicyWf ∧ PasRefined witAag (witISA mt sl uw) ∧
       (witAag.subject, Auth.control, true) ∉ witAag.policy ∧
       kCodeA bst AR1 (witS r wNow mt sl uw) a (.interrupt wIrq (fl4MaybeHandleInterrupt (Z := Unit) false)) ⦃ out =>
@@ -155,7 +153,7 @@ theorem wit_irq_integrityA {r : U64} (hL : ∀ n, irqOracle n = BitVec.ofNat 13 
   have X := (wit_irqJ O hsl hr a (uw := uw) (mt := mt) (r := r)).toJStage3EntryA
   refine kernelEntryIrq_integrityA h.hA h.hPl h.IE h.h1 h.hCs h.hZ h.hmbA h.hag h.hmax h.htu h.v2 wIrq X h.sact
     h.noSwitch h.hvp h.P h.hClock h.hnd h.V h.C h.CI h.R h.Act h.hNow h.hAr h.hEnt h.hni h.hct h.hsch h.hCharge h.line
-    h.hres h.orc h.arch h.PF h.hGap witAag trivial trivial trivial trivial (witAag_refined _) hFv
+    h.hres h.orc h.arch h.PF h.hGap witAag trivial trivial trivial trivial (witAag_refined _) (by show (20 : Nat) ≤ 64; decide)
     (fun y hy => ?_)
   have eX := Sched.fl4UpdateTimestamp_eqA (witISA mt sl uw)
   rw [eX] at hy
