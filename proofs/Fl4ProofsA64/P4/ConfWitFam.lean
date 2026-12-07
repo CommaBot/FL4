@@ -122,7 +122,7 @@ theorem wit_refined {σ : State Unit} (S : WitSt σ) : PasRefined (wAag gF ExL.l
   have lab : ∀ x : ObjRef, x ≠ 0 → (wAag gF ExL.lo).objAbs x = ExL.lo := fun x hx => if_neg hx
   refine pasRefined_wit _ S gF_wf (fun i => ?_) (fun p hp => ?_) (fun _ _ _ => False) (fun x y a hx hy _ => ?_)
     (fun _ _ _ _ _ _ _ => not_false) (fun _ _ _ _ _ _ => not_false) (fun _ _ _ _ _ _ _ => not_false) (fun _ _ _ _ _ => not_false)
-    (fun t x ep r pl hk hst => by
+    (fun _ _ _ _ _ _ _ _ _ _ _ => not_false) (fun t x ep r pl hk hst => by
       have w := S.tcb t x hk
       rw [lab t w.1, lab r (w.2.rr ep r pl hst)])
   · show (wAag gF ExL.lo).objAbs 100 = ExL.lo; exact lab 100 (by decide)
@@ -183,8 +183,8 @@ def tcbF (st : ThreadState) (bn : Option ObjRef) : Tcb := { defaultTcb 0 with tc
 theorem witTcb_of {st : ThreadState} {bn : Option ObjRef} (hst : ∀ o a, (o, a) ∈ tcbStToAuth st → o ≠ 0)
     (hrr : ∀ ep r pl, st = .blockedOnReceive ep (some r) pl → r ≠ 0)
     (hbn : ∀ n, bn = some n → n ≠ 0) : WitTcb (tcbF st bn) :=
-  { c1 := rfl, c2 := rfl, c3 := rfl, c4 := rfl, c5 := rfl, c6 := rfl, c7 := rfl, sc := rfl, vcpu := rfl, run := rfl, dom := rfl
-    st := hst, rr := hrr, bn := hbn }
+  { c1 := rfl, c2 := rfl, c3 := Or.inl rfl, c4 := rfl, c5 := rfl, c6 := rfl, c7 := rfl, sc := rfl, vcpu := rfl, run := rfl, dom := rfl
+    st := hst, rr := hrr, bn := hbn, buf := by simp [tcbF, defaultTcb] }
 
 theorem stAuth_none {st : ThreadState} (h : st = .running ∨ st = .inactive ∨ ∃ r, st = .blockedOnReply r) :
     ∀ o a, (o, a) ∈ tcbStToAuth st → o ≠ 0 := by

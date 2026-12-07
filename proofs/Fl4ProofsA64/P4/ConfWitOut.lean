@@ -28,7 +28,7 @@ macro "k0tac" : tactic => `(tactic| simp [jS_kheap, jK, fSend, fRecv, fBase, fBo
 
 theorem witTcb_state {x : Tcb} (w : WitTcb x) {st : ThreadState} (hst : ∀ o a, (o, a) ∈ tcbStToAuth st → o ≠ 0)
     (hrr : ∀ ep r pl, st = .blockedOnReceive ep (some r) pl → r ≠ 0) : WitTcb { x with tcbState := st } :=
-  ⟨w.c1, w.c2, w.c3, w.c4, w.c5, w.c6, w.c7, w.sc, w.vcpu, w.run, w.dom, hst, hrr, w.bn⟩
+  ⟨w.c1, w.c2, w.c3, w.c4, w.c5, w.c6, w.c7, w.sc, w.vcpu, w.run, w.dom, hst, hrr, w.bn, w.buf⟩
 
 theorem witTcb_run {x : Tcb} (w : WitTcb x) : WitTcb { x with tcbState := .running } :=
   witTcb_state w (stAuth_none (Or.inl rfl)) (fun _ _ _ h => nomatch h)
@@ -40,7 +40,7 @@ theorem witTcb_reply {x : Tcb} (w : WitTcb x) (r : ObjRef) : WitTcb { x with tcb
   witTcb_state w (stAuth_none (Or.inr (Or.inr ⟨r, rfl⟩))) (fun _ _ _ h => nomatch h)
 
 theorem witTcb_setReg {x : Tcb} (w : WitTcb x) (r : Register) (v : Word) : WitTcb (setReg x r v) :=
-  ⟨w.c1, w.c2, w.c3, w.c4, w.c5, w.c6, w.c7, w.sc, w.vcpu, w.run, w.dom, w.st, w.rr, w.bn⟩
+  ⟨w.c1, w.c2, w.c3, w.c4, w.c5, w.c6, w.c7, w.sc, w.vcpu, w.run, w.dom, w.st, w.rr, w.bn, w.buf⟩
 
 theorem witTcb_copy {x : Tcb} (w : WitTcb x) (vals : Register → Word) : ∀ rs : List Register, WitTcb (copyRegsTcbA x vals rs)
   | [] => w
@@ -51,6 +51,16 @@ theorem witTcb_xfer {xr : Tcb} (w : WitTcb xr) (xs : Tcb) (badge : Badge) : WitT
   exact witTcb_setReg (witTcb_setReg (witTcb_copy w _ _) _ _) _ _
 
 /-! ### States -/
+
+/-- **Memory contents**: a witness state with any user memory is a witness state (`WitSt` and `WitQ` do not look at the machine state;
+the IPC buffer words of E2's transfer witnesses live here). -/
+theorem WitSt.setUm {σ : State Unit} (S : WitSt σ) (um : Word → Word8) : WitSt (setUm σ um) :=
+  S.of_eq rfl rfl rfl rfl
+
+theorem WitQ.setUm {σ : State Unit} (Q : WitQ σ) (um : Word → Word8) : WitQ (setUm σ um) where
+  queue := Q.queue
+  capEp := Q.capEp
+
 
 theorem WitSt.of_runStep {σ : State Unit} (S : WitSt σ) {d : ObjRef} {x : Tcb} (hd : d ≠ 0) (hx : σ.kheap d = some (.tcb x))
     (w : WitTcb x) : WitSt (runStep σ d) := by
@@ -66,7 +76,7 @@ theorem WitSt.of_xfer {σ : State Unit} (S : WitSt σ) {e snd rcv : ObjRef} {q :
     WitSt (updK (deqStep σ e d) rcv (xferObj snd rcv badge (deqStep σ e d))) ∧
       ∃ x, (updK (deqStep σ e d) rcv (xferObj snd rcv badge (deqStep σ e d))).kheap rcv = some (.tcb x) ∧ WitTcb x := by
   have he : e ≠ 0 := by
-    rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ <;> cases e'
+    rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ | ⟨d, sz, e', -⟩ <;> cases e'
     exact ‹_›
   have ens : e ≠ snd := fun c => by rw [c, hs] at hq; cases hq
   have enr : e ≠ rcv := fun c => by rw [c, hr] at hq; cases hq
@@ -592,7 +602,7 @@ theorem WitSt.of_wait {σ : State Unit} (S : WitSt σ) {p e : ObjRef} {x : Tcb} 
     (hq : σ.kheap e = some (.endpoint q)) {ts : ThreadState} (hst : ∀ o a, (o, a) ∈ tcbStToAuth ts → o ≠ 0)
     (hrr : ∀ ep r pl, ts = .blockedOnReceive ep (some r) pl → r ≠ 0) (isRecv : Bool) : WitSt (waitStep σ p e ts isRecv) := by
   have he : e ≠ 0 := by
-    rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ <;> cases e'
+    rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ | ⟨d, sz, e', -⟩ <;> cases e'
     exact ‹_›
   have ex : tcbAt σ p = x := by simp only [tcbAt, hx]
   unfold waitStep
@@ -604,7 +614,7 @@ theorem WitSt.of_waitReply {σ : State Unit} (S : WitSt σ) {p e r : ObjRef} {x 
     (hx : σ.kheap p = some (.tcb x)) (hq : σ.kheap e = some (.endpoint q)) (hy : σ.kheap r = some (.reply y)) :
     WitSt (waitReplyStep σ p e r) := by
   have he : e ≠ 0 := by
-    rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ <;> cases e'
+    rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ | ⟨d, sz, e', -⟩ <;> cases e'
     exact ‹_›
   have ex : tcbAt σ p = x := by simp only [tcbAt, hx]
   have ey : replyAt σ r = y := by simp only [replyAt, hy]
