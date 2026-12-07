@@ -2,9 +2,10 @@
 P4 (DESIGN.md §9), confidentiality **C3b/C3c, non-vacuity of the waiting branches** (`P4/ConfIpcWait`). One two-label pair of
 states: thread `1`, idle endpoint `2` and Reply object `3` are `lo`'s; the states differ in `hi`'s notification at `0`. `lo` has
 `syncSend` and `receive` on its own endpoint and nothing on `hi`. Each theorem's preconditions hold at both states, each run has
-an outcome, the outcomes still differ and are `ReadsEquiv` for `lo`. No premises.
+an outcome, the outcomes still differ and are `ReadsEquiv` for `lo`. `wW_noPartner` adds the preconditions of the
+whole-function theorems. No premises.
 -/
-import Fl4ProofsA64.P4.ConfIpcWait
+import Fl4ProofsA64.P4.ConfIpcNoPartner
 import Fl4ProofsA64.P4.ConfSignal
 
 namespace Fl4ProofsA64.P4
@@ -113,6 +114,19 @@ theorem receiveIpcBlocked_nb_nonvacuous : WaitNonvacuous (receiveIpcBlocked fals
     fun o => by simp [wW, updK, Function.update_of_ne]
   exact waitNonvacuous_of (step := fun σ => updK σ 1 (.tcb (setReg (tcbAt σ 1) badge_register 0)))
     (receiveIpcBlocked_nb_reads_respects _ _ 1 2 none) (h _) (h _) (e _) (e _) (k _) (k _)
+
+/-! ### The whole-function theorems' preconditions (`P4/ConfIpcNoPartner`) hold at both states -/
+
+theorem wW_noPartner (o : Notification) :
+    NoReceiver 2 (wW o) ∧ NoSender 2 (wW o) ∧ Unbound 1 (wW o) ∧ ReplyFree 3 (wW o) := by
+  have k2 : (wW o).kheap 2 = some (.endpoint .idleEP) := by simp [wW, wB, updK]
+  have k1 : (wW o).kheap 1 = some (.tcb (defaultTcb 0)) := by simp [wW, wB, updK]
+  have k3 : (wW o).kheap 3 = some (.reply defaultReply) := by simp [wW, wB, updK]
+  refine ⟨fun q h => Or.inl ?_, fun q h => Or.inl ?_, fun x h => ?_, fun y h => ?_⟩
+  · rw [k2] at h; simp at h; exact h.symm
+  · rw [k2] at h; simp at h; exact h.symm
+  · rw [k1] at h; simp at h; subst h; rfl
+  · rw [k3] at h; simp at h; subst h; rfl
 
 end
 
