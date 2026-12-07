@@ -18,11 +18,11 @@ theorem PteIn_extSetEntry {o : ExtArchObj PTE} {i : Nat} {pte e : PTE}
     (h : PteIn (.archObj (.ext (o.setEntry i pte))) e) : e = pte ∨ PteIn (.archObj (.ext o)) e := by
   cases o with
   | stage2Root f =>
-    obtain ⟨j, hjm, hj⟩ := h
+    obtain ⟨j, hj⟩ := h
     simp only [ExtArchObj.setEntry] at hj
     by_cases hji : j.val = i
     · left; rw [← hj, if_pos hji]
-    · right; exact ⟨j, hjm, by rw [← hj, if_neg hji]⟩
+    · right; exact ⟨j, by rw [← hj, if_neg hji]⟩
   | highVSpace f =>
     obtain ⟨j, hj⟩ := h
     simp only [ExtArchObj.setEntry] at hj
