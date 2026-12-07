@@ -544,6 +544,7 @@ theorem JStage3VcpuCoreA.toJA
     (coresAll : ∀ k < Fl4SpecA64.fl4A64Platform.numNodes, ∃ c ∈ Z.Cs, c.val = k)
     (ptCapIn : PtCapInA Z (L.mem s)) (symL : SymL st H Z.Cs s)
     (fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
+    (vfh : VfhA st Z.T s)
     (zwf : DelInvA st Z.th s) (schedValid : SchedValidA σ)
     (utWin : UtWinCapA st OS s) (devWin : DevWinCapA st OS s)
     (vcBack : ∀ v ∈ Z.V, L.mem s v ≠ 0#u64 → L.mem s (wa (L.mem s v) 3664#u64) = v)
@@ -565,7 +566,7 @@ theorem JStage3VcpuCoreA.toJA
     zombieBnd := J.zombieBnd, devUtOff := J.devUtOff, sidle := J.sidle, capTy := J.capTy,
     scCpu := J.scCpu, scNZ := J.scNZ, vcRun := J.vcRun, vcSym1 := vcSym1, runVcpu := J.runVcpu,
     vcSym2 := vcSym2, blkQ := J.blkQ, heapWin := heapWin, coresAll := coresAll,
-    ptCapIn := ptCapIn, symL := symL, fhOK := fhOK, zwf := zwf, schedValid := schedValid,
+    ptCapIn := ptCapIn, symL := symL, fhOK := fhOK, vfh := vfh, zwf := zwf, schedValid := schedValid,
     utWin := utWin, devWin := devWin, vcBack := vcBack, runBack := runBack, vcSnap := vcSnap,
     vcOS := vcOS, userFr := userFr, frTh := frTh, bfSpec := bfSpec, curVcpuNone := J.curVcpuNone,
     ipcSorted := J.ipcSorted, activeReplyScs := J.activeReplyScs, bufVs := J.bufVs,
@@ -583,6 +584,7 @@ theorem JStage3VcpuCoreA.toJA_vcpuA {hw' : HwRootA} {a' : A} {σ' : Fl4SpecA64.S
     (fun y hy => by have := J0.ptCapIn y hy; rwa [capAtA_eq, capE y (J0.j5.2.1 y hy), ← capAtA_eq])
     symL
     (fun t ht => by rw [capE _ (J0.j5.2.1 _ (isSlot_fhA ((J0.sr.thT t).2 ht)))]; exact J0.fhOK t ht)
+    (J0.vfh.keepW (th := Z.th) (fun t ht => (J0.sr.thT t).2 ht) (fun y hy => capE y (J0.j5.2.1 y hy)))
     (fun y hy p zt n hc => J0.zwf y hy p zt n ((capE y (J0.j5.2.1 y hy)).symm.trans hc))
     hSV' (J0.utWin.keepA capE) (J0.devWin.keepA capE)
     R6'.vcBack R6'.runBack R6'.snap R6'.vcOS R6'.userFr R6'.frTh R6'.bfSpec

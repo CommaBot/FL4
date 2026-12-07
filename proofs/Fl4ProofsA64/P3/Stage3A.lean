@@ -472,6 +472,11 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   symL : SymL st H Z.Cs s
   /-- [J] (record edit #5) Every TCB's fault-handler slot holds `Null` or an endpoint cap. -/
   fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER))
+  /-- (VfhA, Architect line `VfhA`) Every TCB's fault-handler and timeout-handler slot is `Null` or an endpoint cap
+  satisfying Rust `faults::valid_fault_handler` (`send ∧ (grant ∨ grant_reply)`). Rust checks it only at install time
+  (`tcb.rs`); `send_fault_ipc` / `handle_timeout` rely on it. Kept by every step (slot frames; installs carry the
+  decode's check); `JStage3A.vfh_of_entry` exports it to P4. -/
+  vfh : VfhA st Z.T s
   /-- [J] (record edit #5) Every typed slot's zombie is well formed (`DelInvA`). -/
   zwf : DelInvA st Z.th s
   /-- [J] (record edit #5, F8) The scheduler's validity facts (`SchedValidA`). -/
@@ -537,6 +542,15 @@ structure JStage3EntryA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (O
   validTime : Sched.ValidMachineTimeA σ
   /-- [J] (F1–F2, Architect 15:06Z) Scheduler action and current thread (`SActA`). -/
   sact : SActA σ
+
+variable {st} in
+/-- **`VfhA` from the entry record** (the P4 bridge): every TCB's fault- and timeout-handler slot is `Null` or a valid
+fault-handler endpoint cap. -/
+theorem vfh_of_entry {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+    {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+    {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (E' : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) : VfhA st Z.T s :=
+  E'.vfh
 
 /-! ## P1 `S1aPath` bridges to `VsReachA` / `S2ReachA` (Design 1A) -/
 

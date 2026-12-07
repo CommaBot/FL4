@@ -51,7 +51,7 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
 /-- **No frame cap in a spec slot wraps** (module docstring). -/
 theorem frameNoWrap_of_entry
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) :
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) :
     FrameNoWrapA σ := by
   intro sl p R sz dev md hh hc
   obtain ⟨b, -, hw, he⟩ := slotCapRel X hh hc
@@ -78,7 +78,7 @@ theorem w1_acInvFr {A : Type} (AR : A → HwRootA → Prop) (ar : machine.Arch A
     (r now mt sl : U64) (uw : U64 → U64) (n : U64) (hAR : AR a bootHwA)
     (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) : FrameNoWrapA (w1SUA KB IB 1 now mt sl uw) :=
-  frameNoWrap_of_entry (w1_stage3_one AR ar r now mt sl uw n hAR h1 hsl hr)
+  frameNoWrap_of_entry (w1_stage3_one AR ar r now mt sl uw n hAR h1 hsl hr).toJStage3A
 
 end
 

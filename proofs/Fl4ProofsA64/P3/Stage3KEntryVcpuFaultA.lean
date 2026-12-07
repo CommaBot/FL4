@@ -261,13 +261,13 @@ theorem vcpuFault_recFinA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hsr : U
     (hcase : VcpuFaultScopeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ hsr)
     (arch : ArchSwFA st ar) (P : FinPlatA ar AR')
     (hFin : ∀ s' a' τ, kGuestBodyA st ar s a (.vcpuFault hsr) = ok (s', a') →
-      ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) (.archFault (.vcpuFault hsr.bv)) σ).1 → SwA τ →
+      ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) (.archFault (.vcpuFault hsr.bv)) σ).1 → Sched.BodyOKA τ m →
       FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ) :
     syscall.handle_vcpu_fault st ar s a hsr ⦃ r =>
       StepPostA (KExitA st ar AR' hPl.ipa m)
         (fl4BudgetVcpuFault (.archFault (.vcpuFault hsr.bv)) >>= fun _ => fl4Finish kLimitA view) σ r ⦄ :=
   vcpuFault_recFA hPl Env hsr kLimitA view hw32 I hCharge hcase fun s' a' τ hr mem R B =>
-    FaultRelA.finishA Env.hA hPl arch Env.hCs P R B (hFin s' a' τ hr mem B.sw)
+    FaultRelA.finishA Env.hA hPl arch Env.hCs P R B (hFin s' a' τ hr mem B)
 
 /-- **The `vcpuFault` guest entry at the unified top** (module docstring): FL4's exported `handle_vcpu_fault` refines
 the spec entry `fl4VcpuFaultBody hsr` followed by `finish`, under the [S] guard `hg` (`hsr₃₂ ≠ UNKNOWN_FAULT`).
@@ -282,7 +282,7 @@ theorem kernelEntry_vcpuFaultA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (hs
     (hcase : VcpuFaultScopeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ hsr)
     (arch : ArchSwFA st ar) (P : FinPlatA ar AR')
     (hFin : ∀ s' a' τ, kGuestBodyA st ar s a (.vcpuFault hsr) = ok (s', a') →
-      ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) (.archFault (.vcpuFault hsr.bv)) σ).1 → SwA τ →
+      ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) (.archFault (.vcpuFault hsr.bv)) σ).1 → Sched.BodyOKA τ m →
       FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ) :
     kCodeA st ar s a (.guest (.vcpuFault hsr) (fl4VcpuFaultBody hsr.bv)) ⦃ out =>
       StepPostA (KExitA st ar AR' hPl.ipa m)
@@ -312,7 +312,7 @@ structure VcpuFaultEntryHyps (st : machine.Store S) [L : LawfulStore st] (ar : m
   arch : ArchSwFA st ar
   P : FinPlatA ar AR'
   hFin : ∀ s' a' τ, kGuestBodyA st ar s a (.vcpuFault hsr) = ok (s', a') →
-    ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) (.archFault (.vcpuFault hsr.bv)) σ).1 → SwA τ →
+    ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) (.archFault (.vcpuFault hsr.bv)) σ).1 → Sched.BodyOKA τ m →
     FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ
 
 /-- The premises give `kernelEntry_vcpuFaultA`'s conclusion. -/

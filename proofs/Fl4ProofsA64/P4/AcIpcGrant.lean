@@ -28,9 +28,12 @@ structure CapFrame (σ σ' : State Z) : Prop where
   sc : ∀ q s n, σ.kheap q = some (.schedContext s n) → ∃ s', σ'.kheap q = some (.schedContext s' n) ∧ ChargeEq s s'
   tcb : ∀ q t, σ.kheap q = some (.tcb t) → ∃ t', σ'.kheap q = some (.tcb t') ∧ t'.tcbState = t.tcbState ∧
     t'.tcbSchedContext = t.tcbSchedContext ∧ t'.tcbFault = t.tcbFault
+  /-- No object becomes an endpoint (with `other`: the endpoint objects are the same). -/
+  epRev : ∀ q e, σ'.kheap q = some (.endpoint e) → σ.kheap q = some (.endpoint e)
 
 theorem CapFrame.of_kheap (h : σ'.kheap = σ.kheap) : CapFrame σ σ' where
   other _ _ _ _ _ hq := by rw [h]; exact hq
+  epRev _ _ hq := by rw [h] at hq; exact hq
   sc _ s _ hq := ⟨s, by rw [h]; exact hq, ChargeEq.refl _⟩
   tcb _ t hq := ⟨t, by rw [h]; exact hq, rfl, rfl, rfl⟩
 
@@ -38,6 +41,7 @@ theorem CapFrame.refl (σ : State Z) : CapFrame σ σ := CapFrame.of_kheap rfl
 
 theorem CapFrame.trans (h1 : CapFrame σ σ') (h2 : CapFrame σ' σ'') : CapFrame σ σ'' where
   other q ko a b c hq := h2.other q ko a b c (h1.other q ko a b c hq)
+  epRev q e hq := h1.epRev q e (h2.epRev q e hq)
   sc q s n hq := by
     obtain ⟨s1, h1q, a1⟩ := h1.sc q s n hq
     obtain ⟨s2, h2q, a2⟩ := h2.sc q s1 n h1q
@@ -50,7 +54,7 @@ theorem CapFrame.trans (h1 : CapFrame σ σ') (h2 : CapFrame σ' σ'') : CapFram
 theorem CapFrame.of_xfer {recv : ObjRef} {B : Set ObjRef} (x : XferA recv B σ σ') : CapFrame σ σ' := by
   rcases x.heap with e | ⟨t0, regs, ht0, e⟩
   · exact CapFrame.of_kheap e
-  refine ⟨fun q ko a _ _ hq => ?_, fun q s n hq => ⟨s, ?_, ChargeEq.refl _⟩, fun q t hq => ?_⟩
+  refine ⟨fun q ko a _ _ hq => ?_, fun q s n hq => ⟨s, ?_, ChargeEq.refl _⟩, fun q t hq => ?_, fun q e' hq => ?_⟩
   · have : q ≠ recv := by
       intro h
       rw [h, ht0] at hq
@@ -70,9 +74,18 @@ theorem CapFrame.of_xfer {recv : ObjRef} {B : Set ObjRef} (x : XferA recv B σ �
       subst et
       exact ⟨{ t0 with tcbArch := setRegs t0.tcbArch regs }, by rw [e, h, Function.update_self], rfl, rfl, rfl⟩
     · exact ⟨t, by rw [e, Function.update_of_ne h]; exact hq, rfl, rfl, rfl⟩
+  · by_cases h : q = recv
+    · rw [e, h, Function.update_self] at hq
+      cases hq
+    · rw [e, Function.update_of_ne h] at hq
+      exact hq
 
 theorem CapFrame.of_frameC (f : FrameC σ σ') : CapFrame σ σ' where
   other _ _ _ _ c hq := f.keep_obj hq c
+  epRev q e hq := by
+    rcases f.kheap q with h | ⟨sc, n, sc', a, b, _⟩
+    · rw [h] at hq; exact hq
+    · rw [b] at hq; cases hq
   sc _ _ _ hq := f.keep_sc hq
   tcb _ t hq := ⟨t, f.keep_obj hq (fun _ _ e => by cases e), rfl, rfl, rfl⟩
 
@@ -82,7 +95,7 @@ theorem setCap_cf {c : Cap} {slot : CslotPtr} {x : Unit × State Z}
   obtain ⟨ko, ko', hk, hu, e⟩ := setCap_mem h
   have ex : x.2 = updHeap σ p ko' := by rw [e]
   rw [ex]
-  refine ⟨fun q ko0 a b _ hq => ?_, fun q s n hq => ⟨s, ?_, ChargeEq.refl _⟩, fun q t hq => ?_⟩
+  refine ⟨fun q ko0 a b _ hq => ?_, fun q s n hq => ⟨s, ?_, ChargeEq.refl _⟩, fun q t hq => ?_, fun q e' hq => ?_⟩
   · have : q ≠ p := by
       intro h'
       rw [h', hk] at hq
@@ -109,6 +122,12 @@ theorem setCap_cf {c : Cap} {slot : CslotPtr} {x : Unit × State Z}
       have : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 := by omega
       rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> exact ⟨rfl, rfl, rfl⟩
     · exact ⟨t, by rw [updHeap_ne h']; exact hq, rfl, rfl, rfl⟩
+  · by_cases h' : q = p
+    · subst h'
+      rw [updHeap_eq] at hq
+      cases ko' <;> simp only [CapSlotUpd] at hu <;> cases hq
+    · rw [updHeap_ne h'] at hq
+      exact hq
 
 theorem capInsert_cf {newCap : Cap} {src dest : CslotPtr} {x : Unit × State Z}
     (h : x ∈ ((capInsert newCap src dest : SMonad Z Unit) σ).1) : CapFrame σ x.2 := by

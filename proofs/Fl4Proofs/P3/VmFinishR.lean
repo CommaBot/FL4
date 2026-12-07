@@ -190,15 +190,19 @@ theorem fire_loopGR {P : S → A → Fl4Spec.State Unit → Prop}
       have hP2 : P s2 a1 σ1 := hTm hP1 J2' hw2'
       step with P1.obj.Tcb.bound_ntfn.val as ⟨n, en⟩
       refine WP.spec_bind (Pₘ := fun r : S × A => ∃ σ2 : Fl4Spec.State Unit,
-          (σ2 = σ1 ∨ ∃ n b, sig n b σ1 = ({((), σ2)}, False)) ∧ σ2.domainTime = σ1.domainTime ∧ P r.1 r.2 σ2) ?_ ?_
+          (σ2 = σ1 ∨ ∃ t tc n b, σ1.kheap t = some (.tcb tc) ∧ tc.tcbBoundNotification = some n ∧
+            sig n b σ1 = ({((), σ2)}, False)) ∧ σ2.domainTime = σ1.domainTime ∧ P r.1 r.2 σ2) ?_ ?_
       · split
         · rename_i hn0
           have hn0' : L.mem s2 (P1.boundA t) ≠ 0#u64 := by rw [← en]; exact P1.bne_ne hn0
           have hnH : n ∈ P1.Heap.ntfns H := by rw [en]; exact h2.2.2.1.2.2.bnd t htT hn0'
           have hnN : n ∈ Z.N := J2'.hset.2.1 n hnH
+          have hIb := J2'.xtop.irelK J2'.ks J2'.buf
+          obtain ⟨xb, -, hkb, hbb, -, -⟩ := bound_ntfn_of hIb J2'.sv J2'.obj
+            (show t ∈ Z.T by rw [J1.tcbs_eq.1]; exact htT) hn0'
           refine WP.spec_mono (hSig n bd hP2 hnN) ?_
           rintro r ⟨σ2, hss, hd2, hP3⟩
-          exact ⟨σ2, Or.inr ⟨n.bv, bd.bv, hss⟩, hd2, hP3⟩
+          exact ⟨σ2, Or.inr ⟨t.bv, xb, n.bv, bd.bv, hkb, by rw [en]; exact hbb, hss⟩, hd2, hP3⟩
         · exact (WP.spec_ok _).2 ⟨σ1, Or.inl rfl, rfl, hP2⟩
       rintro ⟨s3, a3⟩ ⟨σ2, hsig, hd2, hP3⟩
       try simp only at hP3

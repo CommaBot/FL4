@@ -39,7 +39,7 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
   {n : Nat} {J7 : JSlotA S} {s : S} {a : A} {σ : State Unit} {m : McState}
 
 theorem sigSet_queueBlocked (hMax : kernelConfig.maxIRQ = 5375)
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) :
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) :
     NtfnQueueBlockedA (sigSet σ) σ := by
   intro p y q hp hy hq t ht
   rcases hp with ⟨irq, hi, b, r, hc⟩ | ⟨q0, x, hk, hb⟩
@@ -168,7 +168,7 @@ theorem kernelEntryIrq_integrityA {Cs : Set U64} {Clock : A → MachineState →
   refine WP.spec_mono (kernelEntryIrq_recGA hA hPl IE h1 hCs hZ hmbA hag hmax htu v2 irq X.toJStage3A sact noSwitch hvp P hClock hnd V C CI R Act hNow hAr hEnt hni hct hsch hCharge line hres orc arch PF hGap) fun _ h => ?_
   obtain ⟨τ, hmem, hk⟩ := h
   have hI : SigInv aag (sigSet σ) σ :=
-    { pas := hP, qb := sigSet_queueBlocked IE.hMax X, inv0 := h0, nrb := hrb, bnd := sigSet_bound σ }
+    { pas := hP, qb := sigSet_queueBlocked IE.hMax X.toJStage3A, inv0 := h0, nrb := hrb, bnd := sigSet_bound σ }
   have key := interrupt_integrityA hm hact hfire hsend kLimitA view σ ⟨⟨hI, sigSet_nodesIn σ⟩, hS⟩ ((), τ)
     (by rw [← fl4CallKernel_interruptA]; exact hmem)
   exact ⟨τ, hmem, hk, key.2, key.1⟩

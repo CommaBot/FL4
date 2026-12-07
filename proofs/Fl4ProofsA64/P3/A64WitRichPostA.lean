@@ -361,6 +361,7 @@ theorem rich_stage3_baseG {A : Type} (a : A) (h1 : Fl4SpecA64.fl4A64Platform.num
       frBase := rich_frBase P hW
       devFr := rich_devFr P _
       fhOK := rich_fhOK P hW
+      vfh := rich_vfh P hW
       zwf := rich_zwf hL hK P
       utWin := rich_utWin P hW
       devWin := rich_devWin P hW

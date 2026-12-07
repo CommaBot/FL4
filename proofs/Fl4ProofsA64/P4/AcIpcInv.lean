@@ -101,7 +101,7 @@ theorem fl4DoReplyTransfer_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aa
   have hrep : (aag.subject, .reply, aag.objAbs c) ∈ aag.policy := by
     rw [← hholder]
     exact hp.objs _ _ _ (.replyCapTcb rsl r c .reply ⟨rr, hcap, Or.inl rfl, ro, hr, hrt⟩)
-  refine fl4DoReplyTransfer_noGrant hm hp (c := c) (tc := tc) ?_ h
+  refine fl4DoReplyTransfer_noGrant hm hp (c := c) (tc := tc) ?_ hnt h
   exact
   { own := hown
     rOwn := (hp.replyCapLabel rsl r rr hcap).symm.trans hholder
@@ -110,8 +110,7 @@ theorem fl4DoReplyTransfer_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aa
     link := ⟨ro, hr, hrt⟩
     remove := fun sc _ => I.removeHyp r sc
     al := hal
-    nw := hnw
-    noTimeout := hnt }
+    nw := hnw }
 
 end
 
@@ -129,10 +128,10 @@ theorem IpcInvA.ofEntry {S : Type} {st : machine.Store S} [LawfulStore st] {A : 
     {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J7 : JSlotA S} {s : S}
     {a : A} {σ : State Unit} {m : McState}
     (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) : IpcInvA σ :=
-  { q := AcInvQA.ofEntry X
-    qr := AcInvQrA.ofEntry X
-    k := FinK.ofEntry X
-    al := IpcBufAlignA.ofEntry X
+  { q := AcInvQA.ofEntry X.toJStage3A
+    qr := AcInvQrA.ofEntry X.toJStage3A
+    k := FinK.ofEntry X.toJStage3A
+    al := IpcBufAlignA.ofEntry X.toJStage3A
     cur := AcInvCurA.ofEntry X
     cn := CnWfA.ofEntry X }
 

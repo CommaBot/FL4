@@ -49,7 +49,7 @@ theorem fl4UntypedRetype_step_entry
     (hdec : (Except.ok ui, s') ∈ ((fl4DecodeUntypedInvocationVirt label args (pp, cref) (.untypedCap dev p nn f) excaps :
       SEMonad Unit UntypedInvocation) σ).1)
     (hinv : y ∈ ((fl4InvokeUntypedA64 ui : PMonad Unit Unit) s').1) : Integrity aag s' y.2 ∧ PasRefined aag y.2 :=
-  fl4UntypedRetype_step hp hs hcap (utValid_of_entry X (sl := (pp, cref)) hh hcap) hroot
+  fl4UntypedRetype_step hp hs hcap (utValid_of_entry X.toJStage3A (sl := (pp, cref)) hh hcap) hroot
     (pasCurDomain_of_entry X hp hcur) hP hgs hdec hinv
 
 end

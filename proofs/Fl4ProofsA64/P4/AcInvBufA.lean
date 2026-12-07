@@ -56,7 +56,7 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
 
 /-- **`JStage3EntryA ⇒ IpcBufAlignA`**, 0 new premises. -/
 theorem IpcBufAlignA.ofEntry
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) : IpcBufAlignA σ := by
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) : IpcBufAlignA σ := by
   intro t x hk
   have hT : fl4Ptr t ∈ Z.T := (X.j.1.thT _).1 (X.finCov.tcb t x hk)
   have h := X.bufAl (fl4Ptr t) hT x (by rw [specPtr_fl4Ptr]; exact hk)
@@ -74,6 +74,6 @@ theorem w1_acInvBuf {A : Type} (AR : A → HwRootA → Prop) (ar : machine.Arch 
     (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
     IpcBufAlignA (w1SUA KB IB 1 now mt sl uw) :=
-  IpcBufAlignA.ofEntry (w1_stage3_one AR ar r now mt sl uw n hAR h1 hsl hr)
+  IpcBufAlignA.ofEntry (w1_stage3_one AR ar r now mt sl uw n hAR h1 hsl hr).toJStage3A
 
 end Fl4ProofsA64.P4
