@@ -67,17 +67,57 @@ theorem level_pred (l : VmLevel) (h0 : 0 < l.val) (h3 : l.val ≤ 3) :
     (l - 1).val = l.val - 1 ∧ levelType (l - 1) = .normalPtT := by
   revert l; decide
 
-theorem ptWalkN_reach {σ : State Z} : ∀ (n : Nat) (level bot : VmLevel) (ptPtr : ObjRef) (vptr : VSpaceRef)
+/-- One step of a walk: the entry at the slot of level `level` in the aligned, reached table `ptPtr`, when it points to a
+table, gives an aligned, reached child one level down; a property `P` that passes to children does too. -/
+theorem walk_step {σ : State Z} {level : VmLevel} {ptPtr : ObjRef} {vptr : VSpaceRef} {pte : PTE}
+    (hl : level.val ≤ 3) (h0 : 0 < level.val)
+    (hp1 : ptesOf σ (levelType level) (ptSlotOffset level ptPtr vptr) = some pte) (ht : pte.isPageTablePTE = true)
+    (hal : isAligned ptPtr (ptBits (levelType level))) (hr : VsReach σ ptPtr (ptBitsLeft level))
+    (P : ObjRef → Prop)
+    (hP : ∀ q sh ko e, σ.kheap q = some ko → PteIn ko e → e.isPageTablePTE = true → VsReach σ q sh → pageBits < sh →
+      P q → P (pptrFromPte e))
+    (hq : P ptPtr) :
+    (level - 1).val ≤ 3 ∧ isAligned (pptrFromPte pte) (ptBits (levelType (level - 1))) ∧
+      VsReach σ (pptrFromPte pte) (ptBitsLeft (level - 1)) ∧ P (pptrFromPte pte) := by
+  obtain ⟨hv1, hv2⟩ := level_pred level h0 hl
+  unfold ptesOf levelPteOf at hp1
+  have hp2 := levelPteOf_some hp1
+  obtain ⟨pt, hpt, hpe⟩ := hp2
+  rw [tableBase_ptSlotOffset vptr hal] at hpt
+  have hk := ptsOf_some hpt
+  have hpe' : PteIn (.archObj (.pageTable pt)) pte := hpe ▸ ptApply_pteIn pt _
+  have hsh : pageBits < ptBitsLeft level := by
+    rw [ptBitsLeft_val level hl]; unfold pageBits; omega
+  have hch : VsReach σ (pptrFromPte pte) (ptBitsLeft level - 9) :=
+    .child ptPtr (ptBitsLeft level) _ pte _ hr hk hpe' ht hsh rfl
+  have hl' : (level - 1).val ≤ 3 := by omega
+  have hbl : ptBitsLeft (level - 1) = ptBitsLeft level - 9 := by
+    rw [ptBitsLeft_val _ hl', ptBitsLeft_val level hl, hv1]; omega
+  have hal' : isAligned (pptrFromPte pte) (ptBits (levelType (level - 1))) := by
+    rw [hv2]
+    have := isAligned_pptrFromPte ht
+    have e12 : ptBits .normalPtT = 12 := by
+      unfold ptBits tableSize ptTranslationBits pteBits wordSizeBits; simp
+    rw [e12]; exact this
+  exact ⟨hl', hal', hbl ▸ hch, hP ptPtr _ _ pte hk hpe' ht hr hsh hq⟩
+
+theorem lt_val_of_lt {l : VmLevel} (h : (0 : VmLevel) < l) : 0 < l.val := by
+  have := Fin.lt_def.mp h
+  simpa using this
+
+theorem ptWalkN_reachP {σ : State Z} (P : ObjRef → Prop)
+    (hP : ∀ q sh ko e, σ.kheap q = some ko → PteIn ko e → e.isPageTablePTE = true → VsReach σ q sh → pageBits < sh →
+      P q → P (pptrFromPte e)) : ∀ (n : Nat) (level bot : VmLevel) (ptPtr : ObjRef) (vptr : VSpaceRef)
     (lev' : VmLevel) (p' : ObjRef), level.val ≤ 3 →
     ptWalkN n level bot ptPtr vptr (ptesOf σ) = some (lev', p') →
-    isAligned ptPtr (ptBits (levelType level)) → VsReach σ ptPtr (ptBitsLeft level) →
-    lev'.val ≤ 3 ∧ isAligned p' (ptBits (levelType lev')) ∧ VsReach σ p' (ptBitsLeft lev')
-  | 0, level, bot, ptPtr, vptr, lev', p', hl, hw, hal, hr => by
+    isAligned ptPtr (ptBits (levelType level)) → VsReach σ ptPtr (ptBitsLeft level) → P ptPtr →
+    lev'.val ≤ 3 ∧ isAligned p' (ptBits (levelType lev')) ∧ VsReach σ p' (ptBitsLeft lev') ∧ P p'
+  | 0, level, bot, ptPtr, vptr, lev', p', hl, hw, hal, hr, hq => by
     unfold ptWalkN at hw
     have e : (level, ptPtr) = (lev', p') := Option.some.inj hw
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj e
-    exact ⟨hl, hal, hr⟩
-  | n + 1, level, bot, ptPtr, vptr, lev', p', hl, hw, hal, hr => by
+    exact ⟨hl, hal, hr, hq⟩
+  | n + 1, level, bot, ptPtr, vptr, lev', p', hl, hw, hal, hr, hq => by
     unfold ptWalkN at hw
     by_cases hb : bot < level
     · rw [if_pos hb] at hw
@@ -101,37 +141,26 @@ theorem ptWalkN_reach {σ : State Z} : ∀ (n : Nat) (level bot : VmLevel) (ptPt
               subst this
               exact absurd hb (by simp [Fin.not_lt_zero])
             omega
-          obtain ⟨hv1, hv2⟩ := level_pred level h0 hl
-          -- the entry is in the table object at `ptPtr`
-          unfold ptesOf levelPteOf at hp1
-          have hp2 := levelPteOf_some hp1
-          obtain ⟨pt, hpt, hpe⟩ := hp2
-          rw [tableBase_ptSlotOffset vptr hal] at hpt
-          have hk := ptsOf_some hpt
-          have hpe' : PteIn (.archObj (.pageTable pt)) pte := hpe ▸ ptApply_pteIn pt _
-          have hsh : pageBits < ptBitsLeft level := by
-            rw [ptBitsLeft_val level hl]; unfold pageBits; omega
-          have hch : VsReach σ (pptrFromPte pte) (ptBitsLeft level - 9) :=
-            .child ptPtr (ptBitsLeft level) _ pte _ hr hk hpe' ht hsh rfl
-          have hl' : (level - 1).val ≤ 3 := by omega
-          have hbl : ptBitsLeft (level - 1) = ptBitsLeft level - 9 := by
-            rw [ptBitsLeft_val _ hl', ptBitsLeft_val level hl, hv1]; omega
-          have hal' : isAligned (pptrFromPte pte) (ptBits (levelType (level - 1))) := by
-            rw [hv2]
-            have := isAligned_pptrFromPte ht
-            have e12 : ptBits .normalPtT = 12 := by
-              unfold ptBits tableSize ptTranslationBits pteBits wordSizeBits; simp
-            rw [e12]; exact this
-          exact ptWalkN_reach n (level - 1) bot (pptrFromPte pte) vptr lev' p' hl' hw' hal' (hbl ▸ hch)
+          obtain ⟨hl', hal', hch, hPc⟩ := walk_step hl h0 hp1 ht hal hr P hP hq
+          exact ptWalkN_reachP P hP n (level - 1) bot (pptrFromPte pte) vptr lev' p' hl' hw' hal' hch hPc
         · have hw' : (level, ptPtr) = (lev', p') := by
             rw [if_neg ht] at hw
             exact Option.some.inj hw
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj hw'
-          exact ⟨hl, hal, hr⟩
+          exact ⟨hl, hal, hr, hq⟩
     · rw [if_neg hb] at hw
       have e : (level, ptPtr) = (lev', p') := Option.some.inj hw
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj e
-      exact ⟨hl, hal, hr⟩
+      exact ⟨hl, hal, hr, hq⟩
+
+theorem ptWalkN_reach {σ : State Z} (n : Nat) (level bot : VmLevel) (ptPtr : ObjRef) (vptr : VSpaceRef)
+    (lev' : VmLevel) (p' : ObjRef) (hl : level.val ≤ 3)
+    (hw : ptWalkN n level bot ptPtr vptr (ptesOf σ) = some (lev', p'))
+    (hal : isAligned ptPtr (ptBits (levelType level))) (hr : VsReach σ ptPtr (ptBitsLeft level)) :
+    lev'.val ≤ 3 ∧ isAligned p' (ptBits (levelType lev')) ∧ VsReach σ p' (ptBitsLeft lev') := by
+  obtain ⟨a, b, c, -⟩ := ptWalkN_reachP (σ := σ) (fun _ => True) (fun _ _ _ _ _ _ _ _ _ _ => trivial) n level bot ptPtr
+    vptr lev' p' hl hw hal hr trivial
+  exact ⟨a, b, c⟩
 
 end
 
