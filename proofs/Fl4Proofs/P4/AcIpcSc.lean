@@ -72,14 +72,8 @@ theorem PasRefined.of_replyUpdate {σ σ' : State Z} {p : ObjRef} {ro ro' : Repl
   | .bound _ _ _ h1 h2 => exact hp.objs _ _ _ (.bound _ _ _ (by rwa [tc] at h1) h2)
   | .cdt _ _ h1 => exact hp.objs _ _ _ (.cdt _ _ (hcdt ▸ h1))
   | .cdtDel _ _ h1 => exact hp.objs _ _ _ (.cdtDel _ _ (hcdt ▸ h1))
-  | .hrefTcb _ _ h1 => exact hp.objs _ _ _ (.hrefTcb _ _ (by rwa [tc] at h1))
-  | .hrefVcpu _ _ h1 =>
-    obtain ⟨vc, hv, ht⟩ := h1
-    exact hp.objs _ _ _ (.hrefVcpu _ _ ⟨vc, nt _ _ hv (by simp), ht⟩)
-  | .runTcb _ _ h1 => exact hp.objs _ _ _ (.runTcb _ _ (by rwa [tc] at h1))
-  | .runVcpu _ _ h1 =>
-    obtain ⟨vc, hv, ht⟩ := h1
-    exact hp.objs _ _ _ (.runVcpu _ _ ⟨vc, nt _ _ hv (by simp), ht⟩)
+  | .hrefTcb q v h1 => obtain ⟨w, hv, ht⟩ := h1; exact hp.objs _ _ _ (.hrefTcb q v ⟨w, (vcpuAt_upd hold hk (by simp) (by simp) v) ▸ hv, ht⟩)
+  | .hrefVcpu v q h1 => obtain ⟨w, hv, ht⟩ := h1; exact hp.objs _ _ _ (.hrefVcpu v q ⟨w, (vcpuAt_upd hold hk (by simp) (by simp) v) ▸ hv, ht⟩)
   | .scTcb _ _ h1 =>
     obtain ⟨s, n0, hv, ht⟩ := h1
     exact hp.objs _ _ _ (.scTcb _ _ ⟨s, n0, nt _ _ hv (by simp), ht⟩)
@@ -123,7 +117,6 @@ theorem PasRefined.of_tcbLink {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp :
     (hcdt : σ'.cdt = σ.cdt) (hirq : σ'.interruptIrqNode = σ.interruptIrqNode)
     (harch : σ'.archState.x64AsidTable = σ.archState.x64AsidTable)
     (hcaps : capOf (.tcb t') = capOf (.tcb t)) (hbound : t'.tcbBoundNotification = t.tcbBoundNotification)
-    (hvcpu : t'.tcbArch.tcbVcpu = t.tcbArch.tcbVcpu) (hrun : t'.tcbExt.tcbRunVcpu = t.tcbExt.tcbRunVcpu)
     (hdom : t'.tcbDomain = t.tcbDomain)
     (hsc : ∀ sc, t'.tcbSchedContext = some sc → t.tcbSchedContext = some sc ∨
       (aag.objAbs sc, .schedBind, aag.objAbs p) ∈ aag.policy)
@@ -191,26 +184,8 @@ theorem PasRefined.of_tcbLink {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp :
       · exact hp.objs _ _ _ (.bound q q' a ⟨t2, by rwa [tc q hx] at ht2, hb⟩ h2)
     | .cdt _ _ h1 => exact hp.objs _ _ _ (.cdt _ _ (hcdt ▸ h1))
     | .cdtDel _ _ h1 => exact hp.objs _ _ _ (.cdtDel _ _ (hcdt ▸ h1))
-    | .hrefTcb q v h1 =>
-      obtain ⟨t2, ht2, hb⟩ := h1
-      by_cases hx : q = p
-      · subst hx
-        rw [tp] at ht2; cases ht2
-        exact hp.objs _ _ _ (.hrefTcb q v ⟨t, tp0, by rw [← hvcpu]; exact hb⟩)
-      · exact hp.objs _ _ _ (.hrefTcb q v ⟨t2, by rwa [tc q hx] at ht2, hb⟩)
-    | .hrefVcpu v q h1 =>
-      obtain ⟨vc, hv, ht⟩ := h1
-      exact hp.objs _ _ _ (.hrefVcpu v q ⟨vc, nt v _ hv (by simp), ht⟩)
-    | .runTcb q v h1 =>
-      obtain ⟨t2, ht2, hb⟩ := h1
-      by_cases hx : q = p
-      · subst hx
-        rw [tp] at ht2; cases ht2
-        exact hp.objs _ _ _ (.runTcb q v ⟨t, tp0, by rw [← hrun]; exact hb⟩)
-      · exact hp.objs _ _ _ (.runTcb q v ⟨t2, by rwa [tc q hx] at ht2, hb⟩)
-    | .runVcpu v q h1 =>
-      obtain ⟨vc, hv, ht⟩ := h1
-      exact hp.objs _ _ _ (.runVcpu v q ⟨vc, nt v _ hv (by simp), ht⟩)
+    | .hrefTcb q v h1 => obtain ⟨w, hv, ht⟩ := h1; exact hp.objs _ _ _ (.hrefTcb q v ⟨w, (vcpuAt_upd hold hk (by simp) (by simp) v) ▸ hv, ht⟩)
+    | .hrefVcpu v q h1 => obtain ⟨w, hv, ht⟩ := h1; exact hp.objs _ _ _ (.hrefVcpu v q ⟨w, (vcpuAt_upd hold hk (by simp) (by simp) v) ▸ hv, ht⟩)
     | .scTcb sc q h1 =>
       obtain ⟨s, n, hv, ht⟩ := h1
       exact hp.objs _ _ _ (.scTcb sc q ⟨s, n, nt sc _ hv (by simp), ht⟩)

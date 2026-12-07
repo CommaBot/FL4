@@ -14,6 +14,18 @@ noncomputable section
 
 variable {L Z : Type} [HasIoAbs L] [StateExt Z] {aag : PASX L}
 
+/-- A write replacing a non-VCPU object by a non-VCPU object leaves every VCPU view alone (x86 `hrefTcb`/`hrefVcpu` edges). -/
+theorem vcpuAt_upd {σ σ' : State Z} {p : ObjRef} {old new : KernelObject} (hold : σ.kheap p = some old)
+    (hk : σ'.kheap = Function.update σ.kheap p (some new)) (ho : ∀ v, old ≠ .archObj (.vcpu v))
+    (hn : ∀ v, new ≠ .archObj (.vcpu v)) (v : ObjRef) : vcpuAt σ' v = vcpuAt σ v := by
+  unfold vcpuAt
+  by_cases hx : v = p
+  · subst hx
+    rw [hk, Function.update_self, hold]
+    cases old <;> cases new <;> first | rfl | exact absurd rfl (ho _) | exact absurd rfl (hn _) |
+      (rename_i a b; cases a <;> cases b <;> first | rfl | exact absurd rfl (ho _) | exact absurd rfl (hn _))
+  · rw [hk, Function.update_of_ne hx]
+
 theorem PasRefined.of_tcbUpdate {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp : PasRefined aag σ)
     (hold : σ.kheap p = some (.tcb t)) (hk : σ'.kheap = Function.update σ.kheap p (some (.tcb t')))
     (hcdt : σ'.cdt = σ.cdt) (hirq : σ'.interruptIrqNode = σ.interruptIrqNode)

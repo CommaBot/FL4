@@ -54,7 +54,10 @@ theorem PasRefined.of_scTcbSet {σ σ' : State Z} {p t : ObjRef} {s : SchedConte
       | lookup asid pp root h1 h2 => exact .lookup_of_keep hK h1 h2)
     irqs := fun l a l' hs => hp.irqs l a l' (by
       cases hs with
-      | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2) }
+      | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2)
+    io := fun l a l' hs => hp.io l a l' (by
+      cases hs with
+      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by simpa [cs] using h1) h2 h3) }
   match hs with
   | .caps _ _ _ _ h1 h2 h3 => exact hp.objs _ _ _ (.caps _ _ _ _ (by rwa [cs] at h1) h2 h3)
   | .untyped _ _ _ h1 h2 => exact hp.objs _ _ _ (.untyped _ _ _ (by rwa [cs] at h1) h2)
@@ -63,14 +66,8 @@ theorem PasRefined.of_scTcbSet {σ σ' : State Z} {p t : ObjRef} {s : SchedConte
   | .bound _ _ _ h1 h2 => exact hp.objs _ _ _ (.bound _ _ _ (by rwa [tc] at h1) h2)
   | .cdt _ _ h1 => exact hp.objs _ _ _ (.cdt _ _ (hcdt ▸ h1))
   | .cdtDel _ _ h1 => exact hp.objs _ _ _ (.cdtDel _ _ (hcdt ▸ h1))
-  | .hrefTcb _ _ h1 => exact hp.objs _ _ _ (.hrefTcb _ _ (by rwa [tc] at h1))
-  | .hrefVcpu _ _ h1 =>
-    obtain ⟨vc, hv, ht⟩ := h1
-    exact hp.objs _ _ _ (.hrefVcpu _ _ ⟨vc, nt _ _ hv (by simp), ht⟩)
-  | .runTcb _ _ h1 => exact hp.objs _ _ _ (.runTcb _ _ (by rwa [tc] at h1))
-  | .runVcpu _ _ h1 =>
-    obtain ⟨vc, hv, ht⟩ := h1
-    exact hp.objs _ _ _ (.runVcpu _ _ ⟨vc, nt _ _ hv (by simp), ht⟩)
+  | .hrefTcb q v h1 => obtain ⟨w, hv, ht⟩ := h1; exact hp.objs _ _ _ (.hrefTcb q v ⟨w, (vcpuAt_upd hold hk (by simp) (by simp) v) ▸ hv, ht⟩)
+  | .hrefVcpu v q h1 => obtain ⟨w, hv, ht⟩ := h1; exact hp.objs _ _ _ (.hrefVcpu v q ⟨w, (vcpuAt_upd hold hk (by simp) (by simp) v) ▸ hv, ht⟩)
   | .scTcb sc q h1 =>
     obtain ⟨s2, n2, hv, ht⟩ := h1
     by_cases hx : sc = p
@@ -156,7 +153,10 @@ theorem PasRefined.of_tcbScBind {σ σ' : State Z} {p sc : ObjRef} {t : Tcb} (hp
       | lookup asid pp root h1 h2 => exact .lookup_of_keep hK h1 h2)
     irqs := fun l a l' hs => hp.irqs l a l' (by
       cases hs with
-      | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2) }
+      | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2)
+    io := fun l a l' hs => hp.io l a l' (by
+      cases hs with
+      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by simpa [cs] using h1) h2 h3) }
   · by_cases hx : q = p
     · subst hx
       rw [hk, Function.update_self] at hq
@@ -184,28 +184,8 @@ theorem PasRefined.of_tcbScBind {σ σ' : State Z} {p sc : ObjRef} {t : Tcb} (hp
         exact hp.objs _ _ _ (.bound q q' a ⟨t2, by rwa [tc q hx] at ht2, hb⟩ h2)
     | .cdt _ _ h1 => exact hp.objs _ _ _ (.cdt _ _ (hcdt ▸ h1))
     | .cdtDel _ _ h1 => exact hp.objs _ _ _ (.cdtDel _ _ (hcdt ▸ h1))
-    | .hrefTcb q v h1 =>
-      by_cases hx : q = p
-      · subst hx
-        obtain ⟨t2, ht2, hb⟩ := h1
-        rw [tp] at ht2; cases ht2
-        exact hp.objs _ _ _ (.hrefTcb q v ⟨t, tp0, hb⟩)
-      · obtain ⟨t2, ht2, hb⟩ := h1
-        exact hp.objs _ _ _ (.hrefTcb q v ⟨t2, by rwa [tc q hx] at ht2, hb⟩)
-    | .hrefVcpu _ _ h1 =>
-      obtain ⟨vc, hv, ht⟩ := h1
-      exact hp.objs _ _ _ (.hrefVcpu _ _ ⟨vc, nt _ _ hv (by simp), ht⟩)
-    | .runTcb q v h1 =>
-      by_cases hx : q = p
-      · subst hx
-        obtain ⟨t2, ht2, hb⟩ := h1
-        rw [tp] at ht2; cases ht2
-        exact hp.objs _ _ _ (.runTcb q v ⟨t, tp0, hb⟩)
-      · obtain ⟨t2, ht2, hb⟩ := h1
-        exact hp.objs _ _ _ (.runTcb q v ⟨t2, by rwa [tc q hx] at ht2, hb⟩)
-    | .runVcpu _ _ h1 =>
-      obtain ⟨vc, hv, ht⟩ := h1
-      exact hp.objs _ _ _ (.runVcpu _ _ ⟨vc, nt _ _ hv (by simp), ht⟩)
+    | .hrefTcb q v h1 => obtain ⟨w, hv, ht⟩ := h1; exact hp.objs _ _ _ (.hrefTcb q v ⟨w, (vcpuAt_upd hold hk (by simp) (by simp) v) ▸ hv, ht⟩)
+    | .hrefVcpu v q h1 => obtain ⟨w, hv, ht⟩ := h1; exact hp.objs _ _ _ (.hrefVcpu v q ⟨w, (vcpuAt_upd hold hk (by simp) (by simp) v) ▸ hv, ht⟩)
     | .scTcb _ _ h1 =>
       obtain ⟨s2, n2, hv, ht⟩ := h1
       exact hp.objs _ _ _ (.scTcb _ _ ⟨s2, n2, nt _ _ hv (by simp), ht⟩)
