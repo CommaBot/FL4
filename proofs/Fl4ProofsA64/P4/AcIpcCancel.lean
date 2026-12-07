@@ -61,7 +61,7 @@ theorem cancelCaller (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I :
   have k0 : SendK aag σ t ∅ σ := SendK.start hp htc
   unfold cancelIpc at h
   obtain ⟨⟨st, s0⟩, g1, g2⟩ := bind_mem h
-  obtain ⟨t1, ht1, e1⟩ := threadGet_mem g1
+  obtain ⟨t1, ht1, e1⟩ := threadGet_memT g1
   rw [htc] at ht1
   cases ht1
   have est : st = .blockedOnReply r := (Prod.mk.inj e1).1.trans hst
@@ -72,7 +72,7 @@ theorem cancelCaller (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I :
   rw [htc] at ht2
   cases ht2
   have e2 : s2 = updHeap σ t (.tcb { tc with tcbFault := none }) := by
-    obtain ⟨y, hy, e⟩ := threadSet_mem g3
+    obtain ⟨y, hy, e⟩ := threadSet_memT g3
     rw [htc] at hy
     cases hy
     exact (Prod.mk.inj e).2
@@ -365,7 +365,7 @@ theorem cancelReceiver (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I
   obtain ⟨y0, hy0, hmem0⟩ := I.q.blkEp t tc ep' htc (by rw [hst]; rfl)
   unfold cancelIpc at h
   obtain ⟨⟨st, s0⟩, g1, g2⟩ := bind_mem h
-  obtain ⟨t1, ht1, e1⟩ := threadGet_mem g1
+  obtain ⟨t1, ht1, e1⟩ := threadGet_memT g1
   rw [htc] at ht1
   cases ht1
   have est : st = .blockedOnReceive ep' (some r) d := (Prod.mk.inj e1).1.trans hst
@@ -376,7 +376,7 @@ theorem cancelReceiver (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I
   rw [htc] at ht2
   cases ht2
   have e2 : s2 = updHeap σ t (.tcb { tc with tcbFault := none }) := by
-    obtain ⟨y, hy, e⟩ := threadSet_mem g3
+    obtain ⟨y, hy, e⟩ := threadSet_memT g3
     rw [htc] at hy
     cases hy
     exact (Prod.mk.inj e).2

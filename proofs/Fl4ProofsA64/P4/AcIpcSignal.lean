@@ -35,7 +35,7 @@ theorem SendK.setStateOwn (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B �
     ∃ t, σ.kheap p = some (.tcb t) ∧ SendK aag σ0 p B x.2 ∧ x.2.kheap p = some (.tcb { t with tcbState := st }) := by
   unfold setThreadState at h
   obtain ⟨⟨u, s1⟩, h1, h2⟩ := bind_mem h
-  obtain ⟨t, hk, e⟩ := threadSet_mem h1
+  obtain ⟨t, hk, e⟩ := threadSet_memT h1
   have es : s1 = updHeap σ p (.tcb { t with tcbState := st }) := (Prod.mk.inj e).2
   subst es
   have f := (inferInstance : IsFC (setThreadStateAct (Z := Z) p)).fc _ x h2

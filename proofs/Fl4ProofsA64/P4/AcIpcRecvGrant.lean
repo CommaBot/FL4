@@ -57,7 +57,7 @@ theorem recvAfter_own (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) {th
   have hs4 : s4.kheap sender = some (.tcb ts) := f4.keep_obj hsnd (fun _ _ e => by cases e)
   have hr4 : s4.kheap thread = some (.tcb tr) := f4.keep_obj hrcv (fun _ _ e => by cases e)
   obtain ⟨⟨fault, s5⟩, h13, h14⟩ := bind_mem h12
-  obtain ⟨t5, ht5, e5⟩ := threadGet_mem h13
+  obtain ⟨t5, ht5, e5⟩ := threadGet_memT h13
   rw [hs4] at ht5
   cases ht5
   have efault : fault = ts.tcbFault := (Prod.mk.inj e5).1
@@ -172,7 +172,7 @@ theorem recvTail_grant (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) {t
   have hr1 : s1.kheap thread = some (.tcb tr) := keep1 _ _ (fun _ e => by cases e) hrcv
   have i1 : Integrity aag σ s1 := k1.close_own hm hs hsnd hs1 (fun _ => rfl)
   obtain ⟨⟨rs, s2⟩, h3, h4⟩ := bind_mem h2
-  obtain ⟨t3, ht3, e3⟩ := threadGet_mem h3
+  obtain ⟨t3, ht3, e3⟩ := threadGet_memT h3
   rw [hs1] at ht3
   cases ht3
   have ers : rs = .blockedOnSend ep data := (Prod.mk.inj e3).1.trans hst

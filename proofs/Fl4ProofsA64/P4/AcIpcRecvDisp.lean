@@ -61,7 +61,7 @@ theorem maybeReturnSc_keep {n thread : ObjRef} {tr : Tcb} (htr : σ.kheap thread
   have htsc : tr.tcbSchedContext = some sc := etsc.symm.trans (heq.symm.trans hsc)
   obtain ⟨⟨u1, s4⟩, b1, b2⟩ := bind_mem a2
   have e4 : s4 = updHeap σ thread (.tcb { tr with tcbSchedContext := none }) := by
-    obtain ⟨t, hk, e⟩ := threadSet_mem b1
+    obtain ⟨t, hk, e⟩ := threadSet_memT b1
     rw [htr] at hk
     cases hk
     exact (Prod.mk.inj e).2

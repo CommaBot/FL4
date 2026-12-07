@@ -214,7 +214,7 @@ theorem recvTail_integrity (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ
   have hs1 : s1.kheap sender = some (.tcb ts) := keep1 _ _ (fun _ e => by cases e) H.snd
   have hr1 : s1.kheap thread = some (.tcb tr) := keep1 _ _ (fun _ e => by cases e) H.rcv
   obtain ⟨⟨rs, s2⟩, h3, h4⟩ := bind_mem h2
-  obtain ⟨t3, ht3, e3⟩ := threadGet_mem h3
+  obtain ⟨t3, ht3, e3⟩ := threadGet_memT h3
   rw [hs1] at ht3
   cases ht3
   have ers : rs = .blockedOnSend ep data := (Prod.mk.inj e3).1.trans H.st
@@ -290,7 +290,7 @@ theorem recvTail_integrity (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ
   have hs4 : s4.kheap sender = some (.tcb ts) := f4.keep_obj hsT (fun _ _ e => by cases e)
   have hr4 := f4.keep_obj hrT (fun _ _ e => by cases e)
   obtain ⟨⟨fault, s5⟩, h13, h14⟩ := bind_mem h12
-  obtain ⟨t5, ht5, e5⟩ := threadGet_mem h13
+  obtain ⟨t5, ht5, e5⟩ := threadGet_memT h13
   rw [hs4] at ht5
   cases ht5
   have efault : fault = ts.tcbFault := (Prod.mk.inj e5).1
