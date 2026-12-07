@@ -34,7 +34,7 @@ def extSlotObj : ExtSlot → ObjRef
 
 /-- The slot of `pos` is a slot of a table `q` reached with the shift of the position, with `P q`. -/
 def ExtPosOK (σ : State Z) (P : ObjRef → Prop) (pos : ExtPos) : Prop :=
-  VsReach σ extSlotObj pos.slot pos.shift ∧ P extSlotObj pos.slot
+  VsReach σ (extSlotObj pos.slot) pos.shift ∧ P (extSlotObj pos.slot)
 
 theorem ptBits_normal : ptBits .normalPtT = 12 := by
   unfold ptBits tableSize ptTranslationBits pteBits wordSizeBits; simp
@@ -50,10 +50,12 @@ theorem extOff_lt (x : Word) : (((x &&& mask 9) <<< pteBits : Word)).toNat < 2 ^
 
 /-- **A table descriptor read from a slot is an entry of the slot's table.** -/
 theorem extSlot_read_pteIn {σ : State Z} {sl : ExtSlot} (ht : (sl.read σ).isPageTablePTE = true) :
-    ∃ ko, σ.kheap extSlotObj sl = some ko ∧ PteIn ko (sl.read σ) := by
+    ∃ ko, σ.kheap (extSlotObj sl) = some ko ∧ PteIn ko (sl.read σ) := by
   cases sl with
   | root r i =>
-    unfold ExtSlot.read at ht ⊢
+    have hrd : (ExtSlot.root r i).read σ = ((extObjAt σ r).map (·.entry i)).getD .invalidPTE := rfl
+    show ∃ ko, σ.kheap r = some ko ∧ PteIn ko ((ExtSlot.root r i).read σ)
+    rw [hrd] at ht ⊢
     cases hx : extObjAt σ r with
     | none => rw [hx] at ht; simp [PTE.isPageTablePTE] at ht
     | some o =>
@@ -77,7 +79,9 @@ theorem extSlot_read_pteIn {σ : State Z} {sl : ExtSlot} (ht : (sl.read σ).isPa
         · rw [dif_pos hi] at ht ⊢; exact ⟨_, rfl⟩
         · rw [dif_neg hi] at ht; simp [PTE.isPageTablePTE] at ht
   | pt a =>
-    unfold ExtSlot.read at ht ⊢
+    have hrd : (ExtSlot.pt a).read σ = (ptesOf σ .normalPtT a).getD .invalidPTE := rfl
+    show ∃ ko, σ.kheap (tableBase .normalPtT a) = some ko ∧ PteIn ko ((ExtSlot.pt a).read σ)
+    rw [hrd] at ht ⊢
     cases hp : ptesOf σ .normalPtT a with
     | none => rw [hp] at ht; simp [PTE.isPageTablePTE] at ht
     | some e0 =>
@@ -99,14 +103,14 @@ theorem extPos_step {σ : State Z} {P : ObjRef → Prop}
   simp only [Bool.and_eq_true, decide_eq_true_eq] at ht
   obtain ⟨hsh, htab⟩ := ht
   obtain ⟨ko, hk, hpe⟩ := extSlot_read_pteIn (sl := pos.slot) htab
-  have hobj : extSlotObj (extNextSlot va (pos.slot.read σ) pos.shift) = pptrFromPte (pos.slot.read σ) := by
+  have hobj : (extSlotObj (extNextSlot va (pos.slot.read σ) pos.shift)) = pptrFromPte (pos.slot.read σ) := by
     unfold extNextSlot extSlotObj
     exact tableBase_slot (by rw [ptBits_normal]; exact isAligned_pptrFromPte htab)
       (by rw [ptBits_normal]; exact extOff_lt _)
-  show VsReach σ extSlotObj (extNextSlot va (pos.slot.read σ) pos.shift) (pos.shift - ptTranslationBits .normalPtT) ∧
-    P extSlotObj (extNextSlot va (pos.slot.read σ) pos.shift)
+  show VsReach σ (extSlotObj (extNextSlot va (pos.slot.read σ) pos.shift)) (pos.shift - ptTranslationBits .normalPtT) ∧
+    P (extSlotObj (extNextSlot va (pos.slot.read σ) pos.shift))
   rw [hobj, ptTranslationBits_normal]
-  exact ⟨.child extSlotObj pos.slot pos.shift ko _ _ hpos.1 hk hpe htab hsh rfl,
+  exact ⟨.child (extSlotObj pos.slot) pos.shift ko _ _ hpos.1 hk hpe htab hsh rfl,
     hP _ _ ko _ hk hpe htab hpos.1 hsh hpos.2⟩
 
 /-- **`extWalkN` stays OK.** -/
@@ -131,7 +135,7 @@ theorem extFindTableN_ok {σ : State Z} {P : ObjRef → Prop}
     (hP : ∀ q sh ko e, σ.kheap q = some ko → PteIn ko e → e.isPageTablePTE = true → VsReach σ q sh →
       pageBits < sh → P q → P (pptrFromPte e))
     (va pt : Word) : ∀ (n : Nat) (pos : ExtPos) (sl : ExtSlot), ExtPosOK σ P pos →
-      extFindTableN σ va pt n pos = some sl → P extSlotObj sl := by
+      extFindTableN σ va pt n pos = some sl → P (extSlotObj sl) := by
   intro n
   induction n with
   | zero => intro pos sl h e; simp [extFindTableN] at e
