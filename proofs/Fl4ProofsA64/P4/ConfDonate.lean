@@ -33,10 +33,12 @@ def rqMap (σ : State Unit) (d : Domain) (p : Priority) (f : ReadyQueue → Read
 
 theorem rqUpd_eq (σ : State Unit) (d : Domain) (p : Priority) (q : ReadyQueue) :
     rqUpd σ d p q = { σ with readyQueues := fun d' p' => if d' = d ∧ p' = p then q else σ.readyQueues d' p' } := by
+  have h : Function.update σ.readyQueues d (Function.update (σ.readyQueues d) p q) =
+      fun d' p' => if d' = d ∧ p' = p then q else σ.readyQueues d' p' := by
+    funext d' p'
+    by_cases h1 : d' = d <;> by_cases h2 : p' = p <;> simp [Function.update_apply, h1, h2]
   unfold rqUpd
-  congr 1
-  funext d' p'
-  by_cases h1 : d' = d <;> by_cases h2 : p' = p <;> simp [Function.update_apply, h1, h2]
+  rw [h]
 
 /-- The same function on the queue of one domain keeps the equivalences: an observed domain has equal queues, an unobserved one
 may differ. -/
@@ -73,6 +75,8 @@ theorem tcbSchedAction_eq {σ : State Unit} {t : ObjRef} {x : Tcb} (act : ObjRef
 
 /-! ### Release queue, reschedule -/
 
+theorem np (σ : State Unit) : (NonDet.pure () : NonDet (State Unit) Unit) σ = ({((), σ)}, False) := rfl
+
 theorem tcbReleaseRemove_eq (σ : State Unit) (t : ObjRef) :
     tcbReleaseRemove (Z := Unit) t σ = ({((), relDeq σ t (if σ.releaseQueue ≠ [] ∧ the σ.releaseQueue.head? = t then true
       else σ.reprogramTimer))}, False) := by
@@ -80,9 +84,10 @@ theorem tcbReleaseRemove_eq (σ : State Unit) (t : ObjRef) :
   rw [nd_gets_bind]
   unfold NonDet.when
   by_cases h : σ.releaseQueue ≠ [] ∧ the σ.releaseQueue.head? = t
-  · simp only [h, if_true, and_self]
+  · rw [if_pos h, if_pos h, nd_bind_one (show (NonDet.modify (fun s : State Unit => { s with reprogramTimer := true }) :
+      NonDet (State Unit) Unit) σ = ({((), { σ with reprogramTimer := true })}, False) from rfl), nd_pure_bind']
     rfl
-  · simp only [h, if_false]
+  · rw [if_neg h, if_neg h, nd_bind_one (np σ), nd_pure_bind']
     rfl
 
 theorem rescheduleRequired_eq {σ : State Unit} (h : NoSwitch σ) :
@@ -98,17 +103,20 @@ theorem testReschedule_eq {σ : State Unit} (h : NoSwitch σ) (f : ObjRef) :
     testReschedule (Z := Unit) f σ = ({((), if f = σ.curThread then schedUpd σ .chooseNewThread else σ)}, False) := by
   unfold testReschedule
   simp only [nd_gets_bind]
-  unfold NonDet.when
   cases ha : σ.schedulerAction with
   | switchThread p => exact absurd ha (h p)
   | resumeCurThread =>
+    simp only [ha, nd_pure_bind']
+    unfold NonDet.when
     by_cases hc : f = σ.curThread
-    · simp only [hc, true_or, if_true]; exact rescheduleRequired_eq h
-    · simp only [hc, false_or, if_false]; rfl
+    · simp only [hc, or_false, if_true]; exact rescheduleRequired_eq h
+    · simp only [hc, or_false, if_false]; exact np σ
   | chooseNewThread =>
+    simp only [ha, nd_pure_bind']
+    unfold NonDet.when
     by_cases hc : f = σ.curThread
-    · simp only [hc, true_or, if_true]; exact rescheduleRequired_eq h
-    · simp only [hc, false_or, if_false]; rfl
+    · simp only [hc, or_false, if_true]; exact rescheduleRequired_eq h
+    · simp only [hc, or_false, if_false]; exact np σ
 
 end
 
