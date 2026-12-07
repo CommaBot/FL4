@@ -33,6 +33,9 @@ inductive Auth where
   /-- FL4 (S1, Architect ruling 2026-12-06): the label of a thread whose TCB timer fires a notification it is bound to
   (a notification cap with the read right, or a TCB's bound notification) has this authority over that notification. -/
   | timerBound
+  /-- FL4 MCS (S0 delta 2, Architect): a notification cap, whatever its rights, may be named by `schedContextBind`
+  (`decodeSchedContextBind` checks no `AllowRead`, as in seL4 MCS). -/
+  | ntfnBind
 deriving DecidableEq, Repr
 
 /-- l4v `'a auth_graph`. -/
@@ -95,7 +98,9 @@ def PolicyWf (aag : PAS L O I A D) : Prop :=
   (∀ s t ep sc, (s, .syncSend, ep) ∈ aag.policy → (t, .receive, ep) ∈ aag.policy → (sc, .schedBind, s) ∈ aag.policy →
       (sc, .schedBind, t) ∈ aag.policy) ∧
   -- FL4 MCS (S0 delta 2, G1): a reply returns it to the caller
-  (∀ t c sc, (t, .reply, c) ∈ aag.policy → (sc, .schedBind, t) ∈ aag.policy → (sc, .schedBind, c) ∈ aag.policy)
+  (∀ t c sc, (t, .reply, c) ∈ aag.policy → (sc, .schedBind, t) ∈ aag.policy → (sc, .schedBind, c) ∈ aag.policy) ∧
+  -- FL4 MCS (S0 delta 2, Architect): whoever may bind a notification to a context is the context's peer
+  (∀ s n, (s, .ntfnBind, n) ∈ aag.policy → (n, .schedBind, s) ∈ aag.policy)
 
 end PAS
 

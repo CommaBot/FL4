@@ -272,7 +272,7 @@ def aag0 : PASA Nat where
   domainAbs _ := ∅
 
 theorem aag0_policyWf : aag0.PolicyWf := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro a' h; exact h
   · intro a; rfl
   · intro s r ep h1 h2 ; exact ⟨h1.trans h2.symm, h2.trans h1.symm⟩
@@ -287,6 +287,7 @@ theorem aag0_policyWf : aag0.PolicyWf := by
   · intro h; exact absurd h id
   · intro s t ep sc h1 h2 h3; exact (h3.trans h1).trans h2.symm
   · intro t c sc h1 h2; exact h2.trans h1
+  · intro s n h; exact h.symm
 
 def tcb1 : Tcb := defaultTcb 0
 

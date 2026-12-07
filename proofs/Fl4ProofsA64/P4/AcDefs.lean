@@ -65,7 +65,7 @@ def capRightsToAuth (r : CapRights) (sync : Bool) : Set Auth :=
   {a | a = .reset ∨ (a = .receive ∧ Rights.allowRead ∈ r) ∨
     (a = .syncSend ∧ Rights.allowWrite ∈ r ∧ sync = true) ∨
     (a = .notify ∧ Rights.allowWrite ∈ r ∧ sync = false) ∨ Rights.allowGrant ∈ r ∨
-    (a = .timerBound ∧ Rights.allowRead ∈ r ∧ sync = false) ∨
+    (a = .timerBound ∧ Rights.allowRead ∈ r ∧ sync = false) ∨ (a = .ntfnBind ∧ sync = false) ∨
     (a = .call ∧ Rights.allowGrantReply ∈ r ∧ Rights.allowWrite ∈ r)}
 
 /-- **FL4 MCS design clause**: a reply cap names a Reply *object* (not a thread, no master flag), so it confers

@@ -54,7 +54,8 @@ theorem witAag_wf : witAag.PolicyWf := by
     fun h => witPol_same h
   refine ⟨fun a' h => ?_, fun a => witPol_refl _, fun s r ep hg hr => ?_, fun _ _ n _ => witPol_notify n,
     fun s ep h => ?_, fun s r ep hc hr => ?_, fun s r h => ?_, fun l1 l2 l3 h1 h2 => ?_, fun s r ep hc hr _ => ?_,
-    fun t n sc hr hs => ?_, fun _ l n _ => witPol_notify n, fun h => absurd h id⟩
+    fun t n sc hr hs => ?_, fun _ l n _ => witPol_notify n, fun h => absurd h id,
+    fun s t ep sc h1 h2 h3 => ?_, fun t c sc h1 h2 => ?_, fun s n h => ?_⟩
   · rcases h with ⟨h1, -⟩ | ⟨-, h2⟩ | ⟨-, h2, -⟩
     · cases h1
     · exact h2.symm
@@ -77,6 +78,15 @@ theorem witAag_wf : witAag.PolicyWf := by
     exact ⟨witPol_refl _, witPol_refl _⟩
   · obtain rfl := same hr (by decide) (by decide)
     obtain rfl := same hs (by decide) (by decide)
+    exact witPol_refl _
+  · obtain rfl := same h1 (by decide) (by decide)
+    obtain rfl := same h2 (by decide) (by decide)
+    obtain rfl := same h3 (by decide) (by decide)
+    exact witPol_refl _
+  · obtain rfl := same h1 (by decide) (by decide)
+    obtain rfl := same h2 (by decide) (by decide)
+    exact witPol_refl _
+  · obtain rfl := same h (by decide) (by decide)
     exact witPol_refl _
 
 theorem witAag_nontrivial : (witAag.subject, Auth.control, true) ∉ witAag.policy := by
