@@ -145,14 +145,14 @@ theorem lookupExtraCaps_held {σ : State Z} (hp : PasRefined aag σ) {thread : O
     (h : (Except.ok caps, s') ∈ ((lookupExtraCaps thread buffer mi : FMonad Z (List (Cap × CslotPtr))) σ).1) :
     MOnly σ s' ∧ ∀ c ∈ caps, HeldOwned aag s' c.1 := by
   obtain ⟨hM, hx⟩ := lookupExtraCaps_owned hp hown h
-  exact ⟨hM, fun c hc => HeldOwned.of_MOnly hM (HeldOwned.of_slot (hx c hc).1 (hx c hc).2)⟩
+  exact ⟨hM, fun c hc => HeldOwned.of_MOnly hM (HeldOwned.of_slot (hx c hc).1 (hx c hc).2.1)⟩
 
 /-- The invoked cap found by `lookupCapAndSlot` is held in a slot of the subject's objects. -/
 theorem lookupCapAndSlot_held {σ : State Z} (hp : PasRefined aag σ) {thread : ObjRef}
     (hown : aag.objAbs thread = aag.subject) {cptr : CapRef} {cap : Cap} {slot : CslotPtr} {s' : State Z}
     (h : (Except.ok (cap, slot), s') ∈ ((lookupCapAndSlot thread cptr : LFMonad Z (Cap × CslotPtr)) σ).1) :
     s' = σ ∧ aag.objAbs slot.1 = aag.subject ∧ capsOfState σ slot = some cap ∧ HeldOwned aag σ cap := by
-  obtain ⟨e, hs, hc⟩ := lookupCapAndSlot_owned hp hown h
+  obtain ⟨e, hs, hc, -⟩ := lookupCapAndSlot_owned hp hown h
   exact ⟨e, hs, hc, HeldOwned.of_slot hs hc⟩
 
 end

@@ -14,6 +14,7 @@ the source / extra-cap slots belong to the subject). No premises beyond `objAbs 
 -/
 import Fl4ProofsA64.P4.AcScYield
 import Fl4ProofsA64.P4.AcTcbFl4
+import Fl4ProofsA64.P4.AcInvA
 
 namespace Fl4ProofsA64.P4
 
@@ -70,11 +71,30 @@ theorem lookupSlotForThread_owned {σ : State Z} (hp : PasRefined aag σ) {threa
       all_goals (unfold resolveAddressBits' at h2; have := throwE_mem h2; simp at this)
   · simp at h2
 
+/-- A successful `getCap` reads a slot of a TCB or a well-formed CNode (`HolderOkA`; the monadic `getCap` asserts
+`wellFormedCnodeN`). -/
+theorem getCap_holder {σ : State Z} {ptr : CslotPtr} {y : Cap × State Z}
+    (h : y ∈ ((getCap ptr : SMonad Z Cap) σ).1) : HolderOkA σ ptr.1 := by
+  obtain ⟨oref, cref⟩ := ptr
+  unfold getCap at h
+  obtain ⟨y1, hy1, h1⟩ := bind_mem h
+  obtain ⟨ko, hk, rfl⟩ := getObject_memC hy1
+  cases ko with
+  | cnode sz cn =>
+    dsimp only at h1
+    obtain ⟨y2, hy2, -⟩ := bind_mem h1
+    exact Or.inr ⟨sz, cn, hk, hy2.1⟩
+  | tcb t => exact Or.inl ⟨t, hk⟩
+  | _ =>
+    dsimp only at h1
+    obtain ⟨y3, hy3, -⟩ := bind_mem h1
+    simp [NonDet.fail] at hy3
+
 /-- **`lookupCapAndSlot` stays in the subject's objects** and returns the cap of that slot. -/
 theorem lookupCapAndSlot_owned {σ : State Z} (hp : PasRefined aag σ) {thread : ObjRef}
     (hown : aag.objAbs thread = aag.subject) {cptr : CapRef} {cap : Cap} {slot : CslotPtr} {s' : State Z}
     (h : (Except.ok (cap, slot), s') ∈ ((lookupCapAndSlot thread cptr : LFMonad Z (Cap × CslotPtr)) σ).1) :
-    s' = σ ∧ aag.objAbs slot.1 = aag.subject ∧ capsOfState σ slot = some cap := by
+    s' = σ ∧ aag.objAbs slot.1 = aag.subject ∧ capsOfState σ slot = some cap ∧ HolderOkA σ slot.1 := by
   unfold lookupCapAndSlot at h
   rcases bindE_mem h with ⟨⟨sl, cr⟩, s1, h1, h2⟩ | ⟨e, s1, h1, h2⟩
   · obtain ⟨hs1, hsl⟩ := lookupSlotForThread_owned hp hown h1
@@ -90,7 +110,7 @@ theorem lookupCapAndSlot_owned {σ : State Z} (hp : PasRefined aag σ) {thread :
       obtain ⟨⟨hc1, hc2⟩, hs'⟩ := e4
       subst hc1
       subst hc2
-      refine ⟨hs'.trans (hs23.trans es), hsl, ?_⟩
+      refine ⟨hs'.trans (hs23.trans es), hsl, ?_, getCap_holder ha⟩
       rw [hac]
       exact hc
     · simp at h4
@@ -137,7 +157,7 @@ theorem mapME_lookup_owned {thread : ObjRef} (hown : aag.objAbs thread = aag.sub
     ∀ (l : List CapRef) {σ : State Z}, PasRefined aag σ → ∀ {caps : List (Cap × CslotPtr)} {s' : State Z},
     (Except.ok caps, s') ∈ ((NonDetE.mapME (fun cptr => capFaultOnFailure (ofBl cptr) false (lookupCapAndSlot thread cptr))
       l : FMonad Z (List (Cap × CslotPtr))) σ).1 →
-    s' = σ ∧ ∀ c ∈ caps, aag.objAbs c.2.1 = aag.subject ∧ capsOfState σ c.2 = some c.1
+    s' = σ ∧ ∀ c ∈ caps, aag.objAbs c.2.1 = aag.subject ∧ capsOfState σ c.2 = some c.1 ∧ HolderOkA σ c.2.1
   | [], σ, hp, caps, s', h => by
     have e : (Except.ok caps, s') = (Except.ok [], σ) := h
     simp only [Prod.mk.injEq, Except.ok.injEq] at e
@@ -146,7 +166,7 @@ theorem mapME_lookup_owned {thread : ObjRef} (hown : aag.objAbs thread = aag.sub
   | cptr :: tl, σ, hp, caps, s', h => by
     unfold NonDetE.mapME at h
     rcases bindE_mem h with ⟨b, s1, h1, h2⟩ | ⟨e, s1, h1, h2⟩
-    · obtain ⟨hs1, hb1, hb2⟩ := lookupCapAndSlot_owned hp hown (capFault_ok_mem h1)
+    · obtain ⟨hs1, hb1, hb2, hb3⟩ := lookupCapAndSlot_owned hp hown (capFault_ok_mem h1)
       subst hs1
       rcases bindE_mem h2 with ⟨bs, s2, h3, h4⟩ | ⟨e, s2, h3, h4⟩
       · obtain ⟨hs2, hall⟩ := mapME_lookup_owned hown tl hp h3
@@ -156,7 +176,7 @@ theorem mapME_lookup_owned {thread : ObjRef} (hown : aag.objAbs thread = aag.sub
         obtain ⟨rfl, rfl⟩ := e4
         refine ⟨rfl, fun c hc => ?_⟩
         rcases List.mem_cons.1 hc with rfl | hc
-        · exact ⟨hb1, hb2⟩
+        · exact ⟨hb1, hb2, hb3⟩
         · exact hall c hc
       · simp at h4
     · simp at h2
@@ -165,7 +185,7 @@ theorem mapME_lookup_owned {thread : ObjRef} (hown : aag.objAbs thread = aag.sub
 theorem lookupExtraCaps_owned {σ : State Z} (hp : PasRefined aag σ) {thread : ObjRef}
     (hown : aag.objAbs thread = aag.subject) {buffer : Option Data} {mi : MessageInfo} {caps : List (Cap × CslotPtr)}
     {s' : State Z} (h : (Except.ok caps, s') ∈ ((lookupExtraCaps thread buffer mi : FMonad Z (List (Cap × CslotPtr))) σ).1) :
-    MOnly σ s' ∧ ∀ c ∈ caps, aag.objAbs c.2.1 = aag.subject ∧ capsOfState σ c.2 = some c.1 := by
+    MOnly σ s' ∧ ∀ c ∈ caps, aag.objAbs c.2.1 = aag.subject ∧ capsOfState σ c.2 = some c.1 ∧ HolderOkA σ c.2.1 := by
   unfold lookupExtraCaps at h
   rcases bindE_mem h with ⟨cptrs, s1, h1, h2⟩ | ⟨e, s1, h1, h2⟩
   · obtain ⟨a, s2, ha, e2⟩ := liftE_mem h1
@@ -175,9 +195,9 @@ theorem lookupExtraCaps_owned {σ : State Z} (hp : PasRefined aag σ) {thread : 
     obtain ⟨hs', hall⟩ := mapME_lookup_owned hown cptrs (MOnly.step hp hM).2.1 h2
     subst hs'
     refine ⟨hM, fun c hc => ?_⟩
-    obtain ⟨ho, hcs⟩ := hall c hc
+    obtain ⟨ho, hcs, hho⟩ := hall c hc
     obtain ⟨ms, rfl, -⟩ := hM
-    exact ⟨ho, hcs⟩
+    exact ⟨ho, hcs, hho⟩
   · simp at h2
 
 /-! ## Invoked targets -/
