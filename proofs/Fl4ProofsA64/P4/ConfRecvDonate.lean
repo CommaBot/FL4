@@ -8,6 +8,7 @@ sender's refill test (`ifSporadicCurScAssertRefillUnblockCheck`) is a no-op, the
 context (**removed by round 2 `ConfRefill`**). No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfSendDonate
+import Fl4ProofsA64.P4.ConfRecvPartner
 
 namespace Fl4ProofsA64.P4
 
