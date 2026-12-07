@@ -22,6 +22,83 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp F
 noncomputable section
 
 section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
+  {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+  {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+  {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A} {σ : State Unit} {m : McState}
+
+
+set_option maxHeartbeats 4000000 in
+/-- **`firstScopeA` keeping the current thread's word** (P4 S3b: the second half runs for the same thread). -/
+theorem JSyscallA.firstScope_curA
+    (hA : P0.ArchTotal ar) (hM : MaxSpi ar) (hPl : ArchPlat ar)
+    (J : JSyscallA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s a σ m)
+    (hfm : A64FrameMasks st s)
+    (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (h1 : fl4A64Platform.numNodes = 1)
+    (hn : fl4A64Platform.numNodes ≤ n)
+    (hag : fl4MinBudget = MIN_BUDGET)
+    (hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄)
+    (hmax : maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄) (hconv : Fl4TicksToUsLegacyAgree)
+    (rep : Bool) {cptr : U64} (Sc : FirstScopeA st OS N E Rp s σ cptr) :
+    ∃ s3 σ3, syscall.handle_invocation st ar s a false false true true cptr = ok (.Ok (), s3, a) ∧
+      (.ok (), σ3) ∈ ((fl4HandleInvocationR (Z := Unit) rep false false true true
+        (Fl4SpecA64.toBl cptr.bv)).run σ).1 ∧ L.curW s3 = L.curW s ∧
+      ∃ Q Rl stack', RecvPreA st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack' κ n
+        (J5A st) (J7A st (J7R2A st ar hPl.ipa)) s3 a σ3 m := by
+  have hmb' : ∀ a, Fl4MinBudgetAgreeA ar a := fun a => WP.spec_mono (hmb a) (fun mb h => h.trans hag.symm)
+  have hcore : m.curCore < fl4A64Platform.numNodes := by rw [J.j.1.sch.core]; exact hCs _ J.j.1.sch.cpuCs
+  cases Sc with
+  | nbSendEp P hcap hp hk hc =>
+    obtain ⟨s3, σ3, e1, e2, -, hcw, -, Q, Rl, R⟩ := J.nbSendRecvEntryA hA hPl rep P.einfo P.ebuf P.elr P.eex hcap hp hk hc
+    exact ⟨s3, σ3, e1, e2, hcw, Q, Rl, stack, R⟩
+  | nbSignalQuiet P hcap hp hk hq =>
+    obtain ⟨s3, σ3, e1, e2, -, hcw, -, Q, Rl, R⟩ := J.nbSignalRecvEntryA hA hM hPl hfm hcore hmb hmax htu rep P.einfo P.ebuf
+      P.elr P.eex hcap hp hk hq
+    exact ⟨s3, σ3, e1, e2, hcw, Q, Rl, stack, R⟩
+  | nbSignalWaiting P hcap hp hk hw =>
+    obtain ⟨s3, σ3, e1, e2, -, hcw, -, Q, Rl, R⟩ := J.nbSignalWaitingRecvEntryA hA hM hPl hfm hCs h1 hn hmb hmax htu rep
+      P.einfo P.ebuf P.elr P.eex hcap hp hk hw
+    exact ⟨s3, σ3, e1, e2, hcw, Q, Rl, stack, R⟩
+  | nbSignalBound P hcap hp hk hidle hb hkt hs =>
+    obtain ⟨s3, σ3, e1, e2, -, hcw, -, Q, Rl, R⟩ := J.nbSignalBoundRecvEntryA hA hM hPl hfm hCs h1 hn hmb hmax htu rep
+      P.einfo P.ebuf P.elr P.eex hcap hp hk hidle hb hkt hs
+    exact ⟨s3, σ3, e1, e2, hcw, Q, Rl, stack, R⟩
+  | nbSendDeliver P hcap hp hk hsnd hrcv hdne =>
+    obtain ⟨s3, σ3, e1, e2, -, hcw, -, Q, Rl, R⟩ := J.nbSendDeliverRecvEntryA hA hM hPl hfm hCs h1 hmb hmax htu rep
+      P.einfo P.ebuf P.elr P.eex hcap hp hk hsnd hrcv hdne
+    exact ⟨s3, σ3, e1, e2, hcw, Q, Rl, stack, R⟩
+  | nbSendDon P hcap hp hk hsnd hrcv hV =>
+    obtain ⟨s3, σ3, e1, e2, -, hcw, -, Q, Rl, R⟩ := J.nbSendDonRecvEntryA hA hM hPl hfm hCs h1 hmb hmax htu rep
+      P.einfo P.ebuf P.elr P.eex hcap hp hk hsnd hrcv hV
+    exact ⟨s3, σ3, e1, e2, hcw, Q, Rl, stack, R⟩
+  | replyLive P hcap hr hk hcl hsnd hrcv hdsc hnt =>
+    obtain ⟨s3, σ3, e1, e2, -, hcw, -, Q, Rl, st', R⟩ := J.replyRecvEntryA hA hM hPl hfm hCs h1 hag hmb' rep P.einfo P.ebuf
+      P.elr P.eex hcap hr hk hcl hsnd hrcv hmax htu hconv hdsc hnt
+    exact ⟨s3, σ3, e1, e2, hcw, Q, Rl, st', R⟩
+  | replyPassive P hcap hr hk hcl hsnd hrcv hdsc hsw hhd hnt =>
+    obtain ⟨s3, σ3, e1, e2, -, hcw, -, Q, Rl, st', R⟩ := J.replyPassiveRecvEntryA hA hM hPl hfm hCs h1 hag hmb' rep
+      P.einfo P.ebuf P.elr P.eex hcap hr hk hcl hsnd hrcv hmax htu hconv hdsc hsw hhd hnt
+    exact ⟨s3, σ3, e1, e2, hcw, Q, Rl, st', R⟩
+  | failDecode P hcap hf =>
+    obtain ⟨e1, e2⟩ := J.firstFailA rep P hcap hf
+    refine ⟨s, σ, e1, e2, rfl, Z.Q, Z.R, stack, ?_⟩
+    cases Z
+    exact J.toRecvPreA
+  | lookupFail hl =>
+    obtain ⟨e1, e2⟩ := J.lookupFailA rep hl
+    refine ⟨s, σ, e1, e2, rfl, Z.Q, Z.R, stack, ?_⟩
+    cases Z
+    exact J.toRecvPreA
+  | extraFail einfo ebuf elr hx =>
+    obtain ⟨e1, e2⟩ := J.extraFailA rep einfo ebuf elr hx
+    refine ⟨s, σ, e1, e2, rfl, Z.Q, Z.R, stack, ?_⟩
+    cases Z
+    exact J.toRecvPreA
+
+end
+
+section
 variable {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type} (ar : machine.Arch A)
   (AR AR' : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat)
   (N E Rp : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word)) (stack : U64 → List U64) (κ : U64 → U64) (nA : U64)
@@ -68,6 +145,7 @@ def CombMidA (rep : Bool) (call : Syscall) (Q : U64 → U64 → List U64) (Rl : 
     (τ σp : State Unit) : Prop :=
   ∃ (receiveReply : Bool) (s3 : S) (σ3 : State Unit), DispatchCombinedAtA call receiveReply ∧
     syscall.handle_invocation st ar sb ab false false true true (CombCptrA st sb call) = ok (.Ok (), s3, ab) ∧
+    L.curW s3 = L.curW sb ∧
     (.ok (), σ3) ∈ ((fl4HandleInvocationR (Z := Unit) rep false false true true
       (Fl4SpecA64.toBl (CombCptrA st sb call).bv)).run τ).1 ∧
     (∃ (Q' : U64 → U64 → List U64) (Rl' : U64 → List U64) (stack' : U64 → List U64),
@@ -272,7 +350,7 @@ theorem syscallComb_midA [PlainStore st] (hM : MaxSpi ar) (hPl : ArchPlat ar) (E
   obtain ⟨rr, hcc⟩ : ∃ rr, DispatchCombinedAtA call rr := by
     rcases hc with rfl | rfl | rfl
     exacts [⟨_, .replyRecv⟩, ⟨_, .nbsendRecv⟩, ⟨_, .nbsendWait⟩]
-  obtain ⟨s3, σ3, hinv, hspec, Q3, Rl3, stk, P3⟩ := Jr.firstScopeA Env.hA hM hPl (A64FrameMasks.of_plain sb) Env.hCs
+  obtain ⟨s3, σ3, hinv, hspec, hcw3, Q3, Rl3, stk, P3⟩ := Jr.firstScope_curA Env.hA hM hPl (A64FrameMasks.of_plain sb) Env.hCs
     Env.h1 le_rfl hag Env.hmb Env.hmax Env.htu hconv rep (cptr := CombCptrA st sb call) Sc.first
   have Sr := Sc.second rr hcc s3 σ3 hinv hspec
   have htZ : L.curW sb ∈ Z.T := Jr.sr.curT
@@ -320,7 +398,7 @@ theorem syscallComb_midA [PlainStore st] (hM : MaxSpi ar) (hPl : ArchPlat ar) (E
       subst er
       refine WP.spec_mono (recvDispatchA Env.hA hPl P3 Env.hCs Env.h1 Env.hmb Env.hmax Env.htu Sr) ?_
       rintro r ⟨υ, mem, R', -⟩
-      exact ⟨υ, mem, R', rr', s', τ', hcc, hinv, hspec, ⟨Q3, Rl3, stk, P3⟩, mem⟩
+      exact ⟨υ, mem, R', rr', s', τ', hcc, hinv, hcw3, hspec, ⟨Q3, Rl3, stk, P3⟩, mem⟩
     · intro b rr' h
       cases hcc <;> cases h
     · intro h
@@ -335,6 +413,39 @@ theorem syscallComb_midA [PlainStore st] (hM : MaxSpi ar) (hPl : ArchPlat ar) (E
       simp only [fl4DispatchSyscall, fl4HandleSyscall, fl4HandleSyscallWith]
   rw [e] at h
   exact h
+
+set_option maxHeartbeats 4000000 in
+/-- **Recv, NBRecv, Wait and NBWait with the run's decomposition** (`syscallRecv_refinesA`'s premises). -/
+theorem syscallRecv_midA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z)
+    (hlimit : fl4MaxReleaseTime = MAX_RELEASE_TIME)
+    (hag : fl4MinBudget = MIN_BUDGET) (hconv : Fl4TicksToUsLegacyAgree) (v2 : config_ARM_GIC_V3 = false)
+    (number : I64) (rep : Bool) (call : Syscall) (hnum : number = syscallNumberA call)
+    (hc : call = .sysRecv ∨ call = .sysNBRecv ∨ call = .sysWait ∨ call = .sysNBWait)
+    (I : KEntryFaultInA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
+    (hCharge : SysChargeA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
+    (hScope : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) sb ab τ (τPC : State Unit),
+      fl4SyscallFaultIP (Z := Unit) σ.curThread σ = ({((), τPC)}, False) →
+      syscall.budget_ok st ar (L.wr s (Endp.regA (L.curW s) layout.reg.FAULT_IP)
+        (core.num.U64.wrapping_sub (L.mem s (regWA (L.curW s) layout.reg.NEXT_IP)) 4#u64)) a = ok (true, sb, ab) →
+      fl4BudgetOk (Z := Unit) τPC = ({(true, τ)}, False) →
+      JSyscallA st AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
+        (J5A st) (J7A st (J7R2A st ar hPl.ipa)) sb ab τ m → CounterStepA τ →
+      ∀ blocking canReply, DispatchRecvAtA call blocking canReply →
+        RecvScopeA st OS N E Rp Z.T sb τ blocking canReply) :
+    kBodyA st ar s a (.syscall number rep call) ⦃ r =>
+      StepPostA (fun s' a' σp => A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' σp m ∧
+          SysRunA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ rep call
+            (fun _ _ _ _ _ _ => True) σp)
+        (kOpA (.syscall number rep call)) σ r ⦄ := by
+  refine syscallFront_midA hPl Env number rep call hnum I hCharge ?_
+  intro Q Rl sb ab τ τPC hpc eb e1 Jr Cn
+  have h := Jr.recvBodyScopeA Env.hA hPl Env.hCs Env.h1 Env.hmb Env.hmax Env.htu
+    (invoke := fl4HandleInvocationR (Z := Unit) rep) (pending := maybeHandleInterrupt true) call hc
+    (hScope Q Rl sb ab τ τPC hpc eb e1 Jr Cn)
+  rw [recvSettle_eqA (preemptionPath_agreeA hlimit hag Env.hmax hconv v2) rep call hc] at h
+  refine WP.spec_mono h ?_
+  rintro r ⟨τ2, mem, R, -⟩
+  exact ⟨τ2, mem, R, trivial⟩
 
 end
 
