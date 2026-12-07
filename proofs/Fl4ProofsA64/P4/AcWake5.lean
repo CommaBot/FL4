@@ -120,7 +120,7 @@ theorem maybeDonateSc_ivh (hm : aag.mayEditReadyQueues) (d n : ObjRef)
             obtain ⟨s0, k0, hk0, hf0⟩ := hQ.2
             have e := KernelObject.schedContext.inj (Option.some.inj (hk0.symm.trans hk))
             rw [← e.1]; exact hf0
-          refine ⟨hh, hQ, hk, trivial, trivial, fun hw => rfl, ?_⟩
+          refine ⟨hh, _, hk, trivial, trivial, fun hw => rfl, ?_⟩
           refine Relation.ReflTransGen.tail (hh.int.obj sc) ?_
           rw [hk]
           exact IntegrityAtomic.scNtfnDonate s k (some d) n aag.subject rfl hauth e2 hfree0 ⟨d, rfl, hrecv⟩
