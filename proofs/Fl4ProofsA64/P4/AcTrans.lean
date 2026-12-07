@@ -101,6 +101,14 @@ theorem atomic_tcbStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l : 
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
       exact ⟨_, rfl, fun _ => rfl⟩
+  | tcbBoundWake t regs ep ntfn sc' s' hr hb hs hn hrc hsc =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨t, rfl, rfl, rfl, fun hc => by simp [canReceiveIpc] at hc⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, fun _ => rfl⟩
   | tcbCallDonate t regs ep sc hd hn hs =>
     refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
@@ -322,6 +330,7 @@ theorem atomic_tcbBlk {aag : PASA L} {activate : Prop} {subjects : Set L} {l : L
   | vcpu _ _ => exact none_tcb (by simp)
   | scNtfnDonate _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
   | tcbSend t regs ep hd => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
+  | tcbBoundWake t regs ep ntfn sc' s' hr hb hs hn hrc hsc => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
   | tcbCallDonate t regs ep sc hd hn hs => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
   | tcbReply t regs st sc' hst hd => exact TcbBlk.keep (Or.inl (by rcases hst with h | h | ⟨_, h⟩ <;> simp [h, blockedBR]))
   | tcbReceive t ep st sc' hst hsb hr hsc => exact TcbBlk.pre (by cases h' : t.tcbState <;> simp_all [sendBlockedOn, blockedBR])
