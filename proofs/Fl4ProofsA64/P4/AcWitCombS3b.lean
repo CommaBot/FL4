@@ -7,8 +7,7 @@ half of `ReplyRecv` is a no-op and the second half the cap-fault receive) the pr
 instantiated as for Send (`AcWitSyscallS3b`): the P3 side is `CombEntryHyps`, the policy is `wsAag`, `hown`, the flags and
 `hNoVM` are proved (`wit_pc`, `budgetOk_vm`, `wit_noVmC`).
 
-Hypotheses (not yet theorems; see `handoff/a64p9-p4-hooks.md`): `ArmEnv`'s [W] hooks (`ArchInvOk`, `FinRest`, `ArchFinOk`, S2f's `del` /
-`delSrc`), `hHooks` (`RestHooksA`), and `hY` (`NotRecvBound` at the outcome, line (b); the
+Hypotheses (not yet theorems; see `handoff/a64p9-p4-hooks.md`): `ArmEnv`'s [W] hooks (`ArchInvOk`, `FinRest`, `ArchFinOk`, ), `hHooks` (`RestHooksA`), and `hY` (`NotRecvBound` at the outcome, line (b); the
 `runningVM` half is `wit_combNoVm`). Arms exercised: first half `lookupFail`, second half the cap-fault receive. Named premises:
 `OpaqueWA` [P], the witness parameters. New module.
 -/
@@ -61,16 +60,8 @@ theorem wit_comb_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.b
     (hArch : ArchInvOk (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread))
     (hFR : FinRest (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) FinK'')
     (hAF : ArchFinOk (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) FinK'')
-    (hdelSrc : ∀ slp src c, (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread).objAbs slp.1 =
-      (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread).subject → ∀ s : State Unit,
-      PasRefined (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) s →
-      capsOfState s src = some c → ∀ x ∈ ((capDeleteOne slp : SMonad Unit Unit) s).1, capsOfState x.2 src = some c)
     (hHooks : WAtC (mt := mt) (sl := sl) (uw := uw) r a
-      (fun _ _ _ _ τ => RestHooksA (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) τ))
-    (hY : ∀ s' a' τp, kBodyA bst AR1 (witSc cFail r wNow mt sl uw) a (.syscall number false .sysReplyRecv) = ok (s', a') →
-      ((), τp) ∈ (kOpA (.syscall number false .sysReplyRecv) (witSAc cFail wNow mt sl uw)).1 →
-      A64RelS3 bst (fun _ _ => True) AR1 Wit2.ar1_plat.ipa fl4A64Platform.numNodes witZA.Cs s' a' τp (w1MA IB 1) →
-        ∀ n, NotRecvBound n τp) :
+      (fun _ _ _ _ τ => RestHooksA (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) τ)) :
     (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread).PolicyWf ∧
     PasRefined (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) (witSAc cFail wNow mt sl uw) ∧
     ((wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread).subject, Auth.control, true) ∉
@@ -101,9 +92,9 @@ theorem wit_comb_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.b
   exact kernelEntryComb_integrityA Hy.hM Hy.hPl Hy.Env Hy.hlimit Hy.hag Hy.hconv Hy.v2 Hy.arch Hy.P number .sysReplyRecv hnum
     Hy.hc Hy.run Hy.I Hy.hCharge Hy.hScope Hy.hGap
     (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread)
-    ⟨trivial, trivial, Set.mem_univ _, O.hlimit, O.hag, O.chunk, hArch, hFR, hAF, hdelSrc⟩ trivial trivial O.maxIRQ
+    ⟨trivial, trivial, Set.mem_univ _, O.hlimit, O.hag, O.chunk, hArch, hFR, hAF⟩ trivial trivial O.maxIRQ
     (wsAag_refined _ _) (wsAag_own _ _) hNoVM hHooks
-    (fun s' a' τp e m' R => ⟨fun p t h => wit_combNoVm O hsl hr a ha number false m' p t h, hY s' a' τp e m' R⟩)
+    (fun _ _ _ _ m' _ p t h => wit_combNoVm O hsl hr a ha number false m' p t h)
 
 end
 

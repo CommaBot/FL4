@@ -34,11 +34,7 @@ theorem wit_recv_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.b
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
     (ha : WClock a (witSAc cFail wNow mt sl uw).machineState) (number : I64) (rep : Bool) (call : Fl4SpecA64.Syscall)
     (hnum : number = syscallNumberA call)
-    (hc : call = .sysRecv ∨ call = .sysNBRecv ∨ call = .sysWait ∨ call = .sysNBWait)
-    (hY : ∀ s' a' τp, kBodyA bst AR1 (witSc cFail r wNow mt sl uw) a (.syscall number rep call) = ok (s', a') →
-      ((), τp) ∈ (kOpA (.syscall number rep call) (witSAc cFail wNow mt sl uw)).1 →
-      A64RelS3 bst (fun _ _ => True) AR1 Wit2.ar1_plat.ipa fl4A64Platform.numNodes witZA.Cs s' a' τp (w1MA IB 1) →
-        ∀ n, NotRecvBound n τp) :
+    (hc : call = .sysRecv ∨ call = .sysNBRecv ∨ call = .sysWait ∨ call = .sysNBWait) :
     (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread).PolicyWf ∧
     PasRefined (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) (witSAc cFail wNow mt sl uw) ∧
     ((wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread).subject, Auth.control, true) ∉
@@ -56,7 +52,7 @@ theorem wit_recv_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.b
   exact kernelEntryRecv_integrityA Hy.hPl Hy.Env Hy.hlimit Hy.hag Hy.hconv Hy.v2 Hy.arch Hy.P number rep call hnum hc
     Hy.run Hy.I Hy.hCharge Hy.hScope Hy.hGap (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread)
     trivial trivial trivial O.maxIRQ (wsAag_refined _ _) (wsAag_own _ _)
-    (fun s' a' τp e m' R => ⟨fun p t h => wit_recvNoVm O hsl hr a ha number rep call hc m' p t h, hY s' a' τp e m' R⟩)
+    (fun _ _ _ _ m' _ p t h => wit_recvNoVm O hsl hr a ha number rep call hc m' p t h)
 
 end
 

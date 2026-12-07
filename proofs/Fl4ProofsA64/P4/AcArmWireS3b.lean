@@ -3,7 +3,7 @@ P4 (DESIGN.md §9), S3b, AArch64: **`ArmRest` at the syscall-entry record** (`ar
 facts it takes from the entry (`ArmFacts`, `NtfnQueueBlockedA` by `sigSet_queueBlocked`) derived, and its remaining named
 premises bundled as `RestHooksA`, so the Send and combined entry tops carry one hook record instead of `ArmRest`.
 
-`RestHooksA` (all **not yet theorems**, S2f / line (b) replace them): `FinFacts` at the post-budget state (`Inv0`, `NotRecvBound`: line (b)),
+`RestHooksA` (all **not yet theorems**, S2f / line (b) replace them): `FinFacts` at the post-budget state (`Inv0`: line (b)),
 `ArchInvOk` is `ArmEnv.arch`
 (`ArchInvOk.of_ipa`: only the platform width remains). New module.
 -/
@@ -50,7 +50,7 @@ theorem armRest_entry {aag : PASA Lb}
   exact armRest_of_factsB F Env.mq Env.finRest Env.archFin Env.arch
     { susp := fun _ o _ h _ hx => suspend_guarded Env.mq o h.1 h.2 hx, restart := fun _ o => restart_fin Env.mq o,
       sched := schedHookU, rr := fun σp t sS n arch hb y hy => rr_hook σp t sS n arch hb y hy,
-      sf := fun σp t c s y hy => invokeFl4Tcb_setFlags_cur t c s σp y hy } H'.fin.1 H'.fin.2
+      sf := fun σp t c s y hy => invokeFl4Tcb_setFlags_cur t c s σp y hy } H'.fin (sigSet_boundShape hMax X.toJStage3A)
     (sigSet_queueBlocked hMax X.toJStage3A)
     (fun sl sc k hh hc => (Links.ofEntry X.toJStage3A).noIdleSc sc k ⟨sl, hh, hc⟩) (Links.ofEntry X.toJStage3A)
 

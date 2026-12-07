@@ -209,17 +209,15 @@ theorem IrqHdlAuth.carry {i : IrqHandlerInvocation} (h : IrqHdlAuth aag σ i) (C
     IrqHdlAuth aag σp i := by
   cases i with
   | aCKIrq _ => exact h
-  | setIRQHandler irq cap slot => exact ⟨HeldOwned.carry h.1 C, h.2.1, by rw [C.caps]; exact h.2.2⟩
+  | setIRQHandler irq cap slot => exact ⟨HeldOwned.carry h.1 C, h.2.1, by rw [C.caps]; exact h.2.2.1, h.2.2.2⟩
   | clearIRQHandler irq => exact HeldOwned.carry (σ := σ) h C
 
-/-- **IRQHandler invocation.** `hDel`/`hDelSrc` are S2f's hooks. -/
+/-- **IRQHandler invocation.** the delete is S2f's `capDeleteOne_guarded`. -/
 theorem perform_irqHandler (hp : PasRefined aag σ) (hpp : PasRefined aag σp) (C : Carry t0 σ σp) {label : Data}
     {irq : Irq} {cps : List (Cap × CslotPtr)} {inv : IrqHandlerInvocation} {s' : State Unit}
     (hh : HeldOwned aag σ (.irqHandlerCap irq))
     (hx : ∀ c ∈ cps, aag.objAbs c.2.1 = aag.subject ∧ capsOfState σ c.2 = some c.1)
     (hm : aag.mayEditReadyQueues) (hk : FinK'' σp)
-    (hDelSrc : ∀ slot src cap, aag.objAbs slot.1 = aag.subject → ∀ s : State Unit, PasRefined aag s →
-      capsOfState s src = some cap → ∀ x ∈ ((capDeleteOne slot : SMonad Unit Unit) s).1, capsOfState x.2 src = some cap)
     (hdec : (Except.ok inv, s') ∈ ((decodeIrqHandlerInvocation label irq cps :
       SEMonad Unit IrqHandlerInvocation) σ).1)
     {block call donate : Bool} {y : Except Unit (List Data) × State Unit}
@@ -240,8 +238,8 @@ theorem perform_irqHandler (hp : PasRefined aag σ) (hpp : PasRefined aag σp) (
     have hk : MKp (maskInterrupt false i) := by
       unfold maskInterrupt; exact MKp.modify _ fun _ => ⟨rfl, rfl, rfl, rfl⟩
     exact PIV.doMachineOp hk σp hpp _ h1
-  | setIRQHandler i c sl => exact invokeIrqHandler_step hpp ha' (G := FinK'') del hk hDelSrc h1
-  | clearIRQHandler i => exact invokeIrqHandler_step hpp ha' (G := FinK'') del hk hDelSrc h1
+  | setIRQHandler i c sl => exact invokeIrqHandler_step hpp ha' (G := FinK'') del hk h1
+  | clearIRQHandler i => exact invokeIrqHandler_step hpp ha' (G := FinK'') del hk h1
 
 end
 

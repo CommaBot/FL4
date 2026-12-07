@@ -1,10 +1,13 @@
 /-
 P4 (DESIGN.md §9), S1, AArch64: **`sendSignal` integrity.** A signal either makes the notification active (idle with no
-receive-blocked bound thread, or already active: one `troa_ntfn` step with the signaller's `notify` authority) or wakes
-the head of its queue (`updateWaitingNtfn_iv`). Tags (inside `SigInv`): [S] no notification-bound thread is receive-blocked
-(that path unblocks an endpoint, S3's `epUnblock`), [S] `Inv0`, [J-pending] `NtfnQueueBlockedA`; `hauth` is the signaller's authority, discharged by the callers from the policy flags. No other premises.
+receive-blocked bound thread, or already active: one `troa_ntfn` step with the signaller's `notify` authority), wakes
+the head of its queue (`updateWaitingNtfn_iv`), or wakes the receive-blocked bound thread (`wakeBranch_iv`, S1b: `cancelIpc` of a
+thread of another label and one S0 `tcbBoundWake` step). Tags (inside `SigInv`): [S] `Inv0`, [J-pending] `NtfnQueueBlockedA`,
+`BoundShape` (derived at the entries); `hauth` is the signaller's authority, discharged by the callers from the policy flags.
+No other premises.
 -/
 import Fl4ProofsA64.P4.AcWake5
+import Fl4ProofsA64.P4.AcSignalBound4
 
 set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
@@ -53,16 +56,16 @@ theorem setActive_iv (hm : aag.mayEditReadyQueues) (n : ObjRef) (badge : Badge) 
       rw [Function.update_of_ne hne]; exact htc
   · intro p u hp
     exact hs.1.inv0 p u (nt p _ hp (by simp))
-  · intro m z tp tc hmz hb htc
+  · intro m hmS z tp tc hmz hb htc
     have htc' := nt tp _ htc (by simp)
     by_cases hx : m = n
     · subst hx
       simp only [Function.update_self, Option.some.injEq, KernelObject.notification.injEq] at hmz
       subst hmz
-      exact hs.1.nrb m y tp tc hk hb htc'
+      exact hs.1.bs m hmS y tp tc hk hb htc'
     · change Function.update _ _ _ m = _ at hmz
       rw [Function.update_of_ne hx] at hmz
-      exact hs.1.nrb m z tp tc hmz hb htc'
+      exact hs.1.bs m hmS z tp tc hmz hb htc'
   · intro tp tc n2 htc hb
     exact hs.1.bnd tp tc n2 (nt tp _ htc (by simp)) hb
 
@@ -81,14 +84,16 @@ theorem sendSignal_iv (hm : aag.mayEditReadyQueues) (n : ObjRef) (badge : Badge)
     | some t =>
       dsimp only
       refine IV.bind (Q' := fun st σ => (SigInv aag S σ ∧ σ.kheap n = some (.notification x)) ∧
-          receiveBlocked st = false) ?_ fun st => ?_
+          ∃ tc, σ.kheap t = some (.tcb tc) ∧ st = tc.tcbState) ?_ fun st => ?_
       · unfold getThreadState threadGet
         refine IV.bind (Q' := fun tc σ => (SigInv aag S σ ∧ σ.kheap n = some (.notification x)) ∧
             σ.kheap t = some (.tcb tc))
           (IV.getsThe (getTcb t) fun σ tc hs h => ⟨hs, getTcb_eq.mp h⟩) fun tc => ?_
-        exact IV.pure _ fun σ hs => ⟨hs.1, hs.1.1.nrb n x t tc hs.1.2 hbound hs.2⟩
-      · refine IV.ite' _ _ (fun hr => fun σ hs => ?_) fun _ => ?_
-        · rw [hs.2] at hr; cases hr
+        exact IV.pure _ fun σ hs => ⟨hs.1, tc, hs.2, rfl⟩
+      · refine IV.ite' _ _ (fun hr => fun σ hs y hy => ?_) fun _ => ?_
+        · obtain ⟨⟨hI, hx⟩, tc, htc, hst⟩ := hs
+          rw [hst] at hr
+          exact wakeBranch_iv hm n t badge hauth hnS hI hx hbound htc hr hy
         · exact IV.conseq (setActive_iv hm n badge x hauth) (fun σ hs => hs.1) fun _ _ h => h
   | waitingNtfn queue =>
     cases hbound : x.ntfnBoundTcb <;> dsimp only <;>

@@ -36,13 +36,9 @@ theorem SigInv.carry (h : SigInv aag S σ) (hpp : PasRefined aag σp) (C : Carry
     rcases hs with e | ⟨i, _⟩
     · rw [e]; exact h.inv0 p t h0
     · rcases i with i | i | i <;> (rw [i]; exact fun e => by cases e)
-  nrb n x t tc' hk hb ht := by
-    obtain ⟨tc, h0, st, rfl, hs⟩ := C.tcbB t tc' ht
-    have hr := h.nrb n x t tc ((C.ntfn _ _).1 hk) hb h0
-    show receiveBlocked st = false
-    rcases hs with e | ⟨i, _⟩
-    · rw [e]; exact hr
-    · rcases i with i | i | i <;> (rw [i]; rfl)
+  bs n hS x t tc' hk hb ht := by
+    obtain ⟨tc, h0, st, rfl, _⟩ := C.tcbB t tc' ht
+    exact h.bs n hS x t tc ((C.ntfn _ _).1 hk) hb h0
   bnd t tc' n hk hb := by
     obtain ⟨tc, h0, st, rfl, _⟩ := C.tcbB t tc' hk
     exact h.bnd t tc n h0 hb

@@ -1163,16 +1163,17 @@ theorem sigInv (v : Var) : SigInv aag {nt} (sg v) where
     rcases tcb_cases v h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, hs, -, -, -, -, -, -, -, -, -, -, -, -, hy⟩
     · simp [tcbS, baseTcb]
     · cases v <;> simp [tcbR, baseTcb]
-    · exact fun e => by rw [hs] at e; cases e
-  nrb := by
-    intro n x t tc hn hb ht
+    · exact ⟨hy, fun e => by rw [hs] at e; cases e⟩
+  bs := by
+    intro n hS x t tc hn hb ht
     obtain ⟨-, rfl⟩ := ntfn_cases v (show kh v n = _ from hn)
     cases v <;> simp [ntObj] at hb
     subst hb
     have ht' : kh .ntfn tR = some (.tcb tc) := ht
     rw [kh_tR] at ht'
     cases ht'
-    simp [tcbR, baseTcb, receiveBlocked]
+    simp [tcbR, baseTcb]
+    exact Eq.symm hS
   bnd := by
     intro t tc n h hb
     have h' : kh v t = some (.tcb tc) := h
