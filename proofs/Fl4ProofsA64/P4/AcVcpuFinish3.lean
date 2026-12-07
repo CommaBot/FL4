@@ -42,6 +42,7 @@ theorem extUpdate_int {σ : State Unit} {vc : ObjRef} {v : Vcpu} (hact : aag.may
   unfold setVcpu at g
   obtain ⟨_, _, e⟩ := setObject_memC g
   subst e
+  dsimp only
   rw [hk] at hk0
   obtain rfl : v = v0 := by simpa using hk0
   refine ⟨?_, hp.of_shrink hk (new := .archObj (.vcpu (vcpuRunClear v))) ⟨Or.inl rfl, Or.inr rfl⟩, ?_⟩
