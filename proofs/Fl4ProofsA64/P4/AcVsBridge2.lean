@@ -32,12 +32,12 @@ theorem ptCapAligned_of_entry
     {sl : CslotPtr} {p : ObjRef} {t : PtType} {asid : Asid} {va : VSpaceRef} (hh : HolderOkA σ sl.1)
     (hc : capsOfState σ sl = some (.archObjectCap (.pageTableCap p t (some (asid, va))))) :
     isAligned p (ptBits t) := by
-  obtain ⟨b, hb, hw, he⟩ := slotCapRel X hh hc
+  obtain ⟨b, hb, hw, he⟩ := slotCapRel X.toJStage3A hh hc
   have V := X.j.1.vs
   have E2 := X.j.1.ext
   have al12 : ∀ q : U64, 4096 ∣ q.val → isAligned (specPtr q) 12 := fun q hq =>
     (Fl4ProofsA64.P3.specPtr_aligned q (n := 12) (by norm_num)).2 (Nat.mod_eq_zero_of_dvd hq)
-  have he' := he.2
+  have he' := he
   generalize hcA : capAtA (L.mem s) b = c at he'
   cases c with
   | PageTable p0 m0 asid0 va0 =>
