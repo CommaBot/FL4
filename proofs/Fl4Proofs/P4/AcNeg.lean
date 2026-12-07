@@ -406,7 +406,6 @@ theorem aag0_inert {ko ko' : Option KernelObject} (h : IntegrityAtomic aag0 Fals
   have lab : ∀ a, aag0.hasAuthToLabel {0} a 1 → False := fun a ⟨s, hs, h⟩ => bad s hs h
   cases h
   case lrefl h => exact absurd rfl (fun e => bad 1 h e)
-  case tcbFpu t a' h1 h2 => exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, h1⟩
   all_goals
     exfalso
     simp [Inert, aag0, Fl4AcBase.PAS.hasAuthTo, Fl4AcBase.PAS.hasAuthToLabel, directSend, directCall, directReply,
