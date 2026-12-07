@@ -125,9 +125,9 @@ theorem receiveIpc_eq_after_reply {σ : State Z} {p e r : ObjRef} (hQ : NtfnQuie
   · rw [nd_bind_one (show getTcbObjRef (Z := Z) Tcb.tcbBoundNotification p σ = ({(none, σ)}, False) by
       rw [← hb]; exact threadGet_eq _ hx)]
     simp only [nd_pure_bind']
-    rw [if_neg (show ¬ ((none : Option ObjRef) ≠ none ∧ isActive defaultNotification = true) by simp)]
+    rw [if_neg (show ¬ (¬True ∧ isActive defaultNotification = true) by simp)]
     try simp only [NonDet.when]
-    rw [if_neg (show ¬ ((none : Option ObjRef) ≠ none ∧ block = true) by simp)]
+    rw [if_neg (show ¬ (¬True ∧ block = true) by simp)]
     refine (nd_pure_bind' () _ σ).trans ?_
     rfl
   · rw [nd_bind_one (show getTcbObjRef (Z := Z) Tcb.tcbBoundNotification p σ = ({(some n, σ)}, False) by
@@ -135,12 +135,12 @@ theorem receiveIpc_eq_after_reply {σ : State Z} {p e r : ObjRef} (hQ : NtfnQuie
     simp only [nd_pure_bind']
     rw [nd_bind_one (getNotification_eq hn)]
     have hia := quiet_hia hna
-    rw [if_neg (show ¬ ((some n : Option ObjRef) ≠ none ∧ isActive nt = true) by simp [hia])]
+    rw [if_neg (show ¬ (¬ ((some n : Option ObjRef) = none) ∧ isActive nt = true) by simp [hia])]
     by_cases hbl : block = true
     · have hnoop : maybeReturnSc (Z := Z) (the (some n)) p σ = ({((), σ)}, False) := maybeReturnSc_noop hx hn hsc hns
-      rw [if_pos (show (some n : Option ObjRef) ≠ none ∧ block = true from ⟨by simp, hbl⟩), nd_bind_one hnoop]
+      rw [if_pos (show ¬ ((some n : Option ObjRef) = none) ∧ block = true from ⟨by simp, hbl⟩), nd_bind_one hnoop]
       rfl
-    · rw [if_neg (show ¬ ((some n : Option ObjRef) ≠ none ∧ block = true) from fun h => hbl h.2)]
+    · rw [if_neg (show ¬ (¬ ((some n : Option ObjRef) = none) ∧ block = true) from fun h => hbl h.2)]
       refine (nd_pure_bind' () _ σ).trans ?_
       rfl
 
