@@ -18,7 +18,7 @@ open Classical
 
 noncomputable section
 
-variable {L : Type} [HasIoAbs L] {aag : PASX L}
+variable {L : Type} [HasIoAbs L] [FpuBankP] {aag : PASX L}
 
 /-- **`tcbNtfnDequeue`** under the thread's own `receive` edge to the notification. -/
 theorem tcbNtfnDequeue_pik {t n : ObjRef} (hauth : (aag.subject, Auth.receive, aag.objAbs n) ∈ aag.policy) :
@@ -196,6 +196,39 @@ theorem schedLeaf_fin (hm : aag.mayEditReadyQueues) {m : SMonad Unit Unit} [IsFC
   obtain ⟨I, P, -, -⟩ := schedLeaf_of_fc hm m σ hp x h
   exact ⟨I, P⟩
 
+/-- A write of the subject's object that only drops authority. -/
+theorem ownedWrite_fin {Z : Type} [StateExt Z] {σ : State Z} {p : ObjRef} {old new : KernelObject} (hp : PasRefined aag σ)
+    (hown : aag.objAbs p = aag.subject) (hold : σ.kheap p = some old) (hs : ObjShrink old new) :
+    Integrity aag σ (updHeap σ p new) ∧ PasRefined aag (updHeap σ p new) :=
+  ⟨Integrity.of_ownedUpd σ p new hown, hp.of_shrink hold hs⟩
+
+/-- `asUser` on a thread of the subject. -/
+theorem asUser_owned {Z : Type} [StateExt Z] {α : Type} {σ : State Z} {t : ObjRef} {f : UserMonad α} {x : α × State Z}
+    (hp : PasRefined aag σ) (hown : aag.objAbs t = aag.subject) (h : x ∈ ((asUser t f : SMonad Z α) σ).1) :
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+  unfold asUser at h
+  obtain ⟨⟨tc, s1⟩, h1, g1⟩ := bind_mem h
+  obtain ⟨hk, es⟩ := getsTheTcb_mem h1
+  dsimp only at hk es g1
+  subst es
+  obtain ⟨y2, hy2, g2⟩ := bind_mem g1
+  have e2 := pure_mem hy2
+  subst e2
+  obtain ⟨⟨⟨a, uc⟩, s3⟩, hy3, g3⟩ := bind_mem g2
+  have es3 : s3 = s1 := hy3.2
+  subst es3
+  dsimp only at g3
+  obtain ⟨y4, hy4, g4⟩ := bind_mem g3
+  have e4 := pure_mem hy4
+  subst e4
+  obtain ⟨⟨u5, s5⟩, hy5, g5⟩ := bind_mem g4
+  obtain ⟨_, _, e5⟩ := setObject_memC hy5
+  cases e5
+  have e := pure_mem g5
+  subst e
+  exact ownedWrite_fin (new := .tcb { tc with tcbArch := archTcbContextSet uc tc.tcbArch }) hp hown hk
+    ⟨rfl, Or.inl rfl, Or.inl rfl, rfl, fun _ h => h, fun _ _ _ h => h⟩
+
 /-- **`suspend`** of a thread of the subject, given its `cancelIpc` (`cancelIpc_own_fin`, or the Reply case). -/
 theorem suspend_own_fin (hm : aag.mayEditReadyQueues) {σ : State Unit} {t : ObjRef} {x : Unit × State Unit}
     (hp : PasRefined aag σ) (hown : aag.objAbs t = aag.subject) (hl : Links σ)
@@ -231,75 +264,12 @@ theorem suspend_own_fin (hm : aag.mayEditReadyQueues) {σ : State Unit} {t : Obj
 
 /-! ## The thread cap's hook and delete -/
 
-theorem fl4CancelRun_K (t : ObjRef) : KP (fl4CancelRun t : SMonad Unit Unit) := by
-  refine KP.ofFKV ?_
-  unfold fl4CancelRun getRunVcpu
-  refine FKV.bind (FKV.same fun _ _ w => by obtain ⟨_, -, e⟩ := threadGet_memF w; rw [e]) fun o => ?_
-  cases o with
-  | none => exact FKV.pure _
-  | some v =>
-    unfold fl4VcpuExtUpdate
-    exact FKV.bind (FKV.bind (FKV.getVcpu _) fun _ => FKV.setVcpu _ _) fun _ => FKV.setRunVcpu _ _
-
-/-- **`fl4CancelRun`** of a thread of the subject: the VCPU it runs is the subject's. -/
-theorem fl4CancelRun_fin {σ : State Unit} {t : ObjRef} {x : Unit × State Unit} (hp : PasRefined aag σ)
-    (hown : aag.objAbs t = aag.subject) (h : x ∈ ((fl4CancelRun t : SMonad Unit Unit) σ).1) :
-    Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
-  unfold fl4CancelRun getRunVcpu at h
-  obtain ⟨⟨o, s1⟩, g1, g2⟩ := bind_mem h
-  obtain ⟨tc, htc, e⟩ := threadGet_memF g1
-  have eo : o = tc.tcbExt.tcbRunVcpu := (Prod.mk.inj e).1
-  have es : s1 = σ := (Prod.mk.inj e).2
-  rw [es, eo] at g2
-  cases hr : tc.tcbExt.tcbRunVcpu with
-  | none =>
-    rw [hr] at g2
-    have e2 : x = ((), σ) := g2
-    rw [e2]; exact ⟨Integrity.refl _ _, hp⟩
-  | some vc =>
-    rw [hr] at g2
-    obtain ⟨⟨u3, s3⟩, h3, h4⟩ := bind_mem g2
-    obtain ⟨I1, P1⟩ := fl4VcpuExtUpdate_fin hp (hp.run_vcpu_owned hown htc hr) h3
-    obtain ⟨I2, P2⟩ := setRunVcpuNone_fin P1 hown h4
-    exact ⟨Integrity.trans I1 I2, P2⟩
-
-/-- `archThreadGet tcbVcpu t` reads the thread's VCPU and keeps the state. -/
-theorem archThreadGetVcpu_mem {σ : State Unit} {t : ObjRef} {x : Option ObjRef × State Unit}
-    (h : x ∈ ((Fl4Spec.archThreadGet ArchTcb.tcbVcpu t : SMonad Unit (Option ObjRef)) σ).1) :
-    ∃ tc, σ.kheap t = some (.tcb tc) ∧ x = (tc.tcbArch.tcbVcpu, σ) := by
-  unfold Fl4Spec.archThreadGet at h
-  obtain ⟨⟨tc, s0⟩, hz, hz'⟩ := bind_mem h
-  obtain ⟨hk, es0⟩ := getsTheTcb_mem hz
-  dsimp only at hk es0 hz'
-  subst es0
-  exact ⟨tc, hk, pure_mem hz'⟩
-
-/-- **`prepareThreadDelete`** of a thread of the subject: its VCPU is the subject's (`hrefTcb`). -/
+/-- **`prepareThreadDelete`** of a thread of the subject: on x86 it is `fpuRelease`. -/
 theorem prepareThreadDelete_fin {σ : State Unit} {t : ObjRef} {x : Unit × State Unit} (hp : PasRefined aag σ)
     (hown : aag.objAbs t = aag.subject) (h : x ∈ ((prepareThreadDelete t : SMonad Unit Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   unfold prepareThreadDelete at h
-  obtain ⟨⟨vo, s1⟩, g1, g2⟩ := bind_mem h
-  obtain ⟨tc, htc, e⟩ := archThreadGetVcpu_mem g1
-  have es : s1 = σ := (Prod.mk.inj e).2
-  have eo : vo = tc.tcbArch.tcbVcpu := (Prod.mk.inj e).1
-  rw [es, eo] at g2
-  cases hv : tc.tcbArch.tcbVcpu with
-  | none =>
-    rw [hv] at g2
-    dsimp only at g2
-    exact (fpuRelease_piv hown) σ hp x g2
-  | some v =>
-    rw [hv] at g2
-    dsimp only at g2
-    have hvo : aag.objAbs v = aag.subject := by
-      have := hp.objs _ _ _ (.hrefTcb t v ⟨tc, by simp [tcbOf, htc], hv⟩)
-      rw [hown] at this
-      exact (hp.wf.1 _ this).symm
-    obtain ⟨⟨u2, s2⟩, g3, g4⟩ := bind_mem g2
-    obtain ⟨I1, P1⟩ := dissociateVcpuTcb_fin hp hvo hown g3
-    obtain ⟨I2, P2⟩ := (fpuRelease_piv hown) s2 P1 x g4
-    exact ⟨Integrity.trans I1 I2, P2⟩
+  exact (fpuRelease_piv hown) σ hp x h
 
 /-! ## `cancelIpc` of a thread blocked on a Reply object (S0 delta 6, `replyDropKeep`) -/
 
@@ -470,33 +440,9 @@ theorem threadArm_finK'' (hm : aag.mayEditReadyQueues) (t : ObjRef) : FinalArm a
   have hown : aag.objAbs t = aag.subject :=
     hp.cap_ref_owned ho hc (by simp [capAuthConferred]) (o := t) (by simp [objRefsAc, objRefs])
   unfold finaliseCap at hx
-  obtain ⟨⟨u0, s0⟩, h1, g⟩ := bind_mem hx
-  unfold NonDet.when at h1
-  rw [if_pos rfl] at h1
-  have Lh : Links s0 := hk.links.of_KL (KL.threadHook t) h1
-  obtain ⟨⟨ua, sa⟩, ha1, ha2⟩ := bind_mem h1
-  obtain ⟨Ia, Pa⟩ := fl4CancelRun_fin hp hown ha1
-  have Ka : FinK sa := fl4CancelRun_K t σ hk.k _ ha1
-  obtain ⟨⟨vo, sb⟩, hb1, hb2⟩ := bind_mem ha2
-  obtain ⟨tcb, htcb0, eb⟩ := archThreadGetVcpu_mem hb1
-  have htcb : sa.kheap t = some (.tcb tcb) := htcb0
-  have esb : sb = sa := (Prod.mk.inj eb).2
-  rw [esb, (Prod.mk.inj eb).1] at hb2
-  obtain ⟨Ih, Ph⟩ : Integrity aag sa s0 ∧ PasRefined aag s0 := by
-    cases hv : tcb.tcbArch.tcbVcpu with
-    | none =>
-      rw [hv] at hb2
-      have e2 : (u0, s0) = ((), sa) := hb2
-      rw [(Prod.mk.inj e2).2]; exact ⟨Integrity.refl _ _, Pa⟩
-    | some v =>
-      rw [hv] at hb2
-      have hvo : aag.objAbs v = aag.subject := by
-        have := Pa.objs _ _ _ (.hrefTcb t v ⟨tcb, by simp [tcbOf, htcb], hv⟩)
-        rw [hown] at this
-        exact (Pa.wf.1 _ this).symm
-      exact fl4VcpuEndRun_fin hvo Pa Ka.frame hb2
-  -- `finaliseCap`
-  unfold finaliseCap at g
+  have g := hx
+  have Ph : PasRefined aag σ := hp
+  have Lh : Links σ := hk.links
   obtain ⟨⟨u1, s1⟩, g1, g2⟩ := bind_mem g
   obtain ⟨⟨u2, s2⟩, g3, g4⟩ := bind_mem g2
   obtain ⟨⟨u3, s3⟩, g5, g6⟩ := bind_mem g4
@@ -518,7 +464,7 @@ theorem threadArm_finK'' (hm : aag.mayEditReadyQueues) (t : ObjRef) : FinalArm a
   obtain ⟨I4, P4⟩ := prepareThreadDelete_fin P3 hown w4
   have e' : x = ((.zombie t none fl4TcbSlotCount, .nullCap), s4) := by rw [pure_mem g8]; first | rfl | simp
   subst e'
-  exact ⟨Integrity.trans Ia (Integrity.trans Ih (Integrity.trans I1 (Integrity.trans I2 (Integrity.trans I3 I4)))), P4,
+  exact ⟨Integrity.trans I1 (Integrity.trans I2 (Integrity.trans I3 I4)), P4,
     K', Or.inr ⟨_, _, _, rfl⟩, CapPolicyOk.zombie_of_owned P4 ho hown, CleanupOk.null⟩
 
 /-- **The restated `susp` hook**, guarded by the yield link (`Links`): `PIV` of `suspend` for a thread of the subject. Without
@@ -541,7 +487,7 @@ theorem finRest_K'' (hm : aag.mayEditReadyQueues) : FinRest aag FinK'' where
   thread t := threadArm_finK'' hm t
   schedContext sc n := schedContextArm_finK'' hm sc n
   irqHandler i := irqArm_finK'' hm i
-  vcpu v := vcpuArm_finK'' v
+  vcpu v := FinArm.null fun σ x hx => pure_mem hx
 
 
 /-- `setThreadState t .restart` of a thread of the subject. -/
@@ -554,31 +500,31 @@ theorem setRestart_own_fin {σ : State Unit} {t : ObjRef} {x : Unit × State Uni
       ⟨rfl, Or.inl rfl, Or.inl rfl, rfl, fun _ h => by simp [tcbStToAuth] at h,
         fun _ _ _ h => by simp at h⟩).of_frameU fr⟩
 
-/-- **The restated `restart` hook, proved unguarded**: `tcbRestart` of a thread of the subject (`cancelIpc` for every
-state, then `restart`, the scheduler steps and `schedContextResume`). -/
+/-- **The restated `restart` hook, proved unguarded**: `restart` of a thread of the subject (x86 `Tcb_A.restart`: when the thread is not
+runnable or idle, `cancelIpc` for every state, then `restart`, the scheduler steps and `schedContextResume`). -/
 theorem restart_fin (hm : aag.mayEditReadyQueues) {t : ObjRef} (hown : aag.objAbs t = aag.subject) :
-    PIV aag (tcbRestart t : SMonad Unit Unit) := by
+    PIV aag (restart t : SMonad Unit Unit) := by
   intro σ hp x h
-  unfold tcbRestart at h
+  unfold restart at h
   obtain ⟨⟨st, s1⟩, h1, h2⟩ := bind_mem h
   unfold getThreadState at h1
   obtain ⟨tc, htc, e1⟩ := threadGet_memF h1
   have es : s1 = σ := (Prod.mk.inj e1).2
   rw [es] at h2
-  rcases when_mem h2 with w | w
-  · obtain ⟨⟨u1, s2⟩, w1, w2⟩ := bind_mem w
-    obtain ⟨I1, P1⟩ : Integrity aag σ s2 ∧ PasRefined aag s2 := by
+  obtain ⟨⟨sc, s2⟩, h3, h4⟩ := bind_mem h2
+  obtain ⟨t5, -, e5⟩ := getTcbObjRef_mem h3
+  have es2 : s2 = σ := (Prod.mk.inj e5).2
+  rw [es2] at h4
+  rcases when_mem h4 with w | w
+  · obtain ⟨⟨u1, s3⟩, w1, w2⟩ := bind_mem w
+    obtain ⟨I1, P1⟩ : Integrity aag σ s3 ∧ PasRefined aag s3 := by
       by_cases hr : ∃ r, tcbStates σ t = some (.blockedOnReply r)
       · obtain ⟨r, hr⟩ := hr
         exact cancelIpc_reply_fin hp hown hr w1
       · exact cancelIpc_own_fin hp hown (fun r h => hr ⟨r, h⟩) w1
-    obtain ⟨⟨u2, s3⟩, w3, w4⟩ := bind_mem w2
+    obtain ⟨⟨u2, s4⟩, w3, w4⟩ := bind_mem w2
     obtain ⟨I2, P2⟩ := setRestart_own_fin P1 hown w3
-    obtain ⟨⟨sc, s4⟩, w5, w6⟩ := bind_mem w4
-    obtain ⟨t5, -, e5⟩ := getTcbObjRef_mem w5
-    have es4 : s4 = s3 := (Prod.mk.inj e5).2
-    rw [es4] at w6
-    obtain ⟨⟨u3, s5⟩, w7, w8⟩ := bind_mem w6
+    obtain ⟨⟨u3, s5⟩, w7, w8⟩ := bind_mem w4
     obtain ⟨I3, P3⟩ := schedLeaf_fin hm P2 w7
     obtain ⟨⟨u4, s6⟩, w9, w10⟩ := bind_mem w8
     obtain ⟨I4, P4⟩ : Integrity aag s5 s6 ∧ PasRefined aag s6 := by
@@ -586,7 +532,7 @@ theorem restart_fin (hm : aag.mayEditReadyQueues) {t : ObjRef} (hown : aag.objAb
       | none =>
         have e : (u4, s6) = ((), s5) := w9
         rw [(Prod.mk.inj e).2]; exact ⟨Integrity.refl _ _, P3⟩
-      | some p => exact (fl4SchedContextResume_piv hm p) s5 P3 _ w9
+      | some p => exact (schedContextResume_piv hm p) s5 P3 _ w9
     obtain ⟨I5, P5⟩ := schedLeaf_fin hm P4 w10
     exact ⟨Integrity.trans I1 (Integrity.trans I2 (Integrity.trans I3 (Integrity.trans I4 I5))), P5⟩
   · have e : x = ((), σ) := w
