@@ -181,7 +181,7 @@ theorem completeTail_int {σ : State Unit} {ct : ObjRef} {t : Tcb} (hm : aag.may
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   obtain ⟨regs, A, hσ⟩ := completeTail_net hk stop w1 w2 w3 hx
   let t' : Tcb := { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running, tcbExt := { t.tcbExt with tcbRunVcpu := none } }
-  have e : x.2 = { updHeap σ ct (.tcb t') with schedulerAction := A } := by rw [hσ]; rfl
+  have e : x.2 = { updHeap σ ct (.tcb t') with schedulerAction := A } := by rw [hσ]
   have hI : Integrity aag σ (updHeap σ ct (.tcb t')) :=
     Integrity.of_finObj hk (by simp) (by simp) (fun _ => rfl)
       (Relation.ReflTransGen.single (.tcbVcpuComplete t regs hst hact))
