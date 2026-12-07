@@ -52,7 +52,7 @@ theorem runSw_out {σ : State Unit} {d sc : ObjRef} {c : SchedContext} {n : Nat}
   have ksc : (updK σ d (.tcb { x with tcbState := .running })).kheap sc = some (.schedContext c n) := by
     rw [updK_kheap, Function.update_of_ne dsc]; exact hsc
   rw [nd_bind_one hset, nd_bind_one (getTcbObjRef_eq kd), hxs]
-  rw [nd_bind_one (ifSporadic_nop ksc hsp)]
+  refine (nd_bind_one (ifSporadic_nop ksc hsp) _).trans ?_
   rw [possibleSwitchTo_eq kd hq]
   rfl
 
@@ -100,13 +100,13 @@ theorem sendIpc_donate_out {p e d sc : ObjRef} {cg : Bool} {σ : State Unit} (h 
   obtain ⟨q, hq⟩ := h.ep
   obtain ⟨c, n, hsc, hcp, hsp⟩ := h.ctx
   obtain ⟨hdq, ⟨hne, xs0, xr0, hks', hkr, hf', -, -⟩, ⟨x1, hx1, pl, hst⟩, hx, ha⟩ := prefix_facts h.toRecvHead badge
-  obtain ⟨-, xs, -, hks, -, hf, -⟩ := h.xfer
+  obtain ⟨-, xs, xr1, hks, hkr1, hf, -⟩ := h.xfer
   obtain ⟨x2, hx2, -, hsc2⟩ := ha.dest
   have pd : p ≠ d := h.xfer.1
   have pe : p ≠ e := fun c => by
     obtain ⟨-, xs', -, hks', -⟩ := h.xfer
     rw [c, hq] at hks'; simp at hks'
-  have sd : sc ≠ d := fun c => by rw [c, hkr] at hsc; cases hsc
+  have sd : sc ≠ d := fun c => by rw [c, hkr1] at hsc; cases hsc
   have se : sc ≠ e := fun c => by rw [c, hq] at hsc; cases hsc
   have hsc1 : (xferStep σ p e d badge).kheap sc = some (.schedContext c n) := (ha.rest sc sd se).trans hsc
   have hp1 : (xferStep σ p e d badge).kheap p = some (.tcb xs) := (ha.rest p pd pe).trans hks
@@ -130,7 +130,7 @@ theorem sendIpc_donate_out {p e d sc : ObjRef} {cg : Bool} {σ : State Unit} (h 
     rw [donMid_cur]; exact h.dcur
   have ksc : (donStep (xferStep σ p e d badge) sc d p c n xs x2).kheap sc = some (.schedContext { c with scTcb := some d } n) := by
     unfold donStep
-    rw [updK_kheap, Function.update_of_ne sd.symm, updK_kheap, Function.update_self]
+    rw [updK_kheap, Function.update_of_ne sd, updK_kheap, Function.update_self]
   have nq : NoSwitch (donStep (xferStep σ p e d badge) sc d p c n xs x2) := donMid_noSwitch hq1 p xs
   have run := runSw_out (c := { c with scTcb := some d }) kd dc rfl ksc hsp nq
   unfold sendIpc donSendStep
