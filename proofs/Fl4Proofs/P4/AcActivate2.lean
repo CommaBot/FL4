@@ -1,5 +1,5 @@
 /-
-P4 (DESIGN.md §9), S1, AArch64: **`fl4ActivateState` integrity** (`activate_thread` without the yield-to completion):
+P4 (DESIGN.md §9), S1, AArch64: **`activateState` integrity** (`activate_thread` without the yield-to completion):
 a running or running-VM thread is left alone; a restarting thread has `NextIP := FaultIP` written and is set running,
 two atomic steps (`tcbActivateRegs`, `tcbActivateRun`, both guarded by `mayActivate`); the idle thread is left alone;
 every other state fails. Keeps `PasRefined`. Policy flags: `mayEditReadyQueues`, `mayActivate`.
@@ -18,6 +18,18 @@ noncomputable section
 
 variable {L Z : Type} [HasIoAbs L] [StateExt Z] {aag : PASX L}
 
+/-- `activateThread` after the yield-to completion (x86's `activateThread`, text verbatim). -/
+def activateState (ct : ObjRef) : SMonad Z Unit := do
+  let state ← getThreadState ct
+  match state with
+  | .running => return ()
+  | .restart => do
+      let pc ← asUser ct getRestartPC
+      asUser ct <| setNextPC pc
+      setThreadState ct .running
+  | .idleThreadState => archActivateIdleThread ct
+  | _ => NonDet.fail
+
 instance (t : ObjRef) : IsFC (setThreadStateAct t : SMonad Z Unit) := by fcInst setThreadStateAct
 
 theorem pasRefined_update_same {σ : State Z} (hp : PasRefined aag σ) {p : ObjRef} {ko : KernelObject}
@@ -25,15 +37,15 @@ theorem pasRefined_update_same {σ : State Z} (hp : PasRefined aag σ) {p : ObjR
     PasRefined aag { σ with kheap := Function.update σ.kheap p (some ko) } :=
   PasRefined.of_frame hp (Function.update_eq_self_iff.mpr hk.symm) rfl rfl rfl
 
-theorem fl4ActivateState_ivI (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (ct : ObjRef) {I : State Z → Prop}
+theorem activateState_ivI (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (ct : ObjRef) {I : State Z → Prop}
     (hfc : ∀ σ σ' : State Z, I σ → FrameC σ σ' → I σ')
     (hsame : ∀ (σ : State Z) p ko, I σ → σ.kheap p = some ko → I { σ with kheap := Function.update σ.kheap p (some ko) })
     (hup : ∀ (σ : State Z) p (t0 t' : Tcb), I σ → σ.kheap p = some (.tcb t0) → t0.tcbState = .restart →
       (t'.tcbState = .restart ∨ t'.tcbState = .running) → t' = { t0 with tcbState := t'.tcbState, tcbArch := t'.tcbArch } →
       I { σ with kheap := Function.update σ.kheap p (some (.tcb t')) }) :
-    IV aag (fun σ => PasRefined aag σ ∧ I σ) (fl4ActivateState ct : SMonad Z Unit)
+    IV aag (fun σ => PasRefined aag σ ∧ I σ) (activateState ct : SMonad Z Unit)
       (fun _ s => PasRefined aag s ∧ I s) := by
-  unfold fl4ActivateState
+  unfold activateState
   refine IV.bind (Q' := fun st σ => (PasRefined aag σ ∧ I σ) ∧ ∃ t, σ.kheap ct = some (.tcb t) ∧ t.tcbState = st)
     ?_ fun st => ?_
   · unfold getThreadState threadGet
