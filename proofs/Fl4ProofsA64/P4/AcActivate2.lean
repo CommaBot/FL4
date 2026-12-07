@@ -59,7 +59,8 @@ theorem IV.ofFC_inv (hm : aag.mayEditReadyQueues) {α : Type} {m : SMonad Z α} 
 theorem fl4ActivateState_ivI (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (ct : ObjRef) {I : State Z → Prop}
     (hfc : ∀ σ σ' : State Z, I σ → FrameC σ σ' → I σ')
     (hsame : ∀ (σ : State Z) p ko, I σ → σ.kheap p = some ko → I { σ with kheap := Function.update σ.kheap p (some ko) })
-    (hup : ∀ (σ : State Z) p (t' : Tcb), I σ → t'.tcbState ≠ .ext .runningVM →
+    (hup : ∀ (σ : State Z) p (t0 t' : Tcb), I σ → σ.kheap p = some (.tcb t0) → t0.tcbState = .restart →
+      (t'.tcbState = .restart ∨ t'.tcbState = .running) → t' = { t0 with tcbState := t'.tcbState, tcbArch := t'.tcbArch } →
       I { σ with kheap := Function.update σ.kheap p (some (.tcb t')) }) :
     IV aag (fun σ => PasRefined aag σ ∧ I σ) (fl4ActivateState ct : SMonad Z Unit)
       (fun _ s => PasRefined aag s ∧ I s) := by
@@ -97,7 +98,7 @@ theorem fl4ActivateState_ivI (hm : aag.mayEditReadyQueues) (hact : aag.mayActiva
             subst hpc; rfl
           rw [e]
           refine ⟨Relation.ReflTransGen.single (IntegrityAtomic.tcbActivateRegs tcb hrs hact), fun hw => rfl,
-            ⟨?_, hup _ _ _ hi (by rw [hrs]; simp)⟩, { tcb with tcbArch := ipUpdate tcb.tcbArch }, by simp, hrs⟩
+            ⟨?_, hup _ _ tcb _ hi hk hrs (Or.inl hrs) rfl⟩, { tcb with tcbArch := ipUpdate tcb.tcbArch }, by simp, hrs⟩
           exact PasRefined.of_tcbUpdate hs hk rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun x hx => hx)
         · unfold setThreadState
           refine IV.bind (Q' := fun _ σ => PasRefined aag σ ∧ I σ) ?_ fun _ => fun σ hs x hx =>
@@ -112,16 +113,11 @@ theorem fl4ActivateState_ivI (hm : aag.mayEditReadyQueues) (hact : aag.mayActiva
             rw [hk] at hk'
             cases hk'
             exact ⟨PasRefined.of_tcbUpdate hs hk rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-              (fun x hx => by simp [tcbStToAuth] at hx), hup _ _ _ hi (by simp)⟩
+              (fun x hx => by simp [tcbStToAuth] at hx), hup _ _ t0 _ hi hk hrs (Or.inr rfl) rfl⟩
     all_goals first
       | exact IV.fail
       | exact IV.pure () (fun σ hs => hs.1)
       | (rename_i x; cases x; exact IV.pure () fun σ hs => hs.1)
-
-theorem fl4ActivateState_iv (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (ct : ObjRef) :
-    IV aag (fun σ => PasRefined aag σ ∧ Inv0 σ) (fl4ActivateState ct : SMonad Z Unit)
-      (fun _ s => PasRefined aag s ∧ Inv0 s) :=
-  fl4ActivateState_ivI hm hact ct (fun _ _ => Inv0.of_frameC) (fun _ _ _ h => h.same) fun _ _ _ h => h.update_tcb
 
 end
 
