@@ -68,7 +68,7 @@ theorem KeepOp.modifyRest (f : MachineStateRest → MachineStateRest) :
   have : (b, ms') = ((), { ms with machineStateRest := f ms.machineStateRest }) := h
   simp only [Prod.mk.injEq] at this
   obtain ⟨-, rfl⟩ := this
-  exact ⟨rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl⟩
 
 theorem KeepOp.machineRestLift {α : Type} (f : MachineRestMonad α) : KeepOp (machineRestLift f) := by
   unfold Fl4Spec.machineRestLift
@@ -95,15 +95,14 @@ instance (v : State Z → Z) : IsFC (NonDet.modify (fun s : State Z => { s with 
 macro "fcInst" f:ident : tactic =>
   `(tactic| (unfold $f; (try simp only [letFun]); (try split) <;> infer_instance))
 
-/-! ### Release queue, wake-ups, domain and thread selection -/
+/-! ### Release queue and wake-ups
 
-instance (u : Ticks) : IsFC (refillBudgetCheck u : SMonad Z Unit) := by unfold refillBudgetCheck; infer_instance
-instance (l m u : Ticks) : IsFC (refillBudgetCheckWith l m u : SMonad Z Unit) := by
-  unfold refillBudgetCheckWith; infer_instance
+x86: `switchToThread` / `chooseThread` are not charge frames here (`archSwitchToThread` saves the FPU into the previous
+owner), so they have no instance. -/
+
 instance (u : Ticks) : IsFC (refillBudgetCheck u : SMonad Z Unit) := by unfold refillBudgetCheck; infer_instance
 instance (o : Option ObjRef) (a b : Option Bool) : IsFC (ifCondRefillUnblockCheck o a b : SMonad Z Unit) := by
   unfold ifCondRefillUnblockCheck; infer_instance
-instance : IsFC (commitTime : SMonad Z Unit) := by fcInst commitTime
 instance : IsFC (commitTime : SMonad Z Unit) := by fcInst commitTime
 instance (t : ObjRef) : IsFC (tcbReleaseEnqueue t : SMonad Z Unit) := by fcInst tcbReleaseEnqueue
 instance (p : ObjRef) : IsFC (postpone p : SMonad Z Unit) := by fcInst postpone
@@ -116,8 +115,6 @@ instance (t : ObjRef) : IsFC (possibleSwitchTo t : SMonad Z Unit) := by fcInst p
 instance : IsFC (tcbReleaseDequeue : SMonad Z Unit) := by fcInst tcbReleaseDequeue
 instance : IsFC (awaken : SMonad Z Unit) := by fcInst awaken
 instance : IsFC (checkDomainTime : SMonad Z Unit) := by fcInst checkDomainTime
-instance (t : ObjRef) : IsFC (switchToThread t : SMonad Z Unit) := by fcInst switchToThread
-instance : IsFC (chooseThread : SMonad Z Unit) := by fcInst chooseThread
 
 end
 

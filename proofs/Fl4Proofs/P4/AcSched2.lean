@@ -49,16 +49,12 @@ instance (p : ObjRef) : IsFC (mergeNonoverlappingHeadRefill p : SMonad Z Unit) :
   unfold mergeNonoverlappingHeadRefill; infer_instance
 instance (p : ObjRef) : IsFC (headInsufficientLoop p : SMonad Z Unit) := by
   unfold headInsufficientLoop; infer_instance
-instance (m : Ticks) (p : ObjRef) : IsFC (headInsufficientLoopWith m p : SMonad Z Unit) := by
-  unfold headInsufficientLoopWith; infer_instance
 instance (p : ObjRef) (r : Refill) : IsFC (scheduleUsed p r : SMonad Z Unit) := by
   unfold scheduleUsed; infer_instance
 instance (p : ObjRef) (u : Ticks) : IsFC (chargeEntireHeadRefill p u : SMonad Z Ticks) := by
   unfold chargeEntireHeadRefill; simp only [letFun]; infer_instance
 instance (p : ObjRef) (u : Ticks) : IsFC (handleOverrun p u : SMonad Z Ticks) := by
   unfold handleOverrun; infer_instance
-instance (l : Ticks) (p : ObjRef) (u : Ticks) : IsFC (handleOverrunWith l p u : SMonad Z Ticks) := by
-  unfold handleOverrunWith; infer_instance
 instance (u : Ticks) : IsFC (refillBudgetCheckRoundRobin u : SMonad Z Unit) := by
   unfold refillBudgetCheckRoundRobin; infer_instance
 instance (p : ObjRef) : IsFC (refillUnblockCheck p : SMonad Z Unit) := by
