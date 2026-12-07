@@ -40,11 +40,13 @@ def aag3 : PASA Lb3 where
   domainAbs := fun _ => {Lb3.lo, Lb3.mid}
   replyGrantLabels := ∅
 
+theorem aag3_rg : aag3.replyGrantLabels = ∅ := rfl
+
 theorem aag3_wf : aag3.PolicyWf := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals intros
-  all_goals casesm* Lb3
-  all_goals simp_all [aag3, gF3]
+  all_goals (try casesm* Lb3)
+  all_goals simp_all [aag3, gF3, aag3_rg]
 
 /-- **No thread of another label has `receive`, `call` or `grant` on an endpoint of the subject's label.** -/
 theorem PolicyWf.no_foreign_ep {L : Type} {aag : PASA L} (hwf : aag.PolicyWf) {x : L} {a : Auth}
@@ -64,9 +66,10 @@ theorem gF3_reads {d : Lb3} (h : SubjectReads gF3 Lb3.lo d) : d ≠ Lb3.hi := by
 
 theorem aag3_lab {p : ObjRef} (hp : p ≠ 0) :
     ((p = 2 ∨ p = 5) ∧ aag3.objAbs p = Lb3.mid) ∨ (¬(p = 2 ∨ p = 5) ∧ aag3.objAbs p = Lb3.lo) := by
+  have e : aag3.objAbs p = if p = 2 ∨ p = 5 then Lb3.mid else Lb3.lo := if_neg hp
   by_cases h : p = 2 ∨ p = 5
-  · exact Or.inl ⟨h, by simp [aag3, hp, h]⟩
-  · exact Or.inr ⟨h, by simp [aag3, hp, h]⟩
+  · exact Or.inl ⟨h, by rw [e, if_pos h]⟩
+  · exact Or.inr ⟨h, by rw [e, if_neg h]⟩
 
 theorem aag3_obj {p : ObjRef} (hp : p ≠ 0) : aag3.objAbs p ≠ Lb3.hi := by
   rcases aag3_lab hp with ⟨-, e⟩ | ⟨-, e⟩ <;> rw [e] <;> decide
