@@ -2577,6 +2577,7 @@ import Fl4ProofsA64.P4.AcVmFacts
 import Fl4ProofsA64.P4.AcVcpuFinish5
 import Fl4ProofsA64.P4.AcVcpuFinish6
 import Fl4ProofsA64.P4.AcVmAct
+import Fl4ProofsA64.P4.AcVmSched
 import Fl4ProofsA64.P4.AcVcpuExit2
 import Fl4ProofsA64.P4.AcIntegrity
 import Fl4ProofsA64.P4.AcTrans
