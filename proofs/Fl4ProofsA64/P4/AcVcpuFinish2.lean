@@ -10,11 +10,14 @@ outside the subjects. No premises.
 -/
 import Fl4ProofsA64.P4.AcVcpuFinish1
 import Fl4ProofsA64.P4.AcFinRun
+import Fl4ProofsA64.P4.AcIpcBuf
 
 set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
 
 namespace Fl4ProofsA64.P4
+
+variable {L : Type} {aag : PASA L}
 
 open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3
 open Classical
@@ -196,6 +199,103 @@ theorem fl4ReadStateToFrame_memWin (vc frame : ObjRef) (m : Word) :
     · exact MWm.bind (MWm.fl4VcpuGet _ _) fun _ => MWm.storeWordOffs hk _
     · exact MWm.bind (MWm.pure _) fun _ => MWm.storeWordOffs hk _
   · exact MWm.bind (MWm.when (MWm.bind (MWm.copyRegsToFrame (by decide)) fun _ => lrs)) fun _ => G
+
+/-- The window of a frame cap `stateWindow` accepts lies inside the frame (no wrap). -/
+theorem vmWin_sub {p offset : Word} {sz : VMPageSize} (hno : p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
+    (h1 : ¬ offset ≥ (1 : Word) <<< pageBitsForSize sz) (h2 : ¬ (1 : Word) <<< pageBitsForSize sz - offset < smSize) :
+    vmWin (p + offset) ⊆ ptrRange p (pageBitsForSize sz) := by
+  rintro a ⟨k, i, hk, hi, rfl⟩
+  have hb : pageBitsForSize sz < 64 := by cases sz <;> decide
+  have h2n : 2 ^ pageBitsForSize sz < 2 ^ 64 := Nat.pow_lt_pow_right (by omega) hb
+  have hsize : ((1 : Word) <<< pageBitsForSize sz).toNat = 2 ^ pageBitsForSize sz := by
+    rw [BitVec.toNat_shiftLeft]
+    simp [Nat.shiftLeft_eq]
+    try exact h2n
+  have ho : offset.toNat < 2 ^ pageBitsForSize sz := by
+    rw [ge_iff_le, BitVec.le_def, hsize] at h1; omega
+  have hs : offset.toNat + 1024 ≤ 2 ^ pageBitsForSize sz := by
+    have hsm : smSize.toNat = 1024 := rfl
+    rw [BitVec.lt_def, BitVec.toNat_sub, hsize, hsm] at h2
+    have := offset.isLt
+    omega
+  have hws : wordSize = 8 := by decide
+  have e : (p + offset + BitVec.ofNat 64 (k * wordSize) + BitVec.ofNat 64 i).toNat =
+      p.toNat + offset.toNat + k * 8 + i := by
+    rw [hws]
+    simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
+    omega
+  refine ⟨?_, ?_⟩ <;> rw [e] <;> omega
+
+/-- **A write of memory inside the run frame of a `runningVM` thread outside the subjects** (`IntegrityMem.vmRunBuf`). -/
+theorem Integrity.of_memWin {σ σ' : State Unit} {ct : ObjRef} {W : Set ObjRef} (hact : aag.mayActivate)
+    (hnsub : aag.objAbs ct ≠ aag.subject) (hrun : tcbStates σ ct = some (.ext .runningVM))
+    (hW : W ⊆ vmRunBuffers σ ct) (h : MemWin W σ σ') : Integrity aag σ σ' := by
+  obtain ⟨m, rfl, w⟩ := h
+  have R := Integrity.refl aag σ
+  exact
+  { obj := R.obj, cdt := R.cdt, irq := R.irq, rq := R.rq, relq := R.relq, asids := R.asids
+    mem := fun x => by
+      by_cases hx : x ∈ W
+      · exact .vmRunBuf ct hact ⟨_, hrun, rfl⟩ (hW hx) (fun h => hnsub (by simpa using h))
+      · exact .orefl (w x hx).symm
+    dev := R.dev, hyp := R.hyp, fpu := R.fpu }
+
+/-- **`runFrameCopy` of a `runningVM` thread outside the subjects** (the copy into its run frame). -/
+theorem runFrameCopy_vmInt {σ : State Unit} {ct vc : ObjRef} {t : Tcb} {offset outMask : Word} {x : Unit × State Unit}
+    (hact : aag.mayActivate) (hnsub : aag.objAbs ct ≠ aag.subject) (hp : PasRefined aag σ)
+    (hk : σ.kheap ct = some (.tcb t)) (hst : t.tcbState = .ext .runningVM) (hW : FrameNoWrapA σ)
+    (h : x ∈ ((runFrameCopy ct vc offset outMask : SMonad Unit Unit) σ).1) :
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+  unfold runFrameCopy at h
+  obtain ⟨⟨c, s⟩, hy, g⟩ := bind_mem h
+  have hh := getCap_holderZ hy
+  obtain ⟨hc, es⟩ := getCap_memC hy
+  dsimp only at hc es g
+  subst es
+  have hrun : tcbStates σ ct = some (.ext .runningVM) := by simp [tcbStates, tcbOf, hk, hst]
+  have idle : x = ((), s) → Integrity aag s x.2 ∧ PasRefined aag x.2 := by
+    rintro rfl; exact ⟨Integrity.refl _ _, hp⟩
+  have hcap : capsOfState s (ct, tcbCnodeIndex 2) = some t.tcbIpcframe := by
+    simp only [capsOfState, hk, capOf]
+    exact tcbCnodeMap_ipcframe t
+  rw [hcap] at hc
+  have ec : c = t.tcbIpcframe := (Option.some.inj hc).symm
+  cases hf : t.tcbIpcframe with
+  | archObjectCap a =>
+    rw [hf] at ec
+    subst ec
+    cases a with
+    | frameCap p R sz dev md =>
+      cases dev with
+      | true => exact idle g
+      | false =>
+        simp only [frameRightsDev, stateWindow] at g
+        by_cases hbad : offset &&& 63 ≠ 0 ∨ offset ≥ (1 : Word) <<< pageBitsForSize sz ∨
+            (1 : Word) <<< pageBitsForSize sz - offset < smSize
+        · rw [if_pos hbad] at g; exact idle g
+        rw [if_neg hbad] at g
+        dsimp only at g
+        rcases when_mem g with g' | g'
+        swap
+        · exact idle g'
+        by_cases hR : R = vmReadWrite
+        swap
+        · unfold NonDet.when at g
+          rw [if_neg hR] at g
+          exact idle g
+        have hno := hW (ct, tcbCnodeIndex 2) p R sz false md hh (by rw [hcap, hf])
+        have hsub : vmWin (p + offset) ⊆ vmRunBuffers σ ct := by
+          have e : vmRunBuffers σ ct = ptrRange p (pageBitsForSize sz) := by
+            simp [vmRunBuffers, tcbOf, hk, hf, hR]
+          rw [e]
+          exact vmWin_sub hno (fun h => hbad (Or.inr (Or.inl h))) (fun h => hbad (Or.inr (Or.inr h)))
+        have hm := fl4ReadStateToFrame_memWin vc (p + offset) outMask s x g'
+        refine ⟨Integrity.of_memWin hact hnsub hrun hsub hm, ?_⟩
+        obtain ⟨m, e, -⟩ := hm
+        rw [e]
+        exact hp.of_same rfl rfl rfl rfl
+    | _ => exact idle g
+  | _ => rw [hf] at ec; subst ec; exact idle g
 
 end
 
