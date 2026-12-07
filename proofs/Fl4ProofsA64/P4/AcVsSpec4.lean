@@ -42,9 +42,10 @@ theorem CapPolicyOk.setPtMap {σ : State Z} {x : ObjRef} {p : ObjRef} {t : PtTyp
 
 /-- **The page-table map decode is authorised.** -/
 theorem ptMap_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot : RootAlignedA σ)
-    (hunm : ∀ cte p t, HeldAt aag σ cte (.archObjectCap (.pageTableCap p t none)) → UnmTblOk σ p)
+    (hunm : ∀ cte p, HeldAt aag σ cte (.archObjectCap (.pageTableCap p .normalPtT none)) → UnmTblOk σ p)
     {label : Data} {args : List Data} {cte : CslotPtr} {cap : ArchCap} {ex : List (Cap × CslotPtr)}
     {inv : ArchInvocation} {s' : State Unit} (hc : HeldAt aag σ cte (.archObjectCap cap))
+    (hnorm : ∀ p t m, cap = ArchCap.pageTableCap p t m → t = PtType.normalPtT)
     (hex : ∀ c ∈ ex, HeldAt aag σ c.2 c.1)
     (h : (Except.ok inv, s') ∈ ((decodePtInvMap label args cte cap ex : SEMonad Unit ArchInvocation) σ).1) :
     VsArchInvOk aag σ inv := by
@@ -54,7 +55,9 @@ theorem ptMap_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot : RootAligned
   rw [hex0] at hh
   have hasid := cap_asid_owned hp hh.cap hh.own (a := .pageTableCap pt .vsRootPtT (some (asid, v0))) (asid := asid) ⟨v0, rfl⟩
   obtain ⟨hQ, hQr⟩ := lookupSlot_owned hp hroot hv hnx hasid hlk
-  obtain ⟨hpp, ⟨pt0, hk0, hemp⟩, hnr⟩ := hunm cte p t hc
+  have ht := hnorm p t none rfl
+  subst ht
+  obtain ⟨hpp, ⟨pt0, hk0, hemp⟩, hnr⟩ := hunm cte p hc
   have hpol := (CapPolicyOk.of_slot hp hc.cap).setPtMap hp hc.own hasid (vaddr &&& ~~~(mask (ptBitsLeft level)))
   rw [hinv]
   refine ⟨hc.own, hpol, hQ, ?_, ?_⟩

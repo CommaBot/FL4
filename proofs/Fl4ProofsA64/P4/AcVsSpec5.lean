@@ -42,7 +42,7 @@ theorem decodeSmc_vs {label : Data} {args : List Data} {cap : ArchCap} {σ : Sta
 /-- **The `spec` arm's decode side.** -/
 theorem archDecode_vs_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot : RootAlignedA σ)
     (lvUniq : ∀ q sh sh', VsReach σ q sh → VsReach σ q sh' → sh = sh')
-    (hunm : ∀ cte p t, HeldAt aag σ cte (.archObjectCap (.pageTableCap p t none)) → UnmTblOk σ p)
+    (hunm : ∀ cte p, HeldAt aag σ cte (.archObjectCap (.pageTableCap p .normalPtT none)) → UnmTblOk σ p)
     (hptal : ∀ cte p t a v, HeldAt aag σ cte (.archObjectCap (.pageTableCap p t (some (a, v)))) → isAligned p (ptBits t))
     (hctl : ∀ {label args cte ex inv s'},
       (Except.ok inv, s') ∈ ((decodeAsidControlInvocation label args cte .asidControlCap ex : SEMonad Unit ArchInvocation) σ).1 →
@@ -78,7 +78,7 @@ theorem archDecode_vs_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot : Roo
         cases m with
         | none => exact absurd rfl hm
         | some av => obtain ⟨a, v⟩ := av; exact hptal cte p _ a v hc
-      · exact ptMap_ok hp hroot hunm hc hex e
+      · exact ptMap_ok hp hroot hunm hc (fun p' t' m' h => by cases h; rfl) hex e
   | frameCap p R sz d m =>
     dsimp only at h
     rcases decodeFrameInvocation_cases h with e | ⟨q, e⟩ | ⟨t, s, en, ps, sp, a, e⟩ | e
