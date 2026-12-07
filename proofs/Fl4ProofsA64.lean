@@ -1939,6 +1939,7 @@ import Fl4ProofsA64.P3.Stage3PinVsA
 import Fl4ProofsA64.P3.Stage3SiteA
 import Fl4ProofsA64.P3.Stage3ScopeArmsA
 import Fl4ProofsA64.P3.Stage3KEntryFaultFinA
+import Fl4ProofsA64.P3.Stage3KEntryUnknownA
 import Fl4ProofsA64.P3.Stage3KEntryVcpuFaultA
 import Fl4ProofsA64.P3.Stage3KEntryVgicA
 import Fl4ProofsA64.P3.Stage3KEntryVppiA
@@ -2870,4 +2871,6 @@ import Fl4ProofsA64.P4.AcSignalBound3
 import Fl4ProofsA64.P4.AcSignalBound4
 import Fl4ProofsA64.P4.AcEntryFaultE1
 import Fl4ProofsA64.P4.AcWitFaultE1
+import Fl4ProofsA64.P4.AcEntryUnknownS3b
+import Fl4ProofsA64.P4.AcWitUnknownS3b
 import Fl4ProofsA64.P4.AcAwakenK
