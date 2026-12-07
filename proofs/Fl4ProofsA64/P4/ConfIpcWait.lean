@@ -238,7 +238,7 @@ theorem receiveIpcBlocked_reads_respects (aag : PASA L) (l : L) (p e : ObjRef) :
       (setThreadState p (.blockedOnReceive e none { receiverCanGrant := false }) >>= fun _ => tcbEpAppend p e true) σ := by
     unfold receiveIpcBlocked
     rw [if_pos rfl]
-    congr 2
+    refine congrArg (fun k => (setThreadState (Z := Z) p (.blockedOnReceive e none { receiverCanGrant := false }) >>= k) σ) ?_
     funext _ s
     exact nd_pure_bind' () _ s
   rw [u]
