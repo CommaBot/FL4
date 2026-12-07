@@ -87,9 +87,13 @@ theorem PasRefined.of_scTcbSet {σ σ' : State Z} {p t : ObjRef} {s : SchedConte
   | .replyCapTcb _ _ _ _ h1 =>
     obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
     exact hp.objs _ _ _ (.replyCapTcb _ _ _ _ ⟨r', by rwa [cs] at hc, ha, rep, nt _ _ hr (by simp), ht⟩)
-  | .scReply _ _ h1 =>
+  | .scReply x y h1 =>
     obtain ⟨s0, n0, hv, hr⟩ := h1
-    exact hp.objs _ _ _ (.scReply _ _ ⟨s0, n0, nt _ _ hv (by simp), hr⟩)
+    by_cases hx : x = p
+    · subst hx; rw [hk, Function.update_self] at hv; cases hv
+      exact hp.objs _ _ _ (.scReply x y ⟨s, n, hold, hr⟩)
+    · rw [hk, Function.update_of_ne hx] at hv
+      exact hp.objs _ _ _ (.scReply x y ⟨s0, n0, hv, hr⟩)
 
 theorem PasRefined.of_tcbScBind {σ σ' : State Z} {p sc : ObjRef} {t : Tcb} (hp : PasRefined aag σ)
     (hold : σ.kheap p = some (.tcb t))
