@@ -93,9 +93,9 @@ theorem tcbNtfnDequeue_iv (hm : aag.mayEditReadyQueues) (d n : ObjRef)
     · subst hx
       simp only [Function.update_self, Option.some.injEq, KernelObject.notification.injEq] at hm2
       subst hm2
-      exact hI.nrb m x' tp tc2 hk' hb ((hiff tp tc2).mp htc2)
+      exact hI.bs m x' tp tc2 hk' hb ((hiff tp tc2).mp htc2)
     · simp only [Function.update_of_ne hx] at hm2
-      exact hI.nrb m y tp tc2 hm2 hb ((hiff tp tc2).mp htc2)
+      exact hI.bs m y tp tc2 hm2 hb ((hiff tp tc2).mp htc2)
   · intro tp tc2 n2 htc2 hb
     exact hI.bnd tp tc2 n2 ((hiff tp tc2).mp htc2) hb
   · intro m y q2 hmS hm2 hy hdq2

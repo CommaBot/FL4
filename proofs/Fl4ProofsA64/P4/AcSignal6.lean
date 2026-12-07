@@ -5,6 +5,7 @@ the head of its queue (`updateWaitingNtfn_iv`). Tags (inside `SigInv`): [S] no n
 (that path unblocks an endpoint, S3's `epUnblock`), [S] `Inv0`, [J-pending] `NtfnQueueBlockedA`; `hauth` is the signaller's authority, discharged by the callers from the policy flags. No other premises.
 -/
 import Fl4ProofsA64.P4.AcWake5
+import Fl4ProofsA64.P4.AcSignalBound4
 
 set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
@@ -59,15 +60,16 @@ theorem setActive_iv (hm : aag.mayEditReadyQueues) (n : ObjRef) (badge : Badge) 
     · subst hx
       simp only [Function.update_self, Option.some.injEq, KernelObject.notification.injEq] at hmz
       subst hmz
-      exact hs.1.nrb m y tp tc hk hb htc'
+      exact hs.1.bs m y tp tc hk hb htc'
     · change Function.update _ _ _ m = _ at hmz
       rw [Function.update_of_ne hx] at hmz
-      exact hs.1.nrb m z tp tc hmz hb htc'
+      exact hs.1.bs m z tp tc hmz hb htc'
   · intro tp tc n2 htc hb
     exact hs.1.bnd tp tc n2 (nt tp _ htc (by simp)) hb
 
 theorem sendSignal_iv (hm : aag.mayEditReadyQueues) (n : ObjRef) (badge : Badge)
-    (hauth : (aag.subject, .notify, aag.objAbs n) ∈ aag.policy) (hnS : n ∈ S) :
+    (hauth : (aag.subject, .notify, aag.objAbs n) ∈ aag.policy) (hnS : n ∈ S)
+    (hchain : ∀ t, BoundWakeChain aag n t) :
     IV aag (fun σ => SigInv aag S σ) (sendSignal n badge : SMonad Z Unit) (fun _ σ => SigInv aag S σ) := by
   unfold sendSignal
   refine IV.bind (Q' := fun x σ => SigInv aag S σ ∧ σ.kheap n = some (.notification x))
@@ -81,14 +83,16 @@ theorem sendSignal_iv (hm : aag.mayEditReadyQueues) (n : ObjRef) (badge : Badge)
     | some t =>
       dsimp only
       refine IV.bind (Q' := fun st σ => (SigInv aag S σ ∧ σ.kheap n = some (.notification x)) ∧
-          receiveBlocked st = false) ?_ fun st => ?_
+          ∃ tc, σ.kheap t = some (.tcb tc) ∧ st = tc.tcbState) ?_ fun st => ?_
       · unfold getThreadState threadGet
         refine IV.bind (Q' := fun tc σ => (SigInv aag S σ ∧ σ.kheap n = some (.notification x)) ∧
             σ.kheap t = some (.tcb tc))
           (IV.getsThe (getTcb t) fun σ tc hs h => ⟨hs, getTcb_eq.mp h⟩) fun tc => ?_
-        exact IV.pure _ fun σ hs => ⟨hs.1, hs.1.1.nrb n x t tc hs.1.2 hbound hs.2⟩
-      · refine IV.ite' _ _ (fun hr => fun σ hs => ?_) fun _ => ?_
-        · rw [hs.2] at hr; cases hr
+        exact IV.pure _ fun σ hs => ⟨hs.1, tc, hs.2, rfl⟩
+      · refine IV.ite' _ _ (fun hr => fun σ hs y hy => ?_) fun _ => ?_
+        · obtain ⟨⟨hI, hx⟩, tc, htc, hst⟩ := hs
+          rw [hst] at hr
+          exact wakeBranch_iv hm n t badge hauth (hchain t) hI hx hbound htc hr hy
         · exact IV.conseq (setActive_iv hm n badge x hauth) (fun σ hs => hs.1) fun _ _ h => h
   | waitingNtfn queue =>
     cases hbound : x.ntfnBoundTcb <;> dsimp only <;>

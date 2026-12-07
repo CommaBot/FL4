@@ -27,8 +27,8 @@ theorem SigInv.of_frameC {σ σ' : State Z} (hI : SigInv aag S σ) (hf : FrameC 
     exact ⟨tc, hf.fwd htc (by rintro ⟨a, b, e⟩; cases e), hts⟩
   inv0 := Inv0.of_frameC hI.inv0 hf
   bnd := fun tp tc n ht hb => hI.bnd tp tc n (hf.back ht (by rintro ⟨a, b, e⟩; cases e)) hb
-  nrb := fun m y tp tc hm hb ht =>
-    hI.nrb m y tp tc (hf.back hm (by rintro ⟨a, b, e⟩; cases e)) hb (hf.back ht (by rintro ⟨a, b, e⟩; cases e))
+  bs := fun m y tp tc hm hb ht =>
+    hI.bs m y tp tc (hf.back hm (by rintro ⟨a, b, e⟩; cases e)) hb (hf.back ht (by rintro ⟨a, b, e⟩; cases e))
 
 /-- A TCB update at a thread no waiting notification queues keeps `SigInv` and `NotQueued`. -/
 theorem SigInv.of_tcbUpdate {σ σ' : State Z} {d : ObjRef} {t t' : Tcb} (hI : SigInv aag S σ) (hnq : NotQueued S d σ)
@@ -69,13 +69,10 @@ theorem SigInv.of_tcbUpdate {σ σ' : State Z} {d : ObjRef} {t t' : Tcb} (hI : S
       rw [hk, Function.update_self] at ht
       simp only [Option.some.injEq, KernelObject.tcb.injEq] at ht
       subst ht
-      cases hc : receiveBlocked t'.tcbState with
-      | false => rfl
-      | true =>
-        rw [← hc, hrb hc]
-        exact hI.nrb m y tp t hm' hb hold
+      rw [hbound]
+      exact hI.bs m y tp t hm' hb hold
     · rw [hk, Function.update_of_ne hx] at ht
-      exact hI.nrb m y tp tc hm' hb ht
+      exact hI.bs m y tp tc hm' hb ht
   · intro tp tc n2 ht hb
     by_cases hx : tp = d
     · subst hx
