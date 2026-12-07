@@ -2898,5 +2898,6 @@ import Fl4ProofsA64.P4.ConfSendTop
 import Fl4ProofsA64.P4.ConfRecvTop
 import Fl4ProofsA64.P4.ConfTopInv
 import Fl4ProofsA64.P4.ConfTopWit
+import Fl4ProofsA64.P4.ConfNtfnComplete
 import Fl4ProofsA64.P4.ConfNoGrant
 import Fl4ProofsA64.P4.ConfRecvNoGrant
