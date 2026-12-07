@@ -62,9 +62,9 @@ theorem wakeBranch_iv (hm : aag.mayEditReadyQueues) (n t : ObjRef) (badge : Badg
     | _ => simp [receiveBlocked, h'] at hr
   have hto : tcbOf σ t = some tc := by unfold tcbOf; rw [htc]
   have hn : (aag.objAbs t, .receive, aag.objAbs n) ∈ aag.policy :=
-    hs.pas.objs t n .receive (.bound t n .receive ⟨tc, hto, hlink⟩ (Or.inl rfl))
+    hs.pas.objs t .receive n (.bound t n .receive ⟨tc, hto, hlink⟩ (Or.inl rfl))
   have he : (aag.objAbs t, .receive, aag.objAbs e) ∈ aag.policy :=
-    hs.pas.objs t e .receive (.threadSt t e tc.tcbState .receive (by unfold tcbStates; rw [htc]) (by rw [hst]; exact Or.inl rfl))
+    hs.pas.objs t .receive e (.threadSt t e tc.tcbState .receive (by unfold tcbStates; rw [hto]; rfl) (by rw [hst]; exact Or.inl rfl))
   have hrl : ∀ r, rr = some r → aag.objAbs r = aag.objAbs t := fun r hr' =>
     (hs.pas.recvReplyLabel t tc e r pl htc (by rw [hst, hr'])).symm
   have k : SendK aag σ t ∅ σ := SendK.start hs.pas htc
