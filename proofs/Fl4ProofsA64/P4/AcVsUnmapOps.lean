@@ -138,15 +138,18 @@ theorem findVspaceForAsid_mem {σ : State Z} {asid : Asid} {y}
     | none => rw [hvo] at hv; simp at hv
     | some v =>
       rw [hvo] at hv
-      simp only [Option.filter] at hv
-      split at hv
-      · rename_i hb
-        have : v = r0 := Option.some.inj hv
-        subst this
-        refine ⟨by rw [← e1a, hvo], fun e he => ?_⟩
-        rw [he] at hb
-        simp at hb
-      · cases hv
+      have key : v = r0 ∧ ∀ e, σ.kheap v ≠ some (.archObj (.ext e)) := by
+        cases hkv : σ.kheap v with
+        | none => exact ⟨by simpa [Option.filter, hkv] using hv, by simp [hkv]⟩
+        | some ko =>
+          rcases ko with _ | _ | _ | _ | _ | _ | ao
+          all_goals try exact ⟨by simpa [Option.filter, hkv] using hv, by simp [hkv]⟩
+          cases ao <;> first
+            | exact ⟨by simpa [Option.filter, hkv] using hv, by simp [hkv]⟩
+            | (exfalso; simp [Option.filter, hkv] at hv)
+      obtain ⟨hv', hne⟩ := key
+      subst hv'
+      exact ⟨by rw [← e1a, hvo], fun e he => hne e he⟩
 
 theorem owned_child {σ : State Z} (hp : PasRefined aag σ) {q : ObjRef} {sh : Nat} {ko : KernelObject} {e : PTE}
     (hr : VsReach σ q sh) (hk : σ.kheap q = some ko) (hpe : PteIn ko e) (ht : e.isPageTablePTE = true)
@@ -215,7 +218,10 @@ theorem ptLookupFromLevelN_reach {σ : State Z} (P : ObjRef → Prop)
         have hs2' := hs2.symm
         subst hs2'
         rcases unlessE_bind_mem h5 with ⟨hpt, h6⟩ | ⟨-, h6⟩
-        · rcases bindE_mem h6 with ⟨ptr, s3, h7, h8⟩ | ⟨e, s3, h7, h8⟩
+        · have h6' : y ∈ ((NonDetE.returnOk (pptrFromPte pte) >>= fun ptr =>
+              if ptr = target then NonDetE.returnOk (ptSlotOffset level ptPtr vptr, level)
+              else ptLookupFromLevelN n (level - 1) ptr vptr target : LFMonad Z (Word × VmLevel)) σ).1 := h6
+          rcases bindE_mem h6' with ⟨ptr, s3, h7, h8⟩ | ⟨e, s3, h7, h8⟩
           · have h7' : (Except.ok ptr, s3) ∈ ((NonDetE.returnOk (pptrFromPte pte) : LFMonad Z ObjRef) σ).1 := h7
             have e7 := returnOkE_mem h7'
             obtain ⟨e7a, e7b⟩ := Prod.mk.inj e7
@@ -347,7 +353,7 @@ theorem unmapPageTable_step {σ : State Z} (hp : PasRefined aag σ) (hroot : Roo
       have hs2' := hs2.symm
       subst hs2'
       obtain ⟨q, hslot, hl, hal2, hr2, hP⟩ := hres slot lev rfl
-      have htb : tableBase (levelType lev) slot = q := by rw [hslot]; exact tableBase_ptSlotOffset vptr hal2
+      have htb : tableBase (levelType lev) slot = q := by rw [hslot]; exact tableBase_ptSlotOffset vaddr hal2
       exact unmapTail_step hp (by rw [htb]; exact hP) (invalidateTlbByAsid_piv asid) h4
     · obtain ⟨hr, -⟩ := ptLookupFromLevelN_reach (σ := σ) (fun q => aag.objAbs q = aag.subject)
         (fun q sh ko e hk hpe ht hr hsh hq => owned_child hp hr hk hpe ht hsh hq) _ _ _ _ _ _ h3 maxPtLevel_val hal'
