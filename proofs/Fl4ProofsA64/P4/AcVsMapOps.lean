@@ -17,10 +17,6 @@ noncomputable section
 
 variable {L Z : Type} [StateExt Z] {aag : PASA L}
 
-theorem CapSlotUpd.nonVs {cref : CnodeIndex} {c : Cap} {ko ko' : KernelObject} (h : CapSlotUpd cref c ko ko') :
-    ¬ IsVsObj ko ∧ ¬ IsVsObj ko' := by
-  cases ko <;> cases ko' <;> simp [CapSlotUpd, IsVsObj] at h ⊢
-
 theorem setCap_vsKeep {σ : State Z} {c : Cap} {p : ObjRef} {cref : CnodeIndex} {x : Unit × State Z}
     (h : x ∈ ((setCap c (p, cref) : SMonad Z Unit) σ).1) : VsKeepA σ x.2 := by
   obtain ⟨ko, ko', hk, hup, rfl⟩ := setCap_mem h

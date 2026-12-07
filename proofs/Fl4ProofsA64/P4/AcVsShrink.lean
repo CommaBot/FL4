@@ -163,7 +163,8 @@ theorem PasRefined.of_vsGrow {σ σ' : State Z} (hp : PasRefined aag σ) (h : Nv
     (hat : ∀ hi p, σ'.archState.armAsidTable hi = some p → σ.archState.armAsidTable hi = some p)
     (hpool : ∀ asid pp root f, σ'.kheap pp = some (.archObj (.asidPool f)) →
       f (asidLowBitsOf asid) = some (.asidPoolVSpace root) →
-      ∃ f', σ.kheap pp = some (.archObj (.asidPool f')) ∧ f' (asidLowBitsOf asid) = some (.asidPoolVSpace root)) :
+      (∃ f', σ.kheap pp = some (.archObj (.asidPool f')) ∧ f' (asidLowBitsOf asid) = some (.asidPoolVSpace root)) ∨
+        (aag.asidAbs asid, Auth.control, aag.objAbs root) ∈ aag.policy) :
     PasRefined aag σ' where
   wf := hp.wf
   irqMap := fun i => by rw [hi]; exact hp.irqMap i
@@ -173,14 +174,15 @@ theorem PasRefined.of_vsGrow {σ σ' : State Z} (hp : PasRefined aag σ) (h : Nv
       h1 | h1
     · exact hp.objs x a y h1
     · exact h1
-  asids := fun l a l' hs => hp.asids l a l' (by
+  asids := fun l a l' hs => by
     cases hs with
-    | asid ptr ac asid h1 h2 => exact .asid ptr ac asid (h.caps ▸ h1) h2
-    | pool asid pp h1 h2 => exact .pool asid pp (hat _ _ h1) h2
+    | asid ptr ac asid h1 h2 => exact hp.asids _ _ _ (.asid ptr ac asid (h.caps ▸ h1) h2)
+    | pool asid pp h1 h2 => exact hp.asids _ _ _ (.pool asid pp (hat _ _ h1) h2)
     | lookup asid pp root h1 h2 =>
       obtain ⟨f, hf, he⟩ := h2
-      obtain ⟨f', hf', he'⟩ := hpool asid pp root f hf he
-      exact .lookup asid pp root (hat _ _ h1) ⟨f', hf', he'⟩)
+      rcases hpool asid pp root f hf he with ⟨f', hf', he'⟩ | hpol
+      · exact hp.asids _ _ _ (.lookup asid pp root (hat _ _ h1) ⟨f', hf', he'⟩)
+      · exact hpol
   irqs := fun l a l' hs => hp.irqs l a l' (by
     cases hs with
     | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (h.caps ▸ h1) h2)

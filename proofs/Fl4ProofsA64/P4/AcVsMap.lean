@@ -159,7 +159,7 @@ theorem storePte_map_step {σ : State Z} (hp : PasRefined aag σ) {ptT : PtType}
       simp only [updHeap, Function.update_self, Option.some.injEq] at hf
       cases hf
     · simp only [updHeap, Function.update_of_ne hpp] at hf
-      exact ⟨f, hf, he⟩
+      exact Or.inl ⟨f, hf, he⟩
 
 end
 
