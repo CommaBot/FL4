@@ -67,6 +67,13 @@ def canReceiveIpc : ThreadState → Prop
   | .blockedOnReceive .. => True
   | _ => False
 
+/-- **FL4 MCS** (S0 delta 2, G10/G11): a thread blocked on a send or a reply, the states whose IPC buffer the `replyBuf`
+clause of `IntegrityMem` opens to a subject with `.reply` authority to its label. -/
+def blockedBR : ThreadState → Prop
+  | .blockedOnSend .. => True
+  | .blockedOnReply .. => True
+  | _ => False
+
 /-- l4v `direct_send`. -/
 def directSend (aag : PASA L) (subjects : Set L) (ep : ObjRef) (t : Tcb) : Prop :=
   receiveBlockedOn ep t.tcbState ∧ (aag.hasAuthTo subjects .syncSend ep ∨ aag.hasAuthTo subjects .notify ep)
@@ -459,7 +466,7 @@ structure IntegritySubjects (aag : PASA L) (subjects : Set L) (activate : Prop) 
                 (σ'.interruptIrqNode i, σ'.interruptStates i)
   rq : ∀ d p, IntegrityRq aag subjects (aag.domainAbs d) (σ.readyQueues d p) (σ'.readyQueues d p)
   relq : IntegrityRelQ aag subjects aag.objAbs σ.releaseQueue σ'.releaseQueue
-  mem : ∀ x, IntegrityMem aag subjects aag.objAbs canReceiveIpc (· = ThreadState.running) (tcbStates σ)
+  mem : ∀ x, IntegrityMem aag subjects aag.objAbs canReceiveIpc (· = ThreadState.running) blockedBR (tcbStates σ)
                 (tcbStates σ') (authIpcBuffers σ) x (σ.machineState.underlyingMemory x)
                 (σ'.machineState.underlyingMemory x)
   dev : ∀ x, IntegrityDevice aag subjects aag.objAbs x (σ.machineState.deviceState x) (σ'.machineState.deviceState x)
