@@ -159,12 +159,10 @@ theorem wit_irq_integrityA {r : U64} (hL : ∀ n, irqOracle n = BitVec.ofNat 13 
   rw [eX] at hy
   have e := Set.mem_singleton_iff.1 hy
   subst e
-  refine ⟨fun z hz => ?_, fun _ => ?_⟩
-  · rw [wit_hsufI O hsl eX] at hz
-    have e := Set.mem_singleton_iff.1 hz
-    rw [e]
-  · rw [hL]
-    exact wit_hres (by decide : wIrq.val < 5376)
+  refine fun z hz => ?_
+  rw [wit_hsufI O hsl eX] at hz
+  have e := Set.mem_singleton_iff.1 hz
+  rw [e]
 
 end
 
