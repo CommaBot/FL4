@@ -45,6 +45,10 @@ theorem SendK.xfer (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) (x :
     · rw [e]; exact k.tcbp
     · exact ⟨{ t with tcbArch := setRegs t.tcbArch regs }, by rw [e, Function.update_self]⟩
 
+/-- The receiver's context after the send: unchanged, or one donated by the subject to a receiver that had none. -/
+def DonRes (aag : PASA L) (old new : Option ObjRef) : Prop :=
+  new = old ∨ (old = none ∧ ∃ sc, new = some sc ∧ (aag.objAbs sc, .schedBind, aag.subject) ∈ aag.policy)
+
 /-- The donating thread `c`'s context `sc`: held by `c`, and the head of its reply stack (not `r`) points back. -/
 structure DonOk (aag : PASA L) (σ : State Z) (c sc : ObjRef) (r : Option ObjRef) : Prop where
   holds : ∃ t, σ.kheap c = some (.tcb t) ∧ t.tcbSchedContext = some sc
@@ -192,7 +196,8 @@ theorem SendK.replyPush (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ)
         (aag.objAbs sc, .schedBind, aag.objAbs p) ∈ aag.policy ∧
         (aag.objAbs sc, .schedBind, aag.objAbs r) ∈ aag.policy)
     {x : Unit × State Z} (h : x ∈ ((Fl4SpecA64.replyPush c p r donate : SMonad Z Unit) σ).1) :
-    SendK aag σ0 p B x.2 ∧ ∃ osc, x.2.kheap p = some (.tcb { tp with tcbSchedContext := osc }) := by
+    SendK aag σ0 p B x.2 ∧ ∃ osc, x.2.kheap p = some (.tcb { tp with tcbSchedContext := osc }) ∧
+      DonRes aag tp.tcbSchedContext osc := by
   unfold Fl4SpecA64.replyPush at h
   obtain ⟨⟨scc, s1⟩, h1, h2⟩ := bind_mem h
   obtain ⟨tc, htc, e1⟩ := getTcbObjRef_mem h1
@@ -233,7 +238,7 @@ theorem SendK.replyPush (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ)
   swap
   · have ex : x.2 = s4 := (Prod.mk.inj h8).2
     rw [ex]
-    exact ⟨k4, tp.tcbSchedContext, htp4⟩
+    exact ⟨k4, tp.tcbSchedContext, htp4, Or.inl rfl⟩
   obtain ⟨sc, hsc0⟩ := Option.ne_none_iff_exists'.1 hs1
   rw [hsc0] at h8
   change x ∈ ((Fl4SpecA64.bindScReply sc r >>= fun _ => schedContextDonate sc p : SMonad Z Unit) s4).1 at h8
@@ -264,7 +269,7 @@ theorem SendK.replyPush (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ)
   obtain ⟨⟨u3, s5⟩, h9, h10⟩ := bind_mem h8
   obtain ⟨k5, ⟨s5s, hsc5, htc5⟩, htcbs⟩ := k4.bindScReply hm hsc4 hhead4 hr4 rfl hc hcall hrecv hbs hbr h9
   obtain ⟨k6, htp6⟩ := k5.donate hm hsc5 (htc5.trans htc4s) hc hbs hbp (htcbs p tp htp4) hne h10
-  exact ⟨k6, some sc, htp6⟩
+  exact ⟨k6, some sc, htp6, Or.inr ⟨etp, sc, rfl, hbs⟩⟩
 
 end
 
