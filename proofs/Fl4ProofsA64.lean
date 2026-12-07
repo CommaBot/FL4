@@ -2696,3 +2696,10 @@ import Fl4ProofsA64.P4.AcTcbPrio
 import Fl4ProofsA64.P4.AcTcbPrioK
 import Fl4ProofsA64.P4.AcWitIpcA
 import Fl4ProofsA64.P4.AcTcbInstQ
+import Fl4ProofsA64.P4.AcLookupS3b
+import Fl4ProofsA64.P4.AcDecodeS2c
+import Fl4ProofsA64.P4.AcIrqCtl
+import Fl4ProofsA64.P4.AcVcpuFlush
+import Fl4ProofsA64.P4.AcS3bTops
+import Fl4ProofsA64.P4.AcDecodeIrq
+import Fl4ProofsA64.P4.AcFrameNoWrapS3b
