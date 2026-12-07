@@ -52,8 +52,7 @@ theorem ydQ_step (R : UserRegs) (a b : Option KernelObject) (h : IntegrityAtomic
     · exfalso; simp [aag0] at h1 h2; exact h1.2 (h2 h1.1)
   all_goals
     exfalso
-    obtain ⟨hst, -, hbn, -⟩ := q
-    auth_simp
+    obtain ⟨hst, -, hbn, -⟩ := q <;> auth_simp
 
 /-- **Completing a yield writes no register outside `yieldRegs`.** -/
 theorem not_integrity_yieldRegs {σ σ' : State Unit} {p : ObjRef} {t t' : Tcb} {r : Register}
