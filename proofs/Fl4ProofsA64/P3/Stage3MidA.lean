@@ -13,6 +13,7 @@ exposed as corollaries of the syscall entry (strictly additive: no existing stat
 Named premises: those of `syscallSend_refinesA` and `syscallComb_refinesA`; none new. New module.
 -/
 import Fl4ProofsA64.P3.Stage3SysCombA
+import Fl4ProofsA64.P3.Stage3PreemptMidA
 import Fl4ProofsA64.P3.Stage3YieldBodyA
 open Aeneas Aeneas.Std Result
 
@@ -139,7 +140,8 @@ def SendMidA (Cs : Set U64) (rep : Bool) (call : Syscall) (sb : S) (τ σp : Sta
       (.error (), τ1) ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
         (Fl4SpecA64.toBl (L.mem sb (regWA (L.curW sb) layout.reg.CAP)).bv)).run τ).1 ∧
       A64RelPS3 st AR' ar nA fl4A64Platform.numNodes Cs s1 a1 τ1 m ∧ PreExitA τ1 ∧
-      ((), σp) ∈ (fl4PreemptionPathIrq (Z := Unit) τ1).1)
+      ((), σp) ∈ (fl4PreemptionPathIrq (Z := Unit) τ1).1 ∧ L.curW s1 = L.curW sb ∧
+      PreemptMidA st ar AR' nA fl4A64Platform.numNodes Cs m s1 a1 τ1 (maybeHandleInterrupt true) σp)
 
 /-- **The mid-point of ReplyRecv, NBSendRecv and NBSendWait** (module docstring). -/
 def CombMidA (rep : Bool) (call : Syscall) (Q : U64 → U64 → List U64) (Rl : U64 → List U64) (sb : S) (ab : A)
@@ -277,7 +279,6 @@ theorem syscallSend_midA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar)
     rw [UScalar.eq_of_val_eq e]
   have XP : ExitPlatA st ar { Z with Q := Q, R := Rl } :=
     ⟨⟨Env.hA, Env.hCs, Env.h1, Env.hmb, Env.hmax, Env.htu⟩, hag, hconv, I.hnd⟩
-  have hPre := HPreA.ofEnv Env.hA hPl XP Sc.HEnv
   have h := sendBody_of_invocationA (st := st) (ar := ar) (s := sb) (a := ab) (σ := τ) (rep := rep)
     (pending := maybeHandleInterrupt true)
     (InvRel := fun e s' a' τ' => match e with
@@ -291,26 +292,27 @@ theorem syscallSend_midA [PlainStore st] (hA : P0.ArchTotal ar) (hM : MaxSpi ar)
               (L.mem sb (regWA (L.curW sb) layout.reg.NBSEND_RECV_DEST)) call calling blocking donate false
               (L.mem sb (regWA (L.curW sb) layout.reg.CAP)) ∧
             (.error (), τ') ∈ ((fl4HandleInvocationR (Z := Unit) rep calling blocking donate false
-              (Fl4SpecA64.toBl (L.mem sb (regWA (L.curW sb) layout.reg.CAP)).bv)).run τ).1)
+              (Fl4SpecA64.toBl (L.mem sb (regWA (L.curW sb) layout.reg.CAP)).bv)).run τ).1 ∧
+            L.curW s' = L.curW sb)
     call hc (cur_thread_ok sb) Jr.j.1.sch.curThread hk
     (reg cap_register layout.reg.CAP (off _ _ (by simp [cap_register, capRegister, regIdxA, layout.reg.CAP, layout.reg.X0])))
     (reg replyRegister layout.reg.REPLY (off _ _ (by simp [replyRegister, regIdxA, layout.reg.REPLY, layout.reg.X6])))
     (reg nbsendRecvDest layout.reg.NBSEND_RECV_DEST
       (off _ _ (by simp [nbsendRecvDest, regIdxA, layout.reg.NBSEND_RECV_DEST, layout.reg.X8])))
     (fun calling blocking donate d => by
-      refine WP.spec_mono (Jr.invocationScopeA (hCnt := Cn) Env.hA hM hPl (A64FrameMasks.of_plain sb) hIP rep
+      refine WP.spec_mono (Jr.invocationScope_curA (hCnt := Cn) Env.hA hM hPl (A64FrameMasks.of_plain sb) hIP rep
         calling blocking donate _ (Sc.hFault calling blocking donate d) (Sc.hArm calling blocking donate d)
         (Sc.hErr calling blocking donate d)) ?_
-      rintro r ⟨e, τ', mem, req, R⟩
+      rintro r ⟨e, τ', mem, req, R, hcw⟩
       refine ⟨e, τ', mem, req, ?_⟩
       cases e with
       | ok u => exact ⟨R, calling, blocking, donate, d, Or.inl mem⟩
-      | error u => exact ⟨R, calling, blocking, donate, d, mem⟩)
+      | error u => exact ⟨R, calling, blocking, donate, d, mem, hcw req⟩)
     (fun calling blocking donate s' a' τ' d eq R => by
-      obtain ⟨R, c', b', d', dd, mem⟩ := R
-      refine WP.spec_mono (hPre calling blocking donate s' a' τ' d eq R) ?_
-      rintro r ⟨hr, υ, tail, R'⟩
-      refine ⟨hr, υ, tail, R', c', b', d', dd, Or.inr ⟨τ', s', a', mem, R.1, R.2.1, ?_⟩⟩
+      obtain ⟨R, c', b', d', dd, mem, hcw⟩ := R
+      refine WP.spec_mono (hPre_mid_ofEnvA Env.hA hPl XP Sc.HEnv d eq R) ?_
+      rintro r ⟨hr, υ, tail, R', mid⟩
+      refine ⟨hr, υ, tail, R', c', b', d', dd, Or.inr ⟨τ', s', a', mem, R.1, R.2.1, ?_, hcw, mid⟩⟩
       rwa [preemptionPath_agreeA hlimit hag Env.hmax hconv v2] at tail)
   have e : fl4SettleDispatch (maybeHandleInterrupt true)
       (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call) =

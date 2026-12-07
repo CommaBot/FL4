@@ -272,6 +272,39 @@ theorem afterPreempt_midA {Cs : Set U64} {Clock : A → MachineState → Prop} {
 
 end
 
+section
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
+  {AR : A → HwRootA → Prop} {n : Nat} {s : S} {a : A} {m : McState}
+
+/-- **`HPreA.ofEnv` keeping the mid point**: same premises. -/
+theorem hPre_mid_ofEnvA {Z : XSetsA} {Clock : A → MachineState → Prop} {pending : SMonad Unit Unit}
+    {call : Fl4SpecA64.Syscall} (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (XP : ExitPlatA st ar Z)
+    (E : HPreEnvA st AR ar hPl n Z.Cs m Clock pending s a call) {calling blocking donate : Bool} {s' : S} {a' : A}
+    {τ : State Unit}
+    (hd : DispatchInvokeAtA (L.mem s (regWA (L.curW s) layout.reg.CAP)) (L.mem s (regWA (L.curW s) layout.reg.REPLY))
+      (L.mem s (regWA (L.curW s) layout.reg.NBSEND_RECV_DEST)) call calling blocking donate false
+      (L.mem s (regWA (L.curW s) layout.reg.CAP)))
+    (hh : syscall.handle_invocation st ar s a calling blocking donate false (L.mem s (regWA (L.curW s) layout.reg.CAP)) =
+      ok (.Err error.Exc.Preempted, s', a'))
+    (h : A64RelPS3 st AR ar hPl.ipa n Z.Cs s' a' τ m ∧ PreExitA τ ∧ Clock a' τ.machineState) :
+    syscall.after_invocation st ar s' a' (.Err error.Exc.Preempted) ⦃ r =>
+      r.1 = false ∧ StepPostA (fun s'' a'' υ => A64RelS3 st AR ar hPl.ipa n Z.Cs s'' a'' υ m ∧
+          PreemptMidA st ar AR hPl.ipa n Z.Cs m s' a' τ pending υ) (fl4PreemptionPath pending) τ r.2 ⦄ := by
+  obtain ⟨poll, hpoll, hpend, line⟩ := E.poll
+  subst hpend
+  obtain ⟨⟨m', hg, hRel⟩, hPre, clk⟩ := h
+  have hn := E.hn
+  subst hn
+  refine WP.spec_mono (afterPreempt_midA (m := m') hA hPl rfl E.irq.K E.irq.hMax hpoll XP.env.hCs XP.env.h1 XP.hnd rfl
+    XP.hag (fun a' => WP.spec_mono (XP.env.hmb a') fun mb h => h.trans XP.hag.symm) E.hLimit XP.env.hmax XP.env.htu
+    XP.hconv clk (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ J => BufOffXA.ofBufOff st J.bufOff)
+    (E.hSend calling blocking donate s' a' τ hd hh m' ⟨hg, hRel⟩ hPre clk) hRel hPre
+    (fun r τ2 irq a2 τ3 h1 h2 => line s' a' r τ2 irq a2 τ3 h1 (A64RelS3.grow hg h2))) ?_
+  rintro r ⟨e, τ4, mem, R, rr, τm, seen, Rm, bm, tail⟩
+  exact ⟨e, τ4, mem, A64RelS3.grow hg R, rr, τm, seen, A64RelS3.grow hg Rm, bm, tail⟩
+
+end
+
 end
 
 end Fl4ProofsA64.P3

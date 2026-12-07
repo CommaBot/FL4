@@ -103,7 +103,7 @@ theorem kernelEntrySend_integrityA [PlainStore st] (hA : P0.ArchTotal ar) (hM : 
   obtain ⟨calling, blocking, donate, -, hm⟩ := mid
   have inv := handleInvocation_entry J.toJStage3EntryA EnvP hpτ ownτ htcb calling blocking donate false
     (Fl4SpecA64.toBl (LS.mem sb (regWA (LS.curW sb) layout.reg.CAP)).bv) (hRest Q Rl sb ab τ J _ _ _ _)
-  rcases hm with hok | ⟨τ1, s1, a1, herr, R1, pre, tail⟩
+  rcases hm with hok | ⟨τ1, s1, a1, herr, R1, pre, tail, -, -⟩
   · exact inv _ hok
   · have K1 := inv _ herr
     have K2 := hPreempt τ τ1 τp s1 a1 _ _ _ _ hpτ hct herr K1.2 R1 pre tail
