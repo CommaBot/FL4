@@ -76,11 +76,12 @@ theorem preempt_send_kept {aag : PASA Lb} (hm : aag.mayEditReadyQueues) (hsend :
   have ey : τm = y.2 := (Prod.mk.inj (show ((), τm) = ((), y.2) from hx)).2
   have K1 := preemptBudget_kept hm B hy
   rw [← ey] at K1
+  have hF := hFm r τm seen Rm
   obtain ⟨m2, -, Z2, H2, OS2, U2, Ac2, Pp2, Tb2, Lv2, ia2, ie2, N2, E2, Rp2, Bf2, stack2, κ2, -, J2, -⟩ := Rm
   have SI : SigInv aag (sigSet τm) τm :=
     { pas := K1.2, qb := sigSet_queueBlocked hMax J2, bs := sigSet_boundShape hMax J2, bnd := sigSet_bound τm }
   rw [← fl4MaybeHandleInterrupt_eq_l4v v2] at tail
-  have K2 := fl4MaybeHandleInterrupt_sig_true hm hsend τm ⟨⟨SI, sigSet_nodesIn τm⟩, hFm r τm seen Rm⟩ _ tail
+  have K2 := fl4MaybeHandleInterrupt_sig_true hm hsend τm ⟨⟨SI, sigSet_nodesIn τm⟩, hF⟩ _ tail
   exact ⟨Integrity.trans K1.1 K2.1, K2.2.pas⟩
 
 /-- At the syscall-entry record, a current thread not running a VM is `running` or `restart`. -/
