@@ -150,6 +150,48 @@ theorem sendIpc_donate_out {p e d sc : ObjRef} {cg : Bool} {σ : State Unit} (h 
   rw [scAt_eq hsc1, et, ep']
   exact run
 
+theorem donStep_kd (σ : State Unit) (sc d f : ObjRef) (c : SchedContext) (n : Nat) (xf xd : Tcb) :
+    (donStep σ sc d f c n xf xd).kheap d = some (.tcb { xd with tcbSchedContext := some sc }) := by
+  unfold donStep; rw [updK_kheap, Function.update_self]
+
+/-- The heap facts of the donating Send at the state after the transfer, and its outcome in terms of them. -/
+theorem donFacts {p e d sc : ObjRef} {cg : Bool} {σ : State Unit} (h : DonHead p e d cg sc σ) (badge : Badge) :
+    ∃ c n xs x2, (xferStep σ p e d badge).kheap sc = some (.schedContext c n) ∧
+      (xferStep σ p e d badge).kheap p = some (.tcb xs) ∧ (xferStep σ p e d badge).kheap d = some (.tcb x2) ∧
+      donSendStep σ p e d badge sc = runSwStep (donStep (xferStep σ p e d badge) sc d p c n xs x2) d
+        { x2 with tcbSchedContext := some sc } := by
+  obtain ⟨q, hq⟩ := h.ep
+  obtain ⟨c, n, hsc, -⟩ := h.ctx
+  obtain ⟨-, xs, xr1, hks, hkr1, -⟩ := h.xfer
+  have ha := (prefix_facts h.toRecvHead badge).2.2.2.2
+  obtain ⟨x2, hx2, -, -⟩ := ha.dest
+  have pd : p ≠ d := h.xfer.1
+  have pe : p ≠ e := fun c => by rw [c, hq] at hks; simp at hks
+  have sd : sc ≠ d := fun c => by rw [c, hkr1] at hsc; cases hsc
+  have se : sc ≠ e := fun c => by rw [c, hq] at hsc; cases hsc
+  have hsc1 : (xferStep σ p e d badge).kheap sc = some (.schedContext c n) := (ha.rest sc sd se).trans hsc
+  have hp1 : (xferStep σ p e d badge).kheap p = some (.tcb xs) := (ha.rest p pd pe).trans hks
+  refine ⟨c, n, xs, x2, hsc1, hp1, hx2, ?_⟩
+  unfold donSendStep
+  rw [scAt_eq hsc1]
+  have et : tcbAt (xferStep σ p e d badge) d = x2 := by simp only [tcbAt, hx2]
+  have ep' : tcbAt (xferStep σ p e d badge) p = xs := by simp only [tcbAt, hp1]
+  rw [et, ep']
+
+/-- **A Send that donates its scheduling context to a waiting receiver respects reads** (registers only, receiver without a
+Reply object or a scheduling context; `NoSwitch`, non-sporadic context). -/
+theorem sendIpc_donate_reads_respects (aag : PASA L) (l : L) (p e d sc : ObjRef) (hp : aag.canRead p) (hd : aag.canRead d)
+    (block : Bool) (badge : Badge) (cg cgr : Bool) :
+    ReadsRespects aag l (DonHead p e d cg sc) (sendIpc block false badge cg cgr true p e : SMonad Unit Unit) := by
+  refine ReadsRespects.of_outcome_unit aag l (fun σ => donSendStep σ p e d badge sc)
+    (fun σ h => congrArg Prod.fst (sendIpc_donate_out h block badge cgr)) (fun s t hI hA hs ht => ?_)
+  have w := prefix_equiv hp hI hA hs.toRecvHead ht.toRecvHead badge
+  obtain ⟨c, n, xs, x2, k1, k2, k3, es⟩ := donFacts hs badge
+  obtain ⟨c', n', xs', x2', k1', k2', k3', et⟩ := donFacts ht badge
+  rw [es, et]
+  have D := donStep_equiv w.1 w.2 hp k2 k2' k1 k1' k3 k3'
+  exact runSw_equiv D.1 D.2 hd (donStep_kd _ _ _ _ _ _ _ _) (donStep_kd _ _ _ _ _ _ _ _)
+
 end
 
 end Fl4ProofsA64.P4
