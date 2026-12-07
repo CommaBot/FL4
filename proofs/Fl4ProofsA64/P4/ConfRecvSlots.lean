@@ -67,7 +67,7 @@ theorem loadCapTransfer_sim (aag : PASA L) {s s' : State Unit} (hI : ReadsEquiv 
   have w : ∀ k, k ∈ [125, 126, 127] →
       loadWordAt s.machineState.underlyingMemory (bufAddr rb k) = loadWordAt s'.machineState.underlyingMemory (bufAddr rb k) :=
     fun k hk => loadWordAt_congr (fun i hi => mem_eq_of_obs hI (capTransfer_readable hnw hrd hk hi))
-  unfold NdSim
+  unfold NdSim NdDet
   rw [loadCapTransfer_eqA hal (σ := s), loadCapTransfer_eqA hal (σ := s'), w 125 (by simp), w 126 (by simp), w 127 (by simp)]
   simp
 
@@ -111,6 +111,28 @@ theorem getReceiveSlots_sim (aag : PASA L) (l : L) {s s' : State Unit} (hp : Pas
   have hk : s.kheap slot.1 = s'.kheap slot.1 := kheap_eq_of_obs hI hA (Or.inl (canRead_of_owned hown'))
   exact NdSimE.bind (NdSimE.liftE (NdSim.ofGetCap slot hk)) (fun cap _ =>
     NdSimE.bind (NdSimE.whenE (fun _ => NdSimE.throwError _ s s')) (fun _ _ => NdSimE.returnOk _ s s'))
+
+/-- **`getReceiveSlots` has a single value whenever it does not fail** (for a receiver of the subject's label and a readable receive buffer):
+`NdSim` at a state and itself. -/
+theorem getReceiveSlots_one (aag : PASA L) (l : L) {σ : State Unit} (hp : PasRefined aag σ) {thread rb : ObjRef}
+    (hown : aag.objAbs thread = aag.subject) (hal : rb.toNat % 2 ^ msgAlignBits = 0)
+    (hnw : rb.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64) (hrd : ∀ a ∈ ptrRange rb msgAlignBits, aag.canRead a)
+    (hnf : ¬ (getReceiveSlots (Z := Unit) thread (some rb) σ).2) :
+    ∃ sl, getReceiveSlots (Z := Unit) thread (some rb) σ = ({(sl, σ)}, False) := by
+  obtain ⟨-, hM, -, hD, -⟩ := getReceiveSlots_sim aag l hp (ReadsEquiv.refl aag σ) (AffectsEquiv.refl aag l σ) hown hal hnw hrd
+  obtain ⟨x, hx⟩ := hD.2 hnf
+  have hx2 : x.2 = σ := (hM x hx).1
+  have hx' : x = (x.1, σ) := Prod.ext rfl hx2
+  refine ⟨x.1, Prod.ext ?_ ?_⟩
+  · ext y
+    constructor
+    · intro hy
+      have := hD.1 hy hx
+      rw [this, hx']; rfl
+    · intro hy
+      have : y = (x.1, σ) := hy
+      rw [this, ← hx']; exact hx
+  · exact propext ⟨fun h => absurd h hnf, False.elim⟩
 
 end
 

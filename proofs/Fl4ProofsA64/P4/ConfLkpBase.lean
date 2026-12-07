@@ -26,22 +26,57 @@ noncomputable section
 section
 variable {S α β : Type}
 
-/-- `m` behaves the same in `s` and `s'`, and keeps the state. -/
+/-- `m` is deterministic at `s`: at most one result, and one when it does not fail. -/
+def NdDet (m : NonDet S α) (s : S) : Prop := (m s).1.Subsingleton ∧ (¬ (m s).2 → (m s).1.Nonempty)
+
+/-- `m` behaves the same in `s` and `s'`, keeps the state, and is deterministic in both. -/
 def NdSim (m : NonDet S α) (s s' : S) : Prop :=
-  ((m s).2 ↔ (m s').2) ∧ (∀ x ∈ (m s).1, x.2 = s ∧ (x.1, s') ∈ (m s').1) ∧ (∀ x ∈ (m s').1, x.2 = s' ∧ (x.1, s) ∈ (m s).1)
+  ((m s).2 ↔ (m s').2) ∧ (∀ x ∈ (m s).1, x.2 = s ∧ (x.1, s') ∈ (m s').1) ∧ (∀ x ∈ (m s').1, x.2 = s' ∧ (x.1, s) ∈ (m s).1) ∧
+    NdDet m s ∧ NdDet m s'
+
+theorem NdDet.pure (a : α) (s : S) : NdDet (NonDet.pure a) s := ⟨Set.subsingleton_singleton, fun _ => Set.singleton_nonempty _⟩
+
+theorem NdDet.fail (s : S) : NdDet (NonDet.fail : NonDet S α) s :=
+  ⟨Set.subsingleton_empty, fun h => absurd trivial h⟩
+
+theorem NdDet.assert (P : Prop) (s : S) : NdDet (NonDet.assert P : NonDet S Unit) s := by
+  refine ⟨fun x hx y hy => ?_, fun h => ?_⟩
+  · obtain ⟨_, rfl⟩ : P ∧ x = ((), s) := hx
+    obtain ⟨_, rfl⟩ : P ∧ y = ((), s) := hy
+    rfl
+  · exact ⟨((), s), not_not.mp h, rfl⟩
+
+theorem NdDet.assertOpt (o : Option α) (s : S) : NdDet (NonDet.assertOpt o : NonDet S α) s := by
+  cases o with
+  | none => exact NdDet.fail s
+  | some a => exact NdDet.pure a s
+
+theorem NdDet.bind {m : NonDet S α} {f : α → NonDet S β} {s : S} (hm : NdDet m s)
+    (hf : ∀ z ∈ (m s).1, NdDet (f z.1) z.2) : NdDet (m >>= f) s := by
+  refine ⟨fun x hx y hy => ?_, fun h => ?_⟩
+  · obtain ⟨z, hz, hx'⟩ := (hx : ∃ z ∈ (m s).1, x ∈ (f z.1 z.2).1)
+    obtain ⟨z', hz', hy'⟩ := (hy : ∃ z ∈ (m s).1, y ∈ (f z.1 z.2).1)
+    have e : z = z' := hm.1 hz hz'
+    subst e
+    exact (hf z hz).1 hx' hy'
+  · have h' : ¬ (m s).2 ∧ ∀ z ∈ (m s).1, ¬ (f z.1 z.2).2 := by
+      refine ⟨fun h1 => h (Or.inl h1), fun z hz h2 => h (Or.inr ⟨z, hz, h2⟩)⟩
+    obtain ⟨z, hz⟩ := hm.2 h'.1
+    obtain ⟨y, hy⟩ := (hf z hz).2 (h'.2 z hz)
+    exact ⟨y, ⟨z, hz, hy⟩⟩
 
 theorem NdSim.pure (a : α) (s s' : S) : NdSim (NonDet.pure a) s s' := by
-  refine ⟨Iff.rfl, fun x hx => ?_, fun x hx => ?_⟩
+  refine ⟨Iff.rfl, fun x hx => ?_, fun x hx => ?_, NdDet.pure a s, NdDet.pure a s'⟩
   · obtain rfl : x = (a, s) := hx
     exact ⟨rfl, rfl⟩
   · obtain rfl : x = (a, s') := hx
     exact ⟨rfl, rfl⟩
 
 theorem NdSim.fail (s s' : S) : NdSim (NonDet.fail : NonDet S α) s s' :=
-  ⟨Iff.rfl, fun x hx => absurd hx (Set.notMem_empty _), fun x hx => absurd hx (Set.notMem_empty _)⟩
+  ⟨Iff.rfl, fun x hx => absurd hx (Set.notMem_empty _), fun x hx => absurd hx (Set.notMem_empty _), NdDet.fail s, NdDet.fail s'⟩
 
 theorem NdSim.assert (P : Prop) (s s' : S) : NdSim (NonDet.assert P : NonDet S Unit) s s' := by
-  refine ⟨Iff.rfl, fun x hx => ?_, fun x hx => ?_⟩
+  refine ⟨Iff.rfl, fun x hx => ?_, fun x hx => ?_, NdDet.assert P s, NdDet.assert P s'⟩
   · obtain ⟨hP, rfl⟩ : P ∧ x = ((), s) := hx
     exact ⟨rfl, hP, rfl⟩
   · obtain ⟨hP, rfl⟩ : P ∧ x = ((), s') := hx
@@ -54,25 +89,28 @@ theorem NdSim.assertOpt (o : Option α) (s s' : S) : NdSim (NonDet.assertOpt o :
 
 theorem NdSim.getsThe {f : S → Option α} {s s' : S} (h : f s = f s') : NdSim (NonDet.getsThe f) s s' := by
   have e : ∀ t, NonDet.getsThe f t = NonDet.assertOpt (f t) t := fun _ => rfl
-  show NdSim (fun t => NonDet.assertOpt (f t) t) s s'
   cases hf : f s with
   | none =>
     have hf' : f s' = none := h ▸ hf
-    simp only [NdSim, hf, hf', NonDet.assertOpt, NonDet.fail]
-    exact ⟨by first | trivial | exact Iff.rfl, fun x hx => absurd hx (Set.notMem_empty _), fun x hx => absurd hx (Set.notMem_empty _)⟩
+    have e1 : NonDet.getsThe f s = NonDet.fail s := by rw [e, hf]; rfl
+    have e2 : NonDet.getsThe f s' = NonDet.fail s' := by rw [e, hf']; rfl
+    unfold NdSim NdDet
+    rw [e1, e2]
+    exact ⟨Iff.rfl, fun x hx => absurd hx (Set.notMem_empty _), fun x hx => absurd hx (Set.notMem_empty _),
+      NdDet.fail s, NdDet.fail s'⟩
   | some a =>
     have hf' : f s' = some a := h ▸ hf
-    simp only [NdSim, hf, hf', NonDet.assertOpt, NonDet.pure]
-    refine ⟨by first | trivial | exact Iff.rfl, fun x hx => ?_, fun x hx => ?_⟩
-    · obtain rfl : x = (a, s) := hx
-      exact ⟨rfl, rfl⟩
-    · obtain rfl : x = (a, s') := hx
-      exact ⟨rfl, rfl⟩
+    have e1 : NonDet.getsThe f s = NonDet.pure a s := by rw [e, hf]; rfl
+    have e2 : NonDet.getsThe f s' = NonDet.pure a s' := by rw [e, hf']; rfl
+    have hp := NdSim.pure a s s'
+    unfold NdSim NdDet at hp ⊢
+    rw [e1, e2]
+    exact hp
 
 theorem NdSim.bind {m : NonDet S α} {f : α → NonDet S β} {s s' : S} (hm : NdSim m s s')
     (hf : ∀ a, (a, s) ∈ (m s).1 → NdSim (f a) s s') : NdSim (m >>= f) s s' := by
-  obtain ⟨hF, hM, hM'⟩ := hm
-  refine ⟨?_, ?_, ?_⟩
+  obtain ⟨hF, hM, hM', hD, hD'⟩ := hm
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · show ((m s).2 ∨ ∃ x ∈ (m s).1, (f x.1 x.2).2) ↔ ((m s').2 ∨ ∃ x ∈ (m s').1, (f x.1 x.2).2)
     constructor
     · rintro (h | ⟨⟨a, t⟩, hx, hf'⟩)
@@ -91,8 +129,16 @@ theorem NdSim.bind {m : NonDet S α} {f : α → NonDet S β} {s s' : S} (hm : N
   · intro r hr
     obtain ⟨⟨a, t⟩, hx, hr'⟩ := (hr : ∃ x ∈ (m s').1, r ∈ (f x.1 x.2).1)
     obtain ⟨rfl, hx'⟩ := hM' _ hx
-    obtain ⟨e1, e2⟩ := (hf a hx').2.2 r hr'
+    obtain ⟨e1, e2⟩ := (hf a hx').2.2.1 r hr'
     exact ⟨e1, ⟨(a, s), hx', e2⟩⟩
+  · refine NdDet.bind hD (fun z hz => ?_)
+    obtain ⟨a, t⟩ := z
+    obtain rfl : t = s := (hM _ hz).1
+    exact (hf a hz).2.2.2.1
+  · refine NdDet.bind hD' (fun z hz => ?_)
+    obtain ⟨a, t⟩ := z
+    obtain rfl : t = s' := (hM' _ hz).1
+    exact (hf a (hM' _ hz).2).2.2.2.2
 
 end
 

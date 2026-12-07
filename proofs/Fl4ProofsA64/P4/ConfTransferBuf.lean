@@ -14,9 +14,7 @@ frame, one outcome of `getReceiveSlots` at the post-copy state, whose result is 
 buffers do not wrap and are readable by the subject; `BufRead.of_state` derives it from `PasRefined`, the receiver being the subject's, the
 sender readable, every TCB's buffer address aligned, no frame wrapping, and the receiver's frame base aligned (`hpal`, cap validity, the one
 fact `PasRefined` cannot give; via `lookupIpcBuffer_recv_buf` and `lookupIpcBuffer_send_buf`). Hypotheses of the theorem: the receiver is
-the subject's (`hown`), the sender readable (`hsnd`). **Note**: `bufStep_equiv` reads only the sender half of `BufRead` (the receiver's buffer
-words are written, not read), so `hpal` (`[P]`: the receiver's frame base is aligned; cap validity, not derivable from `PasRefined`, `CapWfA`
-or `IpcBufAlignA`) is not needed for it; the receive half is kept for `getReceiveSlots_sim` and the extra-cap transfer.
+the subject's (`hown`), the sender readable (`hsnd`). **Note**: `bufStep_equiv` reads only the sender half of `BufRead` (the receiver's buffer words are written, not read); the receive half (aligned, not wrapping, readable; `hpal` `[P]`: the receiver's frame base is aligned, cap validity, not derivable from `PasRefined`, `CapWfA` or `IpcBufAlignA`) is used by `getReceiveSlots_one`, which turns "`getReceiveSlots` does not fail at the post-copy state" (`BufPre`) into one value.
 
 Not covered: extra capabilities (`transferCaps` with slots), the fault transfer. No [J]/[P]/[W].
 -/
@@ -83,7 +81,7 @@ def BufPre (snd rcv : ObjRef) (grant : Bool) (σ : State Unit) : Prop :=
       unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0) ∧
     (∀ sb, ipcBufOfA false xs = some sb → ∀ x ∈ bufIdxA (nLen xs),
       (bufAddr sb x).toNat % 8 = 0 ∧ (bufAddr rb x).toNat % 8 = 0 ∧ inUserFrame (bufAddr rb x) σ) ∧
-    ∃ sl, getReceiveSlots (Z := Unit) rcv (some rb) (copySt σ rcv xs xr rb) = ({(sl, copySt σ rcv xs xr rb)}, False)
+    ¬ (getReceiveSlots (Z := Unit) rcv (some rb) (copySt σ rcv xs xr rb)).2
 
 theorem doIpcTransfer_buf_eq {σ : State Unit} {snd rcv : ObjRef} (ep : Option ObjRef) (badge : Badge) (grant : Bool)
     {xs xr : Tcb} {rb : ObjRef} (hne : snd ≠ rcv) (hks : σ.kheap snd = some (.tcb xs)) (hkr : σ.kheap rcv = some (.tcb xr))
@@ -122,7 +120,7 @@ theorem doIpcTransfer_buf_eq {σ : State Unit} {snd rcv : ObjRef} (ep : Option O
 /-- The buffers are readable by the subject and do not wrap (the receive buffer: `lookupIpcBuffer_recv_buf`; the sender's: see the header). -/
 def BufRead {L : Type} (aag : PASA L) (snd rcv : ObjRef) (σ : State Unit) : Prop :=
   ∀ xs xr rb, σ.kheap snd = some (.tcb xs) → σ.kheap rcv = some (.tcb xr) → ipcBufOfA true xr = some rb →
-    (rb.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧ ∀ a ∈ ptrRange rb msgAlignBits, aag.canRead a) ∧
+    (rb.toNat % 2 ^ msgAlignBits = 0 ∧ rb.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧ ∀ a ∈ ptrRange rb msgAlignBits, aag.canRead a) ∧
     ∀ sb, ipcBufOfA false xs = some sb → sb.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧ ∀ a ∈ ptrRange sb msgAlignBits, aag.canRead a
 
 def tcbD (σ : State Unit) (p : ObjRef) : Tcb := Option.getD (tcbOf σ p) default
@@ -155,24 +153,46 @@ theorem bufStep_equiv (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv
           · exact (hA hc).machine.1 y hy)
         (fun y hy i hi => Or.inl (bufWord_readable hnw hrd (hwords y hy) hi)) x (Or.inr hx)
 
+theorem TcbPolEq.setReg' (x : Tcb) (r : Register) (v : Word) : TcbPolEq x (setReg x r v) := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem TcbPolEq.trans' {x y z : Tcb} (h1 : TcbPolEq x y) (h2 : TcbPolEq y z) : TcbPolEq x z :=
+  ⟨h2.slots.trans h1.slots, h2.state.trans h1.state, h2.bound.trans h1.bound, h2.vcpu.trans h1.vcpu, h2.run.trans h1.run,
+    h2.sc.trans h1.sc, h2.dom.trans h1.dom⟩
+
+theorem TcbPolEq.copyRegs (vals : Register → Word) : ∀ (rs : List Register) (x : Tcb), TcbPolEq x (copyRegsTcbA x vals rs)
+  | [], x => TcbPolEq.refl x
+  | r :: rs, x => (TcbPolEq.setReg' x r (vals r)).trans' (TcbPolEq.copyRegs vals rs _)
+
+/-- The post-copy state is `PasRefined`: the copy changes a TCB's registers and the memory only. -/
+theorem PasRefined.of_copySt {aag : PASA L} {σ : State Unit} (hp : PasRefined aag σ) {rcv : ObjRef} {xs xr : Tcb} {rb : ObjRef}
+    (hkr : σ.kheap rcv = some (.tcb xr)) : PasRefined aag (copySt σ rcv xs xr rb) := by
+  have h1 : PasRefined aag (updK σ rcv (.tcb (xcTcb xs xr))) :=
+    PasRefined.of_tcbPol hp hkr (TcbPolEq.sub (TcbPolEq.copyRegs _ _ xr))
+  unfold copySt
+  cases ipcBufOfA false xs with
+  | none => exact h1
+  | some sb => exact PasRefined.of_sameHeap h1 rfl rfl rfl (fun s s' h => CdtEdgeOk.old h1 h rfl rfl)
+
 /-- **`reads_respects` of the transfer with a receive buffer** (no extra capabilities). `hsnd`: the sender is readable; `hown`: the
 receiver is the subject's own. -/
 theorem doIpcTransfer_buf_reads_respects (aag : PASA L) (l : L) (snd rcv : ObjRef) (ep : Option ObjRef) (badge : Badge)
     (grant : Bool) (hsnd : aag.canRead snd) (hown : aag.objAbs rcv = aag.subject) :
-    ReadsRespects aag l (fun s => BufPre snd rcv grant s ∧ BufRead aag snd rcv s)
+    ReadsRespects aag l (fun s => PasRefined aag s ∧ BufPre snd rcv grant s ∧ BufRead aag snd rcv s)
       (doIpcTransfer snd ep badge grant rcv : SMonad Unit Unit) := by
   have hrcv : aag.canRead rcv := canRead_of_owned hown
   refine ReadsRespects.of_outcome_unit aag l
     (fun s => bufStep s rcv (tcbD s snd) (tcbD s rcv) (Option.getD (ipcBufOfA true (tcbD s rcv)) 0) badge) (fun s hs => ?_)
     (fun s t hI hA hs ht => ?_)
-  · obtain ⟨⟨hne, xs, xr, rb, hks, hkr, hf, hrb, hcaps, hbuf, sl, hsl⟩, -⟩ := hs
+  · obtain ⟨hp, ⟨hne, xs, xr, rb, hks, hkr, hf, hrb, hcaps, hbuf, hnf⟩, hrd⟩ := hs
+    obtain ⟨hal', hnw', hrd'⟩ := (hrd xs xr rb hks hkr hrb).1
+    obtain ⟨sl, hsl⟩ := getReceiveSlots_one aag l (hp.of_copySt hkr) hown hal' hnw' hrd' hnf
     have e1 : tcbD s snd = xs := by unfold tcbD tcbOf; rw [hks]; rfl
     have e2 : tcbD s rcv = xr := by unfold tcbD tcbOf; rw [hkr]; rfl
     rw [e1, e2, hrb]
     simp only [Option.getD_some]
     rw [doIpcTransfer_buf_eq ep badge grant hne hks hkr hf hrb hcaps hbuf hsl]
-  · obtain ⟨⟨hne, xs, xr, rb, hks, hkr, hf, hrb, hcaps, hbuf, sl, hsl⟩, hrd⟩ := hs
-    obtain ⟨⟨hne', xs', xr', rb', hks', hkr', hf', hrb', hcaps', hbuf', sl', hsl'⟩, hrd'⟩ := ht
+  · obtain ⟨-, ⟨hne, xs, xr, rb, hks, hkr, hf, hrb, hcaps, hbuf, hnf⟩, hrd⟩ := hs
+    obtain ⟨-, ⟨hne', xs', xr', rb', hks', hkr', hf', hrb', hcaps', hbuf', hnf'⟩, hrd'⟩ := ht
     have ex : xs' = xs := by
       have := kheap_eq_of_obs hI hA (Or.inl hsnd : aag.canRead snd ∨ aag.canAffect l snd)
       rw [hks, hks'] at this
@@ -206,9 +226,9 @@ theorem BufRead.of_state {aag : PASA L} {snd rcv : ObjRef} {σ : State Unit} (hp
   refine ⟨?_, fun sb hsb => ?_⟩
   · have h : ((some rb : Option ObjRef), σ) ∈ ((lookupIpcBuffer true rcv : SMonad Unit (Option ObjRef)) σ).1 := by
       rw [lookupIpcBuffer_eqA hkr true, hrb]; rfl
-    obtain ⟨-, hnw', hrd⟩ := lookupIpcBuffer_recv_buf hp hown h hkr (hal _ _ hkr) (fun p R sz dev md => hnw _ _ p R sz dev md hkr)
+    obtain ⟨hal', hnw', hrd⟩ := lookupIpcBuffer_recv_buf hp hown h hkr (hal _ _ hkr) (fun p R sz dev md => hnw _ _ p R sz dev md hkr)
       (fun p R sz dev md => hpal _ p R sz dev md hkr) rb rfl
-    exact ⟨hnw', hrd⟩
+    exact ⟨hal', hnw', hrd⟩
   · have h : ((some sb : Option ObjRef), σ) ∈ ((lookupIpcBuffer false snd : SMonad Unit (Option ObjRef)) σ).1 := by
       rw [lookupIpcBuffer_eqA hks false, hsb]; rfl
     exact lookupIpcBuffer_send_buf hp hsnd h hks (hal _ _ hks) (fun p R sz dev md => hnw _ _ p R sz dev md hks) sb rfl
