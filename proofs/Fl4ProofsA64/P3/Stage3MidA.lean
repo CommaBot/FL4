@@ -13,6 +13,7 @@ exposed as corollaries of the syscall entry (strictly additive: no existing stat
 Named premises: those of `syscallSend_refinesA` and `syscallComb_refinesA`; none new. New module.
 -/
 import Fl4ProofsA64.P3.Stage3SysCombA
+import Fl4ProofsA64.P3.Stage3YieldBodyA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -446,6 +447,76 @@ theorem syscallRecv_midA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z)
   refine WP.spec_mono h ?_
   rintro r ⟨τ2, mem, R, -⟩
   exact ⟨τ2, mem, R, trivial⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **Yield with the run's decomposition**: the entry theorem of `SysYield` (`syscallFront_midA` and `yieldBranchA`,
+its premises read from the post-budget record). [P] `hLimit` as in `HPreEnvA`. -/
+theorem syscallYield_midA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z)
+    (hlimit : fl4MaxReleaseTime = MAX_RELEASE_TIME)
+    (hag : fl4MinBudget = MIN_BUDGET) (hconv : Fl4TicksToUsLegacyAgree) (v2 : config_ARM_GIC_V3 = false)
+    (hLimit : ∀ a', sporadic.max_release_time ar a' ⦃ v => v.bv = fl4MaxReleaseTime ⦄)
+    (number : I64) (rep : Bool) (hnum : number = syscallNumberA .sysYield)
+    (I : KEntryFaultInA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ)
+    (hCharge : SysChargeA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ) :
+    kBodyA st ar s a (.syscall number rep .sysYield) ⦃ r =>
+      StepPostA (fun s' a' σp => A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' σp m ∧
+          SysRunA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ rep .sysYield
+            (fun _ _ _ _ _ _ => True) σp)
+        (kOpA (.syscall number rep .sysYield)) σ r ⦄ := by
+  refine syscallFront_midA hPl Env number rep .sysYield hnum I hCharge ?_
+  intro Q Rl sb ab τ τPC hpc eb e1 Jr Cn
+  have htZ : L.curW sb ∈ Z.T := Jr.sr.curT
+  obtain ⟨x, hk, -⟩ := Jr.ep.tcb (L.curW sb) htZ
+  have regs := (Jr.ep.at_tcb htZ hk).regs
+  have reg : ∀ (r : Fl4SpecA64.Register) (o : U64), Endp.regA (L.curW sb) (regIdxA r) = regWA (L.curW sb) o →
+      x.tcbArch.tcbContext.userRegs r = (L.mem sb (regWA (L.curW sb) o)).bv := fun r o e => by
+    rw [← e]; exact (regs r).symm
+  have off : ∀ (r : Fl4SpecA64.Register) (o : U64), (regIdxA r).val = o.val →
+      Endp.regA (L.curW sb) (regIdxA r) = regWA (L.curW sb) o := fun r o e => by
+    unfold Endp.regA regWA
+    rw [UScalar.eq_of_val_eq e]
+  have J3 := Jr.toJStage3A
+  have hCsZ : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes := Env.hCs
+  have h : syscall.dispatch_syscall st ar sb ab (syscallNumberA .sysYield) ⦃ r =>
+      StepPostA (fun s' a' τ' => A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ' m ∧ True)
+        (fl4SettleDispatch (maybeHandleInterrupt true)
+          (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) .sysYield)) τ r ⦄ := by
+    refine dispatchSyscall_refinesA (st := st) (ar := ar) (a := ab)
+      (InvRel := fun _ _ _ _ => True)
+      .sysYield (cur_thread_ok sb) ?_ Jr.j.1.sch.curThread hk
+      (reg cap_register layout.reg.CAP (off _ _ (by simp [cap_register, capRegister, regIdxA, layout.reg.CAP, layout.reg.X0])))
+      (reg replyRegister layout.reg.REPLY (off _ _ (by simp [replyRegister, regIdxA, layout.reg.REPLY, layout.reg.X6])))
+      (reg nbsendRecvDest layout.reg.NBSEND_RECV_DEST
+        (off _ _ (by simp [nbsendRecvDest, regIdxA, layout.reg.NBSEND_RECV_DEST, layout.reg.X8])))
+    refine { inv := ?_, done := ?_, preempt := ?_, combined := ?_, recv := ?_, yield := ?_ }
+    · intro calling blocking donate first cp h
+      cases h
+    · intro calling blocking donate first cp s' a' τ' h
+      cases h
+    · intro calling blocking donate first cp s' a' τ' h
+      cases h
+    · intro cp rr s' a' τ' h
+      cases h
+    · intro b rr h
+      cases h
+    · intro _
+      refine yieldBranchA (Rel := fun s' a' τ' =>
+          A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ' m ∧ True) (fun s' a' τ' F B => ?_)
+        J3 Jr.noSwitch Jr.curInv Jr.actIdle Jr.validTime (J3.curScOnCoreA hCsZ Env.h1) Jr.curScNotIdle
+        (Clock := fun _ _ => True) trivial J3.entryValidA hag
+        (WP.spec_mono (Env.hmb ab) (fun mb h => h.trans hag.symm)) (hLimit ab) Env.hA Jr.chargeEntryA Jr.running rfl
+      obtain ⟨stk, Q', Rl', co, cs, J1⟩ := F
+      exact ⟨A64RelS3.ofJ J1 B rfl, trivial⟩
+  have e : fl4SettleDispatch (maybeHandleInterrupt true)
+      (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) .sysYield) =
+      NonDetE.catch (fl4HandleSyscall (Z := Unit) rep .sysYield) (fun _ => fl4PreemptionPathIrq) := by
+    rw [← preemptionPath_agreeA hlimit hag Env.hmax hconv v2]
+    have cap : fl4MaxConsumedTicks = maxTicksToUs := by rw [Env.hmax]; rfl
+    unfold fl4SettleDispatch
+    simp only [fl4DispatchSyscall, fl4HandleSyscall, fl4HandleSyscallWith,
+      fl4HandleYield_eq_l4v hlimit hag cap hconv]
+  rw [e] at h
+  exact h
 
 end
 
