@@ -35,7 +35,7 @@ theorem fl4Awaken_iv (hm : aag.mayEditReadyQueues) (hfire : aag.mayFireTimers) :
     have hmod : IV aag (fun s => SigInv aag S s) (NonDet.modify fun s : State Z => { s with reprogramTimer := true })
         (fun _ s => SigInv aag S s) :=
       IV.modify_frame _ (fun s _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, MachineKeep.refl _, rfl⟩)
-        fun s h => ⟨PasRefined.of_frame h.pas rfl rfl rfl rfl, h.qb, h.inv0, h.nrb, h.bnd⟩
+        fun s h => ⟨PasRefined.of_frame h.pas rfl rfl rfl rfl, h.qb, h.inv0, h.bs, h.bnd⟩
     obtain ⟨hi2, hI2⟩ := hmod σ1 key.2 ((), { σ1 with reprogramTimer := true }) rfl
     exact ⟨Integrity.trans (Integrity.trans hi key.1) hi2, hI2⟩
 

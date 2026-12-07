@@ -4,7 +4,7 @@ facts it takes from the entry (`ArmFacts`, `NtfnQueueBlockedA` by `sigSet_queueB
 premises bundled as `RestHooksA`, so the Send and combined entry tops carry one hook record instead of `ArmRest`.
 
 `RestHooksA` (all **not yet theorems**, S3b-A2 / S2f / line (b) replace them): `TcbHooks` (`susp`/`restart` S2f's c1,
-`scOwn` needs a design clause), `hnw` (from `AcInvFrA`), `FinFacts` at the post-budget state (`Inv0`, `NotRecvBound`: line (b)),
+`scOwn` needs a design clause), `hnw` (from `AcInvFrA`), `FinFacts` at the post-budget state (`Inv0`: line (b)),
 `hNtfn` (design clause), `hYield` (retired with line (b)), `hFl` (VCPU flush keeps TCBs), `hNV` (the inject label's decoder
 outside a VCPU cap). New module.
 -/
@@ -58,7 +58,7 @@ theorem armRest_entry {aag : PASA Lb}
     obtain ⟨t, ht, -⟩ := htcb
     exact ⟨t, ht, (I.buf ht).1, (I.buf ht).2⟩
   have F : ArmFacts aag σ := ⟨hp, I, vfhSpec_of_entry X.toJStage3A, hown, htcb, hbuf⟩
-  exact armRest_of_facts F Env.mq Env.finRest Env.archFin H'.hk H'.hnw H'.fin.1 H'.fin.2
+  exact armRest_of_facts F Env.mq Env.finRest Env.archFin H'.hk H'.hnw H'.fin (sigSet_boundShape hMax X.toJStage3A)
     (sigSet_queueBlocked hMax X.toJStage3A) H'.hNtfn H'.hYield H'.hFl
     (fun label args slot cap ex buffer a' hv hc hL => H'.hNV calling first cptr label args slot cap ex buffer a' hv hc hL)
 
