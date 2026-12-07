@@ -58,9 +58,7 @@ theorem wakeBranch_iv (hm : aag.mayEditReadyQueues) (n t : ObjRef) (badge : Badg
   obtain ⟨hlink, hfault⟩ := hs.bs n x t tc hx hb htc
   have hf := hfault hr
   obtain ⟨e, rr, pl, hst⟩ : ∃ e rr pl, tc.tcbState = .blockedOnReceive e rr pl := by
-    match h' : tc.tcbState with
-    | .blockedOnReceive e rr pl => exact ⟨e, rr, pl, rfl⟩
-    | _ => simp [receiveBlocked, h'] at hr
+    cases hts : tc.tcbState <;> rw [hts] at hr <;> first | exact ⟨_, _, _, rfl⟩ | simp [receiveBlocked] at hr
   have hto : tcbOf σ t = some tc := by unfold tcbOf; rw [htc]
   have hn : (aag.objAbs t, .receive, aag.objAbs n) ∈ aag.policy :=
     hs.pas.objs t .receive n (.bound t n .receive ⟨tc, hto, hlink⟩ (Or.inl rfl))
