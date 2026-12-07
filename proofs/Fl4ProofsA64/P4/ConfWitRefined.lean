@@ -10,6 +10,7 @@ C3a/e/g), and every concrete state of the C3 witnesses is of this shape.
 No premises. No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfWitWake
+import Fl4ProofsA64.P4.AcInvQA
 
 namespace Fl4ProofsA64.P4
 
