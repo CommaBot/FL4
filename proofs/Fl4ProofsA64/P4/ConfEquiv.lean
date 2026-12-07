@@ -11,11 +11,14 @@ l4v name → here: `equiv_for` → `EquivFor`; `equiv_machine_state` → `EquivM
 `reads_respects_g` → `ReadsRespects`, `ReadsRespectsG`.
 
 What differs from l4v (all FL4 design clauses, subject to the C2+ stages):
-* **Time is not in the equivalence** (Architect ruling 2026-12-07): `curTime`, `consumedTime`, `reprogramTimer`, `domainTime`,
-  `machineState.lastMachineTime`/`timeState` are nondeterministic input and are neither compared nor protected.
+* **Time is a shared environment input** (Architect ruling 2026-12-07): `ReadsEquiv` requires `curTime`, `consumedTime`,
+  `domainTime` (and `curDomain`) to be **equal** in the two runs: the clock is read, not protected, and timing channels are out of
+  scope. `reprogramTimer` and `machineState.lastMachineTime`/`timeState` are neither compared nor protected.
+* **`curSc`** is compared like `curThread` is for the scheduler: equal only when its label is readable (`ReadsEquiv.curSc`), so
+  that a run of another label that switches the scheduling context does not break the equivalence for an observer.
 * `cdt_list` does not exist in FL4. **MCS**: the release queue is compared per label (`releaseQueue`: its restriction to the
-  readable objects, in order); `curSc` and the SC/Reply objects are ordinary objects of `kheap`. Not yet in the equivalence, to
-  be settled in the scheduler stage (C5): `curSc`, `domainList`/`domainIndex` (the domain schedule is state-independent).
+  readable objects, in order); the SC/Reply objects are ordinary objects of `kheap`. Not yet in the equivalence, to be settled in
+  the scheduler stage (C5): `domainList`/`domainIndex` (the domain schedule is state-independent).
 * The extension state `exst` of `State Z` is not compared (the MCS and VCPU-run extension data live in `kheap`).
 
 No premises. No [J]/[P]/[W].
@@ -224,11 +227,19 @@ def GlobalsEquiv (s s' : State Z) : Prop :=
   ∀ x, (s.machineState.deviceState x).isSome = (s'.machineState.deviceState x).isSome
 
 /-- l4v `reads_equiv`: equal on every label the subject can read, and on the scheduler-visible globals
-(`cur_thread`, `cur_domain`, `scheduler_action`, `irq_state`). -/
-def ReadsEquiv (aag : PASA L) (s s' : State Z) : Prop :=
-  (∀ d, SubjectReads aag.policy aag.subject d → StatesEquivForLabels aag (· = d) s s') ∧
-  s.curThread = s'.curThread ∧ s.curDomain = s'.curDomain ∧ s.schedulerAction = s'.schedulerAction ∧
-  s.machineState.irqState = s'.machineState.irqState
+(`cur_thread`, `cur_domain`, `scheduler_action`, `irq_state`), with the clock (`curTime`, `consumedTime`, `domainTime`) a shared
+input and `curSc` equal when readable. -/
+structure ReadsEquiv (aag : PASA L) (s s' : State Z) : Prop where
+  states : ∀ d, SubjectReads aag.policy aag.subject d → StatesEquivForLabels aag (· = d) s s'
+  curThread : s.curThread = s'.curThread
+  curDomain : s.curDomain = s'.curDomain
+  schedulerAction : s.schedulerAction = s'.schedulerAction
+  irqState : s.machineState.irqState = s'.machineState.irqState
+  curTime : s.curTime = s'.curTime
+  consumedTime : s.consumedTime = s'.consumedTime
+  domainTime : s.domainTime = s'.domainTime
+  curSc : (SubjectReads aag.policy aag.subject (aag.objAbs s.curSc) ∨ SubjectReads aag.policy aag.subject (aag.objAbs s'.curSc)) →
+    s.curSc = s'.curSc
 
 /-- l4v `reads_equiv_g`. -/
 def ReadsEquivG (aag : PASA L) (s s' : State Z) : Prop := ReadsEquiv aag s s' ∧ GlobalsEquiv s s'
@@ -237,16 +248,44 @@ def ReadsEquivG (aag : PASA L) (s s' : State Z) : Prop := ReadsEquiv aag s s' �
 def AffectsEquiv (aag : PASA L) (l : L) (s s' : State Z) : Prop :=
   aag.canAffectLabel l → StatesEquivForLabels aag (fun l' => SubjectReads aag.policy l l') s s'
 
-theorem ReadsEquiv.refl (aag : PASA L) (s : State Z) : ReadsEquiv aag s s :=
-  ⟨fun _ _ => StatesEquivForLabels.refl _ _ _, rfl, rfl, rfl, rfl⟩
+theorem ReadsEquiv.refl (aag : PASA L) (s : State Z) : ReadsEquiv aag s s where
+  states := fun _ _ => StatesEquivForLabels.refl _ _ _
+  curThread := rfl
+  curDomain := rfl
+  schedulerAction := rfl
+  irqState := rfl
+  curTime := rfl
+  consumedTime := rfl
+  domainTime := rfl
+  curSc := fun _ => rfl
 
-theorem ReadsEquiv.symm {aag : PASA L} {s s' : State Z} (h : ReadsEquiv aag s s') : ReadsEquiv aag s' s :=
-  ⟨fun d hd => (h.1 d hd).symm, h.2.1.symm, h.2.2.1.symm, h.2.2.2.1.symm, h.2.2.2.2.symm⟩
+theorem ReadsEquiv.symm {aag : PASA L} {s s' : State Z} (h : ReadsEquiv aag s s') : ReadsEquiv aag s' s where
+  states := fun d hd => (h.states d hd).symm
+  curThread := h.curThread.symm
+  curDomain := h.curDomain.symm
+  schedulerAction := h.schedulerAction.symm
+  irqState := h.irqState.symm
+  curTime := h.curTime.symm
+  consumedTime := h.consumedTime.symm
+  domainTime := h.domainTime.symm
+  curSc := fun hr => (h.curSc hr.symm).symm
 
 theorem ReadsEquiv.trans {aag : PASA L} {s s' s'' : State Z} (h : ReadsEquiv aag s s') (h' : ReadsEquiv aag s' s'') :
-    ReadsEquiv aag s s'' :=
-  ⟨fun d hd => (h.1 d hd).trans (h'.1 d hd), h.2.1.trans h'.2.1, h.2.2.1.trans h'.2.2.1, h.2.2.2.1.trans h'.2.2.2.1,
-    h.2.2.2.2.trans h'.2.2.2.2⟩
+    ReadsEquiv aag s s'' where
+  states := fun d hd => (h.states d hd).trans (h'.states d hd)
+  curThread := h.curThread.trans h'.curThread
+  curDomain := h.curDomain.trans h'.curDomain
+  schedulerAction := h.schedulerAction.trans h'.schedulerAction
+  irqState := h.irqState.trans h'.irqState
+  curTime := h.curTime.trans h'.curTime
+  consumedTime := h.consumedTime.trans h'.consumedTime
+  domainTime := h.domainTime.trans h'.domainTime
+  curSc := fun hr => by
+    rcases hr with hr | hr
+    · have e := h.curSc (Or.inl hr)
+      exact e.trans (h'.curSc (Or.inl (by rw [← e]; exact hr)))
+    · have e := h'.curSc (Or.inr hr)
+      exact (h.curSc (Or.inr (by rw [e]; exact hr))).trans e
 
 theorem AffectsEquiv.refl (aag : PASA L) (l : L) (s : State Z) : AffectsEquiv aag l s s := fun _ => StatesEquivForLabels.refl _ _ _
 
@@ -285,11 +324,11 @@ abbrev ReadsRespectsG {α : Type} (aag : PASA L) (l : L) (P : State Z → Prop) 
 subject (l4v `gets_cur_thread_revrp`, `gets_cur_domain_rev`). -/
 theorem readsRespects_getCurThread (aag : PASA L) (l : L) :
     ReadsRespects aag l (fun _ : State Z => True) (NonDet.gets fun s : State Z => s.curThread) :=
-  EquivValid.gets fun _ _ hI _ _ _ => hI.2.1
+  EquivValid.gets fun _ _ hI _ _ _ => hI.curThread
 
 theorem readsRespects_getCurDomain (aag : PASA L) (l : L) :
     ReadsRespects aag l (fun _ : State Z => True) (NonDet.gets fun s : State Z => s.curDomain) :=
-  EquivValid.gets fun _ _ hI _ _ _ => hI.2.2.1
+  EquivValid.gets fun _ _ hI _ _ _ => hI.curDomain
 
 /-! ### No cross-label capability transfer (the C1 design check of `cdt_same_label`) -/
 
@@ -350,7 +389,17 @@ theorem exS_kheap_ne {x : ObjRef} (h : x ≠ 0) : exS.kheap x = none := by
   exact if_neg h
 
 theorem exLo : ReadsEquiv (exAag ExL.lo) exS exT := by
-  refine ⟨fun d hd => ?_, rfl, rfl, rfl, rfl⟩
+  refine
+    { states := ?_
+      curThread := rfl
+      curDomain := rfl
+      schedulerAction := rfl
+      irqState := rfl
+      curTime := rfl
+      consumedTime := rfl
+      domainTime := rfl
+      curSc := fun _ => rfl }
+  intro d hd
   have hd' : d = ExL.lo := exReads hd
   subst hd'
   have hne : ∀ x : ObjRef, (exAag ExL.lo).objAbs x = ExL.lo → x ≠ 0 := fun x hx h => by simp [exAag, h] at hx
@@ -377,7 +426,7 @@ theorem exNe : exS ≠ exT := fun h => by
   simp [exT, exS] at this
 
 theorem exHi : ¬ ReadsEquiv (exAag ExL.hi) exS exT := fun h => by
-  have := (h.1 ExL.hi SubjectReads.lrefl).kheap 0 (by simp [exAag])
+  have := (h.states ExL.hi SubjectReads.lrefl).kheap 0 (by simp [exAag])
   simp [exT, exS] at this
 
 /-- `ReadsEquiv` separates the two subjects: a pair `lo` cannot distinguish, `hi` can. -/
