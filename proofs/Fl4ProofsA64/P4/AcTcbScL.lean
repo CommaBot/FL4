@@ -26,11 +26,6 @@ noncomputable section
 
 variable {σ σ' : State Unit}
 
-/-- **`TL`**: every thread's scheduling context names the thread back. -/
-def TL (σ : State Unit) : Prop := ∀ t, TcbScLink t σ
-
-theorem TL.of_inv (I : AcInvQA σ) : TL σ := fun _ => TcbScLink.of_inv I
-
 open Aeneas Aeneas.Std Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST fl4_core_a64 Fl4ProofsA64.P3 in
 /-- **`TL` holds at every kernel entry** (`AcInvQA.tcbSc`). -/
 theorem TL.ofEntry {S : Type} {st : machine.Store S} [LawfulStore st] {A : Type} {AR : A → HwRootA → Prop}

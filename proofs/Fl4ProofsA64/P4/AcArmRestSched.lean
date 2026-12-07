@@ -20,10 +20,17 @@ noncomputable section
 
 variable {L : Type} {aag : PASA L} {σ σp : State Unit} {t0 : ObjRef}
 
-/-- **`InstKeeps t`** **[S2f-pending]**: the install of a TCB cap keeps `TcbScLink t`. -/
-def InstKeeps (t : ObjRef) : Prop :=
-  ∀ (σ1 : State Unit) (slot : CslotPtr) (n : Nat) (o : Option (Cap × CslotPtr)) (y : Except Unit Unit × State Unit),
-    y ∈ ((fl4InstallTcbCap t slot n o : PMonad Unit Unit) σ1).1 → TcbScLink t σ1 → ∀ a, y.1 = .ok a → TcbScLink t y.2
+/-- **`TL`**: every thread's scheduling context names the thread back (`AcInvQA.tcbSc`; `AcTcbScL`). -/
+def TL (σ : State Unit) : Prop := ∀ t, TcbScLink t σ
+
+theorem TL.of_inv (I : AcInvQA σ) : TL σ := fun _ => TcbScLink.of_inv I
+
+/-- **`InstKeeps t`** (`AcTcbScL`, `instKeeps`): the install of a TCB cap keeps `TcbScLink t`, from `PasRefined`, `FinK` and `TL`
+at the start. -/
+def InstKeeps (aag : PASA L) (t : ObjRef) : Prop :=
+  FinRest aag FinK → ArchFinOk aag FinK → ∀ (σ1 : State Unit) (slot : CslotPtr) (n : Nat) (o : Option (Cap × CslotPtr)) (y : Except Unit Unit × State Unit),
+    PasRefined aag σ1 → FinK σ1 → TL σ1 → y ∈ ((fl4InstallTcbCap t slot n o : PMonad Unit Unit) σ1).1 →
+      ∀ a, y.1 = .ok a → TcbScLink t y.2
 
 /-- The `none` arm of the scheduling-context argument, at a state where the target's context links back. -/
 theorem unbindOwnL_piv (hmq : aag.mayEditReadyQueues) {t : ObjRef} (ht : aag.objAbs t = aag.subject)
@@ -60,7 +67,7 @@ theorem bindE_liftE {α β : Type} {m : SMonad Unit α} {f : α → PMonad Unit 
 /-- **`threadControlSched`**, `hScOwn` replaced by the link. -/
 theorem perform_tcb_schedL (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK)
     (hpp : PasRefined aag σp) (I : FinK σ) (hq : AcInvQA σ) (C : Carry t0 σ σp) {t : ObjRef}
-    (ht : aag.objAbs t = aag.subject) (hInst : InstKeeps t) {inv : TcbInvocation} (hi : SchedOk aag t inv)
+    (ht : aag.objAbs t = aag.subject) (hInst : InstKeeps aag t) {inv : TcbInvocation} (hi : SchedOk aag t inv)
     {block call donate : Bool} {y : Except Unit (List Data) × State Unit}
     (h : y ∈ ((fl4PerformInvocation block call donate (.invokeTCB inv) : PMonad Unit (List Data)) σp).1) :
     Integrity aag σp y.2 ∧ PasRefined aag y.2 := by
@@ -81,7 +88,7 @@ theorem perform_tcb_schedL (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK)
       NonDetE.returnOk [] : PMonad Unit (List Data)) σp).1 := h
   rcases bindE_mem h' with ⟨a, s1, h1, h2⟩ | ⟨e, s1, h1, h2⟩
   · have F := fl4InstallTcbCap_fpe hr ha ht hfh σp hpp (C.k I) _ h1
-    have hl1 : TcbScLink tg s1 := hInst σp slot 3 fh _ h1 (TcbScLink.of_inv (C.q hq)) a rfl
+    have hl1 : TcbScLink tg s1 := hInst hr ha σp slot 3 fh _ hpp (C.k I) (TL.of_inv (C.q hq)) h1 a rfl
     obtain ⟨u1, s2, hA, g1⟩ := bindE_liftE h2
     have P1 : Integrity aag s1 s2 ∧ PasRefined aag s2 := by
       refine (PIV.maybeM (fun a _ => ?_) : PIV aag
@@ -115,7 +122,7 @@ theorem perform_tcb_schedL (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK)
     exact ⟨F.1, F.2.1⟩
 
 /-- **`TcbHooks.sched`** from `InstKeeps`. -/
-theorem schedHook (hInst : ∀ t, aag.objAbs t = aag.subject → InstKeeps t) : SchedHook aag :=
+theorem schedHook (hInst : ∀ t, aag.objAbs t = aag.subject → InstKeeps aag t) : SchedHook aag :=
   fun _ _ _ t hm hr ha hpp I hq C ht _ hi _ _ _ _ h => perform_tcb_schedL hm hr ha hpp I hq C ht (hInst t ht) hi h
 
 end
