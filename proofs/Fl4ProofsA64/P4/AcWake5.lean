@@ -115,12 +115,12 @@ theorem maybeDonateSc_ivh (hm : aag.mayEditReadyQueues) (d n : ObjRef)
       cases obj
       case schedContext s k =>
         refine IVH.setObject_rule hm σ0 sc _ (fun σ hs => ?_) fun σ hs => ?_
-        · obtain ⟨hh, _, hk⟩ := hs
+        · obtain ⟨hh, hQ, hk⟩ := hs
           have hfree0 : s.scTcb = none := by
-            obtain ⟨s0, k0, hk0, hf0⟩ := hh.2
+            obtain ⟨s0, k0, hk0, hf0⟩ := hQ.2
             have e := KernelObject.schedContext.inj (Option.some.inj (hk0.symm.trans hk))
             rw [← e.1]; exact hf0
-          refine ⟨hh, _, hk, trivial, trivial, fun hw => rfl, ?_⟩
+          refine ⟨hh, hQ, hk, trivial, trivial, fun hw => rfl, ?_⟩
           refine Relation.ReflTransGen.tail (hh.int.obj sc) ?_
           rw [hk]
           exact IntegrityAtomic.scNtfnDonate s k (some d) n aag.subject rfl hauth e2 hfree0 ⟨d, rfl, hrecv⟩
@@ -137,7 +137,7 @@ theorem maybeDonateSc_ivh (hm : aag.mayEditReadyQueues) (d n : ObjRef)
             rw [Function.update_of_ne hne]; exact hd
       all_goals
         intro σ hs
-        obtain ⟨_, ⟨_, s, k, h1⟩, h2⟩ := hs
+        obtain ⟨_, ⟨_, s, k, h1, -⟩, h2⟩ := hs
         rw [h1] at h2
         cases h2
     · unfold setTcbObjRef
