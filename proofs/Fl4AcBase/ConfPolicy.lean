@@ -27,6 +27,13 @@ as in the proposal §2 table.
 `SchedMutual` (a `PolicyWfNI` field): a cross-label `schedBind` edge is admitted only if the rest of the policy (the graph
 without `schedBind` edges) already lets the two labels affect each other.
 
+**Reply stack (accepted by the Architect, 2026-12-07; design `handoff/a64p10-conf-replystack.md`).** A Call whose Reply object
+links threads of different labels pushes the caller onto a stack that shares the scheduling context the callee runs on. The rule:
+*a reader of any member of the stack reads what every member writes into that shared context.* The C0 rules need no change for the
+cross-label Call / Reply steps (they hold given the time input is the same on both sides); returning the context moves the thread
+that currently holds it out of its queue, which may be a thread the observer cannot read: that step is the one extra lemma of the
+return line (C3d).
+
 No premises. No [J]/[P]/[W].
 -/
 import Fl4AcBase.Pas
