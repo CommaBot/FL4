@@ -164,7 +164,7 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
       rename_i t
       exact ⟨t, by simp [tcbOf, hold], hs.2.1, hs.2.2.1, hs.2.2.2.1, hs.2.2.2.2.1⟩
     · rw [tcbOf_updHeap_ne σ new hq] at h
-      exact ⟨t', h, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, fun _ hx => hx⟩
+      exact ⟨t', h, Or.inl rfl, Or.inl rfl, rfl, fun _ hx => hx⟩
   have rcvT : ∀ q t', tcbOf (updHeap σ p new) q = some t' → ∃ t, tcbOf σ q = some t ∧
       ∀ ep r pl, t'.tcbState = .blockedOnReceive ep (some r) pl → t.tcbState = .blockedOnReceive ep (some r) pl := by
     intro q t' h
@@ -259,12 +259,12 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
       · rw [e] at hb; cases hb
     | cdt slot slot' h1 => exact hp.objs _ _ _ (.cdt slot slot' h1)
     | cdtDel slot slot' h1 => exact hp.objs _ _ _ (.cdtDel slot slot' h1)
-    | hrefTcb q v h1 =>
+    | hrefTcb _ _ h1 =>
       obtain ⟨w, hv, ht⟩ := h1
-      exact hp.objs _ _ _ (.hrefTcb q v ⟨w, (vcpuAt_upd hold rfl hs.nonVcpu.1 hs.nonVcpu.2 v) ▸ hv, ht⟩)
-    | hrefVcpu v q h1 =>
+      exact hp.objs _ _ _ (.hrefTcb x y ⟨w, (vcpuAt_upd hold rfl hs.nonVcpu.1 hs.nonVcpu.2 y) ▸ hv, ht⟩)
+    | hrefVcpu _ _ h1 =>
       obtain ⟨w, hv, ht⟩ := h1
-      exact hp.objs _ _ _ (.hrefVcpu v q ⟨w, (vcpuAt_upd hold rfl hs.nonVcpu.1 hs.nonVcpu.2 v) ▸ hv, ht⟩)
+      exact hp.objs _ _ _ (.hrefVcpu x y ⟨w, (vcpuAt_upd hold rfl hs.nonVcpu.1 hs.nonVcpu.2 x) ▸ hv, ht⟩)
     | scTcb _ _ h1 =>
       obtain ⟨s0, n, hv, ht⟩ := h1
       obtain ⟨s1, n1, h1, e, -, -⟩ := scp x s0 n hv
