@@ -19,7 +19,6 @@ theorem PasRefined.of_tcbUpdate {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp
     (hcdt : σ'.cdt = σ.cdt) (hirq : σ'.interruptIrqNode = σ.interruptIrqNode)
     (harch : σ'.archState.x64AsidTable = σ.archState.x64AsidTable)
     (hcaps : capOf (.tcb t') = capOf (.tcb t)) (hbound : t'.tcbBoundNotification = t.tcbBoundNotification)
-    (hvcpu : t'.tcbArch.tcbVcpu = t.tcbArch.tcbVcpu) (hrun : t'.tcbExt.tcbRunVcpu = t.tcbExt.tcbRunVcpu)
     (hsc : t'.tcbSchedContext = t.tcbSchedContext) (hdom : t'.tcbDomain = t.tcbDomain)
     (hst : ∀ x ∈ tcbStToAuth t'.tcbState, x ∈ tcbStToAuth t.tcbState)
     (hrr : ∀ ep r pl, t'.tcbState = .blockedOnReceive ep (some r) pl → t.tcbState = .blockedOnReceive ep (some r) pl := by
@@ -35,6 +34,10 @@ theorem PasRefined.of_tcbUpdate {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp
     intro q hq; unfold tcbOf; rw [hk, Function.update_of_ne hq]
   have tp : tcbOf σ' p = some t' := by unfold tcbOf; rw [hk, Function.update_self]
   have tp0 : tcbOf σ p = some t := by unfold tcbOf; rw [hold]
+  have vc : ∀ v, vcpuAt σ' v = vcpuAt σ v := fun v => by
+    by_cases hx : v = p
+    · subst hx; simp [vcpuAt, hk, hold]
+    · simp [vcpuAt, hk, Function.update_of_ne hx]
   have nt : ∀ v, σ'.kheap v ≠ some (.tcb t') → ∀ ko, σ'.kheap v = some ko → (∀ t2, ko ≠ .tcb t2) → σ.kheap v = some ko := by
     intro v _ ko hv hn
     by_cases hx : v = p
@@ -63,7 +66,10 @@ theorem PasRefined.of_tcbUpdate {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp
       | lookup asid pp root h1 h2 => exact .lookup_of_keep hK h1 h2)
     irqs := fun l a l' hs => hp.irqs l a l' (by
       cases hs with
-      | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2) }
+      | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2)
+    io := fun l a l' hs => hp.io l a l' (by
+      cases hs with
+      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by simpa [cs] using h1) h2 h3) }
   · by_cases hx : q = p
     · subst hx
       rw [hk, Function.update_self] at hq
@@ -91,28 +97,8 @@ theorem PasRefined.of_tcbUpdate {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp
         exact .bound q q' a ⟨t2, by rwa [tc q hx] at ht2, hb⟩ h2
     | .cdt _ _ h1 => exact .cdt _ _ (hcdt ▸ h1)
     | .cdtDel _ _ h1 => exact .cdtDel _ _ (hcdt ▸ h1)
-    | .hrefTcb q v h1 =>
-      by_cases hx : q = p
-      · subst hx
-        obtain ⟨t2, ht2, hb⟩ := h1
-        rw [tp] at ht2; cases ht2
-        exact .hrefTcb q v ⟨t, tp0, by rw [← hvcpu]; exact hb⟩
-      · obtain ⟨t2, ht2, hb⟩ := h1
-        exact .hrefTcb q v ⟨t2, by rwa [tc q hx] at ht2, hb⟩
-    | .hrefVcpu v q h1 =>
-      obtain ⟨vc, hv, ht⟩ := h1
-      exact .hrefVcpu v q ⟨vc, nt v (by rw [hv]; simp) _ hv (by simp), ht⟩
-    | .runTcb q v h1 =>
-      by_cases hx : q = p
-      · subst hx
-        obtain ⟨t2, ht2, hb⟩ := h1
-        rw [tp] at ht2; cases ht2
-        exact .runTcb q v ⟨t, tp0, by rw [← hrun]; exact hb⟩
-      · obtain ⟨t2, ht2, hb⟩ := h1
-        exact .runTcb q v ⟨t2, by rwa [tc q hx] at ht2, hb⟩
-    | .runVcpu v q h1 =>
-      obtain ⟨vc, hv, ht⟩ := h1
-      exact .runVcpu v q ⟨vc, nt v (by rw [hv]; simp) _ hv (by simp), ht⟩
+    | .hrefTcb q v h1 => obtain ⟨w, hv, ht⟩ := h1; exact .hrefTcb q v ⟨w, (vc v) ▸ hv, ht⟩
+    | .hrefVcpu v q h1 => obtain ⟨w, hv, ht⟩ := h1; exact .hrefVcpu v q ⟨w, (vc v) ▸ hv, ht⟩
     | .scTcb sc q h1 =>
       obtain ⟨s, n, hv, ht⟩ := h1
       exact .scTcb sc q ⟨s, n, nt sc (by rw [hv]; simp) _ hv (by simp), ht⟩

@@ -68,7 +68,7 @@ theorem fl4ActivateState_ivI (hm : aag.mayEditReadyQueues) (hact : aag.mayActiva
           rw [e]
           refine ⟨Relation.ReflTransGen.single (IntegrityAtomic.tcbActivateRegs tcb hrs hact), fun hw => rfl,
             ⟨?_, hup _ _ tcb _ hi hk hrs (Or.inl hrs) rfl⟩, { tcb with tcbArch := ipUpdate tcb.tcbArch }, by simp, hrs⟩
-          exact PasRefined.of_tcbUpdate hs hk rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun x hx => hx)
+          exact PasRefined.of_tcbUpdate hs hk rfl rfl rfl rfl rfl rfl rfl rfl (fun x hx => hx)
         · unfold setThreadState
           refine IV.bind (Q' := fun _ σ => PasRefined aag σ ∧ I σ) ?_ fun _ => fun σ hs x hx =>
             have h := (inferInstance : IsFC _).fc σ x hx
@@ -81,7 +81,7 @@ theorem fl4ActivateState_ivI (hm : aag.mayEditReadyQueues) (hact : aag.mayActiva
           · rintro σ t ⟨⟨hs, hi⟩, t0, hk, hrs⟩ hk'
             rw [hk] at hk'
             cases hk'
-            exact ⟨PasRefined.of_tcbUpdate hs hk rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+            exact ⟨PasRefined.of_tcbUpdate hs hk rfl rfl rfl rfl rfl rfl rfl rfl
               (fun x hx => by simp [tcbStToAuth] at hx), hup _ _ t _ hi hk hrs (Or.inr rfl) rfl⟩
     all_goals first
       | exact IV.fail
