@@ -195,8 +195,9 @@ theorem quiet_not_bound {aag : PASA L} {l : L} {p e n : ObjRef} (hown : aag.objA
   have e1 := kheap_eq_of_obs hI hA (Or.inl (canRead_subject hown))
   rw [hx, hy] at e1
   simp only [Option.some.injEq, KernelObject.tcb.injEq] at e1
+  have hq' := hq x hx
   subst e1
-  rcases hq x hx with h0 | ⟨n0, nt0, h1, -, hk, hna, -⟩
+  rcases hq' with h0 | ⟨n0, nt0, h1, -, hk, hna, -⟩
   · rw [h0] at hb; cases hb
   · rw [h1] at hb
     have : n0 = n := Option.some.inj hb
@@ -216,8 +217,9 @@ theorem bound_not_quiet {aag : PASA L} {l : L} {p e n : ObjRef} (hown : aag.objA
   have e1 := kheap_eq_of_obs hI hA (Or.inl (canRead_subject hown))
   rw [hx, hy] at e1
   simp only [Option.some.injEq, KernelObject.tcb.injEq] at e1
+  have hq' := hq x hx
   subst e1
-  rcases hq x hx with h0 | ⟨n0, nt0, h1, -, hk, hna, -⟩
+  rcases hq' with h0 | ⟨n0, nt0, h1, -, hk, hna, -⟩
   · rw [h0] at hb; cases hb
   · rw [h1] at hb
     have : n0 = n := Option.some.inj hb
