@@ -3,9 +3,10 @@ P4 (DESIGN.md §9), S3b, AArch64: **Rust-level integrity of the Send, NBSend and
 (`kernelEntrySend_integrityA`): `kCodeA` ends related to a spec outcome `τ` of the entry with
 `Integrity aag σ τ ∧ PasRefined aag τ`.
 
-**Not the final top.** Beyond `syscallSend_refinesA`'s premises, the policy flags, [P] `hMax`, debug reply off and
-`ArmEnv` (`ArchInvOk`, `ArchFinOk` [W], S2f's hooks, [P] constants), it still carries, all guarded by the syscall-entry
-record at the post-budget state:
+One of the call-class tops under `kernelEntrySyscall_integrityA`. Premises beyond `syscallSend_refinesA`'s: the policy
+flags, [P] `hMax`, `PasRefined` and the current thread the subject's, and `ArmEnv` (flags and [P] constants; its three
+hook fields are theorems: `ArchInvOk.of_ipa` from [P] `s2IpaBits = 40`, `finRest_K''`, `archFinOk_holds_K''`).
+Run-guarded or about the entry state:
 * the preemption path is proved with no hypothesis (`preempt_send_kept`, policy flag `maySendIrqs`): the in-kernel poll
   accepts no virtualisation line (`nonKernelIRQs`); no witness exercises it;
 * `hNoVM` [S] (VCPU), run-guarded, and [P] `hV` (`numListRegs ≤ 64` at the entry state).
