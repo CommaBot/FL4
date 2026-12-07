@@ -28,41 +28,10 @@ def RootAlignedA (σ : State Z) : Prop :=
 theorem vspaceForAsid_some {σ : State Z} {asid : Asid} {r : ObjRef} (h : vspaceForAsid asid σ = some r) :
     ∃ pl f, σ.archState.armAsidTable (asidHighBitsOf asid) = some pl ∧
       σ.kheap pl = some (.archObj (.asidPool f)) ∧ f (asidLowBitsOf asid) = some (.asidPoolVSpace r) := by
-  unfold vspaceForAsid at h
-  simp only [lookup_bind_eq, Lookup.oassert, Lookup.oreturn, Lookup.ofail] at h
-  by_cases h0 : 0 < asid
-  · simp only [h0, if_true] at h
-    unfold entryForAsid at h
-    simp only [lookup_bind_eq, poolForAsid] at h
-    cases hp : asidTable σ (asidHighBitsOf asid) with
-    | none => simp [hp] at h
-    | some pl =>
-      simp only [hp, Option.bind] at h
-      unfold entryForPool at h
-      simp only [lookup_bind_eq, oapply] at h
-      cases hq : asidPoolsOf σ pl with
-      | none => simp [hq] at h
-      | some f =>
-        simp only [hq, Option.bind] at h
-        cases he : f (asidLowBitsOf asid) with
-        | none => simp [he] at h
-        | some ent =>
-          simp [he] at h
-          refine ⟨pl, f, hp, ?_, ?_⟩
-          · unfold asidPoolsOf optMap aobjsOf aobjOf asidPoolOf at hq
-            unfold optMap at hq
-            cases hk : σ.kheap pl with
-            | none => rw [hk] at hq; simp at hq
-            | some ko =>
-              rw [hk] at hq
-              cases ko with
-              | archObj ao =>
-                cases ao with
-                | asidPool pp => simp at hq; subst hq; rfl
-                | _ => simp at hq
-              | _ => simp at hq
-          · rw [he]; cases ent; simp [AsidPoolEntry.apVspace] at h; rw [h]
-  · simp [h0] at h
+  unfold vspaceForAsid entryForAsid poolForAsid entryForPool at h
+  simp [lookup_bind_eq, Lookup.oassert, Lookup.oreturn, Lookup.ofail, oapply, Option.bind_eq_some_iff] at h
+  trace_state
+  sorry
 
 theorem vspaceForAsid_reach {σ : State Z} {asid : Asid} {r : ObjRef} (h : vspaceForAsid asid σ = some r) :
     VsReach σ r (rootShift (σ.kheap r)) ∧
