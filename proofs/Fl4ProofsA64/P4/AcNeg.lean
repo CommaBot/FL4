@@ -172,6 +172,7 @@ theorem atomic_linkStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l :
     obtain ⟨rfl, rfl⟩ := h
     exact ⟨_, _, rfl, fun _ => Or.inr ⟨s, fun e => hl (e ▸ hs), hp⟩⟩
   | scUnbindNtfn sc n nt s _ _ _ => exact scSame rfl
+  | scYieldClear sc n _ _ => exact scSame rfl
   | replyCancelRecv r _ _ _ _ _ _ _ => exact repSame rfl
   | replyUnlinkRecvVia r _ _ _ _ _ _ _ => exact repSame rfl
   | replyLinkVia r _ _ _ _ _ _ => exact repSame rfl
@@ -207,10 +208,14 @@ theorem atomic_linkStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l :
     exact ⟨fun sc n h => by simp at h, fun r0 h => by
       simp only [Option.some.injEq, KernelObject.reply.injEq] at h
       subst h; exact ⟨_, rfl, fun _ => Or.inl rfl⟩⟩
-  | replyDrop r t _ _ | replyDropKeep r t _ _ =>
+  | replyDrop r t _ _ =>
     exact ⟨fun sc n h => by simp at h, fun r0 h => by
       simp only [Option.some.injEq, KernelObject.reply.injEq] at h
       subst h; exact ⟨_, rfl, fun _ => Or.inl rfl⟩⟩
+  | replyDropKeep r t _ _ =>
+    exact ⟨fun sc n h => by simp at h, fun r0 h => by
+      simp only [Option.some.injEq, KernelObject.reply.injEq] at h
+      subst h; exact ⟨_, rfl, fun e => absurd rfl e⟩⟩
   | _ => exact vac (by simp) (by simp) _
 
 theorem linkStep_closure {aag : PASA L} {activate : Prop} {subjects : Set L} {l : L} {ko ko' : Option KernelObject}

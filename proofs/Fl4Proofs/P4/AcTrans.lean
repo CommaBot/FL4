@@ -81,6 +81,7 @@ theorem atomic_tcbStep {aag : PASX L} {activate : Prop} {subjects : Set L} {l : 
   | replyScUnlink _ _ _ _ => exact none_tcb (by simp) (by simp)
   | scSubjectBound _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | scUnbindNtfn _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | scYieldClear _ _ _ _ => exact none_tcb (by simp) (by simp)
   | ntfnUnbindSc _ _ _ _ => exact none_tcb (by simp) (by simp)
   | replyCancelRecv _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | replySetSc _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
@@ -185,6 +186,14 @@ theorem atomic_tcbStep {aag : PASX L} {activate : Prop} {subjects : Set L} {l : 
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
       exact ⟨_, rfl, id⟩
+  | tcbCompleteYieldToAct t regs h1 h2 =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨t, rfl, rfl, rfl, fun _ => rfl⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, id⟩
   | tcbSc t sc' ha =>
     refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
@@ -264,6 +273,7 @@ theorem atomic_tcbBlk {aag : PASX L} {activate : Prop} {subjects : Set L} {l : L
   | replyScUnlink _ _ _ _ => exact none_tcb (by simp)
   | scSubjectBound _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
   | scUnbindNtfn _ _ _ _ _ _ _ => exact none_tcb (by simp)
+  | scYieldClear _ _ _ _ => exact none_tcb (by simp)
   | ntfnUnbindSc _ _ _ _ => exact none_tcb (by simp)
   | replyCancelRecv _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
   | replySetSc _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
@@ -286,6 +296,7 @@ theorem atomic_tcbBlk {aag : PASX L} {activate : Prop} {subjects : Set L} {l : L
   | tcbSendVia t regs ep tl hr hp hb => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
   | tcbScReclaim t sc h1 h2 => exact TcbBlk.keep (Or.inr rfl)
   | tcbCompleteYieldTo t regs sc h1 h2 h3 => exact TcbBlk.keep (Or.inr rfl)
+  | tcbCompleteYieldToAct t regs h1 h2 => exact TcbBlk.keep (Or.inr rfl)
   | tcbSc t sc' ha => exact TcbBlk.keep (Or.inr rfl)
   | tcbTimeoutBlock t f ep pl regs sc' hw ha hp => exact TcbBlk.pre (by cases h' : t.tcbState <;> simp_all [awaitingReply, blockedBR])
   | tcbUnbind t n hb ha => exact TcbBlk.keep (Or.inr rfl)

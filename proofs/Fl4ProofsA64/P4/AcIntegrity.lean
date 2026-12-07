@@ -245,6 +245,16 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
       (∃ s ∈ subjects, (sl, .schedBind, s) ∈ aag.policy) → (sl, .schedBind, l) ∈ aag.policy →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbYieldTo := none }))
+  /-- **FL4 MCS** (S0 delta 6, S1b ①): the same completion under `mayActivate` (`activate`), where the yielder's context is
+  not the subject's: the yielder's yield link is still required (`tcbYieldTo ≠ none`). -/
+  | tcbCompleteYieldToAct (t : Tcb) (regs : UserRegs) : activate → t.tcbYieldTo ≠ none →
+      IntegrityAtomic aag activate subjects l (some (.tcb t))
+        (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbYieldTo := none }))
+  /-- **FL4 MCS** (S0 delta 6, S1b ①): under `mayActivate` a context's `scYieldFrom` link, when set, is cleared (nothing else
+  changes; `scConsumed`/`scRefills` are `scCharge`'s). -/
+  | scYieldClear (sc : SchedContext) (n : Nat) : activate → sc.scYieldFrom ≠ none →
+      IntegrityAtomic aag activate subjects l (some (.schedContext sc n))
+        (some (.schedContext { sc with scYieldFrom := none } n))
   /-- **FL4 MCS** (S0 delta 2, G3): donation, return and reply-stack changes of a context whose label has `schedBind`
   over a subject. -/
   | scSubjectBound (sc : SchedContext) (n : Nat) (t' y' : Option ObjRef) (rs : List ObjRef) (s : L) :
