@@ -74,7 +74,9 @@ theorem PoolPre.of_keep {σ σ' : State Z} {pl : ObjRef} {asid : Asid} {R : ObjR
     (hm : PoolPre aag σ pl asid R) : PoolPre aag σ' pl asid R where
   own := hm.own
   edge := hm.edge
-  lookup a' h1 h2 := hm.lookup a' h1 (by rw [← congrArg Prod.snd hK]; exact h2)
+  lookup a' h1 h2 := by
+    have ha : σ'.archState.armAsidTable = σ.archState.armAsidTable := congrArg Prod.snd hK
+    exact hm.lookup a' h1 (by rw [← ha]; exact h2)
   root := by
     obtain ⟨pt0, hpt0, hemp⟩ := hm.root
     refine ⟨pt0, ?_, hemp⟩
@@ -106,40 +108,34 @@ theorem VsReach.of_poolGrow {σ σ' : State Z} {pl R : ObjRef} {f : AsidPool} {l
     · exact Or.inl (.pool hi p0 f0 (by rw [← ha]; exact hp0) hf')
     · exact Or.inl (.pool hi p0 f (by rw [← ha]; exact hp0) hold)
   | root pl0 sh0 r ko0 hr' hk' hpe ih =>
-    rcases back pl0 _ hk' with ⟨hne, hk''⟩ | ⟨rfl, e'⟩
-    · rcases ih with ih | rfl
-      · by_cases hrR : r = R
-        · exact Or.inr hrR
-        · left
-          have hrs : rootShift (σ'.kheap r) = rootShift (σ.kheap r) := by
-            by_cases hrp : r = pl
-            · subst hrp; rw [hk, Function.update_self, hold]; simp [rootShift]
-            · rw [hk, Function.update_of_ne hrp]
-          rw [hrs]
-          exact .root pl0 sh0 r ko0 ih hk'' hpe
-      · rw [hpt0] at hk''; cases hk''; simp [PoolEnt] at hpe
-    · subst e'
-      by_cases hrR : r = R
-      · exact Or.inr hrR
-      · left
+    have hrs : rootShift (σ'.kheap r) = rootShift (σ.kheap r) := by
+      by_cases hrp : r = pl
+      · subst hrp; rw [hk, Function.update_self, hold]; simp [rootShift]
+      · rw [hk, Function.update_of_ne hrp]
+    by_cases hrR : r = R
+    · exact Or.inr hrR
+    · left
+      rw [hrs]
+      rcases back pl0 _ hk' with ⟨hne, hk''⟩ | ⟨hpl, e'⟩
+      · rcases ih with ih | hq
+        · exact .root pl0 sh0 r ko0 ih hk'' hpe
+        · rw [hq, hpt0] at hk''; cases hk''; simp [PoolEnt] at hpe
+      · subst e'
         have hold' : PoolEnt (.archObj (.asidPool f)) r := by
           obtain ⟨lo', hlo'⟩ := hpe
           by_cases hl : lo' = lo
-          · subst hl; simp at hlo'; cases hlo'; exact absurd rfl hrR
+          · subst hl
+            simp at hlo'
+            exact absurd hlo'.symm hrR
           · simp [Function.update_of_ne hl] at hlo'; exact ⟨lo', hlo'⟩
-        have hrs : rootShift (σ'.kheap r) = rootShift (σ.kheap r) := by
-          by_cases hrp : r = pl
-          · subst hrp; rw [hk, Function.update_self, hold]; simp [rootShift]
-          · rw [hk, Function.update_of_ne hrp]
-        rw [hrs]
-        rcases ih with ih | rfl
-        · exact .root pl0 sh0 r _ ih hold hold'
-        · exact absurd hold (by rw [hpt0]; simp)
+        rcases ih with ih | hq
+        · exact .root pl0 sh0 r _ ih (by rw [hpl]; exact hold) hold'
+        · exact absurd (hq.symm.trans hpl) hRpl
   | child q0 sh0 ko0 e0 p0 hr' hk' hpe ht2 hsh hpp ih =>
-    rcases back q0 _ hk' with ⟨hne, hk''⟩ | ⟨rfl, e'⟩
-    · rcases ih with ih | rfl
+    rcases back q0 _ hk' with ⟨hne, hk''⟩ | ⟨hqp, e'⟩
+    · rcases ih with ih | hq
       · exact Or.inl (.child q0 sh0 ko0 e0 p0 ih hk'' hpe ht2 hsh hpp)
-      · rw [hpt0] at hk''; cases hk''
+      · rw [hq, hpt0] at hk''; cases hk''
         rw [hemp e0 hpe] at ht2
         simp [PTE.isPageTablePTE] at ht2
     · subst e'; simp [PteIn] at hpe
@@ -207,7 +203,7 @@ theorem storeAsidPoolEntry_step {σ : State Z} (hp : PasRefined aag σ) {pl R : 
     · simp [updHeap, Function.update_of_ne hq]
   refine ⟨Integrity.of_ownedUpd σ _ _ hm.own, ?_⟩
   refine hp.of_vsGrow hnv rfl rfl (fun q y hy => ?_) (fun hi p0 hp0 => hp0) (fun asid' pp root f' ht hf he => ?_)
-  · exact stateVrefs_poolGrow hk rfl rfl rfl hm q y hy
+  · exact stateVrefs_poolGrow (σ' := updHeap σ pl (.archObj (.asidPool (Function.update f (asidLowBitsOf asid) (some (.asidPoolVSpace R)))))) hk rfl rfl rfl hm q y hy
   · by_cases hpp : pp = pl
     · subst hpp
       simp only [updHeap, Function.update_self, Option.some.injEq] at hf
