@@ -104,7 +104,9 @@ theorem SendK.tail (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {thr
     | some r =>
       rw [hrep] at h1
       change (u1, s1) ∈ ((replyUnlinkTcb p r : SMonad Z Unit) σ).1 at h1
-      obtain ⟨ro, tp, hr, htp, k1, f⟩ := k.replyUnlink hm H.send (by rw [hlab r hrep]; exact hrecv) h1
+      obtain ⟨ro, tp, hr, htp, k1, f⟩ := k.replyUnlink hm
+        (fun y => IntegrityAtomic.replyUnlinkRecv y (aag.objAbs ep) aag.subject rfl (Or.inl H.send)
+          (by rw [hlab r hrep]; exact hrecv)) h1
       have etp : tp = td := by rw [hd] at htp; cases htp; rfl
       rw [etp] at f
       have hpr : p ≠ r := by intro e; rw [e, hr] at hd; cases hd
@@ -231,7 +233,8 @@ theorem SendK.tail (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {thr
     change (u9, s4) ∈ ((schedContextDonate sc p : SMonad Z Unit) s1).1 at b2
     have E := donEdges k.pas H.own H.send H.thr hsc hd hst
     obtain ⟨s, n, hsck, hh, _⟩ := (hdon1 sc hsc hnone' hdonate).sc
-    obtain ⟨k4, hp4, _⟩ := k1.donate hm hsck hh (fun _ => H.own) (fun e => absurd rfl e) E.1 E.2.1 htc1 hd1 H.ne b2
+    obtain ⟨k4, hp4, _⟩ := k1.donate hm hsck hh
+      (fun _ _ _ => IntegrityAtomic.lrefl _ _ (by rw [H.own]; rfl)) (fun e => absurd rfl e) E.1 E.2.1 htc1 hd1 H.ne b2
     exact fin s4 (some sc) st1 k4 hp4 (Or.inr ⟨hnone', sc, rfl, E.1⟩) x a2
 
 theorem getSimpleKo_val {α : Type} [Nonempty α] (C : α → KernelObject) {q : ObjRef} {y : α × State Z}

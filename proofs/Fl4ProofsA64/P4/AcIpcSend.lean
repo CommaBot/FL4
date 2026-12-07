@@ -56,9 +56,9 @@ structure DonOk (aag : PASA L) (σ : State Z) (c sc : ObjRef) (r : Option ObjRef
     ∀ r0 rs, s.scReplies = r0 :: rs → r ≠ some r0 ∧ ∃ ro, σ.kheap r0 = some (.reply ro) ∧ ro.replySc = some sc
 
 /-- `replyUnlinkTcb` of the receiver's reserved Reply object. -/
-theorem SendK.replyUnlink (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {r ep : ObjRef}
-    (hsend : (aag.subject, .syncSend, aag.objAbs ep) ∈ aag.policy)
-    (hrecv : (aag.objAbs r, .receive, aag.objAbs ep) ∈ aag.policy)
+theorem SendK.replyUnlink (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {r : ObjRef}
+    (hatR : ∀ y : Reply, IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs r) (some (.reply y))
+      (some (.reply { y with replyTcb := none })))
     {x : Unit × State Z} (h : x ∈ ((replyUnlinkTcb p r : SMonad Z Unit) σ).1) :
     ∃ ro tp, σ.kheap r = some (.reply ro) ∧ σ.kheap p = some (.tcb tp) ∧ SendK aag σ0 p B x.2 ∧
       FrameC (updHeap (updHeap σ r (.reply { ro with replyTcb := none })) p (.tcb { tp with tcbState := .inactive }))
@@ -79,7 +79,7 @@ theorem SendK.replyUnlink (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B �
   rw [e7] at h8
   obtain ⟨⟨u3, s5⟩, h9, h10⟩ := bind_mem h8
   obtain ⟨ro', hr', k5, e9⟩ := k.reply hm replyTcbUpdate h9 (fun _ _ t ht => by cases ht)
-    (fun y _ => IntegrityAtomic.replyUnlinkRecv y (aag.objAbs ep) aag.subject rfl (Or.inl hsend) hrecv)
+    (fun y _ => hatR y)
   rw [hr] at hr'
   cases hr'
   have e9' : s5 = updHeap σ r (.reply { ro with replyTcb := none }) := e9
@@ -282,7 +282,8 @@ theorem SendK.replyPush (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ)
   obtain ⟨⟨u3, s5⟩, h9, h10⟩ := bind_mem h8
   obtain ⟨k5, ⟨s5s, hsc5, htc5⟩, htcbs⟩ := k4.bindScReply hm (c := c) hsc4 hhead4 hr4 rfl
     (fun z hz => hatS sc z hz hbs) hbs hbr h9
-  obtain ⟨k6, htd6, htc6⟩ := k5.donate hm hsc5 (htc5.trans htc4s) hownc hownd hbs hbd
+  obtain ⟨k6, htd6, htc6⟩ := k5.donate hm hsc5 (htc5.trans htc4s)
+    (fun hq _ _ => IntegrityAtomic.lrefl _ _ (by rw [hownc hq]; rfl)) hownd hbs hbd
     (htcbs c _ htc4) (htcbs d _ htd4) hne h10
   exact ⟨k6, Or.inr ⟨sc, etd, etc, hbs, htc6, htd6⟩⟩
 

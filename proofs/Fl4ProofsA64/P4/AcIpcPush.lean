@@ -214,7 +214,9 @@ theorem updHeap_eq (q : ObjRef) (ko : KernelObject) : (updHeap σ q ko).kheap q 
 deferred thread or the subject's. -/
 theorem SendK.donate (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {sc from_ dst : ObjRef} {s : SchedContext}
     {n : Nat} (hsc : σ.kheap sc = some (.schedContext s n)) (hfrom : s.scTcb = some from_)
-    (hownf : from_ ≠ p → aag.objAbs from_ = aag.subject) (hownt : dst ≠ p → aag.objAbs dst = aag.subject)
+    (hatf : from_ ≠ p → ∀ t : Tcb, σ.kheap from_ = some (.tcb t) → IntegrityAtomic aag aag.mayActivate {aag.subject}
+      (aag.objAbs from_) (some (.tcb t)) (some (.tcb { t with tcbSchedContext := none })))
+    (hownt : dst ≠ p → aag.objAbs dst = aag.subject)
     (hbs : (aag.objAbs sc, .schedBind, aag.subject) ∈ aag.policy)
     (hbt : (aag.objAbs sc, .schedBind, aag.objAbs dst) ∈ aag.policy)
     {tf tt : Tcb} (htf0 : σ.kheap from_ = some (.tcb tf)) (htt : σ.kheap dst = some (.tcb tt)) (hne : from_ ≠ dst)
@@ -254,7 +256,10 @@ theorem SendK.donate (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {s
     have kt : ∀ q t, σ.kheap q = some (.tcb t) → s5.kheap q = some (.tcb t) := fun q t hq =>
       f5.keep_obj (f4.keep_obj hq (fun _ _ e => by cases e)) (fun _ _ e => by cases e)
     obtain ⟨tf', htf', k6, e6⟩ := k5.setSc hm a4 (fun _ e => by cases e)
-      (fun hq _ _ => IntegrityAtomic.lrefl _ _ (by rw [hownf hq]; rfl))
+      (fun hq t ht => by
+        rw [kt _ _ htf0] at ht
+        cases ht
+        exact hatf hq tf htf0)
     rw [kt _ _ htf0] at htf'
     cases htf'
     have f7 := (inferInstance : IsFC (testReschedule (Z := Z) from_)).fc _ _ b4
