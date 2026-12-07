@@ -29,7 +29,7 @@ open Classical
 
 noncomputable section
 
-variable {Z : Type} [StateExt Z]
+variable {Z : Type}
 
 /-- l4v `ptr_range`. -/
 def ptrRange (p : ObjRef) (bits : Nat) : Set ObjRef := {q | p.toNat ≤ q.toNat ∧ q.toNat < p.toNat + 2 ^ bits}

@@ -219,6 +219,17 @@ inductive StateAsidsToPolicy (aag : PASA L) (σ : State Z) : L → Auth → L �
       (∃ f, σ.kheap poolptr = some (.archObj (.asidPool f)) ∧ f (asidLowBitsOf asid) = some (.asidPoolVSpace root)) →
       StateAsidsToPolicy aag σ (aag.asidAbs asid) .control (aag.objAbs root)
 
+theorem StateObjsToPolicy.vref_of_keep {σ σ' : State Z} (h : VsKeepA σ σ') {p p' : ObjRef} {a : Auth}
+    (hx : (p', a) ∈ stateVrefs σ' p) : StateObjsToPolicy σ p a p' :=
+  .vref p p' a (stateVrefs_subset_of_keep h p hx)
+
+theorem StateAsidsToPolicy.lookup_of_keep {aag : PASA L} {σ σ' : State Z} (h : VsKeepA σ σ') {asid : Asid}
+    {pp root : ObjRef} (h1 : σ'.archState.armAsidTable (asidHighBitsOf asid) = some pp)
+    (h2 : ∃ f, σ'.kheap pp = some (.archObj (.asidPool f)) ∧ f (asidLowBitsOf asid) = some (.asidPoolVSpace root)) :
+    StateAsidsToPolicy aag σ (aag.asidAbs asid) .control (aag.objAbs root) :=
+  .lookup asid pp root (by rw [← h.table]; exact h1)
+    (by obtain ⟨f, hk, he⟩ := h2; exact ⟨f, (h.obj pp (by simp [IsVsObj])).1 hk, he⟩)
+
 /-- l4v `state_irqs_to_policy`. -/
 inductive StateIrqsToPolicy (aag : PASA L) (σ : State Z) : L → Auth → L → Prop where
   | controlled (ptr : CslotPtr) (cap : Cap) (irq : Irq) :
