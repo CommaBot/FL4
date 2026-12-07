@@ -34,7 +34,7 @@ theorem rootAligned_of_entry
   have hival : i.val = hi.toNat := by
     show (BitVec.ofNat 64 hi.toNat).toNat = hi.toNat
     rw [BitVec.toNat_ofNat]
-    have := hi.isLt
+    have h128 : hi.toNat < 128 := hi.isLt
     exact Nat.mod_eq_of_lt (by omega)
   have hlt : i.val < 128 := by rw [hival]; exact hi.isLt
   have e7 : BitVec.ofNat 7 i.val = hi := by rw [hival]; simp
@@ -56,7 +56,7 @@ theorem rootAligned_of_entry
   have hlov : lo.val = lo'.toNat := by
     show (BitVec.ofNat 64 lo'.toNat).toNat = lo'.toNat
     rw [BitVec.toNat_ofNat]
-    have := lo'.isLt
+    have h512 : lo'.toNat < 512 := lo'.isLt
     exact Nat.mod_eq_of_lt (by omega)
   have hlo512 : lo.val < 512 := by rw [hlov]; exact lo'.isLt
   have hactive : ActivePoolA (L.mem s) (L.ksb s) (L.mem s (atAF (L.ksb s) i)) := ⟨hw0.1, i, hlt, rfl⟩
@@ -78,7 +78,7 @@ theorem rootAligned_of_entry
     · exact absurd h0 hne
     · have hal := V.al _ hT
       rw [ptBits_vsRoot]
-      exact (specPtr_aligned (untagA w') (n := 12) (by norm_num)).2 (by omega)
+      exact (Fl4ProofsA64.P3.specPtr_aligned (untagA w') (n := 12) (by norm_num)).2 (by omega)
     · obtain ⟨es, hes⟩ := X.j.2.2.1.obj _ hx
       exact absurd hes (hnx _)
     · obtain ⟨l1, hl1⟩ := X.j.2.2.2.obj _ hy
