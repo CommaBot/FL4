@@ -22,8 +22,6 @@ structure VmBase (σ : State Unit) : Prop where
   lr : σ.archState.armGicvcpuNumlistregs ≤ 2 ^ 64
   bound : ∀ p t n y, σ.kheap p = some (.tcb t) → t.tcbBoundNotification = some n →
     σ.kheap n = some (.notification y) → y.ntfnBoundTcb ≠ none
-  runVcpu : ∀ p t vc, σ.kheap p = some (.tcb t) → t.tcbExt.tcbRunVcpu = some vc →
-    ∃ v, σ.kheap vc = some (.archObj (.vcpu v))
 
 /-- **[J]** At the start `τ` of `fl4FinishAfterSchedule`: if the activation leaves the current thread running a guest, the
 invariant `FinK` and `VmBase` hold there. -/
@@ -55,7 +53,7 @@ theorem fl4FinishAfterSchedule_vm_iv (hm : aag.mayEditReadyQueues) (hact : aag.m
       by_cases hc : aag.objAbs s1.curThread = aag.subject
       · obtain ⟨I, P, -⟩ := VK.check hc s1 P1 K _ g2
         exact ⟨I, P⟩
-      · exact fl4VcpuCheck_vmInt hm hact hc P1 hk K.frame B.lr (fun n y => B.bound _ t n y hk) (fun vc => B.runVcpu _ t vc hk)
+      · exact fl4VcpuCheck_vmInt hm hact hc P1 hk K.frame B.lr (fun n y => B.bound _ t n y hk)
           FV g2
     · unfold NonDet.when at g4
       rw [if_neg hst] at g4
