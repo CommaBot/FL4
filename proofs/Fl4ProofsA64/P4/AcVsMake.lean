@@ -184,7 +184,7 @@ theorem performAsidControlInvocation_makePool_step {σ : State Z} (hp : PasRefin
     CapPolicyOk.of_derived (σ' := y1.2) (CapPolicyOk.of_slot p1 hc2) (authDerived_maxFree _) (fun _ _ hh => hh)
   obtain ⟨i3, p3, -⟩ := setCap_step p1 hpar hpol3 hy3
   obtain ⟨ko, ko', hk3, hup3, e3⟩ := setCap_mem hy3
-  have hcd3 : y3.2.curDomain = σ.curDomain := by rw [e3, ← hcd1]; rfl
+  have hcd3 : y3.2.curDomain = σ.curDomain := by rw [e3, ← hcd1]
   -- retypeRegion
   obtain ⟨y4, hy4, h4⟩ := bind_mem h3
   have hy4' : y4 ∈ ((retypeRegionWith objBitsApi frame 1 0 (.archObject .asidPoolObj) false : SMonad Z (List ObjRef)) y3.2).1 := hy4
