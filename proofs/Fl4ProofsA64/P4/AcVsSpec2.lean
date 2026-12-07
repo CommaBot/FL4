@@ -94,6 +94,7 @@ theorem decodeFl4FrInvFlush_shape {label : Data} {args : List Data} {cte : Cslot
         exact absurd (Prod.mk.inj (throwE_mem h1)).1 (by intro x; cases x)
       | some av =>
         obtain ⟨asid, v⟩ := av
+        dsimp only at h
         by_cases a0 : asid = 0
         · rw [if_pos a0] at h
           obtain ⟨a1, s1, h1, -⟩ := bindE_ok h
