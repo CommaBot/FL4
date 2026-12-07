@@ -295,6 +295,18 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
   /-- ... then the state change `restart → running`, guarded by `activate`. -/
   | tcbActivateRun (t : Tcb) : t.tcbState = .restart → activate →
       IntegrityAtomic aag activate subjects l (some (.tcb t)) (some (.tcb { t with tcbState := .running }))
+  /-- **FL4 MCS design clause** (S0 delta 6, `fl4VcpuCheck` / `fl4CompleteRun`, guarded by `activate`): the end of a guest's
+  run. A thread in `runningVM` is returned to `running` with its result registers and its run link cleared; every other
+  field is kept. The VCPU side is `IntegrityHyp`'s `runCaller` clause, the frame writes `IntegrityMem.vmRunBuf`. -/
+  | tcbVcpuComplete (t : Tcb) (regs : UserRegs) : t.tcbState = .ext .runningVM → activate →
+      IntegrityAtomic aag activate subjects l (some (.tcb t))
+        (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running,
+                              tcbExt := { t.tcbExt with tcbRunVcpu := none } }))
+  /-- **FL4 MCS design clause** (S0 delta 6, the consumption of the thread's bound notification by `fl4VcpuCheck`, guarded
+  by `activate`): an active notification that has a bound thread becomes idle (the badge is delivered to the guest's run). -/
+  | ntfnActivateConsume (x : Notification) (b : Badge) : x.ntfnBoundTcb ≠ none → x.ntfnObj = .activeNtfn b → activate →
+      IntegrityAtomic aag activate subjects l (some (.notification x))
+        (some (.notification (ntfnObjUpdate (fun _ => .idleNtfn) x)))
   /-- l4v `troa_tcb_fpu`: any FPU-side change (constrained by `integrity_fpu`); the registers and the VCPU link are
   kept. -/
   | tcbFpu (t : Tcb) (a' : ArchTcb) :
