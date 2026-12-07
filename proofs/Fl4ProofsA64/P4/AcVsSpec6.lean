@@ -39,10 +39,12 @@ theorem fl4ArchDecode_spec_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot 
     (lvUniq : ∀ q sh sh', VsReach σ q sh → VsReach σ q sh' → sh = sh')
     (hunm : ∀ cte p, HeldAt aag σ cte (.archObjectCap (.pageTableCap p .normalPtT none)) → UnmTblOk σ p)
     (hptal : ∀ cte p t a v, HeldAt aag σ cte (.archObjectCap (.pageTableCap p t (some (a, v)))) → isAligned p (ptBits t))
-    (hctl : ∀ {label args cte ex inv s'},
+    (hctl : ∀ {label args cte ex inv s'}, HeldAt aag σ cte (.archObjectCap .asidControlCap) →
+      (∀ c ∈ ex, HeldAt aag σ c.2 c.1) →
       (Except.ok inv, s') ∈ ((decodeAsidControlInvocation label args cte .asidControlCap ex : SEMonad Unit ArchInvocation) σ).1 →
       VsArchInvOk aag σ inv)
-    (hpool : ∀ {label args cte p b ex inv s'},
+    (hpool : ∀ {label args cte p b ex inv s'}, HeldAt aag σ cte (.archObjectCap (.asidPoolCap p b)) →
+      (∀ c ∈ ex, HeldAt aag σ c.2 c.1) →
       (Except.ok inv, s') ∈ ((decodeAsidPoolInvocation label args cte (.asidPoolCap p b) ex : SEMonad Unit ArchInvocation) σ).1 →
       VsArchInvOk aag σ inv)
     (hvcpu : ∀ {label args v ex inv s'},
