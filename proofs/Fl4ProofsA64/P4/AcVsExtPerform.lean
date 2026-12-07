@@ -234,7 +234,8 @@ theorem performExtTableUnmap_step {σ : State Z} (hp : PasRefined aag σ) {k : E
     obtain ⟨⟨u2, s2⟩, hC, hD⟩ := bind_mem hB
     have hpobj : aag.objAbs p = aag.subject := by
       have hobj : p ∈ objRefsAc (.archObjectCap (.pageTableCap p t (some (asid, va)))) := by
-        simp [objRefsAc, archObjRefsAc, aobjRef]
+        show aobjRef (ArchCap.pageTableCap p t (some (asid, va))) = some p
+        rfl
       have hau : Auth.control ∈ capAuthConferred (.archObjectCap (.pageTableCap p t (some (asid, va)))) := by
         simp [capAuthConferred, archCapAuthConferred]
       have := (CapPolicyOk.of_slot hp hcap).objs _ _ hobj hau
