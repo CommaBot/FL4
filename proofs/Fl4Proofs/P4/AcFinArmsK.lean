@@ -24,14 +24,13 @@ theorem FinK.epQueueOk {σ : State Unit} (h : FinK σ) {p : ObjRef} (hn : NamedE
   cases hy'
   obtain ⟨x, hx, hst⟩ := hq u hu
   refine ⟨x.tcbState, by simp [tcbStates, tcbOf, hx], ?_⟩
-  cases y with
-  | idleEP => exact absurd hst id
-  | sendEP q =>
-    obtain ⟨d, e⟩ := hst
-    rw [e]; exact rfl
-  | recvEP q =>
-    obtain ⟨r, d, e⟩ := hst
-    rw [e]; exact rfl
+  have hb : epBlocked x.tcbState = some p := by
+    cases y with
+    | idleEP => exact absurd hst id
+    | sendEP q => exact hst
+    | recvEP q => exact hst
+  generalize x.tcbState = st at hb ⊢
+  cases st <;> simp [epBlocked, blockedOn] at hb ⊢ <;> first | exact hb.symm | exact hb
 
 /-- **The final endpoint-cap arm** at `FinK`. -/
 theorem endpointArm_finK (hm : aag.mayEditReadyQueues) (p : ObjRef) (b : Badge)

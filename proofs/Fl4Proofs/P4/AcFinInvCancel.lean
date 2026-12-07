@@ -408,8 +408,8 @@ theorem Unqueued.of_ntfnDequeued {σ : State Unit} (h : FinK σ) {t n : ObjRef} 
     rw [hst] at hs
     cases y with
     | idleEP => exact hs
-    | sendEP _ => obtain ⟨d, e⟩ := hs; cases e
-    | recvEP _ => obtain ⟨r, d, e⟩ := hs; cases e
+    | sendEP _ => simp [EpQueuedSt, epBlocked] at hs
+    | recvEP _ => simp [EpQueuedSt, epBlocked] at hs
   ntfn p y q hn hy hqs hm := by
     obtain ⟨y', hy', hq', -⟩ := h.ofNtfn hn
     cases hy.symm.trans hy'
@@ -476,15 +476,12 @@ theorem replyUnlinkTcb_K {σ : State Unit} (h : FinK σ) {t r : ObjRef} {x : Uni
       cases htc2.symm.trans hw
       cases y with
       | idleEP => exact hs
-      | sendEP _ =>
-        obtain ⟨d, e⟩ := hs
-        rcases hst with e' | ⟨ep, d', e'⟩ <;> rw [e'] at e <;> cases e
-      | recvEP _ =>
-        obtain ⟨rr, d, e⟩ := hs
+      | sendEP _ | recvEP _ =>
         rcases hst with e' | ⟨ep, d', e'⟩
-        · rw [e'] at e; cases e
-        · rw [e'] at e
-          cases e
+        · rw [e'] at hs; simp [EpQueuedSt, epBlocked] at hs
+        · rw [e'] at hs
+          have hep : ep = p := by simpa [EpQueuedSt, epBlocked] using hs
+          subst hep
           exact hq tc htc _ _ e' _ (back _ _ hy) hm
     · obtain ⟨y', hy', hq', -⟩ := K2.ofNtfn hn
       cases hy.symm.trans hy'

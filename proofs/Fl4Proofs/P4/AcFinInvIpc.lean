@@ -164,8 +164,8 @@ theorem restartNtfnWaiter_K (hS : SchedKeepK) {σ : State Unit} (h : FinK σ) {t
       rw [hts] at hs
       cases y with
       | idleEP => exact hs
-      | sendEP _ => obtain ⟨d, e⟩ := hs; cases e
-      | recvEP _ => obtain ⟨r, d, e⟩ := hs; cases e
+      | sendEP _ => simp [EpQueuedSt, epBlocked] at hs
+      | recvEP _ => simp [EpQueuedSt, epBlocked] at hs
     · obtain ⟨y', hy', hq', -⟩ := K1.ofNtfn hp
       rw [hy] at hy'; cases hy'
       obtain ⟨w, hw, hs⟩ := hq' qs hqs t hm
@@ -335,16 +335,9 @@ theorem Unqueued.of_epDequeued {σ : State Unit} (h : FinK σ) {t p : ObjRef} {x
     have e : p' = p := by
       cases y with
       | idleEP => exact hs.elim
-      | sendEP _ =>
-        obtain ⟨d, e⟩ := hs
-        rcases hst with ⟨d', e'⟩ | ⟨r, d', e'⟩
-        · rw [e'] at e; cases e; rfl
-        · rw [e'] at e; cases e
-      | recvEP _ =>
-        obtain ⟨r, d, e⟩ := hs
-        rcases hst with ⟨d', e'⟩ | ⟨r', d', e'⟩
-        · rw [e'] at e; cases e
-        · rw [e'] at e; cases e; rfl
+      | sendEP _ | recvEP _ =>
+        rcases hst with ⟨d', e'⟩ | ⟨r, d', e'⟩ <;> rw [e'] at hs <;> simp [EpQueuedSt, epBlocked] at hs <;>
+          first | exact hs.symm | exact hs
     subst e
     exact hq y hy hm
   ntfn p' y q hn hy hqs hm := by
@@ -423,10 +416,16 @@ theorem restartEpWaiter_K (hS : SchedKeepK) {σ : State Unit} (h : FinK σ) {t p
   rw [hk] at hy0; cases hy0
   obtain ⟨tc, htc, hts⟩ := hq0 t hmem
   have hst : (∃ d, tc.tcbState = .blockedOnSend p d) ∨ ∃ r d, tc.tcbState = .blockedOnReceive p r d := by
-    cases ep with
-    | idleEP => exact hts.elim
-    | sendEP _ => exact Or.inl hts
-    | recvEP _ => exact Or.inr hts
+    have hts' : epBlocked tc.tcbState = some p := by
+      cases ep with
+      | idleEP => exact hts.elim
+      | sendEP _ => exact hts
+      | recvEP _ => exact hts
+    generalize tc.tcbState = st at hts' ⊢
+    cases st with
+    | blockedOnSend q d => simp [epBlocked] at hts'; subst hts'; exact Or.inl ⟨d, rfl⟩
+    | blockedOnReceive q r d => simp [epBlocked] at hts'; subst hts'; exact Or.inr ⟨r, d, rfl⟩
+    | _ => simp [epBlocked] at hts'
   have hform : (removeAll t ep.epQueue = [] ∧ ep' = Endpoint.idleEP) ∨
       ep' = updateEpQueue ep (removeAll t ep.epQueue) true := by
     rw [hep']

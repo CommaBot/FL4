@@ -20,6 +20,12 @@ def FreeSt (st : ThreadState) : Prop :=
   (∀ p d, st ≠ .blockedOnSend p d) ∧ (∀ p r d, st ≠ .blockedOnReceive p r d) ∧
     (∀ n, st ≠ .blockedOnNotification n) ∧ ∀ r, st ≠ .blockedOnReply r
 
+theorem FreeSt.not_epBlocked {st : ThreadState} (hf : FreeSt st) {p : ObjRef} (h : epBlocked st = some p) : False := by
+  cases st with
+  | blockedOnSend q d => exact hf.1 q d rfl
+  | blockedOnReceive q r d => exact hf.2.1 q r d rfl
+  | _ => simp [epBlocked] at h
+
 theorem Unqueued.of_free {σ : State Unit} (h : FinK σ) {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x))
     (hf : FreeSt x.tcbState) : Unqueued σ t where
   ep p y hn hy hm := by
@@ -29,12 +35,8 @@ theorem Unqueued.of_free {σ : State Unit} (h : FinK σ) {t : ObjRef} {x : Tcb} 
     rw [hk] at hz; cases hz
     cases y with
     | idleEP => exact hs
-    | sendEP q =>
-      obtain ⟨d, e⟩ := hs
-      exact hf.1 p d e
-    | recvEP q =>
-      obtain ⟨r, d, e⟩ := hs
-      exact hf.2.1 p r d e
+    | sendEP q => exact FreeSt.not_epBlocked hf hs
+    | recvEP q => exact FreeSt.not_epBlocked hf hs
   ntfn p y q hn hy hq hm := by
     obtain ⟨y', hy', hqs, -⟩ := h.ofNtfn hn
     rw [hy] at hy'; cases hy'
