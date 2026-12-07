@@ -106,32 +106,32 @@ theorem perform_pageUnmap_frame_none (k : ExtRootKind) (p : ObjRef) (R : CapRigh
     (slot : CslotPtr) :
     (performExtVSpace (Z := Z) (.pageUnmap k (.frameCap p R sz d none) slot)) =
       ((pure () : SMonad Z Unit) >>= fun _ => (setCap (.archObjectCap (extUnmappedFrame (.frameCap p R sz d none))) slot >>=
-        fun _ => (pure ([] : List Data) : SMonad Z (List Data)))) := rfl
+        fun _ => (pure ([] : List Data) : SMonad Z (List Data)))) := by first | rfl | simp only [performExtVSpace] | (simp only [performExtVSpace]; rfl) | (unfold performExtVSpace; rfl) | simp [performExtVSpace]
 
 theorem perform_pageUnmap_frame_some (k : ExtRootKind) (p : ObjRef) (R : CapRights) (sz : VMPageSize) (d : Bool)
     (asid : Asid) (va : VSpaceRef) (slot : CslotPtr) :
     (performExtVSpace (Z := Z) (.pageUnmap k (.frameCap p R sz d (some (asid, va))) slot)) =
       ((NonDet.when (k = .high) (extUnmapPage .high sz asid va p) : SMonad Z Unit) >>= fun _ =>
         (setCap (.archObjectCap (extUnmappedFrame (.frameCap p R sz d (some (asid, va))))) slot >>=
-        fun _ => (pure ([] : List Data) : SMonad Z (List Data)))) := rfl
+        fun _ => (pure ([] : List Data) : SMonad Z (List Data)))) := by first | rfl | simp only [performExtVSpace] | (simp only [performExtVSpace]; rfl) | (unfold performExtVSpace; rfl) | simp [performExtVSpace]
 
 theorem perform_pageUnmap_s2_none (k : ExtRootKind) (p : ObjRef) (R : CapRights) (sz : VMPageSize) (d : Bool)
     (slot : CslotPtr) :
     (performExtVSpace (Z := Z) (.pageUnmap k (.ext (.stage2FrameCap p R sz d none)) slot)) =
       ((pure () : SMonad Z Unit) >>= fun _ => (setCap (.archObjectCap (extUnmappedFrame (.ext (.stage2FrameCap p R sz d none)))) slot >>=
-        fun _ => (pure ([] : List Data) : SMonad Z (List Data)))) := rfl
+        fun _ => (pure ([] : List Data) : SMonad Z (List Data)))) := by first | rfl | simp only [performExtVSpace] | (simp only [performExtVSpace]; rfl) | (unfold performExtVSpace; rfl) | simp [performExtVSpace]
 
 theorem perform_pageUnmap_s2_some (k : ExtRootKind) (p : ObjRef) (R : CapRights) (sz : VMPageSize) (d : Bool)
     (asid : Asid) (va : VSpaceRef) (slot : CslotPtr) :
     (performExtVSpace (Z := Z) (.pageUnmap k (.ext (.stage2FrameCap p R sz d (some (asid, va)))) slot)) =
       ((extUnmapPage .stage2 sz asid va p : SMonad Z Unit) >>= fun _ =>
         (setCap (.archObjectCap (extUnmappedFrame (.ext (.stage2FrameCap p R sz d (some (asid, va)))))) slot >>=
-        fun _ => (pure ([] : List Data) : SMonad Z (List Data)))) := rfl
+        fun _ => (pure ([] : List Data) : SMonad Z (List Data)))) := by first | rfl | simp only [performExtVSpace] | (simp only [performExtVSpace]; rfl) | (unfold performExtVSpace; rfl) | simp [performExtVSpace]
 
 theorem perform_tableUnmap_none (k : ExtRootKind) (p : ObjRef) (t : PtType) (slot : CslotPtr) :
     (performExtVSpace (Z := Z) (.tableUnmap k (.pageTableCap p t none) slot)) =
       ((pure () : SMonad Z Unit) >>= fun _ => (setCap (.archObjectCap (updateMapData (.pageTableCap p t none) none)) slot >>=
-        fun _ => (pure ([] : List Data) : SMonad Z (List Data)))) := rfl
+        fun _ => (pure ([] : List Data) : SMonad Z (List Data)))) := by first | rfl | simp only [performExtVSpace] | (simp only [performExtVSpace]; rfl) | (unfold performExtVSpace; rfl) | simp [performExtVSpace]
 
 theorem perform_tableUnmap_some (k : ExtRootKind) (p : ObjRef) (t : PtType) (asid : Asid) (va : VSpaceRef)
     (slot : CslotPtr) :
@@ -140,7 +140,7 @@ theorem perform_tableUnmap_some (k : ExtRootKind) (p : ObjRef) (t : PtType) (asi
         NonDet.mapMx (fun sl => storePte t sl .invalidPTE)
           (uptoEnumStep p (p + ((1 : Word) <<< pteBits)) (p + mask (ptBits t)))) >>= fun _ =>
         (setCap (.archObjectCap (updateMapData (.pageTableCap p t (some (asid, va))) none)) slot >>=
-        fun _ => (pure ([] : List Data) : SMonad Z (List Data)))) := rfl
+        fun _ => (pure ([] : List Data) : SMonad Z (List Data)))) := by first | rfl | simp only [performExtVSpace] | (simp only [performExtVSpace]; rfl) | (unfold performExtVSpace; rfl) | simp [performExtVSpace]
 
 /-- **`performExtVSpace .pageUnmap`** of a frame the subject holds. -/
 theorem performExtPageUnmap_step {σ : State Z} (hp : PasRefined aag σ) {k : ExtRootKind} {cap : ArchCap}
