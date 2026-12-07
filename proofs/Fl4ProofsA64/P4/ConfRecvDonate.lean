@@ -68,7 +68,8 @@ theorem receiveIpc_sc_out {p e d sc : ObjRef} {pl : SenderPayload} {σ : State U
   rw [if_neg (by simp [h.notCall])]
   rw [nd_bind_one (show setThreadState (Z := Unit) (the (d :: q).head?) .running (rxStep σ p e d pl.senderBadge) =
     ({((), updK (rxStep σ p e d pl.senderBadge) d (.tcb { x2 with tcbState := .running }))}, False) from setRun_eq hx2 hdc)]
-  rw [possibleSwitchTo_eq kd hq1, et]
+  refine (possibleSwitchTo_eq (target := d) kd hq1).trans ?_
+  rw [et]
   rfl
 
 /-- **Receiving a plain Send from a sender with a scheduling context respects reads** (registers only; `NoSwitch`, non-sporadic
