@@ -16,10 +16,16 @@ What differs from l4v (all FL4 design clauses, subject to the C2+ stages):
   scope. `reprogramTimer` and `machineState.lastMachineTime`/`timeState` are neither compared nor protected.
 * **`curSc`** is compared like `curThread` is for the scheduler: equal only when its label is readable (`ReadsEquiv.curSc`), so
   that a run of another label that switches the scheduling context does not break the equivalence for an observer.
-* `cdt_list` does not exist in FL4. **MCS**: the release queue is compared per label (`releaseQueue`: its restriction to the
-  readable objects, in order); the SC/Reply objects are ordinary objects of `kheap`. Not yet in the equivalence, to be settled in
-  the scheduler stage (C5): `domainList`/`domainIndex` (the domain schedule is state-independent).
-* The extension state `exst` of `State Z` is not compared (the MCS and VCPU-run extension data live in `kheap`).
+* **The deterministic extension** (`DetExt`: `cdtListInternal`, `workUnitsCompletedInternal`, as l4v's `cdt_list`,
+  `work_units_completed`) is compared through `ExtView`: `StatesEquivFor.cdtList` on the readable slots, `ReadsEquiv.workUnits`
+  (equal: `workUnitsLimitReached` decides preemption). At `Z = Unit` (the nondeterministic spec P4 uses) there is no such data
+  (`ExtView Unit` is constant) and preemption is a nondeterministic choice.
+* **MCS**: the release queue is compared as one list: `ReadsEquiv.releaseQueue` is its restriction to the threads whose label the
+  subject can read, **in order** (and `AffectsEquiv` filters by what `l` can read); the SC/Reply objects are ordinary objects of
+  `kheap`. Not yet in the equivalence, to be settled in the scheduler stage (C5): `domainList`/`domainIndex` (state-independent).
+* The rest of `exst` is not compared (the MCS and VCPU-run extension data live in `kheap`).
+* **Reading guide.** `AffectsEquiv aag l` is trivially true when the subject cannot affect `l`; `ReadsRespects` is meaningful only
+  together with integrity (the subject writes only what `Integrity` lets it) and the preconditions of the covered computation.
 
 No premises. No [J]/[P]/[W].
 -/
@@ -34,7 +40,16 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type}
+/-- The part of the extended state `Z` that the equivalences compare: the CDT child lists and the work-unit counter of
+l4v's `det_ext`. -/
+class ExtView (Z : Type) where
+  work : Z → Word
+  cdtL : Z → CdtList
+
+instance : ExtView Unit := ⟨fun _ => 0, fun _ _ => []⟩
+instance : ExtView DetExt := ⟨fun e => e.workUnitsCompletedInternal, fun e => e.cdtListInternal⟩
+
+variable {L Z : Type} [ExtView Z]
 
 /-! ### Generic and machine equivalences -/
 
@@ -90,6 +105,7 @@ structure StatesEquivFor (P : ObjRef → Prop) (Q : Irq → Prop) (R : Asid → 
   kheap : EquivFor P (fun σ : State Z => σ.kheap) s s'
   machine : EquivMachine P s.machineState s'.machineState
   cdt : EquivFor (fun p : CslotPtr => P p.1) (fun σ : State Z => σ.cdt) s s'
+  cdtList : EquivFor (fun p : CslotPtr => P p.1) (fun σ : State Z => ExtView.cdtL σ.exst) s s'
   isOriginal : EquivFor (fun p : CslotPtr => P p.1) (fun σ : State Z => σ.isOriginalCap) s s'
   irqStates : EquivFor Q (fun σ : State Z => σ.interruptStates) s s'
   irqNode : EquivFor Q (fun σ : State Z => σ.interruptIrqNode) s s'
@@ -129,6 +145,7 @@ theorem refl (P Q R S) (s : State Z) : StatesEquivFor P Q R S s s where
   kheap := EquivFor.refl _
   machine := ⟨EquivFor.refl _, EquivFor.refl _⟩
   cdt := EquivFor.refl _
+  cdtList := EquivFor.refl _
   isOriginal := EquivFor.refl _
   irqStates := EquivFor.refl _
   irqNode := EquivFor.refl _
@@ -142,6 +159,7 @@ theorem symm (h : StatesEquivFor P Q R S s s') : StatesEquivFor P Q R S s' s whe
   kheap := h.kheap.symm
   machine := ⟨h.machine.1.symm, h.machine.2.symm⟩
   cdt := h.cdt.symm
+  cdtList := h.cdtList.symm
   isOriginal := h.isOriginal.symm
   irqStates := h.irqStates.symm
   irqNode := h.irqNode.symm
@@ -155,6 +173,7 @@ theorem trans (h : StatesEquivFor P Q R S s s') (h' : StatesEquivFor P Q R S s' 
   kheap := h.kheap.trans h'.kheap
   machine := ⟨h.machine.1.trans h'.machine.1, h.machine.2.trans h'.machine.2⟩
   cdt := h.cdt.trans h'.cdt
+  cdtList := h.cdtList.trans h'.cdtList
   isOriginal := h.isOriginal.trans h'.isOriginal
   irqStates := h.irqStates.trans h'.irqStates
   irqNode := h.irqNode.trans h'.irqNode
@@ -171,6 +190,7 @@ theorem mono (h : StatesEquivFor P Q R S s s') (hP : ∀ x, P' x → P x) (hQ : 
   kheap := h.kheap.mono hP
   machine := ⟨h.machine.1.mono hP, h.machine.2.mono hP⟩
   cdt := h.cdt.mono fun x hx => hP _ hx
+  cdtList := h.cdtList.mono fun x hx => hP _ hx
   isOriginal := h.isOriginal.mono fun x hx => hP _ hx
   irqStates := h.irqStates.mono hQ
   irqNode := h.irqNode.mono hQ
@@ -240,6 +260,9 @@ structure ReadsEquiv (aag : PASA L) (s s' : State Z) : Prop where
   domainTime : s.domainTime = s'.domainTime
   curSc : (SubjectReads aag.policy aag.subject (aag.objAbs s.curSc) ∨ SubjectReads aag.policy aag.subject (aag.objAbs s'.curSc)) →
     s.curSc = s'.curSc
+  workUnits : ExtView.work s.exst = ExtView.work s'.exst
+  releaseQueue : s.releaseQueue.filter (fun t => decide (SubjectReads aag.policy aag.subject (aag.objAbs t))) =
+    s'.releaseQueue.filter (fun t => decide (SubjectReads aag.policy aag.subject (aag.objAbs t)))
 
 /-- l4v `reads_equiv_g`. -/
 def ReadsEquivG (aag : PASA L) (s s' : State Z) : Prop := ReadsEquiv aag s s' ∧ GlobalsEquiv s s'
@@ -258,6 +281,8 @@ theorem ReadsEquiv.refl (aag : PASA L) (s : State Z) : ReadsEquiv aag s s where
   consumedTime := rfl
   domainTime := rfl
   curSc := fun _ => rfl
+  workUnits := rfl
+  releaseQueue := rfl
 
 theorem ReadsEquiv.symm {aag : PASA L} {s s' : State Z} (h : ReadsEquiv aag s s') : ReadsEquiv aag s' s where
   states := fun d hd => (h.states d hd).symm
@@ -269,6 +294,8 @@ theorem ReadsEquiv.symm {aag : PASA L} {s s' : State Z} (h : ReadsEquiv aag s s'
   consumedTime := h.consumedTime.symm
   domainTime := h.domainTime.symm
   curSc := fun hr => (h.curSc hr.symm).symm
+  workUnits := h.workUnits.symm
+  releaseQueue := h.releaseQueue.symm
 
 theorem ReadsEquiv.trans {aag : PASA L} {s s' s'' : State Z} (h : ReadsEquiv aag s s') (h' : ReadsEquiv aag s' s'') :
     ReadsEquiv aag s s'' where
@@ -286,6 +313,8 @@ theorem ReadsEquiv.trans {aag : PASA L} {s s' s'' : State Z} (h : ReadsEquiv aag
       exact e.trans (h'.curSc (Or.inl (by rw [← e]; exact hr)))
     · have e := h'.curSc (Or.inr hr)
       exact (h.curSc (Or.inr (by rw [e]; exact hr))).trans e
+  workUnits := h.workUnits.trans h'.workUnits
+  releaseQueue := h.releaseQueue.trans h'.releaseQueue
 
 theorem AffectsEquiv.refl (aag : PASA L) (l : L) (s : State Z) : AffectsEquiv aag l s s := fun _ => StatesEquivForLabels.refl _ _ _
 
@@ -334,7 +363,8 @@ theorem readsRespects_getCurDomain (aag : PASA L) (l : L) :
 
 /-- A `Grant` edge to an endpoint that a receiver of another label listens on cannot exist: `PolicyWf`'s `grant`/`receive` clause
 gives `control` both ways, and `control` stays within a label. So a capability transfer by `Grant` never crosses labels, and no
-cross-label CDT edge can arise: `cdt_same_label`'s premise (`PasRefined ∧ PolicyWfNI`) is all that is needed, no extra invariant. -/
+cross-label CDT edge can arise: `cdt_same_label`'s premise (`PasRefined ∧ PolicyWfNI`) is all that is needed for derivation edges. (Cross-label
+*finality* is a separate, open obligation of the cap-delete stage.) -/
 theorem PolicyWfNI.grant_same {O I A D : Type} {aag : PAS L O I A D} (h : PolicyWfNI aag) {s r ep : L}
     (hs : s ∈ aag.labels) (hg : (s, .grant, ep) ∈ aag.policy) (hr : (r, .receive, ep) ∈ aag.policy) : s = r :=
   h.control_same hs ((h.wfAll s hs).2.2.1 s r ep hg hr).1
@@ -398,7 +428,9 @@ theorem exLo : ReadsEquiv (exAag ExL.lo) exS exT := by
       curTime := rfl
       consumedTime := rfl
       domainTime := rfl
-      curSc := fun _ => rfl }
+      curSc := fun _ => rfl
+      workUnits := rfl
+      releaseQueue := rfl }
   intro d hd
   have hd' : d = ExL.lo := exReads hd
   subst hd'
@@ -414,6 +446,7 @@ theorem exLo : ReadsEquiv (exAag ExL.lo) exS exT := by
       asids := ?_
       hyp := ?_
       fpu := fun _ _ => rfl
+      cdtList := fun _ _ => rfl
       releaseQueue := rfl }
   · intro x hx; simp [exT, exS_kheap_ne (hne x hx)]
   · intro a _ _; exact ⟨rfl, fun p hp => by simp [exS] at hp⟩

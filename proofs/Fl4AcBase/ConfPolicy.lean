@@ -11,8 +11,9 @@ l4v source: `proof/infoflow/InfoFlow.thy` at `f44de69e426184f5edff14aeb8d8e03385
 * `aag_can_read`, `aag_can_read_irq`, `aag_can_read_asid`, `aag_can_read_domain`, `aag_can_affect_label`,
   `aag_can_affect*` → `PAS.canRead*`, `PAS.canAffectLabel`, `PAS.canAffect*`.
 * `pas_domains_distinct` → `PasDomainsDistinct`; `pas_wellformed_noninterference` (`PasUpdates.thy:22`) → `PolicyWfNI`
-  (per-label `PolicyWf`, distinct domains; l4v's `SilcLabel` clause is dropped: FL4 has no silc label, and its job — a
-  derivation edge never crosses labels — is `cdt_same_label` in `P4/AcConf`).
+  (per-label `PolicyWf`, distinct domains; l4v's `SilcLabel` clause is dropped: FL4 has no silc label. `cdt_same_label` in `P4/AcConf`
+  covers only the part of `silc_inv` about derivation edges: **cross-label finality** (`isFinalCap'` scans every slot; a cap's
+  finality may depend on another label's slots) is an **open obligation for the cap-delete stage** (C4)).
 
 FL4 MCS design clauses (not in l4v, whose InfoFlow proof has no MCS): tags **R1**–**R4**, **A1**, **A2** and `ntfnBind`
 as in the proposal §2 table.
@@ -174,16 +175,19 @@ structure PolicyWfNI {O I A D : Type} (aag : PAS L O I A D) : Prop where
   distinct : aag.DomainsDistinct
   schedMutual : SchedMutual aag.policy
 
-/-- **The confidentiality configuration** (Architect ruling 2026-12-07; separate from P1/P2's `NUM_DOMAINS = 1`): `n ≥ 2`
-domains, in bijection with the `n` labels, each domain's label set a singleton. -/
+/-- **The confidentiality configuration** (Architect ruling 2026-12-07; separate from P1/P2's `NUM_DOMAINS = 1`): `n ≥ 2` domains
+(injectively embedded in the domain type `D`: the spec's domain type is wider than `numDomains`) in bijection with `n` labels, each
+of their label sets a singleton; the spare domains of `D` have one label too (l4v's remark on `pas_domains_distinct`: an empty
+domain goes into some label), so `DomainsDistinct` follows. `exCfg` is an inhabitant. -/
 structure NIConfig {O I A D : Type} (aag : PAS L O I A D) where
   numDomains : Nat
   two_le : 2 ≤ numDomains
   dom : Fin numDomains → D
   lab : Fin numDomains → L
-  dom_bij : Function.Bijective dom
+  dom_inj : Function.Injective dom
   lab_inj : Function.Injective lab
   abs_eq : ∀ i, aag.domainAbs (dom i) = {lab i}
+  spare : ∀ d, d ∉ Set.range dom → ∃ l, aag.domainAbs d = {l}
 
 namespace NIConfig
 
@@ -192,8 +196,10 @@ variable {O I A D : Type} {aag : PAS L O I A D}
 /-- A confidentiality configuration makes domains distinct. -/
 theorem distinct (c : NIConfig aag) : aag.DomainsDistinct := by
   intro d
-  obtain ⟨i, rfl⟩ := c.dom_bij.2 d
-  exact ⟨c.lab i, c.abs_eq i⟩
+  by_cases h : d ∈ Set.range c.dom
+  · obtain ⟨i, rfl⟩ := h
+    exact ⟨c.lab i, c.abs_eq i⟩
+  · exact c.spare d h
 
 end NIConfig
 
@@ -300,6 +306,69 @@ example : SubjectAffects (gOf [(lo, .timerBound, mid), (hi, .receive, mid), (hi,
   .send (auth := .timerBound) (ep := mid) (l' := hi) (by simp [gOf]) (by decide) (by simp [gOf]) (by simp [gOf])
 example : SubjectAffects (gOf [(hi, .receive, mid), (hi, .receive, aux), (lo, .timerBound, mid)]) lo aux :=
   .epBoundTrans (tcb := hi) (ntfn := mid) (auth := .timerBound) (by simp [gOf]) (by simp [gOf]) (by simp [gOf]) (by decide)
+
+/-! ### An inhabitant of `PolicyWfNI` and `NIConfig` (two labels, three domains) -/
+
+/-- Two labels. -/
+inductive Lv | lo | hi
+deriving DecidableEq
+
+/-- Every label has every authority over itself; between the two labels only `syncSend` (mutual flow) and `schedBind`
+(donation allowed). -/
+def edgeB (a : Lv) (x : Auth) (b : Lv) : Bool :=
+  decide (a = b) || (match x with | .syncSend => true | .schedBind => true | _ => false)
+
+/-- The policy abstraction over three domains: `0 ↦ lo`, `1 ↦ hi`, and the spare `2 ↦ lo`. -/
+def exPas (sub : Lv) : PAS Lv Unit Unit Unit (Fin 3) where
+  objAbs := fun _ => Lv.lo
+  asidAbs := fun _ => Lv.lo
+  irqAbs := fun _ => Lv.lo
+  policy := {e | edgeB e.1 e.2.1 e.2.2 = true}
+  subject := sub
+  mayActivate := False
+  mayEditReadyQueues := False
+  maySendIrqs := False
+  mayFireTimers := False
+  mayChangeDomains := False
+  domainAbs := fun d => if d.val = 1 then {Lv.hi} else {Lv.lo}
+  replyGrantLabels := ∅
+
+theorem exPas_wf (sub : Lv) : (exPas sub).PolicyWf := by
+  unfold PAS.PolicyWf
+  repeat' apply And.intro
+  all_goals simp_all [exPas, edgeB]
+
+theorem exPas_mutual (sub : Lv) : SchedMutual (exPas sub).policy := by
+  intro a b _ _
+  have hsy : ∀ x y : Lv, (x, Auth.syncSend, y) ∈ noSchedGraph (exPas sub).policy := by
+    intro x y; simp [noSchedGraph, exPas, edgeB]
+  exact ⟨.ep (auth := .syncSend) (hsy a b) (by decide), .ep (auth := .syncSend) (hsy b a) (by decide)⟩
+
+theorem exPas_ni (sub : Lv) : PolicyWfNI (exPas sub) where
+  wfAll := fun l _ => exPas_wf l
+  distinct := fun d => by
+    by_cases h : d.val = 1
+    · exact ⟨Lv.hi, by simp [exPas, h]⟩
+    · exact ⟨Lv.lo, by simp [exPas, h]⟩
+  schedMutual := exPas_mutual sub
+
+/-- The confidentiality configuration of the example: domains `0` and `1`, labels `lo` and `hi`. -/
+def exCfg : NIConfig (exPas Lv.lo) where
+  numDomains := 2
+  two_le := Nat.le_refl 2
+  dom := fun i => ⟨i.val, by have := i.isLt; omega⟩
+  lab := fun i => if i.val = 1 then Lv.hi else Lv.lo
+  dom_inj := fun a b h => Fin.ext (by simpa using congrArg Fin.val h)
+  lab_inj := fun a b h => by
+    have ha := a.isLt
+    have hb := b.isLt
+    apply Fin.ext
+    by_cases h1 : a.val = 1 <;> by_cases h2 : b.val = 1 <;> simp [h1, h2] at h <;> omega
+  abs_eq := fun i => by by_cases h : i.val = 1 <;> simp [exPas, h]
+  spare := fun d hd => by
+    have h2 : ¬ d.val < 2 := fun h => hd ⟨⟨d.val, h⟩, Fin.ext rfl⟩
+    have h1 : d.val ≠ 1 := by omega
+    exact ⟨Lv.lo, by simp [exPas, h1]⟩
 
 end Examples
 

@@ -24,7 +24,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type}
+variable {L Z : Type} [ExtView Z]
 
 /-- The object is not an architecture object. -/
 def NonArch (ko : KernelObject) : Prop := ∀ a, ko ≠ .archObj a
@@ -70,6 +70,7 @@ theorem write_same (h : StatesEquivFor P Q R S s t) (p : ObjRef) {ko : KernelObj
     · simp [updK, Function.update_of_ne e, h.kheap x hx]
   machine := h.machine
   cdt := h.cdt
+  cdtList := h.cdtList
   isOriginal := h.isOriginal
   irqStates := h.irqStates
   irqNode := h.irqNode
@@ -100,6 +101,7 @@ theorem write_unobs (h : StatesEquivFor P Q R S s t) {p : ObjRef} (hp : ¬ P p) 
     simp [updK, Function.update_of_ne e, h.kheap x hx]
   machine := h.machine
   cdt := h.cdt
+  cdtList := h.cdtList
   isOriginal := h.isOriginal
   irqStates := h.irqStates
   irqNode := h.irqNode

@@ -10,6 +10,11 @@ P4 (DESIGN.md §9), confidentiality **C2, the first `reads_respects`: Signal and
   precondition `SigPending`, not assumed away elsewhere.
 * `sendIpc_nbDrop_reads_respects`: a non-blocking send on an endpoint with no receiver queued (`idleEP` or `sendEP`) does nothing:
   the NBSend drop.
+**How much this says.** `SigPending` is narrow (it is the whole Signal precondition, and it excludes every waking branch);
+`AffectsEquiv` is trivially true when the subject cannot affect the observer, so `ReadsRespects` is meaningful only together
+with integrity (which says what the subject may write) and with the wake-up stage. The theorems are the unit the later stages are
+built on, not a statement about whole syscalls. `schedBind` is also read in the reverse direction by the return path (review
+note P2-5): C3 adds it where the donation steps are covered.
 No [J]/[P]/[W]; no `PasRefined`, no hook: the theorems hold for every policy. The policy enters through the **equivalences**:
 * an observed notification (readable by the subject, or readable by the observer `l` when the subject can affect `l`) is equal in the
   two runs, so both runs store the same object (`write_same`);
@@ -30,7 +35,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type} [StateExt Z]
+variable {L Z : Type} [StateExt Z] [ExtView Z]
 
 /-! ### Signal on a notification with no waiter -/
 
@@ -201,7 +206,9 @@ theorem wReadsEquiv_lo : ReadsEquiv (wAag (gOf [(ExL.lo, .notify, ExL.hi)]) ExL.
       curTime := rfl
       consumedTime := rfl
       domainTime := rfl
-      curSc := fun _ => rfl }
+      curSc := fun _ => rfl
+      workUnits := rfl
+      releaseQueue := rfl }
   intro d hd
   have hd' : d = ExL.lo := wReads_notify hd rfl
   subst hd'
@@ -220,6 +227,7 @@ theorem wReadsEquiv_lo : ReadsEquiv (wAag (gOf [(ExL.lo, .notify, ExL.hi)]) ExL.
       asids := fun a _ _ => ⟨rfl, fun p hp => by simp [wS, exS] at hp⟩
       hyp := fun x hx => ⟨rfl, rfl, by simp [hwVcpuOf, vcpuAt, wS, hne x hx]⟩
       fpu := fun _ _ => rfl
+      cdtList := fun _ _ => rfl
       releaseQueue := rfl }
 
 theorem wAffects_lo : AffectsEquiv (wAag (gOf [(ExL.lo, .notify, ExL.hi)]) ExL.lo) ExL.lo (wS 0 nIdle) (wS 0 nAct) := by
@@ -243,6 +251,7 @@ theorem wAffects_lo : AffectsEquiv (wAag (gOf [(ExL.lo, .notify, ExL.hi)]) ExL.l
       asids := fun a _ _ => ⟨rfl, fun p hp => by simp [wS, exS] at hp⟩
       hyp := fun x hx => ⟨rfl, rfl, by simp [hwVcpuOf, vcpuAt, wS, hd x hx]⟩
       fpu := fun _ _ => rfl
+      cdtList := fun _ _ => rfl
       releaseQueue := rfl }
 
 /-- **L→H Signal, non-vacuous**: from two states `lo` cannot distinguish, the signals to `hi`'s notification leave states that
@@ -288,7 +297,9 @@ theorem signal_hi_to_lo_affects_premise :
         curTime := rfl
         consumedTime := rfl
         domainTime := rfl
-        curSc := fun _ => rfl }
+        curSc := fun _ => rfl
+        workUnits := rfl
+        releaseQueue := rfl }
     intro d hd
     have hd' : d = ExL.hi := by
       induction hd <;> simp_all [gOf, wAag]
@@ -308,6 +319,7 @@ theorem signal_hi_to_lo_affects_premise :
         asids := fun a _ _ => ⟨rfl, fun p hp => by simp [wS, exS] at hp⟩
         hyp := fun x hx => ⟨rfl, rfl, by simp [hwVcpuOf, vcpuAt, wS]⟩
         fpu := fun _ _ => rfl
+        cdtList := fun _ _ => rfl
         releaseQueue := rfl }
   · intro h
     have hc : (wAag (gOf [(ExL.hi, .notify, ExL.lo)]) ExL.hi).canAffectLabel ExL.lo :=
