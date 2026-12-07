@@ -142,10 +142,34 @@ theorem decodeFrInvMap_facts {label : Data} {args : List Data} {cte : CslotPtr} 
       subst hpt
       unfold checkVpAlignment at h5
       obtain ⟨-, h6⟩ := unlessE_ok h5
-      obtain ⟨a3, s3, -, h7⟩ := bindE_ok h6
+      obtain ⟨a3, s3, h6', h7⟩ := bindE_ok h6
+      obtain ⟨ea3, es3⟩ := returnOk_ok h6'
+      subst ea3
+      subst es3
       cases md with
-      | none => trace_state; sorry
-      | some am => trace_state; sorry
+      | none =>
+        obtain ⟨a4, s4, h8, h9⟩ := bindE_ok h7
+        obtain ⟨-, es4⟩ := returnOk_ok h8
+        subst es4
+        obtain ⟨-, h10⟩ := whenE_ok h9
+        obtain ⟨a5, s5, h11, h12⟩ := bindE_ok h10
+        obtain ⟨hl5, es5⟩ := getsThe_memV (liftE_ok h11)
+        subst es5
+        obtain ⟨hlev, h13⟩ := unlessE_ok h12
+        obtain ⟨a6, s6, h14, h15⟩ := bindE_ok h13
+        obtain ⟨a7, s7, h16, h17⟩ := bindE_ok h15
+        obtain ⟨a8, s8, h18, h19⟩ := bindE_ok h17
+        obtain ⟨e8, -⟩ := returnOk_ok h19
+        obtain ⟨-, es6⟩ := returnOk_ok h14
+        obtain ⟨-, es7⟩ := returnOk_ok h16
+        obtain ⟨ea8, es8⟩ := returnOk_ok h18
+        subst es6 es7 es8
+        subst e8
+        refine ⟨rfl, hl.2, p, R, sz, dev, none, asid, the args[0]?, a2, v0, a5.1, a5.2, hvc, hv2, hn2, hl5, hlev, _, _, ?_⟩
+        sorry
+      | some am =>
+        obtain ⟨asid', vaddr'⟩ := am
+        sorry
     · rw [if_neg hl] at h
       exact absurd (Prod.mk.inj (throwE_mem h)).1 (by intro x; cases x)
   | _ => exact (fail_no (liftE_ok h)).elim
