@@ -84,7 +84,9 @@ theorem EKm.setVcpu (p : ObjRef) (v : Vcpu) : EKm ct (Fl4SpecA64.setVcpu p v : S
   intro σ x hx
   unfold Fl4SpecA64.setVcpu at hx
   obtain ⟨old, hk, ht, hx2⟩ := setObject_type hx
-  have hold : ∃ a, old = .archObj a := by cases old <;> simp [aType] at ht ⊢
+  have hold : ∃ a, old = .archObj a := by
+    cases old <;> simp [aType] at ht ⊢
+    all_goals (split at ht <;> simp at ht)
   obtain ⟨a, rfl⟩ := hold
   rw [hx2]
   have hne : ∀ q, q ≠ p → (updHeap σ p (.archObj (.vcpu v))).kheap q = σ.kheap q := fun q hq => by
@@ -125,6 +127,39 @@ theorem EKm.asUser {α : Type} (f : UserMonad α) : EKm ct (Fl4SpecA64.asUser ct
   rw [e6]
   exact EK.of_ctSet rfl hk rfl rfl
 
+/-- A read of another thread's register through `asUser` rewrites its TCB with itself. -/
+theorem EKm.asUserGet (t : ObjRef) (r : Register) : EKm ct (Fl4SpecA64.asUser t (getRegister r) : SMonad Unit Word) := by
+  intro σ x hx
+  unfold Fl4SpecA64.asUser at hx
+  obtain ⟨⟨tc, s0⟩, h1, g1⟩ := bind_mem hx
+  obtain ⟨hk, es⟩ := getsTheTcb_mem h1
+  dsimp only at hk es g1
+  subst es
+  obtain ⟨y2, h2, g2⟩ := bind_mem g1
+  have e2 := pure_mem h2
+  subst e2
+  obtain ⟨⟨⟨a, uc'⟩, s3⟩, h3, g3⟩ := bind_mem g2
+  have es3 : s3 = s0 := by
+    unfold NonDet.selectF at h3
+    exact h3.2
+  subst es3
+  have hu : (a, uc') = ((archTcbContextGet tc.tcbArch) r, archTcbContextGet tc.tcbArch) := h3.1
+  obtain ⟨-, hu'⟩ := Prod.mk.inj hu
+  subst hu'
+  obtain ⟨y4, h4, g4⟩ := bind_mem g3
+  have e4 := pure_mem h4
+  subst e4
+  obtain ⟨⟨u, s5⟩, h5, g5⟩ := bind_mem g4
+  obtain ⟨-, -, e5⟩ := setObject_memC h5
+  cases e5
+  have e6 := pure_mem g5
+  rw [e6]
+  refine EK.of_ck rfl ?_
+  funext q
+  by_cases hq : q = t
+  · subst hq; simp [updHeap, hk]; rfl
+  · simp [updHeap, Function.update_of_ne hq]
+
 theorem EKm.setRunVcpu (v : Option ObjRef) : EKm ct (Fl4SpecA64.setRunVcpu ct v : SMonad Unit Unit) := by
   intro σ x hx
   unfold Fl4SpecA64.setRunVcpu at hx
@@ -132,9 +167,9 @@ theorem EKm.setRunVcpu (v : Option ObjRef) : EKm ct (Fl4SpecA64.setRunVcpu ct v 
   rw [e]
   exact EK.of_ctSet rfl hk rfl rfl
 
-theorem EKm.setThreadState (st : ThreadState) : EKm ct (setThreadState ct st : SMonad Unit Unit) := by
+theorem EKm.setThreadState (st : ThreadState) : EKm ct (Fl4SpecA64.setThreadState ct st : SMonad Unit Unit) := by
   intro σ x hx
-  unfold setThreadState at hx
+  unfold Fl4SpecA64.setThreadState at hx
   obtain ⟨⟨u, s⟩, h1, g⟩ := bind_mem hx
   obtain ⟨tc, hk, e⟩ := threadSet_memF h1
   cases e
@@ -156,6 +191,7 @@ macro "ekv" : tactic => `(tactic| repeat' first
   | exact EKm.getsTheTcb _
   | exact EKm.setVcpu _ _
   | exact EKm.asUser _
+  | exact EKm.asUserGet _ _
   | exact EKm.setRunVcpu _
   | exact EKm.modify _ (fun _ => ⟨rfl, rfl⟩)
   | refine EKm.when ?_
@@ -201,8 +237,8 @@ theorem EKm.fl4ReadStateToFrame (vc frame : ObjRef) (m : Word) :
 
 /-- **`fl4CompleteRun ct`** writes only the VCPU objects and `ct`'s own TCB (the timeout handler is kept). -/
 theorem EKm.fl4CompleteRun (stop : RunStop) (w1 w2 w3 : Word) :
-    EKm ct (fl4CompleteRun ct stop w1 w2 w3 : SMonad Unit Unit) := by
-  unfold fl4CompleteRun getRunVcpu threadGet
+    EKm ct (Fl4SpecA64.fl4CompleteRun ct stop w1 w2 w3 : SMonad Unit Unit) := by
+  unfold Fl4SpecA64.fl4CompleteRun getRunVcpu threadGet
   refine EKm.bind (EKm.bind (EKm.getsTheTcb _) fun _ => EKm.pure _) fun vo => ?_
   rcases vo with _ | vc
   · exact EKm.pure _
