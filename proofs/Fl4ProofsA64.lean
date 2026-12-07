@@ -2890,3 +2890,4 @@ import Fl4ProofsA64.P4.ConfFrame2
 import Fl4ProofsA64.P4.ConfRelease
 import Fl4ProofsA64.P4.ConfTransfer
 import Fl4ProofsA64.P4.ConfWake
+import Fl4ProofsA64.P4.ConfSendPartner
