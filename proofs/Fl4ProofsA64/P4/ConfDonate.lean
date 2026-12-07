@@ -175,9 +175,7 @@ theorem donMid_cur (σ : State Unit) (f : ObjRef) (xf : Tcb) : (donMid σ f xf).
 theorem donMid_noSwitch {σ : State Unit} (h : NoSwitch σ) (f : ObjRef) (xf : Tcb) : NoSwitch (donMid σ f xf) := by
   intro a ha
   unfold donMid at ha
-  split_ifs at ha with hc
-  · cases ha
-  · exact h a ha
+  split_ifs at ha <;> first | exact h a ha | cases ha
 
 theorem schedContextDonate_eq {σ : State Unit} {sc d f : ObjRef} {c : SchedContext} {n : Nat} {xf xd : Tcb}
     (hsc : σ.kheap sc = some (.schedContext c n)) (hcf : c.scTcb = some f) (hf : σ.kheap f = some (.tcb xf))
