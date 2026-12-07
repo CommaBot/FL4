@@ -97,7 +97,6 @@ theorem receiveIpc_eq_after_null {σ : State Z} {p e : ObjRef} (hQ : NtfnQuiet p
     rw [nd_bind_one (getNotification_eq hn)]
     have hia := quiet_hia hna
     rw [if_neg (show ¬ ((some n : Option ObjRef) ≠ none ∧ isActive nt = true) by simp [hia])]
-    simp only [NonDet.when]
     by_cases hbl : block = true
     · have hnoop : maybeReturnSc (Z := Z) (the (some n)) p σ = ({((), σ)}, False) := maybeReturnSc_noop hx hn hsc hns
       rw [if_pos (show (some n : Option ObjRef) ≠ none ∧ block = true from ⟨by simp, hbl⟩), nd_bind_one hnoop]
@@ -130,7 +129,6 @@ theorem receiveIpc_eq_after_reply {σ : State Z} {p e r : ObjRef} (hQ : NtfnQuie
     rw [nd_bind_one (getNotification_eq hn)]
     have hia := quiet_hia hna
     rw [if_neg (show ¬ ((some n : Option ObjRef) ≠ none ∧ isActive nt = true) by simp [hia])]
-    simp only [NonDet.when]
     by_cases hbl : block = true
     · have hnoop : maybeReturnSc (Z := Z) (the (some n)) p σ = ({((), σ)}, False) := maybeReturnSc_noop hx hn hsc hns
       rw [if_pos (show (some n : Option ObjRef) ≠ none ∧ block = true from ⟨by simp, hbl⟩), nd_bind_one hnoop]
