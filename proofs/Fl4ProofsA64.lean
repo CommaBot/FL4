@@ -2776,7 +2776,6 @@ import Fl4ProofsA64.P4.AcExtDec1
 import Fl4ProofsA64.P4.AcExtDec2
 import Fl4ProofsA64.P4.AcArchWireS3b
 import Fl4ProofsA64.P4.AcFinKppCarry
-import Fl4ProofsA64.P4.AcWitDebtS3b
 import Fl4ProofsA64.P4.AcWitSyscallS3b
 import Fl4ProofsA64.P4.AcWitRecvS3b
 import Fl4ProofsA64.P4.AcWitCombS3b

@@ -113,20 +113,19 @@ theorem invokeIrqControl_decoded {σ : State Z} {label : Data} {args : List Data
   obtain ⟨-, ha⟩ := decodeIrqControl_auth hp hsrc hx hdec
   exact invokeIrqControl_step hp ha hy
 
-/-- **`IRQHandler`**: decode + perform. Hooks: `hDel`/`hDelSrc` (S2f's `capDeleteOne`, the Architect's `hDel` gate). -/
+/-- **`IRQHandler`**: decode + perform. Hook: `hDel` (S2f's `capDeleteOne`). -/
 theorem invokeIrqHandler_decoded {σ : State Z} {label : Data} {irq : Irq} {cps : List (Cap × CslotPtr)}
     {inv : IrqHandlerInvocation} {s' : State Z} (hp : PasRefined aag σ)
     (hh : HeldOwned aag σ (.irqHandlerCap irq))
     (hx : ∀ c ∈ cps, aag.objAbs c.2.1 = aag.subject ∧ capsOfState σ c.2 = some c.1)
     {G : State Z → Prop} (hDel : ∀ slot : CslotPtr, aag.objAbs slot.1 = aag.subject → ∀ s : State Z, PasRefined aag s → G s →
       ∀ x ∈ ((capDeleteOne slot : SMonad Z Unit) s).1, Integrity aag s x.2 ∧ PasRefined aag x.2)
-    (hG : G σ) (hDelSrc : ∀ slot src cap, aag.objAbs slot.1 = aag.subject → ∀ s : State Z, PasRefined aag s →
-      capsOfState s src = some cap → ∀ x ∈ ((capDeleteOne slot : SMonad Z Unit) s).1, capsOfState x.2 src = some cap)
+(hG : G σ)
     (hdec : (Except.ok inv, s') ∈ ((decodeIrqHandlerInvocation label irq cps : SEMonad Z IrqHandlerInvocation) σ).1)
     {y : Unit × State Z} (hy : y ∈ ((invokeIrqHandler inv : SMonad Z Unit) σ).1) :
     Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
   obtain ⟨-, ha⟩ := decodeIrqHandler_auth hp hh hx hdec
-  exact invokeIrqHandler_step hp ha hDel hG hDelSrc hy
+  exact invokeIrqHandler_step hp ha hDel hG hy
 
 /-! ## Wiring: the lookups give `HeldOwned` -/
 

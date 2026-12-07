@@ -254,9 +254,7 @@ theorem decPost_cnode (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK'') (h
   | cancelBadgedSendsCall c => exact perform_cnode_cancelBadged hm hpp F.ipc.k C D hy
 
 theorem decPost_irqHandler {irq : Irq} (hc : cap = .irqHandlerCap irq)
-    (hm : aag.mayEditReadyQueues)
-    (hDelSrc : ∀ sl src c, aag.objAbs sl.1 = aag.subject → ∀ s : State Unit, PasRefined aag s →
-      capsOfState s src = some c → ∀ x ∈ ((capDeleteOne sl : SMonad Unit Unit) s).1, capsOfState x.2 src = some c) :
+    (hm : aag.mayEditReadyQueues) :
     DecPost aag σ blocking calling donate r s' := by
   refine decPost_ro F hl h fun oper ho σp C hcd hpp y hy => ?_
   subst hc
@@ -265,7 +263,7 @@ theorem decPost_irqHandler {irq : Irq} (hc : cap = .irqHandlerCap irq)
   obtain ⟨inv, eo, hi⟩ := liftME_ok ho
   subst eo
   exact perform_irqHandler F.pas hpp C (HeldOwned.of_slot LU.cap.own LU.cap.cap)
-    (fun c hcm => ⟨(LU.extra c hcm).own, (LU.extra c hcm).cap⟩) hm (F.kk.carry C) hDelSrc hi hy
+    (fun c hcm => ⟨(LU.extra c hcm).own, (LU.extra c hcm).cap⟩) hm (F.kk.carry C) hi hy
 
 theorem decPost_untyped {dev : Bool} {p : ObjRef} {n f : Nat} (hc : cap = .untypedCap dev p n f)
     (hv : UtValid p n f) (hdom : aag.subject ∈ aag.domainAbs σ.curDomain) (hP : ResetChunkBitsP)

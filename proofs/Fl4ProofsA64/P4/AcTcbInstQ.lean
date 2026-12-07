@@ -1,13 +1,12 @@
 /-
 P4 (DESIGN.md §9), S2c, AArch64: **c3 at S2f's `FinK''`** (`FinK ∧ BlkQ`, `P4/AcFinBlkFin`): the TCB-slot install keeps
-`FinK''`, and `threadControlSched` closes its `hInst` / `hKt` sockets from it.
+`FinK''`.
 
 * `KBb.capInsert`: `capInsert` keeps thread states and queue members (`BR`), so `BlkQ`.
 * `fl4InstallTcbCap_finK`: the delete (`fl4CapDelete_fin` at `FinK''`, `finStable_k'`) then the insert, at `FinK''`.
-* `fl4InvokeTcb_sched_finK`: `threadControlSched` from `FinK''` at the entry; `BlkAt` of the target at the tail comes from
-  the post-delete `BlkQ` (`hInst` discharged), the tail keeps `FinK` (`schedTail_K`, `hKt` closed).
 Premises (named, as `AcTcbThread`): `hmq`; `FinRest aag FinK''` / `ArchFinOk aag FinK''` (the finaliser arms at `FinK''`,
-`P4/AcFinArmsK`); the target and the source slot are the subject's; `InstOk` per cap.
+`P4/AcFinArmsK`); the target and the source slot are the subject's; `InstOk` per cap. (`threadControlSched` is
+`AcArmRestSched.perform_tcb_schedL`.)
 -/
 import Fl4ProofsA64.P4.AcTcbPrioK
 import Fl4ProofsA64.P4.AcFinArmsK
@@ -89,38 +88,6 @@ theorem fl4InstallTcbCap_fpeK (hr : FinRest aag FinK'') (ha : ArchFinOk aag FinK
     obtain ⟨nc, src⟩ := p
     obtain ⟨hs, hpol, hfb⟩ := hI nc src rfl
     exact fl4InstallTcbCap_finK hr ha hp hk hown hs hpol hfb hy
-
-/-- **`threadControlSched` keeps `Integrity ∧ PasRefined ∧ FinK`** from `FinK''` at the entry: `hInst` and `hKt` both closed
-by `BlkQ` (`BlkAt.of_blkQ` of the post-delete state, `schedTail_K`). -/
-theorem fl4InvokeTcb_sched_finK (hmq : aag.mayEditReadyQueues) (hr : FinRest aag FinK'') (ha : ArchFinOk aag FinK'')
-    {target : ObjRef} {slot : CslotPtr} {fh : Option (Cap × CslotPtr)} {α β : Type}
-    {mcp : Option (Priority × α)} {priority : Option (Priority × β)} {sc : Option (Option ObjRef)}
-    (hown : aag.objAbs target = aag.subject) (hfh : InstOk aag target fh)
-    (hsc : ∀ p, sc = some (some p) → aag.objAbs p = aag.subject)
-    (hScOwn : ∀ σ : State Unit, PasRefined aag σ → ∀ x s, σ.kheap target = some (.tcb x) →
-      x.tcbSchedContext = some s → aag.objAbs s = aag.subject)
-    (σ : State Unit) (hp : PasRefined aag σ) (hk : FinK'' σ) :
-    ∀ y ∈ ((do
-      fl4InstallTcbCap target slot 3 fh
-      NonDetE.liftE <| schedTail target mcp priority sc
-      NonDetE.returnOk [] : PMonad Unit (List Data)) σ).1, FinPost aag FinK σ y.2 := by
-  intro y hy
-  rcases bindE_mem hy with ⟨a, s', h1, h2⟩ | ⟨e, s', h1, h2⟩
-  · have F := fl4InstallTcbCap_fpeK hr ha hown hfh σ hp hk _ h1
-    rcases bindE_mem h2 with ⟨a2, s2, h3, h4⟩ | ⟨e2, s2, h3, h4⟩
-    · obtain ⟨a3, s3, h5, e5⟩ := liftE_mem h3
-      have e5' : s2 = s3 := (Prod.mk.inj e5).2
-      subst e5'
-      have P := schedTail_piv hmq hown mcp priority sc hsc hScOwn s' F.2.1 (a3, s2) h5
-      have K := schedTail_K F.2.2.k (BlkAt.of_blkQ F.2.2.blk target) h5
-      have e4 := returnOkE_mem h4
-      subst e4
-      exact ⟨Integrity.trans F.1 P.1, P.2, K⟩
-    · obtain ⟨a3, s3, h5, e5⟩ := liftE_mem h3
-      cases (Prod.mk.inj e5).1
-  · subst h2
-    have F := fl4InstallTcbCap_fpeK hr ha hown hfh σ hp hk _ h1
-    exact ⟨F.1, F.2.1, F.2.2.k⟩
 
 /-- The IPC-buffer install from `FinK''`: only its delete needs it; the rest keeps `FinK`. -/
 theorem fl4InstallTcbFrameCap_fpeK (hmq : aag.mayEditReadyQueues) (hr : FinRest aag FinK'') (ha : ArchFinOk aag FinK'')

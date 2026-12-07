@@ -4,7 +4,7 @@ P4 (DESIGN.md §9), S3b, AArch64: **the invocation of the current thread, over e
 taken from the syscall-entry record.
 
 `ArmRest` is what is **not yet proved** (a follow-up line): `DecPost` for notification, TCB and SchedContext caps, and
-for the VCPU InjectIRQ label. Other premises: `ArchInvOk` **[W]**, `ArchFinOk` **[W]**, `FinRest` and `hDel`/`hDelSrc`
+for the VCPU InjectIRQ label. Other premises: `ArchInvOk` **[W]**, `ArchFinOk` **[W]**, `FinRest`
 (S2f's hooks), the policy flags, [P] constants, and the current thread's running state. New module.
 -/
 import Fl4ProofsA64.P4.AcShellArmsS3b
@@ -50,8 +50,6 @@ structure ArmEnv (aag : PASA L) : Prop where
   arch : ArchInvOk aag
   finRest : FinRest aag FinK''
   archFin : ArchFinOk aag FinK''
-  delSrc : ∀ sl src c, aag.objAbs sl.1 = aag.subject → ∀ s : State Unit, PasRefined aag s →
-    capsOfState s src = some c → ∀ x ∈ ((capDeleteOne sl : SMonad Unit Unit) s).1, capsOfState x.2 src = some c
 
 /-- **The current thread's invocation, at the syscall-entry record.** -/
 theorem handleInvocation_entry {S : Type} {st : machine.Store S} [LawfulStore st] {A : Type}
@@ -83,7 +81,7 @@ theorem handleInvocation_entry {S : Type} {st : machine.Store S} [LawfulStore st
   | endpointCap p b R => exact decPost_endpoint F LU hl h Env.mq rfl
   | replyCap p R => exact decPost_reply F LU hl h Env.mq rfl
   | irqControlCap => exact decPost_irqControl F LU hl h rfl
-  | irqHandlerCap irq => exact decPost_irqHandler F LU hl h rfl Env.mq Env.delSrc
+  | irqHandlerCap irq => exact decPost_irqHandler F LU hl h rfl Env.mq
   | domainCap => exact decPost_domain F LU hl h Env.mq Env.domains rfl
   | schedControlCap => exact decPost_schedControl F LU hl h Env.mq Env.limit Env.minBudget rfl
   | cnodeCap o bits g => exact decPost_cnode F LU hl h Env.mq Env.finRest Env.archFin rfl
