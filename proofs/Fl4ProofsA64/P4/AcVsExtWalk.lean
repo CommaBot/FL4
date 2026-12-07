@@ -52,15 +52,13 @@ theorem entry_pteIn (o : ExtArchObj PTE) (i : Nat) (h : (o.entry i).isPageTableP
     PteIn (.archObj (.ext o)) (o.entry i) := by
   cases o with
   | stage2Root f =>
-    unfold ExtArchObj.entry at h ⊢
     by_cases hi : i < 1024
-    · rw [dif_pos hi]; exact ⟨_, rfl⟩
-    · rw [dif_neg hi] at h; simp [PTE.isPageTablePTE] at h
+    · simp only [ExtArchObj.entry, dif_pos hi]; exact ⟨_, rfl⟩
+    · simp only [ExtArchObj.entry, dif_neg hi] at h; simp [PTE.isPageTablePTE] at h
   | highVSpace f =>
-    unfold ExtArchObj.entry at h ⊢
     by_cases hi : i < 512
-    · rw [dif_pos hi]; exact ⟨_, rfl⟩
-    · rw [dif_neg hi] at h; simp [PTE.isPageTablePTE] at h
+    · simp only [ExtArchObj.entry, dif_pos hi]; exact ⟨_, rfl⟩
+    · simp only [ExtArchObj.entry, dif_neg hi] at h; simp [PTE.isPageTablePTE] at h
 
 /-- **A table descriptor read from a slot is an entry of the slot's table.** -/
 theorem extSlot_read_pteIn {σ : State Z} {sl : ExtSlot} (ht : (sl.read σ).isPageTablePTE = true) :
