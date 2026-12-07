@@ -24,12 +24,14 @@ theorem slots_off {b : Nat} (hb : b = 12 ∨ b = 13) {p slot : Word} (hal : isAl
   obtain ⟨k, hk⟩ := hal
   have hp64 := p.isLt
   rcases hb with rfl | rfl
-  · have hb := uptoEnumStep_bound (L := 2 ^ 12) (a := p) (c := p + mask 12) (p := slot) (by decide) (by decide)
-      (by omega) (by decide) (by unfold mask; bv_omega) hs
+  · have hno : p.toNat + 2 ^ 12 ≤ 2 ^ 64 := by omega
+    have hb := uptoEnumStep_bound (L := 2 ^ 12) (a := p) (c := p + mask 12) (p := slot) (by decide) (by decide)
+      hno (by decide) (by unfold mask; bv_omega) hs
     rw [BitVec.toNat_sub]
     omega
-  · have hb := uptoEnumStep_bound (L := 2 ^ 13) (a := p) (c := p + mask 13) (p := slot) (by decide) (by decide)
-      (by omega) (by decide) (by unfold mask; bv_omega) hs
+  · have hno : p.toNat + 2 ^ 13 ≤ 2 ^ 64 := by omega
+    have hb := uptoEnumStep_bound (L := 2 ^ 13) (a := p) (c := p + mask 13) (p := slot) (by decide) (by decide)
+      hno (by decide) (by unfold mask; bv_omega) hs
     rw [BitVec.toNat_sub]
     omega
 
@@ -77,7 +79,6 @@ theorem performPtInvUnmap_step {σ : State Z} (hp : PasRefined aag σ) (hroot : 
   | some av =>
     obtain ⟨asid, vaddr⟩ := av
     rw [hm] at h1
-    obtain ⟨y2, hy2, h2⟩ := bind_mem h1
     have hpobj : aag.objAbs cap.acapObj = aag.subject := by
       have hobj : cap.acapObj ∈ objRefsAc (.archObjectCap cap) := by
         rcases cap with _ | _ | _ | ⟨p, t, m⟩ | _ | _ | _ | _ <;> simp [ArchCap.isPageTableCap] at hpc
@@ -88,8 +89,7 @@ theorem performPtInvUnmap_step {σ : State Z} (hp : PasRefined aag σ) (hroot : 
       have := (CapPolicyOk.of_slot hp hslot).objs _ _ hobj hau
       rw [hown] at this
       exact (hp.wf.1 _ this).symm
-    -- the unmap proper
-    obtain ⟨z0, hz0, h0⟩ := bind_mem hy2
+    obtain ⟨z0, hz0, h0⟩ := bind_mem h1
     have ez0 : z0 = (cap.acapObj, σ) := hz0
     subst ez0
     obtain ⟨z1, hz1, h1'⟩ := bind_mem h0
@@ -101,12 +101,13 @@ theorem performPtInvUnmap_step {σ : State Z} (hp : PasRefined aag σ) (hroot : 
     obtain ⟨z3, hz3, h3'⟩ := bind_mem h2'
     obtain ⟨i3, p3, v3⟩ := mapMx_storePte_step (ptT := cap.acapPtType) _ p1
       (fun s hs => by rw [slots_tableBase hcal hs]; exact hpobj) hz3
-    have m4 := doMachineOp_MOnly (machineOpLift_keep _) h3'
+    obtain ⟨z4, hz4, h4'⟩ := bind_mem h3'
+    have m4 := doMachineOp_MOnly (machineOpLift_keep _) hz4
     obtain ⟨i4, p4, -⟩ := MOnly.step p3 m4
-    have hslot2 : capsOfState y2.2 ctSlot = some (.archObjectCap cap) := by
+    have hslot2 : capsOfState z4.2 ctSlot = some (.archObjectCap cap) := by
       have := (v1.trans (v3.trans (VsStep.of_mOnly m4))).nv.caps
       rw [this]; exact hslot
-    obtain ⟨i5, p5⟩ := unmapCapTailPt_step p4 cap ctSlot hown hslot2 hpc h2
+    obtain ⟨i5, p5⟩ := unmapCapTailPt_step p4 cap ctSlot hown hslot2 hpc h4'
     exact ⟨Integrity.trans i1 (Integrity.trans i3 (Integrity.trans i4 i5)), p5⟩
 
 end
