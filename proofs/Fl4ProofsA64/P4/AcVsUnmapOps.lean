@@ -145,8 +145,8 @@ theorem findVspaceForAsid_mem {σ : State Z} {asid : Asid} {y}
           rcases ko with _ | _ | _ | _ | _ | _ | ao
           all_goals try exact ⟨by simpa [Option.filter, hkv] using hv, by simp [hkv]⟩
           cases ao <;> first
+            | (exfalso; simp [Option.filter, hkv] at hv; done)
             | exact ⟨by simpa [Option.filter, hkv] using hv, by simp [hkv]⟩
-            | (exfalso; simp [Option.filter, hkv] at hv)
       obtain ⟨hv', hne⟩ := key
       subst hv'
       exact ⟨by rw [← e1a, hvo], fun e he => hne e he⟩
@@ -225,7 +225,8 @@ theorem ptLookupFromLevelN_reach {σ : State Z} (P : ObjRef → Prop)
           · have h7' : (Except.ok ptr, s3) ∈ ((NonDetE.returnOk (pptrFromPte pte) : LFMonad Z ObjRef) σ).1 := h7
             have e7 := returnOkE_mem h7'
             obtain ⟨e7a, e7b⟩ := Prod.mk.inj e7
-            cases e7a
+            have e7a' := Except.ok.inj e7a
+            subst e7a'
             have e7b' := e7b.symm
             subst e7b'
             by_cases hpe : pptrFromPte pte = target
