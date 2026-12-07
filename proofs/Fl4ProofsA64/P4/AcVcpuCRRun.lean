@@ -157,7 +157,10 @@ theorem EKm.asUserGet (t : ObjRef) (r : Register) : EKm ct (Fl4SpecA64.asUser t 
   refine EK.of_ck rfl ?_
   funext q
   by_cases hq : q = t
-  · subst hq; simp [hk]
+  · subst hq
+    have et : ({ tc with tcbArch := archTcbContextSet (archTcbContextGet tc.tcbArch) tc.tcbArch } : Tcb) = tc := by
+      cases tc; rfl
+    simp [updHeap, hk, et]
   · simp [updHeap, Function.update_of_ne hq]
 
 theorem EKm.setRunVcpu (v : Option ObjRef) : EKm ct (Fl4SpecA64.setRunVcpu ct v : SMonad Unit Unit) := by
@@ -179,7 +182,8 @@ theorem EKm.setThreadState (st : ThreadState) : EKm ct (Fl4SpecA64.setThreadStat
     unfold setSchedulerAction
     exact EKm.when (EKm.modify _ fun _ => ⟨rfl, rfl⟩)
   have g' : x ∈ ((setThreadStateAct ct : SMonad Unit Unit) (updHeap σ ct (.tcb { tc with tcbState := st }))).1 := g
-  exact (EK.of_ctSet (σ' := updHeap σ ct (.tcb { tc with tcbState := st })) rfl hk rfl rfl).trans (hs _ x g')
+  have E1 : EK ct σ (updHeap σ ct (.tcb { tc with tcbState := st })) := EK.of_ctSet rfl hk rfl rfl
+  exact E1.trans (hs _ x g')
 
 /-- Closes `EKm` goals made of binds, guards, loops, VCPU writes, `ct`'s register / run-link writes, machine operations. -/
 macro "ekv" : tactic => `(tactic| repeat' first
