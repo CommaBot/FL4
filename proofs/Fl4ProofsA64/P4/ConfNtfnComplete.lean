@@ -62,6 +62,69 @@ theorem completeSignal_out {σ : State Unit} {n p : ObjRef} {x : Tcb} {nt : Noti
   rw [nd_bind_one md, nd_bind_one sc2]
   rfl
 
+/-- The bound-active branch of `receiveIpc`: `p` is a TCB bound to `n` with no scheduling context, `n` an active notification
+without one, `e` an endpoint. -/
+structure BoundActive (p e n : ObjRef) (σ : State Unit) : Prop where
+  thread : ∃ x, σ.kheap p = some (.tcb x) ∧ x.tcbBoundNotification = some n ∧ x.tcbSchedContext = none
+  ep : ∃ q, σ.kheap e = some (.endpoint q)
+  ntfn : ∃ nt b, σ.kheap n = some (.notification nt) ∧ nt.ntfnObj = .activeNtfn b ∧ nt.ntfnSc = none
+
+theorem receiveIpc_bound_out {p e n : ObjRef} {σ : State Unit} (h : BoundActive p e n σ) (badge : Badge) (R : CapRights)
+    (block : Bool) :
+    ∃ x nt b, σ.kheap p = some (.tcb x) ∧ σ.kheap n = some (.notification nt) ∧ nt.ntfnObj = .activeNtfn b ∧
+      receiveIpc (Z := Unit) p (.endpointCap e badge R) block .nullCap σ = ({((), csStep σ n p b nt x)}, False) := by
+  obtain ⟨x, hx, hb, hsc⟩ := h.thread
+  obtain ⟨q, hq⟩ := h.ep
+  obtain ⟨nt, b, hn, hact, hns⟩ := h.ntfn
+  refine ⟨x, nt, b, hx, hn, hact, ?_⟩
+  have bn : getTcbObjRef (Z := Unit) Tcb.tcbBoundNotification p σ = ({(some n, σ)}, False) := by
+    rw [← hb]; exact threadGet_eq _ hx
+  unfold receiveIpc
+  simp only [nd_pure_bind']
+  rw [nd_bind_one (getEndpoint_eq hq), nd_bind_one bn]
+  simp only [nd_pure_bind']
+  rw [nd_bind_one (getNotification_eq hn)]
+  rw [if_pos ⟨by simp, by simp [isActive, hact]⟩]
+  exact completeSignal_out hx hsc hn hact hns
+
+/-- The badge of the notification at `n`, read from the state. -/
+def ntfnOf (σ : State Unit) (n : ObjRef) : Notification :=
+  match σ.kheap n with
+  | some (.notification y) => y
+  | _ => defaultNotification
+
+def badgeOf (σ : State Unit) (n : ObjRef) : Badge :=
+  match (ntfnOf σ n).ntfnObj with
+  | .activeNtfn b => b
+  | _ => 0
+
+/-- **A thread with an active bound notification receives it: respects reads.** The notification is observed (`hn`, from the bound
+edge), so the badge and the new notification are the same in both runs. -/
+theorem receiveIpc_bound_reads_respects (aag : PASA L) (l : L) (p e n : ObjRef) (hn : aag.canRead n) (badge : Badge)
+    (R : CapRights) (block : Bool) :
+    ReadsRespects aag l (BoundActive p e n)
+      (receiveIpc p (.endpointCap e badge R) block .nullCap : SMonad Unit Unit) := by
+  let obj1 : State Unit → KernelObject := fun σ => .tcb (setReg (tcbAt σ p) badge_register (badgeOf σ n))
+  let obj2 : State Unit → KernelObject := fun σ => .notification (ntfnObjUpdate (fun _ => .idleNtfn) (ntfnOf σ n))
+  refine ReadsRespects.of_outcome_unit aag l (fun σ => updK (updK σ p (obj1 σ)) n (obj2 (updK σ p (obj1 σ))))
+    (fun σ h => ?_) (fun s t hI hA hs ht => ?_)
+  · obtain ⟨x, nt, b, hx, hn', hact, hout⟩ := receiveIpc_bound_out h badge R block
+    have hnp : n ≠ p := fun c => by rw [c, hx] at hn'; cases hn'
+    have e1 : tcbAt σ p = x := by simp only [tcbAt, hx]
+    have e2 : ntfnOf σ n = nt := by simp only [ntfnOf, hn']
+    have e3 : badgeOf σ n = b := by simp only [badgeOf, e2, hact]
+    have e4 : ntfnOf (updK σ p (obj1 σ)) n = nt := by
+      simp only [ntfnOf, updK_kheap, Function.update_of_ne hnp, hn']
+    rw [hout]
+    simp only [csStep, obj1, obj2, e1, e3, e4]
+  · have w1 := writeStep_equiv aag l p obj1 (fun _ => NonArch.tcb _) (fun s t hI hA h => by
+      have k1 := kheap_eq_of_obs hI hA h
+      have k2 := kheap_eq_of_obs hI hA (Or.inl hn)
+      simp only [obj1, tcbAt, badgeOf, ntfnOf, k1, k2]) s t hI hA
+    exact writeStep_equiv aag l n obj2 (fun _ => NonArch.notification _) (fun s t hI hA h => by
+      have k := kheap_eq_of_obs hI hA h
+      simp only [obj2, ntfnOf, k]) _ _ w1.1 w1.2
+
 end
 
 end Fl4ProofsA64.P4
