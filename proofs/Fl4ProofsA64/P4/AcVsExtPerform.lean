@@ -8,6 +8,7 @@ subject's: the cap sits in the subject's slot and `StateAsidsToPolicy.asid` make
 No premises.
 -/
 import Fl4ProofsA64.P4.AcVsExtUnmap
+import Fl4ProofsA64.P4.AcVsOps2
 import Fl4ProofsA64.P4.AcCsPrim
 import Fl4ProofsA64.P4.AcCsDerive
 import Fl4ProofsA64.P4.AcIpcPush
@@ -195,28 +196,29 @@ theorem storePte_clear_triple {σ : State Z} (hp : PasRefined aag σ) {ptT : PtT
   exact ⟨i1, p1, NvEq.of_vsUpd hk (by simp [IsVsObj]) (by simp [IsVsObj])⟩
 
 /-- **Clearing every slot of a list** of subject-owned tables. -/
-theorem mapMx_clear {ptT : PtType} (hall : ∀ a : Word, aag.objAbs (tableBase ptT a) = aag.subject) :
+theorem mapMx_clear {ptT : PtType} :
     ∀ (l : List Word) (σ : State Z) {x : Unit × State Z}, PasRefined aag σ →
+      (∀ a ∈ l, aag.objAbs (tableBase ptT a) = aag.subject) →
       x ∈ ((NonDet.mapMx (fun sl => storePte ptT sl .invalidPTE) l : SMonad Z Unit) σ).1 →
       Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ NvEq σ x.2
-  | [], σ, x, hp, h => by
+  | [], σ, x, hp, _, h => by
     have e : x = ((), σ) := h
     rw [e]
     exact ⟨Integrity.refl _ _, hp, fun _ _ _ => Iff.rfl⟩
-  | a :: rest, σ, x, hp, h => by
+  | a :: rest, σ, x, hp, hall, h => by
     obtain ⟨⟨u, s1⟩, h1, h2⟩ := bind_mem (show x ∈ ((storePte ptT a .invalidPTE >>= fun _ =>
       NonDet.mapMx (fun sl => storePte ptT sl .invalidPTE) rest : SMonad Z Unit) σ).1 from h)
-    obtain ⟨i1, p1, n1⟩ := storePte_clear_triple hp (hall a) h1
-    obtain ⟨i2, p2, n2⟩ := mapMx_clear hall rest s1 p1 h2
+    obtain ⟨i1, p1, n1⟩ := storePte_clear_triple hp (hall a (List.mem_cons_self ..)) h1
+    obtain ⟨i2, p2, n2⟩ := mapMx_clear rest s1 p1 (fun s hs => hall s (List.mem_cons_of_mem _ hs)) h2
     exact ⟨Integrity.trans i1 i2, p2, NvEq.trans' n1 n2⟩
 
-/-- **`performExtVSpace .tableUnmap`** of a page table the subject holds. `hall`: every slot of the table lies in a
-table of the subject's label (the table is the subject's, `p` aligned, so its slots are in it). -/
+/-- **`performExtVSpace .tableUnmap`** of a page table the subject holds. `hcal`: the table is aligned
+(S4a's `performPtInvUnmap_step` premise; its slots are then in it, and it is the subject's: the cap confers `control`). -/
 theorem performExtTableUnmap_step {σ : State Z} (hp : PasRefined aag σ) {k : ExtRootKind} {p : ObjRef} {t : PtType}
     {m : Option (Asid × VSpaceRef)} {slot : CslotPtr}
     (hk : k ≠ .stage1) (hown : aag.objAbs slot.1 = aag.subject)
     (hcap : capsOfState σ slot = some (.archObjectCap (.pageTableCap p t m)))
-    (hall : ∀ a : Word, aag.objAbs (tableBase t a) = aag.subject)
+    (hcal : isAligned p (ptBits t))
     {x : List Data × State Z} (h : x ∈ ((performExtVSpace (.tableUnmap k (.pageTableCap p t m) slot) :
       SMonad Z (List Data)) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
@@ -230,7 +232,15 @@ theorem performExtTableUnmap_step {σ : State Z} (hp : PasRefined aag σ) {k : E
     obtain ⟨⟨u1, s1⟩, hA, hB⟩ := bind_mem h
     obtain ⟨i1, p1, n1⟩ := extUnmapTable_step hp hk asid va p (asid_of_cap hp hown hcap ⟨va, rfl⟩) hA
     obtain ⟨⟨u2, s2⟩, hC, hD⟩ := bind_mem hB
-    obtain ⟨i2, p2, n2⟩ := mapMx_clear hall _ s1 p1 hC
+    have hpobj : aag.objAbs p = aag.subject := by
+      have hobj : p ∈ objRefsAc (.archObjectCap (.pageTableCap p t (some (asid, va)))) := by
+        simp [objRefsAc, archObjRefsAc, aobjRef]
+      have hau : Auth.control ∈ capAuthConferred (.archObjectCap (.pageTableCap p t (some (asid, va)))) := by
+        simp [capAuthConferred, archCapAuthConferred]
+      have := (CapPolicyOk.of_slot hp hcap).objs _ _ hobj hau
+      rw [hown] at this
+      exact (hp.wf.1 _ this).symm
+    obtain ⟨i2, p2, n2⟩ := mapMx_clear (ptT := t) _ s1 p1 (fun s hs => by rw [slots_tableBase hcal hs]; exact hpobj) hC
     have hcap2 : capsOfState s2 slot = some (.archObjectCap (.pageTableCap p t (some (asid, va)))) := by
       rw [(NvEq.trans' n1 n2).caps]; exact hcap
     obtain ⟨i3, p3⟩ := tailOnly p2 hown hcap2 (derived_unmapped_pt p t _) hD
