@@ -24,13 +24,6 @@ open Classical
 
 noncomputable section
 
-/-- The ASID roots stay aligned along a step that keeps the VSpace objects and the ASID table. -/
-theorem RootAlignedA.of_keep {σ σ' : State Unit} (hK : VsKeepA σ σ') (h : RootAlignedA σ) : RootAlignedA σ' := by
-  intro hi pl ko r htab hk hpe hnx
-  have hv : IsVsObj ko := hpe.vs
-  refine h hi pl ko r (by rw [← hK.table]; exact htab) ((hK.obj pl hv).1 hk) hpe (fun e he => ?_)
-  exact hnx e ((hK.obj r (by simp [IsVsObj])).2 he)
-
 private theorem pb_asidRep : (2 : Nat) ^ asidRepLen = 65536 := rfl
 private theorem pb_asidLow : (2 : Nat) ^ asidLowLen = 512 := rfl
 

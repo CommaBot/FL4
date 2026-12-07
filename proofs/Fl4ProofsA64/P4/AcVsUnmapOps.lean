@@ -31,6 +31,40 @@ structure VsStep (σ σ' : State Z) : Prop where
   orig : σ'.isOriginalCap = σ.isOriginalCap
   irq : σ'.interruptIrqNode = σ.interruptIrqNode
   asid : σ'.archState.armAsidTable = σ.archState.armAsidTable
+  ra : RootAlignedA σ → RootAlignedA σ'
+
+/-- One object is rewritten: no new pool entry, and an Ext object stays one. -/
+theorem RootAlignedA.write {σ : State Z} {p : ObjRef} {old new : KernelObject} (h : σ.kheap p = some old)
+    (hpe : ∀ r, PoolEnt new r → PoolEnt old r) (hx : (∃ e, old = .archObj (.ext e)) → ∃ e, new = .archObj (.ext e))
+    (A : RootAlignedA σ) : RootAlignedA (updHeap σ p new) := by
+  intro hi pl ko r htab hk hp hnx
+  have old_of : ∃ ko0, σ.kheap pl = some ko0 ∧ PoolEnt ko0 r := by
+    by_cases e : pl = p
+    · subst e
+      simp only [updHeap, Function.update_self, Option.some.injEq] at hk
+      subst hk
+      exact ⟨old, h, hpe r hp⟩
+    · exact ⟨ko, by simpa [updHeap, Function.update_of_ne e] using hk, hp⟩
+  obtain ⟨ko0, hk0, hp0⟩ := old_of
+  refine A hi pl ko0 r htab hk0 hp0 (fun x hxr => ?_)
+  by_cases e : r = p
+  · subst e
+    obtain ⟨x', ex⟩ := hx ⟨x, Option.some.inj (h.symm.trans hxr)⟩
+    exact hnx x' (by simp [updHeap, ex])
+  · exact hnx x (by simpa [updHeap, Function.update_of_ne e] using hxr)
+
+theorem RootAlignedA.shrinkTable {σ σ' : State Z} (hk : σ'.kheap = σ.kheap)
+    (ht : ∀ hi pl, σ'.archState.armAsidTable hi = some pl → σ.archState.armAsidTable hi = some pl)
+    (A : RootAlignedA σ) : RootAlignedA σ' := fun hi pl ko r htab hko hp hnx =>
+  A hi pl ko r (ht hi pl htab) (by rw [← hk]; exact hko) hp (fun x => by rw [← hk]; exact hnx x)
+
+/-- `NvEq`, keeping the ASID roots aligned. -/
+def NvRa (σ σ' : State Z) : Prop := NvEq σ σ' ∧ (RootAlignedA σ → RootAlignedA σ')
+
+theorem NvRa.refl (σ : State Z) : NvRa σ σ := ⟨fun _ _ _ => Iff.rfl, id⟩
+
+theorem NvRa.trans {σ σ' σ'' : State Z} (h1 : NvRa σ σ') (h2 : NvRa σ' σ'') : NvRa σ σ'' :=
+  ⟨fun q ko hv => (h2.1 q ko hv).trans (h1.1 q ko hv), fun h => h2.2 (h1.2 h)⟩
 
 theorem VsStep.refl (σ : State Z) : VsStep σ σ where
   nv := fun _ _ _ => Iff.rfl
@@ -38,6 +72,7 @@ theorem VsStep.refl (σ : State Z) : VsStep σ σ where
   orig := rfl
   irq := rfl
   asid := rfl
+  ra := id
 
 theorem VsStep.trans {σ σ' σ'' : State Z} (h1 : VsStep σ σ') (h2 : VsStep σ' σ'') : VsStep σ σ'' where
   nv := fun q ko hv => (h2.nv q ko hv).trans (h1.nv q ko hv)
@@ -45,10 +80,11 @@ theorem VsStep.trans {σ σ' σ'' : State Z} (h1 : VsStep σ σ') (h2 : VsStep �
   orig := h2.orig.trans h1.orig
   irq := h2.irq.trans h1.irq
   asid := h2.asid.trans h1.asid
+  ra h := h2.ra (h1.ra h)
 
 theorem VsStep.of_mOnly {σ σ' : State Z} (h : MOnly σ σ') : VsStep σ σ' := by
   obtain ⟨ms, rfl, -⟩ := h
-  exact { nv := fun _ _ _ => Iff.rfl, cdt := rfl, orig := rfl, irq := rfl, asid := rfl }
+  exact { nv := fun _ _ _ => Iff.rfl, cdt := rfl, orig := rfl, irq := rfl, asid := rfl, ra := id }
 
 /-- `m` keeps `Integrity`, `PasRefined` and `VsStep` on every outcome from the state `σ`. -/
 def PIVEat (aag : PASA L) {ε α : Type} (σ : State Z) (m : NonDetE (State Z) ε α) : Prop :=
@@ -128,7 +164,8 @@ theorem getPte_mem {σ : State Z} {ptT : PtType} {p : ObjRef} {y : PTE × State 
 theorem VsStep.storePte {σ : State Z} {ptT : PtType} {p : ObjRef} {pte : PTE} {x : Unit × State Z}
     (h : x ∈ ((storePte ptT p pte : SMonad Z Unit) σ).1) : VsStep σ x.2 := by
   obtain ⟨pt, hk, rfl⟩ := storePte_mem h
-  refine { nv := fun q ko hnv => ?_, cdt := rfl, orig := rfl, irq := rfl, asid := rfl }
+  refine { nv := fun q ko hnv => ?_, cdt := rfl, orig := rfl, irq := rfl, asid := rfl
+           ra := RootAlignedA.write hk (fun _ h => by simp [PoolEnt] at h) (fun ⟨_, e⟩ => by cases e) }
   by_cases hq : q = tableBase ptT p
   · subst hq
     constructor

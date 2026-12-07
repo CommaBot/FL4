@@ -98,7 +98,13 @@ theorem poolClear_step {σ : State Z} (hp : PasRefined aag σ) {pl : ObjRef} {f 
       VsStep σ (updHeap σ pl (.archObj (.asidPool (Function.update f lo none)))) := by
   refine ⟨Integrity.of_poolClear hold hf hauth ha, ?_, ?_⟩
   · exact hp.of_vsObjShrink hold rfl rfl rfl rfl (by simp [IsVsObj]) (by simp [IsVsObj]) (pteShrink_poolClear f lo)
-  · refine { nv := fun q ko hnv => ?_, cdt := rfl, orig := rfl, irq := rfl, asid := rfl }
+  · refine { nv := fun q ko hnv => ?_, cdt := rfl, orig := rfl, irq := rfl, asid := rfl
+             ra := RootAlignedA.write hold (fun r hr => ?_) (fun ⟨_, e⟩ => by cases e) }
+    case refine_2 =>
+      obtain ⟨lo', hl⟩ := hr
+      by_cases e : lo' = lo
+      · subst e; simp at hl
+      · exact ⟨lo', by simpa [Function.update_of_ne e] using hl⟩
     by_cases hq : q = pl
     · subst hq
       constructor
@@ -239,7 +245,7 @@ theorem pas_tblNone {σ : State Z} (hp : PasRefined aag σ) (i : AsidHighIndex) 
 theorem deleteAsidPool_step {σ : State Z} (hp : PasRefined aag σ) (base : Asid) (ptr : ObjRef)
     (hall : ∀ a, a ≠ 0 → asidHighBitsOf a = asidHighBitsOf base → aag.asidAbs a = aag.subject) {x : Unit × State Z}
     (h : x ∈ ((deleteAsidPool base ptr : SMonad Z Unit) σ).1) :
-    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ NvEq σ x.2 := by
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ NvRa σ x.2 := by
   unfold deleteAsidPool at h
   obtain ⟨y1, hy1, h1⟩ := bind_mem h
   obtain ⟨-, e1⟩ := hy1
@@ -276,13 +282,18 @@ theorem deleteAsidPool_step {σ : State Z} (hp : PasRefined aag σ) (base : Asid
       rw [e7, e6, htb]
     rw [e72] at f7
     refine ⟨Integrity.trans f4.integrity (Integrity.trans (Integrity.of_tblNone y4.2 _ hall) f7.integrity),
-      f7.pas (pas_tblNone hp1 _), fun q ko hv => ?_⟩
-    exact (f7.vsStep.nv q ko hv).trans ((Iff.rfl : _ ↔ _).trans (f4.vsStep.nv q ko hv))
+      f7.pas (pas_tblNone hp1 _), fun q ko hv => ?_, fun A => ?_⟩
+    · exact (f7.vsStep.nv q ko hv).trans ((Iff.rfl : _ ↔ _).trans (f4.vsStep.nv q ko hv))
+    · refine f7.vsStep.ra (RootAlignedA.shrinkTable (σ := y4.2) rfl (fun hi pl ht => ?_) (f4.vsStep.ra A))
+      simp only [Function.update_apply] at ht
+      split at ht
+      · cases ht
+      · exact ht
   · unfold NonDet.when at h2
     rw [if_neg hc] at h2
     have e : x = ((), σ) := pure_mem h2
     rw [e]
-    exact ⟨Integrity.refl _ _, hp, fun _ _ _ => Iff.rfl⟩
+    exact ⟨Integrity.refl _ _, hp, NvRa.refl _⟩
 
 end
 

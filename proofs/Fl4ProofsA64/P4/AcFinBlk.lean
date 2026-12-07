@@ -287,15 +287,16 @@ theorem KB.bind {α β : Type} {m : SMonad Unit α} {f : α → SMonad Unit β} 
   obtain ⟨y, hy, hx'⟩ := bind_mem hx
   exact (h1 σ y hy).trans (h2 y.1 y.2 x hx')
 
-theorem KB.ofKH {α : Type} {m : SMonad Unit α} (h : KH m) : KB m := fun σ x hx => BRL.of_kheap (h σ x hx)
+theorem KB.ofKH {α : Type} {m : SMonad Unit α} (h : KH m) : KB m := fun σ x hx => BRL.of_kheap (h σ x hx).1
 theorem KB.pure {α : Type} (a : α) : KB (Pure.pure a : SMonad Unit α) := KB.ofKH (KH.pure a)
 theorem KB.gets {α : Type} (f : State Unit → α) : KB (NonDet.gets f : SMonad Unit α) := KB.ofKH (KH.gets f)
-theorem KB.modify (f : State Unit → State Unit) (h : ∀ s, (f s).kheap = s.kheap) :
-    KB (NonDet.modify f : SMonad Unit Unit) := KB.ofKH (KH.modify f h)
+theorem KB.modify (f : State Unit → State Unit) (h : ∀ s, (f s).kheap = s.kheap)
+    (a : ∀ s, (f s).archState.armAsidTable = s.archState.armAsidTable := by intro; rfl) :
+    KB (NonDet.modify f : SMonad Unit Unit) := KB.ofKH (KH.modify f h a)
 theorem KB.doMachineOp {α : Type} (m : NonDet MachineState α) : KB (Fl4SpecA64.doMachineOp m : SMonad Unit α) :=
   KB.ofKH (KH.doMachineOp m)
 theorem KB.same {α : Type} {m : SMonad Unit α} (h : ∀ σ, ∀ x ∈ (m σ).1, x.2 = σ) : KB m :=
-  KB.ofKH fun σ x hx => by rw [h σ x hx]
+  KB.ofKH fun σ x hx => by rw [h σ x hx]; exact HeapSame.refl _
 theorem KB.assert (c : Prop) : KB (NonDet.assert c : SMonad Unit Unit) := KB.same fun σ x hx => by
   obtain ⟨-, e⟩ := hx
   rw [e]

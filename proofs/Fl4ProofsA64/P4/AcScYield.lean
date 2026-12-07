@@ -49,11 +49,12 @@ def yieldBlock (sc : ObjRef) : SMonad Z Bool := do
       pure false
   else pure true
 
-/-- The completion of a pending yield **[J-pending, S3b]**: keeps `Integrity`, `PasRefined` and `curThread`. -/
+/-- The completion of a pending yield of a context `sc` of the state `σ`: keeps `Integrity`, `PasRefined` and `curThread`
+(`o` is the context's own `scYieldFrom`; discharged by `yieldPre_of_links` from `Links`). -/
 def YieldPre (aag : PASA L) (sc : ObjRef) (σ : State Z) : Prop :=
-  ∀ (o : Option ObjRef) (y : Unit × State Z),
-    y ∈ ((NonDet.when (o ≠ none) (do
-        completeYieldTo (the o)
+  ∀ (s0 : SchedContext) (n0 : Nat), σ.kheap sc = some (.schedContext s0 n0) → ∀ (y : Unit × State Z),
+    y ∈ ((NonDet.when (s0.scYieldFrom ≠ none) (do
+        completeYieldTo (the s0.scYieldFrom)
         let o' ← getScObjRef SchedContext.scYieldFrom sc
         NonDet.assert (o' = none)) : SMonad Z Unit) σ).1 →
     Integrity aag σ y.2 ∧ PasRefined aag y.2 ∧ y.2.curThread = σ.curThread
@@ -134,7 +135,7 @@ theorem schedContextYieldTo_step (hmq : aag.mayEditReadyQueues) {σ : State Z} {
   obtain ⟨s0, n0, hk0, e1⟩ := getScObjRef_memC hy1
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj e1
   obtain ⟨⟨u2, σ2⟩, hy2, h2⟩ := bind_mem h1
-  obtain ⟨I2, P2, C2⟩ := hpre _ _ hy2
+  obtain ⟨I2, P2, C2⟩ := hpre s0 n0 hk0 _ hy2
   obtain ⟨⟨u3, σ3⟩, hy3, h3⟩ := bind_mem h2
   have I3 := chainIP ⟨I2, P2⟩ (piv_run (schedContextResume_piv hmq _) P2 hy3)
   have C3 := hrescur _ _ hy3

@@ -26,6 +26,18 @@ def RootAlignedA (σ : State Z) : Prop :=
   ∀ hi pl ko r, σ.archState.armAsidTable hi = some pl → σ.kheap pl = some ko → PoolEnt ko r →
     (∀ e, σ.kheap r ≠ some (.archObj (.ext e))) → isAligned r (ptBits .vsRootPtT)
 
+/-- The ASID roots stay aligned along a step that keeps the VSpace objects and the ASID table. -/
+theorem RootAlignedA.of_keep {σ σ' : State Z} (hK : VsKeepA σ σ') (h : RootAlignedA σ) : RootAlignedA σ' := by
+  intro hi pl ko r htab hk hpe hnx
+  have hv : IsVsObj ko := hpe.vs
+  refine h hi pl ko r (by rw [← hK.table]; exact htab) ((hK.obj pl hv).1 hk) hpe (fun e he => ?_)
+  exact hnx e ((hK.obj r (by simp [IsVsObj])).2 he)
+
+theorem RootAlignedA.of_diff {σ σ' : State Z}
+    (hd : ∀ x, σ'.kheap x = σ.kheap x ∨ ∃ o o', σ.kheap x = some o ∧ σ'.kheap x = some o' ∧ ¬ IsVsObj o ∧ ¬ IsVsObj o')
+    (ha : σ'.archState.armAsidTable = σ.archState.armAsidTable) (h : RootAlignedA σ) : RootAlignedA σ' :=
+  h.of_keep (VsKeepA.of_diff hd ha)
+
 theorem vspaceForAsid_some {σ : State Z} {asid : Asid} {r : ObjRef} (h : vspaceForAsid asid σ = some r) :
     ∃ pl f, σ.archState.armAsidTable (asidHighBitsOf asid) = some pl ∧
       σ.kheap pl = some (.archObj (.asidPool f)) ∧ f (asidLowBitsOf asid) = some (.asidPoolVSpace r) := by

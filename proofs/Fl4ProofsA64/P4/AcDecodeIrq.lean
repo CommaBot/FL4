@@ -139,7 +139,7 @@ theorem decodeIrqHandler_auth {σ : State Z} {label : Data} {irq : Irq} {cps : L
         rcases ite_mem_cases h with ⟨h3, h⟩ | ⟨h3, h⟩
         · obtain ⟨hinv, hs'⟩ := returnOkE_ok h
           rw [hinv]
-          exact ⟨hs', hh, hxc.1, hxc.2⟩
+          exact ⟨hs', hh, hxc.1, hxc.2, fun r r' e => by subst e; simp [isNtfnCap] at h3⟩
         · thr h
       · rw [if_neg hne] at h; thr h
     · rw [if_neg h2] at h

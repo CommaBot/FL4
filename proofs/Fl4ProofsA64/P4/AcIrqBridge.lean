@@ -39,33 +39,43 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {J7 : JSlotA S} {s : S} {a : A} {σ : State Unit} {m : McState}
 
+theorem irqCap_ntfn (hMax : kernelConfig.maxIRQ = 5375)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+    {irq : Irq} (hi : ¬ irq > maxIRQ) {p : ObjRef} {b r}
+    (hc : capsOfState σ (σ.interruptIrqNode irq, []) = some (.notificationCap p b r)) :
+    ∃ y, σ.kheap p = some (.notification y) ∧
+      (∀ q, y.ntfnObj = .waitingNtfn q → ∀ u ∈ q, ∃ x, σ.kheap u = some (.tcb x) ∧
+        x.tcbState = .blockedOnNotification p) ∧
+      (∀ t, y.ntfnBoundTcb = some t → ∃ x, σ.kheap t = some (.tcb x) ∧ x.tcbBoundNotification = some p) := by
+  have hlt : irq.toNat < 5376 := by
+    have : ¬ (BitVec.ofNat 13 5375 : Irq) < irq := by
+      have e : (maxIRQ : Irq) = BitVec.ofNat 13 5375 := by
+        unfold maxIRQ; rw [hMax]; try rfl
+      rw [← e]; exact hi
+    have h2 : irq.toNat ≤ (BitVec.ofNat 13 5375).toNat := BitVec.le_def.1 (BitVec.not_lt.1 this)
+    have h3 : (BitVec.ofNat 13 5375).toNat = 5375 := by decide
+    omega
+  let i : U64 := ⟨BitVec.ofNat 64 irq.toNat⟩
+  have hiv : i.val = irq.toNat := by
+    show (BitVec.ofNat 64 irq.toNat).toNat = irq.toNat
+    rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
+  have hirq : (BitVec.ofNat 13 i.val : Irq) = irq := by
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_ofNat, hiv]
+    exact Nat.mod_eq_of_lt irq.isLt
+  have hth := X.j.1.place.irq i (by omega)
+  have hnode := X.j.1.irq.node i (by omega)
+  obtain ⟨cs, hkc, hw, -⟩ := X.j.1.st.cnode _ 0 hth
+  rw [hirq] at hnode
+  have hh : HolderOkA σ (σ.interruptIrqNode irq) := Or.inr ⟨0, cs, by rw [hnode]; exact hkc, hw⟩
+  exact (AcInvQcapA.ofEntry X).ntfnCap (σ.interruptIrqNode irq, []) p b r hh hc
+
 theorem sigSet_queueBlocked (hMax : kernelConfig.maxIRQ = 5375)
     (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) :
     NtfnQueueBlockedA (sigSet σ) σ := by
   intro p y q hp hy hq t ht
   rcases hp with ⟨irq, hi, b, r, hc⟩ | ⟨q0, x, hk, hb⟩
-  · have hlt : irq.toNat < 5376 := by
-      have : ¬ (BitVec.ofNat 13 5375 : Irq) < irq := by
-        have e : (maxIRQ : Irq) = BitVec.ofNat 13 5375 := by
-          unfold maxIRQ; rw [hMax]; try rfl
-        rw [← e]; exact hi
-      have h2 : irq.toNat ≤ (BitVec.ofNat 13 5375).toNat := BitVec.le_def.1 (BitVec.not_lt.1 this)
-      have h3 : (BitVec.ofNat 13 5375).toNat = 5375 := by decide
-      omega
-    let i : U64 := ⟨BitVec.ofNat 64 irq.toNat⟩
-    have hiv : i.val = irq.toNat := by
-      show (BitVec.ofNat 64 irq.toNat).toNat = irq.toNat
-      rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
-    have hirq : (BitVec.ofNat 13 i.val : Irq) = irq := by
-      apply BitVec.eq_of_toNat_eq
-      rw [BitVec.toNat_ofNat, hiv]
-      exact Nat.mod_eq_of_lt irq.isLt
-    have hth := X.j.1.place.irq i (by omega)
-    have hnode := X.j.1.irq.node i (by omega)
-    obtain ⟨cs, hkc, hw, -⟩ := X.j.1.st.cnode _ 0 hth
-    rw [hirq] at hnode
-    have hh : HolderOkA σ (σ.interruptIrqNode irq) := Or.inr ⟨0, cs, by rw [hnode]; exact hkc, hw⟩
-    obtain ⟨y', hy', hbl, -⟩ := (AcInvQcapA.ofEntry X).ntfnCap (σ.interruptIrqNode irq, []) p b r hh hc
+  · obtain ⟨y', hy', hbl, -⟩ := irqCap_ntfn hMax X hi hc
     rw [hy] at hy'
     cases hy'
     exact hbl q hq t ht
@@ -98,6 +108,29 @@ theorem sigSet_queueBlocked (hMax : kernelConfig.maxIRQ = 5375)
     have hb' := hrelt.blk m' hst
     rw [(hbl w hwm).2] at hb'
     rw [hst, ← hb', hpn]
+
+
+/-- **`BoundShape` on the signalled set**: a thread bound to a signalled notification carries the link back. -/
+theorem sigSet_boundShape (hMax : kernelConfig.maxIRQ = 5375)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) :
+    BoundShape (sigSet σ) σ := by
+  intro p hp y t tc hy hb hk
+  rcases hp with ⟨irq, hi, b, r, hc⟩ | ⟨q0, x, hk0, hb0⟩
+  · obtain ⟨y', hy', -, hlk⟩ := irqCap_ntfn hMax X hi hc
+    rw [hy] at hy'
+    cases hy'
+    obtain ⟨xt, hkt, hxb⟩ := hlk t hb
+    rw [hk] at hkt
+    cases hkt
+    exact hxb
+  · obtain ⟨y', hy', hbt⟩ := tcbBound_of X hk0 hb0
+    rw [hy] at hy'
+    cases hy'
+    rw [hb] at hbt
+    cases hbt
+    rw [hk0] at hk
+    cases hk
+    exact hb0
 
 end
 
@@ -179,7 +212,7 @@ theorem kernelEntryIrq_integrityA {Cs : Set U64} {Clock : A → MachineState →
       ((), τ) ∈ (kOpA (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) σ).1 →
       ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view)
     {Lb : Type} (aag : PASA Lb) (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
-    (hsend : aag.maySendIrqs) (hP : PasRefined aag σ) (h0 : Inv0 σ) (hrb : ∀ n, NotRecvBound n σ)
+    (hsend : aag.maySendIrqs) (hP : PasRefined aag σ) (h0 : Inv0 σ)
     (hS : ∀ x ∈ (fl4UpdateTimestamp (Z := Unit) σ).1, BudgetSuff x.2) :
     kCodeA st ar s a (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ PasRefined aag τ ∧ Integrity aag σ τ)
@@ -206,7 +239,7 @@ theorem kernelEntryIrq_integrityA {Cs : Set U64} {Clock : A → MachineState →
     rw [hτ] at hO
     exact noVirtNext_of IE.hMax hL.num hres hO.1
   have hI : SigInv aag (sigSet σ) σ :=
-    { pas := hP, qb := sigSet_queueBlocked IE.hMax X.toJStage3A, inv0 := h0, nrb := hrb, bnd := sigSet_bound σ }
+    { pas := hP, qb := sigSet_queueBlocked IE.hMax X.toJStage3A, inv0 := h0, bs := sigSet_boundShape IE.hMax X.toJStage3A, bnd := sigSet_bound σ }
   have key := interrupt_integrityA hm hact hfire hsend kLimitA view σ ⟨⟨hI, sigSet_nodesIn σ⟩, fun x hx => ⟨hS x hx, hNV x hx⟩⟩ ((), τ)
     (by rw [← fl4CallKernel_interruptA]; exact hmem)
   exact ⟨τ, hmem, hk, key.2, key.1⟩

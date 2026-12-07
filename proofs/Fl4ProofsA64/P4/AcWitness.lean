@@ -109,11 +109,11 @@ theorem witAag_refined (σ : State Unit) : PasRefined witAag σ where
 
 variable {mt sl : U64} {uw : U64 → U64}
 
-/-- Every TCB of the witness state has no pending yield and runs no guest; there is no notification. -/
+/-- No TCB of the witness state runs a guest; there is no notification. -/
 theorem witI_objs :
     Inv0 (witISA mt sl uw) ∧ ∀ n x, (witISA mt sl uw).kheap n ≠ some (.notification x) := by
   have hk : ∀ p ko, (witISA mt sl uw).kheap p = some ko →
-      (∀ t, ko = .tcb t → t.tcbYieldTo = none ∧ t.tcbState ≠ .ext .runningVM) ∧ ∀ x, ko ≠ .notification x := by
+      (∀ t, ko = .tcb t → t.tcbState ≠ .ext .runningVM) ∧ ∀ x, ko ≠ .notification x := by
     intro p ko hp
     change Function.update (w1KA KB IB 1 wNow mt sl) (specPtr (bwv RTb)) (some (.tcb (witTcbA WitMsg.copy))) p =
       some ko at hp
@@ -123,11 +123,11 @@ theorem witI_objs :
       cases hp
       refine ⟨fun t e => ?_, fun x e => by cases e⟩
       cases e
-      exact ⟨rfl, fun h => by cases h⟩
+      exact fun h => by cases h
     rw [Function.update_of_ne c] at hp
     unfold w1KA bootKA at hp
     split_ifs at hp <;> cases hp <;> refine ⟨fun t e => ?_, fun x e => by cases e⟩ <;> cases e <;>
-      exact ⟨rfl, fun h => by cases h⟩
+      exact fun h => by cases h
   exact ⟨fun p t h => (hk p _ h).1 t rfl, fun n x h => (hk n _ h).2 x rfl⟩
 
 /-- **The S1 integrity top at the witness**: the policy is well formed and refines the state, the subject does not
@@ -150,11 +150,11 @@ theorem wit_irq_integrityA {r : U64} (hL : ∀ n, irqOracle n = BitVec.ofNat 13 
   refine ⟨witAag_wf, witAag_refined _, witAag_nontrivial, ?_⟩
   obtain ⟨h, -⟩ := wit_top_irq hL O hsl hr a ha (uw := uw) (mt := mt) (r := r)
   have X := (wit_irqJ O hsl hr a (uw := uw) (mt := mt) (r := r)).toJStage3EntryA
-  obtain ⟨h0, hnn⟩ := witI_objs (mt := mt) (sl := sl) (uw := uw)
+  obtain ⟨h0, -⟩ := witI_objs (mt := mt) (sl := sl) (uw := uw)
   refine kernelEntryIrq_integrityA h.hA h.hPl h.IE h.h1 h.hCs h.hZ h.hmbA h.hag h.hmax h.htu h.v2 wIrq X h.sact
     h.noSwitch h.hvp h.P h.hClock h.hnd h.V h.C h.CI h.R h.Act h.hNow h.hAr h.hEnt h.hni h.hct h.hsch h.hCharge h.line
     h.hres h.orc h.arch h.PF h.hGap witAag trivial trivial trivial trivial (witAag_refined _) h0
-    (fun n x t tc hx => absurd hx (hnn n x)) (fun y hy => ?_)
+    (fun y hy => ?_)
   have eX := Sched.fl4UpdateTimestamp_eqA (witISA mt sl uw)
   rw [eX] at hy
   have e := Set.mem_singleton_iff.1 hy

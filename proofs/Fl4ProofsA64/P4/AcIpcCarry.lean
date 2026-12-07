@@ -5,6 +5,7 @@ thread to `restart`. `Carry c`: objects are unchanged, except charge fields of s
 thread `c` between `running` / `restart` / `inactive`. The invariants the IPC tops use (`IpcInvA`) survive it.
 No [J]/[P]/[W] premises.
 -/
+import Fl4ProofsA64.P4.AcVsAsid
 import Fl4ProofsA64.P4.AcIpcInv
 
 set_option synthInstance.maxSize 4096
@@ -122,7 +123,42 @@ theorem Carry.qr (C : Carry c σ σ') (I : AcInvQrA σ) : AcInvQrA σ' where
     obtain ⟨y', hy', ce⟩ := C.scF p y k hy
     exact ⟨y', k, hy', by rw [ce.2.2.2.2.2.2.1]; exact hd⟩
 
+theorem vsKeep_of_carry {t : ObjRef} {σ σp : State Unit} (C : Carry t σ σp) : VsKeepA σ σp := by
+  refine VsKeepA.of_diff (fun x => ?_) C.arch
+  cases hx : σ.kheap x with
+  | none =>
+    left
+    cases hx' : σp.kheap x with
+    | none => rfl
+    | some ko =>
+      exfalso
+      cases ko with
+      | tcb t' =>
+        obtain ⟨t0, h0, -⟩ := C.tcbB x t' hx'
+        rw [hx] at h0; cases h0
+      | schedContext s' n =>
+        obtain ⟨s0, h0, -⟩ := C.scB x s' n hx'
+        rw [hx] at h0; cases h0
+      | _ =>
+        have := (C.other x _ (fun _ e => by cases e) (fun _ _ e => by cases e)).1 hx'
+        rw [hx] at this; cases this
+  | some ko =>
+    by_cases ht : ∃ t0, ko = .tcb t0
+    · obtain ⟨t0, rfl⟩ := ht
+      right
+      obtain ⟨st, h1, -⟩ := C.tcbF x t0 hx
+      exact ⟨_, _, rfl, h1, by simp [IsVsObj], by simp [IsVsObj]⟩
+    by_cases hs : ∃ s0 n, ko = .schedContext s0 n
+    · obtain ⟨s0, n, rfl⟩ := hs
+      right
+      obtain ⟨s', h1, -⟩ := C.scF x s0 n hx
+      exact ⟨_, _, rfl, h1, by simp [IsVsObj], by simp [IsVsObj]⟩
+    left
+    have := (C.other x ko (fun t e => ht ⟨t, e⟩) (fun s n e => hs ⟨s, n, e⟩)).2 hx
+    exact this
+
 theorem Carry.k (C : Carry c σ σ') (I : FinK σ) : FinK σ' where
+  rootAligned := I.rootAligned.of_keep (vsKeep_of_carry C)
   epCap sl p b r hh hc := by
     obtain ⟨y, hy, hq⟩ := I.epCap sl p b r (C.holder hh) (by rwa [C.caps] at hc)
     refine ⟨y, (C.ep _ _).2 hy, fun u hu => ?_⟩

@@ -5,6 +5,7 @@ SetIPCBuffer, SetTimeoutEndpoint (all `threadControlCaps`) and SetHighVSpace. Th
 
 Hooks left in statements: S2f's `FinRest`. `ArchFinOk` **[W]** (S4). No other premises.
 -/
+import Fl4ProofsA64.P4.AcTcbInstQ
 import Fl4ProofsA64.P4.AcPerformArmsS3b
 import Fl4ProofsA64.P4.AcTcbThread
 import Fl4ProofsA64.P4.AcTcbInst
@@ -312,8 +313,8 @@ theorem timeoutEp_ok (hp : PasRefined aag σ) {cap : Cap} {slot : CslotPtr} {ex 
   exact ⟨rfl, instOk_none _, handlerEp_inst hp ht hs hc h3, instOk_none _, instOk_none _, fun _ _ e => by cases e⟩
 
 /-- **The TCB cap installs.** -/
-theorem perform_tcb_caps (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK)
-    (hpp : PasRefined aag σp) (I : FinK σ) (C : Carry t0 σ σp) {t : ObjRef} (ht : aag.objAbs t = aag.subject)
+theorem perform_tcb_caps (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK'') (ha : ArchFinOk aag FinK'')
+    (hpp : PasRefined aag σp) (I : FinK'' σ) (C : Carry t0 σ σp) {t : ObjRef} (ht : aag.objAbs t = aag.subject)
     {inv : TcbInvocation} (hi : CapsOk aag t inv) {block call donate : Bool}
     {y : Except Unit (List Data) × State Unit}
     (h : y ∈ ((fl4PerformInvocation block call donate (.invokeTCB inv) : PMonad Unit (List Data)) σp).1) :
@@ -322,8 +323,8 @@ theorem perform_tcb_caps (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (
   rename_i tg slot fh th cr vr buf
   obtain ⟨rfl, h1, h2, h3, h4, h5⟩ := hi
   unfold fl4PerformInvocation at h
-  have P := fl4InvokeTcb_caps_fpe hm hr ha (slot := slot) ht h1 h2 h3 h4 h5 σp hpp (C.k I) y h
-  exact ⟨P.1, P.2.1⟩
+  have P := fl4InvokeTcb_caps_fpeK hm hr ha (slot := slot) ht h1 h2 h3 h4 h5 σp hpp (I.carry C) y h
+  exact P
 
 end
 

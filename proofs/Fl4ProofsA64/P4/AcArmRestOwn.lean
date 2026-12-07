@@ -11,6 +11,7 @@ import Fl4ProofsA64.P4.AcArmRestS3b
 import Fl4ProofsA64.P4.AcScYield
 import Fl4ProofsA64.P4.AcScInv
 import Fl4ProofsA64.P4.AcTcbNtfn
+import Fl4ProofsA64.P4.AcYieldPre
 
 set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
@@ -472,7 +473,7 @@ theorem perform_schedContextB (hmq : aag.mayEditReadyQueues) {σp : State Unit} 
     {inv : SchedContextInvocation} {s' : State Unit} (hs : aag.objAbs sc = aag.subject)
     (hx : ∀ c ∈ ex, HeldOwned aag σ c) (hAux : ScAuxN aag sc σ)
     (hsb : ∀ n b r, Cap.notificationCap n b r ∈ ex → (aag.objAbs n, Auth.schedBind, aag.objAbs sc) ∈ aag.policy)
-    (hpre : ∀ sc', inv = .invokeSchedContextYieldTo sc' → YieldPre aag sc' σp)
+    (hLk : Links σ)
     (hrescur : ∀ sc', inv = .invokeSchedContextYieldTo sc' → ∀ σ' (y : Unit × State Unit),
       y ∈ ((schedContextResume sc' : SMonad Unit Unit) σ').1 → y.2.curThread = σ'.curThread)
     (hdec : (Except.ok inv, s') ∈ ((decodeSchedContextInvocation label sc ex :
@@ -483,7 +484,8 @@ theorem perform_schedContextB (hmq : aag.mayEditReadyQueues) {σp : State Unit} 
   obtain ⟨-, ha⟩ := decodeSchedContextInvocation_authB hp hs hx hAux hsb hdec
   unfold fl4PerformInvocation at h
   obtain ⟨a, ha'⟩ := arm_lift h
-  exact invokeSchedContext_fullB hmq hpp (ha.carry C) (by rw [C.cur]; exact hcur) hpre hrescur ha'
+  exact invokeSchedContext_fullB hmq hpp (ha.carry C) (by rw [C.cur]; exact hcur)
+    (fun sc' e => yieldPre_of_links hmq hpp (hLk.carry C) (by subst e; exact ha)) hrescur ha'
 
 section sc
 variable {blocking calling donate first : Bool} {label : Data} {args : List Data} {capIndex : CapRef}
@@ -496,9 +498,9 @@ variable (F : ArmFacts aag σ) (LU : LookedUp aag σ slot cap ex)
 include F LU hl h
 
 /-- **A SchedContext invocation** through a held SchedContext cap, with no `hNtfn`: the held context is not the idle
-one (`hne` **[J, trivial]**: no cap names the idle context), `hYield` as before. -/
+one (`hne` **[J, trivial]**: no cap names the idle context), the yield hook is `yieldPre_of_links` from `Links σ`. -/
 theorem decPost_schedContextB (hm : aag.mayEditReadyQueues) {sc : ObjRef} {k : Nat} (hc : cap = .schedContextCap sc k)
-    (hne : sc ≠ idleScPtr) (hYield : ∀ (σp : State Unit) sc', YieldPre aag sc' σp) :
+    (hne : sc ≠ idleScPtr) (hLk : Links σ) :
     DecPost aag σ blocking calling donate r s'' := by
   refine decPost_ro F hl h fun oper ho σp C hcd hpp y hy => ?_
   subst hc
@@ -525,7 +527,7 @@ theorem decPost_schedContextB (hm : aag.mayEditReadyQueues) {sc : ObjRef} {k : N
     rw [hs]
     exact PolicyWf.ntfnBind_sched F.pas.wf _ _ edge
   exact perform_schedContextB hm F.pas hpp C F.own hs hx (ScAuxN.of_inv F.ipc.q F.ipc.qr hne) hsb
-    (fun sc' _ => hYield σp sc')
+    hLk
     (fun sc' _ σ' y hy' => (inferInstance : IsCT (schedContextResume sc' : SMonad Unit Unit)).ct σ' y hy') hi hy
 
 end sc

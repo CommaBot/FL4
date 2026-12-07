@@ -280,25 +280,6 @@ theorem schedTail_piv {α β : Type} (hmq : aag.mayEditReadyQueues) {target : Ob
     | none => exact unbindOwn_piv hmq hScOwn
     | some p => exact fun σ hp y hy => fl4TcbBindSc_step hmq hp (hsc p hs) hown hy
 
-/-- **`threadControlSched` keeps `Integrity ∧ PasRefined ∧ FinK`**: the fault-handler install is `FinPost`
-(`fl4InstallTcbCap_fpe`); the tail (priorities, scheduling-context bind / unbind) is `Integrity ∧ PasRefined`
-(`schedTail_piv`) and carries `FinK` through the premise `hKt` [J-pending, S2f queue line]: the reorder of a blocked
-thread's endpoint / notification queue needs the queue-permutation facts of `AcInvQcapA`, not proved here. -/
-theorem fl4InvokeTcb_sched_fpe (hmq : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK)
-    {target : ObjRef} {slot : CslotPtr} {fh : Option (Cap × CslotPtr)} {α β : Type}
-    {mcp : Option (Priority × α)} {priority : Option (Priority × β)} {sc : Option (Option ObjRef)}
-    (hown : aag.objAbs target = aag.subject) (hfh : InstOk aag target fh)
-    (hsc : ∀ p, sc = some (some p) → aag.objAbs p = aag.subject)
-    (hScOwn : ∀ σ : State Unit, PasRefined aag σ → ∀ x s, σ.kheap target = some (.tcb x) →
-      x.tcbSchedContext = some s → aag.objAbs s = aag.subject)
-    (hKt : KP (schedTail target mcp priority sc : SMonad Unit Unit)) :
-    FPE aag (do
-      fl4InstallTcbCap target slot 3 fh
-      NonDetE.liftE <| schedTail target mcp priority sc
-      NonDetE.returnOk [] : PMonad Unit (List Data)) :=
-  FPE.bind (fl4InstallTcbCap_fpe hr ha hown hfh) fun _ =>
-    FPE.bind (FPE.liftE (FPS.of (schedTail_piv hmq hown mcp priority sc hsc hScOwn) hKt)) fun _ => FPE.returnOk _
-
 end
 
 end Fl4ProofsA64.P4

@@ -373,7 +373,7 @@ theorem KF.setState (t : ObjRef) {st : ThreadState} (hu : Unblk st) :
   obtain ⟨tc, hk, e⟩ := threadSet_memF h2
   have e1 : s1 = updHeap σ t (.tcb { tc with tcbState := st }) := (Prod.mk.inj e).2
   subst e1
-  have heap : x.2.kheap = (updHeap σ t (.tcb { tc with tcbState := st })).kheap := setThreadStateAct_kh t _ x g2
+  have heap : x.2.kheap = (updHeap σ t (.tcb { tc with tcbState := st })).kheap := (setThreadStateAct_kh t _ x g2).1
   have B : BlkQ (updHeap σ t (.tcb { tc with tcbState := st })) := by
     refine ⟨fun u y e hy he => ?_, fun u y n hy he => ?_⟩
     · by_cases hut : u = t

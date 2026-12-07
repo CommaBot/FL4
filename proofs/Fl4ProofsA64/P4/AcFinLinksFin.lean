@@ -210,7 +210,7 @@ theorem finStable_links {L : Type} (aag : PASA L) : FinStable aag (fun σ => Lin
   setCap σ c slot x _ h hz _ hx := h.of_BRL (KB.setCapQ c slot hz.not_namesQS σ x hx)
   empty σ slot cl x _ h _ hx := h.of_BRL (KB.emptySlot slot cl σ x hx)
   swap σ s1 s2 x _ h _ _ hx := h.capSwapForDelete hx
-  preempt σ y h hy := h.of_BRL (BRL.of_kheap (preemptionPoint_khe σ y hy))
+  preempt σ y h hy := h.of_BRL (BRL.of_kheap (preemptionPoint_khe σ y hy).1)
 
 /-! ## The notification unbind (the pair of writes) -/
 

@@ -88,14 +88,14 @@ theorem tcbNtfnDequeue_iv (hm : aag.mayEditReadyQueues) (d n : ObjRef)
       exact ⟨tc2, (hiff t tc2).mpr htc2, hts2⟩
   · intro p t ht
     exact hI.inv0 p t ((hiff p t).mp ht)
-  · intro m y tp tc2 hm2 hb htc2
+  · intro m hmS y tp tc2 hm2 hb htc2
     by_cases hx : m = n
     · subst hx
       simp only [Function.update_self, Option.some.injEq, KernelObject.notification.injEq] at hm2
       subst hm2
-      exact hI.nrb m x' tp tc2 hk' hb ((hiff tp tc2).mp htc2)
+      exact hI.bs m hmS x' tp tc2 hk' hb ((hiff tp tc2).mp htc2)
     · simp only [Function.update_of_ne hx] at hm2
-      exact hI.nrb m y tp tc2 hm2 hb ((hiff tp tc2).mp htc2)
+      exact hI.bs m hmS y tp tc2 hm2 hb ((hiff tp tc2).mp htc2)
   · intro tp tc2 n2 htc2 hb
     exact hI.bnd tp tc2 n2 ((hiff tp tc2).mp htc2) hb
   · intro m y q2 hmS hm2 hy hdq2

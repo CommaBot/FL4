@@ -2591,6 +2591,10 @@ import Fl4ProofsA64.P4.AcTcbUpd
 import Fl4ProofsA64.P4.AcActivate
 import Fl4ProofsA64.P4.AcActivate2
 import Fl4ProofsA64.P4.AcFinish
+import Fl4ProofsA64.P4.AcFinishY
+import Fl4ProofsA64.P4.AcEntryRunExitS3b
+import Fl4ProofsA64.P4.AcWitRunExitS3b
+import Fl4ProofsA64.P4.AcYieldPre
 import Fl4ProofsA64.P4.AcNtfn
 import Fl4ProofsA64.P4.AcHist2
 import Fl4ProofsA64.P4.AcSignal1
@@ -2773,7 +2777,7 @@ import Fl4ProofsA64.P4.AcArchInvS3b
 import Fl4ProofsA64.P4.AcExtDec1
 import Fl4ProofsA64.P4.AcExtDec2
 import Fl4ProofsA64.P4.AcArchWireS3b
-import Fl4ProofsA64.P4.AcWitDebtS3b
+import Fl4ProofsA64.P4.AcFinKppCarry
 import Fl4ProofsA64.P4.AcWitSyscallS3b
 import Fl4ProofsA64.P4.AcWitRecvS3b
 import Fl4ProofsA64.P4.AcWitCombS3b
@@ -2838,3 +2842,14 @@ import Fl4ProofsA64.P4.AcVsAsidOk
 import Fl4ProofsA64.P4.AcVcpuDecode
 import Fl4ProofsA64.P4.AcVcpuNv
 import Fl4ProofsA64.P4.AcSuspBuf
+import Fl4ProofsA64.P4.AcTcbScL
+import Fl4ProofsA64.P4.AcTcbScLTower
+import Fl4ProofsA64.P4.AcTcbScLFin
+import Fl4ProofsA64.P4.AcTcbScLInst
+import Fl4ProofsA64.P4.AcTcbScLArch
+import Fl4ProofsA64.P4.AcSignalBound1
+import Fl4ProofsA64.P4.AcSignalBound2
+import Fl4ProofsA64.P4.AcSignalBound3
+import Fl4ProofsA64.P4.AcSignalBound4
+import Fl4ProofsA64.P4.AcEntryFaultE1
+import Fl4ProofsA64.P4.AcWitFaultE1
