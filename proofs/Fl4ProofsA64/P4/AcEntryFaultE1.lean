@@ -9,6 +9,11 @@ fault handler (`budgetThen_integrity`: `budgetOk_kept`, then `handleFault_cur` a
 Premises: those of the P3 fault entries (`KEntryFaultInA`; [J] `hCharge`, `hcase`, `hFin`; the platform; for the VCPU
 fault [S] `hg`, `hw32`), here with `hcase` asked only at the post-gate state of the run; the policy flags; [P] `hMax`;
 `PasRefined`; [S] the current thread is the subject's (`hown`); [S] `hV`: `FinFacts` at the body's end states. No [W].
+
+**Coverage.** The tops cover all of `handleFault`, endpoint delivery included: no statement excludes a handler cap, and
+integrity is `handleFault_cur` for any handler. `hcase` is P3's refinement scope: its five arms (`Null`, receiver waiting,
+donation, no donation, block) or, outside them, the delivery refinement itself (`FaultDeliverA`). Only the `w1` witnesses
+(`AcWitFaultE1`) go down the `Null` path.
 -/
 import Fl4ProofsA64.P4.AcEntryTopS3b
 import Fl4ProofsA64.P3.Stage3KEntryVcpuFaultA

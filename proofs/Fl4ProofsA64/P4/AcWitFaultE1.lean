@@ -7,6 +7,8 @@ bystander).
 **Coverage.** The root thread's fault handler at `w1` is `Null` (valid, `validFaultHandler`), so each witness exercises
 **only the no-handler path** (the thread becomes `inactive`). The delivery branch to an endpoint handler is covered by
 `handleFault_cur` but has **no Rust-level witness**: that needs a new P3 world with an endpoint and a handler.
+The tops themselves do not exclude it. At spec level, `σ_ipc` (`AcWitIpcA`, `call_exercise`) exercises the endpoint
+Call-with-donation transition a fault send takes; it is not a `handleFault` run (no thread there has a fault handler).
 
 Named premises: [P] `OpaqueWA`; the witness parameters (`sl`, `r`, the clock). No [W], no hooks.
 -/
@@ -31,15 +33,16 @@ noncomputable section
 variable {r mt sl : U64} {uw : U64 → U64}
 local notation "S1" => witS r wNow mt sl uw
 local notation "σ1" => witSA wNow mt sl uw
+set_option quotPrecheck false in
 local notation "pol" => wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread
 
 /-- A `Null` handler word in the store is a `nullCap` handler in the related spec state. -/
-theorem faultNull_spec {S : Type} {st : machine.Store S} [LawfulStore st] {AR : S → Prop} {A : Type}
+theorem faultNull_spec {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
     {ar : machine.Arch A} {AR' : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64}
     {κ : U64 → U64} {n : Nat} {nA : U64} {m : McState} {s : S} {a : A} {τ : State Unit}
     (J : JSyscallA st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a τ m)
-    {t : U64} (ht : LawfulStore.curW st s = t)
+    {t : U64} (ht : L.curW s = t)
     (hcap : capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER) = .Null) :
     getCap (Z := Unit) (getTcbFaultHandlerPtr τ.curThread) τ = ({(Cap.nullCap, τ)}, False) := by
   have ct : τ.curThread = specPtr t := by rw [← ht]; exact J.j.1.sch.curThread
@@ -125,8 +128,8 @@ theorem wit_faultBody_noVm (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv
   have h3 : ((), τp) ∈ ((NonDet.gets (fun k : State Unit => k.curThread) >>= fun ct => handleFault ct f :
       SMonad Unit Unit) τ).1 := h2
   rw [nd_gets_bindSc] at h3
-  exact handleFault_null_noVm (faultNull_spec J (curW2 (c0 := .copy) (r := r) (now := wNow) (mt := mt) (sl := sl)
-    (uw := uw)) (by rw [← curW2]; exact wit_faultCap (c0 := .copy))) (hP _ _ _ eb bs).2 h3
+  exact handleFault_null_noVm (faultNull_spec J rfl
+    (wit_faultCap (c0 := .copy) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw))) (hP _ _ _ eb bs).2 h3
 
 /-- **`kernelEntryUserException_integrityA` at `w1`** (module docstring: the no-handler path only). -/
 theorem wit_userException_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
@@ -212,7 +215,7 @@ theorem wit_vcpuWr (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : 
         a1 τPC (w1MA IB 1) := by
   have I := wit_entryIn (c0 := .copy) (uw := uw) (mt := mt) O hsl hr a ha
   obtain ⟨hC, hP, -⟩ := wit_faultSide (r := r) (mt := mt) (uw := uw) O hsl hr a ha
-  have Env := Wit2.ar1_faultEnv O witZA (wit_hCs O)
+  have Env : FaultEnvA bst AR1 witZA := Wit2.ar1_faultEnv O witZA (wit_hCs O)
   have J := (I.J.budgetOkTrueA I.hvp I.P I.hClock I.hnd I.C I.hC I.hNow I.hAr I.hmb
     (fun s1 a1 σ2 hu e J1 En V CI R Act Cl suf => hC s1 a1 σ2 hu e J1 En V CI R Act Cl suf) eb bs).1
   have cur : bL.curW S1 = bwv RTb := curW2 (c0 := .copy)
