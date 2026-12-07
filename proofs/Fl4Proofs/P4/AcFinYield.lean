@@ -329,7 +329,7 @@ theorem completeYieldToWith_fin (cap : Ticks) (toUs : Ticks → Word64) (hm : aa
       rw [hσx, hKx]
     rw [this]
     exact P2.of_shrink hσe (new := .tcb tcN)
-      ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, fun _ h => h, fun _ _ _ h => h⟩
+      ⟨rfl, Or.inl rfl, Or.inl rfl, rfl, fun _ h => h, fun _ _ _ h => h⟩
   have hTS : ∀ q u, x.2.kheap q = some (.tcb u) → ∃ u0, σ.kheap q = some (.tcb u0) ∧ u.tcbState = u0.tcbState := by
     intro q u hq
     rw [hKx] at hq

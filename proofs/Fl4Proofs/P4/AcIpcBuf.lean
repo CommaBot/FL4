@@ -23,11 +23,12 @@ noncomputable section
 variable {L Z : Type} [HasIoAbs L] [StateExt Z] {aag : PASX L}
 
 theorem tcbCnodeMap_ipcframe (x : Tcb) : tcbCnodeMap x (tcbCnodeIndex 2) = some x.tcbIpcframe := by
-  have h1 : ¬ tcbCnodeIndex 2 = tcbCnodeIndex tcbHighVSpaceSlot := by unfold tcbHighVSpaceSlot; decide
-  have h2 : ¬ tcbCnodeIndex 2 = tcbCnodeIndex tcbStage2Slot := by unfold tcbStage2Slot; decide
+  have h0 : ¬ tcbCnodeIndex 2 = tcbCnodeIndex 0 := by decide
+  have h1 : ¬ tcbCnodeIndex 2 = tcbCnodeIndex 1 := by decide
+  have h2 : ¬ tcbCnodeIndex 2 = tcbCnodeIndex 5 := by decide
   have h3 : ¬ tcbCnodeIndex 2 = tcbCnodeIndex 4 := by decide
   have h4 : ¬ tcbCnodeIndex 2 = tcbCnodeIndex 3 := by decide
-  simp [tcbCnodeMap, Function.update_apply, h1, h2, h3, h4]
+  simp [tcbCnodeMap, Function.update_apply, h0, h1, h2, h3, h4]
 
 /-- An aligned buffer address masked into a frame leaves room for the whole buffer. -/
 theorem ipcOffset_bound (x : Word) (sz : VMPageSize) (hal : x.toNat % 2 ^ msgAlignBits = 0) :
@@ -67,8 +68,8 @@ theorem lookupIpcBuffer_ro (b : Bool) (t : ObjRef) : IsRO (lookupIpcBuffer b t :
 theorem lookupIpcBuffer_recv' {σ : State Z} {t : ObjRef} {x : Option ObjRef × State Z}
     (h : x ∈ ((lookupIpcBuffer true t : SMonad Z (Option ObjRef)) σ).1) {tcb : Tcb}
     (hk : σ.kheap t = some (.tcb tcb)) (hal : tcb.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0)
-    (hnw : ∀ p R sz dev md, tcb.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) →
-      p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64) :
+    (hnw : ∀ p R sz dev md mt, tcb.tcbIpcframe = .archObjectCap (.pageCap dev p R mt sz md) →
+      dev = false ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64) :
     x.2 = σ ∧ ∀ b, x.1 = some b → b.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧
       ptrRange b msgAlignBits ⊆ authIpcBuffers σ t ∧
       (PasRefined aag σ → ∀ a ∈ ptrRange b msgAlignBits, (aag.objAbs t, .write, aag.objAbs a) ∈ aag.policy) := by
@@ -103,28 +104,28 @@ theorem lookupIpcBuffer_recv' {σ : State Z} {t : ObjRef} {x : Option ObjRef × 
     rw [pure_mem hn] at hb
     cases hb
   rw [ec] at h3
-  have frame : ∃ p R vms md, tcb.tcbIpcframe = .archObjectCap (.frameCap p R vms false md) ∧
+  have frame : ∃ p R mt vms md, tcb.tcbIpcframe = .archObjectCap (.pageCap false p R mt vms md) ∧
       (vmReadWrite ⊆ R ∨ vmReadOnly ⊆ R ∧ ¬(true : Bool) = true) ∧
       x ∈ ((pure (some (p + (y1.1 &&& mask (pageBitsForSize vms)))) : SMonad Z (Option ObjRef)) y3.2).1 := by
     cases hfr : tcb.tcbIpcframe with
     | archObjectCap ac =>
       rw [hfr] at h3
       cases ac with
-      | frameCap p R vms dev md =>
+      | pageCap dev p R mt vms md =>
         cases dev with
-        | true => exact (none_case h3).elim
+        | true => exact absurd (hnw p R vms true md mt hfr).1 (by decide)
         | false =>
           dsimp only at h3
           by_cases hR : vmReadWrite ⊆ R ∨ vmReadOnly ⊆ R ∧ ¬(true : Bool) = true
           · rw [if_pos hR] at h3
-            exact ⟨p, R, vms, md, rfl, hR, h3⟩
+            exact ⟨p, R, mt, vms, md, rfl, hR, h3⟩
           · rw [if_neg hR] at h3
             exact (none_case h3).elim
       | _ => exact (none_case h3).elim
     | _ =>
       rw [hfr] at h3
       exact (none_case h3).elim
-  obtain ⟨p, R, vms, md, hfr, hR, h3⟩ := frame
+  obtain ⟨p, R, mt, vms, md, hfr, hR, h3⟩ := frame
   have ex := pure_mem h3
   have eb : b = p + (tcb.tcbIpcBuffer &&& mask (pageBitsForSize vms)) := by
     rw [ex] at hb
@@ -134,7 +135,7 @@ theorem lookupIpcBuffer_recv' {σ : State Z} {t : ObjRef} {x : Option ObjRef × 
     rcases hR with h | ⟨_, h⟩
     · exact h (by simp [vmReadWrite])
     · exact absurd rfl h
-  have hno := hnw p R vms false md hfr
+  have hno := (hnw p R vms false md mt hfr).2
   have hoff := ipcOffset_bound tcb.tcbIpcBuffer vms hal
   have hpos : 0 < 2 ^ msgAlignBits := Nat.two_pow_pos _
   have hbn : b.toNat = p.toNat + (tcb.tcbIpcBuffer &&& mask (pageBitsForSize vms)).toNat := by
@@ -156,8 +157,8 @@ theorem lookupIpcBuffer_recv' {σ : State Z} {t : ObjRef} {x : Option ObjRef × 
 theorem lookupIpcBuffer_recv {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef} {x : Option ObjRef × State Z}
     (h : x ∈ ((lookupIpcBuffer true t : SMonad Z (Option ObjRef)) σ).1) {tcb : Tcb}
     (hk : σ.kheap t = some (.tcb tcb)) (hal : tcb.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0)
-    (hnw : ∀ p R sz dev md, tcb.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) →
-      p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64) :
+    (hnw : ∀ p R sz dev md mt, tcb.tcbIpcframe = .archObjectCap (.pageCap dev p R mt sz md) →
+      dev = false ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64) :
     x.2 = σ ∧ ∀ b, x.1 = some b → b.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧
       ptrRange b msgAlignBits ⊆ authIpcBuffers σ t ∧
       ∀ a ∈ ptrRange b msgAlignBits, (aag.objAbs t, .write, aag.objAbs a) ∈ aag.policy :=
@@ -205,8 +206,8 @@ theorem fl4HandleFaultReply_xfer (B : Set ObjRef) {σ : State Z} {f : Fault} {t 
     {msg : List Data} {x : Bool × State Z}
     (h : x ∈ ((handleFaultReply f t label msg : SMonad Z Bool) σ).1) : XferA t B σ x.2 := by
   have info : IsRO (archGetSanitiseRegisterInfo t : SMonad Z Bool) := by
-    unfold archGetSanitiseRegisterInfo archThreadGet
-    exact roBind _ _ (h1 := roBind _ _ (h1 := inferInstance) (h2 := fun _ => roPure _)) (h2 := fun _ => roPure _)
+    unfold archGetSanitiseRegisterInfo
+    exact roPure _
   have common : ∀ (rs : List Register),
       x ∈ ((do
         let g ← archGetSanitiseRegisterInfo t

@@ -551,7 +551,7 @@ theorem setRestart_own_fin {σ : State Unit} {t : ObjRef} {x : Unit × State Uni
   obtain ⟨tc, htc, fr⟩ := setThreadState_out h
   exact ⟨Integrity.trans (Integrity.of_ownedUpd σ t _ hown) (Integrity.of_frame fr),
     (hp.of_shrink htc (new := .tcb { tc with tcbState := .restart })
-      ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, fun _ h => by simp [tcbStToAuth] at h,
+      ⟨rfl, Or.inl rfl, Or.inl rfl, rfl, fun _ h => by simp [tcbStToAuth] at h,
         fun _ _ _ h => by simp at h⟩).of_frameU fr⟩
 
 /-- **The restated `restart` hook, proved unguarded**: `tcbRestart` of a thread of the subject (`cancelIpc` for every

@@ -209,7 +209,7 @@ theorem restartEpWaiter_fin (hS : FinSched Z aag) (hR : ReplyCancelStep aag) {σ
         PasRefined aag (updHeap s t (.tcb { tc with tcbState := st' })) := by
     intro s st' hps hks hcase
     refine ⟨Integrity.of_finObj hks (by simp) (by simp) (fun _ => rfl) (Relation.ReflTransGen.single ?_),
-      hps.of_shrink hks ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, fun _ h => ?_,
+      hps.of_shrink hks ⟨rfl, Or.inl rfl, Or.inl rfl, rfl, fun _ h => ?_,
         fun _ _ _ h => by rcases hcase with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> simp at h⟩⟩
     · rcases hcase with ⟨rfl, -⟩ | ⟨rfl, hf⟩
       · exact .tcbRestart tc ep hstop

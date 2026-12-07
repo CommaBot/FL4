@@ -445,22 +445,22 @@ theorem fl4MakeFaultMsg_fc (f : Fault) (t : ObjRef) : FCOp (makeFaultMsg f t : S
     | none => exact FCOp.pure _
     | some sc =>
       refine FCOp.bind ?_ fun _ => FCOp.pure _
-      unfold schedContextUpdateConsumed schedContextUpdateConsumedWith
+      unfold schedContextUpdateConsumed
       refine FCOp.bind (inferInstance : IsFC (getSchedContext (Z := Z) sc)).fc fun s => ?_
       refine FCOp.bind (FCOp.pure _) fun c => ?_
       refine FCOp.ite _ ?_ ?_ <;>
         exact FCOp.bind (FCOp.updateSchedContext _ _ (Fact.out)) fun _ => FCOp.pure _
   | capFault c rp lf =>
-    unfold makeFaultMsg makeFaultMsg
+    unfold makeFaultMsg
     exact FCOp.bind (ofRO (asUser_ro t _ (UserRO.getRegister _))) fun _ => FCOp.pure _
   | unknownSyscallException n =>
-    unfold makeFaultMsg makeFaultMsg
+    unfold makeFaultMsg
     exact FCOp.bind (reg _) fun _ => FCOp.pure _
   | userException e c =>
-    unfold makeFaultMsg makeFaultMsg
+    unfold makeFaultMsg
     exact FCOp.bind (reg _) fun _ => FCOp.pure _
   | archFault af =>
-    unfold makeFaultMsg makeFaultMsg
+    unfold makeFaultMsg
     exact ofRO (makeArchFaultMsg_ro af t)
 
 /-- **`doFaultTransfer`**: a charge frame (timeout message), then only the receiver's registers and buffer. -/

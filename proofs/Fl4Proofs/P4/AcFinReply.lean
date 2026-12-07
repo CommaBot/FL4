@@ -203,7 +203,7 @@ theorem setTcbScNone_pik {sc t : ObjRef} (h1 : (aag.objAbs sc, Auth.schedBind, a
   exact ⟨Integrity.of_finObj htc (by simp) (by simp) (fun _ => rfl) (Relation.ReflTransGen.single
     (.tcbScReclaim tc (aag.objAbs sc) ⟨aag.subject, rfl, h1⟩ h2)),
     hp.of_shrink htc (new := .tcb (tcbSchedContextUpdate (fun _ => none) tc))
-      ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inr rfl, rfl, fun _ h => h, fun _ _ _ h => h⟩,
+      ⟨rfl, Or.inl rfl, Or.inr rfl, rfl, fun _ h => h, fun _ _ _ h => h⟩,
     tcbStates_upd_tcb htc rfl⟩
 
 end Leaves
@@ -330,7 +330,7 @@ theorem replyUnlinkTcb_fin {σ : State Z} {tp r : ObjRef} {x : Unit × State Z} 
     ⟨Integrity.trans I1 (Integrity.trans I (Integrity.of_frame fr)), P.of_frameU fr⟩
   have hshr : PasRefined aag (updHeap s5 tp (.tcb { tc7 with tcbState := .inactive })) :=
     P1.of_shrink htc7 (new := .tcb { tc7 with tcbState := .inactive })
-      ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, fun _ h => by simp [tcbStToAuth] at h,
+      ⟨rfl, Or.inl rfl, Or.inl rfl, rfl, fun _ h => by simp [tcbStToAuth] at h,
         fun _ _ _ h => by simp at h⟩
   by_cases hot : aag.objAbs tp = aag.subject
   · exact hrest (Integrity.of_ownedUpd _ tp _ hot) hshr
@@ -453,7 +453,7 @@ theorem setInactive_owned_fin {σ : State Z} {t : ObjRef} {x : Unit × State Z} 
   obtain ⟨tc, htc, fr⟩ := setThreadState_out h
   exact ⟨Integrity.trans (Integrity.of_ownedUpd σ t _ hown) (Integrity.of_frame fr),
     (hp.of_shrink htc (new := .tcb { tc with tcbState := .inactive })
-      ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, fun _ h => by simp [tcbStToAuth] at h,
+      ⟨rfl, Or.inl rfl, Or.inl rfl, rfl, fun _ h => by simp [tcbStToAuth] at h,
         fun _ _ _ h => by simp at h⟩).of_frameU fr⟩
 
 /-- **`cancelIpc`** of a thread of the subject that is receiving with a Reply object reserved (the case the reply arm

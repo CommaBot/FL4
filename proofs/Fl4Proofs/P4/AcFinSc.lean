@@ -117,7 +117,7 @@ theorem schedContextUnbindTcb_bound_fin (hm : aag.mayEditReadyQueues) {σ : Stat
     Integrity.of_finObj htc (by simp) (by simp) (fun _ => rfl)
       (Relation.ReflTransGen.single (.tcbScReclaim tc (aag.objAbs scp) ⟨aag.subject, rfl, hbs⟩ ha))
   have P6 := P5.of_shrink htc (new := .tcb (tcbSchedContextUpdate (fun _ => none) tc))
-    ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inr rfl, rfl, fun _ h => h, fun _ _ _ h => h⟩
+    ⟨rfl, Or.inl rfl, Or.inr rfl, rfl, fun _ h => h, fun _ _ _ h => h⟩
   unfold setScObjRef updateSchedContext at g6
   obtain ⟨⟨ko, s7⟩, hz7, g7⟩ := bind_mem g6
   obtain ⟨ko', hk7, e7⟩ := getObject_memC hz7
