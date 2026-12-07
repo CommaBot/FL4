@@ -267,7 +267,7 @@ theorem vrefs (S : WitSt σ) {p : ObjRef} : stateVrefs σ p = ∅ := by
 
 end WitSt
 
-theorem WitSt.noArch {σ : State Unit} (S : WitSt σ) {p : ObjRef} {a : ArchObj} : σ.kheap p ≠ some (.archObj a) := fun h => by
+theorem WitSt.noArch {σ : State Unit} (S : WitSt σ) {p : ObjRef} {a : ArchKernelObj} : σ.kheap p ≠ some (.archObj a) := fun h => by
   rcases S.kinds _ _ h with ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, _, e⟩ <;> cases e
 
 theorem WitSt.noSc {σ : State Unit} (S : WitSt σ) {p : ObjRef} {s : SchedContext} {n : Nat} :
@@ -321,7 +321,7 @@ theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ
         · rw [hb] at h2
           have h2' : (oref', a) = (0, Auth.receive) := h2
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj h2'
-          exact hrecv oref _ hs hb
+          exact hrecv _ _ hs hb
     | bound oref oref' a h1 h2 =>
       obtain ⟨t, ht, hb⟩ := h1
       have hs := kheap_of_tcbOf ht
@@ -354,7 +354,7 @@ theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ
     | scYieldFrom sc t h1 => obtain ⟨s, n, hs, _⟩ := h1; exact absurd hs S.noSc
   · intro l a l' h
     cases h with
-    | asid ptr a' asid h1 _ => rcases (S.caps h1).2 with rfl | ⟨e, b, R, rfl, -⟩ <;> simp [acapAsid] at *
+    | asid ptr a' asid h1 _ => rcases (S.caps h1).2 with h | ⟨e, b, R, h, -⟩ <;> cases h
     | pool asid poolptr h1 _ => simp [S.asid] at h1
     | lookup asid poolptr root h1 _ => simp [S.asid] at h1
   · intro l a l' h
