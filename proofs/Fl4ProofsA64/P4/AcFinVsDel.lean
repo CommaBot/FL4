@@ -190,9 +190,9 @@ theorem deleteAsid_step {σ : State Z} (hp : PasRefined aag σ) (asid : Asid) (p
       rw [e]
       exact ⟨Integrity.refl _ _, hp, VsStep.refl _⟩
 
-theorem VsReach.of_tblShrink {σ σ' : State Z} (hk : σ'.kheap = σ.kheap)
-    (ht : ∀ i p, σ'.archState.armAsidTable i = some p → σ.archState.armAsidTable i = some p) {q : ObjRef} {sh : Nat}
-    (hr : VsReach σ' q sh) : VsReach σ q sh := by
+theorem VsReach.of_tblShrink {σ σ' : State Z} {q : ObjRef} {sh : Nat} (hr : VsReach σ' q sh)
+    (hk : σ'.kheap = σ.kheap)
+    (ht : ∀ i p, σ'.archState.armAsidTable i = some p → σ.archState.armAsidTable i = some p) : VsReach σ q sh := by
   induction hr with
   | pool hi p f h1 h2 => exact .pool hi p f (ht hi p h1) (by rw [← hk]; exact h2)
   | root pl sh r ko hr' hk' hpe ih =>
@@ -234,7 +234,7 @@ theorem pas_tblNone {σ : State Z} (hp : PasRefined aag σ) (i : AsidHighIndex) 
     · simpa [Function.update_of_ne e] using h
   refine hp.of_vsShrink (fun q ko hn => Iff.rfl) rfl rfl (fun p y hy => ?_) hat (fun asid pp root f hf he => ⟨f, hf, he⟩)
   obtain ⟨sh, ko, hr, hq, hx⟩ := hy
-  exact ⟨sh, ko, VsReach.of_tblShrink (hr := hr) rfl hat, hq, hx⟩
+  exact ⟨sh, ko, VsReach.of_tblShrink hr rfl hat, hq, hx⟩
 
 theorem deleteAsidPool_step {σ : State Z} (hp : PasRefined aag σ) (base : Asid) (ptr : ObjRef)
     (hall : ∀ a, a ≠ 0 → asidHighBitsOf a = asidHighBitsOf base → aag.asidAbs a = aag.subject) {x : Unit × State Z}
