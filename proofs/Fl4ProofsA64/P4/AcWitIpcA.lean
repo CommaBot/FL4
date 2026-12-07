@@ -558,7 +558,7 @@ def pol : AuthGraph Bool := {x : Bool × Auth × Bool |
 def aag : PASA Bool :=
   { objAbs := labelOf, asidAbs := fun _ => true, irqAbs := fun _ => true, policy := pol, subject := true,
     mayActivate := True, mayEditReadyQueues := True, maySendIrqs := True, mayFireTimers := True,
-    mayChangeDomains := True, domainAbs := fun _ => Set.univ }
+    mayChangeDomains := True, domainAbs := fun _ => Set.univ, replyGrantLabels := ∅ }
 
 theorem polWf : aag.PolicyWf := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -584,13 +584,15 @@ theorem polWf : aag.PolicyWf := by
     cases t <;> cases n <;> cases sc <;> simp [aag, pol] at h1 h2 ⊢
   · intro _ l n h
     cases l <;> cases n <;> simp [aag, pol] at h ⊢
-  refine ⟨fun _ d => by simp [aag], ?_, ?_, ?_⟩
+  refine ⟨fun _ d => by simp [aag], ?_, ?_, ?_, ?_⟩
   · intro s t ep sc h1 h2 h3
     cases s <;> cases t <;> cases ep <;> cases sc <;> simp [aag, pol] at h1 h2 h3 ⊢
   · intro t c sc h1 h2
     cases t <;> cases c <;> cases sc <;> simp [aag, pol] at h1 h2 ⊢
   · intro s n h
     cases s <;> cases n <;> simp [aag, pol] at h ⊢
+  · intro s t ep _ _ h3
+    simp [aag] at h3
 
 theorem labelOf_tS : labelOf tS = true := by simp [labelOf]
 theorem labelOf_tR : labelOf tR = false := by simp [labelOf]
@@ -908,6 +910,17 @@ theorem pas (v : Var) : PasRefined aag (sg v) where
       · simp only [rpCapV, Cap.replyCap.injEq] at e
         obtain ⟨rfl, -⟩ := e
         simp [aag, he, labelOf_cn, labelOf_rs]
+  replyGrantLabel := by
+    intro sl r rr h hg
+    rcases capsCases v h with hn | ⟨he, hc'⟩ | ⟨he, hc'⟩
+    · cases hn
+    · cases hc'
+    · rcases hc' with e | e | e
+      · cases e
+      · cases e
+      · simp only [rpCapV, Cap.replyCap.injEq] at e
+        obtain ⟨-, rfl⟩ := e
+        simp at hg
   recvReplyLabel := by
     intro t x ep r pl h hs
     rcases tcb_cases v h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, hs', -⟩
