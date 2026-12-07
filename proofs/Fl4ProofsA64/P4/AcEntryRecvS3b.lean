@@ -5,8 +5,8 @@ NBSendWait). The second half of a combined call runs from the first half's recor
 `IpcInvA`, since a passive server has no scheduling context there.
 
 Premises: those of `syscallRecv_refinesA` / `syscallComb_refinesA`, the policy flags, [P] `hMax`, debug reply off for the
-combined calls, `FinFacts` [S]; for the combined calls also `ArmEnv`, `hRest` (`ArmRest`, not yet proved) and
-`hNoVM` [S]. New module.
+combined calls, `FinFacts` [S]; for the combined calls also `ArmEnv`, `hHooks` (`RestHooksA`: S3b-A's
+named hooks, not yet theorems) and `hNoVM` [S], both guarded by the run (`AtPostBudgetA`). New module.
 -/
 import Fl4ProofsA64.P4.AcEntrySendS3b
 import Fl4ProofsA64.P4.AcRecvS3b
@@ -90,7 +90,7 @@ theorem kernelEntryRecv_integrityA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z)
   refine kernelEntry_integrityA3 Env.hA hPl arch Env.hCs P _ run hbody hGap aag hmq hact hfire hMax
     (fun τp R => ?_) hV
   refine sysRun_integrity hmq hp hown htc R ?_
-  intro Q Rl sb ab τ J hpτ hct mem _
+  intro Q Rl sb ab τ _ J hpτ hct mem _
   have ownτ : aag.objAbs τ.curThread = aag.subject := by rw [hct]; exact hown
   have I' : IpcInvA τ := IpcInvA.ofEntry J.toJStage3EntryA
   have hv : VfhSpecA τ := vfhSpec_of_entry J.toJStage3A
@@ -132,14 +132,10 @@ theorem kernelEntryComb_integrityA [PlainStore st] (hM : MaxSpi ar) (hPl : ArchP
       ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view)
     (aag : PASA Lb) (EnvP : ArmEnv aag) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
     (hMax : kernelConfig.maxIRQ = 5375) (hp : PasRefined aag σ) (hown : aag.objAbs σ.curThread = aag.subject)
-    (hNoVM : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) (sb : S) (ab : A) (τ : State Unit),
-      JSyscallA st AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
-        (J5A st) (J7A st (J7R2A st ar hPl.ipa)) sb ab τ m →
-      ∀ x, τ.kheap τ.curThread = some (.tcb x) → x.tcbState ≠ .ext .runningVM)
-    (hRest : ∀ (Q : U64 → U64 → List U64) (Rl : U64 → List U64) (sb : S) (ab : A) (τ : State Unit),
-      JSyscallA st AR' { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ fl4A64Platform.numNodes
-        (J5A st) (J7A st (J7R2A st ar hPl.ipa)) sb ab τ m →
-      ∀ calling blocking donate first cptr, ArmRest aag τ blocking calling donate first cptr)
+    (hNoVM : AtPostBudgetA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ
+      (fun _ _ _ _ τ => ∀ x, τ.kheap τ.curThread = some (.tcb x) → x.tcbState ≠ .ext .runningVM))
+    (hHooks : AtPostBudgetA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ
+      (fun _ _ _ _ τ => RestHooksA aag τ))
     (hV : ∀ s' a' τp, kBodyA st ar s a (.syscall number false call) = ok (s', a') →
       ((), τp) ∈ (kOpA (.syscall number false call) σ).1 →
       A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τp m → FinFacts τp) :
@@ -153,12 +149,12 @@ theorem kernelEntryComb_integrityA [PlainStore st] (hM : MaxSpi ar) (hPl : ArchP
   refine kernelEntry_integrityA3 Env.hA hPl arch Env.hCs P _ run hbody hGap aag EnvP.mq hact hfire hMax
     (fun τp R => ?_) hV
   refine sysRun_integrity EnvP.mq hp hown htc R ?_
-  intro Q Rl sb ab τ J hpτ hct _ mid
+  intro Q Rl sb ab τ G J hpτ hct _ mid
   obtain ⟨rr, s3, σ3, -, -, hcw, first, ⟨Q', Rl', stk, P3⟩, second⟩ := mid
   have ownτ : aag.objAbs τ.curThread = aag.subject := by rw [hct]; exact hown
-  have htcb := curIdle_of_entry J (hNoVM Q Rl sb ab τ J)
+  have htcb := curIdle_of_entry J (hNoVM Q Rl sb ab τ G J)
   have K1 := handleInvocation_entry J.toJStage3EntryA EnvP hpτ ownτ htcb false false true true _
-    (hRest Q Rl sb ab τ J _ _ _ _ _) _ first
+    (armRest_entry J.toJStage3EntryA EnvP hpτ ownτ htcb hMax (hHooks Q Rl sb ab τ G J) _ _ _ _ _) _ first
   obtain ⟨core, hv, tc, htc3, hnq⟩ := recvFacts_of_pre P3
   have c3 : σ3.curThread = τ.curThread := by
     rw [show σ3.curThread = specPtr (LS.curW s3) from P3.sr.sch.curThread,

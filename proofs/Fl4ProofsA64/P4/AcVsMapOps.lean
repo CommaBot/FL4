@@ -25,7 +25,7 @@ theorem setCap_vsKeep {σ : State Z} {c : Cap} {p : ObjRef} {cref : CnodeIndex} 
 
 theorem MapPre.of_keep {σ σ' : State Z} {Q : ObjRef} {e : PTE} (hK : VsKeepA σ σ') (hm : MapPre aag σ Q e) :
     MapPre aag σ' Q e where
-  edges := hm.edges
+  edges := fun sh x hr h => hm.edges sh x (VsReach.of_keep hK hr) h
   newTbl ht := by
     obtain ⟨pt0, hpt0, hemp, hne⟩ := hm.newTbl ht
     refine ⟨pt0, ?_, hemp, hne⟩

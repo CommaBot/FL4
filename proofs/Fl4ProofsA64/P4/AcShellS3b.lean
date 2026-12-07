@@ -87,14 +87,15 @@ theorem setState_idle_kept (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ
 theorem setThreadState_shape {t : ObjRef} {tc : Tcb} (h : σ.kheap t = some (.tcb tc)) {st : ThreadState}
     {x : Unit × State Unit} (hx : x ∈ ((setThreadState t st : SMonad Unit Unit) σ).1) :
     x.2.kheap = Function.update σ.kheap t (some (.tcb { tc with tcbState := st })) ∧ x.2.curThread = σ.curThread ∧
-      x.2.curDomain = σ.curDomain := by
+      x.2.curDomain = σ.curDomain ∧ x.2.archState = σ.archState := by
   unfold setThreadState at hx
   obtain ⟨⟨u, s1⟩, h1, g⟩ := bind_mem hx
   obtain ⟨tc', hk, e⟩ := threadSet_memF h1
   rw [h] at hk
   cases hk
   have es : s1 = updHeap σ t (.tcb { tc with tcbState := st }) := (Prod.mk.inj e).2
-  have A : x.2.kheap = s1.kheap ∧ x.2.curThread = s1.curThread ∧ x.2.curDomain = s1.curDomain := by
+  have A : x.2.kheap = s1.kheap ∧ x.2.curThread = s1.curThread ∧ x.2.curDomain = s1.curDomain ∧
+      x.2.archState = s1.archState := by
     unfold setThreadStateAct at g
     obtain ⟨z1, hz1, g1⟩ := bind_mem g
     have e1 : z1 = (s1.curThread, s1) := hz1
@@ -111,18 +112,18 @@ theorem setThreadState_shape {t : ObjRef} {tc : Tcb} (h : σ.kheap t = some (.tc
     split at g3
     · unfold setSchedulerAction at g3
       have : x = ((), { s1 with schedulerAction := .chooseNewThread }) := g3
-      rw [this]; exact ⟨rfl, rfl, rfl⟩
+      rw [this]; exact ⟨rfl, rfl, rfl, rfl⟩
     · have : x = ((), s1) := g3
-      rw [this]; exact ⟨rfl, rfl, rfl⟩
-  rw [A.1, A.2.1, A.2.2, es]
-  exact ⟨rfl, rfl, rfl⟩
+      rw [this]; exact ⟨rfl, rfl, rfl, rfl⟩
+  rw [A.1, A.2.1, A.2.2.1, A.2.2.2, es]
+  exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- **The `restart` write** is a `Carry` step of the current thread. -/
 theorem restart_carry {t : Tcb} (h : σ.kheap σ.curThread = some (.tcb t)) (ho : IdleSt t.tcbState)
     {x : Unit × State Unit} (hx : x ∈ ((setThreadState σ.curThread .restart : SMonad Unit Unit) σ).1) :
     Carry σ.curThread σ x.2 := by
-  obtain ⟨e, hc, -⟩ := setThreadState_shape h hx
-  exact Carry.of_setState h (Or.inr (Or.inl rfl)) ho e hc
+  obtain ⟨e, hc, -, ha⟩ := setThreadState_shape h hx
+  exact Carry.of_setState h (Or.inr (Or.inl rfl)) ho e hc (by rw [ha])
 
 /-- The reply of a syscall error fits the message registers or the thread's buffer facts are there. -/
 theorem errReply_kept (hp : PasRefined aag σ) {t : ObjRef} (hown : aag.objAbs t = aag.subject)
@@ -287,7 +288,7 @@ theorem handleInvocation_shell (hm : aag.mayEditReadyQueues) (hp : PasRefined aa
         have g9' : (u', s5) ∈ ((setThreadState s4.curThread .restart : SMonad Unit Unit) s4).1 := by
           rw [D.cur]; exact g9
         exact restart_carry (by rw [D.cur]; exact ht) hidle g9'
-      have hcd : s5.curDomain = s4.curDomain := (setThreadState_shape (σ := s4) (t := σ.curThread) ht g9).2.2
+      have hcd : s5.curDomain = s4.curDomain := (setThreadState_shape (σ := s4) (t := σ.curThread) ht g9).2.2.1
       have P := D.perf oper rfl s5 C hcd K1.2
       have K01 : Integrity aag σ s5 := Integrity.trans K0.1 K1.1
       rcases bindE_mem h10 with ⟨reply, s6, h11, h12⟩ | ⟨e, s6, h11, h12⟩

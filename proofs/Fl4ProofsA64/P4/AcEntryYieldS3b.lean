@@ -83,7 +83,7 @@ theorem kernelEntryYield_integrityA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z
   refine kernelEntry_integrityA3 Env.hA hPl arch Env.hCs P _ run hbody hGap aag hmq hact hfire hMax
     (fun τp R => ?_) hV
   refine sysRun_integrity hmq hp hown htc R ?_
-  intro Q Rl sb ab τ J hpτ hct mem _
+  intro Q Rl sb ab τ _ J hpτ hct mem _
   have ownτ : aag.objAbs τ.curThread = aag.subject := by rw [hct]; exact hown
   have htcτ : ∃ x, τ.kheap τ.curThread = some (.tcb x) := by
     obtain ⟨x, hk, -⟩ := J.ep.tcb _ J.sr.curT
