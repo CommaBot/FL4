@@ -50,18 +50,12 @@ theorem receiveIpc_call_null_out {p e d : ObjRef} {pl : SenderPayload} {σ : Sta
   obtain ⟨x1, hx1, hst⟩ := f.state
   obtain ⟨x2, hx2, hsc, hf⟩ := f.sender
   obtain ⟨-, -, xr, -, hkr, -⟩ := h.xfer
-  have hb := h.unbound xr hkr
-  have bn : getTcbObjRef (Z := Unit) Tcb.tcbBoundNotification p σ = ({(none, σ)}, False) := by
-    rw [← hb]; exact threadGet_eq _ hkr
   have sc1 : getTcbObjRef (Z := Unit) Tcb.tcbSchedContext d (rxStep σ p e d pl.senderBadge) =
       ({(none, rxStep σ p e d pl.senderBadge)}, False) := by rw [← hsc]; exact threadGet_eq _ hx2
   have ft : threadGet (Z := Unit) Tcb.tcbFault d (rxStep σ p e d pl.senderBadge) =
       ({(none, rxStep σ p e d pl.senderBadge)}, False) := by rw [← hf]; exact threadGet_eq _ hx2
-  unfold receiveIpc
-  simp only [nd_pure_bind']
-  rw [nd_bind_one (getEndpoint_eq hq), nd_bind_one bn]
-  simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
-  refine (nd_pure_bind' () _ σ).trans ?_
+  rw [receiveIpc_eq_after_null h.unbound hkr hq]
+  simp only [recvAfter]
   rw [nd_bind_one (show NonDet.assert (σ := State Unit) (d :: q ≠ []) σ = ({((), σ)}, False) by simp [NonDet.assert])]
   simp only [nd_pure_bind']
   rw [nd_bind_one (show tcbEpDequeue (Z := Unit) (the (d :: q).head?) e σ = ({((), deqStep σ e d)}, False) from f.deq),
@@ -101,23 +95,13 @@ theorem receiveIpc_call_nogrant_out {p e d r : ObjRef} {pl : SenderPayload} {σ 
   obtain ⟨x2, hx2, hsc, hf⟩ := f.sender
   obtain ⟨y, hy, hfree⟩ := h.reply
   obtain ⟨-, -, xr, -, hkr, -⟩ := h.xfer
-  have hb := h.unbound xr hkr
   have rt : getReplyTcb (Z := Unit) r σ = ({(none, σ)}, False) := by rw [← hfree]; exact getReplyTcb_eq hy
-  have bn : getTcbObjRef (Z := Unit) Tcb.tcbBoundNotification p σ = ({(none, σ)}, False) := by
-    rw [← hb]; exact threadGet_eq _ hkr
   have sc1 : getTcbObjRef (Z := Unit) Tcb.tcbSchedContext d (rxStep σ p e d pl.senderBadge) =
       ({(none, rxStep σ p e d pl.senderBadge)}, False) := by rw [← hsc]; exact threadGet_eq _ hx2
   have ft : threadGet (Z := Unit) Tcb.tcbFault d (rxStep σ p e d pl.senderBadge) =
       ({(none, rxStep σ p e d pl.senderBadge)}, False) := by rw [← hf]; exact threadGet_eq _ hx2
-  unfold receiveIpc
-  simp only [nd_pure_bind']
-  rw [nd_bind_one rt]
-  simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
-  refine (nd_pure_bind' () _ σ).trans ?_
-  simp only [nd_pure_bind']
-  rw [nd_bind_one (getEndpoint_eq hq), nd_bind_one bn]
-  simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
-  refine (nd_pure_bind' () _ σ).trans ?_
+  rw [receiveIpc_eq_after_reply h.unbound hkr hq rt]
+  simp only [recvAfter]
   rw [nd_bind_one (show NonDet.assert (σ := State Unit) (d :: q ≠ []) σ = ({((), σ)}, False) by simp [NonDet.assert])]
   simp only [nd_pure_bind']
   rw [nd_bind_one (show tcbEpDequeue (Z := Unit) (the (d :: q).head?) e σ = ({((), deqStep σ e d)}, False) from f.deq),

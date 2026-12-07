@@ -26,7 +26,7 @@ structure SendHead (p e d : ObjRef) (pl : SenderPayload) (σ : State Unit) : Pro
   ep : ∃ q, σ.kheap e = some (.endpoint (.sendEP (d :: q)))
   xfer : TransferRegsPre d p pl.senderCanGrant σ
   sender : ∀ x, σ.kheap d = some (.tcb x) → x.tcbState = .blockedOnSend e pl ∧ x.tcbSchedContext = none
-  unbound : Unbound p σ
+  unbound : NtfnQuiet p σ
 
 def rxStep (σ : State Unit) (p e d : ObjRef) (badge : Badge) : State Unit :=
   updK (deqStep σ e d) p (xferObj d p badge (deqStep σ e d))
@@ -102,10 +102,7 @@ theorem receiveIpc_plain_out {p e d : ObjRef} {pl : SenderPayload} {σ : State U
   obtain ⟨x1, hx1, hst⟩ := f.state
   obtain ⟨x2, hx2, hsc, hf⟩ := f.sender
   obtain ⟨-, -, xr, -, hkr, -⟩ := h.xfer
-  have hb := h.unbound xr hkr
   have et : tcbAt (rxStep σ p e d pl.senderBadge) d = x2 := by simp only [tcbAt, hx2]
-  have bn : getTcbObjRef (Z := Unit) Tcb.tcbBoundNotification p σ = ({(none, σ)}, False) := by
-    rw [← hb]; exact threadGet_eq _ hkr
   have sc1 : getTcbObjRef (Z := Unit) Tcb.tcbSchedContext d (rxStep σ p e d pl.senderBadge) =
       ({(none, rxStep σ p e d pl.senderBadge)}, False) := by rw [← hsc]; exact threadGet_eq _ hx2
   have ft : threadGet (Z := Unit) Tcb.tcbFault d (rxStep σ p e d pl.senderBadge) =
@@ -125,11 +122,8 @@ theorem receiveIpc_plain_out {p e d : ObjRef} {pl : SenderPayload} {σ : State U
     unfold NonDet.when
     rw [if_neg (fun c => c.1 rfl)]
     rfl
-  unfold receiveIpc
-  simp only [nd_pure_bind']
-  rw [nd_bind_one (getEndpoint_eq hq), nd_bind_one bn]
-  simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
-  refine (nd_pure_bind' () _ σ).trans ?_
+  rw [receiveIpc_eq_after_null h.unbound hkr hq]
+  simp only [recvAfter]
   rw [nd_bind_one (show NonDet.assert (σ := State Unit) (d :: q ≠ []) σ = ({((), σ)}, False) by simp [NonDet.assert])]
   simp only [nd_pure_bind']
   rw [nd_bind_one (show tcbEpDequeue (Z := Unit) (the (d :: q).head?) e σ = ({((), deqStep σ e d)}, False) from f.deq),
@@ -189,24 +183,14 @@ theorem receiveIpc_call_out {p e d r : ObjRef} {pl : SenderPayload} {σ : State 
   obtain ⟨x2, hx2, hsc, hf⟩ := f.sender
   obtain ⟨y, hy, hfree⟩ := h.reply
   obtain ⟨-, -, xr, -, hkr, -⟩ := h.xfer
-  have hb := h.unbound xr hkr
   have rt : getReplyTcb (Z := Unit) r σ = ({(none, σ)}, False) := by rw [← hfree]; exact getReplyTcb_eq hy
-  have bn : getTcbObjRef (Z := Unit) Tcb.tcbBoundNotification p σ = ({(none, σ)}, False) := by
-    rw [← hb]; exact threadGet_eq _ hkr
   have sc1 : getTcbObjRef (Z := Unit) Tcb.tcbSchedContext d (rxStep σ p e d pl.senderBadge) =
       ({(none, rxStep σ p e d pl.senderBadge)}, False) := by rw [← hsc]; exact threadGet_eq _ hx2
   have ft : threadGet (Z := Unit) Tcb.tcbFault d (rxStep σ p e d pl.senderBadge) =
       ({(none, rxStep σ p e d pl.senderBadge)}, False) := by rw [← hf]; exact threadGet_eq _ hx2
   have push := replyPush_noDonate_out (callWait_noDonate h)
-  unfold receiveIpc
-  simp only [nd_pure_bind']
-  rw [nd_bind_one rt]
-  simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
-  refine (nd_pure_bind' () _ σ).trans ?_
-  simp only [nd_pure_bind']
-  rw [nd_bind_one (getEndpoint_eq hq), nd_bind_one bn]
-  simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
-  refine (nd_pure_bind' () _ σ).trans ?_
+  rw [receiveIpc_eq_after_reply h.unbound hkr hq rt]
+  simp only [recvAfter]
   rw [nd_bind_one (show NonDet.assert (σ := State Unit) (d :: q ≠ []) σ = ({((), σ)}, False) by simp [NonDet.assert])]
   simp only [nd_pure_bind']
   rw [nd_bind_one (show tcbEpDequeue (Z := Unit) (the (d :: q).head?) e σ = ({((), deqStep σ e d)}, False) from f.deq),

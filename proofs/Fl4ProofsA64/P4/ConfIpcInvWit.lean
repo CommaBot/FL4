@@ -193,22 +193,22 @@ theorem sendIpc_noReceiver_inv_nonvacuous :
 
 /-- The receive side's preconditions at both states: no sender, thread `1` unbound, Reply object `3` free. -/
 theorem iW_recv (o : Notification) :
-    NoSender 2 (iW o) ∧ Unbound 1 (iW o) ∧ (∃ y, (iW o).kheap 3 = some (.reply y)) ∧ ReplyFree 3 (iW o) := by
+    NoSender 2 (iW o) ∧ NtfnQuiet 1 (iW o) ∧ (∃ y, (iW o).kheap 3 = some (.reply y)) ∧ ReplyFree 3 (iW o) := by
   have k1 : (iW o).kheap 1 = some (.tcb (defaultTcb 0)) := by rw [iW_kheap]; simp
   have k2 : (iW o).kheap 2 = some (.endpoint .idleEP) := by rw [iW_kheap]; simp
   have k3 : (iW o).kheap 3 = some (.reply defaultReply) := by rw [iW_kheap]; simp
   refine ⟨fun q h => Or.inl ?_, fun x h => ?_, ⟨_, k3⟩, fun y h => ?_⟩
   · rw [k2] at h; simp at h; exact h.symm
-  · rw [k1] at h; simp at h; subst h; rfl
+  · rw [k1] at h; simp at h; subst h; exact Or.inl rfl
   · rw [k3] at h; simp at h; subst h; rfl
 
 theorem receiveIpc_noSender_inv_nonvacuous {o : Notification} (ho : o = nIdle ∨ o = nAct) :
-    EpCapPre (wAag gI ExL.lo) 1 2 rwI (iW o) ∧ NoSender 2 (iW o) ∧ Unbound 1 (iW o) :=
+    EpCapPre (wAag gI ExL.lo) 1 2 rwI (iW o) ∧ NoSender 2 (iW o) ∧ NtfnQuiet 1 (iW o) :=
   ⟨iW_pre ho, (iW_recv o).1, (iW_recv o).2.1⟩
 
 theorem receiveIpc_noSender_reply_inv_nonvacuous {o : Notification} (ho : o = nIdle ∨ o = nAct) :
     EpCapPre (wAag gI ExL.lo) 1 2 rwI (iW o) ∧ (∃ y, (iW o).kheap 3 = some (.reply y)) ∧ NoSender 2 (iW o) ∧
-      Unbound 1 (iW o) ∧ ReplyFree 3 (iW o) :=
+      NtfnQuiet 1 (iW o) ∧ ReplyFree 3 (iW o) :=
   ⟨iW_pre ho, (iW_recv o).2.2.1, (iW_recv o).1, (iW_recv o).2.1, (iW_recv o).2.2.2⟩
 
 end

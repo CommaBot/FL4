@@ -72,7 +72,7 @@ theorem sendIpc_noReceiver_inv (aag : PASA L) (l : L) (call : Bool) (badge : Bad
 /-- **`receiveIpc` with no sender and no Reply cap**, invariants in place of `EpPeer`. -/
 theorem receiveIpc_noSender_inv (aag : PASA L) (l : L) (p e : ObjRef) (badge : Badge) (R : CapRights)
     (hr : Rights.allowRead ∈ R) :
-    ReadsRespects aag l (fun σ : State Unit => EpCapPre aag p e R σ ∧ NoSender e σ ∧ Unbound p σ)
+    ReadsRespects aag l (fun σ : State Unit => EpCapPre aag p e R σ ∧ NoSender e σ ∧ NtfnQuiet p σ)
       (receiveIpc p (.endpointCap e badge R) true .nullCap) :=
   (receiveIpc_noSender_reads_respects aag l p e badge R).of_agree
     (fun _ h => ⟨h.1.waitPre (Or.inr hr), h.2⟩) (fun _ _ => rfl)
@@ -81,7 +81,7 @@ theorem receiveIpc_noSender_inv (aag : PASA L) (l : L) (p e : ObjRef) (badge : B
 theorem receiveIpc_noSender_reply_inv (aag : PASA L) (l : L) (p e r : ObjRef) (badge : Badge) (R : CapRights)
     (hr : Rights.allowRead ∈ R) {rc : Cap} (hrc : ∃ m, rc = .replyCap r m) :
     ReadsRespects aag l (fun σ : State Unit => EpCapPre aag p e R σ ∧ (∃ y, σ.kheap r = some (.reply y)) ∧
-        NoSender e σ ∧ Unbound p σ ∧ ReplyFree r σ) (receiveIpc p (.endpointCap e badge R) true rc) :=
+        NoSender e σ ∧ NtfnQuiet p σ ∧ ReplyFree r σ) (receiveIpc p (.endpointCap e badge R) true rc) :=
   (receiveIpc_noSender_reply_reads_respects aag l p e r badge R hrc).of_agree
     (fun _ h => ⟨⟨h.1.waitPre (Or.inr hr), h.2.1⟩, h.2.2⟩) (fun _ _ => rfl)
 

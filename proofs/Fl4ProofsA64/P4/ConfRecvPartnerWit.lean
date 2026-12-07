@@ -48,7 +48,7 @@ theorem qW_head (pl : SenderPayload) (hg : pl.senderCanGrant = false) (o : Notif
   · rw [k1] at h
     simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
     subst h
-    rfl
+    exact Or.inl rfl
 
 theorem qW_call (o : Notification) : CallWait 1 2 5 3 clP (qW clP o) where
   toSendHead := qW_head clP rfl o
