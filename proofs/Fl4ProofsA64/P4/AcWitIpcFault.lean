@@ -30,7 +30,9 @@ def tcbF : Tcb := { tcbS .call with tcbFaultHandler := epCapV }
 def σf : State Unit := updHeap (sg .call) tS (.tcb tcbF)
 
 theorem σf_ne {p : ObjRef} (h : p ≠ tS) : σf.kheap p = kh .call p := Function.update_of_ne h _ _
-theorem σf_tS : σf.kheap tS = some (.tcb tcbF) := Function.update_self _ _ _
+theorem σf_tS : σf.kheap tS = some (.tcb tcbF) := by
+  unfold σf updHeap
+  exact Function.update_self _ _ _
 
 /-- An object of `σf` that is not a TCB is `σ_ipc`'s. -/
 theorem σf_obj {p : ObjRef} {o : KernelObject} (ho : ∀ x, o ≠ .tcb x) : σf.kheap p = some o ↔ kh .call p = some o := by
@@ -47,7 +49,7 @@ theorem σf_tcb {t : ObjRef} {x : Tcb} (h : σf.kheap t = some (.tcb x)) :
   by_cases e : t = tS
   · subst e
     rw [σf_tS] at h; cases h
-    exact ⟨_, kh_tS _, rfl, rfl, rfl, rfl⟩
+    exact ⟨_, kh_tS .call, rfl, rfl, rfl, rfl⟩
   · rw [σf_ne e] at h
     exact ⟨x, h, rfl, rfl, rfl, rfl⟩
 
@@ -62,20 +64,19 @@ theorem σf_tcb_fwd {t : ObjRef} {x0 : Tcb} (h : kh .call t = some (.tcb x0)) :
 
 theorem slot_ep : capsOfState (sg .call) (cn, [false, false, true]) = some epCapV := by
   unfold capsOfState
-  rw [show (sg .call).kheap cn = some (.cnode 3 cnContents) from kh_cn _]
+  rw [show (sg .call).kheap cn = some (.cnode 3 cnContents) from kh_cn .call]
   rfl
 
 theorem upd_tS : CapSlotUpd (tcbCnodeIndex 3) epCapV (.tcb (tcbS .call)) (.tcb tcbF) :=
   ⟨3, by norm_num, rfl, rfl⟩
 
 theorem pas_f : PasRefined aag σf :=
-  PasRefined.of_setCap (pas .call) (kh_tS _) upd_tS
+  PasRefined.of_setCap (pas .call) (kh_tS .call) upd_tS
     ((CapPolicyOk.of_slot (pas .call) slot_ep).relabel
       (show labelOf tS = labelOf cn by rw [labelOf_tS, labelOf_cn]))
 
 theorem wfCn : wellFormedCnodeN 3 cnContents := by
   unfold wellFormedCnodeN
-  refine ⟨by norm_num, ?_⟩
   ext idx
   simp [dom, cnContents]
 
@@ -94,10 +95,10 @@ theorem avail_f {c : Cap} (h : Avail σf c) : Avail (sg .call) c := by
       rw [e, σf_tS] at hc
       exact hc
     rcases upd_tS.capOf_cases hc' with ⟨-, rfl⟩ | hold
-    · exact ⟨(cn, [false, false, true]), Or.inr ⟨3, cnContents, kh_cn _, wfCn⟩, slot_ep⟩
+    · exact ⟨(cn, [false, false, true]), Or.inr ⟨3, cnContents, kh_cn .call, wfCn⟩, slot_ep⟩
     · refine ⟨sl, holder_f hh, ?_⟩
       unfold capsOfState
-      rw [e, show (sg .call).kheap tS = some (.tcb (tcbS .call)) from kh_tS _]
+      rw [e, show (sg .call).kheap tS = some (.tcb (tcbS .call)) from kh_tS .call]
       exact hold
   · refine ⟨sl, holder_f hh, ?_⟩
     unfold capsOfState at hc ⊢
@@ -189,7 +190,9 @@ theorem al_f : IpcBufAlignA σf := fun t x h => by
 
 theorem vfh_f : VfhSpecA σf := fun t x h => by
   have ep_ok : validFaultHandler epCapV := Or.inl (by
-    simp [epCapV, isEpCap, hasHandlerRights, AllowSend])
+    refine ⟨by simp [epCapV, isEpCap], by simp [hasHandlerRights, epCapV, capRights, AllowSend], ?_⟩
+    refine Set.Nonempty.ne_empty ⟨Rights.allowGrantReply, ?_⟩
+    simp [epCapV, capRights])
   have nl : validFaultHandler .nullCap := Or.inr rfl
   by_cases e : t = tS
   · subst e
@@ -210,7 +213,7 @@ theorem cn_f : CnWfA σf := fun sl c hh hc o r g e => by
   rcases capsCases .call hc0 with hn | ⟨-, hc'⟩ | ⟨-, hc'⟩
   · cases hn
   · cases hc'
-    exact ⟨cnContents, (σf_obj (fun _ e => by cases e)).2 (kh_cn _), wfCn⟩
+    exact ⟨cnContents, (σf_obj (fun _ e => by cases e)).2 (kh_cn .call), wfCn⟩
   · rcases hc' with e | e | e <;> cases e
 
 theorem inv_f : IpcInvA σf := ⟨q_f, qr_f, k_f, al_f, cur_f, cn_f⟩
@@ -226,7 +229,7 @@ theorem handler_f : capsOfState σf (getTcbFaultHandlerPtr σf.curThread) = some
 theorem wit_handleFault_ep (ex : Fault) :
     capsOfState σf (getTcbFaultHandlerPtr σf.curThread) = some epCapV ∧ σf.kheap ep = some (.endpoint (.recvEP [tR])) ∧
     ∀ x ∈ ((handleFault σf.curThread ex : SMonad Unit Unit) σf).1, Integrity aag σf x.2 ∧ PasRefined aag x.2 :=
-  ⟨handler_f, (σf_obj (fun _ e => by cases e)).2 (kh_ep _), fun _ h =>
+  ⟨handler_f, (σf_obj (fun _ e => by cases e)).2 (kh_ep .call), fun _ h =>
     handleFault_cur trivial pas_f inv_f vfh_f (show labelOf tS = true from labelOf_tS) h⟩
 
 end
