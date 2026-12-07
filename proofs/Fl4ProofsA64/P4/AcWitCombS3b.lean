@@ -7,11 +7,15 @@ half of `ReplyRecv` is a no-op and the second half the cap-fault receive) the pr
 instantiated as for Send (`AcWitSyscallS3b`): the P3 side is `CombEntryHyps`, the policy is `wsAag`, `hown`, the flags and
 `hNoVM` are proved (`wit_pc`, `budgetOk_vm`, `wit_noVmC`).
 
-Hypotheses (not yet theorems; see `handoff/a64p9-p4-hooks.md`): `ArmEnv`'s [W] hooks (`ArchInvOk`, `FinRest`, `ArchFinOk`). Arms exercised: first half `lookupFail`, second half the cap-fault receive. Named premises:
+`ArmEnv`'s arch and finalisation facts are theorems (`ArchInvOk.of_ipa`, `finRest_K''`, `archFinOk_holds_K''`).
+Arms exercised: first half `lookupFail`, second half the cap-fault receive. Named premises:
 `OpaqueWA` [P], the witness parameters. New module.
 -/
 import Fl4ProofsA64.P4.AcWitPolS3b
 import Fl4ProofsA64.P4.AcEntryRecvS3b
+import Fl4ProofsA64.P4.AcFinThread
+import Fl4ProofsA64.P4.AcFinVsArms
+import Fl4ProofsA64.P4.AcVcpuNv
 import Fl4ProofsA64.P3.A64WitRcCombA
 
 set_option maxHeartbeats 4000000
@@ -55,10 +59,7 @@ abbrev WAtC (r : U64) (a : WA)
 theorem wit_comb_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {r : U64}
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
     (ha : WClock a (witSAc cFail wNow mt sl uw).machineState) (number : I64)
-    (hnum : number = syscallNumberA .sysReplyRecv)
-    (hArch : ArchInvOk (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread))
-    (hFR : FinRest (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) FinK'')
-    (hAF : ArchFinOk (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) FinK'') :
+    (hnum : number = syscallNumberA .sysReplyRecv) :
     (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread).PolicyWf ∧
     PasRefined (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) (witSAc cFail wNow mt sl uw) ∧
     ((wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread).subject, Auth.control, true) ∉
@@ -89,7 +90,8 @@ theorem wit_comb_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.b
   exact kernelEntryComb_integrityA Hy.hM Hy.hPl Hy.Env Hy.hlimit Hy.hag Hy.hconv Hy.v2 Hy.arch Hy.P number .sysReplyRecv hnum
     Hy.hc Hy.run Hy.I Hy.hCharge Hy.hScope Hy.hGap
     (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread)
-    ⟨trivial, trivial, Set.mem_univ _, O.hlimit, O.hag, O.chunk, hArch, hFR, hAF⟩ trivial trivial O.maxIRQ
+    ⟨trivial, trivial, Set.mem_univ _, O.hlimit, O.hag, O.chunk, ArchInvOk.of_ipa _ O.ipaBits,
+      finRest_K'' trivial, archFinOk_holds_K''⟩ trivial trivial O.maxIRQ
     (wsAag_refined _ _) (wsAag_own _ _) hNoVM
     (show (20 : Nat) ≤ 64 by decide)
 

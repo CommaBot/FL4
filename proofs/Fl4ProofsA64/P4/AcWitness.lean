@@ -111,7 +111,7 @@ variable {mt sl : U64} {uw : U64 → U64}
 
 /-- No TCB of the witness state runs a guest; there is no notification. -/
 theorem witI_objs :
-    Inv0 (witISA mt sl uw) ∧ ∀ n x, (witISA mt sl uw).kheap n ≠ some (.notification x) := by
+    (∀ p t, (witISA mt sl uw).kheap p = some (.tcb t) → t.tcbState ≠ .ext .runningVM) ∧ ∀ n x, (witISA mt sl uw).kheap n ≠ some (.notification x) := by
   have hk : ∀ p ko, (witISA mt sl uw).kheap p = some ko →
       (∀ t, ko = .tcb t → t.tcbState ≠ .ext .runningVM) ∧ ∀ x, ko ≠ .notification x := by
     intro p ko hp

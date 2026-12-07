@@ -2,7 +2,7 @@
 P4 (DESIGN.md §9), S1, AArch64: **`sendSignal` integrity.** A signal either makes the notification active (idle with no
 receive-blocked bound thread, or already active: one `troa_ntfn` step with the signaller's `notify` authority), wakes
 the head of its queue (`updateWaitingNtfn_iv`), or wakes the receive-blocked bound thread (`wakeBranch_iv`, S1b: `cancelIpc` of a
-thread of another label and one S0 `tcbBoundWake` step). Tags (inside `SigInv`): [S] `Inv0`, [J-pending] `NtfnQueueBlockedA`,
+thread of another label and one S0 `tcbBoundWake` step). Tags (inside `SigInv`): [J-pending] `NtfnQueueBlockedA`,
 `BoundShape` (derived at the entries); `hauth` is the signaller's authority, discharged by the callers from the policy flags.
 No other premises.
 -/

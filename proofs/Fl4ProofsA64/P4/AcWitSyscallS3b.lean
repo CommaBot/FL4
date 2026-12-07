@@ -5,8 +5,8 @@ At the P3 Send witness (`wit_top_send`: the `w1` boot state, the root thread run
 oracle = VGIC maintenance) every premise is instantiated, the whole of `EntryDebtA` included:
 * the P3 side is `wit_top_send`'s `SendEntryHyps`; the policy is `wsAag σ0 c0` (`AcWitPolS3b`): two labels, the subject
   unable to control the bystander;
-* `noVM`, `hooks`, `finish`: no thread of the run runs a guest (`budgetOk_vm`, `wit_postBudget`, `wit_bodyNoVm`);
-* `preempt`: the witness's invocation returns `ok` (`wit_postBudget`), so the preemption path is **not exercised**.
+* `noVM`: the current thread runs no guest after the budget step (`budgetOk_vm`, `wit_postBudget`); `lrBound`: by computation;
+* the witness's invocation returns `ok` (`wit_postBudget`), so the preemption path is **not exercised**.
 Named premises: `OpaqueWA` [P], `hI` (the witness world's oracle), the witness parameters. Arm exercised: Send class only.
 -/
 import Fl4ProofsA64.P4.AcWitPolS3b
@@ -75,31 +75,6 @@ theorem wit_syscall_integrityA (O : OpaqueWA)
       exact (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst this))).2
     subst e
     exact wit_hNoVM (by rw [eb]; exact Set.mem_singleton _)
-  obtain ⟨τ0, eτ, nvτ, -, invOk⟩ := Wit.wit_postBudget O U hsl hr a ha (mt := mt) (r := r)
-  have post : ∀ {sb : BS} {ab : WA} {τ : State Unit}, PostBudgetA bst AR1 (witS r wNow mt sl uw) a (witSA wNow mt sl uw)
-      sb ab τ → sb = witS r wNow mt sl uw ∧ τ = τ0 := by
-    intro sb ab τ ⟨τPC, pc, ebr, eb⟩
-    have e : τPC = witSA wNow mt sl uw := by
-      have := pc.symm.trans wit_pc
-      exact (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst this))).2
-    subst e
-    obtain ⟨a1, hb, -⟩ := Wit.wit_budget_id O hsl hr a ha (uw := uw) (mt := mt) (r := r)
-    refine ⟨?_, ?_⟩
-    · rw [show faultIpWrA bst (witS r wNow mt sl uw) = witS r wNow mt sl uw from Wit.wit_faultIP_id] at ebr
-      exact congrArg (fun p => p.2.1) (ok_inj_ff (ebr.symm.trans hb))
-    · rw [eτ] at eb
-      exact (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst eb))).2.symm
-  have hFm : WAt (mt := mt) (sl := sl) (uw := uw) r a
-      (fun _ _ sb _ τ => ∀ (calling blocking donate : Bool) (τ1 : State Unit) (s1 : BS) (a1 : WA),
-        (.error (), τ1) ∈ ((fl4HandleInvocationR (Z := Unit) false calling blocking donate false
-          (Fl4SpecA64.toBl (bL.mem sb (regWA (bL.curW sb) layout.reg.CAP)).bv)).run τ).1 →
-        A64RelPS3 bst (fun _ _ => True) AR1 Wit2.ar1_plat.ipa fl4A64Platform.numNodes witZA.Cs s1 a1 τ1 (w1MA IB 1) →
-        ∀ (r' : BS × WA) (τm : State Unit), syscall.mcs_preemption_point bst AR1 s1 a1 = ok r' →
-          A64RelS3 bst (fun _ _ => True) AR1 Wit2.ar1_plat.ipa fl4A64Platform.numNodes witZA.Cs r'.1 r'.2 τm (w1MA IB 1) →
-            NoVirtNext τm) := by
-    intro Q Rl sb ab τ P J calling blocking donate τ1 s1 a1 h
-    rw [(post P).1, (post P).2] at h
-    cases (invOk false calling blocking donate _ h).1
   refine ⟨wsAag_wf _ _, wsAag_refined _ _, wsAag_nontrivial _ _, ?_⟩
   have notRecv : ¬ IsRecvCall call := by rcases hc with rfl | rfl | rfl <;> simp [IsRecvCall]
   have notComb : ¬ IsCombCall call := by rcases hc with rfl | rfl | rfl <;> simp [IsCombCall]
@@ -109,7 +84,7 @@ theorem wit_syscall_integrityA (O : OpaqueWA)
     ⟨fun _ => Hy.hScope, fun h => absurd h notRecv, fun h => absurd h notComb⟩ Hy.hGap
     (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) trivial trivial (Set.mem_univ _) trivial trivial
     trivial O.chunk O.ipaBits O.maxIRQ (wsAag_refined _ _) (wsAag_own _ _)
-    ⟨fun _ => hNoVM, fun _ => hFm, show (20 : Nat) ≤ 64 by decide⟩
+    ⟨fun _ => hNoVM, show (20 : Nat) ≤ 64 by decide⟩
 
 end
 

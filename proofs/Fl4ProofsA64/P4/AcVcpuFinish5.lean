@@ -1,7 +1,7 @@
 /-
 P4 (DESIGN.md §9), AcVcpuFinish ①, AArch64: **`fl4VcpuCheck` of a `runningVM` thread outside the subjects**
 (`fl4VcpuCheck_vmInt`): without a run VCPU the thread resumes (one `tcbVcpuComplete`); with one, an active bound notification
-is consumed (`ntfnActivateConsume`) and the run completes (`fl4CompleteRun_vmInt`). No `Inv0`.
+is consumed (`ntfnActivateConsume`) and the run completes (`fl4CompleteRun_vmInt`).
 Premises: those of `fl4CompleteRun_vmInt` (`FlushViewOk` is E2's lemma), the bound-notification symmetry `hbd` and the run
 VCPU's existence `hrvk`. New module.
 -/

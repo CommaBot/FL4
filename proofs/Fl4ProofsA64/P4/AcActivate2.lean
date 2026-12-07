@@ -25,37 +25,6 @@ theorem pasRefined_update_same {σ : State Z} (hp : PasRefined aag σ) {p : ObjR
     PasRefined aag { σ with kheap := Function.update σ.kheap p (some ko) } :=
   PasRefined.of_frame hp (Function.update_eq_self_iff.mpr hk.symm) rfl rfl rfl
 
-/-- **[S] entry scope** (S1): no thread runs a VCPU (`runningVM`), a property of the objects of the entry state. It is kept
-by every step of the entry (`Inv0.of_frameC`, `Inv0.update_tcb`) until `fl4VcpuCheck` reads it; the guest check is the S4
-work. (S1b ①: the former `tcbYieldTo = none` half is retired: `fl4ActivateThread_iv` completes a pending yield.) -/
-def Inv0 (σ : State Z) : Prop :=
-  ∀ p t, σ.kheap p = some (.tcb t) → t.tcbState ≠ .ext .runningVM
-
-theorem Inv0.of_frameC {σ σ' : State Z} (h : Inv0 σ) (hf : FrameC σ σ') : Inv0 σ' :=
-  fun q u hq => h q u (hf.back hq (by rintro ⟨a, b, e⟩; cases e))
-
-theorem Inv0.update_tcb {σ : State Z} (h : Inv0 σ) {p : ObjRef} {t' : Tcb}
-    (hs : t'.tcbState ≠ .ext .runningVM) :
-    Inv0 { σ with kheap := Function.update σ.kheap p (some (.tcb t')) } := by
-  intro q u hq
-  by_cases hx : q = p
-  · subst hx
-    simp only [Function.update_self, Option.some.injEq, KernelObject.tcb.injEq] at hq
-    subst hq
-    exact hs
-  · exact h q u (by simpa [Function.update_of_ne hx] using hq)
-
-theorem Inv0.same {σ : State Z} (h : Inv0 σ) {p : ObjRef} {ko : KernelObject} (hk : σ.kheap p = some ko) :
-    Inv0 { σ with kheap := Function.update σ.kheap p (some ko) } := by
-  have e : Function.update σ.kheap p (some ko) = σ.kheap := Function.update_eq_self_iff.mpr hk.symm
-  intro q u hq
-  exact h q u (by simpa [e] using hq)
-
-theorem IV.ofFC_inv (hm : aag.mayEditReadyQueues) {α : Type} {m : SMonad Z α} (h : FCOp m) :
-    IV aag (fun σ => PasRefined aag σ ∧ Inv0 σ) m (fun _ s => PasRefined aag s ∧ Inv0 s) :=
-  fun σ hs x hx => ⟨Integrity.of_frameC (h σ x hx) hm, PasRefined.of_frameC hs.1 (h σ x hx),
-    Inv0.of_frameC hs.2 (h σ x hx)⟩
-
 theorem fl4ActivateState_ivI (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (ct : ObjRef) {I : State Z → Prop}
     (hfc : ∀ σ σ' : State Z, I σ → FrameC σ σ' → I σ')
     (hsame : ∀ (σ : State Z) p ko, I σ → σ.kheap p = some ko → I { σ with kheap := Function.update σ.kheap p (some ko) })

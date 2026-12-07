@@ -4,7 +4,7 @@ P4 (DESIGN.md §9), S1, AArch64: **the wake-up of a thread blocked on a notifica
 authority from its own label, become running with new registers and a kept fault / scheduling context: one
 `tcbNtfnWake` step. `wakeRegs_ivh`: `setThreadState d running` followed by `asUser d (setRegister badge_register badge)`
 (two writes to the same TCB, the second from a running thread) is such a chain from the *initial* state's TCB, and keeps
-`SigInv` and `NotQueued`. Tags: [J] `NtfnQueueBlockedA` (inside `SigInv`), [S] `Inv0`; `hauth`, `hrecv` are the authority
+`SigInv` and `NotQueued`. Tags: [J] `NtfnQueueBlockedA` (inside `SigInv`); `hauth`, `hrecv` are the authority
 facts. No other premises.
 -/
 import Fl4ProofsA64.P4.AcSignal5

@@ -1,8 +1,8 @@
 /-
-P4 (DESIGN.md §9), S4 (VmFacts line), AArch64: **`VmFacts`**, the heap facts of the VCPU finish that replace the former
-global `Inv0` (`no thread runs a VCPU`, false in FL4: `runnable runningVM = true`). The four facts, each stable under the
-writes of the signal / wake / activate stretch: every bound notification's thread points back (`BoundSym`), a thread's run
-VCPU is a VCPU object, no frame cap wraps (`FrameNoWrapA`), and `numListRegs ≤ 2^64` (read-only constant). One preservation
+P4 (DESIGN.md §9), S4 (VmFacts line), AArch64: **`VmFacts`**, the heap facts of the VCPU finish that hold with threads
+running guests (`runnable runningVM = true`). The facts, each stable under the
+writes of the signal / wake / activate stretch: every bound notification's thread points back (`BoundSym`), and conversely
+(`boundN`), no frame cap wraps (`FrameNoWrapA`), and `numListRegs ≤ 2^64` (read-only constant). One preservation
 rule for a one-object write (`VmFacts.of_update`, with `VmCompat`: a TCB keeps its bound notification and run VCPU, a
 notification its bound thread, a VCPU stays a VCPU, any other object stays an "other"), one for `FrameC`, one for equal
 heaps. No premises.

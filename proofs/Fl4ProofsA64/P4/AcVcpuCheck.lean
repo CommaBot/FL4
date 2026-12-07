@@ -1,6 +1,6 @@
 /-
 P4 (DESIGN.md §9), S4d, AArch64: **`fl4VcpuCheck` of a thread of the subject** and **`ARMVCPURun`**: `Integrity`, `PasRefined`
-and `FinK`. See `AcVcpuRun` for `setTcb`. The guest check of the subject's own thread needs no `Inv0.runningVM`: a thread in
+and `FinK`. See `AcVcpuRun` for `setTcb`. The guest check of the subject's own thread needs no scope on running guests: a thread in
 `runningVM` is unqueued (`FreeSt`), its run ends through `fl4CompleteRun_fin`, and its bound notification's signal is
 consumed with the `receive` edge the binding gives.
 
