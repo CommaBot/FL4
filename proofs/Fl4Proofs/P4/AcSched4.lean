@@ -4,7 +4,7 @@ Thread selection is not (open FPU ruling). No premises.
 -/
 import Fl4Proofs.P4.AcSched3
 
-set_option synthInstance.maxSize 4096
+set_option synthInstance.maxSize 20000
 set_option synthInstance.maxHeartbeats 400000
 
 namespace Fl4Proofs.P4
@@ -23,9 +23,9 @@ instance : IsFC (nextDomain : SMonad Z Unit) := by
   unfold doExtendedOp
   exact (inferInstance : IsFC _).fc
 
-instance : IsFC (setNextInterrupt : SMonad Z Unit) := by fcInst setNextInterrupt
+instance [FpuBankP] : IsFC (setNextInterrupt : SMonad Z Unit) := by fcInst setNextInterrupt
 instance : IsFC (switchSchedContext : SMonad Z Unit) := by fcInst switchSchedContext
-instance : IsFC (scAndTimer : SMonad Z Unit) := by fcInst scAndTimer
+instance [FpuBankP] : IsFC (scAndTimer : SMonad Z Unit) := by fcInst scAndTimer
 
 end
 

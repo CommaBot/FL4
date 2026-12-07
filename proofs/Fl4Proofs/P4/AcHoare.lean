@@ -27,8 +27,20 @@ variable {L Z : Type} [HasIoAbs L]
 structure MachineKeep (ms ms' : MachineState) : Prop where
   mem : ms'.underlyingMemory = ms.underlyingMemory
   dev : ms'.deviceState = ms.deviceState
+  fpu : readFpuStateVal ms'.machineStateRest = readFpuStateVal ms.machineStateRest
 
-theorem MachineKeep.refl (ms : MachineState) : MachineKeep ms ms := ⟨rfl, rfl⟩
+theorem MachineKeep.refl (ms : MachineState) : MachineKeep ms ms := ⟨rfl, rfl, rfl⟩
+
+/-- An opaque machine operation that keeps the hardware FPU image. -/
+def FpuKeeps (f : MachineRestMonad Unit) : Prop :=
+  ∀ mr a mr', (a, mr') ∈ (f mr).1 → readFpuStateVal mr' = readFpuStateVal mr
+
+/-- **[P]** FPU register-bank semantics of the `opaque` machine operations (l4v `consts'`). -/
+class FpuBankP : Prop where
+  write : ∀ v mr, (writeFpuStateImpl v mr).1.Nonempty ∧ ∀ y ∈ (writeFpuStateImpl v mr).1, readFpuStateVal y.2 = v
+  enable : FpuKeeps enableFpuImpl
+  disable : FpuKeeps disableFpuImpl
+  deadline : ∀ d, FpuKeeps (setDeadlineImpl d)
 
 /-- A state change `Integrity` cannot see. -/
 structure Frame (σ σ' : State Z) : Prop where
@@ -66,6 +78,7 @@ theorem Integrity.of_frame {aag : PASX L} {σ σ' : State Z} (h : Frame σ σ') 
     have e : vcpuAt σ' x = vcpuAt σ x := by simp [vcpuAt, h.kheap]
     rw [e]; exact Or.inl hv
   fpu x := fun _ => by
+    refine fpuOfState_congr ?_ (by rw [h.arch]) h.machine.fpu
     have : tcbOf σ' x = tcbOf σ x := by simp [tcbOf, h.kheap]
     rw [this]
   io p := Or.inl (by rw [h.arch])

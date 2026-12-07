@@ -76,6 +76,7 @@ theorem Integrity.of_setObject {σ σ' : State Z} (hm : aag.mayEditReadyQueues) 
     exact absurd h hne
   hyp x := fun _ v hv => by rw [vcpuAt_update_nonarch hold hk ho hn x]; exact Or.inl hv
   fpu x := fun _ => by
+    refine fpuOfState_congr ?_ (by rw [harch]) hmach.fpu
     have e : ∀ σ : State Z, (tcbOf σ x).map (fun t => t.tcbArch.tcbContext.userFpuState) = (σ.kheap x).bind (objFpu ()) := by
       intro σ
       unfold tcbOf
