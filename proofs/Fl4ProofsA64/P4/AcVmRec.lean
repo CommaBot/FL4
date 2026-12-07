@@ -37,7 +37,7 @@ theorem vmFin_of_rec
        obtain ⟨y', hy, hyb⟩ := tcbBound_of X hp hb
        rw [hn] at hy
        cases hy
-       rw [hyb]; simp
+       exact hyb
      frame := (FinK.ofEntry X).frame }, FinK.ofEntry X⟩
 
 end

@@ -30,9 +30,9 @@ def BoundSym (σ : State Z) : Prop :=
 structure VmFacts (σ : State Z) : Prop where
   lr : σ.archState.armGicvcpuNumlistregs ≤ 2 ^ 64
   bound : BoundSym σ
-  /-- the other direction (`VmBase.bound`): a TCB's bound notification names its thread back -/
+  /-- the other direction (`VmBase.bound`): a TCB's bound notification names that TCB back -/
   boundN : ∀ p t n y, σ.kheap p = some (.tcb t) → t.tcbBoundNotification = some n →
-    σ.kheap n = some (.notification y) → y.ntfnBoundTcb ≠ none
+    σ.kheap n = some (.notification y) → y.ntfnBoundTcb = some p
   frame : FrameNoWrapA σ
 
 /-- What a one-object write must keep of the object it replaces. -/

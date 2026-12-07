@@ -330,7 +330,8 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
                               tcbExt := { t.tcbExt with tcbRunVcpu := none } }))
   /-- **FL4 MCS design clause** (S0 delta 6, the consumption of the thread's bound notification by `fl4VcpuCheck`, guarded
   by `activate`): an active notification that has a bound thread becomes idle (the badge is delivered to the guest's run). -/
-  | ntfnActivateConsume (x : Notification) (b : Badge) : x.ntfnBoundTcb ≠ none → x.ntfnObj = .activeNtfn b → activate →
+  | ntfnActivateConsume (x : Notification) (b : Badge) (tid : ObjRef) : x.ntfnBoundTcb = some tid →
+      (aag.objAbs tid, .receive, l) ∈ aag.policy → x.ntfnObj = .activeNtfn b → activate →
       IntegrityAtomic aag activate subjects l (some (.notification x))
         (some (.notification (ntfnObjUpdate (fun _ => .idleNtfn) x)))
   /-- l4v `troa_tcb_fpu`: any FPU-side change (constrained by `integrity_fpu`); the registers and the VCPU link are
