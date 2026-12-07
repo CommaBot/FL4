@@ -5,11 +5,12 @@ premises bundled as `RestHooksA`, so the Send and combined entry tops carry one 
 
 `RestHooksA` (all **not yet theorems**, S2f / line (b) replace them): `TcbHooks` (`susp`/`restart` S2f's c1,
 the bound-SC ownership clause is `TcbHooks.sched` / `TcbScLink`, with `InstKeeps`), `hnw` (from `AcInvFrA`), `FinFacts` at the post-budget state (`Inv0`, `NotRecvBound`: line (b)),
-`hne` (no held cap names the idle scheduling context, [J]), `hYield` (retired with line (b)). `ArchInvOk` is `ArmEnv.arch`
+`hYield` (retired with line (b)). `ArchInvOk` is `ArmEnv.arch`
 (`ArchInvOk.of_ipa`: only the platform width remains). New module.
 -/
 import Fl4ProofsA64.P4.AcArmRestS3b
 import Fl4ProofsA64.P4.AcArmRestNv
+import Fl4ProofsA64.P4.AcFinLinks
 import Fl4ProofsA64.P4.AcEntryTwoStageS3b
 
 open Aeneas Aeneas.Std Result
@@ -28,8 +29,6 @@ structure RestHooksA (aag : PASA Lb) (σ : State Unit) : Prop where
   hnw : ∀ (c : Cap × CslotPtr) (a : ArchCap), c.1 = .archObjectCap a → a.isFrameCap = true →
     a.acapObj.toNat + 2 ^ pageBitsForSize a.acapFsize ≤ 2 ^ 64
   fin : FinFacts σ
-  hne : ∀ (sl : CslotPtr) (sc : ObjRef) (k : Nat), HolderOkA σ sl.1 → capsOfState σ sl = some (.schedContextCap sc k) →
-    sc ≠ idleScPtr
   hYield : ∀ (σp : State Unit) sc', YieldPre aag sc' σp
 
 section
@@ -52,7 +51,8 @@ theorem armRest_entry {aag : PASA Lb}
   have F : ArmFacts aag σ := ⟨hp, I, vfhSpec_of_entry X.toJStage3A, hown, htcb, hbuf,
     ⟨S, st, ‹_›, A, ar, nA, AR, Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, n, s, a, m, X⟩⟩
   exact armRest_of_factsB F Env.mq Env.finRest Env.archFin Env.arch H'.hk H'.hnw H'.fin.1 H'.fin.2
-    (sigSet_queueBlocked hMax X.toJStage3A) H'.hne H'.hYield
+    (sigSet_queueBlocked hMax X.toJStage3A) 
+    (fun sl sc k hh hc => (Links.ofEntry X.toJStage3A).noIdleSc sc k ⟨sl, hh, hc⟩) H'.hYield
 
 end
 
