@@ -67,7 +67,7 @@ theorem mapMx_storePte_step {ptT : PtType} :
 theorem performPtInvUnmap_step {σ : State Z} (hp : PasRefined aag σ) (hroot : RootAlignedA σ) (cap : ArchCap)
     (ctSlot : CslotPtr) (hown : aag.objAbs ctSlot.1 = aag.subject)
     (hslot : capsOfState σ ctSlot = some (.archObjectCap cap))
-    (hcal : isAligned cap.acapObj (ptBits cap.acapPtType)) {x : Unit × State Z}
+    (hcal : cap.acapMapData ≠ none → isAligned cap.acapObj (ptBits cap.acapPtType)) {x : Unit × State Z}
     (h : x ∈ ((performPtInvUnmap cap ctSlot : SMonad Z Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   unfold performPtInvUnmap at h
@@ -102,7 +102,7 @@ theorem performPtInvUnmap_step {σ : State Z} (hp : PasRefined aag σ) (hroot : 
     subst ez2
     obtain ⟨z3, hz3, h3'⟩ := bind_mem h2'
     obtain ⟨i3, p3, v3⟩ := mapMx_storePte_step (ptT := cap.acapPtType) _ p1
-      (fun s hs => by rw [slots_tableBase hcal hs]; exact hpobj) hz3
+      (fun s hs => by rw [slots_tableBase (hcal (by rw [hm]; simp)) hs]; exact hpobj) hz3
     obtain ⟨z4, hz4, h4'⟩ := bind_mem h3'
     have m4 := doMachineOp_MOnly (machineOpLift_keep _) hz4
     obtain ⟨i4, p4, -⟩ := MOnly.step p3 m4

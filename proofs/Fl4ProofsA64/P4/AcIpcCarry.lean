@@ -33,6 +33,8 @@ structure Carry (c : ObjRef) (σ σ' : State Unit) : Prop where
     ∃ st, t' = { t with tcbState := st } ∧ (st = t.tcbState ∨ (IdleSt st ∧ IdleSt t.tcbState))
   caps : capsOfState σ' = capsOfState σ
   cur : σ'.curThread = σ.curThread
+  /-- (S4b) the ASID table is kept: the VSpace facts of the decode state carry to the perform state. -/
+  arch : σ'.archState.armAsidTable = σ.archState.armAsidTable
 
 theorem not_idle_keep {t : Tcb} {st : ThreadState} (h : st = t.tcbState ∨ (IdleSt st ∧ IdleSt t.tcbState))
     (n : ¬ IdleSt t.tcbState) : st = t.tcbState := h.resolve_right (fun a => n a.2)
@@ -194,11 +196,13 @@ theorem Carry.of_frameC (f : FrameC σ σ') (hc : σ'.curThread = σ.curThread) 
   tcbB q t' h := ⟨t', f.back h (fun ⟨_, _, e⟩ => by cases e), t'.tcbState, rfl, Or.inl rfl⟩
   caps := capsOfState_frameC f
   cur := hc
+  arch := by rw [f.arch]
 
 /-- The current thread's state write between idle states (`setThreadState thread .restart`). -/
 theorem Carry.of_setState {t : Tcb} (h : σ.kheap c = some (.tcb t)) {st : ThreadState} (hs : IdleSt st)
     (ho : IdleSt t.tcbState) (e : σ'.kheap = Function.update σ.kheap c (some (.tcb { t with tcbState := st })))
-    (hc : σ'.curThread = σ.curThread) : Carry c σ σ' where
+    (hc : σ'.curThread = σ.curThread) (ha : σ'.archState.armAsidTable = σ.archState.armAsidTable) : Carry c σ σ' where
+  arch := ha
   other q ko ht _ := by
     by_cases hq : q = c
     · rw [e, hq, Function.update_self, h]
