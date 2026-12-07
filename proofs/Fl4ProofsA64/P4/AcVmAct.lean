@@ -51,7 +51,7 @@ theorem VmFacts.of_frameC {σ σ' : State Z} (h : VmFacts σ) (hf : FrameC σ σ
   runVcpu t tc vc ht hr := by
     obtain ⟨v, hv⟩ := h.runVcpu t tc vc (hf.back ht (by rintro ⟨a, b, e⟩; cases e)) hr
     exact ⟨v, hf.fwd hv (by rintro ⟨a, b, e⟩; cases e)⟩
-  frame := frameNoWrap_keep h.frame (CapKeep.of_frameC hf)
+  frame sl p R sz dev md hh hc := h.frame sl p R sz dev md (hf.holder hh) (by rw [← hf.caps]; exact hc)
 
 /-- The scheduling-context step of a yield: an in-place rewrite of one scheduling context keeps `FinK`. -/
 theorem FinK.of_scUpd {σ σ' : State Unit} (h : FinK σ) {d : ObjRef} {y y' : SchedContext} {k : Nat}
