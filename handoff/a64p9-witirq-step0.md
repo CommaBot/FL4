@@ -43,3 +43,45 @@ Read at `par/p4-s2f-fin@a3ad10496` (= `p4-int@2d4275b34` + `p4-d6@21b26e0c3` + S
   witness world (new `witISA`-like state, `wit_irqJ` variant). **Cap 300.** Not required by the gate; owner A64-P7 rich.
 * Gate check to run once S1b ① lands: `#print axioms Fl4ProofsA64.P4.wit_irq_integrityA` (expect the three standard axioms) and a grep
   of its closure for `sorry`; its hypotheses must stay exactly `hL O hsl hr a ha`.
+
+---
+
+# Addendum: Step-0 on `BudgetSuff` (first half of `hS`), read-only
+
+**Where it is used.** `interrupt_integrityA` (`AcIrqTop`) runs `fl4UpdateTimestamp`, `fl4CheckBudget`, the dispatch, then `fl4Finish`, with the
+invariant `SigInv ∧ NodesIn ∧ NoVirtNext` threaded through. `fl4CheckBudget_suff_iv` (`AcIrqBranches`) keeps any state predicate `Φ` across
+`fl4CheckBudget` **only when `BudgetSuff`** (the refill is sufficient, so the step is the identity). `BudgetSuff` is the [S] scope: the
+exhausted-budget branch is excluded.
+
+**What the exhausted branch does** (`fl4CheckBudget`): `fl4ChargeBudget` (a charge frame: `FrameC`, `IsFC`; `SigInv.of_frameC` already
+covers it), then either the current thread's own timeout fault (`fl4HandleTimeout`, a fault IPC from the current thread) or a queue
+operation (`tcbSchedAction`, `postpone`, `rescheduleRequired`: all `IsFC`).
+
+**What exists.**
+* Integrity and `PasRefined` across it: S4d's `fl4CheckBudget_iv hm : IV aag (BudP aag) fl4CheckBudget (PasRefined)`, `endTs_timeout`,
+  `endTs_queue` (`AcVcpuBudget`), `fl4HandleTimeout_own` (`AcIpcTmoOwn`). No `BudgetSuff`.
+* `BudP aag σ` = `PasRefined ∧ objAbs curThread = subject ∧ (curThread is a TCB) ∧ TmoCur σ`; `BudP.ofInv hp hown htc I hv` builds it from
+  `IpcInvA σ` (`IpcInvA.ofEntry X`) and `VfhSpecA σ` (`vfhSpec_of_entry`), `BudP.fck` carries it over a frame (the timestamp).
+  `AcEntryFrontS3b:60` already does exactly this for the syscall entry's budget gate.
+* Carrying `SigInv` over a step: `SigInv.carry` (`AcPerformTcbS3b:25`) for `Carry` steps (only idle↔idle thread-state changes).
+
+**What is missing** (the real cost):
+1. A new binder `hown : aag.objAbs σ.curThread = aag.subject` at the IRQ top (as every syscall top has; `BudP` needs it; the timeout fault
+   is the current thread's own). This is an [S] entry fact. **The witness changes**: `witAag` has the subject owning nothing and every
+   object in the bystander label, so `hown` fails there. The witness needs a policy where the subject owns the current thread (and the
+   bystander still owns something else): about 60 lines in `AcWitness` (`witPol`, `witAag_wf`, `witAag_refined`, `witAag_nontrivial`).
+2. `SigInv` (+ `NodesIn`, `NoVirtNext`) preserved by the **timeout-fault branch** of `fl4CheckBudget`. `Carry` does not fit (the current
+   thread ends blocked, not idle; the handler's receiver goes `blockedOnReceive → running`). A relation like `Carry` with "one thread
+   `ct` may change to any state `≠ runningVM`; others keep bound-notification / yield / state except a receive-blocked one becoming
+   running; caps unchanged; non-TCB/SC objects unchanged" and its proof over `fl4HandleTimeout` (the fault IPC path; the S3a machinery
+   `SendK`, `TcbKeep`, `EpIff` in `AcIpcTmo*`, 1,467 lines, tracks Integrity facts but not these). **~250–350 lines**.
+3. `fl4CheckBudget_sig`: `IV` with `BudP` in, `SigInv ∧ NodesIn ∧ NoVirtNext` out (frame case by `SigInv.of_frameC` plus item 2): ~50 lines;
+   `NoVirtNext` needs the machine `irqState` kept by `fl4CheckBudget` (`FrameC.machine` does not say it): ~20 lines.
+4. Rewire `interrupt_integrityA` and `kernelEntryIrq_integrityA` (drop the `BudgetSuff` half of `hS`, add `hown`, derive `BudP`): ~40 lines.
+
+**Estimate: about 420–520 lines** (item 1 witness ~60, item 2 ~250–350, items 3–4 ~110). No S0 change expected (`scCharge`, `tcbSend`,
+`tcbScReclaim` already cover the writes; S4d proved the Integrity half). Main risk: item 2 (the fault-IPC path touches the receiver's
+registers, the Reply object and the scheduler).
+**Cheaper alternative if a ruling allows it:** keep `BudgetSuff` as an [S] entry event: it is an honest *entry fact* (the refill after
+the timestamp is sufficient), derivable at `w1` (`wit_hsufI`), and the P3 top's own `hsch`/`hCharge` premises already treat the exhausted
+case as a P3-side premise. That costs 0 lines.
