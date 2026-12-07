@@ -1,6 +1,6 @@
 /-
 P4 (DESIGN.md §9), confidentiality **C3b/C3c, `sendIpc` / `receiveIpc` with no partner**: the whole spec functions on the states
-where they wait. `sendIpc` blocking, on an endpoint with no receiver queued; `receiveIpc` on an endpoint with no sender queued,
+where they find no partner (the non-blocking receive without a Reply cap included). `sendIpc` blocking, on an endpoint with no receiver queued; `receiveIpc` on an endpoint with no sender queued,
 by a thread with no bound notification, with no Reply cap or with one whose Reply object is free. The paths with a partner
 (message transfer), a bound notification, or a Reply object already in use are **not** covered here. No [J]/[P]/[W].
 -/
@@ -86,6 +86,21 @@ theorem receiveIpc_noSender_reply_reads_respects (aag : PASA L) (l : L) (p e r :
       rw [← hb]; exact threadGet_eq _ hx)]
   simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
   rcases h.2.1 q hq with rfl | ⟨ts, rfl⟩ <;> exact nd_pure_bind' () _ σ
+
+/-- **A non-blocking `receiveIpc` without a Reply cap, with no sender, respects reads.** -/
+theorem receiveIpc_noSender_nb_reads_respects (aag : PASA L) (l : L) (p e : ObjRef) (badge : Badge) (R : CapRights) :
+    ReadsRespects aag l (fun σ : State Z => (∃ x, σ.kheap p = some (.tcb x)) ∧ (∃ q, σ.kheap e = some (.endpoint q)) ∧
+        NoSender e σ ∧ Unbound p σ) (receiveIpc p (.endpointCap e badge R) false .nullCap) := by
+  refine (receiveIpcBlocked_nb_reads_respects aag l p e none).of_agree (fun _ h => h.1) fun σ h => ?_
+  obtain ⟨⟨x, hx⟩, ⟨q, hq⟩, hs, hu⟩ := h
+  have hb := hu x hx
+  unfold receiveIpc
+  simp only [nd_pure_bind']
+  rw [nd_bind_one (getEndpoint_eq hq),
+    nd_bind_one (show getTcbObjRef (Z := Z) Tcb.tcbBoundNotification p σ = ({(none, σ)}, False) by
+      rw [← hb]; exact threadGet_eq _ hx)]
+  simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
+  rcases hs q hq with rfl | ⟨ts, rfl⟩ <;> exact nd_pure_bind' () _ σ
 
 end
 
