@@ -252,7 +252,7 @@ theorem runFrameCopy_vmInt {σ : State Unit} {ct vc : ObjRef} {t : Tcb} {offset 
   obtain ⟨hc, es⟩ := getCap_memC hy
   dsimp only at hc es g
   subst es
-  have hrun : tcbStates σ ct = some (.ext .runningVM) := by simp [tcbStates, tcbOf, hk, hst]
+  have hrun : tcbStates s ct = some (.ext .runningVM) := by simp [tcbStates, tcbOf, hk, hst]
   have idle : x = ((), s) → Integrity aag s x.2 ∧ PasRefined aag x.2 := by
     rintro rfl; exact ⟨Integrity.refl _ _, hp⟩
   have hcap : capsOfState s (ct, tcbCnodeIndex 2) = some t.tcbIpcframe := by
@@ -284,8 +284,8 @@ theorem runFrameCopy_vmInt {σ : State Unit} {ct vc : ObjRef} {t : Tcb} {offset 
           rw [if_neg hR] at g
           exact idle g
         have hno := hW (ct, tcbCnodeIndex 2) p R sz false md hh (by rw [hcap, hf])
-        have hsub : vmWin (p + offset) ⊆ vmRunBuffers σ ct := by
-          have e : vmRunBuffers σ ct = ptrRange p (pageBitsForSize sz) := by
+        have hsub : vmWin (p + offset) ⊆ vmRunBuffers s ct := by
+          have e : vmRunBuffers s ct = ptrRange p (pageBitsForSize sz) := by
             simp [vmRunBuffers, tcbOf, hk, hf, hR]
           rw [e]
           exact vmWin_sub hno (fun h => hbad (Or.inr (Or.inl h))) (fun h => hbad (Or.inr (Or.inr h)))
