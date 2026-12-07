@@ -9,6 +9,7 @@ No [J]/[P]/[W] premises. A handler endpoint with a waiting receiver (β2) is not
 -/
 import Fl4ProofsA64.P4.AcIpcSendTop
 import Fl4ProofsA64.P4.AcVfhSpecA
+import Fl4ProofsA64.P4.AcCsMon
 
 set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
@@ -142,7 +143,7 @@ theorem fl4HandleTimeout_blocked (hm : aag.mayEditReadyQueues) (k : SendK aag σ
     obtain ⟨⟨cp, s00⟩, g3, g4⟩ := bind_mem g2
     have e4 : (valid, s1) = (isEpCap cp, s00) := pure_mem g4
     rw [(Prod.mk.inj e4).2]
-    exact (getCap_mem g3).1
+    exact (getCap_memC g3).2
   rw [e1] at h2
   obtain ⟨⟨u, s2⟩, a1, a2⟩ := bind_mem h2
   have es2 : s2 = σ := (Prod.mk.inj (assert_memS a1).2).2
@@ -151,9 +152,9 @@ theorem fl4HandleTimeout_blocked (hm : aag.mayEditReadyQueues) (k : SendK aag σ
   have e3 : (slot, s3) = (getTcbTimeoutHandlerPtr p, σ) := pure_mem a3
   rw [(Prod.mk.inj e3).1, (Prod.mk.inj e3).2] at a4
   obtain ⟨⟨cp, s4⟩, a5, a6⟩ := bind_mem a4
-  have g5 := getCap_mem a5
-  have es4 : s4 = σ := g5.1
-  have ecp : cp = .endpointCap ref badge rights := Option.some.inj (g5.2.symm.trans hcs)
+  have g5 := getCap_memC a5
+  have es4 : s4 = σ := g5.2
+  have ecp : cp = .endpointCap ref badge rights := Option.some.inj (g5.1.symm.trans hcs)
   rw [es4] at a6
   obtain ⟨⟨hb, s5⟩, a7, a8⟩ := bind_mem a6
   rw [ecp] at a7
