@@ -58,7 +58,7 @@ theorem replyResume_own_t (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ)
   obtain ⟨⟨st', b2⟩, c2, d2⟩ := bind_mem d1
   have eb2 : b2 = σ := (inferInstance : IsRO (threadGet (Z := Z) Tcb.tcbState c)).ro σ _ c2
   have est : st' = t.tcbState := by
-    obtain ⟨t3, ht3, e3⟩ := threadGet_mem c2
+    obtain ⟨t3, ht3, e3⟩ := threadGet_memT c2
     rw [ht] at ht3
     cases ht3
     exact (Prod.mk.inj e3).1

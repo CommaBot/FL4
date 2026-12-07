@@ -49,7 +49,7 @@ def VcpuFaultEntryHyps.ofJ (O : Wit2.OpaqueWA) (hCs : ∀ c ∈ Z.Cs, c.val < fl
     (hcase : VcpuFaultScopeA bst Wit2.AR1 (fun _ _ => True) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
       Wit2.ar1_plat.ipa m s a σ 0#u64)
     (hFin : ∀ s' a' τ, kGuestBodyA bst Wit2.AR1 s a (.vcpuFault 0#u64) = ok (s', a') →
-      ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) (.archFault (.vcpuFault (0#u64).bv)) σ).1 → SwA τ →
+      ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) (.archFault (.vcpuFault (0#u64).bv)) σ).1 → Sched.BodyOKA τ m →
       FinishAtA bst Wit2.AR1 (fun _ _ => True) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view Wit2.ar1_plat s' a' τ) :
     VcpuFaultEntryHyps bst Wit2.AR1 (fun _ _ => True) (fun _ _ => True) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ m
       Clock s a σ tm view 0#u64 :=
@@ -73,7 +73,7 @@ def VgicEntryHyps.ofJ (O : Wit2.OpaqueWA) (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64P
     (hscope : VgicScopeA bst Wit2.AR1 (fun _ _ => True) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
       Wit2.ar1_plat.ipa m s a σ 1#u64)
     (hFin : ∀ s' a' τ, kGuestBodyA bst Wit2.AR1 s a (.vgic 1#u64) = ok (s', a') →
-      ((), τ) ∈ (fl4VgicEntryBody (Z := Unit) (1#u64).bv σ).1 → SwA τ →
+      ((), τ) ∈ (fl4VgicEntryBody (Z := Unit) (1#u64).bv σ).1 → Sched.BodyOKA τ m →
       FinishAtA bst Wit2.AR1 (fun _ _ => True) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view Wit2.ar1_plat s' a' τ) :
     VgicEntryHyps bst Wit2.AR1 (fun _ _ => True) (fun _ _ => True) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ m
       Clock s a σ tm view 1#u64 :=
@@ -96,7 +96,7 @@ def VppiBoundEntryHyps.ofJ (O : Wit2.OpaqueWA) (hCs : ∀ c ∈ Z.Cs, c.val < fl
     (hscope : VppiScopeA bst Wit2.AR1 (fun _ _ => True) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
       Wit2.ar1_plat.ipa m s a σ 27#u64)
     (hFin : ∀ s' a' τ, kGuestBodyA bst Wit2.AR1 s a (.vppi 27#u64) = ok (s', a') →
-      ((), τ) ∈ (fl4VppiEntryBody (Z := Unit) (27#u64).bv σ).1 → SwA τ →
+      ((), τ) ∈ (fl4VppiEntryBody (Z := Unit) (27#u64).bv σ).1 → Sched.BodyOKA τ m →
       FinishAtA bst Wit2.AR1 (fun _ _ => True) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view Wit2.ar1_plat s' a' τ) :
     VppiBoundEntryHyps bst Wit2.AR1 (fun _ _ => True) (fun _ _ => True) Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ m
       Clock s a σ tm view 27#u64 :=

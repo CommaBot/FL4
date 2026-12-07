@@ -46,7 +46,7 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
   {n : Nat} {J7 : JSlotA S} {s : S} {a : A} {σ : State Unit} {m : McState}
 
 /-- The Rust slot a spec slot's cap comes from (the case split of `AcInvA.ofEntry`'s `capOk`). -/
-theorem slotCapRel (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+theorem slotCapRel (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     {sl : CslotPtr} {cap : Cap} (hh : HolderOkA σ sl.1) (hc : capsOfState σ sl = some cap) :
     ∃ b, IsSlotA Z.th b ∧ CapRelA (capAtA (L.mem s) b) cap := by
   have SR := X.j.1.st
@@ -84,7 +84,7 @@ theorem slotCapRel (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf
     exact ⟨_, hs, hrel⟩
 
 /-- **Every Untyped cap in a spec slot is valid** (module docstring). -/
-theorem utValid_of_entry (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+theorem utValid_of_entry (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     {sl : CslotPtr} {dev : Bool} {p : ObjRef} {nn f : Nat} (hh : HolderOkA σ sl.1)
     (hc : capsOfState σ sl = some (.untypedCap dev p nn f)) : UtValid p nn f := by
   obtain ⟨b, hb, hw, he⟩ := slotCapRel X hh hc
@@ -121,7 +121,7 @@ theorem w1_acInvUt {A : Type} (AR : A → HwRootA → Prop) (ar : machine.Arch A
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) :
     ∀ (slot : CslotPtr) (dev : Bool) (p : ObjRef) (nn f : Nat), HolderOkA (w1SUA KB IB 1 now mt sl uw) slot.1 →
       capsOfState (w1SUA KB IB 1 now mt sl uw) slot = some (.untypedCap dev p nn f) → UtValid p nn f :=
-  fun _ _ _ _ _ hh hc => utValid_of_entry (w1_stage3_one AR ar r now mt sl uw n hAR h1 hsl hr) hh hc
+  fun _ _ _ _ _ hh hc => utValid_of_entry (w1_stage3_one AR ar r now mt sl uw n hAR h1 hsl hr).toJStage3A hh hc
 
 end
 

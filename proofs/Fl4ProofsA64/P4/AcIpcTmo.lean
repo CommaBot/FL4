@@ -93,7 +93,7 @@ theorem SendK.setStateSelf (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B 
     SendK aag σ0 p B x.2 ∧ x.2.kheap p = some (.tcb { t with tcbState := st }) := by
   unfold setThreadState at h
   obtain ⟨⟨u, s1⟩, h1, h2⟩ := bind_mem h
-  obtain ⟨t', hk, e⟩ := threadSet_mem h1
+  obtain ⟨t', hk, e⟩ := threadSet_memT h1
   rw [ht] at hk
   cases hk
   have es : s1 = updHeap σ p (.tcb { t with tcbState := st }) := (Prod.mk.inj e).2
@@ -110,7 +110,7 @@ theorem SendK.setFaultSelf (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B 
     {x : Unit × State Z} (h : x ∈ ((threadSet (fun tcb => { tcb with tcbFault := some ex }) p : SMonad Z Unit) σ).1) :
     SendK aag σ0 p B x.2 ∧ x.2.kheap p = some (.tcb { t with tcbFault := some ex }) ∧
       ∀ q, q ≠ p → x.2.kheap q = σ.kheap q := by
-  obtain ⟨t', hk, e⟩ := threadSet_mem h
+  obtain ⟨t', hk, e⟩ := threadSet_memT h
   rw [ht] at hk
   cases hk
   have es : x.2 = updHeap σ p (.tcb { t with tcbFault := some ex }) := (Prod.mk.inj e).2

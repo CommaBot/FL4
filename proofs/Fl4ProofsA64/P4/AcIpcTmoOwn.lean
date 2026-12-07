@@ -76,7 +76,7 @@ theorem fl4HandleTimeout_own (hm : aag.mayEditReadyQueues) (hp : PasRefined aag 
     rw [hth] at a7
     dsimp only at a7
     obtain ⟨⟨u1, s6⟩, b1, b2⟩ := bind_mem a7
-    obtain ⟨t6, ht6, ex6⟩ := threadSet_mem b1
+    obtain ⟨t6, ht6, ex6⟩ := threadSet_memT b1
     rw [htc] at ht6
     cases ht6
     have es5 : s6 = updHeap σ c (.tcb { tc with tcbFault := some ex }) := (Prod.mk.inj ex6).2
