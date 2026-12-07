@@ -2771,4 +2771,5 @@ import Fl4ProofsA64.P4.AcVsSpec4
 import Fl4ProofsA64.P4.AcVsSpec5
 import Fl4ProofsA64.P4.AcVsBridge4
 import Fl4ProofsA64.P4.AcVsSpec6
+import Fl4ProofsA64.P4.AcVsVcpu
 import Fl4ProofsA64.P4.AcVsLevel
