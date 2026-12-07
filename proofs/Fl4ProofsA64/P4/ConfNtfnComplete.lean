@@ -115,8 +115,10 @@ theorem receiveIpc_bound_reads_respects (aag : PASA L) (l : L) (p e n : ObjRef) 
     have e3 : badgeOf σ n = b := by simp only [badgeOf, e2, hact]
     have e4 : ntfnOf (updK σ p (obj1 σ)) n = nt := by
       simp only [ntfnOf, updK_kheap, Function.update_of_ne hnp, hn']
-    rw [hout]
-    simp only [csStep, obj1, obj2, e1, e3, e4]
+    have key : csStep σ n p b nt x = updK (updK σ p (obj1 σ)) n (obj2 (updK σ p (obj1 σ))) := by
+      unfold csStep
+      simp only [obj1, obj2, e1, e3, e4]
+    rw [hout, key]
   · have w1 := writeStep_equiv aag l p obj1 (fun _ => NonArch.tcb _) (fun s t hI hA h => by
       have k1 := kheap_eq_of_obs hI hA h
       have k2 := kheap_eq_of_obs hI hA (Or.inl hn)
