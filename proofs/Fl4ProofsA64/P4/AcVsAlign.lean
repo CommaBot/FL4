@@ -29,18 +29,13 @@ theorem natAndHi (n k : Nat) (hn : n < 2 ^ 64) (hk : k ≤ 64) :
   rw [Nat.testBit_and, e, Nat.testBit_two_pow_mul, Nat.testBit_two_pow_mul, Nat.testBit_two_pow_sub_one,
     Nat.testBit_div_two_pow]
   by_cases h : k ≤ i
-  · have : i - k < 64 - k ↔ i < 64 := by omega
-    have hi : n.testBit i = false ∨ i < 64 := by
-      by_cases h64 : i < 64
-      · exact Or.inr h64
-      · left
-        apply Nat.testBit_lt_two_pow
-        calc n < 2 ^ 64 := hn
-          _ ≤ 2 ^ i := Nat.pow_le_pow_right (by norm_num) (by omega)
-    simp only [h, if_true, decide_eq_true_eq, this]
-    rcases hi with hi | hi
-    · simp [hi]
-    · simp [hi]
+  · have e2 : i - k + k = i := by omega
+    rw [e2]
+    by_cases hlt : i < 64
+    · simp [h, show i - k < 64 - k by omega]
+    · have e3 : n.testBit i = false :=
+        Nat.testBit_lt_two_pow (lt_of_lt_of_le hn (Nat.pow_le_pow_right (by decide) (by omega)))
+      simp [h, e3]
   · simp [h]
 
 theorem ptBits_cases (ptT : PtType) : ptBits ptT = 12 ∨ ptBits ptT = 13 := by
