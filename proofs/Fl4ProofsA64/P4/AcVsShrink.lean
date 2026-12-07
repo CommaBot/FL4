@@ -160,10 +160,12 @@ policy (the map direction). -/
 theorem PasRefined.of_vsGrow {σ σ' : State Z} (hp : PasRefined aag σ) (h : NvEq σ σ') (hc : σ'.cdt = σ.cdt)
     (hi : σ'.interruptIrqNode = σ.interruptIrqNode)
     (hv : ∀ p x, x ∈ stateVrefs σ' p → x ∈ stateVrefs σ p ∨ (aag.objAbs p, x.2, aag.objAbs x.1) ∈ aag.policy)
-    (hat : ∀ hi p, σ'.archState.armAsidTable hi = some p → σ.archState.armAsidTable hi = some p)
+    (hat : ∀ hi p, σ'.archState.armAsidTable hi = some p → σ.archState.armAsidTable hi = some p ∨
+      ∀ asid, asidHighBitsOf asid = hi → asid ≠ 0 → (aag.objAbs p, Auth.asidPoolMapsAsid, aag.asidAbs asid) ∈ aag.policy)
     (hpool : ∀ asid pp root f, σ'.archState.armAsidTable (asidHighBitsOf asid) = some pp → σ'.kheap pp = some (.archObj (.asidPool f)) →
       f (asidLowBitsOf asid) = some (.asidPoolVSpace root) →
-      (∃ f', σ.kheap pp = some (.archObj (.asidPool f')) ∧ f' (asidLowBitsOf asid) = some (.asidPoolVSpace root)) ∨
+      (σ.archState.armAsidTable (asidHighBitsOf asid) = some pp ∧
+        ∃ f', σ.kheap pp = some (.archObj (.asidPool f')) ∧ f' (asidLowBitsOf asid) = some (.asidPoolVSpace root)) ∨
         (aag.asidAbs asid, Auth.control, aag.objAbs root) ∈ aag.policy) :
     PasRefined aag σ' where
   wf := hp.wf
@@ -177,11 +179,14 @@ theorem PasRefined.of_vsGrow {σ σ' : State Z} (hp : PasRefined aag σ) (h : Nv
   asids := fun l a l' hs => by
     cases hs with
     | asid ptr ac asid h1 h2 => exact hp.asids _ _ _ (.asid ptr ac asid (h.caps ▸ h1) h2)
-    | pool asid pp h1 h2 => exact hp.asids _ _ _ (.pool asid pp (hat _ _ h1) h2)
+    | pool asid pp h1 h2 =>
+      rcases hat _ _ h1 with h3 | hpol
+      · exact hp.asids _ _ _ (.pool asid pp h3 h2)
+      · exact hpol asid rfl h2
     | lookup asid pp root h1 h2 =>
       obtain ⟨f, hf, he⟩ := h2
-      rcases hpool asid pp root f h1 hf he with ⟨f', hf', he'⟩ | hpol
-      · exact hp.asids _ _ _ (.lookup asid pp root (hat _ _ h1) ⟨f', hf', he'⟩)
+      rcases hpool asid pp root f h1 hf he with ⟨ht, f', hf', he'⟩ | hpol
+      · exact hp.asids _ _ _ (.lookup asid pp root ht ⟨f', hf', he'⟩)
       · exact hpol
   irqs := fun l a l' hs => hp.irqs l a l' (by
     cases hs with

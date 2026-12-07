@@ -151,15 +151,15 @@ theorem storePte_map_step {σ : State Z} (hp : PasRefined aag σ) {ptT : PtType}
   have hv := VsStep.storePte h
   obtain ⟨pt, hk, rfl⟩ := storePte_mem h
   refine ⟨Integrity.of_ownedUpd σ _ _ hown, ?_, hv⟩
-  refine hp.of_vsGrow hv.nv hv.cdt hv.irq (fun q y hy => ?_) (fun hi p0 hp0 => by rw [← hv.asid]; exact hp0)
-    (fun asid pp root f _ hf he => ?_)
+  refine hp.of_vsGrow hv.nv hv.cdt hv.irq (fun q y hy => ?_) (fun hi p0 hp0 => Or.inl (by rw [← hv.asid]; exact hp0))
+    (fun asid pp root f ht hf he => ?_)
   · exact stateVrefs_pteGrow (σ' := updHeap σ (tableBase ptT p) (.archObj (.pageTable (ptUpd pt (tableIndex ptT p) e)))) hk rfl rfl hm q y hy
   · by_cases hpp : pp = tableBase ptT p
     · subst hpp
       simp only [updHeap, Function.update_self, Option.some.injEq] at hf
       cases hf
     · simp only [updHeap, Function.update_of_ne hpp] at hf
-      exact Or.inl ⟨f, hf, he⟩
+      exact Or.inl ⟨by rw [← hv.asid]; exact ht, f, hf, he⟩
 
 end
 
