@@ -48,15 +48,7 @@ theorem wit_irqVm_integrityA {r : U64} (hL : ∀ n, irqOracle n = BitVec.ofNat 1
       rw [wit_hsufI O hsl e] at suf
       exact absurd (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst suf))).1 (by decide))
     h.line h.hres h.orc h.arch h.PF h.hGap witAag trivial trivial trivial trivial (witAag_refined _)
-    (by show (20 : Nat) ≤ 64; decide) (fun y hy => ?_)
-  have eX := Sched.fl4UpdateTimestamp_eqA (witISA mt sl uw)
-  rw [eX] at hy
-  have e := Set.mem_singleton_iff.1 hy
-  subst e
-  refine fun z hz => ?_
-  rw [wit_hsufI O hsl eX] at hz
-  have e := Set.mem_singleton_iff.1 hz
-  rw [e]
+    (by show (20 : Nat) ≤ 64; decide) rfl
 
 end
 
