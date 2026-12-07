@@ -356,7 +356,7 @@ theorem setRunVcpuNone_fin {σ : State Z} {t : ObjRef} {x : Unit × State Z} (hp
   obtain ⟨tc, hk, e⟩ := threadSet_mem h
   subst e
   exact ownedWrite_fin (new := .tcb { tc with tcbExt := { tc.tcbExt with tcbRunVcpu := none } }) hp ht hk
-    ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inr rfl, rfl, rfl, fun _ h => h⟩
+    ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inr rfl, rfl, rfl, fun _ h => h, fun _ _ _ h => h⟩
 
 theorem setThreadStateRunning_fin {σ : State Z} {t : ObjRef} {x : Unit × State Z} (hp : PasRefined aag σ)
     (ht : aag.objAbs t = aag.subject) (h : x ∈ ((setThreadState t .running : SMonad Z Unit) σ).1) :
@@ -366,7 +366,7 @@ theorem setThreadStateRunning_fin {σ : State Z} {t : ObjRef} {x : Unit × State
   obtain ⟨tc, hk, e⟩ := threadSet_mem h1
   cases e
   obtain ⟨I1, P1⟩ := ownedWrite_fin (new := .tcb { tc with tcbState := .running }) hp ht hk
-    ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, rfl, fun _ h => by simp [tcbStToAuth] at h⟩
+    ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, rfl, fun _ h => by simp [tcbStToAuth] at h, fun _ _ _ h => by simp at h⟩
   have fr : Frame (updHeap σ t (.tcb { tc with tcbState := .running })) x.2 := by
     unfold setThreadStateAct at g
     obtain ⟨z1, hz1, g1⟩ := bind_mem g
