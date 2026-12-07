@@ -50,6 +50,37 @@ theorem unkGateA (hPl : ArchPlat ar)
     · exact (hs rfl).1.bodyOKA
 
 set_option maxHeartbeats 4000000 in
+/-- **The record after the `FAULT_IP` write** (for P4): the spec's write result `τPC` (same current thread) and the entry
+record's premises at the written store, over some ready-queue projections. -/
+theorem unknownPrefixA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z)
+    (I : KEntryFaultInA st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m Clock s a σ) :
+    ∃ (τPC : State Unit) (Q1 : U64 → U64 → List U64) (R1 : U64 → List U64),
+      fl4SyscallFaultIP (Z := Unit) σ.curThread σ = ({((), τPC)}, False) ∧ τPC.curThread = σ.curThread ∧
+      Nonempty (KEntryFaultInA st ar AR AR' { Z with Q := Q1, R := R1 } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
+        hPl.ipa m Clock (faultIpWrA st s) a τPC) := by
+  have J0 := I.J
+  have ct : σ.curThread = specPtr (L.curW s) := J0.sr.sch.curThread
+  have htZ : L.curW s ∈ Z.T := J0.sr.curT
+  obtain ⟨xt, hkt, -⟩ := J0.ep.tcb _ htZ
+  have hk' : σ.kheap σ.curThread = some (.tcb xt) := by rw [ct]; exact hkt
+  have hc : m.curCore < fl4A64Platform.numNodes := by
+    rw [J0.j.1.sch.core]; exact Env.hCs _ J0.j.1.sch.cpuCs
+  set v : U64 := core.num.U64.wrapping_sub (L.mem s (regWA (L.curW s) layout.reg.NEXT_IP)) 4#u64 with hv
+  have nreg : v.bv = xt.tcbArch.tcbContext.userRegs nextInstructionRegister - 4 := by
+    have h1 : (L.mem s (regWA (L.curW s) layout.reg.NEXT_IP)).bv =
+        xt.tcbArch.tcbContext.userRegs nextInstructionRegister := by
+      rw [← (J0.ep.at_tcb htZ hkt).regs nextInstructionRegister,
+        show regIdxA nextInstructionRegister = layout.reg.NEXT_IP from regIdxA_nextIP]
+      rfl
+    rw [hv, core.num.U64.wrapping_sub_bv_eq, h1]
+    simp
+  obtain ⟨Q1, R1, I2⟩ := KEntryFaultInA.faultIpA Env.hA hPl I hc Env.hmb Env.hmax Env.htu hkt v
+  have pc : fl4SyscallFaultIP (Z := Unit) σ.curThread σ =
+      ({((), updK σ (specPtr (L.curW s)) (.tcb (setReg xt faultRegister v.bv)))}, False) := by
+    rw [faultIP_eqA hk', ct, nreg]
+  exact ⟨_, Q1, R1, pc, rfl, ⟨I2⟩⟩
+
+set_option maxHeartbeats 4000000 in
 /-- **The unknown-syscall entry's body at the record** (module docstring). -/
 theorem unknownFront_recA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (number : I64) (fnum : U64)
     (run : kRuns st s (.unknownSyscall number fnum))
