@@ -66,16 +66,15 @@ theorem performFlush_step {σ : State Z} (hp : PasRefined aag σ) (type : FlushT
     (h : x ∈ ((performFlush type vstart vend pstart space asid : SMonad Z Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   unfold performFlush at h
-  generalize ptrFromPAddr pstart = st at h
-  generalize vend - vstart = d at h
   obtain ⟨y1, hy1, h1⟩ := bind_mem h
-  have e1 : y1 = (st, σ) := pure_mem hy1
-  subst e1
   obtain ⟨y2, hy2, h2⟩ := bind_mem h1
-  have e2 : y2 = (st + d, σ) := pure_mem hy2
-  subst e2
+  have e1 := pure_mem hy1
+  have e2 := pure_mem hy2
+  have hy1s : y1.2 = σ := congrArg Prod.snd e1
+  have hy2s : y2.2 = σ := (congrArg Prod.snd e2).trans hy1s
+  rw [hy2s] at h2
   unfold NonDet.when at h2
-  by_cases hc : st < st + d
+  by_cases hc : y1.1 < y2.1
   · rw [if_pos hc] at h2
     have m := doMachineOp_MOnly (fun ms a ms' hh => doFlush_mkp _ _ _ _ ms (a, ms') hh) h2
     obtain ⟨i, p, -⟩ := MOnly.step hp m
@@ -84,7 +83,6 @@ theorem performFlush_step {σ : State Z} (hp : PasRefined aag σ) (type : FlushT
     have : x = ((), σ) := h2
     subst this
     exact ⟨Integrity.refl _ _, hp⟩
-
 
 theorem archNoReturn_step {σ : State Z} {oper : SMonad Z Unit} {x : List Data × State Z}
     (hop : ∀ y ∈ (oper σ).1, Integrity aag σ y.2 ∧ PasRefined aag y.2)
@@ -183,7 +181,8 @@ theorem archPerformInvocation_vs_step {σ : State Z} (hp : PasRefined aag σ) (h
         subst this
         exact ⟨Integrity.refl _ _, hp⟩
       | vspaceFlush type start «end» pstart space asid =>
-        exact archNoReturn_step (fun y1 hy1 => performFlush_step hp _ _ _ _ _ _ hy1) hy
+        exact archNoReturn_step (oper := performVspaceInvocation (.vspaceFlush type start «end» pstart space asid))
+          (fun y1 hy1 => performFlush_step hp type start «end» pstart space asid hy1) hy
     | invokePageTable i =>
       exact archNoReturn_step (fun y1 hy1 => performPageTableInvocation_step hp hroot hok hy1) hy
     | invokePage i => exact performPageInvocation_step hp hroot hok hy
