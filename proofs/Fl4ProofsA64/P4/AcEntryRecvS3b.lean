@@ -79,7 +79,7 @@ theorem kernelEntryRecv_integrityA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z)
     (hMax : kernelConfig.maxIRQ = 5375) (hp : PasRefined aag σ) (hown : aag.objAbs σ.curThread = aag.subject)
     (hV : ∀ s' a' τp, kBodyA st ar s a (.syscall number rep call) = ok (s', a') →
       ((), τp) ∈ (kOpA (.syscall number rep call) σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τp m → FinVm kLimitA view τp) :
+      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τp m → τp.archState.armGicvcpuNumlistregs ≤ 64) :
     kCodeA st ar s a (.syscall number rep call) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ Integrity aag σ τ ∧ PasRefined aag τ)
         (kOpA (.syscall number rep call) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ := by
@@ -136,7 +136,7 @@ theorem kernelEntryComb_integrityA [PlainStore st] (hM : MaxSpi ar) (hPl : ArchP
       (fun _ _ _ _ τ => ∀ x, τ.kheap τ.curThread = some (.tcb x) → x.tcbState ≠ .ext .runningVM))
     (hV : ∀ s' a' τp, kBodyA st ar s a (.syscall number false call) = ok (s', a') →
       ((), τp) ∈ (kOpA (.syscall number false call) σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τp m → FinVm kLimitA view τp) :
+      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τp m → τp.archState.armGicvcpuNumlistregs ≤ 64) :
     kCodeA st ar s a (.syscall number false call) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ Integrity aag σ τ ∧ PasRefined aag τ)
         (kOpA (.syscall number false call) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ := by

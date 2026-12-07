@@ -82,7 +82,7 @@ theorem kernelEntry_runExit_integrityA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar
     (hMax : kernelConfig.maxIRQ = 5375) (hp : PasRefined aag σ) (hown : aag.objAbs σ.curThread = aag.subject)
     (hV : ∀ s' a' τp, kBodyA st ar s a (kRunExitE stop w1 w2 w3 stopSpec) = ok (s', a') →
       ((), τp) ∈ (kOpA (kRunExitE stop w1 w2 w3 stopSpec) σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τp m → FinVm kLimitA view τp) :
+      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τp m → τp.archState.armGicvcpuNumlistregs ≤ 64) :
     kCodeA st ar s a (kRunExitE stop w1 w2 w3 stopSpec) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ Integrity aag σ τ ∧ PasRefined aag τ)
         (kOpA (kRunExitE stop w1 w2 w3 stopSpec) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ :=
@@ -104,7 +104,7 @@ theorem kernelEntry_runVppi_integrityA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar
     (aag : PASA Lb) (hmq : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
     (hMax : kernelConfig.maxIRQ = 5375) (hp : PasRefined aag σ) (hown : aag.objAbs σ.curThread = aag.subject)
     (hV : ∀ s' a' τp, kBodyA st ar s a (kRunVppiE irq) = ok (s', a') → ((), τp) ∈ (kOpA (kRunVppiE irq) σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τp m → FinVm kLimitA view τp) :
+      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τp m → τp.archState.armGicvcpuNumlistregs ≤ 64) :
     kCodeA st ar s a (kRunVppiE irq) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ Integrity aag σ τ ∧ PasRefined aag τ)
         (kOpA (kRunVppiE irq) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ :=

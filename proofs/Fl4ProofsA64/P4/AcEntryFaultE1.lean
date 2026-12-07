@@ -15,6 +15,7 @@ integrity is `handleFault_cur` for any handler. `hcase` is P3's refinement scope
 donation, no donation, block) or, outside them, the delivery refinement itself (`FaultDeliverA`). Only the `w1` witnesses
 (`AcWitFaultE1`) go down the `Null` path.
 -/
+import Fl4ProofsA64.P4.AcVmSched
 import Fl4ProofsA64.P4.AcEntryTopS3b
 import Fl4ProofsA64.P3.Stage3KEntryVcpuFaultA
 
@@ -94,7 +95,7 @@ theorem finishFault (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch : ArchSwFA 
     (R : FaultRelA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s' a' τ) (B : BodyOKA τ m)
     (F : FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ)
     (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
-    (hMax : kernelConfig.maxIRQ = 5375) (hb : Integrity aag σ τ ∧ PasRefined aag τ) (hV : FinVm kLimitA view τ) :
+    (hMax : kernelConfig.maxIRQ = 5375) (hb : Integrity aag σ τ ∧ PasRefined aag τ) (hV : τ.archState.armGicvcpuNumlistregs ≤ 64) :
     syscall.finish st ar s' a' ⦃ r => StepPostA (fun s'' a'' τ' =>
       KExitA st ar AR' hPl.ipa m s'' a'' τ' ∧ Integrity aag σ τ' ∧ PasRefined aag τ')
       (fl4Finish kLimitA view) τ r ⦄ := by
@@ -103,7 +104,7 @@ theorem finishFault (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch : ArchSwFA 
   obtain ⟨stack', Q, Rl, curOf, curScOf, J⟩ := R
   have hI : SigInv aag (sigSet τ) τ :=
     { pas := hb.2, qb := sigSet_queueBlocked hMax J, bs := sigSet_boundShape hMax J, bnd := sigSet_bound τ }
-  have hf := fl4Finish_sig hm hact hfire kLimitA view τ ⟨hI, hV⟩ ((), τ') hmem
+  have hf := fl4Finish_sig hm hact hfire kLimitA view τ ⟨hI, postSchedVm_of_rec hm hact hfire kLimitA view J hV hI⟩ ((), τ') hmem
   exact ⟨τ', hmem, k, Integrity.trans hb.1 hf.1, hf.2⟩
 
 /-- **The entries whose body is the gate followed by `handle_fault` of the current thread.** -/
@@ -125,7 +126,7 @@ theorem faultEntry_integrity (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (e : 
       FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ)
     (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
     (hMax : kernelConfig.maxIRQ = 5375) (hp : PasRefined aag σ) (hown : aag.objAbs σ.curThread = aag.subject)
-    (hV : ∀ s' a' τ, kBodyA st ar s a e = ok (s', a') → ((), τ) ∈ (kOpA e σ).1 → FinVm kLimitA view τ) :
+    (hV : ∀ s' a' τ, kBodyA st ar s a e = ok (s', a') → ((), τ) ∈ (kOpA e σ).1 → τ.archState.armGicvcpuNumlistregs ≤ 64) :
     kCodeA st ar s a e ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ Integrity aag σ τ ∧ PasRefined aag τ)
         (kOpA e >>= fun _ => fl4Finish kLimitA view) σ out ⦄ := by
@@ -188,7 +189,7 @@ theorem kernelEntryUserException_integrityA (hPl : ArchPlat ar) (Env : FaultEnvA
     (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
     (hMax : kernelConfig.maxIRQ = 5375) (hp : PasRefined aag σ) (hown : aag.objAbs σ.curThread = aag.subject)
     (hV : ∀ s' a' τ, kBodyA st ar s a (.userException number code) = ok (s', a') →
-      ((), τ) ∈ (kOpA (.userException number code) σ).1 → FinVm kLimitA view τ) :
+      ((), τ) ∈ (kOpA (.userException number code) σ).1 → τ.archState.armGicvcpuNumlistregs ≤ 64) :
     kCodeA st ar s a (.userException number code) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ Integrity aag σ τ ∧ PasRefined aag τ)
         (kOpA (.userException number code) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ :=
@@ -244,7 +245,7 @@ theorem kernelEntryVmFault_integrityA (hPl : ArchPlat ar) (Env : FaultEnvA st ar
     (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
     (hMax : kernelConfig.maxIRQ = 5375) (hp : PasRefined aag σ) (hown : aag.objAbs σ.curThread = aag.subject)
     (hV : ∀ s' a' τ, kBodyA st ar s a (.vmFault addr esr) = ok (s', a') →
-      ((), τ) ∈ (kOpA (.vmFault addr esr) σ).1 → FinVm kLimitA view τ) :
+      ((), τ) ∈ (kOpA (.vmFault addr esr) σ).1 → τ.archState.armGicvcpuNumlistregs ≤ 64) :
     kCodeA st ar s a (.vmFault addr esr) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ Integrity aag σ τ ∧ PasRefined aag τ)
         (kOpA (.vmFault addr esr) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ :=
@@ -267,7 +268,7 @@ theorem kernelEntryVcpuFault_integrityA (hPl : ArchPlat ar) (Env : FaultEnvA st 
     (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
     (hMax : kernelConfig.maxIRQ = 5375) (hp : PasRefined aag σ) (hown : aag.objAbs σ.curThread = aag.subject)
     (hV : ∀ s' a' τ, kGuestBodyA st ar s a (.vcpuFault hsr) = ok (s', a') →
-      ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) (.archFault (.vcpuFault hsr.bv)) σ).1 → FinVm kLimitA view τ) :
+      ((), τ) ∈ (fl4BudgetVcpuFault (Z := Unit) (.archFault (.vcpuFault hsr.bv)) σ).1 → τ.archState.armGicvcpuNumlistregs ≤ 64) :
     kCodeA st ar s a (.guest (.vcpuFault hsr) (fl4VcpuFaultBody hsr.bv)) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ Integrity aag σ τ ∧ PasRefined aag τ)
         (kOpA (.guest (.vcpuFault hsr) (fl4VcpuFaultBody hsr.bv)) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ := by

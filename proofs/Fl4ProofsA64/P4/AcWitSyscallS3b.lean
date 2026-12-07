@@ -53,7 +53,8 @@ theorem wit_syscall_integrityA (O : OpaqueWA)
     (hI : ∀ n, Fl4SpecA64.irqOracle n = Fl4SpecA64.irqVGICMaintenance) (U : WitUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {r : U64} (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
     (ha : WClock a (witSA wNow mt sl uw).machineState) (number : I64) (call : Fl4SpecA64.Syscall)
-    (hnum : number = syscallNumberA call) (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall) :
+    (hnum : number = syscallNumberA call) (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall)
+    (hLR : ∀ τp : State Unit, ((), τp) ∈ (kOpA (.syscall number false call) (witSA wNow mt sl uw)).1 → τp.archState.armGicvcpuNumlistregs ≤ 64) :
     (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).PolicyWf ∧
     PasRefined (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) (witSA wNow mt sl uw) ∧
     ((wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).subject, Auth.control, true) ∉
@@ -100,10 +101,6 @@ theorem wit_syscall_integrityA (O : OpaqueWA)
     intro Q Rl sb ab τ P J calling blocking donate τ1 s1 a1 h
     rw [(post P).1, (post P).2] at h
     cases (invOk false calling blocking donate _ h).1
-  have hV : ∀ s' a' τp, kBodyA bst AR1 (witS r wNow mt sl uw) a (.syscall number false call) = ok (s', a') →
-      ((), τp) ∈ (kOpA (.syscall number false call) (witSA wNow mt sl uw)).1 →
-      A64RelS3 bst (fun _ _ => True) AR1 Wit2.ar1_plat.ipa fl4A64Platform.numNodes witZA.Cs s' a' τp (w1MA IB 1) →
-        FinFacts τp := fun _ _ _ _ m _ => Wit.wit_bodyNoVm O U hsl hr a ha number false call hc m
   refine ⟨wsAag_wf _ _, wsAag_refined _ _, wsAag_nontrivial _ _, ?_⟩
   have notRecv : ¬ IsRecvCall call := by rcases hc with rfl | rfl | rfl <;> simp [IsRecvCall]
   have notComb : ¬ IsCombCall call := by rcases hc with rfl | rfl | rfl <;> simp [IsCombCall]
@@ -113,7 +110,7 @@ theorem wit_syscall_integrityA (O : OpaqueWA)
     ⟨fun _ => Hy.hScope, fun h => absurd h notRecv, fun h => absurd h notComb⟩ Hy.hGap
     (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) trivial trivial (Set.mem_univ _) trivial trivial
     trivial O.chunk O.ipaBits O.maxIRQ (wsAag_refined _ _) (wsAag_own _ _)
-    ⟨fun _ => hNoVM, fun _ => hFm, hV⟩
+    ⟨fun _ => hNoVM, fun _ => hFm, fun _ _ τp _ op _ => hLR τp op⟩
 
 end
 

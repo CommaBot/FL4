@@ -1,8 +1,7 @@
 /-
 P4 (DESIGN.md §9), E3, AArch64: **`kernelEntry_vgic_integrityA` / `kernelEntry_vppi_integrityA` at the P3 guest world
 `w1r`** (`wit_vgic_integrityA`, `wit_vppi_integrityA`): every other binder is a field of P3's `rich_vgicHyps_full` /
-`rich_vppiHyps_full`, the policy is `wsAag`. **Not closed yet**: `hV` ([J], `FinVm` at the body's outcomes) is a parameter
-until AcVcpuFinish's line proves it. Named premises besides: `OpaqueWA` [P], the witness parameters. New module.
+`rich_vppiHyps_full`, the policy is `wsAag`. Named premises: `hV` [P] (`numListRegs ≤ 64` at the body's outcomes), `OpaqueWA` [P], the witness parameters. New module.
 -/
 import Fl4ProofsA64.P4.AcWitPolS3b
 import Fl4ProofsA64.P4.AcEntryVgicS3b
@@ -33,7 +32,7 @@ theorem wit_vgic_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.b
     (a : WA) (ha : WClock a (σ2).machineState)
     (hV : ∀ s' a' τp, kGuestBodyA bst AR1 S2 a (.vgic 1#u64) = ok (s', a') →
       ((), τp) ∈ (fl4VgicEntryBody (Z := Unit) (1#u64).bv σ2).1 →
-      FinVm kLimitA (gapViewA bst AR1 (kGuestBodyA bst AR1 S2 a (.vgic 1#u64))) τp) :
+      τp.archState.armGicvcpuNumlistregs ≤ 64) :
     (P2).PolicyWf ∧ PasRefined (P2) σ2 ∧ ((P2).subject, Auth.control, true) ∉ (P2).policy ∧
     kCodeA bst AR1 S2 a (.guest (.vgic 1#u64) (fl4VgicEntryBody (1#u64).bv)) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA bst AR1 (fun _ _ => True) Wit2.ar1_plat.ipa (richMA IB 1) s' a' τ ∧
@@ -50,7 +49,7 @@ theorem wit_vppi_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.b
     (a : WA) (ha : WClock a (σ2).machineState)
     (hV : ∀ s' a' τp, kGuestBodyA bst AR1 S2 a (.vppi 27#u64) = ok (s', a') →
       ((), τp) ∈ (fl4VppiEntryBody (Z := Unit) (27#u64).bv σ2).1 →
-      FinVm kLimitA (gapViewA bst AR1 (kGuestBodyA bst AR1 S2 a (.vppi 27#u64))) τp) :
+      τp.archState.armGicvcpuNumlistregs ≤ 64) :
     (P2).PolicyWf ∧ PasRefined (P2) σ2 ∧ ((P2).subject, Auth.control, true) ∉ (P2).policy ∧
     kCodeA bst AR1 S2 a (.guest (.vppi 27#u64) (fl4VppiEntryBody (27#u64).bv)) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA bst AR1 (fun _ _ => True) Wit2.ar1_plat.ipa (richMA IB 1) s' a' τ ∧

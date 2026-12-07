@@ -83,7 +83,7 @@ structure EntryDebtA (st : machine.Store S) [LS : LawfulStore st] (ar : machine.
         A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs r.1 r.2 τm m → NoVirtNext τm)
   finish : ∀ s' a' τp, kBodyA st ar s a (.syscall number rep call) = ok (s', a') →
     ((), τp) ∈ (kOpA (.syscall number rep call) σ).1 →
-    A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τp m → FinVm kLimitA view τp
+    A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τp m → τp.archState.armGicvcpuNumlistregs ≤ 64
 
 variable {tm : A → Nat → DeadlineViewA} {view : State Unit → Fl4TimerView}
 

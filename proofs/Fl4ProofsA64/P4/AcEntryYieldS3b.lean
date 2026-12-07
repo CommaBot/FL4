@@ -72,7 +72,7 @@ theorem kernelEntryYield_integrityA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z
     (hMax : kernelConfig.maxIRQ = 5375) (hp : PasRefined aag σ) (hown : aag.objAbs σ.curThread = aag.subject)
     (hV : ∀ s' a' τp, kBodyA st ar s a (.syscall number rep .sysYield) = ok (s', a') →
       ((), τp) ∈ (kOpA (.syscall number rep .sysYield) σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τp m → FinVm kLimitA view τp) :
+      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τp m → τp.archState.armGicvcpuNumlistregs ≤ 64) :
     kCodeA st ar s a (.syscall number rep .sysYield) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ Integrity aag σ τ ∧ PasRefined aag τ)
         (kOpA (.syscall number rep .sysYield) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ := by

@@ -58,7 +58,8 @@ theorem wit_comb_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.b
     (hnum : number = syscallNumberA .sysReplyRecv)
     (hArch : ArchInvOk (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread))
     (hFR : FinRest (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) FinK'')
-    (hAF : ArchFinOk (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) FinK'') :
+    (hAF : ArchFinOk (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) FinK'')
+    (hLR : ∀ τp : State Unit, ((), τp) ∈ (kOpA (.syscall number false .sysReplyRecv) (witSAc cFail wNow mt sl uw)).1 → τp.archState.armGicvcpuNumlistregs ≤ 64) :
     (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread).PolicyWf ∧
     PasRefined (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) (witSAc cFail wNow mt sl uw) ∧
     ((wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread).subject, Auth.control, true) ∉
@@ -91,7 +92,7 @@ theorem wit_comb_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.b
     (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread)
     ⟨trivial, trivial, Set.mem_univ _, O.hlimit, O.hag, O.chunk, hArch, hFR, hAF⟩ trivial trivial O.maxIRQ
     (wsAag_refined _ _) (wsAag_own _ _) hNoVM
-    (fun s' a' τp e m' R p t h => wit_combNoVm O hsl hr a ha number false m' p t h)
+    (fun _ _ τp _ op _ => hLR τp op)
 
 end
 

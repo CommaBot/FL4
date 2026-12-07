@@ -136,7 +136,7 @@ theorem kernelEntrySend_integrityA [PlainStore st] (hA : P0.ArchTotal ar) (hM : 
           A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs r.1 r.2 τm m → NoVirtNext τm))
     (hV : ∀ s' a' τp, kBodyA st ar s a (.syscall number false call) = ok (s', a') →
       ((), τp) ∈ (kOpA (.syscall number false call) σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τp m → FinVm kLimitA view τp) :
+      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τp m → τp.archState.armGicvcpuNumlistregs ≤ 64) :
     kCodeA st ar s a (.syscall number false call) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ Integrity aag σ τ ∧ PasRefined aag τ)
         (kOpA (.syscall number false call) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ := by

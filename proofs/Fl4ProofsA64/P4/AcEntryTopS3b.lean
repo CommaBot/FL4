@@ -125,7 +125,7 @@ theorem kernelEntry_integrityA3 (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch
     (hMax : kernelConfig.maxIRQ = 5375)
     (hB : ∀ τp, Run τp → Integrity aag σ τp ∧ PasRefined aag τp)
     (hV : ∀ s' a' τp, kBodyA st ar s a e = ok (s', a') → ((), τp) ∈ (kOpA e σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τp m → FinVm kLimitA view τp) :
+      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τp m → τp.archState.armGicvcpuNumlistregs ≤ 64) :
     kCodeA st ar s a e ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ Integrity aag σ τ ∧ PasRefined aag τ)
         (kOpA e >>= fun _ => fl4Finish kLimitA view) σ out ⦄ := by
