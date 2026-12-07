@@ -91,7 +91,8 @@ theorem receiveIpc_reads_respects (aag : PASA L) (l : L) (block : Bool) (badge :
       (receiveIpc p (.endpointCap e badge R) block .nullCap : SMonad Unit Unit) := by
     refine ReadsRespects.ex (P := fun (i : ObjRef × Fl4SpecA64.SenderPayload) σ => SendHead p e i.1 i.2 σ ∧ i.2.senderIsCall = false ∧ EpPeer aag i.1 e) (fun i => ?_) ?_
     · by_cases hd : aag.canRead i.1
-      · exact (receiveIpc_plain_reads_respects aag l p e i.1 i.2 hd · badge R block).of_agree (fun _ h => h.1) (fun _ _ => rfl)
+      · rintro s t hI hA ⟨hs, hc, -⟩ ⟨ht, -, -⟩ x hx y hy
+        exact receiveIpc_plain_reads_respects aag l p e i.1 i.2 hd hc badge R block s t hI hA hs ht x hx y hy
       · intro s t hI hA hs; exact (hd (hs.2.2.read he)).elim
     · rintro s t hI hA i j ⟨hs, -, ps⟩ ⟨ht, -, -⟩
       exact sender_unique he hI hA hs ht ps
