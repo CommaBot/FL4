@@ -71,12 +71,11 @@ theorem reply3 : ReplyStackRelA (bL.mem S3) ∅ (ZW).C σ3 (scNameA M1) (fun _ =
     fun _ h => absurd h (Set.notMem_empty _)⟩
   obtain ⟨⟨x, k, e, f⟩, -⟩ := J.reply.stackRel c hc
   obtain ⟨y, hy, -⟩ := kh3_sc_fwd e
-  have hc' : c ∈ (H1).scs := hc
-  have es : bL.mem S3 (scReplyA c) = bL.mem S2 (scReplyA c) :=
-    scW3 hc' (by simp [layout.sc.REPLY]) (fun _ => by simp [layout.sc.REPLY])
-  refine ⟨⟨y, k, hy, ?_⟩, fun _ h => absurd h List.not_mem_nil, List.nodup_nil,
+  obtain ⟨x', hx', -, er⟩ := kh3_sc_back hy
+  rw [e] at hx'
+  cases hx'
+  exact ⟨⟨y, k, hy, er.trans f⟩, fun _ h => absurd h List.not_mem_nil, List.nodup_nil,
     fun i hi => absurd hi (Nat.not_lt_zero _)⟩
-  rw [es]; exact f
 
 theorem bufAl3 : UtBufAlA (ZW).T σ3 := fun t ht y hy => by
   obtain ⟨x, hx, c⟩ := kh3_back hy
