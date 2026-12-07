@@ -130,7 +130,6 @@ theorem receiveIpc_plain_out {p e d : ObjRef} {pl : SenderPayload} {σ : State U
   rw [nd_bind_one (getEndpoint_eq hq), nd_bind_one bn]
   simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
   refine (nd_pure_bind' () _ σ).trans ?_
-  dsimp only
   rw [nd_bind_one (show NonDet.assert (σ := State Unit) (d :: q ≠ []) σ = ({((), σ)}, False) by simp [NonDet.assert])]
   simp only [nd_pure_bind']
   rw [nd_bind_one (show tcbEpDequeue (Z := Unit) (the (d :: q).head?) e σ = ({((), deqStep σ e d)}, False) from f.deq),
@@ -208,7 +207,6 @@ theorem receiveIpc_call_out {p e d r : ObjRef} {pl : SenderPayload} {σ : State 
   rw [nd_bind_one (getEndpoint_eq hq), nd_bind_one bn]
   simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
   refine (nd_pure_bind' () _ σ).trans ?_
-  dsimp only
   rw [nd_bind_one (show NonDet.assert (σ := State Unit) (d :: q ≠ []) σ = ({((), σ)}, False) by simp [NonDet.assert])]
   simp only [nd_pure_bind']
   rw [nd_bind_one (show tcbEpDequeue (Z := Unit) (the (d :: q).head?) e σ = ({((), deqStep σ e d)}, False) from f.deq),
