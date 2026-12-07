@@ -365,6 +365,96 @@ theorem receiveIpc_call_nogrant_outcome :
     0 {} {} true _ _ P.1 P.2.1 (fRecv_call cnP rfl _) (fRecv_call cnP rfl _) _ ms' _ mt').2.1,
     wit_refined (ok _ (Or.inl rfl)), wit_refined (ok _ (Or.inr rfl))⟩
 
+/-! ### Blocking without a partner -/
+
+theorem WitSt.of_wait {σ : State Unit} (S : WitSt σ) {p e : ObjRef} {x : Tcb} {q : Endpoint} (hx : σ.kheap p = some (.tcb x))
+    (hq : σ.kheap e = some (.endpoint q)) {ts : ThreadState} (hst : ∀ o a, (o, a) ∈ tcbStToAuth ts → o ≠ 0)
+    (hrr : ∀ ep r pl, ts = .blockedOnReceive ep (some r) pl → r ≠ 0) (isRecv : Bool) : WitSt (waitStep σ p e ts isRecv) := by
+  have he : e ≠ 0 := by
+    rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ <;> cases e'
+    exact ‹_›
+  have ex : tcbAt σ p = x := by simp only [tcbAt, hx]
+  unfold waitStep
+  rw [ex]
+  exact (S.of_blockStep (S.tcb _ _ hx).1 (witTcb_state (S.tcb _ _ hx).2 hst hrr)).upd e
+    (Or.inr (Or.inr (Or.inl ⟨_, rfl, he⟩)))
+
+theorem WitSt.of_waitReply {σ : State Unit} (S : WitSt σ) {p e r : ObjRef} {x : Tcb} {q : Endpoint} {y : Reply}
+    (hx : σ.kheap p = some (.tcb x)) (hq : σ.kheap e = some (.endpoint q)) (hy : σ.kheap r = some (.reply y)) :
+    WitSt (waitReplyStep σ p e r) := by
+  have he : e ≠ 0 := by
+    rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ <;> cases e'
+    exact ‹_›
+  have ex : tcbAt σ p = x := by simp only [tcbAt, hx]
+  have ey : replyAt σ r = y := by simp only [replyAt, hy]
+  obtain ⟨hr0, hsc, -⟩ := S.rep _ _ hy
+  have hp0 := (S.tcb _ _ hx).1
+  have hrp : r ≠ p := fun c => by rw [c, hx] at hy; cases hy
+  have S1 := S.of_blockStep (t := p) (x := x) (ts := .blockedOnReceive e (some r) { receiverCanGrant := false }) hp0
+    (witTcb_state (S.tcb _ _ hx).2 (stAuth_recv (S.ep e q hq) _ _) (fun ep r' pl h => by
+      simp only [ThreadState.blockedOnReceive.injEq] at h; obtain ⟨-, rfl, -⟩ := h; exact hr0))
+  have S2 := S1.upd r (ko := .reply { replyAt σ r with replyTcb := some p })
+    (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, hr0, by rw [ey]; exact hsc, fun t h => by
+      simp only [Option.some.injEq] at h; subst h; exact hp0⟩))))
+  unfold waitReplyStep
+  rw [ex]
+  exact S2.upd e (Or.inr (Or.inr (Or.inl ⟨_, rfl, he⟩)))
+
+/-- Both runs of `f` on the base states have an outcome, the outcomes are `ReadsEquiv`, and both are `PasRefined`. -/
+def BlockedOutcome (f : SMonad Unit Unit) : Prop :=
+  ∃ s' t' : State Unit, ((), s') ∈ (f (jS (fBase nIdle))).1 ∧ ((), t') ∈ (f (jS (fBase nAct))).1 ∧
+    ReadsEquiv (wAag gF ExL.lo) s' t' ∧ PasRefined (wAag gF ExL.lo) s' ∧ PasRefined (wAag gF ExL.lo) t'
+
+theorem blocked_outcome {f : SMonad Unit Unit} {P : State Unit → Prop} (rr : ReadsRespects (wAag gF ExL.lo) ExL.lo P f)
+    (hP : ∀ o, P (jS (fBase o))) (step : State Unit → State Unit)
+    (hout : ∀ o, (f (jS (fBase o))).1 = {((), step (jS (fBase o)))})
+    (hS : ∀ o, (o = nIdle ∨ o = nAct) → WitSt (step (jS (fBase o)))) : BlockedOutcome f := by
+  have P' := jS_pair (fBase nIdle) pair_ne
+  have ms : ((), step (jS (fBase nIdle))) ∈ (f (jS (fBase nIdle))).1 := by rw [hout]; rfl
+  have mt : ((), step (jS (fBase nAct))) ∈ (f (jS (fBase nAct))).1 := by rw [hout]; rfl
+  exact ⟨_, _, ms, mt, (rr _ _ P'.1 P'.2.1 (hP _) (hP _) _ ms _ mt).2.1, wit_refined (hS _ (Or.inl rfl)),
+    wit_refined (hS _ (Or.inr rfl))⟩
+
+theorem fBase_sendWit (o : Notification) (ho : o = nIdle ∨ o = nAct) :
+    WitSt (jS (fBase o)) := jS_witSt (fBase_ok o (ntfn_ok ho))
+
+theorem sendIpcBlocked_outcome : BlockedOutcome (sendIpcBlocked 1 2 7 false false true) :=
+  blocked_outcome (sendIpcBlocked_reads_respects _ _ 1 2 7 false false true) fBase_wait
+    (fun σ => waitStep σ 1 2 (.blockedOnSend 2
+      { senderBadge := 7, senderCanGrant := false, senderCanGrantReply := false, senderIsCall := true }) false)
+    (fun o => congrArg Prod.fst (wait_out (fBase_wait o) rfl false))
+    (fun o ho => (fBase_sendWit o ho).of_wait (k1_of _) (k2_of _) (stAuth_send (by decide) _) (fun _ _ _ h => nomatch h) false)
+
+theorem receiveIpcBlocked_outcome : BlockedOutcome (receiveIpcBlocked true 1 2 none) :=
+  blocked_outcome (receiveIpcBlocked_reads_respects _ _ 1 2) fBase_wait
+    (fun σ => waitStep σ 1 2 (.blockedOnReceive 2 none { receiverCanGrant := false }) true)
+    (fun o => by
+      rw [receiveIpcBlocked_none_eq]
+      exact congrArg Prod.fst (wait_out (ts := .blockedOnReceive 2 none { receiverCanGrant := false }) (fBase_wait o) rfl true))
+    (fun o ho => (fBase_sendWit o ho).of_wait (k1_of _) (k2_of _) (stAuth_recv (by decide) _ _) (fun _ _ _ h => by
+      simp only [ThreadState.blockedOnReceive.injEq] at h; obtain ⟨-, h, -⟩ := h; cases h) true)
+
+theorem receiveIpcBlocked_reply_outcome : BlockedOutcome (receiveIpcBlocked true 1 2 (some 3)) :=
+  blocked_outcome (receiveIpcBlocked_reply_reads_respects _ _ 1 2 3) fBase_reply_wait (fun σ => waitReplyStep σ 1 2 3)
+    (fun o => congrArg Prod.fst (waitReply_out (fBase_reply_wait o)))
+    (fun o ho => (fBase_sendWit o ho).of_waitReply (k1_of _) (k2_of _) (k3_of _))
+
+theorem receiveIpcBlocked_nb_outcome : BlockedOutcome (receiveIpcBlocked false 1 2 none) := by
+  have h : ∀ o, ∃ x, (jS (fBase o)).kheap 1 = some (.tcb x) := fun o => ⟨_, k1_of _⟩
+  refine blocked_outcome (receiveIpcBlocked_nb_reads_respects _ _ 1 2 none) h
+    (fun σ => updK σ 1 (.tcb (setReg (tcbAt σ 1) badge_register 0))) (fun o => ?_) (fun o ho => ?_)
+  · obtain ⟨x, hx⟩ := h o
+    have et : tcbAt (jS (fBase o)) 1 = x := by simp only [tcbAt, hx]
+    unfold receiveIpcBlocked doNbrecvFailedTransfer
+    rw [if_neg (by decide), nd_bind_one (asUser_setRegister_eq badge_register 0 hx), et]
+    rfl
+  · have S := fBase_sendWit o ho
+    obtain ⟨x, hx⟩ := h o
+    have et : tcbAt (jS (fBase o)) 1 = x := by simp only [tcbAt, hx]
+    show WitSt (updK _ 1 _)
+    rw [et]
+    exact S.upd 1 (Or.inr (Or.inl ⟨_, rfl, (S.tcb _ _ hx).1, witTcb_setReg (S.tcb _ _ hx).2 _ _⟩))
+
 end
 
 end Fl4ProofsA64.P4
