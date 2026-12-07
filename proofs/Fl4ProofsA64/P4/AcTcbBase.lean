@@ -97,7 +97,8 @@ theorem PasRefined.of_tcbPol {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef
     · refine Or.inr ⟨hqt, ?_⟩
       simpa [tcbOf, updHeap, Function.update_of_ne hqt] using h
   have hxt : tcbOf σ t = some x := by simp [tcbOf, hk]
-  refine ⟨hp.wf, fun i => hp.irqMap i, fun p t' h => ?_, fun x0 a y h => ?_, fun l a l' h => ?_, fun l a l' h => ?_⟩
+  refine ⟨hp.wf, fun i => hp.irqMap i, fun p t' h => ?_, fun x0 a y h => ?_, fun l a l' h => ?_, fun l a l' h => ?_,
+    fun sl r rr h => hp.replyCapLabel sl r rr (by rwa [hcaps] at h), ?_⟩
   · by_cases hqt : p = t
     · subst hqt
       simp only [updHeap, Function.update_self, Option.some.injEq, KernelObject.tcb.injEq] at h
@@ -170,10 +171,13 @@ theorem PasRefined.of_tcbPol {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef
     | ntfnSc _ _ h1 =>
       obtain ⟨n0, hn, hv⟩ := h1
       exact hp.objs _ _ _ (.ntfnSc x0 y ⟨n0, hot x0 _ (fun _ h => by cases h) hn, hv⟩)
-    | replyCapTcb ptr r _ h1 =>
-      obtain ⟨r', hcap, rep, hkk, ht⟩ := h1
-      exact hp.objs _ _ _ (.replyCapTcb ptr r y ⟨r', by rwa [hcaps] at hcap, rep,
+    | replyCapTcb ptr r _ a h1 =>
+      obtain ⟨r', hcap, ha, rep, hkk, ht⟩ := h1
+      exact hp.objs _ _ _ (.replyCapTcb ptr r y a ⟨r', by rwa [hcaps] at hcap, ha, rep,
         hot r _ (fun _ h => by cases h) hkk, ht⟩)
+    | scReply _ _ h1 =>
+      obtain ⟨s0, n0, hv, hr⟩ := h1
+      exact hp.objs _ _ _ (.scReply x0 y ⟨s0, n0, hot x0 _ (fun _ h => by cases h) hv, hr⟩)
   · apply hp.asids
     cases h with
     | asid ptr ac asid h1 h2 => exact .asid ptr ac asid (by rwa [hcaps] at h1) h2
@@ -181,6 +185,19 @@ theorem PasRefined.of_tcbPol {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef
   · apply hp.irqs
     cases h with
     | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by rwa [hcaps] at h1) h2
+  · intro q y ep r pl hqq hst
+    have hty : tcbOf (updHeap σ t (.tcb x')) q = some y := by unfold tcbOf; rw [hqq]
+    rcases hq q y hty with ⟨hqt, hyy⟩ | ⟨hne, hold⟩
+    · subst hyy
+      subst hqt
+      rcases he.state with h | h
+      · exact hp.recvReplyLabel _ x ep r pl hk (h.symm.trans hst)
+      · exfalso
+        rw [hst] at h
+        have hm : (ep, Auth.receive) ∈ tcbStToAuth (.blockedOnReceive ep (some r) pl) := Or.inl rfl
+        rw [h] at hm
+        simp at hm
+    · exact hp.recvReplyLabel q y ep r pl (kheap_of_tcbOf hold) hst
 
 /-! ### The monadic steps -/
 

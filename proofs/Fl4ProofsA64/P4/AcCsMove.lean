@@ -20,7 +20,8 @@ variable {L Z : Type} [StateExt Z] {aag : PASA L}
 theorem CapPolicyOk.null {σ : State Z} (x : ObjRef) : CapPolicyOk aag σ x .nullCap where
   objs a o ho _ := by simp [objRefsAc, objRefs] at ho
   untyped o ho := by simp [untypedRange] at ho
-  reply r r' rep t hc _ _ := by cases hc
+  reply r r' rep t a hc _ _ _ := by cases hc
+  replyLbl r r' hc := by cases hc
   asid a asid hc _ := by cases hc
   irq i hi := by simp [capIrqsControlled] at hi
 

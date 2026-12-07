@@ -91,7 +91,8 @@ theorem CapPolicyOk.zombie_of_owned {σ : State Unit} (hp : PasRefined aag σ) {
     have : o = p := by simpa [objRefsAc, objRefs] using hoo
     rw [this, hx, ho]; exact hp.wf.2.1 _
   untyped o h := by simp [untypedRange] at h
-  reply r r' rep t hc := by cases hc
+  reply r r' rep t a hc := by cases hc
+  replyLbl r r' hc := by cases hc
   asid a asid hc := by cases hc
   irq i h := by simp [capIrqsControlled] at h
 

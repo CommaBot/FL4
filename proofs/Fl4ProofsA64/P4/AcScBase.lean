@@ -23,7 +23,8 @@ variable {L Z : Type} [StateExt Z] {aag : PASA L}
 
 /-- **An SC update keeping (or clearing) the bound-thread link keeps `PasRefined`.** -/
 theorem PasRefined.of_scPol {σ : State Z} (hp : PasRefined aag σ) {p : ObjRef} {s s' : SchedContext} {n : Nat}
-    (hk : σ.kheap p = some (.schedContext s n)) (he : s'.scTcb = s.scTcb ∨ s'.scTcb = none) :
+    (hk : σ.kheap p = some (.schedContext s n)) (he : s'.scTcb = s.scTcb ∨ s'.scTcb = none)
+    (hrp : ∀ r ∈ s'.scReplies, r ∈ s.scReplies := by intro r h; first | exact h | simp_all) :
     PasRefined aag (updHeap σ p (.schedContext s' n)) := by
   have hcaps : capsOfState (updHeap σ p (.schedContext s' n)) = capsOfState σ := by
     funext ptr
@@ -49,7 +50,9 @@ theorem PasRefined.of_scPol {σ : State Z} (hp : PasRefined aag σ) {p : ObjRef}
     · exact tcbOf_updHeap_ne σ _ hq
   have hts : tcbStates (updHeap σ p (.schedContext s' n)) = tcbStates σ := by
     funext q; simp [tcbStates, htcb]
-  refine ⟨hp.wf, fun i => hp.irqMap i, fun q t h => ?_, fun x0 a y h => ?_, fun l a l' h => ?_, fun l a l' h => ?_⟩
+  refine ⟨hp.wf, fun i => hp.irqMap i, fun q t h => ?_, fun x0 a y h => ?_, fun l a l' h => ?_, fun l a l' h => ?_,
+    fun sl r rr h => hp.replyCapLabel sl r rr (by rwa [hcaps] at h),
+    fun t x ep r pl h hst => hp.recvReplyLabel t x ep r pl (hot t _ (fun _ _ h => by cases h) h) hst⟩
   · exact hp.domMap q t (hot q _ (fun _ _ h => by cases h) h)
   · cases h with
     | caps ptr cap _ _ h1 h2 h3 => exact hp.objs _ _ _ (.caps ptr cap y a (by rwa [hcaps] at h1) h2 h3)
@@ -88,10 +91,18 @@ theorem PasRefined.of_scPol {σ : State Z} (hp : PasRefined aag σ) {p : ObjRef}
     | ntfnSc _ _ h1 =>
       obtain ⟨n0, hn, hv⟩ := h1
       exact hp.objs _ _ _ (.ntfnSc x0 y ⟨n0, hot x0 _ (fun _ _ h => by cases h) hn, hv⟩)
-    | replyCapTcb ptr r _ h1 =>
-      obtain ⟨r', hcap, rep, hkk, ht⟩ := h1
-      exact hp.objs _ _ _ (.replyCapTcb ptr r y ⟨r', by rwa [hcaps] at hcap, rep,
+    | replyCapTcb ptr r _ a h1 =>
+      obtain ⟨r', hcap, ha, rep, hkk, ht⟩ := h1
+      exact hp.objs _ _ _ (.replyCapTcb ptr r y a ⟨r', by rwa [hcaps] at hcap, ha, rep,
         hot r _ (fun _ _ h => by cases h) hkk, ht⟩)
+    | scReply _ _ h1 =>
+      obtain ⟨s0, n0, hs, hr⟩ := h1
+      by_cases hq : x0 = p
+      · subst hq
+        simp only [updHeap, Function.update_self, Option.some.injEq, KernelObject.schedContext.injEq] at hs
+        obtain ⟨rfl, rfl⟩ := hs
+        exact hp.objs _ _ _ (.scReply x0 y ⟨s, n, hk, hrp y hr⟩)
+      · exact hp.objs _ _ _ (.scReply x0 y ⟨s0, n0, by simpa [updHeap, Function.update_of_ne hq] using hs, hr⟩)
   · apply hp.asids
     cases h with
     | asid ptr ac asid h1 h2 => exact .asid ptr ac asid (by rwa [hcaps] at h1) h2
@@ -158,10 +169,12 @@ theorem updateSchedContext_mem {p : ObjRef} {f : SchedContext → SchedContext} 
 
 /-- A link-preserving update of a subject-owned scheduling context. -/
 theorem PIV.updateSc_owned {p : ObjRef} (hown : aag.objAbs p = aag.subject) {f : SchedContext → SchedContext}
-    (hf : ∀ s, (f s).scTcb = s.scTcb ∨ (f s).scTcb = none) : PIV aag (updateSchedContext p f : SMonad Z Unit) := by
+    (hf : ∀ s, (f s).scTcb = s.scTcb ∨ (f s).scTcb = none) (hr : ∀ s, (f s).scReplies = s.scReplies) :
+    PIV aag (updateSchedContext p f : SMonad Z Unit) := by
   intro σ hs y hy
   obtain ⟨s, n, hk, rfl⟩ := updateSchedContext_mem hy
-  exact ⟨Integrity.of_scUpd σ p s _ n hk (IntegrityAtomic.lrefl _ _ (by rw [hown]; rfl)), hs.of_scPol hk (hf s)⟩
+  exact ⟨Integrity.of_scUpd σ p s _ n hk (IntegrityAtomic.lrefl _ _ (by rw [hown]; rfl)),
+    hs.of_scPol hk (hf s) (fun r h => by rw [hr s] at h; exact h)⟩
 
 /-- A refill / consumed-time / `refillMax` update of any scheduling context, under `hmq` (S0 clause `scCharge`). -/
 theorem PIV.updateSc_charge (hmq : aag.mayEditReadyQueues) {p : ObjRef} {f : SchedContext → SchedContext}
@@ -170,7 +183,7 @@ theorem PIV.updateSc_charge (hmq : aag.mayEditReadyQueues) {p : ObjRef} {f : Sch
   intro σ hs y hy
   obtain ⟨s, n, hk, rfl⟩ := updateSchedContext_mem hy
   obtain ⟨r, c, m, hfs⟩ := hf s
-  refine ⟨Integrity.of_scUpd σ p s _ n hk ?_, hs.of_scPol hk (Or.inl (by rw [hfs]))⟩
+  refine ⟨Integrity.of_scUpd σ p s _ n hk ?_, hs.of_scPol hk (Or.inl (by rw [hfs])) (fun r h => by rw [hfs] at h; exact h)⟩
   rw [hfs]
   exact IntegrityAtomic.scCharge s n r c m hmq
 

@@ -30,7 +30,15 @@ theorem capRightsToAuth_mono {r1 r2 : CapRights} (h : ∀ x, x ∈ r1 → x ∈ 
   have h3 := h .allowGrant
   have h4 := h .allowGrantReply
   simp only [capRightsToAuth, Set.mem_setOf_eq] at ha ⊢
-  tauto
+  rcases ha with ha | ha | ha | ha | ha | ha | ha | ha
+  · exact Or.inl ha
+  · exact Or.inr (Or.inl ⟨ha.1, h1 ha.2⟩)
+  · exact Or.inr (Or.inr (Or.inl ⟨ha.1, h2 ha.2.1, ha.2.2⟩))
+  · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨ha.1, h2 ha.2.1, ha.2.2⟩)))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (h3 ha)))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨ha.1, h1 ha.2.1, ha.2.2⟩)))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ha))))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨ha.1, h4 ha.2.1, h2 ha.2.2⟩))))))
 
 theorem replyCapRightsToAuth_mono {r1 r2 : CapRights} (h : Rights.allowGrant ∈ r1 → Rights.allowGrant ∈ r2) :
     ∀ a, a ∈ replyCapRightsToAuth r1 → a ∈ replyCapRightsToAuth r2 := by
@@ -67,7 +75,7 @@ theorem validateVmRights_sub (rs : CapRights) : ∀ x, x ∈ validateVmRights rs
 theorem AuthDerived.of_parts {new src : Cap} (refs : ∀ o, o ∈ objRefsAc new → o ∈ objRefsAc src)
     (auth : ∀ a, a ∈ capAuthConferred new → a ∈ capAuthConferred src)
     (ut : ∀ o, o ∈ untypedRange new → o ∈ untypedRange src)
-    (rep : ∀ r r', new = .replyCap r r' → ∃ r'', src = .replyCap r r'')
+    (rep : ∀ r r', new = .replyCap r r' → ∃ r'', src = .replyCap r r'' ∧ (Rights.allowGrant ∈ r' → Rights.allowGrant ∈ r''))
     (asid : ∀ a asid, new = .archObjectCap a → asid ∈ acapAsid a → ∃ a', src = .archObjectCap a' ∧ asid ∈ acapAsid a')
     (irq : ∀ i, i ∈ capIrqsControlled new → i ∈ capIrqsControlled src) : AuthDerived new src :=
   ⟨refs, auth, ut, rep, asid, irq⟩
@@ -88,12 +96,13 @@ theorem authDerived_maskCap (R : CapRights) (c : Cap) : AuthDerived (maskCap R c
       (fun o h => h) (fun r r' h => by cases h) (fun a asid h => by cases h) (fun i h => h)
   | replyCap p r =>
     show AuthDerived (Cap.replyCap p ((r ∩ R) \ {.allowRead, .allowGrantReply} ∪ {.allowWrite})) (Cap.replyCap p r)
-    refine AuthDerived.of_parts (fun _ h => h) (replyCapRightsToAuth_mono ?_) (fun o h => h)
-      (fun r0 r0' h => by cases h; exact ⟨r, rfl⟩) (fun a asid h => by cases h) (fun i h => h)
-    intro hg
-    rcases hg with hg | hg
-    · exact hg.1.1
-    · simp at hg
+    have hmono : Rights.allowGrant ∈ ((r ∩ R) \ {.allowRead, .allowGrantReply} ∪ {.allowWrite}) → Rights.allowGrant ∈ r := by
+      intro hg
+      rcases hg with hg | hg
+      · exact hg.1.1
+      · simp at hg
+    exact AuthDerived.of_parts (fun _ h => h) (replyCapRightsToAuth_mono hmono) (fun o h => h)
+      (fun r0 r0' h => by cases h; exact ⟨r, rfl, hmono⟩) (fun a asid h => by cases h) (fun i h => h)
   | archObjectCap a =>
     cases a with
     | frameCap p r sz d m =>

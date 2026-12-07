@@ -161,7 +161,8 @@ theorem PasRefined.of_ntfnUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjRe
   have hst : tcbStates (updHeap σ p (.notification n')) = tcbStates σ := by
     funext q; unfold tcbStates; rw [hto]
   refine ⟨hp.wf, fun i => hp.irqMap i, fun q t' h => ?_, fun x0 a y h => ?_, fun l a l' h => ?_,
-    fun l a l' h => ?_⟩
+    fun l a l' h => ?_, fun sl r rr h => hp.replyCapLabel sl r rr (by rwa [hcaps] at h),
+    fun t x ep r pl h hst => hp.recvReplyLabel t x ep r pl (hnt t _ (fun _ h => by cases h) h) hst⟩
   · have : σ.kheap q = some (.tcb t') := by
       by_cases hq : q = p
       · subst hq; simp [updHeap] at h
@@ -195,10 +196,13 @@ theorem PasRefined.of_ntfnUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjRe
         rw [hsc] at hv
         exact hp.objs _ _ _ (.ntfnSc x0 y ⟨n, hk, hv⟩)
       · exact hp.objs _ _ _ (.ntfnSc x0 y ⟨n0, by simpa [updHeap, Function.update_of_ne hq] using hn, hv⟩)
-    | replyCapTcb ptr r _ h1 =>
-      obtain ⟨r', hcap, rep, hkk, ht⟩ := h1
-      exact hp.objs _ _ _ (.replyCapTcb ptr r y ⟨r', by rwa [hcaps] at hcap, rep,
+    | replyCapTcb ptr r _ a h1 =>
+      obtain ⟨r', hcap, ha, rep, hkk, ht⟩ := h1
+      exact hp.objs _ _ _ (.replyCapTcb ptr r y a ⟨r', by rwa [hcaps] at hcap, ha, rep,
         hnt r _ (fun _ h => by cases h) hkk, ht⟩)
+    | scReply _ _ h1 =>
+      obtain ⟨s0, n0, hv, hr⟩ := h1
+      exact hp.objs _ _ _ (.scReply x0 y ⟨s0, n0, hnt x0 _ (fun _ h => by cases h) hv, hr⟩)
   · apply hp.asids
     cases h with
     | asid ptr ac asid h1 h2 => exact .asid ptr ac asid (by rwa [hcaps] at h1) h2

@@ -29,7 +29,10 @@ theorem CapPolicyOk.of_new {σ : State Z} (hp : PasRefined aag σ) {x : ObjRef} 
     CapPolicyOk aag σ x c where
   objs a o ho _ := by rw [hx, hobj o ho]; exact hp.wf.2.1 a
   untyped o ho := by rw [hx, hun o ho]; exact hp.wf.2.1 _
-  reply r r' rep t hc hk ht := absurd ht (hrep r r' rep t hc hk)
+  reply r r' rep t a hc _ hk ht := absurd ht (hrep r r' rep t hc hk)
+  replyLbl r r' hc := by
+    subst hc
+    rw [hx, hobj r (by simp [objRefsAc, objRefs])]
   asid a asid hc ha := by rw [hasid a hc] at ha; exact absurd ha (by simp)
   irq i hi := by rw [hirq] at hi; exact absurd hi (by simp)
 

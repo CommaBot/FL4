@@ -1,6 +1,6 @@
 /-
 P4 (DESIGN.md §9), FinInv, AArch64: **the VCPU cap arm keeps `K`** (`vcpuArm_fin`'s hypothesis `hK`, `P4/AcFinRun`).
-`KVv m`: `m` keeps everything `K` reads (`ObjKeep`, `CapKeep`): VCPU writes, register and VCPU-link writes of TCBs,
+`FKV m`: `m` keeps everything `K` reads (`ObjKeep`, `CapKeep`): VCPU writes, register and VCPU-link writes of TCBs,
 machine operations. The one thread-state write, at the end of a run, is of a thread in `runningVM`, which no queue or
 link refers to (`Unqueued.of_free`). No premises.
 -/
@@ -51,15 +51,15 @@ theorem Unqueued.of_free {σ : State Unit} (h : FinK σ) {t : ObjRef} {x : Tcb} 
     · exact hf.2.2.2 r e
     · exact hf.2.1 ep (some r) d e
 
-/-! ## `KVv` -/
+/-! ## `FKV` -/
 
 /-- `m` keeps what `K` reads. -/
-def KVv {α : Type} (m : SMonad Unit α) : Prop := ∀ σ, ∀ x ∈ (m σ).1, ObjKeep σ x.2 ∧ CapKeep σ x.2
+def FKV {α : Type} (m : SMonad Unit α) : Prop := ∀ σ, ∀ x ∈ (m σ).1, ObjKeep σ x.2 ∧ CapKeep σ x.2
 
 /-- `m` keeps `K`. -/
 def KP {α : Type} (m : SMonad Unit α) : Prop := ∀ σ, FinK σ → ∀ x ∈ (m σ).1, FinK x.2
 
-theorem KP.ofKV {α : Type} {m : SMonad Unit α} (h : KVv m) : KP m :=
+theorem KP.ofFKV {α : Type} {m : SMonad Unit α} (h : FKV m) : KP m :=
   fun σ hk x hx => hk.keep (h σ x hx).1 (h σ x hx).2
 
 theorem KP.bind {α β : Type} {m : SMonad Unit α} {f : α → SMonad Unit β} (h1 : KP m) (h2 : ∀ a, KP (f a)) :
@@ -76,47 +76,47 @@ theorem ObjKeep.trans {σ σ' σ'' : State Unit} (a : ObjKeep σ σ') (b : ObjKe
     obtain ⟨x2, h2, e2, b2⟩ := b.tcb t x1 h1
     exact ⟨x2, h2, e2.trans e1, b2.trans b1⟩
 
-theorem KVv.bind {α β : Type} {m : SMonad Unit α} {f : α → SMonad Unit β} (h1 : KVv m) (h2 : ∀ a, KVv (f a)) :
-    KVv (m >>= f) := fun σ x hx => by
+theorem FKV.bind {α β : Type} {m : SMonad Unit α} {f : α → SMonad Unit β} (h1 : FKV m) (h2 : ∀ a, FKV (f a)) :
+    FKV (m >>= f) := fun σ x hx => by
   obtain ⟨y, hy, hx'⟩ := bind_mem hx
   obtain ⟨o1, c1⟩ := h1 σ y hy
   obtain ⟨o2, c2⟩ := h2 y.1 y.2 x hx'
   exact ⟨o1.trans o2, fun c hn hav => c1 c hn (c2 c hn hav)⟩
 
-theorem KVv.ofKH {α : Type} {m : SMonad Unit α} (h : KH m) : KVv m :=
+theorem FKV.ofKH {α : Type} {m : SMonad Unit α} (h : KH m) : FKV m :=
   fun σ x hx => ⟨ObjKeep.of_kheap (h σ x hx), CapKeep.of_kheap (h σ x hx)⟩
 
-theorem KVv.pure {α : Type} (a : α) : KVv (Pure.pure a : SMonad Unit α) := KVv.ofKH (KH.pure a)
-theorem KVv.gets {α : Type} (f : State Unit → α) : KVv (NonDet.gets f : SMonad Unit α) := KVv.ofKH (KH.gets f)
-theorem KVv.doMachineOp {α : Type} (m : NonDet MachineState α) : KVv (Fl4SpecA64.doMachineOp m : SMonad Unit α) :=
-  KVv.ofKH (KH.doMachineOp m)
-theorem KVv.fail {α : Type} : KVv (NonDet.fail : SMonad Unit α) := fun σ x hx => by simp [NonDet.fail] at hx
-theorem KVv.same {α : Type} {m : SMonad Unit α} (h : ∀ σ, ∀ x ∈ (m σ).1, x.2 = σ) : KVv m :=
-  KVv.ofKH fun σ x hx => by rw [h σ x hx]
-theorem KVv.assert (c : Prop) : KVv (NonDet.assert c : SMonad Unit Unit) := KVv.same fun σ x hx => by
+theorem FKV.pure {α : Type} (a : α) : FKV (Pure.pure a : SMonad Unit α) := FKV.ofKH (KH.pure a)
+theorem FKV.gets {α : Type} (f : State Unit → α) : FKV (NonDet.gets f : SMonad Unit α) := FKV.ofKH (KH.gets f)
+theorem FKV.doMachineOp {α : Type} (m : NonDet MachineState α) : FKV (Fl4SpecA64.doMachineOp m : SMonad Unit α) :=
+  FKV.ofKH (KH.doMachineOp m)
+theorem FKV.fail {α : Type} : FKV (NonDet.fail : SMonad Unit α) := fun σ x hx => by simp [NonDet.fail] at hx
+theorem FKV.same {α : Type} {m : SMonad Unit α} (h : ∀ σ, ∀ x ∈ (m σ).1, x.2 = σ) : FKV m :=
+  FKV.ofKH fun σ x hx => by rw [h σ x hx]
+theorem FKV.assert (c : Prop) : FKV (NonDet.assert c : SMonad Unit Unit) := FKV.same fun σ x hx => by
   obtain ⟨-, e⟩ := hx
   rw [e]
-theorem KVv.get : KVv (NonDet.get : SMonad Unit (State Unit)) := KVv.same fun σ x hx => by
+theorem FKV.get : FKV (NonDet.get : SMonad Unit (State Unit)) := FKV.same fun σ x hx => by
   have e : x = (σ, σ) := hx
   rw [e]
 
-theorem KVv.when {c : Prop} [Decidable c] {m : SMonad Unit Unit} (h : KVv m) : KVv (NonDet.when c m) := by
+theorem FKV.when {c : Prop} [Decidable c] {m : SMonad Unit Unit} (h : FKV m) : FKV (NonDet.when c m) := by
   unfold NonDet.when
   split
   · exact h
-  · exact KVv.pure _
+  · exact FKV.pure _
 
-theorem KVv.ite {α : Type} {c : Prop} [Decidable c] {a b : SMonad Unit α} (h1 : KVv a) (h2 : KVv b) :
-    KVv (if c then a else b) := by split <;> assumption
+theorem FKV.ite {α : Type} {c : Prop} [Decidable c] {a b : SMonad Unit α} (h1 : FKV a) (h2 : FKV b) :
+    FKV (if c then a else b) := by split <;> assumption
 
-theorem KVv.mapMx {α β : Type} {f : α → SMonad Unit β} (h : ∀ a, KVv (f a)) : ∀ l, KVv (NonDet.mapMx f l)
-  | [] => KVv.pure ()
-  | a :: l => show KVv (f a >>= fun _ => NonDet.mapMx f l) from KVv.bind (h a) fun _ => KVv.mapMx h l
+theorem FKV.mapMx {α β : Type} {f : α → SMonad Unit β} (h : ∀ a, FKV (f a)) : ∀ l, FKV (NonDet.mapMx f l)
+  | [] => FKV.pure ()
+  | a :: l => show FKV (f a >>= fun _ => NonDet.mapMx f l) from FKV.bind (h a) fun _ => FKV.mapMx h l
 
-theorem KVv.mapM {α β : Type} {f : α → SMonad Unit β} (h : ∀ a, KVv (f a)) : ∀ l, KVv (NonDet.mapM f l)
-  | [] => KVv.pure _
-  | a :: l => show KVv (f a >>= fun b => NonDet.mapM f l >>= fun bs => Pure.pure (b :: bs)) from
-      KVv.bind (h a) fun _ => KVv.bind (KVv.mapM h l) fun _ => KVv.pure _
+theorem FKV.mapM {α β : Type} {f : α → SMonad Unit β} (h : ∀ a, FKV (f a)) : ∀ l, FKV (NonDet.mapM f l)
+  | [] => FKV.pure _
+  | a :: l => show FKV (f a >>= fun b => NonDet.mapM f l >>= fun bs => Pure.pure (b :: bs)) from
+      FKV.bind (h a) fun _ => FKV.bind (FKV.mapM h l) fun _ => FKV.pure _
 
 /-! ## The writes -/
 
@@ -133,7 +133,7 @@ theorem setObject_type {σ : State Unit} {p : ObjRef} {new : KernelObject} {x : 
   rw [hk] at hk'; cases hk'
   exact hy2.1
 
-theorem KVv.setVcpu (p : ObjRef) (v : Vcpu) : KVv (Fl4SpecA64.setVcpu p v : SMonad Unit Unit) := by
+theorem FKV.setVcpu (p : ObjRef) (v : Vcpu) : FKV (Fl4SpecA64.setVcpu p v : SMonad Unit Unit) := by
   intro σ x hx
   unfold Fl4SpecA64.setVcpu at hx
   obtain ⟨old, hk, ht, hx2⟩ := setObject_type hx
@@ -177,7 +177,7 @@ theorem kv_tcb {σ : State Unit} {t : ObjRef} {x x' : Tcb} (hk : σ.kheap t = so
     exact ⟨x', upd_eq, hs, hb⟩
   · exact ⟨y, by rw [upd_ne hu]; exact hy, rfl, rfl⟩
 
-theorem KVv.asUser {α : Type} (t : ObjRef) (f : UserMonad α) : KVv (Fl4SpecA64.asUser t f : SMonad Unit α) := by
+theorem FKV.asUser {α : Type} (t : ObjRef) (f : UserMonad α) : FKV (Fl4SpecA64.asUser t f : SMonad Unit α) := by
   intro σ x hx
   unfold Fl4SpecA64.asUser at hx
   obtain ⟨⟨tc, s0⟩, h1, g1⟩ := bind_mem hx
@@ -202,7 +202,7 @@ theorem KVv.asUser {α : Type} (t : ObjRef) (f : UserMonad α) : KVv (Fl4SpecA64
   rw [e6]
   exact kv_tcb hk rfl rfl rfl
 
-theorem KVv.archThreadSet (f : ArchTcb → ArchTcb) (t : ObjRef) : KVv (Fl4SpecA64.archThreadSet f t : SMonad Unit Unit) := by
+theorem FKV.archThreadSet (f : ArchTcb → ArchTcb) (t : ObjRef) : FKV (Fl4SpecA64.archThreadSet f t : SMonad Unit Unit) := by
   intro σ x hx
   unfold Fl4SpecA64.archThreadSet at hx
   obtain ⟨⟨tc, s0⟩, h1, g1⟩ := bind_mem hx
@@ -213,86 +213,86 @@ theorem KVv.archThreadSet (f : ArchTcb → ArchTcb) (t : ObjRef) : KVv (Fl4SpecA
   rw [e]
   exact kv_tcb hk rfl rfl rfl
 
-theorem KVv.setRunVcpu (t : ObjRef) (v : Option ObjRef) : KVv (Fl4SpecA64.setRunVcpu t v : SMonad Unit Unit) := by
+theorem FKV.setRunVcpu (t : ObjRef) (v : Option ObjRef) : FKV (Fl4SpecA64.setRunVcpu t v : SMonad Unit Unit) := by
   intro σ x hx
   unfold Fl4SpecA64.setRunVcpu at hx
-  obtain ⟨tc, hk, e⟩ := threadSet_mem hx
+  obtain ⟨tc, hk, e⟩ := threadSet_memF hx
   rw [e]
   refine kv_tcb hk rfl rfl ?_
   rfl
 
-theorem KVv.getVcpu (p : ObjRef) : KVv (Fl4SpecA64.getVcpu p : SMonad Unit Vcpu) :=
-  KVv.same fun _ _ hx => getVcpu_same hx
+theorem FKV.getVcpu (p : ObjRef) : FKV (Fl4SpecA64.getVcpu p : SMonad Unit Vcpu) :=
+  FKV.same fun _ _ hx => getVcpu_same hx
 
-theorem KVv.getsTheTcb (p : ObjRef) : KVv (NonDet.getsThe (getTcb p) : SMonad Unit Tcb) := KVv.ofKH (KH.getsThe _)
+theorem FKV.getsTheTcb (p : ObjRef) : FKV (NonDet.getsThe (getTcb p) : SMonad Unit Tcb) := FKV.ofKH (KH.getsThe _)
 
-/-- Closes `KVv` goals made of binds, guards, loops, VCPU writes, register writes and machine operations. -/
+/-- Closes `FKV` goals made of binds, guards, loops, VCPU writes, register writes and machine operations. -/
 macro "kvsteps" : tactic => `(tactic| repeat' first
-  | exact KVv.pure _
-  | exact KVv.gets _
-  | exact KVv.get
-  | exact KVv.fail
-  | exact KVv.assert _
-  | exact KVv.doMachineOp _
-  | exact KVv.getVcpu _
-  | exact KVv.getsTheTcb _
-  | exact KVv.setVcpu _ _
-  | exact KVv.asUser _ _
-  | exact KVv.archThreadSet _ _
-  | exact KVv.setRunVcpu _ _
-  | exact KVv.ofKH (KH.modify _ (fun _ => rfl))
-  | refine KVv.when ?_
-  | refine KVv.mapMx (fun _ => ?_) _
-  | refine KVv.mapM (fun _ => ?_) _
-  | refine KVv.bind ?_ (fun _ => ?_)
-  | refine KVv.ite ?_ ?_
+  | exact FKV.pure _
+  | exact FKV.gets _
+  | exact FKV.get
+  | exact FKV.fail
+  | exact FKV.assert _
+  | exact FKV.doMachineOp _
+  | exact FKV.getVcpu _
+  | exact FKV.getsTheTcb _
+  | exact FKV.setVcpu _ _
+  | exact FKV.asUser _ _
+  | exact FKV.archThreadSet _ _
+  | exact FKV.setRunVcpu _ _
+  | exact FKV.ofKH (KH.modify _ (fun _ => rfl))
+  | refine FKV.when ?_
+  | refine FKV.mapMx (fun _ => ?_) _
+  | refine FKV.mapM (fun _ => ?_) _
+  | refine FKV.bind ?_ (fun _ => ?_)
+  | refine FKV.ite ?_ ?_
   | split)
 
-theorem KVv.vcpuDisable (o : Option ObjRef) : KVv (Fl4SpecA64.vcpuDisable o : SMonad Unit Unit) := by
+theorem FKV.vcpuDisable (o : Option ObjRef) : FKV (Fl4SpecA64.vcpuDisable o : SMonad Unit Unit) := by
   unfold Fl4SpecA64.vcpuDisable vgicUpdate Fl4SpecA64.vcpuUpdate Fl4SpecA64.vcpuSaveReg
   kvsteps
 
-theorem KVv.vcpuInvalidateActive : KVv (Fl4SpecA64.vcpuInvalidateActive : SMonad Unit Unit) := by
+theorem FKV.vcpuInvalidateActive : FKV (Fl4SpecA64.vcpuInvalidateActive : SMonad Unit Unit) := by
   unfold Fl4SpecA64.vcpuInvalidateActive
-  refine KVv.bind (KVv.gets _) fun c => ?_
+  refine FKV.bind (FKV.gets _) fun c => ?_
   rcases c with _ | ⟨p, b⟩
   swap
   cases b
   all_goals
     dsimp only
     repeat' first
-      | exact KVv.vcpuDisable _
-      | exact KVv.pure _
-      | exact KVv.ofKH (KH.modify _ (fun _ => rfl))
-      | refine KVv.bind ?_ (fun _ => ?_)
+      | exact FKV.vcpuDisable _
+      | exact FKV.pure _
+      | exact FKV.ofKH (KH.modify _ (fun _ => rfl))
+      | refine FKV.bind ?_ (fun _ => ?_)
 
-theorem KVv.vcpuSave (o : Option (ObjRef × Bool)) : KVv (Fl4SpecA64.vcpuSave o : SMonad Unit Unit) := by
+theorem FKV.vcpuSave (o : Option (ObjRef × Bool)) : FKV (Fl4SpecA64.vcpuSave o : SMonad Unit Unit) := by
   unfold Fl4SpecA64.vcpuSave disableVirtTimer vcpuSaveRegRange vgicUpdateLr vgicUpdate Fl4SpecA64.vcpuUpdate
     Fl4SpecA64.vcpuSaveReg
   kvsteps
 
-theorem KVv.fl4VcpuFlush (vc : ObjRef) : KVv (Fl4SpecA64.fl4VcpuFlush vc : SMonad Unit Unit) := by
+theorem FKV.fl4VcpuFlush (vc : ObjRef) : FKV (Fl4SpecA64.fl4VcpuFlush vc : SMonad Unit Unit) := by
   unfold Fl4SpecA64.fl4VcpuFlush
-  refine KVv.bind (KVv.gets _) fun _ => KVv.when ?_
+  refine FKV.bind (FKV.gets _) fun _ => FKV.when ?_
   unfold vcpuFlush
-  exact KVv.bind (KVv.gets _) fun c => KVv.when (KVv.bind (KVv.vcpuSave c) fun _ => KVv.vcpuInvalidateActive)
+  exact FKV.bind (FKV.gets _) fun c => FKV.when (FKV.bind (FKV.vcpuSave c) fun _ => FKV.vcpuInvalidateActive)
 
-theorem KVv.dissociateVcpuTcb (vr t : ObjRef) : KVv (Fl4SpecA64.dissociateVcpuTcb vr t : SMonad Unit Unit) := by
+theorem FKV.dissociateVcpuTcb (vr t : ObjRef) : FKV (Fl4SpecA64.dissociateVcpuTcb vr t : SMonad Unit Unit) := by
   unfold Fl4SpecA64.dissociateVcpuTcb Fl4SpecA64.archThreadGet
-  refine KVv.bind (KVv.bind (KVv.getsTheTcb _) fun _ => KVv.pure _) fun _ => KVv.bind (KVv.getVcpu _) fun _ =>
-    KVv.bind (KVv.assert _) fun _ => KVv.bind (KVv.gets _) fun _ =>
-    KVv.bind (KVv.when KVv.vcpuInvalidateActive) fun _ => KVv.bind (KVv.archThreadSet _ _) fun _ =>
-    KVv.bind (KVv.setVcpu _ _) fun _ => KVv.asUser _ _
+  refine FKV.bind (FKV.bind (FKV.getsTheTcb _) fun _ => FKV.pure _) fun _ => FKV.bind (FKV.getVcpu _) fun _ =>
+    FKV.bind (FKV.assert _) fun _ => FKV.bind (FKV.gets _) fun _ =>
+    FKV.bind (FKV.when FKV.vcpuInvalidateActive) fun _ => FKV.bind (FKV.archThreadSet _ _) fun _ =>
+    FKV.bind (FKV.setVcpu _ _) fun _ => FKV.asUser _ _
 
-theorem KVv.vcpuFinalise (vr : ObjRef) : KVv (Fl4SpecA64.vcpuFinalise vr : SMonad Unit Unit) := by
+theorem FKV.vcpuFinalise (vr : ObjRef) : FKV (Fl4SpecA64.vcpuFinalise vr : SMonad Unit Unit) := by
   unfold Fl4SpecA64.vcpuFinalise
-  refine KVv.bind (KVv.getVcpu _) fun v => ?_
+  refine FKV.bind (FKV.getVcpu _) fun v => ?_
   cases v.vcpuTcb with
-  | none => exact KVv.pure _
-  | some t => exact KVv.dissociateVcpuTcb _ _
+  | none => exact FKV.pure _
+  | some t => exact FKV.dissociateVcpuTcb _ _
 
-theorem KVv.fl4ReadStateToFrame (vc frame : ObjRef) (m : Word) :
-    KVv (Fl4SpecA64.fl4ReadStateToFrame vc frame m : SMonad Unit Unit) := by
+theorem FKV.fl4ReadStateToFrame (vc frame : ObjRef) (m : Word) :
+    FKV (Fl4SpecA64.fl4ReadStateToFrame vc frame m : SMonad Unit Unit) := by
   unfold Fl4SpecA64.fl4ReadStateToFrame copyRegsToFrame fl4VcpuGet storeWordOffs
   kvsteps
 
@@ -306,7 +306,7 @@ theorem fl4CompleteRun_K {σ : State Unit} (h : FinK σ) {ct : ObjRef} {tc : Tcb
   unfold fl4CompleteRun at hx
   obtain ⟨⟨vcOpt, s0⟩, h1, g1⟩ := bind_mem hx
   unfold getRunVcpu at h1
-  obtain ⟨y0, -, e1⟩ := threadGet_mem h1
+  obtain ⟨y0, -, e1⟩ := threadGet_memF h1
   cases e1
   dsimp only at g1
   cases hv : y0.tcbExt.tcbRunVcpu with
@@ -322,7 +322,7 @@ theorem fl4CompleteRun_K {σ : State Unit} (h : FinK σ) {ct : ObjRef} {tc : Tcb
     intro s hs y hy hfy x hx
     unfold setThreadState at hx
     obtain ⟨⟨u, s1⟩, h2, g2⟩ := bind_mem hx
-    obtain ⟨y', hy', e2⟩ := threadSet_mem h2
+    obtain ⟨y', hy', e2⟩ := threadSet_memF h2
     rw [hy] at hy'; cases hy'
     cases e2
     have K1 := hs.setTcb (x' := { y with tcbState := .running }) hy rfl (Or.inr (Unqueued.of_free hs hy hfy))
@@ -334,7 +334,7 @@ theorem fl4CompleteRun_K {σ : State Unit} (h : FinK σ) {ct : ObjRef} {tc : Tcb
       exact KH.ite _ (KH.modify _ fun _ => rfl) (KH.pure _)
     exact K1.of_kheap (kh _ x g2)
   -- everything before the last write keeps what `K` reads
-  have split3 : ∀ {α : Type} (m : SMonad Unit α) (f : α → SMonad Unit Unit), KVv m →
+  have split3 : ∀ {α : Type} (m : SMonad Unit α) (f : α → SMonad Unit Unit), FKV m →
       (∀ a (s : State Unit), FinK s → (∃ y, s.kheap ct = some (.tcb y) ∧ FreeSt y.tcbState) →
         ∀ x ∈ (f a s).1, FinK x.2) →
       ∀ (s : State Unit), FinK s → (∃ y, s.kheap ct = some (.tcb y) ∧ FreeSt y.tcbState) →
@@ -344,19 +344,19 @@ theorem fl4CompleteRun_K {σ : State Unit} (h : FinK σ) {ct : ObjRef} {tc : Tcb
     obtain ⟨o, c⟩ := hm s z hz
     obtain ⟨y', hy', es, -⟩ := o.tcb ct y hy
     exact hf' z.1 z.2 (hs.keep o c) ⟨y', hy', es ▸ hfy⟩ x hx'
-  refine split3 _ _ (KVv.fl4VcpuFlush _) (fun _ => ?_) _ h ⟨tc, hk, hf⟩ x g1
-  refine split3 _ _ (KVv.getVcpu _) fun v => ?_
-  refine split3 _ _ (KVv.when ?_) fun _ => ?_
-  · refine KVv.bind (KVv.same fun σ x hx => (getCap_memC hx).2) fun buf => ?_
+  refine split3 _ _ (FKV.fl4VcpuFlush _) (fun _ => ?_) _ h ⟨tc, hk, hf⟩ x g1
+  refine split3 _ _ (FKV.getVcpu _) fun v => ?_
+  refine split3 _ _ (FKV.when ?_) fun _ => ?_
+  · refine FKV.bind (FKV.same fun σ x hx => (getCap_memC hx).2) fun buf => ?_
     split
-    · exact KVv.when (KVv.fl4ReadStateToFrame _ _ _)
-    · exact KVv.pure _
-  refine split3 _ _ (by unfold fl4VcpuExtUpdate; exact KVv.bind (KVv.getVcpu _) fun _ => KVv.setVcpu _ _) fun _ => ?_
-  refine split3 _ _ (KVv.setRunVcpu _ _) fun _ => ?_
-  refine split3 _ _ (KVv.asUser _ _) fun _ => ?_
-  refine split3 _ _ (KVv.asUser _ _) fun _ => ?_
-  refine split3 _ _ (by unfold setMessageInfo; exact KVv.asUser _ _) fun _ => ?_
-  refine split3 _ _ (KVv.asUser _ _) fun _ => ?_
+    · exact FKV.when (FKV.fl4ReadStateToFrame _ _ _)
+    · exact FKV.pure _
+  refine split3 _ _ (by unfold fl4VcpuExtUpdate; exact FKV.bind (FKV.getVcpu _) fun _ => FKV.setVcpu _ _) fun _ => ?_
+  refine split3 _ _ (FKV.setRunVcpu _ _) fun _ => ?_
+  refine split3 _ _ (FKV.asUser _ _) fun _ => ?_
+  refine split3 _ _ (FKV.asUser _ _) fun _ => ?_
+  refine split3 _ _ (by unfold setMessageInfo; exact FKV.asUser _ _) fun _ => ?_
+  refine split3 _ _ (FKV.asUser _ _) fun _ => ?_
   intro s hs ⟨y, hy, hfy⟩ x hx
   exact final s hs y hy hfy x hx
 
@@ -377,7 +377,7 @@ theorem fl4VcpuEndRun_K (v : ObjRef) : KP (fl4VcpuEndRun v : SMonad Unit Unit) :
   dsimp only at g1
   obtain ⟨⟨st, s1⟩, h2, g2⟩ := bind_mem g1
   unfold getThreadState at h2
-  obtain ⟨tc, htc, e2⟩ := threadGet_mem h2
+  obtain ⟨tc, htc, e2⟩ := threadGet_memF h2
   cases e2
   dsimp only at g2
   split at g2
@@ -385,9 +385,9 @@ theorem fl4VcpuEndRun_K (v : ObjRef) : KP (fl4VcpuEndRun v : SMonad Unit Unit) :
     refine fl4CompleteRun_K h htc ?_ g2
     rw [hst]
     refine ⟨?_, ?_, ?_, ?_⟩ <;> intros <;> intro e <;> cases e
-  · refine KP.ofKV ?_ _ h x g2
-    exact KVv.bind (by unfold fl4VcpuExtUpdate; exact KVv.bind (KVv.getVcpu _) fun _ => KVv.setVcpu _ _) fun _ =>
-      KVv.setRunVcpu _ _
+  · refine KP.ofFKV ?_ _ h x g2
+    exact FKV.bind (by unfold fl4VcpuExtUpdate; exact FKV.bind (FKV.getVcpu _) fun _ => FKV.setVcpu _ _) fun _ =>
+      FKV.setRunVcpu _ _
 
 /-- **The VCPU cap arm keeps `K`**: the `hK` of `vcpuArm_fin`. -/
 theorem vcpuArm_K (v : ObjRef) (σ : State Unit) (final : Bool) (h : FinK σ) :
@@ -408,7 +408,7 @@ theorem vcpuArm_K (v : ObjRef) (σ : State Unit) (final : Bool) (h : FinK σ) :
     obtain ⟨⟨u2, s2⟩, h2, g2⟩ := bind_mem g
     have e := pure_mem g2
     rw [e]
-    exact KP.ofKV (KVv.vcpuFinalise v) s K1 _ h2
+    exact KP.ofFKV (FKV.vcpuFinalise v) s K1 _ h2
 
 end
 

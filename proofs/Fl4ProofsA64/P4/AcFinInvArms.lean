@@ -34,20 +34,20 @@ theorem KT.fpuRelease (t : ObjRef) : KT (Fl4SpecA64.fpuRelease t : SMonad Unit U
 
 theorem prepareThreadDelete_K (t : ObjRef) : KP (prepareThreadDelete t : SMonad Unit Unit) := by
   unfold prepareThreadDelete Fl4SpecA64.archThreadGet
-  refine KP.bind (KP.ofKV (KVv.bind (KVv.getsTheTcb _) fun _ => KVv.pure _)) fun o => ?_
+  refine KP.bind (KP.ofFKV (FKV.bind (FKV.getsTheTcb _) fun _ => FKV.pure _)) fun o => ?_
   have f : KP (Fl4SpecA64.fpuRelease t : SMonad Unit Unit) := fun σ h x hx => (KT.fpuRelease t σ h x hx).1
   cases o with
   | none =>
     first
     | exact f
-    | exact KP.bind (KP.ofKV (KVv.pure _)) fun _ => f
-  | some v => exact KP.bind (KP.ofKV (KVv.dissociateVcpuTcb _ _)) fun _ => f
+    | exact KP.bind (KP.ofFKV (FKV.pure _)) fun _ => f
+  | some v => exact KP.bind (KP.ofFKV (FKV.dissociateVcpuTcb _ _)) fun _ => f
 
 theorem KP.when {c : Prop} [Decidable c] {m : SMonad Unit Unit} (h : KP m) : KP (NonDet.when c m) := by
   unfold NonDet.when
   split
   · exact h
-  · exact KP.ofKV (KVv.pure _)
+  · exact KP.ofFKV (FKV.pure _)
 
 theorem KT.kp {α : Type} {m : SMonad Unit α} (h : KT m) : KP m := fun σ hk x hx => (h σ hk x hx).1
 
@@ -79,7 +79,7 @@ theorem unbindMaybeNotification_avail {σ : State Unit} {n : ObjRef} {x : Unit �
     subst s2
     obtain ⟨_, -, e1⟩ := setNotification_mem w4
     cases e1
-    obtain ⟨tc, htc, e2⟩ := threadSet_mem w2
+    obtain ⟨tc, htc, e2⟩ := threadSet_memF w2
     rw [e2]
     refine avail_write_fwd (new := .tcb { tc with tcbBoundNotification := none }) htc
       ⟨rfl, fun _ => ⟨tc, rfl⟩, fun _ _ e => by cases e⟩ (fun _ => ⟨_, rfl⟩) (fun _ _ e => by cases e) c ?_
@@ -111,7 +111,7 @@ theorem replyArm_K (hS : SchedKeepK) (r : ObjRef) : KP (getReplyTcb r >>= fun tp
   | some tp =>
     obtain ⟨⟨st, s1⟩, w2, v2⟩ := bind_mem v1
     unfold getThreadState at w2
-    obtain ⟨tc, htc, e2⟩ := threadGet_mem w2
+    obtain ⟨tc, htc, e2⟩ := threadGet_memF w2
     cases e2
     cases hs : tc.tcbState with
     | blockedOnReply r' =>
@@ -182,7 +182,7 @@ theorem fl4FinaliseCap_K (hS : SchedKeepK) {σ : State Unit} (h : FinK σ) {cap 
     (hx : x ∈ (fl4FinaliseCap cap final σ).1) : FinK x.2 := by
   have ha : Avail σ cap := ⟨slot, hh, hc⟩
   have ret : ∀ {α β : Type} (m : SMonad Unit α) (g : α → β), KP m → KP (NonDet.liftM g m) := fun m g hm =>
-    KP.bind hm fun _ => KP.ofKV (KVv.pure _)
+    KP.bind hm fun _ => KP.ofFKV (FKV.pure _)
   have pur : ∀ (v : Cap × Cap), x ∈ ((Pure.pure v : SMonad Unit (Cap × Cap)) σ).1 → FinK x.2 := fun v w => by
     rw [pure_mem w]; exact h
   cases cap with
@@ -193,7 +193,7 @@ theorem fl4FinaliseCap_K (hS : SchedKeepK) {σ : State Unit} (h : FinK σ) {cap 
   | irqControlCap => exact pur _ hx
   | cnodeCap => exact pur _ hx
   | zombie p b n =>
-    exact (KP.bind (KP.ofKV (KVv.assert _)) fun _ => KP.ofKV (KVv.pure _) : KP
+    exact (KP.bind (KP.ofFKV (FKV.assert _)) fun _ => KP.ofFKV (FKV.pure _) : KP
       (NonDet.assert (final = true) >>= fun _ => (Pure.pure (Cap.zombie p b n, Cap.nullCap) : SMonad Unit _))) σ h x hx
   | replyCap r rr => exact ret _ _ (KP.when (replyArm_K hS r)) σ h x hx
   | endpointCap p b r =>
@@ -217,18 +217,18 @@ theorem fl4FinaliseCap_K (hS : SchedKeepK) {σ : State Unit} (h : FinK σ) {cap 
       refine KP.bind (KP.when fun s hs y hy => hs.unbindNotification hy) fun _ => ?_
       refine KP.bind (KP.when (KT.unbindFromSc hS t).kp) fun _ => ?_
       refine KP.bind (KP.when fun s hs y hy => suspend_K hs hy) fun _ => ?_
-      exact KP.bind (KP.when (prepareThreadDelete_K t)) fun _ => KP.ofKV (KVv.pure _)
+      exact KP.bind (KP.when (prepareThreadDelete_K t)) fun _ => KP.ofFKV (FKV.pure _)
     refine (KP.bind (KP.when ?_) fun _ => rest) σ h x hx
     unfold fl4CancelRun Fl4SpecA64.archThreadGet getRunVcpu
-    refine KP.bind (KP.ofKV ?_) fun _ => KP.bind (KP.ofKV (KVv.bind (KVv.getsTheTcb _) fun _ => KVv.pure _)) fun o => ?_
-    · refine KVv.bind (KVv.same fun _ _ w => by obtain ⟨_, -, e⟩ := threadGet_mem w; rw [e]) fun o => ?_
+    refine KP.bind (KP.ofFKV ?_) fun _ => KP.bind (KP.ofFKV (FKV.bind (FKV.getsTheTcb _) fun _ => FKV.pure _)) fun o => ?_
+    · refine FKV.bind (FKV.same fun _ _ w => by obtain ⟨_, -, e⟩ := threadGet_memF w; rw [e]) fun o => ?_
       cases o with
-      | none => exact KVv.pure _
+      | none => exact FKV.pure _
       | some v =>
         unfold fl4VcpuExtUpdate
-        exact KVv.bind (KVv.bind (KVv.getVcpu _) fun _ => KVv.setVcpu _ _) fun _ => KVv.setRunVcpu _ _
+        exact FKV.bind (FKV.bind (FKV.getVcpu _) fun _ => FKV.setVcpu _ _) fun _ => FKV.setRunVcpu _ _
     · cases o with
-      | none => exact KP.ofKV (KVv.pure _)
+      | none => exact KP.ofFKV (FKV.pure _)
       | some v => exact fl4VcpuEndRun_K v
   | schedContextCap sc n =>
     refine (?_ : KP (finaliseCap (.schedContextCap sc n) final : SMonad Unit (Cap × Cap))) σ h x hx
@@ -237,14 +237,14 @@ theorem fl4FinaliseCap_K (hS : SchedKeepK) {σ : State Unit} (h : FinK σ) {cap 
       KP.bind (KP.when (KT.schedContextUnbindNtfn sc).kp) fun _ =>
       KP.bind (KP.when (KT.schedContextUnbindReply sc).kp) fun _ =>
       KP.bind (KP.when (KT.schedContextUnbindYieldFrom sc).kp) fun _ =>
-      KP.bind (KP.when (KT.schedContextSetInactive sc).kp) fun _ => KP.ofKV (KVv.pure _)
+      KP.bind (KP.when (KT.schedContextSetInactive sc).kp) fun _ => KP.ofFKV (FKV.pure _)
   | irqHandlerCap i =>
     refine (?_ : KP (if final then deletingIrqHandler i >>= fun _ =>
       (Pure.pure (Cap.nullCap, Cap.irqHandlerCap i) : SMonad Unit _)
       else Pure.pure (Cap.nullCap, Cap.nullCap))) σ h x hx
     split
-    · exact KP.bind (deletingIrqHandler_K hS i) fun _ => KP.ofKV (KVv.pure _)
-    · exact KP.ofKV (KVv.pure _)
+    · exact KP.bind (deletingIrqHandler_K hS i) fun _ => KP.ofFKV (FKV.pure _)
+    · exact KP.ofFKV (FKV.pure _)
   | archObjectCap a =>
     obtain ⟨v, rfl⟩ := harch a rfl
     exact vcpuArm_K v σ final h x hx

@@ -24,12 +24,12 @@ theorem defaultObject_noEdge {ty : ApiObjectType} (h : ty ≠ .untyped) (dev : B
   cases ty with
   | untyped => exact absurd rfl h
   | capTableObject =>
-    refine ⟨fun idx cap hc => ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try (intros; simp [defaultObject] at *; done)
+    refine ⟨fun idx cap hc => ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try (intros; simp [defaultObject] at *; done)
     simp only [defaultObject, capOf, emptyCnode] at hc
     split_ifs at hc
     · exact (Option.some.inj hc).symm
   | tcbObject =>
-    refine ⟨fun idx cap hc => ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try (intros; simp [defaultObject] at *; done)
+    refine ⟨fun idx cap hc => ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try (intros; simp [defaultObject] at *; done)
     · simp only [defaultObject, capOf] at hc
       obtain ⟨i, hi, -, hcap⟩ := tcbCnodeMap_some' hc
       subst hcap
@@ -39,31 +39,33 @@ theorem defaultObject_noEdge {ty : ApiObjectType} (h : ty ≠ .untyped) (dev : B
       subst ht
       simp [defaultTcb, tcbStToAuth, defaultArchTcb, ExtTcb.default]
   | endpointObject =>
-    refine ⟨fun idx cap hc => ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try (intros; simp [defaultObject] at *; done)
+    refine ⟨fun idx cap hc => ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try (intros; simp [defaultObject] at *; done)
     simp [defaultObject, capOf] at hc
   | notificationObject =>
-    refine ⟨fun idx cap hc => ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try (intros; simp [defaultObject] at *; done)
+    refine ⟨fun idx cap hc => ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try (intros; simp [defaultObject] at *; done)
     · simp [defaultObject, capOf] at hc
     · intro n0 hn
       simp only [defaultObject, KernelObject.notification.injEq] at hn
       subst hn
       rfl
   | schedContextObject =>
-    refine ⟨fun idx cap hc => ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try (intros; simp [defaultObject] at *; done)
+    refine ⟨fun idx cap hc => ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try (intros; simp [defaultObject] at *; done)
     · simp [defaultObject, capOf] at hc
     · intro sc n0 hs
       simp only [defaultObject, KernelObject.schedContext.injEq] at hs
       obtain ⟨rfl, -⟩ := hs
       rfl
+    all_goals (intro sc n0 hs r hr; simp only [defaultObject, KernelObject.schedContext.injEq] at hs
+               obtain ⟨rfl, -⟩ := hs; simp [defaultSchedContext] at hr)
   | replyObject =>
-    refine ⟨fun idx cap hc => ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try (intros; simp [defaultObject] at *; done)
+    refine ⟨fun idx cap hc => ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try (intros; simp [defaultObject] at *; done)
     · simp [defaultObject, capOf] at hc
     · intro r hr
       simp only [defaultObject, KernelObject.reply.injEq] at hr
       subst hr
       rfl
   | archObject a =>
-    refine ⟨fun idx cap hc => ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try (intros; simp [defaultObject] at *; done)
+    refine ⟨fun idx cap hc => ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try (intros; simp [defaultObject] at *; done)
     · simp [defaultObject, capOf] at hc
     · intro vc hv
       cases a <;> simp [defaultObject, defaultArchObject] at hv
