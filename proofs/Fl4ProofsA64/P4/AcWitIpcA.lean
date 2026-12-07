@@ -5,7 +5,9 @@ branch-coverage witness; the *joint* Rust + P4 witness is `wit_syscall_integrity
 **The state.** `sg v` is FL4's initial state `initAStFl4` (idle thread, idle SC, the 5376 IRQ-node CNodes) plus: `tS`
 (current, running, subject label `S`, owns the SC `scS`), `tR` (label `B`, the bystander), the endpoint `ep`, the
 notification `nt`, the Reply object `rp` (all three `B`), and the CNode `cn` (label `S`) holding the subject's endpoint
-cap (`write` + `grantReply`: `syncSend`, `call`), notification cap (`write`) and reply cap.  Three variants `v` of `tR`'s
+cap (`write` + `grantReply`: `syncSend`, `call`) and notification cap (`write`: `notify`, `ntfnBind`).  **S0 delta 2**: the
+subject holds no reply cap (G2: a reply cap's holder carries the Reply object's label, here `B`, so a cap of `S` to `rp`
+is not representable); `replyCapTcb` is vacuous here and the Reply branch rests on the `reply` edge of `pol`.  Three variants `v` of `tR`'s
 state, one proof script for all three:
 * `call`  — `tR` waits on `ep` with `rp` reserved (the Call + SC-donation branch);
 * `reply` — `tR` is blocked on `rp` and `scS` was donated to `tS` (the Reply branch);
@@ -107,11 +109,11 @@ def rpObj (v : Var) : Reply :=
   | .reply => { replyTcb := some tR, replySc := some scS }
   | .ntfn => { replyTcb := none, replySc := none }
 
-/-- The subject's CNode: the endpoint cap (call), the notification cap (signal), the reply cap. -/
+/-- The subject's CNode: the endpoint cap (call) and the notification cap (signal).  No reply cap: S0 delta 2 (G2)
+requires a reply cap's holder to carry the Reply object's label (`B`), so the subject holds none. -/
 def cnCap : CnodeIndex → Cap
   | [false, false, true] => .endpointCap ep 0 {Rights.allowWrite, Rights.allowGrantReply}
   | [false, true, false] => .notificationCap nt 0 {Rights.allowWrite}
-  | [false, true, true] => .replyCap rp {}
   | _ => .nullCap
 
 def cnContents : CnodeContents := fun idx => if idx.length = 3 then some (cnCap idx) else none
@@ -531,7 +533,7 @@ def pol : AuthGraph Bool := {x : Bool × Auth × Bool |
   x = (true, Auth.syncSend, false) ∨ x = (true, Auth.call, false) ∨ x = (true, Auth.reset, false) ∨
   x = (true, Auth.notify, false) ∨ x = (true, Auth.reply, false) ∨ x = (false, Auth.reply, true) ∨
   x = (true, Auth.deleteDerived, false) ∨ x = (false, Auth.deleteDerived, true) ∨
-  x = (true, Auth.schedBind, false) ∨ x = (false, Auth.schedBind, true)}
+  x = (true, Auth.schedBind, false) ∨ x = (false, Auth.schedBind, true) ∨ x = (true, Auth.ntfnBind, false)}
 
 def aag : PASA Bool :=
   { objAbs := labelOf, asidAbs := fun _ => true, irqAbs := fun _ => true, policy := pol, subject := true,
@@ -562,8 +564,13 @@ theorem polWf : aag.PolicyWf := by
     cases t <;> cases n <;> cases sc <;> simp [aag, pol] at h1 h2 ⊢
   · intro _ l n h
     cases l <;> cases n <;> simp [aag, pol] at h ⊢
-  · intro _ d
-    simp [aag]
+  refine ⟨fun _ d => by simp [aag], ?_, ?_, ?_⟩
+  · intro s t ep sc h1 h2 h3
+    cases s <;> cases t <;> cases ep <;> cases sc <;> simp [aag, pol] at h1 h2 h3 ⊢
+  · intro t c sc h1 h2
+    cases t <;> cases c <;> cases sc <;> simp [aag, pol] at h1 h2 ⊢
+  · intro s n h
+    cases s <;> cases n <;> simp [aag, pol] at h ⊢
 
 theorem labelOf_tS : labelOf tS = true := by simp [labelOf]
 theorem labelOf_tR : labelOf tR = false := by simp [labelOf]
@@ -583,11 +590,10 @@ theorem labelOf_irq (irq : Irq) : labelOf (initIrqNodePtr + (ucast 64 irq <<< ct
 /-- The caps of the scenario (the subject's slots). -/
 def epCapV : Cap := .endpointCap ep 0 {Rights.allowWrite, Rights.allowGrantReply}
 def ntCapV : Cap := .notificationCap nt 0 {Rights.allowWrite}
-def rpCapV : Cap := .replyCap rp {}
 
 theorem capsCases (v : Var) {ptr : CslotPtr} {cap : Cap} (h : capsOfState (sg v) ptr = some cap) :
     cap = .nullCap ∨ (ptr.1 = tS ∧ cap = .cnodeCap cn 3 []) ∨
-    (ptr.1 = cn ∧ (cap = epCapV ∨ cap = ntCapV ∨ cap = rpCapV)) := by
+    (ptr.1 = cn ∧ (cap = epCapV ∨ cap = ntCapV)) := by
   unfold capsOfState at h
   have h' : ∃ o, kh v ptr.1 = some o ∧ capOf o ptr.2 = some cap := by
     cases hk : kh v ptr.1 with
@@ -613,8 +619,7 @@ theorem capsCases (v : Var) {ptr : CslotPtr} {cap : Cap} (h : capsOfState (sg v)
     unfold cnCap
     split
     · exact Or.inr (Or.inr ⟨e, Or.inl rfl⟩)
-    · exact Or.inr (Or.inr ⟨e, Or.inr (Or.inl rfl)⟩)
-    · exact Or.inr (Or.inr ⟨e, Or.inr (Or.inr rfl)⟩)
+    · exact Or.inr (Or.inr ⟨e, Or.inr rfl⟩)
     · exact Or.inl rfl
   · rw [hk'] at hk
     rcases init_cases hk with ⟨irq, -, -, e⟩ | ⟨-, y, e2, -, -, -, -, c1, c2, c3, c4, c5, c6, c7, -, -, -⟩ | ⟨-, y, e2, -⟩ |
@@ -754,7 +759,7 @@ theorem pas (v : Var) : PasRefined aag (sg v) where
         simp only [aag, he, labelOf_tS, labelOf_cn]
         exact pol_TT a
       · simp only [aag, he, labelOf_cn]
-        rcases hc with rfl | rfl | rfl
+        rcases hc with rfl | rfl
         · simp only [objRefsAc, objRefs, epCapV, Set.mem_singleton_iff] at h2
           subst h2
           simp [capAuthConferred, capRightsToAuth, epCapV] at h3
@@ -764,18 +769,12 @@ theorem pas (v : Var) : PasRefined aag (sg v) where
           subst h2
           simp [capAuthConferred, capRightsToAuth, ntCapV] at h3
           rw [labelOf_nt]
-          rcases h3 with rfl | rfl <;> simp [pol]
-        · simp only [objRefsAc, objRefs, rpCapV, Set.mem_singleton_iff] at h2
-          subst h2
-          simp [capAuthConferred, replyCapRightsToAuth, rpCapV] at h3
-          rw [labelOf_rp]
-          subst h3
-          simp [pol]
+          rcases h3 with rfl | rfl | rfl <;> simp [pol]
     | untyped ptr cap _ h1 h2 =>
       rcases capsCases v h1 with hn | ⟨he, hc⟩ | ⟨he, hc⟩
       · subst hn; simp [untypedRange] at h2
       · subst hc; simp [untypedRange] at h2
-      · rcases hc with rfl | rfl | rfl <;> simp [untypedRange, epCapV, ntCapV, rpCapV] at h2
+      · rcases hc with rfl | rfl <;> simp [untypedRange, epCapV, ntCapV] at h2
     | threadSt _ _ st _ h1 h2 =>
       have h1' : ∃ x', tcbOf (sg v) x = some x' ∧ x'.tcbState = st := by
         cases hq : tcbOf (sg v) x with
@@ -840,21 +839,32 @@ theorem pas (v : Var) : PasRefined aag (sg v) where
       have hz' : kh v x = some (.notification z) := hz
       obtain ⟨-, rfl⟩ := ntfn_cases v hz'
       cases v <;> simp [ntObj] at hs
-    | replyCapTcb ptr r _ h1 =>
-      obtain ⟨r', hc, rep, hr, ht⟩ := h1
+    | replyCapTcb ptr r _ _ h1 =>
+      obtain ⟨r', hc, -⟩ := h1
       rcases capsCases v hc with hn | ⟨he, hc'⟩ | ⟨he, hc'⟩
       · cases hn
       · cases hc'
-      · simp only [aag, he, labelOf_cn]
-        rcases hc' with e | e | e
-        · cases e
-        · cases e
-        · simp only [rpCapV, Cap.replyCap.injEq] at e
-          obtain ⟨rfl, -⟩ := e
-          have hr' : kh v rp = some (.reply rep) := hr
-          rw [kh_rp] at hr'
-          cases hr'
-          cases v <;> simp [rpObj] at ht <;> subst ht <;> simp [labelOf_tR, pol]
+      · rcases hc' with e | e <;> cases e
+    | scReply _ _ h1 =>
+      obtain ⟨s0, n0, hs0, hr⟩ := h1
+      have hs' : kh v x = some (.schedContext s0 n0) := hs0
+      rcases sc_cases v hs' with ⟨rfl, rfl⟩ | ⟨rfl, h1', -, h3, -⟩
+      · cases v <;> simp [scObj] at hr <;> subst hr <;> simp [aag, labelOf_scS, labelOf_rp, pol]
+      · rw [h3] at hr; simp at hr
+  replyCapLabel := by
+    intro sl r rr h
+    rcases capsCases v h with hn | ⟨he, hc'⟩ | ⟨he, hc'⟩
+    · cases hn
+    · cases hc'
+    · rcases hc' with e | e <;> cases e
+  recvReplyLabel := by
+    intro t x ep r pl h hs
+    rcases tcb_cases v h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, hs', -⟩
+    · simp [tcbS, baseTcb] at hs
+    · cases v <;> simp [tcbR, baseTcb] at hs
+      obtain ⟨-, rfl, -⟩ := hs
+      simp [aag, labelOf_tR, labelOf_rp]
+    · rw [hs'] at hs; simp at hs
   asids := by
     intro l a l' h
     cases h with
@@ -862,7 +872,7 @@ theorem pas (v : Var) : PasRefined aag (sg v) where
       rcases capsCases v h1 with hn | ⟨he, hc⟩ | ⟨he, hc⟩
       · cases hn
       · cases hc
-      · rcases hc with e | e | e <;> cases e
+      · rcases hc with e | e <;> cases e
     | pool asid pp h1 h2 => simp [sg, initAStFl4, initAStAt, initASt, initArchState] at h1
   irqs := by
     intro l a l' h
@@ -871,7 +881,7 @@ theorem pas (v : Var) : PasRefined aag (sg v) where
       rcases capsCases v h1 with hn | ⟨he, hc⟩ | ⟨he, hc⟩
       · subst hn; simp [capIrqsControlled] at h2
       · subst hc; simp [capIrqsControlled] at h2
-      · rcases hc with rfl | rfl | rfl <;> simp [capIrqsControlled, epCapV, ntCapV, rpCapV] at h2
+      · rcases hc with rfl | rfl <;> simp [capIrqsControlled, epCapV, ntCapV] at h2
 
 /-! ## `AcInvA` -/
 
@@ -913,7 +923,7 @@ theorem acInvA (v : Var) : AcInvA (sg v) mc 1 where
     · subst hc'
       refine ⟨⟨by norm_num, by norm_num, by simp⟩, cnContents, ?_⟩
       exact kh_cn v
-    · rcases hc' with rfl | rfl | rfl <;> trivial
+    · rcases hc' with rfl | rfl <;> trivial
 
 /-! ## `AcInvQA`, `AcInvQcapA`, `AcInvQrA` -/
 
@@ -979,7 +989,7 @@ theorem acInvQcap (v : Var) : AcInvQcapA (sg v) where
     rcases capsCases v hc with hn | ⟨-, hc'⟩ | ⟨-, hc'⟩
     · cases hn
     · cases hc'
-    · rcases hc' with e | e | e <;> simp [epCapV, ntCapV, rpCapV] at e
+    · rcases hc' with e | e <;> simp [epCapV, ntCapV] at e
       obtain ⟨rfl, -, -⟩ := e
       refine ⟨epObj v, kh_ep v, ?_⟩
       intro u hu
@@ -991,7 +1001,7 @@ theorem acInvQcap (v : Var) : AcInvQcapA (sg v) where
     rcases capsCases v hc with hn | ⟨-, hc'⟩ | ⟨-, hc'⟩
     · cases hn
     · cases hc'
-    · rcases hc' with e | e | e <;> simp [epCapV, ntCapV, rpCapV] at e
+    · rcases hc' with e | e <;> simp [epCapV, ntCapV] at e
       obtain ⟨rfl, -, -⟩ := e
       refine ⟨ntObj v, kh_nt v, ?_, ?_⟩
       · intro q hq u hu
@@ -1008,13 +1018,7 @@ theorem acInvQcap (v : Var) : AcInvQcapA (sg v) where
     rcases capsCases v hc with hn | ⟨-, hc'⟩ | ⟨-, hc'⟩
     · cases hn
     · cases hc'
-    · rcases hc' with e | e | e <;> simp [epCapV, ntCapV, rpCapV] at e
-      obtain ⟨rfl, -⟩ := e
-      refine ⟨rpObj v, kh_rp v, ?_⟩
-      intro t ht
-      cases v <;> simp [rpObj] at ht <;> subst ht
-      · exact ⟨tcbR .call, kh_tR .call, Or.inr ⟨ep, ⟨false⟩, rfl⟩⟩
-      · exact ⟨tcbR .reply, kh_tR .reply, Or.inl rfl⟩
+    · rcases hc' with e | e <;> simp [epCapV, ntCapV] at e
 
 theorem acInvQr (v : Var) : AcInvQrA (sg v) where
   scStack := by
@@ -1048,12 +1052,7 @@ theorem acInvQr (v : Var) : AcInvQrA (sg v) where
     rcases capsCases v hc with hn | ⟨-, hc'⟩ | ⟨-, hc'⟩
     · cases hn
     · cases hc'
-    · rcases hc' with e | e | e <;> simp [epCapV, ntCapV, rpCapV] at e
-      obtain ⟨rfl, -⟩ := e
-      have hz' : kh v rp = some (.reply z) := hz
-      rw [kh_rp] at hz'; cases hz'
-      cases v <;> simp [rpObj] at hp <;> subst hp
-      exact ⟨scObj .reply, 0, kh_scS .reply, by simp [scObj]⟩
+    · rcases hc' with e | e <;> simp [epCapV, ntCapV] at e
 
 /-! ## `SigInv` -/
 
@@ -1280,6 +1279,10 @@ theorem integrity_kE (v : Var) {ts tr sc e n r : Option KernelObject}
 theorem own_tS : aag.objAbs tS ∈ ({aag.subject} : Set Bool) := by show labelOf tS ∈ ({true} : Set Bool); simp [labelOf_tS]
 theorem own_scS : aag.objAbs scS ∈ ({aag.subject} : Set Bool) := by show labelOf scS ∈ ({true} : Set Bool); simp [labelOf_scS]
 
+/-- S0 delta 2: the context's label is a subject's peer (`schedBind` to the subject, reflexive). -/
+theorem own_scS' : ∃ s ∈ ({aag.subject} : Set Bool), (aag.objAbs scS, Auth.schedBind, s) ∈ aag.policy :=
+  ⟨aag.subject, rfl, by show (labelOf scS, Auth.schedBind, true) ∈ pol; rw [labelOf_scS]; exact pol_TT _⟩
+
 theorem plain_some {o : KernelObject} (h1 : ∀ t, o ≠ .tcb t) (h2 : ∀ a, o ≠ .archObj a) : PlainObj (some o) :=
   fun o' h => by cases h; exact ⟨h1, h2⟩
 
@@ -1312,7 +1315,7 @@ theorem call_exercise :
   · rw [kh_tR]
     exact Relation.ReflTransGen.single (IntegrityAtomic.tcbCallDonate (tcbR .call)
       (tcbR .call).tcbArch.tcbContext.userRegs ep scS
-      (Or.inr ⟨rfl, ⟨true, rfl, by show (true, Auth.call, labelOf ep) ∈ pol; simp [labelOf_ep, pol]⟩⟩) rfl own_scS)
+      (Or.inr ⟨rfl, ⟨true, rfl, by show (true, Auth.call, labelOf ep) ∈ pol; simp [labelOf_ep, pol]⟩⟩) rfl own_scS')
   · rw [kh_scS]; exact Relation.ReflTransGen.single (IntegrityAtomic.lrefl _ _ own_scS)
   · rw [kh_ep]
     exact Relation.ReflTransGen.single (IntegrityAtomic.ep (epObj .call) .idleEP .syncSend true (by simp) rfl
@@ -1320,7 +1323,7 @@ theorem call_exercise :
   · rw [kh_rp]
     exact Relation.ReflTransGen.single (IntegrityAtomic.replyLink (rpObj .call) tS (some scS) false true rfl
       (by show (true, Auth.call, false) ∈ pol; simp [pol]) (by show (labelOf rp, Auth.receive, false) ∈ pol; simp [labelOf_rp, pol]) own_tS
-      (Or.inr ⟨scS, rfl, own_scS⟩))
+      (Or.inr ⟨scS, rfl, own_scS'⟩))
 
 /-- **The Reply branch** (`tS` replies to `tR` on `rp`): the donated scheduling context goes back to `tR`, the Reply
 object is dropped (`tcbReply`, `replyDrop`). -/
