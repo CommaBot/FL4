@@ -240,13 +240,15 @@ structure SigK (σ σ' : State Unit) : Prop where
   vcpu : ∀ p v, σ.kheap p = some (.archObj (.vcpu v)) → σ'.kheap p = some (.archObj (.vcpu v))
   bound : BoundSym σ → BoundSym σ'
   arch : σ'.archState = σ.archState
+  ntfn : ∀ m y', σ'.kheap m = some (.notification y') → ∃ y, σ.kheap m = some (.notification y) ∧
+    y'.ntfnBoundTcb = y.ntfnBoundTcb
   qb : ∀ B, NtfnQueueBlockedA B σ → NtfnQueueBlockedA B σ'
 
 theorem SigK.of_ak {d : ObjRef} {σ σ' : State Unit} (k : FinK σ') (a : AK d σ σ')
     (hd : ∀ B, NtfnQueueBlockedA B σ → ∀ m ∈ B, ∀ y q, σ'.kheap m = some (.notification y) →
       y.ntfnObj = .waitingNtfn q → d ∉ q) : SigK σ σ' := by
   refine ⟨k, fun u x' h => ?_, a.vcpu, fun hb m y' t tc' hm ht htc => ?_, a.arch,
-    fun B hq m y' q' hB hm hq' t ht => ?_⟩
+    fun m y' hm => (a.ntfn m y' hm).imp fun _ h => ⟨h.1, h.2.1⟩, fun B hq m y' q' hB hm hq' t ht => ?_⟩
   · obtain ⟨x, hx, b, r, -⟩ := a.tcb u x' h
     exact ⟨x, hx, b, r⟩
   · obtain ⟨y, hy, e, -⟩ := a.ntfn m y' hm
@@ -450,27 +452,31 @@ theorem fl4TimerFires_K {σ σ' : State Unit} (h : FinK σ) (hb : BoundSym σ)
       (∀ u x', σ'.kheap u = some (.tcb x') → ∃ x, σ.kheap u = some (.tcb x) ∧
         x'.tcbBoundNotification = x.tcbBoundNotification ∧ x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu) ∧
       (∀ p v, σ.kheap p = some (.archObj (.vcpu v)) → σ'.kheap p = some (.archObj (.vcpu v))) ∧
-      σ'.archState = σ.archState := by
+      σ'.archState = σ.archState ∧ ∀ m y', σ'.kheap m = some (.notification y') →
+        ∃ y, σ.kheap m = some (.notification y) ∧ y'.ntfnBoundTcb = y.ntfnBoundTcb := by
   have step : FinK σ' ∧ BoundSym σ' ∧
       NtfnQueueBlockedA {n | ∃ t tc, σ.kheap t = some (.tcb tc) ∧ tc.tcbBoundNotification = some n} σ' ∧
       (∀ u x', σ'.kheap u = some (.tcb x') → ∃ x, σ.kheap u = some (.tcb x) ∧
         x'.tcbBoundNotification = x.tcbBoundNotification ∧ x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu) ∧
       (∀ p v, σ.kheap p = some (.archObj (.vcpu v)) → σ'.kheap p = some (.archObj (.vcpu v))) ∧
-      σ'.archState = σ.archState := by
+      σ'.archState = σ.archState ∧ ∀ m y', σ'.kheap m = some (.notification y') →
+        ∃ y, σ.kheap m = some (.notification y) ∧ y'.ntfnBoundTcb = y.ntfnBoundTcb := by
     induction hf with
-    | refl => exact ⟨h, hb, hq, fun _ x' hx => ⟨x', hx, rfl, rfl⟩, fun _ _ h => h, rfl⟩
+    | refl => exact ⟨h, hb, hq, fun _ x' hx => ⟨x', hx, rfl, rfl⟩, fun _ _ h => h, rfl, fun _ y h => ⟨y, h, rfl⟩⟩
     | tail _ one ih =>
-      obtain ⟨K, B, Q, T, V, A⟩ := ih
+      obtain ⟨K, B, Q, T, V, A, N⟩ := ih
       obtain ⟨s1, hs, rfl⟩ := one
       rcases hs with rfl | ⟨t, tc, n, bg, ht, hbn, hsig⟩
-      · exact ⟨K.of_kheap rfl rfl, B, Q, T, V, A⟩
+      · exact ⟨K.of_kheap rfl rfl, B, Q, T, V, A, N⟩
       · have hn : n ∈ {n | ∃ t tc, σ.kheap t = some (.tcb tc) ∧ tc.tcbBoundNotification = some n} := by
           obtain ⟨x, hx, e, -⟩ := T t tc ht
           exact ⟨t, x, hx, e ▸ hbn⟩
         have S := sendSignal_sigK (b := bg) K (fun m y q hm => Q m y q (by rw [show m = n from hm]; exact hn))
           (by rw [hsig]; exact Set.mem_singleton _)
         refine ⟨S.k.of_kheap rfl rfl, S.bound B, S.qb _ Q, fun u x' hu => ?_, fun p v hv => S.vcpu p v (V p v hv),
-          S.arch.trans A⟩
+          S.arch.trans A, fun m y' hm => let ⟨y1, h1, e1⟩ := S.ntfn m y' hm
+            let ⟨y, h0, e0⟩ := N m y1 h1
+            ⟨y, h0, e1.trans e0⟩⟩
         obtain ⟨x1, h1, e1, r1⟩ := S.tcb u x' hu
         obtain ⟨x, h0, e0, r0⟩ := T u x1 h1
         exact ⟨x, h0, e1.trans e0, r1.trans r0⟩
