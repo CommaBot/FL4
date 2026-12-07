@@ -2787,6 +2787,7 @@ import Fl4ProofsA64.P4.AcPreemptS3b
 import Fl4ProofsA64.P4.AcRecvS3b
 import Fl4ProofsA64.P4.AcEntryRecvS3b
 import Fl4ProofsA64.P4.AcEntryYieldS3b
+import Fl4ProofsA64.P4.AcEntrySyscallS3b
 import Fl4ProofsA64.P4.AcDecodeIrq
 import Fl4ProofsA64.P4.AcFrameNoWrapS3b
 import Fl4ProofsA64.P4.AcIpcSendG
