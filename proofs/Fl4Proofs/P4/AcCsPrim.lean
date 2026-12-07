@@ -16,7 +16,6 @@ open Classical
 noncomputable section
 
 variable {L Z : Type}  {aag : PASX L}
-variable {ioAbs : Fl4Spec.IoPort → L}
 
 /-! ## Integrity and `PasRefined` of a CDT / originality / extended-state change -/
 
@@ -27,7 +26,7 @@ theorem Integrity.of_keep {σ σ' : State Z} (hk : σ'.kheap = σ.kheap) (hirq :
     (hrl : σ'.releaseQueue = σ.releaseQueue) (hm : MachineKeep σ.machineState σ'.machineState)
     (ha : σ'.archState = σ.archState)
     (hown : ∀ q, (σ'.cdt q ≠ σ.cdt q ∨ σ'.isOriginalCap q ≠ σ.isOriginalCap q) → aag.objAbs q.1 = aag.subject) :
-    Integrity aag ioAbs σ σ' where
+    Integrity aag σ σ' where
   obj x := by rw [hk]
   cdt q := by
     by_cases h : σ'.cdt q = σ.cdt q ∧ σ'.isOriginalCap q = σ.isOriginalCap q
@@ -56,21 +55,21 @@ def CdtEdgeOk (aag : PASX L) (slot slot' : CslotPtr) : Prop :=
   (aag.objAbs slot.1, .deleteDerived, aag.objAbs slot'.1) ∈ aag.policy
 
 /-- A link between objects labelled like the ends of an old link. -/
-theorem CdtEdgeOk.old {σ : State Z} (hp : PasRefined aag ioAbs σ) {s0 s0' slot slot' : CslotPtr} (h : σ.cdt s0' = some s0)
+theorem CdtEdgeOk.old {σ : State Z} (hp : PasRefined aag σ) {s0 s0' slot slot' : CslotPtr} (h : σ.cdt s0' = some s0)
     (e1 : aag.objAbs s0.1 = aag.objAbs slot.1) (e2 : aag.objAbs s0'.1 = aag.objAbs slot'.1) : CdtEdgeOk aag slot slot' := by
   unfold CdtEdgeOk
   rw [← e1, ← e2]
   exact ⟨hp.objs _ _ _ (.cdt s0 s0' h), hp.objs _ _ _ (.cdtDel s0 s0' h)⟩
 
 /-- A link between two objects of the subject's label. -/
-theorem CdtEdgeOk.owned {σ : State Z} (hp : PasRefined aag ioAbs σ) {slot slot' : CslotPtr}
+theorem CdtEdgeOk.owned {σ : State Z} (hp : PasRefined aag σ) {slot slot' : CslotPtr}
     (h1 : aag.objAbs slot.1 = aag.subject) (h2 : aag.objAbs slot'.1 = aag.subject) : CdtEdgeOk aag slot slot' := by
   unfold CdtEdgeOk
   rw [h1, h2]
   exact ⟨hp.wf.2.1 _, hp.wf.2.1 _⟩
 
 /-- A child of a slot of the subject's objects is in an object of the subject's label. -/
-theorem PasRefined.cdt_child_owned {σ : State Z} (hp : PasRefined aag ioAbs σ) {q r : CslotPtr} (h : σ.cdt r = some q)
+theorem PasRefined.cdt_child_owned {σ : State Z} (hp : PasRefined aag σ) {q r : CslotPtr} (h : σ.cdt r = some q)
     (hq : aag.objAbs q.1 = aag.subject) : aag.objAbs r.1 = aag.subject := by
   have := hp.objs _ _ _ (.cdt q r h)
   rw [hq] at this
@@ -104,9 +103,9 @@ theorem stateObjsToPolicy_cdtChange {σ σ' : State Z} (hk : σ'.kheap = σ.khea
   | vref _ _ _ h1 => exact Or.inl (.vref_of_keep (VsKeepA.of_heap hk ha) h1)
 
 /-- A state with the same heap, IRQ nodes and ASID table, whose CDT links are all `CdtEdgeOk`, keeps `PasRefined`. -/
-theorem PasRefined.of_sameHeap {σ σ' : State Z} (hp : PasRefined aag ioAbs σ) (hk : σ'.kheap = σ.kheap)
+theorem PasRefined.of_sameHeap {σ σ' : State Z} (hp : PasRefined aag σ) (hk : σ'.kheap = σ.kheap)
     (hi : σ'.interruptIrqNode = σ.interruptIrqNode) (ha : σ'.archState.x64AsidTable = σ.archState.x64AsidTable)
-    (hcd : ∀ s s', σ'.cdt s' = some s → CdtEdgeOk aag s s') : PasRefined aag ioAbs σ' where
+    (hcd : ∀ s s', σ'.cdt s' = some s → CdtEdgeOk aag s s') : PasRefined aag σ' where
   wf := hp.wf
   replyCapLabel := fun sl r rr h => hp.replyCapLabel sl r rr (by simpa [capsOfState, hk] using h)
   replyGrantLabel := fun sl r rr h hg => hp.replyGrantLabel sl r rr (by simpa [capsOfState, hk] using h) hg
@@ -150,9 +149,9 @@ theorem CapSlotUpd.replyKeep {σ : State Z} {p : ObjRef} {cref : CnodeIndex} {c 
 
 /-- **`setCap` into an object of the subject's label.** -/
 theorem setCap_step {σ : State Z} {c : Cap} {p : ObjRef} {cref : CnodeIndex} {x : Unit × State Z}
-    (hp : PasRefined aag ioAbs σ) (hown : aag.objAbs p = aag.subject) (hc : CapPolicyOk aag σ p c)
+    (hp : PasRefined aag σ) (hown : aag.objAbs p = aag.subject) (hc : CapPolicyOk aag σ p c)
     (h : x ∈ ((setCap c (p, cref) : SMonad Z Unit) σ).1) :
-    Integrity aag ioAbs σ x.2 ∧ PasRefined aag ioAbs x.2 ∧ ReplyKeep σ x.2 ∧ x.2.cdt = σ.cdt ∧
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ ReplyKeep σ x.2 ∧ x.2.cdt = σ.cdt ∧
       x.2.isOriginalCap = σ.isOriginalCap ∧ (∀ q, q ≠ (p, cref) → capsOfState x.2 q = capsOfState σ q) := by
   obtain ⟨ko, ko', hk, hup, rfl⟩ := setCap_mem h
   refine ⟨Integrity.of_ownedUpd σ p ko' hown, PasRefined.of_setCap hp hk hup hc, hup.replyKeep, rfl, rfl,
@@ -167,11 +166,11 @@ theorem setCap_step {σ : State Z} {c : Cap} {p : ObjRef} {cref : CnodeIndex} {x
   · rw [if_neg hq1]
 
 /-- `setCdt`-style change: only slots of the subject's objects change their parent. -/
-theorem updateCdt_step {σ : State Z} {f : Cdt → Cdt} {x : Unit × State Z} (hp : PasRefined aag ioAbs σ)
+theorem updateCdt_step {σ : State Z} {f : Cdt → Cdt} {x : Unit × State Z} (hp : PasRefined aag σ)
     (hown : ∀ q, f σ.cdt q ≠ σ.cdt q → aag.objAbs q.1 = aag.subject)
     (hcd : ∀ s s', f σ.cdt s' = some s → CdtEdgeOk aag s s')
     (h : x ∈ ((updateCdt f : SMonad Z Unit) σ).1) :
-    Integrity aag ioAbs σ x.2 ∧ PasRefined aag ioAbs x.2 ∧ ReplyKeep σ x.2 := by
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ ReplyKeep σ x.2 := by
   rw [updateCdt_mem h]
   refine ⟨Integrity.of_keep rfl rfl rfl rfl rfl (MachineKeep.refl _) rfl (fun q hq => ?_),
     PasRefined.of_sameHeap hp rfl rfl rfl hcd, ReplyKeep.refl _⟩
@@ -179,9 +178,9 @@ theorem updateCdt_step {σ : State Z} {f : Cdt → Cdt} {x : Unit × State Z} (h
   · exact hown q hq
   · exact absurd rfl hq
 
-theorem setOriginal_step {σ : State Z} {slot : CslotPtr} {v : Bool} {x : Unit × State Z} (hp : PasRefined aag ioAbs σ)
+theorem setOriginal_step {σ : State Z} {slot : CslotPtr} {v : Bool} {x : Unit × State Z} (hp : PasRefined aag σ)
     (hown : aag.objAbs slot.1 = aag.subject) (h : x ∈ ((setOriginal slot v : SMonad Z Unit) σ).1) :
-    Integrity aag ioAbs σ x.2 ∧ PasRefined aag ioAbs x.2 ∧ ReplyKeep σ x.2 := by
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ ReplyKeep σ x.2 := by
   rw [setOriginal_mem h]
   refine ⟨Integrity.of_keep rfl rfl rfl rfl rfl (MachineKeep.refl _) rfl (fun q hq => ?_),
     PasRefined.of_sameHeap hp rfl rfl rfl (fun s s' h => ⟨hp.objs _ _ _ (.cdt s s' h), hp.objs _ _ _ (.cdtDel s s' h)⟩),
@@ -192,9 +191,9 @@ theorem setOriginal_step {σ : State Z} {slot : CslotPtr} {v : Bool} {x : Unit �
     · subst hqs; exact hown
     · exact absurd (by simp [Function.update_of_ne hqs]) hq
 
-theorem doExtendedOp_step {σ : State Z} {eop : DetExtMonad Unit} {x : Unit × State Z} (hp : PasRefined aag ioAbs σ)
+theorem doExtendedOp_step {σ : State Z} {eop : DetExtMonad Unit} {x : Unit × State Z} (hp : PasRefined aag σ)
     (h : x ∈ ((doExtendedOp eop : SMonad Z Unit) σ).1) :
-    Integrity aag ioAbs σ x.2 ∧ PasRefined aag ioAbs x.2 ∧ ReplyKeep σ x.2 := by
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ ReplyKeep σ x.2 := by
   obtain ⟨e, rfl⟩ := doExtendedOp_mem h
   exact ⟨Integrity.of_keep rfl rfl rfl rfl rfl (MachineKeep.refl _) rfl (fun q hq => by
       rcases hq with hq | hq <;> exact absurd rfl hq),

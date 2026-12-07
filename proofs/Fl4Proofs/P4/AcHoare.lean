@@ -20,7 +20,6 @@ open Classical
 noncomputable section
 
 variable {L Z : Type} 
-variable {ioAbs : Fl4Spec.IoPort → L}
 
 /-! ### The frame lemma -/
 
@@ -56,7 +55,7 @@ theorem IntegrityAsids.of_eq {aag : PASX L} {subjects : Set L} {σ σ' : State Z
   simp only [Option.some.injEq, KernelObject.archObj.injEq, ArchKernelObj.asidPool.injEq] at h
   exact absurd h hne
 
-theorem Integrity.of_frame {aag : PASX L} {σ σ' : State Z} (h : Frame σ σ') : Integrity aag ioAbs σ σ' where
+theorem Integrity.of_frame {aag : PASX L} {σ σ' : State Z} (h : Frame σ σ') : Integrity aag σ σ' where
   obj x := by rw [h.kheap] <;> exact IntegrityObj.refl _ _
   cdt q := Or.inl (by simp [cdtView, h.cdt, h.orig])
   irq i := by rw [h.irqNode, h.irqState] <;> exact IntegrityIrq.refl _ _ _ _
@@ -78,7 +77,7 @@ theorem Integrity.of_frame {aag : PASX L} {σ σ' : State Z} (h : Frame σ σ') 
 
 /-- `m` preserves integrity from states satisfying `P` and establishes `Q`. -/
 def IV (aag : PASX L) {α : Type} (P : State Z → Prop) (m : SMonad Z α) (Q : α → State Z → Prop) : Prop :=
-  ∀ σ, P σ → ∀ x ∈ (m σ).1, Integrity aag ioAbs σ x.2 ∧ Q x.1 x.2
+  ∀ σ, P σ → ∀ x ∈ (m σ).1, Integrity aag σ x.2 ∧ Q x.1 x.2
 
 variable {aag : PASX L} {α β : Type} {P : State Z → Prop} {Q : α → State Z → Prop}
   {Qu : Unit → State Z → Prop}
@@ -99,7 +98,7 @@ theorem IV.gets (f : State Z → α) (hQ : ∀ s, P s → Q (f s) s) : IV aag P 
   subst this
   exact ⟨Integrity.refl _ _, hQ s hs⟩
 
-theorem IV.modify (f : State Z → State Z) (hI : ∀ s, P s → Integrity aag ioAbs s (f s))
+theorem IV.modify (f : State Z → State Z) (hI : ∀ s, P s → Integrity aag s (f s))
     (hQ : ∀ s, P s → Qu () (f s)) : IV aag P (NonDet.modify f : SMonad Z Unit) Qu := by
   intro s hs x hx
   have : x = ((), f s) := hx

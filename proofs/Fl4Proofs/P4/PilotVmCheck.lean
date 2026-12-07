@@ -132,11 +132,13 @@ theorem keeps_zipStore (p : ObjRef) : ∀ (os : List Nat) (ms : List Word),
 theorem keeps_getCap (c : CslotPtr) : Keeps v w (getCap (Z := Z) c) := by
   obtain ⟨o, i⟩ := c
   unfold getCap getObject
-  refine (Keeps.getsThe _).bind fun obj => Keeps.bind ?_ fun _ => Keeps.assertOpt _
-  cases obj <;> first
-    | exact (Keeps.assert _).bind fun _ => Keeps.pure _
+  refine (Keeps.getsThe _).bind fun obj => ?_
+  cases obj <;> dsimp only <;> repeat' first
     | exact Keeps.pure _
     | exact Keeps.fail
+    | exact Keeps.assert _
+    | exact Keeps.assertOpt _
+    | refine Keeps.bind ?_ fun _ => ?_
 
 theorem keeps_lookupIpcBuffer (b : Bool) (t : ObjRef) : Keeps v w (lookupIpcBuffer (Z := Z) b t) := by
   unfold lookupIpcBuffer threadGet
@@ -154,6 +156,20 @@ theorem keeps_setMrs (t : ObjRef) (buf : Option ObjRef) (ms : List Message) : Ke
   | none => exact Keeps.pure _
   | some p => exact (keeps_zipStore _ _ _).bind fun _ => Keeps.pure _
 
+theorem getVcpu_mem {σ : State Z} {x : VcpuState × State Z} (hv : vcpuAt σ v = some w)
+    (hx : x ∈ (getVcpu (Z := Z) v σ).1) : x = (w, σ) := by
+  have hk : σ.kheap v = some (.archObj (.vcpu w)) := by
+    unfold vcpuAt at hv
+    split at hv <;> simp_all
+  unfold getVcpu getObject at hx
+  obtain ⟨d, hd, hx⟩ := hx
+  unfold NonDet.getsThe readObject at hd
+  rw [hk] at hd
+  change d ∈ ({(KernelObject.archObj (.vcpu w), σ)} : Set _) at hd
+  rw [Set.mem_singleton_iff.1 hd] at hx
+  change x ∈ ({(w, σ)} : Set _) at hx
+  exact Set.mem_singleton_iff.1 hx
+
 /-- **Every outcome of `vmReportF` on a guest with a pending exit has changed its VCPU.** -/
 theorem vmReportF_reported (t : ObjRef) (badge : Word) (σ : State Z) (hb : tcbVcpuOf σ t = some v)
     (hv : vcpuAt σ v = some w) (hp : w.exit.pending = true) :
@@ -165,22 +181,7 @@ theorem vmReportF_reported (t : ObjRef) (badge : Word) (σ : State Z) (hb : tcbV
   rw [Set.mem_singleton_iff.1 ha, hb] at hx
   simp only at hx
   obtain ⟨b, hb', hx⟩ := hx
-  have eb : b = (some w, σ) := by
-    obtain ⟨c, hc, hb'⟩ := hb'
-    unfold getVcpu getObject at hc
-    obtain ⟨d, hd, hc⟩ := hc
-    have hk : σ.kheap v = some (.archObj (.vcpu w)) := by
-      unfold vcpuAt at hv
-      split at hv <;> simp_all
-    unfold NonDet.getsThe readObject at hd
-    rw [hk] at hd
-    change d ∈ ({(KernelObject.archObj (.vcpu w), σ)} : Set _) at hd
-    rw [Set.mem_singleton_iff.1 hd] at hc
-    change c ∈ ({(w, σ)} : Set _) at hc
-    rw [Set.mem_singleton_iff.1 hc] at hb'
-    change b ∈ ({(some w, σ)} : Set _) at hb'
-    exact Set.mem_singleton_iff.1 hb'
-  rw [eb] at hx
+  rw [getVcpu_mem hv hb'] at hx
   -- the reads before the VCPU write
   obtain ⟨f, hf, hx⟩ := hx
   have kf : vcpuAt f.2 v = some w :=
@@ -236,10 +237,10 @@ theorem vmReportF_reported (t : ObjRef) (badge : Word) (σ : State Z) (hb : tcbV
 
 /-- **The violation**: from a state where thread `t` runs a guest whose VCPU `v` has a pending exit and `v` is not the
 subject's, no outcome of `vmCheckF t` is `Integrity`-related to the start, whatever the policy and the activate flag. -/
-theorem vmCheckF_pending_not_integrity (aag : PASX L) (ioAbs : IoPort → L) (t : ObjRef) (x0 : Tcb) (σ : State Z)
+theorem vmCheckF_pending_not_integrity (aag : PASX L) (t : ObjRef) (x0 : Tcb) (σ : State Z)
     (ht : σ.kheap t = some (.tcb x0)) (hs : x0.tcbState = .runningVM) (hb : tcbVcpuOf σ t = some v)
     (hv : vcpuAt σ v = some w) (hp : w.exit.pending = true) (hl : aag.objAbs v ≠ aag.subject) :
-    ∀ y ∈ (vmCheckF (Z := Z) t σ).1, ¬ Integrity aag ioAbs σ y.2 := by
+    ∀ y ∈ (vmCheckF (Z := Z) t σ).1, ¬ Integrity aag σ y.2 := by
   intro y hy hI
   have hrep : vcpuAt y.2 v = some w.reported := by
     unfold vmCheckF at hy
@@ -260,23 +261,8 @@ theorem vmCheckF_pending_not_integrity (aag : PASX L) (ioAbs : IoPort → L) (t 
     rw [Set.mem_singleton_iff.1 hb', hb] at hy
     simp only at hy
     obtain ⟨c, hc, hy⟩ := hy
-    have ec : c = (true, σ) := by
-      obtain ⟨d, hd, hc⟩ := hc
-      have hk : σ.kheap v = some (.archObj (.vcpu w)) := by
-        unfold vcpuAt at hv
-        split at hv <;> simp_all
-      unfold getVcpu getObject at hd
-      obtain ⟨e, he, hd⟩ := hd
-      unfold NonDet.getsThe readObject at he
-      rw [hk] at he
-      change e ∈ ({(KernelObject.archObj (.vcpu w), σ)} : Set _) at he
-      rw [Set.mem_singleton_iff.1 he] at hd
-      change d ∈ ({(w, σ)} : Set _) at hd
-      rw [Set.mem_singleton_iff.1 hd] at hc
-      change c ∈ ({(w.exit.pending, σ)} : Set _) at hc
-      rw [← hp]; exact Set.mem_singleton_iff.1 hc
-    rw [ec] at hy
-    simp only [if_true] at hy
+    rw [getVcpu_mem hv hc] at hy
+    simp only [hp, if_true] at hy
     exact vmReportF_reported t 0 σ hb hv hp y hy
   have hkeep := hI.hyp v (by simpa using hl) w hv
   rw [hrep] at hkeep

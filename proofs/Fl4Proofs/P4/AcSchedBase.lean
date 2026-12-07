@@ -15,7 +15,6 @@ open Classical
 noncomputable section
 
 variable {L Z : Type}  {aag : PASX L}
-variable {ioAbs : Fl4Spec.IoPort → L}
 
 /-- `FCOp` as a type class. -/
 class IsFC {α : Type} (m : SMonad Z α) : Prop where

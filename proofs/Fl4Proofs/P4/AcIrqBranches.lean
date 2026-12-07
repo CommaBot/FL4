@@ -14,7 +14,6 @@ open Classical
 noncomputable section
 
 variable {L Z : Type}  {aag : PASX L}
-variable {ioAbs : Fl4Spec.IoPort → L}
 
 /-! ### Machine-operation keeps through `bind` -/
 

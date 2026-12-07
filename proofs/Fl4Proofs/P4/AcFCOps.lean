@@ -15,7 +15,6 @@ open Classical
 noncomputable section
 
 variable {L Z : Type}  {aag : PASX L}
-variable {ioAbs : Fl4Spec.IoPort → L}
 
 /-! ### `PasRefined` across a charge frame -/
 
@@ -53,7 +52,7 @@ theorem tcbOf_frameC {σ σ' : State Z} (h : FrameC σ σ') : tcbOf σ' = tcbOf 
       rw [h0]
     · rw [h.back hk hs]
 
-theorem PasRefined.of_frameC {σ σ' : State Z} (hp : PasRefined aag ioAbs σ) (h : FrameC σ σ') : PasRefined aag ioAbs σ' := by
+theorem PasRefined.of_frameC {σ σ' : State Z} (hp : PasRefined aag σ) (h : FrameC σ σ') : PasRefined aag σ' := by
   have cs := capsOfState_frameC h
   have tc := tcbOf_frameC h
   have hK : VsKeepA σ σ' := VsKeepA.of_diff (fun x => (h.kheap x).imp_right fun ⟨sc, n, sc', a, b, _⟩ =>

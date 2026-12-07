@@ -2,7 +2,7 @@
 P4 (DESIGN.md §9), S0, x86_64: **the Rust-level bridge** (twin of `Fl4ProofsA64/P4/AcBridge`). `VEAnyX.outerS3`
 (`P3/VmEntryS3Outer`, the nine concrete kernel entries) relates every Rust result of an entry `e` to a spec outcome `σ'`
 (`S3Ev.Out`) in `VEAnyX`; `VEAnyX.outerS3_integrity` composes it with spec-level `Integrity` (`P4/AcIntegrity`) by
-`WP.spec_mono`: every such `σ'` also carries `Integrity aag ioAbs σ σ'`. Sound because the P3 relation is a forward
+`WP.spec_mono`: every such `σ'` also carries `Integrity aag σ σ'`. Sound because the P3 relation is a forward
 simulation with an existential spec outcome and integrity is a safety property over all spec outcomes.
 
 The one new premise is **`EntryIntegrityX`** [W]: the spec-level integrity theorem of the entry, which S1-S5 prove per event
@@ -26,8 +26,8 @@ variable {AR : A → Fl4Spec.Cr3 → Prop} {MR : A → Fl4Spec.MachineState → 
 
 /-- **[W] spec-level integrity of the entry** `e` at `σ`: every spec outcome the P3 relation `S3Ev.Out` allows is
 integrity-related to `σ`. S1-S5 prove it from `PasRefined` and the spec invariants. -/
-def EntryIntegrityX (aag : PASX Lb) (ioAbs : Fl4Spec.IoPort → Lb) (e : S3Ev A) (s : S) (σ : Fl4Spec.State Unit) : Prop :=
-  ∀ σ', S3Ev.Out st e s σ σ' → Integrity aag ioAbs σ σ'
+def EntryIntegrityX (aag : PASX Lb) (e : S3Ev A) (s : S) (σ : Fl4Spec.State Unit) : Prop :=
+  ∀ σ', S3Ev.Out st e s σ σ' → Integrity aag σ σ'
 
 set_option maxHeartbeats 4000000 in
 /-- **Rust-level integrity of the kernel entries** (module docstring). -/
@@ -46,9 +46,9 @@ theorem VEAnyX.outerS3_integrity [P1.PlainStore st] (hARI : ARIface arI AR) (hAT
     (hFpu : Sched.FpuImplDet) (hFW : FpuWriteDet) (hStore : P1.StoreExt st)
     {s : S} {a : A} {σ : Fl4Spec.State Unit} (h : VEAnyX (L := L) arI AR s a σ)
     (e : S3Ev A) (hE : S3Pre (L := L) st arI AR MR e s a σ)
-    (aag : PASX Lb) (ioAbs : Fl4Spec.IoPort → Lb) (hI : EntryIntegrityX (st := st) aag ioAbs e s σ) :
+    (aag : PASX Lb) (hI : EntryIntegrityX (st := st) aag e s σ) :
     e.run st arI s a ⦃ r => ∃ σ', S3Ev.Out st e s σ σ' ∧ VEAnyX (L := L) arI AR r.1 r.2 σ' ∧
-      Integrity aag ioAbs σ σ' ⦄ :=
+      Integrity aag σ σ' ⦄ :=
   WP.spec_mono
     (VEAnyX.outerS3 hARI hAT hVA hSy hCap hPI hKDAR hKD hnd hM hMK hPA hIA hmrt hmb hmax htu hag hfan hrcb hT hRef hDL
       hFpu hFW hStore h e hE)

@@ -17,11 +17,10 @@ open Classical
 noncomputable section
 
 variable {L Z : Type}  {aag : PASX L}
-variable {ioAbs : Fl4Spec.IoPort → L}
 
 /-- Integrity from the initial state with the memory-visible machine state unchanged. -/
 structure Hold (aag : PASX L) (σ0 σ : State Z) : Prop where
-  int : Integrity aag ioAbs σ0 σ
+  int : Integrity aag σ0 σ
   mach : MachineKeep σ0.machineState σ.machineState
 
 theorem Hold.refl (aag : PASX L) (σ : State Z) : Hold aag σ σ := ⟨Integrity.refl _ _, MachineKeep.refl _⟩

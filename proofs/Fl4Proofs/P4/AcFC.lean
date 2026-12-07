@@ -18,7 +18,6 @@ open Classical
 noncomputable section
 
 variable {L Z : Type}  {aag : PASX L}
-variable {ioAbs : Fl4Spec.IoPort → L}
 
 /-- Two scheduling contexts that differ at most in refills, consumed time and refill maximum. -/
 def ChargeEq (sc sc' : SchedContext) : Prop :=
@@ -108,7 +107,7 @@ theorem ChargeEq.eq_with {sc sc' : SchedContext} (h : ChargeEq sc sc') :
 /-! ### Integrity of a charge frame -/
 
 theorem Integrity.of_frameC {σ σ' : State Z} (h : FrameC σ σ') (hm : aag.mayEditReadyQueues) :
-    Integrity aag ioAbs σ σ' where
+    Integrity aag σ σ' where
   obj x := by
     rcases h.kheap x with e | ⟨sc, n, sc', a, b, c⟩
     · rw [e] <;> exact IntegrityObj.refl _ _

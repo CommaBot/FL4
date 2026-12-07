@@ -425,12 +425,12 @@ def IntegrityFpu (aag : PASX L) (subjects : Set L) (x : ObjRef) (σ σ' : State 
 
 /-- **FL4 x86 design clause**: the allocated-I/O-port bitmap changes at a port only under `control` over the label
 `ioAbs p`. -/
-def IntegrityIo (aag : PASX L) (ioAbs : IoPort → L) (subjects : Set L) (σ σ' : State Z) (p : IoPort) : Prop :=
-  σ.archState.x64AllocatedIoPorts p = σ'.archState.x64AllocatedIoPorts p ∨ aag.hasAuthToLabel subjects .control (ioAbs p)
+def IntegrityIo (aag : PASX L) (subjects : Set L) (σ σ' : State Z) (p : IoPort) : Prop :=
+  σ.archState.x64AllocatedIoPorts p = σ'.archState.x64AllocatedIoPorts p ∨ aag.hasAuthToLabel subjects .control (aag.ioAbs p)
 
 /-- l4v `integrity_subjects` (`Access.thy:898`), without the obsolete `X` (globals) parameter: the state-wide
 integrity relation for the kernel run on behalf of `subjects`. `rq` / `relq` are ready / release queues (MCS). -/
-structure IntegritySubjects (aag : PASX L) (ioAbs : IoPort → L) (subjects : Set L) (activate : Prop) (σ σ' : State Z) : Prop where
+structure IntegritySubjects (aag : PASX L) (subjects : Set L) (activate : Prop) (σ σ' : State Z) : Prop where
   obj : ∀ x, IntegrityObj (IntegrityAtomic aag activate subjects (aag.objAbs x)) (σ.kheap x) (σ'.kheap x)
   cdt : ∀ q, IntegrityCdt (fun p : CslotPtr => aag.objAbs p.1 ∈ subjects) σ.cdt q (cdtView σ q) (cdtView σ' q)
   irq : ∀ i, IntegrityIrq aag subjects i (σ.interruptIrqNode i, σ.interruptStates i)
@@ -445,11 +445,11 @@ structure IntegritySubjects (aag : PASX L) (ioAbs : IoPort → L) (subjects : Se
   asids : ∀ x a, IntegrityAsids aag subjects x a σ σ'
   hyp : ∀ x, IntegrityHyp aag subjects x σ σ'
   fpu : ∀ x, IntegrityFpu aag subjects x σ σ'
-  io : ∀ p, IntegrityIo aag ioAbs subjects σ σ' p
+  io : ∀ p, IntegrityIo aag subjects σ σ' p
 
 /-- l4v `integrity aag X st s` = `integrity_subjects {pasSubject aag} aag (pasMayActivate aag) X st s`. -/
-abbrev Integrity (aag : PASX L) (ioAbs : IoPort → L) (σ σ' : State Z) : Prop :=
-  IntegritySubjects aag ioAbs {aag.subject} aag.mayActivate σ σ'
+abbrev Integrity (aag : PASX L) (σ σ' : State Z) : Prop :=
+  IntegritySubjects aag {aag.subject} aag.mayActivate σ σ'
 
 end
 

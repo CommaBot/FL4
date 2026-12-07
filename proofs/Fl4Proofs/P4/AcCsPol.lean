@@ -21,7 +21,6 @@ open Classical
 noncomputable section
 
 variable {L Z : Type}  {aag : PASX L}
-variable {ioAbs : Fl4Spec.IoPort → L}
 
 /-! ## The policy edges of a cap -/
 
@@ -39,7 +38,7 @@ structure CapPolicyOk (aag : PASX L) (σ : State Z) (x : ObjRef) (c : Cap) : Pro
   irq : ∀ i, i ∈ capIrqsControlled c → (aag.objAbs x, .control, aag.irqAbs i) ∈ aag.policy
 
 /-- A cap in a slot already has its edges in the policy. -/
-theorem CapPolicyOk.of_slot {σ : State Z} (hp : PasRefined aag ioAbs σ) {ptr : CslotPtr} {c : Cap}
+theorem CapPolicyOk.of_slot {σ : State Z} (hp : PasRefined aag σ) {ptr : CslotPtr} {c : Cap}
     (h : capsOfState σ ptr = some c) : CapPolicyOk aag σ ptr.1 c where
   objs a o ho ha := hp.objs _ _ _ (.caps ptr c o a h ho ha)
   untyped o ho := hp.objs _ _ _ (.untyped ptr c o h ho)
@@ -219,7 +218,7 @@ theorem tcbOf_updHeap_ne (σ : State Z) {p : ObjRef} (ko : KernelObject) {o : Ob
 /-! ## Integrity of an owned update -/
 
 theorem Integrity.of_ownedUpd (σ : State Z) (p : ObjRef) (ko : KernelObject) (hown : aag.objAbs p = aag.subject) :
-    Integrity aag ioAbs σ (updHeap σ p ko) where
+    Integrity aag σ (updHeap σ p ko) where
   obj x := by
     by_cases hx : x = p
     · subst hx
@@ -256,9 +255,9 @@ theorem Integrity.of_ownedUpd (σ : State Z) (p : ObjRef) (ko : KernelObject) (h
 theorem TcbSameNonCap.refl (t : Tcb) : TcbSameNonCap t t := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- **A cap-slot write of a `CapPolicyOk` cap into an object keeps `PasRefined`.** -/
-theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag ioAbs σ) {oref : ObjRef} {cref : CnodeIndex} {c : Cap}
+theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag σ) {oref : ObjRef} {cref : CnodeIndex} {c : Cap}
     {ko ko' : KernelObject} (hold : σ.kheap oref = some ko) (hup : CapSlotUpd cref c ko ko')
-    (hc : CapPolicyOk aag σ oref c) : PasRefined aag ioAbs (updHeap σ oref ko') := by
+    (hc : CapPolicyOk aag σ oref c) : PasRefined aag (updHeap σ oref ko') := by
   have hcaps : ∀ ptr cap, capsOfState (updHeap σ oref ko') ptr = some cap →
       (ptr.1 = oref ∧ cap = c) ∨ capsOfState σ ptr = some cap := by
     intro ptr cap h

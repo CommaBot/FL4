@@ -24,7 +24,9 @@ open Fl4AcBase Fl4Spec
 open Classical
 
 /-- The policy abstraction at `Fl4Spec`'s object, IRQ, ASID and domain types. -/
-abbrev PASX (L : Type) := PAS L ObjRef Irq Asid Domain
+structure PASX (L : Type) extends PAS L ObjRef Irq Asid Domain where
+  /-- the I/O port labels (ports have no object, so no `objAbs`) -/
+  ioAbs : IoPort → L
 
 /-! ### Helpers over the state -/
 
@@ -228,13 +230,13 @@ inductive StateIrqsToPolicy (aag : PASX L) (σ : State Z) : L → Auth → L →
 
 /-- **FL4 x86 design clause** (no l4v counterpart): the holder of an I/O port cap controls the labels of the ports in
 its range (`ioAbs`, the port-to-label map of the policy: ports have no object, so no `objAbs`). -/
-inductive StateIoToPolicy (aag : PASX L) (ioAbs : IoPort → L) (σ : State Z) : L → Auth → L → Prop where
+inductive StateIoToPolicy (aag : PASX L) (σ : State Z) : L → Auth → L → Prop where
   | port (ptr : CslotPtr) (first last : IoPort) (owner : Option ObjRef) (p : IoPort) :
       capsOfState σ ptr = some (.archObjectCap (.ioPortCap first last owner)) → first ≤ p → p ≤ last →
-      StateIoToPolicy aag ioAbs σ (aag.objAbs ptr.1) .control (ioAbs p)
+      StateIoToPolicy aag σ (aag.objAbs ptr.1) .control (aag.ioAbs p)
 
 /-- l4v `pas_refined`, with the x86 I/O port map `ioAbs`. -/
-structure PasRefined (aag : PASX L) (ioAbs : IoPort → L) (σ : State Z) : Prop where
+structure PasRefined (aag : PASX L) (σ : State Z) : Prop where
   wf : aag.PolicyWf
   /-- l4v `irq_map_wellformed` -/
   irqMap : ∀ i, aag.objAbs (σ.interruptIrqNode i) = aag.irqAbs i
@@ -253,7 +255,7 @@ structure PasRefined (aag : PASX L) (ioAbs : IoPort → L) (σ : State Z) : Prop
   replyGrantLabel : ∀ sl r rr, capsOfState σ sl = some (.replyCap r rr) → Rights.allowGrant ∈ rr →
     aag.objAbs sl.1 ∈ aag.replyGrantLabels
   /-- **FL4 x86 design clause**: the I/O port edges are in the policy. -/
-  io : ∀ l a l', StateIoToPolicy aag ioAbs σ l a l' → (l, a, l') ∈ aag.policy
+  io : ∀ l a l', StateIoToPolicy aag σ l a l' → (l, a, l') ∈ aag.policy
 
 end
 

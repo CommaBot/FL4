@@ -9,7 +9,6 @@ P4 (DESIGN.md §9), S2a, AArch64: **the base of the CSpace integrity proofs.**
 No premises. New module; S0 / S1 files untouched.
 -/
 import Fl4Proofs.P4.AcHoare
-import Fl4Proofs.P3.StateRelA
 
 namespace Fl4Proofs.P4
 
@@ -19,7 +18,6 @@ open Classical
 noncomputable section
 
 variable {L Z : Type}  {aag : PASX L}
-variable {ioAbs : Fl4Spec.IoPort → L}
 
 /-! ## The seven TCB cap slots -/
 

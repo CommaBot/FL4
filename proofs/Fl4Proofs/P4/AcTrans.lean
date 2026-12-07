@@ -19,8 +19,8 @@ variable {L Z : Type}
 
 /-! ### Reflexivity -/
 
-theorem IntegritySubjects.refl (aag : PASX L) (ioAbs : IoPort → L) (subjects : Set L) (activate : Prop) (σ : State Z) :
-    IntegritySubjects aag ioAbs subjects activate σ σ where
+theorem IntegritySubjects.refl (aag : PASX L) (subjects : Set L) (activate : Prop) (σ : State Z) :
+    IntegritySubjects aag subjects activate σ σ where
   obj _ := IntegrityObj.refl _ _
   cdt _ := Or.inl rfl
   irq i := IntegrityIrq.refl _ _ _ _
@@ -37,7 +37,7 @@ theorem IntegritySubjects.refl (aag : PASX L) (ioAbs : IoPort → L) (subjects :
   fpu _ := fun _ => rfl
   io _ := Or.inl rfl
 
-theorem Integrity.refl (aag : PASX L) (ioAbs : IoPort → L) (σ : State Z) : Integrity aag ioAbs σ σ :=
+theorem Integrity.refl (aag : PASX L) (σ : State Z) : Integrity aag σ σ :=
   IntegritySubjects.refl _ _ _ _ _
 
 /-! ### The thread facts of `integrity_trans` -/
@@ -434,10 +434,10 @@ theorem asids_trans {aag : PASX L} {subjects : Set L} {σ σ' σ'' : State Z}
 
 /-! ### Transitivity -/
 
-theorem IntegritySubjects.trans {aag : PASX L} {ioAbs : IoPort → L} {subjects : Set L} {activate : Prop}
+theorem IntegritySubjects.trans {aag : PASX L} {subjects : Set L} {activate : Prop}
     {σ σ' σ'' : State Z}
-    (h1 : IntegritySubjects aag ioAbs subjects activate σ σ') (h2 : IntegritySubjects aag ioAbs subjects activate σ' σ'') :
-    IntegritySubjects aag ioAbs subjects activate σ σ'' where
+    (h1 : IntegritySubjects aag subjects activate σ σ') (h2 : IntegritySubjects aag subjects activate σ' σ'') :
+    IntegritySubjects aag subjects activate σ σ'' where
   obj x := IntegrityObj.trans (h1.obj x) (h2.obj x)
   cdt := cdt_trans _ σ.cdt σ'.cdt (cdtView σ) (cdtView σ') (cdtView σ'') (fun _ => rfl) (fun _ => rfl)
     h1.cdt h2.cdt
@@ -456,8 +456,8 @@ theorem IntegritySubjects.trans {aag : PASX L} {ioAbs : IoPort → L} {subjects 
       · exact Or.inr h'
     · exact Or.inr h
 
-theorem Integrity.trans {aag : PASX L} {ioAbs : IoPort → L} {σ σ' σ'' : State Z} (h1 : Integrity aag ioAbs σ σ')
-    (h2 : Integrity aag ioAbs σ' σ'') : Integrity aag ioAbs σ σ'' := IntegritySubjects.trans h1 h2
+theorem Integrity.trans {aag : PASX L} {σ σ' σ'' : State Z} (h1 : Integrity aag σ σ')
+    (h2 : Integrity aag σ' σ'') : Integrity aag σ σ'' := IntegritySubjects.trans h1 h2
 
 end
 

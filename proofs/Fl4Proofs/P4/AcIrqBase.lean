@@ -20,7 +20,6 @@ open Classical
 noncomputable section
 
 variable {L Z : Type} 
-variable {ioAbs : Fl4Spec.IoPort → L}
 
 /-! ### Queue-neutral frames -/
 
@@ -40,7 +39,7 @@ theorem Frame.toQ {σ σ' : State Z} (h : Frame σ σ') : FrameQ σ σ' :=
 theorem FrameQ.refl (σ : State Z) : FrameQ σ σ := Frame.toQ (Frame.refl σ)
 
 theorem Integrity.of_frameQ {aag : PASX L} {σ σ' : State Z} (h : FrameQ σ σ') (hm : aag.mayEditReadyQueues) :
-    Integrity aag ioAbs σ σ' where
+    Integrity aag σ σ' where
   obj x := by rw [h.kheap] <;> exact IntegrityObj.refl _ _
   cdt q := Or.inl (by simp [cdtView, h.cdt, h.orig])
   irq i := by rw [h.irqNode, h.irqState] <;> exact IntegrityIrq.refl _ _ _ _
@@ -91,9 +90,9 @@ theorem stateObjsToPolicy_of_eq {σ σ' : State Z} (hk : σ'.kheap = σ.kheap) (
   | scReply _ _ h1 => exact .scReply _ _ (hk ▸ h1)
   | vref _ _ _ h1 => exact .vref_of_keep (VsKeepA.of_heap hk ha) h1
 
-theorem PasRefined.of_frame {aag : PASX L} {σ σ' : State Z} (hp : PasRefined aag ioAbs σ) (hk : σ'.kheap = σ.kheap)
+theorem PasRefined.of_frame {aag : PASX L} {σ σ' : State Z} (hp : PasRefined aag σ) (hk : σ'.kheap = σ.kheap)
     (hc : σ'.cdt = σ.cdt) (hi : σ'.interruptIrqNode = σ.interruptIrqNode)
-    (ha : σ'.archState.x64AsidTable = σ.archState.x64AsidTable) : PasRefined aag ioAbs σ' where
+    (ha : σ'.archState.x64AsidTable = σ.archState.x64AsidTable) : PasRefined aag σ' where
   wf := hp.wf
   replyCapLabel := fun sl r rr h => hp.replyCapLabel sl r rr (by simpa [capsOfState, hk] using h)
   replyGrantLabel := fun sl r rr h hg => hp.replyGrantLabel sl r rr (by simpa [capsOfState, hk] using h) hg
@@ -140,9 +139,9 @@ theorem fl4TimestampState_frame (now : Ticks) (σ : State Z) : Frame σ (fl4Time
 
 /-- `fl4UpdateTimestamp` is integrity-neutral and keeps `PasRefined`. -/
 theorem fl4UpdateTimestamp_iv (aag : PASX L) :
-    IV aag (PasRefined aag ioAbs) (fl4UpdateTimestamp : SMonad Z Unit) (fun _ s => PasRefined aag ioAbs s) := by
+    IV aag (PasRefined aag) (fl4UpdateTimestamp : SMonad Z Unit) (fun _ s => PasRefined aag s) := by
   unfold fl4UpdateTimestamp
-  refine IV.bind (Q' := fun _ s => PasRefined aag ioAbs s) ?_ fun now => ?_
+  refine IV.bind (Q' := fun _ s => PasRefined aag s) ?_ fun now => ?_
   · refine IV.doMachineOp _ (fun ms a ms' h => fl4ReadRawCounter_keep ms h) ?_
     intro a s ms' hs _
     exact PasRefined.of_frame hs rfl rfl rfl rfl

@@ -52,11 +52,11 @@ theorem scStep_closure {aag : PASX L} {activate : Prop} {subjects : Set L} {l : 
 
 /-- **Negative example 1 (general)**: changing the budget of a scheduling context whose label is not a subject
 violates `IntegritySubjects`. -/
-theorem not_integrity_scBudget {aag : PASX L} {ioAbs : IoPort → L} {subjects : Set L} {activate : Prop} {σ σ' : State Z}
+theorem not_integrity_scBudget {aag : PASX L} {subjects : Set L} {activate : Prop} {σ σ' : State Z}
     {p : ObjRef} {sc sc' : SchedContext} {n n' : Nat}
     (hl : aag.objAbs p ∉ subjects) (h0 : σ.kheap p = some (.schedContext sc n))
     (h1 : σ'.kheap p = some (.schedContext sc' n')) (hb : sc'.scBudget ≠ sc.scBudget) :
-    ¬ IntegritySubjects aag ioAbs subjects activate σ σ' := by
+    ¬ IntegritySubjects aag subjects activate σ σ' := by
   intro h
   obtain ⟨sc2, n2, h2, e⟩ := scStep_closure (h.obj p) hl sc n h0
   rw [h1] at h2
@@ -96,10 +96,10 @@ theorem prioStep_closure {aag : PASX L} {activate : Prop} {subjects : Set L} {l 
 
 /-- **Negative example 2 (general)**: changing the priority of a TCB whose label is not a subject violates
 `IntegritySubjects`. -/
-theorem not_integrity_tcbPriority {aag : PASX L} {ioAbs : IoPort → L} {subjects : Set L} {activate : Prop} {σ σ' : State Z}
+theorem not_integrity_tcbPriority {aag : PASX L} {subjects : Set L} {activate : Prop} {σ σ' : State Z}
     {p : ObjRef} {t t' : Tcb} (hl : aag.objAbs p ∉ subjects) (h0 : σ.kheap p = some (.tcb t))
     (h1 : σ'.kheap p = some (.tcb t')) (hb : t'.tcbPriority ≠ t.tcbPriority) :
-    ¬ IntegritySubjects aag ioAbs subjects activate σ σ' := by
+    ¬ IntegritySubjects aag subjects activate σ σ' := by
   intro h
   obtain ⟨t2, h2, e⟩ := prioStep_closure (h.obj p) hl t h0
   rw [h1] at h2
@@ -225,13 +225,13 @@ theorem linkStep_closure {aag : PASX L} {activate : Prop} {subjects : Set L} {l 
 /-- **Negative example 3 (general)**: the reply stack of a scheduling context whose label is not a subject cannot be
 changed by an unauthorised `scPushReply` / `scReturn`: no subject may reply to its label, and every label it has
 `schedBind` over (a context bound across labels included) is neither a subject nor one a subject may reply to. -/
-theorem not_integrity_scReplies {aag : PASX L} {ioAbs : IoPort → L} {subjects : Set L} {activate : Prop} {σ σ' : State Z}
+theorem not_integrity_scReplies {aag : PASX L} {subjects : Set L} {activate : Prop} {σ σ' : State Z}
     {p : ObjRef} {sc sc' : SchedContext} {n n' : Nat}
     (hl : aag.objAbs p ∉ subjects) (h0 : σ.kheap p = some (.schedContext sc n))
     (h1 : σ'.kheap p = some (.schedContext sc' n')) (hb : sc'.scReplies ≠ sc.scReplies)
     (hr : ¬ ∃ s ∈ subjects, (s, .reply, aag.objAbs p) ∈ aag.policy)
     (hs : ∀ y, (aag.objAbs p, .schedBind, y) ∈ aag.policy → y ∉ subjects ∧ ¬ aag.hasAuthToLabel subjects .reply y) :
-    ¬ IntegritySubjects aag ioAbs subjects activate σ σ' := by
+    ¬ IntegritySubjects aag subjects activate σ σ' := by
   intro h
   obtain ⟨sc2, n2, h2, e⟩ := (linkStep_closure (h.obj p) hl).1 sc n h0
   rw [h1] at h2
@@ -241,11 +241,11 @@ theorem not_integrity_scReplies {aag : PASX L} {ioAbs : IoPort → L} {subjects 
 
 /-- **Negative example 4 (general)**: a Reply object whose label is not a subject cannot be linked to a context the
 subjects do not own. -/
-theorem not_integrity_replySc {aag : PASX L} {ioAbs : IoPort → L} {subjects : Set L} {activate : Prop} {σ σ' : State Z}
+theorem not_integrity_replySc {aag : PASX L} {subjects : Set L} {activate : Prop} {σ σ' : State Z}
     {p : ObjRef} {r r' : Reply} (hl : aag.objAbs p ∉ subjects) (h0 : σ.kheap p = some (.reply r))
     (h1 : σ'.kheap p = some (.reply r')) (hb : r'.replySc ≠ r.replySc) (hn : r'.replySc ≠ none)
     (hs : ∀ sc, r'.replySc = some sc → ∀ s ∈ subjects, (aag.objAbs sc, .schedBind, s) ∉ aag.policy) :
-    ¬ IntegritySubjects aag ioAbs subjects activate σ σ' := by
+    ¬ IntegritySubjects aag subjects activate σ σ' := by
   intro h
   obtain ⟨r2, h2, e⟩ := (linkStep_closure (h.obj p) hl).2 r h0
   rw [h1] at h2
@@ -276,6 +276,7 @@ def aag0 : PASX Nat where
   mayChangeDomains := False
   domainAbs _ := ∅
   replyGrantLabels := ∅
+  ioAbs := ioAbs0
 
 theorem aag0_policyWf : aag0.PolicyWf := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -347,13 +348,13 @@ theorem aag0_not_subject_2 : aag0.objAbs 2 ∉ ({aag0.subject} : Set Nat) := by
   simp [aag0]
 
 /-- **Concrete negative example 1**: an unauthorised TCB mutation is rejected. -/
-theorem σ2_not_integrity : ¬ Integrity aag0 ioAbs0 σ1 σ2 := by
+theorem σ2_not_integrity : ¬ Integrity aag0 σ1 σ2 := by
   refine not_integrity_tcbPriority (p := 1) (t := tcb1) (t' := tcb1')
     aag0_not_subject_1 (by simp [σ1]) (by simp [σ2, Function.update]) ?_
   simp [tcb1', tcb1, defaultTcb, defaultPriority]
 
 /-- **Concrete negative example 2**: an unauthorised scheduling-context mutation is rejected. -/
-theorem σ3_not_integrity : ¬ Integrity aag0 ioAbs0 σ1 σ3 := by
+theorem σ3_not_integrity : ¬ Integrity aag0 σ1 σ3 := by
   refine not_integrity_scBudget (p := 2) (sc := sc2) (sc' := sc2') (n := 7) (n' := 7)
     aag0_not_subject_2 (by simp [σ1]) (by simp [σ3, Function.update]) ?_
   simp [sc2']
@@ -361,10 +362,10 @@ theorem σ3_not_integrity : ¬ Integrity aag0 ioAbs0 σ1 σ3 := by
 
 /-- **Negative example 3 (general, x86)**: changing the machine fields of a VCPU (indeed any change of it) whose label is not a subject violates
 `IntegritySubjects` (`IntegrityHyp`; the VCPU atomic step is unconstrained, the hyp clause is what rejects it). -/
-theorem not_integrity_vcpuFields {aag : PASX L} {ioAbs : IoPort → L} {subjects : Set L} {activate : Prop}
+theorem not_integrity_vcpuFields {aag : PASX L} {subjects : Set L} {activate : Prop}
     {σ σ' : State Z} {p : ObjRef} {v v' : VcpuState} (hl : aag.objAbs p ∉ subjects)
     (h0 : σ.kheap p = some (.archObj (.vcpu v))) (h1 : σ'.kheap p = some (.archObj (.vcpu v')))
-    (hb : v'.fields ≠ v.fields) : ¬ IntegritySubjects aag ioAbs subjects activate σ σ' := by
+    (hb : v'.fields ≠ v.fields) : ¬ IntegritySubjects aag subjects activate σ σ' := by
   intro h
   have h2 := h.hyp p hl v (by simp [vcpuAt, h0])
   have h3 : vcpuAt σ' p = some v' := by simp [vcpuAt, h1]
@@ -385,7 +386,7 @@ noncomputable def σ5 : State Unit :=
   { σ1 with kheap := Function.update σ1.kheap 1 (some (.archObj (.vcpu vcpuB'))) }
 
 /-- **Concrete negative example 3**: an unauthorised VCPU field change is rejected. -/
-theorem σ5_not_integrity : ¬ Integrity aag0 ioAbs0 σ4 σ5 := by
+theorem σ5_not_integrity : ¬ Integrity aag0 σ4 σ5 := by
   refine not_integrity_vcpuFields (p := 1) (v := vcpuB) (v' := vcpuB')
     aag0_not_subject_1 (by simp [σ4]) (by simp [σ5]) ?_
   intro h
@@ -399,7 +400,7 @@ noncomputable def σ6 : State Unit :=
   { σ1 with kheap := Function.update σ1.kheap 2 (some (.schedContext sc2p 7)) }
 
 /-- **Concrete negative example 4**: an unauthorised `scPushReply` on a bystander context is rejected. -/
-theorem σ6_not_integrity : ¬ Integrity aag0 ioAbs0 σ1 σ6 := by
+theorem σ6_not_integrity : ¬ Integrity aag0 σ1 σ6 := by
   refine not_integrity_scReplies (p := 2) (sc := sc2) (sc' := sc2p) (n := 7) (n' := 7) aag0_not_subject_2
     (by simp [σ1]) (by simp [σ6, Function.update]) (by simp [sc2p, sc2, defaultSchedContext]) ?_ ?_
   · rintro ⟨s, hs, h⟩; simp [aag0] at hs h; omega
@@ -492,7 +493,7 @@ noncomputable def σsc : State Unit :=
 
 /-- **Concrete negative example (S0 delta 4b)**: a subject with no scheduling-context authority cannot set a
 bystander thread's `tcbSchedContext`: neither disjunct of `tcbSc`'s guard holds in `aag0`. -/
-theorem σsc_not_integrity : ¬ Integrity aag0 ioAbs0 σ1 σsc := by
+theorem σsc_not_integrity : ¬ Integrity aag0 σ1 σsc := by
   intro h
   have hi : Inert (σ1.kheap 1) := by simp [σ1, Inert, tcb1, defaultTcb]
   have hf := (aag0_inert_closure (by simpa [aag0] using h.obj 1) hi).1
@@ -517,7 +518,7 @@ theorem aag0_no_double_schedBind : ¬ ∃ sl : Nat, (∃ s ∈ ({0} : Set Nat), 
   omega
 
 /-- The relation is not empty: the unchanged state is related to itself. -/
-theorem σ1_integrity : Integrity aag0 ioAbs0 σ1 σ1 := Integrity.refl _ _ _
+theorem σ1_integrity : Integrity aag0 σ1 σ1 := Integrity.refl _ _
 
 end
 

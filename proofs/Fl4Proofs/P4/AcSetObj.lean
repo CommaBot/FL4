@@ -15,7 +15,6 @@ open Classical
 noncomputable section
 
 variable {L Z : Type}  {aag : PASX L}
-variable {ioAbs : Fl4Spec.IoPort → L}
 
 /-- Objects that are neither ASID pools nor VCPUs (the objects `IntegrityAsids` / `IntegrityHyp` look at). -/
 def NonArchObj : KernelObject → Prop
@@ -51,7 +50,7 @@ theorem Integrity.of_setObject {σ σ' : State Z} (hm : aag.mayEditReadyQueues) 
     (hmach : MachineKeep σ.machineState σ'.machineState) (harch : σ'.archState = σ.archState)
     (ho : NonArchObj old) (hn : NonArchObj new) (hfpu : ∀ hw, objFpu hw old = objFpu hw new)
     (hobj : IntegrityObj (IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs p)) (some old) (some new)) :
-    Integrity aag ioAbs σ σ' where
+    Integrity aag σ σ' where
   obj x := by
     by_cases hx : x = p
     · subst hx; rw [hk, Function.update_self, hold] <;> exact hobj
