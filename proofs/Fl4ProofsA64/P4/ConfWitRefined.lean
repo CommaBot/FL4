@@ -313,7 +313,7 @@ theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ
       rcases w.st with hn | hb
       · exact hall _ _ _ hp (hn _ _ h2)
       · rw [hb] at h2
-        have h2' : (o', a) = (0, Auth.receive) := h2
+        have h2' : (y, a) = (0, Auth.receive) := h2
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj h2'
         exact hrecv _ _ hs hb
     | bound oref oref' a h1 h2 =>
