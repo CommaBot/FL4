@@ -19,6 +19,9 @@ Goal theorems (state at `σp`; transport from `σ` by `Carry`/`VsKeepA` as in S4
 `decodeAsidControl_ok` / `decodeAsidPool_ok`: from `(ok inv, s') ∈ decodeAsidControlInvocation label args cte cap ex σ` (resp. pool) with
 `HeldAt aag σ cte (.archObjectCap cap)`, `∀ c ∈ ex, HeldAt aag σ c.2 c.1` (`HeldAt`: `AcPerformS3b`) and `X : JStage3EntryA …`, conclude `s' = σ` and `AsidCtlInvOk aag σ inv` / `AsidPoolInvOk`.
 
+## Prerequisite on the S3b side (MakePool only)
+`AcPerformS3b.ArchInvOk.arch` has no `σp.curDomain = σ.curDomain`, but `retypeRegionWith_step` (MakePool) needs `aag.subject ∈ aag.domainAbs σp.curDomain`; `pasCurDomain_of_entry` gives it at `σ`. `perform_arch` already receives such an equation where it calls `D.perf oper rfl s5 C hcd …`; add a hypothesis `(hcd : σp.curDomain = σ.curDomain)` to `ArchInvOk.arch` and pass it in `perform_arch` (one-line change in `AcPerformS3b.lean`). `Carry` itself has no `curDomain` field (and `FrameC` neither), so do not try to get it from `Carry`.
+
 ## Decode facts (peel with `bindE_ok`, `whenE_ok`, `unlessE_ok`, `returnOk_ok`, `liftE_ok` in `P4/AcVsDec1.lean`; pattern: `decodeFrInvMap_facts`)
 * MakePool (`Decode.lean decodeAsidControlInvocation`): `ex[0] = (.untypedCap false p n _, parent)`, `n = pageBits`, `frame = p`, `base = ucast … <<< asidLowBits` (free ASID table entry),
   `slot = destSlot` from `lookupTargetSlot root (toBl index) depth` with `root = ex[1].1`.
