@@ -33,6 +33,9 @@ inductive Auth where
   /-- FL4 (S1, Architect ruling 2026-12-06): the label of a thread whose TCB timer fires a notification it is bound to
   (a notification cap with the read right, or a TCB's bound notification) has this authority over that notification. -/
   | timerBound
+  /-- FL4 MCS (S0 delta 2, Architect): a notification cap, whatever its rights, may be named by `schedContextBind`
+  (`decodeSchedContextBind` checks no `AllowRead`, as in seL4 MCS). -/
+  | ntfnBind
 deriving DecidableEq, Repr
 
 /-- l4v `'a auth_graph`. -/
@@ -90,7 +93,14 @@ def PolicyWf (aag : PAS L O I A D) : Prop :=
   -- a fired TCB timer signals the notification its thread is bound to, with the timer owner's authority
   (aag.mayFireTimers → ∀ l n, (l, .timerBound, n) ∈ aag.policy → (aag.subject, .notify, n) ∈ aag.policy) ∧
   -- the subject may change domains only if it belongs to every domain
-  (aag.mayChangeDomains → ∀ d, aag.subject ∈ aag.domainAbs d)
+  (aag.mayChangeDomains → ∀ d, aag.subject ∈ aag.domainAbs d) ∧
+  -- FL4 MCS (S0 delta 2, G1): a sender may hand the context it is bound to, to a receiver of the endpoint
+  (∀ s t ep sc, (s, .syncSend, ep) ∈ aag.policy → (t, .receive, ep) ∈ aag.policy → (sc, .schedBind, s) ∈ aag.policy →
+      (sc, .schedBind, t) ∈ aag.policy) ∧
+  -- FL4 MCS (S0 delta 2, G1): a reply returns it to the caller
+  (∀ t c sc, (t, .reply, c) ∈ aag.policy → (sc, .schedBind, t) ∈ aag.policy → (sc, .schedBind, c) ∈ aag.policy) ∧
+  -- FL4 MCS (S0 delta 2, Architect): whoever may bind a notification to a context is the context's peer
+  (∀ s n, (s, .ntfnBind, n) ∈ aag.policy → (n, .schedBind, s) ∈ aag.policy)
 
 end PAS
 
@@ -171,28 +181,35 @@ theorem IntegrityRelQ.trans {L O I A D T : Type} {aag : PAS L O I A D} {subjects
 address, `ts` / `ts'` the thread states of the two states (`tcb_states_of_state`), `ipc p'` the authorised IPC buffer
 range of thread `p'` in the *initial* state, `recv` is l4v `can_receive_ipc`, `running` the running state. -/
 inductive IntegrityMem {L O I A D W TS : Type} (aag : PAS L O I A D) (subjects : Set L) (objAbsOf : O → L)
-    (recv : TS → Prop) (running : TS → Prop) (ts ts' : O → Option TS) (ipc : O → Set O) (p : O) (w w' : W) :
-    Prop where
-  | lrefl : objAbsOf p ∈ subjects → IntegrityMem aag subjects objAbsOf recv running ts ts' ipc p w w'
-  | orefl : w = w' → IntegrityMem aag subjects objAbsOf recv running ts ts' ipc p w w'
-  | write : aag.hasAuthTo subjects .write p → IntegrityMem aag subjects objAbsOf recv running ts ts' ipc p w w'
+    (recv : TS → Prop) (running : TS → Prop) (blk : TS → Prop) (ts ts' : O → Option TS) (ipc : O → Set O) (p : O)
+    (w w' : W) : Prop where
+  | lrefl : objAbsOf p ∈ subjects → IntegrityMem aag subjects objAbsOf recv running blk ts ts' ipc p w w'
+  | orefl : w = w' → IntegrityMem aag subjects objAbsOf recv running blk ts ts' ipc p w w'
+  | write : aag.hasAuthTo subjects .write p → IntegrityMem aag subjects objAbsOf recv running blk ts ts' ipc p w w'
   | ipcBuf (p' : O) :
       (∃ a, ts p' = some a ∧ recv a) → (∃ a, ts' p' = some a ∧ running a) → p ∈ ipc p' →
-      objAbsOf p' ∉ subjects → IntegrityMem aag subjects objAbsOf recv running ts ts' ipc p w w'
+      objAbsOf p' ∉ subjects → IntegrityMem aag subjects objAbsOf recv running blk ts ts' ipc p w w'
+  /-- **FL4 MCS** (S0 delta 2, G10/G11): the IPC buffer of a thread blocked on a send / reply (`blk`) in the initial
+  state may be written by a subject that has `.reply` authority to its label (the reply transfer, the timeout fault).
+  No terminal-state condition, so `trans` needs only the backward fact `hBackB`. -/
+  | replyBuf (p' : O) :
+      (∃ a, ts p' = some a ∧ blk a) → aag.hasAuthToLabel subjects .reply (objAbsOf p') → p ∈ ipc p' →
+      objAbsOf p' ∉ subjects → IntegrityMem aag subjects objAbsOf recv running blk ts ts' ipc p w w'
 
 
 /-- l4v `integrity_mem` transitivity (`integrity_trans`'s `intm` step). The three hypotheses are the thread-state
 facts l4v proves from object integrity (`can_receive_ipc_backward`, `auth_ipc_buffers_tro`, `tsos_tro_running`);
 `ipc` / `ipc'` are the IPC-buffer ranges of the first and second initial state. -/
 theorem IntegrityMem.trans {L O I A D W TS : Type} {aag : PAS L O I A D} {subjects : Set L} {objAbsOf : O → L}
-    {recv running : TS → Prop} {ts ts' ts'' : O → Option TS} {ipc ipc' : O → Set O} {p : O} {w w' w'' : W}
+    {recv running blk : TS → Prop} {ts ts' ts'' : O → Option TS} {ipc ipc' : O → Set O} {p : O} {w w' w'' : W}
+    (hBackB : ∀ p', (∃ a, ts' p' = some a ∧ blk a) → objAbsOf p' ∉ subjects → ∃ a, ts p' = some a ∧ blk a)
     (hBack : ∀ p', (∃ a, ts' p' = some a ∧ recv a) → objAbsOf p' ∉ subjects → ∃ a, ts p' = some a ∧ recv a)
     (hIpc : ∀ p', p ∈ ipc' p' → objAbsOf p' ∉ subjects → p ∈ ipc p')
     (hFwd : ∀ p', (∃ a, ts' p' = some a ∧ running a) → objAbsOf p' ∉ subjects →
       ∃ a, ts'' p' = some a ∧ running a)
-    (h1 : IntegrityMem aag subjects objAbsOf recv running ts ts' ipc p w w')
-    (h2 : IntegrityMem aag subjects objAbsOf recv running ts' ts'' ipc' p w' w'') :
-    IntegrityMem aag subjects objAbsOf recv running ts ts'' ipc p w w'' := by
+    (h1 : IntegrityMem aag subjects objAbsOf recv running blk ts ts' ipc p w w')
+    (h2 : IntegrityMem aag subjects objAbsOf recv running blk ts' ts'' ipc' p w' w'') :
+    IntegrityMem aag subjects objAbsOf recv running blk ts ts'' ipc p w w'' := by
   cases h1 with
   | lrefl h => exact .lrefl h
   | write h => exact .write h
@@ -202,12 +219,21 @@ theorem IntegrityMem.trans {L O I A D W TS : Type} {aag : PAS L O I A D} {subjec
     | write h => exact .write h
     | orefl e' => exact .orefl (e.trans e')
     | ipcBuf p' hr hrun hp hl => exact .ipcBuf p' (hBack p' hr hl) hrun (hIpc p' hp hl) hl
+    | replyBuf p' hb ha hp hl => exact .replyBuf p' (hBackB p' hb hl) ha (hIpc p' hp hl) hl
+  | replyBuf p' hb ha hp hl =>
+    cases h2 with
+    | lrefl h => exact .lrefl h
+    | write h => exact .write h
+    | orefl _ => exact .replyBuf p' hb ha hp hl
+    | ipcBuf _ _ _ _ _ => exact .replyBuf p' hb ha hp hl
+    | replyBuf _ _ _ _ _ => exact .replyBuf p' hb ha hp hl
   | ipcBuf p' hr hrun hp hl =>
     cases h2 with
     | lrefl h => exact .lrefl h
     | write h => exact .write h
     | orefl _ => exact .ipcBuf p' hr (hFwd p' hrun hl) hp hl
     | ipcBuf _ _ _ _ _ => exact .ipcBuf p' hr (hFwd p' hrun hl) hp hl
+    | replyBuf _ _ _ _ _ => exact .ipcBuf p' hr (hFwd p' hrun hl) hp hl
 
 /-- l4v `integrity_device`. -/
 inductive IntegrityDevice {L O I A D W : Type} (aag : PAS L O I A D) (subjects : Set L) (objAbsOf : O → L)

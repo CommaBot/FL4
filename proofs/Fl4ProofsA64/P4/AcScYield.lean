@@ -92,7 +92,7 @@ theorem yieldBlock_iv (hmq : aag.mayEditReadyQueues) {sc : ObjRef} (hown : aag.o
   · refine IV.bind (Q' := fun _ s => PasRefined aag s)
       (fun σ hs y hy => PIV.threadSet (f := tcbYieldToUpdate fun _ => some sc) hs.2
         (fun x => TcbPolEq.yieldTo x _) σ hs.1 y hy) fun _ => ?_
-    refine IV.bind (Q' := fun _ s => PasRefined aag s) (PIV.updateSc_owned hown fun s => Or.inl rfl) fun _ => ?_
+    refine IV.bind (Q' := fun _ s => PasRefined aag s) (PIV.updateSc_owned hown (fun s => Or.inl rfl) (fun s => rfl)) fun _ => ?_
     refine IV.bind (Q' := fun _ s => PasRefined aag s) (tcbSchedAction_piv hmq _ _) fun _ => ?_
     refine IV.bind (Q' := fun _ s => PasRefined aag s) (tcbSchedAction_piv hmq _ _) fun _ => ?_
     refine IV.bind (Q' := fun _ s => PasRefined aag s) (tcbSchedAction_piv hmq _ _) fun _ => ?_

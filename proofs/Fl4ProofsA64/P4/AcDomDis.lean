@@ -20,7 +20,7 @@ variable {L Z : Type} [StateExt Z] {aag : PASA L}
 /-- The subject belongs to every domain when it may change domains. -/
 theorem PolicyWf.subject_mem_domainAbs (hwf : aag.PolicyWf) (hm : aag.mayChangeDomains) (d : Domain) :
     aag.subject ∈ aag.domainAbs d :=
-  hwf.2.2.2.2.2.2.2.2.2.2.2 hm d
+  hwf.2.2.2.2.2.2.2.2.2.2.2.1 hm d
 
 /-- **`invokeDomain` keeps `Integrity ∧ PasRefined`**, the domain premise discharged by `mayChangeDomains`. -/
 theorem invokeDomain_of_mayChange (hmq : aag.mayEditReadyQueues) (hwf : aag.PolicyWf) (hm : aag.mayChangeDomains)
