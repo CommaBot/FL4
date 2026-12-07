@@ -51,8 +51,11 @@ theorem runSw_out {σ : State Unit} {d sc : ObjRef} {c : SchedContext} {n : Nat}
   have dsc : sc ≠ d := fun e => by rw [e, hk] at hsc; cases hsc
   have ksc : (updK σ d (.tcb { x with tcbState := .running })).kheap sc = some (.schedContext c n) := by
     rw [updK_kheap, Function.update_of_ne dsc]; exact hsc
-  rw [nd_bind_one hset, nd_bind_one (getTcbObjRef_eq kd), hxs]
-  refine (nd_bind_one (ifSporadic_nop ksc hsp) _).trans ?_
+  have hg : getTcbObjRef (Z := Unit) Tcb.tcbSchedContext d (updK σ d (.tcb { x with tcbState := .running })) =
+      ({(some sc, updK σ d (.tcb { x with tcbState := .running }))}, False) := by
+    rw [getTcbObjRef_eq kd]; simp [hxs]
+  rw [nd_bind_one hset, nd_bind_one hg]
+  rw [nd_bind_one (ifSporadic_nop ksc hsp)]
   rw [possibleSwitchTo_eq kd hq]
   rfl
 
