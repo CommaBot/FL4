@@ -1,8 +1,10 @@
 /-
 P4 (DESIGN.md §9), S1, AArch64: **`sendSignal` integrity.** A signal either makes the notification active (idle with no
-receive-blocked bound thread, or already active: one `troa_ntfn` step with the signaller's `notify` authority) or wakes
-the head of its queue (`updateWaitingNtfn_iv`). Tags (inside `SigInv`): [S] no notification-bound thread is receive-blocked
-(that path unblocks an endpoint, S3's `epUnblock`), [S] `Inv0`, [J-pending] `NtfnQueueBlockedA`; `hauth` is the signaller's authority, discharged by the callers from the policy flags. No other premises.
+receive-blocked bound thread, or already active: one `troa_ntfn` step with the signaller's `notify` authority), wakes
+the head of its queue (`updateWaitingNtfn_iv`), or wakes the receive-blocked bound thread (`wakeBranch_iv`, S1b: `cancelIpc` of a
+thread of another label and one S0 `tcbBoundWake` step). Tags (inside `SigInv`): [S] `Inv0`, [J-pending] `NtfnQueueBlockedA`,
+`BoundShape` (derived at the entries); `hauth` is the signaller's authority, discharged by the callers from the policy flags.
+No other premises.
 -/
 import Fl4ProofsA64.P4.AcWake5
 import Fl4ProofsA64.P4.AcSignalBound4
@@ -68,8 +70,7 @@ theorem setActive_iv (hm : aag.mayEditReadyQueues) (n : ObjRef) (badge : Badge) 
     exact hs.1.bnd tp tc n2 (nt tp _ htc (by simp)) hb
 
 theorem sendSignal_iv (hm : aag.mayEditReadyQueues) (n : ObjRef) (badge : Badge)
-    (hauth : (aag.subject, .notify, aag.objAbs n) ∈ aag.policy) (hnS : n ∈ S)
-    (hchain : ∀ t, BoundWakeChain aag n t) :
+    (hauth : (aag.subject, .notify, aag.objAbs n) ∈ aag.policy) (hnS : n ∈ S) :
     IV aag (fun σ => SigInv aag S σ) (sendSignal n badge : SMonad Z Unit) (fun _ σ => SigInv aag S σ) := by
   unfold sendSignal
   refine IV.bind (Q' := fun x σ => SigInv aag S σ ∧ σ.kheap n = some (.notification x))
@@ -92,7 +93,7 @@ theorem sendSignal_iv (hm : aag.mayEditReadyQueues) (n : ObjRef) (badge : Badge)
       · refine IV.ite' _ _ (fun hr => fun σ hs y hy => ?_) fun _ => ?_
         · obtain ⟨⟨hI, hx⟩, tc, htc, hst⟩ := hs
           rw [hst] at hr
-          exact wakeBranch_iv hm n t badge hauth hnS (hchain t) hI hx hbound htc hr hy
+          exact wakeBranch_iv hm n t badge hauth hnS hI hx hbound htc hr hy
         · exact IV.conseq (setActive_iv hm n badge x hauth) (fun σ hs => hs.1) fun _ _ h => h
   | waitingNtfn queue =>
     cases hbound : x.ntfnBoundTcb <;> dsimp only <;>

@@ -78,7 +78,7 @@ theorem SendK.maybeDonateWake (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p
     {tp : Tcb} (htp : σ.kheap p = some (.tcb tp))
     {x : Unit × State Z} (h : x ∈ ((maybeDonateSc p n : SMonad Z Unit) σ).1) :
     SendK aag σ0 p B x.2 ∧ ∃ osc, x.2.kheap p = some (.tcb { tp with tcbSchedContext := osc }) ∧
-      (osc = tp.tcbSchedContext ∨ (tp.tcbSchedContext = none ∧ osc ≠ none)) ∧
+      (osc = tp.tcbSchedContext ∨ (tp.tcbSchedContext = none ∧ ∃ sc, osc = some sc ∧ (aag.objAbs n, .schedBind, aag.objAbs sc) ∈ aag.policy)) ∧
       ∃ sc0, (∀ q, q ≠ p → q ≠ sc0 → NE (σ.kheap q) (x.2.kheap q)) ∧
         KK (σ.kheap sc0) (x.2.kheap sc0) := by
   unfold maybeDonateSc at h
@@ -91,7 +91,7 @@ theorem SendK.maybeDonateWake (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p
   rw [es1] at h2
   have same : ∀ y : Unit × State Z, y = ((), σ) →
       SendK aag σ0 p B y.2 ∧ ∃ osc, y.2.kheap p = some (.tcb { tp with tcbSchedContext := osc }) ∧
-        (osc = tp.tcbSchedContext ∨ (tp.tcbSchedContext = none ∧ osc ≠ none)) ∧
+        (osc = tp.tcbSchedContext ∨ (tp.tcbSchedContext = none ∧ ∃ sc, osc = some sc ∧ (aag.objAbs n, .schedBind, aag.objAbs sc) ∈ aag.policy)) ∧
         ∃ sc0, (∀ q, q ≠ p → q ≠ sc0 → NE (σ.kheap q) (y.2.kheap q)) ∧
           KK (σ.kheap sc0) (y.2.kheap sc0) := by
     intro y e
@@ -127,7 +127,7 @@ theorem SendK.maybeDonateWake (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p
     have hbp : (aag.objAbs sc, .schedBind, aag.objAbs p) ∈ aag.policy := PolicyWf.donate k.pas.wf hrecv hlink
     obtain ⟨k4, hp4, hq4, hsc4⟩ := k.donateWake hm hsc (est.symm.trans hfree) hnot hlink hbp htp b1
     have f := (inferInstance : IsFC (schedContextResume (Z := Z) sc)).fc _ _ b2
-    refine ⟨k4.fc hm f, some sc, f.keep_obj hp4 (fun _ _ e => by cases e), Or.inr ⟨?_, by simp⟩, sc, fun q a b => ?_, ?_⟩
+    refine ⟨k4.fc hm f, some sc, f.keep_obj hp4 (fun _ _ e => by cases e), Or.inr ⟨?_, sc, rfl, hlink⟩, sc, fun q a b => ?_, ?_⟩
     · rw [← eo1]; exact hnone
     · have h := f.kheap q
       exact NE.trans (Or.inl (hq4 q a b)) h
