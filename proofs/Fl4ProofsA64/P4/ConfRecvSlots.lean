@@ -6,8 +6,9 @@ receiver's CSpace (`lookupCap`), then the target slot (`lookupTargetSlot`), chec
 receiver `thread` of the subject's label it behaves identically (`NdSim`) in two related states provided the buffer is readable.
 
 Hypotheses (the same as the integrity side's `lookupIpcBuffer_recv`/`IpcBufAlignA`, none new): `hal` the buffer is aligned to its size,
-`hnw` it does not wrap, `hrd` every address of the buffer is readable by the subject (l4v `ipc_buffer_has_read_auth`; follows from the
-receiver's frame cap being read-write, to be discharged where the buffer comes from `lookupIpcBuffer`).
+`hnw` it does not wrap, `hrd` every address of the buffer is readable by the subject (l4v `ipc_buffer_has_read_auth`). For a buffer that comes from
+`lookupIpcBuffer true thread`, `hrd` is derived by `ConfIpcBufRead.lookupIpcBuffer_recv_read` + `ptrRange_canRead` (see the corollary there,
+which gives `hal`/`hnw`/`hrd` together).
 
 No [J]/[P]/[W] premises.
 -/
