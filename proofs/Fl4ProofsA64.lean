@@ -2664,3 +2664,11 @@ import Fl4ProofsA64.P4.AcTcbInstK
 import Fl4ProofsA64.P4.AcTcbThread
 import Fl4ProofsA64.P4.AcTcbPrio
 import Fl4ProofsA64.P4.AcTcbPrioK
+import Fl4ProofsA64.P4.AcFinIpc
+import Fl4ProofsA64.P4.AcFinSc
+import Fl4ProofsA64.P4.AcFinBlk
+import Fl4ProofsA64.P4.AcFinBlkCancel
+import Fl4ProofsA64.P4.AcFinBlkArms
+import Fl4ProofsA64.P4.AcFinBlkFin
+import Fl4ProofsA64.P4.AcFinArmsK
+import Fl4ProofsA64.P4.AcTcbInstQ
