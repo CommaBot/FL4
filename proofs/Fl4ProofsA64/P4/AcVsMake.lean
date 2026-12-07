@@ -99,19 +99,17 @@ theorem asidTableSet_step {σ : State Z} (hp : PasRefined aag σ) {fr : ObjRef} 
       mem := fun x => .orefl rfl
       dev := fun x => .orefl rfl
       asids := fun x a => by
-        refine ⟨fun hne => ⟨fun y hy => ?_, fun a' ha0 hh => ?_⟩, fun hn pool hy => ?_⟩
-        · by_cases hh : asidHighBitsOf a = asidHighBitsOf base
-          · rw [ht, hh, Function.update_self] at hy
+        refine ⟨fun hne => ?_, fun hn pool hy => ?_⟩
+        · have hA : asidHighBitsOf a = asidHighBitsOf base := by
+            by_contra hn
+            exact hne (by rw [ht, Function.update_of_ne hn])
+          refine ⟨fun y hy => ?_, fun a' ha0 hh => ?_⟩
+          · rw [ht, hA, Function.update_self] at hy
             cases Option.some.inj hy
             show aag.objAbs fr ∈ ({aag.subject} : Set L)
             rw [hown]; rfl
-          · exact absurd (by rw [ht, Function.update_of_ne hh]) hne
-        · have hh' : asidHighBitsOf a' = asidHighBitsOf base := by
-            by_cases hh : asidHighBitsOf a = asidHighBitsOf base
-            · rw [← hh]; exact hh
-            · exact absurd (by rw [ht, Function.update_of_ne hh]) hne
-          show aag.asidAbs a' ∈ ({aag.subject} : Set L)
-          rw [hrange a' ha0 hh']; rfl
+          · show aag.asidAbs a' ∈ ({aag.subject} : Set L)
+            rw [hrange a' ha0 (hh.trans hA)]; rfl
         · exact ⟨⟨pool, hy⟩, fun pool' h hne => by
             have : pool' = pool := by
               have h' : σ.kheap x = some (.archObj (.asidPool pool')) := h
@@ -137,7 +135,7 @@ theorem asidTableSet_step {σ : State Z} (hp : PasRefined aag σ) {fr : ObjRef} 
         right
         rw [ht, Function.update_self] at hp0
         cases Option.some.inj hp0
-        intro a ha0 hha
+        intro a hha ha0
         have := hrange a ha0 hha
         rw [hown, this]
         exact hp.wf.2.1 _
@@ -170,7 +168,7 @@ theorem performAsidControlInvocation_makePool_step {σ : State Z} (hp : PasRefin
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   obtain ⟨pp, pc⟩ := parent
   unfold performAsidControlInvocation at h
-  have hfr : aag.objAbs frame = aag.subject := hreg frame le_rfl (by have := Nat.pos_pow_of_pos pageBits (by decide : 0 < 2); omega)
+  have hfr : aag.objAbs frame = aag.subject := hreg frame le_rfl (by have := Nat.two_pow_pos pageBits; omega)
   -- deleteObjects
   obtain ⟨y1, hy1, h1⟩ := bind_mem h
   obtain ⟨i1, p1⟩ := deleteObjects_piv hg hreg σ hp y1 hy1
@@ -184,7 +182,6 @@ theorem performAsidControlInvocation_makePool_step {σ : State Z} (hp : PasRefin
   obtain ⟨y3, hy3, h3⟩ := bind_mem h2
   have hpol3 : CapPolicyOk aag y1.2 pp (maxFreeIndexUpdate y2.1) :=
     CapPolicyOk.of_derived (σ' := y1.2) (CapPolicyOk.of_slot p1 hc2) (authDerived_maxFree _) (fun _ _ hh => hh)
-  rw [e2] at hy3
   obtain ⟨i3, p3, -⟩ := setCap_step p1 hpar hpol3 hy3
   obtain ⟨ko, ko', hk3, hup3, e3⟩ := setCap_mem hy3
   have hcd3 : y3.2.curDomain = σ.curDomain := by rw [e3, ← hcd1]; rfl
