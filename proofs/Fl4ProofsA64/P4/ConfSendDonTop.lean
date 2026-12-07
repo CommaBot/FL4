@@ -23,8 +23,8 @@ noncomputable section
 variable {L : Type}
 
 /-- The sender's context is the one its (readable) TCB names: the same in both runs. -/
-theorem owns_unique {aag : PASA L} {l : L} {p e d : ObjRef} {g : Bool} {sc sc' : ObjRef} {s t : State Unit} (hp : aag.canRead p)
-    (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : RecvHead p e d g none s) (ht : RecvHead p e d g none t)
+theorem owns_unique {aag : PASA L} {l : L} {p e d : ObjRef} {g : Bool} {r r' : Option ObjRef} {sc sc' : ObjRef} {s t : State Unit}
+    (hp : aag.canRead p) (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : RecvHead p e d g r s) (ht : RecvHead p e d g r' t)
     (os : ∀ x, s.kheap p = some (.tcb x) → x.tcbSchedContext = some sc)
     (ot : ∀ x, t.kheap p = some (.tcb x) → x.tcbSchedContext = some sc') : sc = sc' := by
   obtain ⟨-, xs, -, hks, -⟩ := hs.xfer
