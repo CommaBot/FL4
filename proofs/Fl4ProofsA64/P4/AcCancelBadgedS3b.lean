@@ -213,7 +213,7 @@ def CnodeDestOk (aag : PASA L) (σ : State Unit) : CnodeInvocation → Prop
   | .revokeCall s => aag.objAbs s.1 = aag.subject
   | .deleteCall s => aag.objAbs s.1 = aag.subject
   | .cancelBadgedSendsCall c => ∃ s : CslotPtr, aag.objAbs s.1 = aag.subject ∧ capsOfState σ s = some c ∧
-      hasCancelSendRights c
+      hasCancelSendRights c ∧ HolderOkA σ s.1
   | _ => True
 
 theorem decodeCnodeDest (hp : PasRefined aag σ) {label : Data} {args : List Data} {cap : Cap} {excaps : List Cap}
@@ -235,10 +235,15 @@ theorem decodeCnodeDest (hp : PasRefined aag σ) {label : Data} {args : List Dat
     exact hdest
   · rw [(returnOkE_ok h).1]
     exact hdest
-  · obtain ⟨c, hc, h⟩ := bindE_getCap h
+  · have holder : HolderOkA σ dest.1 := by
+      rcases bindE_mem h with ⟨c, s1, h1, -⟩ | ⟨e, s1, -, h2⟩
+      · obtain ⟨a, s2, g, -⟩ := liftE_mem h1
+        exact getCap_holderB g
+      · cases (Prod.mk.inj h2).1
+    obtain ⟨c, hc, h⟩ := bindE_getCap h
     obtain ⟨hr, h⟩ := bindE_unless h
     rw [(returnOkE_ok h).1]
-    exact ⟨dest, hdest, hc, hr⟩
+    exact ⟨dest, hdest, hc, hr, holder⟩
   · repeat (obtain ⟨_, _, -, h⟩ := bindE_ok h)
     rw [(returnOkE_ok h).1]
     trivial
@@ -247,11 +252,10 @@ theorem decodeCnodeDest (hp : PasRefined aag σ) {label : Data} {args : List Dat
 /-- **CNode CancelBadgedSends**, from the slot facts at the decode state. -/
 theorem perform_cnode_cancelBadged (hm : aag.mayEditReadyQueues) (hpp : PasRefined aag σp) (I : FinK σ)
     (C : Carry t0 σ σp) {c : Cap} (ha : CnodeDestOk aag σ (.cancelBadgedSendsCall c))
-    (hh : ∀ s : CslotPtr, capsOfState σ s = some c → HolderOkA σ s.1)
     {block call donate : Bool} {y : Except Unit (List Data) × State Unit}
     (h : y ∈ ((fl4PerformInvocation block call donate (.invokeCNode (.cancelBadgedSendsCall c)) :
       PMonad Unit (List Data)) σp).1) : Integrity aag σp y.2 ∧ PasRefined aag y.2 := by
-  obtain ⟨s, hown, hc, hr⟩ := ha
+  obtain ⟨s, hown, hc, hr, hh⟩ := ha
   unfold fl4PerformInvocation at h
   refine arm_unit h fun z hz => ?_
   change z ∈ ((invokeCnode (.cancelBadgedSendsCall c) : PMonad Unit Unit) σp).1 at hz
@@ -266,7 +270,7 @@ theorem perform_cnode_cancelBadged (hm : aag.mayEditReadyQueues) (hpp : PasRefin
     have := hpp.objs _ _ _ (.caps s _ ep .reset hcp (by simp [objRefsAc, objRefs]) (Or.inl rfl))
     rwa [hown] at this
   have hh' : HolderOkA σp s.1 := by
-    rcases hh s hc with ⟨t, ht⟩ | ⟨r, cs, hk, hw⟩
+    rcases hh with ⟨t, ht⟩ | ⟨r, cs, hk, hw⟩
     · obtain ⟨st, ht', _⟩ := C.tcbF _ t ht
       exact Or.inl ⟨_, ht'⟩
     · exact Or.inr ⟨r, cs, (C.other _ _ (fun _ e => by cases e) (fun _ _ e => by cases e)).2 hk, hw⟩
