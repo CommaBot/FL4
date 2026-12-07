@@ -77,7 +77,7 @@ theorem FinK''.ofEntry {S : Type} {st : machine.Store S} [LawfulStore st] {A : T
     {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J7 : JSlotA S} {s : S}
     {a : A} {σ : State Unit} {m : McState}
     (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) : FinK'' σ :=
-  ⟨FinK'.ofEntry X, Links.ofEntry X⟩
+  ⟨FinK'.ofEntry X.toJStage3A, Links.ofEntry X.toJStage3A⟩
 
 end
 
