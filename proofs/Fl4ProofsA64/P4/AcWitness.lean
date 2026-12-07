@@ -154,7 +154,7 @@ theorem wit_irq_integrityA {r : U64} (hL : ∀ n, irqOracle n = BitVec.ofNat 13 
   refine kernelEntryIrq_integrityA h.hA h.hPl h.IE h.h1 h.hCs h.hZ h.hmbA h.hag h.hmax h.htu h.v2 wIrq X h.sact
     h.noSwitch h.hvp h.P h.hClock h.hnd h.V h.C h.CI h.R h.Act h.hNow h.hAr h.hEnt h.hni h.hct h.hsch h.hCharge h.line
     h.hres h.orc h.arch h.PF h.hGap witAag trivial trivial trivial trivial (witAag_refined _) h0
-    (fun n x t tc hx => absurd hx (hnn n x)) (fun y hy => ?_)
+    (fun y hy => ?_)
   have eX := Sched.fl4UpdateTimestamp_eqA (witISA mt sl uw)
   rw [eX] at hy
   have e := Set.mem_singleton_iff.1 hy
