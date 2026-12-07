@@ -1,9 +1,9 @@
 /-
 P4 (DESIGN.md §9), S1b, AArch64: **the receive-blocked bound-thread branch of `sendSignal` is an `Integrity` step** that keeps
 the signal invariant with `BoundShape` in place of `NotRecvBound`. `BoundShape` is local: a thread bound to a notification
-carries the link back, and when it waits on an endpoint it has no fault (what `cancelIpc`'s fault reset needs, `tcbSend`
-does not write the fault). `hchain` stands in for S0's `tcbBoundWake` (delta 6): the net effect on the woken thread, a chain of
-`IntegrityAtomic`s. [S] premises: `hchain`.
+carries the link back (no IPC invariant). `hchain` stands in for S0's `tcbBoundWake` (delta 6): the net effect on the woken thread
+(registers, `running`, **fault reset** as `cancelIpc` does, the context `osc`), a chain of `IntegrityAtomic`s; it is closed and
+true once the atom exists. [S] premises: `hchain`.
 -/
 import Fl4ProofsA64.P4.AcSignalBound3
 import Fl4ProofsA64.P4.AcSignal3
@@ -20,10 +20,10 @@ noncomputable section
 
 variable {L Z : Type} [StateExt Z] {aag : PASA L} {S : Set ObjRef}
 
-/-- [S] A thread bound to a notification has the link back; one blocked on an endpoint has no fault. -/
+/-- A thread bound to a notification has the link back (the notification's side of the binding is the thread's). -/
 def BoundShape (σ : State Z) : Prop :=
   ∀ n x t tc, σ.kheap n = some (.notification x) → x.ntfnBoundTcb = some t → σ.kheap t = some (.tcb tc) →
-    tc.tcbBoundNotification = some n ∧ (receiveBlocked tc.tcbState = true → tc.tcbFault = none)
+    tc.tcbBoundNotification = some n
 
 /-- `SigInv` with `BoundShape` instead of `NotRecvBound`. -/
 structure SigInvB (aag : PASA L) (S : Set ObjRef) (σ : State Z) : Prop where
@@ -46,7 +46,7 @@ theorem PlainKo.ntfn (u : Notification) : PlainKo (.notification u) := by
 theorem wakeBranch_iv (hm : aag.mayEditReadyQueues) (n t : ObjRef) (badge : Badge)
     (hauth : (aag.subject, .notify, aag.objAbs n) ∈ aag.policy)
     (hchain : ∀ (tc : Tcb) e rr pl, tc.tcbState = .blockedOnReceive e rr pl → tc.tcbBoundNotification = some n →
-      tc.tcbFault = none → (aag.objAbs t, .receive, aag.objAbs n) ∈ aag.policy → ∀ a' osc,
+      (aag.objAbs t, .receive, aag.objAbs n) ∈ aag.policy → ∀ a' osc,
       (a' = tc.tcbArch ∨ ∃ regs, a' = setRegs tc.tcbArch regs) →
       (osc = tc.tcbSchedContext ∨ (tc.tcbSchedContext = none ∧ osc ≠ none)) →
       IntegrityObj (IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs t)) (some (.tcb tc))
@@ -55,8 +55,7 @@ theorem wakeBranch_iv (hm : aag.mayEditReadyQueues) (n t : ObjRef) (badge : Badg
     {tc : Tcb} (hb : x.ntfnBoundTcb = some t) (htc : σ.kheap t = some (.tcb tc)) (hr : receiveBlocked tc.tcbState = true)
     {y : Unit × State Z} (h : y ∈ ((wakeBranch t n badge : SMonad Z Unit) σ).1) :
     Integrity aag σ y.2 ∧ SigInvB aag S y.2 := by
-  obtain ⟨hlink, hfault⟩ := hs.bs n x t tc hx hb htc
-  have hf := hfault hr
+  have hlink := hs.bs n x t tc hx hb htc
   obtain ⟨e, rr, pl, hst⟩ : ∃ e rr pl, tc.tcbState = .blockedOnReceive e rr pl := by
     cases hts : tc.tcbState <;> rw [hts] at hr <;> first | exact ⟨_, _, _, rfl⟩ | simp [receiveBlocked] at hr
   have hto : tcbOf σ t = some tc := by unfold tcbOf; rw [htc]
@@ -93,7 +92,7 @@ theorem wakeBranch_iv (hm : aag.mayEditReadyQueues) (n t : ObjRef) (badge : Badg
       · rw [e1]; exact hk
       · rw [hk] at a1; exact absurd (Option.some.inj a1) (hp.1 s m)
   refine ⟨?_, ⟨k'.pas, ?_, ?_, ?_, ?_⟩⟩
-  · refine k'.hold.close hm htc hpy ?_ (hchain tc e rr pl hst hlink hf hn a' osc ha' hosc)
+  · refine k'.hold.close hm htc hpy ?_ (hchain tc e rr pl hst hlink hn a' osc ha' hosc)
       (fun a => .orefl (k'.mem a (by simp)).symm)
     rcases ha' with rfl | ⟨regs, rfl⟩ <;> intro hw <;> rfl
   · intro n' x' q hn' hk hq t' ht'
@@ -120,7 +119,7 @@ theorem wakeBranch_iv (hm : aag.mayEditReadyQueues) (n t : ObjRef) (badge : Badg
     · subst htt
       rw [hpy] at ht'
       cases ht'
-      exact ⟨(hs.bs n' x' t' tc hk0 hb' htc).1, fun e' => by simp [receiveBlocked] at e'⟩
+      exact hs.bs n' x' t' tc hk0 hb' htc
     · exact hs.bs n' x' t' tc' hk0 hb' (back t' _ htt (PlainKo.tcb _) ht')
   · intro t' tc' n' ht' hb'
     by_cases htt : t' = t
