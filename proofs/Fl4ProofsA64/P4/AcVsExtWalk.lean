@@ -157,16 +157,24 @@ theorem extTopPos_ok {σ : State Z} {P : ObjRef → Prop} (g : ExtGeom) {r : Obj
 /-- A root of FL4 kind `k` has the shift of its geometry. -/
 theorem rootShift_of_kind {σ : State Z} {r : ObjRef} {k : ExtRootKind} (hk : k ≠ .stage1)
     (h : rootKindAt σ r = k) : rootShift (σ.kheap r) = k.geom.topShift := by
-  unfold rootKindAt at h
-  unfold extObjAt at h
-  unfold rootShift
-  split at h
-  · rename_i o hk'
-    cases o with
-    | stage2Root f => cases h; simp only [hk']; rfl
-    | highVSpace f => cases h; simp only [hk']; rfl
-  · rename_i hn
+  cases hx : extObjAt σ r with
+  | none =>
+    unfold rootKindAt at h
+    rw [hx] at h
     exact absurd h.symm hk
+  | some o =>
+    have hk' : σ.kheap r = some (.archObj (.ext o)) := by
+      unfold extObjAt at hx
+      split at hx
+      · rename_i o' hk''
+        cases hx
+        exact hk''
+      · cases hx
+    unfold rootKindAt at h
+    rw [hx] at h
+    cases o with
+    | stage2Root f => cases h; rw [hk']; rfl
+    | highVSpace f => cases h; rw [hk']; rfl
 
 end
 
