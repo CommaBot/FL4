@@ -95,6 +95,15 @@ def directReply (aag : PASA L) (subjects : Set L) (owner : L) (t : Tcb) : Prop :
 def setRegs (a : ArchTcb) (regs : UserRegs) : ArchTcb :=
   { a with tcbContext := { a.tcbContext with userRegs := regs } }
 
+/-- `new` agrees with `old` outside the registers `W` (S0 delta 7, P1-1). -/
+def RegsKeep (W : List Register) (old new : UserRegs) : Prop := ∀ r, r ∉ W → new r = old r
+
+/-- The registers `completeYieldTo`'s reply writes: badge, message info and the first message register. -/
+def yieldRegs : List Register := badge_register :: msg_info_register :: msg_registers.take 1
+
+/-- The registers the end of a guest's run writes (`fl4CompleteRun` / `fl4VcpuCheck`). -/
+def vcpuCompleteRegs : List Register := [badge_register, .x2, .x3, .x4, .x5, msg_info_register, faultRegister]
+
 /-- l4v `arch_IP_update`: `NextIP := FaultIP`. -/
 def ipUpdate (a : ArchTcb) : ArchTcb :=
   setRegs a (Function.update a.tcbContext.userRegs nextInstructionRegister
@@ -259,11 +268,13 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
   registers and its yield link is dropped. -/
   | tcbCompleteYieldTo (t : Tcb) (regs : UserRegs) (sl : L) : t.tcbYieldTo ≠ none →
       (∃ s ∈ subjects, (sl, .schedBind, s) ∈ aag.policy) → (sl, .schedBind, l) ∈ aag.policy →
+      RegsKeep yieldRegs t.tcbArch.tcbContext.userRegs regs →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbYieldTo := none }))
   /-- **FL4 MCS** (S0 delta 6, S1b ①): the same completion under `mayActivate` (`activate`), where the yielder's context is
   not the subject's: the yielder's yield link is still required (`tcbYieldTo ≠ none`). -/
   | tcbCompleteYieldToAct (t : Tcb) (regs : UserRegs) : activate → t.tcbYieldTo ≠ none →
+      RegsKeep yieldRegs t.tcbArch.tcbContext.userRegs regs →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbYieldTo := none }))
   /-- **FL4 MCS** (S0 delta 6, S1b ①): under `mayActivate` a context's `scYieldFrom` link, when set, is cleared (nothing else
@@ -325,6 +336,7 @@ inductive IntegrityAtomic (aag : PASA L) (activate : Prop) (subjects : Set L) (l
   run. A thread in `runningVM` is returned to `running` with its result registers and its run link cleared; every other
   field is kept. The VCPU side is `IntegrityHyp`'s `runCaller` clause, the frame writes `IntegrityMem.vmRunBuf`. -/
   | tcbVcpuComplete (t : Tcb) (regs : UserRegs) : t.tcbState = .ext .runningVM → activate →
+      RegsKeep vcpuCompleteRegs t.tcbArch.tcbContext.userRegs regs →
       IntegrityAtomic aag activate subjects l (some (.tcb t))
         (some (.tcb { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running,
                               tcbExt := { t.tcbExt with tcbRunVcpu := none } }))
