@@ -25,17 +25,16 @@ theorem pasRefined_update_same {σ : State Z} (hp : PasRefined aag σ) {p : ObjR
     PasRefined aag { σ with kheap := Function.update σ.kheap p (some ko) } :=
   PasRefined.of_frame hp (Function.update_eq_self_iff.mpr hk.symm) rfl rfl rfl
 
-/-- **[S] entry scope** (S1): no thread has a pending scheduling-context yield (`tcbYieldTo`), and none runs a VCPU
-(`runningVM`). Both are properties of the objects of the entry state. They are kept by every step of the entry
-(`Inv0.of_frameC`, `Inv0.update_tcb`) until `fl4ActivateThread` / `fl4VcpuCheck` read them; the yield-to completion and
-the guest check are the S2 / S4 work. -/
+/-- **[S] entry scope** (S1): no thread runs a VCPU (`runningVM`), a property of the objects of the entry state. It is kept
+by every step of the entry (`Inv0.of_frameC`, `Inv0.update_tcb`) until `fl4VcpuCheck` reads it; the guest check is the S4
+work. (S1b ①: the former `tcbYieldTo = none` half is retired: `fl4ActivateThread_iv` completes a pending yield.) -/
 def Inv0 (σ : State Z) : Prop :=
-  ∀ p t, σ.kheap p = some (.tcb t) → t.tcbYieldTo = none ∧ t.tcbState ≠ .ext .runningVM
+  ∀ p t, σ.kheap p = some (.tcb t) → t.tcbState ≠ .ext .runningVM
 
 theorem Inv0.of_frameC {σ σ' : State Z} (h : Inv0 σ) (hf : FrameC σ σ') : Inv0 σ' :=
   fun q u hq => h q u (hf.back hq (by rintro ⟨a, b, e⟩; cases e))
 
-theorem Inv0.update_tcb {σ : State Z} (h : Inv0 σ) {p : ObjRef} {t' : Tcb} (hy : t'.tcbYieldTo = none)
+theorem Inv0.update_tcb {σ : State Z} (h : Inv0 σ) {p : ObjRef} {t' : Tcb}
     (hs : t'.tcbState ≠ .ext .runningVM) :
     Inv0 { σ with kheap := Function.update σ.kheap p (some (.tcb t')) } := by
   intro q u hq
@@ -43,7 +42,7 @@ theorem Inv0.update_tcb {σ : State Z} (h : Inv0 σ) {p : ObjRef} {t' : Tcb} (hy
   · subst hx
     simp only [Function.update_self, Option.some.injEq, KernelObject.tcb.injEq] at hq
     subst hq
-    exact ⟨hy, hs⟩
+    exact hs
   · exact h q u (by simpa [Function.update_of_ne hx] using hq)
 
 theorem Inv0.same {σ : State Z} (h : Inv0 σ) {p : ObjRef} {ko : KernelObject} (hk : σ.kheap p = some ko) :
@@ -93,9 +92,9 @@ theorem fl4ActivateState_iv (hm : aag.mayEditReadyQueues) (hact : aag.mayActivat
               { tcb with tcbArch := ipUpdate tcb.tcbArch } := by
             subst hpc; rfl
           rw [e]
-          obtain ⟨hy, hv⟩ := hi ct tcb hk
+          have hv := hi ct tcb hk
           refine ⟨Relation.ReflTransGen.single (IntegrityAtomic.tcbActivateRegs tcb hrs hact), fun hw => rfl,
-            ⟨?_, hi.update_tcb hy (by rw [hrs]; simp)⟩, { tcb with tcbArch := ipUpdate tcb.tcbArch }, by simp, hrs⟩
+            ⟨?_, hi.update_tcb (by rw [hrs]; simp)⟩, { tcb with tcbArch := ipUpdate tcb.tcbArch }, by simp, hrs⟩
           exact PasRefined.of_tcbUpdate hs hk rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun x hx => hx)
         · unfold setThreadState
           refine IV.bind (Q' := fun _ σ => PasRefined aag σ ∧ Inv0 σ) ?_ fun _ => IV.ofFC_inv hm (inferInstance : IsFC _).fc
@@ -107,9 +106,9 @@ theorem fl4ActivateState_iv (hm : aag.mayEditReadyQueues) (hact : aag.mayActivat
           · rintro σ t ⟨⟨hs, hi⟩, t0, hk, hrs⟩ hk'
             rw [hk] at hk'
             cases hk'
-            obtain ⟨hy, hv⟩ := hi ct t hk
+            have hv := hi ct t hk
             exact ⟨PasRefined.of_tcbUpdate hs hk rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-              (fun x hx => by simp [tcbStToAuth] at hx), hi.update_tcb hy (by simp)⟩
+              (fun x hx => by simp [tcbStToAuth] at hx), hi.update_tcb (by simp)⟩
     all_goals first
       | exact IV.fail
       | exact IV.pure () (fun σ hs => hs.1)

@@ -4,7 +4,7 @@ P4 (DESIGN.md §9), S3b, AArch64: **which fields of `EntryDebtA` can hold** (the
 | field | verdict | by |
 |---|---|---|
 | `delSrc` | **refutable** as stated (it allows `src = sl`; proved for `src ≠ sl`, `capDeleteOne_caps_ne`) | `delSrc_refutable` |
-| `hooks.hYield` | **refutable** as soon as the policy has two labels | `hYield_refutable` |
+| `hooks.hYield` | retired (S1b ①: `yieldPre_of_links`) | — |
 | `noVM` | holds at `w1` | `AcWitSyscallS3b.wit_hNoVM` |
 | `hooks.fin`, `preempt`, `finish` | unknown (facts of the run's own states; not yet proved at `w1`) | |
 
@@ -32,13 +32,6 @@ theorem twoReply_cap (σ : State Unit) (a b : ObjRef) :
     capsOfState (twoReply σ a b) (a, tcbCnodeIndex 0) = some (.replyCap b ∅) := by
   simp (config := { decide := true }) [capsOfState, twoReply, replyTcb, capOf, tcbCnodeMap, tcbCnodeIndex,
     Function.update_apply]
-
-/-- `hooks.hYield` forces every object into one label. -/
-theorem hYield_refutable {L : Type} (aag : PASA L) (σ : State Unit) (a b : ObjRef) (hab : aag.objAbs a ≠ aag.objAbs b) :
-    ¬ ∀ (σp : State Unit) sc', YieldPre aag sc' σp := fun h =>
-  have hp : PasRefined aag (twoReply σ a b) :=
-    (h (twoReply σ a b) 0 none ((), twoReply σ a b) (by simp [NonDet.when]; rfl)).2.1
-  hab (hp.replyCapLabel (a, tcbCnodeIndex 0) b ∅ (twoReply_cap σ a b))
 
 /-- `delSrc` fails for a refined policy whose subject holds two copies of a cap. -/
 theorem delSrc_refutable (σ0 : State Unit) (a : ObjRef) :

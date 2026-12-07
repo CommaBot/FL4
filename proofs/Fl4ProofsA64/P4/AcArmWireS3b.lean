@@ -4,7 +4,7 @@ facts it takes from the entry (`ArmFacts`, `NtfnQueueBlockedA` by `sigSet_queueB
 premises bundled as `RestHooksA`, so the Send and combined entry tops carry one hook record instead of `ArmRest`.
 
 `RestHooksA` (all **not yet theorems**, S2f / line (b) replace them): `FinFacts` at the post-budget state (`Inv0`, `NotRecvBound`: line (b)),
-`hYield` (retired with line (b)). `ArchInvOk` is `ArmEnv.arch`
+`ArchInvOk` is `ArmEnv.arch`
 (`ArchInvOk.of_ipa`: only the platform width remains). New module.
 -/
 import Fl4ProofsA64.P4.AcArmRestS3b
@@ -27,7 +27,6 @@ variable {Lb : Type}
 /-- The named hooks of `armRest_of_factsB` (module docstring), at the post-budget record `σ`. -/
 structure RestHooksA (aag : PASA Lb) (σ : State Unit) : Prop where
   fin : FinFacts σ
-  hYield : ∀ (σp : State Unit) sc', YieldPre aag sc' σp
 
 section
 variable {S : Type} {st : machine.Store S} [LS : LawfulStore st] {A : Type}
@@ -53,7 +52,7 @@ theorem armRest_entry {aag : PASA Lb}
       sched := schedHookU, rr := fun σp t sS n arch hb y hy => rr_hook σp t sS n arch hb y hy,
       sf := fun σp t c s y hy => invokeFl4Tcb_setFlags_cur t c s σp y hy } H'.fin.1 H'.fin.2
     (sigSet_queueBlocked hMax X.toJStage3A)
-    (fun sl sc k hh hc => (Links.ofEntry X.toJStage3A).noIdleSc sc k ⟨sl, hh, hc⟩) H'.hYield
+    (fun sl sc k hh hc => (Links.ofEntry X.toJStage3A).noIdleSc sc k ⟨sl, hh, hc⟩) (Links.ofEntry X.toJStage3A)
 
 end
 
