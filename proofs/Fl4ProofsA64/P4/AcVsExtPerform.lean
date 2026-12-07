@@ -70,6 +70,36 @@ theorem setCap_derived_tail {σ : State Z} (hp : PasRefined aag σ) {slot : Cslo
     (by obtain ⟨a, b⟩ := slot; exact h)
   exact ⟨i, p⟩
 
+/-- The shared shape of an unmap invocation: an unmap action `m` (keeps the triple), then `setCap` of the derived cap. -/
+theorem unmapTail {σ : State Z} (hp : PasRefined aag σ) {m : SMonad Z Unit} {slot : CslotPtr} {old new : Cap}
+    (hm : ∀ y ∈ (m σ).1, Integrity aag σ y.2 ∧ PasRefined aag y.2 ∧ NvEq σ y.2)
+    (hown : aag.objAbs slot.1 = aag.subject) (hcap : capsOfState σ slot = some old) (hd : AuthDerived new old)
+    {x : List Data × State Z}
+    (h : x ∈ ((m >>= fun _ => (setCap new slot >>= fun _ => (pure ([] : List Data) : SMonad Z (List Data)))
+      : SMonad Z (List Data)) σ).1) :
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+  obtain ⟨⟨u, s1⟩, h1, h2⟩ := bind_mem h
+  obtain ⟨i1, p1, n1⟩ := hm _ h1
+  obtain ⟨⟨u2, s2⟩, h3, h4⟩ := bind_mem h2
+  have hcap1 : capsOfState s1 slot = some old := by rw [n1.caps]; exact hcap
+  obtain ⟨i2, p2⟩ := setCap_derived_tail p1 hown hcap1 hd h3
+  have e4 : x = ([], s2) := pure_mem h4
+  rw [e4]
+  exact ⟨Integrity.trans i1 i2, p2⟩
+
+theorem triple_pure {σ : State Z} (hp : PasRefined aag σ) :
+    ∀ y ∈ ((pure () : SMonad Z Unit) σ).1, Integrity aag σ y.2 ∧ PasRefined aag y.2 ∧ NvEq σ y.2 := fun y hy => by
+  rw [(Prod.mk.inj (pure_mem hy)).2]
+  exact ⟨Integrity.refl _ _, hp, fun _ _ _ => Iff.rfl⟩
+
+theorem triple_when {σ : State Z} (hp : PasRefined aag σ) {c : Prop} {d : Decidable c} {m : SMonad Z Unit}
+    (hm : c → ∀ y ∈ (m σ).1, Integrity aag σ y.2 ∧ PasRefined aag y.2 ∧ NvEq σ y.2) :
+    ∀ y ∈ ((@NonDet.when _ c d m : SMonad Z Unit) σ).1, Integrity aag σ y.2 ∧ PasRefined aag y.2 ∧ NvEq σ y.2 :=
+  fun y hy => by
+    rcases when_memS hy with ⟨hc, h1⟩ | ⟨-, h1⟩
+    · exact hm hc y h1
+    · rw [(Prod.mk.inj h1).2]; exact ⟨Integrity.refl _ _, hp, fun _ _ _ => Iff.rfl⟩
+
 /-- **`performExtVSpace .pageUnmap`** of a frame the subject holds. -/
 theorem performExtPageUnmap_step {σ : State Z} (hp : PasRefined aag σ) {k : ExtRootKind} {cap : ArchCap}
     {slot : CslotPtr}
@@ -77,38 +107,23 @@ theorem performExtPageUnmap_step {σ : State Z} (hp : PasRefined aag σ) {k : Ex
     (hown : aag.objAbs slot.1 = aag.subject) (hcap : capsOfState σ slot = some (.archObjectCap cap))
     {x : List Data × State Z} (h : x ∈ ((performExtVSpace (.pageUnmap k cap slot) : SMonad Z (List Data)) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
-  unfold performExtVSpace at h
-  obtain ⟨⟨u, s1⟩, h1, h2⟩ := bind_mem h
-  have T : Integrity aag σ s1 ∧ PasRefined aag s1 ∧ NvEq σ s1 := by
-    rcases hshape with ⟨p, R, sz, d, m, rfl⟩ | ⟨p, R, sz, d, m, rfl⟩
-    · cases m with
-      | none =>
-        have e := (Prod.mk.inj (pure_mem h1)).2
-        rw [e]; exact ⟨Integrity.refl _ _, hp, fun _ _ _ => Iff.rfl⟩
-      | some av =>
-        obtain ⟨asid, va⟩ := av
-        rcases when_memS h1 with ⟨hk, h1'⟩ | ⟨-, h1'⟩
-        · exact extUnmapPage_step hp (by decide) _ asid va p
-            (asid_of_cap hp hown hcap ⟨va, rfl⟩) h1'
-        · rw [(Prod.mk.inj h1').2]; exact ⟨Integrity.refl _ _, hp, fun _ _ _ => Iff.rfl⟩
-    · cases m with
-      | none =>
-        have e := (Prod.mk.inj (pure_mem h1)).2
-        rw [e]; exact ⟨Integrity.refl _ _, hp, fun _ _ _ => Iff.rfl⟩
-      | some av =>
-        obtain ⟨asid, va⟩ := av
-        exact extUnmapPage_step hp (by decide) _ asid va p (asid_of_cap hp hown hcap ⟨va, rfl⟩) h1
-  obtain ⟨i1, p1, n1⟩ := T
-  obtain ⟨⟨u2, s2⟩, h3, h4⟩ := bind_mem h2
-  have hcap1 : capsOfState s1 slot = some (.archObjectCap cap) := by rw [n1.caps]; exact hcap
-  have hder : AuthDerived (.archObjectCap (extUnmappedFrame cap)) (.archObjectCap cap) := by
-    rcases hshape with ⟨p, R, sz, d, m, rfl⟩ | ⟨p, R, sz, d, m, rfl⟩
-    · exact derived_unmapped_frame p R sz d m
-    · exact derived_unmapped_s2frame p R sz d m
-  obtain ⟨i2, p2⟩ := setCap_derived_tail p1 hown hcap1 hder h3
-  have e4 : x = ([], s2) := pure_mem h4
-  rw [e4]
-  exact ⟨Integrity.trans i1 i2, p2⟩
+  rcases hshape with ⟨p, R, sz, d, m, rfl⟩ | ⟨p, R, sz, d, m, rfl⟩
+  · cases m with
+    | none =>
+      exact unmapTail hp (triple_pure hp) hown hcap (derived_unmapped_frame p R sz d none) h
+    | some av =>
+      obtain ⟨asid, va⟩ := av
+      exact unmapTail hp (triple_when hp fun _ => fun y hy =>
+        extUnmapPage_step hp (by decide) _ asid va p (asid_of_cap hp hown hcap ⟨va, rfl⟩) hy)
+        hown hcap (derived_unmapped_frame p R sz d _) h
+  · cases m with
+    | none =>
+      exact unmapTail hp (triple_pure hp) hown hcap (derived_unmapped_s2frame p R sz d none) h
+    | some av =>
+      obtain ⟨asid, va⟩ := av
+      exact unmapTail hp (fun y hy =>
+        extUnmapPage_step hp (by decide) _ asid va p (asid_of_cap hp hown hcap ⟨va, rfl⟩) hy)
+        hown hcap (derived_unmapped_s2frame p R sz d _) h
 
 theorem NvEq.trans' {σ σ' σ'' : State Z} (h1 : NvEq σ σ') (h2 : NvEq σ' σ'') : NvEq σ σ'' :=
   fun q ko hv => (h2 q ko hv).trans (h1 q ko hv)
@@ -131,11 +146,11 @@ theorem mapMx_clear {ptT : PtType} (hall : ∀ a : Word, aag.objAbs (tableBase p
     have e : x = ((), σ) := h
     rw [e]
     exact ⟨Integrity.refl _ _, hp, fun _ _ _ => Iff.rfl⟩
-  | a :: as, σ, x, hp, h => by
+  | a :: rest, σ, x, hp, h => by
     obtain ⟨⟨u, s1⟩, h1, h2⟩ := bind_mem (show x ∈ ((storePte ptT a .invalidPTE >>= fun _ =>
-      NonDet.mapMx (fun sl => storePte ptT sl .invalidPTE) as : SMonad Z Unit) σ).1 from h)
+      NonDet.mapMx (fun sl => storePte ptT sl .invalidPTE) rest : SMonad Z Unit) σ).1 from h)
     obtain ⟨i1, p1, n1⟩ := storePte_clear_triple hp (hall a) h1
-    obtain ⟨i2, p2, n2⟩ := mapMx_clear hall as s1 p1 h2
+    obtain ⟨i2, p2, n2⟩ := mapMx_clear hall rest s1 p1 h2
     exact ⟨Integrity.trans i1 i2, p2, NvEq.trans' n1 n2⟩
 
 /-- **`performExtVSpace .tableUnmap`** of a page table the subject holds. `hall`: every slot of the table lies in a
@@ -148,26 +163,15 @@ theorem performExtTableUnmap_step {σ : State Z} (hp : PasRefined aag σ) {k : E
     {x : List Data × State Z} (h : x ∈ ((performExtVSpace (.tableUnmap k (.pageTableCap p t m) slot) :
       SMonad Z (List Data)) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
-  unfold performExtVSpace at h
-  obtain ⟨⟨u, s1⟩, h1, h2⟩ := bind_mem h
-  have T : Integrity aag σ s1 ∧ PasRefined aag s1 ∧ NvEq σ s1 := by
-    cases m with
-    | none =>
-      have e := (Prod.mk.inj (pure_mem h1)).2
-      rw [e]; exact ⟨Integrity.refl _ _, hp, fun _ _ _ => Iff.rfl⟩
-    | some av =>
-      obtain ⟨asid, va⟩ := av
-      obtain ⟨⟨u1, s1'⟩, hA, hB⟩ := bind_mem h1
-      obtain ⟨i1, p1, n1⟩ := extUnmapTable_step hp hk asid va p (asid_of_cap hp hown hcap ⟨va, rfl⟩) hA
-      obtain ⟨i2, p2, n2⟩ := mapMx_clear hall _ s1' p1 hB
-      exact ⟨Integrity.trans i1 i2, p2, NvEq.trans' n1 n2⟩
-  obtain ⟨i1, p1, n1⟩ := T
-  obtain ⟨⟨u2, s2⟩, h3, h4⟩ := bind_mem h2
-  have hcap1 : capsOfState s1 slot = some (.archObjectCap (.pageTableCap p t m)) := by rw [n1.caps]; exact hcap
-  obtain ⟨i2, p2⟩ := setCap_derived_tail p1 hown hcap1 (derived_unmapped_pt p t m) h3
-  have e4 : x = ([], s2) := pure_mem h4
-  rw [e4]
-  exact ⟨Integrity.trans i1 i2, p2⟩
+  cases m with
+  | none => exact unmapTail hp (triple_pure hp) hown hcap (derived_unmapped_pt p t none) h
+  | some av =>
+    obtain ⟨asid, va⟩ := av
+    refine unmapTail hp (fun y hy => ?_) hown hcap (derived_unmapped_pt p t _) h
+    obtain ⟨⟨u1, s1'⟩, hA, hB⟩ := bind_mem hy
+    obtain ⟨i1, p1, n1⟩ := extUnmapTable_step hp hk asid va p (asid_of_cap hp hown hcap ⟨va, rfl⟩) hA
+    obtain ⟨i2, p2, n2⟩ := mapMx_clear hall _ s1' p1 hB
+    exact ⟨Integrity.trans i1 i2, p2, NvEq.trans' n1 n2⟩
 
 end
 
