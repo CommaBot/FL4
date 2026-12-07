@@ -92,7 +92,7 @@ theorem VsReach.of_poolGrow {σ σ' : State Z} {pl R : ObjRef} {f : AsidPool} {l
     (ha : σ'.archState.armAsidTable = σ.archState.armAsidTable)
     (hR : ∃ pt0, σ.kheap R = some (.archObj (.pageTable pt0)) ∧
       ∀ e0, PteIn (.archObj (.pageTable pt0)) e0 → e0 = .invalidPTE)
-    {q : ObjRef} {sh : Nat} (hr : VsReach σ' q sh) : VsReach σ q sh ∨ q = R := by
+    (hent : ent = .asidPoolVSpace R) {q : ObjRef} {sh : Nat} (hr : VsReach σ' q sh) : VsReach σ q sh ∨ q = R := by
   obtain ⟨pt0, hpt0, hemp⟩ := hR
   have hRpl : R ≠ pl := by
     intro e; subst e; rw [hold] at hpt0; cases hpt0
@@ -126,6 +126,8 @@ theorem VsReach.of_poolGrow {σ σ' : State Z} {pl R : ObjRef} {f : AsidPool} {l
           by_cases hl : lo' = lo
           · subst hl
             simp at hlo'
+            rw [hent] at hlo'
+            simp at hlo'
             exact absurd hlo'.symm hrR
           · simp [Function.update_of_ne hl] at hlo'; exact ⟨lo', hlo'⟩
         rcases ih with ih | hq
@@ -148,7 +150,7 @@ theorem stateVrefs_poolGrow {σ σ' : State Z} {pl R : ObjRef} {f : AsidPool} {a
     x ∈ stateVrefs σ q ∨ (aag.objAbs q, x.2, aag.objAbs x.1) ∈ aag.policy := by
   obtain ⟨sh, ko, hr, hq, hx⟩ := hx
   have hR := hm.root
-  rcases VsReach.of_poolGrow hold hk ha hR hr with hr0 | hqR
+  rcases VsReach.of_poolGrow hold hk ha hR hent hr with hr0 | hqR
   · by_cases hqp : q = pl
     · subst hqp
       rw [hk, Function.update_self] at hq
