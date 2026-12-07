@@ -143,30 +143,30 @@ theorem FRm.mapM {v : ObjRef} {α β : Type} {f : α → SMonad Z β} (h : ∀ a
   | a :: rest => FRm.bind (h a) fun _ => FRm.bind (FRm.mapM h rest) fun _ => FRm.pure _
 
 /-- A machine operation that keeps memory, device and FPU state. -/
-def MK3 {α : Type} (m : NonDet MachineState α) : Prop :=
+def MK3B {α : Type} (m : NonDet MachineState α) : Prop :=
   ∀ ms y, y ∈ (m ms).1 → y.2.underlyingMemory = ms.underlyingMemory ∧ y.2.deviceState = ms.deviceState ∧
     y.2.fpuState = ms.fpuState
 
-theorem MK3.of_MKp {α : Type} {m : NonDet MachineState α} (h : MKp m) : MK3 m :=
+theorem MK3B.of_MKp {α : Type} {m : NonDet MachineState α} (h : MKp m) : MK3B m :=
   fun ms y hy => ⟨(h ms y hy).mem, (h ms y hy).dev, (h ms y hy).fpu⟩
 
-theorem MK3.bind {α β : Type} {m : NonDet MachineState α} {f : α → NonDet MachineState β} (h1 : MK3 m)
-    (h2 : ∀ a, MK3 (f a)) : MK3 (m >>= f) := by
+theorem MK3B.bind {α β : Type} {m : NonDet MachineState α} {f : α → NonDet MachineState β} (h1 : MK3B m)
+    (h2 : ∀ a, MK3B (f a)) : MK3B (m >>= f) := by
   intro ms y hy
   obtain ⟨z, hz, hy'⟩ := hy
   obtain ⟨a1, b1, c1⟩ := h1 ms z hz
   obtain ⟨a2, b2, c2⟩ := h2 z.1 z.2 y hy'
   exact ⟨a2.trans a1, b2.trans b1, c2.trans c1⟩
 
-theorem MK3.modify (f : MachineState → MachineState)
+theorem MK3B.modify (f : MachineState → MachineState)
     (h : ∀ s, (f s).underlyingMemory = s.underlyingMemory ∧ (f s).deviceState = s.deviceState ∧
-      (f s).fpuState = s.fpuState) : MK3 (NonDet.modify f) := by
+      (f s).fpuState = s.fpuState) : MK3B (NonDet.modify f) := by
   intro ms y hy
   have : y = ((), f ms) := hy
   subst this
   exact h ms
 
-theorem FRm.doMachineOp {v : ObjRef} {α : Type} {mop : NonDet MachineState α} (hk : MK3 mop) :
+theorem FRm.doMachineOp {v : ObjRef} {α : Type} {mop : NonDet MachineState α} (hk : MK3B mop) :
     FRm v (doMachineOp mop : SMonad Z α) := by
   intro s hc x hx
   obtain ⟨y, hy, hx1⟩ := hx
@@ -392,43 +392,43 @@ theorem FlushRel.integrity {v : ObjRef} {σ σ' : State Z} (hv : aag.objAbs v = 
 
 /-! ## The hardware operations keep memory, device and FPU state -/
 
-theorem mk3_lift (f : MachineRestMonad Unit) : MK3 (machineOpLift f) := MK3.of_MKp (MKp.machineOpLift f)
+theorem mk3_lift (f : MachineRestMonad Unit) : MK3B (machineOpLift f) := MK3B.of_MKp (MKp.machineOpLift f)
 
-theorem mk3_dsb : MK3 dsb := by unfold dsb; exact mk3_lift _
-theorem mk3_isb : MK3 isb := by unfold isb; exact mk3_lift _
-theorem mk3_setHCR (w : Word) : MK3 (setHCR w) := by unfold setHCR; exact mk3_lift _
-theorem mk3_gets {α : Type} (f : MachineState → α) : MK3 (NonDet.gets f) := MK3.of_MKp (MKp.gets f)
+theorem mk3_dsb : MK3B dsb := by unfold dsb; exact mk3_lift _
+theorem mk3_isb : MK3B isb := by unfold isb; exact mk3_lift _
+theorem mk3_setHCR (w : Word) : MK3B (setHCR w) := by unfold setHCR; exact mk3_lift _
+theorem mk3_gets {α : Type} (f : MachineState → α) : MK3B (NonDet.gets f) := MK3B.of_MKp (MKp.gets f)
 
-theorem mk3_setGicVcpuCtrlHcr (w : Word32) : MK3 (setGicVcpuCtrlHcr w) := by
+theorem mk3_setGicVcpuCtrlHcr (w : Word32) : MK3B (setGicVcpuCtrlHcr w) := by
   unfold setGicVcpuCtrlHcr
-  exact MK3.bind (MK3.modify _ fun _ => ⟨rfl, rfl, rfl⟩) fun _ => mk3_lift _
+  exact MK3B.bind (MK3B.modify _ fun _ => ⟨rfl, rfl, rfl⟩) fun _ => mk3_lift _
 
-theorem mk3_setSCTLR (w : Word) : MK3 (setSCTLR w) := by
+theorem mk3_setSCTLR (w : Word) : MK3B (setSCTLR w) := by
   unfold setSCTLR
-  exact MK3.bind (MK3.modify _ fun _ => ⟨rfl, rfl, rfl⟩) fun _ => mk3_lift _
+  exact MK3B.bind (MK3B.modify _ fun _ => ⟨rfl, rfl, rfl⟩) fun _ => mk3_lift _
 
-theorem mk3_writeTCR (w : Word) : MK3 (writeTCR w) := by
+theorem mk3_writeTCR (w : Word) : MK3B (writeTCR w) := by
   unfold writeTCR
-  exact MK3.bind (MK3.modify _ fun _ => ⟨rfl, rfl, rfl⟩) fun _ => mk3_lift _
+  exact MK3B.bind (MK3B.modify _ fun _ => ⟨rfl, rfl, rfl⟩) fun _ => mk3_lift _
 
-theorem mk3_enableFpuEL01 : MK3 enableFpuEL01 := by
+theorem mk3_enableFpuEL01 : MK3B enableFpuEL01 := by
   unfold enableFpuEL01
-  exact MK3.bind (MK3.modify _ fun _ => ⟨rfl, rfl, rfl⟩) fun _ => mk3_lift _
+  exact MK3B.bind (MK3B.modify _ fun _ => ⟨rfl, rfl, rfl⟩) fun _ => mk3_lift _
 
-theorem mk3_writeVCPUHardwareReg (reg : VCPUReg) (val : Word) : MK3 (writeVCPUHardwareReg reg val) := by
+theorem mk3_writeVCPUHardwareReg (reg : VCPUReg) (val : Word) : MK3B (writeVCPUHardwareReg reg val) := by
   unfold writeVCPUHardwareReg
-  exact MK3.bind (MK3.modify _ fun _ => ⟨rfl, rfl, rfl⟩) fun _ => mk3_lift _
+  exact MK3B.bind (MK3B.modify _ fun _ => ⟨rfl, rfl, rfl⟩) fun _ => mk3_lift _
 
-theorem mk3_checkExportArchTimer : MK3 checkExportArchTimer := by
+theorem mk3_checkExportArchTimer : MK3B checkExportArchTimer := by
   unfold checkExportArchTimer
-  exact MK3.bind (MK3.modify _ fun _ => ⟨rfl, rfl, rfl⟩) fun _ => mk3_lift _
+  exact MK3B.bind (MK3B.modify _ fun _ => ⟨rfl, rfl, rfl⟩) fun _ => mk3_lift _
 
-theorem mk3_maskInterrupt (b : Bool) (i : Irq) : MK3 (maskInterrupt b i) := by
-  unfold maskInterrupt; exact MK3.modify _ fun _ => ⟨rfl, rfl, rfl⟩
+theorem mk3_maskInterrupt (b : Bool) (i : Irq) : MK3B (maskInterrupt b i) := by
+  unfold maskInterrupt; exact MK3B.modify _ fun _ => ⟨rfl, rfl, rfl⟩
 
-theorem mk3_getGicVcpuCtrlLr (n : Word) : MK3 (getGicVcpuCtrlLr n) := by
+theorem mk3_getGicVcpuCtrlLr (n : Word) : MK3B (getGicVcpuCtrlLr n) := by
   unfold getGicVcpuCtrlLr
-  exact MK3.bind (mk3_lift _) fun _ => mk3_gets _
+  exact MK3B.bind (mk3_lift _) fun _ => mk3_gets _
 
 attribute [local irreducible] doMachineOp
 
@@ -462,7 +462,7 @@ theorem frm_disableVirtTimerNone (v : ObjRef) : FRm v (disableVirtTimer none : S
   exact FRm.bind (FRm.doMachineOp (mk3_writeVCPUHardwareReg _ _)) fun _ =>
     FRm.doMachineOp mk3_checkExportArchTimer
 
-theorem mk3_vcpuDisableOps : MK3 (do
+theorem mk3_vcpuDisableOps : MK3B (do
     setGicVcpuCtrlHcr 0
     dsb
     setSCTLR sctlrDefault
@@ -470,8 +470,8 @@ theorem mk3_vcpuDisableOps : MK3 (do
     setHCR hcrNative
     isb
     enableFpuEL01 : MachineMonad Unit) :=
-  MK3.bind (mk3_setGicVcpuCtrlHcr _) fun _ => MK3.bind mk3_dsb fun _ => MK3.bind (mk3_setSCTLR _) fun _ =>
-    MK3.bind (mk3_writeTCR _) fun _ => MK3.bind (mk3_setHCR _) fun _ => MK3.bind mk3_isb fun _ => mk3_enableFpuEL01
+  MK3B.bind (mk3_setGicVcpuCtrlHcr _) fun _ => MK3B.bind mk3_dsb fun _ => MK3B.bind (mk3_setSCTLR _) fun _ =>
+    MK3B.bind (mk3_writeTCR _) fun _ => MK3B.bind (mk3_setHCR _) fun _ => MK3B.bind mk3_isb fun _ => mk3_enableFpuEL01
 
 theorem frm_vcpuDisableNone (v : ObjRef) : FRm v (vcpuDisable none : SMonad Z Unit) := by
   unfold vcpuDisable
