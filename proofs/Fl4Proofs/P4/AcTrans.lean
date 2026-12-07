@@ -79,6 +79,13 @@ theorem atomic_tcbStep {aag : PASX L} {activate : Prop} {subjects : Set L} {l : 
   | replyLink _ _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | replyUnlinkRecv _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | replyScUnlink _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | scSubjectBound _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | scUnbindNtfn _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | ntfnUnbindSc _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | replyCancelRecv _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | replySetSc _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | replyUnlinkRecvVia _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | replyLinkVia _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | scLink _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | scPushReply _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | epVia _ _ _ _ _ => exact none_tcb (by simp) (by simp)
@@ -106,7 +113,7 @@ theorem atomic_tcbStep {aag : PASX L} {activate : Prop} {subjects : Set L} {l : 
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
       refine ⟨t, rfl, rfl, rfl, fun hc => ?_⟩
-      rcases hst with h | ⟨_, h | h⟩ <;> (simp only []; rw [h] at hc; simp [canReceiveIpc] at hc)
+      rcases hst with h | h | ⟨_, h⟩ <;> (simp only []; rw [h] at hc; simp [canReceiveIpc] at hc)
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
       refine ⟨_, rfl, fun hr => ?_⟩
@@ -142,6 +149,41 @@ theorem atomic_tcbStep {aag : PASX L} {activate : Prop} {subjects : Set L} {l : 
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
       exact ⟨_, rfl, fun hrn => absurd hrn hb.not_running⟩
+  | tcbTimeoutReply t f ep regs sc' st hw ha hp hst =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      refine ⟨t, rfl, rfl, rfl, fun hc => ?_⟩
+      rcases hst with h | h
+      · revert hc h; cases st <;> simp [awaitingReply, canReceiveIpc]
+      · simp [h, canReceiveIpc] at hc
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, fun hrn => by simp [awaitingReply, hrn] at hw⟩
+  | tcbSendVia t regs ep tl hr hp hb =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨t, rfl, rfl, rfl, fun hc => by simp [canReceiveIpc] at hc⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, fun _ => rfl⟩
+  | tcbScReclaim t sc h1 h2 =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨t, rfl, rfl, rfl, fun _ => rfl⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, id⟩
+  | tcbCompleteYieldTo t regs sc h1 h2 =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨t, rfl, rfl, rfl, fun _ => rfl⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, id⟩
   | tcbSc t sc' ha =>
     refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
@@ -150,7 +192,7 @@ theorem atomic_tcbStep {aag : PASX L} {activate : Prop} {subjects : Set L} {l : 
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
       exact ⟨_, rfl, id⟩
-  | tcbTimeoutBlock t f ep pl hw ha hp =>
+  | tcbTimeoutBlock t f ep pl regs sc' hw ha hp =>
     refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
@@ -183,6 +225,81 @@ theorem atomic_tcbStep {aag : PASX L} {activate : Prop} {subjects : Set L} {l : 
       subst h
       exact ⟨_, rfl, id⟩
 
+/-- A chain of atomic steps never puts a thread outside the subjects into a blocked-on-send / blocked-on-reply state
+unless it already was in one (the backward fact `IntegrityMem.trans` needs for `replyBuf`). -/
+def TcbBlk (ko ko' : Option KernelObject) : Prop :=
+  ∀ t', ko' = some (.tcb t') → blockedBR t'.tcbState → ∃ t, ko = some (.tcb t) ∧ blockedBR t.tcbState
+
+theorem TcbBlk.refl (ko : Option KernelObject) : TcbBlk ko ko := fun t' h hb => ⟨t', h, hb⟩
+
+theorem TcbBlk.trans {a b c : Option KernelObject} (h1 : TcbBlk a b) (h2 : TcbBlk b c) : TcbBlk a c := fun t'' h hb => by
+  obtain ⟨tb, hb', hbb⟩ := h2 t'' h hb
+  exact h1 tb hb' hbb
+
+theorem TcbBlk.keep {t t' : Tcb} (h : ¬ blockedBR t'.tcbState ∨ t'.tcbState = t.tcbState) :
+    TcbBlk (some (.tcb t)) (some (.tcb t')) := fun t'' h' hb => by
+  simp only [Option.some.injEq, KernelObject.tcb.injEq] at h'
+  subst h'
+  rcases h with h | h
+  · exact absurd hb h
+  · exact ⟨t, rfl, by rw [← h]; exact hb⟩
+
+theorem TcbBlk.pre {t t' : Tcb} (h : blockedBR t.tcbState) : TcbBlk (some (.tcb t)) (some (.tcb t')) :=
+  fun t'' h' _ => ⟨t, rfl, h⟩
+
+theorem atomic_tcbBlk {aag : PASX L} {activate : Prop} {subjects : Set L} {l : L} {ko ko' : Option KernelObject}
+    (h : IntegrityAtomic aag activate subjects l ko ko') (hl : l ∉ subjects) : TcbBlk ko ko' := by
+  have none_tcb : ∀ {k k' : KernelObject}, (∀ t, k' ≠ .tcb t) → TcbBlk (some k) (some k') := fun hk' =>
+    fun t' h _ => absurd (Option.some.inj h) (hk' t')
+  cases h with
+  | lrefl _ _ hs => exact absurd hs hl
+  | ntfn _ _ _ _ _ _ _ => exact none_tcb (by simp)
+  | ep _ _ _ _ _ _ _ => exact none_tcb (by simp)
+  | epUnblock _ _ _ _ _ _ _ => exact none_tcb (by simp)
+  | scCharge _ _ _ _ _ _ => exact none_tcb (by simp)
+  | scReturn _ _ _ _ _ _ => exact none_tcb (by simp)
+  | replyLink _ _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
+  | replyUnlinkRecv _ _ _ _ _ _ => exact none_tcb (by simp)
+  | replyScUnlink _ _ _ _ => exact none_tcb (by simp)
+  | scSubjectBound _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
+  | scUnbindNtfn _ _ _ _ _ _ _ => exact none_tcb (by simp)
+  | ntfnUnbindSc _ _ _ _ => exact none_tcb (by simp)
+  | replyCancelRecv _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
+  | replySetSc _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
+  | replyUnlinkRecvVia _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
+  | replyLinkVia _ _ _ _ _ _ _ => exact none_tcb (by simp)
+  | scLink _ _ _ _ _ _ => exact none_tcb (by simp)
+  | scPushReply _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
+  | epVia _ _ _ _ _ => exact none_tcb (by simp)
+  | replyDrop _ _ _ _ => exact none_tcb (by simp)
+  | asidPool _ _ _ => exact none_tcb (by simp)
+  | vcpu _ _ => exact none_tcb (by simp)
+  | scNtfnDonate _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
+  | tcbSend t regs ep hd => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
+  | tcbCallDonate t regs ep sc hd hn hs => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
+  | tcbReply t regs st sc' hst hd => exact TcbBlk.keep (Or.inl (by rcases hst with h | h | ⟨_, h⟩ <;> simp [h, blockedBR]))
+  | tcbReceive t ep st sc' hst hsb hr hsc => exact TcbBlk.pre (by cases h' : t.tcbState <;> simp_all [sendBlockedOn, blockedBR])
+  | tcbNtfnWake t regs ntfn sc' f' s' hs hn hr hst hsc hf => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
+  | tcbActivateRegs t hrs hact => exact TcbBlk.keep (Or.inr rfl)
+  | tcbActivateRun t hrs hact => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
+  | tcbRestart t ep hb => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
+  | tcbInactiveFault t ep hb hf => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
+  | tcbTimeoutReply t f ep regs sc' st hw ha hp hst => exact TcbBlk.pre (by cases h' : t.tcbState <;> simp_all [awaitingReply, blockedBR])
+  | tcbSendVia t regs ep tl hr hp hb => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
+  | tcbScReclaim t sc h1 h2 => exact TcbBlk.keep (Or.inr rfl)
+  | tcbCompleteYieldTo t regs sc h1 h2 => exact TcbBlk.keep (Or.inr rfl)
+  | tcbSc t sc' ha => exact TcbBlk.keep (Or.inr rfl)
+  | tcbTimeoutBlock t f ep pl regs sc' hw ha hp => exact TcbBlk.pre (by cases h' : t.tcbState <;> simp_all [awaitingReply, blockedBR])
+  | tcbUnbind t n hb ha => exact TcbBlk.keep (Or.inr rfl)
+  | tcbActivate t hrs hact => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
+  | tcbFpu t a' h1 h2 => exact TcbBlk.keep (Or.inr rfl)
+
+theorem tcbBlk_closure {aag : PASX L} {activate : Prop} {subjects : Set L} {l : L} {ko ko' : Option KernelObject}
+    (h : IntegrityObj (IntegrityAtomic aag activate subjects l) ko ko') (hl : l ∉ subjects) : TcbBlk ko ko' := by
+  induction h with
+  | refl => exact TcbBlk.refl _
+  | tail _ step ih => exact ih.trans (atomic_tcbBlk step hl)
+
 theorem tcbStep_closure {aag : PASX L} {activate : Prop} {subjects : Set L} {l : L} {ko ko' : Option KernelObject}
     (h : IntegrityObj (IntegrityAtomic aag activate subjects l) ko ko') (hl : l ∉ subjects) : TcbStep ko ko' := by
   induction h with
@@ -212,6 +329,21 @@ theorem mem_hBack (hobj : ∀ x, IntegrityObj (IntegrityAtomic aag activate subj
     obtain ⟨t, ht, _, _, hr⟩ := (tcbStep_at hobj hl).1 t' hk
     subst ha
     exact ⟨t.tcbState, by simp [ht], by rw [hr hc]; exact hc⟩
+
+theorem mem_hBackB (hobj : ∀ x, IntegrityObj (IntegrityAtomic aag activate subjects (aag.objAbs x)) (σ.kheap x)
+    (σ'.kheap x)) :
+    ∀ p', (∃ a, tcbStates σ' p' = some a ∧ blockedBR a) → aag.objAbs p' ∉ subjects →
+      ∃ a, tcbStates σ p' = some a ∧ blockedBR a := by
+  rintro p' ⟨a, ha, hc⟩ hl
+  unfold tcbStates tcbOf at ha ⊢
+  cases hk : σ'.kheap p' with
+  | none => simp [hk] at ha
+  | some ko =>
+    cases ko <;> simp [hk] at ha
+    rename_i t'
+    subst ha
+    obtain ⟨t, ht, hb⟩ := tcbBlk_closure (hobj p') hl t' hk hc
+    exact ⟨t.tcbState, by simp [ht], hb⟩
 
 theorem mem_hFwd (hobj : ∀ x, IntegrityObj (IntegrityAtomic aag activate subjects (aag.objAbs x)) (σ.kheap x)
     (σ'.kheap x)) :
@@ -303,7 +435,7 @@ theorem IntegritySubjects.trans {aag : PASX L} {ioAbs : IoPort → L} {subjects 
   irq i := IntegrityIrq.trans (h1.irq i) (h2.irq i)
   rq d p := IntegrityRq.trans (h1.rq d p) (h2.rq d p)
   relq := IntegrityRelQ.trans h1.relq h2.relq
-  mem x := IntegrityMem.trans (mem_hBack h1.obj) (mem_hIpc h1.obj x) (mem_hFwd h2.obj) (h1.mem x) (h2.mem x)
+  mem x := IntegrityMem.trans (mem_hBackB h1.obj) (mem_hBack h1.obj) (mem_hIpc h1.obj x) (mem_hFwd h2.obj) (h1.mem x) (h2.mem x)
   dev x := IntegrityDevice.trans (h1.dev x) (h2.dev x)
   asids := asids_trans h1.asids h2.asids
   hyp x := fun hl v hv => h2.hyp x hl v (h1.hyp x hl v hv)
