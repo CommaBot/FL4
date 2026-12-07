@@ -184,7 +184,7 @@ theorem schedContextDonate_eq {σ : State Unit} {sc d f : ObjRef} {c : SchedCont
   rw [nd_bind_one (updateSchedContext_eq _ ksc)]
   have kd : (updK (donMid σ f xf) sc (.schedContext (scTcbUpdate (fun _ => some d) c) n)).kheap d = some (.tcb xd) := by
     rw [updK_kheap, Function.update_of_ne dsc, donMid_kheap, Function.update_of_ne hfd.symm]; exact hd
-  rw [threadSet_eq _ kd]
+  refine (threadSet_eq _ kd).trans ?_
   rfl
 
 end
