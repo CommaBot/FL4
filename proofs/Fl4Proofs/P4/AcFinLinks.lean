@@ -6,7 +6,7 @@ cap-named notification's SC (when it is an SC object) names the notification bac
 `BRL` step keeps it; the unbind steps that move both sides are proved in pairs (`P4/AcFinNtfnSc`).
 -/
 import Fl4Proofs.P4.AcFinBlkFin
-import Fl4Proofs.P4.AcInvQBridgeA
+import Fl4Proofs.P4.AcInvBridgeXQ
 
 open Aeneas Aeneas.Std Result
 

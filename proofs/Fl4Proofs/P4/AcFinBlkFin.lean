@@ -5,7 +5,7 @@ P4 (DESIGN.md §9), S2f, AArch64: **`finaliseCap` keeps "blocked ⇒ in queue"**
 No premises.
 -/
 import Fl4Proofs.P4.AcFinBlkArms
-import Fl4Proofs.P4.AcInvQBridgeA
+import Fl4Proofs.P4.AcInvBridgeXQ
 
 namespace Fl4Proofs.P4
 

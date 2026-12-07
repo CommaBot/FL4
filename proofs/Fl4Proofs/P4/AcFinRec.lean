@@ -11,7 +11,6 @@ P4 (DESIGN.md §9), S2f, AArch64: **the recursive delete and revoke** (`rec_del`
 
 No premises.
 -/
-import Fl4Proofs.P3.DelSpecA
 import Fl4Proofs.P4.AcFinEmpty
 import Fl4Proofs.P4.AcInvA
 

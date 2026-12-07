@@ -12,9 +12,9 @@ notification (`ObjKeep`), and the caps of TCB and well-formed CNode slots only t
 -/
 import Fl4Proofs.P4.AcFinArms
 import Fl4Proofs.P4.AcInvQA
-import Fl4Proofs.P4.AcInvQBridgeA
+import Fl4Proofs.P4.AcInvBridgeXQ
 import Fl4Proofs.P4.AcInvFrA
-import Fl4Proofs.P4.AcVsBridge
+import Fl4Proofs.P4.AcVsAsid
 
 namespace Fl4Proofs.P4
 
