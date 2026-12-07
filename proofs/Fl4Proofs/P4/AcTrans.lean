@@ -176,7 +176,7 @@ theorem atomic_tcbStep {aag : PASX L} {activate : Prop} {subjects : Set L} {l : 
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
       exact ⟨_, rfl, id⟩
-  | tcbCompleteYieldTo t regs sc h1 h2 =>
+  | tcbCompleteYieldTo t regs sc h1 h2 h3 =>
     refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
@@ -283,7 +283,7 @@ theorem atomic_tcbBlk {aag : PASX L} {activate : Prop} {subjects : Set L} {l : L
   | tcbTimeoutReply t f ep regs sc' st hw ha hp hst => exact TcbBlk.pre (by cases h' : t.tcbState <;> simp_all [awaitingReply, blockedBR])
   | tcbSendVia t regs ep tl hr hp hb => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
   | tcbScReclaim t sc h1 h2 => exact TcbBlk.keep (Or.inr rfl)
-  | tcbCompleteYieldTo t regs sc h1 h2 => exact TcbBlk.keep (Or.inr rfl)
+  | tcbCompleteYieldTo t regs sc h1 h2 h3 => exact TcbBlk.keep (Or.inr rfl)
   | tcbSc t sc' ha => exact TcbBlk.keep (Or.inr rfl)
   | tcbTimeoutBlock t f ep pl regs sc' hw ha hp => exact TcbBlk.pre (by cases h' : t.tcbState <;> simp_all [awaitingReply, blockedBR])
   | tcbUnbind t n hb ha => exact TcbBlk.keep (Or.inr rfl)
