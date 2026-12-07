@@ -46,7 +46,8 @@ theorem SigInv.of_tcbUpdate {σ σ' : State Z} {d : ObjRef} {t t' : Tcb} (hI : S
     by_cases hx : v = d
     · subst hx; rw [hk, Function.update_self] at hv; cases hv; exact absurd rfl (hn _)
     · rw [hk, Function.update_of_ne hx] at hv; exact hv
-  refine ⟨⟨PasRefined.of_tcbUpdate hI.pas hold hk hcdt hirq harch hcaps hbound hvcpu hrun hsc hdom hst, ?_, ?_, ?_, ?_⟩, ?_⟩
+  refine ⟨⟨PasRefined.of_tcbUpdate hI.pas hold hk hcdt hirq harch hcaps hbound hvcpu hrun hsc hdom hst
+    (fun ep r pl h => (hrb (by simp [h, receiveBlocked])).symm.trans h), ?_, ?_, ?_, ?_⟩, ?_⟩
   · intro m y q2 hmS hm hy2 t2 ht2
     have hm' := nt m _ hm (by simp)
     obtain ⟨tc, htc, hts⟩ := hI.qb m y q2 hmS hm' hy2 t2 ht2
