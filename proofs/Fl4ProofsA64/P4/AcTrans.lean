@@ -387,7 +387,13 @@ theorem atomic_tcbRun {aag : PASA L} {activate : Prop} {subjects : Set L} {l : L
        first
          | exact ⟨_, rfl, by simpa using hr⟩
          | (exfalso; simp_all)
-         | (exfalso; rename_i hh; rcases hh with hh | hh | hh <;> simp_all))
+         | (exfalso; simp_all [awaitingReply, callBlocked, allowedCallBlocked]))
+
+theorem tcbRun_closure {aag : PASA L} {activate : Prop} {subjects : Set L} {l : L} {ko ko' : Option KernelObject}
+    (h : IntegrityObj (IntegrityAtomic aag activate subjects l) ko ko') (hl : l ∉ subjects) : TcbRun ko ko' := by
+  induction h with
+  | refl => exact TcbRun.refl _
+  | tail _ step ih => exact ih.trans (atomic_tcbRun step hl)
 
 theorem mem_hBackB (hobj : ∀ x, IntegrityObj (IntegrityAtomic aag activate subjects (aag.objAbs x)) (σ.kheap x)
     (σ'.kheap x)) :
@@ -415,11 +421,7 @@ theorem mem_hBackV (hobj : ∀ x, IntegrityObj (IntegrityAtomic aag activate sub
   | some ko =>
     cases ko <;> simp [hk] at ha
     rename_i t'
-    have hc : TcbRun (σ.kheap p') (σ'.kheap p') := by
-      have := hobj p'
-      induction this with
-      | refl => exact TcbRun.refl _
-      | tail _ step ih => exact ih.trans (atomic_tcbRun step hl)
+    have hc : TcbRun (σ.kheap p') (σ'.kheap p') := tcbRun_closure (hobj p') hl
     obtain ⟨t, ht, hr⟩ := hc t' hk ha
     exact ⟨t.tcbState, by simp [ht], hr⟩
 
