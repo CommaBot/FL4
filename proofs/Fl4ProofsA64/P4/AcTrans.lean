@@ -33,7 +33,7 @@ theorem IntegritySubjects.refl (aag : PASA L) (subjects : Set L) (activate : Pro
     rw [hy] at h
     simp only [Option.some.injEq, KernelObject.archObj.injEq, ArchKernelObj.asidPool.injEq] at h
     exact absurd h hne
-  hyp _ := ⟨rfl, fun _ => ⟨rfl, rfl⟩⟩
+  hyp _ := ⟨rfl, fun _ => ⟨rfl, VcpuRunRel.refl _ _⟩⟩
   fpu _ := fun _ => rfl
 
 theorem Integrity.refl (aag : PASA L) (σ : State Z) : Integrity aag σ σ :=
@@ -366,6 +366,35 @@ theorem mem_hBack (hobj : ∀ x, IntegrityObj (IntegrityAtomic aag activate subj
     subst ha
     exact ⟨t.tcbState, by simp [ht], by rw [hr hc]; exact hc⟩
 
+/-- No atomic step puts a thread of another label into the guest-running state. -/
+def TcbRun (ko ko' : Option KernelObject) : Prop :=
+  ∀ t', ko' = some (.tcb t') → t'.tcbState = .ext .runningVM → ∃ t, ko = some (.tcb t) ∧ t.tcbState = .ext .runningVM
+
+theorem TcbRun.refl (ko : Option KernelObject) : TcbRun ko ko := fun t' h hr => ⟨t', h, hr⟩
+
+theorem TcbRun.trans {a b c : Option KernelObject} (h1 : TcbRun a b) (h2 : TcbRun b c) : TcbRun a c := fun t'' h hr => by
+  obtain ⟨tb, hb, hrb⟩ := h2 t'' h hr
+  exact h1 tb hb hrb
+
+theorem atomic_tcbRun {aag : PASA L} {activate : Prop} {subjects : Set L} {l : L} {ko ko' : Option KernelObject}
+    (h : IntegrityAtomic aag activate subjects l ko ko') (hl : l ∉ subjects) : TcbRun ko ko' := by
+  have keep : ∀ {t t' : Tcb}, (t'.tcbState = t.tcbState ∨ t'.tcbState ≠ .ext .runningVM) →
+      TcbRun (some (.tcb t)) (some (.tcb t')) := fun hs t'' h hr => by
+    simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+    subst h
+    rcases hs with e | e
+    · exact ⟨t, rfl, by rw [e] at *; exact hr⟩
+    · exact absurd hr e
+  have none_tcb : ∀ {k k' : KernelObject}, (∀ t, k' ≠ .tcb t) → TcbRun (some k) (some k') := fun hk' t' h =>
+    absurd (Option.some.inj h) (hk' t')
+  cases h <;> first
+    | exact absurd ‹_› hl
+    | exact none_tcb (by simp)
+    | exact keep (Or.inl rfl)
+    | exact keep (Or.inr (by simp))
+    | exact keep (Or.inr (by rename_i hh; simp [hh]))
+    | skip
+
 theorem mem_hBackB (hobj : ∀ x, IntegrityObj (IntegrityAtomic aag activate subjects (aag.objAbs x)) (σ.kheap x)
     (σ'.kheap x)) :
     ∀ p', (∃ a, tcbStates σ' p' = some a ∧ blockedBR a) → aag.objAbs p' ∉ subjects →
@@ -380,6 +409,26 @@ theorem mem_hBackB (hobj : ∀ x, IntegrityObj (IntegrityAtomic aag activate sub
     subst ha
     obtain ⟨t, ht, hb⟩ := tcbBlk_closure (hobj p') hl t' hk hc
     exact ⟨t.tcbState, by simp [ht], hb⟩
+
+theorem mem_hBackV (hobj : ∀ x, IntegrityObj (IntegrityAtomic aag activate subjects (aag.objAbs x)) (σ.kheap x)
+    (σ'.kheap x)) :
+    ∀ p', (∃ a, tcbStates σ' p' = some a ∧ a = ThreadState.ext ExtThreadState.runningVM) → aag.objAbs p' ∉ subjects →
+      ∃ a, tcbStates σ p' = some a ∧ a = ThreadState.ext ExtThreadState.runningVM := by
+  rintro p' ⟨a, ha, rfl⟩ hl
+  unfold tcbStates tcbOf at ha ⊢
+  cases hk : σ'.kheap p' with
+  | none => simp [hk] at ha
+  | some ko =>
+    cases ko <;> simp [hk] at ha
+    rename_i t'
+    subst ha
+    have hc : TcbRun (σ.kheap p') (σ'.kheap p') := by
+      have := hobj p'
+      induction this with
+      | refl => exact TcbRun.refl _
+      | tail _ step ih => exact ih.trans (atomic_tcbRun step hl)
+    obtain ⟨t, ht, hr⟩ := hc t' hk rfl
+    exact ⟨t.tcbState, by simp [ht], hr⟩
 
 theorem mem_hFwd (hobj : ∀ x, IntegrityObj (IntegrityAtomic aag activate subjects (aag.objAbs x)) (σ.kheap x)
     (σ'.kheap x)) :
@@ -470,11 +519,11 @@ theorem IntegritySubjects.trans {aag : PASA L} {subjects : Set L} {activate : Pr
   irq i := IntegrityIrq.trans (h1.irq i) (h2.irq i)
   rq d p := IntegrityRq.trans (h1.rq d p) (h2.rq d p)
   relq := IntegrityRelQ.trans h1.relq h2.relq
-  mem x := IntegrityMem.trans (mem_hBackB h1.obj) (mem_hBack h1.obj) (mem_hIpc h1.obj x) (mem_hFwd h2.obj) (h1.mem x) (h2.mem x)
+  mem x := IntegrityMem.trans (mem_hBackB h1.obj) (mem_hBack h1.obj) (mem_hBackV h1.obj) (mem_hIpc h1.obj x) (mem_hFwd h2.obj) (h1.mem x) (h2.mem x)
   dev x := IntegrityDevice.trans (h1.dev x) (h2.dev x)
   asids := asids_trans h1.asids h2.asids
   hyp x := ⟨(h1.hyp x).1.trans (h2.hyp x).1, fun hl =>
-    ⟨((h1.hyp x).2 hl).1.trans ((h2.hyp x).2 hl).1, ((h1.hyp x).2 hl).2.trans ((h2.hyp x).2 hl).2⟩⟩
+    ⟨((h1.hyp x).2 hl).1.trans ((h2.hyp x).2 hl).1, VcpuRunRel.trans ((h1.hyp x).2 hl).2 ((h2.hyp x).2 hl).2⟩⟩
   fpu x := fun hl => (h1.fpu x hl).trans (h2.fpu x hl)
 
 theorem Integrity.trans {aag : PASA L} {σ σ' σ'' : State Z} (h1 : Integrity aag σ σ') (h2 : Integrity aag σ' σ'') :
