@@ -19,7 +19,7 @@ variable {L Z : Type} [HasIoAbs L] [StateExt Z] {aag : PASX L}
 theorem authDerived_freeIndex (g : Nat → Nat) (c : Cap) : AuthDerived (freeIndexUpdate g c) c := by
   cases c with
   | untypedCap d p b f =>
-    exact ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun r r' h => (by cases h), fun a asid h => (by cases h), fun _ h => h⟩
+    exact ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun r r' h => (by cases h), fun a asid h => (by cases h), fun _ h => h, fun _ _ _ _ h => (by cases h)⟩
   | _ => exact AuthDerived.refl _
 
 /-- **`setUntypedCapAsFull`** on a slot of the subject's objects. -/

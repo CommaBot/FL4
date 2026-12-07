@@ -19,6 +19,7 @@ theorem AuthDerived.null (c : Cap) : AuthDerived .nullCap c where
   reply r r' h := by cases h
   asid a asid h := by cases h
   irq i h := by simp [capIrqsControlled] at h
+  io f l o q h := by cases h
 
 /-! ## Rights -/
 
@@ -77,8 +78,11 @@ theorem AuthDerived.of_parts {new src : Cap} (refs : ∀ o, o ∈ objRefsAc new 
     (ut : ∀ o, o ∈ untypedRange new → o ∈ untypedRange src)
     (rep : ∀ r r', new = .replyCap r r' → ∃ r'', src = .replyCap r r'' ∧ (Rights.allowGrant ∈ r' → Rights.allowGrant ∈ r''))
     (asid : ∀ a asid, new = .archObjectCap a → asid ∈ acapAsid a → ∃ a', src = .archObjectCap a' ∧ asid ∈ acapAsid a')
-    (irq : ∀ i, i ∈ capIrqsControlled new → i ∈ capIrqsControlled src) : AuthDerived new src :=
-  ⟨refs, auth, ut, rep, asid, irq⟩
+    (irq : ∀ i, i ∈ capIrqsControlled new → i ∈ capIrqsControlled src)
+    (io : ∀ f l o q, new = .archObjectCap (.ioPortCap f l o) → f ≤ q → q ≤ l →
+      ∃ f' l' o', src = .archObjectCap (.ioPortCap f' l' o') ∧ f' ≤ q ∧ q ≤ l' := by intro _ _ _ _ h; cases h) :
+    AuthDerived new src :=
+  ⟨refs, auth, ut, rep, asid, irq, io⟩
 
 /-- **`maskCap` only removes authority.** -/
 theorem authDerived_maskCap (R : CapRights) (c : Cap) : AuthDerived (maskCap R c) c := by
@@ -105,28 +109,15 @@ theorem authDerived_maskCap (R : CapRights) (c : Cap) : AuthDerived (maskCap R c
       (fun r0 r0' h => by cases h; exact ⟨r, rfl, hmono⟩) (fun a asid h => by cases h) (fun i h => h)
   | archObjectCap a =>
     cases a with
-    | frameCap p r sz d m =>
-      show AuthDerived (Cap.archObjectCap (.frameCap p (validateVmRights (r ∩ R)) sz d m))
-        (Cap.archObjectCap (.frameCap p r sz d m))
+    | pageCap dev p r m sz mp =>
+      show AuthDerived (Cap.archObjectCap (.pageCap dev p (validateVmRights (r ∩ R)) m sz mp))
+        (Cap.archObjectCap (.pageCap dev p r m sz mp))
       exact AuthDerived.of_parts (fun _ h => h)
         (vspaceCapRightsToAuth_mono (fun x hx => (validateVmRights_sub _ x hx).1))
         (fun o h => h) (fun r r' h => by cases h)
         (fun a' asid h ha => by
           cases h
           exact ⟨_, rfl, ha⟩) (fun i h => h)
-    | ext e =>
-      cases e with
-      | stage2FrameCap p r sz d m =>
-        show AuthDerived (Cap.archObjectCap (.ext (.stage2FrameCap p (validateVmRights (r ∩ R)) sz d m)))
-          (Cap.archObjectCap (.ext (.stage2FrameCap p r sz d m)))
-        exact AuthDerived.of_parts (fun _ h => h)
-          (vspaceCapRightsToAuth_mono (fun x hx => (validateVmRights_sub _ x hx).1))
-          (fun o h => h) (fun r r' h => by cases h)
-          (fun a' asid h ha => by
-            cases h
-            exact ⟨_, rfl, ha⟩) (fun i h => h)
-      | stage2VSpaceCap p m => exact AuthDerived.refl _
-      | highVSpaceCap p m => exact AuthDerived.refl _
     | _ => exact AuthDerived.refl _
   | _ => exact AuthDerived.refl _
 

@@ -3161,3 +3161,11 @@ import Fl4Proofs.P4.AcSched2
 import Fl4Proofs.P4.AcSched3
 import Fl4Proofs.P4.AcSched4
 import Fl4Proofs.P4.AcSchedIV
+import Fl4Proofs.P4.AcCsIns
+import Fl4Proofs.P4.AcCsMove
+import Fl4Proofs.P4.AcCsSwap
+import Fl4Proofs.P4.AcCsDerive
+import Fl4Proofs.P4.AcCsDerive2
+import Fl4Proofs.P4.AcCsLookup
+import Fl4Proofs.P4.AcCsDecode
+import Fl4Proofs.P4.AcNegFpu
