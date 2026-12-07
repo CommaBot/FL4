@@ -241,7 +241,7 @@ theorem PasRefined.of_tcbScSet {σ : State Z} (hp : PasRefined aag σ) {t : ObjR
   have hxt : tcbOf σ t = some x := by simp [tcbOf, hk]
   refine ⟨hp.wf, fun i => hp.irqMap i, fun p t' h => ?_, fun x0 a y h => ?_, fun l a l' h => ?_, fun l a l' h => ?_,
     fun sl r rr h => hp.replyCapLabel sl r rr (by rwa [hcaps] at h),
-    fun t x ep r pl h hst => hp.recvReplyLabel t x ep r pl (hot t _ (fun _ h => by cases h) h) hst⟩
+    ?_⟩
   · by_cases hqt : p = t
     · subst hqt
       simp only [updHeap, Function.update_self, Option.some.injEq, KernelObject.tcb.injEq] at h
@@ -329,6 +329,19 @@ theorem PasRefined.of_tcbScSet {σ : State Z} (hp : PasRefined aag σ) {t : ObjR
   · apply hp.irqs
     cases h with
     | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by rwa [hcaps] at h1) h2
+  · intro q y ep r pl hqq hst
+    have hty : tcbOf (updHeap σ t (.tcb x')) q = some y := by unfold tcbOf; rw [hqq]
+    rcases hq q y hty with ⟨hqt, hyy⟩ | ⟨hne, hold⟩
+    · subst hyy
+      subst hqt
+      rcases he.state with h | h
+      · exact hp.recvReplyLabel _ x ep r pl hk (h.symm.trans hst)
+      · exfalso
+        rw [hst] at h
+        have hm : (ep, Auth.receive) ∈ tcbStToAuth (.blockedOnReceive ep (some r) pl) := Or.inl rfl
+        rw [h] at hm
+        simp at hm
+    · exact hp.recvReplyLabel q y ep r pl (kheap_of_tcbOf hold) hst
 
 
 theorem PasRefined.of_replyUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjRef} {r r' : Reply}
