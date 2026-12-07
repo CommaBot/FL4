@@ -134,8 +134,8 @@ theorem receiveIpc_reads_respects (aag : PASA L) (l : L) (block : Bool) (badge :
     · exact ⟨hw.thread, hu⟩
     · exact ⟨hx, hu⟩
   exact hpn.or hbd
-    (fun s t hI hA hs hb => by obtain ⟨n, ht, -⟩ := hb; exact unbound_not_bound hp hI hA (unb s hs) ht.1)
-    (fun s t hI hA hb ht => by obtain ⟨n, hs, -⟩ := hb; exact bound_not_unbound hp hI hA hs.1 (unb t ht))
+    (fun s t hI hA hs hb => by obtain ⟨n, ht, -⟩ := hb; exact unbound_not_bound hp hI hA (unb s hs) ht)
+    (fun s t hI hA hb ht => by obtain ⟨n, hs, -⟩ := hb; exact bound_not_unbound hp hI hA hs (unb t ht))
 
 /-- The covered branches of `receiveIpc p (endpointCap e …) true (replyCap r m)`: a waiting Call, with or without Grant. -/
 def RecvReplyPre (aag : PASA L) (p e r : ObjRef) (σ : State Unit) : Prop :=
