@@ -2652,6 +2652,7 @@ import Fl4ProofsA64.P4.AcIpcEntry
 import Fl4ProofsA64.P4.AcIpcCancel
 import Fl4ProofsA64.P4.AcIpcRecvDisp
 import Fl4ProofsA64.P4.AcIpcCarry
+import Fl4ProofsA64.P4.AcPerformS3b
 import Fl4ProofsA64.P4.AcInvBufA
 import Fl4ProofsA64.P4.AcInvCurA
 import Fl4ProofsA64.P4.AcFinEmpty
