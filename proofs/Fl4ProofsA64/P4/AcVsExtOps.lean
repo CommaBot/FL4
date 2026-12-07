@@ -43,7 +43,7 @@ theorem performFlush_piv (type : FlushType) (vs ve : VSpaceRef) (ps : Paddr) (sp
 theorem performVspaceInvocation_piv (iv : VSpaceInvocation) : PIV aag (performVspaceInvocation iv : SMonad Z Unit) := by
   cases iv with
   | vspaceNothing => exact PIV.pure _
-  | vspaceFlush type s e ps sp asid => exact performFlush_piv _ _ _ _ _ _
+  | vspaceFlush type s e ps sp asid => exact performFlush_piv type s e ps sp asid
 
 /-- **`performExtVSpace .flush`**: cache maintenance only. -/
 theorem performExtFlush_step {σ : State Z} (hp : PasRefined aag σ) (i : VSpaceInvocation) {x : List Data × State Z}
