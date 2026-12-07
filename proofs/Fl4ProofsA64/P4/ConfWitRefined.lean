@@ -228,6 +228,8 @@ structure WitSt (σ : State Unit) : Prop where
   rep : ∀ p y, σ.kheap p = some (.reply y) → p ≠ 0 ∧ y.replySc = none ∧ ∀ t, y.replyTcb = some t → t ≠ 0
   cn : ∀ p n cs, σ.kheap p = some (.cnode n cs) → p ≠ 0 ∧
     ∀ l c, cs l = some c → c = .nullCap ∨ ∃ e b R, c = .endpointCap e b R ∧ e ≠ 0
+  queue : ∀ e q, σ.kheap e = some (.endpoint q) → ∀ u ∈ q.epQueue, ∃ x, σ.kheap u = some (.tcb x) ∧ EpQueuedSt q e x.tcbState
+  capEp : ∀ p n cs l e b R, σ.kheap p = some (.cnode n cs) → cs l = some (.endpointCap e b R) → ∃ q, σ.kheap e = some (.endpoint q)
   kinds : ∀ p ko, σ.kheap p = some ko → (∃ y, ko = .notification y) ∨ (∃ x, ko = .tcb x) ∨ (∃ q, ko = .endpoint q) ∨
     (∃ y, ko = .reply y) ∨ (∃ n cs, ko = .cnode n cs)
 
@@ -355,6 +357,29 @@ theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ
     cases h with
     | controlled ptr cap irq h1 h2 =>
       rcases (S.caps h1).2 with rfl | ⟨e, b, R, rfl, -⟩ <;> simp [capIrqsControlled] at h2
+
+/-- The cap-reachable queue invariant of a witness state: queued threads are blocked on their endpoint, and no other caps. -/
+theorem WitSt.invQ {σ : State Unit} (S : WitSt σ) : AcInvQcapA σ where
+  epCap := fun sl p b r _ hc => by
+    unfold capsOfState at hc
+    cases hk : σ.kheap sl.1 with
+    | none => rw [hk] at hc; cases hc
+    | some ko =>
+      rw [hk] at hc
+      rcases S.kinds _ _ hk with ⟨y, rfl⟩ | ⟨x, rfl⟩ | ⟨q, rfl⟩ | ⟨y, rfl⟩ | ⟨n, cs, rfl⟩
+      · exact absurd hc (by simp [capOf])
+      · have w := (S.tcb _ _ hk).2
+        have := tcbCnodeMap_null x w.c1 w.c2 w.c3 w.c4 w.c5 w.c6 w.c7 hc
+        cases this
+      · exact absurd hc (by simp [capOf])
+      · exact absurd hc (by simp [capOf])
+      · simp only [capOf] at hc
+        obtain ⟨q, hq⟩ := S.capEp _ _ _ _ _ _ _ hk hc
+        exact ⟨q, hq, S.queue _ _ hq⟩
+  ntfnCap := fun sl p b r _ hc => by
+    rcases (S.caps hc).2 with h | ⟨e, b', R, h, -⟩ <;> cases h
+  replyCap := fun sl r rr _ hc => by
+    rcases (S.caps hc).2 with h | ⟨e, b', R, h, -⟩ <;> cases h
 
 end
 
