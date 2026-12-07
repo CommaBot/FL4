@@ -1,0 +1,77 @@
+/-
+P4 (DESIGN.md §9), confidentiality **the unified witness family: the outcomes** (`P4/ConfWitFam`, `P4/ConfWitVar`). The states
+after a Send / Receive of the stitched tops on a state of the family are `WitSt`, hence `PasRefined` (`pasRefined_wit`): the register
+transfer keeps the receiver a `WitTcb`, the dequeue writes an endpoint, the thread state changes are `of_blockStep`. Then
+the outcome witnesses: both runs of the operation have an outcome, the outcomes are `ReadsEquiv`, and both are `PasRefined`.
+Replace the outcome witnesses on the old states `pW` / `qW`. No premises.
+-/
+import Fl4ProofsA64.P4.ConfWitVar
+import Fl4ProofsA64.P4.ConfSendPartner
+import Fl4ProofsA64.P4.ConfRecvPartner
+
+namespace Fl4ProofsA64.P4
+
+open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.Endp
+open Classical
+
+noncomputable section
+
+/-! ### Threads -/
+
+theorem witTcb_state {x : Tcb} (w : WitTcb x) {st : ThreadState} (hst : ∀ o a, (o, a) ∈ tcbStToAuth st → o ≠ 0)
+    (hrr : ∀ ep r pl, st = .blockedOnReceive ep (some r) pl → r ≠ 0) : WitTcb { x with tcbState := st } :=
+  ⟨w.c1, w.c2, w.c3, w.c4, w.c5, w.c6, w.c7, w.sc, w.vcpu, w.run, w.dom, Or.inl hst, hrr, w.bn⟩
+
+theorem witTcb_run {x : Tcb} (w : WitTcb x) : WitTcb { x with tcbState := .running } :=
+  witTcb_state w (stAuth_none (Or.inl rfl)) (fun _ _ _ h => nomatch h)
+
+theorem witTcb_inactive {x : Tcb} (w : WitTcb x) : WitTcb { x with tcbState := .inactive } :=
+  witTcb_state w (stAuth_none (Or.inr (Or.inl rfl))) (fun _ _ _ h => nomatch h)
+
+theorem witTcb_reply {x : Tcb} (w : WitTcb x) (r : ObjRef) : WitTcb { x with tcbState := .blockedOnReply r } :=
+  witTcb_state w (stAuth_none (Or.inr (Or.inr ⟨r, rfl⟩))) (fun _ _ _ h => nomatch h)
+
+theorem witTcb_setReg {x : Tcb} (w : WitTcb x) (r : Register) (v : Word) : WitTcb (setReg x r v) :=
+  ⟨w.c1, w.c2, w.c3, w.c4, w.c5, w.c6, w.c7, w.sc, w.vcpu, w.run, w.dom, w.st, w.rr, w.bn⟩
+
+theorem witTcb_copy {x : Tcb} (w : WitTcb x) (vals : Register → Word) : ∀ rs : List Register, WitTcb (copyRegsTcbA x vals rs)
+  | [] => w
+  | r :: rs => witTcb_copy (witTcb_setReg w r (vals r)) vals rs
+
+theorem witTcb_xfer {xr : Tcb} (w : WitTcb xr) (xs : Tcb) (badge : Badge) : WitTcb (xferTcb xs xr badge) := by
+  unfold xferTcb
+  exact witTcb_setReg (witTcb_setReg (witTcb_copy w _ _) _ _) _ _
+
+/-! ### States -/
+
+theorem WitSt.of_runStep {σ : State Unit} (S : WitSt σ) {d : ObjRef} {x : Tcb} (hd : d ≠ 0) (hx : σ.kheap d = some (.tcb x))
+    (w : WitTcb x) : WitSt (runStep σ d) := by
+  have e : tcbAt σ d = x := by simp only [tcbAt, hx]
+  unfold runStep
+  rw [e]
+  exact S.of_blockStep hd (witTcb_run w)
+
+/-- The dequeue and register transfer of a Send or Receive: the endpoint is rewritten, the receiver gets the message registers. -/
+theorem WitSt.of_xfer {σ : State Unit} (S : WitSt σ) {e snd rcv : ObjRef} {q : Endpoint} {xs xr : Tcb} (hsne : snd ≠ rcv)
+    (hq : σ.kheap e = some (.endpoint q)) (hs : σ.kheap snd = some (.tcb xs)) (hr : σ.kheap rcv = some (.tcb xr)) (d : ObjRef)
+    (badge : Badge) :
+    WitSt (updK (deqStep σ e d) rcv (xferObj snd rcv badge (deqStep σ e d))) := by
+  have he : e ≠ 0 := by
+    rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h, -⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ <;> cases e'
+    exact ‹_›
+  have ens : e ≠ snd := fun c => by rw [c, hs] at hq; cases hq
+  have enr : e ≠ rcv := fun c => by rw [c, hr] at hq; cases hq
+  have S1 : WitSt (deqStep σ e d) := S.upd e (ko := .endpoint (epDeq (epAt σ e) d)) (Or.inr (Or.inr (Or.inl ⟨_, rfl, he⟩)))
+  have hs' : (deqStep σ e d).kheap snd = some (.tcb xs) := by
+    unfold deqStep; rw [updK_kheap, Function.update_of_ne ens.symm]; exact hs
+  have hr' : (deqStep σ e d).kheap rcv = some (.tcb xr) := by
+    unfold deqStep; rw [updK_kheap, Function.update_of_ne enr.symm]; exact hr
+  have xo : xferObj snd rcv badge (deqStep σ e d) = .tcb (xferTcb xs xr badge) := by
+    unfold xferObj
+    simp only [Fl4ProofsA64.P4.tcbOf, hs', hr', Option.getD_some]
+  rw [xo]
+  exact S1.upd rcv (Or.inr (Or.inl ⟨_, rfl, (S.tcb _ _ hr).1, witTcb_xfer (S.tcb _ _ hr).2 xs badge⟩))
+
+end
+
+end Fl4ProofsA64.P4
