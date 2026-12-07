@@ -2875,3 +2875,7 @@ import Fl4ProofsA64.P4.AcConf
 import Fl4ProofsA64.P4.ConfEquiv
 import Fl4ProofsA64.P4.ConfFrame
 import Fl4ProofsA64.P4.ConfSignal
+import Fl4ProofsA64.P4.ConfStep
+import Fl4ProofsA64.P4.ConfMem
+import Fl4ProofsA64.P4.ConfCdt
+import Fl4ProofsA64.P4.ConfSched
