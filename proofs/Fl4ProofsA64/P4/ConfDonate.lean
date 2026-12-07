@@ -203,17 +203,10 @@ theorem donStep_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEquiv
   subst exf
   have mid : ReadsEquiv aag (donMid s f xfs) (donMid t f xfs) ∧ AffectsEquiv aag l (donMid s f xfs) (donMid t f xfs) := by
     unfold donMid
+    generalize (if s.releaseQueue ≠ [] ∧ the s.releaseQueue.head? = f then true else s.reprogramTimer) = b1
+    generalize (if t.releaseQueue ≠ [] ∧ the t.releaseQueue.head? = f then true else t.reprogramTimer) = b2
     have r1 := rqMap_equiv hI hA xfs.tcbDomain xfs.tcbPriority (tcbSchedDequeue f)
-    have r2 := (⟨r1.1.relDeq f _ _, r1.2.relDeq f _ _⟩ :
-      ReadsEquiv aag (relDeq (rqMap s xfs.tcbDomain xfs.tcbPriority (tcbSchedDequeue f)) f
-        (if s.releaseQueue ≠ [] ∧ the s.releaseQueue.head? = f then true else s.reprogramTimer))
-        (relDeq (rqMap t xfs.tcbDomain xfs.tcbPriority (tcbSchedDequeue f)) f
-          (if t.releaseQueue ≠ [] ∧ the t.releaseQueue.head? = f then true else t.reprogramTimer)) ∧
-      AffectsEquiv aag l (relDeq (rqMap s xfs.tcbDomain xfs.tcbPriority (tcbSchedDequeue f)) f
-        (if s.releaseQueue ≠ [] ∧ the s.releaseQueue.head? = f then true else s.reprogramTimer))
-        (relDeq (rqMap t xfs.tcbDomain xfs.tcbPriority (tcbSchedDequeue f)) f
-          (if t.releaseQueue ≠ [] ∧ the t.releaseQueue.head? = f then true else t.reprogramTimer)))
-    have r3 := write2_equiv r2.1 r2.2 f (NonArch.tcb { xfs with tcbSchedContext := none })
+    have r3 := write2_equiv (r1.1.relDeq f b1 b2) (r1.2.relDeq f b1 b2) f (NonArch.tcb { xfs with tcbSchedContext := none })
       (NonArch.tcb { xfs with tcbSchedContext := none }) fun _ => rfl
     rw [← hI.curThread]
     split_ifs
