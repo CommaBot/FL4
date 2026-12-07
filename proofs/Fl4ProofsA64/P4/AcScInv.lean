@@ -215,7 +215,7 @@ theorem replySc_none_step (hmq : aag.mayEditReadyQueues) {σ : State Z} {r sc : 
   refine ⟨?_, hp.of_replyUpd hk rfl⟩
   rcases hr z hk with hz | hz
   · refine Integrity.of_updAtomic hmq hk trivial trivial (fun hw => rfl) (Relation.ReflTransGen.single ?_)
-    exact IntegrityAtomic.replyScUnlink z sc hz (by rw [hown]; rfl)
+    exact IntegrityAtomic.replyScUnlink z sc hz (by rw [hown]; exact ⟨aag.subject, rfl, hp.wf.2.1 _⟩)
   · have : ({ z with replySc := none } : Reply) = z := by cases z; simp_all
     rw [this]
     have hu : updHeap σ r (.reply z) = σ := by
@@ -437,7 +437,8 @@ theorem schedContextUnbindReply_step (hmq : aag.mayEditReadyQueues) {σ : State 
     | cons r0 rs =>
       have I1 := replySc_none_step hmq hp hown (fun z hz => haux.2 s0 n0 r0 rs hk0 hrep z hz)
         (by simpa [the, hrep] using hy2)
-      exact chainIP I1 (setSc_link_step I1.2 hown (fun s t' ht' => Or.inl ht') h2)
+      exact chainIP I1 (setSc_link_step I1.2 hown (fun s t' ht' => Or.inl ht') h2
+        (fun s r hr' => absurd hr' (by simp [scRepliesUpdate])))
 
 /-- `schedContextUnbindAllTcbs`. -/
 theorem schedContextUnbindAllTcbs_step (hmq : aag.mayEditReadyQueues) {σ : State Z} {sc : ObjRef} {y : Unit × State Z}
