@@ -24,14 +24,16 @@ theorem slots_off {b : Nat} (hb : b = 12 ∨ b = 13) {p slot : Word} (hal : isAl
   obtain ⟨k, hk⟩ := hal
   have hp64 := p.isLt
   rcases hb with rfl | rfl
-  · have hno : p.toNat + 2 ^ 12 ≤ 2 ^ 64 := by omega
+  · have e12 : (mask 12 : Word) = BitVec.ofNat 64 4095 := by unfold mask; decide
+    have hno : p.toNat + 2 ^ 12 ≤ 2 ^ 64 := by omega
     have hb := uptoEnumStep_bound (L := 2 ^ 12) (a := p) (c := p + mask 12) (p := slot) (by decide) (by decide)
-      hno (by decide) (by unfold mask; bv_omega) hs
+      hno (by decide) (by rw [e12]; bv_omega) hs
     rw [BitVec.toNat_sub]
     omega
-  · have hno : p.toNat + 2 ^ 13 ≤ 2 ^ 64 := by omega
+  · have e13 : (mask 13 : Word) = BitVec.ofNat 64 8191 := by unfold mask; decide
+    have hno : p.toNat + 2 ^ 13 ≤ 2 ^ 64 := by omega
     have hb := uptoEnumStep_bound (L := 2 ^ 13) (a := p) (c := p + mask 13) (p := slot) (by decide) (by decide)
-      hno (by decide) (by unfold mask; bv_omega) hs
+      hno (by decide) (by rw [e13]; bv_omega) hs
     rw [BitVec.toNat_sub]
     omega
 
