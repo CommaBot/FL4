@@ -57,6 +57,57 @@ theorem blockStep_cur (σ : State Unit) (t : ObjRef) (x : Tcb) (ts : ThreadState
   unfold blockStep
   split_ifs <;> rfl
 
+/-! ### `replyPush` that donates -/
+
+/-- The state after `replyPush p d r true` that donates the context `sc` (empty stack) of `p` to `d`; `xp`, `xd`, `y` the old TCBs and Reply. -/
+def replyDonStep (σ : State Unit) (p d r sc : ObjRef) (c : SchedContext) (n : Nat) (xp xd : Tcb) (y : Reply) : State Unit :=
+  donStep (bindStep (replyPushStep σ p r) sc r c n { y with replyTcb := some p }) sc d p { c with scReplies := [r] } n
+    { xp with tcbState := .blockedOnReply r } xd
+
+theorem replyPush_don_eq {σ : State Unit} {p d r sc : ObjRef} {c : SchedContext} {n : Nat} {xp xd : Tcb} {y : Reply}
+    (hp : σ.kheap p = some (.tcb xp)) (hxp : xp.tcbSchedContext = some sc) (hd : σ.kheap d = some (.tcb xd))
+    (hxd : xd.tcbSchedContext = none) (hy : σ.kheap r = some (.reply y)) (hsc : σ.kheap sc = some (.schedContext c n))
+    (hcp : c.scTcb = some p) (hs : c.scReplies = []) (pd : p ≠ d) (hq : NoSwitch σ) :
+    replyPush (Z := Unit) p d r true σ = ({((), replyDonStep σ p d r sc c n xp xd y)}, False) := by
+  have pr : p ≠ r := fun e => by rw [e, hy] at hp; cases hp
+  have dr : d ≠ r := fun e => by rw [e, hy] at hd; cases hd
+  have sp : sc ≠ p := fun e => by rw [e, hp] at hsc; cases hsc
+  have sd : sc ≠ d := fun e => by rw [e, hd] at hsc; cases hsc
+  have sr : sc ≠ r := fun e => by rw [e, hy] at hsc; cases hsc
+  have ex : tcbAt σ p = xp := by simp only [tcbAt, hp]
+  have ey : replyAt σ r = y := by simp only [replyAt, hy]
+  have k : (updK σ r (.reply { y with replyTcb := some p })).kheap p = some (.tcb xp) := by
+    rw [updK_kheap, Function.update_of_ne pr, hp]
+  have hS : replyPushStep σ p r = blockStep (updK σ r (.reply { y with replyTcb := some p })) p xp (.blockedOnReply r) := by
+    unfold replyPushStep; rw [ex, ey]
+  have k3sc : (replyPushStep σ p r).kheap sc = some (.schedContext c n) := by
+    rw [hS, blockStep_kheap, Function.update_of_ne sp, updK_kheap, Function.update_of_ne sr]; exact hsc
+  have k3r : (replyPushStep σ p r).kheap r = some (.reply { y with replyTcb := some p }) := by
+    rw [hS, blockStep_kheap, Function.update_of_ne pr.symm, updK_kheap, Function.update_self]
+  have k3p : (replyPushStep σ p r).kheap p = some (.tcb { xp with tcbState := .blockedOnReply r }) := by
+    rw [hS, blockStep_kheap, Function.update_self]
+  have k3d : (replyPushStep σ p r).kheap d = some (.tcb xd) := by
+    rw [hS, blockStep_kheap, Function.update_of_ne pd.symm, updK_kheap, Function.update_of_ne dr]; exact hd
+  have nq3 : NoSwitch (replyPushStep σ p r) := by
+    rw [hS]; exact blockStep_noSwitch hq _ _ _
+  have nq4 : NoSwitch (bindStep (replyPushStep σ p r) sc r c n { y with replyTcb := some p }) := nq3
+  have ksc4 : (bindStep (replyPushStep σ p r) sc r c n { y with replyTcb := some p }).kheap sc =
+      some (.schedContext { c with scReplies := [r] } n) := by
+    unfold bindStep; rw [updK_kheap, Function.update_of_ne sr, updK_kheap, Function.update_self]
+  have kp4 : (bindStep (replyPushStep σ p r) sc r c n { y with replyTcb := some p }).kheap p =
+      some (.tcb { xp with tcbState := .blockedOnReply r }) := by
+    unfold bindStep; rw [updK_kheap, Function.update_of_ne pr, updK_kheap, Function.update_of_ne sp.symm]; exact k3p
+  have kd4 : (bindStep (replyPushStep σ p r) sc r c n { y with replyTcb := some p }).kheap d = some (.tcb xd) := by
+    unfold bindStep; rw [updK_kheap, Function.update_of_ne dr, updK_kheap, Function.update_of_ne sd.symm]; exact k3d
+  unfold replyPush
+  rw [nd_bind_one (getTcbObjRef_eq hp), nd_bind_one (getTcbObjRef_eq hd), nd_bind_one (setReplyTcb_eq (some p) hy),
+    nd_bind_one (setThreadState_block_eq (ts := .blockedOnReply r) k rfl), hxp, hxd]
+  unfold NonDet.when
+  rw [if_pos ⟨Option.some_ne_none _, rfl, rfl⟩]
+  rw [← hS]
+  refine (nd_bind_one (bindScReply_eq k3sc hs k3r) _).trans ?_
+  exact schedContextDonate_eq ksc4 hcp kp4 kd4 pd nq4
+
 end
 
 end Fl4ProofsA64.P4
