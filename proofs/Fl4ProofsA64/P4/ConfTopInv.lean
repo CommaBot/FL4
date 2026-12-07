@@ -53,14 +53,14 @@ theorem receiveIpc_inv_reads_respects (aag : PASA L) (l : L) (block : Bool) (bad
     ReadsRespects aag l (fun σ => EpCapPre aag p e R σ ∧ RecvPre aag p e block σ)
       (receiveIpc p (.endpointCap e badge R) block .nullCap : SMonad Unit Unit) := by
   intro s t hI hA ⟨cs, ps⟩ ⟨ct, pt⟩ x hx y hy
-  exact receiveIpc_reads_respects aag l block badge R p e (cs.canRead_ep hown (Or.inr hr)) s t hI hA ps pt x hx y hy
+  exact receiveIpc_reads_respects aag l block badge R p e hown (cs.canRead_ep hown (Or.inr hr)) s t hI hA ps pt x hx y hy
 
 theorem receiveIpc_reply_inv_reads_respects (aag : PASA L) (l : L) (badge : Badge) (R m : CapRights) (p e r : ObjRef)
     (hown : aag.objAbs p = aag.subject) (hr : Rights.allowRead ∈ R) :
     ReadsRespects aag l (fun σ => EpCapPre aag p e R σ ∧ RecvReplyPre aag p e r σ)
       (receiveIpc p (.endpointCap e badge R) true (.replyCap r m) : SMonad Unit Unit) := by
   intro s t hI hA ⟨cs, ps⟩ ⟨ct, pt⟩ x hx y hy
-  exact receiveIpc_reply_reads_respects aag l badge R m p e r (cs.canRead_ep hown (Or.inr hr)) s t hI hA ps pt x hx y hy
+  exact receiveIpc_reply_reads_respects aag l badge R m p e r hown (cs.canRead_ep hown (Or.inr hr)) s t hI hA ps pt x hx y hy
 
 
 /-! ### The tops' premises hold together at both states of the pair -/
