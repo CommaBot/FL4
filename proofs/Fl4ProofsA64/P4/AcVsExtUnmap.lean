@@ -26,13 +26,28 @@ variable {L Z : Type} [StateExt Z] {aag : PASA L}
 /-- **`storeExtSlot` of `invalidPTE` into a slot of a subject-owned table.** -/
 theorem storeExtSlot_clear {σ : State Z} (hp : PasRefined aag σ) {sl : ExtSlot} (hown : aag.objAbs (extSlotObj sl) = aag.subject)
     {x : Unit × State Z} (h : x ∈ ((storeExtSlot sl .invalidPTE : SMonad Z Unit) σ).1) :
-    Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ NvEq σ x.2 := by
   cases sl with
-  | root r i =>
-    obtain ⟨a, b, -⟩ := storeExtSlot_root_clear hp hown h
-    exact ⟨a, b⟩
+  | root r i => exact storeExtSlot_root_clear hp hown h
   | pt a =>
-    exact storePte_invalid_step hp hown (show x ∈ ((storePte .normalPtT a .invalidPTE : SMonad Z Unit) σ).1 from h)
+    have h' : x ∈ ((storePte .normalPtT a .invalidPTE : SMonad Z Unit) σ).1 := h
+    obtain ⟨i1, p1⟩ := storePte_invalid_step hp hown h'
+    obtain ⟨pt, hk, rfl⟩ := storePte_mem h'
+    exact ⟨i1, p1, NvEq.of_vsUpd hk (by simp [IsVsObj]) (by simp [IsVsObj])⟩
+
+/-- `NonDetE.catch` with `pure ()`: every outcome keeps the triple (copy of S4a's `catch_pive`). -/
+theorem catch_ipn {ε : Type} {σ : State Z} {m : NonDetE (State Z) ε Unit}
+    (hm : ∀ y ∈ (m σ).1, Integrity aag σ y.2 ∧ PasRefined aag y.2 ∧ NvEq σ y.2) {x : Unit × State Z}
+    (h : x ∈ ((NonDetE.catch m (fun _ => return ()) : SMonad Z Unit) σ).1) :
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ NvEq σ x.2 := by
+  unfold NonDetE.catch at h
+  obtain ⟨⟨r, s'⟩, hr, h2⟩ := bind_mem h
+  have hx : x.2 = s' := by
+    cases r with
+    | ok a => have : x = (a, s') := h2; rw [this]
+    | error e => have : x = ((), s') := h2; rw [this]
+  rw [hx]
+  exact hm _ hr
 
 /-- **`findExtRoot`**: the state is unchanged, and an `ok` root is the ASID's root, of kind `k`. -/
 theorem findExtRoot_mem {σ : State Z} {k : ExtRootKind} {asid : Asid} {y : Except LookupFailure ObjRef × State Z}
@@ -107,10 +122,10 @@ theorem owned_hP {σ : State Z} (hp : PasRefined aag σ) :
 theorem extUnmapPage_step {σ : State Z} (hp : PasRefined aag σ) {k : ExtRootKind} (hk : k ≠ .stage1) (pgsz : VMPageSize)
     (asid : Asid) (va : VSpaceRef) (pptr : ObjRef) (hasid : aag.asidAbs asid = aag.subject) {x : Unit × State Z}
     (h : x ∈ ((extUnmapPage k pgsz asid va pptr : SMonad Z Unit) σ).1) :
-    Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
-  refine catch_pive (fun y hy => ?_) h
-  have same : y.2 = σ → Integrity aag σ y.2 ∧ PasRefined aag y.2 := fun e => by
-    rw [e]; exact ⟨Integrity.refl _ _, hp⟩
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ NvEq σ x.2 := by
+  refine catch_ipn (fun y hy => ?_) h
+  have same : y.2 = σ → Integrity aag σ y.2 ∧ PasRefined aag y.2 ∧ NvEq σ y.2 := fun e => by
+    rw [e]; exact ⟨Integrity.refl _ _, hp, fun _ _ _ => Iff.rfl⟩
   rcases unlessE_bind_mem hy with ⟨-, h1⟩ | ⟨-, h1⟩
   swap
   · exact same (Prod.mk.inj h1).2
@@ -143,19 +158,19 @@ theorem extUnmapPage_step {σ : State Z} (hp : PasRefined aag σ) {k : ExtRootKi
   swap
   · exact same (Prod.mk.inj h9).2
   obtain ⟨a, s4, h10, h11⟩ := liftE_mem h9
-  obtain ⟨i1, p1⟩ := storeExtSlot_clear hp hOK.2 h10
+  obtain ⟨i1, p1, n1⟩ := storeExtSlot_clear hp hOK.2 h10
   have e11 : y.2 = s4 := (Prod.mk.inj h11).2
   rw [e11]
-  exact ⟨i1, p1⟩
+  exact ⟨i1, p1, n1⟩
 
 /-- **`extUnmapTable`** of a subject's ASID. -/
 theorem extUnmapTable_step {σ : State Z} (hp : PasRefined aag σ) {k : ExtRootKind} (hk : k ≠ .stage1) (asid : Asid)
     (va : VSpaceRef) (pt : ObjRef) (hasid : aag.asidAbs asid = aag.subject) {x : Unit × State Z}
     (h : x ∈ ((extUnmapTable k asid va pt : SMonad Z Unit) σ).1) :
-    Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
-  refine catch_pive (fun y hy => ?_) h
-  have same : y.2 = σ → Integrity aag σ y.2 ∧ PasRefined aag y.2 := fun e => by
-    rw [e]; exact ⟨Integrity.refl _ _, hp⟩
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ NvEq σ x.2 := by
+  refine catch_ipn (fun y hy => ?_) h
+  have same : y.2 = σ → Integrity aag σ y.2 ∧ PasRefined aag y.2 ∧ NvEq σ y.2 := fun e => by
+    rw [e]; exact ⟨Integrity.refl _ _, hp, fun _ _ _ => Iff.rfl⟩
   rcases bindE_mem hy with ⟨r, s1, h2, h3⟩ | ⟨e, s1, h2, h3⟩
   swap
   · obtain ⟨hs, -⟩ := findExtRoot_mem h2
@@ -174,17 +189,17 @@ theorem extUnmapTable_step {σ : State Z} (hp : PasRefined aag σ) {k : ExtRootK
   | none =>
     have := returnOkE_mem (show y ∈ ((NonDetE.returnOk () : NonDetE (State Z) LookupFailure Unit) σ).1 from h5)
     rw [this]
-    exact ⟨Integrity.refl _ _, hp⟩
+    exact ⟨Integrity.refl _ _, hp, fun _ _ _ => Iff.rfl⟩
   | some sl0 =>
     obtain ⟨a, s4, h10, h11⟩ := liftE_mem (show y ∈ ((NonDetE.liftE (storeExtSlot sl0 .invalidPTE) :
       NonDetE (State Z) LookupFailure Unit) σ).1 from h5)
     have hOwn : aag.objAbs (extSlotObj sl0) = aag.subject := by
       exact extFindTableN_ok (owned_hP hp) va pt (k.geom.levels - 1) (extTopPos k.geom r va) sl0
         (extRoot_top hp hk hasid hv hkind va) e4a.symm
-    obtain ⟨i1, p1⟩ := storeExtSlot_clear hp hOwn h10
+    obtain ⟨i1, p1, n1⟩ := storeExtSlot_clear hp hOwn h10
     have e11 : y.2 = s4 := (Prod.mk.inj h11).2
     rw [e11]
-    exact ⟨i1, p1⟩
+    exact ⟨i1, p1, n1⟩
 
 end
 
