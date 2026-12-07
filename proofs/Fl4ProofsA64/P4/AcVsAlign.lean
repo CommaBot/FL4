@@ -73,6 +73,46 @@ theorem tableBase_slot {ptT : PtType} {p off : ObjRef} (hp : isAligned p (ptBits
     simp only [Nat.reducePow]
     omega
 
+theorem mask_toNat9 : (mask 9 : BitVec 64).toNat = 2 ^ 9 - 1 := by unfold mask; decide
+theorem mask_toNat10 : (mask 10 : BitVec 64).toNat = 2 ^ 10 - 1 := by unfold mask; decide
+
+theorem ptTranslationBits_cases (ptT : PtType) : ptTranslationBits ptT = 9 ∨ ptTranslationBits ptT = 10 := by
+  unfold ptTranslationBits; split <;> simp
+
+theorem ptIndex_shift_lt (level : VmLevel) (vptr : VSpaceRef) :
+    ((ptIndex level vptr) <<< pteBits).toNat < 2 ^ ptBits (levelType level) := by
+  have hb : ptBits (levelType level) = ptTranslationBits (levelType level) + 3 := by
+    unfold ptBits tableSize pteBits wordSizeBits; rfl
+  unfold ptIndex
+  rcases ptTranslationBits_cases (levelType level) with h | h
+  · rw [hb, h]
+    rw [h]
+    rw [BitVec.toNat_shiftLeft, BitVec.toNat_and, mask_toNat9]
+    have := Nat.and_le_right (n := (vptr >>> ptBitsLeft level).toNat) (m := 2 ^ 9 - 1)
+    simp only [pteBits, wordSizeBits, Nat.shiftLeft_eq, Nat.reducePow] at this ⊢
+    omega
+  · rw [hb, h]
+    rw [h]
+    rw [BitVec.toNat_shiftLeft, BitVec.toNat_and, mask_toNat10]
+    have := Nat.and_le_right (n := (vptr >>> ptBitsLeft level).toNat) (m := 2 ^ 10 - 1)
+    simp only [pteBits, wordSizeBits, Nat.shiftLeft_eq, Nat.reducePow] at this ⊢
+    omega
+
+theorem tableBase_ptSlotOffset {level : VmLevel} {pt : ObjRef} (vptr : VSpaceRef)
+    (hp : isAligned pt (ptBits (levelType level))) :
+    tableBase (levelType level) (ptSlotOffset level pt vptr) = pt :=
+  tableBase_slot hp (ptIndex_shift_lt level vptr)
+
+theorem isAligned_pptrFromPte {e : PTE} (h : e.isPageTablePTE = true) : isAligned (pptrFromPte e) 12 := by
+  unfold pptrFromPte pteBaseAddr
+  rw [if_pos h]
+  unfold ptrFromPAddr paddrFromPpn pptrBaseOffset pptrBase paddrBase isAligned
+  apply Nat.dvd_of_mod_eq_zero
+  generalize (ucast 64 e.ptePpn : BitVec 64) = x
+  rw [BitVec.toNat_add, BitVec.toNat_shiftLeft]
+  simp only [Nat.shiftLeft_eq, Nat.reducePow, BitVec.toNat_sub]
+  omega
+
 end
 
 end Fl4ProofsA64.P4
