@@ -89,6 +89,8 @@ theorem sp_ne {a b : Nat} (ha : a < 2 ^ 64) (hb : b < 2 ^ 64) (h : a ≠ b) : sp
 
 theorem tv_ne_rt : specPtr (bwv TVn) ≠ specPtr (bwv RTb) := fun e => by
   have := congrArg UScalar.val (specPtr_inj e); rw [vTV, vRT] at this; omega
+theorem sc_ne_rt3 : specPtr (bwv SCb) ≠ specPtr (bwv RTb) := fun e => by
+  have := congrArg UScalar.val (specPtr_inj e); rw [vSC, vRT] at this; omega
 theorem sc_ne_tv : specPtr (bwv SCb) ≠ specPtr (bwv TVn) := fun e => by
   have := congrArg UScalar.val (specPtr_inj e); rw [vSC, vTV] at this; omega
 
@@ -98,7 +100,7 @@ theorem kh3_tv : (σ3).kheap (specPtr (bwv TVn)) = some (.tcb tcbVmGA) :=
   (Function.update_of_ne sc_ne_tv.symm _ _).trans (Function.update_self _ _ _)
 
 theorem kh3_rt : (σ3).kheap (specPtr (bwv RTb)) = some (.tcb (rootTcbGA c0)) :=
-  (Function.update_of_ne (sc_ne_rt).symm _ _).trans
+  (Function.update_of_ne sc_ne_rt3.symm _ _).trans
     ((Function.update_of_ne tv_ne_rt.symm _ _).trans (Function.update_self _ _ _))
 
 theorem kh3_other {p : Fl4SpecA64.ObjRef} (h1 : p ≠ specPtr (bwv RTb)) (h2 : p ≠ specPtr (bwv TVn))
@@ -109,7 +111,7 @@ theorem kh2_tv : (σ2).kheap (specPtr (bwv TVn)) = some (.tcb tcbVmA) :=
   (Function.update_of_ne tv_ne_rt _ _).trans richK_tv
 
 theorem kh2_sc : (σ2).kheap (specPtr (bwv SCb)) = some (.schedContext (rootScA now sl) 0) :=
-  (Function.update_of_ne sc_ne_rt _ _).trans (rich_sc_k layA layK lay1)
+  (Function.update_of_ne sc_ne_rt3 _ _).trans (rich_sc_k layA layK lay1)
 
 /-- The two heaps: equal, or one of the three changed objects. -/
 theorem kh3_cases (p : Fl4SpecA64.ObjRef) :
@@ -119,7 +121,7 @@ theorem kh3_cases (p : Fl4SpecA64.ObjRef) :
     (p = specPtr (bwv SCb) ∧ (σ2).kheap p = some (.schedContext (rootScA now sl) 0) ∧
       (σ3).kheap p = some (.schedContext (scGA now sl) 0)) := by
   by_cases h1 : p = specPtr (bwv RTb)
-  · subst h1; exact Or.inr (Or.inl ⟨kh_rt, kh3_rt⟩)
+  · subst h1; exact Or.inr (Or.inl ⟨RP.kh_rt, kh3_rt⟩)
   by_cases h2 : p = specPtr (bwv TVn)
   · subst h2; exact Or.inr (Or.inr (Or.inl ⟨kh2_tv, kh3_tv⟩))
   by_cases h3 : p = specPtr (bwv SCb)
@@ -154,7 +156,7 @@ theorem capAt3 (c : Fl4SpecA64.CslotPtr) : specCapAtA σ3 c = specCapAtA σ2 c :
   rcases kh3_cases (c0 := c0) (now := now) (mt := mt) (sl := sl) (uw := uw) c.1 with
     e | ⟨a, b⟩ | ⟨a, b⟩ | ⟨-, a, b⟩
   · unfold specCapAtA; rw [e]
-  all_goals unfold specCapAtA; rw [a, b]; rfl
+  all_goals (unfold specCapAtA; rw [a, b]; try rfl)
 
 theorem specSched3 : SpecSchedA σ2 σ3 where
   kh p := by
