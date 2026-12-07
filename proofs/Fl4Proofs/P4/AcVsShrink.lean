@@ -1,5 +1,5 @@
 /-
-P4 (DESIGN.md §9), S4-0, AArch64: **`PasRefined` across a step that only shrinks the VSpace** (l4v `pas_refined_subseteq`,
+P4 (DESIGN.md §9), S4-0, x86: **`PasRefined` across a step that only shrinks the VSpace** (l4v `pas_refined_subseteq`,
 `state_vrefs_subseteq`; the toolkit under `unmap_page_pas_refined`, `unmap_page_table_pas_refined`,
 `delete_asid_pas_refined`, `delete_asid_pool_pas_refined`).
 
@@ -27,6 +27,25 @@ variable {L Z : Type} [HasIoAbs L] {aag : PASX L}
 def NvEq (σ σ' : State Z) : Prop := ∀ q ko, ¬ IsVsObj ko → (σ'.kheap q = some ko ↔ σ.kheap q = some ko)
 
 theorem NvEq.symm {σ σ' : State Z} (h : NvEq σ σ') : NvEq σ' σ := fun q ko hv => (h q ko hv).symm
+
+theorem NvEq.vcpuAt_eq {σ σ' : State Z} (h : NvEq σ σ') (v : ObjRef) : vcpuAt σ' v = vcpuAt σ v := by
+  have key : ∀ x, σ'.kheap v = some (.archObj (.vcpu x)) ↔ σ.kheap v = some (.archObj (.vcpu x)) :=
+    fun x => h v _ (by simp [IsVsObj])
+  by_cases hex : ∃ x, σ.kheap v = some (.archObj (.vcpu x))
+  · obtain ⟨x, hx⟩ := hex
+    unfold vcpuAt
+    rw [hx, (key x).2 hx]
+  · have e1 : vcpuAt σ v = none := by
+      unfold vcpuAt
+      split
+      · rename_i x hx; exact absurd ⟨x, hx⟩ hex
+      · rfl
+    have e2 : vcpuAt σ' v = none := by
+      unfold vcpuAt
+      split
+      · rename_i x hx; exact absurd ⟨x, (key x).1 hx⟩ hex
+      · rfl
+    rw [e1, e2]
 
 theorem capOf_some_nonVs {ko : KernelObject} {i : CnodeIndex} {c : Cap} (h : capOf ko i = some c) : ¬ IsVsObj ko := by
   rcases ko with _ | _ | _ | _ | _ | _ | a
@@ -92,14 +111,8 @@ theorem StateObjsToPolicy.of_nv_gen {σ σ' : State Z} (P : ObjRef → ObjRef ×
   | bound _ _ _ h1 h2 => exact Or.inl (.bound _ _ _ (tc ▸ h1) h2)
   | cdt _ _ h1 => exact Or.inl (.cdt _ _ (hc ▸ h1))
   | cdtDel _ _ h1 => exact Or.inl (.cdtDel _ _ (hc ▸ h1))
-  | hrefTcb _ _ h1 => exact Or.inl (.hrefTcb _ _ (tc ▸ h1))
-  | hrefVcpu _ _ h1 =>
-    obtain ⟨vc, hk, ht⟩ := h1
-    exact Or.inl (.hrefVcpu _ _ ⟨vc, h.obj (by simp [IsVsObj]) hk, ht⟩)
-  | runTcb _ _ h1 => exact Or.inl (.runTcb _ _ (tc ▸ h1))
-  | runVcpu _ _ h1 =>
-    obtain ⟨vc, hk, ht⟩ := h1
-    exact Or.inl (.runVcpu _ _ ⟨vc, h.obj (by simp [IsVsObj]) hk, ht⟩)
+  | hrefTcb _ _ h1 => exact Or.inl (.hrefTcb _ _ (by rwa [h.vcpuAt_eq] at h1))
+  | hrefVcpu _ _ h1 => exact Or.inl (.hrefVcpu _ _ (by rwa [h.vcpuAt_eq] at h1))
   | scTcb _ _ h1 =>
     obtain ⟨s, n, hk, ht⟩ := h1
     exact Or.inl (.scTcb _ _ ⟨s, n, h.obj (by simp [IsVsObj]) hk, ht⟩)
@@ -138,8 +151,8 @@ theorem PasRefined.of_vsShrink {σ σ' : State Z} (hp : PasRefined aag σ) (h : 
     (hv : ∀ p, stateVrefs σ' p ⊆ stateVrefs σ p)
     (hat : ∀ hi p, σ'.archState.x64AsidTable hi = some p → σ.archState.x64AsidTable hi = some p)
     (hpool : ∀ asid pp root f, σ'.kheap pp = some (.archObj (.asidPool f)) →
-      f (asidLowBitsOf asid) = some (.asidPoolVSpace root) →
-      ∃ f', σ.kheap pp = some (.archObj (.asidPool f')) ∧ f' (asidLowBitsOf asid) = some (.asidPoolVSpace root)) :
+      nativeAsidRoot (f (asidLowBitsOf asid)) = some root →
+      ∃ f', σ.kheap pp = some (.archObj (.asidPool f')) ∧ nativeAsidRoot (f' (asidLowBitsOf asid)) = some root) :
     PasRefined aag σ' where
   wf := hp.wf
   irqMap := fun i => by rw [hi]; exact hp.irqMap i
@@ -156,6 +169,9 @@ theorem PasRefined.of_vsShrink {σ σ' : State Z} (hp : PasRefined aag σ) (h : 
   irqs := fun l a l' hs => hp.irqs l a l' (by
     cases hs with
     | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (h.caps ▸ h1) h2)
+  io := fun l a l' hs => hp.io l a l' (by
+    cases hs with
+    | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (h.caps ▸ h1) h2 h3)
   replyCapLabel := fun sl r rr hs => hp.replyCapLabel sl r rr (h.caps ▸ hs)
   recvReplyLabel := fun t x ep r pl hk hst =>
     hp.recvReplyLabel t x ep r pl (h.obj (by simp [IsVsObj]) hk) hst
@@ -169,9 +185,9 @@ theorem PasRefined.of_vsGrow {σ σ' : State Z} (hp : PasRefined aag σ) (h : Nv
     (hat : ∀ hi p, σ'.archState.x64AsidTable hi = some p → σ.archState.x64AsidTable hi = some p ∨
       ∀ asid, asidHighBitsOf asid = hi → asid ≠ 0 → (aag.objAbs p, Auth.asidPoolMapsAsid, aag.asidAbs asid) ∈ aag.policy)
     (hpool : ∀ asid pp root f, σ'.archState.x64AsidTable (asidHighBitsOf asid) = some pp → σ'.kheap pp = some (.archObj (.asidPool f)) →
-      f (asidLowBitsOf asid) = some (.asidPoolVSpace root) →
+      nativeAsidRoot (f (asidLowBitsOf asid)) = some root →
       (σ.archState.x64AsidTable (asidHighBitsOf asid) = some pp ∧
-        ∃ f', σ.kheap pp = some (.archObj (.asidPool f')) ∧ f' (asidLowBitsOf asid) = some (.asidPoolVSpace root)) ∨
+        ∃ f', σ.kheap pp = some (.archObj (.asidPool f')) ∧ nativeAsidRoot (f' (asidLowBitsOf asid)) = some root) ∨
         (aag.asidAbs asid, Auth.control, aag.objAbs root) ∈ aag.policy) :
     PasRefined aag σ' where
   wf := hp.wf
@@ -197,6 +213,9 @@ theorem PasRefined.of_vsGrow {σ σ' : State Z} (hp : PasRefined aag σ) (h : Nv
   irqs := fun l a l' hs => hp.irqs l a l' (by
     cases hs with
     | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (h.caps ▸ h1) h2)
+  io := fun l a l' hs => hp.io l a l' (by
+    cases hs with
+    | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (h.caps ▸ h1) h2 h3)
   replyCapLabel := fun sl r rr hs => hp.replyCapLabel sl r rr (h.caps ▸ hs)
   recvReplyLabel := fun t x ep r pl hk hst =>
     hp.recvReplyLabel t x ep r pl (h.obj (by simp [IsVsObj]) hk) hst
@@ -204,22 +223,20 @@ theorem PasRefined.of_vsGrow {σ σ' : State Z} (hp : PasRefined aag σ) (h : Nv
 
 /-- **Walk-is-subject** (l4v `pt_walk_is_subject`): if the roots the ASID pools name are subject-labelled, so is every
 table reached from the ASID table. -/
-theorem VsReach.owned {σ : State Z} (hp : PasRefined aag σ) {q : ObjRef} {sh : Nat} (hr : VsReach σ q sh)
+theorem VsReach.owned {σ : State Z} (hp : PasRefined aag σ) {q : ObjRef} (hr : VsReach σ q)
     (hroots : ∀ pl ko r, σ.kheap pl = some ko → PoolEnt ko r → aag.objAbs r = aag.subject) :
     (∃ hi f, σ.archState.x64AsidTable hi = some q ∧ σ.kheap q = some (.archObj (.asidPool f))) ∨
       aag.objAbs q = aag.subject := by
   induction hr with
   | pool hi p f hp' hf => exact Or.inl ⟨hi, f, hp', hf⟩
-  | root pl sh r ko hr hk hpe ih => exact Or.inr (hroots pl ko r hk hpe)
-  | child q sh ko e p hr hk hpe ht2 hsh hpp ih =>
+  | root pl r ko hr hk hpe ih => exact Or.inr (hroots pl ko r hk hpe)
+  | child q p ko hr hk ht ih =>
     rcases ih with ⟨hi, f, -, hq⟩ | hq
-    · -- a pool has no table entry
-      exfalso
+    · exfalso
       rw [hq] at hk
       cases hk
-      simp [PteIn] at hpe
-    · have hedge : (p, Auth.control) ∈ stateVrefs σ q :=
-        ⟨sh, ko, hr, hk, Or.inr ⟨e, hpe, hsh, Or.inr ⟨ht2, by rw [hpp]⟩⟩⟩
+      simp [VsTable] at ht
+    · have hedge : (p, Auth.control) ∈ stateVrefs σ q := ⟨ko, hr, hk, Or.inr (Or.inl ⟨p, ht, rfl⟩)⟩
       have := hp.objs q .control p (.vref q p .control hedge)
       rw [hq] at this
       exact Or.inr (hp.wf.1 _ this).symm

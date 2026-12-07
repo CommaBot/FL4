@@ -16,7 +16,7 @@ fields no x86 P3 record states are labelled **`[J-x86-bridge?]`** for L2's bridg
 No premises beyond those named here.
 -/
 import Fl4Proofs.P4.AcFinLinks
-import Fl4Proofs.P4.AcVsRootAl
+import Fl4Proofs.P4.AcVsAsid
 import Fl4Proofs.P3.SchedValid
 import Fl4Proofs.P3.SpecInvSlNK
 import Fl4Proofs.P3.ScYield
@@ -33,61 +33,6 @@ namespace Fl4Proofs.P4
 open Fl4Spec
 
 noncomputable section
-
-/-- **`RootAlignedA` from the VSpace relation** (x86 P3 `Vs`): an ASID pool's native entry is a PML4 of `L4` (`PoolsIn`), and the tables
-are 4 KiB aligned (`PtPlaced`, part of `Vs.TopPlaced`). -/
-theorem RootAlignedA.ofVs {σ : State Unit} {P L4 L3 L2 L1 : Set U64} {m : U64 → U64} {ksb : U64}
-    (hR : Fl4Proofs.P3.Vs.VsRel P m ksb σ) (hPI : Fl4Proofs.P3.Vs.PoolsIn P L4 m)
-    (hPl : Fl4Proofs.P3.Vs.PtPlaced L4 L3 L2 L1) : RootAlignedA σ := by
-  intro hi pl ko r htab hk hpe
-  obtain ⟨hi', hlt, hhi⟩ : ∃ hi' : U64, hi'.val < 2048 ∧ Fl4Spec.ucast 11 hi'.bv = hi := by
-    refine ⟨⟨BitVec.setWidth 64 hi⟩, ?_, ?_⟩
-    · show (BitVec.setWidth 64 hi).toNat < 2048
-      rw [BitVec.toNat_setWidth, Nat.mod_eq_of_lt (lt_of_lt_of_le hi.isLt (by decide))]
-      exact hi.isLt
-    · unfold Fl4Spec.ucast
-      simp
-  have h1 := hR.table hi' hlt
-  rw [hhi, htab] at h1
-  have hw0 : m (Fl4Proofs.P3.Vs.atA ksb hi') ≠ 0#u64 := by
-    intro h0
-    simp [Fl4Proofs.P3.Notif.optRef, h0] at h1
-  have hwpl : (m (Fl4Proofs.P3.Vs.atA ksb hi')).bv = pl := by
-    simp [Fl4Proofs.P3.Notif.optRef, hw0] at h1
-    exact h1.symm
-  have hP := hR.tmem hi' hlt hw0
-  obtain ⟨f, hkf, hf⟩ := hR.pool _ hP
-  rw [hwpl, hk] at hkf
-  cases hkf
-  obtain ⟨lo, hlo⟩ := hpe
-  obtain ⟨lo', hlt', hlo'⟩ : ∃ lo' : U64, lo'.val < 512 ∧ Fl4Spec.ucast 9 lo'.bv = lo := by
-    refine ⟨⟨BitVec.setWidth 64 lo⟩, ?_, ?_⟩
-    · show (BitVec.setWidth 64 lo).toNat < 512
-      rw [BitVec.toNat_setWidth, Nat.mod_eq_of_lt (lt_of_lt_of_le lo.isLt (by decide))]
-      exact lo.isLt
-    · unfold Fl4Spec.ucast
-      simp
-  have h2 := hf lo' hlt'
-  rw [hlo'] at h2
-  rw [h2] at hlo
-  have he0 : m (Fl4Proofs.P3.Vs.peA (m (Fl4Proofs.P3.Vs.atA ksb hi')) lo') ≠ 0#u64 := by
-    intro h0
-    simp [Fl4Proofs.P3.Notif.optRef, h0, Fl4Spec.nativeAsidRoot] at hlo
-  simp only [Fl4Proofs.P3.Notif.optRef, he0, if_false, Fl4Spec.nativeAsidRoot] at hlo
-  have hnat : m (Fl4Proofs.P3.Vs.peA (m (Fl4Proofs.P3.Vs.atA ksb hi')) lo') &&& 1#u64 = 0#u64 := by
-    by_cases hb : (m (Fl4Proofs.P3.Vs.peA (m (Fl4Proofs.P3.Vs.atA ksb hi')) lo')).bv &&& 1 = 0
-    · exact UScalar.eq_of_val_eq (by simpa using congrArg BitVec.toNat hb)
-    · rw [if_neg hb] at hlo; cases hlo
-  have hb : (m (Fl4Proofs.P3.Vs.peA (m (Fl4Proofs.P3.Vs.atA ksb hi')) lo')).bv &&& 1 = 0 := by
-    by_contra hb
-    rw [if_neg hb] at hlo; cases hlo
-  rw [if_pos hb] at hlo
-  have hr := Option.some.inj hlo
-  have hin := hPI _ hP lo' hlt' he0 hnat
-  have hal := hPl _ (Or.inl hin)
-  rw [← hr]
-  unfold isAligned pml4Bits tableSize
-  exact Nat.dvd_of_mod_eq_zero hal
 
 /-- The x86 P3 facts `Links` comes from, and the **[J-x86-bridge?]** ones still open. -/
 structure BridgeL (σ : State Unit) : Prop where
