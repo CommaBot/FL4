@@ -20,10 +20,11 @@ Edges (`VsEdge`): a pool entry gives `(root, control)`; a `pagePTE` of a table a
 No premises.
 -/
 import Fl4SpecA64
+import Fl4AcBase
 
 namespace Fl4ProofsA64.P4
 
-open Fl4SpecA64 Fl4Spec
+open Fl4AcBase Fl4SpecA64 Fl4Spec
 open Classical
 
 noncomputable section
