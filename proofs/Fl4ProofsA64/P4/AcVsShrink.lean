@@ -120,9 +120,6 @@ theorem StateObjsToPolicy.of_nv_gen {σ σ' : State Z} (P : ObjRef → ObjRef ×
     rcases hv _ _ h1 with h2 | h2
     · exact Or.inl (.vref _ _ _ h2)
     · exact Or.inr h2
-  | replyTcb _ _ h1 =>
-    obtain ⟨x, hk, ht⟩ := h1
-    exact Or.inl (.replyTcb _ _ ⟨x, h.obj (by simp [IsVsObj]) hk, ht⟩)
 
 /-- **Edges of `σ'` are edges of `σ`** (VSpace-shrinking steps). -/
 theorem StateObjsToPolicy.of_nv {σ σ' : State Z} (h : NvEq σ σ') (hc : σ'.cdt = σ.cdt)
