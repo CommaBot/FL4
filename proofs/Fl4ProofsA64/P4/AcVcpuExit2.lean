@@ -37,10 +37,8 @@ theorem vppiBlk_EKm (ct : ObjRef) (e : RunExit) : EKm ct (NonDet.when (e.stop = 
   unfold getRunVcpu threadGet
   refine EKm.bind (EKm.bind (EKm.getsTheTcb _) fun _ => EKm.pure _) fun vo => ?_
   rcases vo with _ | vc
-  · dsimp only
-    exact EKm.bind (EKm.pure _) fun _ => EKm.doMachineOp _
-  · dsimp only
-    exact EKm.bind (EKm.when (EKm.bind (EKm.getVcpu _) fun _ => EKm.setVcpu _ _)) fun _ => EKm.doMachineOp _
+  · exact EKm.bind (EKm.pure _) fun _ => EKm.doMachineOp _
+  · exact EKm.bind (EKm.when (EKm.bind (EKm.getVcpu _) fun _ => EKm.setVcpu _ _)) fun _ => EKm.doMachineOp _
 
 theorem VKs.exit2 (e : RunExit) {σ : State Unit} (hB0 : BudP aag σ)
     (hcb : ∀ s5 : State Unit, BudP aag s5 → PasRefined aag s5 → ∀ x ∈ ((checkBudget : SMonad Unit Bool) s5).1,
