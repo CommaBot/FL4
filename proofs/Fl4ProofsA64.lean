@@ -2578,6 +2578,7 @@ import Fl4ProofsA64.P4.AcVcpuFinish5
 import Fl4ProofsA64.P4.AcVcpuFinish6
 import Fl4ProofsA64.P4.AcVmAct
 import Fl4ProofsA64.P4.AcVmSched
+import Fl4ProofsA64.P4.AcVmRec
 import Fl4ProofsA64.P4.AcVcpuExit2
 import Fl4ProofsA64.P4.AcIntegrity
 import Fl4ProofsA64.P4.AcTrans
@@ -2867,3 +2868,4 @@ import Fl4ProofsA64.P4.AcSignalBound3
 import Fl4ProofsA64.P4.AcSignalBound4
 import Fl4ProofsA64.P4.AcEntryFaultE1
 import Fl4ProofsA64.P4.AcWitFaultE1
+import Fl4ProofsA64.P4.AcAwakenK

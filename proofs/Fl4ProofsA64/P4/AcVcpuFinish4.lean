@@ -68,7 +68,7 @@ theorem Integrity.of_flushView {v : ObjRef} {σ σ' : State Unit} (h : FlushRel 
 theorem fl4CompleteRun_vmInt {σ : State Unit} {ct vc : ObjRef} {t : Tcb} (hm : aag.mayEditReadyQueues)
     (hact : aag.mayActivate) (hnsub : aag.objAbs ct ≠ aag.subject) (hp : PasRefined aag σ)
     (hk : σ.kheap ct = some (.tcb t)) (hst : t.tcbState = .ext .runningVM) (hr : t.tcbExt.tcbRunVcpu = some vc)
-    (hvk : ∃ v, σ.kheap vc = some (.archObj (.vcpu v))) (hW : FrameNoWrapA σ)
+    (hW : FrameNoWrapA σ)
     (hn : σ.archState.armGicvcpuNumlistregs ≤ 2 ^ 64) (FV : FlushViewOk vc) (stop : RunStop) (w1 w2 w3 : Word)
     {x : Unit × State Unit} (hx : x ∈ ((fl4CompleteRun ct stop w1 w2 w3 : SMonad Unit Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by

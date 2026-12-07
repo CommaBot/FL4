@@ -23,7 +23,6 @@ theorem fl4VcpuCheck_vmInt {σ : State Unit} {ct : ObjRef} {t : Tcb} (hm : aag.m
     (hact : aag.mayActivate) (hnsub : aag.objAbs ct ≠ aag.subject) (hp : PasRefined aag σ)
     (hk : σ.kheap ct = some (.tcb t)) (hW : FrameNoWrapA σ) (hn : σ.archState.armGicvcpuNumlistregs ≤ 2 ^ 64)
     (hbd : ∀ n y, t.tcbBoundNotification = some n → σ.kheap n = some (.notification y) → y.ntfnBoundTcb ≠ none)
-    (hrvk : ∀ vc, t.tcbExt.tcbRunVcpu = some vc → ∃ v, σ.kheap vc = some (.archObj (.vcpu v)))
     (FV : ∀ vc, FlushViewOk vc) {x : Unit × State Unit} (hx : x ∈ ((fl4VcpuCheck ct : SMonad Unit Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   have done : ∀ y : Unit × State Unit, y = ((), σ) → Integrity aag σ y.2 ∧ PasRefined aag y.2 := fun y e => by
@@ -121,9 +120,6 @@ theorem fl4VcpuCheck_vmInt {σ : State Unit} {ct : ObjRef} {t : Tcb} (hm : aag.m
             rwa [ek] at hh
           exact hW sl p R sz dev md cs.2 (cs.1 ▸ hc)
         have R := fl4CompleteRun_vmInt hm hact hnsub P1 (ne ct _ (fun _ e => by cases e) hk) hst hr
-          (by
-            obtain ⟨v, hv⟩ := hrvk vc hr
-            exact ⟨v, ne vc _ (fun _ e => by cases e) hv⟩)
           hW1 (by rw [es4]; exact hn) (FV vc) _ _ _ _ g4
         exact ⟨I1.trans R.1, R.2⟩
 

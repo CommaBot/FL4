@@ -44,13 +44,10 @@ theorem CapKeep.of_frameC {σ σ' : State Z} (hf : FrameC σ σ') : CapKeep σ �
 
 theorem VmFacts.of_frameC {σ σ' : State Z} (h : VmFacts σ) (hf : FrameC σ σ') : VmFacts σ' where
   lr := by rw [hf.arch]; exact h.lr
-  bound n x t tc hn hb ht := h.bound n x t tc (hf.back hn (by rintro ⟨a, b, e⟩; cases e)) hb
-    (hf.back ht (by rintro ⟨a, b, e⟩; cases e))
+  bound n x t tc u tu hu hb hn hx ht := h.bound n x t tc u tu (hf.back hu (by rintro ⟨a, b, e⟩; cases e)) hb
+    (hf.back hn (by rintro ⟨a, b, e⟩; cases e)) hx (hf.back ht (by rintro ⟨a, b, e⟩; cases e))
   boundN p t n y hp hb hn := h.boundN p t n y (hf.back hp (by rintro ⟨a, b, e⟩; cases e)) hb
     (hf.back hn (by rintro ⟨a, b, e⟩; cases e))
-  runVcpu t tc vc ht hr := by
-    obtain ⟨v, hv⟩ := h.runVcpu t tc vc (hf.back ht (by rintro ⟨a, b, e⟩; cases e)) hr
-    exact ⟨v, hf.fwd hv (by rintro ⟨a, b, e⟩; cases e)⟩
   frame sl p R sz dev md hh hc := h.frame sl p R sz dev md (hf.holder hh) (by rw [← hf.caps]; exact hc)
 
 /-- The scheduling-context step of a yield: an in-place rewrite of one scheduling context keeps `FinK`. -/
@@ -100,7 +97,6 @@ theorem VmFin.of_kheap {σ σ' : State Unit} (h : VmFin σ) (hk : σ'.kheap = σ
   ⟨{ lr := by rw [ha]; exact h.1.lr
      bound := by rw [BoundSym, hk]; exact h.1.bound
      boundN := by rw [hk]; exact h.1.boundN
-     runVcpu := by rw [hk]; exact h.1.runVcpu
      frame := frameNoWrap_keep h.1.frame (CapKeep.of_kheap hk) }, h.2.of_kheap hk (by rw [ha])⟩
 
 theorem VmFin.of_yield {σ σ' : State Unit} (h : VmFin σ) (hy : YieldStep σ σ') : VmFin σ' := by
@@ -144,7 +140,7 @@ theorem postSchedVm_of (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) {�
     (hp : PasRefined aag τ) (h : VmFin τ) : PostSchedVm τ := by
   intro x hx t _ _
   obtain ⟨-, -, hv⟩ := fl4ActivateThread_vmfin hm hact τ ⟨hp, h⟩ x hx
-  exact ⟨hv.2, { lr := hv.1.lr, bound := fun p t n y => hv.1.boundN p t n y, runVcpu := fun p t vc => hv.1.runVcpu p t vc }⟩
+  exact ⟨hv.2, { lr := hv.1.lr, bound := fun p t n y => hv.1.boundN p t n y }⟩
 
 end
 
