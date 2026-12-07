@@ -132,11 +132,13 @@ theorem decodeFrInvMap_facts {label : Data} {args : List Data} {cte : CslotPtr} 
     · rw [if_pos hl] at h
       obtain ⟨a1, s1, h1, h2⟩ := bindE_ok h
       obtain ⟨es1, ⟨pt, asid, v0, hvc, ea1⟩⟩ := checkVspaceRoot_ok h1
-      subst es1
+      have es1' := es1.symm
+      subst es1'
       subst ea1
       obtain ⟨a2, s2, h3, h4⟩ := bindE_ok h2
       obtain ⟨es2, hv2, hn2⟩ := lookupErrorOnFailure_findVspace h3
-      subst es2
+      have es2' := es2.symm
+      subst es2'
       obtain ⟨hne, h5⟩ := whenE_ok h4
       have hpt : a2 = pt := by simpa using hne
       subst hpt
@@ -144,32 +146,64 @@ theorem decodeFrInvMap_facts {label : Data} {args : List Data} {cte : CslotPtr} 
       obtain ⟨-, h6⟩ := unlessE_ok h5
       obtain ⟨a3, s3, h6', h7⟩ := bindE_ok h6
       obtain ⟨ea3, es3⟩ := returnOk_ok h6'
+      have es3' := es3.symm
+      subst es3'
       subst ea3
-      subst es3
       cases md with
       | none =>
+        dsimp only at h7
         obtain ⟨a4, s4, h8, h9⟩ := bindE_ok h7
         obtain ⟨-, es4⟩ := returnOk_ok h8
-        subst es4
+        have es4' := es4.symm
+        subst es4'
         obtain ⟨-, h10⟩ := whenE_ok h9
         obtain ⟨a5, s5, h11, h12⟩ := bindE_ok h10
         obtain ⟨hl5, es5⟩ := getsThe_memV (liftE_ok h11)
-        subst es5
+        have es5' := es5.symm
+        subst es5'
         obtain ⟨hlev, h13⟩ := unlessE_ok h12
         obtain ⟨a6, s6, h14, h15⟩ := bindE_ok h13
-        obtain ⟨a7, s7, h16, h17⟩ := bindE_ok h15
-        obtain ⟨a8, s8, h18, h19⟩ := bindE_ok h17
-        obtain ⟨e8, -⟩ := returnOk_ok h19
         obtain ⟨-, es6⟩ := returnOk_ok h14
+        have es6' := es6.symm
+        subst es6'
+        obtain ⟨a7, s7, h16, h17⟩ := bindE_ok h15
         obtain ⟨-, es7⟩ := returnOk_ok h16
-        obtain ⟨ea8, es8⟩ := returnOk_ok h18
-        subst es6 es7 es8
-        subst e8
-        refine ⟨rfl, hl.2, p, R, sz, dev, none, asid, the args[0]?, a2, v0, a5.1, a5.2, hvc, hv2, hn2, hl5, hlev, _, _, ?_⟩
-        sorry
+        have es7' := es7.symm
+        subst es7'
+        obtain ⟨a8, s8, h18, h19⟩ := bindE_ok h17
+        obtain ⟨-, es8⟩ := returnOk_ok h18
+        have es8' := es8.symm
+        subst es8'
+        obtain ⟨e8, es9⟩ := returnOk_ok h19
+        refine ⟨es9, hl.2, p, R, sz, dev, none, asid, the args[0]?, a2, v0, a5.1, a5.2, rfl, hvc, hv2, hn2, hl5,
+          hlev, the args[1]?, the args[2]?, ?_⟩
+        rw [e8]
       | some am =>
         obtain ⟨asid', vaddr'⟩ := am
-        sorry
+        dsimp only at h7
+        obtain ⟨-, h8⟩ := whenE_ok h7
+        obtain ⟨-, h9⟩ := whenE_ok h8
+        obtain ⟨a5, s5, h11, h12⟩ := bindE_ok h9
+        obtain ⟨hl5, es5⟩ := getsThe_memV (liftE_ok h11)
+        have es5' := es5.symm
+        subst es5'
+        obtain ⟨hlev, h13⟩ := unlessE_ok h12
+        obtain ⟨a6, s6, h14, h15⟩ := bindE_ok h13
+        obtain ⟨-, es6⟩ := returnOk_ok h14
+        have es6' := es6.symm
+        subst es6'
+        obtain ⟨a7, s7, h16, h17⟩ := bindE_ok h15
+        obtain ⟨-, es7⟩ := returnOk_ok h16
+        have es7' := es7.symm
+        subst es7'
+        obtain ⟨a8, s8, h18, h19⟩ := bindE_ok h17
+        obtain ⟨-, es8⟩ := returnOk_ok h18
+        have es8' := es8.symm
+        subst es8'
+        obtain ⟨e8, es9⟩ := returnOk_ok h19
+        refine ⟨es9, hl.2, p, R, sz, dev, some (asid', vaddr'), asid, the args[0]?, a2, v0, a5.1, a5.2, rfl, hvc, hv2, hn2,
+          hl5, hlev, the args[1]?, the args[2]?, ?_⟩
+        rw [e8]
     · rw [if_neg hl] at h
       exact absurd (Prod.mk.inj (throwE_mem h)).1 (by intro x; cases x)
   | _ => exact (fail_no (liftE_ok h)).elim
