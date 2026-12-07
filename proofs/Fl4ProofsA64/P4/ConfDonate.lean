@@ -7,7 +7,7 @@ Every step is a state function (`rqMap`, `relDeq`, `schedUpd`, `updK`) with its 
 (`rqMap_equiv`), an object write is the same object when observed (`write2_equiv`).
 
 **Scope preconditions (named, [S]).** `NoSwitch`: the scheduler action is not `switchThread` (the reschedule then reads the refills
-of the target and asserts them; removed by the scheduler line, not by round 2). No other premise; no [J]/[P]/[W].
+of the target and asserts them; removal line not yet set). No other premise; no [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfSendPartner
 import Fl4ProofsA64.P4.ConfSc
@@ -21,7 +21,7 @@ noncomputable section
 
 variable {L : Type}
 
-/-- **[S] `NoSwitch`** (removed by the scheduler line): the scheduler action is not `switchThread`, so the reschedule steps read no
+/-- **[S] `NoSwitch`** (removal line not yet set): the scheduler action is not `switchThread`, so the reschedule steps read no
 refills. -/
 def NoSwitch (σ : State Unit) : Prop := ∀ p, σ.schedulerAction ≠ .switchThread p
 

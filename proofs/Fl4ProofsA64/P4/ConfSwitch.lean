@@ -4,8 +4,8 @@ P4 (DESIGN.md §9), confidentiality **C3b/C3c, donation round 1: `possibleSwitch
 used that); with one it enqueues the thread, reschedules, or sets the scheduler action.
 
 The thread is the subject's partner (readable), so its domain and release-queue membership are equal in both runs; the queue it
-enters is an observed domain's (equal queues, the same function) or an unobserved one's. **Scope: `NoSwitch`** ([S], removed by the
-scheduler line), see `ConfDonate`. No other premise; no [J]/[P]/[W].
+enters is an observed domain's (equal queues, the same function) or an unobserved one's. **Scope: `NoSwitch`** ([S], removal line not
+yet set), see `ConfDonate`. No other premise; no [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfDonate
 

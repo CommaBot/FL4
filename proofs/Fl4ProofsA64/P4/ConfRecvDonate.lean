@@ -4,7 +4,7 @@ P4 (DESIGN.md §9), confidentiality **C3b, donation round 1: receiving a plain S
 sender's refill test (`ifSporadicCurScAssertRefillUnblockCheck`) is a no-op, the sender runs and `possibleSwitchTo` enqueues it
 (`ConfSwitch`). The sender is readable (the partner of a readable endpoint).
 
-**Scope preconditions ([S], fields of `RecvScHead`)**: `quiet` = `NoSwitch` (removed by the scheduler line); `ctx`'s non-sporadic
+**Scope preconditions ([S], fields of `RecvScHead`)**: `quiet` = `NoSwitch` (removal line not yet set); `ctx`'s non-sporadic
 context (**removed by round 2 `ConfRefill`**). No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfSendDonate

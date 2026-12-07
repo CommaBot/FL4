@@ -4,7 +4,7 @@ receiver has none): `sendIpc block false badge cg cgr true p e` to a waiting rec
 transfer, `schedContextDonate` moves the sender's context `sc` to `d` (`ConfDonate`), `d` runs, and `possibleSwitchTo d` enqueues it
 (`ConfSwitch`). `d` is readable (the partner of a readable endpoint).
 
-**Scope preconditions ([S], named in `DonHead`)**: `quiet` = `NoSwitch` (removed by the scheduler line); `sporadic`: the donated
+**Scope preconditions ([S], named in `DonHead`)**: `quiet` = `NoSwitch` (removal line not yet set); `sporadic`: the donated
 context is not sporadic, so the refill test is a no-op (**removed by round 2 `ConfRefill`**). No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfSwitch

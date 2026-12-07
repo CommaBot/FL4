@@ -321,44 +321,52 @@ theorem sendIpc_call_out {p e d r : ObjRef} {cg cgr : Bool} {σ : State Unit} (h
   refine (nd_pure_bind' () _ _).trans ?_
   exact sw
 
+/-- After the transfer, the receiver `d` and its Reply object `r` are still a TCB and a Reply object. -/
+theorem call_side {p e d r : ObjRef} {cg : Bool} {σ : State Unit} (h : CallHead p e d r cg σ) (badge : Badge) :
+    ∃ x y, (xferStep σ p e d badge).kheap d = some (.tcb x) ∧ (xferStep σ p e d badge).kheap r = some (.reply y) ∧ r ≠ d := by
+  obtain ⟨q, hq⟩ := h.ep
+  obtain ⟨y, hy, -⟩ := h.reply
+  have ha := (prefix_facts h.toRecvHead badge).2.2.2.2
+  obtain ⟨x, hx, -⟩ := ha.dest
+  have rd : r ≠ d := fun c => by
+    obtain ⟨-, -, xr, -, hkr, -⟩ := h.xfer
+    rw [c, hkr] at hy; simp at hy
+  have re : r ≠ e := fun c => by rw [c, hq] at hy; simp at hy
+  exact ⟨x, y, hx, (ha.rest r rd re).trans hy, rd⟩
+
+/-- Unlinking the receiver's Reply object (the receiver goes inactive) keeps the equivalences after the transfer. -/
+theorem call_unlink_equiv {aag : PASA L} {l : L} {p e d r : ObjRef} {cg : Bool} {s t : State Unit} (badge : Badge)
+    (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hp : aag.canRead p) (hs : CallHead p e d r cg s)
+    (ht : CallHead p e d r cg t) :
+    ReadsEquiv aag (unlinkStep (xferStep s p e d badge) d r) (unlinkStep (xferStep t p e d badge) d r) ∧
+      AffectsEquiv aag l (unlinkStep (xferStep s p e d badge) d r) (unlinkStep (xferStep t p e d badge) d r) := by
+  have w := prefix_equiv hp hI hA hs.toRecvHead ht.toRecvHead badge
+  obtain ⟨x, y, hx, hy, rd⟩ := call_side hs badge
+  obtain ⟨x', y', hx', hy', -⟩ := call_side ht badge
+  have wr := write2_equiv w.1 w.2 r (NonArch.reply { y with replyTcb := none })
+    (NonArch.reply { y' with replyTcb := none }) fun h => by
+      have c := kheap_eq_of_obs w.1 w.2 h
+      rw [hy, hy'] at c
+      simp only [Option.some.injEq, KernelObject.reply.injEq] at c
+      rw [c]
+  have e1 : replyAt (xferStep s p e d badge) r = y := by simp only [replyAt, hy]
+  have e2 : replyAt (xferStep t p e d badge) r = y' := by simp only [replyAt, hy']
+  have e3 : tcbAt (xferStep s p e d badge) d = x := by simp only [tcbAt, hx]
+  have e4 : tcbAt (xferStep t p e d badge) d = x' := by simp only [tcbAt, hx']
+  unfold unlinkStep
+  rw [e1, e2, e3, e4]
+  exact blockStep_equiv wr.1 wr.2 .inactive (by rw [updK_kheap, Function.update_of_ne rd.symm, hx])
+    (by rw [updK_kheap, Function.update_of_ne rd.symm, hx'])
+
 /-- **A Call with Grant or GrantReply to a waiting receiver (registers only, no donation) respects reads.** -/
 theorem sendIpc_call_reads_respects (aag : PASA L) (l : L) (p e d r : ObjRef) (hp : aag.canRead p) (block : Bool)
     (badge : Badge) (cg cgr : Bool) (hg : cg = true ∨ cgr = true) :
     ReadsRespects aag l (CallHead p e d r cg) (sendIpc block true badge cg cgr false p e : SMonad Unit Unit) := by
   refine ReadsRespects.of_outcome_unit aag l (fun σ => callStep σ p e d r badge)
     (fun σ h => congrArg Prod.fst (sendIpc_call_out h hg block badge)) (fun s t hI hA hs ht => ?_)
-  have w := prefix_equiv hp hI hA hs.toRecvHead ht.toRecvHead badge
   have fs := call_facts hs badge
   have ft := call_facts ht badge
-  have u : ReadsEquiv aag (unlinkStep (xferStep s p e d badge) d r) (unlinkStep (xferStep t p e d badge) d r) ∧
-      AffectsEquiv aag l (unlinkStep (xferStep s p e d badge) d r) (unlinkStep (xferStep t p e d badge) d r) := by
-    have side : ∀ σ : State Unit, CallHead p e d r cg σ → ∃ x y, (xferStep σ p e d badge).kheap d = some (.tcb x) ∧
-        (xferStep σ p e d badge).kheap r = some (.reply y) ∧ r ≠ d := fun σ h => by
-      obtain ⟨q, hq⟩ := h.ep
-      obtain ⟨y, hy, -⟩ := h.reply
-      have ha := (prefix_facts h.toRecvHead badge).2.2.2.2
-      obtain ⟨x, hx, -⟩ := ha.dest
-      have rd : r ≠ d := fun c => by
-        obtain ⟨-, -, xr, -, hkr, -⟩ := h.xfer
-        rw [c, hkr] at hy; simp at hy
-      have re : r ≠ e := fun c => by rw [c, hq] at hy; simp at hy
-      exact ⟨x, y, hx, (ha.rest r rd re).trans hy, rd⟩
-    obtain ⟨x, y, hx, hy, rd⟩ := side s hs
-    obtain ⟨x', y', hx', hy', -⟩ := side t ht
-    have wr := write2_equiv w.1 w.2 r (NonArch.reply { y with replyTcb := none })
-      (NonArch.reply { y' with replyTcb := none }) fun h => by
-        have c := kheap_eq_of_obs w.1 w.2 h
-        rw [hy, hy'] at c
-        simp only [Option.some.injEq, KernelObject.reply.injEq] at c
-        rw [c]
-    have e1 : replyAt (xferStep s p e d badge) r = y := by simp only [replyAt, hy]
-    have e2 : replyAt (xferStep t p e d badge) r = y' := by simp only [replyAt, hy']
-    have e3 : tcbAt (xferStep s p e d badge) d = x := by simp only [tcbAt, hx]
-    have e4 : tcbAt (xferStep t p e d badge) d = x' := by simp only [tcbAt, hx']
-    unfold unlinkStep
-    rw [e1, e2, e3, e4]
-    exact blockStep_equiv wr.1 wr.2 .inactive (by rw [updK_kheap, Function.update_of_ne rd.symm, hx])
-      (by rw [updK_kheap, Function.update_of_ne rd.symm, hx'])
+  have u := call_unlink_equiv badge hI hA hp hs ht
   have m1 : ((), replyPushStep (unlinkStep (xferStep s p e d badge) d r) p r) ∈
       (replyPush (Z := Unit) p d r false (unlinkStep (xferStep s p e d badge) d r)).1 := by
     rw [replyPush_noDonate_out fs.2.1]; rfl
