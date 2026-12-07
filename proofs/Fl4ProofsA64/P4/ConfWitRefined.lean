@@ -212,7 +212,7 @@ structure WitTcb (x : Tcb) : Prop where
   vcpu : x.tcbArch.tcbVcpu = none
   run : x.tcbExt.tcbRunVcpu = none
   dom : x.tcbDomain = 0
-  st : (∀ o a, (o, a) ∈ tcbStToAuth x.tcbState → o ≠ 0) ∨ x.tcbState = .blockedOnNotification 0
+  st : ∀ o a, (o, a) ∈ tcbStToAuth x.tcbState → o ≠ 0
   rr : ∀ ep r pl, x.tcbState = .blockedOnReceive ep (some r) pl → r ≠ 0
   bn : ∀ n, x.tcbBoundNotification = some n → n ≠ 0
 
@@ -308,13 +308,11 @@ theorem WitSt.noSc {σ : State Unit} (S : WitSt σ) {p : ObjRef} {s : SchedConte
   rcases S.kinds _ _ h with ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, _, e⟩ <;> cases e
 
 /-- **`PasRefined` for the unified witness states.** The policy has every edge between nonzero objects (`hall`), all nonzero
-objects share a label (`hlab`), and a thread waiting on the notification `0` has the edge to it (`hrecv`). -/
+objects share a label (`hlab`); no thread waits on the notification `0`. -/
 theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ) (hwf : aag.PolicyWf)
     (hirq : ∀ i, aag.objAbs 100 = aag.irqAbs i) (hdom : ∀ p, p ≠ 0 → aag.objAbs p ∈ aag.domainAbs 0)
     (hall : ∀ x y a, x ≠ 0 → y ≠ 0 → (aag.objAbs x, a, aag.objAbs y) ∈ aag.policy)
-    (hlab : ∀ p q, p ≠ 0 → q ≠ 0 → aag.objAbs p = aag.objAbs q)
-    (hrecv : ∀ p x, σ.kheap p = some (.tcb x) → x.tcbState = .blockedOnNotification 0 →
-      (aag.objAbs p, Auth.receive, aag.objAbs 0) ∈ aag.policy) : PasRefined aag σ := by
+    (hlab : ∀ p q, p ≠ 0 → q ≠ 0 → aag.objAbs p = aag.objAbs q) : PasRefined aag σ := by
   have noRc : ∀ sl r rr, capsOfState σ sl ≠ some (.replyCap r rr) := fun sl r rr h => by
     rcases (S.caps h).2 with c | ⟨e, b, R, c, -⟩ <;> cases c
   refine
@@ -343,12 +341,7 @@ theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ
       obtain ⟨t, ht, rfl⟩ := h1
       have hs := kheap_of_tcbOf ht
       obtain ⟨hp, w⟩ := S.tcb _ _ hs
-      rcases w.st with hn | hb
-      · exact hall _ _ _ hp (hn _ _ h2)
-      · rw [hb] at h2
-        have h2' : (y, a) = (0, Auth.receive) := h2
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj h2'
-        exact hrecv _ _ hs hb
+      exact hall _ _ _ hp (w.st _ _ h2)
     | bound oref oref' a h1 h2 =>
       obtain ⟨t, ht, hb⟩ := h1
       have hs := kheap_of_tcbOf ht

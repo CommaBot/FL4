@@ -20,7 +20,7 @@ noncomputable section
 
 theorem witTcb_state {x : Tcb} (w : WitTcb x) {st : ThreadState} (hst : ∀ o a, (o, a) ∈ tcbStToAuth st → o ≠ 0)
     (hrr : ∀ ep r pl, st = .blockedOnReceive ep (some r) pl → r ≠ 0) : WitTcb { x with tcbState := st } :=
-  ⟨w.c1, w.c2, w.c3, w.c4, w.c5, w.c6, w.c7, w.sc, w.vcpu, w.run, w.dom, Or.inl hst, hrr, w.bn⟩
+  ⟨w.c1, w.c2, w.c3, w.c4, w.c5, w.c6, w.c7, w.sc, w.vcpu, w.run, w.dom, hst, hrr, w.bn⟩
 
 theorem witTcb_run {x : Tcb} (w : WitTcb x) : WitTcb { x with tcbState := .running } :=
   witTcb_state w (stAuth_none (Or.inl rfl)) (fun _ _ _ h => nomatch h)
@@ -52,10 +52,11 @@ theorem WitSt.of_runStep {σ : State Unit} (S : WitSt σ) {d : ObjRef} {x : Tcb}
   exact S.of_blockStep hd (witTcb_run w)
 
 /-- The dequeue and register transfer of a Send or Receive: the endpoint is rewritten, the receiver gets the message registers. -/
-theorem WitSt.of_xfer {σ : State Unit} (S : WitSt σ) {e snd rcv : ObjRef} {q : Endpoint} {xs xr : Tcb} (hsne : snd ≠ rcv)
+theorem WitSt.of_xfer {σ : State Unit} (S : WitSt σ) {e snd rcv : ObjRef} {q : Endpoint} {xs xr : Tcb}
     (hq : σ.kheap e = some (.endpoint q)) (hs : σ.kheap snd = some (.tcb xs)) (hr : σ.kheap rcv = some (.tcb xr)) (d : ObjRef)
     (badge : Badge) :
-    WitSt (updK (deqStep σ e d) rcv (xferObj snd rcv badge (deqStep σ e d))) := by
+    WitSt (updK (deqStep σ e d) rcv (xferObj snd rcv badge (deqStep σ e d))) ∧
+      ∃ x, (updK (deqStep σ e d) rcv (xferObj snd rcv badge (deqStep σ e d))).kheap rcv = some (.tcb x) ∧ WitTcb x := by
   have he : e ≠ 0 := by
     rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ <;> cases e'
     exact ‹_›
@@ -70,7 +71,35 @@ theorem WitSt.of_xfer {σ : State Unit} (S : WitSt σ) {e snd rcv : ObjRef} {q :
     unfold xferObj
     simp only [Fl4ProofsA64.P4.tcbOf, hs', hr', Option.getD_some]
   rw [xo]
-  exact S1.upd rcv (Or.inr (Or.inl ⟨_, rfl, (S.tcb _ _ hr).1, witTcb_xfer (S.tcb _ _ hr).2 xs badge⟩))
+  exact ⟨S1.upd rcv (Or.inr (Or.inl ⟨_, rfl, (S.tcb _ _ hr).1, witTcb_xfer (S.tcb _ _ hr).2 xs badge⟩)),
+    xferTcb xs xr badge, by rw [updK_kheap, Function.update_self], witTcb_xfer (S.tcb _ _ hr).2 xs badge⟩
+
+/-! ### Outcome witnesses -/
+
+theorem pair_ne : nIdle ≠ nAct := fun h => by
+  have := congrArg Notification.ntfnObj h
+  simp [nIdle, nAct] at this
+
+/-- **A plain Send to a waiting receiver**: both runs have an outcome, the outcomes are `ReadsEquiv` and `PasRefined`. -/
+theorem sendIpc_plain_outcome :
+    ∃ s' t' : State Unit,
+      ((), s') ∈ (sendIpc (Z := Unit) true false 7 false false false 1 2 (jS (fSend none nIdle))).1 ∧
+      ((), t') ∈ (sendIpc (Z := Unit) true false 7 false false false 1 2 (jS (fSend none nAct))).1 ∧
+      ReadsEquiv (wAag gF ExL.lo) s' t' ∧ PasRefined (wAag gF ExL.lo) s' ∧ PasRefined (wAag gF ExL.lo) t' := by
+  have ok : ∀ o, (o = nIdle ∨ o = nAct) → WitSt (plainStep (jS (fSend none o)) 1 2 5 7) := fun o ho => by
+    have S := jS_witSt (fSend_ok none (fun _ h => nomatch h) o (ntfn_ok ho))
+    obtain ⟨S', x, hx, w⟩ := S.of_xfer (e := 2) (snd := 1) (rcv := 5) (k2_of _) (k1_of _) (k5_of _) 5 7
+    exact S'.of_runStep (d := 5) (by decide) hx w
+  have P := jS_pair (fSend none nIdle) pair_ne
+  have ms : ((), plainStep (jS (fSend none nIdle)) 1 2 5 7) ∈
+      (sendIpc (Z := Unit) true false 7 false false false 1 2 (jS (fSend none nIdle))).1 := by
+    rw [sendIpc_plain_out (fSend_head none nIdle)]; rfl
+  have mt : ((), plainStep (jS (fSend none nAct)) 1 2 5 7) ∈
+      (sendIpc (Z := Unit) true false 7 false false false 1 2 (jS (fSend none nAct))).1 := by
+    rw [sendIpc_plain_out (fSend_head none nAct)]; rfl
+  exact ⟨_, _, ms, mt, (sendIpc_plain_reads_respects _ ExL.lo 1 2 5 (gF_canRead (by decide)) true 7 false false _ _
+    P.1 P.2.1 (fSend_head none _) (fSend_head none _) _ ms _ mt).2.1,
+    wit_refined (ok _ (Or.inl rfl)), wit_refined (ok _ (Or.inr rfl))⟩
 
 end
 

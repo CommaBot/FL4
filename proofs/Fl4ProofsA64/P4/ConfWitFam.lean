@@ -69,8 +69,6 @@ structure FamOk (f : WFam) : Prop where
   n6 : f.n6.ntfnSc = none
   t1 : WitTcb f.t1
   t5 : WitTcb f.t5
-  nw1 : f.t1.tcbState ≠ .blockedOnNotification 0
-  nw5 : f.t5.tcbState ≠ .blockedOnNotification 0
   rp : f.rp.replySc = none
   rpt : ∀ t, f.rp.replyTcb = some t → t ≠ 0
 
@@ -120,19 +118,17 @@ theorem jS_witQ {f : WFam} (hq : FamQ f) : WitQ (jS f) where
     · cases hc; exact ⟨f.ep, by simp [jS_kheap, jK]⟩
     · cases hc
 
-theorem jS_refined {f : WFam} (h : FamOk f) : PasRefined (wAag gF ExL.lo) (jS f) := by
+/-- Every witness state is `PasRefined` for the policy `gF`. -/
+theorem wit_refined {σ : State Unit} (S : WitSt σ) : PasRefined (wAag gF ExL.lo) σ := by
   have lab : ∀ x : ObjRef, x ≠ 0 → (wAag gF ExL.lo).objAbs x = ExL.lo := fun x hx => if_neg hx
-  refine pasRefined_wit _ (jS_witSt h) gF_wf (fun i => ?_) (fun p hp => ?_) (fun x y a hx hy => ?_)
-    (fun p q hp hq => by rw [lab p hp, lab q hq]) (fun p x hk hst => ?_)
+  refine pasRefined_wit _ S gF_wf (fun i => ?_) (fun p hp => ?_) (fun x y a hx hy => ?_)
+    (fun p q hp hq => by rw [lab p hp, lab q hq])
   · show (wAag gF ExL.lo).objAbs 100 = ExL.lo; exact lab 100 (by decide)
   · show (wAag gF ExL.lo).objAbs p ∈ ({ExL.lo} : Set ExL)
     rw [lab p hp]; rfl
   · exact ⟨lab x hx, lab y hy⟩
-  · rw [jS_kheap] at hk
-    unfold jK at hk
-    split_ifs at hk <;> first | (cases hk; done) | skip
-    · cases hk; exact absurd hst h.nw1
-    · cases hk; exact absurd hst h.nw5
+
+theorem jS_refined {f : WFam} (h : FamOk f) : PasRefined (wAag gF ExL.lo) (jS f) := wit_refined (jS_witSt h)
 
 theorem jS_epCapPre {f : WFam} (h : FamOk f) (hq : FamQ f) : EpCapPre (wAag gF ExL.lo) 1 2 rwF (jS f) where
   refined := jS_refined h
@@ -172,10 +168,10 @@ theorem jS_pair (f : WFam) {o o' : Notification} (hne : o ≠ o') :
 def tcbF (st : ThreadState) (bn : Option ObjRef) : Tcb := { defaultTcb 0 with tcbState := st, tcbBoundNotification := bn }
 
 theorem witTcb_of {st : ThreadState} {bn : Option ObjRef} (hst : ∀ o a, (o, a) ∈ tcbStToAuth st → o ≠ 0)
-    (hnw : st ≠ .blockedOnNotification 0) (hrr : ∀ ep r pl, st = .blockedOnReceive ep (some r) pl → r ≠ 0)
+    (hrr : ∀ ep r pl, st = .blockedOnReceive ep (some r) pl → r ≠ 0)
     (hbn : ∀ n, bn = some n → n ≠ 0) : WitTcb (tcbF st bn) :=
   { c1 := rfl, c2 := rfl, c3 := rfl, c4 := rfl, c5 := rfl, c6 := rfl, c7 := rfl, sc := rfl, vcpu := rfl, run := rfl, dom := rfl
-    st := Or.inl hst, rr := hrr, bn := hbn }
+    st := hst, rr := hrr, bn := hbn }
 
 theorem stAuth_none {st : ThreadState} (h : st = .running ∨ st = .inactive ∨ ∃ r, st = .blockedOnReply r) :
     ∀ o a, (o, a) ∈ tcbStToAuth st → o ≠ 0 := by
