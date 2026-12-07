@@ -57,7 +57,7 @@ theorem WitSt.of_xfer {σ : State Unit} (S : WitSt σ) {e snd rcv : ObjRef} {q :
     (badge : Badge) :
     WitSt (updK (deqStep σ e d) rcv (xferObj snd rcv badge (deqStep σ e d))) := by
   have he : e ≠ 0 := by
-    rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h, -⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ <;> cases e'
+    rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ <;> cases e'
     exact ‹_›
   have ens : e ≠ snd := fun c => by rw [c, hs] at hq; cases hq
   have enr : e ≠ rcv := fun c => by rw [c, hr] at hq; cases hq
