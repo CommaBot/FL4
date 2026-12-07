@@ -12,8 +12,8 @@ P4 (DESIGN.md §9), S3b, AArch64: **the two-stage composition of the entry integ
 `A64RelS3.finishA`) keeping the intermediate state σp, so both halves attach to the same σp, and joins them by
 `Integrity.trans` (`WP.spec_mono`). No premise beyond `kernelEntry_recGA`'s, the policy flags, [P] `hMax`, `BodyIntegrity`
 (the body half, the rest of S3b) and `FinFacts`, the scoped [S] facts at σp the finish still carries:
-`Inv0` (to be split: yield half retired by S3b, the VCPU half stays [S] until S4) and `NotRecvBound` (to be retired
-by S3b via `cancelIpc`).
+`Inv0` (to be split: yield half retired by S3b, the VCPU half stays [S] until S4); `NotRecvBound` is gone (S1b: `BoundShape`
+is derived from the record).
 -/
 import Fl4ProofsA64.P4.AcBridge
 import Fl4ProofsA64.P4.AcIrqBridge
@@ -34,9 +34,9 @@ variable {S : Type} {st : machine.Store S} [LS : LawfulStore st] {A : Type} {ar 
 def BodyIntegrity (aag : PASA Lb) (e : KEventA) (σ : Fl4SpecA64.State Unit) : Prop :=
   ∀ τp, ((), τp) ∈ (kOpA e σ).1 → Integrity aag σ τp ∧ PasRefined aag τp
 
-/-- **The scoped facts at the post-body state** the finish still carries (S1's [S] scope): `Inv0` and `NotRecvBound`.
-Both are to be retired (S3b); stated at the states the body can reach. -/
-def FinFacts (τp : Fl4SpecA64.State Unit) : Prop := Inv0 τp ∧ ∀ n, NotRecvBound n τp
+/-- **The scoped facts at the post-body state** the finish still carries (S1's [S] scope): `Inv0` only (S1b retired `NotRecvBound`:
+`BoundShape` is derived from the record `J`); stated at the states the body can reach. -/
+def FinFacts (τp : Fl4SpecA64.State Unit) : Prop := Inv0 τp
 
 /-- **The finish half**: from `PasRefined` at the post-body state, the P3 record there and the scoped facts, every outcome of
 `fl4Finish` keeps integrity. -/
@@ -49,7 +49,7 @@ theorem fl4Finish_of_rel {aag : PASA Lb} {AR' : A → HwRootA → Prop} {Cs : Se
     (h : ((), τ) ∈ (fl4Finish limit view τp).1) : Integrity aag τp τ ∧ PasRefined aag τ := by
   obtain ⟨m', -, Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, -, J, -⟩ := R
   have hI : SigInv aag (sigSet τp) τp :=
-    { pas := hp, qb := sigSet_queueBlocked hMax J, inv0 := hF.1, nrb := hF.2, bnd := sigSet_bound τp }
+    { pas := hp, qb := sigSet_queueBlocked hMax J, inv0 := hF, bs := sigSet_boundShape hMax J, bnd := sigSet_bound τp }
   exact fl4Finish_sig hm hact hfire limit view τp hI ((), τ) h
 
 section

@@ -4,7 +4,7 @@ facts it takes from the entry (`ArmFacts`, `NtfnQueueBlockedA` by `sigSet_queueB
 premises bundled as `RestHooksA`, so the Send and combined entry tops carry one hook record instead of `ArmRest`.
 
 `RestHooksA` (all **not yet theorems**, S2f / line (b) replace them): `TcbHooks` (`susp`/`restart` S2f's c1,
-`TcbHooks.sched` is `schedHookU`), `FinFacts` at the post-budget state (`Inv0`, `NotRecvBound`: line (b)),
+`TcbHooks.sched` is `schedHookU`), `FinFacts` at the post-budget state (`Inv0`: line (b)),
 `hYield` (retired with line (b)). `ArchInvOk` is `ArmEnv.arch`
 (`ArchInvOk.of_ipa`: only the platform width remains). New module.
 -/
@@ -60,7 +60,7 @@ theorem armRest_entry {aag : PASA Lb}
   have F : ArmFacts aag σ := ⟨hp, I, vfhSpec_of_entry X.toJStage3A, hown, htcb, hbuf,
     ⟨S, st, ‹_›, A, ar, nA, AR, Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, n, s, a, m, X⟩⟩
   exact armRest_of_factsB F Env.mq Env.finRest Env.archFin Env.arch
-    { susp := H'.hk.susp, restart := H'.hk.restart, sched := schedHookU, rr := H'.hk.rr, sf := H'.hk.sf } H'.fin.1 H'.fin.2
+    { susp := H'.hk.susp, restart := H'.hk.restart, sched := schedHookU, rr := H'.hk.rr, sf := H'.hk.sf } H'.fin (sigSet_boundShape hMax X.toJStage3A)
     (sigSet_queueBlocked hMax X.toJStage3A)
     (fun sl sc k hh hc => (Links.ofEntry X.toJStage3A).noIdleSc sc k ⟨sl, hh, hc⟩) H'.hYield
 
