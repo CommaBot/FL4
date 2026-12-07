@@ -143,7 +143,9 @@ theorem decodeFrInvMap_facts {label : Data} {args : List Data} {cte : CslotPtr} 
       unfold checkVpAlignment at h5
       obtain ⟨-, h6⟩ := unlessE_ok h5
       obtain ⟨a3, s3, -, h7⟩ := bindE_ok h6
-      sorry
+      cases md with
+      | none => trace_state; sorry
+      | some am => trace_state; sorry
     · rw [if_neg hl] at h
       exact absurd (Prod.mk.inj (throwE_mem h)).1 (by intro x; cases x)
   | _ => exact (fail_no (liftE_ok h)).elim
