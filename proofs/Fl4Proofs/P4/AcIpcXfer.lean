@@ -205,11 +205,7 @@ instance roDeriveCap (slot : CslotPtr) (cap : Cap) : IsRO (deriveCap slot cap : 
   | archObjectCap a =>
     simp only
     unfold archDeriveCap
-    cases a with
-    | pageTableCap p ty md => cases md <;> first | exact roReturnOk _ | exact roThrow _
-    | ext e => cases e <;> simp only [ExtArchCap.deriveWith] <;> (try split) <;>
-        first | exact roReturnOk _ | exact roThrow _
-    | _ => exact roReturnOk _
+    cases a <;> first | exact roReturnOk _ | exact roThrow _ | (rename_i m; cases m <;> first | exact roReturnOk _ | exact roThrow _)
   | untypedCap d p b f =>
     simp only
     refine roBindE ?_ fun _ => roReturnOk _
@@ -314,14 +310,13 @@ theorem XferA.integrity_own {aag : PASX L} {σ σ' : State Z} (h : XferA recv B 
       rw [hp] at hp'
       simp only [Option.some.injEq, KernelObject.archObj.injEq, ArchKernelObj.asidPool.injEq] at hp'
       exact absurd hp' hne
-    hyp := fun x => by
-      refine ⟨by rw [h.arch], fun hx => ?_⟩
-      have hv : vcpuAt σ' x = vcpuAt σ x := by unfold vcpuAt; rw [other x hx]
-      rw [hv, h.arch, h.mach.vcpu]
-      exact ⟨rfl, VcpuRunRel.refl _ _⟩
+    hyp := fun x hx v hv => Or.inl (by
+      have hv' : vcpuAt σ' x = vcpuAt σ x := by unfold vcpuAt; rw [other x hx]
+      rw [hv']; exact hv)
     fpu := fun x hx => by
       have : tcbOf σ' x = tcbOf σ x := by unfold tcbOf; rw [other x hx]
-      simp [fpuOfState, this, h.mach.fpu] }
+      exact fpuOfState_congr (by rw [this]) (by rw [h.arch]) h.mach.fpu
+    io := fun p => Or.inl (by rw [h.arch]) }
 
 /-! ### The register and memory writes -/
 
@@ -656,13 +651,12 @@ theorem transferCapsLoop_own (recv : ObjRef) (hown : aag.objAbs recv = aag.subje
 /-! ### The receive slot of a subject receiver -/
 
 theorem tcbCnodeMap_ctable (x : Tcb) : tcbCnodeMap x (tcbCnodeIndex 0) = some x.tcbCtable := by
-  have h1 : ¬ tcbCnodeIndex 0 = tcbCnodeIndex tcbHighVSpaceSlot := by unfold tcbHighVSpaceSlot; decide
-  have h2 : ¬ tcbCnodeIndex 0 = tcbCnodeIndex tcbStage2Slot := by unfold tcbStage2Slot; decide
+  have h1 : ¬ tcbCnodeIndex 0 = tcbCnodeIndex 5 := by decide
   have h3 : ¬ tcbCnodeIndex 0 = tcbCnodeIndex 4 := by decide
   have h4 : ¬ tcbCnodeIndex 0 = tcbCnodeIndex 3 := by decide
   have h5 : ¬ tcbCnodeIndex 0 = tcbCnodeIndex 2 := by decide
   have h6 : ¬ tcbCnodeIndex 0 = tcbCnodeIndex 1 := by decide
-  simp [tcbCnodeMap, Function.update_apply, h1, h2, h3, h4, h5, h6]
+  simp [tcbCnodeMap, Function.update_apply, h1, h3, h4, h5, h6]
 
 /-- A slot resolved in a subject thread's CSpace is a subject slot. -/
 theorem lookupSlotForThread_own {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef} (hown : aag.objAbs t = aag.subject)
