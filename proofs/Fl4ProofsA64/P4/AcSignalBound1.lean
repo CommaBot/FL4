@@ -7,6 +7,7 @@ the bound `n`, and `T`'s label receives on `n` and on `e`), the Reply object by 
 No [J]/[P]/[W] premises beyond the policy edges each lemma names.
 -/
 import Fl4ProofsA64.P4.AcIpcTmo
+import Fl4ProofsA64.P4.AcIpcReply
 
 set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
@@ -52,6 +53,122 @@ theorem SendK.epDequeueUnblock (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 
   rw [ex2]
   exact k.write hm hold trivial trivial (fun _ => rfl) rfl (PasRefined.of_epWrite k.pas hold)
     (fun e' => absurd e' hep) (fun _ => IntegrityAtomic.epUnblock old _ tl n hn he hnot)
+
+/-- **`cancelIpc` of a receive-blocked thread `p` of another label**, woken by a signal on the notification `n` it is bound
+to: `p` leaves the endpoint's queue (`epUnblock`), its reserved Reply object is unlinked (`replyUnlinkRecv`, labelled `n`),
+and `p` ends `inactive` with no fault (deferred: `p`'s TCB is invisible to `HoldBut`). -/
+theorem SendK.cancelBound (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p ∅ σ) {e n : ObjRef} {rr : Option ObjRef}
+    {pl : ReceiverPayload} {tc : Tcb} (htc : σ.kheap p = some (.tcb tc))
+    (hst : tc.tcbState = .blockedOnReceive e rr pl)
+    (hnotS : aag.subject ∈ ({aag.subject} : Set L)) (hnot : (aag.subject, .notify, aag.objAbs n) ∈ aag.policy)
+    (hn : (aag.objAbs p, .receive, aag.objAbs n) ∈ aag.policy)
+    (he : (aag.objAbs p, .receive, aag.objAbs e) ∈ aag.policy) (hep : e ≠ p)
+    (hrl : ∀ r, rr = some r → aag.objAbs r = aag.objAbs p)
+    {x : Unit × State Z} (h : x ∈ ((cancelIpc p : SMonad Z Unit) σ).1) :
+    SendK aag σ0 p ∅ x.2 ∧ x.2.kheap p = some (.tcb { tc with tcbFault := none, tcbState := .inactive }) ∧
+      (∀ q ko, q ≠ p → q ≠ e → (∀ r, rr = some r → q ≠ r) → (∀ s m, ko ≠ KernelObject.schedContext s m) →
+        σ.kheap q = some ko → x.2.kheap q = some ko) ∧
+      (∀ q s m, q ≠ p → q ≠ e → (∀ r, rr = some r → q ≠ r) → σ.kheap q = some (.schedContext s m) →
+        ∃ s', x.2.kheap q = some (.schedContext s' m) ∧ ChargeEq s s') ∧
+      (∃ ne, x.2.kheap e = some (.endpoint ne)) := by
+  have hnotA : aag.hasAuthTo {aag.subject} .notify n := ⟨aag.subject, rfl, hnot⟩
+  unfold cancelIpc at h
+  obtain ⟨⟨st, s0⟩, g1, g2⟩ := bind_mem h
+  obtain ⟨t1, ht1, e1⟩ := threadGet_memT g1
+  rw [htc] at ht1
+  cases ht1
+  have est : st = .blockedOnReceive e rr pl := (Prod.mk.inj e1).1.trans hst
+  have es0 : s0 = σ := (Prod.mk.inj e1).2
+  rw [es0, est] at g2
+  obtain ⟨⟨u2, s2⟩, g3, g4⟩ := bind_mem g2
+  obtain ⟨t2, ht2, k2, h2t⟩ := k.clearFault hm g3
+  rw [htc] at ht2
+  cases ht2
+  have e2 : s2 = updHeap σ p (.tcb { tc with tcbFault := none }) := by
+    obtain ⟨y, hy, e⟩ := threadSet_memT g3
+    rw [htc] at hy
+    cases hy
+    exact (Prod.mk.inj e).2
+  have h2o : ∀ q, q ≠ p → s2.kheap q = σ.kheap q := fun q hq => by rw [e2, updHeap_ne hq]
+  dsimp only at g4
+  unfold blockedCancelIpc at g4
+  obtain ⟨⟨b, a1⟩, b1, c1⟩ := bind_mem g4
+  have hb : b = e ∧ a1 = s2 := by
+    have b1' : (b, a1) = (e, s2) := pure_mem b1
+    exact ⟨(Prod.mk.inj b1').1, (Prod.mk.inj b1').2⟩
+  rw [hb.1, hb.2] at c1
+  obtain ⟨⟨u3, s3⟩, b3, c3⟩ := bind_mem c1
+  obtain ⟨k3, new, e3⟩ := k2.epDequeueUnblock hm hnotA hn he hep b3
+  have o3 : ∀ q, q ≠ p → q ≠ e → s3.kheap q = σ.kheap q := fun q a b => by
+    rw [e3, updHeap_ne b, h2o q a]
+  have h3t : s3.kheap p = some (.tcb { tc with tcbFault := none }) := by
+    rw [e3, updHeap_ne (Ne.symm hep)]
+    exact h2t
+  have h3e : s3.kheap e = some (.endpoint new) := by rw [e3, updHeap_eq]
+  dsimp only at c3
+  -- the common tail: `setThreadState p inactive`
+  have tail : ∀ (s4 : State Z), SendK aag σ0 p ∅ s4 → s4.kheap p = some (.tcb { tc with tcbFault := none }) →
+      (∀ q ko, q ≠ p → q ≠ e → (∀ r, rr = some r → q ≠ r) → (∀ s m, ko ≠ KernelObject.schedContext s m) →
+        σ.kheap q = some ko → s4.kheap q = some ko) →
+      (∀ q s m, q ≠ p → q ≠ e → (∀ r, rr = some r → q ≠ r) → σ.kheap q = some (.schedContext s m) →
+        ∃ s', s4.kheap q = some (.schedContext s' m) ∧ ChargeEq s s') →
+      (∃ ne, s4.kheap e = some (.endpoint ne)) →
+      x ∈ ((setThreadState p .inactive : SMonad Z Unit) s4).1 →
+      SendK aag σ0 p ∅ x.2 ∧ x.2.kheap p = some (.tcb { tc with tcbFault := none, tcbState := .inactive }) ∧
+      (∀ q ko, q ≠ p → q ≠ e → (∀ r, rr = some r → q ≠ r) → (∀ s m, ko ≠ KernelObject.schedContext s m) →
+        σ.kheap q = some ko → x.2.kheap q = some ko) ∧
+      (∀ q s m, q ≠ p → q ≠ e → (∀ r, rr = some r → q ≠ r) → σ.kheap q = some (.schedContext s m) →
+        ∃ s', x.2.kheap q = some (.schedContext s' m) ∧ ChargeEq s s') ∧
+      (∃ ne, x.2.kheap e = some (.endpoint ne)) := by
+    intro s4 k4 h4t keep keepSc hE hx
+    obtain ⟨t5, ht5, k5, f5⟩ := k4.setState hm (st := .inactive) rfl hx (fun e' => absurd rfl e')
+    rw [h4t] at ht5
+    cases ht5
+    have hf := f5.keep_obj (updHeap_eq _ _) (fun _ _ e => by cases e)
+    refine ⟨k5, hf, fun q ko a b c d hk => ?_, fun q s' m a b c hk => ?_, ?_⟩
+    · have h1 := keep q ko a b c d hk
+      have h2 := f5.keep_obj (q := q) (ko := ko) (by rw [updHeap_ne a]; exact h1) d
+      exact h2
+    · obtain ⟨s1, h1, c1⟩ := keepSc q s' m a b c hk
+      obtain ⟨s2', h2', c2'⟩ := f5.keep_sc (q := q) (s := s1) (n := m) (by rw [updHeap_ne a]; exact h1)
+      exact ⟨s2', h2', c1.trans c2'⟩
+    · obtain ⟨ne, hne⟩ := hE
+      have hep' : e ≠ p := hep
+      exact ⟨ne, f5.keep_obj (q := e) (ko := .endpoint ne) (by rw [updHeap_ne hep']; exact hne) (fun _ _ e => by cases e)⟩
+  cases rr with
+  | none =>
+    obtain ⟨⟨u5, s4⟩, b5, c5⟩ := bind_mem c3
+    have es4 : s4 = s3 := (Prod.mk.inj (pure_mem b5)).2
+    rw [es4] at c5
+    refine tail s3 k3 h3t (fun q ko a b _ d hk => ?_) (fun q s' m a b _ hk => ?_) ⟨new, h3e⟩ c5
+    · rw [o3 q a b]; exact hk
+    · exact ⟨s', by rw [o3 q a b]; exact hk, ChargeEq.refl _⟩
+  | some r =>
+    obtain ⟨⟨u5, s4⟩, b5, c5⟩ := bind_mem c3
+    have hatR : ∀ y : Reply, IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs r) (some (.reply y))
+        (some (.reply { y with replyTcb := none })) := fun y =>
+      IntegrityAtomic.replyUnlinkRecv y (aag.objAbs n) aag.subject hnotS (Or.inr hnot) (by rw [hrl r rfl]; exact hn)
+    obtain ⟨ro, t4, hro, ht4, k4, f⟩ := k3.replyUnlink hm hatR b5
+    rw [h3t] at ht4
+    cases ht4
+    have h4t := f.keep_obj (updHeap_eq _ _) (fun _ _ e => by cases e)
+    have htr : p ≠ r := by
+      intro e'
+      rw [e', hro] at h3t
+      cases h3t
+    have her : e ≠ r := by
+      intro e'
+      rw [← e', h3e] at hro
+      cases hro
+    refine tail s4 k4 h4t (fun q ko a b c d hk => ?_) (fun q s' m a b c hk => ?_) ?_ c5
+    · have hq : q ≠ r := c r rfl
+      have hk3 : s3.kheap q = some ko := by rw [o3 q a b]; exact hk
+      exact f.keep_obj (q := q) (ko := ko) (by rw [updHeap_ne a, updHeap_ne hq]; exact hk3) d
+    · have hq : q ≠ r := c r rfl
+      have hk3 : s3.kheap q = some (.schedContext s' m) := by rw [o3 q a b]; exact hk
+      exact f.keep_sc (q := q) (s := s') (n := m) (by rw [updHeap_ne a, updHeap_ne hq]; exact hk3)
+    · exact ⟨new, f.keep_obj (q := e) (ko := .endpoint new)
+        (by rw [updHeap_ne (Ne.symm hep), updHeap_ne her]; exact h3e) (fun _ _ e => by cases e)⟩
 
 end
 
