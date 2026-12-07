@@ -519,7 +519,7 @@ Line counts are of `par/p4-int` at `d98089cb1`: `proofs/Fl4AcBase/Pas.lean` 257;
 - It composes two results with `WP.spec_mono`: P3's `kernelEntryIrq_recGA`, a forward simulation whose spec outcome is existential (`StepPostA`), and the spec-level `interrupt_integrityA` (`P4/AcIrqTop`: the timestamp, the budget check, the accepted line, then `fl4Finish`). Integrity is a safety property over every spec outcome, so it transfers along the simulation with no converse.
 - The syscall entry has the same shape, `kernelEntry_integrityA` (`P4/AcBridge`), but takes the spec-level theorem as the named premise `EntryIntegrity` [W]. The sibling tops (Recv, Send, Comb, `runExitA`, `runVppiA`) are composed as their spec-level theorem lands. The AArch64 syscall-entry theorems are proved modulo the debt listed under "The syscall entry" below.
 
-**The syscall entry.** On `par/p4-l2ext` at `f6fbf3fc7`, not in `par/p4-int` yet. Each theorem concludes `KExitA ∧ Integrity aag σ τ ∧ PasRefined aag τ` for the spec outcome that P3 relates to the Rust result. None of these is unconditional: each still takes the unproved facts below.
+**The syscall entry.** On `par/p4-l2ext` at `7233c960c`, not in `par/p4-int` yet. Each theorem concludes `KExitA ∧ Integrity aag σ τ ∧ PasRefined aag τ` for the spec outcome that P3 relates to the Rust result. None of these is unconditional: each still takes the unproved facts below.
 
 | Theorem | Module | Syscalls | Debt it takes |
 |---|---|---|---|
@@ -536,7 +536,6 @@ The combined theorem asks its platform and policy premises of every call (for ex
 | Field | Meaning | Kind | Owner line |
 |---|---|---|---|
 | `finRest` | the final-cap arms of `fl4FinaliseCap` keep `FinK` | [W] | S2f |
-| `archFin` | arch-cap finalisation | [W] | S4 (S4e); wiring is L2's next item, awaiting approval |
 | `del`, `delSrc` | `capDeleteOne` keeps `Integrity ∧ PasRefined` and the source cap | [J] | S2f |
 | `noVM` | the current thread is not `runningVM` at the post-budget record | [S] | none: stays a premise (Architect ruling: an entry-event fact), proved at `w1` in the witnesses |
 | `hooks` | `RestHooksA` at the post-budget record (next table) | mixed | see below |
@@ -547,7 +546,6 @@ The combined theorem asks its platform and policy premises of every call (for ex
 |---|---|---|---|
 | `hk` | `TcbHooks`: facts about the TCB invocations (suspend, restart, the scheduling hook, register and flag frames) | [J] | S2f c1 (`susp`, `restart`); S2f-follow+ (`sched` via `InstKeeps`, `rr`); `sf` not assigned |
 | `fin` | `FinFacts`: no pending yield, no `runningVM` thread, no notification-bound thread receive-blocked | [S] | S1b ② and ① |
-| `hne` | no held SchedContext cap names the idle SC | [J] | S2f-follow+ (derived from the entry) |
 | `hYield` | `YieldPre` for the SchedContext yield | [J] | S1b ① (after delta 6) |
 
 `SysScopeA` is separate: it holds the scope premises of P3's body refinements, which are not P4 debt.
