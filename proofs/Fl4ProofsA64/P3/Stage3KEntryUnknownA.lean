@@ -93,16 +93,15 @@ theorem unknownFront_recA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (number 
   have ht : t = L.curW s := by
     have h := eq_of_spec_fd (sched.cur_thread.spec (L := L) s)
     rw [e1] at h
-    injection h
+    simpa using h
   subst ht
   have hn : next = L.mem s (regWA t layout.reg.NEXT_IP) := by
     rw [tcb_reg_eqA] at e2
-    injection e2 with e2'
-    exact e2'.symm
+    simpa using e2.symm
   have hs1 : s1 = L.wr s (Endp.regA t layout.reg.FAULT_IP) v := by
     rw [hn] at e3
     have := e3.symm.trans hset
-    injection this
+    simpa using this
   subst hs1
   have hCh := hCharge Q1 R1 _ pc I2.J
   have mem0 : ∀ τPC τ2 (b : Bool), fl4SyscallFaultIP (Z := Unit) σ.curThread σ = ({((), τPC)}, False) →
