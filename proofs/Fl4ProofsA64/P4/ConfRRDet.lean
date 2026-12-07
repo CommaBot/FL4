@@ -1,5 +1,5 @@
 /-
-P4 (DESIGN.md §9), confidentiality **C3x, composing `reads_respects`** (design: `handoff/a64p10-conf-c3x-rrdet.md`).
+P4 (DESIGN.md §9), confidentiality **C3x, composing `reads_respects`** .
 
 C1 already has the relational bind with a hoare postcondition (`EquivValid.bind`, `mapMx`, `ite`, `liftM`); C3x adds what the extra-cap
 transfer needs on top, for `State Unit` and `ReadsRespects`:
@@ -9,6 +9,7 @@ transfer needs on top, for `State Unit` and `ReadsRespects`:
 * `ReadsRespects.bindE`: sequencing in the exception monad, the results compared as `Except` values (equal in both runs);
 * `ReadsRespects.catch`: `constOnFailure`/`emptyOnFailure` with a constant handler.
 
+**Not yet used** (written for C3x-B, the copied-cap branch of the extra-cap loop, whose `capInsert` is a chain of steps composed with `bindE`).
 No premises. No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfExtraLookup

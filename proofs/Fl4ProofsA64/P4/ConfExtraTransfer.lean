@@ -22,23 +22,6 @@ noncomputable section
 
 variable {L : Type}
 
-/-- `NdSim` at a state and itself, and no failure: one outcome. -/
-theorem NdSim.one {S α : Type} {m : NonDet S α} {s : S} (h : NdSim m s s) (hnf : ¬ (m s).2) : ∃ a, m s = ({(a, s)}, False) := by
-  obtain ⟨-, hM, -, hD, -⟩ := h
-  obtain ⟨x, hx⟩ := hD.2 hnf
-  have hx2 : x.2 = s := (hM x hx).1
-  have hx' : x = (x.1, s) := Prod.ext rfl hx2
-  refine ⟨x.1, Prod.ext ?_ ?_⟩
-  · ext y
-    constructor
-    · intro hy
-      have := hD.1 hy hx
-      rw [this, hx']; rfl
-    · intro hy
-      have : y = (x.1, s) := hy
-      rw [this, ← hx']; exact hx
-  · exact propext ⟨fun h => absurd h hnf, False.elim⟩
-
 /-- The state after `do_ipc_transfer` with unwrapped extra caps. -/
 def extraStep (σ : State Unit) (rcv : ObjRef) (xs xr : Tcb) (rb sb : ObjRef) (caps : List (Cap × CslotPtr)) (badge : Badge) :
     State Unit :=
@@ -158,8 +141,8 @@ def capsOfS (snd : ObjRef) (s : State Unit) : List (Cap × CslotPtr) :=
   Classical.epsilon (fun caps => Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Unit) snd (ipcBufOfA false (tcbD s snd))
     (dataToMessageInfo ((tcbD s snd).tcbArch.tcbContext.userRegs msg_info_register))) (fun _ => pure []) s = ({(caps, s)}, False))
 
-/-- The per-run precondition of the transfer with unwrapped extra caps. -/
-def ExtraPre (snd rcv : ObjRef) (ep : Option ObjRef) (σ : State Unit) : Prop :=
+/-- The per-run precondition with the looked-up caps given (the strong form; `ExtraPre` asks only that the lookup does not fail). -/
+def ExtraPreS (snd rcv : ObjRef) (ep : Option ObjRef) (σ : State Unit) : Prop :=
   snd ≠ rcv ∧ ∃ xs xr rb sb caps, σ.kheap snd = some (.tcb xs) ∧ σ.kheap rcv = some (.tcb xr) ∧ xs.tcbFault = none ∧
     ipcBufOfA true xr = some rb ∧ ipcBufOfA false xs = some sb ∧ sb.toNat % 2 ^ msgAlignBits = 0 ∧
     (∀ x ∈ bufIdxA (nLen xs), (bufAddr sb x).toNat % 8 = 0 ∧ (bufAddr rb x).toNat % 8 = 0 ∧ inUserFrame (bufAddr rb x) σ) ∧
@@ -192,9 +175,9 @@ theorem capsOfS_eq {snd : ObjRef} {s : State Unit} {xs : Tcb} {sb : ObjRef} {cap
 /-- **`reads_respects` of `do_ipc_transfer` with extra caps that are all unwrapped.** The sender and the receiver are the subject's own
 (the extra-cap lookup needs an owned sender, as l4v's `lookup_extra_caps_rev` needs `is_subject`); `BufRead` gives the buffers'
 readability. -/
-theorem doIpcTransfer_extra_reads_respects (aag : PASA L) (l : L) (snd rcv : ObjRef) (ep : Option ObjRef) (badge : Badge)
+theorem doIpcTransfer_extra_reads_respects_strong (aag : PASA L) (l : L) (snd rcv : ObjRef) (ep : Option ObjRef) (badge : Badge)
     (hsndO : aag.objAbs snd = aag.subject) (hown : aag.objAbs rcv = aag.subject) :
-    ReadsRespects aag l (fun s => PasRefined aag s ∧ ExtraPre snd rcv ep s ∧ BufRead aag snd rcv s)
+    ReadsRespects aag l (fun s => PasRefined aag s ∧ ExtraPreS snd rcv ep s ∧ BufRead aag snd rcv s)
       (doIpcTransfer snd ep badge true rcv : SMonad Unit Unit) := by
   have hsnd : aag.canRead snd := canRead_of_owned hsndO
   have hrcv : aag.canRead rcv := canRead_of_owned hown
@@ -233,6 +216,40 @@ theorem doIpcTransfer_extra_reads_respects (aag : PASA L) (l : L) (snd rcv : Obj
     rw [tcbD_eq hks, tcbD_eq hkr, tcbD_eq hks', tcbD_eq hkr', hrb, hsb, capsOfS_eq hks hsb hcl, capsOfS_eq hks' hsb hcl']
     simp only [Option.getD_some]
     exact extraStep_equiv aag l hI hA rcv xs' xr' rb' sb' caps' badge hsb ⟨hnw, hrdb⟩
+
+/-- The per-run precondition of the transfer with unwrapped extra caps: the lookup of the extra caps and the receive-slot lookup do not
+fail, and whatever caps the lookup returns are all unwrapped with their badge words in a user frame. -/
+def ExtraPre (snd rcv : ObjRef) (ep : Option ObjRef) (σ : State Unit) : Prop :=
+  snd ≠ rcv ∧ ∃ xs xr rb sb, σ.kheap snd = some (.tcb xs) ∧ σ.kheap rcv = some (.tcb xr) ∧ xs.tcbFault = none ∧
+    ipcBufOfA true xr = some rb ∧ ipcBufOfA false xs = some sb ∧ sb.toNat % 2 ^ msgAlignBits = 0 ∧
+    (∀ x ∈ bufIdxA (nLen xs), (bufAddr sb x).toNat % 8 = 0 ∧ (bufAddr rb x).toNat % 8 = 0 ∧ inUserFrame (bufAddr rb x) σ) ∧
+    ¬ (Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Unit) snd (some sb) (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)))
+      (fun _ => pure []) σ).2 ∧
+    (∀ caps, Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Unit) snd (some sb) (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)))
+      (fun _ => pure []) σ = ({(caps, σ)}, False) →
+      (∀ c ∈ caps, isEpCap c.1 ∧ ep = some (objRefOf c.1)) ∧
+      (∀ i, i < caps.length → (bufAddr rb (bufferCptrIndex + 0 + i)).toNat % 8 = 0 ∧
+        inUserFrame (bufAddr rb (bufferCptrIndex + 0 + i)) σ)) ∧
+    ¬ (getReceiveSlots (Z := Unit) rcv (some rb) (copySt σ rcv xs xr rb)).2
+
+theorem ExtraPre.strong (aag : PASA L) (l : L) {snd rcv : ObjRef} {ep : Option ObjRef} {s : State Unit} (hp : PasRefined aag s)
+    (hsndO : aag.objAbs snd = aag.subject) (h : ExtraPre snd rcv ep s) (hrd : BufRead aag snd rcv s) : ExtraPreS snd rcv ep s := by
+  obtain ⟨hne, xs, xr, rb, sb, hks, hkr, hf, hrb, hsb, hsal, hbuf, hnf, hex, hnfs⟩ := h
+  obtain ⟨hnw, hrdb⟩ := (hrd xs xr rb hks hkr hrb).2 sb hsb
+  have hsim : NdSim (Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Unit) snd (some sb)
+      (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register))) (fun _ => pure []) : SMonad Unit (List (Cap × CslotPtr))) s s :=
+    NdSim.catch (lookupExtraCaps_sim aag l hp (ReadsEquiv.refl aag s) (AffectsEquiv.refl aag l s) hsndO _ (miExtraCaps_le _)
+      (fun b hb => by obtain rfl := Option.some.inj hb; exact ⟨hsal, hnw, hrdb⟩)) (fun _ _ => NdSim.pure _ s s)
+  obtain ⟨caps, hcl⟩ := NdSim.one hsim hnf
+  obtain ⟨hun, hbw⟩ := hex caps hcl
+  exact ⟨hne, xs, xr, rb, sb, caps, hks, hkr, hf, hrb, hsb, hsal, hbuf, hcl, hun, hbw, hnfs⟩
+
+theorem doIpcTransfer_extra_reads_respects (aag : PASA L) (l : L) (snd rcv : ObjRef) (ep : Option ObjRef) (badge : Badge)
+    (hsndO : aag.objAbs snd = aag.subject) (hown : aag.objAbs rcv = aag.subject) :
+    ReadsRespects aag l (fun s => PasRefined aag s ∧ ExtraPre snd rcv ep s ∧ BufRead aag snd rcv s)
+      (doIpcTransfer snd ep badge true rcv : SMonad Unit Unit) :=
+  EquivValid.mono (doIpcTransfer_extra_reads_respects_strong aag l snd rcv ep badge hsndO hown)
+    (fun s hs => ⟨hs.1, ExtraPre.strong aag l hs.1 hsndO hs.2.1 hs.2.2, hs.2.2⟩)
 
 end
 

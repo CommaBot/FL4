@@ -142,6 +142,23 @@ theorem NdSim.bind {m : NonDet S α} {f : α → NonDet S β} {s s' : S} (hm : N
     obtain rfl : t = s' := (hM' _ hz).1
     exact (hf a (hM' _ hz).2).2.2.2.2
 
+/-- `NdSim` at a state and itself, and no failure: one outcome. -/
+theorem NdSim.one {S α : Type} {m : NonDet S α} {s : S} (h : NdSim m s s) (hnf : ¬ (m s).2) : ∃ a, m s = ({(a, s)}, False) := by
+  obtain ⟨-, hM, -, hD, -⟩ := h
+  obtain ⟨x, hx⟩ := hD.2 hnf
+  have hx2 : x.2 = s := (hM x hx).1
+  have hx' : x = (x.1, s) := Prod.ext rfl hx2
+  refine ⟨x.1, Prod.ext ?_ ?_⟩
+  · ext y
+    constructor
+    · intro hy
+      have := hD.1 hy hx
+      rw [this, hx']; rfl
+    · intro hy
+      have : y = (x.1, s) := hy
+      rw [this, ← hx']; exact hx
+  · exact propext ⟨fun h => absurd h hnf, False.elim⟩
+
 end
 
 

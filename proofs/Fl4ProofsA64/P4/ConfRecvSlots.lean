@@ -119,20 +119,7 @@ theorem getReceiveSlots_one (aag : PASA L) (l : L) {σ : State Unit} (hp : PasRe
     (hnw : rb.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64) (hrd : ∀ a ∈ ptrRange rb msgAlignBits, aag.canRead a)
     (hnf : ¬ (getReceiveSlots (Z := Unit) thread (some rb) σ).2) :
     ∃ sl, getReceiveSlots (Z := Unit) thread (some rb) σ = ({(sl, σ)}, False) := by
-  obtain ⟨-, hM, -, hD, -⟩ := getReceiveSlots_sim aag l hp (ReadsEquiv.refl aag σ) (AffectsEquiv.refl aag l σ) hown hal hnw hrd
-  obtain ⟨x, hx⟩ := hD.2 hnf
-  have hx2 : x.2 = σ := (hM x hx).1
-  have hx' : x = (x.1, σ) := Prod.ext rfl hx2
-  refine ⟨x.1, Prod.ext ?_ ?_⟩
-  · ext y
-    constructor
-    · intro hy
-      have := hD.1 hy hx
-      rw [this, hx']; rfl
-    · intro hy
-      have : y = (x.1, σ) := hy
-      rw [this, ← hx']; exact hx
-  · exact propext ⟨fun h => absurd h hnf, False.elim⟩
+  exact NdSim.one (getReceiveSlots_sim aag l hp (ReadsEquiv.refl aag σ) (AffectsEquiv.refl aag l σ) hown hal hnw hrd) hnf
 
 end
 
