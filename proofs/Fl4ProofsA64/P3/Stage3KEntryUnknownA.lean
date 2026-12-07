@@ -24,6 +24,8 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp F
 
 noncomputable section
 
+theorem unkOkInj {α : Type _} {x y : α} (h : (ok x : Result α) = ok y) : x = y := by simpa using h
+
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
 variable {AR AR' : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
@@ -93,15 +95,14 @@ theorem unknownFront_recA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (number 
   have ht : t = L.curW s := by
     have h := eq_of_spec_fd (sched.cur_thread.spec (L := L) s)
     rw [e1] at h
-    simpa using h
+    exact unkOkInj h
   subst ht
   have hn : next = L.mem s (regWA t layout.reg.NEXT_IP) := by
     rw [tcb_reg_eqA] at e2
-    simpa using e2.symm
+    exact (unkOkInj e2).symm
   have hs1 : s1 = L.wr s (Endp.regA t layout.reg.FAULT_IP) v := by
     rw [hn] at e3
-    have := e3.symm.trans hset
-    simpa using this
+    exact unkOkInj (e3.symm.trans hset)
   subst hs1
   have hCh := hCharge Q1 R1 _ pc I2.J
   have mem0 : ∀ τPC τ2 (b : Bool), fl4SyscallFaultIP (Z := Unit) σ.curThread σ = ({((), τPC)}, False) →
