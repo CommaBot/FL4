@@ -44,14 +44,14 @@ theorem URO.getRegister (r : Register) : URO (getRegister r) := by
   exact ⟨uc.userRegs, by rw [e]⟩
 
 /-- `σ` is `σ0` with `ct`'s TCB replaced by a net completion of `t` and the scheduler action moved. -/
-def TailForm (σ0 : State Unit) (ct : ObjRef) (t : Tcb) (σ : State Unit) : Prop :=
-  ∃ regs s r A, σ = { σ0 with schedulerAction := A, kheap := Function.update σ0.kheap ct (some (.tcb
+def TailForm (σ0 : State Unit) (ct : ObjRef) (t : Tcb) (s : ThreadState) (r : Option ObjRef) (σ : State Unit) : Prop :=
+  ∃ regs A, σ = { σ0 with schedulerAction := A, kheap := Function.update σ0.kheap ct (some (.tcb
     { t with tcbArch := setRegs t.tcbArch regs, tcbState := s, tcbExt := { t.tcbExt with tcbRunVcpu := r } })) }
 
-theorem TailForm.asUser {σ0 : State Unit} {ct : ObjRef} {t : Tcb} {σ : State Unit} (h : TailForm σ0 ct t σ)
-    {α : Type} {f : UserMonad α} (hf : URO f) {x : α × State Unit}
-    (hx : x ∈ ((Fl4SpecA64.asUser ct f : SMonad Unit α) σ).1) : TailForm σ0 ct t x.2 := by
-  obtain ⟨regs, s, r, A, hσ⟩ := h
+theorem TailForm.asUser {σ0 : State Unit} {ct : ObjRef} {t : Tcb} {s : ThreadState} {r : Option ObjRef} {σ : State Unit}
+    (h : TailForm σ0 ct t s r σ) {α : Type} {f : UserMonad α} (hf : URO f) {x : α × State Unit}
+    (hx : x ∈ ((Fl4SpecA64.asUser ct f : SMonad Unit α) σ).1) : TailForm σ0 ct t s r x.2 := by
+  obtain ⟨regs, A, hσ⟩ := h
   unfold Fl4SpecA64.asUser at hx
   obtain ⟨⟨tc, s0⟩, h1, g1⟩ := bind_mem hx
   obtain ⟨hk, es⟩ := getsTheTcb_mem h1
@@ -76,11 +76,55 @@ theorem TailForm.asUser {σ0 : State Unit} {ct : ObjRef} {t : Tcb} {σ : State U
   simp only [Function.update_self, Option.some.injEq, KernelObject.tcb.injEq] at hk
   obtain ⟨r', hr0⟩ := hf _ _ h3.1
   have hr'' : uc' = ⟨(archTcbContextGet tc.tcbArch).userFpuState, r'⟩ := hr0
-  refine ⟨r', s, r, A, ?_⟩
+  refine ⟨r', A, ?_⟩
   rw [hσ]
   simp only [updHeap, Function.update_idem, archTcbContextSet, archTcbContextGet, setRegs] at hr'' ⊢
   rw [hr'', ← hk]
   try rfl
+
+theorem setThreadStateAct_frame {σ : State Unit} {ct : ObjRef} {x : Unit × State Unit}
+    (h : x ∈ ((setThreadStateAct ct : SMonad Unit Unit) σ).1) : ∃ A, x.2 = { σ with schedulerAction := A } := by
+  unfold setThreadStateAct at h
+  obtain ⟨y1, h1, g1⟩ := bind_mem h
+  have e1 := pure_mem (by exact h1 : y1 ∈ ((NonDet.gets fun s : State Unit => s.curThread : SMonad Unit ObjRef) σ).1)
+  subst e1
+  obtain ⟨y2, h2, g2⟩ := bind_mem g1
+  have e2 : y2 = (σ.schedulerAction, σ) := h2
+  subst e2
+  obtain ⟨y3, h3, g3⟩ := bind_mem g2
+  have e3 : y3 = (schedulable ct σ, σ) := h3
+  subst e3
+  rcases when_mem g3 with hm | hm
+  · have e : x = ((), { σ with schedulerAction := SchedulerAction.chooseNewThread }) := hm
+    exact ⟨_, by rw [e]⟩
+  · exact ⟨σ.schedulerAction, by rw [hm]⟩
+
+theorem TailForm.setRunVcpuNone {σ0 : State Unit} {ct : ObjRef} {t : Tcb} {s : ThreadState} {r : Option ObjRef}
+    {σ : State Unit} (h : TailForm σ0 ct t s r σ) {x : Unit × State Unit}
+    (hx : x ∈ ((Fl4SpecA64.setRunVcpu ct none : SMonad Unit Unit) σ).1) : TailForm σ0 ct t s none x.2 := by
+  obtain ⟨regs, A, hσ⟩ := h
+  unfold Fl4SpecA64.setRunVcpu at hx
+  obtain ⟨tc, hk, e⟩ := threadSet_memF hx
+  rw [hσ] at hk
+  simp only [Function.update_self, Option.some.injEq, KernelObject.tcb.injEq] at hk
+  refine ⟨regs, A, ?_⟩
+  rw [e, hσ, ← hk]
+  simp only [updHeap, Function.update_idem]
+
+theorem TailForm.setThreadState {σ0 : State Unit} {ct : ObjRef} {t : Tcb} {s : ThreadState} {r : Option ObjRef}
+    {σ : State Unit} (h : TailForm σ0 ct t s r σ) (st : ThreadState) {x : Unit × State Unit}
+    (hx : x ∈ ((Fl4SpecA64.setThreadState ct st : SMonad Unit Unit) σ).1) : TailForm σ0 ct t st r x.2 := by
+  obtain ⟨regs, A, hσ⟩ := h
+  unfold Fl4SpecA64.setThreadState at hx
+  obtain ⟨⟨u, s1⟩, h1, g⟩ := bind_mem hx
+  obtain ⟨tc, hk, e⟩ := threadSet_memF h1
+  cases e
+  obtain ⟨A', hA⟩ := setThreadStateAct_frame g
+  rw [hσ] at hk
+  simp only [Function.update_self, Option.some.injEq, KernelObject.tcb.injEq] at hk
+  refine ⟨regs, A', ?_⟩
+  rw [hA]
+  simp only [updHeap, hσ, ← hk, Function.update_idem]
 
 end
 
