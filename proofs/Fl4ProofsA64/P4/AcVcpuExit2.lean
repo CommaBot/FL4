@@ -37,8 +37,15 @@ theorem vppiBlk_EKm (ct : ObjRef) (e : RunExit) : EKm ct (NonDet.when (e.stop = 
   unfold getRunVcpu threadGet
   refine EKm.bind (EKm.bind (EKm.getsTheTcb _) fun _ => EKm.pure _) fun vo => ?_
   rcases vo with _ | vc
-  · exact EKm.bind (EKm.pure _) fun _ => EKm.doMachineOp (maskInterrupt true (ucast irqLen e.w1))
-  · exact EKm.bind (EKm.when (EKm.bind (EKm.getVcpu _) fun _ => EKm.setVcpu _ _)) fun _ => EKm.doMachineOp (maskInterrupt true (ucast irqLen e.w1))
+  · exact (EKm.bind (EKm.pure ()) fun _ => EKm.doMachineOp (maskInterrupt true (ucast irqLen e.w1)) :
+      EKm ct ((Pure.pure () : SMonad Unit Unit) >>= fun _ => doMachineOp (maskInterrupt true (ucast irqLen e.w1))))
+  · exact (EKm.bind (EKm.when (EKm.bind (EKm.getVcpu _) fun v => EKm.setVcpu _ _)) fun _ =>
+      EKm.doMachineOp (maskInterrupt true (ucast irqLen e.w1)) :
+      EKm ct ((NonDet.when (e.w1 = 27) (do
+        let v ← getVcpu vc
+        let mk := Function.update v.vcpuVppiMasked .vppiEventIRQ_VTimer true
+        setVcpu vc { v with vcpuVppiMasked := mk }) : SMonad Unit Unit) >>= fun _ =>
+        doMachineOp (maskInterrupt true (ucast irqLen e.w1))))
 
 theorem VKs.exit2 (e : RunExit) {σ : State Unit} (hB0 : BudP aag σ)
     (hcb : ∀ s5 : State Unit, BudP aag s5 → PasRefined aag s5 → ∀ x ∈ ((checkBudget : SMonad Unit Bool) s5).1,
