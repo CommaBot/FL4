@@ -45,11 +45,12 @@ theorem fl4UntypedRetype_step_entry
     (hcap : capsOfState σ (pp, cref) = some (.untypedCap dev p nn f))
     (hroot : ∀ o r g, (the (excaps[0]?)) = .cnodeCap o r g → aag.objAbs o = aag.subject)
     (hcur : aag.objAbs σ.curThread = aag.subject) (hP : ResetChunkBitsP)
+    (hgs : aag.subject ∈ aag.replyGrantLabels)
     (hdec : (Except.ok ui, s') ∈ ((fl4DecodeUntypedInvocationVirt label args (pp, cref) (.untypedCap dev p nn f) excaps :
       SEMonad Unit UntypedInvocation) σ).1)
     (hinv : y ∈ ((fl4InvokeUntypedA64 ui : PMonad Unit Unit) s').1) : Integrity aag s' y.2 ∧ PasRefined aag y.2 :=
   fl4UntypedRetype_step hp hs hcap (utValid_of_entry X (sl := (pp, cref)) hh hcap) hroot
-    (pasCurDomain_of_entry X hp hcur) hP hdec hinv
+    (pasCurDomain_of_entry X hp hcur) hP hgs hdec hinv
 
 end
 
