@@ -89,6 +89,26 @@ theorem decodeFrInvFlush_shape {label : Data} {args : List Data} {cte : CslotPtr
       exact absurd (Prod.mk.inj (throwE_mem h)).1 (by intro x; cases x)
   | _ => exact (fail_no (liftE_ok h)).elim
 
+theorem checkVspaceRoot_ok {c : Cap} {n : Nat} {σ : State Z} {r : ObjRef × Asid} {s' : State Z}
+    (h : (Except.ok r, s') ∈ ((checkVspaceRoot c n : SEMonad Z (ObjRef × Asid)) σ).1) :
+    s' = σ ∧ ∃ pt asid v, c = .archObjectCap (.pageTableCap pt .vsRootPtT (some (asid, v))) ∧ r = (pt, asid) := by
+  unfold checkVspaceRoot at h
+  split at h
+  · rename_i pt asid v
+    obtain ⟨e, e2⟩ := returnOk_ok h
+    exact ⟨e2, pt, asid, v, rfl, e⟩
+  · exact absurd (Prod.mk.inj (throwE_mem h)).1 (by intro x; cases x)
+
+theorem lookupErrorOnFailure_findVspace {asid : Asid} {σ : State Z} {pt : ObjRef} {s' : State Z}
+    (h : (Except.ok pt, s') ∈ ((lookupErrorOnFailure false (findVspaceForAsid asid) : SEMonad Z ObjRef) σ).1) :
+    s' = σ ∧ vspaceForAsid asid σ = some pt ∧ ∀ e, σ.kheap pt ≠ some (.archObj (.ext e)) := by
+  unfold lookupErrorOnFailure at h
+  rcases handleE_ok_mem h with h1 | ⟨e, s0, h1, h2⟩
+  · obtain ⟨hs, hok⟩ := findVspaceForAsid_mem h1
+    obtain ⟨hv, hn⟩ := hok pt rfl
+    exact ⟨hs, hv, hn⟩
+  · exact absurd (Prod.mk.inj (throwE_mem h2)).1 (by intro x; cases x)
+
 /-- The shape of an ok outcome of the frame decoder. -/
 def FrameShape (cap : ArchCap) (cte : CslotPtr) (inv : ArchInvocation) : Prop :=
   inv = .invokePage (.pageUnmap cap cte) ∨ (∃ ptr, inv = .invokePage (.pageGetAddr ptr)) ∨
