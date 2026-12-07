@@ -576,12 +576,12 @@ theorem vgic_recFinA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (eisr : U64) 
     (hscope : VgicScopeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ eisr)
     (arch : ArchSwFA st ar) (P : FinPlatA ar AR')
     (hFin : ∀ s' a' τ, kGuestBodyA st ar s a (.vgic eisr) = ok (s', a') →
-      ((), τ) ∈ (fl4VgicEntryBody (Z := Unit) eisr.bv σ).1 → SwA τ →
+      ((), τ) ∈ (fl4VgicEntryBody (Z := Unit) eisr.bv σ).1 → Sched.BodyOKA τ m →
       FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ) :
     syscall.handle_vgic_maintenance_entry st ar s a eisr ⦃ r =>
       StepPostA (KExitA st ar AR' hPl.ipa m) (fl4VgicEntryBody eisr.bv >>= fun _ => fl4Finish kLimitA view) σ r ⦄ :=
   vgic_recFA hPl Env eisr heisr kLimitA view I hChargeG hscope fun s' a' τ hr mem R B =>
-    FaultRelA.finishA Env.hA hPl arch Env.hCs P R B (hFin s' a' τ hr mem B.sw)
+    FaultRelA.finishA Env.hA hPl arch Env.hCs P R B (hFin s' a' τ hr mem B)
 
 /-- **The `vgic` guest entry at the unified top**: FL4's exported `handle_vgic_maintenance_entry` refines the spec
 entry `fl4VgicEntryBody eisr` (`fl4AcceptedIrqBody fl4VgicMaint`) followed by `finish`, under the [S] scope `eisr ≠ 0`
@@ -593,7 +593,7 @@ theorem kernelEntry_vgicA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (eisr : 
     (hscope : VgicScopeA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ hPl.ipa m s a σ eisr)
     (arch : ArchSwFA st ar) (P : FinPlatA ar AR')
     (hFin : ∀ s' a' τ, kGuestBodyA st ar s a (.vgic eisr) = ok (s', a') →
-      ((), τ) ∈ (fl4VgicEntryBody (Z := Unit) eisr.bv σ).1 → SwA τ →
+      ((), τ) ∈ (fl4VgicEntryBody (Z := Unit) eisr.bv σ).1 → Sched.BodyOKA τ m →
       FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ) :
     kCodeA st ar s a (.guest (.vgic eisr) (fl4VgicEntryBody eisr.bv)) ⦃ out =>
       StepPostA (KExitA st ar AR' hPl.ipa m)
@@ -616,7 +616,7 @@ structure VgicEntryHyps (st : machine.Store S) [L : LawfulStore st] (ar : machin
   arch : ArchSwFA st ar
   P : FinPlatA ar AR'
   hFin : ∀ s' a' τ, kGuestBodyA st ar s a (.vgic eisr) = ok (s', a') →
-    ((), τ) ∈ (fl4VgicEntryBody (Z := Unit) eisr.bv σ).1 → SwA τ →
+    ((), τ) ∈ (fl4VgicEntryBody (Z := Unit) eisr.bv σ).1 → Sched.BodyOKA τ m →
     FinishAtA st ar AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf κ m tm view hPl s' a' τ
 
 /-- The premises give `kernelEntry_vgicA`'s conclusion. -/

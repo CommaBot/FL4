@@ -2519,6 +2519,7 @@ import Fl4ProofsA64.P3.A64WitRichSysA
 import Fl4ProofsA64.P3.A64WitVsPremA
 import Fl4ProofsA64.P3.A64WitRichPostA
 import Fl4ProofsA64.P3.A64WitRichE10A
+import Fl4ProofsA64.P3.A64WitRichE10bA
 import Fl4ProofsA64.P3.A64WitRichVsRdA
 import Fl4ProofsA64.P3.A64WitRichVsMapA
 import Fl4ProofsA64.P3.A64WitRichVsA
@@ -2550,3 +2551,11 @@ import Fl4ProofsA64.P3.Stage3PoolEndA
 import Fl4ProofsA64.P3.Stage3PoolFinA
 import Fl4ProofsA64.P3.Stage3PoolJ5A
 import Fl4ProofsA64.P3.Stage3T3PoolA
+import Fl4ProofsA64.P3.ExtPresCoreA
+import Fl4ProofsA64.P3.ExtPresInstA
+import Fl4ProofsA64.P3.ExtPresDelA
+import Fl4ProofsA64.P3.ExtPresEA
+import Fl4ProofsA64.P3.ExtPresFinA
+import Fl4ProofsA64.P3.ExtPresRecA
+import Fl4ProofsA64.P3.ExtPresTopA
+import Fl4ProofsA64.P3.ExtPresWitA

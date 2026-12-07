@@ -111,6 +111,7 @@ inductive UtScopeA (AR : A → HwRootA → Prop) (n : Nat) (Z : XSetsA) (OS : Se
       (hCs : ∀ c ∈ Z.Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes) (hS : sb.val < 16 ∨ fi = 0#u64)
       -- [P] the Stage-2 IPA width, the reset chunk size, the post-reset barriers of a used untyped
       (hIpa : S2IpaE ar a) (hchunk : resetChunkBits = 16)
+      -- `hPost` is [P]: `dsbImpl` / `invalidate_I_PoUImpl` / `isbImpl` are `opaque : MachineRestMonad Unit` (l4v `consts'`), so it is an opaque machine-barrier platform fact (class of `OpaqueWA`)
       (hPost : fi ≠ 0#u64 → ∀ σ' : State Unit, ((), σ') ∈ (archPostResetUntyped (Z := Unit) false sb.val σ').1)
       (hpin : DecPinA call Z.th σ slot (.invokeUntyped inv)) :
       UtScopeA AR n Z OS ar s a σ lbl length slot blk call don false buf extra
