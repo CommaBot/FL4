@@ -1,7 +1,7 @@
 /-
 P4 (DESIGN.md §9), S2f, AArch64: **the closed arms at FinInv's loop invariant `FinK`** (`P4/AcFinInv`): the VCPU cap
 arm and the final endpoint-cap arm with their `hQ` / `hK` / `hW` hypotheses discharged. Left: the PAS flag
-`aag.mayEditReadyQueues` and, for the endpoint arm, the missing atomic step `ReplyCancelStep` (`P4/AcFinIpc`).
+`aag.mayEditReadyQueues`. `ReplyCancelStep` is S0 delta 2's `replyCancelRecv` (`replyCancelStep`, `P4/AcFinIpc`).
 -/
 import Fl4ProofsA64.P4.AcFinRun
 import Fl4ProofsA64.P4.AcFinIpc
@@ -39,9 +39,9 @@ theorem FinK.epQueueOk {σ : State Unit} (h : FinK σ) {p : ObjRef} (hn : NamedE
     rw [e]; exact rfl
 
 /-- **The final endpoint-cap arm** at `FinK`. -/
-theorem endpointArm_finK (hm : aag.mayEditReadyQueues) (hR : ReplyCancelStep aag) (p : ObjRef) (b : Badge)
+theorem endpointArm_finK (hm : aag.mayEditReadyQueues) (p : ObjRef) (b : Badge)
     (r : CapRights) : FinalArm aag FinK (.endpointCap p b r) :=
-  endpointArm_fin hm hR p b r (fun _ slot hk hh hc => hk.epQueueOk ⟨b, r, slot, hh, hc⟩)
+  endpointArm_fin hm (replyCancelStep aag) p b r (fun _ slot hk hh hc => hk.epQueueOk ⟨b, r, slot, hh, hc⟩)
     (fun _ _ _ hk hh hc _ hx => finaliseCap_K hk hh hc (fun _ e => by cases e) hx)
 
 /-! ## The arms at `FinK'` (`FinK` and "blocked ⇒ in queue", `P4/AcFinBlkFin`) -/
@@ -52,9 +52,9 @@ theorem vcpuArm_finK' (v : ObjRef) : FinArm aag FinK' fl4FinaliseCap (.archObjec
     (fun σ final _ hk _ x hx => ⟨vcpuArm_K v σ final hk.k x hx, vcpuArm_Q v σ final hk.blk x hx⟩)
 
 /-- **The final endpoint-cap arm** at `FinK'`. -/
-theorem endpointArm_finK' (hm : aag.mayEditReadyQueues) (hR : ReplyCancelStep aag) (p : ObjRef) (b : Badge)
+theorem endpointArm_finK' (hm : aag.mayEditReadyQueues) (p : ObjRef) (b : Badge)
     (r : CapRights) : FinalArm aag FinK' (.endpointCap p b r) :=
-  endpointArm_fin hm hR p b r (fun _ slot hk hh hc => hk.k.epQueueOk ⟨b, r, slot, hh, hc⟩)
+  endpointArm_fin hm (replyCancelStep aag) p b r (fun _ slot hk hh hc => hk.k.epQueueOk ⟨b, r, slot, hh, hc⟩)
     (fun _ _ _ hk hh hc _ hx => finaliseCap_K' hk hh hc (fun _ e => by cases e) hx)
 
 open Aeneas Aeneas.Std Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST fl4_core_a64 in

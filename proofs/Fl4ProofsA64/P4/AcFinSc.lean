@@ -20,7 +20,8 @@ variable {L Z : Type} [StateExt Z] {aag : PASA L}
 theorem updateSc_owned {σ : State Z} {p : ObjRef} {f : SchedContext → SchedContext} {x : Unit × State Z}
     (hp : PasRefined aag σ) (hown : aag.objAbs p = aag.subject)
     (hf : ∀ s, (f s).scTcb = s.scTcb ∨ (f s).scTcb = none)
-    (hn : ∀ s, (f s).scNtfn = s.scNtfn) (h : x ∈ ((updateSchedContext p f : SMonad Z Unit) σ).1) :
+    (hn : ∀ s, (f s).scNtfn = s.scNtfn) (hr : ∀ s, ∀ r ∈ (f s).scReplies, r ∈ s.scReplies)
+    (h : x ∈ ((updateSchedContext p f : SMonad Z Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   unfold updateSchedContext at h
   obtain ⟨⟨ko, s⟩, hz, g⟩ := bind_mem h
@@ -33,7 +34,7 @@ theorem updateSc_owned {σ : State Z} {p : ObjRef} {f : SchedContext → SchedCo
     unfold setSchedContext at g
     obtain ⟨_, _, e⟩ := setObject_memC g
     subst e
-    exact ⟨Integrity.of_ownedUpd _ p _ hown, hp.of_shrink hk (new := .schedContext (f sc) n) (hf sc)⟩
+    exact ⟨Integrity.of_ownedUpd _ p _ hown, hp.of_shrink hk (new := .schedContext (f sc) n) ⟨hf sc, hr sc⟩⟩
   | _ => simp [NonDet.fail] at g
 
 /-- **`schedContextSetInactive`** of a context of the subject. -/
@@ -43,15 +44,15 @@ theorem schedContextSetInactive_fin {σ : State Z} {p : ObjRef} {x : Unit × Sta
   unfold schedContextSetInactive at h
   obtain ⟨⟨u1, s1⟩, h1, g1⟩ := bind_mem h
   obtain ⟨I1, P1⟩ := updateSc_owned (f := scRefillsUpdate fun _ => []) hp hown (fun _ => Or.inl rfl)
-    (fun _ => rfl) h1
+    (fun _ => rfl) (fun _ _ h => h) h1
   obtain ⟨⟨u2, s2⟩, h2, g2⟩ := bind_mem g1
   obtain ⟨I2, P2⟩ := updateSc_owned (f := scRefillMaxUpdate fun _ => 0) P1 hown (fun _ => Or.inl rfl)
-    (fun _ => rfl) h2
+    (fun _ => rfl) (fun _ _ h => h) h2
   obtain ⟨⟨u3, s3⟩, h3, g3⟩ := bind_mem g2
   obtain ⟨I3, P3⟩ := updateSc_owned (f := scBudgetUpdate fun _ => 0) P2 hown (fun _ => Or.inl rfl)
-    (fun _ => rfl) h3
+    (fun _ => rfl) (fun _ _ h => h) h3
   obtain ⟨I4, P4⟩ := updateSc_owned (f := scSporadicUpdate fun _ => false) P3 hown (fun _ => Or.inl rfl)
-    (fun _ => rfl) g3
+    (fun _ => rfl) (fun _ _ h => h) g3
   exact ⟨Integrity.trans I1 (Integrity.trans I2 (Integrity.trans I3 I4)), P4⟩
 
 /-- **`schedContextUnbindTcb`** of a context of the subject. -/
@@ -109,15 +110,15 @@ theorem schedContextUnbindTcb_fin (hm : aag.mayEditReadyQueues) {σ : State Z} {
   obtain ⟨I5, P5⟩ := leaf _ (schedLeaf_of_fc hm _) _ _ _ P4 h5
   obtain ⟨⟨u6, s6⟩, h6, g6⟩ := bind_mem g5
   unfold setTcbObjRef at h6
-  obtain ⟨tc, htc, e6⟩ := threadSet_mem h6
+  obtain ⟨tc, htc, e6⟩ := threadSet_memF h6
   cases e6
   have I6 : Integrity aag s5 (updHeap s5 t (.tcb (tcbSchedContextUpdate (fun _ => none) tc))) :=
     Integrity.of_finObj htc (by simp) (by simp) (fun _ => rfl)
       (Relation.ReflTransGen.single (.tcbSc tc none ⟨aag.subject, rfl, ha⟩))
   have P6 := P5.of_shrink htc (new := .tcb (tcbSchedContextUpdate (fun _ => none) tc))
-    ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inr rfl, rfl, fun _ h => h⟩
+    ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inr rfl, rfl, fun _ h => h, fun _ _ _ h => h⟩
   obtain ⟨I7, P7⟩ := updateSc_owned (f := scTcbUpdate (fun _ => none)) P6 hown (fun _ => Or.inr rfl)
-    (fun _ => rfl) g6
+    (fun _ => rfl) (fun _ _ h => h) g6
   exact ⟨Integrity.trans I3 (Integrity.trans I4 (Integrity.trans I5 (Integrity.trans I6 I7))), P7⟩
 
 end

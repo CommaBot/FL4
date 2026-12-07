@@ -175,7 +175,7 @@ theorem br_tcb {σ : State Unit} {t : ObjRef} {x x' : Tcb} (h : σ.kheap t = som
 
 theorem KB.threadSet (f : Tcb → Tcb) (t : ObjRef) (hs : ∀ x, (f x).tcbState = x.tcbState) :
     KB (Fl4SpecA64.threadSet f t : SMonad Unit Unit) := fun σ x hx => by
-  obtain ⟨tc, h, e⟩ := threadSet_mem hx
+  obtain ⟨tc, h, e⟩ := threadSet_memF hx
   rw [e]
   exact br_tcb h (hs _)
 

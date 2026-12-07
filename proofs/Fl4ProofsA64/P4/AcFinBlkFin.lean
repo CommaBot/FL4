@@ -149,7 +149,7 @@ theorem fl4FinaliseCap_Q (hS : SchedKeepB) {σ : State Unit} (h : BlkQ σ) {cap 
     refine (KQ.bind (KQ.when ?_) fun _ => rest) σ h x hx
     unfold fl4CancelRun Fl4SpecA64.archThreadGet getRunVcpu
     refine KQ.bind (KB.kq ?_) fun _ => KQ.bind (KB.kq (KB.bind (KB.getsTheTcb _) fun _ => KB.pure _)) fun o => ?_
-    · refine KB.bind (KB.same fun _ _ w => by obtain ⟨_, -, e⟩ := threadGet_mem w; rw [e]) fun o => ?_
+    · refine KB.bind (KB.same fun _ _ w => by obtain ⟨_, -, e⟩ := threadGet_memF w; rw [e]) fun o => ?_
       cases o with
       | none => exact KB.pure _
       | some v =>

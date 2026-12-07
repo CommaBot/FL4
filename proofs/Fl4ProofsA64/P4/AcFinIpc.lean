@@ -4,7 +4,7 @@ endpoint restarts its queued threads (`tcbRestart`, or `tcbInactiveFault` for a 
 
 The queue fact read is that every queued thread is blocked on the endpoint (`EpQueueOk`, from `AcInvQcapA.epCap`).
 
-**`ReplyCancelStep` is not proved here: no S0 constructor allows it.** A queued receiver may hold a reserved Reply
+**`ReplyCancelStep` is S0 delta 2's `replyCancelRecv` (`replyCancelStep`);** before it, no S0 constructor allowed it. A queued receiver may hold a reserved Reply
 object, whose `replyTcb` `cancelAllIpc` clears. `replyUnlinkRecv` asks for `syncSend` / `notify` and for a `receive`
 edge from the *Reply object's* label, which `StateObjsToPolicy` never produces; `replyDrop` asks for ownership of, or
 `reply` to, the thread. `ReplyCancelStep` is the missing atomic step, with the two facts available here: the subject's
@@ -28,6 +28,10 @@ def ReplyCancelStep (aag : PASA L) : Prop :=
     (aag.subject, Auth.reset, aag.objAbs ep) ∈ aag.policy →
     IntegrityObj (IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs rp)) (some (.reply r))
       (some (.reply { r with replyTcb := none }))
+
+/-- **`ReplyCancelStep` holds**: S0 delta 2's `replyCancelRecv` (S2f row 1). -/
+theorem replyCancelStep (aag : PASA L) : ReplyCancelStep aag :=
+  fun r _ t ep h1 h2 h3 => Relation.ReflTransGen.single (.replyCancelRecv r t ep aag.subject h1 h2 rfl h3)
 
 /-- The threads of `ep`'s queue are blocked on `ep`. -/
 def EpQueueOk (σ : State Z) (ep : ObjRef) : Prop :=
@@ -101,7 +105,7 @@ theorem setThreadState_out {σ : State Z} {t : ObjRef} {st : ThreadState} {x : U
     ∃ tc, σ.kheap t = some (.tcb tc) ∧ Frame (updHeap σ t (.tcb { tc with tcbState := st })) x.2 := by
   unfold setThreadState at h
   obtain ⟨⟨u, s⟩, h1, g⟩ := bind_mem h
-  obtain ⟨tc, hk, e⟩ := threadSet_mem h1
+  obtain ⟨tc, hk, e⟩ := threadSet_memF h1
   cases e
   refine ⟨tc, hk, ?_⟩
   unfold setThreadStateAct at g
@@ -205,14 +209,15 @@ theorem restartEpWaiter_fin (hS : FinSched Z aag) (hR : ReplyCancelStep aag) {σ
         PasRefined aag (updHeap s t (.tcb { tc with tcbState := st' })) := by
     intro s st' hps hks hcase
     refine ⟨Integrity.of_finObj hks (by simp) (by simp) (fun _ => rfl) (Relation.ReflTransGen.single ?_),
-      hps.of_shrink hks ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, fun _ h => ?_⟩⟩
+      hps.of_shrink hks ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, fun _ h => ?_,
+        fun _ _ _ h => by rcases hcase with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> simp at h⟩⟩
     · rcases hcase with ⟨rfl, -⟩ | ⟨rfl, hf⟩
       · exact .tcbRestart tc ep hstop
       · exact .tcbInactiveFault tc ep hstop hf
     · rcases hcase with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> simp [tcbStToAuth] at h
   obtain ⟨y6, hy6, g1⟩ := bind_mem h2
   unfold getThreadState at hy6
-  obtain ⟨tc6, htc6, e6⟩ := threadGet_mem hy6
+  obtain ⟨tc6, htc6, e6⟩ := threadGet_memF hy6
   have : tc6 = tc := by rw [htc1] at htc6; simpa using htc6.symm
   subst this
   subst e6
@@ -251,7 +256,7 @@ theorem restartEpWaiter_fin (hS : FinSched Z aag) (hR : ReplyCancelStep aag) {σ
       subst ez2
       obtain ⟨z3, hz3, k3⟩ := bind_mem k2
       unfold getThreadState at hz3
-      obtain ⟨tc3, -, ez3⟩ := threadGet_mem hz3
+      obtain ⟨tc3, -, ez3⟩ := threadGet_memF hz3
       subst ez3
       obtain ⟨z4, hz4, k4⟩ := bind_mem k3
       obtain ⟨-, ez4⟩ := hz4
@@ -281,7 +286,7 @@ theorem restartEpWaiter_fin (hS : FinSched Z aag) (hR : ReplyCancelStep aag) {σ
   -- the restart itself
   unfold restartThreadIfNoFault at g3
   obtain ⟨y9, hy9, g4⟩ := bind_mem g3
-  obtain ⟨tc9, htc9, e9⟩ := threadGet_mem hy9
+  obtain ⟨tc9, htc9, e9⟩ := threadGet_memF hy9
   subst e9
   dsimp only at g4
   -- the state reached once `setThreadState` has written the final state
@@ -393,7 +398,7 @@ theorem restartEpWaiter_fin (hS : FinSched Z aag) (hR : ReplyCancelStep aag) {σ
     obtain ⟨I2, P2, Q2⟩ := reach .restart s3 u10 (Or.inl ⟨rfl, hf9 ▸ hf⟩) h10 hf9
     obtain ⟨y11, hy11, g6⟩ := bind_mem g5
     unfold getTcbObjRef at hy11
-    obtain ⟨_, -, e11⟩ := threadGet_mem hy11
+    obtain ⟨_, -, e11⟩ := threadGet_memF hy11
     subst e11
     obtain ⟨⟨u12, s4⟩, h12, g7⟩ := bind_mem g6
     obtain ⟨I3, P3, Q3⟩ := leaf _ (hS.unblock _) _ _ _ P2 Q2 h12

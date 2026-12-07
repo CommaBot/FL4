@@ -295,7 +295,7 @@ theorem KF.setState (t : ObjRef) {st : ThreadState} (hu : Unblk st) :
   intro σ h x hx
   unfold setThreadState at hx
   obtain ⟨⟨u, s1⟩, h2, g2⟩ := bind_mem hx
-  obtain ⟨tc, hk, e⟩ := threadSet_mem h2
+  obtain ⟨tc, hk, e⟩ := threadSet_memF h2
   have e1 : s1 = updHeap σ t (.tcb { tc with tcbState := st }) := (Prod.mk.inj e).2
   subst e1
   have heap : x.2.kheap = (updHeap σ t (.tcb { tc with tcbState := st })).kheap := setThreadStateAct_kh t _ x g2
