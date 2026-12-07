@@ -112,11 +112,13 @@ theorem findVspaceForAsid_mem {σ : State Z} {asid : Asid} {y}
   obtain ⟨vo, s1, h1, h2⟩ := bindE_liftE_mem h
   have e1 : (vo, s1) = (vspaceForAsid asid σ, σ) := h1
   obtain ⟨e1a, e1b⟩ := Prod.mk.inj e1
-  subst e1b
+  have e1b' := e1b.symm
+  subst e1b'
   obtain ⟨vo2, s2, h3, h4⟩ := bindE_liftE_mem h2
   have e2 : (vo2, s2) = (vo.filter fun r => match σ.kheap r with | some (.archObj (.ext _)) => false | _ => true, σ) := h3
   obtain ⟨e2a, e2b⟩ := Prod.mk.inj e2
-  subst e2b
+  have e2b' := e2b.symm
+  subst e2b'
   rw [e2a] at h4
   cases hv : vo.filter (fun r => match σ.kheap r with | some (.archObj (.ext _)) => false | _ => true) with
   | none =>
@@ -206,17 +208,20 @@ theorem ptLookupFromLevelN_reach {σ : State Z} (P : ObjRef → Prop)
         have e2 := returnOkE_mem h2'
         obtain ⟨e2a, e2b⟩ := Prod.mk.inj e2
         cases e2a
-        cases e2b
+        have e2b' := e2b.symm
+        subst e2b'
         obtain ⟨pte, s2, h4, h5⟩ := bindE_liftE_mem h3
         obtain ⟨hg, hs2⟩ := getsThe_memV h4
-        subst hs2
+        have hs2' := hs2.symm
+        subst hs2'
         rcases unlessE_bind_mem h5 with ⟨hpt, h6⟩ | ⟨-, h6⟩
         · rcases bindE_mem h6 with ⟨ptr, s3, h7, h8⟩ | ⟨e, s3, h7, h8⟩
           · have h7' : (Except.ok ptr, s3) ∈ ((NonDetE.returnOk (pptrFromPte pte) : LFMonad Z ObjRef) σ).1 := h7
             have e7 := returnOkE_mem h7'
             obtain ⟨e7a, e7b⟩ := Prod.mk.inj e7
             cases e7a
-            cases e7b
+            have e7b' := e7b.symm
+            subst e7b'
             by_cases hpe : pptrFromPte pte = target
             · rw [if_pos hpe] at h8
               have := returnOkE_mem h8
@@ -244,7 +249,7 @@ theorem cleanByVA_mkp (a b : Word) : MKp (cleanByVA_PoU a b) :=
 
 theorem invalidateTlbByAsid_piv (asid : Asid) : PIV aag (invalidateTlbByAsid asid : SMonad Z Unit) := by
   unfold invalidateTlbByAsid loadVmid
-  refine PIV.bind (PIV.gets _) fun _ => PIV.bind (PIV.pure _) fun m => ?_
+  refine PIV.bind (PIV.bind (PIV.gets _) fun _ => PIV.pure _) fun m => ?_
   cases m with
   | none => exact PIV.pure _
   | some v => exact PIV.doMachineOp fun ms y hy => machineOpLift_keep _ ms y.1 y.2 hy
@@ -252,7 +257,7 @@ theorem invalidateTlbByAsid_piv (asid : Asid) : PIV aag (invalidateTlbByAsid asi
 theorem invalidateTlbByAsidVa_piv (asid : Asid) (va : VSpaceRef) :
     PIV aag (invalidateTlbByAsidVa asid va : SMonad Z Unit) := by
   unfold invalidateTlbByAsidVa loadVmid
-  refine PIV.bind (PIV.gets _) fun _ => PIV.bind (PIV.pure _) fun m => ?_
+  refine PIV.bind (PIV.bind (PIV.gets _) fun _ => PIV.pure _) fun m => ?_
   cases m with
   | none => exact PIV.pure _
   | some v => exact PIV.doMachineOp fun ms y hy => machineOpLift_keep _ ms y.1 y.2 hy
@@ -284,7 +289,8 @@ theorem unmapPage_step {σ : State Z} (hp : PasRefined aag σ) (hroot : RootAlig
   rcases bindE_mem hy with ⟨top, s1, h1, h2⟩ | ⟨e, s1, h1, e1⟩
   · obtain ⟨hs1, hok⟩ := findVspaceForAsid_mem h1
     simp only at hs1
-    subst hs1
+    have hs1' := hs1.symm
+    subst hs1'
     obtain ⟨hv, hnx⟩ := hok top rfl
     obtain ⟨hreach, pl, f, hk, hpe, ht⟩ := vspaceForAsid_reach hv
     have hal := hroot pl _ top hk hpe
@@ -293,21 +299,24 @@ theorem unmapPage_step {σ : State Z} (hp : PasRefined aag σ) (hroot : RootAlig
     have hto := vspaceForAsid_owned hp hv hasid
     obtain ⟨⟨lev, slot⟩, s2, h3, h4⟩ := bindE_liftE_mem h2
     obtain ⟨hl, hs2⟩ := getsThe_memV h3
-    subst hs2
+    have hs2' := hs2.symm
+    subst hs2'
     obtain ⟨q, hq, -, hP⟩ := ptLookupSlot_reach (fun q => aag.objAbs q = aag.subject)
       (fun q sh ko e hk hpe ht hr hsh hq => owned_child hp hr hk hpe ht hsh hq) hl hal hreach hto
     rcases unlessE_bind_mem h4 with ⟨-, h5⟩ | ⟨-, h5⟩
     · obtain ⟨pte, s3, h6, h7⟩ := bindE_liftE_mem h5
       obtain ⟨-, hs3⟩ := getPte_mem h6
       simp only at hs3
-      subst hs3
+      have hs3' := hs3.symm
+      subst hs3'
       rcases unlessE_bind_mem h7 with ⟨-, h8⟩ | ⟨-, h8⟩
       · exact unmapTail_step hp (by rw [hq]; exact hP) (invalidateTlbByAsidVa_piv asid vptr) h8
       · subst h8; exact ⟨Integrity.refl _ _, hp⟩
     · subst h5; exact ⟨Integrity.refl _ _, hp⟩
   · obtain ⟨hs1, -⟩ := findVspaceForAsid_mem h1
     simp only at hs1
-    subst hs1
+    have hs1' := hs1.symm
+    subst hs1'
     rw [e1]
     exact ⟨Integrity.refl _ _, hp⟩
 
@@ -320,7 +329,8 @@ theorem unmapPageTable_step {σ : State Z} (hp : PasRefined aag σ) (hroot : Roo
   rcases bindE_mem hy with ⟨top, s1, h1, h2⟩ | ⟨e, s1, h1, e1⟩
   · obtain ⟨hs1, hok⟩ := findVspaceForAsid_mem h1
     simp only at hs1
-    subst hs1
+    have hs1' := hs1.symm
+    subst hs1'
     obtain ⟨hv, hnx⟩ := hok top rfl
     obtain ⟨hreach, pl, f, hk, hpe, ht⟩ := vspaceForAsid_reach hv
     have hal := hroot pl _ top hk hpe
@@ -334,7 +344,8 @@ theorem unmapPageTable_step {σ : State Z} (hp : PasRefined aag σ) (hroot : Roo
         hreach hto
       obtain ⟨hs2, hres⟩ := hr
       simp only at hs2
-      subst hs2
+      have hs2' := hs2.symm
+      subst hs2'
       obtain ⟨q, hslot, hl, hal2, hr2, hP⟩ := hres slot lev rfl
       have htb : tableBase (levelType lev) slot = q := by rw [hslot]; exact tableBase_ptSlotOffset vptr hal2
       exact unmapTail_step hp (by rw [htb]; exact hP) (invalidateTlbByAsid_piv asid) h4
@@ -347,7 +358,8 @@ theorem unmapPageTable_step {σ : State Z} (hp : PasRefined aag σ) (hroot : Roo
       exact ⟨Integrity.refl _ _, hp⟩
   · obtain ⟨hs1, -⟩ := findVspaceForAsid_mem h1
     simp only at hs1
-    subst hs1
+    have hs1' := hs1.symm
+    subst hs1'
     rw [e1]
     exact ⟨Integrity.refl _ _, hp⟩
 
