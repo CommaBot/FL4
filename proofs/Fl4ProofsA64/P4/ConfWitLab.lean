@@ -160,9 +160,13 @@ theorem aB_refined {Q : Auth → Prop} (he : e = .lo ∨ e = .mid) (hQ : e = .lo
     simp only [capAuthConferred, archCapAuthConferred, vspaceCapRightsToAuth, Set.mem_setOf_eq] at ha
     unfold exB at hn
     rcases ha with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> rcases hn with h | h | ⟨-, -, h | h⟩ <;> cases h
+  have hsb : ∀ x y, x ≠ 0 → y ≠ 0 → ¬ exB e x .schedBind y := by
+    intro x y _ _ hn
+    unfold exB at hn
+    rcases hn with h | h | ⟨-, -, h | h⟩ <;> cases h
   exact pasRefined_wit (aagB e) S (aagB_wf e) (fun i => by simp [aagB])
     (fun p hp => by rcases aB_lm he hp with h | h <;> rw [h] <;> simp [aagB])
-    (exB e) (aB_hall he) hcap hst hbd hrp hfr (fun t x ep r pl hk hs => absurd hs (G.nrr t x ep r pl hk))
+    (exB e) (aB_hall he) hcap hst hbd hrp hsb hfr (fun t x ep r pl hk hs => absurd hs (G.nrr t x ep r pl hk))
 
 /-- `aagB e` fits the outcome witnesses, given that the subject reads the endpoint `2` and the partner `5` may be queued at it. -/
 theorem aB_wit {Q : Auth → Prop} (he : e = .lo ∨ e = .mid) (hQ : e = .lo → ∀ a, Q a → a ≠ .receive ∧ a ≠ .call)
