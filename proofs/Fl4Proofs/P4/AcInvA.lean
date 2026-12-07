@@ -1,5 +1,5 @@
 /-
-P4 (DESIGN.md §9), S2-0, AArch64: **`AcInvA`, the spec-only state invariant the CSpace / Untyped / TCB integrity proofs
+P4 (DESIGN.md §9), S2-0, x86: **`AcInvA`, the spec-only state invariant the CSpace / Untyped / TCB integrity proofs
 (S2) read**, on top of `PasRefined` (`P4/AcDefs`). It is *not* l4v's `einvs`: only the facts S2's arguments use (the
 Step-0 report `a64p8-p4s2-step0.md` §3), each of which `P4/AcInvBridgeA` derives from `JStage3EntryA`.
 
@@ -18,10 +18,13 @@ not excluded; every field below is therefore stated for slots of well-formed CNo
 `untyped_mdb`, `descendants_inc`, `sym_refs` are not used by the S2 arguments (labels of retyped ranges come from the
 `untyped` policy edge, children of a subject's slot from the `cdt` edge: Step-0 §3).
 
-No premises; [J] fields are `JStage3EntryA`'s, bridged in `AcInvBridgeA`.
+**[J-x86-bridge]** The fields are not yet derived on x86: `AcInvBridgeX` (not written; Step-0 `handoff/x86-acinv-bridge-step0.md`) will derive them
+from x86 P3's entry record (`JEntryAt`, `EntryJ`, `SInvXV`). Until then top-level theorems take `AcInvA σ m n` as a hypothesis. `m` and `n` are unused
+on x86 (kept so existing users need no change); `sinv` is `SInvXV σ`.
 -/
 import Fl4Proofs.P4.AcDefs
-import Fl4Proofs.P3.SInvXA
+import Fl4Proofs.P3.SInvXV
+import Fl4Proofs.P3.StateRel
 
 namespace Fl4Proofs.P4
 
@@ -31,6 +34,9 @@ open Classical
 noncomputable section
 
 variable {Z : Type}
+
+/-- The number of CNode slots of a TCB in the spec (x86: `P3.tcbSlots`). -/
+abbrev fl4TcbSlotCount : Nat := Fl4Proofs.P3.tcbSlots
 
 /-- A slot of a CNode (its full radix) or of a TCB (one of its `fl4TcbSlotCount` slots) of the heap. -/
 def SpecSlotA (σ : State Z) (sl : CslotPtr) : Prop :=
@@ -54,7 +60,7 @@ def SpecCapOkA (σ : State Z) : Cap → Prop
 
 /-- **The spec-only invariant of the S2 integrity proofs** (module docstring). -/
 structure AcInvA (σ : State Unit) (m : McState) (n : Nat) : Prop where
-  sinv : Fl4Proofs.P3.SInvXA σ m n
+  sinv : Fl4Proofs.P3.SInvR.G4.SInvXV σ
   cdtSlot : ∀ sl q, σ.cdt sl = some q → SpecSlotA σ sl ∧ SpecSlotA σ q
   cdtOrig : ∀ sl q, σ.cdt sl = some q → σ.isOriginalCap q = true
   origSlot : ∀ sl, σ.isOriginalCap sl = true → SpecSlotA σ sl

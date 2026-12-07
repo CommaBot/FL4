@@ -3193,3 +3193,8 @@ import Fl4Proofs.P4.AcActivate2
 import Fl4Proofs.P4.AcTcbFpu
 import Fl4Proofs.P4.AcDom
 import Fl4Proofs.P4.AcDomDis
+import Fl4Proofs.P4.AcLookupS3b
+import Fl4Proofs.P4.AcScYield
+import Fl4Proofs.P4.AcTcbFl4
+import Fl4Proofs.P4.AcScInv
+import Fl4Proofs.P4.AcWake5
