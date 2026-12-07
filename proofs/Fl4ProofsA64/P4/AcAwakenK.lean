@@ -27,30 +27,33 @@ noncomputable section
 only shrinks. -/
 def ObjA (d p : ObjRef) (o o' : KernelObject) : Prop :=
   (∃ x x', o = .tcb x ∧ o' = .tcb x' ∧ x'.tcbBoundNotification = x.tcbBoundNotification ∧
-    (p ≠ d → x'.tcbState = x.tcbState)) ∨
+    x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu ∧ (p ≠ d → x'.tcbState = x.tcbState)) ∨
   (∃ y y', o = .notification y ∧ o' = .notification y' ∧ y'.ntfnBoundTcb = y.ntfnBoundTcb ∧
     ∀ q', y'.ntfnObj = .waitingNtfn q' → ∃ q, y.ntfnObj = .waitingNtfn q ∧ ∀ u ∈ q', u ∈ q) ∨
-  ((∀ x, o ≠ .tcb x) ∧ (∀ y, o ≠ .notification y) ∧ (∀ x, o' ≠ .tcb x) ∧ ∀ y, o' ≠ .notification y)
+  ((∀ x, o ≠ .tcb x) ∧ (∀ y, o ≠ .notification y) ∧ (∀ x, o' ≠ .tcb x) ∧ (∀ y, o' ≠ .notification y) ∧
+    ∀ v, o ≠ .archObj (.vcpu v))
 
 /-- `ObjA` on every TCB and notification, in both directions. -/
 structure AK (d : ObjRef) (σ σ' : State Unit) : Prop where
   tcbF : ∀ u x, σ.kheap u = some (.tcb x) → ∃ x', σ'.kheap u = some (.tcb x')
   tcb : ∀ u x', σ'.kheap u = some (.tcb x') → ∃ x, σ.kheap u = some (.tcb x) ∧
-    x'.tcbBoundNotification = x.tcbBoundNotification ∧ (u ≠ d → x'.tcbState = x.tcbState)
+    x'.tcbBoundNotification = x.tcbBoundNotification ∧ x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu ∧
+    (u ≠ d → x'.tcbState = x.tcbState)
+  vcpu : ∀ p v, σ.kheap p = some (.archObj (.vcpu v)) → σ'.kheap p = some (.archObj (.vcpu v))
   ntfn : ∀ m y', σ'.kheap m = some (.notification y') → ∃ y, σ.kheap m = some (.notification y) ∧
     y'.ntfnBoundTcb = y.ntfnBoundTcb ∧
     ∀ q', y'.ntfnObj = .waitingNtfn q' → ∃ q, y.ntfnObj = .waitingNtfn q ∧ ∀ u ∈ q', u ∈ q
 
 instance (d : ObjRef) : PreO (AK d) where
-  refl _ := ⟨fun _ x h => ⟨x, h⟩, fun _ x h => ⟨x, h, rfl, fun _ => rfl⟩,
+  refl _ := ⟨fun _ x h => ⟨x, h⟩, fun _ x h => ⟨x, h, rfl, rfl, fun _ => rfl⟩, fun _ _ h => h,
     fun _ y h => ⟨y, h, rfl, fun q' hq => ⟨q', hq, fun _ hu => hu⟩⟩⟩
   trans h1 h2 := by
-    refine ⟨fun u x h => ?_, fun u x'' h => ?_, fun m y'' h => ?_⟩
+    refine ⟨fun u x h => ?_, fun u x'' h => ?_, fun p v h => h2.vcpu p v (h1.vcpu p v h), fun m y'' h => ?_⟩
     · obtain ⟨x', h'⟩ := h1.tcbF u x h
       exact h2.tcbF u x' h'
-    · obtain ⟨x', h', b2, s2⟩ := h2.tcb u x'' h
-      obtain ⟨x, h0, b1, s1⟩ := h1.tcb u x' h'
-      exact ⟨x, h0, b2.trans b1, fun n => (s2 n).trans (s1 n)⟩
+    · obtain ⟨x', h', b2, r2, s2⟩ := h2.tcb u x'' h
+      obtain ⟨x, h0, b1, r1, s1⟩ := h1.tcb u x' h'
+      exact ⟨x, h0, b2.trans b1, r2.trans r1, fun n => (s2 n).trans (s1 n)⟩
     · obtain ⟨y', h', b2, s2⟩ := h2.ntfn m y'' h
       obtain ⟨y, h0, b1, s1⟩ := h1.ntfn m y' h'
       refine ⟨y, h0, b2.trans b1, fun q'' hq => ?_⟩
@@ -60,7 +63,7 @@ instance (d : ObjRef) : PreO (AK d) where
 
 theorem AK.upd {d p : ObjRef} {σ : State Unit} {o o' : KernelObject} (h : σ.kheap p = some o) (k : ObjA d p o o') :
     AK d σ (updHeap σ p o') := by
-  refine ⟨fun u x hu => ?_, fun u x' hu => ?_, fun m y' hm => ?_⟩
+  refine ⟨fun u x hu => ?_, fun u x' hu => ?_, fun u v hu => ?_, fun m y' hm => ?_⟩
   · by_cases c : u = p
     · subst c
       rw [h] at hu; cases hu
@@ -72,49 +75,58 @@ theorem AK.upd {d p : ObjRef} {σ : State Unit} {o o' : KernelObject} (h : σ.kh
   · by_cases c : u = p
     · subst c
       rw [upd_eq] at hu; cases hu
-      rcases k with ⟨x, _, rfl, e, b, s⟩ | ⟨_, _, -, e, -⟩ | ⟨-, -, e, -⟩
-      · cases e; exact ⟨x, h, b, s⟩
+      rcases k with ⟨x, _, rfl, e, b, r, s⟩ | ⟨_, _, -, e, -⟩ | ⟨-, -, e, -⟩
+      · cases e; exact ⟨x, h, b, r, s⟩
       · cases e
       · exact absurd rfl (e x')
     · rw [upd_ne c] at hu
-      exact ⟨x', hu, rfl, fun _ => rfl⟩
+      exact ⟨x', hu, rfl, rfl, fun _ => rfl⟩
+  · have c : u ≠ p := fun c => by
+      rw [c, h] at hu; cases hu
+      rcases k with ⟨_, _, e, -⟩ | ⟨_, _, e, -⟩ | ⟨-, -, -, -, e⟩
+      · cases e
+      · cases e
+      · exact e v rfl
+    rw [upd_ne c]; exact hu
   · by_cases c : m = p
     · subst c
       rw [upd_eq] at hm; cases hm
       rcases k with ⟨_, _, -, e, -⟩ | ⟨y, _, rfl, e, b, s⟩ | ⟨-, -, -, e⟩
       · cases e
       · cases e; exact ⟨y, h, b, s⟩
-      · exact absurd rfl (e y')
+      · exact absurd rfl (e.1 y')
     · rw [upd_ne c] at hm
       exact ⟨y', hm, rfl, fun q' hq => ⟨q', hq, fun _ hu => hu⟩⟩
 
 theorem AK.of_kheap {d : ObjRef} {σ σ' : State Unit} (e : σ'.kheap = σ.kheap) : AK d σ σ' :=
-  ⟨fun u x h => ⟨x, by rw [e]; exact h⟩, fun u x h => ⟨x, by rw [← e]; exact h, rfl, fun _ => rfl⟩,
+  ⟨fun u x h => ⟨x, by rw [e]; exact h⟩, fun u x h => ⟨x, by rw [← e]; exact h, rfl, rfl, fun _ => rfl⟩,
+    fun _ _ h => by rw [e]; exact h,
     fun m y h => ⟨y, by rw [← e]; exact h, rfl, fun q' hq => ⟨q', hq, fun _ hu => hu⟩⟩⟩
 
 theorem AK.of_ts {d : ObjRef} {σ σ' : State Unit} (h : TsOnlyA σ σ') : AK d σ σ' := by
-  refine ⟨fun u x hu => ?_, fun u x' hu => ?_, fun m y hm => ?_⟩
+  refine ⟨fun u x hu => ?_, fun u x' hu => ?_, fun p v hv => h.1 p _ hv (by simp) (by simp), fun m y hm => ?_⟩
   · obtain ⟨y, hy, -⟩ := h.2.2.1 u x hu
     exact ⟨y, hy⟩
   · obtain ⟨x, hx⟩ := h.2.2.2.1 u x' hu
     obtain ⟨y, hy, ey⟩ := h.2.2.1 u x hx
     rw [hu] at hy; cases hy
-    exact ⟨x, hx, by rw [ey], fun _ => by rw [ey]⟩
+    exact ⟨x, hx, by rw [ey], by rw [ey], fun _ => by rw [ey]⟩
   · exact ⟨y, h.2.1 m _ hm (by simp) (by simp), rfl, fun q' hq => ⟨q', hq, fun _ hu => hu⟩⟩
 
 theorem ak_ro {d : ObjRef} {α : Type} {m : SMonad Unit α} (h : ∀ σ, ∀ x ∈ (m σ).1, x.2 = σ) : PresR (AK d) m :=
   fun σ x hx => by rw [h σ x hx]; exact PreO.refl _
 
 theorem ak_threadSet {d t : ObjRef} (f : Tcb → Tcb)
-    (hf : ∀ x, (f x).tcbBoundNotification = x.tcbBoundNotification ∧ (t ≠ d → (f x).tcbState = x.tcbState)) :
+    (hf : ∀ x, (f x).tcbBoundNotification = x.tcbBoundNotification ∧ (f x).tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu ∧
+      (t ≠ d → (f x).tcbState = x.tcbState)) :
     PresR (AK d) (threadSet (Z := Unit) f t) := fun σ x hx => by
   obtain ⟨x0, h0, e⟩ := threadSet_memT hx
   rw [e]
-  exact AK.upd h0 (Or.inl ⟨x0, _, rfl, rfl, (hf x0).1, (hf x0).2⟩)
+  exact AK.upd h0 (Or.inl ⟨x0, _, rfl, rfl, (hf x0).1, (hf x0).2.1, (hf x0).2.2⟩)
 
 theorem ak_setState (d : ObjRef) (s : ThreadState) : PresR (AK d) (setThreadState (Z := Unit) d s) := by
   unfold setThreadState
-  exact PresR.bind (ak_threadSet _ fun _ => ⟨rfl, fun n => absurd rfl n⟩) fun _ σ x hx =>
+  exact PresR.bind (ak_threadSet _ fun _ => ⟨rfl, rfl, fun n => absurd rfl n⟩) fun _ σ x hx =>
     AK.of_kheap (setThreadStateAct_kh d σ x hx).1
 
 /-- `cancelIpc` of a receive-blocked thread changes no other thread's state. -/
@@ -127,7 +139,7 @@ theorem ak_cancelRecv {d : ObjRef} {σ : State Unit} {tc : Tcb} (htc : σ.kheap 
   obtain ⟨tc', htc', e1⟩ := threadGet_memF w1
   rw [htc] at htc'; cases htc'; cases e1
   obtain ⟨⟨u2, s2⟩, w2, v2⟩ := bind_mem v1
-  have a1 : AK d σ s2 := ak_threadSet (fun tcb => { tcb with tcbFault := none }) (fun _ => ⟨rfl, fun _ => rfl⟩) σ _ w2
+  have a1 : AK d σ s2 := ak_threadSet (fun tcb => { tcb with tcbFault := none }) (fun _ => ⟨rfl, rfl, fun _ => rfl⟩) σ _ w2
   cases hs : tc.tcbState <;> rw [hs] at hr v2 <;> simp [receiveBlocked] at hr
   rename_i ep reply data
   have step : PresR (AK d) (blockedCancelIpc (.blockedOnReceive ep reply data) d reply : SMonad Unit Unit) := by
@@ -138,7 +150,7 @@ theorem ak_cancelRecv {d : ObjRef} {σ : State Unit} {tc : Tcb} (htc : σ.kheap 
         fun _ => PresR.bind (PresR.pure _) fun _ => fun s y hy => ?_
       obtain ⟨old, hk, e⟩ := setEndpoint_mem hy
       rw [e]
-      exact AK.upd hk (Or.inr (Or.inr ⟨by simp, by simp, by simp, by simp⟩))
+      exact AK.upd hk (Or.inr (Or.inr ⟨by simp, by simp, by simp, by simp, by simp⟩))
     have ul : ∀ r, PresR (AK d) (replyUnlinkTcb d r : SMonad Unit Unit) := fun r => by
       unfold replyUnlinkTcb setReplyObjRef updateSkObjRef
       refine PresR.bind (ak_ro fun s y hy => (getReply_mem hy).2) fun rp => PresR.bind (PresR.assert _) fun _ =>
@@ -147,7 +159,7 @@ theorem ak_cancelRecv {d : ObjRef} {σ : State Unit} {tc : Tcb} (htc : σ.kheap 
             fun _ => ak_setState d _
       obtain ⟨old, hk, e⟩ := setReply_mem hy
       rw [e]
-      exact AK.upd hk (Or.inr (Or.inr ⟨by simp, by simp, by simp, by simp⟩))
+      exact AK.upd hk (Or.inr (Or.inr ⟨by simp, by simp, by simp, by simp, by simp⟩))
     unfold blockedCancelIpc getBlockingObject
     cases reply with
     | none => exact PresR.bind (PresR.assertOpt _) fun p => PresR.bind (dq p) fun _ => ak_setState d _
@@ -184,7 +196,7 @@ theorem wake_K {σ : State Unit} (h : FinK σ) {d n : ObjRef} {b : Badge} (U : U
     obtain ⟨y, uc, hy, e⟩ := asUser_mem h3
     have e' : s2 = _ := e
     rw [e']
-    exact AK.upd hy (Or.inl ⟨y, _, rfl, rfl, rfl, fun _ => rfl⟩)
+    exact AK.upd hy (Or.inl ⟨y, _, rfl, rfl, rfl, rfl, fun _ => rfl⟩)
   have a3 : AK d s2 x.2 := AK.of_ts (specWakeTail_wkA d n s2 x h4).2
   refine ⟨?_, PreO.trans a1 (PreO.trans a2 a3)⟩
   unfold specWakeTail at h4
@@ -201,16 +213,17 @@ theorem wake_K {σ : State Unit} (h : FinK σ) {d n : ObjRef} {b : Badge} (U : U
 structure SigK (σ σ' : State Unit) : Prop where
   k : FinK σ'
   tcb : ∀ u x', σ'.kheap u = some (.tcb x') → ∃ x, σ.kheap u = some (.tcb x) ∧
-    x'.tcbBoundNotification = x.tcbBoundNotification
+    x'.tcbBoundNotification = x.tcbBoundNotification ∧ x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu
+  vcpu : ∀ p v, σ.kheap p = some (.archObj (.vcpu v)) → σ'.kheap p = some (.archObj (.vcpu v))
   bound : BoundSym σ → BoundSym σ'
   qb : ∀ B, NtfnQueueBlockedA B σ → NtfnQueueBlockedA B σ'
 
 theorem SigK.of_ak {d : ObjRef} {σ σ' : State Unit} (k : FinK σ') (a : AK d σ σ')
     (hd : ∀ B, NtfnQueueBlockedA B σ → ∀ m ∈ B, ∀ y q, σ'.kheap m = some (.notification y) →
       y.ntfnObj = .waitingNtfn q → d ∉ q) : SigK σ σ' := by
-  refine ⟨k, fun u x' h => ?_, fun hb m y' t tc' hm ht htc => ?_, fun B hq m y' q' hB hm hq' t ht => ?_⟩
-  · obtain ⟨x, hx, b, -⟩ := a.tcb u x' h
-    exact ⟨x, hx, b⟩
+  refine ⟨k, fun u x' h => ?_, a.vcpu, fun hb m y' t tc' hm ht htc => ?_, fun B hq m y' q' hB hm hq' t ht => ?_⟩
+  · obtain ⟨x, hx, b, r, -⟩ := a.tcb u x' h
+    exact ⟨x, hx, b, r⟩
   · obtain ⟨y, hy, e, -⟩ := a.ntfn m y' hm
     obtain ⟨tc, h0, b, -⟩ := a.tcb t tc' htc
     rw [b]
@@ -219,7 +232,7 @@ theorem SigK.of_ak {d : ObjRef} {σ σ' : State Unit} (k : FinK σ') (a : AK d �
     obtain ⟨q, hqq, sub⟩ := s q' hq'
     obtain ⟨x, hx, hs⟩ := hq m y q hB hy hqq t (sub t ht)
     obtain ⟨x', hx'⟩ := a.tcbF t x hx
-    obtain ⟨x0, h0, -, st⟩ := a.tcb t x' hx'
+    obtain ⟨x0, h0, -, -, st⟩ := a.tcb t x' hx'
     rw [hx] at h0; cases h0
     have ne : t ≠ d := fun e => hd B hq m hB y' q' hm hq' (e ▸ ht)
     exact ⟨x', hx', (st ne).trans hs⟩
@@ -408,28 +421,32 @@ theorem sendSignal_K {σ σ' : State Unit} {n : ObjRef} {b : Data} (h : FinK σ)
 /-- **The fired TCB timers.** `hq` is for the bound notifications of `σ`. -/
 theorem fl4TimerFires_K {σ σ' : State Unit} (h : FinK σ) (hb : BoundSym σ)
     (hq : NtfnQueueBlockedA {n | ∃ t tc, σ.kheap t = some (.tcb tc) ∧ tc.tcbBoundNotification = some n} σ)
-    (hf : fl4TimerFires σ σ') : FinK σ' ∧ BoundSym σ' := by
+    (hf : fl4TimerFires σ σ') : FinK σ' ∧ BoundSym σ' ∧
+      (∀ u x', σ'.kheap u = some (.tcb x') → ∃ x, σ.kheap u = some (.tcb x) ∧
+        x'.tcbBoundNotification = x.tcbBoundNotification ∧ x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu) ∧
+      ∀ p v, σ.kheap p = some (.archObj (.vcpu v)) → σ'.kheap p = some (.archObj (.vcpu v)) := by
   have step : FinK σ' ∧ BoundSym σ' ∧
       NtfnQueueBlockedA {n | ∃ t tc, σ.kheap t = some (.tcb tc) ∧ tc.tcbBoundNotification = some n} σ' ∧
-      ∀ u x', σ'.kheap u = some (.tcb x') → ∃ x, σ.kheap u = some (.tcb x) ∧
-        x'.tcbBoundNotification = x.tcbBoundNotification := by
+      (∀ u x', σ'.kheap u = some (.tcb x') → ∃ x, σ.kheap u = some (.tcb x) ∧
+        x'.tcbBoundNotification = x.tcbBoundNotification ∧ x'.tcbExt.tcbRunVcpu = x.tcbExt.tcbRunVcpu) ∧
+      ∀ p v, σ.kheap p = some (.archObj (.vcpu v)) → σ'.kheap p = some (.archObj (.vcpu v)) := by
     induction hf with
-    | refl => exact ⟨h, hb, hq, fun _ x' hx => ⟨x', hx, rfl⟩⟩
+    | refl => exact ⟨h, hb, hq, fun _ x' hx => ⟨x', hx, rfl, rfl⟩, fun _ _ h => h⟩
     | tail _ one ih =>
-      obtain ⟨K, B, Q, T⟩ := ih
+      obtain ⟨K, B, Q, T, V⟩ := ih
       obtain ⟨s1, hs, rfl⟩ := one
       rcases hs with rfl | ⟨t, tc, n, bg, ht, hbn, hsig⟩
-      · exact ⟨K.of_kheap rfl rfl, B, Q, T⟩
+      · exact ⟨K.of_kheap rfl rfl, B, Q, T, V⟩
       · have hn : n ∈ {n | ∃ t tc, σ.kheap t = some (.tcb tc) ∧ tc.tcbBoundNotification = some n} := by
-          obtain ⟨x, hx, e⟩ := T t tc ht
+          obtain ⟨x, hx, e, -⟩ := T t tc ht
           exact ⟨t, x, hx, e ▸ hbn⟩
         have S := sendSignal_sigK (b := bg) K (fun m y q hm => Q m y q (by rw [show m = n from hm]; exact hn))
           (by rw [hsig]; exact Set.mem_singleton _)
-        refine ⟨S.k.of_kheap rfl rfl, S.bound B, S.qb _ Q, fun u x' hu => ?_⟩
-        obtain ⟨x1, h1, e1⟩ := S.tcb u x' hu
-        obtain ⟨x, h0, e0⟩ := T u x1 h1
-        exact ⟨x, h0, e1.trans e0⟩
-  exact ⟨step.1, step.2.1⟩
+        refine ⟨S.k.of_kheap rfl rfl, S.bound B, S.qb _ Q, fun u x' hu => ?_, fun p v hv => S.vcpu p v (V p v hv)⟩
+        obtain ⟨x1, h1, e1, r1⟩ := S.tcb u x' hu
+        obtain ⟨x, h0, e0, r0⟩ := T u x1 h1
+        exact ⟨x, h0, e1.trans e0, r1.trans r0⟩
+  exact ⟨step.1, step.2.1, step.2.2.2⟩
 
 end
 
