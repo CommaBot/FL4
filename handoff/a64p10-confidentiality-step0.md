@@ -10,14 +10,14 @@ Line/hour numbers are crude (no P4 confidentiality precedent in FL4); the ×1.6 
 |---|---|---|
 | `pas_refined` (access-control) | policy ⇄ state | `PasRefined aag σ` (`P4/AcDefs`) **have** |
 | `integrity` | one step only changes what the subject may | `Integrity aag σ σ'` (`P4/AcIntegrity`) **have** |
-| `pas_wellformed_noninterference` / `noninterference_policy` | stronger policy shape: `control` edges only to self-label, `domain` partition of labels, irq labels | `PolicyWf` is the AC version only. **Missing** |
+| `pas_wellformed_noninterference` / `noninterference_policy` | per-label `pas_wellformed` ∧ `SilcLabel ∉ pasDomainAbs` ∧ `pas_domains_distinct` (verified, see `a64p10-conf-c0-proposal.md` §0) | `PolicyWf` is the AC version only. **Missing** |
 | `domain_sep_inv`, `guarded_pas_domain`, `silc_inv`, `pas_cur_domain` | cross-domain cap separation, current thread in `pasSubject`'s domain, no label-crossing CDT shared state | explicitly "not here" (AcDefs docstring item 3). **Missing** |
 | `states_equiv_for P f` / `equiv_for` | per-label equality of objects, ASIDs, IRQ state, memory, CDT, ready queues | **Missing** |
 | `reads_equiv aag s t` | `s`, `t` equal on everything the subject can *read* (`aag_can_read`, `aag_can_read_label`) | **Missing** |
 | `affects_equiv aag l s t` | equal on what *other* labels' actions can affect the subject (scheduler, IPC receivers, domain time) | **Missing** |
 | `globals_equiv`, `scheduler_affects_equiv`, `idle_equiv` | untouched kernel globals, scheduler-visible state, idle thread | **Missing** (idle thread exists as `idleSt`/`idleScPtr`) |
 | `equiv_valid_2` / `reads_respects` / `reads_respects_g` / `equiv_valid_inv` | two-run relational Hoare logic over the NonDet monad with a `reads_equiv ∧ affects_equiv` pre/post | **Missing** — needs a Hoare layer for `SMonad` (P3 has `Fl4Spec.NonDet` wp but no 2-run) |
-| `silc_dom_equiv`, `pas_domains_distinct`, `Noninterference.thy` (`big_step_NI`, unwinding) | top: one **domain-switch-to-domain-switch** big step, system instantiation `ADT_A_if`, `partitionIntegrity` | **Missing** |
+| `silc_dom_equiv`, `pas_domains_distinct`, `Noninterference_Base.thy` (`Noninterference`, `Nonleakage_gen`, `confidentiality_u`; `big_step_NI` does not exist) | top: one **domain-switch-to-domain-switch** big step, system instantiation `ADT_A_if`, `partitionIntegrity` | **Missing** |
 
 Two l4v facts that govern the plan: (1) the l4v access-control proof is **not ported to MCS**, and the l4v InfoFlow proof is
 also non-MCS (and non-SMP, ARM/32-bit and AArch64 variants only for the non-VCPU kernel); everything MCS/Stage-2/VCPU is
