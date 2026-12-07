@@ -161,7 +161,7 @@ theorem PasRefined.of_vsGrow {σ σ' : State Z} (hp : PasRefined aag σ) (h : Nv
     (hi : σ'.interruptIrqNode = σ.interruptIrqNode)
     (hv : ∀ p x, x ∈ stateVrefs σ' p → x ∈ stateVrefs σ p ∨ (aag.objAbs p, x.2, aag.objAbs x.1) ∈ aag.policy)
     (hat : ∀ hi p, σ'.archState.armAsidTable hi = some p → σ.archState.armAsidTable hi = some p)
-    (hpool : ∀ asid pp root f, σ'.kheap pp = some (.archObj (.asidPool f)) →
+    (hpool : ∀ asid pp root f, σ'.archState.armAsidTable (asidHighBitsOf asid) = some pp → σ'.kheap pp = some (.archObj (.asidPool f)) →
       f (asidLowBitsOf asid) = some (.asidPoolVSpace root) →
       (∃ f', σ.kheap pp = some (.archObj (.asidPool f')) ∧ f' (asidLowBitsOf asid) = some (.asidPoolVSpace root)) ∨
         (aag.asidAbs asid, Auth.control, aag.objAbs root) ∈ aag.policy) :
@@ -180,7 +180,7 @@ theorem PasRefined.of_vsGrow {σ σ' : State Z} (hp : PasRefined aag σ) (h : Nv
     | pool asid pp h1 h2 => exact hp.asids _ _ _ (.pool asid pp (hat _ _ h1) h2)
     | lookup asid pp root h1 h2 =>
       obtain ⟨f, hf, he⟩ := h2
-      rcases hpool asid pp root f hf he with ⟨f', hf', he'⟩ | hpol
+      rcases hpool asid pp root f h1 hf he with ⟨f', hf', he'⟩ | hpol
       · exact hp.asids _ _ _ (.lookup asid pp root (hat _ _ h1) ⟨f', hf', he'⟩)
       · exact hpol
   irqs := fun l a l' hs => hp.irqs l a l' (by
