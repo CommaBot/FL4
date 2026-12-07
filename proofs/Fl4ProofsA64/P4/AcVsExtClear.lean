@@ -10,6 +10,7 @@ import Fl4ProofsA64.P4.AcVsExtShrink
 import Fl4ProofsA64.P4.AcCsPol
 import Fl4ProofsA64.P4.AcCsMon
 import Fl4ProofsA64.P4.AcIpcSend
+import Fl4ProofsA64.P3.Stage3UnmapSpecA
 
 set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
@@ -21,7 +22,7 @@ open Classical
 
 noncomputable section
 
-variable {L Z : Type} {aag : PASA L}
+variable {L Z : Type} [StateExt Z] {aag : PASA L}
 
 theorem NvEq.of_vsUpd {σ : State Z} {p : ObjRef} {old new : KernelObject} (hold : σ.kheap p = some old)
     (ho : IsVsObj old) (hn : IsVsObj new) : NvEq σ (updHeap σ p new) := by
@@ -42,7 +43,6 @@ theorem vsObjShrink_step {σ : State Z} {p : ObjRef} {ko ko' : KernelObject} (hp
   ⟨Integrity.of_ownedUpd σ p ko' hown, hp.of_vsObjShrink hold rfl rfl rfl rfl hv hv' h, NvEq.of_vsUpd hold hv hv'⟩
 
 section
-variable [StateExt Z]
 
 /-- **`storeExtSlot` of `invalidPTE` at an Ext root slot** of a subject-owned root. -/
 theorem storeExtSlot_root_clear {σ : State Z} {r : ObjRef} {i : Nat} {x : Unit × State Z} (hp : PasRefined aag σ)
@@ -80,7 +80,7 @@ theorem storePte_normal_clear {σ : State Unit} {a : ObjRef} {x : Unit × State 
   have e2 : (base, s2) = (tableBase .normalPtT a, σ) := pure_mem h3
   rw [(Prod.mk.inj e2).1, (Prod.mk.inj e2).2] at h4
   obtain ⟨⟨pt, s3⟩, h5, h6⟩ := bind_mem h4
-  obtain ⟨es3, hk⟩ := getPt_memA h5
+  obtain ⟨es3, hk⟩ := Fl4ProofsA64.P3.getPt_memA h5
   have es3' : s3 = σ := es3
   rw [es3'] at h6
   obtain ⟨⟨u4, s4⟩, h7, h8⟩ := bind_mem h6
@@ -88,7 +88,7 @@ theorem storePte_normal_clear {σ : State Unit} {a : ObjRef} {x : Unit × State 
   rw [e4] at h8
   unfold setPt at h8
   obtain ⟨⟨pt', s5⟩, h9, h10⟩ := bind_mem h8
-  obtain ⟨es5, -⟩ := getPt_memA h9
+  obtain ⟨es5, -⟩ := Fl4ProofsA64.P3.getPt_memA h9
   have es5' : s5 = σ := es5
   rw [es5'] at h10
   obtain ⟨old, hold, ex⟩ := setObject_memC h10
