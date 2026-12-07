@@ -154,6 +154,13 @@ theorem FVm.when (c : Prop) [Decidable c] {m : SMonad Z Unit} (h : FVm m) : FVm 
   unfold NonDet.when
   exact FVm.ite c h (FVm.pure _)
 
+theorem FVm.mapM {α β : Type} {f : α → SMonad Z β} (h : ∀ a, FVm (f a)) :
+    ∀ l : List α, FVm (NonDet.mapM f l : SMonad Z (List β))
+  | [] => by unfold NonDet.mapM; exact FVm.pure _
+  | a :: l => by
+    unfold NonDet.mapM
+    exact FVm.bind (h a) fun _ => FVm.bind (FVm.mapM h l) fun _ => FVm.pure _
+
 theorem FVm.doMachineOp {α : Type} {mop : NonDet MachineState α} (hk : MKp mop) :
     FVm (doMachineOp mop : SMonad Z α) := by
   intro s x hx
@@ -255,7 +262,8 @@ theorem invalidateAsidEntry_fv (asid : Asid) : FVm (invalidateAsidEntry asid : S
 
 theorem storeVmid_fv (asid : Asid) (v : Vmid) : FVm (storeVmid asid v : SMonad Z Unit) := by
   unfold storeVmid
-  exact updateAsidMap_fv (Z := Z) _ _
+  exact FVm.bind (updateAsidMap_fv _ _) fun _ => FVm.bind (FVm.gets _) fun _ => FVm.bind (FVm.pure _) fun _ =>
+    FVm.modify _ fun s => FrameV.of_archUpd rfl rfl rfl
 
 theorem findFreeVmid_fv : FVm (findFreeVmid : SMonad Z Vmid) := by
   unfold findFreeVmid
