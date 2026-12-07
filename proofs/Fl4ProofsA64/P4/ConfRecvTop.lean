@@ -89,7 +89,7 @@ theorem receiveIpc_reads_respects (aag : PASA L) (l : L) (block : Bool) (badge :
   have hpart : ReadsRespects aag l
       (fun σ : State Unit => ∃ i : ObjRef × Fl4SpecA64.SenderPayload, SendHead p e i.1 i.2 σ ∧ i.2.senderIsCall = false ∧ EpPeer aag i.1 e)
       (receiveIpc p (.endpointCap e badge R) block .nullCap : SMonad Unit Unit) := by
-    refine ReadsRespects.ex (P := fun i σ => SendHead p e i.1 i.2 σ ∧ i.2.senderIsCall = false ∧ EpPeer aag i.1 e) (fun i => ?_) ?_
+    refine ReadsRespects.ex (P := fun (i : ObjRef × Fl4SpecA64.SenderPayload) σ => SendHead p e i.1 i.2 σ ∧ i.2.senderIsCall = false ∧ EpPeer aag i.1 e) (fun i => ?_) ?_
     · by_cases hd : aag.canRead i.1
       · exact (receiveIpc_plain_reads_respects aag l p e i.1 i.2 hd · badge R block).of_agree (fun _ h => h.1) (fun _ _ => rfl)
       · intro s t hI hA hs; exact (hd (hs.2.2.read he)).elim
@@ -132,10 +132,10 @@ theorem receiveIpc_reply_reads_respects (aag : PASA L) (l : L) (badge : Badge) (
       (fun σ : State Unit => ∃ i : ObjRef × Fl4SpecA64.SenderPayload, CallWait p e i.1 r i.2 σ ∧ i.2.senderIsCall = true ∧
         (i.2.senderCanGrant = true ∨ i.2.senderCanGrantReply = true) ∧ EpPeer aag i.1 e)
       (receiveIpc p (.endpointCap e badge R) true (.replyCap r m) : SMonad Unit Unit) := by
-    refine ReadsRespects.ex (P := fun i σ => CallWait p e i.1 r i.2 σ ∧ i.2.senderIsCall = true ∧
+    refine ReadsRespects.ex (P := fun (i : ObjRef × Fl4SpecA64.SenderPayload) σ => CallWait p e i.1 r i.2 σ ∧ i.2.senderIsCall = true ∧
       (i.2.senderCanGrant = true ∨ i.2.senderCanGrantReply = true) ∧ EpPeer aag i.1 e) (fun i => ?_) ?_
     · by_cases hd : aag.canRead i.1
-      · intro s t hI hA ⟨hs, hc, hg, -⟩ ⟨ht, -, -, -⟩ x hx y hy
+      · rintro s t hI hA ⟨hs, hc, hg, -⟩ ⟨ht, -, -, -⟩ x hx y hy
         exact receiveIpc_call_reads_respects aag l p e i.1 r i.2 hd hc hg badge R m true s t hI hA hs ht x hx y hy
       · intro s t hI hA hs; exact (hd (hs.2.2.2.read he)).elim
     · rintro s t hI hA i j ⟨hs, -, -, ps⟩ ⟨ht, -, -, -⟩
