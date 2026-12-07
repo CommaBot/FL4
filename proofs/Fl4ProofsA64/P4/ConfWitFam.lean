@@ -164,7 +164,7 @@ theorem jS_pair_gen {L : Type} (aag : PASA L) (l : L) (hl : l = aag.subject) (hi
   subst hl
   rw [jS_n0 f o, jS_n0 f o']
   refine ⟨(ReadsEquiv.refl _ (jS f)).write_unobs (NonArch.notification _) (NonArch.notification _) hid,
-    (show AffectsEquiv aag l (jS f) (jS f) from fun _ => StatesEquivForLabels.refl _ _ _).write_unobs
+    (show AffectsEquiv aag aag.subject (jS f) (jS f) from fun _ => StatesEquivForLabels.refl _ _ _).write_unobs
       (NonArch.notification _) (NonArch.notification _) fun h => hid h.2, fun h => hne ?_⟩
   have := congrArg (fun σ : State Unit => σ.kheap 0) h
   simp [updK] at this
