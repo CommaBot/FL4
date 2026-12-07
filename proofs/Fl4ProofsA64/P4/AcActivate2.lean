@@ -113,7 +113,7 @@ theorem fl4ActivateState_ivI (hm : aag.mayEditReadyQueues) (hact : aag.mayActiva
             rw [hk] at hk'
             cases hk'
             exact ⟨PasRefined.of_tcbUpdate hs hk rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-              (fun x hx => by simp [tcbStToAuth] at hx), hup _ _ t0 _ hi hk hrs (Or.inr rfl) rfl⟩
+              (fun x hx => by simp [tcbStToAuth] at hx), hup _ _ t _ hi hk hrs (Or.inr rfl) rfl⟩
     all_goals first
       | exact IV.fail
       | exact IV.pure () (fun σ hs => hs.1)
