@@ -126,8 +126,6 @@ theorem xL_pre (o : Notification) : TransferRegsPre 1 2 false (xL o) := by
 
 theorem xAag_hsnd : xAag.canRead 1 := xAag_canRead (by decide)
 
-theorem xAag_affects : xAag.canAffectLabel ExL.lo := ⟨ExL.lo, SubjectAffects.lrefl, SubjectReads.lrefl⟩
-
 /-- **Receiver unobserved** (`hi`'s thread `0`): two states that differ in it; the transfer leaves them differing and `ReadsEquiv`. -/
 theorem transfer_regs_receiver_hi :
     ∃ s t s' t' : State Unit, ReadsEquiv xAag s t ∧

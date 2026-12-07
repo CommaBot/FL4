@@ -5,13 +5,14 @@ P4 (DESIGN.md §9), confidentiality **C3g, `cancelIpc`: the queue cases** (l4v `
 queue without a reply object, or a notification's queue), and sets it `Inactive` (`set_thread_state`, whose scheduler tail changes the
 scheduler action iff `t` is the current thread under `resume_cur_thread`). Three writes: the TCB `t` (twice), the queue object `q`.
 
-Confidentiality: `t` is the subject's own thread or one of its label (`hsub : aag.canRead t`), so its TCB and the queue it is blocked in
+Confidentiality: `t` is a thread whose label the subject can read (`hsub : aag.canRead t`; the subject's own thread or one readable through the policy), so its TCB and the queue it is blocked in
 (named in its state) are the same in two related states. If the queue object is observed it is equal and the same dequeue is written; if
 not, the objects may differ and nobody reads them (`cancelStep_equiv`).
 
 Not covered: a receive-blocked thread with a reply object (`replyUnlinkTcb`), `blockedOnReply` (`replyRemoveTcb`): later slices.
 
-No premises. No [J]/[P]/[W].
+Hypotheses: `hsub` and the branch preconditions `CancelNtfnPre`/`CancelEpPre`, which the two runs must both satisfy (pairs of runs in different
+branches are not covered). No [J]/[P]/[W] hook premises.
 -/
 import Fl4ProofsA64.P4.ConfWaitBlock
 import Fl4ProofsA64.P3.EpSpecA

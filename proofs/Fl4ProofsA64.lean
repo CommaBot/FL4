@@ -2888,3 +2888,6 @@ import Fl4ProofsA64.P4.ConfWitXfer
 import Fl4ProofsA64.P4.ConfWitWake
 import Fl4ProofsA64.P4.ConfWaitBlock
 import Fl4ProofsA64.P4.ConfCancel
+import Fl4ProofsA64.P4.ConfWitRefined
+import Fl4ProofsA64.P4.ConfWitWait
+import Fl4ProofsA64.P4.ConfSc

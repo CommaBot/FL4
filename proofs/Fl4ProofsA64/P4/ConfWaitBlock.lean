@@ -133,13 +133,9 @@ theorem block_outcome {σ : State Unit} {t n : ObjRef} (b : Badge) (r : CapRight
   · rw [stsAct_kheap, updK_kheap, Function.update_of_ne hyt]; exact hky
   · unfold prioOf; rw [hky]
 
-theorem recvMember {aag : PASA L} {σ : State Unit} (hp : PasRefined aag σ) {t n : ObjRef} {y : ObjRef} {ty : Tcb}
-    (hk : σ.kheap y = some (.tcb ty)) (hst : ty.tcbState = .blockedOnNotification n) :
-    (aag.objAbs y, .receive, aag.objAbs n) ∈ aag.policy := recvEdge hp hk hst
-
-/-- **`reads_respects` of a blocking Wait** on an idle or waiting notification. `hsub`: the blocking thread is the subject's own. -/
+/-- **`reads_respects` of a blocking Wait** on an idle or waiting notification. `hsub`: the blocking thread is the subject's own; `hauth`: the subject has `receive` to the notification (l4v's `aag_has_auth_to aag Receive`; not used by the proof, which only needs the state to be `PasRefined`). -/
 theorem receiveSignal_block_reads_respects (aag : PASA L) (l : L) (t n : ObjRef) (b : Badge) (r : CapRights)
-    (hsub : aag.canRead t) :
+    (hsub : aag.canRead t) (hauth : (aag.subject, Auth.receive, aag.objAbs n) ∈ aag.policy) :
     ReadsRespects aag l (fun s => PasRefined aag s ∧ BlockPre t n s) (receiveSignal t (.notificationCap n b r) true : SMonad Unit Unit) := by
   intro s s' hI hA ⟨hps, hpre⟩ ⟨hpt, hpre'⟩ x hx y hy
   obtain ⟨xs, xts, hks, hkts, hqs, he⟩ := block_outcome b r hpre
