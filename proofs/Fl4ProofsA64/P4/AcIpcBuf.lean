@@ -175,7 +175,7 @@ theorem UserRegsOnly.zipSet {α : Type} (g : Register → α → Word) :
 
 theorem asUser_regs_xfer (t : ObjRef) (B : Set ObjRef) {α : Type} {f : UserMonad α} (hf : UserRegsOnly f)
     {σ : State Z} {x : α × State Z} (h : x ∈ ((asUser t f : SMonad Z α) σ).1) : XferA t B σ x.2 := by
-  obtain ⟨tcb, uc', hk, hm, hh, he⟩ := asUser_mem h
+  obtain ⟨tcb, uc', hk, hm, hh, he⟩ := asUser_memX h
   have e : uc'.userFpuState = (archTcbContextGet tcb.tcbArch).userFpuState := hf _ _ hm
   have ea : archTcbContextSet uc' tcb.tcbArch = setRegs tcb.tcbArch uc'.userRegs := by
     obtain ⟨fpu, regs⟩ := uc'

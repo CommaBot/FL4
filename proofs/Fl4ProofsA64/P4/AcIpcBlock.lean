@@ -6,8 +6,8 @@ receive with a Reply object, that Reply object.
 
 Hypotheses are authority facts about the invoking thread (it is the subject's; the subject holds the endpoint right; the
 edges of the new thread state are in the policy) and, for a receive with a Reply object, `ReplyLocalA`: the Reply object and
-every holder of a cap to it carry the subject's label. `ReplyLocalA` is the S3a **G2** item (pending the Architect's label
-rule for Reply objects); it is not derived here. No [J]/[P]/[W] premises.
+every holder of a cap to it carry the subject's label. `ReplyLocalA.of_cap` derives it from `PasRefined` (G2,
+`replyCapLabel`) and one cap to the Reply object in a subject's slot. No [J]/[P]/[W] premises.
 -/
 import Fl4ProofsA64.P4.AcIpcSc
 import Fl4ProofsA64.P4.AcUtBase
@@ -24,7 +24,7 @@ noncomputable section
 
 variable {L Z : Type} [StateExt Z] {aag : PASA L}
 
-/-- **S3a G2** (pending ruling): the Reply object `r` and every holder of a cap to it are the subject's. -/
+/-- **S3a**: the Reply object `r` and every holder of a cap to it are the subject's. -/
 def ReplyLocalA (aag : PASA L) (r : ObjRef) (σ : State Z) : Prop :=
   aag.objAbs r = aag.subject ∧
     ∀ ptr rr, capsOfState σ ptr = some (.replyCap r rr) → aag.objAbs ptr.1 = aag.subject
@@ -32,6 +32,12 @@ def ReplyLocalA (aag : PASA L) (r : ObjRef) (σ : State Z) : Prop :=
 theorem ReplyLocalA.of_caps {r : ObjRef} {σ σ' : State Z} (h : ReplyLocalA aag r σ)
     (hc : capsOfState σ' = capsOfState σ) : ReplyLocalA aag r σ' := by
   unfold ReplyLocalA; rw [hc]; exact h
+
+/-- **G2** discharges `ReplyLocalA` from one cap to `r` held in a subject's slot. -/
+theorem ReplyLocalA.of_cap {r : ObjRef} {σ : State Z} (hp : PasRefined aag σ) {sl : CslotPtr} {rr : CapRights}
+    (hc : capsOfState σ sl = some (.replyCap r rr)) (hown : aag.objAbs sl.1 = aag.subject) : ReplyLocalA aag r σ := by
+  have h : aag.objAbs r = aag.subject := (hp.replyCapLabel sl r rr hc).symm.trans hown
+  exact ⟨h, fun ptr rr' hc' => (hp.replyCapLabel ptr r rr' hc').trans h⟩
 
 /-- An object write that keeps the object's capability slots keeps `capsOfState`. -/
 theorem capsOfState_update_same {σ σ' : State Z} {p : ObjRef} {old new : KernelObject}
@@ -77,13 +83,14 @@ theorem IV.setEndpoint_auth (hm : aag.mayEditReadyQueues) (e : ObjRef) (new : En
         left
         show NoEdgeObj (Function.update σ.kheap y (some (.endpoint new)) y)
         rw [Function.update_self]
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · intro _ _ h; simp [capOf] at h
         · intro _ h; cases h
         · intro _ h; cases h
         · intro _ _ h; cases h
         · intro _ h; cases h
         · intro _ h; cases h
+        · intro _ _ h; cases h
       · exact absurd (Function.update_of_ne h _ _) hy
     · by_cases h : y = e
       · subst h
@@ -106,7 +113,8 @@ theorem tcbEpAppend_iv (hm : aag.mayEditReadyQueues) (t e : ObjRef) (isRecv : Bo
 theorem setThreadState_own_iv (hm : aag.mayEditReadyQueues) (t : ObjRef) (st : ThreadState)
     (hown : aag.objAbs t = aag.subject)
     (hst : ∀ x ∈ tcbStToAuth st, (aag.objAbs t, x.2, aag.objAbs x.1) ∈ aag.policy)
-    (K : (CslotPtr → Option Cap) → Prop) :
+    (K : (CslotPtr → Option Cap) → Prop)
+    (hrr : ∀ c, K c → ∀ ep r pl, st = .blockedOnReceive ep (some r) pl → aag.objAbs t = aag.objAbs r) :
     IV aag (fun σ => PasRefined aag σ ∧ K (capsOfState σ)) (setThreadState t st : SMonad Z Unit)
       (fun _ σ => PasRefined aag σ ∧ K (capsOfState σ)) := by
   unfold setThreadState
@@ -115,6 +123,7 @@ theorem setThreadState_own_iv (hm : aag.mayEditReadyQueues) (t : ObjRef) (st : T
     · exact Relation.ReflTransGen.single (.lrefl _ _ hown)
     · exact PasRefined.of_tcbLink (p := t) (t := tcb) (t' := { tcb with tcbState := st }) hs.1 hk rfl rfl rfl rfl rfl
         rfl rfl rfl rfl (fun sc h => Or.inl h) (fun x hx => Or.inr (hst x hx))
+        (fun ep r pl h => Or.inr (hrr _ hs.2 ep r pl h))
     · rw [capsOfState_update_same (new := .tcb { tcb with tcbState := st }) hk rfl (by rfl)]
       exact hs.2
   · intro σ hs x hx
@@ -131,7 +140,8 @@ theorem sendIpcBlocked_iv (hm : aag.mayEditReadyQueues) (t e : ObjRef) (badge : 
       (fun _ s => PasRefined aag s) := by
   unfold sendIpcBlocked
   refine IV.bind (Q' := fun _ σ => PasRefined aag σ) ?_ fun _ => ?_
-  · exact (setThreadState_own_iv hm t _ hown hst (fun _ => True)).conseq (fun _ h => ⟨h, trivial⟩)
+  · exact (setThreadState_own_iv hm t _ hown hst (fun _ => True) (fun _ _ _ _ _ h => by cases h)).conseq
+      (fun _ h => ⟨h, trivial⟩)
       fun _ _ h => h.1
   · exact tcbEpAppend_iv hm t e false (a := .syncSend) (by simp) hsend
 
@@ -161,7 +171,7 @@ theorem setReplyTcb_own_iv (hm : aag.mayEditReadyQueues) (r t : ObjRef) (hown : 
     exact ⟨_, hx, trivial, trivial, fun hw => rfl, Relation.ReflTransGen.single (.lrefl _ _ hs.1.2.1)⟩
   · obtain ⟨x, hx⟩ := hs.2
     refine PasRefined.of_replyUpdate (p := r) (ro := x) hs.1.1 hx rfl rfl rfl rfl (fun t' ht' => Or.inr ?_)
-    intro ptr rr hc
+    intro ptr rr a hc _
     have e : t' = t := (Option.some.inj ht').symm
     rw [e, hown, hs.1.2.2 ptr rr hc]
     exact hs.1.1.wf.2.1 _
@@ -180,6 +190,7 @@ theorem doNbrecvFailedTransfer_iv (hm : aag.mayEditReadyQueues) (t : ObjRef)
     rfl
   · exact PasRefined.of_tcbLink (p := t) (t := tcb) (t' := { tcb with tcbArch := archTcbContextSet uc' tcb.tcbArch })
       hp hk rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun sc h => Or.inl h) (fun x hx => Or.inl hx)
+      (fun _ _ _ _ => Or.inl rfl)
 
 /-- **`receiveIpcBlocked`**: no sender waits; the receiver blocks (or, non-blocking, fails). -/
 theorem receiveIpcBlocked_iv (hm : aag.mayEditReadyQueues) (blocking : Bool) (t e : ObjRef) (reply : Option ObjRef)
@@ -200,7 +211,10 @@ theorem receiveIpcBlocked_iv (hm : aag.mayEditReadyQueues) (blocking : Bool) (t 
   refine IV.bind (Q' := fun _ σ => PasRefined aag σ ∧ ∀ r, reply = some r → ReplyLocalA aag r σ) ?_ fun _ => ?_
   · refine (setThreadState_own_iv hm t _ hown hst
       (fun c => ∀ r, reply = some r → aag.objAbs r = aag.subject ∧
-        ∀ ptr rr, c ptr = some (.replyCap r rr) → aag.objAbs ptr.1 = aag.subject)).conseq
+        ∀ ptr rr, c ptr = some (.replyCap r rr) → aag.objAbs ptr.1 = aag.subject)
+      (fun _ hK ep r pl h => by
+        cases h
+        rw [hown, (hK r rfl).1])).conseq
       (fun _ h => h) fun _ _ h => h
   refine IV.bind (Q' := fun _ σ => PasRefined aag σ) ?_ fun _ =>
     tcbEpAppend_iv hm t e true (a := .receive) (by simp) hrecv

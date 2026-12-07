@@ -53,7 +53,7 @@ theorem UserRO.mapM {α β : Type} (f : α → UserMonad β) (h : ∀ a, UserRO 
 
 theorem asUser_ro (t : ObjRef) {α : Type} (f : UserMonad α) (hf : UserRO f) : IsRO (asUser t f : SMonad Z α) :=
   ⟨fun σ x hx => by
-    obtain ⟨tcb, uc', hk, hm, hh, he⟩ := asUser_mem hx
+    obtain ⟨tcb, uc', hk, hm, hh, he⟩ := asUser_memX hx
     have e : uc' = archTcbContextGet tcb.tcbArch := hf _ _ hm
     have e' : Function.update σ.kheap t (some (.tcb { tcb with tcbArch := archTcbContextSet uc' tcb.tcbArch })) =
         σ.kheap := by

@@ -276,6 +276,7 @@ theorem XferA.pas {aag : PASA L} {σ σ' : State Z} (h : XferA recv B σ σ') (h
   · exact PasRefined.of_same hp e h.cdt h.irqNode (by rw [h.arch])
   · exact PasRefined.of_tcbLink (p := recv) (t := t) (t' := { t with tcbArch := setRegs t.tcbArch regs }) hp k e
       h.cdt h.irqNode (by rw [h.arch]) rfl rfl rfl rfl rfl (fun _ h => Or.inl h) (fun _ h => Or.inl h)
+      (fun _ _ _ _ => Or.inl rfl)
 
 /-- A transfer to a **subject** receiver, into memory the subject may write, preserves integrity. -/
 theorem XferA.integrity_own {aag : PASA L} {σ σ' : State Z} (h : XferA recv B σ σ')
@@ -324,7 +325,7 @@ theorem XferA.integrity_own {aag : PASA L} {σ σ' : State Z} (h : XferA recv B 
 
 /-! ### The register and memory writes -/
 
-theorem asUser_mem {σ : State Z} {t : ObjRef} {α : Type} {f : UserMonad α} {x : α × State Z}
+theorem asUser_memX {σ : State Z} {t : ObjRef} {α : Type} {f : UserMonad α} {x : α × State Z}
     (h : x ∈ ((asUser t f : SMonad Z α) σ).1) :
     ∃ tcb uc', σ.kheap t = some (.tcb tcb) ∧ (x.1, uc') ∈ (f (archTcbContextGet tcb.tcbArch)).1 ∧
       x.2.kheap = Function.update σ.kheap t (some (.tcb { tcb with tcbArch := archTcbContextSet uc' tcb.tcbArch })) ∧
@@ -364,7 +365,7 @@ theorem asUser_mem {σ : State Z} {t : ObjRef} {α : Type} {f : UserMonad α} {x
 
 theorem asUser_getRegister_ro (t : ObjRef) (r : Register) : IsRO (asUser t (getRegister r) : SMonad Z Word) :=
   ⟨fun σ x hx => by
-    obtain ⟨tcb, uc', hk, hf, hh, he⟩ := asUser_mem hx
+    obtain ⟨tcb, uc', hk, hf, hh, he⟩ := asUser_memX hx
     have e : uc' = archTcbContextGet tcb.tcbArch := by
       have : (x.1, uc') = ((archTcbContextGet tcb.tcbArch).userRegs r, archTcbContextGet tcb.tcbArch) := hf
       exact (Prod.mk.inj this).2
@@ -376,7 +377,7 @@ theorem asUser_getRegister_ro (t : ObjRef) (r : Register) : IsRO (asUser t (getR
 
 theorem asUser_setRegister_xfer (recv : ObjRef) (B : Set ObjRef) {σ : State Z} {r : Register} {v : Word}
     {x : Unit × State Z} (h : x ∈ ((asUser recv (setRegister r v) : SMonad Z Unit) σ).1) : XferA recv B σ x.2 := by
-  obtain ⟨tcb, uc', hk, hf, hh, he⟩ := asUser_mem h
+  obtain ⟨tcb, uc', hk, hf, hh, he⟩ := asUser_memX h
   have e : uc' = ⟨(archTcbContextGet tcb.tcbArch).userFpuState,
       Function.update (archTcbContextGet tcb.tcbArch).userRegs r v⟩ := by
     simp only [setRegister, NonDet.modify, Set.mem_singleton_iff, Prod.mk.injEq] at hf
