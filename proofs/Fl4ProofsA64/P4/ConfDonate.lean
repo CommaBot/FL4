@@ -168,6 +168,17 @@ theorem donInner_eq {σ : State Unit} {f : ObjRef} {xf : Tcb} (hf : σ.kheap f =
   rw [testReschedule_eq (nq _)]
   rfl
 
+theorem donMid_cur (σ : State Unit) (f : ObjRef) (xf : Tcb) : (donMid σ f xf).curThread = σ.curThread := by
+  unfold donMid
+  split_ifs <;> rfl
+
+theorem donMid_noSwitch {σ : State Unit} (h : NoSwitch σ) (f : ObjRef) (xf : Tcb) : NoSwitch (donMid σ f xf) := by
+  intro a ha
+  unfold donMid at ha
+  split_ifs at ha with hc
+  · cases ha
+  · exact h a ha
+
 theorem schedContextDonate_eq {σ : State Unit} {sc d f : ObjRef} {c : SchedContext} {n : Nat} {xf xd : Tcb}
     (hsc : σ.kheap sc = some (.schedContext c n)) (hcf : c.scTcb = some f) (hf : σ.kheap f = some (.tcb xf))
     (hd : σ.kheap d = some (.tcb xd)) (hfd : f ≠ d) (hq : NoSwitch σ) :
