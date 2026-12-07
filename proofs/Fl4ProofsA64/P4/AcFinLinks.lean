@@ -191,7 +191,7 @@ theorem ntfnScCap_of
 
 /-- The yield link, context side (`YieldRelA.frm` and `.tcb`). -/
 theorem yFwd_of
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     {p : ObjRef} {y : SchedContext} {k : Nat} {t : ObjRef} (hk : σ.kheap p = some (.schedContext y k))
     (hb : y.scYieldFrom = some t) : ∃ x, σ.kheap t = some (.tcb x) ∧ x.tcbYieldTo = some p := by
   obtain ⟨c, hc, hpc⟩ := X.scCov p y k hk
@@ -207,7 +207,7 @@ theorem yFwd_of
 
 /-- The yield link, thread side (`YieldRelA.tcb` and `.toSc`). -/
 theorem yBwd_of
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     {q : ObjRef} {x : Tcb} {sc : ObjRef} (hk : σ.kheap q = some (.tcb x)) (hb : x.tcbYieldTo = some sc) :
     ∃ y k, σ.kheap sc = some (.schedContext y k) ∧ y.scYieldFrom = some q := by
   obtain ⟨hT, hq⟩ := specTcb_mem X hk
