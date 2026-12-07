@@ -48,12 +48,10 @@ theorem SigInv.carry (h : SigInv aag S σ) (hpp : PasRefined aag σp) (C : Carry
     obtain ⟨tc, h0, st, rfl, _⟩ := C.tcbB t tc' hk
     exact h.bnd t tc n h0 hb
 
-/-- **Reply invocation**, with S3a-T's timeout branch. `hT` is β2's side condition (no-grant replies only). -/
+/-- **Reply invocation**, with S3a-T/β2's timeout branch (no side condition: `VfhSpecA` at the perform state). -/
 theorem perform_reply_t (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σp) (I : IpcInvA σ)
     (C : Carry σ.curThread σ σp) (hown : aag.objAbs σ.curThread = aag.subject) (hv : VfhSpecA σp)
     {sl : CslotPtr} {r : ObjRef} {R : CapRights} (H : HeldAt aag σ sl (.replyCap r R))
-    (hT : Rights.allowGrant ∉ R → ∀ c tc, σp.kheap c = some (.tcb tc) → tc.tcbState = .blockedOnReply r →
-      ¬(isEpCap tc.tcbTimeoutHandler = true) ∨ tc.tcbFault.elim false isTimeoutFault = true ∨ TmoSide σp tc)
     {block call donate : Bool} {y : Except Unit (List Data) × State Unit}
     (h : y ∈ ((fl4PerformInvocation block call donate (.invokeReply r (decide (Rights.allowGrant ∈ R))) :
       PMonad Unit (List Data)) σp).1) :
@@ -73,7 +71,7 @@ theorem perform_reply_t (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σp) 
     obtain ⟨⟨u, s2⟩, h3, h4⟩ := bind_mem h2
     have e4 : s' = s2 := (Prod.mk.inj (pure_mem h4)).2
     rw [ey, e4]
-    exact fl4DoReplyTransfer_cap_t hm hp Ip hv Hp.cap Hp.own hown' hz hrt htc (fun hg => hT hg c tc htc hst) h3
+    exact fl4DoReplyTransfer_cap_t hm hp Ip hv Hp.cap Hp.own hown' hz hrt htc h3
   · refine perform_reply hm hp I C hown H (fun c tc htc hst => ?_) h
     obtain ⟨z', hz', hm'⟩ := Ip.q.tcbReply c tc r htc (Or.inl hst)
     rw [hz] at hz'

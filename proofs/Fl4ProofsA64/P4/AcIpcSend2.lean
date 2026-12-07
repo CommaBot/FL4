@@ -132,7 +132,7 @@ theorem SendK2.setState (hm : aag.mayEditReadyQueues) (k : SendK2 aag σ0 σb p 
       ∀ r' ko, (∀ a b, ko ≠ .schedContext a b) → r' ≠ r → σ.kheap r' = some ko → x.2.kheap r' = some ko := by
   unfold setThreadState at h
   obtain ⟨⟨u, s1⟩, h1, h2⟩ := bind_mem h
-  obtain ⟨t, hk, e⟩ := threadSet_mem h1
+  obtain ⟨t, hk, e⟩ := threadSet_memT h1
   have es : s1 = updHeap σ r (.tcb { t with tcbState := st }) := (Prod.mk.inj e).2
   subst es
   have f := (inferInstance : IsFC (setThreadStateAct (Z := Z) r)).fc _ x h2
@@ -155,7 +155,7 @@ theorem SendK2.setFault (hm : aag.mayEditReadyQueues) (k : SendK2 aag σ0 σb p 
     {x : Unit × State Z} (h : x ∈ ((threadSet (fun tcb => { tcb with tcbFault := some ex }) p : SMonad Z Unit) σ).1) :
     SendK2 aag σ0 σb p q B x.2 ∧ x.2.kheap p = some (.tcb { t with tcbFault := some ex }) ∧
       ∀ r, r ≠ p → x.2.kheap r = σ.kheap r := by
-  obtain ⟨t', hk, e⟩ := threadSet_mem h
+  obtain ⟨t', hk, e⟩ := threadSet_memT h
   rw [ht] at hk
   cases hk
   have es : x.2 = updHeap σ p (.tcb { t with tcbFault := some ex }) := (Prod.mk.inj e).2
