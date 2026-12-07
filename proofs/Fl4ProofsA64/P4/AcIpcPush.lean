@@ -1,0 +1,293 @@
+/-
+P4 (DESIGN.md §9), S3a, AArch64: **the writes of a send to a waiting receiver**: `replyUnlinkTcb`, `replyPush`
+(`bindScReply`, `schedContextDonate`), and the state writes. `SendK` is what every step of the send keeps: `PasRefined`,
+integrity with the receiver `p` deferred (`HoldBut`), memory unchanged outside the receiver's buffer `B`, and the
+capability map of the entry state.
+
+The reply link `r.replyTcb := caller` takes the edges `StateObjsToPolicy.replyCapTcb` will ask for as the hypothesis
+`ReplyLinkOk` (S3a **G15**: `PolicyWf` does not give them across labels, `AcIpcGap`). The other hypotheses are authority
+edges of the entry state and link facts of the objects written. No [J]/[P]/[W] premises.
+-/
+import Fl4ProofsA64.P4.AcIpcHold
+import Fl4ProofsA64.P4.AcIpcBlock
+import Fl4ProofsA64.P4.AcScInv
+import Fl4ProofsA64.P4.AcTcbBase
+import Fl4ProofsA64.P4.AcSched4
+
+set_option synthInstance.maxSize 4096
+set_option synthInstance.maxHeartbeats 400000
+
+namespace Fl4ProofsA64.P4
+
+open Fl4AcBase Fl4SpecA64 Fl4Spec
+open Classical
+
+noncomputable section
+
+variable {L Z : Type} [StateExt Z] {aag : PASA L}
+
+instance (t : ObjRef) : IsFC (testReschedule t : SMonad Z Unit) := by fcInst testReschedule
+
+/-- The edges linking Reply object `r` to the thread `t` asks for: every holder of a cap to `r` gets what its rights
+confer over `t`. -/
+def ReplyLinkOk (aag : PASA L) (r t : ObjRef) (c : CslotPtr → Option Cap) : Prop :=
+  ∀ ptr rr a, c ptr = some (.replyCap r rr) → a ∈ replyCapRightsToAuth rr → (aag.objAbs ptr.1, a, aag.objAbs t) ∈ aag.policy
+
+/-- A same-label link needs nothing: the holders have `r`'s label (G2) and the policy is reflexive at the subject. -/
+theorem ReplyLinkOk.own {σ : State Z} (hp : PasRefined aag σ) {r t : ObjRef} (hr : aag.objAbs r = aag.subject)
+    (ht : aag.objAbs t = aag.subject) : ReplyLinkOk aag r t (capsOfState σ) := by
+  intro ptr rr a hc _
+  rw [hp.replyCapLabel ptr r rr hc, hr, ht]
+  exact hp.wf.2.1 a
+
+structure SendK (aag : PASA L) (σ0 : State Z) (p : ObjRef) (B : Set ObjRef) (σ : State Z) : Prop where
+  pas : PasRefined aag σ
+  hold : HoldBut aag σ0 p σ
+  mem : ∀ a, a ∉ B → σ.machineState.underlyingMemory a = σ0.machineState.underlyingMemory a
+  caps : capsOfState σ = capsOfState σ0
+  tcbp : ∃ t, σ.kheap p = some (.tcb t)
+
+variable {σ0 σ σ' : State Z} {p : ObjRef} {B : Set ObjRef}
+
+theorem SendK.start (hp : PasRefined aag σ0) {t : Tcb} (h : σ0.kheap p = some (.tcb t)) : SendK aag σ0 p B σ0 :=
+  { pas := hp, hold := HoldBut.start σ0 p, mem := fun _ _ => rfl, caps := rfl, tcbp := ⟨t, h⟩ }
+
+/-- A scheduler / queue / refill step leaves non-scheduling-context objects alone. -/
+theorem FrameC.keep_obj (f : FrameC σ σ') {q : ObjRef} {ko : KernelObject} (h : σ.kheap q = some ko)
+    (hn : ∀ s n, ko ≠ .schedContext s n) : σ'.kheap q = some ko := by
+  rcases f.kheap q with e | ⟨sc, n, sc', a, _, _⟩
+  · rw [e]; exact h
+  · rw [h] at a; cases a; exact absurd rfl (hn sc n)
+
+/-- ... and a scheduling context keeps its links. -/
+theorem FrameC.keep_sc (f : FrameC σ σ') {q : ObjRef} {s : SchedContext} {n : Nat}
+    (h : σ.kheap q = some (.schedContext s n)) : ∃ s', σ'.kheap q = some (.schedContext s' n) ∧ ChargeEq s s' := by
+  rcases f.kheap q with e | ⟨sc, m, sc', a, b, c⟩
+  · exact ⟨s, by rw [e]; exact h, ChargeEq.refl _⟩
+  · rw [h] at a; cases a; exact ⟨sc', b, c⟩
+
+theorem when_memS {c : Prop} {d : Decidable c} {m : SMonad Z Unit} {x : Unit × State Z}
+    (h : x ∈ ((@NonDet.when _ c d m : SMonad Z Unit) σ).1) : (c ∧ x ∈ (m σ).1) ∨ (¬c ∧ x = ((), σ)) := by
+  unfold NonDet.when at h
+  by_cases hc : c
+  · rw [if_pos hc] at h; exact Or.inl ⟨hc, h⟩
+  · rw [if_neg hc] at h; exact Or.inr ⟨hc, h⟩
+
+theorem SendK.fc (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) (f : FrameC σ σ') : SendK aag σ0 p B σ' where
+  pas := PasRefined.of_frameC k.pas f
+  hold := k.hold.frameC hm f
+  mem a ha := by rw [f.machine.mem]; exact k.mem a ha
+  caps := (capsOfState_frameC f).trans k.caps
+  tcbp := by
+    obtain ⟨t, h⟩ := k.tcbp
+    exact ⟨t, f.keep_obj h (fun _ _ e => by cases e)⟩
+
+/-- One non-arch object write: the receiver's (deferred), or another object with a rule from its current value. -/
+theorem SendK.write (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {q : ObjRef} {old new : KernelObject}
+    (hold : σ.kheap q = some old) (ho : NonArchObj old) (hn : NonArchObj new)
+    (hfpu : ∀ hw, objFpu hw old = objFpu hw new) (hc : capOf new = capOf old)
+    (hpas : PasRefined aag (updHeap σ q new)) (hp : q = p → ∃ t, new = .tcb t)
+    (hat : q ≠ p → IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs q) (some old) (some new)) :
+    SendK aag σ0 p B (updHeap σ q new) where
+  pas := hpas
+  hold := by
+    by_cases h : q = p
+    · subst h; exact k.hold.self new
+    · exact k.hold.other hm h hold ho hn hfpu (k.hold.chain h hold (hat h))
+  mem := k.mem
+  caps := (capsOfState_update_same (σ' := updHeap σ q new) hold rfl hc).trans k.caps
+  tcbp := by
+    by_cases h : q = p
+    · obtain ⟨t, e⟩ := hp h
+      exact ⟨t, by rw [h]; simp [updHeap, e]⟩
+    · obtain ⟨t, ht⟩ := k.tcbp
+      exact ⟨t, by simp only [updHeap, Function.update_of_ne (Ne.symm h)]; exact ht⟩
+
+/-! ### The primitive writes -/
+
+/-- `setThreadState` to a state that confers no authority. -/
+theorem SendK.setState (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {q : ObjRef} {st : ThreadState}
+    (hst : tcbStToAuth st = ∅) {x : Unit × State Z} (h : x ∈ ((setThreadState q st : SMonad Z Unit) σ).1)
+    (hat : q ≠ p → ∀ t, σ.kheap q = some (.tcb t) → IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs q)
+      (some (.tcb t)) (some (.tcb { t with tcbState := st }))) :
+    ∃ t, σ.kheap q = some (.tcb t) ∧ SendK aag σ0 p B x.2 ∧
+      FrameC (updHeap σ q (.tcb { t with tcbState := st })) x.2 := by
+  unfold setThreadState at h
+  obtain ⟨⟨u, s1⟩, h1, h2⟩ := bind_mem h
+  obtain ⟨t, hk, e⟩ := threadSet_mem h1
+  have es : s1 = updHeap σ q (.tcb { t with tcbState := st }) := (Prod.mk.inj e).2
+  subst es
+  have f := (inferInstance : IsFC (setThreadStateAct (Z := Z) q)).fc _ x h2
+  refine ⟨t, hk, SendK.fc hm ?_ f, f⟩
+  refine k.write hm hk trivial trivial (fun _ => rfl) rfl ?_ (fun _ => ⟨_, rfl⟩) (fun hq => hat hq t hk)
+  exact PasRefined.of_tcbLink (p := q) (t := t) (t' := { t with tcbState := st }) k.pas hk rfl rfl rfl rfl rfl rfl rfl
+    rfl rfl (fun sc h => Or.inl h) (fun y hy => by simp [hst] at hy)
+    (fun ep r pl e => by
+      have : (ep, Auth.receive) ∈ tcbStToAuth st := by
+        have e' : st = .blockedOnReceive ep (some r) pl := e
+        rw [e']; exact Or.inl rfl
+      simp [hst] at this)
+
+/-- A thread's scheduling-context link write. -/
+theorem SendK.setSc (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {q : ObjRef} {osc : Option ObjRef}
+    {x : Unit × State Z} (h : x ∈ ((setTcbObjRef tcbSchedContextUpdate q osc : SMonad Z Unit) σ).1)
+    (hedge : ∀ sc, osc = some sc → (aag.objAbs sc, .schedBind, aag.objAbs q) ∈ aag.policy)
+    (hat : q ≠ p → ∀ t, σ.kheap q = some (.tcb t) → IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs q)
+      (some (.tcb t)) (some (.tcb { t with tcbSchedContext := osc }))) :
+    ∃ t, σ.kheap q = some (.tcb t) ∧ SendK aag σ0 p B x.2 ∧ x.2 = updHeap σ q (.tcb { t with tcbSchedContext := osc }) := by
+  obtain ⟨t, hk, e⟩ := threadSet_mem h
+  have ex : x.2 = updHeap σ q (.tcb { t with tcbSchedContext := osc }) := by rw [e]; rfl
+  refine ⟨t, hk, ?_, ex⟩
+  rw [ex]
+  refine k.write hm hk trivial trivial (fun _ => rfl) rfl ?_ (fun _ => ⟨_, rfl⟩) (fun hq => hat hq t hk)
+  exact PasRefined.of_tcbLink (p := q) (t := t) (t' := { t with tcbSchedContext := osc }) k.pas hk rfl rfl rfl rfl rfl
+    rfl rfl rfl rfl (fun sc h => Or.inr (hedge sc h)) (fun y hy => Or.inl hy) (fun _ _ _ _ => Or.inl rfl)
+
+theorem setReplyRef_mem (u : (Option ObjRef → Option ObjRef) → Reply → Reply) {r : ObjRef} {new : Option ObjRef}
+    {y : Unit × State Z} (h : y ∈ ((setReplyObjRef u r new : SMonad Z Unit) σ).1) :
+    ∃ n, σ.kheap r = some (.reply n) ∧ y = ((), updHeap σ r (.reply (u (fun _ => new) n))) := by
+  unfold setReplyObjRef updateSkObjRef at h
+  obtain ⟨⟨n, s1⟩, hy1, h1⟩ := bind_mem h
+  obtain ⟨hk, e⟩ := getSimpleKo_reply hy1
+  simp only at hk e
+  subst e
+  obtain ⟨n0, hk0, e0⟩ := setSimpleKo_reply h1
+  exact ⟨n, hk, by rw [e0]⟩
+
+/-- A Reply-object write: the new thread link is kept, cleared, or has its edges. -/
+theorem SendK.reply (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ)
+    (u : (Option ObjRef → Option ObjRef) → Reply → Reply) {r : ObjRef} {new : Option ObjRef} {x : Unit × State Z}
+    (h : x ∈ ((setReplyObjRef u r new : SMonad Z Unit) σ).1)
+    (hlink : ∀ ro, σ.kheap r = some (.reply ro) → ∀ t, (u (fun _ => new) ro).replyTcb = some t →
+      ro.replyTcb = some t ∨ ReplyLinkOk aag r t (capsOfState σ0))
+    (hat : ∀ ro, σ.kheap r = some (.reply ro) → IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs r)
+      (some (.reply ro)) (some (.reply (u (fun _ => new) ro)))) :
+    ∃ ro, σ.kheap r = some (.reply ro) ∧ SendK aag σ0 p B x.2 ∧
+      x.2 = updHeap σ r (.reply (u (fun _ => new) ro)) := by
+  obtain ⟨ro, hk, e⟩ := setReplyRef_mem u h
+  have ex : x.2 = updHeap σ r (.reply (u (fun _ => new) ro)) := by rw [e]
+  refine ⟨ro, hk, ?_, ex⟩
+  rw [ex]
+  have hrp : r ≠ p := by
+    intro e'
+    obtain ⟨t, ht⟩ := k.tcbp
+    rw [← e', hk] at ht
+    cases ht
+  refine k.write hm hk trivial trivial (fun _ => rfl) rfl ?_ (fun e' => absurd e' hrp) (fun _ => hat ro hk)
+  refine PasRefined.of_replyUpdate (p := r) (ro := ro) k.pas hk rfl rfl rfl rfl (fun t ht => ?_)
+  rcases hlink ro hk t ht with h1 | h1
+  · exact Or.inl h1
+  · exact Or.inr (fun ptr rr a hc ha => h1 ptr rr a (by rwa [k.caps] at hc) ha)
+
+/-- A scheduling-context write: new thread and reply-stack links have their edges. -/
+theorem SendK.sc (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {q : ObjRef} {f : SchedContext → SchedContext}
+    {x : Unit × State Z} (h : x ∈ ((updateSchedContext q f : SMonad Z Unit) σ).1)
+    (htcb : ∀ s n, σ.kheap q = some (.schedContext s n) → ∀ t, (f s).scTcb = some t → s.scTcb = some t ∨
+      (aag.objAbs q, Auth.schedBind, aag.objAbs t) ∈ aag.policy)
+    (hrep : ∀ s n, σ.kheap q = some (.schedContext s n) → ∀ r ∈ (f s).scReplies, r ∈ s.scReplies ∨
+      (aag.objAbs q, Auth.schedBind, aag.objAbs r) ∈ aag.policy)
+    (hat : ∀ s n, σ.kheap q = some (.schedContext s n) → IntegrityAtomic aag aag.mayActivate {aag.subject}
+      (aag.objAbs q) (some (.schedContext s n)) (some (.schedContext (f s) n))) :
+    ∃ s n, σ.kheap q = some (.schedContext s n) ∧ SendK aag σ0 p B x.2 ∧
+      x.2 = updHeap σ q (.schedContext (f s) n) := by
+  obtain ⟨s, n, hk, e⟩ := updateSchedContext_mem h
+  have ex : x.2 = updHeap σ q (.schedContext (f s) n) := by rw [e]
+  refine ⟨s, n, hk, ?_, ex⟩
+  rw [ex]
+  have hqp : q ≠ p := by
+    intro e'
+    obtain ⟨t, ht⟩ := k.tcbp
+    rw [← e', hk] at ht
+    cases ht
+  exact k.write hm hk trivial trivial (fun _ => rfl) rfl (k.pas.of_scLink hk (htcb s n hk) (hrep s n hk))
+    (fun e' => absurd e' hqp) (fun _ => hat s n hk)
+
+theorem updHeap_ne {q q' : ObjRef} {ko : KernelObject} (h : q' ≠ q) : (updHeap σ q ko).kheap q' = σ.kheap q' := by
+  simp only [updHeap, Function.update_of_ne h]
+
+theorem updHeap_eq (q : ObjRef) (ko : KernelObject) : (updHeap σ q ko).kheap q = some ko := by
+  simp [updHeap]
+
+/-! ### Donation -/
+
+/-- **`schedContextDonate`** from a subject thread (the context's holder) to the deferred receiver `p`. The receiver's
+TCB gets the context; its other fields are unchanged. -/
+theorem SendK.donate (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {sc from_ : ObjRef} {s : SchedContext}
+    {n : Nat} (hsc : σ.kheap sc = some (.schedContext s n)) (hfrom : s.scTcb = some from_)
+    (hown : aag.objAbs from_ = aag.subject)
+    (hbs : (aag.objAbs sc, .schedBind, aag.subject) ∈ aag.policy)
+    (hbp : (aag.objAbs sc, .schedBind, aag.objAbs p) ∈ aag.policy)
+    {tp : Tcb} (htp : σ.kheap p = some (.tcb tp)) (hne : from_ ≠ p)
+    {x : Unit × State Z} (h : x ∈ ((schedContextDonate sc p : SMonad Z Unit) σ).1) :
+    SendK aag σ0 p B x.2 ∧ x.2.kheap p = some (.tcb { tp with tcbSchedContext := some sc }) := by
+  unfold schedContextDonate at h
+  obtain ⟨⟨fo, s0⟩, h1, h2⟩ := bind_mem h
+  obtain ⟨s', n', hk', e⟩ := getScObjRef_mem h1
+  have e1 : fo = s'.scTcb := (Prod.mk.inj e).1
+  have e2 : s0 = σ := (Prod.mk.inj e).2
+  rw [e2] at h2
+  rw [hsc] at hk'
+  cases hk'
+  rw [hfrom] at e1
+  obtain ⟨⟨u, s1⟩, h3, h4⟩ := bind_mem h2
+  have mid : SendK aag σ0 p B s1 ∧ s1.kheap p = some (.tcb tp) ∧ ∃ s2, s1.kheap sc = some (.schedContext s2 n) := by
+    rcases when_memS h3 with ⟨_, h3⟩ | ⟨_, h3⟩
+    swap
+    · have es : s1 = σ := (Prod.mk.inj h3).2
+      rw [es]
+      exact ⟨k, htp, s, hsc⟩
+    obtain ⟨⟨f0, s3⟩, a1, b1⟩ := bind_mem h3
+    rw [e1] at a1
+    have a1' : (f0, s3) = (from_, σ) := a1
+    have ef : f0 = from_ := (Prod.mk.inj a1').1
+    have es3 : s3 = σ := (Prod.mk.inj a1').2
+    rw [ef, es3] at b1
+    obtain ⟨⟨u2, s4⟩, a2, b2⟩ := bind_mem b1
+    have f4 := (inferInstance : IsFC (tcbSchedAction (Z := Z) tcbSchedDequeue from_)).fc _ _ a2
+    obtain ⟨⟨u3, s5⟩, a3, b3⟩ := bind_mem b2
+    have f5 := (inferInstance : IsFC (tcbReleaseRemove (Z := Z) from_)).fc _ _ a3
+    obtain ⟨⟨u4, s6⟩, a4, b4⟩ := bind_mem b3
+    have k5 := (k.fc hm f4).fc hm f5
+    obtain ⟨tf, htf, k6, e6⟩ := k5.setSc hm a4 (fun _ e => by cases e)
+      (fun _ t _ => IntegrityAtomic.lrefl _ _ (by rw [hown]; rfl))
+    have f7 := (inferInstance : IsFC (testReschedule (Z := Z) from_)).fc _ _ b4
+    refine ⟨k6.fc hm f7, ?_, ?_⟩
+    · have a := f5.keep_obj (f4.keep_obj htp (fun _ _ e => by cases e)) (fun _ _ e => by cases e)
+      refine f7.keep_obj ?_ (fun _ _ e => by cases e)
+      rw [show s6 = _ from e6, updHeap_ne (Ne.symm hne)]
+      exact a
+    · obtain ⟨y4, hy4, _⟩ := f4.keep_sc hsc
+      obtain ⟨y5, hy5, _⟩ := f5.keep_sc hy4
+      have hscf : sc ≠ from_ := by
+        intro e'
+        rw [← e', hy5] at htf
+        cases htf
+      have : s6.kheap sc = some (.schedContext y5 n) := by
+        rw [show s6 = _ from e6, updHeap_ne hscf]
+        exact hy5
+      exact (f7.keep_sc this).imp fun _ h => h.1
+  obtain ⟨k1, htp1, s2, hsc1⟩ := mid
+  obtain ⟨⟨u5, s7⟩, h5, h6⟩ := bind_mem h4
+  obtain ⟨s3, n3, hk3, k7, e7⟩ := k1.sc hm h5
+    (fun _ _ _ t ht => by
+      have : p = t := Option.some.inj ht
+      exact Or.inr (this ▸ hbp))
+    (fun _ _ _ r hr => Or.inl hr)
+    (fun y m _ => IntegrityAtomic.scSubjectBound y m (some p) y.scYieldFrom y.scReplies aag.subject rfl hbs (Or.inl rfl))
+  have hsp : p ≠ sc := by
+    intro e'
+    rw [e', hsc1] at htp1
+    cases htp1
+  have htp7 : s7.kheap p = some (.tcb tp) := by
+    rw [show s7 = _ from e7, updHeap_ne hsp]
+    exact htp1
+  obtain ⟨tq, htq, k8, e8⟩ := k7.setSc hm h6 (fun c e => by cases e; exact hbp) (fun hq => absurd rfl hq)
+  refine ⟨k8, ?_⟩
+  have htq' : s7.kheap p = some (.tcb tq) := htq
+  rw [htp7] at htq'
+  cases htq'
+  rw [e8, updHeap_eq]
+
+end
+
+end Fl4ProofsA64.P4
