@@ -20,6 +20,13 @@ noncomputable section
 
 variable {L : Type}
 
+theorem getNtfnObjRef_eqC {σ : State Unit} {np : ObjRef} {y : Notification} (hk : σ.kheap np = some (.notification y))
+    (f : Notification → Option ObjRef) : getNtfnObjRef (Z := Unit) f np σ = ({(f y, σ)}, False) := by
+  unfold getNtfnObjRef getSkObjRef
+  show (getNotification np >>= _) σ = _
+  rw [nd_bind_one (getNotification_eq hk)]
+  rfl
+
 /-- The state after `complete_signal n p` on an active notification with badge `b`. -/
 def csStep (σ : State Unit) (n p : ObjRef) (b : Badge) (nt : Notification) (x : Tcb) : State Unit :=
   updK (updK σ p (.tcb (setReg x badge_register b))) n (.notification (ntfnObjUpdate (fun _ => .idleNtfn) nt))
@@ -43,10 +50,11 @@ theorem completeSignal_out {σ : State Unit} {n p : ObjRef} {x : Tcb} {nt : Noti
     unfold maybeDonateSc
     rw [nd_bind_one sc2]
     simp only [NonDet.when, if_true]
-    rw [nd_bind_one (getNtfnObjRef_eqA hn2 _)]
+    rw [nd_bind_one (getNtfnObjRef_eqC hn2 _)]
     have : (ntfnObjUpdate (fun _ => .idleNtfn) nt).ntfnSc = none := hns
     rw [this]
     rfl
+  simp only [csStep] at md sc2
   unfold completeSignal
   rw [nd_bind_one (getNotification_eq hn)]
   simp only [hact]
