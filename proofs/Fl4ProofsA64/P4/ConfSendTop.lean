@@ -79,7 +79,7 @@ def SendPre (aag : PASA L) (p e : ObjRef) (block call cg : Bool) (σ : State Uni
   ((block = true ∧ EpWaitPre aag p e σ ∧ NoReceiver e σ) ∨
     (block = false ∧ (∃ q, σ.kheap e = some (.endpoint q)) ∧ NoReceiver e σ))
 
-theorem sendPre_partner_recv {aag : PASA L} {p e : ObjRef} {block call cg : Bool} {σ : State Unit}
+theorem sendPre_partner_recv {aag : PASA L} {p e : ObjRef} {call cg : Bool} {σ : State Unit}
     (h : (call = false ∧ ∃ d, RecvHead p e d cg none σ) ∨ (call = true ∧ ∃ d r, CallHead p e d r cg σ ∧ EpPeer aag d e)) :
     HasRecv e σ := by
   rcases h with ⟨-, d, h⟩ | ⟨-, d, r, h, -⟩
