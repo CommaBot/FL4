@@ -261,10 +261,10 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
     | cdtDel slot slot' h1 => exact hp.objs _ _ _ (.cdtDel slot slot' h1)
     | hrefTcb _ _ h1 =>
       obtain ⟨w, hv, ht⟩ := h1
-      exact hp.objs _ _ _ (.hrefTcb x y ⟨w, (vcpuAt_upd hold rfl hs.nonVcpu.1 hs.nonVcpu.2 y) ▸ hv, ht⟩)
+      exact hp.objs _ _ _ (.hrefTcb x y ⟨w, (vcpuAt_upd (σ' := updHeap σ p new) hold rfl hs.nonVcpu.1 hs.nonVcpu.2 y) ▸ hv, ht⟩)
     | hrefVcpu _ _ h1 =>
       obtain ⟨w, hv, ht⟩ := h1
-      exact hp.objs _ _ _ (.hrefVcpu x y ⟨w, (vcpuAt_upd hold rfl hs.nonVcpu.1 hs.nonVcpu.2 x) ▸ hv, ht⟩)
+      exact hp.objs _ _ _ (.hrefVcpu x y ⟨w, (vcpuAt_upd (σ' := updHeap σ p new) hold rfl hs.nonVcpu.1 hs.nonVcpu.2 x) ▸ hv, ht⟩)
     | scTcb _ _ h1 =>
       obtain ⟨s0, n, hv, ht⟩ := h1
       obtain ⟨s1, n1, h1, e, -, -⟩ := scp x s0 n hv
