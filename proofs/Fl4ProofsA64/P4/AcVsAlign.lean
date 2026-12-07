@@ -86,13 +86,11 @@ theorem ptIndex_shift_lt (level : VmLevel) (vptr : VSpaceRef) :
   unfold ptIndex
   rcases ptTranslationBits_cases (levelType level) with h | h
   · rw [hb, h]
-    rw [h]
     rw [BitVec.toNat_shiftLeft, BitVec.toNat_and, mask_toNat9]
     have := Nat.and_le_right (n := (vptr >>> ptBitsLeft level).toNat) (m := 2 ^ 9 - 1)
     simp only [pteBits, wordSizeBits, Nat.shiftLeft_eq, Nat.reducePow] at this ⊢
     omega
   · rw [hb, h]
-    rw [h]
     rw [BitVec.toNat_shiftLeft, BitVec.toNat_and, mask_toNat10]
     have := Nat.and_le_right (n := (vptr >>> ptBitsLeft level).toNat) (m := 2 ^ 10 - 1)
     simp only [pteBits, wordSizeBits, Nat.shiftLeft_eq, Nat.reducePow] at this ⊢
@@ -103,14 +101,17 @@ theorem tableBase_ptSlotOffset {level : VmLevel} {pt : ObjRef} (vptr : VSpaceRef
     tableBase (levelType level) (ptSlotOffset level pt vptr) = pt :=
   tableBase_slot hp (ptIndex_shift_lt level vptr)
 
+theorem pptrBaseOffset_toNat : pptrBaseOffset.toNat = 549755813888 := by
+  unfold pptrBaseOffset pptrBase paddrBase; decide
+
 theorem isAligned_pptrFromPte {e : PTE} (h : e.isPageTablePTE = true) : isAligned (pptrFromPte e) 12 := by
   unfold pptrFromPte pteBaseAddr
   rw [if_pos h]
-  unfold ptrFromPAddr paddrFromPpn pptrBaseOffset pptrBase paddrBase isAligned
+  unfold ptrFromPAddr paddrFromPpn isAligned
   apply Nat.dvd_of_mod_eq_zero
   generalize (ucast 64 e.ptePpn : BitVec 64) = x
-  rw [BitVec.toNat_add, BitVec.toNat_shiftLeft]
-  simp only [Nat.shiftLeft_eq, Nat.reducePow, BitVec.toNat_sub]
+  rw [BitVec.toNat_add, BitVec.toNat_shiftLeft, pptrBaseOffset_toNat]
+  simp only [Nat.shiftLeft_eq, show pageBits = 12 from rfl, Nat.reducePow]
   omega
 
 end
