@@ -127,6 +127,34 @@ theorem invokeIrqHandler_decoded {σ : State Z} {label : Data} {irq : Irq} {cps 
   obtain ⟨-, ha⟩ := decodeIrqHandler_auth hp hh hx hdec
   exact invokeIrqHandler_step hp ha hDel hDelSrc hy
 
+/-! ## Wiring: the lookups give `HeldOwned` -/
+
+theorem HeldOwned.of_slot {σ : State Z} {slot : CslotPtr} {c : Cap} (hs : aag.objAbs slot.1 = aag.subject)
+    (hc : capsOfState σ slot = some c) : HeldOwned aag σ c := ⟨slot, hs, hc⟩
+
+/-- A machine-state-only step (the extra-caps lookup reads the IPC buffer) keeps held caps. -/
+theorem HeldOwned.of_MOnly {σ σ' : State Z} (h : MOnly σ σ') {c : Cap} (hc : HeldOwned aag σ c) :
+    HeldOwned aag σ' c := by
+  obtain ⟨ms, rfl, -⟩ := h
+  exact hc
+
+/-- The extra caps found by `lookupExtraCaps` are held in the subject's slots, in the state after the lookup. -/
+theorem lookupExtraCaps_held {σ : State Z} (hp : PasRefined aag σ) {thread : ObjRef}
+    (hown : aag.objAbs thread = aag.subject) {buffer : Option Data} {mi : MessageInfo} {caps : List (Cap × CslotPtr)}
+    {s' : State Z}
+    (h : (Except.ok caps, s') ∈ ((lookupExtraCaps thread buffer mi : FMonad Z (List (Cap × CslotPtr))) σ).1) :
+    MOnly σ s' ∧ ∀ c ∈ caps, HeldOwned aag s' c.1 := by
+  obtain ⟨hM, hx⟩ := lookupExtraCaps_owned hp hown h
+  exact ⟨hM, fun c hc => HeldOwned.of_MOnly hM (HeldOwned.of_slot (hx c hc).1 (hx c hc).2)⟩
+
+/-- The invoked cap found by `lookupCapAndSlot` is held in a slot of the subject's objects. -/
+theorem lookupCapAndSlot_held {σ : State Z} (hp : PasRefined aag σ) {thread : ObjRef}
+    (hown : aag.objAbs thread = aag.subject) {cptr : CapRef} {cap : Cap} {slot : CslotPtr} {s' : State Z}
+    (h : (Except.ok (cap, slot), s') ∈ ((lookupCapAndSlot thread cptr : LFMonad Z (Cap × CslotPtr)) σ).1) :
+    s' = σ ∧ aag.objAbs slot.1 = aag.subject ∧ capsOfState σ slot = some cap ∧ HeldOwned aag σ cap := by
+  obtain ⟨e, hs, hc⟩ := lookupCapAndSlot_owned hp hown h
+  exact ⟨e, hs, hc, HeldOwned.of_slot hs hc⟩
+
 end
 
 end Fl4ProofsA64.P4
