@@ -292,7 +292,8 @@ theorem SendK.replyRemove (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B �
         (fun _ t ht => by
           rw [tk6 f tf htf] at ht
           cases ht
-          exact IntegrityAtomic.tcbScReclaim tf sc htfsc ⟨aag.subject, rfl, hbs⟩)
+          exact IntegrityAtomic.tcbScReclaim tf (aag.objAbs sc) ⟨aag.subject, rfl, hbs⟩
+            (k.pas.objs _ _ _ (.tcbSc f sc ⟨tf, by simp [tcbOf, htf], htfsc⟩)))
         (fun e => absurd rfl e) hbs hbp (tk6 f tf htf) htp6 hfp a7
       exact fin s7 (some sc) k7 h7p x a8
 

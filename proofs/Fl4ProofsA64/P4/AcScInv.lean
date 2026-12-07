@@ -170,7 +170,7 @@ theorem tcbSc_step (hmq : aag.mayEditReadyQueues) {σ : State Z} {t : ObjRef} {v
   · refine Relation.ReflTransGen.single ?_
     rcases hauth with ho | ha
     · exact IntegrityAtomic.lrefl _ _ (by rw [ho]; rfl)
-    · exact IntegrityAtomic.tcbSc x v ha
+    · exact IntegrityAtomic.tcbSc x v (Or.inl ha)
   · refine ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, ?_, Or.inl rfl⟩
     cases v with
     | none => exact Or.inr (Or.inl rfl)
