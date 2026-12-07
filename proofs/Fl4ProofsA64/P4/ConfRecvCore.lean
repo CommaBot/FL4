@@ -99,11 +99,12 @@ theorem receiveIpc_eq_after_null {σ : State Z} {p e : ObjRef} (hQ : NtfnQuiet p
     simp only [hia, Bool.false_eq_true, and_false, if_false, ne_eq, reduceCtorEq, not_false_eq_true, true_and, NonDet.when]
     by_cases hbl : block = true
     · simp only [hbl, if_true]
-      rw [nd_bind_one (maybeReturnSc_noop hx hn hsc hns)]
-      rfl
+      have hnoop : maybeReturnSc (Z := Z) (the (some n)) p σ = ({((), σ)}, False) := maybeReturnSc_noop hx hn hsc hns
+      rw [nd_bind_one hnoop]
+      first | rfl | simp only [recvAfter, ne_eq, reduceCtorEq, not_false_eq_true, true_and, not_true_eq_false, false_and, and_false, if_false, Bool.false_eq_true] | simp [recvAfter]
     · simp only [hbl, if_false]
       refine (nd_pure_bind' () _ σ).trans ?_
-      first | rfl | simp [recvAfter]
+      first | rfl | simp only [recvAfter, ne_eq, reduceCtorEq, not_false_eq_true, true_and, not_true_eq_false, false_and, and_false, if_false, Bool.false_eq_true] | simp [recvAfter]
 
 /-- With a free Reply object `r`. -/
 theorem receiveIpc_eq_after_reply {σ : State Z} {p e r : ObjRef} (hQ : NtfnQuiet p σ) {x : Tcb} (hx : σ.kheap p = some (.tcb x))
@@ -131,11 +132,12 @@ theorem receiveIpc_eq_after_reply {σ : State Z} {p e r : ObjRef} (hQ : NtfnQuie
     simp only [hia, Bool.false_eq_true, and_false, if_false, ne_eq, reduceCtorEq, not_false_eq_true, true_and, NonDet.when]
     by_cases hbl : block = true
     · simp only [hbl, if_true]
-      rw [nd_bind_one (maybeReturnSc_noop hx hn hsc hns)]
-      rfl
+      have hnoop : maybeReturnSc (Z := Z) (the (some n)) p σ = ({((), σ)}, False) := maybeReturnSc_noop hx hn hsc hns
+      rw [nd_bind_one hnoop]
+      first | rfl | simp only [recvAfter, ne_eq, reduceCtorEq, not_false_eq_true, true_and, not_true_eq_false, false_and, and_false, if_false, Bool.false_eq_true] | simp [recvAfter]
     · simp only [hbl, if_false]
       refine (nd_pure_bind' () _ σ).trans ?_
-      first | rfl | simp [recvAfter]
+      first | rfl | simp only [recvAfter, ne_eq, reduceCtorEq, not_false_eq_true, true_and, not_true_eq_false, false_and, and_false, if_false, Bool.false_eq_true] | simp [recvAfter]
 
 end
 
