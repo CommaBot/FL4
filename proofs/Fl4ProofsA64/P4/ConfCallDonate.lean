@@ -214,7 +214,8 @@ theorem callDon_facts {p e d r sc : ObjRef} {cg : Bool} {σ : State Unit} (h : D
   obtain ⟨x2, hx2, -, hsc2⟩ := ha.dest
   obtain ⟨x, y, hxd, hyr, rd⟩ := call_side h.toCallHead badge
   rw [hx2] at hxd
-  cases hxd
+  have hxx := KernelObject.tcb.inj (Option.some.inj hxd)
+  subst hxx
   have pe : p ≠ e := fun c => by rw [c, hq] at hks; simp at hks
   have sd : sc ≠ d := fun c => by rw [c, hkr1] at hsc; cases hsc
   have se : sc ≠ e := fun c => by rw [c, hq] at hsc; cases hsc
@@ -222,18 +223,18 @@ theorem callDon_facts {p e d r sc : ObjRef} {cg : Bool} {σ : State Unit} (h : D
   have hsc1 : (xferStep σ p e d badge).kheap sc = some (.schedContext c n) := (ha.rest sc sd se).trans hsc
   have rp : r ≠ p := fun c => by rw [c, hp1] at hyr; cases hyr
   have sr : sc ≠ r := fun c => by rw [c, hyr] at hsc1; cases hsc1
-  have hp2 : (unlinkStep (xferStep σ p e d badge) d r).kheap p = some (.tcb xs) := (unl_other pd rp).trans hp1
+  have hp2 : (unlinkStep (xferStep σ p e d badge) d r).kheap p = some (.tcb xs) := (unl_other pd rp.symm).trans hp1
   have hsc2' : (unlinkStep (xferStep σ p e d badge) d r).kheap sc = some (.schedContext c n) := (unl_other sd sr).trans hsc1
-  have et : tcbAt (xferStep σ p e d badge) d = x := by simp only [tcbAt, hx2]
+  have et : tcbAt (xferStep σ p e d badge) d = x2 := by simp only [tcbAt, hx2]
   have er : replyAt (xferStep σ p e d badge) r = y := by simp only [replyAt, hyr]
-  have hd2 : (unlinkStep (xferStep σ p e d badge) d r).kheap d = some (.tcb { x with tcbState := .inactive }) := by
+  have hd2 : (unlinkStep (xferStep σ p e d badge) d r).kheap d = some (.tcb { x2 with tcbState := .inactive }) := by
     unfold unlinkStep; rw [blockStep_kheap, Function.update_self, et]
   have hy2 : (unlinkStep (xferStep σ p e d badge) d r).kheap r = some (.reply { y with replyTcb := none }) := by
     unfold unlinkStep; rw [blockStep_kheap, Function.update_of_ne rd, updK_kheap, Function.update_self, er]
-  refine ⟨c, n, xs, { x with tcbState := .inactive }, { y with replyTcb := none }, hsc2', hcp, hsp, hs, hp2, h.owns xs hks, hf,
+  refine ⟨c, n, xs, { x2 with tcbState := .inactive }, { y with replyTcb := none }, hsc2', hcp, hsp, hs, hp2, h.owns xs hks, hf,
     hd2, hsc2, hy2, ?_⟩
   have e1 : tcbAt (unlinkStep (xferStep σ p e d badge) d r) p = xs := by simp only [tcbAt, hp2]
-  have e2 : tcbAt (unlinkStep (xferStep σ p e d badge) d r) d = { x with tcbState := .inactive } := by simp only [tcbAt, hd2]
+  have e2 : tcbAt (unlinkStep (xferStep σ p e d badge) d r) d = { x2 with tcbState := .inactive } := by simp only [tcbAt, hd2]
   have e3 : replyAt (unlinkStep (xferStep σ p e d badge) d r) r = { y with replyTcb := none } := by simp only [replyAt, hy2]
   simp only [callDonStep, scAt_eq hsc2', e1, e2, e3]
 
@@ -246,7 +247,9 @@ theorem sendIpc_calldon_out {p e d r sc : ObjRef} {cg : Bool} {σ : State Unit} 
   obtain ⟨c, n, xp, xd, y, hsc2, hcp, hsp, hs, hp2, hxp, hxf, hd2, hxd, hy2, es⟩ := callDon_facts h badge
   have pd : p ≠ d := h.xfer.1
   have sd : sc ≠ d := fun e' => by rw [e', hd2] at hsc2; cases hsc2
-  have hq1 : NoSwitch (unlinkStep (xferStep σ p e d badge) d r) := h.quiet
+  have hq1 : NoSwitch (unlinkStep (xferStep σ p e d badge) d r) := by
+    unfold unlinkStep
+    exact blockStep_noSwitch (σ := updK (xferStep σ p e d badge) r (.reply { replyAt (xferStep σ p e d badge) r with replyTcb := none })) h.quiet _ _ _
   have sc1 : getTcbObjRef (Z := Unit) Tcb.tcbSchedContext d (unlinkStep (xferStep σ p e d badge) d r) =
       ({(none, unlinkStep (xferStep σ p e d badge) d r)}, False) := by rw [getTcbObjRef_eq hd2, hxd]
   have fp : threadGet (Z := Unit) Tcb.tcbFault p (unlinkStep (xferStep σ p e d badge) d r) =
@@ -261,7 +264,8 @@ theorem sendIpc_calldon_out {p e d r sc : ObjRef} {cg : Bool} {σ : State Unit} 
   have nq3 : NoSwitch (replyPushStep (unlinkStep (xferStep σ p e d badge) d r) p r) := by
     rw [replyPushStep_eq hp2 hy2]
     exact blockStep_noSwitch (σ := updK (unlinkStep (xferStep σ p e d badge) d r) r (.reply { y with replyTcb := some p })) hq1 _ _ _
-  have nq : NoSwitch (replyDonStep (unlinkStep (xferStep σ p e d badge) d r) p d r sc c n xp xd y) := donMid_noSwitch nq3 p _
+  have nq : NoSwitch (replyDonStep (unlinkStep (xferStep σ p e d badge) d r) p d r sc c n xp xd y) :=
+    donMid_noSwitch (σ := bindStep (replyPushStep (unlinkStep (xferStep σ p e d badge) d r) p r) sc r c n { y with replyTcb := some p }) nq3 p _
   have dc : d ≠ (replyDonStep (unlinkStep (xferStep σ p e d badge) d r) p d r sc c n xp xd y).curThread := by
     show d ≠ (donMid (bindStep (replyPushStep (unlinkStep (xferStep σ p e d badge) d r) p r) sc r c n _) p _).curThread
     rw [donMid_cur]
