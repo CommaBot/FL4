@@ -169,7 +169,7 @@ theorem SendK.cancelBound (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p ∅
       have hk3 : s3.kheap q = some (.schedContext s' m) := by rw [o3 q a b]; exact hk
       exact f.keep_sc (q := q) (s := s') (n := m) (by rw [updHeap_ne a, updHeap_ne hq]; exact hk3)
     · exact ⟨new, f.keep_obj (q := e) (ko := .endpoint new)
-        (by rw [Function.update_of_ne hep, Function.update_of_ne her]; exact h3e) (fun _ _ e => by cases e)⟩
+        (by simp only [updHeap, Function.update_of_ne hep, Function.update_of_ne her]; exact h3e) (fun _ _ e => by cases e)⟩
 
 end
 
