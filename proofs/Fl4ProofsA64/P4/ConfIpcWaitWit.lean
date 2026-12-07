@@ -1,0 +1,109 @@
+/-
+P4 (DESIGN.md §9), confidentiality **C3b/C3c, non-vacuity of the waiting branches** (`P4/ConfIpcWait`). One two-label pair of
+states: thread `1`, idle endpoint `2` and Reply object `3` are `lo`'s; the states differ in `hi`'s notification at `0`. `lo` has
+`syncSend` and `receive` on its own endpoint and nothing on `hi`. Each theorem's preconditions hold at both states, each run has
+an outcome, the outcomes still differ and are `ReadsEquiv` for `lo`. No premises.
+-/
+import Fl4ProofsA64.P4.ConfIpcWait
+import Fl4ProofsA64.P4.ConfSignal
+
+namespace Fl4ProofsA64.P4
+
+open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.Endp
+open Classical
+
+noncomputable section
+
+/-- `lo` sends and receives on its own endpoints. -/
+def gW : AuthGraph ExL := gOf [(ExL.lo, .syncSend, ExL.lo), (ExL.lo, .receive, ExL.lo)]
+
+/-- The common part of the two states. -/
+def wB : State Unit :=
+  { exS with
+    kheap := fun x => if x = 1 then some (.tcb (defaultTcb 0)) else if x = 2 then some (.endpoint .idleEP)
+      else if x = 3 then some (.reply defaultReply) else none }
+
+/-- `wB` with the notification `o` of `hi` at `0`. -/
+def wW (o : Notification) : State Unit := updK wB 0 (.notification o)
+
+theorem gW_reads {d : ExL} (h : SubjectReads gW ExL.lo d) : d = ExL.lo := by
+  induction h <;> simp_all [gW, gOf]
+
+theorem wW_hidden : ¬ (wAag gW ExL.lo).canRead (0 : ObjRef) := fun h => by
+  have := gW_reads h
+  simp [wAag] at this
+
+theorem wW_equiv :
+    ReadsEquiv (wAag gW ExL.lo) (wW nIdle) (wW nAct) ∧ AffectsEquiv (wAag gW ExL.lo) ExL.lo (wW nIdle) (wW nAct) :=
+  ⟨(ReadsEquiv.refl _ wB).write_unobs (NonArch.notification _) (NonArch.notification _) wW_hidden,
+    (show AffectsEquiv (wAag gW ExL.lo) ExL.lo wB wB from fun _ => StatesEquivForLabels.refl _ _ _).write_unobs
+      (NonArch.notification _) (NonArch.notification _) fun h => wW_hidden h.2⟩
+
+theorem wW_pre (o : Notification) : EpWaitReplyPre (wAag gW ExL.lo) 1 2 3 (wW o) where
+  thread := ⟨defaultTcb 0, by simp [wW, wB, updK]⟩
+  peer := ⟨.syncSend, Or.inl rfl, by simp [wAag, gW, gOf]⟩
+  ep := ⟨.idleEP, by simp [wW, wB, updK], fun y hy => by simp [Endpoint.epQueue] at hy⟩
+  reply := ⟨defaultReply, by simp [wW, wB, updK]⟩
+
+/-- What a witness of a covered computation says. -/
+def WaitNonvacuous (f : SMonad Unit Unit) : Prop :=
+  ∃ s' t' : State Unit, ((), s') ∈ (f (wW nIdle)).1 ∧ ((), t') ∈ (f (wW nAct)).1 ∧ s' ≠ t' ∧
+    ReadsEquiv (wAag gW ExL.lo) s' t'
+
+theorem waitNonvacuous_of {f : SMonad Unit Unit} {P : State Unit → Prop} {step : State Unit → State Unit}
+    (rr : ReadsRespects (wAag gW ExL.lo) ExL.lo P f) (hs : P (wW nIdle)) (ht : P (wW nAct))
+    (es : (f (wW nIdle)).1 = {((), step (wW nIdle))}) (et : (f (wW nAct)).1 = {((), step (wW nAct))})
+    (ks : (step (wW nIdle)).kheap 0 = some (.notification nIdle))
+    (kt : (step (wW nAct)).kheap 0 = some (.notification nAct)) : WaitNonvacuous f := by
+  have ms : ((), step (wW nIdle)) ∈ (f (wW nIdle)).1 := by rw [es]; rfl
+  have mt : ((), step (wW nAct)) ∈ (f (wW nAct)).1 := by rw [et]; rfl
+  refine ⟨_, _, ms, mt, fun h => ?_, (rr _ _ wW_equiv.1 wW_equiv.2 hs ht _ ms _ mt).2.1⟩
+  rw [h, kt] at ks
+  simp [nIdle, nAct] at ks
+
+theorem waitStep_kheap0 (o : Notification) (ts : ThreadState) (isRecv : Bool) :
+    (waitStep (wW o) 1 2 ts isRecv).kheap 0 = some (.notification o) := by
+  show Function.update (blockStep (wW o) 1 (tcbAt (wW o) 1) ts).kheap 2 _ 0 = _
+  rw [Function.update_of_ne (by decide), blockStep_kheap, Function.update_of_ne (by decide)]
+  simp [wW, updK]
+
+theorem sendIpcBlocked_nonvacuous : WaitNonvacuous (sendIpcBlocked 1 2 7 false false true) := by
+  have p := fun o => (wW_pre o).toEpWaitPre
+  exact waitNonvacuous_of (sendIpcBlocked_reads_respects _ _ 1 2 7 false false true) (p _) (p _)
+    (congrArg Prod.fst (wait_out (p _) rfl false)) (congrArg Prod.fst (wait_out (p _) rfl false))
+    (waitStep_kheap0 _ _ _) (waitStep_kheap0 _ _ _)
+
+theorem receiveIpcBlocked_reply_nonvacuous : WaitNonvacuous (receiveIpcBlocked true 1 2 (some 3)) := by
+  have k : ∀ o, (waitReplyStep (wW o) 1 2 3).kheap 0 = some (.notification o) := fun o => by
+    show Function.update (Function.update (blockStep (wW o) 1 (tcbAt (wW o) 1) _).kheap 3 _) 2 _ 0 = _
+    rw [Function.update_of_ne (by decide), Function.update_of_ne (by decide), blockStep_kheap,
+      Function.update_of_ne (by decide)]
+    simp [wW, updK]
+  exact waitNonvacuous_of (receiveIpcBlocked_reply_reads_respects _ _ 1 2 3) (wW_pre _) (wW_pre _)
+    (congrArg Prod.fst (waitReply_out (wW_pre _))) (congrArg Prod.fst (waitReply_out (wW_pre _))) (k _) (k _)
+
+theorem receiveIpcBlocked_nonvacuous : WaitNonvacuous (receiveIpcBlocked true 1 2 none) := by
+  have p := fun o => (wW_pre o).toEpWaitPre
+  have e : ∀ o, (receiveIpcBlocked (Z := Unit) true 1 2 none (wW o)).1 =
+      {((), waitStep (wW o) 1 2 (.blockedOnReceive 2 none { receiverCanGrant := false }) true)} := fun o => by
+    rw [receiveIpcBlocked_none_eq]
+    exact congrArg Prod.fst (wait_out (p o) rfl true)
+  exact waitNonvacuous_of (receiveIpcBlocked_reads_respects _ _ 1 2) (p _) (p _) (e _) (e _)
+    (waitStep_kheap0 _ _ _) (waitStep_kheap0 _ _ _)
+
+theorem receiveIpcBlocked_nb_nonvacuous : WaitNonvacuous (receiveIpcBlocked false 1 2 none) := by
+  have h : ∀ o, ∃ x, (wW o).kheap 1 = some (.tcb x) := fun o => (wW_pre o).thread
+  have e : ∀ o, (receiveIpcBlocked (Z := Unit) false 1 2 none (wW o)).1 =
+      {((), updK (wW o) 1 (.tcb (setReg (tcbAt (wW o) 1) badge_register 0)))} := fun o => by
+    obtain ⟨x, hx⟩ := h o
+    have et : tcbAt (wW o) 1 = x := by simp only [tcbAt, hx]
+    unfold receiveIpcBlocked doNbrecvFailedTransfer
+    rw [if_neg (by decide), nd_bind_one (asUser_setRegister_eq badge_register 0 hx), et]
+    rfl
+  have k : ∀ o, (updK (wW o) 1 (.tcb (setReg (tcbAt (wW o) 1) badge_register 0))).kheap 0 = some (.notification o) :=
+    fun o => by simp [wW, updK, Function.update_of_ne]
+  exact waitNonvacuous_of (receiveIpcBlocked_nb_reads_respects _ _ 1 2 none) (h _) (h _) (e _) (e _) (k _) (k _)
+
+end
+
+end Fl4ProofsA64.P4

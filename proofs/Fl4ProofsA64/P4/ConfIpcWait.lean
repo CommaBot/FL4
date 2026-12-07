@@ -228,20 +228,21 @@ theorem sendIpcBlocked_reads_respects (aag : PASA L) (l : L) (p e : ObjRef) (bad
 
 /-! ### Receive with no sender -/
 
+theorem receiveIpcBlocked_none_eq (p e : ObjRef) (σ : State Z) : receiveIpcBlocked (Z := Z) true p e none σ =
+    (setThreadState p (.blockedOnReceive e none { receiverCanGrant := false }) >>= fun _ => tcbEpAppend p e true) σ := by
+  unfold receiveIpcBlocked
+  rw [if_pos rfl]
+  refine congrArg (fun k => (setThreadState (Z := Z) p (.blockedOnReceive e none { receiverCanGrant := false }) >>= k) σ) ?_
+  funext _ s
+  exact nd_pure_bind' () _ s
+
 /-- **A blocking Receive without a Reply object, with no sender, respects reads.** -/
 theorem receiveIpcBlocked_reads_respects (aag : PASA L) (l : L) (p e : ObjRef) :
     ReadsRespects aag l (EpWaitPre (Z := Z) aag p e) (receiveIpcBlocked true p e none) := by
   refine ReadsRespects.of_outcome_unit aag l
     (fun σ => waitStep σ p e (.blockedOnReceive e none { receiverCanGrant := false }) true)
     (fun σ h => ?_) (fun _ _ hI hA hs ht => wait_equiv hI hA hs ht true)
-  have u : receiveIpcBlocked (Z := Z) true p e none σ =
-      (setThreadState p (.blockedOnReceive e none { receiverCanGrant := false }) >>= fun _ => tcbEpAppend p e true) σ := by
-    unfold receiveIpcBlocked
-    rw [if_pos rfl]
-    refine congrArg (fun k => (setThreadState (Z := Z) p (.blockedOnReceive e none { receiverCanGrant := false }) >>= k) σ) ?_
-    funext _ s
-    exact nd_pure_bind' () _ s
-  rw [u]
+  rw [receiveIpcBlocked_none_eq]
   exact congrArg Prod.fst (wait_out (ts := .blockedOnReceive e none { receiverCanGrant := false }) h rfl true)
 
 /-- `EpWaitPre` with a Reply object at `r`. -/
