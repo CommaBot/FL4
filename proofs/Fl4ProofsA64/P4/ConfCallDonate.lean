@@ -89,7 +89,7 @@ theorem replyPush_don_eq {σ : State Unit} {p d r sc : ObjRef} {c : SchedContext
   have k3d : (replyPushStep σ p r).kheap d = some (.tcb xd) := by
     rw [hS, blockStep_kheap, Function.update_of_ne pd.symm, updK_kheap, Function.update_of_ne dr]; exact hd
   have nq3 : NoSwitch (replyPushStep σ p r) := by
-    rw [hS]; exact blockStep_noSwitch hq _ _ _
+    rw [hS]; exact blockStep_noSwitch (σ := updK σ r (.reply { y with replyTcb := some p })) hq _ _ _
   have nq4 : NoSwitch (bindStep (replyPushStep σ p r) sc r c n { y with replyTcb := some p }) := nq3
   have ksc4 : (bindStep (replyPushStep σ p r) sc r c n { y with replyTcb := some p }).kheap sc =
       some (.schedContext { c with scReplies := [r] } n) := by
