@@ -519,7 +519,7 @@ Line counts are of `par/p4-int` at `d98089cb1`: `proofs/Fl4AcBase/Pas.lean` 257;
 - It composes two results with `WP.spec_mono`: P3's `kernelEntryIrq_recGA`, a forward simulation whose spec outcome is existential (`StepPostA`), and the spec-level `interrupt_integrityA` (`P4/AcIrqTop`: the timestamp, the budget check, the accepted line, then `fl4Finish`). Integrity is a safety property over every spec outcome, so it transfers along the simulation with no converse.
 - The syscall entry has the same shape, `kernelEntry_integrityA` (`P4/AcBridge`), but takes the spec-level theorem as the named premise `EntryIntegrity` [W]. The sibling tops (Recv, Send, Comb, `runExitA`, `runVppiA`) are composed as their spec-level theorem lands. The AArch64 syscall-entry theorems are proved modulo the debt listed under "The syscall entry" below.
 
-**The syscall entry.** On `par/p4-l2ext` at `7233c960c`, not in `par/p4-int` yet. Each theorem concludes `KExitA ∧ Integrity aag σ τ ∧ PasRefined aag τ` for the spec outcome that P3 relates to the Rust result. None of these is unconditional: each still takes the unproved facts below.
+**The syscall entry.** On `par/p4-l2ext` at `f2bd98f05`, not in `par/p4-int` yet. Each theorem concludes `KExitA ∧ Integrity aag σ τ ∧ PasRefined aag τ` for the spec outcome that P3 relates to the Rust result. None of these is unconditional: each still takes the unproved facts below.
 
 | Theorem | Module | Syscalls | Debt it takes |
 |---|---|---|---|
@@ -535,8 +535,8 @@ The combined theorem asks its platform and policy premises of every call (for ex
 
 | Field | Meaning | Kind | Owner line |
 |---|---|---|---|
-| `finRest` | the final-cap arms of `fl4FinaliseCap` keep `FinK` | [W] | S2f |
-| `del`, `delSrc` | `capDeleteOne` keeps `Integrity ∧ PasRefined` and the source cap | [J] | S2f |
+| `replyCancel` | cancelling a reply-blocked thread of the subject keeps `Integrity ∧ PasRefined` (what is left of `finRest`; unguarded) | [J] | S2f |
+| `delSrc` | `capDeleteOne` keeps the source cap (cannot hold as stated) | [J] | S2f |
 | `noVM` | the current thread is not `runningVM` at the post-budget record | [S] | none: stays a premise (Architect ruling: an entry-event fact), proved at `w1` in the witnesses |
 | `hooks` | `RestHooksA` at the post-budget record (next table) | mixed | see below |
 | `preempt` | `FinFacts ∧ NoVirtNext` between the preemption budget step and the interrupt | [S] | S1b ② and ① (`FinFacts`); S4 (`NoVirtNext`) |
@@ -556,7 +556,7 @@ The combined theorem asks its platform and policy premises of every call (for ex
 | `recv` | Recv class | `RecvScopeA` |
 | `comb` | combined class | `CombScopeA` |
 
-`wit_syscall_integrityA_partial` (`AcWitSyscallS3b`) instantiates the combined theorem at the Send witness except for the debt, so it is a scaffold and not yet a non-vacuity witness. Two fields cannot hold as stated (`AcWitDebtS3b`): `delSrc` also quantifies over the deleted slot itself, and `hYield` quantifies over every state, which forces the policy to put every object in one label. `del`, `hk.susp` and `hk.restart` quantify over every `PasRefined` state with no queue invariant and are not known to hold.
+`wit_syscall_integrityA_partial` (`AcWitSyscallS3b`) instantiates the combined theorem at the Send witness except for the debt, so it is a scaffold and not yet a non-vacuity witness. Two fields cannot hold as stated (`AcWitDebtS3b`): `delSrc` also quantifies over the deleted slot itself, and `hYield` quantifies over every state, which forces the policy to put every object in one label. `hk.susp` and `hk.restart` quantify over every `PasRefined` state with no queue invariant and are not known to hold.
 
 **The definition layer.**
 - `Fl4AcBase` (`Pas.lean`) is generic over the label, object, IRQ, ASID and domain types: `Auth`, the policy record `PAS` with `PolicyWf`, and the architecture-independent clauses of `integrity` (`IntegrityObj`, `IntegrityIrq`, `IntegrityRq`, `IntegrityRelQ`, `IntegrityMem`, `IntegrityDevice`) with `refl` and `trans`.
