@@ -331,6 +331,9 @@ theorem PasRefined.of_flushRel {v : ObjRef} {σ σ' : State Z} (hp : PasRefined 
   | scTcb _ _ h1 =>
     obtain ⟨s0, n, hs0, ht⟩ := h1
     exact .scTcb x y ⟨s0, n, h.back hs0 (by intro vc e; cases e), ht⟩
+  | scYieldFrom _ _ h1 =>
+    obtain ⟨s0, n, hs0, ht⟩ := h1
+    exact .scYieldFrom x y ⟨s0, n, h.back hs0 (by intro vc e; cases e), ht⟩
   | tcbSc _ _ h1 =>
     obtain ⟨x', hx, hv⟩ := h1
     exact .tcbSc y x ⟨x', by rw [← tcbs]; exact hx, hv⟩

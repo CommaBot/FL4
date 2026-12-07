@@ -221,6 +221,9 @@ theorem PasRefined.of_grow {σ : State Z} {p : ObjRef} {old new : KernelObject} 
     | scTcb _ _ h1 =>
       obtain ⟨s0, n, hv, ht⟩ := h1
       exact hp.objs _ _ _ (.scTcb x y ⟨s0, n, other x _ hv (by simp) (by simp) (by simp) (by simp), ht⟩)
+    | scYieldFrom _ _ h1 =>
+      obtain ⟨s0, n, hv, ht⟩ := h1
+      exact hp.objs _ _ _ (.scYieldFrom x y ⟨s0, n, other x _ hv (by simp) (by simp) (by simp) (by simp), ht⟩)
     | tcbSc _ _ h1 =>
       obtain ⟨t', ht', hv⟩ := h1
       obtain ⟨t, ht, -, -, -, e, -⟩ := tc y t' ht'

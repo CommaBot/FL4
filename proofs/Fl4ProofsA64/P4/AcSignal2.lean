@@ -83,6 +83,16 @@ theorem PasRefined.of_scTcbSet {σ σ' : State Z} {p t : ObjRef} {s : SchedConte
       exact hedge
     · rw [hk, Function.update_of_ne hx] at hv
       exact hp.objs _ _ _ (.scTcb sc q ⟨s2, n2, hv, ht⟩)
+  | .scYieldFrom sc q h1 =>
+    obtain ⟨s2, n2, hv, ht⟩ := h1
+    by_cases hx : sc = p
+    · subst hx
+      rw [hk, Function.update_self] at hv
+      simp only [Option.some.injEq, KernelObject.schedContext.injEq] at hv
+      obtain ⟨rfl, rfl⟩ := hv
+      exact hp.objs _ _ _ (.scYieldFrom sc q ⟨s, n, hold, ht⟩)
+    · rw [hk, Function.update_of_ne hx] at hv
+      exact hp.objs _ _ _ (.scYieldFrom sc q ⟨s2, n2, hv, ht⟩)
   | .tcbSc _ _ h1 => exact hp.objs _ _ _ (.tcbSc _ _ (by rwa [tc] at h1))
   | .ntfnSc _ _ h1 =>
     obtain ⟨y, hv, ht⟩ := h1
@@ -199,6 +209,9 @@ theorem PasRefined.of_tcbScBind {σ σ' : State Z} {p sc : ObjRef} {t : Tcb} (hp
     | .scTcb _ _ h1 =>
       obtain ⟨s2, n2, hv, ht⟩ := h1
       exact hp.objs _ _ _ (.scTcb _ _ ⟨s2, n2, nt _ _ hv (by simp), ht⟩)
+    | .scYieldFrom _ _ h1 =>
+      obtain ⟨s2, n2, hv, ht⟩ := h1
+      exact hp.objs _ _ _ (.scYieldFrom _ _ ⟨s2, n2, nt _ _ hv (by simp), ht⟩)
     | .tcbSc q sc2 h1 =>
       by_cases hx : q = p
       · subst hx

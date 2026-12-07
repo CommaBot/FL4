@@ -127,7 +127,7 @@ theorem scMaybeUnbindNtfn_fin {σ : State Unit} {n : ObjRef} {x : Unit × State 
       refine ⟨Integrity.trans IA ?_, ?_, ?_, ?_⟩
       · exact Integrity.of_finObj hko (by simp) (by simp) (fun _ => rfl)
           (Relation.ReflTransGen.single (.scUnbindNtfn sc' k n aag.subject hscn rfl ha))
-      · exact PA.of_shrink hko (new := .schedContext (scNtfnUpdate (fun _ => none) sc') k) ⟨Or.inl rfl, fun _ h => h⟩
+      · exact PA.of_shrink hko (new := .schedContext (scNtfnUpdate (fun _ => none) sc') k) ⟨Or.inl rfl, fun _ h => h, Or.inl rfl⟩
       · intro y' hy'
         have hsn' : n ≠ sc := fun e => hsn e.symm
         rw [upd_ne hsn', upd_eq] at hy'
