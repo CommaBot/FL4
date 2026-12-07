@@ -5,7 +5,7 @@ At the P3 Send witness (`wit_top_send`: the `w1` boot state, the root thread run
 oracle = VGIC maintenance) every premise is instantiated, the whole of `EntryDebtA` included:
 * the P3 side is `wit_top_send`'s `SendEntryHyps`; the policy is `wsAag σ0 c0` (`AcWitPolS3b`): two labels, the subject
   unable to control the bystander;
-* `noVM`, `hooks`, `finish`: no thread of the run runs a guest (`budgetOk_vm`, `wit_postBudget`, `wit_bodyNoVm`);
+* `noVM`: the current thread runs no guest after the budget step (`budgetOk_vm`, `wit_postBudget`); `lrBound`: by computation;
 * `preempt`: the witness's invocation returns `ok` (`wit_postBudget`), so the preemption path is **not exercised**.
 Named premises: `OpaqueWA` [P], `hI` (the witness world's oracle), the witness parameters. Arm exercised: Send class only.
 -/

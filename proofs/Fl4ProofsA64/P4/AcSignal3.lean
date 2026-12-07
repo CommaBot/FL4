@@ -1,8 +1,8 @@
 /-
 P4 (DESIGN.md §9), S1, AArch64: **`tcbNtfnDequeue` integrity.** `SigInv`: the invariant bundle the signal path carries
-(`PasRefined`, `NtfnQueueBlockedA`, `Inv0`). `IV.getNotification`; `tcbNtfnDequeue_iv`: removing a thread from a
+(`PasRefined`, `NtfnQueueBlockedA`, `BoundShape`). `IV.getNotification`; `tcbNtfnDequeue_iv`: removing a thread from a
 waiting notification's queue is one `troa_ntfn` step (authority `notify`, hypothesis `hauth`) and keeps `SigInv`.
-Tags: [J] `NtfnQueueBlockedA`; [S] `Inv0`; `hauth` is the signaller's authority (discharged by the callers from the policy
+Tags: [J] `NtfnQueueBlockedA`; `hauth` is the signaller's authority (discharged by the callers from the policy
 flags `maySendIrqs` / `mayFireTimers`). No other premises.
 -/
 import Fl4ProofsA64.P4.AcSignal2

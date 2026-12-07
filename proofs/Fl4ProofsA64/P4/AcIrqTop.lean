@@ -1,7 +1,7 @@
 /-
 P4 (DESIGN.md §9), S1, AArch64: **integrity of the interrupt entry** (`interrupt_integrityA`): the timestamp, the budget
 check, the dispatch of the accepted line, then `fl4Finish` (TCB timers, schedule, activate, VCPU check).
-Premises: `SigInv aag S σ` (`PasRefined`; [J-pending] `NtfnQueueBlockedA S`, discharged by `P4/AcIrqBridge`; [S] `Inv0`;
+Premises: `SigInv aag S σ` (`PasRefined`; [J-pending] `NtfnQueueBlockedA S`, discharged by `P4/AcIrqBridge`); `FinVm` after the body (discharged by `P4/AcIrqBridge`);
 [S] (retired in S3b) no notification-bound thread is receive-blocked); `NodesIn S σ` (holds by the choice of `S`);
 [S] the current SC's refill is sufficient after the timestamp; [S] `NoVirtNext` (the S1 non-virtualisation IRQ scope, retired in S4: the entry glue hands no VGIC
 maintenance or virtual-timer line to this path: `EntryIrqAgreeA`); the policy flags.

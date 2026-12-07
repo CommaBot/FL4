@@ -1,9 +1,9 @@
 /-
-P4 (DESIGN.md §9), S1 / S1b ①, AArch64: **`fl4FinishAfterSchedule` integrity**: `fl4ActivateThread` (a pending yield-to is
+P4 (DESIGN.md §9), S1 / S1b ①, AArch64: **`fl4ActivateThread` integrity**: `fl4ActivateThread` (a pending yield-to is
 completed under `mayActivate`: `completeYieldToWith_fin`, the delta 6 atoms `tcbCompleteYieldToAct` / `scYieldClear`; no
-yield invariant is carried any more) and `fl4VcpuCheck` (`AcFinish`: the guest check is excluded by the [S] scope `Inv0`: no
-thread runs a VCPU). Keeps `PasRefined` and `Inv0`. Policy flags `mayEditReadyQueues`, `mayActivate`. New module (split off
-`AcFinish`, which `AcFinYield`'s closure imports).
+yield invariant is carried any more), generic in a carried invariant `I` (`fl4ActivateThread_ivI`). The guest check that
+follows is `AcVcpuFinish6`'s. Policy flags `mayEditReadyQueues`, `mayActivate`. New module (split off `AcFinish`, which
+`AcFinYield`'s closure imports).
 -/
 import Fl4ProofsA64.P4.AcFinish
 import Fl4ProofsA64.P4.AcFinYield

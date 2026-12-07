@@ -4,7 +4,7 @@ dispatch over the Send, Recv, combined and Yield tops. (`kernelEntry_integrityA`
 
 Premises beyond the class tops' platform and policy ones:
 * `Sc` (`SysScopeA`): the P3 body refinements' scope premises, each asked only for its class;
-* `D` (`EntryDebtA`): the run-guarded hypotheses of the call classes (`noVM` [S], `preempt` [S], `finish` [P]).
+* `D` (`EntryDebtA`): the run-guarded hypotheses of the call classes (`noVM` [S], `preempt` [S], `lrBound` [P]).
 `ArchInvOk` is not a premise (`ArchInvOk.of_ipa`, [P] `hI`). New module.
 -/
 import Fl4ProofsA64.P4.AcFinThread
@@ -80,7 +80,8 @@ structure EntryDebtA (st : machine.Store S) [LS : LawfulStore st] (ar : machine.
       A64RelPS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s1 a1 τ1 m →
       ∀ (r : S × A) (τm : State Unit), syscall.mcs_preemption_point st ar s1 a1 = ok r →
         A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs r.1 r.2 τm m → NoVirtNext τm)
-  finish : σ.archState.armGicvcpuNumlistregs ≤ 64
+  /-- [P] platform bound on an entry-state field; the field is never written by the kernel (GICH_VTR.ListRegs). -/
+  lrBound : σ.archState.armGicvcpuNumlistregs ≤ 64
 
 variable {tm : A → Nat → DeadlineViewA} {view : State Unit → Fl4TimerView}
 
@@ -117,15 +118,15 @@ theorem kernelEntrySyscall_integrityA [PlainStore st] (hA : P0.ArchTotal ar) (hM
   · have h : IsSendCall call ∨ IsCombCall call := Or.inl hc
     obtain rfl := hrep h
     exact kernelEntrySend_integrityA hA hM hPl hIP Env hlimit hag hconv v2 arch P number call hnum hc run I hCharge
-      (Sc.send hc) hGap aag (env h) hact hfire hMax hp hown (D.noVM h) hsend (D.preempt hc) D.finish
+      (Sc.send hc) hGap aag (env h) hact hfire hMax hp hown (D.noVM h) hsend (D.preempt hc) D.lrBound
   · exact kernelEntryRecv_integrityA hPl Env hlimit hag hconv v2 arch P number rep call hnum hc run I hCharge
-      (Sc.recv hc) hGap aag hmq hact hfire hMax hp hown D.finish
+      (Sc.recv hc) hGap aag hmq hact hfire hMax hp hown D.lrBound
   · have h : IsSendCall call ∨ IsCombCall call := Or.inr hc
     obtain rfl := hrep h
     exact kernelEntryComb_integrityA hM hPl Env hlimit hag hconv v2 arch P number call hnum hc run I hCharge
-      (Sc.comb hc) hGap aag (env h) hact hfire hMax hp hown (D.noVM h) D.finish
+      (Sc.comb hc) hGap aag (env h) hact hfire hMax hp hown (D.noVM h) D.lrBound
   · exact kernelEntryYield_integrityA hPl Env hlimit hag hconv v2 hLimit arch P number rep hnum run I hCharge hGap aag
-      hmq hact hfire hMax hp hown D.finish
+      hmq hact hfire hMax hp hown D.lrBound
 
 end
 

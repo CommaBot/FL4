@@ -8,7 +8,7 @@ P4 (DESIGN.md §9), S4d, AArch64: **`ARMVCPUSetTCB` and `ARMVCPURun`** (`fl4Perf
   `tcbRunVcpu`: the `runVcpu` / `runTcb` `control` edges between two objects of the subject), and the caller enters
   `runningVM`. The caller is the subject's current thread, so `fl4VcpuCheck` (a bound-notification signal ends the run at
   once) is the subject's own.
-* `fl4VcpuCheck` of a thread of the subject: no `Inv0.runningVM` (the guest check is the thread's own: `fl4CompleteRun_fin`,
+* `fl4VcpuCheck` of a thread of the subject: no scope on running guests (the guest check is the thread's own: `fl4CompleteRun_fin`,
   its own registers, its bound notification's `receive` edge).
 
 Premise (named, `[S]` entry layer): the caller's thread state is not blocked on a queue (`FreeSt`; it is `Restart`/`Running`

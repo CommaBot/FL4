@@ -3,7 +3,7 @@ P4 (DESIGN.md §9), S1, AArch64: **the wake-up, part 5: scheduling-context donat
 `maybeDonateSc_ivh`: the donation is one `scNtfnDonate` step on the context and extends the woken thread's `tcbNtfnWake`
 step with the binding; both edges are in the policy by `PolicyWf`'s donation closure. `updateWaitingNtfn_iv`: waking
 the head of a waiting notification's queue is integrity-respecting and keeps `SigInv`. Tags: [J] `NtfnQueueBlockedA`
-(inside `SigInv`), [S] `Inv0`; `hauth` is the signaller's `notify` authority. No other premises.
+(inside `SigInv`); `hauth` is the signaller's `notify` authority. No other premises.
 -/
 import Fl4ProofsA64.P4.AcWake4
 
