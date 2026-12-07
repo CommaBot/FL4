@@ -72,41 +72,11 @@ theorem maybeReturnSc_noop {σ : State Z} {n p : ObjRef} {x : Tcb} {nt : Notific
   simp only [NonDet.when, ne_eq, not_true_eq_false, and_false, if_false]
   rfl
 
-theorem when_bind_noop {σ : State Z} {c : Prop} [Decidable c] {m : SMonad Z Unit} (hm : m σ = ({((), σ)}, False))
-    (k : Unit → SMonad Z Unit) : (NonDet.when c m >>= k) σ = k () σ := by
-  unfold NonDet.when
-  by_cases h : c
-  · rw [if_pos h]; exact (nd_bind_one hm _)
-  · rw [if_neg h]; exact nd_pure_bind' () _ σ
-
-/-- **The reduction**: for a quiet thread, the bound-notification prefix of `receiveIpc` does nothing. -/
-theorem quiet_inner {σ : State Z} {p e : ObjRef} (hQ : NtfnQuiet p σ) {x : Tcb} (hx : σ.kheap p = some (.tcb x))
-    (block : Bool) (reply : Option ObjRef) (ep : Endpoint) :
-    (getTcbObjRef Tcb.tcbBoundNotification p >>= fun ntfnptr =>
-      (match ntfnptr with
-        | none => pure defaultNotification
-        | some q => getNotification q) >>= fun ntfn =>
-      (if ntfnptr ≠ none ∧ isActive ntfn then completeSignal (the ntfnptr) p
-        else do
-          NonDet.when (ntfnptr ≠ none ∧ block = true) <| maybeReturnSc (the ntfnptr) p
-          recvAfter p e block reply ep) : SMonad Z Unit) σ = recvAfter p e block reply ep σ := by
-  rcases hQ x hx with hb | ⟨n, nt, hb, hsc, hn, hna, hns⟩
-  · rw [nd_bind_one (show getTcbObjRef (Z := Z) Tcb.tcbBoundNotification p σ = ({(none, σ)}, False) by
-      rw [← hb]; exact threadGet_eq _ hx)]
-    simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
-    exact nd_pure_bind' () _ σ
-  · rw [nd_bind_one (show getTcbObjRef (Z := Z) Tcb.tcbBoundNotification p σ = ({(some n, σ)}, False) by
-      rw [← hb]; exact threadGet_eq _ hx)]
-    simp only [nd_pure_bind']
-    rw [nd_bind_one (getNotification_eq hn)]
-    have hno : ¬ ((some n : Option ObjRef) ≠ none ∧ isActive nt) := fun c => by
-      obtain ⟨-, h2⟩ := c
-      unfold isActive at h2
-      cases h : nt.ntfnObj with
-      | activeNtfn b => exact hna b h
-      | _ => rw [h] at h2; simp at h2
-    rw [if_neg hno]
-    exact when_bind_noop (maybeReturnSc_noop hx hn hsc hns) _
+theorem quiet_hia {nt : Notification} (hna : ∀ b, nt.ntfnObj ≠ .activeNtfn b) : isActive nt = false := by
+  unfold isActive
+  cases h : nt.ntfnObj with
+  | activeNtfn b => exact absurd h (hna b)
+  | _ => rfl
 
 /-- `receiveIpc` of a quiet thread without a Reply cap is `recvAfter`. -/
 theorem receiveIpc_eq_after_null {σ : State Z} {p e : ObjRef} (hQ : NtfnQuiet p σ) {x : Tcb} (hx : σ.kheap p = some (.tcb x))
@@ -115,7 +85,25 @@ theorem receiveIpc_eq_after_null {σ : State Z} {p e : ObjRef} (hQ : NtfnQuiet p
   unfold receiveIpc
   simp only [nd_pure_bind']
   rw [nd_bind_one (getEndpoint_eq hq)]
-  exact quiet_inner hQ hx block none q
+  rcases hQ x hx with hb | ⟨n, nt, hb, hsc, hn, hna, hns⟩
+  · rw [nd_bind_one (show getTcbObjRef (Z := Z) Tcb.tcbBoundNotification p σ = ({(none, σ)}, False) by
+      rw [← hb]; exact threadGet_eq _ hx)]
+    simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
+    refine (nd_pure_bind' () _ σ).trans ?_
+    rfl
+  · rw [nd_bind_one (show getTcbObjRef (Z := Z) Tcb.tcbBoundNotification p σ = ({(some n, σ)}, False) by
+      rw [← hb]; exact threadGet_eq _ hx)]
+    simp only [nd_pure_bind']
+    rw [nd_bind_one (getNotification_eq hn)]
+    have hia := quiet_hia hna
+    simp only [hia, Bool.false_eq_true, and_false, if_false, ne_eq, reduceCtorEq, not_false_eq_true, true_and, NonDet.when]
+    by_cases hbl : block = true
+    · simp only [hbl, if_true]
+      rw [nd_bind_one (maybeReturnSc_noop hx hn hsc hns)]
+      rfl
+    · simp only [hbl, if_false]
+      refine (nd_pure_bind' () _ σ).trans ?_
+      rfl
 
 /-- With a free Reply object `r`. -/
 theorem receiveIpc_eq_after_reply {σ : State Z} {p e r : ObjRef} (hQ : NtfnQuiet p σ) {x : Tcb} (hx : σ.kheap p = some (.tcb x))
@@ -129,7 +117,25 @@ theorem receiveIpc_eq_after_reply {σ : State Z} {p e r : ObjRef} (hQ : NtfnQuie
   refine (nd_pure_bind' () _ σ).trans ?_
   simp only [nd_pure_bind']
   rw [nd_bind_one (getEndpoint_eq hq)]
-  exact quiet_inner hQ hx block (some r) q
+  rcases hQ x hx with hb | ⟨n, nt, hb, hsc, hn, hna, hns⟩
+  · rw [nd_bind_one (show getTcbObjRef (Z := Z) Tcb.tcbBoundNotification p σ = ({(none, σ)}, False) by
+      rw [← hb]; exact threadGet_eq _ hx)]
+    simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
+    refine (nd_pure_bind' () _ σ).trans ?_
+    rfl
+  · rw [nd_bind_one (show getTcbObjRef (Z := Z) Tcb.tcbBoundNotification p σ = ({(some n, σ)}, False) by
+      rw [← hb]; exact threadGet_eq _ hx)]
+    simp only [nd_pure_bind']
+    rw [nd_bind_one (getNotification_eq hn)]
+    have hia := quiet_hia hna
+    simp only [hia, Bool.false_eq_true, and_false, if_false, ne_eq, reduceCtorEq, not_false_eq_true, true_and, NonDet.when]
+    by_cases hbl : block = true
+    · simp only [hbl, if_true]
+      rw [nd_bind_one (maybeReturnSc_noop hx hn hsc hns)]
+      rfl
+    · simp only [hbl, if_false]
+      refine (nd_pure_bind' () _ σ).trans ?_
+      rfl
 
 end
 
