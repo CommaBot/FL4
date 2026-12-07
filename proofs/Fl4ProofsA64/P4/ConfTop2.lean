@@ -129,7 +129,7 @@ theorem partner_rr (aag : PASA L) (l : L) (block call : Bool) (badge : Badge) (c
       obtain ⟨⟨pl', h2⟩, -⟩ := ht.dest _ hkr'
       rw [h1] at h2
       injection h2 with _ h3 _
-      exact Option.noConfusion h3
+      exact absurd h3 (by simp)
     · rintro s t hI hA ⟨i, hs, pe⟩ ⟨d, ht, -⟩
       obtain ⟨q, hq⟩ := hs.ep
       obtain ⟨q', hq'⟩ := ht.ep
@@ -145,7 +145,7 @@ theorem partner_rr (aag : PASA L) (l : L) (block call : Bool) (badge : Badge) (c
       obtain ⟨⟨pl', h2⟩, -⟩ := ht.dest _ hkr'
       rw [h1] at h2
       injection h2 with _ h3 _
-      exact Option.noConfusion h3
+      exact absurd h3 (by simp)
   cases call <;> cases cg <;> cases cgr
   · exact L1 false
   · exact L1 false
