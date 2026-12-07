@@ -102,7 +102,7 @@ theorem sendIpc_reads_respects (aag : PASA L) (l : L) (block call : Bool) (badge
         obtain ⟨q', hq'⟩ := ht.ep
         have := kheap_eq_of_obs hI hA (Or.inl he)
         rw [hq, hq'] at this
-        simpa using this
+        exact (by simpa using this : _ ∧ _).1
       · rintro σ (⟨-, d, h⟩ | ⟨h, -⟩)
         · exact ⟨d, h⟩
         · exact absurd h (by decide)
@@ -114,7 +114,7 @@ theorem sendIpc_reads_respects (aag : PASA L) (l : L) (block call : Bool) (badge
         obtain ⟨q', hq'⟩ := ht.ep
         have e1 := kheap_eq_of_obs hI hA (Or.inl he)
         rw [hq, hq'] at e1
-        have dd : d = d' := by simpa using e1
+        have dd : d = d' := (by simpa using e1 : _ ∧ _).1
         subst dd
         have e2 := kheap_eq_of_obs hI hA (pe.obs (Or.inl he))
         obtain ⟨-, xs, xr, -, hkr, -⟩ := hs.xfer
@@ -125,8 +125,8 @@ theorem sendIpc_reads_respects (aag : PASA L) (l : L) (block call : Bool) (badge
         obtain ⟨⟨pl, h1⟩, -⟩ := hs.dest _ hkr
         obtain ⟨⟨pl', h2⟩, -⟩ := ht.dest _ hkr'
         rw [h1] at h2
-        simp only [ThreadState.blockedOnReceive.injEq] at h2
-        rw [h2.2.1]
+        injection h2 with _ h3 _
+        exact congrArg (fun r => (d, r)) (Option.some.inj h3)
       · rintro σ (⟨h, -⟩ | ⟨-, d, r, h, pe⟩)
         · exact absurd h (by decide)
         · exact ⟨(d, r), h, pe⟩
