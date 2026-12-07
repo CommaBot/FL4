@@ -10,7 +10,7 @@ start of the delivery). `c` and `dest` are the two deferred threads of `SendK2`.
 No [J]/[P]/[W] premises.
 -/
 import Fl4ProofsA64.P4.AcIpcSend2
-import Fl4ProofsA64.P4.AcIpcDisp
+import Fl4ProofsA64.P4.AcIpcSendG
 
 set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
