@@ -3,10 +3,11 @@ P4 (DESIGN.md §9), S3a, AArch64: **the receive dispatcher**: `receiveIpc` by th
 endpoint cap it holds: the bound notification's pending signal, `maybeReturnSc`, a waiting sender (with or without
 grant), or blocking / the failed non-blocking receive.
 
-Not covered: **Reply reuse** (the Reply object still links another thread, which `cancelIpc` cancels first). Named
+**Reply reuse** (the Reply object still links another thread) goes through `cancelIpc` first (`AcIpcCancel`). Named
 hypothesis left: `ReplyLinkOk` on a grant-reply sender without grant (**G15**, S0 delta 3). No [J]/[P]/[W] premises.
 -/
 import Fl4ProofsA64.P4.AcIpcRecvGrant
+import Fl4ProofsA64.P4.AcIpcCancel
 
 set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
@@ -111,12 +112,21 @@ end
 section
 variable {L : Type} {aag : PASA L} {σ : State Unit}
 
-/-- The Reply cap argument of a receive: none, or one the subject holds whose object links no other thread. -/
+/-- The Reply cap argument of a receive: none, or one the subject holds. -/
 def RecvReplyA (aag : PASA L) (σ : State Unit) (rcap : Cap) (reply : Option ObjRef) : Prop :=
   (rcap = .nullCap ∧ reply = none) ∨
   ∃ r rr rsl, rcap = .replyCap r rr ∧ reply = some r ∧ capsOfState σ rsl = some (.replyCap r rr) ∧
-    aag.objAbs rsl.1 = aag.subject ∧
-    ∀ z, σ.kheap r = some (.reply z) → z.replyTcb = none ∨ z.replyTcb = some σ.curThread
+    HolderOkA σ rsl.1 ∧ aag.objAbs rsl.1 = aag.subject
+
+/-- What a receive uses of the receiver and of a waiting sender (kept by the Reply-reuse cancel). -/
+structure RecvFacts (thread ep : ObjRef) (tr : Tcb) (σ : State Unit) : Prop where
+  thr : σ.kheap thread = some (.tcb tr)
+  al : tr.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0
+  nw : ∀ p R sz dev md, tr.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) →
+    p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64
+  head : ∀ sender q, σ.kheap ep = some (.endpoint (.sendEP (sender :: q))) → ∃ ts data,
+    σ.kheap sender = some (.tcb ts) ∧ ts.tcbState = .blockedOnSend ep data ∧ thread ≠ sender ∧
+    ∀ sc, ts.tcbSchedContext = some sc → DonOk σ sender sc ∧ tr.tcbSchedContext ≠ some sc
 
 /-- `receiveIpc` from the bound notification's state on (its text, verbatim). -/
 noncomputable def recvBody (thread epptr : ObjRef) (reply : Option ObjRef) (isBlocking : Bool) (ep : Endpoint)
@@ -173,7 +183,132 @@ noncomputable def recvRest (thread epptr : ObjRef) (reply : Option ObjRef) (isBl
         possibleSwitchTo sender
     | _ => receiveIpcBlocked isBlocking thread epptr reply
 
-/-- **`receiveIpc` by the current thread** through an endpoint cap with the read right it holds, with no Reply reuse. -/
+/-- `receiveIpc` after the Reply cap has been looked at. -/
+theorem recvRest_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) {thread ep : ObjRef} {tr : Tcb}
+    {reply : Option ObjRef} {blocking : Bool} (F : RecvFacts thread ep tr σ) (hown : aag.objAbs thread = aag.subject)
+    (hrecv : (aag.subject, .receive, aag.objAbs ep) ∈ aag.policy)
+    (hro : ∀ r, reply = some r → ∃ rsl rr, capsOfState σ rsl = some (.replyCap r rr) ∧ aag.objAbs rsl.1 = aag.subject)
+    (hlink : ∀ sender ts data r, σ.kheap sender = some (.tcb ts) → ts.tcbState = .blockedOnSend ep data →
+      data.senderCanGrant = false → data.senderCanGrantReply = true → reply = some r →
+      ReplyLinkOk aag r sender (capsOfState σ))
+    {x : Unit × State Unit} (h : x ∈ ((recvRest thread ep reply blocking : SMonad Unit Unit) σ).1) :
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+  have htr := F.thr
+  unfold recvRest at h
+  obtain ⟨⟨e0, s1⟩, g1, g2⟩ := bind_mem h
+  obtain ⟨hk, es⟩ := getSimpleKo_val KernelObject.endpoint g1
+  simp only at hk es
+  rw [es] at g2
+  obtain ⟨⟨np, s2⟩, g3, g4⟩ := bind_mem g2
+  obtain ⟨t3, ht3, e3⟩ := getTcbObjRef_mem g3
+  rw [htr] at ht3
+  cases ht3
+  have enp : np = tr.tcbBoundNotification := (Prod.mk.inj e3).1
+  have es2 : s2 = σ := (Prod.mk.inj e3).2
+  rw [es2] at g4
+  have g6' : ∃ ntfn, x ∈ ((recvBody thread ep reply blocking e0 np ntfn : SMonad Unit Unit) σ).1 := by
+    cases np with
+    | none =>
+      obtain ⟨⟨ntfn, s3⟩, g5, g6⟩ := bind_mem g4
+      have es3 : s3 = σ := (Prod.mk.inj (pure_mem g5)).2
+      rw [es3] at g6
+      exact ⟨ntfn, g6⟩
+    | some p =>
+      obtain ⟨⟨ntfn, s3⟩, g5, g6⟩ := bind_mem g4
+      have es3 : s3 = σ := (getSimpleKo_val KernelObject.notification g5).2
+      rw [es3] at g6
+      exact ⟨ntfn, g6⟩
+  obtain ⟨ntfn, g6⟩ := g6'
+  unfold recvBody at g6
+  by_cases hact : np ≠ none ∧ (isActive ntfn : Prop)
+  · rw [if_pos hact] at g6
+    obtain ⟨n, hn⟩ := Option.ne_none_iff_exists'.1 hact.1
+    rw [hn] at g6
+    have hrn : (aag.subject, .receive, aag.objAbs n) ∈ aag.policy := by
+      rw [← hown]
+      exact hp.objs _ _ _ (.bound thread n .receive
+        ⟨tr, by unfold tcbOf; rw [htr], enp.symm.trans hn⟩ (Or.inl rfl))
+    exact completeSignal_integrity hm hp hown hrn htr g6
+  rw [if_neg hact] at g6
+  obtain ⟨⟨u4, s4⟩, g7, g8⟩ := bind_mem g6
+  have pre : Integrity aag σ s4 ∧ PasRefined aag s4 ∧ capsOfState s4 = capsOfState σ ∧
+      ReturnKeep thread tr σ s4 := by
+    rcases when_memS g7 with ⟨_, g7⟩ | ⟨_, g7⟩
+    swap
+    · have e : s4 = σ := (Prod.mk.inj g7).2
+      rw [e]
+      exact ⟨Integrity.refl _ _, hp, rfl, ReturnKeep.refl htr⟩
+    have k0 : SendK aag σ thread ∅ σ := SendK.start hp htr
+    obtain ⟨k, osc, hf⟩ := k0.maybeReturn hm hown htr g7
+    exact ⟨k.close_own hm hown htr hf (fun _ => rfl), k.pas, k.caps, maybeReturnSc_keep htr g7⟩
+  obtain ⟨i4, p4, c4, K⟩ := pre
+  have fin : ∀ y : Unit × State Unit, Integrity aag s4 y.2 ∧ PasRefined aag y.2 →
+      Integrity aag σ y.2 ∧ PasRefined aag y.2 := fun _ R => ⟨Integrity.trans i4 R.1, R.2⟩
+  have blocked : x ∈ ((receiveIpcBlocked blocking thread ep reply : SMonad Unit Unit) s4).1 →
+      Integrity aag σ x.2 ∧ PasRefined aag x.2 := fun hb => by
+    refine fin x (receiveIpcBlocked_iv hm blocking _ ep reply hown ⟨aag.subject, rfl, hrecv⟩ s4
+      ⟨p4, fun r er => ?_⟩ x hb)
+    obtain ⟨rsl, rr, hcp, ho⟩ := hro r er
+    exact (ReplyLocalA.of_cap hp hcp ho).of_caps c4
+  cases e0 with
+  | idleEP => exact blocked g8
+  | recvEP q => exact blocked g8
+  | sendEP q =>
+    obtain ⟨⟨u5, s5⟩, a1, a2⟩ := bind_mem g8
+    have es5 : s5 = s4 := (Prod.mk.inj (assert_memS a1).2).2
+    have hq : q ≠ [] := (assert_memS a1).1
+    rw [es5] at a2
+    obtain ⟨⟨sender, s6⟩, a3, a4⟩ := bind_mem a2
+    have es6 : s6 = s4 := (Prod.mk.inj (pure_mem a3)).2
+    have esn : sender = the q.head? := (Prod.mk.inj (pure_mem a3)).1
+    rw [es6] at a4
+    obtain ⟨s0, q', eq⟩ := List.exists_cons_of_ne_nil hq
+    have esn' : sender = s0 := by rw [esn, eq]; rfl
+    rw [esn'] at a4
+    rw [eq] at hk
+    obtain ⟨ts, data, hs, hst, hne, hdon⟩ := F.head s0 q' hk
+    obtain ⟨osc, htr4⟩ := K.thr
+    have hs4 : s4.kheap s0 = some (.tcb ts) := K.obj _ _ (Ne.symm hne) (fun _ _ e => by cases e) hs
+    have hro' : ∀ r, reply = some r → aag.objAbs r = aag.subject := fun r er => by
+      obtain ⟨rsl, rr, hcp, ho⟩ := hro r er
+      exact (hp.replyCapLabel rsl r rr hcp).symm.trans ho
+    have don : ∀ sc, ts.tcbSchedContext = some sc → DonOk s4 s0 sc := by
+      intro sc a
+      obtain ⟨D, hns⟩ := hdon sc a
+      obtain ⟨_, s, n, hsc, hhold, hhd⟩ := D
+      obtain ⟨s', hsc', ce⟩ := K.sc sc s n hns hsc
+      refine ⟨⟨ts, hs4, a⟩, s', n, hsc', ce.2.2.1.trans hhold, fun r0 rs e => ?_⟩
+      rw [ce.2.2.2.2.2.2.1] at e
+      obtain ⟨ro, hr0, h0⟩ := hhd r0 rs e
+      have h0t : r0 ≠ thread := by
+        intro e'
+        rw [e', htr] at hr0
+        cases hr0
+      exact ⟨ro, K.obj _ _ h0t (fun _ _ e => by cases e) hr0, h0⟩
+    cases hg : data.senderCanGrant with
+    | true =>
+      exact fin x (recvTail_grant hm p4 (data := data) (ts := ts) (tr := { tr with tcbSchedContext := osc })
+        hown hne hrecv hs4 hst hg htr4 hro' (fun sc a _ => don sc a) F.al F.nw a4)
+    | false =>
+      refine fin x (recvTail_integrity hm p4 (data := data) (ts := ts)
+        (tr := { tr with tcbSchedContext := osc }) ?_ a4)
+      exact
+      { own := hown
+        ne := hne
+        recv := hrecv
+        snd := hs4
+        st := hst
+        noGrant := hg
+        rcv := htr4
+        replyOwn := hro'
+        link := fun r e _ gr => by
+          rw [c4]
+          exact hlink s0 ts data r hs hst hg gr e
+        don := fun sc a _ => don sc a
+        al := F.al
+        nw := F.nw }
+
+/-- **`receiveIpc` by the current thread** through an endpoint cap with the read right it holds, Reply reuse included. -/
 theorem receiveIpc_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcInvA σ) {blocking : Bool}
     {ep : ObjRef} {b : Badge} {R : CapRights} {sl : CslotPtr} {rcap : Cap} {reply : Option ObjRef}
     (hh : HolderOkA σ sl.1) (hc : capsOfState σ sl = some (.endpointCap ep b R))
@@ -193,136 +328,62 @@ theorem receiveIpc_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I
   have hro : ∀ r, reply = some r → ∃ rsl rr, capsOfState σ rsl = some (.replyCap r rr) ∧
       aag.objAbs rsl.1 = aag.subject := by
     intro r er
-    rcases hrep with ⟨_, e⟩ | ⟨r', rr, rsl, _, e, hcp, ho, _⟩
+    rcases hrep with ⟨_, e⟩ | ⟨r', rr, rsl, _, e, hcp, _, ho⟩
     · rw [e] at er; cases er
     · rw [e] at er
       cases er
       exact ⟨rsl, rr, hcp, ho⟩
-  -- the part after the Reply cap has been looked at
-  have rest : x ∈ ((recvRest σ.curThread ep reply blocking : SMonad Unit Unit) σ).1 →
-      Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
-    intro h
-    unfold recvRest at h
-    obtain ⟨⟨e0, s1⟩, g1, g2⟩ := bind_mem h
-    obtain ⟨hk, es⟩ := getSimpleKo_val KernelObject.endpoint g1
-    simp only at hk es
-    rw [es] at g2
-    obtain ⟨⟨np, s2⟩, g3, g4⟩ := bind_mem g2
-    obtain ⟨t3, ht3, e3⟩ := getTcbObjRef_mem g3
-    rw [htr] at ht3
-    cases ht3
-    have enp : np = tr.tcbBoundNotification := (Prod.mk.inj e3).1
-    have es2 : s2 = σ := (Prod.mk.inj e3).2
-    rw [es2] at g4
-    have g6' : ∃ ntfn, x ∈ ((recvBody σ.curThread ep reply blocking e0 np ntfn : SMonad Unit Unit) σ).1 := by
-      cases np with
-      | none =>
-        obtain ⟨⟨ntfn, s3⟩, g5, g6⟩ := bind_mem g4
-        have es3 : s3 = σ := (Prod.mk.inj (pure_mem g5)).2
-        rw [es3] at g6
-        exact ⟨ntfn, g6⟩
-      | some p =>
-        obtain ⟨⟨ntfn, s3⟩, g5, g6⟩ := bind_mem g4
-        have es3 : s3 = σ := (getSimpleKo_val KernelObject.notification g5).2
-        rw [es3] at g6
-        exact ⟨ntfn, g6⟩
-    obtain ⟨ntfn, g6⟩ := g6'
-    unfold recvBody at g6
-    by_cases hact : np ≠ none ∧ (isActive ntfn : Prop)
-    · rw [if_pos hact] at g6
-      obtain ⟨n, hn⟩ := Option.ne_none_iff_exists'.1 hact.1
-      rw [hn] at g6
-      have hrn : (aag.subject, .receive, aag.objAbs n) ∈ aag.policy := by
-        rw [← hown]
-        exact hp.objs _ _ _ (.bound σ.curThread n .receive
-          ⟨tr, by unfold tcbOf; rw [htr], enp.symm.trans hn⟩ (Or.inl rfl))
-      exact completeSignal_integrity hm hp hown hrn htr g6
-    rw [if_neg hact] at g6
-    obtain ⟨⟨u4, s4⟩, g7, g8⟩ := bind_mem g6
-    have pre : Integrity aag σ s4 ∧ PasRefined aag s4 ∧ capsOfState s4 = capsOfState σ ∧
-        ReturnKeep σ.curThread tr σ s4 := by
-      rcases when_memS g7 with ⟨_, g7⟩ | ⟨_, g7⟩
-      swap
-      · have e : s4 = σ := (Prod.mk.inj g7).2
-        rw [e]
-        exact ⟨Integrity.refl _ _, hp, rfl, ReturnKeep.refl htr⟩
-      have k0 : SendK aag σ σ.curThread ∅ σ := SendK.start hp htr
-      obtain ⟨k, osc, hf⟩ := k0.maybeReturn hm hown htr g7
-      exact ⟨k.close_own hm hown htr hf (fun _ => rfl), k.pas, k.caps, maybeReturnSc_keep htr g7⟩
-    obtain ⟨i4, p4, c4, K⟩ := pre
-    have fin : ∀ y : Unit × State Unit, Integrity aag s4 y.2 ∧ PasRefined aag y.2 →
-        Integrity aag σ y.2 ∧ PasRefined aag y.2 := fun _ R => ⟨Integrity.trans i4 R.1, R.2⟩
-    have blocked : x ∈ ((receiveIpcBlocked blocking σ.curThread ep reply : SMonad Unit Unit) s4).1 →
-        Integrity aag σ x.2 ∧ PasRefined aag x.2 := fun hb => by
-      refine fin x (receiveIpcBlocked_iv hm blocking _ ep reply hown ⟨aag.subject, rfl, hrecv⟩ s4
-        ⟨p4, fun r er => ?_⟩ x hb)
-      obtain ⟨rsl, rr, hcp, ho⟩ := hro r er
-      exact (ReplyLocalA.of_cap hp hcp ho).of_caps c4
-    cases e0 with
-    | idleEP => exact blocked g8
-    | recvEP q => exact blocked g8
-    | sendEP q =>
-      obtain ⟨⟨u5, s5⟩, a1, a2⟩ := bind_mem g8
-      have es5 : s5 = s4 := (Prod.mk.inj (assert_memS a1).2).2
-      have hq : q ≠ [] := (assert_memS a1).1
-      rw [es5] at a2
-      obtain ⟨⟨sender, s6⟩, a3, a4⟩ := bind_mem a2
-      have es6 : s6 = s4 := (Prod.mk.inj (pure_mem a3)).2
-      have esn : sender = the q.head? := (Prod.mk.inj (pure_mem a3)).1
-      rw [es6] at a4
-      obtain ⟨s0, q', eq⟩ := List.exists_cons_of_ne_nil hq
-      have esn' : sender = s0 := by rw [esn, eq]; rfl
-      rw [esn'] at a4
-      rw [eq] at hk
+  obtain ⟨hal, hnw⟩ := I.buf htr
+  have hns : ∀ sender ts sc, σ.kheap sender = some (.tcb ts) → ts.tcbSchedContext = some sc →
+      σ.curThread ≠ sender → tr.tcbSchedContext ≠ some sc := by
+    intro sender ts sc hs a hne e
+    obtain ⟨y, k, hy, hyt⟩ := I.q.tcbSc _ _ _ htr e
+    obtain ⟨y', k', hy', hyt'⟩ := I.q.tcbSc _ _ _ hs a
+    rw [hy] at hy'
+    cases hy'
+    rw [hyt] at hyt'
+    exact hne (Option.some.inj hyt')
+  have F : RecvFacts σ.curThread ep tr σ :=
+  { thr := htr
+    al := hal
+    nw := hnw
+    head := fun sender q hk => by
       obtain ⟨ts, data, hs, hst⟩ := I.sendHead hh hc hk
-      have hne : σ.curThread ≠ s0 := I.cur.ne_queued hs (by rw [hst]; rfl)
-      obtain ⟨osc, htr4⟩ := K.thr
-      have hs4 : s4.kheap s0 = some (.tcb ts) := K.obj _ _ (Ne.symm hne) (fun _ _ e => by cases e) hs
-      obtain ⟨hal, hnw⟩ := I.buf htr
-      have hro' : ∀ r, reply = some r → aag.objAbs r = aag.subject := fun r er => by
-        obtain ⟨rsl, rr, hcp, ho⟩ := hro r er
-        exact (hp.replyCapLabel rsl r rr hcp).symm.trans ho
-      have don : ∀ sc, ts.tcbSchedContext = some sc → DonOk s4 s0 sc := by
-        intro sc a
-        obtain ⟨_, s, n, hsc, hhold, hhd⟩ := I.donOk hs a
-        have hns : tr.tcbSchedContext ≠ some sc := by
+      have hne : σ.curThread ≠ sender := I.cur.ne_queued hs (by rw [hst]; rfl)
+      exact ⟨ts, data, hs, hst, hne, fun sc a => ⟨I.donOk hs a, hns sender ts sc hs a hne⟩⟩ }
+  have rest : x ∈ ((recvRest σ.curThread ep reply blocking : SMonad Unit Unit) σ).1 →
+      Integrity aag σ x.2 ∧ PasRefined aag x.2 :=
+    recvRest_inv hm hp F hown hrecv hro hlink
+  -- after a cancel of the thread the Reply object still links
+  have reuse : ∀ (t : ObjRef) (tc : Tcb) (r : ObjRef), σ.kheap t = some (.tcb tc) → t ≠ σ.curThread →
+      (∀ ep' d, tc.tcbState ≠ .blockedOnSend ep' d) → reply = some r → ∀ s3 : State Unit,
+      Integrity aag σ s3 ∧ PasRefined aag s3 ∧ capsOfState s3 = capsOfState σ ∧ CancelKeep t ep σ s3 →
+      x ∈ ((recvRest σ.curThread ep (some r) blocking : SMonad Unit Unit) s3).1 →
+      Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+    intro t tc r htc htne hns' er s3 ⟨i3, p3, c3, K⟩ hx
+    rw [← er] at hx
+    have F3 : RecvFacts σ.curThread ep tr s3 :=
+    { thr := K.fwd _ _ (Ne.symm htne) htr
+      al := hal
+      nw := hnw
+      head := fun sender q hk => by
+        have hk0 := K.send _ hk
+        obtain ⟨ts, data, hs, hst⟩ := I.sendHead hh hc hk0
+        have hne : σ.curThread ≠ sender := I.cur.ne_queued hs (by rw [hst]; rfl)
+        have hst' : sender ≠ t := by
           intro e
-          obtain ⟨y, k, hy, hyt⟩ := I.q.tcbSc _ _ _ htr e
-          rw [hsc] at hy
-          cases hy
-          rw [hhold] at hyt
-          exact hne (Option.some.inj hyt).symm
-        obtain ⟨s', hsc', ce⟩ := K.sc sc s n hns hsc
-        refine ⟨⟨ts, hs4, a⟩, s', n, hsc', ce.2.2.1.trans hhold, fun r0 rs e => ?_⟩
-        rw [ce.2.2.2.2.2.2.1] at e
-        obtain ⟨ro, hr0, h0⟩ := hhd r0 rs e
-        have h0t : r0 ≠ σ.curThread := by
-          intro e'
-          rw [e', htr] at hr0
-          cases hr0
-        exact ⟨ro, K.obj _ _ h0t (fun _ _ e => by cases e) hr0, h0⟩
-      cases hg : data.senderCanGrant with
-      | true =>
-        exact fin x (recvTail_grant hm p4 (data := data) (ts := ts) (tr := { tr with tcbSchedContext := osc })
-          hown hne hrecv hs4 hst hg htr4 hro' (fun sc a _ => don sc a) hal hnw a4)
-      | false =>
-        refine fin x (recvTail_integrity hm p4 (data := data) (ts := ts)
-          (tr := { tr with tcbSchedContext := osc }) ?_ a4)
-        exact
-        { own := hown
-          ne := hne
-          recv := hrecv
-          snd := hs4
-          st := hst
-          noGrant := hg
-          rcv := htr4
-          replyOwn := hro'
-          link := fun r e _ gr => by
-            rw [c4]
-            exact hlink s0 ts data r hs hst hg gr e
-          don := fun sc a _ => don sc a
-          al := hal
-          nw := hnw }
+          rw [e, htc] at hs
+          cases hs
+          exact hns' _ _ hst
+        exact ⟨ts, data, K.fwd _ _ hst' hs, hst, hne, fun sc a =>
+          ⟨K.don _ _ hst' (I.donOk hs a), hns sender ts sc hs a hne⟩⟩ }
+    have R := recvRest_inv hm p3 F3 hown hrecv (fun r0 e0 => by rw [c3]; exact hro r0 e0)
+      (fun sender ts data r0 hs hst ng gr e0 => by
+        rw [c3]
+        rcases K.back _ _ hs with ⟨_, e⟩ | hs0
+        · rw [e] at hst; cases hst
+        · exact hlink sender ts data r0 hs0 hst ng gr e0) hx
+    exact ⟨Integrity.trans i3 R.1, R.2⟩
   unfold receiveIpc at h
   dsimp only at h
   obtain ⟨⟨p, s1⟩, a1, a2⟩ := bind_mem h
@@ -330,7 +391,7 @@ theorem receiveIpc_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I
   have es1 : s1 = σ := (Prod.mk.inj (pure_mem a1)).2
   rw [ep1, es1] at a2
   dsimp only at a2
-  rcases hrep with ⟨erc, er⟩ | ⟨r, rr, rsl, erc, er, hcp, ho, hfree⟩
+  rcases hrep with ⟨erc, er⟩ | ⟨r, rr, rsl, erc, er, hcp, hhr, ho⟩
   · rw [erc] at a2
     rw [er] at rest
     dsimp only at a2
@@ -342,14 +403,17 @@ theorem receiveIpc_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I
          rw [(Prod.mk.inj e5).1, (Prod.mk.inj e5).2] at b2
          exact b2)
   · rw [erc] at a2
-    rw [er] at rest
     dsimp only at a2
-    refine rest ?_
-    have skip : ∀ {β : Type} (k : SMonad Unit β) (y : β × State Unit),
-        y ∈ ((getReplyTcb r >>= fun tptr =>
+    have go : ∀ (k : SMonad Unit Unit) (s3 : State Unit), x ∈ (k s3).1 → (∀ y : Unit × State Unit,
+        y ∈ (k s3).1 → y ∈ ((recvRest σ.curThread ep (some r) blocking : SMonad Unit Unit) s3).1) →
+        x ∈ ((recvRest σ.curThread ep (some r) blocking : SMonad Unit Unit) s3).1 := fun _ _ h f => f _ h
+    have main : ∀ (k : SMonad Unit Unit),
+        x ∈ ((getReplyTcb r >>= fun tptr =>
           NonDet.when (tptr ≠ none ∧ the tptr ≠ σ.curThread) (cancelIpc (the tptr)) >>= fun _ => k :
-            SMonad Unit β) σ).1 → y ∈ (k σ).1 := by
-      intro β k y hy
+            SMonad Unit Unit) σ).1 →
+        (∀ s3 : State Unit, x ∈ (k s3).1 → x ∈ ((recvRest σ.curThread ep (some r) blocking : SMonad Unit Unit) s3).1) →
+        Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+      intro k hy hk
       obtain ⟨⟨tptr, s2⟩, b1, b2⟩ := bind_mem hy
       have b1' : (∃ z, σ.kheap r = some (.reply z) ∧ tptr = z.replyTcb) ∧ s2 = σ := by
         unfold getReplyTcb NonDet.liftM at b1
@@ -360,20 +424,44 @@ theorem receiveIpc_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I
       obtain ⟨⟨z, hz, et⟩, es2⟩ := b1'
       rw [es2] at b2
       obtain ⟨⟨u, s3⟩, b3, b4⟩ := bind_mem b2
-      rcases when_memS b3 with ⟨⟨c1, c2⟩, _⟩ | ⟨_, b3⟩
-      · rcases hfree z hz with e | e
-        · exact absurd (et.trans e) c1
-        · exact absurd (by rw [et, e]; rfl) c2
+      have b5 := hk s3 b4
+      rcases when_memS b3 with ⟨⟨c1, c2⟩, b3⟩ | ⟨_, b3⟩
+      swap
       · have es3 : s3 = σ := (Prod.mk.inj b3).2
-        rw [es3] at b4
-        exact b4
-    have h3 := skip _ _ a2
+        rw [es3, ← er] at b5
+        exact rest b5
+      obtain ⟨t, ht⟩ := Option.ne_none_iff_exists'.1 c1
+      rw [ht] at b3 c2
+      have htne : t ≠ σ.curThread := c2
+      obtain ⟨z', hz', hblk⟩ := I.k.replyCap rsl r rr hhr hcp
+      rw [hz] at hz'
+      cases hz'
+      obtain ⟨tc, htc, hst⟩ := hblk t (et.symm.trans ht)
+      have hrown : aag.objAbs r = aag.subject := (hp.replyCapLabel rsl r rr hcp).symm.trans ho
+      rcases hst with hst | ⟨ep', d, hst⟩
+      · have hrp : (aag.subject, .reply, aag.objAbs t) ∈ aag.policy := by
+          rw [← ho]
+          exact hp.objs _ _ _ (.replyCapTcb rsl r t .reply ⟨rr, hcp, Or.inl rfl, z, hz, et.symm.trans ht⟩)
+        exact reuse t tc r htc htne (fun _ _ e => by rw [hst] at e; cases e) er s3
+          (cancelCaller hm hp I htc hst hrown hrp b3) b5
+      · refine reuse t tc r htc htne (fun _ _ e => by rw [hst] at e; cases e) er s3
+          (cancelReceiver hm hp I htc hst hrown (fun y hy hmem qs e => ?_) b3) b5
+        obtain ⟨y', hy', hq⟩ := I.k.epCap sl ep b R hh hc
+        rw [hy] at hy'
+        cases hy'
+        obtain ⟨xt, hxt, hq'⟩ := hq t hmem
+        rw [htc] at hxt
+        cases hxt
+        rw [e, hst] at hq'
+        obtain ⟨_, h⟩ := hq'
+        cases h
     first
-      | exact h3
-      | (obtain ⟨⟨rp, s2⟩, b1, b2⟩ := bind_mem h3
-         have e5 : (rp, s2) = (some r, σ) := pure_mem b1
-         rw [(Prod.mk.inj e5).1, (Prod.mk.inj e5).2] at b2
-         exact b2)
+      | exact main _ a2 (fun _ h => h)
+      | exact main _ a2 (fun s3 h => by
+          obtain ⟨⟨rp, s4⟩, b1, b2⟩ := bind_mem h
+          have e5 : (rp, s4) = (some r, s3) := pure_mem b1
+          rw [(Prod.mk.inj e5).1, (Prod.mk.inj e5).2] at b2
+          exact b2)
 
 end
 
