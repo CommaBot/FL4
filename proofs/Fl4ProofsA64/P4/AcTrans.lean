@@ -378,22 +378,16 @@ theorem TcbRun.trans {a b c : Option KernelObject} (h1 : TcbRun a b) (h2 : TcbRu
 
 theorem atomic_tcbRun {aag : PASA L} {activate : Prop} {subjects : Set L} {l : L} {ko ko' : Option KernelObject}
     (h : IntegrityAtomic aag activate subjects l ko ko') (hl : l ∉ subjects) : TcbRun ko ko' := by
-  have keep : ∀ {t t' : Tcb}, (t'.tcbState = t.tcbState ∨ t'.tcbState ≠ .ext .runningVM) →
-      TcbRun (some (.tcb t)) (some (.tcb t')) := fun hs t'' h hr => by
-    simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
-    subst h
-    rcases hs with e | e
-    · exact ⟨t, rfl, by rw [e] at *; exact hr⟩
-    · exact absurd hr e
-  have none_tcb : ∀ {k k' : KernelObject}, (∀ t, k' ≠ .tcb t) → TcbRun (some k) (some k') := fun hk' t' h =>
-    absurd (Option.some.inj h) (hk' t')
+  unfold TcbRun
+  intro t' h' hr
   cases h <;> first
-    | exact absurd ‹_› hl
-    | exact none_tcb (by simp)
-    | exact keep (Or.inl rfl)
-    | exact keep (Or.inr (by simp))
-    | exact keep (Or.inr (by rename_i hh; simp [hh]))
-    | skip
+    | (rename_i hs; exact absurd hs hl)
+    | (exfalso; simp at h')
+    | (simp only [Option.some.injEq, KernelObject.tcb.injEq] at h'; subst h'
+       first
+         | exact ⟨_, rfl, by simpa using hr⟩
+         | (exfalso; simp_all)
+         | (exfalso; rename_i hh; rcases hh with hh | hh | hh <;> simp_all))
 
 theorem mem_hBackB (hobj : ∀ x, IntegrityObj (IntegrityAtomic aag activate subjects (aag.objAbs x)) (σ.kheap x)
     (σ'.kheap x)) :
