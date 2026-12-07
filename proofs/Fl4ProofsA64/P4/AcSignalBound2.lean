@@ -68,8 +68,8 @@ theorem SendK.donateWake (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ
   refine ⟨k8, by rw [e8, updHeap_eq], fun q a b => ?_, ?_⟩
   · rw [e8, updHeap_ne a, e7', updHeap_ne b]
   · obtain ⟨rfl, rfl⟩ := hsm
-    refine ⟨_, ?_⟩
     rw [e8, updHeap_ne (Ne.symm hsp), e7', updHeap_eq]
+    exact ⟨_, rfl⟩
 
 /-- **`maybeDonateSc p n`** to the deferred thread `p` that receives on `n` (the subject notifies `n`). -/
 theorem SendK.maybeDonateWake (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {n : ObjRef}
