@@ -46,6 +46,7 @@ theorem decodeVcpuReadRegister_shape {args : List Word} {cap : ArchCap} {σ : St
   | nil => exact (thrE h).elim
   | cons r _ =>
     cases cap <;> try exact (thrE h).elim
+    dsimp only at h
     split_ifs at h
     · exact (thrE h).elim
     · rw [(returnOk_ok h).1]; trivial
@@ -61,6 +62,7 @@ theorem decodeVcpuWriteRegister_shape {args : List Word} {cap : ArchCap} {σ : S
     | nil => exact (thrE h).elim
     | cons v _ =>
       cases cap <;> try exact (thrE h).elim
+      dsimp only at h
       split_ifs at h
       · exact (thrE h).elim
       · rw [(returnOk_ok h).1]; trivial
@@ -73,6 +75,7 @@ theorem decodeVcpuInjectIrq_shape {args : List Word} {cap : ArchCap} {σ : State
   | nil => exact (thrE h).elim
   | cons r _ =>
     cases cap <;> try exact (thrE h).elim
+    dsimp only at h
     obtain ⟨a1, s1, -, h1⟩ := bindE_ok h
     obtain ⟨a2, s2, -, h2⟩ := bindE_ok h1
     obtain ⟨a3, s3, -, h3⟩ := bindE_ok h2
@@ -94,6 +97,7 @@ theorem decodeVcpuAckVppi_shape {args : List Word} {cap : ArchCap} {σ : State U
   | nil => exact (thrE h).elim
   | cons r _ =>
     cases cap <;> try exact (thrE h).elim
+    dsimp only at h
     obtain ⟨a1, s1, -, h1⟩ := bindE_ok h
     cases hv : irqVppiEventIndex (ucast irqLen r) with
     | none => rw [hv] at h1; exact (thrE h1).elim
@@ -110,10 +114,7 @@ theorem decodeVcpuInvocation_shape {label : Word} {args : List Word} {cap : Arch
   generalize invocationType label = t at h
   rcases t with g | a
   · dsimp only at h; exact (thrE h).elim
-  · cases a <;> dsimp only at h <;>
-      first | exact decodeVcpuSetTcb_shape h | exact decodeVcpuReadRegister_shape h
-        | exact decodeVcpuWriteRegister_shape h | exact decodeVcpuInjectIrq_shape h
-        | exact decodeVcpuAckVppi_shape h | exact (thrE h).elim
+  · cases a <;> dsimp only at h <;> first | exact decodeVcpuSetTcb_shape h | exact decodeVcpuReadRegister_shape h | exact decodeVcpuWriteRegister_shape h | exact decodeVcpuInjectIrq_shape h | exact decodeVcpuAckVppi_shape h | exact (thrE h).elim
 
 end
 
