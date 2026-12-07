@@ -2698,6 +2698,7 @@ import Fl4ProofsA64.P4.AcVcpuLink
 import Fl4ProofsA64.P4.AcVcpuRun
 import Fl4ProofsA64.P4.AcVcpuCheck
 import Fl4ProofsA64.P4.AcVcpuExit
+import Fl4ProofsA64.P4.AcVcpuBudget
 import Fl4ProofsA64.P4.AcFinInvIpc
 import Fl4ProofsA64.P4.AcFinInvCancel
 import Fl4ProofsA64.P4.AcFinInvArms
