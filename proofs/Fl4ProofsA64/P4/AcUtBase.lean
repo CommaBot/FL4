@@ -72,7 +72,7 @@ theorem stateVrefs_subset_noEdge {σ σ' : State Z}
   have key : ∀ q sh, VsReach σ' q sh → σ'.kheap q = σ.kheap q → VsReach σ q sh := by
     intro q sh hr
     induction hr with
-    | pool hi p hp => intro _; exact .pool hi p (by rw [← ha]; exact hp)
+    | pool hi p f hp hf => intro hu; exact .pool hi p f (by rw [← ha]; exact hp) (by rw [← hu]; exact hf)
     | root pl sh0 r ko0 hr' hk' hpe ih =>
       intro hu
       have hu' := noEdge_unchanged hk hk' (Or.inl ⟨r, hpe⟩)

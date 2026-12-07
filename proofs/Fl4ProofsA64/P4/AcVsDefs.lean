@@ -88,7 +88,8 @@ def VsEdge (ko : KernelObject) (sh : Nat) : Set (ObjRef × Auth) :=
 /-- **The tables reached from the ASID table** (module docstring), each with the shift of its entries. A pool is
 reached with shift `0` (unused). -/
 inductive VsReach (σ : State Z) : ObjRef → Nat → Prop where
-  | pool (hi : AsidHighIndex) (p : ObjRef) : σ.archState.armAsidTable hi = some p → VsReach σ p 0
+  | pool (hi : AsidHighIndex) (p : ObjRef) (f : AsidPool) :
+      σ.archState.armAsidTable hi = some p → σ.kheap p = some (.archObj (.asidPool f)) → VsReach σ p 0
   | root (pl : ObjRef) (sh : Nat) (r : ObjRef) (ko : KernelObject) :
       VsReach σ pl sh → σ.kheap pl = some ko → PoolEnt ko r → VsReach σ r (rootShift (σ.kheap r))
   | child (q : ObjRef) (sh : Nat) (ko : KernelObject) (e : PTE) (p : ObjRef) :
@@ -196,7 +197,7 @@ theorem VsReach.of_keep {σ σ' : State Z} (h : VsKeepA σ σ') {q : ObjRef} {sh
   have ht := h.table
   have key : ∀ q ko, σ'.kheap q = some ko → IsVsObj ko → σ.kheap q = some ko := fun q ko hk hv => (h.obj q hv).1 hk
   induction hr with
-  | pool hi p hp => exact .pool hi p (by rw [← ht]; exact hp)
+  | pool hi p f hp hf => exact .pool hi p f (by rw [← ht]; exact hp) ((h.obj p (by simp [IsVsObj])).1 hf)
   | root pl sh r ko hr hk hpe ih =>
     rw [h.rootShift r]
     exact .root pl sh r ko ih (key pl ko hk hpe.vs) hpe
