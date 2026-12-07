@@ -158,7 +158,7 @@ theorem atomic_tcbStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l : 
       exact ⟨t, rfl, rfl, rfl, fun hc => by simp [canReceiveIpc] at hc⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
-      exact ⟨_, rfl, fun h' => by rw [hst] at h'; cases h'⟩
+      exact ⟨_, rfl, fun h' => by simp [hst] at h'⟩
   | tcbActivateRun t hrs hact =>
     refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
