@@ -59,36 +59,38 @@ theorem performExtFlush_step {σ : State Z} (hp : PasRefined aag σ) (i : VSpace
 
 /-- **A loop of `capInsert`s of derived caps into subject-owned slots** keeps `Integrity` and `PasRefined`. -/
 theorem mapMx_capInsert {src : CslotPtr} (hs : aag.objAbs src.1 = aag.subject) {f : Nat × CslotPtr → Cap}
-    (hpol : ∀ d : Nat × CslotPtr, aag.objAbs d.2.1 = aag.subject → ∀ σ' : State Z, CapPolicyOk aag σ' d.2.1 (f d)) :
-    ∀ (l : List (Nat × CslotPtr)) {σ : State Z} {x : Unit × State Z}, PasRefined aag σ →
+    {P : Nat × CslotPtr → Prop}
+    (hpol : ∀ d : Nat × CslotPtr, P d → aag.objAbs d.2.1 = aag.subject → ∀ σ' : State Z, CapPolicyOk aag σ' d.2.1 (f d)) :
+    ∀ (l : List (Nat × CslotPtr)) {σ : State Z} {x : Unit × State Z}, (∀ d ∈ l, P d) → PasRefined aag σ →
       (∀ d ∈ l, aag.objAbs d.2.1 = aag.subject) →
       x ∈ ((NonDet.mapMx (fun d : Nat × CslotPtr => capInsert (f d) src d.2) l : SMonad Z Unit) σ).1 →
       Integrity aag σ x.2 ∧ PasRefined aag x.2
-  | [], σ, x, hp, _, h => by
+  | [], σ, x, _, hp, _, h => by
     have e : x = ((), σ) := h
     rw [e]
     exact ⟨Integrity.refl _ _, hp⟩
-  | a :: rest, σ, x, hp, ho, h => by
+  | a :: rest, σ, x, hP, hp, ho, h => by
     obtain ⟨⟨u, s1⟩, h1, h2⟩ := bind_mem (show x ∈ ((capInsert (f a) src a.2 >>= fun _ =>
       NonDet.mapMx (fun d : Nat × CslotPtr => capInsert (f d) src d.2) rest : SMonad Z Unit) σ).1 from h)
-    obtain ⟨i1, p1⟩ := capInsert_step_pol hp hs (ho a (List.mem_cons_self ..)) (fun σ' => hpol a (ho a (List.mem_cons_self ..)) σ') h1
-    obtain ⟨i2, p2⟩ := mapMx_capInsert hs hpol rest p1 (fun d hd => ho d (List.mem_cons_of_mem _ hd)) h2
+    obtain ⟨i1, p1⟩ := capInsert_step_pol hp hs (ho a (List.mem_cons_self ..)) (fun σ' => hpol a (hP a (List.mem_cons_self ..)) (ho a (List.mem_cons_self ..)) σ') h1
+    obtain ⟨i2, p2⟩ := mapMx_capInsert hs hpol rest (fun d hd => hP d (List.mem_cons_of_mem _ hd)) p1 (fun d hd => ho d (List.mem_cons_of_mem _ hd)) h2
     exact ⟨Integrity.trans i1 i2, p2⟩
 
 /-- **`performDeriveSubframe`**: the derived frame caps are `AuthDerived` from the source cap, the destinations are the
 subject's. -/
 theorem performDeriveSubframe_step {σ : State Z} (hp : PasRefined aag σ) (iv : Fl4SubframeInvocation) {srcCap : Cap}
     (hs : aag.objAbs iv.src.1 = aag.subject) (hsrc : capsOfState σ iv.src = some srcCap)
-    (hder : ∀ n : Nat, AuthDerived (.archObjectCap (.frameCap (iv.base + BitVec.ofNat 64 (n * 4096)) iv.rights
+    (hder : ∀ n < iv.dests.length, AuthDerived (.archObjectCap (.frameCap (iv.base + BitVec.ofNat 64 (n * 4096)) iv.rights
       .armSmallPage false none)) srcCap)
     (hd : ∀ d ∈ iv.dests, aag.objAbs d.1 = aag.subject) {x : Unit × State Z}
     (h : x ∈ ((performDeriveSubframe iv : SMonad Z Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   unfold performDeriveSubframe at h
   refine mapMx_capInsert (f := fun d => .archObjectCap (.frameCap (iv.base + BitVec.ofNat 64 (d.1 * 4096)) iv.rights
-    .armSmallPage false none)) hs (fun d hdo σ' => ?_) _ hp (fun d hdm => ?_) h
+    .armSmallPage false none)) (P := fun d => d.1 < iv.dests.length) hs (fun d hlt hdo σ' => ?_) _
+    (fun d hdm => List.mem_range.1 (List.of_mem_zip hdm).1) hp (fun d hdm => ?_) h
   · have h0 : CapPolicyOk aag σ iv.src.1 srcCap := CapPolicyOk.of_slot hp hsrc
-    have h1 := CapPolicyOk.of_derived h0 (hder d.1) (fun _ _ h => h)
+    have h1 := CapPolicyOk.of_derived h0 (hder d.1 hlt) (fun _ _ h => h)
     have h2 : CapPolicyOk aag σ d.2.1 (.archObjectCap (.frameCap (iv.base + BitVec.ofNat 64 (d.1 * 4096)) iv.rights
         .armSmallPage false none)) := CapPolicyOk.relabel h1 (by rw [hdo, hs])
     exact CapPolicyOk.stateFree h2 (fun r r' e => by cases e) σ'

@@ -155,7 +155,7 @@ theorem fl4PerformVcpuInv_step {σ : State Unit} (hp : PasRefined aag σ) (hK : 
 def Fl4ArchInvOk (aag : PASA L) (σ : State Unit) : Fl4ArchInvocation → Prop
   | .spec i => VsArchInvOk aag σ i
   | .deriveSubframe iv => ∃ srcCap, aag.objAbs iv.src.1 = aag.subject ∧ capsOfState σ iv.src = some srcCap ∧
-      (∀ n : Nat, AuthDerived (.archObjectCap (.frameCap (iv.base + BitVec.ofNat 64 (n * 4096)) iv.rights
+      (∀ n < iv.dests.length, AuthDerived (.archObjectCap (.frameCap (iv.base + BitVec.ofNat 64 (n * 4096)) iv.rights
         .armSmallPage false none)) srcCap) ∧ ∀ d ∈ iv.dests, aag.objAbs d.1 = aag.subject
   | .testAndClearAccessed _ => True
   | .extVSpace i => ExtInvOk aag σ i

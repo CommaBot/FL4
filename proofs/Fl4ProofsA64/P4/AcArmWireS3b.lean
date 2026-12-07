@@ -4,7 +4,7 @@ facts it takes from the entry (`ArmFacts`, `NtfnQueueBlockedA` by `sigSet_queueB
 premises bundled as `RestHooksA`, so the Send and combined entry tops carry one hook record instead of `ArmRest`.
 
 `RestHooksA` (all **not yet theorems**, S3b-A2 / S2f / line (b) replace them): `TcbHooks` (`susp`/`restart` S2f's c1,
-`scOwn` needs a design clause), `hnw` (from `AcInvFrA`), `FinFacts` at the post-budget state (`Inv0`, `NotRecvBound`: line (b)),
+the bound-SC ownership clause is `TcbHooks.sched` / `TcbScLink`, with `InstKeeps`), `hnw` (from `AcInvFrA`), `FinFacts` at the post-budget state (`Inv0`, `NotRecvBound`: line (b)),
 `hNtfn` (design clause), `hYield` (retired with line (b)), `hFl` (VCPU flush keeps TCBs), `hNV` (the inject label's decoder
 outside a VCPU cap). New module.
 -/
