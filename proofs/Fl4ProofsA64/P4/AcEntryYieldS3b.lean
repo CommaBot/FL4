@@ -3,7 +3,7 @@ P4 (DESIGN.md §9), S3b, AArch64: **`handleYield`** (`yield_kept`) and the Rust-
 (`kernelEntryYield_integrityA`).
 
 The body refinement is `syscallYield_midA` (P3). Premises: its premises (`SysChargeA` [J], [P] `hLimit` and the
-platform), the policy flags, `FinVm` [S]. New module.
+platform), the policy flags, [P] `hV` (`numListRegs ≤ 64` at the body's outcomes). New module.
 -/
 import Fl4ProofsA64.P4.AcEntrySendS3b
 import Fl4ProofsA64.P4.AcSched2

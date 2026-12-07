@@ -5,8 +5,7 @@ NBSendWait). The second half of a combined call runs from the first half's recor
 `IpcInvA`, since a passive server has no scheduling context there.
 
 Premises: those of `syscallRecv_refinesA` / `syscallComb_refinesA`, the policy flags, [P] `hMax`, debug reply off for the
-combined calls, `FinVm` [S]; for the combined calls also `ArmEnv`, `hHooks` (`RestHooksA`: S3b-A's
-named hooks, not yet theorems) and `hNoVM` [S], both guarded by the run (`AtPostBudgetA`). New module.
+combined calls, [P] `hV` (`numListRegs ≤ 64` at the body's outcomes); for the combined calls also `ArmEnv` and `hNoVM` [S], run-guarded (`AtPostBudgetA`). New module.
 -/
 import Fl4ProofsA64.P4.AcEntrySendS3b
 import Fl4ProofsA64.P4.AcRecvS3b

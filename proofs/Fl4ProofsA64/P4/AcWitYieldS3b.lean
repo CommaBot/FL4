@@ -4,7 +4,7 @@ P4 (DESIGN.md §9), S3b-W, AArch64: **`kernelEntryYield_integrityA` is not vacuo
 `SysYield` reads no message, and P3's yield entry (`syscallYield_midA`) asks no scope premise, so the Send witness world
 (`witS` / `witSA`) serves: every binder is a generic piece of the P3 witness (`wit_kRunsG` with the yield number in range,
 `wit_entryIn`, `wit_hCharge`, `wit2b_hGapA`, `ar1_faultEnv`, `ar1_finPlat`, `ar1_limit`). The policy is `wsAag`
-(`AcWitPolS3b`). Hypothesis: `hV` (`FinFacts` at the outcome, line (b)). Named premises: `OpaqueWA` [P], the witness parameters.
+(`AcWitPolS3b`). Named premises: [P] `OpaqueWA`, `hV` (`numListRegs ≤ 64` at the body's outcomes), the witness parameters.
 New module.
 -/
 import Fl4ProofsA64.P4.AcWitPolS3b

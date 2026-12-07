@@ -1,10 +1,7 @@
 /-
 P4 (DESIGN.md §9), S3b, AArch64: **`ArmRest` at the syscall-entry record** (`armRest_entry`): S3b-A's `armRest_of_factsB` with the
 facts it takes from the entry (`ArmFacts`, `NtfnQueueBlockedA` by `sigSet_queueBlocked`) derived, and its remaining named
-premises bundled as `RestHooksA`, so the Send and combined entry tops carry one hook record instead of `ArmRest`.
-
-`RestHooksA` (all **not yet theorems**, S2f / line (b) replace them): `FinFacts` at the post-budget state (`Inv0`: line (b)),
-`hYield` is retired (`yieldPre_of_links`). `ArchInvOk` is `ArmEnv.arch`
+premises derived too. `hYield` is retired (`yieldPre_of_links`). `ArchInvOk` is `ArmEnv.arch`
 (`ArchInvOk.of_ipa`: only the platform width remains). New module.
 -/
 import Fl4ProofsA64.P4.AcArmRestS3b

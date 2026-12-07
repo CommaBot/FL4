@@ -3,8 +3,7 @@ P4 (DESIGN.md §9), E2, AArch64: **`kernelEntry_runExit_integrityA` / `kernelEnt
 P3 guest-exit witness world** (`wit_runExit_integrityA`, `wit_runVppi_integrityA`).
 
 Every binder is a field of P3's `wit_exitHyps` / `wit_vppiHyps` (`A64Wit3TopA`: the Send witness world `witS` / `witSA`, the
-`VcpuExitInA` at the root task, the exit body's one outcome). The policy is `wsAag` (`AcWitPolS3b`). The scoped fact `hV`
-(`FinFacts` at the outcome) is **proved**: P3's `wit_exit_noVm` / `wit_vppi_noVm` (no thread of the outcome runs a guest).
+`VcpuExitInA` at the root task, the exit body's one outcome). The policy is `wsAag` (`AcWitPolS3b`). [P] `hLR`.
 Named premises: `OpaqueWA` [P], the witness parameters. New module.
 -/
 import Fl4ProofsA64.P4.AcWitPolS3b

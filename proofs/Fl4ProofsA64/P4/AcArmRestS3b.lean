@@ -2,8 +2,7 @@
 P4 (DESIGN.md §9), S3b-A, AArch64: **`ArmRest`, per arm**: `DecPost` for the notification cap, (TCB, SchedContext caps and the VCPU
 InjectIRQ label in the following sections), joining the decoder's inversion to the performed arm (`AcShellArmsS3b`'s pattern).
 
-Premises (named): the S1 scoped facts at the invocation's start `Inv0 σ` and `BoundShape` (carried by the entry top as
-`FinFacts`; to be retired by S1's author). New module; no S3b-top file is edited.
+Premises (named): `BoundShape` at the invocation's start. New module; no S3b-top file is edited.
 -/
 import Fl4ProofsA64.P4.AcDispatchS3b
 import Fl4ProofsA64.P4.AcPerformTcbS3b

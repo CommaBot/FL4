@@ -7,7 +7,7 @@ half of `ReplyRecv` is a no-op and the second half the cap-fault receive) the pr
 instantiated as for Send (`AcWitSyscallS3b`): the P3 side is `CombEntryHyps`, the policy is `wsAag`, `hown`, the flags and
 `hNoVM` are proved (`wit_pc`, `budgetOk_vm`, `wit_noVmC`).
 
-Hypotheses (not yet theorems; see `handoff/a64p9-p4-hooks.md`): `ArmEnv`'s [W] hooks (`ArchInvOk`, `FinRest`, `ArchFinOk`) and `hHooks` (`RestHooksA`). `FinFacts` at the outcome (`Inv0`, the `runningVM` clause) is `wit_combNoVm`. Arms exercised: first half `lookupFail`, second half the cap-fault receive. Named premises:
+Hypotheses (not yet theorems; see `handoff/a64p9-p4-hooks.md`): `ArmEnv`'s [W] hooks (`ArchInvOk`, `FinRest`, `ArchFinOk`). [P] `hLR` (`numListRegs ≤ 64` at the body's outcomes). Arms exercised: first half `lookupFail`, second half the cap-fault receive. Named premises:
 `OpaqueWA` [P], the witness parameters. New module.
 -/
 import Fl4ProofsA64.P4.AcWitPolS3b

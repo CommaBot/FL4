@@ -5,10 +5,8 @@ P4 (DESIGN.md §9), E3, AArch64: **Rust-level integrity of the virtualisation IR
 * `acceptedPrefix`: the timestamp and budget steps keep `Integrity`, `PasRefined` and the current thread;
 * `vgicMaint_integrity` / `vppiEvent_integrity`: the handlers, a fault of the current thread; the vPPI one first masks the
   line of its bound VCPU (the subject's, `PasRefined.tcb_vcpu_owned`) and the interrupt;
-* `finish_of_fault`: `fl4Finish_sig` at P3's record. `FinVm` ([S]: no thread runs a guest after the body) is the one
-  guarded hypothesis `hV`, as in the other entry tops.
 Premises: those of P3's `kernelEntry_vgicA` / `kernelEntry_vppiA`, the policy flags, [P] `hMax`, `PasRefined` and the current
-thread the subject's at entry, [S] `hV`. No [W], no hook. New module.
+thread the subject's at entry, [P] `hV` (`numListRegs ≤ 64` at the body's outcomes). No [W], no hook. New module.
 -/
 import Fl4ProofsA64.P4.AcVmSched
 import Fl4ProofsA64.P4.AcEntryRunExitS3b

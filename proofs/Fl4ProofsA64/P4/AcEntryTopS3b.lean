@@ -8,7 +8,7 @@ P4 (DESIGN.md §9), S3b, AArch64: **the syscall entry's integrity, composed from
   decomposition from the body (`syscall*_midA`), the finish half from the record (`fl4Finish_of_rel`).
 
 Premises: those of the P3 entry (`ArchSwFA`, `FinPlatA`, `hGap`), the policy flags, [P] `hMax`, `hD` (the dispatcher,
-still to be discharged per call class) and `FinVm` ([S]). New module.
+still to be discharged per call class) and [P] `hV` (`numListRegs ≤ 64` at the body's outcomes). New module.
 -/
 import Fl4ProofsA64.P4.AcEntryFrontS3b
 import Fl4ProofsA64.P4.AcFinIpc

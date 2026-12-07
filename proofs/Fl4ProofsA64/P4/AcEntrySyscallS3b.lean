@@ -4,8 +4,7 @@ dispatch over the Send, Recv, combined and Yield tops. (`kernelEntry_integrityA`
 
 Premises beyond the class tops' platform and policy ones:
 * `Sc` (`SysScopeA`): the P3 body refinements' scope premises, each asked only for its class;
-* `D` (`EntryDebtA`): **everything P4 has not proved yet** (`RestHooksA`,
-  `FinVm` [S], the VCPU scope [S]). Discharging one of them changes this record, not the theorem.
+* `D` (`EntryDebtA`): the run-guarded hypotheses of the call classes (`noVM` [S], `preempt` [S], `finish` [P]).
 `ArchInvOk` is not a premise (`ArchInvOk.of_ipa`, [P] `hI`). New module.
 -/
 import Fl4ProofsA64.P4.AcFinThread

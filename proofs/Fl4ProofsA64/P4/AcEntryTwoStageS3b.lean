@@ -11,9 +11,7 @@ P4 (DESIGN.md §9), S3b, AArch64: **the two-stage composition of the entry integ
 `kernelEntry_integrityA2` re-runs the composition of `kernelEntry_stage3A` (`kCodeA_body`, `reachedResultA`,
 `A64RelS3.finishA`) keeping the intermediate state σp, so both halves attach to the same σp, and joins them by
 `Integrity.trans` (`WP.spec_mono`). No premise beyond `kernelEntry_recGA`'s, the policy flags, [P] `hMax`, `BodyIntegrity`
-(the body half, the rest of S3b) and `FinVm`, the scoped [S] facts at σp the finish still carries:
-`Inv0` (to be split: yield half retired by S3b, the VCPU half stays [S] until S4); `NotRecvBound` is gone (S1b: `BoundShape`
-is derived from the record).
+(the body half, the rest of S3b) and [P] `hV` (`numListRegs ≤ 64` at the body's outcomes); the guest facts come from the record (`postSchedVm_of_rec`).
 -/
 import Fl4ProofsA64.P4.AcVmSched
 import Fl4ProofsA64.P4.AcBridge
