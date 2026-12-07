@@ -30,7 +30,7 @@ theorem lookupSlot_owned {σ : State Z} (hp : PasRefined aag σ) (hroot : RootAl
   rw [rootShift_noext hnx] at hreach
   obtain ⟨q, hq, hr, hP⟩ := ptLookupSlot_reach (fun q => aag.objAbs q = aag.subject)
     (fun q sh ko e hk hpe ht hr hsh hq => owned_child hp hr hk hpe ht hsh hq) hw hal hreach (vspaceForAsid_owned hp hv hasid)
-  rw [← hq]; exact ⟨hP, hr⟩
+  rw [hq]; exact ⟨hP, hr⟩
 
 /-- A cap mapped at an ASID the subject holds has its edges in the policy when the unmapped cap has. -/
 theorem CapPolicyOk.setFrameMap {σ : State Z} {x : ObjRef} {p : ObjRef} {R : CapRights} {sz : VMPageSize} {d : Bool}
@@ -74,7 +74,7 @@ theorem ptrFromPAddr_addrFromPPtr (p : ObjRef) : ptrFromPAddr (addrFromPPtr p) =
 theorem frameMap_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot : RootAlignedA σ)
     (lvUniq : ∀ q sh sh', VsReach σ q sh → VsReach σ q sh' → sh = sh')
     {label : Data} {args : List Data} {cte : CslotPtr} {cap : ArchCap} {ex : List (Cap × CslotPtr)}
-    {inv : ArchInvocation} {s' : State Z} (hc : HeldAt aag σ cte (.archObjectCap cap))
+    {inv : ArchInvocation} {s' : State Unit} (hc : HeldAt aag σ cte (.archObjectCap cap))
     (hex : ∀ c ∈ ex, HeldAt aag σ c.2 c.1)
     (h : (Except.ok inv, s') ∈ ((decodeFrInvMap label args cte cap ex : SEMonad Unit ArchInvocation) σ).1) :
     VsArchInvOk aag σ inv := by
