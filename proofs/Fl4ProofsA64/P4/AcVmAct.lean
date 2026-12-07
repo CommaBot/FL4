@@ -44,8 +44,8 @@ theorem CapKeep.of_frameC {σ σ' : State Z} (hf : FrameC σ σ') : CapKeep σ �
 
 theorem VmFacts.of_frameC {σ σ' : State Z} (h : VmFacts σ) (hf : FrameC σ σ') : VmFacts σ' where
   lr := by rw [hf.arch]; exact h.lr
-  bound n x t tc hn hb ht := h.bound n x t tc (hf.back hn (by rintro ⟨a, b, e⟩; cases e)) hb
-    (hf.back ht (by rintro ⟨a, b, e⟩; cases e))
+  bound n x t tc u tu hu hb hn hx ht := h.bound n x t tc u tu (hf.back hu (by rintro ⟨a, b, e⟩; cases e)) hb
+    (hf.back hn (by rintro ⟨a, b, e⟩; cases e)) hx (hf.back ht (by rintro ⟨a, b, e⟩; cases e))
   boundN p t n y hp hb hn := h.boundN p t n y (hf.back hp (by rintro ⟨a, b, e⟩; cases e)) hb
     (hf.back hn (by rintro ⟨a, b, e⟩; cases e))
   frame sl p R sz dev md hh hc := h.frame sl p R sz dev md (hf.holder hh) (by rw [← hf.caps]; exact hc)

@@ -19,10 +19,12 @@ noncomputable section
 
 variable {Z : Type} [StateExt Z]
 
-/-- Global bound-notification symmetry: a notification's bound thread's TCB points back at it. -/
+/-- Bound-notification symmetry, for the notifications some TCB is bound to: a notification's bound thread's TCB points back
+at it (the global form is not derivable from the record: it has no cover of the spec notifications). -/
 def BoundSym (σ : State Z) : Prop :=
-  ∀ n x t tc, σ.kheap n = some (.notification x) → x.ntfnBoundTcb = some t →
-    σ.kheap t = some (.tcb tc) → tc.tcbBoundNotification = some n
+  ∀ n x t tc u tu, σ.kheap u = some (.tcb tu) → tu.tcbBoundNotification = some n →
+    σ.kheap n = some (.notification x) → x.ntfnBoundTcb = some t → σ.kheap t = some (.tcb tc) →
+    tc.tcbBoundNotification = some n
 
 /-- **The VCPU-finish heap facts.** -/
 structure VmFacts (σ : State Z) : Prop where
@@ -115,10 +117,11 @@ theorem VmFacts.of_update {σ σ' : State Z} (h : VmFacts σ) {d : ObjRef} {old 
         rw [hold, e, Option.some.inj ht]
       · rw [Function.update_of_ne hx] at ht; exact ht
   refine { lr := hl ▸ h.lr, bound := ?_, boundN := ?_, frame := ?_ }
-  · intro n x t tc hn hb ht
+  · intro n x t tc u tu hu hb hn hx ht
+    obtain ⟨tu0, hu0, e0, -⟩ := backT u tu hu
     obtain ⟨x0, hn0, e⟩ := backN n x hn
     obtain ⟨tc0, ht0, e1, -⟩ := backT t tc ht
-    rw [e1]; exact h.bound n x0 t tc0 hn0 (e ▸ hb) ht0
+    rw [e1]; exact h.bound n x0 t tc0 u tu0 hu0 (e0 ▸ hb) hn0 (e ▸ hx) ht0
   · intro p t n y hp hb hn
     obtain ⟨y0, hn0, e⟩ := backN n y hn
     obtain ⟨t0, hp0, e1, -⟩ := backT p t hp
