@@ -20,8 +20,8 @@ noncomputable section
 
 variable {L Z : Type} [StateExt Z] {aag : PASA L}
 
-theorem lookupIpcBuffer_recv_read {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef} {x : Option ObjRef × State Z}
-    (h : x ∈ ((lookupIpcBuffer true t : SMonad Z (Option ObjRef)) σ).1) {tcb : Tcb}
+theorem lookupIpcBuffer_read (isRecv : Bool) {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef} {x : Option ObjRef × State Z}
+    (h : x ∈ ((lookupIpcBuffer isRecv t : SMonad Z (Option ObjRef)) σ).1) {tcb : Tcb}
     (hk : σ.kheap t = some (.tcb tcb)) (hal : tcb.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0)
     (hnw : ∀ p R sz dev md, tcb.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) →
       p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64) :
@@ -29,7 +29,7 @@ theorem lookupIpcBuffer_recv_read {σ : State Z} (hp : PasRefined aag σ) {t : O
       (∃ p R vms md, tcb.tcbIpcframe = .archObjectCap (.frameCap p R vms false md) ∧
         b = p + (tcb.tcbIpcBuffer &&& mask (pageBitsForSize vms))) ∧
       ∀ a ∈ ptrRange b msgAlignBits, (aag.objAbs t, .read, aag.objAbs a) ∈ aag.policy := by
-  refine ⟨(lookupIpcBuffer_ro (Z := Z) true t).ro σ x h, fun b hb => ?_⟩
+  refine ⟨(lookupIpcBuffer_ro (Z := Z) isRecv t).ro σ x h, fun b hb => ?_⟩
   unfold lookupIpcBuffer at h
   obtain ⟨y1, hy1, h1⟩ := bind_mem h
   have e1 := (inferInstance : IsRO (threadGet (Z := Z) Tcb.tcbIpcBuffer t)).ro σ y1 hy1
@@ -61,7 +61,7 @@ theorem lookupIpcBuffer_recv_read {σ : State Z} (hp : PasRefined aag σ) {t : O
     cases hb
   rw [ec] at h3
   have frame : ∃ p R vms md, tcb.tcbIpcframe = .archObjectCap (.frameCap p R vms false md) ∧
-      (vmReadWrite ⊆ R ∨ vmReadOnly ⊆ R ∧ ¬(true : Bool) = true) ∧
+      (vmReadWrite ⊆ R ∨ vmReadOnly ⊆ R ∧ ¬isRecv = true) ∧
       x ∈ ((pure (some (p + (y1.1 &&& mask (pageBitsForSize vms)))) : SMonad Z (Option ObjRef)) y3.2).1 := by
     cases hfr : tcb.tcbIpcframe with
     | archObjectCap ac =>
@@ -72,7 +72,7 @@ theorem lookupIpcBuffer_recv_read {σ : State Z} (hp : PasRefined aag σ) {t : O
         | true => exact (none_case h3).elim
         | false =>
           dsimp only at h3
-          by_cases hR : vmReadWrite ⊆ R ∨ vmReadOnly ⊆ R ∧ ¬(true : Bool) = true
+          by_cases hR : vmReadWrite ⊆ R ∨ vmReadOnly ⊆ R ∧ ¬isRecv = true
           · rw [if_pos hR] at h3
             exact ⟨p, R, vms, md, rfl, hR, h3⟩
           · rw [if_neg hR] at h3
@@ -88,9 +88,9 @@ theorem lookupIpcBuffer_recv_read {σ : State Z} (hp : PasRefined aag σ) {t : O
     have := (Option.some.inj hb).symm
     rw [this, v1]
   have hw : Rights.allowRead ∈ R := by
-    rcases hR with h | ⟨_, h⟩
+    rcases hR with h | ⟨h, _⟩
     · exact h (by simp [vmReadWrite])
-    · exact absurd rfl h
+    · exact h (by simp [vmReadOnly])
   have hno := hnw p R vms false md hfr
   have hoff := ipcOffset_bound tcb.tcbIpcBuffer vms hal
   have hpos : 0 < 2 ^ msgAlignBits := Nat.two_pow_pos _
@@ -106,6 +106,17 @@ theorem lookupIpcBuffer_recv_read {σ : State Z} (hp : PasRefined aag σ) {t : O
       (by simpa [objRefsAc, archObjRefsAc] using hin)
       (by simp [capAuthConferred, archCapAuthConferred, vspaceCapRightsToAuth, hw]))
 
+/-- The receive side (`isRecv = true`): the frame cap is read-write. -/
+theorem lookupIpcBuffer_recv_read {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef} {x : Option ObjRef × State Z}
+    (h : x ∈ ((lookupIpcBuffer true t : SMonad Z (Option ObjRef)) σ).1) {tcb : Tcb}
+    (hk : σ.kheap t = some (.tcb tcb)) (hal : tcb.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0)
+    (hnw : ∀ p R sz dev md, tcb.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) →
+      p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64) :
+    x.2 = σ ∧ ∀ b, x.1 = some b → b.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧
+      (∃ p R vms md, tcb.tcbIpcframe = .archObjectCap (.frameCap p R vms false md) ∧
+        b = p + (tcb.tcbIpcBuffer &&& mask (pageBitsForSize vms))) ∧
+      ∀ a ∈ ptrRange b msgAlignBits, (aag.objAbs t, .read, aag.objAbs a) ∈ aag.policy :=
+  lookupIpcBuffer_read true hp h hk hal hnw
 
 /-- A thread of the subject's label reads every address its receive buffer covers. -/
 theorem ptrRange_canRead {t : ObjRef} (hown : aag.objAbs t = aag.subject) {b : ObjRef}
@@ -155,6 +166,23 @@ theorem lookupIpcBuffer_recv_buf {σ : State Z} (hp : PasRefined aag σ) {t : Ob
   have hm0 : (mask (pageBitsForSize vms) : Word).toNat = 2 ^ pageBitsForSize vms - 1 := by
     cases vms <;> decide
   exact ipcBuf_aligned hm0 hk10 (hpal p R vms false md hfr) hal (hnw p R vms false md hfr)
+
+/-- A readable thread's buffer is readable too: the subject reads the thread's label, which reads the buffer's. -/
+theorem ptrRange_canRead_of_reads {t : ObjRef} (hsnd : aag.canRead t) {b : ObjRef}
+    (h : ∀ a ∈ ptrRange b msgAlignBits, (aag.objAbs t, .read, aag.objAbs a) ∈ aag.policy) :
+    ∀ a ∈ ptrRange b msgAlignBits, aag.canRead a := fun a ha => SubjectReads.threadPages hsnd (h a ha)
+
+/-- **The sender's buffer** of `lookupIpcBuffer false thread` for a readable (not necessarily owned) sender: not wrapping, readable
+(a read-only frame cap suffices). -/
+theorem lookupIpcBuffer_send_buf {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef} (hsnd : aag.canRead t)
+    {x : Option ObjRef × State Z} (h : x ∈ ((lookupIpcBuffer false t : SMonad Z (Option ObjRef)) σ).1) {tcb : Tcb}
+    (hk : σ.kheap t = some (.tcb tcb)) (hal : tcb.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0)
+    (hnw : ∀ p R sz dev md, tcb.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) → p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64) :
+    ∀ b, x.1 = some b → b.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧ ∀ a ∈ ptrRange b msgAlignBits, aag.canRead a := by
+  intro b hb
+  obtain ⟨-, hr⟩ := lookupIpcBuffer_read false hp h hk hal hnw
+  obtain ⟨hnw', -, hrd⟩ := hr b hb
+  exact ⟨hnw', ptrRange_canRead_of_reads hsnd hrd⟩
 
 end
 
