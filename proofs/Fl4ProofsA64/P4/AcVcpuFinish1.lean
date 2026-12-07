@@ -129,8 +129,7 @@ theorem TailForm.setThreadState {σ0 : State Unit} {ct : ObjRef} {t : Tcb} {s : 
 theorem TailForm.base {σ : State Unit} {ct : ObjRef} {t : Tcb} (hk : σ.kheap ct = some (.tcb t)) :
     TailForm σ ct t t.tcbState t.tcbExt.tcbRunVcpu σ := by
   refine ⟨t.tcbArch.tcbContext.userRegs, σ.schedulerAction, ?_⟩
-  have e1 : ({ t with tcbArch := setRegs t.tcbArch t.tcbArch.tcbContext.userRegs, tcbState := t.tcbState,
-    tcbExt := { t.tcbExt with tcbRunVcpu := t.tcbExt.tcbRunVcpu } } : Tcb) = t := rfl
+  have e1 : ({ t with tcbArch := setRegs t.tcbArch t.tcbArch.tcbContext.userRegs, tcbState := t.tcbState, tcbExt := { t.tcbExt with tcbRunVcpu := t.tcbExt.tcbRunVcpu } } : Tcb) = t := rfl
   rw [e1, ← hk, Function.update_eq_self]
 
 /-- The last six steps of `fl4CompleteRun` (copied from its `do` block). -/
