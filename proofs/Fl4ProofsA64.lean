@@ -2850,3 +2850,5 @@ import Fl4ProofsA64.P4.AcSignalBound1
 import Fl4ProofsA64.P4.AcSignalBound2
 import Fl4ProofsA64.P4.AcSignalBound3
 import Fl4ProofsA64.P4.AcSignalBound4
+import Fl4ProofsA64.P4.AcEntryFaultE1
+import Fl4ProofsA64.P4.AcWitFaultE1
