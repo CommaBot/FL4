@@ -183,7 +183,7 @@ def tcbF (st : ThreadState) (bn : Option ObjRef) : Tcb := { defaultTcb 0 with tc
 theorem witTcb_of {st : ThreadState} {bn : Option ObjRef} (hst : ∀ o a, (o, a) ∈ tcbStToAuth st → o ≠ 0)
     (hrr : ∀ ep r pl, st = .blockedOnReceive ep (some r) pl → r ≠ 0)
     (hbn : ∀ n, bn = some n → n ≠ 0) : WitTcb (tcbF st bn) :=
-  { c1 := rfl, c2 := rfl, c3 := Or.inl rfl, c4 := rfl, c5 := rfl, c6 := rfl, c7 := rfl, sc := fun _ h => nomatch h, vcpu := rfl, run := rfl, dom := rfl
+  { c1 := rfl, c2 := rfl, c3 := Or.inl rfl, c4 := rfl, c5 := rfl, c6 := rfl, c7 := rfl, sc := (fun _ h => nomatch h), vcpu := rfl, run := rfl, dom := rfl
     st := hst, rr := hrr, bn := hbn, buf := by simp [tcbF, defaultTcb] }
 
 theorem stAuth_none {st : ThreadState} (h : st = .running ∨ st = .inactive ∨ ∃ r, st = .blockedOnReply r) :
