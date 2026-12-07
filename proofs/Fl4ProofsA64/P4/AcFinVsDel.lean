@@ -166,7 +166,7 @@ theorem deleteAsid_step {σ : State Z} (hp : PasRefined aag σ) (asid : Asid) (p
       have hf : y5.1 (asidLowBitsOf asid) = some (.asidPoolVSpace pt) := by rw [hy5eq]; exact hc
       have hauth : aag.hasAuthTo {aag.subject} .control pt := by
         refine ⟨aag.subject, rfl, ?_⟩
-        have := hp.asids _ _ _ (StateAsidsToPolicy.lookup asid poolPtr pt hlookup ⟨y5.1, by rw [hk2] at hk5'; exact hk5', hf⟩)
+        have := hp.asids _ _ _ (StateAsidsToPolicy.lookup asid poolPtr pt hlookup ⟨y5.1, hk5', hf⟩)
         rw [hasid] at this
         exact this
       have hp1 : PasRefined aag y4.2 := f4.pas hp
@@ -234,7 +234,7 @@ theorem pas_tblNone {σ : State Z} (hp : PasRefined aag σ) (i : AsidHighIndex) 
     · simpa [Function.update_of_ne e] using h
   refine hp.of_vsShrink (fun q ko hn => Iff.rfl) rfl rfl (fun p y hy => ?_) hat (fun asid pp root f hf he => ⟨f, hf, he⟩)
   obtain ⟨sh, ko, hr, hq, hx⟩ := hy
-  exact ⟨sh, ko, VsReach.of_tblShrink (σ := σ) rfl hat hr, hq, hx⟩
+  exact ⟨sh, ko, VsReach.of_tblShrink (hr := hr) rfl hat, hq, hx⟩
 
 theorem deleteAsidPool_step {σ : State Z} (hp : PasRefined aag σ) (base : Asid) (ptr : ObjRef)
     (hall : ∀ a, a ≠ 0 → asidHighBitsOf a = asidHighBitsOf base → aag.asidAbs a = aag.subject) {x : Unit × State Z}
