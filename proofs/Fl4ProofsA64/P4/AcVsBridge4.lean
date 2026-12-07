@@ -25,7 +25,7 @@ theorem pptrFromPte_ppn (q : ObjRef) (h1 : (addrFromPPtr q).toNat % 4096 = 0) (h
   have hp : paddrFromPpn (ppnFromPptr q) = addrFromPPtr q := by
     apply BitVec.eq_of_toNat_eq
     unfold paddrFromPpn ppnFromPptr
-    have hpl : ppnLen = 32 := by simp [ppnLen, ipaSize, config_ARM_PA_SIZE_BITS_40]
+    have hpl : ppnLen = 32 := by simp [ppnLen, ipaSize, config_ARM_PA_SIZE_BITS_40, pageBits]
     simp only [BitVec.toNat_shiftLeft, BitVec.toNat_setWidth, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow,
       Nat.shiftLeft_eq, hpl, pageBits, ucast]
     omega
