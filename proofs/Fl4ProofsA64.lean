@@ -2765,6 +2765,12 @@ import Fl4ProofsA64.P4.AcWitSyscallS3b
 import Fl4ProofsA64.P4.AcWitRecvS3b
 import Fl4ProofsA64.P4.AcWitCombS3b
 import Fl4ProofsA64.P4.AcWitYieldS3b
+import Fl4ProofsA64.P4.AcArmRestOwn
+import Fl4ProofsA64.P4.AcArmRestMech
+import Fl4ProofsA64.P4.AcArmRestSf
+import Fl4ProofsA64.P4.AcArmRestNv
+import Fl4ProofsA64.P4.AcArmRestLink
+import Fl4ProofsA64.P4.AcArmRestSched
 import Fl4ProofsA64.P4.AcDecodeRoS3b
 import Fl4ProofsA64.P4.AcReplyLenS3b
 import Fl4ProofsA64.P4.AcShellS3b
