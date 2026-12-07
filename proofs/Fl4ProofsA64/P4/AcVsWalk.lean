@@ -41,17 +41,16 @@ theorem ptsOf_some {σ : State Z} {b : ObjRef} {pt : PT} (h : ptsOf σ b = some 
 theorem levelPteOf_some {ptT : PtType} {p : ObjRef} {r : ObjRef → Option PT} {e : PTE}
     (h : levelPteOf ptT p r = some e) : ∃ pt, r (tableBase ptT p) = some pt ∧ ptApply pt (tableIndex ptT p) = e := by
   unfold levelPteOf at h
-  simp only [lookup_bind_eq, Lookup.oassert, Lookup.oreturn, Lookup.ofail, oapply] at h
   by_cases ha : isAligned p pteBits
-  · simp only [ha, if_true] at h
-    cases hr : r (tableBase ptT p) with
-    | none => simp [hr] at h
+  · cases hr : r (tableBase ptT p) with
+    | none => simp [lookup_bind_eq, Lookup.oassert, Lookup.oreturn, Lookup.ofail, oapply, ha, hr] at h
     | some pt =>
       refine ⟨pt, rfl, ?_⟩
       by_cases hty : ptType pt = ptT
-      · simp [hr, hty] at h; exact h
-      · simp [hr, hty] at h
-  · simp [ha] at h
+      · simp [lookup_bind_eq, Lookup.oassert, Lookup.oreturn, Lookup.ofail, oapply, ha, hr, hty] at h
+        exact h
+      · simp [lookup_bind_eq, Lookup.oassert, Lookup.oreturn, Lookup.ofail, oapply, ha, hr, hty] at h
+  · simp [lookup_bind_eq, Lookup.oassert, Lookup.oreturn, Lookup.ofail, ha] at h
 
 theorem ptApply_pteIn (pt : PT) (idx : Word) : PteIn (.archObj (.pageTable pt)) (ptApply pt idx) := by
   cases pt <;> exact ⟨_, rfl⟩
@@ -84,13 +83,17 @@ theorem ptWalkN_reach {σ : State Z} : ∀ (n : Nat) (level bot : VmLevel) (ptPt
     · rw [if_pos hb] at hw
       rw [lookup_bind_eq] at hw
       cases hpte : ptesOf σ (levelType level) (ptSlotOffset level ptPtr vptr) with
-      | none => simp [Fl4Spec.oapply2, hpte] at hw
+      | none =>
+        have h2 : oapply2 (levelType level) (ptSlotOffset level ptPtr vptr) (ptesOf σ) = none := hpte
+        rw [h2] at hw; simp at hw
       | some pte =>
         have hp1 : ptesOf σ (levelType level) (ptSlotOffset level ptPtr vptr) = some pte := hpte
-        simp only [Fl4Spec.oapply2, hpte, Option.bind] at hw
+        have h2 : oapply2 (levelType level) (ptSlotOffset level ptPtr vptr) (ptesOf σ) = some pte := hpte
+        rw [h2] at hw
+        simp only [Option.bind_some] at hw
         by_cases ht : pte.isPageTablePTE = true
         · have hw' : ptWalkN n (level - 1) bot (pptrFromPte pte) vptr (ptesOf σ) = some (lev', p') := by
-            simpa [ht] using hw
+            rw [if_pos ht] at hw; exact hw
           have h0 : 0 < level.val := by
             have : level.val ≠ 0 := by
               intro e0
@@ -121,7 +124,7 @@ theorem ptWalkN_reach {σ : State Z} : ∀ (n : Nat) (level bot : VmLevel) (ptPt
             rw [e12]; exact this
           exact ptWalkN_reach n (level - 1) bot (pptrFromPte pte) vptr lev' p' hl' hw' hal' (hbl ▸ hch)
         · have hw' : (level, ptPtr) = (lev', p') := by
-            simp only [ht, if_false, Fl4Spec.Lookup.oreturn] at hw
+            rw [if_neg ht] at hw
             exact Option.some.inj hw
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj hw'
           exact ⟨hl, hal, hr⟩
