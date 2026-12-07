@@ -8,6 +8,7 @@ endpoint / notification states (the queue write is under the thread's own `recei
 import Fl4ProofsA64.P4.AcFinScFin
 import Fl4ProofsA64.P4.AcFinReplyArm
 import Fl4ProofsA64.P4.AcTcbFpu
+import Fl4ProofsA64.P4.AcFinIrqArm
 
 namespace Fl4ProofsA64.P4
 
@@ -361,6 +362,34 @@ theorem threadArm_finK'' (hm : aag.mayEditReadyQueues) (t : ObjRef)
   subst e'
   exact ⟨Integrity.trans Ia (Integrity.trans Ih (Integrity.trans I1 (Integrity.trans I2 (Integrity.trans I3 I4)))), P4,
     K', Or.inr ⟨_, _, _, rfl⟩, CapPolicyOk.zombie_of_owned P4 ho hown, CleanupOk.null⟩
+
+/-- **The restated `susp` hook**, guarded by the yield link (`Links`): `PIV` of `suspend` for a thread of the subject. Without
+the guard it is refutable (a context of another label whose `scYieldFrom` names a third thread, and the subject's thread
+`tcbYieldTo` pointing at it). `hRY` is the Reply case of `cancelIpc` (S0 delta 6). -/
+theorem suspend_guarded (hm : aag.mayEditReadyQueues) {t : ObjRef} (hown : aag.objAbs t = aag.subject)
+    (hRY : ∀ (σ : State Unit) r, PasRefined aag σ → tcbStates σ t = some (.blockedOnReply r) →
+      ∀ y ∈ ((cancelIpc t : SMonad Unit Unit) σ).1, Integrity aag σ y.2 ∧ PasRefined aag y.2)
+    {σ : State Unit} (hp : PasRefined aag σ) (hl : Links σ) {x : Unit × State Unit}
+    (h : x ∈ ((suspend t : SMonad Unit Unit) σ).1) : Integrity aag σ x.2 ∧ PasRefined aag x.2 :=
+  suspend_own_fin hm hp hown hl (fun y hy => by
+    by_cases hr : ∃ r, tcbStates σ t = some (.blockedOnReply r)
+    · obtain ⟨r, hr⟩ := hr
+      exact hRY σ r hp hr y hy
+    · exact cancelIpc_own_fin hp hown (fun r h => hr ⟨r, h⟩) hy) h
+
+/-- **`FinRest aag FinK''`**: every non-arch final arm at the loop invariant `FinK''` (the thread arm up to `hRY`). -/
+theorem finRest_K'' (hm : aag.mayEditReadyQueues)
+    (hRY : ∀ (t : ObjRef) (σ : State Unit) r, PasRefined aag σ → aag.objAbs t = aag.subject →
+      tcbStates σ t = some (.blockedOnReply r) →
+      ∀ y ∈ ((cancelIpc t : SMonad Unit Unit) σ).1, Integrity aag σ y.2 ∧ PasRefined aag y.2) :
+    FinRest aag FinK'' where
+  reply r rr := replyArm_finK'' hm r rr
+  endpoint p b r := endpointArm_finK'' hm p b r
+  notification p b r := notificationArm_finK'' hm p b r
+  thread t := threadArm_finK'' hm t (hRY t)
+  schedContext sc n := schedContextArm_finK'' hm sc n
+  irqHandler i := irqArm_finK'' hm i
+  vcpu v := vcpuArm_finK'' v
 
 end
 
