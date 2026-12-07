@@ -1,12 +1,15 @@
 /-
-P4 (DESIGN.md §9), confidentiality **two-label witnesses** (`P4/ConfWitOut`). The same family `jS`, a different policy: the endpoint
-`2` and the partner thread `5` have their own label `mid`, the subject's objects are `lo`, the notification `0` is `hi`. The
-subject's cross-label edges `(lo, syncSend / receive, mid)` are in the policy, and `lo` reads the partner through `EpPeer.read`
-(`(mid, syncSend, mid)`: the policy's `epSenders` rule), not through `lrefl`. **Why the endpoint is `mid`, not `lo`**: no thread of
-another label can have `receive`, `call` or `grant` on an endpoint of the subject's label (`PolicyWf.no_foreign_ep`: the subject
-has every authority over itself, so `grant` on the endpoint plus a foreign `receive` forces a `control` edge from the subject). Three tops, each
-with its full outcome statement: a plain Send, a plain receive, a receive with a Reply cap (the Call's sender, thread `5`, is the
-`mid` one). The policy fits `WitAag`, so the outcome witnesses of `P4/ConfWitOut` apply unchanged. No premises.
+P4 (DESIGN.md §9), confidentiality **two-label witnesses** (`P4/ConfWitOut`). The same family `jS`, a different policy `aagB e`:
+the subject's objects are `lo`, the partner thread `5` is `mid`, the notification `0` is `hi`, and the endpoint `2` has the label `e`.
+Three tops, each with its full outcome statement, on 3 of the 13 operations of `ConfWitOut`:
+* a plain Send (partner is the *receiver*) and a receive with a Reply cap (partner is the Call's sender): `e = mid`. The subject's
+  `(lo, syncSend / receive, mid)` edges are in the policy, and `lo` reads the receiver through `EpPeer.read` from the `mid` endpoint.
+  **Why the endpoint is `mid` here, not `lo`**: a *receiver* of another label on a `lo` endpoint is impossible, no thread of another
+  label can have `receive`, `call` or `grant` on an endpoint of the subject's label (`PolicyWf.no_foreign_ep`: the subject has
+  every authority over itself, so `grant` on the endpoint plus a foreign `receive` forces a `control` edge from the subject).
+* a plain receive (partner is a plain *sender*): `e = lo`. The partner's edge `(mid, syncSend, lo)` is allowed
+  (`no_foreign_ep` does not cover `syncSend`), so `lo` reads the partner through `EpPeer.read` from its own endpoint, not `lrefl`.
+The policies fit `WitAag`, so the outcome witnesses of `P4/ConfWitOut` apply unchanged. No premises.
 -/
 import Fl4ProofsA64.P4.ConfWitOut
 
@@ -25,9 +28,9 @@ inductive Lb3 | lo | mid | hi
 def gF3 : AuthGraph Lb3 := {x | x.1 ≠ Lb3.hi ∧ x.2.2 ≠ Lb3.hi ∧ ¬(x.1 = Lb3.lo ∧ x.2.2 = Lb3.mid ∧ (x.2.1 = .control ∨ x.2.1 = .grant)) ∧
   ¬(x.1 = Lb3.mid ∧ x.2.1 = .grant) ∧ ¬(x.1 = Lb3.mid ∧ x.2.2 = Lb3.lo ∧ (x.2.1 = .receive ∨ x.2.1 = .call))}
 
-/-- `0` is `hi`, the endpoint `2` and the partner `5` are `mid`, the rest is `lo`. -/
-def aag3 : PASA Lb3 where
-  objAbs := fun p => if p = 0 then Lb3.hi else if p = 2 ∨ p = 5 then Lb3.mid else Lb3.lo
+/-- `0` is `hi`, the endpoint `2` has the label `e`, the partner `5` is `mid`, the rest is `lo`. -/
+def aagB (e : Lb3) : PASA Lb3 where
+  objAbs := fun p => if p = 0 then Lb3.hi else if p = 2 then e else if p = 5 then Lb3.mid else Lb3.lo
   asidAbs := fun _ => Lb3.lo
   irqAbs := fun _ => Lb3.lo
   policy := gF3
@@ -40,14 +43,17 @@ def aag3 : PASA Lb3 where
   domainAbs := fun _ => {Lb3.lo, Lb3.mid}
   replyGrantLabels := ∅
 
-theorem aag3_rg : aag3.replyGrantLabels = ∅ := rfl
+abbrev aag3 : PASA Lb3 := aagB .mid
+abbrev aag4 : PASA Lb3 := aagB .lo
+
+theorem aagB_rg (e : Lb3) : (aagB e).replyGrantLabels = ∅ := rfl
 
 set_option maxHeartbeats 3000000 in
-theorem aag3_wf : aag3.PolicyWf := by
+theorem aagB_wf (e : Lb3) : (aagB e).PolicyWf := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals intros
   all_goals (try casesm* Lb3)
-  all_goals simp_all [aag3, gF3, aag3_rg]
+  all_goals simp_all [aagB, gF3, aagB_rg]
 
 /-- **No thread of another label has `receive`, `call` or `grant` on an endpoint of the subject's label.** -/
 theorem PolicyWf.no_foreign_ep {L : Type} {aag : PASA L} (hwf : aag.PolicyWf) {x : L} {a : Auth}
@@ -65,122 +71,147 @@ theorem gF3_reads {d : Lb3} (h : SubjectReads gF3 Lb3.lo d) : d ≠ Lb3.hi := by
     | exact (‹_ ∈ gF3›).2.1
     | assumption
 
-theorem aag3_lab {p : ObjRef} (hp : p ≠ 0) :
-    ((p = 2 ∨ p = 5) ∧ aag3.objAbs p = Lb3.mid) ∨ (¬(p = 2 ∨ p = 5) ∧ aag3.objAbs p = Lb3.lo) := by
-  have e : aag3.objAbs p = if p = 2 ∨ p = 5 then Lb3.mid else Lb3.lo := if_neg hp
-  by_cases h : p = 2 ∨ p = 5
-  · exact Or.inl ⟨h, by rw [e, if_pos h]⟩
-  · exact Or.inr ⟨h, by rw [e, if_neg h]⟩
+section
+variable {e : Lb3}
 
-theorem aag3_obj {p : ObjRef} (hp : p ≠ 0) : aag3.objAbs p ≠ Lb3.hi := by
-  rcases aag3_lab hp with ⟨-, e⟩ | ⟨-, e⟩ <;> rw [e] <;> decide
+theorem aB_eq (e : Lb3) {p : ObjRef} (hp : p ≠ 0) :
+    (aagB e).objAbs p = if p = 2 then e else if p = 5 then Lb3.mid else Lb3.lo := if_neg hp
 
-theorem aag3_peer : EpPeer aag3 5 2 :=
-  ⟨.syncSend, Or.inl rfl, by
-    have e5 : aag3.objAbs 5 = Lb3.mid := by simp [aag3]
-    have e2 : aag3.objAbs 2 = Lb3.mid := by simp [aag3]
-    show (aag3.objAbs 5, Auth.syncSend, aag3.objAbs 2) ∈ gF3
-    rw [e5, e2]; simp [gF3]⟩
+theorem aB_2 : (aagB e).objAbs 2 = e := by simp [aagB]
 
-theorem aag3_rd2 : aag3.canRead 2 := by
-  have e : aag3.objAbs 2 = Lb3.mid := by simp [aag3]
-  show SubjectReads gF3 Lb3.lo (aag3.objAbs 2)
-  rw [e]; exact .ep (auth := .syncSend) (by simp [gF3]) (Or.inl rfl)
+theorem aB_lm (he : e = .lo ∨ e = .mid) {p : ObjRef} (hp : p ≠ 0) :
+    (aagB e).objAbs p = .lo ∨ (aagB e).objAbs p = .mid := by
+  rw [aB_eq e hp]
+  split_ifs <;> first | exact he | simp
 
-/-- The edges of the family states that the policy has: not the excluded ones (`control` and `grant`, and anything out of the
-endpoint `2` or the partner `5` to another label). -/
-def ex3 (x : ObjRef) (a : Auth) (y : ObjRef) : Prop := a = .control ∨ a = .grant ∨ ((x = 2 ∨ x = 5) ∧ y ≠ 2 ∧ y ≠ 5)
+theorem aB_mid {p : ObjRef} (h : (aagB e).objAbs p = .mid) : p = 2 ∨ p = 5 := by
+  by_cases hp : p = 0
+  · have : (aagB e).objAbs 0 = Lb3.hi := if_pos rfl
+    rw [hp, this] at h; cases h
+  · rw [aB_eq e hp] at h
+    split_ifs at h with h2 h5
+    · exact Or.inl h2
+    · exact Or.inr h5
+    · cases h
 
-theorem aag3_hall : ∀ x y a, x ≠ 0 → y ≠ 0 → ¬ ex3 x a y → (aag3.objAbs x, a, aag3.objAbs y) ∈ gF3 := by
+/-- The edges of the family states that the policy has: not `control` and `grant`, and not `receive` / `call` from `mid` to `lo`. -/
+def exB (e : Lb3) (x : ObjRef) (a : Auth) (y : ObjRef) : Prop :=
+  a = .control ∨ a = .grant ∨ ((aagB e).objAbs x = .mid ∧ (aagB e).objAbs y = .lo ∧ (a = .receive ∨ a = .call))
+
+theorem aB_hall (he : e = .lo ∨ e = .mid) :
+    ∀ x y a, x ≠ 0 → y ≠ 0 → ¬ exB e x a y → ((aagB e).objAbs x, a, (aagB e).objAbs y) ∈ gF3 := by
   intro x y a hx hy hn
-  unfold ex3 at hn
-  rcases aag3_lab hx with ⟨h1, e1⟩ | ⟨h1, e1⟩ <;> rcases aag3_lab hy with ⟨h2, e2⟩ | ⟨h2, e2⟩ <;> rw [e1, e2] <;>
-    simp_all [gF3]
+  unfold exB at hn
+  rcases aB_lm he hx with h1 | h1 <;> rcases aB_lm he hy with h2 | h2 <;> rw [h1, h2] <;> simp only [h1, h2] at hn <;> simp_all [gF3]
 
 theorem tcbSt_ne_control {st : ThreadState} {o : ObjRef} {a : Auth} (h : (o, a) ∈ tcbStToAuth st) : a ≠ .control := by
   rintro rfl
   cases st <;> simp [tcbStToAuth] at h
 
-/-- **Every state that is `WitSt` and `Good` is `PasRefined` for the two-label policy.** -/
-theorem aag3_refined {σ : State Unit} (S : WitSt σ) (G : Good σ) : PasRefined aag3 σ := by
-  have hst : ∀ t x o a, σ.kheap t = some (.tcb x) → (o, a) ∈ tcbStToAuth x.tcbState → ¬ ex3 t a o := by
+/-- **Every state that is `WitSt` and `Good` is `PasRefined` for `aagB e`**, when the partner's authorities `Q` do not include
+`receive` / `call` on a `lo` endpoint. -/
+theorem aB_refined {Q : Auth → Prop} (he : e = .lo ∨ e = .mid) (hQ : e = .lo → ∀ a, Q a → a ≠ .receive ∧ a ≠ .call)
+    {σ : State Unit} (S : WitSt σ) (G : Good Q σ) : PasRefined (aagB e) σ := by
+  have hst : ∀ t x o a, σ.kheap t = some (.tcb x) → (o, a) ∈ tcbStToAuth x.tcbState → ¬ exB e t a o := by
     intro t x o a hk h hn
     obtain ⟨hI, -⟩ := G.tcb t x hk
     obtain ⟨hg, ho⟩ := hI o a h
-    unfold ex3 at hn
-    rcases hn with rfl | rfl | ⟨ht, h2, h5⟩
+    unfold exB at hn
+    rcases hn with rfl | rfl | ⟨hm, hl, ha⟩
     · exact tcbSt_ne_control h rfl
     · exact hg rfl
-    · rcases ht with rfl | rfl
+    · rcases aB_mid hm with rfl | rfl
       · obtain ⟨q, hq⟩ := G.q2; rw [hk] at hq; cases hq
-      · exact h2 (ho rfl)
+      · obtain ⟨rfl, hqa⟩ := ho rfl
+        rw [aB_2] at hl
+        obtain ⟨n1, n2⟩ := hQ hl a hqa
+        rcases ha with ha | ha
+        · exact n1 ha
+        · exact n2 ha
   have hbd : ∀ t x n a, σ.kheap t = some (.tcb x) → x.tcbBoundNotification = some n →
-      (a = .receive ∨ a = .reset ∨ a = .timerBound) → ¬ ex3 t a n := by
+      (a = .receive ∨ a = .reset ∨ a = .timerBound) → ¬ exB e t a n := by
     intro t x n a hk hb ha hn
-    unfold ex3 at hn
-    rcases hn with rfl | rfl | ⟨ht, -⟩
+    unfold exB at hn
+    rcases hn with rfl | rfl | ⟨hm, -, -⟩
     · rcases ha with h | h | h <;> cases h
     · rcases ha with h | h | h <;> cases h
-    · rcases ht with rfl | rfl
+    · rcases aB_mid hm with rfl | rfl
       · obtain ⟨q, hq⟩ := G.q2; rw [hk] at hq; cases hq
       · rw [(G.tcb 5 x hk).2 rfl] at hb; cases hb
-  have hrp : ∀ r y t, σ.kheap r = some (.reply y) → y.replyTcb = some t → ¬ ex3 r .reply t := by
-    intro r y t hk _ hn
-    unfold ex3 at hn
-    rcases hn with h | h | ⟨hr, -⟩
-    · cases h
-    · cases h
-    · rcases hr with rfl | rfl
-      · obtain ⟨q, hq⟩ := G.q2; rw [hk] at hq; cases hq
-      · obtain ⟨z, hz⟩ := G.t5; rw [hk] at hz; cases hz
-  have hcap : ∀ ptr e b R a, capsOfState σ ptr = some (.endpointCap e b R) → a ∈ capAuthConferred (.endpointCap e b R) →
-      ¬ ex3 ptr.1 a e := by
-    intro ptr e b R a h ha hn
+  have hrp : ∀ r y t, σ.kheap r = some (.reply y) → y.replyTcb = some t → ¬ exB e r .reply t := by
+    intro r y t _ _ hn
+    unfold exB at hn
+    rcases hn with h | h | ⟨-, -, h | h⟩ <;> cases h
+  have hcap : ∀ ptr c b R a, capsOfState σ ptr = some (.endpointCap c b R) → a ∈ capAuthConferred (.endpointCap c b R) →
+      ¬ exB e ptr.1 a c := by
+    intro ptr c b R a h ha hn
     obtain ⟨n, cs, hk, hcs⟩ := S.capsEp h
     have hR := G.cn _ _ _ _ _ _ _ hk hcs
-    unfold ex3 at hn
-    rcases hn with rfl | rfl | ⟨hp, -⟩
+    unfold exB at hn
+    rcases hn with rfl | rfl | ⟨hm, -, -⟩
     · simp [capAuthConferred, capRightsToAuth, hR] at ha
     · simp [capAuthConferred, capRightsToAuth, hR] at ha
-    · rcases hp with hp | hp
+    · rcases aB_mid hm with hp | hp
       · obtain ⟨q, hq⟩ := G.q2; rw [hp] at hk; rw [hk] at hq; cases hq
       · obtain ⟨z, hz⟩ := G.t5; rw [hp] at hk; rw [hk] at hz; cases hz
-  exact pasRefined_wit aag3 S aag3_wf (fun i => by simp [aag3])
-    (fun p hp => by rcases aag3_lab hp with ⟨-, e⟩ | ⟨-, e⟩ <;> rw [e] <;> simp [aag3])
-    ex3 aag3_hall hcap hst hbd hrp (fun t x ep r pl hk hs => absurd hs (G.nrr t x ep r pl hk))
+  exact pasRefined_wit (aagB e) S (aagB_wf e) (fun i => by simp [aagB])
+    (fun p hp => by rcases aB_lm he hp with h | h <;> rw [h] <;> simp [aagB])
+    (exB e) (aB_hall he) hcap hst hbd hrp (fun t x ep r pl hk hs => absurd hs (G.nrr t x ep r pl hk))
 
-/-- The two-label policy fits the outcome witnesses; the partner `5` is read through `EpPeer.read`. -/
-theorem A3 : WitAag aag3 Lb3.lo where
+/-- `aagB e` fits the outcome witnesses, given that the subject reads the endpoint `2` and the partner `5` may be queued at it. -/
+theorem aB_wit {Q : Auth → Prop} (he : e = .lo ∨ e = .mid) (hQ : e = .lo → ∀ a, Q a → a ≠ .receive ∧ a ≠ .call)
+    (rd2 : (aagB e).canRead 2) (peer : EpPeer (aagB e) 5 2) : WitAag (aagB e) Lb3.lo Q where
   lsub := rfl
-  refined := fun _ S G => aag3_refined S G
-  hidden := fun h => gF3_reads h (by simp [aag3])
-  cap4 := by simp [aag3]
+  refined := fun _ S G => aB_refined he hQ S G
+  hidden := fun h => gF3_reads h (by simp [aagB])
+  cap4 := by simp [aagB]
   rd1 := by
-    have e : aag3.objAbs 1 = Lb3.lo := by simp [aag3]
-    show SubjectReads gF3 Lb3.lo (aag3.objAbs 1)
-    rw [e]; exact .lrefl
-  rd5 := aag3_peer.read aag3_rd2
+    have e1 : (aagB e).objAbs 1 = Lb3.lo := by simp [aagB]
+    show SubjectReads gF3 Lb3.lo ((aagB e).objAbs 1)
+    rw [e1]; exact .lrefl
+  rd5 := peer.read rd2
+
+end
+
+/-- The endpoint is `mid`: the subject reads it through its `(lo, syncSend, mid)` edge, the partner through `EpPeer.read`. -/
+theorem A3 : WitAag aag3 Lb3.lo (fun _ => True) :=
+  aB_wit (Or.inr rfl) (fun h => nomatch h)
+    (by show SubjectReads gF3 Lb3.lo (aag3.objAbs 2); rw [aB_2]; exact .ep (auth := .syncSend) (by simp [gF3]) (Or.inl rfl))
+    ⟨.syncSend, Or.inl rfl, by
+      show ((aagB .mid).objAbs 5, Auth.syncSend, (aagB .mid).objAbs 2) ∈ gF3
+      rw [aB_2]; have : (aagB Lb3.mid).objAbs 5 = Lb3.mid := by simp [aagB]
+      rw [this]; simp [gF3]⟩
+
+/-- The endpoint is `lo`, the partner is a sender and `mid`: its edge `(mid, syncSend, lo)` is allowed (only `receive`, `call` and
+`grant` are not), and the subject reads it through `EpPeer.read`. -/
+theorem A4 : WitAag aag4 Lb3.lo (fun a => a = .syncSend) :=
+  aB_wit (Or.inl rfl) (fun _ a h => by subst h; decide)
+    (by show SubjectReads gF3 Lb3.lo (aag4.objAbs 2); rw [aB_2]; exact .lrefl)
+    ⟨.syncSend, Or.inl rfl, by
+      show ((aagB .lo).objAbs 5, Auth.syncSend, (aagB .lo).objAbs 2) ∈ gF3
+      rw [aB_2]; have : (aagB Lb3.lo).objAbs 5 = Lb3.mid := by simp [aagB]
+      rw [this]; simp [gF3]⟩
 
 theorem sendIpc_plain_outcome3 :
     FullOutcome aag3 Lb3.lo (sendIpc (Z := Unit) true false 7 false false false 1 2) (fSend none) :=
   FullOutcome.of_core A3 (fun o ho => fSend_ok none (fun _ h => nomatch h) o (ntfn_ok ho)) (fSend_q none) (fun _ => rfl)
     (fun o ho => A3.refined _ (jS_witSt (fSend_ok none (fun _ h => nomatch h) o (ntfn_ok ho)))
-      (jS_good (fun _ _ _ h => nomatch h) (fun _ _ _ h => by cases h) (tiF_run 1) (tiF_rcv none)))
-    (sendIpc_plain_core_gen A3)
+      (jS_good (fun _ _ _ h => nomatch h) (fun _ _ _ h => by cases h) (tiF_run 1) (tiF_rcv none trivial)))
+    (sendIpc_plain_core_gen A3 trivial)
 
-theorem receiveIpc_plain_outcome3 :
-    FullOutcome aag3 Lb3.lo (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 {}) true .nullCap) (fRecv plP) :=
-  FullOutcome.of_core A3 (fun o ho => fRecv_ok plP o (ntfn_ok ho)) (fRecv_q plP) (fun _ => rfl)
-    (fun o ho => A3.refined _ (jS_witSt (fRecv_ok plP o (ntfn_ok ho)))
-      (jS_good (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h) (tiF_run 1) (tiF_snd plP rfl)))
-    (receiveIpc_plain_core_gen A3)
+theorem receiveIpc_plain_outcome4 :
+    FullOutcome aag4 Lb3.lo (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 rwF) true .nullCap) (fRecv plP) :=
+  FullOutcome.of_core A4 (fun o ho => fRecv_ok plP o (ntfn_ok ho)) (fRecv_q plP) (fun _ => rfl)
+    (fun o ho => A4.refined _ (jS_witSt (fRecv_ok plP o (ntfn_ok ho)))
+      (jS_good (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h) (tiF_run 1) (tiF_snd plP rfl rfl (fun h => by cases h))))
+    (receiveIpc_plain_core_gen A4 rfl)
 
 theorem receiveIpc_call_outcome3 :
-    FullOutcome aag3 Lb3.lo (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 {}) true (.replyCap 3 {})) (fRecv clP) :=
+    FullOutcome aag3 Lb3.lo (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 rwF) true (.replyCap 3 {})) (fRecv clP) :=
   FullOutcome.of_core A3 (fun o ho => fRecv_ok clP o (ntfn_ok ho)) (fRecv_q clP) (fun _ => rfl)
     (fun o ho => A3.refined _ (jS_witSt (fRecv_ok clP o (ntfn_ok ho)))
-      (jS_good (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h) (tiF_run 1) (tiF_snd clP rfl)))
-    (receiveIpc_call_core_gen A3)
+      (jS_good (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h) (tiF_run 1) (tiF_snd clP rfl trivial (fun _ => trivial))))
+    (receiveIpc_call_core_gen A3 trivial trivial)
 
 end
 
