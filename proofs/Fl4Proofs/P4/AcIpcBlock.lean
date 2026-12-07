@@ -93,7 +93,7 @@ theorem IV.setEndpoint_auth (hm : aag.mayEditReadyQueues) (e : ObjRef) (new : En
         · intro _ _ h; cases h
         · intro _ h; cases h
         · intro _ h; cases h
-        · intro _ h; cases h
+        · intro _ h; simp [VsEdge, PoolEnt, VsTable, VsFrame] at h
       · exact absurd (Function.update_of_ne h _ _) hy
     · by_cases h : y = e
       · subst h
