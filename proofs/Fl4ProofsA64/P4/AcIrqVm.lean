@@ -1,8 +1,8 @@
 /-
 P4 (DESIGN.md §9), AArch64: **`VmFin` along the interrupt body** (`interrupt_body_vmfin`), hence `FinVm` at every
 post-body state (`finVm_irqBody`). The signal branch is S1b's `sendSignal_sigK`; every other step of the body writes
-neither the objects nor the arch state. The budget step's `VmFin` is an input (the J record at the post-budget state): no
-`BudgetSuff`. No new premises: `NoVirtNext` [S] is the interrupt top's.
+neither the objects nor the arch state. The budget step's `VmFin` is an input (the J record at the post-budget state), with
+no sufficient-refill premise. No new premises: `NoVirtNext` [S] is the interrupt top's.
 -/
 import Fl4ProofsA64.P4.AcIrqTop
 import Fl4ProofsA64.P4.AcVmSched

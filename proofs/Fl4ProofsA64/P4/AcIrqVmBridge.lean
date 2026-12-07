@@ -3,8 +3,9 @@ P4 (DESIGN.md §9), A3, AArch64: **integrity of the interrupt entry when the cur
 (`kernelEntryIrqVm_integrityA`): `kernelEntryIrq_integrityA` (`P4/AcIrqBridge`) with P3's `kernelEntryIrq_recVmGA`
 (`P3/Stage3KEntryIrqVmA`) in place of `kernelEntryIrq_recGA`: `SActA` is not needed, `ChargeEntryA` is `ChargeEntryVmA` (the
 current thread may be in `runningVM`), and `NoVirtNext` is derived from `irqBudgetEndVmA`. Everything after the body
-(`interrupt_integrityA`, `finVm_irqBody`, `vmFin_of_rec`, `sigSet_*`) does not depend on the current thread's state, and the
-conclusion needs no ownership of the current thread: an interrupt is serviced for the subject's policy whatever runs.
+(`interrupt_integrityA`, `finVm_irqBody`, `vmFin_of_rec`, `sigSet_*`) does not depend on the current thread's state.
+The budget step needs the subject to own the current thread (`hown`, for `BudP`), the standard l4v integrity assumption (the
+subject is the current thread's label): an interrupt taken while another label's thread is current is out of scope.
 
 Premises (named): those of `kernelEntryIrq_recVmGA` (P3: [P] `IrqEnvA`, `ArchPlat`, [S] `numNodes = 1`, [J] `hCharge`, `hct`,
 `hsch`, `line`, [P] `orc`/`hres`), the policy flags, `PasRefined`, [P] `hl` (`numListRegs ≤ 64` at entry), the subject owns the current thread (`hown`, for the budget step's `BudP`). No new [J]/[W]. New module.

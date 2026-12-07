@@ -135,7 +135,9 @@ control the bystander, and the conclusion of `kernelEntryIrq_integrityA` holds. 
 reserved-IRQ path at `w1` (the line the oracle delivers is the reserved one); it proves that the premises, the policy with a
 non-trivial bystander and the conclusion are jointly satisfiable. `FinVm` after the body is `finVm_irqBody`
 (entry `VmFin` from the record; the list-register bound is the witness's 20). A richer witness covering signal, IPC and timer-wake
-paths is an S3b deliverable. -/
+paths is an S3b deliverable. **Policy**: `witAag` gives every object to the subject and none to the bystander (so `hown`
+holds by `rfl`), hence `Integrity witAag` constrains little here; the premises are satisfied, which is what this witness shows.
+The exhausted-budget / timeout path of the budget step is proved but not witnessed (`hCharge` is vacuous at `w1`). -/
 theorem wit_irq_integrityA {r : U64} (hL : ∀ n, irqOracle n = BitVec.ofNat 13 wIrq.val) (O : OpaqueWA)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
     (ha : WClock a (witISA mt sl uw).machineState) :

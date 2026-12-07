@@ -1,5 +1,5 @@
 /-
-P4 (DESIGN.md §9), S1/S2f, AArch64: **`fl4CheckBudget` keeps `SigInv` and `NodesIn` with no `BudgetSuff`** (retires S1's [S] scope).
+P4 (DESIGN.md §9), S1/S2f, AArch64: **`fl4CheckBudget` keeps `SigInv` and `NodesIn` with no sufficient-refill premise** (retires S1's [S] scope).
 The budget step is a charge frame (`FrameC`) or, when the time slice ends and a timeout handler waits, the fault IPC of the
 current thread (`SgKeep`, `P4/AcIrqSgTmo`). `SgEx` is the disjunction; `fl4EndTimeslice_sg`, `fl4ChargeBudget_sg`,
 `fl4CheckBudget_sg` follow the text of S4d's `fl4EndTimeslice_iv`, `fl4ChargeBudget_iv`, `fl4CheckBudget_iv` (`BudP`), and

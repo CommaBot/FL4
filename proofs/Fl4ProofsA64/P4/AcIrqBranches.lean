@@ -1,7 +1,7 @@
 /-
 P4 (DESIGN.md §9), S1, AArch64: **the interrupt-entry steps that do not touch objects**: `fl4HandleInterrupt` for an IRQ above
 `maxIRQ` or a timer IRQ ([S] the IRQ is not a signal or reserved IRQ; the signal branch is `P4/AcIrqSignal`). (The budget
-step is `P4/AcIrqBudSg`; the [S] `BudgetSuff` scope is retired.)
+step is `P4/AcIrqBudSg`; S1's [S] sufficient-refill scope is retired.)
 -/
 import Fl4ProofsA64.P4.AcIrqBase
 
