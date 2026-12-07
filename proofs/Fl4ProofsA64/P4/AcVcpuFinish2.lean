@@ -146,6 +146,57 @@ theorem MWm.storeWordOffs {frame : ObjRef} {k : Nat} (hk : k < 128) (w : Word) :
   obtain ⟨i, hi, e⟩ := hch a hne'
   exact ha ⟨k, i, hk, hi, by rw [e, BitVec.add_assoc]⟩
 
+theorem MWm.copyRegsToFrame {vc frame : ObjRef} {rs : List Nat} (h : ∀ r ∈ rs, r < 128) :
+    MWm (vmWin frame) (copyRegsToFrame vc frame rs : SMonad Unit Unit) := by
+  unfold Fl4SpecA64.copyRegsToFrame
+  exact MWm.mapMx _ fun r hr => MWm.bind (MWm.fl4VcpuGet _ _) fun _ => MWm.storeWordOffs (h r hr) _
+
+/-- **`fl4ReadStateToFrame` writes only the 1024 bytes of its window** (public; no premise). -/
+theorem fl4ReadStateToFrame_memWin (vc frame : ObjRef) (m : Word) :
+    MWm (vmWin frame) (fl4ReadStateToFrame vc frame m : SMonad Unit Unit) := by
+  have rng : ∀ a b, b < 128 → a ≤ 128 → MWm (vmWin frame) (copyRegsToFrame vc frame (idxRange a b) : SMonad Unit Unit) :=
+    fun a b hb ha => MWm.copyRegsToFrame fun r hr => idxRange_lt hr hb ha
+  have lrs : MWm (vmWin frame) (NonDet.mapMx (fun i => do
+      let w ← if i < fl4NumLrs then fl4VcpuGet vc (vrVgicLr0 + i) else pure 0
+      storeWordOffs frame (vrVgicLr0 + i) w) (List.range 16) : SMonad Unit Unit) := by
+    refine MWm.mapMx _ fun i hi => ?_
+    have hk : vrVgicLr0 + i < 128 := by rw [List.mem_range] at hi; show 48 + i < 128; omega
+    split
+    · exact MWm.bind (MWm.fl4VcpuGet _ _) fun _ => MWm.storeWordOffs hk _
+    · exact MWm.bind (MWm.pure _) fun _ => MWm.storeWordOffs hk _
+  unfold fl4ReadStateToFrame
+  refine MWm.bind (MWm.when (MWm.bind (rng _ _ (by decide) (by decide)) fun _ => rng _ _ (by decide) (by decide)))
+    fun _ => ?_
+  refine MWm.bind (MWm.when (MWm.bind (MWm.copyRegsToFrame (by decide)) fun _ =>
+    MWm.bind (rng _ _ (by decide) (by decide)) fun _ => rng _ _ (by decide) (by decide))) fun _ => ?_
+  refine MWm.bind (MWm.when (MWm.bind (rng _ _ (by decide) (by decide)) fun _ => MWm.bind (MWm.getVcpu _) fun _ =>
+    MWm.storeWordOffs (by decide) _)) fun _ => ?_
+  have gprs : MWm (vmWin frame) (do
+      let v ← getVcpu vc
+      NonDet.mapMx (fun (i, r) => do
+        let w ← match v.vcpuTcb with
+          | some t => asUser t (getRegister r)
+          | none => pure 0
+        storeWordOffs frame (64 + i) w) (List.range fl4UserRegs.length |>.zip fl4UserRegs) : SMonad Unit Unit) := by
+    refine MWm.bind (MWm.getVcpu _) fun v => MWm.mapMx _ fun p hp' => ?_
+    obtain ⟨i, r⟩ := p
+    have hi : i < fl4UserRegs.length := List.mem_range.1 (List.of_mem_zip hp').1
+    have hlen : fl4UserRegs.length ≤ 64 := by decide
+    have hk64 : 64 + i < 128 := by omega
+    cases ht : v.vcpuTcb with
+    | none => exact MWm.bind (MWm.pure _) fun _ => MWm.storeWordOffs hk64 _
+    | some t => exact MWm.bind (MWm.asUserGet t r) fun _ => MWm.storeWordOffs hk64 _
+  have G := MWm.when (c := m &&& smGprs ≠ 0) gprs
+  dsimp only
+  split
+  · refine MWm.bind (MWm.storeWordOffs (by decide) _) fun _ => MWm.bind (rng _ _ (by decide) (by decide)) fun _ =>
+      MWm.bind (MWm.mapMx _ fun r hr => ?_) fun _ => MWm.bind lrs fun _ => G
+    have hk : r < 128 := idxRange_lt hr (by decide) (by decide)
+    split
+    · exact MWm.bind (MWm.fl4VcpuGet _ _) fun _ => MWm.storeWordOffs hk _
+    · exact MWm.bind (MWm.pure _) fun _ => MWm.storeWordOffs hk _
+  · exact MWm.bind (MWm.when (MWm.bind (MWm.copyRegsToFrame (by decide)) fun _ => lrs)) fun _ => G
+
 end
 
 end Fl4ProofsA64.P4
