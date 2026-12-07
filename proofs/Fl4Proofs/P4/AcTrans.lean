@@ -431,7 +431,7 @@ theorem IntegritySubjects.trans {aag : PASX L} {ioAbs : IoPort → L} {subjects 
   irq i := IntegrityIrq.trans (h1.irq i) (h2.irq i)
   rq d p := IntegrityRq.trans (h1.rq d p) (h2.rq d p)
   relq := IntegrityRelQ.trans h1.relq h2.relq
-  mem x := IntegrityMem.trans (mem_hBackB h1.obj) (mem_hBack h1.obj) (mem_hIpc h1.obj x) (mem_hFwd h2.obj) (h1.mem x) (h2.mem x)
+  mem x := IntegrityMem.trans (mem_hBackB h1.obj) (mem_hBack h1.obj) (fun _ h _ => absurd h.choose_spec.2 id) (mem_hIpc h1.obj x) (mem_hFwd h2.obj) (h1.mem x) (h2.mem x)
   dev x := IntegrityDevice.trans (h1.dev x) (h2.dev x)
   asids := asids_trans h1.asids h2.asids
   hyp x := fun hl v hv => h2.hyp x hl v (h1.hyp x hl v hv)

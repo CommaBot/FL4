@@ -403,7 +403,8 @@ structure IntegritySubjects (aag : PASX L) (ioAbs : IoPort → L) (subjects : Se
                 (σ'.interruptIrqNode i, σ'.interruptStates i)
   rq : ∀ d p, IntegrityRq aag subjects (aag.domainAbs d) (σ.readyQueues d p) (σ'.readyQueues d p)
   relq : IntegrityRelQ aag subjects aag.objAbs σ.releaseQueue σ'.releaseQueue
-  mem : ∀ x, IntegrityMem aag subjects aag.objAbs canReceiveIpc (· = ThreadState.running) blockedBR (tcbStates σ)
+  mem : ∀ x, IntegrityMem aag subjects aag.objAbs canReceiveIpc (· = ThreadState.running) blockedBR
+                (fun _ => False) False (tcbStates σ)
                 (tcbStates σ') (authIpcBuffers σ) x (σ.machineState.underlyingMemory x)
                 (σ'.machineState.underlyingMemory x)
   dev : ∀ x, IntegrityDevice aag subjects aag.objAbs x (σ.machineState.deviceState x) (σ'.machineState.deviceState x)
