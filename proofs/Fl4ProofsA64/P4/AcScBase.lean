@@ -97,7 +97,7 @@ theorem PasRefined.of_scPol {σ : State Z} (hp : PasRefined aag σ) {p : ObjRef}
       obtain ⟨r', hcap, ha, rep, hkk, ht⟩ := h1
       exact hp.objs _ _ _ (.replyCapTcb ptr r y a ⟨r', by rwa [hcaps] at hcap, ha, rep,
         hot r _ (fun _ _ h => by cases h) hkk, ht⟩)
-    | vref _ _ _ h1 => exact .vref_of_keep hK h1
+    | vref _ _ _ h1 => exact hp.objs _ _ _ (.vref_of_keep hK h1)
     | scReply _ _ h1 =>
       obtain ⟨s0, n0, hs, hr⟩ := h1
       by_cases hq : x0 = p
