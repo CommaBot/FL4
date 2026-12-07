@@ -16,7 +16,7 @@ open Classical
 
 noncomputable section
 
-variable {L : Type} {aag : PASA L}
+variable {L Z : Type} [StateExt Z] {aag : PASA L}
 
 theorem ObjKeep.of_frameC {σ σ' : State Z} (hf : FrameC σ σ') : ObjKeep σ σ' where
   ra := RootAlignedA.of_diff (fun x => by
