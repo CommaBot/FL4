@@ -33,7 +33,7 @@ theorem IntegritySubjects.refl (aag : PASA L) (subjects : Set L) (activate : Pro
     rw [hy] at h
     simp only [Option.some.injEq, KernelObject.archObj.injEq, ArchKernelObj.asidPool.injEq] at h
     exact absurd h hne
-  hyp _ := ⟨rfl, fun _ => ⟨rfl, rfl⟩⟩
+  hyp _ := ⟨rfl, fun _ => ⟨rfl, VcpuRunRel.refl _ _⟩⟩
   fpu _ := fun _ => rfl
 
 theorem Integrity.refl (aag : PASA L) (σ : State Z) : Integrity aag σ σ :=
@@ -80,6 +80,7 @@ theorem atomic_tcbStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l : 
   | replyScUnlink _ _ _ _ => exact none_tcb (by simp) (by simp)
   | scSubjectBound _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | scUnbindNtfn _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | scYieldClear _ _ _ _ => exact none_tcb (by simp) (by simp)
   | ntfnUnbindSc _ _ _ _ => exact none_tcb (by simp) (by simp)
   | replyCancelRecv _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | replySetSc _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
@@ -89,9 +90,18 @@ theorem atomic_tcbStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l : 
   | scPushReply _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | epVia _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | replyDrop _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | replyDropKeep _ _ _ _ => exact none_tcb (by simp) (by simp)
   | asidPool _ _ _ => exact none_tcb (by simp) (by simp)
   | vcpu _ _ => exact none_tcb (by simp) (by simp)
   | tcbSend t regs ep hd =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨t, rfl, rfl, rfl, fun hc => by simp [canReceiveIpc] at hc⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, fun _ => rfl⟩
+  | tcbBoundWake t regs ep ntfn sc' f' s' hr hb hs hn hrc hsc =>
     refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
@@ -150,6 +160,15 @@ theorem atomic_tcbStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l : 
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
       exact ⟨_, rfl, fun hrn => by simp [hrs] at hrn⟩
+  | ntfnActivateConsume _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | tcbVcpuComplete t regs hst hact =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨t, rfl, rfl, rfl, fun hc => by simp [canReceiveIpc] at hc⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, fun h' => by simp [hst] at h'⟩
   | tcbActivateRun t hrs hact =>
     refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
@@ -202,6 +221,14 @@ theorem atomic_tcbStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l : 
       subst h
       exact ⟨_, rfl, id⟩
   | tcbCompleteYieldTo t regs sc h1 h2 h3 =>
+    refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨t, rfl, rfl, rfl, fun _ => rfl⟩
+    · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨_, rfl, id⟩
+  | tcbCompleteYieldToAct t regs h1 h2 =>
     refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
       subst h
@@ -288,6 +315,7 @@ theorem atomic_tcbBlk {aag : PASA L} {activate : Prop} {subjects : Set L} {l : L
   | replyScUnlink _ _ _ _ => exact none_tcb (by simp)
   | scSubjectBound _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
   | scUnbindNtfn _ _ _ _ _ _ _ => exact none_tcb (by simp)
+  | scYieldClear _ _ _ _ => exact none_tcb (by simp)
   | ntfnUnbindSc _ _ _ _ => exact none_tcb (by simp)
   | replyCancelRecv _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
   | replySetSc _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
@@ -297,22 +325,27 @@ theorem atomic_tcbBlk {aag : PASA L} {activate : Prop} {subjects : Set L} {l : L
   | scPushReply _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
   | epVia _ _ _ _ _ => exact none_tcb (by simp)
   | replyDrop _ _ _ _ => exact none_tcb (by simp)
+  | replyDropKeep _ _ _ _ => exact none_tcb (by simp)
   | asidPool _ _ _ => exact none_tcb (by simp)
   | vcpu _ _ => exact none_tcb (by simp)
   | scNtfnDonate _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
   | tcbSend t regs ep hd => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
+  | tcbBoundWake t regs ep ntfn sc' f' s' hr hb hs hn hrc hsc => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
   | tcbCallDonate t regs ep sc hd hn hs => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
   | tcbReply t regs st sc' hst hd => exact TcbBlk.keep (Or.inl (by rcases hst with h | h | ⟨_, h⟩ <;> simp [h, blockedBR]))
   | tcbReceive t ep st sc' hst hsb hr hsc => exact TcbBlk.pre (by cases h' : t.tcbState <;> simp_all [sendBlockedOn, blockedBR])
   | tcbNtfnWake t regs ntfn sc' f' s' hs hn hr hst hsc hf => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
   | tcbActivateRegs t hrs hact => exact TcbBlk.keep (Or.inr rfl)
   | tcbActivateRun t hrs hact => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
+  | tcbVcpuComplete t regs hst hact => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
+  | ntfnActivateConsume _ _ _ _ _ => exact none_tcb (by simp)
   | tcbRestart t ep hb => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
   | tcbInactiveFault t ep hb hf => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
   | tcbTimeoutReply t f ep regs sc' st hw ha hp hst => exact TcbBlk.pre (by cases h' : t.tcbState <;> simp_all [awaitingReply, blockedBR])
   | tcbSendVia t regs ep tl hr hp hb => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
   | tcbScReclaim t sc h1 h2 => exact TcbBlk.keep (Or.inr rfl)
   | tcbCompleteYieldTo t regs sc h1 h2 h3 => exact TcbBlk.keep (Or.inr rfl)
+  | tcbCompleteYieldToAct t regs h1 h2 => exact TcbBlk.keep (Or.inr rfl)
   | tcbSc t sc' ha => exact TcbBlk.keep (Or.inr rfl)
   | tcbTimeoutBlock t f ep pl regs sc' hw ha hp => exact TcbBlk.pre (by cases h' : t.tcbState <;> simp_all [awaitingReply, blockedBR])
   | tcbUnbind t n hb ha => exact TcbBlk.keep (Or.inr rfl)
@@ -355,6 +388,35 @@ theorem mem_hBack (hobj : ∀ x, IntegrityObj (IntegrityAtomic aag activate subj
     subst ha
     exact ⟨t.tcbState, by simp [ht], by rw [hr hc]; exact hc⟩
 
+/-- No atomic step puts a thread of another label into the guest-running state. -/
+def TcbRun (ko ko' : Option KernelObject) : Prop :=
+  ∀ t', ko' = some (.tcb t') → t'.tcbState = .ext .runningVM → ∃ t, ko = some (.tcb t) ∧ t.tcbState = .ext .runningVM
+
+theorem TcbRun.refl (ko : Option KernelObject) : TcbRun ko ko := fun t' h hr => ⟨t', h, hr⟩
+
+theorem TcbRun.trans {a b c : Option KernelObject} (h1 : TcbRun a b) (h2 : TcbRun b c) : TcbRun a c := fun t'' h hr => by
+  obtain ⟨tb, hb, hrb⟩ := h2 t'' h hr
+  exact h1 tb hb hrb
+
+theorem atomic_tcbRun {aag : PASA L} {activate : Prop} {subjects : Set L} {l : L} {ko ko' : Option KernelObject}
+    (h : IntegrityAtomic aag activate subjects l ko ko') (hl : l ∉ subjects) : TcbRun ko ko' := by
+  unfold TcbRun
+  intro t' h' hr
+  cases h <;> first
+    | (rename_i hs; exact absurd hs hl)
+    | (exfalso; simp at h'; done)
+    | (simp only [Option.some.injEq, KernelObject.tcb.injEq] at h'; subst h'
+       first
+         | (exact ⟨_, rfl, by simpa using hr⟩; done)
+         | (exfalso; simp_all; done)
+         | (exfalso; simp_all [awaitingReply, callBlocked, allowedCallBlocked]; done))
+
+theorem tcbRun_closure {aag : PASA L} {activate : Prop} {subjects : Set L} {l : L} {ko ko' : Option KernelObject}
+    (h : IntegrityObj (IntegrityAtomic aag activate subjects l) ko ko') (hl : l ∉ subjects) : TcbRun ko ko' := by
+  induction h with
+  | refl => exact TcbRun.refl _
+  | tail _ step ih => exact ih.trans (atomic_tcbRun step hl)
+
 theorem mem_hBackB (hobj : ∀ x, IntegrityObj (IntegrityAtomic aag activate subjects (aag.objAbs x)) (σ.kheap x)
     (σ'.kheap x)) :
     ∀ p', (∃ a, tcbStates σ' p' = some a ∧ blockedBR a) → aag.objAbs p' ∉ subjects →
@@ -369,6 +431,21 @@ theorem mem_hBackB (hobj : ∀ x, IntegrityObj (IntegrityAtomic aag activate sub
     subst ha
     obtain ⟨t, ht, hb⟩ := tcbBlk_closure (hobj p') hl t' hk hc
     exact ⟨t.tcbState, by simp [ht], hb⟩
+
+theorem mem_hBackV (hobj : ∀ x, IntegrityObj (IntegrityAtomic aag activate subjects (aag.objAbs x)) (σ.kheap x)
+    (σ'.kheap x)) :
+    ∀ p', (∃ a, tcbStates σ' p' = some a ∧ a = ThreadState.ext ExtThreadState.runningVM) → aag.objAbs p' ∉ subjects →
+      ∃ a, tcbStates σ p' = some a ∧ a = ThreadState.ext ExtThreadState.runningVM := by
+  rintro p' ⟨a, ha, rfl⟩ hl
+  unfold tcbStates tcbOf at ha ⊢
+  cases hk : σ'.kheap p' with
+  | none => simp [hk] at ha
+  | some ko =>
+    cases ko <;> simp [hk] at ha
+    rename_i t'
+    have hc : TcbRun (σ.kheap p') (σ'.kheap p') := tcbRun_closure (hobj p') hl
+    obtain ⟨t, ht, hr⟩ := hc t' hk ha
+    exact ⟨t.tcbState, by simp [ht], hr⟩
 
 theorem mem_hFwd (hobj : ∀ x, IntegrityObj (IntegrityAtomic aag activate subjects (aag.objAbs x)) (σ.kheap x)
     (σ'.kheap x)) :
@@ -459,11 +536,11 @@ theorem IntegritySubjects.trans {aag : PASA L} {subjects : Set L} {activate : Pr
   irq i := IntegrityIrq.trans (h1.irq i) (h2.irq i)
   rq d p := IntegrityRq.trans (h1.rq d p) (h2.rq d p)
   relq := IntegrityRelQ.trans h1.relq h2.relq
-  mem x := IntegrityMem.trans (mem_hBackB h1.obj) (mem_hBack h1.obj) (mem_hIpc h1.obj x) (mem_hFwd h2.obj) (h1.mem x) (h2.mem x)
+  mem x := IntegrityMem.trans (mem_hBackB h1.obj) (mem_hBack h1.obj) (mem_hBackV h1.obj) (mem_hIpc h1.obj x) (mem_hFwd h2.obj) (h1.mem x) (h2.mem x)
   dev x := IntegrityDevice.trans (h1.dev x) (h2.dev x)
   asids := asids_trans h1.asids h2.asids
   hyp x := ⟨(h1.hyp x).1.trans (h2.hyp x).1, fun hl =>
-    ⟨((h1.hyp x).2 hl).1.trans ((h2.hyp x).2 hl).1, ((h1.hyp x).2 hl).2.trans ((h2.hyp x).2 hl).2⟩⟩
+    ⟨((h1.hyp x).2 hl).1.trans ((h2.hyp x).2 hl).1, VcpuRunRel.trans ((h1.hyp x).2 hl).2 ((h2.hyp x).2 hl).2⟩⟩
   fpu x := fun hl => (h1.fpu x hl).trans (h2.fpu x hl)
 
 theorem Integrity.trans {aag : PASA L} {σ σ' σ'' : State Z} (h1 : Integrity aag σ σ') (h2 : Integrity aag σ' σ'') :

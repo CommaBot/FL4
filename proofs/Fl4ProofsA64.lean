@@ -2719,6 +2719,7 @@ import Fl4ProofsA64.P4.AcFinYield
 import Fl4ProofsA64.P4.AcFinScFin
 import Fl4ProofsA64.P4.AcFinThread
 import Fl4ProofsA64.P4.AcFinDel
+import Fl4ProofsA64.P4.AcFinCaps
 import Fl4ProofsA64.P4.AcFinBlk
 import Fl4ProofsA64.P4.AcFinBlkCancel
 import Fl4ProofsA64.P4.AcFinBlkArms

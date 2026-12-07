@@ -77,7 +77,7 @@ theorem Integrity.of_setObject {σ σ' : State Z} (hm : aag.mayEditReadyQueues) 
   hyp x := by
     refine ⟨by rw [harch], fun _ => ?_⟩
     rw [vcpuAt_update_nonarch hold hk ho hn x, harch, hmach.vcpu]
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, VcpuRunRel.refl _ _⟩
   fpu x := fun _ => by
     rw [fpuOfState_eq, fpuOfState_eq, hmach.fpu, hk]
     by_cases hx : x = p

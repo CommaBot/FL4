@@ -318,7 +318,7 @@ theorem XferA.integrity_own {aag : PASA L} {σ σ' : State Z} (h : XferA recv B 
       refine ⟨by rw [h.arch], fun hx => ?_⟩
       have hv : vcpuAt σ' x = vcpuAt σ x := by unfold vcpuAt; rw [other x hx]
       rw [hv, h.arch, h.mach.vcpu]
-      exact ⟨rfl, rfl⟩
+      exact ⟨rfl, VcpuRunRel.refl _ _⟩
     fpu := fun x hx => by
       have : tcbOf σ' x = tcbOf σ x := by unfold tcbOf; rw [other x hx]
       simp [fpuOfState, this, h.mach.fpu] }

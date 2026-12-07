@@ -125,7 +125,7 @@ theorem Integrity.of_ntfnUpd (σ : State Z) (p : ObjRef) (n n' : Notification) (
       · subst hx; simp [vcpuAt, updHeap, hk]
       · simp [vcpuAt, updHeap, Function.update_of_ne hx]
     rw [hv]
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, VcpuRunRel.refl _ _⟩
   fpu x := fun hn => by
     have hto : tcbOf (updHeap σ p (.notification n')) x = tcbOf σ x := by
       by_cases hx : x = p
