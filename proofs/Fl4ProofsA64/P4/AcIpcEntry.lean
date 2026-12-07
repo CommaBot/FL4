@@ -24,6 +24,18 @@ noncomputable section
 variable {L Z : Type} [StateExt Z] {aag : PASA L}
 variable {σ σ' : State Z}
 
+/-- `FaultHyp` without `bound`: a fault send donates only when the faulting thread has a scheduling context. -/
+structure FaultBase {Z : Type} [StateExt Z] (thread : ObjRef) (tc : Tcb) (σ : State Z) : Prop where
+  thr : σ.kheap thread = some (.tcb tc)
+  notRecv : ∀ ep r pl, tc.tcbState ≠ .blockedOnReceive ep r pl
+  don : ∀ sc, tc.tcbSchedContext = some sc → DonOk σ thread sc
+  waiting : ∀ ref badge rights, capsOfState σ (getTcbFaultHandlerPtr thread) = some (.endpointCap ref badge rights) →
+    ∀ dest q, σ.kheap ref = some (.endpoint (.recvEP (dest :: q))) → ∃ reply td pl,
+      σ.kheap dest = some (.tcb td) ∧ td.tcbState = .blockedOnReceive ref reply pl ∧
+      td.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0 ∧
+      (∀ p R sz dev md, td.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) →
+        p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
+
 /-- What a fault send uses of the faulting thread and of a receiver waiting at its handler (heap facts only). -/
 structure FaultHyp (thread : ObjRef) (tc : Tcb) (σ : State Z) : Prop where
   thr : σ.kheap thread = some (.tcb tc)
@@ -50,8 +62,8 @@ theorem FaultHyp.congr {thread : ObjRef} {tc : Tcb} (H : FaultHyp thread tc σ) 
     exact H.waiting ref badge rights (by rw [← capsOfState_of_kheap e]; exact hc) dest q hep
 
 /-- **`handleFault`** of the subject's thread, for any valid handler. -/
-theorem handleFault_all (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (hv : VfhSpecA σ) {thread : ObjRef}
-    {ex : Fault} {tc : Tcb} (hown : aag.objAbs thread = aag.subject) (H : FaultHyp thread tc σ)
+theorem handleFault_base (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (hv : VfhSpecA σ) {thread : ObjRef}
+    {ex : Fault} {tc : Tcb} (hown : aag.objAbs thread = aag.subject) (H : FaultBase thread tc σ)
     {x : Unit × State Z} (h : x ∈ ((handleFault thread ex : SMonad Z Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   have htc := H.thr
@@ -126,14 +138,16 @@ theorem handleFault_all (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (
     have edge : ∀ a, a ∈ capRightsToAuth rights true → (aag.subject, a, aag.objAbs ref) ∈ aag.policy := fun a ha => by
       rw [← hown]
       exact hp.objs _ _ _ (.caps (getTcbFaultHandlerPtr thread) _ ref a hcs (by simp [objRefsAc, objRefs]) ha)
-    have F : DispFacts thread ref { tc with tcbFault := some ex } s5 :=
-    { thr := h5t
-      bound := H.bound
-      don := fun sc a => by
+    have F : DispBase thread ref { tc with tcbFault := some ex } s5 ∧
+        (∀ sc, tc.tcbSchedContext = some sc → DonOk s5 thread sc) := by
+      have donF : ∀ sc, tc.tcbSchedContext = some sc → DonOk s5 thread sc := fun sc a => by
         obtain ⟨_, s, n, hsc, hh, hhd⟩ := H.don sc a
         refine ⟨⟨_, h5t, a⟩, s, n, nt _ _ (fun _ e => by cases e) hsc, hh, fun r0 rs e => ?_⟩
         obtain ⟨ro, hro, h0⟩ := hhd r0 rs e
         exact ⟨ro, nt _ _ (fun _ e => by cases e) hro, h0⟩
+      refine ⟨?_, donF⟩
+      exact
+    { thr := h5t
       waiting := fun dest q hep => by
         have hne : ref ≠ thread := by
           intro e'
@@ -149,11 +163,18 @@ theorem handleFault_all (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (
         exact ⟨reply, td, pl, keep _ _ (Ne.symm hnd) hd, hst, hnd, hal, hnw⟩ }
     obtain ⟨⟨u2, s6⟩, a3, a4⟩ := bind_mem a2
     rw [sendIpc_eqG] at a3
-    have R := sendG_dispatch faultXfer_l4v hm k5.pas hown hsend edge F a3
+    have R := sendG_dispatch' faultXfer_l4v hm k5.pas hown hsend edge F.1 (fun _ => F.2)
+      (fun h => of_decide_eq_true h) a3
     have e7 : (has, s4) = (true, s6) := pure_mem a4
     rw [(Prod.mk.inj e7).1, (Prod.mk.inj e7).2] at h8
     exact done s6 (Integrity.trans i5 R.1) R.2 x h8
   | _ => exact absurd h7 (by simp [NonDet.fail])
+
+theorem handleFault_all (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (hv : VfhSpecA σ) {thread : ObjRef}
+    {ex : Fault} {tc : Tcb} (hown : aag.objAbs thread = aag.subject) (H : FaultHyp thread tc σ)
+    {x : Unit × State Z} (h : x ∈ ((handleFault thread ex : SMonad Z Unit) σ).1) :
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 :=
+  handleFault_base hm hp hv hown ⟨H.thr, H.notRecv, H.don, H.waiting⟩ h
 
 /-! ### The VM and hypervisor faults: machine reads, then `handleFault` -/
 
@@ -288,6 +309,17 @@ theorem handleFault_step (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) 
   have hv1 : VfhSpecA σ1 := fun t y hk => hv t y (by rw [← S.heap]; exact hk)
   have R := handleFault_all hm p1 hv1 hown ((I.faultHyp htc).congr S.heap) h
   exact ⟨Integrity.trans (Integrity.of_frameC S.frame hm) R.1, R.2⟩
+
+/-- **The current thread's fault without an SC requirement** (a passive server). -/
+theorem handleFault_cur_core (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcCoreA σ) (hv : VfhSpecA σ)
+    (hown : aag.objAbs σ.curThread = aag.subject) {tc : Tcb} (htc : σ.kheap σ.curThread = some (.tcb tc))
+    (hnr : ∀ ep r pl, tc.tcbState ≠ .blockedOnReceive ep r pl) {ex : Fault} {x : Unit × State Unit}
+    (h : x ∈ ((handleFault σ.curThread ex : SMonad Unit Unit) σ).1) : Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+  refine handleFault_base hm hp hv hown (tc := tc) ⟨htc, hnr, fun _ a => I.donOk htc a, fun ref badge rights hc dest q hep => ?_⟩ h
+  have hh : HolderOkA σ (getTcbFaultHandlerPtr σ.curThread).1 := Or.inl ⟨tc, htc⟩
+  obtain ⟨td, reply, pl, hd, hst⟩ := I.recvHead hh hc hep
+  obtain ⟨hal, hnw⟩ := I.buf hd
+  exact ⟨reply, td, pl, hd, hst, hal, hnw⟩
 
 /-- **The current thread's fault** (user exception, unknown syscall, capability fault). -/
 theorem handleFault_cur (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcInvA σ) (hv : VfhSpecA σ)

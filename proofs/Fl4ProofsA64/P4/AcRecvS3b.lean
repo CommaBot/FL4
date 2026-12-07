@@ -100,10 +100,12 @@ theorem lookupReply_reply (hp : PasRefined aag σ) (hown : aag.objAbs σ.curThre
     cases (Prod.mk.inj this).1
 
 /-- **`handleRecv`** by the subject's current thread. -/
-theorem handleRecv_kept (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcInvA σ) (hv : VfhSpecA σ)
+theorem handleRecv_core (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcCoreA σ) {tc : Tcb} (htc : σ.kheap σ.curThread = some (.tcb tc))
+    (hnq : ∀ u (y : Tcb), σ.kheap u = some (.tcb y) → ipcQueuedThreadState y.tcbState = true → σ.curThread ≠ u) (hv : VfhSpecA σ)
     (hown : aag.objAbs σ.curThread = aag.subject) (blocking canReply : Bool) {x : Unit × State Unit}
     (h : x ∈ ((handleRecv blocking canReply : SMonad Unit Unit) σ).1) : Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
-  obtain ⟨tc, _, htc, _, _⟩ := I.cur.cur
+  have hnr : ∀ ep r pl, tc.tcbState ≠ .blockedOnReceive ep r pl := fun ep r pl e =>
+    hnq σ.curThread tc htc (by rw [e]; rfl) rfl
   have same : x.2 = σ → Integrity aag σ x.2 ∧ PasRefined aag x.2 := fun e => by
     rw [e]; exact ⟨Integrity.refl _ _, hp⟩
   unfold handleRecv at h
@@ -126,7 +128,7 @@ theorem handleRecv_kept (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (
     have e2 : res = Except.error f ∧ s3 = σ :=
       ⟨(Prod.mk.inj k2).1, (Prod.mk.inj k2).2.trans es4⟩
     rw [e2.1, e2.2] at g2
-    exact handleFault_cur hm hp I hv hown g2
+    exact handleFault_cur_core hm hp I hv hown htc hnr g2
   have es4 : s4 = σ := (roeCapFault (ofBl cptr) true (lookupCap σ.curThread cptr)).ro σ _ k1
   rw [es4] at k1 k2
   obtain ⟨sl, H⟩ := lookupCap_held hp hown (capFault_ok_mem k1)
@@ -135,7 +137,7 @@ theorem handleRecv_kept (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (
       Integrity aag σ x.2 ∧ PasRefined aag x.2 := fun e hf => by
     have e2 : (res, s3) = (Except.error e, σ) := hf
     rw [(Prod.mk.inj e2).1, (Prod.mk.inj e2).2] at g2
-    exact handleFault_cur hm hp I hv hown g2
+    exact handleFault_cur_core hm hp I hv hown htc hnr g2
   -- a completed lifted step
   have done : ∀ (m : SMonad Unit Unit), (res, s3) ∈ ((NonDetE.liftE m : FMonad Unit Unit) σ).1 →
       (∀ y ∈ (m σ).1, Integrity aag σ y.2 ∧ PasRefined aag y.2) →
@@ -158,17 +160,17 @@ theorem handleRecv_kept (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (
     · rcases bindE_mem k2 with ⟨rcap, s5, m1, m2⟩ | ⟨f, s5, m1, m2⟩
       · obtain ⟨es5, reply, RR⟩ := lookupReply_reply hp hown htc m1
         rw [es5] at m2
-        exact done _ m2 fun y hy => receiveIpc_inv hm hp I H.holder H.cap H.own hown hr RR hy
+        exact done _ m2 fun y hy => receiveIpc_inv_core hm hp I htc hnq H.holder H.cap H.own hown hr RR hy
       · have es5 : s5 = σ := (roeLookupReply).ro σ _ m1
         have e2 : res = Except.error f ∧ s3 = σ := ⟨(Prod.mk.inj m2).1, (Prod.mk.inj m2).2.trans es5⟩
         rw [e2.1, e2.2] at g2
-        exact handleFault_cur hm hp I hv hown g2
+        exact handleFault_cur_core hm hp I hv hown htc hnr g2
     · rcases bindE_mem k2 with ⟨rcap, s5, m1, m2⟩ | ⟨f, s5, m1, m2⟩
       · have e := returnOkE_mem m1
         have es5 : s5 = σ := (Prod.mk.inj e).2
         have RR : RecvReplyA aag σ rcap none := Or.inl ⟨Except.ok.inj (Prod.mk.inj e).1, rfl⟩
         rw [es5] at m2
-        exact done _ m2 fun y hy => receiveIpc_inv hm hp I H.holder H.cap H.own hown hr RR hy
+        exact done _ m2 fun y hy => receiveIpc_inv_core hm hp I htc hnq H.holder H.cap H.own hown hr RR hy
       · cases (Prod.mk.inj (returnOkE_mem m1)).1
   | notificationCap ref badge rights =>
     dsimp only at k2
@@ -195,6 +197,13 @@ theorem handleRecv_kept (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (
     · exact done _ m2 fun y hy => receiveSignal_integrity hm hp hown hrecv htc hy
     · exact flt _ m2
   | _ => exact flt _ k2
+
+/-- `handleRecv_core` from `IpcInvA`. -/
+theorem handleRecv_kept (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcInvA σ) (hv : VfhSpecA σ)
+    (hown : aag.objAbs σ.curThread = aag.subject) (blocking canReply : Bool) {x : Unit × State Unit}
+    (h : x ∈ ((handleRecv blocking canReply : SMonad Unit Unit) σ).1) : Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+  obtain ⟨tc, _, htc, _, _⟩ := I.cur.cur
+  exact handleRecv_core hm hp I.core htc (fun _ _ hs hq => I.cur.ne_queued hs hq) hv hown blocking canReply h
 
 end
 

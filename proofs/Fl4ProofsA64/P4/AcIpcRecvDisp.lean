@@ -308,7 +308,8 @@ theorem recvRest_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) {thr
         nw := F.nw }
 
 /-- **`receiveIpc` by the current thread** through an endpoint cap with the read right it holds, Reply reuse included. -/
-theorem receiveIpc_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcInvA σ) {blocking : Bool}
+theorem receiveIpc_inv_core (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcCoreA σ) {tr : Tcb} (htr : σ.kheap σ.curThread = some (.tcb tr))
+    (hnq : ∀ u (y : Tcb), σ.kheap u = some (.tcb y) → ipcQueuedThreadState y.tcbState = true → σ.curThread ≠ u) {blocking : Bool}
     {ep : ObjRef} {b : Badge} {R : CapRights} {sl : CslotPtr} {rcap : Cap} {reply : Option ObjRef}
     (hh : HolderOkA σ sl.1) (hc : capsOfState σ sl = some (.endpointCap ep b R))
     (hholder : aag.objAbs sl.1 = aag.subject) (hown : aag.objAbs σ.curThread = aag.subject)
@@ -316,7 +317,6 @@ theorem receiveIpc_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I
     {x : Unit × State Unit}
     (h : x ∈ ((receiveIpc σ.curThread (.endpointCap ep b R) blocking rcap : SMonad Unit Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
-  obtain ⟨tr, _, htr, _, _⟩ := I.cur.cur
   have hrecv : (aag.subject, .receive, aag.objAbs ep) ∈ aag.policy := by
     rw [← hholder]
     exact hp.objs _ _ _ (.caps sl _ ep .receive hc (by simp [objRefsAc, objRefs])
@@ -345,7 +345,7 @@ theorem receiveIpc_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I
     nw := hnw
     head := fun sender q hk => by
       obtain ⟨ts, data, hs, hst⟩ := I.sendHead hh hc hk
-      have hne : σ.curThread ≠ sender := I.cur.ne_queued hs (by rw [hst]; rfl)
+      have hne : σ.curThread ≠ sender := hnq _ _ hs (by rw [hst]; rfl)
       exact ⟨ts, data, hs, hst, hne, fun sc a => ⟨I.donOk hs a, hns sender ts sc hs a hne⟩⟩ }
   have rest : x ∈ ((recvRest σ.curThread ep reply blocking : SMonad Unit Unit) σ).1 →
       Integrity aag σ x.2 ∧ PasRefined aag x.2 :=
@@ -365,7 +365,7 @@ theorem receiveIpc_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I
       head := fun sender q hk => by
         have hk0 := K.send _ hk
         obtain ⟨ts, data, hs, hst⟩ := I.sendHead hh hc hk0
-        have hne : σ.curThread ≠ sender := I.cur.ne_queued hs (by rw [hst]; rfl)
+        have hne : σ.curThread ≠ sender := hnq _ _ hs (by rw [hst]; rfl)
         have hst' : sender ≠ t := by
           intro e
           rw [e, htc] at hs
@@ -434,9 +434,9 @@ theorem receiveIpc_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I
           rw [← ho]
           exact hp.objs _ _ _ (.replyCapTcb rsl r t .reply ⟨rr, hcp, Or.inl rfl, z, hz, et.symm.trans ht⟩)
         exact reuse t tc r htc htne (fun _ _ e => by rw [hst] at e; cases e) er s3
-          (cancelCaller hm hp I htc hst hrown hrp b3) b5
+          (cancelCaller_core hm hp I htc hst hrown hrp b3) b5
       · refine reuse t tc r htc htne (fun _ _ e => by rw [hst] at e; cases e) er s3
-          (cancelReceiver hm hp I htc hst hrown (fun y hy hmem qs e => ?_) b3) b5
+          (cancelReceiver_core hm hp I htc hst hrown (fun y hy hmem qs e => ?_) b3) b5
         obtain ⟨y', hy', hq⟩ := I.k.epCap sl ep b R hh hc
         rw [hy] at hy'
         cases hy'
@@ -453,6 +453,18 @@ theorem receiveIpc_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I
           have e5 : (rp, s4) = (some r, s3) := pure_mem b1
           rw [(Prod.mk.inj e5).1, (Prod.mk.inj e5).2] at b2
           exact b2)
+
+/-- `receiveIpc_inv_core` from `IpcInvA`. -/
+theorem receiveIpc_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcInvA σ) {blocking : Bool}
+    {ep : ObjRef} {b : Badge} {R : CapRights} {sl : CslotPtr} {rcap : Cap} {reply : Option ObjRef}
+    (hh : HolderOkA σ sl.1) (hc : capsOfState σ sl = some (.endpointCap ep b R))
+    (hholder : aag.objAbs sl.1 = aag.subject) (hown : aag.objAbs σ.curThread = aag.subject)
+    (hread : Rights.allowRead ∈ R) (hrep : RecvReplyA aag σ rcap reply)
+    {x : Unit × State Unit}
+    (h : x ∈ ((receiveIpc σ.curThread (.endpointCap ep b R) blocking rcap : SMonad Unit Unit) σ).1) :
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+  obtain ⟨tr, _, htr, _, _⟩ := I.cur.cur
+  exact receiveIpc_inv_core hm hp I.core htr (fun _ _ hs hq => I.cur.ne_queued hs hq) hh hc hholder hown hread hrep h
 
 end
 

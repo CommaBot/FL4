@@ -52,7 +52,7 @@ theorem takeWhile_head {l : List ObjRef} {r r0 : ObjRef} {rs : List ObjRef}
     · cases h
 
 /-- **The cancel of a caller awaiting the reply.** -/
-theorem cancelCaller (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcInvA σ) {t r ep : ObjRef}
+theorem cancelCaller_core (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcCoreA σ) {t r ep : ObjRef}
     {tc : Tcb} (htc : σ.kheap t = some (.tcb tc)) (hst : tc.tcbState = .blockedOnReply r)
     (hrown : aag.objAbs r = aag.subject) (hrep : (aag.subject, .reply, aag.objAbs t) ∈ aag.policy)
     {x : Unit × State Unit} (h : x ∈ ((cancelIpc t : SMonad Unit Unit) σ).1) :
@@ -348,8 +348,16 @@ theorem cancelCaller (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I :
       rw [o8 q h1 hq]
       exact h2k
 
+/-- `cancelCaller_core` from `IpcInvA`. -/
+theorem cancelCaller (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcInvA σ) {t r ep : ObjRef}
+    {tc : Tcb} (htc : σ.kheap t = some (.tcb tc)) (hst : tc.tcbState = .blockedOnReply r)
+    (hrown : aag.objAbs r = aag.subject) (hrep : (aag.subject, .reply, aag.objAbs t) ∈ aag.policy)
+    {x : Unit × State Unit} (h : x ∈ ((cancelIpc t : SMonad Unit Unit) σ).1) :
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ capsOfState x.2 = capsOfState σ ∧ CancelKeep t ep σ x.2 :=
+  cancelCaller_core hm hp I.core htc hst hrown hrep h
+
 /-- **The cancel of a thread receiving with the Reply** (it is the subject). -/
-theorem cancelReceiver (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcInvA σ) {t r ep ep' : ObjRef}
+theorem cancelReceiver_core (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcCoreA σ) {t r ep ep' : ObjRef}
     {tc : Tcb} {d} (htc : σ.kheap t = some (.tcb tc)) (hst : tc.tcbState = .blockedOnReceive ep' (some r) d)
     (hrown : aag.objAbs r = aag.subject)
     (hq : ∀ y, σ.kheap ep = some (.endpoint y) → t ∈ y.epQueue → ∀ qs, y ≠ .sendEP qs)
@@ -556,6 +564,15 @@ theorem cancelReceiver (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I
       rw [hrr]
       exact f5'.keep_obj (by rw [updHeap_ne (Ne.symm htr)]; exact a) (fun _ _ e => by cases e)
     · exact ⟨ro0, keep r0 _ hr0t hrr (fun _ _ e => by cases e) h3r, rfl⟩
+
+/-- `cancelReceiver_core` from `IpcInvA`. -/
+theorem cancelReceiver (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcInvA σ) {t r ep ep' : ObjRef}
+    {tc : Tcb} {d} (htc : σ.kheap t = some (.tcb tc)) (hst : tc.tcbState = .blockedOnReceive ep' (some r) d)
+    (hrown : aag.objAbs r = aag.subject)
+    (hq : ∀ y, σ.kheap ep = some (.endpoint y) → t ∈ y.epQueue → ∀ qs, y ≠ .sendEP qs)
+    {x : Unit × State Unit} (h : x ∈ ((cancelIpc t : SMonad Unit Unit) σ).1) :
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ capsOfState x.2 = capsOfState σ ∧ CancelKeep t ep σ x.2 :=
+  cancelReceiver_core hm hp I.core htc hst hrown hq h
 
 end
 

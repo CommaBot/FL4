@@ -34,7 +34,18 @@ structure IpcInvA (σ : State Unit) : Prop where
   cur : AcInvCurA σ
   cn : CnWfA σ
 
-theorem IpcInvA.donOk (I : IpcInvA σ) {c sc : ObjRef} {t : Tcb} (htc : σ.kheap c = some (.tcb t))
+/-- `IpcInvA` without the current thread's facts (`cur`): what the receive and fault paths of a current thread with no
+scheduling context (a passive server after its reply) still have. -/
+structure IpcCoreA (σ : State Unit) : Prop where
+  q : AcInvQA σ
+  qr : AcInvQrA σ
+  k : FinK σ
+  al : IpcBufAlignA σ
+  cn : CnWfA σ
+
+theorem IpcInvA.core (I : IpcInvA σ) : IpcCoreA σ := ⟨I.q, I.qr, I.k, I.al, I.cn⟩
+
+theorem IpcCoreA.donOk (I : IpcCoreA σ) {c sc : ObjRef} {t : Tcb} (htc : σ.kheap c = some (.tcb t))
     (hsc : t.tcbSchedContext = some sc) : DonOk σ c sc := by
   obtain ⟨y, n, hk, hh⟩ := I.q.tcbSc c t sc htc hsc
   refine ⟨⟨t, htc, hsc⟩, y, n, hk, hh, fun r0 rs e => ?_⟩
@@ -56,7 +67,7 @@ theorem IpcInvA.removeHyp (I : IpcInvA σ) (r sc : ObjRef) : RemoveHyp σ r sc w
   holder y n hk f hf := I.q.scTcb sc y n f hk hf
 
 /-- The IPC buffer facts of a thread. -/
-theorem IpcInvA.buf (I : IpcInvA σ) {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) :
+theorem IpcCoreA.buf (I : IpcCoreA σ) {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) :
     x.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0 ∧
       ∀ p R sz dev md, x.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) →
         p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64 := by
@@ -68,7 +79,7 @@ theorem IpcInvA.buf (I : IpcInvA σ) {t : ObjRef} {x : Tcb} (hk : σ.kheap t = s
   rw [tcbCnodeMap_ipcframe, e]
 
 /-- The head of a receive queue named by a cap is blocked receiving on it. -/
-theorem IpcInvA.recvHead (I : IpcInvA σ) {sl : CslotPtr} {ep : ObjRef} {b : Badge} {R : CapRights}
+theorem IpcCoreA.recvHead (I : IpcCoreA σ) {sl : CslotPtr} {ep : ObjRef} {b : Badge} {R : CapRights}
     (hh : HolderOkA σ sl.1) (hc : capsOfState σ sl = some (.endpointCap ep b R)) {dest : ObjRef} {q : List ObjRef}
     (hep : σ.kheap ep = some (.endpoint (.recvEP (dest :: q)))) :
     ∃ td reply pl, σ.kheap dest = some (.tcb td) ∧ td.tcbState = .blockedOnReceive ep reply pl := by
@@ -78,7 +89,7 @@ theorem IpcInvA.recvHead (I : IpcInvA σ) {sl : CslotPtr} {ep : ObjRef} {b : Bad
   obtain ⟨x, hx, r, d, hst⟩ := hq dest (by simp [Endpoint.epQueue])
   exact ⟨x, r, d, hx, hst⟩
 
-theorem IpcInvA.sendHead (I : IpcInvA σ) {sl : CslotPtr} {ep : ObjRef} {b : Badge} {R : CapRights}
+theorem IpcCoreA.sendHead (I : IpcCoreA σ) {sl : CslotPtr} {ep : ObjRef} {b : Badge} {R : CapRights}
     (hh : HolderOkA σ sl.1) (hc : capsOfState σ sl = some (.endpointCap ep b R)) {s : ObjRef} {q : List ObjRef}
     (hep : σ.kheap ep = some (.endpoint (.sendEP (s :: q)))) :
     ∃ ts data, σ.kheap s = some (.tcb ts) ∧ ts.tcbState = .blockedOnSend ep data := by
@@ -87,6 +98,25 @@ theorem IpcInvA.sendHead (I : IpcInvA σ) {sl : CslotPtr} {ep : ObjRef} {b : Bad
   cases hy
   obtain ⟨x, hx, d, hst⟩ := hq s (by simp [Endpoint.epQueue])
   exact ⟨x, d, hx, hst⟩
+
+theorem IpcInvA.donOk (I : IpcInvA σ) {c sc : ObjRef} {t : Tcb} (htc : σ.kheap c = some (.tcb t))
+    (hsc : t.tcbSchedContext = some sc) : DonOk σ c sc := I.core.donOk htc hsc
+
+theorem IpcInvA.buf (I : IpcInvA σ) {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) :
+    x.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0 ∧
+      ∀ p R sz dev md, x.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) →
+        p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64 := I.core.buf hk
+
+theorem IpcInvA.recvHead (I : IpcInvA σ) {sl : CslotPtr} {ep : ObjRef} {b : Badge} {R : CapRights}
+    (hh : HolderOkA σ sl.1) (hc : capsOfState σ sl = some (.endpointCap ep b R)) {dest : ObjRef} {q : List ObjRef}
+    (hep : σ.kheap ep = some (.endpoint (.recvEP (dest :: q)))) :
+    ∃ td reply pl, σ.kheap dest = some (.tcb td) ∧ td.tcbState = .blockedOnReceive ep reply pl :=
+  I.core.recvHead hh hc hep
+
+theorem IpcInvA.sendHead (I : IpcInvA σ) {sl : CslotPtr} {ep : ObjRef} {b : Badge} {R : CapRights}
+    (hh : HolderOkA σ sl.1) (hc : capsOfState σ sl = some (.endpointCap ep b R)) {s : ObjRef} {q : List ObjRef}
+    (hep : σ.kheap ep = some (.endpoint (.sendEP (s :: q)))) :
+    ∃ ts data, σ.kheap s = some (.tcb ts) ∧ ts.tcbState = .blockedOnSend ep data := I.core.sendHead hh hc hep
 
 /-- **Reply by the current thread through a Reply cap it holds**, without grant or timeout fault. -/
 theorem fl4DoReplyTransfer_inv (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcInvA σ)
