@@ -34,7 +34,7 @@ theorem setThreadStateRunVM_fin {σ : State Unit} {t : ObjRef} {x : Unit × Stat
   obtain ⟨tc, hk, e⟩ := threadSet_memF h1
   cases e
   obtain ⟨I1, P1⟩ := ownedWrite_fin (new := .tcb { tc with tcbState := .ext .runningVM }) hp ht hk
-    ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, rfl, fun _ h => by simp [tcbStToAuth] at h,
+    ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, fun _ h => by simp [tcbStToAuth] at h,
       fun _ _ _ h => by simp at h⟩
   have fr : Frame (updHeap σ t (.tcb { tc with tcbState := .ext .runningVM })) x.2 := by
     unfold setThreadStateAct at g
