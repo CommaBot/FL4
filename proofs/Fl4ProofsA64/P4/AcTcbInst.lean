@@ -105,67 +105,6 @@ section Unit0
 
 variable {L : Type} {aag : PASA L}
 
-/-- **`fl4InstallTcbCap` with a new cap keeps `Integrity ∧ PasRefined ∧ FinK`** (module docstring). -/
-theorem fl4InstallTcbCap_fin (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK)
-    {target : ObjRef} {slot : CslotPtr} {n : Nat} {newCap : Cap} {src : CslotPtr} {σ : State Unit}
-    (hp : PasRefined aag σ) (hk : FinK σ) (hown : aag.objAbs target = aag.subject)
-    (hsrc : aag.objAbs src.1 = aag.subject) (hpol : ∀ σ' : State Unit, CapPolicyOk aag σ' target newCap)
-    (hfb : FrameBound newCap)
-    {y : Except Unit Unit × State Unit} (hy : y ∈ (fl4InstallTcbCap target slot n (some (newCap, src)) σ).1) :
-    FinPost aag FinK σ y.2 := by
-  unfold fl4InstallTcbCap at hy
-  rcases bindE_mem hy with ⟨a, s', h1, h2⟩ | ⟨e, s', h1, h2⟩
-  · have F := fl4CapDelete_fin hr ha (finStable_qcap aag) hp hk (slot := (target, tcbCnodeIndex n)) hown h1
-    by_cases hn : newCap = .nullCap
-    · unfold NonDetE.unlessE at h2
-      rw [if_pos hn] at h2
-      have e : y = (Except.ok (), s') := h2
-      subst e
-      exact F
-    · unfold NonDetE.unlessE at h2
-      rw [if_neg hn] at h2
-      obtain ⟨a2, s2, ha2, hy2⟩ := liftE_mem h2
-      subst hy2
-      obtain ⟨⟨live, t1⟩, hg1, g1⟩ := bind_mem ha2
-      obtain ⟨hl1, e1⟩ := getCap_memC hg1
-      have av1 := getCap_avail hg1
-      simp only at e1 g1 av1
-      subst e1
-      unfold NonDet.when at g1
-      by_cases c1 : fl4TcbSameObject newCap live
-      · rw [if_pos c1] at g1
-        obtain ⟨⟨live', t2⟩, hg2, g2⟩ := bind_mem g1
-        obtain ⟨-, e2⟩ := getCap_memC hg2
-        simp only at e2 g2
-        subst e2
-        unfold NonDet.when at g2
-        by_cases c2 : fl4TcbSameObject (.threadCap target) live'
-        · rw [if_pos c2] at g2
-          have I := capInsert_step_pol F.2.1 hsrc hown hpol g2
-          have K := FinK.ofCapInsert F.2.2 (KeyIn.of_same av1 c1 hfb) g2
-          exact ⟨Integrity.trans F.1 I.1, I.2, K⟩
-        · rw [if_neg c2] at g2
-          have e' := (Prod.mk.inj (show (a2, s2) = _ from g2)).2
-          show FinPost aag FinK σ s2
-          rw [e']
-          exact F
-      · rw [if_neg c1] at g1
-        have e' := (Prod.mk.inj (show (a2, s2) = _ from g1)).2
-        show FinPost aag FinK σ s2
-        rw [e']
-        exact F
-  · subst h2
-    exact fl4CapDelete_fin hr ha (finStable_qcap aag) hp hk (slot := (target, tcbCnodeIndex n)) hown h1
-
-/-- **c11 `TCBSetHighVSpace`**: `invokeSetHighVSpace` keeps `Integrity ∧ PasRefined` (and `FinK`). -/
-theorem invokeSetHighVSpace_fin (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK)
-    (i : SetHighVSpaceInvocation) {σ : State Unit} (hp : PasRefined aag σ) (hk : FinK σ)
-    (hown : aag.objAbs i.target = aag.subject) (hsrc : aag.objAbs i.srcSlot.1 = aag.subject)
-    (hpol : ∀ σ' : State Unit, CapPolicyOk aag σ' i.target i.newCap) (hfb : FrameBound i.newCap)
-    {y : Except Unit Unit × State Unit} (hy : y ∈ (invokeSetHighVSpace i σ).1) :
-    FinPost aag FinK σ y.2 :=
-  fl4InstallTcbCap_fin hr ha hp hk hown hsrc hpol hfb hy
-
 end Unit0
 
 end Fl4ProofsA64.P4

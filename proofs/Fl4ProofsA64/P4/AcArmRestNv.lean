@@ -88,7 +88,7 @@ omit F LU hL h in
 no `hNV` (`decPost_injArchB`, `W` the entry's `ArchInvOk`) and `hFl` discharged (`fl4VcpuFlush_tk`). Remaining hooks:
 `TcbHooks` (`susp`/`restart`/`rr` **[S2f]**, `sched` **[S2f, InstKeeps]**), `hI0`/`hrb`/`hQ` (entry), `hYield` (line (b)). -/
 theorem armRest_of_factsB (F : ArmFacts aag σ) {blocking calling donate first : Bool} {cptr : CapRef}
-    (hm : aag.mayEditReadyQueues) (hFR : FinRest aag FinK) (ha : ArchFinOk aag FinK) (W : ArchInvOk aag)
+    (hm : aag.mayEditReadyQueues) (hFR : FinRest aag FinK'') (ha : ArchFinOk aag FinK'') (W : ArchInvOk aag)
     (HK : TcbHooks aag)
     (hI0 : Inv0 σ) (hrb : ∀ n, NotRecvBound n σ) (hQ : NtfnQueueBlockedA (sigSet σ) σ)
     (hne : ∀ (sl : CslotPtr) (sc : ObjRef) (k : Nat), HolderOkA σ sl.1 → capsOfState σ sl = some (.schedContextCap sc k) →

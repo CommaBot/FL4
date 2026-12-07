@@ -76,7 +76,7 @@ theorem updateTimeStamp_ck : CK (updateTimeStamp : SMonad Unit Unit) := by
 theorem VK.updateTimeStamp : VK aag (updateTimeStamp : SMonad Unit Unit) :=
   fun σ hp hk x hx => by
     obtain ⟨I, P⟩ := updateTimeStamp_piv σ hp x hx
-    exact ⟨I, P, KP.ofFKV (FKV.ofKH fun s y hy => (updateTimeStamp_ck s y hy).2) σ hk x hx⟩
+    exact ⟨I, P, KP.ofFKV (FKV.ofKH KH.updateTimeStamp) σ hk x hx⟩
 
 /-- **The vTimer's VPPI mask** of the subject's VCPU. -/
 theorem OK.vppiMask {vc : ObjRef} (hv : aag.objAbs vc = aag.subject) (b : Bool) :

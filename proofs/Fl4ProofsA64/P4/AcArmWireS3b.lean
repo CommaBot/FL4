@@ -4,7 +4,7 @@ facts it takes from the entry (`ArmFacts`, `NtfnQueueBlockedA` by `sigSet_queueB
 premises bundled as `RestHooksA`, so the Send and combined entry tops carry one hook record instead of `ArmRest`.
 
 `RestHooksA` (all **not yet theorems**, S2f / line (b) replace them): `TcbHooks` (`susp`/`restart` S2f's c1,
-the bound-SC ownership clause is `TcbHooks.sched` / `TcbScLink`, with `InstKeeps`), `FinFacts` at the post-budget state (`Inv0`, `NotRecvBound`: line (b)),
+`TcbHooks.sched` is `schedHookU`), `FinFacts` at the post-budget state (`Inv0`, `NotRecvBound`: line (b)),
 `hYield` (retired with line (b)). `ArchInvOk` is `ArmEnv.arch`
 (`ArchInvOk.of_ipa`: only the platform width remains). New module.
 -/
@@ -12,6 +12,7 @@ import Fl4ProofsA64.P4.AcArmRestS3b
 import Fl4ProofsA64.P4.AcArmRestNv
 import Fl4ProofsA64.P4.AcFinLinks
 import Fl4ProofsA64.P4.AcEntryTwoStageS3b
+import Fl4ProofsA64.P4.AcTcbScLArch
 
 open Aeneas Aeneas.Std Result
 
@@ -23,9 +24,19 @@ noncomputable section
 
 variable {Lb : Type}
 
+/-- The TCB hooks still unproved: `TcbHooks` without `sched` (`schedHookU`). -/
+structure TcbDebtA (aag : PASA Lb) : Prop where
+  susp : ∀ t, aag.objAbs t = aag.subject → PIV aag (suspend t : SMonad Unit Unit)
+  restart : ∀ t, aag.objAbs t = aag.subject → PIV aag (fl4TcbRestart t : SMonad Unit Unit)
+  rr : ∀ (σp : State Unit) t sS n arch, BufFactsA σp σp.curThread →
+    ∀ y ∈ ((fl4InvokeTcb (.readRegisters t sS n arch) : PMonad Unit (List Data)) σp).1,
+      y.2.curThread = σp.curThread ∧ BufFactsA y.2 σp.curThread
+  sf : ∀ (σp : State Unit) t c s,
+    ∀ y ∈ ((invokeFl4Tcb (.setFlags t c s) : PMonad Unit (List Data)) σp).1, y.2.curThread = σp.curThread
+
 /-- The named hooks of `armRest_of_factsB` (module docstring), at the post-budget record `σ`. -/
 structure RestHooksA (aag : PASA Lb) (σ : State Unit) : Prop where
-  hk : TcbHooks aag
+  hk : TcbDebtA aag
   fin : FinFacts σ
   hYield : ∀ (σp : State Unit) sc', YieldPre aag sc' σp
 
@@ -48,7 +59,8 @@ theorem armRest_entry {aag : PASA Lb}
     exact ⟨t, ht, (I.buf ht).1, (I.buf ht).2⟩
   have F : ArmFacts aag σ := ⟨hp, I, vfhSpec_of_entry X.toJStage3A, hown, htcb, hbuf,
     ⟨S, st, ‹_›, A, ar, nA, AR, Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, n, s, a, m, X⟩⟩
-  exact armRest_of_factsB F Env.mq Env.finRest Env.archFin Env.arch H'.hk H'.fin.1 H'.fin.2
+  exact armRest_of_factsB F Env.mq Env.finRest Env.archFin Env.arch
+    { susp := H'.hk.susp, restart := H'.hk.restart, sched := schedHookU, rr := H'.hk.rr, sf := H'.hk.sf } H'.fin.1 H'.fin.2
     (sigSet_queueBlocked hMax X.toJStage3A)
     (fun sl sc k hh hc => (Links.ofEntry X.toJStage3A).noIdleSc sc k ⟨sl, hh, hc⟩) H'.hYield
 

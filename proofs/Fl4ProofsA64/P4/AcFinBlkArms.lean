@@ -110,10 +110,10 @@ theorem KB.setCapQ (c : Cap) (slot : CslotPtr) (hc : ¬ NamesQS c) :
   all_goals (subst e; simp only [CapSlotUpd] at hup)
 
 theorem KB.setCdt (t : Cdt) : KB (Fl4SpecA64.setCdt t : SMonad Unit Unit) :=
-  KB.ofKH fun σ x hx => by rw [setCdt_mem hx]
+  KB.ofKH fun σ x hx => by rw [setCdt_mem hx]; exact ⟨rfl, rfl⟩
 
 theorem KB.setOriginal (slot : CslotPtr) (v : Bool) : KB (Fl4SpecA64.setOriginal slot v : SMonad Unit Unit) :=
-  KB.ofKH fun σ x hx => by rw [setOriginal_mem hx]
+  KB.ofKH fun σ x hx => by rw [setOriginal_mem hx]; exact ⟨rfl, rfl⟩
 
 theorem KB.ite {α : Type} {c : Prop} [Decidable c] {a b : SMonad Unit α} (h1 : KB a) (h2 : KB b) :
     KB (if c then a else b) := by split <;> assumption

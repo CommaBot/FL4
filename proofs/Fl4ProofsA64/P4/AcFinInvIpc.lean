@@ -85,8 +85,8 @@ theorem setThreadState_K {σ : State Unit} (h : FinK σ) {t : ObjRef} (u : Unque
   cases e
   have K1 := h.setTcb (x' := { y with tcbState := st }) hy rfl (Or.inr u) (Or.inl rfl)
   have kh := setThreadStateAct_kh t _ x g
-  refine ⟨K1.of_kheap kh, fun c hc => ?_, _, by rw [kh]; exact upd_eq, rfl⟩
-  rw [avail_kh kh]
+  refine ⟨K1.of_kheap kh.1 kh.2, fun c hc => ?_, _, by rw [kh.1]; exact upd_eq, rfl⟩
+  rw [avail_kh kh.1]
   exact avail_write_fwd (new := .tcb { y with tcbState := st }) hy ⟨rfl, fun _ => ⟨y, rfl⟩, fun _ _ e => by cases e⟩ (fun _ => ⟨_, rfl⟩)
     (fun _ _ e => by cases e) c hc
 

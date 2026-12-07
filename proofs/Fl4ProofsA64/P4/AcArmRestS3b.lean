@@ -123,8 +123,8 @@ theorem gen_zero : genInvocationType 0 = .invalidInvocation := by
 
 /-- The scheduling arm (`perform_tcb_sched` without `hScOwn`, `AcArmRestSched.perform_tcb_schedL`): the link-based form. -/
 def SchedHook (aag : PASA L) : Prop :=
-  ∀ (σ0 σp0 : State Unit) (t00 t : ObjRef), aag.mayEditReadyQueues → FinRest aag FinK → ArchFinOk aag FinK →
-    PasRefined aag σp0 → FinK σ0 → AcInvQA σ0 → Carry t00 σ0 σp0 → aag.objAbs t = aag.subject →
+  ∀ (σ0 σp0 : State Unit) (t00 t : ObjRef), aag.mayEditReadyQueues → FinRest aag FinK'' → ArchFinOk aag FinK'' →
+    PasRefined aag σp0 → FinK'' σ0 → AcInvQA σ0 → Carry t00 σ0 σp0 → aag.objAbs t = aag.subject →
     ∀ inv, SchedOk aag t inv → ∀ (block call donate : Bool) (y : Except Unit (List Data) × State Unit),
       y ∈ ((fl4PerformInvocation block call donate (.invokeTCB inv) : PMonad Unit (List Data)) σp0).1 →
       Integrity aag σp0 y.2 ∧ PasRefined aag y.2
@@ -202,7 +202,7 @@ include F LU hl h
 
 /-- **A TCB invocation** through a held thread cap, every label. `hnw` **[J-pending, S3b]**: a held frame cap's range
 does not wrap the address space (`FrameNoWrapA`). -/
-theorem decPost_thread (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK)
+theorem decPost_thread (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK'') (ha : ArchFinOk aag FinK'')
     (HK : TcbHooks aag) {t0 : ObjRef} (hc : cap = .threadCap t0)
     (hnw : ∀ c ∈ ex, ∀ a, c.1 = .archObjectCap a → a.isFrameCap = true →
       a.acapObj.toNat + 2 ^ pageBitsForSize a.acapFsize ≤ 2 ^ 64) :
@@ -232,13 +232,13 @@ theorem decPost_thread (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (ha
         simp only [fl4DecodeTcbInvocation] at ho
         obtain ⟨inv, eo, hi⟩ := liftME_ok ho
         subst eo
-        exact perform_tcb_caps hm hr ha hpp F.ipc.k C ht (configure_ok F.pas hEx ht' hi) hy
+        exact perform_tcb_caps hm hr ha hpp F.kk C ht (configure_ok F.pas hEx ht' hi) hy
       by_cases hss : g = .tcbSetSpace
       · subst hss
         simp only [fl4DecodeTcbInvocation] at ho
         obtain ⟨inv, eo, hi⟩ := liftME_ok ho
         subst eo
-        exact perform_tcb_caps hm hr ha hpp F.ipc.k C ht (setSpace_ok F.pas hEx ht' hi) hy
+        exact perform_tcb_caps hm hr ha hpp F.kk C ht (setSpace_ok F.pas hEx ht' hi) hy
       by_cases hsf : g = .tcbSetFlags
       · subst hsf
         simp only [fl4DecodeTcbInvocation] at ho
@@ -274,18 +274,18 @@ theorem decPost_thread (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (ha
         subst e
         exact perform_tcb_resume hpp (HK.restart t0 ht) hy
       | tcbSetPriority =>
-        exact HK.sched σ σp σ.curThread t0 hm hr ha hpp F.ipc.k F.ipc.q C ht _ (decodeSetPriority_ok hi')
+        exact HK.sched σ σp σ.curThread t0 hm hr ha hpp F.kk F.ipc.q C ht _ (decodeSetPriority_ok hi')
           blocking calling donate _ hy
       | tcbSetMCPriority =>
-        exact HK.sched σ σp σ.curThread t0 hm hr ha hpp F.ipc.k F.ipc.q C ht _ (decodeSetMcpriority_ok hi')
+        exact HK.sched σ σp σ.curThread t0 hm hr ha hpp F.kk F.ipc.q C ht _ (decodeSetMcpriority_ok hi')
           blocking calling donate _ hy
       | tcbSetSchedParams =>
-        exact HK.sched σ σp σ.curThread t0 hm hr ha hpp F.ipc.k F.ipc.q C ht _ (decodeSetSchedParams_ok F.pas hEx ht' hi')
+        exact HK.sched σ σp σ.curThread t0 hm hr ha hpp F.kk F.ipc.q C ht _ (decodeSetSchedParams_ok F.pas hEx ht' hi')
           blocking calling donate _ hy
       | tcbSetTimeoutEndpoint =>
-        exact perform_tcb_caps hm hr ha hpp F.ipc.k C ht (timeoutEp_ok F.pas hEx ht' hi') hy
+        exact perform_tcb_caps hm hr ha hpp F.kk C ht (timeoutEp_ok F.pas hEx ht' hi') hy
       | tcbSetIPCBuffer =>
-        exact perform_tcb_caps hm hr ha hpp F.ipc.k C ht (ipcBuffer_ok F.pas hEx ht' hi') hy
+        exact perform_tcb_caps hm hr ha hpp F.kk C ht (ipcBuffer_ok F.pas hEx ht' hi') hy
       | tcbBindNotification =>
         exact perform_tcb_bindNotification F.pas hpp hcap hx hi' hy
       | tcbUnbindNotification =>
@@ -308,7 +308,7 @@ theorem decPost_thread (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (ha
       obtain ⟨i, eo, hi⟩ := liftME_ok ho
       subst eo
       obtain ⟨hit, hinst⟩ := decodeSetHighVSpace_ok F.pas ht hEx hi
-      exact perform_setHighVSpace hr ha hpp F.ipc.k C (i := i) (by rw [hit]; exact ht)
+      exact perform_setHighVSpace hr ha hpp F.kk C (i := i) (by rw [hit]; exact ht)
         (by rw [hit]; exact hinst) hy
     case tcbReadFpu =>
       simp only [fl4DecodeTcbInvocation, decodeFl4TcbExt?] at ho

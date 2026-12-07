@@ -212,6 +212,7 @@ theorem EpQueuedSt.not_idle {y : Endpoint} {p : ObjRef} {s : ThreadState} (h : E
 
 /-- `FinK` holds at the perform state: a `Carry` changes a thread's state only between the idle states. -/
 theorem FinK.carry {t : ObjRef} {σ σp : State Unit} (C : Carry t σ σp) (h : FinK σ) : FinK σp where
+  rootAligned := h.rootAligned.of_keep (vsKeep_of_carry C)
   frame := frameNoWrap_keep h.frame (capKeep_of_carry C)
   epCap sl p b r hh hc := by
     obtain ⟨y, hy, hq⟩ := h.epCap sl p b r (C.holder hh) (by rw [C.caps] at hc; exact hc)

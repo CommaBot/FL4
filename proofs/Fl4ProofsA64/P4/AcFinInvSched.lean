@@ -22,7 +22,11 @@ theorem KS.of_frameC {α : Type} {m : SMonad Unit α} (h : FCOp m) : KS m := fun
       (x.2.kheap q = some o ↔ σ.kheap q = some o) := fun q o ho => by
     have ns : ¬ IsSc o := fun ⟨s, n, e⟩ => ho s n e
     exact ⟨fun hk => f.back hk ns, fun hk => f.fwd hk ns⟩
-  refine ⟨{ ep := fun q y => same q _ (by simp), ntfn := fun q y => same q _ (by simp)
+  have ra : RootAlignedA σ → RootAlignedA x.2 := RootAlignedA.of_diff (fun q => by
+    rcases f.kheap q with e | ⟨sc, n, sc', a, b, -⟩
+    · exact Or.inl e
+    · exact Or.inr ⟨_, _, a, b, by simp [IsVsObj], by simp [IsVsObj]⟩) (by rw [f.arch])
+  refine ⟨{ ra := ra, ep := fun q y => same q _ (by simp), ntfn := fun q y => same q _ (by simp)
             reply := fun q y => same q _ (by simp), tcb := fun t y hy => ⟨y, (same t _ (by simp)).2 hy, rfl, rfl⟩ },
     fun c => ?_⟩
   have slot : ∀ sl : CslotPtr, (HolderOkA x.2 sl.1 ∧ capsOfState x.2 sl = some c) ↔

@@ -132,7 +132,8 @@ theorem storeExtSlot_map_step {σ : State Z} (hp : PasRefined aag σ) {sl : ExtS
       · cases hg
     obtain ⟨old, hold, ex⟩ := setObject_memC h2
     have hv : VsStep σ (updHeap σ r (.archObj (.ext (o.setEntry i e)))) :=
-      ⟨NvEq.of_vsUpd hk (by simp [IsVsObj]) (by simp [IsVsObj]), rfl, rfl, rfl, rfl⟩
+      ⟨NvEq.of_vsUpd hk (by simp [IsVsObj]) (by simp [IsVsObj]), rfl, rfl, rfl, rfl,
+        RootAlignedA.write hk (fun _ h => by simp [PoolEnt] at h) (fun _ => ⟨_, rfl⟩)⟩
     rw [ex]
     refine ⟨Integrity.of_ownedUpd σ _ _ hown, ?_, hv⟩
     refine hp.of_vsGrow hv.nv hv.cdt hv.irq (fun q y hy => stateVrefs_extGrow (σ' := updHeap σ r (.archObj (.ext (o.setEntry i e)))) hk rfl rfl hm q y hy)

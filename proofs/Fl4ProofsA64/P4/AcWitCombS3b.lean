@@ -59,11 +59,8 @@ theorem wit_comb_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.b
     (ha : WClock a (witSAc cFail wNow mt sl uw).machineState) (number : I64)
     (hnum : number = syscallNumberA .sysReplyRecv)
     (hArch : ArchInvOk (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread))
-    (hFR : FinRest (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) FinK)
-    (hAF : ArchFinOk (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) FinK)
-    (hdel : ∀ slp : CslotPtr, (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread).objAbs slp.1 =
-      (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread).subject →
-      PIV (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) (capDeleteOne slp : SMonad Unit Unit))
+    (hFR : FinRest (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) FinK'')
+    (hAF : ArchFinOk (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) FinK'')
     (hdelSrc : ∀ slp src c, (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread).objAbs slp.1 =
       (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread).subject → ∀ s : State Unit,
       PasRefined (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) s →
@@ -104,7 +101,7 @@ theorem wit_comb_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.b
   exact kernelEntryComb_integrityA Hy.hM Hy.hPl Hy.Env Hy.hlimit Hy.hag Hy.hconv Hy.v2 Hy.arch Hy.P number .sysReplyRecv hnum
     Hy.hc Hy.run Hy.I Hy.hCharge Hy.hScope Hy.hGap
     (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread)
-    ⟨trivial, trivial, Set.mem_univ _, O.hlimit, O.hag, O.chunk, hArch, hFR, hAF, hdel, hdelSrc⟩ trivial trivial O.maxIRQ
+    ⟨trivial, trivial, Set.mem_univ _, O.hlimit, O.hag, O.chunk, hArch, hFR, hAF, hdelSrc⟩ trivial trivial O.maxIRQ
     (wsAag_refined _ _) (wsAag_own _ _) hNoVM hHooks
     (fun s' a' τp e m' R => ⟨fun p t h => ⟨(hY s' a' τp e m' R).1 p t h,
       wit_combNoVm O hsl hr a ha number false m' p t h⟩, (hY s' a' τp e m' R).2⟩)

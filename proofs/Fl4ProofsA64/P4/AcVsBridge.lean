@@ -26,8 +26,8 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A} {σ : State Unit} {m : McState}
 
-theorem rootAligned_of_entry
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) : RootAlignedA σ := by
+theorem rootAligned_of_j
+    (X : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) : RootAlignedA σ := by
   intro hi pl ko r htab hk hpe hnx
   have V := X.j.1.vs
   let i : U64 := ⟨BitVec.ofNat 64 hi.toNat⟩
@@ -83,6 +83,10 @@ theorem rootAligned_of_entry
       exact absurd hes (hnx _)
     · obtain ⟨l1, hl1⟩ := X.j.2.2.2.obj _ hy
       exact absurd hl1 (hnx _)
+
+theorem rootAligned_of_entry
+    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) : RootAlignedA σ :=
+  rootAligned_of_j X.toJStage3A
 
 end
 

@@ -6,6 +6,7 @@ argument, `VsReach.owned`, supplies it for the slot a walk finds), the write is 
 follows from the `PteShrink` (`extSetEntry_invalid_shrink`, `ptUpd_invalid_shrink`). Every step keeps the non-VSpace
 objects (`NvEq`). No premises.
 -/
+import Fl4ProofsA64.P4.AcVsUnmapOps
 import Fl4ProofsA64.P4.AcVsExtShrink
 import Fl4ProofsA64.P4.AcCsPol
 import Fl4ProofsA64.P4.AcCsMon
@@ -48,7 +49,7 @@ section
 theorem storeExtSlot_root_clear {σ : State Z} {r : ObjRef} {i : Nat} {x : Unit × State Z} (hp : PasRefined aag σ)
     (hown : aag.objAbs r = aag.subject)
     (h : x ∈ ((storeExtSlot (.root r i) .invalidPTE : SMonad Z Unit) σ).1) :
-    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ NvEq σ x.2 := by
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 ∧ NvRa σ x.2 := by
   unfold storeExtSlot at h
   obtain ⟨⟨o, s1⟩, h1, h2⟩ := bind_mem h
   obtain ⟨hg, es⟩ := getsThe_mem' h1
@@ -63,7 +64,8 @@ theorem storeExtSlot_root_clear {σ : State Z} {r : ObjRef} {i : Nat} {x : Unit 
     · cases hg
   obtain ⟨old, hold, ex⟩ := setObject_memC h2
   rw [ex]
-  exact vsObjShrink_step hp hown hk (by simp [IsVsObj]) (by simp [IsVsObj]) (extSetEntry_invalid_shrink o i)
+  have t := vsObjShrink_step hp hown hk (by simp [IsVsObj]) (by simp [IsVsObj]) (extSetEntry_invalid_shrink o i)
+  exact ⟨t.1, t.2.1, t.2.2, RootAlignedA.write hk (fun _ h => by simp [PoolEnt] at h) (fun _ => ⟨_, rfl⟩)⟩
 
 end
 
