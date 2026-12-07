@@ -2674,3 +2674,4 @@ import Fl4ProofsA64.P3.ExtPresFinA
 import Fl4ProofsA64.P3.ExtPresRecA
 import Fl4ProofsA64.P3.ExtPresTopA
 import Fl4ProofsA64.P3.ExtPresWitA
+import Fl4ProofsA64.P4.AcVfhBridgeA
