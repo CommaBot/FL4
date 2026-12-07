@@ -66,6 +66,18 @@ def PoolEnt : KernelObject → ObjRef → Prop
   | .archObj (.asidPool f), r => ∃ lo, f lo = some (.asidPoolVSpace r)
   | _, _ => False
 
+theorem PoolEnt.vs {ko : KernelObject} {r : ObjRef} (h : PoolEnt ko r) : IsVsObj ko := by
+  rcases ko with _ | _ | _ | _ | _ | _ | a
+  all_goals first
+    | (simp only [PoolEnt] at h; done)
+    | (cases a <;> simp_all [PoolEnt, IsVsObj])
+
+theorem PteIn.vs {ko : KernelObject} {e : PTE} (h : PteIn ko e) : IsVsObj ko := by
+  rcases ko with _ | _ | _ | _ | _ | _ | a
+  all_goals first
+    | (simp only [PteIn] at h; done)
+    | (cases a <;> try (rename_i t; cases t)) <;> simp_all [PteIn, IsVsObj]
+
 /-- l4v `pte_ref2` + `vs_refs_aux`: the edges one VSpace object gives, a table at shift `sh`. -/
 def VsEdge (ko : KernelObject) (sh : Nat) : Set (ObjRef × Auth) :=
   {x | (∃ r, PoolEnt ko r ∧ x = (r, .control)) ∨
@@ -89,14 +101,34 @@ def stateVrefs (σ : State Z) (q : ObjRef) : Set (ObjRef × Auth) :=
 
 /-! ## The key -/
 
+/-- The VSpace part of an object. -/
+def vsOf : Option KernelObject → Option KernelObject
+  | some ko => if IsVsObj ko then some ko else none
+  | none => none
+
+theorem vsOf_eq_some {o : Option KernelObject} {k : KernelObject} : vsOf o = some k ↔ o = some k ∧ IsVsObj k := by
+  cases o with
+  | none => simp [vsOf]
+  | some k' =>
+    by_cases hv : IsVsObj k'
+    · simp [vsOf, hv, eq_comm]
+      intro e; subst e; exact hv
+    · simp [vsOf, hv]
+      intro e; subst e; exact hv
+
+theorem rootShift_vsOf (o : Option KernelObject) : rootShift (vsOf o) = rootShift o := by
+  rcases o with _ | k
+  · rfl
+  · rcases k with _ | _ | _ | _ | _ | _ | a
+    all_goals first
+      | rfl
+      | (cases a <;> try (rename_i t; cases t)) <;> simp [vsOf, IsVsObj, rootShift]
+
 /-- **`VsKey`**: everything `stateVrefs` reads (the VSpace objects and the ASID table). -/
 abbrev VsKeyT := (ObjRef → Option KernelObject) × (AsidHighIndex → Option ObjRef)
 
 /-- The key of a state. -/
-abbrev vsKey (σ : State Z) : VsKeyT :=
-  (fun q => match σ.kheap q with
-    | some ko => if IsVsObj ko then some ko else none
-    | none => none, σ.archState.armAsidTable)
+abbrev vsKey (σ : State Z) : VsKeyT := (fun q => vsOf (σ.kheap q), σ.archState.armAsidTable)
 
 /-- Two states with the same key: the frame record. -/
 def VsKeepA (σ σ' : State Z) : Prop := vsKey σ' = vsKey σ
@@ -105,35 +137,24 @@ theorem VsKeepA.ofKey {σ σ' : State Z} (h : vsKey σ' = vsKey σ) : VsKeepA σ
 theorem VsKeepA.refl (σ : State Z) : VsKeepA σ σ := rfl
 theorem VsKeepA.trans {σ σ' σ'' : State Z} (h1 : VsKeepA σ σ') (h2 : VsKeepA σ' σ'') : VsKeepA σ σ'' := h2.trans h1
 
-/-- The VSpace objects and the ASID table are untouched. -/
 theorem VsKeepA.table {σ σ' : State Z} (h : VsKeepA σ σ') : σ'.archState.armAsidTable = σ.archState.armAsidTable :=
   congrArg Prod.snd h
 
+theorem VsKeepA.vs {σ σ' : State Z} (h : VsKeepA σ σ') (q : ObjRef) : vsOf (σ'.kheap q) = vsOf (σ.kheap q) :=
+  congrFun (congrArg Prod.fst h) q
+
 theorem VsKeepA.obj {σ σ' : State Z} (h : VsKeepA σ σ') (q : ObjRef) {ko : KernelObject} (hv : IsVsObj ko) :
     σ'.kheap q = some ko ↔ σ.kheap q = some ko := by
-  have e := congrFun (congrArg Prod.fst h) q
-  simp only at e
+  have e := h.vs q
   constructor
   · intro hk
-    rw [hk] at e
-    simp only [hv, if_true] at e
-    cases hk' : σ.kheap q with
-    | none => rw [hk'] at e; simp at e
-    | some ko' =>
-      rw [hk'] at e
-      by_cases hv' : IsVsObj ko'
-      · simp only [hv', if_true, Option.some.injEq] at e; rw [e]
-      · simp only [hv', if_false] at e; cases e
+    have := (vsOf_eq_some (o := σ'.kheap q) (k := ko)).2 ⟨hk, hv⟩
+    rw [e] at this
+    exact ((vsOf_eq_some.1 this).1)
   · intro hk
-    rw [hk] at e
-    simp only [hv, if_true] at e
-    cases hk' : σ'.kheap q with
-    | none => rw [hk'] at e; simp at e
-    | some ko' =>
-      rw [hk'] at e
-      by_cases hv' : IsVsObj ko'
-      · simp only [hv', if_true, Option.some.injEq] at e; rw [← e]
-      · simp only [hv', if_false] at e; cases e
+    have := (vsOf_eq_some (o := σ.kheap q) (k := ko)).2 ⟨hk, hv⟩
+    rw [← e] at this
+    exact ((vsOf_eq_some.1 this).1)
 
 /-- A step that replaces a non-VSpace object by a non-VSpace object keeps the key. -/
 theorem VsKeepA.of_update {σ σ' : State Z} {p : ObjRef} {old new : KernelObject}
@@ -142,11 +163,16 @@ theorem VsKeepA.of_update {σ σ' : State Z} {p : ObjRef} {old new : KernelObjec
     VsKeepA σ σ' := by
   refine VsKeepA.ofKey (Prod.ext ?_ ha)
   funext q
-  simp only [hk]
+  show vsOf (σ'.kheap q) = vsOf (σ.kheap q)
+  rw [hk]
   by_cases hq : q = p
   · subst hq
-    simp only [Function.update_self, hold, hn, hn', if_false]
-  · simp only [Function.update_of_ne hq]
+    simp only [Function.update_self, hold, vsOf, hn, hn', if_false]
+  · rw [Function.update_of_ne hq]
+
+theorem VsKeepA.rootShift {σ σ' : State Z} (h : VsKeepA σ σ') (r : ObjRef) :
+    rootShift (σ'.kheap r) = rootShift (σ.kheap r) := by
+  rw [← rootShift_vsOf (σ'.kheap r), h.vs r, rootShift_vsOf]
 
 /-- The same key means the same reach. -/
 theorem VsReach.of_keep {σ σ' : State Z} (h : VsKeepA σ σ') {q : ObjRef} {sh : Nat} (hr : VsReach σ' q sh) :
@@ -156,40 +182,20 @@ theorem VsReach.of_keep {σ σ' : State Z} (h : VsKeepA σ σ') {q : ObjRef} {sh
   induction hr with
   | pool hi p hp => exact .pool hi p (by rw [← ht]; exact hp)
   | root pl sh r ko hr hk hpe ih =>
-    have hv : IsVsObj ko := by
-      cases ko <;> simp [PoolEnt] at hpe <;> trivial
-    have e : rootShift (σ'.kheap r) = rootShift (σ.kheap r) := by
-      cases hr' : σ'.kheap r with
-      | none =>
-        cases hr2 : σ.kheap r with
-        | none => rfl
-        | some k2 =>
-          by_cases hv2 : IsVsObj k2
-          · have := (h.obj r hv2).2 hr2; rw [hr'] at this; cases this
-          · cases k2 <;> simp_all [IsVsObj, rootShift]
-      | some k1 =>
-        by_cases hv1 : IsVsObj k1
-        · rw [key r k1 hr' hv1]
-        · cases hr2 : σ.kheap r with
-          | none => cases k1 <;> simp_all [IsVsObj, rootShift]
-          | some k2 =>
-            by_cases hv2 : IsVsObj k2
-            · have := (h.obj r hv2).2 hr2; rw [hr'] at this; cases this; exact absurd hv2 hv1
-            · cases k1 <;> cases k2 <;> simp_all [IsVsObj, rootShift]
-    rw [e]
-    exact .root pl sh r ko ih (key pl ko hk hv) hpe
+    rw [h.rootShift r]
+    exact .root pl sh r ko ih (key pl ko hk hpe.vs) hpe
   | child q sh ko e p hr hk hpe ht2 hsh hp ih =>
-    have hv : IsVsObj ko := by
-      cases ko <;> simp [PteIn] at hpe <;> trivial
-    exact .child q sh ko e p ih (key q ko hk hv) hpe ht2 hsh hp
+    exact .child q sh ko e p ih (key q ko hk hpe.vs) hpe ht2 hsh hp
+
+theorem VsEdge.vs {ko : KernelObject} {sh : Nat} {x : ObjRef × Auth} (hx : x ∈ VsEdge ko sh) : IsVsObj ko := by
+  rcases hx with ⟨r, hr, -⟩ | ⟨e, he, -⟩
+  · exact hr.vs
+  · exact he.vs
 
 theorem stateVrefs_subset_of_keep {σ σ' : State Z} (h : VsKeepA σ σ') (q : ObjRef) :
     stateVrefs σ' q ⊆ stateVrefs σ q := by
   rintro x ⟨sh, ko, hr, hk, hx⟩
-  have hv : IsVsObj ko := by
-    by_contra hn
-    cases ko <;> simp_all [IsVsObj, VsEdge, PoolEnt, PteIn]
-  exact ⟨sh, ko, hr.of_keep h, (h.obj q hv).1 hk, hx⟩
+  exact ⟨sh, ko, hr.of_keep h, (h.obj q hx.vs).1 hk, hx⟩
 
 end
 
