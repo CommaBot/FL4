@@ -36,17 +36,17 @@ theorem CapPolicyOk.setPtMap {σ : State Z} {x : ObjRef} {p : ObjRef} {t : PtTyp
     cases hc
     obtain ⟨v', hv'⟩ := hm
     have := (Prod.mk.inj (Option.some.inj hv')).1
-    rw [this, hx, ha]
+    rw [← this, hx, ha]
     exact hp.wf.2.1 _
   irq i hi := h.irq i hi
 
 /-- **The page-table map decode is authorised.** -/
-theorem ptMap_ok {σ : State Z} (hp : PasRefined aag σ) (hroot : RootAlignedA σ)
+theorem ptMap_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot : RootAlignedA σ)
     (hunm : ∀ cte p t, HeldAt aag σ cte (.archObjectCap (.pageTableCap p t none)) → UnmTblOk σ p)
     {label : Data} {args : List Data} {cte : CslotPtr} {cap : ArchCap} {ex : List (Cap × CslotPtr)}
     {inv : ArchInvocation} {s' : State Z} (hc : HeldAt aag σ cte (.archObjectCap cap))
     (hex : ∀ c ∈ ex, HeldAt aag σ c.2 c.1)
-    (h : (Except.ok inv, s') ∈ ((decodePtInvMap label args cte cap ex : SEMonad Z ArchInvocation) σ).1) :
+    (h : (Except.ok inv, s') ∈ ((decodePtInvMap label args cte cap ex : SEMonad Unit ArchInvocation) σ).1) :
     VsArchInvOk aag σ inv := by
   obtain ⟨-, hl, p, t, asid, vaddr, pt, v0, level, slot, hcap, hex0, hv, hnx, hlk, -, -, hinv⟩ := decodePtInvMap_facts h
   subst hcap

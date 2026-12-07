@@ -8,6 +8,7 @@ Premises (arguments): `RootAlignedA σ` ([J-align], `rootAligned_of_entry`) and 
 -/
 import Fl4ProofsA64.P4.AcVsSpec2
 import Fl4ProofsA64.P4.AcVsUnmapOps
+import Fl4ProofsA64.P4.AcPerformS3b
 
 namespace Fl4ProofsA64.P4
 
@@ -45,7 +46,7 @@ theorem CapPolicyOk.setFrameMap {σ : State Z} {x : ObjRef} {p : ObjRef} {R : Ca
     cases hc
     obtain ⟨v', hv'⟩ := hm
     have := (Prod.mk.inj (Option.some.inj hv')).1
-    rw [this, hx, ha]
+    rw [← this, hx, ha]
     exact hp.wf.2.1 _
   irq i hi := h.irq i hi
 
@@ -57,8 +58,7 @@ theorem pteAuth_mask {R : CapRights} {rm : Data} {at' : VMAttributes} {a : Auth}
   have hr : ∀ r, r ∈ maskVmRights R (dataToRights rm) → r = Rights.allowRead ∨ r = Rights.allowWrite → r ∈ R := by
     intro r hm hr
     unfold maskVmRights validateVmRights at hm
-    split_ifs at hm with h1 h2 <;> simp [vmReadWrite, vmReadOnly, vmKernelOnly] at hm h1 h2 <;>
-      first | exact hm.elim | (rcases hm with rfl | rfl <;> simp_all) | simp_all
+    rcases hr with rfl | rfl <;> split_ifs at hm <;> simp_all [vmReadWrite, vmReadOnly, vmKernelOnly, Set.mem_inter_iff]
   rcases h with ⟨rfl, hw⟩ | ⟨rfl, hrd⟩
   · exact Or.inr ⟨rfl, hr _ hw (Or.inr rfl)⟩
   · refine Or.inl ⟨rfl, ?_⟩
@@ -71,12 +71,12 @@ theorem ptrFromPAddr_addrFromPPtr (p : ObjRef) : ptrFromPAddr (addrFromPPtr p) =
   simp [ptrFromPAddr, addrFromPPtr]
 
 /-- **The frame map decode is authorised.** -/
-theorem frameMap_ok {σ : State Z} (hp : PasRefined aag σ) (hroot : RootAlignedA σ)
+theorem frameMap_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot : RootAlignedA σ)
     (lvUniq : ∀ q sh sh', VsReach σ q sh → VsReach σ q sh' → sh = sh')
     {label : Data} {args : List Data} {cte : CslotPtr} {cap : ArchCap} {ex : List (Cap × CslotPtr)}
     {inv : ArchInvocation} {s' : State Z} (hc : HeldAt aag σ cte (.archObjectCap cap))
     (hex : ∀ c ∈ ex, HeldAt aag σ c.2 c.1)
-    (h : (Except.ok inv, s') ∈ ((decodeFrInvMap label args cte cap ex : SEMonad Z ArchInvocation) σ).1) :
+    (h : (Except.ok inv, s') ∈ ((decodeFrInvMap label args cte cap ex : SEMonad Unit ArchInvocation) σ).1) :
     VsArchInvOk aag σ inv := by
   obtain ⟨-, hl, p, R, sz, dev, md, asid, vaddr, pt, v0, level, slot, hcap, hex0, hv, hnx, hlk, hbits, rm, at', hinv⟩ :=
     decodeFrInvMap_facts h
