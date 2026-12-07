@@ -39,7 +39,7 @@ theorem possibleSwitchTo_eq {σ : State Unit} {target : ObjRef} {x : Tcb} (hk : 
   · have h' : x.tcbSchedContext ≠ none ∧ target ∉ σ.releaseQueue := ⟨h.1, fun m => h.2 (by simp [inReleaseQueue, m])⟩
     rw [if_pos h, if_pos h']
     simp only [nd_gets_bind]
-    rw [nd_bind_one (threadGet_eq _ hk)]
+    rw [nd_bind_one (threadGet_eq _ hk), nd_gets_bind]
     by_cases h1 : x.tcbDomain ≠ σ.curDomain
     · rw [if_pos h1, if_pos h1]; exact tcbSchedAction_eq _ hk
     · rw [if_neg h1, if_neg h1]
