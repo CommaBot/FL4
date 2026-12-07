@@ -517,7 +517,49 @@ Line counts are of `par/p4-int` at `d98089cb1`: `proofs/Fl4AcBase/Pas.lean` 257;
 **The statement.**
 - `kernelEntryIrq_integrityA` (`P4/AcIrqBridge`) is the first Rust-level integrity theorem. For the interrupt entry `kCodeA … (.interrupt irq (fl4MaybeHandleInterrupt false))`, every Rust result that P3 relates to a spec outcome `τ` satisfies `KExitA ∧ PasRefined aag τ ∧ Integrity aag σ τ` for that same `τ`.
 - It composes two results with `WP.spec_mono`: P3's `kernelEntryIrq_recGA`, a forward simulation whose spec outcome is existential (`StepPostA`), and the spec-level `interrupt_integrityA` (`P4/AcIrqTop`: the timestamp, the budget check, the accepted line, then `fl4Finish`). Integrity is a safety property over every spec outcome, so it transfers along the simulation with no converse.
-- The syscall entry has the same shape, `kernelEntry_integrityA` (`P4/AcBridge`), but takes the spec-level theorem as the named premise `EntryIntegrity` [W]. The sibling tops (Recv, Send, Comb, `runExitA`, `runVppiA`) are composed as their spec-level theorem lands. No AArch64 syscall-entry integrity theorem is proved yet.
+- The syscall entry has the same shape, `kernelEntry_integrityA` (`P4/AcBridge`), but takes the spec-level theorem as the named premise `EntryIntegrity` [W]. The sibling tops (Recv, Send, Comb, `runExitA`, `runVppiA`) are composed as their spec-level theorem lands. The AArch64 syscall-entry theorems are proved modulo the debt listed under "The syscall entry" below.
+
+**The syscall entry.** On `par/p4-l2ext` at `7243e807b`, not in `par/p4-int` yet. Each theorem concludes `KExitA ∧ Integrity aag σ τ ∧ PasRefined aag τ` for the spec outcome that P3 relates to the Rust result. None of these is unconditional: each still takes the unproved facts below.
+
+| Theorem | Module | Syscalls | Debt it takes |
+|---|---|---|---|
+| `kernelEntrySend_integrityA` | `AcEntrySendS3b` | Send, NBSend, Call | all fields |
+| `kernelEntryRecv_integrityA` | `AcEntryRecvS3b` | Recv, NBRecv, Wait, NBWait | `finish` |
+| `kernelEntryComb_integrityA` | `AcEntryRecvS3b` | ReplyRecv, NBSendRecv, NBSendWait | all fields but `preempt` |
+| `kernelEntryYield_integrityA` | `AcEntryYieldS3b` | Yield | `finish` |
+| `kernelEntrySyscall_integrityA` | `AcEntrySyscallS3b` | every `Syscall` (dispatches to the four above) | `EntryDebtA`, each field asked only for its classes |
+
+The combined theorem asks its platform and policy premises of every call (for example `maySendIrqs`, which only the Send class uses), so for one class it is slightly narrower than that class's own theorem. `ArchInvOk` is no longer a premise of it (`ArchInvOk.of_ipa`, from [P] `s2IpaBits = 40`).
+
+`EntryDebtA` is what P4 has not proved. Discharging a field changes the record, not the theorem.
+
+| Field | Meaning | Kind | Owner line |
+|---|---|---|---|
+| `finRest` | the final-cap arms of `fl4FinaliseCap` keep `FinK` | [W] | S2f |
+| `archFin` | arch-cap finalisation | [W] | S4 (S4e); wiring is L2's next item, awaiting approval |
+| `del`, `delSrc` | `capDeleteOne` keeps `Integrity ∧ PasRefined` and the source cap | [J] | S2f |
+| `noVM` | the current thread is not `runningVM` at the post-budget record | [S] | S4d follow-up |
+| `hooks` | `RestHooksA` at the post-budget record (next table) | mixed | see below |
+| `preempt` | `FinFacts ∧ NoVirtNext` between the preemption budget step and the interrupt | [S] | line (b) (`FinFacts`); S4 (`NoVirtNext`) |
+| `finish` | `FinFacts` at the outcome | [S] | line (b) |
+
+| `RestHooksA` field | Meaning | Kind | Owner line |
+|---|---|---|---|
+| `hk` | `TcbHooks`: facts about the TCB invocations (suspend, restart, the scheduling hook, register and flag frames) | [J] | S2f (suspend, restart); S3b (the rest) |
+| `hnw` | a frame cap's object does not wrap the address space | [J] | S3b (from `FrameNoWrapA`) |
+| `fin` | `FinFacts`: no pending yield, no `runningVM` thread, no notification-bound thread receive-blocked | [S] | line (b) |
+| `hne` | no held SchedContext cap names the idle SC | [J] | L3 |
+| `hYield` | `YieldPre` for the SchedContext yield | [J] | line (b) |
+
+`SysScopeA` is separate: it holds the scope premises of P3's body refinements, which are not P4 debt.
+
+| Field | Asked for | P3 premise |
+|---|---|---|
+| `send` | Send class | `SendScopeA` |
+| `recv` | Recv class | `RecvScopeA` |
+| `comb` | combined class | `CombScopeA` |
+
+The combined theorem has no witness yet; `wit_syscall_integrityA` waits for the debt to be discharged. The four per-class theorems each have a witness module (`AcWit*S3b`), and each of those still takes part of the debt as hypotheses.
 
 **The definition layer.**
 - `Fl4AcBase` (`Pas.lean`) is generic over the label, object, IRQ, ASID and domain types: `Auth`, the policy record `PAS` with `PolicyWf`, and the architecture-independent clauses of `integrity` (`IntegrityObj`, `IntegrityIrq`, `IntegrityRq`, `IntegrityRelQ`, `IntegrityMem`, `IntegrityDevice`) with `refl` and `trans`.
