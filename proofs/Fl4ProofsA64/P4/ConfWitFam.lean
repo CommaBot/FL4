@@ -147,13 +147,13 @@ theorem jS_epCapPre {f : WFam} (h : FamOk f) (hq : FamQ f) : EpCapPre (wAag gF E
   thread := ⟨f.t1, by simp [jS_kheap, jK]⟩
 
 theorem jS_n0 (f : WFam) (o : Notification) : jS { f with n0 := o } = updK (jS f) 0 (.notification o) := by
+  have hk : jK { f with n0 := o } = Function.update (jK f) 0 (some (.notification o)) := by
+    funext x
+    simp only [jK, Function.update_apply]
+    split_ifs <;> simp_all
   have e : jS { f with n0 := o } = { jS f with kheap := jK { f with n0 := o } } := rfl
-  rw [e]
-  unfold updK
-  congr 1
-  funext x
-  simp only [jS, jK, Function.update_apply]
-  split_ifs <;> simp_all
+  rw [e, hk]
+  rfl
 
 /-- The two members of a pair, differing in the notification `0` of `hi`, are indistinguishable for `lo`. -/
 theorem jS_pair (f : WFam) {o o' : Notification} (hne : o ≠ o') :
