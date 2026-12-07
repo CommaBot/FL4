@@ -2891,3 +2891,6 @@ import Fl4ProofsA64.P4.ConfCancel
 import Fl4ProofsA64.P4.ConfWitRefined
 import Fl4ProofsA64.P4.ConfWitWait
 import Fl4ProofsA64.P4.ConfSc
+import Fl4ProofsA64.P4.ConfLkpBase
+import Fl4ProofsA64.P4.ConfResolve
+import Fl4ProofsA64.P4.ConfLookup
