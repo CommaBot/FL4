@@ -1,0 +1,200 @@
+/-
+P4 (DESIGN.md §9), confidentiality **witness infrastructure: `PasRefined` for simple states.**
+
+`SimpleSt σ`: a state with no capabilities, no CDT edges, no ASID pools, and only two kinds of objects: notifications without
+scheduling context or bound thread, and default TCBs (no capabilities, no scheduling context) whose thread state is `running`,
+`inactive` or `blockedOnNotification 0`. `pasRefined_simple`: such a state is `PasRefined` for a policy that allows the
+`blockedOnNotification 0` edge (`hrecv`) and is well formed. Witnesses must be `PasRefined` before and after the step (Fable review of
+C3a/e/g), and every concrete state of the C3 witnesses is of this shape.
+
+No premises. No [J]/[P]/[W].
+-/
+import Fl4ProofsA64.P4.ConfWitWake
+
+namespace Fl4ProofsA64.P4
+
+open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3.Notif
+open Classical
+
+noncomputable section
+
+/-- The shape of the witness states. -/
+structure SimpleSt (σ : State Unit) : Prop where
+  cdt : ∀ s, σ.cdt s = none
+  irq : ∀ i, σ.interruptIrqNode i = 100
+  asid : ∀ h, σ.archState.armAsidTable h = none
+  shape : ∀ p ko, σ.kheap p = some ko →
+    (∃ o, ko = .notification ⟨o, none, none⟩) ∨
+    (∃ st, ko = .tcb { defaultTcb 0 with tcbState := st } ∧ (st = .running ∨ st = .inactive ∨ st = .blockedOnNotification 0))
+
+namespace SimpleSt
+variable {σ : State Unit}
+
+theorem caps (S : SimpleSt σ) {ptr : CslotPtr} {cap : Cap} (h : capsOfState σ ptr = some cap) : cap = .nullCap := by
+  unfold capsOfState at h
+  cases hk : σ.kheap ptr.1 with
+  | none => rw [hk] at h; cases h
+  | some ko =>
+    rw [hk] at h
+    rcases S.shape _ _ hk with ⟨o, rfl⟩ | ⟨st, rfl, _⟩
+    · exact absurd h (by simp [capOf])
+    · exact tcbCnodeMap_null _ rfl rfl rfl rfl rfl rfl rfl h
+
+theorem noVs (S : SimpleSt σ) {p : ObjRef} {sh : Nat} : ¬ VsReach σ p sh := by
+  intro h
+  induction h with
+  | pool hi p f ht _ => rw [S.asid] at ht; cases ht
+  | root pl sh r ko _ _ _ ih => exact ih
+  | child q' sh ko e p _ _ _ _ _ _ ih => exact ih
+
+theorem vrefs (S : SimpleSt σ) {p : ObjRef} : stateVrefs σ p = ∅ := by
+  ext x
+  simp only [stateVrefs, Set.mem_setOf_eq, Set.mem_empty_iff_false, iff_false]
+  rintro ⟨sh, ko, hr, _⟩
+  exact S.noVs hr
+
+end SimpleSt
+
+theorem SimpleSt.upd {σ : State Unit} (S : SimpleSt σ) (p : ObjRef) {ko : KernelObject}
+    (hko : (∃ o, ko = .notification ⟨o, none, none⟩) ∨
+      (∃ st, ko = .tcb { defaultTcb 0 with tcbState := st } ∧ (st = .running ∨ st = .inactive ∨ st = .blockedOnNotification 0))) :
+    SimpleSt (updK σ p ko) where
+  cdt := S.cdt
+  irq := S.irq
+  asid := S.asid
+  shape := fun q k h => by
+    rw [updK_kheap] at h
+    by_cases e : q = p
+    · subst e; rw [Function.update_self] at h; cases h; exact hko
+    · rw [Function.update_of_ne e] at h; exact S.shape q k h
+
+theorem SimpleSt.stsAct {σ : State Unit} (S : SimpleSt σ) (t : ObjRef) : SimpleSt (Fl4ProofsA64.P3.Notif.stsAct σ t) where
+  cdt := fun s => by unfold Fl4ProofsA64.P3.Notif.stsAct; split_ifs <;> exact S.cdt s
+  irq := fun i => by unfold Fl4ProofsA64.P3.Notif.stsAct; split_ifs <;> exact S.irq i
+  asid := fun h => by unfold Fl4ProofsA64.P3.Notif.stsAct; split_ifs <;> exact S.asid h
+  shape := fun p ko h => by rw [stsAct_kheap] at h; exact S.shape p ko h
+
+theorem pasRefined_simple {L : Type} (aag : PASA L) {σ : State Unit} (S : SimpleSt σ) (hwf : aag.PolicyWf)
+    (hirq : ∀ i, aag.objAbs 100 = aag.irqAbs i) (hdom : ∀ p, aag.objAbs p ∈ aag.domainAbs 0)
+    (hrecv : ∀ p, σ.kheap p = some (.tcb { defaultTcb 0 with tcbState := .blockedOnNotification 0 }) →
+      (aag.objAbs p, Auth.receive, aag.objAbs 0) ∈ aag.policy) : PasRefined aag σ := by
+  refine
+    { wf := hwf
+      irqMap := fun i => by rw [S.irq]; exact hirq i
+      domMap := fun p t hk => ?_
+      objs := ?_
+      asids := ?_
+      irqs := ?_
+      replyCapLabel := fun sl r rr h => by have := S.caps h; cases this
+      recvReplyLabel := ?_
+      replyGrantLabel := fun sl r rr h _ => by have := S.caps h; cases this }
+  · rcases S.shape _ _ hk with ⟨o, h⟩ | ⟨st, h, _⟩
+    · cases h
+    · obtain rfl := KernelObject.tcb.inj h; simpa [defaultTcb] using hdom p
+
+  · intro x a y h
+    match h with
+    | .caps ptr cap oref a h1 h2 h3 => have := S.caps h1; subst this; simp [capAuthConferred] at h3
+    | .untyped ptr cap oref h1 h2 => have := S.caps h1; subst this; simp [untypedRange] at h2
+    | .threadSt oref oref' st a h1 h2 =>
+      simp only [tcbStates, tcbOf] at h1
+      cases hk : σ.kheap oref with
+      | none => rw [hk] at h1; cases h1
+      | some ko =>
+        rw [hk] at h1
+        rcases S.shape _ _ hk with ⟨o, rfl⟩ | ⟨s0, rfl, hs0⟩
+        · cases h1
+        · have e : s0 = st := Option.some.inj h1
+          subst e
+          rcases hs0 with rfl | rfl | rfl
+          · cases h2
+          · cases h2
+          · have h2' : (oref', a) = (0, Auth.receive) := h2
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj h2'
+            exact hrecv oref hk
+    | .bound oref oref' a h1 h2 =>
+      obtain ⟨t, ht, hb⟩ := h1
+      simp only [tcbOf] at ht
+      cases hk : σ.kheap oref with
+      | none => rw [hk] at ht; cases ht
+      | some ko =>
+        rw [hk] at ht
+        rcases S.shape _ _ hk with ⟨o, rfl⟩ | ⟨s0, rfl, _⟩
+        · cases ht
+        · obtain rfl := Option.some.inj ht; simp [defaultTcb] at hb
+    | .cdt slot slot' h1 => rw [S.cdt] at h1; cases h1
+    | .cdtDel slot slot' h1 => rw [S.cdt] at h1; cases h1
+    | .hrefTcb t v h1 =>
+      obtain ⟨x, hx, hv⟩ := h1
+      simp only [tcbOf] at hx
+      cases hk : σ.kheap t with
+      | none => rw [hk] at hx; cases hx
+      | some ko =>
+        rw [hk] at hx
+        rcases S.shape _ _ hk with ⟨o, rfl⟩ | ⟨s0, rfl, _⟩
+        · cases hx
+        · obtain rfl := Option.some.inj hx; simp [defaultTcb, defaultArchTcb] at hv
+    | .hrefVcpu v t h1 =>
+      obtain ⟨vc, hv, _⟩ := h1
+      rcases S.shape _ _ hv with ⟨o, h⟩ | ⟨s0, h, _⟩ <;> cases h
+    | .runTcb t v h1 =>
+      obtain ⟨x, hx, hv⟩ := h1
+      simp only [tcbOf] at hx
+      cases hk : σ.kheap t with
+      | none => rw [hk] at hx; cases hx
+      | some ko =>
+        rw [hk] at hx
+        rcases S.shape _ _ hk with ⟨o, rfl⟩ | ⟨s0, rfl, _⟩
+        · cases hx
+        · obtain rfl := Option.some.inj hx; simp [defaultTcb, ExtTcb.default] at hv
+    | .runVcpu v t h1 =>
+      obtain ⟨vc, hv, _⟩ := h1
+      rcases S.shape _ _ hv with ⟨o, h⟩ | ⟨s0, h, _⟩ <;> cases h
+    | .scTcb sc t h1 =>
+      obtain ⟨s, n, hs, _⟩ := h1
+      rcases S.shape _ _ hs with ⟨o, h⟩ | ⟨s0, h, _⟩ <;> cases h
+    | .tcbSc t sc h1 =>
+      obtain ⟨x, hx, hv⟩ := h1
+      simp only [tcbOf] at hx
+      cases hk : σ.kheap t with
+      | none => rw [hk] at hx; cases hx
+      | some ko =>
+        rw [hk] at hx
+        rcases S.shape _ _ hk with ⟨o, rfl⟩ | ⟨s0, rfl, _⟩
+        · cases hx
+        · obtain rfl := Option.some.inj hx; simp [defaultTcb] at hv
+    | .ntfnSc n sc h1 =>
+      obtain ⟨x, hx, hv⟩ := h1
+      rcases S.shape _ _ hx with ⟨o, h⟩ | ⟨s0, h, _⟩
+      · obtain rfl := KernelObject.notification.inj h; simp at hv
+      · cases h
+    | .replyCapTcb ptr r t a h1 =>
+      obtain ⟨r', hc, _⟩ := h1
+      have := S.caps hc; cases this
+    | .scReply sc r h1 =>
+      obtain ⟨s, n, hs, _⟩ := h1
+      rcases S.shape _ _ hs with ⟨o, h⟩ | ⟨s0, h, _⟩ <;> cases h
+    | .replyTcb r t h1 =>
+      obtain ⟨x, hx, _⟩ := h1
+      rcases S.shape _ _ hx with ⟨o, h⟩ | ⟨s0, h, _⟩ <;> cases h
+    | .vref p p' a h1 => rw [S.vrefs] at h1; cases h1
+    | .scYieldFrom sc t h1 =>
+      obtain ⟨s, n, hs, _⟩ := h1
+      rcases S.shape _ _ hs with ⟨o, h⟩ | ⟨s0, h, _⟩ <;> cases h
+  · intro l a l' h
+    cases h with
+    | asid ptr a' asid h1 _ => have := S.caps h1; cases this
+    | pool asid poolptr h1 _ => simp [S.asid] at h1
+    | lookup asid poolptr root h1 _ => simp [S.asid] at h1
+  · intro l a l' h
+    cases h with
+    | controlled ptr cap irq h1 h2 => have := S.caps h1; subst this; simp [capIrqsControlled] at h2
+  · intro t x ep r pl hk hst
+    rcases S.shape _ _ hk with ⟨o, h⟩ | ⟨s0, h, hs0⟩
+    · cases h
+    · obtain rfl := KernelObject.tcb.inj h
+      rcases hs0 with h0 | h0 | h0 <;> simp [h0] at hst
+
+end
+
+end Fl4ProofsA64.P4
