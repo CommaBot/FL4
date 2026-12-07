@@ -87,11 +87,11 @@ theorem IV.setEndpoint_auth (hm : aag.mayEditReadyQueues) (e : ObjRef) (new : En
         · intro _ _ h; simp [capOf] at h
         · intro _ h; cases h
         · intro _ h; cases h
-        · intro _ h; cases h
         · intro _ _ h; cases h
         · intro _ h; cases h
         · intro _ h; cases h
         · intro _ _ h; cases h
+        · intro _ h; cases h
         · intro _ h; cases h
         · intro _ h; cases h
       · exact absurd (Function.update_of_ne h _ _) hy
