@@ -7,6 +7,7 @@ entry can signal (named by an in-range IRQ node's cap, or bound to a thread). `s
 `kernelEntryIrq_recGA`.
 -/
 import Fl4ProofsA64.P4.AcIrqTop
+import Fl4ProofsA64.P4.AcCsMon
 import Fl4ProofsA64.P4.AcInvQBridgeA
 import Fl4ProofsA64.P3.Stage3KEntryIrqTopA
 open Aeneas Aeneas.Std Result
@@ -141,10 +142,28 @@ variable {AR AR' : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp T
 
 open Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif
 
+/-- **`NoVirtNext` from the entry glue** (S1 scope retired): the oracle's next line is the entry's line (`orc`), which is not a
+VGIC / virtual-PPI line when in range (`hres`) and is a 13-bit number (`line`). -/
+theorem noVirtNext_of {σ : State Unit} {irq : U64} (hMax : kernelConfig.maxIRQ = 5375) (hnum : irq.val < 8192)
+    (hres : EntryIrqAgreeA irq) (ho : irqOracle (σ.machineState.irqState + 1) = BitVec.ofNat 13 irq.val) :
+    NoVirtNext σ := by
+  intro hnot
+  rw [ho] at hnot ⊢
+  have hlt : irq.val < 5376 := by
+    have h1 : ¬ (BitVec.ofNat 13 5375 : Irq) < BitVec.ofNat 13 irq.val := by
+      have e : (maxIRQ : Irq) = BitVec.ofNat 13 5375 := by unfold maxIRQ; rw [hMax]; try rfl
+      rw [← e]; exact hnot
+    have h2 := BitVec.le_def.1 (BitVec.not_lt.1 h1)
+    have h3 : (BitVec.ofNat 13 5375).toNat = 5375 := by decide
+    have h4 : (BitVec.ofNat 13 irq.val).toNat = irq.val := by
+      rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
+    omega
+  exact hres hlt
+
 set_option maxHeartbeats 4000000 in
 /-- **Integrity of the interrupt entry at the Rust level**: `kernelEntryIrq_recGA` with `PasRefined` and `Integrity` at
 the related spec outcome. Premises beyond the refinement top: `PasRefined` and the policy flags; [J] `FinVm` after the body,
-(retired in S3b) no notification-bound thread receive-blocked, sufficient refill after the timestamp; [S] `NoVirtNext` (the S1 non-virtualisation IRQ scope, retired in S4).
+sufficient refill after the timestamp. `NoVirtNext` is derived (`noVirtNext_of`).
 The entry record `X` replaces `J` (it extends it) and discharges the queue-blocked fact. -/
 theorem kernelEntryIrq_integrityA {Cs : Set U64} {Clock : A → MachineState → Prop}
     (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (IE : IrqEnvA ar AR')
@@ -194,15 +213,35 @@ theorem kernelEntryIrq_integrityA {Cs : Set U64} {Clock : A → MachineState →
       ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view)
     {Lb : Type} (aag : PASA Lb) (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
     (hsend : aag.maySendIrqs) (hP : PasRefined aag σ) (hFv : ∀ x ∈ ((fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) : SMonad Unit Unit) σ).1, FinVm kLimitA view x.2)
-    (hS : ∀ x ∈ (fl4UpdateTimestamp (Z := Unit) σ).1, BudgetSuff x.2 ∧ NoVirtNext x.2) :
+    (hS : ∀ x ∈ (fl4UpdateTimestamp (Z := Unit) σ).1, BudgetSuff x.2) :
     kCodeA st ar s a (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ PasRefined aag τ ∧ Integrity aag σ τ)
         (fl4CallKernel kLimitA view false .interrupt) σ out ⦄ := by
   refine WP.spec_mono (kernelEntryIrq_recGA hA hPl IE h1 hCs hZ hmbA hag hmax htu v2 irq X.toJStage3A sact noSwitch hvp P hClock hnd V C CI R Act hNow hAr hEnt hni hct hsch hCharge line hres orc arch PF hGap) fun _ h => ?_
   obtain ⟨τ, hmem, hk⟩ := h
+  have hNV : ∀ x ∈ (fl4UpdateTimestamp (Z := Unit) σ).1, NoVirtNext x.2 := by
+    intro x hx
+    obtain ⟨⟨b, s', a'⟩, hrun, τ0, hspec, -, -⟩ := spec_existsA
+      (X.toJStage3A.irqBudgetEndA sact noSwitch hvp P hClock hnd V C CI R Act hNow hAr hmbA hEnt hni hct hsch hCharge)
+    have hm : ((b, τ0) : Bool × State Unit) ∈ (((fl4UpdateTimestamp (Z := Unit)) >>= fun _ => fl4CheckBudget) σ).1 := by
+      rw [hspec]; exact Set.mem_singleton _
+    obtain ⟨y, hy, hy2⟩ := bind_mem hm
+    have eX := Sched.fl4UpdateTimestamp_eqA σ
+    have hyx : y = x := by
+      have hy' := hy; have hx' := hx
+      rw [eX] at hy' hx'
+      exact (Set.mem_singleton_iff.1 hy').trans (Set.mem_singleton_iff.1 hx').symm
+    subst hyx
+    have hτ : τ0 = y.2 :=
+      ((fl4CheckBudget_suff_iv (aag := aag) (Φ := fun s => s = y.2)) y.2 ⟨rfl, hS y hx⟩ (b, τ0) hy2).2
+    have hO := orc b s' a' τ0 hrun hspec
+    have hL := line b s' a' τ0 hrun hspec
+    rw [hτ] at hO
+    exact noVirtNext_of IE.hMax hL.num hres hO.1
   have hI : SigInv aag (sigSet σ) σ :=
     { pas := hP, qb := sigSet_queueBlocked IE.hMax X.toJStage3A, bs := sigSet_boundShape IE.hMax X.toJStage3A, bnd := sigSet_bound σ }
-  have key := interrupt_integrityA hm hact hfire hsend kLimitA view σ ⟨⟨hI, sigSet_nodesIn σ⟩, hS, hFv⟩ ((), τ)
+  have key := interrupt_integrityA hm hact hfire hsend kLimitA view σ
+    ⟨⟨hI, sigSet_nodesIn σ⟩, fun x hx => ⟨hS x hx, hNV x hx⟩, hFv⟩ ((), τ)
     (by rw [← fl4CallKernel_interruptA]; exact hmem)
   exact ⟨τ, hmem, hk, key.2, key.1⟩
 
