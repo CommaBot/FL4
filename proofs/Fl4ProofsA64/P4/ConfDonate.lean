@@ -6,6 +6,8 @@ Every step is a state function (`rqMap`, `relDeq`, `schedUpd`, `updK`) with its 
 `ReadsEquiv` / `AffectsEquiv`: a ready-queue change is the same function of the queue of an observed domain in both runs
 (`rqMap_equiv`), an object write is the same object when observed (`write2_equiv`).
 
+**`reprogramTimer`** is outside the equivalence (ruling 1: timing is out of scope), so every `relDeq` may set it differently in the two runs.
+
 **Scope preconditions (named, [S]).** `NoSwitch`: the scheduler action is not `switchThread` (the reschedule then reads the refills
 of the target and asserts them; removal line not yet set). No other premise; no [J]/[P]/[W].
 -/

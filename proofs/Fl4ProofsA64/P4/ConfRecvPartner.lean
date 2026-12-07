@@ -20,23 +20,17 @@ noncomputable section
 
 variable {L : Type}
 
-/-- `e` has a send queue headed by `d`, waiting with payload `pl` and no scheduling context; `d` can transfer its registers
+/-- A sender `d` waiting at `e` with payload `pl` and scheduling context `sco` (`SendHead`: none); `d` can transfer its registers
 to the receiver `p`, which has no bound notification. -/
-structure SendHead (p e d : ObjRef) (pl : SenderPayload) (σ : State Unit) : Prop where
-  ep : ∃ q, σ.kheap e = some (.endpoint (.sendEP (d :: q)))
-  xfer : TransferRegsPre d p pl.senderCanGrant σ
-  sender : ∀ x, σ.kheap d = some (.tcb x) → x.tcbState = .blockedOnSend e pl ∧ x.tcbSchedContext = none
-  unbound : NtfnQuiet p σ
-
-/-- `SendHead` with the sender's scheduling context `sco` (`none` for `SendHead`): donation round 1. -/
 structure SendHeadG (p e d : ObjRef) (pl : SenderPayload) (sco : Option ObjRef) (σ : State Unit) : Prop where
   ep : ∃ q, σ.kheap e = some (.endpoint (.sendEP (d :: q)))
   xfer : TransferRegsPre d p pl.senderCanGrant σ
   sender : ∀ x, σ.kheap d = some (.tcb x) → x.tcbState = .blockedOnSend e pl ∧ x.tcbSchedContext = sco
   unbound : NtfnQuiet p σ
 
-theorem SendHead.toG {p e d : ObjRef} {pl : SenderPayload} {σ : State Unit} (h : SendHead p e d pl σ) :
-    SendHeadG p e d pl none σ := ⟨h.ep, h.xfer, h.sender, h.unbound⟩
+/-- `e` has a send queue headed by `d`, waiting with payload `pl` and no scheduling context; `d` can transfer its registers
+to the receiver `p`, which has no bound notification. -/
+abbrev SendHead (p e d : ObjRef) (pl : SenderPayload) (σ : State Unit) : Prop := SendHeadG p e d pl none σ
 
 def rxStep (σ : State Unit) (p e d : ObjRef) (badge : Badge) : State Unit :=
   updK (deqStep σ e d) p (xferObj d p badge (deqStep σ e d))
@@ -87,7 +81,7 @@ theorem recv_facts_g {p e d : ObjRef} {pl : SenderPayload} {sco : Option ObjRef}
     rw [h3]; unfold rxStep; rw [xo]
 
 theorem recv_facts {p e d : ObjRef} {pl : SenderPayload} {σ : State Unit} (h : SendHead p e d pl σ) :
-    RecvFacts p e d pl σ := recv_facts_g h.toG
+    RecvFacts p e d pl σ := recv_facts_g h
 
 theorem recv_equiv_g {aag : PASA L} {l : L} {p e d : ObjRef} {pl : SenderPayload} {sco : Option ObjRef} {s t : State Unit}
     (hd : aag.canRead d) (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : SendHeadG p e d pl sco s)
@@ -117,7 +111,7 @@ theorem recv_equiv {aag : PASA L} {l : L} {p e d : ObjRef} {pl : SenderPayload} 
     (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : SendHead p e d pl s) (ht : SendHead p e d pl t) :
     ReadsEquiv aag (rxStep s p e d pl.senderBadge) (rxStep t p e d pl.senderBadge) ∧
       AffectsEquiv aag l (rxStep s p e d pl.senderBadge) (rxStep t p e d pl.senderBadge) :=
-  recv_equiv_g hd hI hA hs.toG ht.toG
+  recv_equiv_g hd hI hA hs ht
 
 /-! ### Plain Send waiting -/
 
