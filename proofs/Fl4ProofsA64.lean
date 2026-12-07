@@ -2566,6 +2566,7 @@ import Fl4ProofsA64.P4.AcFinVsDel
 import Fl4ProofsA64.P4.AcFinVsArms
 import Fl4ProofsA64.P4.AcVcpuCR
 import Fl4ProofsA64.P4.AcVcpuCRRun
+import Fl4ProofsA64.P4.AcVcpuExit2
 import Fl4ProofsA64.P4.AcIntegrity
 import Fl4ProofsA64.P4.AcTrans
 import Fl4ProofsA64.P4.AcNeg
