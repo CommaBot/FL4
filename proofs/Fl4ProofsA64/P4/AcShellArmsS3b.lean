@@ -54,16 +54,17 @@ theorem decPost_ro (F : ArmFacts aag σ) (hl : fl4LabelOf label ≠ archL .armVC
     (h : (r, s') ∈ ((fl4DecodeInvocation calling first label args capIndex slot cap ex buffer :
       SEMonad Unit Fl4Invocation) σ).1)
     (perf : ∀ oper, (Except.ok oper, σ) ∈ ((fl4DecodeInvocation calling first label args capIndex slot cap ex buffer :
-        SEMonad Unit Fl4Invocation) σ).1 → ∀ σp : State Unit, Carry σ.curThread σ σp → PasRefined aag σp →
+        SEMonad Unit Fl4Invocation) σ).1 → ∀ σp : State Unit, Carry σ.curThread σ σp →
+        σp.curDomain = σ.curDomain → PasRefined aag σp →
       ∀ y ∈ ((fl4PerformInvocation blocking calling donate oper : PMonad Unit (List Data)) σp).1,
         Integrity aag σp y.2 ∧ PasRefined aag y.2) :
     DecPost aag σ blocking calling donate r s' := by
   have es : s' = σ :=
     (roe_fl4DecodeInvocation calling first label args capIndex slot cap ex buffer hl).ro σ _ h
   subst es
-  refine ⟨Integrity.refl _ _, F.pas, rfl, F.buf, F.tcb, fun oper er σp C hpp y hy => ?_⟩
+  refine ⟨Integrity.refl _ _, F.pas, rfl, F.buf, F.tcb, fun oper er σp C hcd hpp y hy => ?_⟩
   subst er
-  have R := perf oper h σp C hpp y hy
+  have R := perf oper h σp C hcd hpp y hy
   refine ⟨R.1, R.2, fun rep hr => ?_⟩
   by_cases hs : IsSmc oper
   · obtain ⟨c, rfl⟩ := hs
@@ -125,7 +126,7 @@ include F LU hl h
 
 theorem decPost_endpoint (hm : aag.mayEditReadyQueues) {p : ObjRef} {b : Badge} {R : CapRights}
     (hc : cap = .endpointCap p b R) : DecPost aag σ blocking calling donate r s' := by
-  refine decPost_ro F hl h fun oper ho σp C hpp y hy => ?_
+  refine decPost_ro F hl h fun oper ho σp C hcd hpp y hy => ?_
   subst hc
   unfold fl4DecodeInvocation at ho
   dsimp only at ho
@@ -139,7 +140,7 @@ theorem decPost_endpoint (hm : aag.mayEditReadyQueues) {p : ObjRef} {b : Badge} 
 
 theorem decPost_reply (hm : aag.mayEditReadyQueues) {p : ObjRef} {R : CapRights}
     (hc : cap = .replyCap p R) : DecPost aag σ blocking calling donate r s' := by
-  refine decPost_ro F hl h fun oper ho σp C hpp y hy => ?_
+  refine decPost_ro F hl h fun oper ho σp C hcd hpp y hy => ?_
   subst hc
   unfold fl4DecodeInvocation at ho
   dsimp only at ho
@@ -150,7 +151,7 @@ theorem decPost_reply (hm : aag.mayEditReadyQueues) {p : ObjRef} {R : CapRights}
 
 theorem decPost_arch (W : ArchInvOk aag) {a : ArchCap} (hc : cap = .archObjectCap a) :
     DecPost aag σ blocking calling donate r s' := by
-  refine decPost_ro F hl h fun oper ho σp C hpp y hy => ?_
+  refine decPost_ro F hl h fun oper ho σp C hcd hpp y hy => ?_
   subst hc
   unfold fl4DecodeInvocation at ho
   dsimp only at ho
@@ -159,7 +160,7 @@ theorem decPost_arch (W : ArchInvOk aag) {a : ArchCap} (hc : cap = .archObjectCa
   exact perform_arch W F.pas hpp C F.own LU.cap LU.extra hi hy
 
 theorem decPost_irqControl (hc : cap = .irqControlCap) : DecPost aag σ blocking calling donate r s' := by
-  refine decPost_ro F hl h fun oper ho σp C hpp y hy => ?_
+  refine decPost_ro F hl h fun oper ho σp C hcd hpp y hy => ?_
   subst hc
   unfold fl4DecodeInvocation at ho
   dsimp only at ho
@@ -172,7 +173,7 @@ theorem decPost_irqControl (hc : cap = .irqControlCap) : DecPost aag σ blocking
 theorem decPost_schedControl (hmq : aag.mayEditReadyQueues) (hlimit : fl4MaxReleaseTime = MAX_RELEASE_TIME)
     (hmin : fl4MinBudget = MIN_BUDGET) (hc : cap = .schedControlCap) :
     DecPost aag σ blocking calling donate r s' := by
-  refine decPost_ro F hl h fun oper ho σp C hpp y hy => ?_
+  refine decPost_ro F hl h fun oper ho σp C hcd hpp y hy => ?_
   subst hc
   unfold fl4DecodeInvocation at ho
   dsimp only at ho
@@ -186,7 +187,7 @@ theorem decPost_schedControl (hmq : aag.mayEditReadyQueues) (hlimit : fl4MaxRele
 
 theorem decPost_domain (hmq : aag.mayEditReadyQueues) (hmd : aag.mayChangeDomains) (hc : cap = .domainCap) :
     DecPost aag σ blocking calling donate r s' := by
-  refine decPost_ro F hl h fun oper ho σp C hpp y hy => ?_
+  refine decPost_ro F hl h fun oper ho σp C hcd hpp y hy => ?_
   subst hc
   unfold fl4DecodeInvocation at ho
   dsimp only at ho
@@ -219,7 +220,7 @@ theorem decPost_domain (hmq : aag.mayEditReadyQueues) (hmd : aag.mayChangeDomain
 theorem decPost_cnode (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK)
     {o : ObjRef} {bits : Nat} {g : List Bool} (hc : cap = .cnodeCap o bits g) :
     DecPost aag σ blocking calling donate r s' := by
-  refine decPost_ro F hl h fun oper ho σp C hpp y hy => ?_
+  refine decPost_ro F hl h fun oper ho σp C hcd hpp y hy => ?_
   subst hc
   unfold fl4DecodeInvocation at ho
   dsimp only at ho
@@ -244,6 +245,47 @@ theorem decPost_cnode (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (ha 
   | deleteCall s => exact perform_cnode_delete hr ha hpp F.ipc.k C D hy
   | revokeCall s => exact perform_cnode_revoke hr ha hpp F.ipc.k C D hy
   | cancelBadgedSendsCall c => exact perform_cnode_cancelBadged hm hpp F.ipc.k C D hy
+
+theorem decPost_irqHandler {irq : Irq} (hc : cap = .irqHandlerCap irq)
+    (hDel : ∀ sl : CslotPtr, aag.objAbs sl.1 = aag.subject → PIV aag (capDeleteOne sl : SMonad Unit Unit))
+    (hDelSrc : ∀ sl src c, aag.objAbs sl.1 = aag.subject → ∀ s : State Unit, PasRefined aag s →
+      capsOfState s src = some c → ∀ x ∈ ((capDeleteOne sl : SMonad Unit Unit) s).1, capsOfState x.2 src = some c) :
+    DecPost aag σ blocking calling donate r s' := by
+  refine decPost_ro F hl h fun oper ho σp C hcd hpp y hy => ?_
+  subst hc
+  unfold fl4DecodeInvocation at ho
+  dsimp only at ho
+  obtain ⟨inv, eo, hi⟩ := liftME_ok ho
+  subst eo
+  exact perform_irqHandler F.pas hpp C (HeldOwned.of_slot LU.cap.own LU.cap.cap)
+    (fun c hcm => ⟨(LU.extra c hcm).own, (LU.extra c hcm).cap⟩) hDel hDelSrc hi hy
+
+theorem decPost_untyped {dev : Bool} {p : ObjRef} {n f : Nat} (hc : cap = .untypedCap dev p n f)
+    (hv : UtValid p n f) (hdom : aag.subject ∈ aag.domainAbs σ.curDomain) (hP : ResetChunkBitsP)
+    (hgs : aag.subject ∈ aag.replyGrantLabels) : DecPost aag σ blocking calling donate r s' := by
+  refine decPost_ro F hl h fun oper ho σp C hcd hpp y hy => ?_
+  subst hc
+  unfold fl4DecodeInvocation at ho
+  dsimp only at ho
+  obtain ⟨inv, eo, hi⟩ := liftME_ok ho
+  subst eo
+  obtain ⟨pp, cref⟩ := slot
+  refine perform_untyped F.pas hpp C hcd LU.cap hv (fun o' r' g' e => ?_) hdom hP hgs hi hy
+  cases ex with
+  | nil =>
+    unfold fl4DecodeUntypedInvocationVirt at hi
+    split at hi
+    · exact absurd hi throw_no
+    · unfold fl4DecodeUntypedInvocation decodeUntypedInvocationWith at hi
+      rcases bindE_mem hi with ⟨_, s1, -, h2⟩ | ⟨_, _, -, h2⟩
+      · obtain ⟨-, h3⟩ := bindE_when h2
+        obtain ⟨hne, -⟩ := bindE_when h3
+        exact absurd rfl hne
+      · cases (Prod.mk.inj h2).1
+  | cons c0 rest =>
+    have H := LU.extra c0 (List.mem_cons_self ..)
+    have ec : c0.1 = .cnodeCap o' r' g' := by simpa [the] using e
+    exact F.pas.cnodeCap_owned H.own (ec ▸ H.cap)
 
 end
 
