@@ -52,7 +52,6 @@ theorem vsKeep_of_carry {t : ObjRef} (C : Carry t σ σp) : VsKeepA σ σp := by
       exact ⟨_, _, rfl, h1, by simp [IsVsObj], by simp [IsVsObj]⟩
     left
     have := (C.other x ko (fun t e => ht ⟨t, e⟩) (fun s n e => hs ⟨s, n, e⟩)).2 hx
-    rw [hx]
     exact this
 
 theorem CapPolicyOk.carry_arch {t : ObjRef} (C : Carry t σ σp) {x : ObjRef} {a : ArchCap}
@@ -78,7 +77,7 @@ theorem VsArchInvOk.carry {t : ObjRef} (C : Carry t σ σp) (hcd : σp.curDomain
     | pageMap cap ctSlot ent => obtain ⟨pte, slot, level⟩ := ent; exact MapInvOk.carry C h
     | pageUnmap cap ctSlot => exact UnmapInvOk.carry C h
     | pageGetAddr ptr => trivial
-    | pageFlush .. => trivial
+    | pageFlush _ _ _ _ _ _ => trivial
   | invokePageTable i =>
     cases i with
     | pageTableMap cap ctSlot pte slot level => exact MapInvOk.carry C h
