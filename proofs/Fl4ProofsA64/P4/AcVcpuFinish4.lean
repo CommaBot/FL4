@@ -89,9 +89,9 @@ theorem fl4CompleteRun_vmInt {σ : State Unit} {ct vc : ObjRef} {t : Tcb} (hm : 
   dsimp only at es g2
   subst es
   obtain ⟨⟨u3, s3⟩, h3, g3⟩ := bind_mem g2
-  have hk1 : s1.kheap ct = some (.tcb tc) := hF.fwd hk (fun _ e => by cases e)
-  have hW1 : FrameNoWrapA s1 := hW.of_onlyVcpus hF.onlyVcpus
-  have F3 : Integrity aag s1 s3 ∧ PasRefined aag s3 ∧ s3.kheap = s1.kheap := by
+  have hk1 : s2.kheap ct = some (.tcb tc) := hF.fwd hk (fun _ e => by cases e)
+  have hW1 : FrameNoWrapA s2 := hW.of_onlyVcpus hF.onlyVcpus
+  have F3 : Integrity aag s2 s3 ∧ PasRefined aag s3 ∧ s3.kheap = s2.kheap := by
     rcases when_mem h3 with h | h
     · exact runFrameCopy_vmInt (offset := v.vcpuExt.runOffset) (outMask := v.vcpuExt.runOutMask) hact hnsub P1 hk1 hst hW1 h
     · cases h; exact ⟨Integrity.refl _ _, P1, rfl⟩
