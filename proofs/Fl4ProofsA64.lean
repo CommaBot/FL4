@@ -2703,3 +2703,5 @@ import Fl4ProofsA64.P4.AcVcpuFlush
 import Fl4ProofsA64.P4.AcS3bTops
 import Fl4ProofsA64.P4.AcDecodeIrq
 import Fl4ProofsA64.P4.AcFrameNoWrapS3b
+import Fl4ProofsA64.P4.AcVsShrink
+import Fl4ProofsA64.P4.AcVsUnmap
