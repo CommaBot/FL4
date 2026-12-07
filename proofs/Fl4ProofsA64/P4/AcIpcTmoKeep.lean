@@ -260,13 +260,13 @@ theorem tkOp_setReplyObjRef (c : ObjRef) (u : (Option ObjRef → Option ObjRef) 
     (new : Option ObjRef) : TkOp c (setReplyObjRef u r new : SMonad Z Unit) := fun σ x hx => by
   obtain ⟨n, hk, e⟩ := setReplyRef_mem u hx
   rw [e]
-  exact TcbKeep.of_upd (Or.inr ⟨fun t e => by rw [hk] at e; cases e, fun t e => by cases e⟩)
+  exact TcbKeep.of_upd (Or.inr ⟨fun t e => (by rw [hk] at e; cases e), fun t e => (by cases e)⟩)
 
 theorem tkOp_updateSchedContext (c : ObjRef) (q : ObjRef) (f : SchedContext → SchedContext) :
     TkOp c (updateSchedContext q f : SMonad Z Unit) := fun σ x hx => by
   obtain ⟨s, n, hk, e⟩ := updateSchedContext_mem hx
   rw [e]
-  exact TcbKeep.of_upd (Or.inr ⟨fun t e => by rw [hk] at e; cases e, fun t e => by cases e⟩)
+  exact TcbKeep.of_upd (Or.inr ⟨fun t e => (by rw [hk] at e; cases e), fun t e => (by cases e)⟩)
 
 theorem tkOp_getReply (c r : ObjRef) : TkOp c (getReply r : SMonad Z Reply) := fun σ x hx => by
   rw [(getSimpleKo_reply hx).2]
