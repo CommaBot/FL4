@@ -38,7 +38,6 @@ structure TcbDebtA (aag : PASA Lb) : Prop where
 structure RestHooksA (aag : PASA Lb) (σ : State Unit) : Prop where
   hk : TcbDebtA aag
   fin : FinFacts σ
-  hYield : ∀ (σp : State Unit) sc', YieldPre aag sc' σp
 
 section
 variable {S : Type} {st : machine.Store S} [LS : LawfulStore st] {A : Type}
@@ -62,7 +61,7 @@ theorem armRest_entry {aag : PASA Lb}
   exact armRest_of_factsB F Env.mq Env.finRest Env.archFin Env.arch
     { susp := H'.hk.susp, restart := H'.hk.restart, sched := schedHookU, rr := H'.hk.rr, sf := H'.hk.sf } H'.fin (sigSet_boundShape hMax X.toJStage3A)
     (sigSet_queueBlocked hMax X.toJStage3A)
-    (fun sl sc k hh hc => (Links.ofEntry X.toJStage3A).noIdleSc sc k ⟨sl, hh, hc⟩) H'.hYield
+    (fun sl sc k hh hc => (Links.ofEntry X.toJStage3A).noIdleSc sc k ⟨sl, hh, hc⟩) (Links.ofEntry X.toJStage3A)
 
 end
 

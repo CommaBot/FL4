@@ -39,7 +39,7 @@ noncomputable section
 variable {mt sl : U64} {uw : U64 → U64}
 
 /-- No thread of the witness state runs a guest. -/
-theorem wit_noVm : NoVmA (witSA wNow mt sl uw) := fun p x h => (witI_objs (mt := mt) (sl := sl) (uw := uw)).1 p x h |>.2
+theorem wit_noVm : NoVmA (witSA wNow mt sl uw) := fun p x h => (witI_objs (mt := mt) (sl := sl) (uw := uw)).1 p x h
 
 /-- **`hNoVM` at the witness**: the post-budget state of the witness run has no `runningVM` thread. -/
 theorem wit_hNoVM {τ : State Unit}

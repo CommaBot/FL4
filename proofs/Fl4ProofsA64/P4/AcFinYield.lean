@@ -107,11 +107,11 @@ theorem replyFromKernel_xfE {σ : State Unit} {t : ObjRef} {label : Data} {words
 variable {L : Type} {aag : PASA L}
 
 /-- `schedContextUpdateConsumed`: only the context's `scConsumed` changes. -/
-theorem updConsumed_shape {σ : State Unit} {sc : ObjRef} {x : Time × State Unit}
-    (h : x ∈ ((schedContextUpdateConsumed sc : SMonad Unit Time) σ).1) :
+theorem updConsumed_shape {cap : Ticks} {toUs : Ticks → Word64} {σ : State Unit} {sc : ObjRef} {x : Time × State Unit}
+    (h : x ∈ ((schedContextUpdateConsumedWith cap toUs sc : SMonad Unit Time) σ).1) :
     ∃ y k v, σ.kheap sc = some (.schedContext y k) ∧
       x.2 = updHeap σ sc (.schedContext { y with scConsumed := v } k) := by
-  unfold Fl4SpecA64.schedContextUpdateConsumed at h
+  unfold schedContextUpdateConsumedWith at h
   obtain ⟨⟨y, s1⟩, h1, h2⟩ := bind_mem h
   obtain ⟨k, hk, e1⟩ := getSchedContext_mem h1
   have es : s1 = σ := e1
@@ -120,7 +120,7 @@ theorem updConsumed_shape {σ : State Unit} {sc : ObjRef} {x : Time × State Uni
   have e2 := pure_mem hy2
   subst e2
   dsimp only at h3
-  by_cases hc : maxTicksToUs ≤ y.scConsumed
+  by_cases hc : cap ≤ y.scConsumed
   · rw [if_pos hc] at h3
     unfold setScObjRef at h3
     obtain ⟨⟨u, s3⟩, w1, w2⟩ := bind_mem h3
@@ -162,13 +162,27 @@ theorem Integrity.of_kheapUpd {σ σ' : State Unit} {p : ObjRef} {old new : Kern
 /-- **`completeYieldTo t`** for a context `sc` with `schedBind` to the subject and to the yielder `t`, and `t.tcbYieldTo =
 sc` (the yield link): the context's consumed time is read out and its yield link cleared (`scCharge` /  `scSubjectBound`),
 the yielder's registers get the consumed time and its yield link is dropped, one net `tcbCompleteYieldTo` step. -/
-theorem completeYieldTo_fin (hm : aag.mayEditReadyQueues) {σ : State Unit} {t sc : ObjRef} {x : Unit × State Unit}
-    (hp : PasRefined aag σ) (hbs : (aag.objAbs sc, Auth.schedBind, aag.subject) ∈ aag.policy)
-    (hbt : (aag.objAbs sc, Auth.schedBind, aag.objAbs t) ∈ aag.policy)
+theorem sc_clear_eq (y : SchedContext) (h : y.scYieldFrom = none) : ({ y with scYieldFrom := none } : SchedContext) = y := by
+  cases y; simp_all
+
+theorem sc_charge_id (y : SchedContext) (h : y.scYieldFrom = none) :
+    ({ y with scRefills := y.scRefills, scConsumed := y.scConsumed, scRefillMax := y.scRefillMax } : SchedContext) =
+      { y with scYieldFrom := none } := by
+  cases y; simp_all
+
+theorem completeYieldToWith_fin (cap : Ticks) (toUs : Ticks → Word64) (hm : aag.mayEditReadyQueues)
+    {σ : State Unit} {t sc : ObjRef} {x : Unit × State Unit}
+    (hp : PasRefined aag σ)
+    (hA : ((aag.objAbs sc, Auth.schedBind, aag.subject) ∈ aag.policy ∧
+        (aag.objAbs sc, Auth.schedBind, aag.objAbs t) ∈ aag.policy) ∨
+      aag.mayActivate)
     (hw : aag.objAbs sc = aag.subject ∨ aag.mayEditReadyQueues)
     (hY : ∀ tc, σ.kheap t = some (.tcb tc) → tc.tcbYieldTo = some sc)
-    (h : x ∈ ((completeYieldTo t : SMonad Unit Unit) σ).1) : Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
-  unfold Fl4SpecA64.completeYieldTo getTcbObjRef at h
+    (h : x ∈ ((completeYieldToWith cap toUs t : SMonad Unit Unit) σ).1) :
+    (Integrity aag σ x.2 ∧ PasRefined aag x.2) ∧
+      (∀ q u, x.2.kheap q = some (.tcb u) → ∃ u0, σ.kheap q = some (.tcb u0) ∧ u.tcbState = u0.tcbState) ∧
+      x.2.curThread = σ.curThread := by
+  unfold completeYieldToWith getTcbObjRef at h
   obtain ⟨⟨o, s1⟩, h1, h2⟩ := bind_mem h
   obtain ⟨tc, htc, e⟩ := threadGet_memF h1
   have es : s1 = σ := (Prod.mk.inj e).2
@@ -176,7 +190,6 @@ theorem completeYieldTo_fin (hm : aag.mayEditReadyQueues) {σ : State Unit} {t s
   have hy : tc.tcbYieldTo = some sc := hY tc htc
   rw [es, eo, hy] at h2
   obtain ⟨⟨u1, s2⟩, w1, w2⟩ := bind_mem h2
-  unfold Fl4SpecA64.setConsumed at w1
   obtain ⟨⟨c, sa⟩, wa, wb⟩ := bind_mem w1
   obtain ⟨y, k, v, hk, hsa⟩ := updConsumed_shape wa
   have hsa' : sa = updHeap σ sc (.schedContext { y with scConsumed := v } k) := hsa
@@ -274,14 +287,23 @@ theorem completeYieldTo_fin (hm : aag.mayEditReadyQueues) {σ : State Unit} {t s
   -- stage 2: the context's yield link
   have I2 : Integrity aag sa σe :=
     Integrity.of_scUpd sa sc yA _ k hsasc
-      (IntegrityAtomic.scSubjectBound yA k yA.scTcb none yA.scReplies aag.subject rfl hbs (Or.inr rfl))
+      (by
+        rcases hA with ⟨hbs, -⟩ | hact
+        · exact IntegrityAtomic.scSubjectBound yA k yA.scTcb none yA.scReplies aag.subject rfl hbs (Or.inr rfl)
+        · by_cases hf : yA.scYieldFrom = none
+          · rw [← sc_charge_id yA hf]
+            exact IntegrityAtomic.scCharge yA k yA.scRefills yA.scConsumed yA.scRefillMax hm
+          · exact IntegrityAtomic.scYieldClear yA k hact hf)
   have P2 : PasRefined aag σe := P1.of_scPol hsasc (Or.inl rfl) (fun r h => h) (Or.inr rfl)
   -- stage 3: the yielder, one net step
   have hσe : σe.kheap t = some (.tcb tc) := by
     show (updHeap sa sc _).kheap t = _
     rw [upd_ne hts]; exact hsat
   have hat : IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs t) (some (.tcb tc)) (some (.tcb tcN)) :=
-    IntegrityAtomic.tcbCompleteYieldTo tc R (aag.objAbs sc) (by simp [hy]) ⟨aag.subject, rfl, hbs⟩ hbt
+    by
+      rcases hA with ⟨hbs, hbt⟩ | hact
+      · exact IntegrityAtomic.tcbCompleteYieldTo tc R (aag.objAbs sc) (by simp [hy]) ⟨aag.subject, rfl, hbs⟩ hbt
+      · exact IntegrityAtomic.tcbCompleteYieldToAct tc R hact (by simp [hy])
   have I3 : Integrity aag σe x.2 :=
     Integrity.of_kheapUpd (new := .tcb tcN) hσe (by simp) (by simp) (fun _ => rfl) (Relation.ReflTransGen.single hat) hσx hKx
   have P3 : PasRefined aag x.2 := by
@@ -290,7 +312,36 @@ theorem completeYieldTo_fin (hm : aag.mayEditReadyQueues) {σ : State Unit} {t s
     rw [this]
     exact P2.of_shrink hσe (new := .tcb tcN)
       ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, rfl, fun _ h => h, fun _ _ _ h => h⟩
-  exact ⟨Integrity.trans I1 (Integrity.trans I2 I3), P3⟩
+  have hTS : ∀ q u, x.2.kheap q = some (.tcb u) → ∃ u0, σ.kheap q = some (.tcb u0) ∧ u.tcbState = u0.tcbState := by
+    intro q u hq
+    rw [hKx] at hq
+    by_cases hqt : q = t
+    · subst hqt
+      rw [Function.update_self] at hq
+      have := KernelObject.tcb.inj (Option.some.inj hq)
+      subst this
+      exact ⟨tc, htc, rfl⟩
+    · have hσek : σe.kheap = Function.update sa.kheap sc (some (.schedContext { yA with scYieldFrom := none } k)) := rfl
+      have hsk : sa.kheap = Function.update σ.kheap sc (some (.schedContext yA k)) := by rw [hsa']
+      rw [Function.update_of_ne hqt, hσek] at hq
+      by_cases hqs : q = sc
+      · subst hqs; rw [Function.update_self] at hq; cases hq
+      · rw [Function.update_of_ne hqs, hsk, Function.update_of_ne hqs] at hq
+        exact ⟨u, hq, rfl⟩
+  have hct : x.2.curThread = σ.curThread := by
+    calc x.2.curThread = sa.curThread := by rw [hσx]
+      _ = σ.curThread := by rw [hsa']; try rfl
+  exact ⟨⟨Integrity.trans I1 (Integrity.trans I2 I3), P3⟩, hTS, hct⟩
+
+/-- **`completeYieldTo t`** (l4v constants), authorised by the two `schedBind` edges. -/
+theorem completeYieldTo_fin (hm : aag.mayEditReadyQueues) {σ : State Unit} {t sc : ObjRef} {x : Unit × State Unit}
+    (hp : PasRefined aag σ) (hbs : (aag.objAbs sc, Auth.schedBind, aag.subject) ∈ aag.policy)
+    (hbt : (aag.objAbs sc, Auth.schedBind, aag.objAbs t) ∈ aag.policy)
+    (hw : aag.objAbs sc = aag.subject ∨ aag.mayEditReadyQueues)
+    (hY : ∀ tc, σ.kheap t = some (.tcb tc) → tc.tcbYieldTo = some sc)
+    (h : x ∈ ((completeYieldTo t : SMonad Unit Unit) σ).1) : Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+  rw [← completeYieldToWith_eq_l4v] at h
+  exact (completeYieldToWith_fin maxTicksToUs ticksToUs hm hp (Or.inl ⟨hbs, hbt⟩) hw hY h).1
 
 end
 

@@ -38,7 +38,7 @@ theorem SigInv.of_tcbUpdate {σ σ' : State Z} {d : ObjRef} {t t' : Tcb} (hI : S
     (hcaps : capOf (.tcb t') = capOf (.tcb t)) (hbound : t'.tcbBoundNotification = t.tcbBoundNotification)
     (hvcpu : t'.tcbArch.tcbVcpu = t.tcbArch.tcbVcpu) (hrun : t'.tcbExt.tcbRunVcpu = t.tcbExt.tcbRunVcpu)
     (hsc : t'.tcbSchedContext = t.tcbSchedContext) (hdom : t'.tcbDomain = t.tcbDomain)
-    (hst : ∀ x ∈ tcbStToAuth t'.tcbState, x ∈ tcbStToAuth t.tcbState) (hy : t'.tcbYieldTo = none)
+    (hst : ∀ x ∈ tcbStToAuth t'.tcbState, x ∈ tcbStToAuth t.tcbState)
     (hv : t'.tcbState ≠ .ext .runningVM) (hrb : receiveBlocked t'.tcbState = true → t'.tcbState = t.tcbState) :
     SigInv aag S σ' ∧ NotQueued S d σ' := by
   have nt : ∀ v ko, σ'.kheap v = some ko → (∀ t2, ko ≠ .tcb t2) → σ.kheap v = some ko := by
@@ -59,7 +59,7 @@ theorem SigInv.of_tcbUpdate {σ σ' : State Z} {d : ObjRef} {t t' : Tcb} (hI : S
       rw [hk, Function.update_self] at hq
       simp only [Option.some.injEq, KernelObject.tcb.injEq] at hq
       subst hq
-      exact ⟨hy, hv⟩
+      exact hv
     · rw [hk, Function.update_of_ne hx] at hq
       exact hI.inv0 q u hq
   · intro m hmS y tp tc hm hb ht

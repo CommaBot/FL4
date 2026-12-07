@@ -86,13 +86,13 @@ theorem decPost_injArchB (hFl : ∀ (vc : ObjRef) (τ : State Unit) (x : Unit ×
 omit F LU hL h in
 /-- **`ArmRest`** from the entry's facts, with no `hNtfn` (`decPost_schedContextB`, `hne`: no held cap names the idle context),
 no `hNV` (`decPost_injArchB`, `W` the entry's `ArchInvOk`) and `hFl` discharged (`fl4VcpuFlush_tk`). Remaining hooks:
-`TcbHooks` (`susp`/`restart`/`rr` **[S2f]**, `sched` **[S2f, InstKeeps]**), `hI0`/`hbs`/`hQ` (entry), `hYield` (line (b)). -/
+`TcbHooks` (`susp`/`restart`/`rr` **[S2f]**, `sched` **[S2f, InstKeeps]**), `hI0`/`hbs`/`hQ` (entry); `hYield` is retired (`yieldPre_of_links`). -/
 theorem armRest_of_factsB (F : ArmFacts aag σ) {blocking calling donate first : Bool} {cptr : CapRef}
     (hm : aag.mayEditReadyQueues) (hFR : FinRest aag FinK'') (ha : ArchFinOk aag FinK'') (W : ArchInvOk aag)
     (HK : TcbHooks aag)
     (hI0 : Inv0 σ) (hbs : BoundShape (sigSet σ) σ) (hQ : NtfnQueueBlockedA (sigSet σ) σ)
     (hne : ∀ (sl : CslotPtr) (sc : ObjRef) (k : Nat), HolderOkA σ sl.1 → capsOfState σ sl = some (.schedContextCap sc k) →
-      sc ≠ idleScPtr) (hYield : ∀ (σp : State Unit) sc', YieldPre aag sc' σp) :
+      sc ≠ idleScPtr) (hLk : Links σ) :
     ArmRest aag σ blocking calling donate first cptr := by
   intro label args slot cap ex buffer LU hr r s' h
   by_cases hL : fl4LabelOf label = archL .armVCPUInjectIRQ
@@ -105,7 +105,7 @@ theorem armRest_of_factsB (F : ArmFacts aag σ) {blocking calling donate first :
       have W := frameNoWrap_both_of_entry X.toJStage3A
       exact decPost_thread F LU hL h hm hFR ha HK rfl
         (hnw_of_noWrap W.1 W.2 fun c hc => ⟨c.2, (LU.extra c hc).holder, (LU.extra c hc).cap⟩)
-    · exact decPost_schedContextB F LU hL h hm rfl (hne slot sc k LU.cap.holder LU.cap.cap) hYield
+    · exact decPost_schedContextB F LU hL h hm rfl (hne slot sc k LU.cap.holder LU.cap.cap) hLk
     · exact absurd e hL
 
 end
