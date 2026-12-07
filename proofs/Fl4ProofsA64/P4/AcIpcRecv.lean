@@ -98,7 +98,8 @@ theorem SendK.xferOwn (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {
       refine k.hold.other hm hq ht trivial trivial (fun _ => rfl) (k.hold.chain hq ht ?_)
       exact IntegrityAtomic.lrefl _ _ (by rw [hown]; rfl)
   obtain ⟨σ1, h1, ek, ec, eo, ei, es, em, ea⟩ := hold1
-  refine { pas := x.pas k.pas, hold := ?_, mem := fun a ha => (x.mem a ha).trans (k.mem a ha), caps := ?_, tcbp := ?_ }
+  refine ⟨x.pas k.pas, ?_, fun a ha => (x.mem a ha).trans (k.mem a ha), ?_, ?_,
+    fun q r cs => (k.cn q r cs).trans (x.cnode q r cs)⟩
   · have f : FrameQ (restoreAt σ0 p σ1) (restoreAt σ0 p σ') := by
       refine ⟨?_, x.cdt.trans ec.symm, x.orig.trans eo.symm, x.irqNode.trans ei.symm, x.irqState.trans es.symm,
         ⟨rfl, ?_, ?_, ?_⟩, x.arch.trans ea.symm⟩

@@ -46,11 +46,12 @@ structure SendK (aag : PASA L) (σ0 : State Z) (p : ObjRef) (B : Set ObjRef) (σ
   mem : ∀ a, a ∉ B → σ.machineState.underlyingMemory a = σ0.machineState.underlyingMemory a
   caps : capsOfState σ = capsOfState σ0
   tcbp : ∃ t, σ.kheap p = some (.tcb t)
+  cn : ∀ q r cs, σ0.kheap q = some (.cnode r cs) ↔ σ.kheap q = some (.cnode r cs)
 
 variable {σ0 σ σ' : State Z} {p : ObjRef} {B : Set ObjRef}
 
 theorem SendK.start (hp : PasRefined aag σ0) {t : Tcb} (h : σ0.kheap p = some (.tcb t)) : SendK aag σ0 p B σ0 :=
-  { pas := hp, hold := HoldBut.start σ0 p, mem := fun _ _ => rfl, caps := rfl, tcbp := ⟨t, h⟩ }
+  { pas := hp, hold := HoldBut.start σ0 p, mem := fun _ _ => rfl, caps := rfl, tcbp := ⟨t, h⟩, cn := fun _ _ _ => Iff.rfl }
 
 /-- A scheduler / queue / refill step leaves non-scheduling-context objects alone. -/
 theorem FrameC.keep_obj (f : FrameC σ σ') {q : ObjRef} {ko : KernelObject} (h : σ.kheap q = some ko)
@@ -73,6 +74,22 @@ theorem when_memS {c : Prop} {d : Decidable c} {m : SMonad Z Unit} {x : Unit × 
   · rw [if_pos hc] at h; exact Or.inl ⟨hc, h⟩
   · rw [if_neg hc] at h; exact Or.inr ⟨hc, h⟩
 
+theorem XferA.cnode {recv : ObjRef} (x : XferA recv B σ σ') (q : ObjRef) (r : Nat) (cs : CnodeContents) :
+    σ.kheap q = some (.cnode r cs) ↔ σ'.kheap q = some (.cnode r cs) := by
+  rcases x.heap with e | ⟨t, regs, k, e⟩
+  · rw [e]
+  · by_cases h : q = recv
+    · rw [e, h, Function.update_self, k]
+      simp
+    · rw [e, Function.update_of_ne h]
+
+theorem FrameC.cnode (f : FrameC σ σ') (q : ObjRef) (r : Nat) (cs : CnodeContents) :
+    σ.kheap q = some (.cnode r cs) ↔ σ'.kheap q = some (.cnode r cs) := by
+  refine ⟨fun h => f.keep_obj h (fun _ _ e => by cases e), fun h => ?_⟩
+  rcases f.kheap q with e | ⟨sc, n, sc', _, b, _⟩
+  · rw [← e]; exact h
+  · rw [h] at b; cases b
+
 theorem SendK.fc (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) (f : FrameC σ σ') : SendK aag σ0 p B σ' where
   pas := PasRefined.of_frameC k.pas f
   hold := k.hold.frameC hm f
@@ -81,13 +98,16 @@ theorem SendK.fc (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) (f : F
   tcbp := by
     obtain ⟨t, h⟩ := k.tcbp
     exact ⟨t, f.keep_obj h (fun _ _ e => by cases e)⟩
+  cn q r cs := (k.cn q r cs).trans (f.cnode q r cs)
 
 /-- One non-arch object write: the receiver's (deferred), or another object with a rule from its current value. -/
 theorem SendK.write (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {q : ObjRef} {old new : KernelObject}
     (hold : σ.kheap q = some old) (ho : NonArchObj old) (hn : NonArchObj new)
     (hfpu : ∀ hw, objFpu hw old = objFpu hw new) (hc : capOf new = capOf old)
     (hpas : PasRefined aag (updHeap σ q new)) (hp : q = p → ∃ t, new = .tcb t)
-    (hat : q ≠ p → IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs q) (some old) (some new)) :
+    (hat : q ≠ p → IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs q) (some old) (some new))
+    (hcn : (∀ r cs, old ≠ .cnode r cs) ∧ (∀ r cs, new ≠ .cnode r cs) := by
+      exact ⟨fun _ _ e => (by cases e), fun _ _ e => (by cases e)⟩) :
     SendK aag σ0 p B (updHeap σ q new) where
   pas := hpas
   hold := by
@@ -102,6 +122,13 @@ theorem SendK.write (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {q 
       exact ⟨t, by rw [h]; simp [updHeap, e]⟩
     · obtain ⟨t, ht⟩ := k.tcbp
       exact ⟨t, by simp only [updHeap, Function.update_of_ne (Ne.symm h)]; exact ht⟩
+  cn r n cs := by
+    refine (k.cn r n cs).trans ?_
+    by_cases h : r = q
+    · rw [h, hold]
+      simp only [updHeap, Function.update_self, Option.some.injEq]
+      exact ⟨fun e => absurd e (hcn.1 _ _), fun e => absurd e (hcn.2 _ _)⟩
+    · simp only [updHeap, Function.update_of_ne h]
 
 /-! ### The primitive writes -/
 

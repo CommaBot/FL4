@@ -8,6 +8,7 @@ What stays a hypothesis: authority edges of the invoked caps, `ReplyLinkOk` (**G
 reply no timeout fault. No [J]/[P]/[W] premises.
 -/
 import Fl4ProofsA64.P4.AcIpcFault
+import Fl4ProofsA64.P4.AcIpcCn
 import Fl4ProofsA64.P4.AcInvBufA
 import Fl4ProofsA64.P4.AcInvCurA
 import Fl4ProofsA64.P4.AcFinInv
@@ -31,6 +32,7 @@ structure IpcInvA (σ : State Unit) : Prop where
   k : FinK σ
   al : IpcBufAlignA σ
   cur : AcInvCurA σ
+  cn : CnWfA σ
 
 theorem IpcInvA.donOk (I : IpcInvA σ) {c sc : ObjRef} {t : Tcb} (htc : σ.kheap c = some (.tcb t))
     (hsc : t.tcbSchedContext = some sc) : DonOk σ c sc := by
@@ -266,7 +268,8 @@ theorem IpcInvA.ofEntry {S : Type} {st : machine.Store S} [LawfulStore st] {A : 
     qr := AcInvQrA.ofEntry X
     k := FinK.ofEntry X
     al := IpcBufAlignA.ofEntry X
-    cur := AcInvCurA.ofEntry X }
+    cur := AcInvCurA.ofEntry X
+    cn := CnWfA.ofEntry X }
 
 open Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3.Wit in
 /-- **`IpcInvA` at the `w1` boot state on a one-node platform**. -/

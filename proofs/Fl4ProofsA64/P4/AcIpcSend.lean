@@ -44,6 +44,7 @@ theorem SendK.xfer (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) (x :
     rcases x.heap with e | ⟨t, regs, h, e⟩
     · rw [e]; exact k.tcbp
     · exact ⟨{ t with tcbArch := setRegs t.tcbArch regs }, by rw [e, Function.update_self]⟩
+  cn q r cs := (k.cn q r cs).trans (x.cnode q r cs)
 
 /-- The receiver's context after the send: unchanged, or one donated by the subject to a receiver that had none. -/
 def DonRes (aag : PASA L) (old new : Option ObjRef) : Prop :=
