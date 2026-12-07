@@ -12,7 +12,7 @@ oracle = VGIC maintenance, i.e. "no pending interrupt") the premises of `kernelE
 
 Still **hypotheses** (not yet theorems elsewhere; the interim witness is exactly as vacuity-complete as they are): the [W] hooks
 of `ArmEnv` (`ArchInvOk`, `FinRest`, `ArchFinOk`, S2f's `del` / `delSrc`); the hooks of `armRest_of_factsB` (`RestHooksA`:
-`TcbHooks`, `hnw`, `hne`, `hYield`; `FinFacts` at the post-budget state is a hypothesis too); `hFm` (the
+`TcbHooks`, `hne`, `hYield`; `FinFacts` at the post-budget state is a hypothesis too); `hFm` (the
 preemption path: `w1`'s oracle does not reach it, so that coverage is not exercised); `hV` (`FinFacts` at the outcome, line (b)).
 A closing `wit_syscall_integrityA` replaces this once S4, S2f and S3b-A2 deliver them. Named premises: `OpaqueWA` [P], `hI`
 (the witness world's oracle), the witness parameters. New module.

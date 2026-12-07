@@ -4,7 +4,7 @@ facts it takes from the entry (`ArmFacts`, `NtfnQueueBlockedA` by `sigSet_queueB
 premises bundled as `RestHooksA`, so the Send and combined entry tops carry one hook record instead of `ArmRest`.
 
 `RestHooksA` (all **not yet theorems**, S2f / line (b) replace them): `TcbHooks` (`susp`/`restart` S2f's c1,
-the bound-SC ownership clause is `TcbHooks.sched` / `TcbScLink`, with `InstKeeps`), `hnw` (from `AcInvFrA`), `FinFacts` at the post-budget state (`Inv0`, `NotRecvBound`: line (b)),
+the bound-SC ownership clause is `TcbHooks.sched` / `TcbScLink`, with `InstKeeps`), `FinFacts` at the post-budget state (`Inv0`, `NotRecvBound`: line (b)),
 `hne` (no held cap names the idle scheduling context, [J]), `hYield` (retired with line (b)). `ArchInvOk` is `ArmEnv.arch`
 (`ArchInvOk.of_ipa`: only the platform width remains). New module.
 -/
@@ -25,8 +25,6 @@ variable {Lb : Type}
 /-- The named hooks of `armRest_of_factsB` (module docstring), at the post-budget record `σ`. -/
 structure RestHooksA (aag : PASA Lb) (σ : State Unit) : Prop where
   hk : TcbHooks aag
-  hnw : ∀ (c : Cap × CslotPtr) (a : ArchCap), c.1 = .archObjectCap a → a.isFrameCap = true →
-    a.acapObj.toNat + 2 ^ pageBitsForSize a.acapFsize ≤ 2 ^ 64
   fin : FinFacts σ
   hne : ∀ (sl : CslotPtr) (sc : ObjRef) (k : Nat), HolderOkA σ sl.1 → capsOfState σ sl = some (.schedContextCap sc k) →
     sc ≠ idleScPtr
@@ -51,7 +49,7 @@ theorem armRest_entry {aag : PASA Lb}
     exact ⟨t, ht, (I.buf ht).1, (I.buf ht).2⟩
   have F : ArmFacts aag σ := ⟨hp, I, vfhSpec_of_entry X.toJStage3A, hown, htcb, hbuf,
     ⟨S, st, ‹_›, A, ar, nA, AR, Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, n, s, a, m, X⟩⟩
-  exact armRest_of_factsB F Env.mq Env.finRest Env.archFin Env.arch H'.hk H'.hnw H'.fin.1 H'.fin.2
+  exact armRest_of_factsB F Env.mq Env.finRest Env.archFin Env.arch H'.hk H'.fin.1 H'.fin.2
     (sigSet_queueBlocked hMax X.toJStage3A) H'.hne H'.hYield
 
 end

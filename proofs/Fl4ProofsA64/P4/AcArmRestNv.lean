@@ -5,6 +5,7 @@ read-only (`roe_fl4ArchDecodeInvocation_nv`, the VCPU branch being the only one 
 the `ArchInvOk` hook of the entry's environment. New module.
 -/
 import Fl4ProofsA64.P4.AcArmRestSf
+import Fl4ProofsA64.P4.AcFrameNoWrapS3b
 
 set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
@@ -85,12 +86,10 @@ theorem decPost_injArchB (hFl : ∀ (vc : ObjRef) (τ : State Unit) (x : Unit ×
 omit F LU hL h in
 /-- **`ArmRest`** from the entry's facts, with no `hNtfn` (`decPost_schedContextB`, `hne`: no held cap names the idle context),
 no `hNV` (`decPost_injArchB`, `W` the entry's `ArchInvOk`) and `hFl` discharged (`fl4VcpuFlush_tk`). Remaining hooks:
-`TcbHooks` (`susp`/`restart`/`rr` **[S2f]**, `sched` **[S2f, InstKeeps]**), `hnw`, `hI0`/`hrb`/`hQ` (entry), `hYield` (line (b)). -/
+`TcbHooks` (`susp`/`restart`/`rr` **[S2f]**, `sched` **[S2f, InstKeeps]**), `hI0`/`hrb`/`hQ` (entry), `hYield` (line (b)). -/
 theorem armRest_of_factsB (F : ArmFacts aag σ) {blocking calling donate first : Bool} {cptr : CapRef}
     (hm : aag.mayEditReadyQueues) (hFR : FinRest aag FinK) (ha : ArchFinOk aag FinK) (W : ArchInvOk aag)
     (HK : TcbHooks aag)
-    (hnw : ∀ (c : Cap × CslotPtr) (a : ArchCap), c.1 = .archObjectCap a → a.isFrameCap = true →
-      a.acapObj.toNat + 2 ^ pageBitsForSize a.acapFsize ≤ 2 ^ 64)
     (hI0 : Inv0 σ) (hrb : ∀ n, NotRecvBound n σ) (hQ : NtfnQueueBlockedA (sigSet σ) σ)
     (hne : ∀ (sl : CslotPtr) (sc : ObjRef) (k : Nat), HolderOkA σ sl.1 → capsOfState σ sl = some (.schedContextCap sc k) →
       sc ≠ idleScPtr) (hYield : ∀ (σp : State Unit) sc', YieldPre aag sc' σp) :
@@ -102,7 +101,10 @@ theorem armRest_of_factsB (F : ArmFacts aag σ) {blocking calling donate first :
     | _ => exact decPost_injNonArch F LU hL h hm (fun a e => by cases e) hI0 hrb hQ
   · rcases hr with ⟨p, b, R, rfl⟩ | ⟨t, rfl⟩ | ⟨sc, k, rfl⟩ | e
     · exact decPost_notification F LU hL h hm hI0 hrb hQ rfl
-    · exact decPost_thread F LU hL h hm hFR ha HK rfl (fun c _ => hnw c)
+    · obtain ⟨S, st, inst, A, ar, nA, AR, Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, n, s, a, m, X⟩ := F.entry
+      have W := frameNoWrap_both_of_entry X.toJStage3A
+      exact decPost_thread F LU hL h hm hFR ha HK rfl
+        (hnw_of_noWrap W.1 W.2 fun c hc => ⟨c.2, (LU.extra c hc).holder, (LU.extra c hc).cap⟩)
     · exact decPost_schedContextB F LU hL h hm rfl (hne slot sc k LU.cap.holder LU.cap.cap) hYield
     · exact absurd e hL
 
