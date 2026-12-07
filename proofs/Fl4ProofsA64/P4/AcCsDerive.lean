@@ -30,7 +30,15 @@ theorem capRightsToAuth_mono {r1 r2 : CapRights} (h : ∀ x, x ∈ r1 → x ∈ 
   have h3 := h .allowGrant
   have h4 := h .allowGrantReply
   simp only [capRightsToAuth, Set.mem_setOf_eq] at ha ⊢
-  tauto
+  rcases ha with ha | ha | ha | ha | ha | ha | ha | ha
+  · exact Or.inl ha
+  · exact Or.inr (Or.inl ⟨ha.1, h1 ha.2⟩)
+  · exact Or.inr (Or.inr (Or.inl ⟨ha.1, h2 ha.2.1, ha.2.2⟩))
+  · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨ha.1, h2 ha.2.1, ha.2.2⟩)))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (h3 ha)))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨ha.1, h1 ha.2.1, ha.2.2⟩)))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ha))))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨ha.1, h4 ha.2.1, h2 ha.2.2⟩))))))
 
 theorem replyCapRightsToAuth_mono {r1 r2 : CapRights} (h : Rights.allowGrant ∈ r1 → Rights.allowGrant ∈ r2) :
     ∀ a, a ∈ replyCapRightsToAuth r1 → a ∈ replyCapRightsToAuth r2 := by

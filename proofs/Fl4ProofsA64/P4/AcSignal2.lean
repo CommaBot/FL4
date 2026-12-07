@@ -40,6 +40,8 @@ theorem PasRefined.of_scTcbSet {σ σ' : State Z} {p t : ObjRef} {s : SchedConte
     · rw [hk, Function.update_of_ne hx] at hv; exact hv
   refine
   { wf := hp.wf
+    replyCapLabel := fun sl r rr hs => hp.replyCapLabel sl r rr (by simpa [cs] using hs)
+    recvReplyLabel := fun t x ep r pl hq hst => hp.recvReplyLabel t x ep r pl (nt t _ hq (by simp)) hst
     irqMap := fun i => by rw [hirq]; exact hp.irqMap i
     domMap := fun q tq hq => hp.domMap q tq (nt q _ hq (by simp))
     objs := fun x a y hs => ?_
@@ -82,9 +84,12 @@ theorem PasRefined.of_scTcbSet {σ σ' : State Z} {p t : ObjRef} {s : SchedConte
   | .ntfnSc _ _ h1 =>
     obtain ⟨y, hv, ht⟩ := h1
     exact hp.objs _ _ _ (.ntfnSc _ _ ⟨y, nt _ _ hv (by simp), ht⟩)
-  | .replyCapTcb _ _ _ h1 =>
-    obtain ⟨r', hc, rep, hr, ht⟩ := h1
-    exact hp.objs _ _ _ (.replyCapTcb _ _ _ ⟨r', by rwa [cs] at hc, rep, nt _ _ hr (by simp), ht⟩)
+  | .replyCapTcb _ _ _ _ h1 =>
+    obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
+    exact hp.objs _ _ _ (.replyCapTcb _ _ _ _ ⟨r', by rwa [cs] at hc, ha, rep, nt _ _ hr (by simp), ht⟩)
+  | .scReply _ _ h1 =>
+    obtain ⟨s0, n0, hv, hr⟩ := h1
+    exact hp.objs _ _ _ (.scReply _ _ ⟨s0, n0, nt _ _ hv (by simp), hr⟩)
 
 theorem PasRefined.of_tcbScBind {σ σ' : State Z} {p sc : ObjRef} {t : Tcb} (hp : PasRefined aag σ)
     (hold : σ.kheap p = some (.tcb t))
@@ -109,6 +114,15 @@ theorem PasRefined.of_tcbScBind {σ σ' : State Z} {p sc : ObjRef} {t : Tcb} (hp
     · rw [hk, Function.update_of_ne hx] at hv; exact hv
   refine
   { wf := hp.wf
+    replyCapLabel := fun sl r rr hs => hp.replyCapLabel sl r rr (by simpa [cs] using hs)
+    recvReplyLabel := fun q x ep r pl hq hst => by
+      by_cases hx : q = p
+      · subst hx
+        rw [hk, Function.update_self] at hq
+        cases hq
+        exact hp.recvReplyLabel q t ep r pl hold hst
+      · rw [hk, Function.update_of_ne hx] at hq
+        exact hp.recvReplyLabel q x ep r pl hq hst
     irqMap := fun i => by rw [hirq]; exact hp.irqMap i
     domMap := fun q tq hq => ?_
     objs := fun x a y hs => ?_
@@ -184,9 +198,12 @@ theorem PasRefined.of_tcbScBind {σ σ' : State Z} {p sc : ObjRef} {t : Tcb} (hp
     | .ntfnSc _ _ h1 =>
       obtain ⟨y, hv, ht⟩ := h1
       exact hp.objs _ _ _ (.ntfnSc _ _ ⟨y, nt _ _ hv (by simp), ht⟩)
-    | .replyCapTcb _ _ _ h1 =>
-      obtain ⟨r', hc, rep, hr, ht⟩ := h1
-      exact hp.objs _ _ _ (.replyCapTcb _ _ _ ⟨r', by rwa [cs] at hc, rep, nt _ _ hr (by simp), ht⟩)
+    | .replyCapTcb _ _ _ _ h1 =>
+      obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
+      exact hp.objs _ _ _ (.replyCapTcb _ _ _ _ ⟨r', by rwa [cs] at hc, ha, rep, nt _ _ hr (by simp), ht⟩)
+    | .scReply _ _ h1 =>
+      obtain ⟨s0, n0, hv, hr⟩ := h1
+      exact hp.objs _ _ _ (.scReply _ _ ⟨s0, n0, nt _ _ hv (by simp), hr⟩)
 
 end
 
