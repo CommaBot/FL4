@@ -368,6 +368,77 @@ theorem rich_fhOK (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
     · exact Or.inl h
     · exact Or.inr ⟨ep, b0, b1, b2, b3, b4, h, richH_of_w1 P hep⟩
 
+theorem rich_vfh_fh (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
+    ∀ t ∈ (richZA kb ib nc).T, VfhC (capA bst SR (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)) := by
+  intro t ht
+  have ht' : richH kb ib nc t = some .tcb := ht
+  have e3 : layout.tcb.SLOT_FAULT_HANDLER.val = 3 := by simp [layout.tcb.SLOT_FAULT_HANDLER]
+  have h128 := P.w0.nc128
+  have hk := P.kbR
+  have hi := P.ibR
+  rcases richH_cases ht' with g | ⟨-, g⟩
+  · rcases newH_cases g with ⟨e, -⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩
+    · have : t = bwv TVn := UScalar.eq_of_val_eq (e.trans vTV.symm)
+      subst this
+      rw [capR_tv h128 (i := 3) (by norm_num) ?_]
+      · exact VfhC.null
+      rw [slotIdx_val (by rw [vTV]; norm_num) (by omega), vTV, e3]
+    all_goals cases h
+  · have ht1 : t ∈ (w1H kb ib nc).tcbs := g
+    have hf := (hW.vfh t (by rw [← hW.tcbs]; exact ht1)).1
+    have key : slotIdx t layout.tcb.SLOT_FAULT_HANDLER ∈ w1OS kb ib nc ∧
+        ∀ i, i < 8192 → (slotIdx t layout.tcb.SLOT_FAULT_HANDLER).val = RRn + 32 * i → i < 53 + nc ∨ 64 + nc ≤ i := by
+      rcases w1T P ht1 with h | rfl
+      · obtain ⟨c, hc, e, -⟩ := tw (r := r) (now := now) (mt := mt) P.w0 h (K := 0#u64) (k := 0) rfl (by omega)
+        refine ⟨Or.inl (Or.inl (Or.inl ⟨t, ⟨c, hc, e⟩, layout.tcb.SLOT_FAULT_HANDLER, by omega, rfl⟩)), ?_⟩
+        have hv := slotIdx_val (t := t) (i := layout.tcb.SLOT_FAULT_HANDLER) (by omega) (by omega)
+        intro i hi' e'
+        exfalso; omega
+      · refine ⟨Or.inl (Or.inr ⟨layout.tcb.SLOT_FAULT_HANDLER, by omega, rfl⟩), ?_⟩
+        have hv := slotIdx_val (t := bwv RTb) (i := layout.tcb.SLOT_FAULT_HANDLER) (by rw [vRT]; norm_num) (by omega)
+        intro i hi' e'
+        rw [vRT] at hv
+        exfalso; omega
+    rw [rcap_old P key.1 key.2]
+    exact hf
+
+theorem rich_vfh_tmo (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
+    ∀ t ∈ (richZA kb ib nc).T, VfhC (capA bst SR (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER)) := by
+  intro t ht
+  have ht' : richH kb ib nc t = some .tcb := ht
+  have e3 : layout.tcb.SLOT_TIMEOUT_HANDLER.val = 4 := by simp [layout.tcb.SLOT_TIMEOUT_HANDLER]
+  have h128 := P.w0.nc128
+  have hk := P.kbR
+  have hi := P.ibR
+  rcases richH_cases ht' with g | ⟨-, g⟩
+  · rcases newH_cases g with ⟨e, -⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩
+    · have : t = bwv TVn := UScalar.eq_of_val_eq (e.trans vTV.symm)
+      subst this
+      rw [capR_tv h128 (i := 4) (by norm_num) ?_]
+      · exact VfhC.null
+      rw [slotIdx_val (by rw [vTV]; norm_num) (by omega), vTV, e3]
+    all_goals cases h
+  · have ht1 : t ∈ (w1H kb ib nc).tcbs := g
+    have hf := (hW.vfh t (by rw [← hW.tcbs]; exact ht1)).2
+    have key : slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER ∈ w1OS kb ib nc ∧
+        ∀ i, i < 8192 → (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER).val = RRn + 32 * i → i < 53 + nc ∨ 64 + nc ≤ i := by
+      rcases w1T P ht1 with h | rfl
+      · obtain ⟨c, hc, e, -⟩ := tw (r := r) (now := now) (mt := mt) P.w0 h (K := 0#u64) (k := 0) rfl (by omega)
+        refine ⟨Or.inl (Or.inl (Or.inl ⟨t, ⟨c, hc, e⟩, layout.tcb.SLOT_TIMEOUT_HANDLER, by omega, rfl⟩)), ?_⟩
+        have hv := slotIdx_val (t := t) (i := layout.tcb.SLOT_TIMEOUT_HANDLER) (by omega) (by omega)
+        intro i hi' e'
+        exfalso; omega
+      · refine ⟨Or.inl (Or.inr ⟨layout.tcb.SLOT_TIMEOUT_HANDLER, by omega, rfl⟩), ?_⟩
+        have hv := slotIdx_val (t := bwv RTb) (i := layout.tcb.SLOT_TIMEOUT_HANDLER) (by rw [vRT]; norm_num) (by omega)
+        intro i hi' e'
+        rw [vRT] at hv
+        exfalso; omega
+    rw [rcap_old P key.1 key.2]
+    exact hf
+
+theorem rich_vfh (P : BootLay1 kb ib nc) (hW : W1W kb ib nc r now mt sl uw) :
+    VfhA bst (richZA kb ib nc).T SR := fun t ht => ⟨rich_vfh_fh P hW t ht, rich_vfh_tmo P hW t ht⟩
+
 theorem richTh_fr (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) :
     richThA kb ib nc (bwv FRn) = some (.other (2 ^ 21)) := by
   unfold richThA

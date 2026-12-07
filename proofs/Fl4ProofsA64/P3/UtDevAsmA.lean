@@ -44,6 +44,7 @@ theorem JStage3A.of_devNewA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (hvt : IdleSlotNewA σ σ' m n)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
     (fhOK' : ∀ t ∈ Z.T, NullOrEp H (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
+    (vfh' : VfhA st Z.T s')
     (symL : SymL st H Z.Cs s')
     (sysl : SysL st H Z.Cs OS ia ie s')
     (jx : JAtZAX (L := L) AR { Z with G := G' } s' a σ' m)
@@ -95,7 +96,7 @@ theorem JStage3A.of_devNewA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     obtain ⟨u, hu, e⟩ := old y hy (.PageTable p true a v) trivial (by simp) h
     exact J.ptCapIn u hu p a v e
   exact JStage3A.of_slotWBfA (ep' := ep') (iplaced' := iplaced') (ipcPlace' := ipcPlace') (bufVs' := bufVs')
-    (bfSpec' := bfSpec') (symL := symL) (zwf := zwf2) (fhOK := fh2) (ptCapIn := pt2) (G' := G') J w HS hms hoff sysl jx sinv
+    (bfSpec' := bfSpec') (symL := symL) (zwf := zwf2) (fhOK := fh2) (vfh := vfh') (ptCapIn := pt2) (G' := G') J w HS hms hoff sysl jx sinv
     (ObjAllocA.devNewA F (Z := Z) (Z' := { Z with G := G' }) (fun _ _ h => h) J.devUtOff J.objAlloc) (IdleAnchorOffA.devNewA F J.idleAnchor)
     bufCover bufNative
     (DeadExtA.devNewA F (Z := Z) (Z' := { Z with G := G' }) HS rfl rfl rfl tw

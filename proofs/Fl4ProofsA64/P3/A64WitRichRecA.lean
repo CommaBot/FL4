@@ -52,6 +52,7 @@ structure RichG2 (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac 
   frBase : FrBaseApartA st OS s
   devFr : DevFrDisjA st H OS s σ
   fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER))
+  vfh : VfhA st Z.T s
   zwf : DelInvA st Z.th s
   utWin : UtWinCapA st OS s
   devWin : DevWinCapA st OS s
@@ -181,6 +182,7 @@ theorem JStage3A.ofRich (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (O
     frBase := R.g2.frBase,
     devFr := R.g2.devFr,
     fhOK := R.g2.fhOK,
+    vfh := R.g2.vfh,
     zwf := R.g2.zwf,
     utWin := R.g2.utWin,
     devWin := R.g2.devWin,
