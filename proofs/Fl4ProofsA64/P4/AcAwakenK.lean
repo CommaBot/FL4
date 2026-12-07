@@ -247,14 +247,15 @@ structure SigK (σ σ' : State Unit) : Prop where
 theorem SigK.of_ak {d : ObjRef} {σ σ' : State Unit} (k : FinK σ') (a : AK d σ σ')
     (hd : ∀ B, NtfnQueueBlockedA B σ → ∀ m ∈ B, ∀ y q, σ'.kheap m = some (.notification y) →
       y.ntfnObj = .waitingNtfn q → d ∉ q) : SigK σ σ' := by
-  refine ⟨k, fun u x' h => ?_, a.vcpu, fun hb m y' t tc' hm ht htc => ?_, a.arch,
+  refine ⟨k, fun u x' h => ?_, a.vcpu, fun hb m y' t tc' u tu' hu hbn hm ht htc => ?_, a.arch,
     fun m y' hm => (a.ntfn m y' hm).imp fun _ h => ⟨h.1, h.2.1⟩, fun B hq m y' q' hB hm hq' t ht => ?_⟩
   · obtain ⟨x, hx, b, r, -⟩ := a.tcb u x' h
     exact ⟨x, hx, b, r⟩
   · obtain ⟨y, hy, e, -⟩ := a.ntfn m y' hm
     obtain ⟨tc, h0, b, -⟩ := a.tcb t tc' htc
+    obtain ⟨tu, hu0, bu, -⟩ := a.tcb u tu' hu
     rw [b]
-    exact hb m y t tc hy (e ▸ ht) h0
+    exact hb m y t tc u tu hu0 (bu ▸ hbn) hy (e ▸ ht) h0
   · obtain ⟨y, hy, -, s⟩ := a.ntfn m y' hm
     obtain ⟨q, hqq, sub⟩ := s q' hq'
     obtain ⟨x, hx, hs⟩ := hq m y q hB hy hqq t (sub t ht)
