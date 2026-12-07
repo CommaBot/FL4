@@ -2,7 +2,7 @@
 P4 (DESIGN.md §9), S4b, AArch64: **the arch-invocation dispatcher over S4a** (l4v `arch_perform_invocation_pas_refined`
 for the VSpace-relevant invocations).
 
-`ArchInvOk aag σ inv` collects, per invocation constructor, exactly the facts the S4a steps take (slot owned and holding the
+`VsArchInvOk aag σ inv` collects, per invocation constructor, exactly the facts the S4a steps take (slot owned and holding the
 cap, the cap's policy, the table written owned, `MapPre`/`PoolPre`, the MakePool geometry). The decoders (S4b, `AcVsDec*`)
 prove it from the decode outputs and `JStage3EntryA`; `archPerformInvocation_vs_step` then gives `Integrity ∧ PasRefined`
 for page, page-table, VSpace-flush, ASID-control and ASID-pool invocations (VCPU: S4d; SGI/SMC change no kernel object).
@@ -144,7 +144,7 @@ def VsInvocation : ArchInvocation → Prop
   | .invokeSMCCall _ => False
   | _ => True
 
-def ArchInvOk (aag : PASA L) (σ : State Z) : ArchInvocation → Prop
+def VsArchInvOk (aag : PASA L) (σ : State Z) : ArchInvocation → Prop
   | .invokePage i => PageInvOk aag σ i
   | .invokePageTable i => PtInvOk aag σ i
   | .invokeASIDControl i => AsidCtlInvOk aag σ i
@@ -153,7 +153,7 @@ def ArchInvOk (aag : PASA L) (σ : State Z) : ArchInvocation → Prop
 
 /-- **`archPerformInvocation` keeps `Integrity` and `PasRefined`** for the VSpace-relevant invocations. -/
 theorem archPerformInvocation_vs_step {σ : State Z} (hp : PasRefined aag σ) (hroot : RootAlignedA σ)
-    {inv : ArchInvocation} (hvs : VsInvocation inv) (hok : ArchInvOk aag σ inv)
+    {inv : ArchInvocation} (hvs : VsInvocation inv) (hok : VsArchInvOk aag σ inv)
     {x : Except Unit (List Data) × State Z}
     (h : x ∈ ((archPerformInvocation inv : PMonad Z (List Data)) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
