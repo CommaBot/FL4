@@ -2881,3 +2881,4 @@ import Fl4ProofsA64.P4.ConfCdt
 import Fl4ProofsA64.P4.ConfSched
 import Fl4ProofsA64.P4.ConfIpcWait
 import Fl4ProofsA64.P4.ConfIpcWaitWit
+import Fl4ProofsA64.P4.ConfIpcNoPartner
