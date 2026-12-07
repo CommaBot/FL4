@@ -2,7 +2,7 @@
 P4 (DESIGN.md §9), S4a, AArch64: **the root of an ASID** (`vspaceForAsid`, `findVspaceForAsid`) is reached, and is the
 subject's when the subject holds the ASID (l4v `vspace_for_asid_is_subject`).
 
-* `RootAlignedA σ` ([J-align], spec-only): every root an ASID pool names is aligned to `ptBits .vsRootPtT`
+* `RootAlignedA σ` ([J-align], spec-only): every non-Ext root an *installed* ASID pool names is aligned to `ptBits .vsRootPtT`
   (l4v `pspace_aligned` for the roots; a child table is aligned by construction, `AcVsAlign`).
 * `vspaceForAsid_some`: the unfolding of `vspaceForAsid asid σ = some r`.
 * `vspaceForAsid_reach`: such a root is `VsReach`ed, with the shift its object's kind gives (`rootShift`).
@@ -23,7 +23,8 @@ variable {L Z : Type} {aag : PASA L}
 
 /-- **[J-align]** every root an ASID pool names is aligned to the size of a root table. -/
 def RootAlignedA (σ : State Z) : Prop :=
-  ∀ pl ko r, σ.kheap pl = some ko → PoolEnt ko r → isAligned r (ptBits .vsRootPtT)
+  ∀ hi pl ko r, σ.archState.armAsidTable hi = some pl → σ.kheap pl = some ko → PoolEnt ko r →
+    (∀ e, σ.kheap r ≠ some (.archObj (.ext e))) → isAligned r (ptBits .vsRootPtT)
 
 theorem vspaceForAsid_some {σ : State Z} {asid : Asid} {r : ObjRef} (h : vspaceForAsid asid σ = some r) :
     ∃ pl f, σ.archState.armAsidTable (asidHighBitsOf asid) = some pl ∧
