@@ -48,7 +48,7 @@ theorem findExtRoot_mem {σ : State Z} {k : ExtRootKind} {asid : Asid} {y : Exce
     cases vo with
     | none =>
       have := throwE_mem (show (Except.ok r, s1) ∈ ((NonDetE.throwError LookupFailure.invalidRoot :
-        NonDetE (State Z) LookupFailure ObjRef) s0).1 from h1')
+        NonDetE (State Z) LookupFailure ObjRef) σ).1 from h1')
       exact absurd (Prod.mk.inj this).1 (by intro x; cases x)
     | some v =>
       have := returnOkE_mem (show (Except.ok r, s1) ∈ ((NonDetE.returnOk v :
@@ -81,13 +81,13 @@ theorem findExtRoot_mem {σ : State Z} {k : ExtRootKind} {asid : Asid} {y : Exce
     cases vo with
     | none =>
       have := throwE_mem (show (Except.error e, s1) ∈ ((NonDetE.throwError LookupFailure.invalidRoot :
-        NonDetE (State Z) LookupFailure ObjRef) s0).1 from h1')
+        NonDetE (State Z) LookupFailure ObjRef) σ).1 from h1')
       obtain ⟨-, e5⟩ := Prod.mk.inj this
       subst e1'
       exact ⟨e5, fun r hr => by cases hr⟩
     | some v =>
       have := returnOkE_mem (show (Except.error e, s1) ∈ ((NonDetE.returnOk v :
-        NonDetE (State Z) LookupFailure ObjRef) s0).1 from h1')
+        NonDetE (State Z) LookupFailure ObjRef) σ).1 from h1')
       exact absurd (Prod.mk.inj this).1 (by intro x; cases x)
 
 /-- The root a subject ASID names, and the walk start: the top position of the root is OK. -/
@@ -124,18 +124,18 @@ theorem extUnmapPage_step {σ : State Z} (hp : PasRefined aag σ) {k : ExtRootKi
   subst hs'
   obtain ⟨hv, hkind⟩ := hok r rfl
   obtain ⟨pos, s2, h4, h5⟩ := bindE_liftE_mem h3
-  have e4 : (pos, s2) = (extLookupSlot s1 k.geom r va, s1) := h4
+  have e4 : (pos, s2) = (extLookupSlot σ k.geom r va, σ) := h4
   obtain ⟨e4a, e4b⟩ := Prod.mk.inj e4
   have e4b' := e4b.symm
   subst e4b'
-  have hOK : ExtPosOK s1 (fun q => aag.objAbs q = aag.subject) pos := by
+  have hOK : ExtPosOK σ (fun q => aag.objAbs q = aag.subject) pos := by
     rw [e4a]
     exact extWalkN_ok (owned_hP hp) va _ _ (extRoot_top hp hk hasid hv hkind va)
   rcases unlessE_bind_mem h5 with ⟨-, h6⟩ | ⟨-, h6⟩
   swap
   · exact same (Prod.mk.inj h6).2
   obtain ⟨pte, s3, h7, h8⟩ := bindE_liftE_mem h6
-  have e7 : (pte, s3) = (pos.slot.read s2, s2) := h7
+  have e7 : (pte, s3) = (pos.slot.read σ, σ) := h7
   obtain ⟨e7a, e7b⟩ := Prod.mk.inj e7
   have e7b' := e7b.symm
   subst e7b'
@@ -166,18 +166,18 @@ theorem extUnmapTable_step {σ : State Z} (hp : PasRefined aag σ) {k : ExtRootK
   subst hs'
   obtain ⟨hv, hkind⟩ := hok r rfl
   obtain ⟨sl, s2, h4, h5⟩ := bindE_liftE_mem h3
-  have e4 : (sl, s2) = (extFindTableSlot s1 k.geom r va pt, s1) := h4
+  have e4 : (sl, s2) = (extFindTableSlot σ k.geom r va pt, σ) := h4
   obtain ⟨e4a, e4b⟩ := Prod.mk.inj e4
   have e4b' := e4b.symm
   subst e4b'
   cases sl with
   | none =>
-    have := returnOkE_mem (show y ∈ ((NonDetE.returnOk () : NonDetE (State Z) LookupFailure Unit) s1).1 from h5)
+    have := returnOkE_mem (show y ∈ ((NonDetE.returnOk () : NonDetE (State Z) LookupFailure Unit) σ).1 from h5)
     rw [this]
     exact ⟨Integrity.refl _ _, hp⟩
   | some sl0 =>
     obtain ⟨a, s4, h10, h11⟩ := liftE_mem (show y ∈ ((NonDetE.liftE (storeExtSlot sl0 .invalidPTE) :
-      NonDetE (State Z) LookupFailure Unit) s1).1 from h5)
+      NonDetE (State Z) LookupFailure Unit) σ).1 from h5)
     have hOwn : aag.objAbs (extSlotObj sl0) = aag.subject := by
       refine extFindTableN_ok (owned_hP hp) va pt _ _ sl0 (extRoot_top hp hk hasid hv hkind va) ?_
       rw [← e4a]; rfl
