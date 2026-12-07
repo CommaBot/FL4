@@ -72,7 +72,7 @@ theorem gI_wf : (wAag gI ExL.lo).PolicyWf := by
   all_goals simp_all [wAag, gI]
 
 theorem iW_refined {o : Notification} (ho : o = nIdle ∨ o = nAct) : PasRefined (wAag gI ExL.lo) (iW o) := by
-  have lab : ∀ x : ObjRef, x ≠ 0 → (wAag gI ExL.lo).objAbs x = ExL.lo := fun x hx => by simp [wAag, hx]
+  have lab : ∀ x : ObjRef, x ≠ 0 → (wAag gI ExL.lo).objAbs x = ExL.lo := fun x hx => if_neg hx
   have noT : ∀ p t, Fl4ProofsA64.P4.tcbOf (iW o) p = some t → p = 1 ∧ t = defaultTcb 0 := fun p t h => by
     unfold Fl4ProofsA64.P4.tcbOf at h
     split at h
@@ -118,11 +118,11 @@ theorem iW_refined {o : Notification} (ho : o = nIdle ∨ o = nAct) : PasRefined
       rw [(noT _ _ ht).2] at hm
       simp [defaultTcb, tcbStToAuth] at hm
     | bound _ _ _ hb => obtain ⟨t, ht, e⟩ := hb; rw [(noT _ _ ht).2] at e; simp [defaultTcb] at e
-    | cdt _ _ e => exact Option.noConfusion (show (none : Option CslotPtr) = some _ from e)
-    | cdtDel _ _ e => exact Option.noConfusion (show (none : Option CslotPtr) = some _ from e)
+    | cdt _ _ e => simp [iW, iB, updK] at e
+    | cdtDel _ _ e => simp [iW, iB, updK] at e
     | hrefTcb _ _ hb => obtain ⟨t, ht, e⟩ := hb; rw [(noT _ _ ht).2] at e; simp [defaultTcb, defaultArchTcb] at e
     | hrefVcpu _ _ hb => obtain ⟨_, e, -⟩ := hb; exact absurd e (noArch _ _)
-    | runTcb _ _ hb => obtain ⟨t, ht, e⟩ := hb; rw [(noT _ _ ht).2] at e; simp [defaultTcb, defaultTcbExt] at e
+    | runTcb _ _ hb => obtain ⟨t, ht, e⟩ := hb; rw [(noT _ _ ht).2] at e; simp [defaultTcb, ExtTcb.default] at e
     | runVcpu _ _ hb => obtain ⟨_, e, -⟩ := hb; exact absurd e (noArch _ _)
     | scTcb _ _ hb => obtain ⟨_, _, e, -⟩ := hb; exact absurd e (noSc _ _ _)
     | tcbSc _ _ hb => obtain ⟨t, ht, e⟩ := hb; rw [(noT _ _ ht).2] at e; simp [defaultTcb] at e
@@ -160,7 +160,10 @@ theorem iW_pre {o : Notification} (ho : o = nIdle ∨ o = nAct) : EpCapPre (wAag
   cap := by
     have k : (iW o).kheap 4 = some (.cnode 1 csI) := by rw [iW_kheap]; simp
     refine ⟨(4, [false]), 0, ?_, Or.inr ⟨1, csI, k, csI_wf⟩, by simp [wAag]⟩
-    simp [capsOfState, k, capOf, csI]
+    unfold capsOfState
+    dsimp only
+    rw [k]
+    simp [capOf, csI]
   thread := ⟨defaultTcb 0, by rw [iW_kheap]; simp⟩
 
 /-- The two states of the pair satisfy the invariant-form precondition and `lo` cannot tell them apart. -/
