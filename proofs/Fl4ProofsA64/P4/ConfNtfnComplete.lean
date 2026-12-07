@@ -9,6 +9,7 @@ no-ops: they are the donation line (C3d). The notification is read through the b
 No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfWait
+import Fl4ProofsA64.P4.ConfIpcNoPartner
 
 namespace Fl4ProofsA64.P4
 
