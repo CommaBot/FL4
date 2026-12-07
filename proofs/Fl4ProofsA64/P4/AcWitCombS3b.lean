@@ -7,7 +7,7 @@ half of `ReplyRecv` is a no-op and the second half the cap-fault receive) the pr
 instantiated as for Send (`AcWitSyscallS3b`): the P3 side is `CombEntryHyps`, the policy is `wsAag`, `hown`, the flags and
 `hNoVM` are proved (`wit_pc`, `budgetOk_vm`, `wit_noVmC`).
 
-Hypotheses (not yet theorems; see `handoff/a64p9-p4-hooks.md`): `ArmEnv`'s [W] hooks (`ArchInvOk`, `FinRest`, `ArchFinOk`). [P] `hLR` (`numListRegs ≤ 64` at the body's outcomes). Arms exercised: first half `lookupFail`, second half the cap-fault receive. Named premises:
+Hypotheses (not yet theorems; see `handoff/a64p9-p4-hooks.md`): `ArmEnv`'s [W] hooks (`ArchInvOk`, `FinRest`, `ArchFinOk`). Arms exercised: first half `lookupFail`, second half the cap-fault receive. Named premises:
 `OpaqueWA` [P], the witness parameters. New module.
 -/
 import Fl4ProofsA64.P4.AcWitPolS3b
@@ -58,8 +58,7 @@ theorem wit_comb_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.b
     (hnum : number = syscallNumberA .sysReplyRecv)
     (hArch : ArchInvOk (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread))
     (hFR : FinRest (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) FinK'')
-    (hAF : ArchFinOk (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) FinK'')
-    (hLR : ∀ τp : State Unit, ((), τp) ∈ (kOpA (.syscall number false .sysReplyRecv) (witSAc cFail wNow mt sl uw)).1 → τp.archState.armGicvcpuNumlistregs ≤ 64) :
+    (hAF : ArchFinOk (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) FinK'') :
     (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread).PolicyWf ∧
     PasRefined (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread) (witSAc cFail wNow mt sl uw) ∧
     ((wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread).subject, Auth.control, true) ∉
@@ -92,7 +91,7 @@ theorem wit_comb_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.b
     (wsAag (witSAc cFail wNow mt sl uw) (witSAc cFail wNow mt sl uw).curThread)
     ⟨trivial, trivial, Set.mem_univ _, O.hlimit, O.hag, O.chunk, hArch, hFR, hAF⟩ trivial trivial O.maxIRQ
     (wsAag_refined _ _) (wsAag_own _ _) hNoVM
-    (fun _ _ τp _ op _ => hLR τp op)
+    (show (20 : Nat) ≤ 64 by decide)
 
 end
 

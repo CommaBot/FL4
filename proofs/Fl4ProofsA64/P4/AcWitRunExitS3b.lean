@@ -3,7 +3,7 @@ P4 (DESIGN.md §9), E2, AArch64: **`kernelEntry_runExit_integrityA` / `kernelEnt
 P3 guest-exit witness world** (`wit_runExit_integrityA`, `wit_runVppi_integrityA`).
 
 Every binder is a field of P3's `wit_exitHyps` / `wit_vppiHyps` (`A64Wit3TopA`: the Send witness world `witS` / `witSA`, the
-`VcpuExitInA` at the root task, the exit body's one outcome). The policy is `wsAag` (`AcWitPolS3b`). [P] `hLR`.
+`VcpuExitInA` at the root task, the exit body's one outcome). The policy is `wsAag` (`AcWitPolS3b`).
 Named premises: `OpaqueWA` [P], the witness parameters. New module.
 -/
 import Fl4ProofsA64.P4.AcWitPolS3b
@@ -29,8 +29,7 @@ variable {mt sl : U64} {uw : U64 → U64}
 /-- **`kernelEntry_runExit_integrityA` at the guest-exit witness world** (module docstring). -/
 theorem wit_runExit_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {r : U64}
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA) (ha : WClock a (witSA wNow mt sl uw).machineState)
-    {stop : U64} {stopSpec : RunStop} (hstop : stop.bv = stopSpec.word) (hne : stopSpec ≠ .vppi) (w1 w2 w3 : U64)
-    (hLR : ∀ τp : State Unit, ((), τp) ∈ (kOpA (kRunExitE stop w1 w2 w3 stopSpec) (witSA wNow mt sl uw)).1 → τp.archState.armGicvcpuNumlistregs ≤ 64) :
+    {stop : U64} {stopSpec : RunStop} (hstop : stop.bv = stopSpec.word) (hne : stopSpec ≠ .vppi) (w1 w2 w3 : U64) :
     (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).PolicyWf ∧
     PasRefined (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) (witSA wNow mt sl uw) ∧
     ((wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).subject, Auth.control, true) ∉
@@ -46,13 +45,12 @@ theorem wit_runExit_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ s
   refine ⟨wsAag_wf _ _, wsAag_refined _ _, wsAag_nontrivial _ _, ?_⟩
   exact kernelEntry_runExit_integrityA H.hA H.hPl H.arch H.hCs H.P H.J H.I H.hZ hstop hne w1 w2 w3 H.hGap
     (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) trivial trivial trivial O.maxIRQ (wsAag_refined _ _)
-    (wsAag_own _ _) (fun _ _ τp _ op _ => hLR τp op)
+    (wsAag_own _ _) (show (20 : Nat) ≤ 64 by decide)
 
 /-- **`kernelEntry_runVppi_integrityA` at the guest-exit witness world.** -/
 theorem wit_runVppi_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {r : U64}
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA) (ha : WClock a (witSA wNow mt sl uw).machineState)
-    (irq : U64)
-    (hLR : ∀ τp : State Unit, ((), τp) ∈ (kOpA (kRunVppiE irq) (witSA wNow mt sl uw)).1 → τp.archState.armGicvcpuNumlistregs ≤ 64) :
+    (irq : U64) :
     (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).PolicyWf ∧
     PasRefined (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) (witSA wNow mt sl uw) ∧
     ((wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread).subject, Auth.control, true) ∉
@@ -68,7 +66,7 @@ theorem wit_runVppi_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ s
   refine ⟨wsAag_wf _ _, wsAag_refined _ _, wsAag_nontrivial _ _, ?_⟩
   exact kernelEntry_runVppi_integrityA H.hA H.hPl H.arch H.hCs H.P H.J H.I H.hZ H.hClMask irq H.hGap
     (wsAag (witSA wNow mt sl uw) (witSA wNow mt sl uw).curThread) trivial trivial trivial O.maxIRQ (wsAag_refined _ _)
-    (wsAag_own _ _) (fun _ _ τp _ op _ => hLR τp op)
+    (wsAag_own _ _) (show (20 : Nat) ≤ 64 by decide)
 
 end
 

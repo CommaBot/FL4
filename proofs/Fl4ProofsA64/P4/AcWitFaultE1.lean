@@ -114,8 +114,7 @@ theorem wit_faultSide (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr
 
 /-- **`kernelEntryUserException_integrityA` at `w1`** (module docstring: the no-handler path only). -/
 theorem wit_userException_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
-    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA) (ha : WClock a (σ1).machineState) (number code : U64)
-    (hLR : ∀ τp : State Unit, ((), τp) ∈ (kOpA (.userException number code) σ1).1 → τp.archState.armGicvcpuNumlistregs ≤ 64) :
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA) (ha : WClock a (σ1).machineState) (number code : U64) :
     (pol).PolicyWf ∧ PasRefined pol σ1 ∧ ((pol).subject, Auth.control, true) ∉ (pol).policy ∧
     kCodeA bst AR1 S1 a (.userException number code) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA bst AR1 (fun _ _ => True) Wit2.ar1_plat.ipa (w1MA IB 1) s' a' τ ∧
@@ -129,15 +128,14 @@ theorem wit_userException_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET
     Wit2.witArchSwOf (Wit2.ar1_finPlat O) (tm := witTm)
     (fun _ _ _ hb _ B => Wit.RE.finishAt_ofBody O Wit2.witArchSwOf (wit_hCs O) hb B)
     trivial trivial trivial O.maxIRQ (wsAag_refined _ _) (wsAag_own _ _)
-    (fun _ _ τp _ h => hLR τp h)
+    (show (20 : Nat) ≤ 64 by decide)
   obtain ⟨rfl, -⟩ := hP _ _ _ e bs
   have hcap := wit_faultCap (c0 := .copy) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)
   exact Or.inl ⟨hcap, faultNull_spec J rfl hcap⟩
 
 /-- **`kernelEntryVmFault_integrityA` at `w1`** (module docstring: the no-handler path only). -/
 theorem wit_vmFault_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
-    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA) (ha : WClock a (σ1).machineState) (addr esr : U64)
-    (hLR : ∀ τp : State Unit, ((), τp) ∈ (kOpA (.vmFault addr esr) σ1).1 → τp.archState.armGicvcpuNumlistregs ≤ 64) :
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA) (ha : WClock a (σ1).machineState) (addr esr : U64) :
     (pol).PolicyWf ∧ PasRefined pol σ1 ∧ ((pol).subject, Auth.control, true) ∉ (pol).policy ∧
     kCodeA bst AR1 S1 a (.vmFault addr esr) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA bst AR1 (fun _ _ => True) Wit2.ar1_plat.ipa (w1MA IB 1) s' a' τ ∧
@@ -151,7 +149,7 @@ theorem wit_vmFault_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ s
     Wit2.witArchSwOf (Wit2.ar1_finPlat O) (tm := witTm)
     (fun _ _ _ hb _ B => Wit.RE.finishAt_ofBody O Wit2.witArchSwOf (wit_hCs O) hb B)
     trivial trivial trivial O.maxIRQ (wsAag_refined _ _) (wsAag_own _ _)
-    (fun _ _ τp _ h => hLR τp h)
+    (show (20 : Nat) ≤ 64 by decide)
   obtain ⟨rfl, -⟩ := hP _ _ _ e bs
   have hcap := wit_faultCap (c0 := .copy) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)
   exact Or.inl ⟨hcap, faultNull_spec J rfl hcap⟩
@@ -227,8 +225,7 @@ theorem wit_vcpuWr (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : 
 
 /-- **`kernelEntryVcpuFault_integrityA` at `w1`**, `hsr = 0` (module docstring: the no-handler path only). -/
 theorem wit_vcpuFault_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
-    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA) (ha : WClock a (σ1).machineState)
-    (hLR : ∀ τp : State Unit, ((), τp) ∈ (fl4BudgetVcpuFault (Z := Unit) (.archFault (.vcpuFault (0#u64).bv)) σ1).1 → τp.archState.armGicvcpuNumlistregs ≤ 64) :
+    (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA) (ha : WClock a (σ1).machineState) :
     (pol).PolicyWf ∧ PasRefined pol σ1 ∧ ((pol).subject, Auth.control, true) ∉ (pol).policy ∧
     kCodeA bst AR1 S1 a (.guest (.vcpuFault 0#u64) (fl4VcpuFaultBody (0#u64).bv)) ⦃ out =>
       StepPostA (fun s' a' τ => KExitA bst AR1 (fun _ _ => True) Wit2.ar1_plat.ipa (w1MA IB 1) s' a' τ ∧
@@ -245,7 +242,7 @@ theorem wit_vcpuFault_integrityA (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤
   refine kernelEntryVcpuFault_integrityA Wit2.ar1_plat (Wit2.ar1_faultEnv O witZA (wit_hCs O)) 0#u64 hsr0_ok.1 hsr0_ok.2
     I hC (fun Q Rl sb ab τ τPC e bs pc J => ?_) Wit2.witArchSwOf (Wit2.ar1_finPlat O) (tm := witTm)
     (fun _ _ _ hb _ B => Wit.RE.finishAt_ofBody O Wit2.witArchSwOf (wit_hCs O) hb B)
-    trivial trivial trivial O.maxIRQ (wsAag_refined _ _) (wsAag_own _ _) (fun _ _ τp _ h => hLR τp h)
+    trivial trivial trivial O.maxIRQ (wsAag_refined _ _) (wsAag_own _ _) (show (20 : Nat) ≤ 64 by decide)
   · -- the handler scope after the `FAULT_IP` write
     obtain ⟨rfl, -⟩ := hP _ _ _ e bs
     have eab : ab = a1 := by

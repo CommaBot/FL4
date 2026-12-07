@@ -8,7 +8,7 @@ P4 (DESIGN.md §9), S3b, AArch64: **the syscall entry's integrity, composed from
   decomposition from the body (`syscall*_midA`), the finish half from the record (`fl4Finish_of_rel`).
 
 Premises: those of the P3 entry (`ArchSwFA`, `FinPlatA`, `hGap`), the policy flags, [P] `hMax`, `hD` (the dispatcher,
-still to be discharged per call class) and [P] `hV` (`numListRegs ≤ 64` at the body's outcomes). New module.
+still to be discharged per call class) and [P] `hV` (`numListRegs ≤ 64` at the entry state). New module.
 -/
 import Fl4ProofsA64.P4.AcEntryFrontS3b
 import Fl4ProofsA64.P4.AcFinIpc
@@ -124,8 +124,7 @@ theorem kernelEntry_integrityA3 (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch
     (aag : PASA Lb) (hmq : aag.mayEditReadyQueues) (hact : aag.mayActivate) (hfire : aag.mayFireTimers)
     (hMax : kernelConfig.maxIRQ = 5375)
     (hB : ∀ τp, Run τp → Integrity aag σ τp ∧ PasRefined aag τp)
-    (hV : ∀ s' a' τp, kBodyA st ar s a e = ok (s', a') → ((), τp) ∈ (kOpA e σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τp m → τp.archState.armGicvcpuNumlistregs ≤ 64) :
+    (hV : σ.archState.armGicvcpuNumlistregs ≤ 64) :
     kCodeA st ar s a e ⦃ out =>
       StepPostA (fun s' a' τ => KExitA st ar AR' hPl.ipa m s' a' τ ∧ Integrity aag σ τ ∧ PasRefined aag τ)
         (kOpA e >>= fun _ => fl4Finish kLimitA view) σ out ⦄ := by
@@ -136,7 +135,7 @@ theorem kernelEntry_integrityA3 (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch
   refine WP.spec_mono (A64RelS3.finishA hA hPl arch hCs P (hGap s1 a1 τp eb op) R) ?_
   rintro out ⟨τ, hm, k⟩
   have hb := hB τp hrun
-  have hf := fl4Finish_of_rel (ar := ar) hMax R hb.2 (hV s1 a1 τp eb op R) hmq hact hfire hm
+  have hf := fl4Finish_of_rel (ar := ar) hMax R hb.2 ((hb.1.hyp 0).1 ▸ hV) hmq hact hfire hm
   exact ⟨τ, mem_bindA.2 ⟨((), τp), op, hm⟩, k, Integrity.trans hb.1 hf.1, hf.2⟩
 
 end
