@@ -33,7 +33,7 @@ theorem capFault_ok_mem {α : Type} {cptr : ObjRef} {rp : Bool} {m : LFMonad Z �
   · have := throwE_mem h2
     simp at this
 
-theorem tcbCnodeMap_ctable (x : Tcb) : tcbCnodeMap x (tcbCnodeIndex 0) = some x.tcbCtable := by
+theorem tcbCnodeMap_ctableB (x : Tcb) : tcbCnodeMap x (tcbCnodeIndex 0) = some x.tcbCtable := by
   have h1 : ¬ tcbCnodeIndex 0 = tcbCnodeIndex tcbHighVSpaceSlot := by unfold tcbHighVSpaceSlot; decide
   have h2 : ¬ tcbCnodeIndex 0 = tcbCnodeIndex tcbStage2Slot := by unfold tcbStage2Slot; decide
   have h3 : ¬ tcbCnodeIndex 0 = tcbCnodeIndex 4 := by decide
@@ -57,7 +57,7 @@ theorem lookupSlotForThread_owned {σ : State Z} (hp : PasRefined aag σ) {threa
     subst hta
     have hk := getTcb_some hx
     have hcaps : capsOfState σ (thread, tcbCnodeIndex 0) = some tcb.tcbCtable := by
-      simp [capsOfState, hk, capOf, tcbCnodeMap_ctable]
+      simp [capsOfState, hk, capOf, tcbCnodeMap_ctableB]
     unfold resolveAddressBits at h2
     rw [hs12, es] at h2
     cases hct : tcb.tcbCtable with
@@ -73,7 +73,7 @@ theorem lookupSlotForThread_owned {σ : State Z} (hp : PasRefined aag σ) {threa
 
 /-- A successful `getCap` reads a slot of a TCB or a well-formed CNode (`HolderOkA`; the monadic `getCap` asserts
 `wellFormedCnodeN`). -/
-theorem getCap_holder {σ : State Z} {ptr : CslotPtr} {y : Cap × State Z}
+theorem getCap_holderB {σ : State Z} {ptr : CslotPtr} {y : Cap × State Z}
     (h : y ∈ ((getCap ptr : SMonad Z Cap) σ).1) : HolderOkA σ ptr.1 := by
   obtain ⟨oref, cref⟩ := ptr
   unfold getCap at h
@@ -110,7 +110,7 @@ theorem lookupCapAndSlot_owned {σ : State Z} (hp : PasRefined aag σ) {thread :
       obtain ⟨⟨hc1, hc2⟩, hs'⟩ := e4
       subst hc1
       subst hc2
-      refine ⟨hs'.trans (hs23.trans es), hsl, ?_, getCap_holder ha⟩
+      refine ⟨hs'.trans (hs23.trans es), hsl, ?_, getCap_holderB ha⟩
       rw [hac]
       exact hc
     · simp at h4
