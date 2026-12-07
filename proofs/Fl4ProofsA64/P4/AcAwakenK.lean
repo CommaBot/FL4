@@ -18,7 +18,7 @@ set_option synthInstance.maxHeartbeats 400000
 
 namespace Fl4ProofsA64.P4
 
-open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3 Fl4ProofsA64.P3.Sched
+open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3 Fl4ProofsA64.P3.Sched Fl4ProofsA64.P3.Notif
 open Classical
 
 noncomputable section
@@ -108,14 +108,14 @@ theorem ak_ro {d : ObjRef} {α : Type} {m : SMonad Unit α} (h : ∀ σ, ∀ x �
 theorem ak_threadSet {d t : ObjRef} (f : Tcb → Tcb)
     (hf : ∀ x, (f x).tcbBoundNotification = x.tcbBoundNotification ∧ (t ≠ d → (f x).tcbState = x.tcbState)) :
     PresR (AK d) (threadSet (Z := Unit) f t) := fun σ x hx => by
-  obtain ⟨x0, h0, e⟩ := threadSet_spec hx
+  obtain ⟨x0, h0, e⟩ := threadSet_memT hx
   rw [e]
   exact AK.upd h0 (Or.inl ⟨x0, _, rfl, rfl, (hf x0).1, (hf x0).2⟩)
 
 theorem ak_setState (d : ObjRef) (s : ThreadState) : PresR (AK d) (setThreadState (Z := Unit) d s) := by
   unfold setThreadState
   exact PresR.bind (ak_threadSet _ fun _ => ⟨rfl, fun n => absurd rfl n⟩) fun _ σ x hx =>
-    AK.of_kheap (setThreadStateAct_kh d σ x hx)
+    AK.of_kheap (setThreadStateAct_kh d σ x hx).1
 
 /-- `cancelIpc` of a receive-blocked thread changes no other thread's state. -/
 theorem ak_cancelRecv {d : ObjRef} {σ : State Unit} {tc : Tcb} (htc : σ.kheap d = some (.tcb tc))
@@ -131,26 +131,29 @@ theorem ak_cancelRecv {d : ObjRef} {σ : State Unit} {tc : Tcb} (htc : σ.kheap 
   cases hs : tc.tcbState <;> rw [hs] at hr v2 <;> simp [receiveBlocked] at hr
   rename_i ep reply data
   have step : PresR (AK d) (blockedCancelIpc (.blockedOnReceive ep reply data) d reply : SMonad Unit Unit) := by
-    unfold blockedCancelIpc getBlockingObject tcbEpDequeue
-    refine PresR.bind (ak_ro fun s y hy => (assertOpt_mem hy).2) fun p => PresR.bind ?_ fun _ =>
-      PresR.bind ?_ fun _ => ak_setState d _
-    · refine PresR.bind (ak_ro fun s y hy => (getEndpoint_mem hy).2) fun ep => ?_
+    have dq : ∀ p, PresR (AK d) (tcbEpDequeue d p : SMonad Unit Unit) := fun p => by
+      unfold tcbEpDequeue
+      refine PresR.bind (ak_ro fun s y hy => (getEndpoint_mem hy).2) fun ep => ?_
       refine PresR.bind (PresR.pure _) fun _ => PresR.bind (PresR.assert _) fun _ => PresR.bind (PresR.pure _)
         fun _ => PresR.bind (PresR.pure _) fun _ => fun s y hy => ?_
       obtain ⟨old, hk, e⟩ := setEndpoint_mem hy
       rw [e]
       exact AK.upd hk (Or.inr (Or.inr ⟨by simp, by simp, by simp, by simp⟩))
-    · cases reply with
-      | none => exact PresR.pure _
-      | some r =>
-        unfold replyUnlinkTcb setReplyObjRef updateSkObjRef
-        refine PresR.bind (ak_ro fun s y hy => (getReply_mem hy).2) fun rp => PresR.bind (PresR.assert _) fun _ =>
-          PresR.bind (ak_ro fun s y hy => (roGetThreadState d).ro s y hy) fun _ => PresR.bind (PresR.assert _)
-            fun _ => PresR.bind (PresR.bind (ak_ro fun s y hy => (getReply_mem hy).2) fun _ => fun s y hy => ?_)
-              fun _ => ak_setState d _
-        obtain ⟨old, hk, e⟩ := setReply_mem hy
-        rw [e]
-        exact AK.upd hk (Or.inr (Or.inr ⟨by simp, by simp, by simp, by simp⟩))
+    have ul : ∀ r, PresR (AK d) (replyUnlinkTcb d r : SMonad Unit Unit) := fun r => by
+      unfold replyUnlinkTcb setReplyObjRef updateSkObjRef
+      refine PresR.bind (ak_ro fun s y hy => (getReply_mem hy).2) fun rp => PresR.bind (PresR.assert _) fun _ =>
+        PresR.bind (ak_ro fun s y hy => (roGetThreadState d).ro s y hy) fun _ => PresR.bind (PresR.assert _)
+          fun _ => PresR.bind (PresR.bind (ak_ro fun s y hy => (getReply_mem hy).2) fun _ => fun s y hy => ?_)
+            fun _ => ak_setState d _
+      obtain ⟨old, hk, e⟩ := setReply_mem hy
+      rw [e]
+      exact AK.upd hk (Or.inr (Or.inr ⟨by simp, by simp, by simp, by simp⟩))
+    unfold blockedCancelIpc getBlockingObject
+    cases reply with
+    | none => exact PresR.bind (PresR.assertOpt _) fun p => PresR.bind (dq p) fun _ => ak_setState d _
+    | some r =>
+      exact PresR.bind (PresR.assertOpt _) fun p => PresR.bind (dq p) fun _ => PresR.bind (ul r) fun _ =>
+        ak_setState d _
   exact PreO.trans a1 (step s2 x v2)
 
 theorem KT.of_KS {α : Type} {m : SMonad Unit α} (h : KS m) : KT m := fun σ hk x hx => by
@@ -164,7 +167,8 @@ theorem KT.maybeDonateSc (t n : ObjRef) : KT (Fl4SpecA64.maybeDonateSc t n : SMo
   cases o with
   | none => exact KT.pure _
   | some sc =>
-    exact KT.bind (KT.getSkObjRef _ _ _) fun _ => KT.when (KT.bind (KT.schedContextDonate schedKeepK _ _) fun _ =>
+    exact KT.bind (KT.bind (KT.getSchedContext _) fun _ => KT.pure _) fun _ =>
+      KT.when (KT.bind (KT.schedContextDonate schedKeepK _ _) fun _ =>
       KT.of_KS (KS.of_frameC (inferInstance : IsFC (schedContextResume (Z := Unit) sc)).fc))
 
 /-- Waking a thread that is in no queue. -/
@@ -340,8 +344,12 @@ theorem sendSignal_sigK {σ σ' : State Unit} {n : ObjRef} {b : Data} (h : FinK 
   obtain ⟨hk, es⟩ := getNotification_mem hg
   dsimp only at hk es h1
   subst es
-  split at h1
-  · rename_i tcb hobj hbt
+  cases hobj : nt.ntfnObj with
+  | idleNtfn =>
+    cases hbt : nt.ntfnBoundTcb with
+    | none => rw [hobj, hbt] at h1; exact setActive_K h hk h1
+    | some tcb =>
+    rw [hobj, hbt] at h1
     obtain ⟨⟨st, s1⟩, h2, h3⟩ := bind_mem h1
     unfold getThreadState at h2
     obtain ⟨tc, htc, e1⟩ := threadGet_memF h2
@@ -360,8 +368,10 @@ theorem sendSignal_sigK {σ σ' : State Unit} {n : ObjRef} {b : Data} (h : FinK 
       rw [htc] at hw; cases hw
       rw [hs] at hr; simp [receiveBlocked] at hr
     · exact setActive_K h hk h3
-  · exact setActive_K h hk h1
-  · rename_i queue _ hobj
+  | activeNtfn b' => rw [hobj] at h1; exact setActive_K h hk h1
+  | waitingNtfn queue =>
+    rw [hobj] at h1
+    change ((), σ') ∈ ((updateWaitingNtfn n queue b : SMonad Unit Unit) s0).1 at h1
     unfold updateWaitingNtfn at h1
     obtain ⟨⟨u0, s1⟩, h2, h3⟩ := bind_mem h1
     have e1 : s1 = s0 := h2.2
@@ -384,7 +394,6 @@ theorem sendSignal_sigK {σ σ' : State Unit} {n : ObjRef} {b : Data} (h : FinK 
       obtain ⟨w, hw, hs⟩ := hq m y0 q0 hB hy0 hqq _ (sub _ hmem)
       rw [htc] at hw; cases hw
       rw [hts] at hs; cases hs; exact c rfl
-  · exact setActive_K h hk h1
 
 theorem sendSignal_K {σ σ' : State Unit} {n : ObjRef} {b : Data} (h : FinK σ) (hn : NamedNtfn σ n)
     (hb : BoundSym σ) (hx : ((), σ') ∈ (sendSignal n b σ).1) : FinK σ' ∧ BoundSym σ' := by
