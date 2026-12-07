@@ -90,7 +90,7 @@ theorem EpOp.ite {c : Prop} {d : Decidable c} {m1 m2 : SMonad Z α} (h1 : EpOp m
   · simp only [hc, if_false]; exact h2
 
 theorem epOp_threadSet (f : Tcb → Tcb) (t : ObjRef) : EpOp (threadSet f t : SMonad Z Unit) := fun σ x hx => by
-  obtain ⟨t', hk, e⟩ := threadSet_mem hx
+  obtain ⟨t', hk, e⟩ := threadSet_memT hx
   rw [e]
   exact EpIff.of_upd hk (fun _ e => by cases e) (fun _ e => by cases e)
 
@@ -248,14 +248,14 @@ theorem TkOp.ite {c : ObjRef} {p : Prop} {d : Decidable p} {m1 m2 : SMonad Z α}
   · simp only [hc, if_false]; exact h2
 
 theorem tkOp_threadSet_self (c : ObjRef) (f : Tcb → Tcb) : TkOp c (threadSet f c : SMonad Z Unit) := fun σ x hx => by
-  obtain ⟨t', hk, e⟩ := threadSet_mem hx
+  obtain ⟨t', hk, e⟩ := threadSet_memT hx
   rw [e]
   exact TcbKeep.of_upd (Or.inl rfl)
 
 theorem tkOp_threadSet_keep (c t : ObjRef) (f : Tcb → Tcb)
     (hf : ∀ tcb, (f tcb).tcbState = tcb.tcbState ∧ (f tcb).tcbIpcBuffer = tcb.tcbIpcBuffer ∧
       (f tcb).tcbIpcframe = tcb.tcbIpcframe) : TkOp c (threadSet f t : SMonad Z Unit) := fun σ x hx => by
-  obtain ⟨t', hk, e⟩ := threadSet_mem hx
+  obtain ⟨t', hk, e⟩ := threadSet_memT hx
   rw [e]
   exact TcbKeep.of_upd_tcb hk (hf t')
 
