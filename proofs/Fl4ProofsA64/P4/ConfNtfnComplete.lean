@@ -10,6 +10,7 @@ No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfWait
 import Fl4ProofsA64.P4.ConfIpcNoPartner
+import Fl4ProofsA64.P4.ConfRecvCore
 
 namespace Fl4ProofsA64.P4
 
@@ -19,13 +20,6 @@ open Classical
 noncomputable section
 
 variable {L : Type}
-
-theorem getNtfnObjRef_eqC {σ : State Unit} {np : ObjRef} {y : Notification} (hk : σ.kheap np = some (.notification y))
-    (f : Notification → Option ObjRef) : getNtfnObjRef (Z := Unit) f np σ = ({(f y, σ)}, False) := by
-  unfold getNtfnObjRef getSkObjRef
-  show (getNotification np >>= _) σ = _
-  rw [nd_bind_one (getNotification_eq hk)]
-  rfl
 
 /-- The state after `complete_signal n p` on an active notification with badge `b`. -/
 def csStep (σ : State Unit) (n p : ObjRef) (b : Badge) (nt : Notification) (x : Tcb) : State Unit :=
