@@ -3168,4 +3168,7 @@ import Fl4Proofs.P4.AcCsDerive
 import Fl4Proofs.P4.AcCsDerive2
 import Fl4Proofs.P4.AcCsLookup
 import Fl4Proofs.P4.AcCsDecode
+import Fl4Proofs.P4.AcCsDeriveM
+import Fl4Proofs.P4.AcCsInv
+import Fl4Proofs.P4.AcCsDecodeInv
 import Fl4Proofs.P4.AcNegFpu
