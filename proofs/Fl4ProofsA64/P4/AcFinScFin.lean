@@ -20,7 +20,7 @@ variable {L : Type} {aag : PASA L}
 
 /-- **`schedContextUnbindYieldFrom`** of a context of the subject whose yielder links back (`Links.yl`). -/
 theorem schedContextUnbindYieldFrom_fin (hm : aag.mayEditReadyQueues) {σ : State Unit} {sc : ObjRef}
-    {x : Unit × State Unit} (hp : PasRefined aag σ) (hown : aag.objAbs sc = aag.subject)
+    {x : Unit × State Unit} (hp : PasRefined aag σ) (hbs : (aag.objAbs sc, Auth.schedBind, aag.subject) ∈ aag.policy)
     (hyl : ∀ y k t, σ.kheap sc = some (.schedContext y k) → y.scYieldFrom = some t →
       ∃ tc, σ.kheap t = some (.tcb tc) ∧ tc.tcbYieldTo = some sc)
     (h : x ∈ ((schedContextUnbindYieldFrom sc : SMonad Unit Unit) σ).1) :
@@ -39,11 +39,14 @@ theorem schedContextUnbindYieldFrom_fin (hm : aag.mayEditReadyQueues) {σ : Stat
   | some t =>
     rw [ho] at h2
     obtain ⟨tc, htc, hty⟩ := hyl s' n t hk ho
-    have hbs : (aag.objAbs sc, Auth.schedBind, aag.subject) ∈ aag.policy := by rw [hown]; exact hp.wf.2.1 _
     have hbt : (aag.objAbs sc, Auth.schedBind, aag.objAbs t) ∈ aag.policy :=
       hp.objs _ _ _ (.scYieldFrom sc t ⟨s', n, hk, ho⟩)
-    exact completeYieldTo_fin hm hp hbs hbt (Or.inl hown)
+    exact completeYieldTo_fin hm hp hbs hbt (Or.inr hm)
       (fun tc' h' => by rw [htc] at h'; cases h'; exact hty) h2
+
+theorem when_true_mem {m : SMonad Unit Unit} {s : State Unit} {y : Unit × State Unit}
+    (h : y ∈ ((NonDet.when true m : SMonad Unit Unit) s).1) : y ∈ (m s).1 := by
+  unfold NonDet.when at h; rwa [if_pos rfl] at h
 
 /-- **The final scheduling-context-cap arm** at `FinK''`. -/
 theorem schedContextArm_finK'' (hm : aag.mayEditReadyQueues) (sc : ObjRef) (n : Nat) :
@@ -55,9 +58,6 @@ theorem schedContextArm_finK'' (hm : aag.mayEditReadyQueues) (sc : ObjRef) (n : 
     rwa [ho] at this
   have hown : aag.objAbs sc = aag.subject := (hp.wf.1 _ hedge).symm
   have hne : sc ≠ idleScPtr := hk.links.noIdleSc sc n ⟨slot, hh, hc⟩
-  have wh : ∀ (m : SMonad Unit Unit) (s : State Unit) (y : Unit × State Unit),
-      y ∈ ((NonDet.when true m : SMonad Unit Unit) s).1 → y ∈ (m s).1 := fun m s y h => by
-    unfold NonDet.when at h; rwa [if_pos rfl] at h
   have hx' : x ∈ ((finaliseCap (.schedContextCap sc n) true : SMonad Unit (Cap × Cap)) σ).1 := hx
   unfold finaliseCap at hx'
   obtain ⟨⟨u1, s1⟩, w1, g1⟩ := bind_mem hx'
@@ -67,11 +67,11 @@ theorem schedContextArm_finK'' (hm : aag.mayEditReadyQueues) (sc : ObjRef) (n : 
   obtain ⟨⟨u5, s5⟩, w5, g5⟩ := bind_mem g4
   have e := pure_mem g5
   subst e
-  have w1' := wh _ _ _ w1
-  have w2' := wh _ _ _ w2
-  have w3' := wh _ _ _ w3
-  have w4' := wh _ _ _ w4
-  have w5' := wh _ _ _ w5
+  have w1' := when_true_mem w1
+  have w2' := when_true_mem w2
+  have w3' := when_true_mem w3
+  have w4' := when_true_mem w4
+  have w5' := when_true_mem w5
   suffices hIP : Integrity aag σ s5 ∧ PasRefined aag s5 from
     ⟨hIP.1, hIP.2, K', Or.inl rfl, CapPolicyOk.nullCap _ _, CleanupOk.null⟩
   have L1 : Links s1 := hk.links.of_KL (KL.ofKB (KB.schedContextUnbindAllTcbs schedKeepB sc)) w1'
@@ -81,7 +81,7 @@ theorem schedContextArm_finK'' (hm : aag.mayEditReadyQueues) (sc : ObjRef) (n : 
   obtain ⟨I2, P2⟩ := schedContextUnbindNtfn_fin P1 hown
     (fun y k n' hy hn => L1.scNtfn sc y k n' hy hne hn) w2'
   obtain ⟨I3, P3, -⟩ := schedContextUnbindReply_pik hp.wf hown s2 P2 _ w3'
-  obtain ⟨I4, P4⟩ := schedContextUnbindYieldFrom_fin hm P3 hown
+  obtain ⟨I4, P4⟩ := schedContextUnbindYieldFrom_fin hm P3 (by rw [hown]; exact hp.wf.2.1 _)
     (fun y k t hy hs => L3.yl.yFwd sc y k t hy hs) w4'
   obtain ⟨I5, P5⟩ := schedContextSetInactive_fin P4 hown w5'
   exact ⟨Integrity.trans I1 (Integrity.trans I2 (Integrity.trans I3 (Integrity.trans I4 I5))), P5⟩
