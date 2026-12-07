@@ -22,39 +22,40 @@ open Classical
 
 noncomputable section
 
-/-- A user-level computation that only changes the register file. -/
-def URO {α : Type} (f : UserMonad α) : Prop :=
-  ∀ (uc : UserContext) (y : α × UserContext), y ∈ (f uc).1 → ∃ regs, y.2 = ⟨uc.userFpuState, regs⟩
+/-- A user-level computation that only changes the registers `W`. -/
+def URO (W : List Register) {α : Type} (f : UserMonad α) : Prop :=
+  ∀ (uc : UserContext) (y : α × UserContext), y ∈ (f uc).1 →
+    ∃ regs, y.2 = ⟨uc.userFpuState, regs⟩ ∧ RegsKeep W uc.userRegs regs
 
-theorem URO.bind {α β : Type} {f : UserMonad α} {g : α → UserMonad β} (h1 : URO f)
-    (h2 : ∀ a, URO (g a)) : URO (f >>= g) := by
+theorem URO.bind {W : List Register} {α β : Type} {f : UserMonad α} {g : α → UserMonad β} (h1 : URO W f)
+    (h2 : ∀ a, URO W (g a)) : URO W (f >>= g) := by
   intro uc y h
   obtain ⟨⟨a, uc1⟩, hy, hg⟩ := (h : ∃ z ∈ (f uc).1, y ∈ (g z.1 z.2).1)
-  obtain ⟨r1, e1⟩ := h1 uc _ hy
-  obtain ⟨r2, e2⟩ := h2 a uc1 y hg
+  obtain ⟨r1, e1, w1⟩ := h1 uc _ hy
+  obtain ⟨r2, e2, w2⟩ := h2 a uc1 y hg
   have e1' : uc1 = ⟨uc.userFpuState, r1⟩ := e1
-  refine ⟨r2, ?_⟩
-  rw [e2, e1']
+  rw [e1'] at e2 w2
+  exact ⟨r2, e2, fun r hr => (w2 r hr).trans (w1 r hr)⟩
 
-theorem URO.setRegister (r : Register) (v : Word) : URO (setRegister r v) := by
+theorem URO.setRegister {W : List Register} (r : Register) (v : Word) (hr : r ∈ W) : URO W (setRegister r v) := by
   intro uc y h
   have e : y = ((), (⟨uc.userFpuState, Function.update uc.userRegs r v⟩ : UserContext)) := h
-  exact ⟨_, by rw [e]⟩
+  exact ⟨_, by rw [e], fun q hq => Function.update_of_ne (fun c : q = r => hq (c ▸ hr)) _ _⟩
 
-theorem URO.getRegister (r : Register) : URO (getRegister r) := by
+theorem URO.getRegister {W : List Register} (r : Register) : URO W (getRegister r) := by
   intro uc y h
   have e : y = (uc.userRegs r, uc) := h
-  exact ⟨uc.userRegs, by rw [e]⟩
+  exact ⟨uc.userRegs, by rw [e], fun _ _ => rfl⟩
 
 /-- `σ` is `σ0` with `ct`'s TCB replaced by a net completion of `t` and the scheduler action moved. -/
 def TailForm (σ0 : State Unit) (ct : ObjRef) (t : Tcb) (s : ThreadState) (r : Option ObjRef) (σ : State Unit) : Prop :=
-  ∃ regs A, σ = { σ0 with schedulerAction := A, kheap := Function.update σ0.kheap ct (some (.tcb
+  ∃ regs A, RegsKeep vcpuCompleteRegs t.tcbArch.tcbContext.userRegs regs ∧ σ = { σ0 with schedulerAction := A, kheap := Function.update σ0.kheap ct (some (.tcb
     { t with tcbArch := setRegs t.tcbArch regs, tcbState := s, tcbExt := { t.tcbExt with tcbRunVcpu := r } })) }
 
 theorem TailForm.asUser {σ0 : State Unit} {ct : ObjRef} {t : Tcb} {s : ThreadState} {r : Option ObjRef} {σ : State Unit}
-    (h : TailForm σ0 ct t s r σ) {α : Type} {f : UserMonad α} (hf : URO f) {x : α × State Unit}
+    (h : TailForm σ0 ct t s r σ) {α : Type} {f : UserMonad α} (hf : URO vcpuCompleteRegs f) {x : α × State Unit}
     (hx : x ∈ ((Fl4SpecA64.asUser ct f : SMonad Unit α) σ).1) : TailForm σ0 ct t s r x.2 := by
-  obtain ⟨regs, A, hσ⟩ := h
+  obtain ⟨regs, A, hw, hσ⟩ := h
   unfold Fl4SpecA64.asUser at hx
   obtain ⟨⟨tc, s0⟩, h1, g1⟩ := bind_mem hx
   obtain ⟨hk, es⟩ := getsTheTcb_mem h1
@@ -77,9 +78,12 @@ theorem TailForm.asUser {σ0 : State Unit} {ct : ObjRef} {t : Tcb} {s : ThreadSt
   rw [e6, e5]
   rw [hσ] at hk
   simp only [Function.update_self, Option.some.injEq, KernelObject.tcb.injEq] at hk
-  obtain ⟨r', hr0⟩ := hf _ _ h3.1
+  obtain ⟨r', hr0, hw'⟩ := hf _ _ h3.1
   have hr'' : uc' = ⟨(archTcbContextGet tc.tcbArch).userFpuState, r'⟩ := hr0
-  refine ⟨r', A, ?_⟩
+  have hwr : RegsKeep vcpuCompleteRegs t.tcbArch.tcbContext.userRegs r' := fun q hq => by
+    rw [hw' q hq, ← hk]
+    exact hw q hq
+  refine ⟨r', A, hwr, ?_⟩
   rw [hσ]
   simp only [updHeap, Function.update_idem, archTcbContextSet, archTcbContextGet, setRegs] at hr'' ⊢
   rw [hr'', ← hk]
@@ -105,19 +109,19 @@ theorem setThreadStateAct_frame {σ : State Unit} {ct : ObjRef} {x : Unit × Sta
 theorem TailForm.setRunVcpuNone {σ0 : State Unit} {ct : ObjRef} {t : Tcb} {s : ThreadState} {r : Option ObjRef}
     {σ : State Unit} (h : TailForm σ0 ct t s r σ) {x : Unit × State Unit}
     (hx : x ∈ ((Fl4SpecA64.setRunVcpu ct none : SMonad Unit Unit) σ).1) : TailForm σ0 ct t s none x.2 := by
-  obtain ⟨regs, A, hσ⟩ := h
+  obtain ⟨regs, A, hw, hσ⟩ := h
   unfold Fl4SpecA64.setRunVcpu at hx
   obtain ⟨tc, hk, e⟩ := threadSet_memF hx
   rw [hσ] at hk
   simp only [Function.update_self, Option.some.injEq, KernelObject.tcb.injEq] at hk
-  refine ⟨regs, A, ?_⟩
+  refine ⟨regs, A, hw, ?_⟩
   rw [e, hσ, ← hk]
   simp only [updHeap, Function.update_idem]
 
 theorem TailForm.setThreadState {σ0 : State Unit} {ct : ObjRef} {t : Tcb} {s : ThreadState} {r : Option ObjRef}
     {σ : State Unit} (h : TailForm σ0 ct t s r σ) (st : ThreadState) {x : Unit × State Unit}
     (hx : x ∈ ((Fl4SpecA64.setThreadState ct st : SMonad Unit Unit) σ).1) : TailForm σ0 ct t st r x.2 := by
-  obtain ⟨regs, A, hσ⟩ := h
+  obtain ⟨regs, A, hw, hσ⟩ := h
   unfold Fl4SpecA64.setThreadState at hx
   obtain ⟨⟨u, s1⟩, h1, g⟩ := bind_mem hx
   obtain ⟨tc, hk, e⟩ := threadSet_memF h1
@@ -125,13 +129,13 @@ theorem TailForm.setThreadState {σ0 : State Unit} {ct : ObjRef} {t : Tcb} {s : 
   obtain ⟨A', hA⟩ := setThreadStateAct_frame g
   rw [hσ] at hk
   simp only [Function.update_self, Option.some.injEq, KernelObject.tcb.injEq] at hk
-  refine ⟨regs, A', ?_⟩
+  refine ⟨regs, A', hw, ?_⟩
   rw [hA]
   simp only [updHeap, hσ, ← hk, Function.update_idem]
 
 theorem TailForm.base {σ : State Unit} {ct : ObjRef} {t : Tcb} (hk : σ.kheap ct = some (.tcb t)) :
     TailForm σ ct t t.tcbState t.tcbExt.tcbRunVcpu σ := by
-  refine ⟨t.tcbArch.tcbContext.userRegs, σ.schedulerAction, ?_⟩
+  refine ⟨t.tcbArch.tcbContext.userRegs, σ.schedulerAction, fun _ _ => rfl, ?_⟩
   have e1 : ({ t with tcbArch := setRegs t.tcbArch t.tcbArch.tcbContext.userRegs, tcbState := t.tcbState, tcbExt := { t.tcbExt with tcbRunVcpu := t.tcbExt.tcbRunVcpu } } : Tcb) = t := rfl
   rw [e1, ← hk, Function.update_eq_self]
 
@@ -158,16 +162,16 @@ theorem completeTail_net {σ : State Unit} {ct : ObjRef} {t : Tcb} (hk : σ.khea
   obtain ⟨y1, h1, g1⟩ := bind_mem hx
   have T1 := (TailForm.base hk).setRunVcpuNone h1
   obtain ⟨y2, h2, g2⟩ := bind_mem g1
-  have T2 := T1.asUser (URO.setRegister _ _) h2
+  have T2 := T1.asUser (URO.setRegister _ _ (by decide)) h2
   obtain ⟨y3, h3, g3⟩ := bind_mem g2
   have T3 := T2.asUser (f := do setRegister .x2 stop.word; setRegister .x3 w1; setRegister .x4 w2; setRegister .x5 w3)
-    ((URO.setRegister _ _).bind fun _ => (URO.setRegister _ _).bind fun _ => (URO.setRegister _ _).bind fun _ =>
-      URO.setRegister _ _) h3
+    ((URO.setRegister _ _ (by decide)).bind fun _ => (URO.setRegister _ _ (by decide)).bind fun _ =>
+      (URO.setRegister _ _ (by decide)).bind fun _ => URO.setRegister _ _ (by decide)) h3
   obtain ⟨y4, h4, g4⟩ := bind_mem g3
-  have T4 := T3.asUser (URO.setRegister _ _) (by unfold setMessageInfo at h4; exact h4)
+  have T4 := T3.asUser (URO.setRegister msg_info_register _ (by decide)) (by unfold setMessageInfo at h4; exact h4)
   obtain ⟨y5, h5, g5⟩ := bind_mem g4
   have T5 := T4.asUser (f := do let ip ← getRegister nextInstructionRegister; setRegister faultRegister ip)
-    ((URO.getRegister _).bind fun _ => URO.setRegister _ _) h5
+    ((URO.getRegister _).bind fun _ => URO.setRegister _ _ (by decide)) h5
   exact T5.setThreadState _ g5
 
 variable {L : Type} {aag : PASA L}
@@ -179,12 +183,12 @@ theorem completeTail_int {σ : State Unit} {ct : ObjRef} {t : Tcb} (hm : aag.may
     (stop : RunStop) (w1 w2 w3 : Word) {x : Unit × State Unit}
     (hx : x ∈ ((completeTail ct stop w1 w2 w3 : SMonad Unit Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
-  obtain ⟨regs, A, hσ⟩ := completeTail_net hk stop w1 w2 w3 hx
+  obtain ⟨regs, A, hw, hσ⟩ := completeTail_net hk stop w1 w2 w3 hx
   let t' : Tcb := { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running, tcbExt := { t.tcbExt with tcbRunVcpu := none } }
   have e : x.2 = { updHeap σ ct (.tcb t') with schedulerAction := A } := by rw [hσ]
   have hI : Integrity aag σ (updHeap σ ct (.tcb t')) :=
     Integrity.of_finObj hk (by simp) (by simp) (fun _ => rfl)
-      (Relation.ReflTransGen.single (.tcbVcpuComplete t regs hst hact))
+      (Relation.ReflTransGen.single (.tcbVcpuComplete t regs hst hact hw))
   have hP : PasRefined aag (updHeap σ ct (.tcb t')) := by
     refine hp.of_shrink hk (new := .tcb t') ?_
     refine ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inr rfl, Or.inl rfl, rfl, ?_, ?_⟩

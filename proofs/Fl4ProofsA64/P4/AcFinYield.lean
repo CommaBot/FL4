@@ -17,9 +17,9 @@ open Classical
 
 noncomputable section
 
-/-- The heap alone changed, and at most the user registers of `t`'s TCB. -/
+/-- The heap alone changed, and at most the registers `yieldRegs` of `t`'s TCB. -/
 def XfE (t : ObjRef) (σ σ' : State Unit) : Prop :=
-  σ' = { σ with kheap := σ'.kheap } ∧ (σ'.kheap = σ.kheap ∨ ∃ tc regs, σ.kheap t = some (.tcb tc) ∧
+  σ' = { σ with kheap := σ'.kheap } ∧ (σ'.kheap = σ.kheap ∨ ∃ tc regs, σ.kheap t = some (.tcb tc) ∧ RegsKeep yieldRegs tc.tcbArch.tcbContext.userRegs regs ∧
     σ'.kheap = Function.update σ.kheap t (some (.tcb { tc with tcbArch := setRegs tc.tcbArch regs })))
 
 theorem XfE.refl (t : ObjRef) (σ : State Unit) : XfE t σ σ := ⟨rfl, Or.inl rfl⟩
@@ -28,24 +28,30 @@ theorem XfE.trans {t : ObjRef} {σ σ' σ'' : State Unit} (h1 : XfE t σ σ') (h
   refine ⟨?_, ?_⟩
   · calc σ'' = { σ' with kheap := σ''.kheap } := h2.1
       _ = { σ with kheap := σ''.kheap } := by rw [h1.1]
-  · rcases h1.2 with e1 | ⟨t1, r1, k1, e1⟩
-    · rcases h2.2 with e2 | ⟨t2, r2, k2, e2⟩
+  · rcases h1.2 with e1 | ⟨t1, r1, k1, w1, e1⟩
+    · rcases h2.2 with e2 | ⟨t2, r2, k2, w2, e2⟩
       · exact Or.inl (e2.trans e1)
-      · rw [e1] at k2 e2; exact Or.inr ⟨t2, r2, k2, e2⟩
-    · rcases h2.2 with e2 | ⟨t2, r2, k2, e2⟩
-      · exact Or.inr ⟨t1, r1, k1, e2.trans e1⟩
+      · rw [e1] at k2 e2; exact Or.inr ⟨t2, r2, k2, w2, e2⟩
+    · rcases h2.2 with e2 | ⟨t2, r2, k2, w2, e2⟩
+      · exact Or.inr ⟨t1, r1, k1, w1, e2.trans e1⟩
       · rw [e1, Function.update_self] at k2
         cases k2
-        refine Or.inr ⟨t1, r2, k1, ?_⟩
+        refine Or.inr ⟨t1, r2, k1, fun r hr => (w2 r hr).trans (w1 r hr), ?_⟩
         rw [e2, e1, Function.update_idem]
         rfl
 
 theorem asUser_setReg_xfE {σ : State Unit} {t : ObjRef} {r : Register} {v : Word} {x : Unit × State Unit}
-    (h : x ∈ ((asUser t (setRegister r v) : SMonad Unit Unit) σ).1) : XfE t σ x.2 :=
-  ⟨(asUser_memX h).choose_spec.choose_spec.2.2.2, (asUser_setRegister_xfer t ∅ h).heap⟩
+    (hr : r ∈ yieldRegs) (h : x ∈ ((asUser t (setRegister r v) : SMonad Unit Unit) σ).1) : XfE t σ x.2 := by
+  obtain ⟨tc, uc', hk, hm, hK, hS⟩ := asUser_memX h
+  have e : (x.1, uc') = ((), (⟨tc.tcbArch.tcbContext.userFpuState,
+      Function.update tc.tcbArch.tcbContext.userRegs r v⟩ : UserContext)) := hm
+  refine ⟨hS, Or.inr ⟨tc, Function.update tc.tcbArch.tcbContext.userRegs r v, hk,
+    fun q hq => Function.update_of_ne (fun c : q = r => hq (c ▸ hr)) _ _, ?_⟩⟩
+  rw [hK, (Prod.mk.inj e).2]
+  rfl
 
 theorem setMrs_xfE {σ : State Unit} {t : ObjRef} {buf : Option ObjRef} {msgs : List Message}
-    (hl : msgs.length ≤ msg_registers.length) {x : LengthType × State Unit}
+    (hl : msgs.length ≤ 1) {x : LengthType × State Unit}
     (h : x ∈ ((setMrs t buf msgs : SMonad Unit LengthType) σ).1) : XfE t σ x.2 := by
   unfold setMrs at h
   obtain ⟨⟨tcb, s1⟩, h1, h2⟩ := bind_mem h
@@ -69,12 +75,17 @@ theorem setMrs_xfE {σ : State Unit} {t : ObjRef} {buf : Option ObjRef} {msgs : 
   have e4' := (Prod.mk.inj e4).2
   have X1 : XfE t σ s4 := by
     rw [e4']
-    exact ⟨rfl, Or.inr ⟨tcb, _, getTcb_eq.mp hk, rfl⟩⟩
+    refine ⟨rfl, Or.inr ⟨tcb, _, getTcb_eq.mp hk, fun q hq => if_neg fun c => hq ?_, rfl⟩⟩
+    have c1 : q ∈ msg_registers.take 1 := by
+      rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hl with n | n <;> rw [n] at c
+      · simp at c
+      · exact c
+    exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ c1)
   refine X1.trans ?_
   obtain ⟨y5, hy5, h6⟩ := bind_mem h5
   have e5 := pure_mem hy5
   subst e5
-  have hrem : msgs.drop msg_registers.length = [] := List.drop_eq_nil_of_le hl
+  have hrem : msgs.drop msg_registers.length = [] := List.drop_eq_nil_of_le (le_trans hl (by decide))
   cases buf with
   | none => rw [pure_mem h6]; exact XfE.refl _ _
   | some b =>
@@ -88,7 +99,7 @@ theorem setMrs_xfE {σ : State Unit} {t : ObjRef} {buf : Option ObjRef} {msgs : 
     exact XfE.refl _ _
 
 theorem replyFromKernel_xfE {σ : State Unit} {t : ObjRef} {label : Data} {words : List Data}
-    (hl : words.length ≤ msg_registers.length) {x : Unit × State Unit}
+    (hl : words.length ≤ 1) {x : Unit × State Unit}
     (h : x ∈ ((replyFromKernel t (label, words) : SMonad Unit Unit) σ).1) : XfE t σ x.2 := by
   unfold replyFromKernel at h
   obtain ⟨y1, hy1, h1⟩ := bind_mem h
@@ -98,10 +109,10 @@ theorem replyFromKernel_xfE {σ : State Unit} {t : ObjRef} {label : Data} {words
   have es1 : s1 = σ := (lookupIpcBuffer_ro (Z := Unit) true t).ro σ _ hy2
   subst es1
   obtain ⟨⟨u2, s2⟩, hy3, h3⟩ := bind_mem h2
-  have X1 := asUser_setReg_xfE hy3
+  have X1 := asUser_setReg_xfE List.mem_cons_self hy3
   obtain ⟨⟨len, s3⟩, hy4, h4⟩ := bind_mem h3
   have X2 := setMrs_xfE hl hy4
-  have X3 := asUser_setReg_xfE (show x ∈ ((asUser t (setRegister msg_info_register _) : SMonad Unit Unit) s3).1 from h4)
+  have X3 := asUser_setReg_xfE (List.mem_cons_of_mem _ List.mem_cons_self) (show x ∈ ((asUser t (setRegister msg_info_register _) : SMonad Unit Unit) s3).1 from h4)
   exact (X1.trans X2).trans X3
 
 variable {L : Type} {aag : PASA L}
@@ -207,11 +218,11 @@ theorem completeYieldToWith_fin (cap : Ticks) (toUs : Ticks → Word64) (hm : aa
   have hsat : sa.kheap t = some (.tcb tc) := by rw [hsa', upd_ne hts]; exact htc
   have hsasc : sa.kheap sc = some (.schedContext { y with scConsumed := v } k) := by rw [hsa']; exact upd_eq
   have X := replyFromKernel_xfE (t := t) (label := 0) (words := wordsFromTime c)
-    (by unfold wordsFromTime msg_registers msgRegisters; simp [Register.x2ToX5]) wb
-  obtain ⟨R, hK2⟩ : ∃ R, s2.kheap = Function.update sa.kheap t
+    (by unfold wordsFromTime; simp) wb
+  obtain ⟨R, hR, hK2⟩ : ∃ R, RegsKeep yieldRegs tc.tcbArch.tcbContext.userRegs R ∧ s2.kheap = Function.update sa.kheap t
       (some (.tcb { tc with tcbArch := setRegs tc.tcbArch R })) := by
-    rcases X.2 with e1 | ⟨tc', R, hk', e1⟩
-    · refine ⟨tc.tcbArch.tcbContext.userRegs, ?_⟩
+    rcases X.2 with e1 | ⟨tc', R, hk', w, e1⟩
+    · refine ⟨tc.tcbArch.tcbContext.userRegs, fun _ _ => rfl, ?_⟩
       funext q
       by_cases hq : q = t
       · rw [hq, e1, Function.update_self, hsat]
@@ -221,7 +232,7 @@ theorem completeYieldToWith_fin (cap : Ticks) (toUs : Ticks → Word64) (hm : aa
         rw [hsat] at hk'
         exact (KernelObject.tcb.inj (Option.some.inj hk')).symm
       subst this
-      exact ⟨R, e1⟩
+      exact ⟨R, w, e1⟩
   unfold Fl4SpecA64.schedContextCancelYieldTo getTcbObjRef setScObjRef setTcbObjRef at w2
   obtain ⟨⟨o2, s3⟩, g1, g2⟩ := bind_mem w2
   obtain ⟨tc2, htc2, e2⟩ := threadGet_memF g1
@@ -309,8 +320,8 @@ theorem completeYieldToWith_fin (cap : Ticks) (toUs : Ticks → Word64) (hm : aa
   have hat : IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs t) (some (.tcb tc)) (some (.tcb tcN)) :=
     by
       rcases hA with ⟨hbs, hbt⟩ | hact
-      · exact IntegrityAtomic.tcbCompleteYieldTo tc R (aag.objAbs sc) (by simp [hy]) ⟨aag.subject, rfl, hbs⟩ hbt
-      · exact IntegrityAtomic.tcbCompleteYieldToAct tc R hact (by simp [hy])
+      · exact IntegrityAtomic.tcbCompleteYieldTo tc R (aag.objAbs sc) (by simp [hy]) ⟨aag.subject, rfl, hbs⟩ hbt hR
+      · exact IntegrityAtomic.tcbCompleteYieldToAct tc R hact (by simp [hy]) hR
   have I3 : Integrity aag σe x.2 :=
     Integrity.of_kheapUpd (new := .tcb tcN) hσe (by simp) (by simp) (fun _ => rfl) (Relation.ReflTransGen.single hat) hσx hKx
   have P3 : PasRefined aag x.2 := by

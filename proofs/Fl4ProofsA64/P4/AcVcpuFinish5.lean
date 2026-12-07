@@ -51,14 +51,14 @@ theorem fl4VcpuCheck_vmInt {σ : State Unit} {ct : ObjRef} {t : Tcb} (hm : aag.m
     rw [hr] at g1
     dsimp only at g1
     obtain ⟨⟨u, s2⟩, h2, h3⟩ := bind_mem g1
-    have T2 := (TailForm.base hk).asUser ((URO.getRegister _).bind fun _ => URO.setRegister _ _) h2
-    obtain ⟨regs, A, e⟩ := T2.setThreadState _ h3
+    have T2 := (TailForm.base hk).asUser ((URO.getRegister _).bind fun _ => URO.setRegister _ _ (by decide)) h2
+    obtain ⟨regs, A, hw, e⟩ := T2.setThreadState _ h3
     let t' : Tcb := { t with tcbArch := setRegs t.tcbArch regs, tcbState := .running,
                              tcbExt := { t.tcbExt with tcbRunVcpu := none } }
     have e' : x.2 = { updHeap σ ct (.tcb t') with schedulerAction := A } := by rw [e, hr] <;> rfl
     have hI : Integrity aag σ (updHeap σ ct (.tcb t')) :=
       Integrity.of_finObj hk (by simp) (by simp) (fun _ => rfl)
-        (Relation.ReflTransGen.single (.tcbVcpuComplete t regs hst hact))
+        (Relation.ReflTransGen.single (.tcbVcpuComplete t regs hst hact hw))
     have hP : PasRefined aag (updHeap σ ct (.tcb t')) := by
       refine hp.of_shrink hk (new := .tcb t') ?_
       refine ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inr rfl, Or.inl rfl, rfl, ?_, ?_⟩
