@@ -261,12 +261,13 @@ theorem kCodeA_body (s : S) (a : A) (e : KEventA) (h : kRuns st s e) :
       unfold syscall.unknown_syscall_fault
       kassocA
       all_goals try simp only [bind_ok, uncurry_apply_pair]
-      all_goals
-        conv => rhs; rw [← bind_pure (syscall.finish st ar _ _)]
-        congr 1; funext x
-        obtain ⟨_, _⟩ := x
-        simp only [uncurry_apply_pair, bind_ok]
-        rfl
+      all_goals first
+        | contradiction
+        | (conv => rhs; rw [← bind_pure (syscall.finish st ar _ _)]
+           congr 1; funext x
+           obtain ⟨_, _⟩ := x
+           simp only [uncurry_apply_pair, bind_ok]
+           rfl)
     · have hT' : (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS != 0#u64) = false := by simp [hT]
       have rt : syscall.handle_unknown_syscall st ar s1 a number false =
           syscall.unknown_syscall_fault st ar s1 a (IScalar.hcast .U64 number) false :=
@@ -278,23 +279,25 @@ theorem kCodeA_body (s : S) (a : A) (e : KEventA) (h : kRuns st s e) :
         unfold syscall.unknown_syscall_fault
         kassocA
         all_goals try simp only [bind_ok, uncurry_apply_pair]
-        all_goals
-          conv => rhs; rw [← bind_pure (syscall.finish st ar _ _)]
-          congr 1; funext x
-          obtain ⟨_, _⟩ := x
-          simp only [uncurry_apply_pair, bind_ok]
-          rfl
+        all_goals first
+          | contradiction
+          | (conv => rhs; rw [← bind_pure (syscall.finish st ar _ _)]
+             congr 1; funext x
+             obtain ⟨_, _⟩ := x
+             simp only [uncurry_apply_pair, bind_ok]
+             rfl)
       · have hi : number > fl4_abi.syscall.SYSCALL_MAX := hr.resolve_left lo
         simp only [lo, hi, ↓reduceIte, rt, hu]
         unfold syscall.unknown_syscall_fault
         kassocA
         all_goals try simp only [bind_ok, uncurry_apply_pair]
-        all_goals
-          conv => rhs; rw [← bind_pure (syscall.finish st ar _ _)]
-          congr 1; funext x
-          obtain ⟨_, _⟩ := x
-          simp only [uncurry_apply_pair, bind_ok]
-          rfl
+        all_goals first
+          | contradiction
+          | (conv => rhs; rw [← bind_pure (syscall.finish st ar _ _)]
+             congr 1; funext x
+             obtain ⟨_, _⟩ := x
+             simp only [uncurry_apply_pair, bind_ok]
+             rfl)
   | userException number code =>
     simp only [kCodeA, kBodyA]; unfold syscall.handle_user_exception; kassocA
   | vmFault addr esr =>
