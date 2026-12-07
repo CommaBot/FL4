@@ -2765,10 +2765,17 @@ import Fl4ProofsA64.P4.AcArmRestS3b
 import Fl4ProofsA64.P4.AcArmWireS3b
 import Fl4ProofsA64.P4.AcWitPolS3b
 import Fl4ProofsA64.P4.AcArchSpecS3b
+import Fl4ProofsA64.P4.AcArchInvS3b
 import Fl4ProofsA64.P4.AcWitSyscallS3b
 import Fl4ProofsA64.P4.AcWitRecvS3b
 import Fl4ProofsA64.P4.AcWitCombS3b
 import Fl4ProofsA64.P4.AcWitYieldS3b
+import Fl4ProofsA64.P4.AcArmRestOwn
+import Fl4ProofsA64.P4.AcArmRestMech
+import Fl4ProofsA64.P4.AcArmRestSf
+import Fl4ProofsA64.P4.AcArmRestNv
+import Fl4ProofsA64.P4.AcArmRestLink
+import Fl4ProofsA64.P4.AcArmRestSched
 import Fl4ProofsA64.P4.AcDecodeRoS3b
 import Fl4ProofsA64.P4.AcReplyLenS3b
 import Fl4ProofsA64.P4.AcShellS3b
@@ -2813,7 +2820,9 @@ import Fl4ProofsA64.P4.AcVsSpec3
 import Fl4ProofsA64.P4.AcVsSpec4
 import Fl4ProofsA64.P4.AcVsSpec5
 import Fl4ProofsA64.P4.AcVsBridge4
+import Fl4ProofsA64.P4.AcVsS2f
 import Fl4ProofsA64.P4.AcVsSpec6
+import Fl4ProofsA64.P4.AcVsVcpu
 import Fl4ProofsA64.P4.AcVsLevel
 import Fl4ProofsA64.P4.AcVsDecAsid
 import Fl4ProofsA64.P4.AcVsAsidOk
