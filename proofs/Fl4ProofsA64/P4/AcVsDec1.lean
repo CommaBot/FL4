@@ -109,6 +109,45 @@ theorem lookupErrorOnFailure_findVspace {asid : Asid} {σ : State Z} {pt : ObjRe
     exact ⟨hs, hv, hn⟩
   · exact absurd (Prod.mk.inj (throwE_mem h2)).1 (by intro x; cases x)
 
+theorem the_getElem0_mem {α : Type} [Nonempty α] {l : List α} (hl : 0 < l.length) : the l[0]? ∈ l := by
+  rw [List.getElem?_eq_getElem hl]
+  exact List.getElem_mem hl
+
+/-- **What a successful frame map decode names** (l4v `decode_fr_inv_map`): the frame cap, the VSpace root cap (the first
+extra cap), the lookup of the slot and the page table entry written. The state is unchanged. -/
+theorem decodeFrInvMap_facts {label : Data} {args : List Data} {cte : CslotPtr} {cap : ArchCap}
+    {ex : List (Cap × CslotPtr)} {σ : State Z} {inv : ArchInvocation} {s' : State Z}
+    (h : (Except.ok inv, s') ∈ ((decodeFrInvMap label args cte cap ex : SEMonad Z ArchInvocation) σ).1) :
+    s' = σ ∧ 0 < ex.length ∧ ∃ p R sz dev md asid vaddr pt v0 level slot,
+      cap = .frameCap p R sz dev md ∧ (the ex[0]?).1 = .archObjectCap (.pageTableCap pt .vsRootPtT (some (asid, v0))) ∧
+      vspaceForAsid asid σ = some pt ∧ (∀ e, σ.kheap pt ≠ some (.archObj (.ext e))) ∧
+      ptLookupSlot pt vaddr (ptesOf σ) = some (level, slot) ∧ ptBitsLeft level = pageBitsForSize sz ∧
+      ∃ rm at', inv = .invokePage (.pageMap (.frameCap p R sz dev (some (asid, vaddr))) cte
+        (makeUserPte (addrFromPPtr p) (attribsFromWord at') (maskVmRights R (dataToRights rm)) R sz, slot, level)) := by
+  unfold decodeFrInvMap at h
+  cases cap with
+  | frameCap p R sz dev md =>
+    dsimp only at h
+    by_cases hl : args.length > 2 ∧ ex.length > 0
+    · rw [if_pos hl] at h
+      obtain ⟨a1, s1, h1, h2⟩ := bindE_ok h
+      obtain ⟨es1, ⟨pt, asid, v0, hvc, ea1⟩⟩ := checkVspaceRoot_ok h1
+      subst es1
+      subst ea1
+      obtain ⟨a2, s2, h3, h4⟩ := bindE_ok h2
+      obtain ⟨es2, hv2, hn2⟩ := lookupErrorOnFailure_findVspace h3
+      subst es2
+      obtain ⟨hne, h5⟩ := whenE_ok h4
+      have hpt : a2 = pt := by simpa using hne
+      subst hpt
+      unfold checkVpAlignment at h5
+      obtain ⟨-, h6⟩ := unlessE_ok h5
+      obtain ⟨a3, s3, -, h7⟩ := bindE_ok h6
+      sorry
+    · rw [if_neg hl] at h
+      exact absurd (Prod.mk.inj (throwE_mem h)).1 (by intro x; cases x)
+  | _ => exact (fail_no (liftE_ok h)).elim
+
 /-- The shape of an ok outcome of the frame decoder. -/
 def FrameShape (cap : ArchCap) (cte : CslotPtr) (inv : ArchInvocation) : Prop :=
   inv = .invokePage (.pageUnmap cap cte) ∨ (∃ ptr, inv = .invokePage (.pageGetAddr ptr)) ∨
