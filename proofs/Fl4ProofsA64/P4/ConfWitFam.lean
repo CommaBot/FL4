@@ -89,16 +89,16 @@ theorem jS_witSt {f : WFam} (h : FamOk f) : WitSt (jS f) where
     unfold jK at hk
     split_ifs at hk with h0 h1 h2 h3 h4 h5 h6
     · cases hk; exact Or.inl ⟨_, rfl, h.n0⟩
-    · cases hk; exact Or.inr (Or.inl ⟨_, rfl, h1, h.t1⟩)
-    · cases hk; exact Or.inr (Or.inr (Or.inl ⟨_, rfl, h2⟩))
-    · cases hk; exact Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, h3, h.rp, h.rpt⟩)))
+    · cases hk; exact Or.inr (Or.inl ⟨_, rfl, by rw [h1]; decide, h.t1⟩)
+    · cases hk; exact Or.inr (Or.inr (Or.inl ⟨_, rfl, by rw [h2]; decide⟩))
+    · cases hk; exact Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, by rw [h3]; decide, h.rp, h.rpt⟩)))
     · cases hk
-      refine Or.inr (Or.inr (Or.inr (Or.inr ⟨1, csF, rfl, h4, fun l c hc => ?_⟩)))
+      refine Or.inr (Or.inr (Or.inr (Or.inr ⟨1, csF, rfl, by rw [h4]; decide, fun l c hc => ?_⟩)))
       unfold csF at hc
       split_ifs at hc
       · cases hc; exact Or.inr ⟨2, 0, rwF, rfl, by decide⟩
       · cases hc; exact Or.inl rfl
-    · cases hk; exact Or.inr (Or.inl ⟨_, rfl, h5, h.t5⟩)
+    · cases hk; exact Or.inr (Or.inl ⟨_, rfl, by rw [h5]; decide, h.t5⟩)
     · cases hk; exact Or.inl ⟨_, rfl, h.n6⟩
 
 theorem jS_witQ {f : WFam} (hq : FamQ f) : WitQ (jS f) where
@@ -107,6 +107,7 @@ theorem jS_witQ {f : WFam} (hq : FamQ f) : WitQ (jS f) where
     unfold jK at hk
     split_ifs at hk with h0 h1 h2 <;> try (cases hk; done)
     cases hk
+    subst h2
     obtain ⟨rfl, hst⟩ := hq.q u hu
     exact ⟨f.t5, by simp [jS_kheap, jK], hst⟩
   capEp := fun p n cs l e b R hk hc => by
