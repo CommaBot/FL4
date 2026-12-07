@@ -132,7 +132,7 @@ theorem SendK2.setState (hm : aag.mayEditReadyQueues) (k : SendK2 aag σ0 σb p 
       ∀ r' ko, (∀ a b, ko ≠ .schedContext a b) → r' ≠ r → σ.kheap r' = some ko → x.2.kheap r' = some ko := by
   unfold setThreadState at h
   obtain ⟨⟨u, s1⟩, h1, h2⟩ := bind_mem h
-  obtain ⟨t, hk, e⟩ := threadSet_mem h1
+  obtain ⟨t, hk, e⟩ := threadSet_memT h1
   have es : s1 = updHeap σ r (.tcb { t with tcbState := st }) := (Prod.mk.inj e).2
   subst es
   have f := (inferInstance : IsFC (setThreadStateAct (Z := Z) r)).fc _ x h2
@@ -155,7 +155,7 @@ theorem SendK2.setFault (hm : aag.mayEditReadyQueues) (k : SendK2 aag σ0 σb p 
     {x : Unit × State Z} (h : x ∈ ((threadSet (fun tcb => { tcb with tcbFault := some ex }) p : SMonad Z Unit) σ).1) :
     SendK2 aag σ0 σb p q B x.2 ∧ x.2.kheap p = some (.tcb { t with tcbFault := some ex }) ∧
       ∀ r, r ≠ p → x.2.kheap r = σ.kheap r := by
-  obtain ⟨t', hk, e⟩ := threadSet_mem h
+  obtain ⟨t', hk, e⟩ := threadSet_memT h
   rw [ht] at hk
   cases hk
   have es : x.2 = updHeap σ p (.tcb { t with tcbFault := some ex }) := (Prod.mk.inj e).2
@@ -195,7 +195,7 @@ theorem SendK2.reply (hm : aag.mayEditReadyQueues) (k : SendK2 aag σ0 σb p q B
   refine PasRefined.of_replyUpdate (p := r) (ro := ro) k.pas hk rfl rfl rfl rfl (fun t ht => ?_)
   rcases hlink ro hk t ht with h1 | h1
   · exact Or.inl h1
-  · exact Or.inr (fun ptr rr a hc ha => h1 ptr rr a (by rwa [k.caps] at hc) ha)
+  · exact Or.inr ⟨h1.edge, fun ptr rr a hc ha => h1 ptr rr a (by rwa [k.caps] at hc) ha⟩
 
 /-- Dequeuing a receiver on behalf of a thread `tl` the subject may reply to (`epVia`). -/
 theorem SendK2.epDequeueVia (hm : aag.mayEditReadyQueues) (k : SendK2 aag σ0 σb p q B σ) {t ep : ObjRef} {tl : L}

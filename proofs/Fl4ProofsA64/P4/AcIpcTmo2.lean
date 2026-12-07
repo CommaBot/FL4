@@ -67,7 +67,7 @@ theorem sendWaiting {FT : Badge → ObjRef → ObjRef → Option ObjRef → SMon
   have hc1 : s1.kheap c = some (.tcb tcf) := keep1 c _ (fun _ e => by cases e) hc6
   have hd1 : s1.kheap dest = some (.tcb td) := keep1 dest _ (fun _ e => by cases e) hd6
   obtain ⟨⟨rs, s2⟩, h3, h4⟩ := bind_mem h2
-  obtain ⟨t3, ht3, e3⟩ := threadGet_mem h3
+  obtain ⟨t3, ht3, e3⟩ := threadGet_memT h3
   rw [hd1] at ht3
   cases ht3
   have ers : rs = .blockedOnReceive ref reply pl := (Prod.mk.inj e3).1.trans hst
@@ -97,7 +97,7 @@ theorem sendWaiting {FT : Badge → ObjRef → ObjRef → Option ObjRef → SMon
       obtain ⟨w, sub, wr⟩ := hbuf b hb
       exact ⟨w, fun a ha => ⟨hauth ▸ sub ha, wr a ha⟩⟩
     obtain ⟨⟨fault, a2⟩, b2, c2⟩ := bind_mem c1
-    obtain ⟨t', ht', e'⟩ := threadGet_mem b2
+    obtain ⟨t', ht', e'⟩ := threadGet_memT b2
     rw [hc1] at ht'
     cases ht'
     have ef : fault = tcf.tcbFault := (Prod.mk.inj e').1
@@ -216,7 +216,7 @@ theorem sendWaiting {FT : Badge → ObjRef → ObjRef → Option ObjRef → SMon
   have es4 : s4 = s3 := (Prod.mk.inj e4).2
   rw [es4] at i4
   obtain ⟨⟨fault, s5⟩, i5, i6⟩ := bind_mem i4
-  obtain ⟨t5, ht5, e5⟩ := threadGet_mem i5
+  obtain ⟨t5, ht5, e5⟩ := threadGet_memT i5
   rw [hc3] at ht5
   cases ht5
   have efault : fault = tcf.tcbFault := (Prod.mk.inj e5).1
