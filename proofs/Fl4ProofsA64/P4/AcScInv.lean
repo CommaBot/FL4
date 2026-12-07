@@ -180,17 +180,21 @@ theorem tcbSc_step (hmq : aag.mayEditReadyQueues) {σ : State Z} {t : ObjRef} {v
 theorem updateSc_link_step {σ : State Z} {p : ObjRef} {f : SchedContext → SchedContext} {y : Unit × State Z}
     (hp : PasRefined aag σ) (hown : aag.objAbs p = aag.subject)
     (hf : ∀ s t, (f s).scTcb = some t → s.scTcb = some t ∨ (aag.objAbs p, Auth.schedBind, aag.objAbs t) ∈ aag.policy)
-    (h : y ∈ ((updateSchedContext p f : SMonad Z Unit) σ).1) : Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+    (h : y ∈ ((updateSchedContext p f : SMonad Z Unit) σ).1)
+    (hr : ∀ s, ∀ r ∈ (f s).scReplies, r ∈ s.scReplies ∨ (aag.objAbs p, Auth.schedBind, aag.objAbs r) ∈ aag.policy := by
+      intro s r h; exact Or.inl (by first | exact h | simp_all)) : Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
   obtain ⟨s, n, hk, rfl⟩ := updateSchedContext_mem h
-  exact ⟨Integrity.of_scUpd σ p s _ n hk (IntegrityAtomic.lrefl _ _ (by rw [hown]; rfl)), hp.of_scLink hk (hf s)⟩
+  exact ⟨Integrity.of_scUpd σ p s _ n hk (IntegrityAtomic.lrefl _ _ (by rw [hown]; rfl)), hp.of_scLink hk (hf s) (hr s)⟩
 
 /-- `setScObjRef`: the same, for a record-field update. -/
 theorem setSc_link_step {α : Type} {f : (α → α) → SchedContext → SchedContext} {σ : State Z} {p : ObjRef} {v : α}
     {y : Unit × State Z} (hp : PasRefined aag σ) (hown : aag.objAbs p = aag.subject)
     (hf : ∀ s t, (f (fun _ => v) s).scTcb = some t → s.scTcb = some t ∨
       (aag.objAbs p, Auth.schedBind, aag.objAbs t) ∈ aag.policy)
-    (h : y ∈ ((setScObjRef f p v : SMonad Z Unit) σ).1) : Integrity aag σ y.2 ∧ PasRefined aag y.2 :=
-  updateSc_link_step hp hown hf h
+    (h : y ∈ ((setScObjRef f p v : SMonad Z Unit) σ).1)
+    (hr : ∀ s, ∀ r ∈ (f (fun _ => v) s).scReplies, r ∈ s.scReplies ∨ (aag.objAbs p, Auth.schedBind, aag.objAbs r) ∈ aag.policy := by
+      intro s r h; exact Or.inl (by first | exact h | simp_all)) : Integrity aag σ y.2 ∧ PasRefined aag y.2 :=
+  updateSc_link_step hp hown hf h hr
 
 /-- A notification's scheduling-context link written with `reset` authority from the subject; a new link needs its
 `schedBind` edge in the policy. -/
