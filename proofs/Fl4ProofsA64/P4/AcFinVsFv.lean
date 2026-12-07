@@ -255,7 +255,7 @@ theorem invalidateAsidEntry_fv (asid : Asid) : FVm (invalidateAsidEntry asid : S
 
 theorem storeVmid_fv (asid : Asid) (v : Vmid) : FVm (storeVmid asid v : SMonad Z Unit) := by
   unfold storeVmid
-  exact updateAsidMap_fv _ _
+  exact updateAsidMap_fv (Z := Z) _ _
 
 theorem findFreeVmid_fv : FVm (findFreeVmid : SMonad Z Vmid) := by
   unfold findFreeVmid
