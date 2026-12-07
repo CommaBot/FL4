@@ -66,10 +66,11 @@ theorem extKindOfAsid_mem {σ : State Unit} {asid : Asid} {y : Option ExtRootKin
   have e : y = ((match asidRootKind σ asid with | some .stage1 => none | k => k), σ) := pure_mem h2
   rw [e]
   refine ⟨rfl, fun k hk => ?_⟩
+  clear h h2 hz e
   revert hk
   cases asidRootKind σ asid with
   | none => simp
-  | some k0 => cases k0 <;> simp_all
+  | some k0 => cases k0 <;> simp
 
 theorem pure_null {σ : State Unit} {x : (Cap × Cap) × State Unit}
     (h : x ∈ ((pure (Cap.nullCap, Cap.nullCap) : SMonad Unit (Cap × Cap)) σ).1) (hp : PasRefined aag σ) :
@@ -105,7 +106,7 @@ theorem finArm_frame (hK : ∀ σ σ' : State Unit, NvEq σ σ' → K σ → K �
     obtain ⟨⟨k, s1⟩, hy1, h1⟩ := bind_mem hx
     obtain ⟨hs1, -⟩ := extKindOfAsid_mem hy1
     simp only at hs1
-    subst hs1
+    subst hs1.symm
     cases k with
     | none =>
       exact bindNull_vs (fun y hy => VsOut.of_step (unmapPage_step hp (hRA σ hk) sz asid va p hasid hy)) h1
@@ -174,7 +175,7 @@ theorem finArm_pt (hK : ∀ σ σ' : State Unit, NvEq σ σ' → K σ → K σ')
         obtain ⟨⟨k, s1⟩, hy1, h1⟩ := bind_mem hx
         obtain ⟨hs1, -⟩ := extKindOfAsid_mem hy1
         simp only at hs1
-        subst hs1
+        subst hs1.symm
         cases k <;> exact pure_null h1 hp
       | true =>
         have e : fl4FinaliseCap (.archObjectCap (.pageTableCap p .normalPtT (some (asid, va)))) true =
@@ -186,7 +187,7 @@ theorem finArm_pt (hK : ∀ σ σ' : State Unit, NvEq σ σ' → K σ → K σ')
         obtain ⟨⟨k, s1⟩, hy1, h1⟩ := bind_mem hx
         obtain ⟨hs1, hne⟩ := extKindOfAsid_mem hy1
         simp only at hs1
-        subst hs1
+        subst hs1.symm
         cases k with
         | none =>
           exact bindNull_vs (fun y hy => VsOut.of_step (unmapPageTable_step hp (hRA σ hk) asid va p hasid hy)) h1
