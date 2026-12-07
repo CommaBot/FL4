@@ -24,6 +24,7 @@ variable {σ0 σ σ' : State Z} {p : ObjRef} {B : Set ObjRef}
 theorem SendK.donateWake (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {n sc : ObjRef} {s : SchedContext}
     {m : Nat} (hsc : σ.kheap sc = some (.schedContext s m)) (hfree : s.scTcb = none)
     (hnot : (aag.subject, .notify, aag.objAbs n) ∈ aag.policy)
+    (hrecv : (aag.objAbs p, .receive, aag.objAbs n) ∈ aag.policy)
     (hlink : (aag.objAbs n, .sigDonate, aag.objAbs sc) ∈ aag.policy)
     (hbp : (aag.objAbs sc, .schedBind, aag.objAbs p) ∈ aag.policy)
     {tp : Tcb} (htp : σ.kheap p = some (.tcb tp))
@@ -51,7 +52,8 @@ theorem SendK.donateWake (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ
       have : p = t := Option.some.inj ht
       exact Or.inr (this ▸ hbp))
     (fun _ _ _ r hr => Or.inl hr)
-    (fun y m' _ => IntegrityAtomic.scNtfnDonate y m' (some p) n aag.subject rfl hnot hlink)
+    (fun y m' hy => IntegrityAtomic.scNtfnDonate y m' (some p) n aag.subject rfl hnot hlink
+      (by rw [hsc] at hy; cases hy; exact hfree) ⟨p, rfl, hrecv⟩)
   have hsp : p ≠ sc := by
     intro e'
     rw [e', hsc] at htp
@@ -125,7 +127,7 @@ theorem SendK.maybeDonateWake (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p
     have hlink : (aag.objAbs n, .sigDonate, aag.objAbs sc) ∈ aag.policy :=
       k.pas.objs _ _ _ (.ntfnSc n sc ⟨nt, hnt, ensc.symm.trans hs⟩)
     have hbp : (aag.objAbs sc, .schedBind, aag.objAbs p) ∈ aag.policy := PolicyWf.donate k.pas.wf hrecv hlink
-    obtain ⟨k4, hp4, hq4, hsc4⟩ := k.donateWake hm hsc (est.symm.trans hfree) hnot hlink hbp htp b1
+    obtain ⟨k4, hp4, hq4, hsc4⟩ := k.donateWake hm hsc (est.symm.trans hfree) hnot hrecv hlink hbp htp b1
     have f := (inferInstance : IsFC (schedContextResume (Z := Z) sc)).fc _ _ b2
     refine ⟨k4.fc hm f, some sc, f.keep_obj hp4 (fun _ _ e => by cases e), Or.inr ⟨?_, sc, rfl, hlink⟩, sc, fun q a b => ?_, ?_⟩
     · rw [← eo1]; exact hnone

@@ -151,7 +151,7 @@ theorem atomic_tcbStep {aag : PASA L} {activate : Prop} {subjects : Set L} {l : 
       subst h
       refine ⟨_, rfl, fun hrn => ?_⟩
       simp [hst] at hrn
-  | scNtfnDonate _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | scNtfnDonate _ _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | tcbActivateRegs t hrs hact =>
     refine ⟨fun t' h => ?_, fun t0 h => ?_⟩
     · simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
@@ -328,7 +328,7 @@ theorem atomic_tcbBlk {aag : PASA L} {activate : Prop} {subjects : Set L} {l : L
   | replyDropKeep _ _ _ _ => exact none_tcb (by simp)
   | asidPool _ _ _ => exact none_tcb (by simp)
   | vcpu _ _ => exact none_tcb (by simp)
-  | scNtfnDonate _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
+  | scNtfnDonate _ _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
   | tcbSend t regs ep hd => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
   | tcbBoundWake t regs ep ntfn sc' f' s' hr hb hs hn hrc hsc => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
   | tcbCallDonate t regs ep sc hd hn hs => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))
