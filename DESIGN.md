@@ -538,18 +538,18 @@ The combined theorem asks its platform and policy premises of every call (for ex
 | `finRest` | the final-cap arms of `fl4FinaliseCap` keep `FinK` | [W] | S2f |
 | `archFin` | arch-cap finalisation | [W] | S4 (S4e); wiring is L2's next item, awaiting approval |
 | `del`, `delSrc` | `capDeleteOne` keeps `Integrity ∧ PasRefined` and the source cap | [J] | S2f |
-| `noVM` | the current thread is not `runningVM` at the post-budget record | [S] | S4d follow-up |
+| `noVM` | the current thread is not `runningVM` at the post-budget record | [S] | none: stays a premise (Architect ruling: an entry-event fact), proved at `w1` in the witnesses |
 | `hooks` | `RestHooksA` at the post-budget record (next table) | mixed | see below |
-| `preempt` | `FinFacts ∧ NoVirtNext` between the preemption budget step and the interrupt | [S] | line (b) (`FinFacts`); S4 (`NoVirtNext`) |
-| `finish` | `FinFacts` at the outcome | [S] | line (b) |
+| `preempt` | `FinFacts ∧ NoVirtNext` between the preemption budget step and the interrupt | [S] | S1b ② and ① (`FinFacts`); S4 (`NoVirtNext`) |
+| `finish` | `FinFacts` at the outcome | [S] | S1b ② and ① |
 
 | `RestHooksA` field | Meaning | Kind | Owner line |
 |---|---|---|---|
-| `hk` | `TcbHooks`: facts about the TCB invocations (suspend, restart, the scheduling hook, register and flag frames) | [J] | S2f (suspend, restart); S3b (the rest) |
-| `hnw` | a frame cap's object does not wrap the address space | [J] | S3b (from `FrameNoWrapA`) |
-| `fin` | `FinFacts`: no pending yield, no `runningVM` thread, no notification-bound thread receive-blocked | [S] | line (b) |
-| `hne` | no held SchedContext cap names the idle SC | [J] | L3 |
-| `hYield` | `YieldPre` for the SchedContext yield | [J] | line (b) |
+| `hk` | `TcbHooks`: facts about the TCB invocations (suspend, restart, the scheduling hook, register and flag frames) | [J] | S2f c1 (`susp`, `restart`); S2f-follow+ (`sched` via `InstKeeps`, `rr`); `sf` not assigned |
+| `hnw` | a frame cap's object does not wrap the address space | [J] | L2, next (from `AcInvFrA`) |
+| `fin` | `FinFacts`: no pending yield, no `runningVM` thread, no notification-bound thread receive-blocked | [S] | S1b ② and ① |
+| `hne` | no held SchedContext cap names the idle SC | [J] | S2f-follow+ (derived from the entry) |
+| `hYield` | `YieldPre` for the SchedContext yield | [J] | S1b ① (after delta 6) |
 
 `SysScopeA` is separate: it holds the scope premises of P3's body refinements, which are not P4 debt.
 
