@@ -29,7 +29,7 @@ theorem SendK.donateWake (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ
     {tp : Tcb} (htp : σ.kheap p = some (.tcb tp))
     {x : Unit × State Z} (h : x ∈ ((schedContextDonate sc p : SMonad Z Unit) σ).1) :
     SendK aag σ0 p B x.2 ∧ x.2.kheap p = some (.tcb { tp with tcbSchedContext := some sc }) ∧
-      (∀ q, q ≠ p → q ≠ sc → x.2.kheap q = σ.kheap q) ∧ ∃ s2 m2, x.2.kheap sc = some (.schedContext s2 m2) := by
+      (∀ q, q ≠ p → q ≠ sc → x.2.kheap q = σ.kheap q) ∧ ∃ s2, x.2.kheap sc = some (.schedContext s2 m) := by
   unfold schedContextDonate at h
   obtain ⟨⟨fo, s0⟩, h1, h2⟩ := bind_mem h
   obtain ⟨s', n', hk', e⟩ := getScObjRef_mem h1
@@ -63,10 +63,12 @@ theorem SendK.donateWake (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ
   have htq' : s7.kheap p = some (.tcb tq) := htq
   rw [htp7] at htq'
   cases htq'
-  have e7' : s7 = updHeap σ sc (.schedContext (scTcbUpdate (fun _ => some p) s) m) := e7
+  have e7' : s7 = updHeap σ sc (.schedContext (scTcbUpdate (fun _ => some p) s3) n3) := e7
+  have hsm := KernelObject.schedContext.inj (Option.some.inj (hk3.symm.trans hsc))
   refine ⟨k8, by rw [e8, updHeap_eq], fun q a b => ?_, ?_⟩
   · rw [e8, updHeap_ne a, e7', updHeap_ne b]
-  · refine ⟨_, _, ?_⟩
+  · obtain ⟨rfl, rfl⟩ := hsm
+    refine ⟨_, ?_⟩
     rw [e8, updHeap_ne (Ne.symm hsp), e7', updHeap_eq]
 
 /-- **`maybeDonateSc p n`** to the deferred thread `p` that receives on `n` (the subject notifies `n`). -/
@@ -130,7 +132,7 @@ theorem SendK.maybeDonateWake (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p
     · have h := f.kheap q
       exact NE.trans (Or.inl (hq4 q a b)) h
     · intro s' m' hk'
-      obtain ⟨s2, m2, h2⟩ := hsc4
+      obtain ⟨s2, h2⟩ := hsc4
       rw [hsc] at hk'
       cases hk'
       obtain ⟨s3, h3, _⟩ := f.keep_sc h2
