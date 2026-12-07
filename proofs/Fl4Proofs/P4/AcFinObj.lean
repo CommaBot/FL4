@@ -30,14 +30,14 @@ def ObjShrink : KernelObject → KernelObject → Prop
       (∀ r ∈ s'.scReplies, r ∈ s.scReplies) ∧ (s'.scYieldFrom = s.scYieldFrom ∨ s'.scYieldFrom = none)
   | _, _ => False
 
-/-- The FPU view of one object. -/
-def finObjFpu (hw : FpuState) : KernelObject → Option FpuState
-  | .tcb t => some (if t.tcbArch.tcbCurFpu = true then hw else t.tcbArch.tcbContext.userFpuState)
+/-- The saved FPU image of one object (x86: the FPU owner is a state fact, so `hw` is not read). -/
+def finObjFpu (_hw : FpuState) : KernelObject → Option FpuState
+  | .tcb t => some t.tcbArch.tcbContext.userFpuState
   | _ => none
 
-theorem fpuOfState_fin (hw : FpuState) (σ : State Z) (t : ObjRef) :
-    fpuOfState hw σ t = (σ.kheap t).bind (finObjFpu hw) := by
-  unfold fpuOfState tcbOf
+theorem tcbSaved_fin (hw : FpuState) (σ : State Z) (t : ObjRef) :
+    (tcbOf σ t).map (fun x => x.tcbArch.tcbContext.userFpuState) = (σ.kheap t).bind (finObjFpu hw) := by
+  unfold tcbOf
   cases h : σ.kheap t with
   | none => simp
   | some ko => cases ko <;> simp [finObjFpu]
@@ -80,10 +80,13 @@ theorem Integrity.of_finObj {σ : State Z} {p : ObjRef} {old new : KernelObject}
     rw [hv]
     exact ⟨rfl, VcpuRunRel.refl _ _⟩
   fpu x := fun _ => by
-    rw [fpuOfState_fin, fpuOfState_fin]
+    refine fpuOfState_congr ?_ rfl rfl
+    let hw : FpuState := readFpuStateVal σ.machineState.machineStateRest
+    rw [tcbSaved_fin hw, tcbSaved_fin hw]
     by_cases hx : x = p
     · subst hx; simp [updHeap, hold, hfpu]
     · simp [updHeap, Function.update_of_ne hx]
+  io p := Or.inl rfl
 
 theorem ObjShrink.nonVs {old new : KernelObject} (h : ObjShrink old new) : ¬ IsVsObj old ∧ ¬ IsVsObj new := by
   rcases old with _ | _ | _ | _ | _ | _ | a <;> rcases new with _ | _ | _ | _ | _ | _ | b <;>
@@ -245,7 +248,10 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
       | lookup asid pp root h1 h2 => exact .lookup_of_keep hK h1 h2)
     irqs := fun l a l' h => hp.irqs l a l' (by
       cases h with
-      | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2) }
+      | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2)
+    io := fun l a l' hs => hp.io l a l' (by
+      cases hs with
+      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by simpa [cs] using h1) h2 h3) }
   · obtain ⟨t, ht, -, -, -, -, hd, -⟩ := tc q tq (by unfold tcbOf; rw [hq])
     rw [hd]
     refine hp.domMap q t ?_
