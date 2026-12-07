@@ -2870,4 +2870,5 @@ import Fl4ProofsA64.P4.AcSignalBound3
 import Fl4ProofsA64.P4.AcSignalBound4
 import Fl4ProofsA64.P4.AcEntryFaultE1
 import Fl4ProofsA64.P4.AcWitFaultE1
+import Fl4ProofsA64.P4.AcWitIpcFault
 import Fl4ProofsA64.P4.AcAwakenK
