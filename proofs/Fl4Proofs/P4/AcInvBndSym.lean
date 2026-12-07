@@ -53,6 +53,43 @@ theorem JAtZ.scNtfnBack (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) :
   rw [this]
   simp [Notif.optRef, hc0]
 
+/-- **`BndSym` clause 2**: a notification's bound TCB is bound to that notification. -/
+theorem JAtZ.ntfnBoundBack (J : JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ) :
+    ∀ n xn t, σ.kheap n = some (.notification xn) → xn.ntfnBoundTcb = some t →
+      ∃ x, σ.kheap t = some (.tcb x) ∧ x.tcbBoundNotification = some n := by
+  intro n xn t hk hb
+  obtain ⟨nu, hNu, rfl⟩ := J.obj.ntfn n xn hk
+  have hE := J.blk.2.2.1.2.2
+  obtain ⟨xn', hk', hrelN⟩ := J.xtop.ipc.ntfn nu hNu
+  rw [hk] at hk'
+  cases hk'
+  have e : P1.ntfnBtA nu = Notif.nBoundA nu := by unfold P1.ntfnBtA Notif.nBoundA; rfl
+  have hb' := hrelN.bound
+  rw [hb, ← e] at hb'
+  have w0 : L.mem s (P1.ntfnBtA nu) ≠ 0#u64 := by
+    intro h0
+    simp [Notif.optRef, h0] at hb'
+  have hnb : (L.mem s (P1.ntfnBtA nu)).bv = t := by
+    have h1 : Notif.optRef (L.mem s (P1.ntfnBtA nu)) = some t := hb'.symm
+    unfold Notif.optRef at h1
+    rw [if_neg w0] at h1
+    exact Option.some.inj h1
+  have hNH : nu ∈ P1.Heap.ntfns H := J.zH.2.2.2 nu hNu
+  have hwT : L.mem s (P1.ntfnBtA nu) ∈ P1.Heap.tcbs H := (hE.ntb nu hNH).ne0 w0
+  have hwZ : L.mem s (P1.ntfnBtA nu) ∈ Z.T := by rw [J.tcbs_eq.1]; exact hwT
+  have nt : L.mem s (P1.boundA (L.mem s (P1.ntfnBtA nu))) = nu := hE.bs.nt nu hNH w0
+  obtain ⟨x, hx, hrelT⟩ := J.xtop.ipc.tcb _ hwZ
+  refine ⟨x, by rw [← hnb]; exact hx, ?_⟩
+  have eT : Endp.tBoundA (L.mem s (P1.ntfnBtA nu)) = P1.boundA (L.mem s (P1.ntfnBtA nu)) := by
+    unfold Endp.tBoundA P1.boundA; rfl
+  rw [hrelT.bound, eT, nt]
+  have : nu ≠ 0#u64 := fun e => by
+    have h0 := J.kern.h0
+    have h1 : H nu = some .ntfn := hNH
+    rw [e, h0] at h1
+    cases h1
+  simp [Notif.optRef, this]
+
 end
 
 end
