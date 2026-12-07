@@ -93,7 +93,7 @@ def cnP : SenderPayload := { senderBadge := 7, senderCanGrant := false, senderCa
 theorem ntfn_ok {o : Notification} (ho : o = nIdle ∨ o = nAct) : o.ntfnSc = none := by rcases ho with rfl | rfl <;> rfl
 
 theorem gF_peer (y : ObjRef) (hy : y ≠ 0) : EpPeer (wAag gF ExL.lo) y 2 :=
-  ⟨.syncSend, Or.inl rfl, by simp [wAag, gF, hy]⟩
+  ⟨.syncSend, Or.inl rfl, by simp [wAag, gF] <;> exact hy⟩
 
 theorem gF_canRead {x : ObjRef} (hx : x ≠ 0) : (wAag gF ExL.lo).canRead x := by
   show SubjectReads gF ExL.lo ((wAag gF ExL.lo).objAbs x)
@@ -181,15 +181,18 @@ theorem tops_wit {o : Notification} (ho : o = nIdle ∨ o = nAct) :
     RecvReplyPre (wAag gF ExL.lo) 1 2 3 (jS (fBound o)) := by
   intro _
   have p5 := gF_peer 5 (by decide)
-  refine ⟨Or.inl (Or.inl ⟨5, fSend_head none o, p5⟩), Or.inl (Or.inr ⟨(5, 3), fSend_call o, p5⟩),
-    Or.inl (Or.inl ⟨5, fSend_head none o, p5⟩), Or.inl (Or.inr ⟨(5, 3), fSend_call o, p5⟩),
+  have pa : PartA (wAag gF ExL.lo) 1 2 false (jS (fSend none o)) := ⟨5, fSend_head none o, p5⟩
+  have pb : PartB (wAag gF ExL.lo) 1 2 false (jS (fSend (some 3) o)) := ⟨(5, 3), fSend_call o, p5⟩
+  refine ⟨Or.inl pa, Or.inl pb, Or.inl (show PartA (wAag gF ExL.lo) 1 2 false _ ∨ PartB (wAag gF ExL.lo) 1 2 false _ from Or.inl pa),
+    Or.inl (show PartA (wAag gF ExL.lo) 1 2 false (jS (fSend (some 3) o)) ∨ PartB (wAag gF ExL.lo) 1 2 false _ from
+      Or.inr pb),
     Or.inr (Or.inl ⟨rfl, fBase_wait o, fBase_nr o⟩),
     Or.inl (Or.inl ⟨(5, plP), fRecv_head plP rfl o, p5⟩), Or.inl (Or.inl ⟨(5, clP), fRecv_head clP rfl o, p5⟩),
     Or.inl (Or.inl ⟨(5, clP), fRecv_call clP rfl o, rfl, p5⟩), Or.inl (Or.inl ⟨(5, cnP), fRecv_call cnP rfl o, rfl, p5⟩),
     Or.inl (Or.inr (Or.inl ⟨rfl, fBase_wait o, fBase_ns o, fBase_quiet o⟩)),
     Or.inl (Or.inr ⟨fBase_reply_wait o, fBase_ns o, fBase_quiet o, fun y h => by
       rw [k3_of] at h; simp only [Option.some.injEq, KernelObject.reply.injEq] at h; subst h; rfl⟩),
-    Or.inr ⟨1, fBound_active o, fBound_edge⟩, Or.inr ⟨1, ⟨fBound_active o, fBound_edge⟩, _, k3_of _, rfl⟩⟩
+    Or.inr ⟨6, fBound_active o, fBound_edge⟩, Or.inr ⟨6, ⟨fBound_active o, fBound_edge⟩, _, k3_of _, rfl⟩⟩
 
 end
 
