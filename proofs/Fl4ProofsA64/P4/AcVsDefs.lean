@@ -175,6 +175,17 @@ theorem VsKeepA.of_heap {σ σ' : State Z} (hk : σ'.kheap = σ.kheap)
     (ha : σ'.archState.armAsidTable = σ.archState.armAsidTable) : VsKeepA σ σ' :=
   VsKeepA.ofKey (Prod.ext (by funext q; show vsOf (σ'.kheap q) = vsOf (σ.kheap q); rw [hk]) ha)
 
+/-- Every object that differs is a non-VSpace object replaced by a non-VSpace object. -/
+theorem VsKeepA.of_diff {σ σ' : State Z}
+    (hd : ∀ x, σ'.kheap x = σ.kheap x ∨ ∃ o o', σ.kheap x = some o ∧ σ'.kheap x = some o' ∧ ¬ IsVsObj o ∧ ¬ IsVsObj o')
+    (ha : σ'.archState.armAsidTable = σ.archState.armAsidTable) : VsKeepA σ σ' := by
+  refine VsKeepA.ofKey (Prod.ext ?_ ha)
+  funext x
+  show vsOf (σ'.kheap x) = vsOf (σ.kheap x)
+  rcases hd x with e | ⟨o, o', h1, h2, n1, n2⟩
+  · rw [e]
+  · rw [h1, h2]; simp [vsOf, n1, n2]
+
 theorem VsKeepA.rootShift {σ σ' : State Z} (h : VsKeepA σ σ') (r : ObjRef) :
     rootShift (σ'.kheap r) = rootShift (σ.kheap r) := by
   rw [← rootShift_vsOf (σ'.kheap r), h.vs r, rootShift_vsOf]
