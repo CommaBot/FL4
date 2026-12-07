@@ -128,11 +128,11 @@ theorem receiveIpc_reads_respects (aag : PASA L) (l : L) (block : Bool) (badge :
       ((block = true ∧ EpWaitPre aag p e σ ∧ NoSender e σ ∧ Unbound p σ) ∨
         (block = false ∧ (∃ x, σ.kheap p = some (.tcb x)) ∧ (∃ q, σ.kheap e = some (.endpoint q)) ∧ NoSender e σ ∧ Unbound p σ))) →
       UnboundTcb p σ := by
-    rintro σ (⟨i, h, -⟩ | ⟨-, h⟩ | ⟨-, h⟩)
+    rintro σ (⟨i, h, -⟩ | ⟨-, hw, -, hu⟩ | ⟨-, hx, -, -, hu⟩)
     · obtain ⟨-, -, xr, -, hkr, -⟩ := h.xfer
       exact ⟨⟨xr, hkr⟩, h.unbound⟩
-    · exact ⟨h.1.thread, h.2.2.2⟩
-    · exact ⟨h.2.1, h.2.2.2.2⟩
+    · exact ⟨hw.thread, hu⟩
+    · exact ⟨hx, hu⟩
   exact hpn.or hbd
     (fun s t hI hA hs ⟨n, ht, -⟩ => unbound_not_bound hp hI hA (unb s hs) ht)
     (fun s t hI hA ⟨n, hs, -⟩ ht => bound_not_unbound hp hI hA hs (unb t ht))
