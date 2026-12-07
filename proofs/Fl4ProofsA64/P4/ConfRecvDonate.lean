@@ -181,7 +181,7 @@ theorem receiveIpc_calldon_reads_respects (aag : PASA L) (l : L) (p e d r sc : O
     ReadsRespects aag l (DonRecvCall p e d r pl sc)
       (receiveIpc p (.endpointCap e badge R) block (.replyCap r m) : SMonad Unit Unit) := by
   refine ReadsRespects.of_outcome_unit aag l (fun σ => recvDonStep σ p e d r pl.senderBadge sc)
-    (fun σ h => congrArg Prod.fst (receiveIpc_calldon_out h badge R block)) (fun s t hI hA hs ht => ?_)
+    (fun σ h => congrArg Prod.fst (receiveIpc_calldon_out h badge R m block)) (fun s t hI hA hs ht => ?_)
   have w := recv_equiv_g hd hI hA hs.toSendHeadG ht.toSendHeadG
   obtain ⟨c, n, xd, xp, y, hsc, -, -, -, hd1, -, hp1, -, hy1, es⟩ := recvDon_facts hs
   obtain ⟨c', n', xd', xp', y', hsc', -, -, -, hd1', -, hp1', -, hy1', et⟩ := recvDon_facts ht
