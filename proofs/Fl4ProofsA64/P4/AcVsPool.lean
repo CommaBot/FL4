@@ -204,7 +204,7 @@ theorem storeAsidPoolEntry_step {σ : State Z} (hp : PasRefined aag σ) {pl R : 
         exact absurd (by simp [IsVsObj]) hnv
     · simp [updHeap, Function.update_of_ne hq]
   refine ⟨Integrity.of_ownedUpd σ _ _ hm.own, ?_⟩
-  refine hp.of_vsGrow hnv rfl rfl (fun q y hy => ?_) (fun hi p0 hp0 => hp0) (fun asid' pp root f' ht hf he => ?_)
+  refine hp.of_vsGrow hnv rfl rfl (fun q y hy => ?_) (fun hi p0 hp0 => Or.inl hp0) (fun asid' pp root f' ht hf he => ?_)
   · exact stateVrefs_poolGrow (σ' := updHeap σ pl (.archObj (.asidPool (Function.update f (asidLowBitsOf asid) (some (.asidPoolVSpace R)))))) hk rfl rfl rfl hm q y hy
   · by_cases hpp : pp = pl
     · subst hpp
@@ -218,10 +218,10 @@ theorem storeAsidPoolEntry_step {σ : State Z} (hp : PasRefined aag σ) {pl R : 
         exact hm.lookup asid' hl ht
       · left
         simp [Function.update_of_ne hl] at he
-        exact ⟨f, hk, he⟩
+        exact ⟨ht, f, hk, he⟩
     · left
       simp only [updHeap, Function.update_of_ne hpp] at hf
-      exact ⟨f', hf, he⟩
+      exact ⟨ht, f', hf, he⟩
 
 /-- **`performAsidPoolInvocation` (assign) keeps `Integrity` and `PasRefined`.** Premises ([J-slot], [W-cap]): the slot
 is the subject's and holds the page-table cap, and the cap with the ASID set satisfies `CapPolicyOk`. -/
