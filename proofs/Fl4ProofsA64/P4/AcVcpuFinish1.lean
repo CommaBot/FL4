@@ -74,14 +74,13 @@ theorem TailForm.asUser {σ0 : State Unit} {ct : ObjRef} {t : Tcb} {σ : State U
   rw [e6, e5]
   rw [hσ] at hk
   simp only [Function.update_self, Option.some.injEq, KernelObject.tcb.injEq] at hk
-  have htc : tc.tcbArch.tcbContext.userFpuState = t.tcbArch.tcbContext.userFpuState := by
-    first | (rw [← hk]; rfl) | (rw [hk]; rfl)
   obtain ⟨r', hr0⟩ := hf _ _ h3.1
   have hr'' : uc' = ⟨(archTcbContextGet tc.tcbArch).userFpuState, r'⟩ := hr0
   refine ⟨r', s, r, A, ?_⟩
   rw [hσ]
   simp only [updHeap, Function.update_idem, archTcbContextSet, archTcbContextGet, setRegs] at hr'' ⊢
-  rw [hr'', htc]
+  rw [hr'', ← hk]
+  try rfl
 
 end
 
