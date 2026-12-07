@@ -93,14 +93,16 @@ theorem unknownFront_recA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (number 
   have ht : t = L.curW s := by
     have h := eq_of_spec_fd (sched.cur_thread.spec (L := L) s)
     rw [e1] at h
-    exact Result.ok.inj h
+    injection h
   subst ht
   have hn : next = L.mem s (regWA t layout.reg.NEXT_IP) := by
     rw [tcb_reg_eqA] at e2
-    exact (Result.ok.inj e2).symm
+    injection e2 with e2'
+    exact e2'.symm
   have hs1 : s1 = L.wr s (Endp.regA t layout.reg.FAULT_IP) v := by
     rw [hn] at e3
-    exact (Result.ok.inj (e3.symm.trans hset))
+    have := e3.symm.trans hset
+    injection this
   subst hs1
   have hCh := hCharge Q1 R1 _ pc I2.J
   have mem0 : ∀ τPC τ2 (b : Bool), fl4SyscallFaultIP (Z := Unit) σ.curThread σ = ({((), τPC)}, False) →
@@ -135,11 +137,7 @@ theorem unknownFront_recA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z) (number 
       rintro r ⟨υ, mem, h, B⟩
       refine ⟨υ, mem0 _ _ true pc ?_, h, B.1⟩
       rw [fl4BudgetFault, nd_bind_oneSc bspec]; exact mem
-  simp only [kBodyA, e1, e4, lift, bind_ok]
-  rw [tcb_reg_eqA, bind_ok]
-  simp only [lift, bind_ok]
-  rw [← hv, hset, bind_ok, e4]
-  simp only [lift, bind_ok]
+  simp only [kBodyA, e1, e2, e3, e4, lift, bind_ok]
   rcases hb with ⟨hT, hx⟩ | ⟨hT, ct1, hr, hf, -⟩
   · have hT' : (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS != 0#u64) = true := by simpa using hT
     simp only [hT', ↓reduceIte, hx, bind_ok]
