@@ -90,7 +90,7 @@ theorem PasRefined.of_scTcbSet {σ σ' : State Z} {p t : ObjRef} {s : SchedConte
   | .replyCapTcb _ _ _ _ h1 =>
     obtain ⟨r', hc, ha, rep, hr, ht⟩ := h1
     exact hp.objs _ _ _ (.replyCapTcb _ _ _ _ ⟨r', by rwa [cs] at hc, ha, rep, nt _ _ hr (by simp), ht⟩)
-  | .vref _ _ _ h1 => exact .vref_of_keep hK h1
+  | .vref _ _ _ h1 => exact hp.objs _ _ _ (.vref_of_keep hK h1)
   | .scReply x y h1 =>
     obtain ⟨s0, n0, hv, hr⟩ := h1
     by_cases hx : x = p
