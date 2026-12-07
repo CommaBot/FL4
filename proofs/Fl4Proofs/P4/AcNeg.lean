@@ -206,7 +206,7 @@ theorem atomic_linkStep {aag : PASX L} {activate : Prop} {subjects : Set L} {l :
     exact ⟨fun sc n h => by simp at h, fun r0 h => by
       simp only [Option.some.injEq, KernelObject.reply.injEq] at h
       subst h; exact ⟨_, rfl, fun _ => Or.inl rfl⟩⟩
-  | replyDrop r t _ _ =>
+  | replyDrop r t _ _ | replyDropKeep r t _ _ =>
     exact ⟨fun sc n h => by simp at h, fun r0 h => by
       simp only [Option.some.injEq, KernelObject.reply.injEq] at h
       subst h; exact ⟨_, rfl, fun _ => Or.inl rfl⟩⟩

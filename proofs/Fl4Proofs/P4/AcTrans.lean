@@ -90,6 +90,7 @@ theorem atomic_tcbStep {aag : PASX L} {activate : Prop} {subjects : Set L} {l : 
   | scPushReply _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | epVia _ _ _ _ _ => exact none_tcb (by simp) (by simp)
   | replyDrop _ _ _ _ => exact none_tcb (by simp) (by simp)
+  | replyDropKeep _ _ _ _ => exact none_tcb (by simp) (by simp)
   | asidPool _ _ _ => exact none_tcb (by simp) (by simp)
   | vcpu _ _ => exact none_tcb (by simp) (by simp)
   | tcbSend t regs ep hd =>
@@ -272,6 +273,7 @@ theorem atomic_tcbBlk {aag : PASX L} {activate : Prop} {subjects : Set L} {l : L
   | scPushReply _ _ _ _ _ _ _ _ _ => exact none_tcb (by simp)
   | epVia _ _ _ _ _ => exact none_tcb (by simp)
   | replyDrop _ _ _ _ => exact none_tcb (by simp)
+  | replyDropKeep _ _ _ _ => exact none_tcb (by simp)
   | asidPool _ _ _ => exact none_tcb (by simp)
   | vcpu _ _ => exact none_tcb (by simp)
   | tcbSend t regs ep hd => exact TcbBlk.keep (Or.inl (by simp [blockedBR]))

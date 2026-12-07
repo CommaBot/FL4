@@ -325,6 +325,11 @@ inductive IntegrityAtomic (aag : PASX L) (activate : Prop) (subjects : Set L) (l
       (aag.objAbs t ∈ subjects ∨ aag.hasAuthToLabel subjects .reply (aag.objAbs t)) →
       IntegrityAtomic aag activate subjects l (some (.reply r))
         (some (.reply { replyTcb := none, replySc := none }))
+  /-- **FL4 MCS design clause** (S0 delta 6, S2f G-I): the same drop with the `replySc` link **kept** (a Reply object's thread
+  link is dropped while its context stack is untouched). -/
+  | replyDropKeep (r : Reply) (t : ObjRef) : r.replyTcb = some t →
+      (aag.objAbs t ∈ subjects ∨ aag.hasAuthToLabel subjects .reply (aag.objAbs t)) →
+      IntegrityAtomic aag activate subjects l (some (.reply r)) (some (.reply { r with replyTcb := none }))
   /-- l4v `arch_troa_asidpool_clear`. -/
   | asidPool (p p' : BitVec 9 → Option ObjRef) : AsidPoolIntegrity aag subjects p p' →
       IntegrityAtomic aag activate subjects l (some (.archObj (.asidPool p))) (some (.archObj (.asidPool p')))
