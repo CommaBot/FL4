@@ -95,6 +95,7 @@ theorem CapPolicyOk.stateFree {σ : State Z} {x : ObjRef} {c : Cap} (h : CapPoli
   untyped := h.untyped
   reply r r' rep t a hc _ _ _ := absurd hc (hNR r r')
   replyLbl r r' hc := absurd hc (hNR r r')
+  replyGrantOk r r' hc := absurd hc (hNR r r')
   asid := h.asid
   irq := h.irq
 
