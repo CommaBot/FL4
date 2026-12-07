@@ -132,7 +132,7 @@ theorem epOp_replyUnlinkSc (sc r : ObjRef) : EpOp (replyUnlinkSc sc r : SMonad Z
   refine EpOp.bind (epOp_getReply _) fun reply => ?_
   refine EpOp.ite ?_ ?_
   · refine EpOp.bind (EpOp.assert _) fun _ => EpOp.bind (epOp_updateSchedContext _ _) fun _ => ?_
-    refine EpOp.bind ?_ fun _ => epOp_setReplyObjRef _ _ _
+    refine EpOp.bind (α := Unit) ?_ fun _ => epOp_setReplyObjRef _ _ _
     cases scReplies.tail with
     | nil => exact EpOp.pure _
     | cons r' _ => exact epOp_setReplyObjRef _ _ _
@@ -150,7 +150,7 @@ theorem epOp_replyRemove (c r : ObjRef) : EpOp (Fl4SpecA64.replyRemove c r : SMo
   unfold Fl4SpecA64.replyRemove
   refine EpOp.bind (epOp_getReply _) fun reply => EpOp.bind (EpOp.assert _) fun _ =>
     EpOp.bind EpOp.of_ro fun rScOpt => ?_
-  refine EpOp.bind ?_ fun _ => epOp_replyUnlinkTcb _ _
+  refine EpOp.bind (α := Unit) ?_ fun _ => epOp_replyUnlinkTcb _ _
   cases rScOpt with
   | none => exact EpOp.pure _
   | some scPtr =>
