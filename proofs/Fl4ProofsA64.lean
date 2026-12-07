@@ -2726,6 +2726,7 @@ import Fl4ProofsA64.P4.AcDecodeS2c
 import Fl4ProofsA64.P4.AcIrqCtl
 import Fl4ProofsA64.P4.AcVcpuFlush
 import Fl4ProofsA64.P4.AcS3bTops
+import Fl4ProofsA64.P4.AcDecodeRoS3b
 import Fl4ProofsA64.P4.AcDecodeIrq
 import Fl4ProofsA64.P4.AcFrameNoWrapS3b
 import Fl4ProofsA64.P4.AcIpcSendG
