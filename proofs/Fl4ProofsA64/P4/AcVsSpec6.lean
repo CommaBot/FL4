@@ -92,9 +92,14 @@ theorem fl4ArchDecode_spec_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot 
   cases cap with
   | ext e =>
     cases e with
-    | stage2VSpaceCap a b => exact fin2 (fun a e => by cases e) h
-    | highVSpaceCap a b => exact (thr h).elim
+    | stage2VSpaceCap a b =>
+      try dsimp only at h
+      exact fin2 (fun a e => by cases e) h
+    | highVSpaceCap a b =>
+      try dsimp only at h
+      exact (thr h).elim
     | stage2FrameCap p R sz d m =>
+      try dsimp only at h
       by_cases c1 : l = .ext .armPageDeriveSubframe
       · rw [if_pos c1] at h; exact fin2 (fun a e => by cases e) h
       rw [if_neg c1] at h
@@ -113,6 +118,7 @@ theorem fl4ArchDecode_spec_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot 
       rw [if_neg c5] at h
       exact fin (fun hm => hs2f _ _ _ _ _ rfl hm) h
   | frameCap p R sz d m =>
+    try dsimp only at h
     by_cases c1 : l = .ext .armPageDeriveSubframe
     · rw [if_pos c1] at h; exact fin2 (fun a e => by cases e) h
     rw [if_neg c1] at h
@@ -148,10 +154,12 @@ theorem fl4ArchDecode_spec_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot 
   | pageTableCap p t m =>
     cases t with
     | vsRootPtT =>
+      try dsimp only at h
       by_cases c1 : isVSpaceFlushLabel (invocationType (specLabelWord l))
       · rw [if_pos c1] at h; exact fin (fun hm => (decodeFl4VsInvFlush_shape hm).ok) h
       rw [if_neg c1] at h; exact fin A h
     | normalPtT =>
+      try dsimp only at h
       by_cases c1 : l = archL .armPageTableMap ∧ args.length > 1 ∧ ex.length > 0
       · rw [if_pos c1] at h
         split at h
@@ -174,12 +182,14 @@ theorem fl4ArchDecode_spec_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot 
       rw [if_neg c2] at h
       exact fin A h
   | asidPoolCap p b =>
+    try dsimp only at h
     split at h
     · by_cases c1 : l = archL .armASIDPoolAssign
       · rw [if_pos c1] at h; exact fin2 (fun a e => by cases e) h
       rw [if_neg c1] at h; exact fin A h
     · exact fin A h
   | vcpuCap v =>
+    try dsimp only at h
     by_cases c1 : l = .ext .armVCPUReadState
     · rw [if_pos c1] at h; exact fin2 (fun a e => by cases e) h
     rw [if_neg c1] at h
@@ -211,9 +221,15 @@ theorem fl4ArchDecode_spec_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot 
         exact hvset hj
     rw [if_neg c8] at h
     exact fin A h
-  | asidControlCap => exact fin A h
-  | sgiSignalCap a b => exact fin A h
-  | smcCap a => exact fin A h
+  | asidControlCap =>
+    try dsimp only at h
+    exact fin A h
+  | sgiSignalCap a b =>
+    try dsimp only at h
+    exact fin A h
+  | smcCap a =>
+    try dsimp only at h
+    exact fin A h
 end
 
 end Fl4ProofsA64.P4
