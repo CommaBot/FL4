@@ -27,7 +27,8 @@ theorem CleanupOk.null : CleanupOk aag .nullCap := fun _ h => by cases h
 theorem CapPolicyOk.nullCap (σ : State Z) (x : ObjRef) : CapPolicyOk aag σ x .nullCap where
   objs a o ho _ := by simp [objRefsAc, objRefs] at ho
   untyped o ho := by simp [untypedRange] at ho
-  reply r r' rep t hc := by cases hc
+  reply r r' rep t a hc := by cases hc
+  replyLbl r r' hc := by cases hc
   asid a asid hc := by cases hc
   irq i hi := by simp [capIrqsControlled] at hi
 
