@@ -2656,6 +2656,8 @@ import Fl4ProofsA64.P4.AcFinLinks
 import Fl4ProofsA64.P4.AcFinLinksFin
 import Fl4ProofsA64.P4.AcFinNtfnArm
 import Fl4ProofsA64.P4.AcFinLinksArm
+import Fl4ProofsA64.P4.AcFinLinksCap
+import Fl4ProofsA64.P4.AcFinNtfnArm
 import Fl4ProofsA64.P4.AcFinKpp
 import Fl4ProofsA64.P4.AcFinArmsK
 import Fl4ProofsA64.P4.AcTcbBase
