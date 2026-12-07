@@ -86,13 +86,12 @@ theorem aB_lm (he : e = .lo ∨ e = .mid) {p : ObjRef} (hp : p ≠ 0) :
 
 theorem aB_mid {p : ObjRef} (h : (aagB e).objAbs p = .mid) : p = 2 ∨ p = 5 := by
   by_cases hp : p = 0
-  · have : (aagB e).objAbs 0 = Lb3.hi := if_pos rfl
+  · have : (aagB e).objAbs 0 = Lb3.hi := by simp [aagB]
     rw [hp, this] at h; cases h
   · rw [aB_eq e hp] at h
     split_ifs at h with h2 h5
     · exact Or.inl h2
     · exact Or.inr h5
-    · cases h
 
 /-- The edges of the family states that the policy has: not `control` and `grant`, and not `receive` / `call` from `mid` to `lo`. -/
 def exB (e : Lb3) (x : ObjRef) (a : Auth) (y : ObjRef) : Prop :=
