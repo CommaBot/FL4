@@ -2627,6 +2627,7 @@ import Fl4ProofsA64.P4.AcSignal6
 import Fl4ProofsA64.P4.AcIrqSignal
 import Fl4ProofsA64.P4.AcTimer
 import Fl4ProofsA64.P4.AcIrqTop
+import Fl4ProofsA64.P4.AcIrqVm
 import Fl4ProofsA64.P4.AcInvA
 import Fl4ProofsA64.P4.AcInvBridgeA
 import Fl4ProofsA64.P4.AcInvQA
