@@ -26,6 +26,8 @@ theorem tvMem : bwv TVn ∈ (H1).tcbs := rich_tvT
 
 /-! ## The new words -/
 
+theorem memG (b : U64) : bL.mem S3 b = guestM (witM c0 (richFM 1 (w1M KB IB 1 r now mt sl uw))) b := rfl
+
 theorem curW3 : bL.curW S3 = bwv TVn := by
   have v := RP.nodeV (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (c := 0#u64)
     (o := layout.node.CUR_THREAD) (by simp) (by simp [layout.node.CUR_THREAD])
@@ -88,21 +90,21 @@ theorem scA3 {t : U64} (ht : t ∈ (H1).tcbs) (h1 : t.val ≠ RTb) (h2 : t.val �
 theorem rt_st3 : bL.mem S3 (stA (bwv RTb)) = 0#u64 := by
   have v : (stA (bwv RTb)).val = RTb + 3328 := by
     rw [stA_eq, RP.fldV RP.rtMem1 (by simp), vRT]; simp
-  change guestM _ _ = _
+  rw [memG]
   unfold guestM
   rw [if_neg (by rw [v]; omega), if_pos v]
 
 theorem rt_sc3 : bL.mem S3 (scA (bwv RTb)) = 0#u64 := by
   have v : (scA (bwv RTb)).val = RTb + 3464 := by
     unfold scA; rw [RP.fldV RP.rtMem1 (by simp), vRT]; simp
-  change guestM _ _ = _
+  rw [memG]
   unfold guestM
   rw [if_neg (by rw [v]; omega), if_neg (by rw [v]; omega), if_pos v]
 
 theorem tv_sc3 : bL.mem S3 (scA (bwv TVn)) = bwv SCb := by
   have v : (scA (bwv TVn)).val = TVn + 3464 := by
     unfold scA; rw [RP.fldV tvMem (by simp), vTV]; simp
-  change guestM _ _ = _
+  rw [memG]
   unfold guestM
   rw [if_neg (by rw [v]; omega), if_neg (by rw [v]; omega), if_neg (by rw [v]; omega), if_pos v]
 
@@ -111,7 +113,7 @@ theorem sc_tcb3 : bL.mem S3 (scTcbA (bwv SCb)) = bwv TVn := by
     unfold scTcbA
     rw [core.num.U64.wrapping_add_val_eq, vSC]
     simp [layout.sc.TCB, U64.size_def, U64.numBits]
-  change guestM _ _ = _
+  rw [memG]
   unfold guestM
   rw [if_neg (by rw [v]; omega), if_neg (by rw [v]; omega), if_neg (by rw [v]; omega),
     if_neg (by rw [v]; omega), if_pos v]
