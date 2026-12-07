@@ -86,7 +86,7 @@ theorem decPost_injArchB (hFl : ∀ (vc : ObjRef) (τ : State Unit) (x : Unit ×
 omit F LU hL h in
 /-- **`ArmRest`** from the entry's facts, with no `hNtfn` (`decPost_schedContextB`, `hne`: no held cap names the idle context),
 no `hNV` (`decPost_injArchB`, `W` the entry's `ArchInvOk`) and `hFl` discharged (`fl4VcpuFlush_tk`). Remaining hooks:
-`TcbHooks` (`susp`/`restart`/`rr` **[S2f]**, `sched` **[S2f, InstKeeps]**), `hI0`/`hbs`/`hQ` (entry), (`hYield` retired: `yieldPre_of_links`). -/
+`TcbHooks` (`susp`/`restart`/`rr` **[S2f]**, `sched` **[S2f, InstKeeps]**), `hI0`/`hbs`/`hQ` (entry); `hYield` is retired (`yieldPre_of_links`). -/
 theorem armRest_of_factsB (F : ArmFacts aag σ) {blocking calling donate first : Bool} {cptr : CapRef}
     (hm : aag.mayEditReadyQueues) (hFR : FinRest aag FinK'') (ha : ArchFinOk aag FinK'') (W : ArchInvOk aag)
     (HK : TcbHooks aag)
