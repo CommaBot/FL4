@@ -323,7 +323,6 @@ theorem SendK.clearFault (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ
 /-- Hypotheses of a reply by `sender` through its Reply object `r` to the caller `c` (entry TCB `tc`). -/
 structure ReplyHyp (aag : PASA L) (sender r c : ObjRef) (tc : Tcb) (σ : State Z) : Prop where
   own : aag.objAbs sender = aag.subject
-  ne : c ≠ sender
   rOwn : aag.objAbs r = aag.subject
   reply : (aag.subject, .reply, aag.objAbs c) ∈ aag.policy
   rcv : σ.kheap c = some (.tcb tc)

@@ -157,7 +157,7 @@ structure RecvHyp (aag : PASA L) (thread ep sender : ObjRef) (reply : Option Obj
   replyOwn : ∀ r, reply = some r → aag.objAbs r = aag.subject
   link : ∀ r, reply = some r → (data.senderIsCall ∨ ts.tcbFault ≠ none) → data.senderCanGrantReply = true →
     ReplyLinkOk aag r sender (capsOfState σ)
-  don : ∀ sc, ts.tcbSchedContext = some sc → tr.tcbSchedContext = none → DonOk aag σ sender sc reply
+  don : ∀ sc, ts.tcbSchedContext = some sc → tr.tcbSchedContext = none → DonOk σ sender sc
   al : tr.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0
   nw : ∀ p R sz dev md, tr.tcbIpcframe = .archObjectCap (.frameCap p R sz dev md) →
     p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64
@@ -358,11 +358,10 @@ theorem recvTail_integrity (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ
           have ce := ce1.trans ce4
           refine ⟨⟨ts, hs4, hsc⟩, s'', n, hsc4, ce.2.2.1.trans hh, fun r0 rs e => ?_⟩
           rw [ce.2.2.2.2.2.2.1] at e
-          obtain ⟨hne0, ro0, hr0, h0⟩ := hhd r0 rs e
-          rw [hr] at hne0
+          obtain ⟨ro0, hr0, h0⟩ := hhd r0 rs e
           have h0t : r0 ≠ thread := by intro e'; rw [e', H.rcv] at hr0; cases hr0
           have hr01 : s1.kheap r0 = some (.reply ro0) := keep1 _ _ (fun _ e => by cases e) hr0
-          exact ⟨hne0, ro0, f4.keep_obj (xkeep _ _ h0t (f1.keep_obj hr01 (fun _ _ e => by cases e)))
+          exact ⟨ro0, f4.keep_obj (xkeep _ _ h0t (f1.keep_obj hr01 (fun _ _ e => by cases e)))
             (fun _ _ e => by cases e), h0⟩) a4
       rcases res with ⟨hc4, _⟩ | ⟨sc, _, _, _, hc4, _⟩
       · exact close _ (.blockedOnReply r) ts.tcbSchedContext kf hc4 (Or.inr (Or.inr ⟨trivial, hacb⟩)) (Or.inl rfl)

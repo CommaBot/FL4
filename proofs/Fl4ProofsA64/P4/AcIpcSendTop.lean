@@ -53,7 +53,7 @@ structure SendHyp (aag : PASA L) (call cg cgr donate : Bool) (thread ep dest : O
   link : ∀ r, reply = some r → (call ∨ tc.tcbFault ≠ none) → (cg ∨ cgr) →
     (aag.subject, .call, aag.objAbs ep) ∈ aag.policy ∧ ReplyLinkOk aag r thread (capsOfState σ)
   don : ∀ sc, tc.tcbSchedContext = some sc → td.tcbSchedContext = none → donate = true →
-    DonOk aag σ thread sc reply
+    DonOk σ thread sc
   bound : donate = true → td.tcbSchedContext = none → ¬(call ∨ tc.tcbFault ≠ none) → tc.tcbSchedContext ≠ none
 
 /-- The edges a donation from `thread` over `ep` has: the context to the subject, the receiver and its Reply object. -/
@@ -94,13 +94,13 @@ theorem SendK.tail (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {thr
       (∃ st, s1.kheap p = some (.tcb { td with tcbState := st })) ∧
       s1.kheap thread = some (.tcb tc) ∧
       (∀ sc, tc.tcbSchedContext = some sc → td.tcbSchedContext = none → donate = true →
-        DonOk aag s1 thread sc reply) := by
+        DonOk s1 thread sc) := by
     cases hrep : reply with
     | none =>
       rw [hrep] at h1
       have e : s1 = σ := (Prod.mk.inj (h1 : (u1, s1) = ((), σ))).2
       rw [e]
-      exact ⟨k, ⟨td.tcbState, hd⟩, H.thr, fun sc a b c => hrep ▸ H.don sc a b c⟩
+      exact ⟨k, ⟨td.tcbState, hd⟩, H.thr, fun sc a b c => H.don sc a b c⟩
     | some r =>
       rw [hrep] at h1
       change (u1, s1) ∈ ((replyUnlinkTcb p r : SMonad Z Unit) σ).1 at h1
@@ -126,11 +126,16 @@ theorem SendK.tail (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {thr
       refine ⟨⟨tc, keep thread _ (fun _ _ e => by cases e) htr H.ne H.thr, a⟩,
         s', n, hsc', ce.2.2.1.trans hh, fun r0 rs e => ?_⟩
       rw [ce.2.2.2.2.2.2.1] at e
-      obtain ⟨hne0, ro0, hr0, h0⟩ := hhd r0 rs e
-      rw [hrep] at hne0
-      have h0r : r0 ≠ r := fun e' => hne0 (by rw [e'])
+      obtain ⟨ro0, hr0, h0⟩ := hhd r0 rs e
       have h0p : r0 ≠ p := by intro e'; rw [e', hd] at hr0; cases hr0
-      exact ⟨hne0, ro0, keep r0 _ (fun _ _ e => by cases e) h0r h0p hr0, h0⟩
+      by_cases h0r : r0 = r
+      · rw [h0r, hr] at hr0
+        have e : ro = ro0 := by injection hr0 with h; injection h
+        have h0' : ro.replySc = some sc := by rw [e]; exact h0
+        refine ⟨{ ro with replyTcb := none }, ?_, h0'⟩
+        rw [h0r]
+        exact f.keep_obj (by rw [updHeap_ne (Ne.symm hpr), updHeap_eq]) (fun _ _ e => by cases e)
+      exact ⟨ro0, keep r0 _ (fun _ _ e => by cases e) h0r h0p hr0, h0⟩
   obtain ⟨k1, ⟨st1, hd1⟩, htc1, hdon1⟩ := unl
   obtain ⟨⟨scOpt, s2⟩, h3, h4⟩ := bind_mem h2
   obtain ⟨t3, ht3, e3⟩ := getTcbObjRef_mem h3
@@ -198,7 +203,7 @@ theorem SendK.tail (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 p B σ) {thr
         htc1 hd1
         (fun sc hsc' hnone hdonate => by
           have E := donEdges k.pas H.own H.send H.thr hsc' hd hst
-          exact ⟨hr ▸ hdon1 sc hsc' hnone hdonate, E.1, E.2.1, by rw [hlab r hr]; exact E.2.1⟩) a1
+          exact ⟨hdon1 sc hsc' hnone hdonate, E.1, E.2.1, by rw [hlab r hr]; exact E.2.1⟩) a1
       have res : ∃ osc, s4.kheap p = some (.tcb { td with tcbState := st1, tcbSchedContext := osc }) ∧
           DonRes aag td.tcbSchedContext osc := by
         rcases hres4 with ⟨_, h4d⟩ | ⟨sc, hnone, _, hbs, _, h4d⟩
@@ -344,13 +349,13 @@ theorem SendHyp.transport {call cg cgr donate : Bool} {thread ep dest : ObjRef} 
     refine ⟨⟨tc, keep thread _ (fun _ _ e => by cases e) (fun _ e => by cases e) H.ne H.thr, a⟩,
       s', n, hsc', ce.2.2.1.trans hh, fun r0 rs e => ?_⟩
     rw [ce.2.2.2.2.2.2.1] at e
-    obtain ⟨hne0, ro0, hr0, h0⟩ := hhd r0 rs e
+    obtain ⟨ro0, hr0, h0⟩ := hhd r0 rs e
     have h0d : r0 ≠ dest := by
       intro e'
       obtain ⟨t, ht⟩ := hd
       rw [e', ht] at hr0
       cases hr0
-    exact ⟨hne0, ro0, keep r0 _ (fun _ _ e => by cases e) (fun _ e => by cases e) h0d hr0, h0⟩
+    exact ⟨ro0, keep r0 _ (fun _ _ e => by cases e) (fun _ e => by cases e) h0d hr0, h0⟩
   bound a b c := H.bound a (htd.symm.trans b) c
 
 /-- The buffer a transfer into `dest` may write. -/

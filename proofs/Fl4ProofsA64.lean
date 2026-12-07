@@ -2642,9 +2642,11 @@ import Fl4ProofsA64.P4.AcIpcSignal
 import Fl4ProofsA64.P4.AcIpcRecv
 import Fl4ProofsA64.P4.AcIpcReply
 import Fl4ProofsA64.P4.AcIpcFault
+import Fl4ProofsA64.P4.AcIpcInv
 import Fl4ProofsA64.P4.AcIpcMsg
 import Fl4ProofsA64.P4.AcIpcBuf
 import Fl4ProofsA64.P4.AcInvBufA
+import Fl4ProofsA64.P4.AcInvCurA
 import Fl4ProofsA64.P4.AcFinEmpty
 import Fl4ProofsA64.P4.AcFinRec
 import Fl4ProofsA64.P4.AcFinObj
