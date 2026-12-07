@@ -162,7 +162,7 @@ theorem PasRefined.of_ntfnUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjRe
     funext q; unfold tcbStates; rw [hto]
   refine ⟨hp.wf, fun i => hp.irqMap i, fun q t' h => ?_, fun x0 a y h => ?_, fun l a l' h => ?_,
     fun l a l' h => ?_, fun sl r rr h => hp.replyCapLabel sl r rr (by rwa [hcaps] at h),
-    fun t x ep r pl h hst => hp.recvReplyLabel t x ep r pl (hnt t _ h (fun _ h => by cases h)) hst⟩
+    fun t x ep r pl h hst => hp.recvReplyLabel t x ep r pl (hnt t _ (fun _ h => by cases h) h) hst⟩
   · have : σ.kheap q = some (.tcb t') := by
       by_cases hq : q = p
       · subst hq; simp [updHeap] at h
