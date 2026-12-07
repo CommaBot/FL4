@@ -2748,6 +2748,8 @@ import Fl4ProofsA64.P4.AcArmWireS3b
 import Fl4ProofsA64.P4.AcWitPolS3b
 import Fl4ProofsA64.P4.AcWitSyscallS3b
 import Fl4ProofsA64.P4.AcWitRecvS3b
+import Fl4ProofsA64.P4.AcWitCombS3b
+import Fl4ProofsA64.P4.AcWitYieldS3b
 import Fl4ProofsA64.P4.AcDecodeRoS3b
 import Fl4ProofsA64.P4.AcReplyLenS3b
 import Fl4ProofsA64.P4.AcShellS3b
