@@ -2609,6 +2609,7 @@ import Fl4ProofsA64.P4.AcEntryRunExitS3b
 import Fl4ProofsA64.P4.AcEntryVgicS3b
 import Fl4ProofsA64.P4.AcWitRunExitS3b
 import Fl4ProofsA64.P4.AcWitVgicS3b
+import Fl4ProofsA64.P4.AcWitRunExitRichS3b
 import Fl4ProofsA64.P4.AcYieldPre
 import Fl4ProofsA64.P4.AcNtfn
 import Fl4ProofsA64.P4.AcHist2
