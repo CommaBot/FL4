@@ -23,6 +23,7 @@ import Fl4Proofs.P3.ScYield
 import Fl4Proofs.P3.SpecInvUtN8
 import Fl4Proofs.P3.SpecInvViH
 import Fl4Proofs.P3.VsRel
+import Fl4Proofs.P3.SpecInvSlC
 import Fl4Proofs.P3.VsPt
 
 open Aeneas Aeneas.Std
@@ -109,6 +110,29 @@ structure BridgeL (σ : State Unit) : Prop where
   top-level kernel step, which never writes `idleSc` (`SInvL.idleP_kentry`, `SInvL.idleP_kcall`, `P3/SpecInvSlC`: `idleP y.2 = idleP σ`), so it
   is a boot premise carried by the top-level theorem, not an entry fact. -/
   hidle : σ.idleSc = idleScPtr
+
+/-! ### `idleSc_preserved`: the frame lemma behind the `[B] boot-invariant` `hidle`
+
+Every top-level kernel step keeps `σ.idleSc` (`SInvL.idleP_kentry` / `idleP_kcall`, from P3's `isk_fl4KernelEntrySyscall` /
+`isk_fl4CallKernel`), so `σ.idleSc = idleScPtr`, true at boot (`σ1_idleSc`), holds at every kernel entry. A witness discharges `hidle`
+with `σ1_idleSc` (and these) rather than assuming it. -/
+
+theorem idleSc_preserved_kentry {rep : Bool} {c : Syscall} {σ : State Unit} {y : Unit × State Unit}
+    (hy : y ∈ ((fl4KernelEntrySyscall (Z := Unit) rep c) σ).1) : y.2.idleSc = σ.idleSc :=
+  congrArg Prod.snd (Fl4Proofs.P3.SInvL.idleP_kentry hy)
+
+theorem idleSc_preserved_kcall {rep : Bool} {ev : Event} {σ : State Unit} {y : Unit × State Unit}
+    (hy : y ∈ ((fl4CallKernel (Z := Unit) rep ev) σ).1) : y.2.idleSc = σ.idleSc :=
+  congrArg Prod.snd (Fl4Proofs.P3.SInvL.idleP_kcall hy)
+
+/-- `hidle` after a top-level step: the `[B]` invariant is inductive. -/
+theorem hidle_kentry {rep : Bool} {c : Syscall} {σ : State Unit} {y : Unit × State Unit} (h : σ.idleSc = idleScPtr)
+    (hy : y ∈ ((fl4KernelEntrySyscall (Z := Unit) rep c) σ).1) : y.2.idleSc = idleScPtr :=
+  (idleSc_preserved_kentry hy).trans h
+
+theorem hidle_kcall {rep : Bool} {ev : Event} {σ : State Unit} {y : Unit × State Unit} (h : σ.idleSc = idleScPtr)
+    (hy : y ∈ ((fl4CallKernel (Z := Unit) rep ev) σ).1) : y.2.idleSc = idleScPtr :=
+  (idleSc_preserved_kcall hy).trans h
 
 variable {σ : State Unit}
 
