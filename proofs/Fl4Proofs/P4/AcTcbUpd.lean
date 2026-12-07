@@ -14,19 +14,22 @@ noncomputable section
 
 variable {L Z : Type} [HasIoAbs L] [StateExt Z] {aag : PASX L}
 
+/-- The VCPU an object is (`vcpuAt`'s match). -/
+def vcpuOfKo : Option KernelObject → Option VcpuState
+  | some (.archObj (.vcpu v)) => some v
+  | _ => none
+
+theorem vcpuOfKo_none {ko : KernelObject} (h : ∀ v, ko ≠ .archObj (.vcpu v)) : vcpuOfKo (some ko) = none := by
+  cases ko <;> first | rfl | (rename_i a; cases a <;> first | rfl | exact absurd rfl (h _))
+
 /-- A write replacing a non-VCPU object by a non-VCPU object leaves every VCPU view alone (x86 `hrefTcb`/`hrefVcpu` edges). -/
 theorem vcpuAt_upd {σ σ' : State Z} {p : ObjRef} {old new : KernelObject} (hold : σ.kheap p = some old)
     (hk : σ'.kheap = Function.update σ.kheap p (some new)) (ho : ∀ v, old ≠ .archObj (.vcpu v))
     (hn : ∀ v, new ≠ .archObj (.vcpu v)) (v : ObjRef) : vcpuAt σ' v = vcpuAt σ v := by
-  unfold vcpuAt
+  show vcpuOfKo (σ'.kheap v) = vcpuOfKo (σ.kheap v)
   by_cases hx : v = p
   · subst hx
-    have e1 : ∀ ko : KernelObject, (∀ v, ko ≠ .archObj (.vcpu v)) →
-        (match (some ko : Option KernelObject) with | some (.archObj (.vcpu v)) => some v | _ => none) =
-          (none : Option VcpuState) := by
-      intro ko h
-      cases ko <;> first | rfl | (rename_i a; cases a <;> first | rfl | exact absurd rfl (h _))
-    rw [hk, Function.update_self, hold, e1 new hn, e1 old ho]
+    rw [hk, Function.update_self, hold, vcpuOfKo_none hn, vcpuOfKo_none ho]
   · rw [hk, Function.update_of_ne hx]
 
 theorem PasRefined.of_tcbUpdate {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp : PasRefined aag σ)
