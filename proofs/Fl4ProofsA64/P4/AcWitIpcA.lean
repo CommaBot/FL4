@@ -261,13 +261,13 @@ theorem init_cases {p : ObjRef} {o : KernelObject} (h : initKheapAt initIrqNodeP
         x.tcbExt.tcbHighVSpace = .nullCap ∧ x.tcbArch.tcbVcpu = none ∧ x.tcbExt.tcbRunVcpu = none ∧
         x.tcbYieldTo = none) ∨
     (p = idleScPtr ∧ ∃ y : SchedContext, o = .schedContext y 0 ∧ y.scTcb = some idleThreadPtr ∧
-        y.scNtfn = none ∧ y.scReplies = [] ∧ y.scRefills ≠ []) ∨
+        y.scNtfn = none ∧ y.scReplies = [] ∧ y.scRefills ≠ [] ∧ y.scYieldFrom = none) ∨
     (p = armGlobalPtPtr ∧ o = .archObj globalPtObj) := by
   unfold initKheapAt at h
   simp only [Function.update_apply] at h
   split_ifs at h with h1 h2 h3 h4
   · exact Or.inr (Or.inr (Or.inr ⟨h1, (Option.some.inj h).symm⟩))
-  · refine Or.inr (Or.inr (Or.inl ⟨h2, _, (Option.some.inj h).symm, rfl, rfl, rfl, by simp [MIN_REFILLS]⟩))
+  · refine Or.inr (Or.inr (Or.inl ⟨h2, _, (Option.some.inj h).symm, rfl, rfl, rfl, by simp [MIN_REFILLS], rfl⟩))
   · refine Or.inr (Or.inl ⟨h3, _, (Option.some.inj h).symm, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
   · obtain ⟨irq, hirq, he⟩ := h4
     exact Or.inl ⟨irq, hirq, he, (Option.some.inj h).symm⟩
@@ -525,7 +525,7 @@ theorem sinv (v : Var) : SInvXA (sg v) mc 1 where
     · rw [show (sg v).kheap rs = kh v rs from rfl, hk] at h; cases h
     · rw [show (sg v).kheap cn = kh v cn from rfl, hk] at h; cases h
     · rw [show (sg v).kheap p = kh v p from rfl, hk] at h
-      rcases init_cases h with ⟨irq, -, -, e⟩ | ⟨-, y2, e2, -⟩ | ⟨-, y2, e2, -, -, -, hne⟩ | ⟨-, e2⟩
+      rcases init_cases h with ⟨irq, -, -, e⟩ | ⟨-, y2, e2, -⟩ | ⟨-, y2, e2, -, -, -, hne, -⟩ | ⟨-, e2⟩
       · cases e
       · cases e2
       · cases e2; exact hne
@@ -668,7 +668,7 @@ theorem capsCases (v : Var) {ptr : CslotPtr} {cap : Cap} (h : capsOfState (sg v)
 
 theorem sc_cases (v : Var) {p : ObjRef} {y : SchedContext} {k : Nat} (h : kh v p = some (.schedContext y k)) :
     (p = scS ∧ y = scObj v) ∨ (p = idleScPtr ∧ y.scTcb = some idleThreadPtr ∧ y.scNtfn = none ∧ y.scReplies = [] ∧
-      y.scRefills ≠ []) := by
+      y.scRefills ≠ [] ∧ y.scYieldFrom = none) := by
   rcases kh_cases v p with ⟨rfl, hk⟩ | ⟨rfl, hk⟩ | ⟨rfl, hk⟩ | ⟨rfl, hk⟩ | ⟨rfl, hk⟩ | ⟨rfl, hk⟩ | ⟨rfl, hk⟩ | ⟨rfl, hk⟩ |
     ⟨-, -, -, -, -, -, -, -, hk⟩
   · rw [hk] at h; cases h
@@ -680,10 +680,10 @@ theorem sc_cases (v : Var) {p : ObjRef} {y : SchedContext} {k : Nat} (h : kh v p
   · rw [hk] at h; cases h
   · rw [hk] at h; cases h
   · rw [hk] at h
-    rcases init_cases h with ⟨irq, -, -, e⟩ | ⟨-, y2, e2, -⟩ | ⟨e, y2, e2, h1, h2, h3, h4⟩ | ⟨-, e2⟩
+    rcases init_cases h with ⟨irq, -, -, e⟩ | ⟨-, y2, e2, -⟩ | ⟨e, y2, e2, h1, h2, h3, h4, h5⟩ | ⟨-, e2⟩
     · cases e
     · cases e2
-    · cases e2; exact Or.inr ⟨e, h1, h2, h3, h4⟩
+    · cases e2; exact Or.inr ⟨e, h1, h2, h3, h4, h5⟩
     · simp [globalPtObj] at e2
 
 theorem ntfn_cases (v : Var) {p : ObjRef} {z : Notification} (h : kh v p = some (.notification z)) :
@@ -863,6 +863,12 @@ theorem pas (v : Var) : PasRefined aag (sg v) where
         simp only [aag, labelOf_scS, labelOf_tS]; exact pol_TT _
       · rw [h1'] at ht; cases ht
         simp only [aag]; rw [labelOf_idleSc, labelOf_idleT]; exact pol_TT _
+    | scYieldFrom _ _ h1 =>
+      obtain ⟨s, n, hs, ht⟩ := h1
+      have hs' : kh v x = some (.schedContext s n) := hs
+      rcases sc_cases v hs' with ⟨rfl, rfl⟩ | ⟨rfl, -, -, -, -, hy⟩
+      · simp [scObj, defaultSchedContext] at ht
+      · rw [hy] at ht; cases ht
     | tcbSc _ _ h1 =>
       obtain ⟨x', ht, hs⟩ := h1
       rcases tcb_cases v (tcbOf_kh ht) with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, -, hsc, -⟩

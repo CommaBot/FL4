@@ -162,6 +162,9 @@ theorem PasRefined.of_tcbPol {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef
     | scTcb _ _ h1 =>
       obtain ⟨s0, n, hs, ht⟩ := h1
       exact hp.objs _ _ _ (.scTcb x0 y ⟨s0, n, hot x0 _ (fun _ h => by cases h) hs, ht⟩)
+    | scYieldFrom _ _ h1 =>
+      obtain ⟨s0, n, hs, ht⟩ := h1
+      exact hp.objs _ _ _ (.scYieldFrom x0 y ⟨s0, n, hot x0 _ (fun _ h => by cases h) hs, ht⟩)
     | tcbSc _ _ h1 =>
       obtain ⟨x1, hx1, hv⟩ := h1
       rcases hq y x1 hx1 with ⟨rfl, rfl⟩ | ⟨hne, hold⟩

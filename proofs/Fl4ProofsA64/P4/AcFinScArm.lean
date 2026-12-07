@@ -67,8 +67,8 @@ theorem schedContextUnbindNtfn_fin {σ : State Unit} {sc : ObjRef} {x : Unit × 
     unfold doUnbindNtfnSc at h2
     obtain ⟨⟨u1, s2⟩, h3, h4⟩ := bind_mem h2
     obtain ⟨I1, P1⟩ := setNtfnScNone_fin hp hown (fun z' hz' => by rw [hz] at hz'; cases hz'; exact hzsc) h3
-    obtain ⟨I2, P2⟩ := PIV.updateSc_owned (f := scNtfnUpdate (fun _ => none)) hown (fun _ => Or.inl rfl)
-      (fun _ => rfl) s2 P1 _ h4
+    obtain ⟨I2, P2⟩ := (PIV.updateSc_owned (f := scNtfnUpdate (fun _ => none)) hown (fun _ => Or.inl rfl)
+      (fun _ => rfl)) s2 P1 _ h4
     exact ⟨Integrity.trans I1 I2, P2⟩
 
 /-- **`schedContextUnbindReply`** of a context of the subject. -/

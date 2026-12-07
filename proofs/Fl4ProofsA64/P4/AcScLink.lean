@@ -41,7 +41,9 @@ structure TcbPolSubS (aag : PASA L) (t : ObjRef) (x x' : Tcb) : Prop where
 
 theorem PasRefined.of_scLink {σ : State Z} (hp : PasRefined aag σ) {p : ObjRef} {s s' : SchedContext} {n : Nat}
     (hk : σ.kheap p = some (.schedContext s n)) (he : ∀ t, s'.scTcb = some t → s.scTcb = some t ∨ (aag.objAbs p, Auth.schedBind, aag.objAbs t) ∈ aag.policy)
-    (hr : ∀ r ∈ s'.scReplies, r ∈ s.scReplies ∨ (aag.objAbs p, Auth.schedBind, aag.objAbs r) ∈ aag.policy) :
+    (hr : ∀ r ∈ s'.scReplies, r ∈ s.scReplies ∨ (aag.objAbs p, Auth.schedBind, aag.objAbs r) ∈ aag.policy)
+    (hy : ∀ t, s'.scYieldFrom = some t → s.scYieldFrom = some t ∨ (aag.objAbs p, Auth.schedBind, aag.objAbs t) ∈ aag.policy :=
+      by intro t h; exact Or.inl h) :
     PasRefined aag (updHeap σ p (.schedContext s' n)) := by
   have hcaps : capsOfState (updHeap σ p (.schedContext s' n)) = capsOfState σ := by
     funext ptr
@@ -103,6 +105,16 @@ theorem PasRefined.of_scLink {σ : State Z} (hp : PasRefined aag σ) {p : ObjRef
         · exact hp.objs _ _ _ (.scTcb x0 y ⟨s, n, hk, he⟩)
         · exact he
       · exact hp.objs _ _ _ (.scTcb x0 y ⟨s0, n0, by simpa [updHeap, Function.update_of_ne hq] using hs, ht⟩)
+    | scYieldFrom _ _ h1 =>
+      obtain ⟨s0, n0, hs, ht⟩ := h1
+      by_cases hq : x0 = p
+      · subst hq
+        simp only [updHeap, Function.update_self, Option.some.injEq, KernelObject.schedContext.injEq] at hs
+        obtain ⟨rfl, rfl⟩ := hs
+        rcases hy y ht with he | he
+        · exact hp.objs _ _ _ (.scYieldFrom x0 y ⟨s, n, hk, he⟩)
+        · exact he
+      · exact hp.objs _ _ _ (.scYieldFrom x0 y ⟨s0, n0, by simpa [updHeap, Function.update_of_ne hq] using hs, ht⟩)
     | tcbSc _ _ h1 =>
       obtain ⟨x1, hx1, hv⟩ := h1
       exact hp.objs _ _ _ (.tcbSc y x0 ⟨x1, by rwa [htcb] at hx1, hv⟩)
@@ -189,6 +201,9 @@ theorem PasRefined.of_ntfnScUpd {σ : State Z} (hp : PasRefined aag σ) {p : Obj
     | scTcb _ _ h1 =>
       obtain ⟨s0, m, hs, ht⟩ := h1
       exact hp.objs _ _ _ (.scTcb x0 y ⟨s0, m, hnt x0 _ (fun _ h => by cases h) hs, ht⟩)
+    | scYieldFrom _ _ h1 =>
+      obtain ⟨s0, m, hs, ht⟩ := h1
+      exact hp.objs _ _ _ (.scYieldFrom x0 y ⟨s0, m, hnt x0 _ (fun _ h => by cases h) hs, ht⟩)
     | tcbSc _ _ h1 => exact hp.objs _ _ _ (.tcbSc y x0 (by rwa [hto] at h1))
     | ntfnSc _ _ h1 =>
       obtain ⟨n0, hn, hv⟩ := h1
@@ -313,6 +328,9 @@ theorem PasRefined.of_tcbScSet {σ : State Z} (hp : PasRefined aag σ) {t : ObjR
     | scTcb _ _ h1 =>
       obtain ⟨s0, n, hs, ht⟩ := h1
       exact hp.objs _ _ _ (.scTcb x0 y ⟨s0, n, hot x0 _ (fun _ h => by cases h) hs, ht⟩)
+    | scYieldFrom _ _ h1 =>
+      obtain ⟨s0, n, hs, ht⟩ := h1
+      exact hp.objs _ _ _ (.scYieldFrom x0 y ⟨s0, n, hot x0 _ (fun _ h => by cases h) hs, ht⟩)
     | tcbSc _ _ h1 =>
       obtain ⟨x1, hx1, hv⟩ := h1
       rcases hq y x1 hx1 with ⟨rfl, rfl⟩ | ⟨hne, hold⟩
@@ -410,6 +428,9 @@ theorem PasRefined.of_replyUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjR
     | scTcb _ _ h1 =>
       obtain ⟨s0, m, hs, ht⟩ := h1
       exact hp.objs _ _ _ (.scTcb x0 y ⟨s0, m, hnt x0 _ (fun _ h => by cases h) hs, ht⟩)
+    | scYieldFrom _ _ h1 =>
+      obtain ⟨s0, m, hs, ht⟩ := h1
+      exact hp.objs _ _ _ (.scYieldFrom x0 y ⟨s0, m, hnt x0 _ (fun _ h => by cases h) hs, ht⟩)
     | tcbSc _ _ h1 => exact hp.objs _ _ _ (.tcbSc y x0 (by rwa [hto] at h1))
     | ntfnSc _ _ h1 =>
       obtain ⟨n0, hn, hv⟩ := h1

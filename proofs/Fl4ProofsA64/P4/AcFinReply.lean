@@ -166,7 +166,14 @@ theorem updateSc_bound_pik {sc : ObjRef} {f : SchedContext → SchedContext}
   intro σ hp x hx
   obtain ⟨s, n, hk, rfl⟩ := updateSchedContext_mem hx
   obtain ⟨t', rs, y', hf, hy⟩ := hg s
-  refine ⟨Integrity.of_scUpd σ sc s _ n hk ?_, hp.of_scLink hk (hT s) (hR s),
+  have hyy : ∀ t, (f s).scYieldFrom = some t → s.scYieldFrom = some t ∨
+      (aag.objAbs sc, Auth.schedBind, aag.objAbs t) ∈ aag.policy := by
+    intro t ht
+    rw [hf] at ht
+    rcases hy with e | e
+    · exact Or.inl (e ▸ ht)
+    · rw [e] at ht; cases ht
+  refine ⟨Integrity.of_scUpd σ sc s _ n hk ?_, hp.of_scLink hk (hT s) (hR s) hyy,
     tcbStates_upd_nonTcb hk (fun _ => by simp) (fun _ => by simp)⟩
   rw [hf]
   exact IntegrityAtomic.scSubjectBound s n t' y' rs aag.subject rfl hbs hy

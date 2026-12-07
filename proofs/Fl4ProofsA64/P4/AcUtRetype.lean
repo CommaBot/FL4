@@ -54,7 +54,7 @@ theorem defaultObject_noEdge {ty : ApiObjectType} (h : ty ≠ .untyped) (dev : B
     · intro sc n0 hs
       simp only [defaultObject, KernelObject.schedContext.injEq] at hs
       obtain ⟨rfl, -⟩ := hs
-      rfl
+      exact ⟨rfl, rfl⟩
     all_goals (intro sc n0 hs r hr; simp only [defaultObject, KernelObject.schedContext.injEq] at hs
                obtain ⟨rfl, -⟩ := hs; simp [defaultSchedContext] at hr)
   | replyObject =>

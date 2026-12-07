@@ -187,6 +187,9 @@ theorem PasRefined.of_ntfnUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjRe
     | scTcb _ _ h1 =>
       obtain ⟨s0, m, hs, ht⟩ := h1
       exact hp.objs _ _ _ (.scTcb x0 y ⟨s0, m, hnt x0 _ (fun _ h => by cases h) hs, ht⟩)
+    | scYieldFrom _ _ h1 =>
+      obtain ⟨s0, m, hs, ht⟩ := h1
+      exact hp.objs _ _ _ (.scYieldFrom x0 y ⟨s0, m, hnt x0 _ (fun _ h => by cases h) hs, ht⟩)
     | tcbSc _ _ h1 => exact hp.objs _ _ _ (.tcbSc y x0 (by rwa [hto] at h1))
     | ntfnSc _ _ h1 =>
       obtain ⟨n0, hn, hv⟩ := h1

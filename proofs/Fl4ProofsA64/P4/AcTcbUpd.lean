@@ -114,6 +114,9 @@ theorem PasRefined.of_tcbUpdate {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp
     | .scTcb sc q h1 =>
       obtain ⟨s, n, hv, ht⟩ := h1
       exact .scTcb sc q ⟨s, n, nt sc (by rw [hv]; simp) _ hv (by simp), ht⟩
+    | .scYieldFrom sc q h1 =>
+      obtain ⟨s, n, hv, ht⟩ := h1
+      exact .scYieldFrom sc q ⟨s, n, nt sc (by rw [hv]; simp) _ hv (by simp), ht⟩
     | .tcbSc q sc h1 =>
       by_cases hx : q = p
       · subst hx
