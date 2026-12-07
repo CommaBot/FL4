@@ -36,9 +36,10 @@ theorem ptApply_invalid_pteIn (t : PT) (h : ∀ i : U64, i.val < 512 → ptApply
   | vsRootPT f =>
     rintro e ⟨i, rfl⟩
     have hi : i.toNat < 512 := by
+      have h9 : 2 ^ vsIndexLen = 512 := by rw [vsIndexLen_eq]; norm_num
       have := i.isLt
-      rw [vsIndexLen_eq] at this
-      simpa using this
+      rw [h9] at this
+      exact this
     have hv : (⟨BitVec.ofNat 64 i.toNat⟩ : U64).val < 512 := by
       show (BitVec.ofNat 64 i.toNat).toNat < 512
       rw [BitVec.toNat_ofNat]
@@ -46,7 +47,8 @@ theorem ptApply_invalid_pteIn (t : PT) (h : ∀ i : U64, i.val < 512 → ptApply
       exact hi
     have := h ⟨BitVec.ofNat 64 i.toNat⟩ hv
     simp only [ptApply] at this
-    rw [show (⟨BitVec.ofNat 64 i.toNat⟩ : U64).bv = BitVec.ofNat 64 i.toNat from rfl,
+    change f (ucast vsIndexLen (BitVec.ofNat 64 i.toNat)) = _ at this
+    rw [show ucast vsIndexLen (BitVec.ofNat 64 i.toNat) = i from
       setWidth_ofNat_fin (by rw [vsIndexLen_eq]; norm_num) i] at this
     exact this
   | normalPT f =>
@@ -61,7 +63,8 @@ theorem ptApply_invalid_pteIn (t : PT) (h : ∀ i : U64, i.val < 512 → ptApply
       exact hi
     have := h ⟨BitVec.ofNat 64 i.toNat⟩ hv
     simp only [ptApply] at this
-    rw [show (⟨BitVec.ofNat 64 i.toNat⟩ : U64).bv = BitVec.ofNat 64 i.toNat from rfl,
+    change f (ucast ptIndexLen (BitVec.ofNat 64 i.toNat)) = _ at this
+    rw [show ucast ptIndexLen (BitVec.ofNat 64 i.toNat) = i from
       setWidth_ofNat_fin (by simp [ptIndexLen]) i] at this
     exact this
 
@@ -90,7 +93,7 @@ theorem unmCap_empty_of_entry
         have hp : specPtr p0 = p := by simp [CapEqA, absCapA, mapDataA] at he; exact he
         subst hp
         have hcap : capA st s b = .PageTable p0 false asid0 va0 := hcA
-        obtain ⟨-, -, -, ⟨pt0, hk, hty, hall⟩, -⟩ := X.unmPt.pt b hOS p0 asid0 va0 hcap
+        obtain ⟨-, ⟨pt0, hk, hty, hall⟩, -⟩ := X.unmPt.pt b hOS p0 asid0 va0 hcap
         exact ⟨pt0, hk, hty, ptApply_invalid_pteIn pt0 hall⟩
       | vsRootPtT => simp [CapEqA, absCapA, mapDataA] at he
   | Pml4 p0 m0 asid0 =>
@@ -103,7 +106,7 @@ theorem unmCap_empty_of_entry
         have hp : specPtr p0 = p := by simp [CapEqA, absCapA, mapDataA] at he; exact he
         subst hp
         have hcap : capA st s b = .Pml4 p0 false asid0 := hcA
-        obtain ⟨-, -, -, ⟨pt0, hk, hty, hall⟩, -⟩ := X.unmPt.vs b hOS p0 asid0 hcap
+        obtain ⟨-, ⟨pt0, hk, hty, hall⟩, -⟩ := X.unmPt.vs b hOS p0 asid0 hcap
         exact ⟨pt0, hk, hty, ptApply_invalid_pteIn pt0 hall⟩
   | Frame p0 sz r dev m0 ept asid0 va0 => cases ept <;> cases t <;> simp [CapEqA, absCapA, absFrameE] at he
   | _ => cases t <;> simp [CapEqA, absCapA] at he
