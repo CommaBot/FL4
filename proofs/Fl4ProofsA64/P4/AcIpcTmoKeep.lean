@@ -43,7 +43,7 @@ theorem EpIff.of_frameC (f : FrameC σ σ') : EpIff σ σ' := by
   rcases f.kheap q with h | ⟨sc, n, sc', a, b, _⟩
   · rw [h]
   · rw [a, b]
-    exact ⟨fun h => by cases h, fun h => by cases h⟩
+    exact ⟨fun h => absurd h (by simp), fun h => absurd h (by simp)⟩
 
 theorem EpIff.of_xfer {recv : ObjRef} {B : Set ObjRef} (x : XferA recv B σ σ') : EpIff σ σ' := by
   intro q e
@@ -53,7 +53,7 @@ theorem EpIff.of_xfer {recv : ObjRef} {B : Set ObjRef} (x : XferA recv B σ σ')
     by_cases hq : q = recv
     · subst hq
       rw [hk, Function.update_self]
-      exact ⟨fun h => by cases h, fun h => by cases h⟩
+      exact ⟨fun h => absurd h (by simp), fun h => absurd h (by simp)⟩
     · rw [Function.update_of_ne hq]
 
 /-- Every outcome of `m` is an `EpIff` step. -/
@@ -86,72 +86,72 @@ theorem EpOp.when {c : Prop} {d : Decidable c} {m : SMonad Z Unit} (h : EpOp m) 
 theorem EpOp.ite {c : Prop} {d : Decidable c} {m1 m2 : SMonad Z α} (h1 : EpOp m1) (h2 : EpOp m2) :
     EpOp (@ite _ c d m1 m2) := by
   by_cases hc : c
-  · rw [if_pos hc]; exact h1
-  · rw [if_neg hc]; exact h2
+  · simp only [hc, if_true]; exact h1
+  · simp only [hc, if_false]; exact h2
 
-theorem EpOp.threadSet (f : Tcb → Tcb) (t : ObjRef) : EpOp (threadSet f t : SMonad Z Unit) := fun σ x hx => by
+theorem epOp_threadSet (f : Tcb → Tcb) (t : ObjRef) : EpOp (threadSet f t : SMonad Z Unit) := fun σ x hx => by
   obtain ⟨t', hk, e⟩ := threadSet_mem hx
   rw [e]
   exact EpIff.of_upd hk (fun _ e => by cases e) (fun _ e => by cases e)
 
-theorem EpOp.setThreadState (t : ObjRef) (st : ThreadState) : EpOp (setThreadState t st : SMonad Z Unit) := by
+theorem epOp_setThreadState (t : ObjRef) (st : ThreadState) : EpOp (setThreadState t st : SMonad Z Unit) := by
   unfold setThreadState
-  exact EpOp.bind (EpOp.threadSet _ _) fun _ => EpOp.of_fc
+  exact EpOp.bind (epOp_threadSet _ _) fun _ => EpOp.of_fc
 
-theorem EpOp.setReplyObjRef (u : (Option ObjRef → Option ObjRef) → Reply → Reply) (r : ObjRef) (new : Option ObjRef) :
+theorem epOp_setReplyObjRef (u : (Option ObjRef → Option ObjRef) → Reply → Reply) (r : ObjRef) (new : Option ObjRef) :
     EpOp (setReplyObjRef u r new : SMonad Z Unit) := fun σ x hx => by
   obtain ⟨n, hk, e⟩ := setReplyRef_mem u hx
   rw [e]
   exact EpIff.of_upd hk (fun _ e => by cases e) (fun _ e => by cases e)
 
-theorem EpOp.updateSchedContext (q : ObjRef) (f : SchedContext → SchedContext) :
+theorem epOp_updateSchedContext (q : ObjRef) (f : SchedContext → SchedContext) :
     EpOp (updateSchedContext q f : SMonad Z Unit) := fun σ x hx => by
   obtain ⟨s, n, hk, e⟩ := updateSchedContext_mem hx
   rw [e]
   exact EpIff.of_upd hk (fun _ e => by cases e) (fun _ e => by cases e)
 
-theorem EpOp.getReply (r : ObjRef) : EpOp (getReply r : SMonad Z Reply) := fun σ x hx => by
+theorem epOp_getReply (r : ObjRef) : EpOp (getReply r : SMonad Z Reply) := fun σ x hx => by
   rw [(getSimpleKo_reply hx).2]
   exact EpIff.refl _
 
 theorem EpOp.assert (c : Prop) : EpOp (NonDet.assert c : SMonad Z Unit) := EpOp.of_ro
 
-theorem EpOp.replyUnlinkTcb (t r : ObjRef) : EpOp (replyUnlinkTcb t r : SMonad Z Unit) := by
+theorem epOp_replyUnlinkTcb (t r : ObjRef) : EpOp (replyUnlinkTcb t r : SMonad Z Unit) := by
   unfold replyUnlinkTcb
-  exact EpOp.bind (EpOp.getReply _) fun _ => EpOp.bind (EpOp.assert _) fun _ => EpOp.bind EpOp.of_fc fun _ =>
-    EpOp.bind (EpOp.assert _) fun _ => EpOp.bind (EpOp.setReplyObjRef _ _ _) fun _ => EpOp.setThreadState _ _
+  exact EpOp.bind (epOp_getReply _) fun _ => EpOp.bind (EpOp.assert _) fun _ => EpOp.bind EpOp.of_fc fun _ =>
+    EpOp.bind (EpOp.assert _) fun _ => EpOp.bind (epOp_setReplyObjRef _ _ _) fun _ => epOp_setThreadState _ _
 
-theorem EpOp.replyUnlinkSc (sc r : ObjRef) : EpOp (replyUnlinkSc sc r : SMonad Z Unit) := by
+theorem epOp_replyUnlinkSc (sc r : ObjRef) : EpOp (replyUnlinkSc sc r : SMonad Z Unit) := by
   unfold replyUnlinkSc
   refine EpOp.bind (by unfold NonDet.liftM; exact EpOp.bind EpOp.of_ro fun _ => EpOp.pure _) fun scReplies => ?_
-  refine EpOp.bind (EpOp.getReply _) fun reply => ?_
+  refine EpOp.bind (epOp_getReply _) fun reply => ?_
   refine EpOp.ite ?_ ?_
-  · refine EpOp.bind (EpOp.assert _) fun _ => EpOp.bind (EpOp.updateSchedContext _ _) fun _ => ?_
-    refine EpOp.bind ?_ fun _ => EpOp.setReplyObjRef _ _ _
+  · refine EpOp.bind (EpOp.assert _) fun _ => EpOp.bind (epOp_updateSchedContext _ _) fun _ => ?_
+    refine EpOp.bind ?_ fun _ => epOp_setReplyObjRef _ _ _
     cases scReplies.tail with
     | nil => exact EpOp.pure _
-    | cons r' _ => exact EpOp.setReplyObjRef _ _ _
-  · exact EpOp.bind (EpOp.assert _) fun _ => EpOp.updateSchedContext _ _
+    | cons r' _ => exact epOp_setReplyObjRef _ _ _
+  · exact EpOp.bind (EpOp.assert _) fun _ => epOp_updateSchedContext _ _
 
-theorem EpOp.schedContextDonate (sc t : ObjRef) : EpOp (schedContextDonate sc t : SMonad Z Unit) := by
+theorem epOp_schedContextDonate (sc t : ObjRef) : EpOp (schedContextDonate sc t : SMonad Z Unit) := by
   unfold schedContextDonate
   refine EpOp.bind EpOp.of_ro fun fromOpt => ?_
-  refine EpOp.bind (EpOp.when ?_) fun _ => EpOp.bind (EpOp.updateSchedContext _ _) fun _ =>
-    EpOp.threadSet _ _
+  refine EpOp.bind (EpOp.when ?_) fun _ => EpOp.bind (epOp_updateSchedContext _ _) fun _ =>
+    epOp_threadSet _ _
   exact EpOp.bind EpOp.of_ro fun _ => EpOp.bind EpOp.of_fc fun _ => EpOp.bind EpOp.of_fc fun _ =>
-    EpOp.bind (EpOp.threadSet _ _) fun _ => EpOp.of_fc
+    EpOp.bind (epOp_threadSet _ _) fun _ => EpOp.of_fc
 
-theorem EpOp.replyRemove (c r : ObjRef) : EpOp (Fl4SpecA64.replyRemove c r : SMonad Z Unit) := by
+theorem epOp_replyRemove (c r : ObjRef) : EpOp (Fl4SpecA64.replyRemove c r : SMonad Z Unit) := by
   unfold Fl4SpecA64.replyRemove
-  refine EpOp.bind (EpOp.getReply _) fun reply => EpOp.bind (EpOp.assert _) fun _ =>
+  refine EpOp.bind (epOp_getReply _) fun reply => EpOp.bind (EpOp.assert _) fun _ =>
     EpOp.bind EpOp.of_ro fun rScOpt => ?_
-  refine EpOp.bind ?_ fun _ => EpOp.replyUnlinkTcb _ _
+  refine EpOp.bind ?_ fun _ => epOp_replyUnlinkTcb _ _
   cases rScOpt with
   | none => exact EpOp.pure _
   | some scPtr =>
     refine EpOp.bind (by unfold NonDet.liftM; exact EpOp.bind EpOp.of_ro fun _ => EpOp.pure _) fun replies => ?_
-    refine EpOp.bind EpOp.of_ro fun callerSc => EpOp.bind (EpOp.replyUnlinkSc _ _) fun _ => ?_
-    exact EpOp.when (EpOp.schedContextDonate _ _)
+    refine EpOp.bind EpOp.of_ro fun callerSc => EpOp.bind (epOp_replyUnlinkSc _ _) fun _ => ?_
+    exact EpOp.when (epOp_schedContextDonate _ _)
 
 end
 
