@@ -6,7 +6,7 @@ reached before, or is the newly linked table, which has no edges: `MapPre`), and
 S4a's `storePte_map_step`, then `performExtMap_step` (`setCap` of the new cap, `CapPolicyOk` an authorization premise
 of the decoder, then the descriptor write). `MapPre` is S4a's `[J-empty]`/`[W-link]` premise. No new premises.
 -/
-import Fl4ProofsA64.P4.AcVsMap
+import Fl4ProofsA64.P4.AcVsMapOps
 import Fl4ProofsA64.P4.AcVsExtOps
 
 set_option synthInstance.maxSize 4096
@@ -135,7 +135,7 @@ theorem storeExtSlot_map_step {σ : State Z} (hp : PasRefined aag σ) {sl : ExtS
       ⟨NvEq.of_vsUpd hk (by simp [IsVsObj]) (by simp [IsVsObj]), rfl, rfl, rfl, rfl⟩
     rw [ex]
     refine ⟨Integrity.of_ownedUpd σ _ _ hown, ?_, hv⟩
-    refine hp.of_vsGrow hv.nv hv.cdt hv.irq (fun q y hy => stateVrefs_extGrow hk rfl rfl hm q y hy)
+    refine hp.of_vsGrow hv.nv hv.cdt hv.irq (fun q y hy => stateVrefs_extGrow (σ' := updHeap σ r (.archObj (.ext (o.setEntry i e)))) hk rfl rfl hm q y hy)
       (fun hi p0 hp0 => Or.inl hp0) (fun asid pp root f ht hf he => ?_)
     by_cases hpp : pp = r
     · subst hpp
