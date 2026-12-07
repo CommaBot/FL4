@@ -76,7 +76,7 @@ theorem receiveIpc_call_null_out {p e d : ObjRef} {pl : SenderPayload} {σ : Sta
   refine (nd_pure_bind' () _ _).trans ?_
   rw [nd_bind_one (show threadGet (Z := Unit) Tcb.tcbFault (the (d :: q).head?) (rxStep σ p e d pl.senderBadge) =
       ({(none, rxStep σ p e d pl.senderBadge)}, False) from ft)]
-  rw [if_pos (Or.inl hc), if_neg (fun c => c.2 rfl)]
+  rw [if_pos (Or.inl hc), if_neg (by simp)]
   exact recv_inact_tail hx2
 
 /-- **Receiving a Call (no Reply cap passed; the sender goes inactive) respects reads.** -/
