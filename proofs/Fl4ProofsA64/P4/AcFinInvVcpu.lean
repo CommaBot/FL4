@@ -68,6 +68,7 @@ theorem KP.bind {α β : Type} {m : SMonad Unit α} {f : α → SMonad Unit β} 
   exact h2 y.1 y.2 (h1 σ hk y hy) x hx'
 
 theorem ObjKeep.trans {σ σ' σ'' : State Unit} (a : ObjKeep σ σ') (b : ObjKeep σ' σ'') : ObjKeep σ σ'' where
+  ra h := b.ra (a.ra h)
   ep p y := (b.ep p y).trans (a.ep p y)
   ntfn p y := (b.ntfn p y).trans (a.ntfn p y)
   reply p y := (b.reply p y).trans (a.reply p y)
@@ -84,7 +85,7 @@ theorem FKV.bind {α β : Type} {m : SMonad Unit α} {f : α → SMonad Unit β}
   exact ⟨o1.trans o2, fun c hn hav => c1 c hn (c2 c hn hav)⟩
 
 theorem FKV.ofKH {α : Type} {m : SMonad Unit α} (h : KH m) : FKV m :=
-  fun σ x hx => ⟨ObjKeep.of_kheap (h σ x hx), CapKeep.of_kheap (h σ x hx)⟩
+  fun σ x hx => ⟨ObjKeep.of_kheap (h σ x hx).1 (h σ x hx).2, CapKeep.of_kheap (h σ x hx).1⟩
 
 theorem FKV.pure {α : Type} (a : α) : FKV (Pure.pure a : SMonad Unit α) := FKV.ofKH (KH.pure a)
 theorem FKV.gets {α : Type} (f : State Unit → α) : FKV (NonDet.gets f : SMonad Unit α) := FKV.ofKH (KH.gets f)
@@ -92,7 +93,7 @@ theorem FKV.doMachineOp {α : Type} (m : NonDet MachineState α) : FKV (Fl4SpecA
   FKV.ofKH (KH.doMachineOp m)
 theorem FKV.fail {α : Type} : FKV (NonDet.fail : SMonad Unit α) := fun σ x hx => by simp [NonDet.fail] at hx
 theorem FKV.same {α : Type} {m : SMonad Unit α} (h : ∀ σ, ∀ x ∈ (m σ).1, x.2 = σ) : FKV m :=
-  FKV.ofKH fun σ x hx => by rw [h σ x hx]
+  FKV.ofKH fun σ x hx => by rw [h σ x hx]; exact HeapSame.refl _
 theorem FKV.assert (c : Prop) : FKV (NonDet.assert c : SMonad Unit Unit) := FKV.same fun σ x hx => by
   obtain ⟨-, e⟩ := hx
   rw [e]
@@ -150,7 +151,10 @@ theorem FKV.setVcpu (p : ObjRef) (v : Vcpu) : FKV (Fl4SpecA64.setVcpu p v : SMon
       rw [upd_eq, hk]
       exact ⟨fun e => absurd (Option.some.inj e).symm (ho _), fun e => absurd (Option.some.inj e).symm (ho _)⟩
     · rw [upd_ne hq]
-  refine ⟨{ ep := fun q y => ne q _ (by simp), ntfn := fun q y => ne q _ (by simp)
+  have nva : ¬ IsVsObj (.archObj a) := by
+    cases a <;> simp [aType, aaType, IsVsObj] at ht ⊢
+  refine ⟨{ ra := RootAlignedA.upd hk nva (by simp [IsVsObj])
+            ep := fun q y => ne q _ (by simp), ntfn := fun q y => ne q _ (by simp)
             reply := fun q y => ne q _ (by simp), tcb := fun t y hy => ⟨y, (ne t _ (by simp)).2 hy, rfl, rfl⟩ },
     fun c _ hav => ?_⟩
   exact avail_write (new := .archObj (.vcpu v)) hk ⟨rfl, fun ⟨_, e⟩ => (by cases e), fun _ _ e => by cases e⟩ c hav
@@ -168,7 +172,8 @@ theorem kv_tcb {σ : State Unit} {t : ObjRef} {x x' : Tcb} (hk : σ.kheap t = so
       rw [upd_eq, hk]
       exact ⟨fun e => absurd (Option.some.inj e).symm (ho _), fun e => absurd (Option.some.inj e).symm (ho _)⟩
     · rw [upd_ne hq]
-  refine ⟨{ ep := fun q y => ne q _ (by simp), ntfn := fun q y => ne q _ (by simp)
+  refine ⟨{ ra := RootAlignedA.upd hk (by simp [IsVsObj]) (by simp [IsVsObj])
+            ep := fun q y => ne q _ (by simp), ntfn := fun q y => ne q _ (by simp)
             reply := fun q y => ne q _ (by simp), tcb := fun u y hy => ?_ },
     fun c _ hav => avail_write hk ⟨hc, fun _ => ⟨x, rfl⟩, fun _ _ e => by cases e⟩ c hav⟩
   by_cases hu : u = t
@@ -332,7 +337,7 @@ theorem fl4CompleteRun_K {σ : State Unit} (h : FinK σ) {ct : ObjRef} {tc : Tcb
       refine KH.bind (KH.gets _) fun _ => KH.bind (KH.gets _) fun _ => KH.bind (KH.gets _) fun _ => ?_
       unfold NonDet.when setSchedulerAction
       exact KH.ite _ (KH.modify _ fun _ => rfl) (KH.pure _)
-    exact K1.of_kheap (kh _ x g2)
+    exact K1.of_kheap (kh _ x g2).1 (kh _ x g2).2
   -- everything before the last write keeps what `K` reads
   have split3 : ∀ {α : Type} (m : SMonad Unit α) (f : α → SMonad Unit Unit), FKV m →
       (∀ a (s : State Unit), FinK s → (∃ y, s.kheap ct = some (.tcb y) ∧ FreeSt y.tcbState) →

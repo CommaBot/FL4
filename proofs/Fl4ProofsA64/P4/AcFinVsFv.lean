@@ -115,6 +115,7 @@ theorem FrameV.vsStep {σ σ' : State Z} (h : FrameV σ σ') : VsStep σ σ' whe
   orig := h.orig
   irq := h.irqNode
   asid := h.tbl
+  ra := RootAlignedA.of_diff (fun x => Or.inl (by rw [h.kheap])) h.tbl
 
 /-! ### The monadic predicate -/
 

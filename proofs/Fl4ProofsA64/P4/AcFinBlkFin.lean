@@ -182,7 +182,7 @@ theorem finStable_blk {L : Type} (aag : PASA L) : FinStable aag BlkQ where
   setCap σ c slot x _ h _ _ hx := h.of_BR (KBb.setCap c slot σ x hx)
   empty σ slot cl x _ h _ hx := h.of_BR (KB.emptySlot slot cl σ x hx).toBR
   swap σ s1 s2 x _ h _ _ hx := h.of_BR (KBb.capSwapForDelete s1 s2 σ x hx)
-  preempt σ y h hy := h.of_BR (BR.of_kheap (preemptionPoint_khe σ y hy))
+  preempt σ y h hy := h.of_BR (BR.of_kheap (preemptionPoint_khe σ y hy).1)
 
 /-- **`FinK'`**: `FinK` and "blocked ⇒ in queue" (the loop invariant for a delete that is followed by a queue reorder). -/
 structure FinK' (σ : State Unit) : Prop where

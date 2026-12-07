@@ -4,6 +4,7 @@ P4 (DESIGN.md §9), S4e, AArch64: **the finalise arms' loop invariant survives a
 ASID table (`NvEq`: every non-VSpace object is the same), so every fact `K` reads (cap-reachable endpoint / notification /
 Reply queues, frame caps' no-wrap, blocked ⇒ in queue, SC ↔ notification links) is kept: `FinK''.of_nv`. No premises.
 -/
+import Fl4ProofsA64.P4.AcVsUnmapOps
 import Fl4ProofsA64.P4.AcFinKpp
 import Fl4ProofsA64.P4.AcVsShrink
 
@@ -23,11 +24,12 @@ theorem NvEq.avail {σ σ' : State Unit} (h : NvEq σ σ') {c : Cap} (hv : Avail
   obtain ⟨sl, hh, hc⟩ := hv
   exact ⟨sl, h.holder hh, by rw [← h.caps]; exact hc⟩
 
-theorem ObjKeep.of_nv {σ σ' : State Unit} (h : NvEq σ σ') : ObjKeep σ σ' where
-  ep p y := h p (.endpoint y) (by simp [IsVsObj])
-  ntfn p y := h p (.notification y) (by simp [IsVsObj])
-  reply p y := h p (.reply y) (by simp [IsVsObj])
-  tcb t x hx := ⟨x, (h t (.tcb x) (by simp [IsVsObj])).2 hx, rfl, rfl⟩
+theorem ObjKeep.of_nv {σ σ' : State Unit} (h : NvRa σ σ') : ObjKeep σ σ' where
+  ra := h.2
+  ep p y := h.1 p (.endpoint y) (by simp [IsVsObj])
+  ntfn p y := h.1 p (.notification y) (by simp [IsVsObj])
+  reply p y := h.1 p (.reply y) (by simp [IsVsObj])
+  tcb t x hx := ⟨x, (h.1 t (.tcb x) (by simp [IsVsObj])).2 hx, rfl, rfl⟩
 
 theorem CapKeep.of_nv {σ σ' : State Unit} (h : NvEq σ σ') : CapKeep σ σ' := fun _ _ hv => h.avail hv
 
@@ -48,14 +50,14 @@ theorem BRL.of_nv {σ σ' : State Unit} (h : NvEq σ σ') : BRL σ σ' where
   tcYF p x hx := ⟨x, (h p (.tcb x) (by simp [IsVsObj])).2 hx, rfl⟩
   cap _ _ hv := h.avail hv
 
-theorem FinK.of_nv {σ σ' : State Unit} (hk : FinK σ) (h : NvEq σ σ') : FinK σ' :=
-  hk.keep (ObjKeep.of_nv h) (CapKeep.of_nv h)
+theorem FinK.of_nv {σ σ' : State Unit} (hk : FinK σ) (h : NvRa σ σ') : FinK σ' :=
+  hk.keep (ObjKeep.of_nv h) (CapKeep.of_nv h.1)
 
-theorem FinK'.of_nv {σ σ' : State Unit} (hk : FinK' σ) (h : NvEq σ σ') : FinK' σ' :=
-  ⟨hk.k.of_nv h, hk.blk.of_BR (BR.of_nv h)⟩
+theorem FinK'.of_nv {σ σ' : State Unit} (hk : FinK' σ) (h : NvRa σ σ') : FinK' σ' :=
+  ⟨hk.k.of_nv h, hk.blk.of_BR (BR.of_nv h.1)⟩
 
-theorem FinK''.of_nv {σ σ' : State Unit} (hk : FinK'' σ) (h : NvEq σ σ') : FinK'' σ' :=
-  ⟨hk.k'.of_nv h, hk.links.of_BRL (BRL.of_nv h)⟩
+theorem FinK''.of_nv {σ σ' : State Unit} (hk : FinK'' σ) (h : NvRa σ σ') : FinK'' σ' :=
+  ⟨hk.k'.of_nv h, hk.links.of_BRL (BRL.of_nv h.1)⟩
 
 end
 

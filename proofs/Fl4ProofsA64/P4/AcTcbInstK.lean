@@ -29,7 +29,7 @@ structure KeysKeep (σ σ' : State Unit) : Prop where
 
 /-- **`FinK` from `ObjKeep` and `KeysKeep`** (the cap-by-cap `FinK.keep` replaced by a key-by-key one). -/
 theorem FinK.keep2 {σ σ' : State Unit} (h : FinK σ) (o : ObjKeep σ σ') (k : KeysKeep σ σ') : FinK σ' := by
-  refine FinK.mk' k.frame (fun q hn => ?_) (fun q hn => ?_) fun q hn => ?_
+  refine FinK.mk' k.frame (o.ra h.rootAligned) (fun q hn => ?_) (fun q hn => ?_) fun q hn => ?_
   · obtain ⟨y, hy, hq⟩ := h.ofEp (k.ep q hn)
     refine ⟨y, (o.ep q y).2 hy, fun u hu => ?_⟩
     obtain ⟨x, hx, hs⟩ := hq u hu
@@ -137,7 +137,7 @@ theorem FinK.ofCapInsert {σ : State Unit} (h : FinK σ) {newCap : Cap} {src des
       have e : (u5, s5) = ((), σ) := hy5
       have e' : s5 = σ := (Prod.mk.inj e).2
       subst e'
-      exact ⟨ObjKeep.of_kheap rfl, fun c hav => Or.inl hav⟩
+      exact ⟨ObjKeep.of_kheap rfl rfl, fun c hav => Or.inl hav⟩
   obtain ⟨o6, a6⟩ := setCap_keep hy6
   have K6 : FinK s6 := by
     refine h.keep2 (K5.1.trans o6) ⟨fun q ⟨b, r, hav⟩ => ?_, fun q ⟨b, r, hav⟩ => ?_, fun q ⟨rr, hav⟩ => ?_, ?_⟩
@@ -162,7 +162,7 @@ theorem FinK.ofCapInsert {σ : State Unit} (h : FinK σ) {newCap : Cap} {src des
       · rcases K5.2 _ h6' with ⟨sl0, h0, c0⟩ | hn
         · exact h.frame sl0 p R sz dev md h0 c0
         · exact absurd (Or.inr (Or.inr (Or.inr ⟨p, R, sz, dev, md, rfl⟩))) hn
-  refine K6.of_kheap ?_
+  suffices hs : HeapSame s6 x.2 from K6.of_kheap hs.1 hs.2
   obtain ⟨y7, hy7, h7⟩ := bind_mem h6
   have e7 := (show y7 = (s6.isOriginalCap, s6) from hy7)
   subst e7
@@ -182,7 +182,7 @@ theorem FinK.ofCapInsert {σ : State Unit} (h : FinK σ) {newCap : Cap} {src des
   obtain ⟨e, e12⟩ := doExtendedOp_mem hy12
   cases e12
   have e13 := setOriginal_mem h12
-  rw [e13]
+  rw [e13]; exact ⟨rfl, rfl⟩
 
 end
 
