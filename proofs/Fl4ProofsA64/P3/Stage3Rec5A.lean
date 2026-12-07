@@ -61,7 +61,9 @@ theorem VfhC.ep {ep b0 : U64} {send recv g gr : Bool}
 
 /-- **`VfhA`** (record field `vfh`): every TCB of `T` holds `Null` or a valid fault-handler endpoint cap
 (`send ∧ (grant ∨ grant_reply)`) in its fault-handler slot and in its timeout-handler slot. Rust checks
-`valid_fault_handler` only at install time (`tcb.rs`); `send_fault_ipc` / `handle_timeout` rely on it. -/
+`valid_fault_handler` only at install time (`tcb.rs`); `send_fault_ipc` / `handle_timeout` rely on it.
+For the timeout-handler slot this is stronger than what Rust's `valid_timeout_handler` asks (only an endpoint cap):
+installation enforces the stronger check (`tcb.rs:654`), and it is proved here, not assumed. -/
 def VfhA (st : machine.Store S) [L : LawfulStore st] (T : Set U64) (s : S) : Prop :=
   ∀ t ∈ T, VfhC (capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)) ∧
     VfhC (capA st s (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER))
