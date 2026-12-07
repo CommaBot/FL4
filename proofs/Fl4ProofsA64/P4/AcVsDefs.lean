@@ -171,6 +171,10 @@ theorem VsKeepA.of_update {σ σ' : State Z} {p : ObjRef} {old new : KernelObjec
     simp only [Function.update_self, hold, vsOf, hn, hn', if_false]
   · rw [Function.update_of_ne hq]
 
+theorem VsKeepA.of_heap {σ σ' : State Z} (hk : σ'.kheap = σ.kheap)
+    (ha : σ'.archState.armAsidTable = σ.archState.armAsidTable) : VsKeepA σ σ' :=
+  VsKeepA.ofKey (Prod.ext (by funext q; show vsOf (σ'.kheap q) = vsOf (σ.kheap q); rw [hk]) ha)
+
 theorem VsKeepA.rootShift {σ σ' : State Z} (h : VsKeepA σ σ') (r : ObjRef) :
     rootShift (σ'.kheap r) = rootShift (σ.kheap r) := by
   rw [← rootShift_vsOf (σ'.kheap r), h.vs r, rootShift_vsOf]
