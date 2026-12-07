@@ -46,6 +46,11 @@ theorem witTcb_copy {x : Tcb} (w : WitTcb x) (vals : Register → Word) : ∀ rs
   | [] => w
   | r :: rs => witTcb_copy (witTcb_setReg w r (vals r)) vals rs
 
+/-- **The IPC buffer of a witness thread**: a read-write unmapped user frame cap and an aligned buffer address. -/
+theorem witTcb_ipc {x : Tcb} (w : WitTcb x) {c : Cap} (hc : WitFrame c) {b : Word} (hb : b.toNat % 2 ^ msgAlignBits = 0) :
+    WitTcb { x with tcbIpcframe := c, tcbIpcBuffer := b } :=
+  ⟨w.c1, w.c2, hc, w.c4, w.c5, w.c6, w.c7, w.sc, w.vcpu, w.run, w.dom, w.st, w.rr, w.bn, hb⟩
+
 theorem witTcb_xfer {xr : Tcb} (w : WitTcb xr) (xs : Tcb) (badge : Badge) : WitTcb (xferTcb xs xr badge) := by
   unfold xferTcb
   exact witTcb_setReg (witTcb_setReg (witTcb_copy w _ _) _ _) _ _
