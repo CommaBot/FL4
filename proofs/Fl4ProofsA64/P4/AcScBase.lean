@@ -163,7 +163,7 @@ theorem Integrity.of_scUpd (σ : State Z) (p : ObjRef) (s s' : SchedContext) (n 
       · subst hx; simp [vcpuAt, updHeap, hk]
       · simp [vcpuAt, updHeap, Function.update_of_ne hx]
     rw [hv]
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, VcpuRunRel.refl _ _⟩
   fpu x := fun hn => by
     have hto : tcbOf (updHeap σ p (.schedContext s' n)) x = tcbOf σ x := by
       by_cases hx : x = p
