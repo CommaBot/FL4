@@ -10,6 +10,8 @@ import Fl4ProofsA64.P4.AcIrqTop
 import Fl4ProofsA64.P4.AcCsMon
 import Fl4ProofsA64.P4.AcIrqVm
 import Fl4ProofsA64.P4.AcInvQBridgeA
+import Fl4ProofsA64.P4.AcVfhBridgeA
+import Fl4ProofsA64.P4.AcIpcInv
 import Fl4ProofsA64.P3.Stage3KEntryIrqTopA
 open Aeneas Aeneas.Std Result
 
@@ -223,7 +225,7 @@ theorem kernelEntryIrq_integrityA {Cs : Set U64} {Clock : A → MachineState →
   obtain ⟨τ, hmem, hk⟩ := h
   have htc : ∃ x, σ.kheap σ.curThread = some (.tcb x) := by
     obtain ⟨x, hk, -⟩ := X.toJStage3A.ep.tcb _ X.toJStage3A.sr.curT
-    exact ⟨x, by rw [show σ.curThread = specPtr (LS.curW s) from X.toJStage3A.sr.sch.curThread]; exact hk⟩
+    exact ⟨x, by rw [X.toJStage3A.sr.sch.curThread]; exact hk⟩
   have hB : BudP aag σ := BudP.ofInv hP hown htc (IpcInvA.ofEntry X) (vfhSpec_of_entry X.toJStage3A)
   obtain ⟨⟨b, s', a'⟩, hrun, τ0, hspec, hJq, -⟩ := spec_existsA
     (X.toJStage3A.irqBudgetEndA sact noSwitch hvp P hClock hnd V C CI R Act hNow hAr hmbA hEnt hni hct hsch hCharge)
@@ -241,7 +243,7 @@ theorem kernelEntryIrq_integrityA {Cs : Set U64} {Clock : A → MachineState →
     obtain ⟨F, c⟩ := tsFrame hx
     have ea := (fl4CheckBudget_sg (hB.fck F c) hy).arch
     rw [hy0 x hx y hy] at ea ⊢
-    obtain ⟨-, -, -, -, Jq⟩ := hJq
+    obtain ⟨_, _, _, _, Jq⟩ := hJq
     exact vmFin_of_rec Jq (by rw [ea, F.arch]; exact hl)
   have hI : SigInv aag (sigSet σ) σ :=
     { pas := hP, qb := sigSet_queueBlocked IE.hMax X.toJStage3A, bs := sigSet_boundShape IE.hMax X.toJStage3A, bnd := sigSet_bound σ }
