@@ -88,12 +88,23 @@ theorem decodeFl4FrInvFlush_shape {label : Data} {args : List Data} {cte : Cslot
     dsimp only at h
     by_cases hl : args.length > 1
     · rw [if_pos hl] at h
-      obtain ⟨a1, s1, h1, h2⟩ := bindE_ok h
-      obtain ⟨-, h3⟩ := whenE_ok h2
-      obtain ⟨-, h4⟩ := whenE_ok h3
-      obtain ⟨a5, s5, -, h5⟩ := bindE_ok h4
-      obtain ⟨a6, s6, -, h6⟩ := bindE_ok h5
-      exact fl4FrFlushFrame_shape h6
+      cases m with
+      | none =>
+        obtain ⟨a1, s1, h1, -⟩ := bindE_ok h
+        exact absurd (Prod.mk.inj (throwE_mem h1)).1 (by intro x; cases x)
+      | some av =>
+        obtain ⟨asid, v⟩ := av
+        by_cases a0 : asid = 0
+        · rw [if_pos a0] at h
+          obtain ⟨a1, s1, h1, -⟩ := bindE_ok h
+          exact absurd (Prod.mk.inj (throwE_mem h1)).1 (by intro x; cases x)
+        · rw [if_neg a0] at h
+          obtain ⟨a1, s1, -, h2⟩ := bindE_ok h
+          obtain ⟨-, h3⟩ := whenE_ok h2
+          obtain ⟨-, h4⟩ := whenE_ok h3
+          obtain ⟨a5, s5, -, h5⟩ := bindE_ok h4
+          obtain ⟨a6, s6, -, h6⟩ := bindE_ok h5
+          exact fl4FrFlushFrame_shape h6
     · rw [if_neg hl] at h
       exact absurd (Prod.mk.inj (throwE_mem h)).1 (by intro x; cases x)
   | _ => exact (fail_no (liftE_ok h)).elim
