@@ -12,6 +12,10 @@ import Fl4ProofsA64.P4.AcDecodeTcbSchedS3b
 import Fl4ProofsA64.P4.AcIrqBridge
 import Fl4ProofsA64.P4.AcCurKeepS3b
 import Fl4ProofsA64.P4.AcS3bTops
+import Fl4ProofsA64.P4.AcReplyKernelS3b
+import Fl4ProofsA64.P4.AcDecodeTcbCapsS3b
+import Fl4ProofsA64.P4.AcDecodeS2c
+import Fl4ProofsA64.P3.VsTopFrA
 
 set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
@@ -129,6 +133,240 @@ theorem decPost_schedContext (hm : aag.mayEditReadyQueues) {sc : ObjRef} {k : Na
     (fun sc' _ σ' y hy' => (inferInstance : IsCT (schedContextResume sc' : SMonad Unit Unit)).ct σ' y hy') hi hy
 
 end
+
+/-! ## TCB caps -/
+
+theorem gen_spec_gen (g : GenInvocationLabels) :
+    genInvocationType (specLabelWord (.spec (.genInvocationLabel g))) = g := by
+  unfold genInvocationType
+  rw [Fl4ProofsA64.P3.invType_specA]
+  rfl
+
+theorem gen_spec_arch (a : ArchInvocationLabel) :
+    genInvocationType (specLabelWord (.spec (.archInvocationLabel a))) = .invalidInvocation := by
+  unfold genInvocationType
+  rw [Fl4ProofsA64.P3.invType_specA]
+  rfl
+
+theorem gen_zero : genInvocationType 0 = .invalidInvocation := by
+  have : genInvocationType (specLabelWord (.ext .tcbSetTimer)) = .invalidInvocation := by
+    unfold genInvocationType
+    rw [Fl4ProofsA64.P3.invType_specA]
+    rfl
+  exact this
+
+/-- The hooks of the TCB arms. `susp`/`restart` **[J-pending, S2f]** (the c1 triples of `suspend` and `fl4TcbRestart`),
+`scOwn` **[J, design]** (the scheduling context bound to a thread of the subject is the subject's: the `hScOwn` of
+`perform_tcb_sched`), `rr`/`sf` **[J-pending, S3b]** (the outcome of the register read / flag write keeps the current
+thread (and its buffer facts)). -/
+structure TcbHooks (aag : PASA L) : Prop where
+  susp : ∀ t, aag.objAbs t = aag.subject → PIV aag (suspend t : SMonad Unit Unit)
+  restart : ∀ t, aag.objAbs t = aag.subject → PIV aag (fl4TcbRestart t : SMonad Unit Unit)
+  scOwn : ∀ t, aag.objAbs t = aag.subject → ∀ s : State Unit, PasRefined aag s → ∀ x sc,
+    s.kheap t = some (.tcb x) → x.tcbSchedContext = some sc → aag.objAbs sc = aag.subject
+  rr : ∀ (σp : State Unit) t sS n arch, BufFactsA σp σp.curThread →
+    ∀ y ∈ ((fl4InvokeTcb (.readRegisters t sS n arch) : PMonad Unit (List Data)) σp).1,
+      y.2.curThread = σp.curThread ∧ BufFactsA y.2 σp.curThread
+  sf : ∀ (σp : State Unit) t c s,
+    ∀ y ∈ ((invokeFl4Tcb (.setFlags t c s) : PMonad Unit (List Data)) σp).1, y.2.curThread = σp.curThread
+
+theorem decodeSetTlsBase_eq {σ : State Unit} {args : List Data} {cap : Cap} {inv : TcbInvocation} {s' : State Unit}
+    (h : (Except.ok inv, s') ∈ ((decodeSetTlsBase args cap : SEMonad Unit TcbInvocation) σ).1) :
+    ∃ b, inv = .setTLSBase (objRefOf cap) b := by
+  unfold decodeSetTlsBase at h
+  obtain ⟨-, h1⟩ := bindE_when h
+  exact ⟨_, (returnOkE_ok h1).1⟩
+
+theorem decodeFl4SetFlags_eq {σ : State Unit} {args : List Data} {t : ObjRef} {inv : Fl4TcbInvocation}
+    {s' : State Unit}
+    (h : (Except.ok inv, s') ∈ ((decodeFl4SetFlags args t : SEMonad Unit Fl4TcbInvocation) σ).1) :
+    ∃ c s, inv = .setFlags t c s := by
+  unfold decodeFl4SetFlags at h
+  obtain ⟨-, h1⟩ := bindE_when h
+  exact ⟨_, _, (returnOkE_ok h1).1⟩
+
+theorem decodeFl4SetTimer_eq {σ : State Unit} {args : List Data} {t : ObjRef} {inv : Fl4TcbInvocation}
+    {s' : State Unit}
+    (h : (Except.ok inv, s') ∈ ((decodeFl4SetTimer args t : SEMonad Unit Fl4TcbInvocation) σ).1) :
+    ∃ d b, inv = .setTimer t d b := by
+  unfold decodeFl4SetTimer at h
+  obtain ⟨-, h1⟩ := bindE_when h
+  exact ⟨_, _, (returnOkE_ok h1).1⟩
+
+theorem decodeFl4SetPacKeys_eq {σ : State Unit} {args : List Data} {buf : Option ObjRef} {t : ObjRef}
+    {inv : Fl4TcbInvocation} {s' : State Unit}
+    (h : (Except.ok inv, s') ∈ ((decodeFl4SetPacKeys args buf t : SEMonad Unit Fl4TcbInvocation) σ).1) :
+    ∃ f k, inv = .setPacKeys t f k := by
+  unfold decodeFl4SetPacKeys at h
+  obtain ⟨-, h⟩ := bindE_when h
+  obtain ⟨flags, _, _, h⟩ := bindE_ok h
+  obtain ⟨-, h⟩ := bindE_when h
+  obtain ⟨-, h⟩ := bindE_when h
+  obtain ⟨keys, _, _, h⟩ := bindE_ok h
+  exact ⟨_, _, (returnOkE_ok h).1⟩
+
+/-- A generic (l4v) TCB label other than the three FL4 routes decodes through `decodeTcbInvocation`. -/
+theorem tcbDec_spec {g : GenInvocationLabels} (h1 : g ≠ .tcbConfigure) (h2 : g ≠ .tcbSetSpace)
+    (h3 : g ≠ .tcbSetFlags) {σ : State Unit} {args : List Data} {cap : Cap} {slot : CslotPtr}
+    {ex : List (Cap × CslotPtr)} {buffer : Option ObjRef} {oper : Fl4Invocation} {s' : State Unit}
+    (ho : (Except.ok oper, s') ∈ ((fl4DecodeTcbInvocation (.spec (.genInvocationLabel g)) args cap slot ex buffer :
+      SEMonad Unit Fl4Invocation) σ).1) :
+    ∃ inv, oper = .invokeTCB inv ∧ (Except.ok inv, s') ∈
+      ((decodeTcbInvocation (specLabelWord (.spec (.genInvocationLabel g))) args cap slot ex :
+        SEMonad Unit TcbInvocation) σ).1 := by
+  unfold fl4DecodeTcbInvocation at ho
+  cases g <;> first | exact absurd rfl h1 | exact absurd rfl h2 | exact absurd rfl h3 | exact liftME_ok ho
+
+section tcb
+variable {blocking calling donate first : Bool} {label : Data} {args : List Data} {capIndex : CapRef}
+  {slot : CslotPtr} {cap : Cap} {ex : List (Cap × CslotPtr)} {buffer : Option ObjRef}
+  {r : Except SyscallError Fl4Invocation} {s' : State Unit}
+variable (F : ArmFacts aag σ) (LU : LookedUp aag σ slot cap ex)
+  (hl : fl4LabelOf label ≠ archL .armVCPUInjectIRQ)
+  (h : (r, s') ∈ ((fl4DecodeInvocation calling first label args capIndex slot cap ex buffer :
+    SEMonad Unit Fl4Invocation) σ).1)
+include F LU hl h
+
+/-- **A TCB invocation** through a held thread cap, every label. `hnw` **[J-pending, S3b]**: a held frame cap's range
+does not wrap the address space (`FrameNoWrapA`). -/
+theorem decPost_thread (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK)
+    (HK : TcbHooks aag) {t0 : ObjRef} (hc : cap = .threadCap t0)
+    (hnw : ∀ c ∈ ex, ∀ a, c.1 = .archObjectCap a → a.isFrameCap = true →
+      a.acapObj.toNat + 2 ^ pageBitsForSize a.acapFsize ≤ 2 ^ 64) :
+    DecPost aag σ blocking calling donate r s' := by
+  refine decPost_ro F hl h fun oper ho σp C hcd hpp y hy => ?_
+  subst hc
+  have hcap : HeldOwned aag σ (.threadCap t0) := HeldOwned.of_slot LU.cap.own LU.cap.cap
+  have ht : aag.objAbs t0 = aag.subject := hcap.threadCap F.pas
+  have ht' : aag.objAbs (objRefOf (Cap.threadCap t0)) = aag.subject := ht
+  have hx : ∀ c ∈ ex, HeldOwned aag σ c.1 := fun c hcm =>
+    HeldOwned.of_slot (LU.extra c hcm).own (LU.extra c hcm).cap
+  have hEx : ExHeld aag σ ex := by
+    intro c hcm
+    refine ⟨(LU.extra c hcm).own, (LU.extra c hcm).cap, fun p R sz dev md e => ?_⟩
+    rcases e with e | e <;> exact hnw c hcm _ e (by first | rfl | simp)
+  have hown : aag.objAbs σp.curThread = aag.subject := by rw [C.cur]; exact F.own
+  have hbuf : BufFactsA σp σp.curThread := by rw [C.cur]; exact F.buf.carry C
+  unfold fl4DecodeInvocation at ho
+  dsimp only at ho
+  split at ho
+  · exact absurd ho throw_no
+  generalize fl4LabelOf label = l at ho
+  rcases l with l | e
+  · rcases l with g | a
+    · by_cases hcf : g = .tcbConfigure
+      · subst hcf
+        simp only [fl4DecodeTcbInvocation] at ho
+        obtain ⟨inv, eo, hi⟩ := liftME_ok ho
+        subst eo
+        exact perform_tcb_caps hm hr ha hpp F.ipc.k C ht (configure_ok F.pas hEx ht' hi) hy
+      by_cases hss : g = .tcbSetSpace
+      · subst hss
+        simp only [fl4DecodeTcbInvocation] at ho
+        obtain ⟨inv, eo, hi⟩ := liftME_ok ho
+        subst eo
+        exact perform_tcb_caps hm hr ha hpp F.ipc.k C ht (setSpace_ok F.pas hEx ht' hi) hy
+      by_cases hsf : g = .tcbSetFlags
+      · subst hsf
+        simp only [fl4DecodeTcbInvocation] at ho
+        obtain ⟨inv, eo, hi⟩ := liftME_ok ho
+        subst eo
+        obtain ⟨c, s, rfl⟩ := decodeFl4SetFlags_eq hi
+        exact perform_fl4Tcb_setFlags hm hpp ht hown c s (HK.sf σp t0 c s) hy
+      obtain ⟨inv, eo, hi⟩ := tcbDec_spec hcf hss hsf ho
+      subst eo
+      have hi' := hi
+      simp only [decodeTcbInvocation, gen_spec_gen] at hi'
+      cases g with
+      | tcbReadRegisters =>
+        obtain ⟨-, f, n, e, rfl⟩ := decodeReadRegisters_ok hi'
+        exact perform_tcb_readRegisters hm hpp ht hown (HK.susp t0 ht) f n e (HK.rr σp t0 f n e hbuf) hy
+      | tcbWriteRegisters =>
+        obtain ⟨-, f, vs, e, rfl⟩ := decodeWriteRegisters_ok hi'
+        exact perform_tcb_writeRegisters hm hpp ht (HK.restart t0 ht) f vs e hy
+      | tcbCopyRegisters =>
+        obtain ⟨-, src, a1, b1, c1, d1, e1, rfl, hmem⟩ := decodeCopyRegisters_ok hi'
+        obtain ⟨x, hxm, ex'⟩ := List.mem_map.1 hmem
+        have hs : aag.objAbs src = aag.subject := by
+          have := hx x hxm
+          rw [ex'] at this
+          exact this.threadCap F.pas
+        exact perform_tcb_copyRegisters hm hpp hs ht (HK.susp src hs) (HK.restart t0 ht) a1 b1 c1 d1 e1 hy
+      | tcbSuspend =>
+        have e := decodeSuspend_ok (gen_spec_gen .tcbSuspend) hi
+        subst e
+        exact perform_tcb_suspend hpp ht (HK.susp t0 ht) hy
+      | tcbResume =>
+        have e := decodeResume_ok (gen_spec_gen .tcbResume) hi
+        subst e
+        exact perform_tcb_resume hpp (HK.restart t0 ht) hy
+      | tcbSetPriority =>
+        exact perform_tcb_sched hm hr ha hpp F.ipc.k C ht (decodeSetPriority_ok hi')
+          (fun _ _ _ _ _ => HK.scOwn t0 ht) hy
+      | tcbSetMCPriority =>
+        exact perform_tcb_sched hm hr ha hpp F.ipc.k C ht (decodeSetMcpriority_ok hi')
+          (fun _ _ _ _ _ => HK.scOwn t0 ht) hy
+      | tcbSetSchedParams =>
+        exact perform_tcb_sched hm hr ha hpp F.ipc.k C ht (decodeSetSchedParams_ok F.pas hEx ht' hi')
+          (fun _ _ _ _ _ => HK.scOwn t0 ht) hy
+      | tcbSetTimeoutEndpoint =>
+        exact perform_tcb_caps hm hr ha hpp F.ipc.k C ht (timeoutEp_ok F.pas hEx ht' hi') hy
+      | tcbSetIPCBuffer =>
+        exact perform_tcb_caps hm hr ha hpp F.ipc.k C ht (ipcBuffer_ok F.pas hEx ht' hi') hy
+      | tcbBindNotification =>
+        exact perform_tcb_bindNotification F.pas hpp hcap hx hi' hy
+      | tcbUnbindNotification =>
+        exact perform_tcb_unbindNotification F.pas hpp hcap hi' hy
+      | tcbSetTLSBase =>
+        obtain ⟨b, rfl⟩ := decodeSetTlsBase_eq hi'
+        exact perform_tcb_setTLSBase hm hpp ht b hy
+      | tcbConfigure => exact absurd rfl hcf
+      | tcbSetSpace => exact absurd rfl hss
+      | tcbSetFlags => exact absurd rfl hsf
+      | _ => exact absurd hi' throw_no
+    · simp only [fl4DecodeTcbInvocation] at ho
+      obtain ⟨inv, eo, hi⟩ := liftME_ok ho
+      unfold decodeTcbInvocation at hi
+      rw [gen_spec_arch] at hi
+      exact absurd hi throw_no
+  · cases e
+    case tcbSetHighVSpace =>
+      simp only [fl4DecodeTcbInvocation] at ho
+      obtain ⟨i, eo, hi⟩ := liftME_ok ho
+      subst eo
+      obtain ⟨hit, hinst⟩ := decodeSetHighVSpace_ok F.pas ht hEx hi
+      exact perform_setHighVSpace hr ha hpp F.ipc.k C (i := i) (by rw [hit]; exact ht)
+        (by rw [hit]; exact hinst) hy
+    case tcbReadFpu =>
+      simp only [fl4DecodeTcbInvocation, decodeFl4TcbExt?] at ho
+      obtain ⟨inv, eo, hi⟩ := liftME_ok ho
+      subst eo
+      exact perform_fl4Tcb_fpu F.pas hpp ht hx hnw hi hy
+    case tcbWriteFpu =>
+      simp only [fl4DecodeTcbInvocation, decodeFl4TcbExt?] at ho
+      obtain ⟨inv, eo, hi⟩ := liftME_ok ho
+      subst eo
+      exact perform_fl4Tcb_fpu F.pas hpp ht hx hnw hi hy
+    case tcbSetTimer =>
+      simp only [fl4DecodeTcbInvocation, decodeFl4TcbExt?] at ho
+      obtain ⟨inv, eo, hi⟩ := liftME_ok ho
+      subst eo
+      obtain ⟨d, b, rfl⟩ := decodeFl4SetTimer_eq hi
+      exact perform_fl4Tcb_setTimer hpp _ d b hy
+    case tcbSetPACKeys =>
+      simp only [fl4DecodeTcbInvocation, decodeFl4TcbExt?] at ho
+      obtain ⟨inv, eo, hi⟩ := liftME_ok ho
+      subst eo
+      obtain ⟨f, k, rfl⟩ := decodeFl4SetPacKeys_eq hi
+      exact perform_fl4Tcb_setPacKeys hpp _ f k hy
+    all_goals
+      simp only [fl4DecodeTcbInvocation, decodeFl4TcbExt?] at ho
+      obtain ⟨inv, eo, hi⟩ := liftME_ok ho
+      unfold decodeTcbInvocation at hi
+      rw [gen_zero] at hi
+      exact absurd hi throw_no
+
+end tcb
 
 end
 
