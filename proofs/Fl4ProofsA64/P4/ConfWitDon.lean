@@ -50,6 +50,106 @@ theorem donM_witSt {σ : State Unit} (S : WitSt σ) {p : ObjRef} {x : Tcb} (hp :
     (Or.inr (Or.inl ⟨_, rfl, hp0, by rw [e]; exact { w with sc := fun s h => by cases h; decide }⟩))
   exact S2.of_eq rfl rfl rfl rfl
 
+/-! ### The four heads -/
+
+theorem tcbAt_jS1 (f : WFam) : tcbAt (jS f) 1 = f.t1 := by simp only [tcbAt, k1_of]
+theorem tcbAt_jS5 (f : WFam) : tcbAt (jS f) 5 = f.t5 := by simp only [tcbAt, k5_of]
+
+theorem d1k1 (f : WFam) : (donM 1 (jS f)).kheap 1 = some (.tcb { f.t1 with tcbSchedContext := some 7 }) := by
+  rw [donM_kp (by decide), tcbAt_jS1]
+theorem d1k2 (f : WFam) : (donM 1 (jS f)).kheap 2 = some (.endpoint f.ep) := by
+  rw [donM_kn (by decide) (by decide)]; exact k2_of f
+theorem d1k3 (f : WFam) : (donM 1 (jS f)).kheap 3 = some (.reply f.rp) := by
+  rw [donM_kn (by decide) (by decide)]; exact k3_of f
+theorem d1k5 (f : WFam) : (donM 1 (jS f)).kheap 5 = some (.tcb f.t5) := by
+  rw [donM_kn (by decide) (by decide)]; exact k5_of f
+theorem d5k1 (f : WFam) : (donM 5 (jS f)).kheap 1 = some (.tcb f.t1) := by
+  rw [donM_kn (by decide) (by decide)]; exact k1_of f
+theorem d5k2 (f : WFam) : (donM 5 (jS f)).kheap 2 = some (.endpoint f.ep) := by
+  rw [donM_kn (by decide) (by decide)]; exact k2_of f
+theorem d5k3 (f : WFam) : (donM 5 (jS f)).kheap 3 = some (.reply f.rp) := by
+  rw [donM_kn (by decide) (by decide)]; exact k3_of f
+theorem d5k5 (f : WFam) : (donM 5 (jS f)).kheap 5 = some (.tcb { f.t5 with tcbSchedContext := some 7 }) := by
+  rw [donM_kp (by decide), tcbAt_jS5]
+
+theorem donM_quiet (p : ObjRef) (σ : State Unit) : NoSwitch (donM p σ) := fun a h => by cases h
+
+theorem don_send_head (r : Option ObjRef) (o : Notification) : RecvHead 1 2 5 false r (donM 1 (jS (fSend r o))) :=
+  ⟨⟨[], d1k2 _⟩, ⟨by decide, _, _, d1k1 _, d1k5 _, rfl, by simp [ipcBufOfA, fSend, fBase, tcbF, defaultTcb], Or.inl rfl⟩,
+    fun x h => by
+      rw [d1k5] at h
+      simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨⟨_, rfl⟩, rfl⟩⟩
+
+theorem don_head (o : Notification) : DonHead 1 2 5 false 7 (donM 1 (jS (fSend none o))) where
+  toRecvHead := don_send_head none o
+  owns := fun x h => by
+    rw [d1k1] at h
+    simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+    subst h; rfl
+  ctx := ⟨scW 1, 0, donM_k7 (by decide), rfl, rfl, rfl⟩
+  quiet := donM_quiet _ _
+  dcur := by decide
+
+theorem don_call_head (o : Notification) : DonCallHead 1 2 5 3 false 7 (donM 1 (jS (fSend (some 3) o))) where
+  toCallHead := { toRecvHead := don_send_head (some 3) o, reply := ⟨{ replyTcb := some 5, replySc := none }, d1k3 _, rfl⟩ }
+  owns := fun x h => by
+    rw [d1k1] at h
+    simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+    subst h; rfl
+  ctx := ⟨scW 1, 0, donM_k7 (by decide), rfl, rfl, rfl⟩
+  quiet := donM_quiet _ _
+  dcur := by decide
+
+theorem don_recv_head (pl : SenderPayload) (hg : pl.senderCanGrant = false) (o : Notification) :
+    SendHeadG 1 2 5 pl (some 7) (donM 5 (jS (fRecv pl o))) :=
+  ⟨⟨[], d5k2 _⟩, ⟨by decide, _, _, d5k5 _, d5k1 _, rfl, by simp [ipcBufOfA, fRecv, fBase, tcbF, defaultTcb], Or.inl hg⟩,
+    fun x h => by
+      rw [d5k5] at h
+      simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact ⟨rfl, rfl⟩,
+    fun x h => by
+      rw [d5k1] at h
+      simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+      subst h
+      exact Or.inl rfl⟩
+
+theorem don_recv_sc_head (o : Notification) : RecvScHead 1 2 5 plP 7 (donM 5 (jS (fRecv plP o))) where
+  toSendHeadG := don_recv_head plP rfl o
+  ctx := ⟨scW 5, 0, donM_k7 (by decide), rfl⟩
+  quiet := donM_quiet _ _
+  dcur := by decide
+  notCall := rfl
+
+theorem don_recv_call_head (o : Notification) : DonRecvCall 1 2 5 3 clP 7 (donM 5 (jS (fRecv clP o))) where
+  toSendHeadG := don_recv_head clP rfl o
+  reply := ⟨defaultReply, d5k3 _, rfl⟩
+  ctx := ⟨scW 5, 0, donM_k7 (by decide), rfl, rfl, rfl⟩
+  calleeNoSc := fun x h => by
+    rw [d5k1] at h
+    simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+    subst h; rfl
+  quiet := donM_quiet _ _
+  isCall := rfl
+  grant := Or.inr rfl
+
+/-- **The four heads are satisfiable**, each in a `PasRefined` state of the family (with `NoSwitch`, `FreshStack` and a non-sporadic
+context holding concretely). -/
+theorem donation_heads_sat (o : Notification) (ho : o = nIdle ∨ o = nAct) :
+    (PasRefined (wAag gF ExL.lo) (donM 1 (jS (fSend none o))) ∧ DonHead 1 2 5 false 7 (donM 1 (jS (fSend none o)))) ∧
+    (PasRefined (wAag gF ExL.lo) (donM 1 (jS (fSend (some 3) o))) ∧
+      DonCallHead 1 2 5 3 false 7 (donM 1 (jS (fSend (some 3) o)))) ∧
+    (PasRefined (wAag gF ExL.lo) (donM 5 (jS (fRecv plP o))) ∧ RecvScHead 1 2 5 plP 7 (donM 5 (jS (fRecv plP o)))) ∧
+    (PasRefined (wAag gF ExL.lo) (donM 5 (jS (fRecv clP o))) ∧ DonRecvCall 1 2 5 3 clP 7 (donM 5 (jS (fRecv clP o)))) :=
+  ⟨⟨wit_refined (donM_witSt (jS_witSt (fSend_ok none (fun _ h => nomatch h) o (ntfn_ok ho))) (k1_of _) (by decide)),
+      don_head o⟩,
+    ⟨wit_refined (donM_witSt (jS_witSt (fSend_ok (some 3) (fun _ h => by simp only [Option.some.injEq] at h; subst h; decide) o
+      (ntfn_ok ho))) (k1_of _) (by decide)), don_call_head o⟩,
+    ⟨wit_refined (donM_witSt (jS_witSt (fRecv_ok plP o (ntfn_ok ho))) (k5_of _) (by decide)), don_recv_sc_head o⟩,
+    ⟨wit_refined (donM_witSt (jS_witSt (fRecv_ok clP o (ntfn_ok ho))) (k5_of _) (by decide)), don_recv_call_head o⟩⟩
+
 end
 
 end Fl4ProofsA64.P4
