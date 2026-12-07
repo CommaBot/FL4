@@ -82,7 +82,7 @@ theorem Integrity.of_finObj {σ : State Z} {p : ObjRef} {old new : KernelObject}
         cases old <;> cases new <;> first | rfl | exact absurd rfl (ho _) | exact absurd rfl (hn _)
       · simp only [updHeap, Function.update_of_ne hx]
     rw [hv]
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, VcpuRunRel.refl _ _⟩
   fpu x := fun _ => by
     rw [fpuOfState_fin, fpuOfState_fin]
     by_cases hx : x = p

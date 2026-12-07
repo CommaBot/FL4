@@ -74,7 +74,7 @@ theorem Integrity.of_vOwned {σ σ' : State Z} (hk : ∀ x, σ'.kheap x ≠ σ.k
           have : x ≠ p := fun h => hn (by rw [h, ho p b hh]; rfl)
           simp [curVcpuOf, this]
     rw [hvx, hc, hnl]
-    refine ⟨rfl, ?_⟩
+    refine ⟨rfl, Or.inl ?_⟩
     cases hh : curVcpuOf σ.archState.armCurrentVcpu x with
     | none => cases vcpuAt σ x <;> rfl
     | some en =>

@@ -1217,7 +1217,7 @@ theorem Integrity.of_heap {σ : State Unit} {k' : KHeap}
   hyp x := by
     refine ⟨rfl, fun _ => ?_⟩
     rw [hvc x, hvc' x]
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, VcpuRunRel.refl _ _⟩
   fpu x := fun _ => by
     obtain ⟨f1, f2⟩ := harch x
     unfold fpuOfState

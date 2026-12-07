@@ -140,7 +140,7 @@ theorem Integrity.of_frameC {σ σ' : State Z} (h : FrameC σ σ') (hm : aag.may
       · rw [e]
       · rw [a, b]
     rw [hv, h.arch, h.machine.vcpu]
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, VcpuRunRel.refl _ _⟩
   fpu x := fun _ => by
     rw [fpuOfState_eq, fpuOfState_eq, h.machine.fpu]
     rcases h.kheap x with e | ⟨sc, n, sc', a, b, c⟩

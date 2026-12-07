@@ -86,7 +86,7 @@ theorem Integrity.of_memWriteT (σ : State Z) (ms' : MachineState) (hm : MemOnly
   dev x := .orefl (by rw [hm.dev])
   asids x a := IntegrityAsids.of_eq rfl rfl x a
   hyp x := by
-    refine ⟨rfl, fun _ => ⟨rfl, ?_⟩⟩
+    refine ⟨rfl, fun _ => ⟨rfl, Or.inl ?_⟩⟩
     show _ = vcpuOfState ms'.vcpuState _ _ _
     rw [hm.vcpu]
     all_goals rfl

@@ -68,7 +68,7 @@ theorem Integrity.of_frame {aag : PASA L} {σ σ' : State Z} (h : Frame σ σ') 
     refine ⟨by rw [h.arch], fun _ => ?_⟩
     have hv : vcpuAt σ' x = vcpuAt σ x := by simp [vcpuAt, h.kheap]
     rw [hv, h.arch, h.machine.vcpu]
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, VcpuRunRel.refl _ _⟩
   fpu x := fun _ => by
     have : tcbOf σ' = tcbOf σ := by funext p; simp [tcbOf, h.kheap]
     simp [fpuOfState, this, h.machine.fpu]

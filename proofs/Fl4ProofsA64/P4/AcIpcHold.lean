@@ -116,7 +116,7 @@ theorem HoldBut.close (hm : aag.mayEditReadyQueues) (h : HoldBut aag σ0 p σ) {
     (hat : IntegrityObj (IntegrityAtomic aag aag.mayActivate {aag.subject} (aag.objAbs p)) (some (.tcb t0))
       (some (.tcb t)))
     (hmem : ∀ x, IntegrityMem aag {aag.subject} aag.objAbs canReceiveIpc (· = ThreadState.running) blockedBR
-      (tcbStates σ0) (tcbStates σ) (authIpcBuffers σ0) x (σ0.machineState.underlyingMemory x)
+      (· = ThreadState.ext ExtThreadState.runningVM) aag.mayActivate (tcbStates σ0) (tcbStates σ) (authIpcBuffers σ0) x (σ0.machineState.underlyingMemory x)
       (σ.machineState.underlyingMemory x)) : Integrity aag σ0 σ := by
   have hold : (restoreAt σ0 p σ).kheap p = some (.tcb t0) := by
     show Function.update σ.kheap p (σ0.kheap p) p = some (.tcb t0)
