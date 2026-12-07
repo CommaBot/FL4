@@ -2890,9 +2890,7 @@ import Fl4ProofsA64.P4.ConfRelease
 import Fl4ProofsA64.P4.ConfTransfer
 import Fl4ProofsA64.P4.ConfWake
 import Fl4ProofsA64.P4.ConfSendPartner
-import Fl4ProofsA64.P4.ConfSendPartnerWit
 import Fl4ProofsA64.P4.ConfRecvPartner
-import Fl4ProofsA64.P4.ConfRecvPartnerWit
 import Fl4ProofsA64.P4.ConfSendTop
 import Fl4ProofsA64.P4.ConfRecvTop
 import Fl4ProofsA64.P4.ConfTopInv
@@ -2901,6 +2899,7 @@ import Fl4ProofsA64.P4.ConfNtfnComplete
 import Fl4ProofsA64.P4.ConfWitRefined
 import Fl4ProofsA64.P4.ConfWitFam
 import Fl4ProofsA64.P4.ConfWitVar
+import Fl4ProofsA64.P4.ConfWitOut
 import Fl4ProofsA64.P4.ConfNoGrant
 import Fl4ProofsA64.P4.ConfRecvNoGrant
 import Fl4ProofsA64.P4.ConfWitXfer
