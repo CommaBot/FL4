@@ -16,10 +16,10 @@ open Classical
 
 noncomputable section
 
-variable {Z : Type} [StateExt Z]
+variable {Z : Type} [StateExt Z] [ExtView Z]
 
-theorem getNtfnObjRef_eqC {σ : State Unit} {np : ObjRef} {y : Notification} (hk : σ.kheap np = some (.notification y))
-    (f : Notification → Option ObjRef) : getNtfnObjRef (Z := Unit) f np σ = ({(f y, σ)}, False) := by
+theorem getNtfnObjRef_eqC {σ : State Z} {np : ObjRef} {y : Notification} (hk : σ.kheap np = some (.notification y))
+    (f : Notification → Option ObjRef) : getNtfnObjRef (Z := Z) f np σ = ({(f y, σ)}, False) := by
   unfold getNtfnObjRef getSkObjRef
   show (getNotification np >>= _) σ = _
   rw [nd_bind_one (getNotification_eq hk)]
@@ -56,31 +56,31 @@ def recvAfter (thread epptr : ObjRef) (isBlocking : Bool) (reply : Option ObjRef
   | _ => receiveIpcBlocked isBlocking thread epptr reply
 
 /-- The thread is a TCB with no bound notification, or bound to a notification that is not active, and neither has a scheduling context. -/
-def NtfnQuiet (p : ObjRef) (σ : State Unit) : Prop :=
+def NtfnQuiet (p : ObjRef) (σ : State Z) : Prop :=
   ∀ x, σ.kheap p = some (.tcb x) → x.tcbBoundNotification = none ∨
     ∃ n nt, x.tcbBoundNotification = some n ∧ x.tcbSchedContext = none ∧ σ.kheap n = some (.notification nt) ∧
       (∀ b, nt.ntfnObj ≠ .activeNtfn b) ∧ nt.ntfnSc = none
 
-theorem maybeReturnSc_noop {σ : State Unit} {n p : ObjRef} {x : Tcb} {nt : Notification} (hx : σ.kheap p = some (.tcb x))
+theorem maybeReturnSc_noop {σ : State Z} {n p : ObjRef} {x : Tcb} {nt : Notification} (hx : σ.kheap p = some (.tcb x))
     (hn : σ.kheap n = some (.notification nt)) (hsc : x.tcbSchedContext = none) (hns : nt.ntfnSc = none) :
-    maybeReturnSc (Z := Unit) n p σ = ({((), σ)}, False) := by
+    maybeReturnSc (Z := Z) n p σ = ({((), σ)}, False) := by
   unfold maybeReturnSc
   refine (nd_bind_one (getNtfnObjRef_eqC hn Notification.ntfnSc) _).trans ?_
   rw [hns]
-  refine (nd_bind_one (show getTcbObjRef (Z := Unit) Tcb.tcbSchedContext p σ = ({(none, σ)}, False) by
+  refine (nd_bind_one (show getTcbObjRef (Z := Z) Tcb.tcbSchedContext p σ = ({(none, σ)}, False) by
     rw [← hsc]; exact threadGet_eq _ hx) _).trans ?_
   simp only [NonDet.when, ne_eq, not_true_eq_false, and_false, if_false]
   rfl
 
-theorem when_bind_noop {σ : State Unit} {c : Prop} [Decidable c] {m : SMonad Unit Unit} (hm : m σ = ({((), σ)}, False))
-    (k : Unit → SMonad Unit Unit) : (NonDet.when c m >>= k) σ = k () σ := by
+theorem when_bind_noop {σ : State Z} {c : Prop} [Decidable c] {m : SMonad Z Unit} (hm : m σ = ({((), σ)}, False))
+    (k : Unit → SMonad Z Unit) : (NonDet.when c m >>= k) σ = k () σ := by
   unfold NonDet.when
   by_cases h : c
   · rw [if_pos h]; exact (nd_bind_one hm _)
   · rw [if_neg h]; exact nd_pure_bind' () _ σ
 
 /-- **The reduction**: for a quiet thread, the bound-notification prefix of `receiveIpc` does nothing. -/
-theorem quiet_inner {σ : State Unit} {p e : ObjRef} (hQ : NtfnQuiet p σ) {x : Tcb} (hx : σ.kheap p = some (.tcb x))
+theorem quiet_inner {σ : State Z} {p e : ObjRef} (hQ : NtfnQuiet p σ) {x : Tcb} (hx : σ.kheap p = some (.tcb x))
     (block : Bool) (reply : Option ObjRef) (ep : Endpoint) :
     (getTcbObjRef Tcb.tcbBoundNotification p >>= fun ntfnptr =>
       (match ntfnptr with
@@ -89,13 +89,13 @@ theorem quiet_inner {σ : State Unit} {p e : ObjRef} (hQ : NtfnQuiet p σ) {x : 
       (if ntfnptr ≠ none ∧ isActive ntfn then completeSignal (the ntfnptr) p
         else do
           NonDet.when (ntfnptr ≠ none ∧ block = true) <| maybeReturnSc (the ntfnptr) p
-          recvAfter p e block reply ep) : SMonad Unit Unit) σ = recvAfter p e block reply ep σ := by
+          recvAfter p e block reply ep) : SMonad Z Unit) σ = recvAfter p e block reply ep σ := by
   rcases hQ x hx with hb | ⟨n, nt, hb, hsc, hn, hna, hns⟩
-  · rw [nd_bind_one (show getTcbObjRef (Z := Unit) Tcb.tcbBoundNotification p σ = ({(none, σ)}, False) by
+  · rw [nd_bind_one (show getTcbObjRef (Z := Z) Tcb.tcbBoundNotification p σ = ({(none, σ)}, False) by
       rw [← hb]; exact threadGet_eq _ hx)]
     simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
     exact nd_pure_bind' () _ σ
-  · rw [nd_bind_one (show getTcbObjRef (Z := Unit) Tcb.tcbBoundNotification p σ = ({(some n, σ)}, False) by
+  · rw [nd_bind_one (show getTcbObjRef (Z := Z) Tcb.tcbBoundNotification p σ = ({(some n, σ)}, False) by
       rw [← hb]; exact threadGet_eq _ hx)]
     simp only [nd_pure_bind']
     rw [nd_bind_one (getNotification_eq hn)]
@@ -107,6 +107,29 @@ theorem quiet_inner {σ : State Unit} {p e : ObjRef} (hQ : NtfnQuiet p σ) {x : 
       | _ => rw [h] at h2; simp at h2
     rw [if_neg hno]
     exact when_bind_noop (maybeReturnSc_noop hx hn hsc hns) _
+
+/-- `receiveIpc` of a quiet thread without a Reply cap is `recvAfter`. -/
+theorem receiveIpc_eq_after_null {σ : State Z} {p e : ObjRef} (hQ : NtfnQuiet p σ) {x : Tcb} (hx : σ.kheap p = some (.tcb x))
+    {q : Endpoint} (hq : σ.kheap e = some (.endpoint q)) (badge : Badge) (R : CapRights) (block : Bool) :
+    receiveIpc (Z := Z) p (.endpointCap e badge R) block .nullCap σ = recvAfter p e block none q σ := by
+  unfold receiveIpc
+  simp only [nd_pure_bind']
+  rw [nd_bind_one (getEndpoint_eq hq)]
+  exact quiet_inner hQ hx block none q
+
+/-- With a free Reply object `r`. -/
+theorem receiveIpc_eq_after_reply {σ : State Z} {p e r : ObjRef} (hQ : NtfnQuiet p σ) {x : Tcb} (hx : σ.kheap p = some (.tcb x))
+    {q : Endpoint} (hq : σ.kheap e = some (.endpoint q)) (hrt : getReplyTcb (Z := Z) r σ = ({(none, σ)}, False))
+    (badge : Badge) (R m : CapRights) (block : Bool) :
+    receiveIpc (Z := Z) p (.endpointCap e badge R) block (.replyCap r m) σ = recvAfter p e block (some r) q σ := by
+  unfold receiveIpc
+  simp only [nd_pure_bind']
+  rw [nd_bind_one hrt]
+  simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
+  refine (nd_pure_bind' () _ σ).trans ?_
+  simp only [nd_pure_bind']
+  rw [nd_bind_one (getEndpoint_eq hq)]
+  exact quiet_inner hQ hx block (some r) q
 
 end
 

@@ -5,6 +5,7 @@ by a thread with no bound notification, with no Reply cap or with one whose Repl
 (message transfer), a bound notification, or a Reply object already in use are **not** covered here. No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfIpcWait
+import Fl4ProofsA64.P4.ConfRecvCore
 
 namespace Fl4ProofsA64.P4
 
@@ -46,19 +47,13 @@ def Unbound (p : ObjRef) (σ : State Z) : Prop := ∀ x, σ.kheap p = some (.tcb
 
 /-- **`receiveIpc` without a Reply cap, with no sender, blocking, respects reads.** -/
 theorem receiveIpc_noSender_reads_respects (aag : PASA L) (l : L) (p e : ObjRef) (badge : Badge) (R : CapRights) :
-    ReadsRespects aag l (fun σ : State Z => EpWaitPre aag p e σ ∧ NoSender e σ ∧ Unbound p σ)
+    ReadsRespects aag l (fun σ : State Z => EpWaitPre aag p e σ ∧ NoSender e σ ∧ NtfnQuiet p σ)
       (receiveIpc p (.endpointCap e badge R) true .nullCap) := by
   refine (receiveIpcBlocked_reads_respects aag l p e).of_agree (fun _ h => h.1) fun σ h => ?_
   obtain ⟨q, hq, -⟩ := h.1.ep
   obtain ⟨x, hx⟩ := h.1.thread
-  have hb := h.2.2 x hx
-  unfold receiveIpc
-  simp only [nd_pure_bind']
-  rw [nd_bind_one (getEndpoint_eq hq),
-    nd_bind_one (show getTcbObjRef (Z := Z) Tcb.tcbBoundNotification p σ = ({(none, σ)}, False) by
-      rw [← hb]; exact threadGet_eq _ hx)]
-  simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
-  rcases h.2.1 q hq with rfl | ⟨ts, rfl⟩ <;> exact nd_pure_bind' () _ σ
+  rw [receiveIpc_eq_after_null h.2.2 hx hq]
+  rcases h.2.1 q hq with rfl | ⟨ts, rfl⟩ <;> rfl
 
 /-- The Reply object at `r` is not in use. -/
 def ReplyFree (r : ObjRef) (σ : State Z) : Prop := ∀ y, σ.kheap r = some (.reply y) → y.replyTcb = none
@@ -66,41 +61,25 @@ def ReplyFree (r : ObjRef) (σ : State Z) : Prop := ∀ y, σ.kheap r = some (.r
 /-- **`receiveIpc` with a free Reply object, with no sender, blocking, respects reads.** -/
 theorem receiveIpc_noSender_reply_reads_respects (aag : PASA L) (l : L) (p e r : ObjRef) (badge : Badge) (R : CapRights)
     {rc : Cap} (hrc : ∃ m, rc = .replyCap r m) :
-    ReadsRespects aag l (fun σ : State Z => EpWaitReplyPre aag p e r σ ∧ NoSender e σ ∧ Unbound p σ ∧ ReplyFree r σ)
+    ReadsRespects aag l (fun σ : State Z => EpWaitReplyPre aag p e r σ ∧ NoSender e σ ∧ NtfnQuiet p σ ∧ ReplyFree r σ)
       (receiveIpc p (.endpointCap e badge R) true rc) := by
   obtain ⟨m, rfl⟩ := hrc
   refine (receiveIpcBlocked_reply_reads_respects aag l p e r).of_agree (fun _ h => h.1) fun σ h => ?_
   obtain ⟨q, hq, -⟩ := h.1.ep
   obtain ⟨x, hx⟩ := h.1.thread
   obtain ⟨y, hy⟩ := h.1.reply
-  have hb := h.2.2.1 x hx
   have hf := h.2.2.2 y hy
-  unfold receiveIpc
-  simp only [nd_pure_bind']
-  rw [nd_bind_one (show getReplyTcb (Z := Z) r σ = ({(none, σ)}, False) by rw [← hf]; exact getReplyTcb_eq hy)]
-  simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
-  refine (nd_pure_bind' () _ σ).trans ?_
-  simp only [nd_pure_bind']
-  rw [nd_bind_one (getEndpoint_eq hq),
-    nd_bind_one (show getTcbObjRef (Z := Z) Tcb.tcbBoundNotification p σ = ({(none, σ)}, False) by
-      rw [← hb]; exact threadGet_eq _ hx)]
-  simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
-  rcases h.2.1 q hq with rfl | ⟨ts, rfl⟩ <;> exact nd_pure_bind' () _ σ
+  rw [receiveIpc_eq_after_reply h.2.2.1 hx hq (by rw [← hf]; exact getReplyTcb_eq hy)]
+  rcases h.2.1 q hq with rfl | ⟨ts, rfl⟩ <;> rfl
 
 /-- **A non-blocking `receiveIpc` without a Reply cap, with no sender, respects reads.** -/
 theorem receiveIpc_noSender_nb_reads_respects (aag : PASA L) (l : L) (p e : ObjRef) (badge : Badge) (R : CapRights) :
     ReadsRespects aag l (fun σ : State Z => (∃ x, σ.kheap p = some (.tcb x)) ∧ (∃ q, σ.kheap e = some (.endpoint q)) ∧
-        NoSender e σ ∧ Unbound p σ) (receiveIpc p (.endpointCap e badge R) false .nullCap) := by
+        NoSender e σ ∧ NtfnQuiet p σ) (receiveIpc p (.endpointCap e badge R) false .nullCap) := by
   refine (receiveIpcBlocked_nb_reads_respects aag l p e none).of_agree (fun _ h => h.1) fun σ h => ?_
   obtain ⟨⟨x, hx⟩, ⟨q, hq⟩, hs, hu⟩ := h
-  have hb := hu x hx
-  unfold receiveIpc
-  simp only [nd_pure_bind']
-  rw [nd_bind_one (getEndpoint_eq hq),
-    nd_bind_one (show getTcbObjRef (Z := Z) Tcb.tcbBoundNotification p σ = ({(none, σ)}, False) by
-      rw [← hb]; exact threadGet_eq _ hx)]
-  simp only [nd_pure_bind', ne_eq, not_true_eq_false, false_and, if_false, NonDet.when]
-  rcases hs q hq with rfl | ⟨ts, rfl⟩ <;> exact nd_pure_bind' () _ σ
+  rw [receiveIpc_eq_after_null hu hx hq]
+  rcases hs q hq with rfl | ⟨ts, rfl⟩ <;> rfl
 
 end
 
