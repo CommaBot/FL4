@@ -78,7 +78,7 @@ theorem archDecode_vs_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot : Roo
         cases m with
         | none => exact absurd rfl hm
         | some av => obtain ⟨a, v⟩ := av; exact hptal cte p _ a v hc
-      · exact ptMap_ok hp hroot hunm (fun p' t' m' h => by cases h; rfl) hc hex e
+      · exact ptMap_ok hp hroot hunm hc (fun p' t' m' h => by cases h; rfl) hex e
   | frameCap p R sz d m =>
     dsimp only at h
     rcases decodeFrameInvocation_cases h with e | ⟨q, e⟩ | ⟨t, s, en, ps, sp, a, e⟩ | e

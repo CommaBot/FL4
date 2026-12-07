@@ -43,9 +43,9 @@ theorem CapPolicyOk.setPtMap {σ : State Z} {x : ObjRef} {p : ObjRef} {t : PtTyp
 /-- **The page-table map decode is authorised.** -/
 theorem ptMap_ok {σ : State Unit} (hp : PasRefined aag σ) (hroot : RootAlignedA σ)
     (hunm : ∀ cte p, HeldAt aag σ cte (.archObjectCap (.pageTableCap p .normalPtT none)) → UnmTblOk σ p)
-    (hnorm : ∀ p t m, cap = .pageTableCap p t m → t = .normalPtT)
     {label : Data} {args : List Data} {cte : CslotPtr} {cap : ArchCap} {ex : List (Cap × CslotPtr)}
     {inv : ArchInvocation} {s' : State Unit} (hc : HeldAt aag σ cte (.archObjectCap cap))
+    (hnorm : ∀ p t m, cap = ArchCap.pageTableCap p t m → t = PtType.normalPtT)
     (hex : ∀ c ∈ ex, HeldAt aag σ c.2 c.1)
     (h : (Except.ok inv, s') ∈ ((decodePtInvMap label args cte cap ex : SEMonad Unit ArchInvocation) σ).1) :
     VsArchInvOk aag σ inv := by
