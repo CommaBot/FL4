@@ -177,58 +177,6 @@ theorem PL.suspend (hS : SchedKeepB) (t : ObjRef) : PL (Fl4Spec.suspend t : SMon
     PL.bind (PL.cancelYieldTo _) fun _ => ?_
   exact PL.ofKL (KL.setState t .inactive)
 
-theorem KL.completeRun (ct : ObjRef) (stop : RunStop) (w1 w2 w3 : Word) :
-    KL (fl4CompleteRun ct stop w1 w2 w3 : SMonad Unit Unit) := by
-  unfold fl4CompleteRun
-  refine KL.bind (KL.ofKB (by unfold getRunVcpu; exact KB.threadGet _ _)) fun o => ?_
-  cases o with
-  | none => exact KL.pure _
-  | some vc =>
-    refine KL.bind (KL.ofKB (KB.fl4VcpuFlush _)) fun _ => KL.bind (KL.ofKB (KB.getVcpu _)) fun v => ?_
-    refine KL.bind (KL.ofKB (KB.when ?_)) fun _ => ?_
-    · refine KB.bind (KB.getCap _) fun buf => ?_
-      split
-      · exact KB.when (KB.fl4ReadStateToFrame _ _ _)
-      · exact KB.pure _
-    refine KL.bind (KL.ofKB (by unfold fl4VcpuExtUpdate; exact KB.bind (KB.getVcpu _) fun _ => KB.setVcpu _ _)) fun _ => ?_
-    refine KL.bind (KL.ofKB (KB.setRunVcpu _ _)) fun _ => KL.bind (KL.ofKB (KB.asUser _ _)) fun _ =>
-      KL.bind (KL.ofKB (KB.asUser _ _)) fun _ => KL.bind (KL.ofKB (by unfold setMessageInfo; exact KB.asUser _ _)) fun _ =>
-      KL.bind (KL.ofKB (KB.asUser _ _)) fun _ => ?_
-    exact KL.setState ct .running
-
-theorem KL.vcpuEndRun (v : ObjRef) : KL (fl4VcpuEndRun v : SMonad Unit Unit) := by
-  unfold fl4VcpuEndRun
-  refine KL.bind (KL.ofKB (KB.getVcpu _)) fun vc => ?_
-  cases hc : vc.vcpuExt.runCaller with
-  | none => exact KL.pure _
-  | some c =>
-    refine KL.bind (KL.ofKB (by unfold getThreadState; exact KB.threadGet _ _)) fun st => ?_
-    split
-    · exact KL.completeRun _ _ _ _ _
-    · exact KL.ofKB (KB.bind (by unfold fl4VcpuExtUpdate; exact KB.bind (KB.getVcpu _) fun _ => KB.setVcpu _ _) fun _ =>
-        KB.setRunVcpu _ _)
-
-
-/-- **The VCPU cap arm keeps `Links`.** -/
-theorem vcpuArm_L (v : ObjRef) {σ : State Unit} (final : Bool) (h : Links σ)
-    {x : (Cap × Cap) × State Unit} (hx : x ∈ (finaliseCap (.archObjectCap (.vcpuCap v)) final σ).1) : Links x.2 := by
-  unfold finaliseCap at hx
-  obtain ⟨⟨u, s⟩, h1, g⟩ := bind_mem hx
-  have K1 : Links s := by
-    rcases when_mem h1 with h' | h'
-    · exact h.of_KL (KL.vcpuEndRun v) h'
-    · cases h'; exact h
-  unfold finaliseCap archFinaliseCap at g
-  cases final with
-  | false =>
-    have e := pure_mem g
-    rw [e]; exact K1
-  | true =>
-    obtain ⟨⟨u2, s2⟩, h2, g2⟩ := bind_mem g
-    have e := pure_mem g2
-    rw [e]
-    exact K1.of_BRL (KB.vcpuFinalise v s ⟨u2, s2⟩ h2)
-
 theorem Links.fastFinalise (hS : SchedKeepB) {σ : State Unit} (h : Links σ) {cap : Cap} (ha : Avail σ cap)
     {final : Bool} {x : Unit × State Unit} (hx : x ∈ ((fastFinalise cap final : SMonad Unit Unit) σ).1) :
     Links x.2 := by
@@ -268,28 +216,9 @@ theorem Links.delIrq (hS : SchedKeepB) {σ : State Unit} (h : Links σ) (irq : I
     obtain ⟨⟨u4, s4⟩, w4, v4⟩ := bind_mem v3
     exact (Links.fastFinalise hS h a w4).of_BRL (KB.emptySlot _ _ _ x v4)
 
-/-- The thread hook of a final thread cap (`fl4CancelRun`, then the end of the VCPU's run) keeps `Links`. -/
-theorem KL.threadHook (t : ObjRef) : KL ((do
-    fl4CancelRun t
-    let vOpt ← Fl4Spec.archThreadGet ArchTcb.tcbVcpu t
-    match vOpt with
-    | some v => fl4VcpuEndRun v
-    | none => Pure.pure ()) : SMonad Unit Unit) := by
-  unfold fl4CancelRun Fl4Spec.archThreadGet getRunVcpu
-  refine KL.bind (KL.ofKB ?_) fun _ => KL.bind (KL.ofKB (KB.bind (KB.getsTheTcb _) fun _ => KB.pure _)) fun o => ?_
-  · refine KB.bind (KB.same fun _ _ w => by obtain ⟨_, -, e⟩ := threadGet_memF w; rw [e]) fun o => ?_
-    cases o with
-    | none => exact KB.pure _
-    | some v =>
-      unfold fl4VcpuExtUpdate
-      exact KB.bind (KB.bind (KB.getVcpu _) fun _ => KB.setVcpu _ _) fun _ => KB.setRunVcpu _ _
-  · cases o with
-    | none => exact KL.pure _
-    | some v => exact KL.vcpuEndRun v
-
 /-- **Every `finaliseCap` arm keeps `Links`** (the arch caps `ArchFinOk` covers excepted). -/
 theorem fl4FinaliseCap_L (hS : SchedKeepB) {σ : State Unit} (h : Links σ) {cap : Cap} (ha : Avail σ cap)
-    (harch : ∀ a, cap = .archObjectCap a → ∃ v, a = .vcpuCap v) {final : Bool} {x : (Cap × Cap) × State Unit}
+    (harch : ∀ a, cap ≠ .archObjectCap a) {final : Bool} {x : (Cap × Cap) × State Unit}
     (hx : x ∈ (finaliseCap cap final σ).1) : Links x.2 := by
   have ret : ∀ {α β : Type} (m : SMonad Unit α) (g : α → β), KL m → KL (NonDet.liftM g m) := fun m g hm =>
     KL.bind hm fun _ => KL.pure _
@@ -328,7 +257,7 @@ theorem fl4FinaliseCap_L (hS : SchedKeepB) {σ : State Unit} (h : Links σ) {cap
       refine PL.bind (PL.when (PL.unbindFromSc hS t)) fun _ => ?_
       refine PL.bind (PL.when (PL.suspend hS t)) fun _ => ?_
       exact PL.bind (PL.when (PL.ofKB (KB.prepThreadDel t))) fun _ => PL.pure _
-    exact (PL.bind (PL.when (c := final = true) (PL.ofKL (KL.threadHook t))) fun _ => rest) σ h x hx
+    exact rest σ h x hx
   | schedContextCap sc n =>
     have hne : sc ≠ idleScPtr := h.noIdleSc sc n ha
     have hx' : x ∈ ((finaliseCap (.schedContextCap sc n) final : SMonad Unit (Cap × Cap)) σ).1 := hx
@@ -354,8 +283,7 @@ theorem fl4FinaliseCap_L (hS : SchedKeepB) {σ : State Unit} (h : Links σ) {cap
       exact Links.delIrq hS h i w
     · rw [pure_mem hx']; exact h
   | archObjectCap a =>
-    obtain ⟨v, rfl⟩ := harch a rfl
-    exact vcpuArm_L v final h hx
+    exact absurd rfl (harch a)
 
 
 end

@@ -24,7 +24,7 @@ theorem FinK''.k {σ : State Unit} (h : FinK'' σ) : FinK σ := h.k'.k
 theorem FinK''.blk {σ : State Unit} (h : FinK'' σ) : BlkQ σ := h.k'.blk
 
 /-- `FinK''` is stable under the cap writes of `recDel`. -/
-theorem finStable_k'' {L : Type} (aag : PASX L) : FinStable aag FinK'' where
+theorem finStable_k'' {L : Type} [HasIoAbs L] (aag : PASX L) : FinStable aag FinK'' where
   setCap σ c slot x hp h hz ho hx :=
     ⟨(finStable_k' aag).setCap σ c slot x hp h.k' hz ho hx, (finStable_links aag).setCap σ c slot x hp h.links hz ho hx⟩
   empty σ slot cl x hp h ho hx :=
@@ -37,17 +37,11 @@ theorem finStable_k'' {L : Type} (aag : PASX L) : FinStable aag FinK'' where
 /-- **Every `finaliseCap` arm keeps `FinK''`** (the arch caps `ArchFinOk` covers excepted). -/
 theorem finaliseCap_K'' {σ : State Unit} (h : FinK'' σ) {cap : Cap} {slot : CslotPtr}
     (hh : HolderOkA σ slot.1) (hc : capsOfState σ slot = some cap)
-    (harch : ∀ a, cap = .archObjectCap a → ∃ v, a = .vcpuCap v) {final : Bool} {x : (Cap × Cap) × State Unit}
+    (harch : ∀ a, cap ≠ .archObjectCap a) {final : Bool} {x : (Cap × Cap) × State Unit}
     (hx : x ∈ (finaliseCap cap final σ).1) : FinK'' x.2 :=
   ⟨finaliseCap_K' h.k' hh hc harch hx, fl4FinaliseCap_L schedKeepB h.links ⟨slot, hh, hc⟩ harch hx⟩
 
 variable {L : Type} [HasIoAbs L] {aag : PASX L}
-
-/-- **The VCPU cap arm** at `FinK''`. -/
-theorem vcpuArm_finK'' (v : ObjRef) : FinArm aag FinK'' finaliseCap (.archObjectCap (.vcpuCap v)) :=
-  vcpuArm_fin (fun _ h => h.k.frame) v
-    (fun σ final _ hk _ x hx => ⟨⟨vcpuArm_K v σ final hk.k x hx, vcpuArm_Q v σ final hk.blk x hx⟩,
-      vcpuArm_L v final hk.links hx⟩)
 
 /-- **The final endpoint-cap arm** at `FinK''`. -/
 theorem endpointArm_finK'' (hm : aag.mayEditReadyQueues) (p : ObjRef) (b : Badge) (r : CapRights) :
@@ -69,15 +63,6 @@ theorem notificationArm_finK'' (hm : aag.mayEditReadyQueues) (p : ObjRef) (b : B
       · cases hy0.symm.trans hy
         exact h2 t ht)
     (fun _ _ _ hk hh hc _ hx => finaliseCap_K'' hk hh hc (fun _ e => by cases e) hx)
-
-open Aeneas Aeneas.Std Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST fl4_core_a64 in
-/-- **`FinK''` holds at every kernel entry** (no premise beyond the entry record). -/
-theorem FinK''.ofEntry {S : Type} {st : machine.Store S} [LawfulStore st] {A : Type} {AR : A → HwRootA → Prop}
-    {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64}
-    {Bf : Set (U64 × Fl4Spec.Word)} {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {J7 : JSlotA S} {s : S}
-    {a : A} {σ : State Unit} {m : McState}
-    (X : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m) : FinK'' σ :=
-  ⟨FinK'.ofEntry X, Links.ofEntry X.toJStage3A⟩
 
 end
 

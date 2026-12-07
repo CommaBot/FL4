@@ -23,7 +23,10 @@ theorem schedContextUnbindAllTcbs_fin (hm : aag.mayEditReadyQueues) {σ : State 
   obtain ⟨n, hk, e⟩ := getSchedContext_mem h1
   have e1 : σ1 = σ := e
   rw [e1] at h2
-  rcases when_mem h2 with h3 | e3
+  obtain ⟨⟨isc, σ2⟩, h2a, h2b⟩ := bind_mem h2
+  have e2 : (isc, σ2) = (σ.idleSc, σ) := h2a
+  cases e2
+  rcases when_mem h2b with h3 | e3
   · exact schedContextUnbindTcb_fin hm hp hown h3
   · rw [e3]; exact ⟨Integrity.refl _ _, hp⟩
 

@@ -188,7 +188,7 @@ theorem setTcbScSome_pik {sc t : ObjRef} (h1 : (aag.objAbs sc, Auth.schedBind, a
   rw [e]
   refine ⟨Integrity.of_finObj htc (by simp) (by simp) (fun _ => rfl) (Relation.ReflTransGen.single
     (.tcbSc tc (some sc) (Or.inr ⟨sc, rfl, ⟨aag.subject, rfl, h1⟩, h2⟩))),
-    hp.of_tcbScSet htc ⟨rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, Or.inl rfl, ?_, Or.inl rfl⟩,
+    hp.of_tcbScSet htc ⟨rfl, Or.inl rfl, Or.inl rfl, ?_, Or.inl rfl⟩,
     tcbStates_upd_tcb htc rfl⟩
   exact Or.inr (Or.inr ⟨sc, rfl, h2⟩)
 
@@ -477,7 +477,7 @@ theorem cancelIpcRecv_fin {σ : State Z} {tp ep r : ObjRef} {d : ReceiverPayload
   rw [es.1, hs] at h2
   obtain ⟨⟨u2, s2⟩, h3, h4⟩ := bind_mem h2
   obtain ⟨I1, P1, T1⟩ := threadSetOwned_pik (f := fun tcb => { tcb with tcbFault := none }) hown
-    (fun x => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) σ hp _ h3
+    (fun x => ⟨rfl, rfl, rfl, rfl, rfl⟩) σ hp _ h3
   dsimp only at h4
   -- blockedCancelIpc
   unfold blockedCancelIpc getBlockingObject at h4

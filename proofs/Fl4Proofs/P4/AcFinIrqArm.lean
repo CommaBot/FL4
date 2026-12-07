@@ -45,15 +45,15 @@ theorem fastFinalise_fin (hm : aag.mayEditReadyQueues) {σ : State Unit} {slot :
     | nullCap => exact same h
     | replyCap r rr =>
       have := replyArm_finK'' hm r rr σ slot hp hk hh hc ho fin ((Cap.nullCap, Cap.nullCap), x.2)
-        (by unfold finaliseCap finaliseCap NonDet.liftM; exact ⟨x, h, rfl⟩)
+        (by unfold finaliseCap NonDet.liftM; exact ⟨x, h, rfl⟩)
       exact ⟨this.1, this.2.1⟩
     | endpointCap p b r =>
       have := endpointArm_finK'' hm p b r σ slot hp hk hh hc ho fin ((Cap.nullCap, Cap.nullCap), x.2)
-        (by unfold finaliseCap finaliseCap NonDet.liftM; exact ⟨x, h, rfl⟩)
+        (by unfold finaliseCap NonDet.liftM; exact ⟨x, h, rfl⟩)
       exact ⟨this.1, this.2.1⟩
     | notificationCap p b r =>
       have := notificationArm_finK'' hm p b r σ slot hp hk hh hc ho fin ((Cap.nullCap, Cap.nullCap), x.2)
-        (by unfold finaliseCap finaliseCap NonDet.liftM; exact ⟨x, h, rfl⟩)
+        (by unfold finaliseCap NonDet.liftM; exact ⟨x, h, rfl⟩)
       exact ⟨this.1, this.2.1⟩
     | _ => exact absurd (show x ∈ ((NonDet.fail : SMonad Unit Unit) σ).1 from h) (by simp [NonDet.fail])
 
@@ -73,7 +73,8 @@ theorem irqArm_finK'' (hm : aag.mayEditReadyQueues) (i : Irq) : FinalArm aag Fin
   have e := pure_mem v
   subst e
   suffices hIP : Integrity aag σ s ∧ PasRefined aag s from
-    ⟨hIP.1, hIP.2, K', Or.inl rfl, CapPolicyOk.nullCap _ _, fun j hj => by cases hj; exact hirq⟩
+    ⟨hIP.1, hIP.2, K', Or.inl rfl, CapPolicyOk.nullCap _ _,
+      ⟨fun j hj => by cases hj; exact hirq, fun _ _ _ _ hj => by cases hj⟩⟩
   unfold deletingIrqHandler getIrqSlot capDeleteOne at w
   obtain ⟨y, hy, v1⟩ := bind_mem w
   have e1 : y = ((σ.interruptIrqNode i, []), σ) := hy

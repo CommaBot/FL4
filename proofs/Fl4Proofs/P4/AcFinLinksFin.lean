@@ -206,7 +206,7 @@ theorem Links.capSwapForDelete {σ : State Unit} (h : Links σ) {s1 s2 : CslotPt
     exact h
 
 /-- **`Links` is stable** under the cap writes of `recDel` and its preemption points. -/
-theorem finStable_links {L : Type} (aag : PASX L) : FinStable aag (fun σ => Links σ) where
+theorem finStable_links {L : Type} [HasIoAbs L] (aag : PASX L) : FinStable aag (fun σ => Links σ) where
   setCap σ c slot x _ h hz _ hx := h.of_BRL (KB.setCapQ c slot hz.not_namesQS σ x hx)
   empty σ slot cl x _ h _ hx := h.of_BRL (KB.emptySlot slot cl σ x hx)
   swap σ s1 s2 x _ h _ _ hx := h.capSwapForDelete hx

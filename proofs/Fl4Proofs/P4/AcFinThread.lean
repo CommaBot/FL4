@@ -88,7 +88,7 @@ theorem cancelIpc_own_fin {σ : State Unit} {t : ObjRef} {x : Unit × State Unit
   rw [es.2, es.1] at h2
   obtain ⟨⟨u2, s2⟩, h3, h4⟩ := bind_mem h2
   obtain ⟨I1, P1, T1⟩ := threadSetOwned_pik (f := fun tcb => { tcb with tcbFault := none }) hown
-    (fun x => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) σ hp _ h3
+    (fun x => ⟨rfl, rfl, rfl, rfl, rfl⟩) σ hp _ h3
   dsimp only at h4
   have hst : tcbStates σ t = some tc.tcbState := by simp [tcbStates, tcbOf, htc]
   have hts : (aag.subject, Auth.reply, aag.objAbs t) ∈ aag.policy := by rw [hown]; exact hp.wf.2.1 _
@@ -160,7 +160,7 @@ theorem cancelYieldTo_own_fin {σ : State Unit} {t : ObjRef} {x : Unit × State 
       exact ⟨Integrity.of_scUpd σ sc y _ k hk (IntegrityAtomic.scSubjectBound y k y.scTcb none y.scReplies aag.subject
         rfl hbs (Or.inr rfl)), hp.of_scPol hk (Or.inl rfl) (fun r h => h) (Or.inr rfl)⟩
     obtain ⟨I2, P2, -⟩ := threadSetOwned_pik (f := tcbYieldToUpdate fun _ => none) hown
-      (fun x => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) s2 P1 _ w2
+      (fun x => ⟨rfl, rfl, rfl, rfl, rfl⟩) s2 P1 _ w2
     exact ⟨Integrity.trans I1 I2, P2⟩
 
 /-- **`unbindFromSc`** of a thread of the subject: the context it is bound to has `schedBind` to it (`tcbSc`, so to the
@@ -457,7 +457,7 @@ theorem cancelIpc_reply_fin {σ : State Unit} {t r : ObjRef} {x : Unit × State 
     exact (Option.some.inj this).symm
   obtain ⟨⟨u2, s2⟩, h3, h4⟩ := bind_mem h2
   obtain ⟨I1, P1, -⟩ := threadSetOwned_pik (f := fun tcb => { tcb with tcbFault := none }) hown
-    (fun x => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) σ hp _ h3
+    (fun x => ⟨rfl, rfl, rfl, rfl, rfl⟩) σ hp _ h3
   rw [hs] at h4
   dsimp only at h4
   obtain ⟨I2, P2⟩ := replyRemoveTcb_own_fin P1 hown h4
