@@ -30,7 +30,8 @@ theorem SendK.epDequeueUnblock (hm : aag.mayEditReadyQueues) (k : SendK aag σ0 
     SendK aag σ0 p B x.2 ∧ ∃ ep', x.2 = updHeap σ e (.endpoint ep') := by
   unfold tcbEpDequeue at h
   obtain ⟨⟨e0, s1⟩, h1, h2⟩ := bind_mem h
-  have es1 : s1 = σ := (inferInstance : IsRO (getEndpoint (Z := Z) e)).ro σ _ h1
+  have es1 : s1 = σ := (getSimpleKo_val KernelObject.endpoint (show (e0, s1) ∈ ((getSimpleKo KernelObject.endpoint e :
+    SMonad Z Endpoint) σ).1 from h1)).2
   rw [es1] at h2
   obtain ⟨⟨q0, s2⟩, h3, h4⟩ := bind_mem h2
   have es2 : s2 = σ := (Prod.mk.inj (pure_mem h3)).2
