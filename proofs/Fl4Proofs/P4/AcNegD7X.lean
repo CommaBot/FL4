@@ -85,20 +85,17 @@ theorem noScQ_step {q : ObjRef} (hq : aagR.objAbs q = 1) (a b : Option KernelObj
     · simpa [NoScQ, e] using k
     · subst e
       simp [aagR, aagE] at hs hn hr hd
-      refine lab sc ?_
-      simp only [aagR, aagE]; omega
+      refine lab sc ?_; simp only [aagR, aagE]; omega
   case tcbNtfnWake t regs ntfn sc' f' s hs hn hr hst hsc hf =>
     rcases hsc with e | ⟨-, sc, e, hd⟩
     · simpa [NoScQ, e] using k
     · subst e
       simp [aagR, aagE] at hs hn hr hd
-      refine lab sc ?_
-      simp only [aagR, aagE]; omega
+      refine lab sc ?_; simp only [aagR, aagE]; omega
   case tcbCallDonate t regs ep sc hd hn hs =>
     obtain ⟨s, hs, h⟩ := hs
     simp [aagR, aagE] at hs h
-    refine lab sc ?_
-    simp only [aagR, aagE]; omega
+    refine lab sc ?_; simp only [aagR, aagE]; omega
   case tcbReceive t ep st sc' hst hsb hr hsc =>
     rcases hsc with e | ⟨e, -⟩
     · simpa [NoScQ, e] using k
@@ -133,8 +130,7 @@ theorem scTcbQ_step {E : Set (Nat × Auth × Nat)} (hE : E ⊆ {(1, .receive, 0)
   cases h
   case lrefl h => simp at h
   case scNtfnDonate sc n t' ntfn s hs hn hd hnone hw =>
-    have es : s = 0 := hs
-    subst es
+    obtain rfl : s = 0 := hs
     rcases mem _ hn with e | e | e <;> simp at e
     rcases hd with hd | hd
     · simp at hd; omega
@@ -142,23 +138,19 @@ theorem scTcbQ_step {E : Set (Nat × Auth × Nat)} (hE : E ⊆ {(1, .receive, 0)
       · omega
       · exact absurd (k.symm.trans hnone) (hb (by rw [e'] at hd; exact hd))
   case scSubjectBound sc n t' y' rs s hs hp hy =>
-    have es : s = 0 := hs
-    subst es
+    obtain rfl : s = 0 := hs
     rcases mem _ hp with e | e | e <;> simp at e
   case scReturn sc n t rs y hr hy =>
     obtain ⟨s, hs, h⟩ := hr
-    have es : s = 0 := hs
-    subst es
+    obtain rfl : s = 0 := hs
     rcases mem _ h with e | e | e <;> simp at e
   case scLink sc n t' y' nt' h =>
     obtain ⟨s, hs, h⟩ := h
-    have es : s = 0 := hs
-    subst es
+    obtain rfl : s = 0 := hs
     rcases mem _ h with e | e | e <;> simp at e
   case scPushReply sc n t r tl hr hs _ _ =>
     obtain ⟨s, hs', h⟩ := hr
-    have es : s = 0 := hs'
-    subst es
+    obtain rfl : s = 0 := hs'
     rcases mem _ h with e | e | e <;> simp at e
     subst e
     rcases mem _ hs with e | e | e <;> simp at e
@@ -171,6 +163,85 @@ theorem not_integrity_scTcb_of {E : Set (Nat × Auth × Nat)} (hE : E ⊆ {(1, .
     (h1 : σ'.kheap p = some (.schedContext sc' n')) (hne : sc'.scTcb ≠ sc.scTcb) :
     ¬ IntegritySubjects (aagE E) {0} True σ σ' :=
   not_integrity_of_keep hp (ScTcbQ sc.scTcb) (scTcbQ_step hE hb) (by rw [h0]; rfl) (by rw [h1]; exact hne)
+
+/-! ### `sigDonate` is not `schedBind` -/
+
+/-- The subject's notification may donate to the bystander's contexts; `PolicyWf` then adds `schedBind` back. -/
+def aagD : PASX Nat := aagE {(0, .sigDonate, 1), (1, .schedBind, 0)}
+
+theorem aagD_policyWf : aagD.PolicyWf := by
+  have m : ∀ x : Nat × Auth × Nat, x ∈ aagD.policy ↔
+      x.1 = x.2.2 ∨ x = (0, .sigDonate, 1) ∨ x = (1, .schedBind, 0) := fun x => Iff.rfl
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro a' h; simpa [m] using h
+  · intro a; exact Or.inl rfl
+  · intro s r ep h1 h2; simp [m] at h1 h2 ⊢; omega
+  · intro h; exact absurd h id
+  · intro s ep h; simp [m] at h ⊢; exact h
+  · intro s r ep h1 h2; simp [m] at h1 h2 ⊢; omega
+  · intro s r h; simp [m] at h ⊢; exact h.symm
+  · intro l1 l2 l3 h1 h2; simp [m] at h1 h2 ⊢; omega
+  · intro s r ep h1 h2 _; simp [m] at h1 h2 ⊢; omega
+  · intro t ntfn sc h1 h2; simp [m] at h1 h2 ⊢; omega
+  · intro h; exact absurd h id
+  · intro h; exact absurd h id
+  · intro s t ep sc h1 h2 h3; simp [m] at h1 h2 h3 ⊢; omega
+  · intro t c sc h1 h2; simp [m] at h1 h2 ⊢; omega
+  · intro s n h; simp [m] at h ⊢; omega
+  · intro s t ep _ _ h; exact absurd h (by simp [aagD, aagE, aag0])
+
+/-- A bystander context with no notification. -/
+def ScNtfnQ : Option KernelObject → Prop
+  | some (.schedContext sc _) => sc.scNtfn = none
+  | _ => False
+
+theorem scNtfnQ_step (a b : Option KernelObject) (h : IntegrityAtomic aagD True {0} 1 a b) (k : ScNtfnQ a) :
+    ScNtfnQ b := by
+  cases h
+  case lrefl h => simp at h
+  case scLink sc n t' y' nt' h =>
+    obtain ⟨s, hs, h⟩ := h
+    obtain rfl : s = 0 := hs
+    simp [aagD, aagE] at h
+  case scUnbindNtfn sc n nt s _ _ _ => rfl
+  all_goals exact k
+
+/-- **`sigDonate` does not let the subject bind a bystander context to a notification** (`scLink` needs `schedBind`). -/
+theorem not_integrity_scNtfn_sigDonate {σ σ' : State Unit} {p : ObjRef} {sc sc' : SchedContext} {n n' : Nat}
+    (hp : aagD.objAbs p = 1) (h0 : σ.kheap p = some (.schedContext sc n))
+    (h1 : σ'.kheap p = some (.schedContext sc' n')) (hn : sc.scNtfn = none) (hc : sc'.scNtfn ≠ none) :
+    ¬ IntegritySubjects aagD {0} True σ σ' :=
+  not_integrity_of_keep hp ScNtfnQ scNtfnQ_step (by rw [h0]; exact hn) (by rw [h1]; exact hc)
+
+/-- `sigDonate` alone, **not** `PolicyWf`: the closure adds `(1, schedBind, 0)`, with which `tcbScReclaim` fires. -/
+def aagS : PASX Nat := aagE {(0, .sigDonate, 1)}
+
+/-- A bystander thread, `inactive`, with a context. -/
+def HasScQ : Option KernelObject → Prop
+  | some (.tcb t) => t.tcbState = .inactive ∧ t.tcbSchedContext ≠ none
+  | _ => False
+
+theorem hasScQ_step (a b : Option KernelObject) (h : IntegrityAtomic aagS True {0} 1 a b) (k : HasScQ a) :
+    HasScQ b := by
+  cases h
+  case lrefl h => simp at h
+  case tcbFpu t a' h1 => exact k
+  case tcbSc t sc' h =>
+    rcases h with ⟨s, hs, h⟩ | ⟨sc, e, -, -⟩
+    · simp [aagS, aagE] at hs h; omega
+    · exact ⟨k.1, by simp [e]⟩
+  case tcbUnbind => exact k
+  case tcbCompleteYieldToAct => exact k
+  all_goals first
+    | (exfalso; simp [HasScQ] at k; done)
+    | (exfalso; simp only [HasScQ] at k; obtain ⟨hs, hc⟩ := k; try simp only [aagS] at *
+       auth_simp)
+
+/-- **The `sigDonate` edge itself takes no bystander thread's context away** (policy `aagS`, see there). -/
+theorem not_integrity_tcbSc_sigDonate {σ σ' : State Unit} {p : ObjRef} {t t' : Tcb} (hp : aagS.objAbs p = 1)
+    (h0 : σ.kheap p = some (.tcb t)) (h1 : σ'.kheap p = some (.tcb t')) (hs : t.tcbState = .inactive)
+    (hn : t.tcbSchedContext ≠ none) (hc : t'.tcbSchedContext = none) : ¬ IntegritySubjects aagS {0} True σ σ' :=
+  not_integrity_of_keep hp HasScQ hasScQ_step (by rw [h0]; exact ⟨hs, hn⟩) (by rw [h1]; exact fun k => k.2 hc)
 
 end
 
