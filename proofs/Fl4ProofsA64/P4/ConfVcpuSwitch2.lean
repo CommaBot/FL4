@@ -232,6 +232,70 @@ theorem enable_agree {g : Vcpu} {n : Nat} {a b : VcpuState} (h : VstAgree false 
     · simp [c]
     · simp only [c, if_false]; exact h.1 r (fun d => c d.1), fun _ => rfl, h.2.2.1, h.2.2.2.1, h.2.2.2.2⟩
 
+/-- Both runs set the current VCPU to `c`; the hardware states agree on what completes it. -/
+theorem StatesEquivFor.setCurW {P : ObjRef → Prop} {Q : Irq → Prop} {R : Asid → Prop} {S : Domain → Prop} {s t : State DetExt}
+    (h : StatesEquivFor P Q R S s t) (c : Option (ObjRef × Bool))
+    (hc : ∀ x e', curVcpuOf c x = some e' → VstAgree e' s.archState.armGicvcpuNumlistregs s.machineState.vcpuState t.machineState.vcpuState) :
+    StatesEquivFor P Q R S { s with archState := { s.archState with armCurrentVcpu := c } }
+      { t with archState := { t.archState with armCurrentVcpu := c } } :=
+  { h with
+    kheap := h.kheap
+    machine := h.machine
+    asids := h.asids
+    hyp := fun x hx => by
+      obtain ⟨a, _, _⟩ := h.hyp x hx
+      refine ⟨a, rfl, ?_⟩
+      have ev : vcpuAt t x = vcpuAt s x := by
+        have e : s.kheap x = t.kheap x := h.kheap x hx
+        simp only [vcpuAt, e]
+      show vcpuOfState s.machineState.vcpuState (curVcpuOf c x) s.archState.armGicvcpuNumlistregs (vcpuAt s x) =
+        vcpuOfState t.machineState.vcpuState (curVcpuOf c x) t.archState.armGicvcpuNumlistregs (vcpuAt t x)
+      rw [← a, ev]
+      cases hv : vcpuAt s x with
+      | none => rfl
+      | some v =>
+        cases hn : curVcpuOf c x with
+        | none => rfl
+        | some e' => exact (vcpuOfState_eq_iff _ _ _ _ v).2 (hc x e' hn)
+    fpu := h.fpu }
+
+theorem setCur_rr {L : Type} (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    (c : Option (ObjRef × Bool))
+    (hc : ∀ x e', curVcpuOf c x = some e' → VstAgree e' s.archState.armGicvcpuNumlistregs s.machineState.vcpuState t.machineState.vcpuState) :
+    ReadsEquiv aag { s with archState := { s.archState with armCurrentVcpu := c } } { t with archState := { t.archState with armCurrentVcpu := c } } ∧
+    AffectsEquiv aag l { s with archState := { s.archState with armCurrentVcpu := c } } { t with archState := { t.archState with armCurrentVcpu := c } } :=
+  ⟨{ hI with states := fun d hd => StatesEquivFor.setCurW (hI.states d hd) c hc }, fun h => StatesEquivFor.setCurW (hA h) c hc⟩
+
+/-- `vcpuSwitch` with no current VCPU: restore the new one and make it current. Premises: readable, a VCPU object, `n ≤ 2^64` list registers, [S] `VTimerSt`. -/
+theorem restoreSet_rr {L : Type} (aag : PASA L) (l : L) (new : ObjRef) (hc : aag.canRead new) (st : IrqState) (n : Nat) (hn : n ≤ 2 ^ 64)
+    {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    (hs : VTimerSt st s ∧ s.archState.armGicvcpuNumlistregs = n ∧ ∃ g, vcpuAt s new = some g)
+    (ht : VTimerSt st t ∧ t.archState.armGicvcpuNumlistregs = n ∧ ∃ g, vcpuAt t new = some g)
+    {x y : Unit × State DetExt}
+    (hx : x ∈ ((vcpuRestore new >>= fun _ => NonDet.modify fun s : State DetExt =>
+      { s with archState := { s.archState with armCurrentVcpu := some (new, true) } }) s).1)
+    (hy : y ∈ ((vcpuRestore new >>= fun _ => NonDet.modify fun s : State DetExt =>
+      { s with archState := { s.archState with armCurrentVcpu := some (new, true) } }) t).1) :
+    ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  obtain ⟨a, ha, hx1⟩ := bind_mem hx
+  obtain ⟨b, hb, hy1⟩ := bind_mem hy
+  obtain ⟨_, hI', hA', _, _⟩ := vcpuRestore_rrk hc st s t hI hA hs.1 ht.1 a ha b hb
+  obtain ⟨g, hg⟩ := hs.2.2
+  have gt : vcpuAt t new = some g := by rw [← hg]; simp only [vcpuAt, kheap_eq_of_obs hI hA (Or.inl hc)]
+  obtain ⟨_, na, ea⟩ := est_vcpuRestore (vr := new) s g hg a ha
+  obtain ⟨_, nb, eb⟩ := est_vcpuRestore (vr := new) t g gt b hb
+  obtain rfl : x = ((), { a.2 with archState := { a.2.archState with armCurrentVcpu := some (new, true) } }) := hx1
+  obtain rfl : y = ((), { b.2 with archState := { b.2.archState with armCurrentVcpu := some (new, true) } }) := hy1
+  refine setCur_rr aag l hI' hA' _ (fun z e' h => ?_)
+  simp only [curVcpuOf] at h
+  by_cases e : z = new
+  · rw [if_pos e] at h
+    obtain rfl := Option.some.inj h
+    have fa : Full g n a.2.machineState.vcpuState := by rw [ea, hs.2.1]; exact restore_full g hn _
+    have fb : Full g n b.2.machineState.vcpuState := by rw [eb, ht.2.1]; exact restore_full g hn _
+    rw [na, hs.2.1]; exact Full.agree fa fb true
+  · rw [if_neg e] at h; exact absurd h (by simp)
+
 end
 
 end Fl4ProofsA64.P4
