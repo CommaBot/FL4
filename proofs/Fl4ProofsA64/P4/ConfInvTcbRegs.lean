@@ -53,12 +53,14 @@ theorem setTLSBase_out {σ : State Unit} {tcb : ObjRef} {x : Tcb} {v : Word} (hk
       (u := setRegUc (archTcbContextGet x.tcbArch) tlsBaseRegister (Fl4SpecA64.sanitiseRegister (decide (x.tcbArch.tcbVcpu ≠ none)) tlsBaseRegister v)) rfl)]
     rw [nd_gets_bind]
     have hc : ∀ o, (updK σ tcb o).curThread = σ.curThread := fun _ => rfl
+    have key : ∀ o, rescheduleRequired (Z := Unit) (updK σ tcb o) = ({((), schedUpd (updK σ tcb o) .chooseNewThread)}, False) :=
+      fun o => rescheduleRequired_eq (fun p => hs p)
     unfold NonDet.when tlsStep
     simp only [hc]
     by_cases h : tcb = σ.curThread
-    · rw [if_pos h, if_pos h, nd_bind_one (rescheduleRequired_eq (σ := updK σ tcb (.tcb (tlsTcb x v))) (fun p => hs p))]
+    · rw [if_pos h, if_pos h, nd_bind_one (key _)]
       rfl
-    · rw [if_neg h, if_neg h]
+    · rw [if_neg h, if_neg h, nd_pure_bind']
       rfl
   unfold invokeTcb
   show NonDet.bind _ (fun a => NonDet.pure (Except.ok a)) σ = _
