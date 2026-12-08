@@ -107,6 +107,51 @@ theorem syscall_rr {α β γ : Type} (aag : PASA L) (l : L) (Pre : State Z → P
     | error e => exact hEr e s t hI hA hs ht x hx2 y hy2
     | ok b => exact hFin b s t hI hA (hQ a b s hs hs2 hq0) (hQ a b t ht ((hF s t hI hA hs ht).2.1 _ hs2).2 ((hE a s t hI hA hs ht hs2).2.1 _ hq0).2) x hx2 y hy2
 
+/-- `ERR` with a relation `Rl` between the two start states (a pair-relational fact the run keeps: the read-only phases do not change the states). -/
+def ERRr (aag : PASA L) (l : L) (Rl : State Z → State Z → Prop) (Pre : State Z → Prop) {ε α : Type} (m : NonDetE (State Z) ε α) : Prop :=
+  ∀ s t : State Z, ReadsEquiv aag s t → AffectsEquiv aag l s t → Rl s t → Pre s → Pre t →
+    ∀ x ∈ (m s).1, ∀ y ∈ (m t).1, x.1 = y.1 ∧ ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2
+
+/-- **`syscall` respects the equivalence, with a pair relation `Rl` of the start states** (`syscall_rr` where the decode phase needs [S] facts about both states,
+such as the domain schedule). -/
+theorem syscall_rr_rel {α β γ : Type} (aag : PASA L) (l : L) (Rl : State Z → State Z → Prop) (Pre : State Z → Prop) (Fin : β → State Z → Prop)
+    {mFault : FMonad Z α} {hFault : Fault → SMonad Z γ} {mError : α → SEMonad Z β} {hError : SyscallError → SMonad Z γ}
+    {mFinalise : β → PMonad Z γ}
+    (hF : ∀ s t : State Z, ReadsEquiv aag s t → AffectsEquiv aag l s t → Rl s t → Pre s → Pre t → NdSimE mFault s t)
+    (hE : ∀ (a : α) (s t : State Z), ReadsEquiv aag s t → AffectsEquiv aag l s t → Rl s t → Pre s → Pre t →
+      (Except.ok a, s) ∈ (mFault s).1 → NdSimE (mError a) s t)
+    (hFl : ∀ f, ERRr aag l Rl (fun s => Pre s ∧ (Except.error f, s) ∈ (mFault s).1) (withoutPreemption (hFault f) : PMonad Z γ))
+    (hEr : ∀ (a : α) (e : SyscallError), ERRr aag l Rl (fun s => Pre s ∧ (Except.ok a, s) ∈ (mFault s).1 ∧ (Except.error e, s) ∈ (mError a s).1)
+      (withoutPreemption (hError e) : PMonad Z γ))
+    (hFin : ∀ b, ERRr aag l Rl (Fin b) (mFinalise b))
+    (hQ : ∀ (a : α) (b : β) (s : State Z), Pre s → (Except.ok a, s) ∈ (mFault s).1 → (Except.ok b, s) ∈ (mError a s).1 → Fin b s) :
+    ERRr aag l Rl Pre (syscall mFault hFault mError hError mFinalise : PMonad Z γ) := by
+  intro s t hI hA hR hs ht x hx y hy
+  unfold syscall at hx hy
+  rcases bindE_mem hx with ⟨r, s1, h1, hx1⟩ | ⟨e, s1, h1, -⟩
+  swap
+  · exact (wp_no_error h1).elim
+  rcases bindE_mem hy with ⟨r', t1, g1, hy1⟩ | ⟨e, t1, g1, -⟩
+  swap
+  · exact (wp_no_error g1).elim
+  obtain ⟨hr, rfl, rfl, hr0⟩ := phase_ok (hF s t hI hA hR hs ht) h1 g1
+  subst hr
+  cases r with
+  | error f => exact hFl f s t hI hA hR ⟨hs, hr0⟩ ⟨ht, ((hF s t hI hA hR hs ht).2.1 _ hr0).2⟩ x hx1 y hy1
+  | ok a =>
+    have hs2 : (Except.ok a, s) ∈ (mFault s).1 := hr0
+    rcases bindE_mem hx1 with ⟨q, s2, h2, hx2⟩ | ⟨e, s2, h2, -⟩
+    swap
+    · exact (wp_no_error h2).elim
+    rcases bindE_mem hy1 with ⟨q', t2, g2, hy2⟩ | ⟨e, t2, g2, -⟩
+    swap
+    · exact (wp_no_error g2).elim
+    obtain ⟨hq, rfl, rfl, hq0⟩ := phase_ok (hE a s t hI hA hR hs ht hs2) h2 g2
+    subst hq
+    cases q with
+    | error e => exact hEr a e s t hI hA hR ⟨hs, hs2, hq0⟩ ⟨ht, ((hF s t hI hA hR hs ht).2.1 _ hs2).2, ((hE a s t hI hA hR hs ht hs2).2.1 _ hq0).2⟩ x hx2 y hy2
+    | ok b => exact hFin b s t hI hA hR (hQ a b s hs hs2 hq0) (hQ a b t ht ((hF s t hI hA hR hs ht).2.1 _ hs2).2 ((hE a s t hI hA hR hs ht hs2).2.1 _ hq0).2) x hx2 y hy2
+
 end
 
 end Fl4ProofsA64.P4
