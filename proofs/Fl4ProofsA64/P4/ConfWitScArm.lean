@@ -110,10 +110,10 @@ theorem bind_witness :
       ReadsEquiv (wAag gF ExL.lo) x.2 y.2 ∧ AffectsEquiv (wAag gF ExL.lo) ExL.lo x.2 y.2 ∧ x.2 ≠ y.2 := by
   obtain ⟨R, A⟩ := wbS_equiv
   have pre : ∀ o, ScbPre 7 1 (emb (wbS o)) := fun o =>
-    ⟨_, scB, 0, wbS_k1 o, wbS_k7 o, rfl, rfl, scB_ne, (scB_refill _).1, (scB_refill _).2, wbS_ns o⟩
+    ⟨_, scB, 0, wbS_k1 o, wbS_k7 o, rfl, rfl, scB_ne, (scB_refill (emb (wbS o)).curTime).1, (scB_refill (emb (wbS o)).curTime).2, wbS_ns o⟩
   have out : ∀ o, schedContextBindTcb (Z := DetExt) 7 1 (emb (wbS o)) =
       ({((), scbStep (emb (wbS o)) 7 1 scB 0 (tcbF .running none))}, False) := fun o =>
-    schedContextBindTcb_eq (wbS_k1 o) (wbS_k7 o) rfl rfl scB_ne (scB_refill _).1 (scB_refill _).2 (wbS_ns o)
+    schedContextBindTcb_eq (wbS_k1 o) (wbS_k7 o) rfl rfl scB_ne (scB_refill (emb (wbS o)).curTime).1 (scB_refill (emb (wbS o)).curTime).2 (wbS_ns o)
   have mem : ∀ o, ((), scbStep (emb (wbS o)) 7 1 scB 0 (tcbF .running none)) ∈ ((schedContextBindTcb 7 1 : SMonad DetExt Unit) (emb (wbS o))).1 :=
     fun o => by rw [out o]; exact Set.mem_singleton _
   have rr := schedContextBindTcb_rr (wAag gF ExL.lo) ExL.lo R A (scp := 7) (tt := 1) (lo_read (by decide)) (lo_read (by decide))
