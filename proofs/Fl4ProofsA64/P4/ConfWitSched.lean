@@ -3,7 +3,7 @@ P4 (DESIGN.md §9), confidentiality **freeze-gate witnesses for Slice C (the sch
 
 The pair `sS true` / `sS false` (thread `1` of the subject current in `loD`; the hidden thread `3` of `hiD` in the release queue; the two runs differ in the ready time of its context `8`):
 `AwInv`, `AwRel`, `awaken_witness` (one run wakes the hidden thread, the other none: the asynchronous `whileRel` case), `chk_witness` (`checkDomainTime`, not expired).
-Two findings: the hooks `hArm` and `hSc` of `schedule_eq_rr` (ConfSchedMain) are unsatisfiable (`hArm_unsat`, `hSc_unsat`), so that theorem is vacuous as stated.
+(The earlier hooks of `schedule_eq_rr` were unsatisfiable; E2b's `ac4d1066e` quantifies them over the actual outcomes, and the temporary `hArm_unsat`/`hSc_unsat` are gone.)
 -/
 import Fl4ProofsA64.P4.ConfWitTime
 import Fl4ProofsA64.P4.ConfSchedAwaken
@@ -173,26 +173,6 @@ theorem awaken_witness :
   refine ⟨sS_awRel, _, _, hx, hy, awaken_rr wAagS ExL.lo sS_awRel wAagS_wfNI.distinct hx hy, fun h => ?_⟩
   have := congrArg (fun σ : State DetExt => σ.releaseQueue) h
   rw [sA_rq, sS_rq] at this
-  cases this
-
-/-! ### `schedule_eq_rr`'s hooks are unsatisfiable -/
-
-/-- The witness thread `1` has no FPU flag. -/
-theorem tLo_flags : TcbFlag.fpuDisabled ∉ tLo.tcbFlags := by
-  simp [tLo, tcbF, defaultTcb]
-
-/-- **`schedule_eq_rr` is vacuous**: its hook `hArm : ∀ u v, SchedRel u v → ArmPre u v` is false at `(u, u)` for the witness state, whose thread `1` lacks `fpuDisabled`
-(`ArmPre.qs.sw`), although `SchedRel u u` holds. The hooks range over all related states, not over the outcomes of the run. -/
-theorem hArm_unsat (aag : PASA ExL) (l : ExL) : ¬ ∀ u v : State DetExt, SchedRel aag l u v → ArmPre aag l u v := fun h =>
-  tLo_flags ((h (sS true) (sS true) (SchedRel.ofReads (ReadsEquiv.refl aag _) (AffectsEquiv.refl aag l _))).qs.sw.2 1 tLo (sS_k1 true)).2
-
-/-- **`schedule_eq_rr`'s other hook is unsatisfiable too**: `hSc` at `u = v =` the witness state with a context object as the current thread, whose `ScPre` needs a TCB there. -/
-theorem hSc_unsat : ¬ ∀ u v : State DetExt, SchedEq wAagS u v → AffectsEquiv wAagS ExL.lo u v → CtOut wAagS ExL.lo u.curThread v.curThread →
-    u.schedulerAction = .resumeCurThread → v.schedulerAction = .resumeCurThread → ScPre wAagS ExL.lo u v := fun h => by
-  obtain ⟨xs, -, -, -, hk, -⟩ := h { sS true with curThread := 7 } { sS true with curThread := 7 } (SchedEq.refl _ _) (AffectsEquiv.refl _ _ _)
-    (Or.inl ⟨rfl, Or.inl (canRead_lo (Or.inr rfl))⟩) rfl rfl
-  have : (sS true).kheap 7 = some (.tcb xs) := hk
-  rw [sS_k7] at this
   cases this
 
 /-! ### `checkDomainTime` -/
