@@ -8,6 +8,7 @@ in the user half (`CapVaOk`), both at every `K` state; `[S]` the subject's `cont
 clears (`ctl`; native entries follow from the cap, guest-tagged ones are the VT-x phase's).
 -/
 import Fl4Proofs.P4.AcVsOps
+import Fl4Proofs.P4.AcFinKpp
 
 namespace Fl4Proofs.P4
 
@@ -60,9 +61,11 @@ theorem op_core {σ : State Unit} {m : SMonad Unit Unit} {x : (Cap × Cap) × St
   rw [pure_mem h2]
   exact ⟨rfl, hm y hy⟩
 
-theorem archFin_arm [VsMachP] (H : ArchFinHyp aag) (a : ArchCap) (hv : ∀ v, a ≠ .vcpuCap v) :
-    FinArm aag FinK finaliseCap (.archObjectCap a) := by
-  intro σ slot hp hk _ hc ho x hx
+theorem archFin_arm [VsMachP] (H : ArchFinHyp aag) {K : State Unit → Prop} (hKk : ∀ σ, K σ → FinK σ)
+    (hKv : ∀ σ σ' : State Unit, K σ → VsKS σ σ' → K σ') (a : ArchCap) (hv : ∀ v, a ≠ .vcpuCap v) :
+    FinArm aag K finaliseCap (.archObjectCap a) := by
+  intro σ slot hp hkK _ hc ho x hx
+  have hk := hKk σ hkK
   obtain ⟨hal, hva⟩ := H.va σ hk
   have hra := hk.rootAligned
   have hx' : x ∈ (archFinaliseCap a (decide (isFinalCap' (.archObjectCap a) σ)) σ).1 := hx
@@ -114,20 +117,56 @@ theorem archFin_arm [VsMachP] (H : ArchFinHyp aag) (a : ArchCap) (hv : ∀ v, a 
     · intro _ _
       exact dflt (pure_mem hx')
   rcases core with ⟨e1, P⟩ | ⟨f, l, o, rfl, e⟩
-  · refine ⟨P.1, P.2, hk.keep P.3.1 P.3.2.1, ?_, ?_, ?_⟩ <;> rw [e1]
+  · refine ⟨P.1, P.2, hKv σ _ hkK P.3, ?_, ?_, ?_⟩ <;> rw [e1]
     · exact Or.inl rfl
     · exact CapPolicyOk.nullCap _ _
     · exact CleanupOk.null
   · subst e
-    refine ⟨Integrity.refl aag σ, hp, hk, Or.inl rfl, CapPolicyOk.nullCap _ _, ⟨fun i h => (by cases h), ?_⟩⟩
+    refine ⟨Integrity.refl aag σ, hp, hkK, Or.inl rfl, CapPolicyOk.nullCap _ _, ⟨fun i h => (by cases h), ?_⟩⟩
     rintro f' l' o' q h hfq hql
     cases h
     exact ⟨aag.subject, rfl, by
       have := hp.io _ _ _ (StateIoToPolicy.port slot f l o q hc hfq hql)
       rwa [ho] at this⟩
 
+/-- A VSpace step keeps the blocked-queue and link facts: they read only non-VSpace objects. -/
+theorem VsKS.brl {σ σ' : State Unit} (h : VsKS σ σ') : BRL σ σ' := by
+  have e : ∀ q ko, ¬ IsVsObj ko → (σ'.kheap q = some ko ↔ σ.kheap q = some ko) := h.2.2.2
+  have t : ∀ q x, σ'.kheap q = some (.tcb x) ↔ σ.kheap q = some (.tcb x) := fun q x => e q _ (by simp [IsVsObj])
+  have p : ∀ q y, σ'.kheap q = some (.endpoint y) ↔ σ.kheap q = some (.endpoint y) := fun q y => e q _ (by simp [IsVsObj])
+  have n : ∀ q y, σ'.kheap q = some (.notification y) ↔ σ.kheap q = some (.notification y) := fun q y =>
+    e q _ (by simp [IsVsObj])
+  have s : ∀ q y k, σ'.kheap q = some (.schedContext y k) ↔ σ.kheap q = some (.schedContext y k) := fun q y k =>
+    e q _ (by simp [IsVsObj])
+  have c : ∀ q r cs, σ'.kheap q = some (.cnode r cs) ↔ σ.kheap q = some (.cnode r cs) := fun q r cs =>
+    e q _ (by simp [IsVsObj])
+  exact
+    { tcb := fun q x hx => ⟨x, (t q x).1 hx, rfl⟩
+      ep := fun q y hy => ⟨y, (p q y).2 hy, rfl⟩
+      ntfn := fun q y _ hy hw => ⟨y, (n q y).2 hy, hw⟩
+      sc := fun q y k hy => ⟨y, k, (s q y k).1 hy, rfl⟩
+      scF := fun q y k hy => ⟨y, k, (s q y k).2 hy, rfl⟩
+      nt := fun q y hy => ⟨y, (n q y).1 hy, rfl⟩
+      ntF := fun q y hy => ⟨y, (n q y).2 hy, rfl⟩
+      scY := fun q y k hy => ⟨y, k, (s q y k).1 hy, rfl⟩
+      scYF := fun q y k hy => ⟨y, k, (s q y k).2 hy, rfl⟩
+      tcY := fun q x hx => ⟨x, (t q x).1 hx, rfl⟩
+      tcYF := fun q x hx => ⟨x, (t q x).2 hx, rfl⟩
+      cap := fun cp _ av => by
+        obtain ⟨sl, hh, hc⟩ := av
+        refine ⟨sl, ?_, by rw [← h.2.2.1 sl]; exact hc⟩
+        rcases hh with ⟨x, hx⟩ | ⟨r, cs, hx, hw⟩
+        · exact Or.inl ⟨x, (t _ x).1 hx⟩
+        · exact Or.inr ⟨r, cs, (c _ r cs).1 hx, hw⟩ }
+
 /-- **`[W] ArchFinOk`, discharged** for `K = FinK`. -/
-theorem archFinOk [VsMachP] (H : ArchFinHyp aag) : ArchFinOk aag FinK := ⟨fun a hv => archFin_arm H a hv⟩
+theorem archFinOk [VsMachP] (H : ArchFinHyp aag) : ArchFinOk aag FinK :=
+  ⟨fun a hv => archFin_arm H (fun _ h => h) (fun _ _ hk s => hk.keep s.1 s.2.1) a hv⟩
+
+/-- **`[W] ArchFinOk`, discharged** for `K = FinK''`, the loop invariant of the entry assembly. -/
+theorem archFinOk'' [VsMachP] (H : ArchFinHyp aag) : ArchFinOk aag FinK'' :=
+  ⟨fun a hv => archFin_arm H (fun _ h => h.k)
+    (fun _ _ hk s => ⟨⟨hk.k.keep s.1 s.2.1, hk.blk.of_BR s.brl.toBR⟩, hk.links.of_BRL s.brl⟩) a hv⟩
 
 end
 

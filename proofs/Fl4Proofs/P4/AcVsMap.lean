@@ -1012,7 +1012,7 @@ theorem pageTableUnmap_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ) (h
       exact ⟨storePte_step hs' hb hk' hown hy, trivial⟩) P1.pas trivial h8
   have PS := P1.then PL.1
   have hcs1 : capsOfState s1 ctSlot = some (.archObjectCap (.pageTableCap p (some (asid, vaddr)))) := by
-    rw [PS.ks.2.2 ctSlot]; exact hc0
+    rw [PS.ks.2.2.1 ctSlot]; exact hc0
   obtain ⟨I2, P2⟩ := unmapTail_step PS.pas hs (p := p) (m := some (asid, vaddr)) (Or.inl rfl) hcs1 h2
   exact ⟨Integrity.trans PS.int I2, P2⟩
 
@@ -1052,7 +1052,7 @@ theorem pageDirectoryUnmap_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ
       exact ⟨storePde_step hs' hb hk' hown hy, trivial⟩) P1.pas trivial h8
   have PS := P1.then PL.1
   have hcs1 : capsOfState s1 ctSlot = some (.archObjectCap (.pageDirectoryCap p (some (asid, vaddr)))) := by
-    rw [PS.ks.2.2 ctSlot]; exact hc0
+    rw [PS.ks.2.2.1 ctSlot]; exact hc0
   obtain ⟨I2, P2⟩ := unmapTail_step PS.pas hs (p := p) (m := some (asid, vaddr)) (Or.inr (Or.inl rfl)) hcs1 h2
   exact ⟨Integrity.trans PS.int I2, P2⟩
 
@@ -1092,7 +1092,7 @@ theorem pdptUnmap_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ) (hal : 
       exact ⟨storePdpte_step hs' hb hk' hown hy, trivial⟩) P1.pas trivial h8
   have PS := P1.then PL.1
   have hcs1 : capsOfState s1 ctSlot = some (.archObjectCap (.pdPointerTableCap p (some (asid, vaddr)))) := by
-    rw [PS.ks.2.2 ctSlot]; exact hc0
+    rw [PS.ks.2.2.1 ctSlot]; exact hc0
   obtain ⟨I2, P2⟩ := unmapTail_step PS.pas hs (p := p) (m := some (asid, vaddr)) (Or.inr (Or.inr rfl)) hcs1 h2
   exact ⟨Integrity.trans PS.int I2, P2⟩
 
