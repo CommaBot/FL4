@@ -190,7 +190,8 @@ theorem aB_refined {Q : Auth → Prop} (he : e = .lo ∨ e = .mid) (hQ : e = .lo
     all_goals cases h
   have hirqe : ∀ x i, x ≠ 0 → ((aagB e).objAbs x, Auth.control, (aagB e).irqAbs i) ∈ gF3 := by
     intro x i hx
-    rcases aB_lm he hx with h | h <;> simp [h, aagB, gF3]
+    show ((aagB e).objAbs x, Auth.control, Lb3.lo) ∈ gF3
+    rcases aB_lm he hx with h | h <;> (rw [h]; simp [gF3])
   exact pasRefined_wit (aagB e) S (aagB_wf e) (fun i => by simp [aagB])
     (fun p hp => by rcases aB_lm he hp with h | h <;> rw [h] <;> simp [aagB])
     (exB e) (aB_hall he) hcap hcn hext hirqe hst hbd hrp hsb hfr (fun t x ep r pl hk hs => absurd hs (G.nrr t x ep r pl hk))
