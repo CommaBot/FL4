@@ -182,6 +182,44 @@ theorem archSwitchToThreadV_rr {s t : State DetExt} {a b : ObjRef} {tA tB : Tcb}
     obtain ⟨r3, r4⟩ := v5_switchSil ht hft hmt (hdt ▸ hsil) hkb hdb hq
     exact ⟨r1.sched.symm.trans (hS.trans r3.sched), r2.symm.trans (hA.trans r4)⟩
 
+/-! ### `archSwitchToIdleThread` -/
+
+theorem v5_idlePrefix {σ : State DetExt} {x : Unit × State DetExt} (h : x ∈ ((archSwitchToIdleThread : SMonad DetExt Unit) σ).1) :
+    ∃ y ∈ ((vcpuSwitch none : SMonad DetExt Unit) σ).1, ∃ mr, x.2 = restSet y.2 mr := by
+  unfold archSwitchToIdleThread at h
+  obtain ⟨y1, hy1, h1⟩ := bind_mem h
+  unfold setGlobalUserVspace at h1
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  obtain rfl : y2 = (y1.2.archState.armUsGlobalVspace, y1.2) := hy2
+  unfold setVSpaceRoot at h2
+  obtain ⟨mr, hmr⟩ := doMachineOp_lift_rest _ h2
+  exact ⟨y1, hy1, mr, hmr⟩
+
+theorem archSwitchToIdleThreadV_rr {s t : State DetExt} (hS : SchedEq aag s t) (hA : AffectsEquiv aag l s t) (hs : SchedV aag l s)
+    (ht : SchedV aag l t) (hV : VRel aag s t) (hms : ∀ p x, s.kheap p = some (.tcb x) → aag.objAbs p ∈ aag.domainAbs x.tcbDomain)
+    (hmt : ∀ p x, t.kheap p = some (.tcb x) → aag.objAbs p ∈ aag.domainAbs x.tcbDomain) (hd : aag.DomainsDistinct)
+    (hcls : ∀ d, aag.canReadDomain d ∨ DomSil aag l d) {p q : Unit × State DetExt}
+    (hp : p ∈ ((archSwitchToIdleThread : SMonad DetExt Unit) s).1) (hq : q ∈ ((archSwitchToIdleThread : SMonad DetExt Unit) t).1) :
+    SchedEq aag p.2 q.2 ∧ AffectsEquiv aag l p.2 q.2 := by
+  have hdt : s.curDomain = t.curDomain := (hS 0 .resumeCurThread).curDomain
+  obtain ⟨y1, hy1, m1, e1⟩ := v5_idlePrefix hp
+  obtain ⟨y2, hy2, m2, e2⟩ := v5_idlePrefix hq
+  have key : SchedEq aag y1.2 y2.2 ∧ AffectsEquiv aag l y1.2 y2.2 := by
+    rcases hcls s.curDomain with hr | hsil
+    · obtain ⟨hc, hrd⟩ := v5_curEq hS hs ht hms hmt hd hr
+      obtain ⟨st, n, h64, vs, vt, ns, nt⟩ := hV hr
+      have sw : ∀ σ : State DetExt, SchedV aag l σ → VTimerSt st σ → σ.archState.armGicvcpuNumlistregs = n →
+          σ.archState.armCurrentVcpu = s.archState.armCurrentVcpu → SwP st n none s.archState.armCurrentVcpu σ :=
+        fun σ h v e c => ⟨c, v, e, fun vr en ec => by
+          obtain ⟨_, _, g, _, _, _, hg⟩ := v5_cur h (c.trans ec)
+          exact ⟨g, hg⟩, fun _ en => by cases en⟩
+      exact v5_switch_sched h64 hrd (fun _ e => by cases e) hS hA (sw s hs vs ns rfl) (sw t ht vt nt hc.symm) hy1 hy2
+    · have r1 := (v5s_vcpuSwitch_silent (fun _ e => by cases e) (v5_curSil hs hms hsil) hs.sil (hs.smask hsil) hy1).1
+      have r2 := (v5s_vcpuSwitch_silent (fun _ e => by cases e) (v5_curSil ht hmt (hdt ▸ hsil)) ht.sil (ht.smask (hdt ▸ hsil)) hy2).1
+      exact ⟨r1.1.sched.symm.trans (hS.trans r2.1.sched), r1.2.symm.trans (hA.trans r2.2)⟩
+  rw [e1, e2]
+  exact ⟨key.1.restSet m1 m2, key.2.restSet m1 m2⟩
+
 end
 
 end Fl4ProofsA64.P4
