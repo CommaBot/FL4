@@ -42,7 +42,6 @@ theorem held_of_lookup {aag : PASA L} {s s' : State DetExt} (hp : PasRefined aag
 structure DecInv (aag : PASA L) (K : State DetExt → Prop) (block call canDonate : Bool) (s : State DetExt) : Prop where
   refined : PasRefined aag s
   qcap : AcInvQcapA s
-  ks : K s
   own : aag.objAbs s.curThread = aag.subject
   thread : ∃ x, s.kheap s.curThread = some (.tcb x)
   send : ∀ (ep : ObjRef) (R : CapRights) (cg cgr : Bool), EpCapPre aag s.curThread ep R s → Rights.allowWrite ∈ R →
@@ -114,18 +113,18 @@ theorem irqHandler_label {aag : PASA L} {s : State DetExt} (hp : PasRefined aag 
   exact (hp.wf.1 _ h).symm
 
 theorem irqHdlPre_of_held {aag : PASA L} {K : State DetExt → Prop} {block call canDonate : Bool} {s : State DetExt} (hi : DecInv aag K block call canDonate s)
-    {irq : Irq} (hh : HeldOwned aag s (.irqHandlerCap irq)) : IrqHdlPre aag K irq s := by
+    (hK : K s) {irq : Irq} (hh : HeldOwned aag s (.irqHandlerCap irq)) : IrqHdlPre aag K irq s := by
   have e := irqHandler_label hi.refined hh
-  refine ⟨hi.refined, hi.ks, ?_, ?_⟩
+  refine ⟨hi.refined, hK, ?_, ?_⟩
   · show SubjectReads aag.policy aag.subject (aag.irqAbs irq)
     rw [e]; exact SubjectReads.lrefl
   · rw [← hi.refined.irqMap irq] at e
     exact canRead_subject e
 
 theorem irqSetHandler_pre {aag : PASA L} {K : State DetExt → Prop} {block call canDonate : Bool} {s : State DetExt} (hi : DecInv aag K block call canDonate s)
-    {irq : Irq} (hh : HeldOwned aag s (.irqHandlerCap irq)) {hs : CslotPtr} (hsl : aag.objAbs hs.1 = aag.subject) :
+    (hK : K s) {irq : Irq} (hh : HeldOwned aag s (.irqHandlerCap irq)) {hs : CslotPtr} (hsl : aag.objAbs hs.1 = aag.subject) :
     IrqHdlPre aag K irq s ∧ aag.canRead hs.1 ∧ aag.objAbs hs.1 = aag.objAbs (s.interruptIrqNode irq) :=
-  ⟨irqHdlPre_of_held hi hh, canRead_subject hsl,
+  ⟨irqHdlPre_of_held hi hK hh, canRead_subject hsl,
     by rw [hi.refined.irqMap irq, irqHandler_label hi.refined hh]; exact hsl⟩
 
 theorem domainArm_pre {aag : PASA L} {K : State DetExt → Prop} {block call canDonate : Bool} {s : State DetExt} (hi : DecInv aag K block call canDonate s)
@@ -145,7 +144,7 @@ theorem ite_throw_ok {s : State DetExt} {fp : Bool} {B : SEMonad DetExt Invocati
 /-- **The decoded invocation meets its arm precondition** (`TopPre2`), for the covered arms; the TCB arm is the premise `hTcb` (the TCB line, A2b), the arms under `W` the premise `hW`, and the CNode arm the premise `hCn` (`CnodeOk` of the decoded invocation: insert / move / rotate from `CnodeAuth`, revoke / delete from the root-CNode lookup; the badged-send cancel is outside `CnodeOk`)
 (each guarded by the decode result: not a free hypothesis on arbitrary invocations). -/
 theorem decode_pre2 {aag : PASA L} {K : State DetExt → Prop} {block call canDonate : Bool} {s : State DetExt} (hi : DecInv aag K block call canDonate s)
-    (W : Invocation → State DetExt → Prop) {fp : Bool} {label : Data} {args : List Data} {ci : CapRef} {slot : CslotPtr} {cap : Cap}
+    (hK : K s) (W : Invocation → State DetExt → Prop) {fp : Bool} {label : Data} {args : List Data} {ci : CapRef} {slot : CslotPtr} {cap : Cap}
     {ex : List (Cap × CslotPtr)} {buf : Option ObjRef} {inv : Invocation} (hh : Held aag s slot cap)
     (hex : ∀ ec ∈ ex, aag.objAbs ec.2.1 = aag.subject ∧ capsOfState s ec.2 = some ec.1)
     (hd : (Except.ok inv, s) ∈ ((decodeInvocation fp label args ci slot cap ex buf : SEMonad DetExt Invocation) s).1)
@@ -167,7 +166,7 @@ theorem decode_pre2 {aag : PASA L} {K : State DetExt → Prop} {block call canDo
     cases ic with
     | irqControl irq hs cs =>
       obtain ⟨-, hc, hhs⟩ := hauth
-      exact ⟨canRead_subject hc, canRead_subject hhs, hc.trans hhs.symm, hi.refined, hi.ks⟩
+      exact ⟨canRead_subject hc, canRead_subject hhs, hc.trans hhs.symm, hi.refined, hK⟩
     | archIRQControl a => exact hW (by simp [TopCov2, TopCov])
   | irqHandlerCap irq =>
     unfold decodeInvocation at hd
@@ -176,8 +175,8 @@ theorem decode_pre2 {aag : PASA L} {K : State DetExt → Prop} {block call canDo
     obtain ⟨-, hauth⟩ := decodeIrqHandler_auth hi.refined (hho _ hh.cap) hex hih
     cases ih with
     | aCKIrq irq' => trivial
-    | clearIRQHandler irq' => exact irqHdlPre_of_held hi hauth
-    | setIRQHandler irq' c' sl' => exact irqSetHandler_pre hi hauth.1 hauth.2.1
+    | clearIRQHandler irq' => exact irqHdlPre_of_held hi hK hauth
+    | setIRQHandler irq' c' sl' => exact irqSetHandler_pre hi hK hauth.1 hauth.2.1
   | threadCap t =>
     unfold decodeInvocation at hd
     dsimp only at hd
@@ -202,7 +201,7 @@ theorem decode_pre2 {aag : PASA L} {K : State DetExt → Prop} {block call canDo
     unfold decodeInvocation at hd
     dsimp only at hd
     obtain ⟨i, rfl, -⟩ := liftME_ok (ite_throw_ok hd)
-    exact ⟨hCn i rfl, hi.refined, hi.ks⟩
+    exact ⟨hCn i rfl, hi.refined, hK⟩
   | untypedCap dev p sz fi =>
     unfold decodeInvocation at hd
     dsimp only at hd
