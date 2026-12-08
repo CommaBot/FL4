@@ -3060,3 +3060,5 @@ import Fl4ProofsA64.P4.ConfFaultTransferZ
 import Fl4ProofsA64.P4.ConfHandleFaultWait
 import Fl4ProofsA64.P4.ConfSchedArchFull2
 import Fl4ProofsA64.P4.ConfTopRecvNb
+import Fl4ProofsA64.P4.ConfInvTopFull2
+import Fl4ProofsA64.P4.ConfInvTopFull3

@@ -28,13 +28,13 @@ def fxStep (σ : State DetExt) (p e d : ObjRef) (badge : Badge) : State DetExt :
 
 theorem fStepD_kheap (rbo : Option ObjRef) (σ : State DetExt) (rcv : ObjRef) (xr : Tcb) (ms : List Word) (label badge : Data) {y : ObjRef} (hy : y ≠ rcv) :
     (fStepD rbo σ rcv xr ms label badge).kheap y = σ.kheap y := by
-  cases rbo <;> simp [fStepD, mrStateNAD, mrStateD, setUmD, updK_kheap, Function.update_of_ne hy]
+  cases rbo <;> simp [fStepD, mrStateNAD, mrStateZ, setUmD, updK_kheap, Function.update_of_ne hy]
 
 theorem fStepD_self (rbo : Option ObjRef) (σ : State DetExt) (rcv : ObjRef) (xr : Tcb) (ms : List Word) (label badge : Data) :
     ∃ n, (fStepD rbo σ rcv xr ms label badge).kheap rcv = some (.tcb (fTcb xr ms label badge n)) := by
   cases rbo
   · exact ⟨min 4 ms.length, by simp [fStepD, mrStateNAD, updK_kheap]⟩
-  · exact ⟨min ms.length msgMaxLength, by simp [fStepD, mrStateD, setUmD, updK_kheap]⟩
+  · exact ⟨min ms.length msgMaxLength, by simp [fStepD, mrStateZ, setUmD, updK_kheap]⟩
 
 theorem ffacts {p e d : ObjRef} {r : Option ObjRef} {σ : State DetExt} (h : FRecv p e d r σ) (badge : Badge) :
     (tcbEpDequeue (Z := DetExt) d e σ = ({((), deqStep σ e d)}, False) ∧

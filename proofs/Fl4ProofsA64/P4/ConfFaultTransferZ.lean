@@ -44,7 +44,7 @@ theorem makeFaultMsg_eqD {σ : State DetExt} {t : ObjRef} {x : Tcb} (hk : σ.khe
 def mrStateNAD (σ : State DetExt) (rcv : ObjRef) (x : Tcb) (ms : List Word) : State DetExt :=
   updK σ rcv (.tcb (withRegs x (mrRegs x.tcbArch.tcbContext.userRegs ms)))
 
-def mrStateD (σ : State DetExt) (rcv : ObjRef) (x : Tcb) (p : ObjRef) (ms : List Word) : State DetExt :=
+def mrStateZ (σ : State DetExt) (rcv : ObjRef) (x : Tcb) (p : ObjRef) (ms : List Word) : State DetExt :=
   setUmD (updK σ rcv (.tcb (withRegs x (mrRegs x.tcbArch.tcbContext.userRegs ms)))) (mrMem σ.machineState.underlyingMemory p (mrPairs ms))
 
 theorem mrStateNAD_kheap (σ : State DetExt) (rcv : ObjRef) (x : Tcb) (ms : List Word) :
@@ -52,7 +52,7 @@ theorem mrStateNAD_kheap (σ : State DetExt) (rcv : ObjRef) (x : Tcb) (ms : List
   unfold mrStateNAD; rw [updK_kheap, Function.update_self]
 
 theorem mrStateD_kheap (σ : State DetExt) (rcv : ObjRef) (x : Tcb) (p : ObjRef) (ms : List Word) :
-    (mrStateD σ rcv x p ms).kheap rcv = some (.tcb (withRegs x (mrRegs x.tcbArch.tcbContext.userRegs ms))) := by
+    (mrStateZ σ rcv x p ms).kheap rcv = some (.tcb (withRegs x (mrRegs x.tcbArch.tcbContext.userRegs ms))) := by
   show (updK σ rcv _).kheap rcv = _
   rw [updK_kheap, Function.update_self]
 
@@ -64,7 +64,7 @@ theorem setMrs_eqNAD {σ : State DetExt} {rcv : ObjRef} {x : Tcb} (hk : σ.kheap
   rw [nd_pure_bind']
   rfl
 
-theorem zipWithMx_storeD (p : ObjRef) : ∀ (xs : List Nat) (ys : List Word) (σ : State DetExt),
+theorem zipWithMx_storeZ (p : ObjRef) : ∀ (xs : List Nat) (ys : List Word) (σ : State DetExt),
     (∀ q ∈ xs.zip ys, (bufAddr p q.1).toNat % 8 = 0 ∧ inUserFrame (bufAddr p q.1) σ) →
     Fl4Spec.NonDet.zipWithMx (fun x v => storeWordOffs (Z := DetExt) p x v) xs ys σ =
       ({((), setUmD σ (mrMem σ.machineState.underlyingMemory p (xs.zip ys)))}, False)
@@ -78,19 +78,19 @@ theorem zipWithMx_storeD (p : ObjRef) : ∀ (xs : List Nat) (ys : List Word) (σ
     obtain ⟨h1, h2⟩ := h (x, y) (by simp)
     unfold Fl4Spec.NonDet.zipWithMx
     rw [nd_bind_one' (storeWordOffs_eqD σ p x y h1 h2)]
-    rw [zipWithMx_storeD p xs ys _ fun q hq => by
+    rw [zipWithMx_storeZ p xs ys _ fun q hq => by
       obtain ⟨g1, g2⟩ := h q (by simp [hq]); exact ⟨g1, g2⟩]
     rfl
 
-theorem setMrs_eqD {σ : State DetExt} {rcv : ObjRef} {x : Tcb} (hk : σ.kheap rcv = some (.tcb x)) (p : ObjRef)
+theorem setMrsZ_eqD {σ : State DetExt} {rcv : ObjRef} {x : Tcb} (hk : σ.kheap rcv = some (.tcb x)) (p : ObjRef)
     (ms : List Word) (hal : ∀ q ∈ mrPairs ms, (bufAddr p q.1).toNat % 8 = 0 ∧ inUserFrame (bufAddr p q.1) σ) :
-    setMrs (Z := DetExt) rcv (some p) ms σ = ({(natToLen (min ms.length msgMaxLength), mrStateD σ rcv x p ms)}, False) := by
+    setMrs (Z := DetExt) rcv (some p) ms σ = ({(natToLen (min ms.length msgMaxLength), mrStateZ σ rcv x p ms)}, False) := by
   unfold setMrs
   rw [nd_bind_one (getTcb_oneAD hk), nd_pure_bind', nd_pure_bind']
   erw [nd_bind_one (setObject_eq (o' := .tcb (withRegs x (mrRegs x.tcbArch.tcbContext.userRegs ms))) hk rfl)]
   rw [nd_pure_bind']
   dsimp only
-  rw [nd_bind_one (zipWithMx_storeD p _ _ _ (fun q hq => by
+  rw [nd_bind_one (zipWithMx_storeZ p _ _ _ (fun q hq => by
     obtain ⟨g1, g2⟩ := hal q hq
     exact ⟨g1, inUserFrame_updKD hk (fun _ h => by cases h) _ g2⟩))]
   rfl
@@ -122,7 +122,7 @@ theorem doFaultTransfer_eqAD {σ σm : State DetExt} {snd rcv : ObjRef} {xs xr :
     (hmsg : makeFaultMsg (Z := DetExt) f snd σ = ({((label, ms), σm)}, False)) (p : ObjRef)
     (hal : ∀ q ∈ mrPairs ms, (bufAddr p q.1).toNat % 8 = 0 ∧ inUserFrame (bufAddr p q.1) σm) (badge : Data) :
     doFaultTransfer (Z := DetExt) badge snd rcv (some p) σ =
-      ({((), updK (mrStateD σm rcv xr p ms) rcv (.tcb (setReg (setReg
+      ({((), updK (mrStateZ σm rcv xr p ms) rcv (.tcb (setReg (setReg
         (withRegs xr (mrRegs xr.tcbArch.tcbContext.userRegs ms)) msg_info_register
         (messageInfoToData ⟨natToLen (min ms.length msgMaxLength), 0, 0, label⟩)) badge_register badge)))}, False) := by
   unfold doFaultTransfer
@@ -130,7 +130,7 @@ theorem doFaultTransfer_eqAD {σ σm : State DetExt} {snd rcv : ObjRef} {xs xr :
   dsimp only
   rw [nd_pure_bind', nd_bind_one hmsg]
   dsimp only
-  rw [nd_bind_one (setMrs_eqD hkr p ms hal)]
+  rw [nd_bind_one (setMrsZ_eqD hkr p ms hal)]
   unfold setMessageInfo
   rw [nd_bind_one (asUser_setRegister_eq _ _ (mrStateD_kheap σm rcv xr p ms)), asUser_setRegister_eq (x := setReg
     (withRegs xr (mrRegs xr.tcbArch.tcbContext.userRegs ms)) msg_info_register
@@ -141,7 +141,7 @@ theorem doFaultTransfer_eqAD {σ σm : State DetExt} {snd rcv : ObjRef} {xs xr :
 def fStepD (rbo : Option ObjRef) (σ : State DetExt) (rcv : ObjRef) (xr : Tcb) (ms : List Word) (label badge : Data) : State DetExt :=
   match rbo with
   | none => updK (mrStateNAD σ rcv xr ms) rcv (.tcb (fTcb xr ms label badge (min 4 ms.length)))
-  | some p => updK (mrStateD σ rcv xr p ms) rcv (.tcb (fTcb xr ms label badge (min ms.length msgMaxLength)))
+  | some p => updK (mrStateZ σ rcv xr p ms) rcv (.tcb (fTcb xr ms label badge (min ms.length msgMaxLength)))
 
 theorem fStepD_equiv (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     (rbo : Option ObjRef) (rcv : ObjRef) (xr : Tcb) (ms : List Word) (label badge : Data) :
