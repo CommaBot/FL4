@@ -56,7 +56,7 @@ def s0 : State DetExt :=
     kheap := fun p => if p = 1 then some (.tcb tLo) else if p = 3 then some (.tcb tHi) else if p = 7 then some (.schedContext scL 0) else none
     idleThread := idleThreadPtr, curDomain := loD, domainList := [(0, 5), (1, 5)], domainIndex := 0, domainStartIndex := 0,
     domainTime := 3, curTime := 10, readyQueues := fun _ _ => [], releaseQueue := [3], schedulerAction := .resumeCurThread,
-    reprogramTimer := false }
+    reprogramTimer := true }
 
 def sS (b : Bool) : State DetExt := updK s0 8 (.schedContext (scH b) 0)
 
