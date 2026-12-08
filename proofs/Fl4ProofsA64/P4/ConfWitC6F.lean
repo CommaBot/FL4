@@ -41,6 +41,15 @@ theorem fw_pre (r : Option ObjRef) (o : Notification) (hr : (FRecv 1 2 5 none (s
   ⟨canRead_of_owned (by simp [aagC, wAag]), t1H, 0, rwF, 5, by simp [sW, emb_kheap, updK_kheap, jS_kheap, jK], rfl, by simp [rwF], by simp [rwF], hr,
     ⟨.syncSend, Or.inl rfl, by show aagC.objAbs 5 = aagC.objAbs 2; simp [aagC, wAag]⟩⟩
 
+/-- **`PasRefined` of the handler state**: `sW r o` is the `WitSt` state `jS (fSend r o)` with one TCB slot written (`PasRefined.of_setCap`): the cap `endpointCap 2 0 rwF` is already in the CNode `4` (same label), so `CapPolicyOk`. -/
+theorem sW_refined (r : Option ObjRef) (hr : ∀ r', r = some r' → r' ≠ 0) (o : Notification) (ho : o = nIdle ∨ o = nAct) : PasRefined aagC (sW r o) := by
+  have hp : PasRefined aagC (emb (jS (fSend r o))) := pasRefined_emb.2 (wit_refinedD (jS_witSt (fSend_ok r hr o (ntfn_ok ho))))
+  have hcap : capsOfState (emb (jS (fSend r o))) (4, [false]) = some (.endpointCap 2 0 rwF) := by
+    unfold capsOfState; dsimp only; rw [show (emb (jS (fSend r o))).kheap 4 = some (.cnode 1 csF) by simp [emb_kheap, jS_kheap, jK]]; simp [capOf, csF]
+  have hc := (CapPolicyOk.of_slot hp hcap).relabel (x' := 1) (by simp [aagC, wAag])
+  exact PasRefined.of_setCap hp (cref := tcbCnodeIndex 3) (ko := .tcb (tcbF .running none)) (ko' := .tcb t1H)
+    (by simp [emb_kheap, jS_kheap, jK, fSend, fBase]) ⟨3, by decide, rfl, rfl⟩ hc
+
 theorem hf_eval {σ z : State DetExt} {t e : ObjRef} {b : Badge} {r : CapRights} {x : Tcb} {f : Fault} (hk : σ.kheap t = some (.tcb x))
     (hep : x.tcbFaultHandler = .endpointCap e b r) (hs : sendIpc (Z := DetExt) true false b (decide (Rights.allowGrant ∈ r))
       (decide (Rights.allowGrantReply ∈ r)) (decide (x.tcbSchedContext ≠ none)) t e (updK σ t (.tcb { x with tcbFault := some f })) = ({((), z)}, False)) :
@@ -111,7 +120,7 @@ theorem wit_gen (r : Option ObjRef) {z1 z2 : State DetExt} (hp1 : FhWait aagC 1 
   exact ⟨hp1, hp2, hR', hA', k0_ne pair_ne _ _ (k0 _) (k0 _), _, _, m1, m2, rr.1, rr.2.1, rr.2.2, k0_ne pair_ne _ _ n1 n2⟩
 
 /-- **`handleFault_ep_wait_rr`, `PartA`** (the waiting receiver has no Reply object). -/
-theorem faultwait_witnessA : ∃ z1 z2 : State DetExt, handleFault (Z := DetExt) 1 fU (sW none nIdle) = ({((), z1)}, False) ∧
+theorem faultwait_witnessA : PasRefined aagC (sW none nIdle) ∧ PasRefined aagC (sW none nAct) ∧ ∃ z1 z2 : State DetExt, handleFault (Z := DetExt) 1 fU (sW none nIdle) = ({((), z1)}, False) ∧
     handleFault (Z := DetExt) 1 fU (sW none nAct) = ({((), z2)}, False) ∧ z1 ≠ z2 ∧ ReadsEquiv aagC z1 z2 ∧ AffectsEquiv aagC ExL.lo z1 z2 := by
   obtain ⟨z1, e1, n1⟩ := hfA_eval nIdle
   obtain ⟨z2, e2, n2⟩ := hfA_eval nAct
@@ -119,10 +128,10 @@ theorem faultwait_witnessA : ∃ z1 z2 : State DetExt, handleFault (Z := DetExt)
   rw [e1] at hx; rw [e2] at hy
   obtain rfl := Prod.mk.inj (Set.mem_singleton_iff.mp hx) |>.2
   obtain rfl := Prod.mk.inj (Set.mem_singleton_iff.mp hy) |>.2
-  exact ⟨_, _, e1, e2, h3, h1, h2⟩
+  exact ⟨sW_refined none (fun _ h => nomatch h) _ (Or.inl rfl), sW_refined none (fun _ h => nomatch h) _ (Or.inr rfl), _, _, e1, e2, h3, h1, h2⟩
 
 /-- **`handleFault_ep_wait_rr`, `PartB`** (the receiver is linked to the Reply object `3`: a real `ReplyRecv` handler). -/
-theorem faultwait_witnessB : ∃ z1 z2 : State DetExt, handleFault (Z := DetExt) 1 fU (sW (some 3) nIdle) = ({((), z1)}, False) ∧
+theorem faultwait_witnessB : PasRefined aagC (sW (some 3) nIdle) ∧ PasRefined aagC (sW (some 3) nAct) ∧ ∃ z1 z2 : State DetExt, handleFault (Z := DetExt) 1 fU (sW (some 3) nIdle) = ({((), z1)}, False) ∧
     handleFault (Z := DetExt) 1 fU (sW (some 3) nAct) = ({((), z2)}, False) ∧ z1 ≠ z2 ∧ ReadsEquiv aagC z1 z2 ∧ AffectsEquiv aagC ExL.lo z1 z2 := by
   obtain ⟨z1, e1, n1⟩ := hfB_eval nIdle
   obtain ⟨z2, e2, n2⟩ := hfB_eval nAct
@@ -130,7 +139,7 @@ theorem faultwait_witnessB : ∃ z1 z2 : State DetExt, handleFault (Z := DetExt)
   rw [e1] at hx; rw [e2] at hy
   obtain rfl := Prod.mk.inj (Set.mem_singleton_iff.mp hx) |>.2
   obtain rfl := Prod.mk.inj (Set.mem_singleton_iff.mp hy) |>.2
-  exact ⟨_, _, e1, e2, h3, h1, h2⟩
+  exact ⟨sW_refined _ (fun r' h => by cases h; decide) _ (Or.inl rfl), sW_refined _ (fun r' h => by cases h; decide) _ (Or.inr rfl), _, _, e1, e2, h3, h1, h2⟩
 
 end
 
