@@ -13,7 +13,7 @@ same TCB is written when the caller is observed (`frObj`). The sender is readabl
 **Scope preconditions ([S], fields of `FaultReplyHead`)**: `unbound` (no stack holds `r`: `valid_replies`), `dcur` (the caller is not current), the
 sender is not the caller, the sender's buffer words are aligned. No [J]/[P]/[W].
 -/
-import Fl4ProofsA64.P4.ConfReplyTop
+import Fl4ProofsA64.P4.ConfReplyXfer
 import Fl4ProofsA64.P4.ConfExtraTransfer
 import Fl4ProofsA64.P3.EpFaultReplyA
 

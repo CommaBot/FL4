@@ -17,7 +17,7 @@ noncomputable section
 theorem replyRecv_pre_wit (o : Notification) :
     ReplyRecvPre (wAag gF ExL.lo) 1 3 2 3 false (jS (fBase o)) := by
   have hn : ReplyNone 3 (jS (fBase o)) := ⟨defaultReply, k3_of _, rfl⟩
-  refine ⟨Or.inl hn, fun x hx => ?_⟩
+  refine ⟨Or.inl (Or.inl hn), fun x hx => ?_⟩
   rw [doReplyTransfer_none_out hn] at hx
   obtain rfl : x = ((), jS (fBase o)) := hx
   exact Or.inl (Or.inr ⟨fBase_reply_wait o, fBase_ns o, fBase_quiet o, fun y h => by
