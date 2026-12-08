@@ -149,7 +149,7 @@ theorem decode_pre2 {aag : PASA L} {K : State DetExt → Prop} {block call canDo
     {ex : List (Cap × CslotPtr)} {buf : Option ObjRef} {inv : Invocation} (hh : Held aag s slot cap)
     (hex : ∀ ec ∈ ex, aag.objAbs ec.2.1 = aag.subject ∧ capsOfState s ec.2 = some ec.1)
     (hd : (Except.ok inv, s) ∈ ((decodeInvocation fp label args ci slot cap ex buf : SEMonad DetExt Invocation) s).1)
-    (hTcb : ∀ i, inv = .invokeTCB i → TcbSt aag K (W inv) label i s) (hCn : ∀ i, inv = .invokeCNode i → CnodeOk aag i)
+    (hTcb : ∀ i, inv = .invokeTCB i → TcbSt aag K (W inv) label ex i s) (hCn : ∀ i, inv = .invokeCNode i → CnodeOk aag i)
     (hW : ¬ TopCov2 aag inv → W inv s) :
     TopPre2 aag K W block call canDonate inv s := by
   have hho : ∀ c, capsOfState s slot = some c → HeldOwned aag s c := fun c h => ⟨slot, hh.own, h⟩
@@ -182,7 +182,7 @@ theorem decode_pre2 {aag : PASA L} {K : State DetExt → Prop} {block call canDo
     unfold decodeInvocation at hd
     dsimp only at hd
     obtain ⟨i, rfl, hdi⟩ := liftME_ok (ite_throw_ok hd)
-    exact tcbPre_of_decode hi.refined (hho _ hh.cap) hex hh.own hdi (hTcb i rfl)
+    exact tcbPre_of_decode hi.refined (hho _ hh.cap) hex hh.own hdi (hTcb i rfl) hW
   | domainCap =>
     unfold decodeInvocation at hd
     dsimp only at hd
