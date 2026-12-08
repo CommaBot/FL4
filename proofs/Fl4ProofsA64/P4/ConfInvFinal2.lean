@@ -84,11 +84,12 @@ theorem postCapDeletion_none {c : Cap} (h : ∀ irq, c ≠ .irqHandlerCap irq) (
     postCapDeletion (Z := Unit) c σ = ({((), σ)}, False) := by
   cases c <;> first | exact absurd rfl (h _) | rfl
 
-/-- **One run of `emptySlot`** with a cleanup cap that is not an IRQ handler: it reads the cap, and either does nothing (null cap) or ends in the closed form. -/
-theorem emptySlot_decomp {σ : State Unit} {slot : CslotPtr} {cl : Cap} (hcl : ∀ irq, cl ≠ .irqHandlerCap irq) {x : Unit × State Unit}
+/-- **One run of `emptySlot`**: it reads the cap, and either does nothing (null cap) or ends in the closed form followed by the post-deletion step of the cleanup cap. -/
+theorem emptySlot_decomp {σ : State Unit} {slot : CslotPtr} {cl : Cap} {x : Unit × State Unit}
     (h : x ∈ ((emptySlot slot cl : SMonad Unit Unit) σ).1) :
     ∃ cap, capsOfState σ slot = some cap ∧
-      ((cap = .nullCap ∧ x = ((), σ)) ∨ (cap ≠ .nullCap ∧ ∃ s2, ((), s2) ∈ ((setCap .nullCap slot : SMonad Unit Unit) (emS σ slot)).1 ∧ x = ((), s2))) := by
+      ((cap = .nullCap ∧ x = ((), σ)) ∨ (cap ≠ .nullCap ∧ ∃ s2, ((), s2) ∈ ((setCap .nullCap slot : SMonad Unit Unit) (emS σ slot)).1 ∧
+        x ∈ ((postCapDeletion cl : SMonad Unit Unit) s2).1)) := by
   unfold emptySlot at h
   obtain ⟨⟨cap, s1⟩, hy1, h1⟩ := bind_mem h
   obtain ⟨hsc, e1⟩ := getCap_memC hy1
@@ -130,31 +131,31 @@ theorem emptySlot_decomp {σ : State Unit} {slot : CslotPtr} {cl : Cap} (hcl : �
     · have : u8 = () := rfl
       subst this
       rw [← hstate]; exact hy8
-    · have e9 := postCapDeletion_none hcl s8
-      have : x = ((), s8) := by
-        have hm : x ∈ ((postCapDeletion cl : SMonad Unit Unit) s8).1 := h8
-        rw [e9] at hm
-        exact Set.mem_singleton_iff.mp hm
-      exact this
+    · exact h8
 
 /-- **`emptySlot` at an observed slot**: the two runs end in equivalent states. -/
 theorem emptySlot_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {slot : CslotPtr}
     {cl : Cap} (hsl : aag.canRead slot.1) (hcl : ∀ irq, cl ≠ .irqHandlerCap irq) (hcs : CdtSame aag s slot) (hct : CdtSame aag t slot)
     {x y : Unit × State Unit} (hx : x ∈ ((emptySlot slot cl : SMonad Unit Unit) s).1)
     (hy : y ∈ ((emptySlot slot cl : SMonad Unit Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
-  obtain ⟨cap, hc, hx'⟩ := emptySlot_decomp hcl hx
-  obtain ⟨cap', hc', hy'⟩ := emptySlot_decomp hcl hy
+  obtain ⟨cap, hc, hx'⟩ := emptySlot_decomp hx
+  obtain ⟨cap', hc', hy'⟩ := emptySlot_decomp hy
   have hkh : s.kheap slot.1 = t.kheap slot.1 := kheap_eq_of_obs hI hA (Or.inl hsl)
   have hcaps : capsOfState s slot = capsOfState t slot := by unfold capsOfState; rw [hkh]
   obtain rfl : cap = cap' := by
     rw [hcaps] at hc
     exact Option.some.inj (hc.symm.trans hc')
   obtain ⟨p, c⟩ := slot
-  rcases hx' with ⟨hn, rfl⟩ | ⟨hn, s2, h2, rfl⟩ <;> rcases hy' with ⟨hn', rfl⟩ | ⟨hn', t2, h2', rfl⟩
+  have hpd : ∀ (u : State Unit) (z : Unit × State Unit), z ∈ ((postCapDeletion cl : SMonad Unit Unit) u).1 → z = ((), u) := fun u z hz => by
+    have := postCapDeletion_none hcl u
+    rw [this] at hz
+    exact Set.mem_singleton_iff.mp hz
+  rcases hx' with ⟨hn, rfl⟩ | ⟨hn, s2, h2, hz⟩ <;> rcases hy' with ⟨hn', rfl⟩ | ⟨hn', t2, h2', hz'⟩
   · exact ⟨hI, hA⟩
   · exact absurd hn hn'
   · exact absurd hn' hn
-  · exact setCap_rr aag l (hI.emS hcs hct) (hA.emS hcs hct) hsl h2 h2'
+  · rw [hpd s2 x hz, hpd t2 y hz']
+    exact setCap_rr aag l (hI.emS hcs hct) (hA.emS hcs hct) hsl h2 h2'
 
 end
 

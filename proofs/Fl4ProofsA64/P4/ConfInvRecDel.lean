@@ -7,11 +7,12 @@ The relational induction `rdB_rel_induct2` (unary `RdGood` of `AcFinRec` carried
 * `reduceZombieCall`: `capSwapForDelete` (`capSwap_rr`) or the recursive `cTEDeleteCall` on the zombie's last slot.
 
 **Named premises** (`RdCtx`): `[W]` `FinOk`/`FinStable` (the unary loop invariants of `AcFinRec`, discharged for `fl4FinaliseCap` there), `[W] fc` (the finaliser respects the
-equivalence: its final-cap arms are the scheduler loops and the arch arms), `[W] empty` (`emptySlot` with an IRQ-handler or arch cleanup cap), `[P]` `silc` (finality is observed,
+equivalence: its final-cap arms are the scheduler loops and the arch arms; `ConfInvFinCap` splits it by cap shape), `[P]` `silc` (finality is observed,
 `FinalObs`, in every state of the loop). Declared limit: the covered executions never take the checking branch of a preemption point (`ConfInvRdLfp`).
 -/
 import Fl4ProofsA64.P4.ConfInvRdLfp
 import Fl4ProofsA64.P4.ConfInvDelOne
+import Fl4ProofsA64.P4.ConfInvIrq
 import Fl4ProofsA64.P4.AcFinRec
 import Fl4ProofsA64.P4.AcConf
 import Fl4ProofsA64.P4.ConfResolve
@@ -37,10 +38,6 @@ structure RdCtx (aag : PASA L) (l : L) (K : State Unit → Prop) (Fn : FinFnA) :
   fc : ∀ (s t : State Unit) (cap : Cap) (fin : Bool) (slot : CslotPtr), ReadsEquiv aag s t → AffectsEquiv aag l s t → PasRefined aag s →
     PasRefined aag t → K s → K t → aag.objAbs slot.1 = aag.subject → capsOfState s slot = some cap →
     ∀ x ∈ (Fn cap fin s).1, ∀ y ∈ (Fn cap fin t).1, x.1 = y.1 ∧ ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2
-  empty : ∀ (s t : State Unit) (slot : CslotPtr) (cl : Cap), ReadsEquiv aag s t → AffectsEquiv aag l s t → aag.canRead slot.1 →
-    CdtSame aag s slot → CdtSame aag t slot → CleanupOk aag cl →
-    ∀ x ∈ ((emptySlot slot cl : SMonad Unit Unit) s).1, ∀ y ∈ ((emptySlot slot cl : SMonad Unit Unit) t).1,
-      ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2
 
 /-- The relation between the two runs' start states. -/
 structure RdR (aag : PASA L) (l : L) (K : State Unit → Prop) (c : RecDelCall) (s t : State Unit) : Prop where
@@ -179,7 +176,6 @@ theorem recDelB_step {aag : PASA L} {l : L} {K : State Unit → Prop} {Fn : FinF
         obtain ⟨success, cl⟩ := a
         obtain ⟨F1, R1⟩ := hG1 R.ps R.ks hown
         obtain ⟨G2, -⟩ := rdB_good ctx.fin ctx.stable g1 R.pt R.kt hown
-        have hcl : CleanupOk aag cl := R1
         have hcs : CdtSame aag s1 slot := CdtSame.ofPas F1.2.1 ctx.wf slot
         have hct : CdtSame aag t1 slot := CdtSame.ofPas G2.2.1 ctx.wf slot
         simp only [withoutPreemption] at hx1 hy1
@@ -196,7 +192,7 @@ theorem recDelB_step {aag : PASA L} {l : L} {K : State Unit → Prop} {Fn : FinF
         subst ex ey
         refine ⟨rfl, ?_⟩
         rcases when_memS h2' with ⟨hc, hm⟩ | ⟨hc, e⟩ <;> rcases when_memS g2' with ⟨hc', hm'⟩ | ⟨hc', e'⟩
-        · exact ctx.empty s1 t1 slot cl hI1 hA1 hsl hcs hct hcl _ hm _ hm'
+        · exact emptySlot_rr_any aag l hI1 hA1 hsl hcs hct hm hm'
         · exact absurd hc hc'
         · exact absurd hc' hc
         · have e1 : s2 = s1 := (Prod.mk.inj e).2
