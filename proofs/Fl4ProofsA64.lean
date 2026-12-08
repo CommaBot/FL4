@@ -3062,3 +3062,6 @@ import Fl4ProofsA64.P4.ConfSchedArchFull2
 import Fl4ProofsA64.P4.ConfTopRecvNb
 import Fl4ProofsA64.P4.ConfInvTopFull2
 import Fl4ProofsA64.P4.ConfInvTopFull3
+import Fl4ProofsA64.P4.ConfHandleInv3
+import Fl4ProofsA64.P4.ConfRecvAct
+import Fl4ProofsA64.P4.ConfWitActNtfn

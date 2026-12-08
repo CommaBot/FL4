@@ -180,12 +180,12 @@ theorem frecv_rep {p e d : ObjRef} {r r' : Option ObjRef} {σ σ' : State DetExt
   rw [hst] at hst2
   exact (ThreadState.blockedOnReceive.inj hst2).2.1
 
-/-- The handler is an endpoint cap on `e` (readable) without Grant / GrantReply, and once the fault is written a receiver `d` (a peer of `e`, no Reply object) heads `e`'s queue. -/
+/-- The handler is an endpoint cap on `e` (readable) without Grant / GrantReply, and once the fault is written a receiver `d` (a peer of `e`, with or without a Reply object) heads `e`'s queue. -/
 def FhWait (aag : PASA L) (t e : ObjRef) (f : Fault) (σ : State DetExt) : Prop :=
   aag.canRead e ∧ ∃ x b r d, σ.kheap t = some (.tcb x) ∧ x.tcbFaultHandler = .endpointCap e b r ∧ Rights.allowGrant ∉ r ∧
     Rights.allowGrantReply ∉ r ∧ (FRecv t e d none (updK σ t (.tcb { x with tcbFault := some f })) ∨ ∃ r', FRecvL t e d r' (updK σ t (.tcb { x with tcbFault := some f }))) ∧ EpPeer aag d e
 
-/-- **`handleFault` to a waiting receiver (handler cap without Grant / GrantReply, receiver without Reply object) respects reads.** -/
+/-- **`handleFault` to a waiting receiver (handler cap without Grant / GrantReply, receiver with or without a Reply object) respects reads.** -/
 theorem handleFault_ep_wait_rr (aag : PASA L) (l : L) {t e : ObjRef} (hown : aag.objAbs t = aag.subject) (f : Fault) :
     ReadsRespects aag l (FhWait aag t e f) (handleFault (Z := DetExt) t f) := by
   intro s s' hI hA hs hs' z hz z' hz'
