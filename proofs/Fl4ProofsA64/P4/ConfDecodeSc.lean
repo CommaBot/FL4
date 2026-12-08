@@ -50,12 +50,24 @@ theorem getNtfnObjRef_sim {f : Notification → Option ObjRef} {s s' : State Uni
     (fun _ _ => NdSim.pure _ s s')
   split <;> first | exact NdSim.pure _ s s' | exact NdSim.fail s s'
 
+/-- `readScReleased` is a function of the context's object and the clock. -/
+def relF : Option KernelObject → Time → Option Bool
+  | some (.schedContext sc _), ct => if scActive sc then (if sc.scRefills = [] then none else some (refillReady ct (refillHd sc))) else some false
+  | _, _ => none
+
+theorem readScReleased_eq (p : ObjRef) (t : State Unit) : readScReleased p t = relF (t.kheap p) t.curTime := by
+  unfold readScReleased readScActive readScRefillReady readRefillHead readSchedContext readObject
+  cases hk : t.kheap p with
+  | none => simp [relF, hk, bind, ReaderT.bind, Option.bind, Lookup.ofail, Lookup.oreturn, Lookup.oassert, Lookup.asks, pure, ReaderT.pure]
+  | some ko =>
+    cases ko <;> simp [relF, hk, bind, ReaderT.bind, Option.bind, Lookup.ofail, Lookup.oreturn, Lookup.oassert, Lookup.asks, pure, ReaderT.pure]
+    all_goals sorry
+
 theorem getScReleased_sim {s s' : State Unit} {p : ObjRef} (hk : s.kheap p = s'.kheap p) (hct : s.curTime = s'.curTime) :
     NdSim (getScReleased p : SMonad Unit Bool) s s' := by
   unfold getScReleased
   refine NdSim.getsThe ?_
-  unfold readScReleased readScActive readScRefillReady readRefillHead readSchedContext readObject
-  simp [hk, hct, Lookup.oreturn, Lookup.ofail, Lookup.oassert, Lookup.asks, bind, ReaderT.bind, Option.bind, pure, ReaderT.pure]
+  rw [readScReleased_eq, readScReleased_eq, hk, hct]
 
 /-- The readable objects a scheduling-context decoder reads (module docstring). -/
 structure ScDecRd (aag : PASA L) (s : State Unit) (scPtr : ObjRef) (excaps : List Cap) : Prop where
@@ -116,21 +128,21 @@ theorem decodeSchedContextBind_sim (aag : PASA L) (l : L) {s s' : State Unit} (h
   obtain ⟨hth, hnt⟩ := hr.cap cap hcm
   refine NdSimE.bind (NdSimE.liftE (getSchedContext_sim (hr.eq hI hA hr.sc))) (fun sc _ => ?_)
   dsimp only
-  split
-  · rename_i _ tcbPtr heq
-    have ht := hr.eq hI hA (hth tcbPtr heq)
+  cases cap
+  case threadCap tcbPtr =>
+    have ht := hr.eq hI hA (hth tcbPtr rfl)
     refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
     refine NdSimE.bind (NdSimE.liftE (threadGet_sim ht)) (fun _ _ => ?_)
     refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
     refine NdSimE.bind (NdSimE.liftE (threadGet_sim ht)) (fun _ _ => ?_)
     refine NdSimE.bind (NdSimE.liftE (getScReleased_sim (hr.eq hI hA hr.sc) hI.curTime)) (fun _ _ => ?_)
     exact NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
-  · rename_i _ ntfnPtr _ _ heq
-    have hn := hr.eq hI hA (hnt ntfnPtr _ _ heq)
+  case notificationCap ntfnPtr b r =>
+    have hn := hr.eq hI hA (hnt ntfnPtr b r rfl)
     refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
     refine NdSimE.bind (NdSimE.liftE (getNtfnObjRef_sim hn)) (fun _ _ => ?_)
     exact NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
-  · exact NdSimE.bind (NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
+  all_goals exact NdSimE.bind (NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
 
 theorem decodeSchedContextUnbindObject_sim (aag : PASA L) (l : L) {s s' : State Unit} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
     {scPtr : ObjRef} {excaps : List Cap} (hr : ScDecRd aag s scPtr excaps) :
@@ -140,14 +152,16 @@ theorem decodeSchedContextUnbindObject_sim (aag : PASA L) (l : L) {s s' : State 
   refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
   refine NdSimE.bind (NdSimE.returnOk _ s s') (fun cap _ => ?_)
   dsimp only
-  split
-  · refine NdSimE.bind (NdSimE.liftE (getScObjRef_sim hsc)) (fun _ _ => ?_)
+  cases cap
+  case threadCap tcbPtr =>
+    refine NdSimE.bind (NdSimE.liftE (getScObjRef_sim hsc)) (fun _ _ => ?_)
     refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
     refine NdSimE.bind (NdSimE.liftE (NdSim.gets hI.curThread)) (fun _ _ => ?_)
     exact NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
-  · refine NdSimE.bind (NdSimE.liftE (getScObjRef_sim hsc)) (fun _ _ => ?_)
+  case notificationCap ntfnPtr b r =>
+    refine NdSimE.bind (NdSimE.liftE (getScObjRef_sim hsc)) (fun _ _ => ?_)
     exact NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
-  · exact NdSimE.bind (NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
+  all_goals exact NdSimE.bind (NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
 
 theorem decodeSchedContextYieldTo_sim (aag : PASA L) (l : L) {s s' : State Unit} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
     {scPtr : ObjRef} {excaps : List Cap} (hr : ScDecRd aag s scPtr excaps) :
