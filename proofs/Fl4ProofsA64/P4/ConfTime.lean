@@ -5,6 +5,7 @@ import Fl4ProofsA64.P4.ConfInvSwOk
 import Fl4ProofsA64.P4.ConfInvIrqInv
 import Fl4ProofsA64.P4.ConfInvTop
 import Fl4ProofsA64.P4.ConfInvCdtList
+import Fl4ProofsA64.P4.ConfInvPreempt
 
 namespace Fl4ProofsA64.P4
 
@@ -228,6 +229,54 @@ theorem handleInterrupt_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : Rea
       rw [ec'] at h2'
       exact doMachineOp_ack_rr aag l (hI1.rtSet true true) (hA1.rtSet true true) irq h2 h2'
     · exact absurd hv hres'
+
+/-- **`maybeHandleInterrupt true` respects the equivalence**: both runs ask the machine for the same active IRQ (the oracle at
+`irqState + 1` and the masks are compared), then run `handleInterrupt` on it (`none`: `handleSpuriousIrq`, `return ()`). The
+premises are `handleInterrupt_rr`'s, single-state, for the IRQ the machine will deliver (`gaiRes`); `IrqSigPre` is on the state
+after the oracle step (`irqSet`, the machine's IRQ counter advanced). -/
+theorem maybeHandleInterrupt_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    (hirq : ∀ irq, gaiRes s.machineState = some irq → irq > maxIRQ ∨ aag.canReadIrq irq)
+    (hres : ∀ irq, gaiRes s.machineState = some irq → irq ≤ maxIRQ → s.interruptStates irq ≠ .irqReserved)
+    (hps : ∀ irq, gaiRes s.machineState = some irq → irq ≤ maxIRQ → s.interruptStates irq = .irqSignal →
+      IrqSigPre aag irq (irqSet s (s.machineState.irqState + 1)))
+    (hpt : ∀ irq, gaiRes s.machineState = some irq → irq ≤ maxIRQ → s.interruptStates irq = .irqSignal →
+      IrqSigPre aag irq (irqSet t (t.machineState.irqState + 1)))
+    {x y : Unit × State DetExt} (hx : x ∈ ((maybeHandleInterrupt true : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((maybeHandleInterrupt true : SMonad DetExt Unit) t).1) :
+    ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  unfold maybeHandleInterrupt at hx hy
+  obtain ⟨⟨a1, a2⟩, ha, hx1⟩ := bind_mem hx
+  obtain ⟨⟨b1, b2⟩, hb, hy1⟩ := bind_mem hy
+  obtain ⟨ms4, hs4, hm4⟩ := doMachineOp_mem ha
+  obtain ⟨mt4, ht4, hn4⟩ := doMachineOp_mem hb
+  obtain ⟨hms4, hga⟩ := gai_mem hm4
+  obtain ⟨hmt4, hgb⟩ := gai_mem hn4
+  dsimp only at hs4 ht4 hga hgb hx1 hy1
+  have hgab : gaiRes s.machineState = gaiRes t.machineState := by
+    unfold gaiRes
+    rw [hI.irqMasks, hI.irqState]
+  have hI4 : ReadsEquiv aag a2 b2 := by
+    rw [hs4, ht4, hms4, hmt4]
+    exact hI.irqSet (by rw [hI.irqState])
+  have hA4 : AffectsEquiv aag l a2 b2 := by
+    rw [hs4, ht4, hms4, hmt4]
+    exact hA.irqSet _ _
+  rw [hga] at hx1
+  rw [hgb, ← hgab] at hy1
+  cases hv : gaiRes s.machineState with
+  | none =>
+    rw [hv] at hx1 hy1
+    have ex : x = ((), a2) := hx1
+    have ey : y = ((), b2) := hy1
+    rw [ex, ey]; exact ⟨hI4, hA4⟩
+  | some irq =>
+    rw [hv] at hx1 hy1
+    subst hs4 ht4 hms4 hmt4
+    refine handleInterrupt_rr aag l hI4 hA4 irq ?_ ?_ ?_ ?_ hx1 hy1
+    · exact hirq irq hv
+    · intro hle; exact hres irq hv hle
+    · intro hle hsg; exact hps irq hv hle hsg
+    · intro hle hsg; exact hpt irq hv hle hsg
 
 end
 
