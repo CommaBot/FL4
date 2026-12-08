@@ -138,6 +138,12 @@ theorem lA_witness {o o' : Notification} (ho : o.ntfnSc = none) (ho' : o'.ntfnSc
   refine ⟨wAagS_wfNI, lA_ref o ho, lA_ref o' ho', P.2.2, P.1, P.2.1, fun s hs => ?_⟩
   rcases hs with rfl | rfl <;> exact ⟨lA_dom _, lB_link _ rfl, fun h => absurd rfl (h 6)⟩
 
+/-- `vcpuFlush` from the active linked run reaches a state without current VCPU, where `VcpuDom` holds. -/
+theorem lA_flush (o : Notification) (ho : o.ntfnSc = none) :
+    ∃ x ∈ ((vcpuFlush : SMonad DetExt Unit) (lA o)).1, VcpuDom x.2 ∧ Pn o x.2 :=
+  let ⟨x, hx, hp⟩ := ex_flush (lA_pn o ho) ⟨rfl, rfl, _, lA_at o⟩
+  ⟨x, hx, VcpuDom.flush hx, hp⟩
+
 end
 
 end Fl4ProofsA64.P4
