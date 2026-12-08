@@ -139,7 +139,7 @@ theorem perf_tcb_sched (aag : PASA L) (l : L) (block call canDonate : Bool) {tar
     StRR.liftE fun s t hI hA hs ht x hx y hy => scArm_rr aag l hI hA hr sc hs ht hx hy
   have hall : StRR aag l P0 (invokeTcb (Z := DetExt) (.threadControlSched target slot fh mcp prio sc)) := by
     unfold invokeTcb
-    refine StRR.bind h1 p01 fun _ => StRR.bind hmcp ?_ fun _ => StRR.bind hprio ?_ fun _ => StRR.bind hsc (fun _ _ _ _ _ => trivial) fun _ => StRR.returnOk _
+    refine StRR.bind h1 p01 fun _ => StRR.bind hmcp ?_ fun _ => StRR.bind hprio ?_ fun _ => StRR.bind (P2 := fun _ => True) hsc (fun _ _ _ _ _ => trivial) fun _ => StRR.returnOk _
     · intro s hs a s' hm
       obtain ⟨u, s2, hu, e⟩ := liftE_mem (show _ ∈ ((NonDetE.liftE _ : PMonad DetExt Unit) s).1 from hm)
       cases e
