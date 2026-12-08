@@ -2926,6 +2926,7 @@ import Fl4ProofsA64.P4.ConfSysRR
 import Fl4ProofsA64.P4.ConfSysFront
 import Fl4ProofsA64.P4.ConfReplyKernel
 import Fl4ProofsA64.P4.ConfHandleFault
+import Fl4ProofsA64.P4.ConfDecBridge
 import Fl4ProofsA64.P4.ConfWitCNode
 import Fl4ProofsA64.P4.ConfTcbBaseD
 import Fl4ProofsA64.P4.ConfInvTcbNtfn
