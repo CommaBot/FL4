@@ -6,7 +6,9 @@ the current thread fails** (`resolveAddressBits'` of a non-CNode root throws `in
 `lookupPart_fail`) and the body ends in `handleFault` of the root thread (no fault handler: it is set inactive) or, for the non-blocking sends, in the
 unchanged state; the `Recv` class faults the same way inside `handleRecv`. Each body therefore keeps `Integrity`, `PasRefined`, `Unb` and does not throw
 (`sysN_res`), which gives the syscall event's `hIV` through `sys_iv` and the entry's top through `kernelEntrySys_integrity`.
-**Limit:** premises are shown jointly satisfiable; the decode / perform arms (and their `ArmFacts`, `RestHooks`) are not exercised, because the lookup never succeeds.
+**`hPost`** (the combined syscalls' body premise) is closed on the same family (`hPost_wit`).
+**Scope:** the root CSpace root is `nullCap`. This only shows that the premises can be met together; it exercises no decode or perform arm, because the lookup
+never succeeds. `ArmEnv`, `ArmFacts`, `ArmRest` / `RestHooks` of the generic body lemmas are not instantiated.
 Named premise: `OpaqueWX` only.
 -/
 import Fl4Proofs.P4.AcWitSys
@@ -234,6 +236,17 @@ theorem comb_res {σ : State Unit} {a : ArchTcb} (hk : σ.kheap = khA .nullCap a
     exact recvP_res hk hcur b2 c2 y k2
   · have R := invR_res hk hcur true false false true true r _ k1
     exact absurd rfl (R.1.2.2.2 e)
+
+/-- **`hPost` of the three combined syscalls' bodies, closed on the witness family**: the first half is a non-blocking invocation whose lookup
+fails, so it leaves the state unchanged. -/
+theorem hPost_wit {a : ArchTcb} (τ : State Unit) (hk : τ.kheap = khA .nullCap a) (hcur : τ.curThread = rT.bv) (reg : Register) (rep : Bool) :
+    ∀ cptr τ2, (cptr, τ) ∈ ((getCapReg reg : SMonad Unit CapRef) τ).1 →
+      (Except.ok (), τ2) ∈ ((fl4HandleInvocationR rep false false true true cptr : PMonad Unit Unit) τ).1 →
+      IpcInvA τ2 ∧ VfhSpecA τ2 ∧ witAagS.objAbs τ2.curThread = witAagS.subject := by
+  intro cptr τ2 _ h
+  have e : τ2 = τ := (invR_res hk hcur rep false false true true cptr _ h).2 rfl
+  rw [e]
+  exact ⟨σwA_ipcInv (Or.inl rfl) hk hcur, σwA_vfh hk, rfl⟩
 
 theorem sysN_res {a : ArchTcb} (τ : State Unit) (hk : τ.kheap = khA .nullCap a) (hcur : τ.curThread = rT.bv) (sc : Syscall) :
     ∀ y ∈ ((fl4HandleSyscall (Z := Unit) true sc : PMonad Unit Unit) τ).1, Res τ y := by

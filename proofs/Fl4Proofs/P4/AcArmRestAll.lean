@@ -7,8 +7,10 @@ P4 (DESIGN.md §9), X2 W4, x86: **`ArmRest` for the SchedContext, CNode and Unty
   `HolderOkA` of every slot of the subject's that holds a cap [J] (`AcInvA`).
 * Untyped (`decPost_untyped`): S2f's `untyped_decode_perform`. Premises: `UtValid` of held untyped caps [J], `3 ≤ resetChunkBits` [P],
   the subject's domain, the Reply Grant label.
-* `armRest_all`: every `RestCase` from the arm theorems, under `RestHooks`.
+* `armRest_all`: every `RestCase` from the arm theorems, under `RestHooks`. `ArchFinOk` and `TcbHooks` are not among them: they come from
+  `tcbHooks_of_sched`, leaving `SchedHook` and the [S] `ArchFinHyp`.
 -/
+import Fl4Proofs.P4.AcTcbHooksX
 import Fl4Proofs.P4.AcDispatchS3b
 import Fl4Proofs.P4.AcCurKeepS3b
 import Fl4Proofs.P4.AcYieldPre
@@ -283,12 +285,13 @@ end arms
 /-! ## `ArmRest` -/
 
 /-- What the `RestCase` arms ask of the state `σ` the invocation starts in, beyond `ArmFacts`. -/
-structure RestHooks (aag : PASX L) (σ : State Unit) (S : Set ObjRef) (G : State Unit → Prop) : Prop where
+structure RestHooks (aag : PASX L) (σ : State Unit) (S : Set ObjRef) : Prop where
   mq : aag.mayEditReadyQueues
   bs : BoundShape S σ
   qb : NtfnQueueBlockedA S σ
   bnd : ∀ t tc n, σ.kheap t = some (.tcb tc) → tc.tcbBoundNotification = some n → n ∈ S
-  tcb : TcbHooks aag G
+  sched : SchedHook aag
+  tag : ArchFinHyp aag
   nowrap : ∀ sl dev p R mt sz md, capsOfState σ sl = some (.archObjectCap (.pageCap dev p R mt sz md)) →
     p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64
   hold : ∀ s : CslotPtr, aag.objAbs s.1 = aag.subject → ∀ c, capsOfState σ s = some c → HolderOkA σ s.1
@@ -297,19 +300,20 @@ structure RestHooks (aag : PASX L) (σ : State Unit) (S : Set ObjRef) (G : State
   chunk : 3 ≤ resetChunkBits
   replyGrant : aag.subject ∈ aag.replyGrantLabels
 
-theorem armRest_all [X86HwP] [VsMachP] (F : ArmFacts aag σ) {S : Set ObjRef} {G : State Unit → Prop}
-    (H : RestHooks aag σ S G) (blocking calling donate first : Bool) (cptr : CapRef) :
+theorem armRest_all [X86HwP] [VsMachP] (F : ArmFacts aag σ) {S : Set ObjRef}
+    (H : RestHooks aag σ S) (blocking calling donate first : Bool) (cptr : CapRef) :
     ArmRest aag σ blocking calling donate first cptr := by
   intro label args slot cap ex buffer LU hr r s' h
+  have T := tcbHooks_of_sched H.mq H.tag H.sched
   rcases hr with ⟨p, b, R, e⟩ | ⟨t, e⟩ | ⟨sc, n, e⟩ | e | ⟨o, bits, g, e⟩ | ⟨d, p, n, f, e⟩ | ⟨c, e⟩
   · exact decPost_notification F LU h H.mq H.bs H.qb H.bnd e
-  · exact decPost_thread F LU h H.mq H.tcb e (fun c hc a ea dev p R mt sz md ep => by
+  · exact decPost_thread F LU h H.mq T e (fun c hc a ea dev p R mt sz md ep => by
       have K := (LU.extra c hc).cap
       rw [ea, ep] at K
       exact H.nowrap _ _ _ _ _ _ _ K)
   · exact decPost_schedContext F LU h H.mq e
   · exact decPost_irqControl F LU h e
-  · exact decPost_cnode F LU h H.mq H.tcb.archFin H.hold e
+  · exact decPost_cnode F LU h H.mq T.archFin H.hold e
   · exact decPost_untyped F LU h H.arch.hut H.chunk H.arch.hdom H.replyGrant e
   · exact decPost_arch F LU h H.arch H.batch e
 
