@@ -14,7 +14,7 @@ open Classical
 
 noncomputable section
 
-theorem TS.maybeM {α : Type} {f f' : α → NonDet (State DetExt) Unit} {g : α → NonDet (State Unit) Unit} (h : ∀ a, TS (f a) (g a)) (o : Option α) :
+theorem TS.maybeM {α : Type} {f : α → NonDet (State DetExt) Unit} {g : α → NonDet (State Unit) Unit} (h : ∀ a, TS (f a) (g a)) (o : Option α) :
     TS (NonDet.maybeM f o) (NonDet.maybeM g o) := by
   cases o with
   | none => exact TS.pure ()
@@ -24,7 +24,7 @@ theorem TS.mapMx {α β : Type} {f : α → NonDet (State DetExt) β} {g : α �
     TS (NonDet.mapMx f l) (NonDet.mapMx g l) := by
   induction l with
   | nil => exact TS.pure ()
-  | cons a as ih => exact TS.bind (h a) fun _ => ih
+  | cons a tl ih => exact TS.bind (h a) fun _ => ih
 
 macro_rules
   | `(tactic| tsim1) => `(tactic| refine TS.maybeM (fun _ => ?_) _)

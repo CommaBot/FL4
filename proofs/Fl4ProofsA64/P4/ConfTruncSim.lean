@@ -143,6 +143,25 @@ theorem TSE.fail {α : Type} : TSE (NonDetE.liftE NonDet.fail : PMonad DetExt α
 syntax "tsim1" : tactic
 macro "tsim" : tactic => `(tactic| repeat' tsim1)
 
+open Lean Elab Tactic Meta in
+/-- The fallback step of `tsim`: unfold the head definition (of `Fl4SpecA64`) of the `DetExt` side. Declared first, so every leaf lemma added later is tried before it. -/
+elab "tsim_unfold" : tactic => do
+  let g ← getMainGoal
+  let ty ← whnfR (← instantiateMVars (← g.getType))
+  match ty.getAppFn.constName? with
+  | some n =>
+    if n == ``TSR then
+      let args := ty.getAppArgs
+      match args[3]!.getAppFn.constName? with
+      | some c =>
+        if (`Fl4SpecA64).isPrefixOf c then evalTactic (← `(tactic| unfold $(mkIdent c):ident)) else throwError "tsim_unfold: not a spec definition"
+      | none => throwError "tsim_unfold: no head constant"
+    else throwError "tsim_unfold: not a TSR goal"
+  | none => throwError "tsim_unfold: no head"
+
+macro_rules
+  | `(tactic| tsim1) => `(tactic| tsim_unfold)
+
 macro_rules
   | `(tactic| tsim1) => `(tactic| exact TS.pure _)
 macro_rules
