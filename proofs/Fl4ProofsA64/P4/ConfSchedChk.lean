@@ -8,7 +8,7 @@ are in neither equivalence (`PasRefined.domMap`, `DomainsDistinct`), so a step t
 (an `awaken` step on a silent thread of the current domain changes the action in one run only).
 
 Scope premise (a hypothesis of the theorem, [S]): the `switchThread` candidate is readable or silent (`hsw`), and the context of a readable candidate is readable (`hsc`).
-No [J]/[P]/[W]. No `sorry`.
+No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfSchedRel
 import Fl4ProofsA64.P4.ConfInvSwOk
