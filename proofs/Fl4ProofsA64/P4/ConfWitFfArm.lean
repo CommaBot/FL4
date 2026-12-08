@@ -10,6 +10,7 @@ No premises. No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfWitDeleteOut
 import Fl4ProofsA64.P4.ConfInvFfArm
+import Fl4ProofsA64.P4.ConfWitTcbPerf
 
 namespace Fl4ProofsA64.P4
 
@@ -17,6 +18,19 @@ open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif Fl4
 open Classical
 
 noncomputable section
+
+/-- Every witness state is `PasRefined` for the full-`PolicyWfNI` policy `gD` (`wit_refined` for `gF`). -/
+theorem wit_refinedD {σ : State Unit} (S : WitSt σ) : PasRefined (wAag gD ExL.lo) σ := by
+  have lab : ∀ x : ObjRef, x ≠ 0 → (wAag gD ExL.lo).objAbs x = ExL.lo := fun x hx => if_neg hx
+  refine pasRefined_wit _ S (gD_wfNI.wfAll ExL.lo (Or.inl ⟨1, by simp [wAag]⟩)) (fun i => ?_) (fun p hp => ?_) (fun _ _ _ => False) (fun x y a hx hy _ => ?_)
+    (fun _ _ _ _ _ _ _ => not_false) (fun _ _ _ _ _ _ _ => not_false) (fun _ _ _ _ _ _ _ => not_false) (fun _ _ hx => by first | (simp [wAag, gD]; exact hx) | simp [wAag, gD, hx]) (fun _ _ _ _ _ _ => not_false) (fun _ _ _ _ _ _ _ => not_false) (fun _ _ _ _ _ => not_false)
+    (fun _ _ _ _ => not_false) (fun _ _ _ _ _ _ _ _ _ _ => not_false) (fun t x ep r pl hk hst => by
+      have w := S.tcb t x hk
+      rw [lab t w.1, lab r (w.2.rr ep r pl hst)])
+  · show (wAag gD ExL.lo).objAbs 100 = ExL.lo; exact lab 100 (by decide)
+  · show (wAag gD ExL.lo).objAbs p ∈ ({ExL.lo} : Set ExL)
+    rw [lab p hp]; rfl
+  · first | exact ⟨lab x hx, lab y hy⟩ | exact (lab x hx).trans (lab y hy).symm | exact (lab y hy).trans (lab x hx).symm
 
 /-- `uS o` with a known scheduler action. -/
 def vS (o : Notification) : State Unit := { uS o with schedulerAction := .resumeCurThread }
@@ -36,12 +50,12 @@ theorem vS_n0 (o o' : Notification) : vS o' = updK (vS o) 0 (.notification o') :
   rfl
 
 theorem vS_pair (o o' : Notification) (hne : o ≠ o') :
-    ReadsEquiv (wAag gF ExL.lo) (vS o) (vS o') ∧ AffectsEquiv (wAag gF ExL.lo) ExL.lo (vS o) (vS o') ∧ vS o ≠ vS o' := by
+    ReadsEquiv (wAag gD ExL.lo) (vS o) (vS o') ∧ AffectsEquiv (wAag gD ExL.lo) ExL.lo (vS o) (vS o') ∧ vS o ≠ vS o' := by
   rw [vS_n0 o o, vS_n0 o o']
   refine ⟨?_, ?_, fun h => hne ?_⟩
-  · exact (ReadsEquiv.refl (wAag gF ExL.lo) (vS o)).write_unobs (NonArch.notification o) (NonArch.notification o') gF_hidden
-  · have h2 : AffectsEquiv (wAag gF ExL.lo) ExL.lo (vS o) (vS o) := fun _ => StatesEquivForLabels.refl _ _ _
-    exact h2.write_unobs (NonArch.notification o) (NonArch.notification o') fun h => gF_hidden h.2
+  · exact (ReadsEquiv.refl (wAag gD ExL.lo) (vS o)).write_unobs (NonArch.notification o) (NonArch.notification o') gD_hidden
+  · have h2 : AffectsEquiv (wAag gD ExL.lo) ExL.lo (vS o) (vS o) := fun _ => StatesEquivForLabels.refl _ _ _
+    exact h2.write_unobs (NonArch.notification o) (NonArch.notification o') fun h => gD_hidden h.2
   · have := congrArg (fun σ : State Unit => σ.kheap 0) h
     simp [updK, vS_kheap, uK] at this
     exact this
@@ -170,7 +184,7 @@ theorem vSD_fastFinalise_ne (o : Notification) :
 def KW (σ : State DetExt) : Prop := ∃ o : Notification, σ = emb (vS o)
 
 /-- **`FfCtx` holds on the witness family** (endpoint arm: idle endpoint, empty queue; notification and reply arms: no such cap in any slot). -/
-theorem ffCtx_vS : FfCtx (wAag gF ExL.lo) KW where
+theorem ffCtx_vS : FfCtx (wAag gD ExL.lo) KW where
   ep := by
     rintro σ ⟨o, rfl⟩ q r b g h -
     rcases vSD_caps h with ⟨-, e⟩ | e | e | e | e <;> simp [capU, frS, frR] at e
@@ -191,14 +205,14 @@ theorem ffCtx_vS : FfCtx (wAag gF ExL.lo) KW where
 /-- **W3 at `DetExt`, the endpoint arm of `FfArm`**: in two runs that differ in the hidden notification `0`, `fastFinalise` of the final endpoint cap has an outcome in each (the endpoint is idle, the queue is empty),
 `ffArm_of` gives `ReadsEquiv` / `AffectsEquiv`, both outcomes are `PasRefined`, and they differ. -/
 theorem ffEp_fullOutcome (o o' : Notification) (ho : o.ntfnSc = none) (ho' : o'.ntfnSc = none) (hne : o ≠ o') :
-    PasRefined (wAag gF ExL.lo) (emb (vS o)) ∧ PasRefined (wAag gF ExL.lo) (emb (vS o')) ∧
-    ReadsEquiv (wAag gF ExL.lo) (emb (vS o)) (emb (vS o')) ∧ emb (vS o) ≠ emb (vS o') ∧
+    PasRefined (wAag gD ExL.lo) (emb (vS o)) ∧ PasRefined (wAag gD ExL.lo) (emb (vS o')) ∧
+    ReadsEquiv (wAag gD ExL.lo) (emb (vS o)) (emb (vS o')) ∧ emb (vS o) ≠ emb (vS o') ∧
     ∃ x y, x ∈ ((fastFinalise capU true : SMonad DetExt Unit) (emb (vS o))).1 ∧ y ∈ ((fastFinalise capU true : SMonad DetExt Unit) (emb (vS o'))).1 ∧
-      PasRefined (wAag gF ExL.lo) x.2 ∧ PasRefined (wAag gF ExL.lo) y.2 ∧
-      ReadsEquiv (wAag gF ExL.lo) x.2 y.2 ∧ AffectsEquiv (wAag gF ExL.lo) ExL.lo x.2 y.2 ∧ x.2 ≠ y.2 := by
+      PasRefined (wAag gD ExL.lo) x.2 ∧ PasRefined (wAag gD ExL.lo) y.2 ∧
+      ReadsEquiv (wAag gD ExL.lo) x.2 y.2 ∧ AffectsEquiv (wAag gD ExL.lo) ExL.lo x.2 y.2 ∧ x.2 ≠ y.2 := by
   obtain ⟨hI, hA, hn⟩ := vS_pair o o' hne
-  have hp : PasRefined (wAag gF ExL.lo) (emb (vS o)) := pasRefined_emb.2 (wit_refined (vS_witSt ho))
-  have hp' : PasRefined (wAag gF ExL.lo) (emb (vS o')) := pasRefined_emb.2 (wit_refined (vS_witSt ho'))
+  have hp : PasRefined (wAag gD ExL.lo) (emb (vS o)) := pasRefined_emb.2 (wit_refinedD (vS_witSt ho))
+  have hp' : PasRefined (wAag gD ExL.lo) (emb (vS o')) := pasRefined_emb.2 (wit_refinedD (vS_witSt ho'))
   have hI' := ReadsEquiv.emb hI
   have hA' := AffectsEquiv.emb hA
   have hne' : emb (vS o) ≠ emb (vS o') := fun h => hn (emb_injective h)
