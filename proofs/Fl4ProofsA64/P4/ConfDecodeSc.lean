@@ -4,11 +4,10 @@ P4 (DESIGN.md §9), confidentiality **C4 decode, scheduling contexts** (`decodeS
 `decodeSchedControlInvocationFlags` reads no state (arguments and the extra caps). The scheduling-context decoders read the context
 (`getSchedContext`, `scTcb`, `scNtfn`, its refill head and the clock: `readScReleased`), the TCB or notification of the cap passed (thread state,
 `tcbSchedContext`, the notification's context), and for `yieldTo` the TCB bound to the context and the current thread's priority / `yieldTo`.
-All are equal in two `ReadsEquiv` states when the object is readable: **named premises** (`ScDecRd`, [P]; the caller derives them from `PasRefined`):
+All are equal in two `ReadsEquiv` states when the object is readable (`ScDecRd`, derived from `PasRefined` by the caller):
 
 * `sc`: the context named by the invoked cap is readable (a context cap confers `control`, `controlRead`);
-* `cap`: the thread / notification objects of the extra caps are readable (a thread cap confers `control`; a **notification cap with only the
-  `Send` right does not confer read**: the decoder does read the notification's context, so this clause is a real premise for that arm);
+* `cap`: the thread / notification objects of the extra caps are readable (a held thread cap confers `control`, a held notification cap confers `ntfnBind`, which `SubjectReads.ntfnBind` reads: `heldThread_read`, `heldNtfn_read`; no extra premise needed from the caller);
 * `bound`: the thread bound to a readable context is readable (`R4` schedBind covers the other direction; this one is not in the policy);
 * `cur`: the current thread is readable (it is the invoker, owned).
 

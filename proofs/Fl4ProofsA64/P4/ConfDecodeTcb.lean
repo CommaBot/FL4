@@ -88,13 +88,17 @@ theorem decodeSetPriority_sim (hp : PasRefined aag s) (hI : ReadsEquiv aag s s')
   have hl := (whenE_throw_ok hm).1
   nd_ret
   have hex := hr.exs _ (the_getElem_mem excs 0 (by omega))
-  refine NdSimE.bind ?_ (fun auth ha => ?_)
-  · split <;> nd_fin
-  · have hc := match_thread ha
-    rw [hc] at hex
+  dsimp only
+  generalize (the excs[0]? : Cap × CslotPtr) = ec at hex ⊢
+  obtain ⟨c0, sl0⟩ := ec
+  dsimp only at hex ⊢
+  cases c0
+  case threadCap p =>
+    refine NdSimE.bind (NdSimE.returnOk _ s s') (fun a ha => ?_)
+    obtain rfl := Except.ok.inj (Prod.mk.inj (returnOkE_mem ha)).1
     refine NdSimE.bind (checkPrio_sim aag l hI hA _ (heldThread_read hp hex.1 hex.2)) (fun _ _ => ?_)
     exact NdSimE.returnOk _ s s'
-
+  all_goals exact NdSimE.bind (NdSimE.throwError _ s s') (fun _ ha => by have := throwE_mem ha; simp at this)
 
 theorem decodeSetMcpriority_sim (hp : PasRefined aag s) (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
     (hr : TcbDec aag s s' t excs) (args : List Data) (slot : CslotPtr) :
@@ -104,12 +108,17 @@ theorem decodeSetMcpriority_sim (hp : PasRefined aag s) (hI : ReadsEquiv aag s s
   have hl := (whenE_throw_ok hm).1
   nd_ret
   have hex := hr.exs _ (the_getElem_mem excs 0 (by omega))
-  refine NdSimE.bind ?_ (fun auth ha => ?_)
-  · split <;> nd_fin
-  · have hc := match_thread ha
-    rw [hc] at hex
+  dsimp only
+  generalize (the excs[0]? : Cap × CslotPtr) = ec at hex ⊢
+  obtain ⟨c0, sl0⟩ := ec
+  dsimp only at hex ⊢
+  cases c0
+  case threadCap p =>
+    refine NdSimE.bind (NdSimE.returnOk _ s s') (fun a ha => ?_)
+    obtain rfl := Except.ok.inj (Prod.mk.inj (returnOkE_mem ha)).1
     refine NdSimE.bind (checkPrio_sim aag l hI hA _ (heldThread_read hp hex.1 hex.2)) (fun _ _ => ?_)
     exact NdSimE.returnOk _ s s'
+  all_goals exact NdSimE.bind (NdSimE.throwError _ s s') (fun _ ha => by have := throwE_mem ha; simp at this)
 
 theorem checkValidIpcBuffer_sim (v : VSpaceRef) (c : Cap) : NdSimE (checkValidIpcBuffer v c : SEMonad Unit Unit) s s' := by
   unfold checkValidIpcBuffer
@@ -123,7 +132,7 @@ theorem checkHandlerEp_sim (pos : Nat) (h : Cap × CslotPtr) : NdSimE (checkHand
 theorem TcbDec.sub {ex' : List (Cap × CslotPtr)} (hr : TcbDec aag s s' t excs) (h : ∀ x ∈ ex', x ∈ excs) : TcbDec aag s s' t ex' :=
   { hr with exs := fun ec hec => hr.exs ec (h ec hec) }
 
-theorem decodeSetIpcBuffer_sim (hp : PasRefined aag s) (hp' : PasRefined aag s') (hI : ReadsEquiv aag s s')
+theorem decodeSetIpcBuffer_sim (hp : PasRefined aag s) (hp' : PasRefined aag s') (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
     (hr : TcbDec aag s s' t excs) (args : List Data) (slot : CslotPtr) :
     NdSimE (decodeSetIpcBuffer args (.threadCap t) slot excs : SEMonad Unit TcbInvocation) s s' := by
   unfold decodeSetIpcBuffer

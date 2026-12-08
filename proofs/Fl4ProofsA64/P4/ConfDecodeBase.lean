@@ -91,12 +91,10 @@ theorem heldSc_read {aag : PASA L} {s : State Unit} (hp : PasRefined aag s) {ptr
     (hown : aag.objAbs ptr.1 = aag.subject) (hcs : capsOfState s ptr = some (.schedContextCap sc b)) : aag.canRead sc :=
   controlRead hp (heldCap_edge hp hown hcs (by simp [objRefsAc, objRefs]) (by simp [capAuthConferred]))
 
-/-- A held notification cap with the read right confers `receive`: the notification is readable. -/
+/-- A held notification cap confers `ntfnBind` unconditionally (`capRightsToAuth`), and `SubjectReads.ntfnBind` (C0) reads the notification. -/
 theorem heldNtfn_read {aag : PASA L} {s : State Unit} (hp : PasRefined aag s) {ptr : CslotPtr} {n : ObjRef} {b : Badge} {r : CapRights}
-    (hown : aag.objAbs ptr.1 = aag.subject) (hcs : capsOfState s ptr = some (.notificationCap n b r)) (hr : Rights.allowRead ∈ r) :
-    aag.canRead n :=
-  SubjectReads.ep (heldCap_edge hp hown hcs (a := .receive) (by simp [objRefsAc, objRefs]) (by simp [capAuthConferred, capRightsToAuth, hr]))
-    (Or.inr rfl)
+    (hown : aag.objAbs ptr.1 = aag.subject) (hcs : capsOfState s ptr = some (.notificationCap n b r)) : aag.canRead n :=
+  SubjectReads.ntfnBind (heldCap_edge hp hown hcs (a := .ntfnBind) (by simp [objRefsAc, objRefs]) (by simp [capAuthConferred, capRightsToAuth]))
 
 end
 
