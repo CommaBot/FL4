@@ -12,6 +12,8 @@ Named premises: `ActPre` (after `schedule`), the handler's `hh` (guarded by the 
 import Fl4ProofsA64.P4.ConfTopSys
 import Fl4ProofsA64.P4.ConfSchedAct
 import Fl4ProofsA64.P4.ConfSchedChk
+import Fl4ProofsA64.P4.ConfSchedMain
+import Fl4ProofsA64.P4.ConfPreempt2
 
 namespace Fl4ProofsA64.P4
 
@@ -57,19 +59,85 @@ theorem handleE_rr {α ε ε' : Type} (aag : PASA L) (l : L) {m : NonDetE (State
     exact ⟨rfl, hI, hA⟩
   | error e => exact hh e s0 t0 hr hr' hI hA x h2 y h2'
 
-/-- The single-state facts of `activateThread` on the state after `schedule`, with the branch of the exit relation: the current thread has a TCB with no `yieldTo`
-(`x`, `y`: the TCBs), and on the equal branch it is readable with a readable scheduling context. -/
-def ActPre (aag : PASA L) (l : L) (s t : State DetExt) : Prop :=
-  ∃ x y : Tcb, s.kheap s.curThread = some (.tcb x) ∧ t.kheap t.curThread = some (.tcb y) ∧ x.tcbYieldTo = none ∧ y.tcbYieldTo = none ∧
-    ((s.curThread = t.curThread ∧ s.schedulerAction = t.schedulerAction ∧ aag.canRead s.curThread ∧
-      ∀ sc, x.tcbSchedContext = some sc → aag.canRead sc) ∨ (Silent aag l s.curThread ∧ Silent aag l t.curThread))
+/-- The single-state facts of `activateThread` on a state after `schedule`: the current thread has a TCB with no `yieldTo`, and a readable current thread has a readable scheduling context. -/
+def ActOne (aag : PASA L) (s : State DetExt) : Prop :=
+  ∃ x : Tcb, s.kheap s.curThread = some (.tcb x) ∧ x.tcbYieldTo = none ∧ (aag.canRead s.curThread → ∀ sc, x.tcbSchedContext = some sc → aag.canRead sc)
 
-/-- **`activateThread` after `schedule`** gives the exit relation. -/
-theorem activate_stage (aag : PASA L) (l : L) {s t : State DetExt} (hR : SchedEq aag s t) (hA : AffectsEquiv aag l s t) (hP : ActPre aag l s t)
+/-- **`activateThread` after `schedule`** gives the exit relation (`hCt`, `hact`: the output of the scheduling step). -/
+theorem activate_stage (aag : PASA L) (l : L) {s t : State DetExt} (hR : SchedEq aag s t) (hA : AffectsEquiv aag l s t)
+    (hCt : CtOut aag l s.curThread t.curThread) (hact : s.schedulerAction = t.schedulerAction) (hs : ActOne aag s) (ht : ActOne aag t)
     {a b : Unit × State DetExt} (ha : a ∈ ((activateThread : SMonad DetExt Unit) s).1) (hb : b ∈ ((activateThread : SMonad DetExt Unit) t).1) :
     KernOut aag l a.2 b.2 := by
-  obtain ⟨x, y, hs, ht, hys, hyt, hcase⟩ := hP
-  exact activateThread_rr aag l hR hA hs ht hys hyt hcase ha hb
+  obtain ⟨x, hxs, hxy, hxsc⟩ := hs
+  obtain ⟨y, hyt, hyy, -⟩ := ht
+  refine activateThread_rr aag l hR hA hxs hyt hxy hyy ?_ ha hb
+  rcases hCt with ⟨heq, hrd | hsil⟩ | ⟨h1, h2⟩
+  · exact Or.inl ⟨heq, hact, hrd, hxsc hrd⟩
+  · exact Or.inr ⟨hsil, by rw [← heq]; exact hsil⟩
+  · exact Or.inr ⟨h1, h2⟩
+
+/-- The pre-scheduling relation from the event's output (`AwInv` single-state per run). -/
+theorem awRel_of_reads {aag : PASA L} {l : L} {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : AwInv aag l s) (ht : AwInv aag l t) :
+    AwRel aag l s t := ⟨hI.sched, hA, hI.curThread, Or.inl hI.schedulerAction, hs, ht⟩
+
+/-- The premises of `preemptionPath_rr` on the two states reached by an event error (single-state per run; `hpreT`, `hM`: the pair ones of the interrupt path). -/
+structure PathPre (aag : PASA L) (l : L) (s t : State DetExt) : Prop where
+  hp : aag.canRead s.curSc
+  hct : aag.canRead s.curThread
+  hSc : ∃ sc n, s.kheap s.curSc = some (.schedContext sc n)
+  hxt : ∃ xt, s.kheap s.curThread = some (.tcb xt)
+  hctsc : ∀ xt, s.kheap s.curThread = some (.tcb xt) → ∀ sc, xt.tcbSchedContext = some sc → aag.canRead sc
+  hsw : SwOk aag s
+  hscr : ∀ p x sc, s.schedulerAction = .switchThread p → s.kheap p = some (.tcb x) → x.tcbSchedContext = some sc → aag.canRead sc
+  hpre : ∀ u ∈ ((chargeMid s.consumedTime : SMonad DetExt Unit) s).1, NoTimeoutPre true u.2 ∧ PostponePre aag l u.2
+  hpreT : ∀ u ∈ ((chargeMid s.consumedTime : SMonad DetExt Unit) t).1, PostponePre aag l u.2
+  hM : ∀ r ∈ ((ppPre : SMonad DetExt Unit) s).1, ∀ r' ∈ ((ppPre : SMonad DetExt Unit) t).1, MhiPre aag r.2 r'.2
+
+/-- The event stage of `callKernel`: the event with the preemption path as its error handler. -/
+def evStage (ev : Event) := ExceptT.run (NonDetE.handleE (handleEvent ev : PMonad DetExt Unit) (fun _ => (withoutPreemption preemptionPath : PMonad DetExt Unit)))
+
+theorem callKernel_eq (ev : Event) : (callKernel ev : SMonad DetExt Unit) =
+    (do let _ ← evStage ev; schedule; activateThread) := rfl
+
+/-- **The event stage respects the equivalence**: the event (`hE`, from its arm's theorem), then on an error the preemption path under `PathPre` (guarded by the error outcome). -/
+theorem evStage_rr (aag : PASA L) (l : L) (ev : Event) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    (hE : ERun aag l (handleEvent ev : PMonad DetExt Unit) s t)
+    (hP : ∀ (e : Unit) (s0 t0 : State DetExt), (Except.error e, s0) ∈ ((handleEvent ev : PMonad DetExt Unit) s).1 →
+      (Except.error e, t0) ∈ ((handleEvent ev : PMonad DetExt Unit) t).1 → ReadsEquiv aag s0 t0 → AffectsEquiv aag l s0 t0 → PathPre aag l s0 t0) :
+    ∀ x ∈ ((evStage ev : SMonad DetExt _) s).1, ∀ y ∈ ((evStage ev : SMonad DetExt _) t).1, ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  intro x hx y hy
+  obtain ⟨-, h1, h2⟩ := handleE_rr aag l hE (fun e s0 t0 g1 g2 hI0 hA0 x' hx' y' hy' => by
+    obtain ⟨a, s1, k1, rfl⟩ := liftE_mem hx'
+    obtain ⟨b, t1, k2, rfl⟩ := liftE_mem hy'
+    have hp := hP e s0 t0 g1 g2 hI0 hA0
+    obtain ⟨r1, r2⟩ := preemptionPath_rr aag l hI0 hA0 hp.hp hp.hct hp.hSc hp.hxt hp.hctsc hp.hsw hp.hscr hp.hpre hp.hpreT hp.hM k1 k2
+    exact ⟨congrArg Except.ok (Subsingleton.elim a b), r1, r2⟩) x hx y hy
+  exact ⟨h1, h2⟩
+
+/-- **`callKernel` respects the equivalence** (l4v `call_kernel`; the scheduling step is `schedule_eq_rr`, the case of equal post-check actions): the exit relation `KernOut`.
+Premises, all named and guarded by the outcome they speak about: `hE` (the event arm's theorem), `hP` (`PathPre`, on an event error), `hAw` (`AwInv` after the event stage), `hAct` (`ActOne` after `schedule`),
+and the scheduler's own `hd` / `hcls` / `hChk` / `hArm` / `hSc` (`ConfSchedMain`). -/
+theorem callKernel_rr (aag : PASA L) (l : L) (ev : Event) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    (hE : ERun aag l (handleEvent ev : PMonad DetExt Unit) s t)
+    (hP : ∀ (e : Unit) (s0 t0 : State DetExt), (Except.error e, s0) ∈ ((handleEvent ev : PMonad DetExt Unit) s).1 →
+      (Except.error e, t0) ∈ ((handleEvent ev : PMonad DetExt Unit) t).1 → ReadsEquiv aag s0 t0 → AffectsEquiv aag l s0 t0 → PathPre aag l s0 t0)
+    (hAw : ∀ x ∈ ((evStage ev : SMonad DetExt _) s).1, AwInv aag l x.2) (hAwT : ∀ y ∈ ((evStage ev : SMonad DetExt _) t).1, AwInv aag l y.2)
+    (hd : aag.DomainsDistinct) (hcls : ∀ d, aag.canReadDomain d ∨ DomSil aag l d)
+    (hChk : ∀ u v, AwRel aag l u v → ChkPre aag l u v) (hArm : ∀ u v, SchedRel aag l u v → ArmPre aag l u v)
+    (hSc : ∀ u v, SchedEq aag u v → AffectsEquiv aag l u v → CtOut aag l u.curThread v.curThread →
+      u.schedulerAction = .resumeCurThread → v.schedulerAction = .resumeCurThread → ScPre aag l u v)
+    (hAct : ∀ x ∈ ((evStage ev : SMonad DetExt _) s).1, ∀ z ∈ ((schedule : SMonad DetExt Unit) x.2).1, ActOne aag z.2)
+    (hActT : ∀ y ∈ ((evStage ev : SMonad DetExt _) t).1, ∀ z ∈ ((schedule : SMonad DetExt Unit) y.2).1, ActOne aag z.2) :
+    ∀ a ∈ ((callKernel ev : SMonad DetExt Unit) s).1, ∀ b ∈ ((callKernel ev : SMonad DetExt Unit) t).1, KernOut aag l a.2 b.2 := by
+  rw [callKernel_eq]
+  intro a ha b hb
+  obtain ⟨x, hx, ha1⟩ := bind_mem ha
+  obtain ⟨y, hy, hb1⟩ := bind_mem hb
+  obtain ⟨z, hz, ha2⟩ := bind_mem ha1
+  obtain ⟨w, hw, hb2⟩ := bind_mem hb1
+  obtain ⟨hI1, hA1⟩ := evStage_rr aag l ev hI hA hE hP x hx y hy
+  obtain ⟨hS, hAf, hc1, hc2, hCt⟩ := schedule_eq_rr aag l (awRel_of_reads hI1 hA1 (hAw x hx) (hAwT y hy)) hd hcls hChk hArm hSc hz hw
+  exact activate_stage aag l hS hAf hCt (hc1.trans hc2.symm) (hAct x hx z hz) (hActT y hy w hw) ha2 hb2
 
 end
 
