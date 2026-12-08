@@ -472,7 +472,7 @@ theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ
     (hrl : ∀ t x ep r pl, σ.kheap t = some (.tcb x) → x.tcbState = .blockedOnReceive ep (some r) pl →
       aag.objAbs t = aag.objAbs r) : PasRefined aag σ := by
   have noRc : ∀ sl r rr, capsOfState σ sl ≠ some (.replyCap r rr) := fun sl r rr h => by
-    rcases (S.caps h).2 with c | ⟨e, b, R, c, -⟩ | ⟨p0, R0, vms, c, -⟩ | ⟨o0, r0, g0, c, -⟩ <;> cases c
+    rcases (S.caps h).2 with c | ⟨e, b, R, c, -⟩ | ⟨p0, R0, vms, c, -⟩ | ⟨o0, r0, g0, c, -⟩ | c <;> cases c
   refine
     { wf := hwf
       irqMap := fun i => by rw [S.irq]; exact hirq i
