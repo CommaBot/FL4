@@ -157,6 +157,71 @@ theorem chargeMid_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEqui
     · rw [eu, e]
     · rw [eu', e']
 
+/-- **`chargeBudget` respects the equivalence.** Single-state premises: the current context and thread are readable, the context exists, the thread's
+context is readable, the scheduler action is readable (`SwOk`, with the readable contexts of a switch target), and the premises of `endTimeslice_rr`
+hold in the state after the refill step (`hpre`, over the outcomes of `chargeMid`; `ReadySuffPre` is [S], removed by `ConfRelQueue`). -/
+theorem chargeBudget_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (c : Ticks)
+    (canTimeout : Bool) (hp : aag.canRead s.curSc) (hct : aag.canRead s.curThread) (hSc : ∃ sc n, s.kheap s.curSc = some (.schedContext sc n))
+    (hxt : ∃ xt, s.kheap s.curThread = some (.tcb xt))
+    (hctsc : ∀ xt, s.kheap s.curThread = some (.tcb xt) → ∀ sc, xt.tcbSchedContext = some sc → aag.canRead sc) (hsw : SwOk aag s)
+    (hscr : ∀ p x sc, s.schedulerAction = .switchThread p → s.kheap p = some (.tcb x) → x.tcbSchedContext = some sc → aag.canRead sc)
+    (hpre : ∀ u ∈ ((chargeMid c : SMonad DetExt Unit) s).1, NoTimeoutPre canTimeout u.2 ∧ ReadySuffPre u.2)
+    {x y : Unit × State DetExt} (hx : x ∈ ((chargeBudget c canTimeout : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((chargeBudget c canTimeout : SMonad DetExt Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  unfold chargeBudget at hx hy
+  obtain ⟨y1, hy1, h1⟩ := bind_mem hx
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  obtain ⟨y3, hy3, h3⟩ := bind_mem h2
+  obtain ⟨z1, hz1, g1⟩ := bind_mem hy
+  obtain ⟨z2, hz2, g2⟩ := bind_mem g1
+  obtain ⟨z3, hz3, g3⟩ := bind_mem g2
+  have hu : y3 ∈ ((chargeMid c : SMonad DetExt Unit) s).1 := bind_mem' ⟨y1, hy1, bind_mem' ⟨y2, hy2, hy3⟩⟩
+  have hu' : z3 ∈ ((chargeMid c : SMonad DetExt Unit) t).1 := bind_mem' ⟨z1, hz1, bind_mem' ⟨z2, hz2, hz3⟩⟩
+  obtain ⟨hI1, hA1, ⟨k, hk, hkq, hkc⟩, ⟨k', hk', hkq'⟩⟩ := chargeMid_rr aag l hI hA c hp hSc hu hu'
+  obtain ⟨hnto, hrs⟩ := hpre y3 hu
+  obtain ⟨xt, hxt'⟩ := hxt
+  obtain ⟨sc0, n0, hs0⟩ := hSc
+  have hxt_t : t.kheap s.curThread = some (.tcb xt) := by rw [← kheap_eq_of_obs hI hA (Or.inl hct)]; exact hxt'
+  have hne : s.curThread ≠ s.curSc := fun h => by rw [h, hs0] at hxt'; cases hxt'
+  have hSct : y3.2.curThread = s.curThread := by rw [hk]
+  have hSct' : z3.2.curThread = s.curThread := by rw [hk']; exact hI.curThread.symm
+  have hSk : y3.2.kheap s.curThread = some (.tcb xt) := by rw [hk]; exact (hkq _ hne).trans hxt'
+  have hSk' : z3.2.kheap s.curThread = some (.tcb xt) := by rw [hk']; exact (hkq' _ hne).trans hxt_t
+  have hSa : y3.2.schedulerAction = s.schedulerAction := by rw [hk]
+  refine Agree.rrb (s := y3.2) (t := z3.2) (P := RRP aag l) (Agree.gets (f := fun σ : State DetExt => σ.curThread) (by rw [hSct, hSct'])) ?_ x h3 y g3
+  intro ct hc hc' x hx y hy
+  obtain rfl : ct = s.curThread := (Prod.mk.inj (show (ct, y3.2) = (y3.2.curThread, y3.2) from hc)).1.trans hSct
+  refine Agree.rrb (P := RRP aag l) (Agree.gets (f := schedulable s.curThread) (schedulable_agree hI1 hA1 hct hSk hSk' (hctsc xt hxt'))) ?_ x hx y hy
+  intro sched hs1 hs1' x hx y hy
+  rcases when_memT hx with ⟨hsch, hm⟩ | ⟨hsch, e⟩ <;> rcases when_memT hy with ⟨hsch', hm'⟩ | ⟨hsch', e'⟩
+  · obtain ⟨v, hv, hx2⟩ := bind_mem hm
+    obtain ⟨v', hv', hy2⟩ := bind_mem hm'
+    have hp' : aag.canRead y3.2.curSc := by rw [hk]; exact hp
+    have hct' : aag.canRead y3.2.curThread := by rw [hSct]; exact hct
+    obtain ⟨hI2, hA2, fk, fa, fk', fa'⟩ := endTimeslice_rr aag l hI1 hA1 canTimeout hp' hct' hnto hrs hv hv'
+    obtain ⟨w, hw, hx3⟩ := bind_mem hx2
+    obtain ⟨w', hw', hy3⟩ := bind_mem hy2
+    have hsw' : SwOk aag v.2 := fun p hpp => hsw p (by rw [← hSa, ← fa]; exact hpp)
+    have hsc' : ∀ p xx sc, v.2.schedulerAction = .switchThread p → v.2.kheap p = some (.tcb xx) → xx.tcbSchedContext = some sc →
+        aag.canRead sc := by
+      intro p xx sc hsa hkk hsc0
+      have hSk0 : y3.2.kheap = k := by rw [hk]
+      have hkk' : k p = some (.tcb xx) := by rw [fk, hSk0] at hkk; exact hkk
+      have hpne : p ≠ s.curSc := by
+        intro h
+        obtain ⟨sc', n', hh⟩ := hkc
+        rw [h, hh] at hkk'
+        cases hkk'
+      exact hscr p xx sc (by rw [← hSa, ← fa]; exact hsa) ((hkq p hpne).symm.trans hkk') hsc0
+    obtain ⟨hI3, hA3, -, -, -, -⟩ := rescheduleRequired_rr aag l hI2 hA2 hsw' hsc' hw hw'
+    have e : x = ((), { w.2 with reprogramTimer := true }) := hx3
+    have e' : y = ((), { w'.2 with reprogramTimer := true }) := hy3
+    rw [e, e']
+    exact ⟨hI3.rtSet true true, hA3.rtSet true true⟩
+  · exact absurd hsch hsch'
+  · exact absurd hsch' hsch
+  · rw [e, e']; exact ⟨hI1, hA1⟩
+
 end
 
 end Fl4ProofsA64.P4
