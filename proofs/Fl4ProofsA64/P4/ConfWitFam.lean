@@ -93,7 +93,7 @@ theorem jS_witSt {f : WFam} (h : FamOk f) : WitSt (jS f) where
       refine Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨1, csF, rfl, by rw [h4]; decide, fun l c hc => ?_⟩))))
       unfold csF at hc
       split_ifs at hc
-      · cases hc; exact Or.inr ⟨2, 0, rwF, rfl, by decide⟩
+      · cases hc; exact Or.inr (Or.inl ⟨2, 0, rwF, rfl, by decide⟩)
       · cases hc; exact Or.inl rfl
     · cases hk; exact Or.inr (Or.inl ⟨_, rfl, by rw [h5]; decide, h.t5⟩)
     · cases hk; exact Or.inl ⟨_, rfl, h.n6⟩
@@ -121,7 +121,7 @@ theorem jS_witQ {f : WFam} (hq : FamQ f) : WitQ (jS f) where
 theorem wit_refined {σ : State Unit} (S : WitSt σ) : PasRefined (wAag gF ExL.lo) σ := by
   have lab : ∀ x : ObjRef, x ≠ 0 → (wAag gF ExL.lo).objAbs x = ExL.lo := fun x hx => if_neg hx
   refine pasRefined_wit _ S gF_wf (fun i => ?_) (fun p hp => ?_) (fun _ _ _ => False) (fun x y a hx hy _ => ?_)
-    (fun _ _ _ _ _ _ _ => not_false) (fun _ _ _ _ _ _ _ => not_false) (fun _ _ _ _ _ _ => not_false) (fun _ _ _ _ _ _ _ => not_false) (fun _ _ _ _ _ => not_false)
+    (fun _ _ _ _ _ _ _ => not_false) (fun _ _ _ _ _ _ _ => not_false) (fun _ _ _ _ _ _ _ => not_false) (fun _ _ _ => by simp [wAag, gF]) (fun _ _ _ _ _ _ => not_false) (fun _ _ _ _ _ _ _ => not_false) (fun _ _ _ _ _ => not_false)
     (fun _ _ _ _ => not_false) (fun _ _ _ _ _ _ _ _ _ _ => not_false) (fun t x ep r pl hk hst => by
       have w := S.tcb t x hk
       rw [lab t w.1, lab r (w.2.rr ep r pl hst)])

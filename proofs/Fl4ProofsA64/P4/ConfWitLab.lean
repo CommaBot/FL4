@@ -95,7 +95,7 @@ theorem aB_mid {p : ObjRef} (h : (aagB e).objAbs p = .mid) : p = 2 ∨ p = 5 := 
 
 /-- The edges of the family states that the policy has: not `control` and `grant`, and not `receive` / `call` from `mid` to `lo`. -/
 def exB (e : Lb3) (x : ObjRef) (a : Auth) (y : ObjRef) : Prop :=
-  a = .control ∨ a = .grant ∨ ((aagB e).objAbs x = .mid ∧ (aagB e).objAbs y = .lo ∧ (a = .receive ∨ a = .call))
+  (a = .control ∧ (aagB e).objAbs x ≠ (aagB e).objAbs y) ∨ a = .grant ∨ ((aagB e).objAbs x = .mid ∧ (aagB e).objAbs y = .lo ∧ (a = .receive ∨ a = .call))
 
 theorem aB_hall (he : e = .lo ∨ e = .mid) :
     ∀ x y a, x ≠ 0 → y ≠ 0 → ¬ exB e x a y → ((aagB e).objAbs x, a, (aagB e).objAbs y) ∈ gF3 := by
@@ -121,7 +121,7 @@ theorem aB_refined {Q : Auth → Prop} (he : e = .lo ∨ e = .mid) (hQ : e = .lo
     obtain ⟨hI, -⟩ := G.tcb t x hk
     obtain ⟨hg, ho⟩ := hI o a h
     unfold exB at hn
-    rcases hn with rfl | rfl | ⟨hm, hl, ha⟩
+    rcases hn with ⟨rfl, -⟩ | rfl | ⟨hm, hl, ha⟩
     · exact tcbSt_ne_control h rfl
     · exact hg rfl
     · rcases aB_mid hm with rfl | rfl
@@ -136,7 +136,7 @@ theorem aB_refined {Q : Auth → Prop} (he : e = .lo ∨ e = .mid) (hQ : e = .lo
       (a = .receive ∨ a = .reset ∨ a = .timerBound) → ¬ exB e t a n := by
     intro t x n a hk hb ha hn
     unfold exB at hn
-    rcases hn with rfl | rfl | ⟨hm, -, -⟩
+    rcases hn with ⟨rfl, -⟩ | rfl | ⟨hm, -, -⟩
     · rcases ha with h | h | h <;> cases h
     · rcases ha with h | h | h <;> cases h
     · rcases aB_mid hm with rfl | rfl
@@ -145,14 +145,14 @@ theorem aB_refined {Q : Auth → Prop} (he : e = .lo ∨ e = .mid) (hQ : e = .lo
   have hrp : ∀ r y t, σ.kheap r = some (.reply y) → y.replyTcb = some t → ¬ exB e r .reply t := by
     intro r y t _ _ hn
     unfold exB at hn
-    rcases hn with h | h | ⟨-, -, h | h⟩ <;> cases h
+    rcases hn with ⟨h, -⟩ | h | ⟨-, -, h | h⟩ <;> cases h
   have hcap : ∀ ptr c b R a, capsOfState σ ptr = some (.endpointCap c b R) → a ∈ capAuthConferred (.endpointCap c b R) →
       ¬ exB e ptr.1 a c := by
     intro ptr c b R a h ha hn
     obtain ⟨n, cs, hk, hcs⟩ := S.capsEp h
     have hR := G.cn _ _ _ _ _ _ _ hk hcs
     unfold exB at hn
-    rcases hn with rfl | rfl | ⟨hm, -, -⟩
+    rcases hn with ⟨rfl, -⟩ | rfl | ⟨hm, -, -⟩
     · simp [capAuthConferred, capRightsToAuth, hR] at ha
     · simp [capAuthConferred, capRightsToAuth, hR] at ha
     · rcases aB_mid hm with hp | hp
@@ -164,14 +164,36 @@ theorem aB_refined {Q : Auth → Prop} (he : e = .lo ∨ e = .mid) (hQ : e = .lo
     intro ptr p R vms md a o _ ha _ hn
     simp only [capAuthConferred, archCapAuthConferred, vspaceCapRightsToAuth, Set.mem_setOf_eq] at ha
     unfold exB at hn
-    rcases ha with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> rcases hn with h | h | ⟨-, -, h | h⟩ <;> cases h
+    rcases ha with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> rcases hn with ⟨h, -⟩ | h | ⟨-, -, h | h⟩ <;> cases h
   have hsb : ∀ x y, x ≠ 0 → y ≠ 0 → ¬ exB e x .schedBind y := by
     intro x y _ _ hn
     unfold exB at hn
-    rcases hn with h | h | ⟨-, -, h | h⟩ <;> cases h
+    rcases hn with ⟨h, -⟩ | h | ⟨-, -, h | h⟩ <;> cases h
+  have hext : ∀ ptr c a y, ExtCap c → capsOfState σ ptr = some c → ((a ∈ capAuthConferred c ∧ y ∈ objRefsAc c) ∨ (a = .control ∧ y ∈ untypedRange c)) →
+      ¬ exB e ptr.1 a y := by
+    intro ptr c a y hx hc hm hn
+    obtain ⟨n, cs, hk⟩ := S.capsExt hc hx
+    obtain ⟨hp0, -⟩ := S.caps hc
+    have hp2 : ptr.1 ≠ 2 := fun e' => by obtain ⟨q, hq⟩ := G.q2; rw [e'] at hk; rw [hk] at hq; cases hq
+    have hp5 : ptr.1 ≠ 5 := fun e' => by obtain ⟨z, hz⟩ := G.t5; rw [e'] at hk; rw [hk] at hz; cases hz
+    obtain ⟨hy0, hy2, hy5⟩ := hx.ne (by rcases hm with ⟨-, h⟩ | ⟨-, h⟩; exacts [Or.inl h, Or.inr h])
+    have lx : (aagB e).objAbs ptr.1 = .lo := by rw [aB_eq e hp0, if_neg hp2, if_neg hp5]
+    have ly : (aagB e).objAbs y = .lo := by rw [aB_eq e hy0, if_neg hy2, if_neg hy5]
+    have ha : a = .control := by
+      rcases hm with ⟨h, -⟩ | ⟨h, -⟩
+      · exact hx.auth h
+      · exact h
+    subst ha
+    unfold exB at hn
+    rcases hn with ⟨-, hne⟩ | h | ⟨-, -, h | h⟩
+    · exact hne (by rw [lx, ly])
+    all_goals cases h
+  have hirqe : ∀ x i, x ≠ 0 → ((aagB e).objAbs x, Auth.control, (aagB e).irqAbs i) ∈ gF3 := by
+    intro x i hx
+    rcases aB_lm he hx with h | h <;> simp [h, aagB, gF3]
   exact pasRefined_wit (aagB e) S (aagB_wf e) (fun i => by simp [aagB])
     (fun p hp => by rcases aB_lm he hp with h | h <;> rw [h] <;> simp [aagB])
-    (exB e) (aB_hall he) hcap hcn hst hbd hrp hsb hfr (fun t x ep r pl hk hs => absurd hs (G.nrr t x ep r pl hk))
+    (exB e) (aB_hall he) hcap hcn hext hirqe hst hbd hrp hsb hfr (fun t x ep r pl hk hs => absurd hs (G.nrr t x ep r pl hk))
 
 /-- `aagB e` fits the outcome witnesses, given that the subject reads the endpoint `2` and the partner `5` may be queued at it. -/
 theorem aB_wit {Q : Auth → Prop} (he : e = .lo ∨ e = .mid) (hQ : e = .lo → ∀ a, Q a → a ≠ .receive ∧ a ≠ .call)
