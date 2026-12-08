@@ -100,7 +100,7 @@ theorem uS_witSt {n0 : Notification} (h : n0.ntfnSc = none) : WitSt (uS n0) wher
       refine Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨1, csF, rfl, by rw [h4]; decide, fun l c hc => ?_⟩))))
       unfold csF at hc
       split_ifs at hc
-      · cases hc; exact Or.inr ⟨2, 0, rwF, rfl, by decide⟩
+      · cases hc; exact Or.inr (Or.inl ⟨2, 0, rwF, rfl, by decide⟩)
       · cases hc; exact Or.inl rfl
     · cases hk; exact Or.inr (Or.inl ⟨_, rfl, by rw [h5]; decide, wTcb frR_wit⟩)
     · cases hk; exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, _, rfl, by rw [h6]; decide⟩)))))
