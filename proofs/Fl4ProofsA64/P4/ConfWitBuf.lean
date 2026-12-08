@@ -77,7 +77,7 @@ theorem frR_wit : WitFrame frR :=
   Or.inr ⟨8192, vmReadWrite, .armSmallPage, rfl, by decide, by decide, fun _ h => h⟩
 
 theorem wTcb {fr : Cap} (hf : WitFrame fr) : WitTcb (tW fr) :=
-  { c1 := rfl, c2 := rfl, c3 := hf, c4 := rfl, c5 := rfl, c6 := rfl, c7 := rfl, sc := rfl, vcpu := rfl, run := rfl, dom := rfl,
+  { c1 := Or.inl rfl, c2 := rfl, c3 := hf, c4 := rfl, c5 := rfl, c6 := rfl, c7 := rfl, sc := (fun _ h => nomatch h), vcpu := rfl, run := rfl, dom := rfl,
     st := stAuth_none (Or.inl rfl), rr := fun _ _ _ h => (by cases h), bn := fun _ h => (by cases h), buf := Nat.zero_mod _ }
 
 def bK (n0 : Notification) : ObjRef → Option KernelObject := fun x =>
@@ -101,8 +101,8 @@ theorem bS_witSt {n0 : Notification} (h : n0.ntfnSc = none) : WitSt (bS n0) wher
     · cases hk; exact Or.inl ⟨_, rfl, h⟩
     · cases hk; exact Or.inr (Or.inl ⟨_, rfl, by rw [h1]; decide, wTcb frS_wit⟩)
     · cases hk; exact Or.inr (Or.inl ⟨_, rfl, by rw [h5]; decide, wTcb frR_wit⟩)
-    · cases hk; exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨_, _, rfl, by rw [h4]; decide⟩))))
-    · cases hk; exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨_, _, rfl, by rw [h8]; decide⟩))))
+    · cases hk; exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, _, rfl, by rw [h4]; decide⟩)))))
+    · cases hk; exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, _, rfl, by rw [h8]; decide⟩)))))
 
 theorem bS_refined {n0 : Notification} (h : n0.ntfnSc = none) : PasRefined (wAag gF ExL.lo) (bS n0) := wit_refined (bS_witSt h)
 
@@ -216,6 +216,10 @@ theorem wtCopy {x : Tcb} (w : WitTcb x) (vals : Register → Word) : ∀ rs : Li
   | [] => w
   | r :: rs => wtCopy (wtSetReg w r (vals r)) vals rs
 
+theorem copyRegs_ctable (x : Tcb) (vals : Register → Word) : ∀ rs : List Register, (copyRegsTcbA x vals rs).tcbCtable = x.tcbCtable
+  | [] => rfl
+  | r :: rs => copyRegs_ctable (setReg x r (vals r)) vals rs
+
 theorem wSetUm {τ : State Unit} (S : WitSt τ) (um : Word → Word8) : WitSt (setUm τ um) := S.of_eq rfl rfl rfl rfl
 
 theorem WitSt.of_extraStep {σ : State Unit} (S : WitSt σ) {rcv : ObjRef} {xs xr : Tcb} {rb sb : ObjRef}
@@ -236,8 +240,8 @@ theorem bS_outcome (n0 : Notification) :
     rw [ipcBuf_S]
     simp [setUm, updK_kheap, Function.update_self]
   have hct : ∀ o r g, (xcTcb (tW frS) (tW frR)).tcbCtable ≠ .cnodeCap o r g := fun o r g h => by
-    have := (show WitTcb (xcTcb (tW frS) (tW frR)) from wtCopy (wTcb frR_wit) _ _).c1
-    rw [this] at h; cases h
+    have e : (xcTcb (tW frS) (tW frR)).tcbCtable = .nullCap := copyRegs_ctable (tW frR) _ _
+    rw [e] at h; cases h
   exact doIpcTransfer_extra_eq (some 2) 0 (by decide) rfl rfl rfl ipcBuf_R ipcBuf_S (bS_hbuf n0)
     (lookup_zero hz) (fun c hc => nomatch hc) (fun i hi => absurd hi (by simp)) (getReceiveSlots_null hkc hct (by decide))
 
