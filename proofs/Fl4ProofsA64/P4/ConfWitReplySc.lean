@@ -146,32 +146,32 @@ theorem Good.upd_nt {Q : Auth → Prop} {σ : State Unit} (G : Good Q σ) {p : O
       rw [hk0] at hx
       exact (h5 x (Option.some.inj hx)).elim) hc
 
-theorem Good.upd_sc {Q : Auth → Prop} {σ : State Unit} (G : Good Q σ) {p : ObjRef} {c : SchedContext} {n : Nat}
-    (hk : ∃ ko0, σ.kheap p = some ko0 ∧ (∀ q, ko0 ≠ .endpoint q) ∧ (∀ x, ko0 ≠ .tcb x)) :
-    Good Q (updK σ p (.schedContext c n)) := G.upd_nt hk (fun _ h => nomatch h) (fun _ _ h => nomatch h)
+theorem Good.upd_sc {Q : Auth → Prop} {σ : State Unit} (G : Good Q σ) {p : ObjRef} {c0 c : SchedContext} {n0 n : Nat}
+    (hk : σ.kheap p = some (.schedContext c0 n0)) : Good Q (updK σ p (.schedContext c n)) :=
+  G.upd_nt ⟨_, hk, (fun _ h => nomatch h), (fun _ h => nomatch h)⟩ (fun _ h => nomatch h) (fun _ _ h => nomatch h)
 
-theorem Good.upd_rep {Q : Auth → Prop} {σ : State Unit} (G : Good Q σ) {p : ObjRef} {y : Reply}
-    (hk : ∃ ko0, σ.kheap p = some ko0 ∧ (∀ q, ko0 ≠ .endpoint q) ∧ (∀ x, ko0 ≠ .tcb x)) :
-    Good Q (updK σ p (.reply y)) := G.upd_nt hk (fun _ h => nomatch h) (fun _ _ h => nomatch h)
+theorem Good.upd_rep {Q : Auth → Prop} {σ : State Unit} (G : Good Q σ) {p : ObjRef} {y0 y : Reply}
+    (hk : σ.kheap p = some (.reply y0)) : Good Q (updK σ p (.reply y)) :=
+  G.upd_nt ⟨_, hk, (fun _ h => nomatch h), (fun _ h => nomatch h)⟩ (fun _ h => nomatch h) (fun _ _ h => nomatch h)
 
 theorem Good.of_unlinkScHead {Q : Auth → Prop} {σ : State Unit} (G : Good Q σ) {sc r : ObjRef} {c : SchedContext} {n : Nat}
     {tl : List ObjRef} {y : Reply} (hsc : σ.kheap sc = some (.schedContext c n)) (hy : σ.kheap r = some (.reply y))
     (hnx : ∀ r' rs, tl = r' :: rs → r' ≠ r ∧ ∃ y', σ.kheap r' = some (.reply y')) : Good Q (unlinkScHead σ sc r c n tl) := by
   have rsc : r ≠ sc := fun e => by rw [e, hsc] at hy; cases hy
-  have G1 := G.upd_sc (p := sc) (c := scRepliesUpdate List.tail c) (n := n) ⟨_, hsc, (fun _ h => nomatch h), (fun _ h => nomatch h)⟩
+  have G1 := G.upd_sc (p := sc) (c := scRepliesUpdate List.tail c) (n := n) hsc
   unfold unlinkScHead
   cases tl with
   | nil =>
     dsimp only
-    exact G1.upd_rep (p := r) ⟨_, by rw [updK_kheap, Function.update_of_ne rsc]; exact hy, (fun _ h => nomatch h), (fun _ h => nomatch h)⟩
+    exact G1.upd_rep (p := r) (by rw [updK_kheap, Function.update_of_ne rsc]; exact hy)
   | cons r' rs =>
     obtain ⟨hr'r, y', hy'⟩ := hnx r' rs rfl
     have r'sc : r' ≠ sc := fun e => by rw [e, hsc] at hy'; cases hy'
     dsimp only
     have G2 := G1.upd_rep (p := r') (y := { replyAt (updK σ sc (.schedContext (scRepliesUpdate List.tail c) n)) r' with replySc := some sc })
-      ⟨_, by rw [updK_kheap, Function.update_of_ne r'sc]; exact hy', (fun _ h => nomatch h), (fun _ h => nomatch h)⟩
+      (by rw [updK_kheap, Function.update_of_ne r'sc]; exact hy')
     exact G2.upd_rep (p := r)
-      ⟨_, by rw [updK_kheap, Function.update_of_ne hr'r.symm, updK_kheap, Function.update_of_ne rsc]; exact hy, (fun _ h => nomatch h), (fun _ h => nomatch h)⟩
+      (by rw [updK_kheap, Function.update_of_ne hr'r.symm, updK_kheap, Function.update_of_ne rsc]; exact hy)
 
 theorem Good.of_donStep {Q : Auth → Prop} {σ : State Unit} (G : Good Q σ) {sc d f : ObjRef} {c : SchedContext} {n : Nat} {xf xd : Tcb}
     (hf : σ.kheap f = some (.tcb xf)) (hd : σ.kheap d = some (.tcb xd)) (hsc : σ.kheap sc = some (.schedContext c n)) :
@@ -184,7 +184,7 @@ theorem Good.of_donStep {Q : Auth → Prop} {σ : State Unit} (G : Good Q σ) {s
       (fun e => by obtain ⟨q, hq⟩ := G.q2; rw [e] at hf; rw [hf] at hq; cases hq) (fun _ => ⟨_, rfl⟩) (fun _ _ => nofun)).congr
       (by rw [donMid_kheap, updK_kheap])
   have G2 := G1.upd_sc (p := sc) (c := { c with scTcb := some d }) (n := n)
-    ⟨_, by rw [donMid_kheap, Function.update_of_ne fsc]; exact hsc, (fun _ h => nomatch h), (fun _ h => nomatch h)⟩
+    (by rw [donMid_kheap, Function.update_of_ne fsc]; exact hsc)
   exact G2.upd (p := d) (ko := .tcb { xd with tcbSchedContext := some sc }) (fun y hy ep r pl => by cases hy; exact G.nrr d xd ep r pl hd)
     (fun y hy => by cases hy; exact G.tcb d xd hd)
     (fun e => by obtain ⟨q, hq⟩ := G.q2; rw [e] at hd; rw [hd] at hq; cases hq) (fun _ => ⟨_, rfl⟩) (fun _ _ => nofun)
@@ -193,7 +193,7 @@ theorem Good.of_unlinkStep {Q : Auth → Prop} {σ : State Unit} (G : Good Q σ)
     (hy : σ.kheap r = some (.reply y)) (hx : σ.kheap d = some (.tcb x)) : Good Q (unlinkStep σ d r) := by
   have rd : r ≠ d := fun e => by rw [e, hx] at hy; cases hy
   rw [unlinkStep_facts hy hx]
-  have G1 := G.upd_rep (p := r) (y := { y with replyTcb := none }) ⟨_, hy, (fun _ h => nomatch h), (fun _ h => nomatch h)⟩
+  have G1 := G.upd_rep (p := r) (y := { y with replyTcb := none }) hy
   exact G1.of_blockStep (by rw [updK_kheap, Function.update_of_ne rd.symm]; exact hx) (fun _ _ _ h => nomatch h)
     ((G.tcb d x hx).state (fun o a m => by simp [tcbStToAuth] at m))
 
