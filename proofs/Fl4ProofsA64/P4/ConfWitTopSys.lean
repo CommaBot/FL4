@@ -183,7 +183,7 @@ theorem uts_ex (σ : State DetExt) (hD : MIN_BUDGET < σ.domainTime)
   have hD' : ¬ σ.domainTime ≤ MIN_BUDGET := by rw [BitVec.le_def]; rw [BitVec.lt_def] at hD; omega
   by_cases hn : numDomains > 1 <;> simp [NonDet.when, NonDet.pure, NonDet.modify, hn, tsF, tsArgs, clkSet, curT_sub hc, hD']
 
-theorem runWP {α : Type} {m : SMonad DetExt α} {s s' : State DetExt} {a : α} (h : m s = ({(a, s')}, False)) :
+theorem runWPS {α : Type} {m : SMonad DetExt α} {s s' : State DetExt} {a : α} (h : m s = ({(a, s')}, False)) :
     (withoutPreemption m : PMonad DetExt α).run s = ({(.ok a, s')}, False) := by
   unfold withoutPreemption NonDetE.liftE
   rw [ExceptT.run_lift]
@@ -224,14 +224,14 @@ theorem hi_fail {σ : State DetExt} (hk : σ.kheap 1 = some (.tcb tLf)) (hc : σ
   rw [run_bind_okA (run_liftEA (rfl : (NonDet.gets fun s : State DetExt => s.curThread) σ = ({(σ.curThread, σ)}, False)))]
   try dsimp only
   rw [hc]
-  rw [run_bind_okA (runWP (getMessageInfo_eqAD hk))]
+  rw [run_bind_okA (runWPS (getMessageInfo_eqAD hk))]
   try dsimp only
   unfold syscall
-  rw [run_bind_okA (runWP (m := ExceptT.run (frontM 1 cp _)) (front_fail hk cp _))]
+  rw [run_bind_okA (runWPS (m := ExceptT.run (frontM 1 cp _)) (front_fail hk cp _))]
   try dsimp only
-  exact runWP rfl
+  exact runWPS rfl
 
-theorem liftE_ok {α : Type} {n : SMonad DetExt α} {s s' : State DetExt} {a : α} (h : (a, s') ∈ (n s).1) :
+theorem liftE_okS {α : Type} {n : SMonad DetExt α} {s s' : State DetExt} {a : α} (h : (a, s') ∈ (n s).1) :
     (Except.ok a, s') ∈ ((NonDetE.liftE n : PMonad DetExt α) s).1 := ⟨(a, s'), h, rfl⟩
 
 theorem bindE_exm {α β : Type} {m : PMonad DetExt α} {f : α → PMonad DetExt β} {s s1 : State DetExt} {a : α} {x : Except Unit β × State DetExt}
@@ -275,12 +275,12 @@ theorem ev_mem {σ : State DetExt} (h : TmS σ) (hD : MIN_BUDGET < σ.domainTime
       cases e3
   · intro hx
     subst hx
-    refine bindE_exm (liftE_ok (uts_ex σ hD hc)) (bindE_exm (liftE_ok ((ts_cbr h1 _).2 rfl)) ?_)
+    refine bindE_exm (liftE_okS (uts_ex σ hD hc)) (bindE_exm (liftE_okS ((ts_cbr h1 _).2 rfl)) ?_)
     unfold NonDetE.whenE
     rw [if_pos rfl]
     change _ ∈ ((handleSend false : PMonad DetExt Unit) (tsF σ)).1
     unfold handleSend
-    refine bindE_exm (liftE_ok (by rw [capReg_ev hk hcur]; exact Set.mem_singleton _)) ?_
+    refine bindE_exm (liftE_okS (by rw [capReg_ev hk hcur]; exact Set.mem_singleton _)) ?_
     show _ ∈ ((handleInvocation false false false false _ : PMonad DetExt Unit).run (tsF σ)).1
     rw [hi_fail hk hcur]
     exact Set.mem_singleton _
@@ -898,7 +898,7 @@ theorem callKernel_nbsend_witness_D (D : Word64) (hD : MIN_BUDGET < D) (o o' : N
 
 /-! ### The concrete domain time `maxTime`, `FhOk`, and the final statement -/
 
-theorem minBudget_lt : MIN_BUDGET < maxTime := by
+theorem minBudgetS_lt : MIN_BUDGET < maxTime := by
   have hb := MIN_BUDGET_bound
   have hN : 2 * (unat kernelWCETUs * unat ticksPerTimerUnit) < unat maxTime := by rw [← Nat.mul_assoc]; exact hb
   have h1 : (kernelWCETUs * ticksPerTimerUnit).toNat = unat kernelWCETUs * unat ticksPerTimerUnit % 2 ^ 64 := BitVec.toNat_mul _ _
@@ -928,7 +928,7 @@ theorem callKernel_nbsend_witness (o o' : Notification) (ho : o.ntfnSc = none) (
     ∃ a ∈ ((callKernel (.syscallEvent .sysNBSend) : SMonad DetExt Unit) (sT maxTime o)).1,
     ∃ b ∈ ((callKernel (.syscallEvent .sysNBSend) : SMonad DetExt Unit) (sT maxTime o')).1,
       ReadsEquiv wAagS a.2 b.2 ∧ AffectsEquiv wAagS ExL.lo a.2 b.2 ∧ a.2 ≠ b.2 :=
-  ⟨sT_refined _ o ho, sT_refined _ o' ho', wit_fhOk _ o, callKernel_nbsend_witness_D maxTime minBudget_lt o o' ho ho' hne⟩
+  ⟨sT_refined _ o ho, sT_refined _ o' ho', wit_fhOk _ o, callKernel_nbsend_witness_D maxTime minBudgetS_lt o o' ho ho' hne⟩
 
 
 end Eval
