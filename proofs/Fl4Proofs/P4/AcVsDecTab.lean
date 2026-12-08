@@ -463,6 +463,69 @@ theorem pdpt_decode_perform [VsMachP] {σ s' : State Unit} {label : Data} {args 
       have hasid : aag.asidAbs asid = aag.subject := hcte.asid_owned hp rfl (by simp [acapAsid])
       exact pdptUnmap_step hpp hal' hra' hcte.own hasid (hvu asid v rfl) hown hal4 hfit hcte'.cap hperf
 
+/-- **The page decoder, unmap and get-address labels** (the map label is `decodePage_map_facts`). -/
+theorem decodePage_nomap_facts {σ s' : State Unit} {label : Data} {args : List Data} {xs : CapRef} {cte : CslotPtr} {dev : Bool} {p : ObjRef}
+    {R : CapRights} {mt : VMMapType} {sz : VMPageSize} {md : Option (Asid × VSpaceRef)} {ex : List (Cap × CslotPtr)} {inv : ArchInvocation}
+    (hnm : ¬ invocationType label = .archInvocationLabel .x64PageMap)
+    (h : (Except.ok inv, s') ∈ ((archDecodeInvocation label args xs cte (.pageCap dev p R mt sz md) ex : SEMonad Unit ArchInvocation) σ).1) :
+    s' = σ ∧ (inv = .invokePage (.pageUnmap (.pageCap dev p R mt sz md) cte) ∨ inv = .invokePage (.pageGetAddr p)) := by
+  have hs' : s' = σ := (roe_archDecodeInvocation label args xs cte (.pageCap dev p R mt sz md) ex).ro σ _ h
+  refine ⟨hs', ?_⟩
+  rw [hs'] at h
+  simp only [archDecodeInvocation, decodePageInvocation] at h
+  rw [if_neg hnm] at h
+  by_cases hu : invocationType label = .archInvocationLabel .x64PageUnmap
+  · rw [if_pos hu] at h
+    exact Or.inl (returnOkE_ok h).1
+  rw [if_neg hu] at h
+  by_cases hg : invocationType label = .archInvocationLabel .x64PageGetAddress
+  · rw [if_pos hg] at h
+    exact Or.inr (returnOkE_ok h).1
+  rw [if_neg hg] at h
+  thr h
+
+/-- **The page arm, unmap and get-address**: decode followed by perform keeps `Integrity` and `PasRefined`. -/
+theorem page_nomap_decode_perform [VsMachP] {σ s' σp : State Unit} {t0 : ObjRef} (C : Carry t0 σ σp) (hpp : PasRefined aag σp)
+    {label : Data} {args : List Data} {xs : CapRef} {cte : CslotPtr} {dev : Bool} {p : ObjRef} {R : CapRights} {mt : VMMapType}
+    {sz : VMPageSize} {md : Option (Asid × VSpaceRef)} {ex : List (Cap × CslotPtr)} {inv : ArchInvocation} {i : PageInvocation}
+    {y : List Data × State Unit} (hp : PasRefined aag σ) (hal : VsAligned σ) (hra : RootAlignedA σ) (hv : VsCapsA σ)
+    (hcte : HeldAt aag σ cte (.archObjectCap (.pageCap dev p R mt sz md)))
+    (hnm : ¬ invocationType label = .archInvocationLabel .x64PageMap)
+    (hdec : (Except.ok inv, s') ∈ ((archDecodeInvocation label args xs cte (.pageCap dev p R mt sz md) ex : SEMonad Unit ArchInvocation) σ).1)
+    (hi : inv = .invokePage i) (hperf : y ∈ ((performPageInvocation i : SMonad Unit (List Data)) σp).1) :
+    Integrity aag σp y.2 ∧ PasRefined aag y.2 := by
+  obtain ⟨-, hcase⟩ := decodePage_nomap_facts hnm hdec
+  rcases hcase with hinv | hinv
+  · have hinv' := hi.symm.trans hinv
+    injection hinv' with hi'
+    subst hi'
+    simp only [performPageInvocation] at hperf
+    cases md with
+    | none =>
+      have e := pure_mem (show y ∈ ((pure ([] : List Data) : SMonad Unit (List Data)) σp).1 from hperf)
+      rw [e]
+      exact ⟨Integrity.refl _ _, hpp⟩
+    | some av =>
+      obtain ⟨asid, v⟩ := av
+      cases mt with
+      | vmVSpaceMap =>
+        obtain ⟨⟨u1, s1⟩, h1, h2⟩ := bind_mem hperf
+        have e := pure_mem h2
+        have hu := hv.page cte dev p R .vmVSpaceMap sz asid v hcte.cap
+        have hasid : aag.asidAbs asid = aag.subject := hcte.asid_owned hp rfl (by simp [acapAsid])
+        have hK := vsKeep_of_carry C
+        rw [e]
+        exact pageUnmap_step hpp (VsAligned.of_keep hal hK) (RootAlignedA.of_keep hK hra) hcte.own
+          (by rw [C.caps]; exact hcte.cap) hasid hu h1
+      | _ => exact absurd hperf (by simp [NonDet.fail])
+  · have hinv' := hi.symm.trans hinv
+    injection hinv' with hi'
+    subst hi'
+    simp only [performPageInvocation] at hperf
+    have e := pure_mem (show y ∈ ((pure [addrFromPPtr p] : SMonad Unit (List Data)) σp).1 from hperf)
+    rw [e]
+    exact ⟨Integrity.refl _ _, hpp⟩
+
 end
 
 end Fl4Proofs.P4

@@ -103,6 +103,8 @@ structure VsCapsA {Z : Type} [StateExt Z] (σ : State Z) : Prop where
     asidLowBitsOf b = 0 ∧ ∃ f, σ.kheap p = some (.archObj (.asidPool f))
   pml4 : ∀ sl r m, capsOfState σ sl = some (.archObjectCap (.pml4Cap r m)) →
     ∃ f, σ.kheap r = some (.archObj (.pageMapL4 f)) ∧ (m = none → ∀ i, UserPml4 i → f i = .invalidPML4E)
+  page : ∀ sl dev b R mt sz asid v, capsOfState σ sl = some (.archObjectCap (.pageCap dev b R mt sz (some (asid, v)))) →
+    UserPml4 (ucast 9 (getPml4Index v))
   pt : ∀ sl p m, capsOfState σ sl = some (.archObjectCap (.pageTableCap p m)) →
     p.toNat % 4096 = 0 ∧ p.toNat + 4096 ≤ 2 ^ 64 ∧ (∃ f, σ.kheap p = some (.archObj (.pageTable f)) ∧ (m = none → ∀ i, f i = .invalidPTE)) ∧
     ∀ a v, m = some (a, v) → UserPml4 (ucast 9 (getPml4Index v))
@@ -123,6 +125,9 @@ theorem VsCapsA.of_keep {Z : Type} [StateExt Z] {σ σp : State Z} (h : VsCapsA 
     rw [hc] at hcap
     obtain ⟨hl, f, hk⟩ := h.pool sl p b hcap
     exact ⟨hl, f, (hK.obj p (by simp [IsVsObj])).2 hk⟩
+  page sl dev b R mt sz asid v hcap := by
+    rw [hc] at hcap
+    exact h.page sl dev b R mt sz asid v hcap
   pml4 sl r m hcap := by
     rw [hc] at hcap
     obtain ⟨f, hk, he⟩ := h.pml4 sl r m hcap
