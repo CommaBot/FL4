@@ -1,18 +1,17 @@
 /-
 P4 (DESIGN.md §9), confidentiality **C7-A1 S3b: `invokeSchedContext`, the `yieldTo` arm** (`schedContextYieldTo`).
 
-Stage 1 (below): the part after the yield-from completion (`ytRest`): `schedContextResume` (a no-op under `RefillOk`), the schedulable test,
-the priority test and either the two ready-queue writes or the yield link and the reschedule, then `returnConsumed`.
+`ytRest` is the part after the yield-from completion: `schedContextResume`, the schedulable and priority tests, the ready-queue writes (or the yield link and the reschedule), then
+`returnConsumed`; `ytRest_rr` is its two-run theorem and `invokeSchedContextYieldTo_rr` the arm when no yield-from is pending. `YtPre` is single-state: [P] the bound thread, its context and the current
+thread are readable; [S] the current thread is not the bound one, `NoSwitch`, the head refill is ready and sufficient; `YtNone` [S]: no pending yield-from. No [J]/[W], no `∀ σ` hook.
 -/
 import Fl4ProofsA64.P4.ConfInvScUnbind
+import Fl4ProofsA64.P4.ConfInvSetDomain
 
 namespace Fl4ProofsA64.P4
-
 open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3
 open Classical
-
 noncomputable section
-
 variable {L : Type}
 
 /-- The branch of `schedContextYieldTo` after `schedContextResume`, answering `returnNow`. -/
@@ -50,7 +49,7 @@ def ytStep (σ : State DetExt) (sc t ct : ObjRef) (c : SchedContext) (m : Nat) (
     (.schedContext (scYieldFromUpdate (fun _ => some ct) c) m)) x.tcbDomain x.tcbPriority (tcbSchedDequeue t))
     xc.tcbDomain xc.tcbPriority (tcbSchedEnqueue ct)) x.tcbDomain x.tcbPriority (tcbSchedEnqueue t)) .chooseNewThread
 
-/-- The state of the short branch (`prios < ctPrios`): dequeue and enqueue the bound thread. -/
+/-- The state of the short branch (`prios < ctPrios`). -/
 def ytShort (σ : State DetExt) (t : ObjRef) (x : Tcb) : State DetExt :=
   rqMap (rqMap σ x.tcbDomain x.tcbPriority (tcbSchedDequeue t)) x.tcbDomain x.tcbPriority (tcbSchedEnqueue t)
 
@@ -80,7 +79,7 @@ theorem ytResume_nop {σ : State DetExt} {sc t : ObjRef} {c : SchedContext} {m :
 theorem ytIn_eq {σ : State DetExt} {sc t ct : ObjRef} {c : SchedContext} {m : Nat} {x xc : Tcb} (hs : σ.kheap sc = some (.schedContext c m))
     (hct : c.scTcb = some t) (hk : σ.kheap t = some (.tcb x)) (hkc : σ.kheap σ.curThread = some (.tcb xc)) (hcur : σ.curThread = ct)
     (hne : ct ≠ t) (hq : NoSwitch σ) :
-    ytIn (sc) σ = ({ytInOut σ sc t ct c m x xc}, False) := by
+    ytIn sc σ = ({((ytInOut σ sc t ct c m x xc).1, (ytInOut σ sc t ct c m x xc).2)}, False) := by
   subst hcur
   have hst : sc ≠ t := fun e => by rw [e, hk] at hs; cases hs
   have hsc : sc ≠ σ.curThread := fun e => by rw [e, hkc] at hs; cases hs
@@ -119,6 +118,79 @@ theorem ytIn_eq {σ : State DetExt} {sc t ct : ObjRef} {c : SchedContext} {m : N
       · rfl
   · rw [if_neg hS, if_neg hS]
     rfl
+
+/-! ### Two runs -/
+def YtPre (aag : PASA L) (sc : ObjRef) (σ : State DetExt) : Prop :=
+  ∃ c m t x xc, σ.kheap sc = some (.schedContext c m) ∧ c.scTcb = some t ∧ σ.kheap t = some (.tcb x) ∧ σ.kheap σ.curThread = some (.tcb xc) ∧
+    aag.canRead t ∧ (∀ p, x.tcbSchedContext = some p → aag.canRead p) ∧ aag.canRead σ.curThread ∧ σ.curThread ≠ t ∧ NoSwitch σ ∧
+    c.scRefills ≠ [] ∧ refillReady σ.curTime (refillHd c) = true ∧ refillSufficient 0 (refillHd c) = true
+theorem ytInOut_kheap {σ : State DetExt} {sc t ct : ObjRef} {c : SchedContext} {m : Nat} {x xc : Tcb}
+    (h : (ytInOut σ sc t ct c m x xc).1 = true) : (ytInOut σ sc t ct c m x xc).2.kheap = σ.kheap := by
+  unfold ytInOut at h ⊢
+  split_ifs at h ⊢ <;> rfl
+theorem ytRest_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    {sc : ObjRef} (hsr : aag.canRead sc) (hps : YtPre aag sc s) (hpt : YtPre aag sc t) {x y : List Data × State DetExt}
+    (hx : x ∈ ((ytRest sc) s).1) (hy : y ∈ ((ytRest sc) t).1) : x.1 = y.1 ∧ ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  obtain ⟨c, m, tp, xt, xc, hs, hct, hk, hkc, hr, hxr, -, hne, hq, hrf, h1, h2⟩ := hps
+  obtain ⟨c', m', tp', xt', xc', hs', hct', hk', hkc', -, -, hrc, -, hq', -, h1', h2'⟩ := hpt
+  have e := kheap_eq_of_obs hI hA (Or.inl hsr : aag.canRead sc ∨ aag.canAffect l sc)
+  simp only [hs, hs', Option.some.injEq, KernelObject.schedContext.injEq] at e
+  obtain ⟨rfl, rfl⟩ := e
+  obtain rfl : tp = tp' := Option.some.inj (hct.symm.trans hct')
+  obtain rfl := tcb_same hI hA hr hk hk'
+  have ec : s.curThread = t.curThread := hI.curThread
+  rw [← ec] at hkc' hrc
+  obtain rfl := tcb_same hI hA hrc hkc hkc'
+  unfold ytRest at hx hy
+  rw [nd_bind_one (ytResume_nop hs hct hk hrf h1 h2), nd_bind_one (ytIn_eq hs hct hk hkc rfl hne hq)] at hx
+  rw [nd_bind_one (ytResume_nop hs' hct hk' hrf h1' h2'), nd_bind_one (ytIn_eq hs' hct hk' (by rw [← ec]; exact hkc') ec.symm hne hq')] at hy
+  have hsch := schedulable_agree hI hA hr hk hk' hxr
+  have E : (ytInOut s sc tp s.curThread c m xt xc).1 = (ytInOut t sc tp s.curThread c m xt xc).1 ∧
+      ReadsEquiv aag (ytInOut s sc tp s.curThread c m xt xc).2 (ytInOut t sc tp s.curThread c m xt xc).2 ∧
+      AffectsEquiv aag l (ytInOut s sc tp s.curThread c m xt xc).2 (ytInOut t sc tp s.curThread c m xt xc).2 := by
+    unfold ytInOut
+    rw [← hsch]
+    split_ifs
+    · have r1 := rqMap_equiv hI hA xt.tcbDomain xt.tcbPriority (tcbSchedDequeue tp)
+      exact ⟨rfl, rqMap_equiv r1.1 r1.2 xt.tcbDomain xt.tcbPriority (tcbSchedEnqueue tp)⟩
+    · have w1 := write2_equiv hI hA s.curThread (NonArch.tcb (tcbYieldToUpdate (fun _ => some sc) xc))
+        (NonArch.tcb (tcbYieldToUpdate (fun _ => some sc) xc)) fun _ => rfl
+      have w2 := write2_equiv w1.1 w1.2 sc (NonArch.schedContext (scYieldFromUpdate (fun _ => some s.curThread) c) m)
+        (NonArch.schedContext (scYieldFromUpdate (fun _ => some s.curThread) c) m) fun _ => rfl
+      have r1 := rqMap_equiv w2.1 w2.2 xt.tcbDomain xt.tcbPriority (tcbSchedDequeue tp)
+      have r2 := rqMap_equiv r1.1 r1.2 xc.tcbDomain xc.tcbPriority (tcbSchedEnqueue s.curThread)
+      have r3 := rqMap_equiv r2.1 r2.2 xt.tcbDomain xt.tcbPriority (tcbSchedEnqueue tp)
+      exact ⟨rfl, r3.1.schedUpd_same _, r3.2.schedUpd_any _ _⟩
+    · exact ⟨rfl, hI, hA⟩
+  rw [← E.1] at hy
+  by_cases hb : (ytInOut s sc tp s.curThread c m xt xc).1 = true
+  · rw [if_pos hb] at hx hy
+    exact returnConsumed_rr aag l E.2.1 E.2.2 hsr ⟨c, m, by rw [ytInOut_kheap hb]; exact hs⟩ ⟨c, m, by rw [ytInOut_kheap (E.1 ▸ hb)]; exact hs'⟩ hx hy
+  · rw [if_neg hb] at hx hy
+    obtain rfl := Set.mem_singleton_iff.mp hx; obtain rfl := Set.mem_singleton_iff.mp hy
+    exact ⟨rfl, E.2⟩
+def YtNone (sc : ObjRef) (σ : State DetExt) : Prop := ∀ c m, σ.kheap sc = some (.schedContext c m) → c.scYieldFrom = none
+
+theorem yieldTo_none_eq {σ : State DetExt} {sc : ObjRef} (hp : ∃ c m, σ.kheap sc = some (.schedContext c m)) (hn : YtNone sc σ) :
+    invokeSchedContext (Z := DetExt) (.invokeSchedContextYieldTo sc) σ = ytRest sc σ := by
+  obtain ⟨c, m, hs⟩ := hp
+  show schedContextYieldTo (Z := DetExt) sc σ = _
+  unfold schedContextYieldTo
+  rw [nd_bind_one (show getScObjRef (Z := DetExt) SchedContext.scYieldFrom sc σ = ({(c.scYieldFrom, σ)}, False) by
+    unfold getScObjRef; rw [nd_bind_one (getSchedContext_eq' hs)]; rfl), hn c m hs]
+  unfold NonDet.when
+  rw [if_neg (fun h => h rfl), nd_bind_one (np σ)]
+  rfl
+/-- **`invokeSchedContext` respects the equivalence, `yieldTo` arm without a pending yield-from.** -/
+theorem invokeSchedContextYieldTo_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    {sc : ObjRef} (hsr : aag.canRead sc) (hps : YtPre aag sc s) (hpt : YtPre aag sc t) (hns : YtNone sc s) (hnt : YtNone sc t) {x y : List Data × State DetExt}
+    (hx : x ∈ ((invokeSchedContext (.invokeSchedContextYieldTo sc) : SMonad DetExt (List Data)) s).1)
+    (hy : y ∈ ((invokeSchedContext (.invokeSchedContextYieldTo sc) : SMonad DetExt (List Data)) t).1) :
+    x.1 = y.1 ∧ ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  have ex : ∀ σ : State DetExt, YtPre aag sc σ → ∃ c m, σ.kheap sc = some (.schedContext c m) := fun σ ⟨c, m, _, _, _, h, _⟩ => ⟨c, m, h⟩
+  rw [yieldTo_none_eq (ex s hps) hns] at hx
+  rw [yieldTo_none_eq (ex t hpt) hnt] at hy
+  exact ytRest_rr aag l hI hA hsr hps hpt hx hy
 
 end
 
