@@ -207,6 +207,35 @@ theorem σJ_qr (a : ArchTcb) : AcInvQrA (σJ a) where
   tcbReplySc t x r z p _ _ hr hp := by rw [σJ_reply hr] at hp; cases hp
   capReplySc sl r rr z p _ _ hr hp := by rw [σJ_reply hr] at hp; cases hp
 
+theorem σJ_ep {a : ArchTcb} {p : ObjRef} {y : Endpoint} (h : (σJ a).kheap p = some (.endpoint y)) : p = eK ∧ y = .sendEP [uK] := by
+  simpa [objsJ, objsV] using lookup_mem h
+
+theorem csJ_wf : wellFormedCnodeN 2 csJ := by
+  ext l
+  by_cases h : l.length = 2
+  · simp only [dom, csJ, h, if_true, Set.mem_setOf_eq]
+    split_ifs <;> simp
+  · have n : ∀ m : List Bool, m.length = 2 → l ≠ m := fun m hm e => h (e ▸ hm)
+    simp [dom, csJ, h, n [false, false] rfl, n [false, true] rfl, n [true, false] rfl]
+
+theorem σJ_ipc (a : ArchTcb) : IpcInvA (σJ a) where
+  q := σJ_q a
+  qr := σJ_qr a
+  k := σJ_fin a
+  al t x h := by
+    rcases σJ_tcb h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+      simp [rootJ, rootTcbV, tcbT, tcbU, tcbW, tcbV, idleTcbV, JBootQ.idleTcbV]
+  dv t x dev p R mt sz md h hf := by
+    rcases σJ_tcb h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+      simp [rootJ, rootTcbV, tcbT, tcbU, tcbW, tcbV, idleTcbV, JBootQ.idleTcbV] at hf
+  dir p y h := by
+    obtain ⟨rfl, rfl⟩ := σJ_ep h
+    exact ⟨List.nodup_singleton _, fun u hu => by rw [List.mem_singleton.1 hu]; exact ⟨tcbU, rfl, _, rfl⟩⟩
+  cur := ⟨⟨rootJ a, rS.bv, rfl, rfl, rfl⟩⟩
+  cn sl c _ h o r g e := by
+    rcases σJ_cap h with e' | e' | e' | e' | e' | e' | e' | ⟨_, _, e'⟩ <;> rw [e'] at e <;> cases e
+    exact ⟨csJ, rfl, csJ_wf⟩
+
 end
 
 end Fl4Proofs.P4
