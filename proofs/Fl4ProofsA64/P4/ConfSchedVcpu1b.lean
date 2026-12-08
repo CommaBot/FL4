@@ -220,6 +220,91 @@ theorem archSwitchToIdleThreadV_rr {s t : State DetExt} (hS : SchedEq aag s t) (
   rw [e1, e2]
   exact ⟨key.1.restSet m1 m2, key.2.restSet m1 m2⟩
 
+/-! ### `archPrepareNextDomain` -/
+
+theorem v5_cmFlush {c : ObjRef} {a : SchedulerAction} : v5_Cm c a (vcpuFlush : SMonad DetExt Unit) := by
+  obtain ⟨sv, ds, -, -⟩ := v5_cmOps (c := c) (a := a)
+  unfold vcpuFlush vcpuInvalidateActive
+  repeat' first
+    | with_reducible exact sv _ | with_reducible exact ds _ | with_reducible apply v5_Cm.bind | with_reducible apply v5_Cm.when
+    | with_reducible exact v5_Cm.pure _ | with_reducible exact v5_Cm.gets _ (fun _ => rfl)
+    | with_reducible exact v5_Cm.modify _ (fun _ => rfl) | split | with_reducible intro _
+
+/-- `vcpuFlush` of a silent current VCPU stays inside the silent frame. -/
+theorem v5_flushSil {σ : State DetExt} (hc : ∀ w en, σ.archState.armCurrentVcpu = some (w, en) → Silent aag l w) (ht : VtM σ)
+    {y : Unit × State DetExt} (h : y ∈ ((vcpuFlush : SMonad DetExt Unit) σ).1) : ReadsEquiv aag σ y.2 ∧ AffectsEquiv aag l σ y.2 := by
+  have inv : Kp (v5s_F aag l σ) (vcpuInvalidateActive : SMonad DetExt Unit) := fun τ hτ z hz => by
+    unfold vcpuInvalidateActive at hz
+    obtain ⟨a, ha, h1⟩ := bind_mem hz
+    obtain rfl : a = (τ.archState.armCurrentVcpu, τ) := ha
+    obtain ⟨c, e⟩ : ∃ c, τ.archState.armCurrentVcpu = c := ⟨_, rfl⟩
+    rw [e] at h1
+    rcases c with _ | ⟨w, _ | _⟩ <;> dsimp only at h1
+    all_goals first
+      | exact Kp.bind (v5s_disable (fun _ e => by cases e) ht) (fun _ => v5s_setCur (fun _ _ e => by cases e)) τ hτ z h1
+      | exact v5s_setCur (fun _ _ e => by cases e) τ hτ z h1
+  have F : v5s_F aag l σ y.2 := by
+    have h0 : v5s_F aag l σ σ := v5s_F.refl hc
+    unfold vcpuFlush at h
+    obtain ⟨a, ha, h1⟩ := bind_mem h
+    obtain rfl : a = (σ.archState.armCurrentVcpu, σ) := ha
+    obtain ⟨c, e⟩ : ∃ c, σ.archState.armCurrentVcpu = c := ⟨_, rfl⟩
+    rw [e] at h1
+    rcases c with _ | ⟨w, en⟩
+    · unfold NonDet.when at h1
+      rw [if_neg (by simp)] at h1
+      obtain rfl : y = ((), σ) := h1
+      exact h0
+    · unfold NonDet.when at h1
+      rw [if_pos (by simp)] at h1
+      exact Kp.bind (v5s_save (hc w en e)) (fun _ => inv) σ h0 y h1
+  exact F.equiv hc
+
+theorem archPrepareNextDomainV_rr {s t : State DetExt} (hS : SchedEq aag s t) (hA : AffectsEquiv aag l s t) (hs : SchedV aag l s)
+    (ht : SchedV aag l t) (hV : VRel aag s t) (hms : ∀ p x, s.kheap p = some (.tcb x) → aag.objAbs p ∈ aag.domainAbs x.tcbDomain)
+    (hmt : ∀ p x, t.kheap p = some (.tcb x) → aag.objAbs p ∈ aag.domainAbs x.tcbDomain) (hd : aag.DomainsDistinct)
+    (hcls : ∀ d, aag.canReadDomain d ∨ DomSil aag l d) {p q : Unit × State DetExt}
+    (hp : p ∈ ((archPrepareNextDomain : SMonad DetExt Unit) s).1) (hq : q ∈ ((archPrepareNextDomain : SMonad DetExt Unit) t).1) :
+    SchedEq aag p.2 q.2 ∧ AffectsEquiv aag l p.2 q.2 := by
+  have hdt : s.curDomain = t.curDomain := (hS 0 .resumeCurThread).curDomain
+  unfold archPrepareNextDomain at hp hq
+  obtain ⟨y1, hy1, h1⟩ := bind_mem hp
+  obtain ⟨y2, hy2, h2⟩ := bind_mem hq
+  obtain ⟨m1, e1⟩ := switchLocalFpuOwner_none_eval h1
+  obtain ⟨m2, e2⟩ := switchLocalFpuOwner_none_eval h2
+  have key : SchedEq aag y1.2 y2.2 ∧ AffectsEquiv aag l y1.2 y2.2 := by
+    rcases hcls s.curDomain with hr | hsil
+    · obtain ⟨hc, hrd⟩ := v5_curEq hS hs ht hms hmt hd hr
+      obtain ⟨st, n, h64, vs, vt, ns, nt⟩ := hV hr
+      rcases e : s.archState.armCurrentVcpu with _ | ⟨vr, en⟩
+      · have noop : ∀ σ : State DetExt, σ.archState.armCurrentVcpu = none → ∀ z ∈ ((vcpuFlush : SMonad DetExt Unit) σ).1, z.2 = σ :=
+          fun σ e0 z hz => by
+            unfold vcpuFlush at hz
+            obtain ⟨a, ha, k⟩ := bind_mem hz
+            obtain rfl : a = (σ.archState.armCurrentVcpu, σ) := ha
+            unfold NonDet.when at k
+            rw [if_neg (by simp [e0])] at k
+            obtain rfl : z = ((), σ) := k
+            rfl
+        rw [noop s e y1 hy1, noop t (hc ▸ e) y2 hy2]
+        exact ⟨hS, hA⟩
+      · have cv : ∀ σ : State DetExt, SchedV aag l σ → σ.archState.armCurrentVcpu = some (vr, en) → σ.archState.armGicvcpuNumlistregs = n →
+            CurVcpu vr en n σ := fun σ h ec en' => by
+          obtain ⟨_, _, g, _, _, _, hg⟩ := v5_cur h ec
+          exact ⟨ec, en', g, hg⟩
+        have go : ∀ k b, ReadsEquiv aag (setCA y1.2 k b) (setCA y2.2 k b) ∧ AffectsEquiv aag l (setCA y1.2 k b) (setCA y2.2 k b) := fun k b =>
+          flush_rr aag l vr en (hrd vr en e) n (hS k b) (hA.setCA k b) (cv s hs e ns) (cv t ht (hc ▸ e) nt)
+            (v5_cmFlush s y1 hy1) (v5_cmFlush t y2 hy2)
+        refine ⟨fun k b => (go k b).1, fun h => ?_⟩
+        have q := (go 0 .resumeCurThread).2 h
+        exact { kheap := q.kheap, machine := q.machine, cdt := q.cdt, cdtList := q.cdtList, isOriginal := q.isOriginal, irqStates := q.irqStates,
+                irqNode := q.irqNode, readyQueues := q.readyQueues, asids := q.asids, hyp := q.hyp, fpu := q.fpu, releaseQueue := q.releaseQueue }
+    · have r1 := v5_flushSil (v5_curSil hs hms hsil) (hs.smask hsil) hy1
+      have r2 := v5_flushSil (v5_curSil ht hmt (hdt ▸ hsil)) (ht.smask (hdt ▸ hsil)) hy2
+      exact ⟨r1.1.sched.symm.trans (hS.trans r2.1.sched), r1.2.symm.trans (hA.trans r2.2)⟩
+  rw [e1, e2]
+  exact ⟨key.1.fpuOff m1 m2, key.2.fpuOff m1 m2⟩
+
 end
 
 end Fl4ProofsA64.P4
