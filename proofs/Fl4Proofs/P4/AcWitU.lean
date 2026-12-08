@@ -219,6 +219,8 @@ end
 
 theorem witAagU_asidClass : AsidAbsClass witAagU := fun _ _ _ _ => rfl
 
+theorem witAagU_asidTagClass : AsidTagClass witAagU := fun _ => rfl
+
 theorem σU_asidTabInj : AsidTabInj σU := fun hi hi' q h => by simp [σU, initASt, initArchState] at h
 
 theorem σU_notTdx : ¬ σU.archState.x64Plat.tdxActive := by simp [σU, initASt, initArchState]

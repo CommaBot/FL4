@@ -4,8 +4,9 @@ P4 (DESIGN.md §9), S4a, x86: **`[W] ArchFinOk` discharged** (`archFinOk`): the 
 `FinK.keep`). The I/O port arm (`freeIoportRange` is `postCapDeletion`'s) writes nothing and hands `CleanupOk` the cap's ports.
 
 Premises (`ArchFinHyp`, bundled): the table alignment (`VsAligned`) and the user-half address of a mapped cap (`VaBound`) are `FinK` fields,
-not premises (the former `va` premise is machine-checked false: `old_va_false`, `AcVsFinCex`); `[S]` the subject's `control` over the pool entry a PML4 / EPT-root cap's `deleteAsid`
-clears (`ctl`; native entries follow from the cap, guest-tagged ones are the VT-x phase's).
+not premises (the former `va` premise is machine-checked false: `old_va_false`, `AcVsFinCex`). The one premise is `[S]` `AsidTagClass aag`, a
+condition on the policy alone; with `PasRefined` of the held PML4 / EPT-root cap it gives the subject's `control` over the pool entry that cap's
+`deleteAsid` clears (`ArchFinHyp.ctl`).
 -/
 import Fl4Proofs.P4.AcVsOps
 import Fl4Proofs.P4.AcFinKpp
@@ -25,12 +26,24 @@ theorem MappedAt.asid : ∀ {c a v}, MappedAt c a v → a ∈ acapAsid c
   | .pageTableCap _ (some (a0, v0)), _, _, ⟨rfl, rfl⟩ => ⟨v0, rfl⟩
   | .pageCap _ _ _ _ _ (some (a0, v0)), _, _, ⟨rfl, rfl⟩ => ⟨v0, rfl⟩
 
+/-- **`AsidTagClass`** ([S], VT-x out of scope; a well-formedness of the policy, not a `[J]`): an object's label does not depend on the guest tag bit of an
+ASID-pool entry. `deleteAsid` clears an entry `e` with `asidEntryRoot e` the root of the held cap, native (`e` = the root) or guest-tagged (root + 1).
+P3 does not give that entries are untagged: `EptCore.NoGuestTag` is only a hypothesis of the boot constructions, and no record or `ScopeE8` keeps it. -/
+def AsidTagClass (aag : PASX L) : Prop := ∀ e, aag.objAbs e = aag.objAbs (asidEntryRoot e)
+
 /-- The premises of `archFinOk` (module docstring). -/
 structure ArchFinHyp (aag : PASX L) : Prop where
-  ctl : ∀ (σ : State Unit) (slot : CslotPtr) (p : ObjRef) (a : Asid), FinK σ → PasRefined aag σ →
-    (capsOfState σ slot = some (.archObjectCap (.pml4Cap p (some a))) ∨
-      ∃ lv d, capsOfState σ slot = some (.archObjectCap (.eptCap p lv (some (a, d))))) →
-    aag.objAbs slot.1 = aag.subject → ∀ e, asidEntryRoot e = p → aag.hasAuthTo {aag.subject} .control e
+  tag : AsidTagClass aag
+
+theorem ArchFinHyp.ctl (H : ArchFinHyp aag) (σ : State Unit) (slot : CslotPtr) (p : ObjRef) (a : Asid) (_ : FinK σ) (hp : PasRefined aag σ)
+    (hc : capsOfState σ slot = some (.archObjectCap (.pml4Cap p (some a))) ∨
+      ∃ lv d, capsOfState σ slot = some (.archObjectCap (.eptCap p lv (some (a, d)))))
+    (ho : aag.objAbs slot.1 = aag.subject) (e : ObjRef) (he : asidEntryRoot e = p) : aag.hasAuthTo {aag.subject} .control e := by
+  have key : (aag.objAbs slot.1, Auth.control, aag.objAbs p) ∈ aag.policy := by
+    rcases hc with h | ⟨lv, d, h⟩ <;> exact hp.objs _ _ _ (.caps slot _ p .control h rfl rfl)
+  refine ⟨aag.subject, rfl, ?_⟩
+  rw [H.tag e, he, ← ho]
+  exact key
 
 /-- A cap the subject holds with ASID `a` gives the subject control of `a`'s label. -/
 theorem asid_subject {σ : State Unit} (hp : PasRefined aag σ) {sl : CslotPtr} {c : ArchCap} {a : Asid}

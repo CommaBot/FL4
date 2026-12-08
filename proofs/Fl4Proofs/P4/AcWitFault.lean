@@ -8,6 +8,7 @@ protects a bystander's object.
 -/
 import Fl4Proofs.P4.AcWitIrq
 import Fl4Proofs.P4.AcEntryFaultTops
+import Fl4Proofs.P4.AcVsFin
 
 open Aeneas Aeneas.Std Result
 
@@ -112,6 +113,9 @@ theorem rootCs_wf : wellFormedCnodeN 1 rootCs := by
   · simp [rootCs]
   · cases b <;> simp [rootCs]
   · simp [rootCs]
+
+/-- The [S] premise of `archFinOk` at the σw policy. -/
+theorem witAagS_asidTagClass : AsidTagClass witAagS := fun _ => rfl
 
 /-! ## `IpcInvA`, `VfhSpecA` -/
 

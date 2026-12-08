@@ -3348,6 +3348,7 @@ import Fl4Proofs.P4.AcVsDecTab
 import Fl4Proofs.P4.AcVsDel
 import Fl4Proofs.P4.AcVsFin
 import Fl4Proofs.P4.AcVsFinCex
+import Fl4Proofs.P4.AcTcbHooksX
 import Fl4Proofs.P4.AcVsMake
 import Fl4Proofs.P4.AcVsMap
 import Fl4Proofs.P4.AcVsOps
