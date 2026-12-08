@@ -419,12 +419,12 @@ theorem readSchedContext_trunc (p : ObjRef) (s : State DetExt) :
 theorem readScActive_trunc (p : ObjRef) (s : State DetExt) :
     readScActive (Z := Unit) p (trunc s) = readScActive (Z := DetExt) p s := by
   unfold readScActive
-  simp [Bind.bind, ReaderT.bind, Option.bind, readSchedContext_trunc]
+  simp [Bind.bind, ReaderT.bind, Option.bind, readSchedContext_trunc, Lookup.oreturn, Lookup.oassert, Lookup.ofail, apply_ite]
 
 theorem readScRefillSufficient_trunc (p : ObjRef) (u : Ticks) (s : State DetExt) :
     readScRefillSufficient (Z := Unit) p u (trunc s) = readScRefillSufficient (Z := DetExt) p u s := by
   unfold readScRefillSufficient readRefillHead
-  simp [Bind.bind, ReaderT.bind, Option.bind, readSchedContext_trunc]
+  simp [Bind.bind, ReaderT.bind, Option.bind, readSchedContext_trunc, Lookup.oreturn, Lookup.oassert, Lookup.ofail, apply_ite]
 
 theorem tsl_updateTimeStamp : TS (updateTimeStamp : SMonad DetExt Unit) updateTimeStamp := by
   unfold updateTimeStamp; tsim
@@ -452,7 +452,7 @@ theorem tse_preemptionPoint : TSE (preemptionPoint : PMonad DetExt Unit) preempt
   refine TSE.bind (TSE.liftE (TS.gets (fun _ => rfl))) fun curSc => ?_
   refine TSE.bind (TSE.liftE (TS.gets (fun _ => rfl))) fun consumed => ?_
   refine TSE.bind (TSE.liftE (tsl_getScActive _)) fun active => ?_
-  refine TSE.bind (TSE.liftE (TS.gets (fun s => readScRefillSufficient_trunc _ _ s)) fun sufficient => ?_
+  refine TSE.bind (TSE.liftE (TS.gets (fun s => readScRefillSufficient_trunc _ _ s))) fun sufficient => ?_
   exact TSE.whenE _ TSE.throw
 
 /-- One unfolding of `rec_del`, simulated (module docstring). -/
