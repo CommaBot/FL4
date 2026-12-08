@@ -168,6 +168,45 @@ theorem σJ_fin (a : ArchTcb) : FinK (σJ a) where
 
 theorem σJ_fin'' (a : ArchTcb) : FinK'' (σJ a) := ⟨⟨σJ_fin a, σJ_blkQ a⟩, σJ_links a⟩
 
+theorem σJ_scRep {a : ArchTcb} {p : ObjRef} {y : SchedContext} {k : Nat} (h : (σJ a).kheap p = some (.schedContext y k)) : y.scReplies = [] := by
+  rcases σJ_sc h with ⟨-, rfl, -⟩ | ⟨-, rfl, -⟩ | ⟨-, rfl, -⟩ <;> rfl
+
+theorem σJ_reply {a : ArchTcb} {p : ObjRef} {z : Reply} (h : (σJ a).kheap p = some (.reply z)) : z.replySc = none := by
+  have m := lookup_mem h
+  simp only [objsJ, objsV, List.cons_append, List.nil_append, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at m
+  repeat' (rcases (m : _ ∨ _) with m | m)
+  all_goals obtain ⟨-, e⟩ := m
+  all_goals cases e
+  rfl
+
+theorem σJ_q (a : ArchTcb) : AcInvQA (σJ a) where
+  blkEp := (σJ_blkQ a).ep
+  blkNtfn := (σJ_blkQ a).ntfn
+  tcbBound t x n h hb := by
+    rcases σJ_tcb h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> cases hb
+    exact ⟨ntfnK, rfl, rfl⟩
+  tcbSc t x s h hs := by
+    rcases σJ_tcb h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> cases hs
+    · exact ⟨_, _, rfl, rfl⟩
+    · exact ⟨_, _, rfl, rfl⟩
+  scTcb p y k t h ht := by
+    rcases σJ_sc h with ⟨rfl, rfl, -⟩ | ⟨rfl, rfl, -⟩ | ⟨rfl, rfl, -⟩ <;> cases ht
+    · exact ⟨_, rfl, rfl⟩
+    · exact ⟨_, rfl, rfl⟩
+  scNtfn p y k n h hne hn := by
+    rcases σJ_sc h with ⟨rfl, rfl, -⟩ | ⟨rfl, rfl, -⟩ | ⟨rfl, rfl, -⟩ <;> cases hn
+    exact ⟨ntfnK, rfl, rfl⟩
+  tcbReply t x r h hb := by
+    rcases σJ_tcb h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+      rcases hb with hb | ⟨_, _, hb⟩ <;> cases hb
+    exact ⟨_, rfl, rfl⟩
+
+theorem σJ_qr (a : ArchTcb) : AcInvQrA (σJ a) where
+  scStack p y n h := by rw [σJ_scRep h]; exact ⟨List.nodup_nil, fun r hr => absurd hr (by simp)⟩
+  scStackUniq sc y k sc' y' k' r h _ hr _ := by rw [σJ_scRep h] at hr; cases hr
+  tcbReplySc t x r z p _ _ hr hp := by rw [σJ_reply hr] at hp; cases hp
+  capReplySc sl r rr z p _ _ hr hp := by rw [σJ_reply hr] at hp; cases hp
+
 end
 
 end Fl4Proofs.P4
