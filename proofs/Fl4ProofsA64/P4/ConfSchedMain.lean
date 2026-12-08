@@ -46,7 +46,7 @@ theorem pickDom_of_qdom {σ : State DetExt} (h : QDom σ) (d : Domain) : PickDom
 structure ChQ (aag : PASA L) (l : L) (σ : State DetExt) : Prop where
   dom : ∀ p x, σ.kheap p = some (.tcb x) → aag.objAbs p ∈ aag.domainAbs x.tcbDomain
   qdom : QDom σ
-  sw : σ.archState.armCurrentVcpu = none ∧ ∀ a x, σ.kheap a = some (.tcb x) → x.tcbArch.tcbVcpu = none ∧ TcbFlag.fpuDisabled ∈ x.tcbFlags
+  sw : σ.archState.armCurrentVcpu = none ∧ ∀ a x, σ.kheap a = some (.tcb x) → x.tcbArch.tcbVcpu = none
   fpu : FpuDom σ
   idle : Silent aag l σ.idleThread
 

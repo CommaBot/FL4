@@ -127,17 +127,14 @@ theorem Un.tsa {aag : PASA L} {l : L} {σ0 σ : State DetExt} (h : Un aag l σ0 
   exact ⟨h.eq.trans a, h.aff.trans b, q, h.fr⟩
 
 /-- A silent `guardedSwitchTo` is a silent step; the new current thread is the candidate. -/
-theorem gsw_unary (aag : PASA L) (l : L) {σ : State DetExt} (hQ : ChQ aag l σ) (hd : DomSil aag l σ.curDomain) {p : ObjRef} {x : Tcb}
+theorem gsw_unary (aag : PASA L) (l : L) {σ : State DetExt} (hQ : ChQ aag l σ) (hdm : DomSil aag l σ.curDomain) {p : ObjRef} {x : Tcb}
     (hk : σ.kheap p = some (.tcb x)) {r : Unit × State DetExt} (hr : r ∈ ((guardedSwitchTo p : SMonad DetExt Unit) σ).1) :
     SchedEq aag σ r.2 ∧ AffectsEquiv aag l σ r.2 ∧ r.2.curThread = p := by
-  obtain ⟨hdx, a, mr, ka, e⟩ := guardedSwitchTo_eval hk (hQ.toChIn.swScope hk) hr
+  obtain ⟨hdx, z, hz, e⟩ := guardedSwitchTo_eval hk hQ.sw.1 (hQ.sw.2 _ x hk) hr
   rw [e]
-  have hown : ∀ o, σ.archState.armCurrentFpuOwner = some o → Silent aag l o := fun o ho => by
-    obtain ⟨tcb, hk', hd'⟩ := hQ.fpu o ho
-    exact silent_of_dom hQ.dom hd hk' hd'
-  obtain ⟨a1, b1⟩ := swF_self aag l σ mr ka hown
-  obtain ⟨a2, b2⟩ := rqMap_silent (aag := aag) (l := l) (σ := swF σ a mr false) (d := x.tcbDomain) (by rw [hdx]; exact hd.1)
-    (by rw [hdx]; exact hd.2) x.tcbPriority (tcbSchedDequeue _)
+  obtain ⟨a1, b1⟩ := arch_silent aag l hQ.toChIn hdm hk hdx (silent_of_dom hQ.dom hdm hk hdx) hz
+  obtain ⟨a2, b2⟩ := rqMap_silent (aag := aag) (l := l) (σ := z.2) (d := x.tcbDomain) (by rw [hdx]; exact hdm.1)
+    (by rw [hdx]; exact hdm.2) x.tcbPriority (tcbSchedDequeue p)
   exact ⟨(a1.trans a2).ctR _, (b1.trans b2).ctR _, rfl⟩
 
 /-- `scheduleChooseNewThread` in a silent domain with time left: `chooseThread` in the same domain. -/
@@ -230,16 +227,15 @@ theorem tsa_when {σ : State DetExt} {e : Unit × State DetExt} {f : ObjRef → 
   simpa using h
 
 /-- A readable candidate: `guardedSwitchTo` in lock-step. -/
-theorem gsw_rr (aag : PASA L) (l : L) {s t : State DetExt} (hS : SchedEq aag s t) (hA : AffectsEquiv aag l s t) (hQs : ChQ aag l s) (hQt : ChQ aag l t)
-    {p : ObjRef} {x : Tcb} (hks : s.kheap p = some (.tcb x)) (hkt : t.kheap p = some (.tcb x)) {r r' : Unit × State DetExt}
+theorem gsw_rr (aag : PASA L) (l : L) (hd : aag.DomainsDistinct) {s t : State DetExt} (hS : SchedEq aag s t) (hA : AffectsEquiv aag l s t) (hQs : ChQ aag l s)
+    (hQt : ChQ aag l t) {p : ObjRef} {x : Tcb} (hks : s.kheap p = some (.tcb x)) (hkt : t.kheap p = some (.tcb x)) {r r' : Unit × State DetExt}
     (hr : r ∈ ((guardedSwitchTo p : SMonad DetExt Unit) s).1) (hr' : r' ∈ ((guardedSwitchTo p : SMonad DetExt Unit) t).1) :
     SchedEq aag r.2 r'.2 ∧ AffectsEquiv aag l r.2 r'.2 ∧ r.2.curThread = p ∧ r'.2.curThread = p := by
-  obtain ⟨-, a, mr, ka, e1⟩ := guardedSwitchTo_eval hks (hQs.toChIn.swScope hks) hr
-  obtain ⟨-, a', mr', ka', e2⟩ := guardedSwitchTo_eval hkt (hQt.toChIn.swScope hkt) hr'
+  obtain ⟨hd1, z1, hz1, e1⟩ := guardedSwitchTo_eval hks hQs.sw.1 (hQs.sw.2 _ x hks) hr
+  obtain ⟨hd2, z2, hz2, e2⟩ := guardedSwitchTo_eval hkt hQt.sw.1 (hQt.sw.2 _ x hkt) hr'
+  obtain ⟨hsw, hAsw⟩ := archSwitchToThread_full_sched hS hA hQs.sw.1 hQt.sw.1 hks hkt (hQs.sw.2 _ x hks) (hQt.sw.2 _ x hkt) (Or.inl rfl)
+    hQs.dom hQt.dom hd hQs.fpu hQt.fpu hd1 hd2 hz1 hz2
   rw [e1, e2]
-  unfold gsF
-  have hsw := hS.swF (mr := mr) (mr' := mr') ka ka'
-  have hAsw := hA.swF (mr := mr) (mr' := mr') ka ka'
   exact ⟨(show SchedEq aag _ _ from fun c0 a0 => (rqMap_equiv (hsw c0 a0) (hAsw.setCA c0 a0) x.tcbDomain x.tcbPriority (tcbSchedDequeue _)).1).ctBoth _ _,
     (hAsw.rqMapA x.tcbDomain x.tcbPriority (tcbSchedDequeue _)).ctBoth _ _, rfl, rfl⟩
 
@@ -331,7 +327,7 @@ theorem sw_lock (aag : PASA L) (l : L) (hd : aag.DomainsDistinct) (hcls : ∀ d,
   · exact absurd k2 h2
   · obtain ⟨m, hm, h4⟩ := bind_mem h3
     obtain ⟨m', hm', k4⟩ := bind_mem k3
-    obtain ⟨s1, s2, c1, c2⟩ := gsw_rr aag l a a' q1 q2 hkq hkq' hm hm'
+    obtain ⟨s1, s2, c1, c2⟩ := gsw_rr aag l hd a a' q1 q2 hkq hkq' hm hm'
     have er : x = ((), { m.2 with schedulerAction := .resumeCurThread }) := h4
     have er' : y = ((), { m'.2 with schedulerAction := .resumeCurThread }) := k4
     rw [er, er']
