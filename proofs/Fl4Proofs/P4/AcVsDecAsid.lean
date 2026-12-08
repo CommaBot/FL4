@@ -99,20 +99,20 @@ theorem decodeAsidControl_facts {σ s' : State Unit} (hp : PasRefined aag σ) {l
 object whose user half is empty while the cap is unmapped. A P4 invariant of the same tier as `RootAlignedA` (`[bridge]` from P3 `VsNamed.empty` + `VsRel`, `VsSlotsW`;
 on the entry layer's `ArchFinHyp` list). -/
 structure VsCapsA {Z : Type} [StateExt Z] (σ : State Z) : Prop where
-  pool : ∀ sl p b, capsOfState σ sl = some (.archObjectCap (.asidPoolCap p b)) →
+  pool : ∀ sl p b, HolderOkA σ sl.1 → capsOfState σ sl = some (.archObjectCap (.asidPoolCap p b)) →
     asidLowBitsOf b = 0 ∧ ∃ f, σ.kheap p = some (.archObj (.asidPool f))
-  pml4 : ∀ sl r m, capsOfState σ sl = some (.archObjectCap (.pml4Cap r m)) →
-    ∃ f, σ.kheap r = some (.archObj (.pageMapL4 f)) ∧ (m = none → ∀ i, UserPml4 i → f i = .invalidPML4E)
-  page : ∀ sl dev b R mt sz asid v, capsOfState σ sl = some (.archObjectCap (.pageCap dev b R mt sz (some (asid, v)))) →
+  pml4 : ∀ sl r m, HolderOkA σ sl.1 → capsOfState σ sl = some (.archObjectCap (.pml4Cap r m)) → m = none →
+    ∃ f, σ.kheap r = some (.archObj (.pageMapL4 f)) ∧ ∀ i, UserPml4 i → f i = .invalidPML4E
+  page : ∀ sl dev b R mt sz asid v, HolderOkA σ sl.1 → capsOfState σ sl = some (.archObjectCap (.pageCap dev b R mt sz (some (asid, v)))) →
     UserPml4 (ucast 9 (getPml4Index v))
-  pt : ∀ sl p m, capsOfState σ sl = some (.archObjectCap (.pageTableCap p m)) →
-    p.toNat % 4096 = 0 ∧ p.toNat + 4096 ≤ 2 ^ 64 ∧ (∃ f, σ.kheap p = some (.archObj (.pageTable f)) ∧ (m = none → ∀ i, f i = .invalidPTE)) ∧
+  pt : ∀ sl p m, HolderOkA σ sl.1 → capsOfState σ sl = some (.archObjectCap (.pageTableCap p m)) →
+    p.toNat % 4096 = 0 ∧ p.toNat + 4096 ≤ 2 ^ 64 ∧ (m = none → ∃ f, σ.kheap p = some (.archObj (.pageTable f)) ∧ ∀ i, f i = .invalidPTE) ∧
     ∀ a v, m = some (a, v) → UserPml4 (ucast 9 (getPml4Index v))
-  pd : ∀ sl p m, capsOfState σ sl = some (.archObjectCap (.pageDirectoryCap p m)) →
-    p.toNat % 4096 = 0 ∧ p.toNat + 4096 ≤ 2 ^ 64 ∧ (∃ f, σ.kheap p = some (.archObj (.pageDirectory f)) ∧ (m = none → ∀ i, f i = .invalidPDE)) ∧
+  pd : ∀ sl p m, HolderOkA σ sl.1 → capsOfState σ sl = some (.archObjectCap (.pageDirectoryCap p m)) →
+    p.toNat % 4096 = 0 ∧ p.toNat + 4096 ≤ 2 ^ 64 ∧ (m = none → ∃ f, σ.kheap p = some (.archObj (.pageDirectory f)) ∧ ∀ i, f i = .invalidPDE) ∧
     ∀ a v, m = some (a, v) → UserPml4 (ucast 9 (getPml4Index v))
-  pdpt : ∀ sl p m, capsOfState σ sl = some (.archObjectCap (.pdPointerTableCap p m)) →
-    p.toNat % 4096 = 0 ∧ p.toNat + 4096 ≤ 2 ^ 64 ∧ (∃ f, σ.kheap p = some (.archObj (.pdPointerTable f)) ∧ (m = none → ∀ i, f i = .invalidPDPTE)) ∧
+  pdpt : ∀ sl p m, HolderOkA σ sl.1 → capsOfState σ sl = some (.archObjectCap (.pdPointerTableCap p m)) →
+    p.toNat % 4096 = 0 ∧ p.toNat + 4096 ≤ 2 ^ 64 ∧ (m = none → ∃ f, σ.kheap p = some (.archObj (.pdPointerTable f)) ∧ ∀ i, f i = .invalidPDPTE) ∧
     ∀ a v, m = some (a, v) → UserPml4 (ucast 9 (getPml4Index v))
 
 theorem VsAligned.of_keep {Z : Type} [StateExt Z] {σ σp : State Z} (h : VsAligned σ) (hK : VsKeepA σ σp) : VsAligned σp :=
@@ -120,30 +120,31 @@ theorem VsAligned.of_keep {Z : Type} [StateExt Z] {σ σp : State Z} (h : VsAlig
 
 /-- `VsCapsA` along a step that keeps the VSpace objects, the ASID table and every cap (`Carry`). -/
 theorem VsCapsA.of_keep {Z : Type} [StateExt Z] {σ σp : State Z} (h : VsCapsA σ) (hK : VsKeepA σ σp)
-    (hc : capsOfState σp = capsOfState σ) : VsCapsA σp where
-  pool sl p b hcap := by
+    (hc : capsOfState σp = capsOfState σ) (hh : ∀ p, HolderOkA σp p → HolderOkA σ p) : VsCapsA σp where
+  pool sl p b hho hcap := by
     rw [hc] at hcap
-    obtain ⟨hl, f, hk⟩ := h.pool sl p b hcap
+    obtain ⟨hl, f, hk⟩ := h.pool sl p b (hh _ hho) hcap
     exact ⟨hl, f, (hK.obj p (by simp [IsVsObj])).2 hk⟩
-  page sl dev b R mt sz asid v hcap := by
+  page sl dev b R mt sz asid v hho hcap := by
     rw [hc] at hcap
-    exact h.page sl dev b R mt sz asid v hcap
-  pml4 sl r m hcap := by
+    exact h.page sl dev b R mt sz asid v (hh _ hho) hcap
+  pml4 sl r m hho hcap := by
     rw [hc] at hcap
-    obtain ⟨f, hk, he⟩ := h.pml4 sl r m hcap
-    exact ⟨f, (hK.obj r (by simp [IsVsObj])).2 hk, he⟩
-  pt sl p m hcap := by
+    exact fun hm => by
+      obtain ⟨f, hk, he⟩ := h.pml4 sl r m (hh _ hho) hcap hm
+      exact ⟨f, (hK.obj r (by simp [IsVsObj])).2 hk, he⟩
+  pt sl p m hho hcap := by
     rw [hc] at hcap
-    obtain ⟨h1, h2, ⟨f, hk, he⟩, h4⟩ := h.pt sl p m hcap
-    exact ⟨h1, h2, ⟨f, (hK.obj p (by simp [IsVsObj])).2 hk, he⟩, h4⟩
-  pd sl p m hcap := by
+    obtain ⟨h1, h2, ho, h4⟩ := h.pt sl p m (hh _ hho) hcap
+    exact ⟨h1, h2, fun hm => by obtain ⟨f, hk, he⟩ := ho hm; exact ⟨f, (hK.obj p (by simp [IsVsObj])).2 hk, he⟩, h4⟩
+  pd sl p m hho hcap := by
     rw [hc] at hcap
-    obtain ⟨h1, h2, ⟨f, hk, he⟩, h4⟩ := h.pd sl p m hcap
-    exact ⟨h1, h2, ⟨f, (hK.obj p (by simp [IsVsObj])).2 hk, he⟩, h4⟩
-  pdpt sl p m hcap := by
+    obtain ⟨h1, h2, ho, h4⟩ := h.pd sl p m (hh _ hho) hcap
+    exact ⟨h1, h2, fun hm => by obtain ⟨f, hk, he⟩ := ho hm; exact ⟨f, (hK.obj p (by simp [IsVsObj])).2 hk, he⟩, h4⟩
+  pdpt sl p m hho hcap := by
     rw [hc] at hcap
-    obtain ⟨h1, h2, ⟨f, hk, he⟩, h4⟩ := h.pdpt sl p m hcap
-    exact ⟨h1, h2, ⟨f, (hK.obj p (by simp [IsVsObj])).2 hk, he⟩, h4⟩
+    obtain ⟨h1, h2, ho, h4⟩ := h.pdpt sl p m (hh _ hho) hcap
+    exact ⟨h1, h2, fun hm => by obtain ⟨f, hk, he⟩ := ho hm; exact ⟨f, (hK.obj p (by simp [IsVsObj])).2 hk, he⟩, h4⟩
 
 theorem asidHigh_add (b : Asid) (off : AsidLowIndex) (hb : asidLowBitsOf b = 0) :
     asidHighBitsOf (ucast asidRepLen off + b) = asidHighBitsOf b := by
@@ -278,9 +279,9 @@ theorem asidPool_decode_perform {σ s' σp : State Unit} {t0 : ObjRef} (C : Carr
   injection hinv' with hi'
   subst hi'
   have hex0 : HeldAt aag σ slot (.archObjectCap (.pml4Cap r none)) := hx _ (by rw [hex]; exact List.mem_cons_self)
-  have hv' := hv.of_keep (vsKeep_of_carry C) C.caps
-  obtain ⟨hlow, f0, hpool⟩ := hv'.pool cte p base (by rw [C.caps]; exact hcte.cap)
-  obtain ⟨fr, hrk, hrf⟩ := hv'.pml4 slot r none (by rw [C.caps]; exact hex0.cap)
+  have hv' := hv.of_keep (vsKeep_of_carry C) C.caps (fun _ hh => C.holder hh)
+  obtain ⟨hlow, f0, hpool⟩ := hv'.pool cte p base (hcte.carry C).holder (by rw [C.caps]; exact hcte.cap)
+  obtain ⟨fr, hrk, hrf⟩ := hv'.pml4 slot r none (hex0.carry C).holder (by rw [C.caps]; exact hex0.cap) rfl
   have hhigh := asidHigh_add base off hlow
   have hpoolOwn : aag.objAbs p = aag.subject :=
     hcte.control_owned hp (by simp [objRefsAc, archObjRefsAc, aobjRef]) (by simp [capAuthConferred, archCapAuthConferred])
@@ -288,7 +289,7 @@ theorem asidPool_decode_perform {σ s' σp : State Unit} {t0 : ObjRef} (C : Carr
     hex0.control_owned hp (by simp [objRefsAc, archObjRefsAc, aobjRef]) (by simp [capAuthConferred, archCapAuthConferred])
   have hasid : aag.asidAbs (ucast asidRepLen off + base) = aag.subject :=
     hcte.asid_owned hp rfl (a := ucast asidRepLen off + base) (by simp only [acapAsid, Set.mem_setOf_eq]; exact ⟨hhigh, hne⟩)
-  exact asidAssign_step hpp hex0.own hpoolOwn hr hasid (by rw [C.caps]; exact hex0.cap) hpool hrk (hrf rfl) (by rw [C.arch, hhigh]; exact htab)
+  exact asidAssign_step hpp hex0.own hpoolOwn hr hasid (by rw [C.caps]; exact hex0.cap) hpool hrk hrf (by rw [C.arch, hhigh]; exact htab)
     (fun a b q h1 h2 => hinj a b q (by rw [← C.arch]; exact h1) (by rw [← C.arch]; exact h2)) hfac hperf
 
 end

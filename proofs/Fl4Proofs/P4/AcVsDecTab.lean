@@ -336,12 +336,12 @@ theorem pageTable_decode_perform [VsMachP] {σ s' : State Unit} {label : Data} {
   have hK := vsKeep_of_carry C
   have hal' := VsAligned.of_keep hal hK
   have hra' := RootAlignedA.of_keep hK hra
-  have hv' := VsCapsA.of_keep hv hK C.caps
+  have hv' := VsCapsA.of_keep hv hK C.caps (fun _ hh => C.holder hh)
   have hcte' := hcte.carry C
   have hasids : ∀ c ∈ ex, ∀ r a, c.1 = .archObjectCap (.pml4Cap r (some a)) → aag.asidAbs a = aag.subject :=
     fun c hc r a hca => (hx c hc).asid_owned hp hca (by simp [acapAsid])
   obtain ⟨-, hcase⟩ := decodePageTable_facts hp hal hra hasids hdec
-  obtain ⟨hal4, hfit, ⟨fk, hkp, hemp⟩, hvu⟩ := hv'.pt cte p md hcte'.cap
+  obtain ⟨hal4, hfit, hobj, hvu⟩ := hv'.pt cte p md hcte'.holder hcte'.cap
   have hown : aag.objAbs p = aag.subject :=
     hcte.control_owned hp (by simp [objRefsAc, archObjRefsAc, aobjRef]) (by simp [capAuthConferred, archCapAuthConferred])
   rcases hcase with ⟨asid, vaddr', pml4, pml4Slot, rest, pdSlot, t, f, at', hmd, hex, hsl, hwt, hkt, hinv⟩ | hinv
@@ -349,10 +349,11 @@ theorem pageTable_decode_perform [VsMachP] {σ s' : State Unit} {label : Data} {
     injection hinv' with hi'
     subst hi'
     subst hmd
+    obtain ⟨fk, hkp, hemp⟩ := hobj rfl
     have hasid := hasids _ (by rw [hex]; exact List.mem_cons_self) pml4 asid rfl
     have hsl' : pdSlot &&& ~~~(mask pdBits) = t := by rw [hsl]; exact slot_base (b := pdBits) rfl hwt.al (idx_lt _ _)
     have hkt' := (hK.obj _ (by simp [IsVsObj])).2 hkt
-    obtain ⟨hfr, hed⟩ := freshTab_pt (hemp rfl)
+    obtain ⟨hfr, hed⟩ := freshTab_pt hemp
     exact pageTableMap_step hpp hcte.own hasid hcte'.cap
       ⟨addrFromPPtr p, at', vmReadWrite, .archObj (.pageTable fk), rfl, ptrFromPAddr_addrFromPPtr p, hkp, trivial, hfr,
         fun x hx => (hed x hx).elim, by rw [hsl']; intro e; subst e; rw [hkt'] at hkp; cases hkp⟩
@@ -382,12 +383,12 @@ theorem pageDirectory_decode_perform [VsMachP] {σ s' : State Unit} {label : Dat
   have hK := vsKeep_of_carry C
   have hal' := VsAligned.of_keep hal hK
   have hra' := RootAlignedA.of_keep hK hra
-  have hv' := VsCapsA.of_keep hv hK C.caps
+  have hv' := VsCapsA.of_keep hv hK C.caps (fun _ hh => C.holder hh)
   have hcte' := hcte.carry C
   have hasids : ∀ c ∈ ex, ∀ r a, c.1 = .archObjectCap (.pml4Cap r (some a)) → aag.asidAbs a = aag.subject :=
     fun c hc r a hca => (hx c hc).asid_owned hp hca (by simp [acapAsid])
   obtain ⟨-, hcase⟩ := decodePageDirectory_facts hp hal hra hasids hdec
-  obtain ⟨hal4, hfit, ⟨fk, hkp, hemp⟩, hvu⟩ := hv'.pd cte p md hcte'.cap
+  obtain ⟨hal4, hfit, hobj, hvu⟩ := hv'.pd cte p md hcte'.holder hcte'.cap
   have hown : aag.objAbs p = aag.subject :=
     hcte.control_owned hp (by simp [objRefsAc, archObjRefsAc, aobjRef]) (by simp [capAuthConferred, archCapAuthConferred])
   rcases hcase with ⟨asid, vaddr', pml4, pml4Slot, rest, pdptSlot, t, f, at', hmd, hex, hsl, hwt, hkt, hinv⟩ | hinv
@@ -395,10 +396,11 @@ theorem pageDirectory_decode_perform [VsMachP] {σ s' : State Unit} {label : Dat
     injection hinv' with hi'
     subst hi'
     subst hmd
+    obtain ⟨fk, hkp, hemp⟩ := hobj rfl
     have hasid := hasids _ (by rw [hex]; exact List.mem_cons_self) pml4 asid rfl
     have hsl' : pdptSlot &&& ~~~(mask pdptBits) = t := by rw [hsl]; exact slot_base (b := pdptBits) rfl hwt.al (idx_lt _ _)
     have hkt' := (hK.obj _ (by simp [IsVsObj])).2 hkt
-    obtain ⟨hfr, hed⟩ := freshTab_pd (hemp rfl)
+    obtain ⟨hfr, hed⟩ := freshTab_pd hemp
     exact pageDirectoryMap_step hpp hcte.own hasid hcte'.cap
       ⟨addrFromPPtr p, at', vmReadWrite, .archObj (.pageDirectory fk), rfl, ptrFromPAddr_addrFromPPtr p, hkp, trivial, hfr,
         fun x hx => (hed x hx).elim, by rw [hsl']; intro e; subst e; rw [hkt'] at hkp; cases hkp⟩
@@ -428,12 +430,12 @@ theorem pdpt_decode_perform [VsMachP] {σ s' : State Unit} {label : Data} {args 
   have hK := vsKeep_of_carry C
   have hal' := VsAligned.of_keep hal hK
   have hra' := RootAlignedA.of_keep hK hra
-  have hv' := VsCapsA.of_keep hv hK C.caps
+  have hv' := VsCapsA.of_keep hv hK C.caps (fun _ hh => C.holder hh)
   have hcte' := hcte.carry C
   have hasids : ∀ c ∈ ex, ∀ r a, c.1 = .archObjectCap (.pml4Cap r (some a)) → aag.asidAbs a = aag.subject :=
     fun c hc r a hca => (hx c hc).asid_owned hp hca (by simp [acapAsid])
   obtain ⟨-, hcase⟩ := decodePdpt_facts hp hal hra hasids hdec
-  obtain ⟨hal4, hfit, ⟨fk, hkp, hemp⟩, hvu⟩ := hv'.pdpt cte p md hcte'.cap
+  obtain ⟨hal4, hfit, hobj, hvu⟩ := hv'.pdpt cte p md hcte'.holder hcte'.cap
   have hown : aag.objAbs p = aag.subject :=
     hcte.control_owned hp (by simp [objRefsAc, archObjRefsAc, aobjRef]) (by simp [capAuthConferred, archCapAuthConferred])
   rcases hcase with ⟨asid, vaddr', pml4, pml4Slot, rest, f, at', hmd, hex, hwt, hkt, hinv⟩ | hinv
@@ -441,10 +443,11 @@ theorem pdpt_decode_perform [VsMachP] {σ s' : State Unit} {label : Data} {args 
     injection hinv' with hi'
     subst hi'
     subst hmd
+    obtain ⟨fk, hkp, hemp⟩ := hobj rfl
     have hasid := hasids _ (by rw [hex]; exact List.mem_cons_self) pml4 asid rfl
     have hsl' : lookupPml4Slot pml4 vaddr' &&& ~~~(mask pml4Bits) = pml4 := slot_base (b := pml4Bits) rfl hwt.al (idx_lt _ _)
     have hkt' := (hK.obj _ (by simp [IsVsObj])).2 hkt
-    obtain ⟨hfr, hed⟩ := freshTab_pdpt (hemp rfl)
+    obtain ⟨hfr, hed⟩ := freshTab_pdpt hemp
     exact pdptMap_step hpp hcte.own hasid hcte'.cap
       ⟨addrFromPPtr p, at', vmReadWrite, .archObj (.pdPointerTable fk), rfl, ptrFromPAddr_addrFromPPtr p, hkp, trivial, hfr,
         fun x hx => (hed x hx).elim, by rw [hsl']; intro e; subst e; rw [hkt'] at hkp; cases hkp⟩
@@ -509,7 +512,7 @@ theorem page_nomap_decode_perform [VsMachP] {σ s' σp : State Unit} {t0 : ObjRe
       | vmVSpaceMap =>
         obtain ⟨⟨u1, s1⟩, h1, h2⟩ := bind_mem hperf
         have e := pure_mem h2
-        have hu := hv.page cte dev p R .vmVSpaceMap sz asid v hcte.cap
+        have hu := hv.page cte dev p R .vmVSpaceMap sz asid v hcte.holder hcte.cap
         have hasid : aag.asidAbs asid = aag.subject := hcte.asid_owned hp rfl (by simp [acapAsid])
         have hK := vsKeep_of_carry C
         rw [e]
@@ -681,7 +684,7 @@ theorem page_map_decode_perform [VsMachP] {σ s' σp : State Unit} {t0 : ObjRef}
   have hasids : ∀ c ∈ ex, ∀ r a, c.1 = .archObjectCap (.pml4Cap r (some a)) → aag.asidAbs a = aag.subject :=
     fun c hc r a hca => (hx c hc).asid_owned hp hca (by simp [acapAsid])
   obtain ⟨-, asid, vaddr, pml4, pml4Slot, rest, entries, hex, hinv, hok⟩ := decodePage_map_facts hp hal hra hasids
-    (fun a v hmd => hv.page cte dev p R mt sz a v (by have := hcte.cap; rw [hmd] at this; exact this)) hm hdec
+    (fun a v hmd => hv.page cte dev p R mt sz a v hcte.holder (by have := hcte.cap; rw [hmd] at this; exact this)) hm hdec
   have hinv' := hi.symm.trans hinv
   injection hinv' with hi'
   subst hi'
