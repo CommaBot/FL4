@@ -924,6 +924,51 @@ theorem unmap_slots {p : ObjRef} (hp : p.toNat % 8 = 0) (hfit : p.toNat + 4096 �
   exact Fl4Proofs.P3.Vs.uptoEnumStep_range (n := 12) (by omega) (by omega) hp hfit hq
 
 
+/-- **The cap tail of a table unmap**: the mapping data of a table cap is cleared by `setCap` (`CapPolicyOk` of the cap with fewer ASIDs). -/
+theorem unmapTail_step {σ : State Z} (hp : PasRefined aag σ) {ctSlot : CslotPtr} (hs : aag.objAbs ctSlot.1 = aag.subject)
+    {p : ObjRef} {m : Option (Asid × VSpaceRef)} {ac : ArchCap}
+    (hac : ac = .pageTableCap p m ∨ ac = .pageDirectoryCap p m ∨ ac = .pdPointerTableCap p m)
+    (hcs1 : capsOfState σ ctSlot = some (.archObjectCap ac)) {y : Unit × State Z}
+    (h : y ∈ ((NonDet.liftM Cap.theArchCap (getCap ctSlot) >>= fun cap => setCap (.archObjectCap (updateMapData cap none none)) ctSlot :
+      SMonad Z Unit) σ).1) : Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+  obtain ⟨⟨c1, s5⟩, h9, h10⟩ := bind_mem h
+  unfold NonDet.liftM at h9
+  obtain ⟨⟨c0, s6⟩, hg, hr⟩ := bind_mem h9
+  obtain ⟨hc0', e0⟩ := getCap_memC hg
+  dsimp only at hc0' e0
+  rw [hcs1] at hc0'
+  have hc0'' := (Option.some.inj hc0').symm
+  subst hc0''
+  have e3 := pure_mem hr
+  obtain ⟨hc1, hs5⟩ := Prod.mk.inj e3
+  have hs5' : s5 = σ := hs5.trans e0
+  rw [hs5'] at h10
+  dsimp only at h10
+  rw [hc1] at h10
+  have hpol : CapPolicyOk aag σ ctSlot.1 (.archObjectCap (updateMapData ac none none)) := by
+    rcases hac with rfl | rfl | rfl
+    · exact capPolicy_remap hp hs hcs1 (fun o ho => by simpa [updateMapData, objRefsAc, archObjRefsAc, aobjRef] using ho)
+        (fun a ha => by simpa [updateMapData, capAuthConferred, archCapAuthConferred] using ha) (fun o ho => by simp [untypedRange] at ho)
+        (fun r r' => by simp [updateMapData]) (fun f l o => by simp [updateMapData]) (by simp [updateMapData, capIrqsControlled])
+        (fun ar a hc ha => by
+          cases hc
+          simp [updateMapData, acapAsid] at ha)
+    · exact capPolicy_remap hp hs hcs1 (fun o ho => by simpa [updateMapData, objRefsAc, archObjRefsAc, aobjRef] using ho)
+        (fun a ha => by simpa [updateMapData, capAuthConferred, archCapAuthConferred] using ha) (fun o ho => by simp [untypedRange] at ho)
+        (fun r r' => by simp [updateMapData]) (fun f l o => by simp [updateMapData]) (by simp [updateMapData, capIrqsControlled])
+        (fun ar a hc ha => by
+          cases hc
+          simp [updateMapData, acapAsid] at ha)
+    · exact capPolicy_remap hp hs hcs1 (fun o ho => by simpa [updateMapData, objRefsAc, archObjRefsAc, aobjRef] using ho)
+        (fun a ha => by simpa [updateMapData, capAuthConferred, archCapAuthConferred] using ha) (fun o ho => by simp [untypedRange] at ho)
+        (fun r r' => by simp [updateMapData]) (fun f l o => by simp [updateMapData]) (by simp [updateMapData, capIrqsControlled])
+        (fun ar a hc ha => by
+          cases hc
+          simp [updateMapData, acapAsid] at ha)
+  dsimp only [Cap.theArchCap] at h10
+  obtain ⟨I2, P2, -⟩ := setCap_step hp hs hpol h10
+  exact ⟨I2, P2⟩
+
 set_option maxHeartbeats 1600000 in
 /-- **`performPageTableInvocation` (unmap)** of a mapped page table the subject owns keeps `Integrity` and `PasRefined`: `unmapPageTable`, every slot of the table is cleared, the cap's mapping
 data is cleared. Premises: the table is the subject's and 4 KiB aligned, the cap in the slot is the mapped cap, its ASID is the subject's and its address is in the
@@ -960,29 +1005,7 @@ theorem pageTableUnmap_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ) (h
   have PS := P1.then PL.1
   have hcs1 : capsOfState s1 ctSlot = some (.archObjectCap (.pageTableCap p (some (asid, vaddr)))) := by
     rw [PS.ks.2.2 ctSlot]; exact hc0
-  obtain ⟨⟨c1, s5⟩, h9, h10⟩ := bind_mem h2
-  unfold NonDet.liftM at h9
-  obtain ⟨⟨c0, s6⟩, hg, hr⟩ := bind_mem h9
-  obtain ⟨hc0', e0⟩ := getCap_memC hg
-  dsimp only at hc0' e0
-  rw [hcs1] at hc0'
-  have hc0'' := (Option.some.inj hc0').symm
-  subst hc0''
-  have e3 := pure_mem hr
-  obtain ⟨hc1, hs5⟩ := Prod.mk.inj e3
-  have hs5' : s5 = s1 := hs5.trans e0
-  rw [hs5'] at h10
-  dsimp only at h10
-  rw [hc1] at h10
-  dsimp only [Cap.theArchCap, updateMapData] at h10
-  have hpol := capPolicy_remap PS.pas hs hcs1 (c := .archObjectCap (.pageTableCap p none))
-    (fun o ho => by simpa [objRefsAc, archObjRefsAc, aobjRef] using ho)
-    (fun a ha => by simpa [capAuthConferred, archCapAuthConferred] using ha) (fun o ho => by simp [untypedRange] at ho)
-    (fun r r' => by simp) (fun f l o => by simp) (by simp [capIrqsControlled])
-    (fun ar a hc ha => by
-      cases hc
-      simp [acapAsid] at ha)
-  obtain ⟨I2, P2, -⟩ := setCap_step PS.pas hs hpol h10
+  obtain ⟨I2, P2⟩ := unmapTail_step PS.pas hs (p := p) (m := some (asid, vaddr)) (Or.inl rfl) hcs1 h2
   exact ⟨Integrity.trans PS.int I2, P2⟩
 
 set_option maxHeartbeats 1600000 in
@@ -1022,29 +1045,7 @@ theorem pageDirectoryUnmap_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ
   have PS := P1.then PL.1
   have hcs1 : capsOfState s1 ctSlot = some (.archObjectCap (.pageDirectoryCap p (some (asid, vaddr)))) := by
     rw [PS.ks.2.2 ctSlot]; exact hc0
-  obtain ⟨⟨c1, s5⟩, h9, h10⟩ := bind_mem h2
-  unfold NonDet.liftM at h9
-  obtain ⟨⟨c0, s6⟩, hg, hr⟩ := bind_mem h9
-  obtain ⟨hc0', e0⟩ := getCap_memC hg
-  dsimp only at hc0' e0
-  rw [hcs1] at hc0'
-  have hc0'' := (Option.some.inj hc0').symm
-  subst hc0''
-  have e3 := pure_mem hr
-  obtain ⟨hc1, hs5⟩ := Prod.mk.inj e3
-  have hs5' : s5 = s1 := hs5.trans e0
-  rw [hs5'] at h10
-  dsimp only at h10
-  rw [hc1] at h10
-  dsimp only [Cap.theArchCap, updateMapData] at h10
-  have hpol := capPolicy_remap PS.pas hs hcs1 (c := .archObjectCap (.pageDirectoryCap p none))
-    (fun o ho => by simpa [objRefsAc, archObjRefsAc, aobjRef] using ho)
-    (fun a ha => by simpa [capAuthConferred, archCapAuthConferred] using ha) (fun o ho => by simp [untypedRange] at ho)
-    (fun r r' => by simp) (fun f l o => by simp) (by simp [capIrqsControlled])
-    (fun ar a hc ha => by
-      cases hc
-      simp [acapAsid] at ha)
-  obtain ⟨I2, P2, -⟩ := setCap_step PS.pas hs hpol h10
+  obtain ⟨I2, P2⟩ := unmapTail_step PS.pas hs (p := p) (m := some (asid, vaddr)) (Or.inr (Or.inl rfl)) hcs1 h2
   exact ⟨Integrity.trans PS.int I2, P2⟩
 
 set_option maxHeartbeats 1600000 in
@@ -1084,29 +1085,7 @@ theorem pdptUnmap_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ) (hal : 
   have PS := P1.then PL.1
   have hcs1 : capsOfState s1 ctSlot = some (.archObjectCap (.pdPointerTableCap p (some (asid, vaddr)))) := by
     rw [PS.ks.2.2 ctSlot]; exact hc0
-  obtain ⟨⟨c1, s5⟩, h9, h10⟩ := bind_mem h2
-  unfold NonDet.liftM at h9
-  obtain ⟨⟨c0, s6⟩, hg, hr⟩ := bind_mem h9
-  obtain ⟨hc0', e0⟩ := getCap_memC hg
-  dsimp only at hc0' e0
-  rw [hcs1] at hc0'
-  have hc0'' := (Option.some.inj hc0').symm
-  subst hc0''
-  have e3 := pure_mem hr
-  obtain ⟨hc1, hs5⟩ := Prod.mk.inj e3
-  have hs5' : s5 = s1 := hs5.trans e0
-  rw [hs5'] at h10
-  dsimp only at h10
-  rw [hc1] at h10
-  dsimp only [Cap.theArchCap, updateMapData] at h10
-  have hpol := capPolicy_remap PS.pas hs hcs1 (c := .archObjectCap (.pdPointerTableCap p none))
-    (fun o ho => by simpa [objRefsAc, archObjRefsAc, aobjRef] using ho)
-    (fun a ha => by simpa [capAuthConferred, archCapAuthConferred] using ha) (fun o ho => by simp [untypedRange] at ho)
-    (fun r r' => by simp) (fun f l o => by simp) (by simp [capIrqsControlled])
-    (fun ar a hc ha => by
-      cases hc
-      simp [acapAsid] at ha)
-  obtain ⟨I2, P2, -⟩ := setCap_step PS.pas hs hpol h10
+  obtain ⟨I2, P2⟩ := unmapTail_step PS.pas hs (p := p) (m := some (asid, vaddr)) (Or.inr (Or.inr rfl)) hcs1 h2
   exact ⟨Integrity.trans PS.int I2, P2⟩
 
 end

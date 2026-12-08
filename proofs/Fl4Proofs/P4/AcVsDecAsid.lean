@@ -103,6 +103,15 @@ structure VsCapsA {Z : Type} [StateExt Z] (σ : State Z) : Prop where
     asidLowBitsOf b = 0 ∧ ∃ f, σ.kheap p = some (.archObj (.asidPool f))
   pml4 : ∀ sl r m, capsOfState σ sl = some (.archObjectCap (.pml4Cap r m)) →
     ∃ f, σ.kheap r = some (.archObj (.pageMapL4 f)) ∧ (m = none → ∀ i, UserPml4 i → f i = .invalidPML4E)
+  pt : ∀ sl p m, capsOfState σ sl = some (.archObjectCap (.pageTableCap p m)) →
+    p.toNat % 4096 = 0 ∧ p.toNat + 4096 ≤ 2 ^ 64 ∧ (∃ f, σ.kheap p = some (.archObj (.pageTable f)) ∧ (m = none → ∀ i, f i = .invalidPTE)) ∧
+    ∀ a v, m = some (a, v) → UserPml4 (ucast 9 (getPml4Index v))
+  pd : ∀ sl p m, capsOfState σ sl = some (.archObjectCap (.pageDirectoryCap p m)) →
+    p.toNat % 4096 = 0 ∧ p.toNat + 4096 ≤ 2 ^ 64 ∧ (∃ f, σ.kheap p = some (.archObj (.pageDirectory f)) ∧ (m = none → ∀ i, f i = .invalidPDE)) ∧
+    ∀ a v, m = some (a, v) → UserPml4 (ucast 9 (getPml4Index v))
+  pdpt : ∀ sl p m, capsOfState σ sl = some (.archObjectCap (.pdPointerTableCap p m)) →
+    p.toNat % 4096 = 0 ∧ p.toNat + 4096 ≤ 2 ^ 64 ∧ (∃ f, σ.kheap p = some (.archObj (.pdPointerTable f)) ∧ (m = none → ∀ i, f i = .invalidPDPTE)) ∧
+    ∀ a v, m = some (a, v) → UserPml4 (ucast 9 (getPml4Index v))
 
 theorem asidHigh_add (b : Asid) (off : AsidLowIndex) (hb : asidLowBitsOf b = 0) :
     asidHighBitsOf (ucast asidRepLen off + b) = asidHighBitsOf b := by
