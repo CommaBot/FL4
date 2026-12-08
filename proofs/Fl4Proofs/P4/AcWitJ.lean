@@ -236,6 +236,89 @@ theorem σJ_ipc (a : ArchTcb) : IpcInvA (σJ a) where
     rcases σJ_cap h with e' | e' | e' | e' | e' | e' | e' | ⟨_, _, e'⟩ <;> rw [e'] at e <;> cases e
     exact ⟨csJ, rfl, csJ_wf⟩
 
+theorem σJ_arch {a : ArchTcb} {sl : CslotPtr} {c : ArchCap} (h : capsOfState (σJ a) sl = some (.archObjectCap c)) : c ∈ capsV := by
+  rcases σJ_cap h with e | e | e | e | e | e | e | ⟨ac, hac, e⟩ <;> cases e
+  exact hac
+
+local macro "tableJ" h:ident : tactic => `(tactic|
+  (have k := σJ_arch $h; simp [capsV] at k
+   rcases k with ⟨e1, e2⟩ | ⟨e1, e2⟩ <;> subst e1 <;> subst e2 <;> refine ⟨by decide, by decide, fun e => ?_, fun a v e => ?_⟩ <;> cases e
+   · exact ⟨_, rfl, fun _ => rfl⟩
+   · unfold UserPml4; decide))
+
+theorem σJ_vsCaps (a : ArchTcb) : VsCapsA (σJ a) where
+  pool _ p b _ h := by
+    have k := σJ_arch h; simp [capsV] at k
+    obtain ⟨rfl, rfl⟩ := k
+    exact ⟨by decide, _, rfl⟩
+  pml4 _ r m _ h hm := by
+    have k := σJ_arch h; simp [capsV] at k
+    rcases k with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> cases hm
+    exact ⟨_, rfl, fun _ _ => rfl⟩
+  page _ dev b R mt sz asid v _ h := by
+    have k := σJ_arch h; simp [capsV] at k
+    obtain ⟨-, -, -, -, -, -, rfl⟩ := k
+    unfold UserPml4; decide
+  pageLarge _ dev b R mt md _ h := by
+    have k := σJ_arch h; simp [capsV] at k
+    obtain ⟨-, rfl, -⟩ := k
+    decide
+  pt _ _ _ _ h := by tableJ h
+  pd _ _ _ _ h := by tableJ h
+  pdpt _ _ _ _ h := by tableJ h
+
+theorem σJ_hold {a : ArchTcb} {sl : CslotPtr} {c : Cap} (h : capsOfState (σJ a) sl = some c) : HolderOkA (σJ a) sl.1 := by
+  unfold capsOfState at h
+  cases e : (σJ a).kheap sl.1 with
+  | none => rw [e] at h; cases h
+  | some ko =>
+    have m := lookup_mem e
+    simp only [objsJ, objsV, List.cons_append, List.nil_append, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at m
+    repeat' (rcases (m : _ ∨ _) with m | m)
+    all_goals obtain ⟨-, rfl⟩ := m
+    all_goals first | exact Or.inl ⟨_, e⟩ | exact Or.inr ⟨2, csJ, e, csJ_wf⟩ | exact Or.inr ⟨1, csD, e, csD_wf⟩ |
+      exact Or.inr ⟨4, csV, e, csV_wf⟩ | (rw [e] at h; simp [Fl4Spec.capOf] at h)
+
+theorem σJ_armEnv (a : ArchTcb) : ArmEnv witAagS (σJ a) :=
+  ⟨trivial, fun sl _ h => by rcases σJ_cap h with e | e | e | e | e | e | e | ⟨_, _, e⟩ <;> cases e⟩
+
+theorem σJ_facts (a : ArchTcb) : ArmFacts witAagS (σJ a) where
+  pas := witAagS_refined _
+  ipc := σJ_ipc a
+  vfh t x h := by
+    rcases σJ_tcb h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> exact ⟨Or.inr rfl, Or.inr rfl⟩
+  own := rfl
+  tcb := ⟨rootJ a, rfl, Or.inl rfl⟩
+  buf := ⟨rootJ a, rfl, by simp [rootJ, rootTcbV, idleTcbV], fun _ _ _ _ _ _ hf => by simp [rootJ, rootTcbV, idleTcbV] at hf⟩
+  kk := σJ_fin'' a
+
+theorem σJ_arch_env (a : ArchTcb) : ArchEnvA witAagS (σJ a) where
+  hv := σJ_vsCaps a
+  hal := σJ_vsAligned a
+  hra := σJ_rootAligned a
+  hinj := fun _ _ _ h h' => (σV_tab h).1.trans (σV_tab h').1.symm
+  hfac := fun _ _ _ _ => rfl
+  hdom := rfl
+  hut sl dev p n f h := by
+    rcases σJ_cap h with e | e | e | e | e | e | e | ⟨_, _, e⟩ <;> cases e
+    exact ⟨by decide, by decide, by decide, by decide⟩
+  notdx := by simp [σJ, σw, JBootQ.σ1, JBootQ.fInitASt, initASt, initArchState]
+
+theorem σJ_hooks (a : ArchTcb) (hcb : 3 ≤ resetChunkBits) (hb : ∀ σp, FrameBatchArm witAagS (σJ a) σp) : RestHooks witAagS (σJ a) {nK} where
+  mq := trivial
+  bs := σJ_bs a
+  qb := σJ_qb a
+  bnd := σJ_bnd a
+  tag := ⟨witAagS_asidTagClass⟩
+  nowrap sl dev p R mt sz md h := by
+    have k := σJ_arch h; simp [capsV] at k
+    rcases k with ⟨-, rfl, -, -, rfl, -⟩ | ⟨-, rfl, -, -, rfl, -⟩ <;> decide
+  hold s _ c h := σJ_hold h
+  arch := σJ_arch_env a
+  batch := hb
+  chunk := hcb
+  replyGrant := Set.mem_univ _
+
 end
 
 end Fl4Proofs.P4
