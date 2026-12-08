@@ -8,6 +8,7 @@ and every write is a function of equal data (`rqMap_equiv`, `write2_equiv`).
 
 **Scope [S]**: `NoSwitch` (removed by C5); a **non-runnable** target (`reorderEp` / `reorderNtfn` of the queue it waits in) is not covered. No [J]/[P]/[W].
 -/
+import Fl4ProofsA64.P4.ConfTcbBaseD
 import Fl4ProofsA64.P4.ConfInvTcbRegs
 
 namespace Fl4ProofsA64.P4
@@ -20,19 +21,19 @@ noncomputable section
 variable {L : Type}
 
 /-- The state after `setPriority t prio` of a runnable thread. -/
-def spStep (σ : State Unit) (t : ObjRef) (x : Tcb) (prio : Priority) : State Unit :=
+def spStep (σ : State DetExt) (t : ObjRef) (x : Tcb) (prio : Priority) : State DetExt :=
   if t ∈ σ.readyQueues x.tcbDomain x.tcbPriority ∨ t = σ.curThread then
     schedUpd (rqMap (updK (rqMap σ x.tcbDomain x.tcbPriority (tcbSchedDequeue t)) t (.tcb { x with tcbPriority := prio }))
       x.tcbDomain prio (tcbSchedEnqueue t)) .chooseNewThread
   else updK σ t (.tcb { x with tcbPriority := prio })
 
-theorem setPriority_out {σ : State Unit} {t : ObjRef} {x : Tcb} {prio : Priority} (hk : σ.kheap t = some (.tcb x))
+theorem setPriority_out {σ : State DetExt} {t : ObjRef} {x : Tcb} {prio : Priority} (hk : σ.kheap t = some (.tcb x))
     (hr : runnable x.tcbState) (hs : NoSwitch σ) :
-    setPriority (Z := Unit) t prio σ = ({((), spStep σ t x prio)}, False) := by
+    setPriority (Z := DetExt) t prio σ = ({((), spStep σ t x prio)}, False) := by
   unfold setPriority
   rw [nd_bind_one (getThreadState_eq hk), if_pos hr]
   rw [nd_bind_one (threadGet_eq _ hk), nd_bind_one (threadGet_eq _ hk)]
-  have g : getTcbQueue (Z := Unit) x.tcbDomain x.tcbPriority σ = ({(σ.readyQueues x.tcbDomain x.tcbPriority, σ)}, False) := by
+  have g : getTcbQueue (Z := DetExt) x.tcbDomain x.tcbPriority σ = ({(σ.readyQueues x.tcbDomain x.tcbPriority, σ)}, False) := by
     unfold getTcbQueue; rw [nd_gets_bind]; rfl
   rw [nd_bind_one g, nd_gets_bind]
   unfold spStep
@@ -40,7 +41,7 @@ theorem setPriority_out {σ : State Unit} {t : ObjRef} {x : Tcb} {prio : Priorit
   · rw [if_pos h, if_pos h]
     have k1 : (rqMap σ x.tcbDomain x.tcbPriority (tcbSchedDequeue t)).kheap t = some (.tcb x) := hk
     rw [nd_bind_one (tcbSchedAction_eq _ hk)]
-    rw [nd_bind_one (show threadSetPriority (Z := Unit) t prio (rqMap σ x.tcbDomain x.tcbPriority (tcbSchedDequeue t)) =
+    rw [nd_bind_one (show threadSetPriority (Z := DetExt) t prio (rqMap σ x.tcbDomain x.tcbPriority (tcbSchedDequeue t)) =
       ({((), updK (rqMap σ x.tcbDomain x.tcbPriority (tcbSchedDequeue t)) t (.tcb { x with tcbPriority := prio }))}, False) from
       threadSet_eq (fun tcb => { tcb with tcbPriority := prio }) k1)]
     have k2 : (updK (rqMap σ x.tcbDomain x.tcbPriority (tcbSchedDequeue t)) t (.tcb { x with tcbPriority := prio })).kheap t =
@@ -52,7 +53,7 @@ theorem setPriority_out {σ : State Unit} {t : ObjRef} {x : Tcb} {prio : Priorit
 
 
 /-- **`setPriority` respects reads** for a runnable target of the subject's label (`PasRefined` in both runs: the target's domain is one of the subject's). -/
-theorem setPriority_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+theorem setPriority_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     (hps : PasRefined aag s) {tid : ObjRef} (hown : aag.objAbs tid = aag.subject) {xs xt : Tcb} (hks : s.kheap tid = some (.tcb xs))
     (hkt : t.kheap tid = some (.tcb xt)) (prio : Priority) :
     ReadsEquiv aag (spStep s tid xs prio) (spStep t tid xt prio) ∧ AffectsEquiv aag l (spStep s tid xs prio) (spStep t tid xt prio) := by
@@ -80,11 +81,11 @@ theorem setPriority_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEqui
 
 /-! ### `setMCPriority` -/
 
-theorem setMcpriority_out {σ : State Unit} {t : ObjRef} {x : Tcb} {mcp : Priority} (hk : σ.kheap t = some (.tcb x)) :
-    setMcpriority (Z := Unit) t mcp σ = ({((), updK σ t (.tcb { x with tcbMcpriority := mcp }))}, False) :=
+theorem setMcpriority_out {σ : State DetExt} {t : ObjRef} {x : Tcb} {mcp : Priority} (hk : σ.kheap t = some (.tcb x)) :
+    setMcpriority (Z := DetExt) t mcp σ = ({((), updK σ t (.tcb { x with tcbMcpriority := mcp }))}, False) :=
   threadSet_eq (fun tcb => { tcb with tcbMcpriority := mcp }) hk
 
-theorem setMcpriority_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+theorem setMcpriority_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     {tid : ObjRef} (hown : aag.objAbs tid = aag.subject) {xs xt : Tcb} (hks : s.kheap tid = some (.tcb xs))
     (hkt : t.kheap tid = some (.tcb xt)) (mcp : Priority) :
     ReadsEquiv aag (updK s tid (.tcb { xs with tcbMcpriority := mcp })) (updK t tid (.tcb { xt with tcbMcpriority := mcp })) ∧

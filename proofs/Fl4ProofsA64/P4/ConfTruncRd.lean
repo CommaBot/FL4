@@ -9,8 +9,8 @@ not needed by any consumer in this line).
 Named premises: `hFn` [P] (the `DetExt` finaliser truncates to the `Unit` one `FnU`, which is `FinOk`: the `FinOk`/`FinStable` of `AcFinRec`). No [J]/[W].
 -/
 import Fl4ProofsA64.P4.ConfTruncSim
-import Fl4ProofsA64.P4.ConfInvRecDel
 import Fl4ProofsA64.P4.AcConf
+import Fl4ProofsA64.P4.AcFinRec
 
 namespace Fl4ProofsA64.P4
 

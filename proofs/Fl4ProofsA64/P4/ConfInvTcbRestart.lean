@@ -12,9 +12,10 @@ P4 (DESIGN.md §9), confidentiality **C4 invoke, TCB: `restart`** (`invokeTcb`'s
 **Scope premises (all in `RestPre`)**: [S] `NoSwitch` (C5 removes it); [S] the context is not sporadic (`ConfRefill`, deferred, removes it);
 [S] `RefillOk`: the head refill is ready and sufficient, so `schedContextResume` does nothing (otherwise it postpones the thread to the release queue);
 [P] the context's `scTcb` is the thread, its refill list is not empty, and the context is readable (derivable from `PasRefined`, `PasRefined.canRead_sc`);
-[P] `hkeep` of `restart_reads_respects`: `cancelIpc` keeps the thread's TCB, its context and the context's object (`CancelKeepA`).
+[P] in `RestStart`: `cancelIpc` from this state keeps the thread's TCB, its context and the context's object (`CancelKeepA`).
 No [J]/[W].
 -/
+import Fl4ProofsA64.P4.ConfTcbBaseD
 import Fl4ProofsA64.P4.ConfInvTcbSusp
 import Fl4ProofsA64.P4.ConfSendDonate
 import Fl4ProofsA64.P4.ConfSendPartner
@@ -31,33 +32,33 @@ noncomputable section
 variable {L : Type}
 
 /-- The rest of `restart` after `cancelIpc`. -/
-def RestRest (scOpt : Option ObjRef) (t : ObjRef) : SMonad Unit Unit := do
+def RestRest (scOpt : Option ObjRef) (t : ObjRef) : SMonad DetExt Unit := do
   setThreadState t .restart
   ifSporadicCurScTestRefillUnblockCheck scOpt
   NonDet.maybeM schedContextResume scOpt
   testPossibleSwitchTo t
 
-theorem restart_eq (t : ObjRef) : (restart t : SMonad Unit Unit) =
+theorem restart_eq (t : ObjRef) : (restart t : SMonad DetExt Unit) =
     (getThreadState t >>= fun st => getTcbObjRef Tcb.tcbSchedContext t >>= fun scOpt =>
       NonDet.when (¬runnable st ∧ ¬idle st) (cancelIpc t >>= fun _ => RestRest scOpt t)) := rfl
 
-theorem sched_none {σ : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) (h : x.tcbSchedContext = none) :
+theorem sched_none {σ : State DetExt} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) (h : x.tcbSchedContext = none) :
     ¬ schedulable t σ = true := by
   simp [schedulable, optPred, optMapSome, optMap, tcbsOf, tcbsOfKh, Fl4SpecA64.tcbOf, hk, h]
 
-theorem sched_some {σ : State Unit} {t scp : ObjRef} {x : Tcb} {c : SchedContext} {n : Nat} (hk : σ.kheap t = some (.tcb x))
+theorem sched_some {σ : State DetExt} {t scp : ObjRef} {x : Tcb} {c : SchedContext} {n : Nat} (hk : σ.kheap t = some (.tcb x))
     (hs : x.tcbSchedContext = some scp) (hsc : σ.kheap scp = some (.schedContext c n)) (hr : runnable x.tcbState = true) :
     schedulable t σ = true ↔ (scActive c = true ∧ t ∉ σ.releaseQueue) := by
   simp [schedulable, optPred, optMapSome, optMap, tcbsOf, tcbsOfKh, scsOf, scsOfKh, Fl4SpecA64.tcbOf, Fl4SpecA64.scOf, hk, hs, hsc, hr]
 
-theorem stsAct_sched {σ : State Unit} {t : ObjRef} {x : Tcb} {ts : ThreadState}
+theorem stsAct_sched {σ : State DetExt} {t : ObjRef} {x : Tcb} {ts : ThreadState}
     (hs : schedulable t (updK σ t (.tcb { x with tcbState := ts })) = true) :
     stsAct (updK σ t (.tcb { x with tcbState := ts })) t = updK σ t (.tcb { x with tcbState := ts }) := by
   unfold stsAct
   rw [if_neg]
   intro c; exact c.2.2 hs
 
-theorem stsAct_nsched {σ : State Unit} {t : ObjRef} {x : Tcb} {ts : ThreadState}
+theorem stsAct_nsched {σ : State DetExt} {t : ObjRef} {x : Tcb} {ts : ThreadState}
     (hs : ¬ schedulable t (updK σ t (.tcb { x with tcbState := ts })) = true) :
     stsAct (updK σ t (.tcb { x with tcbState := ts })) t = blockStep σ t x ts := by
   unfold stsAct blockStep
@@ -65,12 +66,12 @@ theorem stsAct_nsched {σ : State Unit} {t : ObjRef} {x : Tcb} {ts : ThreadState
   · rw [if_pos c]; exact if_pos ⟨c.1, c.2, hs⟩
   · rw [if_neg c]; exact if_neg fun d => c ⟨d.1, d.2.1⟩
 
-theorem restRest_none {σ : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) (h : x.tcbSchedContext = none) :
+theorem restRest_none {σ : State DetExt} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) (h : x.tcbSchedContext = none) :
     RestRest none t σ = ({((), blockStep σ t x .restart)}, False) := by
   have kb : (blockStep σ t x .restart).kheap t = some (.tcb { x with tcbState := .restart }) := by
     rw [blockStep_kheap]; simp
   unfold RestRest
-  rw [nd_bind_one (setThreadState_unsched_eq hk (Or.inr h)), ifSporadic_none_pure, nd_pure_bind']
+  rw [nd_bind_one (setThreadState_unsched_eq hk (Or.inr h)), ifSporadic_none_pureD, nd_pure_bind']
   simp only [NonDet.maybeM]
   erw [nd_pure_bind']
   unfold testPossibleSwitchTo
@@ -79,7 +80,7 @@ theorem restRest_none {σ : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.kheap t 
   rw [if_neg (sched_none kb h)]
   exact np _
 
-theorem restRest_some {σ : State Unit} {t scp : ObjRef} {x : Tcb} {c : SchedContext} {n : Nat} (hk : σ.kheap t = some (.tcb x))
+theorem restRest_some {σ : State DetExt} {t scp : ObjRef} {x : Tcb} {c : SchedContext} {n : Nat} (hk : σ.kheap t = some (.tcb x))
     (hxs : x.tcbSchedContext = some scp) (hsc : σ.kheap scp = some (.schedContext c n)) (hspor : c.scSporadic = false)
     (hct : c.scTcb = some t) (hne : c.scRefills ≠ []) (hq : NoSwitch σ)
     (hr1 : refillReady σ.curTime (refillHd c) = true) (hr2 : refillSufficient 0 (refillHd c) = true) :
@@ -101,9 +102,9 @@ theorem restRest_some {σ : State Unit} {t scp : ObjRef} {x : Tcb} {c : SchedCon
       (sched_some k2 hxs s2 rfl).2 hS
     rw [if_pos hS]
     unfold RestRest
-    rw [nd_bind_one (setThreadState_eq _ hk), stsAct_sched hsch, nd_bind_one (ifSporadic_nop s2 hspor)]
+    rw [nd_bind_one (setThreadState_eq _ hk), stsAct_sched hsch, nd_bind_one (ifSporadic_nopD s2 hspor)]
     simp only [NonDet.maybeM]
-    have hres : schedContextResume (Z := Unit) scp (updK σ t (.tcb { x with tcbState := .restart })) =
+    have hres : schedContextResume (Z := DetExt) scp (updK σ t (.tcb { x with tcbState := .restart })) =
         ({((), updK σ t (.tcb { x with tcbState := .restart }))}, False) := by
       unfold schedContextResume
       rw [nd_bind_one (getSchedContext_eq' s2)]
@@ -111,8 +112,8 @@ theorem restRest_some {σ : State Unit} {t scp : ObjRef} {x : Tcb} {c : SchedCon
         ({(t, updK σ t (.tcb { x with tcbState := .restart }))}, False) by rw [hct]; rfl)]
       rw [nd_gets_bind]
       unfold NonDet.when
-      rw [if_pos hsch, nd_bind_one (threadGet_eq _ k2), nd_bind_one (Fl4ProofsA64.P3.Sched.getScRefillReady_eqA s2 hne),
-        nd_bind_one (Fl4ProofsA64.P3.Sched.getScRefillSufficient_eqA s2 hne 0)]
+      rw [if_pos hsch, nd_bind_one (threadGet_eq _ k2), nd_bind_one (getScRefillReady_eqD s2 hne),
+        nd_bind_one (getScRefillSufficient_eqD s2 hne 0)]
       split
       · rename_i h; exact (hrs h).elim
       · exact np _
@@ -131,9 +132,9 @@ theorem restRest_some {σ : State Unit} {t scp : ObjRef} {x : Tcb} {c : SchedCon
       rw [← e]; exact (sched_some kb hxs sb rfl).1 h
     rw [if_neg hS]
     unfold RestRest
-    rw [nd_bind_one (setThreadState_eq _ hk), stsAct_nsched hsch, nd_bind_one (ifSporadic_nop sb hspor)]
+    rw [nd_bind_one (setThreadState_eq _ hk), stsAct_nsched hsch, nd_bind_one (ifSporadic_nopD sb hspor)]
     simp only [NonDet.maybeM]
-    have hres : schedContextResume (Z := Unit) scp (blockStep σ t x .restart) =
+    have hres : schedContextResume (Z := DetExt) scp (blockStep σ t x .restart) =
         ({((), blockStep σ t x .restart)}, False) := by
       unfold schedContextResume
       rw [nd_bind_one (getSchedContext_eq' sb)]
@@ -153,7 +154,7 @@ theorem restRest_some {σ : State Unit} {t scp : ObjRef} {x : Tcb} {c : SchedCon
 /-! ### `reads_respects` -/
 
 /-- The state after `cancelIpc`: the thread's TCB with its context `scOpt` and, for a context, the facts of the scope premises. -/
-def RestPre (aag : PASA L) (t : ObjRef) (scOpt : Option ObjRef) (σ : State Unit) : Prop :=
+def RestPre (aag : PASA L) (t : ObjRef) (scOpt : Option ObjRef) (σ : State DetExt) : Prop :=
   ∃ x, σ.kheap t = some (.tcb x) ∧ x.tcbSchedContext = scOpt ∧
     (scOpt = none ∨ ∃ scp c n, scOpt = some scp ∧ σ.kheap scp = some (.schedContext c n) ∧ c.scSporadic = false ∧
       c.scTcb = some t ∧ c.scRefills ≠ [] ∧ aag.canRead scp ∧ NoSwitch σ ∧ refillReady σ.curTime (refillHd c) = true ∧
@@ -190,7 +191,7 @@ theorem restRest_reads_respects (aag : PASA L) (l : L) (t : ObjRef) (scOpt : Opt
       rw [if_pos hS, if_pos hS']
       have w := write2_equiv hI hA t (NonArch.tcb { x with tcbState := .restart }) (NonArch.tcb { x with tcbState := .restart })
         (fun _ => rfl)
-      have k2 : ∀ σ : State Unit, (updK σ t (.tcb { x with tcbState := .restart })).kheap t =
+      have k2 : ∀ σ : State DetExt, (updK σ t (.tcb { x with tcbState := .restart })).kheap t =
           some (.tcb { x with tcbState := .restart }) := fun σ => by simp [updK]
       have b := swStep_equiv w.1 w.2 hsub (k2 s) (k2 s')
       exact ⟨rfl, b.1, b.2⟩
@@ -199,14 +200,15 @@ theorem restRest_reads_respects (aag : PASA L) (l : L) (t : ObjRef) (scOpt : Opt
       have b := blockStep_same hI hA t x .restart
       exact ⟨rfl, b.1, b.2⟩
 
-/-- **`reads_respects` of `restart`.** The precondition: the thread is there and, when it is neither runnable nor idle, `CancelPre`.
-`hkeep` [P]: after `cancelIpc` the thread's TCB, its context and the context's object are as `RestPre` says (`CancelKeepA`); this carries the
-scope premises [S] `NoSwitch`, non-sporadic, `RefillOk` and the [P] facts on the context. -/
-theorem restart_reads_respects (aag : PASA L) (l : L) (t : ObjRef) (hsub : aag.canRead t)
-    (hkeep : ∀ s x, s.kheap t = some (.tcb x) → (¬runnable x.tcbState = true ∧ ¬idle x.tcbState) → CancelPre aag t s →
-      ∀ r ∈ ((cancelIpc t : SMonad Unit Unit) s).1, RestPre aag t x.tcbSchedContext r.2) :
-    ReadsRespects aag l (fun s => ∃ x, s.kheap t = some (.tcb x) ∧ ((¬runnable x.tcbState = true ∧ ¬idle x.tcbState) → CancelPre aag t s))
-      (restart t : SMonad Unit Unit) := by
+/-- The unary precondition of `restart`: the thread is there and, when it is neither runnable nor idle, `CancelPre` and [P] over the runs of `cancelIpc` from this state the thread's TCB, its context and
+the context's object are as `RestPre` says (`CancelKeepA`); this carries the scope premises [S] `NoSwitch`, non-sporadic, `RefillOk` and the [P] facts on the context. -/
+def RestStart (aag : PASA L) (t : ObjRef) (s : State DetExt) : Prop :=
+  ∃ x, s.kheap t = some (.tcb x) ∧ ((¬runnable x.tcbState = true ∧ ¬idle x.tcbState) →
+    CancelPre aag t s ∧ ∀ r ∈ ((cancelIpc t : SMonad DetExt Unit) s).1, RestPre aag t x.tcbSchedContext r.2)
+
+/-- **`reads_respects` of `restart`.** -/
+theorem restart_reads_respects (aag : PASA L) (l : L) (t : ObjRef) (hsub : aag.canRead t) :
+    ReadsRespects aag l (RestStart aag t) (restart t : SMonad DetExt Unit) := by
   intro s s' hI hA ⟨x, hk, hc⟩ ⟨x', hk', hc'⟩ a ha a' ha'
   obtain rfl := tcb_same hI hA hsub hk hk'
   rw [restart_eq] at ha ha'
@@ -215,8 +217,8 @@ theorem restart_reads_respects (aag : PASA L) (l : L) (t : ObjRef) (hsub : aag.c
   unfold NonDet.when at ha ha'
   by_cases hcnd : ¬runnable x.tcbState = true ∧ ¬idle x.tcbState
   · rw [if_pos hcnd] at ha ha'
-    have h := ReadsRespects.seq (cancelIpc_reads_respects aag l t hsub) (restRest_reads_respects aag l t x.tcbSchedContext hsub)
-    exact h s s' hI hA ⟨hc hcnd, hkeep s x hk hcnd (hc hcnd)⟩ ⟨hc' hcnd, hkeep s' x hk' hcnd (hc' hcnd)⟩ a ha a' ha'
+    have h := ReadsRespects.seqD (cancelIpc_reads_respects aag l t hsub) (restRest_reads_respects aag l t x.tcbSchedContext hsub)
+    exact h s s' hI hA (hc hcnd) (hc' hcnd) a ha a' ha'
   · rw [if_neg hcnd] at ha ha'
     rw [np] at ha ha'
     obtain rfl := Set.mem_singleton_iff.mp ha

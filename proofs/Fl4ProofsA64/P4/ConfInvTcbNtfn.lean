@@ -20,9 +20,9 @@ noncomputable section
 
 variable {L : Type}
 
-theorem bindNotification_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
-    {tcb n : ObjRef} (hs : aag.objAbs tcb = aag.subject) {x y : Unit × State Unit}
-    (hx : x ∈ ((bindNotification tcb n : SMonad Unit Unit) s).1) (hy : y ∈ ((bindNotification tcb n : SMonad Unit Unit) t).1) :
+theorem bindNotification_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    {tcb n : ObjRef} (hs : aag.objAbs tcb = aag.subject) {x y : Unit × State DetExt}
+    (hx : x ∈ ((bindNotification tcb n : SMonad DetExt Unit) s).1) (hy : y ∈ ((bindNotification tcb n : SMonad DetExt Unit) t).1) :
     ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
   unfold bindNotification at hx hy
   obtain ⟨⟨u1, s1⟩, hy1, h1⟩ := bind_mem hx
@@ -55,9 +55,9 @@ theorem bindNotification_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : Read
   exact write2_equiv W1.1 W1.2 tcb (NonArch.tcb _) (NonArch.tcb _) (fun _ => rfl)
 
 
-theorem unbindNotification_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
-    {tcb : ObjRef} (hs : aag.objAbs tcb = aag.subject) {x y : Unit × State Unit}
-    (hx : x ∈ ((unbindNotification tcb : SMonad Unit Unit) s).1) (hy : y ∈ ((unbindNotification tcb : SMonad Unit Unit) t).1) :
+theorem unbindNotification_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    {tcb : ObjRef} (hs : aag.objAbs tcb = aag.subject) {x y : Unit × State DetExt}
+    (hx : x ∈ ((unbindNotification tcb : SMonad DetExt Unit) s).1) (hy : y ∈ ((unbindNotification tcb : SMonad DetExt Unit) t).1) :
     ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
   unfold unbindNotification at hx hy
   obtain ⟨⟨no, s1⟩, hy1, h1⟩ := bind_mem hx
