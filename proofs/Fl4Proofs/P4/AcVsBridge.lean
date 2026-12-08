@@ -9,18 +9,51 @@ P4 (DESIGN.md §9), S2f, x86 gate: **the VSpace `[J-x86-bridge?]` facts from the
 -/
 import Fl4Proofs.P4.AcVsAsid
 import Fl4Proofs.P4.AcVsWalk
+import Fl4Proofs.P4.AcVsDecTab
+import Fl4Proofs.P3.VsNamed
+import Fl4Proofs.P3.VsCapWBase
+import Fl4Proofs.P3.MdbInsert
+import Fl4Proofs.P3.CapRel
 
 open Aeneas Aeneas.Std Result
 
 namespace Fl4Proofs.P4
 
-open Fl4AcBase Fl4Spec Fl4Proofs.P3.Vs
+open fl4_core Fl4AcBase Fl4Spec Fl4Proofs.P3.Vs
 open Classical
 
 noncomputable section
 
 section
 variable {P L4 L3 L2 L1 : Set U64} {m : U64 → U64} {ksb : U64} {σ : State Unit}
+
+theorem nat_mask_low (x : Nat) (h : x &&& 4503599627366400 = x) : x % 4096 = 0 := by
+  have e1 : x % 4096 = x &&& 4095 := by
+    have := Nat.and_two_pow_sub_one_eq_mod x 12
+    simpa using this.symm
+  have e2 : (4503599627366400 : Nat) &&& 4095 = 0 := by decide
+  calc x % 4096 = (x &&& 4503599627366400) &&& 4095 := by rw [h]; exact e1
+    _ = x &&& (4503599627366400 &&& 4095) := Nat.and_assoc _ _ _
+    _ = 0 := by rw [e2]; simp
+
+/-- **A cap placed with `PaM`** (`VCapW`'s page-aligned physical address) is 4 KiB aligned. -/
+theorem PaM_aligned {p : U64} (h : PaM p 4503599627366400#u64) : p.val % 4096 = 0 := by
+  unfold PaM at h
+  have h1 := congrArg (fun x : U64 => x.bv) h
+  simp only [UScalar.bv_and, paddr_bv] at h1
+  have h2 := congrArg BitVec.toNat h1
+  rw [BitVec.toNat_and] at h2
+  unfold Fl4Spec.addrFromPPtr at h2
+  rw [BitVec.toNat_sub] at h2
+  have hmn : (4503599627366400#u64 : U64).bv.toNat = 4503599627366400 := rfl
+  have hbn : Fl4Spec.pptrBase.toNat = 18446743523953737728 := by decide
+  rw [hmn, hbn] at h2
+  have hp : p.bv.toNat < 2 ^ 64 := p.bv.isLt
+  have h3 := nat_mask_low _ h2
+  have hp' : p.bv.toNat = p.val := rfl
+  have hnb : (2 : Nat) ^ UScalarTy.U64.numBits = 2 ^ 64 := rfl
+  rw [hnb] at h3
+  omega
 
 theorem idx_conv (i : BitVec 9) : ∃ i' : U64, i'.val = i.toNat ∧ Fl4Spec.ucast 9 i'.bv = i := by
   refine ⟨⟨BitVec.setWidth 64 i⟩, ?_, ?_⟩
@@ -105,6 +138,238 @@ theorem VsAligned.ofVs (hR : VsRel P m ksb σ) (hPt : PtRel L4 L3 L2 L1 m σ) (h
   have h := hPl u' (by rcases hm' with h | h | h <;> simp [h])
   rw [← hu']
   exact h
+
+/-- A holder-slot cap of the spec is the abstraction of a typed-heap slot's cap, which is placed in the ghost sets (`VsSlotsW`). -/
+theorem vcap_of_holder {th : Fl4Proofs.P3.TypedHeap}
+    (hS : VsSlotsW th P L4 L3 L2 L1 m)
+    (hrel : ∀ sl cap, HolderOkA σ sl.1 → capsOfState σ sl = some cap →
+      Fl4Proofs.P3.AbsSlot th sl ∧ ∃ c, Fl4Proofs.P3.capAt m (Fl4Proofs.P3.cslotAddr sl) = ok c ∧ Fl4Proofs.P3.CapRel c cap)
+    {sl : CslotPtr} {cap : Cap} (hh : HolderOkA σ sl.1) (hc : capsOfState σ sl = some cap) :
+    ∃ c : capability.Cap, Fl4Proofs.P3.absCap c = cap ∧ Fl4Proofs.P3.IsSlot th (Fl4Proofs.P3.cslotAddr sl) ∧
+      Fl4Proofs.P3.capV m (Fl4Proofs.P3.cslotAddr sl) = c ∧ VCapW P L4 L3 L2 L1 c := by
+  obtain ⟨hab, c, hcat, hcr⟩ := hrel sl cap hh hc
+  have hsl := Fl4Proofs.P3.AbsSlot.isSlot hab
+  have hcv : Fl4Proofs.P3.capV m (Fl4Proofs.P3.cslotAddr sl) = c := by
+    have := Fl4Proofs.P3.capAt_capV m (Fl4Proofs.P3.cslotAddr sl)
+    rw [hcat] at this
+    have h2 : (ok (Fl4Proofs.P3.capV m (Fl4Proofs.P3.cslotAddr sl)) : Result capability.Cap) = ok c := this.symm
+    simpa using h2
+  refine ⟨c, hcr.2, hsl, hcv, ?_⟩
+  have := hS _ hsl
+  rwa [hcv] at this
+
+/-- A mapped frame, table or PML4 address is a user address: `UserV` bounds the entry's PML4 index to the lower half. -/
+theorem userPml4_of_userV {v : U64} (h : UserV v) : UserPml4 (ucast 9 (getPml4Index v.bv)) :=
+  userPml4_of_le (by
+    simp only [userVtop, pptrUserTop, BitVec.lt_def, not_lt]
+    have : v.val ≤ 140737488355327 := h
+    exact this)
+
+theorem vsCaps_pt {th : Fl4Proofs.P3.TypedHeap} (hPt : PtRel L4 L3 L2 L1 m σ) (hS : VsSlotsW th P L4 L3 L2 L1 m)
+    (hN : VsNamed th m ksb)
+    (hrel : ∀ sl cap, HolderOkA σ sl.1 → capsOfState σ sl = some cap →
+      Fl4Proofs.P3.AbsSlot th sl ∧ ∃ c, Fl4Proofs.P3.capAt m (Fl4Proofs.P3.cslotAddr sl) = ok c ∧ Fl4Proofs.P3.CapRel c cap)
+    {sl : CslotPtr} {p : ObjRef} {md : Option (Asid × VSpaceRef)} (hh : HolderOkA σ sl.1)
+    (hcap : capsOfState σ sl = some (.archObjectCap (.pageTableCap p md))) :
+    p.toNat % 4096 = 0 ∧ p.toNat + 4096 ≤ 2 ^ 64 ∧ (md = none → ∃ f, σ.kheap p = some (.archObj (.pageTable f)) ∧ ∀ i, f i = .invalidPTE) ∧
+      ∀ a v, md = some (a, v) → UserPml4 (ucast 9 (getPml4Index v)) := by
+  obtain ⟨c, hab, hsl, hcv, hvc⟩ := vcap_of_holder hS hrel hh hcap
+  cases c <;> simp [Fl4Proofs.P3.absCap] at hab
+  rename_i p' mp a' v'
+  obtain ⟨hp', hmd⟩ := hab
+  subst hp'
+  obtain ⟨hL, hpa, -, huv⟩ := hvc
+  have hal : p'.val % 4096 = 0 := PaM_aligned hpa
+  have hlt : p'.val < 2 ^ 64 := p'.bv.isLt
+  refine ⟨hal, by show p'.val + 4096 ≤ 2 ^ 64; omega, fun hm => ?_, fun a v hm => ?_⟩
+  · have hmp : mp = false := by
+      cases mp
+      · rfl
+      · simp at hmd; rw [← hmd] at hm; simp at hm
+    obtain ⟨f, hkf, hrl⟩ := hPt.l1 p' (hL hmp)
+    refine ⟨f, hkf, fun i => ?_⟩
+    obtain ⟨i', hv, hc⟩ := idx_conv i
+    have hem := hN.empty _ hsl (by rw [hcv]; exact hmp) 1 p' (by rw [hcv]; rfl) i' (by simp; omega)
+    have hr := hrl i' (by omega)
+    rw [hc] at hr
+    cases hfi : f i
+    · rfl
+    all_goals (rw [hfi] at hr; exact absurd hr.1 hem)
+  · have hmp : mp = true := by
+      cases mp
+      · simp at hmd; rw [← hmd] at hm; simp at hm
+      · rfl
+    subst hmp
+    simp at hmd
+    rw [← hmd] at hm
+    simp at hm
+    obtain ⟨-, rfl⟩ := hm
+    exact userPml4_of_userV (huv rfl)
+
+theorem vsCaps_pd {th : Fl4Proofs.P3.TypedHeap} (hPt : PtRel L4 L3 L2 L1 m σ) (hS : VsSlotsW th P L4 L3 L2 L1 m)
+    (hN : VsNamed th m ksb)
+    (hrel : ∀ sl cap, HolderOkA σ sl.1 → capsOfState σ sl = some cap →
+      Fl4Proofs.P3.AbsSlot th sl ∧ ∃ c, Fl4Proofs.P3.capAt m (Fl4Proofs.P3.cslotAddr sl) = ok c ∧ Fl4Proofs.P3.CapRel c cap)
+    {sl : CslotPtr} {p : ObjRef} {md : Option (Asid × VSpaceRef)} (hh : HolderOkA σ sl.1)
+    (hcap : capsOfState σ sl = some (.archObjectCap (.pageDirectoryCap p md))) :
+    p.toNat % 4096 = 0 ∧ p.toNat + 4096 ≤ 2 ^ 64 ∧ (md = none → ∃ f, σ.kheap p = some (.archObj (.pageDirectory f)) ∧ ∀ i, f i = .invalidPDE) ∧
+      ∀ a v, md = some (a, v) → UserPml4 (ucast 9 (getPml4Index v)) := by
+  obtain ⟨c, hab, hsl, hcv, hvc⟩ := vcap_of_holder hS hrel hh hcap
+  cases c <;> simp [Fl4Proofs.P3.absCap] at hab
+  rename_i p' mp a' v'
+  obtain ⟨hp', hmd⟩ := hab
+  subst hp'
+  obtain ⟨hL, hpa, -, huv⟩ := hvc
+  have hal : p'.val % 4096 = 0 := PaM_aligned hpa
+  have hlt : p'.val < 2 ^ 64 := p'.bv.isLt
+  refine ⟨hal, by show p'.val + 4096 ≤ 2 ^ 64; omega, fun hm => ?_, fun a v hm => ?_⟩
+  · have hmp : mp = false := by
+      cases mp
+      · rfl
+      · simp at hmd; rw [← hmd] at hm; simp at hm
+    obtain ⟨f, hkf, hrl⟩ := hPt.l2 p' (hL hmp)
+    refine ⟨f, hkf, fun i => ?_⟩
+    obtain ⟨i', hv, hc⟩ := idx_conv i
+    have hem := hN.empty _ hsl (by rw [hcv]; exact hmp) 2 p' (by rw [hcv]; rfl) i' (by simp; omega)
+    have hr := hrl i' (by omega)
+    rw [hc] at hr
+    cases hfi : f i
+    · rfl
+    all_goals (rw [hfi] at hr; exact absurd hr.1 hem)
+  · have hmp : mp = true := by
+      cases mp
+      · simp at hmd; rw [← hmd] at hm; simp at hm
+      · rfl
+    subst hmp
+    simp at hmd
+    rw [← hmd] at hm
+    simp at hm
+    obtain ⟨-, rfl⟩ := hm
+    exact userPml4_of_userV (huv rfl)
+
+theorem vsCaps_pdpt {th : Fl4Proofs.P3.TypedHeap} (hPt : PtRel L4 L3 L2 L1 m σ) (hS : VsSlotsW th P L4 L3 L2 L1 m)
+    (hN : VsNamed th m ksb)
+    (hrel : ∀ sl cap, HolderOkA σ sl.1 → capsOfState σ sl = some cap →
+      Fl4Proofs.P3.AbsSlot th sl ∧ ∃ c, Fl4Proofs.P3.capAt m (Fl4Proofs.P3.cslotAddr sl) = ok c ∧ Fl4Proofs.P3.CapRel c cap)
+    {sl : CslotPtr} {p : ObjRef} {md : Option (Asid × VSpaceRef)} (hh : HolderOkA σ sl.1)
+    (hcap : capsOfState σ sl = some (.archObjectCap (.pdPointerTableCap p md))) :
+    p.toNat % 4096 = 0 ∧ p.toNat + 4096 ≤ 2 ^ 64 ∧ (md = none → ∃ f, σ.kheap p = some (.archObj (.pdPointerTable f)) ∧ ∀ i, f i = .invalidPDPTE) ∧
+      ∀ a v, md = some (a, v) → UserPml4 (ucast 9 (getPml4Index v)) := by
+  obtain ⟨c, hab, hsl, hcv, hvc⟩ := vcap_of_holder hS hrel hh hcap
+  cases c <;> simp [Fl4Proofs.P3.absCap] at hab
+  rename_i p' mp a' v'
+  obtain ⟨hp', hmd⟩ := hab
+  subst hp'
+  obtain ⟨hL, hpa, -, huv⟩ := hvc
+  have hal : p'.val % 4096 = 0 := PaM_aligned hpa
+  have hlt : p'.val < 2 ^ 64 := p'.bv.isLt
+  refine ⟨hal, by show p'.val + 4096 ≤ 2 ^ 64; omega, fun hm => ?_, fun a v hm => ?_⟩
+  · have hmp : mp = false := by
+      cases mp
+      · rfl
+      · simp at hmd; rw [← hmd] at hm; simp at hm
+    obtain ⟨f, hkf, hrl⟩ := hPt.l3 p' (hL hmp)
+    refine ⟨f, hkf, fun i => ?_⟩
+    obtain ⟨i', hv, hc⟩ := idx_conv i
+    have hem := hN.empty _ hsl (by rw [hcv]; exact hmp) 3 p' (by rw [hcv]; rfl) i' (by simp; omega)
+    have hr := hrl i' (by omega)
+    rw [hc] at hr
+    cases hfi : f i
+    · rfl
+    all_goals (rw [hfi] at hr; exact absurd hr.1 hem)
+  · have hmp : mp = true := by
+      cases mp
+      · simp at hmd; rw [← hmd] at hm; simp at hm
+      · rfl
+    subst hmp
+    simp at hmd
+    rw [← hmd] at hm
+    simp at hm
+    obtain ⟨-, rfl⟩ := hm
+    exact userPml4_of_userV (huv rfl)
+
+theorem vsCaps_pml4 {th : Fl4Proofs.P3.TypedHeap} (hPt : PtRel L4 L3 L2 L1 m σ) (hS : VsSlotsW th P L4 L3 L2 L1 m)
+    (hN : VsNamed th m ksb)
+    (hrel : ∀ sl cap, HolderOkA σ sl.1 → capsOfState σ sl = some cap →
+      Fl4Proofs.P3.AbsSlot th sl ∧ ∃ c, Fl4Proofs.P3.capAt m (Fl4Proofs.P3.cslotAddr sl) = ok c ∧ Fl4Proofs.P3.CapRel c cap)
+    {sl : CslotPtr} {r : ObjRef} {md : Option Asid} (hh : HolderOkA σ sl.1)
+    (hcap : capsOfState σ sl = some (.archObjectCap (.pml4Cap r md))) (hm : md = none) :
+    ∃ f, σ.kheap r = some (.archObj (.pageMapL4 f)) ∧ ∀ i, UserPml4 i → f i = .invalidPML4E := by
+  obtain ⟨c, hab, hsl, hcv, hvc⟩ := vcap_of_holder hS hrel hh hcap
+  cases c <;> simp [Fl4Proofs.P3.absCap] at hab
+  rename_i p' mp a'
+  obtain ⟨hp', hmd⟩ := hab
+  subst hp'
+  obtain ⟨hL, -⟩ := hvc
+  have hmp : mp = false := by
+    cases mp
+    · rfl
+    · simp at hmd; rw [← hmd] at hm; simp at hm
+  obtain ⟨f, hkf, hrl⟩ := hPt.l4 p' (hL hmp)
+  refine ⟨f, hkf, fun i hi => ?_⟩
+  obtain ⟨i', hv, hc⟩ := idx_conv i
+  have hlt : i.toNat < 256 := hi
+  have hem := hN.empty _ hsl (by rw [hcv]; exact hmp) 4 p' (by rw [hcv]; rfl) i' (by simp; omega)
+  have hr := hrl i' (by omega)
+  rw [hc] at hr
+  cases hfi : f i
+  · rfl
+  all_goals (rw [hfi] at hr; exact absurd hr.1 hem)
+
+theorem vsCaps_pool {th : Fl4Proofs.P3.TypedHeap} (hR : VsRel P m ksb σ) (hS : VsSlotsW th P L4 L3 L2 L1 m)
+    (hrel : ∀ sl cap, HolderOkA σ sl.1 → capsOfState σ sl = some cap →
+      Fl4Proofs.P3.AbsSlot th sl ∧ ∃ c, Fl4Proofs.P3.capAt m (Fl4Proofs.P3.cslotAddr sl) = ok c ∧ Fl4Proofs.P3.CapRel c cap)
+    {sl : CslotPtr} {p : ObjRef} {b : Asid} (hh : HolderOkA σ sl.1)
+    (hcap : capsOfState σ sl = some (.archObjectCap (.asidPoolCap p b))) :
+    asidLowBitsOf b = 0 ∧ ∃ f, σ.kheap p = some (.archObj (.asidPool f)) := by
+  obtain ⟨c, hab, hsl, hcv, hvc⟩ := vcap_of_holder hS hrel hh hcap
+  cases c <;> simp [Fl4Proofs.P3.absCap] at hab
+  rename_i p' b'
+  obtain ⟨hp', hb'⟩ := hab
+  subst hp'; subst hb'
+  obtain ⟨⟨hP, -⟩, hb, -⟩ := hvc
+  refine ⟨?_, ?_⟩
+  · apply BitVec.eq_of_toNat_eq
+    unfold asidLowBitsOf Fl4Spec.ucast
+    simp only [BitVec.toNat_setWidth]
+    have : b'.bv.toNat % 512 = 0 := hb
+    simpa [asidLowLen] using this
+  · obtain ⟨f, hkf, -⟩ := hR.pool p' hP
+    exact ⟨f, hkf⟩
+
+theorem vsCaps_page {th : Fl4Proofs.P3.TypedHeap} (hS : VsSlotsW th P L4 L3 L2 L1 m)
+    (hrel : ∀ sl cap, HolderOkA σ sl.1 → capsOfState σ sl = some cap →
+      Fl4Proofs.P3.AbsSlot th sl ∧ ∃ c, Fl4Proofs.P3.capAt m (Fl4Proofs.P3.cslotAddr sl) = ok c ∧ Fl4Proofs.P3.CapRel c cap)
+    {sl : CslotPtr} {dev : Bool} {b : ObjRef} {R : CapRights} {mt : VMMapType} {sz : VMPageSize} {asid : Asid} {v : VSpaceRef}
+    (hh : HolderOkA σ sl.1)
+    (hcap : capsOfState σ sl = some (.archObjectCap (.pageCap dev b R mt sz (some (asid, v))))) :
+    UserPml4 (ucast 9 (getPml4Index v)) := by
+  obtain ⟨c, hab, hsl, hcv, hvc⟩ := vcap_of_holder hS hrel hh hcap
+  cases c <;> simp [Fl4Proofs.P3.absCap] at hab
+  rename_i p' sz' r' dev' m' ept' a' v'
+  obtain ⟨-, -, -, -, -, hm⟩ := hab
+  obtain ⟨-, -, huv⟩ := hvc
+  have hmp : m' = true := by
+    cases m'
+    · simp at hm
+    · rfl
+  subst hmp
+  simp at hm
+  obtain ⟨-, rfl⟩ := hm
+  exact userPml4_of_userV (huv rfl)
+
+/-- **`VsCapsA` from the x86 P3 relations**: the placed VSpace caps (`VsSlotsW`), the table relation (`PtRel`), the ASID pools (`VsRel`) and the
+emptiness of unmapped tables (`VsNamed.empty`), through the spec-to-Rust cap relation of the holder slots (`hrel`, L2's `BridgeX.holder_rel`). -/
+theorem VsCapsA.ofBridge {th : Fl4Proofs.P3.TypedHeap} (hR : VsRel P m ksb σ) (hPt : PtRel L4 L3 L2 L1 m σ) (hS : VsSlotsW th P L4 L3 L2 L1 m)
+    (hN : VsNamed th m ksb)
+    (hrel : ∀ sl cap, HolderOkA σ sl.1 → capsOfState σ sl = some cap →
+      Fl4Proofs.P3.AbsSlot th sl ∧ ∃ c, Fl4Proofs.P3.capAt m (Fl4Proofs.P3.cslotAddr sl) = ok c ∧ Fl4Proofs.P3.CapRel c cap) : VsCapsA σ where
+  pool sl p b hh hcap := vsCaps_pool hR hS hrel hh hcap
+  pml4 sl r md hh hcap hm := vsCaps_pml4 hPt hS hN hrel hh hcap hm
+  pt sl p md hh hcap := vsCaps_pt hPt hS hN hrel hh hcap
+  pd sl p md hh hcap := vsCaps_pd hPt hS hN hrel hh hcap
+  pdpt sl p md hh hcap := vsCaps_pdpt hPt hS hN hrel hh hcap
+  page sl dev b R mt sz asid v hh hcap := vsCaps_page hS hrel hh hcap
 
 end
 
