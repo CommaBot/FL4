@@ -3,6 +3,8 @@ P4 (DESIGN.md §9), confidentiality **C3d, the `ReplyRecv` precondition is satis
 with an idle endpoint `2`, a free Reply object `3`, no sender) the Reply branch `ReplyNone` holds, the Reply does nothing, and the receive with
 a Reply cap then satisfies `RecvReplyPreD` (the no-sender branch). So `ReplyRecvPre` (the per-state precondition of
 `replyRecv_reads_respects`) and the premises `hp`, `hr`, `hown`, `he` of that theorem hold together under `wAag gF ExL.lo`.
+**Note**: object `3` is used twice, as the Reply object of the first invocation (`r`) and as the Reply object the receive reserves (`r'`); this witness has the Reply do nothing
+(`ReplyNone`). The Reply that does something is `replyRecv_wit_plain` below.
 -/
 import Fl4ProofsA64.P4.ConfReplyRecv
 import Fl4ProofsA64.P4.ConfWitVar

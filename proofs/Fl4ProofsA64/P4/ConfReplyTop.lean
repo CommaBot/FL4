@@ -162,7 +162,9 @@ theorem excl_fault {aag : PASA L} {l : L} {p r d d' : ObjRef} {f : Fault} (hr : 
   rw [← e, hfs] at hft
   cases hft
 
-/-- The covered branches of `doReplyTransfer p r g`: the non-fault ones and the reply to a fault of a readable caller. -/
+/-- The covered branches of `doReplyTransfer p r g`: the non-fault ones and the reply to a fault of a readable caller. **Declared [S]**: a fault Reply whose caller is *not*
+readable is not covered (the mixed pair, a plain Reply in one run and a fault Reply in the other, needs only `write_unobs` on the caller's TCB, since every arm writes the
+readable Reply object and the unobserved caller's TCB; not written). -/
 def ReplyPre (aag : PASA L) (p r : ObjRef) (g : Bool) (σ : State Unit) : Prop :=
   ReplyPreNF aag p r g σ ∨ ∃ i : ObjRef × Fault, FaultReplyHead aag p r i.1 i.2 σ ∧ aag.canRead i.1
 

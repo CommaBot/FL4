@@ -87,7 +87,8 @@ theorem faultTcb_sc (f : Fault) (g : Bool) (x : Tcb) (lab : Data) (V : List Word
 
 /-! ### The head, the state function, the outcome -/
 
-/-- A Reply to a caller with a fault and no scheduling context; the sender's buffer (if any) is aligned and readable. -/
+/-- A Reply to a caller with a fault and no scheduling context; the sender's buffer (if any) is aligned and readable. The `sender` buffer clause is the buffer half
+of `BufRead` (`lookupIpcBuffer_send_buf` gives it from `PasRefined`, the sender readable and the buffer address aligned and not wrapping): **[P]**, derived in the `_inv` form at the top, not here. -/
 structure FaultReplyHead (aag : PASA L) (p r d : ObjRef) (f : Fault) (σ : State Unit) : Prop where
   reply : ∃ y, σ.kheap r = some (.reply y) ∧ y.replyTcb = some d
   caller : ∃ x, σ.kheap d = some (.tcb x) ∧ x.tcbState = .blockedOnReply r ∧ x.tcbSchedContext = none ∧ x.tcbFault = some f
