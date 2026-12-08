@@ -1,6 +1,6 @@
 /-
 P4 (DESIGN.md §9), x86_64 confidentiality **X-C0: `reads_equiv`, `affects_equiv`, `globals_equiv`** (l4v `InfoFlow.thy`, X64
-`ArchInfoFlow.thy`), the scheduler relation `SchedEqX`, the truncation `truncX` and `ReadsRespectsX`.
+`ArchInfoFlow.thy`), the scheduler relation `SchedEqX` and `ReadsRespectsX`.
 
 The clock (`curTime`, `consumedTime`, `domainTime`, `timeState`, `lastMachineTime`) and the work-unit counter are shared inputs.
 `irqMasks` is in `StatesEquivForX`. `x64CurrentCr3` and the TLB are not compared. No premises. No [J]/[P]/[W].
@@ -181,10 +181,7 @@ theorem SchedEqX.reads {aag : PASX L} {s t : State DetExt} (h : SchedEqX aag s t
   rw [e] at this
   exact this
 
-/-! ### Truncation and `reads_respects` -/
-
-/-- Forget the deterministic extension (l4v `truncate_state`). -/
-def truncX (s : State DetExt) : State Unit := State.mk s.toAbstractState ()
+/-! ### `reads_respects` -/
 
 /-- l4v `reads_respects aag l P f`. -/
 abbrev ReadsRespectsX {α : Type} (aag : PASX L) (l : L) (P : State DetExt → Prop) (f : NonDet (State DetExt) α) : Prop :=

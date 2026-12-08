@@ -147,7 +147,7 @@ theorem trans (h : StatesEquivForX P Q R S T s s') (h' : StatesEquivForX P Q R S
   releaseQueue := h.releaseQueue.trans h'.releaseQueue
 
 /-- The filtered-list equality shrinks with the predicate. -/
-theorem filter_decide_mono {α : Type} {P P' : α → Prop} (hP : ∀ x, P' x → P x) {l l' : List α}
+theorem xc_filter_mono {α : Type} {P P' : α → Prop} (hP : ∀ x, P' x → P x) {l l' : List α}
     (e : l.filter (fun t => decide (P t)) = l'.filter (fun t => decide (P t))) :
     l.filter (fun t => decide (P' t)) = l'.filter (fun t => decide (P' t)) := by
   have key : ∀ m : List α, m.filter (fun t => decide (P' t)) = (m.filter (fun t => decide (P t))).filter (fun t => decide (P' t)) := by
@@ -172,7 +172,7 @@ theorem mono (h : StatesEquivForX P Q R S T s s') (hP : ∀ x, P' x → P x) (hQ
   readyQueues := h.readyQueues.mono hS
   asids := fun a ha hr => h.asids a ha (hR a hr)
   fpu := h.fpu.mono hP
-  releaseQueue := filter_decide_mono hP h.releaseQueue
+  releaseQueue := xc_filter_mono hP h.releaseQueue
 
 end StatesEquivForX
 
