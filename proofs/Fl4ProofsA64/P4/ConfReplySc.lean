@@ -163,7 +163,81 @@ theorem doReplyTransfer_sc_out {p r d sc : ObjRef} {g : Bool} {σ : State Unit} 
     unfold NonDet.when
     rw [if_pos ⟨rfl, rfl⟩, nd_bind_one hdon]
     exact e1
-  sorry
+  -- the state after `replyRemove` and its facts
+  have eM : replyScMid σ p r d sc c n tl =
+      unlinkStep (donStep (unlinkScHead σ sc r c n tl) sc d p (scRepliesUpdate List.tail c) n xp x) d r := by
+    unfold replyScMid; rw [ep, ed]
+  have d3 : (replyScMid σ p r d sc c n tl).kheap d =
+      some (.tcb { { x with tcbSchedContext := some sc } with tcbState := .inactive }) := by
+    rw [eM, unlinkStep_facts k2r k2d, blockStep_kheap, Function.update_self]
+  have sc3 : (replyScMid σ p r d sc c n tl).kheap sc =
+      some (.schedContext { scRepliesUpdate List.tail c with scTcb := some d } n) := by
+    rw [eM, unl_other sd rsc.symm]
+    unfold donStep
+    rw [updK_kheap, Function.update_of_ne sd, updK_kheap, Function.update_self]
+  have cur3 : (replyScMid σ p r d sc c n tl).curThread = σ.curThread := by
+    rw [eM]; unfold unlinkStep; rw [blockStep_cur]
+    show (donMid (unlinkScHead σ sc r c n tl) p xp).curThread = _
+    rw [donMid_cur]; exact (ush_sa σ sc r c n tl).2.1
+  have time3 : (replyScMid σ p r d sc c n tl).curTime = σ.curTime := by
+    rw [eM]; unfold unlinkStep; rw [blockStep_curTime]
+    show (donMid (unlinkScHead σ sc r c n tl) p xp).curTime = _
+    rw [donMid_curTime]; exact (ush_sa σ sc r c n tl).2.2
+  have nsw3 : NoSwitch (replyScMid σ p r d sc c n tl) := by
+    rw [eM]; unfold unlinkStep
+    exact blockStep_noSwitch (σ := updK (donStep (unlinkScHead σ sc r c n tl) sc d p (scRepliesUpdate List.tail c) n xp x) r
+      (.reply { replyAt (donStep (unlinkScHead σ sc r c n tl) sc d p (scRepliesUpdate List.tail c) n xp x) r with replyTcb := none }))
+      (donMid_noSwitch hq1 p xp) _ _ _
+  obtain ⟨xs, xr, hks, hkr, hxe⟩ := doIpcTransfer_regs_eq (σ := replyScMid σ p r d sc c n tl) (snd := p) (rcv := d) none 0 g
+    (h.xfer c n tl hsc hl)
+  have hxr : xr = { { x with tcbSchedContext := some sc } with tcbState := .inactive } := by
+    have := d3.symm.trans hkr
+    simp only [Option.some.injEq, KernelObject.tcb.injEq] at this
+    exact this.symm
+  have hxsc : (xferTcb xs xr 0).tcbSchedContext = some sc := by rw [(xferTcb_keep xs xr 0).2, hxr]
+  have hd4 : (updK (replyScMid σ p r d sc c n tl) d (.tcb (xferTcb xs xr 0))).kheap d = some (.tcb (xferTcb xs xr 0)) := by
+    rw [updK_kheap, Function.update_self]
+  have hd4' : d ≠ (updK (replyScMid σ p r d sc c n tl) d (.tcb (xferTcb xs xr 0))).curThread := by
+    show d ≠ (replyScMid σ p r d sc c n tl).curThread
+    rw [cur3]; exact h.dcur
+  have k5d : (updK (updK (replyScMid σ p r d sc c n tl) d (.tcb (xferTcb xs xr 0))) d
+      (.tcb { xferTcb xs xr 0 with tcbState := .running })).kheap d = some (.tcb { xferTcb xs xr 0 with tcbState := .running }) := by
+    rw [updK_kheap, Function.update_self]
+  have sc5 : (updK (updK (replyScMid σ p r d sc c n tl) d (.tcb (xferTcb xs xr 0))) d
+      (.tcb { xferTcb xs xr 0 with tcbState := .running })).kheap sc =
+      some (.schedContext { scRepliesUpdate List.tail c with scTcb := some d } n) := by
+    rw [updK_kheap, Function.update_of_ne sd, updK_kheap, Function.update_of_ne sd]; exact sc3
+  have nsw5 : NoSwitch (updK (updK (replyScMid σ p r d sc c n tl) d (.tcb (xferTcb xs xr 0))) d
+      (.tcb { xferTcb xs xr 0 with tcbState := .running })) := nsw3
+  have time5 : (updK (updK (replyScMid σ p r d sc c n tl) d (.tcb (xferTcb xs xr 0))) d
+      (.tcb { xferTcb xs xr 0 with tcbState := .running })).curTime = σ.curTime := time3
+  have et4 : tcbAt (updK (replyScMid σ p r d sc c n tl) d (.tcb (xferTcb xs xr 0))) d = xferTcb xs xr 0 := by
+    simp only [tcbAt, hd4]
+  have exo : xferObj p d 0 (replyScMid σ p r d sc c n tl) = .tcb (xferTcb xs xr 0) := by
+    unfold xferObj tcbOf; rw [hks, hkr]; rfl
+  have hrf := h.refillOk c n hsc
+  unfold doReplyTransfer
+  rw [nd_bind_one (getReplyTcb_eq hy), hback]
+  simp only [NonDet.maybeM]
+  rw [nd_bind_one (getThreadState_eq hx), hst]
+  dsimp only
+  rw [nd_bind_one (assert_true rfl σ), nd_bind_one hrr, nd_bind_one (getTcbObjRef_eq d3)]
+  dsimp only
+  rw [nd_bind_one (ifSporadic_nop sc3 hspor), nd_bind_one (threadGet_eq _ d3)]
+  dsimp only
+  rw [hf]
+  dsimp only
+  rw [nd_bind_one hxe, nd_bind_one (setRun_eq hd4 hd4'), nd_bind_one (getTcbObjRef_eq k5d), nd_bind_one (getThreadState_eq k5d)]
+  dsimp only
+  rw [hxsc]
+  unfold NonDet.when
+  rw [if_pos ⟨Option.some_ne_none _, rfl⟩]
+  rw [nd_bind_one (show NonDet.assertOpt (some sc) _ = ({(sc, _)}, False) from rfl), nd_bind_one (getSchedContext_eq' sc5), nd_gets_bind]
+  dsimp only
+  rw [time5, if_pos hrf, possibleSwitchTo_eq k5d nsw5]
+  unfold replyScStep runSwStep
+  rw [exo, et4]
+  rfl
 
 end
 
