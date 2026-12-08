@@ -4,6 +4,7 @@ P4 (DESIGN.md §9), confidentiality **the diagonal two-label policy `gD` for the
 -/
 import Fl4ProofsA64.P4.ConfWitOut
 import Fl4ProofsA64.P4.ConfWitEmb
+import Fl4ProofsA64.P4.ConfWitTcbPerf
 
 namespace Fl4ProofsA64.P4
 
@@ -12,27 +13,12 @@ open Classical
 
 noncomputable section
 
-/-- The diagonal graph: every label has every authority over itself. -/
-def gD : AuthGraph ExL := {x | x.1 = x.2.2}
-
 theorem gD_wf : (wAag gD ExL.lo).PolicyWf := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals intros
   all_goals simp_all [wAag, gD]
 
-theorem gD_policyWfNI : PolicyWfNI (wAag gD ExL.lo) where
-  wfAll := fun l _ => by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    all_goals intros
-    all_goals simp_all [wAag, gD]
-  distinct := fun _ => ⟨ExL.lo, rfl⟩
-  schedMutual := fun a b h hne => absurd (show a = b from h) hne
-
-theorem gD_hidden : ¬ (wAag gD ExL.lo).canRead (0 : ObjRef) := fun h => by
-  have all : ∀ d, SubjectReads gD ExL.lo d → d = ExL.lo := fun d hd => by
-    induction hd <;> simp_all [gD]
-  have := all _ h
-  simp [wAag] at this
+theorem gD_policyWfNI : PolicyWfNI (wAag gD ExL.lo) := gD_wfNI
 
 /-- Every witness state is `PasRefined` for the policy `gD`. -/
 theorem wit_refinedD {σ : State Unit} (S : WitSt σ) : PasRefined (wAag gD ExL.lo) σ := by

@@ -2957,6 +2957,10 @@ import Fl4ProofsA64.P4.ConfTruncArch
 import Fl4ProofsA64.P4.ConfWitRdCtx
 import Fl4ProofsA64.P4.ConfWitTcbPerf
 import Fl4ProofsA64.P4.ConfWitSchedSome
+import Fl4ProofsA64.P4.ConfWitPol
+import Fl4ProofsA64.P4.ConfWitSetDom
+import Fl4ProofsA64.P4.ConfWitIrqCtl
+import Fl4ProofsA64.P4.ConfWitUntyped
 import Fl4ProofsA64.P4.ConfWitEmb
 import Fl4ProofsA64.P4.ConfWitCNodeD
 import Fl4ProofsA64.P4.ConfWitDelete
