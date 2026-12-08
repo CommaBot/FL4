@@ -289,6 +289,9 @@ theorem tiF_snd (pl : SenderPayload) (hg : pl.senderCanGrant = false) (hs : Q .s
   · exact ⟨by decide, fun _ => ⟨rfl, hs⟩⟩
   · exact ⟨by decide, fun _ => ⟨rfl, hc hr⟩⟩, fun _ => rfl, rfl⟩
 
+theorem tiF_reply : TI Q 5 (tcbF (.blockedOnReply 3) none) :=
+  ⟨fun o a m => by simp [tcbF, tcbStToAuth] at m, fun _ => rfl, rfl⟩
+
 /-! ### The policy the witnesses are generic over -/
 
 /-- What the outcome witnesses use of a policy `aag` with subject `l`: the notification `0` is hidden, the objects of a state of the

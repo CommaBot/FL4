@@ -1,10 +1,19 @@
 /-
 P4 (DESIGN.md §9), confidentiality **scheduling-context witnesses** (donation round 2): the family `jS` of `ConfWitFam` with a
 scheduling context `7` owned by one thread, `donM p σ`; the scheduler action is `resumeCurThread` and the current thread is `1` (so
-`NoSwitch` holds concretely) and the context's Reply stack is empty (`FreshStack` holds concretely), its `scSporadic` is `false`.
+`NoSwitch` holds concretely) and the context's Reply stack is empty in the witnesses (the heads no longer require it: `FreshStack` is removed in C3d), its `scSporadic` is `false`.
 The four heads of the donating branches hold in members of the family, and the states are `PasRefined` (`WitSt` with a context,
 `wit_refined`); the donating Send has a full outcome witness: pre-state `PasRefined`, `AcInvQcapA`, `EpCapPre`, both runs have an
 outcome, `ReadsEquiv`, post-states `PasRefined`. No premises.
+
+In every receive-side state (`donM 5 …`) the current thread `1` has no scheduling context; the context `7` belongs to the sender `5`.
+
+Round 3: the same statement holds under any `WitAag` policy (`DonOutcome`, `sendIpc_donate_core_gen`); `sendIpc_donate_outcome3` is
+the **cross-label** donation (under `aag3` the `lo` sender's context moves to the `mid` receiver). The other three heads have full
+outcome witnesses too: `receiveIpc_sc_core_gen` (a receive from a sender that owns a context; the current thread `1` has none; under
+`aag4` the owner `5` is `mid`), `sendIpc_calldon_outcome` and `receiveIpc_calldon_outcome`. **Declared limit**: the last two are under
+the one-label policy only (the cross-label Call needs `Good` through the unlink, push and bind steps); a Reply object may now carry
+`replySc = some s` (`WitObj`), and `tops_don_wit` shows the preconditions of the four donating tops are satisfiable.
 -/
 import Fl4ProofsA64.P4.ConfWitOut
 import Fl4ProofsA64.P4.ConfWitLab
@@ -18,9 +27,11 @@ open Classical
 
 noncomputable section
 
-/-- The scheduling context `7` of the thread `p`: not sporadic, empty Reply stack. -/
+/-- The scheduling context `7` of the thread `p`: not sporadic, empty Reply stack, one refill that is ready and sufficient. -/
 def scW (p : ObjRef) : SchedContext :=
-  { (Classical.ofNonempty : SchedContext) with scTcb := some p, scReplies := [], scSporadic := false, scYieldFrom := none }
+  { (Classical.ofNonempty : SchedContext) with
+    scTcb := some p, scReplies := [], scSporadic := false, scYieldFrom := none
+    scRefills := [{ rTime := 0, rAmount := MIN_BUDGET }] }
 
 /-- The state with the current thread replaced. -/
 def curUpd (s : State Unit) (c : ObjRef) : State Unit := { s with curThread := c }
@@ -124,7 +135,7 @@ theorem don_call_head (o : Notification) : DonCallHead 1 2 5 3 false 7 (donM 1 (
     rw [d1k1] at h
     simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
     subst h; rfl
-  ctx := ⟨scW 1, 0, donM_k7 (by decide), rfl, rfl, rfl⟩
+  ctx := ⟨scW 1, 0, donM_k7 (by decide), rfl, rfl, fun r0 rs h => by simp [scW] at h⟩
   quiet := donM_quiet _ _
   dcur := by show (5 : ObjRef) ≠ 1; decide
 
@@ -152,7 +163,7 @@ theorem don_recv_sc_head (o : Notification) : RecvScHead 1 2 5 plP 7 (donM 5 (jS
 theorem don_recv_call_head (o : Notification) : DonRecvCall 1 2 5 3 clP 7 (donM 5 (jS (fRecv clP o))) where
   toSendHeadG := don_recv_head clP rfl o
   reply := ⟨defaultReply, d5k3 _, rfl⟩
-  ctx := ⟨scW 5, 0, donM_k7 (by decide), rfl, rfl, rfl⟩
+  ctx := ⟨scW 5, 0, donM_k7 (by decide), rfl, rfl, fun r0 rs h => by simp [scW] at h⟩
   calleeNoSc := fun x h => by
     rw [d5k1] at h
     simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
@@ -161,7 +172,7 @@ theorem don_recv_call_head (o : Notification) : DonRecvCall 1 2 5 3 clP 7 (donM 
   isCall := rfl
   grant := Or.inr rfl
 
-/-- **The four heads are satisfiable**, each in a `PasRefined` state of the family (with `NoSwitch`, `FreshStack` and a non-sporadic
+/-- **The four heads are satisfiable**, each in a `PasRefined` state of the family (with `NoSwitch` and a non-sporadic
 context holding concretely). -/
 theorem donation_heads_sat (o : Notification) (ho : o = nIdle ∨ o = nAct) :
     (PasRefined (wAag gF ExL.lo) (donM 1 (jS (fSend none o))) ∧ DonHead 1 2 5 false 7 (donM 1 (jS (fSend none o)))) ∧
@@ -275,7 +286,7 @@ theorem donM_equiv {L : Type} {aag : PASA L} {l : L} {s t : State Unit} (hI : Re
   exact ⟨(w2.1.schedUpd_same _).curUpd_same _, ((w2.2.schedUpd_any _ _).curUpd_same _)⟩
 
 /-- **A Send that donates its context, on a state of the family with a scheduling context** (the head of `sendIpc_donate_*`
-holds, `NoSwitch`, `FreshStack` and the non-sporadic context hold concretely): both pre-states are `PasRefined`, `AcInvQcapA`,
+holds, `NoSwitch` and the non-sporadic context hold concretely): both pre-states are `PasRefined`, `AcInvQcapA`,
 `EpCapPre`; the two differ and are `ReadsEquiv`; both runs have an outcome, the outcomes are `ReadsEquiv`, differ at the notification
 `0`, and are `PasRefined`. -/
 theorem sendIpc_donate_outcome :
@@ -538,17 +549,34 @@ theorem donStep_witSt {σ : State Unit} (S : WitSt σ) {sc d f : ObjRef} {c : Sc
     (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨_, n, rfl, hsc0, fun t h => by cases h; exact hd0, hc, hy⟩))))))
   exact S3.upd d (ko := .tcb { xd with tcbSchedContext := some sc }) (Or.inr (Or.inl ⟨_, rfl, hd0, witTcb_sc wd hsc0⟩))
 
+theorem clearOld_witSt {σ : State Unit} (S : WitSt σ) {c : SchedContext}
+    (hn : ∀ r0 rs, c.scReplies = r0 :: rs → ∃ y0, σ.kheap r0 = some (.reply y0)) : WitSt (clearOld σ c) := by
+  unfold clearOld
+  cases h : c.scReplies with
+  | nil => exact S
+  | cons r0 rs =>
+    obtain ⟨y0, hy0⟩ := hn r0 rs h
+    obtain ⟨h00, -, h0t⟩ := S.rep r0 y0 hy0
+    dsimp only
+    have e : replyAt σ r0 = y0 := by simp only [replyAt, hy0]
+    rw [e]
+    exact S.upd r0 (ko := .reply { y0 with replySc := none }) (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, h00, (fun s h => nomatch h), h0t⟩))))
+
 theorem WitSt.of_bind {σ : State Unit} (S : WitSt σ) {sc r : ObjRef} {c : SchedContext} {n : Nat} {y : Reply} (hsc0 : sc ≠ 0) (hr0 : r ≠ 0)
-    (ht : ∀ t, c.scTcb = some t → t ≠ 0) (hyf : c.scYieldFrom = none) (hyt : ∀ t, y.replyTcb = some t → t ≠ 0) :
+    (ht : ∀ t, c.scTcb = some t → t ≠ 0) (hyf : c.scYieldFrom = none) (hyt : ∀ t, y.replyTcb = some t → t ≠ 0)
+    (hrs : ∀ r' ∈ c.scReplies, r' ≠ 0) (hn : ∀ r0 rs, c.scReplies = r0 :: rs → ∃ y0, σ.kheap r0 = some (.reply y0)) :
     WitSt (bindStep σ sc r c n y) :=
-  (S.upd sc (ko := .schedContext { c with scReplies := [r] } n)
+  ((clearOld_witSt S hn).upd sc (ko := .schedContext { c with scReplies := r :: c.scReplies } n)
     (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨_, n, rfl, hsc0, ht, fun r' hr' => by
-      rw [List.mem_singleton.1 hr']; exact hr0, hyf⟩))))))).upd r (ko := .reply { y with replySc := some sc })
-    (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, hr0, fun s h => by cases h; exact hsc0, hyt⟩))))
+      rcases List.mem_cons.1 hr' with rfl | h
+      · exact hr0
+      · exact hrs r' h, hyf⟩))))))).upd r (ko := .reply { y with replySc := some sc })
+    (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, hr0, (fun s h => by cases h; exact hsc0), hyt⟩))))
 
 theorem replyDonStep_witSt {σ : State Unit} (S : WitSt σ) {p d r sc : ObjRef} {c : SchedContext} {n : Nat} {xp xd : Tcb} {y : Reply}
     (hp : σ.kheap p = some (.tcb xp)) (hd : σ.kheap d = some (.tcb xd)) (hy : σ.kheap r = some (.reply y))
-    (hsc : σ.kheap sc = some (.schedContext c n)) (pd : p ≠ d) : WitSt (replyDonStep σ p d r sc c n xp xd y) := by
+    (hsc : σ.kheap sc = some (.schedContext c n)) (hk : StackOk r c σ) (pd : p ≠ d) :
+    WitSt (replyDonStep σ p d r sc c n xp xd y) := by
   have pr : p ≠ r := fun e => by rw [e, hy] at hp; cases hp
   have dr : d ≠ r := fun e => by rw [e, hy] at hd; cases hd
   have ps : p ≠ sc := fun e => by rw [e, hsc] at hp; cases hp
@@ -557,47 +585,92 @@ theorem replyDonStep_witSt {σ : State Unit} (S : WitSt σ) {p d r sc : ObjRef} 
   obtain ⟨hr0, -, hyt⟩ := S.rep _ _ hy
   obtain ⟨hp0, -⟩ := S.tcb _ _ hp
   obtain ⟨S1, hP, hPc⟩ := S.of_push hp hy pr
+  have hn : ∀ r0 rs, c.scReplies = r0 :: rs → ∃ y0, (replyPushStep σ p r).kheap r0 = some (.reply y0) :=
+    fun r0 rs h => (hk.pushed hp hy r0 rs h).2
   have S2 : WitSt (bindStep (replyPushStep σ p r) sc r c n { y with replyTcb := some p }) :=
-    S1.of_bind hsc0 hr0 ht hyf (fun t h => by cases h; exact hp0)
+    S1.of_bind hsc0 hr0 ht hyf (fun t h => by cases h; exact hp0) hrs hn
   have hf : (bindStep (replyPushStep σ p r) sc r c n { y with replyTcb := some p }).kheap p =
       some (.tcb { xp with tcbState := .blockedOnReply r }) := by
-    unfold bindStep; rw [updK_other pr, updK_other ps]; exact hPc
+    unfold bindStep
+    rw [updK_other pr, updK_other ps, clearOld_kheap (fun r0 rs h e => by
+      obtain ⟨y0, hy0⟩ := hn r0 rs h; rw [← e, hPc] at hy0; cases hy0)]
+    exact hPc
   have hd' : (bindStep (replyPushStep σ p r) sc r c n { y with replyTcb := some p }).kheap d = some (.tcb xd) := by
-    unfold bindStep; rw [updK_other dr, updK_other ds, hP d (Ne.symm pd) dr]; exact hd
-  exact donStep_witSt S2 hf hd' hsc0 (fun r' hr' => by rw [List.mem_singleton.1 hr']; exact hr0) hyf
+    unfold bindStep
+    rw [updK_other dr, updK_other ds, clearOld_kheap (fun r0 rs h e => by
+      obtain ⟨y0, hy0⟩ := hn r0 rs h; rw [← e, hP d (Ne.symm pd) dr, hd] at hy0; cases hy0), hP d (Ne.symm pd) dr]
+    exact hd
+  exact donStep_witSt S2 hf hd' hsc0 (fun r' hr' => by
+    rcases List.mem_cons.1 hr' with rfl | h
+    · exact hr0
+    · exact hrs r' h) hyf
 
 /-! ### Item 3: the donating Call and the receive of a donating Call (one-label policy) -/
 
-theorem callDonStep_kheap_other {σ : State Unit} {p e d r sc x : ObjRef} {badge : Badge} (hp : x ≠ p) (hd : x ≠ d) (he : x ≠ e)
-    (hr : x ≠ r) (hsc : x ≠ sc) : (callDonStep σ p e d r badge sc).kheap x = σ.kheap x := by
-  simp [callDonStep, runSwStep, swStep_kheap, replyDonStep, donStep, donMid_kheap, bindStep, replyPushStep, unlinkStep, blockStep_kheap,
-    xferStep, deqStep, updK_kheap, Function.update_of_ne, hp, hd, he, hr, hsc]
+theorem runSwStep_kheap_ne {σ : State Unit} {d y : ObjRef} {x : Tcb} (h : y ≠ d) : (runSwStep σ d x).kheap y = σ.kheap y := by
+  unfold runSwStep; rw [swStep_kheap, updK_kheap, Function.update_of_ne h]
 
-theorem recvDonStep_kheap_other {σ : State Unit} {p e d r sc x : ObjRef} {badge : Badge} (hp : x ≠ p) (hd : x ≠ d) (he : x ≠ e)
-    (hr : x ≠ r) (hsc : x ≠ sc) : (recvDonStep σ p e d r badge sc).kheap x = σ.kheap x := by
-  simp [recvDonStep, replyDonStep, donStep, donMid_kheap, bindStep, replyPushStep, blockStep_kheap, rxStep, deqStep, updK_kheap,
-    Function.update_of_ne, hp, hd, he, hr, hsc]
+/-- A notification of `σ` is untouched by the donating Call (every write is to a thread, the endpoint, a Reply object or the context). -/
+theorem callDon_notification {σ : State Unit} {p e d r sc x : ObjRef} {cg : Bool} {o : Notification} (h : DonCallHead p e d r cg sc σ)
+    (badge : Badge) (hx : σ.kheap x = some (.notification o)) :
+    (callDonStep σ p e d r badge sc).kheap x = some (.notification o) := by
+  obtain ⟨c, n, xp, xd, y, hsc2, hcp, hsp, hks, hp2, hxp, hxf, hd2, hxd, hy2, es⟩ := callDon_facts h badge
+  obtain ⟨q, hq⟩ := h.ep
+  obtain ⟨-, xs, xr1, hks', hkr1, -⟩ := h.xfer
+  obtain ⟨c0, n0, hsc0, -⟩ := h.ctx
+  obtain ⟨y0, hy0, -⟩ := h.reply
+  have xd' : x ≠ d := fun e' => by rw [e', hkr1] at hx; cases hx
+  have xe : x ≠ e := fun e' => by rw [e', hq] at hx; cases hx
+  have xr : x ≠ r := fun e' => by rw [e', hy0] at hx; cases hx
+  have xp' : x ≠ p := fun e' => by rw [e', hks'] at hx; cases hx
+  have xs : x ≠ sc := fun e' => by rw [e', hsc0] at hx; cases hx
+  have ha := (prefix_facts h.toRecvHead badge).2.2.2.2
+  have hxU : (unlinkStep (xferStep σ p e d badge) d r).kheap x = some (.notification o) := by
+    rw [unl_other xd' xr, ha.rest x xd' xe]; exact hx
+  rw [es, runSwStep_kheap_ne xd', replyDonStep_other xp' xd' xr xs (fun r0 rs h0 e' => by
+    obtain ⟨-, y1, hy1⟩ := hks r0 rs h0; rw [← e', hxU] at hy1; cases hy1)]
+  exact hxU
+
+theorem recvDon_notification {σ : State Unit} {p e d r sc x : ObjRef} {pl : SenderPayload} {o : Notification}
+    (h : DonRecvCall p e d r pl sc σ) (hx : σ.kheap x = some (.notification o)) :
+    (recvDonStep σ p e d r pl.senderBadge sc).kheap x = some (.notification o) := by
+  obtain ⟨c, n, xd, xp, y, hsc1, hcp, hsp, hks, hxd, hxds, hxp, hxps, hy1, es⟩ := recvDon_facts h
+  obtain ⟨q, hq⟩ := h.ep
+  obtain ⟨-, -, xr, -, hkr, -⟩ := h.xfer
+  obtain ⟨c0, n0, hsc0, -⟩ := h.ctx
+  obtain ⟨y0, hy0, -⟩ := h.reply
+  have f := recv_facts_g h.toSendHeadG
+  obtain ⟨-, xs, -, hks', -⟩ := h.xfer
+  have xp' : x ≠ p := fun e' => by rw [e', hkr] at hx; cases hx
+  have xe : x ≠ e := fun e' => by rw [e', hq] at hx; cases hx
+  have xr' : x ≠ r := fun e' => by rw [e', hy0] at hx; cases hx
+  have xd' : x ≠ d := fun e' => by rw [e', hks'] at hx; cases hx
+  have xs' : x ≠ sc := fun e' => by rw [e', hsc0] at hx; cases hx
+  have hxU : (rxStep σ p e d pl.senderBadge).kheap x = some (.notification o) := by rw [f.rest x xp' xe]; exact hx
+  rw [es, replyDonStep_other xd' xp' xr' xs' (fun r0 rs h0 e' => by
+    obtain ⟨-, y1, hy1'⟩ := hks r0 rs h0; rw [← e', hxU] at hy1'; cases hy1')]
+  exact hxU
 
 theorem callDonStep_witSt (o : Notification) (ho : o = nIdle ∨ o = nAct) :
     WitSt (callDonStep (donM 1 (jS (fSend (some 3) o))) 1 2 5 3 7 7) := by
   have Sw : WitSt (donM 1 (jS (fSend (some 3) o))) := donM_witSt (jS_witSt (fSend_ok (some 3)
     (fun _ h => by simp only [Option.some.injEq] at h; subst h; decide) o (ntfn_ok ho))) (k1_of _) (by decide)
-  obtain ⟨c, n, xp, xd, y, hsc2, hcp, hsp, hs, hp2, hxp, hxf, hd2, hxd, hy2, es⟩ := callDon_facts (don_call_head o) 7
+  obtain ⟨c, n, xp, xd, y, hsc2, hcp, hsp, hks, hp2, hxp, hxf, hd2, hxd, hy2, es⟩ := callDon_facts (don_call_head o) 7
   rw [es]
   obtain ⟨S1, x5, hx5, w5⟩ := Sw.of_xfer (e := 2) (snd := 1) (rcv := 5) (d1k2 _) (d1k1 _) (d1k5 _) 5 7
   have h3 : (xferStep (donM 1 (jS (fSend (some 3) o))) 1 2 5 7).kheap 3 = some (.reply (fSend (some 3) o).rp) := by
     rw [(prefix_facts (don_call_head o).toRecvHead 7).2.2.2.2.rest 3 (by decide) (by decide)]; exact d1k3 _
   obtain ⟨S2, hU, hUr, hUd⟩ := S1.of_unlink hx5 h3 (by decide)
-  exact (replyDonStep_witSt S2 hp2 hd2 hy2 hsc2 (by decide)).of_runSw' (by decide)
+  exact (replyDonStep_witSt S2 hp2 hd2 hy2 hsc2 hks (by decide)).of_runSw' (by decide)
     (witTcb_sc (S2.tcb _ _ hd2).2 (S2.scObj hsc2).1)
 
 theorem recvDonStep_witSt (o : Notification) (ho : o = nIdle ∨ o = nAct) :
     WitSt (recvDonStep (donM 5 (jS (fRecv clP o))) 1 2 5 3 clP.senderBadge 7) := by
   have Sw : WitSt (donM 5 (jS (fRecv clP o))) := donM_witSt (jS_witSt (fRecv_ok clP o (ntfn_ok ho))) (k5_of _) (by decide)
-  obtain ⟨c, n, xd, xp, y, hsc1, hcp, hsp, hs, hxd, hxds, hxp, hxps, hy1, es⟩ := recvDon_facts (don_recv_call_head o)
+  obtain ⟨c, n, xd, xp, y, hsc1, hcp, hsp, hks, hxd, hxds, hxp, hxps, hy1, es⟩ := recvDon_facts (don_recv_call_head o)
   rw [es]
   obtain ⟨S1, x1, hx1, w1⟩ := Sw.of_xfer (e := 2) (snd := 5) (rcv := 1) (d5k2 _) (d5k5 _) (d5k1 _) 5 clP.senderBadge
-  exact replyDonStep_witSt S1 hxd hxp hy1 hsc1 (by decide)
+  exact replyDonStep_witSt S1 hxd hxp hy1 hsc1 hks (by decide)
 
 /-- The statement of the donating-Call witness (one-label policy). -/
 def CallDonOutcome : Prop :=
@@ -640,11 +713,10 @@ theorem sendIpc_calldon_outcome : CallDonOutcome := by
       (sendIpc (Z := Unit) true true 7 false true true 1 2 (donM 1 (jS (fSend (some 3) nAct)))).1 := by
     rw [sendIpc_calldon_out (don_call_head nAct) true (Or.inr rfl) true 7]; rfl
   have k0 : ∀ o, (callDonStep (donM 1 (jS (fSend (some 3) o))) 1 2 5 3 7 7).kheap 0 = some (.notification o) := fun o => by
-    rw [callDonStep_kheap_other (by decide) (by decide) (by decide) (by decide) (by decide), donM_kn (by decide) (by decide)]
-    simp [jS_kheap, jK, fSend, fBase]
+    exact callDon_notification (don_call_head o) 7 (by rw [donM_kn (by decide) (by decide)]; simp [jS_kheap, jK, fSend, fBase])
   refine ⟨fun o ho => ⟨Rw o ho, (Sw o ho).invQ ((jS_witQ (fSend_q (some 3) o)).donM (k1_of _) (by simp [jS_kheap, jK]) (by decide)),
     epCapPre_donM (by simp [wAag]) (hok o ho) (fSend_q (some 3) o) (k1_of _) (by decide) (Or.inl rfl) (Rw o ho), don_call_head o⟩,
-    D.1, ?_, _, _, ms, mt, (sendIpc_calldon_reads_respects _ ExL.lo 1 2 5 3 7 (gF_canRead (by decide)) (gF_canRead (by decide)) true 7
+    D.1, ?_, _, _, ms, mt, (sendIpc_calldon_reads_respects _ ExL.lo 1 2 5 3 7 (gF_canRead (by decide)) (gF_canRead (by decide)) (gF_canRead (by decide)) true 7
       false true (Or.inr rfl) _ _ D.1 D.2 (don_call_head nIdle) (don_call_head nAct) _ ms _ mt).2.1, k0 nIdle, k0 nAct,
     wit_refined (callDonStep_witSt nIdle (Or.inl rfl)), wit_refined (callDonStep_witSt nAct (Or.inr rfl))⟩
   intro h
@@ -667,11 +739,10 @@ theorem receiveIpc_calldon_outcome : RecvCallDonOutcome := by
       (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 rwF) true (.replyCap 3 {}) (donM 5 (jS (fRecv clP nAct)))).1 := by
     rw [receiveIpc_calldon_out (don_recv_call_head nAct) 0 rwF {} true]; rfl
   have k0 : ∀ o, (recvDonStep (donM 5 (jS (fRecv clP o))) 1 2 5 3 clP.senderBadge 7).kheap 0 = some (.notification o) := fun o => by
-    rw [recvDonStep_kheap_other (by decide) (by decide) (by decide) (by decide) (by decide), donM_kn (by decide) (by decide)]
-    simp [jS_kheap, jK, fRecv, fBase]
+    exact recvDon_notification (don_recv_call_head o) (by rw [donM_kn (by decide) (by decide)]; simp [jS_kheap, jK, fRecv, fBase])
   refine ⟨fun o ho => ⟨Rw o ho, (Sw o ho).invQ ((jS_witQ (fRecv_q clP o)).donM (k5_of _) (by simp [jS_kheap, jK]) (by decide)),
     epCapPre_donM (by simp [wAag]) (hok o ho) (fRecv_q clP o) (k5_of _) (by decide) (Or.inr rfl) (Rw o ho), don_recv_call_head o⟩,
-    D.1, ?_, _, _, ms, mt, (receiveIpc_calldon_reads_respects _ ExL.lo 1 2 5 3 7 clP (gF_canRead (by decide)) 0 rwF {} true
+    D.1, ?_, _, _, ms, mt, (receiveIpc_calldon_reads_respects _ ExL.lo 1 2 5 3 7 clP (gF_canRead (by decide)) (gF_canRead (by decide)) 0 rwF {} true
       _ _ D.1 D.2 (don_recv_call_head nIdle) (don_recv_call_head nAct) _ ms _ mt).2.1, k0 nIdle, k0 nAct,
     wit_refined (recvDonStep_witSt nIdle (Or.inl rfl)), wit_refined (recvDonStep_witSt nAct (Or.inr rfl))⟩
   intro h
@@ -679,6 +750,20 @@ theorem receiveIpc_calldon_outcome : RecvCallDonOutcome := by
   rw [donM_kn (by decide) (by decide), donM_kn (by decide) (by decide)] at this
   simp [jS_kheap, jK, fRecv, fBase] at this
   exact pair_ne this
+
+/-- **The donating tops' preconditions are satisfiable**, in states of the family with a scheduling context (`PasRefined`, `AcInvQcapA`
+and `EpCapPre` come with them, `sendIpc_donate_outcome` and its siblings): a donating Send, a donating Call, a receive of a sender
+that owns a context, a receive of a donating Call. -/
+theorem tops_don_wit (o : Notification) :
+    SendDonPre (wAag gF ExL.lo) 1 2 true false false false (donM 1 (jS (fSend none o))) ∧
+    SendDonPre (wAag gF ExL.lo) 1 2 true true false true (donM 1 (jS (fSend (some 3) o))) ∧
+    RecvPreD (wAag gF ExL.lo) 1 2 true (donM 5 (jS (fRecv plP o))) ∧
+    RecvReplyPreD (wAag gF ExL.lo) 1 2 3 (donM 5 (jS (fRecv clP o))) := by
+  have p5 := gF_peer 5 (by decide)
+  have a : PartDon (wAag gF ExL.lo) 1 2 false (donM 1 (jS (fSend none o))) := ⟨(5, 7), don_head o, p5⟩
+  have b : PartCallDon (wAag gF ExL.lo) 1 2 false (donM 1 (jS (fSend (some 3) o))) := ⟨(5, 3, 7), don_call_head o, p5, gF_canRead (by decide)⟩
+  exact ⟨Or.inl a, Or.inl b, Or.inl (Or.inl (Or.inr ⟨(5, plP, 7), don_recv_sc_head o, p5⟩)),
+    Or.inl (Or.inl (Or.inr ⟨(5, clP, 7), don_recv_call_head o, p5, gF_canRead (by decide)⟩))⟩
 
 end
 

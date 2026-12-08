@@ -2908,6 +2908,14 @@ import Fl4ProofsA64.P4.ConfRecvDonate
 import Fl4ProofsA64.P4.ConfSendDonTop
 import Fl4ProofsA64.P4.ConfRecvDonTop
 import Fl4ProofsA64.P4.ConfWitDon
+import Fl4ProofsA64.P4.ConfDonTopInv
+import Fl4ProofsA64.P4.ConfReplyXfer
+import Fl4ProofsA64.P4.ConfReplyRemove
+import Fl4ProofsA64.P4.ConfReplySc
+import Fl4ProofsA64.P4.ConfWitReplySc
+import Fl4ProofsA64.P4.ConfReplyTop
+import Fl4ProofsA64.P4.ConfReplyRecv
+import Fl4ProofsA64.P4.ConfWitReply
 import Fl4ProofsA64.P4.ConfNoGrant
 import Fl4ProofsA64.P4.ConfRecvNoGrant
 import Fl4ProofsA64.P4.ConfWitXfer
@@ -2915,7 +2923,7 @@ import Fl4ProofsA64.P4.ConfWitWake
 import Fl4ProofsA64.P4.ConfWaitBlock
 import Fl4ProofsA64.P4.ConfCancel
 import Fl4ProofsA64.P4.ConfCancelReply
-import Fl4ProofsA64.P4.ConfReplyRemove
+import Fl4ProofsA64.P4.ConfReplyUnlinkSc
 import Fl4ProofsA64.P4.ConfCancelIpc
 import Fl4ProofsA64.P4.ConfWitCancel
 import Fl4ProofsA64.P4.ConfWitWait

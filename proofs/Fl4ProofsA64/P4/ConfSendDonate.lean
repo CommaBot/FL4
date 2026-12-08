@@ -5,7 +5,7 @@ transfer, `schedContextDonate` moves the sender's context `sc` to `d` (`ConfDona
 (`ConfSwitch`). `d` is readable (the partner of a readable endpoint).
 
 **Scope preconditions ([S], named in `DonHead`)**: `quiet` = `NoSwitch` (removal line not yet set); `sporadic`: the donated
-context is not sporadic, so the refill test is a no-op (**removed by round 2 `ConfRefill`**). No [J]/[P]/[W].
+context is not sporadic, so the refill test is a no-op (**to be removed by `ConfRefill` (deferred, not yet written)**). No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfSwitch
 import Fl4ProofsA64.P4.ConfIpcInv
@@ -20,14 +20,15 @@ noncomputable section
 variable {L : Type}
 
 /-- **The subject reads the scheduling context of a thread it reads**: the context's `schedBind` edge to its thread
-(`PasRefined`), then the policy's `schedBind` read rule. So the objects `DonHead`/`DonCallHead`/`DonRecvCall` fix are readable. -/
+(`PasRefined`), then the policy's `schedBind` read rule. So the objects `DonHead`/`DonCallHead`/`DonRecvCall` fix are readable. Not used by the branch theorems of this round (the
+branches read the owner through the partner's edge); reserved for `ConfRefill`, which needs the context's readability. -/
 theorem PasRefined.canRead_sc {aag : PASA L} {σ : State Unit} (hp : PasRefined aag σ) {t sc : ObjRef} {x : Tcb}
     (hx : σ.kheap t = some (.tcb x)) (hsc : x.tcbSchedContext = some sc) (ht : aag.canRead t) : aag.canRead sc :=
   .schedBind ht (hp.objs sc .schedBind t (.tcbSc t sc ⟨x, by simp [Fl4ProofsA64.P4.tcbOf, hx], hsc⟩))
 
 /-! ### The thread running again with its (donated) scheduling context -/
 
-/-- **[S] `sporadic`, removed by round 2 `ConfRefill`**: with a non-sporadic context the refill test is a no-op. -/
+/-- **[S] `sporadic`, to be removed by `ConfRefill` (deferred)**: with a non-sporadic context the refill test is a no-op. -/
 theorem ifCond_nop {σ : State Unit} {scp : ObjRef} {c : SchedContext} {n : Nat} (asst : Option Bool)
     (hk : σ.kheap scp = some (.schedContext c n)) (hs : c.scSporadic = false) :
     ifCondRefillUnblockCheck (Z := Unit) (some scp) (some false) asst σ = ({((), σ)}, False) := by

@@ -5,7 +5,7 @@ sender's refill test (`ifSporadicCurScAssertRefillUnblockCheck`) is a no-op, the
 (`ConfSwitch`). The sender is readable (the partner of a readable endpoint).
 
 **Scope preconditions ([S], fields of `RecvScHead`)**: `quiet` = `NoSwitch` (removal line not yet set); `ctx`'s non-sporadic
-context (**removed by round 2 `ConfRefill`**). No [J]/[P]/[W].
+context (**to be removed by `ConfRefill` (deferred, not yet written)**). No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfSendDonate
 import Fl4ProofsA64.P4.ConfRecvPartner
@@ -96,7 +96,7 @@ the receiver `p` has no context. -/
 structure DonRecvCall (p e d r : ObjRef) (pl : SenderPayload) (sc : ObjRef) (σ : State Unit) : Prop extends
     SendHeadG p e d pl (some sc) σ where
   reply : ∃ y, σ.kheap r = some (.reply y) ∧ y.replyTcb = none
-  ctx : ∃ c n, σ.kheap sc = some (.schedContext c n) ∧ c.scTcb = some d ∧ c.scSporadic = false ∧ c.scReplies = []
+  ctx : ∃ c n, σ.kheap sc = some (.schedContext c n) ∧ c.scTcb = some d ∧ c.scSporadic = false ∧ StackOk r c σ
   calleeNoSc : ∀ x, σ.kheap p = some (.tcb x) → x.tcbSchedContext = none
   quiet : NoSwitch σ
   isCall : pl.senderIsCall = true
@@ -109,7 +109,7 @@ def recvDonStep (σ : State Unit) (p e d r : ObjRef) (badge : Badge) (sc : ObjRe
 
 theorem recvDon_facts {p e d r sc : ObjRef} {pl : SenderPayload} {σ : State Unit} (h : DonRecvCall p e d r pl sc σ) :
     ∃ c n xd xp y, (rxStep σ p e d pl.senderBadge).kheap sc = some (.schedContext c n) ∧ c.scTcb = some d ∧
-      c.scSporadic = false ∧ c.scReplies = [] ∧ (rxStep σ p e d pl.senderBadge).kheap d = some (.tcb xd) ∧
+      c.scSporadic = false ∧ StackOk r c (rxStep σ p e d pl.senderBadge) ∧ (rxStep σ p e d pl.senderBadge).kheap d = some (.tcb xd) ∧
       xd.tcbSchedContext = some sc ∧ (rxStep σ p e d pl.senderBadge).kheap p = some (.tcb xp) ∧ xp.tcbSchedContext = none ∧
       (rxStep σ p e d pl.senderBadge).kheap r = some (.reply y) ∧
       recvDonStep σ p e d r pl.senderBadge sc = replyDonStep (rxStep σ p e d pl.senderBadge) d p r sc c n xd xp y := by
@@ -129,7 +129,13 @@ theorem recvDon_facts {p e d r sc : ObjRef} {pl : SenderPayload} {σ : State Uni
   have e1 : tcbAt (rxStep σ p e d pl.senderBadge) d = x2 := by simp only [tcbAt, hx2]
   have e2 : tcbAt (rxStep σ p e d pl.senderBadge) p = xp := by simp only [tcbAt, hxp]
   have e3 : replyAt (rxStep σ p e d pl.senderBadge) r = y := by simp only [replyAt, hy1]
-  refine ⟨c, n, x2, xp, y, hsc1, hcp, hsp, hs, hx2, hxs, hxp, by rw [hxpsc]; exact h.calleeNoSc xr hkr, hy1, ?_⟩
+  have hsR : StackOk r c (rxStep σ p e d pl.senderBadge) := fun r0 rs h0 => by
+    obtain ⟨r0r, y0, hy0⟩ := hs r0 rs h0
+    refine ⟨r0r, y0, ?_⟩
+    have r0p : r0 ≠ p := fun e' => by rw [e', hkr] at hy0; cases hy0
+    have r0e : r0 ≠ e := fun e' => by rw [e', hq] at hy0; cases hy0
+    rw [f.rest r0 r0p r0e]; exact hy0
+  refine ⟨c, n, x2, xp, y, hsc1, hcp, hsp, hsR, hx2, hxs, hxp, by rw [hxpsc]; exact h.calleeNoSc xr hkr, hy1, ?_⟩
   simp only [recvDonStep, scAt_eq hsc1, e1, e2, e3]
 
 theorem receiveIpc_calldon_out {p e d r sc : ObjRef} {pl : SenderPayload} {σ : State Unit} (h : DonRecvCall p e d r pl sc σ)
@@ -175,18 +181,18 @@ theorem receiveIpc_calldon_out {p e d r sc : ObjRef} {pl : SenderPayload} {σ : 
       fun b hb => by rw [hb]; exact push) _ (by simp)
 
 /-- **Receiving a Call that donates its context respects reads** (registers only, free Reply object; `NoSwitch`, non-sporadic
-context, `FreshStack`). -/
+context; the context `sc` is readable, so both runs have the same reply stack). -/
 theorem receiveIpc_calldon_reads_respects (aag : PASA L) (l : L) (p e d r sc : ObjRef) (pl : SenderPayload) (hd : aag.canRead d)
-    (badge : Badge) (R m : CapRights) (block : Bool) :
+    (hscr : aag.canRead sc) (badge : Badge) (R m : CapRights) (block : Bool) :
     ReadsRespects aag l (DonRecvCall p e d r pl sc)
       (receiveIpc p (.endpointCap e badge R) block (.replyCap r m) : SMonad Unit Unit) := by
   refine ReadsRespects.of_outcome_unit aag l (fun σ => recvDonStep σ p e d r pl.senderBadge sc)
     (fun σ h => congrArg Prod.fst (receiveIpc_calldon_out h badge R m block)) (fun s t hI hA hs ht => ?_)
   have w := recv_equiv_g hd hI hA hs.toSendHeadG ht.toSendHeadG
-  obtain ⟨c, n, xd, xp, y, hsc, -, -, -, hd1, -, hp1, -, hy1, es⟩ := recvDon_facts hs
-  obtain ⟨c', n', xd', xp', y', hsc', -, -, -, hd1', -, hp1', -, hy1', et⟩ := recvDon_facts ht
+  obtain ⟨c, n, xd, xp, y, hsc, -, -, hks, hd1, -, hp1, -, hy1, es⟩ := recvDon_facts hs
+  obtain ⟨c', n', xd', xp', y', hsc', -, -, hkt, hd1', -, hp1', -, hy1', et⟩ := recvDon_facts ht
   rw [es, et]
-  exact replyDonStep_equiv w.1 w.2 hd hs.toSendHeadG.xfer.1 hd1 hd1' hp1 hp1' hy1 hy1' hsc hsc'
+  exact replyDonStep_equiv w.1 w.2 hd hscr hs.toSendHeadG.xfer.1 hd1 hd1' hp1 hp1' hy1 hy1' hsc hsc' hks hkt
 
 end
 
