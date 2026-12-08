@@ -81,6 +81,83 @@ theorem handleFaultReply_out {σ : State Unit} {d : ObjRef} {x : Tcb} (hk : σ.k
   | timeout b => exact hfr_reg_san hk timeoutMessage V lab
   | archFault af => simp only [handleFaultReply, faultTcb, handleArchFaultReply]; rw [updK_selfA hk]; rfl
 
+theorem faultTcb_sc (f : Fault) (g : Bool) (x : Tcb) (lab : Data) (V : List Word) :
+    (faultTcb f g x lab V).2.tcbSchedContext = x.tcbSchedContext := by
+  cases f <;> simp [faultTcb, faultRegsA_eq]
+
+/-! ### The head, the state function, the outcome -/
+
+/-- A Reply to a caller with a fault and no scheduling context; the sender's buffer (if any) is aligned and readable. -/
+structure FaultReplyHead (aag : PASA L) (p r d : ObjRef) (f : Fault) (σ : State Unit) : Prop where
+  reply : ∃ y, σ.kheap r = some (.reply y) ∧ y.replyTcb = some d
+  caller : ∃ x, σ.kheap d = some (.tcb x) ∧ x.tcbState = .blockedOnReply r ∧ x.tcbSchedContext = none ∧ x.tcbFault = some f
+  unbound : ∀ q y n, σ.kheap q = some (.schedContext y n) → r ∉ y.scReplies
+  sender : ∃ xs, σ.kheap p = some (.tcb xs) ∧ ∀ sb, ipcBufOfA false xs = some sb →
+    (∀ k, k < 128 → (bufAddrA sb k).toNat % 8 = 0) ∧ sb.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧ ∀ a ∈ ptrRange sb msgAlignBits, aag.canRead a
+  pd : p ≠ d
+  dcur : d ≠ σ.curThread
+
+/-- The caller's new object, a function of the state after the unlink. -/
+def frObj (f : Fault) (σ0 : State Unit) (p d : ObjRef) : KernelObject :=
+  let xs := tcbD σ0 p
+  let mi := dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)
+  let xd := tcbD σ0 d
+  let r := faultTcb f (decide (xd.tcbArch.tcbVcpu ≠ none)) xd mi.miLabel
+    (specMrsA xs.tcbArch.tcbContext.userRegs (ipcBufOfA false xs) σ0.machineState.underlyingMemory (unat mi.miLength))
+  .tcb { r.2 with tcbFault := none, tcbState := if r.1 then .restart else .inactive }
+
+def faultReplyStep (σ : State Unit) (p r d : ObjRef) (f : Fault) : State Unit :=
+  updK (unlinkStep σ d r) d (frObj f (unlinkStep σ d r) p d)
+
+theorem unlinkStep_kheap_ne {σ : State Unit} {r d z : ObjRef} (hd : z ≠ d) (hr : z ≠ r) :
+    (unlinkStep σ d r).kheap z = σ.kheap z := by
+  unfold unlinkStep
+  rw [blockStep_kheap, Function.update_of_ne hd, updK_kheap, Function.update_of_ne hr]
+
+theorem unlinkStep_um (σ : State Unit) (d r : ObjRef) : (unlinkStep σ d r).machineState = σ.machineState := by
+  unfold unlinkStep blockStep
+  split_ifs <;> rfl
+
+theorem doReplyTransfer_fault_out {aag : PASA L} {p r d : ObjRef} {f : Fault} {g : Bool} {σ : State Unit}
+    (h : FaultReplyHead aag p r d f σ) :
+    doReplyTransfer (Z := Unit) p r g σ = ({((), faultReplyStep σ p r d f)}, False) := by
+  obtain ⟨y, hy, hback⟩ := h.reply
+  obtain ⟨x, hx, hst, hnsc, hf⟩ := h.caller
+  obtain ⟨xs, hkp, hbuf⟩ := h.sender
+  have rd : r ≠ d := by intro e; rw [e, hx] at hy; cases hy
+  have rp : r ≠ p := by intro e; rw [e, hkp] at hy; cases hy
+  have e1 : replyUnlinkTcb (Z := Unit) d r σ = ({((), unlinkStep σ d r)}, False) := by
+    rw [replyUnlinkTcb_reply_eq hy hback hx hst, stsAct_unsched (ts := .inactive) (Or.inl rfl), unlinkStep_facts hy hx]
+  have d1 : (unlinkStep σ d r).kheap d = some (.tcb { x with tcbState := .inactive }) := by
+    rw [unlinkStep_facts hy hx, blockStep_kheap, Function.update_self]
+  have p1 : (unlinkStep σ d r).kheap p = some (.tcb xs) := by rw [unlinkStep_kheap_ne h.pd rp.symm]; exact hkp
+  have hcur : (unlinkStep σ d r).curThread = σ.curThread := by
+    unfold unlinkStep; rw [blockStep_cur]; rfl
+  have hrr : replyRemove (Z := Unit) d r σ = ({((), unlinkStep σ d r)}, False) := by
+    unfold replyRemove
+    rw [nd_bind_one (getReply_eq hy), nd_bind_one (assert_true hback σ),
+      nd_bind_one (show NonDet.gets (scWithReply r) σ = ({(none, σ)}, False) by
+        rw [← scWithReply_none' h.unbound]; rfl)]
+    dsimp only
+    exact e1
+  have hal : ∀ sb, ipcBufOfA false xs = some sb → ∀ k, k < 128 → (bufAddrA sb k).toNat % 8 = 0 := fun sb hs => (hbuf sb hs).1
+  unfold doReplyTransfer
+  rw [nd_bind_one (getReplyTcb_eq hy), hback]
+  simp only [NonDet.maybeM]
+  rw [nd_bind_one (getThreadState_eq hx), hst]
+  dsimp only
+  rw [nd_bind_one (assert_true rfl σ)]
+  rw [nd_bind_one hrr]
+  rw [nd_bind_one (getTcbObjRef_eq d1)]
+  dsimp only
+  rw [hnsc, ifSporadic_none_pure, nd_pure_bind', nd_bind_one (threadGet_eq _ d1)]
+  dsimp only
+  rw [hf]
+  dsimp only
+  rw [nd_bind_one (getMessageInfo_eqA p1), nd_bind_one (lookupIpcBuffer_eqA p1 false),
+    nd_bind_one (getMrs_eqA p1 _ hal _), nd_bind_one (handleFaultReply_out d1 f _ _)]
+  sorry
+
 end
 
 end Fl4ProofsA64.P4
