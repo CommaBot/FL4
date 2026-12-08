@@ -69,7 +69,7 @@ theorem decodeIrqHandlerInvocation_sim {s s' : State Unit} (label : Data) (irq :
   nd_pure
 
 theorem archCheckIrq_sim (w : Data) (s s' : State Unit) : NdSimE (archCheckIrq w : SEMonad Unit Unit) s s' := by
-  unfold archCheckIrq; exact NdSimE.throwError _ s s'
+  unfold archCheckIrq; exact NdSimE.whenE fun _ => NdSimE.throwError _ s s'
 
 /-- The IRQ's state is equal in two runs when the subject reads the IRQ's label. -/
 theorem isIrqActive_sim (aag : PASA L) {s s' : State Unit} (hI : ReadsEquiv aag s s') {irq : Irq} (hirq : aag.canReadIrq irq) :
