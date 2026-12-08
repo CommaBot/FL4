@@ -47,8 +47,8 @@ def scL : SchedContext := { scT with scSporadic := true }
 def scH (b : Bool) : SchedContext :=
   { scT with scTcb := some 3, scSporadic := true, scRefills := [{ rTime := if b then 0 else 100, rAmount := MIN_BUDGET }] }
 
-def tLo : Tcb := { tcbF .running none with tcbSchedContext := some 7 }
-def tHi : Tcb := { tcbF .running none with tcbSchedContext := some 8, tcbDomain := hiD }
+def tLo : Tcb := { tcbF .running none with tcbSchedContext := some 7, tcbFlags := {TcbFlag.fpuDisabled} }
+def tHi : Tcb := { tcbF .running none with tcbSchedContext := some 8, tcbDomain := hiD, tcbFlags := {TcbFlag.fpuDisabled} }
 
 /-- The common state: thread `1` current in the domain `loD` (context `7`), the hidden thread `3` of the domain `hiD` in the release queue, the clock at `10`. -/
 def s0 : State DetExt :=
@@ -56,7 +56,7 @@ def s0 : State DetExt :=
     kheap := fun p => if p = 1 then some (.tcb tLo) else if p = 3 then some (.tcb tHi) else if p = 7 then some (.schedContext scL 0) else none
     idleThread := idleThreadPtr, curDomain := loD, domainList := [(0, 5), (1, 5)], domainIndex := 0, domainStartIndex := 0,
     domainTime := 3, curTime := 10, readyQueues := fun _ _ => [], releaseQueue := [3], schedulerAction := .resumeCurThread,
-    reprogramTimer := false }
+    reprogramTimer := true }
 
 def sS (b : Bool) : State DetExt := updK s0 8 (.schedContext (scH b) 0)
 
