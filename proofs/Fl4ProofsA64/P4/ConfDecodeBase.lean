@@ -72,7 +72,8 @@ macro "nd_ret" : tactic => `(tactic| refine NdSimE.bind (NdSimE.returnOk _ _ _) 
 theorem NdSimE.bind_ret {S ε α β : Type} {a : α} {f : α → NonDetE S ε β} {s s' : S} (h : NdSimE (f a) s s') :
     NdSimE (NonDetE.returnOk a >>= f) s s' :=
   NdSimE.bind (NdSimE.returnOk a s s') (fun b hb => by
-    obtain rfl := Except.ok.inj (Prod.mk.inj (returnOkE_mem hb)).1
+    have e : (Except.ok b, s) = (Except.ok a, s) := hb
+    obtain rfl := Except.ok.inj (Prod.mk.inj e).1
     exact h)
 
 /-- A `returnOk` binder, replaced by its value. -/
