@@ -23,37 +23,40 @@ variable {L : Type}
 def cpFold (b : Bool) (us : UserContext) (rs : List Register) (u : UserContext) : UserContext :=
   rs.foldl (fun v r => setRegUc v r (Fl4SpecA64.sanitiseRegister b r (us.userRegs r))) u
 
+/-- The destination TCB after writing the registers `rs`. -/
+def cpT (b : Bool) (xs xd : Tcb) (rs : List Register) : Tcb :=
+  { xd with tcbArch := archTcbContextSet (cpFold b (archTcbContextGet xs.tcbArch) rs (archTcbContextGet xd.tcbArch)) xd.tcbArch }
+
+/-- The destination TCB after writing the one register `r`. -/
+def cpOne (b : Bool) (xs xd : Tcb) (r : Register) : Tcb :=
+  { xd with tcbArch := archTcbContextSet (setRegUc (archTcbContextGet xd.tcbArch) r
+    (Fl4SpecA64.sanitiseRegister b r ((archTcbContextGet xs.tcbArch).userRegs r))) xd.tcbArch }
+
 theorem copyLoop_eq {src dest : ObjRef} (hsd : src ≠ dest) (b : Bool) :
     ∀ (rs : List Register) (σ : State Unit) (xs xd : Tcb), σ.kheap src = some (.tcb xs) → σ.kheap dest = some (.tcb xd) →
       NonDet.mapMx (fun r => (do
           let v ← asUser (Z := Unit) src (getRegister r)
           asUser dest (setRegister r (Fl4SpecA64.sanitiseRegister b r v)) : SMonad Unit Unit)) rs σ =
-        ({((), updK σ dest (.tcb { xd with tcbArch :=
-          archTcbContextSet (cpFold b (archTcbContextGet xs.tcbArch) rs (archTcbContextGet xd.tcbArch)) xd.tcbArch }))}, False)
+        ({((), updK σ dest (.tcb (cpT b xs xd rs)))}, False)
   | [], σ, xs, xd, hs, hd => by
     unfold NonDet.mapMx
-    have : ({ xd with tcbArch := archTcbContextSet (archTcbContextGet xd.tcbArch) xd.tcbArch } : Tcb) = xd := rfl
+    have : cpT b xs xd [] = xd := rfl
     show (pure () : SMonad Unit Unit) σ = _
-    rw [show cpFold b (archTcbContextGet xs.tcbArch) [] (archTcbContextGet xd.tcbArch) = archTcbContextGet xd.tcbArch from rfl, this, updK_selfA hd]
+    rw [this, updK_selfA hd]
     rfl
   | r :: rs, σ, xs, xd, hs, hd => by
     unfold NonDet.mapMx
     have step : (do
           let v ← asUser (Z := Unit) src (getRegister r)
           asUser dest (setRegister r (Fl4SpecA64.sanitiseRegister b r v)) : SMonad Unit Unit) σ =
-        ({((), updK σ dest (.tcb { xd with tcbArch := archTcbContextSet (setRegUc (archTcbContextGet xd.tcbArch) r
-          (Fl4SpecA64.sanitiseRegister b r ((archTcbContextGet xs.tcbArch).userRegs r))) xd.tcbArch }))}, False) := by
+        ({((), updK σ dest (.tcb (cpOne b xs xd r)))}, False) := by
       rw [nd_bind_one (asUser_read_eq hs (f := getRegister r) (a := (archTcbContextGet xs.tcbArch).userRegs r) rfl)]
       exact asUser_writeA hd (f := setRegister r (Fl4SpecA64.sanitiseRegister b r ((archTcbContextGet xs.tcbArch).userRegs r)))
         (u := setRegUc (archTcbContextGet xd.tcbArch) r (Fl4SpecA64.sanitiseRegister b r ((archTcbContextGet xs.tcbArch).userRegs r))) rfl
     rw [nd_bind_one' step]
-    have hs' : (updK σ dest (.tcb { xd with tcbArch := archTcbContextSet (setRegUc (archTcbContextGet xd.tcbArch) r
-          (Fl4SpecA64.sanitiseRegister b r ((archTcbContextGet xs.tcbArch).userRegs r))) xd.tcbArch })).kheap src = some (.tcb xs) := by
+    have hs' : (updK σ dest (.tcb (cpOne b xs xd r))).kheap src = some (.tcb xs) := by
       rw [updK_kheap, Function.update_of_ne hsd]; exact hs
-    have hd' : (updK σ dest (.tcb { xd with tcbArch := archTcbContextSet (setRegUc (archTcbContextGet xd.tcbArch) r
-          (Fl4SpecA64.sanitiseRegister b r ((archTcbContextGet xs.tcbArch).userRegs r))) xd.tcbArch })).kheap dest = some (.tcb
-          { xd with tcbArch := archTcbContextSet (setRegUc (archTcbContextGet xd.tcbArch) r
-          (Fl4SpecA64.sanitiseRegister b r ((archTcbContextGet xs.tcbArch).userRegs r))) xd.tcbArch }) := by
+    have hd' : (updK σ dest (.tcb (cpOne b xs xd r))).kheap dest = some (.tcb (cpOne b xs xd r)) := by
       rw [updK_kheap, Function.update_self]
     rw [copyLoop_eq hsd b rs _ xs _ hs' hd', updK_updK]
     rfl
