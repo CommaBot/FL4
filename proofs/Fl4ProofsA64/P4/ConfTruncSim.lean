@@ -271,9 +271,9 @@ theorem getCap_mem_iff {Z : Type} [StateExt Z] (o : ObjRef) (c : CnodeIndex) (s 
   | some ko =>
     cases ko with
     | cnode sz cs =>
-      cases hc : cs c <;> simp [hk, hc, NonDet.assertOpt, NonDet.fail, NonDet.pure, NonDet.assert, Bind.bind, NonDet.bind, eq_comm]
+      cases hc : cs c <;> simp [hk, hc, NonDet.assertOpt, NonDet.fail, NonDet.pure, NonDet.assert, Bind.bind, NonDet.bind, eq_comm] <;> try tauto
     | tcb tt =>
-      cases hc : tcbCnodeMap tt c <;> simp [hk, hc, NonDet.assertOpt, NonDet.fail, NonDet.pure, NonDet.assert, Bind.bind, NonDet.bind, eq_comm]
+      cases hc : tcbCnodeMap tt c <;> simp [hk, hc, NonDet.assertOpt, NonDet.fail, NonDet.pure, NonDet.assert, Bind.bind, NonDet.bind, eq_comm] <;> try tauto
     | _ => simp [hk, NonDet.assertOpt, NonDet.fail, NonDet.pure, NonDet.assert, Bind.bind, NonDet.bind, eq_comm]
 
 theorem getCap_eq_single {Z : Type} [StateExt Z] (p : CslotPtr) (s : State Z) (c : Cap) :
