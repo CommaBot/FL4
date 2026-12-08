@@ -2872,8 +2872,10 @@ import Fl4ProofsA64.P4.AcEntryFaultE1
 import Fl4ProofsA64.P4.AcWitFaultE1
 import Fl4ProofsA64.P4.AcAwakenK
 import Fl4ProofsA64.P4.AcConf
+import Fl4ProofsA64.P4.ConfDecRelArch
 import Fl4ProofsA64.P4.ConfEquiv
 import Fl4ProofsA64.P4.ConfFrame
+import Fl4ProofsA64.P4.ConfHandleInvC9
 import Fl4ProofsA64.P4.ConfSignal
 import Fl4ProofsA64.P4.ConfStep
 import Fl4ProofsA64.P4.ConfMem
@@ -2895,6 +2897,7 @@ import Fl4ProofsA64.P4.ConfRecvTop
 import Fl4ProofsA64.P4.ConfTopInv
 import Fl4ProofsA64.P4.ConfRecvCore
 import Fl4ProofsA64.P4.ConfNtfnComplete
+import Fl4ProofsA64.P4.ConfWitDecRelArch
 import Fl4ProofsA64.P4.ConfWitRefined
 import Fl4ProofsA64.P4.ConfWitFam
 import Fl4ProofsA64.P4.ConfWitVar
