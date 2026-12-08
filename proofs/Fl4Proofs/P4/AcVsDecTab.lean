@@ -621,7 +621,7 @@ theorem decodePage_map_facts {σ s' : State Unit} (hp : PasRefined aag σ) (hal 
     (h : (Except.ok inv, s') ∈ ((archDecodeInvocation label args xs cte (.pageCap dev p R mt sz md) ex : SEMonad Unit ArchInvocation) σ).1) :
     s' = σ ∧ ∃ asid vaddr pml4 pml4Slot rest entries, ex = (.archObjectCap (.pml4Cap pml4 (some asid)), pml4Slot) :: rest ∧
       inv = .invokePage (.pageMap (.archObjectCap (.pageCap dev p R .vmVSpaceMap sz (some (asid, vaddr)))) cte entries pml4) ∧
-      MapEntryOk aag (.archObjectCap (.pageCap dev p R mt sz md)) entries := by
+      MapEntryOk aag (.archObjectCap (.pageCap dev p R mt sz md)) entries ∧ UserPml4 (ucast 9 (getPml4Index vaddr)) := by
   have hs' : s' = σ := (roe_archDecodeInvocation label args xs cte (.pageCap dev p R mt sz md) ex).ro σ _ h
   refine ⟨hs', ?_⟩
   rw [hs'] at h
@@ -658,16 +658,17 @@ theorem decodePage_map_facts {σ s' : State Unit} (hp : PasRefined aag σ) (hal 
           obtain ⟨hn3, h⟩ := bindE_when h
           have hv' : v' = _ := not_not.1 hn3
           obtain ⟨hw, h⟩ := findPrefix hp hra hasid h
-          obtain ⟨entries, hinv, hok⟩ := decodePage_map_tail hp hal hw (hv' ▸ hvu a' v' rfl) h
-          exact ⟨asid, _, r, ps, rest, entries, rfl, hinv, hok⟩
+          have hu := hv' ▸ hvu a' v' rfl
+          obtain ⟨entries, hinv, hok⟩ := decodePage_map_tail hp hal hw hu h
+          exact ⟨asid, _, r, ps, rest, entries, rfl, hinv, hok, hu⟩
         | none =>
           dsimp only at h
           dR h
           obtain ⟨hn, h⟩ := bindE_when h
           obtain ⟨hw, h⟩ := findPrefix hp hra hasid h
-          obtain ⟨entries, hinv, hok⟩ := decodePage_map_tail hp hal hw
-            (userPml4_of_le (fun hlt => hn (Or.inl hlt))) h
-          exact ⟨asid, _, r, ps, rest, entries, rfl, hinv, hok⟩
+          have hu := userPml4_of_le (fun hlt => hn (Or.inl hlt))
+          obtain ⟨entries, hinv, hok⟩ := decodePage_map_tail hp hal hw hu h
+          exact ⟨asid, _, r, ps, rest, entries, rfl, hinv, hok, hu⟩
     | _ => thr h
   | _ => thr h
 
@@ -683,7 +684,7 @@ theorem page_map_decode_perform [VsMachP] {σ s' σp : State Unit} {t0 : ObjRef}
     Integrity aag σp y.2 ∧ PasRefined aag y.2 := by
   have hasids : ∀ c ∈ ex, ∀ r a, c.1 = .archObjectCap (.pml4Cap r (some a)) → aag.asidAbs a = aag.subject :=
     fun c hc r a hca => (hx c hc).asid_owned hp hca (by simp [acapAsid])
-  obtain ⟨-, asid, vaddr, pml4, pml4Slot, rest, entries, hex, hinv, hok⟩ := decodePage_map_facts hp hal hra hasids
+  obtain ⟨-, asid, vaddr, pml4, pml4Slot, rest, entries, hex, hinv, hok, -⟩ := decodePage_map_facts hp hal hra hasids
     (fun a v hmd => hv.page cte dev p R mt sz a v hcte.holder (by have := hcte.cap; rw [hmd] at this; exact this)) hm hdec
   have hinv' := hi.symm.trans hinv
   injection hinv' with hi'
