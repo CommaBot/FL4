@@ -73,7 +73,7 @@ theorem pS_k0 (o : Notification) : (pS o).kheap 0 = some (.notification o) := by
   rw [Function.update_of_ne (by decide)]
   simp [jS_kheap, jK, fBase]
 
-theorem rb_mem {σ : State DetExt} (hk : σ.kheap 4 = some (.cnode 1 cuN)) :
+theorem rbS_mem {σ : State DetExt} (hk : σ.kheap 4 = some (.cnode 1 cuN)) :
     ∃ fi : Nat, ((), { σ with kheap := Function.update σ.kheap 4 (some (.cnode 1 (cuF fi))) }) ∈ (rbS σ).1 := by
   have g1 : (uCap, σ) ∈ ((getCap cS : SMonad DetExt Cap) σ).1 := getCap_cn_memD hk cuN_wf (by simp [cuN])
   refine ⟨unat ((16 : BitVec 64) + (BitVec.ofNat 64 ([] : List CslotPtr).length <<< objBitsApi .endpointObject 0) - 16), ?_⟩
@@ -106,8 +106,8 @@ theorem retype_witness :
       ReadsEquiv (wAag gD ExL.lo) s' t' ∧ AffectsEquiv (wAag gD ExL.lo) ExL.lo s' t' ∧ s' ≠ t' := by
   obtain ⟨hR, hA, -⟩ := jS_pair_gen (wAag gD ExL.lo) ExL.lo rfl gD_hidden (fBase nIdle) (o := nIdle) (o' := nAct) pair_ne
   obtain ⟨hRp, hAp⟩ := rgSt_equiv (ReadsEquiv.emb hR) (AffectsEquiv.emb hA) (NonArch.cnode 1 cuN) [4]
-  obtain ⟨c, hs⟩ := rb_mem (σ := pS nIdle) (pS_k4 _)
-  obtain ⟨c', ht⟩ := rb_mem (σ := pS nAct) (pS_k4 _)
+  obtain ⟨c, hs⟩ := rbS_mem (σ := pS nIdle) (pS_k4 _)
+  obtain ⟨c', ht⟩ := rbS_mem (σ := pS nAct) (pS_k4 _)
   have pI := pasRefined_emb.2 (wit_refinedD (pK_wit nIdle (Or.inl rfl)))
   have pA := pasRefined_emb.2 (wit_refinedD (pK_wit nAct (Or.inr rfl)))
   have h4 : (wAag gD ExL.lo).canRead cS.1 := canRead_of_owned (by simp [wAag, cS])
