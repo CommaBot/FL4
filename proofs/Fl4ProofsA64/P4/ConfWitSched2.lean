@@ -336,8 +336,7 @@ theorem sc_pre : ScPre wAagS ExL.lo sA (sS false) :=
   ⟨tLo, tLo, 7, 7, by rw [sA_ct, sA_k]; exact sS_k1 true, sS_k1 false, rfl, rfl,
     Or.inl ⟨by rw [sA_ct]; rfl, by rw [sA_ct]; exact canRead_lo (Or.inl rfl), canRead_lo (Or.inr rfl)⟩,
     Or.inl ⟨by rw [sA_cs]; exact canRead_lo (Or.inr rfl), by rw [sA_cs]; rfl⟩,
-    fun sc n h => by rw [sA_k, sS_k7] at h; exact (KernelObject.schedContext.inj (Option.some.inj h)).1 ▸ rfl,
-    fun sc n h => by rw [sS_k7] at h; exact (KernelObject.schedContext.inj (Option.some.inj h)).1 ▸ rfl,
+    fun h => absurd sA_cs.symm h, fun h => absurd rfl h,
     ⟨fun _ => Or.inl rfl, fun _ => Or.inl sA_rp⟩⟩
 
 theorem sch_ex {σ w : State DetExt} (ha : ((), w) ∈ ((awaken : SMonad DetExt Unit) σ).1) (hc : ((), w) ∈ ((checkDomainTime : SMonad DetExt Unit) w).1)

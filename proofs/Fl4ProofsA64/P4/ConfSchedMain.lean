@@ -184,8 +184,8 @@ def ScPre (aag : PASA L) (l : L) (u v : State DetExt) : Prop :=
     ((u.curThread = v.curThread ∧ aag.canRead u.curThread ∧ aag.canRead scp) ∨
       (Silent aag l u.curThread ∧ Silent aag l v.curThread ∧ Silent aag l scp ∧ Silent aag l scp')) ∧
     ((aag.canRead u.curSc ∧ u.curSc = v.curSc) ∨ (Silent aag l u.curSc ∧ Silent aag l v.curSc)) ∧
-    (∀ sc n, u.kheap scp = some (.schedContext sc n) → sc.scSporadic = true) ∧
-    (∀ sc n, v.kheap scp' = some (.schedContext sc n) → sc.scSporadic = true) ∧
+    (scp ≠ u.curSc → ∀ sc n, u.kheap scp = some (.schedContext sc n) → sc.scSporadic = true) ∧
+    (scp' ≠ v.curSc → ∀ sc n, v.kheap scp' = some (.schedContext sc n) → sc.scSporadic = true) ∧
     ((u.reprogramTimer = true ∨ scp ≠ u.curSc) ↔ (v.reprogramTimer = true ∨ scp' ≠ v.curSc))
 
 /-- [S] What the dispatch needs after `checkDomainTime`: equal actions, no `switchThread`, a readable-or-silent current thread. -/

@@ -398,8 +398,7 @@ theorem s1W_arm : ArmPreF wAagS ExL.lo (s1W true) (s1W false) where
 theorem s1W_sc : ScPre wAagS ExL.lo (s1W true) (s1W false) :=
   ⟨tLo, tLo, 7, 7, s1W_k1 true, s1W_k1 false, rfl, rfl, Or.inl ⟨rfl, canRead_lo (Or.inl rfl), canRead_lo (Or.inr rfl)⟩,
     Or.inl ⟨canRead_lo (Or.inr rfl), rfl⟩,
-    fun sc n h => by rw [s1W_k7] at h; exact (KernelObject.schedContext.inj (Option.some.inj h)).1 ▸ rfl,
-    fun sc n h => by rw [s1W_k7] at h; exact (KernelObject.schedContext.inj (Option.some.inj h)).1 ▸ rfl,
+    fun h => absurd rfl h, fun h => absurd rfl h,
     ⟨fun h => h.elim (fun h => by cases h) (fun h => absurd rfl h), fun h => h.elim (fun h => by cases h) (fun h => absurd rfl h)⟩⟩
 
 theorem s1W_act (b : Bool) : ActOne wAagS (s1W b) :=

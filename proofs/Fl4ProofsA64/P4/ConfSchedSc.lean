@@ -347,7 +347,7 @@ theorem unblock_noop {ρ : State DetExt} {p : ObjRef} (hsp : ∀ sc n, ρ.kheap 
 
 /-- **`switchSchedContext`, one run** (the thread's context `scp` is sporadic): the context change sets the flag, `commitTime` runs `when` the flag, then `curSc := scp`. -/
 theorem sw_out {σ : State DetExt} {xt : Tcb} {scp : ObjRef} (hk : σ.kheap σ.curThread = some (.tcb xt)) (hsp : xt.tcbSchedContext = some scp)
-    (hspor : ∀ sc n, σ.kheap scp = some (.schedContext sc n) → sc.scSporadic = true) {x : Unit × State DetExt}
+    (hspor : scp ≠ σ.curSc → ∀ sc n, σ.kheap scp = some (.schedContext sc n) → sc.scSporadic = true) {x : Unit × State DetExt}
     (hx : x ∈ ((switchSchedContext : SMonad DetExt Unit) σ).1) :
     (∃ sc n, σ.kheap σ.curSc = some (.schedContext sc n)) ∧
       ∃ z ∈ ((if (sw5 σ scp).reprogramTimer = true then commitTime else NonDet.pure ()) (sw5 σ scp) : Set (Unit × State DetExt) × Prop).1,
@@ -383,7 +383,7 @@ theorem sw_out {σ : State DetExt} {xt : Tcb} {scp : ObjRef} (hk : σ.kheap σ.c
     · obtain ⟨m1, hm1, hm2⟩ := bind_mem hb
       have em1 : m1 = ((), { σ with reprogramTimer := true }) := hm1
       rw [em1] at hm2
-      have := unblock_noop (ρ := { σ with reprogramTimer := true }) (p := scp) hspor hm2
+      have := unblock_noop (ρ := { σ with reprogramTimer := true }) (p := scp) (hspor hc) hm2
       rw [this]
       unfold sw5
       rw [if_pos hc]
@@ -407,8 +407,8 @@ theorem sw_rr (aag : PASA L) (l : L) {s t : State DetExt} (hS : SchedEq aag s t)
     (hct : (s.curThread = t.curThread ∧ aag.canRead s.curThread ∧ aag.canRead scp) ∨
       (Silent aag l s.curThread ∧ Silent aag l t.curThread ∧ Silent aag l scp ∧ Silent aag l scp'))
     (hcl : (aag.canRead s.curSc ∧ s.curSc = t.curSc) ∨ (Silent aag l s.curSc ∧ Silent aag l t.curSc))
-    (hspS : ∀ sc n, s.kheap scp = some (.schedContext sc n) → sc.scSporadic = true)
-    (hspT : ∀ sc n, t.kheap scp' = some (.schedContext sc n) → sc.scSporadic = true)
+    (hspS : scp ≠ s.curSc → ∀ sc n, s.kheap scp = some (.schedContext sc n) → sc.scSporadic = true)
+    (hspT : scp' ≠ t.curSc → ∀ sc n, t.kheap scp' = some (.schedContext sc n) → sc.scSporadic = true)
     (hflag : (s.reprogramTimer = true ∨ scp ≠ s.curSc) ↔ (t.reprogramTimer = true ∨ scp' ≠ t.curSc))
     {x y : Unit × State DetExt} (hx : x ∈ ((switchSchedContext : SMonad DetExt Unit) s).1)
     (hy : y ∈ ((switchSchedContext : SMonad DetExt Unit) t).1) :
@@ -492,8 +492,8 @@ theorem scAndTimer_rr (aag : PASA L) (l : L) {s t : State DetExt} (hS : SchedEq 
     (hct : (s.curThread = t.curThread ∧ aag.canRead s.curThread ∧ aag.canRead scp) ∨
       (Silent aag l s.curThread ∧ Silent aag l t.curThread ∧ Silent aag l scp ∧ Silent aag l scp'))
     (hcl : (aag.canRead s.curSc ∧ s.curSc = t.curSc) ∨ (Silent aag l s.curSc ∧ Silent aag l t.curSc))
-    (hspS : ∀ sc n, s.kheap scp = some (.schedContext sc n) → sc.scSporadic = true)
-    (hspT : ∀ sc n, t.kheap scp' = some (.schedContext sc n) → sc.scSporadic = true)
+    (hspS : scp ≠ s.curSc → ∀ sc n, s.kheap scp = some (.schedContext sc n) → sc.scSporadic = true)
+    (hspT : scp' ≠ t.curSc → ∀ sc n, t.kheap scp' = some (.schedContext sc n) → sc.scSporadic = true)
     (hflag : (s.reprogramTimer = true ∨ scp ≠ s.curSc) ↔ (t.reprogramTimer = true ∨ scp' ≠ t.curSc))
     {x y : Unit × State DetExt} (hx : x ∈ ((scAndTimer : SMonad DetExt Unit) s).1) (hy : y ∈ ((scAndTimer : SMonad DetExt Unit) t).1) :
     SchedEq aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 ∧ x.2.curThread = s.curThread ∧ y.2.curThread = t.curThread ∧
