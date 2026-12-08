@@ -235,6 +235,65 @@ def MapEntryOk (aag : PASX L) (σ : State Z) (c0 : Cap) : VMPageEntry × ObjRef 
       ∀ fr at' r', pdpte = .hugePagePDPTE fr at' r' → ∀ o ∈ ptrRange (ptrFromPAddr fr) 30, ∀ a ∈ vspaceCapRightsToAuth r',
         o ∈ objRefsAc c0 ∧ a ∈ capAuthConferred c0
 
+theorem capsOfState_nonVs {σ : State Z} {p : CslotPtr} {c : Cap} (h : capsOfState σ p = some c) :
+    ∃ ko, σ.kheap p.1 = some ko ∧ ¬ IsVsObj ko := by
+  unfold capsOfState at h
+  cases hk : σ.kheap p.1 with
+  | none => rw [hk] at h; cases h
+  | some ko => rw [hk] at h; exact ⟨ko, rfl, capOf_some_nonVs h⟩
+
+/-- **`performPageInvocation` of a map** keeps `Integrity` and `PasRefined`: `setCap` of the mapped cap, one leaf store, the paging-cache flush.
+Premises (`[J-decode]`, the decode's output): the cap in the slot is an unmapped page cap, the new cap is it with `(asid, v)` for an ASID of the subject,
+and `MapEntryOk` for the entry. No new `[J]`: the hardware side is `VsMachP`. -/
+theorem pageMap_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ) {ctSlot : CslotPtr} {dev : Bool} {base : ObjRef} {R : CapRights}
+    {mt mt' : VMMapType} {sz : VMPageSize} {m0 : Option (Asid × VSpaceRef)} {asid : Asid} {v : VSpaceRef}
+    (hs : aag.objAbs ctSlot.1 = aag.subject) (hasid : aag.asidAbs asid = aag.subject)
+    (hc0 : capsOfState σ ctSlot = some (.archObjectCap (.pageCap dev base R mt sz m0)))
+    {entries : VMPageEntry × ObjRef} {vspace : ObjRef}
+    (hent : MapEntryOk aag σ (.archObjectCap (.pageCap dev base R mt sz m0)) entries)
+    {y : List Data × State Z}
+    (h : y ∈ ((performPageInvocation (.pageMap (.archObjectCap (.pageCap dev base R mt' sz (some (asid, v)))) ctSlot entries vspace) :
+      SMonad Z (List Data)) σ).1) : Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+  unfold performPageInvocation at h
+  dsimp only at h
+  refine mapPrefix_step hp hs (capPolicy_mapped hp hs hasid hc0) ?_ h
+  intro s1 P1 hagree y hy
+  obtain ⟨ko, hko, hnv⟩ := capsOfState_nonVs hc0
+  have tail : ∀ (s2 : State Z) (y : List Data × State Z), PIVS aag s1 s2 →
+      y ∈ ((do let a ← (pure asid : SMonad Z Asid); invalidatePageStructureCacheAsid (addrFromPPtr vspace) a; pure [] :
+        SMonad Z (List Data)) s2).1 → Integrity aag s1 y.2 ∧ PasRefined aag y.2 := by
+    intro s2 y PS h4
+    obtain ⟨⟨a1, s3⟩, h5, h6⟩ := bind_mem h4
+    have hs3 : s3 = s2 := (Prod.mk.inj (pure_mem h5)).2
+    rw [hs3] at h6
+    obtain ⟨⟨u7, s7⟩, h7, h8⟩ := bind_mem h6
+    have PS2 := psc_step PS.pas h7
+    rw [pure_mem h8]
+    exact ⟨Integrity.trans PS.int PS2.int, PS2.pas⟩
+  rcases entries with ⟨e, slot⟩
+  cases e with
+  | vmPTE pte =>
+    obtain ⟨f, hk, hown, hcov⟩ := hent
+    have hne : slot &&& ~~~(mask ptBits) ≠ ctSlot.1 := fun e => by
+      rw [e, hko] at hk; exact hnv (by cases Option.some.inj hk; simp [IsVsObj])
+    obtain ⟨⟨u2, s2⟩, h3, h4⟩ := bind_mem hy
+    exact tail s2 y (storePte_map_step P1 rfl (by rw [hagree _ hne]; exact hk) hown
+      (fun fr at' r' he => frameEdge_policy hp hs hown hc0 (hcov fr at' r' he)) h3) h4
+  | vmPDE pde =>
+    obtain ⟨f, hk, hown, hleaf, hcov⟩ := hent
+    have hne : slot &&& ~~~(mask pdBits) ≠ ctSlot.1 := fun e => by
+      rw [e, hko] at hk; exact hnv (by cases Option.some.inj hk; simp [IsVsObj])
+    obtain ⟨⟨u2, s2⟩, h3, h4⟩ := bind_mem hy
+    exact tail s2 y (storePde_map_step P1 rfl (by rw [hagree _ hne]; exact hk) hown hleaf
+      (fun fr at' r' he => frameEdge_policy hp hs hown hc0 (hcov fr at' r' he)) h3) h4
+  | vmPDPTE pdpte =>
+    obtain ⟨f, hk, hown, hleaf, hcov⟩ := hent
+    have hne : slot &&& ~~~(mask pdptBits) ≠ ctSlot.1 := fun e => by
+      rw [e, hko] at hk; exact hnv (by cases Option.some.inj hk; simp [IsVsObj])
+    obtain ⟨⟨u2, s2⟩, h3, h4⟩ := bind_mem hy
+    exact tail s2 y (storePdpte_map_step P1 rfl (by rw [hagree _ hne]; exact hk) hown hleaf
+      (fun fr at' r' he => frameEdge_policy hp hs hown hc0 (hcov fr at' r' he)) h3) h4
+
 end
 
 end Fl4Proofs.P4
