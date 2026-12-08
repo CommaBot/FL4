@@ -1,7 +1,7 @@
 /-
 P4 (DESIGN.md §9), confidentiality **C7-A3, stage S2b-1: the page unmap** (l4v `unmap_page_reads_respects`).
 The subject's ASID gives the same top-level table in both runs and every table the walk visits is the subject's, hence equal.
-`performPgInvUnmap` is not in this file yet. Premises (`UnmapOk`): the ASID is the subject's, `PasRefined`, `RootAlignedA`. No [J]/[P]/[W].
+Premises (`UnmapOk`, mapped caps only): the ASID is the subject's, `PasRefined`, `RootAlignedA`; the slot readable. No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfArchPgMap
 import Fl4ProofsA64.P4.AcVsSpec3
@@ -222,6 +222,31 @@ theorem unmapPage_rr (aag : PASA L) (l : L) (pgsz : VMPageSize) (asid : Asid) (v
     cases ptWalkN maxPtLevel.val maxPtLevel 0 top vptr (ptesOf t1) <;> rfl
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hl.symm.trans (hw.trans hl')))
   exact unmapTail_rr aag l hI hA pgsz asid vptr pptr lev slot (lookupSlot_owned hp hroot hvs hnx hasid hl).1 _ h4 _ g4
+
+/-- **`performPgInvUnmap`** respects `ReadsEquiv`: the slot is readable and a mapped capability's ASID is the subject's. -/
+theorem performPgInvUnmap_rr (aag : PASA L) (l : L) (cap : ArchCap) (ctSlot : CslotPtr) :
+    ReadsRespects aag l (fun σ : State DetExt => aag.canRead ctSlot.1 ∧ ∀ a v, cap.acapMapData = some (a, v) → UnmapOk aag a σ)
+      (performPgInvUnmap cap ctSlot : SMonad DetExt Unit) := by
+  intro s t hI hA hs ht x hx y hy
+  refine ⟨rfl, ?_⟩
+  unfold performPgInvUnmap at hx hy
+  obtain ⟨y1, hy1, h1⟩ := bind_mem hx
+  obtain ⟨z1, hz1, g1⟩ := bind_mem hy
+  obtain ⟨-, rfl⟩ := vsAssert_mem hy1
+  obtain ⟨-, rfl⟩ := vsAssert_mem hz1
+  have tail : ReadsRespects aag l (fun _ : State DetExt => True)
+      (getCap ctSlot >>= fun c => setCap (.archObjectCap (updateMapData c.theArchCap none)) ctSlot : SMonad DetExt Unit) := by
+    intro s' t' a b _ _ x hx y hy
+    obtain ⟨⟨c, s3⟩, hy3, h3⟩ := bind_mem hx
+    obtain ⟨⟨c', t3⟩, hz3, g3⟩ := bind_mem hy
+    obtain ⟨rfl, rfl, rfl⟩ := getCap_pair a b hs.1 hy3 hz3
+    exact ⟨rfl, setCap_rr aag l a b hs.1 h3 g3⟩
+  rcases hm : cap.acapMapData with _ | ⟨asid, va⟩ <;> rw [hm] at h1 g1
+  · exact (tail s t hI hA trivial trivial x h1 y g1).2
+  · obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+    obtain ⟨z2, hz2, g2⟩ := bind_mem g1
+    obtain ⟨-, a, b⟩ := unmapPage_rr aag l _ asid va _ s t hI hA (hs.2 _ _ hm) (ht.2 _ _ hm) y2 hy2 z2 hz2
+    exact (tail _ _ a b trivial trivial x h2 y g2).2
 
 end
 
