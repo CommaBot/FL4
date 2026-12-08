@@ -25,6 +25,8 @@ def TcbCov (aag : PASA L) : TcbInvocation → Prop
   | .suspend t => aag.canRead t
   | .resume t => aag.canRead t
   | .notificationControl t _ => aag.objAbs t = aag.subject
+  | .setTLSBase t _ => aag.objAbs t = aag.subject
+  | .readRegisters t false _ _ => aag.objAbs t = aag.subject
   | _ => False
 
 /-- **`invokeTcb suspend`** (`hkeep` [P], as `suspend_reads_respects`). -/
@@ -54,6 +56,36 @@ theorem perf_tcb_ntfn (aag : PASA L) (l : L) (block call canDonate : Bool) {t : 
   cases n with
   | none => exact perfLiftRet_rr aag l (n := unbindNotification t) fun x hx y hy => unbindNotification_rr aag l hI hA hs hx hy
   | some p => exact perfLiftRet_rr aag l (n := bindNotification t p) fun x hx y hy => bindNotification_rr aag l hI hA hs hx hy
+
+/-- **`invokeTcb setTLSBase`**: the thread is the subject's, present, [S] `NoSwitch`. -/
+theorem perf_tcb_tls (aag : PASA L) (l : L) (block call canDonate : Bool) {t : ObjRef} (v : Word) (hown : aag.objAbs t = aag.subject) :
+    PerfArm aag l (fun s => (∃ x, s.kheap t = some (.tcb x)) ∧ NoSwitch s)
+      (performInvocation block call canDonate (.invokeTCB (.setTLSBase t v))) := by
+  intro s s' hI hA ⟨⟨xs, hks⟩, ns⟩ ⟨⟨xt, hkt⟩, nt⟩ a ha b hb
+  have ha' : a ∈ (ExceptT.run (invokeTcb (Z := DetExt) (.setTLSBase t v)) s).1 := ha
+  have hb' : b ∈ (ExceptT.run (invokeTcb (Z := DetExt) (.setTLSBase t v)) s').1 := hb
+  rw [setTLSBase_out hks ns] at ha'
+  rw [setTLSBase_out hkt nt] at hb'
+  obtain rfl := Set.mem_singleton_iff.mp ha'
+  obtain rfl := Set.mem_singleton_iff.mp hb'
+  exact ⟨rfl, setTLSBase_rr aag l hI hA hown hks hkt ns nt⟩
+
+/-- **`invokeTcb readRegisters`** (no suspend): the same registers are read in two related runs. -/
+theorem perf_tcb_read (aag : PASA L) (l : L) (block call canDonate : Bool) {t : ObjRef} (n : Word) (ar : ArchCopyRegisterSets)
+    (hown : aag.objAbs t = aag.subject) :
+    PerfArm aag l (fun s => ∃ x, s.kheap t = some (.tcb x))
+      (performInvocation block call canDonate (.invokeTCB (.readRegisters t false n ar))) := by
+  intro s s' hI hA ⟨xs, hks⟩ ⟨xt, hkt⟩ a ha b hb
+  have ha' : a ∈ (ExceptT.run (invokeTcb (Z := DetExt) (.readRegisters t false n ar)) s).1 := ha
+  have hb' : b ∈ (ExceptT.run (invokeTcb (Z := DetExt) (.readRegisters t false n ar)) s').1 := hb
+  rw [readRegisters_out hks] at ha'
+  rw [readRegisters_out hkt] at hb'
+  obtain rfl := Set.mem_singleton_iff.mp ha'
+  obtain rfl := Set.mem_singleton_iff.mp hb'
+  have e := kheap_eq_of_obs hI hA (Or.inl (canRead_of_owned hown) : aag.canRead t ∨ aag.canAffect l t)
+  rw [hks, hkt] at e
+  obtain rfl : xs = xt := by simpa using e
+  exact ⟨rfl, hI, hA⟩
 
 end
 
