@@ -3,11 +3,13 @@ P4 (DESIGN.md §9), confidentiality **C9: from the architecture decoder's outcom
 
 `c8Pre_of_archDecode`: the five non-VCPU C8 arms need nothing of the decode (four preconditions are `True`); the SMC arm
 keeps the single-state premise `SmcOne smcR args σ`.
-`c9Pre_of_archDecode`: the four VCPU arms (`VcPre aag vr`) of a successful `decodeVcpuInvocation` through a held VCPU cap
+`c9Pre_of_archDecode`: the four register/IRQ VCPU arms (`VcPre aag vr`) of a successful `decodeVcpuInvocation` through a held VCPU cap
 `v`: the invoked `vr` is `v` (`VcOwn`), owned by the subject, and the VCPU object exists.
 
-Premises: **[P] `hv`**, the held VCPU cap's object exists (`vcpuAt σ v`), a type-invariant fact the entry record does not
-carry; `PasRefined`. No [J]/[W].
+`setTCB` is excluded (`h4`): its precondition includes the state facts `v4b_Pre`, which the decoder does not give.
+
+Premises: **[S] `hv`**, the held VCPU cap's object exists (`vcpuAt σ v`): a state-validity invariant gap (a type-invariant
+fact the entry record does not carry), not a platform axiom; `PasRefined`. No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfArchDecBridge
 import Fl4ProofsA64.P4.ConfHandleInvC8
@@ -125,12 +127,13 @@ theorem tsx_decodeVcpuInvocation (label : Data) (args : List Data) (cap : ArchCa
   simp only [decodeVcpuInvocation, decodeVcpuSetTcb, decodeVcpuReadRegister, decodeVcpuWriteRegister, decodeVcpuInjectIrq,
     decodeVcpuAckVppi]; tsim
 
-/-- **C9: the architecture decoder's outcome through a held VCPU cap satisfies its `c9Pre` arm.** -/
+/-- **C9: the architecture decoder's outcome through a held VCPU cap satisfies its `c9Pre` arm** (not `setTCB`). -/
 theorem c9Pre_of_archDecode {σ s' : State DetExt} (hp : PasRefined aag σ) {label : Data} {args : List Data}
     {xSlot : CapRef} {cte : CslotPtr} {v : ObjRef} {ex : List (Cap × CslotPtr)} {i : ArchInvocation}
     (hc : HeldAt aag (trunc σ) cte (.archObjectCap (.vcpuCap v))) (hv : ∃ g, vcpuAt σ v = some g)
     (h : (Except.ok i, s') ∈ ((archDecodeInvocation label args xSlot cte (.vcpuCap v) ex : SEMonad DetExt ArchInvocation) σ).1)
-    {P : State DetExt → Prop} (hP : c9Pre aag (.invokeArchObject i) = some P) : P σ := by
+    (h4 : ∀ vr tc, i ≠ .invokeVCPU (.vcpuSetTCB vr tc)) {st : IrqState} {n : Nat} {cv : Option (ObjRef × Bool)}
+    {P : State DetExt → Prop} (hP : c9Pre aag st n cv (.invokeArchObject i) = some P) : P σ := by
   have h' : (Except.ok i, s') ∈ ((decodeVcpuInvocation label args (.vcpuCap v) ex : SEMonad DetExt ArchInvocation) σ).1 := by
     unfold archDecodeInvocation at h; exact h
   obtain ⟨b, rfl, hb⟩ := tsx_decodeVcpuInvocation label args (.vcpuCap v) ex σ _ s' h'
@@ -142,6 +145,7 @@ theorem c9Pre_of_archDecode {σ s' : State DetExt} (hp : PasRefined aag σ) {lab
   split at hP <;> rename_i heq
   all_goals first
     | (cases hP; done)
+    | (cases heq; exact absurd rfl (h4 _ _))
     | (cases heq; obtain rfl := Option.some.inj hP; simp only [VcOwn] at ow; subst ow; exact ⟨hcr, hv⟩)
 
 end
