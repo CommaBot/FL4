@@ -172,7 +172,7 @@ theorem pgMap_witness :
   have rr := performPgInvMap_rr aagP ExL.lo .asidControlCap (4, [false]) (.pageTablePTE 0) pX 0 _ _ hR hA pW_canRead pW_canRead x hx y hy
   exact ⟨pW_refined (Or.inl rfl), pW_refined (Or.inr rfl), hR, hA, hne, x, y, hx, hy, rr.2.1, rr.2.2⟩
 
-/-! ### Real capabilities and outcomes that differ -/
+/-! ### Real capability arguments and outcomes that differ (the slot `(4, [false])` still holds the family's endpoint cap before the call) -/
 
 /-- `m` never changes the hidden object `0`. -/
 def Keeps0 {α : Type} (m : SMonad DetExt α) : Prop := ∀ (σ : State DetExt), ∀ x ∈ (m σ).1, x.2.kheap 0 = σ.kheap 0
@@ -199,6 +199,22 @@ theorem keeps0_mop {α : Type} (m : MachineMonad α) : Keeps0 (doMachineOp m : S
 theorem keeps0_ptMap (cap : ArchCap) (pte : PTE) : Keeps0 (performPtInvMap cap (4, [false]) pte pX 0 : SMonad DetExt Unit) :=
   (keeps0_setCap4 _ _).bind fun _ => (keeps0_storePte pte).bind fun _ => keeps0_mop _
 
+theorem keeps0_tlb (a : Asid) (v : VSpaceRef) : Keeps0 (invalidateTlbByAsidVa a v : SMonad DetExt Unit) := fun σ x hx => by
+  obtain ⟨mr, e⟩ := invalidateTlbByAsidVa_eval hx
+  rw [e]; rfl
+
+theorem keeps0_pgMap (cap : ArchCap) (pte : PTE) : Keeps0 (performPgInvMap cap (4, [false]) pte pX 0 : SMonad DetExt Unit) := by
+  have g : Keeps0 (getPte (levelType (0 : VmLevel)) pX : SMonad DetExt PTE) := fun σ x hx => by rw [(getPte_mem' hx).2]
+  refine g.bind fun old => (keeps0_setCap4 _ _).bind fun _ => (keeps0_storePte pte).bind fun _ => (keeps0_mop _).bind fun _ => ?_
+  intro σ x hx
+  unfold NonDet.when at hx
+  by_cases c : old ≠ PTE.invalidPTE
+  · rw [if_pos c] at hx
+    obtain ⟨y, hy, h⟩ := bind_mem hx
+    exact (keeps0_tlb _ _ _ x h).trans (by rw [(assertOpt_mem hy).2])
+  · rw [if_neg c] at hx
+    rw [pure_mem hx]
+
 /-- The witness shape for a map: both states `PasRefined`; the outcomes exist, stay equivalent **and differ**. -/
 def MapWitNe (m : SMonad DetExt Unit) : Prop :=
     PasRefined aagP (pW nIdle) ∧ PasRefined aagP (pW nAct) ∧
@@ -222,6 +238,12 @@ theorem ptMap_witness_cap (pte : PTE) :
     MapWitNe (performPtInvMap (.pageTableCap pX .normalPtT (some (1, 0))) (4, [false]) pte pX 0 : SMonad DetExt Unit) :=
   map_witness_ne (performPtInvMap_rr aagP ExL.lo _ (4, [false]) pte pX 0) (fun _ => pW_canRead) (fun o => ptMap_ex o _ pte)
     (keeps0_ptMap _ pte)
+
+/-- **`performPgInvMap_rr`** with a mapped frame capability argument (the old entry is invalid: no TLB invalidation runs). -/
+theorem pgMap_witness_cap (pte : PTE) :
+    MapWitNe (performPgInvMap (.frameCap 8192 ∅ .armSmallPage false (some (1, 0))) (4, [false]) pte pX 0 : SMonad DetExt Unit) :=
+  map_witness_ne (performPgInvMap_rr aagP ExL.lo _ (4, [false]) pte pX 0) (fun _ => pW_canRead) (fun o => pgMap_ex o _ pte)
+    (keeps0_pgMap _ pte)
 
 end
 
