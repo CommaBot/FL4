@@ -121,6 +121,110 @@ theorem replyScStep_witSt {σ : State Unit} (S : WitSt σ) {p r d sc : ObjRef} {
   rw [et]
   exact S4.of_runSw' hd0 (witTcb_xfer wd _ 0)
 
+/-! ### The two-label invariant `Good` through the Reply steps -/
+
+theorem Good.upd_nt {Q : Auth → Prop} {σ : State Unit} (G : Good Q σ) {p : ObjRef} {ko : KernelObject}
+    (hk : ∃ ko0, σ.kheap p = some ko0 ∧ (∀ q, ko0 ≠ .endpoint q) ∧ (∀ x, ko0 ≠ .tcb x))
+    (hn : ∀ x, ko ≠ .tcb x) (hc : ∀ n cs, ko ≠ .cnode n cs) : Good Q (updK σ p ko) := by
+  obtain ⟨ko0, hk0, h2, h5⟩ := hk
+  exact G.upd (p := p) (ko := ko) (fun x hx => absurd hx (hn x)) (fun x hx => absurd hx (hn x))
+    (fun e => by
+      obtain ⟨q, hq⟩ := G.q2
+      rw [e] at hk0
+      rw [hk0] at hq
+      exact (h2 q (Option.some.inj hq)).elim)
+    (fun e => by
+      obtain ⟨x, hx⟩ := G.t5
+      rw [e] at hk0
+      rw [hk0] at hx
+      exact (h5 x (Option.some.inj hx)).elim) hc
+
+theorem Good.of_unlinkScHead {Q : Auth → Prop} {σ : State Unit} (G : Good Q σ) {sc r : ObjRef} {c : SchedContext} {n : Nat}
+    {tl : List ObjRef} {y : Reply} (hsc : σ.kheap sc = some (.schedContext c n)) (hy : σ.kheap r = some (.reply y))
+    (hnx : ∀ r' rs, tl = r' :: rs → r' ≠ r ∧ ∃ y', σ.kheap r' = some (.reply y')) : Good Q (unlinkScHead σ sc r c n tl) := by
+  have rsc : r ≠ sc := fun e => by rw [e, hsc] at hy; cases hy
+  have G1 := G.upd_nt (p := sc) (ko := .schedContext (scRepliesUpdate List.tail c) n) ⟨_, hsc, fun _ => nofun, fun _ => nofun⟩
+    (fun _ => nofun) (fun _ _ => nofun)
+  unfold unlinkScHead
+  cases tl with
+  | nil =>
+    dsimp only
+    exact G1.upd_nt (p := r) (ko := .reply _) ⟨_, by rw [updK_kheap, Function.update_of_ne rsc]; exact hy, fun _ => nofun, fun _ => nofun⟩
+      (fun _ => nofun) (fun _ _ => nofun)
+  | cons r' rs =>
+    obtain ⟨hr'r, y', hy'⟩ := hnx r' rs rfl
+    have r'sc : r' ≠ sc := fun e => by rw [e, hsc] at hy'; cases hy'
+    dsimp only
+    have G2 := G1.upd_nt (p := r') (ko := .reply { replyAt (updK σ sc (.schedContext (scRepliesUpdate List.tail c) n)) r' with replySc := some sc })
+      ⟨_, by rw [updK_kheap, Function.update_of_ne r'sc]; exact hy', fun _ => nofun, fun _ => nofun⟩ (fun _ => nofun) (fun _ _ => nofun)
+    exact G2.upd_nt (p := r) (ko := .reply _)
+      ⟨_, by rw [updK_kheap, Function.update_of_ne hr'r.symm, updK_kheap, Function.update_of_ne rsc]; exact hy, fun _ => nofun, fun _ => nofun⟩
+      (fun _ => nofun) (fun _ _ => nofun)
+
+theorem Good.of_donStep {Q : Auth → Prop} {σ : State Unit} (G : Good Q σ) {sc d f : ObjRef} {c : SchedContext} {n : Nat} {xf xd : Tcb}
+    (hf : σ.kheap f = some (.tcb xf)) (hd : σ.kheap d = some (.tcb xd)) (hsc : σ.kheap sc = some (.schedContext c n)) :
+    Good Q (donStep σ sc d f c n xf xd) := by
+  have fsc : sc ≠ f := fun e => by rw [e, hf] at hsc; cases hsc
+  have dsc : sc ≠ d := fun e => by rw [e, hd] at hsc; cases hsc
+  have G1 : Good Q (donMid σ f xf) :=
+    (G.upd (p := f) (ko := .tcb { xf with tcbSchedContext := none }) (fun y hy ep r pl => by cases hy; exact G.nrr f xf ep r pl hf)
+      (fun y hy => by cases hy; exact G.tcb f xf hf)
+      (fun e => by obtain ⟨q, hq⟩ := G.q2; rw [e] at hf; rw [hf] at hq; cases hq) (fun _ => ⟨_, rfl⟩) (fun _ _ => nofun)).congr
+      (by rw [donMid_kheap, updK_kheap])
+  have G2 := G1.upd_nt (p := sc) (ko := .schedContext { c with scTcb := some d } n)
+    ⟨_, by rw [donMid_kheap, Function.update_of_ne fsc]; exact hsc, fun _ => nofun, fun _ => nofun⟩ (fun _ => nofun) (fun _ _ => nofun)
+  exact G2.upd (p := d) (ko := .tcb { xd with tcbSchedContext := some sc }) (fun y hy ep r pl => by cases hy; exact G.nrr d xd ep r pl hd)
+    (fun y hy => by cases hy; exact G.tcb d xd hd)
+    (fun e => by obtain ⟨q, hq⟩ := G.q2; rw [e] at hd; rw [hd] at hq; cases hq) (fun _ => ⟨_, rfl⟩) (fun _ _ => nofun)
+
+theorem Good.of_unlinkStep {Q : Auth → Prop} {σ : State Unit} (G : Good Q σ) {d r : ObjRef} {y : Reply} {x : Tcb}
+    (hy : σ.kheap r = some (.reply y)) (hx : σ.kheap d = some (.tcb x)) : Good Q (unlinkStep σ d r) := by
+  have rd : r ≠ d := fun e => by rw [e, hx] at hy; cases hy
+  rw [unlinkStep_facts hy hx]
+  have G1 := G.upd_nt (p := r) (ko := .reply { y with replyTcb := none }) ⟨_, hy, fun _ => nofun, fun _ => nofun⟩ (fun _ => nofun) (fun _ _ => nofun)
+  exact G1.of_blockStep (by rw [updK_kheap, Function.update_of_ne rd.symm]; exact hx) (fun _ _ _ h => nomatch h)
+    ((G.tcb d x hx).state (fun o a m => by simp [tcbStToAuth] at m))
+
+theorem replyScStep_good {Q : Auth → Prop} {σ : State Unit} (G : Good Q σ) {p r d sc : ObjRef} {g : Bool}
+    (h : ReplyScHead p r d sc g σ) {c : SchedContext} {n : Nat} {tl : List ObjRef} (hsc : σ.kheap sc = some (.schedContext c n))
+    (hl : c.scReplies = r :: tl) : Good Q (replyScStep σ p r d sc c n tl) := by
+  obtain ⟨y, x, xp, hy, hx, hp, pd, hback, k1sc, k1p, k1d, k2r, hp3, d3⟩ := replyScHead_k h hsc hl
+  obtain ⟨c0, n0, tl0, hsc0, hl0, hcp, hspor, hnx⟩ := h.ctx
+  obtain ⟨hcc, hnn⟩ : c = c0 ∧ n = n0 := by rw [hsc] at hsc0; simpa using hsc0
+  subst hcc
+  subst hnn
+  have htt : tl = tl0 := (List.cons.inj (hl.symm.trans hl0)).2
+  subst htt
+  have G1 := G.of_unlinkScHead hsc hy hnx
+  have G2 := G1.of_donStep (sc := sc) (d := d) (f := p) (c := scRepliesUpdate List.tail c) (n := n) k1p k1d k1sc
+  have ep : tcbAt σ p = xp := by simp only [tcbAt, hp]
+  have ed : tcbAt σ d = x := by simp only [tcbAt, hx]
+  have G3 := G2.of_unlinkStep k2r (donStep_kd _ _ _ _ _ _ _ _)
+  have eM : replyScMid σ p r d sc c n tl =
+      unlinkStep (donStep (unlinkScHead σ sc r c n tl) sc d p (scRepliesUpdate List.tail c) n xp x) d r := by
+    unfold replyScMid; rw [ep, ed]
+  rw [← eM] at G3
+  have exo : xferObj p d 0 (replyScMid σ p r d sc c n tl) =
+      .tcb (xferTcb { xp with tcbSchedContext := none } { { x with tcbSchedContext := some sc } with tcbState := .inactive } 0) := by
+    unfold xferObj tcbOf; rw [hp3, d3]; rfl
+  have t := G3.tcb d _ d3
+  have G4 := G3.upd (p := d) (ko := xferObj p d 0 (replyScMid σ p r d sc c n tl))
+    (fun y' hy' ep' r' pl' => by
+      rw [exo] at hy'; cases hy'
+      rw [(xferTcb_keep _ _ 0).1]; exact G3.nrr d _ ep' r' pl' d3)
+    (fun y' hy' => by
+      rw [exo] at hy'; cases hy'
+      exact ⟨by rw [(xferTcb_keep _ _ 0).1]; exact t.1, fun e5 => by rw [xferTcb_bound]; exact t.2.1 e5,
+        by rw [xferTcb_ctable]; exact t.2.2⟩)
+    (fun e => by obtain ⟨q, hq⟩ := G3.q2; rw [e] at d3; rw [d3] at hq; cases hq) (fun _ => ⟨_, by rw [exo]⟩) (fun _ _ => by rw [exo]; exact nofun)
+  have et : tcbAt (updK (replyScMid σ p r d sc c n tl) d (xferObj p d 0 (replyScMid σ p r d sc c n tl))) d =
+      xferTcb { xp with tcbSchedContext := none } { { x with tcbSchedContext := some sc } with tcbState := .inactive } 0 := by
+    rw [exo]; simp only [tcbAt, updK_kheap, Function.update_self]
+  unfold replyScStep
+  rw [et]
+  exact G4.of_runSw (x := xferTcb { xp with tcbSchedContext := none } { { x with tcbSchedContext := some sc } with tcbState := .inactive } 0)
+    (by rw [updK_kheap, Function.update_self, exo]) |> fun gg => by rw [← et] at gg; rw [et]; exact gg
+
 /-! ### W1: the state and the outcome -/
 
 /-- The context `7` of the replier `1`, with the Reply object `3` as its only stack entry. -/
