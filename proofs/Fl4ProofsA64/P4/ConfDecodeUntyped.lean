@@ -133,7 +133,7 @@ theorem decodeUntypedInvocation_sim (aag : PASA L) (l : L) {s s' : State Unit} (
       refine NdSimE.bind (NdSimE.returnOk _ s s') (fun _ _ => ?_)
       refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
       refine NdSimE.bind (NdSimE.returnOk _ s s') (fun _ _ => ?_)
-      dsimp only
+      try dsimp only
       cases cap
       case untypedCap dev p sz fi =>
         nd_sub
