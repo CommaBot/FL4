@@ -603,6 +603,135 @@ theorem PasRefined.of_vsLink {σ σ' : State Z} {b t' : ObjRef} {ko ko' kot : Ke
     · rw [hk, Function.update_of_ne hpp] at hf
       exact ⟨f, hf, he⟩
 
+/-- **A pageTablePDE written into a subject-owned page directory**: the linked table is fresh (`[J-x86-link]`) and the policy covers the new table edge and the
+fresh table's edges. -/
+theorem storePde_link_step {s : State Z} (hp : PasRefined aag s) {slot b : ObjRef} (hb : slot &&& ~~~(mask pdBits) = b)
+    {f : BitVec 9 → PDE} (hk : s.kheap b = some (.archObj (.pageDirectory f))) (hown : aag.objAbs b = aag.subject)
+    {t : ObjRef} {at' : TableAttrs} {r : CapRights} {kot : KernelObject} (hne : b ≠ ptrFromPAddr t) (hkt : s.kheap (ptrFromPAddr t) = some kot)
+    (hfr : FreshTab kot) (hedge : (aag.objAbs b, Auth.control, aag.objAbs (ptrFromPAddr t)) ∈ aag.policy)
+    (hlink : ∀ x ∈ VsEdge kot, (aag.objAbs (ptrFromPAddr t), x.2, aag.objAbs x.1) ∈ aag.policy)
+    {x : Unit × State Z} (hx : x ∈ ((storePde slot (.pageTablePDE t at' r) : SMonad Z Unit) s).1) :
+    Integrity aag s x.2 ∧ PasRefined aag x.2 := by
+  obtain ⟨t0, hk', ex⟩ := storePde_mem hx
+  rw [hb] at hk' ex
+  obtain rfl : f = t0 := by simpa using hk.symm.trans hk'
+  rw [ex]
+  have hl : VsObjLink (.archObj (.pageDirectory f)) (.archObj (.pageDirectory (Function.update f (ucast 9 ((slot &&& mask pdBits) >>> wordSizeBits)) (.pageTablePDE t at' r)))) (ptrFromPAddr t) := by
+    refine ⟨⟨by simp [IsVsObj], by simp [IsVsObj]⟩, fun q hq => ?_, fun r hr => by simp [PoolEnt] at hr,
+      fun f' f0 h1 h2 => by simp at h1 h2, fun f' h => by simp at h⟩
+    obtain ⟨i, t', at'', r', hi, hq'⟩ := hq
+    by_cases hid : i = ucast 9 ((slot &&& mask pdBits) >>> wordSizeBits)
+    · subst hid
+      rw [Function.update_self] at hi
+      cases hi
+      exact Or.inr hq'
+    · rw [Function.update_of_ne hid] at hi
+      exact Or.inl ⟨i, t', at'', r', hi, hq'⟩
+  refine ⟨Integrity.of_ownedUpd s b _ hown, hp.of_vsLink hk rfl rfl rfl rfl hne hkt hfr hl ?_ hlink⟩
+  rintro x (⟨r1, hr1, -⟩ | ⟨q, hq, e1⟩ | ⟨q, n, r2, hf, hm, ha⟩)
+  · simp [PoolEnt] at hr1
+  · obtain ⟨i, t', at'', r', hi, hq'⟩ := hq
+    by_cases hid : i = ucast 9 ((slot &&& mask pdBits) >>> wordSizeBits)
+    · subst hid
+      rw [Function.update_self] at hi
+      cases hi
+      subst hq'
+      rw [e1]
+      exact Or.inr hedge
+    · rw [Function.update_of_ne hid] at hi
+      exact Or.inl (Or.inr (Or.inl ⟨q, ⟨i, t', at'', r', hi, hq'⟩, e1⟩))
+  · obtain ⟨i, fr, at'', hi, hq, hn⟩ := hf
+    by_cases hid : i = ucast 9 ((slot &&& mask pdBits) >>> wordSizeBits)
+    · subst hid
+      rw [Function.update_self] at hi
+      cases hi
+    · rw [Function.update_of_ne hid] at hi
+      exact Or.inl (Or.inr (Or.inr ⟨q, n, r2, ⟨i, fr, at'', hi, hq, hn⟩, hm, ha⟩))
+
+/-- **A pageDirectoryPDPTE written into a subject-owned pd pointer table**: the linked table is fresh (`[J-x86-link]`) and the policy covers the new table edge and the
+fresh table's edges. -/
+theorem storePdpte_link_step {s : State Z} (hp : PasRefined aag s) {slot b : ObjRef} (hb : slot &&& ~~~(mask pdptBits) = b)
+    {f : BitVec 9 → PDPTE} (hk : s.kheap b = some (.archObj (.pdPointerTable f))) (hown : aag.objAbs b = aag.subject)
+    {t : ObjRef} {at' : TableAttrs} {r : CapRights} {kot : KernelObject} (hne : b ≠ ptrFromPAddr t) (hkt : s.kheap (ptrFromPAddr t) = some kot)
+    (hfr : FreshTab kot) (hedge : (aag.objAbs b, Auth.control, aag.objAbs (ptrFromPAddr t)) ∈ aag.policy)
+    (hlink : ∀ x ∈ VsEdge kot, (aag.objAbs (ptrFromPAddr t), x.2, aag.objAbs x.1) ∈ aag.policy)
+    {x : Unit × State Z} (hx : x ∈ ((storePdpte slot (.pageDirectoryPDPTE t at' r) : SMonad Z Unit) s).1) :
+    Integrity aag s x.2 ∧ PasRefined aag x.2 := by
+  obtain ⟨t0, hk', ex⟩ := storePdpte_mem hx
+  rw [hb] at hk' ex
+  obtain rfl : f = t0 := by simpa using hk.symm.trans hk'
+  rw [ex]
+  have hl : VsObjLink (.archObj (.pdPointerTable f)) (.archObj (.pdPointerTable (Function.update f (ucast 9 ((slot &&& mask pdptBits) >>> wordSizeBits)) (.pageDirectoryPDPTE t at' r)))) (ptrFromPAddr t) := by
+    refine ⟨⟨by simp [IsVsObj], by simp [IsVsObj]⟩, fun q hq => ?_, fun r hr => by simp [PoolEnt] at hr,
+      fun f' f0 h1 h2 => by simp at h1 h2, fun f' h => by simp at h⟩
+    obtain ⟨i, t', at'', r', hi, hq'⟩ := hq
+    by_cases hid : i = ucast 9 ((slot &&& mask pdptBits) >>> wordSizeBits)
+    · subst hid
+      rw [Function.update_self] at hi
+      cases hi
+      exact Or.inr hq'
+    · rw [Function.update_of_ne hid] at hi
+      exact Or.inl ⟨i, t', at'', r', hi, hq'⟩
+  refine ⟨Integrity.of_ownedUpd s b _ hown, hp.of_vsLink hk rfl rfl rfl rfl hne hkt hfr hl ?_ hlink⟩
+  rintro x (⟨r1, hr1, -⟩ | ⟨q, hq, e1⟩ | ⟨q, n, r2, hf, hm, ha⟩)
+  · simp [PoolEnt] at hr1
+  · obtain ⟨i, t', at'', r', hi, hq'⟩ := hq
+    by_cases hid : i = ucast 9 ((slot &&& mask pdptBits) >>> wordSizeBits)
+    · subst hid
+      rw [Function.update_self] at hi
+      cases hi
+      subst hq'
+      rw [e1]
+      exact Or.inr hedge
+    · rw [Function.update_of_ne hid] at hi
+      exact Or.inl (Or.inr (Or.inl ⟨q, ⟨i, t', at'', r', hi, hq'⟩, e1⟩))
+  · obtain ⟨i, fr, at'', hi, hq, hn⟩ := hf
+    by_cases hid : i = ucast 9 ((slot &&& mask pdptBits) >>> wordSizeBits)
+    · subst hid
+      rw [Function.update_self] at hi
+      cases hi
+    · rw [Function.update_of_ne hid] at hi
+      exact Or.inl (Or.inr (Or.inr ⟨q, n, r2, ⟨i, fr, at'', hi, hq, hn⟩, hm, ha⟩))
+
+
+/-- **A pdPointerTablePML4E written into a subject-owned PML4**: the linked table is fresh (`[J-x86-link]`) and the policy covers the new table edge and the
+fresh table's edges. -/
+theorem storePml4e_link_step {s : State Z} (hp : PasRefined aag s) {slot b : ObjRef} (hb : slot &&& ~~~(mask pml4Bits) = b)
+    {f : BitVec 9 → PML4E} (hk : s.kheap b = some (.archObj (.pageMapL4 f))) (hown : aag.objAbs b = aag.subject)
+    {t : ObjRef} {at' : TableAttrs} {r : CapRights} {kot : KernelObject} (hne : b ≠ ptrFromPAddr t) (hkt : s.kheap (ptrFromPAddr t) = some kot)
+    (hfr : FreshTab kot) (hedge : (aag.objAbs b, Auth.control, aag.objAbs (ptrFromPAddr t)) ∈ aag.policy)
+    (hlink : ∀ x ∈ VsEdge kot, (aag.objAbs (ptrFromPAddr t), x.2, aag.objAbs x.1) ∈ aag.policy)
+    {x : Unit × State Z} (hx : x ∈ ((storePml4e slot (.pdPointerTablePML4E t at' r) : SMonad Z Unit) s).1) :
+    Integrity aag s x.2 ∧ PasRefined aag x.2 := by
+  obtain ⟨t0, hk', ex⟩ := storePml4e_mem hx
+  rw [hb] at hk' ex
+  obtain rfl : f = t0 := by simpa using hk.symm.trans hk'
+  rw [ex]
+  have hl : VsObjLink (.archObj (.pageMapL4 f)) (.archObj (.pageMapL4 (Function.update f (ucast 9 ((slot &&& mask pml4Bits) >>> wordSizeBits)) (.pdPointerTablePML4E t at' r)))) (ptrFromPAddr t) := by
+    refine ⟨⟨by simp [IsVsObj], by simp [IsVsObj]⟩, fun q hq => ?_, fun r hr => by simp [PoolEnt] at hr,
+      fun f' f0 h1 h2 => by simp at h1 h2, fun f' h => by simp at h⟩
+    obtain ⟨i, t', at'', r', hu, hi, hq'⟩ := hq
+    by_cases hid : i = ucast 9 ((slot &&& mask pml4Bits) >>> wordSizeBits)
+    · subst hid
+      rw [Function.update_self] at hi
+      cases hi
+      exact Or.inr hq'
+    · rw [Function.update_of_ne hid] at hi
+      exact Or.inl ⟨i, t', at'', r', hu, hi, hq'⟩
+  refine ⟨Integrity.of_ownedUpd s b _ hown, hp.of_vsLink hk rfl rfl rfl rfl hne hkt hfr hl ?_ hlink⟩
+  rintro x (⟨r1, hr1, -⟩ | ⟨q, hq, e1⟩ | ⟨q, n, r2, hf, hm, ha⟩)
+  · simp [PoolEnt] at hr1
+  · obtain ⟨i, t', at'', r', hu, hi, hq'⟩ := hq
+    by_cases hid : i = ucast 9 ((slot &&& mask pml4Bits) >>> wordSizeBits)
+    · subst hid
+      rw [Function.update_self] at hi
+      cases hi
+      subst hq'
+      rw [e1]
+      exact Or.inr hedge
+    · rw [Function.update_of_ne hid] at hi
+      exact Or.inl (Or.inr (Or.inl ⟨q, ⟨i, t', at'', r', hu, hi, hq'⟩, e1⟩))
+  · simp [VsFrame] at hf
 end
 
 end Fl4Proofs.P4
