@@ -77,6 +77,23 @@ theorem setPriority_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEqui
   · rw [if_neg h, if_neg h]
     exact write2_equiv hI hA tid (NonArch.tcb { xs with tcbPriority := prio }) (NonArch.tcb { xs with tcbPriority := prio }) (fun _ => rfl)
 
+
+/-! ### `setMCPriority` -/
+
+theorem setMcpriority_out {σ : State Unit} {t : ObjRef} {x : Tcb} {mcp : Priority} (hk : σ.kheap t = some (.tcb x)) :
+    setMcpriority (Z := Unit) t mcp σ = ({((), updK σ t (.tcb { x with tcbMcpriority := mcp }))}, False) :=
+  threadSet_eq (fun tcb => { tcb with tcbMcpriority := mcp }) hk
+
+theorem setMcpriority_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    {tid : ObjRef} (hown : aag.objAbs tid = aag.subject) {xs xt : Tcb} (hks : s.kheap tid = some (.tcb xs))
+    (hkt : t.kheap tid = some (.tcb xt)) (mcp : Priority) :
+    ReadsEquiv aag (updK s tid (.tcb { xs with tcbMcpriority := mcp })) (updK t tid (.tcb { xt with tcbMcpriority := mcp })) ∧
+      AffectsEquiv aag l (updK s tid (.tcb { xs with tcbMcpriority := mcp })) (updK t tid (.tcb { xt with tcbMcpriority := mcp })) := by
+  have e := kheap_eq_of_obs hI hA (Or.inl (canRead_of_owned hown) : aag.canRead tid ∨ aag.canAffect l tid)
+  rw [hks, hkt] at e
+  obtain rfl : xs = xt := by simpa using e
+  exact write2_equiv hI hA tid (NonArch.tcb _) (NonArch.tcb _) (fun _ => rfl)
+
 end
 
 end Fl4ProofsA64.P4
