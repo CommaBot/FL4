@@ -436,6 +436,66 @@ theorem PasRefined.of_poolAssign {σ σ' : State Z} {p0 : ObjRef} {f0 : AsidLowI
     · rw [hk, Function.update_of_ne hpp] at hf
       exact Or.inl ⟨by rw [← ha]; exact ht, f, hf, he⟩
 
+/-- **`performAsidPoolInvocation` (assign)** keeps `Integrity` and `PasRefined`: the PML4 cap gets its ASID (`setCap`), then the pool entry is stored.
+Premises (`[J-decode]` / `[J-asid]`): the slot holds an unmapped PML4 cap, the pool, the PML4 and the ASID are the subject's, the PML4's user half is empty
+(a fresh root), and every ASID addressing the pool entry has the subject's label (`hAbs`: the ASID table is injective on pools and `asidAbs` factors
+through the table index and the pool index). -/
+theorem asidAssign_step {σ : State Z} (hp : PasRefined aag σ) {asid : Asid} {pool : ObjRef} {ctSlot : CslotPtr} {pml4Base : ObjRef}
+    {m0 : Option Asid} {f0 : AsidLowIndex → Option ObjRef} {fr : BitVec 9 → PML4E}
+    (hs : aag.objAbs ctSlot.1 = aag.subject) (hpoolOwn : aag.objAbs pool = aag.subject) (hr : aag.objAbs pml4Base = aag.subject)
+    (hasid : aag.asidAbs asid = aag.subject) (hc0 : capsOfState σ ctSlot = some (.archObjectCap (.pml4Cap pml4Base m0)))
+    (hpool : σ.kheap pool = some (.archObj (.asidPool f0))) (hrk : σ.kheap pml4Base = some (.archObj (.pageMapL4 fr)))
+    (hrf : ∀ i, UserPml4 i → fr i = .invalidPML4E)
+    (hAbs : ∀ a, σ.archState.x64AsidTable (asidHighBitsOf a) = some pool → asidLowBitsOf a = asidLowBitsOf asid →
+      aag.asidAbs a = aag.subject)
+    {y : Unit × State Z} (h : y ∈ ((performAsidPoolInvocation (.assign asid pool ctSlot) : SMonad Z Unit) σ).1) :
+    Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+  unfold performAsidPoolInvocation at h
+  dsimp only at h
+  obtain ⟨⟨c1, s0⟩, hg, h1⟩ := bind_mem h
+  obtain ⟨hc, es⟩ := getCap_memC hg
+  dsimp only at hc es h1
+  subst es
+  rw [hc0] at hc
+  have hc1 := (Option.some.inj hc).symm
+  subst hc1
+  dsimp only at h1
+  obtain ⟨ko, hko, hnv⟩ := capsOfState_nonVs hc0
+  have hpne : pool ≠ ctSlot.1 := fun e => by
+    rw [e, hko] at hpool; exact hnv (by cases Option.some.inj hpool; simp [IsVsObj])
+  have hrne : pml4Base ≠ ctSlot.1 := fun e => by
+    rw [e, hko] at hrk; exact hnv (by cases Option.some.inj hrk; simp [IsVsObj])
+  have h0 := CapPolicyOk.of_slot hp hc0
+  refine mapPrefix_step hp hs
+    (cap := .archObjectCap (.pml4Cap pml4Base (some asid)))
+    { objs := fun a o ho ha => h0.objs a o (by simpa [objRefsAc, archObjRefsAc, aobjRef] using ho)
+        (by simpa [capAuthConferred, archCapAuthConferred] using ha)
+      untyped := fun o ho => by simp [untypedRange] at ho
+      reply := fun r r' rep t a hc => by cases hc
+      replyLbl := fun r r' hc => by cases hc
+      replyGrantOk := fun r r' hc => by cases hc
+      asid := fun a asid' hc ha => by
+        cases hc
+        have e : asid = asid' := Option.some.inj ha
+        subst e
+        rw [hs, hasid]
+        exact hp.wf.2.1 _
+      irq := fun i hi => by simp [capIrqsControlled] at hi
+      io := fun f l o q hc => by cases hc } ?_ h1
+  intro s1 P1 hag y hy
+  obtain ⟨f, hk, ey⟩ := storeAsidPoolEntry_mem hy
+  have hk0 : s1.kheap pool = some (.archObj (.asidPool f0)) := by rw [hag.1 _ hpne]; exact hpool
+  rw [hk0] at hk
+  cases Option.some.inj hk
+  have hrk1 : s1.kheap pml4Base = some (.archObj (.pageMapL4 fr)) := by rw [hag.1 _ hrne]; exact hrk
+  rw [ey]
+  refine ⟨Integrity.of_ownedUpd s1 pool _ hpoolOwn, PasRefined.of_poolAssign P1 hk0 rfl rfl rfl rfl hrk1 hrf ?_ ?_⟩
+  · rw [hpoolOwn, hr]; exact P1.wf.2.1 _
+  · intro a hta hla
+    rw [hag.2] at hta
+    rw [hAbs a hta hla, hr]
+    exact P1.wf.2.1 _
+
 end
 
 end Fl4Proofs.P4
