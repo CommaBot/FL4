@@ -18,13 +18,13 @@ open Classical
 
 noncomputable section
 
-variable {L : Type}
+variable {L : Type} {Z : Type} [StateExt Z] [ExtView Z]
 
-theorem decodeCnodeInvocation_sim (aag : PASA L) (l : L) {s s' : State Unit} (hp : PasRefined aag s) (hp' : PasRefined aag s')
+theorem decodeCnodeInvocation_sim (aag : PASA L) (l : L) {s s' : State Z} (hp : PasRefined aag s) (hp' : PasRefined aag s')
     (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s') (label : Data) (args : List Data) {cap : Cap} {excaps : List Cap}
     (hcap : ∀ o r g, cap = .cnodeCap o r g → aag.objAbs o = aag.subject)
     (hex : ∀ c ∈ excaps, ∃ ptr, aag.objAbs ptr.1 = aag.subject ∧ capsOfState s ptr = some c) :
-    NdSimE (decodeCnodeInvocation label args cap excaps : SEMonad Unit CnodeInvocation) s s' := by
+    NdSimE (decodeCnodeInvocation label args cap excaps : SEMonad Z CnodeInvocation) s s' := by
   have hroot : ∀ c ∈ excaps, ∀ o r g, c = .cnodeCap o r g → aag.objAbs o = aag.subject := by
     intro c hc o r g hcg
     obtain ⟨ptr, hown, hcs⟩ := hex c hc
@@ -32,7 +32,7 @@ theorem decodeCnodeInvocation_sim (aag : PASA L) (l : L) {s s' : State Unit} (hp
     exact hp.cnodeCap_owned hown hcs
   have own : ∀ {isSource : Bool} {croot : Cap} {ptr : CapRef} {depth : Nat} {slot : CslotPtr},
       (∀ o r g, croot = .cnodeCap o r g → aag.objAbs o = aag.subject) →
-      (Except.ok slot, s) ∈ ((lookupSlotForCnodeOp isSource croot ptr depth : SEMonad Unit CslotPtr) s).1 →
+      (Except.ok slot, s) ∈ ((lookupSlotForCnodeOp isSource croot ptr depth : SEMonad Z CslotPtr) s).1 →
       aag.objAbs slot.1 = aag.subject := fun hc h => (lookupSlotForCnodeOp_owned' hp hc h).2
   unfold decodeCnodeInvocation
   refine NdSimE.bind (NdSimE.unlessE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)

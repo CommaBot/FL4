@@ -9,6 +9,7 @@ the "has a child" test is the same: `deriveCap_sim` (`NdSimE`).
 No premises. No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfCapInsert
+import Fl4ProofsA64.P4.ConfInvGenLemmas
 
 namespace Fl4ProofsA64.P4
 
@@ -17,7 +18,7 @@ open Classical
 
 noncomputable section
 
-variable {L : Type}
+variable {L : Type} {Z : Type} [StateExt Z] [ExtView Z]
 
 /-- A computation with one outcome that keeps the state, and a result equal in two states, is `NdSim`. -/
 theorem NdSim.of_det {S α : Type} {m : NonDet S α} {r : S → α} (hm : ∀ σ, m σ = ({(r σ, σ)}, False)) {s t : S} (h : r s = r t) :
@@ -27,7 +28,7 @@ theorem NdSim.of_det {S α : Type} {m : NonDet S α} {r : S → α} (hm : ∀ σ
   rw [hm s, hm t, ← h]
   simpa [NonDet.pure] using hp
 
-theorem archDeriveCap_sim {s t : State Unit} (c : ArchCap) : NdSimE (archDeriveCap c : SEMonad Unit Cap) s t := by
+theorem archDeriveCap_sim {s t : State Z} (c : ArchCap) : NdSimE (archDeriveCap c : SEMonad Z Cap) s t := by
   unfold archDeriveCap
   split
   all_goals first
@@ -39,20 +40,20 @@ theorem archDeriveCap_sim {s t : State Unit} (c : ArchCap) : NdSimE (archDeriveC
            (split <;> first | exact NdSimE.returnOk _ s t | exact NdSimE.throwError _ s t))
 
 /-- A child of a slot of the subject's label is the subject's. -/
-theorem cdt_child_owned {aag : PASA L} {σ : State Unit} (hp : PasRefined aag σ) {slot c : CslotPtr}
+theorem cdt_child_owned {aag : PASA L} {σ : State Z} (hp : PasRefined aag σ) {slot c : CslotPtr}
     (h : σ.cdt c = some slot) (hs : aag.objAbs slot.1 = aag.subject) : aag.objAbs c.1 = aag.subject := by
   have := hp.objs _ _ _ (StateObjsToPolicy.cdt slot c h)
   rw [hs] at this
   exact (hp.wf.1 _ this).symm
 
-theorem ensureNoChildren_sim (aag : PASA L) (l : L) {s t : State Unit} (hps : PasRefined aag s) (hpt : PasRefined aag t)
+theorem ensureNoChildren_sim (aag : PASA L) (l : L) {s t : State Z} (hps : PasRefined aag s) (hpt : PasRefined aag t)
     (hI : ReadsEquiv aag s t) {slot : CslotPtr} (hown : aag.objAbs slot.1 = aag.subject) :
-    NdSimE (ensureNoChildren (Z := Unit) slot : SEMonad Unit Unit) s t := by
-  have hrun : ∀ σ : State Unit, ExceptT.run (ensureNoChildren (Z := Unit) slot) σ =
+    NdSimE (ensureNoChildren (Z := Z) slot : SEMonad Z Unit) s t := by
+  have hrun : ∀ σ : State Z, ExceptT.run (ensureNoChildren (Z := Z) slot) σ =
       ({(if (∃ c, σ.cdt c = some slot) then (Except.error SyscallError.revokeFirst : Except SyscallError Unit) else Except.ok (), σ)}, False) := by
     intro σ
     unfold ensureNoChildren
-    rw [Fl4ProofsA64.P3.Endp.runE_liftE_bindA (show (NonDet.gets fun s : State Unit => s.cdt) σ = ({(σ.cdt, σ)}, False) from rfl)]
+    rw [Fl4ProofsA64.P3.Endp.runE_liftE_bindAD (show (NonDet.gets fun s : State Z => s.cdt) σ = ({(σ.cdt, σ)}, False) from rfl)]
     unfold NonDetE.whenE
     by_cases hP : ∃ c, σ.cdt c = some slot
     · rw [if_pos hP, if_pos hP]; rfl
@@ -73,9 +74,9 @@ theorem ensureNoChildren_sim (aag : PASA L) (l : L) {s t : State Unit} (hps : Pa
       exact ⟨c, by rw [h2]; exact hc⟩
   simp only [hiff]
 
-theorem deriveCap_sim (aag : PASA L) (l : L) {s t : State Unit} (hps : PasRefined aag s) (hpt : PasRefined aag t)
+theorem deriveCap_sim (aag : PASA L) (l : L) {s t : State Z} (hps : PasRefined aag s) (hpt : PasRefined aag t)
     (hI : ReadsEquiv aag s t) {slot : CslotPtr} (hown : aag.objAbs slot.1 = aag.subject) (cap : Cap) :
-    NdSimE (deriveCap slot cap : SEMonad Unit Cap) s t := by
+    NdSimE (deriveCap slot cap : SEMonad Z Cap) s t := by
   unfold deriveCap
   cases cap <;> first
     | exact archDeriveCap_sim _

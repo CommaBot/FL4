@@ -22,7 +22,7 @@ open Classical
 
 noncomputable section
 
-variable {L : Type} {aag : PASA L} {σ σp : State Unit} {t0 : ObjRef}
+variable {L : Type} {Z : Type} [StateExt Z] {aag : PASA L} {σ σp : State Z} {t0 : ObjRef}
 
 /-- No wrapping range of a frame cap, native or Stage-2 (`derive_cap` turns a Stage-2 frame into a native one). -/
 def SrcBound (c : Cap) : Prop :=
@@ -30,7 +30,7 @@ def SrcBound (c : Cap) : Prop :=
       c = .archObjectCap (.ext (.stage2FrameCap p R sz dev md))) → p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64
 
 /-- Every extra cap is held, with no wrapping frame range, in a slot of the subject's objects. -/
-def ExHeld (aag : PASA L) (σ : State Unit) (ex : List (Cap × CslotPtr)) : Prop :=
+def ExHeld (aag : PASA L) (σ : State Z) (ex : List (Cap × CslotPtr)) : Prop :=
   ∀ c ∈ ex, aag.objAbs c.2.1 = aag.subject ∧ capsOfState σ c.2 = some c.1 ∧ SrcBound c.1
 
 theorem ExHeld.sub {ex ex' : List (Cap × CslotPtr)} (h : ExHeld aag σ ex) (s : ∀ c ∈ ex', c ∈ ex) :
@@ -40,6 +40,17 @@ theorem ExHeld.get {ex : List (Cap × CslotPtr)} (h : ExHeld aag σ ex) {i : Nat
     aag.objAbs (the ex[i]?).2.1 = aag.subject ∧ capsOfState σ (the ex[i]?).2 = some (the ex[i]?).1 ∧
       SrcBound (the ex[i]?).1 :=
   h _ (the_getElem_mem ex i hi)
+
+/-- `CapPolicyOk.stateFree` across state types (`InstOk` quantifies over `State Unit`; the decode runs on any `State Z`). -/
+theorem capPolicyOk_free {Z' : Type} [StateExt Z'] {σ : State Z} {x : ObjRef} {c : Cap} (h : CapPolicyOk aag σ x c)
+    (hNR : ∀ r r', c ≠ .replyCap r r') (σ' : State Z') : CapPolicyOk aag σ' x c where
+  objs := h.objs
+  untyped := h.untyped
+  reply r r' rep t a hc _ _ _ := absurd hc (hNR r r')
+  replyLbl r r' hc := absurd hc (hNR r r')
+  replyGrantOk r r' hc := absurd hc (hNR r r')
+  asid := h.asid
+  irq := h.irq
 
 /-- An install of a cap derived from a held one (not a Reply cap) into the subject's thread. -/
 theorem instOk_one (hp : PasRefined aag σ) {target : ObjRef} (ht : aag.objAbs target = aag.subject)
@@ -51,13 +62,13 @@ theorem instOk_one (hp : PasRefined aag σ) {target : ObjRef} (ht : aag.objAbs t
   obtain ⟨rfl, rfl⟩ := e
   have P : CapPolicyOk aag σ target nc :=
     ((CapPolicyOk.of_slot hp hc).of_derived hd (fun _ _ h => h)).relabel (ht.trans hs.symm)
-  exact ⟨hs, fun σ' => P.stateFree hnr σ', hfb⟩
+  exact ⟨hs, fun σ' => capPolicyOk_free P hnr σ', hfb⟩
 
 theorem instOk_none (target : ObjRef) : InstOk aag target none := fun _ _ e => by cases e
 
-theorem frameBound_derive {slot : CslotPtr} {c nc : Cap} {s' : State Unit} (hfb : SrcBound c)
-    (h : (Except.ok nc, s') ∈ ((deriveCap slot c : SEMonad Unit Cap) σ).1) : FrameBound nc := by
-  have ret : ∀ {d : Cap}, (Except.ok nc, s') ∈ ((NonDetE.returnOk d : SEMonad Unit Cap) σ).1 → nc = d :=
+theorem frameBound_derive {slot : CslotPtr} {c nc : Cap} {s' : State Z} (hfb : SrcBound c)
+    (h : (Except.ok nc, s') ∈ ((deriveCap slot c : SEMonad Z Cap) σ).1) : FrameBound nc := by
+  have ret : ∀ {d : Cap}, (Except.ok nc, s') ∈ ((NonDetE.returnOk d : SEMonad Z Cap) σ).1 → nc = d :=
     fun hd => (returnOkE_ok hd).1
   intro p R sz dev md e
   unfold deriveCap at h
@@ -105,8 +116,8 @@ def CapsOk (aag : PASA L) (t : ObjRef) : TcbInvocation → Prop
 
 theorem handlerEp_inst (hp : PasRefined aag σ) {target : ObjRef} (ht : aag.objAbs target = aag.subject)
     {x : Cap × CslotPtr} (hs : aag.objAbs x.2.1 = aag.subject) (hc : capsOfState σ x.2 = some x.1)
-    {pos : Nat} {r : Cap × CslotPtr} {s s' : State Unit}
-    (h : (Except.ok r, s') ∈ ((checkHandlerEp pos x : SEMonad Unit (Cap × CslotPtr)) s).1) :
+    {pos : Nat} {r : Cap × CslotPtr} {s s' : State Z}
+    (h : (Except.ok r, s') ∈ ((checkHandlerEp pos x : SEMonad Z (Cap × CslotPtr)) s).1) :
     InstOk aag target (some r) := by
   unfold checkHandlerEp at h
   obtain ⟨hv, h⟩ := bindE_unless h
@@ -123,8 +134,8 @@ theorem handlerEp_inst (hp : PasRefined aag σ) {target : ObjRef} (ht : aag.objA
 
 theorem ipcBuffer_ok (hp : PasRefined aag σ) {args : List Data} {cap : Cap} {slot : CslotPtr}
     {ex : List (Cap × CslotPtr)} (hx : ExHeld aag σ ex) (ht : aag.objAbs (objRefOf cap) = aag.subject)
-    {inv : TcbInvocation} {s s' : State Unit}
-    (h : (Except.ok inv, s') ∈ ((decodeSetIpcBuffer args cap slot ex : SEMonad Unit TcbInvocation) s).1) :
+    {inv : TcbInvocation} {s s' : State Z}
+    (h : (Except.ok inv, s') ∈ ((decodeSetIpcBuffer args cap slot ex : SEMonad Z TcbInvocation) s).1) :
     CapsOk aag (objRefOf cap) inv := by
   unfold decodeSetIpcBuffer at h
   obtain ⟨-, h⟩ := bindE_when h
@@ -154,9 +165,9 @@ theorem ipcBuffer_ok (hp : PasRefined aag σ) {args : List Data} {cap : Cap} {sl
 /-- The CSpace / VSpace roots: both the l4v and the Stage-2 decoder end in these two derivations. -/
 theorem root_inst (hp : PasRefined aag σ) {target : ObjRef} (ht : aag.objAbs target = aag.subject)
     {c nc : Cap} {src : CslotPtr} (hs : aag.objAbs src.1 = aag.subject) (hc : capsOfState σ src = some c)
-    {preserve : Bool} {w : Data} {s s' : State Unit}
+    {preserve : Bool} {w : Data} {s s' : State Z}
     (h : (Except.ok nc, s') ∈ ((deriveCap src ((if w = 0 then id else updateCapData preserve w) c) :
-      SEMonad Unit Cap) s).1)
+      SEMonad Z Cap) s).1)
     (hk : isCnodeCap nc = true ∨ isValidVtableRoot nc = true ∨ fl4MappedStage2Root nc = true) :
     InstOk aag target (some (nc, src)) := by
   have hd : AuthDerived nc c := by
@@ -173,8 +184,8 @@ def SpaceOk (aag : PASA L) (t : ObjRef) (inv : TcbInvocation) : Prop :=
 
 theorem fl4CvSpace_ok (hp : PasRefined aag σ) {args : List Data} {cap : Cap} {slot : CslotPtr}
     {ex : List (Cap × CslotPtr)} (hx : ExHeld aag σ ex) (ht : aag.objAbs (objRefOf cap) = aag.subject)
-    {inv : TcbInvocation} {s s' : State Unit}
-    (h : (Except.ok inv, s') ∈ ((fl4DecodeCvSpace args cap slot ex : SEMonad Unit TcbInvocation) s).1) :
+    {inv : TcbInvocation} {s s' : State Z}
+    (h : (Except.ok inv, s') ∈ ((fl4DecodeCvSpace args cap slot ex : SEMonad Z TcbInvocation) s).1) :
     SpaceOk aag (objRefOf cap) inv := by
   unfold fl4DecodeCvSpace at h
   obtain ⟨hl, h⟩ := bindE_when h
@@ -197,8 +208,8 @@ theorem fl4CvSpace_ok (hp : PasRefined aag σ) {args : List Data} {cap : Cap} {s
 
 theorem cvSpace_ok (hp : PasRefined aag σ) {args : List Data} {cap : Cap} {slot : CslotPtr}
     {ex : List (Cap × CslotPtr)} (hx : ExHeld aag σ ex) (ht : aag.objAbs (objRefOf cap) = aag.subject)
-    {inv : TcbInvocation} {s s' : State Unit}
-    (h : (Except.ok inv, s') ∈ ((decodeCvSpace args cap slot ex : SEMonad Unit TcbInvocation) s).1) :
+    {inv : TcbInvocation} {s s' : State Z}
+    (h : (Except.ok inv, s') ∈ ((decodeCvSpace args cap slot ex : SEMonad Z TcbInvocation) s).1) :
     SpaceOk aag (objRefOf cap) inv := by
   unfold decodeCvSpace at h
   obtain ⟨hl, h⟩ := bindE_when h
@@ -242,8 +253,8 @@ theorem singleton_get {ex : List (Cap × CslotPtr)} (hx : ExHeld aag σ ex) {i :
 
 theorem configure_ok (hp : PasRefined aag σ) {args : List Data} {cap : Cap} {slot : CslotPtr}
     {ex : List (Cap × CslotPtr)} (hx : ExHeld aag σ ex) (ht : aag.objAbs (objRefOf cap) = aag.subject)
-    {inv : TcbInvocation} {s s' : State Unit}
-    (h : (Except.ok inv, s') ∈ ((fl4DecodeTcbConfigure args cap slot ex : SEMonad Unit TcbInvocation) s).1) :
+    {inv : TcbInvocation} {s s' : State Z}
+    (h : (Except.ok inv, s') ∈ ((fl4DecodeTcbConfigure args cap slot ex : SEMonad Z TcbInvocation) s).1) :
     CapsOk aag (objRefOf cap) inv := by
   have take2 : ExHeld aag σ (ex.take 2) := hx.sub fun c hc => List.mem_of_mem_take hc
   unfold fl4DecodeTcbConfigure at h
@@ -274,8 +285,8 @@ theorem configure_ok (hp : PasRefined aag σ) {args : List Data} {cap : Cap} {sl
 
 theorem setSpace_ok (hp : PasRefined aag σ) {args : List Data} {cap : Cap} {slot : CslotPtr}
     {ex : List (Cap × CslotPtr)} (hx : ExHeld aag σ ex) (ht : aag.objAbs (objRefOf cap) = aag.subject)
-    {inv : TcbInvocation} {s s' : State Unit}
-    (h : (Except.ok inv, s') ∈ ((fl4DecodeSetSpace args cap slot ex : SEMonad Unit TcbInvocation) s).1) :
+    {inv : TcbInvocation} {s s' : State Z}
+    (h : (Except.ok inv, s') ∈ ((fl4DecodeSetSpace args cap slot ex : SEMonad Z TcbInvocation) s).1) :
     CapsOk aag (objRefOf cap) inv := by
   have tail : ExHeld aag σ ((ex.drop 1).take 2) :=
     hx.sub fun c hc => List.mem_of_mem_drop (List.mem_of_mem_take hc)
@@ -300,8 +311,8 @@ theorem setSpace_ok (hp : PasRefined aag σ) {args : List Data} {cap : Cap} {slo
     exact ⟨rfl, handlerEp_inst hp ht hs hc h3, instOk_none _, S.1, S.2, fun _ _ e => by cases e⟩
 
 theorem timeoutEp_ok (hp : PasRefined aag σ) {cap : Cap} {slot : CslotPtr} {ex : List (Cap × CslotPtr)}
-    (hx : ExHeld aag σ ex) (ht : aag.objAbs (objRefOf cap) = aag.subject) {inv : TcbInvocation} {s s' : State Unit}
-    (h : (Except.ok inv, s') ∈ ((decodeSetTimeoutEp cap slot ex : SEMonad Unit TcbInvocation) s).1) :
+    (hx : ExHeld aag σ ex) (ht : aag.objAbs (objRefOf cap) = aag.subject) {inv : TcbInvocation} {s s' : State Z}
+    (h : (Except.ok inv, s') ∈ ((decodeSetTimeoutEp cap slot ex : SEMonad Z TcbInvocation) s).1) :
     CapsOk aag (objRefOf cap) inv := by
   unfold decodeSetTimeoutEp at h
   obtain ⟨hl, h⟩ := bindE_when h
@@ -313,7 +324,7 @@ theorem timeoutEp_ok (hp : PasRefined aag σ) {cap : Cap} {slot : CslotPtr} {ex 
   exact ⟨rfl, instOk_none _, handlerEp_inst hp ht hs hc h3, instOk_none _, instOk_none _, fun _ _ e => by cases e⟩
 
 /-- **The TCB cap installs.** -/
-theorem perform_tcb_caps (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK'') (ha : ArchFinOk aag FinK'')
+theorem perform_tcb_caps {σ σp : State Unit} (hm : aag.mayEditReadyQueues) (hr : FinRest aag FinK'') (ha : ArchFinOk aag FinK'')
     (hpp : PasRefined aag σp) (I : FinK'' σ) (C : Carry t0 σ σp) {t : ObjRef} (ht : aag.objAbs t = aag.subject)
     {inv : TcbInvocation} (hi : CapsOk aag t inv) {block call donate : Bool}
     {y : Except Unit (List Data) × State Unit}
