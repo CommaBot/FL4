@@ -21,10 +21,35 @@ noncomputable section
 def scW (p : ObjRef) : SchedContext :=
   { (Classical.ofNonempty : SchedContext) with scTcb := some p, scReplies := [], scSporadic := false, scYieldFrom := none }
 
+/-- The state with the current thread replaced. -/
+def curUpd (s : State Unit) (c : ObjRef) : State Unit := { s with curThread := c }
+
+theorem StatesEquivFor.curUpd_eq {P : ObjRef → Prop} {Q : Irq → Prop} {R : Asid → Prop} {S : Domain → Prop} {s t : State Unit}
+    (h : StatesEquivFor P Q R S s t) (c : ObjRef) : StatesEquivFor P Q R S (curUpd s c) (curUpd t c) where
+  kheap := h.kheap
+  machine := h.machine
+  cdt := h.cdt
+  cdtList := h.cdtList
+  isOriginal := h.isOriginal
+  irqStates := h.irqStates
+  irqNode := h.irqNode
+  readyQueues := h.readyQueues
+  asids := h.asids
+  hyp := h.hyp
+  fpu := h.fpu
+  releaseQueue := h.releaseQueue
+
+theorem ReadsEquiv.curUpd_same {L : Type} {aag : PASA L} {s t : State Unit} (h : ReadsEquiv aag s t) (c : ObjRef) :
+    ReadsEquiv aag (curUpd s c) (curUpd t c) :=
+  { h with states := fun d hd => StatesEquivFor.curUpd_eq (h.states d hd) c, curThread := rfl }
+
+theorem AffectsEquiv.curUpd_same {L : Type} {aag : PASA L} {l : L} {s t : State Unit} (h : AffectsEquiv aag l s t) (c : ObjRef) :
+    AffectsEquiv aag l (curUpd s c) (curUpd t c) := fun hc => StatesEquivFor.curUpd_eq (h hc) c
+
 /-- The state with the context `7` owned by the thread `p`, the current thread `1`, scheduler action `resumeCurThread`. -/
 def donM (p : ObjRef) (σ : State Unit) : State Unit :=
-  { updK (updK σ 7 (.schedContext (scW p) 0)) p (.tcb { tcbAt σ p with tcbSchedContext := some 7 }) with
-    schedulerAction := .resumeCurThread, curThread := 1 }
+  curUpd (schedUpd (updK (updK σ 7 (.schedContext (scW p) 0)) p (.tcb { tcbAt σ p with tcbSchedContext := some 7 }))
+    .resumeCurThread) 1
 
 theorem donM_kn {p x : ObjRef} {σ : State Unit} (hp : x ≠ p) (h7 : x ≠ 7) : (donM p σ).kheap x = σ.kheap x := by
   show (updK (updK σ 7 _) p _).kheap x = _
@@ -234,20 +259,6 @@ theorem dS_epCapPre (o : Notification) (ho : o = nIdle ∨ o = nAct) :
     simp [capOf, csF]
   thread := ⟨_, d1k1 _⟩
 
-theorem ReadsEquiv.schedCur {L : Type} {aag : PASA L} {s t : State Unit} (h : ReadsEquiv aag s t) (a : SchedulerAction) (c : ObjRef) :
-    ReadsEquiv aag { s with schedulerAction := a, curThread := c } { t with schedulerAction := a, curThread := c } where
-  states := fun d hd => h.states d hd
-  curThread := rfl
-  curDomain := h.curDomain
-  schedulerAction := rfl
-  irqState := h.irqState
-  curTime := h.curTime
-  consumedTime := h.consumedTime
-  domainTime := h.domainTime
-  curSc := h.curSc
-  workUnits := h.workUnits
-  releaseQueue := h.releaseQueue
-
 theorem donM_equiv {L : Type} {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     (p : ObjRef) (e : tcbAt s p = tcbAt t p) :
     ReadsEquiv aag (donM p s) (donM p t) ∧ AffectsEquiv aag l (donM p s) (donM p t) := by
@@ -256,7 +267,7 @@ theorem donM_equiv {L : Type} {aag : PASA L} {l : L} {s t : State Unit} (hI : Re
   have w1 := write2_equiv hI hA 7 (NonArch.schedContext (scW p) 0) (NonArch.schedContext (scW p) 0) fun _ => rfl
   have w2 := write2_equiv w1.1 w1.2 p (NonArch.tcb { tcbAt t p with tcbSchedContext := some 7 })
     (NonArch.tcb { tcbAt t p with tcbSchedContext := some 7 }) fun _ => rfl
-  exact ⟨w2.1.schedCur _ _, fun hc => w2.2 hc⟩
+  exact ⟨(w2.1.schedUpd_same _).curUpd_same _, ((w2.2.schedUpd_any _ _).curUpd_same _)⟩
 
 /-- **A Send that donates its context, on a state of the family with a scheduling context** (the head of `sendIpc_donate_*`
 holds, `NoSwitch`, `FreshStack` and the non-sporadic context hold concretely): both pre-states are `PasRefined`, `AcInvQcapA`,
