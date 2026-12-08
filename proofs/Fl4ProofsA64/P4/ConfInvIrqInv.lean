@@ -108,7 +108,6 @@ theorem clearIrqHandler_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : Rea
     (hnode : aag.canRead (s.interruptIrqNode irq))
     (hfs : ∀ cap, capsOfState s (s.interruptIrqNode irq, []) = some cap → FinalObs aag s cap)
     (hft : ∀ cap, capsOfState t (s.interruptIrqNode irq, []) = some cap → FinalObs aag t cap)
-    (hC : ∀ (σ : State DetExt) (cap : Cap) (z : Unit × State DetExt), z ∈ ((fastFinalise cap true : SMonad DetExt Unit) σ).1 → z.2.cdt = σ.cdt)
     (hF : ∀ cap, capsOfState s (s.interruptIrqNode irq, []) = some cap → isFinalCap' cap s → ∀ x ∈ ((fastFinalise cap true : SMonad DetExt Unit) s).1,
       ∀ y ∈ ((fastFinalise cap true : SMonad DetExt Unit) t).1, ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2)
     {x y : Unit × State DetExt} (hx : x ∈ ((invokeIrqHandler (.clearIRQHandler irq) : SMonad DetExt Unit) s).1)
@@ -122,7 +121,7 @@ theorem clearIrqHandler_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : Rea
   have hn := irqNode_agree hI hirq
   dsimp only at h1 g1
   rw [← hn] at g1
-  exact capDeleteOne_rr aag l hI hA hnode ((CdtLab.ofPas ps hwf).same _) ((CdtLab.ofPas pt hwf).same _) ((CdtLab.ofPas ps hwf).parent _) ((CdtLab.ofPas pt hwf).parent _) hfs hft hC hF h1 g1
+  exact capDeleteOne_rr aag l hI hA hnode ((CdtLab.ofPas ps hwf).same _) ((CdtLab.ofPas pt hwf).same _) ((CdtLab.ofPas ps hwf).parent _) ((CdtLab.ofPas pt hwf).parent _) hfs hft hF h1 g1
 
 /-- `SetIRQHandler`: `capDeleteOne` of the IRQ's slot, then `capInsert` of the notification cap into it. -/
 theorem setIrqHandler_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
@@ -130,7 +129,6 @@ theorem setIrqHandler_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : Reads
     (hnode : aag.canRead (s.interruptIrqNode irq)) (hslot : aag.canRead slot.1) (hlab : aag.objAbs slot.1 = aag.objAbs (s.interruptIrqNode irq))
     (hfs : ∀ c, capsOfState s (s.interruptIrqNode irq, []) = some c → FinalObs aag s c)
     (hft : ∀ c, capsOfState t (s.interruptIrqNode irq, []) = some c → FinalObs aag t c)
-    (hC : ∀ (σ : State DetExt) (cap : Cap) (z : Unit × State DetExt), z ∈ ((fastFinalise cap true : SMonad DetExt Unit) σ).1 → z.2.cdt = σ.cdt)
     (hF : ∀ c, capsOfState s (s.interruptIrqNode irq, []) = some c → isFinalCap' c s → ∀ x ∈ ((fastFinalise c true : SMonad DetExt Unit) s).1,
       ∀ y ∈ ((fastFinalise c true : SMonad DetExt Unit) t).1, ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2)
     {x y : Unit × State DetExt} (hx : x ∈ ((invokeIrqHandler (.setIRQHandler irq cap slot) : SMonad DetExt Unit) s).1)
@@ -146,9 +144,9 @@ theorem setIrqHandler_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : Reads
   rw [← hn] at g1
   obtain ⟨y2, hy2, h2⟩ := bind_mem h1
   obtain ⟨z2, hz2, g2⟩ := bind_mem g1
-  obtain ⟨hI2, hA2⟩ := capDeleteOne_rr aag l hI hA hnode ((CdtLab.ofPas ps hwf).same _) ((CdtLab.ofPas pt hwf).same _) ((CdtLab.ofPas ps hwf).parent _) ((CdtLab.ofPas pt hwf).parent _) hfs hft hC hF hy2 hz2
-  have cl1 := capDeleteOne_cdtLab hC (CdtLab.ofPas ps hwf) hy2
-  have cl2 := capDeleteOne_cdtLab hC (CdtLab.ofPas pt hwf) hz2
+  obtain ⟨hI2, hA2⟩ := capDeleteOne_rr aag l hI hA hnode ((CdtLab.ofPas ps hwf).same _) ((CdtLab.ofPas pt hwf).same _) ((CdtLab.ofPas ps hwf).parent _) ((CdtLab.ofPas pt hwf).parent _) hfs hft hF hy2 hz2
+  have cl1 := capDeleteOne_cdtLab (CdtLab.ofPas ps hwf) hy2
+  have cl2 := capDeleteOne_cdtLab (CdtLab.ofPas pt hwf) hz2
   exact capInsert_rrD aag l hI2 hA2 hslot hnode hlab (cl1.parent _) (cl1.parent _) (cl2.parent _) (cl2.parent _) h2 g2
 
 /-- `IRQControl irq handlerSlot controlSlot`: `setIrqState .irqSignal` then `capInsert` of the new IRQ-handler cap. -/

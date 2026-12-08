@@ -3,12 +3,13 @@ P4 (DESIGN.md §9), confidentiality **C4, `capDeleteOne`** (l4v `cap_delete_one_
 
 `capDeleteOne slot` reads the cap, decides finality (`isFinalCap_agree`, under `[P] FinalObs`), runs `fastFinalise cap final` (a no-op for a non-final cap; for a final cap
 the reply / endpoint / notification arm, supplied by the premise `hF`, discharged arm by arm in the following modules) and `emptySlot`. Between the two the CDT and every cap
-are kept (`fastFinalise_false`; the final arms by `hC`), so `emptySlot_rr` applies to the intermediate states.
+are kept (`fastFinalise_false`; the final arms by `fastFinalise_keepCdt`), so `emptySlot_rr` applies to the intermediate states.
 
-Named premises: `[P] FinalObs` (see `ConfInvFinal1`); `hF`, the final-cap `fastFinalise` outcome; `hC` [W], `fastFinalise` keeps the CDT (its P3 `SPresA` proof is `State Unit` only). No `sorry`.
+Named premises: `[P] FinalObs` (see `ConfInvFinal1`); `hF`, the final-cap `fastFinalise` outcome; (`fastFinalise_keepCdt`, `ConfInvHC`: `fastFinalise` keeps the CDT). No `sorry`.
 -/
 import Fl4ProofsA64.P4.ConfInvFinal2
 import Fl4ProofsA64.P4.ConfInvCdtList
+import Fl4ProofsA64.P4.ConfInvHC
 import Fl4ProofsA64.P4.AcFinCaps
 import Fl4ProofsA64.P4.AcIpcPush
 import Fl4ProofsA64.P3.DelEpRecA
@@ -90,7 +91,6 @@ theorem emptySlot_cdtLab {aag : PASA L} {σ : State DetExt} {slot : CslotPtr} {c
 
 /-- `capDeleteOne` keeps the CDT labelled (given that `fastFinalise` keeps the CDT). -/
 theorem capDeleteOne_cdtLab {aag : PASA L} {σ : State DetExt} {slot : CslotPtr}
-    (hC : ∀ (σ : State DetExt) (cap : Cap) (z : Unit × State DetExt), z ∈ ((fastFinalise cap true : SMonad DetExt Unit) σ).1 → z.2.cdt = σ.cdt)
     (h : CdtLab aag σ) {x : Unit × State DetExt} (hx : x ∈ ((capDeleteOne slot : SMonad DetExt Unit) σ).1) : CdtLab aag x.2 := by
   obtain ⟨cap, -, hx'⟩ := capDeleteOne_decomp hx
   rcases hx' with ⟨-, rfl⟩ | ⟨-, s4, h4, hx4⟩
@@ -101,7 +101,7 @@ theorem capDeleteOne_cdtLab {aag : PASA L} {σ : State DetExt} {slot : CslotPtr}
       · rw [decide_eq_true hf] at h4
         intro a b hab
         have hab' : s4.cdt a = some b := hab
-        rw [hC σ cap ((), s4) h4] at hab'
+        rw [fastFinalise_keepCdt σ cap true ((), s4) h4] at hab'
         exact h a b hab'
       · rw [decide_eq_false hf] at h4
         have e1 := fastFinalise_false h4
@@ -116,7 +116,6 @@ theorem capDeleteOne_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsE
     (hsl : aag.canRead slot.1) (hcs : CdtSame aag s slot) (hct : CdtSame aag t slot)
     (hps : CdtParentSame aag s slot) (hpt : CdtParentSame aag t slot)
     (hfs : ∀ cap, capsOfState s slot = some cap → FinalObs aag s cap) (hft : ∀ cap, capsOfState t slot = some cap → FinalObs aag t cap)
-    (hC : ∀ (σ : State DetExt) (cap : Cap) (z : Unit × State DetExt), z ∈ ((fastFinalise cap true : SMonad DetExt Unit) σ).1 → z.2.cdt = σ.cdt)
     (hF : ∀ cap, capsOfState s slot = some cap → isFinalCap' cap s → ∀ x ∈ ((fastFinalise cap true : SMonad DetExt Unit) s).1,
       ∀ y ∈ ((fastFinalise cap true : SMonad DetExt Unit) t).1, ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2)
     {x y : Unit × State DetExt} (hx : x ∈ ((capDeleteOne slot : SMonad DetExt Unit) s).1)
@@ -139,8 +138,8 @@ theorem capDeleteOne_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsE
       rw [decide_eq_true hfin] at h4
       rw [decide_eq_true hfin'] at h4'
       obtain ⟨hI4, hA4⟩ := hF cap hc hfin _ h4 _ h4'
-      have hcd1 : s4.cdt = s.cdt := hC s cap ((), s4) h4
-      have hcd2 : t4.cdt = t.cdt := hC t cap ((), t4) h4'
+      have hcd1 : s4.cdt = s.cdt := fastFinalise_keepCdt s cap true ((), s4) h4
+      have hcd2 : t4.cdt = t.cdt := fastFinalise_keepCdt t cap true ((), t4) h4'
       exact emptySlot_rr aag l hI4 hA4 hsl hnl (fun z hz => hcs z (by rw [← hcd1]; exact hz)) (fun z hz => hct z (by rw [← hcd2]; exact hz))
         (fun z hz => hps z (by rw [← hcd1]; exact hz)) (fun z hz => hpt z (by rw [← hcd2]; exact hz)) hx4 hy4
     · have hfin' : ¬ isFinalCap' cap t := fun h => hfin (hag.mpr h)
