@@ -1,8 +1,9 @@
 /-
-P4 (DESIGN.md §9), confidentiality **C7-A1 S4b (part): `invokeSchedControlConfigureFlags`, the split of the call and the lemmas of its tail**.
+P4 (DESIGN.md §9), confidentiality **C7-A1 S4b: `invokeSchedControlConfigureFlags`, the tail and the whole call**.
 
-`cfg_split`: the call is `getSchedContext`, the prefix and refill stages (`ConfInvScCtl`), then `cfgTail`. `cfgResume_rr` (`schedContextResume`, premises single-state: the bound thread and its context
-readable, `RelSorted`, `SchedRead`) and `cfgWr_rr` (a context write). The two-run theorems of `cfgTail` and of the whole call are not here yet. No [J]/[W], no hook.
+The call is `getSchedContext`, the prefix and refill stages (`ConfInvScCtl`), then `cfgTail` (`schedContextResume`, reschedule or `possibleSwitchTo`, the badge and sporadic writes): `cfg_split`.
+Premises: [P] `CfgPre` (the context and its bound thread readable); [S] `TailPre` on every outcome of the first two stages (the context still bound to the same thread, that thread and its
+context readable, `RelSorted`, `SchedRead`, `SwOk` and a readable context for a pending switch target), not derived from the entry state. No [J]/[W], no `∀ σ` hook.
 -/
 import Fl4ProofsA64.P4.ConfInvScCtl
 import Fl4ProofsA64.P4.ConfInvScYield
@@ -99,6 +100,87 @@ theorem cfgResume_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEqui
     have e : q = ((), σ) := hq.2
     rw [e] at hz; exact hz
   exact postpone_rr aag l hI hA hpr (fun sc m tq h1 h2 => by rw [hb sc m h1] at h2; cases h2; exact htr) hrs hrt (run s hk x hx) (run t hk' y hy)
+
+/-- What the tail needs of one state (the entry state `sc` was read before the prefix). -/
+def TailPre (aag : PASA L) (l : L) (p : ObjRef) (sc : SchedContext) (σ : State DetExt) : Prop :=
+  (∀ tp, sc.scTcb = some tp → (∀ c n, σ.kheap p = some (.schedContext c n) → c.scTcb = some tp) ∧ aag.canRead tp ∧
+    ∃ x, σ.kheap tp = some (.tcb x) ∧ ∀ q, x.tcbSchedContext = some q → aag.canRead q) ∧
+  RelSorted σ ∧ SchedRead aag l σ ∧ SwOk aag σ ∧
+  ∀ q x r, σ.schedulerAction = .switchThread q → σ.kheap q = some (.tcb x) → x.tcbSchedContext = some r → aag.canRead r
+
+theorem cfgTail_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {p : ObjRef} (hpr : aag.canRead p)
+    {sc : SchedContext} (hps : TailPre aag l p sc s) (hpt : TailPre aag l p sc t) (badge : Badge) (flag : Data) {x y : Unit × State DetExt}
+    (hx : x ∈ (cfgTail p sc badge flag s).1) (hy : y ∈ (cfgTail p sc badge flag t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  obtain ⟨hth, r1, r2, hsw, hsr⟩ := hps
+  unfold cfgTail at hx hy
+  obtain ⟨a, ha, hx⟩ := bind_mem_inv hx
+  obtain ⟨b, hb, hy⟩ := bind_mem_inv hy
+  have E : ReadsEquiv aag a.2 b.2 ∧ AffectsEquiv aag l a.2 b.2 := by
+    unfold NonDet.when at ha hb
+    cases hc : sc.scTcb with
+    | none =>
+      rw [hc, if_neg (fun h => h rfl)] at ha hb
+      rw [Set.mem_singleton_iff.mp ha, Set.mem_singleton_iff.mp hb]; exact ⟨hI, hA⟩
+    | some tp =>
+      obtain ⟨hbd, htr, xt, hk, hxr⟩ := hth tp hc
+      rw [hc, if_pos (Option.some_ne_none tp)] at ha hb
+      obtain ⟨u, hu, ha⟩ := bind_mem_inv ha
+      obtain ⟨v, hv, hb⟩ := bind_mem_inv hb
+      obtain ⟨I1, A1, ku, au, kv, -⟩ := cfgResume_rr aag l hI hA hpr hbd htr hk hxr ⟨r1, r2⟩ ⟨hpt.2.1, hpt.2.2.1⟩ hu hv
+      have hk1 : u.2.kheap tp = some (.tcb xt) := by rw [ku]; exact hk
+      have hk2 : v.2.kheap tp = some (.tcb xt) := by rw [← kheap_eq_of_obs I1 A1 (Or.inl htr)]; exact hk1
+      have run : ∀ (σ : State DetExt), σ.kheap tp = some (.tcb xt) → ∀ z : Unit × State DetExt, z ∈ ((do
+          let tcbPtr ← NonDet.assertOpt (some tp)
+          let st ← getThreadState tcbPtr
+          let ct ← NonDet.gets fun s : State DetExt => s.curThread
+          if tcbPtr = ct then rescheduleRequired else NonDet.when (runnable st) <| possibleSwitchTo tcbPtr : SMonad DetExt Unit) σ).1 →
+          z ∈ (((if tp = σ.curThread then rescheduleRequired else NonDet.when (runnable xt.tcbState) <| possibleSwitchTo tp) : SMonad DetExt Unit) σ).1 :=
+        fun σ hσ z hz => by
+          unfold getThreadState at hz
+          rw [nd_bind_one (show NonDet.assertOpt (some tp) σ = ({(tp, σ)}, False) from rfl), nd_bind_one (threadGet_eq _ hσ), nd_gets_bind] at hz
+          exact hz
+      have ha' := run u.2 hk1 a ha
+      have hb' := run v.2 hk2 b hb
+      rw [← I1.curThread] at hb'
+      have sw : SwOk aag u.2 := fun q hq => hsw q (au.symm.trans hq)
+      have sr : ∀ q z r, u.2.schedulerAction = .switchThread q → u.2.kheap q = some (.tcb z) → z.tcbSchedContext = some r → aag.canRead r :=
+        fun q z r h1 h2 h3 => hsr q z r (au.symm.trans h1) (by rw [← ku]; exact h2) h3
+      by_cases h : tp = u.2.curThread
+      · rw [if_pos h] at ha' hb'
+        have q := rescheduleRequired_rr aag l I1 A1 sw sr ha' hb'
+        exact ⟨q.1, q.2.1⟩
+      · rw [if_neg h] at ha' hb'
+        unfold NonDet.when at ha' hb'
+        by_cases hr : runnable xt.tcbState = true
+        · rw [if_pos hr] at ha' hb'
+          have q := possibleSwitchTo_rr aag l I1 A1 sw sr htr hk1 hk2 ha' hb'
+          exact ⟨q.1, q.2.1⟩
+        · rw [if_neg hr] at ha' hb'
+          rw [Set.mem_singleton_iff.mp ha', Set.mem_singleton_iff.mp hb']; exact ⟨I1, A1⟩
+  obtain ⟨c, hc, hx⟩ := bind_mem_inv hx
+  obtain ⟨d, hd, hy⟩ := bind_mem_inv hy
+  have F := cfgWr_rr aag l E.1 E.2 hpr _ hc hd
+  exact cfgWr_rr aag l F.1 F.2 hpr _ hx hy
+
+/-- **`invokeSchedControlConfigureFlags` respects the equivalence.** -/
+theorem invokeSchedControl_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {p : ObjRef} (hpr : aag.canRead p)
+    (hps : CfgPre aag p s) (b per : Ticks) (mr : Nat) (badge : Badge) (flag : Data)
+    (hts : ∀ sc n, s.kheap p = some (.schedContext sc n) → ∀ z ∈ ((do cfgPre p sc; cfgRefill p sc b per mr : SMonad DetExt Unit) s).1, TailPre aag l p sc z.2)
+    (htt : ∀ sc n, t.kheap p = some (.schedContext sc n) → ∀ z ∈ ((do cfgPre p sc; cfgRefill p sc b per mr : SMonad DetExt Unit) t).1, TailPre aag l p sc z.2)
+    {x y : Unit × State DetExt}
+    (hx : x ∈ ((invokeSchedControlConfigureFlags (.invokeSchedControlConfigureFlags p b per mr badge flag) : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((invokeSchedControlConfigureFlags (.invokeSchedControlConfigureFlags p b per mr badge flag) : SMonad DetExt Unit) t).1) :
+    ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  rw [cfg_split] at hx hy
+  obtain ⟨g, hg, hx⟩ := bind_mem_inv hx
+  obtain ⟨n, hs, eg⟩ := getSchedContext_mem hg
+  have ht : t.kheap p = some (.schedContext g.1 n) := by rw [← kheap_eq_of_obs hI hA (Or.inl hpr)]; exact hs
+  rw [eg] at hx
+  rw [nd_bind_one (getSchedContext_eq' ht)] at hy
+  obtain ⟨a, ha, hx⟩ := bind_mem_inv hx
+  obtain ⟨d, hd, hy⟩ := bind_mem_inv hy
+  have q := cfgPreRefill_rr aag l hI hA hpr hps b per mr hs ha hd
+  exact cfgTail_rr aag l q.1 q.2 hpr (hts _ _ hs a ha) (htt _ _ ht d hd) badge flag hx hy
 
 end
 end Fl4ProofsA64.P4
