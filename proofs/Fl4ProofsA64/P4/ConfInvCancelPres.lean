@@ -190,6 +190,72 @@ theorem rae_ntfn_pres (aag : PASA L) (l : L) {σ : State DetExt} (hs : SwOk aag 
   · intro p hpu hpn
     rw [ek]; simp [updK, Function.update_apply, hpu, hpn]
 
+/-! ### The loop invariants are kept -/
+
+theorem RaeFact.ep_pre {σ y : State DetExt} {u e w : ObjRef} (hF : RaeFact σ y u e) (hw : w ≠ u) (h : CancelEpPre w e σ) : CancelEpPre w e y := by
+  obtain ⟨z0, zt, hz0, hzt, hmem, hfr⟩ := hF
+  obtain ⟨xw, zw, hkw, hstw, hkew, hqw⟩ := h
+  rw [hz0] at hkew
+  obtain rfl : z0 = zw := KernelObject.endpoint.inj (Option.some.inj hkew)
+  have hwe : w ≠ e := fun c => by subst c; rw [hkw] at hz0; cases hz0
+  refine ⟨xw, zt, ?_, hstw, hzt, hmem w hqw hw⟩
+  rw [hfr w hw hwe (fun xr h => by rw [hkw] at h; cases h)]; exact hkw
+
+theorem RaeFact.rcv_pre {σ y : State DetExt} {u e w r : ObjRef} (hF : RaeFact σ y u e) (hu : ∃ x, σ.kheap u = some (.tcb x)) (hw : w ≠ u) (h : CancelRcvPre w e r σ) : CancelRcvPre w e r y := by
+  obtain ⟨z0, zt, hz0, hzt, hmem, hfr⟩ := hF
+  obtain ⟨xw, zw, xr, d, hkw, hstw, hkew, hqw, hkr, hb⟩ := h
+  rw [hz0] at hkew
+  obtain rfl : z0 = zw := KernelObject.endpoint.inj (Option.some.inj hkew)
+  have hwe : w ≠ e := fun c => by subst c; rw [hkw] at hz0; cases hz0
+  have hru : r ≠ u := fun c => by
+    obtain ⟨x, hx⟩ := hu; rw [c, hx] at hkr; cases hkr
+  have hre : r ≠ e := fun c => by subst c; rw [hkr] at hz0; cases hz0
+  have hrep : ∀ xr', σ.kheap r = some (.reply xr') → xr'.replyTcb ≠ some u := fun xr' h' => by
+    rw [hkr] at h'; obtain rfl : xr = xr' := KernelObject.reply.inj (Option.some.inj h')
+    rw [hb]; intro c; exact hw (Option.some.inj c)
+  refine ⟨xw, zt, xr, d, ?_, hstw, hzt, hmem w hqw hw, ?_, hb⟩
+  · rw [hfr w hw hwe (fun xr h => by rw [hkw] at h; cases h)]; exact hkw
+  · rw [hfr r hru hre hrep]; exact hkr
+
+/-- **One iteration keeps `CaInv`** for the rest of the list (replaces the all-state `FfCtx.epStep`). -/
+theorem caInv_pres (aag : PASA L) (l : L) (e : ObjRef) (u : ObjRef) (rest : List ObjRef) {σ : State DetExt}
+    (h : CaInv aag e σ (u :: rest)) {y : Unit × State DetExt} (hy : y ∈ ((removeAndRestartEpQueuedThread u e : SMonad DetExt Unit) σ).1) :
+    CaInv aag e y.2 rest := by
+  obtain ⟨hs, hP, hnd, hall⟩ := h
+  obtain ⟨hp, hpre⟩ := hall u (List.mem_cons_self ..)
+  have hnd' := List.nodup_cons.1 hnd
+  have key : SwOk aag y.2 ∧ TcbOk aag y.2 ∧ RaeFact σ y.2 u e := by
+    rcases hpre with hpre | ⟨r, -, hpre⟩
+    · exact rae_ep_pres aag l hs hP hp hpre hy
+    · exact rae_rcv_pres aag l hs hP hp hpre hy
+  have hu : ∃ x, σ.kheap u = some (.tcb x) := by
+    rcases hpre with ⟨x, z, hk, -⟩ | ⟨r, -, x, z, xr, d, hk, -⟩
+    · exact ⟨x, hk⟩
+    · exact ⟨x, hk⟩
+  refine ⟨key.1, key.2.1, hnd'.2, fun w hw => ?_⟩
+  have hwu : w ≠ u := fun c => hnd'.1 (c ▸ hw)
+  obtain ⟨hwp, hwpre⟩ := hall w (List.mem_cons_of_mem _ hw)
+  refine ⟨hwp, ?_⟩
+  rcases hwpre with h1 | ⟨r, hr, h2⟩
+  · exact Or.inl (key.2.2.ep_pre hwu h1)
+  · exact Or.inr ⟨r, hr, key.2.2.rcv_pre hu hwu h2⟩
+
+/-- **One iteration keeps `CsInv`** for the rest of the list (replaces the all-state `FfCtx.ntfnStep`). -/
+theorem csInv_pres (aag : PASA L) (l : L) (n : ObjRef) (u : ObjRef) (rest : List ObjRef) {σ : State DetExt}
+    (h : CsInv aag n σ (u :: rest)) {y : Unit × State DetExt} (hy : y ∈ ((removeAndRestartNtfnQueuedThread u n : SMonad DetExt Unit) σ).1) :
+    CsInv aag n y.2 rest := by
+  obtain ⟨hs, hP, hnd, hall⟩ := h
+  obtain ⟨hp, hpre⟩ := hall u (List.mem_cons_self ..)
+  have hnd' := List.nodup_cons.1 hnd
+  obtain ⟨sw, tc, z0, zt, hz0, hzt, hmem, hfr⟩ := rae_ntfn_pres aag l hs hP hp hpre hy
+  refine ⟨sw, tc, hnd'.2, fun w hw => ?_⟩
+  have hwu : w ≠ u := fun c => hnd'.1 (c ▸ hw)
+  obtain ⟨hwp, xw, zw, hkw, hstw, hkn, hq⟩ := hall w (List.mem_cons_of_mem _ hw)
+  rw [hz0] at hkn
+  obtain rfl : z0 = zw := KernelObject.notification.inj (Option.some.inj hkn)
+  have hwn : w ≠ n := fun c => by subst c; rw [hkw] at hz0; cases hz0
+  exact ⟨hwp, xw, zt, by rw [hfr w hwu hwn]; exact hkw, hstw, hzt, hmem w hq hwu⟩
+
 end
 
 end Fl4ProofsA64.P4
