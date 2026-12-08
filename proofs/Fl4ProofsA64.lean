@@ -3133,6 +3133,7 @@ import Fl4ProofsA64.P4.ConfVcpuSetTcb
 import Fl4ProofsA64.P4.ConfVcpuSetTcb2
 import Fl4ProofsA64.P4.ConfWitVcpuDom
 import Fl4ProofsA64.P4.ConfWitVcpuSetTcb
+import Fl4ProofsA64.P4.ConfArchDecVcpu
 import Fl4ProofsA64.P4.ConfWitRefill2
 import Fl4ProofsA64.P4.ConfWitTopC7
 import Fl4ProofsA64.P4.ConfWitTopRR7
