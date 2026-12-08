@@ -46,13 +46,13 @@ def tM : Tcb := { tcbF .running none with tcbCtable := .cnodeCap 4 1 gU }
 theorem tM_wit : WitTcb tM :=
   { c1 := Or.inr ⟨4, 1, gU, rfl, by decide⟩, c2 := rfl, c3 := Or.inl rfl, c4 := rfl, c5 := rfl, c6 := rfl, c7 := rfl,
     sc := (fun _ h => nomatch h), vcpu := rfl, run := rfl, dom := rfl, st := stAuth_none (Or.inl rfl),
-    rr := fun _ _ _ h => nomatch h, bn := fun _ h => nomatch h, buf := by simp [tM, tcbF, defaultTcb] }
+    rr := fun _ _ _ h => (nomatch h), bn := fun _ h => (nomatch h), buf := by simp [tM, tcbF, defaultTcb] }
 
 /-- The base family with the CNode `4` as the subject thread's CSpace root. -/
 def fMv (o : Notification) : WFam := { fBase o with t1 := tM }
 
 theorem fMv_ok (o : Notification) (ho : o.ntfnSc = none) : FamOk (fMv o) :=
-  { n0 := ho, n6 := rfl, t1 := tM_wit, t5 := wt_inact, rp := rfl, rpt := fun _ h => nomatch h }
+  { n0 := ho, n6 := rfl, t1 := tM_wit, t5 := wt_inact, rp := rfl, rpt := fun _ h => (nomatch h) }
 
 def srcM : CslotPtr := (4, [false])
 def destM : CslotPtr := (4, [true])
@@ -87,16 +87,16 @@ theorem cdtMv_none (src dest : CslotPtr) : cdtMv (fun _ => none) src dest = fun 
 
 theorem mvPost_witSt (o : Notification) (ho : o = nIdle ∨ o = nAct) : WitSt (mvPost o) := by
   have S := jS_witSt (fMv_ok o (ntfn_ok ho))
-  have hO : WitObj 4 (.cnode 1 csM) :=
-    Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨1, csM, rfl, by decide, fun l c hc => ?_⟩))))
-  · exact ((S.upd 4 hO).of_eq (σ' := mvPost o) (by
-        simp [mvPost, mvS, mvS2, mvS1, updK, Function.update_idem]) (by
-        simp [mvPost, mvS, mvS2, mvS1, updK, jS, cdtMv_none]) rfl rfl)
-  · simp only [csM, cs1, Function.update_apply, csF] at hc
+  have hO : WitObj 4 (.cnode 1 csM) := by
+    refine Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨1, csM, rfl, by decide, fun l c hc => ?_⟩))))
+    simp only [csM, cs1, Function.update_apply, csF] at hc
     split_ifs at hc
     · cases hc; exact Or.inl rfl
     · cases hc; exact Or.inr (Or.inl ⟨2, 0, rwF, rfl, by decide⟩)
     · cases hc; exact Or.inl rfl
+  exact (S.upd 4 hO).of_eq (σ' := mvPost o) (by
+      simp [mvPost, mvS, mvS2, mvS1, updK, Function.update_idem]) (by
+      simp [mvPost, mvS, mvS2, mvS1, updK, jS, cdtMv_none]) rfl rfl
 
 theorem mvPost_k0 (o : Notification) : (mvPost o).kheap 0 = some (.notification o) := by
   simp [mvPost, mvS, mvS2, mvS1, jS_kheap, jK, fMv, fBase, Function.update_of_ne]
