@@ -81,7 +81,7 @@ theorem WitSt.of_xfer {σ : State Unit} (S : WitSt σ) {e snd rcv : ObjRef} {q :
     WitSt (updK (deqStep σ e d) rcv (xferObj snd rcv badge (deqStep σ e d))) ∧
       ∃ x, (updK (deqStep σ e d) rcv (xferObj snd rcv badge (deqStep σ e d))).kheap rcv = some (.tcb x) ∧ WitTcb x := by
   have he : e ≠ 0 := by
-    rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ | ⟨d, sz, e', -⟩ <;> cases e'
+    rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ | ⟨d, sz, e', -⟩ | ⟨c, n, e', -⟩ <;> cases e'
     exact ‹_›
   have ens : e ≠ snd := fun c => by rw [c, hs] at hq; cases hq
   have enr : e ≠ rcv := fun c => by rw [c, hr] at hq; cases hq
@@ -132,6 +132,14 @@ theorem copyRegs_bound (vals : Register → Word) : ∀ (rs : List Register) (x 
   | [], _ => rfl
   | r :: rs, x => copyRegs_bound vals rs (setReg x r (vals r))
 
+theorem copyRegs_ctable (vals : Register → Word) : ∀ (rs : List Register) (x : Tcb),
+    (copyRegsTcbA x vals rs).tcbCtable = x.tcbCtable
+  | [], _ => rfl
+  | r :: rs, x => copyRegs_ctable vals rs (setReg x r (vals r))
+
+theorem xferTcb_ctable (xs xr : Tcb) (badge : Badge) : (xferTcb xs xr badge).tcbCtable = xr.tcbCtable :=
+  copyRegs_ctable _ _ xr
+
 theorem xferTcb_bound (xs xr : Tcb) (badge : Badge) : (xferTcb xs xr badge).tcbBoundNotification = xr.tcbBoundNotification :=
   copyRegs_bound _ _ xr
 
@@ -139,7 +147,8 @@ variable {Q : Auth → Prop}
 
 /-- The thread `t` confers no `grant`; the partner `5` waits on the endpoint `2` only, with authorities in `Q`, and is bound to nothing. -/
 abbrev TI (Q : Auth → Prop) (t : ObjRef) (x : Tcb) : Prop :=
-  (∀ o a, (o, a) ∈ tcbStToAuth x.tcbState → a ≠ .grant ∧ (t = 5 → o = 2 ∧ Q a)) ∧ (t = 5 → x.tcbBoundNotification = none)
+  (∀ o a, (o, a) ∈ tcbStToAuth x.tcbState → a ≠ .grant ∧ (t = 5 → o = 2 ∧ Q a)) ∧ (t = 5 → x.tcbBoundNotification = none) ∧
+    x.tcbCtable = .nullCap
 
 theorem TI.state {t : ObjRef} {x : Tcb} (h : TI Q t x) {ts : ThreadState} (hts : ∀ o a, (o, a) ∉ tcbStToAuth ts) :
     TI Q t { x with tcbState := ts } := ⟨fun o a m => absurd m (hts o a), h.2⟩
@@ -238,7 +247,7 @@ theorem Good.of_xfer {σ : State Unit} (h : Good Q σ) {e snd rcv : ObjRef} {q :
     (fun e2 => by subst e2; obtain ⟨q', hq'⟩ := h.q2; rw [hr] at hq'; cases hq') (fun _ => ⟨_, rfl⟩) (fun _ _ => nofun)
   · cases hx; rw [(xferTcb_keep xs xr badge).1]; exact h.nrr _ xr ep r' pl hr
   · cases hx
-    exact ⟨by rw [(xferTcb_keep xs xr badge).1]; exact t.1, fun e5 => by rw [xferTcb_bound]; exact t.2 e5⟩
+    exact ⟨by rw [(xferTcb_keep xs xr badge).1]; exact t.1, fun e5 => by rw [xferTcb_bound]; exact t.2.1 e5, by rw [xferTcb_ctable]; exact t.2.2⟩
 
 theorem jS_good {f : WFam} (h1 : ∀ ep r pl, f.t1.tcbState ≠ .blockedOnReceive ep (some r) pl)
     (h5 : ∀ ep r pl, f.t5.tcbState ≠ .blockedOnReceive ep (some r) pl) (t1 : TI Q 1 f.t1) (t5 : TI Q 5 f.t5) : Good Q (jS f) where
@@ -266,19 +275,19 @@ theorem jS_good {f : WFam} (h1 : ∀ ep r pl, f.t1.tcbState ≠ .blockedOnReceiv
     · cases hc; simp [rwF]
     · cases hc
 
-theorem tiF_run (t : ObjRef) : TI Q t (tcbF .running none) := ⟨fun o a m => by simp [tcbF, tcbStToAuth] at m, fun _ => rfl⟩
+theorem tiF_run (t : ObjRef) : TI Q t (tcbF .running none) := ⟨fun o a m => by simp [tcbF, tcbStToAuth] at m, fun _ => rfl, rfl⟩
 
 theorem tiF_rcv (r : Option ObjRef) (hq : Q .receive) : TI Q 5 (tcbF (rcvSt r) none) := ⟨fun o a m => by
   simp [tcbF, rcvSt, tcbStToAuth] at m
   obtain ⟨rfl, rfl⟩ := m
-  exact ⟨by decide, fun _ => ⟨rfl, hq⟩⟩, fun _ => rfl⟩
+  exact ⟨by decide, fun _ => ⟨rfl, hq⟩⟩, fun _ => rfl, rfl⟩
 
 theorem tiF_snd (pl : SenderPayload) (hg : pl.senderCanGrant = false) (hs : Q .syncSend)
     (hc : pl.senderCanGrantReply = true → Q .call) : TI Q 5 (tcbF (.blockedOnSend 2 pl) none) := ⟨fun o a m => by
   simp [tcbF, tcbStToAuth, hg] at m
   rcases m with ⟨rfl, rfl⟩ | ⟨hr, rfl, rfl⟩
   · exact ⟨by decide, fun _ => ⟨rfl, hs⟩⟩
-  · exact ⟨by decide, fun _ => ⟨rfl, hc hr⟩⟩, fun _ => rfl⟩
+  · exact ⟨by decide, fun _ => ⟨rfl, hc hr⟩⟩, fun _ => rfl, rfl⟩
 
 /-! ### The policy the witnesses are generic over -/
 
@@ -607,7 +616,7 @@ theorem WitSt.of_wait {σ : State Unit} (S : WitSt σ) {p e : ObjRef} {x : Tcb} 
     (hq : σ.kheap e = some (.endpoint q)) {ts : ThreadState} (hst : ∀ o a, (o, a) ∈ tcbStToAuth ts → o ≠ 0)
     (hrr : ∀ ep r pl, ts = .blockedOnReceive ep (some r) pl → r ≠ 0) (isRecv : Bool) : WitSt (waitStep σ p e ts isRecv) := by
   have he : e ≠ 0 := by
-    rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ | ⟨d, sz, e', -⟩ <;> cases e'
+    rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ | ⟨d, sz, e', -⟩ | ⟨c, n, e', -⟩ <;> cases e'
     exact ‹_›
   have ex : tcbAt σ p = x := by simp only [tcbAt, hx]
   unfold waitStep
@@ -619,7 +628,7 @@ theorem WitSt.of_waitReply {σ : State Unit} (S : WitSt σ) {p e r : ObjRef} {x 
     (hx : σ.kheap p = some (.tcb x)) (hq : σ.kheap e = some (.endpoint q)) (hy : σ.kheap r = some (.reply y)) :
     WitSt (waitReplyStep σ p e r) := by
   have he : e ≠ 0 := by
-    rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ | ⟨d, sz, e', -⟩ <;> cases e'
+    rcases S.shape _ _ hq with ⟨y, e', -⟩ | ⟨x, e', -⟩ | ⟨q', e', h⟩ | ⟨y, e', -⟩ | ⟨n, cs, e', -⟩ | ⟨d, sz, e', -⟩ | ⟨c, n, e', -⟩ <;> cases e'
     exact ‹_›
   have ex : tcbAt σ p = x := by simp only [tcbAt, hx]
   have ey : replyAt σ r = y := by simp only [replyAt, hy]

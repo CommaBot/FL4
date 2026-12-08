@@ -111,6 +111,11 @@ theorem tcbSt_ne_control {st : ThreadState} {o : ObjRef} {a : Auth} (h : (o, a) 
 `receive` / `call` on a `lo` endpoint. -/
 theorem aB_refined {Q : Auth → Prop} (he : e = .lo ∨ e = .mid) (hQ : e = .lo → ∀ a, Q a → a ≠ .receive ∧ a ≠ .call)
     {σ : State Unit} (S : WitSt σ) (G : Good Q σ) : PasRefined (aagB e) σ := by
+  have hcn : ∀ ptr o r g a, capsOfState σ ptr = some (.cnodeCap o r g) → a ∈ capAuthConferred (.cnodeCap o r g) → ¬ exB e ptr.1 a o := by
+    intro ptr o r g a h _ _
+    obtain ⟨x, hk, hc, -⟩ := S.capsCn h
+    rw [(G.tcb _ x hk).2.2] at hc
+    cases hc
   have hst : ∀ t x o a, σ.kheap t = some (.tcb x) → (o, a) ∈ tcbStToAuth x.tcbState → ¬ exB e t a o := by
     intro t x o a hk h hn
     obtain ⟨hI, -⟩ := G.tcb t x hk
@@ -136,7 +141,7 @@ theorem aB_refined {Q : Auth → Prop} (he : e = .lo ∨ e = .mid) (hQ : e = .lo
     · rcases ha with h | h | h <;> cases h
     · rcases aB_mid hm with rfl | rfl
       · obtain ⟨q, hq⟩ := G.q2; rw [hk] at hq; cases hq
-      · rw [(G.tcb 5 x hk).2 rfl] at hb; cases hb
+      · rw [(G.tcb 5 x hk).2.1 rfl] at hb; cases hb
   have hrp : ∀ r y t, σ.kheap r = some (.reply y) → y.replyTcb = some t → ¬ exB e r .reply t := by
     intro r y t _ _ hn
     unfold exB at hn
@@ -160,9 +165,13 @@ theorem aB_refined {Q : Auth → Prop} (he : e = .lo ∨ e = .mid) (hQ : e = .lo
     simp only [capAuthConferred, archCapAuthConferred, vspaceCapRightsToAuth, Set.mem_setOf_eq] at ha
     unfold exB at hn
     rcases ha with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> rcases hn with h | h | ⟨-, -, h | h⟩ <;> cases h
+  have hsb : ∀ x y, x ≠ 0 → y ≠ 0 → ¬ exB e x .schedBind y := by
+    intro x y _ _ hn
+    unfold exB at hn
+    rcases hn with h | h | ⟨-, -, h | h⟩ <;> cases h
   exact pasRefined_wit (aagB e) S (aagB_wf e) (fun i => by simp [aagB])
     (fun p hp => by rcases aB_lm he hp with h | h <;> rw [h] <;> simp [aagB])
-    (exB e) (aB_hall he) hcap hst hbd hrp hfr (fun t x ep r pl hk hs => absurd hs (G.nrr t x ep r pl hk))
+    (exB e) (aB_hall he) hcap hcn hst hbd hrp hsb hfr (fun t x ep r pl hk hs => absurd hs (G.nrr t x ep r pl hk))
 
 /-- `aagB e` fits the outcome witnesses, given that the subject reads the endpoint `2` and the partner `5` may be queued at it. -/
 theorem aB_wit {Q : Auth → Prop} (he : e = .lo ∨ e = .mid) (hQ : e = .lo → ∀ a, Q a → a ≠ .receive ∧ a ≠ .call)

@@ -81,9 +81,9 @@ theorem nogrant_xfer_facts {p e d : ObjRef} {cg : Bool} {r : Option ObjRef} {σ 
   have pe : p ≠ e := fun c => by rw [c, hq] at hys; simp at hys
   exact ⟨pd, ⟨ys, (ha.rest p pd pe).trans hys, hfs⟩, x2, hx2, hsc⟩
 
-theorem sendIpc_nogrant_plain_out {p e d : ObjRef} {σ : State Unit} (h : RecvHead p e d false none σ) (block : Bool)
+theorem sendIpc_nogrant_plain_out {cd : Bool} {p e d : ObjRef} {σ : State Unit} (h : RecvHead p e d false none σ) (block : Bool)
     (badge : Badge) :
-    sendIpc (Z := Unit) block true badge false false false p e σ =
+    sendIpc (Z := Unit) block true badge false false cd p e σ =
       ({((), inactStep (xferStep σ p e d badge) p d)}, False) := by
   obtain ⟨q, hq⟩ := h.ep
   obtain ⟨hdq, -, ⟨x1, hx1, pl, hst⟩, hx, ha⟩ := prefix_facts h badge
@@ -105,9 +105,9 @@ theorem sendIpc_nogrant_plain_out {p e d : ObjRef} {σ : State Unit} (h : RecvHe
   exact inact_tail pd hy hx2 hsc
 
 /-- **A Call without Grant / GrantReply to a waiting receiver with no Reply object respects reads.** -/
-theorem sendIpc_nogrant_plain_reads_respects (aag : PASA L) (l : L) (p e d : ObjRef) (hp : aag.canRead p) (block : Bool)
+theorem sendIpc_nogrant_plain_reads_respects {cd : Bool} (aag : PASA L) (l : L) (p e d : ObjRef) (hp : aag.canRead p) (block : Bool)
     (badge : Badge) :
-    ReadsRespects aag l (RecvHead p e d false none) (sendIpc block true badge false false false p e : SMonad Unit Unit) := by
+    ReadsRespects aag l (RecvHead p e d false none) (sendIpc block true badge false false cd p e : SMonad Unit Unit) := by
   refine ReadsRespects.of_outcome_unit aag l (fun σ => inactStep (xferStep σ p e d badge) p d)
     (fun σ h => congrArg Prod.fst (sendIpc_nogrant_plain_out h block badge)) (fun s t hI hA hs ht => ?_)
   have w := prefix_equiv hp hI hA hs ht badge
@@ -117,41 +117,6 @@ theorem sendIpc_nogrant_plain_reads_respects (aag : PASA L) (l : L) (p e d : Obj
 
 /-! ### Receiver linked to its Reply object -/
 
-theorem unlink_equiv {aag : PASA L} {l : L} {p e d r : ObjRef} {cg : Bool} {s t : State Unit} (badge : Badge)
-    (w : ReadsEquiv aag (xferStep s p e d badge) (xferStep t p e d badge) ∧
-      AffectsEquiv aag l (xferStep s p e d badge) (xferStep t p e d badge))
-    (hs : CallHead p e d r cg s) (ht : CallHead p e d r cg t) :
-    ReadsEquiv aag (unlinkStep (xferStep s p e d badge) d r) (unlinkStep (xferStep t p e d badge) d r) ∧
-      AffectsEquiv aag l (unlinkStep (xferStep s p e d badge) d r) (unlinkStep (xferStep t p e d badge) d r) := by
-  have side : ∀ σ : State Unit, CallHead p e d r cg σ → ∃ x y, (xferStep σ p e d badge).kheap d = some (.tcb x) ∧
-      (xferStep σ p e d badge).kheap r = some (.reply y) ∧ r ≠ d := fun σ h => by
-    obtain ⟨q, hq⟩ := h.ep
-    obtain ⟨y, hy, -⟩ := h.reply
-    have ha := (prefix_facts h.toRecvHead badge).2.2.2.2
-    obtain ⟨x, hx, -⟩ := ha.dest
-    have rd : r ≠ d := fun c => by
-      obtain ⟨-, -, xr, -, hkr, -⟩ := h.xfer
-      rw [c, hkr] at hy; simp at hy
-    have re : r ≠ e := fun c => by rw [c, hq] at hy; simp at hy
-    exact ⟨x, y, hx, (ha.rest r rd re).trans hy, rd⟩
-  obtain ⟨x, y, hx, hy, rd⟩ := side s hs
-  obtain ⟨x', y', hx', hy', -⟩ := side t ht
-  have wr := write2_equiv w.1 w.2 r (NonArch.reply { y with replyTcb := none })
-    (NonArch.reply { y' with replyTcb := none }) fun h => by
-      have c := kheap_eq_of_obs w.1 w.2 h
-      rw [hy, hy'] at c
-      simp only [Option.some.injEq, KernelObject.reply.injEq] at c
-      rw [c]
-  have e1 : replyAt (xferStep s p e d badge) r = y := by simp only [replyAt, hy]
-  have e2 : replyAt (xferStep t p e d badge) r = y' := by simp only [replyAt, hy']
-  have e3 : tcbAt (xferStep s p e d badge) d = x := by simp only [tcbAt, hx]
-  have e4 : tcbAt (xferStep t p e d badge) d = x' := by simp only [tcbAt, hx']
-  unfold unlinkStep
-  rw [e1, e2, e3, e4]
-  exact blockStep_equiv wr.1 wr.2 .inactive (by rw [updK_kheap, Function.update_of_ne rd.symm, hx])
-    (by rw [updK_kheap, Function.update_of_ne rd.symm, hx'])
-
-/-- The sender and the receiver after the unlink. -/
 theorem unlink_facts {p e d r : ObjRef} {cg : Bool} {σ : State Unit} (h : CallHead p e d r cg σ) (badge : Badge) :
     (∃ y, (unlinkStep (xferStep σ p e d badge) d r).kheap p = some (.tcb y) ∧ y.tcbFault = none) ∧
       ∃ x, (unlinkStep (xferStep σ p e d badge) d r).kheap d = some (.tcb x) ∧ x.tcbSchedContext = none := by
@@ -167,9 +132,9 @@ theorem unlink_facts {p e d r : ObjRef} {cg : Bool} {σ : State Unit} (h : CallH
   · unfold unlinkStep; rw [blockStep_kheap, Function.update_self]
   · simp only [tcbAt, hx2, hsc]
 
-theorem sendIpc_nogrant_linked_out {p e d r : ObjRef} {σ : State Unit} (h : CallHead p e d r false σ) (block : Bool)
+theorem sendIpc_nogrant_linked_out {cd : Bool} {p e d r : ObjRef} {σ : State Unit} (h : CallHead p e d r false σ) (block : Bool)
     (badge : Badge) :
-    sendIpc (Z := Unit) block true badge false false false p e σ =
+    sendIpc (Z := Unit) block true badge false false cd p e σ =
       ({((), inactStep (unlinkStep (xferStep σ p e d badge) d r) p d)}, False) := by
   obtain ⟨q, hq⟩ := h.ep
   obtain ⟨hdq, -, ⟨x1, hx1, pl, hst⟩, hx, ha⟩ := prefix_facts h.toRecvHead badge
@@ -196,13 +161,12 @@ theorem sendIpc_nogrant_linked_out {p e d r : ObjRef} {σ : State Unit} (h : Cal
   exact inact_tail pd hy hx4 hsc4
 
 /-- **A Call without Grant / GrantReply to a waiting receiver linked to a Reply object respects reads.** -/
-theorem sendIpc_nogrant_linked_reads_respects (aag : PASA L) (l : L) (p e d r : ObjRef) (hp : aag.canRead p) (block : Bool)
+theorem sendIpc_nogrant_linked_reads_respects {cd : Bool} (aag : PASA L) (l : L) (p e d r : ObjRef) (hp : aag.canRead p) (block : Bool)
     (badge : Badge) :
-    ReadsRespects aag l (CallHead p e d r false) (sendIpc block true badge false false false p e : SMonad Unit Unit) := by
+    ReadsRespects aag l (CallHead p e d r false) (sendIpc block true badge false false cd p e : SMonad Unit Unit) := by
   refine ReadsRespects.of_outcome_unit aag l (fun σ => inactStep (unlinkStep (xferStep σ p e d badge) d r) p d)
     (fun σ h => congrArg Prod.fst (sendIpc_nogrant_linked_out h block badge)) (fun s t hI hA hs ht => ?_)
-  have w := prefix_equiv hp hI hA hs.toRecvHead ht.toRecvHead badge
-  have u := unlink_equiv badge w hs ht
+  have u := call_unlink_equiv badge hI hA hp hs ht
   obtain ⟨pd, -, -⟩ := nogrant_xfer_facts hs.toRecvHead badge
   obtain ⟨⟨y, hy, -⟩, x, hx, -⟩ := unlink_facts hs badge
   obtain ⟨⟨y', hy', -⟩, x', hx', -⟩ := unlink_facts ht badge

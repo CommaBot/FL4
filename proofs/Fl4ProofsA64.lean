@@ -2905,6 +2905,9 @@ import Fl4ProofsA64.P4.ConfSwitch
 import Fl4ProofsA64.P4.ConfSendDonate
 import Fl4ProofsA64.P4.ConfCallDonate
 import Fl4ProofsA64.P4.ConfRecvDonate
+import Fl4ProofsA64.P4.ConfSendDonTop
+import Fl4ProofsA64.P4.ConfRecvDonTop
+import Fl4ProofsA64.P4.ConfWitDon
 import Fl4ProofsA64.P4.ConfNoGrant
 import Fl4ProofsA64.P4.ConfRecvNoGrant
 import Fl4ProofsA64.P4.ConfWitXfer

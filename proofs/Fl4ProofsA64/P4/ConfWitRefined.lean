@@ -207,14 +207,14 @@ def WitFrame (c : Cap) : Prop :=
 /-- A thread of a witness state: default capabilities, no scheduling context, no VCPU, domain `0`; its blocked state, Reply
 object and bound notification name objects other than `0` (or it waits on the notification `0`). -/
 structure WitTcb (x : Tcb) : Prop where
-  c1 : x.tcbCtable = .nullCap
+  c1 : x.tcbCtable = .nullCap ∨ ∃ o r g, x.tcbCtable = .cnodeCap o r g ∧ o ≠ 0
   c2 : x.tcbVtable = .nullCap
   c3 : WitFrame x.tcbIpcframe
   c4 : x.tcbFaultHandler = .nullCap
   c5 : x.tcbTimeoutHandler = .nullCap
   c6 : x.tcbExt.tcbStage2 = .nullCap
   c7 : x.tcbExt.tcbHighVSpace = .nullCap
-  sc : x.tcbSchedContext = none
+  sc : ∀ s, x.tcbSchedContext = some s → s ≠ 0
   vcpu : x.tcbArch.tcbVcpu = none
   run : x.tcbExt.tcbRunVcpu = none
   dom : x.tcbDomain = 0
@@ -226,9 +226,10 @@ structure WitTcb (x : Tcb) : Prop where
 /-- One object of a unified witness state, at address `p`. -/
 def WitObj (p : ObjRef) (ko : KernelObject) : Prop :=
   (∃ y, ko = .notification y ∧ y.ntfnSc = none) ∨ (∃ x, ko = .tcb x ∧ p ≠ 0 ∧ WitTcb x) ∨ (∃ q, ko = .endpoint q ∧ p ≠ 0) ∨
-  (∃ y, ko = .reply y ∧ p ≠ 0 ∧ y.replySc = none ∧ ∀ t, y.replyTcb = some t → t ≠ 0) ∨
+  (∃ y, ko = .reply y ∧ p ≠ 0 ∧ (∀ s, y.replySc = some s → s ≠ 0) ∧ ∀ t, y.replyTcb = some t → t ≠ 0) ∨
   (∃ n cs, ko = .cnode n cs ∧ p ≠ 0 ∧ ∀ l c, cs l = some c → c = .nullCap ∨ ∃ e b R, c = .endpointCap e b R ∧ e ≠ 0) ∨
-  (∃ d sz, ko = .archObj (.dataPage d sz) ∧ p ≠ 0)
+  (∃ d sz, ko = .archObj (.dataPage d sz) ∧ p ≠ 0) ∨
+  (∃ c n, ko = .schedContext c n ∧ p ≠ 0 ∧ (∀ t, c.scTcb = some t → t ≠ 0) ∧ (∀ r ∈ c.scReplies, r ≠ 0) ∧ c.scYieldFrom = none)
 
 /-- The shape of the unified witness states: no CDT, no ASID pools; notifications without scheduling context; `WitTcb` threads;
 endpoints; Reply objects without scheduling context linking nonzero threads; CNodes holding null and endpoint caps. Every object
@@ -248,67 +249,73 @@ namespace WitSt
 variable {σ : State Unit}
 
 theorem ntfn (S : WitSt σ) (p : ObjRef) (y : Notification) (h : σ.kheap p = some (.notification y)) : y.ntfnSc = none := by
-  rcases S.shape _ _ h with ⟨y', e, hy⟩ | ⟨x, e, -⟩ | ⟨q, e, -⟩ | ⟨y', e, -⟩ | ⟨n, cs, e, -⟩ | ⟨d, sz, e, -⟩ <;> cases e
+  rcases S.shape _ _ h with ⟨y', e, hy⟩ | ⟨x, e, -⟩ | ⟨q, e, -⟩ | ⟨y', e, -⟩ | ⟨n, cs, e, -⟩ | ⟨d, sz, e, -⟩ | ⟨c, n, e, -⟩ <;> cases e
   exact hy
 
 theorem tcb (S : WitSt σ) (p : ObjRef) (x : Tcb) (h : σ.kheap p = some (.tcb x)) : p ≠ 0 ∧ WitTcb x := by
-  rcases S.shape _ _ h with ⟨y', e, -⟩ | ⟨x', e, hp, hx⟩ | ⟨q, e, -⟩ | ⟨y', e, -⟩ | ⟨n, cs, e, -⟩ | ⟨d, sz, e, -⟩ <;> cases e
+  rcases S.shape _ _ h with ⟨y', e, -⟩ | ⟨x', e, hp, hx⟩ | ⟨q, e, -⟩ | ⟨y', e, -⟩ | ⟨n, cs, e, -⟩ | ⟨d, sz, e, -⟩ | ⟨c, n, e, -⟩ <;> cases e
   exact ⟨hp, hx⟩
 
 theorem rep (S : WitSt σ) (p : ObjRef) (y : Reply) (h : σ.kheap p = some (.reply y)) :
-    p ≠ 0 ∧ y.replySc = none ∧ ∀ t, y.replyTcb = some t → t ≠ 0 := by
-  rcases S.shape _ _ h with ⟨y', e, -⟩ | ⟨x', e, -⟩ | ⟨q, e, -⟩ | ⟨y', e, hp, h1, h2⟩ | ⟨n, cs, e, -⟩ | ⟨d, sz, e, -⟩ <;> cases e
+    p ≠ 0 ∧ (∀ s, y.replySc = some s → s ≠ 0) ∧ ∀ t, y.replyTcb = some t → t ≠ 0 := by
+  rcases S.shape _ _ h with ⟨y', e, -⟩ | ⟨x', e, -⟩ | ⟨q, e, -⟩ | ⟨y', e, hp, h1, h2⟩ | ⟨n, cs, e, -⟩ | ⟨d, sz, e, -⟩ | ⟨c, n, e, -⟩ <;> cases e
   exact ⟨hp, h1, h2⟩
 
 theorem cn (S : WitSt σ) (p : ObjRef) (n : Nat) (cs : CnodeContents) (h : σ.kheap p = some (.cnode n cs)) :
     p ≠ 0 ∧ ∀ l c, cs l = some c → c = .nullCap ∨ ∃ e b R, c = .endpointCap e b R ∧ e ≠ 0 := by
-  rcases S.shape _ _ h with ⟨y', e, -⟩ | ⟨x', e, -⟩ | ⟨q, e, -⟩ | ⟨y', e, -⟩ | ⟨n', cs', e, hp, hc⟩ | ⟨d, sz, e, -⟩ <;> cases e
+  rcases S.shape _ _ h with ⟨y', e, -⟩ | ⟨x', e, -⟩ | ⟨q, e, -⟩ | ⟨y', e, -⟩ | ⟨n', cs', e, hp, hc⟩ | ⟨d, sz, e, -⟩ | ⟨c, n, e, -⟩ <;> cases e
   exact ⟨hp, hc⟩
 
 theorem kinds (S : WitSt σ) (p : ObjRef) (ko : KernelObject) (h : σ.kheap p = some ko) :
     (∃ y, ko = .notification y) ∨ (∃ x, ko = .tcb x) ∨ (∃ q, ko = .endpoint q) ∨ (∃ y, ko = .reply y) ∨
-      (∃ n cs, ko = .cnode n cs) ∨ (∃ d sz, ko = .archObj (.dataPage d sz)) := by
-  rcases S.shape _ _ h with ⟨y, e, -⟩ | ⟨x, e, -⟩ | ⟨q, e, -⟩ | ⟨y, e, -⟩ | ⟨n, cs, e, -⟩ | ⟨d, sz, e, -⟩
+      (∃ n cs, ko = .cnode n cs) ∨ (∃ d sz, ko = .archObj (.dataPage d sz)) ∨ (∃ c n, ko = .schedContext c n) := by
+  rcases S.shape _ _ h with ⟨y, e, -⟩ | ⟨x, e, -⟩ | ⟨q, e, -⟩ | ⟨y, e, -⟩ | ⟨n, cs, e, -⟩ | ⟨d, sz, e, -⟩ | ⟨c, n, e, -⟩
   · exact Or.inl ⟨y, e⟩
   · exact Or.inr (Or.inl ⟨x, e⟩)
   · exact Or.inr (Or.inr (Or.inl ⟨q, e⟩))
   · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨y, e⟩)))
   · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨n, cs, e⟩))))
-  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨d, sz, e⟩))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨d, sz, e⟩)))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨c, n, e⟩)))))
 
 /-- The caps of a witness TCB: null, or the IPC buffer frame cap. -/
 theorem _root_.Fl4ProofsA64.P4.WitTcb.cap_cases {x : Tcb} (w : WitTcb x) {i : CnodeIndex} {cap : Cap} (h : tcbCnodeMap x i = some cap) :
-    cap = .nullCap ∨ ∃ p R vms, cap = .archObjectCap (.frameCap p R vms false none) ∧ p ≠ 0 ∧
-      p.toNat + 2 ^ pageBitsForSize vms ≤ 2 ^ 64 ∧ vmReadWrite ⊆ R := by
-  have key : cap = .nullCap ∨ cap = x.tcbIpcframe := by
+    cap = .nullCap ∨ (∃ p R vms, cap = .archObjectCap (.frameCap p R vms false none) ∧ p ≠ 0 ∧
+      p.toNat + 2 ^ pageBitsForSize vms ≤ 2 ^ 64 ∧ vmReadWrite ⊆ R) ∨ ∃ o r g, cap = .cnodeCap o r g ∧ o ≠ 0 ∧ x.tcbCtable = cap := by
+  have key : cap = .nullCap ∨ cap = x.tcbIpcframe ∨ ∃ o r g, cap = .cnodeCap o r g ∧ o ≠ 0 ∧ x.tcbCtable = cap := by
     unfold tcbCnodeMap at h
     simp only [Function.update_apply] at h
     split_ifs at h <;> first
-      | (obtain rfl := Option.some.inj h; first | exact Or.inl w.c1 | exact Or.inl w.c2 | exact Or.inr rfl | exact Or.inl w.c4 | exact Or.inl w.c5 | exact Or.inl w.c6 | exact Or.inl w.c7)
+      | (obtain rfl := Option.some.inj h; first | exact w.c1.imp id (fun ⟨o, r, g, h1, ho⟩ => Or.inr ⟨o, r, g, h1, ho, rfl⟩) | exact Or.inl w.c2 | exact Or.inr (Or.inl rfl) | exact Or.inl w.c4 | exact Or.inl w.c5 | exact Or.inl w.c6 | exact Or.inl w.c7)
       | simp at h
-  rcases key with e | e
+  rcases key with e | e | e
   · exact Or.inl e
-  · rw [e]; exact w.c3
+  · rw [e]; exact w.c3.imp id Or.inl
+  · exact Or.inr (Or.inr e)
 
 theorem caps (S : WitSt σ) {ptr : CslotPtr} {cap : Cap} (h : capsOfState σ ptr = some cap) :
     ptr.1 ≠ 0 ∧ (cap = .nullCap ∨ (∃ e b R, cap = .endpointCap e b R ∧ e ≠ 0) ∨
-      ∃ p R vms, cap = .archObjectCap (.frameCap p R vms false none) ∧ p ≠ 0 ∧
-        p.toNat + 2 ^ pageBitsForSize vms ≤ 2 ^ 64 ∧ vmReadWrite ⊆ R) := by
+      (∃ p R vms, cap = .archObjectCap (.frameCap p R vms false none) ∧ p ≠ 0 ∧
+        p.toNat + 2 ^ pageBitsForSize vms ≤ 2 ^ 64 ∧ vmReadWrite ⊆ R) ∨ ∃ o r g, cap = .cnodeCap o r g ∧ o ≠ 0) := by
   unfold capsOfState at h
   cases hk : σ.kheap ptr.1 with
   | none => rw [hk] at h; cases h
   | some ko =>
     rw [hk] at h
-    rcases S.kinds _ _ hk with ⟨y, rfl⟩ | ⟨x, rfl⟩ | ⟨q, rfl⟩ | ⟨y, rfl⟩ | ⟨n, cs, rfl⟩ | ⟨d, sz, rfl⟩
+    rcases S.kinds _ _ hk with ⟨y, rfl⟩ | ⟨x, rfl⟩ | ⟨q, rfl⟩ | ⟨y, rfl⟩ | ⟨n, cs, rfl⟩ | ⟨d, sz, rfl⟩ | ⟨c, n, rfl⟩
     · exact absurd h (by simp [capOf])
     · have ⟨hp, w⟩ := S.tcb _ _ hk
-      exact ⟨hp, (w.cap_cases h).imp id Or.inr⟩
+      rcases w.cap_cases h with c | c | ⟨o, r, g, c, ho, -⟩
+      · exact ⟨hp, Or.inl c⟩
+      · exact ⟨hp, Or.inr (Or.inr (Or.inl c))⟩
+      · exact ⟨hp, Or.inr (Or.inr (Or.inr ⟨o, r, g, c, ho⟩))⟩
     · exact absurd h (by simp [capOf])
     · exact absurd h (by simp [capOf])
     · have ⟨hp, hc⟩ := S.cn _ _ _ hk
       refine ⟨hp, ?_⟩
       simp only [capOf] at h
       exact (hc _ _ h).imp id Or.inl
+    · exact absurd h (by simp [capOf])
     · exact absurd h (by simp [capOf])
 
 theorem noVs (S : WitSt σ) {p : ObjRef} {sh : Nat} : ¬ VsReach σ p sh := by
@@ -327,11 +334,14 @@ theorem vrefs (S : WitSt σ) {p : ObjRef} : stateVrefs σ p = ∅ := by
 end WitSt
 
 theorem WitSt.noVcpu {σ : State Unit} (S : WitSt σ) {p : ObjRef} {v : Vcpu} : σ.kheap p ≠ some (.archObj (.vcpu v)) := fun h => by
-  rcases S.kinds _ _ h with ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, _, e⟩ | ⟨_, _, e⟩ <;> cases e
+  rcases S.kinds _ _ h with ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, e⟩ <;> cases e
 
-theorem WitSt.noSc {σ : State Unit} (S : WitSt σ) {p : ObjRef} {s : SchedContext} {n : Nat} :
-    σ.kheap p ≠ some (.schedContext s n) := fun h => by
-  rcases S.kinds _ _ h with ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, _, e⟩ | ⟨_, _, e⟩ <;> cases e
+theorem WitSt.scObj {σ : State Unit} (S : WitSt σ) {p : ObjRef} {c : SchedContext} {n : Nat}
+    (h : σ.kheap p = some (.schedContext c n)) :
+    p ≠ 0 ∧ (∀ t, c.scTcb = some t → t ≠ 0) ∧ (∀ r ∈ c.scReplies, r ≠ 0) ∧ c.scYieldFrom = none := by
+  rcases S.shape _ _ h with ⟨y, e, -⟩ | ⟨x, e, -⟩ | ⟨q, e, -⟩ | ⟨y, e, -⟩ | ⟨n', cs, e, -⟩ | ⟨d, sz, e, -⟩ | ⟨c', n', e, hp, h1, h2, h3⟩ <;>
+    cases e
+  exact ⟨hp, h1, h2, h3⟩
 
 /-- The cap of a witness state that confers authority is an endpoint cap in a CNode (the TCBs' caps are null). -/
 theorem WitSt.capsEp {σ : State Unit} (S : WitSt σ) {ptr : CslotPtr} {e : ObjRef} {b : Badge} {R : CapRights}
@@ -342,15 +352,43 @@ theorem WitSt.capsEp {σ : State Unit} (S : WitSt σ) {ptr : CslotPtr} {e : ObjR
   | none => rw [hk] at h; cases h
   | some ko =>
     rw [hk] at h
-    rcases S.kinds _ _ hk with ⟨y, rfl⟩ | ⟨x, rfl⟩ | ⟨q, rfl⟩ | ⟨y, rfl⟩ | ⟨n, cs, rfl⟩ | ⟨d, sz, rfl⟩
+    rcases S.kinds _ _ hk with ⟨y, rfl⟩ | ⟨x, rfl⟩ | ⟨q, rfl⟩ | ⟨y, rfl⟩ | ⟨n, cs, rfl⟩ | ⟨d, sz, rfl⟩ | ⟨c, n, rfl⟩
     · exact absurd h (by simp [capOf])
     · have w := (S.tcb _ _ hk).2
-      rcases w.cap_cases h with c | ⟨p0, R0, vms, c, -⟩ <;> cases c
+      rcases w.cap_cases h with c | ⟨p0, R0, vms, c, -⟩ | ⟨o0, r0, g0, c, -⟩ <;> cases c
     · exact absurd h (by simp [capOf])
     · exact absurd h (by simp [capOf])
     · simp only [capOf] at h
       exact ⟨n, cs, rfl, h⟩
     · exact absurd h (by simp [capOf])
+    · exact absurd h (by simp [capOf])
+
+/-- A CNode cap of a witness state is the CTable cap of a thread. -/
+theorem WitSt.capsCn {σ : State Unit} (S : WitSt σ) {ptr : CslotPtr} {o : ObjRef} {r : Nat} {g : List Bool}
+    (h : capsOfState σ ptr = some (.cnodeCap o r g)) : ∃ x, σ.kheap ptr.1 = some (.tcb x) ∧ x.tcbCtable = .cnodeCap o r g ∧ o ≠ 0 := by
+  rcases (S.caps h).2 with c | ⟨e, b, R, c, -⟩ | ⟨p, R, vms, c, -⟩ | ⟨o', r', g', c, ho⟩
+  · cases c
+  · cases c
+  · cases c
+  · unfold capsOfState at h
+    cases hk : σ.kheap ptr.1 with
+    | none => rw [hk] at h; cases h
+    | some ko =>
+      rw [hk] at h
+      rcases S.kinds _ _ hk with ⟨y, rfl⟩ | ⟨x, rfl⟩ | ⟨q, rfl⟩ | ⟨y, rfl⟩ | ⟨n, cs, rfl⟩ | ⟨d, sz, rfl⟩ | ⟨c, n, rfl⟩
+      · exact absurd h (by simp [capOf])
+      · obtain ⟨-, w⟩ := S.tcb _ _ hk
+        rcases w.cap_cases h with c | ⟨p, R, vms, c, -⟩ | ⟨o'', r'', g'', c, ho, hc⟩
+        · cases c
+        · cases c
+        · rw [c] at hc; cases c; exact ⟨_, rfl, hc, ho⟩
+      · exact absurd h (by simp [capOf])
+      · exact absurd h (by simp [capOf])
+      · simp only [capOf] at h
+        obtain ⟨-, hc⟩ := S.cn _ _ _ hk
+        rcases hc _ _ h with c | ⟨e, b, R, c, -⟩ <;> cases c
+      · exact absurd h (by simp [capOf])
+      · exact absurd h (by simp [capOf])
 
 /-- **`PasRefined` for the unified witness states.** The policy has every edge between nonzero objects except the excluded ones
 `ex` (`hall`); the state uses none of them: not by its caps (`hcap`), thread states (`hst`), bound notifications (`hbd`) or Reply
@@ -361,17 +399,19 @@ theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ
     (ex : ObjRef → Auth → ObjRef → Prop)
     (hall : ∀ x y a, x ≠ 0 → y ≠ 0 → ¬ ex x a y → (aag.objAbs x, a, aag.objAbs y) ∈ aag.policy)
     (hcap : ∀ ptr e b R a, capsOfState σ ptr = some (.endpointCap e b R) → a ∈ capAuthConferred (.endpointCap e b R) → ¬ ex ptr.1 a e)
+    (hcn : ∀ ptr o r g a, capsOfState σ ptr = some (.cnodeCap o r g) → a ∈ capAuthConferred (.cnodeCap o r g) → ¬ ex ptr.1 a o)
     (hst : ∀ t x o a, σ.kheap t = some (.tcb x) → (o, a) ∈ tcbStToAuth x.tcbState → ¬ ex t a o)
     (hbd : ∀ t x n a, σ.kheap t = some (.tcb x) → x.tcbBoundNotification = some n →
       (a = .receive ∨ a = .reset ∨ a = .timerBound) → ¬ ex t a n)
     (hrp : ∀ r y t, σ.kheap r = some (.reply y) → y.replyTcb = some t → ¬ ex r .reply t)
+    (hsb : ∀ x y, x ≠ 0 → y ≠ 0 → ¬ ex x .schedBind y)
     (hfr : ∀ ptr p R vms md a o, capsOfState σ ptr = some (.archObjectCap (.frameCap p R vms false md)) →
       a ∈ capAuthConferred (.archObjectCap (.frameCap p R vms false md)) →
       o ∈ objRefsAc (.archObjectCap (.frameCap p R vms false md)) → ¬ ex ptr.1 a o)
     (hrl : ∀ t x ep r pl, σ.kheap t = some (.tcb x) → x.tcbState = .blockedOnReceive ep (some r) pl →
       aag.objAbs t = aag.objAbs r) : PasRefined aag σ := by
   have noRc : ∀ sl r rr, capsOfState σ sl ≠ some (.replyCap r rr) := fun sl r rr h => by
-    rcases (S.caps h).2 with c | ⟨e, b, R, c, -⟩ | ⟨p0, R0, vms, c, -⟩ <;> cases c
+    rcases (S.caps h).2 with c | ⟨e, b, R, c, -⟩ | ⟨p0, R0, vms, c, -⟩ | ⟨o0, r0, g0, c, -⟩ <;> cases c
   refine
     { wf := hwf
       irqMap := fun i => by rw [S.irq]; exact hirq i
@@ -386,7 +426,7 @@ theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ
     cases h with
     | caps ptr cap oref a h1 h2 h3 =>
       obtain ⟨hp, hc⟩ := S.caps h1
-      rcases hc with rfl | ⟨e, b, R, rfl, he⟩ | ⟨p0, R0, vms, rfl, hp0, hnw, -⟩
+      rcases hc with rfl | ⟨e, b, R, rfl, he⟩ | ⟨p0, R0, vms, rfl, hp0, hnw, -⟩ | ⟨o0, r0, g0, rfl, ho0⟩
       · simp [capAuthConferred] at h3
       · simp only [objRefsAc, objRefs, Set.mem_singleton_iff] at h2
         subst h2
@@ -398,8 +438,11 @@ theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ
           have hp0' : p0.toNat ≠ 0 := fun c => hp0 (BitVec.eq_of_toNat_eq (by simpa using c))
           omega
         exact hall _ _ _ hp ho (hfr _ _ _ _ _ _ _ h1 h3 h2)
+      · simp only [objRefsAc, objRefs, Set.mem_singleton_iff] at h2
+        subst h2
+        exact hall _ _ _ hp ho0 (hcn _ _ _ _ _ h1 h3)
     | untyped ptr cap oref h1 h2 =>
-      rcases (S.caps h1).2 with rfl | ⟨e, b, R, rfl, -⟩ | ⟨p0, R0, vms, rfl, -⟩ <;> simp [untypedRange] at h2
+      rcases (S.caps h1).2 with rfl | ⟨e, b, R, rfl, -⟩ | ⟨p0, R0, vms, rfl, -⟩ | ⟨o0, r0, g0, rfl, -⟩ <;> simp [untypedRange] at h2
     | threadSt o o' st a h1 h2 =>
       simp only [tcbStates, Option.map_eq_some_iff] at h1
       obtain ⟨t, ht, rfl⟩ := h1
@@ -421,32 +464,41 @@ theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ
       obtain ⟨x, hx, hv⟩ := h1
       rw [(S.tcb _ _ (kheap_of_tcbOf hx)).2.run] at hv; cases hv
     | runVcpu v t h1 => obtain ⟨vc, hv, _⟩ := h1; exact absurd hv S.noVcpu
-    | scTcb sc t h1 => obtain ⟨s, n, hs, _⟩ := h1; exact absurd hs S.noSc
+    | scTcb sc t h1 =>
+      obtain ⟨s, n, hs, hst⟩ := h1
+      obtain ⟨hp, ht0, -, -⟩ := S.scObj hs
+      exact hall _ _ _ hp (ht0 _ hst) (hsb _ _ hp (ht0 _ hst))
     | tcbSc t sc h1 =>
       obtain ⟨x, hx, hv⟩ := h1
-      rw [(S.tcb _ _ (kheap_of_tcbOf hx)).2.sc] at hv; cases hv
+      obtain ⟨hp, w⟩ := S.tcb _ _ (kheap_of_tcbOf hx)
+      exact hall _ _ _ (w.sc _ hv) hp (hsb _ _ (w.sc _ hv) hp)
     | ntfnSc n sc h1 =>
       obtain ⟨x, hx, hv⟩ := h1
       rw [S.ntfn _ _ hx] at hv; cases hv
     | replyCapTcb ptr r t a h1 => obtain ⟨r', hc, _⟩ := h1; exact absurd hc (noRc _ _ _)
-    | scReply sc r h1 => obtain ⟨s, n, hs, _⟩ := h1; exact absurd hs S.noSc
+    | scReply sc r h1 =>
+      obtain ⟨s, n, hs, hr⟩ := h1
+      obtain ⟨hp, -, hrs, -⟩ := S.scObj hs
+      exact hall _ _ _ hp (hrs _ hr) (hsb _ _ hp (hrs _ hr))
     | replyTcb r t h1 =>
       obtain ⟨x, hx, ht⟩ := h1
       obtain ⟨hp, -, hn⟩ := S.rep _ _ hx
       exact hall _ _ _ hp (hn _ ht) (hrp _ _ _ hx ht)
     | vref p p' a h1 => rw [S.vrefs] at h1; cases h1
-    | scYieldFrom sc t h1 => obtain ⟨s, n, hs, _⟩ := h1; exact absurd hs S.noSc
+    | scYieldFrom sc t h1 =>
+      obtain ⟨s, n, hs, hy⟩ := h1
+      rw [(S.scObj hs).2.2.2] at hy; cases hy
   · intro l a l' h
     cases h with
     | asid ptr a' asid h1 h2 =>
-      rcases (S.caps h1).2 with h | ⟨e, b, R, h, -⟩ | ⟨p0, R0, vms, h, -⟩ <;> cases h
+      rcases (S.caps h1).2 with h | ⟨e, b, R, h, -⟩ | ⟨p0, R0, vms, h, -⟩ | ⟨o0, r0, g0, h, -⟩ <;> cases h
       simp [acapAsid] at h2
     | pool asid poolptr h1 _ => simp [S.asid] at h1
     | lookup asid poolptr root h1 _ => simp [S.asid] at h1
   · intro l a l' h
     cases h with
     | controlled ptr cap irq h1 h2 =>
-      rcases (S.caps h1).2 with rfl | ⟨e, b, R, rfl, -⟩ | ⟨p0, R0, vms, rfl, -⟩ <;> simp [capIrqsControlled] at h2
+      rcases (S.caps h1).2 with rfl | ⟨e, b, R, rfl, -⟩ | ⟨p0, R0, vms, rfl, -⟩ | ⟨o0, r0, g0, rfl, -⟩ <;> simp [capIrqsControlled] at h2
 
 theorem WitSt.upd {σ : State Unit} (S : WitSt σ) (p : ObjRef) {ko : KernelObject} (h : WitObj p ko) : WitSt (updK σ p ko) where
   cdt := S.cdt
@@ -474,20 +526,21 @@ theorem WitSt.invQ {σ : State Unit} (S : WitSt σ) (Q : WitQ σ) : AcInvQcapA �
     | none => rw [hk] at hc; cases hc
     | some ko =>
       rw [hk] at hc
-      rcases S.kinds _ _ hk with ⟨y, rfl⟩ | ⟨x, rfl⟩ | ⟨q, rfl⟩ | ⟨y, rfl⟩ | ⟨n, cs, rfl⟩ | ⟨d, sz, rfl⟩
+      rcases S.kinds _ _ hk with ⟨y, rfl⟩ | ⟨x, rfl⟩ | ⟨q, rfl⟩ | ⟨y, rfl⟩ | ⟨n, cs, rfl⟩ | ⟨d, sz, rfl⟩ | ⟨c, n, rfl⟩
       · exact absurd hc (by simp [capOf])
       · have w := (S.tcb _ _ hk).2
-        rcases w.cap_cases hc with c | ⟨p0, R0, vms, c, -⟩ <;> cases c
+        rcases w.cap_cases hc with c | ⟨p0, R0, vms, c, -⟩ | ⟨o0, r0, g0, c, -⟩ <;> cases c
       · exact absurd hc (by simp [capOf])
       · exact absurd hc (by simp [capOf])
       · simp only [capOf] at hc
         obtain ⟨q, hq⟩ := Q.capEp _ _ _ _ _ _ _ hk hc
         exact ⟨q, hq, Q.queue _ _ hq⟩
       · exact absurd hc (by simp [capOf])
+      · exact absurd hc (by simp [capOf])
   ntfnCap := fun sl p b r _ hc => by
-    rcases (S.caps hc).2 with h | ⟨e, b', R, h, -⟩ | ⟨p0, R0, vms, h, -⟩ <;> cases h
+    rcases (S.caps hc).2 with h | ⟨e, b', R, h, -⟩ | ⟨p0, R0, vms, h, -⟩ | ⟨o0, r0, g0, h, -⟩ <;> cases h
   replyCap := fun sl r rr _ hc => by
-    rcases (S.caps hc).2 with h | ⟨e, b', R, h, -⟩ | ⟨p0, R0, vms, h, -⟩ <;> cases h
+    rcases (S.caps hc).2 with h | ⟨e, b', R, h, -⟩ | ⟨p0, R0, vms, h, -⟩ | ⟨o0, r0, g0, h, -⟩ <;> cases h
 
 end
 

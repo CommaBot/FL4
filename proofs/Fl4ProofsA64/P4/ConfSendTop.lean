@@ -158,6 +158,50 @@ theorem partner_hasRecv {aag : PASA L} {p e : ObjRef} {call cg cgr : Bool} {σ :
     | exact partB_hasRecv h
     | exact h.elim partA_hasRecv partB_hasRecv
 
+/-- A Call without Grant / GrantReply to a waiting receiver, linked to a Reply object or not. `canDonate` is not used: the sender
+goes inactive. -/
+theorem partnerAB_rr (aag : PASA L) (l : L) (block : Bool) (badge : Badge) (cd : Bool) (p e : ObjRef)
+    (hp : aag.canRead p) (he : aag.canRead e) :
+    ReadsRespects aag l (fun σ => PartA aag p e false σ ∨ PartB aag p e false σ)
+      (sendIpc block true badge false false cd p e) := by
+  have L3 : ReadsRespects aag l (PartA aag p e false) (sendIpc block true badge false false cd p e) :=
+    partA_rr he fun d _ => sendIpc_nogrant_plain_reads_respects aag l p e d hp block badge
+  have L4 : ReadsRespects aag l (PartB aag p e false) (sendIpc block true badge false false cd p e) :=
+    partB_rr he fun d r _ => sendIpc_nogrant_linked_reads_respects aag l p e d r hp block badge
+  refine L3.or L4 ?_ ?_
+  · rintro s t hI hA ⟨d, hs, -⟩ ⟨i, ht, pe⟩
+    obtain ⟨q, hq⟩ := hs.ep
+    obtain ⟨q', hq'⟩ := ht.ep
+    have dd := recvhead_unique he hI hA hq hq'
+    subst dd
+    have e2 := kheap_eq_of_obs hI hA (Or.inl (pe.read he))
+    obtain ⟨-, xs, xr, -, hkr, -⟩ := hs.xfer
+    obtain ⟨-, xs', xr', -, hkr', -⟩ := ht.xfer
+    rw [hkr, hkr'] at e2
+    simp only [Option.some.injEq, KernelObject.tcb.injEq] at e2
+    subst e2
+    obtain ⟨pl, h1⟩ := (hs.dest _ hkr).1
+    obtain ⟨⟨pl', h2⟩, -⟩ := ht.dest _ hkr'
+    rw [h1] at h2
+    injection h2 with _ h3 _
+    exact absurd h3 (by simp)
+  · rintro s t hI hA ⟨i, hs, pe⟩ ⟨d, ht, -⟩
+    obtain ⟨q, hq⟩ := hs.ep
+    obtain ⟨q', hq'⟩ := ht.ep
+    have dd := recvhead_unique he hI hA hq hq'
+    subst dd
+    have e2 := kheap_eq_of_obs hI hA (Or.inl (pe.read he))
+    obtain ⟨-, xs, xr, -, hkr, -⟩ := hs.xfer
+    obtain ⟨-, xs', xr', -, hkr', -⟩ := ht.xfer
+    rw [hkr, hkr'] at e2
+    simp only [Option.some.injEq, KernelObject.tcb.injEq] at e2
+    subst e2
+    obtain ⟨⟨pl, h1⟩, -⟩ := hs.dest _ hkr
+    obtain ⟨⟨pl', h2⟩, -⟩ := ht.dest _ hkr'
+    rw [h1] at h2
+    injection h2 with _ h3 _
+    exact absurd h3 (by simp)
+
 theorem partner_rr (aag : PASA L) (l : L) (block call : Bool) (badge : Badge) (cg cgr : Bool) (p e : ObjRef)
     (hp : aag.canRead p) (he : aag.canRead e) :
     ReadsRespects aag l (PartnerPre aag p e call cg cgr) (sendIpc block call badge cg cgr false p e) := by
@@ -166,45 +210,7 @@ theorem partner_rr (aag : PASA L) (l : L) (block call : Bool) (badge : Badge) (c
   have L2 : ∀ g : Bool, (g = true ∨ cgr = true) →
       ReadsRespects aag l (PartB aag p e g) (sendIpc block true badge g cgr false p e) := fun g hg =>
     partB_rr he fun d r _ => sendIpc_call_reads_respects aag l p e d r hp block badge g cgr hg
-  have L3 : ReadsRespects aag l (PartA aag p e false) (sendIpc block true badge false false false p e) :=
-    partA_rr he fun d _ => sendIpc_nogrant_plain_reads_respects aag l p e d hp block badge
-  have L4 : ReadsRespects aag l (PartB aag p e false) (sendIpc block true badge false false false p e) :=
-    partB_rr he fun d r _ => sendIpc_nogrant_linked_reads_respects aag l p e d r hp block badge
-  have L34 : ReadsRespects aag l (fun σ => PartA aag p e false σ ∨ PartB aag p e false σ)
-      (sendIpc block true badge false false false p e) := by
-    refine L3.or L4 ?_ ?_
-    · rintro s t hI hA ⟨d, hs, -⟩ ⟨i, ht, pe⟩
-      obtain ⟨q, hq⟩ := hs.ep
-      obtain ⟨q', hq'⟩ := ht.ep
-      have dd := recvhead_unique he hI hA hq hq'
-      subst dd
-      have e2 := kheap_eq_of_obs hI hA (Or.inl (pe.read he))
-      obtain ⟨-, xs, xr, -, hkr, -⟩ := hs.xfer
-      obtain ⟨-, xs', xr', -, hkr', -⟩ := ht.xfer
-      rw [hkr, hkr'] at e2
-      simp only [Option.some.injEq, KernelObject.tcb.injEq] at e2
-      subst e2
-      obtain ⟨pl, h1⟩ := (hs.dest _ hkr).1
-      obtain ⟨⟨pl', h2⟩, -⟩ := ht.dest _ hkr'
-      rw [h1] at h2
-      injection h2 with _ h3 _
-      exact absurd h3 (by simp)
-    · rintro s t hI hA ⟨i, hs, pe⟩ ⟨d, ht, -⟩
-      obtain ⟨q, hq⟩ := hs.ep
-      obtain ⟨q', hq'⟩ := ht.ep
-      have dd := recvhead_unique he hI hA hq hq'
-      subst dd
-      have e2 := kheap_eq_of_obs hI hA (Or.inl (pe.read he))
-      obtain ⟨-, xs, xr, -, hkr, -⟩ := hs.xfer
-      obtain ⟨-, xs', xr', -, hkr', -⟩ := ht.xfer
-      rw [hkr, hkr'] at e2
-      simp only [Option.some.injEq, KernelObject.tcb.injEq] at e2
-      subst e2
-      obtain ⟨⟨pl, h1⟩, -⟩ := hs.dest _ hkr
-      obtain ⟨⟨pl', h2⟩, -⟩ := ht.dest _ hkr'
-      rw [h1] at h2
-      injection h2 with _ h3 _
-      exact absurd h3 (by simp)
+  have L34 := partnerAB_rr aag l block badge false p e hp he
   cases call <;> cases cg <;> cases cgr
   · exact L1 false
   · exact L1 false
@@ -215,35 +221,37 @@ theorem partner_rr (aag : PASA L) (l : L) (block call : Bool) (badge : Badge) (c
   · exact L2 true (Or.inl rfl)
   · exact L2 true (Or.inl rfl)
 
+/-- No receiver at the endpoint: a blocking Send waits, a non-blocking one is dropped. -/
+abbrev NoPartnerPre (aag : PASA L) (p e : ObjRef) (block : Bool) (σ : State Unit) : Prop :=
+  (block = true ∧ EpWaitPre aag p e σ ∧ NoReceiver e σ) ∨ (block = false ∧ (∃ q, σ.kheap e = some (.endpoint q)) ∧ NoReceiver e σ)
+
+theorem NoPartnerPre.noReceiver {aag : PASA L} {p e : ObjRef} {block : Bool} {σ : State Unit} (h : NoPartnerPre aag p e block σ) :
+    NoReceiver e σ := h.elim (fun h => h.2.2) (fun h => h.2.2)
+
+/-- `canDonate` plays no role without a receiver. -/
+theorem noPartner_rr (aag : PASA L) (l : L) (block call : Bool) (badge : Badge) (cg cgr cd : Bool) (p e : ObjRef) :
+    ReadsRespects aag l (NoPartnerPre aag p e block) (sendIpc block call badge cg cgr cd p e) := by
+  cases block
+  · refine (sendIpc_nb_reads_respects aag l call badge cg cgr cd p e).of_agree ?_ (fun _ _ => rfl)
+    rintro σ (⟨h, -⟩ | ⟨-, h⟩)
+    · exact absurd h (by decide)
+    · exact h
+  · refine (sendIpc_noReceiver_reads_respects aag l call badge cg cgr cd p e).of_agree ?_ (fun _ _ => rfl)
+    rintro σ (⟨-, h⟩ | ⟨h, -⟩)
+    · exact h
+    · exact absurd h (by decide)
+
 /-- The covered branches of `sendIpc block call … cg cgr p e`. -/
 def SendPre (aag : PASA L) (p e : ObjRef) (block call cg cgr : Bool) (σ : State Unit) : Prop :=
-  PartnerPre aag p e call cg cgr σ ∨
-  ((block = true ∧ EpWaitPre aag p e σ ∧ NoReceiver e σ) ∨
-    (block = false ∧ (∃ q, σ.kheap e = some (.endpoint q)) ∧ NoReceiver e σ))
+  PartnerPre aag p e call cg cgr σ ∨ NoPartnerPre aag p e block σ
 
 /-- **`sendIpc`, stitched, with the no-grant arms: respects reads** (no `hg`). -/
 theorem sendIpc_reads_respects (aag : PASA L) (l : L) (block call : Bool) (badge : Badge) (cg cgr : Bool) (p e : ObjRef)
     (hp : aag.canRead p) (he : aag.canRead e) :
-    ReadsRespects aag l (SendPre aag p e block call cg cgr) (sendIpc block call badge cg cgr false p e) := by
-  have hnop : ReadsRespects aag l
-      (fun σ : State Unit => (block = true ∧ EpWaitPre aag p e σ ∧ NoReceiver e σ) ∨
-        (block = false ∧ (∃ q, σ.kheap e = some (.endpoint q)) ∧ NoReceiver e σ)) (sendIpc block call badge cg cgr false p e) := by
-    cases block
-    · refine (sendIpc_nb_reads_respects aag l call badge cg cgr false p e).of_agree ?_ (fun _ _ => rfl)
-      rintro σ (⟨h, -⟩ | ⟨-, h⟩)
-      · exact absurd h (by decide)
-      · exact h
-    · refine (sendIpc_noReceiver_reads_respects aag l call badge cg cgr false p e).of_agree ?_ (fun _ _ => rfl)
-      rintro σ (⟨-, h⟩ | ⟨h, -⟩)
-      · exact h
-      · exact absurd h (by decide)
-  have hns : ∀ σ : State Unit, ((block = true ∧ EpWaitPre aag p e σ ∧ NoReceiver e σ) ∨
-      (block = false ∧ (∃ q, σ.kheap e = some (.endpoint q)) ∧ NoReceiver e σ)) → NoReceiver e σ :=
-    fun σ h => h.elim (fun h => h.2.2) (fun h => h.2.2)
-  exact (partner_rr aag l block call badge cg cgr p e hp he).or hnop
-    (fun s t hI hA hs ht => hasRecv_not_noReceiver he hI hA (partner_hasRecv hs) (hns t ht))
-    (fun s t hI hA hs ht => noReceiver_not_hasRecv he hI hA (hns s hs) (partner_hasRecv ht))
-
+    ReadsRespects aag l (SendPre aag p e block call cg cgr) (sendIpc block call badge cg cgr false p e) :=
+  (partner_rr aag l block call badge cg cgr p e hp he).or (noPartner_rr aag l block call badge cg cgr false p e)
+    (fun s t hI hA hs ht => hasRecv_not_noReceiver he hI hA (partner_hasRecv hs) ht.noReceiver)
+    (fun s t hI hA hs ht => noReceiver_not_hasRecv he hI hA hs.noReceiver (partner_hasRecv ht))
 
 end
 
