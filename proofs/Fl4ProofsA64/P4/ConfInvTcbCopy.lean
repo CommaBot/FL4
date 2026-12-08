@@ -61,6 +61,61 @@ theorem copyLoop_eq {src dest : ObjRef} (hsd : src ≠ dest) (b : Bool) :
     rw [copyLoop_eq hsd b rs _ xs _ hs' hd', updK_updK]
     rfl
 
+
+/-! ### The arm -/
+
+/-- After the frame registers and `nextIP := faultIP`. -/
+def pcT (T : Tcb) : Tcb :=
+  { T with tcbArch := archTcbContextSet (setRegUc (archTcbContextGet T.tcbArch) .nextIP ((archTcbContextGet T.tcbArch).userRegs .faultIP)) T.tcbArch }
+
+def cpT1 (b : Bool) (xs xd : Tcb) (tf : Bool) : Tcb := if tf then pcT (cpT b xs xd frame_registers) else xd
+def cpT2 (b : Bool) (xs T : Tcb) (ti : Bool) : Tcb := if ti then cpT b xs T gp_registers else T
+
+/-- The destination TCB after `copyRegisters`. -/
+def cpTcb (xs xd : Tcb) (tf ti : Bool) : Tcb :=
+  cpT2 (decide (xd.tcbArch.tcbVcpu ≠ none)) xs (cpT1 (decide (xd.tcbArch.tcbVcpu ≠ none)) xs xd tf) ti
+
+def cpStep (σ : State Unit) (dest : ObjRef) (xs xd : Tcb) (tf ti : Bool) : State Unit :=
+  if dest = σ.curThread then schedUpd (updK σ dest (.tcb (cpTcb xs xd tf ti))) .chooseNewThread
+  else updK σ dest (.tcb (cpTcb xs xd tf ti))
+
+theorem frame_phase {σ : State Unit} {src dest : ObjRef} (hsd : src ≠ dest) (b : Bool) {xs xd : Tcb} (hs : σ.kheap src = some (.tcb xs))
+    (hd : σ.kheap dest = some (.tcb xd)) (tf : Bool) :
+    (NonDet.when tf (do
+        NonDet.mapMx (fun r => (do
+          let v ← asUser (Z := Unit) src (getRegister r)
+          asUser dest (setRegister r (Fl4SpecA64.sanitiseRegister b r v)) : SMonad Unit Unit)) frame_registers
+        let pc ← asUser dest getRestartPC
+        asUser dest (setNextPC pc)) : SMonad Unit Unit) σ = ({((), updK σ dest (.tcb (cpT1 b xs xd tf)))}, False) := by
+  unfold NonDet.when cpT1
+  by_cases h : tf = true
+  · rw [if_pos h, if_pos h]
+    rw [nd_bind_one (copyLoop_eq hsd b frame_registers σ xs xd hs hd)]
+    have hd1 : (updK σ dest (.tcb (cpT b xs xd frame_registers))).kheap dest = some (.tcb (cpT b xs xd frame_registers)) := by
+      rw [updK_kheap, Function.update_self]
+    rw [nd_bind_one (asUser_read_eq hd1 (f := getRestartPC) (a := (archTcbContextGet (cpT b xs xd frame_registers).tcbArch).userRegs .faultIP) rfl)]
+    rw [asUser_writeA hd1 (f := setNextPC ((archTcbContextGet (cpT b xs xd frame_registers).tcbArch).userRegs .faultIP))
+      (u := setRegUc (archTcbContextGet (cpT b xs xd frame_registers).tcbArch) .nextIP
+        ((archTcbContextGet (cpT b xs xd frame_registers).tcbArch).userRegs .faultIP)) rfl, updK_updK]
+    rfl
+  · rw [if_neg h, if_neg h]
+    erw [updK_selfA hd]
+    rfl
+
+theorem int_phase {σ : State Unit} {src dest : ObjRef} (hsd : src ≠ dest) (b : Bool) {xs T : Tcb} (hs : σ.kheap src = some (.tcb xs))
+    (hd : σ.kheap dest = some (.tcb T)) (ti : Bool) :
+    (NonDet.when ti (NonDet.mapMx (fun r => (do
+          let v ← asUser (Z := Unit) src (getRegister r)
+          asUser dest (setRegister r (Fl4SpecA64.sanitiseRegister b r v)) : SMonad Unit Unit)) gp_registers) : SMonad Unit Unit) σ =
+      ({((), updK σ dest (.tcb (cpT2 b xs T ti)))}, False) := by
+  unfold NonDet.when cpT2
+  by_cases h : ti = true
+  · rw [if_pos h, if_pos h]
+    exact copyLoop_eq hsd b gp_registers σ xs T hs hd
+  · rw [if_neg h, if_neg h]
+    erw [updK_selfA hd]
+    rfl
+
 end
 
 end Fl4ProofsA64.P4
