@@ -5,8 +5,8 @@ P4 (DESIGN.md §9), confidentiality **C4, `restartThreadIfNoFault` without `NoSw
 `ifSporadicCurScAssertRefillUnblockCheck` runs on its scheduling context and `possibleSwitchTo t` follows (`possibleSwitchTo_rr`, which needs only `SwOk`).
 `setThreadState` of a readable thread acts on the scheduler action by `schedulable t`, which agrees in the two runs (`schedulable_agree`).
 
-**Scope premises**: [S] `SwOk` (`ConfInvSwOk`); [S] the thread's scheduling context is not sporadic (`ConfRefill`, deferred, removes it, as in `ConfInvTcbRestart`), so the refill test is a no-op; [P] `PasRefined` (readable
-thread ⇒ readable scheduling context, `PasRefined.canRead_scZ`). No [J]/[W].
+**Scope premises**: [S] `SwOk` (`ConfInvSwOk`); [S] the thread's scheduling context is not sporadic (`ConfRefill`, deferred, removes it, as in `ConfInvTcbRestart`), so the refill test is a no-op; [P] `TcbOk` (a readable thread's scheduling context is readable, `PasRefined.canRead_scZ`; a thread's context exists and is not sporadic, the [S] above). `TcbOk` is unary and
+stable under writes that leave TCBs' contexts alone (`TcbOk.upd_other`, `TcbOk.upd_tcb`). No [J]/[W].
 -/
 import Fl4ProofsA64.P4.ConfInvSwOk
 import Fl4ProofsA64.P4.ConfIpcWait
@@ -20,6 +20,47 @@ open Classical
 noncomputable section
 
 variable {L : Type}
+
+/-- **[P]/[S] `TcbOk`**: a thread's scheduling context exists and is not sporadic ([S], `ConfRefill` removes it), and is readable when the thread is ([P], derivable from `PasRefined`, `PasRefined.canRead_scZ`). -/
+def TcbOk (aag : PASA L) {Z : Type} (σ : State Z) : Prop :=
+  ∀ p x sc, σ.kheap p = some (.tcb x) → x.tcbSchedContext = some sc →
+    (aag.canRead p → aag.canRead sc) ∧ ∃ c n, σ.kheap sc = some (.schedContext c n) ∧ c.scSporadic = false
+
+theorem TcbOk.of_kheap {aag : PASA L} {Z : Type} {σ σ' : State Z} (h : TcbOk aag σ) (e : σ'.kheap = σ.kheap) : TcbOk aag σ' := by
+  intro p x sc hk hx
+  rw [e] at hk
+  have := h p x sc hk hx
+  rw [e]
+  exact this
+
+theorem TcbOk.upd_other {aag : PASA L} {σ : State DetExt} (h : TcbOk aag σ) {q : ObjRef} {o : KernelObject}
+    (hold2 : ∀ c n, σ.kheap q ≠ some (.schedContext c n))
+    (hnew : ∀ x, o ≠ .tcb x) : TcbOk aag (updK σ q o) := by
+  intro p x sc hk hx
+  by_cases hpq : p = q
+  · subst hpq
+    rw [updK_kheap, Function.update_self] at hk
+    exact absurd (Option.some.inj hk) (hnew x)
+  · rw [updK_kheap, Function.update_of_ne hpq] at hk
+    obtain ⟨hr, c, n, hsc, hs⟩ := h p x sc hk hx
+    have hsq : sc ≠ q := fun e => hold2 c n (e ▸ hsc)
+    exact ⟨hr, c, n, by rw [updK_kheap, Function.update_of_ne hsq]; exact hsc, hs⟩
+
+theorem TcbOk.upd_tcb {aag : PASA L} {σ : State DetExt} (h : TcbOk aag σ) {q : ObjRef} {x x' : Tcb}
+    (hk : σ.kheap q = some (.tcb x)) (hsc : x'.tcbSchedContext = x.tcbSchedContext) : TcbOk aag (updK σ q (.tcb x')) := by
+  intro p y sc hky hy
+  by_cases hpq : p = q
+  · subst hpq
+    rw [updK_kheap, Function.update_self] at hky
+    have e : x' = y := KernelObject.tcb.inj (Option.some.inj hky)
+    subst e
+    obtain ⟨hr, c, n, hs1, hs2⟩ := h p x sc hk (hsc ▸ hy)
+    have hsq : sc ≠ p := fun e => by rw [e, hk] at hs1; exact KernelObject.noConfusion (Option.some.inj hs1)
+    exact ⟨hr, c, n, by rw [updK_kheap, Function.update_of_ne hsq]; exact hs1, hs2⟩
+  · rw [updK_kheap, Function.update_of_ne hpq] at hky
+    obtain ⟨hr, c, n, hs1, hs2⟩ := h p y sc hky hy
+    have hsq : sc ≠ q := fun e => by rw [e, hk] at hs1; exact KernelObject.noConfusion (Option.some.inj hs1)
+    exact ⟨hr, c, n, by rw [updK_kheap, Function.update_of_ne hsq]; exact hs1, hs2⟩
 
 theorem stsAct_kheapD {σ : State DetExt} (t : ObjRef) : (stsAct σ t).kheap = σ.kheap := by
   unfold stsAct; split_ifs <;> rfl
@@ -73,9 +114,8 @@ theorem ifSporadicAssert_nopD {σ : State DetExt} {scOpt : Option ObjRef}
 
 /-- **`restartThreadIfNoFault` of a readable thread, without `NoSwitch`**: equivalent outcomes, `SwOk` kept. -/
 theorem restartThreadIfNoFault_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
-    (hs : SwOk aag s) (hP : PasRefined aag s) {target : ObjRef} (hp : aag.canRead target) {xs : Tcb}
+    (hs : SwOk aag s) (hP : TcbOk aag s) {target : ObjRef} (hp : aag.canRead target) {xs : Tcb}
     (hks : s.kheap target = some (.tcb xs)) (hkt : t.kheap target = some (.tcb xs))
-    (hspor : ∀ scp, xs.tcbSchedContext = some scp → ∃ c n, s.kheap scp = some (.schedContext c n) ∧ c.scSporadic = false)
     {x y : Unit × State DetExt} (hx : x ∈ ((restartThreadIfNoFault target : SMonad DetExt Unit) s).1)
     (hy : y ∈ ((restartThreadIfNoFault target : SMonad DetExt Unit) t).1) :
     ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 ∧ SwOk aag x.2 ∧ SwOk aag y.2 := by
@@ -102,7 +142,7 @@ theorem restartThreadIfNoFault_rr (aag : PASA L) (l : L) {s t : State DetExt} (h
     rw [ea1] at h2
     rw [eb1] at g2
     have hscn : ∀ sc, ({ xs with tcbState := ThreadState.restart } : Tcb).tcbSchedContext = some sc → aag.canRead sc :=
-      fun sc h => hP.canRead_scZ hks h hp
+      fun sc h => (hP target xs sc hks h).1 hp
     have hw := write2_equiv hI hA target (NonArch.tcb { xs with tcbState := ThreadState.restart })
       (NonArch.tcb { xs with tcbState := ThreadState.restart }) (fun _ => rfl)
     have kS : (updK s target (.tcb { xs with tcbState := ThreadState.restart })).kheap target = some (.tcb { xs with tcbState := ThreadState.restart }) := by simp
@@ -126,7 +166,7 @@ theorem restartThreadIfNoFault_rr (aag : PASA L) (l : L) {s t : State DetExt} (h
     have hspS : ∀ scp, ({ xs with tcbState := ThreadState.restart } : Tcb).tcbSchedContext = some scp →
         ∃ c n, (stsAct (updK s target (.tcb { xs with tcbState := ThreadState.restart })) target).kheap scp = some (.schedContext c n) ∧ c.scSporadic = false := by
       intro scp hsp
-      obtain ⟨c, n, hk, hsc⟩ := hspor scp hsp
+      obtain ⟨c, n, hk, hsc⟩ := (hP target xs scp hks hsp).2
       have hne : scp ≠ target := fun e => by
         rw [e, hks] at hk
         exact KernelObject.noConfusion (Option.some.inj hk)
@@ -136,7 +176,7 @@ theorem restartThreadIfNoFault_rr (aag : PASA L) (l : L) {s t : State DetExt} (h
     have hspT : ∀ scp, ({ xs with tcbState := ThreadState.restart } : Tcb).tcbSchedContext = some scp →
         ∃ c n, (stsAct (updK t target (.tcb { xs with tcbState := ThreadState.restart })) target).kheap scp = some (.schedContext c n) ∧ c.scSporadic = false := by
       intro scp hsp
-      obtain ⟨c, n, hk, hsc⟩ := hspor scp hsp
+      obtain ⟨c, n, hk, hsc⟩ := (hP target xs scp hks hsp).2
       have hne : scp ≠ target := fun e => by
         rw [e, hks] at hk
         exact KernelObject.noConfusion (Option.some.inj hk)
@@ -168,7 +208,7 @@ theorem restartThreadIfNoFault_rr (aag : PASA L) (l : L) {s t : State DetExt} (h
         exact hscn sc hxs
       · rw [stsAct_kheapD] at hkp
         have hkp' : s.kheap p = some (.tcb x') := by simpa [updK, Function.update_of_ne hpt] using hkp
-        exact hP.canRead_scZ hkp' hxs hpr
+        exact (hP p x' sc hkp' hxs).1 hpr
     exact possibleSwitchTo_rr aag l hst.1 hst.2 hs1 hsc1 hp kS1 kT1 h4 g4
   · rw [if_neg hf] at h1 g1
     rw [setThreadState_block_eq hks rfl] at h1
