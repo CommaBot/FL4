@@ -58,3 +58,14 @@ theorem storeWord_memRw (p w : Word) : MemRw (storeWord p w) := by
   subst e1
   have e : x = _ := h2
   rw [e]
+
+theorem mapMx_memRw {ι : Type} (f : ι → MachineMonad Unit) (h : ∀ i, MemRw (f i)) : ∀ l : List ι, MemRw (NonDet.mapMx f l)
+  | [] => by
+    have e : (NonDet.mapMx f ([] : List ι) : MachineMonad Unit) = NonDet.pure () := rfl
+    rw [e]; exact MemRw.pure
+  | i :: l => by
+    have e : (NonDet.mapMx f (i :: l) : MachineMonad Unit) = (f i >>= fun _ => NonDet.mapMx f l) := rfl
+    rw [e]; exact MemRw.bind (h i) (mapMx_memRw f h l)
+
+theorem freeMemory_memRw (ptr : Word) (bits : Nat) : MemRw (freeMemory ptr bits) :=
+  mapMx_memRw _ (fun p => storeWord_memRw p 0) _
