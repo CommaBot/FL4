@@ -228,8 +228,7 @@ theorem doReplyTransfer_sc_out {p r d sc : ObjRef} {g : Bool} {σ : State Unit} 
   rw [hf]
   dsimp only
   rw [nd_bind_one hxe, nd_bind_one (setRun_eq hd4 hd4'), nd_bind_one (getTcbObjRef_eq k5d), nd_bind_one (getThreadState_eq k5d)]
-  dsimp only
-  rw [hxsc]
+  rw [show ({ xferTcb xs xr 0 with tcbState := .running } : Tcb).tcbSchedContext = some sc from hxsc]
   unfold NonDet.when
   rw [if_pos ⟨Option.some_ne_none _, rfl⟩]
   rw [nd_bind_one (show NonDet.assertOpt (some sc) _ = ({(sc, _)}, False) from rfl)]
