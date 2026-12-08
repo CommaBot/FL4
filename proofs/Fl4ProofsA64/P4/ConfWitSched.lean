@@ -1,7 +1,9 @@
 /-
 P4 (DESIGN.md §9), confidentiality **freeze-gate witnesses for Slice C (the scheduler) at `DetExt`**, two-domain policy `wAagS` on the diagonal graph `gD`.
 
-WIP.
+The pair `sS true` / `sS false` (thread `1` of the subject current in `loD`; the hidden thread `3` of `hiD` in the release queue; the two runs differ in the ready time of its context `8`):
+`AwInv`, `AwRel`, `awaken_witness` (one run wakes the hidden thread, the other none: the asynchronous `whileRel` case), `chk_witness` (`checkDomainTime`, not expired).
+Two findings: the hooks `hArm` and `hSc` of `schedule_eq_rr` (ConfSchedMain) are unsatisfiable (`hArm_unsat`, `hSc_unsat`), so that theorem is vacuous as stated.
 -/
 import Fl4ProofsA64.P4.ConfWitTime
 import Fl4ProofsA64.P4.ConfSchedAwaken
@@ -183,6 +185,36 @@ theorem tLo_flags : TcbFlag.fpuDisabled ∉ tLo.tcbFlags := by
 (`ArmPre.qs.sw`), although `SchedRel u u` holds. The hooks range over all related states, not over the outcomes of the run. -/
 theorem hArm_unsat (aag : PASA ExL) (l : ExL) : ¬ ∀ u v : State DetExt, SchedRel aag l u v → ArmPre aag l u v := fun h =>
   tLo_flags ((h (sS true) (sS true) (SchedRel.ofReads (ReadsEquiv.refl aag _) (AffectsEquiv.refl aag l _))).qs.sw.2 1 tLo (sS_k1 true)).2
+
+/-- **`schedule_eq_rr`'s other hook is unsatisfiable too**: `hSc` at `u = v =` the witness state with a context object as the current thread, whose `ScPre` needs a TCB there. -/
+theorem hSc_unsat : ¬ ∀ u v : State DetExt, SchedEq wAagS u v → AffectsEquiv wAagS ExL.lo u v → CtOut wAagS ExL.lo u.curThread v.curThread →
+    u.schedulerAction = .resumeCurThread → v.schedulerAction = .resumeCurThread → ScPre wAagS ExL.lo u v := fun h => by
+  obtain ⟨xs, -, -, -, hk, -⟩ := h { sS true with curThread := 7 } { sS true with curThread := 7 } (SchedEq.refl _ _) (AffectsEquiv.refl _ _ _)
+    (Or.inl ⟨rfl, Or.inl (canRead_lo (Or.inr rfl))⟩) rfl rfl
+  have : (sS true).kheap 7 = some (.tcb xs) := hk
+  rw [sS_k7] at this
+  cases this
+
+/-! ### `checkDomainTime` -/
+
+theorem sS_noexp (b : Bool) : isCurDomainExpired (sS b) = false := by
+  have : (sS b).domainTime = 3 := rfl
+  simp [isCurDomainExpired, this]
+
+theorem chk_mem (b : Bool) : ((), sS b) ∈ ((checkDomainTime : SMonad DetExt Unit) (sS b)).1 := by
+  unfold checkDomainTime
+  refine bind_mem' ⟨(isCurDomainExpired (sS b), sS b), Set.mem_singleton _, ?_⟩
+  dsimp only
+  rw [sS_noexp]
+  unfold NonDet.when
+  rw [if_neg (by simp)]
+  exact Set.mem_singleton _
+
+theorem chk_witness : ∃ x y : Unit × State DetExt, x ∈ ((checkDomainTime : SMonad DetExt Unit) (sS true)).1 ∧
+    y ∈ ((checkDomainTime : SMonad DetExt Unit) (sS false)).1 ∧ SchedRel wAagS ExL.lo x.2 y.2 :=
+  ⟨_, _, chk_mem true, chk_mem false, checkDomainTime_rr wAagS ExL.lo (SchedRel.ofReads sS_equiv.1 sS_equiv.2)
+    (sS_awInv true).dom (sS_awInv false).dom wAagS_wfNI.distinct (fun p h => by rw [sS_sa] at h; cases h)
+    (fun p x sc h => by rw [sS_sa] at h; cases h) (chk_mem true) (chk_mem false)⟩
 
 end
 
