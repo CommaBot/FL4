@@ -20,7 +20,7 @@ open Classical
 
 noncomputable section
 
-variable {L : Type}
+variable {L Z : Type} [StateExt Z] [ExtView Z]
 
 /-- The cap the object `ko` holds at the index `c`. -/
 def CapAt (ko : Option KernelObject) (c : CnodeIndex) (a : Cap) : Prop :=
@@ -30,28 +30,41 @@ theorem CapAt.uniq {ko : Option KernelObject} {c : CnodeIndex} {a b : Cap} (ha :
   rcases ha with ⟨sz, cs, e, -, h⟩ | ⟨x, e, h⟩ <;> rcases hb with ⟨sz', cs', e', -, h'⟩ | ⟨x', e', h'⟩ <;> rw [e] at e' <;>
     first | (cases e'; rw [h] at h'; exact Option.some.inj h') | (cases e'; done)
 
-theorem getCap_cnodeI {σ : State Unit} {o : ObjRef} {sz : Nat} {cs : CnodeContents} {l : List Bool} {c : Cap}
+theorem getCap_cnodeI {σ : State Z} {o : ObjRef} {sz : Nat} {cs : CnodeContents} {l : List Bool} {c : Cap}
     (hk : σ.kheap o = some (.cnode sz cs)) (hw : wellFormedCnodeN sz cs) (hc : cs l = some c) :
-    getCap (Z := Unit) (o, l) σ = ({(c, σ)}, False) := by
-  have ho : getObject (Z := Unit) o σ = ({(.cnode sz cs, σ)}, False) := by
+    getCap (Z := Z) (o, l) σ = ({(c, σ)}, False) := by
+  have ho : getObject (Z := Z) o σ = ({(.cnode sz cs, σ)}, False) := by
     show Fl4Spec.NonDet.assertOpt (σ.kheap o) σ = _
     rw [hk]; rfl
   unfold getCap
   dsimp only
   rw [nd_bind_one ho]
-  show (Fl4Spec.NonDet.assert (wellFormedCnodeN sz cs) >>= fun _ => (pure cs : SMonad Unit _) >>= fun caps => Fl4Spec.NonDet.assertOpt (caps l)) σ = _
+  show (Fl4Spec.NonDet.assert (wellFormedCnodeN sz cs) >>= fun _ => (pure cs : SMonad Z _) >>= fun caps => Fl4Spec.NonDet.assertOpt (caps l)) σ = _
   rw [nd_bind_singleA (assert_trueA hw σ), nd_pure_bind']
   show Fl4Spec.NonDet.assertOpt (cs l) σ = _
   rw [hc]; rfl
 
-theorem getCap_held {σ : State Unit} {p : ObjRef} {c : CnodeIndex} {a : Cap} (h : CapAt (σ.kheap p) c a) :
-    ((getCap (p, c) : SMonad Unit Cap) σ) = ({(a, σ)}, False) := by
+theorem getCap_tcbI {σ : State Z} {o : ObjRef} {x : Tcb} {c : CnodeIndex} {a : Cap} (hk : σ.kheap o = some (.tcb x)) (hc : tcbCnodeMap x c = some a) :
+    getCap (Z := Z) (o, c) σ = ({(a, σ)}, False) := by
+  have ho : getObject (Z := Z) o σ = ({(.tcb x, σ)}, False) := by
+    show Fl4Spec.NonDet.assertOpt (σ.kheap o) σ = _
+    rw [hk]; rfl
+  unfold getCap
+  dsimp only
+  rw [nd_bind_one ho]
+  show ((pure (tcbCnodeMap x) : SMonad Z _) >>= fun caps => Fl4Spec.NonDet.assertOpt (caps c)) σ = _
+  rw [nd_pure_bind']
+  show Fl4Spec.NonDet.assertOpt (tcbCnodeMap x c) σ = _
+  rw [hc]; rfl
+
+theorem getCap_held {σ : State Z} {p : ObjRef} {c : CnodeIndex} {a : Cap} (h : CapAt (σ.kheap p) c a) :
+    ((getCap (p, c) : SMonad Z Cap) σ) = ({(a, σ)}, False) := by
   rcases h with ⟨sz, cs, hk, hw, hc⟩ | ⟨x, hk, hc⟩
   · exact getCap_cnodeI hk hw hc
-  · exact getCap_tcb_eqA hk hc
+  · exact getCap_tcbI hk hc
 
-theorem CapAt.of_mem {σ : State Unit} {p : ObjRef} {c : CnodeIndex} {y : Cap × State Unit}
-    (h : y ∈ ((getCap (p, c) : SMonad Unit Cap) σ).1) : CapAt (σ.kheap p) c y.1 ∧ y.2 = σ := by
+theorem CapAt.of_mem {σ : State Z} {p : ObjRef} {c : CnodeIndex} {y : Cap × State Z}
+    (h : y ∈ ((getCap (p, c) : SMonad Z Cap) σ).1) : CapAt (σ.kheap p) c y.1 ∧ y.2 = σ := by
   unfold getCap at h
   obtain ⟨y1, hy1, h1⟩ := bind_mem h
   obtain ⟨ko, hk, rfl⟩ := getObject_memC hy1
@@ -90,24 +103,24 @@ theorem CapAt.of_mem {σ : State Unit} {p : ObjRef} {c : CnodeIndex} {y : Cap ×
     simp [NonDet.fail] at hy3
 
 /-- `getCap` returns exactly the cap the object holds. -/
-theorem getCap_singleton_iff {σ : State Unit} {p : ObjRef} {c : CnodeIndex} {a : Cap} :
-    ((getCap (p, c) : SMonad Unit Cap) σ).1 = {(a, σ)} ↔ CapAt (σ.kheap p) c a := by
+theorem getCap_singleton_iff {σ : State Z} {p : ObjRef} {c : CnodeIndex} {a : Cap} :
+    ((getCap (p, c) : SMonad Z Cap) σ).1 = {(a, σ)} ↔ CapAt (σ.kheap p) c a := by
   constructor
   · intro h
-    have hm : (a, σ) ∈ ((getCap (p, c) : SMonad Unit Cap) σ).1 := by rw [h]; exact Set.mem_singleton _
+    have hm : (a, σ) ∈ ((getCap (p, c) : SMonad Z Cap) σ).1 := by rw [h]; exact Set.mem_singleton _
     exact (CapAt.of_mem hm).1
   · intro h
     exact congrArg Prod.fst (getCap_held h)
 
 /-- **`[P] FinalObs`**: every cap sharing an object with `cap` is held in an observed slot. -/
-def FinalObs (aag : PASA L) (σ : State Unit) (cap : Cap) : Prop :=
-  ∀ q cap', ((getCap q : SMonad Unit Cap) σ).1 = {(cap', σ)} → genObjRefs cap ∩ genObjRefs cap' ≠ ∅ → aag.canRead q.1
+def FinalObs (aag : PASA L) (σ : State Z) (cap : Cap) : Prop :=
+  ∀ q cap', ((getCap q : SMonad Z Cap) σ).1 = {(cap', σ)} → genObjRefs cap ∩ genObjRefs cap' ≠ ∅ → aag.canRead q.1
 
 /-- **Finality agrees in two related runs under `FinalObs`.** -/
-theorem isFinalCap_agree {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (cap : Cap)
+theorem isFinalCap_agree {aag : PASA L} {l : L} {s t : State Z} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (cap : Cap)
     (hs : FinalObs aag s cap) (ht : FinalObs aag t cap) : isFinalCap' cap s ↔ isFinalCap' cap t := by
-  have hset : {cref | ∃ cap', ((getCap cref : SMonad Unit Cap) s).1 = {(cap', s)} ∧ genObjRefs cap ∩ genObjRefs cap' ≠ ∅} =
-      {cref | ∃ cap', ((getCap cref : SMonad Unit Cap) t).1 = {(cap', t)} ∧ genObjRefs cap ∩ genObjRefs cap' ≠ ∅} := by
+  have hset : {cref | ∃ cap', ((getCap cref : SMonad Z Cap) s).1 = {(cap', s)} ∧ genObjRefs cap ∩ genObjRefs cap' ≠ ∅} =
+      {cref | ∃ cap', ((getCap cref : SMonad Z Cap) t).1 = {(cap', t)} ∧ genObjRefs cap ∩ genObjRefs cap' ≠ ∅} := by
     ext ⟨p, c⟩
     constructor
     · rintro ⟨cap', h1, h2⟩
