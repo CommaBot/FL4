@@ -10,6 +10,7 @@ Named premises: `hFn` [P] (the `DetExt` finaliser truncates to the `Unit` one `F
 -/
 import Fl4ProofsA64.P4.ConfTruncSim
 import Fl4ProofsA64.P4.ConfInvRecDel
+import Fl4ProofsA64.P4.AcConf
 
 namespace Fl4ProofsA64.P4
 
@@ -111,6 +112,24 @@ theorem recDelB_fin_D {aag : PASA L} {K : State Unit → Prop} {FnU : FinFnA} {F
   rw [recDelBZ_unit] at h1
   have h2 := rdB_good hF hS (σ := trunc σ) (y := (y.1, trunc y.2)) h1 (pasRefined_trunc.2 hp) hk hpre
   exact ⟨⟨pasRefined_trunc.1 h2.1.2.1, h2.1.2.2⟩, h2.2⟩
+
+/-! ### `CurScBound` and `GuardedPasDomain` through the loop invariant -/
+
+/-- MCS `cur_sc_tcb_are_bound` (l4v `cur_sc_tcb_are_bound`): the current thread's scheduling context is the current scheduling context. -/
+def CurScBound {Z : Type} (σ : State Z) : Prop :=
+  ∃ x, σ.kheap σ.curThread = some (.tcb x) ∧ x.tcbSchedContext = some σ.curSc
+
+theorem curScBound_trunc {σ : State DetExt} : CurScBound (trunc σ) ↔ CurScBound σ := Iff.rfl
+
+theorem guardedPasDomain_trunc {aag : PASA L} {σ : State DetExt} : GuardedPasDomain aag (trunc σ) ↔ GuardedPasDomain aag σ := Iff.rfl
+
+/-- **The loop invariant `K` carries `CurScBound` and `GuardedPasDomain`** (`hK` [P], part of the finaliser instance's `K`): every `DetExt` outcome of `rec_del` keeps them. -/
+theorem recDelB_inv_D {aag : PASA L} {K : State Unit → Prop} {FnU : FinFnA} {FnD : Cap → Bool → SMonad DetExt (Cap × Cap)}
+    (hK : ∀ σ, K σ → CurScBound σ ∧ GuardedPasDomain aag σ) (hF : FinOk aag K FnU) (hS : FinStable aag K)
+    (hFn : ∀ cap b, TS (FnD cap b) (FnU cap b)) {c : RecDelCall} {σ : State DetExt} {y : Except Unit (Bool × Cap) × State DetExt}
+    (hy : y ∈ ((recDelBZ FnD c).run σ).1) (hp : PasRefined aag σ) (hk : K (trunc σ)) (hpre : RdPre aag c) :
+    CurScBound y.2 ∧ GuardedPasDomain aag y.2 :=
+  hK (trunc y.2) (recDelB_fin_D hF hS hFn hy hp hk hpre).1.2
 
 end
 
