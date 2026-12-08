@@ -109,12 +109,12 @@ theorem handleInterrupt_sig (hm : aag.mayEditReadyQueues) (hsend : aag.maySendIr
     obtain ⟨y, hy, _⟩ := h2
     simp [NonDet.fail] at hy
 
-theorem maybeHandleInterrupt_sig (hm : aag.mayEditReadyQueues) (hsend : aag.maySendIrqs) :
-    IV aag (fun s => SigInv aag S s ∧ NodesIn S s) (maybeHandleInterrupt false : SMonad Z Unit)
+theorem maybeHandleInterrupt_sig (b : Bool) (hm : aag.mayEditReadyQueues) (hsend : aag.maySendIrqs) :
+    IV aag (fun s => SigInv aag S s ∧ NodesIn S s) (maybeHandleInterrupt b : SMonad Z Unit)
       (fun _ s => SigInv aag S s) := by
   unfold maybeHandleInterrupt
   refine IV.bind (Q' := fun _ s => SigInv aag S s ∧ NodesIn S s) ?_ fun o => ?_
-  · exact IV.doMachineOp' _ (fun ms a ms' h => getActiveIRQ_keepU false ms (a, ms') h)
+  · exact IV.doMachineOp' _ (fun ms a ms' h => getActiveIRQ_keepU b ms (a, ms') h)
       fun a s ms' hs _ => ⟨hs.1.keep rfl rfl rfl rfl, hs.2⟩
   cases o with
   | none =>
@@ -145,7 +145,7 @@ theorem irqBody_sig (hm : aag.mayEditReadyQueues) (hsend : aag.maySendIrqs) :
     exact ⟨hi, hq, hs.2 x hx⟩
   refine IV.bind (Q' := fun _ s => SigInv aag S s ∧ NodesIn S s) ?_ fun _ => ?_
   · exact IV.conseq (fl4CheckBudget_suff_iv (fun s => SigInv aag S s ∧ NodesIn S s)) (fun s hs => hs) fun _ _ h => h
-  exact maybeHandleInterrupt_sig hm hsend
+  exact maybeHandleInterrupt_sig false hm hsend
 
 /-- **Integrity of the interrupt entry** (module docstring). -/
 theorem callKernel_interrupt_integrity [X86HwP] (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate)
