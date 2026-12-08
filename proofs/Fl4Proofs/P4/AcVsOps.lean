@@ -55,6 +55,84 @@ theorem storePml4e_step {s : State Z} (hp : PasRefined aag s) {slot b : ObjRef} 
   rw [e]
   exact storeStep hp hk hown (pageMapL4_clear_shrink f _) rfl
 
+theorem storePdpte_step {s : State Z} (hp : PasRefined aag s) {slot b : ObjRef} (hb : slot &&& ~~~(mask pdptBits) = b)
+    {f : BitVec 9 → PDPTE} (hk : s.kheap b = some (.archObj (.pdPointerTable f))) (hown : aag.objAbs b = aag.subject)
+    {x : Unit × State Z} (hx : x ∈ ((storePdpte slot .invalidPDPTE : SMonad Z Unit) s).1) : PIVS aag s x.2 := by
+  obtain ⟨t, hk', e⟩ := storePdpte_mem hx
+  rw [hb] at hk' e
+  obtain rfl : f = t := by simpa using hk.symm.trans hk'
+  rw [e]
+  exact storeStep hp hk hown (pdPointerTable_clear_shrink f _) rfl
+
+theorem storePde_step {s : State Z} (hp : PasRefined aag s) {slot b : ObjRef} (hb : slot &&& ~~~(mask pdBits) = b)
+    {f : BitVec 9 → PDE} (hk : s.kheap b = some (.archObj (.pageDirectory f))) (hown : aag.objAbs b = aag.subject)
+    {x : Unit × State Z} (hx : x ∈ ((storePde slot .invalidPDE : SMonad Z Unit) s).1) : PIVS aag s x.2 := by
+  obtain ⟨t, hk', e⟩ := storePde_mem hx
+  rw [hb] at hk' e
+  obtain rfl : f = t := by simpa using hk.symm.trans hk'
+  rw [e]
+  exact storeStep hp hk hown (pageDirectory_clear_shrink f _) rfl
+
+theorem storePte_step {s : State Z} (hp : PasRefined aag s) {slot b : ObjRef} (hb : slot &&& ~~~(mask ptBits) = b)
+    {f : BitVec 9 → PTE} (hk : s.kheap b = some (.archObj (.pageTable f))) (hown : aag.objAbs b = aag.subject)
+    {x : Unit × State Z} (hx : x ∈ ((storePte slot .invalidPTE : SMonad Z Unit) s).1) : PIVS aag s x.2 := by
+  obtain ⟨t, hk', e⟩ := storePte_mem hx
+  rw [hb] at hk' e
+  obtain rfl : f = t := by simpa using hk.symm.trans hk'
+  rw [e]
+  exact storeStep hp hk hown (pageTable_clear_shrink f _) rfl
+
+theorem single_mkp [VsMachP] (v a : Word) : MKp (invalidateTranslationSingleASID v a) := by
+  unfold invalidateTranslationSingleASID; exact MKp.machineOpLift _ (VsMachP.single _ _)
+
+theorem psc_mkp [VsMachP] (v a : Word) : MKp (invalidateLocalPageStructureCacheASID v a) := by
+  unfold invalidateLocalPageStructureCacheASID; exact MKp.machineOpLift _ (VsMachP.psc _ _)
+
+theorem psc_step [VsMachP] {s : State Z} (hp : PasRefined aag s) {v : ObjRef} {a : Asid} {x : Unit × State Z}
+    (hx : x ∈ ((invalidatePageStructureCacheAsid v a : SMonad Z Unit) s).1) : PIVS aag s x.2 :=
+  PIV.doMachineOp (psc_mkp _ _) s hp x hx
+
+theorem mapMx_step {α : Type} {f : α → SMonad Z Unit}
+    (h : ∀ a s, PasRefined aag s → ∀ x ∈ (f a s).1, HeapSame s x.2 ∧ PIVS aag s x.2) :
+    ∀ (l : List α) (s : State Z), PasRefined aag s → ∀ x ∈ ((NonDet.mapMx f l : SMonad Z Unit) s).1,
+      HeapSame s x.2 ∧ PIVS aag s x.2
+  | [], s, hs, x, hx => by
+    unfold NonDet.mapMx at hx
+    rw [pure_mem hx]
+    exact ⟨HeapSame.refl _, PIVS.refl hs⟩
+  | a :: l, s, hs, x, hx => by
+    unfold NonDet.mapMx at hx
+    obtain ⟨⟨u, s1⟩, h1, h2⟩ := bind_mem hx
+    obtain ⟨k1, p1⟩ := h a s hs _ h1
+    obtain ⟨k2, p2⟩ := mapMx_step h l s1 p1.2 x h2
+    exact ⟨k1.trans k2, p1.then p2⟩
+
+theorem flushTable_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ) {v : ObjRef} {vaddr : VSpaceRef} {pt : ObjRef} {a : Asid}
+    {x : Unit × State Z} (hx : x ∈ ((flushTable v vaddr pt a : SMonad Z Unit) σ).1) :
+    HeapSame σ x.2 ∧ PIVS aag σ x.2 := by
+  unfold flushTable at hx
+  obtain ⟨⟨u, s1⟩, h1, h2⟩ := bind_mem hx
+  have hs1 : s1 = σ := (Prod.mk.inj h1.2).2
+  rw [hs1] at h2
+  obtain ⟨⟨pt', s2⟩, h3, h4⟩ := bind_mem h2
+  have hs2 : s2 = σ := (getPt_mem h3).2
+  rw [hs2] at h4
+  unfold NonDet.forMx at h4
+  generalize (uptoEnum (0 : BitVec 9) (-1)) = lst at h4
+  refine mapMx_step (f := fun index => (do
+      let pte ← (pure (pt' index) : SMonad Z _)
+      match pte with
+      | .invalidPTE => return ()
+      | _ => doMachineOp (invalidateTranslationSingleASID (vaddr + (ucast 64 index <<< pageBits)) (ucast 64 a))))
+    (fun idx s hs x hx => ?_) _ σ hp x h4
+  obtain ⟨y, hy, h5⟩ := bind_mem hx
+  have ey := pure_mem hy
+  subst ey
+  generalize pt' idx = pte at h5
+  cases pte with
+  | invalidPTE => dsimp only at h5; rw [pure_mem h5]; exact ⟨HeapSame.refl _, PIVS.refl hs⟩
+  | _ => dsimp only at h5; exact ⟨KH.doMachineOp _ _ x h5, PIV.doMachineOp (single_mkp _ _) _ hs x h5⟩
+
 theorem unmapPdpt_piv [VsMachP] {σ : State Z} (hp : PasRefined aag σ) (hra : RootAlignedA σ)
     {asid : Asid} (hasid : aag.asidAbs asid = aag.subject) {vaddr : VSpaceRef} {pdpt : ObjRef}
     (hu : UserPml4 (ucast 9 (getPml4Index vaddr))) {x : Unit × State Z}
@@ -102,6 +180,122 @@ theorem unmapPdpt_piv [VsMachP] {σ : State Z} (hp : PasRefined aag σ) (hra : R
         · rw [(Prod.mk.inj hy5).2, (Prod.mk.inj (throwE_mem h7)).2]; exact PIVS.refl hp
     · obtain ⟨a, s', -, e'⟩ := liftE_mem h5
       cases e'
+  · have hs : s2 = σ := (findVspaceForAsid_walk hp hra hasid h2).1
+    rw [(Prod.mk.inj hy2).2, hs]; exact PIVS.refl hp
+
+theorem unmapPd_piv [VsMachP] {σ : State Z} (hp : PasRefined aag σ) (hal : VsAligned σ) (hra : RootAlignedA σ)
+    {asid : Asid} (hasid : aag.asidAbs asid = aag.subject) {vaddr : VSpaceRef} {pd : ObjRef}
+    (hu : UserPml4 (ucast 9 (getPml4Index vaddr))) {x : Unit × State Z}
+    (hx : x ∈ ((unmapPd asid vaddr pd : SMonad Z Unit) σ).1) : PIVS aag σ x.2 := by
+  unfold unmapPd at hx
+  obtain ⟨r, s1, h1, hs1⟩ := catch_ret_mem hx
+  rw [hs1]
+  rcases bindE_mem h1 with ⟨v, s2, h2, h3⟩ | ⟨e, s2, h2, hy2⟩
+  · obtain ⟨hs2, hw⟩ := findVspaceForAsid_walk hp hra hasid h2
+    have hs2' : s2 = σ := hs2
+    have hwv := hw v rfl
+    rw [hs2'] at h3
+    rcases bindE_mem h3 with ⟨slot, s3, h4, h5⟩ | ⟨e, s3, h4, hy3⟩
+    · obtain ⟨hs3, hws⟩ := lookupPdptSlot_walk hp hal hwv hu h4
+      have hs3' : s3 = σ := hs3
+      obtain ⟨t, ht, hwt⟩ := hws slot rfl
+      subst ht
+      rw [hs3'] at h5
+      rcases bindE_mem h5 with ⟨pe, s4, h6, h7⟩ | ⟨e, s4, h6, hy4⟩
+      · obtain ⟨pe', s5, hg, e5⟩ := liftE_mem h6
+        have hi : (getPdptIndex vaddr).toNat < 512 := idx_lt vaddr _
+        obtain ⟨hs5, f, hk, hpe⟩ := getPdpte_at (v := t) (i := getPdptIndex vaddr) hwt.al hi hg
+        have hs4 : s4 = σ := (Prod.mk.inj e5).2.trans hs5
+        rw [hs4] at h7
+        cases pe with
+        | pageDirectoryPDPTE tab at' r' =>
+          dsimp only at h7
+          by_cases hc : tab = addrFromPPtr pd
+          · rw [if_pos hc] at h7
+            rcases bindE_mem h7 with ⟨u, s6, h8, h9⟩ | ⟨e, s6, h8, hy6⟩
+            · have hs6 : s6 = σ := (Prod.mk.inj (returnOkE_mem h8)).2
+              rw [hs6] at h9
+              obtain ⟨a, s7, h10, e10⟩ := liftE_mem h9
+              rw [(Prod.mk.inj e10).2]
+              obtain ⟨⟨u1, sf⟩, hfl, h11⟩ := bind_mem h10
+              obtain ⟨hh, hpf⟩ := flushAll_step hp hfl
+              obtain ⟨⟨u2, s8⟩, hst, h12⟩ := bind_mem h11
+              have hkb : sf.kheap t = some (.archObj (.pdPointerTable f)) := by rw [hh.1]; exact hk
+              have hbase := slot_base (b := pdptBits) rfl hwt.al hi
+              have hps := hpf.then (storePdpte_step hpf.2 hbase hkb hwt.own hst)
+              exact hps.then (psc_step hps.2 h12)
+            · exact absurd (returnOkE_mem h8) (by intro e; cases e)
+          · rw [if_neg hc] at h7
+            rcases bindE_mem h7 with ⟨u, s6, h8, h9⟩ | ⟨e, s6, h8, hy6⟩
+            · exact absurd (throwE_mem h8) (by intro e; cases e)
+            · rw [(Prod.mk.inj hy6).2, (Prod.mk.inj (throwE_mem h8)).2]; exact PIVS.refl hp
+        | _ =>
+          dsimp only at h7
+          rcases bindE_mem h7 with ⟨u, s6, h8, h9⟩ | ⟨e, s6, h8, hy6⟩
+          · exact absurd (throwE_mem h8) (by intro e; cases e)
+          · rw [(Prod.mk.inj hy6).2, (Prod.mk.inj (throwE_mem h8)).2]; exact PIVS.refl hp
+      · obtain ⟨a, s', -, e'⟩ := liftE_mem h6
+        cases e'
+    · have hs : s3 = σ := (lookupPdptSlot_walk hp hal hwv hu h4).1
+      rw [(Prod.mk.inj hy3).2, hs]; exact PIVS.refl hp
+  · have hs : s2 = σ := (findVspaceForAsid_walk hp hra hasid h2).1
+    rw [(Prod.mk.inj hy2).2, hs]; exact PIVS.refl hp
+
+theorem unmapPageTable_piv [VsMachP] {σ : State Z} (hp : PasRefined aag σ) (hal : VsAligned σ) (hra : RootAlignedA σ)
+    {asid : Asid} (hasid : aag.asidAbs asid = aag.subject) {vaddr : VSpaceRef} {pt : ObjRef}
+    (hu : UserPml4 (ucast 9 (getPml4Index vaddr))) {x : Unit × State Z}
+    (hx : x ∈ ((unmapPageTable asid vaddr pt : SMonad Z Unit) σ).1) : PIVS aag σ x.2 := by
+  unfold unmapPageTable at hx
+  obtain ⟨r, s1, h1, hs1⟩ := catch_ret_mem hx
+  rw [hs1]
+  rcases bindE_mem h1 with ⟨v, s2, h2, h3⟩ | ⟨e, s2, h2, hy2⟩
+  · obtain ⟨hs2, hw⟩ := findVspaceForAsid_walk hp hra hasid h2
+    have hs2' : s2 = σ := hs2
+    have hwv := hw v rfl
+    rw [hs2'] at h3
+    rcases bindE_mem h3 with ⟨slot, s3, h4, h5⟩ | ⟨e, s3, h4, hy3⟩
+    · obtain ⟨hs3, hws⟩ := lookupPdSlot_walk hp hal hwv hu h4
+      have hs3' : s3 = σ := hs3
+      obtain ⟨t, ht, hwt⟩ := hws slot rfl
+      subst ht
+      rw [hs3'] at h5
+      rcases bindE_mem h5 with ⟨pe, s4, h6, h7⟩ | ⟨e, s4, h6, hy4⟩
+      · obtain ⟨pe', s5, hg, e5⟩ := liftE_mem h6
+        have hi : (getPdIndex vaddr).toNat < 512 := idx_lt vaddr _
+        obtain ⟨hs5, f, hk, hpe⟩ := getPde_at (v := t) (i := getPdIndex vaddr) hwt.al hi hg
+        have hs4 : s4 = σ := (Prod.mk.inj e5).2.trans hs5
+        rw [hs4] at h7
+        cases pe with
+        | pageTablePDE tab at' r' =>
+          dsimp only at h7
+          by_cases hc : addrFromPPtr pt = tab
+          · rw [if_pos hc] at h7
+            rcases bindE_mem h7 with ⟨u, s6, h8, h9⟩ | ⟨e, s6, h8, hy6⟩
+            · have hs6 : s6 = σ := (Prod.mk.inj (returnOkE_mem h8)).2
+              rw [hs6] at h9
+              obtain ⟨a, s7, h10, e10⟩ := liftE_mem h9
+              rw [(Prod.mk.inj e10).2]
+              obtain ⟨⟨u1, sf⟩, hfl, h11⟩ := bind_mem h10
+              obtain ⟨hh, hpf⟩ := flushTable_step hp hfl
+              obtain ⟨⟨u2, s8⟩, hst, h12⟩ := bind_mem h11
+              have hkb : sf.kheap t = some (.archObj (.pageDirectory f)) := by rw [hh.1]; exact hk
+              have hbase := slot_base (b := pdBits) rfl hwt.al hi
+              have hps := hpf.then (storePde_step hpf.2 hbase hkb hwt.own hst)
+              exact hps.then (psc_step hps.2 h12)
+            · exact absurd (returnOkE_mem h8) (by intro e; cases e)
+          · rw [if_neg hc] at h7
+            rcases bindE_mem h7 with ⟨u, s6, h8, h9⟩ | ⟨e, s6, h8, hy6⟩
+            · exact absurd (throwE_mem h8) (by intro e; cases e)
+            · rw [(Prod.mk.inj hy6).2, (Prod.mk.inj (throwE_mem h8)).2]; exact PIVS.refl hp
+        | _ =>
+          dsimp only at h7
+          rcases bindE_mem h7 with ⟨u, s6, h8, h9⟩ | ⟨e, s6, h8, hy6⟩
+          · exact absurd (throwE_mem h8) (by intro e; cases e)
+          · rw [(Prod.mk.inj hy6).2, (Prod.mk.inj (throwE_mem h8)).2]; exact PIVS.refl hp
+      · obtain ⟨a, s', -, e'⟩ := liftE_mem h6
+        cases e'
+    · have hs : s3 = σ := (lookupPdSlot_walk hp hal hwv hu h4).1
+      rw [(Prod.mk.inj hy3).2, hs]; exact PIVS.refl hp
   · have hs : s2 = σ := (findVspaceForAsid_walk hp hra hasid h2).1
     rw [(Prod.mk.inj hy2).2, hs]; exact PIVS.refl hp
 
