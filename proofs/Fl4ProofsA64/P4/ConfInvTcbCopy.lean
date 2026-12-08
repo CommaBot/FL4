@@ -149,7 +149,7 @@ theorem copyRegisters_out {σ : State Unit} {dest src : ObjRef} {xs xd : Tcb} {t
         NonDet.when (dest = cur) rescheduleRequired
         return [] : SMonad Unit (List Data)) σ = ({([], cpStep σ dest xs xd tf ti)}, False) := by
     have wf : ∀ m : SMonad Unit Unit, NonDet.when false m = (pure () : SMonad Unit Unit) := fun m => by
-      unfold NonDet.when; rw [if_neg (by decide)]
+      unfold NonDet.when; rw [if_neg (by decide)]; rfl
     simp only [wf]
     erw [nd_pure_bind', nd_pure_bind']
     rw [nd_bind_one (archGetSanitise_eq hd)]
