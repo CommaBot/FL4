@@ -307,7 +307,7 @@ theorem caps (S : WitSt σ) {ptr : CslotPtr} {cap : Cap} (h : capsOfState σ ptr
     · have ⟨hp, w⟩ := S.tcb _ _ hk
       rcases w.cap_cases h with c | c | ⟨o, r, g, c, ho, -⟩
       · exact ⟨hp, Or.inl c⟩
-      · exact ⟨hp, Or.inr (Or.inr c)⟩
+      · exact ⟨hp, Or.inr (Or.inr (Or.inl c))⟩
       · exact ⟨hp, Or.inr (Or.inr (Or.inr ⟨o, r, g, c, ho⟩))⟩
     · exact absurd h (by simp [capOf])
     · exact absurd h (by simp [capOf])
@@ -364,7 +364,7 @@ theorem WitSt.capsEp {σ : State Unit} (S : WitSt σ) {ptr : CslotPtr} {e : ObjR
     · exact absurd h (by simp [capOf])
 
 /-- A CNode cap of a witness state is the CTable cap of a thread. -/
-theorem WitSt.capsCn {σ : State Unit} (S : WitSt σ) {ptr : CslotPtr} {o : ObjRef} {r g : Nat}
+theorem WitSt.capsCn {σ : State Unit} (S : WitSt σ) {ptr : CslotPtr} {o : ObjRef} {r : Nat} {g : List Bool}
     (h : capsOfState σ ptr = some (.cnodeCap o r g)) : ∃ x, σ.kheap ptr.1 = some (.tcb x) ∧ x.tcbCtable = .cnodeCap o r g ∧ o ≠ 0 := by
   rcases (S.caps h).2 with c | ⟨e, b, R, c, -⟩ | ⟨p, R, vms, c, -⟩ | ⟨o', r', g', c, ho⟩
   · cases c
