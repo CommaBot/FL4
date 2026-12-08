@@ -118,7 +118,7 @@ theorem aB_refined {Q : Auth → Prop} (he : e = .lo ∨ e = .mid) (hQ : e = .lo
     · rw [h0] at hc; cases hc
     · rw [h1] at hc
       cases hc
-      subst ht1
+      rw [ht1] at hn
       have hg : a = .control := by simpa [capAuthConferred] using ha
       subst hg
       unfold exB at hn
