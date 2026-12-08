@@ -30,7 +30,7 @@ variable {L : Type} [HasIoAbs L] {aag : PASX L} {σ : State Unit}
 `blockedOnReceive` on it, those of a send queue `blockedOnSend`. The IPC tops (`recvHead`/`sendHead`) read it. W8 derives it from
 P3's `EpQB`/`valid_ep` or S2f adds it to `AcInvQA`. -/
 def EpDirA {Z : Type} (σ : State Z) : Prop :=
-  ∀ p y, σ.kheap p = some (.endpoint y) → ∀ u ∈ y.epQueue, ∃ x, σ.kheap u = some (.tcb x) ∧
+  ∀ p y, σ.kheap p = some (.endpoint y) → y.epQueue.Nodup ∧ ∀ u ∈ y.epQueue, ∃ x, σ.kheap u = some (.tcb x) ∧
     match y with
     | .recvEP _ => ∃ r d, x.tcbState = .blockedOnReceive p r d
     | .sendEP _ => ∃ d, x.tcbState = .blockedOnSend p d
@@ -97,7 +97,7 @@ theorem IpcCoreA.recvHead (I : IpcCoreA σ) {sl : CslotPtr} {ep : ObjRef} {b : B
     (hh : HolderOkA σ sl.1) (hc : capsOfState σ sl = some (.endpointCap ep b R)) {dest : ObjRef} {q : List ObjRef}
     (hep : σ.kheap ep = some (.endpoint (.recvEP (dest :: q)))) :
     ∃ td reply pl, σ.kheap dest = some (.tcb td) ∧ td.tcbState = .blockedOnReceive ep reply pl := by
-  obtain ⟨x, hx, hst⟩ := I.dir ep _ hep dest (by simp [Endpoint.epQueue])
+  obtain ⟨x, hx, hst⟩ := (I.dir ep _ hep).2 dest (by simp [Endpoint.epQueue])
   obtain ⟨r, d, hst⟩ := hst
   exact ⟨x, r, d, hx, hst⟩
 
@@ -105,7 +105,7 @@ theorem IpcCoreA.sendHead (I : IpcCoreA σ) {sl : CslotPtr} {ep : ObjRef} {b : B
     (hh : HolderOkA σ sl.1) (hc : capsOfState σ sl = some (.endpointCap ep b R)) {s : ObjRef} {q : List ObjRef}
     (hep : σ.kheap ep = some (.endpoint (.sendEP (s :: q)))) :
     ∃ ts data, σ.kheap s = some (.tcb ts) ∧ ts.tcbState = .blockedOnSend ep data := by
-  obtain ⟨x, hx, hst⟩ := I.dir ep _ hep s (by simp [Endpoint.epQueue])
+  obtain ⟨x, hx, hst⟩ := (I.dir ep _ hep).2 s (by simp [Endpoint.epQueue])
   obtain ⟨d, hst⟩ := hst
   exact ⟨x, d, hx, hst⟩
 
