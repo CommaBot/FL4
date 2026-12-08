@@ -101,7 +101,7 @@ theorem doReplyTransfer_reads_respects (aag : PASA L) (l : L) (p r : ObjRef) (g 
         obtain ⟨yt, hyt, hb'⟩ := ht.reply
         have := reply_eq_of_obs hr hI hA hys hyt
         rw [← this, hb] at hb'
-        exact Option.some.inj hb'.symm)
+        exact Option.some.inj hb')
   have scr : ReadsRespects aag l (fun σ => ∃ i : ObjRef × ObjRef, ReplyScHead p r i.1 i.2 g σ ∧ aag.canRead i.1 ∧ aag.canRead i.2)
       (doReplyTransfer p r g : SMonad Unit Unit) :=
     ReadsRespects.ex (P := fun (i : ObjRef × ObjRef) σ => ReplyScHead p r i.1 i.2 g σ ∧ aag.canRead i.1 ∧ aag.canRead i.2)
@@ -119,13 +119,23 @@ theorem doReplyTransfer_reads_respects (aag : PASA L) (l : L) (p r : ObjRef) (g 
       ∃ i : ObjRef × ObjRef, ReplyScHead p r i.1 i.2 g σ ∧ aag.canRead i.1 ∧ aag.canRead i.2)
       (doReplyTransfer p r g : SMonad Unit Unit) :=
     plain.or scr
-      (fun s t hI hA ⟨d, hs⟩ ⟨i, ht, -, hsc⟩ => excl_plain_sc hsc hI hA hs ht)
-      (fun s t hI hA ⟨i, hs, -, hsc⟩ ⟨d, ht⟩ => excl_sc_plain hsc hI hA hs ht)
+      (fun s t hI hA hs ht => by
+        obtain ⟨d, hs⟩ := hs
+        obtain ⟨i, ht, -, hsc⟩ := ht
+        exact excl_plain_sc hsc hI hA hs ht)
+      (fun s t hI hA hs ht => by
+        obtain ⟨i, hs, -, hsc⟩ := hs
+        obtain ⟨d, ht⟩ := ht
+        exact excl_sc_plain hsc hI hA hs ht)
   exact (replyNone_reads_respects aag l p r g).or rest
-    (fun s t hI hA hs ht => ht.elim (fun ⟨d, h⟩ => none_vs_some hr hI hA hs (some_of_head h))
-      (fun ⟨i, h, -⟩ => none_vs_some hr hI hA hs (some_of_sc h)))
-    (fun s t hI hA hs ht => hs.elim (fun ⟨d, h⟩ => some_vs_none hr hI hA (some_of_head h) ht)
-      (fun ⟨i, h, -⟩ => some_vs_none hr hI hA (some_of_sc h) ht))
+    (fun s t hI hA hs ht => by
+      rcases ht with ⟨d, h⟩ | ⟨i, h, -⟩
+      · exact none_vs_some hr hI hA hs (some_of_head h)
+      · exact none_vs_some hr hI hA hs (some_of_sc h))
+    (fun s t hI hA hs ht => by
+      rcases hs with ⟨d, h⟩ | ⟨i, h, -⟩
+      · exact some_vs_none hr hI hA (some_of_head h) ht
+      · exact some_vs_none hr hI hA (some_of_sc h) ht)
 
 end
 
