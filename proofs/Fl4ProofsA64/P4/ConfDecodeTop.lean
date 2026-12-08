@@ -34,7 +34,7 @@ structure DecTop (aag : PASA L) (s s' : State Unit) (slot : CslotPtr) (cap : Cap
   hst : s.domainStartIndex = s'.domainStartIndex
   irq : ∀ irq, aag.canReadIrq irq
   bound : ∀ sc scp sc' n t, cap = .schedContextCap sc scp → s.kheap sc = some (.schedContext sc' n) → sc'.scTcb = some t → aag.canRead t
-  fin : ∀ ptr c, aag.canRead ptr.1 → capsOfState s ptr = some c → (isFinalCap' c s ↔ isFinalCap' c s')
+  fin : FinalObs aag s s'
 
 theorem decodeInvocation_sim (aag : PASA L) (l : L) {s s' : State Unit} (hp : PasRefined aag s) (hp' : PasRefined aag s')
     (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s') (firstPhase : Bool) (label : Data) (args : List Data) (capIndex : CapRef)
