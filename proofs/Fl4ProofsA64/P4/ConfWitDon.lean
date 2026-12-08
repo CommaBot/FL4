@@ -192,6 +192,101 @@ theorem donSendStep_witSt {σ : State Unit} (S : WitSt σ) {p e d sc : ObjRef} {
     (Or.inr (Or.inl ⟨_, rfl, hd0, witTcb_run (witTcb_sc wd hsc0)⟩))
   exact swStep_witSt S5 d _
 
+theorem donSendStep_kheap_other {σ : State Unit} {p e d sc x : ObjRef} {badge : Badge} (hp : x ≠ p) (hd : x ≠ d) (he : x ≠ e)
+    (hsc : x ≠ sc) : (donSendStep σ p e d badge sc).kheap x = σ.kheap x := by
+  simp [donSendStep, runSwStep, swStep_kheap, donStep, donMid_kheap, xferStep, deqStep, updK_kheap, Function.update_of_ne,
+    hp, hd, he, hsc]
+
+theorem dS_witQ (o : Notification) : WitQ (donM 1 (jS (fSend none o))) where
+  queue := fun e q hk u hu => by
+    have he1 : e ≠ 1 := fun h => by subst h; rw [d1k1] at hk; cases hk
+    have he7 : e ≠ 7 := fun h => by subst h; rw [donM_k7 (by decide)] at hk; cases hk
+    rw [donM_kn he1 he7] at hk
+    obtain ⟨x, hx, hst⟩ := (jS_witQ (fSend_q none o)).queue e q hk u hu
+    have hu1 : u ≠ 1 := fun h => by
+      subst h
+      rw [k1_of] at hx
+      simp only [Option.some.injEq, KernelObject.tcb.injEq] at hx
+      subst hx
+      cases q <;> simp [EpQueuedSt, fSend, fBase, tcbF] at hst
+    have hu7 : u ≠ 7 := fun h => by subst h; rw [jS_kheap] at hx; simp [jK] at hx
+    exact ⟨x, by rw [donM_kn hu1 hu7]; exact hx, hst⟩
+  capEp := fun p n cs l e b R hk hc => by
+    have hp1 : p ≠ 1 := fun h => by subst h; rw [d1k1] at hk; cases hk
+    have hp7 : p ≠ 7 := fun h => by subst h; rw [donM_k7 (by decide)] at hk; cases hk
+    rw [donM_kn hp1 hp7] at hk
+    obtain ⟨q, hq⟩ := (jS_witQ (fSend_q none o)).capEp p n cs l e b R hk hc
+    have he1 : e ≠ 1 := fun h => by subst h; rw [k1_of] at hq; cases hq
+    have he7 : e ≠ 7 := fun h => by subst h; rw [jS_kheap] at hq; simp [jK] at hq
+    exact ⟨q, by rw [donM_kn he1 he7]; exact hq⟩
+
+theorem dS_epCapPre (o : Notification) (ho : o = nIdle ∨ o = nAct) :
+    EpCapPre (wAag gF ExL.lo) 1 2 rwF (donM 1 (jS (fSend none o))) where
+  refined := (donation_heads_sat o ho).1.1
+  inv := (donM_witSt (jS_witSt (fSend_ok none (fun _ h => nomatch h) o (ntfn_ok ho))) (k1_of _) (by decide)).invQ (dS_witQ o)
+  cap := by
+    have k : (donM 1 (jS (fSend none o))).kheap 4 = some (.cnode 1 csF) := by
+      rw [donM_kn (by decide) (by decide)]; simp [jS_kheap, jK]
+    refine ⟨(4, [false]), 0, ?_, Or.inr ⟨1, csF, k, csF_wf⟩, by simp [wAag]⟩
+    unfold capsOfState
+    dsimp only
+    rw [k]
+    simp [capOf, csF]
+  thread := ⟨_, d1k1 _⟩
+
+theorem donM_equiv {L : Type} {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    (p : ObjRef) (e : tcbAt s p = tcbAt t p) :
+    ReadsEquiv aag (donM p s) (donM p t) ∧ AffectsEquiv aag l (donM p s) (donM p t) := by
+  unfold donM
+  rw [e]
+  have w1 := write2_equiv hI hA 7 (NonArch.schedContext (scW p) 0) (NonArch.schedContext (scW p) 0) fun _ => rfl
+  have w2 := write2_equiv w1.1 w1.2 p (NonArch.tcb { tcbAt t p with tcbSchedContext := some 7 })
+    (NonArch.tcb { tcbAt t p with tcbSchedContext := some 7 }) fun _ => rfl
+  exact ⟨{ w2.1 with curThread := rfl, schedulerAction := rfl }, fun hc => w2.2 hc⟩
+
+/-- **A Send that donates its context, on a state of the family with a scheduling context** (the head of `sendIpc_donate_*`
+holds, `NoSwitch`, `FreshStack` and the non-sporadic context hold concretely): both pre-states are `PasRefined`, `AcInvQcapA`,
+`EpCapPre`; the two differ and are `ReadsEquiv`; both runs have an outcome, the outcomes are `ReadsEquiv`, differ at the notification
+`0`, and are `PasRefined`. -/
+theorem sendIpc_donate_outcome :
+    (∀ o, (o = nIdle ∨ o = nAct) → PasRefined (wAag gF ExL.lo) (donM 1 (jS (fSend none o))) ∧
+      AcInvQcapA (donM 1 (jS (fSend none o))) ∧ EpCapPre (wAag gF ExL.lo) 1 2 rwF (donM 1 (jS (fSend none o))) ∧
+      DonHead 1 2 5 false 7 (donM 1 (jS (fSend none o)))) ∧
+    ReadsEquiv (wAag gF ExL.lo) (donM 1 (jS (fSend none nIdle))) (donM 1 (jS (fSend none nAct))) ∧
+    donM 1 (jS (fSend none nIdle)) ≠ donM 1 (jS (fSend none nAct)) ∧
+    ∃ s' t' : State Unit,
+      ((), s') ∈ (sendIpc (Z := Unit) true false 7 false false true 1 2 (donM 1 (jS (fSend none nIdle)))).1 ∧
+      ((), t') ∈ (sendIpc (Z := Unit) true false 7 false false true 1 2 (donM 1 (jS (fSend none nAct)))).1 ∧
+      ReadsEquiv (wAag gF ExL.lo) s' t' ∧ s'.kheap 0 = some (.notification nIdle) ∧ t'.kheap 0 = some (.notification nAct) ∧
+      PasRefined (wAag gF ExL.lo) s' ∧ PasRefined (wAag gF ExL.lo) t' := by
+  have hok : ∀ o, (o = nIdle ∨ o = nAct) → FamOk (fSend none o) := fun o ho => fSend_ok none (fun _ h => nomatch h) o (ntfn_ok ho)
+  have Sw : ∀ o, (o = nIdle ∨ o = nAct) → WitSt (donM 1 (jS (fSend none o))) := fun o ho =>
+    donM_witSt (jS_witSt (hok o ho)) (k1_of _) (by decide)
+  have P := jS_pair_gen (wAag gF ExL.lo) ExL.lo rfl gF_hidden (fSend none nIdle) pair_ne
+  have D := donM_equiv P.1 P.2.1 1 (by rw [tcbAt_jS1, tcbAt_jS1])
+  have hp : (wAag gF ExL.lo).canRead 1 := gF_canRead (by decide)
+  have hd : (wAag gF ExL.lo).canRead 5 := gF_canRead (by decide)
+  have ms : ((), donSendStep (donM 1 (jS (fSend none nIdle))) 1 2 5 7 7) ∈
+      (sendIpc (Z := Unit) true false 7 false false true 1 2 (donM 1 (jS (fSend none nIdle)))).1 := by
+    rw [sendIpc_donate_out (don_head nIdle) true 7 false]; rfl
+  have mt : ((), donSendStep (donM 1 (jS (fSend none nAct))) 1 2 5 7 7) ∈
+      (sendIpc (Z := Unit) true false 7 false false true 1 2 (donM 1 (jS (fSend none nAct)))).1 := by
+    rw [sendIpc_donate_out (don_head nAct) true 7 false]; rfl
+  refine ⟨fun o ho => ⟨(donation_heads_sat o ho).1.1, (Sw o ho).invQ (dS_witQ o), dS_epCapPre o ho, don_head o⟩, D.1, ?_,
+    _, _, ms, mt, (sendIpc_donate_reads_respects _ ExL.lo 1 2 5 7 hp hd true 7 false false _ _ D.1 D.2 (don_head nIdle)
+      (don_head nAct) _ ms _ mt).2.1, ?_, ?_, wit_refined (donSendStep_witSt (Sw nIdle (Or.inl rfl)) (don_head nIdle) 7),
+    wit_refined (donSendStep_witSt (Sw nAct (Or.inr rfl)) (don_head nAct) 7)⟩
+  · intro h
+    have := congrArg (fun σ : State Unit => σ.kheap 0) h
+    simp only [] at this
+    rw [donM_kn (by decide) (by decide), donM_kn (by decide) (by decide)] at this
+    simp [jS_kheap, jK, fSend, fBase] at this
+    exact pair_ne this
+  · rw [donSendStep_kheap_other (by decide) (by decide) (by decide) (by decide), donM_kn (by decide) (by decide)]
+    simp [jS_kheap, jK, fSend, fBase]
+  · rw [donSendStep_kheap_other (by decide) (by decide) (by decide) (by decide), donM_kn (by decide) (by decide)]
+    simp [jS_kheap, jK, fSend, fBase]
+
 end
 
 end Fl4ProofsA64.P4
