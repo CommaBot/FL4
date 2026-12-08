@@ -125,6 +125,53 @@ theorem sS_awInv (b : Bool) : AwInv wAagS ExL.lo (sS b) where
 theorem sS_awRel : AwRel wAagS ExL.lo (sS true) (sS false) :=
   ⟨sS_equiv.1.sched, sS_equiv.2, rfl, Or.inl rfl, sS_awInv true, sS_awInv false⟩
 
+/-! ### `awaken`: the run `sS true` wakes the hidden thread `3`, the run `sS false` does not -/
+
+theorem sS_ready (b : Bool) : readReleaseQNonEmptyAndReady (sS b) = some (decide ((refillHd (scH b)).rTime ≤ 10)) :=
+  rdy_eq (sS_rq b) (sS_k3 b) rfl (sS_k8 b) (by simp [scH])
+
+theorem sS_notC : ¬ the (readReleaseQNonEmptyAndReady (sS false)) = true := by
+  rw [sS_ready, the_someA]
+  decide
+
+theorem sS_C : the (readReleaseQNonEmptyAndReady (sS true)) = true := by
+  rw [sS_ready, the_someA]
+  decide
+
+def sA : State DetExt := swStep (relDeq (sS true) 3 true) 3 tHi
+
+theorem sA_rq : sA.releaseQueue = [] := by
+  unfold sA swStep
+  split_ifs <;> simp [relDeq, tcbSchedDequeue, sS_rq, rqMap, rqUpd, schedUpd]
+
+theorem rd_mem : ((), sA) ∈ ((tcbReleaseDequeue : SMonad DetExt Unit) (sS true)).1 := by
+  unfold tcbReleaseDequeue
+  refine bind_mem' ⟨((sS true).releaseQueue, sS true), Set.mem_singleton _, ?_⟩
+  refine bind_mem' ⟨((), sS true), ⟨by simp [sS_rq], rfl⟩, ?_⟩
+  have e : the (sS true).releaseQueue.head? = 3 := rfl
+  rw [e]
+  refine bind_mem' ⟨((), relDeq (sS true) 3 true), ?_, ?_⟩
+  · rw [tcbReleaseRemove_eq, if_pos ⟨by simp [sS_rq], rfl⟩]
+    exact Set.mem_singleton _
+  · have hk : (relDeq (sS true) 3 true).kheap 3 = some (.tcb tHi) := sS_k3 true
+    have hn : NoSwitch (relDeq (sS true) 3 true) := fun p h => by
+      have : (relDeq (sS true) 3 true).schedulerAction = .resumeCurThread := rfl
+      rw [this] at h
+      cases h
+    rw [possibleSwitchTo_eq hk hn]
+    exact Set.mem_singleton _
+
+theorem awaken_witness :
+    AwRel wAagS ExL.lo (sS true) (sS false) ∧ ∃ x y : Unit × State DetExt, x ∈ ((awaken : SMonad DetExt Unit) (sS true)).1 ∧
+      y ∈ ((awaken : SMonad DetExt Unit) (sS false)).1 ∧ AwRel wAagS ExL.lo x.2 y.2 ∧ x.2 ≠ y.2 := by
+  have hy : ((), sS false) ∈ ((awaken : SMonad DetExt Unit) (sS false)).1 := (whileLoop_stop sS_notC).2 rfl
+  have hx : ((), sA) ∈ ((awaken : SMonad DetExt Unit) (sS true)).1 :=
+    NonDet.WhileResults.step sS_C rd_mem (NonDet.WhileResults.done (cond_nil sA_rq))
+  refine ⟨sS_awRel, _, _, hx, hy, awaken_rr wAagS ExL.lo sS_awRel wAagS_wfNI.distinct hx hy, fun h => ?_⟩
+  have := congrArg (fun σ : State DetExt => σ.releaseQueue) h
+  rw [sA_rq, sS_rq] at this
+  cases this
+
 end
 
 end Fl4ProofsA64.P4
