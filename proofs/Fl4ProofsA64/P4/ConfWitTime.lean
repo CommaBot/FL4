@@ -48,15 +48,54 @@ theorem ReadsEquiv.fixF {L : Type} {aag : PASA L} {s t : State DetExt} (h : Read
 theorem AffectsEquiv.fixF {L : Type} {aag : PASA L} {l : L} {s t : State DetExt} (h : AffectsEquiv aag l s t) :
     AffectsEquiv aag l (Fl4ProofsA64.P4.fixF s) (Fl4ProofsA64.P4.fixF t) := fun hc => StatesEquivFor.fixF (h hc)
 
-/-- The witness state. -/
-def wtS (o : Notification) : State DetExt := fixF (emb (wuS o))
+/-- **A fully specified scheduling context** (no `Classical.ofNonempty` field): period `10`, one ready refill of `MIN_BUDGET`, two refills at most, bound to thread `1`,
+nothing consumed. Exported for the later witnesses (`ConfWitSched`, `ConfWitTopCall`). -/
+def scT : SchedContext :=
+  { scPeriod := 10, scBudget := MIN_BUDGET, scConsumed := 0, scTcb := some 1, scNtfn := none,
+    scRefills := [{ rTime := 0, rAmount := MIN_BUDGET }], scRefillMax := 2, scBadge := 0, scYieldFrom := none, scReplies := [], scSporadic := false }
 
-theorem wt_equiv : ReadsEquiv (wAag gF ExL.lo) (wtS nIdle) (wtS nAct) ∧ AffectsEquiv (wAag gF ExL.lo) ExL.lo (wtS nIdle) (wtS nAct) :=
-  ⟨wuS_equiv.1.fixF, wuS_equiv.2.fixF⟩
+theorem scT_obj : WitObj 7 (.schedContext scT 0) :=
+  Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨scT, 0, rfl, by decide, (fun t h => by simp [scT] at h; subst h; decide),
+    (fun r hr => by simp [scT] at hr), rfl⟩)))))
+
+theorem scT_refills : scT.scRefills ≠ [] := by simp [scT]
+theorem scT_period : scT.scPeriod ≠ 0 := by simp [scT]
+theorem scT_tcb : scT.scTcb = some 1 := rfl
+
+/-- The witness state: `wuS` with the context `7` replaced by `scT`, the environment fields fixed. -/
+def wtS (o : Notification) : State DetExt := fixF (updK (emb (wuS o)) 7 (.schedContext scT 0))
+
+theorem wt_equiv : ReadsEquiv (wAag gF ExL.lo) (wtS nIdle) (wtS nAct) ∧ AffectsEquiv (wAag gF ExL.lo) ExL.lo (wtS nIdle) (wtS nAct) := by
+  have w := write2_equiv wuS_equiv.1 wuS_equiv.2 7 (NonArch.schedContext scT 0) (NonArch.schedContext scT 0) fun _ => rfl
+  exact ⟨w.1.fixF, w.2.fixF⟩
+
+section
+variable (o : Notification)
+
+theorem wt_k7 : (wtS o).kheap 7 = some (.schedContext scT 0) := by
+  show (updK (emb (wuS o)) 7 (.schedContext scT 0)).kheap 7 = _
+  simp [updK_kheap]
+
+theorem wt_k1 : (wtS o).kheap 1 = some (.tcb { tcbF .running none with tcbSchedContext := some 7 }) := by
+  show (updK (emb (wuS o)) 7 (.schedContext scT 0)).kheap 1 = _
+  rw [updK_kheap, Function.update_of_ne (by decide)]; exact wuS_k1 o
+
+theorem wt_k0 : (wtS o).kheap 0 = some (.notification o) := by
+  show (updK (emb (wuS o)) 7 (.schedContext scT 0)).kheap 0 = _
+  rw [updK_kheap, Function.update_of_ne (by decide)]; exact wuS_k0 o
+
+theorem wt_curSc : (wtS o).curSc = 7 := rfl
+theorem wt_curThread : (wtS o).curThread = 1 := rfl
+theorem wt_sa : (wtS o).schedulerAction = .resumeCurThread := rfl
+theorem wt_rq : (wtS o).releaseQueue = [] := rfl
+theorem wt_cons : (wtS o).consumedTime = 0 := rfl
+
+end
 
 theorem wt_ne : wtS nIdle ≠ wtS nAct := fun h => by
   have := congrArg (fun σ : State DetExt => σ.kheap 0) h
-  simp [wtS, fixF, emb, wuS, updK, wsT, jS, jK, fBase, nIdle, nAct, curUpd, schedUpd] at this
+  simp only [wt_k0] at this
+  simp [nIdle, nAct] at this
 
 end
 
