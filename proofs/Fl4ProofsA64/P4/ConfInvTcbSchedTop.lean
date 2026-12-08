@@ -125,7 +125,7 @@ theorem perf_tcb_sched (aag : PASA L) (l : L) (block call canDonate : Bool) {tar
     {fh : Option (Cap × CslotPtr)} {mcp prio : Option (Word8 × ObjRef)} {sc : Option (Option ObjRef)}
     (hown : aag.objAbs target = aag.subject) (hr : aag.canRead target) (P0 : State DetExt → Prop)
     (h1 : StRR aag l P0 (installTcbCap target slot 3 fh : PMonad DetExt Unit))
-    (p01 : ∀ s, P0 s → ∀ s', (Except.ok (), s') ∈ ((installTcbCap target slot 3 fh : PMonad DetExt Unit) s).1 → HasTcb target s')
+    (p01 : ∀ s, P0 s → ∀ (a : Unit) s', (Except.ok a, s') ∈ ((installTcbCap target slot 3 fh : PMonad DetExt Unit) s).1 → HasTcb target s')
     (p12 : ∀ s, HasTcb target s → ∀ s', ((), s') ∈ ((NonDet.maybeM (fun (p : Word8 × ObjRef) => setMcpriority target p.1) mcp : SMonad DetExt Unit) s).1 →
       PrioPre aag target prio s')
     (p23 : ∀ s, PrioPre aag target prio s → ∀ s', ((), s') ∈ ((NonDet.maybeM (fun (p : Word8 × ObjRef) => setPriority target p.1) prio : SMonad DetExt Unit) s).1 →
