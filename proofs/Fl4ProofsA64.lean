@@ -1668,6 +1668,7 @@ import Fl4ProofsA64.P2.GateBootA
 import Fl4ProofsA64.P2.BufWireRA
 import Fl4ProofsA64.P2.BufBootRA
 import Fl4ProofsA64.P2.SerialRU
+import Fl4ProofsA64.P2.GlueRepWA
 import Fl4ProofsA64.P3.NtfnWakeFootA
 import Fl4ProofsA64.P3.Stage3NtfnFootA
 import Fl4ProofsA64.P3.Stage3NtfnIdleFootA
