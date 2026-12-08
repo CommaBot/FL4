@@ -1,7 +1,7 @@
 /-
 P4 (DESIGN.md §9), confidentiality **C5 Slice C, stage C2a-fpu: the FPU-enabled branch of `archSwitchToThread`** (`lazyFpuRestore a` with `fpuDisabled ∉ tcbFlags`).
 
-WIP.
+The runs of the FPU-enabled branch (`fpuPost`), the paired equivalence (`StatesEquivFor.fpuPost`) and `lazyFpuRestore_rr`; EquivFpu only, no `FpuDom` premise. No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfSchedArchSw
 
@@ -328,6 +328,37 @@ theorem fpuPost (h : StatesEquivFor P Q R S s t) (hA : s.kheap a = some (.tcb tA
   releaseQueue := h.releaseQueue
 
 end StatesEquivFor
+
+/-- **`lazyFpuRestore`, FPU-enabled branch**, for two candidates that are the same thread or unobserved in both runs. -/
+theorem lazyFpuRestore_rr {aag : PASA L} {l : L} {s t : State DetExt} {a b : ObjRef} {tA tB : Tcb} (hI : ReadsEquiv aag s t)
+    (hA : AffectsEquiv aag l s t) (hkA : s.kheap a = some (.tcb tA)) (hkB : t.kheap b = some (.tcb tB))
+    (hfA : TcbFlag.fpuDisabled ∉ tA.tcbFlags) (hfB : TcbFlag.fpuDisabled ∉ tB.tcbFlags)
+    (hsw : a = b ∨ (¬ aag.canRead a ∧ ¬ aag.canAffect l a ∧ ¬ aag.canRead b ∧ ¬ aag.canAffect l b)) {p q : Unit × State DetExt}
+    (hp : p ∈ ((lazyFpuRestore a : SMonad DetExt Unit) s).1) (hq : q ∈ ((lazyFpuRestore b : SMonad DetExt Unit) t).1) :
+    ReadsEquiv aag p.2 q.2 ∧ AffectsEquiv aag l p.2 q.2 := by
+  obtain ⟨mr, ep⟩ := lazyFpuOn_eval hkA hfA hp
+  obtain ⟨mr', eq⟩ := lazyFpuOn_eval hkB hfB hq
+  rw [ep, eq]
+  refine ⟨{ hI with states := fun d hd => StatesEquivFor.fpuPost (hI.states d hd) hkA hkB ?_ }, fun hc => StatesEquivFor.fpuPost (hA hc) hkA hkB ?_⟩
+  · rcases hsw with e | ⟨h1, -, h3, -⟩
+    · exact Or.inl e
+    · refine Or.inr ⟨fun e => h1 ?_, fun e => h3 ?_⟩ <;>
+      · have e' := e
+        show SubjectReads aag.policy aag.subject _
+        rw [e']
+        exact hd
+  · rcases hsw with e | ⟨-, h2, -, h4⟩
+    · exact Or.inl e
+    · exact Or.inr ⟨fun hh => h2 ⟨hc, hh⟩, fun hh => h4 ⟨hc, hh⟩⟩
+
+/-- The FPU owner after the enabled branch is the candidate, a TCB of the current domain. -/
+theorem FpuDom.post {σ : State DetExt} {a : ObjRef} {tcb : Tcb} {mr : MachineStateRest} (hk : σ.kheap a = some (.tcb tcb))
+    (hd : tcb.tcbDomain = σ.curDomain) : FpuDom (fpuPost σ a tcb mr) := by
+  intro y hy
+  obtain rfl : a = y := Option.some.inj (show some a = some y from hy)
+  by_cases c : σ.archState.armCurrentFpuOwner ≠ some a
+  · exact ⟨curFpuT true tcb, by simp [fpuPost, c], hd⟩
+  · exact ⟨tcb, by simp [fpuPost, c, hk], hd⟩
 
 end
 
