@@ -155,6 +155,44 @@ theorem switchLocalFpuOwner_some_eval {σ : State DetExt} {a : ObjRef} {tcb : Tc
   rw [e5, hcl, e4, hy3s.2.2, hσ1]
   rfl
 
+/-- **`lazyFpuRestore a`, FPU-enabled branch**, in one shape: `a` owns the FPU afterwards, the FPU is enabled; if `a` was not the owner the old owner's context is saved,
+`a`'s is loaded and `a`'s `tcbCurFpu` is set. -/
+def fpuPost (σ : State DetExt) (a : ObjRef) (tcb : Tcb) (mr : MachineStateRest) : State DetExt :=
+  let fs : FpuState := if σ.archState.armCurrentFpuOwner ≠ some a then (archTcbContextGet tcb.tcbArch).userFpuState else σ.machineState.fpuState
+  let kh : ObjRef → Option KernelObject :=
+    if σ.archState.armCurrentFpuOwner ≠ some a then Function.update (fpuKh σ) a (some (.tcb (curFpuT true tcb))) else σ.kheap
+  { σ with kheap := kh, machineState := { σ.machineState with machineStateRest := mr, fpuEnabled := true, fpuState := fs },
+           archState := { σ.archState with armCurrentFpuOwner := some a } }
+
+theorem lazyFpuOn_eval {σ : State DetExt} {a : ObjRef} {tcb : Tcb} (hk : σ.kheap a = some (.tcb tcb))
+    (hf : TcbFlag.fpuDisabled ∉ tcb.tcbFlags) {x : Unit × State DetExt}
+    (h : x ∈ ((lazyFpuRestore a : SMonad DetExt Unit) σ).1) : ∃ mr, x = ((), fpuPost σ a tcb mr) := by
+  unfold lazyFpuRestore at h
+  obtain ⟨y1, hy1, h1⟩ := bind_mem h
+  obtain ⟨tcb1, hk1, e1⟩ := threadGet_memZ hy1
+  have ht1 : tcb1 = tcb := by
+    rw [hk] at hk1
+    exact (KernelObject.tcb.inj (Option.some.inj hk1)).symm
+  subst ht1
+  rw [e1, if_neg hf] at h1
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  have e2 : y2 = (σ.archState.armCurrentFpuOwner, σ) := hy2
+  subst e2
+  by_cases ho : σ.archState.armCurrentFpuOwner = some a
+  · rw [if_pos ho] at h2
+    obtain ⟨ms2, es2, hm2⟩ := doMachineOp_mem h2
+    obtain ⟨mr, hmr⟩ := fpuToggle_eval true (Or.inl rfl) hm2
+    have hn : ¬ σ.archState.armCurrentFpuOwner ≠ some a := not_not.mpr ho
+    have har : ({ σ.archState with armCurrentFpuOwner := some a } : ArchState) = σ.archState := by rw [← ho]
+    have hx : x = ((), { σ with machineState := ms2 }) := Prod.ext (by cases x.1; rfl) es2
+    refine ⟨mr, ?_⟩
+    rw [hx, hmr]
+    simp only [fpuPost, if_neg hn, har] <;> rfl
+  · rw [if_neg ho] at h2
+    obtain ⟨mr, e⟩ := switchLocalFpuOwner_some_eval hk ho h2
+    have hc : σ.archState.armCurrentFpuOwner ≠ some a := ho
+    exact ⟨mr, by rw [e]; simp only [fpuPost, swOn, if_pos hc] <;> rfl⟩
+
 end
 
 end Fl4ProofsA64.P4
