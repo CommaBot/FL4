@@ -524,6 +524,48 @@ theorem receiveIpc_sc_core_gen {L : Type} {aag : PASA L} {l : L} {Q : Auth → P
 
 theorem receiveIpc_sc_outcome4 : RecvScOutcome aag4 := receiveIpc_sc_core_gen A4 rfl
 
+/-! ### Item 3: Reply-linking donation steps -/
+
+theorem WitSt.of_runSw' {σ : State Unit} (S : WitSt σ) {d : ObjRef} {x : Tcb} (hd : d ≠ 0) (w : WitTcb x) : WitSt (runSwStep σ d x) := by
+  unfold runSwStep
+  exact swStep_witSt (S.upd d (ko := .tcb { x with tcbState := .running }) (Or.inr (Or.inl ⟨_, rfl, hd, witTcb_run w⟩))) _ _
+
+theorem donStep_witSt {σ : State Unit} (S : WitSt σ) {sc d f : ObjRef} {c : SchedContext} {n : Nat} {xf xd : Tcb}
+    (hf : σ.kheap f = some (.tcb xf)) (hd : σ.kheap d = some (.tcb xd)) (hsc0 : sc ≠ 0) (hc : ∀ r ∈ c.scReplies, r ≠ 0)
+    (hy : c.scYieldFrom = none) : WitSt (donStep σ sc d f c n xf xd) := by
+  obtain ⟨hd0, wd⟩ := S.tcb d xd hd
+  have S3 := (donMid_witSt S hf).upd sc (ko := .schedContext { c with scTcb := some d } n)
+    (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨_, n, rfl, hsc0, fun t h => by cases h; exact hd0, hc, hy⟩))))))
+  exact S3.upd d (ko := .tcb { xd with tcbSchedContext := some sc }) (Or.inr (Or.inl ⟨_, rfl, hd0, witTcb_sc wd hsc0⟩))
+
+theorem WitSt.of_bind {σ : State Unit} (S : WitSt σ) {sc r : ObjRef} {c : SchedContext} {n : Nat} {y : Reply} (hsc0 : sc ≠ 0) (hr0 : r ≠ 0)
+    (ht : ∀ t, c.scTcb = some t → t ≠ 0) (hyf : c.scYieldFrom = none) (hyt : ∀ t, y.replyTcb = some t → t ≠ 0) :
+    WitSt (bindStep σ sc r c n y) :=
+  (S.upd sc (ko := .schedContext { c with scReplies := [r] } n)
+    (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨_, n, rfl, hsc0, ht, fun r' hr' => by
+      rw [List.mem_singleton.1 hr']; exact hr0, hyf⟩))))))).upd r (ko := .reply { y with replySc := some sc })
+    (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, hr0, fun s h => by cases h; exact hsc0, hyt⟩))))
+
+theorem replyDonStep_witSt {σ : State Unit} (S : WitSt σ) {p d r sc : ObjRef} {c : SchedContext} {n : Nat} {xp xd : Tcb} {y : Reply}
+    (hp : σ.kheap p = some (.tcb xp)) (hd : σ.kheap d = some (.tcb xd)) (hy : σ.kheap r = some (.reply y))
+    (hsc : σ.kheap sc = some (.schedContext c n)) (pd : p ≠ d) : WitSt (replyDonStep σ p d r sc c n xp xd y) := by
+  have pr : p ≠ r := fun e => by rw [e, hy] at hp; cases hp
+  have dr : d ≠ r := fun e => by rw [e, hy] at hd; cases hd
+  have ps : p ≠ sc := fun e => by rw [e, hsc] at hp; cases hp
+  have ds : d ≠ sc := fun e => by rw [e, hsc] at hd; cases hd
+  obtain ⟨hsc0, ht, hrs, hyf⟩ := S.scObj hsc
+  obtain ⟨hr0, -, hyt⟩ := S.rep _ _ hy
+  obtain ⟨hp0, -⟩ := S.tcb _ _ hp
+  obtain ⟨S1, hP, hPc⟩ := S.of_push hp hy pr
+  have S2 : WitSt (bindStep (replyPushStep σ p r) sc r c n { y with replyTcb := some p }) :=
+    S1.of_bind hsc0 hr0 ht hyf (fun t h => by cases h; exact hp0)
+  have hf : (bindStep (replyPushStep σ p r) sc r c n { y with replyTcb := some p }).kheap p =
+      some (.tcb { xp with tcbState := .blockedOnReply r }) := by
+    unfold bindStep; rw [updK_other pr, updK_other ps]; exact hPc
+  have hd' : (bindStep (replyPushStep σ p r) sc r c n { y with replyTcb := some p }).kheap d = some (.tcb xd) := by
+    unfold bindStep; rw [updK_other dr, updK_other ds, hP d (Ne.symm pd) dr]; exact hd
+  exact donStep_witSt S2 hf hd' hsc0 (fun r' hr' => by rw [List.mem_singleton.1 hr']; exact hr0) hyf
+
 end
 
 end Fl4ProofsA64.P4

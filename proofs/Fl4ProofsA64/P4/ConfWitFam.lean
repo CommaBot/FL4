@@ -88,7 +88,7 @@ theorem jS_witSt {f : WFam} (h : FamOk f) : WitSt (jS f) where
     · cases hk; exact Or.inl ⟨_, rfl, h.n0⟩
     · cases hk; exact Or.inr (Or.inl ⟨_, rfl, by rw [h1]; decide, h.t1⟩)
     · cases hk; exact Or.inr (Or.inr (Or.inl ⟨_, rfl, by rw [h2]; decide⟩))
-    · cases hk; exact Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, by rw [h3]; decide, h.rp, h.rpt⟩)))
+    · cases hk; exact Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, by rw [h3]; decide, fun s hs => by rw [h.rp] at hs; cases hs, h.rpt⟩)))
     · cases hk
       refine Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨1, csF, rfl, by rw [h4]; decide, fun l c hc => ?_⟩))))
       unfold csF at hc

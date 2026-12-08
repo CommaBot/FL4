@@ -226,7 +226,7 @@ structure WitTcb (x : Tcb) : Prop where
 /-- One object of a unified witness state, at address `p`. -/
 def WitObj (p : ObjRef) (ko : KernelObject) : Prop :=
   (∃ y, ko = .notification y ∧ y.ntfnSc = none) ∨ (∃ x, ko = .tcb x ∧ p ≠ 0 ∧ WitTcb x) ∨ (∃ q, ko = .endpoint q ∧ p ≠ 0) ∨
-  (∃ y, ko = .reply y ∧ p ≠ 0 ∧ y.replySc = none ∧ ∀ t, y.replyTcb = some t → t ≠ 0) ∨
+  (∃ y, ko = .reply y ∧ p ≠ 0 ∧ (∀ s, y.replySc = some s → s ≠ 0) ∧ ∀ t, y.replyTcb = some t → t ≠ 0) ∨
   (∃ n cs, ko = .cnode n cs ∧ p ≠ 0 ∧ ∀ l c, cs l = some c → c = .nullCap ∨ ∃ e b R, c = .endpointCap e b R ∧ e ≠ 0) ∨
   (∃ d sz, ko = .archObj (.dataPage d sz) ∧ p ≠ 0) ∨
   (∃ c n, ko = .schedContext c n ∧ p ≠ 0 ∧ (∀ t, c.scTcb = some t → t ≠ 0) ∧ (∀ r ∈ c.scReplies, r ≠ 0) ∧ c.scYieldFrom = none)
@@ -257,7 +257,7 @@ theorem tcb (S : WitSt σ) (p : ObjRef) (x : Tcb) (h : σ.kheap p = some (.tcb x
   exact ⟨hp, hx⟩
 
 theorem rep (S : WitSt σ) (p : ObjRef) (y : Reply) (h : σ.kheap p = some (.reply y)) :
-    p ≠ 0 ∧ y.replySc = none ∧ ∀ t, y.replyTcb = some t → t ≠ 0 := by
+    p ≠ 0 ∧ (∀ s, y.replySc = some s → s ≠ 0) ∧ ∀ t, y.replyTcb = some t → t ≠ 0 := by
   rcases S.shape _ _ h with ⟨y', e, -⟩ | ⟨x', e, -⟩ | ⟨q, e, -⟩ | ⟨y', e, hp, h1, h2⟩ | ⟨n, cs, e, -⟩ | ⟨d, sz, e, -⟩ | ⟨c, n, e, -⟩ <;> cases e
   exact ⟨hp, h1, h2⟩
 
