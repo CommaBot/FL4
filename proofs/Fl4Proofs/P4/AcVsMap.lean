@@ -732,6 +732,160 @@ theorem storePml4e_link_step {s : State Z} (hp : PasRefined aag s) {slot b : Obj
     · rw [Function.update_of_ne hid] at hi
       exact Or.inl (Or.inr (Or.inl ⟨q, ⟨i, t', at'', r', hu, hi, hq'⟩, e1⟩))
   · simp [VsFrame] at hf
+/-- A cap rebuilt from the cap `c0` in the slot with the same objects and authority, and an ASID of the subject, is `CapPolicyOk` there. -/
+theorem capPolicy_remap {σ : State Z} (hp : PasRefined aag σ) {ctSlot : CslotPtr} {c0 c : Cap}
+    (hs : aag.objAbs ctSlot.1 = aag.subject) (hc0 : capsOfState σ ctSlot = some c0)
+    (hobj : ∀ o, o ∈ objRefsAc c → o ∈ objRefsAc c0) (hauth : ∀ a, a ∈ capAuthConferred c → a ∈ capAuthConferred c0)
+    (hun : ∀ o, o ∈ untypedRange c → o ∈ untypedRange c0) (hrep : ∀ r r', c ≠ .replyCap r r')
+    (hio : ∀ f l o, c ≠ .archObjectCap (.ioPortCap f l o)) (hirq : capIrqsControlled c = ∅)
+    (hasid : ∀ ar a, c = .archObjectCap ar → a ∈ acapAsid ar → aag.asidAbs a = aag.subject) :
+    CapPolicyOk aag σ ctSlot.1 c := by
+  have h0 := CapPolicyOk.of_slot hp hc0
+  exact
+    { objs := fun a o ho ha => h0.objs a o (hobj o ho) (hauth a ha)
+      untyped := fun o ho => h0.untyped o (hun o ho)
+      reply := fun r r' rep t a hc => absurd hc (hrep r r')
+      replyLbl := fun r r' hc => absurd hc (hrep r r')
+      replyGrantOk := fun r r' hc => absurd hc (hrep r r')
+      asid := fun a asid' hc ha => by
+        rw [hs, hasid a asid' hc ha]
+        exact hp.wf.2.1 _
+      irq := fun i hi => by rw [hirq] at hi; exact absurd hi (by simp)
+      io := fun f l o q hc => absurd hc (hio f l o) }
+
+
+/-- **`performPageTableInvocation` of a map** keeps `Integrity` and `PasRefined`: `setCap`, one table link into a subject-owned page directory, the paging-cache flush.
+Premise `[J-x86-link]`: the linked table is a VSpace object, fresh (`FreshTab`), distinct from the table written, and its edges are in the policy; the cap in the slot is the unmapped cap. -/
+theorem pageTableMap_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ) {ctSlot : CslotPtr} {p0 : ObjRef} {m0 : Option (Asid × VSpaceRef)}
+    {asid : Asid} {v : VSpaceRef} {pdSlot : ObjRef} {vspace : ObjRef} {e : PDE}
+    (hs : aag.objAbs ctSlot.1 = aag.subject) (hasid : aag.asidAbs asid = aag.subject)
+    (hc0 : capsOfState σ ctSlot = some (.archObjectCap (.pageTableCap p0 m0)))
+    (hlink : ∃ t at' r kot, e = .pageTablePDE t at' r ∧ ptrFromPAddr t = p0 ∧ σ.kheap p0 = some kot ∧ IsVsObj kot ∧ FreshTab kot ∧
+      (∀ x ∈ VsEdge kot, (aag.objAbs p0, x.2, aag.objAbs x.1) ∈ aag.policy) ∧ pdSlot &&& ~~~(mask pdBits) ≠ p0)
+    (htab : ∃ f, σ.kheap (pdSlot &&& ~~~(mask pdBits)) = some (.archObj (.pageDirectory f)) ∧
+      aag.objAbs (pdSlot &&& ~~~(mask pdBits)) = aag.subject) {y : Unit × State Z}
+    (h : y ∈ ((performPageTableInvocation (.pageTableMap (.archObjectCap (.pageTableCap p0 (some (asid, v)))) ctSlot e pdSlot vspace) : SMonad Z Unit) σ).1) :
+    Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+  unfold performPageTableInvocation at h
+  dsimp only at h
+  refine mapPrefix_step hp hs (capPolicy_remap hp hs hc0 (fun o ho => by simpa [objRefsAc, archObjRefsAc, aobjRef] using ho)
+    (fun a ha => by simpa [capAuthConferred, archCapAuthConferred] using ha) (fun o ho => by simp [untypedRange] at ho)
+    (fun r r' => by simp) (fun f l o => by simp) (by simp [capIrqsControlled])
+    (fun ar a hc ha => by
+      cases hc
+      obtain ⟨v', hv'⟩ := ha
+      rw [← (Prod.mk.inj (Option.some.inj hv')).1, hasid])) ?_ h
+  intro s1 P1 hagree y hy
+  obtain ⟨⟨u2, s2⟩, h3, h4⟩ := bind_mem hy
+  obtain ⟨t, at', r, kot, he, hpt, hkt, hvs, hfr, hlk, hne⟩ := hlink
+  obtain ⟨f, hk, hown⟩ := htab
+  obtain ⟨ko, hko, hnv⟩ := capsOfState_nonVs hc0
+  have hbne : pdSlot &&& ~~~(mask pdBits) ≠ ctSlot.1 := fun e' => by
+    rw [e', hko] at hk; exact hnv (by cases Option.some.inj hk; simp [IsVsObj])
+  have hpne : p0 ≠ ctSlot.1 := fun e' => by
+    rw [e', hko] at hkt; exact hnv (by cases Option.some.inj hkt; exact hvs)
+  subst he
+  have hkt1 : s1.kheap p0 = some kot := by rw [hagree.1 _ hpne]; exact hkt
+  have hedge : (aag.objAbs (pdSlot &&& ~~~(mask pdBits)), Auth.control, aag.objAbs p0) ∈ aag.policy := by
+    have := hp.objs _ _ _ (.caps ctSlot (.archObjectCap (.pageTableCap p0 m0)) p0 .control hc0
+      (by simp [objRefsAc, archObjRefsAc, aobjRef]) (by simp [capAuthConferred, archCapAuthConferred]))
+    rwa [hs, ← hown] at this
+  have PS := storePde_link_step P1 rfl (by rw [hagree.1 _ hbne]; exact hk) hown (t := t) (by rw [hpt]; exact hne)
+    (by rw [hpt]; exact hkt1) hfr (by rw [hpt]; exact hedge) (by rw [hpt]; exact hlk) h3
+  obtain ⟨⟨a1, s3⟩, h5, h6⟩ := bind_mem h4
+  have hs3 : s3 = s2 := (Prod.mk.inj (pure_mem h5)).2
+  rw [hs3] at h6
+  have PS2 := psc_step PS.2 h6
+  exact ⟨Integrity.trans PS.1 PS2.int, PS2.pas⟩
+
+/-- **`performPageDirectoryInvocation` of a map** keeps `Integrity` and `PasRefined`: `setCap`, one table link into a subject-owned pd pointer table, the paging-cache flush.
+Premise `[J-x86-link]`: the linked table is a VSpace object, fresh (`FreshTab`), distinct from the table written, and its edges are in the policy; the cap in the slot is the unmapped cap. -/
+theorem pageDirectoryMap_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ) {ctSlot : CslotPtr} {p0 : ObjRef} {m0 : Option (Asid × VSpaceRef)}
+    {asid : Asid} {v : VSpaceRef} {pdptSlot : ObjRef} {vspace : ObjRef} {e : PDPTE}
+    (hs : aag.objAbs ctSlot.1 = aag.subject) (hasid : aag.asidAbs asid = aag.subject)
+    (hc0 : capsOfState σ ctSlot = some (.archObjectCap (.pageDirectoryCap p0 m0)))
+    (hlink : ∃ t at' r kot, e = .pageDirectoryPDPTE t at' r ∧ ptrFromPAddr t = p0 ∧ σ.kheap p0 = some kot ∧ IsVsObj kot ∧ FreshTab kot ∧
+      (∀ x ∈ VsEdge kot, (aag.objAbs p0, x.2, aag.objAbs x.1) ∈ aag.policy) ∧ pdptSlot &&& ~~~(mask pdptBits) ≠ p0)
+    (htab : ∃ f, σ.kheap (pdptSlot &&& ~~~(mask pdptBits)) = some (.archObj (.pdPointerTable f)) ∧
+      aag.objAbs (pdptSlot &&& ~~~(mask pdptBits)) = aag.subject) {y : Unit × State Z}
+    (h : y ∈ ((performPageDirectoryInvocation (.pageDirectoryMap (.archObjectCap (.pageDirectoryCap p0 (some (asid, v)))) ctSlot e pdptSlot vspace) : SMonad Z Unit) σ).1) :
+    Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+  unfold performPageDirectoryInvocation at h
+  dsimp only at h
+  refine mapPrefix_step hp hs (capPolicy_remap hp hs hc0 (fun o ho => by simpa [objRefsAc, archObjRefsAc, aobjRef] using ho)
+    (fun a ha => by simpa [capAuthConferred, archCapAuthConferred] using ha) (fun o ho => by simp [untypedRange] at ho)
+    (fun r r' => by simp) (fun f l o => by simp) (by simp [capIrqsControlled])
+    (fun ar a hc ha => by
+      cases hc
+      obtain ⟨v', hv'⟩ := ha
+      rw [← (Prod.mk.inj (Option.some.inj hv')).1, hasid])) ?_ h
+  intro s1 P1 hagree y hy
+  obtain ⟨⟨u2, s2⟩, h3, h4⟩ := bind_mem hy
+  obtain ⟨t, at', r, kot, he, hpt, hkt, hvs, hfr, hlk, hne⟩ := hlink
+  obtain ⟨f, hk, hown⟩ := htab
+  obtain ⟨ko, hko, hnv⟩ := capsOfState_nonVs hc0
+  have hbne : pdptSlot &&& ~~~(mask pdptBits) ≠ ctSlot.1 := fun e' => by
+    rw [e', hko] at hk; exact hnv (by cases Option.some.inj hk; simp [IsVsObj])
+  have hpne : p0 ≠ ctSlot.1 := fun e' => by
+    rw [e', hko] at hkt; exact hnv (by cases Option.some.inj hkt; exact hvs)
+  subst he
+  have hkt1 : s1.kheap p0 = some kot := by rw [hagree.1 _ hpne]; exact hkt
+  have hedge : (aag.objAbs (pdptSlot &&& ~~~(mask pdptBits)), Auth.control, aag.objAbs p0) ∈ aag.policy := by
+    have := hp.objs _ _ _ (.caps ctSlot (.archObjectCap (.pageDirectoryCap p0 m0)) p0 .control hc0
+      (by simp [objRefsAc, archObjRefsAc, aobjRef]) (by simp [capAuthConferred, archCapAuthConferred]))
+    rwa [hs, ← hown] at this
+  have PS := storePdpte_link_step P1 rfl (by rw [hagree.1 _ hbne]; exact hk) hown (t := t) (by rw [hpt]; exact hne)
+    (by rw [hpt]; exact hkt1) hfr (by rw [hpt]; exact hedge) (by rw [hpt]; exact hlk) h3
+  obtain ⟨⟨a1, s3⟩, h5, h6⟩ := bind_mem h4
+  have hs3 : s3 = s2 := (Prod.mk.inj (pure_mem h5)).2
+  rw [hs3] at h6
+  have PS2 := psc_step PS.2 h6
+  exact ⟨Integrity.trans PS.1 PS2.int, PS2.pas⟩
+
+/-- **`performPdptInvocation` of a map** keeps `Integrity` and `PasRefined`: `setCap`, one table link into a subject-owned PML4, the paging-cache flush.
+Premise `[J-x86-link]`: the linked table is a VSpace object, fresh (`FreshTab`), distinct from the table written, and its edges are in the policy; the cap in the slot is the unmapped cap. -/
+theorem pdptMap_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ) {ctSlot : CslotPtr} {p0 : ObjRef} {m0 : Option (Asid × VSpaceRef)}
+    {asid : Asid} {v : VSpaceRef} {pml4Slot : ObjRef} {vspace : ObjRef} {e : PML4E}
+    (hs : aag.objAbs ctSlot.1 = aag.subject) (hasid : aag.asidAbs asid = aag.subject)
+    (hc0 : capsOfState σ ctSlot = some (.archObjectCap (.pdPointerTableCap p0 m0)))
+    (hlink : ∃ t at' r kot, e = .pdPointerTablePML4E t at' r ∧ ptrFromPAddr t = p0 ∧ σ.kheap p0 = some kot ∧ IsVsObj kot ∧ FreshTab kot ∧
+      (∀ x ∈ VsEdge kot, (aag.objAbs p0, x.2, aag.objAbs x.1) ∈ aag.policy) ∧ pml4Slot &&& ~~~(mask pml4Bits) ≠ p0)
+    (htab : ∃ f, σ.kheap (pml4Slot &&& ~~~(mask pml4Bits)) = some (.archObj (.pageMapL4 f)) ∧
+      aag.objAbs (pml4Slot &&& ~~~(mask pml4Bits)) = aag.subject) {y : Unit × State Z}
+    (h : y ∈ ((performPdptInvocation (.pdptMap (.archObjectCap (.pdPointerTableCap p0 (some (asid, v)))) ctSlot e pml4Slot vspace) : SMonad Z Unit) σ).1) :
+    Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+  unfold performPdptInvocation at h
+  dsimp only at h
+  refine mapPrefix_step hp hs (capPolicy_remap hp hs hc0 (fun o ho => by simpa [objRefsAc, archObjRefsAc, aobjRef] using ho)
+    (fun a ha => by simpa [capAuthConferred, archCapAuthConferred] using ha) (fun o ho => by simp [untypedRange] at ho)
+    (fun r r' => by simp) (fun f l o => by simp) (by simp [capIrqsControlled])
+    (fun ar a hc ha => by
+      cases hc
+      obtain ⟨v', hv'⟩ := ha
+      rw [← (Prod.mk.inj (Option.some.inj hv')).1, hasid])) ?_ h
+  intro s1 P1 hagree y hy
+  obtain ⟨⟨u2, s2⟩, h3, h4⟩ := bind_mem hy
+  obtain ⟨t, at', r, kot, he, hpt, hkt, hvs, hfr, hlk, hne⟩ := hlink
+  obtain ⟨f, hk, hown⟩ := htab
+  obtain ⟨ko, hko, hnv⟩ := capsOfState_nonVs hc0
+  have hbne : pml4Slot &&& ~~~(mask pml4Bits) ≠ ctSlot.1 := fun e' => by
+    rw [e', hko] at hk; exact hnv (by cases Option.some.inj hk; simp [IsVsObj])
+  have hpne : p0 ≠ ctSlot.1 := fun e' => by
+    rw [e', hko] at hkt; exact hnv (by cases Option.some.inj hkt; exact hvs)
+  subst he
+  have hkt1 : s1.kheap p0 = some kot := by rw [hagree.1 _ hpne]; exact hkt
+  have hedge : (aag.objAbs (pml4Slot &&& ~~~(mask pml4Bits)), Auth.control, aag.objAbs p0) ∈ aag.policy := by
+    have := hp.objs _ _ _ (.caps ctSlot (.archObjectCap (.pdPointerTableCap p0 m0)) p0 .control hc0
+      (by simp [objRefsAc, archObjRefsAc, aobjRef]) (by simp [capAuthConferred, archCapAuthConferred]))
+    rwa [hs, ← hown] at this
+  have PS := storePml4e_link_step P1 rfl (by rw [hagree.1 _ hbne]; exact hk) hown (t := t) (by rw [hpt]; exact hne)
+    (by rw [hpt]; exact hkt1) hfr (by rw [hpt]; exact hedge) (by rw [hpt]; exact hlk) h3
+  obtain ⟨⟨a1, s3⟩, h5, h6⟩ := bind_mem h4
+  have hs3 : s3 = s2 := (Prod.mk.inj (pure_mem h5)).2
+  rw [hs3] at h6
+  have PS2 := psc_step PS.2 h6
+  exact ⟨Integrity.trans PS.1 PS2.int, PS2.pas⟩
+
 end
 
 end Fl4Proofs.P4
