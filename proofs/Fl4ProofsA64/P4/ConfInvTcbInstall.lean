@@ -15,7 +15,7 @@ import Fl4ProofsA64.P4.ConfSched
 
 namespace Fl4ProofsA64.P4
 
-open Fl4AcBase Fl4SpecA64 Fl4Spec
+open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3.Notif
 open Classical
 
 noncomputable section
@@ -93,7 +93,7 @@ def frameStep (target : ObjRef) (slot : CslotPtr) (frame : Option (Cap × CslotP
         <| capInsert newCap srcSlot (target, tcbCnodeIndex 2)
 
 theorem liftE_noerr {α : Type} {m : SMonad DetExt α} {σ s' : State DetExt} {e : Unit} (h : (Except.error e, s') ∈ ((NonDetE.liftE m : PMonad DetExt α).run σ).1) : False := by
-  obtain ⟨-, -, -, hy⟩ := liftE_mem h
+  obtain ⟨a, s'', hm, hy⟩ := liftE_mem (show _ ∈ ((NonDetE.liftE m : PMonad DetExt α) σ).1 from h)
   cases hy
 
 /-- **`installTcbFrameCap` with a buffer** (l4v `install_tcb_frame_cap_reads_respects`): `capDelete` of slot 2, the `threadSet` of the buffer pointer, the optional frame-cap installation (`frameStep`) and, when the target is the current thread, `rescheduleRequired`
