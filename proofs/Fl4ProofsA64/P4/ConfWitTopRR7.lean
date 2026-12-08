@@ -1,8 +1,9 @@
 /-
-P4 (DESIGN.md §9), confidentiality **C8-A1 S1b, `ConfWitTopRR7` (part)**: the states and the concrete run for a witness of `handleInvocation_rr7` on the `SchedContextConsumed` arm.
+P4 (DESIGN.md §9), confidentiality **C8-A1 S1b, `ConfWitTopRR7`**: a concrete witness of `handleInvocation_rr7` on the `SchedContextConsumed` arm.
 
-Thread `1` (current, context `7`) invokes the context cap on `7` held in slot `[false]` of its CSpace root, the CNode `4`; the two runs differ only in the hidden notification `3`. Here: the pair, `PasRefined`,
-and `hi_S` (`handleInvocation` evaluates to one outcome). The premises of `rr7` on these states and the witness theorem are not here yet. No [J]/[P]/[W].
+Thread `1` (current, context `7`) invokes the context cap on `7` held in slot `[false]` of its CSpace root, the CNode `4`; the two runs differ only in the hidden notification `3`. `rr7_consumed_witness`:
+its premises hold on the pair, both runs have the outcome, the results are related and the states differ. `RdCtx` / `FfCtx` are the `RdK` contexts (`K := Kd'`, not `⊥`), but `hKe` is vacuous on `Kd'` (`RdK`
+admits no endpoint cap), and the witness states themselves are not `Kd'` states (they hold a context cap): no premise of this arm asks `K` of them. `W := False`. [P] `hcb3 : 3 ≤ resetChunkBits` (opaque).
 -/
 import Fl4ProofsA64.P4.ConfHandleInvC7
 import Fl4ProofsA64.P4.ConfWitTopLive
@@ -226,5 +227,113 @@ theorem hi_S (o : Notification) : (handleInvocation false false false false cp0 
   rw [run_bind_okD (m := performInvocation false false false ivS) (perf_S o)]
   exact runWP tail
 
+/-! ### The premises of `rr7` -/
+abbrev PreS : Invocation → State DetExt → Prop :=
+  TopPre4 wAagS Kd' (Wrst wAagS Kd' (Warch wAagS Kd' (Wc7 wAagS ExL.lo fun _ _ => False))) false false false
+theorem tk_S {σ : State DetExt} {st : ThreadState} {c : SchedContext} (ht : ∀ p x, σ.kheap p = some (.tcb x) → p = 1 ∧ x = tS st)
+    (h7 : σ.kheap 7 = some (.schedContext c 0)) (hc : c.scSporadic = false) : TcbOk wAagS σ := fun p x sc hp hs => by
+  obtain ⟨-, rfl⟩ := ht p x hp
+  obtain rfl : (7 : ObjRef) = sc := Option.some.inj hs
+  exact ⟨fun _ => canRead_lo (Or.inr rfl), c, 0, h7, hc⟩
+theorem rP_tcb (o : Notification) : ∀ p x, (rP o).kheap p = some (.tcb x) → p = 1 ∧ x = tS .restart := fun p x h => by
+  by_cases hp : p = 7
+  · subst hp; simp [rP, updK_kheap] at h
+  · rw [rP, updK_kheap, Function.update_of_ne hp] at h; exact rS_tcb h
+theorem hiTop_S (o : Notification) (ho : o.ntfnSc = none) : HiTopP wAagS Kd' PreS false false false false cp0 (rS .running o) := by
+  have k := rS_k .running o
+  have kr := rS_k .restart o
+  have hk : (rS .running o).kheap (rS .running o).curThread = some (.tcb (tS .running)) := k.1
+  have own : wAagS.objAbs 1 = wAagS.subject := lo_R (Or.inl rfl)
+  have nobuf : ∀ b, ipcBufOfA false (tS .running) = some b → False := fun b hb => by simp [ipcBufOfA, tS, setReg, tLc, tLo, tcbF, defaultTcb] at hb
+  have nc : ∀ sl c, capsOfState (rS .running o) sl = some c → c = .nullCap ∨ c = cU ∨ c = capS := fun sl c h => (rS_caps h).2
+  have e1 : restartS (rS .running o) 1 (tS .running) = rS .restart o := by
+    show stsAct (updK (rS .running o) 1 (.tcb {tS .running with tcbState := .restart})) 1 = _
+    rw [rS_restart]; exact sch_S (Or.inr rfl) kr.1 kr.2.2.1 rfl rfl
+  refine ⟨mS, ?_⟩
+  exact
+    { cur := rfl
+      di :=
+        { refined := rS_refined .running o (Or.inl rfl) ho
+          qcap :=
+            { epCap := fun sl p b r _ h => by rcases nc _ _ h with h | h | h <;> simp [cU, capS] at h
+              ntfnCap := fun sl p b r _ h => by rcases nc _ _ h with h | h | h <;> simp [cU, capS] at h
+              replyCap := fun sl r rr _ h => by rcases nc _ _ h with h | h | h <;> simp [cU, capS] at h }
+          own := own, thread := ⟨_, hk⟩
+          send := fun ep R cg cgr hcp _ => by
+            obtain ⟨sl, b, hcap, -, -⟩ := hcp.cap
+            rcases nc _ _ hcap with h | h | h <;> simp [cU, capS] at h
+          ntfn := fun sl n b R hh _ => by rcases nc _ _ hh.cap with h | h | h <;> simp [cU, capS] at h
+          reply := fun sl r R hh => by rcases nc _ _ hh.cap with h | h | h <;> simp [cU, capS] at h
+          noSwitch := fun p hp => by have e : (rS .running o).schedulerAction = .resumeCurThread := rfl; rw [e] at hp; cases hp }
+      tk := tk_S (fun p x h => rS_tcb h) k.2.2.1 rfl
+      tcb := ⟨_, hk, rfl, fun b hb => (nobuf b hb).elim⟩
+      bound := fun sl sc scp sc' n t hh h1 h2 => by
+        rcases nc _ _ hh.cap with h | h | h <;> simp [cU, capS] at h
+        obtain ⟨e7, -⟩ := h
+        rw [e7] at h1; have e8 := h1.symm.trans k.2.2.1; cases e8
+        obtain rfl : (1 : ObjRef) = t := Option.some.inj h2
+        exact canRead_lo (Or.inl rfl)
+      flt := fun f hf => by
+        have hf2 : (Except.error f, rS .running o) ∈ ((frontM 1 cp0 mS : FMonad DetExt (CslotPtr × Cap × List (Cap × CslotPtr) × Option ObjRef)).run (rS .running o)).1 := hf
+        rw [front_S k.1 k.2.1] at hf2
+        cases (Prod.mk.inj (Set.mem_singleton_iff.mp hf2)).1
+      err := fun e => ⟨_, hk, fun p hp => (nobuf p hp).elim⟩
+      fin := fun a oper hf hd => by
+        have hf2 : (Except.ok a, rS .running o) ∈ ((frontM 1 cp0 mS : FMonad DetExt (CslotPtr × Cap × List (Cap × CslotPtr) × Option ObjRef)).run (rS .running o)).1 := hf
+        rw [front_S k.1 k.2.1] at hf2
+        obtain rfl : a = aS := Except.ok.inj (Prod.mk.inj (Set.mem_singleton_iff.mp hf2)).1
+        have hd2 : (Except.ok oper, rS .running o) ∈ ((decStep false cp0 1 mS aS : SEMonad DetExt Invocation).run (rS .running o)).1 := hd
+        rw [dec_S k.1] at hd2
+        obtain rfl : oper = ivS := Except.ok.inj (Prod.mk.inj (Set.mem_singleton_iff.mp hd2)).1
+        refine ⟨_, k.1, tk_S (fun p x h => rS_tcb h) k.2.2.1 rfl, own, ⟨?_, fun y hy r hr => ?_⟩⟩
+        · show PreS ivS (restartS (rS .running o) 1 (tS .running))
+          rw [e1]
+          exact ⟨fun h => h.elim, fun _ => ⟨fun h => h.elim, fun _ => ⟨canRead_lo (Or.inr rfl), scT, 0, kr.2.2.1⟩⟩⟩
+        · change y ∈ ((performInvocation false false false ivS : PMonad DetExt (List Data)) (restartS (rS .running o) 1 (tS .running))).1 at hy
+          rw [e1, perf_S] at hy
+          obtain rfl := Set.mem_singleton_iff.mp hy
+          have p1 : (rP o).kheap 1 = some (.tcb (tS .restart)) := by rw [rP, updK_kheap, Function.update_of_ne (by decide)]; exact kr.1
+          exact ⟨tk_S (c := scC) (rP_tcb o) (by simp [rP, updK_kheap]) rfl, tS .restart, p1, fun p hp => (nobuf p hp).elim⟩ }
+theorem dr_S (o : Notification) (τ : State DetExt) : DecRel wAagS (rS .running o).curThread cp0 (rS .running o) τ where
+  fin sl th h := by rcases (rS_caps h).2 with h | h | h <;> simp [cU, capS] at h
+  arch slot cap hl label args ci a ex hcap := by
+    have hl2 : (Except.ok (cap, slot), rS .running o) ∈ ((lookupCapAndSlot (Z := DetExt) 1 cp0 : LFMonad DetExt (Cap × CslotPtr)).run (rS .running o)).1 := hl
+    have k := rS_k .running o
+    have hr : (lookupSlotForThread (Z := DetExt) 1 (dataToCptr 0)).run (rS .running o) = ({(.ok (slotU, []), rS .running o)}, False) := by
+      rw [lookupSlotForThread_eqD k.1]
+      show (resolveAddressBits' (Z := DetExt) (.cnodeCap 4 1 gU, dataToCptr 0)).run _ = _
+      rw [resolve_leafD (by simp [gU]) (by decide) (by decide) (by decide)]
+      have : (4, (((dataToCptr 0).drop gU.length).take 1)) = slotU := by decide
+      rw [this]
+    have e : (lookupCapAndSlot (Z := DetExt) 1 cp0).run (rS .running o) = ({(Except.ok (capS, slotU), rS .running o)}, False) := by
+      unfold lookupCapAndSlot
+      rw [run_bind_okA hr]; dsimp only
+      rw [run_bind_okA (run_liftEA (show getCap (Z := DetExt) slotU (rS .running o) = ({(capS, rS .running o)}, False) from
+        getCap_cnodeD k.2.1 csS_wf (show csS [false] = some capS by simp [csS])))]
+      rfl
+    rw [e] at hl2
+    obtain ⟨rfl, -⟩ := Prod.mk.inj (Except.ok.inj (Prod.mk.inj (Set.mem_singleton_iff.mp hl2)).1)
+    simp [capS] at hcap
+/-- `rr7`'s `hKe` on `Kd'`: vacuous, `RdK` admits no endpoint cap. -/
+theorem hKe_S : ∀ σ : State DetExt, Kd' σ → ∀ q r b g, capsOfState σ q = some (.endpointCap r b g) → wAagS.objAbs q.1 = wAagS.subject →
+    wAagS.canRead r ∧ ∃ z, σ.kheap r = some (.endpoint z) ∧ CbInv wAagS r σ z.epQueue := fun σ hK q r b g hc _ => by
+  rcases hK.1 q (.endpointCap r b g) hc with h | ⟨⟨_, _, _, h⟩, -⟩ <;> cases h
+/-- **`handleInvocation_rr7`, witnessed** on `SchedContextConsumed`: every premise holds on the two states, both runs have the outcome, the results are related and the states differ. -/
+theorem rr7_consumed_witness (hcb3 : 3 ≤ resetChunkBits) (o o' : Notification) (ho : o.ntfnSc = none) (ho' : o'.ntfnSc = none) (hne : o ≠ o') :
+    PolicyWfNI wAagS ∧ PasRefined wAagS (rS .running o) ∧ PasRefined wAagS (rS .running o') ∧
+    ∃ x y : Except Unit Unit × State DetExt,
+      x ∈ ((handleInvocation false false false false cp0 : PMonad DetExt Unit) (rS .running o)).1 ∧
+      y ∈ ((handleInvocation false false false false cp0 : PMonad DetExt Unit) (rS .running o')).1 ∧
+      x.1 = y.1 ∧ ReadsEquiv wAagS x.2 y.2 ∧ AffectsEquiv wAagS ExL.lo x.2 y.2 ∧ x.2 ≠ y.2 := by
+  have run : ∀ o, ((Except.ok () : Except Unit Unit), rF o) ∈ ((handleInvocation false false false false cp0 : PMonad DetExt Unit) (rS .running o)).1 := fun o => by
+    show _ ∈ ((handleInvocation false false false false cp0 : PMonad DetExt Unit).run (rS .running o)).1
+    rw [hi_S]; exact Set.mem_singleton _
+  have k3 : ∀ o, (rF o).kheap 3 = some (.notification o) := fun o => by
+    rw [rF, updK_kheap, Function.update_of_ne (by decide), rP, updK_kheap, Function.update_of_ne (by decide)]; exact (rS_k .restart o).2.2.2
+  have r := handleInvocation_rr7 wAagS ExL.lo (K := Kd') (rdCtx_rdK' wAagS_wfNI ExL.lo) ffCtx_rdK' hcb3 hKe_S (fun _ _ => False) false false false false cp0
+    (fun _ _ _ _ _ _ _ _ _ h => h.elim) (rS_pair o o' hne).1 (rS_pair o o' hne).2.1 (dr_S o _) (hiTop_S o ho) (hiTop_S o' ho') _ (run o) _ (run o')
+  refine ⟨wAagS_wfNI, rS_refined _ o (Or.inl rfl) ho, rS_refined _ o' (Or.inl rfl) ho', _, _, run o, run o', r.1, r.2.1, r.2.2, fun h => hne ?_⟩
+  have h' : (rF o).kheap 3 = (rF o').kheap 3 := congrArg (fun σ : State DetExt => σ.kheap 3) h
+  rw [k3, k3] at h'; cases h'; rfl
 end
 end Fl4ProofsA64.P4
