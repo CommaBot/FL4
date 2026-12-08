@@ -1,0 +1,99 @@
+/-
+P4 (DESIGN.md §9), confidentiality **C4, `RdGood` / `recDel_fin` on `DetExt`** (the unary invariants of the recursive delete, transported along `trunc`).
+
+`recDelBZ_trunc` (`ConfTruncSim`) turns an outcome of the preemption-free `rec_del` at `Z = DetExt` into an outcome of `recDelB` at `Z = Unit` from the truncated start; `rdB_good` (`ConfInvRecDel`, from `AcFinRec.recDel_fin`) gives that
+outcome `RdGood`. `PasRefined` is invariant under `trunc` (`pasRefined_trunc`: the policy relations read the abstract state only), so `RdGoodD` is `RdGood` of the truncation with `PasRefined` read at the `DetExt` states.
+`RdGoodD` has `PasRefined` and `K` (at the truncation) of the outcome state and `RdRes`; **`Integrity` is not transported** (the relational induction of `ConfInvRecDel` uses `PasRefined`/`K`; a `trunc` transfer of the `IntegritySubjects` fields is
+not needed by any consumer in this line).
+
+Named premises: `hFn` [P] (the `DetExt` finaliser truncates to the `Unit` one `FnU`, which is `FinOk`: the `FinOk`/`FinStable` of `AcFinRec`). No [J]/[W].
+-/
+import Fl4ProofsA64.P4.ConfTruncSim
+import Fl4ProofsA64.P4.ConfInvRecDel
+
+namespace Fl4ProofsA64.P4
+
+open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3
+open Classical
+
+noncomputable section
+
+variable {L : Type}
+
+theorem recDelFBZ_unit (Fn : FinFnA) : recDelFBZ (Z := Unit) Fn = recDelFB Fn := rfl
+
+theorem recDelBZ_unit (Fn : FinFnA) : recDelBZ (Z := Unit) Fn = recDelB Fn := by
+  unfold recDelBZ recDelB
+  rw [recDelFBZ_unit]
+
+/-! ### `PasRefined` is invariant under `trunc` -/
+
+theorem stateObjsToPolicy_trunc {σ : State DetExt} {x : ObjRef} {a : Auth} {y : ObjRef} :
+    StateObjsToPolicy (trunc σ) x a y ↔ StateObjsToPolicy σ x a y := by
+  constructor <;> intro h <;> cases h <;> first
+    | (apply StateObjsToPolicy.caps <;> assumption)
+    | (apply StateObjsToPolicy.untyped <;> assumption)
+    | (apply StateObjsToPolicy.threadSt <;> assumption)
+    | (apply StateObjsToPolicy.bound <;> assumption)
+    | (apply StateObjsToPolicy.cdt <;> assumption)
+    | (apply StateObjsToPolicy.cdtDel <;> assumption)
+    | (apply StateObjsToPolicy.hrefTcb <;> assumption)
+    | (apply StateObjsToPolicy.hrefVcpu <;> assumption)
+    | (apply StateObjsToPolicy.runTcb <;> assumption)
+    | (apply StateObjsToPolicy.runVcpu <;> assumption)
+    | (apply StateObjsToPolicy.scTcb <;> assumption)
+    | (apply StateObjsToPolicy.tcbSc <;> assumption)
+    | (apply StateObjsToPolicy.ntfnSc <;> assumption)
+    | (apply StateObjsToPolicy.replyCapTcb <;> assumption)
+    | (apply StateObjsToPolicy.scReply <;> assumption)
+    | (apply StateObjsToPolicy.replyTcb <;> assumption)
+    | (apply StateObjsToPolicy.vref <;> assumption)
+    | (apply StateObjsToPolicy.scYieldFrom <;> assumption)
+
+theorem stateAsidsToPolicy_trunc {aag : PASA L} {σ : State DetExt} {l : L} {a : Auth} {l' : L} :
+    StateAsidsToPolicy aag (trunc σ) l a l' ↔ StateAsidsToPolicy aag σ l a l' := by
+  constructor <;> intro h <;> cases h <;> first
+    | (apply StateAsidsToPolicy.asid <;> assumption)
+    | (apply StateAsidsToPolicy.pool <;> assumption)
+    | (apply StateAsidsToPolicy.lookup <;> assumption)
+
+theorem stateIrqsToPolicy_trunc {aag : PASA L} {σ : State DetExt} {l : L} {a : Auth} {l' : L} :
+    StateIrqsToPolicy aag (trunc σ) l a l' ↔ StateIrqsToPolicy aag σ l a l' := by
+  constructor <;> intro h <;> cases h <;> (apply StateIrqsToPolicy.controlled <;> assumption)
+
+theorem pasRefined_trunc {aag : PASA L} {σ : State DetExt} : PasRefined aag (trunc σ) ↔ PasRefined aag σ := by
+  constructor
+  · intro h
+    exact { wf := h.wf, irqMap := h.irqMap, domMap := h.domMap, objs := fun x a y hh => h.objs x a y (stateObjsToPolicy_trunc.2 hh),
+            asids := fun l a l' hh => h.asids l a l' (stateAsidsToPolicy_trunc.2 hh),
+            irqs := fun l a l' hh => h.irqs l a l' (stateIrqsToPolicy_trunc.2 hh),
+            replyCapLabel := h.replyCapLabel, recvReplyLabel := h.recvReplyLabel, replyGrantLabel := h.replyGrantLabel }
+  · intro h
+    exact { wf := h.wf, irqMap := h.irqMap, domMap := h.domMap, objs := fun x a y hh => h.objs x a y (stateObjsToPolicy_trunc.1 hh),
+            asids := fun l a l' hh => h.asids l a l' (stateAsidsToPolicy_trunc.1 hh),
+            irqs := fun l a l' hh => h.irqs l a l' (stateIrqsToPolicy_trunc.1 hh),
+            replyCapLabel := h.replyCapLabel, recvReplyLabel := h.recvReplyLabel, replyGrantLabel := h.replyGrantLabel }
+
+/-! ### `RdGood` on `DetExt` -/
+
+/-- The postcondition at a `DetExt` outcome state. -/
+def FinPostD (aag : PASA L) (K : State Unit → Prop) (σ' : State DetExt) : Prop := PasRefined aag σ' ∧ K (trunc σ')
+
+/-- The induction statement of `rec_del` at `DetExt`. -/
+def RdGoodD (aag : PASA L) (K : State Unit → Prop) (c : RecDelCall) (σ : State DetExt)
+    (y : Except Unit (Bool × Cap) × State DetExt) : Prop :=
+  PasRefined aag σ → K (trunc σ) → RdPre aag c → FinPostD aag K y.2 ∧ RdRes aag c y.1
+
+/-- **`recDel_fin` on `DetExt`** (preemption-free executions). -/
+theorem recDelB_fin_D {aag : PASA L} {K : State Unit → Prop} {FnU : FinFnA} {FnD : Cap → Bool → SMonad DetExt (Cap × Cap)}
+    (hF : FinOk aag K FnU) (hS : FinStable aag K) (hFn : ∀ cap b, TS (FnD cap b) (FnU cap b)) {c : RecDelCall} {σ : State DetExt}
+    {y : Except Unit (Bool × Cap) × State DetExt} (hy : y ∈ ((recDelBZ FnD c).run σ).1) : RdGoodD aag K c σ y := by
+  intro hp hk hpre
+  have h1 := recDelBZ_trunc hFn c σ y.1 y.2 hy
+  rw [recDelBZ_unit] at h1
+  have h2 := rdB_good hF hS (σ := trunc σ) (y := (y.1, trunc y.2)) h1 (pasRefined_trunc.2 hp) hk hpre
+  exact ⟨⟨pasRefined_trunc.1 h2.1.2.1, h2.1.2.2⟩, h2.2⟩
+
+end
+
+end Fl4ProofsA64.P4

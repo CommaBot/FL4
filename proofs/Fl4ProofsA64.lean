@@ -2930,6 +2930,7 @@ import Fl4ProofsA64.P4.ConfInvTcbCopy
 import Fl4ProofsA64.P4.ConfInvTcbSusp
 import Fl4ProofsA64.P4.ConfInvTcbRestart
 import Fl4ProofsA64.P4.ConfTruncSim
+import Fl4ProofsA64.P4.ConfTruncRd
 import Fl4ProofsA64.P4.ConfWitTcb
 import Fl4ProofsA64.P4.ConfWitReplyRecv
 import Fl4ProofsA64.P4.ConfReplyTop
