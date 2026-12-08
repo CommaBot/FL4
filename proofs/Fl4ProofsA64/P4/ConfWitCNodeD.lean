@@ -45,6 +45,11 @@ theorem doExtendedOp_memD {σ σ'' : State DetExt} {eop : NonDet DetState Unit} 
     ((), { σ with exst := σ''.exst }) ∈ ((doExtendedOp eop : SMonad DetExt Unit) σ).1 :=
   ⟨(σ, σ), Set.mem_singleton _, ⟨(((), σ''), σ), ⟨h, rfl⟩, rfl⟩⟩
 
+theorem NEat.doExt_bind {eop : NonDet DetState Unit} {g : Unit → NonDet (State DetExt) Unit} {s : State DetExt} (hne : NEat eop s)
+    (hg : ∀ s', NEat (g ()) s') : NEat (doExtendedOp eop >>= g) s := by
+  obtain ⟨⟨u, σ''⟩, h⟩ := hne
+  exact NEat.bind_of () _ (doExtendedOp_memD h) (hg _)
+
 theorem assertOpt_some_memD {α : Type} {o : Option α} {a : α} (h : o = some a) (σ : State DetExt) :
     (a, σ) ∈ ((NonDet.assertOpt o : NonDet (State DetExt) α) σ).1 := by
   rw [h]; rfl
@@ -52,7 +57,7 @@ theorem assertOpt_some_memD {α : Type} {o : Option α} {a : α} (h : o = some a
 theorem setCap_cnode_memD {σ : State DetExt} {p : ObjRef} {r : Nat} {cs : CnodeContents} {idx : List Bool} (a : Cap)
     (hk : σ.kheap p = some (.cnode r cs)) (hwf : wellFormedCnodeN r cs) (hl : idx.length = r) :
     ((), { σ with kheap := Function.update σ.kheap p (some (.cnode r (Function.update cs idx (some a)))) }) ∈
-      (setCap a (p, idx) σ : SMonad DetExt Unit).1 := by
+      ((setCap a (p, idx) : SMonad DetExt Unit) σ).1 := by
   have hd : idx ∈ dom cs := by rw [hwf]; exact hl
   have hty : aType (.cnode r cs) = aType (.cnode r (Function.update cs idx (some a))) := by
     simp only [aType, hwf, wf_updA a hwf hl, ↓reduceIte]
@@ -72,11 +77,11 @@ theorem capMove_ne {σ s1 s2 : State DetExt} {newCap : Cap} {src dest : CslotPtr
   refine NEat.bind_of () s1 h1 (NEat.bind_of () s2 h2 ?_)
   refine NEat.bind_of (s2.cdt src) s2 (Set.mem_singleton _) (NEat.bind_of (s2.cdt dest) s2 (Set.mem_singleton _)
     (NEat.bind_of s2.cdt s2 (Set.mem_singleton _) (NEat.bind_of (s2.cdt src) s2 (Set.mem_singleton _) (NEat.bind_of _ s2 (Set.mem_singleton _) ?_))))
-  refine NEat.bind_of s2 s2 (Set.mem_singleton _) (NEat.bind_of () _ (Set.mem_singleton _) ?_)
-  obtain ⟨⟨u, σ''⟩, hσ⟩ := capMoveExt_ne s2 src dest (s2.cdt src) (s2.cdt dest)
-  refine NEat.bind_of () _ (doExtendedOp_memD hσ) ?_
-  refine NEat.bind_of _ _ (Set.mem_singleton _) (NEat.bind_of () _ ⟨(_, _), Set.mem_singleton _, Set.mem_singleton _⟩ ?_)
-  exact ⟨_, ⟨(_, _), Set.mem_singleton _, ⟨(_, _), Set.mem_singleton _, Set.mem_singleton _⟩⟩⟩
+  refine NEat.bind_of () _ ⟨(s2, s2), Set.mem_singleton _, Set.mem_singleton _⟩ ?_
+  refine NEat.doExt_bind (capMoveExt_ne _ _ _ _ _) fun s' => ?_
+  refine NEat.bind_of s'.isOriginalCap s' (Set.mem_singleton _) ?_
+  refine NEat.bind_of () _ ⟨(s'.isOriginalCap, s'), Set.mem_singleton _, Set.mem_singleton _⟩ ?_
+  exact ⟨_, ⟨(_, _), Set.mem_singleton _, Set.mem_singleton _⟩⟩
 
 end
 
