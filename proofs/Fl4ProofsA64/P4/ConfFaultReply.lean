@@ -182,6 +182,66 @@ theorem doReplyTransfer_fault_out {aag : PASA L} {p r d : ObjRef} {f : Fault} {g
   · simpa only [updK] using fun e => h.dcur (by rw [← hcur]; exact e)
 
 
+/-! ### Equivalence -/
+
+theorem specMrsA_congr (regs : Register → Word) (sbo : Option ObjRef) {um um' : Word → Word8} (len : Nat)
+    (h : ∀ sb, sbo = some sb → ∀ k, k < 128 → loadWordAtA um (bufAddrA sb k) = loadWordAtA um' (bufAddrA sb k)) :
+    specMrsA regs sbo um len = specMrsA regs sbo um' len := by
+  unfold specMrsA
+  cases sbo with
+  | none => rfl
+  | some sb =>
+    congr 2
+    apply List.map_congr_left
+    intro k hk
+    exact h sb rfl k (by simp only [List.mem_range'] at hk; omega)
+
+theorem frObj_nonArch (f : Fault) (σ : State Unit) (p d : ObjRef) : NonArch (frObj f σ p d) := by
+  unfold frObj; exact NonArch.tcb _
+
+theorem frObj_congr {aag : PASA L} {s0 t0 : State Unit} (hI : ReadsEquiv aag s0 t0) (f : Fault) {p d : ObjRef} {xp : Tcb}
+    (hp : s0.kheap p = some (.tcb xp)) (hq : t0.kheap p = some (.tcb xp)) (hd : tcbD s0 d = tcbD t0 d)
+    (hbuf : ∀ sb, ipcBufOfA false xp = some sb → sb.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧ ∀ a ∈ ptrRange sb msgAlignBits, aag.canRead a) :
+    frObj f s0 p d = frObj f t0 p d := by
+  have hm : ∀ (regs : Register → Word) (len : Nat), specMrsA regs (ipcBufOfA false xp) s0.machineState.underlyingMemory len =
+      specMrsA regs (ipcBufOfA false xp) t0.machineState.underlyingMemory len := fun regs len =>
+    specMrsA_congr regs _ len fun sb hs k hk => by
+      obtain ⟨hnw, hrd⟩ := hbuf sb hs
+      exact loadWordAt_congr fun i hi => mem_eq_of_obs hI (bufWord_readable hnw hrd hk hi)
+  unfold frObj
+  simp only [tcbD_eq hp, tcbD_eq hq, hd, hm]
+
+/-- **The fault arm of the Reply respects reads**: the sender `p` is readable (its registers, and its buffer words by the head). -/
+theorem faultReply_reads_respects (aag : PASA L) (l : L) (p r d : ObjRef) (f : Fault) (g : Bool) (hp : aag.canRead p) :
+    ReadsRespects aag l (FaultReplyHead aag p r d f) (doReplyTransfer p r g : SMonad Unit Unit) := by
+  refine ReadsRespects.of_outcome_unit aag l (fun σ => faultReplyStep σ p r d f)
+    (fun σ h => congrArg Prod.fst (doReplyTransfer_fault_out h)) (fun s t hI hA hs ht => ?_)
+  obtain ⟨ys, hys, -⟩ := hs.reply
+  obtain ⟨yt, hyt, -⟩ := ht.reply
+  obtain ⟨xs, hxs, -⟩ := hs.caller
+  obtain ⟨xt, hxt, -⟩ := ht.caller
+  obtain ⟨ps, hps, hbs⟩ := hs.sender
+  obtain ⟨pt, hpt, -⟩ := ht.sender
+  have rs : r ≠ p := fun e => by rw [e, hps] at hys; cases hys
+  have rt : r ≠ p := fun e => by rw [e, hpt] at hyt; cases hyt
+  have U := unlinkStep_equiv hI hA hys hyt hxs hxt
+  have ps0 : (unlinkStep s d r).kheap p = some (.tcb ps) := by rw [unlinkStep_kheap_ne hs.pd rs.symm]; exact hps
+  have pt0 : (unlinkStep t d r).kheap p = some (.tcb pt) := by rw [unlinkStep_kheap_ne ht.pd rt.symm]; exact hpt
+  have ds0 : (unlinkStep s d r).kheap d = some (.tcb { xs with tcbState := .inactive }) := by
+    have rd : r ≠ d := fun e => by rw [e, hxs] at hys; cases hys
+    rw [unlinkStep_facts hys hxs, blockStep_kheap, Function.update_self]
+  have dt0 : (unlinkStep t d r).kheap d = some (.tcb { xt with tcbState := .inactive }) := by
+    rw [unlinkStep_facts hyt hxt, blockStep_kheap, Function.update_self]
+  unfold faultReplyStep
+  exact write2_equiv U.1 U.2 d (frObj_nonArch f _ p d) (frObj_nonArch f _ p d) fun h => by
+    have ed := kheap_eq_of_obs U.1 U.2 h
+    rw [ds0, dt0] at ed
+    have ep := kheap_eq_of_obs U.1 U.2 (Or.inl hp : aag.canRead p ∨ aag.canAffect l p)
+    rw [ps0, pt0] at ep
+    simp only [Option.some.injEq, KernelObject.tcb.injEq] at ep
+    subst ep
+    exact frObj_congr U.1 f ps0 pt0 (by rw [tcbD_eq ds0, tcbD_eq dt0]; simpa using ed) fun sb hsb => (hbs sb hsb).2
+
 end
 
 end Fl4ProofsA64.P4
