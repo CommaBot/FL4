@@ -121,6 +121,53 @@ theorem σJ_links (a : ArchTcb) : Links (σJ a) where
         rcases σJ_tcb h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> cases hy
         exact ⟨scK, 0, rfl, rfl⟩ }
 
+/-- The five reached table addresses read as in `σV`. -/
+theorem σJ_asV (a : ArchTcb) {q : ObjRef} (h : q = vP ∨ q = vR ∨ q = v3 ∨ q = v2 ∨ q = v1) : (σJ a).kheap q = σV.kheap q := by
+  rcases h with rfl | rfl | rfl | rfl | rfl <;> rfl
+
+theorem σJ_reach {a : ArchTcb} {q : ObjRef} (h : VsReach (σJ a) q) : VsReach σV q := by
+  induction h with
+  | pool hi p f ht hk => exact .pool hi p f ht (σJ_asV a (Or.inl (σV_tab ht).2) ▸ hk)
+  | root pl r ko _ hk he ih => exact .root pl r ko ih (σJ_asV a (σV_reach ih) ▸ hk) he
+  | child q p ko _ hk ht ih => exact .child q p ko ih (σJ_asV a (σV_reach ih) ▸ hk) ht
+
+theorem σJ_rootAligned (a : ArchTcb) : RootAlignedA (σJ a) := fun hi pl ko r ht hk he =>
+  σV_rootAligned hi pl ko r ht (σJ_asV a (Or.inl (σV_tab ht).2) ▸ hk) he
+
+theorem σJ_vsAligned (a : ArchTcb) : VsAligned (σJ a) := fun q ko p hr hk ht =>
+  σV_vsAligned q ko p (σJ_reach hr) (σJ_asV a (σV_reach (σJ_reach hr)) ▸ hk) ht
+
+set_option hygiene false in
+local macro "capJ " h:term : tactic => `(tactic| rcases σJ_cap $h with e | e | e | e | e | e | e | ⟨ac, hac, e⟩ <;> cases e)
+
+theorem σJ_fin (a : ArchTcb) : FinK (σJ a) where
+  epCap _ _ _ _ _ h := by
+    capJ h
+    exact ⟨.sendEP [uK], rfl, fun u hu => by rw [List.mem_singleton.1 hu]; exact ⟨tcbU, rfl, rfl⟩⟩
+  ntfnCap _ _ _ _ _ h := by
+    capJ h
+    refine ⟨ntfnK, rfl, fun q hq u hu => ?_, fun t ht => ?_⟩
+    · cases hq; rw [List.mem_singleton.1 hu]; exact ⟨tcbT, rfl, rfl⟩
+    · cases ht; exact ⟨tcbT, rfl, rfl⟩
+  replyCap _ _ _ _ h := by
+    capJ h
+    exact ⟨_, rfl, fun t ht => by cases ht; exact ⟨tcbV, rfl, Or.inl rfl⟩⟩
+  frame _ _ _ _ _ _ _ _ h := by
+    capJ h
+    simp [capsV] at hac
+    rcases hac with ⟨-, rfl, -, -, rfl, -⟩ | ⟨-, rfl, -, -, rfl, -⟩ <;> decide
+  rootAligned := σJ_rootAligned a
+  vsAligned := σJ_vsAligned a
+  capVa c hc ac a' v e m := by
+    obtain ⟨_, _, h⟩ := hc
+    subst e
+    capJ h
+    simp [capsV] at hac
+    rcases hac with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp only [MappedAt] at m
+    all_goals (obtain ⟨-, rfl⟩ := m; unfold UserPml4; decide)
+
+theorem σJ_fin'' (a : ArchTcb) : FinK'' (σJ a) := ⟨⟨σJ_fin a, σJ_blkQ a⟩, σJ_links a⟩
+
 end
 
 end Fl4Proofs.P4
