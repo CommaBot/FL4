@@ -5,7 +5,7 @@ P4 (DESIGN.md §9), confidentiality **C5 Slice D, stage D1b: `handleRecv` respec
 an endpoint cap with the receive right goes to `receiveIpc` (no Reply cap, or the Reply cap `lookupReply` returns, which is `NdSimE` too), a notification cap with the receive right goes to the `receiveSignal`
 of a non-active notification (`ConfWait` poll, `ConfWaitBlock` block), everything else is the fault `missingCapability`. Every error is handled by `handleFault thread` at the unchanged state.
 
-Premises (all named): **[P] `hF`**: `handleFault th e` respects reads under `TopInv ∧ curThread = th` (Slice A's `handleFault_rr`). **[S] `RecvArm`**: the state shape the receive needs at the looked-up cap
+Premises (all named): **[S] `FhInv`**: every `TopInv` state's current thread has an `FhOk` fault handler (null, or an endpoint with no receiver; single-state; `handleFault_null_rr`/`handleFault_ep_rr`). **[S] `RecvArm`**: the state shape the receive needs at the looked-up cap
 (`RecvPreI` / `RecvReplyPreI` for an endpoint, `NtfnArm` for a notification: the notification is readable, the subject has `receive` to it and it is not active). `EpCapPre` is **derived** from the cap lookup
 (`lookupCap_epCapPre`). Declared limits: `NBRecv` (`isBlocking = false`, `canReply = true`) has no covered reply receive (`hnb`); the active-notification receive is not covered.
 -/
@@ -13,6 +13,7 @@ import Fl4ProofsA64.P4.ConfTopPre
 import Fl4ProofsA64.P4.ConfDecodeBase
 import Fl4ProofsA64.P4.ConfWait
 import Fl4ProofsA64.P4.ConfWaitBlock
+import Fl4ProofsA64.P4.ConfHandleInv
 
 namespace Fl4ProofsA64.P4
 
@@ -215,10 +216,34 @@ theorem recvBody_runRel (aag : PASA L) (l : L) (b cr : Bool) (hnb : cr = true �
         ⟨hi.refined, hbl rfl⟩ ⟨hi'.refined, hbl' rfl⟩ x hx y hy).2
   all_goals exact RunRel.throw _
 
+/-- The fault handler of `th` is null, or an endpoint with no receiver once `f` is written (single-state; `ConfHandleFault`). -/
+def FhOk (aag : PASA L) (th : ObjRef) (f : Fault) (σ : State Z) : Prop := FhNull th σ ∨ ∃ e, FhEp aag th e f σ
+
+/-- **[S] `FhInv`**: in every `TopInv` state the current thread's fault handler is `FhOk` for every fault (single-state; replaces the former `hF` hook). -/
+def FhInv (aag : PASA L) : Prop := ∀ σ : State DetExt, TopInv aag σ → ∀ f, FhOk aag σ.curThread f σ
+
+/-- **`handleFault th f` respects the equivalence** (`handleFault_null_rr` / `handleFault_ep_rr`; the handlers of two related states agree, `handler_tcb_eq`). -/
+theorem hf_rr (aag : PASA L) (l : L) {u v : State DetExt} (th : ObjRef) (f : Fault) (hown : aag.objAbs th = aag.subject)
+    (hI : ReadsEquiv aag u v) (hA : AffectsEquiv aag l u v) (hu : FhOk aag th f u) (hv : FhOk aag th f v) :
+    ∀ x ∈ (handleFault th f u).1, ∀ y ∈ (handleFault th f v).1, ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := fun x hx y hy => by
+  rcases hu with ⟨x1, hk1, hn1⟩ | ⟨e1, x1, b1, r1, hk1, hh1, hn1⟩ <;> rcases hv with ⟨x2, hk2, hn2⟩ | ⟨e2, x2, b2, r2, hk2, hh2, hn2⟩
+  · exact (handleFault_null_rr aag l th f u v hI hA ⟨x1, hk1, hn1⟩ ⟨x2, hk2, hn2⟩ x hx y hy).2
+  · have e12 := handler_tcb_eq l hI hA hown hk1 hk2
+    rw [e12, hn1] at hh2
+    cases hh2
+  · have e12 := handler_tcb_eq l hI hA hown hk1 hk2
+    rw [e12, hh1] at hn2
+    cases hn2
+  · have e12 := handler_tcb_eq l hI hA hown hk1 hk2
+    rw [e12] at hk2 hh2 hn2
+    rw [hh1] at hh2
+    obtain ⟨rfl, rfl, rfl⟩ := Cap.endpointCap.inj hh2
+    exact (handleFault_ep_rr aag l hown f u v hI hA ⟨x1, b1, r1, hk1, hh1, hn1⟩ ⟨x1, b1, r1, hk2, hh1, hn2⟩ x hx y hy).2
+
 /-- **`handleRecv` respects reads** (module docstring; `hnb` and `hF` are the named premises). -/
 theorem handleRecv_rr (aag : PASA L) (l : L) (b cr : Bool) (hnb : cr = true → b = true)
-    (hF : ∀ th e, ReadsRespects aag l (fun σ : State Z => TopInv aag σ ∧ σ.curThread = th) (handleFault th e)) :
-    ReadsRespects aag l (RecvTop aag b cr) (handleRecv b cr : SMonad Z Unit) := by
+    (hF : FhInv aag) :
+    ReadsRespects aag l (RecvTop aag b cr) (handleRecv b cr : SMonad DetExt Unit) := by
   rw [handleRecv_eq]
   refine ReadsRespects.bind_nd aag l (Pa := fun th σ => RecvTop aag b cr σ ∧ th = σ.curThread)
     (fun s t hI hA hs ht => NdSim.gets hI.curThread) (fun s hs a ha => ⟨hs, (Prod.mk.inj ha).1⟩) (fun th => ?_)
@@ -242,8 +267,11 @@ theorem handleRecv_rr (aag : PASA L) (l : L) (b cr : Bool) (hnb : cr = true → 
     rw [ep1, ev1] at hcap
     exact key hcap
   · intro s t hI hA hs ht x hx y hy
-    exact catch_rr aag l (P := fun σ => TopInv aag σ ∧ σ.curThread = th) hI hA ⟨hs.1, hs.2.1⟩ ⟨ht.1, ht.2.1⟩
-      (recvBody_runRel aag l b cr hnb hI hA hs ht) (fun e => hF th e) x hx y hy
+    have hown : aag.objAbs th = aag.subject := by rw [← hs.2.1]; exact hs.1.own
+    have hP : ∀ σ : State DetExt, TopInv aag σ → σ.curThread = th → ∀ f, FhOk aag th f σ := fun σ h1 h2 f => h2 ▸ hF σ h1 f
+    exact catch_rr aag l (P := fun σ => ∀ f, FhOk aag th f σ) hI hA (hP s hs.1 hs.2.1) (hP t ht.1 ht.2.1)
+      (recvBody_runRel aag l b cr hnb hI hA hs ht)
+      (fun e s' t' hI' hA' hs' ht' x hx y hy => ⟨rfl, hf_rr aag l th e hown hI' hA' (hs' e) (ht' e) x hx y hy⟩) x hx y hy
 
 end
 

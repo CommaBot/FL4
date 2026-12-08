@@ -64,7 +64,7 @@ theorem inv_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdCtx a
 
 /-- **`withoutPreemption (handleRecv b cr)`** respects the equivalence. -/
 theorem recv_rr (aag : PASA L) (l : L) (b cr : Bool) (hnb : cr = true → b = true)
-    (hF : ∀ th e, ReadsRespects aag l (fun σ : State DetExt => TopInv aag σ ∧ σ.curThread = th) (handleFault th e)) {s t : State DetExt}
+    (hF : FhInv aag) {s t : State DetExt}
     (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : RecvTop aag b cr s) (ht : RecvTop aag b cr t) :
     ERun aag l (withoutPreemption (handleRecv b cr : SMonad DetExt Unit) : NonDetE (State DetExt) Unit Unit) s t :=
   ERun.liftE fun x hx y hy => handleRecv_rr aag l b cr hnb hF s t hI hA hs ht x hx y hy
@@ -79,7 +79,7 @@ def InvRecvPre (aag : PASA L) (l : L) (K : State DetExt → Prop) (W : Invocatio
 
 theorem inv_recv_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdCtx aag l K) (c : FfCtx aag K) {W : Invocation → State DetExt → Prop}
     (hW : HwAll aag l W) (b cr : Bool) (hnb : cr = true → b = true) (reg : Register)
-    (hF : ∀ th e, ReadsRespects aag l (fun σ : State DetExt => TopInv aag σ ∧ σ.curThread = th) (handleFault th e)) {s t : State DetExt}
+    (hF : FhInv aag) {s t : State DetExt}
     (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hP : InvRecvPre aag l K W b cr reg s t) :
     ERun aag l (do
       let cptr ← NonDetE.liftE (getCapReg reg : SMonad DetExt CapRef)
@@ -175,7 +175,7 @@ theorem handleCall_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : 
 
 theorem invRecv_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdCtx aag l K) (c : FfCtx aag K) {W : Invocation → State DetExt → Prop}
     (hW : HwAll aag l W) (b cr : Bool) (hnb : cr = true → b = true) (reg : Register)
-    (hF : ∀ th e, ReadsRespects aag l (fun σ : State DetExt => TopInv aag σ ∧ σ.curThread = th) (handleFault th e)) {s t : State DetExt}
+    (hF : FhInv aag) {s t : State DetExt}
     (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hP : InvRecvPre aag l K W b cr reg s t) :
     ERun aag l (do
       let cptr ← withoutPreemption <| getCapReg reg
@@ -187,7 +187,7 @@ theorem invRecv_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdC
 
 section Arms
 variable (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdCtx aag l K) (c : FfCtx aag K) {W : Invocation → State DetExt → Prop}
-  (hW : HwAll aag l W) (hF : ∀ th e, ReadsRespects aag l (fun σ : State DetExt => TopInv aag σ ∧ σ.curThread = th) (handleFault th e))
+  (hW : HwAll aag l W) (hF : FhInv aag)
   {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
 include ctx c hW hF hI hA
 
@@ -247,7 +247,7 @@ structure CbrPre (aag : PASA L) (l : L) (s : State DetExt) : Prop where
 
 section Event
 variable (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdCtx aag l K) (c : FfCtx aag K) {W : Invocation → State DetExt → Prop}
-  (hW : HwAll aag l W) (hF : ∀ th e, ReadsRespects aag l (fun σ : State DetExt => TopInv aag σ ∧ σ.curThread = th) (handleFault th e))
+  (hW : HwAll aag l W) (hF : FhInv aag)
   {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
 include ctx c hW hF hI hA
 
