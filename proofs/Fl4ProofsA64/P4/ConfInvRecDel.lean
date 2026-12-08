@@ -86,7 +86,7 @@ theorem getCap_pair {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEquiv a
   rw [hcaps] at c1
   exact ⟨Option.some.inj (c1.symm.trans c2), e1, e2⟩
 
-theorem liftE_ok {ε α : Type} {σ : State Unit} {m : SMonad Unit α} {a : α} {s' : State Unit}
+theorem liftE_okU {ε α : Type} {σ : State Unit} {m : SMonad Unit α} {a : α} {s' : State Unit}
     (h : (Except.ok a, s') ∈ ((NonDetE.liftE m : NonDetE (State Unit) ε α) σ).1) : (a, s') ∈ (m σ).1 := by
   obtain ⟨a', s'', h', e⟩ := liftE_mem h
   obtain ⟨e1, e2⟩ := Prod.mk.inj e
@@ -123,7 +123,7 @@ theorem returnOk_run {ε α : Type} {σ s1 : State Unit} {a b : α}
 theorem assertE_ok {ε : Type} {P : Prop} {σ s' : State Unit} {u : Unit}
     (h : (Except.ok u, s') ∈ ((NonDetE.assertE P : NonDetE (State Unit) ε Unit) σ).1) : P ∧ s' = σ := by
   unfold NonDetE.assertE at h
-  obtain ⟨hP, e⟩ := liftE_ok h
+  obtain ⟨hP, e⟩ := liftE_okU h
   exact ⟨hP, (Prod.mk.inj e).2⟩
 
 /-- `capSwapForDelete` of two observed slots of one label. -/
@@ -185,8 +185,8 @@ theorem recDelB_step {aag : PASA L} {l : L} {K : State Unit → Prop} {Fn : FinF
         rcases bindE_mem hy1 with ⟨u', t2, g2, hy2⟩ | ⟨e, t2, g2, -⟩
         swap
         · exact (liftE_err g2).elim
-        have h2' := liftE_ok h2
-        have g2' := liftE_ok g2
+        have h2' := liftE_okU h2
+        have g2' := liftE_okU g2
         have ex := returnOkE_mem hx2
         have ey := returnOkE_mem hy2
         subst ex ey
@@ -216,8 +216,8 @@ theorem recDelB_step {aag : PASA L} {l : L} {K : State Unit → Prop} {Fn : FinF
     rcases bindE_mem hy with ⟨capt, t1, g1, hy1⟩ | ⟨e, t1, g1, -⟩
     swap
     · exact (liftE_err g1).elim
-    have h1' := liftE_ok h1
-    have g1' := liftE_ok g1
+    have h1' := liftE_okU h1
+    have g1' := liftE_okU g1
     obtain ⟨hcapeq, hs1, ht1⟩ := getCap_pair R.rd R.af hsl h1' g1'
     obtain ⟨hcap, -⟩ := getCap_memC h1'
     obtain ⟨hcapt, -⟩ := getCap_memC g1'
@@ -240,8 +240,8 @@ theorem recDelB_step {aag : PASA L} {l : L} {K : State Unit → Prop} {Fn : FinF
     rcases bindE_mem hy1 with ⟨fint, t2, g2, hy2⟩ | ⟨e, t2, g2, -⟩
     swap
     · exact (liftE_err g2).elim
-    have e2 : (fin, s2) = (decide (isFinalCap' cap s), s) := liftE_ok h2
-    have e2' : (fint, t2) = (decide (isFinalCap' cap t), t) := liftE_ok g2
+    have e2 : (fin, s2) = (decide (isFinalCap' cap s), s) := liftE_okU h2
+    have e2' : (fint, t2) = (decide (isFinalCap' cap t), t) := liftE_okU g2
     obtain ⟨hf1, hf2⟩ := Prod.mk.inj e2
     obtain ⟨hf1', hf2'⟩ := Prod.mk.inj e2'
     have hag := isFinalCap_agree R.rd R.af cap (ctx.silc s _ cap R.ks hcap hsl) (ctx.silc t _ cap R.kt hcapt hsl)
@@ -256,8 +256,8 @@ theorem recDelB_step {aag : PASA L} {l : L} {K : State Unit → Prop} {Fn : FinF
     rcases bindE_mem hy2 with ⟨res', t3, g3, hy3⟩ | ⟨e, t3, g3, -⟩
     swap
     · exact (liftE_err g3).elim
-    have h3' := liftE_ok h3
-    have g3' := liftE_ok g3
+    have h3' := liftE_okU h3
+    have g3' := liftE_okU g3
     obtain ⟨hres, hI3, hA3⟩ := ctx.fc s t cap _ slot R.rd R.af R.ps R.pt R.ks R.kt hown hcap _ h3' _ g3'
     dsimp only at hres hI3 hA3
     subst hres
@@ -286,7 +286,7 @@ theorem recDelB_step {aag : PASA L} {l : L} {K : State Unit → Prop} {Fn : FinF
       subst ex ey
       refine ⟨rfl, ?_⟩
       obtain ⟨p, cref⟩ := slot
-      exact setCap_rr aag l hI3 hA3 hsl (liftE_ok h4) (liftE_ok g4)
+      exact setCap_rr aag l hI3 hA3 hsl (liftE_okU h4) (liftE_okU g4)
     rw [if_neg hcy] at hx3 hy3
     rcases bindE_mem hx3 with ⟨u, s4, h4, hx4⟩ | ⟨e, s4, h4, -⟩
     swap
@@ -294,8 +294,8 @@ theorem recDelB_step {aag : PASA L} {l : L} {K : State Unit → Prop} {Fn : FinF
     rcases bindE_mem hy3 with ⟨u', t4, g4, hy4⟩ | ⟨e, t4, g4, -⟩
     swap
     · exact (liftE_err g4).elim
-    have h4' := liftE_ok h4
-    have g4' := liftE_ok g4
+    have h4' := liftE_okU h4
+    have g4' := liftE_okU g4
     obtain ⟨-, P4, -⟩ := setCap_step P3 hown C3 h4'
     obtain ⟨-, P4', -⟩ := setCap_step P3' hown C3' g4'
     have K4 := ctx.stable.setCap _ _ _ _ P3 K3 Z3 hown h4'
@@ -376,7 +376,7 @@ theorem recDelB_step {aag : PASA L} {l : L} {K : State Unit → Prop} {Fn : FinF
           have hlab : aag.objAbs (firstCslotOf (.zombie ptr bits (n + 1))).1 = aag.objAbs slot.1 := by
             show aag.objAbs ptr = _
             rw [hptr, hown]
-          obtain ⟨hI3, hA3⟩ := capSwapForDelete_rr aag l R.rd R.af hpr hsl hlab (liftE_ok h3) (liftE_ok g3)
+          obtain ⟨hI3, hA3⟩ := capSwapForDelete_rr aag l R.rd R.af hpr hsl hlab (liftE_okU h3) (liftE_okU g3)
           have ex := returnOkE_mem hx3
           have ey := returnOkE_mem hy3
           subst ex ey
@@ -407,8 +407,8 @@ theorem recDelB_step {aag : PASA L} {l : L} {K : State Unit → Prop} {Fn : FinF
               rcases bindE_mem hy2 with ⟨nc', t3, g3, hy3⟩ | ⟨e, t3, g3, -⟩
               swap
               · exact (liftE_err g3).elim
-              have h3' := liftE_ok h3
-              have g3' := liftE_ok g3
+              have h3' := liftE_okU h3
+              have g3' := liftE_okU g3
               obtain ⟨hnc, hs3, ht3⟩ := getCap_pair hI2 hA2 hsl h3' g3'
               dsimp only at hnc hs3 ht3
               subst hnc
@@ -428,7 +428,7 @@ theorem recDelB_step {aag : PASA L} {l : L} {K : State Unit → Prop} {Fn : FinF
                 subst ex ey
                 refine ⟨rfl, ?_⟩
                 obtain ⟨p, cref⟩ := slot
-                exact setCap_rr aag l hI2 hA2 hsl (liftE_ok h4) (liftE_ok g4)
+                exact setCap_rr aag l hI2 hA2 hsl (liftE_okU h4) (liftE_okU g4)
               · rw [if_neg hn] at hx3 hy3
                 unfold NonDetE.assertE at hx3 hy3
                 rcases bindE_mem hx3 with ⟨u4, s4, h4, hx4⟩ | ⟨e, s4, h4, -⟩
@@ -437,8 +437,8 @@ theorem recDelB_step {aag : PASA L} {l : L} {K : State Unit → Prop} {Fn : FinF
                 rcases bindE_mem hy3 with ⟨u4', t4, g4, hy4⟩ | ⟨e, t4, g4, -⟩
                 swap
                 · exact (liftE_err g4).elim
-                obtain ⟨-, e4⟩ := liftE_ok h4
-                obtain ⟨-, e4'⟩ := liftE_ok g4
+                obtain ⟨-, e4⟩ := liftE_okU h4
+                obtain ⟨-, e4'⟩ := liftE_okU g4
                 have ex := returnOkE_mem hx4
                 have ey := returnOkE_mem hy4
                 have es4 : s4 = s2 := (Prod.mk.inj e4).2
