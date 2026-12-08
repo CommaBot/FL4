@@ -7,12 +7,13 @@ of a non-active notification (`ConfWait` poll, `ConfWaitBlock` block), everythin
 
 Premises (all named): **[S] `FhOk`** (a field of `RecvTop`): the current thread's fault handler is null, or an endpoint with no receiver, for every fault (single-state; `handleFault_null_rr`/`handleFault_ep_rr`). **[S] `RecvArm`**: the state shape the receive needs at the looked-up cap
 (`RecvPreI` / `RecvReplyPreI` for an endpoint, `NtfnArm` for a notification: the notification is readable, the subject has `receive` to it and it is not active). `EpCapPre` is **derived** from the cap lookup
-(`lookupCap_epCapPre`). Declared limits: `NBRecv` (`isBlocking = false`, `canReply = true`) has no covered reply receive (`hnb`); the active-notification receive is not covered.
+(`lookupCap_epCapPre`). Declared limit: the active-notification receive is not covered. (`NBRecv`, `isBlocking = false` with a Reply cap, is covered by `ConfTopRecvNb`.)
 -/
 import Fl4ProofsA64.P4.ConfTopPre
 import Fl4ProofsA64.P4.ConfDecodeBase
 import Fl4ProofsA64.P4.ConfWait
 import Fl4ProofsA64.P4.ConfWaitBlock
+import Fl4ProofsA64.P4.ConfTopRecvNb
 import Fl4ProofsA64.P4.ConfHandleInv
 
 namespace Fl4ProofsA64.P4
@@ -130,7 +131,7 @@ def FhOk (aag : PASA L) (th : ObjRef) (f : Fault) (σ : State Z) : Prop := FhNul
 def RecvArm (aag : PASA L) (b cr : Bool) (th : ObjRef) (cap : Cap) (σ : State Z) : Prop :=
   match cap with
   | .endpointCap e _ R => AllowRecv ∈ R → (cr = false → RecvPreI th e b σ) ∧
-      (cr = true → ∀ r m, (Except.ok (.replyCap r m), σ) ∈ (ExceptT.run (lookupReply : FMonad Z Cap) σ).1 → RecvReplyPreI th e r σ)
+      (cr = true → ∀ r m, (Except.ok (.replyCap r m), σ) ∈ (ExceptT.run (lookupReply : FMonad Z Cap) σ).1 → RecvReplyPreIb b th e r σ)
   | .notificationCap n _ R => AllowRecv ∈ R → NtfnArm aag b th n σ
   | _ => True
 
@@ -172,7 +173,7 @@ theorem handleRecv_eq (b cr : Bool) : (handleRecv b cr : SMonad Z Unit) =
         NonDetE.catch (recvBodyM b cr thread epCptr) (handleFault thread)) := rfl
 
 /-- **The body's two runs** (module docstring). -/
-theorem recvBody_runRel (aag : PASA L) (l : L) (b cr : Bool) (hnb : cr = true → b = true) {th : ObjRef} {cptr : CapRef} {s t : State Z}
+theorem recvBody_runRel (aag : PASA L) (l : L) (b cr : Bool) {th : ObjRef} {cptr : CapRef} {s t : State Z}
     (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : BodyPre aag b cr th cptr s) (ht : BodyPre aag b cr th cptr t) :
     RunRel aag l (recvBodyM b cr th cptr) s t := by
   obtain ⟨hi, hc, hs'⟩ := hs
@@ -198,13 +199,15 @@ theorem recvBody_runRel (aag : PASA L) (l : L) (b cr : Bool) (hnb : cr = true �
       refine RunRel.liftE ?_
       intro x hx y hy
       exact (receiveIpc_inv_reads_respects aag l b badge R th e hown hR s t hI hA ⟨eps, hs1 rfl⟩ ⟨ept, ht1 rfl⟩ x hx y hy).2
-    · obtain rfl := hnb rfl
-      refine RunRel.bind_nd (lookupReply_sim hI hA hi) (fun rc hrs hrt => ?_)
+    · refine RunRel.bind_nd (lookupReply_sim hI hA hi) (fun rc hrs hrt => ?_)
       obtain ⟨r, m, rfl⟩ := lookupReply_isReply hrs
       refine RunRel.liftE ?_
       intro x hx y hy
-      exact (receiveIpc_reply_inv_reads_respects aag l badge R m th e r hown hR s t hI hA ⟨eps, hs2 rfl r m hrs⟩
-        ⟨ept, ht2 rfl r m hrt⟩ x hx y hy).2
+      cases b
+      · exact (receiveIpc_reply_nb_inv_reads_respects aag l badge R m th e r hown hR s t hI hA ⟨eps, (hs2 rfl r m hrs).2 rfl⟩
+          ⟨ept, (ht2 rfl r m hrt).2 rfl⟩ x hx y hy).2
+      · exact (receiveIpc_reply_inv_reads_respects aag l badge R m th e r hown hR s t hI hA ⟨eps, (hs2 rfl r m hrs).1 rfl⟩
+          ⟨ept, (ht2 rfl r m hrt).1 rfl⟩ x hx y hy).2
   case notificationCap n badge R =>
     refine RunRel.ite (c := AllowRecv ∈ R) (fun hR => ?_) (fun _ => RunRel.throw _)
     obtain ⟨hcr, hauth, hbl, hpo⟩ := hsA hR
@@ -237,8 +240,8 @@ theorem hf_rr (aag : PASA L) (l : L) {u v : State DetExt} (th : ObjRef) (f : Fau
     obtain ⟨rfl, rfl, rfl⟩ := Cap.endpointCap.inj hh2
     exact (handleFault_ep_rr aag l hown f u v hI hA ⟨x1, b1, r1, hk1, hh1, hn1⟩ ⟨x1, b1, r1, hk2, hh1, hn2⟩ x hx y hy).2
 
-/-- **`handleRecv` respects reads** (module docstring; `hnb` is the named premise). -/
-theorem handleRecv_rr (aag : PASA L) (l : L) (b cr : Bool) (hnb : cr = true → b = true) :
+/-- **`handleRecv` respects reads** (module docstring). -/
+theorem handleRecv_rr (aag : PASA L) (l : L) (b cr : Bool) :
     ReadsRespects aag l (RecvTop aag b cr) (handleRecv b cr : SMonad DetExt Unit) := by
   rw [handleRecv_eq]
   refine ReadsRespects.bind_nd aag l (Pa := fun th σ => RecvTop aag b cr σ ∧ th = σ.curThread)
@@ -264,7 +267,7 @@ theorem handleRecv_rr (aag : PASA L) (l : L) (b cr : Bool) (hnb : cr = true → 
     exact key hcap
   · intro s t hI hA hs ht x hx y hy
     have hown : aag.objAbs th = aag.subject := by rw [← hs.1.2.1]; exact hs.1.1.own
-    exact catch_rr aag l (P := fun σ => ∀ f, FhOk aag th f σ) hI hA hs.2 ht.2 (recvBody_runRel aag l b cr hnb hI hA hs.1 ht.1)
+    exact catch_rr aag l (P := fun σ => ∀ f, FhOk aag th f σ) hI hA hs.2 ht.2 (recvBody_runRel aag l b cr hI hA hs.1 ht.1)
       (fun e s' t' hI' hA' hs' ht' x hx y hy => ⟨rfl, hf_rr aag l th e hown hI' hA' (hs' e) (ht' e) x hx y hy⟩) x hx y hy
 
 end

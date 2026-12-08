@@ -63,11 +63,11 @@ theorem inv_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdCtx a
   exact handleInvocation_rr aag l ctx c W blocking calling canDonate firstPhase a (fun inv h => hW blocking calling canDonate inv h) hI hA hR hs ht x hx y hy
 
 /-- **`withoutPreemption (handleRecv b cr)`** respects the equivalence. -/
-theorem recv_rr (aag : PASA L) (l : L) (b cr : Bool) (hnb : cr = true → b = true)
+theorem recv_rr (aag : PASA L) (l : L) (b cr : Bool)
     {s t : State DetExt}
     (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : RecvTop aag b cr s) (ht : RecvTop aag b cr t) :
     ERun aag l (withoutPreemption (handleRecv b cr : SMonad DetExt Unit) : NonDetE (State DetExt) Unit Unit) s t :=
-  ERun.liftE fun x hx y hy => handleRecv_rr aag l b cr hnb s t hI hA hs ht x hx y hy
+  ERun.liftE fun x hx y hy => handleRecv_rr aag l b cr s t hI hA hs ht x hx y hy
 
 /-- **`getCapReg reg; handleInvocation …; withoutPreemption (handleRecv b cr)`** respects the equivalence: the receive's precondition holds after the invocation (single-state, per run). -/
 def InvRecvPre (aag : PASA L) (l : L) (K : State DetExt → Prop) (W : Invocation → State DetExt → Prop) (b cr : Bool) (reg : Register) (s t : State DetExt) : Prop :=
@@ -78,7 +78,7 @@ def InvRecvPre (aag : PASA L) (l : L) (K : State DetExt → Prop) (W : Invocatio
     ∀ y ∈ ((handleInvocation false false true true cptr : PMonad DetExt Unit) t).1, y.1 = Except.ok () → RecvTop aag b cr y.2)
 
 theorem inv_recv_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdCtx aag l K) (c : FfCtx aag K) {W : Invocation → State DetExt → Prop}
-    (hW : HwAll aag l W) (b cr : Bool) (hnb : cr = true → b = true) (reg : Register)
+    (hW : HwAll aag l W) (b cr : Bool) (reg : Register)
     {s t : State DetExt}
     (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hP : InvRecvPre aag l K W b cr reg s t) :
     ERun aag l (do
@@ -95,7 +95,7 @@ theorem inv_recv_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : Rd
   obtain ⟨hs, ht, hR⟩ := hP.1.2 a h1'
   refine err_bind aag l (fun x hx y hy => handleInvocation_rr aag l ctx c W false false true true a (fun inv h => hW false false true inv h) hI hA hR hs ht x hx y hy)
     (fun u s1 t1 hs1 ht1 hI1 hA1 => ?_) x hx y hy
-  exact recv_rr aag l b cr hnb hI1 hA1 (hP.2.1 a h1' _ hs1 rfl) (hP.2.2 a h1' _ ht1 rfl)
+  exact recv_rr aag l b cr hI1 hA1 (hP.2.1 a h1' _ hs1 rfl) (hP.2.2 a h1' _ ht1 rfl)
 
 /-- The current thread and scheduling context (single-state): readable, present, the contexts of its switch targets readable. -/
 structure CurPre (aag : PASA L) (s : State DetExt) : Prop where
@@ -159,7 +159,7 @@ def SysPre (aag : PASA L) (l : L) (K : State DetExt → Prop) (W : Invocation �
   | .sysNBSendWait, s, t => InvRecvPre aag l K W true false replyRegister s t
   | .sysWait, s, t => RecvTop aag true false s ∧ RecvTop aag true false t
   | .sysNBWait, s, t => RecvTop aag false false s ∧ RecvTop aag false false t
-  | .sysNBRecv, _, _ => False
+  | .sysNBRecv, s, t => RecvTop aag false true s ∧ RecvTop aag false true t
 
 theorem handleSend_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdCtx aag l K) (c : FfCtx aag K) {W : Invocation → State DetExt → Prop}
     (hW : HwAll aag l W) (bl : Bool) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
@@ -174,7 +174,7 @@ theorem handleCall_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : 
   exact inv_rr aag l ctx c hW true true true false cap_register hI hA hP
 
 theorem invRecv_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdCtx aag l K) (c : FfCtx aag K) {W : Invocation → State DetExt → Prop}
-    (hW : HwAll aag l W) (b cr : Bool) (hnb : cr = true → b = true) (reg : Register)
+    (hW : HwAll aag l W) (b cr : Bool) (reg : Register)
     {s t : State DetExt}
     (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hP : InvRecvPre aag l K W b cr reg s t) :
     ERun aag l (do
@@ -182,7 +182,7 @@ theorem invRecv_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdC
       handleInvocation false false true true cptr
       withoutPreemption <| handleRecv b cr : PMonad DetExt Unit) s t := by
   unfold withoutPreemption
-  exact inv_recv_rr aag l ctx c hW b cr hnb reg hI hA hP
+  exact inv_recv_rr aag l ctx c hW b cr reg hI hA hP
 
 
 section Arms
@@ -201,27 +201,30 @@ theorem arm_call (hP : SysPre aag l K W .sysCall s t) : ERun aag l (sysBody .sys
   handleCall_rr aag l ctx c hW hI hA hP
 
 theorem arm_recv (hP : SysPre aag l K W .sysRecv s t) : ERun aag l (sysBody .sysRecv) s t :=
-  recv_rr aag l true true (fun _ => rfl) hI hA hP.1 hP.2
+  recv_rr aag l true true hI hA hP.1 hP.2
 
 theorem arm_wait (hP : SysPre aag l K W .sysWait s t) : ERun aag l (sysBody .sysWait) s t :=
-  recv_rr aag l true false (fun h => nomatch h) hI hA hP.1 hP.2
+  recv_rr aag l true false hI hA hP.1 hP.2
+
+theorem arm_nbrecv (hP : SysPre aag l K W .sysNBRecv s t) : ERun aag l (sysBody .sysNBRecv) s t :=
+  recv_rr aag l false true hI hA hP.1 hP.2
 
 theorem arm_nbwait (hP : SysPre aag l K W .sysNBWait s t) : ERun aag l (sysBody .sysNBWait) s t :=
-  recv_rr aag l false false (fun h => nomatch h) hI hA hP.1 hP.2
+  recv_rr aag l false false hI hA hP.1 hP.2
 
 theorem arm_yield (hP : SysPre aag l K W .sysYield s t) : ERun aag l (sysBody .sysYield) s t :=
   yield_rr aag l hI hA hP
 
 theorem arm_replyrecv (hP : SysPre aag l K W .sysReplyRecv s t) : ERun aag l (sysBody .sysReplyRecv) s t :=
-  invRecv_rr aag l ctx c hW true true (fun _ => rfl) replyRegister hI hA hP
+  invRecv_rr aag l ctx c hW true true replyRegister hI hA hP
 
 theorem arm_nbsendrecv (hP : SysPre aag l K W .sysNBSendRecv s t) : ERun aag l (sysBody .sysNBSendRecv) s t :=
-  invRecv_rr aag l ctx c hW true true (fun _ => rfl) nbsendRecvDest hI hA hP
+  invRecv_rr aag l ctx c hW true true nbsendRecvDest hI hA hP
 
 theorem arm_nbsendwait (hP : SysPre aag l K W .sysNBSendWait s t) : ERun aag l (sysBody .sysNBSendWait) s t :=
-  invRecv_rr aag l ctx c hW true false (fun h => nomatch h) replyRegister hI hA hP
+  invRecv_rr aag l ctx c hW true false replyRegister hI hA hP
 
-/-- **Every call's body respects the equivalence** (`NBRecv` is D1's declared limit: no reply receive without blocking). -/
+/-- **Every call's body respects the equivalence** (all eleven). -/
 theorem sysBody_rr (call : Syscall) (hP : SysPre aag l K W call s t) : ERun aag l (sysBody call) s t := by
   cases call
   · exact arm_call aag l ctx c hW hI hA hP
@@ -232,7 +235,7 @@ theorem sysBody_rr (call : Syscall) (hP : SysPre aag l K W call s t) : ERun aag 
   · exact arm_nbsend aag l ctx c hW hI hA hP
   · exact arm_recv aag l ctx c hW hI hA hP
   · exact arm_yield aag l ctx c hW hI hA hP
-  · exact hP.elim
+  · exact arm_nbrecv aag l ctx c hW hI hA hP
   · exact arm_wait aag l ctx c hW hI hA hP
   · exact arm_nbwait aag l ctx c hW hI hA hP
 
@@ -251,7 +254,7 @@ variable (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdCtx aag l K
   {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
 include ctx c hW hI hA
 
-/-- **The `.syscallEvent` arm of `handleEvent` respects the equivalence** (every call but `NBRecv`): the time update, the budget check (`CbrPre` at the updated state `tsF s`), then the call's body
+/-- **The `.syscallEvent` arm of `handleEvent` respects the equivalence** (every call): the time update, the budget check (`CbrPre` at the updated state `tsF s`), then the call's body
 under `SysPre` at the states after the check (single-state, per run, over the check's deterministic outcome). -/
 theorem syscallEvent_rr (call : Syscall) (hC : CbrPre aag l (tsF s))
     (hCT : ∀ u ∈ ((chargeMid (tsF s).consumedTime : SMonad DetExt Unit) (tsF t)).1, PostponePre aag l u.2)
