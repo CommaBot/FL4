@@ -45,8 +45,7 @@ theorem replyUnlinkSc_head_eq {σ : State Unit} {sc r : ObjRef} {c : SchedContex
   rw [if_pos hhd, nd_bind_one (assert_true hys σ), nd_bind_one (updateSchedContext_eq _ hsc)]
   cases tl with
   | nil =>
-    dsimp only
-    simp only [nd_pure_bind']
+    simp only [List.tail_cons, nd_pure_bind']
     rw [setReplySc_eq' none hy1]
     unfold unlinkScHead
     dsimp only
@@ -60,7 +59,7 @@ theorem replyUnlinkSc_head_eq {σ : State Unit} {sc r : ObjRef} {c : SchedContex
     have hy2 : (updK (updK σ sc (.schedContext (scRepliesUpdate List.tail c) n)) r'
         (.reply { y' with replySc := some sc })).kheap r = some (.reply y) := by
       rw [updK_kheap, Function.update_of_ne hr'r.symm]; exact hy1
-    dsimp only
+    simp only [List.tail_cons]
     rw [nd_bind_one (setReplySc_eq' (some sc) hy1'), setReplySc_eq' none hy2]
     unfold unlinkScHead
     dsimp only
