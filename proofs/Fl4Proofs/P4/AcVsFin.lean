@@ -114,7 +114,7 @@ theorem archFin_arm [VsMachP] (H : ArchFinHyp aag) (a : ArchCap) (hv : ∀ v, a 
     · intro _ _
       exact dflt (pure_mem hx')
   rcases core with ⟨e1, P⟩ | ⟨f, l, o, rfl, e⟩
-  · refine ⟨P.1, P.2, hk.keep P.3.1 P.3.2, ?_, ?_, ?_⟩ <;> rw [e1]
+  · refine ⟨P.1, P.2, hk.keep P.3.1 P.3.2.1, ?_, ?_, ?_⟩ <;> rw [e1]
     · exact Or.inl rfl
     · exact CapPolicyOk.nullCap _ _
     · exact CleanupOk.null

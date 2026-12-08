@@ -6,6 +6,7 @@ import Fl4Proofs.P4.AcVsFin
 import Fl4Proofs.P4.AcX86Hw
 import Fl4Proofs.P4.AcCsIns
 import Fl4Proofs.P4.AcFinEmpty
+import Fl4Proofs.P4.AcVsOps
 
 namespace Fl4Proofs.P4
 
@@ -100,6 +101,50 @@ theorem performIoportControl_step {σ : State Z} (hp : PasRefined aag σ) {f l :
         subst this
         exact hpol }) h4
   exact ⟨Integrity.trans I1 I2, P2⟩
+
+/-- Clearing a page cap's mapping data keeps (does not add) its authority. -/
+theorem authDerived_unmapPage {dev : Bool} {base : ObjRef} {R : CapRights} {mt : VMMapType} {sz : VMPageSize}
+    {m : Option (Asid × VSpaceRef)} :
+    AuthDerived (.archObjectCap (.pageCap dev base R .vmNoMap sz none)) (.archObjectCap (.pageCap dev base R mt sz m)) where
+  refs o ho := by simpa [objRefsAc, archObjRefsAc] using ho
+  auth a ha := by simpa [capAuthConferred, archCapAuthConferred] using ha
+  untyped o ho := by simp [untypedRange] at ho
+  reply r r' h := by cases h
+  asid a asid' h ha := by
+    cases h
+    simp [acapAsid] at ha
+  irq i hi := by simp [capIrqsControlled] at hi
+  io f l o q h := by cases h
+
+/-- **`performPageInvocationUnmap`** of a mapped page cap the subject holds keeps `Integrity` and `PasRefined`: `unmapPage` then the cap's mapping data
+is cleared. Premises: the cap's ASID is the subject's and its address is in the user half (`CapVaOk`). -/
+theorem pageUnmap_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ) (hal : VsAligned σ) (hra : RootAlignedA σ)
+    {ctSlot : CslotPtr} (hs : aag.objAbs ctSlot.1 = aag.subject) {dev : Bool} {base : ObjRef} {R : CapRights}
+    {mt : VMMapType} {sz : VMPageSize} {asid : Asid} {vaddr : VSpaceRef}
+    (hcap : capsOfState σ ctSlot = some (.archObjectCap (.pageCap dev base R mt sz (some (asid, vaddr)))))
+    (hasid : aag.asidAbs asid = aag.subject) (hu : UserPml4 (ucast 9 (getPml4Index vaddr))) {x : Unit × State Z}
+    (h : x ∈ ((performPageInvocationUnmap (.pageCap dev base R mt sz (some (asid, vaddr))) ctSlot : SMonad Z Unit) σ).1) :
+    Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
+  unfold performPageInvocationUnmap at h
+  dsimp only at h
+  obtain ⟨⟨u1, s1⟩, h1, h2⟩ := bind_mem h
+  have P1 := unmapPage_piv hp hal hra hasid hu h1
+  obtain ⟨⟨c1, s2⟩, h3, h4⟩ := bind_mem h2
+  unfold NonDet.liftM at h3
+  obtain ⟨⟨c0, s3⟩, hg, hr⟩ := bind_mem h3
+  obtain ⟨hc0, e0⟩ := getCap_memC hg
+  have hold : capsOfState s1 ctSlot = some (.archObjectCap (.pageCap dev base R mt sz (some (asid, vaddr)))) := by
+    rw [P1.ks.2.2 ctSlot]; exact hcap
+  have hc0' : c0 = .archObjectCap (.pageCap dev base R mt sz (some (asid, vaddr))) := by
+    rw [hold] at hc0; exact (Option.some.inj hc0).symm
+  have e3 := pure_mem hr
+  obtain ⟨hc1, hs2⟩ := Prod.mk.inj e3
+  subst hc0'
+  have hs2' : s2 = s1 := hs2.trans e0
+  rw [hs2'] at h4
+  have hpol := ((CapPolicyOk.of_slot P1.pas hold).of_derived (authDerived_unmapPage) (ReplyKeep.refl s1))
+  obtain ⟨I2, P2, -⟩ := setCap_step P1.pas hs hpol (hc1 ▸ h4)
+  exact ⟨Integrity.trans P1.int I2, P2⟩
 
 end
 

@@ -201,7 +201,7 @@ theorem getAsidPool_mem {σ : State Z} {ptr : ObjRef} {y : (AsidLowIndex → Opt
 
 /-- **What `K` reads is kept**: the endpoint / notification / Reply objects, each TCB's state and bound notification, the queue-naming caps and
 the ASID roots' alignment (`ObjKeep`, `CapKeep`; `FinK.keep`). -/
-def KS (σ σ' : State Z) : Prop := ObjKeep σ σ' ∧ CapKeep σ σ'
+def KS (σ σ' : State Z) : Prop := ObjKeep σ σ' ∧ CapKeep σ σ' ∧ ∀ sl, capsOfState σ' sl = capsOfState σ sl
 
 theorem ObjKeep.trans {σ σ' σ'' : State Z} (h1 : ObjKeep σ σ') (h2 : ObjKeep σ' σ'') : ObjKeep σ σ'' where
   ep p y := (h2.ep p y).trans (h1.ep p y)
@@ -213,12 +213,12 @@ theorem ObjKeep.trans {σ σ' σ'' : State Z} (h1 : ObjKeep σ σ') (h2 : ObjKee
     exact ⟨x2, hx2, a2.trans a1, b2.trans b1⟩
   ra h := h2.ra (h1.ra h)
 
-theorem KS.refl (σ : State Z) : KS σ σ := ⟨ObjKeep.of_kheap rfl rfl, CapKeep.of_kheap rfl⟩
+theorem KS.refl (σ : State Z) : KS σ σ := ⟨ObjKeep.of_kheap rfl rfl, CapKeep.of_kheap rfl, fun _ => rfl⟩
 
 theorem KS.trans {σ σ' σ'' : State Z} (h1 : KS σ σ') (h2 : KS σ' σ'') : KS σ σ'' :=
-  ⟨h1.1.trans h2.1, fun c hn hv => h1.2 c hn (h2.2 c hn hv)⟩
+  ⟨h1.1.trans h2.1, fun c hn hv => h1.2.1 c hn (h2.2.1 c hn hv), fun sl => (h2.2.2 sl).trans (h1.2.2 sl)⟩
 
-theorem KS.of_heapSame {σ σ' : State Z} (h : HeapSame σ σ') : KS σ σ' := ⟨ObjKeep.of_kheap h.1 h.2, CapKeep.of_kheap h.1⟩
+theorem KS.of_heapSame {σ σ' : State Z} (h : HeapSame σ σ') : KS σ σ' := ⟨ObjKeep.of_kheap h.1 h.2, CapKeep.of_kheap h.1, fun sl => by unfold capsOfState; rw [h.1]⟩
 
 /-- **A VSpace object replaced by a smaller one keeps `K`'s view.** -/
 theorem KS.of_vsUpd {σ : State Z} {b : ObjRef} {ko ko' : KernelObject} (hold : σ.kheap b = some ko) (hsh : VsObjShrink ko ko') :
@@ -230,7 +230,8 @@ theorem KS.of_vsUpd {σ : State Z} {b : ObjRef} {ko ko' : KernelObject} (hold : 
   have h2 := hn ko' hsh.vs.2
   have hne : ∀ x, x ≠ b → (updHeap σ b ko').kheap x = σ.kheap x := fun x hx => by simp [updHeap, Function.update_of_ne hx]
   have hb : (updHeap σ b ko').kheap b = some ko' := by simp [updHeap]
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_⟩, ?_⟩
+  have hcv : ∀ o, IsVsObj o → ∀ c, capOf o c = none := fun o ho c => by cases o <;> simp_all [IsVsObj, capOf]
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
   · intro p y
     by_cases hp : p = b
     · subst hp; rw [hb, hold]; exact ⟨fun h => absurd (Option.some.inj h) (h2.1 y), fun h => absurd (Option.some.inj h) (h1.1 y)⟩
@@ -263,6 +264,12 @@ theorem KS.of_vsUpd {σ : State Z} {b : ObjRef} {ko ko' : KernelObject} (hold : 
       · exact h2.2.2.2.1 t (Option.some.inj ht)
       · exact h2.2.2.2.2 r cs (Option.some.inj ht)
     exact ⟨sl, by unfold HolderOkA at hh ⊢; rwa [hne _ hp] at hh, by unfold capsOfState at hc ⊢; rwa [hne _ hp] at hc⟩
+  · intro sl
+    by_cases hsl : sl.1 = b
+    · have e1 : capsOfState σ sl = none := by unfold capsOfState; rw [hsl, hold]; exact hcv _ hsh.vs.1 _
+      have e2 : capsOfState (updHeap σ b ko') sl = none := by unfold capsOfState; rw [hsl, hb]; exact hcv _ hsh.vs.2 _
+      rw [e1, e2]
+    · unfold capsOfState; rw [hne _ hsl]
 
 /-- The outcome of a step: `Integrity` from `σ`, `PasRefined` after, and `K`'s view kept. -/
 structure PIVS (aag : PASX L) (σ σ' : State Z) : Prop where
@@ -346,7 +353,8 @@ theorem KS.of_tableLe {σ σ' : State Z} (hk : σ'.kheap = σ.kheap)
      ntfn := fun _ _ => by rw [hk]
      reply := fun _ _ => by rw [hk]
      tcb := fun t x hx => ⟨x, by rw [hk]; exact hx, rfl, rfl⟩
-     ra := fun h hi pl ko r htab hk' hpe => h hi pl ko r (ht _ _ htab) (by rwa [hk] at hk') hpe }, CapKeep.of_kheap hk⟩
+     ra := fun h hi pl ko r htab hk' hpe => h hi pl ko r (ht _ _ htab) (by rwa [hk] at hk') hpe }, CapKeep.of_kheap hk,
+    fun sl => by unfold capsOfState; rw [hk]⟩
 
 /-- **`deleteAsid`** (l4v `delete_asid_pas_refined`): it clears the pool entry of an ASID whose root is `pml4`; the subject needs `control`
 over the entry (`hctl`, for the native root `entry = pml4`: the label of the PML4 the subject's cap names). -/
