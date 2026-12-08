@@ -2927,6 +2927,8 @@ import Fl4ProofsA64.P4.ConfReplyUnlinkSc
 import Fl4ProofsA64.P4.ConfCancelIpc
 import Fl4ProofsA64.P4.ConfWitCancel
 import Fl4ProofsA64.P4.ConfInvCNodeMove
+import Fl4ProofsA64.P4.ConfInvFinal1
+import Fl4ProofsA64.P4.ConfInvFinal2
 import Fl4ProofsA64.P4.ConfWitWait
 import Fl4ProofsA64.P4.ConfSc
 import Fl4ProofsA64.P4.ConfLkpBase
