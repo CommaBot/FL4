@@ -142,6 +142,95 @@ theorem readRegisters_out {σ : State Unit} {src : ObjRef} {x : Tcb} {n : Word} 
 theorem readRegisters_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) :
     ReadsEquiv aag s t ∧ AffectsEquiv aag l s t := ⟨hI, hA⟩
 
+
+/-! ### `writeRegisters` without `restart` -/
+
+theorem zipWithM_setReg_san (b : Bool) : ∀ (rl : List Register) (V : List Word) (u : UserContext),
+    ∃ rs : List Unit, Fl4Spec.NonDet.zipWithM (fun r v => setRegister r (Fl4SpecA64.sanitiseRegister b r v)) rl V u =
+      ({(rs, faultUcA u (frPairs b rl V))}, False)
+  | [], _, _ => ⟨[], rfl⟩
+  | _ :: _, [], _ => ⟨[], rfl⟩
+  | r :: rl, v :: V, u => by
+    obtain ⟨rs, h⟩ := zipWithM_setReg_san b rl V (setRegUc u r (Fl4SpecA64.sanitiseRegister b r v))
+    refine ⟨() :: rs, ?_⟩
+    unfold Fl4Spec.NonDet.zipWithM
+    rw [nd_bind_one' (show setRegister r (Fl4SpecA64.sanitiseRegister b r v) u =
+      ({((), setRegUc u r (Fl4SpecA64.sanitiseRegister b r v))}, False) from rfl), nd_bind_one' h]
+    rfl
+
+/-- The context after `writeRegisters`' `as_user` block. -/
+def wrCtx (b : Bool) (values : List Word) (u : UserContext) : UserContext :=
+  let u1 := faultUcA u (frPairs b (frameRegisters ++ gpRegisters) values)
+  setRegUc u1 .nextIP (u1.userRegs .faultIP)
+
+def wrTcb (x : Tcb) (values : List Word) : Tcb :=
+  { x with tcbArch := archTcbContextSet (wrCtx (decide (x.tcbArch.tcbVcpu ≠ none)) values (archTcbContextGet x.tcbArch)) x.tcbArch }
+
+def wrStep (σ : State Unit) (dest : ObjRef) (x : Tcb) (values : List Word) : State Unit :=
+  if dest = σ.curThread then schedUpd (updK σ dest (.tcb (wrTcb x values))) .chooseNewThread else updK σ dest (.tcb (wrTcb x values))
+
+theorem writeRegisters_out {σ : State Unit} {dest : ObjRef} {x : Tcb} {values : List Word} {a : ArchCopyRegisterSets}
+    (hk : σ.kheap dest = some (.tcb x)) (hs : NoSwitch σ) :
+    ExceptT.run (invokeTcb (Z := Unit) (.writeRegisters dest false values a)) σ = ({(Except.ok [], wrStep σ dest x values)}, False) := by
+  have hf : (do
+        let _ ← Fl4Spec.NonDet.zipWithM (fun r v => setRegister r (Fl4SpecA64.sanitiseRegister (decide (x.tcbArch.tcbVcpu ≠ none)) r v))
+          (frameRegisters ++ gpRegisters) values
+        let pc ← getRestartPC
+        setNextPC pc : UserMonad Unit) (archTcbContextGet x.tcbArch) =
+      ({((), wrCtx (decide (x.tcbArch.tcbVcpu ≠ none)) values (archTcbContextGet x.tcbArch))}, False) := by
+    obtain ⟨rs, h⟩ := zipWithM_setReg_san (decide (x.tcbArch.tcbVcpu ≠ none)) (frameRegisters ++ gpRegisters) values (archTcbContextGet x.tcbArch)
+    rw [nd_bind_one' h]
+    rfl
+  have hc : ∀ o, (updK σ dest o).curThread = σ.curThread := fun _ => rfl
+  have key : ∀ o, rescheduleRequired (Z := Unit) (updK σ dest o) = ({((), schedUpd (updK σ dest o) .chooseNewThread)}, False) :=
+    fun o => rescheduleRequired_eq (fun p => hs p)
+  unfold invokeTcb
+  show NonDet.bind _ (fun a => NonDet.pure (Except.ok a)) σ = _
+  have hm : (do
+        let self ← NonDet.gets fun s : State Unit => s.curThread
+        let b ← archGetSanitiseRegisterInfo (Z := Unit) dest
+        asUser dest <| (do
+          let _ ← Fl4Spec.NonDet.zipWithM (fun r v => setRegister r (Fl4SpecA64.sanitiseRegister b r v))
+            (frameRegisters ++ gpRegisters) values
+          let pc ← getRestartPC
+          setNextPC pc)
+        archPostModifyRegisters self dest
+        NonDet.when false (restart (Z := Unit) dest)
+        NonDet.when (dest = self) rescheduleRequired
+        return [] : SMonad Unit (List Data)) σ = ({([], wrStep σ dest x values)}, False) := by
+    rw [nd_gets_bind, nd_bind_one (archGetSanitise_eq hk)]
+    rw [nd_bind_one (asUser_writeA hk hf)]
+    unfold archPostModifyRegisters
+    erw [nd_pure_bind']
+    unfold NonDet.when wrStep
+    rw [if_neg (by decide)]
+    erw [nd_pure_bind']
+    simp only [hc]
+    by_cases h : dest = σ.curThread
+    · rw [if_pos h, if_pos h, nd_bind_one (key _)]
+      rfl
+    · rw [if_neg h, if_neg h]
+      erw [nd_pure_bind']
+      rfl
+  rw [nd_bind_one' hm]
+  rfl
+
+theorem writeRegisters_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    {dest : ObjRef} {values : List Word} (hown : aag.objAbs dest = aag.subject) {xs xt : Tcb} (hks : s.kheap dest = some (.tcb xs))
+    (hkt : t.kheap dest = some (.tcb xt)) :
+    ReadsEquiv aag (wrStep s dest xs values) (wrStep t dest xt values) ∧ AffectsEquiv aag l (wrStep s dest xs values) (wrStep t dest xt values) := by
+  have e := kheap_eq_of_obs hI hA (Or.inl (canRead_of_owned hown) : aag.canRead dest ∨ aag.canAffect l dest)
+  rw [hks, hkt] at e
+  obtain rfl : xs = xt := by simpa using e
+  have W := write2_equiv hI hA dest (NonArch.tcb (wrTcb xs values)) (NonArch.tcb (wrTcb xs values)) (fun _ => rfl)
+  unfold wrStep
+  rw [← hI.curThread]
+  by_cases h : dest = s.curThread
+  · rw [if_pos h, if_pos h]
+    exact ⟨W.1.schedUpd_same _, W.2.schedUpd_any _ _⟩
+  · rw [if_neg h, if_neg h]
+    exact W
+
 end
 
 end Fl4ProofsA64.P4
