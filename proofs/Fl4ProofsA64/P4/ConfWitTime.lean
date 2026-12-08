@@ -3,7 +3,7 @@ P4 (DESIGN.md §9), confidentiality **freeze-gate witnesses for Slice B (time an
 
 The state `wtS o` is `fixF (emb (wuS o))`: the subject's thread `1` current and running with the scheduling context `7` (`scW 1`: one ready, sufficient refill)
 bound to it, the hidden notification `0` differing between the runs (`o = nIdle` / `nAct`), and the environment fields the base state leaves unspecified fixed:
-`curSc = 7`, `consumedTime = 0`, `domainTime = maxTime` (not expired after `updateTimeStamp`: `MIN_BUDGET < maxTime`), an empty release queue, every IRQ masked, and the machine clock at its cap (`curTime = lastMachineTime = -(getCurrentTimeBuffer+1)`, `timeState = 1`: `updateTimeStamp` on `timeState = 0` leaves the state unchanged whatever `timeOracle` says). `fixF` keeps `ReadsEquiv` / `AffectsEquiv` (the fields it sets are equal in the two runs).
+`curSc = 7`, `consumedTime = 0`, `domainTime = 1`, an empty release queue, every IRQ masked. `fixF` keeps `ReadsEquiv` / `AffectsEquiv` (the fields it sets are equal in the two runs).
 -/
 import Fl4ProofsA64.P4.ConfWitScArm
 import Fl4ProofsA64.P4.ConfPreempt2
@@ -18,15 +18,10 @@ open Classical
 
 noncomputable section
 
-theorem maxTime_ne : maxTime ≠ 0 := fun h => by
-  have := MIN_BUDGET_bound
-  rw [h] at this
-  simp [unat] at this
-
 /-- The environment fields the witness fixes. -/
 def fixF (σ : State DetExt) : State DetExt :=
-  { σ with curSc := 7, consumedTime := 0, domainTime := maxTime, releaseQueue := [], reprogramTimer := false, curTime := -(getCurrentTimeBuffer + 1),
-           machineState := { σ.machineState with irqMasks := fun _ => true, timeState := 1, lastMachineTime := -(getCurrentTimeBuffer + 1) } }
+  { σ with curSc := 7, consumedTime := 0, domainTime := 1, releaseQueue := [],
+           machineState := { σ.machineState with irqMasks := fun _ => true } }
 
 namespace StatesEquivFor
 
@@ -51,7 +46,7 @@ end StatesEquivFor
 
 theorem ReadsEquiv.fixF {L : Type} {aag : PASA L} {s t : State DetExt} (h : ReadsEquiv aag s t) :
     ReadsEquiv aag (Fl4ProofsA64.P4.fixF s) (Fl4ProofsA64.P4.fixF t) :=
-  { h with states := fun d hd => (h.states d hd).fixF, curSc := fun _ => rfl, consumedTime := rfl, domainTime := rfl, curTime := rfl, timeState := rfl, lastMachineTime := rfl, irqMasks := rfl, releaseQueue := rfl }
+  { h with states := fun d hd => (h.states d hd).fixF, curSc := fun _ => rfl, consumedTime := rfl, domainTime := rfl, irqMasks := rfl, releaseQueue := rfl }
 
 theorem AffectsEquiv.fixF {L : Type} {aag : PASA L} {l : L} {s t : State DetExt} (h : AffectsEquiv aag l s t) :
     AffectsEquiv aag l (Fl4ProofsA64.P4.fixF s) (Fl4ProofsA64.P4.fixF t) := fun hc => StatesEquivFor.fixF (h hc)
@@ -90,7 +85,7 @@ theorem AffectsEquiv.timerF {L : Type} {aag : PASA L} {l : L} {s t : State DetEx
 nothing consumed. Exported for the later witnesses (`ConfWitSched`, `ConfWitTopCall`). -/
 def scT : SchedContext :=
   { scPeriod := 10, scBudget := MIN_BUDGET, scConsumed := 0, scTcb := some 1, scNtfn := none,
-    scRefills := [{ rTime := 0, rAmount := MIN_BUDGET }], scRefillMax := 2, scBadge := 0, scYieldFrom := none, scReplies := [], scSporadic := true }
+    scRefills := [{ rTime := 0, rAmount := MIN_BUDGET }], scRefillMax := 2, scBadge := 0, scYieldFrom := none, scReplies := [], scSporadic := false }
 
 theorem scT_obj : WitObj 7 (.schedContext scT 0) :=
   Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨scT, 0, rfl, by decide, (fun t h => by simp [scT] at h; subst h; decide),
@@ -156,7 +151,7 @@ theorem wt_suff_eq : readScRefillSufficient (Z := DetExt) 7 0 (wtS o) = some tru
   simpa [Lookup.oreturn, scT, scW, refillHd, the] using (refill_scW 1 0).2
 
 theorem wt_dom : isCurDomainExpired (wtS o) = false := by
-  simp [isCurDomainExpired, wtS, fixF, maxTime_ne]
+  simp [isCurDomainExpired, wtS, fixF]
 
 /-- **`checkBudget` on the witness state** has the one outcome `true`, the state unchanged (the budget is sufficient, the domain not expired). -/
 theorem wt_cb (x : Bool × State DetExt) : x ∈ ((checkBudget : SMonad DetExt Bool) (wtS o)).1 ↔ x = (true, wtS o) := by
