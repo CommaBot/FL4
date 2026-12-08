@@ -65,7 +65,7 @@ theorem stateObjsToPolicy_trunc {σ : State DetExt} {x : ObjRef} {a : Auth} {y :
     | (apply StateObjsToPolicy.replyCapTcb <;> assumption)
     | (apply StateObjsToPolicy.scReply <;> assumption)
     | (apply StateObjsToPolicy.replyTcb <;> assumption)
-    | (apply StateObjsToPolicy.vref; simpa only [stateVrefs_trunc] using ‹_›)
+    | (apply StateObjsToPolicy.vref; simp only [stateVrefs_trunc] at *; assumption)
     | (apply StateObjsToPolicy.scYieldFrom <;> assumption)
 
 theorem stateAsidsToPolicy_trunc {aag : PASA L} {σ : State DetExt} {l : L} {a : Auth} {l' : L} :
