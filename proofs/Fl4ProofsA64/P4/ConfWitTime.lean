@@ -1,5 +1,5 @@
 /-
-P4 (DESIGN.md §9), confidentiality **freeze-gate witnesses for Slice B (time and budget) at `DetExt`**, one-label policy `wAag gF ExL.lo`.
+P4 (DESIGN.md §9), confidentiality **freeze-gate witnesses for Slice B (time and budget) at `DetExt`**, one-label policy `wAag gD ExL.lo`.
 
 The state `wtS o` is `fixF (emb (wuS o))`: the subject's thread `1` current and running with the scheduling context `7` (`scW 1`: one ready, sufficient refill)
 bound to it, the hidden notification `0` differing between the runs (`o = nIdle` / `nAct`), and the environment fields the base state leaves unspecified fixed:
@@ -7,6 +7,9 @@ bound to it, the hidden notification `0` differing between the runs (`o = nIdle`
 -/
 import Fl4ProofsA64.P4.ConfWitScArm
 import Fl4ProofsA64.P4.ConfPreempt2
+import Fl4ProofsA64.P4.ConfWitRdCtx
+import Fl4ProofsA64.P4.ConfWitPol
+import Fl4ProofsA64.P4.ConfWitTcbPerf
 
 namespace Fl4ProofsA64.P4
 
@@ -65,9 +68,17 @@ theorem scT_tcb : scT.scTcb = some 1 := rfl
 /-- The witness state: `wuS` with the context `7` replaced by `scT`, the environment fields fixed. -/
 def wtS (o : Notification) : State DetExt := fixF (updK (emb (wuS o)) 7 (.schedContext scT 0))
 
-theorem wt_equiv : ReadsEquiv (wAag gF ExL.lo) (wtS nIdle) (wtS nAct) ∧ AffectsEquiv (wAag gF ExL.lo) ExL.lo (wtS nIdle) (wtS nAct) := by
-  have w := write2_equiv wuS_equiv.1 wuS_equiv.2 7 (NonArch.schedContext scT 0) (NonArch.schedContext scT 0) fun _ => rfl
-  exact ⟨w.1.fixF, w.2.fixF⟩
+theorem wsT_pairG : ReadsEquiv (wAag gD ExL.lo) (wsT nIdle) (wsT nAct) ∧ AffectsEquiv (wAag gD ExL.lo) ExL.lo (wsT nIdle) (wsT nAct) := by
+  obtain ⟨hR, hA, -⟩ := jS_pair_gen (wAag gD ExL.lo) ExL.lo rfl gD_hidden (fBase nIdle) (o := nIdle) (o' := nAct) pair_ne
+  exact ⟨(hR.curUpd_same 1).schedUpd_same .resumeCurThread, (hA.curUpd_same 1).schedUpd_any .resumeCurThread .resumeCurThread⟩
+
+theorem wt_equiv : ReadsEquiv (wAag gD ExL.lo) (wtS nIdle) (wtS nAct) ∧ AffectsEquiv (wAag gD ExL.lo) ExL.lo (wtS nIdle) (wtS nAct) := by
+  have P := wsT_pairG
+  have w1 := write2_equiv P.1 P.2 7 (NonArch.schedContext (scW 1) 0) (NonArch.schedContext (scW 1) 0) fun _ => rfl
+  have w2 := write2_equiv w1.1 w1.2 1 (NonArch.tcb { tcbF .running none with tcbSchedContext := some 7 })
+    (NonArch.tcb { tcbF .running none with tcbSchedContext := some 7 }) fun _ => rfl
+  have w3 := write2_equiv (ReadsEquiv.emb w2.1) (AffectsEquiv.emb w2.2) 7 (NonArch.schedContext scT 0) (NonArch.schedContext scT 0) fun _ => rfl
+  exact ⟨w3.1.fixF, w3.2.fixF⟩
 
 section
 variable (o : Notification)
@@ -323,7 +334,7 @@ theorem wt_noto : NoTimeoutPre true (wtS o) := by
   rw [← this]
   simp [tcbF, defaultTcb, isEpCap]
 
-theorem wt_post (ho : o = nIdle ∨ o = nAct) : PostponePre (wAag gF ExL.lo) ExL.lo (wtS o) := by
+theorem wt_post (ho : o = nIdle ∨ o = nAct) : PostponePre (wAag gD ExL.lo) ExL.lo (wtS o) := by
   refine ⟨?_, ?_, ?_⟩
   · intro sc n tp hk hs
     rw [show (wtS o).curSc = 7 from rfl, wt_k7] at hk
@@ -342,8 +353,8 @@ theorem wt_post (ho : o = nIdle ∨ o = nAct) : PostponePre (wAag gF ExL.lo) ExL
       simp [hg] at h'
       obtain ⟨hy0, hw⟩ := WitObj.tcb_inv ((wt_witSt o ho).shape y (.tcb x) (getTcb_kheapZ hg))
       have hs0 := hw.sc sc h'
-      have hyl : (wAag gF ExL.lo).objAbs y = ExL.lo := if_neg hy0
-      have hsl : (wAag gF ExL.lo).objAbs sc = ExL.lo := if_neg hs0
+      have hyl : (wAag gD ExL.lo).objAbs y = ExL.lo := if_neg hy0
+      have hsl : (wAag gD ExL.lo).objAbs sc = ExL.lo := if_neg hs0
       refine ⟨fun _ => canRead_subject (by simpa [wAag] using hsl), fun ha => ⟨ha.1, ?_⟩⟩
       have h2 := ha.2
       rw [hyl] at h2
