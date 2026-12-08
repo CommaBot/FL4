@@ -3144,6 +3144,17 @@ import Fl4ProofsA64.P4.ConfSchedVcpuSil
 import Fl4ProofsA64.P4.ConfWitSchedVcpuA
 import Fl4ProofsA64.P4.ConfWitSchedVcpuB
 import Fl4ProofsA64.P4.ConfSchedVcpu1
+import Fl4ProofsA64.P4.ConfSchedVcpu1b
+import Fl4ProofsA64.P4.ConfSchedVcpuKeep
+import Fl4ProofsA64.P4.ConfSchedVcpu2a
+import Fl4ProofsA64.P4.ConfSchedVcpu2b
+import Fl4ProofsA64.P4.ConfSchedMainV
+import Fl4ProofsA64.P4.ConfSchedSwV
+import Fl4ProofsA64.P4.ConfSchedSwV2
+import Fl4ProofsA64.P4.ConfTopKernelV
+import Fl4ProofsA64.P4.ConfWitSchedVcpuC
+import Fl4ProofsA64.P4.ConfWitSchedVcpuC2
+import Fl4ProofsA64.P4.ConfWitSchedVcpuD
 import Fl4ProofsA64.P4.ConfWitRefill2
 import Fl4ProofsA64.P4.ConfWitTopC7
 import Fl4ProofsA64.P4.ConfWitTopRR7
