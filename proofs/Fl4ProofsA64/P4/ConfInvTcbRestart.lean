@@ -12,7 +12,7 @@ P4 (DESIGN.md §9), confidentiality **C4 invoke, TCB: `restart`** (`invokeTcb`'s
 **Scope premises (all in `RestPre`)**: [S] `NoSwitch` (C5 removes it); [S] the context is not sporadic (`ConfRefill`, deferred, removes it);
 [S] `RefillOk`: the head refill is ready and sufficient, so `schedContextResume` does nothing (otherwise it postpones the thread to the release queue);
 [P] the context's `scTcb` is the thread, its refill list is not empty, and the context is readable (derivable from `PasRefined`, `PasRefined.canRead_sc`);
-[P] `hkeep` of `restart_reads_respects`: `cancelIpc` keeps the thread's TCB, its context and the context's object (`CancelKeepA`).
+[P] in `RestStart`: `cancelIpc` from this state keeps the thread's TCB, its context and the context's object (`CancelKeepA`).
 No [J]/[W].
 -/
 import Fl4ProofsA64.P4.ConfTcbBaseD
