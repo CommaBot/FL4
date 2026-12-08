@@ -71,7 +71,6 @@ theorem schedContextUnbindTcb_eq {σ : State DetExt} {scp t : ObjRef} {c : Sched
     rw [scuTail_eq hne hsc hk]
     unfold scuStep donMid
     rw [if_neg h]
-    rfl
 
 theorem donMid_equiv {aag : PASA L} {l : L} {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (f : ObjRef) (xf : Tcb) :
     ReadsEquiv aag (donMid s f xf) (donMid t f xf) ∧ AffectsEquiv aag l (donMid s f xf) (donMid t f xf) := by
@@ -112,6 +111,16 @@ theorem schedContextUnbindTcb_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI
 
 /-! ### Bind -/
 
+theorem ifActive_nopD {σ : State DetExt} {scp : ObjRef} {c : SchedContext} {n : Nat}
+    (hk : σ.kheap scp = some (.schedContext c n)) (hs : c.scSporadic = false) :
+    ifSporadicActiveCurScTestRefillUnblockCheck (Z := DetExt) (some scp) σ = ({((), σ)}, False) := by
+  unfold ifSporadicActiveCurScTestRefillUnblockCheck ifCondRefillUnblockCheck
+  simp only [NonDet.maybeM]
+  rw [nd_bind_one (getSchedContext_eq' hk), nd_gets_bind, nd_pure_bind']
+  unfold NonDet.when
+  rw [if_neg (fun h => by simp [hs] at h)]
+  exact np_D σ
+
 /-- The state after the two reference writes of `schedContextBindTcb scp t`. -/
 def scbMid (σ : State DetExt) (scp t : ObjRef) (c : SchedContext) (n : Nat) (x : Tcb) : State DetExt :=
   updK (updK σ t (.tcb (tcbSchedContextUpdate (fun _ => some scp) x))) scp (.schedContext (scTcbUpdate (fun _ => some t) c) n)
@@ -135,7 +144,7 @@ theorem bindMid_ksc (σ : State DetExt) (scp t : ObjRef) (c : SchedContext) (n :
 
 theorem schedulable_bind {σ : State DetExt} {scp t : ObjRef} {c : SchedContext} {n : Nat} {x : Tcb} (hne : scp ≠ t) :
     schedulable t (scbMid σ scp t c n x) = true ↔ (runnable x.tcbState = true ∧ scActive c = true ∧ t ∉ σ.releaseQueue) := by
-  have k := bindMid_kt (σ := σ) (c := c) (n := n) hne
+  have k := bindMid_kt (σ := σ) (c := c) (n := n) (x := x) hne
   have s := bindMid_ksc σ scp t c n x
   have e : (scbMid σ scp t c n x).releaseQueue = σ.releaseQueue := rfl
   have a : scActive (scTcbUpdate (fun _ => some t) c) = scActive c := rfl
@@ -149,7 +158,7 @@ def ScbPre (scp t : ObjRef) (σ : State DetExt) : Prop :=
 theorem scbRest_eq {σ : State DetExt} {scp t : ObjRef} {c : SchedContext} {n : Nat} {x : Tcb}
     (hxs : x.tcbSchedContext = none) (hst : scp ≠ t) (hspor : c.scSporadic = false) (hne : c.scRefills ≠ [])
     (hr1 : refillReady σ.curTime (refillHd c) = true) (hr2 : refillSufficient 0 (refillHd c) = true) (hq : NoSwitch σ) :
-    (do ifSporadicCurScTestRefillUnblockCheck (some scp)
+    (do ifSporadicActiveCurScTestRefillUnblockCheck (some scp)
         schedContextResume scp
         let sched ← NonDet.gets (schedulable t)
         NonDet.when sched <| do
@@ -159,7 +168,7 @@ theorem scbRest_eq {σ : State DetExt} {scp t : ObjRef} {c : SchedContext} {n : 
   have k2 := bindMid_kt (σ := σ) (c := c) (n := n) (x := x) hst
   have hne' : (scTcbUpdate (fun _ => some t) c).scRefills ≠ [] := hne
   have hsp' : (scTcbUpdate (fun _ => some t) c).scSporadic = false := hspor
-  rw [nd_bind_one (ifSporadic_nopD s2 hsp')]
+  rw [nd_bind_one (ifActive_nopD s2 hsp')]
   have hrs : ∀ ts, ¬(runnable ts = true ∧ scActive (scTcbUpdate (fun _ => some t) c) = true ∧
       ¬(refillReady (scbMid σ scp t c n x).curTime (refillHd (scTcbUpdate (fun _ => some t) c)) = true ∧
         refillSufficient 0 (refillHd (scTcbUpdate (fun _ => some t) c)) = true)) := fun ts h => h.2.2 ⟨hr1, hr2⟩
