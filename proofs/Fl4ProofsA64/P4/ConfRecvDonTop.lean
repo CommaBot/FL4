@@ -8,7 +8,7 @@ The sender's context is named by its TCB (readable), so the choice `∃ sc` is u
 be paired across runs (`sendHeadG_sco_unique`).
 
 **Scope preconditions** are the fields of `RecvScHead` / `DonRecvCall` ([S] `NoSwitch`, non-sporadic (to be removed by
-`ConfRefill` (deferred)), `FreshStack`; removal lines not yet set for the first and the last). No [J]/[P]/[W].
+`ConfRefill` (deferred)); `FreshStack` is removed: a non-empty reply stack is handled, with the context readable; the removal line of `NoSwitch` is not yet set). No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfRecvTop
 import Fl4ProofsA64.P4.ConfRecvDonate

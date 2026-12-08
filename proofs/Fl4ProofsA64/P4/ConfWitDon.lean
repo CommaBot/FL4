@@ -1,7 +1,7 @@
 /-
 P4 (DESIGN.md §9), confidentiality **scheduling-context witnesses** (donation round 2): the family `jS` of `ConfWitFam` with a
 scheduling context `7` owned by one thread, `donM p σ`; the scheduler action is `resumeCurThread` and the current thread is `1` (so
-`NoSwitch` holds concretely) and the context's Reply stack is empty (`FreshStack` holds concretely), its `scSporadic` is `false`.
+`NoSwitch` holds concretely) and the context's Reply stack is empty in the witnesses (the heads no longer require it: `FreshStack` is removed in C3d), its `scSporadic` is `false`.
 The four heads of the donating branches hold in members of the family, and the states are `PasRefined` (`WitSt` with a context,
 `wit_refined`); the donating Send has a full outcome witness: pre-state `PasRefined`, `AcInvQcapA`, `EpCapPre`, both runs have an
 outcome, `ReadsEquiv`, post-states `PasRefined`. No premises.
@@ -172,7 +172,7 @@ theorem don_recv_call_head (o : Notification) : DonRecvCall 1 2 5 3 clP 7 (donM 
   isCall := rfl
   grant := Or.inr rfl
 
-/-- **The four heads are satisfiable**, each in a `PasRefined` state of the family (with `NoSwitch`, `FreshStack` and a non-sporadic
+/-- **The four heads are satisfiable**, each in a `PasRefined` state of the family (with `NoSwitch` and a non-sporadic
 context holding concretely). -/
 theorem donation_heads_sat (o : Notification) (ho : o = nIdle ∨ o = nAct) :
     (PasRefined (wAag gF ExL.lo) (donM 1 (jS (fSend none o))) ∧ DonHead 1 2 5 false 7 (donM 1 (jS (fSend none o)))) ∧
@@ -286,7 +286,7 @@ theorem donM_equiv {L : Type} {aag : PASA L} {l : L} {s t : State Unit} (hI : Re
   exact ⟨(w2.1.schedUpd_same _).curUpd_same _, ((w2.2.schedUpd_any _ _).curUpd_same _)⟩
 
 /-- **A Send that donates its context, on a state of the family with a scheduling context** (the head of `sendIpc_donate_*`
-holds, `NoSwitch`, `FreshStack` and the non-sporadic context hold concretely): both pre-states are `PasRefined`, `AcInvQcapA`,
+holds, `NoSwitch` and the non-sporadic context hold concretely): both pre-states are `PasRefined`, `AcInvQcapA`,
 `EpCapPre`; the two differ and are `ReadsEquiv`; both runs have an outcome, the outcomes are `ReadsEquiv`, differ at the notification
 `0`, and are `PasRefined`. -/
 theorem sendIpc_donate_outcome :

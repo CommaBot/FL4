@@ -3,7 +3,7 @@ P4 (DESIGN.md §9), confidentiality **C3d, the donating tops from invariants**: 
 `receiveIpc_don_reads_respects` and `receiveIpc_reply_don_reads_respects`. As in `ConfTopInv`, `canRead p` and `canRead e` are not
 premises (`EpCapPre`, the right `hw` / `hr` and `hown` give them) and no policy edge is assumed: the `EpPeer` of the partner comes from
 `PasRefined` (`recv_peer`, `send_peer`, here `sendG_peer` for a sender that owns a scheduling context).
-The scope preconditions are those of the heads (`NoSwitch`, non-sporadic context, `FreshStack`; see `ConfDonate`). No [J]/[P]/[W].
+The scope preconditions are those of the heads (`NoSwitch`, non-sporadic context; the reply stack may be non-empty, `FreshStack` is removed; see `ConfDonate`). No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfTopInv
 import Fl4ProofsA64.P4.ConfSendDonTop
