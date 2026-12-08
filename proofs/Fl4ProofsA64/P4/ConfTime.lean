@@ -438,6 +438,11 @@ theorem Agree.getScRefillSufficient {s t : State DetExt} {p : ObjRef} (u : Ticks
 def RRP (aag : PASA L) (l : L) (x y : Unit × State DetExt) : Prop :=
   ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2
 
+/-- `RRP` with the frame of the two runs (kheap and scheduler action unchanged). -/
+def RRF (aag : PASA L) (l : L) (s t : State DetExt) (x y : Unit × State DetExt) : Prop :=
+  ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 ∧ x.2.kheap = s.kheap ∧ x.2.schedulerAction = s.schedulerAction ∧
+    y.2.kheap = t.kheap ∧ y.2.schedulerAction = t.schedulerAction
+
 theorem agree_etValid {aag : PASA L} {l : L} {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {ct : ObjRef}
     (hc : aag.canRead ct) (ts : ThreadState) : Agree s t (etValid ts ct) := by
   by_cases h : ts = .ext .runningVM
@@ -462,14 +467,14 @@ theorem etRest_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv a
     (hnc : ¬ (canTimeout = true ∧ ¬rr = true ∧ valid = true)) (hrs : ReadySuffPre s)
     {x y : Unit × State DetExt} (hx : x ∈ ((etRest canTimeout rr s.curSc s.curThread valid : SMonad DetExt Unit) s).1)
     (hy : y ∈ ((etRest canTimeout rr s.curSc s.curThread valid : SMonad DetExt Unit) t).1) :
-    ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+    RRF aag l s t x y := by
   have hkp : s.kheap s.curSc = t.kheap s.curSc := kheap_eq_of_obs hI hA (Or.inl hp)
   have hkc : s.kheap s.curThread = t.kheap s.curThread := kheap_eq_of_obs hI hA (Or.inl hct)
   unfold etRest at hx hy
   rw [if_neg hnc] at hx hy
-  refine Agree.rrb (P := RRP aag l) (Agree.getScRefillReady hkp hI.curTime) ?_ x hx y hy
+  refine Agree.rrb (P := RRF aag l s t) (Agree.getScRefillReady hkp hI.curTime) ?_ x hx y hy
   intro ready hr1 hr1' x hx y hy
-  refine Agree.rrb (P := RRP aag l) (Agree.getScRefillSufficient 0 hkp) ?_ x hx y hy
+  refine Agree.rrb (P := RRF aag l s t) (Agree.getScRefillSufficient 0 hkp) ?_ x hx y hy
   intro suff hs1 hs1' x hx y hy
   have hready : ready = true := hrs.1 ready hr1
   have hsuff : suff = true := hrs.2 suff hs1
@@ -485,27 +490,27 @@ theorem etRest_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv a
   rw [tcbSchedAction_eq _ hkt] at hx
   rw [tcbSchedAction_eq _ hkt'] at hy
   rw [Set.mem_singleton_iff.mp hx, Set.mem_singleton_iff.mp hy]
-  exact rqMap_equiv hI hA _ _ _
+  exact ⟨(rqMap_equiv hI hA _ _ _).1, (rqMap_equiv hI hA _ _ _).2, rfl, rfl, rfl, rfl⟩
 
 /-- **`endTimeslice` (no timeout fault, ready and sufficient: the thread is appended)** respects the equivalence. -/
 theorem endTimeslice_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     (canTimeout : Bool) (hp : aag.canRead s.curSc) (hct : aag.canRead s.curThread) (hnto : NoTimeoutPre canTimeout s)
     (hrs : ReadySuffPre s) {x y : Unit × State DetExt} (hx : x ∈ ((endTimeslice canTimeout : SMonad DetExt Unit) s).1)
-    (hy : y ∈ ((endTimeslice canTimeout : SMonad DetExt Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+    (hy : y ∈ ((endTimeslice canTimeout : SMonad DetExt Unit) t).1) : RRF aag l s t x y := by
   unfold endTimeslice at hx hy
   have hcs : s.curSc = t.curSc := hI.curSc (Or.inl hp)
   have hkp : s.kheap s.curSc = t.kheap s.curSc := kheap_eq_of_obs hI hA (Or.inl hp)
   have hkc : s.kheap s.curThread = t.kheap s.curThread := kheap_eq_of_obs hI hA (Or.inl hct)
-  refine Agree.rrb (P := RRP aag l) (Agree.gets hcs) ?_ x hx y hy
+  refine Agree.rrb (P := RRF aag l s t) (Agree.gets hcs) ?_ x hx y hy
   intro a ha ha' x hx y hy
   obtain rfl : a = s.curSc := (Prod.mk.inj (show (a, s) = (s.curSc, s) from ha)).1
-  refine Agree.rrb (P := RRP aag l) (Agree.isRoundRobin hkp) ?_ x hx y hy
+  refine Agree.rrb (P := RRF aag l s t) (Agree.isRoundRobin hkp) ?_ x hx y hy
   intro rr hr hr' x hx y hy
   obtain ⟨sc, n, hksc, hrr⟩ := isRoundRobin_mem hr
-  refine Agree.rrb (P := RRP aag l) (Agree.gets hI.curThread) ?_ x hx y hy
+  refine Agree.rrb (P := RRF aag l s t) (Agree.gets hI.curThread) ?_ x hx y hy
   intro ct hc hc' x hx y hy
   obtain rfl : ct = s.curThread := (Prod.mk.inj (show (ct, s) = (s.curThread, s) from hc)).1
-  refine Agree.rrb (P := RRP aag l) (Agree.threadGet (f := Tcb.tcbState) hkc) ?_ x hx y hy
+  refine Agree.rrb (P := RRF aag l s t) (Agree.threadGet (f := Tcb.tcbState) hkc) ?_ x hx y hy
   intro ts hts hts' x hx y hy
   obtain ⟨xt, hkt, ets⟩ := threadGet_memZ hts
   have ets' : ts = xt.tcbState := (Prod.mk.inj ets).1
@@ -513,7 +518,7 @@ theorem endTimeslice_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsE
     cases ts <;> first | exact hx | (rename_i st; cases st; exact hx)
   have hy' : y ∈ (((etValid ts s.curThread) >>= etRest canTimeout rr s.curSc s.curThread) t).1 := by
     cases ts <;> first | exact hy | (rename_i st; cases st; exact hy)
-  refine Agree.rrb (P := RRP aag l) (agree_etValid hI hA hct ts) ?_ x hx' y hy'
+  refine Agree.rrb (P := RRF aag l s t) (agree_etValid hI hA hct ts) ?_ x hx' y hy'
   intro valid hv hv' x hx y hy
   refine etRest_rr aag l hI hA hp hct canTimeout rr valid ?_ hrs hx hy
   rintro ⟨hcan, hnrr, hval⟩

@@ -79,19 +79,83 @@ theorem chargeBody_of {σ : State DetExt} {c : Ticks} {x : Unit × State DetExt}
       updateSchedContext σ.curSc (fun sc => { sc with scConsumed := sc.scConsumed + c }) : SMonad DetExt Unit) σ).1) :
     x ∈ ((chargeBody σ.curSc c : SMonad DetExt Unit) σ).1 := by
   obtain ⟨y, hy, h1⟩ := bind_mem h
-  obtain ⟨z, hz, h2⟩ := bind_mem h1
   have hys : y.2 = σ := (Agree.isRoundRobin (s := σ) (t := σ) rfl y hy y hy).2.1
-  rw [hys] at hz h2
-  refine bind_mem' ⟨y, hy, bind_mem' ⟨z, ?_, by rw [hys]; exact h2⟩⟩
+  rw [hys] at h1
+  unfold chargeBody
+  refine bind_mem' ⟨y, hy, ?_⟩
   rw [hys]
+  dsimp only at h1 ⊢
   by_cases hr : y.1 = true
-  · rw [if_pos hr] at hz ⊢; exact hz
-  · rw [if_neg hr] at hz ⊢
+  · rw [if_pos hr] at h1 ⊢; exact h1
+  · rw [if_neg hr] at h1 ⊢
+    obtain ⟨z, hz, h2⟩ := bind_mem h1
+    refine bind_mem' ⟨z, ?_, h2⟩
     rw [refillBudgetCheck_eq] at hz
     obtain ⟨q, hq, hz2⟩ := bind_mem hz
     have eq : q = (σ.curSc, σ) := hq
     rw [eq] at hz2
     exact hz2
+
+/-- `chargeBudget` up to and including `consumedTime := 0` (the deterministic prefix the premises of the rest are stated over). -/
+def chargeMid (c : Ticks) : SMonad DetExt Unit := do
+  let cscPtr ← NonDet.gets fun s : State DetExt => s.curSc
+  NonDet.when (cscPtr ≠ idleScPtr) <| do
+    let robin ← isRoundRobin cscPtr
+    if robin then refillResetRr cscPtr else refillBudgetCheck c
+    updateSchedContext cscPtr (fun sc => { sc with scConsumed := sc.scConsumed + c })
+  NonDet.modify fun s : State DetExt => { s with consumedTime := 0 }
+
+/-- **The prefix of `chargeBudget`**: equivalent states, each the initial one with a rewritten heap (only at the current context) and `consumedTime = 0`. -/
+theorem chargeMid_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (c : Ticks)
+    (hp : aag.canRead s.curSc) (hSc : ∃ sc n, s.kheap s.curSc = some (.schedContext sc n)) {u u' : Unit × State DetExt}
+    (hu : u ∈ ((chargeMid c : SMonad DetExt Unit) s).1) (hu' : u' ∈ ((chargeMid c : SMonad DetExt Unit) t).1) :
+    ReadsEquiv aag u.2 u'.2 ∧ AffectsEquiv aag l u.2 u'.2 ∧
+      (∃ k, u.2 = { s with kheap := k, consumedTime := 0 } ∧ (∀ q, q ≠ s.curSc → k q = s.kheap q) ∧ ∃ sc n, k s.curSc = some (.schedContext sc n)) ∧
+      (∃ k', u'.2 = { t with kheap := k', consumedTime := 0 } ∧ (∀ q, q ≠ s.curSc → k' q = t.kheap q)) := by
+  have hcs : s.curSc = t.curSc := hI.curSc (Or.inl hp)
+  obtain ⟨sc, n, hs⟩ := hSc
+  unfold chargeMid at hu hu'
+  obtain ⟨y1, hy1, h1⟩ := bind_mem hu
+  obtain ⟨z1, hz1, g1⟩ := bind_mem hu'
+  have e1 : y1 = (s.curSc, s) := hy1
+  have f1 : z1 = (t.curSc, t) := hz1
+  rw [e1] at h1
+  rw [f1] at g1
+  dsimp only at h1 g1
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  obtain ⟨z2, hz2, g2⟩ := bind_mem g1
+  have eu : u = ((), { y2.2 with consumedTime := 0 }) := h2
+  have eu' : u' = ((), { z2.2 with consumedTime := 0 }) := g2
+  by_cases hc : s.curSc ≠ idleScPtr
+  · have hc' : t.curSc ≠ idleScPtr := hcs ▸ hc
+    rcases when_memT hy2 with ⟨-, hm⟩ | ⟨hn, -⟩
+    swap
+    · exact absurd hc hn
+    rcases when_memT hz2 with ⟨-, hm'⟩ | ⟨hn, -⟩
+    swap
+    · exact absurd hc' hn
+    have b1 := chargeBody_of (σ := s) hm
+    have b2 := chargeBody_of (σ := t) hm'
+    rw [← hcs] at b2
+    obtain ⟨sc', -, ey, ez⟩ := ScEx.outcome aag l (scEx_chargeBody s.curSc c) hI hA hp hs b1 b2
+    refine ⟨?_, ?_, ⟨Function.update s.kheap s.curSc (some (.schedContext sc' n)), ?_, ?_, ?_⟩,
+      ⟨Function.update t.kheap s.curSc (some (.schedContext sc' n)), ?_, ?_⟩⟩
+    · rw [eu, eu', ey, ez]; exact (hI.write_same _ (fun _ h => KernelObject.noConfusion h)).consSet 0
+    · rw [eu, eu', ey, ez]; exact (hA.write_same _ (fun _ h => KernelObject.noConfusion h)).consSet 0
+    · rw [eu, ey]; rfl
+    · intro q hq; exact Function.update_of_ne hq _ _
+    · exact ⟨sc', n, by simp⟩
+    · rw [eu', ez]; rfl
+    · intro q hq; exact Function.update_of_ne hq _ _
+  · rcases when_memT hy2 with ⟨h, -⟩ | ⟨-, e⟩
+    · exact absurd h hc
+    rcases when_memT hz2 with ⟨h, -⟩ | ⟨-, e'⟩
+    · exact absurd (hcs ▸ h) hc
+    refine ⟨?_, ?_, ⟨s.kheap, ?_, fun _ _ => rfl, ⟨sc, n, hs⟩⟩, ⟨t.kheap, ?_, fun _ _ => rfl⟩⟩
+    · rw [eu, eu', e, e']; exact hI.consSet 0
+    · rw [eu, eu', e, e']; exact hA.consSet 0
+    · rw [eu, e]
+    · rw [eu', e']
 
 end
 
