@@ -20,14 +20,17 @@ noncomputable section
 
 variable {L Z : Type} [HasIoAbs L] {aag : PASX L}
 
-/-- The VSpace object `ko'` is `ko` with entries removed (module docstring). -/
-structure VsObjShrink (ko ko' : KernelObject) : Prop where
+/-- The VSpace object `ko'` has the reach of `ko` or less (tables, pool entries; frames not constrained). -/
+structure VsObjReach (ko ko' : KernelObject) : Prop where
   vs : IsVsObj ko ∧ IsVsObj ko'
   table : ∀ p, VsTable ko' p → VsTable ko p
-  frame : ∀ p n r, VsFrame ko' p n r → VsFrame ko p n r
   poolEnt : ∀ r, PoolEnt ko' r → PoolEnt ko r
   pool : ∀ f' f, ko' = .archObj (.asidPool f') → ko = .archObj (.asidPool f) → ∀ lo v, f' lo = some v → f lo = some v
   isPool : ∀ f', ko' = .archObj (.asidPool f') → ∃ f, ko = .archObj (.asidPool f)
+
+/-- The VSpace object `ko'` is `ko` with entries removed (module docstring). -/
+structure VsObjShrink (ko ko' : KernelObject) : Prop extends VsObjReach ko ko' where
+  frame : ∀ p n r, VsFrame ko' p n r → VsFrame ko p n r
 
 theorem VsObjShrink.edge {ko ko' : KernelObject} (h : VsObjShrink ko ko') {x : ObjRef × Auth} (hx : x ∈ VsEdge ko') :
     x ∈ VsEdge ko := by
@@ -39,7 +42,7 @@ theorem VsObjShrink.edge {ko ko' : KernelObject} (h : VsObjShrink ko ko') {x : O
 /-- **The reach after replacing one VSpace object by a smaller one is smaller.** -/
 theorem VsReach.of_objShrink {σ σ' : State Z} {p : ObjRef} {ko ko' : KernelObject} (hold : σ.kheap p = some ko)
     (hk : σ'.kheap = Function.update σ.kheap p (some ko')) (ha : σ'.archState.x64AsidTable = σ.archState.x64AsidTable)
-    (h : VsObjShrink ko ko') {q : ObjRef} (hr : VsReach σ' q) : VsReach σ q := by
+    (h : VsObjReach ko ko') {q : ObjRef} (hr : VsReach σ' q) : VsReach σ q := by
   have back : ∀ q ko0, σ'.kheap q = some ko0 → σ.kheap q = some ko0 ∨ (q = p ∧ ko0 = ko') := by
     intro q ko0 hq
     by_cases hqp : q = p
@@ -68,9 +71,9 @@ theorem stateVrefs_of_objShrink {σ σ' : State Z} {p : ObjRef} {ko ko' : Kernel
   · subst hqp
     rw [hk, Function.update_self] at hq
     cases hq
-    exact ⟨ko, hr.of_objShrink hold hk ha h, hold, h.edge hx⟩
+    exact ⟨ko, hr.of_objShrink hold hk ha h.toVsObjReach, hold, h.edge hx⟩
   · rw [hk, Function.update_of_ne hqp] at hq
-    exact ⟨ko0, hr.of_objShrink hold hk ha h, hq, hx⟩
+    exact ⟨ko0, hr.of_objShrink hold hk ha h.toVsObjReach, hq, hx⟩
 
 /-- **`PasRefined` after replacing a VSpace object by a smaller one.** -/
 theorem PasRefined.of_vsObjShrink {σ σ' : State Z} {p : ObjRef} {ko ko' : KernelObject} (hp : PasRefined aag σ)
