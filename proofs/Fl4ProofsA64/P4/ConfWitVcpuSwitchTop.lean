@@ -1,6 +1,6 @@
 /-
 P4 (DESIGN.md §9), confidentiality **C9-VCPU, `ConfWitVcpuSwitchTop`**: witnesses of the top of `vcpuSwitch` (`ConfVcpuSwitchTop`, `ConfVcpuSwitch2`):
-`inval_rr`, `flush_rr`, `restoreSet_rr`, `disableSet_rr` on the runs `hS o` of `ConfWitVcpuHw` (current VCPU `6` active, two list registers), `sameSet_rr` on the same
+`inval_rr`, `flush_rr`, `restoreSet_rr`, `disableSet_rr` on the runs `hSvh o` of `ConfWitVcpuHw` (current VCPU `6` active, two list registers), `sameSet_rr` on the same
 runs with `6` inactive. The runs differ only in the hidden notification `3`; `VTimerSt` holds with `stV`. Outcomes exist by `Lv`/`vcpuSave_rrk` from the definitions, no hook.
 Each witness gives `PolicyWfNI`, `PasRefined` of both entry states and both outcomes, `s ≠ t`, related and different outcomes. No [J]/[P]/[W].
 -/
@@ -76,13 +76,13 @@ theorem ex_flush {o : Notification} {s : State DetExt} (hp : Pn o s) (hc : CurVc
 
 theorem vag_refl (en : Bool) (n : Nat) (ms : VcpuState) : VstAgree en n ms ms := ⟨fun _ _ => rfl, fun _ => rfl, rfl, rfl, fun _ _ => rfl⟩
 
-/-- The runs `hS o` with the current VCPU `c`. -/
-def cS (c : Option (ObjRef × Bool)) (o : Notification) : State DetExt := { hS o with archState := { (hS o).archState with armCurrentVcpu := c } }
+/-- The runs `hSvh o` with the current VCPU `c`. -/
+def cS (c : Option (ObjRef × Bool)) (o : Notification) : State DetExt := { hSvh o with archState := { (hSvh o).archState with armCurrentVcpu := c } }
 
 theorem cS_pair (c : Option (ObjRef × Bool)) (o o' : Notification) (hne : o ≠ o') :
     ReadsEquiv wAagS (cS c o) (cS c o') ∧ AffectsEquiv wAagS ExL.lo (cS c o) (cS c o') ∧ cS c o ≠ cS c o' := by
   have P := hS_pair o o' hne
-  have hm : (hS o).machineState = (hS o').machineState := rfl
+  have hm : (hSvh o).machineState = (hSvh o').machineState := rfl
   have r := setCur_rr wAagS ExL.lo P.1 P.2.1 c (fun x e' _ => by rw [hm]; exact vag_refl _ _ _)
   refine ⟨r.1, r.2, fun h => hne ?_⟩
   have e := (wvc_k3 o).symm.trans ((congrArg (fun s : State DetExt => s.kheap 3) h).trans (wvc_k3 o'))
@@ -165,7 +165,7 @@ theorem wvcV_ne : NoEdgeObj (some (.archObj (.vcpu wvcV))) := by
   · simp [PteIn] at h
   · simp [PoolEnt] at h
 
-/-- The runs `hS o` with a second VCPU at `7`. -/
+/-- The runs `hSvh o` with a second VCPU at `7`. -/
 def eS (o : Notification) : State DetExt := hA (updK (wvcS o) 7 (.archObj (.vcpu wvcV)))
 theorem eS_k (o : Notification) : (eS o).kheap 3 = some (.notification o) ∧ (eS o).kheap 6 = some (.archObj (.vcpu wvcV)) ∧ (eS o).kheap 7 = some (.archObj (.vcpu wvcV)) := by
   refine ⟨?_, ?_, ?_⟩
@@ -198,12 +198,12 @@ theorem eS_pair (o o' : Notification) (hne : o ≠ o') : ReadsEquiv wAagS (eS o)
 variable {o o' : Notification} (ho : o.ntfnSc = none) (ho' : o'.ntfnSc = none) (hne : o ≠ o')
 include ho ho' hne
 
-theorem vcpuInval_witness : GW hS (vcpuInvalidateActive : SMonad DetExt Unit) o o' :=
+theorem vcpuInval_witness : GW hSvh (vcpuInvalidateActive : SMonad DetExt Unit) o o' :=
   gw_pack hne (Q := fun s => s.archState.armCurrentVcpu = some (6, true)) (hS_pair o o' hne) (hS_ref o ho) (hS_ref o' ho')
     (ex_inval (hS_pn o ho) rfl) (ex_inval (hS_pn o' ho') rfl)
     (fun s t hI hA hs ht x hx y hy => ⟨rfl, inval_rr wAagS ExL.lo (some (6, true)) hI hA hs ht hx hy⟩) rfl rfl
 
-theorem vcpuFlush_witness : GW hS (vcpuFlush : SMonad DetExt Unit) o o' :=
+theorem vcpuFlush_witness : GW hSvh (vcpuFlush : SMonad DetExt Unit) o o' :=
   gw_pack hne (Q := CurVcpu 6 true 2) (hS_pair o o' hne) (hS_ref o ho) (hS_ref o' ho')
     (ex_flush (hS_pn o ho) ⟨rfl, rfl, _, wvc_at o⟩) (ex_flush (hS_pn o' ho') ⟨rfl, rfl, _, wvc_at o'⟩)
     (fun s t hI hA hs ht x hx y hy => ⟨rfl, flush_rr wAagS ExL.lo 6 true wvc_read 2 hI hA hs ht hx hy⟩) ⟨rfl, rfl, _, wvc_at o⟩ ⟨rfl, rfl, _, wvc_at o'⟩
