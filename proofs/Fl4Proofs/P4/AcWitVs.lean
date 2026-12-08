@@ -2,8 +2,7 @@
 P4 (DESIGN.md §9), X2 gate (a) stage 1, x86: **the VSpace facts of `ArchEnvA` (`hv`, `hal`, `hra`, `hinj`) hold together on a state with VSpace objects.**
 `σV` is S2f's `σU` with an ASID table naming one pool, the pool naming a PML4 with a PDPT / PD / page-table chain under it, a second set of
 empty tables, and a CNode `cV` holding every kind of arch cap `VsCapsA` speaks of, mapped and unmapped. Satisfiability only: no invocation runs.
-That each clause's trigger is present in `σV` (the caps in `cV`'s slots, the chain reached from the table) is by construction of `capsV` / `objsV`;
-no theorem here states it.
+`σV_triggers` states that the clauses' triggers are present: the caps in `cV`'s slots, the chain reached from the ASID table.
 -/
 import Fl4Proofs.P4.AcWitA
 
@@ -132,6 +131,13 @@ theorem σV_arch {sl : CslotPtr} {c : ArchCap} (h : capsOfState σV sl = some (.
     · exact h
     · simp [Fl4Spec.capOf] at h
 
+/-- The three table clauses (`pt` / `pd` / `pdpt`) have one proof: the unmapped cap's table is empty, the mapped cap's address is a user one. -/
+local macro "tableV" h:ident : tactic => `(tactic|
+  (rcases σV_arch $h with k | k <;> simp [capsV, pgU] at k
+   rcases k with ⟨e1, e2⟩ | ⟨e1, e2⟩ <;> subst e1 <;> subst e2 <;> refine ⟨by decide, by decide, fun e => ?_, fun a v e => ?_⟩ <;> cases e
+   · exact ⟨_, rfl, fun _ => rfl⟩
+   · unfold UserPml4; decide))
+
 theorem σV_vsCaps : VsCapsA σV where
   pool _ p b _ h := by
     rcases σV_arch h with k | k <;> simp [capsV, pgU] at k
@@ -149,21 +155,24 @@ theorem σV_vsCaps : VsCapsA σV where
     rcases σV_arch h with k | k <;> simp [capsV, pgU] at k
     obtain ⟨-, rfl, -⟩ := k
     decide
-  pt _ p m _ h := by
-    rcases σV_arch h with k | k <;> simp [capsV, pgU] at k
-    rcases k with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> refine ⟨by decide, by decide, fun e => ?_, fun a v e => ?_⟩ <;> cases e
-    · exact ⟨_, rfl, fun _ => rfl⟩
-    · unfold UserPml4; decide
-  pd _ p m _ h := by
-    rcases σV_arch h with k | k <;> simp [capsV, pgU] at k
-    rcases k with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> refine ⟨by decide, by decide, fun e => ?_, fun a v e => ?_⟩ <;> cases e
-    · exact ⟨_, rfl, fun _ => rfl⟩
-    · unfold UserPml4; decide
-  pdpt _ p m _ h := by
-    rcases σV_arch h with k | k <;> simp [capsV, pgU] at k
-    rcases k with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> refine ⟨by decide, by decide, fun e => ?_, fun a v e => ?_⟩ <;> cases e
-    · exact ⟨_, rfl, fun _ => rfl⟩
-    · unfold UserPml4; decide
+  pt _ _ _ _ h := by tableV h
+  pd _ _ _ _ h := by tableV h
+  pdpt _ _ _ _ h := by tableV h
+
+/-- **The clauses' triggers are present in `σV`**: every cap of `capsV` sits in a slot of the well-formed CNode `cV`, the ASID table has an entry,
+and the walk from it reaches the page table at the bottom of the chain (so `hv`, `hal`, `hra`, `hinj` are not satisfied for lack of objects). -/
+theorem σV_triggers : HolderOkA σV cV ∧ (∀ c ∈ capsV, ∃ l, capsOfState σV (cV, l) = some (.archObjectCap c)) ∧
+    σV.archState.x64AsidTable 0 = some vP ∧ VsReach σV v1 := by
+  have hc : σV.kheap cV = some (.cnode 4 csV) := σV_obj (by simp [objsV])
+  refine ⟨Or.inr ⟨4, csV, hc, csV_wf⟩, fun c h => ?_, rfl, ?_⟩
+  · obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 h
+    have e : ∀ j < 11, idxV [j.testBit 3, j.testBit 2, j.testBit 1, j.testBit 0] = j := by decide
+    exact ⟨[i.testBit 3, i.testBit 2, i.testBit 1, i.testBit 0], by simp [capsOfState, hc, Fl4Spec.capOf, csV, -Nat.testBit_zero, e i hi, hi]⟩
+  · have u : UserPml4 0 := by unfold UserPml4; decide
+    have r : VsReach σV vR := .root vP vR _ (.pool 0 vP _ rfl rfl) rfl ⟨0, by decide⟩
+    have r3 : VsReach σV v3 := .child vR v3 _ r rfl ⟨0, _, _, _, u, rfl, rfl⟩
+    have r2 : VsReach σV v2 := .child v3 v2 _ r3 rfl ⟨0, _, _, _, rfl, rfl⟩
+    exact .child v2 v1 _ r2 rfl ⟨0, _, _, _, rfl, rfl⟩
 
 end
 
