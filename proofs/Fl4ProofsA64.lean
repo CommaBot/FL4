@@ -2935,3 +2935,4 @@ import Fl4ProofsA64.P4.ConfExtraAll
 import Fl4ProofsA64.P4.ConfWitBuf
 import Fl4ProofsA64.P4.ConfWitUnwrap
 import Fl4ProofsA64.P4.ConfFaultTransfer
+import Fl4ProofsA64.P4.ConfWitFault
