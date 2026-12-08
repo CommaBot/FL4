@@ -22,7 +22,7 @@ variable {L : Type}
 
 /-! ### Small monad helpers -/
 
-theorem liftE_ok {ε α : Type} {σ : State DetExt} {m : SMonad DetExt α} {a : α} {s' : State DetExt}
+theorem liftE_okD {ε α : Type} {σ : State DetExt} {m : SMonad DetExt α} {a : α} {s' : State DetExt}
     (h : (Except.ok a, s') ∈ ((NonDetE.liftE m : NonDetE (State DetExt) ε α) σ).1) : (a, s') ∈ (m σ).1 := by
   obtain ⟨a', s'', h', e⟩ := liftE_mem h
   obtain ⟨e1, e2⟩ := Prod.mk.inj e
@@ -48,12 +48,12 @@ theorem returnOk_run {ε α : Type} {σ s1 : State DetExt} {a b : α}
 theorem assertE_ok {ε : Type} {P : Prop} {σ s' : State DetExt} {u : Unit}
     (h : (Except.ok u, s') ∈ ((NonDetE.assertE P : NonDetE (State DetExt) ε Unit) σ).1) : P ∧ s' = σ := by
   unfold NonDetE.assertE at h
-  obtain ⟨hP, e⟩ := liftE_ok h
+  obtain ⟨hP, e⟩ := liftE_okD h
   exact ⟨hP, (Prod.mk.inj e).2⟩
 
 theorem liftE_gets {ε β : Type} {f : State DetExt → β} {σ s' : State DetExt} {a : β}
     (h : (Except.ok a, s') ∈ ((NonDetE.liftE (NonDet.gets f) : NonDetE (State DetExt) ε β) σ).1) : a = f σ ∧ s' = σ := by
-  have := liftE_ok h
+  have := liftE_okD h
   have e : (a, s') = (f σ, σ) := this
   exact ⟨(Prod.mk.inj e).1, (Prod.mk.inj e).2⟩
 
@@ -114,7 +114,7 @@ theorem orChoiceE_wl {α : Type} {σ : State DetExt} {f g : NonDetE (State DetEx
   swap
   · obtain ⟨a0, s0, -, e0⟩ := liftE_mem h1
     cases (Prod.mk.inj e0).1
-  have hg : (a, s1) = (σ, σ) := liftE_ok h1
+  have hg : (a, s1) = (σ, σ) := liftE_okD h1
   have ha : a = σ := (Prod.mk.inj hg).1
   have hs1 : s1 = σ := (Prod.mk.inj hg).2
   rw [ha, hs1] at h2
@@ -122,7 +122,7 @@ theorem orChoiceE_wl {α : Type} {σ : State DetExt} {f g : NonDetE (State DetEx
   swap
   · obtain ⟨a3, s3, -, e3⟩ := liftE_mem h3
     cases (Prod.mk.inj e3).1
-  obtain ⟨hmem, hst⟩ := liftE_ok h3
+  obtain ⟨hmem, hst⟩ := liftE_okD h3
   obtain ⟨rv, es⟩ := p
   have hs2 : s2 = σ := hst
   rw [hs2] at h4
@@ -343,8 +343,8 @@ theorem preemptionPoint_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : Rea
   rcases bindE_mem hy with ⟨b, t1, g1, hy1⟩ | ⟨e, t1, g1, -⟩
   swap
   · exact (liftE_err g1).elim
-  have e1 := updateWU_mem (liftE_ok h1)
-  have f1 := updateWU_mem (liftE_ok g1)
+  have e1 := updateWU_mem (liftE_okD h1)
+  have f1 := updateWU_mem (liftE_okD g1)
   obtain ⟨-, es1⟩ := Prod.mk.inj e1
   obtain ⟨-, et1⟩ := Prod.mk.inj f1
   rw [es1] at hx1
@@ -374,8 +374,8 @@ theorem preemptionPoint_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : Rea
     rcases bindE_mem hy2 with ⟨v2, t2, g2, hy3⟩ | ⟨e, t2, g2, -⟩
     swap
     · exact (liftE_err g2).elim
-    have e2 := resetWU_mem (liftE_ok h2)
-    have f2 := resetWU_mem (liftE_ok g2)
+    have e2 := resetWU_mem (liftE_okD h2)
+    have f2 := resetWU_mem (liftE_okD g2)
     obtain ⟨-, es2⟩ := Prod.mk.inj e2
     obtain ⟨-, et2⟩ := Prod.mk.inj f2
     rw [es2] at hx3
@@ -388,8 +388,8 @@ theorem preemptionPoint_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : Rea
     rcases bindE_mem hy3 with ⟨v3, t3, g3, hy4⟩ | ⟨e, t3, g3, -⟩
     swap
     · exact (liftE_err g3).elim
-    have e3 := uts_mem (liftE_ok h3)
-    have f3 := uts_mem (liftE_ok g3)
+    have e3 := uts_mem (liftE_okD h3)
+    have f3 := uts_mem (liftE_okD g3)
     obtain ⟨-, es3⟩ := Prod.mk.inj e3
     obtain ⟨-, et3⟩ := Prod.mk.inj f3
     rw [es3] at hx4
@@ -405,8 +405,8 @@ theorem preemptionPoint_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : Rea
     rcases bindE_mem hy4 with ⟨irq', t4, g4, hy5⟩ | ⟨e, t4, g4, -⟩
     swap
     · exact (liftE_err g4).elim
-    obtain ⟨ms4, hs4, hm4⟩ := doMachineOp_mem (liftE_ok h4)
-    obtain ⟨mt4, ht4, hn4⟩ := doMachineOp_mem (liftE_ok g4)
+    obtain ⟨ms4, hs4, hm4⟩ := doMachineOp_mem (liftE_okD h4)
+    obtain ⟨mt4, ht4, hn4⟩ := doMachineOp_mem (liftE_okD g4)
     obtain ⟨hms4, hirq⟩ := gai_mem hm4
     obtain ⟨hmt4, hirq'⟩ := gai_mem hn4
     dsimp only at hs4 ht4 hirq hirq'
@@ -478,8 +478,8 @@ theorem preemptionPoint_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : Rea
     rcases bindE_mem hy8 with ⟨act', t8, g8, hy9⟩ | ⟨e, t8, g8, -⟩
     swap
     · exact (liftE_err g8).elim
-    obtain ⟨hac, hs8⟩ := getsThe_mem' (liftE_ok h8)
-    obtain ⟨hac', ht8⟩ := getsThe_mem' (liftE_ok g8)
+    obtain ⟨hac, hs8⟩ := getsThe_mem' (liftE_okD h8)
+    obtain ⟨hac', ht8⟩ := getsThe_mem' (liftE_okD g8)
     dsimp only at hac hac' hs8 ht8
     have hact : act = act' := by
       have e1 : readScActive c s4 = readScActive c t4 := readScActive_congr hkh

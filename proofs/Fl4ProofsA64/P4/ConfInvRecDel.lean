@@ -184,8 +184,8 @@ theorem recDelRr_step {aag : PASA L} {l : L} {K : State DetExt → Prop} (ctx : 
         rcases bindE_mem hy1 with ⟨u', t2, g2, hy2⟩ | ⟨e, t2, g2, -⟩
         swap
         · exact (liftE_err g2).elim
-        have h2' := liftE_ok h2
-        have g2' := liftE_ok g2
+        have h2' := liftE_okD h2
+        have g2' := liftE_okD g2
         have ex := returnOkE_mem hx2
         have ey := returnOkE_mem hy2
         subst ex ey
@@ -215,8 +215,8 @@ theorem recDelRr_step {aag : PASA L} {l : L} {K : State DetExt → Prop} (ctx : 
     rcases bindE_mem hy with ⟨capt, t1, g1, hy1⟩ | ⟨e, t1, g1, -⟩
     swap
     · exact (liftE_err g1).elim
-    have h1' := liftE_ok h1
-    have g1' := liftE_ok g1
+    have h1' := liftE_okD h1
+    have g1' := liftE_okD g1
     obtain ⟨hcapeq, hs1, ht1⟩ := getCap_pair R.rd R.af hsl h1' g1'
     obtain ⟨hcap, -⟩ := getCap_memC h1'
     obtain ⟨hcapt, -⟩ := getCap_memC g1'
@@ -239,8 +239,8 @@ theorem recDelRr_step {aag : PASA L} {l : L} {K : State DetExt → Prop} (ctx : 
     rcases bindE_mem hy1 with ⟨fint, t2, g2, hy2⟩ | ⟨e, t2, g2, -⟩
     swap
     · exact (liftE_err g2).elim
-    have e2 : (fin, s2) = (decide (isFinalCap' cap s), s) := liftE_ok h2
-    have e2' : (fint, t2) = (decide (isFinalCap' cap t), t) := liftE_ok g2
+    have e2 : (fin, s2) = (decide (isFinalCap' cap s), s) := liftE_okD h2
+    have e2' : (fint, t2) = (decide (isFinalCap' cap t), t) := liftE_okD g2
     obtain ⟨hf1, hf2⟩ := Prod.mk.inj e2
     obtain ⟨hf1', hf2'⟩ := Prod.mk.inj e2'
     have hag := isFinalCap_agree R.rd R.af cap (ctx.silc s _ cap R.ks hcap hsl) (ctx.silc t _ cap R.kt hcapt hsl)
@@ -255,8 +255,8 @@ theorem recDelRr_step {aag : PASA L} {l : L} {K : State DetExt → Prop} (ctx : 
     rcases bindE_mem hy2 with ⟨res', t3, g3, hy3⟩ | ⟨e, t3, g3, -⟩
     swap
     · exact (liftE_err g3).elim
-    have h3' := liftE_ok h3
-    have g3' := liftE_ok g3
+    have h3' := liftE_okD h3
+    have g3' := liftE_okD g3
     obtain ⟨hres, hI3, hA3⟩ := ctx.fc s t cap _ slot R.rd R.af R.ps R.pt R.ks R.kt hown hcap _ h3' _ g3'
     dsimp only at hres hI3 hA3
     subst hres
@@ -285,7 +285,7 @@ theorem recDelRr_step {aag : PASA L} {l : L} {K : State DetExt → Prop} (ctx : 
       subst ex ey
       refine ⟨rfl, ?_⟩
       obtain ⟨p, cref⟩ := slot
-      exact setCap_rr aag l hI3 hA3 hsl (liftE_ok h4) (liftE_ok g4)
+      exact setCap_rr aag l hI3 hA3 hsl (liftE_okD h4) (liftE_okD g4)
     rw [if_neg hcy] at hx3 hy3
     rcases bindE_mem hx3 with ⟨u, s4, h4, hx4⟩ | ⟨e, s4, h4, -⟩
     swap
@@ -293,8 +293,8 @@ theorem recDelRr_step {aag : PASA L} {l : L} {K : State DetExt → Prop} (ctx : 
     rcases bindE_mem hy3 with ⟨u', t4, g4, hy4⟩ | ⟨e, t4, g4, -⟩
     swap
     · exact (liftE_err g4).elim
-    have h4' := liftE_ok h4
-    have g4' := liftE_ok g4
+    have h4' := liftE_okD h4
+    have g4' := liftE_okD g4
     obtain ⟨P4, K4⟩ := ctx.setCap _ _ _ _ P3 K3 Z3 C3 hown h4'
     obtain ⟨P4', K4'⟩ := ctx.setCap _ _ _ _ P3' K3' Z3' C3' hown g4'
     obtain ⟨hI4, hA4⟩ : ReadsEquiv aag s4 t4 ∧ AffectsEquiv aag l s4 t4 := by
@@ -375,7 +375,7 @@ theorem recDelRr_step {aag : PASA L} {l : L} {K : State DetExt → Prop} (ctx : 
           have hlab : aag.objAbs (firstCslotOf (.zombie ptr bits (n + 1))).1 = aag.objAbs slot.1 := by
             show aag.objAbs ptr = _
             rw [hptr, hown]
-          obtain ⟨hI3, hA3⟩ := capSwapForDelete_rr aag l R.rd R.af hpr hsl hlab (CdtLab.ofPas R.ps ctx.wf) (CdtLab.ofPas R.pt ctx.wf) (liftE_ok h3) (liftE_ok g3)
+          obtain ⟨hI3, hA3⟩ := capSwapForDelete_rr aag l R.rd R.af hpr hsl hlab (CdtLab.ofPas R.ps ctx.wf) (CdtLab.ofPas R.pt ctx.wf) (liftE_okD h3) (liftE_okD g3)
           have ex := returnOkE_mem hx3
           have ey := returnOkE_mem hy3
           subst ex ey
@@ -406,8 +406,8 @@ theorem recDelRr_step {aag : PASA L} {l : L} {K : State DetExt → Prop} (ctx : 
               rcases bindE_mem hy2 with ⟨nc', t3, g3, hy3⟩ | ⟨e, t3, g3, -⟩
               swap
               · exact (liftE_err g3).elim
-              have h3' := liftE_ok h3
-              have g3' := liftE_ok g3
+              have h3' := liftE_okD h3
+              have g3' := liftE_okD g3
               obtain ⟨hnc, hs3, ht3⟩ := getCap_pair hI2 hA2 hsl h3' g3'
               dsimp only at hnc hs3 ht3
               subst hnc
@@ -427,7 +427,7 @@ theorem recDelRr_step {aag : PASA L} {l : L} {K : State DetExt → Prop} (ctx : 
                 subst ex ey
                 refine ⟨rfl, ?_⟩
                 obtain ⟨p, cref⟩ := slot
-                exact setCap_rr aag l hI2 hA2 hsl (liftE_ok h4) (liftE_ok g4)
+                exact setCap_rr aag l hI2 hA2 hsl (liftE_okD h4) (liftE_okD g4)
               · rw [if_neg hn] at hx3 hy3
                 unfold NonDetE.assertE at hx3 hy3
                 rcases bindE_mem hx3 with ⟨u4, s4, h4, hx4⟩ | ⟨e, s4, h4, -⟩
@@ -436,8 +436,8 @@ theorem recDelRr_step {aag : PASA L} {l : L} {K : State DetExt → Prop} (ctx : 
                 rcases bindE_mem hy3 with ⟨u4', t4, g4, hy4⟩ | ⟨e, t4, g4, -⟩
                 swap
                 · exact (liftE_err g4).elim
-                obtain ⟨-, e4⟩ := liftE_ok h4
-                obtain ⟨-, e4'⟩ := liftE_ok g4
+                obtain ⟨-, e4⟩ := liftE_okD h4
+                obtain ⟨-, e4'⟩ := liftE_okD g4
                 have ex := returnOkE_mem hx4
                 have ey := returnOkE_mem hy4
                 have es4 : s4 = s2 := (Prod.mk.inj e4).2
