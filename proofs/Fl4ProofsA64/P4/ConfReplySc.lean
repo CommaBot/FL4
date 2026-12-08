@@ -191,7 +191,7 @@ theorem doReplyTransfer_sc_out {p r d sc : ObjRef} {g : Bool} {σ : State Unit} 
       (.reply { replyAt (donStep (unlinkScHead σ sc r c n tl) sc d p (scRepliesUpdate List.tail c) n xp x) r with replyTcb := none }))
       (donMid_noSwitch hq1 p xp) _ _ _
   have hp3 : (replyScMid σ p r d sc c n tl).kheap p = some (.tcb { xp with tcbSchedContext := none }) := by
-    rw [eM, unl_other pd rp]
+    rw [eM, unl_other pd rp.symm]
     unfold donStep
     rw [updK_kheap, Function.update_of_ne pd, updK_kheap, Function.update_of_ne sp.symm, donMid_kheap, Function.update_self]
   have hxf := h.xfer.2 xp x hp hx
@@ -304,7 +304,7 @@ theorem replyScHead_k {p r d sc : ObjRef} {g : Bool} {σ : State Unit} (h : Repl
       unlinkStep (donStep (unlinkScHead σ sc r c n tl) sc d p (scRepliesUpdate List.tail c) n xp x) d r := by
     unfold replyScMid; rw [ep, ed]
   refine ⟨y, x, xp, hy, hx, hp, pd, hback, ush_sc rsc r'sc, k1p, k1d, k2r, ?_, ?_⟩
-  · rw [eM, unl_other pd rp]
+  · rw [eM, unl_other pd rp.symm]
     unfold donStep
     rw [updK_kheap, Function.update_of_ne pd, updK_kheap, Function.update_of_ne sp.symm, donMid_kheap, Function.update_self]
   · rw [eM, unlinkStep_facts k2r k2d, blockStep_kheap, Function.update_self]
