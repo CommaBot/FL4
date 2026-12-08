@@ -1,5 +1,5 @@
 /-
-P4 (DESIGN.md §9), confidentiality **freeze-gate witnesses for `perf_tcb_suspend` and `perf_tcb_resume`** (`ConfInvTcbTop`) at `DetExt`, one-label policy `wAag gF ExL.lo`.
+P4 (DESIGN.md §9), confidentiality **freeze-gate witnesses for `perf_tcb_suspend`, `perf_tcb_resume` and the bind case of `perf_tcb_ntfn`** (`ConfInvTcbTop`) at `DetExt`, one-label policy `wAag gF ExL.lo`.
 
 States `emb (wsT o)` (hidden notification `0` differing between the runs). `suspend` is run on the subject's running current thread `1`, `resume` on its inactive thread `5`; neither is blocked, so `CancelPre`
 is its last case and `cancelIpc` only clears the fault (the blocked classes are not witnessed here). `SuspStart` / `RestStart`, their [P] part included, hold in both runs, the invocation has its outcome in both,
@@ -101,6 +101,50 @@ theorem resume_witness (block call canDonate : Bool) :
   refine ⟨R, A, re_start nIdle, re_start nAct, _, _, mem nIdle, mem nAct, rr.1, rr.2.1, rr.2.2, fun h => ?_⟩
   have := congrArg (fun σ : State DetExt => σ.kheap 0) h
   simp only [reS_k0] at this
+  exact pair_ne (by simpa using this)
+
+/-! ### `notificationControl` bind -/
+
+/-- `emb (wsT o)` with an unbound notification of the subject's at `8`. -/
+def nbS (o : Notification) : State DetExt := updK (emb (wsT o)) 8 (.notification nIdle)
+def nbS1 (o : Notification) : State DetExt := updK (nbS o) 8 (.notification { nIdle with ntfnBoundTcb := some 1 })
+def nbS2 (o : Notification) : State DetExt := updK (nbS1 o) 1 (.tcb { tcbF .running none with tcbBoundNotification := some 8 })
+
+theorem nb_out (o : Notification) : (bindNotification (Z := DetExt) 1 8) (nbS o) = ({((), nbS2 o)}, False) := by
+  have k8 : (nbS o).kheap 8 = some (.notification nIdle) := by simp [nbS, updK]
+  have k1 : (nbS1 o).kheap 1 = some (.tcb (tcbF .running none)) := by
+    unfold nbS1 nbS
+    rw [updK_kheap, Function.update_of_ne (by decide), updK_kheap, Function.update_of_ne (by decide), wsT_kD1]
+  have h1 : (setNtfnObjRef (Z := DetExt) ntfnBoundTcbUpdate 8 (some 1)) (nbS o) = ({((), nbS1 o)}, False) := by
+    unfold setNtfnObjRef updateSkObjRef
+    exact (nd_bind_one (getNotification_eq k8) _).trans (setNotification_eq _ k8)
+  have h2 : (setTcbObjRef (Z := DetExt) tcbBoundNotificationUpdate 1 (some 8)) (nbS1 o) = ({((), nbS2 o)}, False) := by
+    unfold setTcbObjRef
+    exact threadSet_eq _ k1
+  unfold bindNotification
+  exact (nd_bind_one h1 _).trans h2
+
+theorem nb_equiv : ReadsEquiv (wAag gF ExL.lo) (nbS nIdle) (nbS nAct) ∧ AffectsEquiv (wAag gF ExL.lo) ExL.lo (nbS nIdle) (nbS nAct) := by
+  obtain ⟨R, A⟩ := wsT_pairD
+  exact write2_equiv R A 8 (NonArch.notification nIdle) (NonArch.notification nIdle) fun _ => rfl
+
+theorem nbS2_k0 (o : Notification) : (nbS2 o).kheap 0 = some (.notification o) := by
+  unfold nbS2 nbS1 nbS
+  rw [updK_kheap, Function.update_of_ne (by decide), updK_kheap, Function.update_of_ne (by decide), updK_kheap, Function.update_of_ne (by decide), emb_wsT_k0]
+
+theorem ntfn_bind_witness (block call canDonate : Bool) :
+    ReadsEquiv (wAag gF ExL.lo) (nbS nIdle) (nbS nAct) ∧ AffectsEquiv (wAag gF ExL.lo) ExL.lo (nbS nIdle) (nbS nAct) ∧
+    ∃ x y, x ∈ ((performInvocation block call canDonate (.invokeTCB (.notificationControl 1 (some 8))) : PMonad DetExt (List Data)) (nbS nIdle)).1 ∧
+      y ∈ ((performInvocation block call canDonate (.invokeTCB (.notificationControl 1 (some 8))) : PMonad DetExt (List Data)) (nbS nAct)).1 ∧
+      x.1 = y.1 ∧ ReadsEquiv (wAag gF ExL.lo) x.2 y.2 ∧ AffectsEquiv (wAag gF ExL.lo) ExL.lo x.2 y.2 ∧ x.2 ≠ y.2 := by
+  obtain ⟨R, A⟩ := nb_equiv
+  have mem : ∀ o, (Except.ok [], nbS2 o) ∈ ((performInvocation block call canDonate (.invokeTCB (.notificationControl 1 (some 8))) : PMonad DetExt (List Data)) (nbS o)).1 :=
+    fun o => liftRet_memW (nb_out o)
+  have rr := perf_tcb_ntfn (wAag gF ExL.lo) ExL.lo block call canDonate (t := 1) (lo_owned (by decide)) (some 8) _ _ R A trivial trivial
+    _ (mem nIdle) _ (mem nAct)
+  refine ⟨R, A, _, _, mem nIdle, mem nAct, rr.1, rr.2.1, rr.2.2, fun h => ?_⟩
+  have := congrArg (fun σ : State DetExt => σ.kheap 0) h
+  simp only [nbS2_k0] at this
   exact pair_ne (by simpa using this)
 
 end
