@@ -3065,3 +3065,5 @@ import Fl4ProofsA64.P4.ConfInvTopFull3
 import Fl4ProofsA64.P4.ConfHandleInv3
 import Fl4ProofsA64.P4.ConfRecvAct
 import Fl4ProofsA64.P4.ConfWitActNtfn
+import Fl4ProofsA64.P4.ConfWitC6
+import Fl4ProofsA64.P4.ConfWitC6F
