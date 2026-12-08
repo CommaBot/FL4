@@ -55,7 +55,8 @@ theorem assertOpt_memZ {α : Type} {o : Option α} {σ : State DetExt} {a : α �
 theorem rescheduleRequired_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : SwOk aag s)
     (hsc : ∀ p x sc, s.schedulerAction = .switchThread p → s.kheap p = some (.tcb x) → x.tcbSchedContext = some sc → aag.canRead sc)
     {x y : Unit × State DetExt} (hx : x ∈ ((rescheduleRequired : SMonad DetExt Unit) s).1) (hy : y ∈ ((rescheduleRequired : SMonad DetExt Unit) t).1) :
-    ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+    ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 ∧ x.2.kheap = s.kheap ∧ y.2.kheap = t.kheap ∧
+      x.2.schedulerAction = .chooseNewThread ∧ y.2.schedulerAction = .chooseNewThread := by
   have ha : s.schedulerAction = t.schedulerAction := hI.schedulerAction
   unfold rescheduleRequired at hx hy
   obtain ⟨y1, hy1, h1⟩ := bind_mem hx
@@ -74,7 +75,7 @@ theorem rescheduleRequired_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : 
     have ex : x = ((), { s with schedulerAction := .chooseNewThread }) := h1
     have ey : y = ((), { t with schedulerAction := .chooseNewThread }) := g1
     rw [ex, ey]
-    exact ⟨hI.schedUpd_same _, hA.schedUpd_any _ _⟩
+    exact ⟨hI.schedUpd_same _, hA.schedUpd_any _ _, rfl, rfl, rfl, rfl⟩
   | chooseNewThread =>
     have hact' : t.schedulerAction = .chooseNewThread := ha.symm.trans hact
     rw [hact] at h1
@@ -83,7 +84,7 @@ theorem rescheduleRequired_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : 
     have ex : x = ((), { s with schedulerAction := .chooseNewThread }) := h1
     have ey : y = ((), { t with schedulerAction := .chooseNewThread }) := g1
     rw [ex, ey]
-    exact ⟨hI.schedUpd_same _, hA.schedUpd_any _ _⟩
+    exact ⟨hI.schedUpd_same _, hA.schedUpd_any _ _, rfl, rfl, rfl, rfl⟩
   | switchThread p =>
     have hact' : t.schedulerAction = .switchThread p := ha.symm.trans hact
     rw [hact] at h1
@@ -116,9 +117,9 @@ theorem rescheduleRequired_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : 
     obtain ⟨z3, hz3, g3⟩ := bind_mem g2
     have ex : x = ((), { y3.2 with schedulerAction := .chooseNewThread }) := h3
     have ey : y = ((), { z3.2 with schedulerAction := .chooseNewThread }) := g3
-    suffices h : ReadsEquiv aag y3.2 z3.2 ∧ AffectsEquiv aag l y3.2 z3.2 by
+    suffices h : ReadsEquiv aag y3.2 z3.2 ∧ AffectsEquiv aag l y3.2 z3.2 ∧ y3.2.kheap = s.kheap ∧ z3.2.kheap = t.kheap by
       rw [ex, ey]
-      exact ⟨h.1.schedUpd_same _, h.2.schedUpd_any _ _⟩
+      exact ⟨h.1.schedUpd_same _, h.2.1.schedUpd_any _ _, h.2.2.1, h.2.2.2, rfl, rfl⟩
     rcases when_memS hy3 with ⟨hc, h4⟩ | ⟨hc, e4⟩ <;> rcases when_memS hz3 with ⟨hc', g4⟩ | ⟨hc', f4⟩
     · obtain ⟨a1, ha1, h5⟩ := bind_mem h4
       obtain ⟨b1, hb1, g5⟩ := bind_mem g4
@@ -156,11 +157,126 @@ theorem rescheduleRequired_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : 
       have ey3 := Set.mem_singleton_iff.mp h9
       have ez3 := Set.mem_singleton_iff.mp g9
       rw [ey3, ez3]
-      exact rqMap_equiv hI hA _ _ _
+      exact ⟨(rqMap_equiv hI hA _ _ _).1, (rqMap_equiv hI hA _ _ _).2, rfl, rfl⟩
     · exact absurd (hsch ▸ hc) hc'
     · exact absurd (hsch ▸ hc') hc
     · rw [e4, f4]
-      exact ⟨hI, hA⟩
+      exact ⟨hI, hA, rfl, rfl⟩
+
+
+/-- **The subject reads the scheduling context of a thread it reads** (`PasRefined.canRead_sc` of `ConfSendDonate` at `DetExt`: the context's `schedBind` edge to its thread, then the policy's read rule). -/
+theorem PasRefined.canRead_scZ {aag : PASA L} {σ : State DetExt} (hp : PasRefined aag σ) {t sc : ObjRef} {x : Tcb}
+    (hx : σ.kheap t = some (.tcb x)) (hsc : x.tcbSchedContext = some sc) (ht : aag.canRead t) : aag.canRead sc :=
+  .schedBind ht (hp.objs sc .schedBind t (.tcbSc t sc ⟨x, by simp [Fl4ProofsA64.P4.tcbOf, hx], hsc⟩))
+
+/-- **`possibleSwitchTo` of a readable thread without `NoSwitch`**: the same equivalence, and `SwOk` is kept (a new switch target is the readable thread itself). -/
+theorem possibleSwitchTo_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : SwOk aag s)
+    (hsc : ∀ p x sc, s.schedulerAction = .switchThread p → s.kheap p = some (.tcb x) → x.tcbSchedContext = some sc → aag.canRead sc)
+    {target : ObjRef} (hp : aag.canRead target) {xs : Tcb} (hks : s.kheap target = some (.tcb xs)) (hkt : t.kheap target = some (.tcb xs))
+    {x y : Unit × State DetExt} (hx : x ∈ ((possibleSwitchTo target : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((possibleSwitchTo target : SMonad DetExt Unit) t).1) :
+    ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 ∧ SwOk aag x.2 ∧ SwOk aag y.2 := by
+  have ha : s.schedulerAction = t.schedulerAction := hI.schedulerAction
+  have ht : SwOk aag t := fun q hq => hs q (ha.trans hq)
+  have hm := releaseQueue_mem_equiv hI hp
+  have hinq : inReleaseQueue target s = inReleaseQueue target t := by
+    unfold inReleaseQueue
+    exact decide_eq_decide.mpr hm
+  unfold possibleSwitchTo at hx hy
+  obtain ⟨y1, hy1, h1⟩ := bind_mem hx
+  obtain ⟨z1, hz1, g1⟩ := bind_mem hy
+  obtain ⟨xs1, hk1, e1⟩ := threadGet_memZ hy1
+  obtain ⟨xt1, hk1', f1⟩ := threadGet_memZ hz1
+  have c1 : xs1 = xs := by rw [hks] at hk1; exact KernelObject.tcb.inj (Option.some.inj hk1.symm)
+  have c1' : xt1 = xs := by rw [hkt] at hk1'; exact KernelObject.tcb.inj (Option.some.inj hk1'.symm)
+  subst xs1 xt1
+  rw [e1] at h1
+  rw [f1] at g1
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  obtain ⟨z2, hz2, g2⟩ := bind_mem g1
+  have e2 : y2 = (inReleaseQueue target s, s) := hy2
+  have f2 : z2 = (inReleaseQueue target t, t) := hz2
+  rw [e2] at h2
+  rw [f2] at g2
+  have hcond : (xs.tcbSchedContext ≠ none ∧ ¬ inReleaseQueue target s = true) ↔ (xs.tcbSchedContext ≠ none ∧ ¬ inReleaseQueue target t = true) := by
+    rw [hinq]
+  have hdom : s.curDomain = t.curDomain := hI.curDomain
+  rcases when_memS h2 with ⟨hc, h3⟩ | ⟨hc, e3⟩ <;> rcases when_memS g2 with ⟨hc', g3⟩ | ⟨hc', f3⟩
+  · obtain ⟨c1, hc1, h4⟩ := bind_mem h3
+    obtain ⟨d1, hd1, g4⟩ := bind_mem g3
+    have ec1 : c1 = (s.curDomain, s) := hc1
+    have fd1 : d1 = (t.curDomain, t) := hd1
+    rw [ec1] at h4
+    rw [fd1] at g4
+    obtain ⟨c2, hc2, h5⟩ := bind_mem h4
+    obtain ⟨d2, hd2, g5⟩ := bind_mem g4
+    obtain ⟨xs2, hk2, ec2⟩ := threadGet_memZ hc2
+    obtain ⟨xt2, hk2', fd2⟩ := threadGet_memZ hd2
+    have c2' : xs2 = xs := by rw [hks] at hk2; exact KernelObject.tcb.inj (Option.some.inj hk2.symm)
+    have d2' : xt2 = xs := by rw [hkt] at hk2'; exact KernelObject.tcb.inj (Option.some.inj hk2'.symm)
+    subst xs2 xt2
+    rw [ec2] at h5
+    rw [fd2] at g5
+    obtain ⟨c3, hc3, h6⟩ := bind_mem h5
+    obtain ⟨d3, hd3, g6⟩ := bind_mem g5
+    have ec3 : c3 = (s.schedulerAction, s) := hc3
+    have fd3 : d3 = (t.schedulerAction, t) := hd3
+    rw [ec3] at h6
+    rw [fd3] at g6
+    dsimp only at h6 g6
+    by_cases h1c : xs.tcbDomain ≠ s.curDomain
+    · have h1c' : xs.tcbDomain ≠ t.curDomain := hdom ▸ h1c
+      rw [if_pos h1c] at h6
+      rw [if_pos h1c'] at g6
+      rw [tcbSchedAction_eq _ hks] at h6
+      rw [tcbSchedAction_eq _ hkt] at g6
+      have ex := Set.mem_singleton_iff.mp h6
+      have ey := Set.mem_singleton_iff.mp g6
+      rw [ex, ey]
+      exact ⟨(rqMap_equiv hI hA _ _ _).1, (rqMap_equiv hI hA _ _ _).2, fun q hq => hs q hq, fun q hq => ht q hq⟩
+    · have h1c' : ¬ xs.tcbDomain ≠ t.curDomain := fun h => h1c (hdom ▸ h)
+      rw [if_neg h1c] at h6
+      rw [if_neg h1c'] at g6
+      by_cases h2c : s.schedulerAction ≠ .resumeCurThread
+      · have h2c' : t.schedulerAction ≠ .resumeCurThread := ha ▸ h2c
+        rw [if_pos h2c] at h6
+        rw [if_pos h2c'] at g6
+        obtain ⟨d4, hd4, h7⟩ := bind_mem h6
+        obtain ⟨e4, he4, g7⟩ := bind_mem g6
+        obtain ⟨hI1, hA1, hk1, hk1', hact1, hact1'⟩ := rescheduleRequired_rr aag l hI hA hs hsc hd4 he4
+        have hks' : d4.2.kheap target = some (.tcb xs) := by rw [hk1]; exact hks
+        have hkt' : e4.2.kheap target = some (.tcb xs) := by rw [hk1']; exact hkt
+        rw [tcbSchedAction_eq _ hks'] at h7
+        rw [tcbSchedAction_eq _ hkt'] at g7
+        have ex := Set.mem_singleton_iff.mp h7
+        have ey := Set.mem_singleton_iff.mp g7
+        rw [ex, ey]
+        refine ⟨(rqMap_equiv hI1 hA1 _ _ _).1, (rqMap_equiv hI1 hA1 _ _ _).2, fun q hq => ?_, fun q hq => ?_⟩
+        · have h : d4.2.schedulerAction = .switchThread q := hq
+          rw [hact1] at h
+          cases h
+        · have h : e4.2.schedulerAction = .switchThread q := hq
+          rw [hact1'] at h
+          cases h
+      · have h2c' : ¬ t.schedulerAction ≠ .resumeCurThread := fun h => h2c (ha ▸ h)
+        rw [if_neg h2c] at h6
+        rw [if_neg h2c'] at g6
+        have ex : x = ((), { s with schedulerAction := .switchThread target }) := h6
+        have ey : y = ((), { t with schedulerAction := .switchThread target }) := g6
+        rw [ex, ey]
+        refine ⟨hI.schedUpd_same _, hA.schedUpd_any _ _, fun q hq => ?_, fun q hq => ?_⟩
+        · have h : SchedulerAction.switchThread target = .switchThread q := hq
+          injection h with e
+          rw [← e]; exact hp
+        · have h : SchedulerAction.switchThread target = .switchThread q := hq
+          injection h with e
+          rw [← e]; exact hp
+  · exact absurd (hcond.1 hc) hc'
+  · exact absurd (hcond.2 hc') hc
+  · have ex : x = ((), s) := e3
+    have ey : y = ((), t) := f3
+    rw [ex, ey]
+    exact ⟨hI, hA, hs, ht⟩
 
 end
 
