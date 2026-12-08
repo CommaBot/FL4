@@ -170,6 +170,29 @@ theorem copyRegisters_out {σ : State Unit} {dest src : ObjRef} {xs xd : Tcb} {t
   rw [nd_bind_one' hm]
   rfl
 
+
+/-- **`copyRegisters` respects reads**: both threads are the subject's, so the same TCB is written. -/
+theorem copyRegisters_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    {dest src : ObjRef} (hd : aag.objAbs dest = aag.subject) (hsr : aag.objAbs src = aag.subject) {xs xd xs' xd' : Tcb}
+    (hks : s.kheap src = some (.tcb xs)) (hkd : s.kheap dest = some (.tcb xd)) (hks' : t.kheap src = some (.tcb xs'))
+    (hkd' : t.kheap dest = some (.tcb xd')) (tf ti : Bool) :
+    ReadsEquiv aag (cpStep s dest xs xd tf ti) (cpStep t dest xs' xd' tf ti) ∧
+      AffectsEquiv aag l (cpStep s dest xs xd tf ti) (cpStep t dest xs' xd' tf ti) := by
+  have e1 := kheap_eq_of_obs hI hA (Or.inl (canRead_of_owned hsr) : aag.canRead src ∨ aag.canAffect l src)
+  have e2 := kheap_eq_of_obs hI hA (Or.inl (canRead_of_owned hd) : aag.canRead dest ∨ aag.canAffect l dest)
+  rw [hks, hks'] at e1
+  rw [hkd, hkd'] at e2
+  obtain rfl : xs = xs' := by simpa using e1
+  obtain rfl : xd = xd' := by simpa using e2
+  have W := write2_equiv hI hA dest (NonArch.tcb (cpTcb xs xd tf ti)) (NonArch.tcb (cpTcb xs xd tf ti)) (fun _ => rfl)
+  unfold cpStep
+  rw [← hI.curThread]
+  by_cases h : dest = s.curThread
+  · rw [if_pos h, if_pos h]
+    exact ⟨W.1.schedUpd_same _, W.2.schedUpd_any _ _⟩
+  · rw [if_neg h, if_neg h]
+    exact W
+
 end
 
 end Fl4ProofsA64.P4
