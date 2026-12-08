@@ -245,10 +245,18 @@ theorem initArchObjects_nonArch {type : ApiObjectType} (hna : ∀ a, type ≠ .a
   rw [if_neg (fun hh => h1 hh.2), if_neg h2] at h
   exact pure_mem h
 
-/-- **`invoke_untyped`'s retype, without the reset, respects the equivalence** (l4v `invoke_untyped_reads_respects`). -/
-theorem retypeBody_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {srcSlot : CslotPtr}
+/-- `retypeBody_rr` over the two type-dependent steps: writing the default objects (`hobj`, in states with the start's arch state) and `initArchObjects` (`hinit`, which keeps the CDT). -/
+theorem retypeBody_rrP (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {srcSlot : CslotPtr}
     {base retypeBase : ObjRef} {newType : ApiObjectType} {objSz : Nat} {slots : List CslotPtr} {isDevice : Bool} (hsrc : aag.canRead srcSlot.1)
-    (hdest : ∀ d ∈ slots, aag.canRead d.1 ∧ aag.objAbs srcSlot.1 = aag.objAbs d.1) (cs : CdtLab aag s) (ct : CdtLab aag t) (hna : ∀ a, newType ≠ .archObject a) {x y : Unit × State DetExt}
+    (hdest : ∀ d ∈ slots, aag.canRead d.1 ∧ aag.objAbs srcSlot.1 = aag.objAbs d.1) (cs : CdtLab aag s) (ct : CdtLab aag t)
+    (hobj : newType ≠ .untyped → ∀ u v : State DetExt, u.archState = s.archState → ReadsEquiv aag u v → AffectsEquiv aag l u v → ∀ (ptrs : List ObjRef) (cd : Domain),
+      ReadsEquiv aag (rgSt u ptrs (defaultObject newType isDevice objSz cd)) (rgSt v ptrs (defaultObject newType isDevice objSz cd)) ∧
+      AffectsEquiv aag l (rgSt u ptrs (defaultObject newType isDevice objSz cd)) (rgSt v ptrs (defaultObject newType isDevice objSz cd)))
+    (hinit : ∀ u v : State DetExt, ReadsEquiv aag u v → AffectsEquiv aag l u v → ∀ (refs : List ObjRef) (x y : Unit × State DetExt),
+      x ∈ ((initArchObjects newType isDevice retypeBase slots.length objSz refs : SMonad DetExt Unit) u).1 →
+      y ∈ ((initArchObjects newType isDevice retypeBase slots.length objSz refs : SMonad DetExt Unit) v).1 →
+      ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 ∧ x.2.cdt = u.cdt ∧ y.2.cdt = v.cdt)
+    {x y : Unit × State DetExt}
     (hx : x ∈ ((retypeBody srcSlot base retypeBase newType objSz slots isDevice : SMonad DetExt Unit) s).1)
     (hy : y ∈ ((retypeBody srcSlot base retypeBase newType objSz slots isDevice : SMonad DetExt Unit) t).1) :
     ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
@@ -289,18 +297,13 @@ theorem retypeBody_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEqu
     · rcases hr' with ⟨hu', -⟩ | ⟨-, e'⟩
       · exact absurd hu' hu
       · rw [e, e', ← hcd]
-        exact rgSt_equiv hI4 hA4 (defaultObject_nonArch hna hu _ _ _) _
+        refine hobj hu s4 t4 ?_ hI4 hA4 _ _
+        obtain ⟨_, _, -, -, e4⟩ := setCap_mem (p := srcSlot.1) (cref := srcSlot.2) hy4
+        exact congrArg (fun z : Unit × State DetExt => z.2.archState) e4
   obtain ⟨⟨u6, s6⟩, hy6, hx6⟩ := bind_mem hx5
   obtain ⟨⟨v6, t6⟩, hz6, hy6'⟩ := bind_mem hy5'
-  have e6 := initArchObjects_nonArch hna _ _ _ _ _ hy6
-  have f6 := initArchObjects_nonArch hna _ _ _ _ _ hz6
-  obtain ⟨-, e6s⟩ := Prod.mk.inj e6
-  obtain ⟨-, f6s⟩ := Prod.mk.inj f6
-  dsimp only at e6s f6s
-  rw [e6s] at hx6
-  rw [f6s] at hy6'
-  rw [ho] at hx6
-  rw [ho'] at hy6'
+  rw [ho] at hy6 hx6
+  rw [ho'] at hz6 hy6'
   obtain ⟨c4, -⟩ := setCap_cdt hy4
   obtain ⟨d4, -⟩ := setCap_cdt hz4
   have cs5 : CdtLab aag s5 := by
@@ -309,7 +312,22 @@ theorem retypeBody_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEqu
   have ct5 : CdtLab aag t5 := by
     rcases hr' with ⟨-, e⟩ | ⟨-, e⟩ <;> rw [e] <;> intro a p hap <;>
       (have h' : t4.cdt a = some p := hap; rw [d4] at h'; exact ct a p h')
-  exact createCapLoop_rr aag l _ hI5 hA5 cs5 ct5 (fun z hz => hdest z.1 (List.of_mem_zip hz).1) hx6 hy6'
+  obtain ⟨hI6, hA6, c6, d6⟩ := hinit s5 t5 hI5 hA5 _ _ _ hy6 hz6
+  have cs6 : CdtLab aag s6 := fun a p h => cs5 a p (c6 ▸ h)
+  have ct6 : CdtLab aag t6 := fun a p h => ct5 a p (d6 ▸ h)
+  exact createCapLoop_rr aag l _ hI6 hA6 cs6 ct6 (fun z hz => hdest z.1 (List.of_mem_zip hz).1) hx6 hy6'
+
+/-- **`invoke_untyped`'s retype, without the reset, respects the equivalence** (l4v `invoke_untyped_reads_respects`). -/
+theorem retypeBody_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {srcSlot : CslotPtr}
+    {base retypeBase : ObjRef} {newType : ApiObjectType} {objSz : Nat} {slots : List CslotPtr} {isDevice : Bool} (hsrc : aag.canRead srcSlot.1)
+    (hdest : ∀ d ∈ slots, aag.canRead d.1 ∧ aag.objAbs srcSlot.1 = aag.objAbs d.1) (cs : CdtLab aag s) (ct : CdtLab aag t) (hna : ∀ a, newType ≠ .archObject a) {x y : Unit × State DetExt}
+    (hx : x ∈ ((retypeBody srcSlot base retypeBase newType objSz slots isDevice : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((retypeBody srcSlot base retypeBase newType objSz slots isDevice : SMonad DetExt Unit) t).1) :
+    ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 :=
+  retypeBody_rrP aag l hI hA hsrc hdest cs ct (fun hu _ _ _ hI hA _ _ => rgSt_equiv hI hA (defaultObject_nonArch hna hu _ _ _) _)
+    (fun u v hI hA refs x y hx hy => by
+      rw [initArchObjects_nonArch hna _ _ _ _ _ hx, initArchObjects_nonArch hna _ _ _ _ _ hy]
+      exact ⟨hI, hA, rfl, rfl⟩) hx hy
 
 end
 
