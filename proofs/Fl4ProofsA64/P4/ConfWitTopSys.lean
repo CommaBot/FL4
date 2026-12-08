@@ -630,13 +630,98 @@ theorem minBudget_lt : MIN_BUDGET < maxTime := by
 theorem wit_fhOk (D : Word64) (o : Notification) (f : Fault) : FhOk wAagS (sT D o).curThread f (sT D o) :=
   Or.inl ⟨tLf, sT_k1 D o, rfl⟩
 
-/-- **The witness at the concrete domain time `maxTime`** (no free parameter). -/
-theorem callKernel_nbsend_witness (o o' : Notification) (hne : o ≠ o') :
+/-! ### `PasRefined` of the witness state (three objects: the thread `1`, the hidden notification `3`, the context `7`) -/
+
+theorem sT_obj {D : Word64} {o : Notification} {p : ObjRef} {ko : KernelObject} (hk : (sT D o).kheap p = some ko) :
+    (p = 1 ∧ ko = .tcb tLf) ∨ (p = 3 ∧ ko = .notification o) ∨ (p = 7 ∧ ko = .schedContext scL 0) := by
+  simp only [sT, tmF, u0, updK_kheap, Function.update_apply] at hk
+  split_ifs at hk <;> simp_all
+
+theorem sT_caps {D : Word64} {o : Notification} {sl : CslotPtr} {c : Cap} (h : capsOfState (sT D o) sl = some c) : c = .nullCap := by
+  unfold capsOfState at h
+  rcases hk : (sT D o).kheap sl.1 with _ | ko
+  · rw [hk] at h; cases h
+  · rw [hk] at h
+    rcases sT_obj hk with ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩
+    · simp only [capOf, tcbCnodeMap, Function.update_apply] at h
+      split_ifs at h <;> simp_all [tLf, tLo, tcbF, defaultTcb, ExtTcb.default]
+    all_goals simp [capOf] at h
+
+theorem sT_objs {D : Word64} {o : Notification} (ho : o.ntfnSc = none) {x y : ObjRef} {a : Auth} (h : StateObjsToPolicy (sT D o) x a y) :
+    (x = 1 ∨ x = 7) ∧ (y = 1 ∨ y = 7) := by
+  have tc : ∀ t (z : Tcb), tcbOf (sT D o) t = some z → t = 1 ∧ z = tLf := fun t z hz => sT_tcb (kheap_of_tcbOf hz)
+  have na : ∀ {p : ObjRef} {ko : KernelObject}, (sT D o).kheap p = some ko → (∀ z, ko ≠ .archObj z) ∧ (∀ z, ko ≠ .reply z) := fun hk => by
+    rcases sT_obj hk with ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> simp
+  have cdn : ∀ sl sl', (sT D o).cdt sl' ≠ some sl := fun sl sl' hc => by
+    have e : (sT D o).cdt sl' = none := rfl
+    rw [e] at hc; cases hc
+  rcases h with ⟨ptr, cap, oref, a, h1, h2, -⟩ | ⟨ptr, cap, oref, h1, h2⟩ | ⟨oref, oref', st, a, h1, h2⟩ | ⟨oref, oref', a, ⟨z, hz, hb⟩, -⟩ | ⟨sl, sl', hc⟩ |
+    ⟨sl, sl', hc⟩ | ⟨t, v, ⟨z, hz, hv⟩⟩ | ⟨v, t, ⟨vc, hk, -⟩⟩ | ⟨t, v, ⟨z, hz, hv⟩⟩ | ⟨v, t, ⟨vc, hk, -⟩⟩ | ⟨sc, t, ⟨z, n, hk, hs⟩⟩ | ⟨t, sc, ⟨z, hz, hs⟩⟩ |
+    ⟨n, sc, ⟨z, hk, hs⟩⟩ | ⟨ptr, r, t, a, ⟨r', hc, -⟩⟩ | ⟨sc, r, ⟨z, n, hk, hr⟩⟩ | ⟨r, t, ⟨z, hk, -⟩⟩ | ⟨p, p', a, ⟨sh, ko, -, hk, he⟩⟩ | ⟨sc, t, ⟨z, n, hk, hs⟩⟩
+  · rw [sT_caps h1] at h2; simp [objRefsAc, objRefs] at h2
+  · rw [sT_caps h1] at h2; simp [untypedRange] at h2
+  · unfold tcbStates at h1
+    rcases hq : tcbOf (sT D o) x with _ | z
+    · simp [hq] at h1
+    · obtain ⟨-, rfl⟩ := tc _ _ hq
+      obtain rfl : tLf.tcbState = st := by simpa [hq] using h1
+      simp [tcbStToAuth, tLf, tLo, tcbF, defaultTcb] at h2
+  · obtain ⟨-, rfl⟩ := tc _ _ hz; simp [tLf, tLo, tcbF, defaultTcb] at hb
+  · exact absurd hc (cdn _ _)
+  · exact absurd hc (cdn _ _)
+  · obtain ⟨-, rfl⟩ := tc _ _ hz; simp [tLf, tLo, tcbF, defaultTcb, defaultArchTcb] at hv
+  · exact absurd rfl ((na hk).1 _)
+  · obtain ⟨-, rfl⟩ := tc _ _ hz; simp [tLf, tLo, tcbF, defaultTcb, ExtTcb.default] at hv
+  · exact absurd rfl ((na hk).1 _)
+  · rcases sT_obj hk with ⟨-, e⟩ | ⟨-, e⟩ | ⟨rfl, e⟩ <;> cases e
+    simp [scL, scT] at hs; exact ⟨Or.inr rfl, Or.inl hs.symm⟩
+  · obtain ⟨rfl, rfl⟩ := tc _ _ hz
+    exact ⟨by simp [tLf, tLo, tcbF, defaultTcb] at hs; exact Or.inr hs.symm, Or.inl rfl⟩
+  · rcases sT_obj hk with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ <;> cases e
+    rw [ho] at hs; cases hs
+  · have := sT_caps hc; cases this
+  · rcases sT_obj hk with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ <;> cases e
+    simp [scL, scT] at hr
+  · exact absurd rfl ((na hk).2 _)
+  · rcases sT_obj hk with ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> simp [VsEdge, PoolEnt, PteIn] at he
+  · rcases sT_obj hk with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ <;> cases e
+    simp [scL, scT] at hs
+
+theorem sT_refined (D : Word64) (o : Notification) (ho : o.ntfnSc = none) : PasRefined wAagS (sT D o) where
+  wf := wAagS_wfNI.wfAll ExL.lo (Or.inl ⟨1, lo_obj (Or.inl rfl)⟩)
+  irqMap i := by show wAagS.objAbs 100 = wAagS.irqAbs i; simp [wAagS, wAag]; decide
+  domMap p t hk := by
+    obtain ⟨rfl, rfl⟩ := sT_tcb (D := D) (o := o) hk
+    rw [lo_obj (Or.inl rfl)]
+    show ExL.lo ∈ wAagS.domainAbs loD
+    simp [wAagS, lo_ne_hi]
+  objs x a y h := by
+    obtain ⟨hx, hy⟩ := sT_objs ho h
+    rw [lo_obj hx, lo_obj hy]
+    show (ExL.lo, a, ExL.lo) ∈ gD
+    rfl
+  asids l a l' h := by
+    rcases h with ⟨ptr, a, asid, h1, -⟩ | ⟨asid, pp, h1, -⟩ | ⟨asid, pp, root, h1, -⟩
+    · have := sT_caps h1; cases this
+    all_goals cases h1
+  irqs l a l' h := by
+    rcases h with ⟨ptr, cap, irq, h1, h2⟩
+    rw [sT_caps h1] at h2; simp [capIrqsControlled] at h2
+  replyCapLabel sl r rr h := by have := sT_caps h; cases this
+  recvReplyLabel t x ep r pl hk hs := by
+    obtain ⟨-, rfl⟩ := sT_tcb (D := D) (o := o) hk
+    cases hs
+  replyGrantLabel sl r rr h _ := by have := sT_caps h; cases this
+
+/-- **The witness at the concrete domain time `maxTime`** (no free parameter): both states are `PasRefined`, the thread's fault handler is `FhOk`, and the two `callKernel` runs
+have outcomes that are `ReadsEquiv` / `AffectsEquiv` and differ. -/
+theorem callKernel_nbsend_witness (o o' : Notification) (ho : o.ntfnSc = none) (ho' : o'.ntfnSc = none) (hne : o ≠ o') :
+    PasRefined wAagS (sT maxTime o) ∧ PasRefined wAagS (sT maxTime o') ∧ (∀ f, FhOk wAagS (sT maxTime o).curThread f (sT maxTime o)) ∧
     PolicyWfNI wAagS ∧ ReadsEquiv wAagS (sT maxTime o) (sT maxTime o') ∧ AffectsEquiv wAagS ExL.lo (sT maxTime o) (sT maxTime o') ∧ sT maxTime o ≠ sT maxTime o' ∧
     ∃ a ∈ ((callKernel (.syscallEvent .sysNBSend) : SMonad DetExt Unit) (sT maxTime o)).1,
     ∃ b ∈ ((callKernel (.syscallEvent .sysNBSend) : SMonad DetExt Unit) (sT maxTime o')).1,
       ReadsEquiv wAagS a.2 b.2 ∧ AffectsEquiv wAagS ExL.lo a.2 b.2 ∧ a.2 ≠ b.2 :=
-  callKernel_nbsend_witness_D maxTime minBudget_lt o o' hne
+  ⟨sT_refined _ o ho, sT_refined _ o' ho', wit_fhOk _ o, callKernel_nbsend_witness_D maxTime minBudget_lt o o' hne⟩
 
 end Eval
 
