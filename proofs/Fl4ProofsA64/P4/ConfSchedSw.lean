@@ -158,6 +158,19 @@ theorem scn_unary (aag : PASA L) (l : L) {σ : State DetExt} (hQ : ChQ aag l σ)
   rw [ex]
   exact ⟨a.actUpd _, b.schedUpd_any σ.schedulerAction _, s, rfl⟩
 
+theorem CtDom.silent {aag : PASA L} {l : L} {σ : State DetExt} {ct : ObjRef} (hQ : ChQ aag l σ) (hdm : DomSil aag l σ.curDomain) (hc : CtDom σ ct) :
+    Silent aag l ct := by
+  obtain ⟨x, hk, h | h⟩ := hc
+  · rw [h]; exact hQ.idle
+  · exact silent_of_dom hQ.dom hdm hk h
+
+theorem Un.whenEnq {aag : PASA L} {l : L} {σ : State DetExt} (hQ : ChQ aag l σ) (hd : aag.DomainsDistinct) {c : ObjRef} {x : Tcb}
+    (hk : σ.kheap c = some (.tcb x)) (hs : Silent aag l c) {b : Bool} {e : Unit × State DetExt}
+    (he : e ∈ ((NonDet.when (b = true) (tcbSchedAction tcbSchedEnqueue c) : SMonad DetExt Unit) σ).1) : Un aag l σ e.2 := by
+  rcases when_memS he with ⟨-, h⟩ | ⟨-, h⟩
+  · exact (Un.refl hQ).tsa hd _ (fun _ _ _ hz => enq_sub hz) hk hs h
+  · rw [h]; exact Un.refl hQ
+
 theorem app_sub {t z : ObjRef} {q : List ObjRef} (h : z ∈ tcbSchedAppend t q) : z ∈ q ∨ z = t := by
   unfold tcbSchedAppend at h
   split_ifs at h
@@ -174,15 +187,9 @@ theorem sw_unary (aag : PASA L) (l : L) (hd : aag.DomainsDistinct) {σ : State D
   obtain ⟨xp, hkp0, hdp⟩ := hp
   obtain ⟨xc, hkc, hcd⟩ := hc
   have hsp : Silent aag l p := silent_of_dom hQ.dom hdm hkp0 hdp
-  have hsc : Silent aag l ct := by
-    rcases hcd with h | h
-    · rw [h]; exact hQ.idle
-    · exact silent_of_dom hQ.dom hdm hkc h
+  have hsc : Silent aag l ct := CtDom.silent hQ hdm ⟨xc, hkc, hcd⟩
   obtain ⟨e, he, tp, cp, -, -, hout⟩ := sw_split hr
-  have U0 : Un aag l σ e.2 := by
-    rcases when_memS he with ⟨-, h⟩ | ⟨-, h⟩
-    · exact (Un.refl hQ).tsa hd _ (fun _ _ _ hz => enq_sub hz) hkc hsc h
-    · rw [h]; exact Un.refl hQ
+  have U0 : Un aag l σ e.2 := Un.whenEnq hQ hd hkc hsc he
   have hkp : e.2.kheap p = some (.tcb xp) := by rw [U0.fr.1]; exact hkp0
   have fin : ∀ f, (∀ c q z, z ∈ f c q → z ∈ q ∨ z = c) → ∀ r' : Unit × State DetExt,
       r' ∈ ((tcbSchedAction f p >>= fun _ => setSchedulerAction .chooseNewThread >>= fun _ => scheduleChooseNewThread : SMonad DetExt Unit) e.2).1 →
@@ -331,6 +338,148 @@ theorem sw_lock (aag : PASA L) (l : L) (hd : aag.DomainsDistinct) (hcls : ∀ d,
     exact ⟨((s1.actUpd .resumeCurThread).symm.actUpd .resumeCurThread).symm, s2.schedUpd_any .resumeCurThread .resumeCurThread, rfl, rfl, by
       show CtOut aag l m.2.curThread m'.2.curThread
       rw [c1, c2]; exact Or.inl ⟨rfl, Or.inl hpr⟩⟩
+
+/-! ### The full `schedule` -/
+
+/-- [S] What the dispatch needs after `checkDomainTime`: the current thread, the queues, the candidate (in the current domain), and that differing actions
+only occur in a silent domain with time left. -/
+structure ArmPreF (aag : PASA L) (l : L) (u v : State DetExt) : Prop where
+  ct : CtOut aag l u.curThread v.curThread
+  qs : ChQ aag l u
+  qt : ChQ aag l v
+  idle : u.idleThread = v.idleThread
+  cur : ∃ (xs xt : Tcb), u.kheap u.curThread = some (.tcb xs) ∧ v.kheap u.curThread = some (.tcb xt) ∧
+    ((aag.canRead u.curThread ∧ schedulable u.curThread u = schedulable u.curThread v ∧ xs = xt) ∨ Silent aag l u.curThread)
+  bb : schedulable u.curThread u = schedulable u.curThread v
+  cds : CtDom u u.curThread
+  cdt : CtDom v v.curThread
+  sw : ∀ p, u.schedulerAction = .switchThread p → ∃ x, u.kheap p = some (.tcb x) ∧ x.tcbDomain = u.curDomain
+  swt : ∀ p, v.schedulerAction = .switchThread p → ∃ x, v.kheap p = some (.tcb x) ∧ x.tcbDomain = v.curDomain
+  nz : (u.schedulerAction ≠ v.schedulerAction ∨ ∃ p, u.schedulerAction = .switchThread p) → u.domainTime ≠ 0
+  diff : u.schedulerAction ≠ v.schedulerAction → DomSil aag l u.curDomain
+
+theorem armK_split {σ : State DetExt} {x : Unit × State DetExt} {ct : ObjRef} {b : Bool} {act : SchedulerAction}
+    (hx : x ∈ (armK (fun _ => scAndTimer) ct b act σ).1) :
+    ∃ z ∈ (armK (fun _ => pure ()) ct b act σ).1, x ∈ ((scAndTimer : SMonad DetExt Unit) z.2).1 := by
+  cases act with
+  | resumeCurThread => exact ⟨((), σ), Set.mem_singleton _, hx⟩
+  | chooseNewThread =>
+    obtain ⟨e, he, h1⟩ := bind_mem hx
+    obtain ⟨f, hf, h2⟩ := bind_mem h1
+    exact ⟨f, ⟨e, he, f, hf, rfl⟩, h2⟩
+  | switchThread p =>
+    obtain ⟨f, hf, h2⟩ := bind_mem hx
+    exact ⟨f, ⟨f, hf, rfl⟩, h2⟩
+
+/-- The dispatch of one run in a silent domain with time left: a silent step ending with `resumeCurThread`. -/
+theorem arm_unary (aag : PASA L) (l : L) (hd : aag.DomainsDistinct) {σ : State DetExt} (hQ : ChQ aag l σ) (hdm : DomSil aag l σ.curDomain)
+    (nz : σ.domainTime ≠ 0) (hc : CtDom σ σ.curThread)
+    (hsw : ∀ p, σ.schedulerAction = .switchThread p → ∃ x, σ.kheap p = some (.tcb x) ∧ x.tcbDomain = σ.curDomain) {z : Unit × State DetExt}
+    (hz : z ∈ (armK (fun _ => pure ()) σ.curThread (schedulable σ.curThread σ) σ.schedulerAction σ).1) :
+    SchedEq aag σ z.2 ∧ AffectsEquiv aag l σ z.2 ∧ Silent aag l z.2.curThread ∧ z.2.schedulerAction = .resumeCurThread := by
+  have hcs := CtDom.silent hQ hdm hc
+  obtain ⟨xc, hkc, -⟩ := id hc
+  cases hca : σ.schedulerAction with
+  | resumeCurThread =>
+    rw [hca] at hz
+    have ez : z = ((), σ) := hz
+    subst ez
+    exact ⟨SchedEq.refl _ _, AffectsEquiv.refl _ _ _, hcs, hca⟩
+  | chooseNewThread =>
+    rw [hca] at hz
+    obtain ⟨e, he, h1⟩ := bind_mem hz
+    obtain ⟨f, hf, h2⟩ := bind_mem h1
+    have ez : z = f := h2
+    subst ez
+    have U0 := Un.whenEnq hQ hd hkc hcs he
+    obtain ⟨a, b, s', sa⟩ := scn_unary aag l U0.q (by rw [U0.fr.2.1]; exact hdm) (by rw [U0.fr.2.2.1]; exact nz) hf
+    exact ⟨U0.eq.trans a, U0.aff.trans b, s', sa⟩
+  | switchThread p =>
+    rw [hca] at hz
+    obtain ⟨f, hf, h2⟩ := bind_mem hz
+    have ez : z = f := h2
+    subst ez
+    exact sw_unary aag l hd hQ hdm nz (hsw p hca) hc hf
+
+/-- **The dispatch in two runs**: lock-step for equal actions (`resume`, `chooseNewThread`, `switchThread` in a readable domain), a silent step per run otherwise. -/
+theorem arm_rr (aag : PASA L) (l : L) (hd : aag.DomainsDistinct) (hcls : ∀ d, aag.canReadDomain d ∨ DomSil aag l d) {u v : State DetExt}
+    (hR : SchedRel aag l u v) (P : ArmPreF aag l u v) {z z' : Unit × State DetExt}
+    (hz : z ∈ (armK (fun _ => pure ()) u.curThread (schedulable u.curThread u) u.schedulerAction u).1)
+    (hz' : z' ∈ (armK (fun _ => pure ()) v.curThread (schedulable v.curThread v) v.schedulerAction v).1) :
+    SchedEq aag z.2 z'.2 ∧ AffectsEquiv aag l z.2 z'.2 ∧ z.2.schedulerAction = .resumeCurThread ∧ z'.2.schedulerAction = .resumeCurThread ∧
+      CtOut aag l z.2.curThread z'.2.curThread := by
+  have hdc : u.curDomain = v.curDomain := (hR.eq 0 .resumeCurThread).curDomain
+  have hdt : u.domainTime = v.domainTime := (hR.eq 0 .resumeCurThread).domainTime
+  have un : DomSil aag l u.curDomain → u.domainTime ≠ 0 → SchedEq aag z.2 z'.2 ∧ AffectsEquiv aag l z.2 z'.2 ∧ z.2.schedulerAction = .resumeCurThread ∧
+      z'.2.schedulerAction = .resumeCurThread ∧ CtOut aag l z.2.curThread z'.2.curThread := fun hdm nz => by
+    obtain ⟨a, b, s1, sa⟩ := arm_unary aag l hd P.qs hdm nz P.cds P.sw hz
+    obtain ⟨a', b', s2, sa'⟩ := arm_unary aag l hd P.qt (by rw [← hdc]; exact hdm) (by rw [← hdt]; exact nz) P.cdt P.swt hz'
+    exact ⟨(a.symm.trans hR.eq).trans a', (b.symm.trans hR.aff).trans b', sa, sa', Or.inr ⟨s1, s2⟩⟩
+  by_cases hs : u.schedulerAction = v.schedulerAction
+  · cases hca : u.schedulerAction with
+    | resumeCurThread =>
+      have hda : v.schedulerAction = .resumeCurThread := hs ▸ hca
+      rw [hca] at hz
+      rw [hda] at hz'
+      have ez : z = ((), u) := hz
+      have ez' : z' = ((), v) := hz'
+      subst ez ez'
+      exact ⟨hR.eq, hR.aff, hca, hda, P.ct⟩
+    | chooseNewThread =>
+      have hda : v.schedulerAction = .chooseNewThread := hs ▸ hca
+      rw [hca] at hz
+      rw [hda] at hz'
+      obtain ⟨e, he, h1⟩ := bind_mem hz
+      obtain ⟨f, hf, h2⟩ := bind_mem h1
+      obtain ⟨e', he', h1'⟩ := bind_mem hz'
+      obtain ⟨g, hg, h2'⟩ := bind_mem h1'
+      have ez : z = f := h2
+      have ez' : z' = g := h2'
+      subst ez ez'
+      rw [← hR.ct] at he'
+      obtain ⟨xs, xt, hks, hkt, hcl⟩ := P.cur
+      obtain ⟨f1, f2, ct, sa1, sa2⟩ := choose_arm_rr aag l hR.eq hR.aff P.qs P.qt hd hcls P.idle hks hkt hcl he he' hf hg
+      exact ⟨f1, f2, sa1, sa2, ct⟩
+    | switchThread p =>
+      have hda : v.schedulerAction = .switchThread p := hs ▸ hca
+      rcases hcls u.curDomain with hr | hsil
+      · rw [hca] at hz
+        rw [hda] at hz'
+        obtain ⟨f, hf, h2⟩ := bind_mem hz
+        obtain ⟨g, hg, h2'⟩ := bind_mem hz'
+        have ez : z = f := h2
+        have ez' : z' = g := h2'
+        subst ez ez'
+        rw [← hR.ct, ← P.bb] at hg
+        obtain ⟨xp, hps, hdp⟩ := P.sw p hca
+        exact sw_lock aag l hd hcls hR.eq hR.aff P.qs P.qt P.idle hr hps hdp P.cds (by rw [hR.ct]; exact P.cdt) hf hg
+      · exact un hsil (P.nz (Or.inr ⟨p, hca⟩))
+  · exact un (P.diff hs) (P.nz (Or.inl hs))
+
+/-- **`schedule` in two runs** (Slice C): `SchedEq`, `AffectsEquiv`, `resumeCurThread` in both runs and an equal readable-or-silent (or both silent) current thread. -/
+theorem schedule_rr (aag : PASA L) (l : L) {s t : State DetExt} (hR : AwRel aag l s t) (hd : aag.DomainsDistinct)
+    (hcls : ∀ d, aag.canReadDomain d ∨ DomSil aag l d)
+    (hChk : ∀ u ∈ ((awaken : SMonad DetExt Unit) s).1, ∀ v ∈ ((awaken : SMonad DetExt Unit) t).1, ChkPre aag l u.2 v.2)
+    (hArm : ∀ u ∈ ((awaken : SMonad DetExt Unit) s).1, ∀ v ∈ ((awaken : SMonad DetExt Unit) t).1,
+      ∀ u' ∈ ((checkDomainTime : SMonad DetExt Unit) u.2).1, ∀ v' ∈ ((checkDomainTime : SMonad DetExt Unit) v.2).1, ArmPreF aag l u'.2 v'.2)
+    (hSc : ∀ u ∈ ((awaken : SMonad DetExt Unit) s).1, ∀ v ∈ ((awaken : SMonad DetExt Unit) t).1,
+      ∀ u' ∈ ((checkDomainTime : SMonad DetExt Unit) u.2).1, ∀ v' ∈ ((checkDomainTime : SMonad DetExt Unit) v.2).1,
+      ∀ z ∈ (armK (fun _ => pure ()) u'.2.curThread (schedulable u'.2.curThread u'.2) u'.2.schedulerAction u'.2).1,
+      ∀ z' ∈ (armK (fun _ => pure ()) v'.2.curThread (schedulable v'.2.curThread v'.2) v'.2.schedulerAction v'.2).1, ScPre aag l z.2 z'.2)
+    {x y : Unit × State DetExt} (hx : x ∈ ((schedule : SMonad DetExt Unit) s).1) (hy : y ∈ ((schedule : SMonad DetExt Unit) t).1) :
+    SchedEq aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 ∧ x.2.schedulerAction = .resumeCurThread ∧ y.2.schedulerAction = .resumeCurThread ∧
+      CtOut aag l x.2.curThread y.2.curThread := by
+  obtain ⟨a, ha, c, hc, h⟩ := schedule_split hx
+  obtain ⟨b, hb, d, hdd, h'⟩ := schedule_split hy
+  have hAw := awaken_rr aag l hR hd ha hb
+  obtain ⟨c1, c2, c3, c4⟩ := hChk a ha b hb
+  have hRc := checkDomainTime_rr aag l hAw.toSchedRel c1 c2 hd c3 c4 hc hdd
+  obtain ⟨z, hz, hxz⟩ := armK_split h
+  obtain ⟨z', hz', hxz'⟩ := armK_split h'
+  obtain ⟨e1, e2, e4, e5, e3⟩ := arm_rr aag l hd hcls hRc (hArm a ha b hb c hc d hdd) hz hz'
+  obtain ⟨xs, xt, scp, scp', k1, k2, k3, k4, k5, k6, k7, k8, k9⟩ := hSc a ha b hb c hc d hdd z hz z' hz'
+  obtain ⟨r1, r2, r3, r4, r5, r6⟩ := scAndTimer_rr aag l e1 e2 k1 k2 k3 k4 k5 k6 k7 k8 k9 hxz hxz'
+  exact ⟨r1, r2, r5.trans e4, r6.trans e5, by rw [r3, r4]; exact e3⟩
 
 end
 
