@@ -2936,6 +2936,8 @@ import Fl4ProofsA64.P4.ConfInvRecDel
 import Fl4ProofsA64.P4.ConfInvRevoke
 import Fl4ProofsA64.P4.ConfInvFinCap
 import Fl4ProofsA64.P4.ConfInvIrqInv
+import Fl4ProofsA64.P4.ConfInvUntyped
+import Fl4ProofsA64.P4.ConfInvCNode
 import Fl4ProofsA64.P4.ConfWitWait
 import Fl4ProofsA64.P4.ConfSc
 import Fl4ProofsA64.P4.ConfLkpBase
