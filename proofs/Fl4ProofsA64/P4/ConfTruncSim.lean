@@ -407,6 +407,25 @@ theorem TSE.whenE (P : Prop) [Decidable P] {m : PMonad DetExt Unit} {m' : PMonad
   · exact h
   · exact TSE.pure ()
 
+/-! ### Reader equalities under `trunc` -/
+
+theorem readSchedContext_trunc (p : ObjRef) (s : State DetExt) :
+    readSchedContext (Z := Unit) p (trunc s) = readSchedContext (Z := DetExt) p s := by
+  unfold readSchedContext readObject
+  cases hk : s.kheap p with
+  | none => simp [Bind.bind, ReaderT.bind, Option.bind, hk, trunc]
+  | some ko => cases ko <;> simp [Bind.bind, ReaderT.bind, Option.bind, hk, trunc, Lookup.oreturn, Lookup.ofail]
+
+theorem readScActive_trunc (p : ObjRef) (s : State DetExt) :
+    readScActive (Z := Unit) p (trunc s) = readScActive (Z := DetExt) p s := by
+  unfold readScActive
+  simp [Bind.bind, ReaderT.bind, Option.bind, readSchedContext_trunc]
+
+theorem readScRefillSufficient_trunc (p : ObjRef) (u : Ticks) (s : State DetExt) :
+    readScRefillSufficient (Z := Unit) p u (trunc s) = readScRefillSufficient (Z := DetExt) p u s := by
+  unfold readScRefillSufficient readRefillHead
+  simp [Bind.bind, ReaderT.bind, Option.bind, readSchedContext_trunc]
+
 theorem tsl_updateTimeStamp : TS (updateTimeStamp : SMonad DetExt Unit) updateTimeStamp := by
   unfold updateTimeStamp; tsim
 
@@ -417,8 +436,7 @@ macro_rules
 
 theorem tsl_getScActive (p : ObjRef) : TS (getScActive p : SMonad DetExt Bool) (getScActive p) := by
   unfold getScActive
-  refine TS.getsThe (fun s => ?_)
-  first | rfl | (simp [readScActive, readSchedContext, readObject, trunc, Bind.bind, ReaderT.bind, Option.bind, Lookup.oreturn, Lookup.oassert, Lookup.ofail]; done) | (unfold readScActive readSchedContext readObject; rfl)
+  exact TS.getsThe (fun s => readScActive_trunc p s)
 
 macro_rules
   | `(tactic| tsim1) => `(tactic| exact tsl_getScActive _)
@@ -434,7 +452,7 @@ theorem tse_preemptionPoint : TSE (preemptionPoint : PMonad DetExt Unit) preempt
   refine TSE.bind (TSE.liftE (TS.gets (fun _ => rfl))) fun curSc => ?_
   refine TSE.bind (TSE.liftE (TS.gets (fun _ => rfl))) fun consumed => ?_
   refine TSE.bind (TSE.liftE (tsl_getScActive _)) fun active => ?_
-  refine TSE.bind (TSE.liftE (TS.gets (fun s => by first | rfl | (simp [readScRefillSufficient, readRefillHead, readSchedContext, readObject, trunc, Bind.bind, ReaderT.bind, Option.bind, Lookup.oreturn, Lookup.oassert, Lookup.ofail]; done) | (show readScRefillSufficient _ _ (trunc s) = readScRefillSufficient _ _ s; unfold readScRefillSufficient readRefillHead readSchedContext readObject; rfl)))) fun sufficient => ?_
+  refine TSE.bind (TSE.liftE (TS.gets (fun s => readScRefillSufficient_trunc _ _ s)) fun sufficient => ?_
   exact TSE.whenE _ TSE.throw
 
 /-- One unfolding of `rec_del`, simulated (module docstring). -/
