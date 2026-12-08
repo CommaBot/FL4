@@ -59,6 +59,22 @@ theorem UtValid.nowrap {p : ObjRef} {n fi : Nat} (h : UtValid p n fi) : p.toNat 
 
 theorem UtValid.geom {p : ObjRef} {n fi : Nat} (h : UtValid p n fi) : UtGeom p n := ⟨h.ge3, h.lt64, h.nowrap⟩
 
+theorem alignUp_mod {x : Word} {ob : Nat} (hob : ob < 64) : (alignUp x ob).toNat % 2 ^ ob = 0 := by
+  unfold alignUp
+  rw [and_not_eq_subA]
+  have hm := and_lowmaskA (x + BitVec.ofNat 64 (2 ^ ob) - 1) ob hob
+  rw [BitVec.toNat_sub, hm]
+  have hz := (x + BitVec.ofNat 64 (2 ^ ob) - 1).isLt
+  generalize (x + BitVec.ofNat 64 (2 ^ ob) - 1).toNat = y at hz ⊢
+  have hdm := Nat.div_add_mod y (2 ^ ob)
+  have hlt := Nat.mod_le y (2 ^ ob)
+  have hq : 2 ^ ob * (y / 2 ^ ob) % 2 ^ ob = 0 := Nat.mul_mod_right _ _
+  have e : (2 ^ 64 - y % 2 ^ ob + y) % 2 ^ 64 = 2 ^ ob * (y / 2 ^ ob) := by
+    generalize 2 ^ ob * (y / 2 ^ ob) = c at hdm ⊢
+    generalize y % 2 ^ ob = m at hdm hlt ⊢
+    omega
+  rw [e]; exact hq
+
 theorem alignUp_toNat {x : Word} {ob : Nat} (hob : ob < 64) (hno : x.toNat + 2 ^ ob - 1 < 2 ^ 64) :
     (alignUp x ob).toNat = (x.toNat + 2 ^ ob - 1) / 2 ^ ob * 2 ^ ob := by
   have hp : 2 ^ ob < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) hob

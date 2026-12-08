@@ -61,10 +61,17 @@ theorem invoke_step {σ : State Z} {p : ObjRef} {cref : CnodeIndex} {reset : Boo
     (hslots : ∀ d ∈ slots, aag.objAbs d.1 = aag.subject)
     (hfacts : ∀ k, k < slots.length →
       NewCapFacts aag newType objSz isDevice (ptrAdd retypeBase (k * 2 ^ fl4ObjBitsApi newType objSz)))
-    (hal4 : newType = .archObject .pml4Obj → ∀ k, k < slots.length →
-      (ptrAdd retypeBase (k * 2 ^ fl4ObjBitsApi newType objSz)).toNat % 4096 = 0)
+    (hbal : retypeBase.toNat % 2 ^ fl4ObjBitsApi newType objSz = 0)
     (h : y ∈ ((fl4InvokeUntyped (.retype (p, cref) reset base retypeBase newType objSz slots isDevice) : PMonad Z Unit)
       σ).1) : Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+  have hal4 : newType = .archObject .pml4Obj → ∀ k, k < slots.length →
+      (ptrAdd retypeBase (k * 2 ^ fl4ObjBitsApi newType objSz)).toNat % 4096 = 0 := fun hty k _ => by
+    subst hty
+    have h12 : fl4ObjBitsApi (.archObject .pml4Obj) objSz = 12 := rfl
+    rw [h12] at hbal ⊢
+    unfold ptrAdd
+    rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_mod_of_dvd _ (by norm_num : (4096 : Nat) ∣ 2 ^ 64)]
+    omega
   have hrw : (fl4InvokeUntyped (.retype (p, cref) reset base retypeBase newType objSz slots isDevice) : PMonad Z Unit) =
       (NonDetE.whenE (reset = true) (resetUntypedCap (p, cref)) >>= fun _ =>
         NonDetE.liftE (untypedBody fl4ObjBitsApi (p, cref) base retypeBase newType objSz slots isDevice)) := rfl

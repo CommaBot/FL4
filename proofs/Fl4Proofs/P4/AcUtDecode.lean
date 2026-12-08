@@ -139,6 +139,14 @@ theorem extent_ok {p : Word} {n f w ob : Nat} {r : Bool} (hv : UtValid p n f) (h
   rw [hpa] at h1 h2
   constructor <;> omega
 
+theorem base_aligned {p : Word} {n f w ob : Nat} {r : Bool} (hv : UtValid p n f) (hw1 : 1 ≤ w)
+    (hmax : w ≤ (((1 : Word) <<< n - BitVec.ofNat 64 (if r = true then 0 else f)) >>> ob).toNat) :
+    (alignUp (p + BitVec.ofNat 64 (if r = true then 0 else f)) ob).toNat % 2 ^ ob = 0 := by
+  have hv' : UtValid p n (if r = true then 0 else f) :=
+    ⟨hv.ge3, hv.lt64, hv.aligned, by by_cases hr : r = true <;> simp [hr, hv.fi_le]⟩
+  obtain ⟨hob, -, -⟩ := utRange hv' hw1 hmax
+  exact alignUp_mod (by have := hv.lt64; omega)
+
 /-- **An accepted untyped decode is authorised** (module docstring). -/
 theorem decodeUntyped_ok {σ : State Unit} {label : Data} {args : List Data} {slot : CslotPtr} {dev : Bool} {p : ObjRef}
     {n f : Nat} {excaps : List Cap} {ui : UntypedInvocation} {s' : State Unit} (hp : PasRefined aag σ)
@@ -152,7 +160,8 @@ theorem decodeUntyped_ok {σ : State Unit} {label : Data} {args : List Data} {sl
       (∀ k, k < List.length slots → ∀ o : Word,
         (ptrAdd retypeBase (k * 2 ^ fl4ObjBitsApi newType objSz)).toNat ≤ o.toNat →
         o.toNat < (ptrAdd retypeBase (k * 2 ^ fl4ObjBitsApi newType objSz)).toNat + 2 ^ fl4ObjBitsApi newType objSz →
-        p.toNat ≤ o.toNat ∧ o.toNat < p.toNat + 2 ^ n) := by
+        p.toNat ≤ o.toNat ∧ o.toNat < p.toNat + 2 ^ n) ∧
+      retypeBase.toNat % 2 ^ fl4ObjBitsApi newType objSz = 0 := by
   unfold fl4DecodeUntypedInvocation decodeUntypedInvocationWith at h
   obtain ⟨-, h⟩ := bindE_unless h
   obtain ⟨-, h⟩ := bindE_when h
@@ -242,7 +251,7 @@ theorem decodeUntyped_ok {σ : State Unit} {label : Data} {args : List Data} {sl
   have hui : ui = _ := (Except.ok.inj (Prod.mk.inj hfin).1)
   have hs' : s' = _ := (Prod.mk.inj hfin).2
   subst hui
-  refine ⟨hs', r, _, t, _, _, rfl, objTypeOfA_ne_asidPool ht, ?_, ?_⟩
+  refine ⟨hs', r, _, t, _, _, rfl, objTypeOfA_ne_asidPool ht, ?_, ?_, ?_⟩
   · intro d hd
     obtain ⟨c, -, rfl⟩ := List.mem_map.1 hd
     subst hnc0
@@ -256,6 +265,13 @@ theorem decodeUntyped_ok {σ : State Unit} {label : Data} {args : List Data} {sl
     have hw1' : 1 ≤ dataToNat (the args[5]?) := by omega
     have hmax' := Nat.not_lt.1 hmax
     exact extent_ok (r := r) hv hw1' hmax' k hk o h1 h2
+
+  · have hlen : List.length (List.map (fun cref => (objRefOf nc, cref))
+        (List.map (natToCref (bitsOf nc)) (List.range' (dataToNat (the args[4]?))
+          (dataToNat (the args[4]?) + dataToNat (the args[5]?) - dataToNat (the args[4]?))))) = dataToNat (the args[5]?) := by
+      simp
+    have hw1' : 1 ≤ dataToNat (the args[5]?) := by omega
+    exact base_aligned (r := r) hv hw1' (Nat.not_lt.1 hmax)
 
 end
 
