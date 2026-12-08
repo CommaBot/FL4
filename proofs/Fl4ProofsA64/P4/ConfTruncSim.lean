@@ -136,6 +136,97 @@ theorem TSE.assertE (P : Prop) : TSE (NonDetE.assertE P : PMonad DetExt Unit) (N
 
 theorem TSE.fail {α : Type} : TSE (NonDetE.liftE NonDet.fail : PMonad DetExt α) (NonDetE.liftE NonDet.fail) := TSE.liftE TS.fail
 
+/-! ### Leaves -/
+
+/-- One step of the leaf tactic: each new leaf lemma adds a `macro_rules` alternative. -/
+syntax "tsim1" : tactic
+macro "tsim" : tactic => `(tactic| repeat' tsim1)
+
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact TS.pure _)
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact TS.fail)
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact TS.assert _)
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact TS.assertOpt _)
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact TS.gets (fun _ => rfl))
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact TS.modify (fun _ => rfl))
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact TS.selectF _)
+macro_rules
+  | `(tactic| tsim1) => `(tactic| refine TS.when _ ?_)
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact TS.bind_get_put (fun _ => rfl))
+macro_rules
+  | `(tactic| tsim1) => `(tactic| refine TS.bind ?_ fun _ => ?_)
+macro_rules
+  | `(tactic| tsim1) => `(tactic| split)
+
+theorem TS.getObject (p : ObjRef) : TS (getObject p : SMonad DetExt KernelObject) (getObject p) := by
+  unfold getObject; exact TS.getsThe (fun _ => rfl)
+
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact TS.getObject _)
+
+theorem TS.setObject (p : ObjRef) (o : KernelObject) : TS (setObject p o : SMonad DetExt Unit) (setObject p o) := by
+  unfold setObject; tsim
+
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact TS.setObject _ _)
+
+theorem TS.getCap (ptr : CslotPtr) : TS (getCap ptr : SMonad DetExt Cap) (getCap ptr) := by
+  obtain ⟨o, c⟩ := ptr
+  unfold getCap
+  dsimp only
+  tsim
+
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact TS.getCap _)
+
+theorem TS.setCap (cap : Cap) (ptr : CslotPtr) : TS (setCap cap ptr : SMonad DetExt Unit) (setCap cap ptr) := by
+  obtain ⟨o, c⟩ := ptr
+  unfold setCap
+  dsimp only
+  tsim
+
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact TS.setCap _ _)
+
+theorem TS.setCdt (t : Cdt) : TS (setCdt t : SMonad DetExt Unit) (setCdt t) := by
+  unfold setCdt; tsim
+
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact TS.setCdt _)
+
+theorem TS.setOriginal (slot : CslotPtr) (v : Bool) : TS (setOriginal slot v : SMonad DetExt Unit) (setOriginal slot v) := by
+  unfold setOriginal; tsim
+
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact TS.setOriginal _ _)
+
+theorem TS.doExtendedOp (eop : DetExtMonad Unit) :
+    TS (doExtendedOp eop : NonDet (State DetExt) Unit) (doExtendedOp eop) := by
+  intro s a t h
+  obtain ⟨e, he⟩ := doExtendedOp_mem h
+  obtain ⟨ha, ht⟩ := Prod.mk.inj he
+  refine ⟨(), ha, ?_⟩
+  have : trunc t = trunc s := by rw [ht]; rfl
+  rw [this]
+  exact doExt_unitA eop (trunc s)
+
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact TS.doExtendedOp _)
+
+theorem TS.doMachineOp {α : Type} (mop : NonDet MachineState α) :
+    TS (doMachineOp mop : NonDet (State DetExt) α) (doMachineOp mop) := by
+  unfold doMachineOp; tsim
+
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact TS.doMachineOp _)
+
 end
 
 end Fl4ProofsA64.P4
