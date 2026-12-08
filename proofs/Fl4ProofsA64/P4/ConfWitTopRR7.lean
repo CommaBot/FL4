@@ -315,9 +315,7 @@ theorem dr_S (o : Notification) (τ : State DetExt) : DecRel wAagS (rS .running 
     obtain ⟨rfl, -⟩ := Prod.mk.inj (Except.ok.inj (Prod.mk.inj (Set.mem_singleton_iff.mp hl2)).1)
     simp [capS] at hcap
 /-- `rr7`'s `hKe` on `Kd'`: vacuous, `RdK` admits no endpoint cap. -/
-theorem hKe_S : ∀ σ : State DetExt, Kd' σ → ∀ q r b g, capsOfState σ q = some (.endpointCap r b g) → wAagS.objAbs q.1 = wAagS.subject →
-    wAagS.canRead r ∧ ∃ z, σ.kheap r = some (.endpoint z) ∧ CbInv wAagS r σ z.epQueue := fun σ hK q r b g hc _ => by
-  rcases hK.1 q (.endpointCap r b g) hc with h | ⟨⟨_, _, _, h⟩, -⟩ <;> cases h
+abbrev hKe_S := @hKe_of_Kd
 /-- **`handleInvocation_rr7`, witnessed** on `SchedContextConsumed`: every premise holds on the two states, both runs have the outcome, the results are related and the states differ. -/
 theorem rr7_consumed_witness (hcb3 : 3 ≤ resetChunkBits) (o o' : Notification) (ho : o.ntfnSc = none) (ho' : o'.ntfnSc = none) (hne : o ≠ o') :
     PolicyWfNI wAagS ∧ PasRefined wAagS (rS .running o) ∧ PasRefined wAagS (rS .running o') ∧

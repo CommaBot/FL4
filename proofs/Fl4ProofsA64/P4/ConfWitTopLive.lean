@@ -6,6 +6,7 @@ looks the cap up, decodes `invokeEndpoint` and performs the (non-blocking, empty
 -/
 import Fl4ProofsA64.P4.ConfWitTopSys
 import Fl4ProofsA64.P4.ConfWitHandleInv
+import Fl4ProofsA64.P4.ConfInvCancelBadged
 
 namespace Fl4ProofsA64.P4
 
@@ -363,6 +364,11 @@ theorem top_L {σ : State DetExt} (L : LiveS σ) : TopInv wAagS σ where
   swOk := swOk_of_rct L.tm.act
 
 abbrev Kd' : State DetExt → Prop := fun σ => RdK wAagS (trunc σ)
+
+/-- `hKe` of `rr7` / `rr8` on `Kd'`: vacuous, `RdK` admits only null caps and Zombies, so no endpoint cap. -/
+theorem hKe_of_Kd : ∀ σ : State DetExt, Kd' σ → ∀ (q : CslotPtr) (r : ObjRef) (b : Badge) (g : CapRights), capsOfState σ q = some (.endpointCap r b g) →
+    wAagS.objAbs q.1 = wAagS.subject → wAagS.canRead r ∧ ∃ z, σ.kheap r = some (.endpoint z) ∧ CbInv wAagS r σ z.epQueue := fun σ hK q r b g hc _ => by
+  rcases hK.1 q (.endpointCap r b g) hc with h | ⟨⟨_, _, _, h⟩, -⟩ <;> cases h
 
 theorem restartS_L {σ : State DetExt} (L : LiveS σ) : restartS σ 1 (tLc cU) = updK σ 1 (.tcb (tL .restart)) := stsAct_id (sch_L L.tm (Or.inr rfl))
 

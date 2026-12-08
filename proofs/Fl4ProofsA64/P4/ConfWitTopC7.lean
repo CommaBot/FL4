@@ -18,9 +18,7 @@ noncomputable section
 abbrev Wbot : Invocation → State DetExt → Prop := fun _ _ => False
 
 /-- `hKe` for `Kd'`: vacuous, since `RdK` allows only null caps and Zombies. -/
-theorem hKe_Kd : ∀ σ : State DetExt, Kd' σ → ∀ (q : CslotPtr) (r : ObjRef) (b : Badge) (g : CapRights), capsOfState σ q = some (.endpointCap r b g) →
-    wAagS.objAbs q.1 = wAagS.subject → wAagS.canRead r ∧ ∃ z, σ.kheap r = some (.endpoint z) ∧ CbInv wAagS r σ z.epQueue := fun σ hK q r b g hc _ => by
-  rcases hK.1 q (.endpointCap r b g) hc with h | ⟨⟨_, _, _, h⟩, -⟩ <;> cases h
+abbrev hKe_Kd := @hKe_of_Kd
 
 /-- `handleInvocation_rr7`'s precondition on a live state: `hiTop_L`'s, since the decoded invocation is an endpoint send, whose arm precondition is the same. -/
 theorem hiTop7_L {σ : State DetExt} (L : LiveS σ) : Q7 wAagS ExL.lo Kd' Wbot false false false false cp0 σ := by
