@@ -33,6 +33,21 @@ theorem NdSimE.unlessE {S ε : Type} {P : Prop} [Decidable P] {m : NonDetE S ε 
   · rw [if_pos hP]; exact NdSim.pure _ s s'
   · rw [if_neg hP]; exact h hP
 
+theorem NdSim.gets {S α : Type} {f : S → α} {s s' : S} (h : f s = f s') : NdSim (NonDet.gets f) s s' :=
+  NdSim.of_det (r := f) (fun _ => rfl) h
+
+/-- Closes (or reduces to the real reads) a decoder made of pure steps: `returnOk`, `throwError`, `whenE`, `unlessE`, `if`, `match`. -/
+macro "nd_pure" : tactic => `(tactic| repeat' (first
+  | exact NdSimE.returnOk _ _ _
+  | exact NdSimE.throwError _ _ _
+  | refine NdSimE.bind (NdSimE.returnOk _ _ _) (fun _ _ => ?_)
+  | refine NdSimE.bind (NdSimE.whenE fun _ => ?_) (fun _ _ => ?_)
+  | refine NdSimE.bind (NdSimE.unlessE fun _ => ?_) (fun _ _ => ?_)
+  | refine NdSimE.whenE fun _ => ?_
+  | refine NdSimE.unlessE fun _ => ?_
+  | refine NdSimE.ite (fun _ => ?_) (fun _ => ?_)
+  | split))
+
 /-- `getCap` of a slot of an owned object. -/
 theorem getCap_sim (aag : PASA L) (l : L) {s s' : State Unit} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s') {slot : CslotPtr}
     (hown : aag.objAbs slot.1 = aag.subject) : NdSim (getCap slot : SMonad Unit Cap) s s' :=

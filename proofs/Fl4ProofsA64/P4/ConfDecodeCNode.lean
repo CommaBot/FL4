@@ -60,7 +60,7 @@ theorem decodeCnodeInvocation_sim (aag : PASA L) (l : L) {s s' : State Unit} (hp
     refine NdSimE.bind ?_ (fun a _ => ?_)
     · generalize genInvocationType label = ty
       generalize List.drop 2 (List.drop 2 args) = al
-      rcases al with _ | ⟨w1, _ | ⟨w2, rest⟩⟩ <;> cases ty <;> dsimp only <;>
+      rcases al with _ | ⟨w1, _ | ⟨w2, rest⟩⟩ <;> cases ty <;> (try dsimp only) <;>
         first
         | exact NdSimE.returnOk _ s s'
         | exact NdSimE.throwError _ s s'

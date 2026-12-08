@@ -2917,6 +2917,7 @@ import Fl4ProofsA64.P4.ConfFaultReply
 import Fl4ProofsA64.P4.ConfWitFaultReply
 import Fl4ProofsA64.P4.ConfDecodeBase
 import Fl4ProofsA64.P4.ConfDecodeCNode
+import Fl4ProofsA64.P4.ConfDecodeIrqDom
 import Fl4ProofsA64.P4.ConfWitReplyRecv
 import Fl4ProofsA64.P4.ConfReplyTop
 import Fl4ProofsA64.P4.ConfReplyRecv
