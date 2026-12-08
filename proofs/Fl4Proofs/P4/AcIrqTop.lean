@@ -4,11 +4,11 @@ P4 (DESIGN.md §9), X2 slice, x86: **integrity of the interrupt entry** on the p
 
 The event body is `withoutPreemption (updateTimeStamp; checkBudget; maybeHandleInterrupt false)`: it cannot throw, so the
 preemption handler is not reached (`handleE_liftE_mem`). The body keeps `SigInv` (`maybeHandleInterrupt_sig`); the TCB timers
-(`fl4Awaken_iv`, `P4/AcTimer`), then `schedule_piv` (`P4/AcSwitch`) and `activateThread_ivI` (`P4/AcFinishY`) need only `PasRefined`.
+(`fl4Awaken_iv`, `P4/AcTimer`), then `schedule_piv` (`P4/AcSwitch`) and `activateThread_ivI` (`P4/AcFinishY`, including the pending yield-to) need only `PasRefined`.
 
 Premises: `SigInv aag S σ` (`PasRefined`; [J-pending] `NtfnQueueBlockedA S` etc., from the P3 notification relation) and
 `NodesIn S σ` (every in-range IRQ node's notification is in `S`); [S] `BudgetSuff` (the current SC's refill is sufficient after
-the timestamp); [S] `FinYt` (no TCB has a pending yield-to at the states `activateThread` runs on); `[X86HwP]` (via `schedule_piv`);
+the timestamp); `[X86HwP]` (via `schedule_piv`);
 the policy flags `mayEditReadyQueues`, `mayActivate`, `mayFireTimers`, `maySendIrqs`.
 -/
 import Fl4Proofs.P4.AcIrqSignal
@@ -147,61 +147,26 @@ theorem irqBody_sig (hm : aag.mayEditReadyQueues) (hsend : aag.maySendIrqs) :
   · exact IV.conseq (fl4CheckBudget_suff_iv (fun s => SigInv aag S s ∧ NodesIn S s)) (fun s hs => hs) fun _ _ h => h
   exact maybeHandleInterrupt_sig hm hsend
 
-/-- [S] No TCB has a pending yield-to. -/
-def NoYt (σ : State Z) : Prop := ∀ p (t : Tcb), σ.kheap p = some (.tcb t) → t.tcbYieldTo = none
-
-theorem NoYt.of_frameC {σ σ' : State Z} (h : NoYt σ) (f : FrameC σ σ') : NoYt σ' := by
-  intro p t hk
-  rcases f.kheap p with e | ⟨sc, n, sc', a, b, c⟩
-  · rw [e] at hk; exact h p t hk
-  · rw [b] at hk; cases hk
-
-theorem NoYt.same {σ : State Z} (h : NoYt σ) (p : ObjRef) (ko : KernelObject) (hk : σ.kheap p = some ko) :
-    NoYt { σ with kheap := Function.update σ.kheap p (some ko) } := by
-  intro q t hq
-  by_cases hqp : q = p
-  · subst hqp
-    simp only [Function.update_self, Option.some.injEq] at hq
-    subst hq
-    exact h q t hk
-  · simp only [Function.update_of_ne hqp] at hq
-    exact h q t hq
-
-theorem NoYt.up {σ : State Z} (h : NoYt σ) (p : ObjRef) (t0 t' : Tcb) (hk : σ.kheap p = some (.tcb t0))
-    (ht : t' = { t0 with tcbState := t'.tcbState, tcbArch := t'.tcbArch }) :
-    NoYt { σ with kheap := Function.update σ.kheap p (some (.tcb t')) } := by
-  intro q t hq
-  by_cases hqp : q = p
-  · subst hqp
-    simp only [Function.update_self, Option.some.injEq, KernelObject.tcb.injEq] at hq
-    subst hq
-    rw [ht]
-    exact h q t0 hk
-  · simp only [Function.update_of_ne hqp] at hq
-    exact h q t hq
-
 /-- **Integrity of the interrupt entry** (module docstring). -/
 theorem callKernel_interrupt_integrity [X86HwP] (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate)
     (hfire : aag.mayFireTimers) (hsend : aag.maySendIrqs) (rep : Bool) :
-    IV aag (fun σ => ((SigInv aag S σ ∧ NodesIn S σ) ∧ ∀ x ∈ (updateTimeStamp σ).1, BudgetSuff x.2) ∧
-        ∀ y ∈ ((irqBody >>= fun _ => fl4Awaken >>= fun _ => schedule : SMonad Z Unit) σ).1, NoYt y.2)
-      (fl4CallKernel rep .interrupt : SMonad Z Unit) (fun _ s => PasRefined aag s) := by
+    IV aag (fun σ : State Unit => (SigInv aag S σ ∧ NodesIn S σ) ∧ ∀ x ∈ (updateTimeStamp σ).1, BudgetSuff x.2)
+      (fl4CallKernel rep .interrupt : SMonad Unit Unit) (fun _ s => PasRefined aag s) := by
   intro σ hs x hx
   unfold fl4CallKernel at hx
   obtain ⟨⟨r1, s1⟩, h1, h2⟩ := bind_mem hx
-  have h1' : (r1, s1) ∈ ((NonDetE.handleE (NonDetE.liftE (irqBody : SMonad Z Unit) : NonDetE (State Z) Unit Unit)
-      (fun _ => withoutPreemption preemptionPath) : NonDetE (State Z) Unit Unit) σ).1 := h1
+  have h1' : (r1, s1) ∈ ((NonDetE.handleE (NonDetE.liftE (irqBody : SMonad Unit Unit) : NonDetE (State Unit) Unit Unit)
+      (fun _ => withoutPreemption preemptionPath) : NonDetE (State Unit) Unit Unit) σ).1 := h1
   obtain ⟨a, s1', hb, e⟩ := handleE_liftE_mem h1'
   have es : s1 = s1' := (Prod.mk.inj e).2
   subst es
-  have B := irqBody_sig hm hsend σ hs.1 (a, s1) hb
+  have B := irqBody_sig hm hsend σ hs (a, s1) hb
   obtain ⟨⟨u2, s2⟩, h3, h4⟩ := bind_mem h2
   have A2 := fl4Awaken_iv hm hfire s1 B.2 (u2, s2) h3
   obtain ⟨⟨u3, s3⟩, h5, h6⟩ := bind_mem h4
   have Sch := schedule_piv hm s2 A2.2.pas (u3, s3) h5
-  have Nyt : NoYt s3 := hs.2 (u3, s3) ⟨(a, s1), hb, (u2, s2), h3, h5⟩
-  have Act := activateThread_ivI hm hact (I := NoYt) (fun σ σ' h f => h.of_frameC f) (fun σ p ko h hk => h.same p ko hk)
-    (fun σ p t0 t' h hk _ _ ht => h.up p t0 t' hk ht) (fun σ h => h) s3 ⟨Sch.2, Nyt⟩ x h6
+  have Act := activateThread_ivI hm hact (I := fun _ => True) (fun _ _ h _ => h) (fun _ _ _ h _ => h)
+    (fun _ _ _ _ h _ _ _ _ => h) (fun _ _ h _ => h) s3 ⟨Sch.2, trivial⟩ x h6
   exact ⟨B.1.trans (A2.1.trans (Sch.1.trans Act.1)), Act.2.1⟩
 
 end

@@ -27,8 +27,7 @@ variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {L
 theorem kernelEntryIrq_integrity [X86HwP] (hm : aag.mayEditReadyQueues) (hact : aag.mayActivate)
     (hfire : aag.mayFireTimers) (hsend : aag.maySendIrqs) (hvk : Fl4Spec.virtKind = .none) (a' : A) (w : U64) (s : S)
     (σ : Fl4Spec.State Unit) (hnr : Fl4Proofs.P3.VirtR7e.NR σ)
-    (hP : ((SigInv aag Sg σ ∧ NodesIn Sg σ) ∧ ∀ x ∈ (Fl4Spec.updateTimeStamp σ).1, BudgetSuff x.2) ∧
-      ∀ y ∈ ((irqBody >>= fun _ => Fl4Spec.fl4Awaken >>= fun _ => Fl4Spec.schedule : Fl4Spec.SMonad Unit Unit) σ).1, NoYt y.2) :
+    (hP : (SigInv aag Sg σ ∧ NodesIn Sg σ) ∧ ∀ x ∈ (Fl4Spec.updateTimeStamp σ).1, BudgetSuff x.2) :
     EntryIntegrityX (st := st) aag (S3Ev.irq a' w) s σ := by
   intro σ' hout
   have hout' : ((), σ') ∈ (Fl4Spec.fl4CallKernelVF (Z := Unit) (v3OnCore st s) (v3RemCur st s) true .interrupt σ).1 := hout
