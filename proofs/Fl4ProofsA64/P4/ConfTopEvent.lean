@@ -1,7 +1,7 @@
 /-
 P4 (DESIGN.md §9), confidentiality **C5 Slice D2b: `handleEvent` (every event) and the front of `callKernel`** at `Z = DetExt`.
 `.syscallEvent` is `syscallEvent_rr` (D2a). The other events share the prefix `updateTimeStamp; checkBudgetRestart; when restart B` (`pfx_rr`, with `CbrPre`), `B` being
-`handleFault` (`unknownSyscall`, `userLevelFault`, from `hF`), `handleVmFault` under `catch` (`vmFaultEvent`) or `handleHypervisorFault`; `.interrupt` is `checkBudget` then
+`handleFault` (`unknownSyscall`, `userLevelFault`, from `handleFault_null_rr`/`handleFault_ep_rr` under `FhQ`), `handleVmFault` under `catch` (`vmFaultEvent`) or `handleHypervisorFault`; `.interrupt` is `checkBudget` then
 `maybeHandleInterrupt false` (`gaiRes0`: no kernel-IRQ filter). Arm-only [S/C6]: `VmRun` (FAR/ESR/PAR agree) and the ESR equality of the `UNKNOWN_FAULT` hypervisor fault.
 -/
 import Fl4ProofsA64.P4.ConfTopSys
@@ -152,13 +152,36 @@ theorem curB_rr (G : ObjRef → SMonad DetExt Unit) (Q : State DetExt → State 
 
 end Pfx
 
-/-- `handleFault th f` at related states of the current thread `th` (from `hF`). -/
-theorem hF_rr (aag : PASA L) (l : L) (hF : ∀ th e, ReadsRespects aag l (fun σ : State DetExt => TopInv aag σ ∧ σ.curThread = th) (handleFault th e))
-    {u v : State DetExt} (th : ObjRef) (f : Fault) (hI : ReadsEquiv aag u v) (hA : AffectsEquiv aag l u v) (hu : TopInv aag u)
-    (hv : TopInv aag v) (hth : u.curThread = th) : ∀ x ∈ (handleFault th f u).1, ∀ y ∈ (handleFault th f v).1,
-      ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := fun x hx y hy => by
-  have r := hF th f u v hI hA ⟨hu, hth⟩ ⟨hv, hI.curThread.symm.trans hth⟩ x hx y hy
-  exact ⟨r.2.1, r.2.2⟩
+/-- The fault handler of `th` is null, or an endpoint with no receiver once `f` is written (single-state; `ConfHandleFault`). -/
+def FhOk (aag : PASA L) (th : ObjRef) (f : Fault) (σ : State DetExt) : Prop := FhNull th σ ∨ ∃ e, FhEp aag th e f σ
+
+/-- The fault premises at a pair of checked states, keyed at the current thread of the first: ownership and `FhOk` per run. -/
+def FhQ (aag : PASA L) (f : Fault) (u v : State DetExt) : Prop :=
+  aag.objAbs u.curThread = aag.subject ∧ FhOk aag u.curThread f u ∧ FhOk aag u.curThread f v
+
+/-- **`handleFault th f` respects the equivalence** (`handleFault_null_rr` / `handleFault_ep_rr`; the handlers of two related states agree, `handler_tcb_eq`). -/
+theorem hf_rr (aag : PASA L) (l : L) {u v : State DetExt} (th : ObjRef) (f : Fault) (hown : aag.objAbs th = aag.subject)
+    (hI : ReadsEquiv aag u v) (hA : AffectsEquiv aag l u v) (hu : FhOk aag th f u) (hv : FhOk aag th f v) :
+    ∀ x ∈ (handleFault th f u).1, ∀ y ∈ (handleFault th f v).1, ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := fun x hx y hy => by
+  rcases hu with ⟨x1, hk1, hn1⟩ | ⟨e1, x1, b1, r1, hk1, hh1, hn1⟩ <;> rcases hv with ⟨x2, hk2, hn2⟩ | ⟨e2, x2, b2, r2, hk2, hh2, hn2⟩
+  · exact (handleFault_null_rr aag l th f u v hI hA ⟨x1, hk1, hn1⟩ ⟨x2, hk2, hn2⟩ x hx y hy).2
+  · have e12 := handler_tcb_eq l hI hA hown hk1 hk2
+    rw [e12, hn1] at hh2
+    cases hh2
+  · have e12 := handler_tcb_eq l hI hA hown hk1 hk2
+    rw [e12, hh1] at hn2
+    cases hn2
+  · have e12 := handler_tcb_eq l hI hA hown hk1 hk2
+    rw [e12] at hk2 hh2 hn2
+    rw [hh1] at hh2
+    obtain ⟨rfl, rfl, rfl⟩ := Cap.endpointCap.inj hh2
+    exact (handleFault_ep_rr aag l hown f u v hI hA ⟨x1, b1, r1, hk1, hh1, hn1⟩ ⟨x1, b1, r1, hk2, hh1, hn2⟩ x hx y hy).2
+
+theorem hfq_rr (aag : PASA L) (l : L) {u v : State DetExt} (th : ObjRef) (f : Fault) (hI : ReadsEquiv aag u v) (hA : AffectsEquiv aag l u v)
+    (hq : FhQ aag f u v) (hth : u.curThread = th) : ∀ x ∈ (handleFault th f u).1, ∀ y ∈ (handleFault th f v).1,
+      ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  subst hth
+  exact hf_rr aag l _ f hq.1 hI hA hq.2.1 hq.2.2
 
 section Arms
 variable (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
@@ -189,44 +212,42 @@ theorem interrupt_rr (hM : ∀ r ∈ ((checkBudget : SMonad DetExt Bool) (tsF s)
     obtain ⟨-, hI2, hA2⟩ := checkBudget_rr aag l hI1 hA1 hC.cur.hp hC.cur.hct hC.cur.hSc hC.cur.hxt hC.cur.hctsc hC.cur.hsw hC.cur.hscr hC.pre hCT hr hr'
     exact mhi0_rr aag l hI2 hA2 (hM _ hr _ hr') hx2 hy2
 
-variable (hF : ∀ th e, ReadsRespects aag l (fun σ : State DetExt => TopInv aag σ ∧ σ.curThread = th) (handleFault th e))
-include hF
-
 theorem unknownSyscall_rr (n : Nat)
     (hQ : ∀ r ∈ ((checkBudgetRestart : SMonad DetExt Bool) (tsF s)).1, ∀ r' ∈ ((checkBudgetRestart : SMonad DetExt Bool) (tsF t)).1,
-      r.1 = true → TopInv aag r.2 ∧ TopInv aag r'.2) :
+      r.1 = true → FhQ aag (.unknownSyscallException (BitVec.ofNat 64 n)) r.2 r'.2) :
     ERun aag l (handleEvent (.unknownSyscall n) : PMonad DetExt Unit) s t :=
-  ev_rr aag l hI hA hC hCT (fun th => handleFault th (.unknownSyscallException (BitVec.ofNat 64 n))) (fun u v => TopInv aag u ∧ TopInv aag v) hQ
-    (fun th u v hI hA hq hth => hF_rr aag l hF th _ hI hA hq.1 hq.2 hth)
+  ev_rr aag l hI hA hC hCT (fun th => handleFault th (.unknownSyscallException (BitVec.ofNat 64 n))) (FhQ aag _) hQ
+    (fun th u v hI hA hq hth => hfq_rr aag l th _ hI hA hq hth)
 
 theorem userLevelFault_rr (w1 w2 : Word)
     (hQ : ∀ r ∈ ((checkBudgetRestart : SMonad DetExt Bool) (tsF s)).1, ∀ r' ∈ ((checkBudgetRestart : SMonad DetExt Bool) (tsF t)).1,
-      r.1 = true → TopInv aag r.2 ∧ TopInv aag r'.2) :
+      r.1 = true → FhQ aag (.userException (w1 &&& mask 32) (w2 &&& mask 28)) r.2 r'.2) :
     ERun aag l (handleEvent (.userLevelFault w1 w2) : PMonad DetExt Unit) s t :=
-  ev_rr aag l hI hA hC hCT (fun th => handleFault th (.userException (w1 &&& mask 32) (w2 &&& mask 28))) (fun u v => TopInv aag u ∧ TopInv aag v) hQ
-    (fun th u v hI hA hq hth => hF_rr aag l hF th _ hI hA hq.1 hq.2 hth)
+  ev_rr aag l hI hA hC hCT (fun th => handleFault th (.userException (w1 &&& mask 32) (w2 &&& mask 28))) (FhQ aag _) hQ
+    (fun th u v hI hA hq hth => hfq_rr aag l th _ hI hA hq hth)
 
 /-- **`vmFaultEvent`**; `RunRel` of `handleVmFault` at the checked states is the arm-only named premise [S/C6] (FAR/ESR/PAR agree, then the same fault is thrown). -/
 theorem vmFault_rr (ft : VMFaultType)
     (hQ : ∀ r ∈ ((checkBudgetRestart : SMonad DetExt Bool) (tsF s)).1, ∀ r' ∈ ((checkBudgetRestart : SMonad DetExt Bool) (tsF t)).1,
-      r.1 = true → TopInv aag r.2 ∧ TopInv aag r'.2 ∧ RunRel aag l (handleVmFault r.2.curThread ft) r.2 r'.2) :
+      r.1 = true → (∀ f, FhQ aag f r.2 r'.2) ∧ RunRel aag l (handleVmFault r.2.curThread ft) r.2 r'.2) :
     ERun aag l (handleEvent (.vmFaultEvent ft) : PMonad DetExt Unit) s t :=
   ev_rr aag l hI hA hC hCT (fun th => NonDetE.catch (handleVmFault th ft) (handleFault th))
-    (fun u v => TopInv aag u ∧ TopInv aag v ∧ RunRel aag l (handleVmFault u.curThread ft) u v) hQ
+    (fun u v => (∀ f, FhQ aag f u v) ∧ RunRel aag l (handleVmFault u.curThread ft) u v) hQ
     (fun th u v hI hA hq hth x hx y hy => by
       subst hth
-      have r := catch_rr aag l (P := fun σ => TopInv aag σ ∧ σ.curThread = u.curThread) hI hA ⟨hq.1, rfl⟩ ⟨hq.2.1, hI.curThread.symm⟩ hq.2.2
-        (fun e => hF u.curThread e) x hx y hy
+      have r := catch_rr aag l (P := fun σ => ∀ f, FhOk aag u.curThread f σ) hI hA (fun f => (hq.1 f).2.1) (fun f => (hq.1 f).2.2) hq.2
+        (fun e s' t' hI' hA' hs' ht' x hx y hy => ⟨rfl, hf_rr aag l _ e (hq.1 e).1 hI' hA' (hs' e) (ht' e) x hx y hy⟩) x hx y hy
       exact ⟨r.2.1, r.2.2⟩)
 
 /-- **`hypervisorEvent`** (`UNKNOWN_FAULT` reads the ESR: `ESRVal` equal at the checked states, the arm-only named premise [S/C6]). -/
 theorem hypervisor_rr (hsr : Word32)
     (hQ : ∀ r ∈ ((checkBudgetRestart : SMonad DetExt Bool) (tsF s)).1, ∀ r' ∈ ((checkBudgetRestart : SMonad DetExt Bool) (tsF t)).1,
-      r.1 = true → TopInv aag r.2 ∧ TopInv aag r'.2 ∧ ESRVal r.2.machineState = ESRVal r'.2.machineState) :
+      r.1 = true → (∀ f, FhQ aag f r.2 r'.2) ∧ ESRVal r.2.machineState = ESRVal r'.2.machineState) :
     ERun aag l (handleEvent (.hypervisorEvent (.armVCPUFault hsr)) : PMonad DetExt Unit) s t :=
   ev_rr aag l hI hA hC hCT (fun th => handleHypervisorFault th (.armVCPUFault hsr))
-    (fun u v => TopInv aag u ∧ TopInv aag v ∧ ESRVal u.machineState = ESRVal v.machineState) hQ
+    (fun u v => (∀ f, FhQ aag f u v) ∧ ESRVal u.machineState = ESRVal v.machineState) hQ
     (fun th u v hI hA hq hth x hx y hy => by
+      subst hth
       dsimp only [handleHypervisorFault] at hx hy
       by_cases h : hsr = 0x2000000
       · rw [if_pos h] at hx hy
@@ -236,16 +257,16 @@ theorem hypervisor_rr (hsr : Word32)
         obtain ⟨mb, eb, hb'⟩ := doMachineOp_mem hb
         have ha2 : (a.1, ma) = (ESRVal u.machineState, u.machineState) := ha'
         have hb2 : (b.1, mb) = (ESRVal v.machineState, v.machineState) := hb'
-        rw [(Prod.mk.inj ha2).1.trans (hq.2.2.trans (Prod.mk.inj hb2).1.symm)] at hx1
+        rw [(Prod.mk.inj ha2).1.trans (hq.2.trans (Prod.mk.inj hb2).1.symm)] at hx1
         rw [(Prod.mk.inj ha2).2] at ea
         rw [(Prod.mk.inj hb2).2] at eb
         have eu : a.2 = u := ea
         have ev : b.2 = v := eb
         rw [eu] at hx1
         rw [ev] at hy1
-        exact hF_rr aag l hF th _ hI hA hq.1 hq.2.1 hth x hx1 y hy1
+        exact hfq_rr aag l _ _ hI hA (hq.1 _) rfl x hx1 y hy1
       · rw [if_neg h] at hx hy
-        exact hF_rr aag l hF th _ hI hA hq.1 hq.2.1 hth x hx y hy)
+        exact hfq_rr aag l _ _ hI hA (hq.1 _) rfl x hx y hy)
 
 end Arms
 
