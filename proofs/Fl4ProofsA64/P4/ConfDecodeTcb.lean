@@ -95,6 +95,55 @@ theorem decodeSetPriority_sim (hp : PasRefined aag s) (hI : ReadsEquiv aag s s')
     refine NdSimE.bind (checkPrio_sim aag l hI hA _ (heldThread_read hp hex.1 hex.2)) (fun _ _ => ?_)
     exact NdSimE.returnOk _ s s'
 
+
+theorem decodeSetMcpriority_sim (hp : PasRefined aag s) (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
+    (hr : TcbDec aag s s' t excs) (args : List Data) (slot : CslotPtr) :
+    NdSimE (decodeSetMcpriority args (.threadCap t) slot excs : SEMonad Unit TcbInvocation) s s' := by
+  unfold decodeSetMcpriority
+  refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ hm => ?_)
+  have hl := (whenE_throw_ok hm).1
+  nd_ret
+  have hex := hr.exs _ (the_getElem_mem excs 0 (by omega))
+  refine NdSimE.bind ?_ (fun auth ha => ?_)
+  · split <;> nd_fin
+  · have hc := match_thread ha
+    rw [hc] at hex
+    refine NdSimE.bind (checkPrio_sim aag l hI hA _ (heldThread_read hp hex.1 hex.2)) (fun _ _ => ?_)
+    exact NdSimE.returnOk _ s s'
+
+theorem checkValidIpcBuffer_sim (v : VSpaceRef) (c : Cap) : NdSimE (checkValidIpcBuffer v c : SEMonad Unit Unit) s s' := by
+  unfold checkValidIpcBuffer
+  split <;> first | exact NdSimE.whenE fun _ => NdSimE.throwError _ s s' | exact NdSimE.throwError _ s s'
+
+theorem checkHandlerEp_sim (pos : Nat) (h : Cap × CslotPtr) : NdSimE (checkHandlerEp pos h : SEMonad Unit (Cap × CslotPtr)) s s' := by
+  unfold checkHandlerEp
+  refine NdSimE.bind (NdSimE.unlessE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
+  exact NdSimE.returnOk _ s s'
+
+theorem TcbDec.sub {ex' : List (Cap × CslotPtr)} (hr : TcbDec aag s s' t excs) (h : ∀ x ∈ ex', x ∈ excs) : TcbDec aag s s' t ex' :=
+  { hr with exs := fun ec hec => hr.exs ec (h ec hec) }
+
+theorem decodeSetIpcBuffer_sim (hp : PasRefined aag s) (hp' : PasRefined aag s') (hI : ReadsEquiv aag s s')
+    (hr : TcbDec aag s s' t excs) (args : List Data) (slot : CslotPtr) :
+    NdSimE (decodeSetIpcBuffer args (.threadCap t) slot excs : SEMonad Unit TcbInvocation) s s' := by
+  unfold decodeSetIpcBuffer
+  nd_when
+  refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ hm => ?_)
+  have hl := (whenE_throw_ok hm).1
+  nd_ret
+  refine NdSimE.bind (NdSimE.returnOk _ s s') (fun r hr0 => ?_)
+  obtain rfl := Except.ok.inj (Prod.mk.inj (returnOkE_mem hr0)).1
+  have hex := hr.exs _ (the_getElem_mem excs 0 (by omega))
+  generalize (the excs[0]? : Cap × CslotPtr) = b at hex ⊢
+  obtain ⟨bcap, bslot⟩ := b
+  dsimp only
+  refine NdSimE.bind ?_ (fun _ _ => ?_)
+  · refine NdSimE.ite (fun _ => NdSimE.returnOk _ s s') (fun _ => ?_)
+    refine NdSimE.bind (deriveCap_sim aag l hp hp' hI hex.1 bcap) (fun _ _ => ?_)
+    refine NdSimE.bind (checkValidIpcBuffer_sim _ _) (fun _ _ => ?_)
+    exact NdSimE.returnOk _ s s'
+  · exact NdSimE.returnOk _ s s'
+
 end
 
 end Fl4ProofsA64.P4
