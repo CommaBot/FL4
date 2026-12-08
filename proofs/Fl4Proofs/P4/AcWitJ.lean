@@ -75,6 +75,52 @@ theorem σJ_cap {a : ArchTcb} {sl : CslotPtr} {c : Cap} (h : capsOfState (σJ a)
     · exact Or.inl rfl
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨_, List.mem_of_getElem? e', rfl⟩))))))
 
+theorem σJ_bs (a : ArchTcb) : BoundShape {nK} (σJ a) := fun n hn x t tc h ht hc => by
+  rw [Set.mem_singleton_iff] at hn; subst hn
+  obtain ⟨-, rfl⟩ := σJ_ntfn h
+  cases ht
+  cases (show (σJ a).kheap tK = some (.tcb tcbT) from rfl).symm.trans hc
+  rfl
+
+theorem σJ_qb (a : ArchTcb) : NtfnQueueBlockedA {nK} (σJ a) := fun n x q _ h hq t ht => by
+  obtain ⟨rfl, rfl⟩ := σJ_ntfn h
+  cases hq
+  rw [List.mem_singleton] at ht; subst ht
+  exact ⟨tcbT, rfl, rfl⟩
+
+theorem σJ_bnd (a : ArchTcb) : ∀ t tc n, (σJ a).kheap t = some (.tcb tc) → tc.tcbBoundNotification = some n → n ∈ ({nK} : Set ObjRef) := by
+  intro t tc n h hb
+  rcases σJ_tcb h with ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> cases hb
+  rfl
+
+theorem σJ_blkQ (a : ArchTcb) : BlkQ (σJ a) where
+  ep t x e h hb := by
+    rcases σJ_tcb h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> cases hb
+    exact ⟨_, rfl, List.mem_singleton.2 rfl⟩
+  ntfn t x n h hb := by
+    rcases σJ_tcb h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> cases hb
+    exact ⟨ntfnK, _, rfl, rfl, List.mem_singleton.2 rfl⟩
+
+theorem σJ_links (a : ArchTcb) : Links (σJ a) where
+  scNtfn sc y k n h _ hn := by
+    rcases σJ_sc h with ⟨-, rfl, -⟩ | ⟨-, rfl, -⟩ | ⟨rfl, rfl, -⟩ <;> cases hn
+    exact ⟨ntfnK, rfl, rfl⟩
+  ntfnSc p _ z sc y k h hn hs := by
+    obtain ⟨rfl, rfl⟩ := σJ_ntfn h
+    cases hn
+    cases (show (σJ a).kheap sK = some (.schedContext scK 0) from rfl).symm.trans hs
+    rfl
+  noIdleSc sc n := fun ⟨sl, _, h⟩ => by
+    rcases σJ_cap h with e | e | e | e | e | e | e | ⟨_, _, e⟩ <;> cases e
+    decide
+  yl :=
+    { yFwd := fun sc y k t h ht => by
+        rcases σJ_sc h with ⟨-, rfl, -⟩ | ⟨-, rfl, -⟩ | ⟨rfl, rfl, -⟩ <;> cases ht
+        exact ⟨tcbW, rfl, rfl⟩
+      yBwd := fun t x sc h hy => by
+        rcases σJ_tcb h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> cases hy
+        exact ⟨scK, 0, rfl, rfl⟩ }
+
 end
 
 end Fl4Proofs.P4
