@@ -102,12 +102,9 @@ theorem decodeUntypedInvocation_sim (aag : PASA L) (l : L) {s s' : State Unit} (
       refine NdSimE.bind (lookupSlotForCnodeOp_sim aag l hp hI hA false hroot' _ _) (fun ns hns => ?_)
       exact NdSimE.liftE (getCap_sim aag l hI hA (lookupSlotForCnodeOp_owned' hp hroot' hns).2)
   · have hco := nodeCap_owned aag hp hroot' hnc
-    refine NdSimE.bind (NdSimE.ite (P := isCnodeCap nodeCap) (fun _ => NdSimE.returnOk _ s s') (fun _ => NdSimE.throwError _ s s')) (fun _ hm => ?_)
-    have hcn : isCnodeCap nodeCap := by
-      by_contra hc
-      rw [if_neg hc] at hm
-      have := throwE_mem hm
-      simp at this
+    dsimp only
+    refine NdSimE.ite (P := isCnodeCap nodeCap) (fun hcn => ?_) (fun _ => NdSimE.bind (NdSimE.throwError _ s s') (fun _ ha => by have := throwE_mem ha; simp at this))
+    nd_sub
     have horef : aag.objAbs (objRefOf nodeCap) = aag.subject := by
       cases nodeCap <;> simp [isCnodeCap] at hcn
       rename_i o r g
@@ -136,13 +133,14 @@ theorem decodeUntypedInvocation_sim (aag : PASA L) (l : L) {s s' : State Unit} (
       refine NdSimE.bind (NdSimE.returnOk _ s s') (fun _ _ => ?_)
       refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
       refine NdSimE.bind (NdSimE.returnOk _ s s') (fun _ _ => ?_)
-      refine NdSimE.bind ?_ (fun r _ => ?_)
-      · split
-        · exact NdSimE.returnOk _ s s'
-        · exact NdSimE.liftE (NdSim.fail s s')
-      · obtain ⟨ptr, isDevice⟩ := r
+      dsimp only
+      cases cap
+      case untypedCap dev p sz fi =>
+        nd_sub
         refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
         exact NdSimE.returnOk _ s s'
+      all_goals exact NdSimE.bind (NdSimE.liftE (NdSim.fail s s')) (fun _ ha => by
+        obtain ⟨a, s2, h, _⟩ := liftE_mem ha; simp [NonDet.fail] at h)
 
 end
 
