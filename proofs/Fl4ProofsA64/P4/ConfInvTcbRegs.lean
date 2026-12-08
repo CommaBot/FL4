@@ -9,6 +9,7 @@ the current thread `rescheduleRequired` sets the scheduler action to `chooseNewT
 **Scope [S]**: `NoSwitch` in both runs (the scheduler action is not `switchThread`): `rescheduleRequired` otherwise reads the switch target's context; removed by C5 (as C3d).
 No [J]/[P]/[W].
 -/
+import Fl4ProofsA64.P4.ConfTcbBaseD
 import Fl4ProofsA64.P4.ConfFaultReply
 import Fl4ProofsA64.P4.ConfSched
 import Fl4ProofsA64.P4.ConfDonate
@@ -49,7 +50,7 @@ theorem setTLSBase_out {σ : State DetExt} {tcb : ObjRef} {x : Tcb} {v : Word} (
         NonDet.when (tcb = cur) rescheduleRequired
         return [] : SMonad DetExt (List Data)) σ = ({([], tlsStep σ tcb x v)}, False) := by
     rw [nd_bind_one (archGetSanitise_eq hk)]
-    rw [nd_bind_one (asUser_writeA hk (f := setRegister tlsBaseRegister (Fl4SpecA64.sanitiseRegister (decide (x.tcbArch.tcbVcpu ≠ none)) tlsBaseRegister v))
+    rw [nd_bind_one (asUser_writeD hk (f := setRegister tlsBaseRegister (Fl4SpecA64.sanitiseRegister (decide (x.tcbArch.tcbVcpu ≠ none)) tlsBaseRegister v))
       (u := setRegUc (archTcbContextGet x.tcbArch) tlsBaseRegister (Fl4SpecA64.sanitiseRegister (decide (x.tcbArch.tcbVcpu ≠ none)) tlsBaseRegister v)) rfl)]
     rw [nd_gets_bind]
     have hc : ∀ o, (updK σ tcb o).curThread = σ.curThread := fun _ => rfl
@@ -115,7 +116,7 @@ theorem asUser_read_eq {σ : State DetExt} {t : ObjRef} {x : Tcb} (hk : σ.kheap
   have hx : ({ x with tcbArch := archTcbContextSet (archTcbContextGet x.tcbArch) x.tcbArch } : Tcb) = x := rfl
   rw [hx]
   have := nd_bind_one (setObject_eq (o' := KernelObject.tcb x) hk rfl) (fun _ => (pure a : Fl4Spec.NonDet (State DetExt) α))
-  rw [this, updK_selfA hk]
+  rw [this, updK_selfD hk]
   rfl
 
 /-- `readRegisters src false n`: the target's registers are read and returned; the state is **unchanged** (`as_user` writes back the context it read). -/
@@ -202,7 +203,7 @@ theorem writeRegisters_out {σ : State DetExt} {dest : ObjRef} {x : Tcb} {values
         NonDet.when (dest = self) rescheduleRequired
         return [] : SMonad DetExt (List Data)) σ = ({([], wrStep σ dest x values)}, False) := by
     rw [nd_gets_bind, nd_bind_one (archGetSanitise_eq hk)]
-    rw [nd_bind_one (asUser_writeA hk hf)]
+    rw [nd_bind_one (asUser_writeD hk hf)]
     unfold archPostModifyRegisters
     erw [nd_pure_bind']
     unfold NonDet.when wrStep

@@ -15,6 +15,7 @@ P4 (DESIGN.md §9), confidentiality **C4 invoke, TCB: `restart`** (`invokeTcb`'s
 [P] `hkeep` of `restart_reads_respects`: `cancelIpc` keeps the thread's TCB, its context and the context's object (`CancelKeepA`).
 No [J]/[W].
 -/
+import Fl4ProofsA64.P4.ConfTcbBaseD
 import Fl4ProofsA64.P4.ConfInvTcbSusp
 import Fl4ProofsA64.P4.ConfSendDonate
 import Fl4ProofsA64.P4.ConfSendPartner

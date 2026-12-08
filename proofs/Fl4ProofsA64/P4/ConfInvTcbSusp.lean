@@ -10,6 +10,7 @@ unobserved `reprogramTimer`), the context written by the `yieldTo` cancel is wri
 No scheduler premise (`suspend` calls no `rescheduleRequired`). The composition with `cancelIpc` needs the thread's TCB to survive it (`CancelAlive`, [P]: `cancelIpc` only rewrites
 objects of the same type). No [J]/[W].
 -/
+import Fl4ProofsA64.P4.ConfTcbBaseD
 import Fl4ProofsA64.P4.ConfInvTcbRegs
 import Fl4ProofsA64.P4.ConfCancelIpc
 import Fl4ProofsA64.P4.ConfRelease
@@ -40,7 +41,7 @@ theorem xa_keep (x : Tcb) : (xa x).tcbDomain = x.tcbDomain ∧ (xa x).tcbPriorit
 theorem updateRestartPc_out {σ : State DetExt} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) :
     updateRestartPc (Z := DetExt) t σ = ({((), updK σ t (.tcb (xRpc x)))}, False) := by
   unfold updateRestartPc
-  exact asUser_writeA hk (f := (getRegister nextInstructionRegister).bind (setRegister faultRegister))
+  exact asUser_writeD hk (f := (getRegister nextInstructionRegister).bind (setRegister faultRegister))
     (u := setRegUc (archTcbContextGet x.tcbArch) faultRegister ((archTcbContextGet x.tcbArch).userRegs nextInstructionRegister))
     (by
       rw [nd_bind_one' (show getRegister nextInstructionRegister (archTcbContextGet x.tcbArch) =
@@ -85,7 +86,7 @@ theorem restartPart_eq {σ : State DetExt} {t : ObjRef} {x : Tcb} (hk : σ.kheap
   · rw [if_pos h, updateRestartPc_out hk]
     unfold xa; rw [if_pos h]
   · rw [if_neg h]
-    unfold xa; rw [if_neg h, updK_selfA hk]; rfl
+    unfold xa; rw [if_neg h, updK_selfD hk]; rfl
 
 theorem cancelYield_none {σ : State DetExt} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) (hy : x.tcbYieldTo = none) :
     schedContextCancelYieldTo (Z := DetExt) t σ = ({((), σ)}, False) := by

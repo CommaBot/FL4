@@ -6,6 +6,7 @@ notification `0`. `setPriority 1 prio` takes the current-thread branch (dequeue 
 (`setPriority_out`), both outcomes `PasRefined`, `ReadsEquiv`, `AffectsEquiv` (`setPriority_rr`) and different. `readRegisters 1 false n` has the state unchanged
 (`readRegisters_out`). The decoded invocation is given as `performInvocation` receives it (declared as for W1). No premises.
 -/
+import Fl4ProofsA64.P4.ConfTcbBaseD
 import Fl4ProofsA64.P4.ConfInvTcbSched
 import Fl4ProofsA64.P4.ConfWitCNode
 import Fl4ProofsA64.P4.ConfWitFaultReply

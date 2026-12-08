@@ -8,6 +8,7 @@ and every write is a function of equal data (`rqMap_equiv`, `write2_equiv`).
 
 **Scope [S]**: `NoSwitch` (removed by C5); a **non-runnable** target (`reorderEp` / `reorderNtfn` of the queue it waits in) is not covered. No [J]/[P]/[W].
 -/
+import Fl4ProofsA64.P4.ConfTcbBaseD
 import Fl4ProofsA64.P4.ConfInvTcbRegs
 
 namespace Fl4ProofsA64.P4

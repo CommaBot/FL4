@@ -8,6 +8,7 @@ the whole arm is one outcome (`copyRegisters_out`: `cpStep`). Both threads are t
 equal in two related runs and the same TCB is written (`copyRegisters_rr`). **Scope [S]**: `NoSwitch` (C5), `src ≠ dest`, `suspend` / `restart` branches not covered.
 No [J]/[P]/[W].
 -/
+import Fl4ProofsA64.P4.ConfTcbBaseD
 import Fl4ProofsA64.P4.ConfInvTcbRegs
 
 namespace Fl4ProofsA64.P4
@@ -42,7 +43,7 @@ theorem copyLoop_eq {src dest : ObjRef} (hsd : src ≠ dest) (b : Bool) :
     unfold NonDet.mapMx
     have : cpT b xs xd [] = xd := rfl
     show (pure () : SMonad DetExt Unit) σ = _
-    rw [this, updK_selfA hd]
+    rw [this, updK_selfD hd]
     rfl
   | r :: rs, σ, xs, xd, hs, hd => by
     unfold NonDet.mapMx
@@ -51,7 +52,7 @@ theorem copyLoop_eq {src dest : ObjRef} (hsd : src ≠ dest) (b : Bool) :
           asUser dest (setRegister r (Fl4SpecA64.sanitiseRegister b r v)) : SMonad DetExt Unit) σ =
         ({((), updK σ dest (.tcb (cpOne b xs xd r)))}, False) := by
       rw [nd_bind_one (asUser_read_eq hs (f := getRegister r) (a := (archTcbContextGet xs.tcbArch).userRegs r) rfl)]
-      exact asUser_writeA hd (f := setRegister r (Fl4SpecA64.sanitiseRegister b r ((archTcbContextGet xs.tcbArch).userRegs r)))
+      exact asUser_writeD hd (f := setRegister r (Fl4SpecA64.sanitiseRegister b r ((archTcbContextGet xs.tcbArch).userRegs r)))
         (u := setRegUc (archTcbContextGet xd.tcbArch) r (Fl4SpecA64.sanitiseRegister b r ((archTcbContextGet xs.tcbArch).userRegs r))) rfl
     rw [nd_bind_one' step]
     have hs' : (updK σ dest (.tcb (cpOne b xs xd r))).kheap src = some (.tcb xs) := by
@@ -94,12 +95,12 @@ theorem frame_phase {σ : State DetExt} {src dest : ObjRef} (hsd : src ≠ dest)
     have hd1 : (updK σ dest (.tcb (cpT b xs xd frame_registers))).kheap dest = some (.tcb (cpT b xs xd frame_registers)) := by
       rw [updK_kheap, Function.update_self]
     rw [nd_bind_one (asUser_read_eq hd1 (f := getRestartPC) (a := (archTcbContextGet (cpT b xs xd frame_registers).tcbArch).userRegs .faultIP) rfl)]
-    rw [asUser_writeA hd1 (f := setNextPC ((archTcbContextGet (cpT b xs xd frame_registers).tcbArch).userRegs .faultIP))
+    rw [asUser_writeD hd1 (f := setNextPC ((archTcbContextGet (cpT b xs xd frame_registers).tcbArch).userRegs .faultIP))
       (u := setRegUc (archTcbContextGet (cpT b xs xd frame_registers).tcbArch) .nextIP
         ((archTcbContextGet (cpT b xs xd frame_registers).tcbArch).userRegs .faultIP)) rfl, updK_updK]
     rfl
   · rw [if_neg h, if_neg h]
-    erw [updK_selfA hd]
+    erw [updK_selfD hd]
     rfl
 
 theorem int_phase {σ : State DetExt} {src dest : ObjRef} (hsd : src ≠ dest) (b : Bool) {xs T : Tcb} (hs : σ.kheap src = some (.tcb xs))
@@ -113,7 +114,7 @@ theorem int_phase {σ : State DetExt} {src dest : ObjRef} (hsd : src ≠ dest) (
   · rw [if_pos h, if_pos h]
     exact copyLoop_eq hsd b gp_registers σ xs T hs hd
   · rw [if_neg h, if_neg h]
-    erw [updK_selfA hd]
+    erw [updK_selfD hd]
     rfl
 
 
