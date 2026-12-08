@@ -350,6 +350,21 @@ theorem wt_post (ho : o = nIdle ∨ o = nAct) : PostponePre (wAag gF ExL.lo) ExL
       rw [hsl]
       exact h2
 
+/-- **`preemptionPath` on the witness state** has the one outcome that advances the IRQ counter. -/
+theorem wt_ppath (x : Unit × State DetExt) :
+    x ∈ ((preemptionPath : SMonad DetExt Unit) (wtS o)).1 ↔ x = ((), irqSet (wtS o) ((wtS o).machineState.irqState + 1)) := by
+  constructor
+  · intro hx
+    obtain ⟨r, hr, h2⟩ := pp_split hx
+    rw [(wt_pp o r).1 hr] at h2
+    exact (wt_mhi o x).1 h2
+  · intro hx
+    have hsch : schedulable (wtS o).curThread (wtS o) = true := wt_sched o
+    unfold preemptionPath
+    refine bind_mem' ⟨((wtS o).curThread, wtS o), rfl, bind_mem' ⟨(true, wtS o), by rw [← hsch]; rfl, ?_⟩⟩
+    rw [if_pos rfl]
+    exact bind_mem' ⟨(true, wtS o), (wt_cb o _).2 rfl, (wt_mhi o x).2 hx⟩
+
 end Eval
 
 end
