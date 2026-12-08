@@ -121,6 +121,50 @@ theorem rdCtx_good_of_trunc {aag : PASA L} {K : State Unit → Prop} (hF : FinOk
     (hp : PasRefined aag σ) (hk : K (trunc σ)) (hpre : RdPre aag c) : (PasRefined aag y.2 ∧ K (trunc y.2)) ∧ RdRes aag c y.1 :=
   recDel_fin_D hF hS hFn hy hp hk hpre
 
+/-! ### The other `RdCtx` obligations of `ConfInvRecDel` at `DetExt`, by truncation -/
+
+theorem capPolicyOk_trunc {aag : PASA L} {σ : State DetExt} {x : ObjRef} {c : Cap} : CapPolicyOk aag (trunc σ) x c ↔ CapPolicyOk aag σ x c := by
+  constructor
+  · intro h
+    exact { objs := h.objs, untyped := h.untyped, reply := h.reply, replyLbl := h.replyLbl, replyGrantOk := h.replyGrantOk, asid := h.asid,
+            irq := h.irq }
+  · intro h
+    exact { objs := h.objs, untyped := h.untyped, reply := h.reply, replyLbl := h.replyLbl, replyGrantOk := h.replyGrantOk, asid := h.asid,
+            irq := h.irq }
+
+/-- **`RdCtx.setCap`**: a cap write of the recursion keeps `PasRefined` (`setCap_step`, generic in `Z`) and `K` (`FinStable.setCap` at the truncation). -/
+theorem rdCtx_setCap_of_trunc {aag : PASA L} {K : State Unit → Prop} (hS : FinStable aag K) (σ : State DetExt) (c : Cap) (slot : CslotPtr)
+    (x : Unit × State DetExt) (hp : PasRefined aag σ) (hk : K (trunc σ)) (hz : ZombieOrNull c) (hc : CapPolicyOk aag σ slot.1 c)
+    (hown : aag.objAbs slot.1 = aag.subject) (hx : x ∈ ((setCap c slot : SMonad DetExt Unit) σ).1) : PasRefined aag x.2 ∧ K (trunc x.2) := by
+  obtain ⟨p, cref⟩ := slot
+  obtain ⟨b, hb, hx'⟩ := tsl_setCap c (p, cref) σ x.1 x.2 hx
+  subst hb
+  exact ⟨(setCap_step hp hown hc hx).2.1, hS.setCap (trunc σ) c (p, cref) (x.1, trunc x.2) (pasRefined_trunc.2 hp) hk hz hown hx'⟩
+
+/-- **`RdCtx.pp`**: the preemption point keeps `PasRefined` and `K` (`preemptionPoint_fin` at the truncation, `tse_preemptionPoint`). -/
+theorem rdCtx_pp_of_trunc {aag : PASA L} {K : State Unit → Prop} (hS : FinStable aag K) (σ : State DetExt) (y : Except Unit Unit × State DetExt)
+    (hp : PasRefined aag σ) (hk : K (trunc σ)) (hy : y ∈ ((preemptionPoint : PMonad DetExt Unit) σ).1) :
+    PasRefined aag y.2 ∧ K (trunc y.2) := by
+  obtain ⟨b, hb, hy'⟩ := tse_preemptionPoint σ y.1 y.2 hy
+  subst hb
+  have h := preemptionPoint_fin hS (pasRefined_trunc.2 hp) hk hy'
+  exact ⟨pasRefined_trunc.1 h.2.1, h.2.2⟩
+
+/-- **`RdCtx.fin`**: the finaliser keeps `PasRefined` and `K`, leaves a null cap or Zombie, and its clean-up cap names the subject's IRQs
+(`FinOk` at the truncation; `hFn` [P]). -/
+theorem rdCtx_fin_of_trunc {aag : PASA L} {K : State Unit → Prop} (hF : FinOk aag K finaliseCap)
+    (hFn : ∀ cap b, TS (finaliseCap cap b : SMonad DetExt (Cap × Cap)) (finaliseCap cap b : SMonad Unit (Cap × Cap)))
+    (cap : Cap) (σ : State DetExt) (slot : CslotPtr) (hp : PasRefined aag σ) (hk : K (trunc σ)) (hh : HolderOkA σ slot.1)
+    (hc : capsOfState σ slot = some cap) (hown : aag.objAbs slot.1 = aag.subject)
+    (x : (Cap × Cap) × State DetExt) (hx : x ∈ ((finaliseCap cap (decide (isFinalCap' cap σ)) : SMonad DetExt (Cap × Cap)) σ).1) :
+    PasRefined aag x.2 ∧ K (trunc x.2) ∧ ZombieOrNull x.1.1 ∧ CapPolicyOk aag x.2 slot.1 x.1.1 ∧ CleanupOk aag x.1.2 := by
+  obtain ⟨b, hb, hx'⟩ := hFn cap _ σ x.1 x.2 hx
+  subst hb
+  have hfin : decide (isFinalCap' cap (trunc σ)) = decide (isFinalCap' cap σ) := by simp only [isFinalCap'_trunc]
+  rw [← hfin] at hx'
+  have h := hF cap (trunc σ) slot (pasRefined_trunc.2 hp) hk hh hc hown (x.1, trunc x.2) hx'
+  exact ⟨pasRefined_trunc.1 h.2.1, h.2.2.1, h.2.2.2.1, capPolicyOk_trunc.1 h.2.2.2.2.1, h.2.2.2.2.2⟩
+
 /-! ### `CurScBound` and `GuardedPasDomain` through the loop invariant -/
 
 /-- MCS `cur_sc_tcb_are_bound` (l4v `cur_sc_tcb_are_bound`): the current thread's scheduling context is the current scheduling context. -/
