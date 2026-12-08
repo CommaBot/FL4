@@ -238,6 +238,51 @@ theorem sysBody_rr (call : Syscall) (hP : SysPre aag l K W call s t) : ERun aag 
 
 end Arms
 
+/-- The premises of `checkBudgetRestart_rr` on the post-update state (single-state). -/
+structure CbrPre (aag : PASA L) (l : L) (s : State DetExt) : Prop where
+  cur : CurPre aag s
+  pre : ∀ u ∈ ((chargeMid s.consumedTime : SMonad DetExt Unit) s).1, NoTimeoutPre true u.2 ∧ PostponePre aag l u.2
+  post : ∀ r ∈ ((checkBudget : SMonad DetExt Bool) s).1, aag.canRead r.2.curThread ∧
+    ∀ xt, r.2.kheap r.2.curThread = some (.tcb xt) → ∀ sc, xt.tcbSchedContext = some sc → aag.canRead sc
+
+section Event
+variable (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdCtx aag l K) (c : FfCtx aag K) {W : Invocation → State DetExt → Prop}
+  (hW : HwAll aag l W) (hF : ∀ th e, ReadsRespects aag l (fun σ : State DetExt => TopInv aag σ ∧ σ.curThread = th) (handleFault th e))
+  {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+include ctx c hW hF hI hA
+
+/-- **The `.syscallEvent` arm of `handleEvent` respects the equivalence** (every call but `NBRecv`): the time update, the budget check (`CbrPre` at the updated state `tsF s`), then the call's body
+under `SysPre` at the states after the check (single-state, per run, over the check's deterministic outcome). -/
+theorem syscallEvent_rr (call : Syscall) (hC : CbrPre aag l (tsF s))
+    (hCT : ∀ u ∈ ((chargeMid (tsF s).consumedTime : SMonad DetExt Unit) (tsF t)).1, PostponePre aag l u.2)
+    (hB : ∀ r ∈ ((checkBudgetRestart : SMonad DetExt Bool) (tsF s)).1, ∀ r' ∈ ((checkBudgetRestart : SMonad DetExt Bool) (tsF t)).1,
+      r.1 = true → SysPre aag l K W call r.2 r'.2) :
+    ERun aag l (handleEvent (.syscallEvent call) : PMonad DetExt Unit) s t := by
+  rw [handleEvent_sys]
+  refine err_bind aag l (ERun.liftE fun x hx y hy => ⟨rfl, updateTimeStamp_rr aag l hI hA hx hy⟩) (fun a s1 t1 h1 g1 hI1 hA1 => ?_)
+  obtain ⟨a1, s1', h1', e1⟩ := liftE_mem h1
+  obtain ⟨b1, t1', g1', e2⟩ := liftE_mem g1
+  have hs1 : s1 = tsF s := (Prod.mk.inj e1).2.trans (Prod.mk.inj (uts_mem h1')).2
+  have ht1 : t1 = tsF t := (Prod.mk.inj e2).2.trans (Prod.mk.inj (uts_mem g1')).2
+  subst hs1 ht1
+  refine err_bind aag l (ERun.liftE fun x hx y hy => checkBudgetRestart_rr aag l hI1 hA1 hC.cur.hp hC.cur.hct hC.cur.hSc hC.cur.hxt hC.cur.hctsc hC.cur.hsw
+    hC.cur.hscr hC.pre hCT hC.post hx hy) (fun restart s2 t2 h2 g2 hI2 hA2 => ?_)
+  obtain ⟨r1, s2', h2', e3⟩ := liftE_mem h2
+  obtain ⟨r2, t2', g2', e4⟩ := liftE_mem g2
+  have hr1 : restart = r1 := Except.ok.inj (Prod.mk.inj e3).1
+  have hs2 : s2 = s2' := (Prod.mk.inj e3).2
+  have ht2 : t2 = t2' := (Prod.mk.inj e4).2
+  by_cases hr : restart = true
+  · subst hr hs2 ht2
+    unfold NonDetE.whenE
+    rw [if_pos rfl]
+    exact sysBody_rr aag l ctx c hW hF hI2 hA2 call (hB _ h2' _ g2' hr1.symm)
+  · unfold NonDetE.whenE
+    rw [if_neg hr]
+    exact ERun.pure () hI2 hA2
+
+end Event
+
 end
 
 end Fl4ProofsA64.P4
