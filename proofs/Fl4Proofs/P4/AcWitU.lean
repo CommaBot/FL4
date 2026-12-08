@@ -2,6 +2,7 @@
 P4 (DESIGN.md §9), S2f, x86 W9: **the untyped, cnode and arch arms are not vacuous** (experiment skeleton).
 -/
 import Fl4Proofs.P4.AcInvUt
+import Fl4Proofs.P4.AcVsMap
 import Fl4Proofs.P3.FrontEndLabel
 import Fl4Proofs.P3.CnodeRevoke
 import Fl4Proofs.P3.CnodeRotate
@@ -157,6 +158,73 @@ theorem wit_untyped (hfan : 1 ≤ unat retypeFanOutLimit) (hcb : 3 ≤ resetChun
     (Except.ok uiU, σU) ∈ ((fl4DecodeUntypedInvocation fl4_abi.label.UntypedRetype.bv argsU (cU, [false, false])
       (.untypedCap false pU 12 0) [.cnodeCap cU 2 []] : SEMonad Unit UntypedInvocation) σU).1 :=
   ⟨⟨⟨by decide, by decide, by decide, by decide⟩, σU_slot⟩, Fl4Proofs.P3.mem_of_run (decU hfan)⟩
+
+/-! ### The perform run -/
+
+section
+open Fl4Proofs.P3
+
+def csU1 : CnodeContents := Function.update csU [false, false] (some (.untypedCap false pU 12 16))
+def σ1U : State Unit := setCnodeSlot σU cU 2 csU [false, false] (.untypedCap false pU 12 16)
+def σ2U : State Unit := regionHeap σ1U (regionPtrs pU 1 16) (defaultObject .endpointObject false 0 σ1U.curDomain)
+def σ3U : State Unit := setCnodeSlot (newCapCdt σ2U (cU, [false, false]) (cU, [false, true])) cU 2 csU1 [false, true]
+  (defaultCap .endpointObject pU 0 false)
+
+theorem cU_ne_pU : cU ≠ pU := by decide
+
+theorem hrp : regionPtrs pU 1 16 = [pU] := by simp [regionPtrs, ptrAdd, List.range, List.range.loop]
+
+theorem σ2U_kheap : (newCapCdt σ2U (cU, [false, false]) (cU, [false, true])).kheap cU = some (.cnode 2 csU1) := by
+  simp [newCapCdt, σ2U, regionHeap, hrp, σ1U, setCnodeSlot, cU_ne_pU, csU1, Function.update_of_ne cU_ne_pU]
+
+theorem csU1_wf : wellFormedCnodeN 2 csU1 := wf_update _ csU_wf rfl
+
+theorem resetU : (resetUntypedCap (Z := Unit) (cU, [false, false])).run σU = ({(.ok (), σU)}, False) := by
+  unfold resetUntypedCap
+  rw [run_bind_ok (run_liftE (a := Cap.untypedCap false pU 12 0) (σU_getCap (by simp [csU])))]
+  rw [run_bind_returnOk, run_bind_returnOk]
+  simp [freeIndexOf]
+
+theorem invU : ∃ y, y ∈ ((fl4InvokeUntyped uiU : PMonad Unit Unit) σU).1 := by
+  unfold fl4InvokeUntyped invokeUntypedWith uiU
+  refine ⟨(.ok (), σ3U), Fl4Proofs.P3.mem_of_run ?_⟩
+  simp only [NonDetE.whenE]
+  rw [if_pos trivial, run_bind_ok resetU]
+  apply run_liftE_st
+  rw [nd_bind_single (σU_getCap (a := .untypedCap false pU 12 0) (by simp [csU])), nd_pure_bind, nd_pure_bind]
+  have hset : setCap (Z := Unit) (.untypedCap false pU 12 16) (cU, [false, false]) σU = ({((), σ1U)}, False) :=
+    setCap_cnode _ σU_kheap csU_wf rfl
+  have hret : retypeRegionWith (Z := Unit) fl4ObjBitsApi pU 1 0 .endpointObject false σ1U =
+      ({(regionPtrs pU 1 16, σ2U)}, False) := by
+    rw [retypeRegionWith_eq]; simp [σ2U, fl4ObjBitsApi, objBitsApi, objBits, endpointBits]
+  have hinit : initArchObjects (Z := Unit) .endpointObject false pU 1 0 (regionPtrs pU 1 16) σ2U = ({((), σ2U)}, False) := by
+    simp [initArchObjects, NonDet.when] <;> rfl
+  have hcc : createCap (Z := Unit) .endpointObject 0 (cU, [false, false]) false ((cU, [false, true]), pU) σ2U =
+      ({((), σ3U)}, False) := createCap_eq _ _ _ _ _ _ _ _ (setCap_cnode _ σ2U_kheap csU1_wf rfl)
+  simp only [List.length_cons, List.length_nil, Fl4Spec.bitsOf]
+  have ecap : unat (pU + (BitVec.ofNat 64 1 <<< fl4ObjBitsApi .endpointObject 0) - pU) = 16 := by
+    simp [fl4ObjBitsApi, objBitsApi, objBits, endpointBits, unat]
+  rw [ecap, nd_bind_one hset, nd_bind_one hret, nd_bind_one hinit, hrp]
+  simp only [List.zip_cons_cons, List.zip_nil_left]
+  rw [mapMx_cons_one hcc, mapMx_nil]
+  done
+
+end
+
+theorem witAagU_asidClass : AsidAbsClass witAagU := fun _ _ _ _ => rfl
+
+theorem σU_asidTabInj : AsidTabInj σU := fun hi hi' q h => by simp [σU, initASt, initArchState] at h
+
+theorem σU_notTdx : ¬ σU.archState.x64Plat.tdxActive := by simp [σU, initASt, initArchState]
+
+/-- **The untyped arm, end to end**: at `σU` all premises of `untyped_decode_perform` hold (the decode of `decU`, the run of `invU`), so its
+conclusion is exhibited: the decode-then-perform of a Retype keeps `Integrity` and `PasRefined`. -/
+theorem wit_untyped_integrity (hfan : 1 ≤ unat retypeFanOutLimit) (hcb : 3 ≤ resetChunkBits) :
+    ∃ y : Except Unit Unit × State Unit, Integrity witAagU σU y.2 ∧ PasRefined witAagU y.2 := by
+  obtain ⟨y, hy⟩ := invU
+  obtain ⟨⟨hv, hcap⟩, hdec⟩ := wit_untyped hfan hcb
+  exact ⟨y, untyped_decode_perform (carryRefl cU σU) (witAagU_refined σU) rfl (witAagU_refined σU) rfl hcap hv
+    (fun _ _ _ _ => rfl) hcb (Set.mem_univ _) (Set.mem_univ _) hdec hy⟩
 
 end
 
