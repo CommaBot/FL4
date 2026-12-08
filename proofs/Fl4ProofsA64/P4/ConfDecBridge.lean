@@ -218,6 +218,30 @@ theorem decode_pre2 {aag : PASA L} {K : State DetExt → Prop} {block call canDo
     dsimp only at hd
     cases (Prod.mk.inj (throwE_mem hd)).1
 
+/-- **`CnodeOk` of a decoded CNode invocation** (the badged-send cancel excluded: `[S]`, `hnc`): the slots of insert / move / rotate / revoke / delete are the subject's (`decodeCnodeInvocation_auth`). -/
+theorem cnodeOk_of_decode {aag : PASA L} {s : State DetExt} (hp : PasRefined aag s) {label : Data} {args : List Data} {cap : Cap} {excaps : List Cap}
+    (hcap : ∀ o r g, cap = .cnodeCap o r g → aag.objAbs o = aag.subject)
+    (hex : ∀ c ∈ excaps, ∃ ptr, aag.objAbs ptr.1 = aag.subject ∧ capsOfState s ptr = some c) {i : CnodeInvocation} {s' : State DetExt}
+    (h : (Except.ok i, s') ∈ ((decodeCnodeInvocation label args cap excaps : SEMonad DetExt CnodeInvocation) s).1)
+    (hnc : ∀ c, i ≠ .cancelBadgedSendsCall c) : CnodeOk aag i := by
+  obtain ⟨-, ha⟩ := decodeCnodeInvocation_auth hp hcap hex h
+  cases i with
+  | revokeCall d => exact ha
+  | deleteCall d => exact ha
+  | insertCall c src dest =>
+    have ha' : CnodeAuth aag s (.insertCall c src dest) := ha
+    cases ha' with
+    | insert _ _ _ h1 h2 _ => exact ⟨h1, h2⟩
+  | moveCall c src dest =>
+    have ha' : CnodeAuth aag s (.moveCall c src dest) := ha
+    cases ha' with
+    | move _ _ _ h1 h2 _ => exact ⟨h1, h2⟩
+  | rotateCall c1 c2 s1 s2 s3 =>
+    have ha' : CnodeAuth aag s (.rotateCall c1 c2 s1 s2 s3) := ha
+    cases ha' with
+    | rotate _ _ _ _ _ h1 h2 h3 _ _ _ => exact ⟨h1, h2, h3⟩
+  | cancelBadgedSendsCall c => exact absurd rfl (hnc c)
+
 end
 
 end Fl4ProofsA64.P4

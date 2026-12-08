@@ -130,6 +130,8 @@ def CnodeAuthOk (aag : PASA L) (σ : State Z) : CnodeInvocation → Prop
   | .insertCall c s d => CnodeAuth aag σ (.insertCall c s d)
   | .moveCall c s d => CnodeAuth aag σ (.moveCall c s d)
   | .rotateCall c1 c2 s1 s2 s3 => CnodeAuth aag σ (.rotateCall c1 c2 s1 s2 s3)
+  | .revokeCall d => aag.objAbs d.1 = aag.subject
+  | .deleteCall d => aag.objAbs d.1 = aag.subject
   | _ => True
 
 theorem bindE_unlessEmpty {β : Type} {σ : State Z} {P : Prop} [Decidable P] {slot : CslotPtr}
@@ -236,11 +238,11 @@ theorem decodeCnodeInvocation_auth {σ : State Z} (hp : PasRefined aag σ) {labe
   · have := returnOkE_mem h
     simp at this
     obtain ⟨rfl, rfl⟩ := this
-    exact ⟨rfl, trivial⟩
+    exact ⟨rfl, hdest⟩
   · have := returnOkE_mem h
     simp at this
     obtain ⟨rfl, rfl⟩ := this
-    exact ⟨rfl, trivial⟩
+    exact ⟨rfl, hdest⟩
   · obtain ⟨c, hc, h⟩ := bindE_getCap h
     obtain ⟨-, h⟩ := bindE_unless h
     have := returnOkE_mem h

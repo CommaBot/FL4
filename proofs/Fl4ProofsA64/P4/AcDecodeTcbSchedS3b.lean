@@ -22,7 +22,7 @@ open Classical
 
 noncomputable section
 
-variable {L : Type} {aag : PASA L} {σ : State Unit}
+variable {L : Type} {Z : Type} [StateExt Z] {aag : PASA L} {σ : State Z}
 
 /-- What a decoded `threadControlSched` for thread `t` does: the target, the handler install, the bound context. -/
 def SchedOk (aag : PASA L) (t : ObjRef) : TcbInvocation → Prop
@@ -31,8 +31,8 @@ def SchedOk (aag : PASA L) (t : ObjRef) : TcbInvocation → Prop
 
 /-- The scheduling-context argument of `TCBSetSchedParams`: a bound context comes from the held scheduling-context cap. -/
 theorem decodeUpdateSc_owned (hp : PasRefined aag σ) {cap scCap : Cap} {slot : CslotPtr}
-    (hh : HeldOwned aag σ scCap) {r : Option (Option ObjRef)} {s s' : State Unit}
-    (h : (Except.ok r, s') ∈ ((decodeUpdateSc cap slot scCap : SEMonad Unit (Option (Option ObjRef))) s).1) :
+    (hh : HeldOwned aag σ scCap) {r : Option (Option ObjRef)} {s s' : State Z}
+    (h : (Except.ok r, s') ∈ ((decodeUpdateSc cap slot scCap : SEMonad Z (Option (Option ObjRef))) s).1) :
     ∀ p, r = some (some p) → aag.objAbs p = aag.subject := by
   intro p e
   cases scCap with
@@ -73,8 +73,8 @@ theorem decodeUpdateSc_owned (hp : PasRefined aag σ) {cap scCap : Cap} {slot : 
 
 /-- `TCBSetPriority`. -/
 theorem decodeSetPriority_ok {args : List Data} {cap : Cap} {slot : CslotPtr} {ex : List (Cap × CslotPtr)}
-    {inv : TcbInvocation} {s s' : State Unit}
-    (h : (Except.ok inv, s') ∈ ((decodeSetPriority args cap slot ex : SEMonad Unit TcbInvocation) s).1) :
+    {inv : TcbInvocation} {s s' : State Z}
+    (h : (Except.ok inv, s') ∈ ((decodeSetPriority args cap slot ex : SEMonad Z TcbInvocation) s).1) :
     SchedOk aag (objRefOf cap) inv := by
   unfold decodeSetPriority at h
   obtain ⟨-, h⟩ := bindE_when h
@@ -91,8 +91,8 @@ theorem decodeSetPriority_ok {args : List Data} {cap : Cap} {slot : CslotPtr} {e
 
 /-- `TCBSetMCPriority`. -/
 theorem decodeSetMcpriority_ok {args : List Data} {cap : Cap} {slot : CslotPtr} {ex : List (Cap × CslotPtr)}
-    {inv : TcbInvocation} {s s' : State Unit}
-    (h : (Except.ok inv, s') ∈ ((decodeSetMcpriority args cap slot ex : SEMonad Unit TcbInvocation) s).1) :
+    {inv : TcbInvocation} {s s' : State Z}
+    (h : (Except.ok inv, s') ∈ ((decodeSetMcpriority args cap slot ex : SEMonad Z TcbInvocation) s).1) :
     SchedOk aag (objRefOf cap) inv := by
   unfold decodeSetMcpriority at h
   obtain ⟨-, h⟩ := bindE_when h
@@ -110,8 +110,8 @@ theorem decodeSetMcpriority_ok {args : List Data} {cap : Cap} {slot : CslotPtr} 
 /-- `TCBSetSchedParams`. -/
 theorem decodeSetSchedParams_ok (hp : PasRefined aag σ) {args : List Data} {cap : Cap} {slot : CslotPtr}
     {ex : List (Cap × CslotPtr)} (hx : ExHeld aag σ ex) (ht : aag.objAbs (objRefOf cap) = aag.subject)
-    {inv : TcbInvocation} {s s' : State Unit}
-    (h : (Except.ok inv, s') ∈ ((decodeSetSchedParams args cap slot ex : SEMonad Unit TcbInvocation) s).1) :
+    {inv : TcbInvocation} {s s' : State Z}
+    (h : (Except.ok inv, s') ∈ ((decodeSetSchedParams args cap slot ex : SEMonad Z TcbInvocation) s).1) :
     SchedOk aag (objRefOf cap) inv := by
   unfold decodeSetSchedParams at h
   obtain ⟨-, h⟩ := bindE_when h
@@ -138,28 +138,28 @@ theorem decodeSetSchedParams_ok (hp : PasRefined aag σ) {args : List Data} {cap
 
 /-- The thread of a decoded `TCBSuspend` / `TCBResume` is the invoked thread cap's thread. -/
 theorem decodeSuspend_ok {label : Data} {args : List Data} {t : ObjRef} {slot : CslotPtr}
-    {ex : List (Cap × CslotPtr)} {inv : TcbInvocation} {s s' : State Unit}
+    {ex : List (Cap × CslotPtr)} {inv : TcbInvocation} {s s' : State Z}
     (hl : genInvocationType label = .tcbSuspend)
-    (h : (Except.ok inv, s') ∈ ((decodeTcbInvocation label args (.threadCap t) slot ex : SEMonad Unit TcbInvocation) s).1) :
+    (h : (Except.ok inv, s') ∈ ((decodeTcbInvocation label args (.threadCap t) slot ex : SEMonad Z TcbInvocation) s).1) :
     inv = .suspend t := by
   unfold decodeTcbInvocation at h
   rw [hl] at h
   exact (returnOkE_ok h).1
 
 theorem decodeResume_ok {label : Data} {args : List Data} {t : ObjRef} {slot : CslotPtr}
-    {ex : List (Cap × CslotPtr)} {inv : TcbInvocation} {s s' : State Unit}
+    {ex : List (Cap × CslotPtr)} {inv : TcbInvocation} {s s' : State Z}
     (hl : genInvocationType label = .tcbResume)
-    (h : (Except.ok inv, s') ∈ ((decodeTcbInvocation label args (.threadCap t) slot ex : SEMonad Unit TcbInvocation) s).1) :
+    (h : (Except.ok inv, s') ∈ ((decodeTcbInvocation label args (.threadCap t) slot ex : SEMonad Z TcbInvocation) s).1) :
     inv = .resume t := by
   unfold decodeTcbInvocation at h
   rw [hl] at h
   exact (returnOkE_ok h).1
 
 /-- A copy of an architecture cap is not a Reply cap. -/
-theorem deriveCap_arch_noReply {slot : CslotPtr} {a : ArchCap} {nc : Cap} {s s' : State Unit}
-    (h : (Except.ok nc, s') ∈ ((deriveCap slot (.archObjectCap a) : SEMonad Unit Cap) s).1) :
+theorem deriveCap_arch_noReply {slot : CslotPtr} {a : ArchCap} {nc : Cap} {s s' : State Z}
+    (h : (Except.ok nc, s') ∈ ((deriveCap slot (.archObjectCap a) : SEMonad Z Cap) s).1) :
     ∀ r r', nc ≠ .replyCap r r' := by
-  have ret : ∀ {d : Cap}, (Except.ok nc, s') ∈ ((NonDetE.returnOk d : SEMonad Unit Cap) s).1 → nc = d :=
+  have ret : ∀ {d : Cap}, (Except.ok nc, s') ∈ ((NonDetE.returnOk d : SEMonad Z Cap) s).1 → nc = d :=
     fun hd => (returnOkE_ok hd).1
   intro r r' e
   unfold deriveCap at h
@@ -191,8 +191,8 @@ theorem deriveCap_arch_noReply {slot : CslotPtr} {a : ArchCap} {nc : Cap} {s s' 
 held high-VSpace cap whose root is the one its ASID names). -/
 theorem decodeSetHighVSpace_ok (hp : PasRefined aag σ) {target : ObjRef} (ht : aag.objAbs target = aag.subject)
     {slot : CslotPtr} {ex : List (Cap × CslotPtr)} (hx : ExHeld aag σ ex) {i : SetHighVSpaceInvocation}
-    {s s' : State Unit}
-    (h : (Except.ok i, s') ∈ ((decodeSetHighVSpace target slot ex : SEMonad Unit SetHighVSpaceInvocation) s).1) :
+    {s s' : State Z}
+    (h : (Except.ok i, s') ∈ ((decodeSetHighVSpace target slot ex : SEMonad Z SetHighVSpaceInvocation) s).1) :
     i.target = target ∧ InstOk aag target (some (i.newCap, i.srcSlot)) := by
   unfold decodeSetHighVSpace at h
   rcases ex with _ | ⟨⟨c, src⟩, rest⟩
