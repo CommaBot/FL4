@@ -1,7 +1,7 @@
 /-
 P4 (DESIGN.md §9), confidentiality **C9-VCPU, `ConfWitVcpuSetTcb`**: anti-vacuity witnesses of `dissociateVcpuTcb_rr` (`ConfVcpuSetTcb`) on both branches, and of `performVcpuSetTcb_rr` (`ConfVcpuSetTcb2`):
 `lB o` (TCB `1` and VCPU `6` linked, no current VCPU) and `lA o` (the same link, VCPU `6` current and active, so `vcpuInvalidateActive` runs).
-`svtAssoc_witness` runs `setTCB 6 1` on the unlinked `cS none o` (`wvcS o` with two list registers; thread `1` current): it links both ends (the heap of `lB o`) and runs `vcpuSwitch (some 6)` with no current VCPU.
+`svtAssoc_witness` runs `setTCB 6 1` on the unlinked `cSv none o` (`wvcS o` with two list registers; thread `1` current): it links both ends (the heap of `lB o`) and runs `vcpuSwitch (some 6)` with no current VCPU.
 The runs differ only in the hidden notification `3`; both outcomes exist from the definitions and of the `dissociate` runs clear both link fields (`svt_ex`). No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfWitVcpuDom
@@ -101,11 +101,11 @@ theorem svt_rr (c : Option (ObjRef × Bool)) : ReadsRespects wAagS ExL.lo (fun �
     (dissociateVcpuTcb 6 1 : SMonad DetExt Unit) := fun _ _ hR hA hs hs' _ hx _ hy =>
   ⟨rfl, dissociateVcpuTcb_rr wAagS ExL.lo 6 1 c wvc_read svt_read1 hR hA hs hs' hx hy⟩
 
-/-- The interrupt state of the virtual timer shared by all runs. The runs are `cS none o`: `wvcS o` with two list registers (`wvcS` leaves their number arbitrary) and no current VCPU. -/
+/-- The interrupt state of the virtual timer shared by all runs. The runs are `cSv none o`: `wvcS o` with two list registers (`wvcS` leaves their number arbitrary) and no current VCPU. -/
 def svtSt : IrqState := (wvcS ⟨.idleNtfn, none, none⟩).interruptStates irqVTimerEvent
 
-theorem svt_pre (o : Notification) : v4b_Pre wAagS svtSt 2 none 6 1 (cS none o) := by
-  have k1 : (cS none o).kheap 1 = some (.tcb tLo) := by
+theorem svt_pre (o : Notification) : v4b_Pre wAagS svtSt 2 none 6 1 (cSv none o) := by
+  have k1 : (cSv none o).kheap 1 = some (.tcb tLo) := by
     show (wvcS o).kheap 1 = _
     simp [wvcS, sT, tmF, u0, updK_kheap, Function.update_apply]
   refine ⟨⟨rfl, rfl, rfl, fun _ _ h => by cases h⟩, fun x p hx hp => ?_, fun g q hg hq => ?_⟩
@@ -114,35 +114,35 @@ theorem svt_pre (o : Notification) : v4b_Pre wAagS svtSt 2 none 6 1 (cS none o) 
 
 /-- Existence of a run of `setTCB 6 1` from the unlinked heap: the two writes give the heap of `lB o`, then the current thread switches to VCPU `6`. -/
 theorem svt_exA (o : Notification) (ho : o.ntfnSc = none) :
-    ∃ x ∈ ((performVcpuInvocation (.vcpuSetTCB 6 1) : SMonad DetExt (List Data)) (cS none o)).1, Pn o x.2 := by
-  have k1 : (cS none o).kheap 1 = some (.tcb tLo) := by
+    ∃ x ∈ ((performVcpuInvocation (.vcpuSetTCB 6 1) : SMonad DetExt (List Data)) (cSv none o)).1, Pn o x.2 := by
+  have k1 : (cSv none o).kheap 1 = some (.tcb tLo) := by
     show (wvcS o).kheap 1 = _
     simp [wvcS, sT, tmF, u0, updK_kheap, Function.update_apply]
-  have k6 : (updKScD (cS none o) 1 (.tcb tLk)).kheap 6 = some (.archObj (.vcpu wvcV)) := by
-    show Function.update (cS none o).kheap 1 (some (.tcb tLk)) 6 = _
+  have k6 : (updKScD (cSv none o) 1 (.tcb tLk)).kheap 6 = some (.archObj (.vcpu wvcV)) := by
+    show Function.update (cSv none o).kheap 1 (some (.tcb tLk)) 6 = _
     rw [Function.update_of_ne (by decide : (6 : ObjRef) ≠ 1)]; exact wvc_k6 o
-  have pn : Pn o (updKScD (updKScD (cS none o) 1 (.tcb tLk)) 6 (.archObj (.vcpu vLk))) :=
+  have pn : Pn o (updKScD (updKScD (cSv none o) 1 (.tcb tLk)) 6 (.archObj (.vcpu vLk))) :=
     ⟨PasRefined.of_noEdgeHeap (lB_ref o ho) (fun x hx => absurd rfl hx) (fun x t hx _ => absurd rfl hx) rfl rfl rfl, (lB_k o).2.1, vLk, (lB_k o).2.2, rfl⟩
   obtain ⟨z, hz, q⟩ := ex_sw (v := some 6) (c := none) pn rfl (Or.inr rfl) (Or.inl rfl)
-  have a : ∃ u ∈ ((associateVcpuTcb 6 1 : SMonad DetExt Unit) (cS none o)).1, Pn o u.2 := by
+  have a : ∃ u ∈ ((associateVcpuTcb 6 1 : SMonad DetExt Unit) (cSv none o)).1, Pn o u.2 := by
     unfold associateVcpuTcb
-    refine svt_step (a := none) (s1 := (cS none o)) ?_ ?_
+    refine svt_step (a := none) (s1 := (cSv none o)) ?_ ?_
     · unfold archThreadGet
-      exact ⟨(tLo, (cS none o)), by rw [getTcb_oneAD k1]; rfl, rfl⟩
+      exact ⟨(tLo, (cSv none o)), by rw [getTcb_oneAD k1]; rfl, rfl⟩
     dsimp only
-    refine svt_step (a := wvcV) (s1 := (cS none o)) (by rw [getK_eq (show (cS none o).kheap 6 = some (.archObj (.vcpu wvcV)) from wvc_k6 o)]; rfl) ?_
+    refine svt_step (a := wvcV) (s1 := (cSv none o)) (by rw [getK_eq (show (cSv none o).kheap 6 = some (.archObj (.vcpu wvcV)) from wvc_k6 o)]; rfl) ?_
     rw [show wvcV.vcpuTcb = none from rfl]
     dsimp only
-    refine svt_step (a := ()) (s1 := updKScD (cS none o) 1 (.tcb tLk)) ?_ ?_
+    refine svt_step (a := ()) (s1 := updKScD (cSv none o) 1 (.tcb tLk)) ?_ ?_
     · unfold archThreadSet
-      exact ⟨(tLo, (cS none o)), by rw [getTcb_oneAD k1]; rfl, by
-        show _ ∈ (setObject 1 (.tcb tLk) (cS none o)).1
+      exact ⟨(tLo, (cSv none o)), by rw [getTcb_oneAD k1]; rfl, by
+        show _ ∈ (setObject 1 (.tcb tLk) (cSv none o)).1
         rw [setObject_eqScD (o' := .tcb tLk) k1 rfl]; rfl⟩
-    refine svt_step (a := ()) (s1 := updKScD (updKScD (cS none o) 1 (.tcb tLk)) 6 (.archObj (.vcpu vLk))) ?_ ?_
+    refine svt_step (a := ()) (s1 := updKScD (updKScD (cSv none o) 1 (.tcb tLk)) 6 (.archObj (.vcpu vLk))) ?_ ?_
     · unfold setVcpu
-      show _ ∈ (setObject 6 (.archObj (.vcpu vLk)) (updKScD (cS none o) 1 (.tcb tLk))).1
+      show _ ∈ (setObject 6 (.archObj (.vcpu vLk)) (updKScD (cSv none o) 1 (.tcb tLk))).1
       rw [setObject_eqScD (o' := .archObj (.vcpu vLk)) k6 rfl]; rfl
-    refine svt_step (a := 1) (s1 := updKScD (updKScD (cS none o) 1 (.tcb tLk)) 6 (.archObj (.vcpu vLk))) rfl ?_
+    refine svt_step (a := 1) (s1 := updKScD (updKScD (cSv none o) 1 (.tcb tLk)) 6 (.archObj (.vcpu vLk))) rfl ?_
     unfold NonDet.when
     rw [if_pos rfl]
     exact ⟨z, hz, q⟩
@@ -178,10 +178,10 @@ theorem svtDissocActive_witness : GW lA (dissociateVcpuTcb 6 1 : SMonad DetExt U
     (lA_ref o ho) (lA_ref o' ho') (run o ho) (run o' ho') (svt_rr (some (6, true))) ⟨svt_di o rfl, rfl⟩ ⟨svt_di o' rfl, rfl⟩
 
 /-- `setTCB`: associate the unlinked VCPU `6` with the current thread `1`; `vcpuSwitch (some 6)` restores it. -/
-theorem svtAssoc_witness : GW (cS none) (performVcpuInvocation (.vcpuSetTCB 6 1) : SMonad DetExt (List Data)) o o' :=
-  have ref : ∀ p : Notification, p.ntfnSc = none → PasRefined wAagS (cS none p) := fun p hp =>
+theorem svtAssoc_witness : GW (cSv none) (performVcpuInvocation (.vcpuSetTCB 6 1) : SMonad DetExt (List Data)) o o' :=
+  have ref : ∀ p : Notification, p.ntfnSc = none → PasRefined wAagS (cSv none p) := fun p hp =>
     PasRefined.of_noEdgeHeap (wvc_refined p hp) (fun x hx => absurd rfl hx) (fun x t hx _ => absurd rfl hx) rfl rfl rfl
-  gw_pack hne (cS_pair none o o' hne) (ref o ho) (ref o' ho') (svt_exA o ho) (svt_exA o' ho')
+  gw_pack hne (cSv_pair none o o' hne) (ref o ho) (ref o' ho') (svt_exA o ho) (svt_exA o' ho')
     (performVcpuSetTcb_rr (st := svtSt) (n := 2) (c := none) wAagS ExL.lo 6 1 (by omega) wvc_read svt_read1 (fun _ _ h => by cases h))
     (svt_pre o) (svt_pre o')
 
