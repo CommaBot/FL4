@@ -167,7 +167,7 @@ theorem KT.updateSchedContext (p : ObjRef) (f : SchedContext → SchedContext) :
         exact ⟨fun e => absurd (Option.some.inj e).symm (ho _ _), fun e => absurd (Option.some.inj e).symm (ho _ _)⟩
       · rw [upd_ne hq]
     have o : ObjKeep σ (updHeap σ p (.schedContext (f sc) n)) :=
-      { ra := RootAlignedA.upd h (by simp [IsVsObj]) (by simp [IsVsObj])
+      { ra := PtOk.upd h (by simp [IsVsObj]) (by simp [IsVsObj])
         ep := fun q y => ne q _ (by simp), ntfn := fun q y => ne q _ (by simp)
         reply := fun q y => ne q _ (by simp), tcb := fun t y hy => ⟨y, (ne t _ (by simp)).2 hy, rfl, rfl⟩ }
     exact ⟨hk.keep o fun c _ => avail_write h cs c,

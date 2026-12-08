@@ -118,9 +118,6 @@ structure VsCapsA {Z : Type} [StateExt Z] (σ : State Z) : Prop where
     p.toNat % 4096 = 0 ∧ p.toNat + 4096 ≤ 2 ^ 64 ∧ (m = none → ∃ f, σ.kheap p = some (.archObj (.pdPointerTable f)) ∧ ∀ i, f i = .invalidPDPTE) ∧
     ∀ a v, m = some (a, v) → UserPml4 (ucast 9 (getPml4Index v))
 
-theorem VsAligned.of_keep {Z : Type} [StateExt Z] {σ σp : State Z} (h : VsAligned σ) (hK : VsKeepA σ σp) : VsAligned σp :=
-  fun q ko p hr hk ht => h q ko p (VsReach.of_keep hK hr) ((hK.obj q ht.vs).1 hk) ht
-
 /-- `VsCapsA` along a step that keeps the VSpace objects, the ASID table and every cap (`Carry`). -/
 theorem VsCapsA.of_keep {Z : Type} [StateExt Z] {σ σp : State Z} (h : VsCapsA σ) (hK : VsKeepA σ σp)
     (hc : capsOfState σp = capsOfState σ) (hh : ∀ p, HolderOkA σp p → HolderOkA σ p) : VsCapsA σp where

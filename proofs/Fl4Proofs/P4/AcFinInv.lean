@@ -27,14 +27,27 @@ variable {Z : Type} [StateExt Z]
 
 /-! ## The two views `K` reads -/
 
-/-- The cap names an object whose queue or link `K` speaks of. -/
+/-- The mapping (ASID, address) a table or frame cap carries. -/
+def MappedAt : ArchCap → Asid → VSpaceRef → Prop
+  | .pdPointerTableCap _ (some (a, v)), a', v' => a = a' ∧ v = v'
+  | .pageDirectoryCap _ (some (a, v)), a', v' => a = a' ∧ v = v'
+  | .pageTableCap _ (some (a, v)), a', v' => a = a' ∧ v = v'
+  | .pageCap _ _ _ _ _ (some (a, v)), a', v' => a = a' ∧ v = v'
+  | _, _, _ => False
+
+/-- A mapped cap carries a user-half address. -/
+def VaBound (c : Cap) : Prop :=
+  ∀ ac a v, c = .archObjectCap ac → MappedAt ac a v → UserPml4 (ucast 9 (getPml4Index v))
+
+/-- The cap names an object whose queue or link `K` speaks of, or carries a mapping. -/
 def NamesQ (c : Cap) : Prop :=
   (∃ p b r, c = .endpointCap p b r) ∨ (∃ p b r, c = .notificationCap p b r) ∨ (∃ r rr, c = .replyCap r rr) ∨
-    ∃ dev p R mt sz md, c = .archObjectCap (.pageCap dev p R mt sz md)
+    (∃ dev p R mt sz md, c = .archObjectCap (.pageCap dev p R mt sz md)) ∨
+    ∃ ac a v, c = .archObjectCap ac ∧ MappedAt ac a v
 
 theorem ZombieOrNull.not_namesQ {c : Cap} (h : ZombieOrNull c) : ¬ NamesQ c := by
   rcases h with rfl | ⟨_, _, _, rfl⟩ <;>
-    rintro (⟨_, _, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, _, e⟩) <;> cases e
+    rintro (⟨_, _, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, _, e⟩ | ⟨_, _, _, e, -⟩) <;> cases e
 
 /-- The cap is in a slot of a TCB or a well-formed CNode. -/
 def Avail (σ : State Z) (c : Cap) : Prop := ∃ sl : CslotPtr, HolderOkA σ sl.1 ∧ capsOfState σ sl = some c
@@ -49,12 +62,12 @@ structure ObjKeep (σ σ' : State Z) : Prop where
   reply : ∀ p y, σ'.kheap p = some (.reply y) ↔ σ.kheap p = some (.reply y)
   tcb : ∀ t x, σ.kheap t = some (.tcb x) → ∃ x', σ'.kheap t = some (.tcb x') ∧ x'.tcbState = x.tcbState ∧
     x'.tcbBoundNotification = x.tcbBoundNotification
-  /-- the ASID roots stay aligned (`FinK.rootAligned`) -/
-  ra : RootAlignedA σ → RootAlignedA σ'
+  /-- the VSpace alignment is kept (`FinK.rootAligned`, `FinK.vsAligned`) -/
+  ra : PtOk σ → PtOk σ'
 
 theorem ObjKeep.of_kheap {σ σ' : State Z} (h : σ'.kheap = σ.kheap)
     (a : σ'.archState.x64AsidTable = σ.archState.x64AsidTable) : ObjKeep σ σ' where
-  ra := RootAlignedA.of_diff (fun x => Or.inl (by rw [h])) a
+  ra := PtOk.of_diff (fun x => Or.inl (by rw [h])) a
   ep _ _ := by rw [h]
   ntfn _ _ := by rw [h]
   reply _ _ := by rw [h]
@@ -80,17 +93,28 @@ theorem CapKeep.of_kheap {σ σ' : State Z} (h : σ'.kheap = σ.kheap) : CapKeep
 structure FinK (σ : State Unit) : Prop extends AcInvQcapA σ where
   frame : FrameNoWrapA σ
   rootAligned : RootAlignedA σ
+  vsAligned : VsAligned σ
+  /-- every held mapped cap carries a user-half address -/
+  capVa : ∀ c, Avail σ c → VaBound c
+
+theorem FinK.ptOk {σ : State Unit} (h : FinK σ) : PtOk σ := ⟨h.rootAligned, h.vsAligned⟩
+
+theorem capVa_keep {σ σ' : State Z} (h : ∀ c, Avail σ c → VaBound c) (k : CapKeep σ σ') :
+    ∀ c, Avail σ' c → VaBound c := fun c hav ac a v e m =>
+  h c (k c (Or.inr (Or.inr (Or.inr (Or.inr ⟨ac, a, v, e, m⟩)))) hav) ac a v e m
 
 theorem frameNoWrap_keep {σ σ' : State Unit} (h : FrameNoWrapA σ) (c : CapKeep σ σ') : FrameNoWrapA σ' := by
   intro sl dev p R mt sz md hh hc
-  obtain ⟨sl0, h0, c0⟩ := c _ (Or.inr (Or.inr (Or.inr ⟨dev, p, R, mt, sz, md, rfl⟩))) ⟨sl, hh, hc⟩
+  obtain ⟨sl0, h0, c0⟩ := c _ (Or.inr (Or.inr (Or.inr (Or.inl ⟨dev, p, R, mt, sz, md, rfl⟩)))) ⟨sl, hh, hc⟩
   exact h sl0 dev p R mt sz md h0 c0
 
 /-- **The preservation rule of `K`.** -/
 theorem FinK.keep {σ σ' : State Unit} (h : FinK σ) (o : ObjKeep σ σ') (c : CapKeep σ σ') :
     FinK σ' where
   frame := frameNoWrap_keep h.frame c
-  rootAligned := o.ra h.rootAligned
+  rootAligned := (o.ra h.ptOk).1
+  vsAligned := (o.ra h.ptOk).2
+  capVa := capVa_keep h.capVa c
   epCap sl p b r hh hc := by
     obtain ⟨sl0, h0, c0⟩ := c _ (Or.inl ⟨p, b, r, rfl⟩) ⟨sl, hh, hc⟩
     obtain ⟨y, hy, hq⟩ := h.epCap sl0 p b r h0 c0
@@ -128,10 +152,10 @@ theorem HeapSame.refl (σ : State Z) : HeapSame σ σ := ⟨rfl, rfl⟩
 theorem HeapSame.trans {σ σ' σ'' : State Z} (h1 : HeapSame σ σ') (h2 : HeapSame σ' σ'') : HeapSame σ σ'' :=
   ⟨h2.1.trans h1.1, h2.2.trans h1.2⟩
 
-/-- A write of one non-VSpace object by another keeps the ASID roots aligned. -/
-theorem RootAlignedA.upd {Z : Type} {σ : State Z} {p : ObjRef} {old new : KernelObject} (h : σ.kheap p = some old)
-    (n1 : ¬ IsVsObj old) (n2 : ¬ IsVsObj new) : RootAlignedA σ → RootAlignedA (updHeap σ p new) :=
-  RootAlignedA.of_diff (fun x => by
+/-- A write of one non-VSpace object by another keeps the VSpace alignment. -/
+theorem PtOk.upd {Z : Type} [StateExt Z] {σ : State Z} {p : ObjRef} {old new : KernelObject} (h : σ.kheap p = some old)
+    (n1 : ¬ IsVsObj old) (n2 : ¬ IsVsObj new) : PtOk σ → PtOk (updHeap σ p new) :=
+  PtOk.of_diff (fun x => by
     by_cases hx : x = p
     · subst hx; exact Or.inr ⟨old, new, h, by simp [updHeap], n1, n2⟩
     · exact Or.inl (by simp [updHeap, Function.update_of_ne hx])) rfl
@@ -180,8 +204,8 @@ theorem setCap_keep {σ : State Z} {c : Cap} {slot : CslotPtr} {x : Unit × Stat
     · simp [updHeap, Function.update_of_ne hq]
   have nvs : ¬ IsVsObj ko ∧ ¬ IsVsObj ko' := by
     cases ko <;> cases ko' <;> simp only [CapSlotUpd] at hup <;> simp [IsVsObj]
-  have hra : RootAlignedA σ → RootAlignedA (updHeap σ p ko') :=
-    RootAlignedA.upd hk nvs.1 nvs.2
+  have hra : PtOk σ → PtOk (updHeap σ p ko') :=
+    PtOk.upd hk nvs.1 nvs.2
   refine ⟨{ ra := hra, ep := fun q y => ne q _ (by simp) (by simp), ntfn := fun q y => ne q _ (by simp) (by simp)
             reply := fun q y => ne q _ (by simp) (by simp), tcb := fun t y hy => ?_ }, fun c' hav => ?_⟩
   · by_cases ht : t = p
@@ -396,7 +420,7 @@ theorem FinK.emptySlot {σ : State Unit} (h : FinK σ) {slot : CslotPtr} {cl : C
   obtain ⟨⟨u8, t8⟩, hy8, h8⟩ := bind_mem h7
   refine FinK.of_kheap ?_ (postCapDeletion_kheap h8).1 (postCapDeletion_kheap h8).2
   refine FinK.setCap (h.of_kheap (by rfl) (by rfl)) (fun hn => ?_) hy8
-  rcases hn with ⟨_, _, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, _, e⟩ <;> cases e
+  rcases hn with ⟨_, _, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, _, e⟩ | ⟨_, _, _, e, -⟩ <;> cases e
 
 /-! ## The preemption point leaves the heap -/
 
@@ -504,7 +528,8 @@ end
 /-- **`K` from its parts** — **[J-x86-bridge]**: the A64 `FinK.ofEntry` / `w1_finK` derived the three facts from the entry record
 (`JStage3EntryA`); on x86 `AcInvBridgeX` / `AcInvBridgeXQ` (L2) provide `AcInvQcapA` (`AcInvQcapA.ofBridgeQ`) and `FrameNoWrapA`
 (`FrameNoWrapA.ofBridgeX`), and `RootAlignedA` is the stand-in of `AcVsAsid`, so top-level theorems take the parts. -/
-theorem FinK.ofParts {σ : State Unit} (hq : AcInvQcapA σ) (hf : FrameNoWrapA σ) (hr : RootAlignedA σ) : FinK σ :=
-  ⟨hq, hf, hr⟩
+theorem FinK.ofParts {σ : State Unit} (hq : AcInvQcapA σ) (hf : FrameNoWrapA σ) (hr : RootAlignedA σ) (ha : VsAligned σ)
+    (hv : ∀ c, Avail σ c → VaBound c) : FinK σ :=
+  ⟨hq, hf, hr, ha, hv⟩
 
 end Fl4Proofs.P4

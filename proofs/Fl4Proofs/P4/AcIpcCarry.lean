@@ -159,6 +159,8 @@ theorem vsKeep_of_carry {t : ObjRef} {σ σp : State Unit} (C : Carry t σ σp) 
 
 theorem Carry.k (C : Carry c σ σ') (I : FinK σ) : FinK σ' where
   rootAligned := I.rootAligned.of_keep (vsKeep_of_carry C)
+  vsAligned := I.vsAligned.of_keep (vsKeep_of_carry C)
+  capVa c := fun ⟨sl, hh, hc⟩ => I.capVa c ⟨sl, C.holder hh, by rwa [C.caps] at hc⟩
   epCap sl p b r hh hc := by
     obtain ⟨y, hy, hq⟩ := I.epCap sl p b r (C.holder hh) (by rwa [C.caps] at hc)
     refine ⟨y, (C.ep _ _).2 hy, fun u hu => ?_⟩

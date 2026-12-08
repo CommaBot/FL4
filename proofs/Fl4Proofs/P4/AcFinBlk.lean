@@ -105,7 +105,7 @@ theorem CapKeepS.of_kheap {σ σ' : State Unit} (e : σ'.kheap = σ.kheap) : Cap
   fun c _ h => (avail_kh e c).1 h
 
 theorem not_namesQS_null : ¬ NamesQS .nullCap := fun h => by
-  rcases h with (⟨_, _, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, _, e⟩) | ⟨_, _, e⟩ <;> cases e
+  rcases h with (⟨_, _, _, e⟩ | ⟨_, _, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, _, _, _, _, e⟩ | ⟨_, _, _, e, -⟩) | ⟨_, _, e⟩ <;> cases e
 
 theorem ZombieOrNull.not_namesQS {c : Cap} (h : ZombieOrNull c) : ¬ NamesQS c := fun hn => by
   rcases hn with hq | ⟨sc, n, e⟩

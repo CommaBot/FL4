@@ -3,8 +3,8 @@ P4 (DESIGN.md §9), S4a, x86: **`[W] ArchFinOk` discharged** (`archFinOk`): the 
 (`deleteAsid`, `deleteAsidPool`, `AcVsDel`) and the four unmaps (`AcVsOps`), each keeping `Integrity`, `PasRefined` and `K = FinK` (`PIVS`,
 `FinK.keep`). The I/O port arm (`freeIoportRange` is `postCapDeletion`'s) writes nothing and hands `CleanupOk` the cap's ports.
 
-Premises (`ArchFinHyp`, bundled): `[J-x86-bridge?]` the tables a VSpace table points to are aligned (`VsAligned`) and a mapped cap's address is
-in the user half (`CapVaOk`), both at every `K` state; `[S]` the subject's `control` over the pool entry a PML4 / EPT-root cap's `deleteAsid`
+Premises (`ArchFinHyp`, bundled): the table alignment (`VsAligned`) and the user-half address of a mapped cap (`VaBound`) are `FinK` fields,
+not premises (the former `va` premise is machine-checked false: `old_va_false`, `AcVsFinCex`); `[S]` the subject's `control` over the pool entry a PML4 / EPT-root cap's `deleteAsid`
 clears (`ctl`; native entries follow from the cap, guest-tagged ones are the VT-x phase's).
 -/
 import Fl4Proofs.P4.AcVsOps
@@ -19,27 +19,14 @@ noncomputable section
 
 variable {L : Type} [HasIoAbs L] {aag : PASX L}
 
-/-- The mapping (ASID, address) a table or frame cap carries. -/
-def MappedAt : ArchCap → Asid → VSpaceRef → Prop
-  | .pdPointerTableCap _ (some (a, v)), a', v' => a = a' ∧ v = v'
-  | .pageDirectoryCap _ (some (a, v)), a', v' => a = a' ∧ v = v'
-  | .pageTableCap _ (some (a, v)), a', v' => a = a' ∧ v = v'
-  | .pageCap _ _ _ _ _ (some (a, v)), a', v' => a = a' ∧ v = v'
-  | _, _, _ => False
-
 theorem MappedAt.asid : ∀ {c a v}, MappedAt c a v → a ∈ acapAsid c
   | .pdPointerTableCap _ (some (a0, v0)), _, _, ⟨rfl, rfl⟩ => ⟨v0, rfl⟩
   | .pageDirectoryCap _ (some (a0, v0)), _, _, ⟨rfl, rfl⟩ => ⟨v0, rfl⟩
   | .pageTableCap _ (some (a0, v0)), _, _, ⟨rfl, rfl⟩ => ⟨v0, rfl⟩
   | .pageCap _ _ _ _ _ (some (a0, v0)), _, _, ⟨rfl, rfl⟩ => ⟨v0, rfl⟩
 
-/-- **[J-x86-bridge?]** a mapped cap in a slot carries a user-half address. -/
-def CapVaOk (σ : State Unit) : Prop :=
-  ∀ sl c a v, capsOfState σ sl = some (.archObjectCap c) → MappedAt c a v → UserPml4 (ucast 9 (getPml4Index v))
-
 /-- The premises of `archFinOk` (module docstring). -/
 structure ArchFinHyp (aag : PASX L) : Prop where
-  va : ∀ σ : State Unit, FinK σ → VsAligned σ ∧ CapVaOk σ
   ctl : ∀ (σ : State Unit) (slot : CslotPtr) (p : ObjRef) (a : Asid), FinK σ → PasRefined aag σ →
     (capsOfState σ slot = some (.archObjectCap (.pml4Cap p (some a))) ∨
       ∃ lv d, capsOfState σ slot = some (.archObjectCap (.eptCap p lv (some (a, d))))) →
@@ -64,9 +51,11 @@ theorem op_core {σ : State Unit} {m : SMonad Unit Unit} {x : (Cap × Cap) × St
 theorem archFin_arm [VsMachP] (H : ArchFinHyp aag) {K : State Unit → Prop} (hKk : ∀ σ, K σ → FinK σ)
     (hKv : ∀ σ σ' : State Unit, K σ → VsKS σ σ' → K σ') (a : ArchCap) (hv : ∀ v, a ≠ .vcpuCap v) :
     FinArm aag K finaliseCap (.archObjectCap a) := by
-  intro σ slot hp hkK _ hc ho x hx
+  intro σ slot hp hkK hh hc ho x hx
   have hk := hKk σ hkK
-  obtain ⟨hal, hva⟩ := H.va σ hk
+  have hal := hk.vsAligned
+  have hva : ∀ c a v, capsOfState σ slot = some (.archObjectCap c) → MappedAt c a v →
+      UserPml4 (ucast 9 (getPml4Index v)) := fun c a v hc' m => hk.capVa _ ⟨slot, hh, hc'⟩ c a v rfl m
   have hra := hk.rootAligned
   have hx' : x ∈ (archFinaliseCap a (decide (isFinalCap' (.archObjectCap a) σ)) σ).1 := hx
   generalize decide (isFinalCap' (.archObjectCap a) σ) = fin at hx'
@@ -89,19 +78,19 @@ theorem archFin_arm [VsMachP] (H : ArchFinHyp aag) {K : State Unit → Prop} (hK
     · rename_i ptr a0 v0
       intro _ hc
       exact Or.inl (op_core hx' fun y hy => unmapPdpt_piv hp hra (asid_subject hp hc ho (a := a0) (MappedAt.asid ⟨rfl, rfl⟩))
-        (hva slot _ a0 v0 hc ⟨rfl, rfl⟩) hy)
+        (hva _ a0 v0 hc ⟨rfl, rfl⟩) hy)
     · rename_i ptr a0 v0
       intro _ hc
       exact Or.inl (op_core hx' fun y hy => unmapPd_piv hp hal hra (asid_subject hp hc ho (a := a0) (MappedAt.asid ⟨rfl, rfl⟩))
-        (hva slot _ a0 v0 hc ⟨rfl, rfl⟩) hy)
+        (hva _ a0 v0 hc ⟨rfl, rfl⟩) hy)
     · rename_i ptr a0 v0
       intro _ hc
       exact Or.inl (op_core hx' fun y hy => unmapPageTable_piv hp hal hra (asid_subject hp hc ho (a := a0) (MappedAt.asid ⟨rfl, rfl⟩))
-        (hva slot _ a0 v0 hc ⟨rfl, rfl⟩) hy)
+        (hva _ a0 v0 hc ⟨rfl, rfl⟩) hy)
     · rename_i d ptr r mt sz a0 v0
       intro _ hc
       exact Or.inl (op_core hx' fun y hy => unmapPage_piv hp hal hra (asid_subject hp hc ho (a := a0) (MappedAt.asid ⟨rfl, rfl⟩))
-        (hva slot _ a0 v0 hc ⟨rfl, rfl⟩) hy)
+        (hva _ a0 v0 hc ⟨rfl, rfl⟩) hy)
     · rename_i f l o
       intro _ _
       exact Or.inr ⟨f, l, o, rfl, pure_mem hx'⟩

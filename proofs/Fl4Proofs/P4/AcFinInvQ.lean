@@ -52,7 +52,7 @@ theorem ofReply (h : FinK σ) {r : ObjRef} (hn : NamedReply σ r) :
   obtain ⟨rr, sl, hh, hc⟩ := hn
   exact h.replyCap sl r rr hh hc
 
-theorem mk' (hf : FrameNoWrapA σ) (hra : RootAlignedA σ) (he : ∀ p, NamedEp σ p → ∃ y, σ.kheap p = some (.endpoint y) ∧
+theorem mk' (hf : FrameNoWrapA σ) (hra : PtOk σ) (hva : ∀ c, Avail σ c → VaBound c) (he : ∀ p, NamedEp σ p → ∃ y, σ.kheap p = some (.endpoint y) ∧
       ∀ u ∈ y.epQueue, ∃ x, σ.kheap u = some (.tcb x) ∧ EpQueuedSt y p x.tcbState)
     (hn : ∀ p, NamedNtfn σ p → ∃ y, σ.kheap p = some (.notification y) ∧
       (∀ q, y.ntfnObj = .waitingNtfn q → ∀ u ∈ q, ∃ x, σ.kheap u = some (.tcb x) ∧
@@ -63,7 +63,9 @@ theorem mk' (hf : FrameNoWrapA σ) (hra : RootAlignedA σ) (he : ∀ p, NamedEp 
         (x.tcbState = .blockedOnReply r ∨ ∃ ep d, x.tcbState = .blockedOnReceive ep (some r) d)) :
     FinK σ where
   frame := hf
-  rootAligned := hra
+  rootAligned := hra.1
+  vsAligned := hra.2
+  capVa := hva
   epCap sl p b r hh hc := he p ⟨b, r, sl, hh, hc⟩
   ntfnCap sl p b r hh hc := hn p ⟨b, r, sl, hh, hc⟩
   replyCap sl r rr hh hc := hr r ⟨rr, sl, hh, hc⟩
@@ -122,7 +124,8 @@ theorem setEp (h : FinK σ) {p : ObjRef} {y0 y' : Endpoint} (hold : σ.kheap p =
   have tk : ∀ u x, σ.kheap u = some (.tcb x) → (updHeap σ p (.endpoint y')).kheap u = some (.tcb x) :=
     fun u x => tcb_upd_ne hold (fun _ e => by cases e)
   refine FinK.mk' (frameNoWrap_keep h.frame fun c _ hav => av c hav)
-    (RootAlignedA.upd hold (by simp [IsVsObj]) (by simp [IsVsObj]) h.rootAligned) (fun q hn => ?_) (fun q hn => ?_) fun q hn => ?_
+    (PtOk.upd hold (by simp [IsVsObj]) (by simp [IsVsObj]) h.ptOk)
+    (fun c hav => h.capVa c (av c hav)) (fun q hn => ?_) (fun q hn => ?_) fun q hn => ?_
   · have hn0 : NamedEp σ q := let ⟨b, r, a⟩ := hn; ⟨b, r, av _ a⟩
     by_cases e : q = p
     · subst e
@@ -159,7 +162,8 @@ theorem setNtfn (h : FinK σ) {p : ObjRef} {y0 y' : Notification} (hold : σ.khe
   have tk : ∀ u x, σ.kheap u = some (.tcb x) → (updHeap σ p (.notification y')).kheap u = some (.tcb x) :=
     fun u x => tcb_upd_ne hold (fun _ e => by cases e)
   refine FinK.mk' (frameNoWrap_keep h.frame fun c _ hav => av c hav)
-    (RootAlignedA.upd hold (by simp [IsVsObj]) (by simp [IsVsObj]) h.rootAligned) (fun q hn => ?_) (fun q hn => ?_) fun q hn => ?_
+    (PtOk.upd hold (by simp [IsVsObj]) (by simp [IsVsObj]) h.ptOk)
+    (fun c hav => h.capVa c (av c hav)) (fun q hn => ?_) (fun q hn => ?_) fun q hn => ?_
   · have hn0 : NamedEp σ q := let ⟨b, r, a⟩ := hn; ⟨b, r, av _ a⟩
     obtain ⟨y, hy, hu⟩ := h.ofEp hn0
     have e : q ≠ p := by rintro rfl; rw [hold] at hy; cases hy
@@ -196,7 +200,8 @@ theorem setReply (h : FinK σ) {p : ObjRef} {z0 z' : Reply} (hold : σ.kheap p =
   have tk : ∀ u x, σ.kheap u = some (.tcb x) → (updHeap σ p (.reply z')).kheap u = some (.tcb x) :=
     fun u x => tcb_upd_ne hold (fun _ e => by cases e)
   refine FinK.mk' (frameNoWrap_keep h.frame fun c _ hav => av c hav)
-    (RootAlignedA.upd hold (by simp [IsVsObj]) (by simp [IsVsObj]) h.rootAligned) (fun q hn => ?_) (fun q hn => ?_) fun q hn => ?_
+    (PtOk.upd hold (by simp [IsVsObj]) (by simp [IsVsObj]) h.ptOk)
+    (fun c hav => h.capVa c (av c hav)) (fun q hn => ?_) (fun q hn => ?_) fun q hn => ?_
   · have hn0 : NamedEp σ q := let ⟨b, r, a⟩ := hn; ⟨b, r, av _ a⟩
     obtain ⟨y, hy, hu⟩ := h.ofEp hn0
     have e : q ≠ p := by rintro rfl; rw [hold] at hy; cases hy
@@ -249,7 +254,8 @@ theorem setTcb (h : FinK σ) {t : ObjRef} {x x' : Tcb} (hold : σ.kheap t = some
       exact ⟨x', upd_eq, hs.imp id fun u => ⟨rfl, u⟩, hb.imp id fun u => ⟨rfl, u⟩⟩
     · exact ⟨y, by rw [upd_ne e]; exact hy, Or.inl rfl, Or.inl rfl⟩
   refine FinK.mk' (frameNoWrap_keep h.frame fun c _ hav => av c hav)
-    (RootAlignedA.upd hold (by simp [IsVsObj]) (by simp [IsVsObj]) h.rootAligned) (fun q hn => ?_) (fun q hn => ?_) fun q hn => ?_
+    (PtOk.upd hold (by simp [IsVsObj]) (by simp [IsVsObj]) h.ptOk)
+    (fun c hav => h.capVa c (av c hav)) (fun q hn => ?_) (fun q hn => ?_) fun q hn => ?_
   · have hn0 : NamedEp σ q := let ⟨b, r, a⟩ := hn; ⟨b, r, av _ a⟩
     obtain ⟨y, hy, hu⟩ := h.ofEp hn0
     refine ⟨y, obj q _ (fun _ e => by cases e) hy, fun u hm => ?_⟩

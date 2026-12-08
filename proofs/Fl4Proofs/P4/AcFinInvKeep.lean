@@ -138,7 +138,7 @@ theorem kv_tcb {σ : State Unit} {t : ObjRef} {x x' : Tcb} (hk : σ.kheap t = so
       rw [upd_eq, hk]
       exact ⟨fun e => absurd (Option.some.inj e).symm (ho _), fun e => absurd (Option.some.inj e).symm (ho _)⟩
     · rw [upd_ne hq]
-  refine ⟨{ ra := RootAlignedA.upd hk (by simp [IsVsObj]) (by simp [IsVsObj])
+  refine ⟨{ ra := PtOk.upd hk (by simp [IsVsObj]) (by simp [IsVsObj])
             ep := fun q y => ne q _ (by simp), ntfn := fun q y => ne q _ (by simp)
             reply := fun q y => ne q _ (by simp), tcb := fun u y hy => ?_ },
     fun c _ hav => avail_write hk ⟨hc, fun _ => ⟨x, rfl⟩, fun _ _ e => by cases e⟩ c hav⟩

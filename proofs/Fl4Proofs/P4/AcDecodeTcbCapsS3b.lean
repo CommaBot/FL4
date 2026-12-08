@@ -27,8 +27,7 @@ noncomputable section
 variable {L : Type} [HasIoAbs L] {aag : PASX L} {σ σp : State Unit} {t0 : ObjRef}
 
 /-- No wrapping range of a frame cap, native or Stage-2 (`derive_cap` turns a Stage-2 frame into a native one). -/
-def SrcBound (c : Cap) : Prop :=
-  ∀ dev p R mt sz md, c = .archObjectCap (.pageCap dev p R mt sz md) → p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64
+def SrcBound (c : Cap) : Prop := FrameBound c
 
 /-- Every extra cap is held, with no wrapping frame range, in a slot of the subject's objects. -/
 def ExHeld (aag : PASX L) (σ : State Unit) (ex : List (Cap × CslotPtr)) : Prop :=
@@ -56,8 +55,8 @@ theorem instOk_one (hp : PasRefined aag σ) {target : ObjRef} (ht : aag.objAbs t
 
 theorem instOk_none (target : ObjRef) : InstOk aag target none := fun _ _ e => by cases e
 
-theorem frameBound_derive {slot : CslotPtr} {c nc : Cap} {s' : State Unit} (hfb : SrcBound c)
-    (h : (Except.ok nc, s') ∈ ((deriveCap slot c : SEMonad Unit Cap) σ).1) : FrameBound nc := by
+theorem frameWrap_derive {slot : CslotPtr} {c nc : Cap} {s' : State Unit} (hfb : FrameWrap c)
+    (h : (Except.ok nc, s') ∈ ((deriveCap slot c : SEMonad Unit Cap) σ).1) : FrameWrap nc := by
   have ret : ∀ {d : Cap}, (Except.ok nc, s') ∈ ((NonDetE.returnOk d : SEMonad Unit Cap) σ).1 → nc = d :=
     fun hd => (returnOkE_ok hd).1
   intro dev p R mt sz md e
@@ -89,6 +88,36 @@ theorem frameBound_derive {slot : CslotPtr} {c nc : Cap} {s' : State Unit} (hfb 
     rw [(returnOkE_ok h2).1] at e; cases e
   | _ => rw [ret h] at e; cases e
 
+/-- A derived cap carries a user-half address if the source does: a mapped table cap is copied, a frame cap is unmapped. -/
+theorem vaBound_derive {slot : CslotPtr} {c nc : Cap} {s' : State Unit} (hva : VaBound c)
+    (h : (Except.ok nc, s') ∈ ((deriveCap slot c : SEMonad Unit Cap) σ).1) : VaBound nc := by
+  have ret : ∀ {d : Cap}, (Except.ok nc, s') ∈ ((NonDetE.returnOk d : SEMonad Unit Cap) σ).1 → nc = d :=
+    fun hd => (returnOkE_ok hd).1
+  intro ac a v e mp
+  unfold deriveCap at h
+  cases c with
+  | archObjectCap a0 =>
+    simp only at h
+    have fin : ∀ {d : Cap}, (Except.ok nc, s') ∈ ((NonDetE.returnOk d : SEMonad Unit Cap) σ).1 →
+        d = .archObjectCap a0 → nc = .archObjectCap a0 := fun hd e' => (ret hd).trans e'
+    cases a0 <;> first
+      | (simp only [archDeriveCap] at h; first
+          | (thr h)
+          | (have h1 := fin h rfl; rw [h1] at e; cases e; exact hva _ a v rfl mp)
+          | (rw [ret h] at e; cases e; simp [MappedAt] at mp)
+          | (rw [ret h] at e; cases e))
+      | (rename_i q m; cases m <;> simp only [archDeriveCap] at h <;> first
+          | (thr h)
+          | (have h1 := fin h rfl; rw [h1] at e; cases e; exact hva _ a v rfl mp))
+  | untypedCap a b d f =>
+    obtain ⟨_, _, -, h2⟩ := bindE_ok h
+    rw [(returnOkE_ok h2).1] at e; cases e
+  | _ => rw [ret h] at e; cases e
+
+theorem frameBound_derive {slot : CslotPtr} {c nc : Cap} {s' : State Unit} (hfb : SrcBound c)
+    (h : (Except.ok nc, s') ∈ ((deriveCap slot c : SEMonad Unit Cap) σ).1) : FrameBound nc :=
+  ⟨frameWrap_derive hfb.1 h, vaBound_derive hfb.2 h⟩
+
 /-- What a decoded `threadControlCaps` for thread `t` installs. -/
 def CapsOk (aag : PASX L) (t : ObjRef) : TcbInvocation → Prop
   | .threadControlCaps tg _ fh th cr vr buf => tg = t ∧ InstOk aag t fh ∧ InstOk aag t th ∧ InstOk aag t cr ∧
@@ -105,13 +134,11 @@ theorem handlerEp_inst (hp : PasRefined aag σ) {target : ObjRef} (ht : aag.objA
   rw [(returnOkE_ok h).1]
   obtain ⟨c, sl⟩ := x
   have hv' : validFaultHandler c := hv
-  refine instOk_one hp ht hs hc (AuthDerived.refl _) (fun r r' e => ?_) (fun dev p R mt sz md e => ?_)
-  · rcases hv' with ⟨hep, -⟩ | h0
-    · rw [e] at hep; simp [isEpCap] at hep
-    · rw [e] at h0; cases h0
-  · rcases hv' with ⟨hep, -⟩ | h0
-    · rw [e] at hep; simp [isEpCap] at hep
-    · rw [e] at h0; cases h0
+  refine instOk_one hp ht hs hc (AuthDerived.refl _) (fun r r' e => ?_)
+    ⟨fun dev p R mt sz md e => ?_, fun ac a v e _ => ?_⟩ <;>
+  (rcases hv' with ⟨hep, -⟩ | h0
+   · rw [e] at hep; simp [isEpCap] at hep
+   · rw [e] at h0; cases h0)
 
 theorem ipcBuffer_ok (hp : PasRefined aag σ) {args : List Data} {cap : Cap} {slot : CslotPtr}
     {ex : List (Cap × CslotPtr)} (hx : ExHeld aag σ ex) (ht : aag.objAbs (objRefOf cap) = aag.subject)
@@ -156,8 +183,10 @@ theorem root_inst (hp : PasRefined aag σ) {target : ObjRef} (ht : aag.objAbs ta
     split
     · exact AuthDerived.refl _
     · exact authDerived_updateCapData _ _ _
-  refine instOk_one hp ht hs hc hd (fun r r' e => ?_) (fun dev p R mt sz md e => ?_) <;>
-    (rw [e] at hk; simp [isCnodeCap, isValidVtableRoot] at hk)
+  refine instOk_one hp ht hs hc hd (fun r r' e => ?_) ⟨fun dev p R mt sz md e => ?_, fun ac a v e mp => ?_⟩
+  · rw [e] at hk; simp [isCnodeCap, isValidVtableRoot] at hk
+  · rw [e] at hk; simp [isCnodeCap, isValidVtableRoot] at hk
+  · rw [e] at hk; cases ac <;> simp_all [isCnodeCap, isValidVtableRoot, MappedAt]
 
 /-- The roots a CSpace/VSpace decode returns. -/
 def SpaceOk (aag : PASX L) (t : ObjRef) (inv : TcbInvocation) : Prop :=

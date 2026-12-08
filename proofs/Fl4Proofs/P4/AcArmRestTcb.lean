@@ -131,7 +131,8 @@ theorem decPost_thread [FpuBankP] (hm : aag.mayEditReadyQueues) {G : State Unit 
     hnw c hcm _ e dev base R mt sz md rfl
   have hEx : ExHeld aag σ ex := by
     intro c hcm
-    exact ⟨(LU.extra c hcm).own, (LU.extra c hcm).cap, fun dev p R mt sz md e => hnw' c hcm dev p R mt sz md e⟩
+    exact ⟨(LU.extra c hcm).own, (LU.extra c hcm).cap, ⟨fun dev p R mt sz md e => hnw' c hcm dev p R mt sz md e,
+      F.kk.k.capVa c.1 ⟨c.2, (LU.extra c hcm).holder, (LU.extra c hcm).cap⟩⟩⟩
   have hg : G σp := HK.hG σ σp σ.curThread F.kk C
   unfold fl4DecodeInvocation at ho
   dsimp only at ho

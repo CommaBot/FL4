@@ -35,6 +35,21 @@ theorem RootAlignedA.of_diff {σ σ' : State Z}
     (ha : σ'.archState.x64AsidTable = σ.archState.x64AsidTable) (h : RootAlignedA σ) : RootAlignedA σ' :=
   h.of_keep (VsKeepA.of_diff hd ha)
 
+/-- Every table a reached VSpace object points to is 4 KiB aligned. -/
+def VsAligned (σ : State Z) : Prop :=
+  ∀ q ko p, VsReach σ q → σ.kheap q = some ko → VsTable ko p → p.toNat % 4096 = 0
+
+theorem VsAligned.of_keep {Z : Type} [StateExt Z] {σ σp : State Z} (h : VsAligned σ) (hK : VsKeepA σ σp) : VsAligned σp :=
+  fun q ko p hr hk ht => h q ko p (VsReach.of_keep hK hr) ((hK.obj q ht.vs).1 hk) ht
+
+/-- The two alignment facts of the VSpace that `FinK` carries. -/
+def PtOk (σ : State Z) : Prop := RootAlignedA σ ∧ VsAligned σ
+
+theorem PtOk.of_diff {Z : Type} [StateExt Z] {σ σ' : State Z}
+    (hd : ∀ x, σ'.kheap x = σ.kheap x ∨ ∃ o o', σ.kheap x = some o ∧ σ'.kheap x = some o' ∧ ¬ IsVsObj o ∧ ¬ IsVsObj o')
+    (ha : σ'.archState.x64AsidTable = σ.archState.x64AsidTable) (h : PtOk σ) : PtOk σ' :=
+  ⟨h.1.of_keep (VsKeepA.of_diff hd ha), h.2.of_keep (VsKeepA.of_diff hd ha)⟩
+
 /-- The pool an ASID-table entry names is a pool of the ghost set `P` (`VsRel.table`, `VsRel.tmem`). -/
 theorem asidTable_in_P {σ : State Unit} {P : Set U64} {m : U64 → U64} {ksb : U64} (hR : Fl4Proofs.P3.Vs.VsRel P m ksb σ)
     {hi : AsidHighIndex} {pl : ObjRef} (htab : σ.archState.x64AsidTable hi = some pl) : ∃ u : U64, u.bv = pl ∧ u ∈ P := by

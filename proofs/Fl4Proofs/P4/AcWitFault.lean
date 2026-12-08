@@ -115,6 +115,28 @@ theorem rootCs_wf : wellFormedCnodeN 1 rootCs := by
 
 /-! ## `IpcInvA`, `VfhSpecA` -/
 
+/-- The only table children of the boot heap's VSpace objects: none in the user half of the global PML4, the global PD under the global PDPT. -/
+theorem kh1_tableAligned {q p : ObjRef} {ko : KernelObject} (h : kh1 q = some ko) (ht : VsTable ko p) : p.toNat % 4096 = 0 := by
+  rcases kh1_objs h with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | e | e | e | e | e | e <;> subst e
+  all_goals try (simp [VsTable] at ht; done)
+  · obtain ⟨i, t, a, r, hu, hf, -⟩ := ht
+    by_cases hi : i = 0x1FF
+    · subst hi; simp [UserPml4] at hu
+    · rw [globalPml4, Function.update_of_ne hi] at hf; cases hf
+  · obtain ⟨i, t, a, r, hf, rfl⟩ := ht
+    by_cases hi : i = 0x1FF
+    · rw [hi, globalPdpt, Function.update_self] at hf
+      have key : ∀ g : ObjRef, g.toNat % 4096 = 0 → PDPTE.pageDirectoryPDPTE (addrFromPPtr g) ∅ ∅ = .pageDirectoryPDPTE t a r →
+          (ptrFromPAddr t).toNat % 4096 = 0 := fun g hg e => by
+        cases e
+        unfold ptrFromPAddr addrFromPPtr
+        rwa [BitVec.sub_add_cancel]
+      have hv : initGlobalPd.toNat = 18446744071562092544 := by decide
+      exact key initGlobalPd (by omega) hf
+    · rw [globalPdpt, Function.update_of_ne hi] at hf; cases hf
+  · obtain ⟨i, t, a, r, hf, -⟩ := ht
+    simp [globalPd] at hf
+
 theorem σw_ipcInv {σ : State Unit} (hk : σ.kheap = kh1) (hc : σ.curThread = rT.bv) : IpcInvA σ := by
   have noEp : ∀ p y, σ.kheap p ≠ some (.endpoint y) := fun p y h => kh1_no_ep (hk ▸ h)
   have noNt : ∀ p y, σ.kheap p ≠ some (.notification y) := fun p y h => kh1_no_ntfn (hk ▸ h)
@@ -158,7 +180,8 @@ theorem σw_ipcInv {σ : State Unit} (hk : σ.kheap = kh1) (hc : σ.curThread = 
   · refine
       { epCap := fun sl p b r _ h => ?_, ntfnCap := fun sl p b r _ h => ?_, replyCap := fun sl r rr _ h => ?_,
         frame := fun sl dev p R mt sz md _ h => ?_,
-        rootAligned := fun _ pl ko r _ h hp => ?_ }
+        rootAligned := fun _ pl ko r _ h hp => ?_,
+        vsAligned := fun _ ko p _ h ht => ?_, capVa := fun c ⟨sl, _, h⟩ ac a v ec m => ?_ }
     · rcases σw_caps hk h with e | e | e | e <;> cases e
     · rcases σw_caps hk h with e | e | e | e <;> cases e
     · rcases σw_caps hk h with e | e | e | e <;> cases e
@@ -166,6 +189,9 @@ theorem σw_ipcInv {σ : State Unit} (hk : σ.kheap = kh1) (hc : σ.curThread = 
     · have hv : IsVsObj ko := hp.vs
       rcases kh1_objs (hk ▸ h) with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | e | e | e | e | e | e <;> subst e <;>
         cases hp
+    · exact kh1_tableAligned (hk ▸ h) ht
+    · subst ec
+      rcases σw_caps hk h with e | e | e | e <;> cases e
   · intro t x h
     rcases σw_tcbF hk h with ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> simp [rootTcbV, idleTcbV]
   · intro t x dev p R mt sz md h hf

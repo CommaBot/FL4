@@ -26,10 +26,11 @@ structure KeysKeep (σ σ' : State Unit) : Prop where
   ntfn : ∀ q, NamedNtfn σ' q → NamedNtfn σ q
   reply : ∀ q, NamedReply σ' q → NamedReply σ q
   frame : FrameNoWrapA σ'
+  va : ∀ c, Avail σ' c → VaBound c
 
 /-- **`FinK` from `ObjKeep` and `KeysKeep`** (the cap-by-cap `FinK.keep` replaced by a key-by-key one). -/
 theorem FinK.keep2 {σ σ' : State Unit} (h : FinK σ) (o : ObjKeep σ σ') (k : KeysKeep σ σ') : FinK σ' := by
-  refine FinK.mk' k.frame (o.ra h.rootAligned) (fun q hn => ?_) (fun q hn => ?_) fun q hn => ?_
+  refine FinK.mk' k.frame (o.ra h.ptOk) k.va (fun q hn => ?_) (fun q hn => ?_) fun q hn => ?_
   · obtain ⟨y, hy, hq⟩ := h.ofEp (k.ep q hn)
     refine ⟨y, (o.ep q y).2 hy, fun u hu => ?_⟩
     obtain ⟨x, hx, hs⟩ := hq u hu
@@ -50,8 +51,11 @@ theorem FinK.keep2 {σ σ' : State Unit} (h : FinK σ) (o : ObjKeep σ σ') (k :
     exact ⟨x', hx', es ▸ hs⟩
 
 /-- A frame cap's range does not wrap (`FrameNoWrapA`'s bound, for a cap about to be inserted). -/
-def FrameBound (c : Cap) : Prop :=
+def FrameWrap (c : Cap) : Prop :=
   ∀ dev p R mt sz md, c = .archObjectCap (.pageCap dev p R mt sz md) → p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64
+
+/-- A cap about to be held: a frame cap's range does not wrap, and a mapped cap carries a user-half address. -/
+def FrameBound (c : Cap) : Prop := FrameWrap c ∧ VaBound c
 
 /-- The cap `c` names no queue object / frame that no cap of `σ` names (`sameObjectAs` against a live cap). -/
 structure KeyIn (σ : State Unit) (c : Cap) : Prop where
@@ -64,7 +68,8 @@ theorem KeyIn.notNamesQ {σ : State Unit} {c : Cap} (h : ¬ NamesQ c) : KeyIn σ
   ep p b r e := absurd (by rw [e]; exact Or.inl ⟨p, b, r, rfl⟩ : NamesQ c) h
   ntfn p b r e := absurd (by rw [e]; exact Or.inr (Or.inl ⟨p, b, r, rfl⟩) : NamesQ c) h
   reply r rr e := absurd (by rw [e]; exact Or.inr (Or.inr (Or.inl ⟨r, rr, rfl⟩)) : NamesQ c) h
-  frame dev p R mt sz md e := absurd (by rw [e]; exact Or.inr (Or.inr (Or.inr ⟨dev, p, R, mt, sz, md, rfl⟩)) : NamesQ c) h
+  frame := ⟨fun dev p R mt sz md e => absurd (by rw [e]; exact Or.inr (Or.inr (Or.inr (Or.inl ⟨dev, p, R, mt, sz, md, rfl⟩))) : NamesQ c) h,
+    fun ac a v e m => absurd (Or.inr (Or.inr (Or.inr (Or.inr ⟨ac, a, v, e, m⟩))) : NamesQ c) h⟩
 
 theorem keyIn_ep {σ : State Unit} {p : ObjRef} {b r} {live : Cap} (hav : Avail σ live)
     (hs : sameObjectAs (.endpointCap p b r) live) : NamedEp σ p := by
@@ -137,7 +142,7 @@ theorem FinK.ofCapInsert {σ : State Unit} (h : FinK σ) {newCap : Cap} {src des
       exact ⟨ObjKeep.of_kheap rfl rfl, fun c hav => Or.inl hav⟩
   obtain ⟨o6, a6⟩ := setCap_keep hy6
   have K6 : FinK s6 := by
-    refine h.keep2 (K5.1.trans o6) ⟨fun q ⟨b, r, hav⟩ => ?_, fun q ⟨b, r, hav⟩ => ?_, fun q ⟨rr, hav⟩ => ?_, ?_⟩
+    refine h.keep2 (K5.1.trans o6) ⟨fun q ⟨b, r, hav⟩ => ?_, fun q ⟨b, r, hav⟩ => ?_, fun q ⟨rr, hav⟩ => ?_, ?_, ?_⟩
     · rcases a6 _ hav with e | h6'
       · exact hk.ep q b r e.symm
       · rcases K5.2 _ h6' with h5' | hn
@@ -155,10 +160,16 @@ theorem FinK.ofCapInsert {σ : State Unit} (h : FinK σ) {newCap : Cap} {src des
         · exact absurd (Or.inr (Or.inr (Or.inl ⟨q, rr, rfl⟩))) hn
     · intro sl dev p R mt sz md hh hc
       rcases a6 (.archObjectCap (.pageCap dev p R mt sz md)) ⟨sl, hh, hc⟩ with e | h6'
-      · exact hk.frame dev p R mt sz md e.symm
+      · exact hk.frame.1 dev p R mt sz md e.symm
       · rcases K5.2 _ h6' with ⟨sl0, h0, c0⟩ | hn
         · exact h.frame sl0 dev p R mt sz md h0 c0
-        · exact absurd (Or.inr (Or.inr (Or.inr ⟨dev, p, R, mt, sz, md, rfl⟩))) hn
+        · exact absurd (Or.inr (Or.inr (Or.inr (Or.inl ⟨dev, p, R, mt, sz, md, rfl⟩)))) hn
+    · intro c hav
+      rcases a6 c hav with e | h6'
+      · exact e ▸ hk.frame.2
+      · rcases K5.2 _ h6' with h5' | hn
+        · exact h.capVa c h5'
+        · exact fun ac a v e m => absurd (Or.inr (Or.inr (Or.inr (Or.inr ⟨ac, a, v, e, m⟩)))) hn
   suffices hs : HeapSame s6 x.2 from K6.of_kheap hs.1 hs.2
   obtain ⟨y7, hy7, h7⟩ := bind_mem h6
   have e7 := (show y7 = (s6.isOriginalCap, s6) from hy7)

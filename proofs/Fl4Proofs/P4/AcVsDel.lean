@@ -244,14 +244,23 @@ theorem VsKS.of_vsUpd {σ : State Z} {b : ObjRef} {ko ko' : KernelObject} (hold 
   · intro t x hx
     have hp : t ≠ b := by rintro rfl; rw [hold] at hx; exact h1.2.2.2.1 x (Option.some.inj hx)
     exact ⟨x, by rw [hne t hp]; exact hx, rfl, rfl⟩
-  · intro hra hi pl ko0 r htab hk hpe
-    by_cases hp : pl = b
-    · subst hp
-      rw [hb] at hk
-      cases Option.some.inj hk
-      exact hra hi pl ko r htab hold (hsh.poolEnt r hpe)
-    · rw [hne pl hp] at hk
-      exact hra hi pl ko0 r htab hk hpe
+  · intro ⟨hra, hal⟩
+    refine ⟨fun hi pl ko0 r htab hk hpe => ?_, fun q ko0 p hr hk0 ht => ?_⟩
+    · by_cases hp : pl = b
+      · subst hp
+        rw [hb] at hk
+        cases Option.some.inj hk
+        exact hra hi pl ko r htab hold (hsh.poolEnt r hpe)
+      · rw [hne pl hp] at hk
+        exact hra hi pl ko0 r htab hk hpe
+    · have hr0 := VsReach.of_objShrink (σ' := updHeap σ b ko') hold (by simp [updHeap]) rfl hsh hr
+      by_cases hq : q = b
+      · subst hq
+        rw [hb] at hk0
+        cases Option.some.inj hk0
+        exact hal q ko p hr0 hold (hsh.table p ht)
+      · rw [hne q hq] at hk0
+        exact hal q ko0 p hr0 hk0 ht
   · rintro c - ⟨sl, hh, hc⟩
     have hp : sl.1 ≠ b := by
       rintro e
@@ -344,13 +353,23 @@ theorem setVmRoot_kh (tcb : ObjRef) : KH (setVmRoot tcb : SMonad Z Unit) := by
       KHE.bind (KHE.liftE (KH.gets _)) fun _ => KHE.whenE _ fun _ => KHE.liftE (KH.modify _ fun _ => rfl)
   · exact KHE.throwError _
 
+/-- The reach shrinks along a step that keeps the heap and only removes ASID table entries. -/
+theorem VsReach.of_tableLe {σ σ' : State Z} (hk : σ'.kheap = σ.kheap)
+    (ht : ∀ hi p, σ'.archState.x64AsidTable hi = some p → σ.archState.x64AsidTable hi = some p) {q : ObjRef}
+    (hr : VsReach σ' q) : VsReach σ q := by
+  induction hr with
+  | pool hi p f hp hf => exact .pool hi p f (ht _ _ hp) (by rw [hk] at hf; exact hf)
+  | root pl r ko _ hk' hpe ih => exact .root pl r ko ih (by rw [hk] at hk'; exact hk') hpe
+  | child q p ko _ hk' ht' ih => exact .child q p ko ih (by rw [hk] at hk'; exact hk') ht'
+
 theorem VsKS.of_tableLe {σ σ' : State Z} (hk : σ'.kheap = σ.kheap)
     (ht : ∀ hi p, σ'.archState.x64AsidTable hi = some p → σ.archState.x64AsidTable hi = some p) : VsKS σ σ' :=
   ⟨{ ep := fun _ _ => by rw [hk]
      ntfn := fun _ _ => by rw [hk]
      reply := fun _ _ => by rw [hk]
      tcb := fun t x hx => ⟨x, by rw [hk]; exact hx, rfl, rfl⟩
-     ra := fun h hi pl ko r htab hk' hpe => h hi pl ko r (ht _ _ htab) (by rwa [hk] at hk') hpe }, CapKeep.of_kheap hk,
+     ra := fun h => ⟨fun hi pl ko r htab hk' hpe => h.1 hi pl ko r (ht _ _ htab) (by rwa [hk] at hk') hpe,
+       fun q ko p hr hk' hv => h.2 q ko p (VsReach.of_tableLe hk ht hr) (by rwa [hk] at hk') hv⟩ }, CapKeep.of_kheap hk,
     fun sl => by unfold capsOfState; rw [hk], fun _ _ _ => by rw [hk]⟩
 
 /-- **`deleteAsid`** (l4v `delete_asid_pas_refined`): it clears the pool entry of an ASID whose root is `pml4`; the subject needs `control`
@@ -453,15 +472,6 @@ theorem KH.when_ (c : Prop) [Decidable c] {m : SMonad Z Unit} (h : KH m) : KH (N
 theorem hwAsidInvalidate_kh (asid : Asid) (vspace : ObjRef) : KH (hwAsidInvalidate asid vspace : SMonad Z Unit) := by
   unfold hwAsidInvalidate
   exact KH.doMachineOp _
-
-/-- The reach shrinks along a step that keeps the heap and only removes ASID table entries. -/
-theorem VsReach.of_tableLe {σ σ' : State Z} (hk : σ'.kheap = σ.kheap)
-    (ht : ∀ hi p, σ'.archState.x64AsidTable hi = some p → σ.archState.x64AsidTable hi = some p) {q : ObjRef}
-    (hr : VsReach σ' q) : VsReach σ q := by
-  induction hr with
-  | pool hi p f hp hf => exact .pool hi p f (ht _ _ hp) (by rw [hk] at hf; exact hf)
-  | root pl r ko _ hk' hpe ih => exact .root pl r ko ih (by rw [hk] at hk'; exact hk') hpe
-  | child q p ko _ hk' ht' ih => exact .child q p ko ih (by rw [hk] at hk'; exact hk') ht'
 
 /-- `PasRefined` after removing ASID table entries (heap, CDT and IRQ nodes kept). -/
 theorem PasRefined.of_tableLe {σ σ' : State Z} (hp : PasRefined aag σ) (hk : σ'.kheap = σ.kheap) (hc : σ'.cdt = σ.cdt)
