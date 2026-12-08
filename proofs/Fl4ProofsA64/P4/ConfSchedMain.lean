@@ -184,8 +184,6 @@ def ScPre (aag : PASA L) (l : L) (u v : State DetExt) : Prop :=
     ((u.curThread = v.curThread ∧ aag.canRead u.curThread ∧ aag.canRead scp) ∨
       (Silent aag l u.curThread ∧ Silent aag l v.curThread ∧ Silent aag l scp ∧ Silent aag l scp')) ∧
     ((aag.canRead u.curSc ∧ u.curSc = v.curSc) ∨ (Silent aag l u.curSc ∧ Silent aag l v.curSc)) ∧
-    (scp ≠ u.curSc → ∀ sc n, u.kheap scp = some (.schedContext sc n) → sc.scSporadic = true) ∧
-    (scp' ≠ v.curSc → ∀ sc n, v.kheap scp' = some (.schedContext sc n) → sc.scSporadic = true) ∧
     ((u.reprogramTimer = true ∨ scp ≠ u.curSc) ↔ (v.reprogramTimer = true ∨ scp' ≠ v.curSc))
 
 /-- [S] What the dispatch needs after `checkDomainTime`: equal actions, no `switchThread`, a readable-or-silent current thread. -/
@@ -222,8 +220,8 @@ theorem schedule_eq_rr (aag : PASA L) (l : L) {s t : State DetExt} (hR : AwRel a
       x ∈ ((scAndTimer : SMonad DetExt Unit) u.2).1 → y ∈ ((scAndTimer : SMonad DetExt Unit) v.2).1 →
       SchedEq aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 ∧ x.2.schedulerAction = .resumeCurThread ∧ y.2.schedulerAction = .resumeCurThread ∧
         CtOut aag l x.2.curThread y.2.curThread := fun u v hP e1 e2 e3 e4 e5 x y hx hy => by
-    obtain ⟨xs, xt, scp, scp', k1, k2, k3, k4, k5, k6, k7, k8, k9⟩ := hP
-    obtain ⟨r1, r2, r3, r4, r5, r6⟩ := scAndTimer_rr aag l e1 e2 k1 k2 k3 k4 k5 k6 k7 k8 k9 hx hy
+    obtain ⟨xs, xt, scp, scp', k1, k2, k3, k4, k5, k6, k7⟩ := hP
+    obtain ⟨r1, r2, r3, r4, r5, r6⟩ := scAndTimer_rr aag l e1 e2 k1 k2 k3 k4 k5 k6 k7 hx hy
     exact ⟨r1, r2, r5.trans e4, r6.trans e5, by rw [r3, r4]; exact e3⟩
   have hcc : ∀ p, c.2.schedulerAction ≠ .switchThread p := pre.nsw
   cases hca : c.2.schedulerAction with
