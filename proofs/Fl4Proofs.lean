@@ -3348,6 +3348,13 @@ import Fl4Proofs.P4.AcVsDecTab
 import Fl4Proofs.P4.AcVsDel
 import Fl4Proofs.P4.AcVsFin
 import Fl4Proofs.P4.AcVsFinCex
+import Fl4Proofs.P4.AcArmRestLink
+import Fl4Proofs.P4.AcArmRestSched
+import Fl4Proofs.P4.AcTcbScL
+import Fl4Proofs.P4.AcTcbScLTower
+import Fl4Proofs.P4.AcTcbScLFin
+import Fl4Proofs.P4.AcTcbScLInst
+import Fl4Proofs.P4.AcTcbScLArch
 import Fl4Proofs.P4.AcTcbHooksX
 import Fl4Proofs.P4.AcExtFrameBatch
 import Fl4Proofs.P4.AcVsMake

@@ -1,11 +1,12 @@
 /-
 P4 (DESIGN.md §9), x86: **`TcbHooks` instantiated** at the side invariant `G := Links`: `fin` / `archFin` from `finRest_K''` / `archFinOk''`,
-`susp` from `suspend_guarded`, `restart` from `restart_fin`, `hG` from `Links.carry`. Premises left: `SchedHook` (not yet ported), the [S]
+`susp` from `suspend_guarded`, `restart` from `restart_fin`, `hG` from `Links.carry`, `sched` from `schedHookU`. Premises left: the [S]
 `ArchFinHyp` (`AsidTagClass`), `[VsMachP]` and `[FpuBankP]`.
 -/
 import Fl4Proofs.P4.AcArmRestTcb
 import Fl4Proofs.P4.AcFinThread
 import Fl4Proofs.P4.AcVsFin
+import Fl4Proofs.P4.AcTcbScLArch
 
 namespace Fl4Proofs.P4
 
@@ -20,5 +21,9 @@ theorem tcbHooks_of_sched [VsMachP] [FpuBankP] (hm : aag.mayEditReadyQueues) (H 
   restart _ ht := restart_fin hm ht
   sched := hs
   hG _ _ _ k C := k.links.carry C
+
+/-- **`TcbHooks`, no hook left.** -/
+theorem tcbHooks [VsMachP] [FpuBankP] (hm : aag.mayEditReadyQueues) (H : ArchFinHyp aag) : TcbHooks aag Links :=
+  tcbHooks_of_sched hm H schedHookU
 
 end Fl4Proofs.P4
