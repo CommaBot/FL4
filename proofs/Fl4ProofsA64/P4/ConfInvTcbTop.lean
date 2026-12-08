@@ -10,6 +10,7 @@ import Fl4ProofsA64.P4.ConfInvTop
 import Fl4ProofsA64.P4.ConfInvTcbSusp
 import Fl4ProofsA64.P4.ConfInvTcbRestart
 import Fl4ProofsA64.P4.ConfInvTcbNtfn
+import Fl4ProofsA64.P4.ConfInvTcbCopy
 
 namespace Fl4ProofsA64.P4
 
