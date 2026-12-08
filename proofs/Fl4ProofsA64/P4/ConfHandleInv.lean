@@ -322,6 +322,7 @@ structure DecRel (aag : PASA L) (thread : ObjRef) (cptr : CapRef) (s t : State D
   arch : ∀ (slot : CslotPtr) (cap : Cap),
     (Except.ok (cap, slot), s) ∈ ((lookupCapAndSlot thread cptr : LFMonad DetExt (Cap × CslotPtr)) s).1 →
     ∀ (label : Data) (args : List Data) (ci : CapRef) (a : ArchCap) (ex : List (Cap × CslotPtr)), cap = .archObjectCap a →
+      (∀ ec ∈ ex, aag.objAbs ec.2.1 = aag.subject ∧ capsOfState s ec.2 = some ec.1) →
       NdSimE (archDecodeInvocation label args ci slot a ex : SEMonad DetExt ArchInvocation) s t
 
 /-- The single-state precondition of `handleInvocation` for the run's `thread` and `info`. -/
@@ -465,7 +466,7 @@ theorem handleInvocation_rrP (aag : PASA L) (l : L) (K : State DetExt → Prop) 
         cur := canRead_subject hs1.di.own
         bound := fun sc scp sc' n t0 hc hk hsc => hs1.bound slot sc scp sc' n t0 (hc ▸ hh) hk hsc
         fin := fun th hc => hR1.fin slot th (hc ▸ hh.cap) }
-      (fun a' hc => hR1.arch slot cap hlk _ args cptr a' ex hc)
+      (fun a' hc => hR1.arch slot cap hlk _ args cptr a' ex hc (fun ec hec => ⟨(hex ec hec).1, (hex ec hec).2.1⟩))
 
 /-- **`handleInvocation` respects the equivalence** (l4v `handle_invocation_reads_respects`): the look-up, decode and perform of an invocation on `State DetExt`, with `performInvocation_rr2`'s
 context `ctx` / `c` / `hW`; the single-state precondition is `HiTop`, the pair relation `DecRel`. -/

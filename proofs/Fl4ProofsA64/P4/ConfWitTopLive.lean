@@ -434,7 +434,7 @@ theorem hiTop_L {σ : State DetExt} (L : LiveS σ) : HiTop wAagS Kd' (fun _ _ =>
 
 theorem dr_L {σ τ : State DetExt} (L : LiveS σ) : DecRel wAagS σ.curThread cp0 σ τ where
   fin sl th hcp := by rcases (L.caps _ _ hcp).2 with h | h | h <;> simp [cU, capU] at h
-  arch slot cap hl label args ci a ex hcap := by
+  arch slot cap hl label args ci a ex hcap _ := by
     rw [L.tm.cur] at hl
     have hl2 : (Except.ok (cap, slot), σ) ∈ ((lookupCapAndSlot (Z := DetExt) 1 cp0 : LFMonad DetExt (Cap × CslotPtr)).run σ).1 := hl
     rw [lcs_L L.tm.k1 L.k4] at hl2
