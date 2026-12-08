@@ -179,7 +179,7 @@ theorem writeRegisters_out {σ : State Unit} {dest : ObjRef} {x : Tcb} {values :
         setNextPC pc : UserMonad Unit) (archTcbContextGet x.tcbArch) =
       ({((), wrCtx (decide (x.tcbArch.tcbVcpu ≠ none)) values (archTcbContextGet x.tcbArch))}, False) := by
     obtain ⟨rs, h⟩ := zipWithM_setReg_san (decide (x.tcbArch.tcbVcpu ≠ none)) (frameRegisters ++ gpRegisters) values (archTcbContextGet x.tcbArch)
-    rw [nd_bind_one' h]
+    rw [nd_bind_one h]
     rfl
   have hc : ∀ o, (updK σ dest o).curThread = σ.curThread := fun _ => rfl
   have key : ∀ o, rescheduleRequired (Z := Unit) (updK σ dest o) = ({((), schedUpd (updK σ dest o) .chooseNewThread)}, False) :=
@@ -205,7 +205,6 @@ theorem writeRegisters_out {σ : State Unit} {dest : ObjRef} {x : Tcb} {values :
     unfold NonDet.when wrStep
     rw [if_neg (by decide)]
     erw [nd_pure_bind']
-    simp only [hc]
     by_cases h : dest = σ.curThread
     · rw [if_pos h, if_pos h, nd_bind_one (key _)]
       rfl
