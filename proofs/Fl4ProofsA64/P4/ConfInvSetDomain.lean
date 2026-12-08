@@ -4,7 +4,7 @@ P4 (DESIGN.md §9), confidentiality **C4, `invoke_domain` for `setDomain`** (l4v
 `setDomain tptr newDom` dequeues the target from its ready queue, rewrites its domain, re-enqueues it in the new domain's queue if it is schedulable, and reschedules if it is the running thread. For a target of the
 subject's own label (`canRead tptr`) its TCB is the same in both runs, hence its old domain and priority; the queue writes are `rqMap_equiv` (the same function on one queue: an observed domain has equal queues, an unobserved one
 may differ), the TCB write is `write_same`, `schedulable` agrees (the TCB, its scheduling context, readable by the `schedBind` edge, and the release queue are equal), and the reschedule is `rescheduleRequired_eq`
-under **[S] `NoSwitch`**. **`archPrepareSetDomain` (VCPU flush, FPU release) is the named premise `[W]` `hArch`**: it is an arch step (C6). No `sorry`.
+under **[S] `NoSwitch`**. This module proves `setDomain_rr`; `invokeDomainSet` itself (with `archPrepareSetDomain`, an arch step, C6) remains in `hW` in `ConfInvTop.lean`. No `sorry`.
 -/
 import Fl4ProofsA64.P4.ConfInvDomain
 import Fl4ProofsA64.P3.NtfnSpecA

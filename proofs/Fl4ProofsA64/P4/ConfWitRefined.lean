@@ -75,8 +75,8 @@ theorem SimpleSt.stsAct {σ : State Unit} (S : SimpleSt σ) (t : ObjRef) : Simpl
   asid := fun h => by unfold Fl4ProofsA64.P3.Notif.stsAct; split_ifs <;> exact S.asid h
   shape := fun p ko h => by rw [stsAct_kheap] at h; exact S.shape p ko h
 
-theorem pasRefined_simple {L : Type} (aag : PASA L) {σ : State Unit} (S : SimpleSt σ) (hwf : aag.PolicyWf)
-    (hirq : ∀ i, aag.objAbs 100 = aag.irqAbs i) (hdom : ∀ p, aag.objAbs p ∈ aag.domainAbs 0)
+theorem pasRefined_simple_gen {L : Type} (aag : PASA L) {σ : State Unit} (S : SimpleSt σ) (hwf : aag.PolicyWf)
+    (hirq : ∀ i, aag.objAbs 100 = aag.irqAbs i) (hdom : ∀ p t, σ.kheap p = some (.tcb t) → aag.objAbs p ∈ aag.domainAbs 0)
     (hrecv : ∀ p, σ.kheap p = some (.tcb { defaultTcb 0 with tcbState := .blockedOnNotification 0 }) →
       (aag.objAbs p, Auth.receive, aag.objAbs 0) ∈ aag.policy) : PasRefined aag σ := by
   refine
@@ -91,7 +91,7 @@ theorem pasRefined_simple {L : Type} (aag : PASA L) {σ : State Unit} (S : Simpl
       replyGrantLabel := fun sl r rr h _ => by have := S.caps h; cases this }
   · rcases S.shape _ _ hk with ⟨o, h⟩ | ⟨st, h, _⟩
     · cases h
-    · obtain rfl := KernelObject.tcb.inj h; simpa [defaultTcb] using hdom p
+    · obtain rfl := KernelObject.tcb.inj h; simpa [defaultTcb] using hdom p _ hk
 
   · intro x a y h
     match h with
@@ -231,6 +231,12 @@ inductive ExtCap : Cap → Prop
   | irqH (i : Irq) : ExtCap (.irqHandlerCap i)
   | irqC : ExtCap .irqControlCap
   | sc (s : ObjRef) (b : Nat) (h0 : s ≠ 0) (h2 : s ≠ 2) (h5 : s ≠ 5) : ExtCap (.schedContextCap s b)
+
+theorem pasRefined_simple {L : Type} (aag : PASA L) {σ : State Unit} (S : SimpleSt σ) (hwf : aag.PolicyWf)
+    (hirq : ∀ i, aag.objAbs 100 = aag.irqAbs i) (hdom : ∀ p, aag.objAbs p ∈ aag.domainAbs 0)
+    (hrecv : ∀ p, σ.kheap p = some (.tcb { defaultTcb 0 with tcbState := .blockedOnNotification 0 }) →
+      (aag.objAbs p, Auth.receive, aag.objAbs 0) ∈ aag.policy) : PasRefined aag σ :=
+  pasRefined_simple_gen aag S hwf hirq (fun p _ _ => hdom p) hrecv
 
 /-- The objects an extended cap names or controls are not in the witness objects' address range (`≥ 16`) or are a nonzero context. -/
 theorem ExtCap.ne {c : Cap} (h : ExtCap c) {y : ObjRef} (hy : y ∈ objRefsAc c ∨ y ∈ untypedRange c) : y ≠ 0 ∧ y ≠ 2 ∧ y ≠ 5 := by

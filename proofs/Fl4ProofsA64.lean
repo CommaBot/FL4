@@ -2950,6 +2950,7 @@ import Fl4ProofsA64.P4.ConfInvTcbBind
 import Fl4ProofsA64.P4.ConfInvTcbSchedTop
 import Fl4ProofsA64.P4.ConfInvTcbCapsTop
 import Fl4ProofsA64.P4.ConfInvTopFull
+import Fl4ProofsA64.P4.ConfWitTopFull
 import Fl4ProofsA64.P4.ConfWitSchedTop
 import Fl4ProofsA64.P4.ConfWitTcbRead
 import Fl4ProofsA64.P4.ConfWitTcbSusp
@@ -2957,6 +2958,18 @@ import Fl4ProofsA64.P4.ConfWitTcbTop
 import Fl4ProofsA64.P4.ConfWitScArm
 import Fl4ProofsA64.P4.ConfTruncRd
 import Fl4ProofsA64.P4.ConfTruncArch
+import Fl4ProofsA64.P4.ConfWitRdCtx
+import Fl4ProofsA64.P4.ConfWitTcbPerf
+import Fl4ProofsA64.P4.ConfWitSchedSome
+import Fl4ProofsA64.P4.ConfWitPol
+import Fl4ProofsA64.P4.ConfWitSetDom
+import Fl4ProofsA64.P4.ConfWitIrqCtl
+import Fl4ProofsA64.P4.ConfWitUntyped
+import Fl4ProofsA64.P4.ConfWitEmb
+import Fl4ProofsA64.P4.ConfWitCNodeD
+import Fl4ProofsA64.P4.ConfWitDelete
+import Fl4ProofsA64.P4.ConfWitDeleteOut
+import Fl4ProofsA64.P4.ConfInvTcbInstall
 import Fl4ProofsA64.P4.ConfWitTcb
 import Fl4ProofsA64.P4.ConfWitReplyRecv
 import Fl4ProofsA64.P4.ConfReplyTop
