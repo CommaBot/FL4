@@ -321,10 +321,10 @@ theorem sendIpc_donate_outcome :
 theorem Good.donM {Q : Auth → Prop} {σ : State Unit} (G : Good Q σ) {p : ObjRef} {x : Tcb} (hp : σ.kheap p = some (.tcb x))
     (h7 : p ≠ 7) (h2 : p ≠ 2) : Good Q (donM p σ) := by
   have e : tcbAt σ p = x := by simp only [tcbAt, hp]
-  have G1 := G.upd 7 (ko := .schedContext (scW p) 0) (hn := fun y hy => nomatch hy) (ht := fun y hy => nomatch hy)
+  have G1 := G.upd (p := 7) (ko := .schedContext (scW p) 0) (hn := fun y hy => nomatch hy) (ht := fun y hy => nomatch hy)
     (fun h => absurd h (by decide)) (fun h => absurd h (by decide)) (fun _ _ => nofun)
   have hn := G.nrr
-  have G2 := G1.upd p (ko := .tcb { tcbAt σ p with tcbSchedContext := some 7 })
+  have G2 := G1.upd (p := p) (ko := .tcb { tcbAt σ p with tcbSchedContext := some 7 })
     (fun y hy ep r pl => by cases hy; rw [e]; exact hn p x ep r pl hp)
     (fun y hy => by cases hy; rw [e]; exact G.tcb p x hp) (fun h => absurd h h2) (fun _ => ⟨_, rfl⟩) (fun _ _ => nofun)
   exact G2.congr rfl
@@ -341,21 +341,20 @@ theorem Good.donSend {Q : Auth → Prop} {g : Bool} {σ : State Unit} (G : Good 
       (fun y hy ep r pl => by cases hy; exact G1.nrr 1 xs ep r pl k2) (fun y hy => by cases hy; exact G1.tcb 1 xs k2)
       (fun h => absurd h (by decide)) (fun h => absurd h (by decide)) (fun _ _ => nofun)).congr
       (by rw [donMid_kheap, updK_kheap])
-  have G3 := G2.upd 7 (ko := .schedContext { c with scTcb := some 5 } n) (fun y hy => nomatch hy) (fun y hy => nomatch hy)
+  have G3 := G2.upd (p := 7) (ko := .schedContext { c with scTcb := some 5 } n) (fun y hy => nomatch hy) (fun y hy => nomatch hy)
     (fun h => absurd h (by decide)) (fun h => absurd h (by decide)) (fun _ _ => nofun)
   have hd := G1.tcb 5 x2 k3
-  have G4 := G3.upd 5 (ko := .tcb { x2 with tcbSchedContext := some 7 })
+  have G4 := G3.upd (p := 5) (ko := .tcb { x2 with tcbSchedContext := some 7 })
     (fun y hy ep r pl => by cases hy; exact G1.nrr 5 x2 ep r pl k3) (fun y hy => by cases hy; exact hd)
     (fun h => absurd h (by decide)) (fun _ => ⟨_, rfl⟩) (fun _ _ => nofun)
-  have G5 := G4.upd 5 (ko := .tcb { { x2 with tcbSchedContext := some 7 } with tcbState := .running })
+  have G5 := G4.upd (p := 5) (ko := .tcb { { x2 with tcbSchedContext := some 7 } with tcbState := .running })
     (fun y hy ep r pl => by cases hy; exact fun h => nomatch h)
     (fun y hy => by cases hy; exact TI.state (x := { x2 with tcbSchedContext := some 7 }) hd (fun o a m => by simp [tcbStToAuth] at m))
     (fun h => absurd h (by decide)) (fun _ => ⟨_, rfl⟩) (fun _ _ => nofun)
   exact G5.congr (swStep_kheap _ _ _)
 
-/-- **The donating Send, under any policy that fits the family** (`WitAag`): the same statement as `sendIpc_donate_outcome`. With
-`aag3` the context moves from the `lo` sender to the `mid` receiver. -/
-theorem sendIpc_donate_core_gen {L : Type} {aag : PASA L} {l : L} {Q : Auth → Prop} (A : WitAag aag l Q) (hq : Q .receive) :
+/-- The statement of `sendIpc_donate_outcome`, under a policy `aag` with subject `l`. -/
+def DonOutcome {L : Type} (aag : PASA L) : Prop :=
     (∀ o, (o = nIdle ∨ o = nAct) → PasRefined aag (donM 1 (jS (fSend none o))) ∧
       AcInvQcapA (donM 1 (jS (fSend none o))) ∧ EpCapPre aag 1 2 rwF (donM 1 (jS (fSend none o))) ∧
       DonHead 1 2 5 false 7 (donM 1 (jS (fSend none o)))) ∧
@@ -365,7 +364,12 @@ theorem sendIpc_donate_core_gen {L : Type} {aag : PASA L} {l : L} {Q : Auth → 
       ((), s') ∈ (sendIpc (Z := Unit) true false 7 false false true 1 2 (donM 1 (jS (fSend none nIdle)))).1 ∧
       ((), t') ∈ (sendIpc (Z := Unit) true false 7 false false true 1 2 (donM 1 (jS (fSend none nAct)))).1 ∧
       ReadsEquiv aag s' t' ∧ s'.kheap 0 = some (.notification nIdle) ∧ t'.kheap 0 = some (.notification nAct) ∧
-      PasRefined aag s' ∧ PasRefined aag t' := by
+      PasRefined aag s' ∧ PasRefined aag t'
+
+/-- **The donating Send, under any policy that fits the family** (`WitAag`): the statement of `sendIpc_donate_outcome`. With `aag3`
+the context moves from the `lo` sender to the `mid` receiver. -/
+theorem sendIpc_donate_core_gen {L : Type} {aag : PASA L} {l : L} {Q : Auth → Prop} (A : WitAag aag l Q) (hq : Q .receive) :
+    DonOutcome aag := by
   have hok : ∀ o, (o = nIdle ∨ o = nAct) → FamOk (fSend none o) := fun o ho => fSend_ok none (fun _ h => nomatch h) o (ntfn_ok ho)
   have Sw : ∀ o, (o = nIdle ∨ o = nAct) → WitSt (donM 1 (jS (fSend none o))) := fun o ho =>
     donM_witSt (jS_witSt (hok o ho)) (k1_of _) (by decide)
@@ -398,7 +402,7 @@ theorem sendIpc_donate_core_gen {L : Type} {aag : PASA L} {l : L} {Q : Auth → 
 
 /-- **Cross-label donation**: under `aag3` (subject `lo`, the endpoint and the receiver `5` are `mid`) the `lo` sender donates its
 context `7` to the `mid` receiver. -/
-theorem sendIpc_donate_outcome3 : _ := sendIpc_donate_core_gen A3 trivial
+theorem sendIpc_donate_outcome3 : DonOutcome aag3 := sendIpc_donate_core_gen A3 trivial
 
 end
 
