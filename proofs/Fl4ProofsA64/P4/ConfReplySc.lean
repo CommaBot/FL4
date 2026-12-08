@@ -159,7 +159,6 @@ theorem doReplyTransfer_sc_out {p r d sc : ObjRef} {g : Bool} {σ : State Unit} 
     rw [nd_bind_one (getReply_eq hy), nd_bind_one (assert_true hback σ), nd_bind_one hww]
     dsimp only
     rw [nd_bind_one hll, nd_bind_one (getTcbObjRef_eq hx), hnsc, hl]
-    dsimp only
     rw [nd_bind_one (replyUnlinkSc_head_eq hsc hl hy hys hnx)]
     unfold NonDet.when
     rw [if_pos ⟨rfl, rfl⟩, nd_bind_one hdon]
