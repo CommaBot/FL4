@@ -1,7 +1,7 @@
 /-
 P4 (DESIGN.md §9), confidentiality **C4, `RdGood` / `recDel_fin` on `DetExt`** (the unary invariants of the recursive delete, transported along `trunc`).
 
-`recDelBZ_trunc` (`ConfTruncSim`) turns an outcome of the preemption-free `rec_del` at `Z = DetExt` into an outcome of `recDelB` at `Z = Unit` from the truncated start; `rdB_good` (`ConfInvRecDel`, from `AcFinRec.recDel_fin`) gives that
+`recDelZ_trunc` (`ConfTruncSim`) turns an outcome of the real `rec_del` (with its preemption points) at `Z = DetExt` into an outcome of `recDelGA` at `Z = Unit` from the truncated start; `AcFinRec.recDel_fin` gives that
 outcome `RdGood`. `PasRefined` is invariant under `trunc` (`pasRefined_trunc`: the policy relations read the abstract state only), so `RdGoodD` is `RdGood` of the truncation with `PasRefined` read at the `DetExt` states.
 `RdGoodD` has `PasRefined` and `K` (at the truncation) of the outcome state and `RdRes`; **`Integrity` is not transported** (the relational induction of `ConfInvRecDel` uses `PasRefined`/`K`; a `trunc` transfer of the `IntegritySubjects` fields is
 not needed by any consumer in this line).
@@ -21,11 +21,11 @@ noncomputable section
 
 variable {L : Type}
 
-theorem recDelFBZ_unit (Fn : FinFnA) : recDelFBZ (Z := Unit) Fn = recDelFB Fn := rfl
+theorem recDelFZ_unit (Fn : FinFnA) : recDelFZ (Z := Unit) Fn = recDelFGA Fn := rfl
 
-theorem recDelBZ_unit (Fn : FinFnA) : recDelBZ (Z := Unit) Fn = recDelB Fn := by
-  unfold recDelBZ recDelB
-  rw [recDelFBZ_unit]
+theorem recDelZ_unit (Fn : FinFnA) : recDelZ (Z := Unit) Fn = recDelGA Fn := by
+  unfold recDelZ recDelGA
+  rw [recDelFZ_unit]
 
 /-! ### `PasRefined` is invariant under `trunc` -/
 
@@ -104,14 +104,22 @@ def RdGoodD (aag : PASA L) (K : State Unit → Prop) (c : RecDelCall) (σ : Stat
   PasRefined aag σ → K (trunc σ) → RdPre aag c → FinPostD aag K y.2 ∧ RdRes aag c y.1
 
 /-- **`recDel_fin` on `DetExt`** (preemption-free executions). -/
-theorem recDelB_fin_D {aag : PASA L} {K : State Unit → Prop} {FnU : FinFnA} {FnD : Cap → Bool → SMonad DetExt (Cap × Cap)}
+theorem recDel_fin_D {aag : PASA L} {K : State Unit → Prop} {FnU : FinFnA} {FnD : Cap → Bool → SMonad DetExt (Cap × Cap)}
     (hF : FinOk aag K FnU) (hS : FinStable aag K) (hFn : ∀ cap b, TS (FnD cap b) (FnU cap b)) {c : RecDelCall} {σ : State DetExt}
-    {y : Except Unit (Bool × Cap) × State DetExt} (hy : y ∈ ((recDelBZ FnD c).run σ).1) : RdGoodD aag K c σ y := by
+    {y : Except Unit (Bool × Cap) × State DetExt} (hy : y ∈ ((recDelZ FnD c).run σ).1) : RdGoodD aag K c σ y := by
   intro hp hk hpre
-  have h1 := recDelBZ_trunc hFn c σ y.1 y.2 hy
-  rw [recDelBZ_unit] at h1
-  have h2 := rdB_good hF hS (σ := trunc σ) (y := (y.1, trunc y.2)) h1 (pasRefined_trunc.2 hp) hk hpre
+  have h1 := recDelZ_trunc hFn c σ y.1 y.2 hy
+  rw [recDelZ_unit] at h1
+  have h2 := recDel_fin hF hS (σ := trunc σ) (y := (y.1, trunc y.2)) h1 (pasRefined_trunc.2 hp) hk hpre
   exact ⟨⟨pasRefined_trunc.1 h2.1.2.1, h2.1.2.2⟩, h2.2⟩
+
+/-- **`RdCtx.good` of `ConfInvRecDel`** (E2's `[W]` at `DetExt`, the shape `(PasRefined ∧ K) ∧ RdRes`) for the real `rec_del` at `DetExt`, from the unary invariants at `Unit`
+(`FinOk`, `FinStable` for `finaliseCap`) and the truncation premise `hFn` [P] for the finaliser; the `DetExt` loop invariant is `K` of the truncation. -/
+theorem rdCtx_good_of_trunc {aag : PASA L} {K : State Unit → Prop} (hF : FinOk aag K finaliseCap) (hS : FinStable aag K)
+    (hFn : ∀ cap b, TS (finaliseCap cap b : SMonad DetExt (Cap × Cap)) (finaliseCap cap b : SMonad Unit (Cap × Cap)))
+    (c : RecDelCall) (σ : State DetExt) (y : Except Unit (Bool × Cap) × State DetExt) (hy : y ∈ ((recDel c : PMonad DetExt (Bool × Cap)).run σ).1)
+    (hp : PasRefined aag σ) (hk : K (trunc σ)) (hpre : RdPre aag c) : (PasRefined aag y.2 ∧ K (trunc y.2)) ∧ RdRes aag c y.1 :=
+  recDel_fin_D hF hS hFn hy hp hk hpre
 
 /-! ### `CurScBound` and `GuardedPasDomain` through the loop invariant -/
 
@@ -124,12 +132,12 @@ theorem curScBound_trunc {σ : State DetExt} : CurScBound (trunc σ) ↔ CurScBo
 theorem guardedPasDomain_trunc {aag : PASA L} {σ : State DetExt} : GuardedPasDomain aag (trunc σ) ↔ GuardedPasDomain aag σ := Iff.rfl
 
 /-- **The loop invariant `K` carries `CurScBound` and `GuardedPasDomain`** (`hK` [P], part of the finaliser instance's `K`): every `DetExt` outcome of `rec_del` keeps them. -/
-theorem recDelB_inv_D {aag : PASA L} {K : State Unit → Prop} {FnU : FinFnA} {FnD : Cap → Bool → SMonad DetExt (Cap × Cap)}
+theorem recDel_inv_D {aag : PASA L} {K : State Unit → Prop} {FnU : FinFnA} {FnD : Cap → Bool → SMonad DetExt (Cap × Cap)}
     (hK : ∀ σ, K σ → CurScBound σ ∧ GuardedPasDomain aag σ) (hF : FinOk aag K FnU) (hS : FinStable aag K)
     (hFn : ∀ cap b, TS (FnD cap b) (FnU cap b)) {c : RecDelCall} {σ : State DetExt} {y : Except Unit (Bool × Cap) × State DetExt}
-    (hy : y ∈ ((recDelBZ FnD c).run σ).1) (hp : PasRefined aag σ) (hk : K (trunc σ)) (hpre : RdPre aag c) :
+    (hy : y ∈ ((recDelZ FnD c).run σ).1) (hp : PasRefined aag σ) (hk : K (trunc σ)) (hpre : RdPre aag c) :
     CurScBound y.2 ∧ GuardedPasDomain aag y.2 :=
-  hK (trunc y.2) (recDelB_fin_D hF hS hFn hy hp hk hpre).1.2
+  hK (trunc y.2) (recDel_fin_D hF hS hFn hy hp hk hpre).1.2
 
 end
 

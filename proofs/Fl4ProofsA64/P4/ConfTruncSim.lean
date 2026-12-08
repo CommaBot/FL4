@@ -5,8 +5,8 @@ The unary invariants of the recursive delete (`AcFinRec`: `RdGood`, `recDel_fin`
 counter that `ReadsEquiv` compares. `trunc` forgets the extension; `TS m m'` says every outcome of the `DetExt` computation `m` from `s` is, truncated, an outcome of the `Unit` computation `m'` from `trunc s`.
 `TS` is closed under bind, `if`, `gets`, `modify`, `assert`, ..., (`TSR` with a result relation for `get`); the leaves are `getCap`, `setCap`, `setObject`, `isFinalCap`, `setCdt`, `setOriginal`,
 `doExtendedOp` (the `Unit` side is `pure ()`, the `DetExt` side changes only `exst`), `doMachineOp`, `postCapDeletion`, `emptySlot`, `capSwap`, `capSwapForDelete`; the finaliser is a parameter
-(`hFn`, [P]). `recDelBZ` is the preemption-free `rec_del` (the covered executions of `ConfInvRdLfp`), generic in `Z`; `recDelBZ_trunc` is the least-fixed-point argument:
-`(r, t) ∈ recDelBZ FnD c s → (r, trunc t) ∈ recDelBZ FnU c (trunc s)`.
+(`hFn`, [P]). `recDelZ` is the real `rec_del` (with its preemption points), generic in `Z` and the finaliser; `recDelZ_trunc` is the least-fixed-point argument:
+`(r, t) ∈ recDelZ FnD c s → (r, trunc t) ∈ recDelZ FnU c (trunc s)`.
 
 Named premises: `hFn` [P] (the `DetExt` finaliser truncates to the `Unit` one). No [J]/[W].
 -/
@@ -308,8 +308,8 @@ theorem tsl_isFinalCap (cap : Cap) : TS (isFinalCap cap : SMonad DetExt Bool) (i
 section
 variable {Z : Type} [StateExt Z]
 
-/-- `recDelFB` (`ConfInvRdLfp`) at any `Z`, with the finaliser `Fn` for `finalise_cap` (a preemption point is `returnOk ()`). -/
-def recDelFBZ (Fn : Cap → Bool → SMonad Z (Cap × Cap)) (recDel : RecDelCall → PMonad Z (Bool × Cap)) :
+/-- The real `rec_del` functional (`recDelF`, `recDelFGA`) at any `Z`, with the finaliser `Fn` for `finalise_cap`. -/
+def recDelFZ (Fn : Cap → Bool → SMonad Z (Cap × Cap)) (recDel : RecDelCall → PMonad Z (Bool × Cap)) :
     RecDelCall → PMonad Z (Bool × Cap)
   | .cTEDeleteCall slot exposed => do
       let (success, cleanupInfo) ← recDel (.finaliseSlotCall slot exposed)
@@ -331,7 +331,7 @@ def recDelFBZ (Fn : Cap → Bool → SMonad Z (Cap × Cap)) (recDel : RecDelCall
         else do
           withoutPreemption <| setCap remainder slot
           let _ ← recDel (.reduceZombieCall remainder slot exposed)
-          NonDetE.returnOk ()
+          preemptionPoint
           recDel (.finaliseSlotCall slot exposed)
   | .reduceZombieCall (.zombie ptr bits (n + 1)) slot false => do
       let cn ← NonDetE.returnOk (firstCslotOf (.zombie ptr bits (n + 1)))
@@ -350,24 +350,101 @@ def recDelFBZ (Fn : Cap → Bool → SMonad Z (Cap × Cap)) (recDel : RecDelCall
       NonDetE.returnOk undefined
   | .reduceZombieCall _ _ _ => NonDetE.liftE NonDet.fail
 
-/-- `rec_del` without preemption (least fixed point of `recDelFBZ`). -/
-def recDelBZ (Fn : Cap → Bool → SMonad Z (Cap × Cap)) : RecDelCall → PMonad Z (Bool × Cap) :=
-  NonDet.lfp (σ := State Z) (α := Except Unit (Bool × Cap)) fun r c => recDelFBZ Fn r c
+/-- `rec_del` (least fixed point of `recDelFZ`). -/
+def recDelZ (Fn : Cap → Bool → SMonad Z (Cap × Cap)) : RecDelCall → PMonad Z (Bool × Cap) :=
+  NonDet.lfp (σ := State Z) (α := Except Unit (Bool × Cap)) fun r c => recDelFZ Fn r c
 
 end
 
-/-- One unfolding of the preemption-free `rec_del`, simulated (module docstring). -/
-theorem recDelFBZ_sim {FnD : Cap → Bool → SMonad DetExt (Cap × Cap)} {FnU : Cap → Bool → SMonad Unit (Cap × Cap)}
+/-! ### The preemption point -/
+
+theorem orChoiceE_elim {Z : Type} [StateExt Z] {α : Type} {c : DetExtMonad Bool} {f g : PMonad Z α} {s : State Z} {r : Except Unit α}
+    {t : State Z} (h : (r, t) ∈ ((orChoiceE c f g).run s).1) : ∃ rv : Bool, (r, t) ∈ (((if rv then f else g) : PMonad Z α).run s).1 := by
+  unfold orChoiceE at h
+  rcases bindE_mem h with ⟨ex, s1, h1, h2⟩ | ⟨e, s1, h1, rfl⟩
+  · obtain ⟨a, s', ha, hy⟩ := liftE_mem h1
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Set.mem_singleton_iff.mp ha)
+    obtain ⟨hex, hs1⟩ := Prod.mk.inj hy
+    subst hs1
+    rcases bindE_mem h2 with ⟨p, s2, h3, h4⟩ | ⟨e, s2, h3, rfl⟩
+    · obtain ⟨b, s3, hb, hy3⟩ := liftE_mem h3
+      obtain ⟨hp, hs3⟩ := Prod.mk.inj hy3
+      obtain ⟨hb1, rfl⟩ := hb
+      subst hs3
+      cases p with
+      | mk rv _ => exact ⟨rv, h4⟩
+    · obtain ⟨_, _, _, hy3⟩ := liftE_mem h3
+      cases hy3
+  · obtain ⟨_, _, _, hy⟩ := liftE_mem h1
+    cases hy
+
+theorem orChoiceE_intro_unit {α : Type} {c : DetExtMonad Bool} {f g : PMonad Unit α} {s : State Unit} {r : Except Unit α} {t : State Unit}
+    (rv : Bool) (h : (r, t) ∈ (((if rv then f else g) : PMonad Unit α).run s).1) : (r, t) ∈ ((orChoiceE c f g).run s).1 := by
+  unfold orChoiceE
+  refine mem_bindE_okD (a := s) (s' := s) (liftE_memA' (Set.mem_singleton _)) ?_
+  refine mem_bindE_okD (a := (rv, s)) (s' := s) (liftE_memA' ⟨⟨trivial, rfl⟩, rfl⟩) ?_
+  exact h
+
+theorem TSE.orChoiceE {α : Type} {c : DetExtMonad Bool} {f g : PMonad DetExt α} {f' g' : PMonad Unit α} (hf : TSE f f') (hg : TSE g g') :
+    TSE (orChoiceE c f g) (orChoiceE c f' g') := by
+  intro s r t h
+  obtain ⟨rv, h1⟩ := orChoiceE_elim h
+  refine ⟨r, rfl, orChoiceE_intro_unit rv ?_⟩
+  cases rv
+  · exact (hg s r t h1).elim fun b hb => by obtain ⟨rfl, hb2⟩ := hb; exact hb2
+  · exact (hf s r t h1).elim fun b hb => by obtain ⟨rfl, hb2⟩ := hb; exact hb2
+
+theorem TSE.throw {α : Type} : TSE (NonDetE.throwError () : PMonad DetExt α) (NonDetE.throwError ()) := by
+  intro s r t h
+  rw [run_throwErrorD] at h
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Set.mem_singleton_iff.mp h)
+  exact ⟨_, rfl, by rw [run_throwErrorD]; exact Set.mem_singleton _⟩
+
+theorem TSE.whenE (P : Prop) [Decidable P] {m : PMonad DetExt Unit} {m' : PMonad Unit Unit} (h : TSE m m') :
+    TSE (NonDetE.whenE P m) (NonDetE.whenE P m') := by
+  unfold NonDetE.whenE
+  split
+  · exact h
+  · exact TSE.pure ()
+
+theorem tsl_updateTimeStamp : TS (updateTimeStamp : SMonad DetExt Unit) updateTimeStamp := by
+  unfold updateTimeStamp; tsim
+
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact tsl_updateTimeStamp)
+
+theorem tsl_getScActive (p : ObjRef) : TS (getScActive p : SMonad DetExt Bool) (getScActive p) := by
+  unfold getScActive; tsim
+
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact tsl_getScActive _)
+
+theorem tse_preemptionPoint : TSE (preemptionPoint : PMonad DetExt Unit) preemptionPoint := by
+  unfold preemptionPoint
+  refine TSE.bind (TSE.liftE (tsl_doExtendedOp _)) fun _ => ?_
+  refine TSE.orChoiceE ?_ (TSE.pure _)
+  refine TSE.bind (TSE.liftE (tsl_doExtendedOp _)) fun _ => ?_
+  refine TSE.bind (TSE.liftE tsl_updateTimeStamp) fun _ => ?_
+  refine TSE.bind (TSE.liftE (tsl_doMachineOp _)) fun irqOpt => ?_
+  refine TSE.bind (TSE.liftE (TS.gets (fun _ => rfl))) fun exp => ?_
+  refine TSE.bind (TSE.liftE (TS.gets (fun _ => rfl))) fun curSc => ?_
+  refine TSE.bind (TSE.liftE (TS.gets (fun _ => rfl))) fun consumed => ?_
+  refine TSE.bind (TSE.liftE (tsl_getScActive _)) fun active => ?_
+  refine TSE.bind (TSE.liftE (TS.gets (fun _ => rfl))) fun sufficient => ?_
+  exact TSE.whenE _ TSE.throw
+
+/-- One unfolding of `rec_del`, simulated (module docstring). -/
+theorem recDelFZ_sim {FnD : Cap → Bool → SMonad DetExt (Cap × Cap)} {FnU : Cap → Bool → SMonad Unit (Cap × Cap)}
     (hFn : ∀ cap b, TS (FnD cap b) (FnU cap b)) {rD : RecDelCall → PMonad DetExt (Bool × Cap)} {rU : RecDelCall → PMonad Unit (Bool × Cap)}
-    (hr : ∀ c, TSE (rD c) (rU c)) (c : RecDelCall) : TSE (recDelFBZ FnD rD c) (recDelFBZ FnU rU c) := by
+    (hr : ∀ c, TSE (rD c) (rU c)) (c : RecDelCall) : TSE (recDelFZ FnD rD c) (recDelFZ FnU rU c) := by
   cases c with
   | cTEDeleteCall slot exposed =>
-    unfold recDelFBZ
+    unfold recDelFZ
     refine TSE.bind (hr _) fun p => ?_
     rcases p with ⟨success, cl⟩
     exact TSE.bind (TSE.liftE (TS.when _ (tsl_emptySlot _ _))) fun _ => TSE.pure _
   | finaliseSlotCall slot exposed =>
-    unfold recDelFBZ
+    unfold recDelFZ
     refine TSE.bind (TSE.liftE (tsl_getCap _)) fun cap => ?_
     split
     · exact TSE.pure _
@@ -381,9 +458,9 @@ theorem recDelFBZ_sim {FnD : Cap → Bool → SMonad DetExt (Cap × Cap)} {FnU :
         · exact TSE.bind (TSE.liftE (tsl_setCap _ _)) fun _ => TSE.pure _
         · refine TSE.bind (TSE.liftE (tsl_setCap _ _)) fun _ => ?_
           refine TSE.bind (hr _) fun _ => ?_
-          exact TSE.bind (TSE.pure _) fun _ => hr _
+          exact TSE.bind tse_preemptionPoint fun _ => hr _
   | reduceZombieCall cap slot exposed =>
-    unfold recDelFBZ
+    unfold recDelFZ
     cases cap with
     | zombie ptr bits n =>
       cases n with
@@ -405,20 +482,20 @@ theorem recDelFBZ_sim {FnD : Cap → Bool → SMonad DetExt (Cap × Cap)} {FnU :
     | _ => exact TSE.fail
 
 /-- **The truncation simulation of `rec_del`**: an outcome of the `DetExt` run, truncated, is an outcome of the `Unit` run from the truncated start. -/
-theorem recDelBZ_trunc {FnD : Cap → Bool → SMonad DetExt (Cap × Cap)} {FnU : Cap → Bool → SMonad Unit (Cap × Cap)}
+theorem recDelZ_trunc {FnD : Cap → Bool → SMonad DetExt (Cap × Cap)} {FnU : Cap → Bool → SMonad Unit (Cap × Cap)}
     (hFn : ∀ cap b, TS (FnD cap b) (FnU cap b)) (c : RecDelCall) (s : State DetExt) (r : Except Unit (Bool × Cap)) (t : State DetExt)
-    (h : (r, t) ∈ ((recDelBZ FnD c).run s).1) : (r, trunc t) ∈ ((recDelBZ FnU c).run (trunc s)).1 := by
+    (h : (r, t) ∈ ((recDelZ FnD c).run s).1) : (r, trunc t) ∈ ((recDelZ FnU c).run (trunc s)).1 := by
   let g : RecDelCall → NonDet (State DetExt) (Except Unit (Bool × Cap)) :=
     fun c' s' => ({z | (z.1, trunc z.2) ∈ (NonDet.lfp (σ := State Unit) (α := Except Unit (Bool × Cap))
-      (fun r c => recDelFBZ FnU r c) c' (trunc s')).1}, True)
-  have hpre : ∀ k t, (fun r c => recDelFBZ FnD r c) g k t ≤ g k t := by
+      (fun r c => recDelFZ FnU r c) c' (trunc s')).1}, True)
+  have hpre : ∀ k t, (fun r c => recDelFZ FnD r c) g k t ≤ g k t := by
     intro k t
     refine ⟨fun z hz => ?_, fun _ => trivial⟩
     refine lfp_memA _ fun f hf => ?_
     have hr : ∀ c', TSE (g c' : PMonad DetExt (Bool × Cap)) (f c' : PMonad Unit (Bool × Cap)) := by
       intro c' s' r' t' hz
       exact ⟨r', rfl, (lfp_le_prefixedA _ f hf c' (trunc s')).1 hz⟩
-    obtain ⟨b, hb1, hb2⟩ := recDelFBZ_sim hFn hr k t z.1 z.2 hz
+    obtain ⟨b, hb1, hb2⟩ := recDelFZ_sim hFn hr k t z.1 z.2 hz
     subst hb1
     exact hb2
   exact (lfp_le_prefixedA _ g hpre c s).1 h
