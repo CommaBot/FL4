@@ -30,7 +30,7 @@ def SameShape (a b : State DetExt) : Prop := a.kheap = b.kheap ∧ a.cdt = b.cdt
 theorem SameShape.trans {a b c : State DetExt} (h : SameShape a b) (h' : SameShape b c) : SameShape a c :=
   ⟨h.1.trans h'.1, h.2.1.trans h'.2.1, h.2.2.1.trans h'.2.2.1, h.2.2.2.trans h'.2.2.2⟩
 
-theorem resched_out {σ : State DetExt} (hn : NoSwitch σ) (c tptr : ObjRef) :
+theorem reschedW_out {σ : State DetExt} (hn : NoSwitch σ) (c tptr : ObjRef) :
     ∃ σ', ((), σ') ∈ ((NonDet.when (tptr = c) rescheduleRequired : SMonad DetExt Unit) σ).1 ∧ SameShape σ' σ := by
   by_cases hc : tptr = c
   · refine ⟨schedUpd σ .chooseNewThread, ?_, ⟨rfl, rfl, rfl, rfl⟩⟩
@@ -68,7 +68,7 @@ theorem setDomain_out {σ : State DetExt} {tptr : ObjRef} {x0 : Tcb} (hk : σ.kh
     simp [updK]
   obtain ⟨σ3, h3, s3, n3⟩ := sched_out (σ := updK (rqMap σ x0.tcbDomain x0.tcbPriority (tcbSchedDequeue tptr)) tptr (.tcb x0))
     (y := x0) hk3 hn1
-  obtain ⟨σ4, h4, s4⟩ := resched_out n3 σ.curThread tptr
+  obtain ⟨σ4, h4, s4⟩ := reschedW_out n3 σ.curThread tptr
   exact ⟨σ4, ⟨((), σ3), h3, h4⟩, s4.trans (s3.trans hsame)⟩
 
 theorem witSt_trunc {σ : State DetExt} {s0 : State Unit} (h : SameShape σ (emb s0)) (S : WitSt s0) : WitSt (trunc σ) where

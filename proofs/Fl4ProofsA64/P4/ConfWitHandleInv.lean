@@ -397,8 +397,6 @@ theorem sS_hiPre (o : Notification) (ho : o.ntfnSc = none) : HiPre aagWD Kd Wd f
     exact fin_pre o ho
 
 theorem sS_decRel (o o' : Notification) : DecRel aagWD 1 cp0 (sS o) (sS o') where
-  dl := rfl
-  ds := rfl
   fin := fun sl th hc => by rcases sS_caps_ne hc with ⟨-, h⟩ | h | h | h | h <;> cases h
   arch := fun slot cap hl label args ci a ex hcap => by
     have hm : (Except.ok (cap, slot), sS o) ∈ ((lookupCapAndSlot (Z := DetExt) 1 cp0 : LFMonad DetExt (Cap × CslotPtr)) (sS o)).1 := hl
