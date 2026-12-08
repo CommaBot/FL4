@@ -27,6 +27,8 @@ def TcbCov (aag : PASA L) : TcbInvocation → Prop
   | .notificationControl t _ => aag.objAbs t = aag.subject
   | .setTLSBase t _ => aag.objAbs t = aag.subject
   | .readRegisters t false _ _ => aag.objAbs t = aag.subject
+  | .writeRegisters t false _ _ => aag.objAbs t = aag.subject
+  | .copyRegisters d s false false _ _ _ => aag.objAbs d = aag.subject ∧ aag.objAbs s = aag.subject ∧ s ≠ d
   | _ => False
 
 /-- **`invokeTcb suspend`** (`hkeep` [P], as `suspend_reads_respects`). -/
@@ -86,6 +88,34 @@ theorem perf_tcb_read (aag : PASA L) (l : L) (block call canDonate : Bool) {t : 
   rw [hks, hkt] at e
   obtain rfl : xs = xt := by simpa using e
   exact ⟨rfl, hI, hA⟩
+
+/-- **`invokeTcb writeRegisters`** (no resume): [S] `NoSwitch`. -/
+theorem perf_tcb_write (aag : PASA L) (l : L) (block call canDonate : Bool) {t : ObjRef} (vs : List Word) (ar : ArchCopyRegisterSets)
+    (hown : aag.objAbs t = aag.subject) :
+    PerfArm aag l (fun s => (∃ x, s.kheap t = some (.tcb x)) ∧ NoSwitch s)
+      (performInvocation block call canDonate (.invokeTCB (.writeRegisters t false vs ar))) := by
+  intro s s' hI hA ⟨⟨xs, hks⟩, ns⟩ ⟨⟨xt, hkt⟩, nt⟩ a ha b hb
+  have ha' : a ∈ (ExceptT.run (invokeTcb (Z := DetExt) (.writeRegisters t false vs ar)) s).1 := ha
+  have hb' : b ∈ (ExceptT.run (invokeTcb (Z := DetExt) (.writeRegisters t false vs ar)) s').1 := hb
+  rw [writeRegisters_out hks ns] at ha'
+  rw [writeRegisters_out hkt nt] at hb'
+  obtain rfl := Set.mem_singleton_iff.mp ha'
+  obtain rfl := Set.mem_singleton_iff.mp hb'
+  exact ⟨rfl, writeRegisters_rr aag l hI hA hown hks hkt⟩
+
+/-- **`invokeTcb copyRegisters`** (no suspend, no resume): [S] `NoSwitch`; source and destination distinct, both the subject's. -/
+theorem perf_tcb_copy (aag : PASA L) (l : L) (block call canDonate : Bool) {d src : ObjRef} (tf ti : Bool) (ar : ArchCopyRegisterSets)
+    (hd : aag.objAbs d = aag.subject) (hsr : aag.objAbs src = aag.subject) (hne : src ≠ d) :
+    PerfArm aag l (fun s => (∃ x, s.kheap src = some (.tcb x)) ∧ (∃ x, s.kheap d = some (.tcb x)) ∧ NoSwitch s)
+      (performInvocation block call canDonate (.invokeTCB (.copyRegisters d src false false tf ti ar))) := by
+  intro s s' hI hA ⟨⟨xs, hks⟩, ⟨xd, hkd⟩, ns⟩ ⟨⟨xs', hks'⟩, ⟨xd', hkd'⟩, nt⟩ a ha b hb
+  have ha' : a ∈ (ExceptT.run (invokeTcb (Z := DetExt) (.copyRegisters d src false false tf ti ar)) s).1 := ha
+  have hb' : b ∈ (ExceptT.run (invokeTcb (Z := DetExt) (.copyRegisters d src false false tf ti ar)) s').1 := hb
+  rw [copyRegisters_out hne hks hkd ns] at ha'
+  rw [copyRegisters_out hne hks' hkd' nt] at hb'
+  obtain rfl := Set.mem_singleton_iff.mp ha'
+  obtain rfl := Set.mem_singleton_iff.mp hb'
+  exact ⟨rfl, copyRegisters_rr aag l hI hA hd hsr hks hkd hks' hkd' tf ti⟩
 
 end
 
