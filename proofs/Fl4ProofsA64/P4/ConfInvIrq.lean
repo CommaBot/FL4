@@ -74,6 +74,8 @@ theorem ReadsEquiv.irqSt {aag : PASA L} {s t : State Unit} (h : ReadsEquiv aag s
   consumedTime := h.consumedTime
   domainTime := h.domainTime
   workUnits := h.workUnits
+  timeState := h.timeState
+  lastMachineTime := h.lastMachineTime
   releaseQueue := h.releaseQueue
 
 theorem AffectsEquiv.irqSt {aag : PASA L} {l : L} {s t : State Unit} (h : AffectsEquiv aag l s t) (irq : Irq) (st : IrqState) :

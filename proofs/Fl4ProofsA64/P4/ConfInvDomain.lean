@@ -72,6 +72,8 @@ theorem ReadsEquiv.dlSt {aag : PASA L} {s t : State Unit} (h : ReadsEquiv aag s 
   consumedTime := h.consumedTime
   domainTime := h.domainTime
   workUnits := h.workUnits
+  timeState := h.timeState
+  lastMachineTime := h.lastMachineTime
   releaseQueue := h.releaseQueue
 
 theorem AffectsEquiv.dlSt {aag : PASA L} {l : L} {s t : State Unit} (h : AffectsEquiv aag l s t) (a b : List (Domain × DomainDuration)) :
@@ -89,6 +91,8 @@ theorem ReadsEquiv.dsSt {aag : PASA L} {s t : State Unit} (h : ReadsEquiv aag s 
   consumedTime := h.consumedTime
   domainTime := rfl
   workUnits := h.workUnits
+  timeState := h.timeState
+  lastMachineTime := h.lastMachineTime
   releaseQueue := h.releaseQueue
 
 theorem AffectsEquiv.dsSt {aag : PASA L} {l : L} {s t : State Unit} (h : AffectsEquiv aag l s t) (i : Nat) :

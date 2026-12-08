@@ -13,7 +13,7 @@ l4v name → here: `equiv_for` → `EquivFor`; `equiv_machine_state` → `EquivM
 What differs from l4v (all FL4 design clauses, subject to the C2+ stages):
 * **Time is a shared environment input** (Architect ruling 2026-12-07): `ReadsEquiv` requires `curTime`, `consumedTime`,
   `domainTime` (and `curDomain`) to be **equal** in the two runs: the clock is read, not protected, and timing channels are out of
-  scope. `reprogramTimer` and `machineState.lastMachineTime`/`timeState` are neither compared nor protected.
+  scope. `reprogramTimer` is neither compared nor protected; `machineState.timeState` and `lastMachineTime` (which `getCurrentTime` reads and writes) are compared: the machine clock is an environment input the two runs share.
 * **`curSc`** is compared like `curThread` is for the scheduler: equal only when its label is readable (`ReadsEquiv.curSc`), so
   that a run of another label that switches the scheduling context does not break the equivalence for an observer.
 * **The deterministic extension** (`DetExt`: `cdtListInternal`, `workUnitsCompletedInternal`, as l4v's `cdt_list`,
@@ -261,6 +261,9 @@ structure ReadsEquiv (aag : PASA L) (s s' : State Z) : Prop where
   curSc : (SubjectReads aag.policy aag.subject (aag.objAbs s.curSc) ∨ SubjectReads aag.policy aag.subject (aag.objAbs s'.curSc)) →
     s.curSc = s'.curSc
   workUnits : ExtView.work s.exst = ExtView.work s'.exst
+  /-- The machine clock (`getCurrentTime` reads and writes both fields): an environment input shared by the two runs. -/
+  timeState : s.machineState.timeState = s'.machineState.timeState
+  lastMachineTime : s.machineState.lastMachineTime = s'.machineState.lastMachineTime
   releaseQueue : s.releaseQueue.filter (fun t => decide (SubjectReads aag.policy aag.subject (aag.objAbs t))) =
     s'.releaseQueue.filter (fun t => decide (SubjectReads aag.policy aag.subject (aag.objAbs t)))
 
@@ -282,6 +285,8 @@ theorem ReadsEquiv.refl (aag : PASA L) (s : State Z) : ReadsEquiv aag s s where
   domainTime := rfl
   curSc := fun _ => rfl
   workUnits := rfl
+  timeState := rfl
+  lastMachineTime := rfl
   releaseQueue := rfl
 
 theorem ReadsEquiv.symm {aag : PASA L} {s s' : State Z} (h : ReadsEquiv aag s s') : ReadsEquiv aag s' s where
@@ -295,6 +300,8 @@ theorem ReadsEquiv.symm {aag : PASA L} {s s' : State Z} (h : ReadsEquiv aag s s'
   domainTime := h.domainTime.symm
   curSc := fun hr => (h.curSc hr.symm).symm
   workUnits := h.workUnits.symm
+  timeState := h.timeState.symm
+  lastMachineTime := h.lastMachineTime.symm
   releaseQueue := h.releaseQueue.symm
 
 theorem ReadsEquiv.trans {aag : PASA L} {s s' s'' : State Z} (h : ReadsEquiv aag s s') (h' : ReadsEquiv aag s' s'') :
@@ -314,6 +321,8 @@ theorem ReadsEquiv.trans {aag : PASA L} {s s' s'' : State Z} (h : ReadsEquiv aag
     · have e := h'.curSc (Or.inr hr)
       exact (h.curSc (Or.inr (by rw [e]; exact hr))).trans e
   workUnits := h.workUnits.trans h'.workUnits
+  timeState := h.timeState.trans h'.timeState
+  lastMachineTime := h.lastMachineTime.trans h'.lastMachineTime
   releaseQueue := h.releaseQueue.trans h'.releaseQueue
 
 theorem AffectsEquiv.refl (aag : PASA L) (l : L) (s : State Z) : AffectsEquiv aag l s s := fun _ => StatesEquivForLabels.refl _ _ _
@@ -430,6 +439,8 @@ theorem exLo : ReadsEquiv (exAag ExL.lo) exS exT := by
       domainTime := rfl
       curSc := fun _ => rfl
       workUnits := rfl
+      timeState := rfl
+      lastMachineTime := rfl
       releaseQueue := rfl }
   intro d hd
   have hd' : d = ExL.lo := exReads hd

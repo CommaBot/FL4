@@ -54,6 +54,8 @@ theorem ReadsEquiv.of_kheap {L : Type} (aag : PASA L) (s : State Unit) (k : KHea
       domainTime := rfl
       curSc := fun _ => rfl
       workUnits := rfl
+      timeState := rfl
+      lastMachineTime := rfl
       releaseQueue := rfl }
   intro d hd
   exact StatesEquivFor.of_kheap s k (fun x hx => hk x (by
