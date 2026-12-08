@@ -31,6 +31,32 @@ macro_rules
 macro_rules
   | `(tactic| tsim1) => `(tactic| refine TS.mapMx (fun _ => ?_) _)
 
+theorem TS.whileLoop {α : Type} {C : α → State DetExt → Prop} {C' : α → State Unit → Prop} {B : α → NonDet (State DetExt) α}
+    {B' : α → NonDet (State Unit) α} (hC : ∀ x s, C' x (trunc s) ↔ C x s) (hB : ∀ x, TS (B x) (B' x)) (r : α) :
+    TS (NonDet.whileLoop C B r) (NonDet.whileLoop C' B' r) := by
+  intro s a t h
+  have key : ∀ r0 s0 x, NonDet.WhileResults C B r0 s0 x → NonDet.WhileResults C' B' r0 (trunc s0) (x.1, trunc x.2) := by
+    intro r0 s0 x hw
+    induction hw with
+    | done hn => exact .done (fun hc => hn ((hC _ _).1 hc))
+    | step hc hb _ ih =>
+      rename_i r1 s1 r2 s2 x2
+      obtain ⟨b, hbr, hb'⟩ := hB r1 s1 r2 s2 hb
+      subst hbr
+      exact .step ((hC r1 s1).2 hc) hb' ih
+  exact ⟨a, rfl, key r s (a, t) h⟩
+
+theorem refillHeadOverlapping_trunc (p : ObjRef) (s : State DetExt) :
+    refillHeadOverlapping (Z := Unit) p (trunc s) = refillHeadOverlapping (Z := DetExt) p s := by
+  unfold refillHeadOverlapping
+  simp only [Bind.bind, ReaderT.bind, Option.bind, readSchedContext_trunc]
+  cases hh : readSchedContext (Z := DetExt) p s with
+  | none => simp
+  | some sc => simp [Lookup.oreturn]
+
+macro_rules
+  | `(tactic| tsim1) => `(tactic| refine TS.whileLoop (fun _ _ => by simp only [refillHeadOverlapping_trunc]) (fun _ => ?_) _)
+
 theorem readScRefillReady_trunc (p : ObjRef) (s : State DetExt) :
     readScRefillReady (Z := Unit) p (trunc s) = readScRefillReady (Z := DetExt) p s := by
   unfold readScRefillReady readRefillHead
@@ -53,6 +79,10 @@ macro_rules
   | `(tactic| tsim1) => `(tactic| exact tsl_getScRefillReady _)
 macro_rules
   | `(tactic| tsim1) => `(tactic| exact tsl_getScRefillSufficient _ _)
+
+set_option maxHeartbeats 1000000 in
+theorem tsl_fastFinalise (cap : Cap) (f : Bool) : TS (fastFinalise cap f : SMonad DetExt Unit) (fastFinalise cap f) := by
+  cases cap <;> simp only [fastFinalise] <;> tsim
 
 set_option maxHeartbeats 1000000 in
 theorem tsl_fin_endpoint (r : ObjRef) (a : Badge) (b : CapRights) (fin : Bool) : TS (finaliseCap (.endpointCap r a b) fin : SMonad DetExt (Cap × Cap)) (finaliseCap (.endpointCap r a b) fin) := by
