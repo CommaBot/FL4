@@ -83,6 +83,78 @@ theorem capMove_ne {σ s1 s2 : State DetExt} {newCap : Cap} {src dest : CslotPtr
   refine NEat.bind_of () _ ⟨(s'.isOriginalCap, s'), Set.mem_singleton _, Set.mem_singleton _⟩ ?_
   exact ⟨_, ⟨(_, _), Set.mem_singleton _, Set.mem_singleton _⟩⟩
 
+/-! ### The states and the outcome -/
+
+theorem setCap_cnode_outD {σ : State DetExt} {p : ObjRef} {r : Nat} {cs : CnodeContents} {idx : List Bool} {a : Cap}
+    (hk : σ.kheap p = some (.cnode r cs)) {x : Unit × State DetExt} (h : x ∈ ((setCap a (p, idx) : SMonad DetExt Unit) σ).1) :
+    x = ((), { σ with kheap := Function.update σ.kheap p (some (.cnode r (Function.update cs idx (some a)))) }) := by
+  obtain ⟨ko, ko', hk', hup, rfl⟩ := setCap_mem h
+  rw [hk] at hk'
+  obtain rfl := Option.some.inj hk'
+  cases ko' <;> simp only [CapSlotUpd] at hup
+  case cnode sz' cn' =>
+    obtain ⟨rfl, rfl, -⟩ := hup
+    rfl
+
+def mvPostD (o : Notification) : State DetExt := mvSD (emb (mvS2 o)) srcM destM
+
+theorem trunc_mvPostD (o : Notification) : trunc (mvPostD o) = mvPost o := rfl
+
+/-- **The outcome of `capMove` at `DetExt`** on the embedded witness state. -/
+theorem mv_memD (o : Notification) :
+    ((), mvPostD o) ∈ ((capMove capU srcM destM : SMonad DetExt Unit) (emb (jS (fMv o)))).1 := by
+  have k4 : (emb (jS (fMv o))).kheap 4 = some (.cnode 1 csF) := by simp [emb, jS_kheap, jK]
+  have h1 := setCap_cnode_memD (σ := emb (jS (fMv o))) (p := 4) (idx := [true]) capU k4 csF_wf rfl
+  have k4' : (emb (mvS1 o)).kheap 4 = some (.cnode 1 cs1) := by simp [emb, mvS1]
+  have h2 := setCap_cnode_memD (σ := emb (mvS1 o)) (p := 4) (idx := [false]) .nullCap k4' cs1_wf rfl
+  obtain ⟨y, hy⟩ := capMove_ne (newCap := capU) (src := srcM) (dest := destM) h1 h2
+  obtain ⟨s1, s2, hs1, hs2, hy2⟩ := capMove_decomp hy
+  have e1 := setCap_cnode_outD k4 hs1
+  have e2 := setCap_cnode_outD (σ := s1) (by rw [(Prod.mk.inj e1).2]; exact k4') hs2
+  have := (Prod.mk.inj e1).2
+  subst this
+  have := (Prod.mk.inj e2).2
+  subst this
+  have hyy : y = ((), mvPostD o) := by
+    obtain ⟨u, y2⟩ := y
+    cases u
+    have : y2 = mvSD _ srcM destM := hy2
+    rw [this]
+    rfl
+  rw [← hyy]; exact hy
+
+theorem cdtParentSame_emb {L : Type} (aag : PASA L) (f : WFam) (slot : CslotPtr) : CdtParentSame aag (emb (jS f)) slot := fun p h => by
+  simp [emb, jS] at h
+
+/-- **W1 at `DetExt`** (one-label policy): the move of the endpoint cap from `[false]` to `[true]` of the subject's CNode, in two runs that differ in the hidden notification `0`
+(E2's `capMove_rr`). -/
+theorem move_witnessD :
+    PasRefined (wAag gF ExL.lo) (emb (jS (fMv nIdle))) ∧ PasRefined (wAag gF ExL.lo) (emb (jS (fMv nAct))) ∧
+    ReadsEquiv (wAag gF ExL.lo) (emb (jS (fMv nIdle))) (emb (jS (fMv nAct))) ∧
+    AffectsEquiv (wAag gF ExL.lo) ExL.lo (emb (jS (fMv nIdle))) (emb (jS (fMv nAct))) ∧
+    emb (jS (fMv nIdle)) ≠ emb (jS (fMv nAct)) ∧
+    ((), mvPostD nIdle) ∈ ((capMove capU srcM destM : SMonad DetExt Unit) (emb (jS (fMv nIdle)))).1 ∧
+    ((), mvPostD nAct) ∈ ((capMove capU srcM destM : SMonad DetExt Unit) (emb (jS (fMv nAct)))).1 ∧
+    PasRefined (wAag gF ExL.lo) (mvPostD nIdle) ∧ PasRefined (wAag gF ExL.lo) (mvPostD nAct) ∧
+    ReadsEquiv (wAag gF ExL.lo) (mvPostD nIdle) (mvPostD nAct) ∧ AffectsEquiv (wAag gF ExL.lo) ExL.lo (mvPostD nIdle) (mvPostD nAct) ∧
+    mvPostD nIdle ≠ mvPostD nAct := by
+  obtain ⟨hR, hA, hne⟩ := jS_pair (fMv nIdle) (o := nIdle) (o' := nAct) pair_ne
+  have hRe := ReadsEquiv.emb hR
+  have hAe := AffectsEquiv.emb hA
+  have rr := capMove_rr (wAag gF ExL.lo) ExL.lo hRe hAe (newCap := capU) (src := srcM) (dest := destM)
+    (lo_owned (by decide) |> canRead_of_owned) (lo_owned (by decide) |> canRead_of_owned) rfl
+    (cdtParentSame_emb _ _ _) (cdtParentSame_emb _ _ _) (cdtParentSame_emb _ _ _) (cdtParentSame_emb _ _ _) (mv_memD nIdle) (mv_memD nAct)
+  refine ⟨pasRefined_emb.2 (wit_refined (jS_witSt (fMv_ok nIdle (ntfn_ok (Or.inl rfl))))),
+    pasRefined_emb.2 (wit_refined (jS_witSt (fMv_ok nAct (ntfn_ok (Or.inr rfl))))), hRe, hAe, fun h => hne (emb_injective h),
+    mv_memD nIdle, mv_memD nAct,
+    pasRefined_trunc.1 (by rw [trunc_mvPostD]; exact wit_refined (mvPost_witSt nIdle (Or.inl rfl))),
+    pasRefined_trunc.1 (by rw [trunc_mvPostD]; exact wit_refined (mvPost_witSt nAct (Or.inr rfl))), rr.1, rr.2, ?_⟩
+  intro h
+  have := congrArg (fun σ : State DetExt => σ.kheap 0) h
+  have h0 : ∀ o, (mvPostD o).kheap 0 = some (.notification o) := fun o => mvPost_k0 o
+  simp only [h0] at this
+  exact pair_ne (by simpa using this)
+
 end
 
 end Fl4ProofsA64.P4
