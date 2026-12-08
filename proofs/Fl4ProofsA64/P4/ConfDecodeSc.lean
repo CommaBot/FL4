@@ -55,7 +55,7 @@ theorem getScReleased_sim {s s' : State Unit} {p : ObjRef} (hk : s.kheap p = s'.
   unfold getScReleased
   refine NdSim.getsThe ?_
   unfold readScReleased readScActive readScRefillReady readRefillHead readSchedContext readObject
-  simp [hk, hct, Lookup.oreturn, Lookup.ofail, Lookup.oassert, Lookup.asks, Lookup.bind]
+  simp [hk, hct, Lookup.oreturn, Lookup.ofail, Lookup.oassert, Lookup.asks, bind, ReaderT.bind, Option.bind, pure, ReaderT.pure]
 
 /-- The readable objects a scheduling-context decoder reads (module docstring). -/
 structure ScDecRd (aag : PASA L) (s : State Unit) (scPtr : ObjRef) (excaps : List Cap) : Prop where
@@ -117,7 +117,7 @@ theorem decodeSchedContextBind_sim (aag : PASA L) (l : L) {s s' : State Unit} (h
   refine NdSimE.bind (NdSimE.liftE (getSchedContext_sim (hr.eq hI hA hr.sc))) (fun sc _ => ?_)
   dsimp only
   split
-  · rename_i tcbPtr heq
+  · rename_i _ tcbPtr heq
     have ht := hr.eq hI hA (hth tcbPtr heq)
     refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
     refine NdSimE.bind (NdSimE.liftE (threadGet_sim ht)) (fun _ _ => ?_)
@@ -125,7 +125,7 @@ theorem decodeSchedContextBind_sim (aag : PASA L) (l : L) {s s' : State Unit} (h
     refine NdSimE.bind (NdSimE.liftE (threadGet_sim ht)) (fun _ _ => ?_)
     refine NdSimE.bind (NdSimE.liftE (getScReleased_sim (hr.eq hI hA hr.sc) hI.curTime)) (fun _ _ => ?_)
     exact NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
-  · rename_i ntfnPtr _ _ heq
+  · rename_i _ ntfnPtr _ _ heq
     have hn := hr.eq hI hA (hnt ntfnPtr _ _ heq)
     refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
     refine NdSimE.bind (NdSimE.liftE (getNtfnObjRef_sim hn)) (fun _ _ => ?_)
