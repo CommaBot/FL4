@@ -2939,6 +2939,7 @@ import Fl4ProofsA64.P4.ConfInvIrqInv
 import Fl4ProofsA64.P4.ConfInvUntyped
 import Fl4ProofsA64.P4.ConfInvCNode
 import Fl4ProofsA64.P4.ConfInvDomain
+import Fl4ProofsA64.P4.ConfInvSetDomain
 import Fl4ProofsA64.P4.ConfWitWait
 import Fl4ProofsA64.P4.ConfSc
 import Fl4ProofsA64.P4.ConfLkpBase
