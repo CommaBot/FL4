@@ -268,6 +268,15 @@ theorem replyDonStep_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : Reads
     (fun r0 rs h => (hkt.pushed hpt hyt r0 rs h).2) (replyPushStep_k hpt hdt hyt hst pd).2.2.1 b4
   exact donStep_equiv W4.1 W4.2 hp s2 t2 s1 t1 s3 t3
 
+theorem replyDonStep_other {σ : State Unit} {p d r sc x : ObjRef} {c : SchedContext} {n : Nat} {xp xd : Tcb} {y : Reply}
+    (hx : x ≠ p) (hxd : x ≠ d) (hxr : x ≠ r) (hxs : x ≠ sc) (hcl : ∀ r0 rs, c.scReplies = r0 :: rs → x ≠ r0) :
+    (replyDonStep σ p d r sc c n xp xd y).kheap x = σ.kheap x := by
+  unfold replyDonStep donStep bindStep
+  rw [updK_kheap, Function.update_of_ne hxd, updK_kheap, Function.update_of_ne hxs, donMid_kheap, Function.update_of_ne hx,
+    updK_kheap, Function.update_of_ne hxr, updK_kheap, Function.update_of_ne hxs, clearOld_kheap hcl]
+  unfold replyPushStep
+  rw [blockStep_kheap, Function.update_of_ne hx, updK_kheap, Function.update_of_ne hxr]
+
 /-! ### The donating Call -/
 
 /-- `CallHead`, the sender `p` owns the context `sc` (not sporadic, empty reply stack); the receiver is not the current thread. -/

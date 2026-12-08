@@ -19,9 +19,6 @@ theorem refill_scW (p : ObjRef) (t : Time) :
     refillReady t (refillHd (scW p)) = true ∧ refillSufficient 0 (refillHd (scW p)) = true := by
   simp [scW, refillHd, the, refillReady', refillSufficient, refillCapacity, BitVec.le_def]
 
-theorem runSwStep_kheap_ne {σ : State Unit} {d y : ObjRef} {x : Tcb} (h : y ≠ d) : (runSwStep σ d x).kheap y = σ.kheap y := by
-  unfold runSwStep; rw [swStep_kheap, updK_kheap, Function.update_of_ne h]
-
 theorem runSwStep_kheap_d {σ : State Unit} {d : ObjRef} {x : Tcb} :
     (runSwStep σ d x).kheap d = some (.tcb { x with tcbState := .running }) := by
   unfold runSwStep; rw [swStep_kheap, updK_kheap, Function.update_self]

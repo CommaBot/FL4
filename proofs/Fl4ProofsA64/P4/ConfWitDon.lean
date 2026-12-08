@@ -607,15 +607,49 @@ theorem replyDonStep_witSt {σ : State Unit} (S : WitSt σ) {p d r sc : ObjRef} 
 
 /-! ### Item 3: the donating Call and the receive of a donating Call (one-label policy) -/
 
-theorem callDonStep_kheap_other {σ : State Unit} {p e d r sc x : ObjRef} {badge : Badge} (hp : x ≠ p) (hd : x ≠ d) (he : x ≠ e)
-    (hr : x ≠ r) (hsc : x ≠ sc) : (callDonStep σ p e d r badge sc).kheap x = σ.kheap x := by
-  simp [callDonStep, runSwStep, swStep_kheap, replyDonStep, donStep, donMid_kheap, bindStep, replyPushStep, unlinkStep, blockStep_kheap,
-    xferStep, deqStep, updK_kheap, Function.update_of_ne, hp, hd, he, hr, hsc]
+theorem runSwStep_kheap_ne {σ : State Unit} {d y : ObjRef} {x : Tcb} (h : y ≠ d) : (runSwStep σ d x).kheap y = σ.kheap y := by
+  unfold runSwStep; rw [swStep_kheap, updK_kheap, Function.update_of_ne h]
 
-theorem recvDonStep_kheap_other {σ : State Unit} {p e d r sc x : ObjRef} {badge : Badge} (hp : x ≠ p) (hd : x ≠ d) (he : x ≠ e)
-    (hr : x ≠ r) (hsc : x ≠ sc) : (recvDonStep σ p e d r badge sc).kheap x = σ.kheap x := by
-  simp [recvDonStep, replyDonStep, donStep, donMid_kheap, bindStep, replyPushStep, blockStep_kheap, rxStep, deqStep, updK_kheap,
-    Function.update_of_ne, hp, hd, he, hr, hsc]
+/-- A notification of `σ` is untouched by the donating Call (every write is to a thread, the endpoint, a Reply object or the context). -/
+theorem callDon_notification {σ : State Unit} {p e d r sc x : ObjRef} {cg : Bool} {o : Notification} (h : DonCallHead p e d r cg sc σ)
+    (badge : Badge) (hx : σ.kheap x = some (.notification o)) :
+    (callDonStep σ p e d r badge sc).kheap x = some (.notification o) := by
+  obtain ⟨c, n, xp, xd, y, hsc2, hcp, hsp, hks, hp2, hxp, hxf, hd2, hxd, hy2, es⟩ := callDon_facts h badge
+  obtain ⟨q, hq⟩ := h.ep
+  obtain ⟨-, xs, xr1, hks', hkr1, -⟩ := h.xfer
+  obtain ⟨c0, n0, hsc0, -⟩ := h.ctx
+  obtain ⟨y0, hy0, -⟩ := h.reply
+  have xd' : x ≠ d := fun e' => by rw [e', hkr1] at hx; cases hx
+  have xe : x ≠ e := fun e' => by rw [e', hq] at hx; cases hx
+  have xr : x ≠ r := fun e' => by rw [e', hy0] at hx; cases hx
+  have xp' : x ≠ p := fun e' => by rw [e', hks'] at hx; cases hx
+  have xs : x ≠ sc := fun e' => by rw [e', hsc0] at hx; cases hx
+  have ha := (prefix_facts h.toRecvHead badge).2.2.2.2
+  have hxU : (unlinkStep (xferStep σ p e d badge) d r).kheap x = some (.notification o) := by
+    rw [unl_other xd' xr, ha.rest x xd' xe]; exact hx
+  rw [es, runSwStep_kheap_ne xd', replyDonStep_other xp' xd' xr xs (fun r0 rs h0 e' => by
+    obtain ⟨-, y1, hy1⟩ := hks r0 rs h0; rw [← e', hxU] at hy1; cases hy1)]
+  exact hxU
+
+theorem recvDon_notification {σ : State Unit} {p e d r sc x : ObjRef} {pl : SenderPayload} {o : Notification}
+    (h : DonRecvCall p e d r pl sc σ) (hx : σ.kheap x = some (.notification o)) :
+    (recvDonStep σ p e d r pl.senderBadge sc).kheap x = some (.notification o) := by
+  obtain ⟨c, n, xd, xp, y, hsc1, hcp, hsp, hks, hxd, hxds, hxp, hxps, hy1, es⟩ := recvDon_facts h
+  obtain ⟨q, hq⟩ := h.ep
+  obtain ⟨-, -, xr, -, hkr, -⟩ := h.xfer
+  obtain ⟨c0, n0, hsc0, -⟩ := h.ctx
+  obtain ⟨y0, hy0, -⟩ := h.reply
+  have f := recv_facts_g h.toSendHeadG
+  obtain ⟨-, xs, -, hks', -⟩ := h.xfer
+  have xp' : x ≠ p := fun e' => by rw [e', hkr] at hx; cases hx
+  have xe : x ≠ e := fun e' => by rw [e', hq] at hx; cases hx
+  have xr' : x ≠ r := fun e' => by rw [e', hy0] at hx; cases hx
+  have xd' : x ≠ d := fun e' => by rw [e', hks'] at hx; cases hx
+  have xs' : x ≠ sc := fun e' => by rw [e', hsc0] at hx; cases hx
+  have hxU : (rxStep σ p e d pl.senderBadge).kheap x = some (.notification o) := by rw [f.rest x xp' xe]; exact hx
+  rw [es, replyDonStep_other xd' xp' xr' xs' (fun r0 rs h0 e' => by
+    obtain ⟨-, y1, hy1'⟩ := hks r0 rs h0; rw [← e', hxU] at hy1'; cases hy1')]
+  exact hxU
 
 theorem callDonStep_witSt (o : Notification) (ho : o = nIdle ∨ o = nAct) :
     WitSt (callDonStep (donM 1 (jS (fSend (some 3) o))) 1 2 5 3 7 7) := by
@@ -679,8 +713,7 @@ theorem sendIpc_calldon_outcome : CallDonOutcome := by
       (sendIpc (Z := Unit) true true 7 false true true 1 2 (donM 1 (jS (fSend (some 3) nAct)))).1 := by
     rw [sendIpc_calldon_out (don_call_head nAct) true (Or.inr rfl) true 7]; rfl
   have k0 : ∀ o, (callDonStep (donM 1 (jS (fSend (some 3) o))) 1 2 5 3 7 7).kheap 0 = some (.notification o) := fun o => by
-    rw [callDonStep_kheap_other (by decide) (by decide) (by decide) (by decide) (by decide), donM_kn (by decide) (by decide)]
-    simp [jS_kheap, jK, fSend, fBase]
+    exact callDon_notification (don_call_head o) 7 (by rw [donM_kn (by decide) (by decide)]; simp [jS_kheap, jK, fSend, fBase])
   refine ⟨fun o ho => ⟨Rw o ho, (Sw o ho).invQ ((jS_witQ (fSend_q (some 3) o)).donM (k1_of _) (by simp [jS_kheap, jK]) (by decide)),
     epCapPre_donM (by simp [wAag]) (hok o ho) (fSend_q (some 3) o) (k1_of _) (by decide) (Or.inl rfl) (Rw o ho), don_call_head o⟩,
     D.1, ?_, _, _, ms, mt, (sendIpc_calldon_reads_respects _ ExL.lo 1 2 5 3 7 (gF_canRead (by decide)) (gF_canRead (by decide)) (gF_canRead (by decide)) true 7
@@ -706,8 +739,7 @@ theorem receiveIpc_calldon_outcome : RecvCallDonOutcome := by
       (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 rwF) true (.replyCap 3 {}) (donM 5 (jS (fRecv clP nAct)))).1 := by
     rw [receiveIpc_calldon_out (don_recv_call_head nAct) 0 rwF {} true]; rfl
   have k0 : ∀ o, (recvDonStep (donM 5 (jS (fRecv clP o))) 1 2 5 3 clP.senderBadge 7).kheap 0 = some (.notification o) := fun o => by
-    rw [recvDonStep_kheap_other (by decide) (by decide) (by decide) (by decide) (by decide), donM_kn (by decide) (by decide)]
-    simp [jS_kheap, jK, fRecv, fBase]
+    exact recvDon_notification (don_recv_call_head o) (by rw [donM_kn (by decide) (by decide)]; simp [jS_kheap, jK, fRecv, fBase])
   refine ⟨fun o ho => ⟨Rw o ho, (Sw o ho).invQ ((jS_witQ (fRecv_q clP o)).donM (k5_of _) (by simp [jS_kheap, jK]) (by decide)),
     epCapPre_donM (by simp [wAag]) (hok o ho) (fRecv_q clP o) (k5_of _) (by decide) (Or.inr rfl) (Rw o ho), don_recv_call_head o⟩,
     D.1, ?_, _, _, ms, mt, (receiveIpc_calldon_reads_respects _ ExL.lo 1 2 5 3 7 clP (gF_canRead (by decide)) (gF_canRead (by decide)) 0 rwF {} true
