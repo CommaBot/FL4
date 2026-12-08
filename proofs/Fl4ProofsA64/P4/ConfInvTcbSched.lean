@@ -64,7 +64,8 @@ theorem setPriority_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEqui
     rw [hown]; exact SubjectReads.lrefl⟩
   have hq : s.readyQueues xs.tcbDomain xs.tcbPriority = t.readyQueues xs.tcbDomain xs.tcbPriority := by
     obtain ⟨l', hm, hr⟩ := hd
-    exact (hI.states l' hr).readyQueues xs.tcbDomain ⟨l', hm, rfl⟩ |> fun h => by rw [h]
+    have hqd : s.readyQueues xs.tcbDomain = t.readyQueues xs.tcbDomain := (hI.states l' hr).readyQueues xs.tcbDomain ⟨l', hm, rfl⟩
+    exact congrFun hqd xs.tcbPriority
   unfold spStep
   rw [← hq, ← hI.curThread]
   by_cases h : tid ∈ s.readyQueues xs.tcbDomain xs.tcbPriority ∨ tid = s.curThread
