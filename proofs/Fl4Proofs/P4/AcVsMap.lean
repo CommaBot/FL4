@@ -167,6 +167,74 @@ theorem storePdpte_map_step {s : State Z} (hp : PasRefined aag s) {slot b : ObjR
     · rw [Function.update_of_ne hid] at hi
       exact Or.inl (Or.inr (Or.inr ⟨q, n, r, ⟨i, fr, at', hi, hq, hn⟩, hm, ha⟩))
 
+/-- **The mapped cap's policy**: a page cap that gets its mapping data `(asid, v)` for an ASID of the subject stays `CapPolicyOk` (objects and rights are the
+old cap's). -/
+theorem capPolicy_mapped {σ : State Z} (hp : PasRefined aag σ) {ctSlot : CslotPtr} {dev : Bool} {base : ObjRef} {R : CapRights}
+    {mt mt' : VMMapType} {sz : VMPageSize} {m0 : Option (Asid × VSpaceRef)} {asid : Asid} {v : VSpaceRef}
+    (hs : aag.objAbs ctSlot.1 = aag.subject) (hasid : aag.asidAbs asid = aag.subject)
+    (hc0 : capsOfState σ ctSlot = some (.archObjectCap (.pageCap dev base R mt sz m0))) :
+    CapPolicyOk aag σ ctSlot.1 (.archObjectCap (.pageCap dev base R mt' sz (some (asid, v)))) := by
+  have h0 := CapPolicyOk.of_slot hp hc0
+  exact
+    { objs := fun a o ho ha => h0.objs a o (by simpa [objRefsAc, archObjRefsAc] using ho)
+        (by simpa [capAuthConferred, archCapAuthConferred] using ha)
+      untyped := fun o ho => by simp [untypedRange] at ho
+      reply := fun r r' rep t a hc => by cases hc
+      replyLbl := fun r r' hc => by cases hc
+      replyGrantOk := fun r r' hc => by cases hc
+      asid := fun a asid' hc ha => by
+        cases hc
+        obtain ⟨v', hv'⟩ := ha
+        have e : asid = asid' := (Prod.mk.inj (Option.some.inj hv')).1
+        subst e
+        rw [hs, hasid]
+        exact hp.wf.2.1 _
+      irq := fun i hi => by simp [capIrqsControlled] at hi
+      io := fun f l o q hc => by cases hc }
+
+/-- **`setCap` then the rest**: the first step of every map invocation. The rest gets `PasRefined` and the heap agreeing with `σ` off the slot's object. -/
+theorem mapPrefix_step {σ : State Z} (hp : PasRefined aag σ) {cap : Cap} {ctSlot : CslotPtr}
+    (hs : aag.objAbs ctSlot.1 = aag.subject) (hpol : CapPolicyOk aag σ ctSlot.1 cap) {β : Type} {R : SMonad Z β}
+    (hR : ∀ s1 : State Z, PasRefined aag s1 → (∀ q, q ≠ ctSlot.1 → s1.kheap q = σ.kheap q) →
+      ∀ y ∈ (R s1).1, Integrity aag s1 y.2 ∧ PasRefined aag y.2)
+    {y : β × State Z} (h : y ∈ (((do setCap cap ctSlot; R) : SMonad Z β) σ).1) :
+    Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+  obtain ⟨⟨u1, s1⟩, h1, h2⟩ := bind_mem h
+  obtain ⟨I1, P1, -⟩ := setCap_step hp hs hpol h1
+  obtain ⟨ko, ko', hk, hup, e⟩ := setCap_mem h1
+  have hagree : ∀ q, q ≠ ctSlot.1 → s1.kheap q = σ.kheap q := fun q hq => by
+    have := (Prod.mk.inj e).2
+    rw [this]
+    simp [updHeap, Function.update_of_ne hq]
+  obtain ⟨I2, P2⟩ := hR s1 P1 hagree y h2
+  exact ⟨Integrity.trans I1 I2, P2⟩
+
+/-- The frame a leaf entry maps is covered by the cap `c0` in `ctSlot`: its policy edges (subject label on both sides). -/
+theorem frameEdge_policy {σ : State Z} (hp : PasRefined aag σ) {ctSlot : CslotPtr} {c0 : Cap} {b q : ObjRef} {n : Nat} {r : CapRights}
+    (hs : aag.objAbs ctSlot.1 = aag.subject) (hb : aag.objAbs b = aag.subject) (hc0 : capsOfState σ ctSlot = some c0)
+    (hcov : ∀ o ∈ ptrRange q n, ∀ a ∈ vspaceCapRightsToAuth r, o ∈ objRefsAc c0 ∧ a ∈ capAuthConferred c0) :
+    ∀ o ∈ ptrRange q n, ∀ a ∈ vspaceCapRightsToAuth r, (aag.objAbs b, a, aag.objAbs o) ∈ aag.policy := by
+  intro o ho a ha
+  obtain ⟨h1, h2⟩ := hcov o ho a ha
+  have := hp.objs _ _ _ (.caps ctSlot c0 o a hc0 h1 h2)
+  rwa [hs, ← hb] at this
+
+/-- **What the decode gives about a mapping entry** (`[J-decode]`): the table the slot lies in is the subject's and of the entry's level, and the frame
+the entry maps lies in the cap's object with rights the cap confers. -/
+def MapEntryOk (aag : PASX L) (σ : State Z) (c0 : Cap) : VMPageEntry × ObjRef → Prop
+  | (.vmPTE pte, slot) => ∃ f, σ.kheap (slot &&& ~~~(mask ptBits)) = some (.archObj (.pageTable f)) ∧
+      aag.objAbs (slot &&& ~~~(mask ptBits)) = aag.subject ∧
+      ∀ fr at' r', pte = .smallPagePTE fr at' r' → ∀ o ∈ ptrRange (ptrFromPAddr fr) 12, ∀ a ∈ vspaceCapRightsToAuth r',
+        o ∈ objRefsAc c0 ∧ a ∈ capAuthConferred c0
+  | (.vmPDE pde, slot) => ∃ f, σ.kheap (slot &&& ~~~(mask pdBits)) = some (.archObj (.pageDirectory f)) ∧
+      aag.objAbs (slot &&& ~~~(mask pdBits)) = aag.subject ∧ (∀ t at' r, pde ≠ .pageTablePDE t at' r) ∧
+      ∀ fr at' r', pde = .largePagePDE fr at' r' → ∀ o ∈ ptrRange (ptrFromPAddr fr) 21, ∀ a ∈ vspaceCapRightsToAuth r',
+        o ∈ objRefsAc c0 ∧ a ∈ capAuthConferred c0
+  | (.vmPDPTE pdpte, slot) => ∃ f, σ.kheap (slot &&& ~~~(mask pdptBits)) = some (.archObj (.pdPointerTable f)) ∧
+      aag.objAbs (slot &&& ~~~(mask pdptBits)) = aag.subject ∧ (∀ t at' r, pdpte ≠ .pageDirectoryPDPTE t at' r) ∧
+      ∀ fr at' r', pdpte = .hugePagePDPTE fr at' r' → ∀ o ∈ ptrRange (ptrFromPAddr fr) 30, ∀ a ∈ vspaceCapRightsToAuth r',
+        o ∈ objRefsAc c0 ∧ a ∈ capAuthConferred c0
+
 end
 
 end Fl4Proofs.P4
