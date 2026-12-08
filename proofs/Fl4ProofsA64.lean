@@ -3118,6 +3118,8 @@ import Fl4ProofsA64.P4.ConfWitScPostpone
 import Fl4ProofsA64.P4.ConfWitVcpuArms
 import Fl4ProofsA64.P4.ConfWitVcpuHw
 import Fl4ProofsA64.P4.ConfWitVcpuSw
+import Fl4ProofsA64.P4.ConfWitArchChunk
+import Fl4ProofsA64.P4.ConfWitArchRetype
 import Fl4ProofsA64.P4.ConfWitRefill2
 import Fl4ProofsA64.P4.ConfWitTopC7
 import Fl4ProofsA64.P4.ConfWitTopRR7
