@@ -46,6 +46,7 @@ macro "nd_pure" : tactic => `(tactic| repeat' (first
   | refine NdSimE.whenE fun _ => ?_
   | refine NdSimE.unlessE fun _ => ?_
   | refine NdSimE.ite (fun _ => ?_) (fun _ => ?_)
+  | refine NdSimE.bind ?_ (fun _ _ => ?_)
   | split))
 
 /-- `getCap` of a slot of an owned object. -/

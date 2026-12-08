@@ -68,6 +68,9 @@ theorem decodeIrqHandlerInvocation_sim {s s' : State Unit} (label : Data) (irq :
   unfold decodeIrqHandlerInvocation
   nd_pure
 
+theorem archCheckIrq_sim (w : Data) (s s' : State Unit) : NdSimE (archCheckIrq w : SEMonad Unit Unit) s s' := by
+  unfold archCheckIrq; exact NdSimE.throwError _ s s'
+
 /-- The IRQ's state is equal in two runs when the subject reads the IRQ's label. -/
 theorem isIrqActive_sim (aag : PASA L) {s s' : State Unit} (hI : ReadsEquiv aag s s') {irq : Irq} (hirq : aag.canReadIrq irq) :
     NdSim (isIrqActive irq : SMonad Unit Bool) s s' := by
@@ -87,7 +90,7 @@ theorem archDecodeIrqControlInvocation_sim (aag : PASA L) (l : L) {s s' : State 
   unfold archDecodeIrqControlInvocation
   refine NdSimE.ite (fun _ => NdSimE.ite (fun hbig => ?_) (fun _ => NdSimE.throwError _ s s')) (fun _ => NdSimE.ite
     (fun _ => NdSimE.ite (fun hbig => ?_) (fun _ => NdSimE.throwError _ s s')) (fun _ => NdSimE.throwError _ s s'))
-  · refine NdSimE.bind (NdSimE.throwError _ s s') (fun _ _ => ?_)
+  · refine NdSimE.bind (archCheckIrq_sim _ s s') (fun _ _ => ?_)
     refine NdSimE.bind (NdSimE.liftE (isIrqActive_sim aag hI (hirq _))) (fun _ _ => ?_)
     refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
     refine NdSimE.bind (lookupSlotForCnodeOp_sim aag l hp hI hA false (hc0 hbig.2) _ _) (fun dest hd => ?_)
@@ -109,7 +112,7 @@ theorem decodeIrqControlInvocation_sim (aag : PASA L) (l : L) {s s' : State Unit
       aag.objAbs slot.1 = aag.subject := fun hc h => (lookupSlotForCnodeOp_owned' hp hc h).2
   unfold decodeIrqControlInvocation
   refine NdSimE.ite (fun _ => NdSimE.ite (fun hbig => ?_) (fun _ => NdSimE.throwError _ s s')) (fun _ => ?_)
-  · refine NdSimE.bind (NdSimE.throwError _ s s') (fun _ _ => ?_)
+  · refine NdSimE.bind (archCheckIrq_sim _ s s') (fun _ _ => ?_)
     refine NdSimE.bind (NdSimE.liftE (isIrqActive_sim aag hI (hirq _))) (fun _ _ => ?_)
     refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
     have hc0 : ∀ o r g, (the cps[0]? : Cap) = .cnodeCap o r g → aag.objAbs o = aag.subject := hcps _ (the_getElem_mem cps 0 hbig.2)
