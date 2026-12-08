@@ -164,6 +164,68 @@ theorem perf_domainSetStart (aag : PASA L) (l : L) (block call canDonate : Bool)
   exact perfLiftRet_rr aag l (n := invokeDomain (.invokeDomainScheduleSetStart index)) fun x hx y hy =>
     domainSetStart_rr aag l hI hA hs ht hx hy
 
+/-! ### The assembly -/
+
+/-- The arms of `performInvocation` proved on `DetExt` here. -/
+def TopCov (aag : PASA L) : Invocation → Prop
+  | .invokeCNode i => CnodeOk aag i
+  | .invokeIRQControl (.irqControl _ _ _) => True
+  | .invokeIRQControl (.archIRQControl _) => False
+  | .invokeIRQHandler _ => True
+  | .invokeDomain (.invokeDomainSet _ _) => False
+  | .invokeDomain _ => True
+  | _ => False
+
+/-- The unary precondition of an arm: the covered arms' own, the others' the premise `W`. -/
+def TopPre (aag : PASA L) (K : State DetExt → Prop) (W : Invocation → State DetExt → Prop) : Invocation → State DetExt → Prop
+  | .invokeCNode i => fun s => CnodeOk aag i ∧ PasRefined aag s ∧ K s
+  | .invokeIRQControl (.irqControl _ h c) => fun s => aag.canRead c.1 ∧ aag.canRead h.1 ∧ aag.objAbs c.1 = aag.objAbs h.1 ∧ PasRefined aag s ∧ K s
+  | .invokeIRQHandler (.aCKIrq _) => fun _ => True
+  | .invokeIRQHandler (.clearIRQHandler irq) => IrqHdlPre aag K irq
+  | .invokeIRQHandler (.setIRQHandler irq _ sl) =>
+      fun s => (IrqHdlPre aag K irq s ∧ aag.canRead sl.1 ∧ aag.objAbs sl.1 = aag.objAbs (s.interruptIrqNode irq))
+  | .invokeDomain (.invokeDomainScheduleConfigure _ _ _) => fun _ => True
+  | .invokeDomain (.invokeDomainScheduleSetStart _) => NoSwitch
+  | inv => W inv
+
+/-- **`perform_invocation` respects the equivalence** (l4v `perform_invocation_reads_respects`) on the covered arms: CNode (all but the badged-send cancel), IRQ control (the non-arch invocation), the three IRQ
+handler invocations, the two domain-schedule invocations. **`[W] hW`**: every other arm (`invokeUntyped` with its reset, endpoint / notification / reply send, TCB, `invokeDomainSet` with
+`archPrepareSetDomain`, scheduling context, scheduling control, arch objects, the arch IRQ control) is an arm statement under its own unary precondition `W inv`; the endpoint / notification / reply / TCB arms are proved in the C3
+and TCB lines at `State Unit` and are to be lifted to `DetExt`. `hF` [W] is `FfArm`. -/
+theorem performInvocation_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdCtx aag l K) (hF : FfArm aag l K)
+    (W : Invocation → State DetExt → Prop) (block call canDonate : Bool)
+    (hW : ∀ inv, ¬ TopCov aag inv → PerfArm aag l (W inv) (performInvocation block call canDonate inv)) :
+    ∀ inv, PerfArm aag l (TopPre aag K W inv) (performInvocation block call canDonate inv) := by
+  intro inv
+  cases inv with
+  | invokeUntyped i => exact hW _ (fun h => h)
+  | invokeEndpoint ep badge cg cgr => exact hW _ (fun h => h)
+  | invokeNotification n b => exact hW _ (fun h => h)
+  | invokeReply r g => exact hW _ (fun h => h)
+  | invokeTCB i => exact hW _ (fun h => h)
+  | invokeSchedContext i => exact hW _ (fun h => h)
+  | invokeSchedControl i => exact hW _ (fun h => h)
+  | invokeArchObject i => exact hW _ (fun h => h)
+  | invokeCNode i =>
+    intro s t hI hA hs ht x hx y hy
+    exact perf_cnode aag l ctx block call canDonate hs.1 s t hI hA hs.2 ht.2 x hx y hy
+  | invokeIRQControl i =>
+    cases i with
+    | irqControl irq h c =>
+      intro s t hI hA hs ht x hx y hy
+      exact perf_irqControl aag l ctx block call canDonate hs.1 hs.2.1 hs.2.2.1 s t hI hA hs.2.2.2 ht.2.2.2 x hx y hy
+    | archIRQControl a => exact hW _ (fun h => h)
+  | invokeIRQHandler i =>
+    cases i with
+    | aCKIrq irq => exact perf_ackIrq aag l block call canDonate irq
+    | setIRQHandler irq c sl => exact perf_setIrq aag l ctx hF block call canDonate irq c sl
+    | clearIRQHandler irq => exact perf_clearIrq aag l ctx hF block call canDonate irq
+  | invokeDomain i =>
+    cases i with
+    | invokeDomainSet t d => exact hW _ (fun h => h)
+    | invokeDomainScheduleSetStart index => exact perf_domainSetStart aag l block call canDonate index
+    | invokeDomainScheduleConfigure index d du => exact perf_domainConfigure aag l block call canDonate index d du
+
 end
 
 end Fl4ProofsA64.P4
