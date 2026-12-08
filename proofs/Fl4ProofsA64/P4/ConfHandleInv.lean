@@ -299,12 +299,13 @@ theorem handleInvocation_eq (calling blocking canDonate firstPhase : Bool) (cptr
           (decStep firstPhase cptr thread info) (fun err => NonDet.when calling <| replyFromKernel thread <| msgFromSyscallError err)
           (finM thread blocking calling canDonate)) := rfl
 
-/-- The pair relation of the decode phase between the two start states: the [S] facts (domain schedule, finality, arch decoders: `ConfDecodeTop`). -/
+/-- The pair relation of the decode phase between the two start states: the [S] facts (domain schedule; finality, for a held thread cap; the arch decoders, for a held arch cap: `ConfDecodeTop`). -/
 structure DecRel (aag : PASA L) (s t : State DetExt) : Prop where
   dl : s.domainList = t.domainList
   ds : s.domainStartIndex = t.domainStartIndex
-  fin : FinalAgree aag s t
+  fin : ∀ (sl : CslotPtr) (th : ObjRef), capsOfState s sl = some (.threadCap th) → FinalAgree aag s t
   arch : ∀ (label : Data) (args : List Data) (ci : CapRef) (slot : CslotPtr) (a : ArchCap) (ex : List (Cap × CslotPtr)),
+    capsOfState s slot = some (.archObjectCap a) →
     NdSimE (archDecodeInvocation label args ci slot a ex : SEMonad DetExt ArchInvocation) s t
 
 /-- The single-state precondition of `handleInvocation` for the run's `thread` and `info`. -/
@@ -442,8 +443,8 @@ theorem handleInvocation_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (
         hdl := fun _ => hR1.dl
         hst := fun _ => hR1.ds
         bound := fun sc scp sc' n t0 hc hk hsc => hs1.bound slot sc scp sc' n t0 (hc ▸ hh) hk hsc
-        fin := fun _ _ => hR1.fin }
-      (fun a' _ => hR1.arch _ args cptr slot a' ex)
+        fin := fun th hc => hR1.fin slot th (hc ▸ hh.cap) }
+      (fun a' hc => hR1.arch _ args cptr slot a' ex (hc ▸ hh.cap))
 
 end
 
