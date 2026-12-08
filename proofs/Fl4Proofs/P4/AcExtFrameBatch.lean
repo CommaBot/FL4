@@ -564,6 +564,287 @@ theorem fbMap_inv [VsMachP] {b : Fl4FrameBatchInvocation} (hasid : aag.asidAbs b
   rw [returnOkE_mem h8]
   exact ⟨I', fun _ h => by cases h⟩
 
+/-! ## The entries and the loop -/
+
+/-- The facts of a decoded batch the loop uses: the ASID and the two lookup CNodes are the subject's. -/
+structure FbC (aag : PASX L) (b : Fl4FrameBatchInvocation) : Prop where
+  asid : aag.asidAbs b.asid = aag.subject
+  cnode : ∀ o r g, b.cnode = .cnodeCap o r g → aag.objAbs o = aag.subject
+  dest : ∀ o r g, b.destCnode = .cnodeCap o r g → aag.objAbs o = aag.subject
+
+theorem fbCode_mem {α : Type} {m : SEMonad Unit α} {σ : State Unit} {y : Except Data α × State Unit}
+    (h : y ∈ ((fbCode m : NonDetE (State Unit) Data α) σ).1) :
+    (∃ a, y.1 = .ok a ∧ (Except.ok a, y.2) ∈ (m σ).1) ∨ (∃ c, y.1 = .error c ∧ ∃ e, (Except.error e, y.2) ∈ (m σ).1) := by
+  unfold fbCode NonDetE.handleE at h
+  obtain ⟨⟨r, s0⟩, hr, h2⟩ := bind_mem h
+  cases r with
+  | ok a =>
+    have e := pure_mem h2
+    rw [e]
+    exact Or.inl ⟨a, rfl, hr⟩
+  | error e =>
+    have e' := throwE_mem h2
+    rw [e']
+    exact Or.inr ⟨_, rfl, e, hr⟩
+
+/-- `fbCode` of a read-only step: bind through it. -/
+theorem fbCode_ro {α β : Type} {m : SEMonad Unit α} [h : IsROE m] {f : α → NonDetE (State Unit) Data β} {σ : State Unit}
+    {y : Except Data β × State Unit} (hy : y ∈ ((fbCode m >>= f : NonDetE (State Unit) Data β) σ).1) :
+    (∃ a, (Except.ok a, σ) ∈ (m σ).1 ∧ y ∈ (f a σ).1) ∨ y.2 = σ := by
+  rcases bindE_mem hy with ⟨a, s1, h1, h2⟩ | ⟨e, s1, h1, rfl⟩
+  · rcases fbCode_mem h1 with ⟨a', ea, g⟩ | ⟨c, ec, -⟩
+    · cases ea
+      have es : s1 = σ := h.ro σ _ g
+      rw [es] at g h2
+      exact Or.inl ⟨a, g, h2⟩
+    · cases ec
+  · rcases fbCode_mem h1 with ⟨a', ea, -⟩ | ⟨c, -, e', g⟩
+    · cases ea
+    · exact Or.inr (h.ro σ _ g)
+
+theorem getCapE_bind {β : Type} {slot : CslotPtr} {f : Cap → NonDetE (State Unit) Data β} {σ : State Unit}
+    {y : Except Data β × State Unit}
+    (hy : y ∈ ((NonDetE.liftE (getCap slot) >>= f : NonDetE (State Unit) Data β) σ).1) :
+    ∃ c, HolderOkA σ slot.1 ∧ capsOfState σ slot = some c ∧ y ∈ (f c σ).1 := by
+  rcases bindE_mem hy with ⟨c, s1, h1, h2⟩ | ⟨e, s1, h1, -⟩
+  swap
+  · obtain ⟨_, _, _, e2⟩ := liftE_mem h1; cases e2
+  obtain ⟨c', s1', h1', e1⟩ := liftE_mem h1
+  cases e1
+  have hh := getCap_holder h1'
+  obtain ⟨hcap, es⟩ := getCap_memC h1'
+  dsimp only at hcap es
+  subst es
+  exact ⟨c, hh, hcap, h2⟩
+
+theorem le_add_pow_sub (p : BitVec 64) (n : Nat) (h0 : n ≤ 30) (h : p.toNat + 2 ^ n ≤ 2 ^ 64) : p ≤ p + 2 ^ n - 1 := by
+  have hlt : 2 ^ n < 2 ^ 64 := Nat.pow_lt_pow_right (by omega) (by omega)
+  have ht : ((2 : BitVec 64) ^ n).toNat = 2 ^ n := by
+    rw [BitVec.toNat_pow, show (2 : BitVec 64).toNat = 2 from rfl]
+    exact Nat.mod_eq_of_lt hlt
+  have h1 : 1 ≤ 2 ^ n := Nat.one_le_two_pow
+  rw [BitVec.le_def, BitVec.toNat_sub, BitVec.toNat_add, ht]
+  have h2 : (1 : BitVec 64).toNat = 1 := rfl
+  rw [h2]
+  generalize 2 ^ n = t at *
+  omega
+
+/-- The copy of a held frame cap into an empty slot. -/
+theorem FbI.copy {σ : State Unit} (I : FbI aag a v σ0 σ) {src dest : CslotPtr} (hs : aag.objAbs src.1 = aag.subject)
+    (hd : aag.objAbs dest.1 = aag.subject) (hh : HolderOkA σ src.1) {dev : Bool} {p : ObjRef} {R R' : CapRights}
+    {mt : VMMapType} {sz : VMPageSize} {m : Option (Asid × VSpaceRef)}
+    (hc : capsOfState σ src = some (.archObjectCap (.pageCap dev p R mt sz m)))
+    (hder : AuthDerived (.archObjectCap (.pageCap dev p R' .vmNoMap sz none)) (.archObjectCap (.pageCap dev p R mt sz m)))
+    {x : Unit × State Unit}
+    (hx : x ∈ ((capInsert (.archObjectCap (.pageCap dev p R' .vmNoMap sz none)) src dest : SMonad Unit Unit) σ).1) :
+    FbI aag a v σ0 x.2 ∧ PageSlot x.2 dest := by
+  have P := capInsert_step I.pas hs hd (fun sc hsc => by rw [hc] at hsc; cases hsc; exact hder) hx
+  have hnw := I.k.k.frame src _ _ _ _ _ _ hh hc
+  have hsame : sameObjectAs (.archObjectCap (.pageCap dev p R' .vmNoMap sz none)) (.archObjectCap (.pageCap dev p R mt sz m)) := by
+    exact ⟨rfl, le_add_pow_sub p _ (by cases sz <;> simp [pageBitsForSize, pageBits, ptTranslationBits]) hnw⟩
+  have hfb : FrameBound (.archObjectCap (.pageCap dev p R' .vmNoMap sz none)) :=
+    ⟨fun d q Q t s md e => by cases e; exact hnw, fun ac a' w' e m' => by cases e; exact m'.elim⟩
+  refine ⟨I.step P (I.k.ofCapInsert ⟨src, hh, hc⟩ hsame hfb hx) (RK.capInsert _ _ _ _ _ hx), fun c hc' => Or.inr ?_⟩
+  rw [capInsert_dest hx] at hc'
+  cases hc'
+  rfl
+
+theorem unlessE_throw_true {c : Prop} {i : Decidable c} {e : SyscallError} {σ s' : State Unit}
+    (h : (Except.ok (), s') ∈ ((@NonDetE.unlessE (State Unit) SyscallError c i (NonDetE.throwError e)) σ).1) : c := by
+  unfold NonDetE.unlessE at h
+  by_cases hc : c
+  · exact hc
+  · rw [if_neg hc] at h; exact absurd (throwE_mem h) (by intro e'; cases e')
+
+theorem fbDefer_noErr {b : Fl4FrameBatchInvocation} {slot : CslotPtr} {dev : Bool} {p : ObjRef} {R : CapRights} {mt : VMMapType}
+    {sz : VMPageSize} {m : Option (Asid × VSpaceRef)} {σ s1 : State Unit} {er : Data}
+    (h : (Except.error er, s1) ∈ ((fbDeferDelete b slot dev p R mt sz m : NonDetE (State Unit) Data Bool) σ).1) : False := by
+  unfold fbDeferDelete at h
+  have ret : (Except.error er, s1) ∈ ((NonDetE.returnOk false : NonDetE (State Unit) Data Bool) σ).1 → False := fun g => by
+    cases (Prod.mk.inj (returnOkE_mem g)).1
+  split at h
+  · split at h
+    · obtain ⟨_, _, _, e⟩ := liftE_mem h; cases e
+    · exact ret h
+  · exact ret h
+
+theorem FbI.defer [VsMachP] {σ : State Unit} (I : FbI aag a v σ0 σ) {b : Fl4FrameBatchInvocation} (F : FbC aag b)
+    (ea : b.asid = a) (ev : b.vspace = v) {slot : CslotPtr} (hs : aag.objAbs slot.1 = aag.subject) (hh : HolderOkA σ slot.1)
+    {dev : Bool} {p : ObjRef} {R : CapRights} {mt : VMMapType} {sz : VMPageSize} {m : Option (Asid × VSpaceRef)}
+    (hc : capsOfState σ slot = some (.archObjectCap (.pageCap dev p R mt sz m))) {cl : Bool} {s1 : State Unit}
+    (h : (Except.ok cl, s1) ∈ ((fbDeferDelete b slot dev p R mt sz m : NonDetE (State Unit) Data Bool) σ).1) :
+    FbI aag a v σ0 s1 ∧ PageSlot s1 slot := by
+  have noop : s1 = σ → FbI aag a v σ0 s1 ∧ PageSlot s1 slot := fun e => by
+    subst e
+    exact ⟨I, fun c hc' => by rw [hc] at hc'; cases hc'; exact Or.inr rfl⟩
+  rcases m with _ | ⟨asid', vaddr⟩
+  · exact noop (Prod.mk.inj (returnOkE_mem h)).2
+  unfold fbDeferDelete at h
+  dsimp only at h
+  by_cases hcond : b.deferDelete ∧ mt = .vmVSpaceMap ∧ dev = false ∧ asid' = b.asid
+  swap
+  · rw [if_neg hcond] at h
+    exact noop (Prod.mk.inj (returnOkE_mem h)).2
+  rw [if_pos hcond] at h
+  obtain ⟨r, s2, hm, e⟩ := liftE_mem h
+  cases e
+  obtain ⟨⟨r1, sA⟩, g1, g2⟩ := bind_mem hm
+  obtain ⟨⟨u, sB⟩, g3, g4⟩ := bind_mem g2
+  obtain ⟨-, rfl⟩ := Prod.mk.inj (pure_mem g4)
+  have hv : WalkAt aag σ b.vspace := ev ▸ I.root.walk I.pas I.k.k (ea ▸ F.asid)
+  have hu := I.k.k.capVa _ ⟨slot, hh, hc⟩ _ asid' vaddr rfl ⟨rfl, rfl⟩
+  have P1 := unflushed_inv I.pas I.k.k.vsAligned hv hu g1
+  have hold : capsOfState sA slot = some (.archObjectCap (.pageCap dev p R mt sz (some (asid', vaddr)))) := by
+    rw [P1.1.ks.2.2.1 slot]; exact hc
+  have hh' : HolderOkA sA slot.1 := by
+    rcases hh with ⟨t, ht⟩ | ⟨r, cs, ht, wf⟩
+    · exact Or.inl ⟨t, (P1.1.ks.2.2.2 _ _ (by simp [IsVsObj])).2 ht⟩
+    · exact Or.inr ⟨r, cs, (P1.1.ks.2.2.2 _ _ (by simp [IsVsObj])).2 ht, wf⟩
+  have I1 := I.step ⟨P1.1.int, P1.1.pas⟩ (I.k.vsKS P1.1.ks) P1.2
+  have hpol := (CapPolicyOk.of_slot P1.1.pas hold).of_derived authDerived_unmapPage (ReplyKeep.refl sA)
+  obtain ⟨Ia, Pa, -⟩ := setCap_step P1.1.pas hs hpol g3
+  have k2 := (I.k.vsKS P1.1.ks).setPage ⟨slot, hh', hold⟩ (fun ac a' w' e m' => by cases e; exact m'.elim) g3
+  refine ⟨I1.step ⟨Ia, Pa⟩ k2 (RK.setCap _ _ _ _ g3), fun c hc' => Or.inr ?_⟩
+  rw [setCap_dest g3] at hc'
+  cases hc'
+  rfl
+
+theorem fbEntry_inv [VsMachP] [FpuBankP] (hm : aag.mayEditReadyQueues) (H : ArchFinHyp aag) {b : Fl4FrameBatchInvocation} (F : FbC aag b)
+    (ea : b.asid = a) (ev : b.vspace = v) {w : Data × Data × Data} {σ : State Unit} (I : FbI aag a v σ0 σ)
+    {y : Except Data Bool × State Unit} (hy : y ∈ ((fbEntry b w : NonDetE (State Unit) Data Bool) σ).1) :
+    FbI aag a v σ0 y.2 := by
+  have same : y.2 = σ → FbI aag a v σ0 y.2 := fun h => h ▸ I
+  unfold fbEntry fbEntryWith at hy
+  cases hop : b.op <;> rw [hop] at hy <;> dsimp only at hy
+  · rcases fbCode_ro hy with ⟨dest, g1, hy⟩ | h
+    swap
+    · exact same h
+    have hd := (lookupSlotForCnodeOp_owned' I.pas F.dest g1).2
+    rcases fbCode_ro hy with ⟨u, -, hy⟩ | h
+    swap
+    · exact same h
+    rcases fbCode_ro hy with ⟨src, g2, hy⟩ | h
+    swap
+    · exact same h
+    have hs := (lookupSlotForCnodeOp_owned' I.pas F.cnode g2).2
+    obtain ⟨sc, hh, hc, hy⟩ := getCapE_bind hy
+    rcases fbCode_ro hy with ⟨u2, g3, hy⟩ | h
+    swap
+    · exact same h
+    have hpc : isPageCap sc = true := (Fl4Proofs.P4.unlessE_throw_true g3)
+    obtain ⟨ac, rfl⟩ : ∃ ac, sc = .archObjectCap ac := by
+      cases sc <;> simp [isPageCap] at hpc
+      exact ⟨_, rfl⟩
+    obtain ⟨dev, p, R, mt, sz, m, rfl⟩ : ∃ dev p R mt sz m, ac = .pageCap dev p R mt sz m := by
+      cases ac <;> simp [isPageCap] at hpc
+      exact ⟨_, _, _, _, _, _, rfl⟩
+    rcases fbCode_ro hy with ⟨nc, g4, hy⟩ | h
+    swap
+    · exact same h
+    have hder := (deriveCap_derived g4).1.trans (authDerived_maskCap _ _)
+    have enc : ∃ R', nc = .archObjectCap (.pageCap dev p R' .vmNoMap sz none) :=
+      ⟨_, (returnOkE_ok (show (Except.ok nc, σ) ∈ ((NonDetE.returnOk _ : SEMonad Unit Cap) σ).1 from g4)).1⟩
+    obtain ⟨R', rfl⟩ := enc
+    rcases bindE_mem hy with ⟨u3, s3, h3, h4⟩ | ⟨er, s3, h3, -⟩
+    swap
+    · obtain ⟨_, _, _, e2⟩ := liftE_mem h3; cases e2
+    obtain ⟨u4, s4, h5, e5⟩ := liftE_mem h3
+    cases e5
+    obtain ⟨I1, hps⟩ := I.copy hs hd hh hc hder h5
+    rcases bindE_mem h4 with ⟨u5, s5, h6, h7⟩ | ⟨er, s5, h6, rfl⟩
+    all_goals
+      unfold NonDetE.handleE at h6
+      obtain ⟨⟨r, s6⟩, g5, g6⟩ := bind_mem h6
+      cases r with
+      | ok q =>
+        have e := pure_mem g6
+        obtain ⟨e1, rfl⟩ := Prod.mk.inj e
+        rcases fbCode_mem g5 with ⟨_, -, g7⟩ | ⟨c, ec, -⟩
+        swap
+        · cases ec
+        have I2 := (fbMap_inv F.asid I1 hd g7).1
+        first
+        | (rw [returnOkE_mem h7]; exact I2)
+        | cases e1
+      | error c =>
+        rcases fbCode_mem g5 with ⟨_, ec, -⟩ | ⟨c', -, e', g7⟩
+        · cases ec
+        have es : s6 = _ := (fbMap_inv F.asid I1 hd g7).2 e' rfl
+        rw [es] at g6
+        rcases bindE_mem g6 with ⟨u7, s7, k1, k2⟩ | ⟨er7, s7, k1, k2⟩
+        swap
+        · obtain ⟨_, _, _, e2⟩ := liftE_mem k1; cases e2
+        obtain ⟨u8, s8, k3, e8⟩ := liftE_mem k1
+        cases e8
+        obtain ⟨r9, s9, k4, es9⟩ := catch_ret_mem k3
+        have es9' : s7 = s9 := es9
+        have I3 : FbI aag a v σ0 s7 := by
+          rw [es9']; exact I1.delete hm H hd hps k4
+        have e := throwE_mem k2
+        obtain ⟨e1, e2⟩ := Prod.mk.inj e
+        first
+        | (cases e1; done)
+        | (subst e2; exact I3)
+  · rcases fbCode_ro hy with ⟨slot, g1, hy⟩ | h
+    swap
+    · exact same h
+    have hs := (lookupSlotForCnodeOp_owned' I.pas F.cnode g1).2
+    rcases bindE_mem hy with ⟨u, s1, h1, h2⟩ | ⟨er, s1, h1, rfl⟩
+    all_goals
+      rcases fbCode_mem h1 with ⟨_, e1, g⟩ | ⟨c, e1, e', g⟩ <;> cases e1
+      have I1 := (fbMap_inv F.asid I hs g).1
+      first
+      | exact I1
+      | (rw [returnOkE_mem h2]; exact I1)
+  · rcases fbCode_ro hy with ⟨slot, g1, hy⟩ | h
+    swap
+    · exact same h
+    have hs := (lookupSlotForCnodeOp_owned' I.pas F.cnode g1).2
+    obtain ⟨c, hh, hc, hy⟩ := getCapE_bind hy
+    split at hy
+    · exact same (by rw [returnOkE_mem hy])
+    rotate_left
+    · exact same (by rw [throwE_mem hy])
+    rename_i dev p R mt sz m
+    rcases bindE_mem hy with ⟨cl, s1, h1, h2⟩ | ⟨er, s1, h1, rfl⟩
+    swap
+    · exact (fbDefer_noErr h1).elim
+    obtain ⟨I1, hps⟩ := I.defer F ea ev hs hh hc h1
+    rcases bindE_mem h2 with ⟨u2, s2, h3, h4⟩ | ⟨er, s2, h3, rfl⟩
+    all_goals
+      unfold fbDeleteWith NonDetE.handleE at h3
+      obtain ⟨⟨r, s6⟩, g5, g6⟩ := bind_mem h3
+      have I2 : FbI aag a v σ0 s6 := I1.delete hm H hs hps g5
+      cases r with
+      | ok q =>
+        obtain ⟨e1, rfl⟩ := Prod.mk.inj (pure_mem g6)
+        first
+        | (rw [returnOkE_mem h4]; exact I2)
+        | cases e1
+      | error q =>
+        obtain ⟨e1, e2⟩ := Prod.mk.inj (throwE_mem g6)
+        first
+        | (cases e1; done)
+        | (subst e2; exact I2)
+
+theorem fbRun_inv [VsMachP] [FpuBankP] (hm : aag.mayEditReadyQueues) (H : ArchFinHyp aag) {b : Fl4FrameBatchInvocation} (F : FbC aag b)
+    (ea : b.asid = a) (ev : b.vspace = v) : ∀ (ws : List (Data × Data × Data)) (n : Nat) (d : Bool) (σ : State Unit),
+    FbI aag a v σ0 σ → ∀ y ∈ ((fbRun b ws n d : SMonad Unit (Nat × Data × Bool)) σ).1, FbI aag a v σ0 y.2 := by
+  intro ws
+  induction ws with
+  | nil =>
+    intro n d σ I y hy
+    unfold fbRun fbRunWith at hy
+    rw [pure_mem hy]; exact I
+  | cons w ws ih =>
+    intro n d σ I y hy
+    unfold fbRun fbRunWith at hy
+    obtain ⟨⟨r, s1⟩, h1, h2⟩ := bind_mem hy
+    have I1 : FbI aag a v σ0 s1 := fbEntry_inv hm H F ea ev I h1
+    cases r with
+    | ok d' => exact ih _ _ s1 I1 y h2
+    | error c => rw [pure_mem h2]; exact I1
+
 end
 
 end Fl4Proofs.P4
