@@ -138,9 +138,9 @@ theorem doReplyTransfer_plain_out {p r d : ObjRef} {g : Bool} {σ : State Unit} 
   rw [nd_bind_one (getTcbObjRef_eq k3), nd_bind_one (getThreadState_eq k3)]
   dsimp only
   unfold NonDet.when
-  rw [if_neg (by simp [hsc0])]
+  rw [if_neg (fun hh => hh.1 hsc0)]
   unfold replyPlainStep
-  rw [runStep_ne hd2', et2]
+  rw [exo, runStep_ne hd2', et2]
   rfl
 
 end
