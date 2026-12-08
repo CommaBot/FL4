@@ -15,10 +15,13 @@ open Classical
 
 noncomputable section
 
+theorem bindE_oneW {α β : Type} {m : PMonad DetExt α} {f : α → PMonad DetExt β} {σ s' : State DetExt} {a : α}
+    (h : m σ = ({(Except.ok a, s')}, False)) : (m >>= f) σ = f a s' :=
+  (nd_bind_one (σ := State DetExt) (m := m) h (ExceptT.bindCont f)).trans rfl
+
 theorem liftE_bind_oneW {α β : Type} {m : SMonad DetExt α} {f : α → PMonad DetExt β} {σ s' : State DetExt} {a : α}
-    (h : m σ = ({(a, s')}, False)) : ((NonDetE.liftE m : PMonad DetExt α) >>= f) σ = f a s' := by
-  have h1 : (NonDetE.liftE m : PMonad DetExt α) σ = ({(Except.ok a, s')}, False) := (nd_bind_one h).trans rfl
-  exact (nd_bind_one h1).trans rfl
+    (h : m σ = ({(a, s')}, False)) : ((NonDetE.liftE m : PMonad DetExt α) >>= f) σ = f a s' :=
+  bindE_oneW ((nd_bind_one h (fun x => (Pure.pure (Except.ok x) : NonDet (State DetExt) (Except PreemptError α)))).trans rfl)
 
 /-- The thread after `setMcpriority 5`. -/
 def tsX1 : Tcb := { tcbF .running none with tcbMcpriority := 5 }
@@ -60,7 +63,7 @@ theorem ts_out : (invokeTcb (Z := DetExt) tsInv) (emb (wbS o)) = ({(Except.ok []
   have h3 : (schedContextBindTcb (Z := DetExt) 7 1) (tsS2 o) = ({((), tsS3 o)}, False) :=
     schedContextBindTcb_eq (tsS2_k1 o) (tsS2_k7 o) rfl rfl scBw_ne (scBw_refill (tsS2 o).curTime).1 (scBw_refill (tsS2 o).curTime).2 (tsS2_ns o)
   unfold tsInv invokeTcb
-  refine (nd_bind_one (a := Except.ok ()) (s' := emb (wbS o)) rfl).trans ?_
+  refine (bindE_oneW (a := ()) (s' := emb (wbS o)) rfl).trans ?_
   exact (liftE_bind_oneW h1).trans ((liftE_bind_oneW h2).trans ((liftE_bind_oneW h3).trans rfl))
 
 end
