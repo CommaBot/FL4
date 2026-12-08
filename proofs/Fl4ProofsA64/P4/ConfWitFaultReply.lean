@@ -58,7 +58,7 @@ theorem witTcb_frFinal {x : Tcb} (w : WitTcb x) (f : Fault) (g : Bool) (lab : Da
     WitTcb { (faultTcb f g x lab V).2 with tcbFault := none, tcbState := if (faultTcb f g x lab V).1 then .restart else .inactive } := by
   have w1 := witTcb_fault (witTcb_faultTcb w f g lab V) none
   split_ifs
-  · exact witTcb_state w1 (stAuth_none (Or.inr (Or.inr (Or.inl rfl)))) (fun _ _ _ h => nomatch h)
+  · exact witTcb_state w1 (fun o a hm => by simp [tcbStToAuth] at hm) (fun _ _ _ h => nomatch h)
   · exact witTcb_state w1 (stAuth_none (Or.inr (Or.inl rfl))) (fun _ _ _ h => nomatch h)
 
 theorem faultReplyStep_witSt {σ : State Unit} (S : WitSt σ) {p r d : ObjRef} {x : Tcb} {y : Reply} (f : Fault)
