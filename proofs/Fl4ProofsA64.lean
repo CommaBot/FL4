@@ -2932,6 +2932,7 @@ import Fl4ProofsA64.P4.ConfInvTcbRestart
 import Fl4ProofsA64.P4.ConfTruncSim
 import Fl4ProofsA64.P4.ConfTruncFin
 import Fl4ProofsA64.P4.ConfInvHC
+import Fl4ProofsA64.P4.ConfInvSwOk
 import Fl4ProofsA64.P4.ConfTruncRd
 import Fl4ProofsA64.P4.ConfWitTcb
 import Fl4ProofsA64.P4.ConfWitReplyRecv
