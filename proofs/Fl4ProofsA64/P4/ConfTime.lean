@@ -354,6 +354,86 @@ theorem isRoundRobin_mem {σ : State DetExt} {p : ObjRef} {a : Bool} (h : (a, σ
   have e : (a, σ) = (decide (y.1.scPeriod = 0), y.2) := pure_mem h2
   exact ⟨y.1, n, hk, (Prod.mk.inj e).1⟩
 
+theorem Agree.pureBind {α β : Type} {s t : State DetExt} {a : α} {f : α → SMonad DetExt β} (h : Agree s t (f a)) :
+    Agree s t ((Pure.pure a : SMonad DetExt α) >>= f) := fun x hx y hy => by
+  obtain ⟨z, hz, hx2⟩ := bind_mem hx
+  obtain ⟨z', hz', hy2⟩ := bind_mem hy
+  have e : z = (a, s) := pure_mem hz
+  have e' : z' = (a, t) := pure_mem hz'
+  rw [e] at hx2
+  rw [e'] at hy2
+  exact h x hx2 y hy2
+
+theorem Agree.getCap {aag : PASA L} {l : L} {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {slot : CslotPtr}
+    (hsl : aag.canRead slot.1) : Agree s t (getCap slot : SMonad DetExt Cap) := fun _ hx _ hy => getCap_pair hI hA hsl hx hy
+
+theorem agree_isValidTimeoutHandler {aag : PASA L} {l : L} {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    {ct : ObjRef} (hc : aag.canRead ct) : Agree s t (isValidTimeoutHandler ct : SMonad DetExt Bool) := by
+  unfold isValidTimeoutHandler
+  exact Agree.pureBind ((Agree.getCap hI hA (slot := getTcbTimeoutHandlerPtr ct) hc).bind fun _ => Agree.pure s t _)
+
+/-- The validity test of `endTimeslice`: a thread in `runningVM` has none. -/
+def etValid (ts : ThreadState) (ct : ObjRef) : SMonad DetExt Bool :=
+  match ts with
+  | .ext .runningVM => pure false
+  | _ => isValidTimeoutHandler ct
+
+theorem etValid_mem {ts : ThreadState} {ct : ObjRef} {σ : State DetExt} {a : Bool} (h : (a, σ) ∈ ((etValid ts ct) σ).1) :
+    (ts = .ext .runningVM ∧ a = false) ∨ (ts ≠ .ext .runningVM ∧ ∃ c, capsOfState σ (getTcbTimeoutHandlerPtr ct) = some c ∧ a = isEpCap c) := by
+  by_cases hts : ts = .ext .runningVM
+  · subst hts
+    have e : (a, σ) = (false, σ) := h
+    exact Or.inl ⟨rfl, (Prod.mk.inj e).1⟩
+  · right
+    refine ⟨hts, ?_⟩
+    have h' : (a, σ) ∈ ((isValidTimeoutHandler ct : SMonad DetExt Bool) σ).1 := by
+      cases ts with
+      | ext st => cases st; exact absurd rfl hts
+      | _ => exact h
+    unfold isValidTimeoutHandler at h'
+    obtain ⟨y1, hy1, h1⟩ := bind_mem h'
+    obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+    have e1 : y1 = (getTcbTimeoutHandlerPtr ct, σ) := hy1
+    subst e1
+    obtain ⟨hc, hs2⟩ := getCap_memC hy2
+    have e : (a, σ) = (isEpCap y2.1, y2.2) := pure_mem h2
+    exact ⟨y2.1, hc, (Prod.mk.inj e).1⟩
+
+/-- **`endTimeslice` without a timeout fault**: the line `NoTimeoutPre` is single-state (a round-robin context, a `runningVM` thread or a
+non-endpoint timeout handler); `ReadySuffPre` is `PostponeOk` [S], removed by `ConfRelQueue`. -/
+def NoTimeoutPre (canTimeout : Bool) (σ : State DetExt) : Prop :=
+  canTimeout = true → ∀ sc n, σ.kheap σ.curSc = some (.schedContext sc n) → sc.scPeriod ≠ 0 →
+    ∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbState ≠ .ext .runningVM →
+      ∀ c, capsOfState σ (getTcbTimeoutHandlerPtr σ.curThread) = some c → isEpCap c = false
+
+def ReadySuffPre (σ : State DetExt) : Prop :=
+  (∀ r, (r, σ) ∈ ((getScRefillReady σ.curSc : SMonad DetExt Bool) σ).1 → r = true) ∧
+  (∀ r, (r, σ) ∈ ((getScRefillSufficient σ.curSc 0 : SMonad DetExt Bool) σ).1 → r = true)
+
+theorem readRefillHead_congr {s t : State DetExt} {p : ObjRef} (h : s.kheap p = t.kheap p) :
+    readRefillHead (Z := DetExt) p s = readRefillHead (Z := DetExt) p t := by
+  unfold readRefillHead readSchedContext readObject
+  cases hk : t.kheap p with
+  | none => simp [Bind.bind, ReaderT.bind, Option.bind, h, hk]
+  | some ko =>
+    cases ko with
+    | schedContext sc n =>
+      by_cases hr : sc.scRefills = [] <;>
+        simp [Bind.bind, ReaderT.bind, Option.bind, h, hk, hr, Lookup.oreturn, Lookup.ofail, Lookup.oassert]
+    | _ => simp [Bind.bind, ReaderT.bind, Option.bind, h, hk, Lookup.oreturn, Lookup.ofail]
+
+theorem Agree.getScRefillReady {s t : State DetExt} {p : ObjRef} (h : s.kheap p = t.kheap p) (hc : s.curTime = t.curTime) :
+    Agree s t (getScRefillReady p : SMonad DetExt Bool) :=
+  Agree.getsThe (by
+    unfold readScRefillReady
+    simp [Bind.bind, ReaderT.bind, Option.bind, readRefillHead_congr h, Lookup.asks, hc, Lookup.oreturn])
+
+theorem Agree.getScRefillSufficient {s t : State DetExt} {p : ObjRef} (u : Ticks) (h : s.kheap p = t.kheap p) :
+    Agree s t (getScRefillSufficient p u : SMonad DetExt Bool) :=
+  Agree.getsThe (by
+    unfold readScRefillSufficient
+    simp [Bind.bind, ReaderT.bind, Option.bind, readRefillHead_congr h, Lookup.oreturn])
+
 end
 
 end Fl4ProofsA64.P4
