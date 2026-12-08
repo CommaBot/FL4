@@ -184,6 +184,63 @@ theorem chooseThread_cases {σ : State DetExt} {r : Unit × State DetExt} (hr : 
   · rw [if_neg hq] at h2
     exact Or.inr ⟨hq, h2⟩
 
+/-! ### The domain switch of `scheduleChooseNewThread`: `fpuOff` and `ndF` in lock-step, and `ChIn` surviving them -/
+
+theorem ReadsEquiv.nd2 {aag : PASA L} {s t : State DetExt} (hI : ReadsEquiv aag s t) :
+    ReadsEquiv aag (wuReset (ndF s)) (wuReset (ndF t)) := by
+  have hk := hI.domSched
+  show ReadsEquiv aag (Fl4ProofsA64.P4.domSet s _ _ _ 0) (Fl4ProofsA64.P4.domSet t _ _ _ 0)
+  rw [← hk]
+  exact hI.domSet _ _ _ _ (by have := hk; unfold DomKey at this; simp only [Prod.mk.injEq] at this; exact Prod.ext this.1 (Prod.ext rfl this.2.2))
+
+theorem SchedEq.nd2 {aag : PASA L} {s t : State DetExt} (h : SchedEq aag s t) : SchedEq aag (wuReset (ndF s)) (wuReset (ndF t)) :=
+  fun c a => (h c a).nd2
+
+theorem AffectsEquiv.nd2 {aag : PASA L} {l : L} {s t : State DetExt} (h : AffectsEquiv aag l s t) :
+    AffectsEquiv aag l (wuReset (ndF s)) (wuReset (ndF t)) := h.domSet _ _ _ _ _ _ _ _
+
+theorem SchedEq.fpuOff {aag : PASA L} {s t : State DetExt} (h : SchedEq aag s t) (mr mr' : MachineStateRest) :
+    SchedEq aag (Fl4ProofsA64.P4.fpuOff s mr) (Fl4ProofsA64.P4.fpuOff t mr') := fun c a => (h c a).fpuOff mr mr'
+
+/-- `fpuKh` rewrites only the owner TCB's FPU fields (same domain, priority, VCPU, flags). -/
+theorem fpuKh_inv {σ : State DetExt} {p : ObjRef} {x' : Tcb} (h : fpuKh σ p = some (.tcb x')) :
+    ∃ x, σ.kheap p = some (.tcb x) ∧ x'.tcbDomain = x.tcbDomain ∧ x'.tcbArch.tcbVcpu = x.tcbArch.tcbVcpu ∧ x'.tcbFlags = x.tcbFlags := by
+  rcases ho : σ.archState.armCurrentFpuOwner with _ | a
+  · simp only [fpuKh, ho] at h
+    exact ⟨x', h, rfl, rfl, rfl⟩
+  · rcases hka : σ.kheap a with _ | ko
+    · simp only [fpuKh, ho, hka] at h
+      exact ⟨x', h, rfl, rfl, rfl⟩
+    · cases ko <;> first | (simp only [fpuKh, ho, hka] at h; exact ⟨x', h, rfl, rfl, rfl⟩) | skip
+      rename_i t0
+      simp only [fpuKh, ho, hka] at h
+      by_cases hp : p = a
+      · subst hp
+        simp only [Function.update_self, Option.some.injEq, KernelObject.tcb.injEq] at h
+        subst h
+        exact ⟨t0, hka, rfl, rfl, rfl⟩
+      · rw [Function.update_of_ne hp] at h
+        exact ⟨x', h, rfl, rfl, rfl⟩
+
+theorem fpuKh_fwd {σ : State DetExt} {p : ObjRef} {x : Tcb} (h : σ.kheap p = some (.tcb x)) :
+    ∃ x', fpuKh σ p = some (.tcb x') ∧ x'.tcbDomain = x.tcbDomain ∧ x'.tcbPriority = x.tcbPriority := by
+  rcases ho : σ.archState.armCurrentFpuOwner with _ | a
+  · simp only [fpuKh, ho]
+    exact ⟨x, h, rfl, rfl⟩
+  · rcases hka : σ.kheap a with _ | ko
+    · simp only [fpuKh, ho, hka]
+      exact ⟨x, h, rfl, rfl⟩
+    · cases ko <;> first | (simp only [fpuKh, ho, hka]; exact ⟨x, h, rfl, rfl⟩) | skip
+      rename_i t0
+      simp only [fpuKh, ho, hka]
+      by_cases hp : p = a
+      · subst hp
+        rw [hka] at h
+        simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+        subst h
+        exact ⟨fpuTcb σ.machineState.fpuState t0, by simp, rfl, rfl⟩
+      · exact ⟨x, by rw [Function.update_of_ne hp]; exact h, rfl, rfl⟩
+
 /-! ### `chooseThread` -/
 
 theorem StatesEquivFor.ctR {P : ObjRef → Prop} {Q : Irq → Prop} {R : Asid → Prop} {S : Domain → Prop} {s t : State DetExt}
@@ -214,14 +271,14 @@ theorem silent_of_dom {aag : PASA L} {l : L} {σ : State DetExt} {d : Domain}
   ⟨fun hr => hd.1 ⟨_, hx ▸ hdm p x hk, hr⟩, fun ⟨hc, hr⟩ => hd.2 ⟨hc, _, hx ▸ hdm p x hk, hr⟩⟩
 
 /-- The thread `chooseThread` picks (when a queue of the current domain is not empty) is a TCB of that domain (`valid_queues` + `Max`). -/
-def PickDom (σ : State DetExt) : Prop :=
-  ¬ (∀ prio, σ.readyQueues σ.curDomain prio = []) →
-    ∃ x, σ.kheap (the (maxNonEmptyQueue (σ.readyQueues σ.curDomain)).head?) = some (.tcb x) ∧ x.tcbDomain = σ.curDomain
+def PickDom (σ : State DetExt) (d : Domain) : Prop :=
+  ¬ (∀ prio, σ.readyQueues d prio = []) →
+    ∃ x, σ.kheap (the (maxNonEmptyQueue (σ.readyQueues d)).head?) = some (.tcb x) ∧ x.tcbDomain = d
 
 /-- The single-state facts the `chooseThread` step needs (F1–F3 and the arch scope). -/
 structure ChIn (aag : PASA L) (l : L) (σ : State DetExt) : Prop where
   dom : ∀ p x, σ.kheap p = some (.tcb x) → aag.objAbs p ∈ aag.domainAbs x.tcbDomain
-  pick : PickDom σ
+  pick : ∀ d, PickDom σ d
   sw : σ.archState.armCurrentVcpu = none ∧ ∀ a x, σ.kheap a = some (.tcb x) → x.tcbArch.tcbVcpu = none ∧ TcbFlag.fpuDisabled ∈ x.tcbFlags
   fpu : FpuDom σ
   idle : Silent aag l σ.idleThread
@@ -239,7 +296,7 @@ theorem choose_unary (aag : PASA L) (l : L) {σ : State DetExt} (hI : ChIn aag l
     rw [e]
     obtain ⟨a, b⟩ := restSet_selfX aag l σ mr
     exact ⟨a.ctR _, b.ctR _, hI.idle, rfl, rfl, rfl, rfl, rfl⟩
-  · obtain ⟨x, hk, hdx⟩ := hI.pick hne
+  · obtain ⟨x, hk, hdx⟩ := hI.pick _ hne
     obtain ⟨-, a, mr, ka, e⟩ := guardedSwitchTo_eval hk (hI.swScope hk) h
     rw [e]
     have hs := silent_of_dom hI.dom hd hk hdx
@@ -261,7 +318,8 @@ theorem AffectsEquiv.ctBoth {aag : PASA L} {l : L} {s t : State DetExt} (h : Aff
 theorem choose_lock (aag : PASA L) (l : L) {s t : State DetExt} (hS : SchedEq aag s t) (hA : AffectsEquiv aag l s t) (hIs : ChIn aag l s)
     (hIt : ChIn aag l t) (hd : aag.DomainsDistinct) (hdr : aag.canReadDomain s.curDomain) (hidle : s.idleThread = t.idleThread)
     {x y : Unit × State DetExt} (hx : x ∈ ((chooseThread : SMonad DetExt Unit) s).1) (hy : y ∈ ((chooseThread : SMonad DetExt Unit) t).1) :
-    SchedEq aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 ∧ x.2.curThread = y.2.curThread ∧ x.2.curDomain = s.curDomain ∧ y.2.curDomain = t.curDomain ∧
+    SchedEq aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 ∧ (x.2.curThread = y.2.curThread ∧ (aag.canRead x.2.curThread ∨ Silent aag l x.2.curThread)) ∧
+      x.2.curDomain = s.curDomain ∧ y.2.curDomain = t.curDomain ∧
       x.2.curSc = s.curSc ∧ y.2.curSc = t.curSc ∧ x.2.consumedTime = s.consumedTime ∧ y.2.consumedTime = t.consumedTime ∧
       x.2.schedulerAction = s.schedulerAction ∧ y.2.schedulerAction = t.schedulerAction ∧ x.2.reprogramTimer = s.reprogramTimer ∧
       y.2.reprogramTimer = t.reprogramTimer := by
@@ -274,11 +332,11 @@ theorem choose_lock (aag : PASA L) (l : L) {s t : State DetExt} (hS : SchedEq aa
   · obtain ⟨mr, e1⟩ := idle_eval hIs.sw.1 h1
     obtain ⟨mr', e2⟩ := idle_eval hIt.sw.1 h2
     rw [e1, e2]
-    exact ⟨(hS.restSet mr mr').ctBoth _ _, (hA.restSet mr mr').ctBoth _ _, hidle, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨(hS.restSet mr mr').ctBoth _ _, (hA.restSet mr mr').ctBoth _ _, ⟨hidle, Or.inr hIs.idle⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · exact absurd (fun prio => by rw [← hq]; exact he prio) hne'
   · exact absurd (fun prio => by rw [hq]; exact he' prio) hne
-  · obtain ⟨xs, hks, hdxs⟩ := hIs.pick hne
-    obtain ⟨xt, hkt, hdxt⟩ := hIt.pick hne'
+  · obtain ⟨xs, hks, hdxs⟩ := hIs.pick _ hne
+    obtain ⟨xt, hkt, hdxt⟩ := hIt.pick _ hne'
     have hp : the (maxNonEmptyQueue (s.readyQueues s.curDomain)).head? = the (maxNonEmptyQueue (t.readyQueues t.curDomain)).head? := by rw [hq]
     rw [hp] at hks h1
     have hrd : aag.canRead (the (maxNonEmptyQueue (t.readyQueues t.curDomain)).head?) := by
@@ -302,7 +360,114 @@ theorem choose_lock (aag : PASA L) (l : L) {s t : State DetExt} (hS : SchedEq aa
     have hsw := hS.swF (mr := mr) (mr' := mr') ka ka'
     have hAsw := hA.swF (mr := mr) (mr' := mr') ka ka'
     refine ⟨(show SchedEq aag _ _ from fun c0 a0 => (rqMap_equiv (hsw c0 a0) (hAsw.setCA c0 a0) xs.tcbDomain xs.tcbPriority (tcbSchedDequeue _)).1).ctBoth _ _,
-      (hAsw.rqMapA xs.tcbDomain xs.tcbPriority (tcbSchedDequeue _)).ctBoth _ _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      (hAsw.rqMapA xs.tcbDomain xs.tcbPriority (tcbSchedDequeue _)).ctBoth _ _, ⟨rfl, Or.inl hrd⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- The current thread after a scheduling step: the same readable-or-silent thread in both runs, or silent in both. -/
+def CtOut (aag : PASA L) (l : L) (a b : ObjRef) : Prop := (a = b ∧ (aag.canRead a ∨ Silent aag l a)) ∨ (Silent aag l a ∧ Silent aag l b)
+
+theorem ChIn.nd2 {aag : PASA L} {l : L} {σ : State DetExt} (h : ChIn aag l σ) (mr : MachineStateRest) :
+    ChIn aag l (wuReset (ndF (Fl4ProofsA64.P4.fpuOff σ mr))) where
+  dom := fun p x' hk => by
+    obtain ⟨x, hx, hd, -⟩ := fpuKh_inv (σ := σ) (p := p) (x' := x') hk
+    rw [hd]
+    exact h.dom p x hx
+  pick := fun d hne => by
+    obtain ⟨x, hx, hdx⟩ := h.pick d hne
+    obtain ⟨x', hx', hd', -⟩ := fpuKh_fwd hx
+    exact ⟨x', hx', hd'.trans hdx⟩
+  sw := ⟨h.sw.1, fun a x' hk => by
+    obtain ⟨x, hx, -, hv, hf⟩ := fpuKh_inv (σ := σ) (p := a) (x' := x') hk
+    rw [hv, hf]
+    exact h.sw.2 a x hx⟩
+  fpu := fun o ho => absurd ho (by simp [wuReset, ndF, Fl4ProofsA64.P4.fpuOff])
+  idle := h.idle
+
+/-- **`chooseThread` in two runs**: lock-step in a readable domain, each run to its own start in a silent one (`hcls`: every domain is one or the other). -/
+theorem choose_rr (aag : PASA L) (l : L) {s t : State DetExt} (hS : SchedEq aag s t) (hA : AffectsEquiv aag l s t) (hIs : ChIn aag l s)
+    (hIt : ChIn aag l t) (hd : aag.DomainsDistinct) (hcls : ∀ d, aag.canReadDomain d ∨ DomSil aag l d) (hidle : s.idleThread = t.idleThread)
+    {c c' : Unit × State DetExt} (hc : c ∈ ((chooseThread : SMonad DetExt Unit) s).1) (hc' : c' ∈ ((chooseThread : SMonad DetExt Unit) t).1) :
+    SchedEq aag c.2 c'.2 ∧ AffectsEquiv aag l c.2 c'.2 ∧ CtOut aag l c.2.curThread c'.2.curThread ∧ c.2.curSc = s.curSc ∧ c'.2.curSc = t.curSc ∧
+      c.2.consumedTime = s.consumedTime ∧ c'.2.consumedTime = t.consumedTime ∧ c.2.reprogramTimer = s.reprogramTimer ∧
+      c'.2.reprogramTimer = t.reprogramTimer := by
+  rcases hcls s.curDomain with hr | hsil
+  · obtain ⟨e, a, ct, -, -, cs, cs', cn, cn', -, -, rp, rp'⟩ := choose_lock aag l hS hA hIs hIt hd hr hidle hc hc'
+    exact ⟨e, a, Or.inl ct, cs, cs', cn, cn', rp, rp'⟩
+  · have hdt : s.curDomain = t.curDomain := (hS 0 .resumeCurThread).curDomain
+    have hsil' : DomSil aag l t.curDomain := by rw [← hdt]; exact hsil
+    obtain ⟨e1, a1, s1, -, cs1, cn1, -, rp1⟩ := choose_unary aag l hIs hsil hc
+    obtain ⟨e2, a2, s2, -, cs2, cn2, -, rp2⟩ := choose_unary aag l hIt hsil' hc'
+    exact ⟨(e1.symm.trans hS).trans e2, (a1.symm.trans hA).trans a2, Or.inr ⟨s1, s2⟩, cs1, cs2, cn1, cn2, rp1, rp2⟩
+
+/-- **`scheduleChooseNewThread` in two runs**: when the domain time is up (equal in both runs) `archPrepareNextDomain` and `nextDomain` run in lock-step (the schedule
+key is equal), then `chooseThread` in the new domain (`choose_rr`), then the action is `resumeCurThread`. -/
+theorem scn_rr (aag : PASA L) (l : L) {s t : State DetExt} (hS : SchedEq aag s t) (hA : AffectsEquiv aag l s t) (hIs : ChIn aag l s)
+    (hIt : ChIn aag l t) (hd : aag.DomainsDistinct) (hcls : ∀ d, aag.canReadDomain d ∨ DomSil aag l d) (hidle : s.idleThread = t.idleThread)
+    {x y : Unit × State DetExt} (hx : x ∈ ((scheduleChooseNewThread : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((scheduleChooseNewThread : SMonad DetExt Unit) t).1) :
+    SchedEq aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 ∧ CtOut aag l x.2.curThread y.2.curThread ∧ x.2.schedulerAction = .resumeCurThread ∧
+      y.2.schedulerAction = .resumeCurThread ∧ x.2.curSc = s.curSc ∧ y.2.curSc = t.curSc ∧ x.2.consumedTime = s.consumedTime ∧
+      y.2.consumedTime = t.consumedTime ∧ x.2.reprogramTimer = (if s.domainTime = 0 then true else s.reprogramTimer) ∧
+      y.2.reprogramTimer = (if t.domainTime = 0 then true else t.reprogramTimer) := by
+  have hdtm : s.domainTime = t.domainTime := (hS 0 .resumeCurThread).domainTime
+  unfold scheduleChooseNewThread at hx hy
+  obtain ⟨a1, ha1, h1⟩ := bind_mem hx
+  obtain ⟨b1, hb1, g1⟩ := bind_mem hy
+  have e1 : a1 = (s.domainTime, s) := ha1
+  have f1 : b1 = (t.domainTime, t) := hb1
+  rw [e1] at h1
+  rw [f1] at g1
+  dsimp only at h1 g1
+  obtain ⟨a2, ha2, h2⟩ := bind_mem h1
+  obtain ⟨b2, hb2, g2⟩ := bind_mem g1
+  obtain ⟨c, hc, h3⟩ := bind_mem h2
+  obtain ⟨c', hc', g3⟩ := bind_mem g2
+  have ex : x = ((), { c.2 with schedulerAction := .resumeCurThread }) := h3
+  have ey : y = ((), { c'.2 with schedulerAction := .resumeCurThread }) := g3
+  have fin : SchedEq aag c.2 c'.2 → AffectsEquiv aag l c.2 c'.2 → SchedEq aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := fun e a => by
+    rw [ex, ey]
+    exact ⟨((e.actUpd _).symm.actUpd _).symm, a.schedUpd_any _ _⟩
+  by_cases hz : s.domainTime = 0
+  · have hz' : t.domainTime = 0 := hdtm ▸ hz
+    obtain ⟨-, hb⟩ := (when_memS ha2).resolve_right (fun h => h.1 hz)
+    obtain ⟨-, hb'⟩ := (when_memS hb2).resolve_right (fun h => h.1 hz')
+    obtain ⟨p1, hp1, hp2⟩ := bind_mem hb
+    obtain ⟨q1, hq1, hq2⟩ := bind_mem hb'
+    obtain ⟨mr, ep⟩ := archPrepareNextDomain_eval hIs.sw.1 hp1
+    obtain ⟨mr', eq⟩ := archPrepareNextDomain_eval hIt.sw.1 hq1
+    rw [ep] at hp2
+    rw [eq] at hq2
+    have en := nextDomain_eval hp2
+    have en' := nextDomain_eval hq2
+    rw [en] at hc
+    rw [en'] at hc'
+    obtain ⟨e, a, ct, cs, cs', cn, cn', rp, rp'⟩ := choose_rr aag l ((hS.fpuOff mr mr').nd2) ((hA.fpuOff mr mr').nd2) (hIs.nd2 mr) (hIt.nd2 mr')
+      hd hcls hidle hc hc'
+    obtain ⟨f1, f2⟩ := fin e a
+    rw [if_pos hz, if_pos hz']
+    refine ⟨f1, f2, ?_, by rw [ex], by rw [ey], ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [ex, ey]; exact ct
+    · rw [ex]; exact cs
+    · rw [ey]; exact cs'
+    · rw [ex]; exact cn
+    · rw [ey]; exact cn'
+    · rw [ex]; exact rp
+    · rw [ey]; exact rp'
+  · have hz' : ¬ t.domainTime = 0 := fun h => hz (hdtm ▸ h)
+    obtain ⟨-, e2⟩ := (when_memS ha2).resolve_left (fun h => hz h.1)
+    obtain ⟨-, e2'⟩ := (when_memS hb2).resolve_left (fun h => hz' h.1)
+    rw [e2] at hc
+    rw [e2'] at hc'
+    obtain ⟨e, a, ct, cs, cs', cn, cn', rp, rp'⟩ := choose_rr aag l hS hA hIs hIt hd hcls hidle hc hc'
+    obtain ⟨f1, f2⟩ := fin e a
+    rw [if_neg hz, if_neg hz']
+    refine ⟨f1, f2, ?_, by rw [ex], by rw [ey], ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [ex, ey]; exact ct
+    · rw [ex]; exact cs
+    · rw [ey]; exact cs'
+    · rw [ex]; exact cn
+    · rw [ey]; exact cn'
+    · rw [ex]; exact rp
+    · rw [ey]; exact rp'
 
 end
 
