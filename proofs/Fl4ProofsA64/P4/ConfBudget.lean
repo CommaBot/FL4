@@ -293,7 +293,7 @@ theorem stsAct_rr (aag : PASA L) (l : L) {a b : State DetExt} (hI : ReadsEquiv a
     exact ⟨hI, hA⟩
 
 /-- **`setThreadState` of a readable thread** respects the equivalence (the new state equal in both runs; the scheduler action decided by `schedulable`, which agrees). -/
-theorem setThreadState_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {p : ObjRef}
+theorem setThreadState_rrb (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {p : ObjRef}
     (hp : aag.canRead p) {xs : Tcb} (hs : s.kheap p = some (.tcb xs)) (hsc : ∀ sc, xs.tcbSchedContext = some sc → aag.canRead sc)
     (ts : ThreadState) {x y : Unit × State DetExt} (hx : x ∈ ((setThreadState p ts : SMonad DetExt Unit) s).1)
     (hy : y ∈ ((setThreadState p ts : SMonad DetExt Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
@@ -338,7 +338,7 @@ theorem checkBudgetRestart_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : 
   rw [ex, ey]
   rcases when_memT hw with ⟨hc1, hm⟩ | ⟨hc1, e⟩ <;> rcases when_memT hw' with ⟨hc2, hm'⟩ | ⟨hc2, e'⟩
   · obtain ⟨xs, hks, -⟩ := threadGet_memZ hst
-    obtain ⟨hI2, hA2⟩ := setThreadState_rr aag l hI1 hA1 hcr hks (hscr' xs hks) _ hm hm'
+    obtain ⟨hI2, hA2⟩ := setThreadState_rrb aag l hI1 hA1 hcr hks (hscr' xs hks) _ hm hm'
     exact ⟨rfl, hI2, hA2⟩
   · exact absurd hc1 hc2
   · exact absurd hc2 hc1
