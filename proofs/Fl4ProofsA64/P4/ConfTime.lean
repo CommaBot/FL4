@@ -7,6 +7,7 @@ import Fl4ProofsA64.P4.ConfInvTop
 import Fl4ProofsA64.P4.ConfInvCdtList
 import Fl4ProofsA64.P4.ConfInvPreempt
 import Fl4ProofsA64.P4.ConfSchedCtx
+import Fl4ProofsA64.P4.ConfRelQueue
 
 namespace Fl4ProofsA64.P4
 
@@ -450,6 +451,83 @@ theorem agree_etValid {aag : PASA L} {l : L} {s t : State DetExt} (hI : ReadsEqu
   · cases ts <;> first
       | exact agree_isValidTimeoutHandler hI hA hc
       | (rename_i st; cases st; exact absurd rfl h)
+
+theorem agree_getScObjRef {s t : State DetExt} {f : SchedContext → Option ObjRef} {p : ObjRef} (h : s.kheap p = t.kheap p) :
+    Agree s t (getScObjRef f p : SMonad DetExt (Option ObjRef)) := by
+  unfold getScObjRef
+  exact (Agree.getSchedContext h).bind fun _ => Agree.pure s t _
+
+theorem agree_assertOpt {α : Type} {s t : State DetExt} (o : Option α) : Agree s t (NonDet.assertOpt o : SMonad DetExt α) := by
+  cases o with
+  | none => exact fun x hx => absurd (show x ∈ (∅ : Set (α × State DetExt)) from hx) (Set.notMem_empty _)
+  | some a => exact Agree.pure s t a
+
+/-- The premises of `postpone`/`tcbReleaseEnqueue_rr` for one run: the context's bound thread is readable, the release queue is sorted, and a readable
+thread reads a readable context. -/
+def PostponePre (aag : PASA L) (l : L) (σ : State DetExt) : Prop :=
+  (∀ sc n tp, σ.kheap σ.curSc = some (.schedContext sc n) → sc.scTcb = some tp → aag.canRead tp) ∧ RelSorted σ ∧ SchedRead aag l σ
+
+/-- The release-queue premises only look at the heap and the release queue. -/
+theorem relPre_congr (aag : PASA L) (l : L) {σ τ : State DetExt} (hk : σ.kheap = τ.kheap) (hq : σ.releaseQueue = τ.releaseQueue)
+    (h : RelSorted σ ∧ SchedRead aag l σ) : RelSorted τ ∧ SchedRead aag l τ := by
+  have ea : ∀ a, readTcbReadyTime (Z := DetExt) a σ = readTcbReadyTime (Z := DetExt) a τ :=
+    fun a => rtOf_congr (congrFun hk a) (fun sc _ => congrFun hk sc)
+  have hT : ∀ y, threadRead Tcb.tcbSchedContext y σ = threadRead Tcb.tcbSchedContext y τ := fun y => by
+    unfold threadRead Lookup.oliftM
+    show (getTcb y σ).bind (fun a => some a.tcbSchedContext) = (getTcb y τ).bind (fun a => some a.tcbSchedContext)
+    rw [show getTcb (Z := DetExt) y σ = getTcb y τ by simp [getTcb, readObject, congrFun hk y]]
+  refine ⟨?_, fun y sc hy => h.2 y sc (by rw [hT y]; exact hy)⟩
+  unfold RelSorted
+  rw [← hq]
+  exact h.1.imp fun {a b} hab => by rw [← ea a, ← ea b]; exact hab
+
+/-- **`postpone` of a readable scheduling context** respects the equivalence (dequeue from the ready queue, insert into the release queue, set the timer flag);
+the heap and scheduler action are unchanged. -/
+theorem postpone_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {p : ObjRef}
+    (hp : aag.canRead p) (hbt : ∀ sc n tp, s.kheap p = some (.schedContext sc n) → sc.scTcb = some tp → aag.canRead tp)
+    (hrs : RelSorted s ∧ SchedRead aag l s) (hrt : RelSorted t ∧ SchedRead aag l t) {x y : Unit × State DetExt}
+    (hx : x ∈ ((postpone p : SMonad DetExt Unit) s).1) (hy : y ∈ ((postpone p : SMonad DetExt Unit) t).1) :
+    ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 ∧ x.2.kheap = s.kheap ∧ x.2.schedulerAction = s.schedulerAction ∧
+      y.2.kheap = t.kheap ∧ y.2.schedulerAction = t.schedulerAction := by
+  have hkp : s.kheap p = t.kheap p := kheap_eq_of_obs hI hA (Or.inl hp)
+  unfold postpone at hx hy
+  refine Agree.rrb (P := RRF aag l s t) (agree_getScObjRef hkp) ?_ x hx y hy
+  intro o ho ho' x hx y hy
+  refine Agree.rrb (P := RRF aag l s t) (agree_assertOpt o) ?_ x hx y hy
+  intro tp htp htp' x hx y hy
+  have hot : o = some tp := (assertOpt_memZ htp).1
+  obtain ⟨sc, n, hk, he⟩ := getScObjRef_memC ho
+  have hcan : aag.canRead tp := hbt sc n tp hk (by have := (Prod.mk.inj he).1; rw [hot] at this; exact this.symm)
+  obtain ⟨u, hu, hx2⟩ := bind_mem hx
+  obtain ⟨u', hu', hy2⟩ := bind_mem hy
+  have hxt : ∃ xs, s.kheap tp = some (.tcb xs) := by
+    by_contra hne
+    push_neg at hne
+    obtain ⟨⟨a, b⟩, hz, -⟩ := bind_mem (m := threadGet Tcb.tcbDomain tp) (by unfold tcbSchedAction at hu; exact hu)
+    obtain ⟨xt, hk', -⟩ := threadGet_memZ hz
+    exact hne xt hk'
+  obtain ⟨xs, hkt⟩ := hxt
+  have hkt' : t.kheap tp = some (.tcb xs) := by rw [← kheap_eq_of_obs hI hA (Or.inl hcan)]; exact hkt
+  rw [tcbSchedAction_eq _ hkt] at hu
+  rw [tcbSchedAction_eq _ hkt'] at hu'
+  have eu := Set.mem_singleton_iff.mp hu
+  have eu' := Set.mem_singleton_iff.mp hu'
+  rw [eu] at hx2
+  rw [eu'] at hy2
+  obtain ⟨hI2, hA2⟩ := rqMap_equiv hI hA xs.tcbDomain xs.tcbPriority (tcbSchedDequeue tp)
+  obtain ⟨v, hv, hx3⟩ := bind_mem hx2
+  obtain ⟨v', hv', hy3⟩ := bind_mem hy2
+  obtain ⟨-, hI3, hA3⟩ := tcbReleaseEnqueue_rr aag l tp _ _ hI2 hA2 (relPre_congr aag l (σ := s) rfl rfl hrs) (relPre_congr aag l (σ := t) rfl rfl hrt) v hv v' hv'
+  obtain ⟨-, b, hvb⟩ := tcbReleaseEnqueue_run tp _ v.1 v.2 hv
+  obtain ⟨-, b', hvb'⟩ := tcbReleaseEnqueue_run tp _ v'.1 v'.2 hv'
+  have ex : x = ((), { v.2 with reprogramTimer := true }) := hx3
+  have ey : y = ((), { v'.2 with reprogramTimer := true }) := hy3
+  rw [ex, ey]
+  refine ⟨hI3.rtSet true true, hA3.rtSet true true, ?_, ?_, ?_, ?_⟩
+  · show v.2.kheap = s.kheap; rw [hvb]; rfl
+  · show v.2.schedulerAction = s.schedulerAction; rw [hvb]; rfl
+  · show v'.2.kheap = t.kheap; rw [hvb']; rfl
+  · show v'.2.schedulerAction = t.schedulerAction; rw [hvb']; rfl
 
 /-- What `endTimeslice` does after the timeout-fault test. -/
 def etRest (canTimeout rr : Bool) (scPtr ct : ObjRef) (valid : Bool) : SMonad DetExt Unit :=
