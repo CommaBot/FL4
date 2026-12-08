@@ -25,12 +25,29 @@ theorem setReplySc_eq' {σ : State Unit} {p : ObjRef} {x : Reply} (v : Option Ob
   rw [nd_bind_one (getReply_eq hk)]
   exact setReply_eq _ hk
 
-/-- `bindScReply sc r` on a context with an empty reply stack. -/
+/-- The old stack of the context `c` is well-formed for pushing `r`: its head is another Reply object that exists in `σ`. -/
+def StackOk (r : ObjRef) (c : SchedContext) (σ : State Unit) : Prop :=
+  ∀ r0 rs, c.scReplies = r0 :: rs → r0 ≠ r ∧ ∃ y0, σ.kheap r0 = some (.reply y0)
+
+/-- `bind_sc_reply`: the old head loses its context link. -/
+def clearOld (σ : State Unit) (c : SchedContext) : State Unit :=
+  match c.scReplies with
+  | [] => σ
+  | r0 :: _ => updK σ r0 (.reply { replyAt σ r0 with replySc := none })
+
+/-- `bindScReply sc r`: the old head (if any) forgets the context, `r` is pushed and linked. -/
 def bindStep (σ : State Unit) (sc r : ObjRef) (c : SchedContext) (n : Nat) (y : Reply) : State Unit :=
-  updK (updK σ sc (.schedContext { c with scReplies := [r] } n)) r (.reply { y with replySc := some sc })
+  updK (updK (clearOld σ c) sc (.schedContext { c with scReplies := r :: c.scReplies } n)) r (.reply { y with replySc := some sc })
+
+theorem clearOld_kheap {σ : State Unit} {c : SchedContext} {x : ObjRef} (hx : ∀ r0 rs, c.scReplies = r0 :: rs → x ≠ r0) :
+    (clearOld σ c).kheap x = σ.kheap x := by
+  unfold clearOld
+  cases h : c.scReplies with
+  | nil => rfl
+  | cons r0 rs => dsimp only; rw [updK_kheap, Function.update_of_ne (hx r0 rs h)]
 
 theorem bindScReply_eq {σ : State Unit} {sc r : ObjRef} {c : SchedContext} {n : Nat} {y : Reply}
-    (hsc : σ.kheap sc = some (.schedContext c n)) (hs : c.scReplies = []) (hy : σ.kheap r = some (.reply y)) :
+    (hsc : σ.kheap sc = some (.schedContext c n)) (hs : StackOk r c σ) (hy : σ.kheap r = some (.reply y)) :
     bindScReply (Z := Unit) sc r σ = ({((), bindStep σ sc r c n y)}, False) := by
   have rsc : r ≠ sc := fun e => by rw [e, hsc] at hy; cases hy
   have hl : NonDet.liftM SchedContext.scReplies (getSchedContext (Z := Unit) sc) σ = ({(c.scReplies, σ)}, False) := by
@@ -39,13 +56,30 @@ theorem bindScReply_eq {σ : State Unit} {sc r : ObjRef} {c : SchedContext} {n :
     rfl
   unfold bindScReply
   rw [nd_bind_one hl]
-  dsimp only
-  rw [hs]
-  simp only [nd_pure_bind']
-  refine (nd_bind_one (updateSchedContext_eq _ hsc) _).trans ?_
-  have hy' : (updK σ sc (.schedContext (scRepliesUpdate (fun _ => [r]) c) n)).kheap r = some (.reply y) := by
-    rw [updK_kheap, Function.update_of_ne rsc]; exact hy
-  exact (setReplySc_eq' _ hy').trans rfl
+  unfold bindStep clearOld
+  cases hc : c.scReplies with
+  | nil =>
+    simp only [nd_pure_bind']
+    refine (nd_bind_one (updateSchedContext_eq _ hsc) _).trans ?_
+    have hy' : (updK σ sc (.schedContext (scRepliesUpdate (fun _ => r :: c.scReplies) c) n)).kheap r = some (.reply y) := by
+      rw [updK_kheap, Function.update_of_ne rsc]; exact hy
+    rw [hc] at hy' ⊢
+    exact (setReplySc_eq' _ hy').trans rfl
+  | cons r0 rs =>
+    obtain ⟨r0r, y0, hy0⟩ := hs r0 rs hc
+    have r0sc : r0 ≠ sc := fun e => by rw [e, hsc] at hy0; cases hy0
+    have hy0' : replyAt σ r0 = y0 := by simp only [replyAt, hy0]
+    simp only [nd_pure_bind']
+    rw [nd_bind_one (setReplySc_eq' none hy0)]
+    have hsc1 : (updK σ r0 (.reply { y0 with replySc := none })).kheap sc = some (.schedContext c n) := by
+      rw [updK_kheap, Function.update_of_ne r0sc.symm]; exact hsc
+    refine (nd_bind_one (updateSchedContext_eq _ hsc1) _).trans ?_
+    have hy' : (updK (updK σ r0 (.reply { y0 with replySc := none })) sc
+        (.schedContext (scRepliesUpdate (fun _ => r :: c.scReplies) c) n)).kheap r = some (.reply y) := by
+      rw [updK_kheap, Function.update_of_ne rsc, updK_kheap, Function.update_of_ne r0r.symm]; exact hy
+    rw [hc] at hy' ⊢
+    rw [hy0']
+    exact (setReplySc_eq' _ hy').trans rfl
 
 theorem blockStep_noSwitch {σ : State Unit} (h : NoSwitch σ) (t : ObjRef) (x : Tcb) (ts : ThreadState) :
     NoSwitch (blockStep σ t x ts) := by
