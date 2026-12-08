@@ -424,7 +424,12 @@ theorem readScActive_trunc (p : ObjRef) (s : State DetExt) :
 theorem readScRefillSufficient_trunc (p : ObjRef) (u : Ticks) (s : State DetExt) :
     readScRefillSufficient (Z := Unit) p u (trunc s) = readScRefillSufficient (Z := DetExt) p u s := by
   unfold readScRefillSufficient readRefillHead
-  simp [Bind.bind, ReaderT.bind, Option.bind, readSchedContext_trunc, Lookup.oreturn, Lookup.oassert, Lookup.ofail, apply_ite]
+  simp only [Bind.bind, ReaderT.bind, Option.bind, readSchedContext_trunc]
+  cases hh : readSchedContext (Z := DetExt) p s with
+  | none => simp
+  | some sc =>
+    by_cases hr : sc.scRefills = [] <;>
+      simp [hr, Lookup.oreturn, Lookup.oassert, Lookup.ofail]
 
 theorem tsl_updateTimeStamp : TS (updateTimeStamp : SMonad DetExt Unit) updateTimeStamp := by
   unfold updateTimeStamp; tsim
