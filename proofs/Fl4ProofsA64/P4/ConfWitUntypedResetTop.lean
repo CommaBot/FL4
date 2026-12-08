@@ -128,6 +128,10 @@ theorem urs_reset (o : Notification) (hrc : 4 < resetChunkBits) : ((Except.ok ()
   rw [if_pos (Or.inr hrc)]
   exact mem_bindE_okD (mem_liftED cl) (mem_liftED ap)
 
+/-- The witness premise `4 < resetChunkBits` (its region of `2^4` bytes is reset in one step) gives the `hcb3` that `resetUntypedCap_step`, `perf_reset` and `handleInvocation_rr5` take.
+`kernelConfig` is opaque, so neither bound is provable; the build configuration has `resetChunkBits = 8`. -/
+theorem urs_hcb3 (hrc : 4 < resetChunkBits) : 3 ≤ resetChunkBits := Nat.le_of_lt (Nat.lt_of_succ_lt hrc)
+
 /-- **The witness**: `RstPre` holds in two different states, `resetUntypedCap` runs in both (the byte at `16` is cleared), `resetUntypedCap_rr` relates the outcomes, and they differ. -/
 theorem urs_witness (hrc : 4 < resetChunkBits) :
     let P := fun σ : State DetExt => RstPre aagC (fun σ => aagC.canRead σ.curSc) (.invokeUntyped (.retype csSlot true 16 16 .endpointObject 0 [] false)) σ
@@ -143,7 +147,7 @@ theorem urs_witness (hrc : 4 < resetChunkBits) :
   have pre : ∀ n, (n = nIdle ∨ n = nAct) → P (ursS n) := fun n h => ⟨⟨canRead_of_owned own, fun d hd => by simp at hd⟩, own,
     pasRefined_trunc.1 (wit_refinedD ((ursK_wit n h).of_eq rfl rfl rfl rfl)), rc, false, 16, 4, 8, cap n, hg⟩
   have post : ∀ n, (n = nIdle ∨ n = nAct) → PasRefined aagC (ursF n) := fun n h =>
-    (resetUntypedCap_step (pre n h).2.2.1 own (cap n) hg (by omega) (urs_reset n hrc)).2
+    (resetUntypedCap_step (pre n h).2.2.1 own (cap n) hg (urs_hcb3 hrc) (urs_reset n hrc)).2
   have rr := resetUntypedCap_rr aagC ExL.lo ursS_pair.1 ursS_pair.2 (p := 4) (cref := [false]) (canRead_of_owned own) rc _ (urs_reset nIdle hrc) _ (urs_reset nAct hrc)
   have ne : ∀ f : Notification → State DetExt, (∀ n, (f n).kheap 0 = some (.notification n)) → f nIdle ≠ f nAct := fun f hf h =>
     pair_ne (KernelObject.notification.inj (Option.some.inj ((hf _).symm.trans ((congrArg (fun σ : State DetExt => σ.kheap 0) h).trans (hf _)))))
