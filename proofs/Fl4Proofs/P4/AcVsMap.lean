@@ -496,6 +496,113 @@ theorem asidAssign_step {σ : State Z} (hp : PasRefined aag σ) {asid : Asid} {p
     rw [hAbs a hta hla, hr]
     exact P1.wf.2.1 _
 
+/-! ### Linking a table (`[J-x86-link]`) -/
+
+/-- The VSpace object `ko'` is `ko` with one more table edge, to `t'` (everything else is `VsObjReach`'s). -/
+structure VsObjLink (ko ko' : KernelObject) (t' : ObjRef) : Prop where
+  vs : IsVsObj ko ∧ IsVsObj ko'
+  table : ∀ p, VsTable ko' p → VsTable ko p ∨ p = t'
+  poolEnt : ∀ r, PoolEnt ko' r → PoolEnt ko r
+  pool : ∀ f' f, ko' = .archObj (.asidPool f') → ko = .archObj (.asidPool f) → ∀ lo v, f' lo = some v → f lo = some v
+  isPool : ∀ f', ko' = .archObj (.asidPool f') → ∃ f, ko = .archObj (.asidPool f)
+
+/-- **`[J-x86-link]`**: the linked table `kot` has no table children and no pool entries (a fresh table), so linking it adds only itself to the reach. -/
+def FreshTab (kot : KernelObject) : Prop := (∀ p, ¬ VsTable kot p) ∧ ∀ r, ¬ PoolEnt kot r
+
+theorem VsReach.of_linkAdd {σ σ' : State Z} {b t' : ObjRef} {ko ko' kot : KernelObject} (hold : σ.kheap b = some ko)
+    (hk : σ'.kheap = Function.update σ.kheap b (some ko')) (ha : σ'.archState.x64AsidTable = σ.archState.x64AsidTable)
+    (hne : b ≠ t') (hkt : σ.kheap t' = some kot) (hfr : FreshTab kot) (h : VsObjLink ko ko' t') {q : ObjRef}
+    (hr : VsReach σ' q) : VsReach σ q ∨ q = t' := by
+  have ht' : σ'.kheap t' = some kot := by rw [hk, Function.update_of_ne (Ne.symm hne)]; exact hkt
+  induction hr with
+  | pool hi p f hp hf =>
+    by_cases hpp : p = b
+    · subst hpp
+      rw [hk, Function.update_self] at hf
+      obtain ⟨f1, e1⟩ := h.isPool f (Option.some.inj hf).symm.symm
+      exact Or.inl (.pool hi p f1 (by rw [← ha]; exact hp) (by rw [hold, e1]))
+    · rw [hk, Function.update_of_ne hpp] at hf
+      exact Or.inl (.pool hi p f (by rw [← ha]; exact hp) hf)
+  | root pl r1 ko0 hpl hkpl hpe ih =>
+    rcases ih with ih | ih
+    · by_cases hpp : pl = b
+      · subst hpp
+        rw [hk, Function.update_self] at hkpl
+        cases hkpl
+        exact Or.inl (.root pl r1 ko ih hold (h.poolEnt r1 hpe))
+      · rw [hk, Function.update_of_ne hpp] at hkpl
+        exact Or.inl (.root pl r1 ko0 ih hkpl hpe)
+    · subst ih
+      rw [ht'] at hkpl
+      cases hkpl
+      exact absurd hpe (hfr.2 r1)
+  | child q' p ko0 hq' hkq ht ih =>
+    rcases ih with ih | ih
+    · by_cases hqq : q' = b
+      · subst hqq
+        rw [hk, Function.update_self] at hkq
+        cases hkq
+        rcases h.table p ht with ht1 | ht1
+        · exact Or.inl (.child q' p ko ih hold ht1)
+        · exact Or.inr ht1
+      · rw [hk, Function.update_of_ne hqq] at hkq
+        exact Or.inl (.child q' p ko0 ih hkq ht)
+    · subst ih
+      rw [ht'] at hkq
+      cases hkq
+      exact absurd ht (hfr.1 p)
+
+/-- **`PasRefined` after linking a fresh table `t'` into a subject table** (the map direction with a new table edge): the new `VsEdge`s of `ko'` and the edges of the
+fresh table are in the policy at the right labels. -/
+theorem PasRefined.of_vsLink {σ σ' : State Z} {b t' : ObjRef} {ko ko' kot : KernelObject} (hp : PasRefined aag σ)
+    (hold : σ.kheap b = some ko) (hk : σ'.kheap = Function.update σ.kheap b (some ko'))
+    (ha : σ'.archState.x64AsidTable = σ.archState.x64AsidTable) (hc : σ'.cdt = σ.cdt)
+    (hi : σ'.interruptIrqNode = σ.interruptIrqNode) (hne : b ≠ t') (hkt : σ.kheap t' = some kot) (hfr : FreshTab kot)
+    (h : VsObjLink ko ko' t')
+    (hedge : ∀ x ∈ VsEdge ko', x ∈ VsEdge ko ∨ (aag.objAbs b, x.2, aag.objAbs x.1) ∈ aag.policy)
+    (hlink : ∀ x ∈ VsEdge kot, (aag.objAbs t', x.2, aag.objAbs x.1) ∈ aag.policy) : PasRefined aag σ' := by
+  have nv : NvEq σ σ' := fun q ko0 hn => by
+    by_cases hq : q = b
+    · subst hq
+      rw [hk, Function.update_self, hold]
+      constructor
+      · intro e; exact absurd (Option.some.inj e ▸ h.vs.2) hn
+      · intro e; exact absurd (Option.some.inj e ▸ h.vs.1) hn
+    · rw [hk, Function.update_of_ne hq]
+  have ht' : σ'.kheap t' = some kot := by rw [hk, Function.update_of_ne (Ne.symm hne)]; exact hkt
+  refine PasRefined.of_vsGrow hp nv hc hi (fun q x hx => ?_)
+    (fun hi' p0 hp0 => Or.inl (by rw [← ha]; exact hp0)) (fun asid pp root f ht hf he => ?_)
+  · obtain ⟨ko0, hr, hq, hxe⟩ := hx
+    rcases VsReach.of_linkAdd hold hk ha hne hkt hfr h hr with hr0 | hqt
+    · by_cases hqp : q = b
+      · subst hqp
+        rw [hk, Function.update_self] at hq
+        cases hq
+        rcases hedge x hxe with h1 | h1
+        · exact Or.inl ⟨ko, hr0, hold, h1⟩
+        · exact Or.inr h1
+      · rw [hk, Function.update_of_ne hqp] at hq
+        exact Or.inl ⟨ko0, hr0, hq, hxe⟩
+    · subst hqt
+      rw [ht'] at hq
+      cases hq
+      exact Or.inr (hlink x hxe)
+  · refine Or.inl ⟨by rw [← ha]; exact ht, ?_⟩
+    by_cases hpp : pp = b
+    · subst hpp
+      rw [hk, Function.update_self] at hf
+      have e := (Option.some.inj hf).symm
+      obtain ⟨f0, e0⟩ := h.isPool f e.symm
+      refine ⟨f0, by rw [hold, e0], ?_⟩
+      cases hf1 : f (asidLowBitsOf asid) with
+      | none => rw [hf1] at he; simp [nativeAsidRoot] at he
+      | some w =>
+        rw [h.pool f f0 e.symm e0 _ w hf1]
+        rw [hf1] at he
+        exact he
+    · rw [hk, Function.update_of_ne hpp] at hf
+      exact ⟨f, hf, he⟩
+
 end
 
 end Fl4Proofs.P4
