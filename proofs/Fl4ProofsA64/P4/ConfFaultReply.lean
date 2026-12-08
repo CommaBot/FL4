@@ -118,6 +118,18 @@ theorem unlinkStep_um (σ : State Unit) (d r : ObjRef) : (unlinkStep σ d r).mac
   unfold unlinkStep blockStep
   split_ifs <;> rfl
 
+theorem kd (u : State Unit) {d : ObjRef} (x : Tcb) : (updK u d (.tcb x)).kheap d = some (.tcb x) := by
+  rw [updK_kheap, Function.update_self]
+
+theorem updK_updK (σ : State Unit) (d : ObjRef) (a b : KernelObject) : updK (updK σ d a) d b = updK σ d b := by
+  unfold updK; simp [Function.update_idem]
+
+theorem stsAct_updK_run {σ : State Unit} {d : ObjRef} {x : Tcb} {ts : ThreadState} (hsc : x.tcbSchedContext = none)
+    (hd : d ≠ σ.curThread) : stsAct (updK σ d (.tcb { x with tcbState := ts })) d = updK σ d (.tcb { x with tcbState := ts }) := by
+  rw [stsAct_unsched (Or.inr hsc)]
+  unfold blockStep
+  rw [if_neg (fun c => hd c.1)]
+
 theorem doReplyTransfer_fault_out {aag : PASA L} {p r d : ObjRef} {f : Fault} {g : Bool} {σ : State Unit}
     (h : FaultReplyHead aag p r d f σ) :
     doReplyTransfer (Z := Unit) p r g σ = ({((), faultReplyStep σ p r d f)}, False) := by
@@ -156,7 +168,19 @@ theorem doReplyTransfer_fault_out {aag : PASA L} {p r d : ObjRef} {f : Fault} {g
   dsimp only
   rw [nd_bind_one (getMessageInfo_eqA p1), nd_bind_one (lookupIpcBuffer_eqA p1 false),
     nd_bind_one (getMrs_eqA p1 _ hal _), nd_bind_one (handleFaultReply_out d1 f _ _)]
-  sorry
+  rw [nd_bind_one (threadSet_eq _ (kd _ _)), nd_bind_one (setThreadState_eq _ (kd _ _))]
+  rw [stsAct_updK_run (by simp only [faultTcb_sc]; exact hnsc)]
+  rw [nd_bind_one (getTcbObjRef_eq (kd _ _)), nd_bind_one (getThreadState_eq (kd _ _))]
+  dsimp only
+  unfold NonDet.when
+  rw [if_neg (fun hh => hh.1 (by simp only [faultTcb_sc]; exact hnsc))]
+  have eD : tcbD (unlinkStep σ d r) d = { x with tcbState := .inactive } := tcbD_eq d1
+  have eP : tcbD (unlinkStep σ d r) p = xs := tcbD_eq p1
+  unfold faultReplyStep frObj
+  simp only [eD, eP, updK_updK]
+  rfl
+  · simpa only [updK] using fun e => h.dcur (by rw [← hcur]; exact e)
+
 
 end
 
