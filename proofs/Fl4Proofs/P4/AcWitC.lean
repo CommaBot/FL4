@@ -86,6 +86,36 @@ theorem decC : ((decodeCnodeInvocation (28 : Data) argsC cnU [cnU] : SEMonad Uni
   rw [run_bind_whenE_false (by simp)]
   exact copyRestC
 
+/-! ### The perform run -/
+
+def fullC : Cap := maxFreeIndexUpdate (.untypedCap false pU 12 0)
+def σc1 : State Unit := setCnodeSlot σU cU 2 csU [false, false] fullC
+def σc2 : State Unit := setCnodeSlot σc1 cU 2 (Function.update csU [false, false] (some fullC)) [false, true]
+  (.untypedCap false pU 12 0)
+
+theorem invC : ∃ y, y ∈ ((invokeCnode uiC : PMonad Unit Unit) σU).1 := by
+  have h1 : setUntypedCapAsFull (Z := Unit) (.untypedCap false pU 12 0) (.untypedCap false pU 12 0) (cU, [false, false]) σU =
+      ({((), σc1)}, False) := by
+    unfold setUntypedCapAsFull
+    rw [if_pos ⟨rfl, rfl, rfl, rfl⟩]
+    exact setCap_cnode _ σU_kheap csU_wf rfl
+  have h2 : setCap (Z := Unit) (.untypedCap false pU 12 0) (cU, [false, true]) σc1 = ({((), σc2)}, False) :=
+    setCap_cnode (σ := σc1) _ (by simp [σc1, setCnodeSlot]) (wf_update _ csU_wf rfl) rfl
+  have h := capInsert_eq (σ := σU) (σ1 := σc1) (σ2 := σc2) (σU_getCap σU_slot00) (σU_getCap σU_slot01) h1 h2 rfl rfl
+  unfold invokeCnode uiC withoutPreemption
+  exact ⟨_, Fl4Proofs.P3.mem_of_run (run_liftE_st h)⟩
+
+/-- **The CNode arm, end to end**: at `σU` the decode of a CNode_Copy (`decC`) is authorised (`decodeCnodeInvocation_auth`) and its perform runs
+(`invC`), so the conclusion of `invokeCnode_step` is exhibited. Revoke, delete and cancelBadgedSends are not witnessed here. -/
+theorem wit_cnode_integrity : ∃ y : Except Unit Unit × State Unit, Integrity witAagU σU y.2 ∧ PasRefined witAagU y.2 := by
+  obtain ⟨y, hy⟩ := invC
+  have hauth := decodeCnodeInvocation_auth (aag := witAagU) (σ := σU) (witAagU_refined σU) (label := 28) (args := argsC)
+    (cap := cnU) (excaps := [cnU]) (fun _ _ _ _ => rfl) (fun c hc => by
+      rw [List.mem_singleton] at hc
+      subst hc
+      exact ⟨(cU, [true, false]), rfl, by simp [cnU, capsOfState, σU_kheap, csU, Fl4Spec.capOf]⟩) (Fl4Proofs.P3.mem_of_run decC)
+  exact ⟨y, invokeCnode_step (witAagU_refined σU) hauth.2 hy⟩
+
 end
 
 end Fl4Proofs.P4
