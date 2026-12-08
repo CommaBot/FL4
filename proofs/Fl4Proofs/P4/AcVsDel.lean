@@ -12,6 +12,7 @@ import Fl4Proofs.P4.AcTcbSched
 import Fl4Proofs.P4.AcScBase
 import Fl4Proofs.P4.AcCsMon
 import Fl4Proofs.P4.AcTcbFpu
+import Fl4Proofs.P4.AcUtReset1
 
 namespace Fl4Proofs.P4
 
@@ -81,7 +82,8 @@ theorem findVspaceForAsid_pive (asid : Asid) : PIVE aag (findVspaceForAsid asid 
       | none => exact PIVE.throwError _
 
 /-- **[H] the TLB / paging-cache maintenance operations keep what `Integrity` sees of the machine** (memory, devices, the FPU view): the
-opaque `invalidateASIDImpl` & co. of the machine model, as `FpuBankP` states it for the FPU bank. A hardware assumption of the model. -/
+opaque `invalidateASIDImpl` & co. of the machine model, as `FpuBankP` states it for the FPU bank. A hardware assumption of the model; the three fields only say `readFpuStateVal` is kept (all else `machineOpLift` keeps by construction), so
+they merge into the unified x86 hardware-model [P] class (next to `FpuBankP`) when the tops are wired. -/
 class VsMachP : Prop where
   asid : ∀ v a, FpuKeeps (invalidateASIDImpl v a)
   single : ∀ v a, FpuKeeps (invalidateTranslationSingleASIDImpl v a)
@@ -175,6 +177,99 @@ theorem PasRefined.of_poolClear {σ : State Z} (hp : PasRefined aag σ) {p : Obj
         · subst hlo; simp [Function.update_self] at hv
         · simpa [Function.update_of_ne hlo] using hv
       isPool := fun f' h => ⟨pool, rfl⟩ }
+
+theorem getAsidPool_mem {σ : State Z} {ptr : ObjRef} {y : (AsidLowIndex → Option ObjRef) × State Z}
+    (h : y ∈ ((getAsidPool ptr : SMonad Z (AsidLowIndex → Option ObjRef)) σ).1) :
+    σ.kheap ptr = some (.archObj (.asidPool y.1)) ∧ y.2 = σ := by
+  unfold Fl4Spec.getAsidPool at h
+  obtain ⟨y1, hy1, h1⟩ := bind_mem h
+  obtain ⟨ko, hk, rfl⟩ := getObject_memC hy1
+  cases ko with
+  | archObj a =>
+    cases a with
+    | asidPool pool =>
+      have e := pure_mem h1
+      subst e
+      exact ⟨hk, rfl⟩
+    | _ => simp [NonDet.fail] at h1
+  | _ => simp [NonDet.fail] at h1
+
+/-- **`deleteAsid`** (l4v `delete_asid_pas_refined`): it clears the pool entry of an ASID whose root is `pml4`; the subject needs `control`
+over the entry (`hctl`, for the native root `entry = pml4`: the label of the PML4 the subject's cap names). -/
+theorem deleteAsid_piv [VsMachP] (asid : Asid) (pml4 : ObjRef)
+    (hctl : ∀ e, asidEntryRoot e = pml4 → aag.hasAuthTo {aag.subject} .control e) :
+    PIV aag (deleteAsid asid pml4 : SMonad Z Unit) := by
+  intro σ hp x hx
+  have triv : x = ((), σ) → Integrity aag σ x.2 ∧ PasRefined aag x.2 := fun e => by
+    rw [e]; exact ⟨Integrity.refl _ _, hp⟩
+  unfold deleteAsid at hx
+  obtain ⟨⟨tab, s1⟩, h1, h2⟩ := bind_mem hx
+  have e1 : (tab, s1) = (σ.archState.x64AsidTable, σ) := h1
+  obtain ⟨htab0, hs1⟩ := Prod.mk.inj e1
+  subst htab0
+  subst s1
+  dsimp only at h2
+  cases hpp : σ.archState.x64AsidTable (asidHighBitsOf asid) with
+  | none => rw [hpp] at h2; exact triv h2
+  | some pp =>
+    rw [hpp] at h2
+    obtain ⟨⟨pool, s2⟩, h3, h4⟩ := bind_mem h2
+    obtain ⟨hkp, es2⟩ := getAsidPool_mem h3
+    dsimp only at hkp es2 h4
+    subst s2
+    cases hpl : pool (asidLowBitsOf asid) with
+    | none => rw [hpl] at h4; exact triv h4
+    | some entry =>
+      rw [hpl] at h4
+      dsimp only at h4
+      unfold NonDet.when at h4
+      by_cases hc : asidEntryRoot entry = pml4
+      · rw [if_pos hc] at h4
+        have hctl' : ∀ e, pool (asidLowBitsOf asid) = some e → aag.hasAuthTo {aag.subject} .control e := fun e he => by
+          rw [hpl] at he; cases he; exact hctl _ hc
+        by_cases hnat : entry &&& 1 = 0
+        · simp only [if_pos hnat] at h4
+          obtain ⟨⟨u1, s3⟩, w1, w2⟩ := bind_mem h4
+          obtain ⟨I, P⟩ := hwAsidInvalidate_piv asid pml4 σ hp _ w1
+          unfold hwAsidInvalidate at w1
+          obtain ⟨ms', e, -⟩ := doMachineOp_mem w1
+          have e' : s3 = { σ with machineState := ms' } := e
+          have hk3 : s3.kheap = σ.kheap := by rw [e']
+          have ha3 : s3.archState.x64AsidTable = σ.archState.x64AsidTable := by rw [e']
+          obtain ⟨⟨pool', s4⟩, w3, w4⟩ := bind_mem w2
+          have e3 := pure_mem w3
+          obtain ⟨hp1, hp2⟩ := Prod.mk.inj e3
+          subst hp1; subst s4
+          obtain ⟨⟨u5, s5⟩, w5, w6⟩ := bind_mem w4
+          unfold setAsidPool at w5
+          obtain ⟨old, hold, e5⟩ := setObject_memC w5
+          obtain ⟨hu5, hs5⟩ := Prod.mk.inj e5
+          subst hs5
+          have hk3' : s3.kheap pp = some (.archObj (.asidPool pool)) := by rw [hk3]; exact hkp
+          have htab : ∃ a, s3.archState.x64AsidTable (asidHighBitsOf a) = some pp := ⟨asid, by rw [ha3]; exact hpp⟩
+          have I2 := Integrity.of_poolClear (aag := aag) s3 (asidLowBitsOf asid) hk3' htab hctl'
+          have P2 := PasRefined.of_poolClear P (asidLowBitsOf asid) hk3'
+          obtain ⟨I3, P3⟩ := (PIV.bind (PIV.gets (fun s : State Z => s.curThread)) fun t => setVmRoot_piv t :
+            PIV aag (do let t ← NonDet.gets (fun s : State Z => s.curThread); setVmRoot t)) _ P2 x (by simpa [if_pos hnat] using w6)
+          exact ⟨Integrity.trans I (Integrity.trans I2 I3), P3⟩
+        · simp only [if_neg hnat] at h4
+          obtain ⟨⟨pool', s4⟩, w3, w4⟩ := bind_mem h4
+          have e3 := pure_mem w3
+          obtain ⟨hp1, hp2⟩ := Prod.mk.inj e3
+          subst hp1; subst s4
+          obtain ⟨⟨u5, s5⟩, w5, w6⟩ := bind_mem w4
+          unfold setAsidPool at w5
+          obtain ⟨old, hold, e5⟩ := setObject_memC w5
+          obtain ⟨hu5, hs5⟩ := Prod.mk.inj e5
+          subst hs5
+          have htab : ∃ a, σ.archState.x64AsidTable (asidHighBitsOf a) = some pp := ⟨asid, hpp⟩
+          have I2 := Integrity.of_poolClear (aag := aag) σ (asidLowBitsOf asid) hkp htab hctl'
+          have P2 := PasRefined.of_poolClear hp (asidLowBitsOf asid) hkp
+          have e6 := pure_mem (by simpa [if_neg hnat] using w6)
+          rw [e6]
+          exact ⟨I2, P2⟩
+      · rw [if_neg hc] at h4
+        exact triv h4
 
 end
 
