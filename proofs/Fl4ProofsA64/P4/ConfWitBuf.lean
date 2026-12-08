@@ -11,6 +11,7 @@ No premises. No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfWitFam
 import Fl4ProofsA64.P4.ConfExtraAll
+import Fl4ProofsA64.P4.ConfFaultTransfer
 
 namespace Fl4ProofsA64.P4
 
@@ -194,6 +195,10 @@ theorem bS_canRead {p : Word} {bits : Nat} (hp : 0 < p.toNat) : ∀ a ∈ ptrRan
   rw [if_neg (ptrRange_ne_zero hp ha)]
   rfl
 
+theorem lo_owned {p : ObjRef} (hp : p ≠ 0) : (wAag gF ExL.lo).objAbs p = (wAag gF ExL.lo).subject := by
+  show (if p = 0 then _ else _) = _
+  rw [if_neg hp]; rfl
+
 theorem bS_bufRead (n0 : Notification) : BufRead (wAag gF ExL.lo) 1 5 (bS n0) := by
   intro xs xr rb hks hkr hrb
   have e1 : xs = tW frS := by rw [bS_kheap] at hks; simp [bK] at hks; first | exact hks.symm | exact hks
@@ -231,10 +236,9 @@ theorem WitSt.of_extraStep {σ : State Unit} (S : WitSt σ) {rcv : ObjRef} {xs x
   simp only [extraStep, copySt, hsb]
   exact (wSetUm (wSetUm S1 _) _).upd rcv (Or.inr (Or.inl ⟨_, rfl, hw.1, wtSetReg (wtSetReg hc _ _) _ _⟩))
 
-theorem bS_outcome (n0 : Notification) :
-    doIpcTransfer (Z := Unit) 1 (some 2) 0 true 5 (bS n0) = ({((), extraStep (bS n0) 5 (tW frS) (tW frR) 8192 4096 [] 0)}, False) := by
-  have hz : unat (dataToMessageInfo ((tW frS).tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0 := by
-    rw [tW_regs, wMsg_mi]; rfl
+theorem bS_slots (n0 : Notification) :
+    getReceiveSlots (Z := Unit) 5 (some 8192) (copySt (bS n0) 5 (tW frS) (tW frR) 8192) =
+      ({([], copySt (bS n0) 5 (tW frS) (tW frR) 8192)}, False) := by
   have hkc : (copySt (bS n0) 5 (tW frS) (tW frR) 8192).kheap 5 = some (.tcb (xcTcb (tW frS) (tW frR))) := by
     unfold copySt
     rw [ipcBuf_S]
@@ -242,8 +246,22 @@ theorem bS_outcome (n0 : Notification) :
   have hct : ∀ o r g, (xcTcb (tW frS) (tW frR)).tcbCtable ≠ .cnodeCap o r g := fun o r g h => by
     have e : (xcTcb (tW frS) (tW frR)).tcbCtable = .nullCap := copyRegs_ctable (tW frR) _ _
     rw [e] at h; cases h
-  exact doIpcTransfer_extra_eq (some 2) 0 (by decide) rfl rfl rfl ipcBuf_R ipcBuf_S (bS_hbuf n0)
-    (lookup_zero hz) (fun c hc => nomatch hc) (fun i hi => absurd hi (by simp)) (getReceiveSlots_null hkc hct (by decide))
+  exact getReceiveSlots_null hkc hct (by decide)
+
+theorem bS_miExtra : unat (dataToMessageInfo ((tW frS).tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0 := by
+  rw [tW_regs, wMsg_mi]; rfl
+
+/-- `BufPre` (the buffered transfer without extra caps) is satisfiable. -/
+theorem bS_bufPre (n0 : Notification) : BufPre 1 5 true (bS n0) := by
+  refine ⟨by decide, tW frS, tW frR, 8192, rfl, rfl, rfl, ipcBuf_R, Or.inr (Or.inr bS_miExtra), fun sb hsb => ?_, by rw [bS_slots n0]; simp⟩
+  rw [ipcBuf_S] at hsb
+  obtain rfl := (Option.some.inj hsb).symm
+  exact bS_hbuf n0
+
+theorem bS_outcome (n0 : Notification) :
+    doIpcTransfer (Z := Unit) 1 (some 2) 0 true 5 (bS n0) = ({((), extraStep (bS n0) 5 (tW frS) (tW frR) 8192 4096 [] 0)}, False) :=
+  doIpcTransfer_extra_eq (some 2) 0 (by decide) rfl rfl rfl ipcBuf_R ipcBuf_S (bS_hbuf n0)
+    (lookup_zero (by rw [tW_regs, wMsg_mi]; rfl)) (fun c hc => nomatch hc) (fun i hi => absurd hi (by simp)) (bS_slots n0)
 
 theorem extraStep_k0 (n0 : Notification) :
     (extraStep (bS n0) 5 (tW frS) (tW frR) 8192 4096 [] 0).kheap 0 = some (.notification n0) := by
@@ -263,14 +281,21 @@ theorem buf_witness :
   have hI : bNi ≠ bNa := fun h => by have := congrArg Notification.ntfnObj h; simp [bNi, bNa] at this
   obtain ⟨hR, hA, hne⟩ := bS_pair bNi bNa hI
   have h2 : 2 ^ msgAlignBits = 1024 := by rw [msgAlignBits_eq]; norm_num
+  have hT : ∀ n0 : Notification, n0.ntfnSc = none → TransferPre (wAag gF ExL.lo) 1 5 true (bS n0) :=
+    fun n0 h => Or.inr (Or.inl ⟨bS_refined h, bS_bufPre n0, bS_bufRead n0⟩)
+  -- the transfer theorem applied to the two runs gives the outcomes' equivalence
+  have hrr : ReadsEquiv (wAag gF ExL.lo) (extraStep (bS bNi) 5 (tW frS) (tW frR) 8192 4096 [] 0)
+      (extraStep (bS bNa) 5 (tW frS) (tW frR) 8192 4096 [] 0) ∧ AffectsEquiv (wAag gF ExL.lo) ExL.lo
+      (extraStep (bS bNi) 5 (tW frS) (tW frR) 8192 4096 [] 0) (extraStep (bS bNa) 5 (tW frS) (tW frR) 8192 4096 [] 0) :=
+    (doIpcTransfer_reads_respects (wAag gF ExL.lo) ExL.lo 1 5 (some 2) 0 true (lo_owned (by decide)) (lo_owned (by decide))
+      (bS bNi) (bS bNa) hR hA (hT bNi rfl) (hT bNa rfl) ((), _) (by rw [bS_outcome bNi]; exact Set.mem_singleton _)
+      ((), _) (by rw [bS_outcome bNa]; exact Set.mem_singleton _)).2
   refine ⟨bS_refined rfl, bS_refined rfl, bS_xpre _, bS_xpre _, bS_bufRead _, bS_bufRead _, hR, hA, hne,
     _, _, bS_outcome bNi, bS_outcome bNa, ?_, ?_, ?_, ?_, ?_⟩
   · exact wit_refined (WitSt.of_extraStep (bS_witSt rfl) ipcBuf_S rfl)
   · exact wit_refined (WitSt.of_extraStep (bS_witSt rfl) ipcBuf_S rfl)
-  · exact (extraStep_equiv _ _ hR hA 5 (tW frS) (tW frR) 8192 4096 [] 0 ipcBuf_S
-      ⟨by rw [h2]; decide, bS_canRead (by decide)⟩).1
-  · exact (extraStep_equiv _ _ hR hA 5 (tW frS) (tW frR) 8192 4096 [] 0 ipcBuf_S
-      ⟨by rw [h2]; decide, bS_canRead (by decide)⟩).2
+  · exact hrr.1
+  · exact hrr.2
   · intro h
     have := congrArg (fun σ : State Unit => σ.kheap 0) h
     simp only [extraStep_k0] at this

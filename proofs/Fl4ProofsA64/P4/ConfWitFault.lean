@@ -118,9 +118,13 @@ theorem fault_witness :
     have := doIpcTransfer_fault_eq (some 2) 0 true (hk1 n0) (hk5 n0) (rfl : tF.tcbFault = some fFault) (fun b h => nomatch h)
       (fS_hal n0)
     rw [this, ipcBuf_R]
+  -- the transfer theorem applied to the two runs gives the outcomes' equivalence
+  have hrr := doIpcTransfer_reads_respects (wAag gF ExL.lo) ExL.lo 1 5 (some 2) 0 true (lo_owned (by decide)) (lo_owned (by decide))
+    (fS bNi) (fS bNa) hR hA (Or.inr (Or.inr (Or.inr (fS_pre bNi)))) (Or.inr (Or.inr (Or.inr (fS_pre bNa)))) ((), _)
+    (by rw [out bNi]; exact Set.mem_singleton _) ((), _) (by rw [out bNa]; exact Set.mem_singleton _)
   refine ⟨wit_refined (fS_witSt rfl), wit_refined (fS_witSt rfl), fS_pre _, fS_pre _, hR, hA, hne, _, _, out bNi, out bNa,
     wit_refined (WitSt.of_fStep (fS_witSt rfl) (hk5 _)), wit_refined (WitSt.of_fStep (fS_witSt rfl) (hk5 _)),
-    (fStep_equiv _ _ hR hA (some 8192) 5 (tW frR) _ _ 0).1, (fStep_equiv _ _ hR hA (some 8192) 5 (tW frR) _ _ 0).2, ?_⟩
+    hrr.2.1, hrr.2.2, ?_⟩
   intro h
   have := congrArg (fun σ : State Unit => σ.kheap 0) h
   simp [fStep, mrState, mrMem, setUm, updK, fS_kheap, fK] at this

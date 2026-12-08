@@ -188,6 +188,19 @@ theorem uS_hbw (n0 : Notification) : ∀ i, i < 1 → (bufAddr 8192 (bufferCptrI
   subst this
   exact ⟨by decide, uS_inFrame n0 (by decide)⟩
 
+theorem uS_bufRead (n0 : Notification) : BufRead (wAag gF ExL.lo) 1 5 (uS n0) := by
+  intro xs xr rb hks hkr hrb
+  have e1 : xs = tU := by rw [uS_kheap] at hks; simp [uK] at hks; first | exact hks.symm | exact hks
+  have e2 : xr = tW frR := by rw [uS_kheap] at hkr; simp [uK] at hkr; first | exact hkr.symm | exact hkr
+  subst e1 e2
+  rw [ipcBuf_R] at hrb
+  obtain rfl := (Option.some.inj hrb).symm
+  have h2 : 2 ^ msgAlignBits = 1024 := by rw [msgAlignBits_eq]; norm_num
+  refine ⟨⟨by rw [h2]; decide, by rw [h2]; decide, bS_canRead (by decide)⟩, fun sb hsb => ?_⟩
+  rw [ipcBuf_U] at hsb
+  obtain rfl := (Option.some.inj hsb).symm
+  exact ⟨by rw [h2]; decide, bS_canRead (by decide)⟩
+
 theorem uS_xpre (n0 : Notification) : XPre 1 5 (uS n0) := by
   have hk1 : (uS n0).kheap 1 = some (.tcb tU) := by rw [uS_kheap]; simp [uK]
   have hk5 : (uS n0).kheap 5 = some (.tcb (tW frR)) := by rw [uS_kheap]; simp [uK]
@@ -226,6 +239,7 @@ theorem extraStep_k0_u (n0 : Notification) :
 into the receiver's buffer.** The outcomes are `PasRefined`, `ReadsEquiv` and different. -/
 theorem unwrap_witness :
     PasRefined (wAag gF ExL.lo) (uS bNi) ∧ PasRefined (wAag gF ExL.lo) (uS bNa) ∧ XPre 1 5 (uS bNi) ∧ XPre 1 5 (uS bNa) ∧
+    BufRead (wAag gF ExL.lo) 1 5 (uS bNi) ∧ BufRead (wAag gF ExL.lo) 1 5 (uS bNa) ∧
     ReadsEquiv (wAag gF ExL.lo) (uS bNi) (uS bNa) ∧ AffectsEquiv (wAag gF ExL.lo) ExL.lo (uS bNi) (uS bNa) ∧ uS bNi ≠ uS bNa ∧
     doIpcTransfer (Z := Unit) 1 (some 2) 0 true 5 (uS bNi) =
       ({((), extraStep (uS bNi) 5 tU (tW frR) 8192 4096 [(capU, slotU)] 0)}, False) ∧
@@ -242,10 +256,17 @@ theorem unwrap_witness :
   obtain ⟨hR, hA, hne⟩ := uS_pair bNi bNa hI
   have h2 : 2 ^ msgAlignBits = 1024 := by rw [msgAlignBits_eq]; norm_num
   have hk : ∀ n0, (uS n0).kheap 5 = some (.tcb (tW frR)) := fun n0 => by rw [uS_kheap]; simp [uK]
-  refine ⟨wit_refined (uS_witSt rfl), wit_refined (uS_witSt rfl), uS_xpre _, uS_xpre _, hR, hA, hne, uS_outcome bNi, uS_outcome bNa,
+  have hnz : unat (dataToMessageInfo (tU.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps ≠ 0 := by
+    rw [tU_regs, wMsg1_mi]; decide
+  have hT : ∀ n0 : Notification, n0.ntfnSc = none → TransferPre (wAag gF ExL.lo) 1 5 true (uS n0) := fun n0 h =>
+    Or.inr (Or.inr (Or.inl ⟨rfl, wit_refined (uS_witSt h), uS_xpre n0, uS_bufRead n0, tU, by rw [uS_kheap]; simp [uK], hnz⟩))
+  -- the transfer theorem applied to the two runs gives the outcomes' equivalence
+  have hrr := doIpcTransfer_reads_respects (wAag gF ExL.lo) ExL.lo 1 5 (some 2) 0 true (lo_owned (by decide)) (lo_owned (by decide))
+    (uS bNi) (uS bNa) hR hA (hT bNi rfl) (hT bNa rfl) ((), _) (by rw [uS_outcome bNi]; exact Set.mem_singleton _)
+    ((), _) (by rw [uS_outcome bNa]; exact Set.mem_singleton _)
+  refine ⟨wit_refined (uS_witSt rfl), wit_refined (uS_witSt rfl), uS_xpre _, uS_xpre _, uS_bufRead _, uS_bufRead _, hR, hA, hne, uS_outcome bNi, uS_outcome bNa,
     wit_refined (WitSt.of_extraStep (uS_witSt rfl) ipcBuf_U (hk _)), wit_refined (WitSt.of_extraStep (uS_witSt rfl) ipcBuf_U (hk _)),
-    (extraStep_equiv _ _ hR hA 5 tU (tW frR) 8192 4096 [(capU, slotU)] 0 ipcBuf_U ⟨by rw [h2]; decide, bS_canRead (by decide)⟩).1,
-    (extraStep_equiv _ _ hR hA 5 tU (tW frR) 8192 4096 [(capU, slotU)] 0 ipcBuf_U ⟨by rw [h2]; decide, bS_canRead (by decide)⟩).2, ?_⟩
+    hrr.2.1, hrr.2.2, ?_⟩
   intro h
   have := congrArg (fun σ : State Unit => σ.kheap 0) h
   simp only [extraStep_k0_u] at this
