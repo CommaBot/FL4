@@ -125,12 +125,14 @@ theorem the_getElem_mem {α : Type} [Nonempty α] (l : List α) (i : Nat) (h : i
   rw [List.getElem?_eq_getElem h]
   exact List.getElem_mem h
 
-/-- l4v's `authorised_cnode_inv` for the arms this line covers; the others (revoke, delete, cancel) are S2f / S3. -/
+/-- l4v's `authorised_cnode_inv` for the arms this line covers; revoke, delete and cancel need the target slot to be the subject's. -/
 def CnodeAuthOk (aag : PASX L) (σ : State Z) : CnodeInvocation → Prop
   | .insertCall c s d => CnodeAuth aag σ (.insertCall c s d)
   | .moveCall c s d => CnodeAuth aag σ (.moveCall c s d)
   | .rotateCall c1 c2 s1 s2 s3 => CnodeAuth aag σ (.rotateCall c1 c2 s1 s2 s3)
-  | _ => True
+  | .revokeCall d => aag.objAbs d.1 = aag.subject
+  | .deleteCall d => aag.objAbs d.1 = aag.subject
+  | .cancelBadgedSendsCall c => ∃ s, aag.objAbs s.1 = aag.subject ∧ capsOfState σ s = some c ∧ hasCancelSendRights c
 
 theorem bindE_unlessEmpty {β : Type} {σ : State Z} {P : Prop} [Decidable P] {slot : CslotPtr}
     {f : Unit → NonDetE (State Z) SyscallError β} {b : β} {s' : State Z}
@@ -236,17 +238,17 @@ theorem decodeCnodeInvocation_auth {σ : State Z} (hp : PasRefined aag σ) {labe
   · have := returnOkE_mem h
     simp at this
     obtain ⟨rfl, rfl⟩ := this
-    exact ⟨rfl, trivial⟩
+    exact ⟨rfl, hdest⟩
   · have := returnOkE_mem h
     simp at this
     obtain ⟨rfl, rfl⟩ := this
-    exact ⟨rfl, trivial⟩
+    exact ⟨rfl, hdest⟩
   · obtain ⟨c, hc, h⟩ := bindE_getCap h
-    obtain ⟨-, h⟩ := bindE_unless h
+    obtain ⟨hr, h⟩ := bindE_unless h
     have := returnOkE_mem h
     simp at this
     obtain ⟨rfl, rfl⟩ := this
-    exact ⟨rfl, trivial⟩
+    exact ⟨rfl, dest, hdest, hc, hr⟩
   · -- rotate
     have h := bindE_ret h
     have h := bindE_ret h

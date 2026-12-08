@@ -171,7 +171,8 @@ theorem PasRefined.of_vsShrink {σ σ' : State Z} (hp : PasRefined aag σ) (h : 
     | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (h.caps ▸ h1) h2)
   io := fun l a l' hs => hp.io l a l' (by
     cases hs with
-    | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (h.caps ▸ h1) h2 h3)
+    | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (h.caps ▸ h1) h2 h3
+    | ctl ptr q h1 => exact .ctl ptr q (h.caps ▸ h1))
   replyCapLabel := fun sl r rr hs => hp.replyCapLabel sl r rr (h.caps ▸ hs)
   recvReplyLabel := fun t x ep r pl hk hst =>
     hp.recvReplyLabel t x ep r pl (h.obj (by simp [IsVsObj]) hk) hst
@@ -215,7 +216,8 @@ theorem PasRefined.of_vsGrow {σ σ' : State Z} (hp : PasRefined aag σ) (h : Nv
     | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (h.caps ▸ h1) h2)
   io := fun l a l' hs => hp.io l a l' (by
     cases hs with
-    | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (h.caps ▸ h1) h2 h3)
+    | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (h.caps ▸ h1) h2 h3
+    | ctl ptr q h1 => exact .ctl ptr q (h.caps ▸ h1))
   replyCapLabel := fun sl r rr hs => hp.replyCapLabel sl r rr (h.caps ▸ hs)
   recvReplyLabel := fun t x ep r pl hk hst =>
     hp.recvReplyLabel t x ep r pl (h.obj (by simp [IsVsObj]) hk) hst

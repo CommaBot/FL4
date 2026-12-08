@@ -26,6 +26,7 @@ theorem CapPolicyOk.null {σ : State Z} (x : ObjRef) : CapPolicyOk aag σ x .nul
   asid a asid hc _ := by cases hc
   irq i hi := by simp [capIrqsControlled] at hi
   io f l o q hc _ _ := by cases hc
+  ioCtl hc := by cases hc
 
 theorem setCdt_step {σ : State Z} {t : Cdt} {x : Unit × State Z} (hp : PasRefined aag σ)
     (hown : ∀ q, t q ≠ σ.cdt q → aag.objAbs q.1 = aag.subject)

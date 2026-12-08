@@ -79,7 +79,8 @@ theorem PasRefined.of_scLink {σ : State Z} (hp : PasRefined aag σ) {p : ObjRef
     fun sl r rr h hg => hp.replyGrantLabel sl r rr (by rwa [hcaps] at h) hg,
     fun l a l' h => hp.io l a l' (by
       cases h with
-      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by rwa [hcaps] at h1) h2 h3)⟩
+      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by rwa [hcaps] at h1) h2 h3
+      | ctl ptr q h1 => exact .ctl ptr q (by rwa [hcaps] at h1))⟩
   · exact hp.domMap q t (hot q _ (fun _ _ h => by cases h) h)
   · cases h with
     | caps ptr cap _ _ h1 h2 h3 => exact hp.objs _ _ _ (.caps ptr cap y a (by rwa [hcaps] at h1) h2 h3)
@@ -184,7 +185,8 @@ theorem PasRefined.of_ntfnScUpd {σ : State Z} (hp : PasRefined aag σ) {p : Obj
     fun sl r rr h hg => hp.replyGrantLabel sl r rr (by rwa [hcaps] at h) hg,
     fun l a l' h => hp.io l a l' (by
       cases h with
-      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by rwa [hcaps] at h1) h2 h3)⟩
+      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by rwa [hcaps] at h1) h2 h3
+      | ctl ptr q h1 => exact .ctl ptr q (by rwa [hcaps] at h1))⟩
   · have : σ.kheap q = some (.tcb t') := by
       by_cases hq : q = p
       · subst hq; simp [updHeap] at h
@@ -289,7 +291,8 @@ theorem PasRefined.of_tcbScSet {σ : State Z} (hp : PasRefined aag σ) {t : ObjR
     fun sl r rr h hg => hp.replyGrantLabel sl r rr (by rwa [hcaps] at h) hg,
     fun l a l' h => hp.io l a l' (by
       cases h with
-      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by rwa [hcaps] at h1) h2 h3)⟩
+      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by rwa [hcaps] at h1) h2 h3
+      | ctl ptr q h1 => exact .ctl ptr q (by rwa [hcaps] at h1))⟩
   · by_cases hqt : p = t
     · subst hqt
       simp only [updHeap, Function.update_self, Option.some.injEq, KernelObject.tcb.injEq] at h
@@ -420,7 +423,8 @@ theorem PasRefined.of_replyUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjR
     fun sl r rr h hg => hp.replyGrantLabel sl r rr (by rwa [hcaps] at h) hg,
     fun l a l' h => hp.io l a l' (by
       cases h with
-      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by rwa [hcaps] at h1) h2 h3)⟩
+      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by rwa [hcaps] at h1) h2 h3
+      | ctl ptr q h1 => exact .ctl ptr q (by rwa [hcaps] at h1))⟩
   · have : σ.kheap q = some (.tcb t') := by
       by_cases hq : q = p
       · subst hq; simp [updHeap] at h

@@ -37,8 +37,9 @@ def IsVsObj : KernelObject → Prop
   | .archObj (.asidPool _) => True
   | _ => False
 
-/-- A PML4 index of the user half (below the global kernel mappings). -/
-def UserPml4 (i : BitVec 9) : Prop := i.toNat < (getPml4Index pptr_base).toNat
+/-- A PML4 index of the user half: the canonical lower half, the part of a PML4 that P3 relates to memory (`PtRel`, `UserV`: index below 256). The indices
+256 to 510 are the non-canonical hole, 511 is the kernel's (`getPml4Index pptr_base`): the hardware walks none of them for a user address. -/
+def UserPml4 (i : BitVec 9) : Prop := i.toNat < 256
 
 /-- The table the object `ko` points to by a valid table entry. -/
 def VsTable : KernelObject → ObjRef → Prop

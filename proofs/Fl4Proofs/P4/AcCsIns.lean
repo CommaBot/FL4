@@ -19,7 +19,7 @@ variable {L Z : Type} [HasIoAbs L] [StateExt Z] {aag : PASX L}
 theorem authDerived_freeIndex (g : Nat → Nat) (c : Cap) : AuthDerived (freeIndexUpdate g c) c := by
   cases c with
   | untypedCap d p b f =>
-    exact ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun r r' h => (by cases h), fun a asid h => (by cases h), fun _ h => h, fun _ _ _ _ h => (by cases h)⟩
+    exact ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun r r' h => (by cases h), fun a asid h => (by cases h), fun _ h => h, fun _ _ _ _ h => (by cases h), fun h => (by cases h)⟩
   | _ => exact AuthDerived.refl _
 
 /-- **`setUntypedCapAsFull`** on a slot of the subject's objects. -/
@@ -67,9 +67,9 @@ theorem cdtInsert_step {σ : State Z} {src dest : CslotPtr} (b : Bool) {x : Unit
       exact CdtEdgeOk.old hp hs' rfl rfl
 
 /-- **`capInsert`** (module docstring). -/
-theorem capInsert_step {σ : State Z} {newCap : Cap} {src dest : CslotPtr} {x : Unit × State Z}
+theorem capInsert_step_gen {σ : State Z} {newCap : Cap} {src dest : CslotPtr} {x : Unit × State Z}
     (hp : PasRefined aag σ) (hs : aag.objAbs src.1 = aag.subject) (hd : aag.objAbs dest.1 = aag.subject)
-    (hder : ∀ srcCap, capsOfState σ src = some srcCap → AuthDerived newCap srcCap)
+    (hpolK : ∀ srcCap s5, capsOfState σ src = some srcCap → ReplyKeep σ s5 → CapPolicyOk aag s5 dest.1 newCap)
     (h : x ∈ ((capInsert newCap src dest : SMonad Z Unit) σ).1) : Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   obtain ⟨dp, dc⟩ := dest
   dsimp only at hd
@@ -94,9 +94,7 @@ theorem capInsert_step {σ : State Z} {newCap : Cap} {src dest : CslotPtr} {x : 
   obtain ⟨I5, P5, R5⟩ := setUntypedCapAsFull_step hp hs hsrc hy5
   simp only at I5 P5 R5
   obtain ⟨⟨u6, s6⟩, hy6, h6⟩ := bind_mem h5
-  have hpol : CapPolicyOk aag s5 dp newCap :=
-    (((CapPolicyOk.of_slot hp hsrc).of_derived (hder srcCap hsrc) R5).relabel (x := src.1) (x' := dp)
-      (by rw [hd, hs]))
+  have hpol : CapPolicyOk aag s5 dp newCap := hpolK srcCap s5 hsrc R5
   obtain ⟨I6, P6, R6, -, -, -⟩ := setCap_step P5 hd hpol hy6
   simp only at I6 P6 R6
   obtain ⟨y7, hy7, h7⟩ := bind_mem h6
@@ -119,6 +117,15 @@ theorem capInsert_step {σ : State Z} {newCap : Cap} {src dest : CslotPtr} {x : 
   simp only at I12 P12 R12
   obtain ⟨I13, P13, -⟩ := setOriginal_step P12 hd h12
   exact ⟨Integrity.trans I5 (Integrity.trans I6 (Integrity.trans I11 (Integrity.trans I12 I13))), P13⟩
+
+/-- **`capInsert`**, with the new cap derived from the source cap. -/
+theorem capInsert_step {σ : State Z} {newCap : Cap} {src dest : CslotPtr} {x : Unit × State Z}
+    (hp : PasRefined aag σ) (hs : aag.objAbs src.1 = aag.subject) (hd : aag.objAbs dest.1 = aag.subject)
+    (hder : ∀ srcCap, capsOfState σ src = some srcCap → AuthDerived newCap srcCap)
+    (h : x ∈ ((capInsert newCap src dest : SMonad Z Unit) σ).1) : Integrity aag σ x.2 ∧ PasRefined aag x.2 :=
+  capInsert_step_gen hp hs hd (fun srcCap _ hsrc R5 =>
+    ((CapPolicyOk.of_slot hp hsrc).of_derived (hder srcCap hsrc) R5).relabel (x := src.1) (x' := dest.1)
+      (by rw [hd, hs])) h
 
 end
 

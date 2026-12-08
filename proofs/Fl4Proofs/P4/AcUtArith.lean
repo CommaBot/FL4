@@ -13,6 +13,28 @@ open Classical
 
 noncomputable section
 
+theorem and_lowmaskA (x : BitVec 64) (z : Nat) (hz : z < 64) :
+    (x &&& (BitVec.ofNat 64 (2 ^ z) - 1)).toNat = x.toNat % 2 ^ z := by
+  have hp : 2 ^ z < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) hz
+  have h1 : 1 ≤ 2 ^ z := Nat.one_le_two_pow
+  have hm : (BitVec.ofNat 64 (2 ^ z) - 1 : BitVec 64).toNat = 2 ^ z - 1 := by
+    rw [BitVec.toNat_sub, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hp]
+    show (2 ^ 64 - 1 + 2 ^ z) % 2 ^ 64 = 2 ^ z - 1
+    omega
+  rw [BitVec.toNat_and, hm, Nat.and_two_pow_sub_one_eq_mod]
+
+theorem and_not_eq_subA (x m : BitVec 64) : x &&& ~~~m = x - (x &&& m) := by
+  have h : (x &&& ~~~m) + (x &&& m) = x := by
+    rw [BitVec.add_eq_or_of_and_eq_zero]
+    · ext i hi
+      simp only [BitVec.getElem_or, BitVec.getElem_and, BitVec.getElem_not]
+      cases x[i] <;> cases m[i] <;> rfl
+    · ext i hi
+      simp only [BitVec.getElem_and, BitVec.getElem_not, BitVec.getElem_zero]
+      cases x[i] <;> cases m[i] <;> rfl
+  exact (BitVec.eq_sub_iff_add_eq).2 h
+
+
 /-- The validity facts of an Untyped cap `untypedCap _ p n fi` (l4v `valid_cap`'s alignment, size and
 free-index clauses; `SpecCapOkA` records only the no-wrap clause). -/
 structure UtValid (p : ObjRef) (n fi : Nat) : Prop where
@@ -37,26 +59,21 @@ theorem UtValid.nowrap {p : ObjRef} {n fi : Nat} (h : UtValid p n fi) : p.toNat 
 
 theorem UtValid.geom {p : ObjRef} {n fi : Nat} (h : UtValid p n fi) : UtGeom p n := ⟨h.ge3, h.lt64, h.nowrap⟩
 
-theorem and_not_eq_subA (x m : BitVec 64) : x &&& ~~~m = x - (x &&& m) := by
-  have h : (x &&& ~~~m) + (x &&& m) = x := by
-    rw [BitVec.add_eq_or_of_and_eq_zero]
-    · ext i hi
-      simp only [BitVec.getElem_or, BitVec.getElem_and, BitVec.getElem_not]
-      cases x[i] <;> cases m[i] <;> rfl
-    · ext i hi
-      simp only [BitVec.getElem_and, BitVec.getElem_not, BitVec.getElem_zero]
-      cases x[i] <;> cases m[i] <;> rfl
-  exact (BitVec.eq_sub_iff_add_eq).2 h
-
-theorem and_lowmaskA (x : BitVec 64) (z : Nat) (hz : z < 64) :
-    (x &&& (BitVec.ofNat 64 (2 ^ z) - 1)).toNat = x.toNat % 2 ^ z := by
-  have hp : 2 ^ z < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) hz
-  have h1 : 1 ≤ 2 ^ z := Nat.one_le_two_pow
-  have hm : (BitVec.ofNat 64 (2 ^ z) - 1 : BitVec 64).toNat = 2 ^ z - 1 := by
-    rw [BitVec.toNat_sub, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hp]
-    show (2 ^ 64 - 1 + 2 ^ z) % 2 ^ 64 = 2 ^ z - 1
+theorem alignUp_mod {x : Word} {ob : Nat} (hob : ob < 64) : (alignUp x ob).toNat % 2 ^ ob = 0 := by
+  unfold alignUp
+  rw [and_not_eq_subA]
+  have hm := and_lowmaskA (x + BitVec.ofNat 64 (2 ^ ob) - 1) ob hob
+  rw [BitVec.toNat_sub, hm]
+  have hz := (x + BitVec.ofNat 64 (2 ^ ob) - 1).isLt
+  generalize (x + BitVec.ofNat 64 (2 ^ ob) - 1).toNat = y at hz ⊢
+  have hdm := Nat.div_add_mod y (2 ^ ob)
+  have hlt := Nat.mod_le y (2 ^ ob)
+  have hq : 2 ^ ob * (y / 2 ^ ob) % 2 ^ ob = 0 := Nat.mul_mod_right _ _
+  have e : (2 ^ 64 - y % 2 ^ ob + y) % 2 ^ 64 = 2 ^ ob * (y / 2 ^ ob) := by
+    generalize 2 ^ ob * (y / 2 ^ ob) = c at hdm ⊢
+    generalize y % 2 ^ ob = m at hdm hlt ⊢
     omega
-  rw [BitVec.toNat_and, hm, Nat.and_two_pow_sub_one_eq_mod]
+  rw [e]; exact hq
 
 theorem alignUp_toNat {x : Word} {ob : Nat} (hob : ob < 64) (hno : x.toNat + 2 ^ ob - 1 < 2 ^ 64) :
     (alignUp x ob).toNat = (x.toNat + 2 ^ ob - 1) / 2 ^ ob * 2 ^ ob := by

@@ -233,7 +233,8 @@ theorem PasRefined.of_shrink {σ : State Z} {p : ObjRef} {old new : KernelObject
       | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2)
     io := fun l a l' hs => hp.io l a l' (by
       cases hs with
-      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by simpa [cs] using h1) h2 h3) }
+      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by simpa [cs] using h1) h2 h3
+      | ctl ptr q h1 => exact .ctl ptr q (by simpa [cs] using h1)) }
   · obtain ⟨t, ht, -, -, hd, -⟩ := tc q tq (by unfold tcbOf; rw [hq])
     rw [hd]
     refine hp.domMap q t ?_

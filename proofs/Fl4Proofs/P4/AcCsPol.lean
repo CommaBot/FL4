@@ -39,6 +39,8 @@ structure CapPolicyOk (aag : PASX L) (σ : State Z) (x : ObjRef) (c : Cap) : Pro
   /-- **x86**: an I/O port cap's holder controls the labels of its ports. -/
   io : ∀ f l o q, c = .archObjectCap (.ioPortCap f l o) → f ≤ q → q ≤ l →
     (aag.objAbs x, .control, HasIoAbs.ioAbs q) ∈ aag.policy
+  /-- **x86**: the I/O port control cap's holder controls every port label. -/
+  ioCtl : c = .archObjectCap .ioPortControlCap → ∀ q, (aag.objAbs x, .control, HasIoAbs.ioAbs q) ∈ aag.policy
 
 /-- A cap in a slot already has its edges in the policy. -/
 theorem CapPolicyOk.of_slot {σ : State Z} (hp : PasRefined aag σ) {ptr : CslotPtr} {c : Cap}
@@ -61,6 +63,9 @@ theorem CapPolicyOk.of_slot {σ : State Z} (hp : PasRefined aag σ) {ptr : Cslot
   io f l o q hc hf hl := by
     subst hc
     exact hp.io _ _ _ (.port ptr f l o q h hf hl)
+  ioCtl hc q := by
+    subst hc
+    exact hp.io _ _ _ (.ctl ptr q h)
 
 /-- `new` confers no more than `src` in each of the five policy views. -/
 structure AuthDerived (new src : Cap) : Prop where
@@ -72,10 +77,11 @@ structure AuthDerived (new src : Cap) : Prop where
   irq : ∀ i, i ∈ capIrqsControlled new → i ∈ capIrqsControlled src
   io : ∀ f l o q, new = .archObjectCap (.ioPortCap f l o) → f ≤ q → q ≤ l →
     ∃ f' l' o', src = .archObjectCap (.ioPortCap f' l' o') ∧ f' ≤ q ∧ q ≤ l'
+  ioCtl : new = .archObjectCap .ioPortControlCap → src = .archObjectCap .ioPortControlCap
 
 theorem AuthDerived.refl (c : Cap) : AuthDerived c c :=
   ⟨fun _ h => h, fun _ h => h, fun _ h => h, fun r r' h => ⟨r', h, id⟩, fun a asid h ha => ⟨a, h, ha⟩, fun _ h => h,
-    fun f l o _ h hf hl => ⟨f, l, o, h, hf, hl⟩⟩
+    fun f l o _ h hf hl => ⟨f, l, o, h, hf, hl⟩, id⟩
 
 theorem AuthDerived.trans {a b c : Cap} (h1 : AuthDerived a b) (h2 : AuthDerived b c) : AuthDerived a c :=
   ⟨fun o h => h2.refs o (h1.refs o h), fun x h => h2.auth x (h1.auth x h), fun o h => h2.untyped o (h1.untyped o h),
@@ -89,7 +95,8 @@ theorem AuthDerived.trans {a b c : Cap} (h1 : AuthDerived a b) (h2 : AuthDerived
    fun i h => h2.irq i (h1.irq i h),
    fun f l o q h hf hl => by
      obtain ⟨f', l', o', h', hf', hl'⟩ := h1.io f l o q h hf hl
-     exact h2.io f' l' o' q h' hf' hl'⟩
+     exact h2.io f' l' o' q h' hf' hl',
+   fun h => h2.ioCtl (h1.ioCtl h)⟩
 
 /-- A cap derived from one whose edges are in the policy has its edges in the policy. -/
 theorem CapPolicyOk.of_derived {σ σ' : State Z} {x : ObjRef} {new src : Cap} (h : CapPolicyOk aag σ x src)
@@ -113,12 +120,13 @@ theorem CapPolicyOk.of_derived {σ σ' : State Z} {x : ObjRef} {new src : Cap} (
   io f l o q hc hf hl := by
     obtain ⟨f', l', o', hs, hf', hl'⟩ := hd.io f l o q hc hf hl
     exact h.io f' l' o' q hs hf' hl'
+  ioCtl hc q := h.ioCtl (hd.ioCtl hc) q
 
 /-- The edges depend on the holder only through its label. -/
 theorem CapPolicyOk.relabel {σ : State Z} {x x' : ObjRef} {c : Cap} (h : CapPolicyOk aag σ x c)
     (e : aag.objAbs x' = aag.objAbs x) : CapPolicyOk aag σ x' c := by
   refine ⟨fun a o ho ha => ?_, fun o ho => ?_, fun r r' rep t a hc ha hk ht => ?_, fun r r' hc => ?_,
-    fun r r' hc hg => ?_, fun a asid hc ha => ?_, fun i hi => ?_, fun f l o q hc hf hl => ?_⟩
+    fun r r' hc hg => ?_, fun a asid hc ha => ?_, fun i hi => ?_, fun f l o q hc hf hl => ?_, fun hc q => ?_⟩
   · rw [e]; exact h.objs a o ho ha
   · rw [e]; exact h.untyped o ho
   · rw [e]; exact h.reply r r' rep t a hc ha hk ht
@@ -127,6 +135,7 @@ theorem CapPolicyOk.relabel {σ : State Z} {x x' : ObjRef} {c : Cap} (h : CapPol
   · rw [e]; exact h.asid a asid hc ha
   · rw [e]; exact h.irq i hi
   · rw [e]; exact h.io f l o q hc hf hl
+  · rw [e]; exact h.ioCtl hc q
 
 /-- A state with the same reply objects. -/
 theorem CapPolicyOk.of_reply {σ σ' : State Z} {x : ObjRef} {c : Cap} (h : CapPolicyOk aag σ x c)
@@ -444,6 +453,10 @@ theorem PasRefined.of_setCap {σ : State Z} (hp : PasRefined aag σ) {oref : Obj
       rcases hcaps ptr _ h1 with ⟨e1, e2⟩ | h1'
       · rw [e1]; exact hc.io f la o q e2.symm h2 h3
       · exact hp.io _ _ _ (.port ptr f la o q h1' h2 h3)
+    | ctl ptr q h1 =>
+      rcases hcaps ptr _ h1 with ⟨e1, e2⟩ | h1'
+      · rw [e1]; exact hc.ioCtl e2.symm q
+      · exact hp.io _ _ _ (.ctl ptr q h1')
 
 end
 

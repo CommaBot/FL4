@@ -27,7 +27,8 @@ theorem CapPolicyOk.of_new {σ : State Z} (hp : PasRefined aag σ) {x : ObjRef} 
     (hrep : ∀ r r' rep t, c = .replyCap r r' → σ.kheap r = some (.reply rep) → rep.replyTcb ≠ some t)
     (hasid : ∀ a, c = .archObjectCap a → acapAsid a = ∅) (hirq : capIrqsControlled c = ∅)
     (hgr : ∀ r r', c = .replyCap r r' → Rights.allowGrant ∈ r' → aag.subject ∈ aag.replyGrantLabels)
-    (hio : ∀ f l o, c ≠ .archObjectCap (.ioPortCap f l o)) :
+    (hio : ∀ f l o, c ≠ .archObjectCap (.ioPortCap f l o))
+    (hioc : c ≠ .archObjectCap .ioPortControlCap := by intro h; cases h) :
     CapPolicyOk aag σ x c where
   objs a o ho _ := by rw [hx, hobj o ho]; exact hp.wf.2.1 a
   untyped o ho := by rw [hx, hun o ho]; exact hp.wf.2.1 _
@@ -39,9 +40,15 @@ theorem CapPolicyOk.of_new {σ : State Z} (hp : PasRefined aag σ) {x : ObjRef} 
   asid a asid hc ha := by rw [hasid a hc] at ha; exact absurd ha (by simp)
   irq i hi := by rw [hirq] at hi; exact absurd hi (by simp)
   io f l o q hc _ _ := absurd hc (hio f l o)
+  ioCtl hc := absurd hc hioc
 
 theorem defaultCap_ne_io (ty : ApiObjectType) (oref : ObjRef) (bits : Nat) (dev : Bool) (f l o) :
     defaultCap ty oref bits dev ≠ .archObjectCap (.ioPortCap f l o) := by
+  cases ty <;> simp [defaultCap]
+  rename_i a; cases a <;> simp [archDefaultCap]
+
+theorem defaultCap_ne_ioCtl (ty : ApiObjectType) (oref : ObjRef) (bits : Nat) (dev : Bool) :
+    defaultCap ty oref bits dev ≠ .archObjectCap .ioPortControlCap := by
   cases ty <;> simp [defaultCap]
   rename_i a; cases a <;> simp [archDefaultCap]
 
@@ -99,7 +106,7 @@ theorem createCap_step {σ : State Z} {ty : ApiObjectType} {bits : Nat} {ut dest
         obtain ⟨hty, hr⟩ := hr
         subst hr
         exact hrep hty rep t hk')
-      hf.asid hf.irq hf.grant (defaultCap_ne_io ty oref bits dev)
+      hf.asid hf.irq hf.grant (defaultCap_ne_io ty oref bits dev) (defaultCap_ne_ioCtl ty oref bits dev)
   obtain ⟨dp, dc⟩ := dest
   obtain ⟨I6, P6, R6, -, -, -⟩ := setCap_step P5 hd hpol h5
   exact ⟨Integrity.trans I3 (Integrity.trans I4 (Integrity.trans I5 I6)), P6,

@@ -36,6 +36,7 @@ theorem CapPolicyOk.nullCap (σ : State Z) (x : ObjRef) : CapPolicyOk aag σ x .
   asid a asid hc := by cases hc
   irq i hi := by simp [capIrqsControlled] at hi
   io f l o q hc := by cases hc
+  ioCtl hc := by cases hc
 
 theorem setIrqState_fin {σ : State Z} {st : IrqState} {i : Irq} {x : Unit × State Z} (hp : PasRefined aag σ)
     (hi : aag.irqAbs i = aag.subject) (h : x ∈ ((setIrqState st i : SMonad Z Unit) σ).1) :

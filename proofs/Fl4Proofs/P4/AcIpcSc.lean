@@ -63,7 +63,8 @@ theorem PasRefined.of_replyUpdate {σ σ' : State Z} {p : ObjRef} {ro ro' : Repl
       | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2)
     io := fun l a l' hs => hp.io l a l' (by
       cases hs with
-      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by simpa [cs] using h1) h2 h3)
+      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by simpa [cs] using h1) h2 h3
+      | ctl ptr q h1 => exact .ctl ptr q (by simpa [cs] using h1))
     replyCapLabel := fun sl r rr h => hp.replyCapLabel sl r rr (by simpa [cs] using h)
     replyGrantLabel := fun sl r rr h hg => hp.replyGrantLabel sl r rr (by simpa [cs] using h) hg
     recvReplyLabel := fun q x ep r pl h hst => hp.recvReplyLabel q x ep r pl (nt q _ h (by simp)) hst }
@@ -158,7 +159,8 @@ theorem PasRefined.of_tcbLink {σ σ' : State Z} {p : ObjRef} {t t' : Tcb} (hp :
       | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2)
     io := fun l a l' hs => hp.io l a l' (by
       cases hs with
-      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by simpa [cs] using h1) h2 h3)
+      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by simpa [cs] using h1) h2 h3
+      | ctl ptr q h1 => exact .ctl ptr q (by simpa [cs] using h1))
     replyCapLabel := fun sl r rr h => hp.replyCapLabel sl r rr (by simpa [cs] using h)
     replyGrantLabel := fun sl r rr h hg => hp.replyGrantLabel sl r rr (by simpa [cs] using h) hg
     recvReplyLabel := fun q x ep r pl h hs => ?_ }

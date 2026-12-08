@@ -27,7 +27,7 @@ noncomputable section
 variable {L Z : Type} [HasIoAbs L] [StateExt Z] {aag : PASX L}
 
 theorem authDerived_irqHandler (i : Irq) : AuthDerived (.irqHandlerCap i) .irqControlCap := by
-  refine { refs := ?_, auth := ?_, untyped := ?_, reply := ?_, asid := ?_, irq := ?_, io := ?_ }
+  refine { refs := ?_, auth := ?_, untyped := ?_, reply := ?_, asid := ?_, irq := ?_, io := ?_, ioCtl := ?_ }
   · intro o h; simp [objRefsAc, objRefs] at h
   · intro a h; simpa [capAuthConferred] using h
   · intro o h; simp [untypedRange] at h
@@ -35,6 +35,7 @@ theorem authDerived_irqHandler (i : Irq) : AuthDerived (.irqHandlerCap i) .irqCo
   · intro a asid h; cases h
   · intro i' _; simp [capIrqsControlled]
   · intro f l o q h; cases h
+  · intro h; cases h
 
 /-- A held IRQ-control cap of the subject's slot: the subject controls every IRQ. -/
 theorem irqAbs_of_ctl {σ : State Z} (hp : PasRefined aag σ) {c : CslotPtr} (hs : aag.objAbs c.1 = aag.subject)
@@ -218,7 +219,8 @@ theorem invokeIrqHandler_step {σ : State Z} {ih : IrqHandlerInvocation} {y : Un
       exact fun σ' => { objs := e ▸ (P σ').objs, untyped := e ▸ (P σ').untyped
                         reply := fun r r' _ _ _ c => absurd c (hnr r r'), replyLbl := fun r r' c => absurd c (hnr r r')
                         replyGrantOk := fun r r' c => absurd c (hnr r r'), asid := e ▸ (P σ').asid, irq := e ▸ (P σ').irq,
-                        io := fun f l o q c' h1 h2 => e ▸ (P σ').io f l o q c' h1 h2 }
+                        io := fun f l o q c' h1 h2 => e ▸ (P σ').io f l o q c' h1 h2,
+                        ioCtl := fun hc q => e ▸ (P σ').ioCtl hc q }
     have key : IV aag (fun s : State Z => PasRefined aag s ∧ G s)
         (getIrqSlot irq >>= fun irqSlot => capDeleteOne irqSlot >>= fun _ => capInsert cap src irqSlot)
         (fun _ s => PasRefined aag s) :=

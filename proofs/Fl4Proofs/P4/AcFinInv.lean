@@ -60,6 +60,16 @@ theorem ObjKeep.of_kheap {σ σ' : State Z} (h : σ'.kheap = σ.kheap)
   reply _ _ := by rw [h]
   tcb _ x hx := ⟨x, by rw [h]; exact hx, rfl, rfl⟩
 
+theorem ObjKeep.trans {σ σ' σ'' : State Z} (h1 : ObjKeep σ σ') (h2 : ObjKeep σ' σ'') : ObjKeep σ σ'' where
+  ep p y := (h2.ep p y).trans (h1.ep p y)
+  ntfn p y := (h2.ntfn p y).trans (h1.ntfn p y)
+  reply p y := (h2.reply p y).trans (h1.reply p y)
+  tcb t x hx := by
+    obtain ⟨x1, hx1, a1, b1⟩ := h1.tcb t x hx
+    obtain ⟨x2, hx2, a2, b2⟩ := h2.tcb t x1 hx1
+    exact ⟨x2, hx2, a2.trans a1, b2.trans b1⟩
+  ra h := h2.ra (h1.ra h)
+
 theorem CapKeep.of_kheap {σ σ' : State Z} (h : σ'.kheap = σ.kheap) : CapKeep σ σ' := by
   rintro c - ⟨sl, h1, h2⟩
   refine ⟨sl, ?_, ?_⟩
