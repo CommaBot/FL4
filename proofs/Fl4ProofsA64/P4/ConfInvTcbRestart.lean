@@ -200,14 +200,15 @@ theorem restRest_reads_respects (aag : PASA L) (l : L) (t : ObjRef) (scOpt : Opt
       have b := blockStep_same hI hA t x .restart
       exact ⟨rfl, b.1, b.2⟩
 
-/-- **`reads_respects` of `restart`.** The precondition: the thread is there and, when it is neither runnable nor idle, `CancelPre`.
-`hkeep` [P]: after `cancelIpc` the thread's TCB, its context and the context's object are as `RestPre` says (`CancelKeepA`); this carries the
-scope premises [S] `NoSwitch`, non-sporadic, `RefillOk` and the [P] facts on the context. -/
-theorem restart_reads_respects (aag : PASA L) (l : L) (t : ObjRef) (hsub : aag.canRead t)
-    (hkeep : ∀ s x, s.kheap t = some (.tcb x) → (¬runnable x.tcbState = true ∧ ¬idle x.tcbState) → CancelPre aag t s →
-      ∀ r ∈ ((cancelIpc t : SMonad DetExt Unit) s).1, RestPre aag t x.tcbSchedContext r.2) :
-    ReadsRespects aag l (fun s => ∃ x, s.kheap t = some (.tcb x) ∧ ((¬runnable x.tcbState = true ∧ ¬idle x.tcbState) → CancelPre aag t s))
-      (restart t : SMonad DetExt Unit) := by
+/-- The unary precondition of `restart`: the thread is there and, when it is neither runnable nor idle, `CancelPre` and [P] over the runs of `cancelIpc` from this state the thread's TCB, its context and
+the context's object are as `RestPre` says (`CancelKeepA`); this carries the scope premises [S] `NoSwitch`, non-sporadic, `RefillOk` and the [P] facts on the context. -/
+def RestStart (aag : PASA L) (t : ObjRef) (s : State DetExt) : Prop :=
+  ∃ x, s.kheap t = some (.tcb x) ∧ ((¬runnable x.tcbState = true ∧ ¬idle x.tcbState) →
+    CancelPre aag t s ∧ ∀ r ∈ ((cancelIpc t : SMonad DetExt Unit) s).1, RestPre aag t x.tcbSchedContext r.2)
+
+/-- **`reads_respects` of `restart`.** -/
+theorem restart_reads_respects (aag : PASA L) (l : L) (t : ObjRef) (hsub : aag.canRead t) :
+    ReadsRespects aag l (RestStart aag t) (restart t : SMonad DetExt Unit) := by
   intro s s' hI hA ⟨x, hk, hc⟩ ⟨x', hk', hc'⟩ a ha a' ha'
   obtain rfl := tcb_same hI hA hsub hk hk'
   rw [restart_eq] at ha ha'
@@ -217,7 +218,7 @@ theorem restart_reads_respects (aag : PASA L) (l : L) (t : ObjRef) (hsub : aag.c
   by_cases hcnd : ¬runnable x.tcbState = true ∧ ¬idle x.tcbState
   · rw [if_pos hcnd] at ha ha'
     have h := ReadsRespects.seqD (cancelIpc_reads_respects aag l t hsub) (restRest_reads_respects aag l t x.tcbSchedContext hsub)
-    exact h s s' hI hA ⟨hc hcnd, hkeep s x hk hcnd (hc hcnd)⟩ ⟨hc' hcnd, hkeep s' x hk' hcnd (hc' hcnd)⟩ a ha a' ha'
+    exact h s s' hI hA (hc hcnd) (hc' hcnd) a ha a' ha'
   · rw [if_neg hcnd] at ha ha'
     rw [np] at ha ha'
     obtain rfl := Set.mem_singleton_iff.mp ha

@@ -195,15 +195,16 @@ theorem suspRest_reads_respects (aag : PASA L) (l : L) (t : ObjRef) (hsub : aag.
     have b := blockStep_same w2.1 w2.2 t { xa x with tcbYieldTo := none } .inactive
     exact ⟨rfl, b.1, b.2⟩
 
-/-- **`reads_respects` of `suspend`.** `hkeep` [P]: after `cancelIpc` the thread's TCB and its `yieldTo` context are still there
-(`cancelIpc` rewrites objects of the same type: `CancelKeepA`, derivable from `cancelIpc_keepA`). -/
-theorem suspend_reads_respects (aag : PASA L) (l : L) (t : ObjRef) (hsub : aag.canRead t)
-    (hkeep : ∀ s, CancelPre aag t s → ∀ r ∈ ((cancelIpc t : SMonad DetExt Unit) s).1, SuspPre t r.2) :
-    ReadsRespects aag l (CancelPre aag t) (suspend t : SMonad DetExt Unit) := by
+/-- The unary precondition of `suspend`: `CancelPre`, and [P] over the runs of `cancelIpc` from this state the thread's TCB and its `yieldTo` context are still there
+(`cancelIpc` rewrites objects of the same type: `CancelKeepA`). -/
+def SuspStart (aag : PASA L) (t : ObjRef) (s : State DetExt) : Prop :=
+  CancelPre aag t s ∧ ∀ r ∈ ((cancelIpc t : SMonad DetExt Unit) s).1, SuspPre t r.2
+
+/-- **`reads_respects` of `suspend`.** -/
+theorem suspend_reads_respects (aag : PASA L) (l : L) (t : ObjRef) (hsub : aag.canRead t) :
+    ReadsRespects aag l (SuspStart aag t) (suspend t : SMonad DetExt Unit) := by
   rw [suspend_eq]
-  have h := ReadsRespects.seqD (cancelIpc_reads_respects aag l t hsub) (suspRest_reads_respects aag l t hsub)
-  intro s s' hI hA hs hs' a ha a' ha'
-  exact h s s' hI hA ⟨hs, hkeep s hs⟩ ⟨hs', hkeep s' hs'⟩ a ha a' ha'
+  exact ReadsRespects.seqD (cancelIpc_reads_respects aag l t hsub) (suspRest_reads_respects aag l t hsub)
 
 end
 
