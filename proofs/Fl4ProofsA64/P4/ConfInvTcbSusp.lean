@@ -47,16 +47,93 @@ theorem updateRestartPc_out {σ : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.kh
 
 /-- The state after the update, the ready-queue dequeue and the release-queue removal. -/
 def susMid (σ : State Unit) (t : ObjRef) (x : Tcb) : State Unit :=
-  relDeq (rqMap (updK σ t (.tcb (xa x))) x.tcbDomain x.tcbPriority (tcbSchedDequeue t)) t
-    (if (rqMap (updK σ t (.tcb (xa x))) x.tcbDomain x.tcbPriority (tcbSchedDequeue t)).releaseQueue ≠ [] ∧
-      the (rqMap (updK σ t (.tcb (xa x))) x.tcbDomain x.tcbPriority (tcbSchedDequeue t)).releaseQueue.head? = t then true
-    else (rqMap (updK σ t (.tcb (xa x))) x.tcbDomain x.tcbPriority (tcbSchedDequeue t)).reprogramTimer)
+  relDeq (rqMap (updK σ t (.tcb (xa x))) (xa x).tcbDomain (xa x).tcbPriority (tcbSchedDequeue t)) t
+    (if (rqMap (updK σ t (.tcb (xa x))) (xa x).tcbDomain (xa x).tcbPriority (tcbSchedDequeue t)).releaseQueue ≠ [] ∧
+      the (rqMap (updK σ t (.tcb (xa x))) (xa x).tcbDomain (xa x).tcbPriority (tcbSchedDequeue t)).releaseQueue.head? = t then true
+    else (rqMap (updK σ t (.tcb (xa x))) (xa x).tcbDomain (xa x).tcbPriority (tcbSchedDequeue t)).reprogramTimer)
 
-/-- The end: the `yieldTo` cancel (when there is one) and `setThreadState inactive`. -/
-def susEnd (σc : State Unit) (t : ObjRef) (x : Tcb) : Option (ObjRef × SchedContext × Nat) → State Unit
-  | none => blockStep σc t (xa x) .inactive
-  | some (scp, c, n) =>
-    blockStep (updK σc scp (.schedContext { c with scYieldFrom := none } n)) t { xa x with tcbYieldTo := none } .inactive
+theorem susMid_kheap (σ : State Unit) (t : ObjRef) (x : Tcb) :
+    (susMid σ t x).kheap = Function.update σ.kheap t (some (.tcb (xa x))) := by
+  unfold susMid rqMap; rw [rqUpd_eq]; rfl
+
+theorem blockStep_updK (σ : State Unit) (t : ObjRef) (a : KernelObject) (x : Tcb) (ts : ThreadState) :
+    blockStep (updK σ t a) t x ts = blockStep σ t x ts := by
+  unfold blockStep
+  have h1 : (updK σ t a).curThread = σ.curThread := rfl
+  have h2 : (updK σ t a).schedulerAction = σ.schedulerAction := rfl
+  rw [h1, h2]
+  split_ifs <;> simp only [updK_updK]
+
+/-- The rest of `suspend` after `cancelIpc`. -/
+def suspRest (t : ObjRef) : SMonad Unit Unit := do
+  let state ← getThreadState t
+  NonDet.when (state = .running) <| updateRestartPc t
+  tcbSchedAction tcbSchedDequeue t
+  tcbReleaseRemove t
+  schedContextCancelYieldTo t
+  setThreadState t .inactive
+
+theorem suspend_eq (t : ObjRef) : (suspend t : SMonad Unit Unit) = (cancelIpc t >>= fun _ => suspRest t) := rfl
+
+theorem restartPart_eq {σ : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) :
+    (NonDet.when (x.tcbState = .running) (updateRestartPc t) : SMonad Unit Unit) σ =
+      ({((), updK σ t (.tcb (xa x)))}, False) := by
+  unfold NonDet.when
+  by_cases h : x.tcbState = .running
+  · rw [if_pos h, updateRestartPc_out hk]
+    unfold xa; rw [if_pos h]
+  · rw [if_neg h]
+    unfold xa; rw [if_neg h, updK_selfA hk]; rfl
+
+theorem cancelYield_none {σ : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) (hy : x.tcbYieldTo = none) :
+    schedContextCancelYieldTo (Z := Unit) t σ = ({((), σ)}, False) := by
+  unfold schedContextCancelYieldTo
+  rw [nd_bind_one (getTcbObjRef_eq hk), hy]
+  exact np σ
+
+theorem cancelYield_some {σ : State Unit} {t scp : ObjRef} {x : Tcb} {c : SchedContext} {n : Nat}
+    (hk : σ.kheap t = some (.tcb x)) (hy : x.tcbYieldTo = some scp) (hsc : σ.kheap scp = some (.schedContext c n)) :
+    schedContextCancelYieldTo (Z := Unit) t σ =
+      ({((), updK (updK σ scp (.schedContext { c with scYieldFrom := none } n)) t (.tcb { x with tcbYieldTo := none }))}, False) := by
+  have hne : scp ≠ t := fun h => by rw [h, hk] at hsc; exact KernelObject.noConfusion (Option.some.inj hsc)
+  unfold schedContextCancelYieldTo
+  rw [nd_bind_one (getTcbObjRef_eq hk), hy]
+  show (updateSchedContext scp (scYieldFromUpdate fun _ => none) >>= fun _ => threadSet (tcbYieldToUpdate fun _ => none) t) σ = _
+  rw [nd_bind_one (updateSchedContext_eq _ hsc)]
+  have hk' : (updK σ scp (.schedContext (scYieldFromUpdate (fun _ => none) c) n)).kheap t = some (.tcb x) := by
+    simp [updK, Function.update_of_ne hne.symm, hk]
+  rw [threadSet_eq _ hk']
+  rfl
+
+theorem suspRest_none {σ : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) (hy : x.tcbYieldTo = none) :
+    suspRest t σ = ({((), blockStep (susMid σ t x) t (xa x) .inactive)}, False) := by
+  obtain ⟨hd, hp, hyy, hs⟩ := xa_keep x
+  have k1 : (updK σ t (.tcb (xa x))).kheap t = some (.tcb (xa x)) := by simp [updK]
+  have kM : (susMid σ t x).kheap t = some (.tcb (xa x)) := by rw [susMid_kheap]; simp
+  unfold suspRest
+  rw [nd_bind_one (getThreadState_eq hk), nd_bind_one (restartPart_eq hk), nd_bind_one (tcbSchedAction_eq _ k1),
+    nd_bind_one (tcbReleaseRemove_eq _ t)]
+  show (schedContextCancelYieldTo t >>= fun _ => setThreadState t .inactive) (susMid σ t x) = _
+  rw [nd_bind_one (cancelYield_none kM (by rw [hyy, hy])), setThreadState_block_eq kM rfl]
+
+theorem suspRest_some {σ : State Unit} {t scp : ObjRef} {x : Tcb} {c : SchedContext} {n : Nat}
+    (hk : σ.kheap t = some (.tcb x)) (hy : x.tcbYieldTo = some scp) (hsc : σ.kheap scp = some (.schedContext c n)) :
+    suspRest t σ = ({((), blockStep (updK (susMid σ t x) scp (.schedContext { c with scYieldFrom := none } n)) t
+      { xa x with tcbYieldTo := none } .inactive)}, False) := by
+  obtain ⟨hd, hp, hyy, hs⟩ := xa_keep x
+  have hne : scp ≠ t := fun h => by rw [h, hk] at hsc; exact KernelObject.noConfusion (Option.some.inj hsc)
+  have k1 : (updK σ t (.tcb (xa x))).kheap t = some (.tcb (xa x)) := by simp [updK]
+  have kM : (susMid σ t x).kheap t = some (.tcb (xa x)) := by rw [susMid_kheap]; simp
+  have kS : (susMid σ t x).kheap scp = some (.schedContext c n) := by
+    rw [susMid_kheap]; simp [Function.update_of_ne hne, hsc]
+  unfold suspRest
+  rw [nd_bind_one (getThreadState_eq hk), nd_bind_one (restartPart_eq hk), nd_bind_one (tcbSchedAction_eq _ k1),
+    nd_bind_one (tcbReleaseRemove_eq _ t)]
+  show (schedContextCancelYieldTo t >>= fun _ => setThreadState t .inactive) (susMid σ t x) = _
+  rw [nd_bind_one (cancelYield_some kM (by rw [hyy, hy]) kS)]
+  have kF : (updK (updK (susMid σ t x) scp (.schedContext { c with scYieldFrom := none } n)) t
+      (.tcb { xa x with tcbYieldTo := none })).kheap t = some (.tcb { xa x with tcbYieldTo := none }) := by simp [updK]
+  rw [setThreadState_block_eq kF rfl, blockStep_updK]
 
 end
 
