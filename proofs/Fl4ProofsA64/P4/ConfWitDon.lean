@@ -29,7 +29,8 @@ noncomputable section
 
 /-- The scheduling context `7` of the thread `p`: not sporadic, empty Reply stack, one refill that is ready and sufficient. -/
 def scW (p : ObjRef) : SchedContext :=
-  { (Classical.ofNonempty : SchedContext) with scTcb := some p, scReplies := [], scSporadic := false, scYieldFrom := none,
+  { (Classical.ofNonempty : SchedContext) with
+    scTcb := some p, scReplies := [], scSporadic := false, scYieldFrom := none
     scRefills := [{ rTime := 0, rAmount := MIN_BUDGET }] }
 
 /-- The state with the current thread replaced. -/
