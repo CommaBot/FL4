@@ -6,6 +6,7 @@ P4 (DESIGN.md §9), confidentiality **C4, the finaliser under `trunc`** (`hFn` o
 **`[S-arch] hFnArch`**: the `archObjectCap` arm (`archFinaliseCap`: VSpace / ASID pool / VCPU) is a named premise, under the same declared limit as the arch part of `FcArms` (C6).
 -/
 import Fl4ProofsA64.P4.ConfTruncSim
+import Fl4ProofsA64.P4.ConfTruncRd
 
 namespace Fl4ProofsA64.P4
 
@@ -179,6 +180,50 @@ set_option maxHeartbeats 8000000 in
 theorem tsl_fin_irq (r : Irq) (fin : Bool) : TS (finaliseCap (.irqHandlerCap r) fin : SMonad DetExt (Cap × Cap)) (finaliseCap (.irqHandlerCap r) fin) := by
   simp only [finaliseCap]
   tsim
+
+/-- **`[S-arch] hFnArch`**: the `archObjectCap` arm of the finaliser truncates (`archFinaliseCap`: VSpace / ASID pool / VCPU), under the same declared limit as the arch part of `FcArms` (C6). -/
+def HFnArch : Prop := ∀ (a : ArchCap) (f : Bool),
+  TS (archFinaliseCap a f : SMonad DetExt (Cap × Cap)) (archFinaliseCap a f : SMonad Unit (Cap × Cap))
+
+set_option maxHeartbeats 8000000 in
+theorem tsl_fin_simple (cap : Cap) (fin : Bool)
+    (h : cap = .nullCap ∨ (∃ a b c d, cap = .untypedCap a b c d) ∨ (∃ r b g, cap = .cnodeCap r b g) ∨ cap = .domainCap ∨
+      cap = .schedControlCap ∨ (∃ r b n, cap = .zombie r b n) ∨ cap = .irqControlCap) :
+    TS (finaliseCap cap fin : SMonad DetExt (Cap × Cap)) (finaliseCap cap fin) := by
+  rcases h with rfl | ⟨a, b, c, d, rfl⟩ | ⟨r, b, g, rfl⟩ | rfl | rfl | ⟨r, b, n, rfl⟩ | rfl <;> simp only [finaliseCap] <;> tsim
+
+/-- **`hFn` of `ConfTruncRd`**: the finaliser at `DetExt` truncates to the finaliser at `Unit`, for every cap but the arch ones (`hFnArch`). -/
+theorem tsl_finaliseCap (hA : HFnArch) (cap : Cap) (fin : Bool) :
+    TS (finaliseCap cap fin : SMonad DetExt (Cap × Cap)) (finaliseCap cap fin : SMonad Unit (Cap × Cap)) := by
+  cases cap with
+  | endpointCap r a b => exact tsl_fin_endpoint r a b fin
+  | notificationCap r a b => exact tsl_fin_notification r a b fin
+  | replyCap r a => exact tsl_fin_reply r a fin
+  | threadCap r => exact tsl_fin_thread r fin
+  | schedContextCap r a => exact tsl_fin_sc r a fin
+  | irqHandlerCap r => exact tsl_fin_irq r fin
+  | archObjectCap a => exact hA a fin
+  | nullCap => exact tsl_fin_simple _ fin (Or.inl rfl)
+  | untypedCap a b c d => exact tsl_fin_simple _ fin (Or.inr (Or.inl ⟨a, b, c, d, rfl⟩))
+  | cnodeCap r b g => exact tsl_fin_simple _ fin (Or.inr (Or.inr (Or.inl ⟨r, b, g, rfl⟩)))
+  | domainCap => exact tsl_fin_simple _ fin (Or.inr (Or.inr (Or.inr (Or.inl rfl))))
+  | schedControlCap => exact tsl_fin_simple _ fin (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))
+  | zombie r b n => exact tsl_fin_simple _ fin (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨r, b, n, rfl⟩))))))
+  | irqControlCap => exact tsl_fin_simple _ fin (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl))))))
+
+/-- `RdCtx.good` with the finaliser premise discharged up to `hFnArch`. -/
+theorem rdCtx_good_of_hFnArch {L : Type} {aag : PASA L} {K : State Unit → Prop} (hF : FinOk aag K finaliseCap) (hS : FinStable aag K) (hA : HFnArch)
+    (c : RecDelCall) (σ : State DetExt) (y : Except Unit (Bool × Cap) × State DetExt) (hy : y ∈ ((recDel c : PMonad DetExt (Bool × Cap)).run σ).1)
+    (hp : PasRefined aag σ) (hk : K (trunc σ)) (hpre : RdPre aag c) : (PasRefined aag y.2 ∧ K (trunc y.2)) ∧ RdRes aag c y.1 :=
+  rdCtx_good_of_trunc hF hS (tsl_finaliseCap hA) c σ y hy hp hk hpre
+
+/-- `RdCtx.fin` with the finaliser premise discharged up to `hFnArch`. -/
+theorem rdCtx_fin_of_hFnArch {L : Type} {aag : PASA L} {K : State Unit → Prop} (hF : FinOk aag K finaliseCap) (hA : HFnArch)
+    (cap : Cap) (σ : State DetExt) (slot : CslotPtr) (hp : PasRefined aag σ) (hk : K (trunc σ)) (hh : HolderOkA σ slot.1)
+    (hc : capsOfState σ slot = some cap) (hown : aag.objAbs slot.1 = aag.subject)
+    (x : (Cap × Cap) × State DetExt) (hx : x ∈ ((finaliseCap cap (decide (isFinalCap' cap σ)) : SMonad DetExt (Cap × Cap)) σ).1) :
+    PasRefined aag x.2 ∧ K (trunc x.2) ∧ ZombieOrNull x.1.1 ∧ CapPolicyOk aag x.2 slot.1 x.1.1 ∧ CleanupOk aag x.1.2 :=
+  rdCtx_fin_of_trunc hF (tsl_finaliseCap hA) cap σ slot hp hk hh hc hown x hx
 
 end
 
