@@ -3,7 +3,7 @@ P4 (DESIGN.md §9), confidentiality **C7-A1 S4a: `invokeSchedControlConfigureFla
 
 `cfgPre` (release removal, ready-queue dequeue, `commitTime` when the context is current) and `cfgRefill` (`refillNew` / `refillUpdate`) are the first two stages, copied from the spec; the resume /
 switch tail and the badge / sporadic writes are S4b. `cfgPre_rr`: two related runs of the prefix stay related, only the context's object changes (`CfgPre`: [P] the context and its bound thread are
-readable, single-state). `cfgRefill_eq`: the refill stage has one outcome, the context replaced by `cfgSc`. The two-run theorem of both stages is not here yet. No [J]/[W], no `∀ σ` hook.
+readable, single-state). `cfgRefill_eq`: the refill stage has one outcome, the context replaced by `cfgSc`. `cfgPreRefill_rr`: both stages respect the equivalence under the same premise (no premise on the refill list: the update path first makes it a singleton). No [J]/[W], no `∀ σ` hook.
 -/
 import Fl4ProofsA64.P4.ConfInvSc
 import Fl4ProofsA64.P4.ConfSchedSc
@@ -172,6 +172,36 @@ theorem cfgPre_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv a
       rw [if_neg (show ¬ (rqMap (relDeq t tp bt) _ _ _).curSc = p from fun e => h (cur.2 e))] at hy
       obtain rfl := Set.mem_singleton_iff.mp hx; obtain rfl := Set.mem_singleton_iff.mp hy
       exact ⟨r.1, r.2, ⟨c, self s hs⟩, ⟨c, self t ht⟩⟩
+
+/-- **The prefix and the refill stage respect the equivalence.** -/
+theorem cfgPreRefill_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {p : ObjRef} (hpr : aag.canRead p)
+    (hps : CfgPre aag p s) (b per : Ticks) (mr : Nat) {sc : SchedContext} {n : Nat} (hs : s.kheap p = some (.schedContext sc n))
+    {x y : Unit × State DetExt} (hx : x ∈ ((do cfgPre p sc; cfgRefill p sc b per mr : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((do cfgPre p sc; cfgRefill p sc b per mr : SMonad DetExt Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  obtain ⟨c0, n0, h0, htp⟩ := hps
+  obtain ⟨rfl, rfl⟩ : sc = c0 ∧ n = n0 := by rw [hs] at h0; simpa using h0
+  have ht : t.kheap p = some (.schedContext sc n) := by rw [← kheap_eq_of_obs hI hA (Or.inl hpr)]; exact hs
+  obtain ⟨a, ha, hx⟩ := bind_mem_inv hx
+  obtain ⟨d, hd, hy⟩ := bind_mem_inv hy
+  obtain ⟨I1, A1, ⟨c1, k1⟩, ⟨c2, k2⟩⟩ := cfgPre_rr aag l hI hA hpr hs ht htp ha hd
+  have ka : a.2.kheap p = some (.schedContext c1 n) := by rw [k1, Function.update_self]
+  have kd : d.2.kheap p = some (.schedContext c1 n) := by rw [← kheap_eq_of_obs I1 A1 (Or.inl hpr)]; exact ka
+  have th : ∀ tp, sc.scTcb = some tp → ∃ xt, a.2.kheap tp = some (.tcb xt) ∧ d.2.kheap tp = some (.tcb xt) := fun tp h => by
+    obtain ⟨hr, xt, hk⟩ := htp tp h
+    have ne : tp ≠ p := fun e => by rw [e, hs] at hk; cases hk
+    have e1 : a.2.kheap tp = some (.tcb xt) := by rw [k1, Function.update_of_ne ne]; exact hk
+    exact ⟨xt, e1, by rw [← kheap_eq_of_obs I1 A1 (Or.inl hr)]; exact e1⟩
+  obtain ⟨run, r1, r2⟩ : ∃ run : Bool, (∀ tp, sc.scTcb = some tp → ∃ xt, a.2.kheap tp = some (.tcb xt) ∧ runnable xt.tcbState = run) ∧
+      ∀ tp, sc.scTcb = some tp → ∃ xt, d.2.kheap tp = some (.tcb xt) ∧ runnable xt.tcbState = run := by
+    cases h : sc.scTcb with
+    | none => exact ⟨false, fun _ e => (by cases e), fun _ e => (by cases e)⟩
+    | some tp =>
+      obtain ⟨xt, e1, e2⟩ := th tp h
+      exact ⟨runnable xt.tcbState, fun _ e => by cases e; exact ⟨xt, e1, rfl⟩, fun _ e => by cases e; exact ⟨xt, e2, rfl⟩⟩
+  rw [cfgRefill_eq ka r1] at hx
+  rw [cfgRefill_eq kd r2, ← I1.curTime] at hy
+  obtain rfl := Set.mem_singleton_iff.mp hx; obtain rfl := Set.mem_singleton_iff.mp hy
+  exact write2_equiv I1 A1 p (NonArch.schedContext _ n) (NonArch.schedContext _ n) fun _ => rfl
 
 end
 end Fl4ProofsA64.P4
