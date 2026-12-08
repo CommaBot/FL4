@@ -153,13 +153,13 @@ section irqc
 variable {blocking calling donate first : Bool} {label : Data} {args : List Data} {capIndex : CapRef}
   {slot : CslotPtr} {cap : Cap} {ex : List (Cap × CslotPtr)} {buffer : Option ObjRef}
   {r : Except SyscallError Fl4Invocation} {s' : State Unit}
-variable (hS : PerfShort) (F : ArmFacts aag σ) (LU : LookedUp aag σ slot cap ex)
+variable (F : ArmFacts aag σ) (LU : LookedUp aag σ slot cap ex)
   (h : (r, s') ∈ ((fl4DecodeInvocation first label args capIndex slot cap ex buffer :
     SEMonad Unit Fl4Invocation) σ).1)
-include hS F LU h
+include F LU h
 
 theorem decPost_irqControl [X86HwP] (hc : cap = .irqControlCap) : DecPost aag σ blocking calling donate r s' := by
-  refine decPost_ro hS F h fun oper ho σp C hcd hpp y hy => ?_
+  refine decPost_ro F h fun oper ho σp C hcd hpp y hy => ?_
   subst hc
   unfold fl4DecodeInvocation at ho
   dsimp only at ho

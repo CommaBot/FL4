@@ -4,7 +4,7 @@ P4 (DESIGN.md §9), X2 W4, x86: **the invocation of the current thread, over eve
 Proved here: endpoint, Reply, IRQHandler, Domain, SchedControl and the cap kinds that only fail (`AcShellArmsS3b`).
 `ArmRest` is the **named hook** for the other kinds, each a `DecPost` statement at decoder outcomes of a looked-up cap:
 notification, TCB, SchedContext (mine, next), IRQControl (mine, next), CNode, Untyped and arch (S2f).
-Premises: the facts at the invocation's start (`ArmFacts`, W8: from the P3 relation), `ArmEnv` (policy flags, `PerfShort`).
+Premises: the facts at the invocation's start (`ArmFacts`, W8: from the P3 relation), `ArmEnv` (policy flags, no other premise).
 -/
 import Fl4Proofs.P4.AcShellArmsS3b
 
@@ -34,11 +34,10 @@ def ArmRest (aag : PASX L) (σ : State Unit) (blocking calling donate first : Bo
     (r, s') ∈ ((fl4DecodeInvocation first label args cptr slot cap ex buffer :
       SEMonad Unit Fl4Invocation) σ).1 → DecPost aag σ blocking calling donate r s'
 
-/-- The policy flags and the reply-length fact the proved arms use. -/
+/-- The policy flags and the facts the proved arms use. -/
 structure ArmEnv (aag : PASX L) : Prop where
   mq : aag.mayEditReadyQueues
   domains : aag.mayChangeDomains
-  short : PerfShort
 
 /-- **The current thread's invocation** (module docstring). -/
 theorem handleInvocation_dispatch [X86HwP] (rep : Bool) (Env : ArmEnv aag) (F : ArmFacts aag σ)
@@ -52,13 +51,13 @@ theorem handleInvocation_dispatch [X86HwP] (rep : Bool) (Env : ArmEnv aag) (F : 
   · exact rest label args slot cap ex buffer LU hr r s' h
   have noOk : (∀ oper s, (Except.ok oper, s) ∉ ((fl4DecodeInvocation first label args cptr slot cap ex buffer :
       SEMonad Unit Fl4Invocation) σ).1) → DecPost aag σ blocking calling donate r s' :=
-    decPost_fail Env.short F h
+    decPost_fail F h
   cases cap with
-  | endpointCap p b R => exact decPost_endpoint Env.short F LU h Env.mq rfl
-  | replyCap p R => exact decPost_reply Env.short F LU h Env.mq rfl
-  | irqHandlerCap irq => exact decPost_irqHandler Env.short F LU h rfl Env.mq
-  | domainCap => exact decPost_domain Env.short F LU h Env.mq Env.domains rfl
-  | schedControlCap => exact decPost_schedControl Env.short F LU h Env.mq rfl
+  | endpointCap p b R => exact decPost_endpoint F LU h Env.mq rfl
+  | replyCap p R => exact decPost_reply F LU h Env.mq rfl
+  | irqHandlerCap irq => exact decPost_irqHandler F LU h rfl Env.mq
+  | domainCap => exact decPost_domain F LU h Env.mq Env.domains rfl
+  | schedControlCap => exact decPost_schedControl F LU h Env.mq rfl
   | notificationCap p b R => exact absurd (Or.inl ⟨p, b, R, rfl⟩) hr
   | threadCap t => exact absurd (Or.inr (Or.inl ⟨t, rfl⟩)) hr
   | schedContextCap sc k => exact absurd (Or.inr (Or.inr (Or.inl ⟨sc, k, rfl⟩))) hr

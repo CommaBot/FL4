@@ -54,17 +54,17 @@ section notif
 variable {blocking calling donate first : Bool} {label : Data} {args : List Data} {capIndex : CapRef}
   {slot : CslotPtr} {cap : Cap} {ex : List (Cap × CslotPtr)} {buffer : Option ObjRef}
   {r : Except SyscallError Fl4Invocation} {s' : State Unit}
-variable (hS : PerfShort) (F : ArmFacts aag σ) (LU : LookedUp aag σ slot cap ex)
+variable (F : ArmFacts aag σ) (LU : LookedUp aag σ slot cap ex)
   (h : (r, s') ∈ ((fl4DecodeInvocation first label args capIndex slot cap ex buffer :
     SEMonad Unit Fl4Invocation) σ).1)
-include hS F LU h
+include F LU h
 
 /-- **A signal through a held notification cap** (module docstring). -/
 theorem decPost_notification (hm : aag.mayEditReadyQueues) {S : Set ObjRef} (hbs : BoundShape S σ)
     (hQ : NtfnQueueBlockedA S σ) (hbnd : ∀ t tc n, σ.kheap t = some (.tcb tc) → tc.tcbBoundNotification = some n → n ∈ S)
     {p : ObjRef} {b : Badge} {R : CapRights} (hc : cap = .notificationCap p b R) :
     DecPost aag σ blocking calling donate r s' := by
-  refine decPost_ro hS F h fun oper ho σp C hcd hpp y hy => ?_
+  refine decPost_ro F h fun oper ho σp C hcd hpp y hy => ?_
   subst hc
   unfold fl4DecodeInvocation at ho
   dsimp only at ho

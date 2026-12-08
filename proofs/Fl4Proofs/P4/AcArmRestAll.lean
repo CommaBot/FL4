@@ -154,15 +154,15 @@ section arms
 variable {blocking calling donate first : Bool} {label : Data} {args : List Data} {capIndex : CapRef}
   {slot : CslotPtr} {cap : Cap} {ex : List (Cap × CslotPtr)} {buffer : Option ObjRef}
   {r : Except SyscallError Fl4Invocation} {s' : State Unit}
-variable (hS : PerfShort) (F : ArmFacts aag σ) (LU : LookedUp aag σ slot cap ex)
+variable (F : ArmFacts aag σ) (LU : LookedUp aag σ slot cap ex)
   (h : (r, s') ∈ ((fl4DecodeInvocation first label args capIndex slot cap ex buffer :
     SEMonad Unit Fl4Invocation) σ).1)
-include hS F LU h
+include F LU h
 
 /-- **A SchedContext invocation** through a held SchedContext cap. -/
 theorem decPost_schedContext (hm : aag.mayEditReadyQueues) {sc : ObjRef} {k : Nat} (hc : cap = .schedContextCap sc k) :
     DecPost aag σ blocking calling donate r s' := by
-  refine decPost_ro hS F h fun oper ho σp C hcd hpp y hy => ?_
+  refine decPost_ro F h fun oper ho σp C hcd hpp y hy => ?_
   subst hc
   unfold fl4DecodeInvocation at ho
   dsimp only at ho
@@ -206,7 +206,7 @@ theorem decPost_cnode [X86HwP] (hm : aag.mayEditReadyQueues) (AF : ArchFinOk aag
     (hhold : ∀ s : CslotPtr, aag.objAbs s.1 = aag.subject → ∀ c, capsOfState σ s = some c → HolderOkA σ s.1)
     {o : ObjRef} {bits : Nat} {g : List Bool} (hc : cap = .cnodeCap o bits g) :
     DecPost aag σ blocking calling donate r s' := by
-  refine decPost_ro hS F h fun oper ho σp C hcd hpp y hy => ?_
+  refine decPost_ro F h fun oper ho σp C hcd hpp y hy => ?_
   subst hc
   unfold fl4DecodeInvocation at ho
   dsimp only at ho
@@ -255,7 +255,7 @@ theorem decPost_untyped (hut : ∀ sl dev p n f, capsOfState σ sl = some (.unty
     (hcb : 3 ≤ resetChunkBits) (hdom : aag.subject ∈ aag.domainAbs σ.curDomain) (hgr : aag.subject ∈ aag.replyGrantLabels)
     {dev : Bool} {p : ObjRef} {n f : Nat} (hc : cap = .untypedCap dev p n f) :
     DecPost aag σ blocking calling donate r s' := by
-  refine decPost_ro hS F h fun oper ho σp C hcd hpp y hy => ?_
+  refine decPost_ro F h fun oper ho σp C hcd hpp y hy => ?_
   subst hc
   unfold fl4DecodeInvocation at ho
   dsimp only at ho
@@ -297,21 +297,21 @@ structure RestHooks (aag : PASX L) (σ : State Unit) (S : Set ObjRef) (G : State
   chunk : 3 ≤ resetChunkBits
   replyGrant : aag.subject ∈ aag.replyGrantLabels
 
-theorem armRest_all [X86HwP] [VsMachP] (hS : PerfShort) (F : ArmFacts aag σ) {S : Set ObjRef} {G : State Unit → Prop}
+theorem armRest_all [X86HwP] [VsMachP] (F : ArmFacts aag σ) {S : Set ObjRef} {G : State Unit → Prop}
     (H : RestHooks aag σ S G) (blocking calling donate first : Bool) (cptr : CapRef) :
     ArmRest aag σ blocking calling donate first cptr := by
   intro label args slot cap ex buffer LU hr r s' h
   rcases hr with ⟨p, b, R, e⟩ | ⟨t, e⟩ | ⟨sc, n, e⟩ | e | ⟨o, bits, g, e⟩ | ⟨d, p, n, f, e⟩ | ⟨c, e⟩
-  · exact decPost_notification hS F LU h H.mq H.bs H.qb H.bnd e
-  · exact decPost_thread hS F LU h H.mq H.tcb e (fun c hc a ea dev p R mt sz md ep => by
+  · exact decPost_notification F LU h H.mq H.bs H.qb H.bnd e
+  · exact decPost_thread F LU h H.mq H.tcb e (fun c hc a ea dev p R mt sz md ep => by
       have K := (LU.extra c hc).cap
       rw [ea, ep] at K
       exact H.nowrap _ _ _ _ _ _ _ K)
-  · exact decPost_schedContext hS F LU h H.mq e
-  · exact decPost_irqControl hS F LU h e
-  · exact decPost_cnode hS F LU h H.mq H.tcb.archFin H.hold e
-  · exact decPost_untyped hS F LU h H.arch.hut H.chunk H.arch.hdom H.replyGrant e
-  · exact decPost_arch hS F LU h H.arch H.batch e
+  · exact decPost_schedContext F LU h H.mq e
+  · exact decPost_irqControl F LU h e
+  · exact decPost_cnode F LU h H.mq H.tcb.archFin H.hold e
+  · exact decPost_untyped F LU h H.arch.hut H.chunk H.arch.hdom H.replyGrant e
+  · exact decPost_arch F LU h H.arch H.batch e
 
 end
 

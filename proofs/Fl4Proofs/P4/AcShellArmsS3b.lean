@@ -3,6 +3,7 @@ P4 (DESIGN.md §9), X2 W4, x86: **`DecPost` per capability kind** for the invoca
 inversion joined to the performed arm. Covered here: endpoint, Reply, SchedControl, Domain, IRQHandler (IRQControl: next). S2f's:
 CNode, Untyped, arch. Premises: the policy flags, [P] constants.
 -/
+import Fl4Proofs.P4.AcReplyLenS3b
 import Fl4Spec.Ext.Invocation
 import Fl4Spec.Ext.Entry
 import Fl4Proofs.P4.AcFinKppCarry
@@ -49,37 +50,6 @@ variable {blocking calling donate first : Bool} {label : Data} {args : List Data
   {slot : CslotPtr} {cap : Cap} {ex : List (Cap × CslotPtr)} {buffer : Option ObjRef}
   {r : Except SyscallError Fl4Invocation} {s' : State Unit}
 
-/-- [W→S2f/L3-len] Every performed invocation's normal reply has at most four words (A64 `fl4PerformInvocation_short`
-without the SMC call; the arch part is S2f's). -/
-def PerfShort : Prop := ∀ (block call donate : Bool) (oper : Fl4Invocation) (σp : State Unit),
-  ∀ y ∈ ((fl4PerformInvocation block call donate oper : PMonad Unit (List Data)) σp).1,
-    ∀ rep, y.1 = .ok rep → rep.length ≤ 4
-
-/-- **`DecPost` for a read-only decoder run**: only `Integrity ∧ PasRefined` of the performed arm is left. -/
-theorem decPost_ro (hS : PerfShort) (F : ArmFacts aag σ)     (h : (r, s') ∈ ((fl4DecodeInvocation first label args capIndex slot cap ex buffer :
-      SEMonad Unit Fl4Invocation) σ).1)
-    (perf : ∀ oper, (Except.ok oper, σ) ∈ ((fl4DecodeInvocation first label args capIndex slot cap ex buffer :
-        SEMonad Unit Fl4Invocation) σ).1 → ∀ σp : State Unit, Carry σ.curThread σ σp →
-        σp.curDomain = σ.curDomain → PasRefined aag σp →
-      ∀ y ∈ ((fl4PerformInvocation blocking calling donate oper : PMonad Unit (List Data)) σp).1,
-        Integrity aag σp y.2 ∧ PasRefined aag y.2) :
-    DecPost aag σ blocking calling donate r s' := by
-  have es : s' = σ :=
-    (roe_fl4DecodeInvocation first label args capIndex slot cap ex buffer).ro σ _ h
-  subst es
-  refine ⟨Integrity.refl _ _, F.pas, rfl, F.buf, F.tcb, fun oper er σp C hcd hpp y hy => ?_⟩
-  subst er
-  have R := perf oper h σp C hcd hpp y hy
-  refine ⟨R.1, R.2, fun rep hr => ?_⟩
-  exact Or.inl (hS _ _ _ _ _ y hy rep hr)
-
-/-- A decoder that only fails. -/
-theorem decPost_fail (hS : PerfShort) (F : ArmFacts aag σ)     (h : (r, s') ∈ ((fl4DecodeInvocation first label args capIndex slot cap ex buffer :
-      SEMonad Unit Fl4Invocation) σ).1)
-    (no : ∀ oper s, (Except.ok oper, s) ∉ ((fl4DecodeInvocation first label args capIndex slot cap ex buffer :
-      SEMonad Unit Fl4Invocation) σ).1) : DecPost aag σ blocking calling donate r s' :=
-  decPost_ro hS F h fun oper ho => absurd ho (no oper σ)
-
 theorem throw_no {α : Type} {e : SyscallError} {a : α} {s : State Unit} :
     (Except.ok a, s) ∉ ((NonDetE.throwError e : SEMonad Unit α) σ).1 := fun h => by
   have : (Except.ok a, s) = ((Except.error e : Except SyscallError α), σ) := h
@@ -101,6 +71,138 @@ theorem OkP.returnOk {α : Type} {P : α → Prop} (a : α) (h : P a) : OkP P (N
     rw [this] at hb
     cases hb; exact h
 
+theorem OkP.err {α : Type} {P : α → Prop} (e : SyscallError) : OkP P (NonDetE.throwError e : SEMonad Unit α) :=
+  fun σ x hx a ha => by
+    have : x = (Except.error e, σ) := hx
+    rw [this] at ha; cases ha
+
+theorem OkP.ite0 {α : Type} {P : α → Prop} {c : Prop} {inst : Decidable c} {A B : SEMonad Unit α}
+    (h1 : OkP P A) (h2 : OkP P B) : OkP P (@ite _ c inst A B) := by
+  by_cases h : c
+  · rw [if_pos h]; exact h1
+  · rw [if_neg h]; exact h2
+
+/-- Not a `readRegisters` invocation. -/
+def NotRead (i : TcbInvocation) : Prop := ∀ a b c d, i ≠ .readRegisters a b c d
+
+theorem decodeTcb_notRead (label : Data) (args : List Data) (cap : Cap) (slot : CslotPtr) (ex : List (Cap × CslotPtr))
+    (hl : genInvocationType label ≠ .tcbReadRegisters) :
+    OkP NotRead (decodeTcbInvocation label args cap slot ex : SEMonad Unit TcbInvocation) := by
+  unfold decodeTcbInvocation
+  generalize genInvocationType label = g at hl ⊢
+  cases g
+  case tcbReadRegisters => exact absurd rfl hl
+  all_goals
+    dsimp only
+    (try unfold decodeWriteRegisters)
+    (try unfold decodeCopyRegisters)
+    (try unfold decodeTcbConfigure)
+    (try unfold decodeSetPriority)
+    (try unfold decodeSetMcpriority)
+    (try unfold decodeSetSchedParams)
+    (try unfold decodeSetTimeoutEp)
+    (try unfold decodeSetIpcBuffer)
+    (try unfold decodeSetSpace)
+    (try unfold decodeBindNotification)
+    (try unfold decodeUnbindNotification)
+    (try unfold decodeSetTlsBase)
+    (try unfold decodeSetFlags)
+    repeat' (first
+      | exact OkP.returnOk _ (fun _ _ _ _ e => by cases e)
+      | exact OkP.err _
+      | refine OkP.bind (fun _ => ?_)
+      | refine OkP.ite0 ?_ ?_
+      | split
+      | dsimp only)
+
+/-- **A decoded `readRegisters` does not name the current thread** (l4v `decode_read_registers`). -/
+theorem decode_read_ne {first : Bool} {label : Data} {args : List Data} {capIndex : CapRef} {slot : CslotPtr} {cap : Cap}
+    {ex : List (Cap × CslotPtr)} {buffer : Option ObjRef} {σ s' : State Unit} {src : ObjRef} {sus : Bool}
+    {n : Word} {ar : ArchCopyRegisterSets}
+    (h : (Except.ok (Fl4Invocation.invokeTCB (.readRegisters src sus n ar)), s') ∈
+      ((fl4DecodeInvocation first label args capIndex slot cap ex buffer : SEMonad Unit Fl4Invocation) σ).1) :
+    σ.curThread ≠ src := by
+  cases cap
+  case threadCap t =>
+    unfold fl4DecodeInvocation at h
+    dsimp only at h
+    split at h
+    · exact absurd h throw_no
+    unfold fl4DecodeTcbInvocation at h
+    split at h
+    · obtain ⟨_, e, -⟩ := liftME_ok h; cases e
+    cases hx : fl4TcbExtLabelOf label with
+    | some l =>
+      rw [hx] at h
+      obtain ⟨_, e, -⟩ := liftME_ok h; cases e
+    | none =>
+    rw [hx] at h
+    obtain ⟨inv, e, hi⟩ := liftME_ok h
+    have e' : inv = .readRegisters src sus n ar := (Fl4Invocation.invokeTCB.inj e).symm
+    subst e'
+    by_cases hl : genInvocationType label = .tcbReadRegisters
+    · unfold decodeTcbInvocation at hi
+      rw [hl] at hi
+      replace hi : (Except.ok (TcbInvocation.readRegisters src sus n ar), s') ∈
+          ((decodeReadRegisters args (.threadCap t) : SEMonad Unit TcbInvocation) σ).1 := hi
+      unfold decodeReadRegisters at hi
+      rcases args with _ | ⟨fl, _ | ⟨m, rest⟩⟩
+      · exact absurd hi throw_no
+      · exact absurd hi throw_no
+      unfold rangeCheck at hi
+      dsimp only at hi
+      obtain ⟨-, hi⟩ := bindE_unless hi
+      replace hi := bindE_ret hi
+      rcases bindE_mem hi with ⟨self, s1, g1, g2⟩ | ⟨er, s1, -, g2⟩
+      swap
+      · cases (Prod.mk.inj g2).1
+      obtain ⟨a, s2, ha, e2⟩ := liftE_mem g1
+      have ea : (a, s2) = (σ.curThread, σ) := ha
+      have es : self = σ.curThread := by
+        have := (Except.ok.inj (Prod.mk.inj e2).1)
+        rw [this]; exact (Prod.mk.inj ea).1
+      obtain ⟨hne, g3⟩ := bindE_when g2
+      obtain ⟨hinv, -⟩ := returnOkE_ok g3
+      have hsrc : src = t := by
+        simp only [TcbInvocation.readRegisters.injEq] at hinv
+        exact hinv.1
+      rw [hsrc, ← es]
+      exact fun c => hne c.symm
+    · exact absurd rfl (decodeTcb_notRead label args _ slot ex hl σ _ hi _ rfl src sus n ar)
+  all_goals
+    unfold fl4DecodeInvocation at h
+    dsimp only at h
+    (try split at h)
+    all_goals first
+      | exact absurd h throw_no
+      | exact absurd (Prod.mk.inj (returnOkE_mem h)).1 (by simp)
+      | (obtain ⟨_, e, -⟩ := liftME_ok h; simp at e)
+
+/-- **`DecPost` for a read-only decoder run**: only `Integrity ∧ PasRefined` of the performed arm is left. -/
+theorem decPost_ro (F : ArmFacts aag σ)     (h : (r, s') ∈ ((fl4DecodeInvocation first label args capIndex slot cap ex buffer :
+      SEMonad Unit Fl4Invocation) σ).1)
+    (perf : ∀ oper, (Except.ok oper, σ) ∈ ((fl4DecodeInvocation first label args capIndex slot cap ex buffer :
+        SEMonad Unit Fl4Invocation) σ).1 → ∀ σp : State Unit, Carry σ.curThread σ σp →
+        σp.curDomain = σ.curDomain → PasRefined aag σp →
+      ∀ y ∈ ((fl4PerformInvocation blocking calling donate oper : PMonad Unit (List Data)) σp).1,
+        Integrity aag σp y.2 ∧ PasRefined aag y.2) :
+    DecPost aag σ blocking calling donate r s' := by
+  have es : s' = σ :=
+    (roe_fl4DecodeInvocation first label args capIndex slot cap ex buffer).ro σ _ h
+  subst es
+  refine ⟨Integrity.refl _ _, F.pas, rfl, F.buf, F.tcb, fun oper er σp C hcd hpp y hy => ?_⟩
+  subst er
+  have R := perf oper h σp C hcd hpp y hy
+  refine ⟨R.1, R.2, fun rep hr => ?_⟩
+  exact perform_reply_ok _ _ _ _ (F.buf.carry C) (fun src sus n ar e => decode_read_ne (e ▸ h)) y hy rep hr
+
+/-- A decoder that only fails. -/
+theorem decPost_fail (F : ArmFacts aag σ)     (h : (r, s') ∈ ((fl4DecodeInvocation first label args capIndex slot cap ex buffer :
+      SEMonad Unit Fl4Invocation) σ).1)
+    (no : ∀ oper s, (Except.ok oper, s) ∉ ((fl4DecodeInvocation first label args capIndex slot cap ex buffer :
+      SEMonad Unit Fl4Invocation) σ).1) : DecPost aag σ blocking calling donate r s' :=
+  decPost_ro F h fun oper ho => absurd ho (no oper σ)
+
 theorem domainConfigure_notSet (args : List Data) :
     OkP (fun i => ∀ p d, i ≠ DomainInvocation.invokeDomainSet p d)
       (decodeDomainScheduleConfigure args : SEMonad Unit DomainInvocation) := by
@@ -117,14 +219,14 @@ theorem domainStart_notSet (args : List Data) :
     | exact OkP.returnOk _ (fun _ _ e => by cases e)
     | refine OkP.bind (fun _ => ?_))
 
-variable (hS : PerfShort) (F : ArmFacts aag σ) (LU : LookedUp aag σ slot cap ex)
+variable (F : ArmFacts aag σ) (LU : LookedUp aag σ slot cap ex)
     (h : (r, s') ∈ ((fl4DecodeInvocation first label args capIndex slot cap ex buffer :
     SEMonad Unit Fl4Invocation) σ).1)
-include hS F LU h
+include F LU h
 
 theorem decPost_endpoint (hm : aag.mayEditReadyQueues) {p : ObjRef} {b : Badge} {R : CapRights}
     (hc : cap = .endpointCap p b R) : DecPost aag σ blocking calling donate r s' := by
-  refine decPost_ro hS F h fun oper ho σp C hcd hpp y hy => ?_
+  refine decPost_ro F h fun oper ho σp C hcd hpp y hy => ?_
   subst hc
   unfold fl4DecodeInvocation at ho
   dsimp only at ho
@@ -138,7 +240,7 @@ theorem decPost_endpoint (hm : aag.mayEditReadyQueues) {p : ObjRef} {b : Badge} 
 
 theorem decPost_reply (hm : aag.mayEditReadyQueues) {p : ObjRef} {R : CapRights}
     (hc : cap = .replyCap p R) : DecPost aag σ blocking calling donate r s' := by
-  refine decPost_ro hS F h fun oper ho σp C hcd hpp y hy => ?_
+  refine decPost_ro F h fun oper ho σp C hcd hpp y hy => ?_
   subst hc
   unfold fl4DecodeInvocation at ho
   dsimp only at ho
@@ -150,7 +252,7 @@ theorem decPost_reply (hm : aag.mayEditReadyQueues) {p : ObjRef} {R : CapRights}
 
 theorem decPost_schedControl (hmq : aag.mayEditReadyQueues) (hc : cap = .schedControlCap) :
     DecPost aag σ blocking calling donate r s' := by
-  refine decPost_ro hS F h fun oper ho σp C hcd hpp y hy => ?_
+  refine decPost_ro F h fun oper ho σp C hcd hpp y hy => ?_
   subst hc
   unfold fl4DecodeInvocation at ho
   dsimp only at ho
@@ -164,7 +266,7 @@ theorem decPost_schedControl (hmq : aag.mayEditReadyQueues) (hc : cap = .schedCo
 
 theorem decPost_domain [X86HwP] (hmq : aag.mayEditReadyQueues) (hmd : aag.mayChangeDomains) (hc : cap = .domainCap) :
     DecPost aag σ blocking calling donate r s' := by
-  refine decPost_ro hS F h fun oper ho σp C hcd hpp y hy => ?_
+  refine decPost_ro F h fun oper ho σp C hcd hpp y hy => ?_
   subst hc
   unfold fl4DecodeInvocation at ho
   dsimp only at ho
@@ -198,7 +300,7 @@ theorem decPost_domain [X86HwP] (hmq : aag.mayEditReadyQueues) (hmd : aag.mayCha
 theorem decPost_irqHandler [X86HwP] {irq : Irq} (hc : cap = .irqHandlerCap irq)
     (hm : aag.mayEditReadyQueues) :
     DecPost aag σ blocking calling donate r s' := by
-  refine decPost_ro hS F h fun oper ho σp C hcd hpp y hy => ?_
+  refine decPost_ro F h fun oper ho σp C hcd hpp y hy => ?_
   subst hc
   unfold fl4DecodeInvocation at ho
   dsimp only at ho
