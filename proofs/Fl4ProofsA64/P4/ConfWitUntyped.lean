@@ -15,7 +15,7 @@ open Classical
 
 noncomputable section
 
-abbrev rbS : SMonad DetExt Unit := retypeBody cS 16 16 .endpointObject 0 ([] : List CslotPtr) false
+abbrev rbS : SMonad DetExt Unit := retypeBody csSlot 16 16 .endpointObject 0 ([] : List CslotPtr) false
 
 theorem rr0 (σ1 : State DetExt) :
     (([] : List ObjRef), σ1) ∈ ((retypeRegion 16 ([] : List CslotPtr).length 0 .endpointObject false : SMonad DetExt (List ObjRef)) σ1).1 := by
@@ -75,7 +75,7 @@ theorem pS_k0 (o : Notification) : (pS o).kheap 0 = some (.notification o) := by
 
 theorem rbS_mem {σ : State DetExt} (hk : σ.kheap 4 = some (.cnode 1 cuN)) :
     ∃ fi : Nat, ((), { σ with kheap := Function.update σ.kheap 4 (some (.cnode 1 (cuF fi))) }) ∈ (rbS σ).1 := by
-  have g1 : (uCap, σ) ∈ ((getCap cS : SMonad DetExt Cap) σ).1 := getCap_cn_memD hk cuN_wf (by simp [cuN])
+  have g1 : (uCap, σ) ∈ ((getCap csSlot : SMonad DetExt Cap) σ).1 := getCap_cn_memD hk cuN_wf (by simp [cuN])
   refine ⟨unat ((16 : BitVec 64) + (BitVec.ofNat 64 ([] : List CslotPtr).length <<< objBitsApi .endpointObject 0) - 16), ?_⟩
   unfold rbS retypeBody
   refine mem_bind_ndD (x := (uCap, σ)) g1 ?_
@@ -110,7 +110,7 @@ theorem retype_witness :
   obtain ⟨c', ht⟩ := rbS_mem (σ := pS nAct) (pS_k4 _)
   have pI := pasRefined_emb.2 (wit_refinedD (pK_wit nIdle (Or.inl rfl)))
   have pA := pasRefined_emb.2 (wit_refinedD (pK_wit nAct (Or.inr rfl)))
-  have h4 : (wAag gD ExL.lo).canRead cS.1 := canRead_of_owned (by simp [wAag, cS])
+  have h4 : (wAag gD ExL.lo).canRead csSlot.1 := canRead_of_owned (by simp [wAag, csSlot])
   have rr := retypeBody_rr (wAag gD ExL.lo) ExL.lo hRp hAp h4 (fun d hd => by simp at hd) (CdtLab.ofPas pI gD_policyWfNI)
     (CdtLab.ofPas pA gD_policyWfNI) (fun a h => by cases h) hs ht
   have ne : ∀ {s t : State DetExt} (o o' : Notification), s.kheap 0 = some (.notification o) → t.kheap 0 = some (.notification o') → o ≠ o' → s ≠ t :=

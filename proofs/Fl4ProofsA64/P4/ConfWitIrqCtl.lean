@@ -15,7 +15,7 @@ open Classical
 
 noncomputable section
 
-def cS : CslotPtr := (4, [false])
+def csSlot : CslotPtr := (4, [false])
 def hS : CslotPtr := (4, [true])
 def hC (irq : Irq) : CnodeContents := Function.update csF [true] (some (.irqHandlerCap irq))
 
@@ -49,10 +49,10 @@ theorem capInsertExt_ne (σ : State DetExt) (sp : Bool) (src dest : CslotPtr) (s
   exact ⟨_, updateCdtList_memD _ _⟩
 
 theorem ci_ne (σ : State DetExt) (irq : Irq) (hk : σ.kheap 4 = some (.cnode 1 csF)) :
-    NEat (capInsert (.irqHandlerCap irq) cS hS : SMonad DetExt Unit) σ := by
-  have g1 : (Cap.endpointCap 2 0 rwF, σ) ∈ ((getCap cS : SMonad DetExt Cap) σ).1 := getCap_cn_memD hk csF_wf (by simp [csF])
+    NEat (capInsert (.irqHandlerCap irq) csSlot hS : SMonad DetExt Unit) σ := by
+  have g1 : (Cap.endpointCap 2 0 rwF, σ) ∈ ((getCap csSlot : SMonad DetExt Cap) σ).1 := getCap_cn_memD hk csF_wf (by simp [csF])
   have g2 : (Cap.nullCap, σ) ∈ ((getCap hS : SMonad DetExt Cap) σ).1 := getCap_cn_memD hk csF_wf (by simp [csF])
-  have h5 : ((), σ) ∈ ((setUntypedCapAsFull (.endpointCap 2 0 rwF) (.irqHandlerCap irq) cS : SMonad DetExt Unit) σ).1 := by
+  have h5 : ((), σ) ∈ ((setUntypedCapAsFull (.endpointCap 2 0 rwF) (.irqHandlerCap irq) csSlot : SMonad DetExt Unit) σ).1 := by
     unfold setUntypedCapAsFull
     rw [if_neg (by simp [isUntypedCap])]
     exact Set.mem_singleton _
@@ -66,11 +66,11 @@ theorem ci_ne (σ : State DetExt) (irq : Irq) (hk : σ.kheap 4 = some (.cnode 1 
   refine NEat.doExt_bind (capInsertExt_ne _ _ _ _ _ _) fun s' => ?_
   exact ⟨_, ⟨(_, _), Set.mem_singleton _, Set.mem_singleton _⟩⟩
 
-theorem cap_cS {σ : State DetExt} (hk : σ.kheap 4 = some (.cnode 1 csF)) : capsOfState σ cS = some (.endpointCap 2 0 rwF) :=
-  (getCap_memC (getCap_cn_memD hk csF_wf (by simp [csF]) : (Cap.endpointCap 2 0 rwF, σ) ∈ ((getCap cS : SMonad DetExt Cap) σ).1)).1
+theorem cap_cS {σ : State DetExt} (hk : σ.kheap 4 = some (.cnode 1 csF)) : capsOfState σ csSlot = some (.endpointCap 2 0 rwF) :=
+  (getCap_memC (getCap_cn_memD hk csF_wf (by simp [csF]) : (Cap.endpointCap 2 0 rwF, σ) ∈ ((getCap csSlot : SMonad DetExt Cap) σ).1)).1
 
 theorem ci_shape {σ : State DetExt} {irq : Irq} (hk : σ.kheap 4 = some (.cnode 1 csF)) (hc : σ.cdt = fun _ => none) {x : Unit × State DetExt}
-    (h : x ∈ ((capInsert (.irqHandlerCap irq) cS hS : SMonad DetExt Unit) σ).1) :
+    (h : x ∈ ((capInsert (.irqHandlerCap irq) csSlot hS : SMonad DetExt Unit) σ).1) :
     x.2.kheap = Function.update σ.kheap 4 (some (.cnode 1 (hC irq))) ∧ x.2.cdt = σ.cdt ∧
       x.2.interruptIrqNode = σ.interruptIrqNode ∧ x.2.archState = σ.archState := by
   obtain ⟨srcCap, s5, s6, sp, dO, hsc, hdc, h5, h6, hdo, hsp, ex⟩ := capInsert_decompD h
@@ -94,7 +94,7 @@ theorem ci_shape {σ : State DetExt} {irq : Irq} (hk : σ.kheap 4 = some (.cnode
   simp [insFinD, cdtLSet, Function.update_apply, hc]
 
 theorem run_shape {irq : Irq} {o : Notification} (ho : o = nIdle ∨ o = nAct) {x : Unit × State DetExt}
-    (hx : x ∈ ((do setIrqState .irqSignal irq; capInsert (.irqHandlerCap irq) cS hS : SMonad DetExt Unit) (emb (jS (fBase o)))).1) :
+    (hx : x ∈ ((do setIrqState .irqSignal irq; capInsert (.irqHandlerCap irq) csSlot hS : SMonad DetExt Unit) (emb (jS (fBase o)))).1) :
     WitSt (trunc x.2) ∧ x.2.kheap 0 = some (.notification o) := by
   obtain ⟨y1, hy1, h1⟩ := bind_mem hx
   have e1 := setIrqState_mem hy1
@@ -127,14 +127,14 @@ theorem irqControl_witness (irq : Irq) :
     AffectsEquiv (wAag gD ExL.lo) ExL.lo (emb (jS (fBase nIdle))) (emb (jS (fBase nAct))) ∧
     emb (jS (fBase nIdle)) ≠ emb (jS (fBase nAct)) ∧
     ∃ s' t' : State DetExt,
-      ((), s') ∈ ((do setIrqState .irqSignal irq; capInsert (.irqHandlerCap irq) cS hS : SMonad DetExt Unit) (emb (jS (fBase nIdle)))).1 ∧
-      ((), t') ∈ ((do setIrqState .irqSignal irq; capInsert (.irqHandlerCap irq) cS hS : SMonad DetExt Unit) (emb (jS (fBase nAct)))).1 ∧
+      ((), s') ∈ ((do setIrqState .irqSignal irq; capInsert (.irqHandlerCap irq) csSlot hS : SMonad DetExt Unit) (emb (jS (fBase nIdle)))).1 ∧
+      ((), t') ∈ ((do setIrqState .irqSignal irq; capInsert (.irqHandlerCap irq) csSlot hS : SMonad DetExt Unit) (emb (jS (fBase nAct)))).1 ∧
       PasRefined (wAag gD ExL.lo) s' ∧ PasRefined (wAag gD ExL.lo) t' ∧ ReadsEquiv (wAag gD ExL.lo) s' t' ∧
       AffectsEquiv (wAag gD ExL.lo) ExL.lo s' t' ∧ s' ≠ t' := by
   obtain ⟨hR, hA, hne⟩ := jS_pair_gen (wAag gD ExL.lo) ExL.lo rfl gD_hidden (fBase nIdle) (o := nIdle) (o' := nAct) pair_ne
   have hRe := ReadsEquiv.emb hR
   have hAe := AffectsEquiv.emb hA
-  have ex : ∀ o : Notification, NEat (do setIrqState .irqSignal irq; capInsert (.irqHandlerCap irq) cS hS : SMonad DetExt Unit) (emb (jS (fBase o))) :=
+  have ex : ∀ o : Notification, NEat (do setIrqState .irqSignal irq; capInsert (.irqHandlerCap irq) csSlot hS : SMonad DetExt Unit) (emb (jS (fBase o))) :=
     fun o => NEat.bind_of () _ (setIrq_memD _ irq .irqSignal) (ci_ne _ irq (by simp [irqSt, emb, jS_kheap, jK]))
   obtain ⟨⟨u, s'⟩, hs'⟩ := ex nIdle
   obtain ⟨⟨u', t'⟩, ht'⟩ := ex nAct
@@ -142,7 +142,7 @@ theorem irqControl_witness (irq : Irq) :
   have pI := pasRefined_emb.2 (wit_refinedD (jS_witSt (fBase_ok nIdle (ntfn_ok (Or.inl rfl)))))
   have pA := pasRefined_emb.2 (wit_refinedD (jS_witSt (fBase_ok nAct (ntfn_ok (Or.inr rfl)))))
   have h4 : (wAag gD ExL.lo).canRead 4 := canRead_of_owned (by simp [wAag])
-  have rr := irqControl_rr (wAag gD ExL.lo) ExL.lo hRe hAe (irq := irq) pI pA gD_policyWfNI (handlerSlot := hS) (controlSlot := cS) h4 h4 rfl hs' ht'
+  have rr := irqControl_rr (wAag gD ExL.lo) ExL.lo hRe hAe (irq := irq) pI pA gD_policyWfNI (handlerSlot := hS) (controlSlot := csSlot) h4 h4 rfl hs' ht'
   obtain ⟨S1, k1⟩ := run_shape (irq := irq) (Or.inl rfl) hs'
   obtain ⟨S2, k2⟩ := run_shape (irq := irq) (Or.inr rfl) ht'
   refine ⟨pI, pA, hRe, hAe, fun h => hne (emb_injective h), s', t', hs', ht', pasRefined_trunc.1 (wit_refinedD S1),
