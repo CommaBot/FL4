@@ -1,5 +1,5 @@
 /-
-P4 (DESIGN.md §9), confidentiality **C7-A2 Stage 2c**: `rstPre_of_decode` (decode → `RstPre`) and a witness for `RstPre` and `resetUntypedCap_rr` (policy `gD`, `PolicyWfNI`; the retype after the reset is not run here).
+P4 (DESIGN.md §9), confidentiality **C7-A2 Stage 2c**: `rstPre_of_decode` (decode → `RstPre`) and witnesses for `RstPre`, `resetUntypedCap_rr` and `invokeUntyped` with `reset = true` (policy `gD`, `PolicyWfNI`).
 Premises: `hg` [P] (`UtGeom` of the held untyped cap, l4v `valid_cap`); in the witness `hrc` [P] (`4 < resetChunkBits`; the kernel configuration is opaque).
 -/
 import Fl4ProofsA64.P4.ConfInvUntypedResetTop
@@ -152,6 +152,33 @@ theorem urs_witness (hrc : 4 < resetChunkBits) :
     ne _ (fun n => (Function.update_of_ne (show (0 : ObjRef) ≠ 4 by decide) (some (KernelObject.cnode 1 cuN)) (ursS n).kheap).trans (k0 n))⟩
   show storeB 24 0 (storeB 16 0 (storeB 24 0 (storeB 16 0 (ursS nIdle).machineState.underlyingMemory))) 16 = 0
   simp [storeB, intUpto, List.range_succ] <;> decide
+
+/-- **The `invokeUntyped` witness with `reset = true`**: the reset, then the retype body (`retypeBody_rr`), in both runs: related, `PasRefined`, different outcomes. -/
+theorem urs_invoke_witness (hrc : 4 < resetChunkBits) :
+    ∃ x y : Except Unit Unit × State DetExt, x ∈ ((invokeUntyped (.retype csSlot true 16 16 .endpointObject 0 [] false) : PMonad DetExt Unit) (ursS nIdle)).1 ∧
+      y ∈ ((invokeUntyped (.retype csSlot true 16 16 .endpointObject 0 [] false) : PMonad DetExt Unit) (ursS nAct)).1 ∧
+      x.1 = y.1 ∧ ReadsEquiv aagC x.2 y.2 ∧ AffectsEquiv aagC ExL.lo x.2 y.2 ∧ x.2 ≠ y.2 ∧ PasRefined aagC x.2 ∧ PasRefined aagC y.2 := by
+  obtain ⟨-, p0, -, -, -, -, rI, rA, q0, q1, -⟩ := urs_witness hrc
+  obtain ⟨c, hs⟩ := rbS_mem (σ := ursF nIdle) (by simp [ursF])
+  obtain ⟨c', ht⟩ := rbS_mem (σ := ursF nAct) (by simp [ursF])
+  have inv : ∀ n s', ((), s') ∈ (rbS (ursF n)).1 → ((Except.ok () : Except Unit Unit), s') ∈ ((invokeUntyped (.retype csSlot true 16 16 .endpointObject 0 [] false) : PMonad DetExt Unit) (ursS n)).1 := fun n s' hb => by
+    unfold invokeUntyped
+    refine mem_bindE_okD (s' := ursF n) (a := ()) ?_ (mem_liftED hb)
+    unfold NonDetE.whenE
+    rw [if_pos rfl]
+    exact urs_reset n hrc
+  have rr := retypeBody_rr aagC ExL.lo rI rA p0.1.1 p0.1.2 (CdtLab.ofPas q0 gD_policyWfNI) (CdtLab.ofPas q1 gD_policyWfNI) (fun a h => by cases h) hs ht
+  let G := fun (n : Notification) (c : Nat) => ({ ursF n with kheap := Function.update (ursF n).kheap 4 (some (.cnode 1 (cuF c))) } : State DetExt)
+  have k0 : ∀ n c, (G n c).kheap 0 = some (.notification n) := fun n c => by
+    show Function.update (Function.update (ursK n).kheap 4 (some (.cnode 1 cuN))) 4 (some (.cnode 1 (cuF c))) 0 = _
+    rw [Function.update_of_ne (by decide), Function.update_of_ne (by decide)]
+    simp [ursK, updK_kheap, jS_kheap, jK, fBase]
+  have ref : ∀ n, (n = nIdle ∨ n = nAct) → ∀ c, PasRefined aagC (G n c) := fun n h c => by
+    refine pasRefined_trunc.1 (wit_refinedD (((pK_wit n h).upd 4 (cnode_wo (cuF_h c))).of_eq ?_ rfl rfl rfl))
+    show Function.update (Function.update (ursK n).kheap 4 (some (.cnode 1 cuN))) 4 (some (.cnode 1 (cuF c))) = (updK (pK n) 4 (.cnode 1 (cuF c))).kheap
+    simp [ursK, pK, updK, Function.update_idem]
+  have ne : G nIdle c ≠ G nAct c' := fun h => pair_ne (KernelObject.notification.inj (Option.some.inj ((k0 _ c).symm.trans ((congrArg (fun σ : State DetExt => σ.kheap 0) h).trans (k0 _ c')))))
+  exact ⟨(.ok (), G nIdle c), (.ok (), G nAct c'), inv _ _ hs, inv _ _ ht, rfl, rr.1, rr.2, ne, ref _ (Or.inl rfl) _, ref _ (Or.inr rfl) _⟩
 
 end
 
