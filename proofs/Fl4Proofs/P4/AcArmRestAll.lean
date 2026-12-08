@@ -8,7 +8,7 @@ P4 (DESIGN.md §9), X2 W4, x86: **`ArmRest` for the SchedContext, CNode and Unty
 * Untyped (`decPost_untyped`): S2f's `untyped_decode_perform`. Premises: `UtValid` of held untyped caps [J], `3 ≤ resetChunkBits` [P],
   the subject's domain, the Reply Grant label.
 * `armRest_all`: every `RestCase` from the arm theorems, under `RestHooks`. `ArchFinOk` and `TcbHooks` are not among them: they come from
-  `tcbHooks` (`SchedHook` is proved, `schedHookU`), leaving the [S] `ArchFinHyp`.
+  `tcbHooks` (`SchedHook` is proved, `schedHookU`), leaving the [S] `ArchFinHyp`. The frame-batch arm is not among them either (`frameBatchArm`).
 -/
 import Fl4Proofs.P4.AcTcbHooksX
 import Fl4Proofs.P4.AcDispatchS3b
@@ -17,6 +17,7 @@ import Fl4Proofs.P4.AcYieldPre
 import Fl4Proofs.P4.AcArmRestNtfn
 import Fl4Proofs.P4.AcArmRestIrq
 import Fl4Proofs.P4.AcArchPerform
+import Fl4Proofs.P4.AcExtFrameBatch
 import Fl4Proofs.P4.AcFinScArm
 import Fl4Proofs.P4.AcFinThread
 import Fl4Proofs.P4.AcInvCnode
@@ -295,7 +296,6 @@ structure RestHooks (aag : PASX L) (σ : State Unit) (S : Set ObjRef) : Prop whe
     p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64
   hold : ∀ s : CslotPtr, aag.objAbs s.1 = aag.subject → ∀ c, capsOfState σ s = some c → HolderOkA σ s.1
   arch : ArchEnvA aag σ
-  batch : ∀ σp, FrameBatchArm aag σ σp
   chunk : 3 ≤ resetChunkBits
   replyGrant : aag.subject ∈ aag.replyGrantLabels
 
@@ -314,7 +314,7 @@ theorem armRest_all [X86HwP] [VsMachP] (F : ArmFacts aag σ) {S : Set ObjRef}
   · exact decPost_irqControl F LU h e
   · exact decPost_cnode F LU h H.mq T.archFin H.hold e
   · exact decPost_untyped F LU h H.arch.hut H.chunk H.arch.hdom H.replyGrant e
-  · exact decPost_arch F LU h H.arch H.batch e
+  · exact decPost_arch F LU h H.arch (fun _ => frameBatchArm H.mq H.tag F.pas F.kk) e
 
 end
 

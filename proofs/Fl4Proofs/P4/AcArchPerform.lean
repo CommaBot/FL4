@@ -4,7 +4,7 @@ restart state `σp` (`Carry`), keeps `Integrity ∧ PasRefined`. The arms are S2
 `AcExtVs`, `AcExtSubframe`); this module picks the arm by the cap kind (`archDecode_kind` gives the decoded invocation's family), and for the
 FL4 extension arms (`pml4Flush`, `testAndClearAccessed`: PIV; `deriveSubframe`: its arm).
 Premises (`ArchEnvA`, W8/W9): the VSpace facts of `σ` (`VsCapsA`, `VsAligned`, `RootAlignedA`), `[J-asid-inj]` `AsidTabInj`, `AsidAbsClass`, the subject's domain,
-`UtValid` of held untyped caps, and `¬ tdxActive` (the TDX arm is unreachable); the `frameBatch` arm is the named hook `FrameBatchArm` (S2f, last).
+`UtValid` of held untyped caps, and `¬ tdxActive` (the TDX arm is unreachable); the `frameBatch` arm is the premise `FrameBatchArm`, proved by `frameBatchArm` (`AcExtFrameBatch`, downstream).
 `[X86HwP]`, `[VsMachP]`.
 -/
 import Fl4Proofs.P4.AcArchKind
@@ -35,7 +35,7 @@ structure ArchEnvA (aag : PASX L) (σ : State Unit) : Prop where
   hut : ∀ sl dev p n f, capsOfState σ sl = some (.untypedCap dev p n f) → UtValid p n f
   notdx : ¬ σ.archState.x64Plat.tdxActive
 
-/-- **Hook** (S2f, last): the frame-batch arm, decode at `σ`, perform at a state `σp` that the restart write reaches (`Carry`). -/
+/-- The frame-batch arm (proved: `frameBatchArm`): decode at `σ`, perform at a state `σp` that the restart write reaches (`Carry`). -/
 def FrameBatchArm (aag : PASX L) (σ σp : State Unit) : Prop :=
   ∀ (t0 : ObjRef), Carry t0 σ σp → σp.curDomain = σ.curDomain → PasRefined aag σp → ∀ (label : Data) (args : List Data) (xs : CapRef) (cte : CslotPtr) (a : ArchCap) (ex : List (Cap × CslotPtr))
     (i : Fl4FrameBatchInvocation) (s' : State Unit), HeldAt aag σ cte (.archObjectCap a) → (∀ c ∈ ex, HeldAt aag σ c.2 c.1) →
