@@ -294,8 +294,8 @@ def TopPre (aag : PASA L) (K : State DetExt → Prop) (W : Invocation → State 
 /-- **`perform_invocation` respects the equivalence** (l4v `perform_invocation_reads_respects`) on the covered arms: endpoint send (the C3 `sendIpc` tops), notification signal, Reply, CNode (all but the
 badged-send cancel), IRQ control (the non-arch invocation), the three IRQ handler invocations, the two domain-schedule invocations. Scope preconditions of the IPC arms are those of the C3 heads
 ([S] `NoSwitch`, non-sporadic contexts, register-only or buffered transfer without extra caps). **`[W] hW`**: every other arm (`invokeUntyped` with its reset, TCB, `invokeDomainSet` with
-`archPrepareSetDomain`, scheduling context, scheduling control, arch objects, the arch IRQ control) is an arm statement under its own unary precondition `W inv`; the TCB arms are proved in the TCB line
-at `State Unit` and are to be lifted. `hF` [W] is `FfArm`. -/
+`archPrepareSetDomain`, scheduling context, scheduling control, arch objects, the arch IRQ control) is an arm statement under its own unary precondition `W inv`; the TCB arms are lifted to `DetExt` and
+wired in `ConfInvTopFull.lean`. `hF` [W] is `FfArm`. -/
 theorem performInvocation_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdCtx aag l K) (hF : FfArm aag l K)
     (W : Invocation → State DetExt → Prop) (block call canDonate : Bool)
     (hW : ∀ inv, ¬ TopCov aag inv → PerfArm aag l (W inv) (performInvocation block call canDonate inv)) :
