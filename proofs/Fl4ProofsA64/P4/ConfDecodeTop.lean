@@ -7,9 +7,8 @@ The thirteen arms: endpoint / notification / reply: no reads; IRQ control / hand
 `heldNtfn_read`, `cnodeCap_owned`). The arch arm (`archDecodeInvocation`: frames, page tables, ASID, VCPU, SGI) is **C6**: it is the named hypothesis **`harch`** [S] (the arch
 decoders respect reads), closed by C6.
 
-Premises of the top, all stated where used: `hcur` (the current thread is readable: it is the invoker), `hdl` / `hst` (domain schedule, [S]), `hirq` (IRQ states readable: the holder
-of the IRQ control cap controls every IRQ label), `hbound` ([P], `ScDecRd.bound`: the thread bound to a readable scheduling context is readable: not in the policy), `fin` ([S], `FinalObs`:
-finality of a readable-slot cap, for `setSpace` / `configure`), `harch` ([S], C6). No [J]/[W].
+Premises of the top, each **guarded by the cap constructor it is for** (so the theorem applies to an endpoint or TCB cap without the arch or domain premises): `cur` (the current thread is readable: it is the invoker), `hdl` / `hst` ([S], domain cap: the domain schedule is not in `ReadsEquiv`; **removed when C5 adds `domainList` / `domainStartIndex` to `ReadsEquiv` as shared fields**), the IRQ states (derived: `irqControl_read`, holding the IRQ control cap gives `control` over every IRQ label, which `PolicyWf` clause 1 puts in the subject's label), `bound` ([P], `ScDecRd.bound`: the thread bound to a readable scheduling context is readable: not in the policy), `fin` ([S], thread cap, `FinalObs`:
+finality of a readable-slot cap, for `setSpace` / `configure`), `harch` ([S], arch cap, C6). No [J]/[W].
 -/
 import Fl4ProofsA64.P4.ConfDecodeTcb
 import Fl4ProofsA64.P4.ConfDecodeIrqDom
@@ -30,16 +29,15 @@ structure DecTop (aag : PASA L) (s s' : State Unit) (slot : CslotPtr) (cap : Cap
   held : aag.objAbs slot.1 = aag.subject ∧ capsOfState s slot = some cap
   exs : ∀ ec ∈ excaps, aag.objAbs ec.2.1 = aag.subject ∧ capsOfState s ec.2 = some ec.1
   cur : aag.canRead s.curThread
-  hdl : s.domainList = s'.domainList
-  hst : s.domainStartIndex = s'.domainStartIndex
-  irq : ∀ irq, aag.canReadIrq irq
+  hdl : cap = .domainCap → s.domainList = s'.domainList
+  hst : cap = .domainCap → s.domainStartIndex = s'.domainStartIndex
   bound : ∀ sc scp sc' n t, cap = .schedContextCap sc scp → s.kheap sc = some (.schedContext sc' n) → sc'.scTcb = some t → aag.canRead t
-  fin : FinalObs aag s s'
+  fin : ∀ t, cap = .threadCap t → FinalObs aag s s'
 
 theorem decodeInvocation_sim (aag : PASA L) (l : L) {s s' : State Unit} (hp : PasRefined aag s) (hp' : PasRefined aag s')
     (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s') (firstPhase : Bool) (label : Data) (args : List Data) (capIndex : CapRef)
     (slot : CslotPtr) (cap : Cap) (excaps : List (Cap × CslotPtr)) (buffer : Option ObjRef) (hr : DecTop aag s s' slot cap excaps)
-    (harch : ∀ a, NdSimE (archDecodeInvocation label args capIndex slot a excaps : SEMonad Unit ArchInvocation) s s') :
+    (harch : ∀ a, cap = .archObjectCap a → NdSimE (archDecodeInvocation label args capIndex slot a excaps : SEMonad Unit ArchInvocation) s s') :
     NdSimE (decodeInvocation firstPhase label args capIndex slot cap excaps buffer : SEMonad Unit Invocation) s s' := by
   have hex' : ∀ c ∈ excaps.map Prod.fst, ∃ ptr, aag.objAbs ptr.1 = aag.subject ∧ capsOfState s ptr = some c := by
     intro c hc
@@ -58,17 +56,17 @@ theorem decodeInvocation_sim (aag : PASA L) (l : L) {s s' : State Unit} (hp : Pa
     exact NdSimE.ite (fun _ => NdSimE.returnOk _ s s') (fun _ => NdSimE.throwError _ s s')
   case replyCap r rr => exact NdSimE.returnOk _ s s'
   case irqControlCap =>
-    exact NdSimE.bind (decodeIrqControlInvocation_sim aag l hp hI hA hr.irq label args slot hroot) (fun _ _ => NdSimE.returnOk _ s s')
+    exact NdSimE.bind (decodeIrqControlInvocation_sim aag l hp hI hA (irqControl_read hp hr.held.1 hr.held.2) label args slot hroot) (fun _ _ => NdSimE.returnOk _ s s')
   case irqHandlerCap irq =>
     exact NdSimE.bind (decodeIrqHandlerInvocation_sim label irq excaps) (fun _ _ => NdSimE.returnOk _ s s')
   case threadCap t =>
     refine NdSimE.ite (fun _ => NdSimE.throwError _ s s') (fun _ => ?_)
     refine NdSimE.bind ?_ (fun _ _ => NdSimE.returnOk _ s s')
     exact decodeTcbInvocation_sim hp hp' hI hA
-      { exs := hr.exs, tgt := heldThread_read hp hr.held.1 hr.held.2, cur := hr.cur, fin := hr.fin } label args slot
+      { exs := hr.exs, tgt := heldThread_read hp hr.held.1 hr.held.2, cur := hr.cur, fin := hr.fin t rfl } label args slot
   case domainCap =>
     refine NdSimE.ite (fun _ => NdSimE.throwError _ s s') (fun _ => ?_)
-    exact NdSimE.bind (decodeDomainInvocation_sim hr.hdl hr.hst label args excaps) (fun _ _ => NdSimE.returnOk _ s s')
+    exact NdSimE.bind (decodeDomainInvocation_sim (hr.hdl rfl) (hr.hst rfl) label args excaps) (fun _ _ => NdSimE.returnOk _ s s')
   case schedContextCap sc scp =>
     refine NdSimE.ite (fun _ => NdSimE.throwError _ s s') (fun _ => ?_)
     refine NdSimE.bind (decodeSchedContextInvocation_sim aag l hI hA
@@ -86,7 +84,7 @@ theorem decodeInvocation_sim (aag : PASA L) (l : L) {s s' : State Unit} (hp : Pa
   case untypedCap dev p sz fi =>
     exact NdSimE.bind (decodeUntypedInvocation_sim aag l hp hp' hI hA label args hr.held.1 hex') (fun _ _ => NdSimE.returnOk _ s s')
   case archObjectCap a =>
-    exact NdSimE.bind (harch a) (fun _ _ => NdSimE.returnOk _ s s')
+    exact NdSimE.bind (harch a rfl) (fun _ _ => NdSimE.returnOk _ s s')
   all_goals exact NdSimE.throwError _ s s'
 
 end

@@ -4,14 +4,14 @@ P4 (DESIGN.md §9), confidentiality **C4 decode, IRQ and domain invocations** (l
 
 * `decodeDomainInvocation`: the set-domain arm reads no state (the thread cap comes from the extra caps); the schedule arms read the
   domain schedule (`domainList`, `domainStartIndex`), which is **not** part of `ReadsEquiv` (state-independent configuration, `ConfEquiv`
-  header: C5) and is the named premise **`hdl`** [S].
+  header: C5) and is the named premise **`hdl`** [S]; **it is removed when C5 adds `domainList` / `domainStartIndex` to `ReadsEquiv` as shared fields**.
 * `decodeIrqControlInvocation`: the generic arm's `archCheckIrq` always fails on AArch64; the arch arms (trigger variant, SGI signal) read the
   IRQ's state (`isIrqActive`) and walk the destination CNode (`lookupTargetSlot`, `ensureEmpty`). The IRQ state of `irq` is equal when the subject
-  reads the IRQ's label: premise **`hirq`** (the holder of an `IRQControl` cap controls every IRQ label, hence reads it; `hirqe` of the witnesses).
+  reads the IRQ's label: premise **`hirq`**, **derived** at the top (`irqControl_read`: holding the `IRQControl` cap gives `control` over every IRQ label, `PolicyWf` clause 1 puts those labels in the subject's, which it reads).
   The CNode cap passed is a subject CNode (`hcps`).
 * `decodeIrqHandlerInvocation`: reads nothing.
 
-Premises: `hdl` [S], `hirq` [P] (derived from the `IRQControl` cap in `ConfDecodeTop`), the caps of the call are the subject's own. No [J]/[W].
+Premises: `hdl` [S], `hirq` (derived in `ConfDecodeTop`), the caps of the call are the subject's own. No [J]/[W].
 -/
 import Fl4ProofsA64.P4.ConfDecodeBase
 

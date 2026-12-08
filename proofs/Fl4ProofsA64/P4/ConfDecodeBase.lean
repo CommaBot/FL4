@@ -101,6 +101,16 @@ theorem heldThread_read {aag : PASA L} {s : State Unit} (hp : PasRefined aag s) 
     (hown : aag.objAbs ptr.1 = aag.subject) (hcs : capsOfState s ptr = some (.threadCap t)) : aag.canRead t :=
   controlRead hp (heldCap_edge hp hown hcs (by simp [objRefsAc, objRefs]) (by simp [capAuthConferred]))
 
+/-- **`hirq` derived**: holding the IRQ control cap gives `control` over every IRQ label (`StateIrqsToPolicy.controlled`), which stays in the subject's label
+(`PolicyWf`'s first clause), which it reads. -/
+theorem irqControl_read {aag : PASA L} {s : State Unit} (hp : PasRefined aag s) {ptr : CslotPtr}
+    (hown : aag.objAbs ptr.1 = aag.subject) (hcs : capsOfState s ptr = some .irqControlCap) (irq : Irq) : aag.canReadIrq irq := by
+  have h := hp.irqs _ _ _ (StateIrqsToPolicy.controlled ptr .irqControlCap irq hcs (by simp [capIrqsControlled]))
+  rw [hown] at h
+  show SubjectReads aag.policy aag.subject (aag.irqAbs irq)
+  rw [← hp.wf.1 _ h]
+  exact SubjectReads.lrefl
+
 /-- A held scheduling-context cap confers `control`. -/
 theorem heldSc_read {aag : PASA L} {s : State Unit} (hp : PasRefined aag s) {ptr : CslotPtr} {sc : ObjRef} {b : Nat}
     (hown : aag.objAbs ptr.1 = aag.subject) (hcs : capsOfState s ptr = some (.schedContextCap sc b)) : aag.canRead sc :=
