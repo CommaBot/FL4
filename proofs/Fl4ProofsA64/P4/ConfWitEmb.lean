@@ -7,6 +7,7 @@ two runs of a witness pair share their extension and `ExtView` is equal; `trunc 
 No premises. No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfTruncRd
+import Fl4ProofsA64.P4.ConfEquiv
 
 namespace Fl4ProofsA64.P4
 
