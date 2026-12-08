@@ -1,0 +1,156 @@
+/-
+P4 (DESIGN.md §9), confidentiality **C5, the scheduling-context-local framework** (shared by Slice B `chargeBudget` and Slice C2 `commitTime`).
+
+A monad `m` is **`ScRel p m R`** when, run on a state holding a scheduling context `sc` (size `n`) at `p`, every outcome is the
+state with `p` rewritten to `sc'` (same size) and a result, where `R sc a sc'` relates them, and `R` is deterministic. Such a
+monad respects the equivalence whenever `p` is readable (`scRel_rr`): both runs see the same `sc`, so they write the same object
+(`write_same`), whatever `p`'s label. Closed under `pure`, `bind`, `when`, `assert`, `whileLoop`; primitives: `getSchedContext`,
+`updateSchedContext`. No premise beyond `canRead p`; no hook.
+-/
+import Fl4ProofsA64.P4.AcCsMon
+import Fl4ProofsA64.P4.ConfDonate
+import Fl4ProofsA64.P4.ConfFrame
+
+namespace Fl4ProofsA64.P4
+
+open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.Endp
+open Classical
+
+noncomputable section
+
+variable {L : Type}
+
+/-- `m` acts on the scheduling context at `p` only, by the deterministic relation `R`. -/
+structure ScRel {α : Type} (p : ObjRef) (m : SMonad DetExt α) (R : SchedContext → α → SchedContext → Prop) : Prop where
+  step : ∀ (σ : State DetExt) sc n, σ.kheap p = some (.schedContext sc n) → ∀ x ∈ (m σ).1,
+    ∃ sc', R sc x.1 sc' ∧ x.2 = updK σ p (.schedContext sc' n)
+  det : ∀ sc a sc1 b sc2, R sc a sc1 → R sc b sc2 → a = b ∧ sc1 = sc2
+
+theorem updK_self_sc (σ : State DetExt) (p : ObjRef) (sc : SchedContext) (n : Nat) :
+    (updK σ p (.schedContext sc n)).kheap p = some (.schedContext sc n) := by simp [updK]
+
+theorem updK_updK (σ : State DetExt) (p : ObjRef) (o o' : KernelObject) : updK (updK σ p o) p o' = updK σ p o' := by
+  simp [updK]
+
+/-- **A scheduling-context-local monad on a readable context respects the equivalence**, result included. -/
+theorem scRel_rr {α : Type} (aag : PASA L) (l : L) {p : ObjRef} {m : SMonad DetExt α} {R : SchedContext → α → SchedContext → Prop}
+    (h : ScRel p m R) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hp : aag.canRead p)
+    {sc : SchedContext} {n : Nat} (hs : s.kheap p = some (.schedContext sc n)) {x y : α × State DetExt}
+    (hx : x ∈ (m s).1) (hy : y ∈ (m t).1) : x.1 = y.1 ∧ ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  have ht : t.kheap p = some (.schedContext sc n) := by rw [← kheap_eq_of_obs hI hA (Or.inl hp)]; exact hs
+  obtain ⟨a, ha, ex⟩ := h.step s sc n hs x hx
+  obtain ⟨b, hb, ey⟩ := h.step t sc n ht y hy
+  obtain ⟨e1, e2⟩ := h.det _ _ _ _ _ ha hb
+  rw [ex, ey, ← e2]
+  exact ⟨e1, hI.write_same p (fun _ h => KernelObject.noConfusion h), hA.write_same p (fun _ h => KernelObject.noConfusion h)⟩
+
+theorem updK_same {σ : State DetExt} {p : ObjRef} {o : KernelObject} (hk : σ.kheap p = some o) : updK σ p o = σ := by
+  have : Function.update σ.kheap p (some o) = σ.kheap := by rw [← hk]; exact Function.update_eq_self p σ.kheap
+  unfold updK
+  rw [this]
+
+theorem ScRel.pure {α : Type} (p : ObjRef) (a : α) :
+    ScRel p (NonDet.pure a : SMonad DetExt α) (fun sc b sc' => b = a ∧ sc' = sc) where
+  step σ sc n hk x hx := by
+    have e : x = (a, σ) := hx
+    exact ⟨sc, ⟨by rw [e], rfl⟩, by rw [e]; exact (updK_same hk).symm⟩
+  det _ _ _ _ _ h1 h2 := ⟨h1.1.trans h2.1.symm, h1.2.trans h2.2.symm⟩
+
+theorem ScRel.bind {α β : Type} {p : ObjRef} {m : SMonad DetExt α} {f : α → SMonad DetExt β} {R : SchedContext → α → SchedContext → Prop}
+    {S : α → SchedContext → β → SchedContext → Prop} (hm : ScRel p m R) (hf : ∀ a, ScRel p (f a) (S a)) :
+    ScRel p (m >>= f) (fun sc b sc'' => ∃ a sc', R sc a sc' ∧ S a sc' b sc'') where
+  step σ sc n hk x hx := by
+    obtain ⟨y, hy, hx2⟩ := bind_mem hx
+    obtain ⟨sc1, hR, ey⟩ := hm.step σ sc n hk y hy
+    have hy2 : y.2 = updK σ p (.schedContext sc1 n) := ey
+    rw [hy2] at hx2
+    obtain ⟨sc2, hS, ex⟩ := (hf y.1).step _ sc1 n (updK_self_sc σ p sc1 n) x hx2
+    exact ⟨sc2, ⟨y.1, sc1, hR, hS⟩, by rw [ex, updK_updK]⟩
+  det sc a sc1 b sc2 h1 h2 := by
+    obtain ⟨a1, c1, r1, s1⟩ := h1
+    obtain ⟨a2, c2, r2, s2⟩ := h2
+    obtain ⟨rfl, rfl⟩ := hm.det _ _ _ _ _ r1 r2
+    exact (hf a1).det _ _ _ _ _ s1 s2
+
+theorem ScRel.get (p : ObjRef) : ScRel p (getSchedContext p : SMonad DetExt SchedContext) (fun sc b sc' => b = sc ∧ sc' = sc) where
+  step σ sc n hk x hx := by
+    rw [getSchedContext_eq' hk] at hx
+    have e : x = (sc, σ) := Set.mem_singleton_iff.mp hx
+    exact ⟨sc, ⟨by rw [e], rfl⟩, by rw [e]; exact (updK_same hk).symm⟩
+  det _ _ _ _ _ h1 h2 := ⟨h1.1.trans h2.1.symm, h1.2.trans h2.2.symm⟩
+
+theorem ScRel.update (p : ObjRef) (f : SchedContext → SchedContext) :
+    ScRel p (updateSchedContext p f : SMonad DetExt Unit) (fun sc _ sc' => sc' = f sc) where
+  step σ sc n hk x hx := by
+    rw [updateSchedContext_eq f hk] at hx
+    have e : x = ((), updK σ p (.schedContext (f sc) n)) := Set.mem_singleton_iff.mp hx
+    exact ⟨f sc, rfl, by rw [e]⟩
+  det _ _ _ _ _ h1 h2 := ⟨rfl, h1.trans h2.symm⟩
+
+theorem ScRel.assert (p : ObjRef) (P : Prop) :
+    ScRel p (NonDet.assert P : SMonad DetExt Unit) (fun sc _ sc' => P ∧ sc' = sc) where
+  step σ sc n hk x hx := by
+    obtain ⟨hP, e⟩ : P ∧ x = ((), σ) := hx
+    exact ⟨sc, ⟨hP, rfl⟩, by rw [e]; exact (updK_same hk).symm⟩
+  det _ _ _ _ _ h1 h2 := ⟨rfl, h1.2.trans h2.2.symm⟩
+
+theorem ScRel.when {p : ObjRef} {m : SMonad DetExt Unit} {R : SchedContext → Unit → SchedContext → Prop} (hm : ScRel p m R) (c : Prop)
+    [Decidable c] : ScRel p (NonDet.when c m) (fun sc b sc' => (c ∧ R sc b sc') ∨ (¬c ∧ sc' = sc)) where
+  step σ sc n hk x hx := by
+    by_cases hc : c
+    · have hx' : x ∈ (m σ).1 := by unfold NonDet.when at hx; rwa [if_pos hc] at hx
+      obtain ⟨sc', h1, h2⟩ := hm.step σ sc n hk x hx'
+      exact ⟨sc', Or.inl ⟨hc, h1⟩, h2⟩
+    · have hx' : x = ((), σ) := by unfold NonDet.when at hx; rw [if_neg hc] at hx; exact hx
+      exact ⟨sc, Or.inr ⟨hc, rfl⟩, by rw [hx']; exact (updK_same hk).symm⟩
+  det sc a sc1 b sc2 h1 h2 := by
+    rcases h1 with ⟨c1, r1⟩ | ⟨c1, r1⟩ <;> rcases h2 with ⟨c2, r2⟩ | ⟨c2, r2⟩
+    · exact hm.det _ _ _ _ _ r1 r2
+    · exact absurd c1 c2
+    · exact absurd c2 c1
+    · exact ⟨rfl, r1.trans r2.symm⟩
+
+/-- The rounds of a `whileLoop` on the context: the pair of the loop's condition (on the context) and one round's relation. -/
+inductive ScLoop {α : Type} (C : α → SchedContext → Prop) (S : α → SchedContext → α → SchedContext → Prop) :
+    α → SchedContext → α → SchedContext → Prop
+  | done {a sc} : ¬C a sc → ScLoop C S a sc a sc
+  | step {a sc b sc1 c sc2} : C a sc → S a sc b sc1 → ScLoop C S b sc1 c sc2 → ScLoop C S a sc c sc2
+
+theorem ScLoop.det {α : Type} {C : α → SchedContext → Prop} {S : α → SchedContext → α → SchedContext → Prop}
+    (hS : ∀ a sc b sc1 b' sc2, S a sc b sc1 → S a sc b' sc2 → b = b' ∧ sc1 = sc2) {a : α} {sc : SchedContext} {c1 : α} {sc1 : SchedContext}
+    (h : ScLoop C S a sc c1 sc1) : ∀ {c2 sc2}, ScLoop C S a sc c2 sc2 → c1 = c2 ∧ sc1 = sc2 := by
+  induction h with
+  | done hn => intro c2 sc2 h2; cases h2 with
+    | done _ => exact ⟨rfl, rfl⟩
+    | step hc _ _ => exact absurd hc hn
+  | step hc hs _ ih => intro c2 sc2 h2; cases h2 with
+    | done hn => exact absurd hc hn
+    | step _ hs' h' =>
+      obtain ⟨rfl, rfl⟩ := hS _ _ _ _ _ _ hs hs'
+      exact ih h'
+
+theorem ScRel.whileLoop {α : Type} {p : ObjRef} {cnd : α → State DetExt → Prop} {B : α → SMonad DetExt α} {S : α → SchedContext → α → SchedContext → Prop}
+    (C : α → SchedContext → Prop) (hC : ∀ a (σ : State DetExt) sc n, σ.kheap p = some (.schedContext sc n) → (cnd a σ ↔ C a sc))
+    (hB : ∀ a, ScRel p (B a) (fun sc b sc' => S a sc b sc')) (a0 : α) :
+    ScRel p (NonDet.whileLoop cnd B a0) (fun sc r sc' => ScLoop C S a0 sc r sc') where
+  step σ sc n hk x hx := by
+    have key : ∀ r0 s0 x, NonDet.WhileResults cnd B r0 s0 x → ∀ sc n, s0.kheap p = some (.schedContext sc n) →
+        ∃ sc', ScLoop C S r0 sc x.1 sc' ∧ x.2 = updK s0 p (.schedContext sc' n) := by
+      intro r0 s0 x hw
+      induction hw with
+      | done hn =>
+        intro sc n hk
+        exact ⟨sc, .done (fun hc => hn ((hC _ _ sc n hk).2 hc)), (updK_same hk).symm⟩
+      | @step r s r' s' x2 hc hb _ ih =>
+        intro sc n hk
+        obtain ⟨sc1, h1, e1⟩ := (hB r).step s sc n hk (r', s') hb
+        have e1' : s' = updK s p (.schedContext sc1 n) := e1
+        subst e1'
+        obtain ⟨sc2, h2, e2⟩ := ih sc1 n (updK_self_sc s p sc1 n)
+        exact ⟨sc2, .step ((hC _ _ sc n hk).1 hc) h1 h2, by rw [e2, updK_updK]⟩
+    exact key a0 σ x hx sc n hk
+  det sc a sc1 b sc2 h1 h2 :=
+    ScLoop.det (C := C) (S := S) (fun a sc b sc1 b' sc2 h h' => (hB a).det sc b sc1 b' sc2 h h') h1 h2
+
+end
+end Fl4ProofsA64.P4
