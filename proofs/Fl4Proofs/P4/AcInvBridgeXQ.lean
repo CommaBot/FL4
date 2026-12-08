@@ -8,6 +8,7 @@ uniqueness and the reply → SC back link).
 import Fl4Proofs.P4.AcInvQA
 import Fl4Proofs.P3.SchedValid
 import Fl4Proofs.P3.SpecInvNtfnQ
+import Fl4Proofs.P4.AcInvBndSym
 
 namespace Fl4Proofs.P4
 
@@ -68,6 +69,23 @@ theorem AcInvQrA.ofBridgeQ (X : BridgeQ σ) : AcInvQrA σ where
   scStackUniq := X.uniq
   tcbReplySc t x r z p _ _ hz hp := X.replyScHead r z p hz hp
   capReplySc sl r rr z p _ _ hz hp := X.replyScHead r z p hz hp
+
+/-- **`BridgeQ` from a `JAtZ` state**: every field but `capObj` (P3's named premise `CapObjHyp`, `SchedValid.lean:170`) is
+proved from `JAtZ` (`AcInvBndSym`: `ntfnBoundBack`, `replyNodup`, `replyUniq`, `replyScHead`), `JAtZ.sv`, and the entry premise `SInvXV`'s `nq`/`epq`. -/
+theorem BridgeQ.ofJAtZ {S : Type} {st : fl4_core.machine.Store S} [L : Fl4Proofs.P1.LawfulStore st] {A : Type} {arI : fl4_core.machine.Arch A}
+    {AR : A → Fl4Spec.Cr3 → Prop} {Z : Fl4Proofs.P3.XSets} {H : Fl4Proofs.P1.Heap} {Cs Ac : Set Aeneas.Std.U64}
+    {Lst : Aeneas.Std.U64 → List Aeneas.Std.U64} {D : Set Aeneas.Std.U64} {s : S} {a : A}
+    (J : Fl4Proofs.P3.JAtZ (L := L) arI AR Z H Cs Ac Lst D s a σ)
+    (nq : Fl4Proofs.P3.SInv.NtfnQB σ) (epq : Fl4Proofs.P3.SInv.EpQB σ)
+    (capObj : ∀ sl c, HolderOkA σ sl.1 → capsOfState σ sl = some c → Fl4Proofs.P3.Sched.CapObjAt σ c) : BridgeQ σ where
+  sv := J.sv
+  nq := nq
+  capObj := capObj
+  epq := epq
+  boundBack := J.ntfnBoundBack
+  nodup := J.replyNodup
+  uniq := J.replyUniq
+  replyScHead := J.replyScHead
 
 end
 
