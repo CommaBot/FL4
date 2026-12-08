@@ -43,7 +43,6 @@ theorem emptySlot_neD (o : Notification) : NEat (emptySlot slotU .nullCap : SMon
   unfold emptySlot
   refine NEat.bind_of capU _ (uSD_getCap o) ?_
   have hne : capU ≠ .nullCap := by simp [capU]
-  dsimp only
   rw [if_neg hne]
   refine NEat.bind_of _ _ (Set.mem_singleton _) (NEat.bind_of _ _ (Set.mem_singleton _) (NEat.bind_of _ _ (Set.mem_singleton _) ?_))
   refine NEat.bind_of () _ ⟨(_, _), Set.mem_singleton _, Set.mem_singleton _⟩ ?_
@@ -75,6 +74,7 @@ theorem delete_outcome (o : Notification) (ho : o.ntfnSc = none) :
     refine ⟨(capU, emb (uS o)), uSD_getCap o, ?_⟩
     have hne : capU ≠ .nullCap := by simp [capU]
     unfold NonDet.unless
+    dsimp only
     rw [if_neg hne]
     exact ⟨(decide (isFinalCap' capU (emb (uS o))), emb (uS o)), Set.mem_singleton _,
       ⟨((), emb (uS o)), uSD_fastFinalise_ne o _, hy⟩⟩
