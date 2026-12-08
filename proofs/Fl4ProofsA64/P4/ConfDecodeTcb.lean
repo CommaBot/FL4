@@ -153,6 +153,96 @@ theorem decodeSetIpcBuffer_sim (hp : PasRefined aag s) (hp' : PasRefined aag s')
     exact NdSimE.returnOk _ s s'
   · exact NdSimE.returnOk _ s s'
 
+
+theorem slotCapLongRunningDelete_sim (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s') {slot : CslotPtr} (hread : aag.canRead slot.1)
+    (hfin : ∀ c, capsOfState s slot = some c → (isFinalCap' c s ↔ isFinalCap' c s')) :
+    NdSim (slotCapLongRunningDelete slot : SMonad Unit Bool) s s' := by
+  unfold slotCapLongRunningDelete
+  refine NdSim.bind (NdSim.ofGetCap slot (kheap_eq_of_obs hI hA (Or.inl hread))) (fun cap hc => ?_)
+  have hcs := (getCap_memC hc).1
+  cases cap <;> first
+    | exact NdSim.pure _ s s'
+    | exact NdSim.bind (NdSim.gets (f := fun st : State Unit => decide (isFinalCap' _ st))
+        ((decide_eq_decide).mpr (hfin _ hcs))) (fun _ _ => NdSim.pure _ s s')
+
+theorem decodeCvSpace_sim (hp : PasRefined aag s) (hp' : PasRefined aag s') (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
+    (hr : TcbDec aag s s' t excs) (args : List Data) (slot : CslotPtr) :
+    NdSimE (decodeCvSpace args (.threadCap t) slot excs : SEMonad Unit TcbInvocation) s s' := by
+  unfold decodeCvSpace
+  refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ hm => ?_)
+  have hl := (whenE_throw_ok hm).1
+  nd_sub; nd_sub; nd_sub; nd_sub
+  have hx0 := hr.exs _ (the_getElem_mem excs 0 (by omega))
+  have hx1 := hr.exs _ (the_getElem_mem excs 1 (by omega))
+  generalize (the excs[0]? : Cap × CslotPtr) = a0 at hx0 ⊢
+  generalize (the excs[1]? : Cap × CslotPtr) = a1 at hx1 ⊢
+  have hcr := slotCapLongRunningDelete_sim hI hA (slot := getTcbCtablePtr t) hr.tgt (fun c hc => hr.fin _ c hr.tgt hc)
+  have hvr := slotCapLongRunningDelete_sim hI hA (slot := getTcbVtablePtr t) hr.tgt (fun c hc => hr.fin _ c hr.tgt hc)
+  refine NdSimE.bind (NdSimE.liftE (NdSim.liftM not hcr)) (fun _ _ => ?_)
+  refine NdSimE.bind (NdSimE.liftE (NdSim.liftM not hvr)) (fun _ _ => ?_)
+  nd_unless
+  nd_sub; nd_sub
+  refine NdSimE.bind (deriveCap_sim aag l hp hp' hI hx0.1 _) (fun _ _ => ?_)
+  nd_unless
+  nd_sub
+  nd_sub; nd_sub
+  refine NdSimE.bind (deriveCap_sim aag l hp hp' hI hx1.1 _) (fun _ _ => ?_)
+  nd_unless
+  nd_sub
+  exact NdSimE.returnOk _ s s'
+
+theorem decodeSetSpace_sim (hp : PasRefined aag s) (hp' : PasRefined aag s') (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
+    (hr : TcbDec aag s s' t excs) (args : List Data) (slot : CslotPtr) :
+    NdSimE (decodeSetSpace args (.threadCap t) slot excs : SEMonad Unit TcbInvocation) s s' := by
+  unfold decodeSetSpace
+  nd_when
+  refine NdSimE.bind (decodeCvSpace_sim hp hp' hI hA (hr.sub fun x hx => List.mem_of_mem_drop (List.mem_of_mem_take hx)) _ _) (fun _ _ => ?_)
+  nd_sub
+  refine NdSimE.bind (checkHandlerEp_sim _ _) (fun _ _ => ?_)
+  exact NdSimE.returnOk _ s s'
+
+theorem decodeTcbConfigure_sim (hp : PasRefined aag s) (hp' : PasRefined aag s') (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
+    (hr : TcbDec aag s s' t excs) (args : List Data) (slot : CslotPtr) :
+    NdSimE (decodeTcbConfigure args (.threadCap t) slot excs : SEMonad Unit TcbInvocation) s s' := by
+  unfold decodeTcbConfigure
+  nd_when
+  refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ hm => ?_)
+  have hl := (whenE_throw_ok hm).1
+  nd_sub; nd_sub
+  have hx := hr.exs _ (the_getElem_mem excs 2 (by omega))
+  generalize (the excs[2]? : Cap × CslotPtr) = b at hx ⊢
+  refine NdSimE.bind (decodeSetIpcBuffer_sim hp hp' hI hA (hr.sub (ex' := [b]) fun x hx' => by simp at hx'; subst hx'; sorry) _ _) (fun _ _ => ?_)
+  refine NdSimE.bind (decodeCvSpace_sim hp hp' hI hA (hr.sub fun x hx' => List.mem_of_mem_take hx') _ _) (fun _ _ => ?_)
+  exact NdSimE.returnOk _ s s'
+
+theorem decodeSetTimeoutEp_sim (hr : TcbDec aag s s' t excs) (slot : CslotPtr) :
+    NdSimE (decodeSetTimeoutEp (.threadCap t) slot excs : SEMonad Unit TcbInvocation) s s' := by
+  unfold decodeSetTimeoutEp
+  nd_when
+  nd_sub
+  refine NdSimE.bind (checkHandlerEp_sim _ _) (fun _ _ => ?_)
+  exact NdSimE.returnOk _ s s'
+
+theorem decodeUnbindNotification_sim (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s') (hr : TcbDec aag s s' t excs) :
+    NdSimE (decodeUnbindNotification (.threadCap t) : SEMonad Unit TcbInvocation) s s' := by
+  unfold decodeUnbindNotification
+  refine NdSimE.bind (NdSimE.liftE (threadGet_sim (kheap_eq_of_obs hI hA (Or.inl hr.tgt)))) (fun _ _ => ?_)
+  refine NdSimE.bind ?_ (fun _ _ => ?_)
+  · split <;> nd_fin
+  · exact NdSimE.returnOk _ s s'
+
+theorem decodeSetTlsBase_sim (args : List Data) (cap : Cap) :
+    NdSimE (decodeSetTlsBase args cap : SEMonad Unit TcbInvocation) s s' := by
+  unfold decodeSetTlsBase
+  nd_when
+  exact NdSimE.returnOk _ s s'
+
+theorem decodeSetFlags_sim (args : List Data) (cap : Cap) :
+    NdSimE (decodeSetFlags args cap : SEMonad Unit TcbInvocation) s s' := by
+  unfold decodeSetFlags
+  nd_when
+  exact NdSimE.returnOk _ s s'
+
 end
 
 end Fl4ProofsA64.P4
