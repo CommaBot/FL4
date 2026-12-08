@@ -156,7 +156,7 @@ theorem unlinkStep_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEq
       simp only [Option.some.injEq, KernelObject.reply.injEq] at c
       rw [c]
   rw [unlinkStep_facts hys hxs, unlinkStep_facts hyt hxt]
-  exact blockStep_equiv w.1 w.2 .inactive (by rw [updK_other rd.symm]; exact hxs) (by rw [updK_other rd.symm]; exact hxt)
+  exact blockStep_equiv w.1 w.2 .inactive (by rw [updK_kheap, Function.update_of_ne rd.symm]; exact hxs) (by rw [updK_kheap, Function.update_of_ne rd.symm]; exact hxt)
 
 /-- **The plain Reply respects reads**: the sender `p` is readable; the caller `d` is observed or not. -/
 theorem replyPlain_reads_respects (aag : PASA L) (l : L) (p r d : ObjRef) (g : Bool) (hp : aag.canRead p) :
