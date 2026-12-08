@@ -238,14 +238,24 @@ theorem setThreadState_unbound {σ : State Unit} {t : ObjRef} {st : ThreadState}
     exact H p tc0 htc0
   · exact H p tc (by simpa [updHeap, Function.update_of_ne e] using hh)
 
+/-- No TCB is bound to a notification. -/
+def Unb (s : State Unit) : Prop := ∀ t (tc : Tcb), s.kheap t = some (.tcb tc) → tc.tcbBoundNotification = none
+
 theorem σw_unbound {s : State Unit} (hs : s.kheap = kh1) :
     ∀ t (tc : Tcb), s.kheap t = some (.tcb tc) → tc.tcbBoundNotification = none :=
   fun t tc h => by rcases σw_tcbF hs h with ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> rfl
 
-/-- The root thread has no fault handler, so its fault only sets it inactive. -/
-theorem σw_handleFault_unbound {σ : State Unit} (hk : σ.kheap = kh1) (ex : Fault) {x : Unit × State Unit}
-    (g2 : x ∈ ((handleFault rT.bv ex : SMonad Unit Unit) σ).1) :
-    ∀ t (tc : Tcb), x.2.kheap t = some (.tcb tc) → tc.tcbBoundNotification = none := by
+/-- The root thread's fault-handler slot holds `nullCap`. -/
+theorem fh_cap_null {σ : State Unit} (hk : σ.kheap = kh1) :
+    capsOfState σ (getTcbFaultHandlerPtr rT.bv) = some .nullCap := by
+  unfold capsOfState getTcbFaultHandlerPtr
+  rw [hk, kh1_rT]
+  simp [Fl4Spec.capOf, tcbCnodeMap, Function.update_apply, tcbCnodeIndex, rootTcbV, idleTcbV]
+  try decide
+
+/-- A fault of the root thread, with a null fault-handler slot, only sets it inactive: no TCB becomes bound to a notification. -/
+theorem handleFault_unb {σ : State Unit} (hu : Unb σ) (hn : capsOfState σ (getTcbFaultHandlerPtr rT.bv) = some .nullCap)
+    (ex : Fault) {x : Unit × State Unit} (g2 : x ∈ ((handleFault rT.bv ex : SMonad Unit Unit) σ).1) : Unb x.2 := by
     unfold handleFault at g2
     obtain ⟨⟨slot, s2⟩, f1, g3⟩ := bind_mem g2
     have e3 := pure_mem f1
@@ -255,12 +265,7 @@ theorem σw_handleFault_unbound {σ : State Unit} (hk : σ.kheap = kh1) (ex : Fa
     obtain ⟨hcap, es3⟩ := getCap_memC f2
     have es3' : s3 = σ := es3
     have hfh : fh = .nullCap := by
-      have : capsOfState σ (getTcbFaultHandlerPtr rT.bv) = some .nullCap := by
-        unfold capsOfState getTcbFaultHandlerPtr
-        rw [hk, kh1_rT]
-        simp [Fl4Spec.capOf, tcbCnodeMap, Function.update_apply, tcbCnodeIndex, rootTcbV, idleTcbV]
-        try decide
-      rw [this] at hcap; exact (Option.some.inj hcap).symm
+      rw [hn] at hcap; exact (Option.some.inj hcap).symm
     rw [es3', hfh] at g4
     obtain ⟨⟨sco, s4⟩, f3, g5⟩ := bind_mem g4
     obtain ⟨tc, -, e4⟩ := threadGet_memF f3
@@ -275,7 +280,13 @@ theorem σw_handleFault_unbound {σ : State Unit} (hk : σ.kheap = kh1) (ex : Fa
     have e7 := pure_mem g7
     rw [e7]
     show ∀ t tc, s6.kheap t = some (.tcb tc) → tc.tcbBoundNotification = none
-    exact setThreadState_unbound (σw_unbound hk) f5
+    exact setThreadState_unbound hu f5
+
+/-- The root thread has no fault handler, so its fault only sets it inactive. -/
+theorem σw_handleFault_unbound {σ : State Unit} (hk : σ.kheap = kh1) (ex : Fault) {x : Unit × State Unit}
+    (g2 : x ∈ ((handleFault rT.bv ex : SMonad Unit Unit) σ).1) :
+    ∀ t (tc : Tcb), x.2.kheap t = some (.tcb tc) → tc.tcbBoundNotification = none :=
+  handleFault_unb (σw_unbound hk) (fh_cap_null hk) ex g2
 
 /-- The exit state of a gated body at `σw`: no TCB is bound to a notification, if the body keeps that. -/
 theorem σw_gatedSig [X86HwP] (hc : WClockX) (body : SMonad Unit Unit)
