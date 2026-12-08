@@ -238,7 +238,6 @@ theorem doReplyTransfer_sc_out {p r d sc : ObjRef} {g : Bool} {σ : State Unit} 
   · refine (possibleSwitchTo_eq k5d nsw5).trans ?_
     unfold replyScStep runSwStep
     rw [exo, et4]
-    rfl
   · rename_i hc
     exfalso
     apply hc
