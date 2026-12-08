@@ -30,9 +30,9 @@ theorem NdSimE.mapMEx {f : α → NonDetE S ε β} {s s' : S} :
 
 end
 
-variable {L : Type}
+variable {L : Type} {Z : Type} [StateExt Z] [ExtView Z]
 
-theorem dataToObjType_sim {s s' : State Unit} (t : Data) : NdSimE (dataToObjType t : SEMonad Unit ApiObjectType) s s' := by
+theorem dataToObjType_sim {s s' : State Z} (t : Data) : NdSimE (dataToObjType t : SEMonad Z ApiObjectType) s s' := by
   unfold dataToObjType
   refine NdSimE.bind (NdSimE.returnOk _ s s') (fun _ _ => ?_)
   repeat' (first
@@ -42,11 +42,11 @@ theorem dataToObjType_sim {s s' : State Unit} (t : Data) : NdSimE (dataToObjType
     | split)
 
 /-- A node cap is a subject CNode's: either the root cap, or a cap read from an owned slot. -/
-theorem nodeCap_owned (aag : PASA L) {s : State Unit} (hp : PasRefined aag s) {rootCap nodeCap : Cap} {idx : CapRef} {depth : Nat}
+theorem nodeCap_owned (aag : PASA L) {s : State Z} (hp : PasRefined aag s) {rootCap nodeCap : Cap} {idx : CapRef} {depth : Nat}
     (hroot : ∀ o r g, rootCap = .cnodeCap o r g → aag.objAbs o = aag.subject)
     (hm : (Except.ok nodeCap, s) ∈ ((ExceptT.run (if depth = 0 then NonDetE.returnOk rootCap else (do
         let nodeSlot ← lookupTargetSlot rootCap idx depth
-        NonDetE.liftE <| getCap nodeSlot : SEMonad Unit Cap)) : NonDet (State Unit) _) s).1) :
+        NonDetE.liftE <| getCap nodeSlot : SEMonad Z Cap)) : NonDet (State Z) _) s).1) :
     ∀ o r g, nodeCap = .cnodeCap o r g → aag.objAbs o = aag.subject := by
   intro o r g hn
   by_cases hd : depth = 0
@@ -66,11 +66,11 @@ theorem nodeCap_owned (aag : PASA L) {s : State Unit} (hp : PasRefined aag s) {r
       exact hp.cnodeCap_owned hown hcs
     · simp at h2
 
-theorem decodeUntypedInvocation_sim (aag : PASA L) (l : L) {s s' : State Unit} (hp : PasRefined aag s) (hp' : PasRefined aag s')
+theorem decodeUntypedInvocation_sim (aag : PASA L) (l : L) {s s' : State Z} (hp : PasRefined aag s) (hp' : PasRefined aag s')
     (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s') (label : Data) (args : List Data) {slot : CslotPtr} {cap : Cap}
     {excaps : List Cap} (hslot : aag.objAbs slot.1 = aag.subject)
     (hex : ∀ c ∈ excaps, ∃ ptr, aag.objAbs ptr.1 = aag.subject ∧ capsOfState s ptr = some c) :
-    NdSimE (decodeUntypedInvocation label args slot cap excaps : SEMonad Unit UntypedInvocation) s s' := by
+    NdSimE (decodeUntypedInvocation label args slot cap excaps : SEMonad Z UntypedInvocation) s s' := by
   have hroot : ∀ c ∈ excaps, ∀ o r g, c = .cnodeCap o r g → aag.objAbs o = aag.subject := by
     intro c hc o r g hcg
     obtain ⟨ptr, hown, hcs⟩ := hex c hc

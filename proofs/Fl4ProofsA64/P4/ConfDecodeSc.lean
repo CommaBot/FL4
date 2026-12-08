@@ -22,28 +22,28 @@ open Classical
 
 noncomputable section
 
-variable {L : Type}
+variable {L : Type} {Z : Type} [StateExt Z] [ExtView Z]
 
 /-! ### Leaves: heap reads of readable objects -/
 
-theorem threadGet_sim {α : Type} {f : Tcb → α} {s s' : State Unit} {t : ObjRef} (h : s.kheap t = s'.kheap t) :
-    NdSim (threadGet f t : SMonad Unit α) s s' := by
+theorem threadGet_sim {α : Type} {f : Tcb → α} {s s' : State Z} {t : ObjRef} (h : s.kheap t = s'.kheap t) :
+    NdSim (threadGet f t : SMonad Z α) s s' := by
   unfold threadGet
   refine NdSim.bind (NdSim.getsThe (f := getTcb t) ?_) (fun tcb _ => NdSim.pure _ s s')
   unfold getTcb readObject; rw [h]
 
-theorem getSchedContext_sim {s s' : State Unit} {p : ObjRef} (h : s.kheap p = s'.kheap p) :
-    NdSim (getSchedContext p : SMonad Unit SchedContext) s s' := by
+theorem getSchedContext_sim {s s' : State Z} {p : ObjRef} (h : s.kheap p = s'.kheap p) :
+    NdSim (getSchedContext p : SMonad Z SchedContext) s s' := by
   unfold getSchedContext
   refine NdSim.bind (NdSim.ofGetObject p h) (fun kobj _ => ?_)
   cases kobj <;> first | exact NdSim.pure _ s s' | exact NdSim.fail s s'
 
-theorem getScObjRef_sim {f : SchedContext → Option ObjRef} {s s' : State Unit} {p : ObjRef} (h : s.kheap p = s'.kheap p) :
-    NdSim (getScObjRef f p : SMonad Unit (Option ObjRef)) s s' :=
+theorem getScObjRef_sim {f : SchedContext → Option ObjRef} {s s' : State Z} {p : ObjRef} (h : s.kheap p = s'.kheap p) :
+    NdSim (getScObjRef f p : SMonad Z (Option ObjRef)) s s' :=
   NdSim.bind (getSchedContext_sim h) (fun _ _ => NdSim.pure _ s s')
 
-theorem getNtfnObjRef_sim {f : Notification → Option ObjRef} {s s' : State Unit} {p : ObjRef} (h : s.kheap p = s'.kheap p) :
-    NdSim (getNtfnObjRef f p : SMonad Unit (Option ObjRef)) s s' := by
+theorem getNtfnObjRef_sim {f : Notification → Option ObjRef} {s s' : State Z} {p : ObjRef} (h : s.kheap p = s'.kheap p) :
+    NdSim (getNtfnObjRef f p : SMonad Z (Option ObjRef)) s s' := by
   unfold getNtfnObjRef getSkObjRef getSimpleKo
   refine NdSim.bind (NdSim.bind (NdSim.ofGetObject p h) (fun kobj _ => NdSim.bind (NdSim.assert _ s s') (fun _ _ => ?_)))
     (fun _ _ => NdSim.pure _ s s')
@@ -54,7 +54,7 @@ def relF : Option KernelObject → Time → Option Bool
   | some (.schedContext sc _), ct => if scActive sc then (if sc.scRefills = [] then none else some (refillReady ct (refillHd sc))) else some false
   | _, _ => none
 
-theorem readScReleased_eq (p : ObjRef) (t : State Unit) : readScReleased p t = relF (t.kheap p) t.curTime := by
+theorem readScReleased_eq (p : ObjRef) (t : State Z) : readScReleased p t = relF (t.kheap p) t.curTime := by
   unfold readScReleased readScActive readScRefillReady readRefillHead readSchedContext readObject
   cases hk : t.kheap p with
   | none => simp [relF, hk, bind, ReaderT.bind, Option.bind, Lookup.ofail, Lookup.oreturn, Lookup.oassert, Lookup.asks, pure, ReaderT.pure]
@@ -64,25 +64,25 @@ theorem readScReleased_eq (p : ObjRef) (t : State Unit) : readScReleased p t = r
     by_cases h : scActive sc = true <;> by_cases h2 : sc.scRefills = [] <;>
       simp [h, h2, hk, ReaderT.bind, bind, Option.bind, Lookup.oreturn, Lookup.ofail, Lookup.asks, pure, ReaderT.pure]
 
-theorem getScReleased_sim {s s' : State Unit} {p : ObjRef} (hk : s.kheap p = s'.kheap p) (hct : s.curTime = s'.curTime) :
-    NdSim (getScReleased p : SMonad Unit Bool) s s' := by
+theorem getScReleased_sim {s s' : State Z} {p : ObjRef} (hk : s.kheap p = s'.kheap p) (hct : s.curTime = s'.curTime) :
+    NdSim (getScReleased p : SMonad Z Bool) s s' := by
   unfold getScReleased
   refine NdSim.getsThe ?_
   rw [readScReleased_eq, readScReleased_eq, hk, hct]
 
 /-- The readable objects a scheduling-context decoder reads (module docstring). -/
-structure ScDecRd (aag : PASA L) (s : State Unit) (scPtr : ObjRef) (excaps : List Cap) : Prop where
+structure ScDecRd (aag : PASA L) (s : State Z) (scPtr : ObjRef) (excaps : List Cap) : Prop where
   sc : aag.canRead scPtr
   cap : ∀ c ∈ excaps, (∀ t, c = .threadCap t → aag.canRead t) ∧ (∀ n b r, c = .notificationCap n b r → aag.canRead n)
   bound : ∀ sc' n t, s.kheap scPtr = some (.schedContext sc' n) → sc'.scTcb = some t → aag.canRead t
   cur : aag.canRead s.curThread
 
-theorem ScDecRd.eq {aag : PASA L} {l : L} {s s' : State Unit} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
+theorem ScDecRd.eq {aag : PASA L} {l : L} {s s' : State Z} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
     {scPtr : ObjRef} {ex : List Cap} (h : ScDecRd aag s scPtr ex) {x : ObjRef} (hx : aag.canRead x) : s.kheap x = s'.kheap x :=
   kheap_eq_of_obs hI hA (Or.inl hx)
 
-theorem decodeSchedControlInvocationFlags_sim {s s' : State Unit} (label : Data) (args : List Data) (excaps : List Cap) :
-    NdSimE (decodeSchedControlInvocationFlags label args excaps : SEMonad Unit SchedControlInvocation) s s' := by
+theorem decodeSchedControlInvocationFlags_sim {s s' : State Z} (label : Data) (args : List Data) (excaps : List Cap) :
+    NdSimE (decodeSchedControlInvocationFlags label args excaps : SEMonad Z SchedControlInvocation) s s' := by
   unfold decodeSchedControlInvocationFlags
   repeat' (first
     | exact NdSimE.returnOk _ s s'
@@ -98,8 +98,8 @@ theorem the_head_mem {α : Type} [Nonempty α] {l : List α} (h : ¬ l.length = 
   | cons a t => exact List.mem_cons_self
 
 /-- The thread a context is bound to is readable (`ScDecRd.bound`), read off the result of `getScObjRef scTcb`. -/
-theorem ScDecRd.scTcb {aag : PASA L} {s : State Unit} {scPtr : ObjRef} {ex : List Cap} (h : ScDecRd aag s scPtr ex)
-    {a : Option ObjRef} (hm : (Except.ok a, s) ∈ ((NonDetE.liftE (getScObjRef SchedContext.scTcb scPtr) : SEMonad Unit (Option ObjRef)) s).1)
+theorem ScDecRd.scTcb {aag : PASA L} {s : State Z} {scPtr : ObjRef} {ex : List Cap} (h : ScDecRd aag s scPtr ex)
+    {a : Option ObjRef} (hm : (Except.ok a, s) ∈ ((NonDetE.liftE (getScObjRef SchedContext.scTcb scPtr) : SEMonad Z (Option ObjRef)) s).1)
     (hne : ¬ a = none) : aag.canRead (the a) := by
   obtain ⟨a', s2, ha, e2⟩ := liftE_mem hm
   obtain ⟨sc', n, hk, e⟩ := getScObjRef_memC ha
@@ -110,16 +110,16 @@ theorem ScDecRd.scTcb {aag : PASA L} {s : State Unit} {scPtr : ObjRef} {ex : Lis
   | none => exact absurd hb hne
   | some t => rw [e4] at hb; exact h.bound sc' n t hk hb
 
-theorem liftE_gets_mem {α : Type} {f : State Unit → α} {a : α} {s : State Unit}
-    (h : (Except.ok a, s) ∈ ((NonDetE.liftE (NonDet.gets f : SMonad Unit α) : SEMonad Unit α) s).1) : a = f s := by
+theorem liftE_gets_mem {α : Type} {f : State Z → α} {a : α} {s : State Z}
+    (h : (Except.ok a, s) ∈ ((NonDetE.liftE (NonDet.gets f : SMonad Z α) : SEMonad Z α) s).1) : a = f s := by
   obtain ⟨a', s2, ha, e2⟩ := liftE_mem h
   have e3 : a = a' := Except.ok.inj (Prod.mk.inj e2).1
   have e4 : (a', s2) = (f s, s) := ha
   rw [e3]; exact (Prod.mk.inj e4).1
 
-theorem decodeSchedContextBind_sim (aag : PASA L) (l : L) {s s' : State Unit} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
+theorem decodeSchedContextBind_sim (aag : PASA L) (l : L) {s s' : State Z} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
     {scPtr : ObjRef} {excaps : List Cap} (hr : ScDecRd aag s scPtr excaps) :
-    NdSimE (decodeSchedContextBind scPtr excaps : SEMonad Unit SchedContextInvocation) s s' := by
+    NdSimE (decodeSchedContextBind scPtr excaps : SEMonad Z SchedContextInvocation) s s' := by
   unfold decodeSchedContextBind
   refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ hm => ?_)
   have hl := (whenE_throw_ok hm).1
@@ -145,9 +145,9 @@ theorem decodeSchedContextBind_sim (aag : PASA L) (l : L) {s s' : State Unit} (h
     exact NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
   all_goals exact NdSimE.bind (NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
 
-theorem decodeSchedContextUnbindObject_sim (aag : PASA L) (l : L) {s s' : State Unit} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
+theorem decodeSchedContextUnbindObject_sim (aag : PASA L) (l : L) {s s' : State Z} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
     {scPtr : ObjRef} {excaps : List Cap} (hr : ScDecRd aag s scPtr excaps) :
-    NdSimE (decodeSchedContextUnbindObject scPtr excaps : SEMonad Unit SchedContextInvocation) s s' := by
+    NdSimE (decodeSchedContextUnbindObject scPtr excaps : SEMonad Z SchedContextInvocation) s s' := by
   unfold decodeSchedContextUnbindObject
   have hsc := hr.eq hI hA hr.sc
   refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
@@ -164,9 +164,9 @@ theorem decodeSchedContextUnbindObject_sim (aag : PASA L) (l : L) {s s' : State 
     exact NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
   all_goals exact NdSimE.bind (NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
 
-theorem decodeSchedContextYieldTo_sim (aag : PASA L) (l : L) {s s' : State Unit} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
+theorem decodeSchedContextYieldTo_sim (aag : PASA L) (l : L) {s s' : State Z} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
     {scPtr : ObjRef} {excaps : List Cap} (hr : ScDecRd aag s scPtr excaps) :
-    NdSimE (decodeSchedContextYieldTo scPtr : SEMonad Unit SchedContextInvocation) s s' := by
+    NdSimE (decodeSchedContextYieldTo scPtr : SEMonad Z SchedContextInvocation) s s' := by
   unfold decodeSchedContextYieldTo
   have hsc := hr.eq hI hA hr.sc
   refine NdSimE.bind (NdSimE.liftE (getScObjRef_sim hsc)) (fun scTcbOpt hm1 => ?_)
@@ -184,9 +184,9 @@ theorem decodeSchedContextYieldTo_sim (aag : PASA L) (l : L) {s s' : State Unit}
   refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
   exact NdSimE.returnOk _ s s'
 
-theorem decodeSchedContextInvocation_sim (aag : PASA L) (l : L) {s s' : State Unit} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
+theorem decodeSchedContextInvocation_sim (aag : PASA L) (l : L) {s s' : State Z} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
     {scPtr : ObjRef} {excaps : List Cap} (hr : ScDecRd aag s scPtr excaps) (label : Data) :
-    NdSimE (decodeSchedContextInvocation label scPtr excaps : SEMonad Unit SchedContextInvocation) s s' := by
+    NdSimE (decodeSchedContextInvocation label scPtr excaps : SEMonad Z SchedContextInvocation) s s' := by
   unfold decodeSchedContextInvocation
   split
   · exact NdSimE.returnOk _ s s'

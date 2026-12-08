@@ -22,10 +22,10 @@ open Classical
 
 noncomputable section
 
-variable {L : Type}
+variable {L : Type} {Z : Type} [StateExt Z] [ExtView Z]
 
 /-- The premises of the dispatch (module docstring). -/
-structure DecTop (aag : PASA L) (s s' : State Unit) (slot : CslotPtr) (cap : Cap) (excaps : List (Cap × CslotPtr)) : Prop where
+structure DecTop (aag : PASA L) (s s' : State Z) (slot : CslotPtr) (cap : Cap) (excaps : List (Cap × CslotPtr)) : Prop where
   held : aag.objAbs slot.1 = aag.subject ∧ capsOfState s slot = some cap
   exs : ∀ ec ∈ excaps, aag.objAbs ec.2.1 = aag.subject ∧ capsOfState s ec.2 = some ec.1
   cur : aag.canRead s.curThread
@@ -34,11 +34,11 @@ structure DecTop (aag : PASA L) (s s' : State Unit) (slot : CslotPtr) (cap : Cap
   bound : ∀ sc scp sc' n t, cap = .schedContextCap sc scp → s.kheap sc = some (.schedContext sc' n) → sc'.scTcb = some t → aag.canRead t
   fin : ∀ t, cap = .threadCap t → FinalAgree aag s s'
 
-theorem decodeInvocation_sim (aag : PASA L) (l : L) {s s' : State Unit} (hp : PasRefined aag s) (hp' : PasRefined aag s')
+theorem decodeInvocation_sim (aag : PASA L) (l : L) {s s' : State Z} (hp : PasRefined aag s) (hp' : PasRefined aag s')
     (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s') (firstPhase : Bool) (label : Data) (args : List Data) (capIndex : CapRef)
     (slot : CslotPtr) (cap : Cap) (excaps : List (Cap × CslotPtr)) (buffer : Option ObjRef) (hr : DecTop aag s s' slot cap excaps)
-    (harch : ∀ a, cap = .archObjectCap a → NdSimE (archDecodeInvocation label args capIndex slot a excaps : SEMonad Unit ArchInvocation) s s') :
-    NdSimE (decodeInvocation firstPhase label args capIndex slot cap excaps buffer : SEMonad Unit Invocation) s s' := by
+    (harch : ∀ a, cap = .archObjectCap a → NdSimE (archDecodeInvocation label args capIndex slot a excaps : SEMonad Z ArchInvocation) s s') :
+    NdSimE (decodeInvocation firstPhase label args capIndex slot cap excaps buffer : SEMonad Z Invocation) s s' := by
   have hex' : ∀ c ∈ excaps.map Prod.fst, ∃ ptr, aag.objAbs ptr.1 = aag.subject ∧ capsOfState s ptr = some c := by
     intro c hc
     obtain ⟨ec, hec, rfl⟩ := List.mem_map.1 hc

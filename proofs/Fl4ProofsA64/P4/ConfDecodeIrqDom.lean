@@ -22,24 +22,24 @@ open Classical
 
 noncomputable section
 
-variable {L : Type}
+variable {L : Type} {Z : Type} [StateExt Z] [ExtView Z]
 
-theorem decodeDomainSet_sim {s s' : State Unit} (args : List Data) (excs : List (Cap × CslotPtr)) :
-    NdSimE (decodeDomainSet args excs : SEMonad Unit DomainInvocation) s s' := by
+theorem decodeDomainSet_sim {s s' : State Z} (args : List Data) (excs : List (Cap × CslotPtr)) :
+    NdSimE (decodeDomainSet args excs : SEMonad Z DomainInvocation) s s' := by
   unfold decodeDomainSet
   cases args <;> nd_pure
 
-theorem decodeDomainScheduleSetStart_sim {s s' : State Unit} (hdl : s.domainList = s'.domainList) (args : List Data) :
-    NdSimE (decodeDomainScheduleSetStart args : SEMonad Unit DomainInvocation) s s' := by
+theorem decodeDomainScheduleSetStart_sim {s s' : State Z} (hdl : s.domainList = s'.domainList) (args : List Data) :
+    NdSimE (decodeDomainScheduleSetStart args : SEMonad Z DomainInvocation) s s' := by
   unfold decodeDomainScheduleSetStart
   refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
   refine NdSimE.bind (NdSimE.returnOk _ s s') (fun _ _ => ?_)
   refine NdSimE.bind (NdSimE.liftE (NdSim.gets hdl)) (fun _ _ => ?_)
   nd_pure
 
-theorem decodeDomainScheduleConfigure_sim {s s' : State Unit} (hdl : s.domainList = s'.domainList)
+theorem decodeDomainScheduleConfigure_sim {s s' : State Z} (hdl : s.domainList = s'.domainList)
     (hst : s.domainStartIndex = s'.domainStartIndex) (args : List Data) :
-    NdSimE (decodeDomainScheduleConfigure args : SEMonad Unit DomainInvocation) s s' := by
+    NdSimE (decodeDomainScheduleConfigure args : SEMonad Z DomainInvocation) s s' := by
   unfold decodeDomainScheduleConfigure
   refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
   refine NdSimE.bind (NdSimE.returnOk _ s s') (fun _ _ => ?_)
@@ -53,9 +53,9 @@ theorem decodeDomainScheduleConfigure_sim {s s' : State Unit} (hdl : s.domainLis
   refine NdSimE.bind (NdSimE.liftE (NdSim.gets hst)) (fun _ _ => ?_)
   nd_pure
 
-theorem decodeDomainInvocation_sim {s s' : State Unit} (hdl : s.domainList = s'.domainList)
+theorem decodeDomainInvocation_sim {s s' : State Z} (hdl : s.domainList = s'.domainList)
     (hst : s.domainStartIndex = s'.domainStartIndex) (label : Data) (args : List Data) (excs : List (Cap × CslotPtr)) :
-    NdSimE (decodeDomainInvocation label args excs : SEMonad Unit DomainInvocation) s s' := by
+    NdSimE (decodeDomainInvocation label args excs : SEMonad Z DomainInvocation) s s' := by
   unfold decodeDomainInvocation
   split
   · exact decodeDomainSet_sim args excs
@@ -63,27 +63,27 @@ theorem decodeDomainInvocation_sim {s s' : State Unit} (hdl : s.domainList = s'.
   · exact decodeDomainScheduleSetStart_sim hdl args
   · exact NdSimE.throwError _ s s'
 
-theorem decodeIrqHandlerInvocation_sim {s s' : State Unit} (label : Data) (irq : Irq) (cps : List (Cap × CslotPtr)) :
-    NdSimE (decodeIrqHandlerInvocation label irq cps : SEMonad Unit IrqHandlerInvocation) s s' := by
+theorem decodeIrqHandlerInvocation_sim {s s' : State Z} (label : Data) (irq : Irq) (cps : List (Cap × CslotPtr)) :
+    NdSimE (decodeIrqHandlerInvocation label irq cps : SEMonad Z IrqHandlerInvocation) s s' := by
   unfold decodeIrqHandlerInvocation
   nd_pure
 
-theorem archCheckIrq_sim (w : Data) (s s' : State Unit) : NdSimE (archCheckIrq w : SEMonad Unit Unit) s s' := by
+theorem archCheckIrq_sim (w : Data) (s s' : State Z) : NdSimE (archCheckIrq w : SEMonad Z Unit) s s' := by
   unfold archCheckIrq; exact NdSimE.whenE fun _ => NdSimE.throwError _ s s'
 
 /-- The IRQ's state is equal in two runs when the subject reads the IRQ's label. -/
-theorem isIrqActive_sim (aag : PASA L) {s s' : State Unit} (hI : ReadsEquiv aag s s') {irq : Irq} (hirq : aag.canReadIrq irq) :
-    NdSim (isIrqActive irq : SMonad Unit Bool) s s' := by
+theorem isIrqActive_sim (aag : PASA L) {s s' : State Z} (hI : ReadsEquiv aag s s') {irq : Irq} (hirq : aag.canReadIrq irq) :
+    NdSim (isIrqActive irq : SMonad Z Bool) s s' := by
   unfold isIrqActive getIrqState
   exact NdSim.liftM _ (NdSim.gets ((hI.states _ hirq).irqStates irq rfl))
 
-theorem archDecodeIrqControlInvocation_sim (aag : PASA L) (l : L) {s s' : State Unit} (hp : PasRefined aag s)
+theorem archDecodeIrqControlInvocation_sim (aag : PASA L) (l : L) {s s' : State Z} (hp : PasRefined aag s)
     (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s') (hirq : ∀ irq, aag.canReadIrq irq) (label : Data) (args : List Data)
     (srcSlot : CslotPtr) {cps : List Cap} (hcps : ∀ c ∈ cps, ∀ o r g, c = .cnodeCap o r g → aag.objAbs o = aag.subject) :
-    NdSimE (archDecodeIrqControlInvocation label args srcSlot cps : SEMonad Unit ArchIrqControlInvocation) s s' := by
+    NdSimE (archDecodeIrqControlInvocation label args srcSlot cps : SEMonad Z ArchIrqControlInvocation) s s' := by
   have own : ∀ {croot : Cap} {ptr : CapRef} {depth : Nat} {slot : CslotPtr},
       (∀ o r g, croot = .cnodeCap o r g → aag.objAbs o = aag.subject) →
-      (Except.ok slot, s) ∈ ((lookupSlotForCnodeOp false croot ptr depth : SEMonad Unit CslotPtr) s).1 →
+      (Except.ok slot, s) ∈ ((lookupSlotForCnodeOp false croot ptr depth : SEMonad Z CslotPtr) s).1 →
       aag.objAbs slot.1 = aag.subject := fun hc h => (lookupSlotForCnodeOp_owned' hp hc h).2
   have hc0 : ∀ hl : 1 ≤ cps.length, ∀ o r g, (the cps[0]? : Cap) = .cnodeCap o r g → aag.objAbs o = aag.subject := fun hl =>
     hcps _ (the_getElem_mem cps 0 hl)
@@ -102,13 +102,13 @@ theorem archDecodeIrqControlInvocation_sim (aag : PASA L) (l : L) {s s' : State 
     refine NdSimE.bind (ensureEmpty_sim aag l hI hA (own (hc0 hbig.2) hd)) (fun _ _ => ?_)
     exact NdSimE.returnOk _ s s'
 
-theorem decodeIrqControlInvocation_sim (aag : PASA L) (l : L) {s s' : State Unit} (hp : PasRefined aag s)
+theorem decodeIrqControlInvocation_sim (aag : PASA L) (l : L) {s s' : State Z} (hp : PasRefined aag s)
     (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s') (hirq : ∀ irq, aag.canReadIrq irq) (label : Data) (args : List Data)
     (srcSlot : CslotPtr) {cps : List Cap} (hcps : ∀ c ∈ cps, ∀ o r g, c = .cnodeCap o r g → aag.objAbs o = aag.subject) :
-    NdSimE (decodeIrqControlInvocation label args srcSlot cps : SEMonad Unit IrqControlInvocation) s s' := by
+    NdSimE (decodeIrqControlInvocation label args srcSlot cps : SEMonad Z IrqControlInvocation) s s' := by
   have own : ∀ {croot : Cap} {ptr : CapRef} {depth : Nat} {slot : CslotPtr},
       (∀ o r g, croot = .cnodeCap o r g → aag.objAbs o = aag.subject) →
-      (Except.ok slot, s) ∈ ((lookupSlotForCnodeOp false croot ptr depth : SEMonad Unit CslotPtr) s).1 →
+      (Except.ok slot, s) ∈ ((lookupSlotForCnodeOp false croot ptr depth : SEMonad Z CslotPtr) s).1 →
       aag.objAbs slot.1 = aag.subject := fun hc h => (lookupSlotForCnodeOp_owned' hp hc h).2
   unfold decodeIrqControlInvocation
   refine NdSimE.ite (fun _ => NdSimE.ite (fun hbig => ?_) (fun _ => NdSimE.throwError _ s s')) (fun _ => ?_)
