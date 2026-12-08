@@ -526,6 +526,170 @@ theorem page_nomap_decode_perform [VsMachP] {σ s' σp : State Unit} {t0 : ObjRe
     rw [e]
     exact ⟨Integrity.refl _ _, hpp⟩
 
+/-- A masked frame mapping confers no more than the frame cap: the range is the cap's and the rights are a subset. -/
+theorem mapCov {dev : Bool} {p : ObjRef} {R : CapRights} {mt : VMMapType} {sz : VMPageSize} {md : Option (Asid × VSpaceRef)} {rm : Data}
+    (n : Nat) (hn : n = pageBitsForSize sz) :
+    ∀ o ∈ ptrRange (ptrFromPAddr (addrFromPPtr p)) n, ∀ a ∈ vspaceCapRightsToAuth (maskVmRights R (dataToRights rm)),
+      o ∈ objRefsAc (.archObjectCap (.pageCap dev p R mt sz md)) ∧ a ∈ capAuthConferred (.archObjectCap (.pageCap dev p R mt sz md)) := by
+  intro o ho a ha
+  rw [ptrFromPAddr_addrFromPPtr] at ho
+  subst hn
+  refine ⟨ho, ?_⟩
+  have hs : ∀ x ∈ maskVmRights R (dataToRights rm), x ∈ R := fun x hx => (validateVmRights_sub _ x hx).1
+  show a ∈ vspaceCapRightsToAuth R
+  rcases ha with ⟨rfl, hr⟩ | ⟨rfl, hr⟩
+  · exact Or.inl ⟨rfl, hs _ hr⟩
+  · exact Or.inr ⟨rfl, hs _ hr⟩
+
+theorem decodePage_map_tail {σ s' : State Unit} (hp : PasRefined aag σ) (hal : VsAligned σ) {dev : Bool} {p : ObjRef} {R : CapRights}
+    {mt : VMMapType} {sz : VMPageSize} {md : Option (Asid × VSpaceRef)} {asid : Asid} {vspace : ObjRef} {vaddr rm attr : Data}
+    {cte : CslotPtr} {inv : ArchInvocation} (hw : WalkAt aag σ vspace) (hu : UserPml4 (ucast 9 (getPml4Index vaddr)))
+    (h : (Except.ok inv, s') ∈ ((NonDetE.returnOk (maskVmRights R (dataToRights rm)) >>= fun vmRights =>
+      checkVpAlignment sz vaddr >>= fun _ =>
+      createMappingEntries (addrFromPPtr p) vaddr sz vmRights (attribsFromWord attr) vspace >>= fun entries =>
+      ensureSafeMapping entries >>= fun _ =>
+      NonDetE.returnOk (ArchInvocation.invokePage (.pageMap (.archObjectCap (.pageCap dev p R .vmVSpaceMap sz (some (asid, vaddr)))) cte
+        entries vspace)) : SEMonad Unit ArchInvocation) σ).1) :
+    ∃ entries, inv = .invokePage (.pageMap (.archObjectCap (.pageCap dev p R .vmVSpaceMap sz (some (asid, vaddr)))) cte entries vspace) ∧
+      MapEntryOk aag (.archObjectCap (.pageCap dev p R mt sz md)) entries := by
+  dR h
+  obtain ⟨a1, s1, h1, h2⟩ := bindE_ok h
+  have hs1 : s1 = σ := (roe_checkVpAlignment sz vaddr).ro σ _ h1
+  rw [hs1] at h2
+  obtain ⟨a2, s2, h3, h4⟩ := bindE_ok h2
+  have hs2 : s2 = σ := (roe_createMappingEntries _ _ _ _ _ _).ro σ _ h3
+  rw [hs2] at h4
+  obtain ⟨a5, s5, h5, h6⟩ := bindE_ok h4
+  obtain ⟨ei, -⟩ := returnOkE_ok h6
+  refine ⟨a2, ei, ?_⟩
+  cases sz with
+  | x64SmallPage =>
+    simp only [createMappingEntries] at h3
+    obtain ⟨a3, s3, h7, h8⟩ := bindE_ok h3
+    obtain ⟨-, hw3⟩ := lookupPtSlot_walk hp hal hw hu (lookupErr_ok h7)
+    obtain ⟨t, ht, hwt⟩ := hw3 a3 rfl
+    obtain ⟨ea, -⟩ := returnOkE_ok h8
+    subst ea
+    have hi : (getPtIndex vaddr).toNat < 512 := idx_lt vaddr _
+    refine ⟨?_, fun fr at' r' he => ?_⟩
+    · rw [ht, slot_base (b := ptBits) rfl hwt.al hi]; exact hwt.own
+    · injection he with e1 e2 e3
+      subst e1; subst e3
+      exact mapCov 12 rfl
+  | x64LargePage =>
+    simp only [createMappingEntries] at h3
+    obtain ⟨a3, s3, h7, h8⟩ := bindE_ok h3
+    obtain ⟨-, hw3⟩ := lookupPdSlot_walk hp hal hw hu (lookupErr_ok h7)
+    obtain ⟨t, ht, hwt⟩ := hw3 a3 rfl
+    obtain ⟨ea, -⟩ := returnOkE_ok h8
+    subst ea
+    have hi : (getPdIndex vaddr).toNat < 512 := idx_lt vaddr _
+    refine ⟨?_, ?_⟩
+    · rw [ht, slot_base (b := pdBits) rfl hwt.al hi]; exact hwt.own
+    · refine ⟨fun t' at' r' he => (by cases he), fun fr at' r' he => ?_⟩
+      injection he with e1 e2 e3
+      subst e1; subst e3
+      exact mapCov 21 rfl
+  | x64HugePage =>
+    simp only [createMappingEntries] at h3
+    obtain ⟨a3, s3, h7, h8⟩ := bindE_ok h3
+    obtain ⟨hs3, -⟩ := liftRO_ok h7
+    rw [hs3] at h8
+    dU h8
+    obtain ⟨a4, s4, h9, h10⟩ := bindE_ok h8
+    obtain ⟨-, hw3⟩ := lookupPdptSlot_walk hp hal hw hu (lookupErr_ok h9)
+    obtain ⟨t, ht, hwt⟩ := hw3 a4 rfl
+    obtain ⟨ea, -⟩ := returnOkE_ok h10
+    subst ea
+    have hi : (getPdptIndex vaddr).toNat < 512 := idx_lt vaddr _
+    refine ⟨?_, ?_⟩
+    · rw [ht, slot_base (b := pdptBits) rfl hwt.al hi]; exact hwt.own
+    · refine ⟨fun t' at' r' he => (by cases he), fun fr at' r' he => ?_⟩
+      injection he with e1 e2 e3
+      subst e1; subst e3
+      exact mapCov 30 rfl
+
+/-- **The page decoder, map label**: the held PML4 cap supplies the ASID and root, the entry is walked to a subject-owned table and
+`MapEntryOk` holds (the frame is the cap's, the rights are masked from the cap's). -/
+theorem decodePage_map_facts {σ s' : State Unit} (hp : PasRefined aag σ) (hal : VsAligned σ) (hra : RootAlignedA σ)
+    {label : Data} {args : List Data} {xs : CapRef} {cte : CslotPtr} {dev : Bool} {p : ObjRef} {R : CapRights} {mt : VMMapType}
+    {sz : VMPageSize} {md : Option (Asid × VSpaceRef)} {ex : List (Cap × CslotPtr)} {inv : ArchInvocation}
+    (hasids : ∀ c ∈ ex, ∀ r a, c.1 = .archObjectCap (.pml4Cap r (some a)) → aag.asidAbs a = aag.subject)
+    (hvu : ∀ a v, md = some (a, v) → UserPml4 (ucast 9 (getPml4Index v)))
+    (hm : invocationType label = .archInvocationLabel .x64PageMap)
+    (h : (Except.ok inv, s') ∈ ((archDecodeInvocation label args xs cte (.pageCap dev p R mt sz md) ex : SEMonad Unit ArchInvocation) σ).1) :
+    s' = σ ∧ ∃ asid vaddr pml4 pml4Slot rest entries, ex = (.archObjectCap (.pml4Cap pml4 (some asid)), pml4Slot) :: rest ∧
+      inv = .invokePage (.pageMap (.archObjectCap (.pageCap dev p R .vmVSpaceMap sz (some (asid, vaddr)))) cte entries pml4) ∧
+      MapEntryOk aag (.archObjectCap (.pageCap dev p R mt sz md)) entries := by
+  have hs' : s' = σ := (roe_archDecodeInvocation label args xs cte (.pageCap dev p R mt sz md) ex).ro σ _ h
+  refine ⟨hs', ?_⟩
+  rw [hs'] at h
+  simp only [archDecodeInvocation, decodePageInvocation] at h
+  rw [if_pos hm] at h
+  by_cases hlen : args.length > 2 ∧ ex.length > 0
+  swap
+  · rw [if_neg hlen] at h; thr h
+  rw [if_pos hlen] at h
+  obtain ⟨c0, rest, hex⟩ : ∃ c0 rest, ex = c0 :: rest := by
+    rcases ex with _ | ⟨c0, rest⟩
+    · simp at hlen
+    · exact ⟨c0, rest, rfl⟩
+  subst hex
+  obtain ⟨pc, ps⟩ := c0
+  simp only [the, List.getElem?_cons_zero] at h
+  cases pc with
+  | archObjectCap ac =>
+    cases ac with
+    | pml4Cap r m =>
+      cases m with
+      | none => thr h
+      | some asid =>
+        dsimp only at h
+        dR h
+        dsimp only at h
+        have hasid := hasids (.archObjectCap (.pml4Cap r (some asid)), ps) (by simp) r asid rfl
+        cases md with
+        | some av =>
+          obtain ⟨a', v'⟩ := av
+          dsimp only at h
+          obtain ⟨-, h⟩ := bindE_when h
+          obtain ⟨-, h⟩ := bindE_when h
+          obtain ⟨hn3, h⟩ := bindE_when h
+          have hv' : v' = _ := not_not.1 hn3
+          obtain ⟨hw, h⟩ := findPrefix hp hra hasid h
+          obtain ⟨entries, hinv, hok⟩ := decodePage_map_tail hp hal hw (hv' ▸ hvu a' v' rfl) h
+          exact ⟨asid, _, r, ps, rest, entries, rfl, hinv, hok⟩
+        | none =>
+          dsimp only at h
+          dR h
+          obtain ⟨hn, h⟩ := bindE_when h
+          obtain ⟨hw, h⟩ := findPrefix hp hra hasid h
+          obtain ⟨entries, hinv, hok⟩ := decodePage_map_tail hp hal hw
+            (userPml4_of_le (fun hlt => hn (Or.inl hlt))) h
+          exact ⟨asid, _, r, ps, rest, entries, rfl, hinv, hok⟩
+    | _ => thr h
+  | _ => thr h
+
+/-- **The page arm, map**: decode followed by perform keeps `Integrity` and `PasRefined`. -/
+theorem page_map_decode_perform [VsMachP] {σ s' σp : State Unit} {t0 : ObjRef} (C : Carry t0 σ σp) (hpp : PasRefined aag σp)
+    {label : Data} {args : List Data} {xs : CapRef} {cte : CslotPtr} {dev : Bool} {p : ObjRef} {R : CapRights} {mt : VMMapType}
+    {sz : VMPageSize} {md : Option (Asid × VSpaceRef)} {ex : List (Cap × CslotPtr)} {inv : ArchInvocation} {i : PageInvocation}
+    {y : List Data × State Unit} (hp : PasRefined aag σ) (hal : VsAligned σ) (hra : RootAlignedA σ) (hv : VsCapsA σ)
+    (hcte : HeldAt aag σ cte (.archObjectCap (.pageCap dev p R mt sz md))) (hx : ∀ c ∈ ex, HeldAt aag σ c.2 c.1)
+    (hm : invocationType label = .archInvocationLabel .x64PageMap)
+    (hdec : (Except.ok inv, s') ∈ ((archDecodeInvocation label args xs cte (.pageCap dev p R mt sz md) ex : SEMonad Unit ArchInvocation) σ).1)
+    (hi : inv = .invokePage i) (hperf : y ∈ ((performPageInvocation i : SMonad Unit (List Data)) σp).1) :
+    Integrity aag σp y.2 ∧ PasRefined aag y.2 := by
+  have hasids : ∀ c ∈ ex, ∀ r a, c.1 = .archObjectCap (.pml4Cap r (some a)) → aag.asidAbs a = aag.subject :=
+    fun c hc r a hca => (hx c hc).asid_owned hp hca (by simp [acapAsid])
+  obtain ⟨-, asid, vaddr, pml4, pml4Slot, rest, entries, hex, hinv, hok⟩ := decodePage_map_facts hp hal hra hasids
+    (fun a v hmd => hv.page cte dev p R mt sz a v (by have := hcte.cap; rw [hmd] at this; exact this)) hm hdec
+  have hinv' := hi.symm.trans hinv
+  injection hinv' with hi'
+  subst hi'
+  have hasid := hasids _ (by rw [hex]; exact List.mem_cons_self) pml4 asid rfl
+  exact pageMap_step hpp hcte.own hasid (by rw [C.caps]; exact hcte.cap) hok hperf
+
 end
 
 end Fl4Proofs.P4
