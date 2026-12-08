@@ -239,6 +239,136 @@ theorem pageTable_clear_shrink (f : BitVec 9 → PTE) (idx : BitVec 9) :
   pool := fun f' f0 h1 h2 => by simp at h1 h2
   isPool := fun f' h => by simp at h
 
+/-! ### The walk -/
+
+/-- **[J-x86-bridge?]** the tables a VSpace table points to are 4 KiB-aligned (l4v `valid_pml4e`/`valid_pdpte`/`valid_pde`). -/
+def VsAligned (σ : State Z) : Prop :=
+  ∀ q ko p, σ.kheap q = some ko → VsTable ko p → p.toNat % 4096 = 0
+
+theorem slot_base {b : Nat} (hb : b = pml4Bits) {p i : ObjRef} (hp : p.toNat % 4096 = 0) (hi : i.toNat < 512) :
+    (p + (i <<< wordSizeBits)) &&& ~~~(mask b : ObjRef) = p := by
+  subst hb
+  exact Fl4Proofs.P3.pml4_base hp (by have := p.isLt; omega) (by
+    unfold wordSizeBits
+    simp only [BitVec.toNat_shiftLeft]
+    omega)
+
+theorem shl3_toNat {i : ObjRef} (hi : i.toNat < 512) : (i <<< wordSizeBits).toNat = i.toNat * 8 := by
+  unfold wordSizeBits
+  rw [BitVec.toNat_shiftLeft, Nat.shiftLeft_eq]
+  exact Nat.mod_eq_of_lt (by omega)
+
+theorem slot_off {b : Nat} (hb : b = pml4Bits) {p i : ObjRef} (hp : p.toNat % 4096 = 0) (hi : i.toNat < 512) :
+    ((p + (i <<< wordSizeBits)) &&& mask b) >>> wordSizeBits = i := by
+  subst hb
+  have hm : (mask pml4Bits : ObjRef).toNat = 2 ^ 12 - 1 := by decide
+  have e : (p + (i <<< wordSizeBits)).toNat = p.toNat + i.toNat * 8 := by
+    rw [BitVec.toNat_add, shl3_toNat hi]
+    exact Nat.mod_eq_of_lt (by have := p.isLt; omega)
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_ushiftRight, BitVec.toNat_and, hm, e, Nat.and_two_pow_sub_one_eq_mod]
+  unfold wordSizeBits
+  rw [Nat.shiftRight_eq_div_pow]
+  omega
+
+theorem idx_lt (v : Word) (k : Nat) : (((v >>> k) &&& mask ptTranslationBits : Word)).toNat < 512 := by
+  have h : (mask ptTranslationBits : Word).toNat = 511 := by decide
+  rw [BitVec.toNat_and]
+  exact lt_of_le_of_lt Nat.and_le_right (by omega)
+
+/-- A table of the walk: reached, aligned, and the subject's. -/
+theorem owned_child {σ : State Z} (hp : PasRefined aag σ) {q p : ObjRef} {ko : KernelObject} (hr : VsReach σ q)
+    (hk : σ.kheap q = some ko) (ht : VsTable ko p) (hq : aag.objAbs q = aag.subject) :
+    VsReach σ p ∧ aag.objAbs p = aag.subject := by
+  refine ⟨.child q p ko hr hk ht, ?_⟩
+  have := hp.objs q .control p (.vref q p .control ⟨ko, hr, hk, Or.inr (Or.inl ⟨p, ht, rfl⟩)⟩)
+  rw [hq] at this
+  exact (hp.wf.1 _ this).symm
+
+theorem getPml4e_at {σ : State Z} {v i : ObjRef} (hv : v.toNat % 4096 = 0) (hi : i.toNat < 512)
+    {y : PML4E × State Z} (h : y ∈ ((getPml4e (v + (i <<< wordSizeBits)) : SMonad Z PML4E) σ).1) :
+    y.2 = σ ∧ ∃ f, σ.kheap v = some (.archObj (.pageMapL4 f)) ∧ y.1 = f (ucast 9 i) := by
+  unfold Fl4Spec.getPml4e at h
+  obtain ⟨y1, hy1, h1⟩ := bind_mem h
+  have e1 := pure_mem hy1
+  subst e1
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  have e2 := pure_mem hy2
+  subst e2
+  obtain ⟨⟨t, s3⟩, hy3, h3⟩ := bind_mem h2
+  obtain ⟨hk, es3⟩ := getPml4_mem hy3
+  dsimp only at hk es3 h3
+  subst es3
+  have e4 := pure_mem h3
+  rw [slot_base (b := pml4Bits) rfl hv hi] at hk
+  refine ⟨by rw [e4], t, hk, ?_⟩
+  rw [e4]
+  dsimp only
+  rw [slot_off (b := pml4Bits) rfl hv hi]
+
+theorem getPdpte_at {σ : State Z} {v i : ObjRef} (hv : v.toNat % 4096 = 0) (hi : i.toNat < 512)
+    {y : PDPTE × State Z} (h : y ∈ ((getPdpte (v + (i <<< wordSizeBits)) : SMonad Z PDPTE) σ).1) :
+    y.2 = σ ∧ ∃ f, σ.kheap v = some (.archObj (.pdPointerTable f)) ∧ y.1 = f (ucast 9 i) := by
+  unfold Fl4Spec.getPdpte at h
+  obtain ⟨y1, hy1, h1⟩ := bind_mem h
+  have e1 := pure_mem hy1
+  subst e1
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  have e2 := pure_mem hy2
+  subst e2
+  obtain ⟨⟨t, s3⟩, hy3, h3⟩ := bind_mem h2
+  obtain ⟨hk, es3⟩ := getPdpt_mem hy3
+  dsimp only at hk es3 h3
+  subst es3
+  have e4 := pure_mem h3
+  rw [slot_base (b := pdptBits) rfl hv hi] at hk
+  refine ⟨by rw [e4], t, hk, ?_⟩
+  rw [e4]
+  dsimp only
+  rw [slot_off (b := pdptBits) rfl hv hi]
+
+theorem getPde_at {σ : State Z} {v i : ObjRef} (hv : v.toNat % 4096 = 0) (hi : i.toNat < 512)
+    {y : PDE × State Z} (h : y ∈ ((getPde (v + (i <<< wordSizeBits)) : SMonad Z PDE) σ).1) :
+    y.2 = σ ∧ ∃ f, σ.kheap v = some (.archObj (.pageDirectory f)) ∧ y.1 = f (ucast 9 i) := by
+  unfold Fl4Spec.getPde at h
+  obtain ⟨y1, hy1, h1⟩ := bind_mem h
+  have e1 := pure_mem hy1
+  subst e1
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  have e2 := pure_mem hy2
+  subst e2
+  obtain ⟨⟨t, s3⟩, hy3, h3⟩ := bind_mem h2
+  obtain ⟨hk, es3⟩ := getPd_mem hy3
+  dsimp only at hk es3 h3
+  subst es3
+  have e4 := pure_mem h3
+  rw [slot_base (b := pdBits) rfl hv hi] at hk
+  refine ⟨by rw [e4], t, hk, ?_⟩
+  rw [e4]
+  dsimp only
+  rw [slot_off (b := pdBits) rfl hv hi]
+
+theorem getPte_at {σ : State Z} {v i : ObjRef} (hv : v.toNat % 4096 = 0) (hi : i.toNat < 512)
+    {y : PTE × State Z} (h : y ∈ ((getPte (v + (i <<< wordSizeBits)) : SMonad Z PTE) σ).1) :
+    y.2 = σ ∧ ∃ f, σ.kheap v = some (.archObj (.pageTable f)) ∧ y.1 = f (ucast 9 i) := by
+  unfold Fl4Spec.getPte at h
+  obtain ⟨y1, hy1, h1⟩ := bind_mem h
+  have e1 := pure_mem hy1
+  subst e1
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  have e2 := pure_mem hy2
+  subst e2
+  obtain ⟨⟨t, s3⟩, hy3, h3⟩ := bind_mem h2
+  obtain ⟨hk, es3⟩ := getPt_mem hy3
+  dsimp only at hk es3 h3
+  subst es3
+  have e4 := pure_mem h3
+  rw [slot_base (b := ptBits) rfl hv hi] at hk
+  refine ⟨by rw [e4], t, hk, ?_⟩
+  rw [e4]
+  dsimp only
+  rw [slot_off (b := ptBits) rfl hv hi]
+
 end
 
 end Fl4Proofs.P4
