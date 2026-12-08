@@ -195,17 +195,17 @@ theorem capPolicy_mapped {σ : State Z} (hp : PasRefined aag σ) {ctSlot : Cslot
 /-- **`setCap` then the rest**: the first step of every map invocation. The rest gets `PasRefined` and the heap agreeing with `σ` off the slot's object. -/
 theorem mapPrefix_step {σ : State Z} (hp : PasRefined aag σ) {cap : Cap} {ctSlot : CslotPtr}
     (hs : aag.objAbs ctSlot.1 = aag.subject) (hpol : CapPolicyOk aag σ ctSlot.1 cap) {β : Type} {R : SMonad Z β}
-    (hR : ∀ s1 : State Z, PasRefined aag s1 → (∀ q, q ≠ ctSlot.1 → s1.kheap q = σ.kheap q) →
+    (hR : ∀ s1 : State Z, PasRefined aag s1 → ((∀ q, q ≠ ctSlot.1 → s1.kheap q = σ.kheap q) ∧ s1.archState = σ.archState) →
       ∀ y ∈ (R s1).1, Integrity aag s1 y.2 ∧ PasRefined aag y.2)
     {y : β × State Z} (h : y ∈ (((do setCap cap ctSlot; R) : SMonad Z β) σ).1) :
     Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
   obtain ⟨⟨u1, s1⟩, h1, h2⟩ := bind_mem h
   obtain ⟨I1, P1, -⟩ := setCap_step hp hs hpol h1
   obtain ⟨ko, ko', hk, hup, e⟩ := setCap_mem h1
-  have hagree : ∀ q, q ≠ ctSlot.1 → s1.kheap q = σ.kheap q := fun q hq => by
+  have hagree : (∀ q, q ≠ ctSlot.1 → s1.kheap q = σ.kheap q) ∧ s1.archState = σ.archState := by
     have := (Prod.mk.inj e).2
     rw [this]
-    simp [updHeap, Function.update_of_ne hq]
+    exact ⟨fun q hq => by simp [updHeap, Function.update_of_ne hq], rfl⟩
   obtain ⟨I2, P2⟩ := hR s1 P1 hagree y h2
   exact ⟨Integrity.trans I1 I2, P2⟩
 
@@ -277,22 +277,164 @@ theorem pageMap_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ) {ctSlot :
     have hne : slot &&& ~~~(mask ptBits) ≠ ctSlot.1 := fun e => by
       rw [e, hko] at hk; exact hnv (by cases Option.some.inj hk; simp [IsVsObj])
     obtain ⟨⟨u2, s2⟩, h3, h4⟩ := bind_mem hy
-    exact tail s2 y (storePte_map_step P1 rfl (by rw [hagree _ hne]; exact hk) hown
+    exact tail s2 y (storePte_map_step P1 rfl (by rw [hagree.1 _ hne]; exact hk) hown
       (fun fr at' r' he => frameEdge_policy hp hs hown hc0 (hcov fr at' r' he)) h3) h4
   | vmPDE pde =>
     obtain ⟨f, hk, hown, hleaf, hcov⟩ := hent
     have hne : slot &&& ~~~(mask pdBits) ≠ ctSlot.1 := fun e => by
       rw [e, hko] at hk; exact hnv (by cases Option.some.inj hk; simp [IsVsObj])
     obtain ⟨⟨u2, s2⟩, h3, h4⟩ := bind_mem hy
-    exact tail s2 y (storePde_map_step P1 rfl (by rw [hagree _ hne]; exact hk) hown hleaf
+    exact tail s2 y (storePde_map_step P1 rfl (by rw [hagree.1 _ hne]; exact hk) hown hleaf
       (fun fr at' r' he => frameEdge_policy hp hs hown hc0 (hcov fr at' r' he)) h3) h4
   | vmPDPTE pdpte =>
     obtain ⟨f, hk, hown, hleaf, hcov⟩ := hent
     have hne : slot &&& ~~~(mask pdptBits) ≠ ctSlot.1 := fun e => by
       rw [e, hko] at hk; exact hnv (by cases Option.some.inj hk; simp [IsVsObj])
     obtain ⟨⟨u2, s2⟩, h3, h4⟩ := bind_mem hy
-    exact tail s2 y (storePdpte_map_step P1 rfl (by rw [hagree _ hne]; exact hk) hown hleaf
+    exact tail s2 y (storePdpte_map_step P1 rfl (by rw [hagree.1 _ hne]; exact hk) hown hleaf
       (fun fr at' r' he => frameEdge_policy hp hs hown hc0 (hcov fr at' r' he)) h3) h4
+
+/-! ### Assigning a PML4 to an ASID pool entry -/
+
+/-- **The reach after adding one native pool entry `r`** (a PML4 with an empty user half): the old reach, and `r` itself. -/
+theorem VsReach.of_poolAdd {σ σ' : State Z} {p0 : ObjRef} {f0 : AsidLowIndex → Option ObjRef} {lo : AsidLowIndex} {r : ObjRef}
+    {fr : BitVec 9 → PML4E} (hold : σ.kheap p0 = some (.archObj (.asidPool f0)))
+    (hk : σ'.kheap = Function.update σ.kheap p0 (some (.archObj (.asidPool (Function.update f0 lo (some r))))))
+    (ha : σ'.archState.x64AsidTable = σ.archState.x64AsidTable)
+    (hrk : σ.kheap r = some (.archObj (.pageMapL4 fr))) (hrf : ∀ i, UserPml4 i → fr i = .invalidPML4E)
+    {q : ObjRef} (h : VsReach σ' q) : VsReach σ q ∨ q = r := by
+  have hne : p0 ≠ r := fun e => by rw [e, hrk] at hold; cases hold
+  have hr' : σ'.kheap r = some (.archObj (.pageMapL4 fr)) := by rw [hk, Function.update_of_ne (Ne.symm hne)]; exact hrk
+  induction h with
+  | pool hi p f hp hf =>
+    by_cases hpp : p = p0
+    · subst hpp
+      rw [hk, Function.update_self] at hf
+      exact Or.inl (.pool hi p f0 (by rw [← ha]; exact hp) hold)
+    · rw [hk, Function.update_of_ne hpp] at hf
+      exact Or.inl (.pool hi p f (by rw [← ha]; exact hp) hf)
+  | root pl r1 ko hpl hkpl hpe ih =>
+    rcases ih with ih | ih
+    · by_cases hpp : pl = p0
+      · subst hpp
+        rw [hk, Function.update_self] at hkpl
+        cases hkpl
+        obtain ⟨lo', hlo'⟩ := hpe
+        by_cases hl : lo' = lo
+        · subst hl
+          rw [Function.update_self] at hlo'
+          simp only [nativeAsidRoot] at hlo'
+          split at hlo'
+          · exact Or.inr (Option.some.inj hlo').symm
+          · cases hlo'
+        · rw [Function.update_of_ne hl] at hlo'
+          exact Or.inl (.root pl r1 _ ih hold ⟨lo', hlo'⟩)
+      · rw [hk, Function.update_of_ne hpp] at hkpl
+        exact Or.inl (.root pl r1 ko ih hkpl hpe)
+    · subst ih
+      rw [hr'] at hkpl
+      cases hkpl
+      simp [PoolEnt] at hpe
+  | child q' p ko hq' hkq ht ih =>
+    rcases ih with ih | ih
+    · by_cases hqq : q' = p0
+      · subst hqq
+        rw [hk, Function.update_self] at hkq
+        cases hkq
+        simp [VsTable] at ht
+      · rw [hk, Function.update_of_ne hqq] at hkq
+        exact Or.inl (.child q' p ko ih hkq ht)
+    · subst ih
+      rw [hr'] at hkq
+      cases hkq
+      obtain ⟨i, t, at', r', hu, hf, -⟩ := ht
+      rw [hrf i hu] at hf
+      cases hf
+
+theorem storeAsidPoolEntry_mem {σ : State Z} {pool : ObjRef} {asid : Asid} {r : ObjRef} {x : Unit × State Z}
+    (h : x ∈ ((storeAsidPoolEntry pool asid (some r) : SMonad Z Unit) σ).1) :
+    ∃ f, σ.kheap pool = some (.archObj (.asidPool f)) ∧
+      x = ((), updHeap σ pool (.archObj (.asidPool (Function.update f (asidLowBitsOf asid) (some r))))) := by
+  unfold storeAsidPoolEntry at h
+  obtain ⟨⟨f, s1⟩, hg, h1⟩ := bind_mem h
+  obtain ⟨hk, es⟩ := getAsidPool_mem hg
+  dsimp only at hk es h1
+  subst es
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  have e2 := pure_mem hy2
+  subst e2
+  unfold setAsidPool at h2
+  obtain ⟨old, hold, e5⟩ := setObject_memC h2
+  exact ⟨f, hk, e5⟩
+
+/-- **`PasRefined` after assigning the PML4 `r` (empty user half) to the ASID pool entry `lo` of `p0`**: the pool's new `control` edge to `r` and the
+ASID labels that address the entry are in the policy. -/
+theorem PasRefined.of_poolAssign {σ σ' : State Z} {p0 : ObjRef} {f0 : AsidLowIndex → Option ObjRef} {lo : AsidLowIndex} {r : ObjRef}
+    {fr : BitVec 9 → PML4E} (hp : PasRefined aag σ) (hold : σ.kheap p0 = some (.archObj (.asidPool f0)))
+    (hk : σ'.kheap = Function.update σ.kheap p0 (some (.archObj (.asidPool (Function.update f0 lo (some r))))))
+    (ha : σ'.archState.x64AsidTable = σ.archState.x64AsidTable) (hc : σ'.cdt = σ.cdt)
+    (hi : σ'.interruptIrqNode = σ.interruptIrqNode)
+    (hrk : σ.kheap r = some (.archObj (.pageMapL4 fr))) (hrf : ∀ i, UserPml4 i → fr i = .invalidPML4E)
+    (hedge : (aag.objAbs p0, Auth.control, aag.objAbs r) ∈ aag.policy)
+    (hlook : ∀ a, σ.archState.x64AsidTable (asidHighBitsOf a) = some p0 → asidLowBitsOf a = lo →
+      (aag.asidAbs a, Auth.control, aag.objAbs r) ∈ aag.policy) : PasRefined aag σ' := by
+  have nv : NvEq σ σ' := fun q ko0 hn => by
+    by_cases hq : q = p0
+    · subst hq
+      rw [hk, Function.update_self, hold]
+      constructor
+      · intro e; exact absurd (Option.some.inj e ▸ (show IsVsObj (.archObj (.asidPool _)) by simp [IsVsObj])) hn
+      · intro e; exact absurd (Option.some.inj e ▸ (show IsVsObj (.archObj (.asidPool _)) by simp [IsVsObj])) hn
+    · rw [hk, Function.update_of_ne hq]
+  refine PasRefined.of_vsGrow hp nv hc hi (fun q x hx => ?_)
+    (fun hi' p hp0 => Or.inl (by rw [← ha]; exact hp0)) (fun asid pp root f ht hf he => ?_)
+  · obtain ⟨ko0, hr, hq, hxe⟩ := hx
+    rcases VsReach.of_poolAdd hold hk ha hrk hrf hr with hr0 | hqr
+    · by_cases hqp : q = p0
+      · subst hqp
+        rw [hk, Function.update_self] at hq
+        cases hq
+        rcases hxe with ⟨r1, ⟨lo', hlo'⟩, e1⟩ | ⟨p, hp', -⟩ | ⟨p, n, r2, hf, -⟩
+        · by_cases hl : lo' = lo
+          · subst hl
+            rw [Function.update_self] at hlo'
+            simp only [nativeAsidRoot] at hlo'
+            split at hlo'
+            · have e := Option.some.inj hlo'
+              rw [e1]
+              exact Or.inr (by simpa [← e] using hedge)
+            · cases hlo'
+          · rw [Function.update_of_ne hl] at hlo'
+            exact Or.inl ⟨_, hr0, hold, Or.inl ⟨r1, ⟨lo', hlo'⟩, e1⟩⟩
+        · simp [VsTable] at hp'
+        · simp [VsFrame] at hf
+      · rw [hk, Function.update_of_ne hqp] at hq
+        exact Or.inl ⟨ko0, hr0, hq, hxe⟩
+    · subst hqr
+      have hr' : σ'.kheap q = some (.archObj (.pageMapL4 fr)) := by
+        rw [hk, Function.update_of_ne (fun e => by rw [← e, hrk] at hold; cases hold)]; exact hrk
+      rw [hr'] at hq
+      cases hq
+      rcases hxe with ⟨r1, hr1, -⟩ | ⟨p, ⟨i, t, at', r', hu, hf, -⟩, -⟩ | ⟨p, n, r2, hf, -⟩
+      · simp [PoolEnt] at hr1
+      · rw [hrf i hu] at hf; cases hf
+      · simp [VsFrame] at hf
+  · by_cases hpp : pp = p0
+    · subst hpp
+      rw [hk, Function.update_self] at hf
+      have e := (Option.some.inj hf).symm
+      cases e
+      by_cases hl : asidLowBitsOf asid = lo
+      · rw [hl, Function.update_self] at he
+        simp only [nativeAsidRoot] at he
+        split at he
+        · have e := Option.some.inj he
+          exact Or.inr (by rw [← e]; exact hlook asid (by rw [← ha]; exact ht) hl)
+        · cases he
+      · rw [Function.update_of_ne hl] at he
+        exact Or.inl ⟨by rw [← ha]; exact ht, f0, hold, he⟩
+    · rw [hk, Function.update_of_ne hpp] at hf
+      exact Or.inl ⟨by rw [← ha]; exact ht, f, hf, he⟩
 
 end
 
