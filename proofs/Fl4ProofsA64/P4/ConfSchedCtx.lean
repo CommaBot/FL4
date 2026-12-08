@@ -29,7 +29,7 @@ structure ScRel {α : Type} (p : ObjRef) (m : SMonad DetExt α) (R : SchedContex
 theorem updK_self_sc (σ : State DetExt) (p : ObjRef) (sc : SchedContext) (n : Nat) :
     (updK σ p (.schedContext sc n)).kheap p = some (.schedContext sc n) := by simp [updK]
 
-theorem updK_updK (σ : State DetExt) (p : ObjRef) (o o' : KernelObject) : updK (updK σ p o) p o' = updK σ p o' := by
+theorem updK_updK_sc (σ : State DetExt) (p : ObjRef) (o o' : KernelObject) : updK (updK σ p o) p o' = updK σ p o' := by
   simp [updK]
 
 /-- **A scheduling-context-local monad on a readable context respects the equivalence**, result included. -/
@@ -65,7 +65,7 @@ theorem ScRel.bind {α β : Type} {p : ObjRef} {m : SMonad DetExt α} {f : α �
     have hy2 : y.2 = updK σ p (.schedContext sc1 n) := ey
     rw [hy2] at hx2
     obtain ⟨sc2, hS, ex⟩ := (hf y.1).step _ sc1 n (updK_self_sc σ p sc1 n) x hx2
-    exact ⟨sc2, ⟨y.1, sc1, hR, hS⟩, by rw [ex, updK_updK]⟩
+    exact ⟨sc2, ⟨y.1, sc1, hR, hS⟩, by rw [ex, updK_updK_sc]⟩
   det sc a sc1 b sc2 h1 h2 := by
     obtain ⟨a1, c1, r1, s1⟩ := h1
     obtain ⟨a2, c2, r2, s2⟩ := h2
@@ -147,7 +147,7 @@ theorem ScRel.whileLoop {α : Type} {p : ObjRef} {cnd : α → State DetExt → 
         have e1' : s' = updK s p (.schedContext sc1 n) := e1
         subst e1'
         obtain ⟨sc2, h2, e2⟩ := ih sc1 n (updK_self_sc s p sc1 n)
-        exact ⟨sc2, .step ((hC _ _ sc n hk).1 hc) h1 h2, by rw [e2, updK_updK]⟩
+        exact ⟨sc2, .step ((hC _ _ sc n hk).1 hc) h1 h2, by rw [e2, updK_updK_sc]⟩
     exact key a0 σ x hx sc n hk
   det sc a sc1 b sc2 h1 h2 :=
     ScLoop.det (C := C) (S := S) (fun a sc b sc1 b' sc2 h h' => (hB a).det sc b sc1 b' sc2 h h') h1 h2

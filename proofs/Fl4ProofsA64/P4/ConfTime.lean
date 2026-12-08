@@ -6,6 +6,7 @@ import Fl4ProofsA64.P4.ConfInvIrqInv
 import Fl4ProofsA64.P4.ConfInvTop
 import Fl4ProofsA64.P4.ConfInvCdtList
 import Fl4ProofsA64.P4.ConfInvPreempt
+import Fl4ProofsA64.P4.ConfSchedCtx
 
 namespace Fl4ProofsA64.P4
 
@@ -277,6 +278,81 @@ theorem maybeHandleInterrupt_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI 
     · intro hle; exact hres irq hv hle
     · intro hle hsg; exact hps irq hv hle hsg
     · intro hle hsg; exact hpt irq hv hle hsg
+
+/-! ### Read-only prefixes: `Agree` -/
+
+/-- Two runs of `m` return the same value and leave their states unchanged. -/
+def Agree {α : Type} (s t : State DetExt) (m : SMonad DetExt α) : Prop :=
+  ∀ x ∈ (m s).1, ∀ y ∈ (m t).1, x.1 = y.1 ∧ x.2 = s ∧ y.2 = t
+
+theorem Agree.pure {α : Type} (s t : State DetExt) (a : α) : Agree s t (NonDet.pure a : SMonad DetExt α) := fun x hx y hy => by
+  have e1 : x = (a, s) := hx
+  have e2 : y = (a, t) := hy
+  rw [e1, e2]; exact ⟨rfl, rfl, rfl⟩
+
+theorem Agree.gets {α : Type} {s t : State DetExt} {f : State DetExt → α} (h : f s = f t) : Agree s t (NonDet.gets f : SMonad DetExt α) :=
+  fun x hx y hy => by
+    have e1 : x = (f s, s) := hx
+    have e2 : y = (f t, t) := hy
+    rw [e1, e2, h]; exact ⟨rfl, rfl, rfl⟩
+
+theorem Agree.getsThe {α : Type} {s t : State DetExt} {f : State DetExt → Option α} (h : f s = f t) :
+    Agree s t (NonDet.getsThe f : SMonad DetExt α) := fun x hx y hy => by
+  obtain ⟨h1, h2⟩ := getsThe_mem' hx
+  obtain ⟨h3, h4⟩ := getsThe_mem' hy
+  rw [h] at h1
+  exact ⟨Option.some.inj (h1.symm.trans h3), h2, h4⟩
+
+theorem Agree.bind {α β : Type} {s t : State DetExt} {m : SMonad DetExt α} {f : α → SMonad DetExt β} (hm : Agree s t m)
+    (hf : ∀ a, Agree s t (f a)) : Agree s t (m >>= f) := fun x hx y hy => by
+  obtain ⟨z, hz, hx2⟩ := bind_mem hx
+  obtain ⟨z', hz', hy2⟩ := bind_mem hy
+  obtain ⟨e1, e2, e3⟩ := hm z hz z' hz'
+  rw [e2] at hx2
+  rw [e3, ← e1] at hy2
+  exact hf z.1 x hx2 y hy2
+
+/-- Peel a read-only prefix: the rest only has to be shown for the (common) value. -/
+theorem Agree.rrb {α β : Type} {s t : State DetExt} {m : SMonad DetExt α} {f : α → SMonad DetExt β}
+    {P : β × State DetExt → β × State DetExt → Prop} (hm : Agree s t m)
+    (hf : ∀ a, (a, s) ∈ (m s).1 → (a, t) ∈ (m t).1 → ∀ x ∈ (f a s).1, ∀ y ∈ (f a t).1, P x y) :
+    ∀ x ∈ ((m >>= f) s).1, ∀ y ∈ ((m >>= f) t).1, P x y := fun x hx y hy => by
+  obtain ⟨⟨a, zs⟩, hz, hx2⟩ := bind_mem hx
+  obtain ⟨⟨a', zt⟩, hz', hy2⟩ := bind_mem hy
+  obtain ⟨e1, e2, e3⟩ := hm _ hz _ hz'
+  dsimp only at e1 e2 e3 hx2 hy2
+  rw [e2] at hx2 hz
+  rw [e3] at hy2 hz'
+  rw [← e1] at hy2 hz'
+  exact hf a hz hz' x hx2 y hy2
+
+theorem Agree.getSchedContext {s t : State DetExt} {p : ObjRef} (h : s.kheap p = t.kheap p) :
+    Agree s t (getSchedContext p : SMonad DetExt SchedContext) := fun x hx y hy => by
+  obtain ⟨n, hk, hs⟩ := getSchedContext_mem hx
+  obtain ⟨m, hk', ht⟩ := getSchedContext_mem hy
+  rw [h, hk'] at hk
+  have := KernelObject.schedContext.inj (Option.some.inj hk)
+  exact ⟨this.1.symm, hs, ht⟩
+
+theorem Agree.threadGet {α : Type} {s t : State DetExt} {f : Tcb → α} {p : ObjRef} (h : s.kheap p = t.kheap p) :
+    Agree s t (threadGet f p : SMonad DetExt α) := fun x hx y hy => by
+  obtain ⟨a, hk, e1⟩ := threadGet_memZ hx
+  obtain ⟨b, hk', e2⟩ := threadGet_memZ hy
+  rw [h, hk'] at hk
+  have := KernelObject.tcb.inj (Option.some.inj hk)
+  rw [e1, e2, ← this]; exact ⟨rfl, rfl, rfl⟩
+
+theorem Agree.isRoundRobin {s t : State DetExt} {p : ObjRef} (h : s.kheap p = t.kheap p) :
+    Agree s t (isRoundRobin p : SMonad DetExt Bool) :=
+  (Agree.getSchedContext h).bind fun _ => Agree.pure s t _
+
+theorem isRoundRobin_mem {σ : State DetExt} {p : ObjRef} {a : Bool} (h : (a, σ) ∈ ((isRoundRobin p : SMonad DetExt Bool) σ).1) :
+    ∃ sc n, σ.kheap p = some (.schedContext sc n) ∧ a = decide (sc.scPeriod = 0) := by
+  unfold isRoundRobin at h
+  obtain ⟨y, hy, h2⟩ := bind_mem h
+  obtain ⟨n, hk, hs⟩ := getSchedContext_mem hy
+  have e : (a, σ) = (decide (y.1.scPeriod = 0), y.2) := pure_mem h2
+  exact ⟨y.1, n, hk, (Prod.mk.inj e).1⟩
 
 end
 
