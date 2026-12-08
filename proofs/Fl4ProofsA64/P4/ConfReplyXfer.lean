@@ -143,6 +143,41 @@ theorem doReplyTransfer_plain_out {p r d : ObjRef} {g : Bool} {σ : State Unit} 
   rw [exo, runStep_ne hd2', et2]
   rfl
 
+/-- **`reply_unlink_tcb` keeps the equivalences**: the Reply object and the caller are written with the same objects when observed. -/
+theorem unlinkStep_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    {r d : ObjRef} {ys yt : Reply} {xs xt : Tcb} (hys : s.kheap r = some (.reply ys)) (hyt : t.kheap r = some (.reply yt))
+    (hxs : s.kheap d = some (.tcb xs)) (hxt : t.kheap d = some (.tcb xt)) :
+    ReadsEquiv aag (unlinkStep s d r) (unlinkStep t d r) ∧ AffectsEquiv aag l (unlinkStep s d r) (unlinkStep t d r) := by
+  have rd : r ≠ d := by intro e; rw [e, hxs] at hys; cases hys
+  have w := write2_equiv hI hA r (NonArch.reply { ys with replyTcb := none }) (NonArch.reply { yt with replyTcb := none })
+    fun h => by
+      have c := kheap_eq_of_obs hI hA h
+      rw [hys, hyt] at c
+      simp only [Option.some.injEq, KernelObject.reply.injEq] at c
+      rw [c]
+  rw [unlinkStep_facts hys hxs, unlinkStep_facts hyt hxt]
+  exact blockStep_equiv w.1 w.2 .inactive (by rw [updK_other rd.symm]; exact hxs) (by rw [updK_other rd.symm]; exact hxt)
+
+/-- **The plain Reply respects reads**: the sender `p` is readable; the caller `d` is observed or not. -/
+theorem replyPlain_reads_respects (aag : PASA L) (l : L) (p r d : ObjRef) (g : Bool) (hp : aag.canRead p) :
+    ReadsRespects aag l (ReplyHead p r d g) (doReplyTransfer p r g : SMonad Unit Unit) := by
+  refine ReadsRespects.of_outcome_unit aag l (fun σ => replyPlainStep σ p r d)
+    (fun σ h => congrArg Prod.fst (doReplyTransfer_plain_out h)) (fun s t hI hA hs ht => ?_)
+  obtain ⟨ys, hys, -⟩ := hs.reply
+  obtain ⟨yt, hyt, -⟩ := ht.reply
+  obtain ⟨xs, hxs, -⟩ := hs.caller
+  obtain ⟨xt, hxt, -⟩ := ht.caller
+  have U := unlinkStep_equiv hI hA hys hyt hxs hxt
+  have T := writeStep_equiv aag l d (xferObj p d 0) (fun _ => NonArch.tcb _) (fun s' t' hI' hA' hobs => by
+    have e1 := kheap_eq_of_obs hI' hA' (Or.inl hp : aag.canRead p ∨ aag.canAffect l p)
+    have e2 := kheap_eq_of_obs hI' hA' hobs
+    unfold xferObj tcbOf
+    rw [e1, e2]) _ _ U.1 U.2
+  have kd : ∀ (u : State Unit) (o : KernelObject), (updK u d o).kheap d = some o := fun u o => by
+    rw [updK_kheap, Function.update_self]
+  unfold replyPlainStep
+  exact runStep_equiv T.1 T.2 ⟨_, kd _ _⟩ ⟨_, kd _ _⟩
+
 end
 
 end Fl4ProofsA64.P4
