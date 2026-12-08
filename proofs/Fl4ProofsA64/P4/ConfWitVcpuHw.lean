@@ -1,7 +1,7 @@
 /-
 P4 (DESIGN.md §9), confidentiality **C9-VCPU, `ConfWitVcpuHw`**: witnesses of the **current active VCPU** (hardware register) paths of `performVcpuInvocation_rr` (`ConfVcpuArms`) and of `vcpuSave_rr` (`ConfVcpuOps`).
 
-`hS o` is `wvcS o` (`ConfWitVcpuArms`) with `armCurrentVcpu = some (6, true)` and two list registers. The runs differ only in the hidden notification `3`.
+`hSvh o` is `wvcS o` (`ConfWitVcpuArms`) with `armCurrentVcpu = some (6, true)` and two list registers. The runs differ only in the hidden notification `3`.
 The machine operations under these arms end in opaque `machineOpLift xxxImpl`; their outcome is not computable, only non-empty (`ignoreFailure`). `Lv P m` says: from every state with `P`, `m` has an outcome with `P`. It is proved from the
 definitions of `doMachineOp`, `machineOpLift`, `ignoreFailure`, `vcpuUpdate`, no hypothesis on a machine operation. `Pn o` holds `PasRefined`, the hidden notification and a VCPU object at `6` without run-caller.
 Each witness gives `PolicyWfNI`, `PasRefined` of both entry states and both outcomes, `s ≠ t`, equal values, related and different outcomes. No [J]/[P]/[W], no hook.
@@ -117,7 +117,7 @@ macro "lvt" : tactic => `(tactic| repeat' (first
 
 def hA (s : State DetExt) : State DetExt :=
   { s with archState := { s.archState with armCurrentVcpu := some (6, true), armGicvcpuNumlistregs := 2 } }
-def hS (o : Notification) : State DetExt := hA (wvcS o)
+def hSvh (o : Notification) : State DetExt := hA (wvcS o)
 
 theorem StatesEquivFor.hA {P : ObjRef → Prop} {Q : Irq → Prop} {R : Asid → Prop} {S : Domain → Prop} {s t : State DetExt}
     (h : StatesEquivFor P Q R S s t) (hm : s.machineState = t.machineState) :
@@ -136,32 +136,32 @@ theorem StatesEquivFor.hA {P : ObjRef → Prop} {Q : Irq → Prop} {R : Asid →
       rw [ev, hm] }
 
 theorem hS_pair (o o' : Notification) (hne : o ≠ o') :
-    ReadsEquiv wAagS (hS o) (hS o') ∧ AffectsEquiv wAagS ExL.lo (hS o) (hS o') ∧ hS o ≠ hS o' := by
+    ReadsEquiv wAagS (hSvh o) (hSvh o') ∧ AffectsEquiv wAagS ExL.lo (hSvh o) (hSvh o') ∧ hSvh o ≠ hSvh o' := by
   have P := wvc_pair o o' hne
   have hm : (wvcS o).machineState = (wvcS o').machineState := rfl
   refine ⟨{ P.1 with states := fun d hd => StatesEquivFor.hA (P.1.states d hd) hm }, fun hc => StatesEquivFor.hA (P.2.1 hc) hm, fun h => hne ?_⟩
   have e := (wvc_k3 o).symm.trans ((congrArg (fun s : State DetExt => s.kheap 3) h).trans (wvc_k3 o'))
   cases e; rfl
 
-theorem hS_ref (o : Notification) (ho : o.ntfnSc = none) : PasRefined wAagS (hS o) :=
+theorem hSvh_ref (o : Notification) (ho : o.ntfnSc = none) : PasRefined wAagS (hSvh o) :=
   PasRefined.of_noEdgeHeap (wvc_refined o ho) (fun x hx => absurd rfl hx) (fun x t hx _ => absurd rfl hx) rfl rfl rfl
 
-theorem hS_pn (o : Notification) (ho : o.ntfnSc = none) : Pn o (hS o) := ⟨hS_ref o ho, wvc_k3 o, wvcV, wvc_k6 o, rfl⟩
+theorem hSvh_pn (o : Notification) (ho : o.ntfnSc = none) : Pn o (hSvh o) := ⟨hSvh_ref o ho, wvc_k3 o, wvcV, wvc_k6 o, rfl⟩
 
 /-- The witness statement for one run. -/
 def HwW {α : Type} (m : SMonad DetExt α) (o o' : Notification) : Prop :=
-  PolicyWfNI wAagS ∧ PasRefined wAagS (hS o) ∧ PasRefined wAagS (hS o') ∧ hS o ≠ hS o' ∧
-  ∃ x y : α × State DetExt, x ∈ (m (hS o)).1 ∧ y ∈ (m (hS o')).1 ∧ x.1 = y.1 ∧ ReadsEquiv wAagS x.2 y.2 ∧
+  PolicyWfNI wAagS ∧ PasRefined wAagS (hSvh o) ∧ PasRefined wAagS (hSvh o') ∧ hSvh o ≠ hSvh o' ∧
+  ∃ x y : α × State DetExt, x ∈ (m (hSvh o)).1 ∧ y ∈ (m (hSvh o')).1 ∧ x.1 = y.1 ∧ ReadsEquiv wAagS x.2 y.2 ∧
     AffectsEquiv wAagS ExL.lo x.2 y.2 ∧ PasRefined wAagS x.2 ∧ PasRefined wAagS y.2 ∧ x.2 ≠ y.2
 
 theorem hw_pack {α : Type} {Q : State DetExt → Prop} {m : SMonad DetExt α} (hm : ∀ o, Lv (Pn o) m)
-    (rr : ReadsRespects wAagS ExL.lo Q m) (hQ : ∀ o, Q (hS o)) {o o' : Notification} (ho : o.ntfnSc = none)
+    (rr : ReadsRespects wAagS ExL.lo Q m) (hQ : ∀ o, Q (hSvh o)) {o o' : Notification} (ho : o.ntfnSc = none)
     (ho' : o'.ntfnSc = none) (hne : o ≠ o') : HwW m o o' := by
   have P := hS_pair o o' hne
-  obtain ⟨x, hx, px⟩ := hm o _ (hS_pn o ho)
-  obtain ⟨y, hy, py⟩ := hm o' _ (hS_pn o' ho')
+  obtain ⟨x, hx, px⟩ := hm o _ (hSvh_pn o ho)
+  obtain ⟨y, hy, py⟩ := hm o' _ (hSvh_pn o' ho')
   have r := rr _ _ P.1 P.2.1 (hQ o) (hQ o') x hx y hy
-  refine ⟨wAagS_wfNI, hS_ref o ho, hS_ref o' ho', P.2.2, x, y, hx, hy, r.1, r.2.1, r.2.2, px.1, py.1, fun h => hne ?_⟩
+  refine ⟨wAagS_wfNI, hSvh_ref o ho, hSvh_ref o' ho', P.2.2, x, y, hx, hy, r.1, r.2.1, r.2.2, px.1, py.1, fun h => hne ?_⟩
   have e := px.2.1.symm.trans ((congrArg (fun s : State DetExt => s.kheap 3) h).trans py.2.1)
   cases e; rfl
 

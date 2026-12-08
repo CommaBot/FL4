@@ -1,5 +1,5 @@
 /-
-P4 (DESIGN.md §9), confidentiality **C7/C8, `ConfWitArchOps`**: witnesses of the architecture arms whose machine operations are opaque lifts, on the two runs `hS o`, `hS o'` of `ConfWitVcpuHw`
+P4 (DESIGN.md §9), confidentiality **C7/C8, `ConfWitArchOps`**: witnesses of the architecture arms whose machine operations are opaque lifts, on the two runs `hSvh o`, `hSvh o'` of `ConfWitVcpuHw`
 (they differ only in the hidden notification `3`; `Lv` of `ConfWitVcpuHw` gives the outcomes from the definitions, no hook): the SGI invocation (`performSgiInvocation_rr`), the VSpace flush (`performVspaceInvocation_rr`),
 the page flush (`performPageFlush_rr`), and the SMC invocation (`performSmcInvocation_rr`).
 The two flushes take the argument-arithmetic premise `ptrFromPAddr p < ptrFromPAddr p + (vend - vstart)` (the range is non-empty, so `doFlush` really runs; `flush_lt` shows it holds, e.g. for one 4 KiB page).
@@ -38,30 +38,30 @@ theorem pageFlush_witness (type : FlushType) (vs ve : VSpaceRef) (ps : Paddr) (s
   hw_pack (fun o => by cases type <;> lvt) (performPageFlush_rr wAagS ExL.lo type vs ve ps sp asid) (fun _ => trivial) ho ho' hne
 
 theorem smc_witness (args : EightTuple Word) :
-    PolicyWfNI wAagS ∧ PasRefined wAagS (hS o) ∧ PasRefined wAagS (hS o') ∧ hS o ≠ hS o' ∧
-    ∃ x y : List Word × State DetExt, x ∈ ((performSmcInvocation (.smcCall args) : SMonad DetExt (List Word)) (hS o)).1 ∧
-      y ∈ ((performSmcInvocation (.smcCall args) : SMonad DetExt (List Word)) (hS o')).1 ∧ x.1 = y.1 ∧
+    PolicyWfNI wAagS ∧ PasRefined wAagS (hSvh o) ∧ PasRefined wAagS (hSvh o') ∧ hSvh o ≠ hSvh o' ∧
+    ∃ x y : List Word × State DetExt, x ∈ ((performSmcInvocation (.smcCall args) : SMonad DetExt (List Word)) (hSvh o)).1 ∧
+      y ∈ ((performSmcInvocation (.smcCall args) : SMonad DetExt (List Word)) (hSvh o')).1 ∧ x.1 = y.1 ∧
       ReadsEquiv wAagS x.2 y.2 ∧ AffectsEquiv wAagS ExL.lo x.2 y.2 ∧ PasRefined wAagS x.2 ∧ PasRefined wAagS y.2 ∧ x.2 ≠ y.2 := by
   have P := hS_pair o o' hne
-  obtain ⟨x0, hx0, -⟩ := (show Lv (Pn o) (doMachineOp (doSMC_mop args) : SMonad DetExt (EightTuple Word)) by lvt) _ (hS_pn o ho)
+  obtain ⟨x0, hx0, -⟩ := (show Lv (Pn o) (doMachineOp (doSMC_mop args) : SMonad DetExt (EightTuple Word)) by lvt) _ (hSvh_pn o ho)
   obtain ⟨ms', e2, h2⟩ := doMachineOp_mem hx0
-  have hy0 : (x0.1, { hS o' with machineState := ms' }) ∈
-      ((doMachineOp (doSMC_mop args) : SMonad DetExt (EightTuple Word)) (hS o')).1 :=
-    ⟨(( hS o').machineState, hS o'), rfl, ((x0.1, ms'), hS o'), ⟨h2, rfl⟩, ((), { hS o' with machineState := ms' }), rfl, rfl⟩
+  have hy0 : (x0.1, { hSvh o' with machineState := ms' }) ∈
+      ((doMachineOp (doSMC_mop args) : SMonad DetExt (EightTuple Word)) (hSvh o')).1 :=
+    ⟨(( hSvh o').machineState, hSvh o'), rfl, ((x0.1, ms'), hSvh o'), ⟨h2, rfl⟩, ((), { hSvh o' with machineState := ms' }), rfl, rfl⟩
   obtain ⟨a, ea⟩ := doSMC_rest hx0
   obtain ⟨b, eb⟩ := doSMC_rest hy0
   obtain ⟨⟨r0, r1, r2, r3, r4, r5, r6, r7⟩, s1⟩ := x0
   dsimp only at ea eb e2
-  refine ⟨wAagS_wfNI, hS_ref o ho, hS_ref o' ho', P.2.2, ([r0, r1, r2, r3, r4, r5, r6, r7], s1),
-    ([r0, r1, r2, r3, r4, r5, r6, r7], { hS o' with machineState := ms' }), ⟨_, hx0, Set.mem_singleton _⟩,
+  refine ⟨wAagS_wfNI, hSvh_ref o ho, hSvh_ref o' ho', P.2.2, ([r0, r1, r2, r3, r4, r5, r6, r7], s1),
+    ([r0, r1, r2, r3, r4, r5, r6, r7], { hSvh o' with machineState := ms' }), ⟨_, hx0, Set.mem_singleton _⟩,
     ⟨_, hy0, Set.mem_singleton _⟩, rfl, ?_, ?_, ?_, ?_, fun h => hne ?_⟩
   · show ReadsEquiv wAagS s1 _
     rw [ea, eb]; exact P.1.restSet a b
   · show AffectsEquiv wAagS ExL.lo s1 _
     rw [ea, eb]; exact P.2.1.restSet a b
   · show PasRefined wAagS s1
-    rw [ea]; exact PasRefined.of_frame (hS_ref o ho) rfl rfl rfl rfl
-  · rw [eb]; exact PasRefined.of_frame (hS_ref o' ho') rfl rfl rfl rfl
+    rw [ea]; exact PasRefined.of_frame (hSvh_ref o ho) rfl rfl rfl rfl
+  · rw [eb]; exact PasRefined.of_frame (hSvh_ref o' ho') rfl rfl rfl rfl
   · have k := congrArg (fun σ : State DetExt => σ.kheap 3) h
     simp only [ea] at k
     have e := (wvc_k3 o).symm.trans (k.trans (wvc_k3 o'))
