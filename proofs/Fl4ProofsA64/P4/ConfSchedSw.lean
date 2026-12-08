@@ -473,8 +473,8 @@ theorem schedule_rr (aag : PASA L) (l : L) {s t : State DetExt} (hR : AwRel aag 
   obtain ⟨z, hz, hxz⟩ := armK_split h
   obtain ⟨z', hz', hxz'⟩ := armK_split h'
   obtain ⟨e1, e2, e4, e5, e3⟩ := arm_rr aag l hd hcls hRc (hArm a ha b hb c hc d hdd) hz hz'
-  obtain ⟨xs, xt, scp, scp', k1, k2, k3, k4, k5, k6, k7, k8, k9⟩ := hSc a ha b hb c hc d hdd z hz z' hz'
-  obtain ⟨r1, r2, r3, r4, r5, r6⟩ := scAndTimer_rr aag l e1 e2 k1 k2 k3 k4 k5 k6 k7 k8 k9 hxz hxz'
+  obtain ⟨xs, xt, scp, scp', k1, k2, k3, k4, k5, k6, k7⟩ := hSc a ha b hb c hc d hdd z hz z' hz'
+  obtain ⟨r1, r2, r3, r4, r5, r6⟩ := scAndTimer_rr aag l e1 e2 k1 k2 k3 k4 k5 k6 k7 hxz hxz'
   exact ⟨r1, r2, r5.trans e4, r6.trans e5, by rw [r3, r4]; exact e3⟩
 
 end

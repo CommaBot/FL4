@@ -14,10 +14,7 @@ open Classical
 
 noncomputable section
 
-/-- The subject's thread with the FPU disabled (the scheduler's arch scope). -/
-def tLf : Tcb := { tLo with tcbFlags := {TcbFlag.fpuDisabled} }
-
-def tLc (c : Cap) : Tcb := { tLf with tcbCtable := c }
+def tLc (c : Cap) : Tcb := { tLo with tcbCtable := c }
 
 /-- The capability pointer `handleSend` reads from the thread's `cap_register`. -/
 def capCp (c : Cap) : CapRef := dataToCptr ((tLc c).tcbArch.tcbContext.userRegs cap_register)
@@ -25,7 +22,7 @@ def capCp (c : Cap) : CapRef := dataToCptr ((tLc c).tcbArch.tcbContext.userRegs 
 /-- The common state: no hidden object yet. -/
 def u0 (D : Word64) : State DetExt :=
   { (wtS nIdle) with
-    kheap := fun p => if p = 1 then some (.tcb tLf) else if p = 7 then some (.schedContext scT 0) else none,
+    kheap := fun p => if p = 1 then some (.tcb tLo) else if p = 7 then some (.schedContext scT 0) else none,
     idleThread := idleThreadPtr, curDomain := loD, domainList := [(0, 5), (1, 5)], domainIndex := 0, domainStartIndex := 0,
     domainTime := D, readyQueues := fun _ _ => [], releaseQueue := [], schedulerAction := .resumeCurThread, reprogramTimer := false }
 
@@ -55,7 +52,7 @@ theorem ReadsEquiv.tmF {aag : PASA ExL} {s t : State DetExt} (h : ReadsEquiv aag
 theorem AffectsEquiv.tmF {aag : PASA ExL} {l : ExL} {s t : State DetExt} (h : AffectsEquiv aag l s t) :
     AffectsEquiv aag l (Fl4ProofsA64.P4.tmF s) (Fl4ProofsA64.P4.tmF t) := fun hc => StatesEquivFor.tmF (h hc)
 
-theorem sT_k1 (D : Word64) (o : Notification) : (sT D o).kheap 1 = some (.tcb tLf) := by simp [sT, tmF, u0, updK_kheap]
+theorem sT_k1 (D : Word64) (o : Notification) : (sT D o).kheap 1 = some (.tcb tLo) := by simp [sT, tmF, u0, updK_kheap]
 theorem sT_k7 (D : Word64) (o : Notification) : (sT D o).kheap 7 = some (.schedContext scT 0) := by simp [sT, tmF, u0, updK_kheap]
 
 theorem sT_pair (D : Word64) (o o' : Notification) (hne : o ≠ o') :
@@ -207,16 +204,16 @@ theorem capReg_ev {σ : State DetExt} (hk : σ.kheap 1 = some (.tcb (tLc c))) (h
   rw [nd_bind_singleA (asUser_getRegister_eqAD hk r)]
   rfl
 
-theorem lcs_fail {σ : State DetExt} (hk : σ.kheap 1 = some (.tcb tLf)) (cp : CapRef) :
+theorem lcs_fail {σ : State DetExt} (hk : σ.kheap 1 = some (.tcb tLo)) (cp : CapRef) :
     (lookupCapAndSlot (Z := DetExt) 1 cp : LFMonad DetExt (Cap × CslotPtr)).run σ = ({(.error .invalidRoot, σ)}, False) := by
   unfold lookupCapAndSlot
   refine run_bind_errorD ?_ _
   unfold lookupSlotForThread resolveAddressBits
-  rw [run_bind_okA (run_liftEA (getTcb_oneAD hk)), show tLf.tcbCtable = Cap.nullCap from rfl]
+  rw [run_bind_okA (run_liftEA (getTcb_oneAD hk)), show tLo.tcbCtable = Cap.nullCap from rfl]
   simp only [resolveAddressBits']
   exact run_throwErrorD _ _
 
-theorem front_fail {σ : State DetExt} (hk : σ.kheap 1 = some (.tcb tLf)) (cp : CapRef) (info : MessageInfo) :
+theorem front_fail {σ : State DetExt} (hk : σ.kheap 1 = some (.tcb tLo)) (cp : CapRef) (info : MessageInfo) :
     (frontM 1 cp info : FMonad DetExt (CslotPtr × Cap × List (Cap × CslotPtr) × Option ObjRef)).run σ =
       ({(.error (.capFault (ofBl cp) false .invalidRoot), σ)}, False) := by
   unfold frontM
@@ -225,7 +222,7 @@ theorem front_fail {σ : State DetExt} (hk : σ.kheap 1 = some (.tcb tLf)) (cp :
   rw [run_handleE_errA (m := lookupCapAndSlot (Z := DetExt) 1 cp) (lcs_fail hk cp)]
   exact run_throwErrorD _ _
 
-theorem hi_fail {σ : State DetExt} (hk : σ.kheap 1 = some (.tcb tLf)) (hc : σ.curThread = 1) (cp : CapRef) :
+theorem hi_fail {σ : State DetExt} (hk : σ.kheap 1 = some (.tcb tLo)) (hc : σ.curThread = 1) (cp : CapRef) :
     (handleInvocation false false false false cp : PMonad DetExt Unit).run σ = ({(.ok (), σ)}, False) := by
   rw [handleInvocation_eq]
   rw [run_bind_okA (run_liftEA (rfl : (NonDet.gets fun s : State DetExt => s.curThread) σ = ({(σ.curThread, σ)}, False)))]
@@ -419,7 +416,7 @@ theorem sched_iff {σ : State DetExt} (h : TmS c σ) (x : Unit × State DetExt) 
 
 theorem act_iff {σ : State DetExt} (h : TmS c σ) (x : Unit × State DetExt) : x ∈ ((activateThread : SMonad DetExt Unit) σ).1 ↔ x = ((), σ) := by
   have hk : σ.kheap σ.curThread = some (.tcb (tLc c)) := by rw [h.cur]; exact h.k1
-  have hy : ¬ ((tLc c).tcbYieldTo ≠ none) := by simp [tLc, tLf, tLo, tcbF, defaultTcb]
+  have hy : ¬ ((tLc c).tcbYieldTo ≠ none) := by simp [tLc, tLo, tcbF, defaultTcb]
   unfold activateThread
   constructor
   · intro hx
@@ -455,9 +452,9 @@ theorem ts_sched {σ : State DetExt} (h : TmS c σ) : schedulable σ.curThread �
   rw [h.cur]
   have h7 : σ.kheap 7#64 = some (.schedContext scT 0) := h.k7
   simp only [schedulable, optPred, optMapSome, optMap, tcbsOf, tcbsOfKh, Fl4SpecA64.tcbOf, scsOf, scsOfKh, Fl4SpecA64.scOf, h.k1, h.rq]
-  simp [runnable, scActive, activeSc, scT, scT, tLc, tLf, tLo, tcbF, h7]
+  simp [runnable, scActive, activeSc, scT, scT, tLc, tLo, tcbF, h7]
 
-theorem sT_tcb {D : Word64} {o : Notification} {p : ObjRef} {x : Tcb} (hk : (tsF (sT D o)).kheap p = some (.tcb x)) : p = 1 ∧ x = tLf := by
+theorem sT_tcb {D : Word64} {o : Notification} {p : ObjRef} {x : Tcb} (hk : (tsF (sT D o)).kheap p = some (.tcb x)) : p = 1 ∧ x = tLo := by
   have hk' : (sT D o).kheap p = some (.tcb x) := hk
   simp only [sT, tmF, u0, updK_kheap, Function.update_apply] at hk'
   split_ifs at hk' <;> simp_all
@@ -612,7 +609,7 @@ theorem ts_noto {σ : State DetExt} (h : TmS c σ) : NoTimeoutPre true σ := by
     rw [hk]
     exact tcbCnodeMap_field _ (by decide)
   rw [← Option.some.inj (hcap.symm.trans hc)]
-  simp [tLc, tLf, tLo, tcbF, defaultTcb, isEpCap]
+  simp [tLc, tLo, tcbF, defaultTcb, isEpCap]
 
 theorem ts_post {σ : State DetExt} (h : TmS c σ) (ht : ∀ p x, σ.kheap p = some (.tcb x) → p = 1 ∧ x = tLc c) : PostponePre wAagS ExL.lo σ := by
   refine ⟨fun sc n tp hk hs => ?_, by show List.Pairwise _ σ.releaseQueue; rw [h.rq]; exact List.Pairwise.nil, fun y sc hy => ?_⟩
@@ -654,7 +651,7 @@ theorem cbr_T {σ : State DetExt} (h : TmS c σ) (ht : ∀ p x, σ.kheap p = som
 /-! ### `PasRefined` of the witness state (three objects: the thread `1`, the hidden notification `3`, the context `7`) -/
 
 theorem sT_obj {D : Word64} {o : Notification} {p : ObjRef} {ko : KernelObject} (hk : (sT D o).kheap p = some ko) :
-    (p = 1 ∧ ko = .tcb tLf) ∨ (p = 3 ∧ ko = .notification o) ∨ (p = 7 ∧ ko = .schedContext scT 0) := by
+    (p = 1 ∧ ko = .tcb tLo) ∨ (p = 3 ∧ ko = .notification o) ∨ (p = 7 ∧ ko = .schedContext scT 0) := by
   simp only [sT, tmF, u0, updK_kheap, Function.update_apply] at hk
   split_ifs at hk <;> simp_all
 
@@ -665,12 +662,12 @@ theorem sT_caps {D : Word64} {o : Notification} {sl : CslotPtr} {c : Cap} (h : c
   · rw [hk] at h
     rcases sT_obj hk with ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩
     · simp only [capOf, tcbCnodeMap, Function.update_apply] at h
-      split_ifs at h <;> simp_all [tLf, tLo, tcbF, defaultTcb, ExtTcb.default]
+      split_ifs at h <;> simp_all [tLo, tcbF, defaultTcb, ExtTcb.default]
     all_goals simp [capOf] at h
 
 theorem sT_objs {D : Word64} {o : Notification} (ho : o.ntfnSc = none) {x y : ObjRef} {a : Auth} (h : StateObjsToPolicy (sT D o) x a y) :
     (x = 1 ∨ x = 7) ∧ (y = 1 ∨ y = 7) := by
-  have tc : ∀ t (z : Tcb), tcbOf (sT D o) t = some z → t = 1 ∧ z = tLf := fun t z hz => sT_tcb (kheap_of_tcbOf hz)
+  have tc : ∀ t (z : Tcb), tcbOf (sT D o) t = some z → t = 1 ∧ z = tLo := fun t z hz => sT_tcb (kheap_of_tcbOf hz)
   have na : ∀ {p : ObjRef} {ko : KernelObject}, (sT D o).kheap p = some ko → (∀ z, ko ≠ .archObj z) ∧ (∀ z, ko ≠ .reply z) := fun hk => by
     rcases sT_obj hk with ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> simp
   have cdn : ∀ sl sl', (sT D o).cdt sl' ≠ some sl := fun sl sl' hc => by
@@ -685,19 +682,19 @@ theorem sT_objs {D : Word64} {o : Notification} (ho : o.ntfnSc = none) {x y : Ob
     rcases hq : tcbOf (sT D o) x with _ | z
     · simp [hq] at h1
     · obtain ⟨-, rfl⟩ := tc _ _ hq
-      obtain rfl : tLf.tcbState = st := by simpa [hq] using h1
-      simp [tcbStToAuth, tLf, tLo, tcbF, defaultTcb] at h2
-  · obtain ⟨-, rfl⟩ := tc _ _ hz; simp [tLf, tLo, tcbF, defaultTcb] at hb
+      obtain rfl : tLo.tcbState = st := by simpa [hq] using h1
+      simp [tcbStToAuth, tLo, tcbF, defaultTcb] at h2
+  · obtain ⟨-, rfl⟩ := tc _ _ hz; simp [tLo, tcbF, defaultTcb] at hb
   · exact absurd hc (cdn _ _)
   · exact absurd hc (cdn _ _)
-  · obtain ⟨-, rfl⟩ := tc _ _ hz; simp [tLf, tLo, tcbF, defaultTcb, defaultArchTcb] at hv
+  · obtain ⟨-, rfl⟩ := tc _ _ hz; simp [tLo, tcbF, defaultTcb, defaultArchTcb] at hv
   · exact absurd rfl ((na hk).1 _)
-  · obtain ⟨-, rfl⟩ := tc _ _ hz; simp [tLf, tLo, tcbF, defaultTcb, ExtTcb.default] at hv
+  · obtain ⟨-, rfl⟩ := tc _ _ hz; simp [tLo, tcbF, defaultTcb, ExtTcb.default] at hv
   · exact absurd rfl ((na hk).1 _)
   · rcases sT_obj hk with ⟨-, e⟩ | ⟨-, e⟩ | ⟨rfl, e⟩ <;> cases e
     simp [scT, scT] at hs; exact ⟨Or.inr rfl, Or.inl hs.symm⟩
   · obtain ⟨rfl, rfl⟩ := tc _ _ hz
-    exact ⟨by simp [tLf, tLo, tcbF, defaultTcb] at hs; exact Or.inr hs.symm, Or.inl rfl⟩
+    exact ⟨by simp [tLo, tcbF, defaultTcb] at hs; exact Or.inr hs.symm, Or.inl rfl⟩
   · rcases sT_obj hk with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ <;> cases e
     rw [ho] at hs; cases hs
   · have := sT_caps hc; cases this
@@ -762,17 +759,17 @@ theorem top_T {σ : State DetExt} (h : TmS .nullCap σ) (hc : ∀ sl c, capsOfSt
   refined := hr
   inv := qcap_T hc
   own := by rw [h.cur]; exact lo_obj (Or.inl rfl)
-  curTcb := ⟨tLf, by rw [h.cur]; exact h.k1⟩
+  curTcb := ⟨tLo, by rw [h.cur]; exact h.k1⟩
   swOk := swOk_of_rct h.act
 
-theorem hi_T {σ : State DetExt} (h : TmS .nullCap σ) (ht : ∀ p x, σ.kheap p = some (.tcb x) → p = 1 ∧ x = tLf) (hc : ∀ sl c, capsOfState σ sl = some c → c = .nullCap)
+theorem hi_T {σ : State DetExt} (h : TmS .nullCap σ) (ht : ∀ p x, σ.kheap p = some (.tcb x) → p = 1 ∧ x = tLo) (hc : ∀ sl c, capsOfState σ sl = some c → c = .nullCap)
     (hr : PasRefined wAagS σ) (cptr : CapRef) : HiTop wAagS (fun _ => False) (fun _ _ => False) false false false false cptr σ := by
-  have hk : σ.kheap σ.curThread = some (.tcb tLf) := by rw [h.cur]; exact h.k1
-  refine ⟨dataToMessageInfo (tLf.tcbArch.tcbContext.userRegs msg_info_register), ?_⟩
+  have hk : σ.kheap σ.curThread = some (.tcb tLo) := by rw [h.cur]; exact h.k1
+  refine ⟨dataToMessageInfo (tLo.tcbArch.tcbContext.userRegs msg_info_register), ?_⟩
   exact
     { cur := rfl
       di :=
-        { refined := hr, qcap := qcap_T hc, own := by rw [h.cur]; exact lo_obj (Or.inl rfl), thread := ⟨tLf, hk⟩
+        { refined := hr, qcap := qcap_T hc, own := by rw [h.cur]; exact lo_obj (Or.inl rfl), thread := ⟨tLo, hk⟩
           send := fun ep R cg cgr hcp _ => by obtain ⟨sl, b, hcap, -, -⟩ := hcp.cap; exact absurd (hc _ _ hcap) (by simp)
           ntfn := fun sl n b R hh _ => absurd (hc _ _ hh.cap) (by simp)
           reply := fun sl r R hh => absurd (hc _ _ hh.cap) (by simp)
@@ -781,13 +778,13 @@ theorem hi_T {σ : State DetExt} (h : TmS .nullCap σ) (ht : ∀ p x, σ.kheap p
         obtain ⟨-, rfl⟩ := ht p x hp
         obtain rfl : sc = 7 := (Option.some.inj hs).symm
         exact ⟨fun _ => canRead_lo (Or.inr rfl), scT, 0, h.k7, rfl⟩
-      tcb := ⟨tLf, hk, rfl, fun b hb => by simp [ipcBufOfA, tLf, tLo, tcbF, defaultTcb] at hb⟩
+      tcb := ⟨tLo, hk, rfl, fun b hb => by simp [ipcBufOfA, tLo, tcbF, defaultTcb] at hb⟩
       bound := fun sl sc scp sc' n t hh _ _ => absurd (hc _ _ hh.cap) (by simp)
-      flt := fun f _ => Or.inl ⟨tLf, hk, rfl⟩
-      err := fun e => ⟨tLf, hk, fun p hp => by simp [ipcBufOfA, tLf, tLo, tcbF, defaultTcb] at hp⟩
+      flt := fun f _ => Or.inl ⟨tLo, hk, rfl⟩
+      err := fun e => ⟨tLo, hk, fun p hp => by simp [ipcBufOfA, tLo, tcbF, defaultTcb] at hp⟩
       fin := fun a oper hf _ => by
         rw [h.cur] at hf
-        have hf2 : (Except.ok a, σ) ∈ ((frontM 1 cptr (dataToMessageInfo (tLf.tcbArch.tcbContext.userRegs msg_info_register)) :
+        have hf2 : (Except.ok a, σ) ∈ ((frontM 1 cptr (dataToMessageInfo (tLo.tcbArch.tcbContext.userRegs msg_info_register)) :
           FMonad DetExt (CslotPtr × Cap × List (Cap × CslotPtr) × Option ObjRef)).run σ).1 := hf
         rw [front_fail h.k1] at hf2
         exact absurd (Prod.mk.inj (Set.mem_singleton_iff.mp hf2)).1 (by simp) }
@@ -862,7 +859,7 @@ theorem callKernel_gen {σ τ : State DetExt} (h : TmS c σ) (h' : TmS c τ) (hD
     simp only [ha'] at hz'
     rw [Set.mem_singleton_iff.mp hz, Set.mem_singleton_iff.mp hz']
     refine ⟨(tLc c), (tLc c), 7, 7, by rw [g.cur]; exact g.k1, by rw [g'.cur]; exact g'.k1, rfl, rfl, Or.inl ⟨by rw [g.cur, g'.cur], by rw [g.cur]; exact canRead_lo (Or.inl rfl), canRead_lo (Or.inr rfl)⟩,
-      Or.inl ⟨by rw [g.sc]; exact canRead_lo (Or.inr rfl), by rw [g.sc, g'.sc]⟩, fun hne => absurd g.sc.symm hne, fun hne => absurd g'.sc.symm hne, ?_⟩
+      Or.inl ⟨by rw [g.sc]; exact canRead_lo (Or.inr rfl), by rw [g.sc, g'.sc]⟩, ?_⟩
     · have n1 : ¬ ((tsF σ).reprogramTimer = true ∨ (7 : ObjRef) ≠ (tsF σ).curSc) := fun hh => hh.elim (fun e => by rw [g.rp] at e; cases e) (fun e => e g.sc.symm)
       have n2 : ¬ ((tsF τ).reprogramTimer = true ∨ (7 : ObjRef) ≠ (tsF τ).curSc) := fun hh => hh.elim (fun e => by rw [g'.rp] at e; cases e) (fun e => e g'.sc.symm)
       exact ⟨fun hh => absurd hh n1, fun hh => absurd hh n2⟩
@@ -908,7 +905,7 @@ theorem callKernel_nbsend_witness_D (D : Word64) (hD : MIN_BUDGET < D) (o o' : N
   have hDs' : MIN_BUDGET < (sT D o').domainTime := hD
   have g := tsF_TmS h hDs hc
   have g' := tsF_TmS h' hDs' hc'
-  have ht : ∀ {o₁ : Notification} p x, (tsF (sT D o₁)).kheap p = some (.tcb x) → p = 1 ∧ x = tLf := fun _ _ hk => sT_tcb hk
+  have ht : ∀ {o₁ : Notification} p x, (tsF (sT D o₁)).kheap p = some (.tcb x) → p = 1 ∧ x = tLo := fun _ _ hk => sT_tcb hk
   have hcs : ∀ sl c, capsOfState (tsF (sT D o)) sl = some c → c = .nullCap := fun sl c hh => sT_caps (D := D) (o := o) hh
   have hcs' : ∀ sl c, capsOfState (tsF (sT D o')) sl = some c → c = .nullCap := fun sl c hh => sT_caps (D := D) (o := o') hh
   have rf : ∀ o₁ : Notification, o₁.ntfnSc = none → PasRefined wAagS (tsF (sT D o₁)) := fun o₁ ho₁ =>
@@ -950,7 +947,7 @@ theorem minBudgetS_lt : MIN_BUDGET < maxTime := by
 
 /-- **`FhOk` is satisfiable**: the subject's thread has the null fault handler (`FhNull`), for every fault. -/
 theorem wit_fhOk (D : Word64) (o : Notification) (f : Fault) : FhOk wAagS (sT D o).curThread f (sT D o) :=
-  Or.inl ⟨tLf, sT_k1 D o, rfl⟩
+  Or.inl ⟨tLo, sT_k1 D o, rfl⟩
 
 /-- **The witness at the concrete domain time `maxTime`** (no free parameter): both states are `PasRefined`, the thread's fault handler is `FhOk`, and the two `callKernel` runs
 have outcomes that are `ReadsEquiv` / `AffectsEquiv` and differ. -/

@@ -204,22 +204,29 @@ def finM (thread : ObjRef) (blocking calling canDonate : Bool) (oper : Invocatio
   withoutPreemption <| hiTail thread calling reply
 
 /-- The single-state facts of the finalise phase for the decoded `oper`: the arm precondition after the restart, and, after the invocation, the reply words fit the thread's buffer. -/
-structure FinPre (aag : PASA L) (K : State DetExt → Prop) (W : Invocation → State DetExt → Prop) (blocking calling canDonate : Bool)
+structure FinPreP (aag : PASA L) (Pre : Invocation → State DetExt → Prop) (blocking calling canDonate : Bool)
     (thread : ObjRef) (x : Tcb) (oper : Invocation) (s : State DetExt) : Prop where
-  pre2 : TopPre2 aag K W blocking calling canDonate oper (restartS s thread x)
+  pre2 : Pre oper (restartS s thread x)
   post : ∀ y ∈ (performInvocation blocking calling canDonate oper (restartS s thread x)).1, ∀ r, y.1 = Except.ok r →
     TcbOk aag y.2 ∧ RfkPre thread r y.2
 
 /-- The precondition of the finalise phase in one state. -/
-def FinS (aag : PASA L) (K : State DetExt → Prop) (W : Invocation → State DetExt → Prop) (blocking calling canDonate : Bool) (thread : ObjRef)
+def FinSP (aag : PASA L) (Pre : Invocation → State DetExt → Prop) (blocking calling canDonate : Bool) (thread : ObjRef)
     (oper : Invocation) (s : State DetExt) : Prop :=
-  ∃ x, s.kheap thread = some (.tcb x) ∧ TcbOk aag s ∧ aag.objAbs thread = aag.subject ∧ FinPre aag K W blocking calling canDonate thread x oper s
+  ∃ x, s.kheap thread = some (.tcb x) ∧ TcbOk aag s ∧ aag.objAbs thread = aag.subject ∧ FinPreP aag Pre blocking calling canDonate thread x oper s
 
-theorem finM_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdCtx aag l K) (c : FfCtx aag K) (W : Invocation → State DetExt → Prop)
-    (blocking calling canDonate : Bool)
-    (hW : ∀ inv, ¬ TopCov2 aag inv → PerfArm aag l (W inv) (performInvocation blocking calling canDonate inv)) (thread : ObjRef) (oper : Invocation)
+/-- `FinPreP` at the arm precondition of `performInvocation_rr2`. -/
+abbrev FinPre (aag : PASA L) (K : State DetExt → Prop) (W : Invocation → State DetExt → Prop) (blocking calling canDonate : Bool) :=
+  FinPreP aag (TopPre2 aag K W blocking calling canDonate) blocking calling canDonate
+
+/-- `FinSP` at the arm precondition of `performInvocation_rr2`. -/
+abbrev FinS (aag : PASA L) (K : State DetExt → Prop) (W : Invocation → State DetExt → Prop) (blocking calling canDonate : Bool) :=
+  FinSP aag (TopPre2 aag K W blocking calling canDonate) blocking calling canDonate
+
+theorem finM_rrP (aag : PASA L) (l : L) (Pre : Invocation → State DetExt → Prop) (blocking calling canDonate : Bool)
+    (hPerf : ∀ inv, PerfArm aag l (Pre inv) (performInvocation blocking calling canDonate inv)) (thread : ObjRef) (oper : Invocation)
     {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
-    (hs : FinS aag K W blocking calling canDonate thread oper s) (ht : FinS aag K W blocking calling canDonate thread oper t) :
+    (hs : FinSP aag Pre blocking calling canDonate thread oper s) (ht : FinSP aag Pre blocking calling canDonate thread oper t) :
     ∀ x ∈ ((finM thread blocking calling canDonate oper) s).1, ∀ y ∈ ((finM thread blocking calling canDonate oper) t).1,
       x.1 = y.1 ∧ ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
   obtain ⟨xs, hks, hPs, hown, fs⟩ := hs
@@ -247,7 +254,7 @@ theorem finM_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdCtx 
     have t1e : t1 = restartS t thread xt := ht1.trans (Prod.mk.inj et).2
     subst s1e t1e
     refine err_bind aag l (fun x hx y hy => ?_) (fun r s2 t2 h2 g2 hI2 hA2 => ?_)
-    · exact performInvocation_rr2 aag l ctx c W blocking calling canDonate hW oper _ _ hI1 hA1 fs.pre2 ft.pre2 x hx y hy
+    · exact hPerf oper _ _ hI1 hA1 fs.pre2 ft.pre2 x hx y hy
     · obtain ⟨hPs2, hrs⟩ := fs.post (Except.ok r, s2) h2 r rfl
       obtain ⟨hPt2, hrt⟩ := ft.post (Except.ok r, t2) g2 r rfl
       have hrs0 := hrs
@@ -265,6 +272,15 @@ theorem finM_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdCtx 
       obtain ⟨hI', hA'⟩ := tail_rr aag l hI2 hA2 hp hPs2 hks2 hkt2 calling r hrs hrt (a, s') h (b, t') h'
       rw [e, e']
       exact ⟨rfl, hI', hA'⟩
+
+theorem finM_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdCtx aag l K) (c : FfCtx aag K) (W : Invocation → State DetExt → Prop)
+    (blocking calling canDonate : Bool)
+    (hW : ∀ inv, ¬ TopCov2 aag inv → PerfArm aag l (W inv) (performInvocation blocking calling canDonate inv)) (thread : ObjRef) (oper : Invocation)
+    {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    (hs : FinS aag K W blocking calling canDonate thread oper s) (ht : FinS aag K W blocking calling canDonate thread oper t) :
+    ∀ x ∈ ((finM thread blocking calling canDonate oper) s).1, ∀ y ∈ ((finM thread blocking calling canDonate oper) t).1,
+      x.1 = y.1 ∧ ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 :=
+  finM_rrP aag l _ blocking calling canDonate (performInvocation_rr2 aag l ctx c W blocking calling canDonate hW) thread oper hI hA hs ht
 
 /-! ### The assembly -/
 
@@ -309,7 +325,7 @@ structure DecRel (aag : PASA L) (thread : ObjRef) (cptr : CapRef) (s t : State D
       NdSimE (archDecodeInvocation label args ci slot a ex : SEMonad DetExt ArchInvocation) s t
 
 /-- The single-state precondition of `handleInvocation` for the run's `thread` and `info`. -/
-structure HiPre (aag : PASA L) (K : State DetExt → Prop) (W : Invocation → State DetExt → Prop) (blocking calling canDonate firstPhase : Bool) (cptr : CapRef)
+structure HiPreP (aag : PASA L) (K : State DetExt → Prop) (Pre : Invocation → State DetExt → Prop) (blocking calling canDonate firstPhase : Bool) (cptr : CapRef)
     (thread : ObjRef) (info : MessageInfo) (s : State DetExt) : Prop where
   cur : s.curThread = thread
   di : DecInv aag K blocking calling canDonate s
@@ -320,7 +336,11 @@ structure HiPre (aag : PASA L) (K : State DetExt → Prop) (W : Invocation → S
   flt : ∀ f, (Except.error f, s) ∈ (frontM thread cptr info s).1 → FhNull thread s ∨ ∃ e, FhEp aag thread e f s
   err : ∀ e, RfkPre thread (msgFromSyscallError e).2 s
   fin : ∀ a oper, (Except.ok a, s) ∈ (frontM thread cptr info s).1 → (Except.ok oper, s) ∈ (decStep firstPhase cptr thread info a s).1 →
-    FinS aag K W blocking calling canDonate thread oper s
+    FinSP aag Pre blocking calling canDonate thread oper s
+
+/-- `HiPreP` at the arm precondition of `performInvocation_rr2`. -/
+abbrev HiPre (aag : PASA L) (K : State DetExt → Prop) (W : Invocation → State DetExt → Prop) (blocking calling canDonate : Bool) :=
+  HiPreP aag K (TopPre2 aag K W blocking calling canDonate) blocking calling canDonate
 
 theorem handler_tcb_eq {aag : PASA L} (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {th : ObjRef}
     (hown : aag.objAbs th = aag.subject) {x y : Tcb} (hx : s.kheap th = some (.tcb x)) (hy : t.kheap th = some (.tcb y)) : y = x := by
@@ -375,16 +395,19 @@ theorem errArm_rr (aag : PASA L) (l : L) (Rl : State DetExt → State DetExt →
     exact ⟨rfl, replyFromKernel_rr aag l hown (msgFromSyscallError e).1 (msgFromSyscallError e).2 hI hA (hP s hs) (hP t ht) (a, s') h (b, t') h'⟩
 
 /-- The precondition of the whole call in one state. -/
-def HiTop (aag : PASA L) (K : State DetExt → Prop) (W : Invocation → State DetExt → Prop) (blocking calling canDonate firstPhase : Bool) (cptr : CapRef)
-    (s : State DetExt) : Prop := ∃ info, HiPre aag K W blocking calling canDonate firstPhase cptr s.curThread info s
+def HiTopP (aag : PASA L) (K : State DetExt → Prop) (Pre : Invocation → State DetExt → Prop) (blocking calling canDonate firstPhase : Bool) (cptr : CapRef)
+    (s : State DetExt) : Prop := ∃ info, HiPreP aag K Pre blocking calling canDonate firstPhase cptr s.curThread info s
 
-/-- **`handleInvocation` respects the equivalence** (l4v `handle_invocation_reads_respects`): the look-up, decode and perform of an invocation on `State DetExt`, with `performInvocation_rr2`'s
-context `ctx` / `c` / `hW`; the single-state precondition is `HiTop`, the pair relation `DecRel`. -/
-theorem handleInvocation_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdCtx aag l K) (c : FfCtx aag K) (W : Invocation → State DetExt → Prop)
+/-- `HiTopP` at the arm precondition of `performInvocation_rr2`. -/
+abbrev HiTop (aag : PASA L) (K : State DetExt → Prop) (W : Invocation → State DetExt → Prop) (blocking calling canDonate : Bool) :=
+  HiTopP aag K (TopPre2 aag K W blocking calling canDonate) blocking calling canDonate
+
+/-- `handleInvocation_rr` over any arm precondition `Pre` that `performInvocation` respects (`hPerf`). -/
+theorem handleInvocation_rrP (aag : PASA L) (l : L) (K : State DetExt → Prop) (Pre : Invocation → State DetExt → Prop)
     (blocking calling canDonate firstPhase : Bool) (cptr : CapRef)
-    (hW : ∀ inv, ¬ TopCov2 aag inv → PerfArm aag l (W inv) (performInvocation blocking calling canDonate inv)) {s t : State DetExt}
-    (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hR : DecRel aag s.curThread cptr s t) (hs : HiTop aag K W blocking calling canDonate firstPhase cptr s)
-    (ht : HiTop aag K W blocking calling canDonate firstPhase cptr t) :
+    (hPerf : ∀ inv, PerfArm aag l (Pre inv) (performInvocation blocking calling canDonate inv)) {s t : State DetExt}
+    (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hR : DecRel aag s.curThread cptr s t) (hs : HiTopP aag K Pre blocking calling canDonate firstPhase cptr s)
+    (ht : HiTopP aag K Pre blocking calling canDonate firstPhase cptr t) :
     ∀ x ∈ ((handleInvocation calling blocking canDonate firstPhase cptr : PMonad DetExt Unit) s).1,
       ∀ y ∈ ((handleInvocation calling blocking canDonate firstPhase cptr : PMonad DetExt Unit) t).1,
         x.1 = y.1 ∧ ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
@@ -415,15 +438,15 @@ theorem handleInvocation_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (
   subst e2
   subst hinf
   subst hinf'
-  have ht' : HiPre aag K W blocking calling canDonate firstPhase cptr s.curThread (dataToMessageInfo (xt.tcbArch.tcbContext.userRegs msg_info_register)) t := by
+  have ht' : HiPreP aag K Pre blocking calling canDonate firstPhase cptr s.curThread (dataToMessageInfo (xt.tcbArch.tcbContext.userRegs msg_info_register)) t := by
     rw [hct]; exact ht
   intro x hx y hy
-  refine syscall_rr_rel aag l (DecRel aag s.curThread cptr) (HiPre aag K W blocking calling canDonate firstPhase cptr s.curThread
-    (dataToMessageInfo (xt.tcbArch.tcbContext.userRegs msg_info_register))) (FinS aag K W blocking calling canDonate s.curThread)
+  refine syscall_rr_rel aag l (DecRel aag s.curThread cptr) (HiPreP aag K Pre blocking calling canDonate firstPhase cptr s.curThread
+    (dataToMessageInfo (xt.tcbArch.tcbContext.userRegs msg_info_register))) (FinSP aag Pre blocking calling canDonate s.curThread)
     (fun s1 t1 hI1 hA1 hR1 hs1 ht1 => ?_) (fun a s1 t1 hI1 hA1 hR1 hs1 ht1 hmem => ?_)
     (fun f => faultArm_rr aag l (DecRel aag s.curThread cptr) blocking s.curThread f hown (fun s1 h => h.1.flt f h.2))
     (fun a e => errArm_rr aag l (DecRel aag s.curThread cptr) calling s.curThread e hown (fun s1 h => h.1.err e))
-    (fun oper s1 t1 hI1 hA1 _ hs1 ht1 => finM_rr aag l ctx c W blocking calling canDonate hW s.curThread oper hI1 hA1 hs1 ht1)
+    (fun oper s1 t1 hI1 hA1 _ hs1 ht1 => finM_rrP aag l Pre blocking calling canDonate hPerf s.curThread oper hI1 hA1 hs1 ht1)
     (fun a oper s1 hs1 h1 h2 => hs1.fin a oper h1 h2) s t hI hA hR hs ht' x hx y hy
   · obtain ⟨x1, hk1, hinf1, hsb1⟩ := hs1.tcb
     have hown1 : aag.objAbs s.curThread = aag.subject := hs1.cur ▸ hs1.di.own
@@ -443,6 +466,18 @@ theorem handleInvocation_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (
         bound := fun sc scp sc' n t0 hc hk hsc => hs1.bound slot sc scp sc' n t0 (hc ▸ hh) hk hsc
         fin := fun th hc => hR1.fin slot th (hc ▸ hh.cap) }
       (fun a' hc => hR1.arch slot cap hlk _ args cptr a' ex hc)
+
+/-- **`handleInvocation` respects the equivalence** (l4v `handle_invocation_reads_respects`): the look-up, decode and perform of an invocation on `State DetExt`, with `performInvocation_rr2`'s
+context `ctx` / `c` / `hW`; the single-state precondition is `HiTop`, the pair relation `DecRel`. -/
+theorem handleInvocation_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdCtx aag l K) (c : FfCtx aag K) (W : Invocation → State DetExt → Prop)
+    (blocking calling canDonate firstPhase : Bool) (cptr : CapRef)
+    (hW : ∀ inv, ¬ TopCov2 aag inv → PerfArm aag l (W inv) (performInvocation blocking calling canDonate inv)) {s t : State DetExt}
+    (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hR : DecRel aag s.curThread cptr s t) (hs : HiTop aag K W blocking calling canDonate firstPhase cptr s)
+    (ht : HiTop aag K W blocking calling canDonate firstPhase cptr t) :
+    ∀ x ∈ ((handleInvocation calling blocking canDonate firstPhase cptr : PMonad DetExt Unit) s).1,
+      ∀ y ∈ ((handleInvocation calling blocking canDonate firstPhase cptr : PMonad DetExt Unit) t).1,
+        x.1 = y.1 ∧ ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 :=
+  handleInvocation_rrP aag l K _ blocking calling canDonate firstPhase cptr (performInvocation_rr2 aag l ctx c W blocking calling canDonate hW) hI hA hR hs ht
 
 end
 
