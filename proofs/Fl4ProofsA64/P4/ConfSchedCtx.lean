@@ -310,5 +310,38 @@ theorem scEx_refillBudgetCheckAt (p : ObjRef) (u : Ticks) : ScEx p (refillBudget
 theorem scEx_refillResetRr (p : ObjRef) : ScEx p (refillResetRr p : SMonad DetExt Unit) := by
   unfold refillResetRr; scx
 
+/-- **A scheduling-context-local monad respects the equivalence** on a readable context that exists. -/
+theorem ScEx.rr {α : Type} (aag : PASA L) (l : L) {p : ObjRef} {m : SMonad DetExt α} (h : ScEx p m) {s t : State DetExt}
+    (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hp : aag.canRead p) (hs : ∃ sc n, s.kheap p = some (.schedContext sc n))
+    {x y : α × State DetExt} (hx : x ∈ (m s).1) (hy : y ∈ (m t).1) :
+    x.1 = y.1 ∧ ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  obtain ⟨R, hR⟩ := h
+  obtain ⟨sc, n, hk⟩ := hs
+  exact scRel_rr aag l hR hI hA hp hk hx hy
+
+/-- **`refillBudgetCheck`** on the current scheduling context, readable: the same result and equivalent states. -/
+theorem refillBudgetCheck_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    (hp : aag.canRead s.curSc) (hs : ∃ sc n, s.kheap s.curSc = some (.schedContext sc n)) (usage : Ticks)
+    {x y : Unit × State DetExt} (hx : x ∈ ((refillBudgetCheck usage : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((refillBudgetCheck usage : SMonad DetExt Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  rw [refillBudgetCheck_eq] at hx hy
+  obtain ⟨a, ha, hx1⟩ := bind_mem hx
+  obtain ⟨b, hb, hy1⟩ := bind_mem hy
+  have ea : a = (s.curSc, s) := ha
+  have eb : b = (t.curSc, t) := hb
+  subst ea eb
+  dsimp only at hx1 hy1
+  have hc : t.curSc = s.curSc := (hI.curSc (Or.inl hp)).symm
+  rw [hc] at hy1
+  have h := ScEx.rr aag l (scEx_refillBudgetCheckAt s.curSc usage) hI hA hp hs hx1 hy1
+  exact h.2
+
+/-- **`refillResetRr`** on a readable scheduling context. -/
+theorem refillResetRr_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {p : ObjRef}
+    (hp : aag.canRead p) (hs : ∃ sc n, s.kheap p = some (.schedContext sc n))
+    {x y : Unit × State DetExt} (hx : x ∈ ((refillResetRr p : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((refillResetRr p : SMonad DetExt Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 :=
+  ((scEx_refillResetRr p).rr aag l hI hA hp hs hx hy).2
+
 end
 end Fl4ProofsA64.P4
