@@ -60,7 +60,8 @@ theorem setTLSBase_out {σ : State Unit} {tcb : ObjRef} {x : Tcb} {v : Word} (hk
     by_cases h : tcb = σ.curThread
     · rw [if_pos h, if_pos h, nd_bind_one (key _)]
       rfl
-    · rw [if_neg h, if_neg h, nd_pure_bind']
+    · rw [if_neg h, if_neg h]
+      erw [nd_pure_bind']
       rfl
   unfold invokeTcb
   show NonDet.bind _ (fun a => NonDet.pure (Except.ok a)) σ = _
