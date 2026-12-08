@@ -2950,6 +2950,7 @@ import Fl4ProofsA64.P4.ConfInvTcbBind
 import Fl4ProofsA64.P4.ConfInvTcbSchedTop
 import Fl4ProofsA64.P4.ConfInvTcbCapsTop
 import Fl4ProofsA64.P4.ConfInvTopFull
+import Fl4ProofsA64.P4.ConfWitTopFull
 import Fl4ProofsA64.P4.ConfWitSchedTop
 import Fl4ProofsA64.P4.ConfWitTcbRead
 import Fl4ProofsA64.P4.ConfWitTcbSusp
