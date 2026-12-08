@@ -68,16 +68,6 @@ theorem KP.bind {α β : Type} {m : SMonad Unit α} {f : α → SMonad Unit β} 
   obtain ⟨y, hy, hx'⟩ := bind_mem hx
   exact h2 y.1 y.2 (h1 σ hk y hy) x hx'
 
-theorem ObjKeep.trans {σ σ' σ'' : State Unit} (a : ObjKeep σ σ') (b : ObjKeep σ' σ'') : ObjKeep σ σ'' where
-  ra h := b.ra (a.ra h)
-  ep p y := (b.ep p y).trans (a.ep p y)
-  ntfn p y := (b.ntfn p y).trans (a.ntfn p y)
-  reply p y := (b.reply p y).trans (a.reply p y)
-  tcb t x h := by
-    obtain ⟨x1, h1, e1, b1⟩ := a.tcb t x h
-    obtain ⟨x2, h2, e2, b2⟩ := b.tcb t x1 h1
-    exact ⟨x2, h2, e2.trans e1, b2.trans b1⟩
-
 theorem FKV.bind {α β : Type} {m : SMonad Unit α} {f : α → SMonad Unit β} (h1 : FKV m) (h2 : ∀ a, FKV (f a)) :
     FKV (m >>= f) := fun σ x hx => by
   obtain ⟨y, hy, hx'⟩ := bind_mem hx

@@ -201,28 +201,18 @@ theorem getAsidPool_mem {σ : State Z} {ptr : ObjRef} {y : (AsidLowIndex → Opt
 
 /-- **What `K` reads is kept**: the endpoint / notification / Reply objects, each TCB's state and bound notification, the queue-naming caps and
 the ASID roots' alignment (`ObjKeep`, `CapKeep`; `FinK.keep`). -/
-def KS (σ σ' : State Z) : Prop := ObjKeep σ σ' ∧ CapKeep σ σ' ∧ ∀ sl, capsOfState σ' sl = capsOfState σ sl
+def VsKS (σ σ' : State Z) : Prop := ObjKeep σ σ' ∧ CapKeep σ σ' ∧ ∀ sl, capsOfState σ' sl = capsOfState σ sl
 
-theorem ObjKeep.trans {σ σ' σ'' : State Z} (h1 : ObjKeep σ σ') (h2 : ObjKeep σ' σ'') : ObjKeep σ σ'' where
-  ep p y := (h2.ep p y).trans (h1.ep p y)
-  ntfn p y := (h2.ntfn p y).trans (h1.ntfn p y)
-  reply p y := (h2.reply p y).trans (h1.reply p y)
-  tcb t x hx := by
-    obtain ⟨x1, hx1, a1, b1⟩ := h1.tcb t x hx
-    obtain ⟨x2, hx2, a2, b2⟩ := h2.tcb t x1 hx1
-    exact ⟨x2, hx2, a2.trans a1, b2.trans b1⟩
-  ra h := h2.ra (h1.ra h)
+theorem VsKS.refl (σ : State Z) : VsKS σ σ := ⟨ObjKeep.of_kheap rfl rfl, CapKeep.of_kheap rfl, fun _ => rfl⟩
 
-theorem KS.refl (σ : State Z) : KS σ σ := ⟨ObjKeep.of_kheap rfl rfl, CapKeep.of_kheap rfl, fun _ => rfl⟩
-
-theorem KS.trans {σ σ' σ'' : State Z} (h1 : KS σ σ') (h2 : KS σ' σ'') : KS σ σ'' :=
+theorem VsKS.trans {σ σ' σ'' : State Z} (h1 : VsKS σ σ') (h2 : VsKS σ' σ'') : VsKS σ σ'' :=
   ⟨h1.1.trans h2.1, fun c hn hv => h1.2.1 c hn (h2.2.1 c hn hv), fun sl => (h2.2.2 sl).trans (h1.2.2 sl)⟩
 
-theorem KS.of_heapSame {σ σ' : State Z} (h : HeapSame σ σ') : KS σ σ' := ⟨ObjKeep.of_kheap h.1 h.2, CapKeep.of_kheap h.1, fun sl => by unfold capsOfState; rw [h.1]⟩
+theorem VsKS.of_heapSame {σ σ' : State Z} (h : HeapSame σ σ') : VsKS σ σ' := ⟨ObjKeep.of_kheap h.1 h.2, CapKeep.of_kheap h.1, fun sl => by unfold capsOfState; rw [h.1]⟩
 
 /-- **A VSpace object replaced by a smaller one keeps `K`'s view.** -/
-theorem KS.of_vsUpd {σ : State Z} {b : ObjRef} {ko ko' : KernelObject} (hold : σ.kheap b = some ko) (hsh : VsObjReach ko ko') :
-    KS σ (updHeap σ b ko') := by
+theorem VsKS.of_vsUpd {σ : State Z} {b : ObjRef} {ko ko' : KernelObject} (hold : σ.kheap b = some ko) (hsh : VsObjReach ko ko') :
+    VsKS σ (updHeap σ b ko') := by
   have hn : ∀ o, IsVsObj o → (∀ y, o ≠ .endpoint y) ∧ (∀ y, o ≠ .notification y) ∧ (∀ y, o ≠ .reply y) ∧
       (∀ y, o ≠ .tcb y) ∧ (∀ r cs, o ≠ .cnode r cs) := fun o ho => by
     cases o <;> simp_all [IsVsObj]
@@ -275,22 +265,22 @@ theorem KS.of_vsUpd {σ : State Z} {b : ObjRef} {ko ko' : KernelObject} (hold : 
 structure PIVS (aag : PASX L) (σ σ' : State Z) : Prop where
   int : Integrity aag σ σ'
   pas : PasRefined aag σ'
-  ks : KS σ σ'
+  ks : VsKS σ σ'
 
-theorem PIVS.refl {σ : State Z} (hp : PasRefined aag σ) : PIVS aag σ σ := ⟨Integrity.refl aag σ, hp, KS.refl σ⟩
+theorem PIVS.refl {σ : State Z} (hp : PasRefined aag σ) : PIVS aag σ σ := ⟨Integrity.refl aag σ, hp, VsKS.refl σ⟩
 
 theorem PIVS.then {σ s1 s2 : State Z} (h1 : PIVS aag σ s1) (h2 : PIVS aag s1 s2) : PIVS aag σ s2 :=
   ⟨Integrity.trans h1.1 h2.1, h2.2, h1.3.trans h2.3⟩
 
 theorem PIVS.ofIP {σ σ' : State Z} (h : Integrity aag σ σ' ∧ PasRefined aag σ') (k : HeapSame σ σ') : PIVS aag σ σ' :=
-  ⟨h.1, h.2, KS.of_heapSame k⟩
+  ⟨h.1, h.2, VsKS.of_heapSame k⟩
 
 /-- Replacing a VSpace object of the subject by a shrunk one. -/
 theorem storeStep {σ σ' : State Z} (hp : PasRefined aag σ) {b : ObjRef} {ko ko' : KernelObject}
     (hold : σ.kheap b = some ko) (hown : aag.objAbs b = aag.subject) (hsh : VsObjShrink ko ko')
     (he : σ' = updHeap σ b ko') : PIVS aag σ σ' := by
   subst he
-  exact ⟨Integrity.of_ownedUpd σ b ko' hown, hp.of_vsObjShrink hold rfl rfl rfl rfl hsh, KS.of_vsUpd hold hsh.toVsObjReach⟩
+  exact ⟨Integrity.of_ownedUpd σ b ko' hown, hp.of_vsObjShrink hold rfl rfl rfl rfl hsh, VsKS.of_vsUpd hold hsh.toVsObjReach⟩
 
 theorem KH.ro {α : Type} {m : SMonad Z α} (h : ∀ s y, y ∈ (m s).1 → y.2 = s) : KH m := fun σ x hx => by
   rw [h σ x hx]; exact HeapSame.refl _
@@ -347,8 +337,8 @@ theorem setVmRoot_kh (tcb : ObjRef) : KH (setVmRoot tcb : SMonad Z Unit) := by
       KHE.bind (KHE.liftE (KH.gets _)) fun _ => KHE.whenE _ fun _ => KHE.liftE (KH.modify _ fun _ => rfl)
   · exact KHE.throwError _
 
-theorem KS.of_tableLe {σ σ' : State Z} (hk : σ'.kheap = σ.kheap)
-    (ht : ∀ hi p, σ'.archState.x64AsidTable hi = some p → σ.archState.x64AsidTable hi = some p) : KS σ σ' :=
+theorem VsKS.of_tableLe {σ σ' : State Z} (hk : σ'.kheap = σ.kheap)
+    (ht : ∀ hi p, σ'.archState.x64AsidTable hi = some p → σ.archState.x64AsidTable hi = some p) : VsKS σ σ' :=
   ⟨{ ep := fun _ _ => by rw [hk]
      ntfn := fun _ _ => by rw [hk]
      reply := fun _ _ => by rw [hk]
@@ -396,7 +386,7 @@ theorem deleteAsid_piv [VsMachP] (asid : Asid) (pml4 : ObjRef)
           have e' : s3 = { σ with machineState := ms' } := e
           have hk3 : s3.kheap = σ.kheap := by rw [e']
           have ha3 : s3.archState.x64AsidTable = σ.archState.x64AsidTable := by rw [e']
-          have K1 : KS σ s3 := KS.of_heapSame ⟨hk3, ha3⟩
+          have K1 : VsKS σ s3 := VsKS.of_heapSame ⟨hk3, ha3⟩
           obtain ⟨⟨pool', s4⟩, w3, w4⟩ := bind_mem w2
           have e3 := pure_mem w3
           obtain ⟨hp1, hp2⟩ := Prod.mk.inj e3
@@ -416,7 +406,7 @@ theorem deleteAsid_piv [VsMachP] (asid : Asid) (pml4 : ObjRef)
             KH (do let t ← NonDet.gets (fun s : State Z => s.curThread); setVmRoot t : SMonad Z Unit)) _ x
             (by simpa [if_pos hnat] using w6)
           exact ⟨Integrity.trans I (Integrity.trans I2 I3), P3,
-            KS.trans K1 (KS.trans (KS.of_vsUpd hk3' (poolClear_shrink _).toVsObjReach) (KS.of_heapSame K3))⟩
+            VsKS.trans K1 (VsKS.trans (VsKS.of_vsUpd hk3' (poolClear_shrink _).toVsObjReach) (VsKS.of_heapSame K3))⟩
         · simp only [if_neg hnat] at h4
           obtain ⟨⟨pool', s4⟩, w3, w4⟩ := bind_mem h4
           have e3 := pure_mem w3
@@ -432,7 +422,7 @@ theorem deleteAsid_piv [VsMachP] (asid : Asid) (pml4 : ObjRef)
           have P2 := PasRefined.of_poolClear hp (asidLowBitsOf asid) hkp
           have e6 := pure_mem (by simpa [if_neg hnat] using w6)
           rw [e6]
-          exact ⟨I2, P2, KS.of_vsUpd hkp (poolClear_shrink _).toVsObjReach⟩
+          exact ⟨I2, P2, VsKS.of_vsUpd hkp (poolClear_shrink _).toVsObjReach⟩
       · rw [if_neg hc] at h4
         exact triv h4
 
@@ -560,10 +550,10 @@ theorem deleteAsidPool_piv [VsMachP] (base : Asid) (ptr : ObjRef)
         x64AsidTable := Function.update σ.archState.x64AsidTable (asidHighBitsOf base) none } } x.2 :=
       (KH.bind (KH.gets (fun s : State Z => s.curThread)) fun t => setVmRoot_kh t :
         KH (do let t ← NonDet.gets (fun s : State Z => s.curThread); setVmRoot t : SMonad Z Unit)) _ x h11
-    have K2 : KS s4 { s4 with archState := { s4.archState with
-        x64AsidTable := Function.update σ.archState.x64AsidTable (asidHighBitsOf base) none } } := KS.of_tableLe rfl hsub
+    have K2 : VsKS s4 { s4 with archState := { s4.archState with
+        x64AsidTable := Function.update σ.archState.x64AsidTable (asidHighBitsOf base) none } } := VsKS.of_tableLe rfl hsub
     exact ⟨Integrity.trans I1 (Integrity.trans I2 I3), P3,
-      KS.trans (KS.of_heapSame ⟨hk4, ht4⟩) (KS.trans K2 (KS.of_heapSame K3))⟩
+      VsKS.trans (VsKS.of_heapSame ⟨hk4, ht4⟩) (VsKS.trans K2 (VsKS.of_heapSame K3))⟩
   · rw [if_neg hc] at h3
     exact triv h3
 

@@ -67,7 +67,7 @@ theorem growStep {σ σ' : State Z} (hp : PasRefined aag σ) {b : ObjRef} {ko ko
     (hedge : ∀ x ∈ VsEdge ko', x ∈ VsEdge ko ∨ (aag.objAbs b, x.2, aag.objAbs x.1) ∈ aag.policy)
     (he : σ' = updHeap σ b ko') : PIVS aag σ σ' := by
   subst he
-  exact ⟨Integrity.of_ownedUpd σ b ko' hown, hp.of_vsLeaf hold rfl rfl rfl rfl h hedge, KS.of_vsUpd hold h⟩
+  exact ⟨Integrity.of_ownedUpd σ b ko' hown, hp.of_vsLeaf hold rfl rfl rfl rfl h hedge, VsKS.of_vsUpd hold h⟩
 
 /-- **A PTE written into a subject-owned page table** (leaf: no reach change); the frame it maps is covered by the policy (`hnew`). -/
 theorem storePte_map_step {s : State Z} (hp : PasRefined aag s) {slot b : ObjRef} (hb : slot &&& ~~~(mask ptBits) = b)
