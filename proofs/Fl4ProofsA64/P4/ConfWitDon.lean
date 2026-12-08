@@ -398,7 +398,7 @@ theorem sendIpc_donate_core_gen {L : Type} {aag : PASA L} {l : L} {Q : Auth → 
 
 /-- **Cross-label donation**: under `aag3` (subject `lo`, the endpoint and the receiver `5` are `mid`) the `lo` sender donates its
 context `7` to the `mid` receiver. -/
-theorem sendIpc_donate_outcome3 := sendIpc_donate_core_gen A3 trivial
+theorem sendIpc_donate_outcome3 : _ := sendIpc_donate_core_gen A3 trivial
 
 end
 
