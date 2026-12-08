@@ -75,6 +75,25 @@ theorem scAndTimer_witness : ∃ x y : Unit × State DetExt, x ∈ ((scAndTimer 
     ⟨fun h => absurd h (sc_noflag true), fun h => absurd h (sc_noflag false)⟩ (sc_mem true) (sc_mem false)
   exact ⟨r1, r2⟩
 
+/-! ### Finding: after the hidden wake-up the two runs disagree on `reprogramTimer` -/
+
+theorem sA_reprog : sA.reprogramTimer = true := by
+  unfold sA swStep
+  split_ifs <;> simp [relDeq, tcbSchedDequeue, sS_rq, rqMap, rqUpd, schedUpd]
+
+/-- **`ScPre` is false on the outcome pair of the asynchronous wake-up**: the run that wakes the hidden thread `3` (`sA`) has `reprogramTimer = true` (`tcbReleaseRemove` of the queue head),
+the run that does not (`sS false`) has it `false`, and both current contexts are the thread's own, so the final clause of `ScPre` (equal `scAndTimer` reprogram decision) fails.
+So `schedule_eq_rr`'s `hSc` is satisfiable only on pairs whose `awaken` outcomes agree on the timer flag. -/
+theorem scPre_fails_wake : ¬ ScPre wAagS ExL.lo sA (sS false) := by
+  rintro ⟨xs, xt, scp, scp', -, k2, -, k4, -, -, -, -, hflag⟩
+  have h : (some (KernelObject.tcb tLo) : Option KernelObject) = some (.tcb xt) := (sS_k1 false).symm.trans k2
+  have e : xt = tLo := (KernelObject.tcb.inj (Option.some.inj h)).symm
+  subst e
+  have hs : scp' = 7 := (Option.some.inj k4).symm
+  rcases hflag.mp (Or.inl sA_reprog) with l | l
+  · exact Bool.noConfusion (show false = true from l)
+  · exact l (by rw [hs]; rfl)
+
 end
 
 end Fl4ProofsA64.P4
