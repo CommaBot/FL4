@@ -2940,8 +2940,11 @@ import Fl4ProofsA64.P4.ConfInvUntyped
 import Fl4ProofsA64.P4.ConfInvCNode
 import Fl4ProofsA64.P4.ConfInvDomain
 import Fl4ProofsA64.P4.ConfInvSetDomain
-import Fl4ProofsA64.P4.ConfWitDelete
 import Fl4ProofsA64.P4.ConfInvExtCdt
+import Fl4ProofsA64.P4.ConfInvCdtList
+import Fl4ProofsA64.P4.ConfInvCapInsert
+import Fl4ProofsA64.P4.ConfInvPreempt
+import Fl4ProofsA64.P4.ConfInvSched
 import Fl4ProofsA64.P4.ConfWitWait
 import Fl4ProofsA64.P4.ConfSc
 import Fl4ProofsA64.P4.ConfLkpBase

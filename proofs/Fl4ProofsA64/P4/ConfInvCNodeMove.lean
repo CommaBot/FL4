@@ -1,7 +1,7 @@
 /-
 P4 (DESIGN.md §9), confidentiality **C4, `capMove` and `capSwap`** (l4v `cap_move_reads_respects`, `cap_swap_reads_respects`), the leaves of `invoke_cnode`'s move / rotate / swap.
 
-Both run on `State Unit` (`doExtendedOp` is a no-op): they write two slot objects (`setCap`), then rewire the CDT and the original flags with a function of the
+Both run on `State DetExt` (`doExtendedOp` rewrites the CDT child lists, `ConfInvCdtList`): they write two slot objects (`setCap`), then rewire the CDT and the original flags with a function of the
 **whole** CDT (children of a moved slot now point to the new one). Two runs agree on the observed slots: every value of the new CDT / flags at an observed slot depends on
 the old values at that slot and at the two slots involved, and the two slots lie in **one label** (`hlab`), so the one is observed iff the other is
 (`StatesEquivFor.mvSt`, `.swSt`). `capMove_rr` / `capSwap_rr`: for two slots of the same, readable label, the two runs end in `ReadsEquiv` / `AffectsEquiv` states.
@@ -10,6 +10,7 @@ Cross-label moves are not covered (a declared limit: `PolicyWfNI.control_same` m
 No premises. No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfCapInsert
+import Fl4ProofsA64.P4.ConfInvCdtList
 import Fl4ProofsA64.P4.AcCsMon
 
 namespace Fl4ProofsA64.P4
@@ -58,6 +59,13 @@ def mvS (σ : State Z) (src dest : CslotPtr) : State Z :=
 
 def swS (σ : State Z) (s1 s2 : CslotPtr) : State Z :=
   { σ with cdt := cdtSw σ.cdt s1 s2, isOriginalCap := origSw σ.isOriginalCap s1 s2 }
+
+/-- The state after `capMove`'s CDT rewrite, child-list rewrite (`capMoveExt`) and flag updates. -/
+def mvSD (σ : State DetExt) (src dest : CslotPtr) : State DetExt :=
+  cdtLSet (mvS σ src dest) (moveL src dest (σ.cdt src) (σ.cdt dest) σ.exst.cdtListInternal)
+
+def swSD (σ : State DetExt) (s1 s2 : CslotPtr) : State DetExt :=
+  cdtLSet (swS σ s1 s2) (swapL s1 s2 (σ.cdt s1) (σ.cdt s2) σ.exst.cdtListInternal)
 
 namespace StatesEquivFor
 
@@ -130,12 +138,55 @@ theorem AffectsEquiv.swSt {aag : PASA L} {l : L} {s t : State Z} (h : AffectsEqu
     (hlab : aag.objAbs s1.1 = aag.objAbs s2.1) : AffectsEquiv aag l (swS s s1 s2) (swS t s1 s2) :=
   fun hc => StatesEquivFor.swSt (h hc) (by show SubjectReads aag.policy l (aag.objAbs s1.1) ↔ SubjectReads aag.policy l (aag.objAbs s2.1); rw [hlab])
 
+/-! ### The CDT stays labelled -/
+
+theorem CdtLab.mvS {aag : PASA L} {σ : State DetExt} (h : CdtLab aag σ) {src dest : CslotPtr} (hl : aag.objAbs src.1 = aag.objAbs dest.1) :
+    CdtLab aag (mvSD σ src dest) := by
+  intro x p hxp
+  change cdtMv σ.cdt src dest x = some p at hxp
+  unfold cdtMv at hxp
+  by_cases hxs : x = src
+  · subst hxs; simp [Function.update_self] at hxp
+  · by_cases hxd : x = dest
+    · subst hxd
+      simp only [Function.update_self, Function.update_of_ne hxs] at hxp
+      split_ifs at hxp with hc
+      · cases hxp; rfl
+      · rw [h _ p hxp, hl]
+    · simp only [Function.update_of_ne hxs, Function.update_of_ne hxd] at hxp
+      split_ifs at hxp with hc
+      · cases hxp; rw [← hl]; exact h x src hc
+      · exact h x p hxp
+
+theorem CdtLab.swS {aag : PASA L} {σ : State DetExt} (h : CdtLab aag σ) {s1 s2 : CslotPtr} (hl : aag.objAbs s1.1 = aag.objAbs s2.1) :
+    CdtLab aag (swSD σ s1 s2) := by
+  have key : ∀ n q, (if σ.cdt n = some s1 then some s2 else if σ.cdt n = some s2 then some s1 else σ.cdt n) = some q →
+      aag.objAbs q.1 = aag.objAbs n.1 := by
+    intro n q hq
+    split_ifs at hq with a b
+    · cases hq; rw [← hl]; exact h n s1 a
+    · cases hq; rw [hl]; exact h n s2 b
+    · exact h n q hq
+  intro x p hxp
+  change cdtSw σ.cdt s1 s2 x = some p at hxp
+  unfold cdtSw at hxp
+  by_cases e2 : x = s2
+  · subst e2
+    simp only [Function.update_self] at hxp
+    rw [key _ _ hxp, hl]
+  · by_cases e1 : x = s1
+    · subst e1
+      simp only [Function.update_of_ne e2, Function.update_self] at hxp
+      rw [key _ _ hxp, ← hl]
+    · simp only [Function.update_of_ne e2, Function.update_of_ne e1] at hxp
+      exact key _ _ hxp
+
 /-! ### One run -/
 
-theorem capMove_decomp {σ : State Unit} {newCap : Cap} {src dest : CslotPtr} {x : Unit × State Unit}
-    (h : x ∈ ((capMove newCap src dest : SMonad Unit Unit) σ).1) :
-    ∃ s1 s2, ((), s1) ∈ ((setCap newCap dest : SMonad Unit Unit) σ).1 ∧ ((), s2) ∈ ((setCap .nullCap src : SMonad Unit Unit) s1).1 ∧
-      x.2 = mvS s2 src dest := by
+theorem capMove_decomp {σ : State DetExt} {newCap : Cap} {src dest : CslotPtr} {x : Unit × State DetExt}
+    (h : x ∈ ((capMove newCap src dest : SMonad DetExt Unit) σ).1) :
+    ∃ s1 s2, ((), s1) ∈ ((setCap newCap dest : SMonad DetExt Unit) σ).1 ∧ ((), s2) ∈ ((setCap .nullCap src : SMonad DetExt Unit) s1).1 ∧
+      x.2 = mvSD s2 src dest := by
   unfold capMove at h
   obtain ⟨⟨u1, s1⟩, hy1, h1⟩ := bind_mem h
   obtain ⟨⟨u2, s2⟩, hy2, h2⟩ := bind_mem h1
@@ -157,7 +208,7 @@ theorem capMove_decomp {σ : State Unit} {newCap : Cap} {src dest : CslotPtr} {x
   obtain ⟨⟨u8, s8⟩, hy8, h8⟩ := bind_mem h7
   have e8 := setCdt_mem hy8
   obtain ⟨⟨u9, s9⟩, hy9, h9⟩ := bind_mem h8
-  obtain ⟨e9, e9'⟩ := doExtendedOp_mem hy9
+  have e9' := capMoveExt_mem hy9
   obtain ⟨y10, hy10, h10⟩ := bind_mem h9
   have e10 := (show y10 = (s9.isOriginalCap, s9) from hy10)
   subst e10
@@ -174,13 +225,12 @@ theorem capMove_decomp {σ : State Unit} {newCap : Cap} {src dest : CslotPtr} {x
     have hs11 := (Prod.mk.inj e11).2
     have hx : x.2 = _ := congrArg Prod.snd e12
     rw [hx, hs11, hs9, hs8]
-    cases e9
     rfl
 
-theorem capSwap_decomp {σ : State Unit} {cap1 cap2 : Cap} {slot1 slot2 : CslotPtr} {x : Unit × State Unit}
-    (h : x ∈ ((capSwap cap1 slot1 cap2 slot2 : SMonad Unit Unit) σ).1) :
-    ∃ s1 s2, ((), s1) ∈ ((setCap cap2 slot1 : SMonad Unit Unit) σ).1 ∧ ((), s2) ∈ ((setCap cap1 slot2 : SMonad Unit Unit) s1).1 ∧
-      x.2 = swS s2 slot1 slot2 := by
+theorem capSwap_decomp {σ : State DetExt} {cap1 cap2 : Cap} {slot1 slot2 : CslotPtr} {x : Unit × State DetExt}
+    (h : x ∈ ((capSwap cap1 slot1 cap2 slot2 : SMonad DetExt Unit) σ).1) :
+    ∃ s1 s2, ((), s1) ∈ ((setCap cap2 slot1 : SMonad DetExt Unit) σ).1 ∧ ((), s2) ∈ ((setCap cap1 slot2 : SMonad DetExt Unit) s1).1 ∧
+      x.2 = swSD s2 slot1 slot2 := by
   unfold capSwap at h
   obtain ⟨⟨u1, s1⟩, hy1, h1⟩ := bind_mem h
   obtain ⟨⟨u2, s2⟩, hy2, h2⟩ := bind_mem h1
@@ -199,7 +249,7 @@ theorem capSwap_decomp {σ : State Unit} {cap1 cap2 : Cap} {slot1 slot2 : CslotP
   obtain ⟨⟨u7, s7⟩, hy7, h7⟩ := bind_mem h6
   have e7 := setCdt_mem hy7
   obtain ⟨⟨u8, s8⟩, hy8, h8⟩ := bind_mem h7
-  obtain ⟨e8, e8'⟩ := doExtendedOp_mem hy8
+  have e8' := capSwapExt_mem hy8
   obtain ⟨y9, hy9, h9⟩ := bind_mem h8
   have e9 := (show y9 = (s8.isOriginalCap, s8) from hy9)
   subst e9
@@ -216,15 +266,35 @@ theorem capSwap_decomp {σ : State Unit} {cap1 cap2 : Cap} {slot1 slot2 : CslotP
     have hs10 := (Prod.mk.inj e10).2
     have hx : x.2 = _ := congrArg Prod.snd e11
     rw [hx, hs10, hs8, hs7]
-    cases e8
     rfl
+
+theorem capMove_cdtLab {aag : PASA L} {σ : State DetExt} {newCap : Cap} {src dest : CslotPtr} (h : CdtLab aag σ)
+    (hl : aag.objAbs src.1 = aag.objAbs dest.1) {x : Unit × State DetExt} (hx : x ∈ ((capMove newCap src dest : SMonad DetExt Unit) σ).1) :
+    CdtLab aag x.2 := by
+  obtain ⟨s1, s2, h1, h2, ex⟩ := capMove_decomp hx
+  obtain ⟨c1, -⟩ := setCap_cdt h1
+  obtain ⟨c2, -⟩ := setCap_cdt h2
+  have e : s2.cdt = σ.cdt := c2.trans c1
+  rw [ex]
+  exact CdtLab.mvS (fun a p hap => h a p (e ▸ hap)) hl
+
+theorem capSwap_cdtLab {aag : PASA L} {σ : State DetExt} {cap1 cap2 : Cap} {slot1 slot2 : CslotPtr} (h : CdtLab aag σ)
+    (hl : aag.objAbs slot1.1 = aag.objAbs slot2.1) {x : Unit × State DetExt}
+    (hx : x ∈ ((capSwap cap1 slot1 cap2 slot2 : SMonad DetExt Unit) σ).1) : CdtLab aag x.2 := by
+  obtain ⟨s1, s2, h1, h2, ex⟩ := capSwap_decomp hx
+  obtain ⟨c1, -⟩ := setCap_cdt h1
+  obtain ⟨c2, -⟩ := setCap_cdt h2
+  have e : s2.cdt = σ.cdt := c2.trans c1
+  rw [ex]
+  exact CdtLab.swS (fun a p hap => h a p (e ▸ hap)) hl
 
 /-! ### Two runs -/
 
-theorem capMove_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+theorem capMove_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     {newCap : Cap} {src dest : CslotPtr} (hsrc : aag.canRead src.1) (hdest : aag.canRead dest.1)
-    (hlab : aag.objAbs src.1 = aag.objAbs dest.1) {x y : Unit × State Unit}
-    (hx : x ∈ ((capMove newCap src dest : SMonad Unit Unit) s).1) (hy : y ∈ ((capMove newCap src dest : SMonad Unit Unit) t).1) :
+    (hlab : aag.objAbs src.1 = aag.objAbs dest.1)
+    (hps : CdtParentSame aag s src) (hpd : CdtParentSame aag s dest) (hpts : CdtParentSame aag t src) (hptd : CdtParentSame aag t dest) {x y : Unit × State DetExt}
+    (hx : x ∈ ((capMove newCap src dest : SMonad DetExt Unit) s).1) (hy : y ∈ ((capMove newCap src dest : SMonad DetExt Unit) t).1) :
     ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
   obtain ⟨p, cref⟩ := src
   obtain ⟨dp, dcref⟩ := dest
@@ -232,13 +302,22 @@ theorem capMove_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aa
   obtain ⟨t1, t2, h1', h2', ey⟩ := capMove_decomp hy
   obtain ⟨I1, A1⟩ := setCap_rr aag l hI hA hdest h1 h1'
   obtain ⟨I2, A2⟩ := setCap_rr aag l I1 A1 hsrc h2 h2'
+  obtain ⟨c1, -⟩ := setCap_cdt h1
+  obtain ⟨c2, -⟩ := setCap_cdt h2
+  obtain ⟨c1', -⟩ := setCap_cdt h1'
+  obtain ⟨c2', -⟩ := setCap_cdt h2'
+  have e2 : s2.cdt = s.cdt := c2.trans c1
+  have e2' : t2.cdt = t.cdt := c2'.trans c1'
   rw [ex, ey]
-  exact ⟨I2.mvSt hlab, A2.mvSt hlab⟩
+  refine ⟨(I2.mvSt hlab).cdtLSet' _ _ fun d hd x hx => ?_, (A2.mvSt hlab).cdtLSet' _ _ fun hc x hx => ?_⟩
+  · exact (I2.states d hd).moveL_eq (iso_of_label (Pl := fun l' => l' = d) hlab (hps.of_cdt e2) (hpd.of_cdt e2) (hpts.of_cdt e2') (hptd.of_cdt e2')) x hx
+  · exact (A2 hc).moveL_eq (iso_of_label (Pl := fun l' => SubjectReads aag.policy l l') hlab (hps.of_cdt e2) (hpd.of_cdt e2) (hpts.of_cdt e2') (hptd.of_cdt e2')) x hx
 
-theorem capSwap_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+theorem capSwap_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     {cap1 cap2 : Cap} {slot1 slot2 : CslotPtr} (h1r : aag.canRead slot1.1) (h2r : aag.canRead slot2.1)
-    (hlab : aag.objAbs slot1.1 = aag.objAbs slot2.1) {x y : Unit × State Unit}
-    (hx : x ∈ ((capSwap cap1 slot1 cap2 slot2 : SMonad Unit Unit) s).1) (hy : y ∈ ((capSwap cap1 slot1 cap2 slot2 : SMonad Unit Unit) t).1) :
+    (hlab : aag.objAbs slot1.1 = aag.objAbs slot2.1)
+    (hps : CdtParentSame aag s slot1) (hpd : CdtParentSame aag s slot2) (hpts : CdtParentSame aag t slot1) (hptd : CdtParentSame aag t slot2) {x y : Unit × State DetExt}
+    (hx : x ∈ ((capSwap cap1 slot1 cap2 slot2 : SMonad DetExt Unit) s).1) (hy : y ∈ ((capSwap cap1 slot1 cap2 slot2 : SMonad DetExt Unit) t).1) :
     ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
   obtain ⟨p1, c1⟩ := slot1
   obtain ⟨p2, c2⟩ := slot2
@@ -246,8 +325,16 @@ theorem capSwap_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aa
   obtain ⟨t1, t2, h1', h2', ey⟩ := capSwap_decomp hy
   obtain ⟨I1, A1⟩ := setCap_rr aag l hI hA h1r h1 h1'
   obtain ⟨I2, A2⟩ := setCap_rr aag l I1 A1 h2r h2 h2'
+  obtain ⟨c1, -⟩ := setCap_cdt h1
+  obtain ⟨c2, -⟩ := setCap_cdt h2
+  obtain ⟨c1', -⟩ := setCap_cdt h1'
+  obtain ⟨c2', -⟩ := setCap_cdt h2'
+  have e2 : s2.cdt = s.cdt := c2.trans c1
+  have e2' : t2.cdt = t.cdt := c2'.trans c1'
   rw [ex, ey]
-  exact ⟨I2.swSt hlab, A2.swSt hlab⟩
+  refine ⟨(I2.swSt hlab).cdtLSet' _ _ fun d hd x hx => ?_, (A2.swSt hlab).cdtLSet' _ _ fun hc x hx => ?_⟩
+  · exact (I2.states d hd).swapL_eq (iso_of_label (Pl := fun l' => l' = d) hlab (hps.of_cdt e2) (hpd.of_cdt e2) (hpts.of_cdt e2') (hptd.of_cdt e2')) x hx
+  · exact (A2 hc).swapL_eq (iso_of_label (Pl := fun l' => SubjectReads aag.policy l l') hlab (hps.of_cdt e2) (hpd.of_cdt e2) (hpts.of_cdt e2') (hptd.of_cdt e2')) x hx
 
 end
 

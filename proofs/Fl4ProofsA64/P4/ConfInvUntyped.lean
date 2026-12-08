@@ -8,8 +8,7 @@ and the new cap: the same values at the same destination slot in both runs, a re
 No new premise beyond: the source slot and the destination slots are observed (`canRead`: the subject's own CNodes, from the decode), the new type is not an architecture type (`hna`; arch objects: C6), `reset = false`
 (`resetUntypedCap` has preemption points and `deleteObjects`/`clearMemory`: not covered). No `sorry`.
 -/
-import Fl4ProofsA64.P4.ConfInvRecDel
-import Fl4ProofsA64.P4.ConfCapInsert
+import Fl4ProofsA64.P4.ConfInvCapInsert
 import Fl4ProofsA64.P4.ConfSc
 
 namespace Fl4ProofsA64.P4
@@ -22,12 +21,16 @@ noncomputable section
 variable {L : Type}
 
 /-- The state after the CDT / original-flag part of `createCap`. -/
-def crS (σ : State Unit) (dest untyped : CslotPtr) : State Unit :=
+def crS (σ : State DetExt) (dest untyped : CslotPtr) : State DetExt :=
   { σ with cdt := Function.update σ.cdt dest (some untyped), isOriginalCap := Function.update σ.isOriginalCap dest true }
+
+/-- … and the child-list rewrite (`createCapExt`). -/
+def crSD (σ : State DetExt) (dest untyped : CslotPtr) : State DetExt :=
+  cdtLSet (crS σ dest untyped) (createL untyped dest (σ.cdt dest) σ.exst.cdtListInternal)
 
 namespace StatesEquivFor
 
-variable {P : ObjRef → Prop} {Q : Irq → Prop} {R : Asid → Prop} {S : Domain → Prop} {s t : State Unit}
+variable {P : ObjRef → Prop} {Q : Irq → Prop} {R : Asid → Prop} {S : Domain → Prop} {s t : State DetExt}
 
 theorem crS (h : StatesEquivFor P Q R S s t) (dest untyped : CslotPtr) :
     StatesEquivFor P Q R S (Fl4ProofsA64.P4.crS s dest untyped) (Fl4ProofsA64.P4.crS t dest untyped) where
@@ -54,7 +57,7 @@ theorem crS (h : StatesEquivFor P Q R S s t) (dest untyped : CslotPtr) :
 
 end StatesEquivFor
 
-theorem ReadsEquiv.crS {aag : PASA L} {s t : State Unit} (h : ReadsEquiv aag s t) (dest untyped : CslotPtr) :
+theorem ReadsEquiv.crS {aag : PASA L} {s t : State DetExt} (h : ReadsEquiv aag s t) (dest untyped : CslotPtr) :
     ReadsEquiv aag (Fl4ProofsA64.P4.crS s dest untyped) (Fl4ProofsA64.P4.crS t dest untyped) where
   states := fun P hP => (h.states P hP).crS dest untyped
   curThread := h.curThread
@@ -68,16 +71,17 @@ theorem ReadsEquiv.crS {aag : PASA L} {s t : State Unit} (h : ReadsEquiv aag s t
   workUnits := h.workUnits
   timeState := h.timeState
   lastMachineTime := h.lastMachineTime
+  irqMasks := h.irqMasks
   releaseQueue := h.releaseQueue
 
-theorem AffectsEquiv.crS {aag : PASA L} {l : L} {s t : State Unit} (h : AffectsEquiv aag l s t) (dest untyped : CslotPtr) :
+theorem AffectsEquiv.crS {aag : PASA L} {l : L} {s t : State DetExt} (h : AffectsEquiv aag l s t) (dest untyped : CslotPtr) :
     AffectsEquiv aag l (Fl4ProofsA64.P4.crS s dest untyped) (Fl4ProofsA64.P4.crS t dest untyped) :=
   fun hc => StatesEquivFor.crS (h hc) dest untyped
 
 /-- One run of `createCap`: the CDT / flag rewrite, then `setCap` of the default cap. -/
 theorem createCap_decomp {type : ApiObjectType} {bits : Nat} {untyped : CslotPtr} {isDev : Bool} {dest : CslotPtr} {oref : ObjRef}
-    {σ : State Unit} {x : Unit × State Unit} (h : x ∈ ((createCap type bits untyped isDev (dest, oref) : SMonad Unit Unit) σ).1) :
-    ((), x.2) ∈ ((setCap (defaultCap type oref bits isDev) dest : SMonad Unit Unit) (crS σ dest untyped)).1 := by
+    {σ : State DetExt} {x : Unit × State DetExt} (h : x ∈ ((createCap type bits untyped isDev (dest, oref) : SMonad DetExt Unit) σ).1) :
+    ((), x.2) ∈ ((setCap (defaultCap type oref bits isDev) dest : SMonad DetExt Unit) (crSD σ dest untyped)).1 := by
   unfold createCap at h
   obtain ⟨y1, hy1, h1⟩ := bind_mem h
   have e1 : y1 = (σ.cdt dest, σ) := hy1
@@ -88,62 +92,92 @@ theorem createCap_decomp {type : ApiObjectType} {bits : Nat} {untyped : CslotPtr
   obtain ⟨⟨u3, s3⟩, hy3, h3⟩ := bind_mem h2
   have e3 := setCdt_mem hy3
   obtain ⟨⟨u4, s4⟩, hy4, h4⟩ := bind_mem h3
-  obtain ⟨e4, e4'⟩ := doExtendedOp_mem hy4
+  have e4' := createCapExt_mem hy4
   obtain ⟨⟨u5, s5⟩, hy5, h5⟩ := bind_mem h4
   have e5 := setOriginal_mem hy5
   have hs3 := (Prod.mk.inj e3).2
   have hs4 := (Prod.mk.inj e4').2
   have hs5 := (Prod.mk.inj e5).2
-  have hstate : s5 = crS σ dest untyped := by
+  have hstate : s5 = crSD σ dest untyped := by
     rw [hs5, hs4, hs3]
-    cases e4
     rfl
   rw [hstate] at h5
   have hx : ((), x.2) = x := Prod.ext rfl rfl
   rw [hx]
   exact h5
 
-/-- **`createCap` at an observed destination slot respects the equivalence.** -/
-theorem createCap_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {type : ApiObjectType}
-    {bits : Nat} {untyped : CslotPtr} {isDev : Bool} {dest : CslotPtr} {oref : ObjRef} (hd : aag.canRead dest.1) {x y : Unit × State Unit}
-    (hx : x ∈ ((createCap type bits untyped isDev (dest, oref) : SMonad Unit Unit) s).1)
-    (hy : y ∈ ((createCap type bits untyped isDev (dest, oref) : SMonad Unit Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+theorem CdtLab.crSD {aag : PASA L} {σ : State DetExt} (h : CdtLab aag σ) {untyped dest : CslotPtr}
+    (hl : aag.objAbs untyped.1 = aag.objAbs dest.1) : CdtLab aag (crSD σ dest untyped) := by
+  intro a p hap
+  change Function.update σ.cdt dest (some untyped) a = some p at hap
+  by_cases ha : a = dest
+  · subst ha
+    simp only [Function.update_self] at hap
+    cases hap; exact hl
+  · rw [Function.update_of_ne ha] at hap
+    exact h a p hap
+
+/-- `createCap` into a slot of the untyped's label keeps the CDT labelled. -/
+theorem createCap_cdtLab {aag : PASA L} {σ : State DetExt} {type : ApiObjectType} {bits : Nat} {untyped : CslotPtr} {isDev : Bool}
+    {dest : CslotPtr} {oref : ObjRef} (h : CdtLab aag σ) (hl : aag.objAbs untyped.1 = aag.objAbs dest.1) {x : Unit × State DetExt}
+    (hx : x ∈ ((createCap type bits untyped isDev (dest, oref) : SMonad DetExt Unit) σ).1) : CdtLab aag x.2 := by
+  have h1 := createCap_decomp hx
+  obtain ⟨c1, -⟩ := setCap_cdt h1
+  intro a p hap
+  rw [c1] at hap
+  exact (h.crSD hl) a p hap
+
+/-- **`createCap` at an observed destination slot respects the equivalence** (the destination and the untyped are in one label). -/
+theorem createCap_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {type : ApiObjectType}
+    {bits : Nat} {untyped : CslotPtr} {isDev : Bool} {dest : CslotPtr} {oref : ObjRef} (hd : aag.canRead dest.1)
+    (hl : aag.objAbs untyped.1 = aag.objAbs dest.1) (cs : CdtLab aag s) (ct : CdtLab aag t) {x y : Unit × State DetExt}
+    (hx : x ∈ ((createCap type bits untyped isDev (dest, oref) : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((createCap type bits untyped isDev (dest, oref) : SMonad DetExt Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
   obtain ⟨p, c⟩ := dest
-  exact setCap_rr aag l (hI.crS (p, c) untyped) (hA.crS (p, c) untyped) hd (createCap_decomp hx) (createCap_decomp hy)
+  have I1 : ReadsEquiv aag (crSD s (p, c) untyped) (crSD t (p, c) untyped) :=
+    (hI.crS (p, c) untyped).cdtLSet' _ _ fun d hdd x hx => (hI.states d hdd).createL_eq
+      (iso_of_label (Pl := fun l' => l' = d) hl (cs.parent _) (cs.parent _) (ct.parent _) (ct.parent _)) x hx
+  have A1 : AffectsEquiv aag l (crSD s (p, c) untyped) (crSD t (p, c) untyped) :=
+    (hA.crS (p, c) untyped).cdtLSet' _ _ fun hc x hx => (hA hc).createL_eq
+      (iso_of_label (Pl := fun l' => SubjectReads aag.policy l l') hl (cs.parent _) (cs.parent _) (ct.parent _) (ct.parent _)) x hx
+  exact setCap_rr aag l I1 A1 hd (createCap_decomp hx) (createCap_decomp hy)
 
 /-- **The `createCap` loop** over the destination slots and the new objects. -/
 theorem createCapLoop_rr (aag : PASA L) (l : L) {type : ApiObjectType} {bits : Nat} {untyped : CslotPtr} {isDev : Bool} :
-    ∀ (zs : List (CslotPtr × ObjRef)) {s t : State Unit}, ReadsEquiv aag s t → AffectsEquiv aag l s t → (∀ z ∈ zs, aag.canRead z.1.1) →
-    ∀ {x y : Unit × State Unit}, x ∈ ((NonDet.mapMx (createCap type bits untyped isDev) zs : SMonad Unit Unit) s).1 →
-    y ∈ ((NonDet.mapMx (createCap type bits untyped isDev) zs : SMonad Unit Unit) t).1 → ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2
-  | [], s, t, hI, hA, _, x, y, hx, hy => by
+    ∀ (zs : List (CslotPtr × ObjRef)) {s t : State DetExt}, ReadsEquiv aag s t → AffectsEquiv aag l s t → CdtLab aag s → CdtLab aag t →
+    (∀ z ∈ zs, aag.canRead z.1.1 ∧ aag.objAbs untyped.1 = aag.objAbs z.1.1) →
+    ∀ {x y : Unit × State DetExt}, x ∈ ((NonDet.mapMx (createCap type bits untyped isDev) zs : SMonad DetExt Unit) s).1 →
+    y ∈ ((NonDet.mapMx (createCap type bits untyped isDev) zs : SMonad DetExt Unit) t).1 → ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2
+  | [], s, t, hI, hA, _, _, _, x, y, hx, hy => by
     unfold NonDet.mapMx at hx hy
     have e1 : x = ((), s) := hx
     have e2 : y = ((), t) := hy
     rw [e1, e2]; exact ⟨hI, hA⟩
-  | z :: zs, s, t, hI, hA, hd, x, y, hx, hy => by
+  | z :: zs, s, t, hI, hA, cs, ct, hd, x, y, hx, hy => by
     unfold NonDet.mapMx at hx hy
     obtain ⟨y1, hy1, h1⟩ := bind_mem hx
     obtain ⟨z1, hz1, g1⟩ := bind_mem hy
-    obtain ⟨hI1, hA1⟩ := createCap_rr aag l hI hA (hd z (List.mem_cons_self ..)) hy1 hz1
-    exact createCapLoop_rr aag l zs hI1 hA1 (fun w hw => hd w (List.mem_cons_of_mem _ hw)) h1 g1
+    obtain ⟨hdz, hlz⟩ := hd z (List.mem_cons_self ..)
+    obtain ⟨hI1, hA1⟩ := createCap_rr aag l hI hA hdz hlz cs ct hy1 hz1
+    exact createCapLoop_rr aag l zs hI1 hA1 (createCap_cdtLab cs hlz hy1) (createCap_cdtLab ct hlz hz1)
+      (fun w hw => hd w (List.mem_cons_of_mem _ hw)) h1 g1
 
 /-- The addresses of the new objects. -/
 def ptrsOf (ptr : ObjRef) (n oBits : Nat) (type : ApiObjectType) : List ObjRef :=
   (List.range n).map fun p => ptrAdd ptr (p * 2 ^ objBitsApi type oBits)
 
 /-- The state after writing `ko` at every address of `ptrs`. -/
-def rgSt (σ : State Unit) (ptrs : List ObjRef) (ko : KernelObject) : State Unit :=
+def rgSt (σ : State DetExt) (ptrs : List ObjRef) (ko : KernelObject) : State DetExt :=
   { σ with kheap := ptrs.foldr (fun p kh => Function.update kh p (some ko)) σ.kheap }
 
-theorem rgSt_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {ko : KernelObject}
+theorem rgSt_equiv {aag : PASA L} {l : L} {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {ko : KernelObject}
     (hko : NonArch ko) (ptrs : List ObjRef) : ReadsEquiv aag (rgSt s ptrs ko) (rgSt t ptrs ko) ∧ AffectsEquiv aag l (rgSt s ptrs ko) (rgSt t ptrs ko) := by
   induction ptrs with
   | nil => exact ⟨hI, hA⟩
   | cons p ps ih => exact ⟨ih.1.write_same p hko, ih.2.write_same p hko⟩
 
-theorem retypeRegion_mem {ptr : ObjRef} {n oBits : Nat} {type : ApiObjectType} {dev : Bool} {σ : State Unit} {x : List ObjRef × State Unit}
-    (h : x ∈ ((retypeRegion ptr n oBits type dev : SMonad Unit (List ObjRef)) σ).1) :
+theorem retypeRegion_mem {ptr : ObjRef} {n oBits : Nat} {type : ApiObjectType} {dev : Bool} {σ : State DetExt} {x : List ObjRef × State DetExt}
+    (h : x ∈ ((retypeRegion ptr n oBits type dev : SMonad DetExt (List ObjRef)) σ).1) :
     x.1 = ptrsOf ptr n oBits type ∧ ((type = .untyped ∧ x.2 = σ) ∨
       (type ≠ .untyped ∧ x.2 = rgSt σ (ptrsOf ptr n oBits type) (defaultObject type dev oBits σ.curDomain))) := by
   unfold retypeRegion at h
@@ -176,7 +210,7 @@ theorem retypeRegion_mem {ptr : ObjRef} {n oBits : Nat} {type : ApiObjectType} {
 
 /-- The second half of the `retype` arm of `invokeUntyped` (after the optional reset). -/
 def retypeBody (srcSlot : CslotPtr) (base retypeBase : ObjRef) (newType : ApiObjectType) (objSz : Nat) (slots : List CslotPtr)
-    (isDevice : Bool) : SMonad Unit Unit := do
+    (isDevice : Bool) : SMonad DetExt Unit := do
   let cap ← getCap srcSlot
   let totalObjectSize ← pure (BitVec.ofNat 64 slots.length <<< objBitsApi newType objSz)
   let freeRef ← pure (retypeBase + totalObjectSize)
@@ -198,7 +232,7 @@ theorem defaultObject_nonArch {type : ApiObjectType} (hna : ∀ a, type ≠ .arc
   | archObject a => exact absurd rfl (hna a)
 
 theorem initArchObjects_nonArch {type : ApiObjectType} (hna : ∀ a, type ≠ .archObject a) (isDevice : Bool) (ptr : ObjRef) (n sz : Nat)
-    (refs : List ObjRef) {σ : State Unit} {x : Unit × State Unit} (h : x ∈ ((initArchObjects type isDevice ptr n sz refs : SMonad Unit Unit) σ).1) :
+    (refs : List ObjRef) {σ : State DetExt} {x : Unit × State DetExt} (h : x ∈ ((initArchObjects type isDevice ptr n sz refs : SMonad DetExt Unit) σ).1) :
     x = ((), σ) := by
   unfold initArchObjects at h
   have h1 : ¬ (type ∈ ({.archObject .smallPageObj, .archObject .largePageObj, .archObject .hugePageObj} : Set ApiObjectType)) := by
@@ -211,11 +245,11 @@ theorem initArchObjects_nonArch {type : ApiObjectType} (hna : ∀ a, type ≠ .a
   exact pure_mem h
 
 /-- **`invoke_untyped`'s retype, without the reset, respects the equivalence** (l4v `invoke_untyped_reads_respects`). -/
-theorem retypeBody_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {srcSlot : CslotPtr}
+theorem retypeBody_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {srcSlot : CslotPtr}
     {base retypeBase : ObjRef} {newType : ApiObjectType} {objSz : Nat} {slots : List CslotPtr} {isDevice : Bool} (hsrc : aag.canRead srcSlot.1)
-    (hdest : ∀ d ∈ slots, aag.canRead d.1) (hna : ∀ a, newType ≠ .archObject a) {x y : Unit × State Unit}
-    (hx : x ∈ ((retypeBody srcSlot base retypeBase newType objSz slots isDevice : SMonad Unit Unit) s).1)
-    (hy : y ∈ ((retypeBody srcSlot base retypeBase newType objSz slots isDevice : SMonad Unit Unit) t).1) :
+    (hdest : ∀ d ∈ slots, aag.canRead d.1 ∧ aag.objAbs srcSlot.1 = aag.objAbs d.1) (cs : CdtLab aag s) (ct : CdtLab aag t) (hna : ∀ a, newType ≠ .archObject a) {x y : Unit × State DetExt}
+    (hx : x ∈ ((retypeBody srcSlot base retypeBase newType objSz slots isDevice : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((retypeBody srcSlot base retypeBase newType objSz slots isDevice : SMonad DetExt Unit) t).1) :
     ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
   unfold retypeBody at hx hy
   obtain ⟨⟨cap, s1⟩, h1, hx1⟩ := bind_mem hx
@@ -266,7 +300,15 @@ theorem retypeBody_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv
   rw [f6s] at hy6'
   rw [ho] at hx6
   rw [ho'] at hy6'
-  exact createCapLoop_rr aag l _ hI5 hA5 (fun z hz => hdest z.1 (List.of_mem_zip hz).1) hx6 hy6'
+  obtain ⟨c4, -⟩ := setCap_cdt hy4
+  obtain ⟨d4, -⟩ := setCap_cdt hz4
+  have cs5 : CdtLab aag s5 := by
+    rcases hr with ⟨-, e⟩ | ⟨-, e⟩ <;> rw [e] <;> intro a p hap <;>
+      (have h' : s4.cdt a = some p := hap; rw [c4] at h'; exact cs a p h')
+  have ct5 : CdtLab aag t5 := by
+    rcases hr' with ⟨-, e⟩ | ⟨-, e⟩ <;> rw [e] <;> intro a p hap <;>
+      (have h' : t4.cdt a = some p := hap; rw [d4] at h'; exact ct a p h')
+  exact createCapLoop_rr aag l _ hI5 hA5 cs5 ct5 (fun z hz => hdest z.1 (List.of_mem_zip hz).1) hx6 hy6'
 
 end
 

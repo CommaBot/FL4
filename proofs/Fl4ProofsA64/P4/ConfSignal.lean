@@ -210,6 +210,7 @@ theorem wReadsEquiv_lo : ReadsEquiv (wAag (gOf [(ExL.lo, .notify, ExL.hi)]) ExL.
       workUnits := rfl
       timeState := rfl
       lastMachineTime := rfl
+      irqMasks := rfl
       releaseQueue := rfl }
   intro d hd
   have hd' : d = ExL.lo := wReads_notify hd rfl
@@ -303,6 +304,7 @@ theorem signal_hi_to_lo_affects_premise :
         workUnits := rfl
         timeState := rfl
         lastMachineTime := rfl
+        irqMasks := rfl
         releaseQueue := rfl }
     intro d hd
     have hd' : d = ExL.hi := by

@@ -10,8 +10,7 @@ Named premises: `hirq` (the IRQ is observed: `canReadIrq`, from the IRQ-handler 
 -/
 import Fl4ProofsA64.P4.ConfInvDelOne
 import Fl4ProofsA64.P4.ConfInvIrq
-import Fl4ProofsA64.P4.ConfInvRecDel
-import Fl4ProofsA64.P4.ConfCapInsert
+import Fl4ProofsA64.P4.ConfInvCapInsert
 import Fl4ProofsA64.P4.ConfResolve
 
 namespace Fl4ProofsA64.P4
@@ -24,11 +23,11 @@ noncomputable section
 variable {L : Type}
 
 /-- The state with the IRQ mask array replaced. -/
-def mskSt (σ : State Unit) (m : Irq → Bool) : State Unit := { σ with machineState := { σ.machineState with irqMasks := m } }
+def mskSt (σ : State DetExt) (m : Irq → Bool) : State DetExt := { σ with machineState := { σ.machineState with irqMasks := m } }
 
 namespace StatesEquivFor
 
-variable {P : ObjRef → Prop} {Q : Irq → Prop} {R : Asid → Prop} {S : Domain → Prop} {s t : State Unit}
+variable {P : ObjRef → Prop} {Q : Irq → Prop} {R : Asid → Prop} {S : Domain → Prop} {s t : State DetExt}
 
 theorem mskSt (h : StatesEquivFor P Q R S s t) (a b : Irq → Bool) :
     StatesEquivFor P Q R S (Fl4ProofsA64.P4.mskSt s a) (Fl4ProofsA64.P4.mskSt t b) where
@@ -47,7 +46,7 @@ theorem mskSt (h : StatesEquivFor P Q R S s t) (a b : Irq → Bool) :
 
 end StatesEquivFor
 
-theorem ReadsEquiv.mskSt {aag : PASA L} {s t : State Unit} (h : ReadsEquiv aag s t) (a b : Irq → Bool) :
+theorem ReadsEquiv.mskSt {aag : PASA L} {s t : State DetExt} (h : ReadsEquiv aag s t) (a b : Irq → Bool) (hab : a = b) :
     ReadsEquiv aag (Fl4ProofsA64.P4.mskSt s a) (Fl4ProofsA64.P4.mskSt t b) where
   states := fun P hP => (h.states P hP).mskSt a b
   curThread := h.curThread
@@ -61,56 +60,59 @@ theorem ReadsEquiv.mskSt {aag : PASA L} {s t : State Unit} (h : ReadsEquiv aag s
   workUnits := h.workUnits
   timeState := h.timeState
   lastMachineTime := h.lastMachineTime
+  irqMasks := hab
   releaseQueue := h.releaseQueue
 
-theorem AffectsEquiv.mskSt {aag : PASA L} {l : L} {s t : State Unit} (h : AffectsEquiv aag l s t) (a b : Irq → Bool) :
+theorem AffectsEquiv.mskSt {aag : PASA L} {l : L} {s t : State DetExt} (h : AffectsEquiv aag l s t) (a b : Irq → Bool) :
     AffectsEquiv aag l (Fl4ProofsA64.P4.mskSt s a) (Fl4ProofsA64.P4.mskSt t b) :=
   fun hc => StatesEquivFor.mskSt (h hc) a b
 
-/-- A machine operation that only rewrites the IRQ masks respects the equivalence. -/
-theorem doMachineOp_irqMask_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
-    {mop : MachineMonad Unit} (hmop : ∀ (ms : MachineState) (z : Unit × MachineState), z ∈ (mop ms).1 → ∃ m, z.2 = { ms with irqMasks := m })
-    {x y : Unit × State Unit} (hx : x ∈ ((doMachineOp mop : SMonad Unit Unit) s).1) (hy : y ∈ ((doMachineOp mop : SMonad Unit Unit) t).1) :
+/-- A machine operation that only rewrites the IRQ masks, by one function of the old masks, respects the equivalence. -/
+theorem doMachineOp_irqMask_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    {mop : MachineMonad Unit} {f : (Irq → Bool) → (Irq → Bool)}
+    (hmop : ∀ (ms : MachineState) (z : Unit × MachineState), z ∈ (mop ms).1 → z.2 = { ms with irqMasks := f ms.irqMasks })
+    {x y : Unit × State DetExt} (hx : x ∈ ((doMachineOp mop : SMonad DetExt Unit) s).1) (hy : y ∈ ((doMachineOp mop : SMonad DetExt Unit) t).1) :
     ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
   obtain ⟨ms, hs, hz⟩ := doMachineOp_mem hx
   obtain ⟨ms', hs', hz'⟩ := doMachineOp_mem hy
-  obtain ⟨m, hm⟩ := hmop _ _ hz
-  obtain ⟨m', hm'⟩ := hmop _ _ hz'
+  have hm := hmop _ _ hz
+  have hm' := hmop _ _ hz'
   dsimp only at hm hm'
   rw [hs, hs', hm, hm']
-  exact ⟨hI.mskSt m m', hA.mskSt m m'⟩
+  exact ⟨hI.mskSt _ _ (by rw [hI.irqMasks]), hA.mskSt _ _⟩
 
 /-- `AckIrq`. -/
-theorem ackIrq_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {irq : Irq}
-    {x y : Unit × State Unit} (hx : x ∈ ((archInvokeIrqHandler (.aCKIrq irq) : SMonad Unit Unit) s).1)
-    (hy : y ∈ ((archInvokeIrqHandler (.aCKIrq irq) : SMonad Unit Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+theorem ackIrq_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {irq : Irq}
+    {x y : Unit × State DetExt} (hx : x ∈ ((archInvokeIrqHandler (.aCKIrq irq) : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((archInvokeIrqHandler (.aCKIrq irq) : SMonad DetExt Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
   unfold archInvokeIrqHandler at hx hy
-  refine doMachineOp_irqMask_rr aag l hI hA (mop := if config_ARM_GIC_V3 then deactivateInterrupt irq else maskInterrupt false irq) ?_ hx hy
+  refine doMachineOp_irqMask_rr aag l hI hA (mop := if config_ARM_GIC_V3 then deactivateInterrupt irq else maskInterrupt false irq) (f := fun m => Function.update m irq false) ?_ hx hy
   intro ms z hz
   split at hz
   · unfold deactivateInterrupt at hz
     obtain ⟨y1, hy1, h1⟩ := hz
     unfold maskInterrupt at h1
     have e : y1 = ((), ms) := hy1.2
-    exact ⟨Function.update ms.irqMasks irq false, by rw [(Prod.mk.inj (show z = _ from h1)).2, e]⟩
+    exact by rw [(Prod.mk.inj (show z = _ from h1)).2, e]
   · unfold maskInterrupt at hz
-    exact ⟨Function.update ms.irqMasks irq false, (Prod.mk.inj (show z = _ from hz)).2⟩
+    exact (Prod.mk.inj (show z = _ from hz)).2
 
 /-- The IRQ's slot is read equal in both runs when the IRQ is observed. -/
-theorem irqNode_agree {aag : PASA L} {s t : State Unit} (hI : ReadsEquiv aag s t) {irq : Irq} (hirq : aag.canReadIrq irq) :
+theorem irqNode_agree {aag : PASA L} {s t : State DetExt} (hI : ReadsEquiv aag s t) {irq : Irq} (hirq : aag.canReadIrq irq) :
     s.interruptIrqNode irq = t.interruptIrqNode irq :=
   (hI.states (aag.irqAbs irq) hirq).irqNode irq rfl
 
 /-- `ClearIRQHandler`: `capDeleteOne` of the IRQ's slot. -/
-theorem clearIrqHandler_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+theorem clearIrqHandler_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     (ps : PasRefined aag s) (pt : PasRefined aag t) (hwf : PolicyWfNI aag) {irq : Irq} (hirq : aag.canReadIrq irq)
     (hnode : aag.canRead (s.interruptIrqNode irq))
     (hfs : ∀ cap, capsOfState s (s.interruptIrqNode irq, []) = some cap → FinalObs aag s cap)
     (hft : ∀ cap, capsOfState t (s.interruptIrqNode irq, []) = some cap → FinalObs aag t cap)
-    (hF : ∀ cap, capsOfState s (s.interruptIrqNode irq, []) = some cap → isFinalCap' cap s → ∀ x ∈ ((fastFinalise cap true : SMonad Unit Unit) s).1,
-      ∀ y ∈ ((fastFinalise cap true : SMonad Unit Unit) t).1, ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2)
-    {x y : Unit × State Unit} (hx : x ∈ ((invokeIrqHandler (.clearIRQHandler irq) : SMonad Unit Unit) s).1)
-    (hy : y ∈ ((invokeIrqHandler (.clearIRQHandler irq) : SMonad Unit Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+    (hC : ∀ (σ : State DetExt) (cap : Cap) (z : Unit × State DetExt), z ∈ ((fastFinalise cap true : SMonad DetExt Unit) σ).1 → z.2.cdt = σ.cdt)
+    (hF : ∀ cap, capsOfState s (s.interruptIrqNode irq, []) = some cap → isFinalCap' cap s → ∀ x ∈ ((fastFinalise cap true : SMonad DetExt Unit) s).1,
+      ∀ y ∈ ((fastFinalise cap true : SMonad DetExt Unit) t).1, ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2)
+    {x y : Unit × State DetExt} (hx : x ∈ ((invokeIrqHandler (.clearIRQHandler irq) : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((invokeIrqHandler (.clearIRQHandler irq) : SMonad DetExt Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
   unfold invokeIrqHandler at hx hy
   obtain ⟨y1, hy1, h1⟩ := bind_mem hx
   obtain ⟨z1, hz1, g1⟩ := bind_mem hy
@@ -120,18 +122,19 @@ theorem clearIrqHandler_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : Reads
   have hn := irqNode_agree hI hirq
   dsimp only at h1 g1
   rw [← hn] at g1
-  exact capDeleteOne_rr aag l hI hA hnode (CdtSame.ofPas ps hwf _) (CdtSame.ofPas pt hwf _) hfs hft hF h1 g1
+  exact capDeleteOne_rr aag l hI hA hnode ((CdtLab.ofPas ps hwf).same _) ((CdtLab.ofPas pt hwf).same _) ((CdtLab.ofPas ps hwf).parent _) ((CdtLab.ofPas pt hwf).parent _) hfs hft hC hF h1 g1
 
 /-- `SetIRQHandler`: `capDeleteOne` of the IRQ's slot, then `capInsert` of the notification cap into it. -/
-theorem setIrqHandler_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+theorem setIrqHandler_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     (ps : PasRefined aag s) (pt : PasRefined aag t) (hwf : PolicyWfNI aag) {irq : Irq} {cap : Cap} {slot : CslotPtr} (hirq : aag.canReadIrq irq)
-    (hnode : aag.canRead (s.interruptIrqNode irq)) (hslot : aag.canRead slot.1)
+    (hnode : aag.canRead (s.interruptIrqNode irq)) (hslot : aag.canRead slot.1) (hlab : aag.objAbs slot.1 = aag.objAbs (s.interruptIrqNode irq))
     (hfs : ∀ c, capsOfState s (s.interruptIrqNode irq, []) = some c → FinalObs aag s c)
     (hft : ∀ c, capsOfState t (s.interruptIrqNode irq, []) = some c → FinalObs aag t c)
-    (hF : ∀ c, capsOfState s (s.interruptIrqNode irq, []) = some c → isFinalCap' c s → ∀ x ∈ ((fastFinalise c true : SMonad Unit Unit) s).1,
-      ∀ y ∈ ((fastFinalise c true : SMonad Unit Unit) t).1, ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2)
-    {x y : Unit × State Unit} (hx : x ∈ ((invokeIrqHandler (.setIRQHandler irq cap slot) : SMonad Unit Unit) s).1)
-    (hy : y ∈ ((invokeIrqHandler (.setIRQHandler irq cap slot) : SMonad Unit Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+    (hC : ∀ (σ : State DetExt) (cap : Cap) (z : Unit × State DetExt), z ∈ ((fastFinalise cap true : SMonad DetExt Unit) σ).1 → z.2.cdt = σ.cdt)
+    (hF : ∀ c, capsOfState s (s.interruptIrqNode irq, []) = some c → isFinalCap' c s → ∀ x ∈ ((fastFinalise c true : SMonad DetExt Unit) s).1,
+      ∀ y ∈ ((fastFinalise c true : SMonad DetExt Unit) t).1, ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2)
+    {x y : Unit × State DetExt} (hx : x ∈ ((invokeIrqHandler (.setIRQHandler irq cap slot) : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((invokeIrqHandler (.setIRQHandler irq cap slot) : SMonad DetExt Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
   unfold invokeIrqHandler at hx hy
   obtain ⟨y1, hy1, h1⟩ := bind_mem hx
   obtain ⟨z1, hz1, g1⟩ := bind_mem hy
@@ -143,19 +146,29 @@ theorem setIrqHandler_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEq
   rw [← hn] at g1
   obtain ⟨y2, hy2, h2⟩ := bind_mem h1
   obtain ⟨z2, hz2, g2⟩ := bind_mem g1
-  obtain ⟨hI2, hA2⟩ := capDeleteOne_rr aag l hI hA hnode (CdtSame.ofPas ps hwf _) (CdtSame.ofPas pt hwf _) hfs hft hF hy2 hz2
-  exact capInsert_rr aag l hI2 hA2 hslot hnode h2 g2
+  obtain ⟨hI2, hA2⟩ := capDeleteOne_rr aag l hI hA hnode ((CdtLab.ofPas ps hwf).same _) ((CdtLab.ofPas pt hwf).same _) ((CdtLab.ofPas ps hwf).parent _) ((CdtLab.ofPas pt hwf).parent _) hfs hft hC hF hy2 hz2
+  have cl1 := capDeleteOne_cdtLab hC (CdtLab.ofPas ps hwf) hy2
+  have cl2 := capDeleteOne_cdtLab hC (CdtLab.ofPas pt hwf) hz2
+  exact capInsert_rrD aag l hI2 hA2 hslot hnode hlab (cl1.parent _) (cl1.parent _) (cl2.parent _) (cl2.parent _) h2 g2
 
 /-- `IRQControl irq handlerSlot controlSlot`: `setIrqState .irqSignal` then `capInsert` of the new IRQ-handler cap. -/
-theorem irqControl_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {irq : Irq}
-    {handlerSlot controlSlot : CslotPtr} (hc : aag.canRead controlSlot.1) (hh : aag.canRead handlerSlot.1) {x y : Unit × State Unit}
-    (hx : x ∈ ((do setIrqState .irqSignal irq; capInsert (.irqHandlerCap irq) controlSlot handlerSlot : SMonad Unit Unit) s).1)
-    (hy : y ∈ ((do setIrqState .irqSignal irq; capInsert (.irqHandlerCap irq) controlSlot handlerSlot : SMonad Unit Unit) t).1) :
+theorem irqControl_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {irq : Irq}
+    (ps : PasRefined aag s) (pt : PasRefined aag t) (hwf : PolicyWfNI aag)
+    {handlerSlot controlSlot : CslotPtr} (hc : aag.canRead controlSlot.1) (hh : aag.canRead handlerSlot.1)
+    (hlab : aag.objAbs controlSlot.1 = aag.objAbs handlerSlot.1) {x y : Unit × State DetExt}
+    (hx : x ∈ ((do setIrqState .irqSignal irq; capInsert (.irqHandlerCap irq) controlSlot handlerSlot : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((do setIrqState .irqSignal irq; capInsert (.irqHandlerCap irq) controlSlot handlerSlot : SMonad DetExt Unit) t).1) :
     ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
   obtain ⟨y1, hy1, h1⟩ := bind_mem hx
   obtain ⟨z1, hz1, g1⟩ := bind_mem hy
   obtain ⟨hI1, hA1⟩ := setIrqState_rr aag l hI hA hy1 hz1
-  exact capInsert_rr aag l hI1 hA1 hc hh h1 g1
+  have e1 := setIrqState_mem hy1
+  have e2 := setIrqState_mem hz1
+  have c0 := CdtLab.ofPas ps hwf
+  have c1 : CdtLab aag y1.2 := by rw [e1]; exact fun a p h => c0 a p h
+  have c0' := CdtLab.ofPas pt hwf
+  have c2 : CdtLab aag z1.2 := by rw [e2]; exact fun a p h => c0' a p h
+  exact capInsert_rrD aag l hI1 hA1 hc hh hlab (c1.parent _) (c1.parent _) (c2.parent _) (c2.parent _) h1 g1
 
 end
 

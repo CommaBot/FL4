@@ -46,9 +46,9 @@ theorem CapSlotUpd.nonArch {cref : CnodeIndex} {c : Cap} {ko ko' : KernelObject}
   · obtain ⟨i, -, -, rfl⟩ := h; exact NonArch.tcb _
 
 /-- Two runs of `setCap` at a readable object write the same object. -/
-theorem setCap_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {c : Cap}
-    {p : ObjRef} {cref : CnodeIndex} (hp : aag.canRead p) {x y : Unit × State Unit}
-    (hx : x ∈ ((setCap c (p, cref) : SMonad Unit Unit) s).1) (hy : y ∈ ((setCap c (p, cref) : SMonad Unit Unit) t).1) :
+theorem setCap_rr {Z : Type} [StateExt Z] [ExtView Z] (aag : PASA L) (l : L) {s t : State Z} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {c : Cap}
+    {p : ObjRef} {cref : CnodeIndex} (hp : aag.canRead p) {x y : Unit × State Z}
+    (hx : x ∈ ((setCap c (p, cref) : SMonad Z Unit) s).1) (hy : y ∈ ((setCap c (p, cref) : SMonad Z Unit) t).1) :
     ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
   obtain ⟨ko, ko', hk, hup, ex⟩ := setCap_mem hx
   obtain ⟨ko2, ko2', hk2, hup2, ey⟩ := setCap_mem hy
@@ -60,10 +60,10 @@ theorem setCap_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag
   exact ⟨hI.write_same p hup.nonArch, hA.write_same p hup.nonArch⟩
 
 /-- The same for `setUntypedCapAsFull`. -/
-theorem setUntypedCapAsFull_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
-    (srcCap newCap : Cap) {p : ObjRef} {cref : CnodeIndex} (hp : aag.canRead p) {x y : Unit × State Unit}
-    (hx : x ∈ ((setUntypedCapAsFull srcCap newCap (p, cref) : SMonad Unit Unit) s).1)
-    (hy : y ∈ ((setUntypedCapAsFull srcCap newCap (p, cref) : SMonad Unit Unit) t).1) :
+theorem setUntypedCapAsFull_rr {Z : Type} [StateExt Z] [ExtView Z] (aag : PASA L) (l : L) {s t : State Z} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    (srcCap newCap : Cap) {p : ObjRef} {cref : CnodeIndex} (hp : aag.canRead p) {x y : Unit × State Z}
+    (hx : x ∈ ((setUntypedCapAsFull srcCap newCap (p, cref) : SMonad Z Unit) s).1)
+    (hy : y ∈ ((setUntypedCapAsFull srcCap newCap (p, cref) : SMonad Z Unit) t).1) :
     ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
   unfold setUntypedCapAsFull at hx hy
   split at hx
