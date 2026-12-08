@@ -103,6 +103,99 @@ theorem Stab.ops (hS : Stab P) :
       dsimp only
       repeat' first | exact hm _ | exact up fun _ => rfl | exact sv _ | exact Kp.pure _ | apply Kp.bind | intro _
 
+theorem inval_cur {σ : State DetExt} {y : Unit × State DetExt} (h : y ∈ ((vcpuInvalidateActive : SMonad DetExt Unit) σ).1) :
+    y.2.archState.armCurrentVcpu = none := by
+  unfold vcpuInvalidateActive at h
+  obtain ⟨a, ha, h1⟩ := bind_mem h
+  obtain rfl : a = (σ.archState.armCurrentVcpu, σ) := ha
+  obtain ⟨c, hc⟩ : ∃ c, σ.archState.armCurrentVcpu = c := ⟨_, rfl⟩
+  rw [hc] at h1
+  rcases c with _ | ⟨_, _ | _⟩
+  all_goals
+    dsimp only at h1
+    first
+      | (obtain ⟨u, _, h2⟩ := bind_mem h1
+         obtain rfl : y = ((), { u.2 with archState := { u.2.archState with armCurrentVcpu := none } }) := h2
+         rfl)
+      | (obtain rfl : y = ((), { σ with archState := { σ.archState with armCurrentVcpu := none } }) := h1
+         rfl)
+
+theorem flush_cur {σ : State DetExt} {y : Unit × State DetExt} (h : y ∈ ((vcpuFlush : SMonad DetExt Unit) σ).1) :
+    y.2.archState.armCurrentVcpu = none := by
+  unfold vcpuFlush at h
+  obtain ⟨a, ha, h1⟩ := bind_mem h
+  obtain rfl : a = (σ.archState.armCurrentVcpu, σ) := ha
+  unfold NonDet.when at h1
+  by_cases e : σ.archState.armCurrentVcpu ≠ none
+  · rw [if_pos e] at h1
+    obtain ⟨u, _, h2⟩ := bind_mem h1
+    exact inval_cur h2
+  · rw [if_neg e] at h1
+    obtain rfl : y = ((), σ) := h1
+    exact not_not.1 e
+
+theorem VcpuDom.ofNone {σ : State DetExt} (h : σ.archState.armCurrentVcpu = none) : VcpuDom σ := fun _ _ e => by rw [h] at e; cases e
+
+theorem VcpuDom.set {σ : State DetExt} {w : ObjRef} (b : Bool) (h : VcpuIn σ w) :
+    VcpuDom { σ with archState := { σ.archState with armCurrentVcpu := some (w, b) } } := fun vr a e => by
+  obtain ⟨rfl, _⟩ := Prod.mk.inj (Option.some.inj e); exact h
+
+theorem VcpuDom.flush {σ : State DetExt} {y : Unit × State DetExt} (h : y ∈ ((vcpuFlush : SMonad DetExt Unit) σ).1) : VcpuDom y.2 :=
+  VcpuDom.ofNone (flush_cur h)
+
+theorem VcpuDom.prepare {σ : State DetExt} {y : Unit × State DetExt} (h : y ∈ ((archPrepareNextDomain : SMonad DetExt Unit) σ).1) : VcpuDom y.2 := by
+  unfold archPrepareNextDomain at h
+  obtain ⟨u, hu, h2⟩ := bind_mem h
+  obtain ⟨mr, e⟩ := switchLocalFpuOwner_none_eval h2
+  rw [e]; have := flush_cur hu; exact VcpuDom.ofNone this
+
+/-- `vcpuSwitch` keeps `VcpuDom` when its target is linked to a TCB of the current domain. -/
+theorem VcpuDom.switch {σ : State DetExt} {v : Option ObjRef} (hD : VcpuDom σ) (hn : ∀ new, v = some new → VcpuIn σ new)
+    {x : Unit × State DetExt} (hx : x ∈ ((vcpuSwitch v : SMonad DetExt Unit) σ).1) : VcpuDom x.2 := by
+  obtain ⟨c, hc⟩ : ∃ c, σ.archState.armCurrentVcpu = c := ⟨_, rfl⟩
+  unfold vcpuSwitch at hx
+  rcases v with _ | new <;> rcases c with _ | ⟨vr, en⟩
+  all_goals
+    dsimp only at hx
+    obtain ⟨a, ha, hx1⟩ := bind_mem hx
+    obtain rfl : a = (σ.archState.armCurrentVcpu, σ) := ha
+    rw [hc] at hx1
+    dsimp only at hx1
+  · obtain rfl : x = ((), σ) := hx1
+    exact hD
+  · by_cases e : en = true
+    · subst e; unfold NonDet.when at hx1; rw [if_pos rfl] at hx1
+      obtain ⟨u, hu, hx2⟩ := bind_mem hx1; obtain rfl : x = ((), u.2) := hx2
+      obtain ⟨d, hd, hm⟩ := bind_mem hu
+      obtain rfl : u = ((), { d.2 with archState := { d.2.archState with armCurrentVcpu := some (vr, false) } }) := hm
+      exact VcpuDom.set _ ((Stab.ops (Stab.inn vr)).2.2.2 (some vr) σ (hD vr true hc) d hd)
+    · unfold NonDet.when at hx1; rw [if_neg e] at hx1
+      obtain ⟨u, hu, hx2⟩ := bind_mem hx1
+      obtain rfl : u = ((), σ) := hu
+      obtain rfl : x = ((), σ) := hx2
+      exact hD
+  · obtain ⟨d, hd, hm⟩ := bind_mem hx1
+    obtain rfl : x = ((), { d.2 with archState := { d.2.archState with armCurrentVcpu := some (new, true) } }) := hm
+    exact VcpuDom.set _ ((Stab.ops (Stab.inn new)).2.1 new σ (hn new rfl) d hd)
+  · by_cases e : vr = new
+    · subst e; rw [if_neg (by simp)] at hx1
+      by_cases b : en = true
+      · unfold NonDet.when at hx1; rw [if_neg (by simp [b])] at hx1
+        obtain rfl : x = ((), σ) := hx1
+        exact hD
+      · unfold NonDet.when at hx1; rw [if_pos (by simp [b])] at hx1
+        obtain ⟨i, hi, h2⟩ := bind_mem hx1
+        obtain ⟨d, hd, hm⟩ := bind_mem h2
+        obtain rfl : x = ((), { d.2 with archState := { d.2.archState with armCurrentVcpu := some (vr, true) } }) := hm
+        have h0 := hD vr en hc
+        exact VcpuDom.set _ ((Stab.ops (Stab.inn vr)).2.2.1 vr i.2 (Kp.mop (Stab.inn vr).1 σ h0 i hi) d hd)
+    · rw [if_pos e] at hx1
+      obtain ⟨s1, hs1, h2⟩ := bind_mem hx1
+      obtain ⟨r, hr, h3⟩ := bind_mem h2
+      obtain rfl : x = ((), { r.2 with archState := { r.2.archState with armCurrentVcpu := some (new, true) } }) := h3
+      have k1 := (Stab.ops (Stab.inn new)).1 (some (vr, en)) σ (hn new rfl) s1 hs1
+      exact VcpuDom.set _ ((Stab.ops (Stab.inn new)).2.1 new s1.2 k1 r hr)
+
 end
 
 end Fl4ProofsA64.P4
