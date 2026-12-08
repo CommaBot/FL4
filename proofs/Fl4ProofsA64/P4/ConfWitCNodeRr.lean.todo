@@ -1,0 +1,59 @@
+/-
+P4 (DESIGN.md §9), **W1's two `capMove_rr` applications, pending the `WitObj` move to `DetExt`** (not built: E2's `capMove_rr` is at `State DetExt` and takes `CdtParentSame`; `move_witness`, `move_witness3`).
+Kept as `.todo` so the root build is green; (v) restores them on the `DetExt` witness family.
+-/
+import Fl4ProofsA64.P4.ConfWitCNode
+
+namespace Fl4ProofsA64.P4
+
+open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3
+open Classical
+
+noncomputable section
+
+/-- **W1** (one-label policy): the move of the endpoint cap from `[false]` to `[true]` of the subject's CNode, in two runs that differ in the hidden notification `0`. -/
+theorem move_witness :
+    PasRefined (wAag gF ExL.lo) (jS (fMv nIdle)) ∧ PasRefined (wAag gF ExL.lo) (jS (fMv nAct)) ∧
+    ReadsEquiv (wAag gF ExL.lo) (jS (fMv nIdle)) (jS (fMv nAct)) ∧ AffectsEquiv (wAag gF ExL.lo) ExL.lo (jS (fMv nIdle)) (jS (fMv nAct)) ∧
+    jS (fMv nIdle) ≠ jS (fMv nAct) ∧
+    ((), mvPost nIdle) ∈ ((capMove capU srcM destM : SMonad Unit Unit) (jS (fMv nIdle))).1 ∧
+    ((), mvPost nAct) ∈ ((capMove capU srcM destM : SMonad Unit Unit) (jS (fMv nAct))).1 ∧
+    PasRefined (wAag gF ExL.lo) (mvPost nIdle) ∧ PasRefined (wAag gF ExL.lo) (mvPost nAct) ∧
+    ReadsEquiv (wAag gF ExL.lo) (mvPost nIdle) (mvPost nAct) ∧ AffectsEquiv (wAag gF ExL.lo) ExL.lo (mvPost nIdle) (mvPost nAct) ∧
+    mvPost nIdle ≠ mvPost nAct := by
+  obtain ⟨hR, hA, hne⟩ := jS_pair (fMv nIdle) (o := nIdle) (o' := nAct) pair_ne
+  have rr := capMove_rr (wAag gF ExL.lo) ExL.lo hR hA (newCap := capU) (src := srcM) (dest := destM)
+    (lo_owned (by decide) |> canRead_of_owned) (lo_owned (by decide) |> canRead_of_owned) rfl (mv_mem nIdle) (mv_mem nAct)
+  refine ⟨wit_refined (jS_witSt (fMv_ok nIdle (ntfn_ok (Or.inl rfl)))), wit_refined (jS_witSt (fMv_ok nAct (ntfn_ok (Or.inr rfl)))),
+    hR, hA, hne, mv_mem nIdle, mv_mem nAct, wit_refined (mvPost_witSt nIdle (Or.inl rfl)), wit_refined (mvPost_witSt nAct (Or.inr rfl)),
+    rr.1, rr.2, ?_⟩
+  intro h
+  have := congrArg (fun σ : State Unit => σ.kheap 0) h
+  simp only [mvPost_k0] at this
+  exact pair_ne (by simpa using this)
+
+/-- **W1, cross-label**: the same move under the two-label policy `aag3` (the endpoint `2` the cap names has the label `mid`, the hidden notification `0` is `hi`). -/
+theorem move_witness3 :
+    PasRefined aag3 (jS (fMv nIdle)) ∧ PasRefined aag3 (jS (fMv nAct)) ∧
+    ReadsEquiv aag3 (jS (fMv nIdle)) (jS (fMv nAct)) ∧ AffectsEquiv aag3 Lb3.lo (jS (fMv nIdle)) (jS (fMv nAct)) ∧
+    jS (fMv nIdle) ≠ jS (fMv nAct) ∧
+    ((), mvPost nIdle) ∈ ((capMove capU srcM destM : SMonad Unit Unit) (jS (fMv nIdle))).1 ∧
+    ((), mvPost nAct) ∈ ((capMove capU srcM destM : SMonad Unit Unit) (jS (fMv nAct))).1 ∧
+    PasRefined aag3 (mvPost nIdle) ∧ PasRefined aag3 (mvPost nAct) ∧
+    ReadsEquiv aag3 (mvPost nIdle) (mvPost nAct) ∧ AffectsEquiv aag3 Lb3.lo (mvPost nIdle) (mvPost nAct) ∧
+    mvPost nIdle ≠ mvPost nAct := by
+  obtain ⟨hR, hA, hne⟩ := jS_pair_gen aag3 Lb3.lo rfl A3.hidden (fMv nIdle) (o := nIdle) (o' := nAct) pair_ne
+  have h4 : aag3.canRead 4 := canRead_of_owned (by simp [aagB])
+  have rr := capMove_rr aag3 Lb3.lo hR hA (newCap := capU) (src := srcM) (dest := destM) h4 h4 rfl (mv_mem nIdle) (mv_mem nAct)
+  refine ⟨A3.refined _ (jS_witSt (fMv_ok nIdle (ntfn_ok (Or.inl rfl)))) (fMv_good nIdle),
+    A3.refined _ (jS_witSt (fMv_ok nAct (ntfn_ok (Or.inr rfl)))) (fMv_good nAct), hR, hA, hne, mv_mem nIdle, mv_mem nAct,
+    A3.refined _ (mvPost_witSt nIdle (Or.inl rfl)) (mvPost_good nIdle), A3.refined _ (mvPost_witSt nAct (Or.inr rfl)) (mvPost_good nAct),
+    rr.1, rr.2, ?_⟩
+  intro h
+  have := congrArg (fun σ : State Unit => σ.kheap 0) h
+  simp only [mvPost_k0] at this
+  exact pair_ne (by simpa using this)
+
+end
+
+end Fl4ProofsA64.P4

@@ -148,7 +148,7 @@ variable {Q : Auth → Prop}
 /-- The thread `t` confers no `grant`; the partner `5` waits on the endpoint `2` only, with authorities in `Q`, and is bound to nothing. -/
 abbrev TI (Q : Auth → Prop) (t : ObjRef) (x : Tcb) : Prop :=
   (∀ o a, (o, a) ∈ tcbStToAuth x.tcbState → a ≠ .grant ∧ (t = 5 → o = 2 ∧ Q a)) ∧ (t = 5 → x.tcbBoundNotification = none) ∧
-    x.tcbCtable = .nullCap
+    (x.tcbCtable = .nullCap ∨ (t = 1 ∧ ∃ r g, x.tcbCtable = .cnodeCap 4 r g))
 
 theorem TI.state {t : ObjRef} {x : Tcb} (h : TI Q t x) {ts : ThreadState} (hts : ∀ o a, (o, a) ∉ tcbStToAuth ts) :
     TI Q t { x with tcbState := ts } := ⟨fun o a m => absurd m (hts o a), h.2⟩
@@ -275,22 +275,22 @@ theorem jS_good {f : WFam} (h1 : ∀ ep r pl, f.t1.tcbState ≠ .blockedOnReceiv
     · cases hc; simp [rwF]
     · cases hc
 
-theorem tiF_run (t : ObjRef) : TI Q t (tcbF .running none) := ⟨fun o a m => by simp [tcbF, tcbStToAuth] at m, fun _ => rfl, rfl⟩
+theorem tiF_run (t : ObjRef) : TI Q t (tcbF .running none) := ⟨fun o a m => by simp [tcbF, tcbStToAuth] at m, fun _ => rfl, Or.inl rfl⟩
 
 theorem tiF_rcv (r : Option ObjRef) (hq : Q .receive) : TI Q 5 (tcbF (rcvSt r) none) := ⟨fun o a m => by
   simp [tcbF, rcvSt, tcbStToAuth] at m
   obtain ⟨rfl, rfl⟩ := m
-  exact ⟨by decide, fun _ => ⟨rfl, hq⟩⟩, fun _ => rfl, rfl⟩
+  exact ⟨by decide, fun _ => ⟨rfl, hq⟩⟩, fun _ => rfl, Or.inl rfl⟩
 
 theorem tiF_snd (pl : SenderPayload) (hg : pl.senderCanGrant = false) (hs : Q .syncSend)
     (hc : pl.senderCanGrantReply = true → Q .call) : TI Q 5 (tcbF (.blockedOnSend 2 pl) none) := ⟨fun o a m => by
   simp [tcbF, tcbStToAuth, hg] at m
   rcases m with ⟨rfl, rfl⟩ | ⟨hr, rfl, rfl⟩
   · exact ⟨by decide, fun _ => ⟨rfl, hs⟩⟩
-  · exact ⟨by decide, fun _ => ⟨rfl, hc hr⟩⟩, fun _ => rfl, rfl⟩
+  · exact ⟨by decide, fun _ => ⟨rfl, hc hr⟩⟩, fun _ => rfl, Or.inl rfl⟩
 
 theorem tiF_reply : TI Q 5 (tcbF (.blockedOnReply 3) none) :=
-  ⟨fun o a m => by simp [tcbF, tcbStToAuth] at m, fun _ => rfl, rfl⟩
+  ⟨fun o a m => by simp [tcbF, tcbStToAuth] at m, fun _ => rfl, Or.inl rfl⟩
 
 /-! ### The policy the witnesses are generic over -/
 

@@ -1,7 +1,6 @@
 /-
 P4 (DESIGN.md §9, "Integrity, then confidentiality"), **C0: the confidentiality policy layer**, architecture-independent
-(imports `Fl4AcBase.Pas` read-only, so Integrity does not rebuild). Design record: `handoff/a64p10-conf-c0-proposal.md`
-(approved by the Architect, 2026-12-07, with rulings: time/timers are nondeterministic input at domain boundaries and timing
+(imports `Fl4AcBase.Pas` read-only, so Integrity does not rebuild). Approved by the Architect, 2026-12-07, with rulings: time/timers are nondeterministic input at domain boundaries and timing
 channels are out of scope; the confidentiality configuration has `numDomains ≥ 2`, domain ↔ label one-to-one).
 
 l4v source: `proof/infoflow/InfoFlow.thy` at `f44de69e426184f5edff14aeb8d8e03385f33c01` (identical to `seL4/l4v` master):
@@ -16,7 +15,7 @@ l4v source: `proof/infoflow/InfoFlow.thy` at `f44de69e426184f5edff14aeb8d8e03385
   finality may depend on another label's slots) is an **open obligation for the cap-delete stage** (C4)).
 
 FL4 MCS design clauses (not in l4v, whose InfoFlow proof has no MCS): tags **R1**–**R4**, **A1**, **A2** and `ntfnBind`
-as in the proposal §2 table.
+as follows (`ntfnBind` is read and write; the rest below).
 * R1 — `timerBound` is a `Notify` in the queue rule (`queued`); `epBoundTrans`, `send`, `ep` likewise.
 * R2 — `timerOwner`: whoever reads the notification a timer fires into reads the timer's owner (the fire guard must agree).
 * R3 — `sigDonate`: a readable notification's donated context is readable.

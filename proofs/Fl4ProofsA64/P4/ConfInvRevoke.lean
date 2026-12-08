@@ -119,7 +119,7 @@ theorem capRevoke_step {aag : PASA L} {l : L} {K : State DetExt → Prop} (ctx :
   rcases bindE_mem hy with ⟨capt, t1, g1, hy1⟩ | ⟨e, t1, g1, -⟩
   swap
   · exact (liftE_err g1).elim
-  obtain ⟨hcapeq, hs1, ht1⟩ := getCap_pair R.rd R.af hsl (liftE_ok h1) (liftE_ok g1)
+  obtain ⟨hcapeq, hs1, ht1⟩ := getCap_pair R.rd R.af hsl (liftE_okD h1) (liftE_okD g1)
   dsimp only at hcapeq hs1 ht1
   subst hcapeq
   obtain rfl : s = s1 := hs1.symm
@@ -130,8 +130,8 @@ theorem capRevoke_step {aag : PASA L} {l : L} {K : State DetExt → Prop} (ctx :
   rcases bindE_mem hy1 with ⟨cdtt, t2, g2, hy2⟩ | ⟨e, t2, g2, -⟩
   swap
   · exact (liftE_err g2).elim
-  have e2 : (cdt, s2) = (s.cdt, s) := liftE_ok h2
-  have e2' : (cdtt, t2) = (t.cdt, t) := liftE_ok g2
+  have e2 : (cdt, s2) = (s.cdt, s) := liftE_okD h2
+  have e2' : (cdtt, t2) = (t.cdt, t) := liftE_okD g2
   obtain ⟨rfl, es2⟩ := Prod.mk.inj e2
   obtain ⟨rfl, et2⟩ := Prod.mk.inj e2'
   obtain rfl : s = s2 := es2.symm
@@ -158,8 +158,8 @@ theorem capRevoke_step {aag : PASA L} {l : L} {K : State DetExt → Prop} (ctx :
     rcases bindE_mem hy3 with ⟨cht, t4, g4, hy4⟩ | ⟨e, t4, g4, -⟩
     swap
     · exact (liftE_err g4).elim
-    obtain ⟨hch, hmem, es4⟩ := selectExt_det (liftE_ok h4)
-    obtain ⟨hcht, hmemt, et4⟩ := selectExt_det (liftE_ok g4)
+    obtain ⟨hch, hmem, es4⟩ := selectExt_det (liftE_okD h4)
+    obtain ⟨hcht, hmemt, et4⟩ := selectExt_det (liftE_okD g4)
     dsimp only at hch hmem es4 hcht hmemt et4
     have hcl : s.exst.cdtListInternal slot = t.exst.cdtListInternal slot := (R.rd.states _ hsl).cdtList slot rfl
     have hchh : ch = cht := by
@@ -177,7 +177,7 @@ theorem capRevoke_step {aag : PASA L} {l : L} {K : State DetExt → Prop} (ctx :
     rcases bindE_mem hy4 with ⟨cpt, t5, g5, hy5⟩ | ⟨e, t5, g5, -⟩
     swap
     · exact (liftE_err g5).elim
-    obtain ⟨hcp, hs5, ht5⟩ := getCap_pair R.rd R.af (canRead_of_owned hchown) (liftE_ok h5) (liftE_ok g5)
+    obtain ⟨hcp, hs5, ht5⟩ := getCap_pair R.rd R.af (canRead_of_owned hchown) (liftE_okD h5) (liftE_okD g5)
     dsimp only at hcp hs5 ht5
     subst hcp
     obtain rfl : s = s5 := hs5.symm

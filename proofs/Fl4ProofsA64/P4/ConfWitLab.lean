@@ -112,10 +112,17 @@ theorem tcbSt_ne_control {st : ThreadState} {o : ObjRef} {a : Auth} (h : (o, a) 
 theorem aB_refined {Q : Auth → Prop} (he : e = .lo ∨ e = .mid) (hQ : e = .lo → ∀ a, Q a → a ≠ .receive ∧ a ≠ .call)
     {σ : State Unit} (S : WitSt σ) (G : Good Q σ) : PasRefined (aagB e) σ := by
   have hcn : ∀ ptr o r g a, capsOfState σ ptr = some (.cnodeCap o r g) → a ∈ capAuthConferred (.cnodeCap o r g) → ¬ exB e ptr.1 a o := by
-    intro ptr o r g a h _ _
+    intro ptr o r g a h ha hn
     obtain ⟨x, hk, hc, -⟩ := S.capsCn h
-    rw [(G.tcb _ x hk).2.2] at hc
-    cases hc
+    rcases (G.tcb _ x hk).2.2 with h0 | ⟨ht1, r', g', h1⟩
+    · rw [h0] at hc; cases hc
+    · rw [h1] at hc
+      cases hc
+      rw [ht1] at hn
+      have hg : a = .control := by simpa [capAuthConferred] using ha
+      subst hg
+      unfold exB at hn
+      simp [aagB] at hn
   have hst : ∀ t x o a, σ.kheap t = some (.tcb x) → (o, a) ∈ tcbStToAuth x.tcbState → ¬ exB e t a o := by
     intro t x o a hk h hn
     obtain ⟨hI, -⟩ := G.tcb t x hk
