@@ -152,5 +152,67 @@ theorem ScRel.whileLoop {α : Type} {p : ObjRef} {cnd : α → State DetExt → 
   det sc a sc1 b sc2 h1 h2 :=
     ScLoop.det (C := C) (S := S) (fun a sc b sc1 b' sc2 h h' => (hB a).det sc b sc1 b' sc2 h h') h1 h2
 
+/-- `m` is scheduling-context-local at `p` (some deterministic relation). -/
+def ScEx {α : Type} (p : ObjRef) (m : SMonad DetExt α) : Prop := ∃ R, ScRel p m R
+
+theorem ScEx.pure {α : Type} (p : ObjRef) (a : α) : ScEx p (NonDet.pure a : SMonad DetExt α) := ⟨_, ScRel.pure p a⟩
+theorem ScEx.get (p : ObjRef) : ScEx p (getSchedContext p : SMonad DetExt SchedContext) := ⟨_, ScRel.get p⟩
+theorem ScEx.update (p : ObjRef) (f : SchedContext → SchedContext) : ScEx p (updateSchedContext p f : SMonad DetExt Unit) := ⟨_, ScRel.update p f⟩
+theorem ScEx.assert (p : ObjRef) (P : Prop) : ScEx p (NonDet.assert P : SMonad DetExt Unit) := ⟨_, ScRel.assert p P⟩
+theorem ScEx.bind {α β : Type} {p : ObjRef} {m : SMonad DetExt α} {f : α → SMonad DetExt β} (hm : ScEx p m) (hf : ∀ a, ScEx p (f a)) :
+    ScEx p (m >>= f) := by
+  obtain ⟨R, hR⟩ := hm
+  choose S hS using hf
+  exact ⟨_, hR.bind hS⟩
+theorem ScEx.when {p : ObjRef} {m : SMonad DetExt Unit} (hm : ScEx p m) (c : Prop) [Decidable c] : ScEx p (NonDet.when c m) :=
+  ⟨_, hm.choose_spec.when c⟩
+theorem ScEx.whileLoop {α : Type} {p : ObjRef} {cnd : α → State DetExt → Prop} {B : α → SMonad DetExt α} (C : α → SchedContext → Prop)
+    (hC : ∀ a (σ : State DetExt) sc n, σ.kheap p = some (.schedContext sc n) → (cnd a σ ↔ C a sc)) (hB : ∀ a, ScEx p (B a)) (a0 : α) :
+    ScEx p (NonDet.whileLoop cnd B a0) := by
+  choose S hS using hB
+  exact ⟨_, ScRel.whileLoop C hC hS a0⟩
+
+/-- A read of the state that depends only on the context at `p`. -/
+theorem ScEx.getsThe {α : Type} {p : ObjRef} {f : State DetExt → Option α} (g : SchedContext → Option α)
+    (hf : ∀ (σ : State DetExt) sc n, σ.kheap p = some (.schedContext sc n) → f σ = g sc) : ScEx p (NonDet.getsThe f : SMonad DetExt α) :=
+  ⟨fun sc a sc' => g sc = some a ∧ sc' = sc, {
+    step := fun σ sc n hk x hx => by
+      have h1 : f σ = g sc := hf σ sc n hk
+      unfold NonDet.getsThe at hx
+      rw [h1] at hx
+      cases hg : g sc with
+      | none => rw [hg] at hx; simp [NonDet.assertOpt, NonDet.fail] at hx
+      | some a =>
+        rw [hg] at hx
+        have e : x = (a, σ) := hx
+        exact ⟨sc, ⟨by rw [e], rfl⟩, by rw [e]; exact (updK_same hk).symm⟩
+    det := fun _ _ _ _ _ h1 h2 => by
+      obtain ⟨a1, b1⟩ := h1; obtain ⟨a2, b2⟩ := h2
+      rw [a1] at a2; exact ⟨Option.some.inj a2, b1.trans b2.symm⟩ }⟩
+
+theorem readRefillHead_eq {σ : State DetExt} {p : ObjRef} {sc : SchedContext} {n : Nat} (hk : σ.kheap p = some (.schedContext sc n)) :
+    readRefillHead (Z := DetExt) p σ = if sc.scRefills = [] then none else some (refillHd sc) := by
+  unfold readRefillHead
+  simp only [Bind.bind, ReaderT.bind, Option.bind]
+  have : readSchedContext (Z := DetExt) p σ = some sc := by
+    unfold readSchedContext readObject; simp [Bind.bind, ReaderT.bind, Option.bind, hk, Lookup.oreturn]
+  rw [this]
+  by_cases hr : sc.scRefills = [] <;> simp [hr, Lookup.oreturn, Lookup.oassert, Lookup.ofail]
+
+theorem readRefillTail_eq {σ : State DetExt} {p : ObjRef} {sc : SchedContext} {n : Nat} (hk : σ.kheap p = some (.schedContext sc n)) :
+    readRefillTail (Z := DetExt) p σ = if sc.scRefills = [] then none else some (refillTl sc) := by
+  unfold readRefillTail
+  simp only [Bind.bind, ReaderT.bind, Option.bind]
+  have : readSchedContext (Z := DetExt) p σ = some sc := by
+    unfold readSchedContext readObject; simp [Bind.bind, ReaderT.bind, Option.bind, hk, Lookup.oreturn]
+  rw [this]
+  by_cases hr : sc.scRefills = [] <;> simp [hr, Lookup.oreturn, Lookup.oassert, Lookup.ofail]
+
+theorem ScEx.getRefillHead (p : ObjRef) : ScEx p (getRefillHead p : SMonad DetExt Refill) :=
+  ScEx.getsThe (fun sc => if sc.scRefills = [] then none else some (refillHd sc)) fun _ _ _ hk => readRefillHead_eq hk
+
+theorem ScEx.getRefillTail (p : ObjRef) : ScEx p (getRefillTail p : SMonad DetExt Refill) :=
+  ScEx.getsThe (fun sc => if sc.scRefills = [] then none else some (refillTl sc)) fun _ _ _ hk => readRefillTail_eq hk
+
 end
 end Fl4ProofsA64.P4
