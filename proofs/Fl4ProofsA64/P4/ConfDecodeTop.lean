@@ -7,7 +7,7 @@ The thirteen arms: endpoint / notification / reply: no reads; IRQ control / hand
 `heldNtfn_read`, `cnodeCap_owned`). The arch arm (`archDecodeInvocation`: frames, page tables, ASID, VCPU, SGI) is **C6**: it is the named hypothesis **`harch`** [S] (the arch
 decoders respect reads), closed by C6.
 
-Premises of the top, each **guarded by the cap constructor it is for** (so the theorem applies to an endpoint or TCB cap without the arch or domain premises): `cur` (the current thread is readable: it is the invoker), `hdl` / `hst` ([S], domain cap: the domain schedule is not in `ReadsEquiv`; **removed when C5 adds `domainList` / `domainStartIndex` to `ReadsEquiv` as shared fields**), the IRQ states (derived: `irqControl_read`, holding the IRQ control cap gives `control` over every IRQ label, which `PolicyWf` clause 1 puts in the subject's label), `bound` ([P], `ScDecRd.bound`: the thread bound to a readable scheduling context is readable: not in the policy), `fin` ([S], thread cap, `FinalObs`:
+Premises of the top, each **guarded by the cap constructor it is for** (so the theorem applies to an endpoint or TCB cap without the arch or domain premises): `cur` (the current thread is readable: it is the invoker), `hdl` / `hst` ([S], domain cap: the domain schedule is not in `ReadsEquiv`; **removed when C5 adds `domainList` / `domainStartIndex` to `ReadsEquiv` as shared fields**), the IRQ states (derived: `irqControl_read`, holding the IRQ control cap gives `control` over every IRQ label, which `PolicyWf` clause 1 puts in the subject's label), `bound` ([P], `ScDecRd.bound`: the thread bound to a readable scheduling context is readable: not in the policy), `fin` ([S], thread cap, `FinalAgree`:
 finality of a readable-slot cap, for `setSpace` / `configure`), `harch` ([S], arch cap, C6). No [J]/[W].
 -/
 import Fl4ProofsA64.P4.ConfDecodeTcb
@@ -32,7 +32,7 @@ structure DecTop (aag : PASA L) (s s' : State Unit) (slot : CslotPtr) (cap : Cap
   hdl : cap = .domainCap → s.domainList = s'.domainList
   hst : cap = .domainCap → s.domainStartIndex = s'.domainStartIndex
   bound : ∀ sc scp sc' n t, cap = .schedContextCap sc scp → s.kheap sc = some (.schedContext sc' n) → sc'.scTcb = some t → aag.canRead t
-  fin : ∀ t, cap = .threadCap t → FinalObs aag s s'
+  fin : ∀ t, cap = .threadCap t → FinalAgree aag s s'
 
 theorem decodeInvocation_sim (aag : PASA L) (l : L) {s s' : State Unit} (hp : PasRefined aag s) (hp' : PasRefined aag s')
     (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s') (firstPhase : Bool) (label : Data) (args : List Data) (capIndex : CapRef)

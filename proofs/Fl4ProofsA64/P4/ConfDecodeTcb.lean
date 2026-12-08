@@ -28,7 +28,7 @@ structure TcbDec (aag : PASA L) (s s' : State Unit) (t : ObjRef) (excs : List (C
   exs : ∀ ec ∈ excs, aag.objAbs ec.2.1 = aag.subject ∧ capsOfState s ec.2 = some ec.1
   tgt : aag.canRead t
   cur : aag.canRead s.curThread
-  fin : FinalObs aag s s'
+  fin : FinalAgree aag s s'
 
 theorem match_thread {c : Cap} {e : SyscallError} {a : ObjRef} {s : State Unit}
     (hm : (Except.ok a, s) ∈ ((ExceptT.run (match c with | .threadCap p => NonDetE.returnOk p | _ => NonDetE.throwError e :

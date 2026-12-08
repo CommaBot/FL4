@@ -49,10 +49,10 @@ macro "nd_pure" : tactic => `(tactic| repeat' (first
   | refine NdSimE.bind ?_ (fun _ _ => ?_)
   | split))
 
-/-- **`FinalObs`** [S]: whether a cap held in a readable slot is the last one naming its object (`isFinalCap'`, a scan of **every** slot, so it can depend
+/-- **`FinalAgree`** [S]: whether a cap held in a readable slot is the last one naming its object (`isFinalCap'`, a scan of **every** slot, so it can depend
 on other labels' slots) is the same in the two runs. l4v gets this from `silc_inv` (dropped from `PolicyWfNI`, `ConfPolicy` header: the C4 open obligation). Used by
 the decoders that ask `slotCapLongRunningDelete` (`setSpace`, `configure` via `decodeCvSpace`) and, on the invoke side, by `finaliseCap` / `capDelete` / `capRevoke`. -/
-def FinalObs {L : Type} (aag : PASA L) (s s' : State Unit) : Prop :=
+def FinalAgree {L : Type} (aag : PASA L) (s s' : State Unit) : Prop :=
   ∀ ptr c, aag.canRead ptr.1 → capsOfState s ptr = some c → (isFinalCap' c s ↔ isFinalCap' c s')
 
 /-- `getCap` of a slot of an owned object. -/
