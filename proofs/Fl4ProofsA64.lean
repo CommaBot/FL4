@@ -2914,6 +2914,9 @@ import Fl4ProofsA64.P4.ConfWitXfer
 import Fl4ProofsA64.P4.ConfWitWake
 import Fl4ProofsA64.P4.ConfWaitBlock
 import Fl4ProofsA64.P4.ConfCancel
+import Fl4ProofsA64.P4.ConfCancelReply
+import Fl4ProofsA64.P4.ConfReplyRemove
+import Fl4ProofsA64.P4.ConfCancelIpc
 import Fl4ProofsA64.P4.ConfWitWait
 import Fl4ProofsA64.P4.ConfSc
 import Fl4ProofsA64.P4.ConfLkpBase
