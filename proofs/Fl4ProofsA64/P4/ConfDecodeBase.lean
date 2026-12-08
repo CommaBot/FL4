@@ -24,7 +24,7 @@ open Classical
 
 noncomputable section
 
-variable {L : Type}
+variable {L : Type} {Z : Type} [StateExt Z] [ExtView Z]
 
 theorem NdSimE.unlessE {S ε : Type} {P : Prop} [Decidable P] {m : NonDetE S ε Unit} {s s' : S} (h : ¬P → NdSimE m s s') :
     NdSimE (NonDetE.unlessE P m) s s' := by
@@ -52,21 +52,21 @@ macro "nd_pure" : tactic => `(tactic| repeat' (first
 /-- **`FinalAgree`** [S]: whether a cap held in a readable slot is the last one naming its object (`isFinalCap'`, a scan of **every** slot, so it can depend
 on other labels' slots) is the same in the two runs. l4v gets this from `silc_inv` (dropped from `PolicyWfNI`, `ConfPolicy` header: the C4 open obligation). Used by
 the decoders that ask `slotCapLongRunningDelete` (`setSpace`, `configure` via `decodeCvSpace`) and, on the invoke side, by `finaliseCap` / `capDelete` / `capRevoke`. -/
-def FinalAgree {L : Type} (aag : PASA L) (s s' : State Unit) : Prop :=
+def FinalAgree {L : Type} (aag : PASA L) (s s' : State Z) : Prop :=
   ∀ ptr c, aag.canRead ptr.1 → capsOfState s ptr = some c → (isFinalCap' c s ↔ isFinalCap' c s')
 
 /-- `getCap` of a slot of an owned object. -/
-theorem getCap_sim (aag : PASA L) (l : L) {s s' : State Unit} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s') {slot : CslotPtr}
-    (hown : aag.objAbs slot.1 = aag.subject) : NdSim (getCap slot : SMonad Unit Cap) s s' :=
+theorem getCap_sim (aag : PASA L) (l : L) {s s' : State Z} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s') {slot : CslotPtr}
+    (hown : aag.objAbs slot.1 = aag.subject) : NdSim (getCap slot : SMonad Z Cap) s s' :=
   NdSim.ofGetCap slot (kheap_eq_of_obs hI hA (Or.inl (canRead_of_owned hown)))
 
-theorem ensureEmpty_sim (aag : PASA L) (l : L) {s s' : State Unit} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s') {slot : CslotPtr}
-    (hown : aag.objAbs slot.1 = aag.subject) : NdSimE (ensureEmpty (Z := Unit) slot : SEMonad Unit Unit) s s' := by
+theorem ensureEmpty_sim (aag : PASA L) (l : L) {s s' : State Z} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s') {slot : CslotPtr}
+    (hown : aag.objAbs slot.1 = aag.subject) : NdSimE (ensureEmpty (Z := Z) slot : SEMonad Z Unit) s s' := by
   unfold ensureEmpty
   exact NdSimE.bind (NdSimE.liftE (getCap_sim aag l hI hA hown)) (fun _ _ => NdSimE.whenE fun _ => NdSimE.throwError _ s s')
 
 /-- **`control ⇒ read`**: what the subject controls is in the subject's label (`PolicyWf`'s first clause), which it reads. Two lines, no premise. -/
-theorem controlRead {aag : PASA L} {σ : State Unit} (hp : PasRefined aag σ) {y : ObjRef}
+theorem controlRead {aag : PASA L} {σ : State Z} (hp : PasRefined aag σ) {y : ObjRef}
     (h : (aag.subject, Auth.control, aag.objAbs y) ∈ aag.policy) : aag.canRead y := by
   show SubjectReads aag.policy aag.subject (aag.objAbs y)
   rw [← hp.wf.1 _ h]
@@ -86,24 +86,24 @@ theorem NdSimE.bind_ret {S ε α β : Type} {a : α} {f : α → NonDetE S ε β
 macro "nd_sub" : tactic => `(tactic| (refine NdSimE.bind_ret ?_; try dsimp only))
 macro "nd_fin" : tactic => `(tactic| first | exact NdSimE.returnOk _ _ _ | exact NdSimE.throwError _ _ _)
 
-theorem rangeCheck_sim {s s' : State Unit} (v a b : Word) : NdSimE (Fl4SpecA64.rangeCheck v a b : SEMonad Unit Unit) s s' :=
+theorem rangeCheck_sim {s s' : State Z} (v a b : Word) : NdSimE (Fl4SpecA64.rangeCheck v a b : SEMonad Z Unit) s s' :=
   NdSimE.unlessE fun _ => NdSimE.throwError _ s s'
 
 /-- The edge a held cap gives: the subject holds `c` in an owned slot, so it has the authority `c` confers over the objects `c` names. -/
-theorem heldCap_edge {aag : PASA L} {s : State Unit} (hp : PasRefined aag s) {ptr : CslotPtr} {c : Cap}
+theorem heldCap_edge {aag : PASA L} {s : State Z} (hp : PasRefined aag s) {ptr : CslotPtr} {c : Cap}
     (hown : aag.objAbs ptr.1 = aag.subject) (hcs : capsOfState s ptr = some c) {y : ObjRef} {a : Auth}
     (hy : y ∈ objRefsAc c) (ha : a ∈ capAuthConferred c) : (aag.subject, a, aag.objAbs y) ∈ aag.policy := by
   have := hp.objs ptr.1 a y (StateObjsToPolicy.caps ptr c y a hcs hy ha)
   rwa [hown] at this
 
 /-- A held thread cap confers `control`: the thread is readable. -/
-theorem heldThread_read {aag : PASA L} {s : State Unit} (hp : PasRefined aag s) {ptr : CslotPtr} {t : ObjRef}
+theorem heldThread_read {aag : PASA L} {s : State Z} (hp : PasRefined aag s) {ptr : CslotPtr} {t : ObjRef}
     (hown : aag.objAbs ptr.1 = aag.subject) (hcs : capsOfState s ptr = some (.threadCap t)) : aag.canRead t :=
   controlRead hp (heldCap_edge hp hown hcs (by simp [objRefsAc, objRefs]) (by simp [capAuthConferred]))
 
 /-- **`hirq` derived**: holding the IRQ control cap gives `control` over every IRQ label (`StateIrqsToPolicy.controlled`), which stays in the subject's label
 (`PolicyWf`'s first clause), which it reads. -/
-theorem irqControl_read {aag : PASA L} {s : State Unit} (hp : PasRefined aag s) {ptr : CslotPtr}
+theorem irqControl_read {aag : PASA L} {s : State Z} (hp : PasRefined aag s) {ptr : CslotPtr}
     (hown : aag.objAbs ptr.1 = aag.subject) (hcs : capsOfState s ptr = some .irqControlCap) (irq : Irq) : aag.canReadIrq irq := by
   have h := hp.irqs _ _ _ (StateIrqsToPolicy.controlled ptr .irqControlCap irq hcs (by simp [capIrqsControlled]))
   rw [hown] at h
@@ -112,12 +112,12 @@ theorem irqControl_read {aag : PASA L} {s : State Unit} (hp : PasRefined aag s) 
   exact SubjectReads.lrefl
 
 /-- A held scheduling-context cap confers `control`. -/
-theorem heldSc_read {aag : PASA L} {s : State Unit} (hp : PasRefined aag s) {ptr : CslotPtr} {sc : ObjRef} {b : Nat}
+theorem heldSc_read {aag : PASA L} {s : State Z} (hp : PasRefined aag s) {ptr : CslotPtr} {sc : ObjRef} {b : Nat}
     (hown : aag.objAbs ptr.1 = aag.subject) (hcs : capsOfState s ptr = some (.schedContextCap sc b)) : aag.canRead sc :=
   controlRead hp (heldCap_edge hp hown hcs (by simp [objRefsAc, objRefs]) (by simp [capAuthConferred]))
 
 /-- A held notification cap confers `ntfnBind` unconditionally (`capRightsToAuth`), and `SubjectReads.ntfnBind` (C0) reads the notification. -/
-theorem heldNtfn_read {aag : PASA L} {s : State Unit} (hp : PasRefined aag s) {ptr : CslotPtr} {n : ObjRef} {b : Badge} {r : CapRights}
+theorem heldNtfn_read {aag : PASA L} {s : State Z} (hp : PasRefined aag s) {ptr : CslotPtr} {n : ObjRef} {b : Badge} {r : CapRights}
     (hown : aag.objAbs ptr.1 = aag.subject) (hcs : capsOfState s ptr = some (.notificationCap n b r)) : aag.canRead n :=
   SubjectReads.ntfnBind (heldCap_edge hp hown hcs (a := .ntfnBind) (by simp [objRefsAc, objRefs]) (by simp [capAuthConferred, capRightsToAuth]))
 
