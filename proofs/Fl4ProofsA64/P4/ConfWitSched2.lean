@@ -4,6 +4,7 @@ P4 (DESIGN.md §9), confidentiality **freeze-gate witnesses for Slice C, part 2*
 `scAndTimer_witness`: on the pair, the current context `7` is the thread's own, nothing is to be reprogrammed: both runs leave the state alone, and `scAndTimer_rr` holds there.
 -/
 import Fl4ProofsA64.P4.ConfWitSched
+import Fl4ProofsA64.P4.ConfSchedSw
 
 namespace Fl4ProofsA64.P4
 
@@ -186,6 +187,213 @@ theorem sc_ex {σ : State DetExt} (hk1 : σ.kheap 1 = some (.tcb tLo)) (hk7 : σ
     ((swS_k (by decide)).trans hk1) hct (by simp [swT, cmS, updK_kheap]) (by simp [scL, scT])
     (hq.imp (fun h => h) fun ⟨h, tc, sc8, n8, a, b, c, d⟩ => ⟨h, tc, sc8, n8, (swS_k (by decide)).trans a, b, (swS_k (by decide)).trans c, d⟩)
   exact ⟨_, bind_mem' ⟨y, hy, Set.mem_singleton _⟩⟩
+
+/-! ### The outcomes of `awaken` and `checkDomainTime` on the pair -/
+
+theorem rd_out {x : Unit × State DetExt} (hx : x ∈ ((tcbReleaseDequeue : SMonad DetExt Unit) (sS true)).1) : x = ((), sA) := by
+  unfold tcbReleaseDequeue at hx
+  obtain ⟨y1, h1, hx⟩ := bind_mem hx
+  obtain rfl : y1 = ((sS true).releaseQueue, sS true) := h1
+  obtain ⟨y2, h2, hx⟩ := bind_mem hx
+  obtain rfl : y2 = ((), sS true) := h2.2
+  obtain ⟨y3, h3, hx⟩ := bind_mem hx
+  have e : the (sS true).releaseQueue.head? = 3 := rfl
+  dsimp only at h3 hx
+  rw [e] at h3 hx
+  rw [tcbReleaseRemove_eq, if_pos ⟨by simp [sS_rq], rfl⟩] at h3
+  obtain rfl : y3 = ((), relDeq (sS true) 3 true) := Set.mem_singleton_iff.mp h3
+  have hn : NoSwitch (relDeq (sS true) 3 true) := fun p h => by
+    have : (relDeq (sS true) 3 true).schedulerAction = .resumeCurThread := rfl
+    rw [this] at h
+    cases h
+  have hk : (relDeq (sS true) 3 true).kheap 3 = some (.tcb tHi) := sS_k3 true
+  rw [possibleSwitchTo_eq hk hn] at hx
+  exact Set.mem_singleton_iff.mp hx
+
+theorem aw_out_true {x : Unit × State DetExt} (hx : x ∈ ((awaken : SMonad DetExt Unit) (sS true)).1) : x = ((), sA) := by
+  cases (show NonDet.WhileResults _ _ () (sS true) x from hx) with
+  | done h => exact absurd sS_C h
+  | step hc hb hr =>
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (rd_out hb)
+    cases hr with
+    | done _ => rfl
+    | step hc2 _ _ => exact absurd hc2 (cond_nil sA_rq)
+
+theorem aw_out_false {x : Unit × State DetExt} (hx : x ∈ ((awaken : SMonad DetExt Unit) (sS false)).1) : x = ((), sS false) :=
+  (whileLoop_stop sS_notC).1 hx
+
+theorem chk_mem' {σ : State DetExt} (h : isCurDomainExpired σ = false) : ((), σ) ∈ ((checkDomainTime : SMonad DetExt Unit) σ).1 := by
+  unfold checkDomainTime
+  refine bind_mem' ⟨(isCurDomainExpired σ, σ), Set.mem_singleton _, ?_⟩
+  dsimp only
+  rw [h]
+  unfold NonDet.when
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  exact Set.mem_singleton _
+
+theorem chk_out {σ : State DetExt} (h : isCurDomainExpired σ = false) {x : Unit × State DetExt}
+    (hx : x ∈ ((checkDomainTime : SMonad DetExt Unit) σ).1) : x = ((), σ) := by
+  unfold checkDomainTime at hx
+  obtain ⟨y, hy, hx⟩ := bind_mem hx
+  obtain rfl : y = (isCurDomainExpired σ, σ) := hy
+  dsimp only at hx
+  rw [h] at hx
+  unfold NonDet.when at hx
+  simp only [Bool.false_eq_true, ↓reduceIte] at hx
+  exact Set.mem_singleton_iff.mp hx
+
+/-! ### Facts about `sA` -/
+
+theorem sA_eq : sA = rqMap (relDeq (sS true) 3 true) tHi.tcbDomain tHi.tcbPriority (tcbSchedEnqueue 3) := by
+  have c1 : tHi.tcbSchedContext ≠ none ∧ (3 : ObjRef) ∉ (relDeq (sS true) 3 true).releaseQueue :=
+    ⟨by simp [tHi, tcbF], by simp [relDeq, tcbSchedDequeue, sS_rq]⟩
+  have c2 : tHi.tcbDomain ≠ (relDeq (sS true) 3 true).curDomain := lo_ne_hi.symm
+  unfold sA swStep
+  rw [if_pos c1, if_pos c2]
+
+theorem sA_f : sA.kheap = (sS true).kheap ∧ sA.curThread = 1 ∧ sA.curSc = 7 ∧ sA.idleThread = idleThreadPtr ∧ sA.curDomain = loD ∧
+    sA.domainTime = 3 ∧ sA.archState = (sS true).archState ∧ sA.schedulerAction = .resumeCurThread ∧ sA.reprogramTimer = true ∧ sA.consumedTime = 0 := by
+  rw [sA_eq]
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem sA_noexp : isCurDomainExpired sA = false := by simp [isCurDomainExpired, sA_f.2.2.2.2.2.1]
+
+theorem silentI : Silent wAagS ExL.lo idleThreadPtr :=
+  have nr : ¬ wAagS.canRead idleThreadPtr := fun h => by
+    have := gD_reads (d := wAagS.objAbs idleThreadPtr) h
+    simp [wAagS] at this
+  ⟨nr, fun h => nr (by have := gD_reads (d := wAagS.objAbs idleThreadPtr) h.2; simp [wAagS] at this)⟩
+
+theorem chq_S (b : Bool) : ChQ wAagS ExL.lo (sS b) where
+  dom := (sS_awInv b).dom
+  qdom d p t h := absurd h (List.not_mem_nil)
+  sw := ⟨rfl, fun a x hk => by
+    rcases sS_tcb hk with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp [tLo, tHi, tcbF, defaultTcb, defaultArchTcb]⟩
+  fpu x h := by cases h
+  idle := silentI
+
+theorem chq_A : ChQ wAagS ExL.lo sA := by
+  rw [sA_eq]
+  have h := chq_S true
+  exact ChQ.rqMap (σ := relDeq (sS true) 3 true) ⟨h.dom, h.qdom, h.sw, h.fpu, h.idle⟩ (show (relDeq (sS true) 3 true).kheap 3 = some (.tcb tHi) from sS_k3 true) (tcbSchedEnqueue 3) (fun q z hz => enq_sub hz)
+
+theorem sched1 {σ : State DetExt} (hk1 : σ.kheap 1 = some (.tcb tLo)) (hk7 : σ.kheap 7 = some (.schedContext scL 0))
+    (hr : (1 : ObjRef) ∉ σ.releaseQueue) : schedulable 1 σ = true := by
+  have h1 : σ.kheap 1#64 = some (.tcb tLo) := hk1
+  have h7 : σ.kheap 7#64 = some (.schedContext scL 0) := hk7
+  have hr' : (1#64 : ObjRef) ∉ σ.releaseQueue := hr
+  unfold schedulable
+  simp [optPred, optMapSome, optMap, tcbsOf, tcbsOfKh, scsOf, scsOfKh, Fl4SpecA64.tcbOf, Fl4SpecA64.scOf, h1, h7, hr', tLo, tcbF, runnable, scActive, scL, scT, activeSc]
+
+theorem sA_k : sA.kheap = (sS true).kheap := sA_f.1
+theorem sA_ct : sA.curThread = 1 := sA_f.2.1
+theorem sA_cs : sA.curSc = 7 := sA_f.2.2.1
+theorem sA_id : sA.idleThread = idleThreadPtr := sA_f.2.2.2.1
+theorem sA_cd : sA.curDomain = loD := sA_f.2.2.2.2.1
+theorem sA_sa' : sA.schedulerAction = .resumeCurThread := sA_f.2.2.2.2.2.2.2.1
+theorem sA_rp : sA.reprogramTimer = true := sA_f.2.2.2.2.2.2.2.2.1
+theorem sA_cons : sA.consumedTime = 0 := sA_f.2.2.2.2.2.2.2.2.2
+
+theorem hcls_w : ∀ d, wAagS.canReadDomain d ∨ DomSil wAagS ExL.lo d := fun d => by
+  rcases eq_or_ne d hiD with h | h
+  · have hd : wAagS.domainAbs d = {ExL.hi} := if_pos h
+    refine Or.inr ⟨fun ⟨l, hl, hr⟩ => ?_, fun ⟨_, l', hl', hr⟩ => ?_⟩
+    · rw [hd] at hl
+      have := gD_reads hr
+      rw [show l = ExL.hi from hl] at this; cases this
+    · rw [hd] at hl'
+      have := gD_reads hr
+      rw [show l' = ExL.hi from hl'] at this; cases this
+  · have hd : wAagS.domainAbs d = {ExL.lo} := if_neg h
+    exact Or.inl ⟨ExL.lo, by rw [hd]; exact Set.mem_singleton _, SubjectReads.lrefl⟩
+
+/-! ### The hooks of `schedule_rr` on the outcomes -/
+
+theorem sch_eq : schedulable 1 sA = schedulable 1 (sS false) :=
+  (sched1 (by rw [sA_k]; exact sS_k1 true) (by rw [sA_k]; exact sS_k7 true) (by rw [sA_rq]; simp)).trans
+    (sched1 (sS_k1 false) (sS_k7 false) (by rw [sS_rq]; decide)).symm
+
+theorem chk_pre : ChkPre wAagS ExL.lo sA (sS false) :=
+  ⟨fun p x hk => (sS_awInv true).dom p x (by rw [sA_k] at hk; exact hk), (sS_awInv false).dom,
+    (fun p h => by rw [sA_sa'] at h; cases h), (fun p x sc h => by rw [sA_sa'] at h; cases h)⟩
+
+theorem arm_pre : ArmPreF wAagS ExL.lo sA (sS false) where
+  ct := Or.inl ⟨by rw [sA_ct]; rfl, Or.inl (by rw [sA_ct]; exact canRead_lo (Or.inl rfl))⟩
+  qs := chq_A
+  qt := chq_S false
+  idle := sA_id.trans rfl
+  cur := ⟨tLo, tLo, by rw [sA_ct, sA_k]; exact sS_k1 true, by rw [sA_ct]; exact sS_k1 false,
+    Or.inl ⟨by rw [sA_ct]; exact canRead_lo (Or.inl rfl), by rw [sA_ct]; exact sch_eq, rfl⟩⟩
+  bb := by rw [sA_ct]; exact sch_eq
+  cds := ⟨tLo, by rw [sA_ct, sA_k]; exact sS_k1 true, Or.inr (by rw [sA_cd]; rfl)⟩
+  cdt := ⟨tLo, sS_k1 false, Or.inr rfl⟩
+  sw p h := by rw [sA_sa'] at h; cases h
+  swt p h := by rw [sS_sa] at h; cases h
+  nz h := absurd (sA_sa'.trans (sS_sa false).symm) (h.elim id fun ⟨p, h⟩ => by rw [sA_sa'] at h; cases h)
+  diff h := absurd (sA_sa'.trans (sS_sa false).symm) h
+
+theorem sc_pre : ScPre wAagS ExL.lo sA (sS false) :=
+  ⟨tLo, tLo, 7, 7, by rw [sA_ct, sA_k]; exact sS_k1 true, sS_k1 false, rfl, rfl,
+    Or.inl ⟨by rw [sA_ct]; rfl, by rw [sA_ct]; exact canRead_lo (Or.inl rfl), canRead_lo (Or.inr rfl)⟩,
+    Or.inl ⟨by rw [sA_cs]; exact canRead_lo (Or.inr rfl), by rw [sA_cs]; rfl⟩,
+    fun sc n h => by rw [sA_k, sS_k7] at h; exact (KernelObject.schedContext.inj (Option.some.inj h)).1 ▸ rfl,
+    fun sc n h => by rw [sS_k7] at h; exact (KernelObject.schedContext.inj (Option.some.inj h)).1 ▸ rfl,
+    ⟨fun _ => Or.inl rfl, fun _ => Or.inl sA_rp⟩⟩
+
+theorem sch_ex {σ w : State DetExt} (ha : ((), w) ∈ ((awaken : SMonad DetExt Unit) σ).1) (hc : ((), w) ∈ ((checkDomainTime : SMonad DetExt Unit) w).1)
+    (hsa : w.schedulerAction = .resumeCurThread) (hs : ∃ z, z ∈ ((scAndTimer : SMonad DetExt Unit) w).1) :
+    ∃ x, x ∈ ((schedule : SMonad DetExt Unit) σ).1 := by
+  unfold schedule
+  refine ex_bind ((), w) ha ?_
+  dsimp only
+  refine ex_bind ((), w) hc ?_
+  dsimp only
+  refine ex_bind (w.curThread, w) (Set.mem_singleton _) ?_
+  dsimp only
+  refine ex_bind (schedulable w.curThread w, w) (Set.mem_singleton _) ?_
+  dsimp only
+  refine ex_bind (w.schedulerAction, w) (Set.mem_singleton _) ?_
+  dsimp only
+  simp only [hsa]
+  exact hs
+
+/-- **`schedule_rr` on the asynchronous wake-up pair**: run `sS true` wakes the hidden thread `3` (`sA`), run `sS false` does not; both have a non-empty outcome set. -/
+theorem schedule_witness : ∃ x y : Unit × State DetExt, x ∈ ((schedule : SMonad DetExt Unit) (sS true)).1 ∧ y ∈ ((schedule : SMonad DetExt Unit) (sS false)).1 ∧
+    SchedEq wAagS x.2 y.2 ∧ AffectsEquiv wAagS ExL.lo x.2 y.2 ∧ x.2.schedulerAction = .resumeCurThread ∧ y.2.schedulerAction = .resumeCurThread ∧
+      CtOut wAagS ExL.lo x.2.curThread y.2.curThread := by
+  have awT : ((), sA) ∈ ((awaken : SMonad DetExt Unit) (sS true)).1 :=
+    NonDet.WhileResults.step sS_C rd_mem (NonDet.WhileResults.done (cond_nil sA_rq))
+  have awF : ((), sS false) ∈ ((awaken : SMonad DetExt Unit) (sS false)).1 := (whileLoop_stop sS_notC).2 rfl
+  obtain ⟨x, hx⟩ := sch_ex awT (chk_mem' sA_noexp) sA_sa'
+    (sc_ex (by rw [sA_k]; exact sS_k1 true) (by rw [sA_k]; exact sS_k7 true) sA_ct sA_cs sA_rp sA_cons (Or.inl sA_rq))
+  obtain ⟨y, hy⟩ := sch_ex awF (chk_mem' (sS_noexp false)) (sS_sa false)
+    (sc_ex (sS_k1 false) (sS_k7 false) rfl rfl rfl rfl (Or.inr ⟨sS_rq false, tHi, scH false, 0, sS_k3 false, rfl, sS_k8 false, by simp [scH, scT]⟩))
+  have hSc : ∀ u ∈ ((awaken : SMonad DetExt Unit) (sS true)).1, ∀ v ∈ ((awaken : SMonad DetExt Unit) (sS false)).1,
+      ∀ u' ∈ ((checkDomainTime : SMonad DetExt Unit) u.2).1, ∀ v' ∈ ((checkDomainTime : SMonad DetExt Unit) v.2).1,
+      ∀ z ∈ (armK (fun _ => pure ()) u'.2.curThread (schedulable u'.2.curThread u'.2) u'.2.schedulerAction u'.2).1,
+      ∀ z' ∈ (armK (fun _ => pure ()) v'.2.curThread (schedulable v'.2.curThread v'.2) v'.2.schedulerAction v'.2).1, ScPre wAagS ExL.lo z.2 z'.2 :=
+    fun u hu v hv u' hu' v' hv' z hz z' hz' => by
+      obtain rfl := aw_out_true hu
+      obtain rfl := aw_out_false hv
+      obtain rfl := chk_out sA_noexp hu'
+      obtain rfl := chk_out (sS_noexp false) hv'
+      dsimp only at hz hz'
+      rw [sA_sa'] at hz
+      rw [sS_sa] at hz'
+      obtain rfl := Set.mem_singleton_iff.mp hz
+      obtain rfl := Set.mem_singleton_iff.mp hz'
+      exact sc_pre
+  refine ⟨x, y, hx, hy, schedule_rr wAagS ExL.lo sS_awRel wAagS_wfNI.distinct hcls_w ?_ ?_ hSc hx hy⟩
+  · intro u hu v hv
+    obtain rfl := aw_out_true hu
+    obtain rfl := aw_out_false hv
+    exact chk_pre
+  · intro u hu v hv u' hu' v' hv'
+    obtain rfl := aw_out_true hu
+    obtain rfl := aw_out_false hv
+    obtain rfl := chk_out sA_noexp hu'
+    obtain rfl := chk_out (sS_noexp false) hv'
+    exact arm_pre
 
 end
 
