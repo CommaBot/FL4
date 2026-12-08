@@ -374,7 +374,7 @@ theorem sendIpc_donate_core_gen {L : Type} {aag : PASA L} {l : L} {Q : Auth → 
   have Sw : ∀ o, (o = nIdle ∨ o = nAct) → WitSt (donM 1 (jS (fSend none o))) := fun o ho =>
     donM_witSt (jS_witSt (hok o ho)) (k1_of _) (by decide)
   have Gw : ∀ o, (o = nIdle ∨ o = nAct) → Good Q (donM 1 (jS (fSend none o))) := fun o ho =>
-    (jS_good (Q := Q) (fun _ _ _ h => nomatch h) (fun _ _ _ h => by cases h) (tiF_run 1) (tiF_rcv none hq)).donM (k1_of _) (by decide)
+    (jS_good (Q := Q) (f := fSend none o) (fun _ _ _ h => nomatch h) (fun _ _ _ h => by cases h) (tiF_run 1) (tiF_rcv none hq)).donM (k1_of _) (by decide)
       (by decide)
   have Rw : ∀ o, (o = nIdle ∨ o = nAct) → PasRefined aag (donM 1 (jS (fSend none o))) := fun o ho => A.refined _ (Sw o ho) (Gw o ho)
   have P := jS_pair_gen aag l A.lsub A.hidden (fSend none nIdle) pair_ne
