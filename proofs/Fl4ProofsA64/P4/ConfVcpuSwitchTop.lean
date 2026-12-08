@@ -155,6 +155,54 @@ theorem flush_rr {L : Type} (aag : PASA L) (l : L) (vr : ObjRef) (en : Bool) (hc
   obtain ⟨_, hI', hA', ia, ib⟩ := vcpuSave_rrk hc s t hI hA hs ht u hu v hv
   exact inval_rr aag l (some (vr, en)) hI' hA' ia.1 ib.1 hx2 hy2
 
+/-- State premises of `vcpuSwitch v`: the current VCPU is `c`, [S] `VTimerSt`, `n` list registers, the VCPUs involved are VCPU objects. -/
+def SwP (st : IrqState) (n : Nat) (v : Option ObjRef) (c : Option (ObjRef × Bool)) (σ : State DetExt) : Prop :=
+  σ.archState.armCurrentVcpu = c ∧ VTimerSt st σ ∧ σ.archState.armGicvcpuNumlistregs = n ∧
+    (∀ vr en, c = some (vr, en) → ∃ g, vcpuAt σ vr = some g) ∧ ∀ new, v = some new → ∃ g, vcpuAt σ new = some g
+
+/-- **`vcpuSwitch`** respects `ReadsEquiv`/`AffectsEquiv`: both runs start with the same current VCPU `c`; the VCPUs involved are readable. -/
+theorem vcpuSwitch_rr {L : Type} (aag : PASA L) (l : L) (v : Option ObjRef) (c : Option (ObjRef × Bool)) (st : IrqState) (n : Nat) (h64 : n ≤ 2 ^ 64)
+    (hr : ∀ vr en, c = some (vr, en) → aag.canRead vr) (hn : ∀ new, v = some new → aag.canRead new) {s t : State DetExt}
+    (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : SwP st n v c s) (ht : SwP st n v c t)
+    {x y : Unit × State DetExt} (hx : x ∈ ((vcpuSwitch v : SMonad DetExt Unit) s).1) (hy : y ∈ ((vcpuSwitch v : SMonad DetExt Unit) t).1) :
+    ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  unfold vcpuSwitch at hx hy
+  rcases v with _ | new <;> rcases c with _ | ⟨vr, en⟩
+  all_goals
+    dsimp only at hx hy
+    obtain ⟨a, ha, hx1⟩ := bind_mem hx
+    obtain ⟨b, hb, hy1⟩ := bind_mem hy
+    obtain rfl : a = (s.archState.armCurrentVcpu, s) := ha
+    obtain rfl : b = (t.archState.armCurrentVcpu, t) := hb
+    rw [hs.1] at hx1; rw [ht.1] at hy1
+    dsimp only at hx1 hy1
+  · obtain rfl : x = ((), s) := hx1
+    obtain rfl : y = ((), t) := hy1
+    exact ⟨hI, hA⟩
+  · by_cases e : en = true
+    · subst e; unfold NonDet.when at hx1 hy1; rw [if_pos rfl] at hx1 hy1
+      obtain ⟨u, hu, hx2⟩ := bind_mem hx1; obtain ⟨w, hw, hy2⟩ := bind_mem hy1
+      obtain rfl : x = ((), u.2) := hx2; obtain rfl : y = ((), w.2) := hy2
+      exact disableSet_rr aag l vr (hr vr true rfl) n hI hA ⟨hs.1, hs.2.2.1, hs.2.2.2.1 vr true rfl⟩ ⟨ht.1, ht.2.2.1, ht.2.2.2.1 vr true rfl⟩ hu hw
+    · unfold NonDet.when at hx1 hy1; rw [if_neg e] at hx1 hy1
+      obtain ⟨u, hu, hx2⟩ := bind_mem hx1; obtain ⟨w, hw, hy2⟩ := bind_mem hy1
+      obtain rfl : u = ((), s) := hu; obtain rfl : w = ((), t) := hw
+      obtain rfl : x = ((), s) := hx2; obtain rfl : y = ((), t) := hy2
+      exact ⟨hI, hA⟩
+  · exact restoreSet_rr aag l new (hn new rfl) st n h64 hI hA ⟨hs.2.1, hs.2.2.1, hs.2.2.2.2 new rfl⟩ ⟨ht.2.1, ht.2.2.1, ht.2.2.2.2 new rfl⟩ hx1 hy1
+  · by_cases e : vr = new
+    · subst e; rw [if_neg (by simp)] at hx1 hy1
+      by_cases b : en = true
+      · unfold NonDet.when at hx1 hy1; rw [if_neg (by simp [b])] at hx1 hy1
+        obtain rfl : x = ((), s) := hx1
+        obtain rfl : y = ((), t) := hy1
+        exact ⟨hI, hA⟩
+      · obtain rfl : en = false := by simpa using b
+        unfold NonDet.when at hx1 hy1; rw [if_pos (by simp)] at hx1 hy1
+        exact sameSet_rr aag l vr (hr vr false rfl) st n hI hA ⟨⟨hs.1, hs.2.2.1, hs.2.2.2.1 vr false rfl⟩, hs.2.1⟩ ⟨⟨ht.1, ht.2.2.1, ht.2.2.2.1 vr false rfl⟩, ht.2.1⟩ hx1 hy1
+    · rw [if_pos e] at hx1 hy1
+      exact diffSet_rr aag l vr new en (hr vr en rfl) (hn new rfl) e st n h64 hI hA ⟨⟨hs.1, hs.2.2.1, hs.2.2.2.1 vr en rfl⟩, hs.2.1, hs.2.2.2.2 new rfl⟩ ⟨⟨ht.1, ht.2.2.1, ht.2.2.2.1 vr en rfl⟩, ht.2.1, ht.2.2.2.2 new rfl⟩ hx1 hy1
+
 end
 
 end Fl4ProofsA64.P4
