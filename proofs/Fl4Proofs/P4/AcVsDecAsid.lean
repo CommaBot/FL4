@@ -264,13 +264,13 @@ theorem decodeAsidPool_facts {σ s' : State Unit} {label : Data} {args : List Da
   | _ => thr h
 
 /-- **The ASID-pool arm** (assign): decode followed by perform keeps `Integrity` and `PasRefined`. Premises: the held pool cap and PML4 cap, `VsCapsA`, and the two ASID-table
-facts `hinj` (injectivity on pools, `PoolInj.tab`) and `hfac` (`asidAbs` factors through the high and low bits), both on the entry layer's list. -/
+facts `hinj` (`AsidTabInj`, `[J-asid-inj]`) and `hfac` (`AsidAbsClass`, a policy well-formedness), both on the entry layer's list. -/
 theorem asidPool_decode_perform {σ s' σp : State Unit} {t0 : ObjRef} (C : Carry t0 σ σp) (hpp : PasRefined aag σp) {label : Data} {args : List Data} {xs : CapRef} {cte : CslotPtr} {p : ObjRef} {base : Asid}
     {ex : List (Cap × CslotPtr)} {inv : ArchInvocation} {i : AsidPoolInvocation} {y : Unit × State Unit}
     (hp : PasRefined aag σ) (hcte : HeldAt aag σ cte (.archObjectCap (.asidPoolCap p base)))
     (hx : ∀ c ∈ ex, HeldAt aag σ c.2 c.1) (hv : VsCapsA σ)
-    (hinj : ∀ hi hi' q, σ.archState.x64AsidTable hi = some q → σ.archState.x64AsidTable hi' = some q → hi = hi')
-    (hfac : ∀ a a', asidHighBitsOf a = asidHighBitsOf a' → asidLowBitsOf a = asidLowBitsOf a' → aag.asidAbs a = aag.asidAbs a')
+    (hinj : AsidTabInj σ)
+    (hfac : AsidAbsClass aag)
     (hdec : (Except.ok inv, s') ∈ ((archDecodeInvocation label args xs cte (.asidPoolCap p base) ex : SEMonad Unit ArchInvocation) σ).1)
     (hi : inv = .invokeASIDPool i) (hperf : y ∈ ((performAsidPoolInvocation i : SMonad Unit Unit) σp).1) :
     Integrity aag σp y.2 ∧ PasRefined aag y.2 := by

@@ -431,6 +431,20 @@ theorem PasRefined.of_poolAssign {σ σ' : State Z} {p0 : ObjRef} {f0 : AsidLowI
     · rw [hk, Function.update_of_ne hpp] at hf
       exact Or.inl ⟨by rw [← ha]; exact ht, f, hf, he⟩
 
+/-- **`AsidAbsClass`** (a well-formedness of the policy, not a `[J]`): the label `asidAbs` of an ASID depends only on its high 11 and low 9 bits, the bits
+that address the ASID table and the pool (`findVspaceForAsid`). A64 needs no such clause: there `asidRepLen = 16 = 9 + 7`, so the high and low bits determine the ASID
+(`asid_ext`, `AcVsAsidOk`). On x86 `asidRepLen = 64` and 44 bits do not enter the lookup, so `StateAsidsToPolicy.lookup` demands edges for every `Asid` that
+shares the entry, which needs one label for them all. Only about `aag`; every witness policy with a constant `asidAbs` satisfies it. -/
+def AsidAbsClass (aag : PASX L) : Prop :=
+  ∀ a a', asidHighBitsOf a = asidHighBitsOf a' → asidLowBitsOf a = asidLowBitsOf a' → aag.asidAbs a = aag.asidAbs a'
+
+/-- **`[J-asid-inj]`**: the ASID table is injective on pools (two high-bit entries never name the same pool). This is the x86 counterpart of A64's
+`JStage3EntryA.tabInj`, which A64 P3 carries in its entry record and every step keeps; the x86 P3 record `JAtZ` does not carry it (only the EPT-side
+`EptCore.PoolInj.tab`, in a different state type). It is therefore an entry-layer premise of P4, carried in from the P3 record; the witness discharges it
+concretely (the initial table is empty). Recorded in DESIGN §9 and the x86 PR body. -/
+def AsidTabInj (σ : State Z) : Prop :=
+  ∀ hi hi' q, σ.archState.x64AsidTable hi = some q → σ.archState.x64AsidTable hi' = some q → hi = hi'
+
 /-- **`performAsidPoolInvocation` (assign)** keeps `Integrity` and `PasRefined`: the PML4 cap gets its ASID (`setCap`), then the pool entry is stored.
 Premises (`[J-decode]` / `[J-asid]`): the slot holds an unmapped PML4 cap, the pool, the PML4 and the ASID are the subject's, the PML4's user half is empty
 (a fresh root), and every ASID addressing the pool entry has the subject's label (`hAbs` is derived: `hat` the table names the pool at the ASID's high bits, `[decode-out]`; `hinj` the ASID table is injective on pools,
@@ -442,8 +456,8 @@ theorem asidAssign_step {σ : State Z} (hp : PasRefined aag σ) {asid : Asid} {p
     (hpool : σ.kheap pool = some (.archObj (.asidPool f0))) (hrk : σ.kheap pml4Base = some (.archObj (.pageMapL4 fr)))
     (hrf : ∀ i, UserPml4 i → fr i = .invalidPML4E)
     (hat : σ.archState.x64AsidTable (asidHighBitsOf asid) = some pool)
-    (hinj : ∀ hi hi' q, σ.archState.x64AsidTable hi = some q → σ.archState.x64AsidTable hi' = some q → hi = hi')
-    (hfac : ∀ a a', asidHighBitsOf a = asidHighBitsOf a' → asidLowBitsOf a = asidLowBitsOf a' → aag.asidAbs a = aag.asidAbs a')
+    (hinj : AsidTabInj σ)
+    (hfac : AsidAbsClass aag)
     {y : Unit × State Z} (h : y ∈ ((performAsidPoolInvocation (.assign asid pool ctSlot) : SMonad Z Unit) σ).1) :
     Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
   have hAbs : ∀ a, σ.archState.x64AsidTable (asidHighBitsOf a) = some pool → asidLowBitsOf a = asidLowBitsOf asid →
