@@ -209,6 +209,67 @@ theorem v5s_virtTimer {vr : ObjRef} (hs : Silent aag l vr) (hM : v5s_SilVMasked 
   have act : Kp (v5s_F aag l σ0) (isIrqActive irqVTimerEvent : SMonad DetExt Bool) := Kp.bind (Kp.gets _) fun _ => Kp.pure _
   exact Kp.bind act (fun _ => Kp.bind (Kp.when (v5s_mask ht)) fun _ => v5s_restoreReg _) σ h y h1
 
+theorem v5s_enable {vr : ObjRef} (hs : Silent aag l vr) (hM : v5s_SilVMasked aag l σ0) (ht : VtM σ0) :
+    Kp (v5s_F aag l σ0) (vcpuEnable vr : SMonad DetExt Unit) := by
+  unfold vcpuEnable
+  exact Kp.bind (v5s_restoreReg _) fun _ => Kp.bind (v5s_restoreReg _) fun _ => Kp.bind Kp.getV fun _ =>
+    Kp.bind (v5s_mop (by v5s_mm)) fun _ => Kp.bind (v5s_restoreReg _) fun _ => v5s_virtTimer hs hM ht
+
+theorem v5s_restore {vr : ObjRef} (hs : Silent aag l vr) (hM : v5s_SilVMasked aag l σ0) (ht : VtM σ0) :
+    Kp (v5s_F aag l σ0) (vcpuRestore vr : SMonad DetExt Unit) := by
+  unfold vcpuRestore
+  exact Kp.bind (v5s_mop (by v5s_mm)) fun _ => Kp.bind (v5s_mop (by v5s_mm)) fun _ => Kp.bind Kp.getV fun _ =>
+    Kp.bind (Kp.pure _) fun _ => Kp.bind (Kp.gets _) fun _ => Kp.bind (Kp.pure _) fun _ => Kp.bind (v5s_mop (by v5s_mm)) fun _ =>
+    Kp.bind (Kp.mapMx _ fun _ _ => v5s_restoreReg _) fun _ => v5s_enable hs hM ht
+
+theorem v5s_setCur {c : Option (ObjRef × Bool)} (hc : ∀ w en, c = some (w, en) → Silent aag l w) :
+    Kp (v5s_F aag l σ0) (NonDet.modify fun s : State DetExt => { s with archState := { s.archState with armCurrentVcpu := c } }) :=
+  fun σ h y hy => by
+    obtain rfl : y = ((), { σ with archState := { σ.archState with armCurrentVcpu := c } }) := hy
+    obtain ⟨hk, ⟨K, v, mr, c', hσ⟩, _⟩ := h
+    subst hσ
+    exact ⟨hk, ⟨K, v, mr, c, rfl⟩, hc⟩
+
+/-- `vcpuSwitch` between silent VCPUs stays inside the silent frame. -/
+theorem v5s_switchF {v : Option ObjRef} (hv : ∀ new, v = some new → Silent aag l new) (hM : v5s_SilVMasked aag l σ0) (ht : VtM σ0) :
+    Kp (v5s_F aag l σ0) (vcpuSwitch v : SMonad DetExt Unit) := by
+  intro σ h x hx
+  have one : ∀ (w : ObjRef) (b : Bool), Silent aag l w → ∀ (w' : ObjRef) (en : Bool), some (w, b) = some (w', en) → Silent aag l w' :=
+    fun w b hw w' en e => by cases e; exact hw
+  unfold vcpuSwitch at hx
+  rcases v with _ | new <;> dsimp only at hx <;> obtain ⟨a, ha, h1⟩ := bind_mem hx <;>
+    obtain rfl : a = (σ.archState.armCurrentVcpu, σ) := ha <;> dsimp only at h1 <;>
+    obtain ⟨c, hc⟩ : ∃ c, σ.archState.armCurrentVcpu = c := ⟨_, rfl⟩ <;> rw [hc] at h1 <;>
+    rcases c with _ | ⟨vr, en⟩ <;> dsimp only at h1
+  · exact Kp.pure _ σ h x h1
+  · have hs := h.2.2 vr en hc
+    exact Kp.bind (Kp.when (Kp.bind (v5s_disable (fun _ e => by cases e; exact hs) ht) fun _ => v5s_setCur (one vr false hs)))
+      (fun _ => Kp.pure _) σ h x h1
+  · have hn := hv new rfl
+    exact Kp.bind (v5s_restore hn hM ht) (fun _ => v5s_setCur (one new true hn)) σ h x h1
+  · have hn := hv new rfl
+    have hs := h.2.2 vr en hc
+    by_cases e : vr ≠ new
+    · rw [if_pos e] at h1
+      exact Kp.bind (v5s_save hs) (fun _ => Kp.bind (v5s_restore hn hM ht) fun _ => v5s_setCur (one new true hn)) σ h x h1
+    · rw [if_neg e] at h1
+      exact Kp.when (Kp.bind (v5s_mop (by v5s_mm)) fun _ => Kp.bind (v5s_enable hn hM ht) fun _ => v5s_setCur (one new true hn)) σ h x h1
+
+/-- **A silent `vcpuSwitch`** is invisible to the subject and to `l`, and keeps the silent-domain facts. -/
+theorem v5s_vcpuSwitch_silent {σ : State DetExt} {v : Option ObjRef} (hv : ∀ new, v = some new → Silent aag l new)
+    (hc : ∀ w en, σ.archState.armCurrentVcpu = some (w, en) → Silent aag l w) (hM : v5s_SilVMasked aag l σ) (ht : VtM σ)
+    {x : Unit × State DetExt} (hx : x ∈ ((vcpuSwitch v : SMonad DetExt Unit) σ).1) :
+    (ReadsEquiv aag σ x.2 ∧ AffectsEquiv aag l σ x.2) ∧ VtM x.2 ∧ v5s_SilVMasked aag l x.2 ∧
+      ∀ w en, x.2.archState.armCurrentVcpu = some (w, en) → Silent aag l w := by
+  have h := v5s_switchF hv hM ht σ (v5s_F.refl hc) x hx
+  refine ⟨h.equiv hc, ?_, fun w g hw hg => ?_, h.2.2⟩
+  · obtain ⟨K, vs, mr, c, e⟩ := h.2.1
+    rw [e]; exact ht
+  · rcases h.1 w with r | ⟨_, g0, g', h0, h2, h3⟩
+    · exact hM w g hw (by simpa only [vcpuAt, r] using hg)
+    · obtain rfl : g' = g := by simpa [vcpuAt, h2] using hg
+      rw [h3]; exact hM w g0 hw (by simp [vcpuAt, h0])
+
 end
 
 end Fl4ProofsA64.P4
