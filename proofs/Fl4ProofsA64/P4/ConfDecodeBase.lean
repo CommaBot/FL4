@@ -1,0 +1,55 @@
+/-
+P4 (DESIGN.md §9), confidentiality **C4 decode, base** (l4v `decode_invocation_reads_respects`' helpers): the combinators and leaves
+every decoder uses beyond C3i's.
+
+A decoder (`decodeX args cap …`, `SEMonad`) is read-only and deterministic, so its `reads_respects` is `NdSimE (decodeX …) s s'` for two
+`ReadsEquiv`-related states (as the CSpace lookups of C3i): the same result or error in both. The invoking thread's arguments and the caps it
+passes are the same in both runs (registers of an owned thread; caps read from its owned slots), the premises of each decoder say so
+(`hcap`, `hex`: as in the integrity side, `decodeCnodeInvocation_auth`). What a decoder **reads** besides the slots it walks is the target
+object of the cap it was given: `controlRead` derives "the subject controls `y` ⇒ the subject reads `y`" from `PolicyWf` (control stays in one
+label), with no extra premise.
+
+* `NdSimE.unlessE`, `getCap_sim` (a slot of an owned object), `ensureEmpty_sim`, `NdSimE.opt` (a pure `Option` throw);
+* `controlRead`: `(subject, control, objAbs y) ∈ policy → canRead y` under `PolicyWfNI`.
+
+No premises. No [J]/[P]/[W].
+-/
+import Fl4ProofsA64.P4.ConfDerive
+import Fl4ProofsA64.P4.ConfLookup
+
+namespace Fl4ProofsA64.P4
+
+open Fl4AcBase Fl4SpecA64 Fl4Spec
+open Classical
+
+noncomputable section
+
+variable {L : Type}
+
+theorem NdSimE.unlessE {S ε : Type} {P : Prop} [Decidable P] {m : NonDetE S ε Unit} {s s' : S} (h : ¬P → NdSimE m s s') :
+    NdSimE (NonDetE.unlessE P m) s s' := by
+  unfold NonDetE.unlessE
+  by_cases hP : P
+  · rw [if_pos hP]; exact NdSim.pure _ s s'
+  · rw [if_neg hP]; exact h hP
+
+/-- `getCap` of a slot of an owned object. -/
+theorem getCap_sim (aag : PASA L) (l : L) {s s' : State Unit} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s') {slot : CslotPtr}
+    (hown : aag.objAbs slot.1 = aag.subject) : NdSim (getCap slot : SMonad Unit Cap) s s' :=
+  NdSim.ofGetCap slot (kheap_eq_of_obs hI hA (Or.inl (canRead_of_owned hown)))
+
+theorem ensureEmpty_sim (aag : PASA L) (l : L) {s s' : State Unit} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s') {slot : CslotPtr}
+    (hown : aag.objAbs slot.1 = aag.subject) : NdSimE (ensureEmpty (Z := Unit) slot : SEMonad Unit Unit) s s' := by
+  unfold ensureEmpty
+  exact NdSimE.bind (NdSimE.liftE (getCap_sim aag l hI hA hown)) (fun _ _ => NdSimE.whenE fun _ => NdSimE.throwError _ s s')
+
+/-- **`control ⇒ read`**: what the subject controls is in the subject's label (`PolicyWf`'s first clause), which it reads. Two lines, no premise. -/
+theorem controlRead {aag : PASA L} {σ : State Unit} (hp : PasRefined aag σ) {y : ObjRef}
+    (h : (aag.subject, Auth.control, aag.objAbs y) ∈ aag.policy) : aag.canRead y := by
+  show SubjectReads aag.policy aag.subject (aag.objAbs y)
+  rw [← hp.wf.1 _ h]
+  exact SubjectReads.lrefl
+
+end
+
+end Fl4ProofsA64.P4
