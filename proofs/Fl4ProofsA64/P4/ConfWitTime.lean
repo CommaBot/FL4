@@ -51,6 +51,36 @@ theorem ReadsEquiv.fixF {L : Type} {aag : PASA L} {s t : State DetExt} (h : Read
 theorem AffectsEquiv.fixF {L : Type} {aag : PASA L} {l : L} {s t : State DetExt} (h : AffectsEquiv aag l s t) :
     AffectsEquiv aag l (Fl4ProofsA64.P4.fixF s) (Fl4ProofsA64.P4.fixF t) := fun hc => StatesEquivFor.fixF (h hc)
 
+/-- Every IRQ line is the timer line (for the `handleInterrupt` timer witness). -/
+def timerF (σ : State DetExt) : State DetExt := { σ with interruptStates := fun _ => .irqTimer }
+
+namespace StatesEquivFor
+
+variable {P : ObjRef → Prop} {Q : Irq → Prop} {R : Asid → Prop} {S : Domain → Prop} {s t : State DetExt}
+
+theorem timerF (h : StatesEquivFor P Q R S s t) :
+    StatesEquivFor P Q R S (Fl4ProofsA64.P4.timerF s) (Fl4ProofsA64.P4.timerF t) where
+  kheap := h.kheap
+  machine := h.machine
+  cdt := h.cdt
+  cdtList := h.cdtList
+  isOriginal := h.isOriginal
+  irqStates := fun _ _ => rfl
+  irqNode := h.irqNode
+  readyQueues := h.readyQueues
+  asids := h.asids
+  hyp := h.hyp
+  fpu := h.fpu
+  releaseQueue := h.releaseQueue
+
+end StatesEquivFor
+
+theorem ReadsEquiv.timerF {L : Type} {aag : PASA L} {s t : State DetExt} (h : ReadsEquiv aag s t) :
+    ReadsEquiv aag (Fl4ProofsA64.P4.timerF s) (Fl4ProofsA64.P4.timerF t) := { h with states := fun d hd => (h.states d hd).timerF }
+
+theorem AffectsEquiv.timerF {L : Type} {aag : PASA L} {l : L} {s t : State DetExt} (h : AffectsEquiv aag l s t) :
+    AffectsEquiv aag l (Fl4ProofsA64.P4.timerF s) (Fl4ProofsA64.P4.timerF t) := fun hc => StatesEquivFor.timerF (h hc)
+
 /-- **A fully specified scheduling context** (no `Classical.ofNonempty` field): period `10`, one ready refill of `MIN_BUDGET`, two refills at most, bound to thread `1`,
 nothing consumed. Exported for the later witnesses (`ConfWitSched`, `ConfWitTopCall`). -/
 def scT : SchedContext :=
@@ -465,6 +495,28 @@ theorem checkBudgetRestart_witness :
 /-- **The release-queue premises of `postpone_rr` / `tcbReleaseEnqueue_rr`** (`RelSorted ∧ SchedRead`, with the readable binding of the current context) hold in both runs of the pair. -/
 theorem wit_relEnqueue : PostponePre (wAag gD ExL.lo) ExL.lo (wtS nIdle) ∧ PostponePre (wAag gD ExL.lo) ExL.lo (wtS nAct) ∧ wtS nIdle ≠ wtS nAct :=
   ⟨wt_post _ (Or.inl rfl), wt_post _ (Or.inr rfl), wt_ne⟩
+
+/-- **Freeze-gate witness for `handleInterrupt_rr`, the timer line** (policy `wAag gD lo`): every IRQ line of the witness pair is the timer, IRQ `0` (readable) fires; the outcomes
+(`ackDeadlineIRQ`, `reprogramTimer := true`, ack) exist, are `ReadsEquiv` / `AffectsEquiv`, and **differ**. -/
+theorem handleInterrupt_witness :
+    ∃ x y : Unit × State DetExt, x ∈ ((handleInterrupt 0 : SMonad DetExt Unit) (timerF (wtS nIdle))).1 ∧ y ∈ ((handleInterrupt 0 : SMonad DetExt Unit) (timerF (wtS nAct))).1 ∧
+      ReadsEquiv (wAag gD ExL.lo) x.2 y.2 ∧ AffectsEquiv (wAag gD ExL.lo) ExL.lo x.2 y.2 ∧ x.2 ≠ y.2 := by
+  have mem : ∀ o, (((), { timerF (wtS o) with reprogramTimer := true }) : Unit × State DetExt) ∈ ((handleInterrupt 0 : SMonad DetExt Unit) (timerF (wtS o))).1 := by
+    intro o
+    unfold handleInterrupt
+    have hn : ¬ ((0 : Irq) > maxIRQ) := by simp [BitVec.lt_def]
+    rw [if_neg hn]
+    refine bind_mem' ⟨(IrqState.irqTimer, timerF (wtS o)), rfl, ?_⟩
+    exact bind_mem' ⟨((), timerF (wtS o)), doMachineOp_mem_rev rfl, bind_mem' ⟨((), { timerF (wtS o) with reprogramTimer := true }), rfl, doMachineOp_mem_rev rfl⟩⟩
+  obtain ⟨hI, hA⟩ := wt_equiv
+  have hI' := hI.timerF
+  have hA' := hA.timerF
+  have rr := handleInterrupt_rr (wAag gD ExL.lo) ExL.lo hI' hA' 0 (Or.inr (SubjectReads.lrefl)) (fun _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h)
+    (mem nIdle) (mem nAct)
+  refine ⟨_, _, mem nIdle, mem nAct, rr.1, rr.2, fun h => wt_ne ?_⟩
+  have := congrArg (fun σ : State DetExt => σ.kheap 0) h
+  simp only [timerF, wt_k0] at this
+  simp [nIdle, nAct] at this
 
 end Eval
 
