@@ -429,6 +429,94 @@ theorem lookupPdptSlot_walk {σ : State Z} (hp : PasRefined aag σ) (hal : VsAli
       cases e'
   · exact absurd (returnOkE_mem h1) (by intro e; cases e)
 
+/-- **`lookupPdSlot` from a walked PML4**: the PD it names is walked. -/
+theorem lookupPdSlot_walk {σ : State Z} (hp : PasRefined aag σ) (hal : VsAligned σ) {v vptr : ObjRef}
+    (hv : WalkAt aag σ v) (hu : UserPml4 (ucast 9 (getPml4Index vptr)))
+    {y : Except LookupFailure ObjRef × State Z} (h : y ∈ ((lookupPdSlot v vptr : LFMonad Z ObjRef) σ).1) :
+    y.2 = σ ∧ ∀ slot, y.1 = .ok slot → ∃ t, slot = t + (getPdIndex vptr <<< wordSizeBits) ∧ WalkAt aag σ t := by
+  unfold lookupPdSlot at h
+  rcases bindE_mem h with ⟨a1, s1, h1, h2⟩ | ⟨e, s1, h1, rfl⟩
+  · obtain ⟨hs1, hw1⟩ := lookupPdptSlot_walk hp hal hv hu h1
+    obtain ⟨t, ht, hwt⟩ := hw1 a1 rfl
+    subst ht
+    subst hs1
+    rcases bindE_mem h2 with ⟨a2, s2, h3, h4⟩ | ⟨e, s2, h3, rfl⟩
+    · obtain ⟨pe, s3, h5, e5⟩ := liftE_mem h3
+      obtain ⟨he2, hs2⟩ := Prod.mk.inj e5
+      have he2' := Except.ok.inj he2
+      subst hs2
+      subst he2'
+      have hi : (getPdptIndex vptr).toNat < 512 := idx_lt vptr _
+      obtain ⟨hs3, f, hk, hpe⟩ := getPdpte_at (v := t) (i := getPdptIndex vptr) hwt.al hi h5
+      subst hs3
+      cases a2 with
+      | pageDirectoryPDPTE tab at' r =>
+        dsimp only at h4
+        have h4a := returnOk_bind_mem h4
+        have h4b := returnOk_bind_mem h4a
+        have h6 := returnOk_bind_mem h4b
+        have e6 := returnOkE_mem h6
+        rw [e6]
+        refine ⟨rfl, fun slot hs => ?_⟩
+        have hslot : ptrFromPAddr tab + (getPdIndex vptr <<< wordSizeBits) = slot := Except.ok.inj hs
+        exact ⟨ptrFromPAddr tab, hslot.symm, hwt.step hp hal hk ⟨_, tab, at', r, hpe.symm, rfl⟩⟩
+      | _ =>
+        first
+        | (have e6 := throwE_mem h4
+           rw [e6]
+           exact ⟨rfl, fun _ h => by cases h⟩)
+        | (dsimp only at h4
+           have e6 := throwE_mem h4
+           rw [e6]
+           exact ⟨rfl, fun _ h => by cases h⟩)
+    · obtain ⟨a, s', -, e'⟩ := liftE_mem h3
+      cases e'
+  · exact ⟨(lookupPdptSlot_walk hp hal hv hu h1).1, fun _ h => by cases h⟩
+
+/-- **`lookupPtSlot` from a walked PML4**: the PT it names is walked. -/
+theorem lookupPtSlot_walk {σ : State Z} (hp : PasRefined aag σ) (hal : VsAligned σ) {v vptr : ObjRef}
+    (hv : WalkAt aag σ v) (hu : UserPml4 (ucast 9 (getPml4Index vptr)))
+    {y : Except LookupFailure ObjRef × State Z} (h : y ∈ ((lookupPtSlot v vptr : LFMonad Z ObjRef) σ).1) :
+    y.2 = σ ∧ ∀ slot, y.1 = .ok slot → ∃ t, slot = t + (getPtIndex vptr <<< wordSizeBits) ∧ WalkAt aag σ t := by
+  unfold lookupPtSlot at h
+  rcases bindE_mem h with ⟨a1, s1, h1, h2⟩ | ⟨e, s1, h1, rfl⟩
+  · obtain ⟨hs1, hw1⟩ := lookupPdSlot_walk hp hal hv hu h1
+    obtain ⟨t, ht, hwt⟩ := hw1 a1 rfl
+    subst ht
+    subst hs1
+    rcases bindE_mem h2 with ⟨a2, s2, h3, h4⟩ | ⟨e, s2, h3, rfl⟩
+    · obtain ⟨pe, s3, h5, e5⟩ := liftE_mem h3
+      obtain ⟨he2, hs2⟩ := Prod.mk.inj e5
+      have he2' := Except.ok.inj he2
+      subst hs2
+      subst he2'
+      have hi : (getPdIndex vptr).toNat < 512 := idx_lt vptr _
+      obtain ⟨hs3, f, hk, hpe⟩ := getPde_at (v := t) (i := getPdIndex vptr) hwt.al hi h5
+      subst hs3
+      cases a2 with
+      | pageTablePDE tab at' r =>
+        dsimp only at h4
+        have h4a := returnOk_bind_mem h4
+        have h4b := returnOk_bind_mem h4a
+        have h6 := returnOk_bind_mem h4b
+        have e6 := returnOkE_mem h6
+        rw [e6]
+        refine ⟨rfl, fun slot hs => ?_⟩
+        have hslot : ptrFromPAddr tab + (getPtIndex vptr <<< wordSizeBits) = slot := Except.ok.inj hs
+        exact ⟨ptrFromPAddr tab, hslot.symm, hwt.step hp hal hk ⟨_, tab, at', r, hpe.symm, rfl⟩⟩
+      | _ =>
+        first
+        | (have e6 := throwE_mem h4
+           rw [e6]
+           exact ⟨rfl, fun _ h => by cases h⟩)
+        | (dsimp only at h4
+           have e6 := throwE_mem h4
+           rw [e6]
+           exact ⟨rfl, fun _ h => by cases h⟩)
+    · obtain ⟨a, s', -, e'⟩ := liftE_mem h3
+      cases e'
+  · exact ⟨(lookupPdSlot_walk hp hal hv hu h1).1, fun _ h => by cases h⟩
+
 end
 
 end Fl4Proofs.P4
