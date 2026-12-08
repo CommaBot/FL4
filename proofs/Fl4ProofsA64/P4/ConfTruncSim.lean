@@ -361,12 +361,12 @@ end
 theorem orChoiceE_elim {Z : Type} [StateExt Z] {α : Type} {c : DetExtMonad Bool} {f g : PMonad Z α} {s : State Z} {r : Except Unit α}
     {t : State Z} (h : (r, t) ∈ ((orChoiceE c f g).run s).1) : ∃ rv : Bool, (r, t) ∈ (((if rv then f else g) : PMonad Z α).run s).1 := by
   unfold orChoiceE at h
-  rcases bindE_mem h with ⟨ex, s1, h1, h2⟩ | ⟨e, s1, h1, rfl⟩
+  rcases bindE_mem h with ⟨ex, s1, h1, h2⟩ | ⟨e, s1, h1, _⟩
   · obtain ⟨a, s', ha, hy⟩ := liftE_mem h1
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Set.mem_singleton_iff.mp ha)
     obtain ⟨hex, hs1⟩ := Prod.mk.inj hy
     subst hs1
-    rcases bindE_mem h2 with ⟨p, s2, h3, h4⟩ | ⟨e, s2, h3, rfl⟩
+    rcases bindE_mem h2 with ⟨p, s2, h3, h4⟩ | ⟨e, s2, h3, _⟩
     · obtain ⟨b, s3, hb, hy3⟩ := liftE_mem h3
       obtain ⟨hp, hs3⟩ := Prod.mk.inj hy3
       obtain ⟨hb1, rfl⟩ := hb
@@ -381,8 +381,8 @@ theorem orChoiceE_elim {Z : Type} [StateExt Z] {α : Type} {c : DetExtMonad Bool
 theorem orChoiceE_intro_unit {α : Type} {c : DetExtMonad Bool} {f g : PMonad Unit α} {s : State Unit} {r : Except Unit α} {t : State Unit}
     (rv : Bool) (h : (r, t) ∈ (((if rv then f else g) : PMonad Unit α).run s).1) : (r, t) ∈ ((orChoiceE c f g).run s).1 := by
   unfold orChoiceE
-  refine mem_bindE_okD (a := s) (s' := s) (liftE_memA' (Set.mem_singleton _)) ?_
-  refine mem_bindE_okD (a := (rv, s)) (s' := s) (liftE_memA' ⟨⟨trivial, rfl⟩, rfl⟩) ?_
+  refine mem_bindE_okD (a := s) (s' := s) (mem_liftED (Set.mem_singleton _)) ?_
+  refine mem_bindE_okD (a := (rv, s)) (s' := s) (mem_liftED ⟨⟨trivial, rfl⟩, rfl⟩) ?_
   exact h
 
 theorem TSE.orChoiceE {α : Type} {c : DetExtMonad Bool} {f g : PMonad DetExt α} {f' g' : PMonad Unit α} (hf : TSE f f') (hg : TSE g g') :
@@ -412,6 +412,8 @@ theorem tsl_updateTimeStamp : TS (updateTimeStamp : SMonad DetExt Unit) updateTi
 
 macro_rules
   | `(tactic| tsim1) => `(tactic| exact tsl_updateTimeStamp)
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact TS.getsThe (fun _ => rfl))
 
 theorem tsl_getScActive (p : ObjRef) : TS (getScActive p : SMonad DetExt Bool) (getScActive p) := by
   unfold getScActive; tsim
@@ -430,7 +432,7 @@ theorem tse_preemptionPoint : TSE (preemptionPoint : PMonad DetExt Unit) preempt
   refine TSE.bind (TSE.liftE (TS.gets (fun _ => rfl))) fun curSc => ?_
   refine TSE.bind (TSE.liftE (TS.gets (fun _ => rfl))) fun consumed => ?_
   refine TSE.bind (TSE.liftE (tsl_getScActive _)) fun active => ?_
-  refine TSE.bind (TSE.liftE (TS.gets (fun _ => rfl))) fun sufficient => ?_
+  refine TSE.bind (TSE.liftE (TS.gets (fun s => by first | rfl | simp [readScRefillSufficient, readRefillHead, readSchedContext, trunc]))) fun sufficient => ?_
   exact TSE.whenE _ TSE.throw
 
 /-- One unfolding of `rec_del`, simulated (module docstring). -/
