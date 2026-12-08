@@ -3136,6 +3136,14 @@ import Fl4ProofsA64.P4.ConfWitVcpuSetTcb
 import Fl4ProofsA64.P4.ConfArchDecVcpu
 import Fl4ProofsA64.P4.ConfWitDecBridge
 import Fl4ProofsA64.P4.ConfWitScEdgeC
+import Fl4ProofsA64.P4.ConfWitC10Vcpu
+import Fl4ProofsA64.P4.ConfWitVcpuRelink2
+import Fl4ProofsA64.P4.ConfVcpuLinkPres
+import Fl4ProofsA64.P4.ConfVcpuLinkPres2
+import Fl4ProofsA64.P4.ConfSchedVcpuSil
+import Fl4ProofsA64.P4.ConfWitSchedVcpuA
+import Fl4ProofsA64.P4.ConfWitSchedVcpuB
+import Fl4ProofsA64.P4.ConfSchedVcpu1
 import Fl4ProofsA64.P4.ConfWitRefill2
 import Fl4ProofsA64.P4.ConfWitTopC7
 import Fl4ProofsA64.P4.ConfWitTopRR7

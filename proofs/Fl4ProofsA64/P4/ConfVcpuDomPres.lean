@@ -1,5 +1,5 @@
 /-
-P4 (DESIGN.md §9), confidentiality **C9-VCPU, stage V3b: `VcpuDom` across the scheduler's switch and the VCPU association operations**.
+P4 (DESIGN.md §9), confidentiality **C9-VCPU, stage V3b: `VcpuDom` across the scheduler's switch, `vcpuFlushIfCurrent` and `archPrepareSetDomain`**.
 `VKeep`: a step that keeps the current domain and VCPU and only rewrites TCBs in place (same domain, same VCPU word). It keeps `VcpuDom`.
 `archSwitchToThread` keeps `VcpuDom` when the TCB's VCPU is linked into the current domain. No [J]/[P]/[W].
 -/
