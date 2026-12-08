@@ -152,30 +152,9 @@ theorem curB_rr (G : ObjRef → SMonad DetExt Unit) (Q : State DetExt → State 
 
 end Pfx
 
-/-- The fault handler of `th` is null, or an endpoint with no receiver once `f` is written (single-state; `ConfHandleFault`). -/
-def FhOk (aag : PASA L) (th : ObjRef) (f : Fault) (σ : State DetExt) : Prop := FhNull th σ ∨ ∃ e, FhEp aag th e f σ
-
 /-- The fault premises at a pair of checked states, keyed at the current thread of the first: ownership and `FhOk` per run. -/
 def FhQ (aag : PASA L) (f : Fault) (u v : State DetExt) : Prop :=
   aag.objAbs u.curThread = aag.subject ∧ FhOk aag u.curThread f u ∧ FhOk aag u.curThread f v
-
-/-- **`handleFault th f` respects the equivalence** (`handleFault_null_rr` / `handleFault_ep_rr`; the handlers of two related states agree, `handler_tcb_eq`). -/
-theorem hf_rr (aag : PASA L) (l : L) {u v : State DetExt} (th : ObjRef) (f : Fault) (hown : aag.objAbs th = aag.subject)
-    (hI : ReadsEquiv aag u v) (hA : AffectsEquiv aag l u v) (hu : FhOk aag th f u) (hv : FhOk aag th f v) :
-    ∀ x ∈ (handleFault th f u).1, ∀ y ∈ (handleFault th f v).1, ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := fun x hx y hy => by
-  rcases hu with ⟨x1, hk1, hn1⟩ | ⟨e1, x1, b1, r1, hk1, hh1, hn1⟩ <;> rcases hv with ⟨x2, hk2, hn2⟩ | ⟨e2, x2, b2, r2, hk2, hh2, hn2⟩
-  · exact (handleFault_null_rr aag l th f u v hI hA ⟨x1, hk1, hn1⟩ ⟨x2, hk2, hn2⟩ x hx y hy).2
-  · have e12 := handler_tcb_eq l hI hA hown hk1 hk2
-    rw [e12, hn1] at hh2
-    cases hh2
-  · have e12 := handler_tcb_eq l hI hA hown hk1 hk2
-    rw [e12, hh1] at hn2
-    cases hn2
-  · have e12 := handler_tcb_eq l hI hA hown hk1 hk2
-    rw [e12] at hk2 hh2 hn2
-    rw [hh1] at hh2
-    obtain ⟨rfl, rfl, rfl⟩ := Cap.endpointCap.inj hh2
-    exact (handleFault_ep_rr aag l hown f u v hI hA ⟨x1, b1, r1, hk1, hh1, hn1⟩ ⟨x1, b1, r1, hk2, hh1, hn2⟩ x hx y hy).2
 
 theorem hfq_rr (aag : PASA L) (l : L) {u v : State DetExt} (th : ObjRef) (f : Fault) (hI : ReadsEquiv aag u v) (hA : AffectsEquiv aag l u v)
     (hq : FhQ aag f u v) (hth : u.curThread = th) : ∀ x ∈ (handleFault th f u).1, ∀ y ∈ (handleFault th f v).1,
