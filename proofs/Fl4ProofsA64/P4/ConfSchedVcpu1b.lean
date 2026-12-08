@@ -1,7 +1,7 @@
 /-
 P4 (DESIGN.md §9), confidentiality **C10-V5, stage V5-2b: `archSwitchToThread`, `archSwitchToIdleThread`, `archPrepareNextDomain` with VCPUs**, at
 the scheduler's relation `SchedEq`. In a readable current domain the runs go in lock-step; in a silent one each `vcpuSwitch` / `vcpuFlush` is
-equivalent to its own start. Premises: `SchedV` (single state, with [S] `v5s_SilVMasked`), `VRel` (readable domain, [S] shared virtual-timer IRQ
+equivalent to its own start. Premises: `SchedV` (single state, with [S] `v5s_SilVMasked`), `VRel` ([S] shared virtual-timer IRQ
 state), `FpuDom`, the domain label map, `DomainsDistinct` and the readable-or-silent split of domains. No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfSchedVcpu1
@@ -27,10 +27,10 @@ theorem SchedV.frame {σ σ' : State DetExt} (h : SchedV aag l σ) (hk : σ'.khe
       sil := by unfold v5s_SilVMasked; simp only [hv]; exact h.sil
       smask := fun s => by unfold VtM; rw [hm]; exact h.smask (hd ▸ s) }
 
-theorem VRel.frame {s t s' t' : State DetExt} (h : VRel aag s t) (hd : s'.curDomain = s.curDomain) (is : s'.interruptStates = s.interruptStates)
+theorem VRel.frame {s t s' t' : State DetExt} (h : VRel aag s t) (is : s'.interruptStates = s.interruptStates)
     (it : t'.interruptStates = t.interruptStates) (ns : s'.archState.armGicvcpuNumlistregs = s.archState.armGicvcpuNumlistregs)
-    (nt : t'.archState.armGicvcpuNumlistregs = t.archState.armGicvcpuNumlistregs) : VRel aag s' t' := fun r => by
-  obtain ⟨st, n, h64, a, b, c, d⟩ := h (hd ▸ r)
+    (nt : t'.archState.armGicvcpuNumlistregs = t.archState.armGicvcpuNumlistregs) : VRel aag s' t' := by
+  obtain ⟨st, n, h64, a, b, c, d⟩ := h
   exact ⟨st, n, h64, by unfold VTimerSt; rw [is]; exact a, by unfold VTimerSt; rw [it]; exact b, ns.trans c, nt.trans d⟩
 
 /-- `archSwitchToThread` is `vcpuSwitch`, then address-space plumbing, then `lazyFpuRestore`. -/
@@ -84,7 +84,7 @@ theorem v5_switchObs {s t : State DetExt} {a : ObjRef} {tA : Tcb} (hS : SchedEq 
   obtain ⟨y1, hy1, a1, m1, k1, hl1⟩ := v5_prefix hka hp
   obtain ⟨y2, hy2, a2, m2, k2, hl2⟩ := v5_prefix hkb hq
   obtain ⟨hc, hrd⟩ := v5_curEq hS hs ht hms hmt hd hr
-  obtain ⟨st, n, h64, vs, vt, ns, nt⟩ := hV hr
+  obtain ⟨st, n, h64, vs, vt, ns, nt⟩ := hV
   have sw : ∀ σ : State DetExt, SchedV aag l σ → σ.kheap a = some (.tcb tA) → VTimerSt st σ → σ.archState.armGicvcpuNumlistregs = n →
       σ.archState.armCurrentVcpu = s.archState.armCurrentVcpu → SwP st n tA.tcbArch.tcbVcpu s.archState.armCurrentVcpu σ :=
     fun σ h hk v e c => ⟨c, v, e, fun vr en ec => by
@@ -207,7 +207,7 @@ theorem archSwitchToIdleThreadV_rr {s t : State DetExt} (hS : SchedEq aag s t) (
   have key : SchedEq aag y1.2 y2.2 ∧ AffectsEquiv aag l y1.2 y2.2 := by
     rcases hcls s.curDomain with hr | hsil
     · obtain ⟨hc, hrd⟩ := v5_curEq hS hs ht hms hmt hd hr
-      obtain ⟨st, n, h64, vs, vt, ns, nt⟩ := hV hr
+      obtain ⟨st, n, h64, vs, vt, ns, nt⟩ := hV
       have sw : ∀ σ : State DetExt, SchedV aag l σ → VTimerSt st σ → σ.archState.armGicvcpuNumlistregs = n →
           σ.archState.armCurrentVcpu = s.archState.armCurrentVcpu → SwP st n none s.archState.armCurrentVcpu σ :=
         fun σ h v e c => ⟨c, v, e, fun vr en ec => by
@@ -275,7 +275,7 @@ theorem archPrepareNextDomainV_rr {s t : State DetExt} (hS : SchedEq aag s t) (h
   have key : SchedEq aag y1.2 y2.2 ∧ AffectsEquiv aag l y1.2 y2.2 := by
     rcases hcls s.curDomain with hr | hsil
     · obtain ⟨hc, hrd⟩ := v5_curEq hS hs ht hms hmt hd hr
-      obtain ⟨st, n, h64, vs, vt, ns, nt⟩ := hV hr
+      obtain ⟨st, n, h64, vs, vt, ns, nt⟩ := hV
       rcases e : s.archState.armCurrentVcpu with _ | ⟨vr, en⟩
       · have noop : ∀ σ : State DetExt, σ.archState.armCurrentVcpu = none → ∀ z ∈ ((vcpuFlush : SMonad DetExt Unit) σ).1, z.2 = σ :=
           fun σ e0 z hz => by

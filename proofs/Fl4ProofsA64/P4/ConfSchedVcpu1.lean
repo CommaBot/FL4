@@ -1,8 +1,8 @@
 /-
 P4 (DESIGN.md §9), confidentiality **C10-V5, stage V5-2: the scheduler's arch steps with VCPUs** (`archSwitchToThread`, `archSwitchToIdleThread`,
 `archPrepareNextDomain`). In a readable current domain the two runs go in lock-step; in a silent one each run is equivalent to its own start.
-Premises: single-state `SchedV` (with [S] `v5s_SilVMasked` and the masked virtual timer of a silent current domain), two-state `VRel` (readable domain
-only, with [S] the shared virtual-timer IRQ state). No [J]/[P]/[W].
+Premises: single-state `SchedV` (with [S] `v5s_SilVMasked` and the masked virtual timer of a silent current domain), two-state `VRel`
+(every domain, with [S] the shared virtual-timer IRQ state). No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfSchedVcpuSil
 import Fl4ProofsA64.P4.ConfSchedTop
@@ -30,9 +30,9 @@ structure SchedV (aag : PASA L) (l : L) (σ : State DetExt) : Prop where
   sil : v5s_SilVMasked aag l σ
   smask : DomSil aag l σ.curDomain → VtM σ
 
-/-- What the two runs share about the VCPU hardware, only in a readable current domain. -/
-def VRel (aag : PASA L) (s t : State DetExt) : Prop :=
-  aag.canReadDomain s.curDomain → ∃ st n, n ≤ 2 ^ 64 ∧ VTimerSt st s ∧ VTimerSt st t ∧
+/-- What the two runs share about the VCPU hardware, in every domain ([S]: boot configuration; `nextDomain` can leave a silent domain). -/
+def VRel (_aag : PASA L) (s t : State DetExt) : Prop :=
+  ∃ st n, n ≤ 2 ^ 64 ∧ VTimerSt st s ∧ VTimerSt st t ∧
     s.archState.armGicvcpuNumlistregs = n ∧ t.archState.armGicvcpuNumlistregs = n
 
 /-- The current VCPU is bound to a TCB of the current domain, and has its label. -/
