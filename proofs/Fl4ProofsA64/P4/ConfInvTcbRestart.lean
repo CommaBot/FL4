@@ -101,7 +101,7 @@ theorem restRest_some {σ : State Unit} {t scp : ObjRef} {x : Tcb} {c : SchedCon
       (sched_some k2 hxs s2 rfl).2 hS
     rw [if_pos hS]
     unfold RestRest
-    rw [setThreadState_eq _ hk, stsAct_sched hsch, nd_bind_one (ifSporadic_nop s2 hspor)]
+    rw [nd_bind_one (setThreadState_eq _ hk), stsAct_sched hsch, nd_bind_one (ifSporadic_nop s2 hspor)]
     simp only [NonDet.maybeM]
     have hres : schedContextResume (Z := Unit) scp (updK σ t (.tcb { x with tcbState := .restart })) =
         ({((), updK σ t (.tcb { x with tcbState := .restart }))}, False) := by
@@ -130,7 +130,7 @@ theorem restRest_some {σ : State Unit} {t scp : ObjRef} {x : Tcb} {c : SchedCon
       rw [← e]; exact (sched_some kb hxs sb rfl).1 h
     rw [if_neg hS]
     unfold RestRest
-    rw [setThreadState_eq _ hk, stsAct_nsched hsch, nd_bind_one (ifSporadic_nop sb hspor)]
+    rw [nd_bind_one (setThreadState_eq _ hk), stsAct_nsched hsch, nd_bind_one (ifSporadic_nop sb hspor)]
     simp only [NonDet.maybeM]
     have hres : schedContextResume (Z := Unit) scp (blockStep σ t x .restart) =
         ({((), blockStep σ t x .restart)}, False) := by
