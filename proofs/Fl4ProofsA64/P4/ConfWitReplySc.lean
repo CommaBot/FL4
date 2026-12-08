@@ -123,6 +123,13 @@ theorem replyScStep_witSt {σ : State Unit} (S : WitSt σ) {p r d sc : ObjRef} {
 
 /-! ### The two-label invariant `Good` through the Reply steps -/
 
+theorem TI_xfer {Q : Auth → Prop} {t : ObjRef} {x : Tcb} (h : TI Q t x) (xs : Tcb) (badge : Badge) : TI Q t (xferTcb xs x badge) :=
+  ⟨by rw [(xferTcb_keep xs x badge).1]; exact h.1, fun e5 => by rw [xferTcb_bound]; exact h.2.1 e5,
+    by rw [xferTcb_ctable]; exact h.2.2⟩
+
+theorem xferTcb_nrr {x xs : Tcb} {badge : Badge} {s : ThreadState} (h : x.tcbState ≠ s) : (xferTcb xs x badge).tcbState ≠ s := by
+  rw [(xferTcb_keep xs x badge).1]; exact h
+
 theorem Good.upd_nt {Q : Auth → Prop} {σ : State Unit} (G : Good Q σ) {p : ObjRef} {ko : KernelObject}
     (hk : ∃ ko0, σ.kheap p = some ko0 ∧ (∀ q, ko0 ≠ .endpoint q) ∧ (∀ x, ko0 ≠ .tcb x))
     (hn : ∀ x, ko ≠ .tcb x) (hc : ∀ n cs, ko ≠ .cnode n cs) : Good Q (updK σ p ko) := by
@@ -211,12 +218,16 @@ theorem replyScStep_good {Q : Auth → Prop} {σ : State Unit} (G : Good Q σ) {
   have G4 := G3.upd (p := d) (ko := xferObj p d 0 (replyScMid σ p r d sc c n tl))
     (fun y' hy' ep' r' pl' => by
       rw [exo] at hy'; cases hy'
-      rw [(xferTcb_keep _ _ 0).1]; exact G3.nrr d _ ep' r' pl' d3)
+      exact xferTcb_nrr (G3.nrr d _ ep' r' pl' d3))
     (fun y' hy' => by
       rw [exo] at hy'; cases hy'
-      exact ⟨by rw [(xferTcb_keep _ _ 0).1]; exact t.1, fun e5 => by rw [xferTcb_bound]; exact t.2.1 e5,
-        by rw [xferTcb_ctable]; exact t.2.2⟩)
-    (fun e => by obtain ⟨q, hq⟩ := G3.q2; rw [e] at d3; rw [d3] at hq; cases hq) (fun _ => ⟨_, by rw [exo]⟩) (fun _ _ => by rw [exo]; exact nofun)
+      exact TI_xfer t _ 0)
+    (fun e => by
+      obtain ⟨q, hq⟩ := G3.q2
+      have hd2 : (replyScMid σ p r d sc c n tl).kheap d = (replyScMid σ p r d sc c n tl).kheap 2 :=
+        congrArg (fun z => (replyScMid σ p r d sc c n tl).kheap z) e
+      rw [d3, hq] at hd2
+      cases hd2) (fun _ => ⟨_, by rw [exo]⟩) (fun _ _ => by rw [exo]; exact nofun)
   have et : tcbAt (updK (replyScMid σ p r d sc c n tl) d (xferObj p d 0 (replyScMid σ p r d sc c n tl))) d =
       xferTcb { xp with tcbSchedContext := none } { { x with tcbSchedContext := some sc } with tcbState := .inactive } 0 := by
     rw [exo]; simp only [tcbAt, updK_kheap, Function.update_self]
