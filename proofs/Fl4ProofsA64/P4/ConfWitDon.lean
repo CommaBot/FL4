@@ -234,6 +234,20 @@ theorem dS_epCapPre (o : Notification) (ho : o = nIdle ∨ o = nAct) :
     simp [capOf, csF]
   thread := ⟨_, d1k1 _⟩
 
+theorem ReadsEquiv.schedCur {L : Type} {aag : PASA L} {s t : State Unit} (h : ReadsEquiv aag s t) (a : SchedulerAction) (c : ObjRef) :
+    ReadsEquiv aag { s with schedulerAction := a, curThread := c } { t with schedulerAction := a, curThread := c } where
+  states := fun d hd => h.states d hd
+  curThread := rfl
+  curDomain := h.curDomain
+  schedulerAction := rfl
+  irqState := h.irqState
+  curTime := h.curTime
+  consumedTime := h.consumedTime
+  domainTime := h.domainTime
+  curSc := h.curSc
+  workUnits := h.workUnits
+  releaseQueue := h.releaseQueue
+
 theorem donM_equiv {L : Type} {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     (p : ObjRef) (e : tcbAt s p = tcbAt t p) :
     ReadsEquiv aag (donM p s) (donM p t) ∧ AffectsEquiv aag l (donM p s) (donM p t) := by
@@ -242,7 +256,7 @@ theorem donM_equiv {L : Type} {aag : PASA L} {l : L} {s t : State Unit} (hI : Re
   have w1 := write2_equiv hI hA 7 (NonArch.schedContext (scW p) 0) (NonArch.schedContext (scW p) 0) fun _ => rfl
   have w2 := write2_equiv w1.1 w1.2 p (NonArch.tcb { tcbAt t p with tcbSchedContext := some 7 })
     (NonArch.tcb { tcbAt t p with tcbSchedContext := some 7 }) fun _ => rfl
-  exact ⟨{ w2.1 with curThread := rfl, schedulerAction := rfl }, fun hc => w2.2 hc⟩
+  exact ⟨w2.1.schedCur _ _, fun hc => w2.2 hc⟩
 
 /-- **A Send that donates its context, on a state of the family with a scheduling context** (the head of `sendIpc_donate_*`
 holds, `NoSwitch`, `FreshStack` and the non-sporadic context hold concretely): both pre-states are `PasRefined`, `AcInvQcapA`,
@@ -278,7 +292,6 @@ theorem sendIpc_donate_outcome :
     wit_refined (donSendStep_witSt (Sw nAct (Or.inr rfl)) (don_head nAct) 7)⟩
   · intro h
     have := congrArg (fun σ : State Unit => σ.kheap 0) h
-    simp only [] at this
     rw [donM_kn (by decide) (by decide), donM_kn (by decide) (by decide)] at this
     simp [jS_kheap, jK, fSend, fBase] at this
     exact pair_ne this
