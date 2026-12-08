@@ -85,6 +85,63 @@ theorem setTLSBase_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv
   · rw [if_neg h, if_neg h]
     exact W
 
+
+/-! ### `readRegisters` without `suspend` -/
+
+theorem mapM_getRegister_eq : ∀ (rs : List Register) (u : UserContext),
+    Fl4Spec.NonDet.mapM getRegister rs u = ({(rs.map u, u)}, False)
+  | [], _ => rfl
+  | r :: rs, u => by
+    unfold Fl4Spec.NonDet.mapM
+    rw [nd_bind_one' (show getRegister r u = ({(u r, u)}, False) from rfl), nd_bind_one' (mapM_getRegister_eq rs u)]
+    rfl
+
+/-- `as_user` of a read-only computation leaves the state unchanged. -/
+theorem asUser_read_eq {σ : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) {α : Type} {f : UserMonad α} {a : α}
+    (hf : f (archTcbContextGet x.tcbArch) = ({(a, archTcbContextGet x.tcbArch)}, False)) :
+    asUser (Z := Unit) t f σ = ({(a, σ)}, False) := by
+  unfold asUser
+  show (Fl4Spec.NonDet.getsThe _ >>= _) σ = _
+  rw [nd_bind_one (getTcb_eq hk)]
+  show ((pure _ : Fl4Spec.NonDet (State Unit) UserContext) >>= _) σ = _
+  rw [nd_pure_bind']
+  show (Fl4Spec.NonDet.selectF _ >>= _) σ = _
+  rw [nd_bind_one (show Fl4Spec.NonDet.selectF (σ := State Unit) (f (archTcbContextGet x.tcbArch)) σ =
+      ({((a, archTcbContextGet x.tcbArch), σ)}, False) by
+    rw [hf]; simp only [Fl4Spec.NonDet.selectF]
+    ext ⟨a', c⟩ <;> simp)]
+  show ((pure _ : Fl4Spec.NonDet (State Unit) Tcb) >>= _) σ = _
+  rw [nd_pure_bind']
+  have hx : ({ x with tcbArch := archTcbContextSet (archTcbContextGet x.tcbArch) x.tcbArch } : Tcb) = x := rfl
+  rw [hx]
+  have := nd_bind_one (setObject_eq (o' := KernelObject.tcb x) hk rfl) (fun _ => (pure a : Fl4Spec.NonDet (State Unit) α))
+  rw [this, updK_selfA hk]
+  rfl
+
+/-- `readRegisters src false n`: the target's registers are read and returned; the state is **unchanged** (`as_user` writes back the context it read). -/
+theorem readRegisters_out {σ : State Unit} {src : ObjRef} {x : Tcb} {n : Word} {a : ArchCopyRegisterSets}
+    (hk : σ.kheap src = some (.tcb x)) :
+    ExceptT.run (invokeTcb (Z := Unit) (.readRegisters src false n a)) σ =
+      ({(Except.ok (((frame_registers ++ gp_registers).take (unat n)).map (archTcbContextGet x.tcbArch)), σ)}, False) := by
+  unfold invokeTcb
+  show NonDet.bind _ (fun a => NonDet.pure (Except.ok a)) σ = _
+  have hm : (do
+        NonDet.when false (suspend (Z := Unit) src)
+        let _self ← NonDet.gets fun s : State Unit => s.curThread
+        let regs ← pure ((frame_registers ++ gp_registers).take (unat n))
+        asUser src (NonDet.mapM getRegister regs) : SMonad Unit (List Data)) σ =
+      ({(((frame_registers ++ gp_registers).take (unat n)).map (archTcbContextGet x.tcbArch), σ)}, False) := by
+    unfold NonDet.when
+    rw [if_neg (by decide)]
+    erw [nd_pure_bind']
+    rw [nd_gets_bind, nd_pure_bind']
+    exact asUser_read_eq hk (mapM_getRegister_eq _ _)
+  rw [nd_bind_one' hm]
+  rfl
+
+theorem readRegisters_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) :
+    ReadsEquiv aag s t ∧ AffectsEquiv aag l s t := ⟨hI, hA⟩
+
 end
 
 end Fl4ProofsA64.P4
