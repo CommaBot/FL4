@@ -201,7 +201,7 @@ theorem suspend_reads_respects (aag : PASA L) (l : L) (t : ObjRef) (hsub : aag.c
     (hkeep : ∀ s, CancelPre aag t s → ∀ r ∈ ((cancelIpc t : SMonad DetExt Unit) s).1, SuspPre t r.2) :
     ReadsRespects aag l (CancelPre aag t) (suspend t : SMonad DetExt Unit) := by
   rw [suspend_eq]
-  have h := ReadsRespects.seq (cancelIpc_reads_respects aag l t hsub) (suspRest_reads_respects aag l t hsub)
+  have h := ReadsRespects.seqD (cancelIpc_reads_respects aag l t hsub) (suspRest_reads_respects aag l t hsub)
   intro s s' hI hA hs hs' a ha a' ha'
   exact h s s' hI hA ⟨hs, hkeep s hs⟩ ⟨hs', hkeep s' hs'⟩ a ha a' ha'
 

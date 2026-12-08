@@ -4,6 +4,7 @@ No premises. No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfInvTcbNtfn
 import Fl4ProofsA64.P4.ConfTruncFin
+import Fl4ProofsA64.P4.AcCsMon
 import Fl4ProofsA64.P3.ScSpecA
 
 namespace Fl4ProofsA64.P4
@@ -57,6 +58,16 @@ theorem getScRefillSufficient_eqD {σ : State DetExt} {p : ObjRef} {x : SchedCon
 
 theorem updK_updKD (σ : State DetExt) (d : ObjRef) (a b : KernelObject) : updK (updK σ d a) d b = updK σ d b := by
   unfold updK; simp [Function.update_idem]
+
+/-- **Sequencing at `DetExt`** (`ConfReplyRecv.ReadsRespects.seq` is stated at `Unit`). -/
+theorem ReadsRespects.seqD {β : Type} {L : Type} {aag : PASA L} {l : L} {P Q : State DetExt → Prop} {f : NonDet (State DetExt) Unit}
+    {g : NonDet (State DetExt) β} (hf : ReadsRespects aag l P f) (hg : ReadsRespects aag l Q g) :
+    ReadsRespects aag l (fun s => P s ∧ ∀ x ∈ (f s).1, Q x.2) (f >>= fun _ => g) := by
+  intro s t hI hA hs ht x hx y hy
+  obtain ⟨a, ha, hxa⟩ := bind_mem hx
+  obtain ⟨b, hb, hyb⟩ := bind_mem hy
+  have H := hf s t hI hA hs.1 ht.1 a ha b hb
+  exact hg a.2 b.2 H.2.1 H.2.2 (hs.2 a ha) (ht.2 b hb) x hxa y hyb
 
 end
 

@@ -216,7 +216,7 @@ theorem restart_reads_respects (aag : PASA L) (l : L) (t : ObjRef) (hsub : aag.c
   unfold NonDet.when at ha ha'
   by_cases hcnd : ¬runnable x.tcbState = true ∧ ¬idle x.tcbState
   · rw [if_pos hcnd] at ha ha'
-    have h := ReadsRespects.seq (cancelIpc_reads_respects aag l t hsub) (restRest_reads_respects aag l t x.tcbSchedContext hsub)
+    have h := ReadsRespects.seqD (cancelIpc_reads_respects aag l t hsub) (restRest_reads_respects aag l t x.tcbSchedContext hsub)
     exact h s s' hI hA ⟨hc hcnd, hkeep s x hk hcnd (hc hcnd)⟩ ⟨hc' hcnd, hkeep s' x hk' hcnd (hc' hcnd)⟩ a ha a' ha'
   · rw [if_neg hcnd] at ha ha'
     rw [np] at ha ha'
