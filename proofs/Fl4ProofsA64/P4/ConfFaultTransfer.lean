@@ -148,7 +148,12 @@ theorem doIpcTransfer_fault_reads_respects (aag : PASA L) (l : L) (snd rcv : Obj
 /-! ### The register transfer when the sender has a buffer and extra caps (the lookup runs, its result is dropped) -/
 
 /-- A receiver without IPC buffer, a sender with one, `grant = true`: `lookupExtraCaps` runs (one outcome, whatever caps), `transferCaps` into no buffer
-drops them: the register transfer. -/
+drops them: the register transfer.
+
+*Trade-off in the precondition.* The slice asks for the **one outcome** of the lookup (`∃ caps, catch … σ = ({(caps, σ)}, False)`), so it needs neither
+`PasRefined` nor `BufRead` and matches `TransferRegsPre`, the other register slice, which also assumes neither. The weaker "the lookup does not fail" (as `XPre`)
+would give the one outcome by `NdSim.one` of `lookupExtraCaps_sim`, but only with `PasRefined`, an owned sender and the sender's buffer facts (`BufRead`) in
+the precondition; nothing in the proof of this slice needs them, so the stronger-looking but assumption-free form is kept. -/
 def TransferRegsLkPre (snd rcv : ObjRef) (σ : State Unit) : Prop :=
   snd ≠ rcv ∧ ∃ xs xr sb caps, σ.kheap snd = some (.tcb xs) ∧ σ.kheap rcv = some (.tcb xr) ∧ xs.tcbFault = none ∧
     ipcBufOfA true xr = none ∧ ipcBufOfA false xs = some sb ∧
