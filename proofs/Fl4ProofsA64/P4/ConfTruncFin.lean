@@ -39,8 +39,7 @@ theorem TS.whileLoop {α : Type} {C : α → State DetExt → Prop} {C' : α →
     intro r0 s0 x hw
     induction hw with
     | done hn => exact .done (fun hc => hn ((hC _ _).1 hc))
-    | step hc hb _ ih =>
-      rename_i r1 s1 r2 s2 x2
+    | @step r1 s1 r2 s2 x2 hc hb _ ih =>
       obtain ⟨b, hbr, hb'⟩ := hB r1 s1 r2 s2 hb
       subst hbr
       exact .step ((hC r1 s1).2 hc) hb' ih
@@ -56,6 +55,21 @@ theorem refillHeadOverlapping_trunc (p : ObjRef) (s : State DetExt) :
 
 macro_rules
   | `(tactic| tsim1) => `(tactic| refine TS.whileLoop (fun _ _ => by simp only [refillHeadOverlapping_trunc]) (fun _ => ?_) _)
+
+theorem readRefillHead_trunc (p : ObjRef) (s : State DetExt) :
+    readRefillHead (Z := Unit) p (trunc s) = readRefillHead (Z := DetExt) p s := by
+  unfold readRefillHead
+  simp only [Bind.bind, ReaderT.bind, Option.bind, readSchedContext_trunc]
+  cases hh : readSchedContext (Z := DetExt) p s with
+  | none => simp
+  | some sc =>
+    by_cases hr : sc.scRefills = [] <;>
+      simp [hr, Lookup.oreturn, Lookup.oassert, Lookup.ofail, trunc]
+
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact TS.getsThe (fun s => readRefillHead_trunc _ s))
+macro_rules
+  | `(tactic| tsim1) => `(tactic| (exfalso; contradiction))
 
 theorem readScRefillReady_trunc (p : ObjRef) (s : State DetExt) :
     readScRefillReady (Z := Unit) p (trunc s) = readScRefillReady (Z := DetExt) p s := by
@@ -80,36 +94,36 @@ macro_rules
 macro_rules
   | `(tactic| tsim1) => `(tactic| exact tsl_getScRefillSufficient _ _)
 
-set_option maxHeartbeats 1000000 in
+set_option maxHeartbeats 8000000 in
 theorem tsl_fastFinalise (cap : Cap) (f : Bool) : TS (fastFinalise cap f : SMonad DetExt Unit) (fastFinalise cap f) := by
   cases cap <;> simp only [fastFinalise] <;> tsim
 
-set_option maxHeartbeats 1000000 in
+set_option maxHeartbeats 8000000 in
 theorem tsl_fin_endpoint (r : ObjRef) (a : Badge) (b : CapRights) (fin : Bool) : TS (finaliseCap (.endpointCap r a b) fin : SMonad DetExt (Cap × Cap)) (finaliseCap (.endpointCap r a b) fin) := by
   simp only [finaliseCap]
   tsim
 
-set_option maxHeartbeats 1000000 in
+set_option maxHeartbeats 8000000 in
 theorem tsl_fin_notification (r : ObjRef) (a : Badge) (b : CapRights) (fin : Bool) : TS (finaliseCap (.notificationCap r a b) fin : SMonad DetExt (Cap × Cap)) (finaliseCap (.notificationCap r a b) fin) := by
   simp only [finaliseCap]
   tsim
 
-set_option maxHeartbeats 1000000 in
+set_option maxHeartbeats 8000000 in
 theorem tsl_fin_reply (r : ObjRef) (a : CapRights) (fin : Bool) : TS (finaliseCap (.replyCap r a) fin : SMonad DetExt (Cap × Cap)) (finaliseCap (.replyCap r a) fin) := by
   simp only [finaliseCap]
   tsim
 
-set_option maxHeartbeats 1000000 in
+set_option maxHeartbeats 8000000 in
 theorem tsl_fin_thread (r : ObjRef) (fin : Bool) : TS (finaliseCap (.threadCap r) fin : SMonad DetExt (Cap × Cap)) (finaliseCap (.threadCap r) fin) := by
   simp only [finaliseCap]
   tsim
 
-set_option maxHeartbeats 1000000 in
+set_option maxHeartbeats 8000000 in
 theorem tsl_fin_sc (r : ObjRef) (a : Nat) (fin : Bool) : TS (finaliseCap (.schedContextCap r a) fin : SMonad DetExt (Cap × Cap)) (finaliseCap (.schedContextCap r a) fin) := by
   simp only [finaliseCap]
   tsim
 
-set_option maxHeartbeats 1000000 in
+set_option maxHeartbeats 8000000 in
 theorem tsl_fin_irq (r : Irq) (fin : Bool) : TS (finaliseCap (.irqHandlerCap r) fin : SMonad DetExt (Cap × Cap)) (finaliseCap (.irqHandlerCap r) fin) := by
   simp only [finaliseCap]
   tsim
