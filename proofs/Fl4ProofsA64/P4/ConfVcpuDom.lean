@@ -54,6 +54,27 @@ theorem Stab.dom : Stab VcpuDom := ⟨fun _ _ h => h, fun vr f σ g hf h hg c a 
 
 theorem Stab.inn (r : ObjRef) : Stab (fun σ => VcpuIn σ r) := ⟨fun _ _ h => h, fun _ _ _ _ hf h hg => VcpuIn.upd hf hg h⟩
 
+theorem Stab.link : Stab VcpuLink := by
+  refine ⟨fun _ _ h => h, fun vr f σ g hf h hg => ?_⟩
+  have key : ∀ t tcb, σ.kheap t = some (.tcb tcb) → t ≠ vr := fun t tcb e r => by subst r; simp [vcpuAt, e] at hg
+  have hk : ∀ t, t ≠ vr → (updHeap σ vr (.archObj (.vcpu (f g)))).kheap t = σ.kheap t := fun t e => by
+    simp [updHeap, Function.update_apply, e]
+  refine ⟨fun t tcb v e1 e2 => ?_, fun v g2 t e1 e2 => ?_⟩
+  · have ht : t ≠ vr := fun r => by subst r; simp [updHeap] at e1
+    rw [hk t ht] at e1
+    obtain ⟨g', a1, a2⟩ := h.1 t tcb v e1 e2
+    by_cases r : v = vr
+    · subst r; obtain rfl : g' = g := Option.some.inj (a1.symm.trans hg)
+      exact ⟨f g', by simp [vcpuAt_upd], by rw [hf]; exact a2⟩
+    · exact ⟨g', by simp [vcpuAt_upd, r, a1], a2⟩
+  · by_cases r : v = vr
+    · subst r; simp [vcpuAt_upd] at e1; subst e1; rw [hf] at e2
+      obtain ⟨tcb, b1, b2⟩ := h.2 v g t hg e2
+      exact ⟨tcb, by rw [hk t (key t tcb b1)]; exact b1, b2⟩
+    · simp [vcpuAt_upd, r] at e1
+      obtain ⟨tcb, b1, b2⟩ := h.2 v g2 t e1 e2
+      exact ⟨tcb, by rw [hk t (key t tcb b1)]; exact b1, b2⟩
+
 variable {P : State DetExt → Prop}
 
 theorem Kp.getV {vr : ObjRef} : Kp P (getVcpu vr : SMonad DetExt Vcpu) :=
