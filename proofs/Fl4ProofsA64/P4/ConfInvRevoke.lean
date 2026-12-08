@@ -119,7 +119,7 @@ theorem capRevoke_step {aag : PASA L} {l : L} {K : State DetExt → Prop} (ctx :
   rcases bindE_mem hy with ⟨capt, t1, g1, hy1⟩ | ⟨e, t1, g1, -⟩
   swap
   · exact (liftE_err g1).elim
-  obtain ⟨hcapeq, hs1, ht1⟩ := getCap_pair R.rd R.af hsl (liftE_okU h1) (liftE_okU g1)
+  obtain ⟨hcapeq, hs1, ht1⟩ := getCap_pair R.rd R.af hsl (liftE_ok h1) (liftE_ok g1)
   dsimp only at hcapeq hs1 ht1
   subst hcapeq
   obtain rfl : s = s1 := hs1.symm
@@ -130,8 +130,8 @@ theorem capRevoke_step {aag : PASA L} {l : L} {K : State DetExt → Prop} (ctx :
   rcases bindE_mem hy1 with ⟨cdtt, t2, g2, hy2⟩ | ⟨e, t2, g2, -⟩
   swap
   · exact (liftE_err g2).elim
-  have e2 : (cdt, s2) = (s.cdt, s) := liftE_okU h2
-  have e2' : (cdtt, t2) = (t.cdt, t) := liftE_okU g2
+  have e2 : (cdt, s2) = (s.cdt, s) := liftE_ok h2
+  have e2' : (cdtt, t2) = (t.cdt, t) := liftE_ok g2
   obtain ⟨rfl, es2⟩ := Prod.mk.inj e2
   obtain ⟨rfl, et2⟩ := Prod.mk.inj e2'
   obtain rfl : s = s2 := es2.symm
@@ -177,7 +177,7 @@ theorem capRevoke_step {aag : PASA L} {l : L} {K : State DetExt → Prop} (ctx :
     rcases bindE_mem hy4 with ⟨cpt, t5, g5, hy5⟩ | ⟨e, t5, g5, -⟩
     swap
     · exact (liftE_err g5).elim
-    obtain ⟨hcp, hs5, ht5⟩ := getCap_pair R.rd R.af (canRead_of_owned hchown) (liftE_okU h5) (liftE_okU g5)
+    obtain ⟨hcp, hs5, ht5⟩ := getCap_pair R.rd R.af (canRead_of_owned hchown) (liftE_ok h5) (liftE_ok g5)
     dsimp only at hcp hs5 ht5
     subst hcp
     obtain rfl : s = s5 := hs5.symm
