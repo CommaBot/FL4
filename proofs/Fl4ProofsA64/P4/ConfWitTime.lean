@@ -407,6 +407,65 @@ theorem preemption_witness :
   simp only [irqSet, wt_k0] at this
   simp [nIdle, nAct] at this
 
+/-- **`checkBudgetRestart` on the witness state**: the budget is sufficient, so the thread is not restarted; the one outcome is `true`, the state unchanged. -/
+theorem wt_cbr (x : Bool × State DetExt) : x ∈ ((checkBudgetRestart : SMonad DetExt Bool) (wtS o)).1 ↔ x = (true, wtS o) := by
+  have hk : (wtS o).kheap (wtS o).curThread = some (.tcb { tcbF .running none with tcbSchedContext := some 7 }) := wt_k1 o
+  have hg : getThreadState (wtS o).curThread (wtS o) = ({(ThreadState.running, wtS o)}, False) := threadGet_eq _ hk
+  unfold checkBudgetRestart
+  constructor
+  · intro hx
+    obtain ⟨y1, hy1, h1⟩ := bind_mem hx
+    rw [(wt_cb o y1).1 hy1] at h1
+    obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+    have e2 : y2 = ((wtS o).curThread, wtS o) := hy2
+    rw [e2] at h2
+    obtain ⟨y3, hy3, h3⟩ := bind_mem h2
+    rw [hg] at hy3
+    rw [Set.mem_singleton_iff.mp hy3] at h3
+    obtain ⟨y4, hy4, h4⟩ := bind_mem h3
+    rcases when_memT hy4 with ⟨hc, -⟩ | ⟨-, e4⟩
+    · exact absurd rfl hc.1
+    · rw [e4] at h4
+      exact pure_mem h4
+  · intro hx
+    subst hx
+    refine bind_mem' ⟨(true, wtS o), (wt_cb o _).2 rfl, bind_mem' ⟨((wtS o).curThread, wtS o), rfl, bind_mem' ⟨(ThreadState.running, wtS o), by rw [hg]; rfl, ?_⟩⟩⟩
+    refine bind_mem' ⟨((), wtS o), ?_, rfl⟩
+    unfold NonDet.when
+    rw [if_neg (by simp)]
+    rfl
+
+/-- **Freeze-gate witness for `checkBudgetRestart_rr`** (policy `wAag gD lo`): the same pair of states, every premise (including `hpost`) holds, the outcomes are equal in value,
+`ReadsEquiv` / `AffectsEquiv`, and the states differ. -/
+theorem checkBudgetRestart_witness :
+    ∃ x y : Bool × State DetExt, x ∈ ((checkBudgetRestart : SMonad DetExt Bool) (wtS nIdle)).1 ∧ y ∈ ((checkBudgetRestart : SMonad DetExt Bool) (wtS nAct)).1 ∧
+      x.1 = y.1 ∧ ReadsEquiv (wAag gD ExL.lo) x.2 y.2 ∧ AffectsEquiv (wAag gD ExL.lo) ExL.lo x.2 y.2 ∧ x.2 ≠ y.2 := by
+  obtain ⟨hI, hA⟩ := wt_equiv
+  have rr := checkBudgetRestart_rr (wAag gD ExL.lo) ExL.lo hI hA (wt_canRead (p := 7) (by decide)) (wt_canRead (p := 1) (by decide))
+    ⟨scT, 0, wt_k7 _⟩ ⟨_, wt_k1 _⟩
+    (fun xt hxt sc hsc => by
+      rw [show (wtS nIdle).curThread = 1 from rfl, wt_k1] at hxt
+      obtain rfl := (KernelObject.tcb.inj (Option.some.inj hxt)).symm
+      obtain rfl : sc = 7 := (Option.some.inj hsc).symm
+      exact wt_canRead (by decide))
+    (fun p h => by rw [wt_sa] at h; cases h) (fun p _ _ h => by rw [wt_sa] at h; cases h)
+    (fun u hu => by rw [wt_cm nIdle u hu]; exact ⟨wt_noto _, wt_post _ (Or.inl rfl)⟩)
+    (fun u hu => by rw [wt_cm nAct u hu]; exact wt_post _ (Or.inr rfl))
+    (fun r hr => by
+      rw [(wt_cb nIdle r).1 hr]
+      refine ⟨wt_canRead (p := 1) (by decide), fun xt hxt sc hsc => ?_⟩
+      have hxt' : (wtS nIdle).kheap 1 = some (.tcb xt) := hxt
+      rw [wt_k1] at hxt'
+      obtain rfl := (KernelObject.tcb.inj (Option.some.inj hxt')).symm
+      obtain rfl : sc = 7 := (Option.some.inj hsc).symm
+      exact wt_canRead (by decide))
+    ((wt_cbr nIdle _).2 rfl) ((wt_cbr nAct _).2 rfl)
+  exact ⟨_, _, (wt_cbr nIdle _).2 rfl, (wt_cbr nAct _).2 rfl, rr.1, rr.2.1, rr.2.2, wt_ne⟩
+
+/-- **The release-queue premises of `postpone_rr` / `tcbReleaseEnqueue_rr`** (`RelSorted ∧ SchedRead`, with the readable binding of the current context) hold in both runs of the pair. -/
+theorem wit_relEnqueue : PostponePre (wAag gD ExL.lo) ExL.lo (wtS nIdle) ∧ PostponePre (wAag gD ExL.lo) ExL.lo (wtS nAct) ∧ wtS nIdle ≠ wtS nAct :=
+  ⟨wt_post _ (Or.inl rfl), wt_post _ (Or.inr rfl), wt_ne⟩
+
 end Eval
 
 end
