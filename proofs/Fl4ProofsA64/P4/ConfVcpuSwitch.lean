@@ -178,6 +178,78 @@ theorem vcpuDisable_some_rrk (hc : aag.canRead vr) (n : Nat) :
     RrK.bind (RrK.update hc _) (fun _ => RrK.bind (sv _) (fun _ => RrK.bind (sv _) (fun _ => RrK.bind (sv _) (fun _ =>
     RrK.bind (nativeMode_rrk hM) (fun _ => RrK.bind (disableVirtTimer_rrk hc) (fun _ => mask_rrk hM _ _))))))))
 
+theorem vcpuDisable_none_rrk (hM : MachInd Inv) : RrK aag l Inv (vcpuDisable none : SMonad DetExt Unit) := by
+  have reg : ∀ r v, VPres (regSet r (fun _ => v)) := fun r v => VPres.reg r (fun _ => v)
+  have off : RrK aag l Inv (doMachineOp (writeVCPUHardwareReg .vcpuRegCNTV_CTL 0) : SMonad DetExt Unit) :=
+    RrK.hw hM (HwF.set (regSet .vcpuRegCNTV_CTL (fun _ => 0)) _) (reg _ _)
+  have exp : RrK aag l Inv (doMachineOp checkExportArchTimer : SMonad DetExt Unit) :=
+    RrK.hw hM (HwF.set (regSet .vcpuRegCNTKCTL_EL1 (fun _ => checkExportArchTimerVal)) _) (reg _ _)
+  have bar : RrK aag l Inv (doMachineOp dsb : SMonad DetExt Unit) := RrK.hw hM (HwF.lift _) (fun _ _ _ _ q => q)
+  unfold vcpuDisable disableVirtTimer
+  dsimp only
+  repeat' first
+    | exact mask_rrk hM _ _
+    | exact nativeMode_rrk hM
+    | exact off
+    | exact exp
+    | exact bar
+    | exact RrK.pure _
+    | refine RrK.bindPure _ ?_
+    | refine RrK.bind ?_ (fun _ => ?_)
+
+/-- Both runs set the same current VCPU, one that is current already (and not more enabled than before), or none. -/
+theorem StatesEquivFor.setCurV {P : ObjRef → Prop} {Q : Irq → Prop} {R : Asid → Prop} {S : Domain → Prop} {s t : State DetExt}
+    (h : StatesEquivFor P Q R S s t) (c : Option (ObjRef × Bool))
+    (hc : ∀ x e', curVcpuOf c x = some e' → ∃ e, curVcpuOf s.archState.armCurrentVcpu x = some e ∧ (e' = true → e = true)) :
+    StatesEquivFor P Q R S { s with archState := { s.archState with armCurrentVcpu := c } }
+      { t with archState := { t.archState with armCurrentVcpu := c } } :=
+  { h with
+    kheap := h.kheap
+    machine := h.machine
+    asids := h.asids
+    hyp := fun x hx => by
+      obtain ⟨a, b, d⟩ := h.hyp x hx
+      refine ⟨a, rfl, ?_⟩
+      have ev : vcpuAt t x = vcpuAt s x := by
+        have e : s.kheap x = t.kheap x := h.kheap x hx
+        simp only [vcpuAt, e]
+      show vcpuOfState s.machineState.vcpuState (curVcpuOf c x) s.archState.armGicvcpuNumlistregs (vcpuAt s x) =
+        vcpuOfState t.machineState.vcpuState (curVcpuOf c x) t.archState.armGicvcpuNumlistregs (vcpuAt t x)
+      unfold hwVcpuOf at d
+      rw [← a, ← b, ev] at d
+      rw [← a, ev]
+      cases hv : vcpuAt s x with
+      | none => rfl
+      | some v =>
+        cases hn : curVcpuOf c x with
+        | none => rfl
+        | some e' =>
+          obtain ⟨e, he, hi⟩ := hc x e' hn
+          rw [hv, he] at d
+          have q := (vcpuOfState_eq_iff _ _ _ _ v).1 d
+          exact (vcpuOfState_eq_iff _ _ _ _ v).2
+            ⟨fun r k => q.1 r (fun w => k ⟨w.1, fun z => w.2 (hi z)⟩), fun z => q.2.1 (hi z), q.2.2⟩
+    fpu := h.fpu }
+
+/-- A step that keeps the current VCPU, then both runs set `c`. -/
+theorem thenSetCur {en : Bool} {c : Option (ObjRef × Bool)} {m : SMonad DetExt Unit}
+    (hm : RrK aag l (fun s => s.archState.armCurrentVcpu = some (vr, en)) m)
+    (hc : ∀ x e', curVcpuOf c x = some e' → ∃ e, curVcpuOf (some (vr, en)) x = some e ∧ (e' = true → e = true))
+    {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : s.archState.armCurrentVcpu = some (vr, en))
+    (ht : t.archState.armCurrentVcpu = some (vr, en)) {x y : Unit × State DetExt}
+    (hx : x ∈ ((m >>= fun _ => NonDet.modify fun s : State DetExt => { s with archState := { s.archState with armCurrentVcpu := c } }) s).1)
+    (hy : y ∈ ((m >>= fun _ => NonDet.modify fun s : State DetExt => { s with archState := { s.archState with armCurrentVcpu := c } }) t).1) :
+    ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  obtain ⟨a, ha, hx1⟩ := bind_mem hx
+  obtain ⟨b, hb, hy1⟩ := bind_mem hy
+  obtain ⟨_, hI', hA', ha2, _⟩ := hm s t hI hA hs ht a ha b hb
+  obtain rfl : x = ((), { a.2 with archState := { a.2.archState with armCurrentVcpu := c } }) := hx1
+  obtain rfl : y = ((), { b.2 with archState := { b.2.archState with armCurrentVcpu := c } }) := hy1
+  have k : ∀ z e', curVcpuOf c z = some e' → ∃ e, curVcpuOf a.2.archState.armCurrentVcpu z = some e ∧ (e' = true → e = true) := by
+    rw [ha2]; exact hc
+  exact ⟨{ hI' with states := fun d hd => StatesEquivFor.setCurV (hI'.states d hd) c k },
+    fun h => StatesEquivFor.setCurV (hA' h) c k⟩
+
 end
 
 end Fl4ProofsA64.P4
