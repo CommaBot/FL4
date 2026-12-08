@@ -81,7 +81,7 @@ def cS (c : Option (ObjRef × Bool)) (o : Notification) : State DetExt := { hSvh
 
 theorem cS_pair (c : Option (ObjRef × Bool)) (o o' : Notification) (hne : o ≠ o') :
     ReadsEquiv wAagS (cS c o) (cS c o') ∧ AffectsEquiv wAagS ExL.lo (cS c o) (cS c o') ∧ cS c o ≠ cS c o' := by
-  have P := hSvh_pair o o' hne
+  have P := hS_pair o o' hne
   have hm : (hSvh o).machineState = (hSvh o').machineState := rfl
   have r := setCur_rr wAagS ExL.lo P.1 P.2.1 c (fun x e' _ => by rw [hm]; exact vag_refl _ _ _)
   refine ⟨r.1, r.2, fun h => hne ?_⟩
@@ -199,12 +199,12 @@ variable {o o' : Notification} (ho : o.ntfnSc = none) (ho' : o'.ntfnSc = none) (
 include ho ho' hne
 
 theorem vcpuInval_witness : GW hSvh (vcpuInvalidateActive : SMonad DetExt Unit) o o' :=
-  gw_pack hne (Q := fun s => s.archState.armCurrentVcpu = some (6, true)) (hSvh_pair o o' hne) (hSvh_ref o ho) (hSvh_ref o' ho')
+  gw_pack hne (Q := fun s => s.archState.armCurrentVcpu = some (6, true)) (hS_pair o o' hne) (hSvh_ref o ho) (hSvh_ref o' ho')
     (ex_inval (hSvh_pn o ho) rfl) (ex_inval (hSvh_pn o' ho') rfl)
     (fun s t hI hA hs ht x hx y hy => ⟨rfl, inval_rr wAagS ExL.lo (some (6, true)) hI hA hs ht hx hy⟩) rfl rfl
 
 theorem vcpuFlush_witness : GW hSvh (vcpuFlush : SMonad DetExt Unit) o o' :=
-  gw_pack hne (Q := CurVcpu 6 true 2) (hSvh_pair o o' hne) (hSvh_ref o ho) (hSvh_ref o' ho')
+  gw_pack hne (Q := CurVcpu 6 true 2) (hS_pair o o' hne) (hSvh_ref o ho) (hSvh_ref o' ho')
     (ex_flush (hSvh_pn o ho) ⟨rfl, rfl, _, wvc_at o⟩) (ex_flush (hSvh_pn o' ho') ⟨rfl, rfl, _, wvc_at o'⟩)
     (fun s t hI hA hs ht x hx y hy => ⟨rfl, flush_rr wAagS ExL.lo 6 true wvc_read 2 hI hA hs ht hx hy⟩) ⟨rfl, rfl, _, wvc_at o⟩ ⟨rfl, rfl, _, wvc_at o'⟩
 
