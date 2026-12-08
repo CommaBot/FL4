@@ -376,6 +376,37 @@ theorem wt_ppath (x : Unit × State DetExt) :
     rw [if_pos rfl]
     exact bind_mem' ⟨(true, wtS o), (wt_cb o _).2 rfl, (wt_mhi o x).2 hx⟩
 
+theorem wt_canRead {p : ObjRef} (hp : p ≠ 0) : (wAag gD ExL.lo).canRead p := canRead_subject (if_neg hp)
+
+/-- **Freeze-gate witness for `preemptionPath_rr`** (and through it `ppPre_rr`, `checkBudget_rr`, `maybeHandleInterrupt_rr`, `PostponePre`), policy `wAag gD lo`
+(`PolicyWfNI`): the two states are `ReadsEquiv`/`AffectsEquiv` and **differ** (hidden notification `0`); every premise holds in both runs at once; the one outcome of each run
+exists, the outcomes are equivalent and **differ**. No hook. -/
+theorem preemption_witness :
+    ReadsEquiv (wAag gD ExL.lo) (wtS nIdle) (wtS nAct) ∧ AffectsEquiv (wAag gD ExL.lo) ExL.lo (wtS nIdle) (wtS nAct) ∧ wtS nIdle ≠ wtS nAct ∧
+    ∃ x y : Unit × State DetExt, x ∈ ((preemptionPath : SMonad DetExt Unit) (wtS nIdle)).1 ∧ y ∈ ((preemptionPath : SMonad DetExt Unit) (wtS nAct)).1 ∧
+      ReadsEquiv (wAag gD ExL.lo) x.2 y.2 ∧ AffectsEquiv (wAag gD ExL.lo) ExL.lo x.2 y.2 ∧ x.2 ≠ y.2 := by
+  obtain ⟨hI, hA⟩ := wt_equiv
+  have hx : ((), irqSet (wtS nIdle) ((wtS nIdle).machineState.irqState + 1)) ∈ ((preemptionPath : SMonad DetExt Unit) (wtS nIdle)).1 := (wt_ppath nIdle _).2 rfl
+  have hy : ((), irqSet (wtS nAct) ((wtS nAct).machineState.irqState + 1)) ∈ ((preemptionPath : SMonad DetExt Unit) (wtS nAct)).1 := (wt_ppath nAct _).2 rfl
+  have hM : ∀ r ∈ ((ppPre : SMonad DetExt Unit) (wtS nIdle)).1, ∀ r' ∈ ((ppPre : SMonad DetExt Unit) (wtS nAct)).1, MhiPre (wAag gD ExL.lo) r.2 r'.2 := by
+    intro r hr r' hr'
+    rw [(wt_pp _ r).1 hr, (wt_pp _ r').1 hr']
+    refine ⟨?_, ?_, ?_, ?_⟩ <;> intro irq h <;> rw [wt_gai] at h <;> cases h
+  have rr := preemptionPath_rr (wAag gD ExL.lo) ExL.lo hI hA (wt_canRead (p := 7) (by decide)) (wt_canRead (p := 1) (by decide))
+    ⟨scT, 0, wt_k7 _⟩ ⟨_, wt_k1 _⟩
+    (fun xt hxt sc hsc => by
+      rw [show (wtS nIdle).curThread = 1 from rfl, wt_k1] at hxt
+      obtain rfl := (KernelObject.tcb.inj (Option.some.inj hxt)).symm
+      obtain rfl : sc = 7 := (Option.some.inj hsc).symm
+      exact wt_canRead (by decide))
+    (fun p h => by rw [wt_sa] at h; cases h) (fun p _ _ h => by rw [wt_sa] at h; cases h)
+    (fun u hu => by rw [wt_cm nIdle u hu]; exact ⟨wt_noto _, wt_post _ (Or.inl rfl)⟩)
+    (fun u hu => by rw [wt_cm nAct u hu]; exact wt_post _ (Or.inr rfl)) hM hx hy
+  refine ⟨hI, hA, wt_ne, _, _, hx, hy, rr.1, rr.2, fun h => wt_ne ?_⟩
+  have := congrArg (fun σ : State DetExt => σ.kheap 0) h
+  simp only [irqSet, wt_k0] at this
+  simp [nIdle, nAct] at this
+
 end Eval
 
 end
