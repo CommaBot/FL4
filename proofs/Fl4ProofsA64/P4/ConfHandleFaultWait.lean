@@ -40,7 +40,7 @@ theorem ffacts {p e d : ObjRef} {r : Option ObjRef} {σ : State DetExt} (h : FRe
     (tcbEpDequeue (Z := DetExt) d e σ = ({((), deqStep σ e d)}, False) ∧
     doIpcTransfer (Z := DetExt) p (some e) badge false d (deqStep σ e d) = ({((), fxStep σ p e d badge)}, False) ∧
     AfterXfer p e d r σ (fxStep σ p e d badge) ∧ ∃ y, (fxStep σ p e d badge).kheap p = some (.tcb y) ∧ y.tcbFault ≠ none) ∧
-    ∃ x1, (deqStep σ e d).kheap d = some (.tcb x1) ∧ ∃ pl, x1.tcbState = .blockedOnReceive e r pl := by
+    ∃ x1, σ.kheap d = some (.tcb x1) ∧ (deqStep σ e d).kheap d = some (.tcb x1) ∧ ∃ pl, x1.tcbState = .blockedOnReceive e r pl := by
   obtain ⟨q, hq⟩ := h.ep
   obtain ⟨pd, xs, xr, f, hks, hkr, hf, hto, hal⟩ := h.xfer
   have k : ∀ y, y ≠ e → (deqStep σ e d).kheap y = σ.kheap y := fun y hy => by
@@ -55,7 +55,7 @@ theorem ffacts {p e d : ObjRef} {r : Option ObjRef} {σ : State DetExt} (h : FRe
   obtain ⟨n, hn⟩ := fStepD_self (ipcBufOfA true xr) (deqStep σ e d) d xr (faultMsgOf xs f).2 (faultMsgOf xs f).1 badge
   have hxs : fxStep σ p e d badge = fStepD (ipcBufOfA true xr) (deqStep σ e d) d xr (faultMsgOf xs f).2 (faultMsgOf xs f).1 badge := by
     unfold fxStep; simp only [tcbD_eq hks, tcbD_eq hkr, hf, Option.getD_some]
-  refine ⟨⟨?_, hx, ⟨?_, fun y yd ye => ?_⟩, xs, ?_, by rw [hf]; simp⟩, xr, hkr, (h.dest xr ((k d de).symm.trans hkr)).1⟩
+  refine ⟨⟨?_, hx, ⟨?_, fun y yd ye => ?_⟩, xs, ?_, by rw [hf]; simp⟩, xr, (k d de).symm.trans hkr, hkr, (h.dest xr ((k d de).symm.trans hkr)).1⟩
   · unfold deqStep; rw [eq]; exact tcbEpDequeue_eq hq (by simp [Endpoint.epQueue])
   · rw [hxs]
     exact ⟨fTcb xr (faultMsgOf xs f).2 (faultMsgOf xs f).1 badge n, hn, (h.dest xr ((k d de).symm.trans hkr)).1, (h.dest xr ((k d de).symm.trans hkr)).2⟩
@@ -67,7 +67,7 @@ theorem sendIpc_fault_out {σ σu : State DetExt} {p e d : ObjRef} {rep : Option
     (hy : σu.kheap p = some (.tcb y)) (hfy : y.tcbFault ≠ none) (hx4 : σu.kheap d = some (.tcb x4)) (hsc : x4.tcbSchedContext = none) :
     sendIpc (Z := DetExt) block false badge false false cd p e σ = ({((), inactStep σu p d)}, False) := by
   obtain ⟨q, hq⟩ := h.ep
-  obtain ⟨⟨hdq, hx, -⟩, x1, hx1, pl, hst⟩ := ffacts h badge
+  obtain ⟨⟨hdq, hx, -⟩, x1, -, hx1, pl, hst⟩ := ffacts h badge
   have sc1 : getTcbObjRef (Z := DetExt) Tcb.tcbSchedContext d σu = ({(none, σu)}, False) := by rw [← hsc]; exact threadGet_eq _ hx4
   have ft : threadGet (Z := DetExt) Tcb.tcbFault p σu = ({(y.tcbFault, σu)}, False) := threadGet_eq _ hy
   unfold sendIpc
@@ -112,10 +112,78 @@ theorem sendIpc_fault_plain_rr (aag : PASA L) (l : L) (p e d : ObjRef) (hp : aag
     obtain ⟨x', hx', -⟩ := ha'.dest
     exact inactStep_equiv hs.xfer.1 w.1 w.2 ⟨y, hy⟩ ⟨y', hy'⟩ ⟨x, hx⟩ ⟨x', hx'⟩
 
+/-- `FRecv` with a Reply object `r` that links `d` (the receiver of a `ReplyRecv`). -/
+def FRecvL (p e d r : ObjRef) (σ : State DetExt) : Prop := FRecv p e d (some r) σ ∧ ∃ y, σ.kheap r = some (.reply y) ∧ y.replyTcb = some d
+
+theorem lfacts {p e d r : ObjRef} {σ : State DetExt} (h : FRecvL p e d r σ) (badge : Badge) :
+    NonDet.maybeM (replyUnlinkTcb (Z := DetExt) d) (some r) (fxStep σ p e d badge) = ({((), unlinkStep (fxStep σ p e d badge) d r)}, False) ∧
+    (∃ y, (unlinkStep (fxStep σ p e d badge) d r).kheap p = some (.tcb y) ∧ y.tcbFault ≠ none) ∧
+    (∃ x, (unlinkStep (fxStep σ p e d badge) d r).kheap d = some (.tcb x) ∧ x.tcbSchedContext = none) ∧
+    ∃ x y, (fxStep σ p e d badge).kheap d = some (.tcb x) ∧ (fxStep σ p e d badge).kheap r = some (.reply y) ∧ r ≠ d := by
+  obtain ⟨hf, y, hy, hback⟩ := h
+  obtain ⟨⟨-, -, ha, ys, hys, hfs⟩, x1, hx1, -⟩ := ffacts hf badge
+  obtain ⟨x2, hx2, ⟨pl, hst⟩, hsc⟩ := ha.dest
+  obtain ⟨q, hq⟩ := hf.ep
+  have pd := hf.xfer.1
+  have rd : r ≠ d := fun c => by rw [c, hx1] at hy; simp at hy
+  have re : r ≠ e := fun c => by rw [c, hq] at hy; simp at hy
+  have hr2 : (fxStep σ p e d badge).kheap r = some (.reply y) := (ha.rest r rd re).trans hy
+  have rp : r ≠ p := fun c => by rw [c] at hr2; rw [hr2] at hys; simp at hys
+  have er : replyAt (fxStep σ p e d badge) r = y := by simp only [replyAt, hr2]
+  have et : tcbAt (fxStep σ p e d badge) d = x2 := by simp only [tcbAt, hx2]
+  have k3 : (unlinkStep (fxStep σ p e d badge) d r).kheap = Function.update (Function.update (fxStep σ p e d badge).kheap r
+      (some (.reply { y with replyTcb := none }))) d (some (.tcb { x2 with tcbState := .inactive })) := by
+    unfold unlinkStep; rw [blockStep_kheap, er, et, updK_kheap]
+  refine ⟨?_, ⟨ys, by rw [k3, Function.update_of_ne pd, Function.update_of_ne rp.symm]; exact hys, hfs⟩,
+    ⟨{ x2 with tcbState := .inactive }, by rw [k3, Function.update_self], hsc⟩, x2, y, hx2, hr2, rd⟩
+  · show replyUnlinkTcb (Z := DetExt) d r _ = _
+    rw [replyUnlinkTcb_eqD hr2 hback hx2 hst, stsAct_unsched (ts := .inactive) (Or.inl rfl)]
+    unfold unlinkStep
+    rw [er, et]
+
+theorem unlink_equiv_f {aag : PASA L} {l : L} {p e d r : ObjRef} {s t : State DetExt} (hp : aag.canRead p) (hd : aag.canRead d)
+    (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : FRecvL p e d r s) (ht : FRecvL p e d r t) (badge : Badge) :
+    ReadsEquiv aag (unlinkStep (fxStep s p e d badge) d r) (unlinkStep (fxStep t p e d badge) d r) ∧
+      AffectsEquiv aag l (unlinkStep (fxStep s p e d badge) d r) (unlinkStep (fxStep t p e d badge) d r) := by
+  have w := fx_equiv hp hd hI hA hs.1 ht.1 badge
+  obtain ⟨-, -, -, x, y, hx, hy, rd⟩ := lfacts hs badge
+  obtain ⟨-, -, -, x', y', hx', hy', -⟩ := lfacts ht badge
+  have wr := write2_equiv w.1 w.2 r (NonArch.reply { y with replyTcb := none }) (NonArch.reply { y' with replyTcb := none }) fun h => by
+    have c := kheap_eq_of_obs w.1 w.2 h
+    rw [hy, hy'] at c
+    simp only [Option.some.injEq, KernelObject.reply.injEq] at c
+    rw [c]
+  have e1 : replyAt (fxStep s p e d badge) r = y := by simp only [replyAt, hy]
+  have e2 : replyAt (fxStep t p e d badge) r = y' := by simp only [replyAt, hy']
+  have e3 : tcbAt (fxStep s p e d badge) d = x := by simp only [tcbAt, hx]
+  have e4 : tcbAt (fxStep t p e d badge) d = x' := by simp only [tcbAt, hx']
+  unfold unlinkStep
+  rw [e1, e2, e3, e4]
+  exact blockStep_equiv wr.1 wr.2 .inactive (by rw [updK_kheap, Function.update_of_ne rd.symm, hx]) (by rw [updK_kheap, Function.update_of_ne rd.symm, hx'])
+
+/-- **A fault sent to a waiting receiver linked to a Reply object (handler cap without Grant / GrantReply) respects reads.** -/
+theorem sendIpc_fault_linked_rr (aag : PASA L) (l : L) (p e d r : ObjRef) (hp : aag.canRead p) (hd : aag.canRead d) (block cd : Bool) (badge : Badge) :
+    ReadsRespects aag l (FRecvL p e d r) (sendIpc (Z := DetExt) block false badge false false cd p e : SMonad DetExt Unit) := by
+  refine ReadsRespects.of_outcome_unit aag l (fun σ => inactStep (unlinkStep (fxStep σ p e d badge) d r) p d) (fun σ h => ?_) (fun s t hI hA hs ht => ?_)
+  · obtain ⟨hul, ⟨y, hy, hfy⟩, ⟨x4, hx4, hsc⟩, -⟩ := lfacts h badge
+    exact congrArg Prod.fst (sendIpc_fault_out block cd badge h.1 hul hy hfy hx4 hsc)
+  · have u := unlink_equiv_f hp hd hI hA hs ht badge
+    obtain ⟨-, ⟨y, hy, -⟩, ⟨x, hx, -⟩, -⟩ := lfacts hs badge
+    obtain ⟨-, ⟨y', hy', -⟩, ⟨x', hx', -⟩, -⟩ := lfacts ht badge
+    exact inactStep_equiv hs.1.xfer.1 u.1 u.2 ⟨y, hy⟩ ⟨y', hy'⟩ ⟨x, hx⟩ ⟨x', hx'⟩
+
+theorem frecv_rep {p e d : ObjRef} {r r' : Option ObjRef} {σ σ' : State DetExt} (hs : FRecv p e d r σ) (ht : FRecv p e d r' σ')
+    (hk : σ.kheap d = σ'.kheap d) : r = r' := by
+  obtain ⟨-, x1, hx1, -, pl, hst⟩ := ffacts hs 0
+  obtain ⟨-, x2, hx2, -, pl2, hst2⟩ := ffacts ht 0
+  obtain rfl : x1 = x2 := KernelObject.tcb.inj (Option.some.inj (hx1.symm.trans (hk.trans hx2)))
+  rw [hst] at hst2
+  exact (ThreadState.blockedOnReceive.inj hst2).2.1
+
 /-- The handler is an endpoint cap on `e` (readable) without Grant / GrantReply, and once the fault is written a receiver `d` (a peer of `e`, no Reply object) heads `e`'s queue. -/
 def FhWait (aag : PASA L) (t e : ObjRef) (f : Fault) (σ : State DetExt) : Prop :=
   aag.canRead e ∧ ∃ x b r d, σ.kheap t = some (.tcb x) ∧ x.tcbFaultHandler = .endpointCap e b r ∧ Rights.allowGrant ∉ r ∧
-    Rights.allowGrantReply ∉ r ∧ FRecv t e d none (updK σ t (.tcb { x with tcbFault := some f })) ∧ EpPeer aag d e
+    Rights.allowGrantReply ∉ r ∧ (FRecv t e d none (updK σ t (.tcb { x with tcbFault := some f })) ∨ ∃ r', FRecvL t e d r' (updK σ t (.tcb { x with tcbFault := some f }))) ∧ EpPeer aag d e
 
 /-- **`handleFault` to a waiting receiver (handler cap without Grant / GrantReply, receiver without Reply object) respects reads.** -/
 theorem handleFault_ep_wait_rr (aag : PASA L) (l : L) {t e : ObjRef} (hown : aag.objAbs t = aag.subject) (f : Fault) :
@@ -134,13 +202,22 @@ theorem handleFault_ep_wait_rr (aag : PASA L) (l : L) {t e : ObjRef} (hown : aag
   obtain ⟨y', hy', ey'⟩ := handleFault_ep_mem hk' hep f hz'
   have hI' := hI.write_same t (NonArch.tcb { x' with tcbFault := some f })
   have hA' := hA.write_same t (NonArch.tcb { x' with tcbFault := some f })
-  obtain ⟨q, hq⟩ := hf.ep
-  obtain ⟨q', hq'⟩ := hf'.ep
+  have hq : ∃ q, (updK s t (.tcb { x' with tcbFault := some f })).kheap e = some (.endpoint (.recvEP (d :: q))) := hf.elim (·.ep) (fun ⟨_, h⟩ => h.1.ep)
+  have hq' : ∃ q, (updK s' t (.tcb { x' with tcbFault := some f })).kheap e = some (.endpoint (.recvEP (d' :: q))) := hf'.elim (·.ep) (fun ⟨_, h⟩ => h.1.ep)
+  obtain ⟨q, hq⟩ := hq
+  obtain ⟨q', hq'⟩ := hq'
   obtain rfl : d = d' := recvhead_unique he hI' hA' hq hq'
   rw [decide_eq_false hg, decide_eq_false hgr] at hy hy'
-  have H := sendIpc_fault_plain_rr aag l t e d (canRead_of_owned hown) (pe.read he) true (decide (x'.tcbSchedContext ≠ none)) b _ _ hI' hA' hf hf' y hy y' hy'
+  have hk := kheap_eq_of_obs hI' hA' (Or.inl (pe.read he) : aag.canRead d ∨ aag.canAffect l d)
+  have H : ReadsEquiv aag y.2 y'.2 ∧ AffectsEquiv aag l y.2 y'.2 := by
+    rcases hf with hf | ⟨r1, hf⟩ <;> rcases hf' with hf' | ⟨r2, hf'⟩
+    · exact (sendIpc_fault_plain_rr aag l t e d (canRead_of_owned hown) (pe.read he) true (decide (x'.tcbSchedContext ≠ none)) b _ _ hI' hA' hf hf' y hy y' hy').2
+    · cases frecv_rep hf hf'.1 hk
+    · cases frecv_rep hf.1 hf' hk
+    · obtain rfl : r1 = r2 := Option.some.inj (frecv_rep hf.1 hf'.1 hk)
+      exact (sendIpc_fault_linked_rr aag l t e d r1 (canRead_of_owned hown) (pe.read he) true (decide (x'.tcbSchedContext ≠ none)) b _ _ hI' hA' hf hf' y hy y' hy').2
   rw [ey, ey']
-  exact ⟨rfl, H.2⟩
+  exact ⟨rfl, H⟩
 
 end
 
