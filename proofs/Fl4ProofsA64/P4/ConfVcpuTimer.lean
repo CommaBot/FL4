@@ -79,3 +79,35 @@ theorem VTimerIdle.inval {σ : State DetExt} (hV : VTimerIdle σ) {y : Unit × S
     dsimp only at h1
     obtain rfl : y = ((), { σ with archState := { σ.archState with armCurrentVcpu := none } }) := h1
     exact hV (by simp [hc])
+
+theorem VTimerIdle.flush {σ : State DetExt} (hV : VTimerIdle σ) {x : Unit × State DetExt}
+    (h : x ∈ ((vcpuFlush : SMonad DetExt Unit) σ).1) : VTimerIdle x.2 := by
+  unfold vcpuFlush at h
+  obtain ⟨a, ha, h1⟩ := bind_mem h
+  obtain rfl : a = (σ.archState.armCurrentVcpu, σ) := ha
+  unfold NonDet.when at h1
+  by_cases e : σ.archState.armCurrentVcpu ≠ none
+  · rw [if_pos e] at h1
+    obtain ⟨u, hu, h2⟩ := bind_mem h1
+    obtain ⟨c, hc0⟩ : ∃ c, σ.archState.armCurrentVcpu = c := ⟨_, rfl⟩
+    rw [hc0] at hu e
+    have hc : u.2.archState.armCurrentVcpu = c := (Stab.ops (P := fun s : State DetExt => s.archState.armCurrentVcpu = c)
+      ⟨fun _ _ h => h, fun _ _ _ _ _ h _ => h⟩).1 c σ hc0 u hu
+    refine VTimerIdle.inval ?_ h2
+    rcases c with _ | ⟨vr, _ | _⟩
+    · exact absurd rfl e
+    · exact fun _ => vt_save vr σ (hV fun v => by simp [hc0]) u hu
+    · exact fun hn => absurd hc (hn vr)
+  · rw [if_neg e] at h1; obtain rfl : x = ((), σ) := h1; exact hV
+
+theorem VTimerIdle.prepare {σ : State DetExt} (hV : VTimerIdle σ) {y : Unit × State DetExt}
+    (h : y ∈ ((archPrepareNextDomain : SMonad DetExt Unit) σ).1) : VTimerIdle y.2 := by
+  unfold archPrepareNextDomain at h
+  obtain ⟨u, hu, h2⟩ := bind_mem h
+  obtain ⟨mr, e⟩ := switchLocalFpuOwner_none_eval h2
+  have hf := VTimerIdle.flush hV hu
+  rw [e]; exact hf
+
+end
+
+end Fl4ProofsA64.P4
