@@ -139,7 +139,7 @@ theorem rsS_witSt (o : Notification) (ho : o = nIdle ∨ o = nAct) : WitSt (rsS 
     (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨scR, 0, rfl, by decide, (fun t h => by cases h; decide),
       (fun r hr => by simp only [scR, List.mem_singleton] at hr; subst hr; decide), rfl⟩))))))
   have S3 := S2.upd 1 (ko := .tcb { tcbF .running none with tcbSchedContext := some 7 })
-    (Or.inr (Or.inl ⟨_, rfl, by decide, witTcb_sc (wt_run (fun _ h => nomatch h)) (by decide)⟩))
+    (Or.inr (Or.inl ⟨_, rfl, by decide, witTcb_sc (wt_run (fun _ h => nomatch h) : WitTcb (tcbF .running none)) (by decide)⟩))
   exact S3.of_eq rfl rfl rfl rfl
 
 section
@@ -226,7 +226,7 @@ theorem replySc_k0 (o : Notification) : (replyScStep (rsS o) 1 3 5 7 scR 0 []).k
     unl_other (by decide) (by decide)]
   unfold donStep
   rw [updK_kheap, Function.update_of_ne (by decide), updK_kheap, Function.update_of_ne (by decide), donMid_kheap,
-    Function.update_of_ne (by decide), ush_other (by decide) (by decide) (fun _ _ h => nomatch h)]
+    Function.update_of_ne (by decide), ush_other (tl := []) (by decide) (by decide) (fun _ _ h => nomatch h)]
   exact rsS_k0 o
 
 theorem replySc_outcome : ReplyScOutcome := by
