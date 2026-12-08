@@ -82,45 +82,45 @@ theorem enq_sub {t z : ObjRef} {q : List ObjRef} (h : z ∈ tcbSchedEnqueue t q)
     · exact Or.inl e
 
 /-- A silent thread's enqueue is invisible: each run is `SchedEq`/`AffectsEquiv` to its own start, and `ChQ` is kept. -/
-theorem enq_silent (aag : PASA L) (l : L) {σ : State DetExt} (hQ : ChQ aag l σ) (hd : aag.DomainsDistinct) {c : ObjRef} {x : Tcb}
+theorem enq_silent (aag : PASA L) (l : L) (f : ObjRef → List ObjRef → List ObjRef) (hf : ∀ c q z, z ∈ f c q → z ∈ q ∨ z = c) {σ : State DetExt} (hQ : ChQ aag l σ) (hd : aag.DomainsDistinct) {c : ObjRef} {x : Tcb}
     (hk : σ.kheap c = some (.tcb x)) (hs : Silent aag l c) :
-    SchedEq aag σ (rqMap σ x.tcbDomain x.tcbPriority (tcbSchedEnqueue c)) ∧ AffectsEquiv aag l σ (rqMap σ x.tcbDomain x.tcbPriority (tcbSchedEnqueue c)) ∧
-      ChQ aag l (rqMap σ x.tcbDomain x.tcbPriority (tcbSchedEnqueue c)) := by
+    SchedEq aag σ (rqMap σ x.tcbDomain x.tcbPriority (f c)) ∧ AffectsEquiv aag l σ (rqMap σ x.tcbDomain x.tcbPriority (f c)) ∧
+      ChQ aag l (rqMap σ x.tcbDomain x.tcbPriority (f c)) := by
   obtain ⟨hr, ha⟩ := silent_domain (σ := σ) hQ.dom hd hk hs
-  obtain ⟨a, b⟩ := rqMap_silent (aag := aag) (l := l) (σ := σ) hr ha x.tcbPriority (tcbSchedEnqueue c)
-  exact ⟨a, b, hQ.rqMap hk _ (fun q z hz => enq_sub hz)⟩
+  obtain ⟨a, b⟩ := rqMap_silent (aag := aag) (l := l) (σ := σ) hr ha x.tcbPriority (f c)
+  exact ⟨a, b, hQ.rqMap hk _ (fun q z hz => hf c q z hz)⟩
 
-/-- The `when ctSchdble (enqueue ct)` step in two runs: lock-step for a readable thread (equal decision `bs = bt`, equal TCB), each run to its own start for a silent one. -/
-theorem enq_rr (aag : PASA L) (l : L) {s t : State DetExt} (hS : SchedEq aag s t) (hA : AffectsEquiv aag l s t) (hQs : ChQ aag l s)
+/-- The `when b (tcbSchedAction f c)` step (`f` enqueue/append) in two runs: lock-step for a readable thread (equal decision `bs = bt`, equal TCB), each run to its own start for a silent one. -/
+theorem enq_rr (aag : PASA L) (l : L) (f : ObjRef → List ObjRef → List ObjRef) (hf : ∀ c q z, z ∈ f c q → z ∈ q ∨ z = c) {s t : State DetExt} (hS : SchedEq aag s t) (hA : AffectsEquiv aag l s t) (hQs : ChQ aag l s)
     (hQt : ChQ aag l t) (hd : aag.DomainsDistinct) {c : ObjRef} {xs xt : Tcb} (hks : s.kheap c = some (.tcb xs)) (hkt : t.kheap c = some (.tcb xt))
     {bs bt : Bool} (hcl : (aag.canRead c ∧ bs = bt ∧ xs = xt) ∨ Silent aag l c)
-    {e e' : Unit × State DetExt} (he : e ∈ ((NonDet.when (bs = true) (tcbSchedAction tcbSchedEnqueue c) : SMonad DetExt Unit) s).1)
-    (he' : e' ∈ ((NonDet.when (bt = true) (tcbSchedAction tcbSchedEnqueue c) : SMonad DetExt Unit) t).1) :
+    {e e' : Unit × State DetExt} (he : e ∈ ((NonDet.when (bs = true) (tcbSchedAction f c) : SMonad DetExt Unit) s).1)
+    (he' : e' ∈ ((NonDet.when (bt = true) (tcbSchedAction f c) : SMonad DetExt Unit) t).1) :
     SchedEq aag e.2 e'.2 ∧ AffectsEquiv aag l e.2 e'.2 ∧ ChQ aag l e.2 ∧ ChQ aag l e'.2 ∧ e.2.idleThread = s.idleThread ∧ e'.2.idleThread = t.idleThread := by
   rcases when_memS he with ⟨hb, h1⟩ | ⟨hb, e1⟩ <;> rcases when_memS he' with ⟨hb', h2⟩ | ⟨hb', e2⟩
   · rw [tcbSchedAction_eq _ hks] at h1
     rw [tcbSchedAction_eq _ hkt] at h2
     rw [Set.mem_singleton_iff.mp h1, Set.mem_singleton_iff.mp h2]
-    have q1 := hQs.rqMap hks (tcbSchedEnqueue c) (fun q z hz => enq_sub hz)
-    have q2 := hQt.rqMap hkt (tcbSchedEnqueue c) (fun q z hz => enq_sub hz)
+    have q1 := hQs.rqMap hks (f c) (fun q z hz => hf c q z hz)
+    have q2 := hQt.rqMap hkt (f c) (fun q z hz => hf c q z hz)
     rcases hcl with ⟨-, -, hx⟩ | hsil
     · subst hx
-      exact ⟨fun c0 a0 => (rqMap_equiv (hS c0 a0) (hA.setCA c0 a0) xs.tcbDomain xs.tcbPriority (tcbSchedEnqueue c)).1,
+      exact ⟨fun c0 a0 => (rqMap_equiv (hS c0 a0) (hA.setCA c0 a0) xs.tcbDomain xs.tcbPriority (f c)).1,
         hA.rqMapA _ _ _, q1, q2, rfl, rfl⟩
-    · obtain ⟨a1, b1, -⟩ := enq_silent aag l hQs hd hks hsil
-      obtain ⟨a2, b2, -⟩ := enq_silent aag l hQt hd hkt hsil
+    · obtain ⟨a1, b1, -⟩ := enq_silent aag l f hf hQs hd hks hsil
+      obtain ⟨a2, b2, -⟩ := enq_silent aag l f hf hQt hd hkt hsil
       exact ⟨(a1.symm.trans hS).trans a2, (b1.symm.trans hA).trans b2, q1, q2, rfl, rfl⟩
   · rcases hcl with ⟨-, hbb, -⟩ | hsil
     · exact absurd (hbb ▸ hb) hb'
     · rw [tcbSchedAction_eq _ hks] at h1
       rw [Set.mem_singleton_iff.mp h1, e2]
-      obtain ⟨a1, b1, c1⟩ := enq_silent aag l hQs hd hks hsil
+      obtain ⟨a1, b1, c1⟩ := enq_silent aag l f hf hQs hd hks hsil
       exact ⟨a1.symm.trans hS, b1.symm.trans hA, c1, hQt, rfl, rfl⟩
   · rcases hcl with ⟨-, hbb, -⟩ | hsil
     · exact absurd (hbb ▸ hb') hb
     · rw [tcbSchedAction_eq _ hkt] at h2
       rw [Set.mem_singleton_iff.mp h2, e1]
-      obtain ⟨a2, b2, c2⟩ := enq_silent aag l hQt hd hkt hsil
+      obtain ⟨a2, b2, c2⟩ := enq_silent aag l f hf hQt hd hkt hsil
       exact ⟨hS.trans a2, hA.trans b2, hQs, c2, rfl, rfl⟩
   · rw [e1, e2]
     exact ⟨hS, hA, hQs, hQt, rfl, rfl⟩
@@ -135,7 +135,7 @@ theorem choose_arm_rr (aag : PASA L) (l : L) {s t : State DetExt} (hS : SchedEq 
     (h2 : f ∈ ((scheduleChooseNewThread : SMonad DetExt Unit) e.2).1) (g2 : g ∈ ((scheduleChooseNewThread : SMonad DetExt Unit) e'.2).1) :
     SchedEq aag f.2 g.2 ∧ AffectsEquiv aag l f.2 g.2 ∧ CtOut aag l f.2.curThread g.2.curThread ∧ f.2.schedulerAction = .resumeCurThread ∧
       g.2.schedulerAction = .resumeCurThread := by
-  obtain ⟨a, b, q1, q2, i1, i2⟩ := enq_rr aag l hS hA hQs hQt hd hks hkt hcl he he'
+  obtain ⟨a, b, q1, q2, i1, i2⟩ := enq_rr aag l tcbSchedEnqueue (fun _ _ _ hz => enq_sub hz) hS hA hQs hQt hd hks hkt hcl he he'
   obtain ⟨f1, f2, ct, sa1, sa2, -⟩ := scn_rr aag l a b q1.toChIn q2.toChIn hd hcls (by rw [i1, i2]; exact hidle) h2 g2
   exact ⟨f1, f2, ct, sa1, sa2⟩
 
@@ -201,24 +201,28 @@ structure ArmPre (aag : PASA L) (l : L) (u v : State DetExt) : Prop where
 
 theorem schedule_eq_rr (aag : PASA L) (l : L) {s t : State DetExt} (hR : AwRel aag l s t) (hd : aag.DomainsDistinct)
     (hcls : ∀ d, aag.canReadDomain d ∨ DomSil aag l d)
-    (hChk : ∀ u v, AwRel aag l u v → ChkPre aag l u v) (hArm : ∀ u v, SchedRel aag l u v → ArmPre aag l u v)
-    (hSc : ∀ u v, SchedEq aag u v → AffectsEquiv aag l u v → CtOut aag l u.curThread v.curThread →
-      u.schedulerAction = .resumeCurThread → v.schedulerAction = .resumeCurThread → ScPre aag l u v)
+    (hChk : ∀ u ∈ ((awaken : SMonad DetExt Unit) s).1, ∀ v ∈ ((awaken : SMonad DetExt Unit) t).1, ChkPre aag l u.2 v.2)
+    (hArm : ∀ u ∈ ((awaken : SMonad DetExt Unit) s).1, ∀ v ∈ ((awaken : SMonad DetExt Unit) t).1,
+      ∀ u' ∈ ((checkDomainTime : SMonad DetExt Unit) u.2).1, ∀ v' ∈ ((checkDomainTime : SMonad DetExt Unit) v.2).1, ArmPre aag l u'.2 v'.2)
+    (hSc : ∀ u ∈ ((awaken : SMonad DetExt Unit) s).1, ∀ v ∈ ((awaken : SMonad DetExt Unit) t).1,
+      ∀ u' ∈ ((checkDomainTime : SMonad DetExt Unit) u.2).1, ∀ v' ∈ ((checkDomainTime : SMonad DetExt Unit) v.2).1,
+      ∀ z ∈ (armK (fun _ => pure ()) u'.2.curThread (schedulable u'.2.curThread u'.2) u'.2.schedulerAction u'.2).1,
+      ∀ z' ∈ (armK (fun _ => pure ()) v'.2.curThread (schedulable v'.2.curThread v'.2) v'.2.schedulerAction v'.2).1, ScPre aag l z.2 z'.2)
     {x y : Unit × State DetExt} (hx : x ∈ ((schedule : SMonad DetExt Unit) s).1) (hy : y ∈ ((schedule : SMonad DetExt Unit) t).1) :
     SchedEq aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 ∧ x.2.schedulerAction = .resumeCurThread ∧ y.2.schedulerAction = .resumeCurThread ∧
       CtOut aag l x.2.curThread y.2.curThread := by
   obtain ⟨a, ha, c, hc, h⟩ := schedule_split hx
   obtain ⟨b, hb, d, hdd, h'⟩ := schedule_split hy
   have hAw := awaken_rr aag l hR hd ha hb
-  obtain ⟨c1, c2, c3, c4⟩ := hChk _ _ hAw
+  obtain ⟨c1, c2, c3, c4⟩ := hChk a ha b hb
   have hRc := checkDomainTime_rr aag l hAw.toSchedRel c1 c2 hd c3 c4 hc hdd
-  have pre := hArm _ _ hRc
-  have fin : ∀ u v : Unit × State DetExt, SchedEq aag u.2 v.2 → AffectsEquiv aag l u.2 v.2 → CtOut aag l u.2.curThread v.2.curThread →
+  have pre := hArm a ha b hb c hc d hdd
+  have fin : ∀ u v : Unit × State DetExt, ScPre aag l u.2 v.2 → SchedEq aag u.2 v.2 → AffectsEquiv aag l u.2 v.2 → CtOut aag l u.2.curThread v.2.curThread →
       u.2.schedulerAction = .resumeCurThread → v.2.schedulerAction = .resumeCurThread → ∀ x y : Unit × State DetExt,
       x ∈ ((scAndTimer : SMonad DetExt Unit) u.2).1 → y ∈ ((scAndTimer : SMonad DetExt Unit) v.2).1 →
       SchedEq aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 ∧ x.2.schedulerAction = .resumeCurThread ∧ y.2.schedulerAction = .resumeCurThread ∧
-        CtOut aag l x.2.curThread y.2.curThread := fun u v e1 e2 e3 e4 e5 x y hx hy => by
-    obtain ⟨xs, xt, scp, scp', k1, k2, k3, k4, k5, k6, k7, k8, k9⟩ := hSc _ _ e1 e2 e3 e4 e5
+        CtOut aag l x.2.curThread y.2.curThread := fun u v hP e1 e2 e3 e4 e5 x y hx hy => by
+    obtain ⟨xs, xt, scp, scp', k1, k2, k3, k4, k5, k6, k7, k8, k9⟩ := hP
     obtain ⟨r1, r2, r3, r4, r5, r6⟩ := scAndTimer_rr aag l e1 e2 k1 k2 k3 k4 k5 k6 k7 k8 k9 hx hy
     exact ⟨r1, r2, r5.trans e4, r6.trans e5, by rw [r3, r4]; exact e3⟩
   have hcc : ∀ p, c.2.schedulerAction ≠ .switchThread p := pre.nsw
@@ -227,7 +231,7 @@ theorem schedule_eq_rr (aag : PASA L) (l : L) {s t : State DetExt} (hR : AwRel a
     have hda : d.2.schedulerAction = .resumeCurThread := by rw [← pre.act, hca]
     rw [hca] at h
     rw [hda] at h'
-    exact fin c d hRc.eq hRc.aff pre.ct hca hda x y h h'
+    exact fin c d (hSc a ha b hb c hc d hdd ((), c.2) (by rw [hca]; exact Set.mem_singleton _) ((), d.2) (by rw [hda]; exact Set.mem_singleton _)) hRc.eq hRc.aff pre.ct hca hda x y h h'
   | chooseNewThread =>
     have hda : d.2.schedulerAction = .chooseNewThread := by rw [← pre.act, hca]
     rw [hca] at h
@@ -236,14 +240,19 @@ theorem schedule_eq_rr (aag : PASA L) (l : L) {s t : State DetExt} (hR : AwRel a
         fun _ => (scheduleChooseNewThread >>= fun r : Unit => scAndTimer) : SMonad DetExt Unit) c.2).1 := h
     have h0' : y ∈ ((NonDet.when (schedulable d.2.curThread d.2 = true) (tcbSchedAction tcbSchedEnqueue d.2.curThread) >>=
         fun _ => (scheduleChooseNewThread >>= fun r : Unit => scAndTimer) : SMonad DetExt Unit) d.2).1 := h'
-    rw [← hRc.ct] at h0'
     obtain ⟨e, he, h1⟩ := bind_mem h0
     obtain ⟨f, hf, h2⟩ := bind_mem h1
-    obtain ⟨e', he', h1'⟩ := bind_mem h0'
+    obtain ⟨e', he'o, h1'⟩ := bind_mem h0'
     obtain ⟨g, hg, h2'⟩ := bind_mem h1'
+    have he' : e' ∈ ((NonDet.when (schedulable c.2.curThread d.2 = true) (tcbSchedAction tcbSchedEnqueue c.2.curThread) : SMonad DetExt Unit) d.2).1 := by
+      rw [hRc.ct]; exact he'o
     obtain ⟨xs, xt, hks, hkt, hcl⟩ := pre.cur
     obtain ⟨f1, f2, ct, sa1, sa2⟩ := choose_arm_rr aag l hRc.eq hRc.aff pre.qs pre.qt hd hcls pre.idle hks hkt hcl he he' hf hg
-    exact fin f g f1 f2 ct sa1 sa2 x y h2 h2'
+    have mf : f ∈ (armK (fun _ => pure ()) c.2.curThread (schedulable c.2.curThread c.2) c.2.schedulerAction c.2).1 := by
+      rw [hca]; exact ⟨e, he, f, hf, rfl⟩
+    have mg : g ∈ (armK (fun _ => pure ()) d.2.curThread (schedulable d.2.curThread d.2) d.2.schedulerAction d.2).1 := by
+      rw [hda]; exact ⟨e', he'o, g, hg, rfl⟩
+    exact fin f g (hSc a ha b hb c hc d hdd f mf g mg) f1 f2 ct sa1 sa2 x y h2 h2'
   | switchThread p => exact absurd hca (hcc p)
 end
 
