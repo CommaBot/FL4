@@ -97,6 +97,19 @@ theorem c11h_arch_in (aag : PASA L) (l : L) (smcR : EightTuple Word → EightTup
       c8Pre smcR (.invokeArchObject i) ≠ none ∨ c9Pre aag st n cv (.invokeArchObject i) ≠ none) :=
   ⟨rfl, arch_in_c789 aag l smcR st n cv i⟩
 
+/-- **`handleInvocation_rr11` without `DecRel`** (`decRel_of_hiTop`). -/
+theorem handleInvocation_rr11_arch (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdCtx aag l K) (c : FfCtx aag K) (hcb3 : 3 ≤ resetChunkBits)
+    (hKe : ∀ σ, K σ → ∀ q r b g, capsOfState σ q = some (.endpointCap r b g) → aag.objAbs q.1 = aag.subject →
+      aag.canRead r ∧ ∃ z, σ.kheap r = some (.endpoint z) ∧ CbInv aag r σ z.epQueue)
+    (smcR : EightTuple Word → EightTuple Word) {st : IrqState} {n : Nat} {cv : Option (ObjRef × Bool)} (h64 : n ≤ 2 ^ 64)
+    (hc : ∀ w en, cv = some (w, en) → aag.canRead w) {W : Invocation → State DetExt → Prop} (hW : Hw9 aag l smcR st n cv W)
+    (calling blocking canDonate firstPhase : Bool) (cptr : CapRef) {s t : State DetExt} (hI : ReadsEquiv aag s t)
+    (hA : AffectsEquiv aag l s t) (R : ArchRd aag s t) (hs : c11h_Q aag l K smcR st n cv W calling blocking canDonate firstPhase cptr s)
+    (ht : c11h_Q aag l K smcR st n cv W calling blocking canDonate firstPhase cptr t) :
+    ERun aag l (handleInvocation calling blocking canDonate firstPhase cptr : PMonad DetExt Unit) s t :=
+  handleInvocation_rr11 aag l ctx c hcb3 hKe smcR h64 hc hW calling blocking canDonate firstPhase cptr s t hI hA
+    (decRel_of_hiTop l hI hA R hs ht) hs ht
+
 end
 
 end Fl4ProofsA64.P4
