@@ -2934,12 +2934,14 @@ import Fl4ProofsA64.P4.ConfTruncFin
 import Fl4ProofsA64.P4.ConfWitEmb
 import Fl4ProofsA64.P4.ConfWitCNodeD
 import Fl4ProofsA64.P4.ConfWitDelete
+import Fl4ProofsA64.P4.ConfWitDeleteOut
 import Fl4ProofsA64.P4.ConfInvHC
 import Fl4ProofsA64.P4.ConfTruncRd
 import Fl4ProofsA64.P4.ConfTruncFin
 import Fl4ProofsA64.P4.ConfWitEmb
 import Fl4ProofsA64.P4.ConfWitCNodeD
 import Fl4ProofsA64.P4.ConfWitDelete
+import Fl4ProofsA64.P4.ConfWitDeleteOut
 import Fl4ProofsA64.P4.ConfWitTcb
 import Fl4ProofsA64.P4.ConfWitReplyRecv
 import Fl4ProofsA64.P4.ConfReplyTop
