@@ -22,7 +22,7 @@ noncomputable section
 variable {L : Type} [HasIoAbs L] {aag : PASX L} {τ : State Unit}
 
 /-- `getCapReg`, then the invocation of the capability named by it. -/
-theorem sysInv_body [X86HwP] (Env : ArmEnv aag) (F : ArmFacts aag τ) (reg : Register) (rep calling blocking donate : Bool)
+theorem sysInv_body [X86HwP] (Env : ArmEnv aag τ) (F : ArmFacts aag τ) (reg : Register) (rep calling blocking donate : Bool)
     (rest : ∀ cptr, ArmRest aag τ blocking calling donate false cptr) :
     ∀ y ∈ ((do let cptr ← NonDetE.liftE (getCapReg reg : SMonad Unit CapRef)
                fl4HandleInvocationR rep calling blocking donate false cptr : PMonad Unit Unit) τ).1,
@@ -38,19 +38,19 @@ theorem sysInv_body [X86HwP] (Env : ArmEnv aag) (F : ArmFacts aag τ) (reg : Reg
   rw [es, e0, ec] at h2
   exact handleInvocation_dispatch rep Env F calling blocking donate false a (rest a) y h2
 
-theorem sysSend_body [X86HwP] (Env : ArmEnv aag) (F : ArmFacts aag τ) (rep : Bool)
+theorem sysSend_body [X86HwP] (Env : ArmEnv aag τ) (F : ArmFacts aag τ) (rep : Bool)
     (rest : ∀ cptr, ArmRest aag τ true false false false cptr) :
     ∀ y ∈ ((fl4HandleSyscall (Z := Unit) rep .sysSend : PMonad Unit Unit) τ).1,
       Integrity aag τ y.2 ∧ PasRefined aag y.2 :=
   sysInv_body Env F cap_register rep false true false rest
 
-theorem sysNBSend_body [X86HwP] (Env : ArmEnv aag) (F : ArmFacts aag τ) (rep : Bool)
+theorem sysNBSend_body [X86HwP] (Env : ArmEnv aag τ) (F : ArmFacts aag τ) (rep : Bool)
     (rest : ∀ cptr, ArmRest aag τ false false false false cptr) :
     ∀ y ∈ ((fl4HandleSyscall (Z := Unit) rep .sysNBSend : PMonad Unit Unit) τ).1,
       Integrity aag τ y.2 ∧ PasRefined aag y.2 :=
   sysInv_body Env F cap_register rep false false false rest
 
-theorem sysCall_body [X86HwP] (Env : ArmEnv aag) (F : ArmFacts aag τ) (rep : Bool)
+theorem sysCall_body [X86HwP] (Env : ArmEnv aag τ) (F : ArmFacts aag τ) (rep : Bool)
     (rest : ∀ cptr, ArmRest aag τ true true true false cptr) :
     ∀ y ∈ ((fl4HandleSyscall (Z := Unit) rep .sysCall : PMonad Unit Unit) τ).1,
       Integrity aag τ y.2 ∧ PasRefined aag y.2 :=

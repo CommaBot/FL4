@@ -20,7 +20,7 @@ noncomputable section
 
 variable {L : Type} [HasIoAbs L] {aag : PASX L} {τ : State Unit}
 
-theorem sysComb_body [X86HwP] (hm : aag.mayEditReadyQueues) (Env : ArmEnv aag) (F : ArmFacts aag τ) (reg : Register)
+theorem sysComb_body [X86HwP] (hm : aag.mayEditReadyQueues) (Env : ArmEnv aag τ) (F : ArmFacts aag τ) (reg : Register)
     (rep : Bool) (b c : Bool) (rest : ∀ cptr, ArmRest aag τ false false true true cptr)
     (hPost : ∀ cptr τ2, (Except.ok (), τ2) ∈ ((fl4HandleInvocationR rep false false true true cptr : PMonad Unit Unit) τ).1 →
       IpcInvA τ2 ∧ VfhSpecA τ2 ∧ aag.objAbs τ2.curThread = aag.subject) :
@@ -48,7 +48,7 @@ theorem sysComb_body [X86HwP] (hm : aag.mayEditReadyQueues) (Env : ArmEnv aag) (
     rw [h4]
     exact D
 
-theorem sysReplyRecv_body [X86HwP] (hm : aag.mayEditReadyQueues) (Env : ArmEnv aag) (F : ArmFacts aag τ) (rep : Bool)
+theorem sysReplyRecv_body [X86HwP] (hm : aag.mayEditReadyQueues) (Env : ArmEnv aag τ) (F : ArmFacts aag τ) (rep : Bool)
     (rest : ∀ cptr, ArmRest aag τ false false true true cptr)
     (hPost : ∀ cptr τ2, (Except.ok (), τ2) ∈ ((fl4HandleInvocationR rep false false true true cptr : PMonad Unit Unit) τ).1 →
       IpcInvA τ2 ∧ VfhSpecA τ2 ∧ aag.objAbs τ2.curThread = aag.subject) :
@@ -56,7 +56,7 @@ theorem sysReplyRecv_body [X86HwP] (hm : aag.mayEditReadyQueues) (Env : ArmEnv a
       Integrity aag τ y.2 ∧ PasRefined aag y.2 :=
   sysComb_body hm Env F replyRegister rep true true rest hPost
 
-theorem sysNBSendRecv_body [X86HwP] (hm : aag.mayEditReadyQueues) (Env : ArmEnv aag) (F : ArmFacts aag τ) (rep : Bool)
+theorem sysNBSendRecv_body [X86HwP] (hm : aag.mayEditReadyQueues) (Env : ArmEnv aag τ) (F : ArmFacts aag τ) (rep : Bool)
     (rest : ∀ cptr, ArmRest aag τ false false true true cptr)
     (hPost : ∀ cptr τ2, (Except.ok (), τ2) ∈ ((fl4HandleInvocationR rep false false true true cptr : PMonad Unit Unit) τ).1 →
       IpcInvA τ2 ∧ VfhSpecA τ2 ∧ aag.objAbs τ2.curThread = aag.subject) :
@@ -64,7 +64,7 @@ theorem sysNBSendRecv_body [X86HwP] (hm : aag.mayEditReadyQueues) (Env : ArmEnv 
       Integrity aag τ y.2 ∧ PasRefined aag y.2 :=
   sysComb_body hm Env F nbsendRecvDest rep true true rest hPost
 
-theorem sysNBSendWait_body [X86HwP] (hm : aag.mayEditReadyQueues) (Env : ArmEnv aag) (F : ArmFacts aag τ) (rep : Bool)
+theorem sysNBSendWait_body [X86HwP] (hm : aag.mayEditReadyQueues) (Env : ArmEnv aag τ) (F : ArmFacts aag τ) (rep : Bool)
     (rest : ∀ cptr, ArmRest aag τ false false true true cptr)
     (hPost : ∀ cptr τ2, (Except.ok (), τ2) ∈ ((fl4HandleInvocationR rep false false true true cptr : PMonad Unit Unit) τ).1 →
       IpcInvA τ2 ∧ VfhSpecA τ2 ∧ aag.objAbs τ2.curThread = aag.subject) :

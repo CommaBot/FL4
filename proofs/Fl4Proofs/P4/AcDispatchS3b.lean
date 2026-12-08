@@ -35,12 +35,13 @@ def ArmRest (aag : PASX L) (σ : State Unit) (blocking calling donate first : Bo
       SEMonad Unit Fl4Invocation) σ).1 → DecPost aag σ blocking calling donate r s'
 
 /-- The policy flags and the facts the proved arms use. -/
-structure ArmEnv (aag : PASX L) : Prop where
+structure ArmEnv (aag : PASX L) (σ : State Unit) : Prop where
   mq : aag.mayEditReadyQueues
-  domains : aag.mayChangeDomains
+  /-- Only a subject that holds the Domain cap needs to be allowed to change domains. -/
+  domains : ∀ slot : CslotPtr, aag.objAbs slot.1 = aag.subject → capsOfState σ slot = some .domainCap → aag.mayChangeDomains
 
 /-- **The current thread's invocation** (module docstring). -/
-theorem handleInvocation_dispatch [X86HwP] (rep : Bool) (Env : ArmEnv aag) (F : ArmFacts aag σ)
+theorem handleInvocation_dispatch [X86HwP] (rep : Bool) (Env : ArmEnv aag σ) (F : ArmFacts aag σ)
     (calling blocking donate first : Bool) (cptr : CapRef)
     (rest : ArmRest aag σ blocking calling donate first cptr) :
     ∀ y ∈ ((fl4HandleInvocationR rep calling blocking donate first cptr : PMonad Unit Unit) σ).1,
@@ -56,7 +57,7 @@ theorem handleInvocation_dispatch [X86HwP] (rep : Bool) (Env : ArmEnv aag) (F : 
   | endpointCap p b R => exact decPost_endpoint F LU h Env.mq rfl
   | replyCap p R => exact decPost_reply F LU h Env.mq rfl
   | irqHandlerCap irq => exact decPost_irqHandler F LU h rfl Env.mq
-  | domainCap => exact decPost_domain F LU h Env.mq Env.domains rfl
+  | domainCap => exact decPost_domain F LU h Env.mq (Env.domains _ LU.cap.own LU.cap.cap) rfl
   | schedControlCap => exact decPost_schedControl F LU h Env.mq rfl
   | notificationCap p b R => exact absurd (Or.inl ⟨p, b, R, rfl⟩) hr
   | threadCap t => exact absurd (Or.inr (Or.inl ⟨t, rfl⟩)) hr
