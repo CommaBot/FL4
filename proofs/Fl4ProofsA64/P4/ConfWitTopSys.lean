@@ -19,6 +19,9 @@ def tLf : Tcb := { tLo with tcbFlags := {TcbFlag.fpuDisabled} }
 
 def tLc (c : Cap) : Tcb := { tLf with tcbCtable := c }
 
+/-- The capability pointer `handleSend` reads from the thread's `cap_register`. -/
+def capCp (c : Cap) : CapRef := dataToCptr ((tLc c).tcbArch.tcbContext.userRegs cap_register)
+
 /-- The common state: no hidden object yet. -/
 def u0 (D : Word64) : State DetExt :=
   { (wtS nIdle) with
@@ -244,7 +247,7 @@ theorem bindE_exm {α β : Type} {m : PMonad DetExt α} {f : α → PMonad DetEx
 /-- **The event stage's one outcome**: the time update, the successful budget check, the `NBSend` that finds no cap. -/
 theorem ev_mem {σ : State DetExt} (h : TmS c σ) (hD : MIN_BUDGET < σ.domainTime)
     (hc : σ.curTime = gctCur σ.machineState.timeState σ.machineState.lastMachineTime)
-    (hhi : ∀ cp, (handleInvocation false false false false cp : PMonad DetExt Unit).run (tsF σ) = ({(.ok (), tsF σ)}, False)) (x : Except Unit Unit × State DetExt) :
+    (hhi : (handleInvocation false false false false (capCp c) : PMonad DetExt Unit).run (tsF σ) = ({(.ok (), tsF σ)}, False)) (x : Except Unit Unit × State DetExt) :
     x ∈ ((handleEvent (.syscallEvent .sysNBSend) : PMonad DetExt Unit) σ).1 ↔ x = (.ok (), tsF σ) := by
   have h1 := tsF_TmS h hD hc
   have hk : (tsF σ).kheap 1 = some (.tcb (tLc c)) := h1.k1
@@ -267,9 +270,10 @@ theorem ev_mem {σ : State DetExt} (h : TmS c σ) (hD : MIN_BUDGET < σ.domainTi
         rcases bindE_mem hx2 with ⟨cp, s3, hm3, hx3⟩ | ⟨e, s3, hm3, rfl⟩
         · obtain ⟨cp', s3', hm3', e3⟩ := liftE_mem hm3
           rw [capReg_ev hk hcur] at hm3'
-          obtain ⟨-, hs3⟩ := Prod.mk.inj (Set.mem_singleton_iff.mp hm3')
+          obtain ⟨hcp, hs3⟩ := Prod.mk.inj (Set.mem_singleton_iff.mp hm3')
           obtain rfl : s3 = tsF σ := (Prod.mk.inj e3).2.trans hs3
-          have hx4 : x ∈ ((handleInvocation false false false false cp : PMonad DetExt Unit).run (tsF σ)).1 := hx3
+          obtain rfl : cp = capCp c := (Except.ok.inj (Prod.mk.inj e3).1).trans hcp
+          have hx4 : x ∈ ((handleInvocation false false false false (capCp c) : PMonad DetExt Unit).run (tsF σ)).1 := hx3
           rw [hhi] at hx4
           exact Set.mem_singleton_iff.mp hx4
         · obtain ⟨a3, s3', -, e3⟩ := liftE_mem hm3
@@ -286,7 +290,7 @@ theorem ev_mem {σ : State DetExt} (h : TmS c σ) (hD : MIN_BUDGET < σ.domainTi
     change _ ∈ ((handleSend false : PMonad DetExt Unit) (tsF σ)).1
     unfold handleSend
     refine bindE_exm (liftE_okS (by rw [capReg_ev hk hcur]; exact Set.mem_singleton _)) ?_
-    show _ ∈ ((handleInvocation false false false false _ : PMonad DetExt Unit).run (tsF σ)).1
+    show _ ∈ ((handleInvocation false false false false (capCp c) : PMonad DetExt Unit).run (tsF σ)).1
     rw [hhi]
     exact Set.mem_singleton _
 
@@ -502,7 +506,7 @@ theorem hcls_S : ∀ d, wAagS.canReadDomain d ∨ DomSil wAagS ExL.lo d := fun d
 
 theorem evS_iff {σ : State DetExt} (h : TmS c σ) (hD : MIN_BUDGET < σ.domainTime)
     (hc : σ.curTime = gctCur σ.machineState.timeState σ.machineState.lastMachineTime)
-    (hhi : ∀ cp, (handleInvocation false false false false cp : PMonad DetExt Unit).run (tsF σ) = ({(.ok (), tsF σ)}, False)) (x : Except Unit Unit × State DetExt) :
+    (hhi : (handleInvocation false false false false (capCp c) : PMonad DetExt Unit).run (tsF σ) = ({(.ok (), tsF σ)}, False)) (x : Except Unit Unit × State DetExt) :
     x ∈ (evStage (.syscallEvent .sysNBSend) σ).1 ↔ x = (.ok (), tsF σ) := by
   unfold evStage NonDetE.handleE
   constructor
@@ -803,8 +807,8 @@ theorem callKernel_gen {σ τ : State DetExt} (h : TmS c σ) (h' : TmS c τ) (hD
     (hc : σ.curTime = gctCur σ.machineState.timeState σ.machineState.lastMachineTime)
     (hc' : τ.curTime = gctCur τ.machineState.timeState τ.machineState.lastMachineTime)
     (ht : ∀ p x, (tsF σ).kheap p = some (.tcb x) → p = 1 ∧ x = tLc c) (ht' : ∀ p x, (tsF τ).kheap p = some (.tcb x) → p = 1 ∧ x = tLc c)
-    (hhi : ∀ cp, (handleInvocation false false false false cp : PMonad DetExt Unit).run (tsF σ) = ({(.ok (), tsF σ)}, False))
-    (hhi' : ∀ cp, (handleInvocation false false false false cp : PMonad DetExt Unit).run (tsF τ) = ({(.ok (), tsF τ)}, False))
+    (hhi : (handleInvocation false false false false (capCp c) : PMonad DetExt Unit).run (tsF σ) = ({(.ok (), tsF σ)}, False))
+    (hhi' : (handleInvocation false false false false (capCp c) : PMonad DetExt Unit).run (tsF τ) = ({(.ok (), tsF τ)}, False))
     (hq1 : ChQ wAagS ExL.lo (tsF σ)) (hq2 : ChQ wAagS ExL.lo (tsF τ)) (hcd : (tsF σ).curDomain = loD) (hcd' : (tsF τ).curDomain = loD)
     (hid : (tsF σ).idleThread = (tsF τ).idleThread)
     (hE : ERun wAagS ExL.lo (handleEvent (.syscallEvent .sysNBSend) : PMonad DetExt Unit) σ τ) :
@@ -878,7 +882,7 @@ theorem callKernel_gen {σ τ : State DetExt} (h : TmS c σ) (h' : TmS c τ) (hD
     exact ⟨(awInv_of g ht).dom, (awInv_of g' ht').dom, (fun p hp => by rw [g.act] at hp; cases hp), (fun p x sc hp => by rw [g.act] at hp; cases hp)⟩
   have K := callKernel_rr wAagS ExL.lo (.syscallEvent .sysNBSend) hE hP hAw hAw' wAagS_wfNI.distinct hcls_S hChk hArm hSc hAct hAct'
   have mem : ∀ (σ : State DetExt) (hs : TmS c σ) (hDσ : MIN_BUDGET < σ.domainTime) (hcσ : σ.curTime = gctCur σ.machineState.timeState σ.machineState.lastMachineTime)
-      (hh : ∀ cp, (handleInvocation false false false false cp : PMonad DetExt Unit).run (tsF σ) = ({(.ok (), tsF σ)}, False)),
+      (hh : (handleInvocation false false false false (capCp c) : PMonad DetExt Unit).run (tsF σ) = ({(.ok (), tsF σ)}, False)),
       ((), tsF σ) ∈ ((callKernel (.syscallEvent .sysNBSend) : SMonad DetExt Unit) σ).1 := fun σ hs hDσ hcσ hh => by
     have hs1 := tsF_TmS hs hDσ hcσ
     rw [callKernel_eq]
@@ -918,7 +922,7 @@ theorem callKernel_nbsend_witness_D (D : Word64) (hD : MIN_BUDGET < D) (o o' : N
         rw [(ts_cbr g r).1 hr, (ts_cbr g' r').1 hr']
         exact ⟨top_T g hcs hrs, fun cptr _ => ⟨hi_T g ht hcs hrs cptr, hi_T g' ht hcs' hrs' cptr, dr_T g hcs cptr⟩⟩)
   obtain ⟨m1, m2, hI', hA'⟩ := callKernel_gen h h' hDs hDs' hc hc' (fun p x hk => ht p x hk) (fun p x hk => ht p x hk)
-    (fun cp => hi_fail g.k1 g.cur cp) (fun cp => hi_fail g'.k1 g'.cur cp) (chq_T g) (chq_T g') rfl rfl rfl hE
+    (hi_fail g.k1 g.cur _) (hi_fail g'.k1 g'.cur _) (chq_T g) (chq_T g') rfl rfl rfl hE
   refine ⟨wAagS_wfNI, hI, hA, hn, _, m1, _, m2, hI', hA', fun he => hne ?_⟩
   have := congrArg (fun σ : State DetExt => σ.kheap 3) he
   simp [tsF, clkSet, sT, tmF, u0, updK_kheap] at this
