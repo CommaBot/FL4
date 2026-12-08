@@ -1,9 +1,9 @@
 /-
-P4 (DESIGN.md §9), confidentiality **C9-VCPU, stage V1** (l4v `perform_vcpu_invocation_reads_respects`), shared part:
-VCPU object and hardware VCPU writes, and the current-VCPU case split. The invocation arms themselves are not here yet.
+P4 (DESIGN.md §9), confidentiality **C9-VCPU, stage V1: four VCPU invocation arms** (l4v `perform_vcpu_invocation_reads_respects`):
+read register, write register, inject IRQ, acknowledge VPPI.
 
-`VstAgree` is what `EquivHyp` says about the hardware VCPU state of a current VCPU: it does not depend on the object. Premise: the VCPU is
-readable by the subject. No hardware premise. No [J]/[P]/[W].
+`VstAgree` is what `EquivHyp` says about the hardware VCPU state of a current VCPU: it does not depend on the object. Premises: the VCPU is
+readable by the subject and is a VCPU object (l4v `vcpu_at`). No hardware premise. No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfArchPgMap
 import Fl4ProofsA64.P4.AcUtVcpu
@@ -181,21 +181,111 @@ theorem onCur_rr (aag : PASA L) (l : L) {α : Type} (vr : ObjRef) (c : Bool → 
       | none => A σ
       | some en => if c en then A σ else B σ)
     (hA : ReadsRespects aag l (fun _ : State DetExt => aag.canRead vr) A)
-    (hB : ∀ en, ¬c en → ∀ s t, ReadsEquiv aag s t → AffectsEquiv aag l s t → curVcpuOf s.archState.armCurrentVcpu vr = some en →
+    (hB : ∀ en, ¬c en → ∀ s t, ReadsEquiv aag s t → AffectsEquiv aag l s t → aag.canRead vr → (∃ g, vcpuAt s vr = some g) →
+      curVcpuOf s.archState.armCurrentVcpu vr = some en →
       curVcpuOf t.archState.armCurrentVcpu vr = some en → ∀ x ∈ (B s).1, ∀ y ∈ (B t).1,
       x.1 = y.1 ∧ ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2) :
-    ReadsRespects aag l (fun _ : State DetExt => aag.canRead vr) m := by
+    ReadsRespects aag l (fun s : State DetExt => aag.canRead vr ∧ ∃ g, vcpuAt s vr = some g) m := by
   intro s t hI hAf hs ht x hx y hy
-  have e := ((hI.states (aag.objAbs vr) hs).hyp vr rfl).2.1
+  have e := ((hI.states (aag.objAbs vr) hs.1).hyp vr rfl).2.1
   rw [hm] at hx hy
   rw [← e] at hy
   cases h : curVcpuOf s.archState.armCurrentVcpu vr with
-  | none => simp only [h] at hx hy; exact hA s t hI hAf hs ht x hx y hy
+  | none => simp only [h] at hx hy; exact hA s t hI hAf hs.1 ht.1 x hx y hy
   | some en =>
     simp only [h] at hx hy
     by_cases hc : c en
-    · rw [if_pos hc] at hx hy; exact hA s t hI hAf hs ht x hx y hy
-    · rw [if_neg hc] at hx hy; exact hB en hc s t hI hAf h (e ▸ h) x hx y hy
+    · rw [if_pos hc] at hx hy; exact hA s t hI hAf hs.1 ht.1 x hx y hy
+    · rw [if_neg hc] at hx hy; exact hB en hc s t hI hAf hs.1 hs.2 h (e ▸ h) x hx y hy
+
+/-- Read register. The hardware path needs `vr` to be a VCPU object (l4v `vcpu_at`): else `hyp` says nothing about the hardware. -/
+theorem readVcpuRegister_rr (aag : PASA L) (l : L) (vr : ObjRef) (reg : VCPUReg) :
+    ReadsRespects aag l (fun s : State DetExt => aag.canRead vr ∧ ∃ g, vcpuAt s vr = some g)
+      (readVcpuRegister vr reg : SMonad DetExt Word) := by
+  have rd : ReadsRespects aag l (fun _ : State DetExt => aag.canRead vr) (vcpuReadReg vr reg : SMonad DetExt Word) := by
+    intro s t hI hA hc _ x hx y hy
+    obtain ⟨a, ha, hx1⟩ := bind_mem hx
+    obtain ⟨b, hb, hy1⟩ := bind_mem hy
+    obtain ⟨ks, es⟩ := getVcpu_mem ha
+    obtain ⟨kt, et⟩ := getVcpu_mem hb
+    rw [← kheap_eq_of_obs hI hA (Or.inl hc), ks] at kt
+    injection kt with kt; injection kt with kt; injection kt with kt
+    obtain rfl : x = (a.1.vcpuRegs reg, a.2) := hx1
+    obtain rfl : y = (b.1.vcpuRegs reg, b.2) := hy1
+    exact ⟨by rw [kt], es.symm ▸ et.symm ▸ ⟨hI, hA⟩⟩
+  refine onCur_rr aag l vr (fun en => vcpuRegSavedWhenDisabled reg = true ∧ ¬en = true)
+    (B := doMachineOp (readVCPUHardwareReg reg)) (fun σ => ?_) rd (fun en hc s t hI hA hs ⟨g, hg⟩ es et x hx y hy => ?_)
+  · unfold readVcpuRegister
+    show (NonDet.gets _ >>= _) σ = _
+    rw [nd_bind_one (rfl : NonDet.gets (fun s : State DetExt => s.archState.armCurrentVcpu) σ = ({(_, σ)}, False))]
+    rcases e : σ.archState.armCurrentVcpu with _ | ⟨q, a⟩
+    · simp [e, curVcpuOf] <;> (try split) <;> rfl
+    · by_cases h : vr = q
+      · subst h; cases a <;> simp [e, curVcpuOf] <;> (try split) <;> rfl
+      · simp [e, curVcpuOf, h, Ne.symm h] <;> (try split) <;> rfl
+  · obtain ⟨m1, e1, h1⟩ := doMachineOp_mem hx
+    obtain ⟨m2, e2, h2⟩ := doMachineOp_mem hy
+    have k1 : (x.1, m1) = (s.machineState.vcpuState.vcpuRegs reg, s.machineState) := h1
+    have k2 : (y.1, m2) = (t.machineState.vcpuState.vcpuRegs reg, t.machineState) := h2
+    injection k1 with v1 w1; injection k2 with v2 w2
+    rw [e1, e2, w1, w2, v1, v2]
+    obtain ⟨n, _, c⟩ := (hI.states (aag.objAbs vr) hs).hyp vr rfl
+    have gt : vcpuAt t vr = some g := by rw [← hg]; simp only [vcpuAt, kheap_eq_of_obs hI hA (Or.inl hs)]
+    unfold hwVcpuOf at c
+    rw [es, et, ← n, hg, gt] at c
+    exact ⟨((vcpuOfState_eq_iff _ _ _ _ g).1 c).1 reg hc, hI, hA⟩
+
+/-- **The four VCPU invocation arms** other than `setTCB`: read register, write register, inject IRQ, acknowledge VPPI.
+Premises: the invoked VCPU is readable and is a VCPU object. -/
+theorem performVcpuInvocation_rr (aag : PASA L) (l : L) (vr : ObjRef) (iv : VcpuInvocation)
+    (hiv : (∃ r, iv = .vcpuReadRegister vr r) ∨ (∃ r v, iv = .vcpuWriteRegister vr r v) ∨
+      (∃ i v, iv = .vcpuInjectIRQ vr i v) ∨ ∃ p, iv = .vcpuAckVPPI vr p) :
+    ReadsRespects aag l (fun s : State DetExt => aag.canRead vr ∧ ∃ g, vcpuAt s vr = some g)
+      (performVcpuInvocation iv : SMonad DetExt (List Data)) := by
+  have ret : ∀ {α β : Type} {m : SMonad DetExt α} (g : α → β),
+      ReadsRespects aag l (fun s => aag.canRead vr ∧ ∃ g, vcpuAt s vr = some g) m →
+      ReadsRespects aag l (fun s => aag.canRead vr ∧ ∃ g, vcpuAt s vr = some g) (m >>= fun a => pure (g a)) :=
+    fun g h s t hI hA hs ht x hx y hy => by
+      obtain ⟨a, ha, hx1⟩ := bind_mem hx
+      obtain ⟨b, hb, hy1⟩ := bind_mem hy
+      have r := h s t hI hA hs ht a ha b hb
+      obtain rfl : x = (g a.1, a.2) := hx1
+      obtain rfl : y = (g b.1, b.2) := hy1
+      exact ⟨congrArg g r.1, r.2⟩
+  have upd : ∀ f, ReadsRespects aag l (fun s : State DetExt => aag.canRead vr ∧ ∃ g, vcpuAt s vr = some g)
+      (vcpuUpdate vr f : SMonad DetExt Unit) :=
+    fun f s t hI hA hs ht => vcpuUpdate_rr aag l vr f s t hI hA hs.1 ht.1
+  rcases hiv with ⟨reg, rfl⟩ | ⟨reg, val, rfl⟩ | ⟨i, v, rfl⟩ | ⟨p, rfl⟩
+  · exact ret (fun w => [w]) (readVcpuRegister_rr aag l vr reg)
+  · refine ret (fun _ => []) (onCur_rr aag l vr (fun en => vcpuRegSavedWhenDisabled reg = true ∧ ¬en = true)
+      (B := doMachineOp (writeVCPUHardwareReg reg val)) (A := vcpuWriteReg vr reg val) (fun σ => ?_) (vcpuUpdate_rr aag l vr _)
+      (fun en _ s t hI hA _ _ _ _ => hwWrite_rr aag l (F := fun w => { w with vcpuRegs := Function.update w.vcpuRegs reg val })
+        (fun en n a b h => ⟨fun r c => by by_cases e : r = reg <;> simp [Function.update_apply, e] <;> exact h.1 r c, h.2⟩) rfl
+        s t hI hA trivial trivial))
+    unfold invokeVcpuWriteRegister writeVcpuRegister
+    show (NonDet.gets _ >>= _) σ = _
+    rw [nd_bind_one (rfl : NonDet.gets (fun s : State DetExt => s.archState.armCurrentVcpu) σ = ({(_, σ)}, False))]
+    rcases e : σ.archState.armCurrentVcpu with _ | ⟨q, a⟩
+    · simp [e, curVcpuOf] <;> (try split) <;> rfl
+    · by_cases h : vr = q
+      · subst h; cases a <;> simp [e, curVcpuOf] <;> (try split) <;> rfl
+      · simp [e, curVcpuOf, h, Ne.symm h] <;> (try split) <;> rfl
+  · refine ret (fun _ => []) (onCur_rr aag l vr (fun _ => False) (B := doMachineOp (setGicVcpuCtrlLr (BitVec.ofNat 64 i) v))
+      (A := vgicUpdateLr vr i v) (fun σ => ?_) (vcpuUpdate_rr aag l vr _) (fun en _ s t hI hA _ _ _ _ =>
+        hwWrite_rr aag l (F := fun w => { w with vcpuVgic := { w.vcpuVgic with
+            vgicLr := Function.update w.vcpuVgic.vgicLr (unat (BitVec.ofNat 64 i)) v } })
+          (fun en n a b h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, fun r hr => by
+            simp only [Function.update_apply]; split <;> [rfl; exact h.2.2.2.2 r hr]⟩) rfl
+          s t hI hA trivial trivial))
+    unfold invokeVcpuInjectIrq
+    show (NonDet.gets _ >>= _) σ = _
+    rw [nd_bind_one (rfl : NonDet.gets (fun s : State DetExt => s.archState.armCurrentVcpu) σ = ({(_, σ)}, False))]
+    rcases e : σ.archState.armCurrentVcpu with _ | ⟨q, a⟩
+    · simp [e, curVcpuOf, the] <;> (try split) <;> rfl
+    · by_cases h : vr = q
+      · subst h; cases a <;> simp [e, curVcpuOf, the] <;> (try split) <;> rfl
+      · simp [e, curVcpuOf, the, h, Ne.symm h] <;> (try split) <;> rfl
+  · exact ret (fun _ => []) (upd _)
 
 end
 
