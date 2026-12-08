@@ -150,6 +150,45 @@ theorem donation_heads_sat (o : Notification) (ho : o = nIdle ∨ o = nAct) :
     ⟨wit_refined (donM_witSt (jS_witSt (fRecv_ok plP o (ntfn_ok ho))) (k5_of _) (by decide)), don_recv_sc_head o⟩,
     ⟨wit_refined (donM_witSt (jS_witSt (fRecv_ok clP o (ntfn_ok ho))) (k5_of _) (by decide)), don_recv_call_head o⟩⟩
 
+/-! ### The donating Send: a full outcome witness -/
+
+theorem swStep_kheap (σ : State Unit) (t : ObjRef) (x : Tcb) : (swStep σ t x).kheap = σ.kheap := by
+  unfold swStep; split_ifs <;> rfl
+
+theorem swStep_witSt {σ : State Unit} (S : WitSt σ) (t : ObjRef) (x : Tcb) : WitSt (swStep σ t x) :=
+  S.of_eq (swStep_kheap σ t x) (by unfold swStep; split_ifs <;> rfl) (by unfold swStep; split_ifs <;> rfl)
+    (by unfold swStep; split_ifs <;> rfl)
+
+theorem donMid_witSt {σ : State Unit} (S : WitSt σ) {f : ObjRef} {xf : Tcb} (hf : σ.kheap f = some (.tcb xf)) :
+    WitSt (donMid σ f xf) := by
+  obtain ⟨hp0, w⟩ := S.tcb _ _ hf
+  exact (S.upd f (ko := .tcb { xf with tcbSchedContext := none })
+    (Or.inr (Or.inl ⟨_, rfl, hp0, { w with sc := fun _ h => nomatch h }⟩))).of_eq
+    (by rw [donMid_kheap, updK_kheap]) (by unfold donMid; split_ifs <;> rfl) (by unfold donMid; split_ifs <;> rfl)
+    (by unfold donMid; split_ifs <;> rfl)
+
+/-- **The post-state of the donating Send is a witness state.** -/
+theorem donSendStep_witSt {σ : State Unit} (S : WitSt σ) {p e d sc : ObjRef} {g : Bool} (h : DonHead p e d g sc σ) (badge : Badge) :
+    WitSt (donSendStep σ p e d badge sc) := by
+  obtain ⟨q, hq⟩ := h.ep
+  obtain ⟨-, xs0, xr0, hks, hkr, -⟩ := h.xfer
+  have S1 : WitSt (xferStep σ p e d badge) := (S.of_xfer hq hks hkr d badge).1
+  obtain ⟨c, n, xs, x2, k1, k2, k3, es⟩ := donFacts h badge
+  rw [es]
+  obtain ⟨hsc0, ht0, -, -⟩ := S1.scObj k1
+  obtain ⟨hp0, wp⟩ := S1.tcb _ _ k2
+  obtain ⟨hd0, wd⟩ := S1.tcb _ _ k3
+  have pd : p ≠ d := h.xfer.1
+  have S2 := donMid_witSt S1 k2
+  have S3 := S2.upd sc (ko := .schedContext { c with scTcb := some d } n)
+    (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨{ c with scTcb := some d }, n, rfl, hsc0,
+      fun t h' => by cases h'; exact hd0, fun r hr => (S1.scObj k1).2.2.1 r hr, (S1.scObj k1).2.2.2⟩))))))
+  have S4 := S3.upd d (ko := .tcb { x2 with tcbSchedContext := some sc })
+    (Or.inr (Or.inl ⟨_, rfl, hd0, { wd with sc := fun s' h' => by cases h'; exact hsc0 }⟩))
+  have S5 := S4.upd d (ko := .tcb { { x2 with tcbSchedContext := some sc } with tcbState := .running })
+    (Or.inr (Or.inl ⟨_, rfl, hd0, witTcb_run { wd with sc := fun s' h' => by cases h'; exact hsc0 }⟩))
+  exact swStep_witSt S5 d _
+
 end
 
 end Fl4ProofsA64.P4
