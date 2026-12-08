@@ -434,6 +434,95 @@ theorem Agree.getScRefillSufficient {s t : State DetExt} {p : ObjRef} (u : Ticks
     unfold readScRefillSufficient
     simp [Bind.bind, ReaderT.bind, Option.bind, readRefillHead_congr h, Lookup.oreturn])
 
+/-- The conclusion of every `*_rr` theorem. -/
+def RRP (aag : PASA L) (l : L) (x y : Unit × State DetExt) : Prop :=
+  ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2
+
+theorem agree_etValid {aag : PASA L} {l : L} {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {ct : ObjRef}
+    (hc : aag.canRead ct) (ts : ThreadState) : Agree s t (etValid ts ct) := by
+  by_cases h : ts = .ext .runningVM
+  · subst h; exact Agree.pure s t false
+  · cases ts <;> first
+      | exact agree_isValidTimeoutHandler hI hA hc
+      | (rename_i st; cases st; exact absurd rfl h)
+
+/-- What `endTimeslice` does after the timeout-fault test. -/
+def etRest (canTimeout rr : Bool) (scPtr ct : ObjRef) (valid : Bool) : SMonad DetExt Unit :=
+  if canTimeout = true ∧ ¬rr = true ∧ valid = true then do
+    let sc ← getSchedContext scPtr
+    handleTimeout ct (.timeout sc.scBadge)
+  else do
+    let ready ← getScRefillReady scPtr
+    let sufficient ← getScRefillSufficient scPtr 0
+    if ready = true ∧ sufficient = true then tcbSchedAction tcbSchedAppend ct else postpone scPtr
+
+/-- The else branch of `endTimeslice` with the thread appended (ready and sufficient). -/
+theorem etRest_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    (hp : aag.canRead s.curSc) (hct : aag.canRead s.curThread) (canTimeout rr valid : Bool)
+    (hnc : ¬ (canTimeout = true ∧ ¬rr = true ∧ valid = true)) (hrs : ReadySuffPre s)
+    {x y : Unit × State DetExt} (hx : x ∈ ((etRest canTimeout rr s.curSc s.curThread valid : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((etRest canTimeout rr s.curSc s.curThread valid : SMonad DetExt Unit) t).1) :
+    ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  have hkp : s.kheap s.curSc = t.kheap s.curSc := kheap_eq_of_obs hI hA (Or.inl hp)
+  have hkc : s.kheap s.curThread = t.kheap s.curThread := kheap_eq_of_obs hI hA (Or.inl hct)
+  unfold etRest at hx hy
+  rw [if_neg hnc] at hx hy
+  refine Agree.rrb (P := RRP aag l) (Agree.getScRefillReady hkp hI.curTime) ?_ x hx y hy
+  intro ready hr1 hr1' x hx y hy
+  refine Agree.rrb (P := RRP aag l) (Agree.getScRefillSufficient 0 hkp) ?_ x hx y hy
+  intro suff hs1 hs1' x hx y hy
+  have hready : ready = true := hrs.1 ready hr1
+  have hsuff : suff = true := hrs.2 suff hs1
+  rw [if_pos (by simp [hready, hsuff])] at hx hy
+  have hxt : ∃ xt, s.kheap s.curThread = some (.tcb xt) := by
+    by_contra hne
+    push_neg at hne
+    obtain ⟨⟨a, b⟩, hz, -⟩ := bind_mem (m := threadGet Tcb.tcbDomain s.curThread) (by unfold tcbSchedAction at hx; exact hx)
+    obtain ⟨xt, hk, -⟩ := threadGet_memZ hz
+    exact hne xt hk
+  obtain ⟨xt, hkt⟩ := hxt
+  have hkt' : t.kheap s.curThread = some (.tcb xt) := by rw [← hkc]; exact hkt
+  rw [tcbSchedAction_eq _ hkt] at hx
+  rw [tcbSchedAction_eq _ hkt'] at hy
+  rw [Set.mem_singleton_iff.mp hx, Set.mem_singleton_iff.mp hy]
+  exact rqMap_equiv hI hA _ _ _
+
+/-- **`endTimeslice` (no timeout fault, ready and sufficient: the thread is appended)** respects the equivalence. -/
+theorem endTimeslice_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    (canTimeout : Bool) (hp : aag.canRead s.curSc) (hct : aag.canRead s.curThread) (hnto : NoTimeoutPre canTimeout s)
+    (hrs : ReadySuffPre s) {x y : Unit × State DetExt} (hx : x ∈ ((endTimeslice canTimeout : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((endTimeslice canTimeout : SMonad DetExt Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  unfold endTimeslice at hx hy
+  have hcs : s.curSc = t.curSc := hI.curSc (Or.inl hp)
+  have hkp : s.kheap s.curSc = t.kheap s.curSc := kheap_eq_of_obs hI hA (Or.inl hp)
+  have hkc : s.kheap s.curThread = t.kheap s.curThread := kheap_eq_of_obs hI hA (Or.inl hct)
+  refine Agree.rrb (P := RRP aag l) (Agree.gets hcs) ?_ x hx y hy
+  intro a ha ha' x hx y hy
+  obtain rfl : a = s.curSc := (Prod.mk.inj (show (a, s) = (s.curSc, s) from ha)).1
+  refine Agree.rrb (P := RRP aag l) (Agree.isRoundRobin hkp) ?_ x hx y hy
+  intro rr hr hr' x hx y hy
+  obtain ⟨sc, n, hksc, hrr⟩ := isRoundRobin_mem hr
+  refine Agree.rrb (P := RRP aag l) (Agree.gets hI.curThread) ?_ x hx y hy
+  intro ct hc hc' x hx y hy
+  obtain rfl : ct = s.curThread := (Prod.mk.inj (show (ct, s) = (s.curThread, s) from hc)).1
+  refine Agree.rrb (P := RRP aag l) (Agree.threadGet (f := Tcb.tcbState) hkc) ?_ x hx y hy
+  intro ts hts hts' x hx y hy
+  obtain ⟨xt, hkt, ets⟩ := threadGet_memZ hts
+  have ets' : ts = xt.tcbState := (Prod.mk.inj ets).1
+  have hx' : x ∈ (((etValid ts s.curThread) >>= etRest canTimeout rr s.curSc s.curThread) s).1 := by
+    cases ts <;> first | exact hx | (rename_i st; cases st; exact hx)
+  have hy' : y ∈ (((etValid ts s.curThread) >>= etRest canTimeout rr s.curSc s.curThread) t).1 := by
+    cases ts <;> first | exact hy | (rename_i st; cases st; exact hy)
+  refine Agree.rrb (P := RRP aag l) (agree_etValid hI hA hct ts) ?_ x hx' y hy'
+  intro valid hv hv' x hx y hy
+  refine etRest_rr aag l hI hA hp hct canTimeout rr valid ?_ hrs hx hy
+  rintro ⟨hcan, hnrr, hval⟩
+  have hper : sc.scPeriod ≠ 0 := by intro h0; apply hnrr; rw [hrr]; simp [h0]
+  rcases etValid_mem hv with ⟨h1, h2⟩ | ⟨h1, c, hc, h2⟩
+  · rw [h2] at hval; exact absurd hval (by simp)
+  · have := hnto hcan sc n hksc hper xt hkt (by rw [← ets']; exact h1) c hc
+    rw [h2, this] at hval; exact absurd hval (by simp)
+
 end
 
 end Fl4ProofsA64.P4
