@@ -1,7 +1,8 @@
 /-
-P4 (DESIGN.md §9), confidentiality **C7 follow-up, `ConfWitRefill2` (part)**: `PasRefined` of the pair `σW true` / `σW false` of `ConfWitRefill` (`σW_pas`).
+P4 (DESIGN.md §9), confidentiality **C7 follow-up, `ConfWitRefill2`**: what `ConfWitRefill.refill_scAndTimer_witness` did not state, on the same pair `σW true` / `σW false`.
 
-The differing outcomes of `scAndTimer` on the pair are not here yet. No [J]/[P]/[W], no hook.
+`PolicyWfNI`, `PasRefined` of both states, the two states differ (the hidden context `8`), both runs of `scAndTimer` have outcomes that are `SchedEq` / `AffectsEquiv` **and differ**: the outcomes
+keep the context `8` (`switchSchedContext`'s outcome writes `7` only, `setNextInterrupt` is `MR`). No [J]/[P]/[W], no hook.
 -/
 import Fl4ProofsA64.P4.ConfWitRefill
 import Fl4ProofsA64.P4.ConfWitTopCall
@@ -118,6 +119,54 @@ theorem σW_pas (b : Bool) : PasRefined wAagS (σW b) := by
       recvReplyLabel := fun t x ep r pl hk hs => by rcases sS_tcb (hW_tcb hk) with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp [tLo, tHi, tcbF, defaultTcb] at hs
       replyGrantLabel := fun sl r rr h _ => by cases hW_caps h }
   exact h.of_frame rfl rfl rfl rfl
+
+/-- An outcome of `scAndTimer` on `σW b` that keeps the hidden context `8`. -/
+theorem σW_run (b : Bool) : ∃ z : Unit × State DetExt, z ∈ ((scAndTimer : SMonad DetExt Unit) (σW b)).1 ∧ z.2.kheap 8 = some (.schedContext (scH b) 0) := by
+  have k1 : (σW b).kheap 1 = some (.tcb tLo) := (σW_k b (by decide) (by decide)).trans (sS_k1 b)
+  have k7 : (σW b).kheap 7 = some (.schedContext scT 0) := by simp [σW, updK_kheap]
+  have k9 : (σW b).kheap 9 = some (.schedContext sc9 0) := by simp [σW, updK_kheap]
+  have hP : ∀ p, p ≠ 7 → ({ { { updK (σW b) 7 (.schedContext scT' 0) with reprogramTimer := true } with consumedTime := 0 } with curSc := 7 } : State DetExt).kheap p = (σW b).kheap p :=
+    fun p hp => Function.update_of_ne hp _ _
+  have k8 : (σW b).kheap 8 = some (.schedContext (scH b) 0) := (σW_k b (by decide) (by decide)).trans (sS_k8 b)
+  obtain ⟨y, hy⟩ := sni_ex (σ := { { { updK (σW b) 7 (.schedContext scT' 0) with reprogramTimer := true } with consumedTime := 0 } with curSc := 7 }) (sc := scT') (n := 0)
+    ((hP 1 (by decide)).trans k1) rfl (by simp) (by simp [scT', scT])
+    (Or.inr ⟨sS_rq b, tHi, scH b, 0, (hP 3 (by decide)).trans ((σW_k b (by decide) (by decide)).trans (sS_k3 b)), rfl,
+      (hP 8 (by decide)).trans k8, by simp [scH, scT]⟩)
+  refine ⟨((), { y.2 with reprogramTimer := false }), ?_, ?_⟩
+  · unfold scAndTimer
+    refine bind_mem' ⟨_, sw_mem3 k1 k7 k9 rfl rfl rfl, ?_⟩
+    dsimp only
+    refine bind_mem' ⟨(true, _), Set.mem_singleton _, ?_⟩
+    dsimp only
+    unfold NonDet.when
+    rw [if_pos rfl]
+    exact bind_mem' ⟨y, hy, Set.mem_singleton _⟩
+  · obtain ⟨r, e⟩ := setNextInterrupt_mr _ y hy
+    show y.2.kheap 8 = _
+    rw [e]
+    exact (hP 8 (by decide)).trans k8
+
+/-- **The retired sporadic premise, witnessed in full**: both runs have outcomes, related and different. -/
+theorem refill_scAndTimer_witness2 : PolicyWfNI wAagS ∧ PasRefined wAagS (σW true) ∧ PasRefined wAagS (σW false) ∧ σW true ≠ σW false ∧
+    ∃ x y : Unit × State DetExt, x ∈ ((scAndTimer : SMonad DetExt Unit) (σW true)).1 ∧ y ∈ ((scAndTimer : SMonad DetExt Unit) (σW false)).1 ∧
+      SchedEq wAagS x.2 y.2 ∧ AffectsEquiv wAagS ExL.lo x.2 y.2 ∧ x.2 ≠ y.2 := by
+  have ne : (some (.schedContext (scH true) 0) : Option KernelObject) ≠ some (.schedContext (scH false) 0) := fun h => by
+    have e := congrArg SchedContext.scRefills (KernelObject.schedContext.inj (Option.some.inj h)).1
+    simp [scH] at e
+  have k8 : ∀ b, (σW b).kheap 8 = some (.schedContext (scH b) 0) := fun b => (σW_k b (by decide) (by decide)).trans (sS_k8 b)
+  have k1 : ∀ b, (σW b).kheap 1 = some (.tcb tLo) := fun b => (σW_k b (by decide) (by decide)).trans (sS_k1 b)
+  obtain ⟨x, hx, ex⟩ := σW_run true
+  obtain ⟨y, hy, ey⟩ := σW_run false
+  have hr : ReadsEquiv wAagS (hW true) (hW false) :=
+    (sS_equiv.1.write_same 7 (fun _ h => KernelObject.noConfusion h)).write_same 9 (fun _ h => KernelObject.noConfusion h)
+  have ha : AffectsEquiv wAagS ExL.lo (hW true) (hW false) :=
+    (sS_equiv.2.write_same 7 (fun _ h => KernelObject.noConfusion h)).write_same 9 (fun _ h => KernelObject.noConfusion h)
+  have hS : SchedEq wAagS (σW true) (σW false) := hr.sched.updF true true rfl (fun _ => rfl) _ _
+  have hA : AffectsEquiv wAagS ExL.lo (σW true) (σW false) := ha.updF true true 0 0 9 9 _ _
+  have r := scAndTimer_rr wAagS ExL.lo hS hA (k1 true) (k1 false) rfl rfl (Or.inl ⟨rfl, canRead_lo (Or.inl rfl), canRead_lo (Or.inr rfl)⟩)
+    (Or.inl ⟨lo9, rfl⟩) ⟨fun _ => Or.inl rfl, fun _ => Or.inl rfl⟩ hx hy
+  exact ⟨wAagS_wfNI, σW_pas true, σW_pas false, fun h => ne (by rw [← k8 true, ← k8 false, h]), x, y, hx, hy, r.1, r.2.1,
+    fun h => ne (by rw [← ex, ← ey, h])⟩
 
 end
 end Fl4ProofsA64.P4
