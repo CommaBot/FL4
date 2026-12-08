@@ -180,6 +180,9 @@ theorem writeRegisters_out {σ : State Unit} {dest : ObjRef} {x : Tcb} {values :
       ({((), wrCtx (decide (x.tcbArch.tcbVcpu ≠ none)) values (archTcbContextGet x.tcbArch))}, False) := by
     obtain ⟨rs, h⟩ := zipWithM_setReg_san (decide (x.tcbArch.tcbVcpu ≠ none)) (frameRegisters ++ gpRegisters) values (archTcbContextGet x.tcbArch)
     rw [nd_bind_one h]
+    rw [nd_bind_one (show getRestartPC (faultUcA (archTcbContextGet x.tcbArch) (frPairs (decide (x.tcbArch.tcbVcpu ≠ none)) (frameRegisters ++ gpRegisters) values)) =
+      ({((faultUcA (archTcbContextGet x.tcbArch) (frPairs (decide (x.tcbArch.tcbVcpu ≠ none)) (frameRegisters ++ gpRegisters) values)).userRegs .faultIP,
+        faultUcA (archTcbContextGet x.tcbArch) (frPairs (decide (x.tcbArch.tcbVcpu ≠ none)) (frameRegisters ++ gpRegisters) values))}, False) from rfl)]
     rfl
   have hc : ∀ o, (updK σ dest o).curThread = σ.curThread := fun _ => rfl
   have key : ∀ o, rescheduleRequired (Z := Unit) (updK σ dest o) = ({((), schedUpd (updK σ dest o) .chooseNewThread)}, False) :=
