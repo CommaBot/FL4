@@ -96,25 +96,27 @@ theorem doReplyTransfer_plain_out {p r d : ObjRef} {g : Bool} {σ : State Unit} 
   have hcur : (unlinkStep σ d r).curThread = σ.curThread := by
     unfold unlinkStep; rw [blockStep_cur]; rfl
   obtain ⟨xs, xr, hks, hkr, hxe⟩ := doIpcTransfer_regs_eq (σ := unlinkStep σ d r) (snd := p) (rcv := d) none 0 g h.xfer
-  have hd2 : (updK (unlinkStep σ d r) d (.tcb (xferTcb xs xr 0))).kheap d = some (.tcb (xferTcb xs xr 0)) := updK_self
+  have hd2 : (updK (unlinkStep σ d r) d (.tcb (xferTcb xs xr 0))).kheap d = some (.tcb (xferTcb xs xr 0)) := by rw [updK_kheap, Function.update_self]
   have hd2' : d ≠ (updK (unlinkStep σ d r) d (.tcb (xferTcb xs xr 0))).curThread := by
     show d ≠ (unlinkStep σ d r).curThread
     rw [hcur]; exact h.dcur
   have et2 : tcbAt (updK (unlinkStep σ d r) d (.tcb (xferTcb xs xr 0))) d = xferTcb xs xr 0 := by simp only [tcbAt, hd2]
   have exo : xferObj p d 0 (unlinkStep σ d r) = .tcb (xferTcb xs xr 0) := by
     unfold xferObj tcbOf; rw [hks, hkr]; rfl
+  have hrr : replyRemove (Z := Unit) d r σ = ({((), unlinkStep σ d r)}, False) := by
+    unfold replyRemove
+    rw [nd_bind_one (getReply_eq hy), nd_bind_one (assert_true hback σ),
+      nd_bind_one (show NonDet.gets (scWithReply r) σ = ({(none, σ)}, False) by
+        rw [← scWithReply_none' h.unbound]; rfl)]
+    dsimp only
+    exact e1
   unfold doReplyTransfer
   rw [nd_bind_one (getReplyTcb_eq hy), hback]
   simp only [NonDet.maybeM]
   rw [nd_bind_one (getThreadState_eq hx), hst]
   dsimp only
   rw [nd_bind_one (assert_true rfl σ)]
-  unfold replyRemove
-  rw [nd_bind_one (getReply_eq hy), nd_bind_one (assert_true hback σ),
-    nd_bind_one (show NonDet.gets (scWithReply r) σ = ({(none, σ)}, False) by
-      rw [← scWithReply_none' h.unbound]; rfl)]
-  dsimp only
-  rw [nd_pure_bind', nd_bind_one e1]
+  rw [nd_bind_one hrr]
   rw [nd_bind_one (getTcbObjRef_eq d1), nd_bind_one' (show ifSporadicCurScTestRefillUnblockCheck (Z := Unit) none (unlinkStep σ d r) =
     ({((), unlinkStep σ d r)}, False) from ifSporadic_none_nop), nd_bind_one (threadGet_eq _ d1)]
   dsimp only
@@ -129,7 +131,7 @@ theorem doReplyTransfer_plain_out {p r d : ObjRef} {g : Bool} {σ : State Unit} 
   have hsc0 : (xferTcb xs xr 0).tcbSchedContext = none := by rw [(xferTcb_keep xs xr 0).2, hxr]; exact hnsc
   have k3 : (updK (updK (unlinkStep σ d r) d (.tcb (xferTcb xs xr 0))) d
       (.tcb { xferTcb xs xr 0 with tcbState := .running })).kheap d = some (.tcb { xferTcb xs xr 0 with tcbState := .running }) :=
-    updK_self
+    by rw [updK_kheap, Function.update_self]
   rw [nd_bind_one (getTcbObjRef_eq k3), nd_bind_one (getThreadState_eq k3)]
   dsimp only
   unfold NonDet.when
