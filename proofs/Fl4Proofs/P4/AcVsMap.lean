@@ -6,6 +6,8 @@ P4 (DESIGN.md §9), S2f, x86 line `x86-AcVs-map`: **`PasRefined` across a map th
 the case that cannot change reachability; linking a table (a new `VsTable` edge) is separate and needs `[J-x86-link]`.
 -/
 import Fl4Proofs.P4.AcInvArch
+import Fl4Proofs.P4.AcUtInit
+import Fl4Proofs.P3.VsMakePoolSpec
 
 namespace Fl4Proofs.P4
 
@@ -885,6 +887,37 @@ theorem pdptMap_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ) {ctSlot :
   rw [hs3] at h6
   have PS2 := psc_step PS.2 h6
   exact ⟨Integrity.trans PS.1 PS2.int, PS2.pas⟩
+
+/-! ### Unmapping a table: clear every slot -/
+
+/-- **A loop of stores over the slots of one table** keeps `PIVS` (each store is a `storeStep` into the subject's table `p`). -/
+theorem clearLoop {Tab : State Z → Prop} {p : ObjRef} {S : ObjRef → SMonad Z Unit} {L : List ObjRef}
+    (hL : ∀ q ∈ L, p.toNat ≤ q.toNat ∧ q.toNat + 8 ≤ p.toNat + 4096)
+    (hS : ∀ q, p.toNat ≤ q.toNat → q.toNat + 8 ≤ p.toNat + 4096 → ∀ s : State Z, PasRefined aag s → Tab s →
+      ∀ y ∈ (S q s).1, PIVS aag s y.2 ∧ Tab y.2) {s : State Z} {y : Unit × State Z} (hp : PasRefined aag s) (ht : Tab s)
+    (h : y ∈ ((NonDet.mapMx S L : SMonad Z Unit) s).1) : PIVS aag s y.2 ∧ Tab y.2 :=
+  (mapMx_rel (P := fun q : ObjRef => p.toNat ≤ q.toNat ∧ q.toNat + 8 ≤ p.toNat + 4096)
+    (R := fun s s' => PasRefined aag s → Tab s → PIVS aag s s' ∧ Tab s') (fun s hp ht => ⟨PIVS.refl hp, ht⟩)
+    (fun a b c h1 h2 hp ht => by
+      obtain ⟨p1, t1⟩ := h1 hp ht
+      obtain ⟨p2, t2⟩ := h2 p1.pas t1
+      exact ⟨p1.then p2, t2⟩)
+    (fun q hq s x hx hp ht => hS q hq.1 hq.2 s hp ht x hx) L hL s y h) hp ht
+
+theorem slot_in_table {p q : ObjRef} (hp : p.toNat % 4096 = 0) (hfit : p.toNat + 4096 ≤ 2 ^ 64) (h1 : p.toNat ≤ q.toNat)
+    (h2 : q.toNat + 8 ≤ p.toNat + 4096) : q &&& ~~~(mask pml4Bits) = p := by
+  have hq : q = p + (q - p) := by bv_omega
+  rw [hq]
+  exact Fl4Proofs.P3.pml4_base hp hfit (by rw [BitVec.toNat_sub]; omega)
+
+/-- The slots a table unmap clears are the table's. -/
+theorem unmap_slots {p : ObjRef} (hp : p.toNat % 8 = 0) (hfit : p.toNat + 4096 ≤ 2 ^ 64) {q : ObjRef}
+    (hq : q ∈ uptoEnumStep p (p + ((1 : Word) <<< wordSizeBits)) (p + ((1 : Word) <<< ptBits) - 1)) :
+    p.toNat ≤ q.toNat ∧ q.toNat + 8 ≤ p.toNat + 4096 := by
+  have e1 : ((1 : Word) <<< ptBits) = 2 ^ 12 := by decide
+  have e2 : ((1 : Word) <<< wordSizeBits) = BitVec.ofNat 64 wordSize := by decide
+  rw [e1, e2] at hq
+  exact Fl4Proofs.P3.Vs.uptoEnumStep_range (n := 12) (by omega) (by omega) hp hfit hq
 
 end
 
