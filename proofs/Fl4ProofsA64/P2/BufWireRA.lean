@@ -15,9 +15,8 @@ untouched; every other core step is a `Step` and takes `bufSH_step`; a serial en
 No premise beyond `hSerB` (serial entries keep `BufSH`), the same one as `BufWireA`: no [J], [P] or [W] is added. New
 module; no existing statement changes.
 
-Not here: `MdbSH` along `ExecPAR`. Its proof (`MdbWireA`) goes through `InvR`'s records (`LocRec`, `RecW`), which
-have no weak counterpart: a stale read changes the continuation `k v` of a started path, so the replay record of
-the path (`LocRec`) needs a weak version first.
+`MdbSH` along `ExecPAR` is in `P2/MdbWireRA.lean`, through the weak replay record `InvRU` (`P2/SerialRU.lean`): a stale
+read changes the continuation `k v` of a started path, which `InvR`'s records (`LocRec`, `RecW`) do not cover.
 -/
 import Fl4ProofsA64.P2.BufWireA
 import Fl4ProofsA64.P2.GateExecA
