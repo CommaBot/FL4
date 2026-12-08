@@ -137,6 +137,79 @@ theorem VcpuDom.setDomain {σ : State DetExt} (t : ObjRef) (d : Domain) {x : Uni
     · obtain rfl : x = ((), y2.2) := h3; exact d2
   · rw [if_neg e] at h1; obtain rfl : x = ((), σ) := h1; exact hD
 
+theorem VKeep.link {σ σ' : State DetExt} (h : VKeep σ σ') (hL : VcpuLink σ) : VcpuLink σ' := by
+  refine ⟨fun t tcb v e1 e2 => ?_, fun v g t e1 e2 => ?_⟩
+  · rcases h.2.2 t with e | ⟨t0, t1, a1, a2, _, a4⟩
+    · obtain ⟨g, b1, b2⟩ := hL.1 t tcb v (by rw [← e]; exact e1) e2
+      exact ⟨g, by rw [h.vat]; exact b1, b2⟩
+    · have e3 : tcb = t1 := KernelObject.tcb.inj (Option.some.inj (e1.symm.trans a2))
+      obtain ⟨g, b1, b2⟩ := hL.1 t t0 v a1 (by rw [← a4, ← e3]; exact e2)
+      exact ⟨g, by rw [h.vat]; exact b1, b2⟩
+  · obtain ⟨tcb, b1, b2⟩ := hL.2 v g t (by rw [← h.vat]; exact e1) e2
+    rcases h.2.2 t with e | ⟨t0, t1, a1, a2, _, a4⟩
+    · exact ⟨tcb, by rw [e]; exact b1, b2⟩
+    · have e3 : tcb = t0 := KernelObject.tcb.inj (Option.some.inj (b1.symm.trans a1))
+      exact ⟨t1, a2, by rw [a4, ← e3]; exact b2⟩
+
+/-- `vcpuSwitch` keeps every `Stab` invariant that ignores the arch state. -/
+theorem Kp.switch {P : State DetExt → Prop} (hS : Stab P) (hA : ∀ σ a, P σ → P { σ with archState := a }) (v : Option ObjRef) :
+    Kp P (vcpuSwitch v : SMonad DetExt Unit) := by
+  intro σ hP x hx
+  obtain ⟨c, hc⟩ : ∃ c, σ.archState.armCurrentVcpu = c := ⟨_, rfl⟩
+  obtain ⟨sv, rs, ee, ds⟩ := Stab.ops hS
+  unfold vcpuSwitch at hx
+  rcases v with _ | new <;> rcases c with _ | ⟨vr, en⟩
+  all_goals
+    dsimp only at hx
+    obtain ⟨a, ha, hx1⟩ := bind_mem hx
+    obtain rfl : a = (σ.archState.armCurrentVcpu, σ) := ha
+    rw [hc] at hx1
+    dsimp only at hx1
+  · obtain rfl : x = ((), σ) := hx1
+    exact hP
+  · by_cases e : en = true
+    · subst e; unfold NonDet.when at hx1; rw [if_pos rfl] at hx1
+      obtain ⟨u, hu, hx2⟩ := bind_mem hx1; obtain rfl : x = ((), u.2) := hx2
+      obtain ⟨d, hd, hm⟩ := bind_mem hu
+      obtain rfl : u = ((), { d.2 with archState := { d.2.archState with armCurrentVcpu := some (vr, false) } }) := hm
+      exact hA _ _ (ds (some vr) σ hP d hd)
+    · unfold NonDet.when at hx1; rw [if_neg e] at hx1
+      obtain ⟨u, hu, hx2⟩ := bind_mem hx1
+      obtain rfl : u = ((), σ) := hu
+      obtain rfl : x = ((), σ) := hx2
+      exact hP
+  · obtain ⟨d, hd, hm⟩ := bind_mem hx1
+    obtain rfl : x = ((), { d.2 with archState := { d.2.archState with armCurrentVcpu := some (new, true) } }) := hm
+    exact hA _ _ (rs new σ hP d hd)
+  · by_cases e : vr = new
+    · subst e; rw [if_neg (by simp)] at hx1
+      by_cases b : en = true
+      · unfold NonDet.when at hx1; rw [if_neg (by simp [b])] at hx1
+        obtain rfl : x = ((), σ) := hx1
+        exact hP
+      · unfold NonDet.when at hx1; rw [if_pos (by simp [b])] at hx1
+        obtain ⟨i, hi, h2⟩ := bind_mem hx1
+        obtain ⟨d, hd, hm⟩ := bind_mem h2
+        obtain rfl : x = ((), { d.2 with archState := { d.2.archState with armCurrentVcpu := some (vr, true) } }) := hm
+        exact hA _ _ (ee vr i.2 (Kp.mop hS.1 σ hP i hi) d hd)
+    · rw [if_pos e] at hx1
+      obtain ⟨s1, hs1, h2⟩ := bind_mem hx1
+      obtain ⟨r, hr, h3⟩ := bind_mem h2
+      obtain rfl : x = ((), { r.2 with archState := { r.2.archState with armCurrentVcpu := some (new, true) } }) := h3
+      exact hA _ _ (rs new s1.2 (sv (some (vr, en)) σ hP s1 hs1) r hr)
+
+theorem VcpuLink.archSwitch {σ : State DetExt} {t : ObjRef} (hL : VcpuLink σ) {x : Unit × State DetExt}
+    (h : x ∈ ((archSwitchToThread t : SMonad DetExt Unit) σ).1) : VcpuLink x.2 := by
+  unfold archSwitchToThread at h
+  obtain ⟨⟨t1, s1⟩, hy1, h1⟩ := bind_mem h
+  obtain ⟨hg, hs⟩ := getsThe_mem' hy1
+  simp only at hg hs
+  rw [hs] at h1
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  obtain ⟨y3, hy3, h3⟩ := bind_mem h2
+  have l2 := Kp.switch Stab.link (fun _ _ h => h) _ σ hL y2 hy2
+  exact (lazy_keep h3).link ((VKeep.swR (setVmRoot_sw t y2.2 y3 hy3)).link l2)
+
 end
 
 end Fl4ProofsA64.P4
