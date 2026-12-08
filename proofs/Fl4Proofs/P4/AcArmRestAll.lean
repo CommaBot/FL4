@@ -8,7 +8,7 @@ P4 (DESIGN.md §9), X2 W4, x86: **`ArmRest` for the SchedContext, CNode and Unty
 * Untyped (`decPost_untyped`): S2f's `untyped_decode_perform`. Premises: `UtValid` of held untyped caps [J], `3 ≤ resetChunkBits` [P],
   the subject's domain, the Reply Grant label.
 * `armRest_all`: every `RestCase` from the arm theorems, under `RestHooks`. `ArchFinOk` and `TcbHooks` are not among them: they come from
-  `tcbHooks_of_sched`, leaving `SchedHook` and the [S] `ArchFinHyp`.
+  `tcbHooks` (`SchedHook` is proved, `schedHookU`), leaving the [S] `ArchFinHyp`.
 -/
 import Fl4Proofs.P4.AcTcbHooksX
 import Fl4Proofs.P4.AcDispatchS3b
@@ -290,7 +290,6 @@ structure RestHooks (aag : PASX L) (σ : State Unit) (S : Set ObjRef) : Prop whe
   bs : BoundShape S σ
   qb : NtfnQueueBlockedA S σ
   bnd : ∀ t tc n, σ.kheap t = some (.tcb tc) → tc.tcbBoundNotification = some n → n ∈ S
-  sched : SchedHook aag
   tag : ArchFinHyp aag
   nowrap : ∀ sl dev p R mt sz md, capsOfState σ sl = some (.archObjectCap (.pageCap dev p R mt sz md)) →
     p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64
@@ -304,7 +303,7 @@ theorem armRest_all [X86HwP] [VsMachP] (F : ArmFacts aag σ) {S : Set ObjRef}
     (H : RestHooks aag σ S) (blocking calling donate first : Bool) (cptr : CapRef) :
     ArmRest aag σ blocking calling donate first cptr := by
   intro label args slot cap ex buffer LU hr r s' h
-  have T := tcbHooks_of_sched H.mq H.tag H.sched
+  have T := tcbHooks H.mq H.tag
   rcases hr with ⟨p, b, R, e⟩ | ⟨t, e⟩ | ⟨sc, n, e⟩ | e | ⟨o, bits, g, e⟩ | ⟨d, p, n, f, e⟩ | ⟨c, e⟩
   · exact decPost_notification F LU h H.mq H.bs H.qb H.bnd e
   · exact decPost_thread F LU h H.mq T e (fun c hc a ea dev p R mt sz md ep => by
