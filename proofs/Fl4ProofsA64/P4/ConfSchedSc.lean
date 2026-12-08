@@ -10,6 +10,7 @@ No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfSchedAwaken
 import Fl4ProofsA64.P4.ConfSchedCtx
+import Fl4ProofsA64.P4.ConfRefill
 
 namespace Fl4ProofsA64.P4
 
@@ -312,45 +313,46 @@ theorem sw5_frame (σ : State DetExt) (scp : ObjRef) : (sw5 σ scp).curThread = 
 theorem sw5_flag (σ : State DetExt) (scp : ObjRef) : (sw5 σ scp).reprogramTimer = true ↔ (σ.reprogramTimer = true ∨ scp ≠ σ.curSc) := by
   unfold sw5; split_ifs with h <;> simp [h]
 
-theorem getSC_mem {σ : State DetExt} {p : ObjRef} {a : SchedContext × State DetExt} (h : a ∈ ((getSchedContext p : SMonad DetExt SchedContext) σ).1) :
-    ∃ n, σ.kheap p = some (.schedContext a.1 n) := by
-  unfold getSchedContext at h
-  obtain ⟨y, hy, h2⟩ := bind_mem h
-  have hk : σ.kheap p = some y.1 := (getsThe_mem' (show y ∈ ((NonDet.getsThe (readObject p) : SMonad DetExt KernelObject) σ).1 from hy)).1
-  obtain ⟨ko, σ'⟩ := y
-  cases ko <;> first | (exact absurd (show a ∈ (∅ : Set (SchedContext × State DetExt)) from h2) (Set.notMem_empty _)) | skip
-  rename_i sc n
-  have : a = (sc, σ') := h2
-  rw [this]
-  exact ⟨n, hk⟩
+/-- The state after the first conditional of `switchSchedContext`: `scp ≠ curSc` sets the flag and runs the constant-bandwidth unblock check (`ConfRefill`). -/
+def Sw1 (σ : State DetExt) (scp : ObjRef) (ρ : State DetExt) : Prop :=
+  (scp = σ.curSc ∧ ρ = σ) ∨ (scp ≠ σ.curSc ∧ ∃ w ∈ ((ifConstantBandwidthRefillUnblockCheck (some scp) : SMonad DetExt Unit) { σ with reprogramTimer := true }).1, ρ = w.2)
 
-/-- **Sporadic context: the constant-bandwidth unblock check is a no-op** ([S], `ConfRefill` removes it). -/
-theorem unblock_noop {ρ : State DetExt} {p : ObjRef} (hsp : ∀ sc n, ρ.kheap p = some (.schedContext sc n) → sc.scSporadic = true)
-    {z : Unit × State DetExt} (hz : z ∈ ((ifConstantBandwidthRefillUnblockCheck (some p) : SMonad DetExt Unit) ρ).1) : z.2 = ρ := by
-  unfold ifConstantBandwidthRefillUnblockCheck ifCondRefillUnblockCheck NonDet.maybeM at hz
-  obtain ⟨a1, ha1, h1⟩ := bind_mem hz
-  obtain ⟨n, hk⟩ := getSC_mem ha1
-  have hs1 : a1.2 = ρ := pres_getSC _ ρ a1 ha1
-  rw [hs1] at h1
-  obtain ⟨a2, ha2, h2⟩ := bind_mem h1
-  have e2 : a2 = (ρ.curSc, ρ) := ha2
-  rw [e2] at h2
-  dsimp only at h2
-  have hsc := hsp _ n hk
-  obtain ⟨a3, ha3, h3⟩ := bind_mem h2
-  have e3 := pure_mem ha3
-  rw [e3] at h3
-  dsimp only at h3
-  rcases when_memS h3 with ⟨hc, -⟩ | ⟨-, e⟩
-  · simp [hsc] at hc
-  · rw [e]
+theorem sw1_ex {σ ρ : State DetExt} {scp : ObjRef} (h : Sw1 σ scp ρ) (hsx : ∃ sc n, σ.kheap σ.curSc = some (.schedContext sc n)) :
+    ∃ sc n, σ.kheap scp = some (.schedContext sc n) := by
+  rcases h with ⟨he, -⟩ | ⟨-, w, hw, -⟩
+  · rw [he]; exact hsx
+  · obtain ⟨sc, n, h⟩ := ifCB_ex hw
+    exact ⟨sc, n, h⟩
 
-/-- **`switchSchedContext`, one run** (the thread's context `scp` is sporadic): the context change sets the flag, `commitTime` runs `when` the flag, then `curSc := scp`. -/
+theorem sw1_form {σ ρ : State DetExt} {scp : ObjRef} (h : Sw1 σ scp ρ) (hk : ∃ sc n, σ.kheap scp = some (.schedContext sc n)) :
+    ∃ sc n sc', σ.kheap scp = some (.schedContext sc n) ∧ ρ = updK (sw5 σ scp) scp (.schedContext sc' n) ∧
+      (scp ≠ σ.curSc → ubR scp σ.curTime sc sc') ∧ (scp = σ.curSc → sc' = sc) := by
+  obtain ⟨sc, n, hk⟩ := hk
+  rcases h with ⟨he, rfl⟩ | ⟨hne, w, hw, rfl⟩
+  · refine ⟨sc, n, sc, hk, ?_, fun h => absurd he h, fun _ => rfl⟩
+    unfold sw5; rw [if_neg (not_not.2 he), updK_same hk]
+  · obtain ⟨sc', hR, ez⟩ := ubR_run scp σ.curTime { σ with reprogramTimer := true } sc n hk rfl rfl w hw
+    refine ⟨sc, n, sc', hk, ?_, fun _ => hR, fun h => absurd h hne⟩
+    unfold sw5; rw [if_pos hne]; exact ez
+
+theorem sw1_frame {σ ρ : State DetExt} {scp : ObjRef} (h : Sw1 σ scp ρ) (hk : ∃ sc n, σ.kheap scp = some (.schedContext sc n))
+    (hsx : ∃ sc n, σ.kheap σ.curSc = some (.schedContext sc n)) :
+    ρ.curThread = σ.curThread ∧ ρ.schedulerAction = σ.schedulerAction ∧ ρ.curSc = σ.curSc ∧
+      (ρ.reprogramTimer = true ↔ σ.reprogramTimer = true ∨ scp ≠ σ.curSc) ∧ ∃ sc n, ρ.kheap ρ.curSc = some (.schedContext sc n) := by
+  obtain ⟨sc, n, sc', hk, e, -, -⟩ := sw1_form h hk
+  obtain ⟨c1, c2, c3, c4⟩ := sw5_frame σ scp
+  subst e
+  refine ⟨c1, c2, c3, sw5_flag σ scp, ?_⟩
+  obtain ⟨sc0, n0, hq⟩ := hsx
+  by_cases hq' : σ.curSc = scp
+  · exact ⟨sc', n, by simp [updK, c3, c4, hq']⟩
+  · exact ⟨sc0, n0, by simp [updK, c3, c4, Ne.symm hq', hq, hq']⟩
+
+/-- **`switchSchedContext`, one run** (any context `scp`; the unblock check is `ConfRefill`): the context change sets the flag, `commitTime` runs `when` the flag, then `curSc := scp`. -/
 theorem sw_out {σ : State DetExt} {xt : Tcb} {scp : ObjRef} (hk : σ.kheap σ.curThread = some (.tcb xt)) (hsp : xt.tcbSchedContext = some scp)
-    (hspor : scp ≠ σ.curSc → ∀ sc n, σ.kheap scp = some (.schedContext sc n) → sc.scSporadic = true) {x : Unit × State DetExt}
-    (hx : x ∈ ((switchSchedContext : SMonad DetExt Unit) σ).1) :
-    (∃ sc n, σ.kheap σ.curSc = some (.schedContext sc n)) ∧
-      ∃ z ∈ ((if (sw5 σ scp).reprogramTimer = true then commitTime else NonDet.pure ()) (sw5 σ scp) : Set (Unit × State DetExt) × Prop).1,
+    {x : Unit × State DetExt} (hx : x ∈ ((switchSchedContext : SMonad DetExt Unit) σ).1) :
+    (∃ sc n, σ.kheap σ.curSc = some (.schedContext sc n)) ∧ ∃ ρ, Sw1 σ scp ρ ∧
+      ∃ z ∈ ((if ρ.reprogramTimer = true then commitTime else NonDet.pure ()) ρ : Set (Unit × State DetExt) × Prop).1,
         x.2 = { z.2 with curSc := scp } := by
   unfold switchSchedContext at hx
   obtain ⟨y1, hy1, h1⟩ := bind_mem hx
@@ -378,27 +380,53 @@ theorem sw_out {σ : State DetExt} {xt : Tcb} {scp : ObjRef} (hk : σ.kheap σ.c
   rw [hs5] at h5
   refine ⟨⟨_, n5, hkc⟩, ?_⟩
   obtain ⟨y6, hy6, h6⟩ := bind_mem h5
-  have e6 : y6.2 = sw5 σ scp := by
+  have e6 : Sw1 σ scp y6.2 := by
     rcases when_memS hy6 with ⟨hc, hb⟩ | ⟨hc, e⟩
     · obtain ⟨m1, hm1, hm2⟩ := bind_mem hb
       have em1 : m1 = ((), { σ with reprogramTimer := true }) := hm1
       rw [em1] at hm2
-      have := unblock_noop (ρ := { σ with reprogramTimer := true }) (p := scp) (hspor hc) hm2
-      rw [this]
-      unfold sw5
-      rw [if_pos hc]
-    · rw [e]
-      unfold sw5
-      rw [if_neg hc]
+      exact Or.inr ⟨hc, y6, hm2, rfl⟩
+    · exact Or.inl ⟨not_not.1 hc, by rw [e]⟩
   obtain ⟨y7, hy7, h7⟩ := bind_mem h6
   have e7 : y7 = (y6.2.reprogramTimer, y6.2) := hy7
-  rw [e7, e6] at h7
+  rw [e7] at h7
   dsimp only at h7
   obtain ⟨y8, hy8, h8⟩ := bind_mem h7
   have ex : x = ((), { y8.2 with curSc := scp }) := h8
-  exact ⟨y8, hy8, by rw [ex]⟩
+  exact ⟨y6.2, e6, y8, hy8, by rw [ex]⟩
 
-/-- **`switchSchedContext` in two runs.** Premises ([S] and named): the thread's context `scp` is sporadic in both runs (`ConfRefill` removes it later); the flag
+/-- **The first conditional in two runs**: a readable context gets the same deterministic update (`ubR`), a silent one is invisible. -/
+theorem sw1_eq (aag : PASA L) (l : L) {s t ρ1 ρ2 : State DetExt} {scp scp' : ObjRef} (hct : s.curTime = t.curTime)
+    (h5 : SchedEq aag (sw5 s scp) (sw5 t scp') ∧ AffectsEquiv aag l (sw5 s scp) (sw5 t scp'))
+    (hrd : (aag.canRead scp ∧ scp = scp' ∧ (scp ≠ s.curSc ↔ scp' ≠ t.curSc)) ∨ (Silent aag l scp ∧ Silent aag l scp'))
+    (k1 : ∃ sc n, s.kheap scp = some (.schedContext sc n)) (k2 : ∃ sc n, t.kheap scp' = some (.schedContext sc n))
+    (h1 : Sw1 s scp ρ1) (h2 : Sw1 t scp' ρ2) : SchedEq aag ρ1 ρ2 ∧ AffectsEquiv aag l ρ1 ρ2 := by
+  obtain ⟨sc1, n1, sc1', hk1, e1, hR1, hE1⟩ := sw1_form h1 k1
+  obtain ⟨sc2, n2, sc2', hk2, e2, hR2, hE2⟩ := sw1_form h2 k2
+  have hb1 : (sw5 s scp).kheap scp = some (.schedContext sc1 n1) := by rw [(sw5_frame s scp).2.2.2]; exact hk1
+  have hb2 : (sw5 t scp').kheap scp' = some (.schedContext sc2 n2) := by rw [(sw5_frame t scp').2.2.2]; exact hk2
+  have hx : ((), updK (sw5 s scp) scp (.schedContext sc1' n1)) ∈ ((updateSchedContext scp (fun _ => sc1') : SMonad DetExt Unit) (sw5 s scp)).1 := by
+    rw [updateSchedContext_eq _ hb1]; exact Set.mem_singleton _
+  have hy : ((), updK (sw5 t scp') scp' (.schedContext sc2' n2)) ∈ ((updateSchedContext scp' (fun _ => sc2') : SMonad DetExt Unit) (sw5 t scp')).1 := by
+    rw [updateSchedContext_eq _ hb2]; exact Set.mem_singleton _
+  rw [e1, e2]
+  rcases hrd with ⟨hr, rfl, hiff⟩ | ⟨hs1, hs2⟩
+  · have hkk := kheap_eq_sched h5.1 hr
+    rw [hb1, hb2] at hkk
+    obtain ⟨rfl, rfl⟩ : sc1 = sc2 ∧ n1 = n2 := by cases hkk; exact ⟨rfl, rfl⟩
+    have : sc1' = sc2' := by
+      by_cases hne : scp ≠ s.curSc
+      · exact ubR_det scp s.curTime _ _ _ (hR1 hne) (by rw [hct]; exact hR2 (hiff.1 hne))
+      · have hne2 : ¬ scp ≠ t.curSc := fun h => hne (hiff.2 h)
+        rw [hE1 (not_not.1 hne), hE2 (not_not.1 hne2)]
+    subst this
+    obtain ⟨o, -, ex, ey, hS', hA'⟩ := (ScEx.update scp (fun _ => sc1')).sched aag l h5.1 h5.2 hr ⟨_, _, hb1⟩ hx hy
+    exact ⟨hS', hA'⟩
+  · obtain ⟨o1, ex1, a1, b1⟩ := (ScEx.update scp (fun _ => sc1')).silent aag l hs1 ⟨_, _, hb1⟩ hx
+    obtain ⟨o2, ex2, a2, b2⟩ := (ScEx.update scp' (fun _ => sc2')).silent aag l hs2 ⟨_, _, hb2⟩ hy
+    exact ⟨(a1.symm.trans h5.1).trans a2, (b1.symm.trans h5.2).trans b2⟩
+
+/-- **`switchSchedContext` in two runs.** Premises ([S] and named): the flag
 `reprogramTimer ∨ scp ≠ curSc` is the same in both runs (the accounting channel above); `hct`: the current thread and its context are the same readable ones, or all silent;
 `hcl`: the current context is the same readable one, or silent in both. -/
 theorem sw_rr (aag : PASA L) (l : L) {s t : State DetExt} (hS : SchedEq aag s t) (hA : AffectsEquiv aag l s t) {xs xt : Tcb} {scp scp' : ObjRef}
@@ -407,15 +435,13 @@ theorem sw_rr (aag : PASA L) (l : L) {s t : State DetExt} (hS : SchedEq aag s t)
     (hct : (s.curThread = t.curThread ∧ aag.canRead s.curThread ∧ aag.canRead scp) ∨
       (Silent aag l s.curThread ∧ Silent aag l t.curThread ∧ Silent aag l scp ∧ Silent aag l scp'))
     (hcl : (aag.canRead s.curSc ∧ s.curSc = t.curSc) ∨ (Silent aag l s.curSc ∧ Silent aag l t.curSc))
-    (hspS : scp ≠ s.curSc → ∀ sc n, s.kheap scp = some (.schedContext sc n) → sc.scSporadic = true)
-    (hspT : scp' ≠ t.curSc → ∀ sc n, t.kheap scp' = some (.schedContext sc n) → sc.scSporadic = true)
     (hflag : (s.reprogramTimer = true ∨ scp ≠ s.curSc) ↔ (t.reprogramTimer = true ∨ scp' ≠ t.curSc))
     {x y : Unit × State DetExt} (hx : x ∈ ((switchSchedContext : SMonad DetExt Unit) s).1)
     (hy : y ∈ ((switchSchedContext : SMonad DetExt Unit) t).1) :
     SchedEq aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 ∧ x.2.curThread = s.curThread ∧ y.2.curThread = t.curThread ∧
       x.2.schedulerAction = s.schedulerAction ∧ y.2.schedulerAction = t.schedulerAction := by
-  obtain ⟨hsx, z1, hz1, ex⟩ := sw_out hks hps hspS hx
-  obtain ⟨hst, z2, hz2, ey⟩ := sw_out hkt hpt hspT hy
+  obtain ⟨hsx, ρ1, hρ1, z1, hz1, ex⟩ := sw_out hks hps hx
+  obtain ⟨hst, ρ2, hρ2, z2, hz2, ey⟩ := sw_out hkt hpt hy
   have hc : s.consumedTime = t.consumedTime := (hS 0 .resumeCurThread).consumedTime
   have hcs : (SubjectReads aag.policy aag.subject (aag.objAbs scp) ∨ SubjectReads aag.policy aag.subject (aag.objAbs scp')) → scp = scp' := by
     rcases hct with ⟨hc0, hrd, -⟩ | ⟨-, -, hs1, hs2⟩
@@ -435,16 +461,28 @@ theorem sw_rr (aag : PASA L) (l : L) {s t : State DetExt} (hS : SchedEq aag s t)
     fun z1 z2 h3 h4 => ⟨h3.updF z1.2.reprogramTimer z2.2.reprogramTimer (c := z1.2.consumedTime) (c' := z2.2.consumedTime)
         (h3 0 .resumeCurThread).consumedTime hcs z1.2.machineState.machineStateRest z2.2.machineState.machineStateRest,
       h4.updF z1.2.reprogramTimer z2.2.reprogramTimer _ _ scp scp' z1.2.machineState.machineStateRest z2.2.machineState.machineStateRest⟩
-  obtain ⟨fc1, fa1, fcs1, fk1⟩ := sw5_frame s scp
-  obtain ⟨fc2, fa2, fcs2, fk2⟩ := sw5_frame t scp'
-  by_cases hf : (sw5 s scp).reprogramTimer = true
-  · have hf' : (sw5 t scp').reprogramTimer = true := (sw5_flag _ _).2 (hflag.1 ((sw5_flag _ _).1 hf))
+  have hk1 := sw1_ex hρ1 hsx
+  have hk2 := sw1_ex hρ2 hst
+  have hrd : (aag.canRead scp ∧ scp = scp' ∧ (scp ≠ s.curSc ↔ scp' ≠ t.curSc)) ∨ (Silent aag l scp ∧ Silent aag l scp') := by
+    rcases hct with ⟨-, -, hr2⟩ | ⟨-, -, hs1, hs2⟩
+    · have hsc := hcs (Or.inl hr2)
+      refine Or.inl ⟨hr2, hsc, ?_⟩
+      subst hsc
+      rcases hcl with ⟨-, he⟩ | ⟨hs1, ht1⟩
+      · rw [he]
+      · exact ⟨fun _ h => ht1.1 (h ▸ hr2), fun _ h => hs1.1 (h ▸ hr2)⟩
+    · exact Or.inr ⟨hs1, hs2⟩
+  have hct' : s.curTime = t.curTime := (hS 0 .resumeCurThread).curTime
+  obtain ⟨hS1, hA1⟩ := sw1_eq aag l hct' h5 hrd hk1 hk2 hρ1 hρ2
+  obtain ⟨fc1, fa1, fcs1, frp1, fk1⟩ := sw1_frame hρ1 hk1 hsx
+  obtain ⟨fc2, fa2, fcs2, frp2, fk2⟩ := sw1_frame hρ2 hk2 hst
+  by_cases hf : ρ1.reprogramTimer = true
+  · have hf' : ρ2.reprogramTimer = true := frp2.2 (hflag.1 (frp1.1 hf))
     rw [if_pos hf] at hz1
     rw [if_pos hf'] at hz2
-    have hcl' : (aag.canRead (sw5 s scp).curSc ∧ (sw5 s scp).curSc = (sw5 t scp').curSc) ∨ (Silent aag l (sw5 s scp).curSc ∧ Silent aag l (sw5 t scp').curSc) := by
+    have hcl' : (aag.canRead ρ1.curSc ∧ ρ1.curSc = ρ2.curSc) ∨ (Silent aag l ρ1.curSc ∧ Silent aag l ρ2.curSc) := by
       rw [fcs1, fcs2]; exact hcl
-    obtain ⟨o, o', e1, e2, h3, h4⟩ := commit_rr aag l h5.1 h5.2 hcl'
-      (by rw [fcs1, fk1]; exact hsx) (by rw [fcs2, fk2]; exact hst) hz1 hz2
+    obtain ⟨o, o', e1, e2, h3, h4⟩ := commit_rr aag l hS1 hA1 hcl' fk1 fk2 hz1 hz2
     obtain ⟨g1, g2⟩ := fin z1 z2 h3 h4
     rw [ex, ey]
     refine ⟨g1, g2, ?_, ?_, ?_, ?_⟩
@@ -452,12 +490,12 @@ theorem sw_rr (aag : PASA L) (l : L) {s t : State DetExt} (hS : SchedEq aag s t)
     · rw [e2]; exact fc2
     · rw [e1]; exact fa1
     · rw [e2]; exact fa2
-  · have hf' : ¬ (sw5 t scp').reprogramTimer = true := fun h => hf ((sw5_flag _ _).2 (hflag.2 ((sw5_flag _ _).1 h)))
+  · have hf' : ¬ ρ2.reprogramTimer = true := fun h => hf (frp1.2 (hflag.2 (frp2.1 h)))
     rw [if_neg hf] at hz1
     rw [if_neg hf'] at hz2
-    have e1 : z1 = ((), sw5 s scp) := pure_mem hz1
-    have e2 : z2 = ((), sw5 t scp') := pure_mem hz2
-    obtain ⟨g1, g2⟩ := fin z1 z2 (by rw [e1, e2]; exact h5.1) (by rw [e1, e2]; exact h5.2)
+    have e1 : z1 = ((), ρ1) := pure_mem hz1
+    have e2 : z2 = ((), ρ2) := pure_mem hz2
+    obtain ⟨g1, g2⟩ := fin z1 z2 (by rw [e1, e2]; exact hS1) (by rw [e1, e2]; exact hA1)
     rw [ex, ey]
     refine ⟨g1, g2, ?_, ?_, ?_, ?_⟩
     · rw [e1]; exact fc1
@@ -492,8 +530,6 @@ theorem scAndTimer_rr (aag : PASA L) (l : L) {s t : State DetExt} (hS : SchedEq 
     (hct : (s.curThread = t.curThread ∧ aag.canRead s.curThread ∧ aag.canRead scp) ∨
       (Silent aag l s.curThread ∧ Silent aag l t.curThread ∧ Silent aag l scp ∧ Silent aag l scp'))
     (hcl : (aag.canRead s.curSc ∧ s.curSc = t.curSc) ∨ (Silent aag l s.curSc ∧ Silent aag l t.curSc))
-    (hspS : scp ≠ s.curSc → ∀ sc n, s.kheap scp = some (.schedContext sc n) → sc.scSporadic = true)
-    (hspT : scp' ≠ t.curSc → ∀ sc n, t.kheap scp' = some (.schedContext sc n) → sc.scSporadic = true)
     (hflag : (s.reprogramTimer = true ∨ scp ≠ s.curSc) ↔ (t.reprogramTimer = true ∨ scp' ≠ t.curSc))
     {x y : Unit × State DetExt} (hx : x ∈ ((scAndTimer : SMonad DetExt Unit) s).1) (hy : y ∈ ((scAndTimer : SMonad DetExt Unit) t).1) :
     SchedEq aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 ∧ x.2.curThread = s.curThread ∧ y.2.curThread = t.curThread ∧
@@ -501,7 +537,7 @@ theorem scAndTimer_rr (aag : PASA L) (l : L) {s t : State DetExt} (hS : SchedEq 
   unfold scAndTimer at hx hy
   obtain ⟨a, ha, h1⟩ := bind_mem hx
   obtain ⟨b, hb, g1⟩ := bind_mem hy
-  obtain ⟨h5, h6, hc1, hc2, ha1, ha2⟩ := sw_rr aag l hS hA hks hkt hps hpt hct hcl hspS hspT hflag ha hb
+  obtain ⟨h5, h6, hc1, hc2, ha1, ha2⟩ := sw_rr aag l hS hA hks hkt hps hpt hct hcl hflag ha hb
   obtain ⟨e1, f1, c1, s1⟩ := tail_self aag l a.2 h1
   obtain ⟨e2, f2, c2, s2⟩ := tail_self aag l b.2 g1
   exact ⟨(e1.symm.trans h5).trans e2, (f1.symm.trans h6).trans f2, by rw [c1, hc1], by rw [c2, hc2], by rw [s1, ha1], by rw [s2, ha2]⟩
