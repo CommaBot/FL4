@@ -137,6 +137,38 @@ theorem σK_links : Links σK where
         rcases σK_tcb h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> cases hy
         exact ⟨scK, 0, rfl, rfl⟩ }
 
+theorem csK_wf : wellFormedCnodeN 2 csK := by
+  ext l
+  by_cases h : l.length = 2
+  · simp only [dom, csK, h, if_true, Set.mem_setOf_eq]
+    split_ifs <;> simp
+  · have n : ∀ m : List Bool, m.length = 2 → l ≠ m := fun m hm e => h (e ▸ hm)
+    simp [dom, csK, h, n [false, false] rfl, n [false, true] rfl, n [true, false] rfl]
+
+theorem σK_links_triggers : HolderOkA σK cK ∧ NamedNtfn σK nK ∧ Avail σK (.schedContextCap sK 0) ∧
+    σK.kheap sK = some (.schedContext scK 0) ∧ sK ≠ idleScPtr ∧ scK.scNtfn = some nK ∧ ntfnK.ntfnSc = some sK ∧
+    scK.scYieldFrom = some wK ∧ σK.kheap wK = some (.tcb tcbW) ∧ tcbW.tcbYieldTo = some sK := by
+  have hh : HolderOkA σK cK := Or.inr ⟨2, csK, rfl, csK_wf⟩
+  exact ⟨hh, ⟨0, ∅, (cK, [false, false]), hh, rfl⟩, ⟨(cK, [false, true]), hh, rfl⟩, rfl, by decide, rfl, rfl, rfl, rfl, rfl⟩
+
+/-! ## `ArmEnv.domains`: a subject that holds the Domain cap and may change domains -/
+
+def witAagD : PASX Unit := { witAagU with mayChangeDomains := True }
+
+theorem witAagD_wf : witAagD.PolicyWf := by
+  unfold PAS.PolicyWf
+  simp [witAagD, witAagU]
+
+theorem σK_refinedD : PasRefined witAagD σK :=
+  { witAagU_refined σK with
+    wf := witAagD_wf, objs := fun _ _ _ _ => Set.mem_univ _, asids := fun _ _ _ _ => Set.mem_univ _
+    irqs := fun _ _ _ _ => Set.mem_univ _, io := fun _ _ _ _ => Set.mem_univ _ }
+
+theorem σK_armEnv : ArmEnv witAagD σK := ⟨trivial, fun _ _ _ => trivial⟩
+
+theorem σK_domains_triggers : capsOfState σK (cK, [true, false]) = some .domainCap ∧ witAagD.objAbs cK = witAagD.subject ∧
+    witAagD.mayChangeDomains := ⟨rfl, rfl, trivial⟩
+
 end
 
 end Fl4Proofs.P4
