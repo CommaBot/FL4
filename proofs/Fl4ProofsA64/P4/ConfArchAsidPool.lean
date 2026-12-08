@@ -8,6 +8,7 @@ second as owned); no `PoolPre.lookup` is needed (it is an integrity condition). 
 import Fl4ProofsA64.P4.ConfArchPgMap
 import Fl4ProofsA64.P4.AcVsPool
 import Fl4ProofsA64.P4.ConfWitArchMap
+import Fl4ProofsA64.P4.ConfWitHandleInv
 
 namespace Fl4ProofsA64.P4
 
@@ -168,6 +169,79 @@ theorem pC_refined {o : Notification} (ho : o = nIdle ∨ o = nAct) : PasRefined
       fun a asid h hs => by
         simp [capPT] at h; subst h; simp [acapAsid] at hs,
       fun i h => by simp [capIrqsControlled, capPT] at h⟩
+
+theorem storeAsidPoolEntry_memOf {σ : State DetExt} {pl : ObjRef} {asid : Asid} {ent : Option AsidPoolEntry} {f : AsidPool}
+    (hk : σ.kheap pl = some (.archObj (.asidPool f))) :
+    ((), updK σ pl (.archObj (.asidPool (Function.update f (asidLowBitsOf asid) ent)))) ∈
+      ((storeAsidPoolEntry pl asid ent : SMonad DetExt Unit) σ).1 := by
+  have gp : (f, σ) ∈ ((getAsidPool pl : SMonad DetExt AsidPool) σ).1 := by
+    have hh : asidPoolsOf σ pl = some f := by
+      simp [asidPoolsOf, optMap, aobjsOf, aobjOf, Fl4SpecA64.asidPoolOf, hk]
+    unfold getAsidPool NonDet.getsMap
+    exact ⟨(asidPoolsOf σ, σ), rfl, assertOpt_some_memD hh σ⟩
+  unfold storeAsidPoolEntry
+  refine ⟨(f, σ), gp, (_, σ), rfl, ?_⟩
+  unfold setAsidPool
+  refine ⟨(f, σ), gp, ?_⟩
+  unfold setObject
+  refine ⟨(.archObj (.asidPool f), σ), assertOpt_some_memD hk σ, ((), σ), ⟨?_, rfl⟩, (σ, σ), rfl, rfl⟩
+  simp [aType, aaType]
+
+theorem pC_k4 (o : Notification) : (pC o).kheap 4 = some (.cnode 1 (Function.update csF [true] (some capPT))) := by
+  simp [pC, updHeap]
+
+theorem pC_kQ (o : Notification) : (pC o).kheap qA = some (.archObj (.asidPool poolE)) := by
+  show Function.update (pP o).kheap 4 (some (.cnode 1 (Function.update csF [true] (some capPT)))) qA = _
+  rw [Function.update_of_ne (show qA ≠ (4 : ObjRef) by decide)]
+  simp [pP, updK]
+
+/-- `m` has an outcome from `s` satisfying `P`. -/
+def NEatP {α : Type} (m : NonDet (State DetExt) α) (s : State DetExt) (P : α × State DetExt → Prop) : Prop := ∃ y ∈ (m s).1, P y
+
+theorem NEatP.bind_of {α β : Type} {m : NonDet (State DetExt) α} {f : α → NonDet (State DetExt) β} {s : State DetExt}
+    {P : β × State DetExt → Prop} (a : α) (s1 : State DetExt) (h : (a, s1) ∈ (m s).1) (hf : NEatP (f a) s1 P) : NEatP (m >>= f) s P := by
+  obtain ⟨y, hy, hP⟩ := hf
+  exact ⟨y, ⟨(a, s1), h, hy⟩, hP⟩
+
+/-- The pool assignment has an outcome on `pC o` that leaves the hidden object `0` alone. -/
+theorem assign_ex (o : Notification) (asid : Asid) :
+    NEatP (performAsidPoolInvocation (.assign asid qA (4, [true])) : SMonad DetExt Unit) (pC o) (fun x => x.2.kheap 0 = (pC o).kheap 0) := by
+  have hw : wellFormedCnodeN 1 (Function.update csF [true] (some capPT)) := Fl4ProofsA64.P3.wf_updA (idx := [true]) capPT csF_wf rfl
+  have hq : ∀ v, ({ pC o with kheap := Function.update (pC o).kheap 4 (some v) } : State DetExt).kheap qA = some (.archObj (.asidPool poolE)) := by
+    intro v
+    show Function.update (pC o).kheap 4 (some v) qA = _
+    rw [Function.update_of_ne (show qA ≠ (4 : ObjRef) by decide)]
+    exact pC_kQ o
+  unfold performAsidPoolInvocation
+  refine NEatP.bind_of capPT _ (by rw [getCap_cnodeD (c := capPT) (pC_k4 o) hw (by simp)]; exact Set.mem_singleton _) ?_
+  refine NEatP.bind_of () _ ⟨rfl, rfl⟩ ?_
+  refine NEatP.bind_of capPT.theArchCap _ (Set.mem_singleton _) ?_
+  refine NEatP.bind_of () _ ⟨rfl, rfl⟩ ?_
+  refine NEatP.bind_of () _ (setCap_cnode_memD (idx := [true]) _ (pC_k4 o) hw rfl) ?_
+  refine NEatP.bind_of capPT.theArchCap.acapObj _ (Set.mem_singleton _) ?_
+  exact ⟨_, storeAsidPoolEntry_memOf (hq _), by simp [updK, Function.update_apply, qA]⟩
+
+/-- **`performAsidPoolInvocation_rr` at `DetExt`** (policy `gD`): the pair `pC nIdle`/`pC nAct`, both `PasRefined`, the outcomes exist, stay
+`ReadsEquiv`/`AffectsEquiv`, and still differ in the hidden notification `0`. -/
+theorem assign_witness (asid : Asid) :
+    PasRefined aagP (pC nIdle) ∧ PasRefined aagP (pC nAct) ∧ ReadsEquiv aagP (pC nIdle) (pC nAct) ∧
+    AffectsEquiv aagP ExL.lo (pC nIdle) (pC nAct) ∧
+    ∃ x y : Unit × State DetExt, x ∈ ((performAsidPoolInvocation (.assign asid qA (4, [true])) : SMonad DetExt Unit) (pC nIdle)).1 ∧
+      y ∈ ((performAsidPoolInvocation (.assign asid qA (4, [true])) : SMonad DetExt Unit) (pC nAct)).1 ∧
+      ReadsEquiv aagP x.2 y.2 ∧ AffectsEquiv aagP ExL.lo x.2 y.2 ∧ x.2 ≠ y.2 := by
+  obtain ⟨hR, hA, -⟩ := pW_pair
+  have hR' : ReadsEquiv aagP (pC nIdle) (pC nAct) := (hR.write_same_pool qA poolE).write_same 4 (NonArch.cnode _ _)
+  have hA' : AffectsEquiv aagP ExL.lo (pC nIdle) (pC nAct) := (hA.write_same_pool qA poolE).write_same 4 (NonArch.cnode _ _)
+  obtain ⟨x, hx, kx⟩ := assign_ex nIdle asid
+  obtain ⟨y, hy, ky⟩ := assign_ex nAct asid
+  have c4 : aagP.canRead 4 := canRead_of_owned (by simp [aagP, wAag])
+  have rr := performAsidPoolInvocation_rr aagP ExL.lo asid qA (4, [true]) _ _ hR' hA' ⟨c4, canRead_of_owned (by simp [aagP, wAag, qA])⟩ ⟨c4, canRead_of_owned (by simp [aagP, wAag, qA])⟩ x hx y hy
+  refine ⟨pC_refined (Or.inl rfl), pC_refined (Or.inr rfl), hR', hA', x, y, hx, hy, rr.2.1, rr.2.2, fun e => ?_⟩
+  have k0 : ∀ o : Notification, (pC o).kheap 0 = some (.notification o) := fun o => by
+    simp [pC, updHeap, pP, updK, Function.update_apply, qA, pW_kheap, jK, fBase, pX]
+  have := congrArg (fun σ : State DetExt => σ.kheap 0) e
+  simp only [kx, ky, k0] at this
+  exact pair_ne (by simpa using this)
 
 end
 
