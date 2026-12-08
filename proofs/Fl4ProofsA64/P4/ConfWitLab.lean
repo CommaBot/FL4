@@ -126,13 +126,12 @@ theorem aB_refined {Q : Auth → Prop} (he : e = .lo ∨ e = .mid) (hQ : e = .lo
     · exact hg rfl
     · rcases aB_mid hm with rfl | rfl
       · obtain ⟨q, hq⟩ := G.q2; rw [hk] at hq; cases hq
-      · rcases ho rfl with ⟨rfl, hqa⟩ | hrep
-        · rw [aB_2] at hl
-          obtain ⟨n1, n2⟩ := hQ hl a hqa
-          rcases ha with ha | ha
-          · exact n1 ha
-          · exact n2 ha
-        · rcases ha with ha | ha <;> (rw [hrep] at ha; cases ha)
+      · obtain ⟨rfl, hqa⟩ := ho rfl
+        rw [aB_2] at hl
+        obtain ⟨n1, n2⟩ := hQ hl a hqa
+        rcases ha with ha | ha
+        · exact n1 ha
+        · exact n2 ha
   have hbd : ∀ t x n a, σ.kheap t = some (.tcb x) → x.tcbBoundNotification = some n →
       (a = .receive ∨ a = .reset ∨ a = .timerBound) → ¬ exB e t a n := by
     intro t x n a hk hb ha hn
