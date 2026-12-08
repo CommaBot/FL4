@@ -167,6 +167,9 @@ theorem donMid_witSt {σ : State Unit} (S : WitSt σ) {f : ObjRef} {xf : Tcb} (h
     (by rw [donMid_kheap, updK_kheap]) (by unfold donMid; split_ifs <;> rfl) (by unfold donMid; split_ifs <;> rfl)
     (by unfold donMid; split_ifs <;> rfl)
 
+theorem witTcb_sc {x : Tcb} (w : WitTcb x) {s : ObjRef} (hs : s ≠ 0) : WitTcb { x with tcbSchedContext := some s } :=
+  { w with sc := fun s' h' => by rw [← Option.some.inj h']; exact hs }
+
 /-- **The post-state of the donating Send is a witness state.** -/
 theorem donSendStep_witSt {σ : State Unit} (S : WitSt σ) {p e d sc : ObjRef} {g : Bool} (h : DonHead p e d g sc σ) (badge : Badge) :
     WitSt (donSendStep σ p e d badge sc) := by
@@ -184,9 +187,9 @@ theorem donSendStep_witSt {σ : State Unit} (S : WitSt σ) {p e d sc : ObjRef} {
     (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨{ c with scTcb := some d }, n, rfl, hsc0,
       fun t h' => by cases h'; exact hd0, fun r hr => (S1.scObj k1).2.2.1 r hr, (S1.scObj k1).2.2.2⟩))))))
   have S4 := S3.upd d (ko := .tcb { x2 with tcbSchedContext := some sc })
-    (Or.inr (Or.inl ⟨_, rfl, hd0, { wd with sc := fun s' h' => by cases h'; exact hsc0 }⟩))
+    (Or.inr (Or.inl ⟨_, rfl, hd0, witTcb_sc wd hsc0⟩))
   have S5 := S4.upd d (ko := .tcb { { x2 with tcbSchedContext := some sc } with tcbState := .running })
-    (Or.inr (Or.inl ⟨_, rfl, hd0, witTcb_run { wd with sc := fun s' h' => by cases h'; exact hsc0 }⟩))
+    (Or.inr (Or.inl ⟨_, rfl, hd0, witTcb_run (witTcb_sc wd hsc0)⟩))
   exact swStep_witSt S5 d _
 
 end
