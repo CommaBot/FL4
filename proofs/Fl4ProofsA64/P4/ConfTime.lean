@@ -3,6 +3,8 @@ P4 (DESIGN.md §9), confidentiality **C5 Slice B, time and budget at `Z = DetExt
 -/
 import Fl4ProofsA64.P4.ConfInvSwOk
 import Fl4ProofsA64.P4.ConfInvIrqInv
+import Fl4ProofsA64.P4.ConfInvTop
+import Fl4ProofsA64.P4.ConfInvCdtList
 
 namespace Fl4ProofsA64.P4
 
@@ -108,17 +110,62 @@ theorem when_memT {c : Prop} {d : Decidable c} {m : SMonad DetExt Unit} {σ : St
 theorem bind_mem' {α β : Type} {σ : State DetExt} {m : SMonad DetExt α} {f : α → SMonad DetExt β} {x : β × State DetExt}
     (h : ∃ y ∈ (m σ).1, x ∈ (f y.1 y.2).1) : x ∈ ((m >>= f) σ).1 := h
 
-/-- **`handleInterrupt` respects the equivalence** for an observed IRQ line. Named premise `hsig` [P]: the signalling part
-(`irqSigPart`) respects the equivalence (the Signal is on a Notification whose `Notify` authority the policy grants, by
-`sendSignal_pending_reads_respects` / `sendSignal_wake_reads_respects`). `hres` [S]: the arch `handleReservedIrq` (vGIC maintenance / VPPI events, C6).
-`.irqInactive` has no outcomes. -/
+/-- **A Signal on a notification with `NtfnArmPre`** (pending, or waking a waiter without a scheduling context). -/
+theorem sendSignal_ntfn_rr (aag : PASA L) (l : L) (n : ObjRef) (badge : Badge) {s t : State DetExt} (hI : ReadsEquiv aag s t)
+    (hA : AffectsEquiv aag l s t) (hs : NtfnArmPre aag n s) (ht : NtfnArmPre aag n t)
+    {x y : Unit × State DetExt} (hx : x ∈ ((sendSignal n badge : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((sendSignal n badge : SMonad DetExt Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  obtain ⟨hn, hs⟩ := hs
+  obtain ⟨_, ht⟩ := ht
+  rcases hs with hs | ⟨au, ps, ws⟩ <;> rcases ht with ht | ⟨au', pt, wt⟩
+  · exact (sendSignal_pending_reads_respects aag l n badge s t hI hA hs ht x hx y hy).2
+  · exact (pending_not_wake hn hI hA hs wt).elim
+  · exact (pending_not_wake hn hI.symm hA.symm ht ws).elim
+  · exact (sendSignal_wake_reads_respects aag l n badge au s t hI hA ⟨ps, ws⟩ ⟨pt, wt⟩ x hx y hy).2
+
+/-- **The precondition of the signalling part of `handleInterrupt`** (single-state): the IRQ's CNode is readable, and if its
+handler cap is a Notification cap with `AllowSend`, the notification satisfies `NtfnArmPre`. (A null or other cap is a no-op.) -/
+def IrqSigPre (aag : PASA L) (irq : Irq) (s : State DetExt) : Prop :=
+  aag.canRead (s.interruptIrqNode irq) ∧
+    ∀ c, capsOfState s (s.interruptIrqNode irq, []) = some c → isNtfnCap c = true ∧ AllowSend ∈ capRights c → NtfnArmPre aag (objRefOf c) s
+
+/-- **The signalling part of `handleInterrupt` respects the equivalence** on an observed IRQ line. -/
+theorem irqSigPart_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    (irq : Irq) (hirq : aag.canReadIrq irq) (hps : IrqSigPre aag irq s) (hpt : IrqSigPre aag irq t)
+    {x y : Unit × State DetExt} (hx : x ∈ ((irqSigPart irq) s).1) (hy : y ∈ ((irqSigPart irq) t).1) :
+    ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  unfold irqSigPart at hx hy
+  obtain ⟨p, hp, h1⟩ := bind_mem hx
+  obtain ⟨p', hp', h1'⟩ := bind_mem hy
+  have ep : p = ((s.interruptIrqNode irq, []), s) := hp
+  have ep' : p' = ((t.interruptIrqNode irq, []), t) := hp'
+  subst ep ep'
+  have hn := irqNode_agree hI hirq
+  dsimp only at h1 h1'
+  obtain ⟨q, hq, h2⟩ := bind_mem h1
+  obtain ⟨q', hq', h2'⟩ := bind_mem h1'
+  rw [← hn] at hq'
+  obtain ⟨hqe, eq1, eq2⟩ := getCap_pair hI hA hps.1 hq hq'
+  obtain ⟨hc1, -⟩ := getCap_memC hq
+  have hc2 : capsOfState t (s.interruptIrqNode irq, []) = some q'.1 := (getCap_memC hq').1
+  have hc2' : capsOfState t (t.interruptIrqNode irq, []) = some q'.1 := by rw [← hn]; exact hc2
+  have hc2'' : capsOfState t (t.interruptIrqNode irq, []) = some q.1 := by rw [hqe]; exact hc2'
+  rw [eq1] at h2
+  rw [eq2] at h2'
+  rw [← hqe] at h2'
+  rcases when_memT h2 with ⟨hc, hm⟩ | ⟨hc, e⟩ <;> rcases when_memT h2' with ⟨hc', hm'⟩ | ⟨hc', e'⟩
+  · exact sendSignal_ntfn_rr aag l _ _ hI hA (hps.2 _ hc1 hc) (hpt.2 _ hc2'' hc') hm hm'
+  · exact absurd hc hc'
+  · exact absurd hc' hc
+  · rw [e, e']; exact ⟨hI, hA⟩
+
+/-- **`handleInterrupt` respects the equivalence** for an observed IRQ line (single-state premises only): `hirq` (the line is
+observed or out of range), `hres` [S/C6] (the line is not `irqReserved`: the arch `handleReservedIrq` is vGIC / VPPI code), and
+`IrqSigPre` on both states when the line is an `irqSignal` line. `.irqInactive` has no outcomes. -/
 theorem handleInterrupt_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
-    (irq : Irq) (hirq : irq > maxIRQ ∨ aag.canReadIrq irq)
-    (hsig : ∀ s' t' : State DetExt, ReadsEquiv aag s' t' → AffectsEquiv aag l s' t' → s'.interruptStates irq = .irqSignal →
-      ∀ x ∈ ((irqSigPart irq) s').1, ∀ y ∈ ((irqSigPart irq) t').1, ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2)
-    (hres : ∀ s' t' : State DetExt, ReadsEquiv aag s' t' → AffectsEquiv aag l s' t' →
-      ∀ x ∈ ((handleReservedIrq irq : SMonad DetExt Unit) s').1, ∀ y ∈ ((handleReservedIrq irq : SMonad DetExt Unit) t').1,
-        ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2)
+    (irq : Irq) (hirq : irq > maxIRQ ∨ aag.canReadIrq irq) (hres : irq ≤ maxIRQ → s.interruptStates irq ≠ .irqReserved)
+    (hps : irq ≤ maxIRQ → s.interruptStates irq = .irqSignal → IrqSigPre aag irq s)
+    (hpt : irq ≤ maxIRQ → s.interruptStates irq = .irqSignal → IrqSigPre aag irq t)
     {x y : Unit × State DetExt} (hx : x ∈ ((handleInterrupt irq : SMonad DetExt Unit) s).1)
     (hy : y ∈ ((handleInterrupt irq : SMonad DetExt Unit) t).1) :
     ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
@@ -132,6 +179,7 @@ theorem handleInterrupt_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : Rea
     have e2 : z = ((), w.2) := h2
     rw [e2, e1]
   · simp only [hgt, ↓reduceIte] at hx hy
+    have hle : irq ≤ maxIRQ := by rw [BitVec.le_def]; rw [gt_iff_lt, BitVec.lt_def] at hgt; omega
     have hq : aag.canReadIrq irq := hirq.resolve_left hgt
     have hst : s.interruptStates irq = t.interruptStates irq := (hI.states (aag.irqAbs irq) hq).irqStates irq rfl
     obtain ⟨a, ha, hx1⟩ := bind_mem hx
@@ -141,6 +189,9 @@ theorem handleInterrupt_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : Rea
     subst ea eb
     dsimp only at hx1 hy1
     rw [← hst] at hy1
+    have hres' := hres hle
+    have hps' := hps hle
+    have hpt' := hpt hle
     cases hv : s.interruptStates irq <;> rw [hv] at hx1 hy1
     · -- irqInactive: no outcomes
       obtain ⟨c, hc, _⟩ := bind_mem hx1
@@ -154,7 +205,7 @@ theorem handleInterrupt_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : Rea
       obtain ⟨r', hr', h3'⟩ := bind_mem h2'
       have hrs : r ∈ ((irqSigPart irq) s).1 := bind_mem' ⟨p, hp, bind_mem' ⟨q, hq', hr⟩⟩
       have hrt : r' ∈ ((irqSigPart irq) t).1 := bind_mem' ⟨p', hp', bind_mem' ⟨q', hq'', hr'⟩⟩
-      obtain ⟨hI1, hA1⟩ := hsig s t hI hA hv r hrs r' hrt
+      obtain ⟨hI1, hA1⟩ := irqSigPart_rr aag l hI hA irq hq (hps' hv) (hpt' hv) hrs hrt
       obtain ⟨u, hu, h4⟩ := bind_mem h3
       obtain ⟨u', hu', h4'⟩ := bind_mem h3'
       unfold archMaskIrqSignal at hu hu'
@@ -176,11 +227,7 @@ theorem handleInterrupt_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : Rea
       rw [ec] at h2
       rw [ec'] at h2'
       exact doMachineOp_ack_rr aag l (hI1.rtSet true true) (hA1.rtSet true true) irq h2 h2'
-    · -- irqReserved
-      obtain ⟨u, hu, h1⟩ := bind_mem hx1
-      obtain ⟨u', hu', h1'⟩ := bind_mem hy1
-      obtain ⟨hI2, hA2⟩ := hres s t hI hA u hu u' hu'
-      exact doMachineOp_ack_rr aag l hI2 hA2 irq h1 h1'
+    · exact absurd hv hres'
 
 end
 
