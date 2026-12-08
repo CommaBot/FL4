@@ -244,6 +244,116 @@ theorem decodeSetFlags_sim (args : List Data) (cap : Cap) :
   nd_when
   exact NdSimE.returnOk _ s s'
 
+
+theorem getNotification_sim {s s' : State Unit} {p : ObjRef} (h : s.kheap p = s'.kheap p) :
+    NdSim (getNotification p : SMonad Unit Notification) s s' := by
+  unfold getNotification getSimpleKo
+  refine NdSim.bind (NdSim.ofGetObject p h) (fun kobj _ => NdSim.bind (NdSim.assert _ s s') (fun _ _ => ?_))
+  split <;> first | exact NdSim.pure _ s s' | exact NdSim.fail s s'
+
+theorem match_ntfn {c : Cap} {e : SyscallError} {pr : ObjRef × CapRights} {s : State Unit}
+    (hm : (Except.ok pr, s) ∈ ((ExceptT.run (match c with | .notificationCap ptr _ r => NonDetE.returnOk (ptr, r) | _ => NonDetE.throwError e :
+      SEMonad Unit (ObjRef × CapRights))) s).1) : ∃ ptr b r, c = .notificationCap ptr b r := by
+  cases c <;> first
+    | (have h := throwE_mem hm; simp at h)
+    | exact ⟨_, _, _, rfl⟩
+
+theorem decodeBindNotification_sim (hp : PasRefined aag s) (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
+    (hr : TcbDec aag s s' t excs) :
+    NdSimE (decodeBindNotification (.threadCap t) excs : SEMonad Unit TcbInvocation) s s' := by
+  unfold decodeBindNotification
+  refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ hm => ?_)
+  have hl := (whenE_throw_ok hm).1
+  refine NdSimE.bind (NdSimE.liftE (threadGet_sim (kheap_eq_of_obs hI hA (Or.inl hr.tgt)))) (fun _ _ => ?_)
+  refine NdSimE.bind ?_ (fun _ _ => ?_)
+  · split <;> nd_fin
+  have hex := hr.exs _ (the_head_mem hl)
+  generalize (the excs.head? : Cap × CslotPtr) = ec at hex ⊢
+  obtain ⟨c0, sl0⟩ := ec
+  dsimp only at hex ⊢
+  refine NdSimE.bind ?_ (fun pr hpr => ?_)
+  · cases c0 <;> first | exact NdSimE.returnOk _ s s' | exact NdSimE.throwError _ s s'
+  obtain ⟨ptr, b, r, hc⟩ := match_ntfn hpr
+  subst hc
+  nd_when
+  refine NdSimE.bind (NdSimE.liftE (getNotification_sim (kheap_eq_of_obs hI hA (Or.inl (heldNtfn_read hp hex.1 hex.2))))) (fun _ _ => ?_)
+  refine NdSimE.bind ?_ (fun _ _ => ?_)
+  · split <;> nd_fin
+  · exact NdSimE.returnOk _ s s'
+
+theorem decodeUpdateSc_sim (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s') (hr : TcbDec aag s s' t excs) (slot : CslotPtr) {scCap : Cap}
+    (hsc : ∀ p b, scCap = .schedContextCap p b → aag.canRead p) :
+    NdSimE (decodeUpdateSc (.threadCap t) slot scCap : SEMonad Unit (Option (Option ObjRef))) s s' := by
+  unfold decodeUpdateSc
+  nd_sub
+  have ht := kheap_eq_of_obs hI hA (Or.inl hr.tgt)
+  refine NdSimE.bind (NdSimE.liftE (threadGet_sim ht)) (fun _ _ => ?_)
+  dsimp only
+  cases scCap
+  case nullCap =>
+    refine NdSimE.bind (NdSimE.liftE (NdSim.gets hI.curThread)) (fun _ _ => ?_)
+    nd_when
+    exact NdSimE.bind (NdSimE.returnOk _ s s') (fun _ _ => NdSimE.returnOk _ s s')
+  case schedContextCap p b =>
+    have hp0 := kheap_eq_of_obs hI hA (Or.inl (hsc p b rfl))
+    nd_sub
+    refine NdSimE.bind (NdSimE.liftE (getScObjRef_sim hp0)) (fun _ _ => ?_)
+    nd_when
+    refine NdSimE.bind (NdSimE.liftE (NdSim.liftM _ (threadGet_sim ht))) (fun _ _ => ?_)
+    refine NdSimE.bind (NdSimE.liftE (getScReleased_sim hp0 hI.curTime)) (fun _ _ => ?_)
+    refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
+    exact NdSimE.bind (NdSimE.returnOk _ s s') (fun _ _ => NdSimE.returnOk _ s s')
+  all_goals exact NdSimE.bind (NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
+
+theorem decodeSetSchedParams_sim (hp : PasRefined aag s) (hp' : PasRefined aag s') (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
+    (hr : TcbDec aag s s' t excs) (args : List Data) (slot : CslotPtr) :
+    NdSimE (decodeSetSchedParams args (.threadCap t) slot excs : SEMonad Unit TcbInvocation) s s' := by
+  unfold decodeSetSchedParams
+  nd_when
+  refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ hm => ?_)
+  have hl := (whenE_throw_ok hm).1
+  nd_sub; nd_sub; nd_sub; nd_sub; nd_sub
+  have hx0 := hr.exs _ (the_getElem_mem excs 0 (by omega))
+  have hx1 := hr.exs _ (the_getElem_mem excs 1 (by omega))
+  generalize (the excs[0]? : Cap × CslotPtr) = a0 at hx0 ⊢
+  generalize (the excs[1]? : Cap × CslotPtr) = a1 at hx1 ⊢
+  obtain ⟨c0, sl0⟩ := a0
+  obtain ⟨c1, sl1⟩ := a1
+  dsimp only at hx0 hx1 ⊢
+  cases c0
+  case threadCap p =>
+    refine NdSimE.bind (NdSimE.returnOk _ s s') (fun a ha => ?_)
+    obtain rfl := Except.ok.inj (Prod.mk.inj (returnOkE_mem ha)).1
+    have hpr := heldThread_read hp hx0.1 hx0.2
+    refine NdSimE.bind (checkPrio_sim aag l hI hA _ hpr) (fun _ _ => ?_)
+    refine NdSimE.bind (checkPrio_sim aag l hI hA _ hpr) (fun _ _ => ?_)
+    refine NdSimE.bind (decodeUpdateSc_sim hI hA hr _ (fun q b h => heldSc_read hp hx1.1 (h ▸ hx1.2))) (fun _ _ => ?_)
+    refine NdSimE.bind (checkHandlerEp_sim _ _) (fun _ _ => ?_)
+    exact NdSimE.returnOk _ s s'
+  all_goals exact NdSimE.bind (NdSimE.throwError _ s s') (fun _ ha => by have := throwE_mem ha; simp at this)
+
+theorem decodeTcbInvocation_sim (hp : PasRefined aag s) (hp' : PasRefined aag s') (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
+    (hr : TcbDec aag s s' t excs) (label : Data) (args : List Data) (slot : CslotPtr) :
+    NdSimE (decodeTcbInvocation label args (.threadCap t) slot excs : SEMonad Unit TcbInvocation) s s' := by
+  unfold decodeTcbInvocation
+  split <;> first
+    | exact decodeReadRegisters_sim hI _
+    | exact decodeWriteRegisters_sim hI _
+    | exact decodeCopyRegisters_sim _ _
+    | exact decodeTcbConfigure_sim hp hp' hI hA hr _ _
+    | exact decodeSetPriority_sim hp hI hA hr _ _
+    | exact decodeSetMcpriority_sim hp hI hA hr _ _
+    | exact decodeSetSchedParams_sim hp hp' hI hA hr _ _
+    | exact decodeSetTimeoutEp_sim hr _
+    | exact decodeSetIpcBuffer_sim hp hp' hI hA hr _ _
+    | exact decodeSetSpace_sim hp hp' hI hA hr _ _
+    | exact decodeBindNotification_sim hp hI hA hr
+    | exact decodeUnbindNotification_sim hI hA hr
+    | exact decodeSetTlsBase_sim _ _
+    | exact decodeSetFlags_sim _ _
+    | exact NdSimE.returnOk _ s s'
+    | exact NdSimE.throwError _ s s'
+
 end
 
 end Fl4ProofsA64.P4
