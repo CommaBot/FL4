@@ -19,7 +19,7 @@ import Fl4ProofsA64.P4.ConfInvTcbBind
 
 namespace Fl4ProofsA64.P4
 
-open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3
+open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3
 open Classical
 
 noncomputable section
@@ -241,14 +241,14 @@ theorem perf_tcb_sched (aag : PASA L) (l : L) (block call canDonate : Bool) {tar
       SchedPre aag target prio sc s') :
     PerfArm aag l P0 (performInvocation block call canDonate (.invokeTCB (.threadControlSched target slot fh mcp prio sc))) := by
   have hmcp : StRR aag l (SchedPre aag target prio sc) (NonDetE.liftE (NonDet.maybeM (fun (p : Word8 × ObjRef) => setMcpriority target p.1) mcp) : PMonad DetExt Unit) :=
-    StRR.mono (fun s hs => by obtain ⟨⟨x, hk, -⟩, -⟩ := hs; exact ⟨x, hk⟩) (StRR.liftE (mcpStage_rr aag l hown mcp))
+    StRR.mono (fun (s : State DetExt) (hs : SchedPre aag target prio sc s) => by obtain ⟨⟨x, hk, -⟩, -⟩ := hs; exact ⟨x, hk⟩) (StRR.liftE (mcpStage_rr aag l hown mcp))
   have hprio : StRR aag l (SchedPre aag target prio sc) (NonDetE.liftE (NonDet.maybeM (fun (p : Word8 × ObjRef) => setPriority target p.1) prio) : PMonad DetExt Unit) :=
-    StRR.mono (fun s hs => hs.1) (StRR.liftE (prioStage_rr aag l hown prio))
+    StRR.mono (fun (s : State DetExt) (hs : SchedPre aag target prio sc s) => hs.1) (StRR.liftE (prioStage_rr aag l hown prio))
   have hsc : StRR aag l (ScArmPre aag target sc) (NonDetE.liftE (scArm target sc) : PMonad DetExt Unit) :=
     StRR.liftE fun s t hI hA hs ht x hx y hy => scArm_rr aag l hI hA hr sc hs ht hx hy
   have hall : StRR aag l P0 (invokeTcb (Z := DetExt) (.threadControlSched target slot fh mcp prio sc)) := by
     unfold invokeTcb
-    refine StRR.bind h1 p01 fun _ => StRR.bind hmcp ?_ fun _ => StRR.bind hprio ?_ fun _ => StRR.bind (P2 := fun _ => True) (StRR.mono (fun s hs => hs.2) hsc) (fun _ _ _ _ _ => trivial) fun _ => StRR.returnOk _
+    refine StRR.bind h1 p01 fun _ => StRR.bind hmcp ?_ fun _ => StRR.bind hprio ?_ fun _ => StRR.bind (P2 := fun _ => True) hsc (fun _ _ _ _ _ => trivial) fun _ => StRR.returnOk _
     · intro s hs a s' hm
       obtain ⟨u, s2, hu, e⟩ := liftE_mem (show _ ∈ ((NonDetE.liftE _ : PMonad DetExt Unit) s).1 from hm)
       cases e
