@@ -40,7 +40,9 @@ theorem setPriority_out {σ : State Unit} {t : ObjRef} {x : Tcb} {prio : Priorit
   · rw [if_pos h, if_pos h]
     have k1 : (rqMap σ x.tcbDomain x.tcbPriority (tcbSchedDequeue t)).kheap t = some (.tcb x) := hk
     rw [nd_bind_one (tcbSchedAction_eq _ hk)]
-    rw [nd_bind_one (threadSet_eq (fun tcb => { tcb with tcbPriority := prio }) k1)]
+    rw [nd_bind_one (show threadSetPriority (Z := Unit) t prio (rqMap σ x.tcbDomain x.tcbPriority (tcbSchedDequeue t)) =
+      ({((), updK (rqMap σ x.tcbDomain x.tcbPriority (tcbSchedDequeue t)) t (.tcb { x with tcbPriority := prio }))}, False) from
+      threadSet_eq (fun tcb => { tcb with tcbPriority := prio }) k1)]
     have k2 : (updK (rqMap σ x.tcbDomain x.tcbPriority (tcbSchedDequeue t)) t (.tcb { x with tcbPriority := prio })).kheap t =
         some (.tcb { x with tcbPriority := prio }) := by rw [updK_kheap, Function.update_self]
     rw [nd_bind_one (tcbSchedAction_eq _ k2)]
