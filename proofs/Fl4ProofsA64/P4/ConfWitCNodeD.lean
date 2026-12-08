@@ -155,6 +155,33 @@ theorem move_witnessD :
   simp only [h0] at this
   exact pair_ne (by simpa using this)
 
+/-- **W1 at `DetExt`, cross-label**: the same move under the two-label policy `aag3` (the endpoint `2` the cap names has the label `mid`, the hidden notification `0` is `hi`). -/
+theorem move_witness3D :
+    PasRefined aag3 (emb (jS (fMv nIdle))) ∧ PasRefined aag3 (emb (jS (fMv nAct))) ∧
+    ReadsEquiv aag3 (emb (jS (fMv nIdle))) (emb (jS (fMv nAct))) ∧ AffectsEquiv aag3 Lb3.lo (emb (jS (fMv nIdle))) (emb (jS (fMv nAct))) ∧
+    emb (jS (fMv nIdle)) ≠ emb (jS (fMv nAct)) ∧
+    ((), mvPostD nIdle) ∈ ((capMove capU srcM destM : SMonad DetExt Unit) (emb (jS (fMv nIdle)))).1 ∧
+    ((), mvPostD nAct) ∈ ((capMove capU srcM destM : SMonad DetExt Unit) (emb (jS (fMv nAct)))).1 ∧
+    PasRefined aag3 (mvPostD nIdle) ∧ PasRefined aag3 (mvPostD nAct) ∧
+    ReadsEquiv aag3 (mvPostD nIdle) (mvPostD nAct) ∧ AffectsEquiv aag3 Lb3.lo (mvPostD nIdle) (mvPostD nAct) ∧
+    mvPostD nIdle ≠ mvPostD nAct := by
+  obtain ⟨hR, hA, hne⟩ := jS_pair_gen aag3 Lb3.lo rfl A3.hidden (fMv nIdle) (o := nIdle) (o' := nAct) pair_ne
+  have hRe := ReadsEquiv.emb hR
+  have hAe := AffectsEquiv.emb hA
+  have h4 : aag3.canRead 4 := canRead_of_owned (by simp [aagB])
+  have rr := capMove_rr aag3 Lb3.lo hRe hAe (newCap := capU) (src := srcM) (dest := destM) h4 h4 rfl
+    (cdtParentSame_emb _ _ _) (cdtParentSame_emb _ _ _) (cdtParentSame_emb _ _ _) (cdtParentSame_emb _ _ _) (mv_memD nIdle) (mv_memD nAct)
+  refine ⟨pasRefined_emb.2 (A3.refined _ (jS_witSt (fMv_ok nIdle (ntfn_ok (Or.inl rfl)))) (fMv_good nIdle)),
+    pasRefined_emb.2 (A3.refined _ (jS_witSt (fMv_ok nAct (ntfn_ok (Or.inr rfl)))) (fMv_good nAct)), hRe, hAe, fun h => hne (emb_injective h),
+    mv_memD nIdle, mv_memD nAct,
+    pasRefined_trunc.1 (by rw [trunc_mvPostD]; exact A3.refined _ (mvPost_witSt nIdle (Or.inl rfl)) (mvPost_good nIdle)),
+    pasRefined_trunc.1 (by rw [trunc_mvPostD]; exact A3.refined _ (mvPost_witSt nAct (Or.inr rfl)) (mvPost_good nAct)), rr.1, rr.2, ?_⟩
+  intro h
+  have := congrArg (fun σ : State DetExt => σ.kheap 0) h
+  have h0 : ∀ o, (mvPostD o).kheap 0 = some (.notification o) := fun o => mvPost_k0 o
+  simp only [h0] at this
+  exact pair_ne (by simpa using this)
+
 end
 
 end Fl4ProofsA64.P4
