@@ -862,7 +862,7 @@ theorem callKernel_gen {σ τ : State DetExt} (h : TmS c σ) (h' : TmS c τ) (hD
     simp only [ha'] at hz'
     rw [Set.mem_singleton_iff.mp hz, Set.mem_singleton_iff.mp hz']
     refine ⟨(tLc c), (tLc c), 7, 7, by rw [g.cur]; exact g.k1, by rw [g'.cur]; exact g'.k1, rfl, rfl, Or.inl ⟨by rw [g.cur, g'.cur], by rw [g.cur]; exact canRead_lo (Or.inl rfl), canRead_lo (Or.inr rfl)⟩,
-      Or.inl ⟨by rw [g.sc]; exact canRead_lo (Or.inr rfl), by rw [g.sc, g'.sc]⟩, fun hne => absurd g.sc.symm hne, fun hne => absurd g'.sc.symm hne, ?_⟩
+      Or.inl ⟨by rw [g.sc]; exact canRead_lo (Or.inr rfl), by rw [g.sc, g'.sc]⟩, ?_⟩
     · have n1 : ¬ ((tsF σ).reprogramTimer = true ∨ (7 : ObjRef) ≠ (tsF σ).curSc) := fun hh => hh.elim (fun e => by rw [g.rp] at e; cases e) (fun e => e g.sc.symm)
       have n2 : ¬ ((tsF τ).reprogramTimer = true ∨ (7 : ObjRef) ≠ (tsF τ).curSc) := fun hh => hh.elim (fun e => by rw [g'.rp] at e; cases e) (fun e => e g'.sc.symm)
       exact ⟨fun hh => absurd hh n1, fun hh => absurd hh n2⟩
