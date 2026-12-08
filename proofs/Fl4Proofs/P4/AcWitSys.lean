@@ -1,6 +1,6 @@
 /-
 P4 (DESIGN.md §9), X2 W9 gate closure, x86: **the `FAULT_IP`-first entries' integrity is not vacuous** (`sys`, `unk`, `trap`).
-State: `σwA a` = the root-thread witness `σw` after the entry's own `FAULT_IP` write, i.e. `σw` with the root TCB's `tcbArch` replaced (`khA a`).
+State: `σwA c a` = the root-thread witness `σw` after the entry's own `FAULT_IP` write, i.e. `σw` with the root TCB's `tcbArch` replaced (`khA c a`).
 The write is the first step of these entries (`fl4SyscallFaultIP`), so every premise is discharged at that family of states, not at `σw`:
 `NR` (P3's three boot facts through `khA_cases`), `Unb` (no TCB bound to a notification), `BudgetSuff` (after the timestamp, from `WClockX`),
 `IpcInvA`, `VfhSpecA` (the heap proofs of `AcWitFault`, with the root TCB's arch free), `SigInv witAagS ∅` (from `Unb`; no notification).
@@ -25,19 +25,19 @@ noncomputable section
 /-! ## The states: `σw` with the root TCB's arch changed -/
 
 /-- The witness heap with the root TCB's `tcbArch` replaced. -/
-def khA (a : ArchTcb) : KHeap := Function.update kh1 rT.bv (some (.tcb { rootTcbV with tcbArch := a }))
+def khA (c : Cap) (a : ArchTcb) : KHeap := Function.update kh1 rT.bv (some (.tcb { rootTcbV with tcbCtable := c, tcbArch := a }))
 
-def σwA (a : ArchTcb) : State Unit := { σw with kheap := khA a }
+def σwA (c : Cap) (a : ArchTcb) : State Unit := { σw with kheap := khA c a }
 
-theorem khA_cases {a : ArchTcb} {p : ObjRef} {o : KernelObject} (h : khA a p = some o) :
-    (p = rT.bv ∧ o = .tcb { rootTcbV with tcbArch := a }) ∨ (p ≠ rT.bv ∧ kh1 p = some o) := by
+theorem khA_cases {c : Cap} {a : ArchTcb} {p : ObjRef} {o : KernelObject} (h : khA c a p = some o) :
+    (p = rT.bv ∧ o = .tcb { rootTcbV with tcbCtable := c, tcbArch := a }) ∨ (p ≠ rT.bv ∧ kh1 p = some o) := by
   unfold khA at h
   by_cases e : p = rT.bv
   · subst e; rw [Function.update_self] at h; exact Or.inl ⟨rfl, (Option.some.inj h).symm⟩
   · rw [Function.update_of_ne e] at h; exact Or.inr ⟨e, h⟩
 
-theorem khA_objs {a : ArchTcb} {p : ObjRef} {o : KernelObject} (h : khA a p = some o) :
-    (p = rT.bv ∧ o = .tcb { rootTcbV with tcbArch := a }) ∨ (p = rS.bv ∧ o = .schedContext rootScV 0) ∨
+theorem khA_objs {c : Cap} {a : ArchTcb} {p : ObjRef} {o : KernelObject} (h : khA c a p = some o) :
+    (p = rT.bv ∧ o = .tcb { rootTcbV with tcbCtable := c, tcbArch := a }) ∨ (p = rS.bv ∧ o = .schedContext rootScV 0) ∨
       (p = rC.bv ∧ o = .cnode 1 rootCs) ∨ o = .tcb idleTcbV ∨ o = .schedContext idleScV 0 ∨ o = cn0 ∨
       o = .archObj (.pageMapL4 globalPml4) ∨ o = .archObj (.pdPointerTable globalPdpt) ∨
       o = .archObj (.pageDirectory globalPd) := by
@@ -47,46 +47,52 @@ theorem khA_objs {a : ArchTcb} {p : ObjRef} {o : KernelObject} (h : khA a p = so
     · exact absurd e hne
     · exact Or.inr h2
 
-theorem khA_rS (a : ArchTcb) : khA a rS.bv = some (.schedContext rootScV 0) := by
+theorem khA_rS (c : Cap) (a : ArchTcb) : khA c a rS.bv = some (.schedContext rootScV 0) := by
   unfold khA; rw [Function.update_of_ne rT_ne_rS.symm]; exact kh1_rS
 
-theorem khA_rT (a : ArchTcb) : khA a rT.bv = some (.tcb { rootTcbV with tcbArch := a }) := by
+theorem khA_rT (c : Cap) (a : ArchTcb) : khA c a rT.bv = some (.tcb { rootTcbV with tcbCtable := c, tcbArch := a }) := by
   unfold khA; rw [Function.update_self]
 
-theorem khA_idleT (a : ArchTcb) : khA a idleThreadPtr = some (.tcb idleTcbV) := by
+theorem khA_idleT (c : Cap) (a : ArchTcb) : khA c a idleThreadPtr = some (.tcb idleTcbV) := by
   have h : idleThreadPtr ≠ rT.bv := by decide
   unfold khA; rw [Function.update_of_ne h]; exact kh1_idleT
 
-theorem khA_idleS (a : ArchTcb) : khA a idleScPtr = some (.schedContext idleScV 0) := by
+theorem khA_idleS (c : Cap) (a : ArchTcb) : khA c a idleScPtr = some (.schedContext idleScV 0) := by
   have h : idleScPtr ≠ rT.bv := by decide
   unfold khA; rw [Function.update_of_ne h]; exact kh1_idleS
 
-/-- The caps of the state do not depend on the root TCB's arch. -/
-theorem capsOfState_σwA (a : ArchTcb) : capsOfState (σwA a) = capsOfState σw := by
-  funext ⟨p, l⟩
-  by_cases e : p = rT.bv
-  · subst e
-    have h1 : (σwA a).kheap rT.bv = some (.tcb { rootTcbV with tcbArch := a }) := khA_rT a
-    have h2 : σw.kheap rT.bv = some (.tcb rootTcbV) := kh1_rT
-    unfold capsOfState
-    simp only [h1, h2]
-    try rfl
-  · have h1 : (σwA a).kheap p = σw.kheap p := by
-      show khA a p = kh1 p
-      unfold khA; rw [Function.update_of_ne e]
-    unfold capsOfState
-    simp only [h1]
+/-- The root CSpace cap is the null cap or the root CNode cap. -/
+def CN (c : Cap) : Prop := c = .nullCap ∨ c = rootCnCap
 
-theorem capsOfState_of_khA {σ : State Unit} {a : ArchTcb} (hk : σ.kheap = khA a) : capsOfState σ = capsOfState σw := by
-  rw [← capsOfState_σwA a]
-  funext sl
-  unfold capsOfState
-  rw [hk]
-  rfl
+theorem tcbMap_cases {c : Cap} {a : ArchTcb} {l : CnodeIndex} {c' : Cap}
+    (h : tcbCnodeMap { rootTcbV with tcbCtable := c, tcbArch := a } l = some c') : c' = c ∨ c' = .nullCap := by
+  unfold tcbCnodeMap at h
+  simp only [Function.update_apply] at h
+  split_ifs at h <;> (try cases h) <;> (try exact Or.inr rfl)
+  all_goals first | exact Or.inl rfl | skip
 
-/-- Every outcome of the `FAULT_IP` write at `σw` is `σwA a`. -/
+/-- Every outcome of the `FAULT_IP` write at a state `σwA c a0` is a state `σwA c a`. -/
+theorem faultIP_shapeC {c : Cap} {a0 : ArchTcb} {w : Unit × State Unit}
+    (h : w ∈ ((Fl4Spec.fl4SyscallFaultIP (Z := Unit) (σwA c a0).curThread (σwA c a0)).1)) : ∃ a, w.2 = σwA c a := by
+  unfold Fl4Spec.fl4SyscallFaultIP at h
+  obtain ⟨tcb, uc', hk, -, hh, he⟩ := asUser_memX h
+  have e1 : tcb = { rootTcbV with tcbCtable := c, tcbArch := a0 } := by
+    have h0 : (σwA c a0).kheap (σwA c a0).curThread = some (.tcb { rootTcbV with tcbCtable := c, tcbArch := a0 }) := khA_rT c a0
+    rw [hk] at h0
+    exact KernelObject.tcb.inj (Option.some.inj h0)
+  subst e1
+  refine ⟨archTcbContextSet uc' a0, ?_⟩
+  have hh' : w.2.kheap = khA c (archTcbContextSet uc' a0) := by
+    rw [hh]
+    show Function.update (khA c a0) rT.bv _ = Function.update kh1 rT.bv _
+    unfold khA
+    rw [Function.update_idem]
+  calc w.2 = { σwA c a0 with kheap := w.2.kheap } := he
+    _ = σwA c (archTcbContextSet uc' a0) := by rw [hh']; rfl
+
+/-- Every outcome of the `FAULT_IP` write at `σw` is `σwA rootCnCap a`. -/
 theorem faultIP_shape {w : Unit × State Unit} (h : w ∈ ((Fl4Spec.fl4SyscallFaultIP (Z := Unit) σw.curThread σw).1)) :
-    ∃ a, w.2 = σwA a := by
+    ∃ a, w.2 = σwA rootCnCap a := by
   unfold Fl4Spec.fl4SyscallFaultIP at h
   obtain ⟨tcb, uc', hk, -, hh, he⟩ := asUser_memX h
   have e1 : tcb = rootTcbV := by
@@ -98,21 +104,27 @@ theorem faultIP_shape {w : Unit × State Unit} (h : w ∈ ((Fl4Spec.fl4SyscallFa
   rw [he, hh]
   rfl
 
-/-! ## The facts at `σwA a` -/
+/-! ## The facts at `σwA c a` -/
 
-theorem unb_khA {σ : State Unit} {a : ArchTcb} (hk : σ.kheap = khA a) : Unb σ := by
+theorem unb_khA {σ : State Unit} {c : Cap} {a : ArchTcb} (hk : σ.kheap = khA c a) : Unb σ := by
   intro t tc h
   rw [hk] at h
   rcases khA_cases h with ⟨-, e⟩ | ⟨-, h'⟩
   · cases e; rfl
   · exact σw_unbound (s := σw) rfl t tc h'
 
-theorem nr_σwA (a : ArchTcb) : VirtR7e.NR (σwA a) := by
+theorem notVirt_CN {c : Cap} (h : CN c) : ¬ IsVirtCap c := by
+  rcases h with rfl | rfl <;> simp [IsVirtCap, rootCnCap]
+
+theorem nr_σwA (hcN : CN c) (a : ArchTcb) : VirtR7e.NR (σwA c a) := by
   refine VirtNvK2.nr_boot ?_ ?_ ?_
-  · intro p ko hk c hc hv
+  · intro p ko hk c' hc hv
     rcases khA_cases hk with ⟨-, rfl⟩ | ⟨-, h⟩
-    · exact VirtWit10.σ1Q_noVirtCaps rT.bv (.tcb rootTcbV) kh1_rT c hc hv
-    · exact VirtWit10.σ1Q_noVirtCaps p ko h c hc hv
+    · obtain ⟨l, hl⟩ := hc
+      rcases tcbMap_cases hl with rfl | rfl
+      · exact notVirt_CN hcN hv
+      · exact hv
+    · exact VirtWit10.σ1Q_noVirtCaps p ko h c' hc hv
   · intro p ao hk
     rcases khA_cases hk with ⟨-, e⟩ | ⟨-, h⟩
     · cases e
@@ -122,17 +134,17 @@ theorem nr_σwA (a : ArchTcb) : VirtR7e.NR (σwA a) := by
     · cases e; intro h; cases h
     · exact VirtWit10.σ1Q_noRunVM p x h
 
-theorem σwA_curTime (a : ArchTcb) : (σwA a).curTime = 0 := rfl
-theorem σwA_consumed (a : ArchTcb) : (σwA a).consumedTime = 0 := rfl
+theorem σwA_curTime (c : Cap) (a : ArchTcb) : (σwA c a).curTime = 0 := rfl
+theorem σwA_consumed (c : Cap) (a : ArchTcb) : (σwA c a).consumedTime = 0 := rfl
 
-theorem σwA_budgetSuff (hc : WClockX) (a : ArchTcb) : ∀ x ∈ (updateTimeStamp (σwA a)).1, BudgetSuff x.2 := by
+theorem σwA_budgetSuff (hc : WClockX) (c : Cap) (a : ArchTcb) : ∀ x ∈ (updateTimeStamp (σwA c a)).1, BudgetSuff x.2 := by
   intro x hx y hy
   obtain ⟨cur, ms', hm, hk, hs, hcon⟩ := updateTimeStamp_shape hx
   have hcur := hc cur ms' hm
   have hr := (getsThe_mem' hy).1
-  have hrS : (σwA a).kheap (σwA a).curSc = some (.schedContext rootScV 0) := khA_rS a
-  have e : readObject (Z := Unit) (σwA a).curSc x.2 = some (.schedContext rootScV 0) := by
-    show x.2.kheap (σwA a).curSc = _
+  have hrS : (σwA c a).kheap (σwA c a).curSc = some (.schedContext rootScV 0) := khA_rS c a
+  have e : readObject (Z := Unit) (σwA c a).curSc x.2 = some (.schedContext rootScV 0) := by
+    show x.2.kheap (σwA c a).curSc = _
     rw [hk]; exact hrS
   have hMB := Fl4Proofs.P3.SInvR.minBudget_le_maxPeriod
   have hc' := BitVec.le_def.1 hcur
@@ -150,9 +162,9 @@ theorem σwA_budgetSuff (hc : WClockX) (a : ArchTcb) : ∀ x ∈ (updateTimeStam
   simp only [the_some, if_neg h1]
   exact decide_eq_true h2
 
-theorem σwA_tcbF {σ : State Unit} {a : ArchTcb} (hk : σ.kheap = khA a) {p : ObjRef} {t : Tcb}
+theorem σwA_tcbF {σ : State Unit} {c : Cap} {a : ArchTcb} (hk : σ.kheap = khA c a) {p : ObjRef} {t : Tcb}
     (h : σ.kheap p = some (.tcb t)) :
-    (p = rT.bv ∧ t = { rootTcbV with tcbArch := a }) ∨ (p = idleThreadPtr ∧ t = idleTcbV) := by
+    (p = rT.bv ∧ t = { rootTcbV with tcbCtable := c, tcbArch := a }) ∨ (p = idleThreadPtr ∧ t = idleTcbV) := by
   rw [hk] at h
   rcases khA_cases h with ⟨hp, e⟩ | ⟨hne, h'⟩
   · exact Or.inl ⟨hp, KernelObject.tcb.inj e⟩
@@ -160,13 +172,31 @@ theorem σwA_tcbF {σ : State Unit} {a : ArchTcb} (hk : σ.kheap = khA a) {p : O
     · exact absurd hp hne
     · exact Or.inr r
 
-theorem σwA_caps {σ : State Unit} {a : ArchTcb} (hk : σ.kheap = khA a) {sl : CslotPtr} {c : Cap}
-    (h : capsOfState σ sl = some c) :
-    c = .nullCap ∨ c = rootCnCap ∨ c = .threadCap rT.bv ∨ c = .schedContextCap rS.bv 0 := by
-  rw [capsOfState_of_khA hk] at h
-  exact σw_caps (σ := σw) rfl h
+theorem σwA_caps {σ : State Unit} {c : Cap} {a : ArchTcb} (hcN : CN c) (hk : σ.kheap = khA c a) {sl : CslotPtr} {c' : Cap}
+    (h : capsOfState σ sl = some c') :
+    c' = .nullCap ∨ c' = rootCnCap ∨ c' = .threadCap rT.bv ∨ c' = .schedContextCap rS.bv 0 := by
+  obtain ⟨p, cref⟩ := sl
+  unfold capsOfState at h
+  rw [hk] at h
+  cases ho : khA c a p with
+  | none => rw [ho] at h; cases h
+  | some ko =>
+    rw [ho] at h
+    simp only at h
+    rcases khA_cases ho with ⟨-, e⟩ | ⟨hne, h1⟩
+    · subst e
+      rcases tcbMap_cases (c := c) (a := a) h with rfl | rfl
+      · rcases hcN with rfl | rfl
+        · exact Or.inl rfl
+        · exact Or.inr (Or.inl rfl)
+      · exact Or.inl rfl
+    · have h3 : capsOfState σw (p, cref) = some c' := by
+        unfold capsOfState
+        show (match kh1 p with | some ko => capOf ko cref | none => none) = _
+        rw [h1]; exact h
+      exact σw_caps (σ := σw) rfl h3
 
-theorem σwA_ipcInv {σ : State Unit} {a : ArchTcb} (hk : σ.kheap = khA a) (hc : σ.curThread = rT.bv) : IpcInvA σ := by
+theorem σwA_ipcInv {σ : State Unit} {c : Cap} {a : ArchTcb} (hcN : CN c) (hk : σ.kheap = khA c a) (hc : σ.curThread = rT.bv) : IpcInvA σ := by
   have noEp : ∀ p y, σ.kheap p ≠ some (.endpoint y) := fun p y h => by
     rw [hk] at h
     rcases khA_objs h with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | e | e | e | e | e | e <;> cases e
@@ -185,10 +215,10 @@ theorem σwA_ipcInv {σ : State Unit} {a : ArchTcb} (hk : σ.kheap = khA a) (hc 
     rcases khA_cases h with ⟨-, e⟩ | ⟨-, h'⟩
     · cases e
     · rcases kh1_sc_of h' with ⟨-, rfl, -⟩ | ⟨-, rfl, -⟩ <;> exact ⟨rfl, rfl⟩
-  have krT : σ.kheap rT.bv = some (.tcb { rootTcbV with tcbArch := a }) := by rw [hk]; exact khA_rT a
-  have kidT : σ.kheap idleThreadPtr = some (.tcb idleTcbV) := by rw [hk]; exact khA_idleT a
-  have krS : σ.kheap rS.bv = some (.schedContext rootScV 0) := by rw [hk]; exact khA_rS a
-  have kidS : σ.kheap idleScPtr = some (.schedContext idleScV 0) := by rw [hk]; exact khA_idleS a
+  have krT : σ.kheap rT.bv = some (.tcb { rootTcbV with tcbCtable := c, tcbArch := a }) := by rw [hk]; exact khA_rT c a
+  have kidT : σ.kheap idleThreadPtr = some (.tcb idleTcbV) := by rw [hk]; exact khA_idleT c a
+  have krS : σ.kheap rS.bv = some (.schedContext rootScV 0) := by rw [hk]; exact khA_rS c a
+  have kidS : σ.kheap idleScPtr = some (.schedContext idleScV 0) := by rw [hk]; exact khA_idleS c a
   have hsc : ∀ p y n, σ.kheap p = some (.schedContext y n) →
       (p = rS.bv ∧ y = rootScV ∧ n = 0) ∨ (p = idleScPtr ∧ y = idleScV ∧ n = 0) := fun p y n h => by
     rw [hk] at h
@@ -225,10 +255,10 @@ theorem σwA_ipcInv {σ : State Unit} {a : ArchTcb} (hk : σ.kheap = khA a) (hc 
       { epCap := fun sl p b r _ h => ?_, ntfnCap := fun sl p b r _ h => ?_, replyCap := fun sl r rr _ h => ?_,
         frame := fun sl dev p R mt sz md _ h => ?_,
         rootAligned := fun _ pl ko r _ h hp => ?_ }
-    · rcases σwA_caps hk h with e | e | e | e <;> cases e
-    · rcases σwA_caps hk h with e | e | e | e <;> cases e
-    · rcases σwA_caps hk h with e | e | e | e <;> cases e
-    · rcases σwA_caps hk h with e | e | e | e <;> cases e
+    · rcases σwA_caps hcN hk h with e | e | e | e <;> cases e
+    · rcases σwA_caps hcN hk h with e | e | e | e <;> cases e
+    · rcases σwA_caps hcN hk h with e | e | e | e <;> cases e
+    · rcases σwA_caps hcN hk h with e | e | e | e <;> cases e
     · have hv : IsVsObj ko := hp.vs
       rw [hk] at h
       rcases khA_objs h with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | e | e | e | e | e | e <;> subst e <;>
@@ -238,21 +268,21 @@ theorem σwA_ipcInv {σ : State Unit} {a : ArchTcb} (hk : σ.kheap = khA a) (hc 
   · intro t x dev p R mt sz md h hf
     rcases σwA_tcbF hk h with ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> simp [rootTcbV, idleTcbV] at hf
   · intro p y h; exact absurd h (noEp p y)
-  · refine ⟨⟨{ rootTcbV with tcbArch := a }, rS.bv, by rw [hc]; exact krT, rfl, rfl⟩⟩
+  · refine ⟨⟨{ rootTcbV with tcbCtable := c, tcbArch := a }, rS.bv, by rw [hc]; exact krT, rfl, rfl⟩⟩
   · intro sl c _ h o r g e
-    rcases σwA_caps hk h with e' | e' | e' | e' <;> rw [e'] at e <;> cases e
+    rcases σwA_caps hcN hk h with e' | e' | e' | e' <;> rw [e'] at e <;> cases e
     exact ⟨rootCs, by rw [hk]; unfold khA; rw [Function.update_of_ne rT_ne_rC.symm]; exact kh1_rC, rootCs_wf⟩
 
-theorem σwA_vfh {σ : State Unit} {a : ArchTcb} (hk : σ.kheap = khA a) : VfhSpecA σ := by
+theorem σwA_vfh {σ : State Unit} {c : Cap} {a : ArchTcb} (hk : σ.kheap = khA c a) : VfhSpecA σ := by
   intro t x h
   rcases σwA_tcbF hk h with ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> exact ⟨Or.inr rfl, Or.inr rfl⟩
 
-theorem σwA_faultPre (hc : WClockX) (a : ArchTcb) : FaultPre witAagS (σwA a) := by
+theorem σwA_faultPre (hc : WClockX) {c : Cap} (hcN : CN c) (a : ArchTcb) : FaultPre witAagS (σwA c a) := by
   intro x hx
   obtain ⟨hk, hcur⟩ := updateTimeStamp_cur hx
-  have hk' : x.2.kheap = khA a := hk
+  have hk' : x.2.kheap = khA c a := hk
   have hcur' : x.2.curThread = rT.bv := hcur
-  exact ⟨σwA_budgetSuff hc a x hx, rfl, σwA_ipcInv hk' hcur', σwA_vfh hk'⟩
+  exact ⟨σwA_budgetSuff hc c a x hx, rfl, σwA_ipcInv hcN hk' hcur', σwA_vfh hk'⟩
 
 /-! ## `SigInv` from `Unb`, through the gates -/
 
@@ -294,20 +324,20 @@ theorem cbr_unb {τ : State Unit} (hb : BudgetSuff τ) (hu : Unb τ) {r : Bool} 
     rw [this]; exact hu
   · exact setThreadState_unbound hu g6
 
-/-- A gated fault body at `σwA a`: the exit state has `SigInv witAagS ∅` if the body keeps `Unb`. -/
-theorem gatedSigA (hc : WClockX) (a : ArchTcb) (body : SMonad Unit Unit)
-    (hbody : ∀ τ : State Unit, τ.kheap = khA a → τ.curThread = rT.bv → ∀ x ∈ (body τ).1, Unb x.2) :
-    ∀ x ∈ (gatedBody body (σwA a)).1, SigInv witAagS (∅ : Set ObjRef) x.2 := by
+/-- A gated fault body at `σwA c a`: the exit state has `SigInv witAagS ∅` if the body keeps `Unb`. -/
+theorem gatedSigA (hc : WClockX) (c : Cap) (a : ArchTcb) (body : SMonad Unit Unit)
+    (hbody : ∀ τ : State Unit, τ.kheap = khA c a → τ.curThread = rT.bv → ∀ x ∈ (body τ).1, Unb x.2) :
+    ∀ x ∈ (gatedBody body (σwA c a)).1, SigInv witAagS (∅ : Set ObjRef) x.2 := by
   intro x hx
   refine sigInv_of_unb ?_
   unfold gatedBody at hx
   obtain ⟨⟨u0, τ⟩, h0, h1⟩ := bind_mem hx
   obtain ⟨hk, hcur⟩ := updateTimeStamp_cur h0
-  have hk' : τ.kheap = khA a := hk
+  have hk' : τ.kheap = khA c a := hk
   have hcur' : τ.curThread = rT.bv := hcur
   have U : Unb τ := unb_khA hk'
   obtain ⟨⟨r, τ1⟩, h2, h3⟩ := bind_mem h1
-  have C := cbr_unb (σwA_budgetSuff hc a _ h0) U h2
+  have C := cbr_unb (σwA_budgetSuff hc c a _ h0) U h2
   rcases when_cases h3 with ⟨hr, e⟩ | ⟨hr, h4⟩
   · rw [e]; exact C.1
   · have e1 : τ1 = τ := C.2 hr
@@ -315,7 +345,14 @@ theorem gatedSigA (hc : WClockX) (a : ArchTcb) (body : SMonad Unit Unit)
     exact hbody τ hk' hcur' x h4
 
 /-- The fault of the current thread (the root thread) keeps `Unb`. -/
-theorem curFault_unb (a : ArchTcb) (ex : Fault) : ∀ τ : State Unit, τ.kheap = khA a → τ.curThread = rT.bv →
+theorem fh_cap_null_A {σ : State Unit} {c : Cap} {a : ArchTcb} (hk : σ.kheap = khA c a) :
+    capsOfState σ (getTcbFaultHandlerPtr rT.bv) = some .nullCap := by
+  unfold capsOfState getTcbFaultHandlerPtr
+  rw [hk, khA_rT]
+  simp [Fl4Spec.capOf, tcbCnodeMap, Function.update_apply, tcbCnodeIndex, rootTcbV, idleTcbV]
+  try decide
+
+theorem curFault_unb (c : Cap) (a : ArchTcb) (ex : Fault) : ∀ τ : State Unit, τ.kheap = khA c a → τ.curThread = rT.bv →
     ∀ x ∈ ((do let thread ← NonDet.gets fun s : State Unit => s.curThread; handleFault thread ex : SMonad Unit Unit) τ).1,
       Unb x.2 := by
   intro τ hk hcur x hx
@@ -323,12 +360,13 @@ theorem curFault_unb (a : ArchTcb) (ex : Fault) : ∀ τ : State Unit, τ.kheap 
   have e2 : (th, s1) = (τ.curThread, τ) := g1
   obtain ⟨eth, es1⟩ := Prod.mk.inj e2
   rw [eth, es1, hcur] at g2
-  exact handleFault_unb (unb_khA hk) (by rw [capsOfState_of_khA hk]; exact fh_cap_null (σ := σw) rfl) ex g2
+  exact handleFault_unb (unb_khA hk) (fh_cap_null_A hk) ex g2
 
 /-- The gated shape of a syscall event keeps `Unb` and (with a body that does not throw) does not throw. -/
 theorem gatedP_unb (body : PMonad Unit Unit) {σ : State Unit}
-    (hS : ∀ x ∈ ((updateTimeStamp : SMonad Unit Unit) σ).1, BudgetSuff x.2 ∧ x.2.kheap = σ.kheap) (hu : Unb σ)
-    (hbody : ∀ τ, Unb τ → ∀ y ∈ (body τ).1, Unb y.2 ∧ ∀ e, y.1 ≠ Except.error e) :
+    (hS : ∀ x ∈ ((updateTimeStamp : SMonad Unit Unit) σ).1, BudgetSuff x.2 ∧ x.2.kheap = σ.kheap ∧ x.2.curThread = σ.curThread)
+    (hu : Unb σ)
+    (hbody : ∀ τ, τ.kheap = σ.kheap → τ.curThread = σ.curThread → Unb τ → ∀ y ∈ (body τ).1, Unb y.2 ∧ ∀ e, y.1 ≠ Except.error e) :
     ∀ y ∈ ((gatedP body) σ).1, Unb y.2 ∧ ∀ e, y.1 ≠ Except.error e := by
   intro y hy
   unfold gatedP at hy
@@ -340,7 +378,7 @@ theorem gatedP_unb (body : PMonad Unit Unit) {σ : State Unit}
   rw [es1] at h2
   cases a'
   have Hs := hS ((), s1') g1
-  have U1 : Unb s1' := fun t tc h => hu t tc (by rw [← Hs.2]; exact h)
+  have U1 : Unb s1' := fun t tc h => hu t tc (by rw [← Hs.2.1]; exact h)
   rcases bindE_mem h2 with ⟨r, s2, h3, h4⟩ | ⟨e, s2, h3, -⟩
   swap
   · obtain ⟨_, _, _, e'⟩ := liftE_mem h3; simp at e'
@@ -355,7 +393,7 @@ theorem gatedP_unb (body : PMonad Unit Unit) {σ : State Unit}
   · rw [if_pos hr] at h4
     have e1' : s2' = s1' := C.2 hr
     rw [e1'] at h4
-    exact hbody s1' U1 y h4
+    exact hbody s1' Hs.2.1 Hs.2.2 U1 y h4
   · rw [if_neg hr] at h4
     have ey : y = (Except.ok (), s2') := returnOkE_mem h4
     rw [ey]
@@ -364,54 +402,68 @@ theorem gatedP_unb (body : PMonad Unit Unit) {σ : State Unit}
 /-! ## The events at the post-write states -/
 
 /-- The set of post-write states. -/
-def PostW (τ : State Unit) : Prop := ∃ a, τ = σwA a
+def PostW (c : Cap) (τ : State Unit) : Prop := ∃ a, τ = σwA c a
 
-theorem postW_faultIP : ∀ w ∈ (Fl4Spec.fl4SyscallFaultIP (Z := Unit) σw.curThread σw).1, PostW w.2 :=
+theorem postW_faultIP : ∀ w ∈ (Fl4Spec.fl4SyscallFaultIP (Z := Unit) σw.curThread σw).1, PostW rootCnCap w.2 :=
   fun w hw => faultIP_shape hw
 
 theorem postW_nr : ∀ w ∈ (Fl4Spec.fl4SyscallFaultIP (Z := Unit) σw.curThread σw).1, VirtR7e.NR w.2 := by
   intro w hw
   obtain ⟨a, e⟩ := faultIP_shape hw
-  rw [e]; exact nr_σwA a
+  rw [e]; exact nr_σwA (Or.inr rfl) a
 
-theorem sysYield_iv [X86HwP] (hc : WClockX) :
-    IV witAagS PostW (fl4CallKernel true (.syscallEvent .sysYield) : SMonad Unit Unit) (fun _ s => PasRefined witAagS s) := by
-  refine callKernel_syscall_integrity (Sg := (∅ : Set ObjRef)) trivial trivial trivial trivial true .sysYield PostW
+/-- **A syscall event at the post-write states** `σwA c a`: its body keeps `Integrity`, `PasRefined`, `Unb` and does not throw. -/
+theorem sys_iv [X86HwP] (hc : WClockX) (c : Cap) (sc : Syscall)
+    (hres : ∀ (a : ArchTcb) (τ : State Unit), τ.kheap = khA c a → τ.curThread = rT.bv →
+      ∀ y ∈ ((fl4HandleSyscall (Z := Unit) true sc : PMonad Unit Unit) τ).1,
+        Integrity witAagS τ y.2 ∧ PasRefined witAagS y.2 ∧ Unb y.2 ∧ ∀ e, y.1 ≠ Except.error e) :
+    IV witAagS (PostW c) (fl4CallKernel true (.syscallEvent sc) : SMonad Unit Unit) (fun _ s => PasRefined witAagS s) := by
+  refine callKernel_syscall_integrity (Sg := (∅ : Set ObjRef)) trivial trivial trivial trivial true sc (PostW c)
     (fun σ _ => witAagS_refined σ) ?_ ?_ ?_
   · rintro σ ⟨a, rfl⟩ x hx
-    exact ⟨σwA_budgetSuff hc a x hx, rfl⟩
-  · intro σ _ τ _ hp y hy
-    have hy' : y ∈ ((withoutPreemption (handleYield : SMonad Unit Unit) : PMonad Unit Unit) τ).1 := hy
-    obtain ⟨a, s', h, e⟩ := liftE_mem hy'
-    rw [e]
-    exact handleYield_kept trivial hp h
+    exact ⟨σwA_budgetSuff hc c a x hx, rfl⟩
+  · rintro σ ⟨a, rfl⟩ τ h0 hp y hy
+    obtain ⟨hk, hcur⟩ := updateTimeStamp_cur h0
+    have R := hres a τ hk hcur y hy
+    exact ⟨R.1, R.2.1⟩
   · rintro σ ⟨a, rfl⟩ y hy
-    have R := gatedP_unb (fl4HandleSyscall (Z := Unit) true .sysYield) (σ := σwA a)
-      (fun x hx => ⟨σwA_budgetSuff hc a x hx, (updateTimeStamp_cur hx).1⟩) (unb_khA (a := a) rfl) ?_ y hy
-    · exact ⟨sigInv_of_unb R.1, fun e h => absurd h (R.2 e)⟩
-    · intro τ hτ y hy
-      have hy' : y ∈ ((withoutPreemption (handleYield : SMonad Unit Unit) : PMonad Unit Unit) τ).1 := hy
-      obtain ⟨a, s', h, e⟩ := liftE_mem hy'
-      rw [e]
-      exact ⟨unb_of_frameC hτ ((inferInstance : IsFC (handleYield : SMonad Unit Unit)).fc τ (a, s') h), fun e h => by cases h⟩
+    have R := gatedP_unb (fl4HandleSyscall (Z := Unit) true sc) (σ := σwA c a)
+      (fun x hx => ⟨σwA_budgetSuff hc c a x hx, updateTimeStamp_cur hx⟩) (unb_khA (c := c) (a := a) rfl)
+      (fun τ hk hcur _ y hy => ⟨(hres a τ hk hcur y hy).2.2.1, (hres a τ hk hcur y hy).2.2.2⟩) y hy
+    exact ⟨sigInv_of_unb R.1, fun e h => absurd h (R.2 e)⟩
 
-theorem fipEv_iv [X86HwP] (hc : WClockX) :
+theorem sysYield_res (c : Cap) (a : ArchTcb) (τ : State Unit) (hk : τ.kheap = khA c a) (rep : Bool) :
+    ∀ y ∈ ((fl4HandleSyscall (Z := Unit) rep .sysYield : PMonad Unit Unit) τ).1,
+      Integrity witAagS τ y.2 ∧ PasRefined witAagS y.2 ∧ Unb y.2 ∧ ∀ e, y.1 ≠ Except.error e := by
+  intro y hy
+  have hy' : y ∈ ((withoutPreemption (handleYield : SMonad Unit Unit) : PMonad Unit Unit) τ).1 := hy
+  obtain ⟨a', s', h, e⟩ := liftE_mem hy'
+  rw [e]
+  have F := (inferInstance : IsFC (handleYield : SMonad Unit Unit)).fc τ (a', s') h
+  exact ⟨Integrity.of_frameC F trivial, PasRefined.of_frameC (witAagS_refined τ) F,
+    unb_of_frameC (unb_khA hk) F, fun e h => by cases h⟩
+
+theorem sysYield_iv [X86HwP] (hc : WClockX) (c : Cap) :
+    IV witAagS (PostW c) (fl4CallKernel true (.syscallEvent .sysYield) : SMonad Unit Unit) (fun _ s => PasRefined witAagS s) :=
+  sys_iv hc c .sysYield fun a τ hk _ => sysYield_res c a τ hk true
+
+theorem fipEv_iv [X86HwP] (hc : WClockX) {c : Cap} (hcN : CN c) :
     ∀ ev, (∃ n, KEvSpec n true ev) →
-      IV witAagS PostW (fl4CallKernel true ev : SMonad Unit Unit) (fun _ s => PasRefined witAagS s) := by
+      IV witAagS (PostW c) (fl4CallKernel true ev : SMonad Unit Unit) (fun _ s => PasRefined witAagS s) := by
   rintro ev ⟨k, hk⟩
-  have hF : ∀ σ, PostW σ → FaultPre witAagS σ := by
-    rintro σ ⟨a, rfl⟩; exact σwA_faultPre hc a
-  have hP : ∀ σ, PostW σ → PasRefined witAagS σ := fun σ _ => witAagS_refined σ
+  have hF : ∀ σ, PostW c σ → FaultPre witAagS σ := by
+    rintro σ ⟨a, rfl⟩; exact σwA_faultPre hc hcN a
+  have hP : ∀ σ, PostW c σ → PasRefined witAagS σ := fun σ _ => witAagS_refined σ
   cases hk with
   | sysU n m =>
-    exact callKernel_unknownSyscall_iv (Sg := (∅ : Set ObjRef)) trivial trivial trivial m PostW hP hF
-      (by rintro σ ⟨a, rfl⟩; exact gatedSigA hc a _ (curFault_unb a _))
+    exact callKernel_unknownSyscall_iv (Sg := (∅ : Set ObjRef)) trivial trivial trivial m (PostW c) hP hF
+      (by rintro σ ⟨a, rfl⟩; exact gatedSigA hc c a _ (curFault_unb c a _))
   | trapU v m =>
-    exact callKernel_unknownSyscall_iv (Sg := (∅ : Set ObjRef)) trivial trivial trivial m PostW hP hF
-      (by rintro σ ⟨a, rfl⟩; exact gatedSigA hc a _ (curFault_unb a _))
+    exact callKernel_unknownSyscall_iv (Sg := (∅ : Set ObjRef)) trivial trivial trivial m (PostW c) hP hF
+      (by rintro σ ⟨a, rfl⟩; exact gatedSigA hc c a _ (curFault_unb c a _))
   | trapF v w1 w2 =>
-    exact callKernel_userFault_iv (Sg := (∅ : Set ObjRef)) trivial trivial trivial w1 w2 PostW hP hF
-      (by rintro σ ⟨a, rfl⟩; exact gatedSigA hc a _ (curFault_unb a _))
+    exact callKernel_userFault_iv (Sg := (∅ : Set ObjRef)) trivial trivial trivial w1 w2 (PostW c) hP hF
+      (by rintro σ ⟨a, rfl⟩; exact gatedSigA hc c a _ (curFault_unb c a _))
 
 open fl4_core Fl4Proofs.P1 in
 /-- **`kernelEntrySys_integrity` is not vacuous** (module docstring), at `Yield`. -/
@@ -422,8 +474,8 @@ theorem wit_sys_integrity (O : OpaqueWX) {S : Type} {st : machine.Store S} [Lawf
   haveI := O.hw
   refine ⟨witAagS_wf, witAagS_refined _, witAagS_nontrivial, ?_⟩
   exact kernelEntrySys_integrity (aag := witAagS) ((Fl4Proofs.P3.VirtWit10.hvk_iff_agree_w).2 O.agree) n .sysYield s σw
-    (witAagS_refined _) rfl postW_nr (fun w _ t _ reg hreg => absurd hreg (by simp [sysReg])) PostW postW_faultIP
-    (sysYield_iv O.clk)
+    (witAagS_refined _) rfl postW_nr (fun w _ t _ reg hreg => absurd hreg (by simp [sysReg])) (PostW rootCnCap) postW_faultIP
+    (sysYield_iv O.clk rootCnCap)
 
 open fl4_core Fl4Proofs.P1 in
 /-- **`kernelEntryFipEv_integrity` is not vacuous** at the unknown-syscall entry. -/
@@ -434,7 +486,7 @@ theorem wit_unk_integrity (O : OpaqueWX) {S : Type} {st : machine.Store S} [Lawf
   haveI := O.hw
   refine ⟨witAagS_wf, witAagS_refined _, witAagS_nontrivial, ?_⟩
   exact kernelEntryFipEv_integrity (aag := witAagS) ((Fl4Proofs.P3.VirtWit10.hvk_iff_agree_w).2 O.agree) (S3Ev.unk n) s σw
-    (witAagS_refined _) rfl postW_nr PostW postW_faultIP (fipEv_iv O.clk)
+    (witAagS_refined _) rfl postW_nr (PostW rootCnCap) postW_faultIP (fipEv_iv O.clk (Or.inr rfl))
     (fun σ' h => by obtain ⟨ev, hk, hf⟩ := h; exact ⟨ev, ⟨_, hk⟩, hf⟩)
 
 open fl4_core Fl4Proofs.P1 in
@@ -446,7 +498,7 @@ theorem wit_trap_integrity (O : OpaqueWX) {S : Type} {st : machine.Store S} [Law
   haveI := O.hw
   refine ⟨witAagS_wf, witAagS_refined _, witAagS_nontrivial, ?_⟩
   exact kernelEntryFipEv_integrity (aag := witAagS) ((Fl4Proofs.P3.VirtWit10.hvk_iff_agree_w).2 O.agree) (S3Ev.trap v) s σw
-    (witAagS_refined _) rfl postW_nr PostW postW_faultIP (fipEv_iv O.clk)
+    (witAagS_refined _) rfl postW_nr (PostW rootCnCap) postW_faultIP (fipEv_iv O.clk (Or.inr rfl))
     (fun σ' h => by obtain ⟨ev, hk, hf⟩ := h; exact ⟨ev, ⟨_, hk⟩, hf⟩)
 
 end
