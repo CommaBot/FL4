@@ -224,7 +224,8 @@ theorem σwA_ipcInv {σ : State Unit} {a : ArchTcb} (hk : σ.kheap = khA a) (hc 
   · refine
       { epCap := fun sl p b r _ h => ?_, ntfnCap := fun sl p b r _ h => ?_, replyCap := fun sl r rr _ h => ?_,
         frame := fun sl dev p R mt sz md _ h => ?_,
-        rootAligned := fun _ pl ko r _ h hp => ?_ }
+        rootAligned := fun _ pl ko r _ h hp => ?_,
+        vsAligned := fun _ ko p _ h ht => ?_, capVa := fun c ⟨sl, _, h⟩ ac a v ec m => ?_ }
     · rcases σwA_caps hk h with e | e | e | e <;> cases e
     · rcases σwA_caps hk h with e | e | e | e <;> cases e
     · rcases σwA_caps hk h with e | e | e | e <;> cases e
@@ -233,6 +234,12 @@ theorem σwA_ipcInv {σ : State Unit} {a : ArchTcb} (hk : σ.kheap = khA a) (hc 
       rw [hk] at h
       rcases khA_objs h with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | e | e | e | e | e | e <;> subst e <;>
         cases hp
+    · rw [hk] at h
+      rcases khA_cases h with ⟨-, e⟩ | ⟨-, h'⟩
+      · subst e; exact ht.elim
+      · exact kh1_tableAligned h' ht
+    · subst ec
+      rcases σwA_caps hk h with e | e | e | e <;> cases e
   · intro t x h
     rcases σwA_tcbF hk h with ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> simp [rootTcbV, idleTcbV]
   · intro t x dev p R mt sz md h hf
