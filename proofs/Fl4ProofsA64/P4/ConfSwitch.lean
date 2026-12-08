@@ -7,6 +7,7 @@ The thread is the subject's partner (readable), so its domain and release-queue 
 enters is an observed domain's (equal queues, the same function) or an unobserved one's. **Scope: `NoSwitch`** ([S], removal line not
 yet set), see `ConfDonate`. No other premise; no [J]/[P]/[W].
 -/
+import Fl4ProofsA64.P4.ConfInvGenLemmas
 import Fl4ProofsA64.P4.ConfDonate
 
 namespace Fl4ProofsA64.P4
@@ -16,10 +17,12 @@ open Classical
 
 noncomputable section
 
+variable {Z : Type} [StateExt Z] [ExtView Z]
+
 variable {L : Type}
 
 /-- The state after `possibleSwitchTo target`, `x` the TCB of `target`. -/
-def swStep (σ : State Unit) (target : ObjRef) (x : Tcb) : State Unit :=
+def swStep (σ : State Z) (target : ObjRef) (x : Tcb) : State Z :=
   if x.tcbSchedContext ≠ none ∧ target ∉ σ.releaseQueue then
     if x.tcbDomain ≠ σ.curDomain then rqMap σ x.tcbDomain x.tcbPriority (tcbSchedEnqueue target)
     else if σ.schedulerAction ≠ .resumeCurThread then
@@ -27,11 +30,11 @@ def swStep (σ : State Unit) (target : ObjRef) (x : Tcb) : State Unit :=
     else schedUpd σ (.switchThread target)
   else σ
 
-theorem getTcbObjRef_eq {σ : State Unit} {f : Tcb → Option ObjRef} {p : ObjRef} {x : Tcb} (hk : σ.kheap p = some (.tcb x)) :
-    getTcbObjRef (Z := Unit) f p σ = ({(f x, σ)}, False) := threadGet_eq f hk
+theorem getTcbObjRef_eq {σ : State Z} {f : Tcb → Option ObjRef} {p : ObjRef} {x : Tcb} (hk : σ.kheap p = some (.tcb x)) :
+    getTcbObjRef (Z := Z) f p σ = ({(f x, σ)}, False) := threadGet_eq f hk
 
-theorem possibleSwitchTo_eq {σ : State Unit} {target : ObjRef} {x : Tcb} (hk : σ.kheap target = some (.tcb x)) (hq : NoSwitch σ) :
-    possibleSwitchTo (Z := Unit) target σ = ({((), swStep σ target x)}, False) := by
+theorem possibleSwitchTo_eq {σ : State Z} {target : ObjRef} {x : Tcb} (hk : σ.kheap target = some (.tcb x)) (hq : NoSwitch σ) :
+    possibleSwitchTo (Z := Z) target σ = ({((), swStep σ target x)}, False) := by
   unfold possibleSwitchTo
   rw [nd_bind_one (getTcbObjRef_eq hk), nd_gets_bind]
   unfold NonDet.when swStep
@@ -52,7 +55,7 @@ theorem possibleSwitchTo_eq {σ : State Unit} {target : ObjRef} {x : Tcb} (hk : 
     exact np σ
 
 /-- Membership of a readable thread in the release queue is the same in both runs. -/
-theorem releaseQueue_mem_equiv {aag : PASA L} {s t : State Unit} (hI : ReadsEquiv aag s t) {p : ObjRef} (hp : aag.canRead p) :
+theorem releaseQueue_mem_equiv {aag : PASA L} {s t : State Z} (hI : ReadsEquiv aag s t) {p : ObjRef} (hp : aag.canRead p) :
     p ∈ s.releaseQueue ↔ p ∈ t.releaseQueue := by
   have e := hI.releaseQueue
   have h : ∀ q : List ObjRef, p ∈ q ↔ p ∈ q.filter (fun x => decide (SubjectReads aag.policy aag.subject (aag.objAbs x))) := by
@@ -62,7 +65,7 @@ theorem releaseQueue_mem_equiv {aag : PASA L} {s t : State Unit} (hI : ReadsEqui
   rw [h s.releaseQueue, h t.releaseQueue, e]
 
 /-- **`possibleSwitchTo` of the subject's readable partner keeps the equivalences.** -/
-theorem swStep_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+theorem swStep_equiv {aag : PASA L} {l : L} {s t : State Z} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     {target : ObjRef} {xs xt : Tcb} (hp : aag.canRead target) (hs : s.kheap target = some (.tcb xs))
     (ht : t.kheap target = some (.tcb xt)) :
     ReadsEquiv aag (swStep s target xs) (swStep t target xt) ∧ AffectsEquiv aag l (swStep s target xs) (swStep t target xt) := by

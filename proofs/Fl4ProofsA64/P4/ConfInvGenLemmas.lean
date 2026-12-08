@@ -3,6 +3,11 @@ P4 (DESIGN.md §9), confidentiality **C4, `State Z` copies of the P3 `State Unit
 Mechanical copies (suffix `D`; same proofs, none of the accessors touches the extension): P3 stays unchanged to keep the unmerged PR stack conflict-free; once #160-#164 are merged they are folded into one P3 generalisation (`{Z} [StateExt Z]`) and
 deleted. No premise; no `sorry`.
 -/
+import Fl4ProofsA64.P3.EpXferA
+import Fl4ProofsA64.P3.EpBufA
+import Fl4ProofsA64.P3.Stage3SchedSelectA
+import Fl4ProofsA64.P3.FrontEndExtraA
+import Fl4ProofsA64.P3.EpCopyMrsA
 import Fl4ProofsA64.P3.CancelIpcReplyProgA
 import Fl4ProofsA64.P3.EpCancelIpcA
 import Fl4ProofsA64.P3.EpFaultTmoA
@@ -441,5 +446,329 @@ def Fl4ProofsA64.P4.prioOfD {Z : Type} (σ : Fl4SpecA64.State Z) (y : Fl4SpecA64
   match σ.kheap y with
   | some (.tcb z) => z.tcbPriority
   | _ => 0
+
+-- Generic copy of P3 `updK_selfA` (file `P3/EpCopyMrsA.lean`), to be merged.
+section
+variable {Z : Type} [Fl4SpecA64.StateExt Z]
+namespace Fl4ProofsA64.P3.Endp
+open Aeneas Aeneas.Std Result
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif
+open Fl4SpecA64
+theorem updK_selfAD {σ : State Z} {p : ObjRef} {o : KernelObject} (hk : σ.kheap p = some o) : updK σ p o = σ := by
+  unfold updK
+  rw [show Function.update σ.kheap p (some o) = σ.kheap from by rw [← hk, Function.update_eq_self]]
+end Fl4ProofsA64.P3.Endp
+end
+
+-- Generic copy of P3 `setObject_selfA` (file `P3/FrontEndExtraA.lean`), to be merged.
+section
+variable {Z : Type} [Fl4SpecA64.StateExt Z]
+namespace Fl4ProofsA64.P3
+open Aeneas Aeneas.Std Result
+open fl4_core_a64 Fl4ProofsA64.P1 Classical
+open Fl4SpecA64
+theorem setObject_selfAD {σ : State Z} {t : ObjRef} {o : KernelObject} (hk : σ.kheap t = some o) :
+    setObject (Z := Z) t o σ = ({((), σ)}, False) := by
+  have ho : getObject (Z := Z) t σ = ({(o, σ)}, False) := by
+    show Fl4Spec.NonDet.assertOpt (σ.kheap t) σ = _
+    rw [hk]; rfl
+  unfold setObject
+  rw [nd_bind_singleA ho, nd_bind_singleA (assert_trueA (P := aType o = aType o) rfl σ),
+    nd_bind_singleA (show Fl4Spec.NonDet.get σ = ({(σ, σ)}, False) from rfl)]
+  show ({((), { σ with kheap := Function.update σ.kheap t (some o) })}, False) = _
+  rw [← hk, Function.update_eq_self]
+end Fl4ProofsA64.P3
+end
+
+-- Generic copy of P3 `getTcb_oneA` (file `P3/FrontEndExtraA.lean`), to be merged.
+section
+variable {Z : Type} [Fl4SpecA64.StateExt Z]
+namespace Fl4ProofsA64.P3
+open Aeneas Aeneas.Std Result
+open fl4_core_a64 Fl4ProofsA64.P1 Classical
+open Fl4SpecA64
+theorem getTcb_oneAD {σ : State Z} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) :
+    Fl4Spec.NonDet.getsThe (getTcb (Z := Z) t) σ = ({(x, σ)}, False) := by
+  simp [Fl4Spec.NonDet.getsThe, getTcb, readObject, hk, Fl4Spec.NonDet.assertOpt]; rfl
+end Fl4ProofsA64.P3
+end
+
+
+-- Generic copy of P3 `asUser_getRegister_eqA` (file `P3/FrontEndExtraA.lean`), to be merged.
+section
+variable {Z : Type} [Fl4SpecA64.StateExt Z]
+namespace Fl4ProofsA64.P3
+open Aeneas Aeneas.Std Result
+open fl4_core_a64 Fl4ProofsA64.P1 Classical
+open Fl4SpecA64
+theorem asUser_getRegister_eqAD {σ : State Z} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x))
+    (r : Register) : asUser (Z := Z) t (getRegister r) σ = ({(x.tcbArch.tcbContext.userRegs r, σ)}, False) := by
+  unfold asUser
+  rw [nd_bind_singleA (getTcb_oneAD hk), nd_pure_bindA]
+  rw [nd_bind_singleA (show Fl4Spec.NonDet.selectF (σ := State Z) (getRegister r (archTcbContextGet x.tcbArch)) σ =
+      ({((x.tcbArch.tcbContext.userRegs r, archTcbContextGet x.tcbArch), σ)}, False) by
+    simp only [Fl4Spec.NonDet.selectF, getRegister, Fl4Spec.NonDet.gets]
+    ext ⟨a, b⟩ <;> simp [archTcbContextGet])]
+  dsimp only
+  rw [nd_pure_bindA]
+  have hx : ({ x with tcbArch := archTcbContextSet (archTcbContextGet x.tcbArch) x.tcbArch } : Tcb) = x := rfl
+  rw [hx, nd_bind_singleA (setObject_selfAD hk)]
+  rfl
+end Fl4ProofsA64.P3
+end
+
+-- Generic copy of P3 `copy_regs_eqA` (file `P3/EpCopyMrsA.lean`), to be merged.
+section
+variable {Z : Type} [Fl4SpecA64.StateExt Z]
+namespace Fl4ProofsA64.P3.Endp
+open Aeneas Aeneas.Std Result
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif
+open Fl4SpecA64
+/-- Copying the registers `rs` from the sender to the receiver (x86 `copy_regs_eq`). -/
+theorem copy_regs_eqAD {σ : State Z} {snd rcv : ObjRef} {xs xr : Tcb} (hne : snd ≠ rcv)
+    (hks : σ.kheap snd = some (.tcb xs)) (hkr : σ.kheap rcv = some (.tcb xr)) :
+    ∀ rs : List Register,
+      Fl4Spec.NonDet.mapM (fun r => do
+          let v ← asUser (Z := Z) snd <| getRegister r
+          asUser rcv <| setRegister r v) rs σ =
+        ({(rs.map fun _ => (), updK σ rcv (.tcb (copyRegsTcbA xr xs.tcbArch.tcbContext.userRegs rs)))}, False)
+  | [] => by
+    show (pure [] : Fl4Spec.NonDet (State Z) (List Unit)) σ = ({([], updK σ rcv (.tcb xr))}, False)
+    rw [nd_pure_apply', updK_selfAD hkr]
+  | r :: rs => by
+    unfold Fl4Spec.NonDet.mapM
+    rw [nd_bind_one' (show (do
+          let v ← asUser (Z := Z) snd <| getRegister r
+          asUser rcv <| setRegister r v) σ = ({((), updK σ rcv (.tcb (setReg xr r (xs.tcbArch.tcbContext.userRegs r))))},
+          False) by
+        rw [nd_bind_one (asUser_getRegister_eqAD hks r), asUser_setRegister_eq _ _ hkr])]
+    have hks' : (updK σ rcv (.tcb (setReg xr r (xs.tcbArch.tcbContext.userRegs r)))).kheap snd = some (.tcb xs) := by
+      simp [hne, hks]
+    have hkr' : (updK σ rcv (.tcb (setReg xr r (xs.tcbArch.tcbContext.userRegs r)))).kheap rcv =
+        some (.tcb (setReg xr r (xs.tcbArch.tcbContext.userRegs r))) := by simp
+    rw [nd_bind_one' (copy_regs_eqAD hne hks' hkr' rs)]
+    show ({_}, False) = _
+    simp only [updK, Function.update_idem]
+    rfl
+end Fl4ProofsA64.P3.Endp
+end
+
+-- Generic copy of P3 `copyMrs_noRecvBufA` (file `P3/EpCopyMrsA.lean`), to be merged.
+section
+variable {Z : Type} [Fl4SpecA64.StateExt Z]
+namespace Fl4ProofsA64.P3.Endp
+open Aeneas Aeneas.Std Result
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif
+open Fl4SpecA64
+/-- `copy_mrs` without a receive buffer (x86 `copyMrs_noRecvBuf`). -/
+theorem copyMrs_noRecvBufAD {σ : State Z} {snd rcv : ObjRef} {xs xr : Tcb} (hne : snd ≠ rcv)
+    (hks : σ.kheap snd = some (.tcb xs)) (hkr : σ.kheap rcv = some (.tcb xr)) (sbuf : Option ObjRef)
+    (n : LengthType) :
+    copyMrs (Z := Z) snd sbuf rcv none n σ =
+      ({(min n (natToLen ((msg_registers.take (unat n)).length + ([] : List Word).length)),
+        updK σ rcv (.tcb (copyRegsTcbA xr xs.tcbArch.tcbContext.userRegs (msg_registers.take (unat n)))))}, False) := by
+  unfold copyMrs
+  rw [nd_pure_bind', nd_bind_one (copy_regs_eqAD hne hks hkr _)]
+  cases sbuf <;> (dsimp only; rw [nd_pure_bind']; rfl)
+end Fl4ProofsA64.P3.Endp
+end
+
+-- Generic copy of P3 `getExtraCptrs_nilA` (file `P3/EpXferA.lean`), to be merged.
+section
+variable {Z : Type} [Fl4SpecA64.StateExt Z]
+namespace Fl4ProofsA64.P3.Endp
+open Aeneas Aeneas.Std Result
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif
+open Fl4SpecA64
+theorem getExtraCptrs_nilAD {σ : State Z} {sbuf : Option ObjRef} {mi : MessageInfo}
+    (h : sbuf = none ∨ unat mi.miExtraCaps = 0) : getExtraCptrs (Z := Z) sbuf mi σ = ({([], σ)}, False) := by
+  rcases h with rfl | h
+  · rfl
+  · cases sbuf with
+    | none => rfl
+    | some b =>
+      unfold getExtraCptrs
+      dsimp only
+      rw [h, Nat.add_zero, Nat.sub_self]
+      unfold Fl4Spec.NonDet.liftM
+      exact nd_bind_one' (show Fl4Spec.NonDet.mapM (loadWordOffs (Z := Z) b) [] σ = ({([], σ)}, False) from rfl) _
+end Fl4ProofsA64.P3.Endp
+end
+
+-- Generic copy of P3 `runE_liftE_bindA` (file `P3/EpXferA.lean`), to be merged.
+section
+variable {Z : Type} [Fl4SpecA64.StateExt Z]
+namespace Fl4ProofsA64.P3.Endp
+open Aeneas Aeneas.Std Result
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif
+open Fl4SpecA64
+theorem runE_liftE_bindAD {ε α β : Type} {m : Fl4Spec.NonDet (State Z) α}
+    {f : α → Fl4Spec.NonDetE (State Z) ε β} {s : State Z} {a : α}
+    (h : m s = ({(a, s)}, False)) : ExceptT.run (Fl4Spec.NonDetE.liftE m >>= f) s = ExceptT.run (f a) s := by
+  show Fl4Spec.NonDet.bind (Fl4Spec.NonDet.bind m (fun a => Fl4Spec.NonDet.pure (Except.ok a)))
+    (ExceptT.bindCont f) s = _
+  rw [nd_bind_one' (show Fl4Spec.NonDet.bind m (fun a => Fl4Spec.NonDet.pure (Except.ok a)) s =
+    ({(Except.ok a, s)}, False) by rw [nd_bind_one' h]; rfl)]
+  rfl
+end Fl4ProofsA64.P3.Endp
+end
+
+-- Generic copy of P3 `catch_lookupExtraCaps_nilA` (file `P3/EpXferA.lean`), to be merged.
+section
+variable {Z : Type} [Fl4SpecA64.StateExt Z]
+namespace Fl4ProofsA64.P3.Endp
+open Aeneas Aeneas.Std Result
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif
+open Fl4SpecA64
+theorem catch_lookupExtraCaps_nilAD {σ : State Z} {snd : ObjRef} {sbuf : Option ObjRef} {mi : MessageInfo}
+    (h : sbuf = none ∨ unat mi.miExtraCaps = 0) :
+    Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Z) snd sbuf mi) (fun _ => pure []) σ = ({([], σ)}, False) := by
+  have hg := getExtraCptrs_nilAD (σ := σ) h
+  unfold Fl4Spec.NonDetE.catch lookupExtraCaps
+  rw [nd_bind_one' (show ExceptT.run (Fl4Spec.NonDetE.liftE (getExtraCptrs sbuf mi) >>= fun cptrs =>
+      Fl4Spec.NonDetE.mapME (fun cptr => capFaultOnFailure (ofBl cptr) false (lookupCapAndSlot snd cptr)) cptrs) σ =
+      ({(Except.ok [], σ)}, False) by rw [runE_liftE_bindAD hg]; rfl)]
+  rfl
+end Fl4ProofsA64.P3.Endp
+end
+
+-- Generic copy of P3 `transferCaps_nilA` (file `P3/EpXferA.lean`), to be merged.
+section
+variable {Z : Type} [Fl4SpecA64.StateExt Z]
+namespace Fl4ProofsA64.P3.Endp
+open Aeneas Aeneas.Std Result
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif
+open Fl4SpecA64
+/-- `transfer_caps` without caps: the message info with no caps, the state kept (x86 `transferCaps_noRecvBuf` /
+`transferCaps_recvBuf`). -/
+theorem transferCaps_nilAD {σ : State Z} (mi : MessageInfo) (ep : Option ObjRef) (rcv : ObjRef)
+    (rbo : Option ObjRef)
+    (hsl : ∀ rb, rbo = some rb → ∃ sl, getReceiveSlots (Z := Z) rcv (some rb) σ = ({(sl, σ)}, False)) :
+    transferCaps (Z := Z) mi [] ep rcv rbo σ = ({(⟨mi.miLength, 0, 0, mi.miLabel⟩, σ)}, False) := by
+  cases rbo with
+  | none =>
+    unfold transferCaps
+    rw [nd_bind_one (show getReceiveSlots (Z := Z) rcv none σ = ({([], σ)}, False) from rfl), nd_pure_bind']
+    rfl
+  | some rb =>
+    obtain ⟨sl, hs⟩ := hsl rb rfl
+    unfold transferCaps
+    rw [nd_bind_one hs, nd_pure_bind']
+    rfl
+end Fl4ProofsA64.P3.Endp
+end
+
+-- Generic copy of P3 `getMessageInfo_eqA` (file `P3/FrontEndExtraA.lean`), to be merged.
+section
+variable {Z : Type} [Fl4SpecA64.StateExt Z]
+namespace Fl4ProofsA64.P3
+open Aeneas Aeneas.Std Result
+open fl4_core_a64 Fl4ProofsA64.P1 Classical
+open Fl4SpecA64
+theorem getMessageInfo_eqAD {σ : State Z} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) :
+    getMessageInfo (Z := Z) t σ =
+      ({(dataToMessageInfo (x.tcbArch.tcbContext.userRegs msg_info_register), σ)}, False) := by
+  unfold getMessageInfo
+  rw [nd_bind_singleA (asUser_getRegister_eqAD hk _)]; rfl
+end Fl4ProofsA64.P3
+end
+
+-- Generic copy of P3 `getCap_tcb_eqA` (file `P3/EpBufA.lean`), to be merged.
+section
+variable {Z : Type} [Fl4SpecA64.StateExt Z]
+namespace Fl4ProofsA64.P3.Endp
+open Aeneas Aeneas.Std Result
+open Fl4SpecA64
+open Fl4SpecA64 Fl4ProofsA64.P3.Notif
+open Fl4SpecA64 Fl4ProofsA64.P3.Notif Classical
+/-- `get_cap` of a TCB slot, one outcome. -/
+theorem getCap_tcb_eqAD {σ : State Z} {t : ObjRef} {x : Tcb} {idx : List Bool} {c : Cap}
+    (hk : σ.kheap t = some (.tcb x)) (hc : tcbCnodeMap x idx = some c) :
+    getCap (Z := Z) (t, idx) σ = ({(c, σ)}, False) := by
+  unfold getCap
+  dsimp only
+  rw [nd_bind_one (getObject_eq hk)]
+  dsimp only
+  erw [nd_pure_bind']
+  show Fl4Spec.NonDet.assertOpt (tcbCnodeMap x idx) σ = _
+  rw [hc]; rfl
+end Fl4ProofsA64.P3.Endp
+end
+
+-- Generic copy of P3 `lookupIpcBuffer_eqA` (file `P3/EpBufA.lean`), to be merged.
+section
+variable {Z : Type} [Fl4SpecA64.StateExt Z]
+namespace Fl4ProofsA64.P3.Endp
+open Aeneas Aeneas.Std Result
+open Fl4SpecA64
+open Fl4SpecA64 Fl4ProofsA64.P3.Notif
+open Fl4SpecA64 Fl4ProofsA64.P3.Notif Classical
+/-- **l4v `lookup_ipc_buffer` has one outcome**, `ipcBufOfA`. -/
+theorem lookupIpcBuffer_eqAD {σ : State Z} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) (b : Bool) :
+    lookupIpcBuffer (Z := Z) b t σ = ({(ipcBufOfA b x, σ)}, False) := by
+  unfold lookupIpcBuffer
+  rw [nd_bind_one (threadGet_eq _ hk), nd_pure_bind', nd_bind_one (getCap_tcb_eqAD hk (tcbCnodeMap_twoA x))]
+  unfold ipcBufOfA
+  cases hc : x.tcbIpcframe <;> try rfl
+  rename_i a
+  cases a <;> try rfl
+  rename_i p R vms d md
+  cases d <;> try rfl
+  dsimp only
+  split_ifs <;> rfl
+end Fl4ProofsA64.P3.Endp
+end
+
+-- Generic copy of P3 `doIpcTransfer_xferA` (file `P3/EpXferA.lean`), to be merged.
+section
+variable {Z : Type} [Fl4SpecA64.StateExt Z]
+namespace Fl4ProofsA64.P3.Endp
+open Aeneas Aeneas.Std Result
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif
+open Fl4SpecA64
+/-- **`do_ipc_transfer`** of a sender without fault and no extra caps (x86 `doIpcTransfer_regs` /
+`doIpcTransfer_recvBuf`): one outcome, from `copy_mrs`'s and the receive-slot lookup's. -/
+theorem doIpcTransfer_xferAD {σ : State Z} {snd rcv : ObjRef} {xs xr : Tcb}
+    (hks : σ.kheap snd = some (.tcb xs)) (hkr : σ.kheap rcv = some (.tcb xr)) (hf : xs.tcbFault = none)
+    (ep : Option ObjRef) (badge : Badge) (grant : Bool)
+    (hcaps : grant = false ∨ ipcBufOfA false xs = none ∨
+      unat (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miExtraCaps = 0)
+    {mrs : LengthType} {σc : State Z} {xc : Tcb}
+    (hcopy : copyMrs (Z := Z) snd (ipcBufOfA false xs) rcv (ipcBufOfA true xr)
+      (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miLength σ = ({(mrs, σc)}, False))
+    (hkc : σc.kheap rcv = some (.tcb xc))
+    (hsl : ∀ rb, ipcBufOfA true xr = some rb →
+      ∃ sl, getReceiveSlots (Z := Z) rcv (some rb) σc = ({(sl, σc)}, False)) :
+    doIpcTransfer (Z := Z) snd ep badge grant rcv σ =
+      ({((), updK σc rcv (.tcb (setReg (setReg xc msg_info_register (messageInfoToData
+        ⟨mrs, 0, 0, (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miLabel⟩))
+        badge_register badge)))}, False) := by
+  unfold doIpcTransfer
+  rw [nd_bind_one (lookupIpcBuffer_eqAD hkr true), nd_bind_one (threadGet_eq _ hks), hf]
+  dsimp only
+  rw [nd_bind_one (lookupIpcBuffer_eqAD hks false)]
+  unfold doNormalTransfer
+  rw [nd_bind_one (getMessageInfo_eqAD hks)]
+  have hlk : grant = true → Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Z) snd (ipcBufOfA false xs)
+      (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register))) (fun _ => pure []) σ =
+      ({([], σ)}, False) := by
+    intro hg
+    refine catch_lookupExtraCaps_nilAD ?_
+    rcases hcaps with h | h | h
+    · rw [hg] at h; cases h
+    · exact Or.inl h
+    · exact Or.inr h
+  cases grant <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
+    first | rw [nd_bind_one (hlk rfl)] | rw [nd_pure_bind']
+  all_goals
+    rw [nd_bind_one hcopy, nd_bind_one (transferCaps_nilAD _ _ _ _ hsl)]
+    unfold setMessageInfo
+    rw [nd_bind_one (asUser_setRegister_eq _ _ hkc)]
+    rw [asUser_setRegister_eq (x := setReg xc msg_info_register (messageInfoToData
+        ⟨mrs, 0, 0, (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miLabel⟩)) _ _
+        (by simp only [updK_kheap, Function.update_self])]
+    simp only [updK, Function.update_idem]
+end Fl4ProofsA64.P3.Endp
+end
 
 end

@@ -6,12 +6,12 @@ P4 (DESIGN.md §9), confidentiality **C4, the domain-schedule invocations** (`do
 `invokeDomainSet` (`setDomain`: ready-queue moves) is not in this module. No `sorry`.
 -/
 import Fl4ProofsA64.P4.ConfInvCapInsert
-import Fl4ProofsA64.P4.ConfInvSched
+import Fl4ProofsA64.P4.ConfDonate
+import Fl4ProofsA64.P4.ConfSwitch
 
 namespace Fl4ProofsA64.P4
 
 open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3
-open Fl4ProofsA64.P4.D
 open Classical
 
 noncomputable section
