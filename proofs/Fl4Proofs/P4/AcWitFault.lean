@@ -1,5 +1,5 @@
 /-
-P4 (DESIGN.md §9), X2 W9, x86: **the user-level-fault entry's integrity is not vacuous**. State: `σw = JBootQ.σ1` (the root thread running on the root SC,
+P4 (DESIGN.md §9), X2 W9, x86: **the user-level-fault and VM-fault entries' integrity is not vacuous**. State: `σw = JBootQ.σ1` (the root thread running on the root SC,
 no endpoint, notification or reply). Policy `witAagS`: the subject `true` owns every object and has only `notify` over the bystander `false`.
 Discharged concretely: `PasRefined`, `FaultPre` (`BudgetSuff` from `WClockX`; `IpcInvA` and `VfhSpecA` from the heap), and the exit `SigInv witAagS ∅`
 (the root thread has no fault handler, so the fault only sets it inactive). Named premises: `OpaqueWX`.
@@ -238,11 +238,50 @@ theorem setThreadState_unbound {σ : State Unit} {t : ObjRef} {st : ThreadState}
     exact H p tc0 htc0
   · exact H p tc (by simpa [updHeap, Function.update_of_ne e] using hh)
 
-/-- The exit state of the gated fault body: no TCB is bound to a notification. -/
-theorem σw_faultSig [X86HwP] (hc : WClockX) (ex : Fault) :
-    ∀ x ∈ (gatedBody (do
-        let thread ← NonDet.gets fun s : State Unit => s.curThread
-        handleFault thread ex) σw).1, SigInv witAagS (∅ : Set ObjRef) x.2 := by
+theorem σw_unbound {s : State Unit} (hs : s.kheap = kh1) :
+    ∀ t (tc : Tcb), s.kheap t = some (.tcb tc) → tc.tcbBoundNotification = none :=
+  fun t tc h => by rcases σw_tcbF hs h with ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> rfl
+
+/-- The root thread has no fault handler, so its fault only sets it inactive. -/
+theorem σw_handleFault_unbound {σ : State Unit} (hk : σ.kheap = kh1) (ex : Fault) {x : Unit × State Unit}
+    (g2 : x ∈ ((handleFault rT.bv ex : SMonad Unit Unit) σ).1) :
+    ∀ t (tc : Tcb), x.2.kheap t = some (.tcb tc) → tc.tcbBoundNotification = none := by
+    unfold handleFault at g2
+    obtain ⟨⟨slot, s2⟩, f1, g3⟩ := bind_mem g2
+    have e3 := pure_mem f1
+    obtain ⟨esl, es2⟩ := Prod.mk.inj e3
+    rw [esl, es2] at g3
+    obtain ⟨⟨fh, s3⟩, f2, g4⟩ := bind_mem g3
+    obtain ⟨hcap, es3⟩ := getCap_memC f2
+    have es3' : s3 = σ := es3
+    have hfh : fh = .nullCap := by
+      have : capsOfState σ (getTcbFaultHandlerPtr rT.bv) = some .nullCap := by
+        unfold capsOfState getTcbFaultHandlerPtr
+        rw [hk, kh1_rT]
+        simp [Fl4Spec.capOf, tcbCnodeMap, Function.update_apply, tcbCnodeIndex, rootTcbV, idleTcbV]
+        try decide
+      rw [this] at hcap; exact (Option.some.inj hcap).symm
+    rw [es3', hfh] at g4
+    obtain ⟨⟨sco, s4⟩, f3, g5⟩ := bind_mem g4
+    obtain ⟨tc, -, e4⟩ := threadGet_memF f3
+    have es4 : s4 = σ := (Prod.mk.inj e4).2
+    rw [es4] at g5
+    obtain ⟨⟨has, s5⟩, f4, g6⟩ := bind_mem g5
+    unfold sendFaultIpc at f4
+    have e5 := pure_mem f4
+    obtain ⟨ehas, es5⟩ := Prod.mk.inj e5
+    rw [ehas, es5] at g6
+    obtain ⟨⟨u6, s6⟩, f5, g7⟩ := bind_mem g6
+    have e7 := pure_mem g7
+    rw [e7]
+    show ∀ t tc, s6.kheap t = some (.tcb tc) → tc.tcbBoundNotification = none
+    exact setThreadState_unbound (σw_unbound hk) f5
+
+/-- The exit state of a gated body at `σw`: no TCB is bound to a notification, if the body keeps that. -/
+theorem σw_gatedSig [X86HwP] (hc : WClockX) (body : SMonad Unit Unit)
+    (hbody : ∀ τ : State Unit, τ.kheap = kh1 → τ.curThread = rT.bv → ∀ x ∈ (body τ).1,
+      ∀ t (tc : Tcb), x.2.kheap t = some (.tcb tc) → tc.tcbBoundNotification = none) :
+    ∀ x ∈ (gatedBody body σw).1, SigInv witAagS (∅ : Set ObjRef) x.2 := by
   intro x hx
   suffices hb : ∀ t tc, x.2.kheap t = some (.tcb tc) → tc.tcbBoundNotification = none by
     exact
@@ -250,8 +289,6 @@ theorem σw_faultSig [X86HwP] (hc : WClockX) (ex : Fault) :
         qb := fun n y q hn => absurd hn (Set.notMem_empty _)
         bs := fun n hn => absurd hn (Set.notMem_empty _)
         bnd := fun t tc n hk h => by rw [hb t tc hk] at h; cases h }
-  have base : ∀ s : State Unit, s.kheap = kh1 → ∀ t tc, s.kheap t = some (.tcb tc) → tc.tcbBoundNotification = none :=
-    fun s hs t tc h => by rcases σw_tcbF hs h with ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> rfl
   unfold gatedBody at hx
   obtain ⟨⟨u0, τ⟩, h0, h1⟩ := bind_mem hx
   obtain ⟨hk, hcur⟩ := updateTimeStamp_cur h0
@@ -280,44 +317,38 @@ theorem σw_faultSig [X86HwP] (hc : WClockX) (ex : Fault) :
     rw [es4]
     rcases when_cases g4 with ⟨-, e4⟩ | ⟨-, g6⟩
     · have : s4 = τ := (Prod.mk.inj e4).2
-      rw [this]; exact base τ hk'
-    · exact setThreadState_unbound (base τ hk') g6
+      rw [this]; exact σw_unbound hk'
+    · exact setThreadState_unbound (σw_unbound hk') g6
   · have e1 : τ1 = τ := R.2.2 hr
     rw [e1] at h4
-    obtain ⟨⟨th, s1⟩, g1, g2⟩ := bind_mem h4
-    have e2 : (th, s1) = (τ.curThread, τ) := g1
-    obtain ⟨eth, es1⟩ := Prod.mk.inj e2
-    rw [eth, es1, hcur'] at g2
-    unfold handleFault at g2
-    obtain ⟨⟨slot, s2⟩, f1, g3⟩ := bind_mem g2
-    have e3 := pure_mem f1
-    obtain ⟨esl, es2⟩ := Prod.mk.inj e3
-    rw [esl, es2] at g3
-    obtain ⟨⟨fh, s3⟩, f2, g4⟩ := bind_mem g3
-    obtain ⟨hcap, es3⟩ := getCap_memC f2
-    have es3' : s3 = τ := es3
-    have hfh : fh = .nullCap := by
-      have : capsOfState τ (getTcbFaultHandlerPtr rT.bv) = some .nullCap := by
-        unfold capsOfState getTcbFaultHandlerPtr
-        rw [hk', kh1_rT]
-        simp [Fl4Spec.capOf, tcbCnodeMap, Function.update_apply, tcbCnodeIndex, rootTcbV, idleTcbV]
-        try decide
-      rw [this] at hcap; exact (Option.some.inj hcap).symm
-    rw [es3', hfh] at g4
-    obtain ⟨⟨sco, s4⟩, f3, g5⟩ := bind_mem g4
-    obtain ⟨tc, -, e4⟩ := threadGet_memF f3
-    have es4 : s4 = τ := (Prod.mk.inj e4).2
-    rw [es4] at g5
-    obtain ⟨⟨has, s5⟩, f4, g6⟩ := bind_mem g5
-    unfold sendFaultIpc at f4
-    have e5 := pure_mem f4
-    obtain ⟨ehas, es5⟩ := Prod.mk.inj e5
-    rw [ehas, es5] at g6
-    obtain ⟨⟨u6, s6⟩, f5, g7⟩ := bind_mem g6
-    have e7 := pure_mem g7
-    rw [e7]
-    show ∀ t tc, s6.kheap t = some (.tcb tc) → tc.tcbBoundNotification = none
-    exact setThreadState_unbound (base τ hk') f5
+    exact hbody τ hk' hcur' x h4
+
+theorem σw_faultSig [X86HwP] (hc : WClockX) (ex : Fault) :
+    ∀ x ∈ (gatedBody (do
+        let thread ← NonDet.gets fun s : State Unit => s.curThread
+        handleFault thread ex) σw).1, SigInv witAagS (∅ : Set ObjRef) x.2 := by
+  refine σw_gatedSig hc _ fun τ hk hcur x hx => ?_
+  obtain ⟨⟨th, s1⟩, g1, g2⟩ := bind_mem hx
+  have e2 : (th, s1) = (τ.curThread, τ) := g1
+  obtain ⟨eth, es1⟩ := Prod.mk.inj e2
+  rw [eth, es1, hcur] at g2
+  exact σw_handleFault_unbound hk ex g2
+
+theorem σw_vmFaultSig [X86HwP] (hc : WClockX) (ft : VMFaultType) :
+    ∀ x ∈ (gatedBody (do
+        let thread ← NonDet.gets fun s : State Unit => s.curThread
+        NonDetE.catch (handleVmFault thread ft) (handleFault thread)) σw).1, SigInv witAagS (∅ : Set ObjRef) x.2 := by
+  refine σw_gatedSig hc _ fun τ hk hcur x hx => ?_
+  obtain ⟨⟨th, s1⟩, g1, g2⟩ := bind_mem hx
+  have e2 : (th, s1) = (τ.curThread, τ) := g1
+  obtain ⟨eth, es1⟩ := Prod.mk.inj e2
+  rw [eth, es1, hcur] at g2
+  unfold NonDetE.catch at g2
+  obtain ⟨⟨r, s2⟩, f1, f2⟩ := bind_mem g2
+  obtain ⟨⟨f, ef⟩, S⟩ := handleVmFault_throws _ _ _ _ f1
+  have er : r = .error f := ef
+  rw [er] at f2
+  exact σw_handleFault_unbound (S.heap.trans hk) f f2
 
 open fl4_core Fl4Proofs.P1 in
 /-- **`kernelEntryUser_integrity` is not vacuous** (module docstring). -/
@@ -329,6 +360,18 @@ theorem wit_user_integrity (O : OpaqueWX) {S : Type} {st : machine.Store S} [Law
   exact kernelEntryUser_integrity (aag := witAagS) (Sg := (∅ : Set ObjRef)) trivial trivial trivial
     ((Fl4Proofs.P3.VirtWit10.hvk_iff_agree_w).2 O.agree) n c s σw Fl4Proofs.P3.VirtWit10.nr_σ1Q (witAagS_refined _)
     (σw_faultPre O.clk) (σw_faultSig O.clk _)
+
+open fl4_core Fl4Proofs.P1 in
+/-- **`kernelEntryVmFault_integrity` is not vacuous** (same state and policy). -/
+theorem wit_vmFault_integrity (O : OpaqueWX) {S : Type} {st : machine.Store S} [LawfulStore st] {A : Type} (ad c : U64)
+    (ft : VMFaultType) (s : S) :
+    witAagS.PolicyWf ∧ PasRefined witAagS σw ∧ (witAagS.subject, Auth.control, false) ∉ witAagS.policy ∧
+      EntryIntegrityX (st := st) (A := A) witAagS (S3Ev.vmf ad c ft) s σw := by
+  haveI := O.hw
+  refine ⟨witAagS_wf, witAagS_refined _, witAagS_nontrivial, ?_⟩
+  exact kernelEntryVmFault_integrity (aag := witAagS) (Sg := (∅ : Set ObjRef)) trivial trivial trivial
+    ((Fl4Proofs.P3.VirtWit10.hvk_iff_agree_w).2 O.agree) ad c ft s σw Fl4Proofs.P3.VirtWit10.nr_σ1Q (witAagS_refined _)
+    (σw_faultPre O.clk) (σw_vmFaultSig O.clk _)
 
 end
 
