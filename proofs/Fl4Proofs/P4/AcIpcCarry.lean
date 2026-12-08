@@ -198,8 +198,8 @@ theorem Carry.inv (C : Carry σ.curThread σ σ') (I : IpcInvA σ) : IpcInvA σ'
   dv t x' dev p R mt sz md hk e hro := by
     obtain ⟨x, h0, st, rfl, _⟩ := C.tcbB t x' hk
     exact I.dv t x dev p R mt sz md h0 e hro
-  dir p y hp u hu := by
-    obtain ⟨x0, hx0, hmatch⟩ := I.dir p y ((C.ep p y).1 hp) u hu
+  dir p y hp := ⟨(I.dir p y ((C.ep p y).1 hp)).1, fun u hu => by
+    obtain ⟨x0, hx0, hmatch⟩ := (I.dir p y ((C.ep p y).1 hp)).2 u hu
     obtain ⟨st, hx', hst⟩ := C.tcbF u x0 hx0
     refine ⟨_, hx', ?_⟩
     cases y with
@@ -213,7 +213,7 @@ theorem Carry.inv (C : Carry σ.curThread σ σ') (I : IpcInvA σ) : IpcInvA σ'
       obtain ⟨d, h⟩ := hmatch
       have es : st = x0.tcbState := not_idle_keep hst (fun i => by
         rcases i with i | i | i <;> (rw [i] at h; cases h))
-      exact ⟨d, by rw [← h, es]⟩
+      exact ⟨d, by rw [← h, es]⟩⟩
   cur := by
     obtain ⟨t, sc, ht, hsc, hnq⟩ := I.cur.cur
     obtain ⟨st, ht', hst⟩ := C.tcbF _ t ht

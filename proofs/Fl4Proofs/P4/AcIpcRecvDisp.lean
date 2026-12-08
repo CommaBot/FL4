@@ -437,7 +437,7 @@ theorem receiveIpc_inv_core (hm : aag.mayEditReadyQueues) (hp : PasRefined aag �
           (cancelCaller_core hm hp I htc hst hrown hrp b3) b5
       · refine reuse t tc r htc htne (fun _ _ e => by rw [hst] at e; cases e) er s3
           (cancelReceiver_core hm hp I htc hst hrown (fun y hy hmem qs e => ?_) b3) b5
-        obtain ⟨xt, hxt, hdir⟩ := I.dir ep y hy t hmem
+        obtain ⟨xt, hxt, hdir⟩ := (I.dir ep y hy).2 t hmem
         rw [htc] at hxt
         cases hxt
         rw [e] at hdir

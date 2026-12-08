@@ -1,5 +1,5 @@
 /-
-P4 (DESIGN.md §9), S3b, AArch64: **the invocation shell** (`fl4HandleInvocationR`, debug reply off):
+P4 (DESIGN.md §9), S3b, AArch64: **the invocation shell** (`fl4HandleInvocationR`, any `reportError`):
 `handleInvocation_shell` gives `Integrity ∧ PasRefined` on every outcome (preempted ones included) from the entry facts
 at the invocation's start and `DecPost`, what the decoder and the performed invocation must give for the looked-up
 caps. It covers the capability fault, the decode-error reply, the `restart` write and the reply epilogue.
@@ -10,6 +10,7 @@ import Fl4Spec.Ext.Invocation
 import Fl4Spec.Ext.Entry
 import Fl4Proofs.P4.AcDecodeRoS3b
 import Fl4Proofs.P4.AcReplyKernelS3b
+import Fl4Proofs.P4.AcErrReplyDbg
 import Fl4Proofs.P4.AcPerformS3b
 import Fl4Proofs.P4.AcPerformArmsS3b
 import Fl4Proofs.P4.AcPerformTcbS3b
@@ -129,17 +130,14 @@ theorem restart_carry {t : Tcb} (h : σ.kheap σ.curThread = some (.tcb t)) (ho 
   exact Carry.of_setState h (Or.inr (Or.inl rfl)) ho e hc (by rw [ha])
 
 /-- The reply of a syscall error fits the message registers or the thread's buffer facts are there. -/
-theorem errReply_kept (hp : PasRefined aag σ) {t : ObjRef} (hown : aag.objAbs t = aag.subject)
+theorem errReply_kept (rep : Bool) (hp : PasRefined aag σ) {t : ObjRef} (hown : aag.objAbs t = aag.subject)
     (hb : BufFactsA σ t) (e : SyscallError) {x : Unit × State Unit}
-    (h : x ∈ ((fl4ReplyFromKernelError false t (msgFromSyscallError e) : SMonad Unit Unit) σ).1) :
-    Kept aag σ x.2 := by
-  have h' : x ∈ ((replyFromKernel t ((msgFromSyscallError e).1, (msgFromSyscallError e).2) :
-      SMonad Unit Unit) σ).1 := by
-    simpa [fl4ReplyFromKernelError] using h
-  exact replyFromKernel_own hp hown (Or.inr hb) h'
+    (h : x ∈ ((fl4ReplyFromKernelError rep t (msgFromSyscallError e) : SMonad Unit Unit) σ).1) :
+    Kept aag σ x.2 :=
+  errReplyRep_kept rep hp hown hb e h
 
 /-- **The invocation shell.** -/
-theorem handleInvocation_shell (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcInvA σ)
+theorem handleInvocation_shell (rep : Bool) (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) (I : IpcInvA σ)
     (hv : VfhSpecA σ) (hown : aag.objAbs σ.curThread = aag.subject)
     (htcb : ∃ t, σ.kheap σ.curThread = some (.tcb t) ∧ IdleSt t.tcbState) (hbuf : BufFactsA σ σ.curThread)
     (calling blocking donate first : Bool) (cptr : CapRef)
@@ -147,7 +145,7 @@ theorem handleInvocation_shell (hm : aag.mayEditReadyQueues) (hp : PasRefined aa
       (buffer : Option ObjRef), LookedUp aag σ slot cap extracaps → ∀ r s',
       (r, s') ∈ ((fl4DecodeInvocation first label args cptr slot cap extracaps buffer :
         SEMonad Unit Fl4Invocation) σ).1 → DecPost aag σ blocking calling donate r s') :
-    ∀ y ∈ ((fl4HandleInvocationR false calling blocking donate first cptr : PMonad Unit Unit) σ).1,
+    ∀ y ∈ ((fl4HandleInvocationR rep calling blocking donate first cptr : PMonad Unit Unit) σ).1,
       Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
   intro y hy
   have same : y.2 = σ → Integrity aag σ y.2 ∧ PasRefined aag y.2 := fun e => by
@@ -264,9 +262,9 @@ theorem handleInvocation_shell (hm : aag.mayEditReadyQueues) (hp : PasRefined aa
       have ey : y.2 = s' := (Prod.mk.inj e).2
       rw [ey]
       by_cases hc : calling = true
-      · have g' : (a, s') ∈ ((fl4ReplyFromKernelError false σ.curThread (msgFromSyscallError err) :
+      · have g' : (a, s') ∈ ((fl4ReplyFromKernelError rep σ.curThread (msgFromSyscallError err) :
             SMonad Unit Unit) s4).1 := by simpa [NonDet.when, hc] using g
-        have K1 := errReply_kept D.pas hown D.buf err g'
+        have K1 := errReply_kept rep D.pas hown D.buf err g'
         exact ⟨Integrity.trans K0.1 K1.1, K1.2⟩
       · have g' : (a, s') = ((), s4) := by
           have : (a, s') ∈ ((NonDet.pure () : SMonad Unit Unit) s4).1 := by
