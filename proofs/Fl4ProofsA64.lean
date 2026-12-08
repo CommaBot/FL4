@@ -3099,6 +3099,7 @@ import Fl4ProofsA64.P4.ConfTopSysC7
 import Fl4ProofsA64.P4.ConfWitDomFpu
 import Fl4ProofsA64.P4.ConfWitArchWalk
 import Fl4ProofsA64.P4.ConfWitArchChunk
+import Fl4ProofsA64.P4.ConfWitArchRetype
 import Fl4ProofsA64.P4.ConfWitRefill2
 import Fl4ProofsA64.P4.ConfWitTopC7
 import Fl4ProofsA64.P4.ConfWitTopRR7
