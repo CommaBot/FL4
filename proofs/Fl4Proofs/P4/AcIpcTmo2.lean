@@ -37,7 +37,7 @@ theorem sendWaiting {FT : Badge → ObjRef → ObjRef → Option ObjRef → SMon
     (hst : td.tcbState = .blockedOnReceive ref reply pl)
     (hal : td.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0)
     (hnw : ∀ dev p R mt sz md, td.tcbIpcframe = .archObjectCap (.pageCap dev p R mt sz md) →
-      dev = false ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
+      (vmReadOnly ⊆ R → dev = false) ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
     (hrep : aag.hasAuthToLabel {aag.subject} .reply (aag.objAbs c))
     (hres : (aag.objAbs c, .reset, aag.objAbs ref) ∈ aag.policy)
     (hsendE : (aag.objAbs c, .syncSend, aag.objAbs ref) ∈ aag.policy)
@@ -314,7 +314,7 @@ theorem fl4HandleTimeout_waiting (hm : aag.mayEditReadyQueues) {σ0 σ : State Z
     (hW : ∃ reply td pl, σ.kheap dest = some (.tcb td) ∧ td.tcbState = .blockedOnReceive ref reply pl ∧
       td.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0 ∧
       (∀ dev p R mt sz md, td.tcbIpcframe = .archObjectCap (.pageCap dev p R mt sz md) →
-        dev = false ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64) ∧
+        (vmReadOnly ⊆ R → dev = false) ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64) ∧
       (∃ a, tcbStates σ0 dest = some a ∧ canReceiveIpc a) ∧
       (∀ a, a ∈ authIpcBuffers σ dest → a ∈ authIpcBuffers σ0 dest) ∧ c ≠ dest)
     {x : Unit × State Z} (h : x ∈ ((handleTimeout c ex : SMonad Z Unit) σ).1) :

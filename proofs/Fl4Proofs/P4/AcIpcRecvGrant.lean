@@ -118,7 +118,7 @@ theorem recvTail_grant (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) {t
     (hdon : ∀ sc, ts.tcbSchedContext = some sc → tr.tcbSchedContext = none → DonOk σ sender sc)
     (hal : tr.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0)
     (hnw : ∀ dev p R mt sz md, tr.tcbIpcframe = .archObjectCap (.pageCap dev p R mt sz md) →
-      dev = false ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
+      (vmReadOnly ⊆ R → dev = false) ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
     {x : Unit × State Z} (h : x ∈ ((recvTail thread sender ep reply : SMonad Z Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
   have hsync : (aag.objAbs sender, .syncSend, aag.objAbs ep) ∈ aag.policy :=

@@ -195,9 +195,9 @@ theorem Carry.inv (C : Carry σ.curThread σ σ') (I : IpcInvA σ) : IpcInvA σ'
   al t x' hk := by
     obtain ⟨x, h0, st, rfl, _⟩ := C.tcbB t x' hk
     exact I.al t x h0
-  dv t x' dev p R mt sz md hk e := by
+  dv t x' dev p R mt sz md hk e hro := by
     obtain ⟨x, h0, st, rfl, _⟩ := C.tcbB t x' hk
-    exact I.dv t x dev p R mt sz md h0 e
+    exact I.dv t x dev p R mt sz md h0 e hro
   dir p y hp u hu := by
     obtain ⟨x0, hx0, hmatch⟩ := I.dir p y ((C.ep p y).1 hp) u hu
     obtain ⟨st, hx', hst⟩ := C.tcbF u x0 hx0

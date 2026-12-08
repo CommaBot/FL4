@@ -84,8 +84,8 @@ theorem IpcInvA.removeHyp (I : IpcInvA σ) (r sc : ObjRef) : RemoveHyp σ r sc w
 theorem IpcCoreA.buf (I : IpcCoreA σ) {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) :
     x.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0 ∧
       ∀ dev p R mt sz md, x.tcbIpcframe = .archObjectCap (.pageCap dev p R mt sz md) →
-        dev = false ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64 := by
-  refine ⟨I.al t x hk, fun dev p R mt sz md e => ⟨I.dv t x dev p R mt sz md hk e, ?_⟩⟩
+        (vmReadOnly ⊆ R → dev = false) ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64 := by
+  refine ⟨I.al t x hk, fun dev p R mt sz md e => ⟨fun hro => I.dv t x dev p R mt sz md hk e hro, ?_⟩⟩
   refine I.k.frame (t, tcbCnodeIndex 2) dev p R mt sz md (Or.inl ⟨x, hk⟩) ?_
   unfold capsOfState
   simp only [hk]
@@ -115,7 +115,7 @@ theorem IpcInvA.donOk (I : IpcInvA σ) {c sc : ObjRef} {t : Tcb} (htc : σ.kheap
 theorem IpcInvA.buf (I : IpcInvA σ) {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) :
     x.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0 ∧
       ∀ dev p R mt sz md, x.tcbIpcframe = .archObjectCap (.pageCap dev p R mt sz md) →
-        dev = false ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64 := I.core.buf hk
+        (vmReadOnly ⊆ R → dev = false) ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64 := I.core.buf hk
 
 theorem IpcInvA.recvHead (I : IpcInvA σ) {sl : CslotPtr} {ep : ObjRef} {b : Badge} {R : CapRights}
     (hh : HolderOkA σ sl.1) (hc : capsOfState σ sl = some (.endpointCap ep b R)) {dest : ObjRef} {q : List ObjRef}

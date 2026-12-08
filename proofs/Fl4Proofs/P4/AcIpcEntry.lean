@@ -34,7 +34,7 @@ structure FaultBase {Z : Type} [StateExt Z] (thread : ObjRef) (tc : Tcb) (σ : S
       σ.kheap dest = some (.tcb td) ∧ td.tcbState = .blockedOnReceive ref reply pl ∧
       td.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0 ∧
       (∀ dev p R mt sz md, td.tcbIpcframe = .archObjectCap (.pageCap dev p R mt sz md) →
-        dev = false ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
+        (vmReadOnly ⊆ R → dev = false) ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
 
 /-- What a fault send uses of the faulting thread and of a receiver waiting at its handler (heap facts only). -/
 structure FaultHyp (thread : ObjRef) (tc : Tcb) (σ : State Z) : Prop where
@@ -47,7 +47,7 @@ structure FaultHyp (thread : ObjRef) (tc : Tcb) (σ : State Z) : Prop where
       σ.kheap dest = some (.tcb td) ∧ td.tcbState = .blockedOnReceive ref reply pl ∧
       td.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0 ∧
       (∀ dev p R mt sz md, td.tcbIpcframe = .archObjectCap (.pageCap dev p R mt sz md) →
-        dev = false ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
+        (vmReadOnly ⊆ R → dev = false) ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
 
 theorem FaultHyp.congr {thread : ObjRef} {tc : Tcb} (H : FaultHyp thread tc σ) (e : σ'.kheap = σ.kheap) :
     FaultHyp thread tc σ' where

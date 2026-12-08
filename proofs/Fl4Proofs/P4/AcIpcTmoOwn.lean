@@ -32,7 +32,7 @@ structure TmoHyp (thread : ObjRef) (tc : Tcb) (σ : State Z) : Prop where
       σ.kheap dest = some (.tcb td) ∧ td.tcbState = .blockedOnReceive ref reply pl ∧
       td.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0 ∧
       (∀ dev p R mt sz md, td.tcbIpcframe = .archObjectCap (.pageCap dev p R mt sz md) →
-        dev = false ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
+        (vmReadOnly ⊆ R → dev = false) ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
 
 /-- **`handleTimeout`** of the subject's thread. -/
 theorem fl4HandleTimeout_own (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) {c : ObjRef}

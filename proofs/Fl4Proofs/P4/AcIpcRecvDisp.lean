@@ -123,7 +123,7 @@ structure RecvFacts (thread ep : ObjRef) (tr : Tcb) (σ : State Unit) : Prop whe
   thr : σ.kheap thread = some (.tcb tr)
   al : tr.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0
   nw : ∀ dev p R mt sz md, tr.tcbIpcframe = .archObjectCap (.pageCap dev p R mt sz md) →
-    dev = false ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64
+    (vmReadOnly ⊆ R → dev = false) ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64
   head : ∀ sender q, σ.kheap ep = some (.endpoint (.sendEP (sender :: q))) → ∃ ts data,
     σ.kheap sender = some (.tcb ts) ∧ ts.tcbState = .blockedOnSend ep data ∧ thread ≠ sender ∧
     ∀ sc, ts.tcbSchedContext = some sc → DonOk σ sender sc ∧ tr.tcbSchedContext ≠ some sc

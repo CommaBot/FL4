@@ -159,7 +159,7 @@ structure RecvHyp (aag : PASX L) (thread ep sender : ObjRef) (reply : Option Obj
   don : ∀ sc, ts.tcbSchedContext = some sc → tr.tcbSchedContext = none → DonOk σ sender sc
   al : tr.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0
   nw : ∀ dev p R mt sz md, tr.tcbIpcframe = .archObjectCap (.pageCap dev p R mt sz md) →
-    dev = false ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64
+    (vmReadOnly ⊆ R → dev = false) ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64
 
 theorem recvTail_integrity (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) {thread ep sender : ObjRef}
     {reply : Option ObjRef} {data : SenderPayload} {ts tr : Tcb}

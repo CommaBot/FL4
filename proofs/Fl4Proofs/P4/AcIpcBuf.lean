@@ -69,7 +69,7 @@ theorem lookupIpcBuffer_recv' {σ : State Z} {t : ObjRef} {x : Option ObjRef × 
     (h : x ∈ ((lookupIpcBuffer true t : SMonad Z (Option ObjRef)) σ).1) {tcb : Tcb}
     (hk : σ.kheap t = some (.tcb tcb)) (hal : tcb.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0)
     (hnw : ∀ p R sz dev md mt, tcb.tcbIpcframe = .archObjectCap (.pageCap dev p R mt sz md) →
-      dev = false ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64) :
+      (vmReadOnly ⊆ R → dev = false) ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64) :
     x.2 = σ ∧ ∀ b, x.1 = some b → b.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧
       ptrRange b msgAlignBits ⊆ authIpcBuffers σ t ∧
       (PasRefined aag σ → ∀ a ∈ ptrRange b msgAlignBits, (aag.objAbs t, .write, aag.objAbs a) ∈ aag.policy) := by
@@ -113,7 +113,16 @@ theorem lookupIpcBuffer_recv' {σ : State Z} {t : ObjRef} {x : Option ObjRef × 
       cases ac with
       | pageCap dev p R mt vms md =>
         cases dev with
-        | true => exact absurd (hnw p R vms true md mt hfr).1 (by decide)
+        | true =>
+          by_cases hR : vmReadWrite ⊆ R ∨ vmReadOnly ⊆ R ∧ ¬(true : Bool) = true
+          · have hRO : vmReadOnly ⊆ R := by
+              rcases hR with h | ⟨h, _⟩
+              · exact fun a ha => h (by simp [vmReadWrite, vmReadOnly] at ha ⊢; simp [ha])
+              · exact h
+            exact absurd ((hnw p R vms true md mt hfr).1 hRO) (by decide)
+          · dsimp only at h3
+            rw [if_neg hR] at h3
+            exact (none_case h3).elim
         | false =>
           dsimp only at h3
           by_cases hR : vmReadWrite ⊆ R ∨ vmReadOnly ⊆ R ∧ ¬(true : Bool) = true
@@ -158,7 +167,7 @@ theorem lookupIpcBuffer_recv {σ : State Z} (hp : PasRefined aag σ) {t : ObjRef
     (h : x ∈ ((lookupIpcBuffer true t : SMonad Z (Option ObjRef)) σ).1) {tcb : Tcb}
     (hk : σ.kheap t = some (.tcb tcb)) (hal : tcb.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0)
     (hnw : ∀ p R sz dev md mt, tcb.tcbIpcframe = .archObjectCap (.pageCap dev p R mt sz md) →
-      dev = false ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64) :
+      (vmReadOnly ⊆ R → dev = false) ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64) :
     x.2 = σ ∧ ∀ b, x.1 = some b → b.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧
       ptrRange b msgAlignBits ⊆ authIpcBuffers σ t ∧
       ∀ a ∈ ptrRange b msgAlignBits, (aag.objAbs t, .write, aag.objAbs a) ∈ aag.policy :=

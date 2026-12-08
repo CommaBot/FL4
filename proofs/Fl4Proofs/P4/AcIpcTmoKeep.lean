@@ -332,7 +332,7 @@ def TmoFacts (σ : State Z) (t : Tcb) (fault : Option Fault) : Prop :=
         σ.kheap dest = some (.tcb td) ∧ td.tcbState = .blockedOnReceive ref reply pl ∧
         td.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0 ∧
         (∀ dev p R mt sz md, td.tcbIpcframe = .archObjectCap (.pageCap dev p R mt sz md) →
-          dev = false ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
+          (vmReadOnly ⊆ R → dev = false) ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
 
 /-- No timeout fault follows: nothing is needed. -/
 theorem TmoFacts.of_no {t : Tcb} {fault : Option Fault}
@@ -375,7 +375,7 @@ theorem tmoWait_of {c : ObjRef} {tc : Tcb} {fault : Option Fault} {σ s9 : State
     ∃ reply td pl, s9.kheap dest = some (.tcb td) ∧ td.tcbState = .blockedOnReceive ref reply pl ∧
       td.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0 ∧
       (∀ dev p R mt sz md, td.tcbIpcframe = .archObjectCap (.pageCap dev p R mt sz md) →
-        dev = false ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64) ∧
+        (vmReadOnly ⊆ R → dev = false) ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64) ∧
       (∃ a, tcbStates σ dest = some a ∧ canReceiveIpc a) ∧
       (∀ a, a ∈ authIpcBuffers s9 dest → a ∈ authIpcBuffers σ dest) ∧ c ≠ dest := by
   obtain ⟨_, hw⟩ := H hc

@@ -367,7 +367,7 @@ theorem ipcXfer_noGrant {s1 : State Z} {thread dest : ObjRef} {ep : Option ObjRe
     (hd : σ.kheap dest = some (.tcb td)) (hd1 : s1.kheap dest = some (.tcb td)) (hp1 : PasRefined aag s1)
     (hal : td.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0)
     (hnw : ∀ dev p R mt sz md, td.tcbIpcframe = .archObjectCap (.pageCap dev p R mt sz md) →
-      dev = false ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
+      (vmReadOnly ⊆ R → dev = false) ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
     (F : ObjRef → ObjRef → Option ObjRef → SMonad Z Unit)
     (hF : ∀ (B : Set ObjRef) (s : State Z) (buf : Option ObjRef) (y : Unit × State Z),
       (∀ b, buf = some b → b.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧ ptrRange b msgAlignBits ⊆ B) →

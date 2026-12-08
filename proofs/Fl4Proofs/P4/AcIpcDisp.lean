@@ -37,7 +37,7 @@ theorem sendG_recv_grant {FT : Badge → ObjRef → ObjRef → Option ObjRef →
     (hbound : donate = true → tc.tcbSchedContext ≠ none)
     (hal : td.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0)
     (hnw : ∀ dev p R mt sz md, td.tcbIpcframe = .archObjectCap (.pageCap dev p R mt sz md) →
-      dev = false ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
+      (vmReadOnly ⊆ R → dev = false) ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
     {x : Unit × State Z}
     (h : x ∈ ((sendG FT block call badge true cgr donate thread ep : SMonad Z Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
@@ -147,7 +147,7 @@ theorem sendG_recv_noGrant {FT : Badge → ObjRef → ObjRef → Option ObjRef �
     (H : SendHyp aag call false cgr donate thread ep dest reply tc td σ)
     (hal : td.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0)
     (hnw : ∀ dev p R mt sz md, td.tcbIpcframe = .archObjectCap (.pageCap dev p R mt sz md) →
-      dev = false ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
+      (vmReadOnly ⊆ R → dev = false) ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
     {x : Unit × State Z}
     (h : x ∈ ((sendG FT block call badge false cgr donate thread ep : SMonad Z Unit) σ).1) :
     Integrity aag σ x.2 ∧ PasRefined aag x.2 := by
@@ -197,7 +197,7 @@ structure DispBase (thread ep : ObjRef) (tc : Tcb) (σ : State Z) : Prop where
     σ.kheap dest = some (.tcb td) ∧ td.tcbState = .blockedOnReceive ep reply pl ∧ thread ≠ dest ∧
     td.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0 ∧
     (∀ dev p R mt sz md, td.tcbIpcframe = .archObjectCap (.pageCap dev p R mt sz md) →
-      dev = false ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
+      (vmReadOnly ⊆ R → dev = false) ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64)
 
 /-- `DispBase` and the donation facts (needed only when the send donates). -/
 structure DispFacts (thread ep : ObjRef) (tc : Tcb) (σ : State Z) : Prop extends DispBase thread ep tc σ where

@@ -11,11 +11,12 @@ namespace Fl4Proofs.P4
 open Fl4Spec
 open Classical
 
-/-- **[J-x86-bridge] an IPC-buffer frame cap is not a device frame** (x86 `lookupIpcBuffer` does not test `dev`, `authIpcBuffers`
+/-- **[J-x86-bridge] an IPC-buffer frame cap that the lookup can use (`vmReadOnly ⊆ R`) is not a device frame** (x86 `lookupIpcBuffer` does not test `dev`, `authIpcBuffers`
 needs a non-device frame). The kernel enforces it at `TCBConfigure` (`checkValidIPCBuffer`); P3's `BufInv` gives it only for caps
 with `vmReadOnly ⊆ R`, which is all the lookup uses (W8 derives this form or weakens the consumers' `hnw`). -/
 def IpcBufDevA {Z : Type} (σ : State Z) : Prop :=
-  ∀ t x dev p R mt sz md, σ.kheap t = some (.tcb x) → x.tcbIpcframe = .archObjectCap (.pageCap dev p R mt sz md) → dev = false
+  ∀ t x dev p R mt sz md, σ.kheap t = some (.tcb x) → x.tcbIpcframe = .archObjectCap (.pageCap dev p R mt sz md) →
+    vmReadOnly ⊆ R → dev = false
 
 /-- Every TCB's IPC buffer address is aligned to the buffer's size. -/
 def IpcBufAlignA {Z : Type} (σ : State Z) : Prop :=

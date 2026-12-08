@@ -336,7 +336,7 @@ structure ReplyHyp (aag : PASX L) (sender r c : ObjRef) (tc : Tcb) (σ : State Z
   remove : ∀ sc, scWithReply r σ = some sc → RemoveHyp σ r sc
   al : tc.tcbIpcBuffer.toNat % 2 ^ msgAlignBits = 0
   nw : ∀ dev p R mt sz md, tc.tcbIpcframe = .archObjectCap (.pageCap dev p R mt sz md) →
-    dev = false ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64
+    (vmReadOnly ⊆ R → dev = false) ∧ p.toNat + 2 ^ pageBitsForSize sz ≤ 2 ^ 64
 
 /-- **`doReplyTransfer`** without grant, with the timeout fault the caller may get. -/
 theorem fl4DoReplyTransfer_noGrant_t (hm : aag.mayEditReadyQueues) (hp : PasRefined aag σ) {sender r c : ObjRef}
