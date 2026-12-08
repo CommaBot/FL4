@@ -31,6 +31,21 @@ macro_rules
 macro_rules
   | `(tactic| tsim1) => `(tactic| refine TS.mapMx (fun _ => ?_) _)
 
+theorem TS.get_bind {α : Type} {f : State DetExt → NonDet (State DetExt) α} {f' : State Unit → NonDet (State Unit) α}
+    (h : ∀ s, TS (f s) (f' (trunc s))) : TS (NonDet.get >>= f) (NonDet.get >>= f') := by
+  intro s a t hx
+  obtain ⟨⟨s0, s1⟩, h1, h2⟩ := hx
+  obtain ⟨hs0, hs1⟩ := Prod.mk.inj (Set.mem_singleton_iff.mp h1)
+  subst hs0
+  subst hs1
+  obtain ⟨b, hab, hb⟩ := h s0 s0 a t h2
+  exact ⟨b, hab, ⟨(trunc s0, trunc s0), Set.mem_singleton _, hb⟩⟩
+
+macro_rules
+  | `(tactic| tsim1) => `(tactic| refine TS.get_bind (fun _ => TS.bind (TS.assert _) fun _ => ?_))
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact TS.gets (fun s => by simp only [isFinalCap'_trunc]))
+
 theorem TS.unless (P : Prop) [Decidable P] {m : NonDet (State DetExt) Unit} {m' : NonDet (State Unit) Unit} (h : TS m m') :
     TS (NonDet.unless P m) (NonDet.unless P m') := by
   unfold NonDet.unless
