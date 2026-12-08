@@ -5,6 +5,8 @@ P4 (DESIGN.md §9), confidentiality **C9-VCPU, stage V3b: `VcpuDom` across the s
 -/
 import Fl4ProofsA64.P4.ConfVcpuDom
 import Fl4ProofsA64.P4.ConfSchedArchFull
+import Fl4ProofsA64.P4.ConfSchedArchSw
+import Fl4ProofsA64.P4.ConfSchedArchFpu
 
 namespace Fl4ProofsA64.P4
 
@@ -63,6 +65,41 @@ theorem fpuPost_keep {σ : State DetExt} {a : ObjRef} {tcb : Tcb} {mr : MachineS
       · exact Or.inl (by simp [fpuPost, c, Function.update_of_ne e, h])
       · exact Or.inr ⟨t, t', h1, by simp [fpuPost, c, Function.update_of_ne e, h2], h3, h4⟩
   · exact Or.inl (by simp [fpuPost, c])
+
+theorem VKeep.swR {σ σ' : State DetExt} (h : SwR σ σ') : VKeep σ σ' := by
+  obtain ⟨a, mr, _, hv, _, _, rfl⟩ := h
+  exact ⟨rfl, hv, fun _ => Or.inl rfl⟩
+
+theorem lazy_keep {σ : State DetExt} {a : ObjRef} {x : Unit × State DetExt} (h : x ∈ ((lazyFpuRestore a : SMonad DetExt Unit) σ).1) : VKeep σ x.2 := by
+  have h0 := h
+  unfold lazyFpuRestore at h0
+  obtain ⟨y1, hy1, h1⟩ := bind_mem h0
+  obtain ⟨tcb, hk, e1⟩ := threadGet_memZ hy1
+  by_cases hf : TcbFlag.fpuDisabled ∈ tcb.tcbFlags
+  · rw [e1, if_pos hf] at h1
+    obtain ⟨ms, es, _⟩ := doMachineOp_mem h1
+    rw [es]; exact VKeep.mach σ ms
+  · obtain ⟨mr, e⟩ := lazyFpuOn_eval hk hf h
+    rw [e]; exact fpuPost_keep hk
+
+/-- `archSwitchToThread t` keeps `VcpuDom` when `t` is a TCB of the current domain and `VcpuLink` holds. -/
+theorem VcpuDom.archSwitch {σ : State DetExt} {t : ObjRef} {tcb : Tcb} (hk : σ.kheap t = some (.tcb tcb)) (hd : tcb.tcbDomain = σ.curDomain)
+    (hL : VcpuLink σ) (hD : VcpuDom σ) {x : Unit × State DetExt} (h : x ∈ ((archSwitchToThread t : SMonad DetExt Unit) σ).1) : VcpuDom x.2 := by
+  unfold archSwitchToThread at h
+  obtain ⟨⟨t1, s1⟩, hy1, h1⟩ := bind_mem h
+  obtain ⟨hg, hs⟩ := getsThe_mem' hy1
+  simp only at hg hs
+  have ht1 : t1 = tcb := by
+    have : getTcb t σ = some tcb := by simp [getTcb, readObject, hk]
+    rw [this] at hg
+    exact (Option.some.inj hg).symm
+  rw [hs, ht1] at h1
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  obtain ⟨y3, hy3, h3⟩ := bind_mem h2
+  have d2 : VcpuDom y2.2 := VcpuDom.switch hD (fun new e => by
+    obtain ⟨g, a1, a2⟩ := hL.1 t tcb new hk e
+    exact ⟨g, t, tcb, a1, a2, hk, hd⟩) hy2
+  exact (lazy_keep h3).dom ((VKeep.swR (setVmRoot_sw t y2.2 y3 hy3)).dom d2)
 
 end
 
