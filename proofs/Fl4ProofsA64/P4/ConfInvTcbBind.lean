@@ -138,15 +138,109 @@ theorem bindMid_ksc (σ : State DetExt) (scp t : ObjRef) (c : SchedContext) (n :
   unfold bindMid
   simp
 
-theorem schedulable_bind {σ : State DetExt} {scp t : ObjRef} {c : SchedContext} {n : Nat} {x : Tcb} (hne : scp ≠ t)
-    (hxs : x.tcbSchedContext = some scp) :
+theorem schedulable_bind {σ : State DetExt} {scp t : ObjRef} {c : SchedContext} {n : Nat} {x : Tcb} (hne : scp ≠ t) :
     schedulable t (bindMid σ scp t c n x) = true ↔ (runnable x.tcbState = true ∧ scActive c = true ∧ t ∉ σ.releaseQueue) := by
   have k := bindMid_kt (σ := σ) (c := c) (n := n) hne
   have s := bindMid_ksc σ scp t c n x
   have e : (bindMid σ scp t c n x).releaseQueue = σ.releaseQueue := rfl
-  simp [schedulable, optPred, optMapSome, optMap, tcbsOf, tcbsOfKh, scsOf, scsOfKh, Fl4SpecA64.tcbOf, Fl4SpecA64.scOf, k, s, e, tcbSchedContextUpdate,
-    scTcbUpdate, scActive]
-  sorry
+  have a : scActive (scTcbUpdate (fun _ => some t) c) = scActive c := rfl
+  simp [schedulable, optPred, optMapSome, optMap, tcbsOf, tcbsOfKh, scsOf, scsOfKh, Fl4SpecA64.tcbOf, Fl4SpecA64.scOf, k, s, e, a, tcbSchedContextUpdate]
+
+/-- The precondition of the bind of `t` to the context `scp`. -/
+def BindPre (scp t : ObjRef) (σ : State DetExt) : Prop :=
+  ∃ x c n, σ.kheap t = some (.tcb x) ∧ σ.kheap scp = some (.schedContext c n) ∧ x.tcbSchedContext = none ∧ c.scSporadic = false ∧ c.scRefills ≠ [] ∧
+    refillReady σ.curTime (refillHd c) = true ∧ refillSufficient 0 (refillHd c) = true ∧ NoSwitch σ
+
+theorem bindRest_eq {σ : State DetExt} {scp t : ObjRef} {c : SchedContext} {n : Nat} {x : Tcb}
+    (hxs : x.tcbSchedContext = none) (hst : scp ≠ t) (hspor : c.scSporadic = false) (hne : c.scRefills ≠ [])
+    (hr1 : refillReady σ.curTime (refillHd c) = true) (hr2 : refillSufficient 0 (refillHd c) = true) (hq : NoSwitch σ) :
+    (do ifSporadicCurScTestRefillUnblockCheck (some scp)
+        schedContextResume scp
+        let sched ← NonDet.gets (schedulable t)
+        NonDet.when sched <| do
+          tcbSchedAction tcbSchedEnqueue t
+          rescheduleRequired : SMonad DetExt Unit) (bindMid σ scp t c n x) = ({((), bindStep σ scp t c n x)}, False) := by
+  have s2 := bindMid_ksc σ scp t c n x
+  have k2 := bindMid_kt (σ := σ) (c := c) (n := n) (x := x) hst
+  have hne' : (scTcbUpdate (fun _ => some t) c).scRefills ≠ [] := hne
+  have hsp' : (scTcbUpdate (fun _ => some t) c).scSporadic = false := hspor
+  rw [nd_bind_one (ifSporadic_nopD s2 hsp')]
+  have hrs : ∀ ts, ¬(runnable ts = true ∧ scActive (scTcbUpdate (fun _ => some t) c) = true ∧
+      ¬(refillReady (bindMid σ scp t c n x).curTime (refillHd (scTcbUpdate (fun _ => some t) c)) = true ∧
+        refillSufficient 0 (refillHd (scTcbUpdate (fun _ => some t) c)) = true)) := fun ts h => h.2.2 ⟨hr1, hr2⟩
+  have hres : schedContextResume (Z := DetExt) scp (bindMid σ scp t c n x) = ({((), bindMid σ scp t c n x)}, False) := by
+    unfold schedContextResume
+    rw [nd_bind_one (getSchedContext_eq' s2)]
+    rw [nd_bind_one (show NonDet.assertOpt (scTcbUpdate (fun _ => some t) c).scTcb (bindMid σ scp t c n x) =
+      ({(t, bindMid σ scp t c n x)}, False) from rfl)]
+    rw [nd_gets_bind]
+    unfold NonDet.when
+    by_cases hS : schedulable t (bindMid σ scp t c n x) = true
+    · rw [if_pos hS, nd_bind_one (threadGet_eq _ k2), nd_bind_one (getScRefillReady_eqD s2 hne'),
+        nd_bind_one (getScRefillSufficient_eqD s2 hne' 0)]
+      split
+      · rename_i h; exact (hrs _ h).elim
+      · exact np _
+    · rw [if_neg hS]
+      exact np _
+  rw [nd_bind_one hres, nd_gets_bind]
+  unfold NonDet.when bindStep
+  by_cases hS : schedulable t (bindMid σ scp t c n x) = true
+  · rw [if_pos hS, if_pos hS]
+    rw [nd_bind_one (tcbSchedAction_eq _ (show (bindMid σ scp t c n x).kheap t = some (.tcb (tcbSchedContextUpdate (fun _ => some scp) x)) from k2))]
+    rw [rescheduleRequired_eq (σ := rqMap (bindMid σ scp t c n x) _ _ _) (fun p => hq p)]
+    rfl
+  · rw [if_neg hS, if_neg hS]
+    exact np _
+
+theorem schedContextBindTcb_eq {σ : State DetExt} {scp t : ObjRef} {c : SchedContext} {n : Nat} {x : Tcb}
+    (hk : σ.kheap t = some (.tcb x)) (hsc : σ.kheap scp = some (.schedContext c n)) (hxs : x.tcbSchedContext = none) (hspor : c.scSporadic = false)
+    (hne : c.scRefills ≠ []) (hr1 : refillReady σ.curTime (refillHd c) = true) (hr2 : refillSufficient 0 (refillHd c) = true) (hq : NoSwitch σ) :
+    schedContextBindTcb (Z := DetExt) scp t σ = ({((), bindStep σ scp t c n x)}, False) := by
+  have hst : scp ≠ t := fun e => by rw [e, hk] at hsc; cases hsc
+  unfold schedContextBindTcb
+  rw [nd_bind_one (threadSet_eq _ hk)]
+  have k1 : (updK σ t (.tcb (tcbSchedContextUpdate (fun _ => some scp) x))).kheap scp = some (.schedContext c n) := by
+    rw [updK_kheap, Function.update_of_ne hst]; exact hsc
+  rw [nd_bind_one (updateSchedContext_eq _ k1)]
+  exact bindRest_eq hxs hst hspor hne hr1 hr2 hq
+
+theorem bindMid_equiv {aag : PASA L} {l : L} {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    {scp tt : ObjRef} {c : SchedContext} {n : Nat} {x : Tcb} :
+    ReadsEquiv aag (bindMid s scp tt c n x) (bindMid t scp tt c n x) ∧ AffectsEquiv aag l (bindMid s scp tt c n x) (bindMid t scp tt c n x) := by
+  have w1 := write2_equiv hI hA tt (NonArch.tcb (tcbSchedContextUpdate (fun _ => some scp) x))
+    (NonArch.tcb (tcbSchedContextUpdate (fun _ => some scp) x)) fun _ => rfl
+  exact write2_equiv w1.1 w1.2 scp (NonArch.schedContext (scTcbUpdate (fun _ => some tt) c) n)
+    (NonArch.schedContext (scTcbUpdate (fun _ => some tt) c) n) fun _ => rfl
+
+theorem schedContextBindTcb_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    {scp tt : ObjRef} (hr : aag.canRead tt) (hsr : aag.canRead scp) (hps : BindPre scp tt s) (hpt : BindPre scp tt t) {x y : Unit × State DetExt}
+    (hx : x ∈ ((schedContextBindTcb scp tt : SMonad DetExt Unit) s).1) (hy : y ∈ ((schedContextBindTcb scp tt : SMonad DetExt Unit) t).1) :
+    ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  obtain ⟨xs, c, n, hk, hsc, hxs, hspor, hne, hr1, hr2, hq⟩ := hps
+  obtain ⟨xt, c', m, hk', hsc', hxs', hspor', hne', hr1', hr2', hq'⟩ := hpt
+  have e := kheap_eq_of_obs hI hA (Or.inl hsr : aag.canRead scp ∨ aag.canAffect l scp)
+  rw [hsc, hsc'] at e
+  simp only [Option.some.injEq, KernelObject.schedContext.injEq] at e
+  obtain ⟨rfl, rfl⟩ := e
+  obtain rfl := tcb_same hI hA hr hk hk'
+  have hst : scp ≠ tt := fun e => by rw [e, hk] at hsc; cases hsc
+  rw [schedContextBindTcb_eq hk hsc hxs hspor hne hr1 hr2 hq] at hx
+  rw [schedContextBindTcb_eq hk' hsc' hxs hspor hne hr1' hr2' hq'] at hy
+  obtain rfl := Set.mem_singleton_iff.mp hx
+  obtain rfl := Set.mem_singleton_iff.mp hy
+  have mid := bindMid_equiv (scp := scp) (tt := tt) (c := c) (n := n) (x := xs) hI hA
+  have hm := releaseQueue_mem_equiv hI hr
+  unfold bindStep
+  have iff : schedulable tt (bindMid s scp tt c n xs) = true ↔ schedulable tt (bindMid t scp tt c n xs) = true := by
+    rw [schedulable_bind hst, schedulable_bind hst]
+    exact and_congr Iff.rfl (and_congr Iff.rfl (not_congr hm))
+  by_cases hS : schedulable tt (bindMid s scp tt c n xs) = true
+  · rw [if_pos hS, if_pos (iff.1 hS)]
+    have r := rqMap_equiv mid.1 mid.2 xs.tcbDomain xs.tcbPriority (tcbSchedEnqueue tt)
+    exact ⟨r.1.schedUpd_same _, r.2.schedUpd_any _ _⟩
+  · rw [if_neg hS, if_neg (fun h => hS (iff.2 h))]
+    exact mid
 
 end
 
