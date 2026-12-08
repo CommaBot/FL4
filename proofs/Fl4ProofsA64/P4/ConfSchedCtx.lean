@@ -220,9 +220,12 @@ theorem ScEx.ite {α : Type} {p : ObjRef} {c : Prop} {d : Decidable c} {m1 m2 : 
   · rw [if_pos hc]; exact h1
   · rw [if_neg hc]; exact h2
 
+/-- Extended below, one lemma at a time. -/
+syntax "scx_ext" : tactic
+
 macro "scx" : tactic => `(tactic| repeat (first
   | exact ScEx.pure _ _ | exact ScEx.get _ | exact ScEx.update _ _ | exact ScEx.assert _ _
-  | exact ScEx.getRefillHead _ | exact ScEx.getRefillTail _
+  | exact ScEx.getRefillHead _ | exact ScEx.getRefillTail _ | scx_ext
   | (refine ScEx.bind ?_ (fun _ => ?_)) | (refine ScEx.when ?_ _) | (refine ScEx.ite ?_ ?_)))
 
 theorem headRefillOverrun_eq {σ : State DetExt} {p : ObjRef} {sc : SchedContext} {n : Nat} (u : Ticks)
@@ -259,6 +262,53 @@ theorem scEx_headInsufficientLoop (p : ObjRef) : ScEx p (headInsufficientLoop p 
     (fun _ => scEx_mergeNonoverlappingHeadRefill p) ()
   intro a σ sc n hk
   rw [refillHeadInsufficient_eq hk]
+
+macro_rules
+  | `(tactic| scx_ext) => `(tactic| first
+    | exact scEx_updateRefillHd _ _ | exact scEx_updateRefillTl _ _ | exact scEx_refillPopHead _
+    | exact scEx_headInsufficientLoop _ | exact scEx_mergeNonoverlappingHeadRefill _)
+
+theorem scEx_scheduleUsed (p : ObjRef) (new : Refill) : ScEx p (scheduleUsed p new : SMonad DetExt Unit) := by
+  unfold scheduleUsed refillFull refillAddTail getRefills; scx
+
+macro_rules | `(tactic| scx_ext) => `(tactic| exact scEx_scheduleUsed _ _)
+
+theorem scEx_chargeEntireHeadRefill (p : ObjRef) (u : Ticks) : ScEx p (chargeEntireHeadRefill p u : SMonad DetExt Ticks) := by
+  unfold chargeEntireHeadRefill refillSingle refillSize getRefills; scx
+
+macro_rules | `(tactic| scx_ext) => `(tactic| exact scEx_chargeEntireHeadRefill _ _)
+
+theorem scEx_handleOverrun (p : ObjRef) (u : Ticks) : ScEx p (handleOverrun p u : SMonad DetExt Ticks) := by
+  unfold handleOverrun
+  refine ScEx.whileLoop (fun u sc => the (if sc.scRefills = [] then none else
+    some (decide ((refillHd sc).rAmount ≤ u ∧ (refillHd sc).rTime < MAX_RELEASE_TIME))) = true) ?_ (fun a => scEx_chargeEntireHeadRefill p a) u
+  intro a σ sc n hk
+  rw [headRefillOverrun_eq a hk]
+
+macro_rules | `(tactic| scx_ext) => `(tactic| exact scEx_handleOverrun _ _)
+
+/-- The body of `refillBudgetCheck` after the current context pointer is read. -/
+def refillBudgetCheckAt (scPtr : ObjRef) (usage : Ticks) : SMonad DetExt Unit := do
+  let robin ← isRoundRobin scPtr
+  NonDet.assert (¬robin)
+  let usage' ← handleOverrun scPtr usage
+  let head ← getRefillHead scPtr
+  NonDet.when (usage' > 0 ∧ head.rTime < MAX_RELEASE_TIME) <| do
+    let sc ← getSchedContext scPtr
+    let used ← pure { rTime := head.rTime + sc.scPeriod, rAmount := usage' : Refill }
+    updateRefillHd scPtr fun r => { r with rAmount := head.rAmount - usage' }
+    updateRefillHd scPtr fun r => { r with rTime := head.rTime + usage' }
+    scheduleUsed scPtr used
+  headInsufficientLoop scPtr
+
+theorem refillBudgetCheck_eq (usage : Ticks) :
+    (refillBudgetCheck usage : SMonad DetExt Unit) = (NonDet.gets fun s : State DetExt => s.curSc) >>= fun p => refillBudgetCheckAt p usage := rfl
+
+theorem scEx_refillBudgetCheckAt (p : ObjRef) (u : Ticks) : ScEx p (refillBudgetCheckAt p u) := by
+  unfold refillBudgetCheckAt isRoundRobin; scx
+
+theorem scEx_refillResetRr (p : ObjRef) : ScEx p (refillResetRr p : SMonad DetExt Unit) := by
+  unfold refillResetRr; scx
 
 end
 end Fl4ProofsA64.P4
