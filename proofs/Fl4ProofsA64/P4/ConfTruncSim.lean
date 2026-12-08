@@ -269,7 +269,12 @@ theorem getCap_mem_iff {Z : Type} [StateExt Z] (o : ObjRef) (c : CnodeIndex) (s 
   cases hk : s.kheap o with
   | none => simp [hk, NonDet.assertOpt, NonDet.fail, Bind.bind, NonDet.bind]
   | some ko =>
-    cases ko <;> simp [hk, NonDet.assertOpt, NonDet.fail, NonDet.pure, NonDet.assert, Bind.bind, NonDet.bind, eq_comm]
+    cases ko with
+    | cnode sz cs =>
+      cases hc : cs c <;> simp [hk, hc, NonDet.assertOpt, NonDet.fail, NonDet.pure, NonDet.assert, Bind.bind, NonDet.bind, eq_comm]
+    | tcb tt =>
+      cases hc : tcbCnodeMap tt c <;> simp [hk, hc, NonDet.assertOpt, NonDet.fail, NonDet.pure, NonDet.assert, Bind.bind, NonDet.bind, eq_comm]
+    | _ => simp [hk, NonDet.assertOpt, NonDet.fail, NonDet.pure, NonDet.assert, Bind.bind, NonDet.bind, eq_comm]
 
 theorem getCap_eq_single {Z : Type} [StateExt Z] (p : CslotPtr) (s : State Z) (c : Cap) :
     ((getCap p : SMonad Z Cap) s).1 = {(c, s)} ↔ capWF s p = some c := by
@@ -393,10 +398,10 @@ theorem recDelFBZ_sim {FnD : Cap → Bool → SMonad DetExt (Cap × Cap)} {FnU :
           refine TSE.bind (TSE.pure _) fun endSlot => ?_
           refine TSE.bind (hr _) fun _ => ?_
           refine TSE.bind (TSE.liftE (tsl_getCap _)) fun newCap => ?_
-          refine TSE.bind ?_ fun _ => TSE.pure _
+          dsimp only
           split
-          · exact TSE.liftE (tsl_setCap _ _)
-          · exact TSE.assertE _
+          · exact TSE.bind (TSE.liftE (tsl_setCap _ _)) fun _ => TSE.pure _
+          · exact TSE.bind (TSE.assertE _) fun _ => TSE.pure _
     | _ => exact TSE.fail
 
 /-- **The truncation simulation of `rec_del`**: an outcome of the `DetExt` run, truncated, is an outcome of the `Unit` run from the truncated start. -/
@@ -412,8 +417,10 @@ theorem recDelBZ_trunc {FnD : Cap → Bool → SMonad DetExt (Cap × Cap)} {FnU 
     refine lfp_memA _ fun f hf => ?_
     have hr : ∀ c', TSE (g c' : PMonad DetExt (Bool × Cap)) (f c' : PMonad Unit (Bool × Cap)) := by
       intro c' s' r' t' hz
-      exact (lfp_le_prefixedA _ f hf c' (trunc s')).1 hz
-    exact recDelFBZ_sim hFn hr k t z.1 z.2 hz
+      exact ⟨r', rfl, (lfp_le_prefixedA _ f hf c' (trunc s')).1 hz⟩
+    obtain ⟨b, hb1, hb2⟩ := recDelFBZ_sim hFn hr k t z.1 z.2 hz
+    subst hb1
+    exact hb2
   exact (lfp_le_prefixedA _ g hpre c s).1 h
 
 end
