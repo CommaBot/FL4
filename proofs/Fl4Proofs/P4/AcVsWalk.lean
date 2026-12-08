@@ -241,9 +241,10 @@ theorem pageTable_clear_shrink (f : BitVec 9 → PTE) (idx : BitVec 9) :
 
 /-! ### The walk -/
 
-/-- **[J-x86-bridge?]** the tables a VSpace table points to are 4 KiB-aligned (l4v `valid_pml4e`/`valid_pdpte`/`valid_pde`). -/
+/-- The tables a table reached from the ASID table points to are 4 KiB-aligned (l4v `valid_pml4e`/`valid_pdpte`/`valid_pde`, restricted to the reached
+tables: P3 relates exactly those, `VsAligned.ofVs` in `AcVsBridge`). -/
 def VsAligned (σ : State Z) : Prop :=
-  ∀ q ko p, σ.kheap q = some ko → VsTable ko p → p.toNat % 4096 = 0
+  ∀ q ko p, VsReach σ q → σ.kheap q = some ko → VsTable ko p → p.toNat % 4096 = 0
 
 theorem slot_base {b : Nat} (hb : b = pml4Bits) {p i : ObjRef} (hp : p.toNat % 4096 = 0) (hi : i.toNat < 512) :
     (p + (i <<< wordSizeBits)) &&& ~~~(mask b : ObjRef) = p := by
@@ -377,7 +378,7 @@ structure WalkAt (aag : PASX L) (σ : State Z) (t : ObjRef) : Prop where
 
 theorem WalkAt.step {σ : State Z} (hp : PasRefined aag σ) (hal : VsAligned σ) {q : ObjRef} (hq : WalkAt aag σ q)
     {ko : KernelObject} {p : ObjRef} (hk : σ.kheap q = some ko) (ht : VsTable ko p) : WalkAt aag σ p :=
-  ⟨(owned_child hp hq.reach hk ht hq.own).1, hal q ko p hk ht, (owned_child hp hq.reach hk ht hq.own).2⟩
+  ⟨(owned_child hp hq.reach hk ht hq.own).1, hal q ko p hq.reach hk ht, (owned_child hp hq.reach hk ht hq.own).2⟩
 
 theorem returnOk_bind_mem {ε α β : Type} {a : α} {f : α → NonDetE (State Z) ε β} {σ : State Z}
     {y : Except ε β × State Z} (h : y ∈ ((NonDetE.returnOk a >>= f : NonDetE (State Z) ε β) σ).1) :

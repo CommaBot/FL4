@@ -104,6 +104,7 @@ theorem copyOne_rel {pm : ObjRef} (hal : pm.toNat % 4096 = 0) (hown : aag.objAbs
     rw [show (ucast 9 idx : BitVec 9) = idx.setWidth 9 from rfl, BitVec.toNat_setWidth]
     exact Nat.mod_eq_of_lt (by simpa using hi)
   have hnu : ¬ UserPml4 (ucast 9 idx) := by
+    have e3 : (getPml4Index pptr_base).toNat = 511 := by decide
     unfold UserPml4; rw [h9]; omega
   have hsh := pageMapL4_kernel_shrink t (ucast 9 idx) pme hnu
   rw [e]

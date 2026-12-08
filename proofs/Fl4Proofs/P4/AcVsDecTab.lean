@@ -33,9 +33,7 @@ theorem userPml4_of_le {v : VSpaceRef} (h : ¬ userVtop < v) : UserPml4 (ucast 9
     refine (Nat.and_le_left).trans ?_
     simp [BitVec.toNat_ushiftRight, pml4ShiftBits, pageBits, ptTranslationBits]
   have e2 : v.toNat >>> 39 ≤ 255 := by rw [Nat.shiftRight_eq_div_pow]; omega
-  have e3 : (getPml4Index pptr_base).toNat = 511 := by decide
   unfold UserPml4
-  rw [e3]
   simp only [ucast, BitVec.toNat_setWidth]
   omega
 
