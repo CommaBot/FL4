@@ -63,7 +63,7 @@ theorem bindScReply_eq {σ : State Unit} {sc r : ObjRef} {c : SchedContext} {n :
     refine (nd_bind_one (updateSchedContext_eq _ hsc) _).trans ?_
     have hy' : (updK σ sc (.schedContext (scRepliesUpdate (fun _ => r :: c.scReplies) c) n)).kheap r = some (.reply y) := by
       rw [updK_kheap, Function.update_of_ne rsc]; exact hy
-    rw [hc] at hy' ⊢
+    rw [hc] at hy'
     exact (setReplySc_eq' _ hy').trans rfl
   | cons r0 rs =>
     obtain ⟨r0r, y0, hy0⟩ := hs r0 rs hc
@@ -77,7 +77,7 @@ theorem bindScReply_eq {σ : State Unit} {sc r : ObjRef} {c : SchedContext} {n :
     have hy' : (updK (updK σ r0 (.reply { y0 with replySc := none })) sc
         (.schedContext (scRepliesUpdate (fun _ => r :: c.scReplies) c) n)).kheap r = some (.reply y) := by
       rw [updK_kheap, Function.update_of_ne rsc, updK_kheap, Function.update_of_ne r0r.symm]; exact hy
-    rw [hc] at hy' ⊢
+    rw [hc] at hy'
     rw [hy0']
     exact (setReplySc_eq' _ hy').trans rfl
 
