@@ -121,7 +121,7 @@ theorem jS_witQ {f : WFam} (hq : FamQ f) : WitQ (jS f) where
 theorem wit_refined {σ : State Unit} (S : WitSt σ) : PasRefined (wAag gF ExL.lo) σ := by
   have lab : ∀ x : ObjRef, x ≠ 0 → (wAag gF ExL.lo).objAbs x = ExL.lo := fun x hx => if_neg hx
   refine pasRefined_wit _ S gF_wf (fun i => ?_) (fun p hp => ?_) (fun _ _ _ => False) (fun x y a hx hy _ => ?_)
-    (fun _ _ _ _ _ _ _ => not_false) (fun _ _ _ _ _ _ _ => not_false) (fun _ _ _ _ _ _ _ => not_false) (fun _ _ _ => by simp [wAag, gF]) (fun _ _ _ _ _ _ => not_false) (fun _ _ _ _ _ _ _ => not_false) (fun _ _ _ _ _ => not_false)
+    (fun _ _ _ _ _ _ _ => not_false) (fun _ _ _ _ _ _ _ => not_false) (fun _ _ _ _ _ _ _ => not_false) (fun _ _ hx => by simp [wAag, gF, hx]) (fun _ _ _ _ _ _ => not_false) (fun _ _ _ _ _ _ _ => not_false) (fun _ _ _ _ _ => not_false)
     (fun _ _ _ _ => not_false) (fun _ _ _ _ _ _ _ _ _ _ => not_false) (fun t x ep r pl hk hst => by
       have w := S.tcb t x hk
       rw [lab t w.1, lab r (w.2.rr ep r pl hst)])
