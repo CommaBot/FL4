@@ -517,6 +517,79 @@ theorem lookupPtSlot_walk {σ : State Z} (hp : PasRefined aag σ) (hal : VsAlign
       cases e'
   · exact ⟨(lookupPdSlot_walk hp hal hv hu h1).1, fun _ h => by cases h⟩
 
+theorem aligned_mod {r : ObjRef} (h : isAligned r pml4Bits) : r.toNat % 4096 = 0 :=
+  Nat.mod_eq_zero_of_dvd (by
+    have h12 : 2 ^ pml4Bits = 4096 := by decide
+    unfold isAligned at h
+    rwa [h12] at h)
+
+/-- **`findVspaceForAsid` of an ASID of the subject** names a walked root: reached from the ASID table, aligned (`RootAlignedA`) and the
+subject's (the `lookup` edge of the policy). -/
+theorem findVspaceForAsid_walk {σ : State Z} (hp : PasRefined aag σ) (hra : RootAlignedA σ) {asid : Asid}
+    (hasid : aag.asidAbs asid = aag.subject) {y : Except LookupFailure ObjRef × State Z}
+    (h : y ∈ ((findVspaceForAsid asid : LFMonad Z ObjRef) σ).1) :
+    y.2 = σ ∧ ∀ v, y.1 = .ok v → WalkAt aag σ v := by
+  unfold findVspaceForAsid at h
+  dsimp only at h
+  rcases bindE_mem h with ⟨a0, s0, h0, h0'⟩ | ⟨e, s0, h0, rfl⟩
+  · obtain ⟨u, s', hu1, e1⟩ := liftE_mem h0
+    have hs' : s' = σ := (Prod.mk.inj hu1.2).2
+    have hs0 : s0 = σ := (Prod.mk.inj e1).2.trans hs'
+    rw [hs0] at h0'
+    rcases bindE_mem h0' with ⟨a1, s1, h1, h1'⟩ | ⟨e, s1, h1, rfl⟩
+    · obtain ⟨t, s2, hg, e2⟩ := liftE_mem h1
+      have hs1 : s1 = σ := (Prod.mk.inj e2).2.trans (Prod.mk.inj hg).2
+      have ha1 : a1 = σ.archState.x64AsidTable := (Except.ok.inj (Prod.mk.inj e2).1).trans (Prod.mk.inj hg).1
+      rw [hs1] at h1'
+      rcases bindE_mem h1' with ⟨a2, s3, h2, h3⟩ | ⟨e, s3, h2, rfl⟩
+      · obtain ⟨hae, hs3⟩ := Prod.mk.inj (returnOkE_mem h2)
+        have ha2 : a2 = a1 (asidHighBitsOf asid) := Except.ok.inj hae
+        rw [hs3] at h3
+        cases a2 with
+        | none =>
+          dsimp only at h3
+          rcases bindE_mem h3 with ⟨a4, s4, h4, h4'⟩ | ⟨e, s4, h4, rfl⟩
+          · exact absurd (throwE_mem h4) (by intro e; cases e)
+          · exact ⟨(Prod.mk.inj (throwE_mem h4)).2, fun _ hh => by cases hh⟩
+        | some ptr =>
+          dsimp only at h3
+          rcases bindE_mem h3 with ⟨a4, s4, h4, h4'⟩ | ⟨e, s4, h4, rfl⟩
+          · obtain ⟨pool, s5, h5, e5⟩ := liftE_mem h4
+            obtain ⟨hk, hs5⟩ := getAsidPool_mem h5
+            have hs4 : s4 = σ := (Prod.mk.inj e5).2.trans hs5
+            rw [hs4] at h4'
+            rcases bindE_mem h4' with ⟨a6, s6, h6, h7⟩ | ⟨e, s6, h6, rfl⟩
+            · obtain ⟨hae6, hs6⟩ := Prod.mk.inj (returnOkE_mem h6)
+              have ha6 : a6 = nativeAsidRoot (a4 (asidLowBitsOf asid)) := Except.ok.inj hae6
+              have ha4 : a4 = pool := Except.ok.inj (Prod.mk.inj e5).1
+              rw [hs6] at h7
+              cases a6 with
+              | none =>
+                have e7 := throwE_mem h7
+                rw [e7]
+                exact ⟨rfl, fun _ hh => by cases hh⟩
+              | some r =>
+                have e7 := returnOkE_mem h7
+                rw [e7]
+                refine ⟨rfl, fun v hv => ?_⟩
+                have hvr : r = v := Except.ok.inj hv
+                subst hvr
+                have htab : σ.archState.x64AsidTable (asidHighBitsOf asid) = some ptr := by rw [← ha1, ← ha2]
+                have hnat : nativeAsidRoot (pool (asidLowBitsOf asid)) = some r := by rw [← ha4, ← ha6]
+                have hpe : PoolEnt (.archObj (.asidPool pool)) r := ⟨_, hnat⟩
+                have hlk := hp.asids _ _ _ (StateAsidsToPolicy.lookup asid ptr r htab ⟨pool, hk, hnat⟩)
+                rw [hasid] at hlk
+                exact ⟨.root ptr r _ (.pool _ ptr pool htab hk) hk hpe, aligned_mod (hra _ ptr _ r htab hk hpe),
+                  (hp.wf.1 _ hlk).symm⟩
+            · exact absurd (returnOkE_mem h6) (by intro e; cases e)
+          · obtain ⟨a, s', -, e'⟩ := liftE_mem h4
+            cases e'
+      · exact ⟨(Prod.mk.inj (returnOkE_mem h2)).2, fun _ hh => by cases hh⟩
+    · obtain ⟨a, s', -, e'⟩ := liftE_mem h1
+      cases e'
+  · obtain ⟨a, s', -, e'⟩ := liftE_mem h0
+    cases e'
+
 end
 
 end Fl4Proofs.P4
