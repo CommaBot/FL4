@@ -68,6 +68,7 @@ theorem ReadsEquiv.crS {aag : PASA L} {s t : State DetExt} (h : ReadsEquiv aag s
   curTime := h.curTime
   consumedTime := h.consumedTime
   domainTime := h.domainTime
+  domSched := h.domSched
   workUnits := h.workUnits
   timeState := h.timeState
   lastMachineTime := h.lastMachineTime
