@@ -48,7 +48,7 @@ theorem decodeCnodeInvocation_sim (aag : PASA L) (l : L) {s s' : State Unit} (hp
   · -- copy / mint / move / mutate
     refine NdSimE.bind (NdSimE.returnOk _ s s') (fun _ _ => ?_)
     refine NdSimE.bind (NdSimE.returnOk _ s s') (fun _ _ => ?_)
-    refine NdSimE.bind (NdSimE.returnOk _ s s') (fun _ _ => ?_)
+    refine NdSimE.bind (NdSimE.returnOk _ s s') (fun args2 _ => ?_)
     refine NdSimE.bind (NdSimE.returnOk _ s s') (fun srcRootCap hrc => ?_)
     obtain rfl := Except.ok.inj (Prod.mk.inj (returnOkE_mem hrc)).1
     refine NdSimE.bind (ensureEmpty_sim aag l hI hA hdest) (fun _ _ => ?_)
@@ -59,8 +59,7 @@ theorem decodeCnodeInvocation_sim (aag : PASA L) (l : L) {s s' : State Unit} (hp
     refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
     refine NdSimE.bind ?_ (fun a _ => ?_)
     · generalize genInvocationType label = ty
-      generalize List.drop 2 (List.drop 2 args) = al
-      rcases al with _ | ⟨w1, _ | ⟨w2, rest⟩⟩ <;> cases ty <;> (try dsimp only) <;>
+      rcases args2 with _ | ⟨w1, _ | ⟨w2, rest⟩⟩ <;> cases ty <;> (try dsimp only) <;>
         first
         | exact NdSimE.returnOk _ s s'
         | exact NdSimE.throwError _ s s'
