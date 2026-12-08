@@ -14,6 +14,8 @@ No premises. No [J]/[P]/[W].
 import Fl4ProofsA64.P4.ConfInvCNodeMove
 import Fl4ProofsA64.P4.ConfDecodeCNode
 import Fl4ProofsA64.P4.ConfWitUnwrap
+import Fl4ProofsA64.P4.ConfWitOut
+import Fl4ProofsA64.P4.ConfWitVar
 
 namespace Fl4ProofsA64.P4
 
@@ -109,7 +111,7 @@ theorem move_witness :
     PasRefined (wAag gF ExL.lo) (mvPost nIdle) ∧ PasRefined (wAag gF ExL.lo) (mvPost nAct) ∧
     ReadsEquiv (wAag gF ExL.lo) (mvPost nIdle) (mvPost nAct) ∧ AffectsEquiv (wAag gF ExL.lo) ExL.lo (mvPost nIdle) (mvPost nAct) ∧
     mvPost nIdle ≠ mvPost nAct := by
-  obtain ⟨hR, hA, hne⟩ := jS_pair (fMv nIdle) pair_ne
+  obtain ⟨hR, hA, hne⟩ := jS_pair (fMv nIdle) (o := nIdle) (o' := nAct) pair_ne
   have rr := capMove_rr (wAag gF ExL.lo) ExL.lo hR hA (newCap := capU) (src := srcM) (dest := destM)
     (lo_owned (by decide) |> canRead_of_owned) (lo_owned (by decide) |> canRead_of_owned) rfl (mv_mem nIdle) (mv_mem nAct)
   refine ⟨wit_refined (jS_witSt (fMv_ok nIdle (ntfn_ok (Or.inl rfl)))), wit_refined (jS_witSt (fMv_ok nAct (ntfn_ok (Or.inr rfl)))),
@@ -125,7 +127,7 @@ identically in the two runs, for every label and argument list. -/
 theorem move_decode (label : Data) (args : List Data) :
     NdSimE (decodeCnodeInvocation label args (.cnodeCap 4 1 gU) [.cnodeCap 4 1 gU] : SEMonad Unit CnodeInvocation)
       (jS (fMv nIdle)) (jS (fMv nAct)) := by
-  obtain ⟨hR, hA, -⟩ := jS_pair (fMv nIdle) pair_ne
+  obtain ⟨hR, hA, -⟩ := jS_pair (fMv nIdle) (o := nIdle) (o' := nAct) pair_ne
   have hex : ∀ c ∈ [Cap.cnodeCap 4 1 gU], ∃ ptr : CslotPtr, (wAag gF ExL.lo).objAbs ptr.1 = (wAag gF ExL.lo).subject ∧
       capsOfState (jS (fMv nIdle)) ptr = some c := by
     intro c hc
