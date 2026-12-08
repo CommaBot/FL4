@@ -33,22 +33,22 @@ def cpOne (b : Bool) (xs xd : Tcb) (r : Register) : Tcb :=
     (Fl4SpecA64.sanitiseRegister b r ((archTcbContextGet xs.tcbArch).userRegs r))) xd.tcbArch }
 
 theorem copyLoop_eq {src dest : ObjRef} (hsd : src ≠ dest) (b : Bool) :
-    ∀ (rs : List Register) (σ : State Unit) (xs xd : Tcb), σ.kheap src = some (.tcb xs) → σ.kheap dest = some (.tcb xd) →
+    ∀ (rs : List Register) (σ : State DetExt) (xs xd : Tcb), σ.kheap src = some (.tcb xs) → σ.kheap dest = some (.tcb xd) →
       NonDet.mapMx (fun r => (do
-          let v ← asUser (Z := Unit) src (getRegister r)
-          asUser dest (setRegister r (Fl4SpecA64.sanitiseRegister b r v)) : SMonad Unit Unit)) rs σ =
+          let v ← asUser (Z := DetExt) src (getRegister r)
+          asUser dest (setRegister r (Fl4SpecA64.sanitiseRegister b r v)) : SMonad DetExt Unit)) rs σ =
         ({((), updK σ dest (.tcb (cpT b xs xd rs)))}, False)
   | [], σ, xs, xd, hs, hd => by
     unfold NonDet.mapMx
     have : cpT b xs xd [] = xd := rfl
-    show (pure () : SMonad Unit Unit) σ = _
+    show (pure () : SMonad DetExt Unit) σ = _
     rw [this, updK_selfA hd]
     rfl
   | r :: rs, σ, xs, xd, hs, hd => by
     unfold NonDet.mapMx
     have step : (do
-          let v ← asUser (Z := Unit) src (getRegister r)
-          asUser dest (setRegister r (Fl4SpecA64.sanitiseRegister b r v)) : SMonad Unit Unit) σ =
+          let v ← asUser (Z := DetExt) src (getRegister r)
+          asUser dest (setRegister r (Fl4SpecA64.sanitiseRegister b r v)) : SMonad DetExt Unit) σ =
         ({((), updK σ dest (.tcb (cpOne b xs xd r)))}, False) := by
       rw [nd_bind_one (asUser_read_eq hs (f := getRegister r) (a := (archTcbContextGet xs.tcbArch).userRegs r) rfl)]
       exact asUser_writeA hd (f := setRegister r (Fl4SpecA64.sanitiseRegister b r ((archTcbContextGet xs.tcbArch).userRegs r)))
@@ -75,18 +75,18 @@ def cpT2 (b : Bool) (xs T : Tcb) (ti : Bool) : Tcb := if ti then cpT b xs T gp_r
 def cpTcb (xs xd : Tcb) (tf ti : Bool) : Tcb :=
   cpT2 (decide (xd.tcbArch.tcbVcpu ≠ none)) xs (cpT1 (decide (xd.tcbArch.tcbVcpu ≠ none)) xs xd tf) ti
 
-def cpStep (σ : State Unit) (dest : ObjRef) (xs xd : Tcb) (tf ti : Bool) : State Unit :=
+def cpStep (σ : State DetExt) (dest : ObjRef) (xs xd : Tcb) (tf ti : Bool) : State DetExt :=
   if dest = σ.curThread then schedUpd (updK σ dest (.tcb (cpTcb xs xd tf ti))) .chooseNewThread
   else updK σ dest (.tcb (cpTcb xs xd tf ti))
 
-theorem frame_phase {σ : State Unit} {src dest : ObjRef} (hsd : src ≠ dest) (b : Bool) {xs xd : Tcb} (hs : σ.kheap src = some (.tcb xs))
+theorem frame_phase {σ : State DetExt} {src dest : ObjRef} (hsd : src ≠ dest) (b : Bool) {xs xd : Tcb} (hs : σ.kheap src = some (.tcb xs))
     (hd : σ.kheap dest = some (.tcb xd)) (tf : Bool) :
     (NonDet.when tf (do
         NonDet.mapMx (fun r => (do
-          let v ← asUser (Z := Unit) src (getRegister r)
-          asUser dest (setRegister r (Fl4SpecA64.sanitiseRegister b r v)) : SMonad Unit Unit)) frame_registers
+          let v ← asUser (Z := DetExt) src (getRegister r)
+          asUser dest (setRegister r (Fl4SpecA64.sanitiseRegister b r v)) : SMonad DetExt Unit)) frame_registers
         let pc ← asUser dest getRestartPC
-        asUser dest (setNextPC pc)) : SMonad Unit Unit) σ = ({((), updK σ dest (.tcb (cpT1 b xs xd tf)))}, False) := by
+        asUser dest (setNextPC pc)) : SMonad DetExt Unit) σ = ({((), updK σ dest (.tcb (cpT1 b xs xd tf)))}, False) := by
   unfold NonDet.when cpT1
   by_cases h : tf = true
   · rw [if_pos h, if_pos h]
@@ -102,11 +102,11 @@ theorem frame_phase {σ : State Unit} {src dest : ObjRef} (hsd : src ≠ dest) (
     erw [updK_selfA hd]
     rfl
 
-theorem int_phase {σ : State Unit} {src dest : ObjRef} (hsd : src ≠ dest) (b : Bool) {xs T : Tcb} (hs : σ.kheap src = some (.tcb xs))
+theorem int_phase {σ : State DetExt} {src dest : ObjRef} (hsd : src ≠ dest) (b : Bool) {xs T : Tcb} (hs : σ.kheap src = some (.tcb xs))
     (hd : σ.kheap dest = some (.tcb T)) (ti : Bool) :
     (NonDet.when ti (NonDet.mapMx (fun r => (do
-          let v ← asUser (Z := Unit) src (getRegister r)
-          asUser dest (setRegister r (Fl4SpecA64.sanitiseRegister b r v)) : SMonad Unit Unit)) gp_registers) : SMonad Unit Unit) σ =
+          let v ← asUser (Z := DetExt) src (getRegister r)
+          asUser dest (setRegister r (Fl4SpecA64.sanitiseRegister b r v)) : SMonad DetExt Unit)) gp_registers) : SMonad DetExt Unit) σ =
       ({((), updK σ dest (.tcb (cpT2 b xs T ti)))}, False) := by
   unfold NonDet.when cpT2
   by_cases h : ti = true
@@ -117,12 +117,12 @@ theorem int_phase {σ : State Unit} {src dest : ObjRef} (hsd : src ≠ dest) (b 
     rfl
 
 
-theorem copyRegisters_out {σ : State Unit} {dest src : ObjRef} {xs xd : Tcb} {tf ti : Bool} {a : ArchCopyRegisterSets} (hsd : src ≠ dest)
+theorem copyRegisters_out {σ : State DetExt} {dest src : ObjRef} {xs xd : Tcb} {tf ti : Bool} {a : ArchCopyRegisterSets} (hsd : src ≠ dest)
     (hs : σ.kheap src = some (.tcb xs)) (hd : σ.kheap dest = some (.tcb xd)) (hns : NoSwitch σ) :
-    ExceptT.run (invokeTcb (Z := Unit) (.copyRegisters dest src false false tf ti a)) σ =
+    ExceptT.run (invokeTcb (Z := DetExt) (.copyRegisters dest src false false tf ti a)) σ =
       ({(Except.ok [], cpStep σ dest xs xd tf ti)}, False) := by
   have hc : ∀ o, (updK σ dest o).curThread = σ.curThread := fun _ => rfl
-  have key : ∀ o, rescheduleRequired (Z := Unit) (updK σ dest o) = ({((), schedUpd (updK σ dest o) .chooseNewThread)}, False) :=
+  have key : ∀ o, rescheduleRequired (Z := DetExt) (updK σ dest o) = ({((), schedUpd (updK σ dest o) .chooseNewThread)}, False) :=
     fun o => rescheduleRequired_eq (fun p => hns p)
   have hs1 : (updK σ dest (.tcb (cpT1 (decide (xd.tcbArch.tcbVcpu ≠ none)) xs xd tf))).kheap src = some (.tcb xs) := by
     rw [updK_kheap, Function.update_of_ne hsd]; exact hs
@@ -132,23 +132,23 @@ theorem copyRegisters_out {σ : State Unit} {dest src : ObjRef} {xs xd : Tcb} {t
   unfold invokeTcb
   show NonDet.bind _ (fun a => NonDet.pure (Except.ok a)) σ = _
   have hm : (do
-        NonDet.when false (suspend (Z := Unit) src)
-        NonDet.when false (restart (Z := Unit) dest)
-        let sanitiseInfo ← archGetSanitiseRegisterInfo (Z := Unit) dest
+        NonDet.when false (suspend (Z := DetExt) src)
+        NonDet.when false (restart (Z := DetExt) dest)
+        let sanitiseInfo ← archGetSanitiseRegisterInfo (Z := DetExt) dest
         NonDet.when tf <| do
           NonDet.mapMx (fun r => (do
-            let v ← asUser (Z := Unit) src (getRegister r)
-            asUser dest (setRegister r (Fl4SpecA64.sanitiseRegister sanitiseInfo r v)) : SMonad Unit Unit)) frame_registers
+            let v ← asUser (Z := DetExt) src (getRegister r)
+            asUser dest (setRegister r (Fl4SpecA64.sanitiseRegister sanitiseInfo r v)) : SMonad DetExt Unit)) frame_registers
           let pc ← asUser dest getRestartPC
           asUser dest <| setNextPC pc
         NonDet.when ti <| NonDet.mapMx (fun r => (do
-            let v ← asUser (Z := Unit) src (getRegister r)
-            asUser dest (setRegister r (Fl4SpecA64.sanitiseRegister sanitiseInfo r v)) : SMonad Unit Unit)) gpRegisters
-        let cur ← NonDet.gets fun s : State Unit => s.curThread
+            let v ← asUser (Z := DetExt) src (getRegister r)
+            asUser dest (setRegister r (Fl4SpecA64.sanitiseRegister sanitiseInfo r v)) : SMonad DetExt Unit)) gpRegisters
+        let cur ← NonDet.gets fun s : State DetExt => s.curThread
         archPostModifyRegisters cur dest
         NonDet.when (dest = cur) rescheduleRequired
-        return [] : SMonad Unit (List Data)) σ = ({([], cpStep σ dest xs xd tf ti)}, False) := by
-    have wf : ∀ m : SMonad Unit Unit, NonDet.when false m = (pure () : SMonad Unit Unit) := fun m => by
+        return [] : SMonad DetExt (List Data)) σ = ({([], cpStep σ dest xs xd tf ti)}, False) := by
+    have wf : ∀ m : SMonad DetExt Unit, NonDet.when false m = (pure () : SMonad DetExt Unit) := fun m => by
       unfold NonDet.when; rw [if_neg (by decide)]; rfl
     simp only [wf]
     erw [nd_pure_bind', nd_pure_bind']
@@ -158,7 +158,7 @@ theorem copyRegisters_out {σ : State Unit} {dest src : ObjRef} {xs xd : Tcb} {t
     rw [nd_gets_bind]
     unfold archPostModifyRegisters
     erw [nd_pure_bind']
-    have hc2 : ∀ (τ : State Unit) o, (updK τ dest o).curThread = τ.curThread := fun _ _ => rfl
+    have hc2 : ∀ (τ : State DetExt) o, (updK τ dest o).curThread = τ.curThread := fun _ _ => rfl
     unfold NonDet.when cpStep cpTcb
     simp only [updK_updK, hc2]
     by_cases h : dest = σ.curThread
@@ -172,7 +172,7 @@ theorem copyRegisters_out {σ : State Unit} {dest src : ObjRef} {xs xd : Tcb} {t
 
 
 /-- **`copyRegisters` respects reads**: both threads are the subject's, so the same TCB is written. -/
-theorem copyRegisters_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+theorem copyRegisters_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     {dest src : ObjRef} (hd : aag.objAbs dest = aag.subject) (hsr : aag.objAbs src = aag.subject) {xs xd xs' xd' : Tcb}
     (hks : s.kheap src = some (.tcb xs)) (hkd : s.kheap dest = some (.tcb xd)) (hks' : t.kheap src = some (.tcb xs'))
     (hkd' : t.kheap dest = some (.tcb xd')) (tf ti : Bool) :
