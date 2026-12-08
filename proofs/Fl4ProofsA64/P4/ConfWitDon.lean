@@ -404,6 +404,125 @@ theorem sendIpc_donate_core_gen {L : Type} {aag : PASA L} {l : L} {Q : Auth → 
 context `7` to the `mid` receiver. -/
 theorem sendIpc_donate_outcome3 : DonOutcome aag3 := sendIpc_donate_core_gen A3 trivial
 
+/-! ### Item 3: the receiving heads -/
+
+theorem WitQ.donM {σ : State Unit} (Q : WitQ σ) {p : ObjRef} {x : Tcb} (hp : σ.kheap p = some (.tcb x)) (h7 : σ.kheap 7 = none)
+    (hp7 : p ≠ 7) : WitQ (donM p σ) where
+  queue := fun e q hk u hu => by
+    have he1 : e ≠ p := fun h => by subst h; rw [donM_kp hp7] at hk; cases hk
+    have he7 : e ≠ 7 := fun h => by subst h; rw [donM_k7 hp7] at hk; cases hk
+    rw [donM_kn he1 he7] at hk
+    obtain ⟨y, hy, hst⟩ := Q.queue e q hk u hu
+    by_cases hu1 : u = p
+    · subst hu1
+      rw [hp] at hy; cases hy
+      exact ⟨_, donM_kp hp7, hst⟩
+    · have hu7 : u ≠ 7 := fun h => by subst h; rw [h7] at hy; cases hy
+      exact ⟨y, by rw [donM_kn hu1 hu7]; exact hy, hst⟩
+  capEp := fun p' n cs l e b R hk hc => by
+    have hp1 : p' ≠ p := fun h => by subst h; rw [donM_kp hp7] at hk; cases hk
+    have hp7' : p' ≠ 7 := fun h => by subst h; rw [donM_k7 hp7] at hk; cases hk
+    rw [donM_kn hp1 hp7'] at hk
+    obtain ⟨q, hq⟩ := Q.capEp p' n cs l e b R hk hc
+    have he1 : e ≠ p := fun h => by subst h; rw [hp] at hq; cases hq
+    have he7 : e ≠ 7 := fun h => by subst h; rw [h7] at hq; cases hq
+    exact ⟨q, by rw [donM_kn he1 he7]; exact hq⟩
+
+theorem epCapPre_donM {L : Type} {aag : PASA L} {f : WFam} (h4 : aag.objAbs 4 = aag.objAbs 1) (hok : FamOk f) (hq : FamQ f) {p : ObjRef}
+    {x : Tcb} (hp : (jS f).kheap p = some (.tcb x)) (hp7 : p ≠ 7) (hpd : p = 1 ∨ p = 5)
+    (hr : PasRefined aag (donM p (jS f))) : EpCapPre aag 1 2 rwF (donM p (jS f)) where
+  refined := hr
+  inv := (donM_witSt (jS_witSt hok) hp hp7).invQ ((jS_witQ hq).donM hp (by simp [jS_kheap, jK]) hp7)
+  cap := by
+    have k : (donM p (jS f)).kheap 4 = some (.cnode 1 csF) := by
+      rw [donM_kn (by rcases hpd with rfl | rfl <;> decide) (by decide)]; simp [jS_kheap, jK]
+    refine ⟨(4, [false]), 0, ?_, Or.inr ⟨1, csF, k, csF_wf⟩, h4⟩
+    unfold capsOfState
+    dsimp only
+    rw [k]
+    simp [capOf, csF]
+  thread := by
+    rcases hpd with rfl | rfl
+    · exact ⟨_, donM_kp (by decide)⟩
+    · exact ⟨_, by rw [donM_kn (by decide) (by decide)]; exact k1_of f⟩
+
+theorem WitSt.of_runSw {σ : State Unit} (S : WitSt σ) {d : ObjRef} {x : Tcb} (hd : d ≠ 0) (hx : σ.kheap d = some (.tcb x))
+    (w : WitTcb x) : WitSt (runSwStep σ d (tcbAt σ d)) := by
+  have e : tcbAt σ d = x := by simp only [tcbAt, hx]
+  unfold runSwStep
+  exact swStep_witSt (S.upd d (ko := .tcb { tcbAt σ d with tcbState := .running })
+    (Or.inr (Or.inl ⟨_, rfl, hd, by rw [e]; exact witTcb_run w⟩))) _ _
+
+theorem Good.of_runSw {Q : Auth → Prop} {σ : State Unit} (G : Good Q σ) {d : ObjRef} {x : Tcb} (hx : σ.kheap d = some (.tcb x)) :
+    Good Q (runSwStep σ d (tcbAt σ d)) := by
+  have e : tcbAt σ d = x := by simp only [tcbAt, hx]
+  unfold runSwStep
+  exact (G.upd (p := d) (ko := .tcb { tcbAt σ d with tcbState := .running }) (fun y hy ep r pl => by cases hy; exact fun h => nomatch h)
+    (fun y hy => by cases hy; rw [e]; exact (G.tcb d x hx).state (fun o a m => by simp [tcbStToAuth] at m))
+    (fun h => by subst h; obtain ⟨q, hq⟩ := G.q2; rw [hx] at hq; cases hq) (fun _ => ⟨_, rfl⟩) (fun _ _ => nofun)).congr
+    (swStep_kheap _ _ _)
+
+/-- The statement of the receive-from-an-SC-owner witness, under a policy `aag`. -/
+def RecvScOutcome {L : Type} (aag : PASA L) : Prop :=
+  (∀ o, (o = nIdle ∨ o = nAct) → PasRefined aag (donM 5 (jS (fRecv plP o))) ∧ AcInvQcapA (donM 5 (jS (fRecv plP o))) ∧
+    EpCapPre aag 1 2 rwF (donM 5 (jS (fRecv plP o))) ∧ RecvScHead 1 2 5 plP 7 (donM 5 (jS (fRecv plP o)))) ∧
+  ReadsEquiv aag (donM 5 (jS (fRecv plP nIdle))) (donM 5 (jS (fRecv plP nAct))) ∧
+  donM 5 (jS (fRecv plP nIdle)) ≠ donM 5 (jS (fRecv plP nAct)) ∧
+  ∃ s' t' : State Unit,
+    ((), s') ∈ (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 rwF) true .nullCap (donM 5 (jS (fRecv plP nIdle)))).1 ∧
+    ((), t') ∈ (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 rwF) true .nullCap (donM 5 (jS (fRecv plP nAct)))).1 ∧
+    ReadsEquiv aag s' t' ∧ s'.kheap 0 = some (.notification nIdle) ∧ t'.kheap 0 = some (.notification nAct) ∧
+    PasRefined aag s' ∧ PasRefined aag t'
+
+theorem receiveIpc_sc_core_gen {L : Type} {aag : PASA L} {l : L} {Q : Auth → Prop} (A : WitAag aag l Q) (hs : Q .syncSend) :
+    RecvScOutcome aag := by
+  have hok : ∀ o, (o = nIdle ∨ o = nAct) → FamOk (fRecv plP o) := fun o ho => fRecv_ok plP o (ntfn_ok ho)
+  have Sw : ∀ o, (o = nIdle ∨ o = nAct) → WitSt (donM 5 (jS (fRecv plP o))) := fun o ho =>
+    donM_witSt (jS_witSt (hok o ho)) (k5_of _) (by decide)
+  have Gw : ∀ o, (o = nIdle ∨ o = nAct) → Good Q (donM 5 (jS (fRecv plP o))) := fun o ho =>
+    (jS_good (Q := Q) (f := fRecv plP o) (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h) (tiF_run 1)
+      (tiF_snd plP rfl hs (fun h => by cases h))).donM (k5_of _) (by decide) (by decide)
+  have Rw : ∀ o, (o = nIdle ∨ o = nAct) → PasRefined aag (donM 5 (jS (fRecv plP o))) := fun o ho => A.refined _ (Sw o ho) (Gw o ho)
+  have post : ∀ o, (o = nIdle ∨ o = nAct) →
+      WitSt (runSwStep (rxStep (donM 5 (jS (fRecv plP o))) 1 2 5 plP.senderBadge) 5
+        (tcbAt (rxStep (donM 5 (jS (fRecv plP o))) 1 2 5 plP.senderBadge) 5)) ∧
+      Good Q (runSwStep (rxStep (donM 5 (jS (fRecv plP o))) 1 2 5 plP.senderBadge) 5
+        (tcbAt (rxStep (donM 5 (jS (fRecv plP o))) 1 2 5 plP.senderBadge) 5)) := fun o ho => by
+    have hrest := (recv_facts_g (don_recv_head plP rfl o)).rest
+    have hx5 : (rxStep (donM 5 (jS (fRecv plP o))) 1 2 5 plP.senderBadge).kheap 5 = some (.tcb { (fRecv plP o).t5 with tcbSchedContext := some 7 }) :=
+      (hrest 5 (by decide) (by decide)).trans (d5k5 _)
+    obtain ⟨S1, x1, hx1, w1⟩ := (Sw o ho).of_xfer (e := 2) (snd := 5) (rcv := 1) (d5k2 _) (d5k5 _) (d5k1 _) 5 plP.senderBadge
+    exact ⟨S1.of_runSw (by decide) hx5 (witTcb_sc ((jS_witSt (hok o ho)).tcb _ _ (k5_of _)).2 (by decide)),
+      ((Gw o ho).of_xfer (e := 2) (snd := 5) (rcv := 1) (d5k2 _) (d5k5 _) (d5k1 _) 5 plP.senderBadge).of_runSw hx5⟩
+  have P := jS_pair_gen aag l A.lsub A.hidden (fRecv plP nIdle) pair_ne
+  have D := donM_equiv P.1 P.2.1 5 (by rw [tcbAt_jS5, tcbAt_jS5])
+  have ms := receiveIpc_sc_out (don_recv_sc_head nIdle) 0 rwF true
+  have mt := receiveIpc_sc_out (don_recv_sc_head nAct) 0 rwF true
+  have ms' : ((), runSwStep (rxStep (donM 5 (jS (fRecv plP nIdle))) 1 2 5 plP.senderBadge) 5
+      (tcbAt (rxStep (donM 5 (jS (fRecv plP nIdle))) 1 2 5 plP.senderBadge) 5)) ∈
+      (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 rwF) true .nullCap (donM 5 (jS (fRecv plP nIdle)))).1 := by rw [ms]; rfl
+  have mt' : ((), runSwStep (rxStep (donM 5 (jS (fRecv plP nAct))) 1 2 5 plP.senderBadge) 5
+      (tcbAt (rxStep (donM 5 (jS (fRecv plP nAct))) 1 2 5 plP.senderBadge) 5)) ∈
+      (receiveIpc (Z := Unit) 1 (.endpointCap 2 0 rwF) true .nullCap (donM 5 (jS (fRecv plP nAct)))).1 := by rw [mt]; rfl
+  have k0 : ∀ o, (o = nIdle ∨ o = nAct) → (runSwStep (rxStep (donM 5 (jS (fRecv plP o))) 1 2 5 plP.senderBadge) 5
+      (tcbAt (rxStep (donM 5 (jS (fRecv plP o))) 1 2 5 plP.senderBadge) 5)).kheap 0 = some (.notification o) := fun o ho => by
+    have hrest := (recv_facts_g (don_recv_head plP rfl o)).rest
+    unfold runSwStep
+    rw [swStep_kheap, updK_other (by decide), hrest 0 (by decide) (by decide), donM_kn (by decide) (by decide)]
+    simp [jS_kheap, jK, fRecv, fBase]
+  refine ⟨fun o ho => ⟨Rw o ho, (Sw o ho).invQ ((jS_witQ (fRecv_q plP o)).donM (k5_of _) (by simp [jS_kheap, jK]) (by decide)),
+    epCapPre_donM A.cap4 (hok o ho) (fRecv_q plP o) (k5_of _) (by decide) (Or.inr rfl) (Rw o ho), don_recv_sc_head o⟩, D.1, ?_,
+    _, _, ms', mt', (receiveIpc_sc_reads_respects _ l 1 2 5 7 plP A.rd5 0 rwF true _ _ D.1 D.2 (don_recv_sc_head nIdle)
+      (don_recv_sc_head nAct) _ ms' _ mt').2.1, k0 nIdle (Or.inl rfl), k0 nAct (Or.inr rfl),
+    A.refined _ (post nIdle (Or.inl rfl)).1 (post nIdle (Or.inl rfl)).2, A.refined _ (post nAct (Or.inr rfl)).1 (post nAct (Or.inr rfl)).2⟩
+  intro h
+  have := congrArg (fun σ : State Unit => σ.kheap 0) h
+  rw [donM_kn (by decide) (by decide), donM_kn (by decide) (by decide)] at this
+  simp [jS_kheap, jK, fRecv, fBase] at this
+  exact pair_ne this
+
+theorem receiveIpc_sc_outcome4 : RecvScOutcome aag4 := receiveIpc_sc_core_gen A4 rfl
+
 end
 
 end Fl4ProofsA64.P4
