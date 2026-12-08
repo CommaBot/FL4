@@ -3103,6 +3103,7 @@ import Fl4ProofsA64.P4.ConfWitDomFpu
 import Fl4ProofsA64.P4.ConfWitArchWalk
 import Fl4ProofsA64.P4.ConfWitTopC8
 import Fl4ProofsA64.P4.ConfArchDecBridge
+import Fl4ProofsA64.P4.ConfArchDecBridgeC9
 import Fl4ProofsA64.P4.ConfArchDecTrunc
 import Fl4ProofsA64.P4.ConfScTailBridge
 import Fl4ProofsA64.P4.ConfScYtBridge
