@@ -85,7 +85,7 @@ theorem lR_caps {D : Word64} {o : Notification} {st : ThreadState} {sl : CslotPt
   · rw [hk] at h
     rcases lR_obj hk with ⟨e1, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨e1, rfl⟩ | ⟨-, rfl⟩
     · simp only [capOf, tcbCnodeMap, Function.update_apply] at h
-      split_ifs at h <;> simp_all [tL, tLc, tLf, tLo, tcbF, defaultTcb, ExtTcb.default]
+      split_ifs at h <;> simp_all [tL, tLc, tLo, tcbF, defaultTcb, ExtTcb.default]
     · simp [capOf] at h
     · simp [capOf] at h
     · simp only [capOf, csF] at h
@@ -115,18 +115,18 @@ theorem lR_objs {D : Word64} {o : Notification} {st : ThreadState} (hst : st = .
     · simp [hq] at h1
     · obtain ⟨-, rfl⟩ := tc _ _ hq
       obtain rfl : (tL st).tcbState = sx := by simpa [hq] using h1
-      rcases hst with rfl | rfl <;> simp [tcbStToAuth, tL, tLc, tLf, tLo, tcbF, defaultTcb] at h2
-  · obtain ⟨-, rfl⟩ := tc _ _ hz; simp [tL, tLc, tLf, tLo, tcbF, defaultTcb] at hb
+      rcases hst with rfl | rfl <;> simp [tcbStToAuth, tL, tLc, tLo, tcbF, defaultTcb] at h2
+  · obtain ⟨-, rfl⟩ := tc _ _ hz; simp [tL, tLc, tLo, tcbF, defaultTcb] at hb
   · exact absurd hc (cdn _ _)
   · exact absurd hc (cdn _ _)
-  · obtain ⟨-, rfl⟩ := tc _ _ hz; simp [tL, tLc, tLf, tLo, tcbF, defaultTcb, defaultArchTcb] at hv
+  · obtain ⟨-, rfl⟩ := tc _ _ hz; simp [tL, tLc, tLo, tcbF, defaultTcb, defaultArchTcb] at hv
   · exact absurd rfl ((na hk).1 _)
-  · obtain ⟨-, rfl⟩ := tc _ _ hz; simp [tL, tLc, tLf, tLo, tcbF, defaultTcb, ExtTcb.default] at hv
+  · obtain ⟨-, rfl⟩ := tc _ _ hz; simp [tL, tLc, tLo, tcbF, defaultTcb, ExtTcb.default] at hv
   · exact absurd rfl ((na hk).1 _)
   · rcases lR_obj hk with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨rfl, e⟩ <;> cases e
     simp [scT] at hs; exact ⟨by simp [LoS], by simp [LoS, ← hs]⟩
   · obtain ⟨rfl, rfl⟩ := tc _ _ hz
-    simp [tL, tLc, tLf, tLo, tcbF, defaultTcb] at hs; exact ⟨by simp [LoS, ← hs], by simp [LoS]⟩
+    simp [tL, tLc, tLo, tcbF, defaultTcb] at hs; exact ⟨by simp [LoS, ← hs], by simp [LoS]⟩
   · rcases lR_obj hk with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ <;> cases e
     rw [ho] at hs; cases hs
   · obtain ⟨-, hc'⟩ := lR_caps hc
@@ -231,7 +231,7 @@ theorem front_L {σ : State DetExt} (hk1 : σ.kheap 1 = some (.tcb (tLc cU))) (h
     (frontM 1 cp0 mL : FMonad DetExt (CslotPtr × Cap × List (Cap × CslotPtr) × Option ObjRef)).run σ = ({(.ok aL, σ)}, False) := by
   have hl1 := lcs_okD (ofBl (dataToCptr 0)) (hr_L hk1) (hgc_L hk4)
   have hb : lookupIpcBuffer (Z := DetExt) false 1 σ = ({(none, σ)}, False) := by
-    rw [lookupIpcBuffer_eqAD hk1 false]; simp [ipcBufOfA, tLc, tLf, tLo, tcbF, defaultTcb]
+    rw [lookupIpcBuffer_eqAD hk1 false]; simp [ipcBufOfA, tLc, tLo, tcbF, defaultTcb]
   have hg : getExtraCptrs (Z := DetExt) none mL σ = ({([], σ)}, False) := rfl
   have hl : (lookupExtraCaps (Z := DetExt) 1 none mL).run σ = ({(.ok [], σ)}, False) := by
     unfold lookupExtraCaps
@@ -266,7 +266,7 @@ theorem sch_L {σ : State DetExt} (h : TmS cU σ) {st : ThreadState} (hst : st =
   have hq : (updK σ 1 (.tcb (tL st))).releaseQueue = [] := h.rq
   have h7' : σ.kheap 7#64 = some (.schedContext scT 0) := h.k7
   simp only [schedulable, optPred, optMapSome, optMap, tcbsOf, tcbsOfKh, Fl4SpecA64.tcbOf, scsOf, scsOfKh, Fl4SpecA64.scOf, h1, hq]
-  rcases hst with rfl | rfl <;> simp [runnable, scActive, activeSc, scT, tL, tLc, tLf, tLo, tcbF, h7, h7']
+  rcases hst with rfl | rfl <;> simp [runnable, scActive, activeSc, scT, tL, tLc, tLo, tcbF, h7, h7']
 
 theorem stsAct_id {σ : State DetExt} {t : ObjRef} (h : schedulable t σ = true) : stsAct σ t = σ := by
   unfold stsAct; rw [if_neg (fun hh => hh.2.2 h)]
@@ -396,7 +396,7 @@ theorem cptr_L {σ : State DetExt} (L : LiveS σ) {cptr : CapRef} (hm : (cptr, �
 
 theorem hiTop_L {σ : State DetExt} (L : LiveS σ) : HiTop wAagS Kd' (fun _ _ => False) false false false false cp0 σ := by
   have hk : σ.kheap σ.curThread = some (.tcb (tLc cU)) := by rw [L.tm.cur]; exact L.tm.k1
-  have nobuf : ∀ b, ipcBufOfA false (tLc cU) = some b → False := fun b hb => by simp [ipcBufOfA, tLc, tLf, tLo, tcbF, defaultTcb] at hb
+  have nobuf : ∀ b, ipcBufOfA false (tLc cU) = some b → False := fun b hb => by simp [ipcBufOfA, tLc, tLo, tcbF, defaultTcb] at hb
   refine ⟨mL, ?_⟩
   exact
     { cur := rfl
