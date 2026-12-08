@@ -144,14 +144,14 @@ theorem rS_refined (st : ThreadState) (o : Notification) (hst : st = .running �
 
 /-! ### The call -/
 abbrev mS : MessageInfo := dataToMessageInfo ((tS .running).tcbArch.tcbContext.userRegs msg_info_register)
-abbrev aS : CslotPtr × Cap × List (Cap × CslotPtr) × Option ObjRef := (slotU, capS, [], none)
+abbrev aSc : CslotPtr × Cap × List (Cap × CslotPtr) × Option ObjRef := (slotU, capS, [], none)
 abbrev ivS : Invocation := .invokeSchedContext (.invokeSchedContextConsumed 7)
 def scC : SchedContext := scConsumedUpdate (fun _ => (consV scT).2) scT
 /-- Inside the call (thread `restart`) after the arm, and at the end. -/
-def rP (o : Notification) : State DetExt := updK (rS .restart o) 7 (.schedContext scC 0)
-def rF (o : Notification) : State DetExt := updK (rP o) 1 (.tcb (tS .running))
+def rPc (o : Notification) : State DetExt := updK (rS .restart o) 7 (.schedContext scC 0)
+def rF (o : Notification) : State DetExt := updK (rPc o) 1 (.tcb (tS .running))
 theorem front_S {σ : State DetExt} (hk1 : σ.kheap 1 = some (.tcb (tS .running))) (hk4 : σ.kheap 4 = some (.cnode 1 csS)) :
-    (frontM 1 cp0 mS : FMonad DetExt (CslotPtr × Cap × List (Cap × CslotPtr) × Option ObjRef)).run σ = ({(.ok aS, σ)}, False) := by
+    (frontM 1 cp0 mS : FMonad DetExt (CslotPtr × Cap × List (Cap × CslotPtr) × Option ObjRef)).run σ = ({(.ok aSc, σ)}, False) := by
   have hr : (lookupSlotForThread (Z := DetExt) 1 (dataToCptr 0)).run σ = ({(.ok (slotU, []), σ)}, False) := by
     rw [lookupSlotForThread_eqD hk1]
     show (resolveAddressBits' (Z := DetExt) (.cnodeCap 4 1 gU, dataToCptr 0)).run σ = _
@@ -174,12 +174,12 @@ theorem label_S : genInvocationType mS.miLabel = .schedContextConsumed := by
   rw [if_pos ⟨_, h.symm⟩, h]
   rfl
 theorem dec_S {σ : State DetExt} (hk1 : σ.kheap 1 = some (.tcb (tS .running))) :
-    (decStep false cp0 1 mS aS : SEMonad DetExt Invocation).run σ = ({(.ok ivS, σ)}, False) := by
+    (decStep false cp0 1 mS aSc : SEMonad DetExt Invocation).run σ = ({(.ok ivS, σ)}, False) := by
   have hal : ∀ sb, (none : Option ObjRef) = some sb → ∀ k, k < 128 → (bufAddrA sb k).toNat % 8 = 0 := fun sb h => nomatch h
   unfold decStep
   rw [run_bind_okA (run_liftEA (getMrs_eqAD hk1 none hal mS))]; try dsimp only
   unfold decodeInvocation
-  simp only [aS, capS, Bool.false_eq_true, if_false]
+  simp only [aSc, capS, Bool.false_eq_true, if_false]
   unfold decodeSchedContextInvocation
   rw [label_S]; dsimp only
   unfold NonDetE.liftME
@@ -197,15 +197,15 @@ theorem sch_S {σ : State DetExt} {st : ThreadState} {c : SchedContext} (hst : s
 theorem rS_restart (o : Notification) : updK (rS .running o) 1 (.tcb {tS .running with tcbState := .restart}) = rS .restart o := by
   unfold rS; rw [updK_updK]; rfl
 theorem perf_S (o : Notification) : (performInvocation false false false ivS : PMonad DetExt (List Data)) (rS .restart o) =
-    ({(.ok (wordsFromTime (consV scT).1), rP o)}, False) :=
-  runWP (show (returnConsumed (Z := DetExt) 7) (rS .restart o) = ({(wordsFromTime (consV scT).1, rP o)}, False) from
+    ({(.ok (wordsFromTime (consV scT).1), rPc o)}, False) :=
+  runWP (show (returnConsumed (Z := DetExt) 7) (rS .restart o) = ({(wordsFromTime (consV scT).1, rPc o)}, False) from
     returnConsumed_eq (rS_k .restart o).2.2.1)
 theorem hi_S (o : Notification) : (handleInvocation false false false false cp0 : PMonad DetExt Unit).run (rS .running o) = ({(.ok (), rF o)}, False) := by
   have k := rS_k .running o
   have e1 : stsAct (rS .restart o) 1 = rS .restart o := sch_S (Or.inr rfl) (rS_k .restart o).1 (rS_k .restart o).2.2.1 rfl rfl
-  have p1 : (rP o).kheap 1 = some (.tcb (tS .restart)) := by rw [rP, updK_kheap, Function.update_of_ne (by decide)]; exact (rS_k .restart o).1
-  have e2 : stsAct (rF o) 1 = rF o := sch_S (c := scC) (Or.inl rfl) (by simp [rF, updK_kheap]) (by simp [rF, rP, updK_kheap]) rfl rfl
-  have tail : (hiTail 1 false (wordsFromTime (consV scT).1) : SMonad DetExt Unit) (rP o) = ({((), rF o)}, False) := by
+  have p1 : (rPc o).kheap 1 = some (.tcb (tS .restart)) := by rw [rPc, updK_kheap, Function.update_of_ne (by decide)]; exact (rS_k .restart o).1
+  have e2 : stsAct (rF o) 1 = rF o := sch_S (c := scC) (Or.inl rfl) (by simp [rF, updK_kheap]) (by simp [rF, rPc, updK_kheap]) rfl rfl
+  have tail : (hiTail 1 false (wordsFromTime (consV scT).1) : SMonad DetExt Unit) (rPc o) = ({((), rF o)}, False) := by
     unfold hiTail getThreadState
     rw [nd_bind_one (threadGet_eqAD _ p1)]
     show (Fl4Spec.NonDet.when false (replyFromKernel 1 (0, wordsFromTime (consV scT).1)) >>= fun _ => setThreadState 1 .running) _ = _
@@ -220,7 +220,7 @@ theorem hi_S (o : Notification) : (handleInvocation false false false false cp0 
   try dsimp only
   unfold syscall
   rw [run_bind_okA (runWP (m := ExceptT.run (frontM 1 cp0 mS)) (front_S k.1 k.2.1))]; try dsimp only
-  rw [run_bind_okA (runWP (m := ExceptT.run (decStep false cp0 1 mS aS)) (dec_S k.1))]; try dsimp only
+  rw [run_bind_okA (runWP (m := ExceptT.run (decStep false cp0 1 mS aSc)) (dec_S k.1))]; try dsimp only
   unfold finM
   rw [run_bind_okD (runWP (setThreadState_eq .restart k.1))]; try dsimp only
   rw [rS_restart, e1]
@@ -235,10 +235,10 @@ theorem tk_S {σ : State DetExt} {st : ThreadState} {c : SchedContext} (ht : ∀
   obtain ⟨-, rfl⟩ := ht p x hp
   obtain rfl : (7 : ObjRef) = sc := Option.some.inj hs
   exact ⟨fun _ => canRead_lo (Or.inr rfl), c, 0, h7, hc⟩
-theorem rP_tcb (o : Notification) : ∀ p x, (rP o).kheap p = some (.tcb x) → p = 1 ∧ x = tS .restart := fun p x h => by
+theorem rP_tcb (o : Notification) : ∀ p x, (rPc o).kheap p = some (.tcb x) → p = 1 ∧ x = tS .restart := fun p x h => by
   by_cases hp : p = 7
-  · subst hp; simp [rP, updK_kheap] at h
-  · rw [rP, updK_kheap, Function.update_of_ne hp] at h; exact rS_tcb h
+  · subst hp; simp [rPc, updK_kheap] at h
+  · rw [rPc, updK_kheap, Function.update_of_ne hp] at h; exact rS_tcb h
 theorem hiTop_S (o : Notification) (ho : o.ntfnSc = none) : HiTopP wAagS Kd' PreS false false false false cp0 (rS .running o) := by
   have k := rS_k .running o
   have kr := rS_k .restart o
@@ -281,8 +281,8 @@ theorem hiTop_S (o : Notification) (ho : o.ntfnSc = none) : HiTopP wAagS Kd' Pre
       fin := fun a oper hf hd => by
         have hf2 : (Except.ok a, rS .running o) ∈ ((frontM 1 cp0 mS : FMonad DetExt (CslotPtr × Cap × List (Cap × CslotPtr) × Option ObjRef)).run (rS .running o)).1 := hf
         rw [front_S k.1 k.2.1] at hf2
-        obtain rfl : a = aS := Except.ok.inj (Prod.mk.inj (Set.mem_singleton_iff.mp hf2)).1
-        have hd2 : (Except.ok oper, rS .running o) ∈ ((decStep false cp0 1 mS aS : SEMonad DetExt Invocation).run (rS .running o)).1 := hd
+        obtain rfl : a = aSc := Except.ok.inj (Prod.mk.inj (Set.mem_singleton_iff.mp hf2)).1
+        have hd2 : (Except.ok oper, rS .running o) ∈ ((decStep false cp0 1 mS aSc : SEMonad DetExt Invocation).run (rS .running o)).1 := hd
         rw [dec_S k.1] at hd2
         obtain rfl : oper = ivS := Except.ok.inj (Prod.mk.inj (Set.mem_singleton_iff.mp hd2)).1
         refine ⟨_, k.1, tk_S (fun p x h => rS_tcb h) k.2.2.1 rfl, own, ⟨?_, fun y hy r hr => ?_⟩⟩
@@ -292,8 +292,8 @@ theorem hiTop_S (o : Notification) (ho : o.ntfnSc = none) : HiTopP wAagS Kd' Pre
         · change y ∈ ((performInvocation false false false ivS : PMonad DetExt (List Data)) (restartS (rS .running o) 1 (tS .running))).1 at hy
           rw [e1, perf_S] at hy
           obtain rfl := Set.mem_singleton_iff.mp hy
-          have p1 : (rP o).kheap 1 = some (.tcb (tS .restart)) := by rw [rP, updK_kheap, Function.update_of_ne (by decide)]; exact kr.1
-          exact ⟨tk_S (c := scC) (rP_tcb o) (by simp [rP, updK_kheap]) rfl, tS .restart, p1, fun p hp => (nobuf p hp).elim⟩ }
+          have p1 : (rPc o).kheap 1 = some (.tcb (tS .restart)) := by rw [rPc, updK_kheap, Function.update_of_ne (by decide)]; exact kr.1
+          exact ⟨tk_S (c := scC) (rP_tcb o) (by simp [rPc, updK_kheap]) rfl, tS .restart, p1, fun p hp => (nobuf p hp).elim⟩ }
 theorem dr_S (o : Notification) (τ : State DetExt) : DecRel wAagS (rS .running o).curThread cp0 (rS .running o) τ where
   fin sl th h := by rcases (rS_caps h).2 with h | h | h <;> simp [cU, capS] at h
   arch slot cap hl label args ci a ex hcap := by
@@ -329,7 +329,7 @@ theorem rr7_consumed_witness (hcb3 : 3 ≤ resetChunkBits) (o o' : Notification)
     show _ ∈ ((handleInvocation false false false false cp0 : PMonad DetExt Unit).run (rS .running o)).1
     rw [hi_S]; exact Set.mem_singleton _
   have k3 : ∀ o, (rF o).kheap 3 = some (.notification o) := fun o => by
-    rw [rF, updK_kheap, Function.update_of_ne (by decide), rP, updK_kheap, Function.update_of_ne (by decide)]; exact (rS_k .restart o).2.2.2
+    rw [rF, updK_kheap, Function.update_of_ne (by decide), rPc, updK_kheap, Function.update_of_ne (by decide)]; exact (rS_k .restart o).2.2.2
   have r := handleInvocation_rr7 wAagS ExL.lo (K := Kd') (rdCtx_rdK' wAagS_wfNI ExL.lo) ffCtx_rdK' hcb3 hKe_S (fun _ _ => False) false false false false cp0
     (fun _ _ _ _ _ _ _ _ _ h => h.elim) (rS_pair o o' hne).1 (rS_pair o o' hne).2.1 (dr_S o _) (hiTop_S o ho) (hiTop_S o' ho') _ (run o) _ (run o')
   refine ⟨wAagS_wfNI, rS_refined _ o (Or.inl rfl) ho, rS_refined _ o' (Or.inl rfl) ho', _, _, run o, run o', r.1, r.2.1, r.2.2, fun h => hne ?_⟩

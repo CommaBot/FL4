@@ -3097,7 +3097,9 @@ import Fl4ProofsA64.P4.ConfDecodeArchTop
 import Fl4ProofsA64.P4.ConfHandleInvC8
 import Fl4ProofsA64.P4.ConfTopSysC7
 import Fl4ProofsA64.P4.ConfWitDomFpu
+import Fl4ProofsA64.P4.ConfWitRefill2
 import Fl4ProofsA64.P4.ConfWitTopC7
+import Fl4ProofsA64.P4.ConfWitTopRR7
 import Fl4ProofsA64.P4.ConfWitUntypedDest
 import Fl4ProofsA64.P4.ConfInvScCtl
 import Fl4ProofsA64.P4.ConfRefill
