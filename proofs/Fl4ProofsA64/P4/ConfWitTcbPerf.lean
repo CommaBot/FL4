@@ -114,6 +114,40 @@ theorem perf_tcb_caps_wit (block call canDonate : Bool) (slot : CslotPtr) (hslot
     _, caps_none_run block call canDonate slot _, _, caps_none_run block call canDonate slot _,
     key.1, key.2.1, key.2.2, ps, pt, fun h => hne (emb_injective h)⟩
 
+
+theorem lb_mem {β : Type} {σ : State DetExt} {g : Unit → NonDetE (State DetExt) Unit β} {y : Except Unit β × State DetExt}
+    (h : y ∈ ((g ()) σ).1) : y ∈ ((NonDetE.liftE (NonDet.pure ()) >>= g : NonDetE (State DetExt) Unit β) σ).1 :=
+  ⟨(Except.ok (), σ), ⟨((), σ), rfl, rfl⟩, h⟩
+
+/-! ### `perf_tcb_sched_none`, nothing to install, set or bind -/
+
+theorem sched_none_run (block call canDonate : Bool) (slot : CslotPtr) (s : State DetExt) :
+    ∃ r, (Except.ok r, s) ∈ ((performInvocation block call canDonate
+      (.invokeTCB (.threadControlSched 1 slot none none none none)) : PMonad DetExt (List Data)) s).1 := by
+  show ∃ r, (Except.ok r, s) ∈ ((invokeTcb (.threadControlSched 1 slot none none none none) : PMonad DetExt (List Data)) s).1
+  exact ⟨_, rb_mem (lb_mem (lb_mem (lb_mem rfl)))⟩
+
+theorem schedPre_qS {o : Notification} : SchedPre (wAag gD ExL.lo) 1 none none (emb (qS o)) := by
+  have : ∃ x, (emb (qS o)).kheap 1 = some (.tcb x) := by simp [emb, qS, qB, updK]
+  obtain ⟨x, hx⟩ := this
+  exact ⟨⟨x, hx, fun h => absurd rfl h⟩, trivial⟩
+
+/-- **`perf_tcb_sched_none` on the same pair** (`fh = mcp = prio = sc = none`): both runs succeed, outcomes distinct, `ReadsEquiv`, `PasRefined`. -/
+theorem perf_tcb_sched_wit (block call canDonate : Bool) (slot : CslotPtr) :
+    ∃ s t : State DetExt, s ≠ t ∧ ReadsEquiv (wAag gD ExL.lo) s t ∧ AffectsEquiv (wAag gD ExL.lo) ExL.lo s t ∧
+      PasRefined (wAag gD ExL.lo) s ∧ PasRefined (wAag gD ExL.lo) t ∧
+      ∃ x ∈ ((performInvocation block call canDonate (.invokeTCB (.threadControlSched 1 slot none none none none)) : PMonad DetExt (List Data)) s).1,
+      ∃ y ∈ ((performInvocation block call canDonate (.invokeTCB (.threadControlSched 1 slot none none none none)) : PMonad DetExt (List Data)) t).1,
+        x.1 = y.1 ∧ ReadsEquiv (wAag gD ExL.lo) x.2 y.2 ∧ AffectsEquiv (wAag gD ExL.lo) ExL.lo x.2 y.2 ∧ x.2 ≠ y.2 := by
+  obtain ⟨hR, hA, hne⟩ := qS_pair
+  obtain ⟨r1, m1⟩ := sched_none_run block call canDonate slot (emb (qS nIdle))
+  obtain ⟨r2, m2⟩ := sched_none_run block call canDonate slot (emb (qS nAct))
+  have key := perf_tcb_sched_none (wAag gD ExL.lo) ExL.lo block call canDonate (target := 1) (slot := slot) (mcp := none) (prio := none) (sc := none)
+    (by simp [wAag]) (gD_canRead (by decide)) (emb (qS nIdle)) (emb (qS nAct)) hR.emb hA.emb schedPre_qS schedPre_qS _ m1 _ m2
+  have ps := pasRefined_emb.2 (qS_refined (Or.inl rfl) : PasRefined (wAag gD ExL.lo) (qS nIdle))
+  have pt := pasRefined_emb.2 (qS_refined (Or.inr rfl) : PasRefined (wAag gD ExL.lo) (qS nAct))
+  exact ⟨emb (qS nIdle), emb (qS nAct), fun h => hne (emb_injective h), hR.emb, hA.emb, ps, pt, _, m1, _, m2, key.1, key.2.1, key.2.2, fun h => hne (emb_injective h)⟩
+
 end
 
 end Fl4ProofsA64.P4
