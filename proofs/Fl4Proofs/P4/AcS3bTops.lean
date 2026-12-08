@@ -1,5 +1,5 @@
 /-
-P4 (DESIGN.md §9), S3b, AArch64: **decode + perform tops** of S2c's arms: for each arm whose decode lemma is in
+P4 (DESIGN.md §9), S3b, x86_64: **decode + perform tops** of S2c's arms: for each arm whose decode lemma is in
 `P4/AcDecodeS2c`, the perform step keeps `Integrity ∧ PasRefined` from the *decoded* invocation, the authority
 premises of the S2c theorems being discharged from the decode output (held caps ⇒ `HeldOwned`).
 Hooks that remain, named in the statements: `hsb`/`hAux`/`hyield…` (SchedContext), `hnw` (fpuTransfer), `hmayChange`.
