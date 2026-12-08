@@ -91,6 +91,116 @@ theorem v5_curEq {s t : State DetExt} (hI : SchedEq aag s t) (hs : SchedV aag l 
     rw [hc] at q
     exact (full _ vr en (q.symm.trans (by simp [curVcpuOf]))).symm
 
+/-! ### `vcpuSwitch` and `vcpuFlush` commute with writing the current thread and scheduler action (so their two-run lemmas hold at `SchedEq`) -/
+
+def v5_Cm (c : ObjRef) (a : SchedulerAction) {α : Type} (m : SMonad DetExt α) : Prop :=
+  ∀ σ, ∀ y ∈ (m σ).1, (y.1, setCA y.2 c a) ∈ (m (setCA σ c a)).1
+
+section
+variable {c : ObjRef} {a : SchedulerAction} {α β : Type}
+theorem v5_Cm.bind {m : SMonad DetExt α} {f : α → SMonad DetExt β} (hm : v5_Cm c a m) (hf : ∀ x, v5_Cm c a (f x)) : v5_Cm c a (m >>= f) :=
+  fun σ y hy => by obtain ⟨z, hz, h⟩ := bind_mem hy; exact ⟨(z.1, setCA z.2 c a), hm σ z hz, hf z.1 z.2 y h⟩
+theorem v5_Cm.pure (x : α) : v5_Cm c a (Pure.pure x : SMonad DetExt α) := fun σ y hy => by obtain rfl : y = (x, σ) := hy; exact rfl
+theorem v5_Cm.gets (f : State DetExt → α) (h : ∀ σ, f (setCA σ c a) = f σ) : v5_Cm c a (NonDet.gets f : SMonad DetExt α) :=
+  fun σ y hy => by obtain rfl : y = (f σ, σ) := hy; show _ = (f (setCA σ c a), setCA σ c a); rw [h]
+theorem v5_Cm.modify (f : State DetExt → State DetExt) (h : ∀ σ, f (setCA σ c a) = setCA (f σ) c a) : v5_Cm c a (NonDet.modify f) :=
+  fun σ y hy => by obtain rfl : y = ((), f σ) := hy; show _ = ((), f (setCA σ c a)); rw [h]
+theorem v5_Cm.mop (m : MachineMonad α) : v5_Cm c a (doMachineOp m : SMonad DetExt α) :=
+  v5_Cm.bind (v5_Cm.gets _ fun _ => rfl) fun _ => v5_Cm.bind (fun σ y hy => ⟨hy.1, by rw [hy.2]⟩) fun _ =>
+    v5_Cm.bind (v5_Cm.modify _ fun _ => rfl) fun _ => v5_Cm.pure _
+theorem v5_Cm.assertO (o : Option α) : v5_Cm c a (NonDet.assertOpt o : SMonad DetExt α) := by
+  cases o with
+  | none => exact fun σ y hy => absurd hy (by simp [NonDet.assertOpt, NonDet.fail])
+  | some x => exact v5_Cm.pure x
+theorem v5_Cm.getV (vr : ObjRef) : v5_Cm c a (getVcpu vr : SMonad DetExt Vcpu) :=
+  v5_Cm.bind (v5_Cm.gets _ fun _ => rfl) fun _ => v5_Cm.assertO _
+theorem v5_Cm.upd (vr : ObjRef) (f : Vcpu → Vcpu) : v5_Cm c a (vcpuUpdate vr f : SMonad DetExt Unit) := by
+  have go : v5_Cm c a (getObject vr : SMonad DetExt KernelObject) := fun σ y hy => v5_Cm.assertO (c := c) (a := a) (σ.kheap vr) σ y hy
+  have gp : ∀ o : KernelObject, v5_Cm c a (NonDet.get >>= fun s : State DetExt => NonDet.put { s with kheap := Function.update s.kheap vr (some o) }) :=
+    fun o σ y hy => by
+      obtain ⟨z, hz, h⟩ := bind_mem hy
+      obtain rfl : z = (σ, σ) := hz
+      obtain rfl : y = ((), { σ with kheap := Function.update σ.kheap vr (some o) }) := h
+      exact ⟨(setCA σ c a, setCA σ c a), rfl, rfl⟩
+  have asr : ∀ Q : Prop, v5_Cm c a (NonDet.assert Q : SMonad DetExt Unit) := fun Q σ y hy => by
+    obtain ⟨h, rfl⟩ := hy; exact ⟨h, rfl⟩
+  unfold vcpuUpdate setVcpu setObject
+  exact v5_Cm.bind (v5_Cm.getV vr) fun _ => v5_Cm.bind go fun _ => v5_Cm.bind (asr _) fun _ => gp _
+end
+
+section
+variable {c : ObjRef} {a : SchedulerAction} {α β : Type}
+theorem v5_Cm.when {Q : Prop} [Decidable Q] {m : SMonad DetExt Unit} (h : v5_Cm c a m) : v5_Cm c a (NonDet.when Q m : SMonad DetExt Unit) := by
+  unfold NonDet.when; split
+  · exact h
+  · exact v5_Cm.pure ()
+theorem v5_Cm.mapM {f : α → SMonad DetExt β} (h : ∀ x, v5_Cm c a (f x)) : ∀ us : List α, v5_Cm c a (NonDet.mapM f us : SMonad DetExt (List β))
+  | [] => v5_Cm.pure []
+  | x :: r => v5_Cm.bind (h x) fun _ => v5_Cm.bind (v5_Cm.mapM h r) fun _ => v5_Cm.pure _
+theorem v5_Cm.mapMx {f : α → SMonad DetExt Unit} (h : ∀ x, v5_Cm c a (f x)) : ∀ us : List α, v5_Cm c a (NonDet.mapMx f us : SMonad DetExt Unit)
+  | [] => v5_Cm.pure ()
+  | x :: r => v5_Cm.bind (h x) fun _ => v5_Cm.mapMx h r
+
+macro "v5_cm" : tactic => `(tactic| repeat' first
+  | with_reducible apply v5_Cm.bind | with_reducible apply v5_Cm.when | with_reducible apply v5_Cm.mapM | with_reducible apply v5_Cm.mapMx
+  | with_reducible exact v5_Cm.pure _ | with_reducible exact v5_Cm.mop _ | with_reducible exact v5_Cm.getV _ | with_reducible exact v5_Cm.upd _ _
+  | with_reducible exact v5_Cm.gets _ (fun _ => rfl) | with_reducible exact v5_Cm.modify _ (fun _ => rfl) | split | with_reducible intro _)
+
+theorem v5_cmOps : (∀ o, v5_Cm c a (vcpuSave o : SMonad DetExt Unit)) ∧ (∀ o, v5_Cm c a (vcpuDisable o : SMonad DetExt Unit)) ∧
+    (∀ vr, v5_Cm c a (vcpuEnable vr : SMonad DetExt Unit)) ∧ ∀ vr, v5_Cm c a (vcpuRestore vr : SMonad DetExt Unit) := by
+  have en : ∀ vr, v5_Cm c a (vcpuEnable vr : SMonad DetExt Unit) := fun vr => by
+    unfold vcpuEnable restoreVirtTimer vcpuRestoreReg isIrqActive getIrqState NonDet.liftM
+    v5_cm
+    all_goals
+      exact (v5_Cm.bind (v5_Cm.gets (fun s : State DetExt => s.interruptStates irqVTimerEvent) fun _ => rfl)
+        (fun x => v5_Cm.pure (decide (x ≠ IrqState.irqInactive))))
+  refine ⟨fun o => ?_, fun o => ?_, en, fun vr => ?_⟩
+  · unfold vcpuSave disableVirtTimer vcpuSaveRegRange vcpuSaveReg vgicUpdateLr vgicUpdate
+    v5_cm
+    all_goals exact fun _ _ h => h.elim
+  · unfold vcpuDisable disableVirtTimer vcpuSaveReg vgicUpdate
+    v5_cm
+  · unfold vcpuRestore vcpuRestoreRegRange vcpuRestoreReg
+    v5_cm
+    all_goals exact en _
+
+theorem v5_cmSwitch (v : Option ObjRef) : v5_Cm c a (vcpuSwitch v : SMonad DetExt Unit) := by
+  obtain ⟨sv, ds, en, rs⟩ := v5_cmOps (c := c) (a := a)
+  unfold vcpuSwitch
+  repeat' first
+    | with_reducible exact sv _ | with_reducible exact ds _ | with_reducible exact en _ | with_reducible exact rs _
+    | with_reducible apply v5_Cm.bind | with_reducible apply v5_Cm.when | with_reducible exact v5_Cm.pure _ | with_reducible exact v5_Cm.mop _
+    | with_reducible exact v5_Cm.gets _ (fun _ => rfl) | with_reducible exact v5_Cm.modify _ (fun _ => rfl) | split | with_reducible intro _
+end
+
+/-- `vcpuSwitch` in lock-step at the scheduler's relation. -/
+theorem v5_switch_sched {v : Option ObjRef} {c : Option (ObjRef × Bool)} {st : IrqState} {n : Nat} (h64 : n ≤ 2 ^ 64)
+    (hr : ∀ vr en, c = some (vr, en) → aag.canRead vr) (hn : ∀ new, v = some new → aag.canRead new) {s t : State DetExt}
+    (hS : SchedEq aag s t) (hA : AffectsEquiv aag l s t) (hs : SwP st n v c s) (ht : SwP st n v c t) {x y : Unit × State DetExt}
+    (hx : x ∈ ((vcpuSwitch v : SMonad DetExt Unit) s).1) (hy : y ∈ ((vcpuSwitch v : SMonad DetExt Unit) t).1) :
+    SchedEq aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  have go : ∀ k b, ReadsEquiv aag (setCA x.2 k b) (setCA y.2 k b) ∧ AffectsEquiv aag l (setCA x.2 k b) (setCA y.2 k b) := fun k b =>
+    vcpuSwitch_rr aag l v c st n h64 hr hn (hS k b) (hA.setCA k b) hs ht (v5_cmSwitch v s x hx) (v5_cmSwitch v t y hy)
+  refine ⟨fun k b => (go k b).1, fun hc => ?_⟩
+  have q := (go 0 .resumeCurThread).2 hc
+  exact { kheap := q.kheap, machine := q.machine, cdt := q.cdt, cdtList := q.cdtList, isOriginal := q.isOriginal, irqStates := q.irqStates,
+          irqNode := q.irqNode, readyQueues := q.readyQueues, asids := q.asids, hyp := q.hyp, fpu := q.fpu, releaseQueue := q.releaseQueue }
+
+/-- `vcpuSwitch` keeps every `Stab` invariant that does not depend on which VCPU is current. -/
+theorem v5_kpSwitch {P : State DetExt → Prop} (hS : Stab P)
+    (hC : ∀ (σ : State DetExt) c, P σ → P { σ with archState := { σ.archState with armCurrentVcpu := c } }) (v : Option ObjRef) :
+    Kp P (vcpuSwitch v : SMonad DetExt Unit) := by
+  obtain ⟨sv, rs, en, ds⟩ := Stab.ops hS
+  have md : ∀ c, Kp P (NonDet.modify fun s : State DetExt => { s with archState := { s.archState with armCurrentVcpu := c } }) :=
+    fun c σ h y hy => by
+      obtain rfl : y = ((), { σ with archState := { σ.archState with armCurrentVcpu := c } }) := hy
+      exact hC σ c h
+  unfold vcpuSwitch
+  repeat' first
+    | with_reducible exact sv _ | with_reducible exact rs _ | with_reducible exact en _ | with_reducible exact ds _
+    | with_reducible apply Kp.bind | with_reducible apply Kp.when | with_reducible exact Kp.pure _ | with_reducible exact Kp.gets _
+    | with_reducible exact md _ | exact Kp.mop hS.1 | split | with_reducible intro _
+
 end
 
 end Fl4ProofsA64.P4
