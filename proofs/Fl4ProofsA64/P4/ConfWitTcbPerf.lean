@@ -138,7 +138,8 @@ theorem perf_tcb_sched_wit (block call canDonate : Bool) (slot : CslotPtr) :
       PasRefined (wAag gD ExL.lo) s ∧ PasRefined (wAag gD ExL.lo) t ∧
       ∃ x ∈ ((performInvocation block call canDonate (.invokeTCB (.threadControlSched 1 slot none none none none)) : PMonad DetExt (List Data)) s).1,
       ∃ y ∈ ((performInvocation block call canDonate (.invokeTCB (.threadControlSched 1 slot none none none none)) : PMonad DetExt (List Data)) t).1,
-        x.1 = y.1 ∧ ReadsEquiv (wAag gD ExL.lo) x.2 y.2 ∧ AffectsEquiv (wAag gD ExL.lo) ExL.lo x.2 y.2 ∧ x.2 ≠ y.2 := by
+        x.1 = y.1 ∧ ReadsEquiv (wAag gD ExL.lo) x.2 y.2 ∧ AffectsEquiv (wAag gD ExL.lo) ExL.lo x.2 y.2 ∧
+        PasRefined (wAag gD ExL.lo) x.2 ∧ PasRefined (wAag gD ExL.lo) y.2 ∧ x.2 ≠ y.2 := by
   obtain ⟨hR, hA, hne⟩ := qS_pair
   obtain ⟨r1, m1⟩ := sched_none_run block call canDonate slot (emb (qS nIdle))
   obtain ⟨r2, m2⟩ := sched_none_run block call canDonate slot (emb (qS nAct))
@@ -146,7 +147,7 @@ theorem perf_tcb_sched_wit (block call canDonate : Bool) (slot : CslotPtr) :
     (by simp [wAag]) (gD_canRead (by decide)) (emb (qS nIdle)) (emb (qS nAct)) hR.emb hA.emb schedPre_qS schedPre_qS _ m1 _ m2
   have ps := pasRefined_emb.2 (qS_refined (Or.inl rfl) : PasRefined (wAag gD ExL.lo) (qS nIdle))
   have pt := pasRefined_emb.2 (qS_refined (Or.inr rfl) : PasRefined (wAag gD ExL.lo) (qS nAct))
-  exact ⟨emb (qS nIdle), emb (qS nAct), fun h => hne (emb_injective h), hR.emb, hA.emb, ps, pt, _, m1, _, m2, key.1, key.2.1, key.2.2, fun h => hne (emb_injective h)⟩
+  exact ⟨emb (qS nIdle), emb (qS nAct), fun h => hne (emb_injective h), hR.emb, hA.emb, ps, pt, _, m1, _, m2, key.1, key.2.1, key.2.2, ps, pt, fun h => hne (emb_injective h)⟩
 
 end
 
