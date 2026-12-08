@@ -169,6 +169,69 @@ theorem est_vcpuRestore : Est vr (fun g n v => enF g (rangeF g (blockF g n (gicH
       (fun _ => HwF.bind (F := lrFold g' num) (G := fun v => v) (HwF.mapM (G := lrSet) (fun _ => HwF.set _ _) _) (fun _ => HwF.pure ()))))) fun _ => ?_
   exact Est.bind (E1 := fun g _ v => rangeF g v) (E2 := fun g _ v => enF g v) (Est.mapMx (fun u => Est.restoreReg u) _) fun _ => est_vcpuEnable
 
+theorem foldl_prop {α : Type} (f : VcpuState → α → VcpuState) (P : VcpuState → Prop) (hf : ∀ v a, P v → P (f v a)) :
+    ∀ (L : List α) v, P v → P (L.foldl f v)
+  | [], _, h => h
+  | a :: L, v, h => foldl_prop f P hf L _ (hf v a h)
+
+theorem fold_reg (g : Vcpu) : ∀ (L : List VCPUReg) (v : VcpuState) (r : VCPUReg),
+    (L.foldl (fun v u => rg u g v) v).vcpuRegs r = if r ∈ L then g.vcpuRegs r else v.vcpuRegs r
+  | [], v, r => by simp
+  | u :: L, v, r => by
+    rw [List.foldl_cons, fold_reg g L]
+    by_cases e : r = u <;> by_cases h : r ∈ L <;> simp [rg, regSet, Function.update_apply, e, h]
+
+theorem fold_lr (f : Nat → Virq) : ∀ (L : List Nat), (∀ i ∈ L, i < 2 ^ 64) → ∀ (v : VcpuState) (r : Nat),
+    ((L.map fun i => (i, f i)).foldl (fun v p => lrSet p v) v).vcpuVgic.vgicLr r = if r ∈ L then f r else v.vcpuVgic.vgicLr r
+  | [], _, v, r => by simp
+  | i :: L, hL, v, r => by
+    have hu : unat (BitVec.ofNat 64 i) = i := by
+      show (BitVec.ofNat 64 i).toNat = i
+      rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (hL i List.mem_cons_self)
+    rw [List.map_cons, List.foldl_cons, fold_lr f L (fun j hj => hL j (List.mem_cons_of_mem _ hj))]
+    by_cases e : r = i <;> by_cases h : r ∈ L <;> simp [lrSet, hu, Function.update_apply, e, h]
+
+/-- The hardware state equals the object in every compared field. -/
+def Full (g : Vcpu) (n : Nat) (w : VcpuState) : Prop :=
+  (∀ r, w.vcpuRegs r = g.vcpuRegs r) ∧ w.vcpuVgic.vgicHcr = g.vcpuVgic.vgicHcr ∧ w.vcpuVgic.vgicVmcr = g.vcpuVgic.vgicVmcr ∧
+  w.vcpuVgic.vgicApr = g.vcpuVgic.vgicApr ∧ ∀ r, r < n → w.vcpuVgic.vgicLr r = g.vcpuVgic.vgicLr r
+
+theorem Full.agree {g : Vcpu} {n : Nat} {a b : VcpuState} (ha : Full g n a) (hb : Full g n b) (en : Bool) : VstAgree en n a b :=
+  ⟨fun r _ => (ha.1 r).trans (hb.1 r).symm, fun _ => ha.2.1.trans hb.2.1.symm, ha.2.2.1.trans hb.2.2.1.symm,
+    ha.2.2.2.1.trans hb.2.2.2.1.symm, fun r hr => (ha.2.2.2.2 r hr).trans (hb.2.2.2.2 r hr).symm⟩
+
+theorem restore_full (g : Vcpu) {n : Nat} (hn : n ≤ 2 ^ 64) (v : VcpuState) : Full g n (enF g (rangeF g (blockF g n (gicHcrSet 0 v)))) := by
+  have rng : ∀ r, vcpuRegSavedWhenDisabled r = false → r ∈ VCPUReg.uptoEnum vcpuRegSaveRangeStart vcpuRegSaveRangeEnd := by
+    intro r; cases r <;> decide
+  have vg : ∀ w, (rangeF g w).vcpuVgic = w.vcpuVgic := fun w => by
+    have := foldl_prop (fun v u => rg u g v) (fun x => x.vcpuVgic = w.vcpuVgic) (fun v a h => h) (VCPUReg.uptoEnum vcpuRegSaveRangeStart vcpuRegSaveRangeEnd) w rfl
+    exact this
+  have vk : ∀ w, (lrFold g n w).vcpuVgic.vgicVmcr = w.vcpuVgic.vgicVmcr ∧ (lrFold g n w).vcpuVgic.vgicApr = w.vcpuVgic.vgicApr := fun w =>
+    foldl_prop (fun v p => lrSet p v) (fun x => x.vcpuVgic.vgicVmcr = w.vcpuVgic.vgicVmcr ∧ x.vcpuVgic.vgicApr = w.vcpuVgic.vgicApr)
+      (fun v a h => h) _ w ⟨rfl, rfl⟩
+  refine ⟨fun r => ?_, rfl, ?_, ?_, fun r hr => ?_⟩
+  · simp only [enF]
+    by_cases h : vcpuRegSavedWhenDisabled r = true
+    · simp [h]
+    · simp only [h, if_false]
+      show (rangeF g _).vcpuRegs r = _
+      unfold rangeF; rw [fold_reg, if_pos (rng r (by simpa using h))]
+      -- remaining: registers untouched by the GIC block (not applicable: they are all in the range)
+  · show (rangeF g _).vcpuVgic.vgicVmcr = _
+    rw [vg]; exact (vk _).1
+  · show (rangeF g _).vcpuVgic.vgicApr = _
+    rw [vg]; exact (vk _).2
+  · show (rangeF g _).vcpuVgic.vgicLr r = _
+    rw [vg]; unfold blockF lrFold aprSet vmcrSet
+    rw [fold_lr _ _ (fun i hi => lt_of_lt_of_le (List.mem_range.1 hi) hn), if_pos (List.mem_range.2 hr)]
+
+theorem enable_agree {g : Vcpu} {n : Nat} {a b : VcpuState} (h : VstAgree false n a b) : VstAgree true n (enF g a) (enF g b) :=
+  ⟨fun r _ => by
+    simp only [enF]
+    by_cases c : vcpuRegSavedWhenDisabled r = true
+    · simp [c]
+    · simp only [c, if_false]; exact h.1 r (fun d => c d.1), fun _ => rfl, h.2.2.1, h.2.2.2.1, h.2.2.2.2⟩
+
 end
 
 end Fl4ProofsA64.P4
