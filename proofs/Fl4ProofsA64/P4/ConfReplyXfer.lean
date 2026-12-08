@@ -59,6 +59,9 @@ theorem ifSporadic_none_nop {σ : State Unit} :
   simp only [NonDet.maybeM]
   rfl
 
+theorem ifSporadic_none_pure :
+    (ifSporadicCurScTestRefillUnblockCheck (Z := Unit) none : SMonad Unit Unit) = pure () := funext fun _ => ifSporadic_none_nop
+
 theorem runStep_ne {σ : State Unit} {d : ObjRef} (h : d ≠ σ.curThread) :
     runStep σ d = updK σ d (.tcb { tcbAt σ d with tcbState := .running }) := by
   unfold runStep blockStep
@@ -119,8 +122,7 @@ theorem doReplyTransfer_plain_out {p r d : ObjRef} {g : Bool} {σ : State Unit} 
   rw [nd_bind_one hrr]
   rw [nd_bind_one (getTcbObjRef_eq d1)]
   dsimp only
-  rw [hnsc, nd_bind_one' (show ifSporadicCurScTestRefillUnblockCheck (Z := Unit) none (unlinkStep σ d r) =
-    ({((), unlinkStep σ d r)}, False) from ifSporadic_none_nop), nd_bind_one (threadGet_eq _ d1)]
+  rw [hnsc, ifSporadic_none_pure, nd_pure_bind', nd_bind_one (threadGet_eq _ d1)]
   dsimp only
   rw [hf]
   dsimp only
