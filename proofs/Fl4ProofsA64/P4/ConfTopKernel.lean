@@ -12,6 +12,7 @@ import Fl4ProofsA64.P4.ConfTopSys
 import Fl4ProofsA64.P4.ConfSchedAct
 import Fl4ProofsA64.P4.ConfSchedChk
 import Fl4ProofsA64.P4.ConfSchedMain
+import Fl4ProofsA64.P4.ConfSchedSw
 import Fl4ProofsA64.P4.ConfPreempt2
 import Fl4ProofsA64.P4.ConfTopEvent
 
@@ -65,9 +66,9 @@ def evStage (ev : Event) : SMonad DetExt (Except Unit Unit) :=
 theorem callKernel_eq (ev : Event) : (callKernel ev : SMonad DetExt Unit) =
     (do let _ ← evStage ev; schedule; activateThread) := rfl
 
-/-- **`callKernel` respects the equivalence** (l4v `call_kernel`; the scheduling step is `schedule_eq_rr`, the case of equal post-check actions): the exit relation `KernOut`.
+/-- **`callKernel` respects the equivalence** (l4v `call_kernel`; the scheduling step is `schedule_rr`): the exit relation `KernOut`.
 The event stage is `front_rr` (`ConfTopEvent`): `hE` is the event arm's theorem (`syscallEvent_rr`, `interrupt_rr`, `unknownSyscall_rr`, `userLevelFault_rr`, `vmFault_rr`, `hypervisor_rr`), `hP` the preemption-path premises `PpPre` on an event error.
-Premises, all named and guarded by the outcome they speak about: `hAw` (`AwInv` after the event stage), `hAct` (`ActOne` after `schedule`), and the scheduler's `hd` / `hcls` / `hChk` / `hArm` / `hSc` (`ConfSchedMain`, over the monadic exits). -/
+Premises, all named and guarded by the outcome they speak about: `hAw` (`AwInv` after the event stage), `hAct` (`ActOne` after `schedule`), and the scheduler's `hd` / `hcls` / `hChk` / `hArm` / `hSc` (`ConfSchedSw`, over the monadic exits). -/
 theorem callKernel_rr (aag : PASA L) (l : L) (ev : Event) {s t : State DetExt} (hE : ERun aag l (handleEvent ev : PMonad DetExt Unit) s t)
     (hP : ∀ s1 t1, (Except.error (), s1) ∈ ((handleEvent ev : PMonad DetExt Unit) s).1 →
       (Except.error (), t1) ∈ ((handleEvent ev : PMonad DetExt Unit) t).1 → PpPre aag l s1 t1)
@@ -75,7 +76,7 @@ theorem callKernel_rr (aag : PASA L) (l : L) (ev : Event) {s t : State DetExt} (
     (hd : aag.DomainsDistinct) (hcls : ∀ d, aag.canReadDomain d ∨ DomSil aag l d)
     (hChk : ∀ x ∈ (evStage ev s).1, ∀ y ∈ (evStage ev t).1, ∀ u ∈ ((awaken : SMonad DetExt Unit) x.2).1, ∀ v ∈ ((awaken : SMonad DetExt Unit) y.2).1, ChkPre aag l u.2 v.2)
     (hArm : ∀ x ∈ (evStage ev s).1, ∀ y ∈ (evStage ev t).1, ∀ u ∈ ((awaken : SMonad DetExt Unit) x.2).1, ∀ v ∈ ((awaken : SMonad DetExt Unit) y.2).1,
-      ∀ u' ∈ ((checkDomainTime : SMonad DetExt Unit) u.2).1, ∀ v' ∈ ((checkDomainTime : SMonad DetExt Unit) v.2).1, ArmPre aag l u'.2 v'.2)
+      ∀ u' ∈ ((checkDomainTime : SMonad DetExt Unit) u.2).1, ∀ v' ∈ ((checkDomainTime : SMonad DetExt Unit) v.2).1, ArmPreF aag l u'.2 v'.2)
     (hSc : ∀ x ∈ (evStage ev s).1, ∀ y ∈ (evStage ev t).1, ∀ u ∈ ((awaken : SMonad DetExt Unit) x.2).1, ∀ v ∈ ((awaken : SMonad DetExt Unit) y.2).1,
       ∀ u' ∈ ((checkDomainTime : SMonad DetExt Unit) u.2).1, ∀ v' ∈ ((checkDomainTime : SMonad DetExt Unit) v.2).1,
       ∀ z ∈ (armK (fun _ => pure ()) u'.2.curThread (schedulable u'.2.curThread u'.2) u'.2.schedulerAction u'.2).1,
@@ -90,7 +91,7 @@ theorem callKernel_rr (aag : PASA L) (l : L) (ev : Event) {s t : State DetExt} (
   obtain ⟨z, hz, ha2⟩ := bind_mem ha1
   obtain ⟨w, hw, hb2⟩ := bind_mem hb1
   obtain ⟨hI1, hA1⟩ := front_rr aag l ev hE hP hx hy
-  obtain ⟨hS, hAf, hc1, hc2, hCt⟩ := schedule_eq_rr aag l (awRel_of_reads hI1 hA1 (hAw x hx) (hAwT y hy)) hd hcls
+  obtain ⟨hS, hAf, hc1, hc2, hCt⟩ := schedule_rr aag l (awRel_of_reads hI1 hA1 (hAw x hx) (hAwT y hy)) hd hcls
     (hChk x hx y hy) (hArm x hx y hy) (hSc x hx y hy) hz hw
   exact activate_stage aag l hS hAf hCt (hc1.trans hc2.symm) (hAct x hx z hz) (hActT y hy w hw) ha2 hb2
 

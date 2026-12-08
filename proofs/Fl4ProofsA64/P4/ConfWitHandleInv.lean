@@ -81,66 +81,66 @@ theorem getExtraCptrs_someD {σ : State Z} {sb : Word} {mi : MessageInfo} (h3 : 
 
 
 
-/-! ### The states `sS o = emb (vS o)` and the front phase on them -/
+/-! ### The states `hSS o = emb (vS o)` and the front phase on them -/
 
 /-- `vS o` with the invoking thread `1` as the current one (`exS`'s `curThread` is an arbitrary element). -/
 def vC (o : Notification) : State Unit := { vS o with curThread := 1 }
 
 theorem vC_kheap (o : Notification) (x : ObjRef) : (vC o).kheap x = uK o x := rfl
 
-def sS (o : Notification) : State DetExt := emb (vC o)
+def hSS (o : Notification) : State DetExt := emb (vC o)
 
-theorem sS_k1 (o : Notification) : (sS o).kheap 1 = some (.tcb tU) := by simp [sS, emb_kheap, vC_kheap, uK]
-theorem sS_k2 (o : Notification) : (sS o).kheap 2 = some (.endpoint .idleEP) := by simp [sS, emb_kheap, vC_kheap, uK]
-theorem sS_k4 (o : Notification) : (sS o).kheap 4 = some (.cnode 1 csF) := by simp [sS, emb_kheap, vC_kheap, uK]
-theorem sS_mem (o : Notification) (q : Word) : (sS o).machineState.underlyingMemory q = 0 := rfl
+theorem hSS_k1 (o : Notification) : (hSS o).kheap 1 = some (.tcb tU) := by simp [hSS, emb_kheap, vC_kheap, uK]
+theorem hSS_k2 (o : Notification) : (hSS o).kheap 2 = some (.endpoint .idleEP) := by simp [hSS, emb_kheap, vC_kheap, uK]
+theorem hSS_k4 (o : Notification) : (hSS o).kheap 4 = some (.cnode 1 csF) := by simp [hSS, emb_kheap, vC_kheap, uK]
+theorem hSS_mem (o : Notification) (q : Word) : (hSS o).machineState.underlyingMemory q = 0 := rfl
 
 abbrev cp0 : CapRef := dataToCptr 0
 abbrev mi0 : MessageInfo := ⟨6, 1, 0, 7⟩
 
-theorem sS_hr (o : Notification) : (lookupSlotForThread (Z := DetExt) 1 (dataToCptr 0)).run (sS o) = ({(.ok (slotU, []), sS o)}, False) := by
-  rw [lookupSlotForThread_eqD (sS_k1 o)]
-  show (resolveAddressBits' (Z := DetExt) (.cnodeCap 4 1 gU, dataToCptr 0)).run (sS o) = _
+theorem hSS_hr (o : Notification) : (lookupSlotForThread (Z := DetExt) 1 (dataToCptr 0)).run (hSS o) = ({(.ok (slotU, []), hSS o)}, False) := by
+  rw [lookupSlotForThread_eqD (hSS_k1 o)]
+  show (resolveAddressBits' (Z := DetExt) (.cnodeCap 4 1 gU, dataToCptr 0)).run (hSS o) = _
   rw [resolve_leafD (by simp [gU]) (by decide) (by decide) (by decide)]
   have : (4, (((dataToCptr 0).drop gU.length).take 1)) = slotU := by decide
   rw [this]
 
-theorem sS_hgc (o : Notification) : getCap (Z := DetExt) slotU (sS o) = ({(capU, sS o)}, False) :=
-  getCap_cnodeD (sS_k4 o) csF_wf (by simp [csF, capU])
+theorem hSS_hgc (o : Notification) : getCap (Z := DetExt) slotU (hSS o) = ({(capU, hSS o)}, False) :=
+  getCap_cnodeD (hSS_k4 o) csF_wf (by simp [csF, capU])
 
-theorem lcs_run (o : Notification) : (lookupCapAndSlot (Z := DetExt) 1 cp0 : LFMonad DetExt (Cap × CslotPtr)).run (sS o) = ({(Except.ok (capU, slotU), sS o)}, False) := by
+theorem lcs_run (o : Notification) : (lookupCapAndSlot (Z := DetExt) 1 cp0 : LFMonad DetExt (Cap × CslotPtr)).run (hSS o) = ({(Except.ok (capU, slotU), hSS o)}, False) := by
   unfold lookupCapAndSlot
-  rw [run_bind_okA (sS_hr o)]
+  rw [run_bind_okA (hSS_hr o)]
   dsimp only
-  rw [run_bind_okA (run_liftEA (sS_hgc o))]
+  rw [run_bind_okA (run_liftEA (hSS_hgc o))]
   rfl
 
-theorem lcs_main (o : Notification) : (lookupCapAndSlot (Z := DetExt) 1 cp0 : LFMonad DetExt (Cap × CslotPtr)) (sS o) = ({(Except.ok (capU, slotU), sS o)}, False) := lcs_run o
+theorem lcs_main (o : Notification) : (lookupCapAndSlot (Z := DetExt) 1 cp0 : LFMonad DetExt (Cap × CslotPtr)) (hSS o) = ({(Except.ok (capU, slotU), hSS o)}, False) := lcs_run o
 
 theorem front_eval (o : Notification) :
-    (frontM 1 cp0 mi0 : FMonad DetExt (CslotPtr × Cap × List (Cap × CslotPtr) × Option ObjRef)).run (sS o) =
-      ({(.ok (slotU, capU, [(capU, slotU)], some 4096), sS o)}, False) := by
-  have hk1 := sS_k1 o
-  have hk4 := sS_k4 o
-  have h0 : ∀ p, loadWordAtA (sS o).machineState.underlyingMemory p = 0 := by
+    (frontM 1 cp0 mi0 : FMonad DetExt (CslotPtr × Cap × List (Cap × CslotPtr) × Option ObjRef)).run (hSS o) =
+      ({(.ok (slotU, capU, [(capU, slotU)], some 4096), hSS o)}, False) := by
+  have hk1 := hSS_k1 o
+  have hk4 := hSS_k4 o
+  have h0 : ∀ p, loadWordAtA (hSS o).machineState.underlyingMemory p = 0 := by
     intro p
     unfold loadWordAtA
-    have hz : ∀ q, (sS o).machineState.underlyingMemory q = 0 := fun q => rfl
+    have hz : ∀ q, (hSS o).machineState.underlyingMemory q = 0 := fun q => rfl
     simp only [hz]
     decide
-  have hg : getExtraCptrs (Z := DetExt) (some 4096) mi0 (sS o) = ({([dataToCptr 0], sS o)}, False) := by
+  have hg : getExtraCptrs (Z := DetExt) (some 4096) mi0 (hSS o) = ({([dataToCptr 0], hSS o)}, False) := by
     rw [getExtraCptrs_someD (by decide) (fun k hk' => by exact bufAddr_align (by decide) k hk')]
     simp [xCptrsA, h0]
-  have hr := sS_hr o
-  have hgc := sS_hgc o
+  have hr := hSS_hr o
+  have hgc := hSS_hgc o
   have hl1 := lcs_okD (ofBl (dataToCptr 0)) hr hgc
   have hm : (Fl4Spec.NonDetE.mapME (fun cptr => capFaultOnFailure (Z := DetExt) (ofBl cptr) false (lookupCapAndSlot 1 cptr))
-      [dataToCptr 0]).run (sS o) = ({(.ok [(capU, slotU)], sS o)}, False) := mapME_cons_okA hl1 rfl
-  have hl : (lookupExtraCaps (Z := DetExt) 1 (some 4096) mi0).run (sS o) = ({(.ok [(capU, slotU)], sS o)}, False) := by
+      [dataToCptr 0]).run (hSS o) = ({(.ok [(capU, slotU)], hSS o)}, False) := mapME_cons_okA hl1 rfl
+  have hl : (lookupExtraCaps (Z := DetExt) 1 (some 4096) mi0).run (hSS o) = ({(.ok [(capU, slotU)], hSS o)}, False) := by
     unfold lookupExtraCaps
     rw [run_bind_okA (run_liftEA hg)]
     exact hm
-  have hb : lookupIpcBuffer (Z := DetExt) false 1 (sS o) = ({(some 4096, sS o)}, False) := by
+  have hb : lookupIpcBuffer (Z := DetExt) false 1 (hSS o) = ({(some 4096, hSS o)}, False) := by
     rw [lookupIpcBuffer_eqAD hk1 false, ipcBuf_U]
   unfold frontM
   rw [run_bind_okA hl1]
@@ -150,19 +150,19 @@ theorem front_eval (o : Notification) :
   rw [run_bind_okA hl]
   rfl
 
-/-! ### The single-state premises on `sS o` -/
+/-! ### The single-state premises on `hSS o` -/
 
 abbrev aagWD : PASA ExL := wAag gD ExL.lo
 
 theorem vC_witSt {o : Notification} (ho : o.ntfnSc = none) : WitSt (vC o) :=
   ⟨(vS_witSt ho).cdt, (vS_witSt ho).irq, (vS_witSt ho).asid, (vS_witSt ho).shape⟩
 
-theorem sS_refined (o : Notification) (ho : o.ntfnSc = none) : PasRefined aagWD (sS o) := pasRefined_emb.2 (wit_refinedD (vC_witSt ho))
-theorem sS_own : aagWD.objAbs 1 = aagWD.subject := by simp [wAag]
-theorem sS_cur (o : Notification) : (sS o).curThread = 1 := rfl
+theorem hSS_refined (o : Notification) (ho : o.ntfnSc = none) : PasRefined aagWD (hSS o) := pasRefined_emb.2 (wit_refinedD (vC_witSt ho))
+theorem hSS_own : aagWD.objAbs 1 = aagWD.subject := by simp [wAag]
+theorem hSS_cur (o : Notification) : (hSS o).curThread = 1 := rfl
 
-theorem sS_noSwitch (o : Notification) : NoSwitch (sS o) := fun p h => by
-  have e : (sS o).schedulerAction = .resumeCurThread := rfl
+theorem hSS_noSwitch (o : Notification) : NoSwitch (hSS o) := fun p h => by
+  have e : (hSS o).schedulerAction = .resumeCurThread := rfl
   rw [e] at h; cases h
 
 theorem vC_witQ (o : Notification) : WitQ (vC o) where
@@ -175,11 +175,11 @@ theorem vC_witQ (o : Notification) : WitQ (vC o) where
     unfold uK at hk
     split_ifs at hk <;> first | (cases hk; unfold csF at hc; split_ifs at hc <;> first | (cases hc; exact ⟨.idleEP, by simp [vC_kheap, uK]⟩) | cases hc) | cases hk
 
-theorem sS_invQ (o : Notification) (ho : o.ntfnSc = none) : AcInvQcapA (sS o) := by
+theorem hSS_invQ (o : Notification) (ho : o.ntfnSc = none) : AcInvQcapA (hSS o) := by
   have h := (vC_witSt ho).invQ (vC_witQ o)
   exact ⟨h.epCap, h.ntfnCap, h.replyCap⟩
 
-theorem sS_caps_ne {o : Notification} {sl : CslotPtr} {c : Cap} (h : capsOfState (sS o) sl = some c) :
+theorem hSS_caps_ne {o : Notification} {sl : CslotPtr} {c : Cap} (h : capsOfState (hSS o) sl = some c) :
     (sl = slotU ∧ c = capU) ∨ c = .nullCap ∨ c = frS ∨ c = frR ∨ c = .cnodeCap 4 1 gU := vSD_caps h
 
 theorem mrPairs_five {ms : List Word} (h : ms.length ≤ 5) : ∀ q ∈ mrPairs ms, q.1 = 5 := by
@@ -199,8 +199,8 @@ theorem msgErr_len (e : SyscallError) : (msgFromSyscallError e).2.length ≤ 5 :
   | failedLookup s lf => cases lf <;> simp [msgFromSyscallError, msgFromLookupFailure]
   | _ => simp [msgFromSyscallError]
 
-theorem sS_err (o : Notification) (e : SyscallError) : RfkPre 1 (msgFromSyscallError e).2 (sS o) := by
-  refine ⟨tU, sS_k1 o, fun p hp q hq => ?_⟩
+theorem hSS_err (o : Notification) (e : SyscallError) : RfkPre 1 (msgFromSyscallError e).2 (hSS o) := by
+  refine ⟨tU, hSS_k1 o, fun p hp q hq => ?_⟩
   have h5 := mrPairs_five (msgErr_len e) q hq
   have hp' : p = 4096 := by
     have : ipcBufOfA true tU = some 4096 := by simp [ipcBufOfA, tU, frS]
@@ -211,7 +211,7 @@ theorem sS_err (o : Notification) (e : SyscallError) : RfkPre 1 (msgFromSyscallE
   refine ⟨.armSmallPage, ?_⟩
   have h : bufAddr 4096 5 &&& ~~~(mask (pageBitsForSize .armSmallPage)) = 4096 := by decide
   rw [h]
-  simp [sS, emb_kheap, vC_kheap, uK]
+  simp [hSS, emb_kheap, vC_kheap, uK]
 
 /-! ### The state after `setThreadState 1 .restart`, and the invocation on it -/
 
@@ -228,8 +228,8 @@ theorem stsAct_emb (σ : State Unit) (t : ObjRef) : stsAct (emb σ) t = emb (sts
   · rw [if_neg (show ¬ (t = (emb σ).curThread ∧ (emb σ).schedulerAction = .resumeCurThread ∧ ¬ schedulable t (emb σ) = true) from fun h' => h h')]
     rw [if_neg h]
 
-theorem restartS_eq (o : Notification) : restartS (sS o) 1 tU = emb (r1U o) := by
-  unfold restartS r1U sS
+theorem restartS_eq (o : Notification) : restartS (hSS o) 1 tU = emb (r1U o) := by
+  unfold restartS r1U hSS
   rw [show updK (emb (vC o)) 1 (.tcb { tU with tcbState := .restart }) = emb (updK (vC o) 1 (.tcb tU')) from rfl, stsAct_emb]
 
 theorem r1U_kheap (o : Notification) : (r1U o).kheap = Function.update (vC o).kheap 1 (some (.tcb tU')) := by
@@ -301,29 +301,29 @@ theorem perf_ep_eval {σ : State DetExt} (hk : σ.kheap 2 = some (.endpoint .idl
     rfl
   exact run_liftEA hi
 
-/-! ### `HiPre`, `DecRel` and `FinS` on `sS o` -/
+/-! ### `HiPre`, `DecRel` and `FinS` on `hSS o` -/
 
 abbrev Kd : State DetExt → Prop := fun σ => RdK aagWD (trunc σ)
 abbrev Wd : Invocation → State DetExt → Prop := fun _ _ => False
 abbrev operE : Invocation := .invokeEndpoint 2 0 false false
 abbrev a0 : CslotPtr × Cap × List (Cap × CslotPtr) × Option ObjRef := (slotU, capU, [(capU, slotU)], some 4096)
 
-theorem front_eq (o : Notification) : (frontM 1 cp0 mi0 : FMonad DetExt (CslotPtr × Cap × List (Cap × CslotPtr) × Option ObjRef)) (sS o) =
-    ({(Except.ok a0, sS o)}, False) := front_eval o
+theorem front_eq (o : Notification) : (frontM 1 cp0 mi0 : FMonad DetExt (CslotPtr × Cap × List (Cap × CslotPtr) × Option ObjRef)) (hSS o) =
+    ({(Except.ok a0, hSS o)}, False) := front_eval o
 
 theorem front_mem {o : Notification} {a : CslotPtr × Cap × List (Cap × CslotPtr) × Option ObjRef}
-    (h : (Except.ok a, sS o) ∈ ((frontM 1 cp0 mi0 : FMonad DetExt _) (sS o)).1) : a = a0 := by
+    (h : (Except.ok a, hSS o) ∈ ((frontM 1 cp0 mi0 : FMonad DetExt _) (hSS o)).1) : a = a0 := by
   rw [front_eq o] at h
   exact Except.ok.inj (Prod.mk.inj (Set.mem_singleton_iff.mp h)).1
 
 theorem front_no_err {o : Notification} {f : Fault} :
-    (Except.error f, sS o) ∉ ((frontM 1 cp0 mi0 : FMonad DetExt (CslotPtr × Cap × List (Cap × CslotPtr) × Option ObjRef)) (sS o)).1 := by
+    (Except.error f, hSS o) ∉ ((frontM 1 cp0 mi0 : FMonad DetExt (CslotPtr × Cap × List (Cap × CslotPtr) × Option ObjRef)) (hSS o)).1 := by
   intro h
   rw [front_eq o] at h
   cases (Prod.mk.inj (Set.mem_singleton_iff.mp h)).1
 
-theorem dec_mem {o : Notification} {oper : Invocation} (h : (Except.ok oper, sS o) ∈ ((decStep false cp0 1 mi0 a0) (sS o)).1) : oper = operE := by
-  have hk := sS_k1 o
+theorem dec_mem {o : Notification} {oper : Invocation} (h : (Except.ok oper, hSS o) ∈ ((decStep false cp0 1 mi0 a0) (hSS o)).1) : oper = operE := by
+  have hk := hSS_k1 o
   have hal : ∀ sb, some (4096 : ObjRef) = some sb → ∀ k, k < 128 → (bufAddrA sb k).toNat % 8 = 0 := fun sb hsb k hk' => by
     cases hsb; exact bufAddr_align (by decide) k hk'
   unfold decStep at h
@@ -332,21 +332,21 @@ theorem dec_mem {o : Notification} {oper : Invocation} (h : (Except.ok oper, sS 
     rw [getMrs_eqAD hk (some 4096) hal] at hm
     obtain ⟨-, e2⟩ := Prod.mk.inj (Set.mem_singleton_iff.mp hm)
     obtain ⟨-, e3⟩ := Prod.mk.inj (show (Except.ok args, s1) = (Except.ok a', s') from e')
-    have e4 : s1 = sS o := e3.trans e2
+    have e4 : s1 = hSS o := e3.trans e2
     subst e4
-    obtain ⟨-, e5⟩ := decode_endpoint (s := sS o) h2
+    obtain ⟨-, e5⟩ := decode_endpoint (s := hSS o) h2
     rw [e5]
     simp [operE, rwF]
   · obtain ⟨a', s', -, e'⟩ := liftE_mem h1
     cases (Prod.mk.inj e').1
 
-theorem fin_pre (o : Notification) (ho : o.ntfnSc = none) : FinS aagWD Kd Wd false false false 1 operE (sS o) := by
-  refine ⟨tU, sS_k1 o, TcbOk.of_kheap (vSD_tcbOk aagWD o) rfl, sS_own, ⟨?_, ?_⟩⟩
+theorem fin_pre (o : Notification) (ho : o.ntfnSc = none) : FinS aagWD Kd Wd false false false 1 operE (hSS o) := by
+  refine ⟨tU, hSS_k1 o, TcbOk.of_kheap (vSD_tcbOk aagWD o) rfl, hSS_own, ⟨?_, ?_⟩⟩
   · rw [restartS_eq]
     show EpArmPre aagWD 2 false false false false false (emb (r1U o))
     unfold EpArmPre
     rw [r1U_cur o]
-    refine ⟨sS_own, rwF, by simp [rwF], r1_epCapPre o ho, ?_⟩
+    refine ⟨hSS_own, rwF, by simp [rwF], r1_epCapPre o ho, ?_⟩
     rw [if_neg (by decide)]
     exact Or.inr (Or.inr ⟨rfl, ⟨.idleEP, r1_k2 o⟩, r1_noRecv o⟩)
   · intro y hy r hr
@@ -359,25 +359,25 @@ theorem fin_pre (o : Notification) (ho : o.ntfnSc = none) : FinS aagWD Kd Wd fal
     subst hr'
     exact ⟨r1_tcbOk o, tU', r1_k1 o, fun p hp q hq => by simp [mrPairs] at hq⟩
 
-theorem sS_hiPre (o : Notification) (ho : o.ntfnSc = none) : HiPre aagWD Kd Wd false false false false cp0 1 mi0 (sS o) where
+theorem hSS_hiPre (o : Notification) (ho : o.ntfnSc = none) : HiPre aagWD Kd Wd false false false false cp0 1 mi0 (hSS o) where
   cur := rfl
   di :=
-    { refined := sS_refined o ho
-      qcap := sS_invQ o ho
-      own := by rw [sS_cur]; exact sS_own
-      thread := ⟨tU, by rw [sS_cur]; exact sS_k1 o⟩
+    { refined := hSS_refined o ho
+      qcap := hSS_invQ o ho
+      own := by rw [hSS_cur]; exact hSS_own
+      thread := ⟨tU, by rw [hSS_cur]; exact hSS_k1 o⟩
       send := fun ep R cg cgr hc hw => by
         obtain ⟨sl, b, hcap, -, -⟩ := hc.cap
-        rcases sS_caps_ne hcap with ⟨-, h⟩ | h | h | h | h
+        rcases hSS_caps_ne hcap with ⟨-, h⟩ | h | h | h | h
         · obtain ⟨rfl, -, -⟩ := Cap.endpointCap.inj h
           rw [if_neg (by decide)]
-          exact Or.inr (Or.inr ⟨rfl, ⟨.idleEP, sS_k2 o⟩, fun q hq => by rw [sS_k2 o] at hq; cases hq; exact Or.inl rfl⟩)
+          exact Or.inr (Or.inr ⟨rfl, ⟨.idleEP, hSS_k2 o⟩, fun q hq => by rw [hSS_k2 o] at hq; cases hq; exact Or.inl rfl⟩)
         all_goals cases h
-      ntfn := fun sl n b R hh _ => by rcases sS_caps_ne hh.cap with ⟨-, h⟩ | h | h | h | h <;> cases h
-      reply := fun sl r R hh => by rcases sS_caps_ne hh.cap with ⟨-, h⟩ | h | h | h | h <;> cases h
-      noSwitch := sS_noSwitch o }
+      ntfn := fun sl n b R hh _ => by rcases hSS_caps_ne hh.cap with ⟨-, h⟩ | h | h | h | h <;> cases h
+      reply := fun sl r R hh => by rcases hSS_caps_ne hh.cap with ⟨-, h⟩ | h | h | h | h <;> cases h
+      noSwitch := hSS_noSwitch o }
   tk := TcbOk.of_kheap (vSD_tcbOk aagWD o) rfl
-  tcb := ⟨tU, sS_k1 o, by rw [tU_regs, wMsg1_mi], fun b hb => by
+  tcb := ⟨tU, hSS_k1 o, by rw [tU_regs, wMsg1_mi], fun b hb => by
     rw [ipcBuf_U] at hb
     obtain rfl : (4096 : ObjRef) = b := Option.some.inj hb
     have h2 : 2 ^ msgAlignBits = 1024 := by rw [msgAlignBits_eq]; norm_num
@@ -386,9 +386,9 @@ theorem sS_hiPre (o : Notification) (ho : o.ntfnSc = none) : HiPre aagWD Kd Wd f
     have := ha.1
     revert this
     decide⟩
-  bound := fun sl sc scp sc' n t hh _ _ => by rcases sS_caps_ne hh.cap with ⟨-, h⟩ | h | h | h | h <;> cases h
+  bound := fun sl sc scp sc' n t hh _ _ => by rcases hSS_caps_ne hh.cap with ⟨-, h⟩ | h | h | h | h <;> cases h
   flt := fun f hf => absurd hf front_no_err
-  err := fun e => sS_err o e
+  err := fun e => hSS_err o e
   fin := fun a oper hf hd => by
     have ha := front_mem hf
     subst ha
@@ -396,10 +396,10 @@ theorem sS_hiPre (o : Notification) (ho : o.ntfnSc = none) : HiPre aagWD Kd Wd f
     subst this
     exact fin_pre o ho
 
-theorem sS_decRel (o o' : Notification) : DecRel aagWD 1 cp0 (sS o) (sS o') where
-  fin := fun sl th hc => by rcases sS_caps_ne hc with ⟨-, h⟩ | h | h | h | h <;> cases h
+theorem hSS_decRel (o o' : Notification) : DecRel aagWD 1 cp0 (hSS o) (hSS o') where
+  fin := fun sl th hc => by rcases hSS_caps_ne hc with ⟨-, h⟩ | h | h | h | h <;> cases h
   arch := fun slot cap hl label args ci a ex hcap => by
-    have hm : (Except.ok (cap, slot), sS o) ∈ ((lookupCapAndSlot (Z := DetExt) 1 cp0 : LFMonad DetExt (Cap × CslotPtr)) (sS o)).1 := hl
+    have hm : (Except.ok (cap, slot), hSS o) ∈ ((lookupCapAndSlot (Z := DetExt) 1 cp0 : LFMonad DetExt (Cap × CslotPtr)) (hSS o)).1 := hl
     rw [lcs_main o] at hm
     have hc := Except.ok.inj (Prod.mk.inj (Set.mem_singleton_iff.mp hm)).1
     rw [hcap] at hc
@@ -416,16 +416,16 @@ theorem runWP {α : Type} {m : SMonad DetExt α} {s s' : State DetExt} {a : α} 
   show (m >>= _) s = _
   rw [nd_bind_one h]; rfl
 
-theorem dec_eval (o : Notification) : (decStep false cp0 1 mi0 a0 : SEMonad DetExt Invocation).run (sS o) = ({(.ok operE, sS o)}, False) := by
+theorem dec_eval (o : Notification) : (decStep false cp0 1 mi0 a0 : SEMonad DetExt Invocation).run (hSS o) = ({(.ok operE, hSS o)}, False) := by
   have hal : ∀ sb, some (4096 : ObjRef) = some sb → ∀ k, k < 128 → (bufAddrA sb k).toNat % 8 = 0 := fun sb hsb k hk' => by
     cases hsb; exact bufAddr_align (by decide) k hk'
   unfold decStep
-  rw [run_bind_okA (run_liftEA (getMrs_eqAD (sS_k1 o) (some 4096) hal mi0))]
+  rw [run_bind_okA (run_liftEA (getMrs_eqAD (hSS_k1 o) (some 4096) hal mi0))]
   try dsimp only
   unfold decodeInvocation
   simp only [a0, capU, operE, rwF]
   rw [if_pos (by simp [AllowSend])]
-  have h : ∀ i, i = operE → ExceptT.run (NonDetE.returnOk i : SEMonad DetExt Invocation) (sS o) = ({(.ok operE, sS o)}, False) := fun i hi => by
+  have h : ∀ i, i = operE → ExceptT.run (NonDetE.returnOk i : SEMonad DetExt Invocation) (hSS o) = ({(.ok operE, hSS o)}, False) := fun i hi => by
     subst hi; rfl
   apply h
   simp [operE, rwF]
@@ -438,12 +438,12 @@ theorem tail_eval (o : Notification) : (hiTail 1 false [] : SMonad DetExt Unit) 
   rw [setThreadState_eq .running (r1_k1 o)]
   rfl
 
-theorem hi_eval (o : Notification) : (handleInvocation false false false false cp0 : PMonad DetExt Unit).run (sS o) = ({(.ok (), finS o)}, False) := by
+theorem hi_eval (o : Notification) : (handleInvocation false false false false cp0 : PMonad DetExt Unit).run (hSS o) = ({(.ok (), finS o)}, False) := by
   rw [handleInvocation_eq]
-  rw [run_bind_okA (run_liftEA (rfl : (NonDet.gets fun s : State DetExt => s.curThread) (sS o) = ({(1, sS o)}, False)))]
+  rw [run_bind_okA (run_liftEA (rfl : (NonDet.gets fun s : State DetExt => s.curThread) (hSS o) = ({(1, hSS o)}, False)))]
   try dsimp only
-  rw [sS_cur o]
-  rw [run_bind_okA (runWP (by rw [getMessageInfo_eqAD (sS_k1 o), tU_regs, wMsg1_mi] : getMessageInfo (Z := DetExt) 1 (sS o) = ({(mi0, sS o)}, False)))]
+  rw [hSS_cur o]
+  rw [run_bind_okA (runWP (by rw [getMessageInfo_eqAD (hSS_k1 o), tU_regs, wMsg1_mi] : getMessageInfo (Z := DetExt) 1 (hSS o) = ({(mi0, hSS o)}, False)))]
   try dsimp only
   unfold syscall
   rw [run_bind_okA (runWP (m := ExceptT.run (frontM 1 cp0 mi0)) (front_eq o))]
@@ -451,9 +451,9 @@ theorem hi_eval (o : Notification) : (handleInvocation false false false false c
   rw [run_bind_okA (runWP (m := ExceptT.run (decStep false cp0 1 mi0 a0)) (dec_eval o))]
   try dsimp only
   unfold finM
-  rw [run_bind_okD (runWP (setThreadState_eq .restart (sS_k1 o)))]
+  rw [run_bind_okD (runWP (setThreadState_eq .restart (hSS_k1 o)))]
   try dsimp only
-  rw [show stsAct (updK (sS o) 1 (.tcb { tU with tcbState := .restart })) 1 = emb (r1U o) from restartS_eq o]
+  rw [show stsAct (updK (hSS o) 1 (.tcb { tU with tcbState := .restart })) 1 = emb (r1U o) from restartS_eq o]
   rw [run_bind_okA (perf_ep_eval (r1_k2 o))]
   exact runWP (tail_eval o)
 
@@ -466,38 +466,38 @@ theorem finS_k0 (o : Notification) : (finS o).kheap 0 = some (.notification o) :
 theorem vC_n0 (o o' : Notification) : vC o' = updK (vC o) 0 (.notification o') := by
   unfold vC; rw [vS_n0 o o']; rfl
 
-theorem sS_n0 (o o' : Notification) : sS o' = updK (sS o) 0 (.notification o') := by
-  unfold sS; rw [vC_n0 o o']; rfl
+theorem hSS_n0 (o o' : Notification) : hSS o' = updK (hSS o) 0 (.notification o') := by
+  unfold hSS; rw [vC_n0 o o']; rfl
 
-theorem sS_pair (o o' : Notification) (hne : o ≠ o') :
-    ReadsEquiv aagWD (sS o) (sS o') ∧ AffectsEquiv aagWD ExL.lo (sS o) (sS o') ∧ sS o ≠ sS o' := by
-  have e1 : sS o = updK (sS o) 0 (.notification o) := by rw [← sS_n0 o o]
+theorem hSS_pair (o o' : Notification) (hne : o ≠ o') :
+    ReadsEquiv aagWD (hSS o) (hSS o') ∧ AffectsEquiv aagWD ExL.lo (hSS o) (hSS o') ∧ hSS o ≠ hSS o' := by
+  have e1 : hSS o = updK (hSS o) 0 (.notification o) := by rw [← hSS_n0 o o]
   refine ⟨?_, ?_, fun h => hne ?_⟩
-  · have := (ReadsEquiv.refl aagWD (sS o)).write_unobs (NonArch.notification o) (NonArch.notification o') gD_hidden
-    rw [← e1, ← sS_n0 o o'] at this
+  · have := (ReadsEquiv.refl aagWD (hSS o)).write_unobs (NonArch.notification o) (NonArch.notification o') gD_hidden
+    rw [← e1, ← hSS_n0 o o'] at this
     exact this
-  · have h2 : AffectsEquiv aagWD ExL.lo (sS o) (sS o) := fun _ => StatesEquivForLabels.refl _ _ _
+  · have h2 : AffectsEquiv aagWD ExL.lo (hSS o) (hSS o) := fun _ => StatesEquivForLabels.refl _ _ _
     have := h2.write_unobs (NonArch.notification o) (NonArch.notification o') fun h => gD_hidden h.2
-    rw [← e1, ← sS_n0 o o'] at this
+    rw [← e1, ← hSS_n0 o o'] at this
     exact this
   · have := congrArg (fun σ : State DetExt => σ.kheap 0) h
-    simp [sS, emb_kheap, vC_kheap, uK] at this
+    simp [hSS, emb_kheap, vC_kheap, uK] at this
     exact this
 
 /-- **`handleInvocation_rr` on a real two-run pair** (the A2-wit witness): the non-blocking `Send` on the endpoint `2` through `frontM` / `decodeInvocation` / `performInvocation_rr2` and the restart tail,
 with `K = RdK ∘ trunc`, `ctx = rdCtx_rdK`, `c = ffCtx_rdK`, `W = ⊥` and no free hook; the two runs differ in the hidden notification `0`. -/
 theorem handleInvocation_wit (o o' : Notification) (ho : o.ntfnSc = none) (ho' : o'.ntfnSc = none) (hne : o ≠ o') :
-    PasRefined aagWD (sS o) ∧ PasRefined aagWD (sS o') ∧ sS o ≠ sS o' ∧ ReadsEquiv aagWD (sS o) (sS o') ∧ AffectsEquiv aagWD ExL.lo (sS o) (sS o') ∧
-    ∃ x ∈ ((handleInvocation false false false false cp0 : PMonad DetExt Unit) (sS o)).1,
-    ∃ y ∈ ((handleInvocation false false false false cp0 : PMonad DetExt Unit) (sS o')).1,
+    PasRefined aagWD (hSS o) ∧ PasRefined aagWD (hSS o') ∧ hSS o ≠ hSS o' ∧ ReadsEquiv aagWD (hSS o) (hSS o') ∧ AffectsEquiv aagWD ExL.lo (hSS o) (hSS o') ∧
+    ∃ x ∈ ((handleInvocation false false false false cp0 : PMonad DetExt Unit) (hSS o)).1,
+    ∃ y ∈ ((handleInvocation false false false false cp0 : PMonad DetExt Unit) (hSS o')).1,
       x.1 = y.1 ∧ ReadsEquiv aagWD x.2 y.2 ∧ AffectsEquiv aagWD ExL.lo x.2 y.2 ∧ x.2 ≠ y.2 := by
-  obtain ⟨hI, hA, hn⟩ := sS_pair o o' hne
+  obtain ⟨hI, hA, hn⟩ := hSS_pair o o' hne
   have key := handleInvocation_rr aagWD ExL.lo (rdCtx_rdK ExL.lo) ffCtx_rdK Wd false false false false cp0 (fun _ _ s t _ _ hs => hs.elim)
-    hI hA (sS_decRel o o') ⟨mi0, sS_hiPre o ho⟩ ⟨mi0, sS_hiPre o' ho'⟩
-  have mem : ∀ p : Notification, (Except.ok (), finS p) ∈ ((handleInvocation false false false false cp0 : PMonad DetExt Unit) (sS p)).1 := fun p => by
-    show _ ∈ ((handleInvocation false false false false cp0 : PMonad DetExt Unit).run (sS p)).1
+    hI hA (hSS_decRel o o') ⟨mi0, hSS_hiPre o ho⟩ ⟨mi0, hSS_hiPre o' ho'⟩
+  have mem : ∀ p : Notification, (Except.ok (), finS p) ∈ ((handleInvocation false false false false cp0 : PMonad DetExt Unit) (hSS p)).1 := fun p => by
+    show _ ∈ ((handleInvocation false false false false cp0 : PMonad DetExt Unit).run (hSS p)).1
     rw [hi_eval p]; exact Set.mem_singleton _
-  refine ⟨sS_refined o ho, sS_refined o' ho', hn, hI, hA, _, mem o, _, mem o', ?_⟩
+  refine ⟨hSS_refined o ho, hSS_refined o' ho', hn, hI, hA, _, mem o, _, mem o', ?_⟩
   obtain ⟨k1, k2, k3⟩ := key _ (mem o) _ (mem o')
   refine ⟨k1, k2, k3, fun h => hne ?_⟩
   have := congrArg (fun σ : State DetExt => σ.kheap 0) h

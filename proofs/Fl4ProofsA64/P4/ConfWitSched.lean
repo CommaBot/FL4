@@ -218,7 +218,7 @@ theorem act_witness : ∃ a b : Unit × State DetExt, a ∈ ((activateThread : S
       ((a.2.curThread = b.2.curThread ∧ a.2.schedulerAction = b.2.schedulerAction) ∨
         (Silent wAagS ExL.lo a.2.curThread ∧ Silent wAagS ExL.lo b.2.curThread)) := by
   refine ⟨_, _, act_mem true, act_mem false, ?_⟩
-  exact activateThread_rr wAagS ExL.lo sS_equiv.1.sched sS_equiv.2 (x := tLo) (y := tLo) (sS_k1 true) (sS_k1 false) (fun _ => rfl) rfl rfl
+  exact activateThread_rr wAagS ExL.lo sS_equiv.1.sched sS_equiv.2 (x := tLo) (y := tLo) (sS_k1 true) (sS_k1 false) rfl rfl
     (Or.inl ⟨rfl, rfl, canRead_lo (Or.inl rfl), fun sc h => by
       obtain rfl : sc = 7 := (Option.some.inj h).symm
       exact canRead_lo (Or.inr rfl)⟩) (act_mem true) (act_mem false)
