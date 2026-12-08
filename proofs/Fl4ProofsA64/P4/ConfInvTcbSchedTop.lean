@@ -11,7 +11,7 @@ P4 (DESIGN.md §9), confidentiality **C4, `perform_invocation`, `invokeTCB (thre
 * [S] in `PrioPre`: when a priority is set, the target is runnable, `NoSwitch` (C5 removes it), `PasRefined`;
 * [S] in `ScArmPre`: non-sporadic context, `RefillOk`, `NoSwitch` (as `ConfInvTcbBind`).
 
-The cross-stage facts of the mcp, priority and sc stages are proved (`mcp_keeps`, `prio_keeps`). `perf_tcb_sched_none` (`fh = none`) has neither `h1` nor `p01`.
+The cross-stage facts of the mcp, priority and sc stages are proved (`mcp_keeps`, `prio_keeps`). `perf_tcb_sched_none` (`fh = none`) has neither `h1` nor `p01`. `perf_tcb_sched_some` (`fh = some`) discharges `h1` from `installTcbCap_rr`; `p01` and `hCPs/hCPt` are the [P] fields of `FhPre`. It has no concrete witness yet (needs an `RdCtx` instance).
 -/
 import Fl4ProofsA64.P4.ConfInvTop
 import Fl4ProofsA64.P4.ConfInvTcbInstall
@@ -275,6 +275,27 @@ theorem perf_tcb_sched_none (aag : PASA L) (l : L) (block call canDonate : Bool)
       have e := returnOkE_mem (show _ ∈ ((NonDetE.returnOk () : PMonad DetExt Unit) s).1 from hm)
       obtain ⟨-, rfl⟩ := Prod.mk.inj e
       exact hs)
+
+/-- The unary precondition of `threadControlSched` with a fault handler: `PasRefined`, `K` (the context of `capDelete`), and, over the runs of this state, [P] the CDT parents after the deletion
+(as `installTcbCap_rr`'s `hCPs`) and [P] `SchedPre` after the installation. -/
+structure FhPre (aag : PASA L) (K : State DetExt → Prop) (target : ObjRef) (slot : CslotPtr) (newCap : Cap) (srcSlot : CslotPtr)
+    (prio : Option (Word8 × ObjRef)) (sc : Option (Option ObjRef)) (s : State DetExt) : Prop where
+  ps : PasRefined aag s
+  ks : K s
+  cdt : ∀ s', (Except.ok (), s') ∈ ((capDelete (target, tcbCnodeIndex 3)).run s).1 →
+    CdtParentSame aag s' srcSlot ∧ CdtParentSame aag s' (target, tcbCnodeIndex 3)
+  after : ∀ s', (Except.ok (), s') ∈ ((installTcbCap target slot 3 (some (newCap, srcSlot)) : PMonad DetExt Unit) s).1 → SchedPre aag target prio sc s'
+
+/-- **`threadControlSched` with a fault handler** (`fh = some`): `h1` is `installTcbCap_rr`; no free hook. `ctx` is the `rec_del` context the CNode arms take; the rest of the scope is the unary `FhPre`. -/
+theorem perf_tcb_sched_some (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdCtx aag l K) (block call canDonate : Bool)
+    {target : ObjRef} {slot : CslotPtr} {newCap : Cap} {srcSlot : CslotPtr} {mcp prio : Option (Word8 × ObjRef)} {sc : Option (Option ObjRef)}
+    (hown : aag.objAbs target = aag.subject) (hr : aag.canRead target) (hsrc : aag.canRead srcSlot.1) (hslot : aag.canRead slot.1)
+    (hlab : aag.objAbs srcSlot.1 = aag.objAbs target) :
+    PerfArm aag l (FhPre aag K target slot newCap srcSlot prio sc)
+      (performInvocation block call canDonate (.invokeTCB (.threadControlSched target slot (some (newCap, srcSlot)) mcp prio sc))) := by
+  refine perf_tcb_sched aag l block call canDonate hown hr _ ?_ (fun s hs a s' hm => hs.after s' hm)
+  intro s t hI hA hs ht x hx y hy
+  exact installTcbCap_rr aag l ctx hI hA ⟨hI, hA, hs.ps, ht.ps, hs.ks, ht.ks, hown⟩ hsrc hslot hr hlab hs.cdt ht.cdt hx hy
 
 end
 
