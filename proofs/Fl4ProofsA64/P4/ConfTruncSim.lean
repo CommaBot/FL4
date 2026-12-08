@@ -254,6 +254,168 @@ theorem tsl_capSwapForDelete (s1 s2 : CslotPtr) : TS (capSwapForDelete s1 s2 : S
 theorem tsl_emptySlot (slot : CslotPtr) (cl : Cap) : TS (emptySlot slot cl : SMonad DetExt Unit) (emptySlot slot cl) := by
   unfold emptySlot; tsim
 
+/-! ### `isFinalCap` -/
+
+/-- The cap `getCap` returns: an object that is a well-formed CNode or a TCB. -/
+def capWF {Z : Type} (s : State Z) (p : CslotPtr) : Option Cap :=
+  match s.kheap p.1 with
+  | some (.cnode sz cn) => if wellFormedCnodeN sz cn then cn p.2 else none
+  | some (.tcb t) => tcbCnodeMap t p.2
+  | _ => none
+
+theorem getCap_mem_iff {Z : Type} [StateExt Z] (o : ObjRef) (c : CnodeIndex) (s : State Z) (a : Cap) (s' : State Z) :
+    (a, s') ∈ ((getCap (o, c) : SMonad Z Cap) s).1 ↔ s' = s ∧ capWF s (o, c) = some a := by
+  unfold getCap getObject NonDet.getsThe readObject capWF
+  cases hk : s.kheap o with
+  | none => simp [hk, NonDet.assertOpt, NonDet.fail, Bind.bind, NonDet.bind]
+  | some ko =>
+    cases ko <;> simp [hk, NonDet.assertOpt, NonDet.fail, NonDet.pure, NonDet.assert, Bind.bind, NonDet.bind, eq_comm]
+
+theorem getCap_eq_single {Z : Type} [StateExt Z] (p : CslotPtr) (s : State Z) (c : Cap) :
+    ((getCap p : SMonad Z Cap) s).1 = {(c, s)} ↔ capWF s p = some c := by
+  obtain ⟨o, r⟩ := p
+  constructor
+  · intro h
+    have : (c, s) ∈ ((getCap (o, r) : SMonad Z Cap) s).1 := by rw [h]; exact Set.mem_singleton _
+    exact ((getCap_mem_iff o r s c s).mp this).2
+  · intro h
+    ext ⟨a, s'⟩
+    rw [getCap_mem_iff]
+    simp only [Set.mem_singleton_iff, Prod.mk.injEq]
+    constructor
+    · rintro ⟨rfl, h2⟩
+      rw [h] at h2
+      exact ⟨(Option.some.inj h2).symm, rfl⟩
+    · rintro ⟨rfl, rfl⟩
+      exact ⟨rfl, h⟩
+
+theorem isFinalCap'_trunc (cap : Cap) (s : State DetExt) : isFinalCap' cap (trunc s) ↔ isFinalCap' cap s := by
+  unfold isFinalCap'
+  simp only [getCap_eq_single]
+  rfl
+
+theorem tsl_isFinalCap (cap : Cap) : TS (isFinalCap cap : SMonad DetExt Bool) (isFinalCap cap) := by
+  unfold isFinalCap
+  exact TS.gets (fun s => by simp only [isFinalCap'_trunc])
+
+/-! ### `rec_del` without preemption, generic in `Z` -/
+
+section
+variable {Z : Type} [StateExt Z]
+
+/-- `recDelFB` (`ConfInvRdLfp`) at any `Z`, with the finaliser `Fn` for `finalise_cap` (a preemption point is `returnOk ()`). -/
+def recDelFBZ (Fn : Cap → Bool → SMonad Z (Cap × Cap)) (recDel : RecDelCall → PMonad Z (Bool × Cap)) :
+    RecDelCall → PMonad Z (Bool × Cap)
+  | .cTEDeleteCall slot exposed => do
+      let (success, cleanupInfo) ← recDel (.finaliseSlotCall slot exposed)
+      withoutPreemption <| NonDet.when (exposed ∨ success) <| emptySlot slot cleanupInfo
+      NonDetE.returnOk undefined
+  | .finaliseSlotCall slot exposed => do
+      let cap ← withoutPreemption <| getCap slot
+      if cap = .nullCap
+      then NonDetE.returnOk (true, .nullCap)
+      else do
+        let isFinal ← withoutPreemption <| isFinalCap cap
+        let (remainder, cleanupInfo) ← withoutPreemption <| Fn cap isFinal
+        if capRemoveable remainder slot
+        then NonDetE.returnOk (true, cleanupInfo)
+        else if capCyclicZombie remainder slot ∧ ¬exposed
+        then do
+          withoutPreemption <| setCap remainder slot
+          NonDetE.returnOk (false, .nullCap)
+        else do
+          withoutPreemption <| setCap remainder slot
+          let _ ← recDel (.reduceZombieCall remainder slot exposed)
+          NonDetE.returnOk ()
+          recDel (.finaliseSlotCall slot exposed)
+  | .reduceZombieCall (.zombie ptr bits (n + 1)) slot false => do
+      let cn ← NonDetE.returnOk (firstCslotOf (.zombie ptr bits (n + 1)))
+      NonDetE.assertE (cn ≠ slot)
+      withoutPreemption <| capSwapForDelete cn slot
+      NonDetE.returnOk undefined
+  | .reduceZombieCall (.zombie ptr bits (n + 1)) slot true => do
+      let endSlot ← NonDetE.returnOk (ptr, natToCref (zombieCteBits bits) n)
+      let _ ← recDel (.cTEDeleteCall endSlot false)
+      let newCap ← withoutPreemption <| getCap slot
+      if newCap = .zombie ptr bits (n + 1)
+      then withoutPreemption <| setCap (.zombie ptr bits n) slot
+      else NonDetE.assertE (newCap = .nullCap ∨
+                            isZombie newCap ∧ firstCslotOf newCap = slot
+                              ∧ firstCslotOf (.zombie ptr bits (n + 1)) ≠ slot)
+      NonDetE.returnOk undefined
+  | .reduceZombieCall _ _ _ => NonDetE.liftE NonDet.fail
+
+/-- `rec_del` without preemption (least fixed point of `recDelFBZ`). -/
+def recDelBZ (Fn : Cap → Bool → SMonad Z (Cap × Cap)) : RecDelCall → PMonad Z (Bool × Cap) :=
+  NonDet.lfp (σ := State Z) (α := Except Unit (Bool × Cap)) fun r c => recDelFBZ Fn r c
+
+end
+
+/-- One unfolding of the preemption-free `rec_del`, simulated (module docstring). -/
+theorem recDelFBZ_sim {FnD : Cap → Bool → SMonad DetExt (Cap × Cap)} {FnU : Cap → Bool → SMonad Unit (Cap × Cap)}
+    (hFn : ∀ cap b, TS (FnD cap b) (FnU cap b)) {rD : RecDelCall → PMonad DetExt (Bool × Cap)} {rU : RecDelCall → PMonad Unit (Bool × Cap)}
+    (hr : ∀ c, TSE (rD c) (rU c)) (c : RecDelCall) : TSE (recDelFBZ FnD rD c) (recDelFBZ FnU rU c) := by
+  cases c with
+  | cTEDeleteCall slot exposed =>
+    unfold recDelFBZ
+    refine TSE.bind (hr _) fun p => ?_
+    rcases p with ⟨success, cl⟩
+    exact TSE.bind (TSE.liftE (TS.when _ (tsl_emptySlot _ _))) fun _ => TSE.pure _
+  | finaliseSlotCall slot exposed =>
+    unfold recDelFBZ
+    refine TSE.bind (TSE.liftE (tsl_getCap _)) fun cap => ?_
+    split
+    · exact TSE.pure _
+    · refine TSE.bind (TSE.liftE (tsl_isFinalCap _)) fun fin => ?_
+      refine TSE.bind (TSE.liftE (hFn _ _)) fun p => ?_
+      rcases p with ⟨remainder, cl⟩
+      dsimp only
+      split
+      · exact TSE.pure _
+      · split
+        · exact TSE.bind (TSE.liftE (tsl_setCap _ _)) fun _ => TSE.pure _
+        · refine TSE.bind (TSE.liftE (tsl_setCap _ _)) fun _ => ?_
+          refine TSE.bind (hr _) fun _ => ?_
+          exact TSE.bind (TSE.pure _) fun _ => hr _
+  | reduceZombieCall cap slot exposed =>
+    unfold recDelFBZ
+    cases cap with
+    | zombie ptr bits n =>
+      cases n with
+      | zero => exact TSE.fail
+      | succ n =>
+        cases exposed with
+        | false =>
+          refine TSE.bind (TSE.pure _) fun cn => ?_
+          refine TSE.bind (TSE.assertE _) fun _ => ?_
+          exact TSE.bind (TSE.liftE (tsl_capSwapForDelete _ _)) fun _ => TSE.pure _
+        | true =>
+          refine TSE.bind (TSE.pure _) fun endSlot => ?_
+          refine TSE.bind (hr _) fun _ => ?_
+          refine TSE.bind (TSE.liftE (tsl_getCap _)) fun newCap => ?_
+          refine TSE.bind ?_ fun _ => TSE.pure _
+          split
+          · exact TSE.liftE (tsl_setCap _ _)
+          · exact TSE.assertE _
+    | _ => exact TSE.fail
+
+/-- **The truncation simulation of `rec_del`**: an outcome of the `DetExt` run, truncated, is an outcome of the `Unit` run from the truncated start. -/
+theorem recDelBZ_trunc {FnD : Cap → Bool → SMonad DetExt (Cap × Cap)} {FnU : Cap → Bool → SMonad Unit (Cap × Cap)}
+    (hFn : ∀ cap b, TS (FnD cap b) (FnU cap b)) (c : RecDelCall) (s : State DetExt) (r : Except Unit (Bool × Cap)) (t : State DetExt)
+    (h : (r, t) ∈ ((recDelBZ FnD c).run s).1) : (r, trunc t) ∈ ((recDelBZ FnU c).run (trunc s)).1 := by
+  let g : RecDelCall → NonDet (State DetExt) (Except Unit (Bool × Cap)) :=
+    fun c' s' => ({z | (z.1, trunc z.2) ∈ (NonDet.lfp (σ := State Unit) (α := Except Unit (Bool × Cap))
+      (fun r c => recDelFBZ FnU r c) c' (trunc s')).1}, True)
+  have hpre : ∀ k t, (fun r c => recDelFBZ FnD r c) g k t ≤ g k t := by
+    intro k t
+    refine ⟨fun z hz => ?_, fun _ => trivial⟩
+    refine lfp_memA _ fun f hf => ?_
+    have hr : ∀ c', TSE (g c' : PMonad DetExt (Bool × Cap)) (f c' : PMonad Unit (Bool × Cap)) := by
+      intro c' s' r' t' hz
+      exact (lfp_le_prefixedA _ f hf c' (trunc s')).1 hz
+    exact recDelFBZ_sim hFn hr k t z.1 z.2 hz
+  exact (lfp_le_prefixedA _ g hpre c s).1 h
+
 end
 
 end Fl4ProofsA64.P4
