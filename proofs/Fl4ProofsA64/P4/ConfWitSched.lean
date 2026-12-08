@@ -1,0 +1,130 @@
+/-
+P4 (DESIGN.md §9), confidentiality **freeze-gate witnesses for Slice C (the scheduler) at `DetExt`**, two-domain policy `wAagS` on the diagonal graph `gD`.
+
+WIP.
+-/
+import Fl4ProofsA64.P4.ConfWitTime
+import Fl4ProofsA64.P4.ConfSchedAwaken
+
+namespace Fl4ProofsA64.P4
+
+open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3
+open Classical
+
+noncomputable section
+
+/-- The two domains. -/
+def loD : Domain := 0
+def hiD : Domain := 1
+
+/-- The two-domain policy: the subject `lo`; `hi` owns the threads `3`, the context `8` and the idle thread and context; domain `hiD` belongs to `hi`, every other to `lo`. -/
+def wAagS : PASA ExL :=
+  { wAag gD ExL.lo with
+    objAbs := fun p => if p = 3 ∨ p = 8 ∨ p = idleThreadPtr ∨ p = idleScPtr then ExL.hi else ExL.lo
+    domainAbs := fun d => if d = hiD then {ExL.hi} else {ExL.lo} }
+
+theorem wAagS_wfNI : PolicyWfNI wAagS := by
+  refine ⟨fun l _ => ?_, fun d => ?_, fun a b hab hne => absurd (show a = b from hab) hne⟩
+  · unfold PAS.PolicyWf
+    repeat' apply And.intro
+    all_goals intros
+    all_goals simp_all [wAagS, wAag, gD]
+  · by_cases h : d = hiD
+    · exact ⟨ExL.hi, by simp [wAagS, h]⟩
+    · exact ⟨ExL.lo, by simp [wAagS, h]⟩
+
+/-- `lo` reads only `lo` on the diagonal graph. -/
+theorem gD_reads {d : ExL} (h : SubjectReads gD ExL.lo d) : d = ExL.lo := by
+  induction h <;> simp_all [gD]
+
+/-- The scheduling context of the subject's thread: sporadic. -/
+def scL : SchedContext := { scT with scSporadic := true }
+
+/-- The hidden thread `3`'s context `8`: its refill is ready (`b`) or not. The two runs differ only here. -/
+def scH (b : Bool) : SchedContext :=
+  { scT with scTcb := some 3, scSporadic := true, scRefills := [{ rTime := if b then 0 else 100, rAmount := MIN_BUDGET }] }
+
+def tLo : Tcb := { tcbF .running none with tcbSchedContext := some 7 }
+def tHi : Tcb := { tcbF .running none with tcbSchedContext := some 8, tcbDomain := hiD }
+
+/-- The common state: thread `1` current in the domain `loD` (context `7`), the hidden thread `3` of the domain `hiD` in the release queue, the clock at `10`. -/
+def s0 : State DetExt :=
+  { (wtS nIdle) with
+    kheap := fun p => if p = 1 then some (.tcb tLo) else if p = 3 then some (.tcb tHi) else if p = 7 then some (.schedContext scL 0) else none
+    idleThread := idleThreadPtr, curDomain := loD, domainList := [(0, 5), (1, 5)], domainIndex := 0, domainStartIndex := 0,
+    domainTime := 3, curTime := 10, readyQueues := fun _ _ => [], releaseQueue := [3], schedulerAction := .resumeCurThread,
+    reprogramTimer := false }
+
+def sS (b : Bool) : State DetExt := updK s0 8 (.schedContext (scH b) 0)
+
+theorem sS_k8 (b : Bool) : (sS b).kheap 8 = some (.schedContext (scH b) 0) := by simp [sS, updK_kheap]
+theorem sS_k3 (b : Bool) : (sS b).kheap 3 = some (.tcb tHi) := by simp [sS, s0, updK_kheap, Function.update_of_ne]
+theorem sS_k1 (b : Bool) : (sS b).kheap 1 = some (.tcb tLo) := by simp [sS, s0, updK_kheap, Function.update_of_ne]
+theorem sS_k7 (b : Bool) : (sS b).kheap 7 = some (.schedContext scL 0) := by simp [sS, s0, updK_kheap, Function.update_of_ne]
+
+theorem not_read8 : ¬ wAagS.canRead 8 := fun h => by
+  have := gD_reads (d := wAagS.objAbs 8) h
+  simp [wAagS] at this
+
+theorem not_read3 : ¬ wAagS.canRead 3 := fun h => by
+  have := gD_reads (d := wAagS.objAbs 3) h
+  simp [wAagS] at this
+
+theorem sS_equiv : ReadsEquiv wAagS (sS true) (sS false) ∧ AffectsEquiv wAagS ExL.lo (sS true) (sS false) :=
+  ⟨(ReadsEquiv.refl wAagS s0).write_unobs (NonArch.schedContext (scH true) 0) (NonArch.schedContext (scH false) 0) not_read8,
+    (AffectsEquiv.refl wAagS ExL.lo s0).write_unobs (NonArch.schedContext (scH true) 0) (NonArch.schedContext (scH false) 0)
+      (fun h => not_read8 (by have := gD_reads (d := wAagS.objAbs 8) h.2; simp [wAagS] at this))⟩
+
+theorem ne4 {p : ObjRef} (h : p = 1 ∨ p = 7) : ¬ (p = 3 ∨ p = 8 ∨ p = idleThreadPtr ∨ p = idleScPtr) := by
+  rcases h with rfl | rfl <;> decide
+
+theorem lo_obj {p : ObjRef} (hp : p = 1 ∨ p = 7) : wAagS.objAbs p = ExL.lo := if_neg (ne4 hp)
+
+theorem lo_ne_hi : loD ≠ hiD := by decide
+
+theorem canRead_lo {p : ObjRef} (hp : p = 1 ∨ p = 7) : wAagS.canRead p := by
+  show SubjectReads wAagS.policy wAagS.subject (wAagS.objAbs p)
+  rw [lo_obj hp]
+  exact SubjectReads.lrefl
+
+theorem silent3 : Silent wAagS ExL.lo 3 :=
+  ⟨not_read3, fun h => not_read3 (by have := gD_reads (d := wAagS.objAbs 3) h.2; simp [wAagS] at this)⟩
+
+theorem sS_tcb {b : Bool} {p : ObjRef} {x : Tcb} (hk : (sS b).kheap p = some (.tcb x)) : (p = 1 ∧ x = tLo) ∨ (p = 3 ∧ x = tHi) := by
+  simp only [sS, s0, updK_kheap, Function.update_apply] at hk
+  split_ifs at hk <;> simp_all
+
+theorem sS_rq (b : Bool) : (sS b).releaseQueue = [3] := rfl
+theorem sS_sa (b : Bool) : (sS b).schedulerAction = .resumeCurThread := rfl
+
+theorem sS_awInv (b : Bool) : AwInv wAagS ExL.lo (sS b) where
+  rqOk t ht := by
+    rw [sS_rq] at ht
+    obtain rfl : t = 3 := List.mem_singleton.mp ht
+    exact ⟨tHi, 8, scH b, 0, sS_k3 b, rfl, sS_k8 b, by simp [scH]⟩
+  sorted := by
+    show List.Pairwise _ [3]
+    exact List.pairwise_singleton _ _
+  dom p x hk := by
+    rcases sS_tcb hk with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · rw [lo_obj (Or.inl rfl)]
+      show ExL.lo ∈ wAagS.domainAbs loD
+      simp [wAagS, lo_ne_hi]
+    · simp [wAagS, tHi, hiD]
+  swDom p h := by rw [sS_sa] at h; cases h
+  cls t ht := by
+    rw [sS_rq] at ht
+    obtain rfl : t = 3 := List.mem_singleton.mp ht
+    exact Or.inr silent3
+  scRead t x sc hk hs hr := by
+    rcases sS_tcb hk with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · obtain rfl : sc = 7 := (Option.some.inj hs).symm
+      exact canRead_lo (Or.inr rfl)
+    · exact absurd hr not_read3
+
+theorem sS_awRel : AwRel wAagS ExL.lo (sS true) (sS false) :=
+  ⟨sS_equiv.1.sched, sS_equiv.2, rfl, Or.inl rfl, sS_awInv true, sS_awInv false⟩
+
+end
+
+end Fl4ProofsA64.P4
