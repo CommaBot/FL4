@@ -12,6 +12,9 @@ of the IRQ control cap controls every IRQ label), `hbound` ([P], `ScDecRd.bound`
 finality of a readable-slot cap, for `setSpace` / `configure`), `harch` ([S], C6). No [J]/[W].
 -/
 import Fl4ProofsA64.P4.ConfDecodeTcb
+import Fl4ProofsA64.P4.ConfDecodeIrqDom
+import Fl4ProofsA64.P4.ConfDecodeCNode
+import Fl4ProofsA64.P4.ConfDecodeUntyped
 
 namespace Fl4ProofsA64.P4
 
@@ -69,7 +72,7 @@ theorem decodeInvocation_sim (aag : PASA L) (l : L) {s s' : State Unit} (hp : Pa
   case schedContextCap sc scp =>
     refine NdSimE.ite (fun _ => NdSimE.throwError _ s s') (fun _ => ?_)
     refine NdSimE.bind (decodeSchedContextInvocation_sim aag l hI hA
-      (excaps := excaps.map Prod.fst) ⟨heldSc_read hp hr.held.1 hr.held.2, ?_, hr.bound sc scp rfl, hr.cur⟩ label) (fun _ _ => NdSimE.returnOk _ s s')
+      (excaps := excaps.map Prod.fst) ⟨heldSc_read hp hr.held.1 hr.held.2, ?_, fun sc' n t h1 h2 => hr.bound sc scp sc' n t rfl h1 h2, hr.cur⟩ label) (fun _ _ => NdSimE.returnOk _ s s')
     intro c hc
     obtain ⟨ptr, hown, hcs⟩ := hex' c hc
     exact ⟨fun t h => by subst h; exact heldThread_read hp hown hcs, fun n b r h => by subst h; exact heldNtfn_read hp hown hcs⟩
