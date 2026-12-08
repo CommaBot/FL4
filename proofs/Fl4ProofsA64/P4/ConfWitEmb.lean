@@ -52,6 +52,7 @@ theorem ReadsEquiv.emb {aag : PASA L} {s t : State Unit} (h : ReadsEquiv aag s t
   curTime := h.curTime
   consumedTime := h.consumedTime
   domainTime := h.domainTime
+  domSched := h.domSched
   curSc := h.curSc
   workUnits := rfl
   timeState := h.timeState

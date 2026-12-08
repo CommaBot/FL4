@@ -206,6 +206,7 @@ theorem wReadsEquiv_lo : ReadsEquiv (wAag (gOf [(ExL.lo, .notify, ExL.hi)]) ExL.
       curTime := rfl
       consumedTime := rfl
       domainTime := rfl
+      domSched := rfl
       curSc := fun _ => rfl
       workUnits := rfl
       timeState := rfl
@@ -300,6 +301,7 @@ theorem signal_hi_to_lo_affects_premise :
         curTime := rfl
         consumedTime := rfl
         domainTime := rfl
+        domSched := rfl
         curSc := fun _ => rfl
         workUnits := rfl
         timeState := rfl

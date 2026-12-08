@@ -246,6 +246,9 @@ def GlobalsEquiv (s s' : State Z) : Prop :=
   IdleEquiv s s' ∧ s.curThread = s'.curThread ∧
   ∀ x, (s.machineState.deviceState x).isSome = (s'.machineState.deviceState x).isSome
 
+/-- The domain schedule: list, current index, start index. -/
+abbrev DomKey (σ : State Z) : List (Domain × DomainDuration) × Nat × Nat := (σ.domainList, σ.domainIndex, σ.domainStartIndex)
+
 /-- l4v `reads_equiv`: equal on every label the subject can read, and on the scheduler-visible globals
 (`cur_thread`, `cur_domain`, `scheduler_action`, `irq_state`), with the clock (`curTime`, `consumedTime`, `domainTime`) a shared
 input and `curSc` equal when readable. -/
@@ -258,6 +261,8 @@ structure ReadsEquiv (aag : PASA L) (s s' : State Z) : Prop where
   curTime : s.curTime = s'.curTime
   consumedTime : s.consumedTime = s'.consumedTime
   domainTime : s.domainTime = s'.domainTime
+  /-- The domain schedule (`domainList`, `domainIndex`, `domainStartIndex`): state-independent, a shared input of the two runs (C5). -/
+  domSched : DomKey s = DomKey s'
   curSc : (SubjectReads aag.policy aag.subject (aag.objAbs s.curSc) ∨ SubjectReads aag.policy aag.subject (aag.objAbs s'.curSc)) →
     s.curSc = s'.curSc
   workUnits : ExtView.work s.exst = ExtView.work s'.exst
@@ -285,6 +290,7 @@ theorem ReadsEquiv.refl (aag : PASA L) (s : State Z) : ReadsEquiv aag s s where
   curTime := rfl
   consumedTime := rfl
   domainTime := rfl
+  domSched := rfl
   curSc := fun _ => rfl
   workUnits := rfl
   timeState := rfl
@@ -301,6 +307,7 @@ theorem ReadsEquiv.symm {aag : PASA L} {s s' : State Z} (h : ReadsEquiv aag s s'
   curTime := h.curTime.symm
   consumedTime := h.consumedTime.symm
   domainTime := h.domainTime.symm
+  domSched := h.domSched.symm
   curSc := fun hr => (h.curSc hr.symm).symm
   workUnits := h.workUnits.symm
   timeState := h.timeState.symm
@@ -318,6 +325,7 @@ theorem ReadsEquiv.trans {aag : PASA L} {s s' s'' : State Z} (h : ReadsEquiv aag
   curTime := h.curTime.trans h'.curTime
   consumedTime := h.consumedTime.trans h'.consumedTime
   domainTime := h.domainTime.trans h'.domainTime
+  domSched := h.domSched.trans h'.domSched
   curSc := fun hr => by
     rcases hr with hr | hr
     · have e := h.curSc (Or.inl hr)
@@ -442,6 +450,7 @@ theorem exLo : ReadsEquiv (exAag ExL.lo) exS exT := by
       curTime := rfl
       consumedTime := rfl
       domainTime := rfl
+      domSched := rfl
       curSc := fun _ => rfl
       workUnits := rfl
       timeState := rfl

@@ -52,6 +52,7 @@ theorem ReadsEquiv.of_kheap {L : Type} (aag : PASA L) (s : State Unit) (k : KHea
       curTime := rfl
       consumedTime := rfl
       domainTime := rfl
+      domSched := rfl
       curSc := fun _ => rfl
       workUnits := rfl
       timeState := rfl

@@ -61,8 +61,8 @@ theorem dsSt (h : StatesEquivFor P Q R S s t) (i : Nat) :
 
 end StatesEquivFor
 
-theorem ReadsEquiv.dlSt {aag : PASA L} {s t : State DetExt} (h : ReadsEquiv aag s t) (a b : List (Domain × DomainDuration)) :
-    ReadsEquiv aag (dlSt s a) (dlSt t b) where
+theorem ReadsEquiv.dlSt {aag : PASA L} {s t : State DetExt} (h : ReadsEquiv aag s t) (a b : List (Domain × DomainDuration))
+    (e : a = b) : ReadsEquiv aag (dlSt s a) (dlSt t b) where
   states := fun P hP => (h.states P hP).dlSt a b
   curThread := h.curThread
   curDomain := h.curDomain
@@ -72,6 +72,11 @@ theorem ReadsEquiv.dlSt {aag : PASA L} {s t : State DetExt} (h : ReadsEquiv aag 
   curTime := h.curTime
   consumedTime := h.consumedTime
   domainTime := h.domainTime
+  domSched := by
+    have := h.domSched
+    show (a, s.domainIndex, s.domainStartIndex) = (b, t.domainIndex, t.domainStartIndex)
+    simp only [DomKey, Prod.mk.injEq] at this ⊢
+    exact ⟨e, this.2⟩
   workUnits := h.workUnits
   timeState := h.timeState
   lastMachineTime := h.lastMachineTime
@@ -92,6 +97,10 @@ theorem ReadsEquiv.dsSt {aag : PASA L} {s t : State DetExt} (h : ReadsEquiv aag 
   curTime := h.curTime
   consumedTime := h.consumedTime
   domainTime := rfl
+  domSched := by
+    have := (Prod.mk.inj h.domSched).1
+    show (s.domainList, s.domainList.length - 2, i) = (t.domainList, t.domainList.length - 2, i)
+    rw [this]
   workUnits := h.workUnits
   timeState := h.timeState
   lastMachineTime := h.lastMachineTime
@@ -108,7 +117,7 @@ theorem domainScheduleConfigure_rr (aag : PASA L) (l : L) {s t : State DetExt} (
   have e1 : x = ((), dlSt s (s.domainList.set index (domain, duration))) := hx
   have e2 : y = ((), dlSt t (t.domainList.set index (domain, duration))) := hy
   rw [e1, e2]
-  exact ⟨hI.dlSt _ _, hA.dlSt _ _⟩
+  exact ⟨hI.dlSt _ _ (by rw [(Prod.mk.inj hI.domSched).1]), hA.dlSt _ _⟩
 
 theorem domainSetStart_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : NoSwitch s)
     (ht : NoSwitch t) {index : Nat} {x y : Unit × State DetExt} (hx : x ∈ ((domainSetStart index : SMonad DetExt Unit) s).1)
