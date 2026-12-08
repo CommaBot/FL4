@@ -4,7 +4,7 @@ P4 (DESIGN.md §9), confidentiality **C3b, donation round 1: a Call that donates
 (`ConfSendDonate`). The receiver is the Call's partner `d` with its Reply object `r` (`CallHead`).
 
 **Scope preconditions ([S], fields of `DonCallHead`)**: `quiet` = `NoSwitch` (removal line not yet set); `ctx`'s non-sporadic context
-(**removed by round 2 `ConfRefill`**); `ctx`'s **`FreshStack`**: the context's Reply stack is empty (a non-empty one rewrites the
+(**to be removed by `ConfRefill` (deferred, not yet written)**); `ctx`'s **`FreshStack`**: the context's Reply stack is empty (a non-empty one rewrites the
 head Reply object, which needs the reply-stack read rule and its policy edges; removal line not yet set). No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfSendDonate

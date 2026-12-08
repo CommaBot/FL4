@@ -5,7 +5,7 @@ sender's refill test (`ifSporadicCurScAssertRefillUnblockCheck`) is a no-op, the
 (`ConfSwitch`). The sender is readable (the partner of a readable endpoint).
 
 **Scope preconditions ([S], fields of `RecvScHead`)**: `quiet` = `NoSwitch` (removal line not yet set); `ctx`'s non-sporadic
-context (**removed by round 2 `ConfRefill`**). No [J]/[P]/[W].
+context (**to be removed by `ConfRefill` (deferred, not yet written)**). No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfSendDonate
 import Fl4ProofsA64.P4.ConfRecvPartner

@@ -5,7 +5,7 @@ transfer, `schedContextDonate` moves the sender's context `sc` to `d` (`ConfDona
 (`ConfSwitch`). `d` is readable (the partner of a readable endpoint).
 
 **Scope preconditions ([S], named in `DonHead`)**: `quiet` = `NoSwitch` (removal line not yet set); `sporadic`: the donated
-context is not sporadic, so the refill test is a no-op (**removed by round 2 `ConfRefill`**). No [J]/[P]/[W].
+context is not sporadic, so the refill test is a no-op (**to be removed by `ConfRefill` (deferred, not yet written)**). No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfSwitch
 import Fl4ProofsA64.P4.ConfIpcInv
@@ -28,7 +28,7 @@ theorem PasRefined.canRead_sc {aag : PASA L} {σ : State Unit} (hp : PasRefined 
 
 /-! ### The thread running again with its (donated) scheduling context -/
 
-/-- **[S] `sporadic`, removed by round 2 `ConfRefill`**: with a non-sporadic context the refill test is a no-op. -/
+/-- **[S] `sporadic`, to be removed by `ConfRefill` (deferred)**: with a non-sporadic context the refill test is a no-op. -/
 theorem ifCond_nop {σ : State Unit} {scp : ObjRef} {c : SchedContext} {n : Nat} (asst : Option Bool)
     (hk : σ.kheap scp = some (.schedContext c n)) (hs : c.scSporadic = false) :
     ifCondRefillUnblockCheck (Z := Unit) (some scp) (some false) asst σ = ({((), σ)}, False) := by

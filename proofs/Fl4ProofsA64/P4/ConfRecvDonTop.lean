@@ -7,8 +7,8 @@ stitching of `receiveIpc_gen_reads_respects` / `receiveIpc_reply_gen_reads_respe
 The sender's context is named by its TCB (readable), so the choice `∃ sc` is unique; a sender with a context and one without cannot
 be paired across runs (`sendHeadG_sco_unique`).
 
-**Scope preconditions** are the fields of `RecvScHead` / `DonRecvCall` ([S] `NoSwitch`, non-sporadic (**removed by round 2
-`ConfRefill`**), `FreshStack`; removal lines not yet set for the first and the last). No [J]/[P]/[W].
+**Scope preconditions** are the fields of `RecvScHead` / `DonRecvCall` ([S] `NoSwitch`, non-sporadic (to be removed by
+`ConfRefill` (deferred)), `FreshStack`; removal lines not yet set for the first and the last). No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfRecvTop
 import Fl4ProofsA64.P4.ConfRecvDonate

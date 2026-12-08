@@ -7,8 +7,8 @@ sender's own TCB (both readable), so it is the same in both runs.
 The donated context of a run is named by the sender's TCB (readable, hence the same in both runs), so the choice `∃ sc` is
 unique; the receiver and the Reply object are unique as in `partA_rr` / `partB_rr`.
 
-**Scope preconditions** are the fields of `DonHead` / `DonCallHead` ([S] `NoSwitch`, non-sporadic context (**removed by round 2
-`ConfRefill`**), `FreshStack`; removal lines not yet set for the first and the last). No [J]/[P]/[W].
+**Scope preconditions** are the fields of `DonHead` / `DonCallHead` ([S] `NoSwitch`, non-sporadic context (to be removed by
+`ConfRefill` (deferred)), `FreshStack`; removal lines not yet set for the first and the last). No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfSendTop
 import Fl4ProofsA64.P4.ConfCallDonate

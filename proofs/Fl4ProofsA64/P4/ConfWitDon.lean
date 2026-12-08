@@ -6,6 +6,8 @@ The four heads of the donating branches hold in members of the family, and the s
 `wit_refined`); the donating Send has a full outcome witness: pre-state `PasRefined`, `AcInvQcapA`, `EpCapPre`, both runs have an
 outcome, `ReadsEquiv`, post-states `PasRefined`. No premises.
 
+In every receive-side state (`donM 5 …`) the current thread `1` has no scheduling context; the context `7` belongs to the sender `5`.
+
 Round 3: the same statement holds under any `WitAag` policy (`DonOutcome`, `sendIpc_donate_core_gen`); `sendIpc_donate_outcome3` is
 the **cross-label** donation (under `aag3` the `lo` sender's context moves to the `mid` receiver). The other three heads have full
 outcome witnesses too: `receiveIpc_sc_core_gen` (a receive from a sender that owns a context; the current thread `1` has none; under
