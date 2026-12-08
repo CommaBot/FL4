@@ -1,9 +1,9 @@
 /-
-P4 (DESIGN.md §9), x86: **lemmas for `FrameBatchArm`** (the FL4 `X86PML4FrameBatch` arm). The arm itself is **not proved here**: it stays the named
-hook `FrameBatchArm` (`AcArchPerform`). Proved: rewriting a held frame cap keeps `FinK''` (`FinK''.setPage`); `VsRoot` (the batch's PML4 is still
-the root of its ASID, needed because `unmapPageUnflushed` does no ASID lookup) and its preservation by every write of the loop, a page-cap
-`capDelete` included (`capDelete_page_root`); the loop invariant `FbI` through a delete and a page map (`FbI.delete`, `fbMap_inv`); the deferred
-unmap (`unflushed_inv`). Left: the three entry ops, the loop, the decode facts and the top.
+P4 (DESIGN.md §9), x86: **`frameBatchArm`**, the `FrameBatchArm` hook (`AcArchPerform`; the FL4 `X86PML4FrameBatch` arm). Premises:
+`mayEditReadyQueues`, `ArchFinHyp` (the ASID tag class of the policy), `PasRefined` and `FinK''` of the state the call starts in.
+Proof: rewriting a held frame cap keeps `FinK''` (`FinK''.setPage`); `VsRoot` (the batch's PML4 is still the root of its ASID, needed because
+`unmapPageUnflushed` does no ASID lookup) survives every write of the loop (`capDelete_page_root`); the loop invariant `FbI` through the three
+entry ops (`fbEntry_inv`) and the loop (`fbRun_inv`); the decode facts (`decodeFrameBatch_facts`).
 -/
 import Fl4Proofs.P4.AcArchPerform
 import Fl4Proofs.P4.AcVsFin
@@ -844,6 +844,165 @@ theorem fbRun_inv [VsMachP] [FpuBankP] (hm : aag.mayEditReadyQueues) (H : ArchFi
     cases r with
     | ok d' => exact ih _ _ s1 I1 y h2
     | error c => rw [pure_mem h2]; exact I1
+
+theorem unlessE_throw_ok {c : Prop} {i : Decidable c} {e : SyscallError} {σ s' : State Unit} {a : Unit}
+    (h : (Except.ok a, s') ∈ ((@NonDetE.unlessE (State Unit) SyscallError c i (NonDetE.throwError e)) σ).1) : c ∧ s' = σ := by
+  unfold NonDetE.unlessE at h
+  by_cases hc : c
+  · rw [if_pos hc] at h
+    exact ⟨hc, (Prod.mk.inj (returnOkE_mem h)).2⟩
+  · rw [if_neg hc] at h; exact absurd (throwE_mem h) (by intro e'; cases e')
+
+theorem findVspaceForAsid_root {σ s1 : State Unit} {asid : Asid} {vs : ObjRef}
+    (h : (Except.ok vs, s1) ∈ ((findVspaceForAsid asid : LFMonad Unit ObjRef) σ).1) : s1 = σ ∧ VsRoot asid vs σ := by
+  unfold findVspaceForAsid at h
+  dsimp only at h
+  obtain ⟨a0, s0, h0, h0'⟩ := bindE_ok h
+  obtain ⟨u, s', hu1, e1⟩ := liftE_mem h0
+  have hs0 : s0 = σ := (Prod.mk.inj e1).2.trans (Prod.mk.inj hu1.2).2
+  rw [hs0] at h0'
+  obtain ⟨a1, s1', h1, h1'⟩ := bindE_ok h0'
+  obtain ⟨t, s2, hg, e2⟩ := liftE_mem h1
+  have hs1 : s1' = σ := (Prod.mk.inj e2).2.trans (Prod.mk.inj hg).2
+  have ha1 : a1 = σ.archState.x64AsidTable := (Except.ok.inj (Prod.mk.inj e2).1).trans (Prod.mk.inj hg).1
+  rw [hs1] at h1'
+  obtain ⟨a2, s3, h2, h3⟩ := bindE_ok h1'
+  obtain ⟨hae, hs3⟩ := Prod.mk.inj (returnOkE_mem h2)
+  have ha2 : a2 = a1 (asidHighBitsOf asid) := Except.ok.inj hae
+  rw [hs3] at h3
+  cases a2 with
+  | none =>
+    dsimp only at h3
+    obtain ⟨a4, s4, h4, -⟩ := bindE_ok h3
+    exact absurd (throwE_mem h4) (by intro e; cases e)
+  | some ptr =>
+    dsimp only at h3
+    obtain ⟨a4, s4, h4, h4'⟩ := bindE_ok h3
+    obtain ⟨pool, s5, h5, e5⟩ := liftE_mem h4
+    obtain ⟨hk, hs5⟩ := getAsidPool_mem h5
+    have hs4 : s4 = σ := (Prod.mk.inj e5).2.trans hs5
+    rw [hs4] at h4'
+    obtain ⟨a6, s6, h6, h7⟩ := bindE_ok h4'
+    obtain ⟨hae6, hs6⟩ := Prod.mk.inj (returnOkE_mem h6)
+    have ha6 : a6 = nativeAsidRoot (a4 (asidLowBitsOf asid)) := Except.ok.inj hae6
+    have ha4 : a4 = pool := Except.ok.inj (Prod.mk.inj e5).1
+    rw [hs6] at h7
+    cases a6 with
+    | none => exact absurd (throwE_mem h7) (by intro e; cases e)
+    | some r =>
+      obtain ⟨hv, hs⟩ := Prod.mk.inj (returnOkE_mem h7)
+      have hvr : vs = r := Except.ok.inj hv
+      subst hs
+      subst hvr
+      exact ⟨rfl, ptr, pool, by rw [← ha1, ← ha2], hk, by rw [← ha4, ← ha6]⟩
+
+/-- The decoded `frameBatch` invocation: a PML4 cap with the subject's ASID, the root of that ASID, and CNode caps the subject owns. -/
+theorem decodeFrameBatch_facts {σ s' : State Unit} (hp : PasRefined aag σ) {label : Data} {args : List Data} {xs : CapRef}
+    {cte : CslotPtr} {a : ArchCap} {ex : List (Cap × CslotPtr)} {i : Fl4FrameBatchInvocation}
+    (hcte : HeldAt aag σ cte (.archObjectCap a)) (hx : ∀ c ∈ ex, HeldAt aag σ c.2 c.1)
+    (hdec : (Except.ok (Fl4ArchInvocation.frameBatch i), s') ∈
+      ((fl4ArchDecodeInvocation label args xs cte a ex : SEMonad Unit Fl4ArchInvocation) σ).1) :
+    ∃ p asid, a = .pml4Cap p (some asid) ∧ FbC aag i ∧ i.vspace = p ∧ i.asid = asid ∧ VsRoot asid p σ := by
+  have own : ∀ k, k < ex.length → ∀ o r g, (the ex[k]?).1 = .cnodeCap o r g → aag.objAbs o = aag.subject :=
+    fun k hk o r g e => hp.cnodeCap_owned (hx _ (the_getElem_mem ex k hk)).own
+      (by rw [← e]; exact (hx _ (the_getElem_mem ex k hk)).cap)
+  unfold fl4ArchDecodeInvocation at hdec
+  cases a
+  case pml4Cap p md =>
+    try dsimp only at hdec
+    by_cases h1 : dataToNat label = fl4Pml4FlushLabel
+    · rw [if_pos h1] at hdec
+      obtain ⟨j, hj, -⟩ := liftME_ok hdec
+      cases hj
+    rw [if_neg h1] at hdec
+    by_cases h2 : dataToNat label = fl4FrameBatchLabel
+    swap
+    · rw [if_neg h2] at hdec
+      obtain ⟨j, hj, -⟩ := liftME_ok hdec
+      cases hj
+    rw [if_pos h2] at hdec
+    obtain ⟨j, hj, hd⟩ := liftME_ok hdec
+    cases hj
+    cases md with
+    | none =>
+      unfold decodeFrameBatch at hd
+      exact absurd (throwE_mem hd) (by intro e; cases e)
+    | some asid =>
+      unfold decodeFrameBatch at hd
+      obtain ⟨vs, s1, h1', hd⟩ := bindE_ok hd
+      rcases handleE_ok_mem h1' with g | ⟨e0, s0, -, g⟩
+      swap
+      · exact absurd (throwE_mem g) (by intro e; cases e)
+      obtain ⟨hs1, root⟩ := findVspaceForAsid_root g
+      rw [hs1] at hd
+      obtain ⟨u1, s2, h3, hd⟩ := bindE_ok hd
+      obtain ⟨hvp, hs2⟩ := whenE_throw_ok h3
+      rw [not_ne_iff.mp hvp] at root
+      rw [hs2] at hd
+      obtain ⟨u2, s3, h4, hd⟩ := bindE_ok hd
+      obtain ⟨-, hs3⟩ := whenE_throw_ok h4
+      rw [hs3] at hd
+      dsimp only at hd
+      generalize fbOpOf _ = o at hd
+      rcases o with _ | op0 <;> dsimp only at hd
+      · obtain ⟨_, _, h, -⟩ := bindE_ok hd
+        exact absurd (throwE_mem h) (by intro e; cases e)
+      split at hd
+      · obtain ⟨_, _, h, -⟩ := bindE_ok hd
+        exact absurd (throwE_mem h) (by intro e; cases e)
+      obtain ⟨op, s4, hop, hd⟩ := bindE_ok hd
+      rw [(Prod.mk.inj (returnOkE_mem hop)).2] at hd
+      obtain ⟨u5, s5, h5, hd⟩ := bindE_ok hd
+      obtain ⟨-, hs5⟩ := whenE_throw_ok h5
+      rw [hs5] at hd
+      obtain ⟨u6, s6, h6, hd⟩ := bindE_ok hd
+      obtain ⟨h4', hs6⟩ := whenE_throw_ok h6
+      rw [hs6] at hd
+      obtain ⟨u7, s7, h7, hd⟩ := bindE_ok hd
+      obtain ⟨-, hs7⟩ := unlessE_throw_ok h7
+      rw [hs7] at hd
+      obtain ⟨u8, s8, h8, hd⟩ := bindE_ok hd
+      obtain ⟨-, hs8⟩ := unlessE_throw_ok h8
+      rw [hs8] at hd
+      have hi := Except.ok.inj (Prod.mk.inj (returnOkE_mem hd)).1
+      subst hi
+      refine ⟨p, asid, rfl, ⟨?_, fun o r g e => own 0 (by omega) o r g e, fun o r g e => ?_⟩, rfl, rfl, root⟩
+      · exact hcte.asid_owned hp rfl (by simp [acapAsid])
+      · dsimp only at e
+        split at e
+        · rename_i hc
+          exact own 1 hc.2 o r g e
+        · exact own 0 (by omega) o r g e
+  all_goals
+    (try dsimp only at hdec)
+    (try split_ifs at hdec)
+    all_goals
+      obtain ⟨j, hj, -⟩ := liftME_ok hdec
+      cases hj
+
+/-- **The `frameBatch` arm.** -/
+theorem frameBatchArm [VsMachP] [FpuBankP] (hm : aag.mayEditReadyQueues) (H : ArchFinHyp aag) {σ σp : State Unit} (hp : PasRefined aag σ)
+    (hk : FinK'' σ) : FrameBatchArm aag σ σp := by
+  intro t0 C _ hpp label args xs cte ac ex i s' hcte hx hdec y hperf
+  obtain ⟨p, asid, rfl, F, ev, ea, root⟩ := decodeFrameBatch_facts hp hcte hx hdec
+  have I0 : FbI aag asid p σp σp := ⟨Integrity.refl _ _, hpp, hk.carry C, root.keep (rootK_of_carry C)⟩
+  unfold fl4ArchPerformInvocation at hperf
+  dsimp only at hperf
+  obtain ⟨res, s1, h1, e1⟩ := liftE_mem hperf
+  rw [e1]
+  unfold performFrameBatch performFrameBatchWith at h1
+  obtain ⟨⟨⟨n, err, d⟩, s2⟩, g1, g2⟩ := bind_mem h1
+  have I1 := fbRun_inv hm H F ea ev _ _ _ _ I0 _ g1
+  obtain ⟨⟨u, s3⟩, g3, g4⟩ := bind_mem g2
+  have e3 : s1 = s3 := (Prod.mk.inj (pure_mem g4)).2
+  rw [e3]
+  unfold NonDet.when at g3
+  split at g3
+  · obtain ⟨-, P⟩ := flushAll_step I1.pas g3
+    exact ⟨Integrity.trans I1.int P.int, P.pas⟩
+  · have e : (u, s3) = ((), s2) := g3
+    cases e
+    exact ⟨I1.int, I1.pas⟩
 
 end
 
