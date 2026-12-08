@@ -509,7 +509,7 @@ theorem evS_iff {σ : State DetExt} (h : TmS σ) (hD : MIN_BUDGET < σ.domainTim
 
 /-! ### The witness -/
 
-theorem callKernel_nbsend_witness (D : Word64) (hD : MIN_BUDGET < D) (o o' : Notification) (hne : o ≠ o') :
+theorem callKernel_nbsend_witness_D (D : Word64) (hD : MIN_BUDGET < D) (o o' : Notification) (hne : o ≠ o') :
     PolicyWfNI wAagS ∧ ReadsEquiv wAagS (sT D o) (sT D o') ∧ AffectsEquiv wAagS ExL.lo (sT D o) (sT D o') ∧ sT D o ≠ sT D o' ∧
     ∃ a ∈ ((callKernel (.syscallEvent .sysNBSend) : SMonad DetExt Unit) (sT D o)).1,
     ∃ b ∈ ((callKernel (.syscallEvent .sysNBSend) : SMonad DetExt Unit) (sT D o')).1,
@@ -605,6 +605,38 @@ theorem callKernel_nbsend_witness (D : Word64) (hD : MIN_BUDGET < D) (o o' : Not
   have := congrArg (fun σ : State DetExt => σ.kheap 3) he
   simp [tsF, clkSet, sT, tmF, u0, updK_kheap] at this
   exact this
+
+/-! ### The concrete domain time `maxTime`, `FhOk`, and the final statement -/
+
+theorem minBudget_lt : MIN_BUDGET < maxTime := by
+  have hb := MIN_BUDGET_bound
+  have hN : 2 * (unat kernelWCETUs * unat ticksPerTimerUnit) < unat maxTime := by rw [← Nat.mul_assoc]; exact hb
+  have h1 : (kernelWCETUs * ticksPerTimerUnit).toNat = unat kernelWCETUs * unat ticksPerTimerUnit % 2 ^ 64 := BitVec.toNat_mul _ _
+  have hm : unat maxTime = 2 ^ 64 - 1 := by simp [maxTime]
+  obtain ⟨N, hN'⟩ : ∃ N, N = unat kernelWCETUs * unat ticksPerTimerUnit := ⟨_, rfl⟩
+  rw [← hN'] at hN h1
+  have h2 := Nat.div_le_self (kernelWCETUs * ticksPerTimerUnit).toNat timerUnit.toNat
+  unfold MIN_BUDGET kernelWCETTicks usToTicks
+  rw [BitVec.lt_def, BitVec.toNat_mul, BitVec.toNat_udiv]
+  have h3 : (2 : Ticks).toNat = 2 := rfl
+  rw [h3]
+  have s1 : (kernelWCETUs * ticksPerTimerUnit).toNat / timerUnit.toNat ≤ N := le_trans h2 (by rw [h1]; exact Nat.mod_le _ _)
+  have s2 : 2 * ((kernelWCETUs * ticksPerTimerUnit).toNat / timerUnit.toNat) < unat maxTime := by omega
+  have s3 : 2 * ((kernelWCETUs * ticksPerTimerUnit).toNat / timerUnit.toNat) < 2 ^ 64 := by omega
+  rw [Nat.mod_eq_of_lt s3]
+  exact s2
+
+/-- **`FhOk` is satisfiable**: the subject's thread has the null fault handler (`FhNull`), for every fault. -/
+theorem wit_fhOk (D : Word64) (o : Notification) (f : Fault) : FhOk wAagS (sT D o).curThread f (sT D o) :=
+  Or.inl ⟨tLf, sT_k1 D o, rfl⟩
+
+/-- **The witness at the concrete domain time `maxTime`** (no free parameter). -/
+theorem callKernel_nbsend_witness (o o' : Notification) (hne : o ≠ o') :
+    PolicyWfNI wAagS ∧ ReadsEquiv wAagS (sT maxTime o) (sT maxTime o') ∧ AffectsEquiv wAagS ExL.lo (sT maxTime o) (sT maxTime o') ∧ sT maxTime o ≠ sT maxTime o' ∧
+    ∃ a ∈ ((callKernel (.syscallEvent .sysNBSend) : SMonad DetExt Unit) (sT maxTime o)).1,
+    ∃ b ∈ ((callKernel (.syscallEvent .sysNBSend) : SMonad DetExt Unit) (sT maxTime o')).1,
+      ReadsEquiv wAagS a.2 b.2 ∧ AffectsEquiv wAagS ExL.lo a.2 b.2 ∧ a.2 ≠ b.2 :=
+  callKernel_nbsend_witness_D maxTime minBudget_lt o o' hne
 
 end Eval
 
