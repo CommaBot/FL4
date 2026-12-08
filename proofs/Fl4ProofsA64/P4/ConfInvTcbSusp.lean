@@ -15,6 +15,7 @@ import Fl4ProofsA64.P4.ConfCancelIpc
 import Fl4ProofsA64.P4.ConfRelease
 import Fl4ProofsA64.P4.ConfIpcWait
 import Fl4ProofsA64.P4.ConfSc
+import Fl4ProofsA64.P4.ConfReplyRecv
 
 namespace Fl4ProofsA64.P4
 
@@ -196,10 +197,10 @@ theorem suspRest_reads_respects (aag : PASA L) (l : L) (t : ObjRef) (hsub : aag.
 /-- **`reads_respects` of `suspend`.** `hkeep` [P]: after `cancelIpc` the thread's TCB and its `yieldTo` context are still there
 (`cancelIpc` rewrites objects of the same type: `CancelKeepA`, derivable from `cancelIpc_keepA`). -/
 theorem suspend_reads_respects (aag : PASA L) (l : L) (t : ObjRef) (hsub : aag.canRead t)
-    (hkeep : ∀ s, CancelPre aag t s → ∀ r ∈ (cancelIpc t s : NonDet (State Unit) Unit).1, SuspPre t r.2) :
+    (hkeep : ∀ s, CancelPre aag t s → ∀ r ∈ ((cancelIpc t : SMonad Unit Unit) s).1, SuspPre t r.2) :
     ReadsRespects aag l (CancelPre aag t) (suspend t : SMonad Unit Unit) := by
   rw [suspend_eq]
-  have h := (cancelIpc_reads_respects aag l t hsub).seq (suspRest_reads_respects aag l t hsub)
+  have h := ReadsRespects.seq (cancelIpc_reads_respects aag l t hsub) (suspRest_reads_respects aag l t hsub)
   intro s s' hI hA hs hs' a ha a' ha'
   exact h s s' hI hA ⟨hs, hkeep s hs⟩ ⟨hs', hkeep s' hs'⟩ a ha a' ha'
 
