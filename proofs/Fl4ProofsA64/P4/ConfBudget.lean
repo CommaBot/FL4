@@ -8,6 +8,8 @@ Single-state premises only: the current context and thread are readable (`canRea
 the deterministic prefix `chargeMid`, as `handleInterrupt`'s `IrqSigPre` is).
 -/
 import Fl4ProofsA64.P4.ConfTime
+import Fl4ProofsA64.P4.ConfIpcWait
+import Fl4ProofsA64.P4.ConfInvSetDomain
 
 namespace Fl4ProofsA64.P4
 
@@ -271,6 +273,72 @@ theorem checkBudget_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEq
     have ey : y = (false, w'.2) := pure_mem hy3
     rw [ex, ey]
     exact ⟨rfl, hI3, hA3⟩
+
+/-- `stsAct` of two related states, with `schedulable` agreeing. -/
+theorem stsAct_rr (aag : PASA L) (l : L) {a b : State DetExt} (hI : ReadsEquiv aag a b) (hA : AffectsEquiv aag l a b) {tp : ObjRef}
+    (hsch : schedulable tp a = schedulable tp b) :
+    ReadsEquiv aag (stsAct a tp) (stsAct b tp) ∧ AffectsEquiv aag l (stsAct a tp) (stsAct b tp) := by
+  unfold stsAct
+  by_cases c : tp = a.curThread ∧ a.schedulerAction = .resumeCurThread ∧ ¬ schedulable tp a = true
+  · have c' : tp = b.curThread ∧ b.schedulerAction = .resumeCurThread ∧ ¬ schedulable tp b = true :=
+      ⟨c.1.trans hI.curThread, hI.schedulerAction.symm.trans c.2.1, by rw [← hsch]; exact c.2.2⟩
+    rw [if_pos c, if_pos c']
+    exact ⟨hI.schedUpd_same _, hA.schedUpd_any _ _⟩
+  · have c' : ¬ (tp = b.curThread ∧ b.schedulerAction = .resumeCurThread ∧ ¬ schedulable tp b = true) := fun h =>
+      c ⟨h.1.trans hI.curThread.symm, hI.schedulerAction.trans h.2.1, by rw [hsch]; exact h.2.2⟩
+    rw [if_neg c, if_neg c']
+    exact ⟨hI, hA⟩
+
+/-- **`setThreadState` of a readable thread** respects the equivalence (the new state equal in both runs; the scheduler action decided by `schedulable`, which agrees). -/
+theorem setThreadState_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {p : ObjRef}
+    (hp : aag.canRead p) {xs : Tcb} (hs : s.kheap p = some (.tcb xs)) (hsc : ∀ sc, xs.tcbSchedContext = some sc → aag.canRead sc)
+    (ts : ThreadState) {x y : Unit × State DetExt} (hx : x ∈ ((setThreadState p ts : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((setThreadState p ts : SMonad DetExt Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  have ht : t.kheap p = some (.tcb xs) := by rw [← kheap_eq_of_obs hI hA (Or.inl hp)]; exact hs
+  rw [setThreadState_eq ts hs] at hx
+  rw [setThreadState_eq ts ht] at hy
+  rw [Set.mem_singleton_iff.mp hx, Set.mem_singleton_iff.mp hy]
+  have w := write2_equiv hI hA p (NonArch.tcb { xs with tcbState := ts }) (NonArch.tcb { xs with tcbState := ts }) (fun _ => rfl)
+  exact stsAct_rr aag l w.1 w.2 (schedulable_agree w.1 w.2 hp (x := { xs with tcbState := ts }) (by simp [updK]) (by simp [updK]) hsc)
+
+/-- **`checkBudgetRestart` respects the equivalence.** `hpost` (single-state, over the outcomes of `checkBudget`): the thread running afterwards is readable and
+its scheduling context, if any, is. -/
+theorem checkBudgetRestart_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    (hp : aag.canRead s.curSc) (hct : aag.canRead s.curThread) (hSc : ∃ sc n, s.kheap s.curSc = some (.schedContext sc n))
+    (hxt : ∃ xt, s.kheap s.curThread = some (.tcb xt))
+    (hctsc : ∀ xt, s.kheap s.curThread = some (.tcb xt) → ∀ sc, xt.tcbSchedContext = some sc → aag.canRead sc) (hsw : SwOk aag s)
+    (hscr : ∀ p x sc, s.schedulerAction = .switchThread p → s.kheap p = some (.tcb x) → x.tcbSchedContext = some sc → aag.canRead sc)
+    (hpre : ∀ u ∈ ((chargeMid s.consumedTime : SMonad DetExt Unit) s).1, NoTimeoutPre true u.2 ∧ ReadySuffPre u.2)
+    (hpost : ∀ r ∈ ((checkBudget : SMonad DetExt Bool) s).1, aag.canRead r.2.curThread ∧
+      ∀ xt, r.2.kheap r.2.curThread = some (.tcb xt) → ∀ sc, xt.tcbSchedContext = some sc → aag.canRead sc)
+    {x y : Bool × State DetExt} (hx : x ∈ ((checkBudgetRestart : SMonad DetExt Bool) s).1)
+    (hy : y ∈ ((checkBudgetRestart : SMonad DetExt Bool) t).1) : RRB aag l x y := by
+  unfold checkBudgetRestart at hx hy
+  obtain ⟨⟨r, S⟩, hy1, h1⟩ := bind_mem hx
+  obtain ⟨⟨r', S'⟩, hz1, g1⟩ := bind_mem hy
+  obtain ⟨hr, hI1, hA1⟩ := checkBudget_rr aag l hI hA hp hct hSc hxt hctsc hsw hscr hpre hy1 hz1
+  dsimp only at hr hI1 hA1 h1 g1
+  subst hr
+  obtain ⟨hcr, hscr'⟩ := hpost _ hy1
+  dsimp only at hcr hscr'
+  have hkc : S.kheap S.curThread = S'.kheap S.curThread := kheap_eq_of_obs hI1 hA1 (Or.inl hcr)
+  refine Agree.rrb (P := RRB aag l) (Agree.gets hI1.curThread) ?_ _ h1 _ g1
+  intro cur hc hc' x hx y hy
+  obtain rfl : cur = S.curThread := (Prod.mk.inj (show (cur, S) = (S.curThread, S) from hc)).1
+  refine Agree.rrb (P := RRB aag l) (Agree.threadGet (f := Tcb.tcbState) hkc) ?_ x hx y hy
+  intro st hst hst' x hx y hy
+  obtain ⟨w, hw, hx2⟩ := bind_mem hx
+  obtain ⟨w', hw', hy2⟩ := bind_mem hy
+  have ex : x = (r, w.2) := pure_mem hx2
+  have ey : y = (r, w'.2) := pure_mem hy2
+  rw [ex, ey]
+  rcases when_memT hw with ⟨hc1, hm⟩ | ⟨hc1, e⟩ <;> rcases when_memT hw' with ⟨hc2, hm'⟩ | ⟨hc2, e'⟩
+  · obtain ⟨xs, hks, -⟩ := threadGet_memZ hst
+    obtain ⟨hI2, hA2⟩ := setThreadState_rr aag l hI1 hA1 hcr hks (hscr' xs hks) _ hm hm'
+    exact ⟨rfl, hI2, hA2⟩
+  · exact absurd hc1 hc2
+  · exact absurd hc2 hc1
+  · rw [e, e']; exact ⟨rfl, hI1, hA1⟩
 
 end
 
