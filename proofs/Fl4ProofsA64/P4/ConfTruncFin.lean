@@ -67,7 +67,7 @@ theorem readRefillHead_trunc (p : ObjRef) (s : State DetExt) :
       simp [hr, Lookup.oreturn, Lookup.oassert, Lookup.ofail, trunc]
 
 macro_rules
-  | `(tactic| tsim1) => `(tactic| exact TS.getsThe (fun s => readRefillHead_trunc _ s))
+  | `(tactic| tsim1) => `(tactic| (apply TS.getsThe; intro s; exact readRefillHead_trunc _ s))
 macro_rules
   | `(tactic| tsim1) => `(tactic| (exfalso; contradiction))
 
