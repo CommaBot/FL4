@@ -3,7 +3,8 @@ P4 (DESIGN.md §9), X2 W4, x86: **the combined syscalls' event bodies** (`ReplyR
 register, invoke it with `fl4HandleInvocationR rep false false true true`, and, if not preempted, `handleRecv`.
 `sysComb_body`: the invocation half is `handleInvocation_dispatch`; the receive half is `handleRecv_kept` at the invocation's final state,
 whose facts (`IpcInvA`, `VfhSpecA`, the current thread is the subject's) are the named premise **`hPost`** [J-bridge, W8: the P3 relation after the first half,
-as A64's `RecvPreA`]. No other premise.
+as A64's `RecvPreA`]. `hPost` speaks only of the states the first half reaches from `τ` on the capability reference the register holds. Open item: the
+P3 → P4 transfer of these invariants across an invocation. No other premise.
 -/
 import Fl4Proofs.P4.AcEntryRecv
 
@@ -22,7 +23,8 @@ variable {L : Type} [HasIoAbs L] {aag : PASX L} {τ : State Unit}
 
 theorem sysComb_body [X86HwP] (hm : aag.mayEditReadyQueues) (Env : ArmEnv aag τ) (F : ArmFacts aag τ) (reg : Register)
     (rep : Bool) (b c : Bool) (rest : ∀ cptr, ArmRest aag τ false false true true cptr)
-    (hPost : ∀ cptr τ2, (Except.ok (), τ2) ∈ ((fl4HandleInvocationR rep false false true true cptr : PMonad Unit Unit) τ).1 →
+    (hPost : ∀ cptr τ2, (cptr, τ) ∈ ((getCapReg reg : SMonad Unit CapRef) τ).1 →
+      (Except.ok (), τ2) ∈ ((fl4HandleInvocationR rep false false true true cptr : PMonad Unit Unit) τ).1 →
       IpcInvA τ2 ∧ VfhSpecA τ2 ∧ aag.objAbs τ2.curThread = aag.subject) :
     ∀ y ∈ ((do let cptr ← withoutPreemption (getCapReg reg : SMonad Unit CapRef)
                fl4HandleInvocationR rep false false true true cptr
@@ -39,7 +41,11 @@ theorem sysComb_body [X86HwP] (hm : aag.mayEditReadyQueues) (Env : ArmEnv aag τ
   rw [es, e0, ec] at h2
   rcases bindE_mem h2 with ⟨u, τ2, h3, h4⟩ | ⟨e, τ2, h3, h4⟩
   · have D := handleInvocation_dispatch rep Env F false false true true a (rest a) _ h3
-    have hP := hPost a τ2 (by cases u; exact h3)
+    have ha' : (a, τ) ∈ ((getCapReg reg : SMonad Unit CapRef) τ).1 := by
+      have h := ha
+      rw [e0] at h
+      exact h
+    have hP := hPost a τ2 ha' (by cases u; exact h3)
     obtain ⟨a2, s2, hr, e2⟩ := liftE_mem h4
     have K := handleRecv_kept hm D.2 hP.1 hP.2.1 hP.2.2 b c hr
     rw [e2]
@@ -50,7 +56,8 @@ theorem sysComb_body [X86HwP] (hm : aag.mayEditReadyQueues) (Env : ArmEnv aag τ
 
 theorem sysReplyRecv_body [X86HwP] (hm : aag.mayEditReadyQueues) (Env : ArmEnv aag τ) (F : ArmFacts aag τ) (rep : Bool)
     (rest : ∀ cptr, ArmRest aag τ false false true true cptr)
-    (hPost : ∀ cptr τ2, (Except.ok (), τ2) ∈ ((fl4HandleInvocationR rep false false true true cptr : PMonad Unit Unit) τ).1 →
+    (hPost : ∀ cptr τ2, (cptr, τ) ∈ ((getCapReg replyRegister : SMonad Unit CapRef) τ).1 →
+      (Except.ok (), τ2) ∈ ((fl4HandleInvocationR rep false false true true cptr : PMonad Unit Unit) τ).1 →
       IpcInvA τ2 ∧ VfhSpecA τ2 ∧ aag.objAbs τ2.curThread = aag.subject) :
     ∀ y ∈ ((fl4HandleSyscall (Z := Unit) rep .sysReplyRecv : PMonad Unit Unit) τ).1,
       Integrity aag τ y.2 ∧ PasRefined aag y.2 :=
@@ -58,7 +65,8 @@ theorem sysReplyRecv_body [X86HwP] (hm : aag.mayEditReadyQueues) (Env : ArmEnv a
 
 theorem sysNBSendRecv_body [X86HwP] (hm : aag.mayEditReadyQueues) (Env : ArmEnv aag τ) (F : ArmFacts aag τ) (rep : Bool)
     (rest : ∀ cptr, ArmRest aag τ false false true true cptr)
-    (hPost : ∀ cptr τ2, (Except.ok (), τ2) ∈ ((fl4HandleInvocationR rep false false true true cptr : PMonad Unit Unit) τ).1 →
+    (hPost : ∀ cptr τ2, (cptr, τ) ∈ ((getCapReg nbsendRecvDest : SMonad Unit CapRef) τ).1 →
+      (Except.ok (), τ2) ∈ ((fl4HandleInvocationR rep false false true true cptr : PMonad Unit Unit) τ).1 →
       IpcInvA τ2 ∧ VfhSpecA τ2 ∧ aag.objAbs τ2.curThread = aag.subject) :
     ∀ y ∈ ((fl4HandleSyscall (Z := Unit) rep .sysNBSendRecv : PMonad Unit Unit) τ).1,
       Integrity aag τ y.2 ∧ PasRefined aag y.2 :=
@@ -66,7 +74,8 @@ theorem sysNBSendRecv_body [X86HwP] (hm : aag.mayEditReadyQueues) (Env : ArmEnv 
 
 theorem sysNBSendWait_body [X86HwP] (hm : aag.mayEditReadyQueues) (Env : ArmEnv aag τ) (F : ArmFacts aag τ) (rep : Bool)
     (rest : ∀ cptr, ArmRest aag τ false false true true cptr)
-    (hPost : ∀ cptr τ2, (Except.ok (), τ2) ∈ ((fl4HandleInvocationR rep false false true true cptr : PMonad Unit Unit) τ).1 →
+    (hPost : ∀ cptr τ2, (cptr, τ) ∈ ((getCapReg replyRegister : SMonad Unit CapRef) τ).1 →
+      (Except.ok (), τ2) ∈ ((fl4HandleInvocationR rep false false true true cptr : PMonad Unit Unit) τ).1 →
       IpcInvA τ2 ∧ VfhSpecA τ2 ∧ aag.objAbs τ2.curThread = aag.subject) :
     ∀ y ∈ ((fl4HandleSyscall (Z := Unit) rep .sysNBSendWait : PMonad Unit Unit) τ).1,
       Integrity aag τ y.2 ∧ PasRefined aag y.2 :=
