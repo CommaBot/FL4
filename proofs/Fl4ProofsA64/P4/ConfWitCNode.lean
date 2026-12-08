@@ -36,6 +36,106 @@ theorem capMove_mem_of {σ s1 s2 : State Unit} {newCap : Cap} {src dest : CslotP
   refine mem_bindA.2 ⟨_, mem_bindA.2 ⟨(_, _), rfl, rfl⟩, ?_⟩
   exact mem_bindA.2 ⟨(_, _), rfl, rfl⟩
 
+
+/-! ### The states -/
+
+def tM : Tcb := { tcbF .running none with tcbCtable := .cnodeCap 4 1 gU }
+
+theorem tM_wit : WitTcb tM :=
+  { c1 := Or.inr ⟨4, 1, gU, rfl, by decide⟩, c2 := rfl, c3 := Or.inl rfl, c4 := rfl, c5 := rfl, c6 := rfl, c7 := rfl,
+    sc := (fun _ h => nomatch h), vcpu := rfl, run := rfl, dom := rfl, st := stAuth_none (Or.inl rfl),
+    rr := fun _ _ _ h => nomatch h, bn := fun _ h => nomatch h, buf := by simp [tM, tcbF, defaultTcb] }
+
+/-- The base family with the CNode `4` as the subject thread's CSpace root. -/
+def fMv (o : Notification) : WFam := { fBase o with t1 := tM }
+
+theorem fMv_ok (o : Notification) (ho : o.ntfnSc = none) : FamOk (fMv o) :=
+  { n0 := ho, n6 := rfl, t1 := tM_wit, t5 := wt_inact, rp := rfl, rpt := fun _ h => nomatch h }
+
+def srcM : CslotPtr := (4, [false])
+def destM : CslotPtr := (4, [true])
+
+/-- The CNode after the move: `capU` in `[true]`, `nullCap` in `[false]`. -/
+def cs1 : CnodeContents := Function.update csF [true] (some capU)
+def csM : CnodeContents := Function.update cs1 [false] (some .nullCap)
+
+theorem cs1_wf : wellFormedCnodeN 1 cs1 := wf_updA capU csF_wf rfl
+
+def mvS1 (o : Notification) : State Unit :=
+  { jS (fMv o) with kheap := Function.update (jS (fMv o)).kheap 4 (some (.cnode 1 cs1)) }
+
+def mvS2 (o : Notification) : State Unit :=
+  { mvS1 o with kheap := Function.update (mvS1 o).kheap 4 (some (.cnode 1 csM)) }
+
+/-- The state after the move. -/
+def mvPost (o : Notification) : State Unit := mvS (mvS2 o) srcM destM
+
+theorem mv_mem (o : Notification) :
+    ((), mvPost o) ∈ ((capMove capU srcM destM : SMonad Unit Unit) (jS (fMv o))).1 := by
+  have k4 : (jS (fMv o)).kheap 4 = some (.cnode 1 csF) := by simp [jS_kheap, jK]
+  have h1 := setCap_cnode_memA (σ := jS (fMv o)) (p := 4) (idx := [true]) capU k4 csF_wf rfl
+  have k4' : (mvS1 o).kheap 4 = some (.cnode 1 cs1) := by simp [mvS1]
+  have h2 := setCap_cnode_memA (σ := mvS1 o) (p := 4) (idx := [false]) .nullCap k4' cs1_wf rfl
+  exact capMove_mem_of (s1 := mvS1 o) (s2 := mvS2 o) h1 h2
+
+theorem cdtMv_none (src dest : CslotPtr) : cdtMv (fun _ => none) src dest = fun _ => none := by
+  funext r
+  simp only [cdtMv, Function.update_apply]
+  split_ifs <;> simp_all
+
+theorem mvPost_witSt (o : Notification) (ho : o = nIdle ∨ o = nAct) : WitSt (mvPost o) := by
+  have S := jS_witSt (fMv_ok o (ntfn_ok ho))
+  have hO : WitObj 4 (.cnode 1 csM) :=
+    Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨1, csM, rfl, by decide, fun l c hc => ?_⟩))))
+  · exact ((S.upd 4 hO).of_eq (σ' := mvPost o) (by
+        simp [mvPost, mvS, mvS2, mvS1, updK, Function.update_idem]) (by
+        simp [mvPost, mvS, mvS2, mvS1, updK, jS, cdtMv_none]) rfl rfl)
+  · simp only [csM, cs1, Function.update_apply, csF] at hc
+    split_ifs at hc
+    · cases hc; exact Or.inl rfl
+    · cases hc; exact Or.inr (Or.inl ⟨2, 0, rwF, rfl, by decide⟩)
+    · cases hc; exact Or.inl rfl
+
+theorem mvPost_k0 (o : Notification) : (mvPost o).kheap 0 = some (.notification o) := by
+  simp [mvPost, mvS, mvS2, mvS1, jS_kheap, jK, fMv, fBase, Function.update_of_ne]
+
+/-- **W1** (one-label policy): the move of the endpoint cap from `[false]` to `[true]` of the subject's CNode, in two runs that differ in the hidden notification `0`. -/
+theorem move_witness :
+    PasRefined (wAag gF ExL.lo) (jS (fMv nIdle)) ∧ PasRefined (wAag gF ExL.lo) (jS (fMv nAct)) ∧
+    ReadsEquiv (wAag gF ExL.lo) (jS (fMv nIdle)) (jS (fMv nAct)) ∧ AffectsEquiv (wAag gF ExL.lo) ExL.lo (jS (fMv nIdle)) (jS (fMv nAct)) ∧
+    jS (fMv nIdle) ≠ jS (fMv nAct) ∧
+    ((), mvPost nIdle) ∈ ((capMove capU srcM destM : SMonad Unit Unit) (jS (fMv nIdle))).1 ∧
+    ((), mvPost nAct) ∈ ((capMove capU srcM destM : SMonad Unit Unit) (jS (fMv nAct))).1 ∧
+    PasRefined (wAag gF ExL.lo) (mvPost nIdle) ∧ PasRefined (wAag gF ExL.lo) (mvPost nAct) ∧
+    ReadsEquiv (wAag gF ExL.lo) (mvPost nIdle) (mvPost nAct) ∧ AffectsEquiv (wAag gF ExL.lo) ExL.lo (mvPost nIdle) (mvPost nAct) ∧
+    mvPost nIdle ≠ mvPost nAct := by
+  obtain ⟨hR, hA, hne⟩ := jS_pair (fMv nIdle) pair_ne
+  have rr := capMove_rr (wAag gF ExL.lo) ExL.lo hR hA (newCap := capU) (src := srcM) (dest := destM)
+    (lo_owned (by decide) |> canRead_of_owned) (lo_owned (by decide) |> canRead_of_owned) rfl (mv_mem nIdle) (mv_mem nAct)
+  refine ⟨wit_refined (jS_witSt (fMv_ok nIdle (ntfn_ok (Or.inl rfl)))), wit_refined (jS_witSt (fMv_ok nAct (ntfn_ok (Or.inr rfl)))),
+    hR, hA, hne, mv_mem nIdle, mv_mem nAct, wit_refined (mvPost_witSt nIdle (Or.inl rfl)), wit_refined (mvPost_witSt nAct (Or.inr rfl)),
+    rr.1, rr.2, ?_⟩
+  intro h
+  have := congrArg (fun σ : State Unit => σ.kheap 0) h
+  simp only [mvPost_k0] at this
+  exact pair_ne (by simpa using this)
+
+/-- **The decoder applies to the pair**: `decodeCnodeInvocation` of the subject's CNode root and the extra cap (the same root, held in the thread's own slot) behaves
+identically in the two runs, for every label and argument list. -/
+theorem move_decode (label : Data) (args : List Data) :
+    NdSimE (decodeCnodeInvocation label args (.cnodeCap 4 1 gU) [.cnodeCap 4 1 gU] : SEMonad Unit CnodeInvocation)
+      (jS (fMv nIdle)) (jS (fMv nAct)) := by
+  obtain ⟨hR, hA, -⟩ := jS_pair (fMv nIdle) pair_ne
+  have hex : ∀ c ∈ [Cap.cnodeCap 4 1 gU], ∃ ptr : CslotPtr, (wAag gF ExL.lo).objAbs ptr.1 = (wAag gF ExL.lo).subject ∧
+      capsOfState (jS (fMv nIdle)) ptr = some c := by
+    intro c hc
+    obtain rfl := List.mem_singleton.1 hc
+    exact ⟨(1, tcbCnodeIndex 0), lo_owned (by decide), by
+      simp [capsOfState, jS_kheap, jK, fMv, tM, capOf, tcbCnodeMap_ctableB]⟩
+  exact decodeCnodeInvocation_sim (wAag gF ExL.lo) ExL.lo (jS_refined (fMv_ok nIdle (ntfn_ok (Or.inl rfl))))
+    (jS_refined (fMv_ok nAct (ntfn_ok (Or.inr rfl)))) hR hA label args
+    (fun o r g h => by cases h; exact lo_owned (by decide)) hex
+
 end
 
 end Fl4ProofsA64.P4
