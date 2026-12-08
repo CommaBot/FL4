@@ -16,6 +16,7 @@ import Fl4ProofsA64.P4.ConfDecodeCNode
 import Fl4ProofsA64.P4.ConfWitUnwrap
 import Fl4ProofsA64.P4.ConfWitOut
 import Fl4ProofsA64.P4.ConfWitVar
+import Fl4ProofsA64.P4.ConfWitLab
 
 namespace Fl4ProofsA64.P4
 
@@ -138,6 +139,66 @@ theorem move_decode (label : Data) (args : List Data) :
   exact decodeCnodeInvocation_sim (wAag gF ExL.lo) ExL.lo (jS_refined (fMv_ok nIdle (ntfn_ok (Or.inl rfl))))
     (jS_refined (fMv_ok nAct (ntfn_ok (Or.inr rfl)))) hR hA label args
     (fun o r g h => by cases h; exact lo_owned (by decide)) hex
+
+
+/-! ### The two-label policy: the moved cap names an endpoint of another label -/
+
+theorem tiM {Q : Auth → Prop} : TI Q 1 tM := ⟨fun o a m => by simp [tM, tcbF, tcbStToAuth] at m, fun _ => rfl, rfl⟩
+
+theorem tiInact {Q : Auth → Prop} : TI Q 5 (tcbF .inactive none) := ⟨fun o a m => by simp [tcbF, tcbStToAuth] at m, fun _ => rfl, rfl⟩
+
+theorem fMv_good {Q : Auth → Prop} (o : Notification) : Good Q (jS (fMv o)) :=
+  jS_good (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h) tiM tiInact
+
+/-- Replacing a CNode by one whose endpoint caps have no `Grant` keeps `Good`. -/
+theorem Good.upd_cn {Q : Auth → Prop} {σ : State Unit} (G : Good Q σ) {p : ObjRef} {n : Nat} {cs' : CnodeContents} (hp2 : p ≠ 2) (hp5 : p ≠ 5)
+    (hc : ∀ l e b R, cs' l = some (.endpointCap e b R) → Rights.allowGrant ∉ R) : Good Q (updK σ p (.cnode n cs')) where
+  nrr := fun t x ep r pl hk => G.nrr t x ep r pl (by
+    rw [updK_kheap] at hk
+    by_cases e : t = p
+    · subst e; rw [Function.update_self] at hk; cases hk
+    · rwa [Function.update_of_ne e] at hk)
+  tcb := fun t x hk => G.tcb t x (by
+    rw [updK_kheap] at hk
+    by_cases e : t = p
+    · subst e; rw [Function.update_self] at hk; cases hk
+    · rwa [Function.update_of_ne e] at hk)
+  q2 := by rw [updK_kheap, Function.update_of_ne (Ne.symm hp2)]; exact G.q2
+  t5 := by rw [updK_kheap, Function.update_of_ne (Ne.symm hp5)]; exact G.t5
+  cn := fun p' n' cs'' l e b R hk hc' => by
+    rw [updK_kheap] at hk
+    by_cases e' : p' = p
+    · subst e'; rw [Function.update_self] at hk; cases hk; exact hc l e b R hc'
+    · rw [Function.update_of_ne e'] at hk; exact G.cn p' n' cs'' l e b R hk hc'
+
+theorem mvPost_good {Q : Auth → Prop} (o : Notification) : Good Q (mvPost o) := by
+  have G := (fMv_good (Q := Q) o).upd_cn (p := 4) (n := 1) (cs' := csM) (by decide) (by decide) (fun l e b R h => by
+    simp only [csM, cs1, Function.update_apply, csF] at h
+    split_ifs at h
+    all_goals first | (cases h; done) | (cases h; decide))
+  exact G.congr (by simp [mvPost, mvS, mvS2, mvS1, updK, Function.update_idem])
+
+/-- **W1, cross-label**: the same move under the two-label policy `aag3` (the endpoint `2` the cap names has the label `mid`, the hidden notification `0` is `hi`). -/
+theorem move_witness3 :
+    PasRefined aag3 (jS (fMv nIdle)) ∧ PasRefined aag3 (jS (fMv nAct)) ∧
+    ReadsEquiv aag3 (jS (fMv nIdle)) (jS (fMv nAct)) ∧ AffectsEquiv aag3 Lb3.lo (jS (fMv nIdle)) (jS (fMv nAct)) ∧
+    jS (fMv nIdle) ≠ jS (fMv nAct) ∧
+    ((), mvPost nIdle) ∈ ((capMove capU srcM destM : SMonad Unit Unit) (jS (fMv nIdle))).1 ∧
+    ((), mvPost nAct) ∈ ((capMove capU srcM destM : SMonad Unit Unit) (jS (fMv nAct))).1 ∧
+    PasRefined aag3 (mvPost nIdle) ∧ PasRefined aag3 (mvPost nAct) ∧
+    ReadsEquiv aag3 (mvPost nIdle) (mvPost nAct) ∧ AffectsEquiv aag3 Lb3.lo (mvPost nIdle) (mvPost nAct) ∧
+    mvPost nIdle ≠ mvPost nAct := by
+  obtain ⟨hR, hA, hne⟩ := jS_pair_gen aag3 Lb3.lo rfl A3.hidden (fMv nIdle) (o := nIdle) (o' := nAct) pair_ne
+  have h4 : aag3.canRead 4 := canRead_of_owned (by simp [aagB])
+  have rr := capMove_rr aag3 Lb3.lo hR hA (newCap := capU) (src := srcM) (dest := destM) h4 h4 rfl (mv_mem nIdle) (mv_mem nAct)
+  refine ⟨A3.refined _ (jS_witSt (fMv_ok nIdle (ntfn_ok (Or.inl rfl)))) (fMv_good nIdle),
+    A3.refined _ (jS_witSt (fMv_ok nAct (ntfn_ok (Or.inr rfl)))) (fMv_good nAct), hR, hA, hne, mv_mem nIdle, mv_mem nAct,
+    A3.refined _ (mvPost_witSt nIdle (Or.inl rfl)) (mvPost_good nIdle), A3.refined _ (mvPost_witSt nAct (Or.inr rfl)) (mvPost_good nAct),
+    rr.1, rr.2, ?_⟩
+  intro h
+  have := congrArg (fun σ : State Unit => σ.kheap 0) h
+  simp only [mvPost_k0] at this
+  exact pair_ne (by simpa using this)
 
 end
 
