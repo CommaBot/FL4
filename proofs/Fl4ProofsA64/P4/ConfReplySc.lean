@@ -337,7 +337,12 @@ theorem replySc_reads_respects (aag : PASA L) (l : L) (p r d sc : ObjRef) (g : B
     have e2 := kheap_eq_of_obs hI' hA' hobs
     unfold xferObj tcbOf
     rw [e1, e2]) _ _ Un.1 Un.2
+  have e1 : tcbAt s p = xps := by simp only [tcbAt, hps]
+  have e2 : tcbAt s d = xs := by simp only [tcbAt, hxs]
+  have e3 : tcbAt t p = xpt := by simp only [tcbAt, hpt]
+  have e4 : tcbAt t d = xt := by simp only [tcbAt, hxt]
   unfold replyScStep replyScMid
+  rw [e1, e2, e3, e4]
   exact runSw_equiv T.1 T.2 hd (upd_xfer_kd _ p d) (upd_xfer_kd _ p d)
 
 end
