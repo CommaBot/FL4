@@ -475,7 +475,7 @@ theorem silent_idle : Silent wAagS ExL.lo idleThreadPtr :=
 theorem chq_T {D : Word64} {o : Notification} (h : TmS (tsF (sT D o))) : ChQ wAagS ExL.lo (tsF (sT D o)) where
   dom := (awInv_of h (fun _ _ hk => sT_tcb hk)).dom
   qdom d p t hq := absurd hq (by simp [tsF, clkSet, sT, tmF, u0, updK])
-  sw := ⟨rfl, fun a x hk => by obtain ⟨rfl, rfl⟩ := sT_tcb hk; exact ⟨rfl, by simp [tLf]⟩⟩
+  sw := ⟨rfl, fun a x hk => by obtain ⟨rfl, rfl⟩ := sT_tcb hk; exact rfl⟩
   fpu x hx := by cases hx
   idle := silent_idle
 

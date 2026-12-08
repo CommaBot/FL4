@@ -2,7 +2,7 @@
 P4 (DESIGN.md §9), confidentiality **C5 Slice D2b: `handleEvent` (every event) and the front of `callKernel`** at `Z = DetExt`.
 `.syscallEvent` is `syscallEvent_rr` (D2a). The other events share the prefix `updateTimeStamp; checkBudgetRestart; when restart B` (`pfx_rr`, with `CbrPre`), `B` being
 `handleFault` (`unknownSyscall`, `userLevelFault`, from `handleFault_null_rr`/`handleFault_ep_rr` under `FhQ`), `handleVmFault` under `catch` (`vmFaultEvent`) or `handleHypervisorFault`; `.interrupt` is `checkBudget` then
-`maybeHandleInterrupt false` (`gaiRes0`: no kernel-IRQ filter). Arm-only [S/C6]: `VmRun` (FAR/ESR/PAR agree) and the ESR equality of the `UNKNOWN_FAULT` hypervisor fault.
+`maybeHandleInterrupt false` (`gaiRes0`: no kernel-IRQ filter). Arm-only **[P]** `SyndromeAgree`: the fault-syndrome registers read in a trap (FAR / ESR / PAR) agree in the two runs (`handleVmFault` then throws the same fault; the `UNKNOWN_FAULT` hypervisor fault reads the ESR).
 -/
 import Fl4ProofsA64.P4.ConfTopSys
 
@@ -205,26 +205,32 @@ theorem userLevelFault_rr (w1 w2 : Word)
   ev_rr aag l hI hA hC hCT (fun th => handleFault th (.userException (w1 &&& mask 32) (w2 &&& mask 28))) (FhQ aag _) hQ
     (fun th u v hI hA hq hth => hfq_rr aag l th _ hI hA hq hth)
 
-/-- **`vmFaultEvent`**; `RunRel` of `handleVmFault` at the checked states is the arm-only named premise [S/C6] (FAR/ESR/PAR agree, then the same fault is thrown). -/
+/-- **[P] `SyndromeAgree`** (the one named hardware premise of the trap arms, arch C6): the fault-syndrome registers a trap reads (FAR / ESR / PAR) are the same in the two runs, so `handleVmFault` throws the same fault in both
+(`RunRel`, for either VM fault type) and the `UNKNOWN_FAULT` hypervisor fault reads the same ESR. The syndrome is an environment input of the trap, like the machine clock and the IRQ oracle; `ReadsEquiv` does not compare it. -/
+structure SyndromeAgree (aag : PASA L) (l : L) (u v : State DetExt) : Prop where
+  esr : ESRVal u.machineState = ESRVal v.machineState
+  vm : ∀ ft, RunRel aag l (handleVmFault u.curThread ft) u v
+
+/-- **`vmFaultEvent`**; `SyndromeAgree` at the checked states is the arm-only named premise [P] (FAR/ESR/PAR agree, then the same fault is thrown). -/
 theorem vmFault_rr (ft : VMFaultType)
     (hQ : ∀ r ∈ ((checkBudgetRestart : SMonad DetExt Bool) (tsF s)).1, ∀ r' ∈ ((checkBudgetRestart : SMonad DetExt Bool) (tsF t)).1,
-      r.1 = true → (∀ f, FhQ aag f r.2 r'.2) ∧ RunRel aag l (handleVmFault r.2.curThread ft) r.2 r'.2) :
+      r.1 = true → (∀ f, FhQ aag f r.2 r'.2) ∧ SyndromeAgree aag l r.2 r'.2) :
     ERun aag l (handleEvent (.vmFaultEvent ft) : PMonad DetExt Unit) s t :=
   ev_rr aag l hI hA hC hCT (fun th => NonDetE.catch (handleVmFault th ft) (handleFault th))
-    (fun u v => (∀ f, FhQ aag f u v) ∧ RunRel aag l (handleVmFault u.curThread ft) u v) hQ
+    (fun u v => (∀ f, FhQ aag f u v) ∧ SyndromeAgree aag l u v) hQ
     (fun th u v hI hA hq hth x hx y hy => by
       subst hth
-      have r := catch_rr aag l (P := fun σ => ∀ f, FhOk aag u.curThread f σ) hI hA (fun f => (hq.1 f).2.1) (fun f => (hq.1 f).2.2) hq.2
+      have r := catch_rr aag l (P := fun σ => ∀ f, FhOk aag u.curThread f σ) hI hA (fun f => (hq.1 f).2.1) (fun f => (hq.1 f).2.2) (hq.2.vm ft)
         (fun e s' t' hI' hA' hs' ht' x hx y hy => ⟨rfl, hf_rr aag l _ e (hq.1 e).1 hI' hA' (hs' e) (ht' e) x hx y hy⟩) x hx y hy
       exact ⟨r.2.1, r.2.2⟩)
 
-/-- **`hypervisorEvent`** (`UNKNOWN_FAULT` reads the ESR: `ESRVal` equal at the checked states, the arm-only named premise [S/C6]). -/
+/-- **`hypervisorEvent`** (`UNKNOWN_FAULT` reads the ESR: `SyndromeAgree.esr` at the checked states, the arm-only named premise [P]). -/
 theorem hypervisor_rr (hsr : Word32)
     (hQ : ∀ r ∈ ((checkBudgetRestart : SMonad DetExt Bool) (tsF s)).1, ∀ r' ∈ ((checkBudgetRestart : SMonad DetExt Bool) (tsF t)).1,
-      r.1 = true → (∀ f, FhQ aag f r.2 r'.2) ∧ ESRVal r.2.machineState = ESRVal r'.2.machineState) :
+      r.1 = true → (∀ f, FhQ aag f r.2 r'.2) ∧ SyndromeAgree aag l r.2 r'.2) :
     ERun aag l (handleEvent (.hypervisorEvent (.armVCPUFault hsr)) : PMonad DetExt Unit) s t :=
   ev_rr aag l hI hA hC hCT (fun th => handleHypervisorFault th (.armVCPUFault hsr))
-    (fun u v => (∀ f, FhQ aag f u v) ∧ ESRVal u.machineState = ESRVal v.machineState) hQ
+    (fun u v => (∀ f, FhQ aag f u v) ∧ SyndromeAgree aag l u v) hQ
     (fun th u v hI hA hq hth x hx y hy => by
       subst hth
       dsimp only [handleHypervisorFault] at hx hy
@@ -236,7 +242,7 @@ theorem hypervisor_rr (hsr : Word32)
         obtain ⟨mb, eb, hb'⟩ := doMachineOp_mem hb
         have ha2 : (a.1, ma) = (ESRVal u.machineState, u.machineState) := ha'
         have hb2 : (b.1, mb) = (ESRVal v.machineState, v.machineState) := hb'
-        rw [(Prod.mk.inj ha2).1.trans (hq.2.trans (Prod.mk.inj hb2).1.symm)] at hx1
+        rw [(Prod.mk.inj ha2).1.trans (hq.2.esr.trans (Prod.mk.inj hb2).1.symm)] at hx1
         rw [(Prod.mk.inj ha2).2] at ea
         rw [(Prod.mk.inj hb2).2] at eb
         have eu : a.2 = u := ea
