@@ -28,6 +28,24 @@ theorem recDelBZ_unit (Fn : FinFnA) : recDelBZ (Z := Unit) Fn = recDelB Fn := by
 
 /-! ### `PasRefined` is invariant under `trunc` -/
 
+theorem vsReach_trunc_mp {σ : State DetExt} {q : ObjRef} {sh : Nat} (h : VsReach (trunc σ) q sh) : VsReach σ q sh := by
+  induction h with
+  | pool hi p f h1 h2 => exact .pool hi p f h1 h2
+  | root pl sh r ko _ h2 h3 ih => exact .root pl sh r ko ih h2 h3
+  | child q sh ko e p _ h2 h3 h4 h5 h6 ih => exact .child q sh ko e p ih h2 h3 h4 h5 h6
+
+theorem vsReach_trunc_mpr {σ : State DetExt} {q : ObjRef} {sh : Nat} (h : VsReach σ q sh) : VsReach (trunc σ) q sh := by
+  induction h with
+  | pool hi p f h1 h2 => exact .pool hi p f h1 h2
+  | root pl sh r ko _ h2 h3 ih => exact .root pl sh r ko ih h2 h3
+  | child q sh ko e p _ h2 h3 h4 h5 h6 ih => exact .child q sh ko e p ih h2 h3 h4 h5 h6
+
+theorem stateVrefs_trunc (σ : State DetExt) (q : ObjRef) : stateVrefs (trunc σ) q = stateVrefs σ q := by
+  ext x
+  constructor
+  · rintro ⟨sh, ko, h1, h2, h3⟩; exact ⟨sh, ko, vsReach_trunc_mp h1, h2, h3⟩
+  · rintro ⟨sh, ko, h1, h2, h3⟩; exact ⟨sh, ko, vsReach_trunc_mpr h1, h2, h3⟩
+
 theorem stateObjsToPolicy_trunc {σ : State DetExt} {x : ObjRef} {a : Auth} {y : ObjRef} :
     StateObjsToPolicy (trunc σ) x a y ↔ StateObjsToPolicy σ x a y := by
   constructor <;> intro h <;> cases h <;> first
@@ -47,7 +65,7 @@ theorem stateObjsToPolicy_trunc {σ : State DetExt} {x : ObjRef} {a : Auth} {y :
     | (apply StateObjsToPolicy.replyCapTcb <;> assumption)
     | (apply StateObjsToPolicy.scReply <;> assumption)
     | (apply StateObjsToPolicy.replyTcb <;> assumption)
-    | (apply StateObjsToPolicy.vref <;> assumption)
+    | (apply StateObjsToPolicy.vref; simpa only [stateVrefs_trunc] using ‹_›)
     | (apply StateObjsToPolicy.scYieldFrom <;> assumption)
 
 theorem stateAsidsToPolicy_trunc {aag : PASA L} {σ : State DetExt} {l : L} {a : Auth} {l' : L} :
