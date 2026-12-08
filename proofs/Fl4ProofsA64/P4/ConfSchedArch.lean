@@ -7,6 +7,8 @@ WIP.
 import Fl4ProofsA64.P4.ConfSchedChk
 import Fl4ProofsA64.P4.ConfInvExtCdt
 import Fl4ProofsA64.P4.AcUtMach
+import Fl4ProofsA64.P4.AcIpcXfer
+import Fl4ProofsA64.P4.AcTcbBase
 
 namespace Fl4ProofsA64.P4
 
@@ -195,6 +197,137 @@ theorem archSwitchToIdleThread_rr (aag : PASA L) (l : L) :
   obtain ⟨mr', eq⟩ := archSwitchToIdle_eval ht hq
   rw [ep, eq]
   exact ⟨rfl, hI.restSet mr mr', hA.restSet mr mr'⟩
+
+/-! ### `archPrepareNextDomain` = `vcpuFlush` (no VCPU: no-op) and `switchLocalFpuOwner none` -/
+
+/-- The TCB of the former FPU owner: the hardware FPU state saved into its context, its `tcbCurFpu` flag cleared. -/
+def fpuSv (fpu : FpuState) (tcb : Tcb) : Tcb :=
+  { tcb with tcbArch := archTcbContextSet ⟨fpu, (archTcbContextGet tcb.tcbArch).userRegs⟩ tcb.tcbArch }
+
+def fpuTcb (fpu : FpuState) (tcb : Tcb) : Tcb := { fpuSv fpu tcb with tcbArch := { (fpuSv fpu tcb).tcbArch with tcbCurFpu := false } }
+
+/-- The heap after `switchLocalFpuOwner none`: the owner's TCB is rewritten (`saveFpuState`, then `tcbCurFpu := false`). -/
+def fpuKh (σ : State DetExt) : ObjRef → Option KernelObject :=
+  match σ.archState.armCurrentFpuOwner with
+  | none => σ.kheap
+  | some a =>
+    match σ.kheap a with
+    | some (.tcb tcb) => Function.update σ.kheap a (some (.tcb (fpuTcb σ.machineState.fpuState tcb)))
+    | _ => σ.kheap
+
+/-- The state after `switchLocalFpuOwner none`: no owner, the FPU disabled, the opaque machine rest changed. -/
+def fpuOff (σ : State DetExt) (mr : MachineStateRest) : State DetExt :=
+  { σ with kheap := fpuKh σ,
+           machineState := { σ.machineState with machineStateRest := mr, fpuEnabled := false },
+           archState := { σ.archState with armCurrentFpuOwner := none } }
+
+theorem fpuToggle_eval (b : Bool) {mop : MachineMonad Unit} {ms ms' : MachineState} {a : Unit}
+    (hmop : mop = (do machineOpLift enableFpuImpl; NonDet.modify fun s => { s with fpuEnabled := b })
+      ∨ mop = (do machineOpLift disableFpuImpl; NonDet.modify fun s => { s with fpuEnabled := b }))
+    (h : (a, ms') ∈ (mop ms).1) : ∃ mr, ms' = { ms with machineStateRest := mr, fpuEnabled := b } := by
+  rcases hmop with rfl | rfl <;>
+  · obtain ⟨y, hy, h2⟩ := nbind_mem h
+    obtain ⟨mr, hmr⟩ := machineOpLift_rest _ hy
+    have e : ms' = { y.2 with fpuEnabled := b } := (Prod.mk.inj h2).2
+    exact ⟨mr, by rw [e, hmr]⟩
+
+theorem readFpuState_eval {ms ms' : MachineState} {a : FpuState} (h : (a, ms') ∈ (readFpuState ms).1) :
+    ms' = ms ∧ a = ms.fpuState := by
+  unfold readFpuState at h
+  obtain ⟨z, hz, h2⟩ := nbind_mem h
+  have hz' : z = ((), ms) := hz.2
+  subst hz'
+  have h3 : (a, ms') = (ms.fpuState, ms) := h2
+  exact ⟨(Prod.mk.inj h3).2, (Prod.mk.inj h3).1⟩
+
+/-- `saveFpuState a`: the hardware FPU state (the FPU being enabled) is written into `a`'s context. -/
+theorem saveFpuState_eval {σ : State DetExt} {a : ObjRef} {x : Unit × State DetExt} (he : σ.machineState.fpuEnabled = true)
+    (h : x ∈ ((saveFpuState a : SMonad DetExt Unit) σ).1) :
+    ∃ tcb, σ.kheap a = some (.tcb tcb) ∧
+      x.2 = { σ with kheap := Function.update σ.kheap a (some (.tcb (fpuSv σ.machineState.fpuState tcb))) } := by
+  unfold saveFpuState at h
+  obtain ⟨y, hy, h2⟩ := bind_mem h
+  obtain ⟨ms', ey, hm⟩ := doMachineOp_mem hy
+  obtain ⟨e1, e2⟩ := readFpuState_eval hm
+  subst e1
+  have ey2 : y.2 = σ := by rw [ey]
+  obtain ⟨tcb, uc', hk, hu, hkh, hs⟩ := asUser_memX h2
+  rw [ey2] at hk hkh hs
+  have huc : uc' = ⟨σ.machineState.fpuState, (archTcbContextGet tcb.tcbArch).userRegs⟩ := by
+    rw [e2] at hu
+    exact (Prod.mk.inj (Set.mem_singleton_iff.mp hu)).2
+  refine ⟨tcb, hk, ?_⟩
+  rw [hs, hkh, huc]
+  rfl
+
+/-- `setArmCurrentFpuOwner none`: the former owner's `tcbCurFpu` is cleared, the owner field is `none`. -/
+theorem setOwnerNone_eval {σ : State DetExt} {x : Unit × State DetExt}
+    (h : x ∈ ((setArmCurrentFpuOwner none : SMonad DetExt Unit) σ).1) :
+    ∃ kh, x = ((), { σ with kheap := kh, archState := { σ.archState with armCurrentFpuOwner := none } }) ∧
+      (∀ a, σ.archState.armCurrentFpuOwner = some a → ∃ tcb, σ.kheap a = some (.tcb tcb) ∧
+        kh = Function.update σ.kheap a (some (.tcb { tcb with tcbArch := { tcb.tcbArch with tcbCurFpu := false } }))) ∧
+      (σ.archState.armCurrentFpuOwner = none → kh = σ.kheap) := by
+  unfold setArmCurrentFpuOwner at h
+  obtain ⟨y1, hy1, h1⟩ := bind_mem h
+  have e1 : y1 = (σ.archState.armCurrentFpuOwner, σ) := hy1
+  subst e1
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  obtain ⟨y3, hy3, h3⟩ := bind_mem h2
+  have e3 : y3 = ((), { y2.2 with archState := { y2.2.archState with armCurrentFpuOwner := none } }) := hy3
+  subst e3
+  have e4 : x = ((), { y2.2 with archState := { y2.2.archState with armCurrentFpuOwner := none } }) := h3
+  rcases ho : σ.archState.armCurrentFpuOwner with _ | a
+  · rw [ho] at hy2
+    have e2 : y2 = ((), σ) := hy2
+    subst e2
+    exact ⟨σ.kheap, e4, fun a h => by simp [ho] at h, fun _ => rfl⟩
+  · rw [ho] at hy2
+    have hy2' : y2 ∈ ((archThreadSet (fun a : ArchTcb => { a with tcbCurFpu := false }) a : SMonad DetExt Unit) σ).1 := hy2
+    have hth : (archThreadSet (fun a : ArchTcb => { a with tcbCurFpu := false }) a : SMonad DetExt Unit) =
+        threadSet (fun x => { x with tcbArch := { x.tcbArch with tcbCurFpu := false } }) a := rfl
+    rw [hth] at hy2'
+    obtain ⟨tcb, hk, e2⟩ := threadSet_memT hy2'
+    subst e2
+    refine ⟨Function.update σ.kheap a (some (.tcb { tcb with tcbArch := { tcb.tcbArch with tcbCurFpu := false } })), e4, fun a' h => ?_, fun h => by simp [ho] at h⟩
+    obtain rfl : a = a' := by simpa [ho] using h
+    exact ⟨tcb, hk, rfl⟩
+
+theorem switchLocalFpuOwner_none_eval {σ : State DetExt} {x : Unit × State DetExt}
+    (h : x ∈ ((switchLocalFpuOwner none : SMonad DetExt Unit) σ).1) : ∃ mr, x = ((), fpuOff σ mr) := by
+  unfold switchLocalFpuOwner at h
+  obtain ⟨y1, hy1, h1⟩ := bind_mem h
+  have e1 : y1 = (σ.archState.armCurrentFpuOwner, σ) := hy1
+  subst e1
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  obtain ⟨ms1, es1, hm1⟩ := doMachineOp_mem hy2
+  obtain ⟨mr1, hmr1⟩ := fpuToggle_eval true (Or.inl rfl) hm1
+  have hσ1 : y2.2 = { σ with machineState := { σ.machineState with machineStateRest := mr1, fpuEnabled := true } } := by
+    rw [es1, hmr1]
+  obtain ⟨y3, hy3, h3⟩ := bind_mem h2
+  obtain ⟨y4, hy4, h4⟩ := bind_mem h3
+  obtain ⟨ms2, es2, hm2⟩ := doMachineOp_mem hy4
+  obtain ⟨mr2, hmr2⟩ := fpuToggle_eval false (Or.inr rfl) hm2
+  obtain ⟨kh, hx, hk1, hk2⟩ := setOwnerNone_eval h4
+  refine ⟨mr2, ?_⟩
+  rcases ho : σ.archState.armCurrentFpuOwner with _ | a
+  · rw [ho] at hy3
+    have e3 : y3 = ((), y2.2) := hy3
+    have hy4s : y4.2 = { y3.2 with machineState := ms2 } := es2
+    have hkh : kh = y4.2.kheap := hk2 (by rw [hy4s, e3, hσ1]; exact ho)
+    rw [hx, hkh, hy4s, hmr2, e3, hσ1]
+    simp [fpuOff, fpuKh, ho]
+  · rw [ho] at hy3
+    obtain ⟨tcb, hk, e3⟩ := saveFpuState_eval (by rw [hσ1]) hy3
+    have hy4s : y4.2 = { y3.2 with machineState := ms2 } := es2
+    have hk0 : σ.kheap a = some (.tcb tcb) := by rw [hσ1] at hk; exact hk
+    have hkhy : y4.2.kheap = Function.update σ.kheap a (some (.tcb (fpuSv σ.machineState.fpuState tcb))) := by
+      rw [hy4s, e3, hσ1]
+    obtain ⟨tcb', hk', hkh⟩ := hk1 a (by rw [hy4s, e3, hσ1]; exact ho)
+    rw [hkhy] at hk' hkh
+    simp only [Function.update_self, Option.some.injEq, KernelObject.tcb.injEq] at hk'
+    subst hk'
+    rw [hx, hkh, hy4s, hmr2, e3, hσ1]
+    simp [fpuOff, fpuKh, ho, hk0, fpuTcb]
 
 end
 
