@@ -88,9 +88,9 @@ theorem don_head (o : Notification) : DonHead 1 2 5 false 7 (donM 1 (jS (fSend n
     rw [d1k1] at h
     simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
     subst h; rfl
-  ctx := ⟨scW 1, 0, donM_k7 (by decide), rfl, rfl, rfl⟩
+  ctx := ⟨scW 1, 0, donM_k7 (by decide), rfl, rfl⟩
   quiet := donM_quiet _ _
-  dcur := by decide
+  dcur := by show (5 : ObjRef) ≠ 1; decide
 
 theorem don_call_head (o : Notification) : DonCallHead 1 2 5 3 false 7 (donM 1 (jS (fSend (some 3) o))) where
   toCallHead := { toRecvHead := don_send_head (some 3) o, reply := ⟨{ replyTcb := some 5, replySc := none }, d1k3 _, rfl⟩ }
@@ -100,7 +100,7 @@ theorem don_call_head (o : Notification) : DonCallHead 1 2 5 3 false 7 (donM 1 (
     subst h; rfl
   ctx := ⟨scW 1, 0, donM_k7 (by decide), rfl, rfl, rfl⟩
   quiet := donM_quiet _ _
-  dcur := by decide
+  dcur := by show (5 : ObjRef) ≠ 1; decide
 
 theorem don_recv_head (pl : SenderPayload) (hg : pl.senderCanGrant = false) (o : Notification) :
     SendHeadG 1 2 5 pl (some 7) (donM 5 (jS (fRecv pl o))) :=
@@ -120,7 +120,7 @@ theorem don_recv_sc_head (o : Notification) : RecvScHead 1 2 5 plP 7 (donM 5 (jS
   toSendHeadG := don_recv_head plP rfl o
   ctx := ⟨scW 5, 0, donM_k7 (by decide), rfl⟩
   quiet := donM_quiet _ _
-  dcur := by decide
+  dcur := by show (5 : ObjRef) ≠ 1; decide
   notCall := rfl
 
 theorem don_recv_call_head (o : Notification) : DonRecvCall 1 2 5 3 clP 7 (donM 5 (jS (fRecv clP o))) where
