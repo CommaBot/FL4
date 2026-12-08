@@ -20,6 +20,7 @@ theorem AuthDerived.null (c : Cap) : AuthDerived .nullCap c where
   asid a asid h := by cases h
   irq i h := by simp [capIrqsControlled] at h
   io f l o q h := by cases h
+  ioCtl h := by cases h
 
 /-! ## Rights -/
 
@@ -80,9 +81,10 @@ theorem AuthDerived.of_parts {new src : Cap} (refs : ∀ o, o ∈ objRefsAc new 
     (asid : ∀ a asid, new = .archObjectCap a → asid ∈ acapAsid a → ∃ a', src = .archObjectCap a' ∧ asid ∈ acapAsid a')
     (irq : ∀ i, i ∈ capIrqsControlled new → i ∈ capIrqsControlled src)
     (io : ∀ f l o q, new = .archObjectCap (.ioPortCap f l o) → f ≤ q → q ≤ l →
-      ∃ f' l' o', src = .archObjectCap (.ioPortCap f' l' o') ∧ f' ≤ q ∧ q ≤ l' := by intro _ _ _ _ h; cases h) :
+      ∃ f' l' o', src = .archObjectCap (.ioPortCap f' l' o') ∧ f' ≤ q ∧ q ≤ l' := by intro _ _ _ _ h; cases h)
+    (ioCtl : new = .archObjectCap .ioPortControlCap → src = .archObjectCap .ioPortControlCap := by intro h; cases h) :
     AuthDerived new src :=
-  ⟨refs, auth, ut, rep, asid, irq, io⟩
+  ⟨refs, auth, ut, rep, asid, irq, io, ioCtl⟩
 
 /-- **`maskCap` only removes authority.** -/
 theorem authDerived_maskCap (R : CapRights) (c : Cap) : AuthDerived (maskCap R c) c := by

@@ -192,7 +192,7 @@ theorem capPolicy_mapped {σ : State Z} (hp : PasRefined aag σ) {ctSlot : Cslot
         rw [hs, hasid]
         exact hp.wf.2.1 _
       irq := fun i hi => by simp [capIrqsControlled] at hi
-      io := fun f l o q hc => by cases hc }
+      io := fun f l o q hc => (by cases hc), ioCtl := fun hc => by cases hc }
 
 /-- **`setCap` then the rest**: the first step of every map invocation. The rest gets `PasRefined` and the heap agreeing with `σ` off the slot's object. -/
 theorem mapPrefix_step {σ : State Z} (hp : PasRefined aag σ) {cap : Cap} {ctSlot : CslotPtr}
@@ -480,7 +480,7 @@ theorem asidAssign_step {σ : State Z} (hp : PasRefined aag σ) {asid : Asid} {p
         rw [hs, hasid]
         exact hp.wf.2.1 _
       irq := fun i hi => by simp [capIrqsControlled] at hi
-      io := fun f l o q hc => by cases hc } ?_ h1
+      io := fun f l o q hc => (by cases hc), ioCtl := fun hc => by cases hc } ?_ h1
   intro s1 P1 hag y hy
   obtain ⟨f, hk, ey⟩ := storeAsidPoolEntry_mem hy
   have hk0 : s1.kheap pool = some (.archObj (.asidPool f0)) := by rw [hag.1 _ hpne]; exact hpool
@@ -737,7 +737,8 @@ theorem capPolicy_remap {σ : State Z} (hp : PasRefined aag σ) {ctSlot : CslotP
     (hobj : ∀ o, o ∈ objRefsAc c → o ∈ objRefsAc c0) (hauth : ∀ a, a ∈ capAuthConferred c → a ∈ capAuthConferred c0)
     (hun : ∀ o, o ∈ untypedRange c → o ∈ untypedRange c0) (hrep : ∀ r r', c ≠ .replyCap r r')
     (hio : ∀ f l o, c ≠ .archObjectCap (.ioPortCap f l o)) (hirq : capIrqsControlled c = ∅)
-    (hasid : ∀ ar a, c = .archObjectCap ar → a ∈ acapAsid ar → aag.asidAbs a = aag.subject) :
+    (hasid : ∀ ar a, c = .archObjectCap ar → a ∈ acapAsid ar → aag.asidAbs a = aag.subject)
+    (hioc : c ≠ .archObjectCap .ioPortControlCap := by intro h; cases h) :
     CapPolicyOk aag σ ctSlot.1 c := by
   have h0 := CapPolicyOk.of_slot hp hc0
   exact
@@ -750,7 +751,7 @@ theorem capPolicy_remap {σ : State Z} (hp : PasRefined aag σ) {ctSlot : CslotP
         rw [hs, hasid a asid' hc ha]
         exact hp.wf.2.1 _
       irq := fun i hi => by rw [hirq] at hi; exact absurd hi (by simp)
-      io := fun f l o q hc => absurd hc (hio f l o) }
+      io := fun f l o q hc => absurd hc (hio f l o), ioCtl := fun hc => absurd hc hioc }
 
 
 /-- **`performPageTableInvocation` of a map** keeps `Integrity` and `PasRefined`: `setCap`, one table link into a subject-owned page directory, the paging-cache flush.

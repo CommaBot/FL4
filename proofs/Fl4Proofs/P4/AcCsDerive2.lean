@@ -20,7 +20,7 @@ theorem AuthDerived.same_shape {new src : Cap} (hr : ∀ o, o ∈ objRefsAc new 
     (hi : ∀ i, i ∈ capIrqsControlled new → i ∈ capIrqsControlled src)
     (hn : ∀ r r', new ≠ .replyCap r r') (hn' : ∀ a, new ≠ .archObjectCap a) : AuthDerived new src :=
   AuthDerived.of_parts hr ha hu (fun r r' h => absurd h (hn r r')) (fun a asid h => absurd h (hn' a)) hi
-    (fun _ _ _ _ h => absurd h (hn' _))
+    (fun _ _ _ _ h => absurd h (hn' _)) (fun h => absurd h (hn' _))
 
 /-- A badge change keeps object and rights. -/
 theorem authDerived_badgeUpdate (w : Badge) (c : Cap) : AuthDerived (badgeUpdate w c) c := by

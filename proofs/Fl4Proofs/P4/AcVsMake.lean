@@ -43,7 +43,8 @@ theorem authDerived_maxFree (c : Cap) : AuthDerived (maxFreeIndexUpdate c) c := 
       reply := fun r r' h => by simp [maxFreeIndexUpdate, freeIndexUpdate] at h
       asid := fun a asid h _ => by simp [maxFreeIndexUpdate, freeIndexUpdate] at h
       irq := fun i h => by simpa [maxFreeIndexUpdate, freeIndexUpdate, capIrqsControlled] using h
-      io := fun f l o q h _ _ => by simp [maxFreeIndexUpdate, freeIndexUpdate] at h }
+      io := fun f l o q h _ _ => (by simp [maxFreeIndexUpdate, freeIndexUpdate] at h),
+      ioCtl := fun h => by simpa [maxFreeIndexUpdate, freeIndexUpdate] using h }
 
 theorem VsReach.of_tblGrow {σ σ' : State Z} {hi0 : AsidHighIndex} {fr : ObjRef} {f : AsidLowIndex → Option ObjRef}
     (hk : σ'.kheap = σ.kheap)

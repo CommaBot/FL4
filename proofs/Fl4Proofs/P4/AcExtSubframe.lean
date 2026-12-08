@@ -53,7 +53,7 @@ theorem performDeriveSubframe_step {σ : State Unit} (hp : PasRefined aag σ) (i
           cases hc
           simp [acapAsid] at ha
         irq := fun i hi => by simp [capIrqsControlled] at hi
-        io := fun f l o q hc => by cases hc }
+        io := fun f l o q hc => (by cases hc), ioCtl := fun hc => by cases hc }
   · intro d hd'
     obtain ⟨h1, h2⟩ := List.of_mem_zip hd'
     exact ⟨h2, by simpa using h1⟩

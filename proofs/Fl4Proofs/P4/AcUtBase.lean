@@ -303,6 +303,10 @@ theorem PasRefined.of_noEdgeHeap {σ σ' : State Z} (hp : PasRefined aag σ)
     | port ptr f la o q h1 h2 h3 =>
       rcases noEdge_caps hk ptr _ h1 with h1' | h1'
       · exact .port ptr f la o q h1' h2 h3
+      · cases h1'
+    | ctl ptr q h1 =>
+      rcases noEdge_caps hk ptr _ h1 with h1' | h1'
+      · exact .ctl ptr q h1'
       · cases h1')
 
 /-! ## Integrity of an owned change -/

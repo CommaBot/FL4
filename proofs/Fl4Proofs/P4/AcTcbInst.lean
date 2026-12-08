@@ -99,6 +99,7 @@ theorem CapPolicyOk.stateFree {σ : State Z} {x : ObjRef} {c : Cap} (h : CapPoli
   asid := h.asid
   irq := h.irq
   io := h.io
+  ioCtl := h.ioCtl
 
 end
 

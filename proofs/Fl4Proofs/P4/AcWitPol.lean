@@ -101,7 +101,7 @@ theorem witAag_refined (σ : State Unit) : PasRefined witAag σ where
   objs := fun _ _ _ _ => witPol_refl true
   asids := fun _ _ _ h => by cases h <;> exact witPol_refl true
   irqs := fun _ _ _ h => by cases h <;> exact witPol_refl true
-  io := fun _ _ _ h => by cases h; exact witPol_refl true
+  io := fun _ _ _ h => by cases h <;> exact witPol_refl true
 
 end
 

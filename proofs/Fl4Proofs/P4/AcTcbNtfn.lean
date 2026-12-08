@@ -166,7 +166,8 @@ theorem PasRefined.of_ntfnUpd {σ : State Z} (hp : PasRefined aag σ) {p : ObjRe
     fun sl r rr h hg => hp.replyGrantLabel sl r rr (by rwa [hcaps] at h) hg,
     fun l a l' h => hp.io l a l' (by
       cases h with
-      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by rwa [hcaps] at h1) h2 h3)⟩
+      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by rwa [hcaps] at h1) h2 h3
+      | ctl ptr q h1 => exact .ctl ptr q (by rwa [hcaps] at h1))⟩
   · have : σ.kheap q = some (.tcb t') := by
       by_cases hq : q = p
       · subst hq; simp [updHeap] at h

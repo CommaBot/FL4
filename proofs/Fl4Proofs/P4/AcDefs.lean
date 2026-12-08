@@ -247,6 +247,10 @@ inductive StateIoToPolicy [HasIoAbs L] (aag : PASX L) (σ : State Z) : L → Aut
   | port (ptr : CslotPtr) (first last : IoPort) (owner : Option ObjRef) (p : IoPort) :
       capsOfState σ ptr = some (.archObjectCap (.ioPortCap first last owner)) → first ≤ p → p ≤ last →
       StateIoToPolicy aag σ (aag.objAbs ptr.1) .control (HasIoAbs.ioAbs p)
+  /-- The holder of the I/O port control cap controls every port label (aligned 1:1 with `IRQControl`/`ASIDControl`). -/
+  | ctl (ptr : CslotPtr) (p : IoPort) :
+      capsOfState σ ptr = some (.archObjectCap .ioPortControlCap) →
+      StateIoToPolicy aag σ (aag.objAbs ptr.1) .control (HasIoAbs.ioAbs p)
 
 /-- l4v `pas_refined`, with the x86 I/O port map `ioAbs`. -/
 structure PasRefined [HasIoAbs L] (aag : PASX L) (σ : State Z) : Prop where

@@ -96,6 +96,7 @@ theorem CapPolicyOk.zombie_of_owned {σ : State Unit} (hp : PasRefined aag σ) {
   asid a asid hc := by cases hc
   irq i h := by simp [capIrqsControlled] at h
   io f l o q hc := by cases hc
+  ioCtl hc := by cases hc
 
 /-- Every outcome of `recDelG Fn` satisfies `P` when `P` is closed under one step (x86 P3 has `rd_of_FG`, not the induction form). -/
 theorem rd_inductG {Fn : FinFn} (P : RecDelCall → State Unit → Except Unit (Bool × Cap) × State Unit → Prop)

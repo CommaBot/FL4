@@ -5,10 +5,8 @@ P4 (DESIGN.md §9), S2f, x86 Batch 2: **the FL4 extension arms that are VSpace-l
 * `performPml4Flush_piv`: `flushAll` is a machine step (`flushAll_step`); no premise, no decode fact.
 * `performTestAndClearAccessed_piv`: the perform is a nondeterministic pure answer, the state is kept.
 * `ioPortControl_decode_perform`: the decode is read-only; its output is the destination slot in a held CNode (`irqIssue_tail`). The perform needs the
-  subject to control the labels of the ports it issues (`performIoportControl_step`'s `hio`). **`IoCtlOk`** is that fact as the policy clause it is: a
-  holder of the I/O port control cap controls every port label (`PasRefined` has the edges of a held I/O port cap, `StateIoToPolicy.port`, but none for the
-  control cap). A premise of the entry layer, state-dependent, kept by every step that keeps the held control caps (it is not part of `PasRefined`:
-  extending `StateIoToPolicy` costs about 25 construction sites).
+  subject to control the labels of the ports it issues (`performIoportControl_step`'s `hio`). It comes from `PasRefined.io` through the `.ctl` rule of
+  `StateIoToPolicy` (a holder of the I/O port control cap controls every port label, aligned 1:1 with IRQControl / ASIDControl); no premise.
 -/
 import Fl4Proofs.P4.AcVsDecAsid
 import Fl4Proofs.P4.AcInvArch
@@ -40,11 +38,6 @@ theorem performTestAndClearAccessed_piv {Z : Type} [StateExt Z] (slot : ObjRef) 
   obtain ⟨-, e⟩ := hx
   rw [e]
   exact ⟨Integrity.refl _ _, hp⟩
-
-/-- **The policy clause for the I/O port control cap**: a subject-held control cap gives control over every port label. -/
-def IoCtlOk (aag : PASX L) (σ : State Z) : Prop :=
-  ∀ sl, aag.objAbs sl.1 = aag.subject → capsOfState σ sl = some (.archObjectCap .ioPortControlCap) →
-    ∀ q, aag.hasAuthToLabel {aag.subject} .control (HasIoAbs.ioAbs q)
 
 instance roIsIoportRangeFree {Z : Type} [StateExt Z] (f l : IoPort) : IsRO (isIoportRangeFree (Z := Z) f l) := by
   unfold isIoportRangeFree; infer_instance
@@ -78,7 +71,7 @@ theorem decodeIoportControl_facts {σ s' : State Unit} (hp : PasRefined aag σ) 
 /-- **The I/O port control arm**: decode in σ, perform in σp. -/
 theorem ioPortControl_decode_perform {σ s' σp : State Unit} {t0 : ObjRef} (C : Carry t0 σ σp) (hpp : PasRefined aag σp)
     {label : Data} {args : List Data} {xs : CapRef} {cte : CslotPtr} {ex : List (Cap × CslotPtr)} {inv : ArchInvocation}
-    {i : IoPortControlInvocation} {y : Unit × State Unit} (hp : PasRefined aag σ) (hio : IoCtlOk aag σ)
+    {i : IoPortControlInvocation} {y : Unit × State Unit} (hp : PasRefined aag σ)
     (hcte : HeldAt aag σ cte (.archObjectCap .ioPortControlCap)) (hx : ∀ c ∈ ex, HeldAt aag σ c.2 c.1)
     (hdec : (Except.ok inv, s') ∈ ((archDecodeInvocation label args xs cte .ioPortControlCap ex : SEMonad Unit ArchInvocation) σ).1)
     (hi : inv = .invokeIOPortControl i) (hperf : y ∈ ((performIoportControlInvocation i : SMonad Unit Unit) σp).1) :
@@ -87,7 +80,9 @@ theorem ioPortControl_decode_perform {σ s' σp : State Unit} {t0 : ObjRef} (C :
   have hinv' := hi.symm.trans hinv
   injection hinv' with hi'
   subst hi'
-  exact performIoportControl_step hpp hcte.own hdo (fun q _ _ => hio cte hcte.own hcte.cap q) hperf
+  exact performIoportControl_step hpp hcte.own hdo (fun q _ _ => ⟨aag.subject, rfl, by
+      have := hp.io _ _ _ (StateIoToPolicy.ctl cte q hcte.cap)
+      rwa [hcte.own] at this⟩) hperf
 
 end
 

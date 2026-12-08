@@ -105,7 +105,8 @@ theorem PasRefined.of_ntfnUpdate {σ σ' : State Z} {n : ObjRef} {xo xo' : Notif
       | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [cs] using h1) h2)
     io := fun l a l' hs => hp.io l a l' (by
       cases hs with
-      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by simpa [cs] using h1) h2 h3) }
+      | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by simpa [cs] using h1) h2 h3
+      | ctl ptr q h1 => exact .ctl ptr q (by simpa [cs] using h1)) }
   match hs with
   | .caps _ _ _ _ h1 h2 h3 => exact .caps _ _ _ _ (by rwa [cs] at h1) h2 h3
   | .untyped _ _ _ h1 h2 => exact .untyped _ _ _ (by rwa [cs] at h1) h2

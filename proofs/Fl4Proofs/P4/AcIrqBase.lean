@@ -108,7 +108,8 @@ theorem PasRefined.of_frame {aag : PASX L} {σ σ' : State Z} (hp : PasRefined a
     | controlled ptr cap irq h1 h2 => exact .controlled ptr cap irq (by simpa [capsOfState, hk] using h1) h2)
   io := fun l a l' h => hp.io l a l' (by
     cases h with
-    | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by simpa [capsOfState, hk] using h1) h2 h3)
+    | port ptr f la o q h1 h2 h3 => exact .port ptr f la o q (by simpa [capsOfState, hk] using h1) h2 h3
+    | ctl ptr q h1 => exact .ctl ptr q (by simpa [capsOfState, hk] using h1))
 
 /-! ### Machine operations keep the integrity-visible machine state -/
 

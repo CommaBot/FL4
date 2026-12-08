@@ -93,13 +93,13 @@ theorem performIoportControl_step {σ : State Z} (hp : PasRefined aag σ) {f l :
         cases hc
         simp [acapAsid] at ha
       irq := fun i hi => by simp [capIrqsControlled] at hi
-      io := fun f' l' o q hc hf hl => by
+      io := fun f' l' o q hc hf hl => (by
         cases hc
         obtain ⟨s, hs', hpol⟩ := hio q hf hl
         rw [hd]
         have : s = aag.subject := hs'
         subst this
-        exact hpol }) h4
+        exact hpol), ioCtl := fun hc => by cases hc }) h4
   exact ⟨Integrity.trans I1 I2, P2⟩
 
 /-- Clearing a page cap's mapping data keeps (does not add) its authority. -/
@@ -115,6 +115,7 @@ theorem authDerived_unmapPage {dev : Bool} {base : ObjRef} {R : CapRights} {mt :
     simp [acapAsid] at ha
   irq i hi := by simp [capIrqsControlled] at hi
   io f l o q h := by cases h
+  ioCtl h := by cases h
 
 /-- **`performPageInvocationUnmap`** of a mapped page cap the subject holds keeps `Integrity` and `PasRefined`: `unmapPage` then the cap's mapping data
 is cleared. Premises: the cap's ASID is the subject's and its address is in the user half (`CapVaOk`). -/

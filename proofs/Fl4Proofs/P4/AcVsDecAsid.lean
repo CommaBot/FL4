@@ -192,7 +192,7 @@ theorem asidControl_decode_perform {σ s' σp : State Unit} {label : Data} {args
         cases hc
         rw [hdo, hasid asid']; exact hp.wf.2.1 _
       irq := fun i hi => by simp [capIrqsControlled] at hi
-      io := fun f l o q hc => by cases hc }
+      io := fun f l o q hc => (by cases hc), ioCtl := fun hc => by cases hc }
 
 instance roGetAsidPool {Z : Type} [StateExt Z] (p : ObjRef) : IsRO (getAsidPool (Z := Z) p) := by
   first
