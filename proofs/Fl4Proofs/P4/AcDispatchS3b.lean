@@ -41,12 +41,12 @@ structure ArmEnv (aag : PASX L) : Prop where
   short : PerfShort
 
 /-- **The current thread's invocation** (module docstring). -/
-theorem handleInvocation_dispatch [X86HwP] (Env : ArmEnv aag) (F : ArmFacts aag σ)
+theorem handleInvocation_dispatch [X86HwP] (rep : Bool) (Env : ArmEnv aag) (F : ArmFacts aag σ)
     (calling blocking donate first : Bool) (cptr : CapRef)
     (rest : ArmRest aag σ blocking calling donate first cptr) :
-    ∀ y ∈ ((fl4HandleInvocationR false calling blocking donate first cptr : PMonad Unit Unit) σ).1,
+    ∀ y ∈ ((fl4HandleInvocationR rep calling blocking donate first cptr : PMonad Unit Unit) σ).1,
       Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
-  refine handleInvocation_shell Env.mq F.pas F.ipc F.vfh F.own F.tcb F.buf calling blocking donate first cptr ?_
+  refine handleInvocation_shell rep Env.mq F.pas F.ipc F.vfh F.own F.tcb F.buf calling blocking donate first cptr ?_
   intro label args slot cap ex buffer LU r s' h
   by_cases hr : RestCase cap
   · exact rest label args slot cap ex buffer LU hr r s' h
