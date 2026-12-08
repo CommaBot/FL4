@@ -35,9 +35,9 @@ structure ArchEnvA (aag : PASX L) (σ : State Unit) : Prop where
   hut : ∀ sl dev p n f, capsOfState σ sl = some (.untypedCap dev p n f) → UtValid p n f
   notdx : ¬ σ.archState.x64Plat.tdxActive
 
-/-- **Hook** (S2f, last): the frame-batch arm. -/
+/-- **Hook** (S2f, last): the frame-batch arm, decode at `σ`, perform at a state `σp` that the restart write reaches (`Carry`). -/
 def FrameBatchArm (aag : PASX L) (σ σp : State Unit) : Prop :=
-  ∀ (label : Data) (args : List Data) (xs : CapRef) (cte : CslotPtr) (a : ArchCap) (ex : List (Cap × CslotPtr))
+  ∀ (t0 : ObjRef), Carry t0 σ σp → σp.curDomain = σ.curDomain → PasRefined aag σp → ∀ (label : Data) (args : List Data) (xs : CapRef) (cte : CslotPtr) (a : ArchCap) (ex : List (Cap × CslotPtr))
     (i : Fl4FrameBatchInvocation) (s' : State Unit),
     (Except.ok (Fl4ArchInvocation.frameBatch i), s') ∈
       ((fl4ArchDecodeInvocation label args xs cte a ex : SEMonad Unit Fl4ArchInvocation) σ).1 →
@@ -163,7 +163,7 @@ theorem perform_arch [X86HwP] [VsMachP] (E : ArchEnvA aag σ) (C : Carry t0 σ �
     · rw [if_pos h2] at hdec
       obtain ⟨i, hi, -⟩ := liftME_ok hdec
       subst hi
-      exact FB label args xs cte _ ex i s' hdec0 y hperf
+      exact FB _ C hcd hpp label args xs cte _ ex i s' hdec0 y hperf
     rw [if_neg h2] at hdec
     obtain ⟨i, hi, hd⟩ := liftME_ok hdec
     exact spec i hd hi
