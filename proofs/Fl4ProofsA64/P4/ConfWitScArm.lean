@@ -2,7 +2,7 @@
 P4 (DESIGN.md §9), confidentiality **freeze-gate witnesses for `schedContextBindTcb` / `schedContextUnbindTcb`** (`ConfInvTcbBind`) at `DetExt`, one-label policy `wAag gF ExL.lo`.
 
 States: `wsT o` (the subject's thread `1` current, `NoSwitch`, hidden notification `0` differing between the runs) embedded by `emb`, with the scheduling context `7` of the subject's label:
-* **bind** (`wbS o`): `7` is `scB` (`scW 1` bound to nobody: not sporadic, one ready and sufficient refill); the thread `1` holds no context. Every premise of `ScbPre 7 1` holds in both runs at once
+* **bind** (`wbS o`): `7` is `scBw` (`scW 1` bound to nobody: not sporadic, one ready and sufficient refill); the thread `1` holds no context. Every premise of `ScbPre 7 1` holds in both runs at once
   ([S] `NoSwitch`, non-sporadic, `RefillOk`; [P] the thread has no context, the refill list is non-empty, the facts of the objects), and `canRead 1`, `canRead 7`.
 * **unbind** (`wuS o`): `7` is `scW 1` bound to the thread `1`, which holds it; `ScuPre aag 7` holds in both runs.
 In each case the monad has its outcome in both runs (`schedContextBindTcb_eq` / `schedContextUnbindTcb_eq`), the outcomes are `ReadsEquiv` / `AffectsEquiv` (`*_rr`) and **differ** (hidden notification `0`). No premises.
@@ -17,19 +17,19 @@ open Classical
 noncomputable section
 
 /-- The context `7` for the bind: `scW 1` bound to nobody. -/
-def scB : SchedContext := { scW 1 with scTcb := none }
+def scBw : SchedContext := { scW 1 with scTcb := none }
 
-theorem scB_refill (t : Time) : refillReady t (refillHd scB) = true ∧ refillSufficient 0 (refillHd scB) = true := refill_scW 1 t
+theorem scBw_refill (t : Time) : refillReady t (refillHd scBw) = true ∧ refillSufficient 0 (refillHd scBw) = true := refill_scW 1 t
 
-theorem scB_ne : scB.scRefills ≠ [] := by simp [scB, scW]
+theorem scBw_ne : scBw.scRefills ≠ [] := by simp [scBw, scW]
 
-def wbS (o : Notification) : State Unit := updK (wsT o) 7 (.schedContext scB 0)
+def wbS (o : Notification) : State Unit := updK (wsT o) 7 (.schedContext scBw 0)
 
 def wuS (o : Notification) : State Unit :=
   updK (updK (wsT o) 7 (.schedContext (scW 1) 0)) 1 (.tcb { tcbF .running none with tcbSchedContext := some 7 })
 
-theorem sc7_obj : WitObj 7 (.schedContext scB 0) :=
-  Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨scB, 0, rfl, by decide, (fun t h => by simp [scB] at h), (fun r hr => by simp [scB, scW] at hr), rfl⟩)))))
+theorem sc7_obj : WitObj 7 (.schedContext scBw 0) :=
+  Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨scBw, 0, rfl, by decide, (fun t h => by simp [scBw] at h), (fun r hr => by simp [scBw, scW] at hr), rfl⟩)))))
 
 theorem sc7W_obj : WitObj 7 (.schedContext (scW 1) 0) :=
   Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨scW 1, 0, rfl, by decide, (fun t h => by simp [scW] at h; subst h; decide), (fun r hr => by simp [scW] at hr), rfl⟩)))))
@@ -48,7 +48,7 @@ theorem wsT_pairU :
 theorem wbS_equiv :
     ReadsEquiv (wAag gF ExL.lo) (emb (wbS nIdle)) (emb (wbS nAct)) ∧ AffectsEquiv (wAag gF ExL.lo) ExL.lo (emb (wbS nIdle)) (emb (wbS nAct)) := by
   have P := wsT_pairU
-  have w := write2_equiv P.1 P.2 7 (NonArch.schedContext scB 0) (NonArch.schedContext scB 0) fun _ => rfl
+  have w := write2_equiv P.1 P.2 7 (NonArch.schedContext scBw 0) (NonArch.schedContext scBw 0) fun _ => rfl
   exact ⟨ReadsEquiv.emb w.1, AffectsEquiv.emb w.2⟩
 
 theorem wuS_equiv :
@@ -62,7 +62,7 @@ theorem wuS_equiv :
 section
 variable (o : Notification)
 
-theorem wbS_k7 : (emb (wbS o)).kheap 7 = some (.schedContext scB 0) := by
+theorem wbS_k7 : (emb (wbS o)).kheap 7 = some (.schedContext scBw 0) := by
   show (updK (wsT o) 7 _).kheap 7 = _
   simp [updK_kheap]
 
@@ -110,15 +110,15 @@ theorem bind_witness :
       ReadsEquiv (wAag gF ExL.lo) x.2 y.2 ∧ AffectsEquiv (wAag gF ExL.lo) ExL.lo x.2 y.2 ∧ x.2 ≠ y.2 := by
   obtain ⟨R, A⟩ := wbS_equiv
   have pre : ∀ o, ScbPre 7 1 (emb (wbS o)) := fun o =>
-    ⟨_, scB, 0, wbS_k1 o, wbS_k7 o, rfl, rfl, scB_ne, (scB_refill (emb (wbS o)).curTime).1, (scB_refill (emb (wbS o)).curTime).2, wbS_ns o⟩
+    ⟨_, scBw, 0, wbS_k1 o, wbS_k7 o, rfl, rfl, scBw_ne, (scBw_refill (emb (wbS o)).curTime).1, (scBw_refill (emb (wbS o)).curTime).2, wbS_ns o⟩
   have out : ∀ o, schedContextBindTcb (Z := DetExt) 7 1 (emb (wbS o)) =
-      ({((), scbStep (emb (wbS o)) 7 1 scB 0 (tcbF .running none))}, False) := fun o =>
-    schedContextBindTcb_eq (wbS_k1 o) (wbS_k7 o) rfl rfl scB_ne (scB_refill (emb (wbS o)).curTime).1 (scB_refill (emb (wbS o)).curTime).2 (wbS_ns o)
-  have mem : ∀ o, ((), scbStep (emb (wbS o)) 7 1 scB 0 (tcbF .running none)) ∈ ((schedContextBindTcb 7 1 : SMonad DetExt Unit) (emb (wbS o))).1 :=
+      ({((), scbStep (emb (wbS o)) 7 1 scBw 0 (tcbF .running none))}, False) := fun o =>
+    schedContextBindTcb_eq (wbS_k1 o) (wbS_k7 o) rfl rfl scBw_ne (scBw_refill (emb (wbS o)).curTime).1 (scBw_refill (emb (wbS o)).curTime).2 (wbS_ns o)
+  have mem : ∀ o, ((), scbStep (emb (wbS o)) 7 1 scBw 0 (tcbF .running none)) ∈ ((schedContextBindTcb 7 1 : SMonad DetExt Unit) (emb (wbS o))).1 :=
     fun o => by rw [out o]; exact Set.mem_singleton _
   have rr := schedContextBindTcb_rr (wAag gF ExL.lo) ExL.lo R A (scp := 7) (tt := 1) (lo_read (by decide)) (lo_read (by decide))
     (pre nIdle) (pre nAct) (mem nIdle) (mem nAct)
-  have k0 : ∀ o, (scbStep (emb (wbS o)) 7 1 scB 0 (tcbF .running none)).kheap 0 = some (.notification o) := fun o => by
+  have k0 : ∀ o, (scbStep (emb (wbS o)) 7 1 scBw 0 (tcbF .running none)).kheap 0 = some (.notification o) := fun o => by
     rw [scbStep_k0 _ _ _ _ (by decide) (by decide), wbS_k0]
   have ne : emb (wbS nIdle) ≠ emb (wbS nAct) := fun h => by
     have := congrArg (fun σ : State DetExt => σ.kheap 0) h
