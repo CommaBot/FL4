@@ -193,6 +193,91 @@ theorem lazyFpuOn_eval {σ : State DetExt} {a : ObjRef} {tcb : Tcb} (hk : σ.khe
     have hc : σ.archState.armCurrentFpuOwner ≠ some a := ho
     exact ⟨mr, by rw [e]; simp only [fpuPost, swOn, if_pos hc] <;> rfl⟩
 
+/-! ### The pair of runs -/
+
+theorem fpuPost_cases {σ : State DetExt} {a : ObjRef} {tcb : Tcb} {mr : MachineStateRest} (hk : σ.kheap a = some (.tcb tcb)) (p : ObjRef) :
+    (fpuPost σ a tcb mr).kheap p = σ.kheap p ∨ ∃ t t', σ.kheap p = some (.tcb t) ∧ (fpuPost σ a tcb mr).kheap p = some (.tcb t') := by
+  by_cases c : σ.archState.armCurrentFpuOwner ≠ some a
+  · by_cases e : p = a
+    · subst e
+      exact Or.inr ⟨tcb, curFpuT true tcb, hk, by simp [fpuPost, c]⟩
+    · rcases fpuKh_cases σ p with h | ⟨t, t', h1, h2⟩
+      · exact Or.inl (by simp [fpuPost, c, Function.update_of_ne e, h])
+      · exact Or.inr ⟨t, t', h1, by simp [fpuPost, c, Function.update_of_ne e, h2]⟩
+  · exact Or.inl (by simp [fpuPost, c])
+
+theorem vcpuAt_fpuPost {σ : State DetExt} {a : ObjRef} {tcb : Tcb} {mr : MachineStateRest} (hk : σ.kheap a = some (.tcb tcb)) (x : ObjRef) :
+    vcpuAt (fpuPost σ a tcb mr) x = vcpuAt σ x := by
+  rcases fpuPost_cases (mr := mr) hk x with h | ⟨t, t', h1, h2⟩
+  · simp [vcpuAt, h]
+  · simp [vcpuAt, h1, h2]
+
+theorem asidPoolOf_fpuPost {σ : State DetExt} {a : ObjRef} {tcb : Tcb} {mr : MachineStateRest} (hk : σ.kheap a = some (.tcb tcb)) (x : ObjRef) :
+    asidPoolOf (fpuPost σ a tcb mr) x = asidPoolOf σ x := by
+  rcases fpuPost_cases (mr := mr) hk x with h | ⟨t, t', h1, h2⟩
+  · simp [asidPoolOf, h]
+  · simp [asidPoolOf, h1, h2]
+
+namespace StatesEquivFor
+
+variable {P : ObjRef → Prop} {Q : Irq → Prop} {R : Asid → Prop} {S : Domain → Prop} {s t : State DetExt}
+  {a b : ObjRef} {tA tB : Tcb} {mr mr' : MachineStateRest}
+
+/-- Observed objects own the FPU in both runs or in neither. -/
+theorem fpuOwn (h : StatesEquivFor P Q R S s t) {x : ObjRef} (hx : P x) :
+    s.archState.armCurrentFpuOwner = some x ↔ t.archState.armCurrentFpuOwner = some x := by
+  have hf := h.fpu x hx
+  constructor <;> intro ho <;> by_contra hn <;> simp [hwFpuOf, ho, hn] at hf
+
+theorem fpuPost_kheap (h : StatesEquivFor P Q R S s t) (hA : s.kheap a = some (.tcb tA)) (hB : t.kheap b = some (.tcb tB))
+    (hP : a = b ∨ (¬ P a ∧ ¬ P b)) {x : ObjRef} (hx : P x) :
+    (fpuPost s a tA mr).kheap x = (fpuPost t b tB mr').kheap x := by
+  have hab : P a → a = b := fun hh => hP.elim id fun hh' => absurd hh hh'.1
+  have hba : P b → a = b := fun hh => hP.elim id fun hh' => absurd hh hh'.2
+  have hxb : x = b → x = a := fun e => by
+    have := hba (e ▸ hx)
+    rw [e, ← this]
+  by_cases cs : s.archState.armCurrentFpuOwner ≠ some a <;> by_cases ct : t.archState.armCurrentFpuOwner ≠ some b
+  · simp only [fpuPost, if_pos cs, if_pos ct]
+    by_cases e : x = a
+    · subst e
+      obtain rfl := hab hx
+      have : tA = tB := by
+        have h0 : s.kheap x = t.kheap x := h.kheap x hx
+        rw [hA, hB] at h0
+        exact KernelObject.tcb.inj (Option.some.inj h0)
+      subst this
+      simp
+    · simp [Function.update_of_ne e, Function.update_of_ne (fun e' => e (hxb e'))]
+      exact fpuKh_eq h hx
+  · simp only [fpuPost, if_pos cs, if_neg ct]
+    have e : x ≠ a := fun e => by
+      subst e
+      obtain rfl := hab hx
+      exact cs ((h.fpuOwn hx).2 (not_not.mp ct))
+    have hno : s.archState.armCurrentFpuOwner ≠ some x := fun hs => e (by
+      have := (h.fpuOwn hx).1 hs
+      rw [not_not.mp ct] at this
+      exact hxb (Option.some.inj this).symm)
+    simp [Function.update_of_ne e, fpuKh_other s hno]
+    exact h.kheap x hx
+  · simp only [fpuPost, if_neg cs, if_pos ct]
+    have e : x ≠ b := fun e => by
+      subst e
+      obtain rfl := hba hx
+      exact ct ((h.fpuOwn hx).1 (not_not.mp cs))
+    have hno : t.archState.armCurrentFpuOwner ≠ some x := fun ht => e (by
+      have h1 := (h.fpuOwn hx).2 ht
+      rw [not_not.mp cs] at h1
+      have hxa : a = x := Option.some.inj h1
+      exact hxa.symm.trans (hab (by rw [hxa]; exact hx)))
+    simp [Function.update_of_ne e, fpuKh_other t hno]
+    exact h.kheap x hx
+  · simp only [fpuPost, if_neg cs, if_neg ct]
+    exact h.kheap x hx
+
+end StatesEquivFor
+
 end
 
 end Fl4ProofsA64.P4
