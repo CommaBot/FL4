@@ -145,29 +145,26 @@ theorem rsS_witSt (o : Notification) (ho : o = nIdle ∨ o = nAct) : WitSt (rsS 
 section
 variable (o : Notification)
 
+theorem rsS_kh : (rsS o).kheap = Function.update (Function.update (Function.update (jK (fRply o)) 3
+    (some (.reply { replyTcb := some 5, replySc := some 7 }))) 7 (some (.schedContext scR 0))) 1
+    (some (.tcb { tcbF .running none with tcbSchedContext := some 7 })) := rfl
+
 theorem rsS_k1 : (rsS o).kheap 1 = some (.tcb { tcbF .running none with tcbSchedContext := some 7 }) := by
-  show (updK (updK (updK (jS (fRply o)) 3 _) 7 _) 1 _).kheap 1 = _
-  rw [updK_kheap, Function.update_self]
+  rw [rsS_kh, Function.update_self]
 
 theorem rsS_k3 : (rsS o).kheap 3 = some (.reply { replyTcb := some 5, replySc := some 7 }) := by
-  show (updK (updK (updK (jS (fRply o)) 3 _) 7 _) 1 _).kheap 3 = _
-  rw [updK_kheap, Function.update_of_ne (by decide), updK_kheap, Function.update_of_ne (by decide), updK_kheap, Function.update_self]
+  rw [rsS_kh, Function.update_of_ne (by decide), Function.update_of_ne (by decide), Function.update_self]
 
 theorem rsS_k7 : (rsS o).kheap 7 = some (.schedContext scR 0) := by
-  show (updK (updK (updK (jS (fRply o)) 3 _) 7 _) 1 _).kheap 7 = _
-  rw [updK_kheap, Function.update_of_ne (by decide), updK_kheap, Function.update_self]
+  rw [rsS_kh, Function.update_of_ne (by decide), Function.update_self]
 
 theorem rsS_k5 : (rsS o).kheap 5 = some (.tcb (tcbF (.blockedOnReply 3) none)) := by
-  show (updK (updK (updK (jS (fRply o)) 3 _) 7 _) 1 _).kheap 5 = _
-  rw [updK_kheap, Function.update_of_ne (by decide), updK_kheap, Function.update_of_ne (by decide), updK_kheap,
-    Function.update_of_ne (by decide)]
-  exact k5_of _
+  rw [rsS_kh, Function.update_of_ne (by decide), Function.update_of_ne (by decide), Function.update_of_ne (by decide)]
+  exact k5_of (fRply o)
 
 theorem rsS_k0 : (rsS o).kheap 0 = some (.notification o) := by
-  show (updK (updK (updK (jS (fRply o)) 3 _) 7 _) 1 _).kheap 0 = _
-  rw [updK_kheap, Function.update_of_ne (by decide), updK_kheap, Function.update_of_ne (by decide), updK_kheap,
-    Function.update_of_ne (by decide)]
-  simp [jS_kheap, jK, fRply, fBase]
+  rw [rsS_kh, Function.update_of_ne (by decide), Function.update_of_ne (by decide), Function.update_of_ne (by decide)]
+  simp [jK, fRply, fBase]
 
 theorem rsS_pin (q : ObjRef) : (∃ y n, (rsS o).kheap q = some (.schedContext y n) ∧ 3 ∈ y.scReplies) ↔ q = 7 := by
   constructor
@@ -178,9 +175,7 @@ theorem rsS_pin (q : ObjRef) : (∃ y n, (rsS o).kheap q = some (.schedContext y
     by_cases h3 : q = 3
     · subst h3; rw [rsS_k3] at hk; cases hk
     have e : (rsS o).kheap q = jK (fRply o) q := by
-      show (updK (updK (updK (jS (fRply o)) 3 _) 7 _) 1 _).kheap q = _
-      rw [updK_kheap, Function.update_of_ne h1, updK_kheap, Function.update_of_ne hq, updK_kheap, Function.update_of_ne h3]
-      rfl
+      rw [rsS_kh, Function.update_of_ne h1, Function.update_of_ne hq, Function.update_of_ne h3]
     rw [e] at hk
     unfold jK at hk
     split_ifs at hk <;> cases hk
