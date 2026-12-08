@@ -36,15 +36,14 @@ theorem TS.get_bind {α : Type} {f : State DetExt → NonDet (State DetExt) α} 
   intro s a t hx
   obtain ⟨⟨s0, s1⟩, h1, h2⟩ := hx
   obtain ⟨hs0, hs1⟩ := Prod.mk.inj (Set.mem_singleton_iff.mp h1)
-  subst hs0
-  subst hs1
-  obtain ⟨b, hab, hb⟩ := h s0 s0 a t h2
-  exact ⟨b, hab, ⟨(trunc s0, trunc s0), Set.mem_singleton _, hb⟩⟩
+  rw [hs0, hs1] at h2
+  obtain ⟨b, hab, hb⟩ := h s s a t h2
+  exact ⟨b, hab, ⟨(trunc s, trunc s), Set.mem_singleton _, hb⟩⟩
 
 macro_rules
   | `(tactic| tsim1) => `(tactic| refine TS.get_bind (fun _ => TS.bind (TS.assert _) fun _ => ?_))
 macro_rules
-  | `(tactic| tsim1) => `(tactic| exact TS.gets (fun s => by simp only [isFinalCap'_trunc]))
+  | `(tactic| tsim1) => `(tactic| (apply TS.gets; intro s; simp only [isFinalCap'_trunc]))
 
 theorem TS.unless (P : Prop) [Decidable P] {m : NonDet (State DetExt) Unit} {m' : NonDet (State Unit) Unit} (h : TS m m') :
     TS (NonDet.unless P m) (NonDet.unless P m') := by
