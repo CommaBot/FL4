@@ -222,6 +222,56 @@ theorem chargeBudget_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsE
   · exact absurd hsch' hsch
   · rw [e, e']; exact ⟨hI1, hA1⟩
 
+/-- The conclusion for a `Bool`-valued step: the same result and equivalent states. -/
+def RRB (aag : PASA L) (l : L) (x y : Bool × State DetExt) : Prop :=
+  x.1 = y.1 ∧ ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2
+
+/-- **`checkBudget` respects the equivalence**: the same decision, and (when the budget is insufficient) `chargeBudget`. -/
+theorem checkBudget_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    (hp : aag.canRead s.curSc) (hct : aag.canRead s.curThread) (hSc : ∃ sc n, s.kheap s.curSc = some (.schedContext sc n))
+    (hxt : ∃ xt, s.kheap s.curThread = some (.tcb xt))
+    (hctsc : ∀ xt, s.kheap s.curThread = some (.tcb xt) → ∀ sc, xt.tcbSchedContext = some sc → aag.canRead sc) (hsw : SwOk aag s)
+    (hscr : ∀ p x sc, s.schedulerAction = .switchThread p → s.kheap p = some (.tcb x) → x.tcbSchedContext = some sc → aag.canRead sc)
+    (hpre : ∀ u ∈ ((chargeMid s.consumedTime : SMonad DetExt Unit) s).1, NoTimeoutPre true u.2 ∧ ReadySuffPre u.2)
+    {x y : Bool × State DetExt} (hx : x ∈ ((checkBudget : SMonad DetExt Bool) s).1) (hy : y ∈ ((checkBudget : SMonad DetExt Bool) t).1) :
+    RRB aag l x y := by
+  have hcs : s.curSc = t.curSc := hI.curSc (Or.inl hp)
+  have hkp : s.kheap s.curSc = t.kheap s.curSc := kheap_eq_of_obs hI hA (Or.inl hp)
+  unfold checkBudget at hx hy
+  refine Agree.rrb (P := RRB aag l) (Agree.gets hcs) ?_ x hx y hy
+  intro a ha ha' x hx y hy
+  obtain rfl : a = s.curSc := (Prod.mk.inj (show (a, s) = (s.curSc, s) from ha)).1
+  refine Agree.rrb (P := RRB aag l) (Agree.gets hI.consumedTime) ?_ x hx y hy
+  intro cons hc hc' x hx y hy
+  obtain rfl : cons = s.consumedTime := (Prod.mk.inj (show (cons, s) = (s.consumedTime, s) from hc)).1
+  refine Agree.rrb (P := RRB aag l) (Agree.getScRefillSufficient s.consumedTime hkp) ?_ x hx y hy
+  intro suff hs1 hs1' x hx y hy
+  by_cases hsu : suff = true
+  · rw [if_pos hsu] at hx hy
+    obtain ⟨z, hz, hx2⟩ := bind_mem hx
+    obtain ⟨z', hz', hy2⟩ := bind_mem hy
+    have e1 : z = (isCurDomainExpired s, s) := hz
+    have e2 : z' = (isCurDomainExpired t, t) := hz'
+    have ex : x = (!isCurDomainExpired s, s) := by rw [e1] at hx2; exact pure_mem hx2
+    have ey : y = (!isCurDomainExpired t, t) := by rw [e2] at hy2; exact pure_mem hy2
+    have hd : isCurDomainExpired s = isCurDomainExpired t := by unfold isCurDomainExpired; rw [hI.domainTime]
+    rw [ex, ey, hd]
+    exact ⟨rfl, hI, hA⟩
+  · rw [if_neg hsu] at hx hy
+    obtain ⟨z, hz, hx2⟩ := bind_mem hx
+    obtain ⟨z', hz', hy2⟩ := bind_mem hy
+    have e1 : z = (s.consumedTime, s) := hz
+    have e2 : z' = (t.consumedTime, t) := hz'
+    rw [e1] at hx2
+    rw [e2, ← hI.consumedTime] at hy2
+    obtain ⟨w, hw, hx3⟩ := bind_mem hx2
+    obtain ⟨w', hw', hy3⟩ := bind_mem hy2
+    obtain ⟨hI3, hA3⟩ := chargeBudget_rr aag l hI hA s.consumedTime true hp hct hSc hxt hctsc hsw hscr hpre hw hw'
+    have ex : x = (false, w.2) := pure_mem hx3
+    have ey : y = (false, w'.2) := pure_mem hy3
+    rw [ex, ey]
+    exact ⟨rfl, hI3, hA3⟩
+
 end
 
 end Fl4ProofsA64.P4
