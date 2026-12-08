@@ -87,20 +87,16 @@ theorem rae_ep_rr (aag : PASA L) (l : L) {s s' : State DetExt} (hI : ReadsEquiv 
 
 /-- **`removeAndRestartEpQueuedThread` of a thread queued on an endpoint, receiving with a Reply object**, without `NoSwitch`. -/
 theorem rae_rcv_rr (aag : PASA L) (l : L) {s s' : State DetExt} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
-    (hs : SwOk aag s) (hP : TcbOk aag s) {t e r : ObjRef} (hp : aag.canRead t) (hpre : PasRefined aag s ∧ CancelRcvPre t e r s)
-    (hpre' : PasRefined aag s' ∧ CancelRcvPre t e r s')
+    (hs : SwOk aag s) (hP : TcbOk aag s) {t e r : ObjRef} (hp : aag.canRead t) (hrr : aag.canRead r) (hpre : CancelRcvPre t e r s)
+    (hpre' : CancelRcvPre t e r s')
     {x y : Unit × State DetExt} (hx : x ∈ ((removeAndRestartEpQueuedThread t e : SMonad DetExt Unit) s).1)
     (hy : y ∈ ((removeAndRestartEpQueuedThread t e : SMonad DetExt Unit) s').1) :
     ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 ∧ SwOk aag x.2 ∧ SwOk aag y.2 := by
-  obtain ⟨hPR, xs, z, xr, d, hk, hst, hke, hq, hkr, hb⟩ := hpre
-  obtain ⟨-, xs', z', xr', d', hk', hst', hke', hq', hkr', hb'⟩ := hpre'
+  obtain ⟨xs, z, xr, d, hk, hst, hke, hq, hkr, hb⟩ := hpre
+  obtain ⟨xs', z', xr', d', hk', hst', hke', hq', hkr', hb'⟩ := hpre'
   obtain rfl : xs = xs' := tcb_same hI hA hp hk hk'
   rw [rae_rcv_prefix hk hst hke hq hkr hb] at hx
   rw [rae_rcv_prefix hk' hst' hke' hq' hkr' hb'] at hy
-  have hrr : aag.canRead r := by
-    have := hPR.recvReplyLabel t xs e r d hk hst
-    show SubjectReads aag.policy aag.subject (aag.objAbs r)
-    rw [← this]; exact hp
   have e3 := kheap_eq_of_obs hI hA (Or.inl hrr : aag.canRead r ∨ aag.canAffect l r)
   rw [hkr, hkr'] at e3
   obtain rfl : xr = xr' := KernelObject.reply.inj (Option.some.inj e3)
@@ -190,7 +186,7 @@ theorem mapMx_rr {α : Type} (aag : PASA L) (l : L) {f : α → SMonad DetExt Un
 
 /-- **The loop invariant of `cancelAllIpc`** ([S] `SwOk`, [P] `TcbOk`), and for every thread still in the list: it is readable and queued on `e` as `CancelEpPre`/`CancelRcvPre` say. -/
 def CaInv (aag : PASA L) (e : ObjRef) (σ : State DetExt) (us : List ObjRef) : Prop :=
-  SwOk aag σ ∧ TcbOk aag σ ∧ ∀ u ∈ us, aag.canRead u ∧ (CancelEpPre u e σ ∨ ∃ r, PasRefined aag σ ∧ CancelRcvPre u e r σ)
+  SwOk aag σ ∧ TcbOk aag σ ∧ us.Nodup ∧ ∀ u ∈ us, aag.canRead u ∧ (CancelEpPre u e σ ∨ ∃ r, aag.canRead r ∧ CancelRcvPre u e r σ)
 
 /-- **One iteration of `cancelAllIpc`**: the two runs stay related, the invariant holds for the rest of the list. `hpres` [P] (unary, E1's invariant bucket): one iteration keeps `CaInv` for the rest of the list. -/
 theorem cancelAll_step (aag : PASA L) (l : L) (e : ObjRef)
@@ -199,9 +195,9 @@ theorem cancelAll_step (aag : PASA L) (l : L) (e : ObjRef)
       ∀ x ∈ ((removeAndRestartEpQueuedThread u e : SMonad DetExt Unit) s).1, ∀ y ∈ ((removeAndRestartEpQueuedThread u e : SMonad DetExt Unit) s').1,
         ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 ∧ CaInv aag e x.2 rest ∧ CaInv aag e y.2 rest := by
   intro u rest s s' hI hA h1 h2 x hx y hy
-  have hp : aag.canRead u := (h1.2.2 u (List.mem_cons_self ..)).1
-  have hpre := (h1.2.2 u (List.mem_cons_self ..)).2
-  have hpre' := (h2.2.2 u (List.mem_cons_self ..)).2
+  have hp : aag.canRead u := (h1.2.2.2 u (List.mem_cons_self ..)).1
+  have hpre := (h1.2.2.2 u (List.mem_cons_self ..)).2
+  have hpre' := (h2.2.2.2 u (List.mem_cons_self ..)).2
   have key : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 ∧ SwOk aag x.2 ∧ SwOk aag y.2 := by
     rcases hpre with hp1 | ⟨r, hP1, hp1⟩ <;> rcases hpre' with hp2 | ⟨r', hP2, hp2⟩
     · exact rae_ep_rr aag l hI hA h1.1 h1.2.1 hp hp1 hp2 hx hy
@@ -222,7 +218,7 @@ theorem cancelAll_step (aag : PASA L) (l : L) (e : ObjRef)
       obtain rfl : r = r' := by
         have := congrArg replyObject hs2
         simpa [replyObject] using this
-      exact rae_rcv_rr aag l hI hA h1.1 h1.2.1 hp ⟨hP1, hp1⟩ ⟨hP2, hp2⟩ hx hy
+      exact rae_rcv_rr aag l hI hA h1.1 h1.2.1 hp hP1 hp1 hp2 hx hy
   exact ⟨key.1, key.2.1, hpres u rest s h1 x hx, hpres u rest s' h2 y hy⟩
 
 /-- **`cancelAllIpc` of a readable endpoint, without `NoSwitch`**: the loop (`mapMx_rr` with `CaInv`) and then `rescheduleRequired_rr`. `hpres` [P]: one iteration keeps `CaInv` for the rest of the queue (unary; E1's invariant bucket). -/
@@ -266,7 +262,7 @@ theorem cancelAllIpc_rr (aag : PASA L) (l : L) {s s' : State DetExt} (hI : Reads
 
 /-- **The loop invariant of `cancelAllSignals`**. -/
 def CsInv (aag : PASA L) (n : ObjRef) (σ : State DetExt) (us : List ObjRef) : Prop :=
-  SwOk aag σ ∧ TcbOk aag σ ∧ ∀ u ∈ us, aag.canRead u ∧ CancelNtfnPre u n σ
+  SwOk aag σ ∧ TcbOk aag σ ∧ us.Nodup ∧ ∀ u ∈ us, aag.canRead u ∧ CancelNtfnPre u n σ
 
 theorem cancelAllSig_step (aag : PASA L) (l : L) (n : ObjRef)
     (hpres : ∀ u rest (σ : State DetExt), CsInv aag n σ (u :: rest) → ∀ y ∈ ((removeAndRestartNtfnQueuedThread u n : SMonad DetExt Unit) σ).1, CsInv aag n y.2 rest) :
@@ -274,8 +270,8 @@ theorem cancelAllSig_step (aag : PASA L) (l : L) (n : ObjRef)
       ∀ x ∈ ((removeAndRestartNtfnQueuedThread u n : SMonad DetExt Unit) s).1, ∀ y ∈ ((removeAndRestartNtfnQueuedThread u n : SMonad DetExt Unit) s').1,
         ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 ∧ CsInv aag n x.2 rest ∧ CsInv aag n y.2 rest := by
   intro u rest s s' hI hA h1 h2 x hx y hy
-  have key := rae_ntfn_rr aag l hI hA h1.1 h1.2.1 (h1.2.2 u (List.mem_cons_self ..)).1 (h1.2.2 u (List.mem_cons_self ..)).2
-    (h2.2.2 u (List.mem_cons_self ..)).2 hx hy
+  have key := rae_ntfn_rr aag l hI hA h1.1 h1.2.1 (h1.2.2.2 u (List.mem_cons_self ..)).1 (h1.2.2.2 u (List.mem_cons_self ..)).2
+    (h2.2.2.2 u (List.mem_cons_self ..)).2 hx hy
   exact ⟨key.1, key.2.1, hpres u rest s h1 x hx, hpres u rest s' h2 y hy⟩
 
 /-- **`cancelAllSignals` of a notification, without `NoSwitch`**. `hpres` [P] as in `cancelAllIpc_rr`. -/

@@ -29,19 +29,21 @@ open Classical
 
 noncomputable section
 
+variable {Z : Type} [StateExt Z] [ExtView Z]
+
 variable {L : Type}
 
 /-- The endpoint at `e` has a sender at the head of its queue. -/
-def HasSend (e : ObjRef) (σ : State Unit) : Prop := ∃ d q, σ.kheap e = some (.endpoint (.sendEP (d :: q)))
+def HasSend (e : ObjRef) (σ : State Z) : Prop := ∃ d q, σ.kheap e = some (.endpoint (.sendEP (d :: q)))
 
-theorem hasSend_not_noSender {aag : PASA L} {l : L} {e : ObjRef} (he : aag.canRead e) {s t : State Unit}
+theorem hasSend_not_noSender {aag : PASA L} {l : L} {e : ObjRef} (he : aag.canRead e) {s t : State Z}
     (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : HasSend e s) (ht : NoSender e t) : False := by
   obtain ⟨d, q, hq⟩ := hs
   have := kheap_eq_of_obs hI hA (Or.inl he)
   rw [hq] at this
   rcases ht _ this.symm with h | ⟨ts, h⟩ <;> cases h
 
-theorem noSender_not_hasSend {aag : PASA L} {l : L} {e : ObjRef} (he : aag.canRead e) {s t : State Unit}
+theorem noSender_not_hasSend {aag : PASA L} {l : L} {e : ObjRef} (he : aag.canRead e) {s t : State Z}
     (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : NoSender e s) (ht : HasSend e t) : False := by
   obtain ⟨d, q, hq⟩ := ht
   have := kheap_eq_of_obs hI hA (Or.inl he)
@@ -49,7 +51,7 @@ theorem noSender_not_hasSend {aag : PASA L} {l : L} {e : ObjRef} (he : aag.canRe
   rcases hs _ this with h | ⟨ts, h⟩ <;> cases h
 
 /-- The sender at the head and its payload are the same in both runs. -/
-theorem sender_unique {aag : PASA L} {l : L} {p e : ObjRef} (he : aag.canRead e) {s t : State Unit}
+theorem sender_unique {aag : PASA L} {l : L} {p e : ObjRef} (he : aag.canRead e) {s t : State Z}
     (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {d d' : ObjRef} {pl pl' : SenderPayload} {sco sco' : Option ObjRef}
     (hs : SendHeadG p e d pl sco s) (ht : SendHeadG p e d' pl' sco' t) (ps : EpPeer aag d e) :
     (d, pl) = (d', pl') := by
@@ -72,12 +74,12 @@ theorem sender_unique {aag : PASA L} {l : L} {p e : ObjRef} (he : aag.canRead e)
   rw [h3]
 
 /-- A waiting sender with no scheduling context, a peer of the endpoint. -/
-def RecvPartner (aag : PASA L) (p e : ObjRef) (σ : State Unit) : Prop :=
+def RecvPartner (aag : PASA L) (p e : ObjRef) (σ : State Z) : Prop :=
   ∃ i : ObjRef × Fl4SpecA64.SenderPayload, SendHead p e i.1 i.2 σ ∧ EpPeer aag i.1 e
 
 /-- The covered branches of `receiveIpc p (endpointCap e …) block nullCap` with the waiting-sender branch `Part`: no sender (blocking or
 not), a bound active notification. -/
-def RecvPreG (aag : PASA L) (p e : ObjRef) (block : Bool) (Part : State Unit → Prop) (σ : State Unit) : Prop :=
+def RecvPreG (aag : PASA L) (p e : ObjRef) (block : Bool) (Part : State Z → Prop) (σ : State Z) : Prop :=
   (Part σ ∨
     ((block = true ∧ EpWaitPre aag p e σ ∧ NoSender e σ ∧ NtfnQuiet p σ) ∨
       (block = false ∧ (∃ x, σ.kheap p = some (.tcb x)) ∧ (∃ q, σ.kheap e = some (.endpoint q)) ∧ NoSender e σ ∧ NtfnQuiet p σ))) ∨
@@ -85,18 +87,18 @@ def RecvPreG (aag : PASA L) (p e : ObjRef) (block : Bool) (Part : State Unit →
 
 /-- The covered branches of `receiveIpc p (endpointCap e …) block nullCap`: any waiting sender without a scheduling context (plain
 or Call). -/
-abbrev RecvPre (aag : PASA L) (p e : ObjRef) (block : Bool) (σ : State Unit) : Prop := RecvPreG aag p e block (RecvPartner aag p e) σ
+abbrev RecvPre (aag : PASA L) (p e : ObjRef) (block : Bool) (σ : State Z) : Prop := RecvPreG aag p e block (RecvPartner aag p e) σ
 
 /-- **`receiveIpc` (no Reply cap), stitched, for any partner branch `Part` (a waiting sender, quiet receiver): respects reads.** -/
 theorem receiveIpc_gen_reads_respects (aag : PASA L) (l : L) (block : Bool) (badge : Badge) (R : CapRights) (p e : ObjRef)
-    (hown : aag.objAbs p = aag.subject) (he : aag.canRead e) (Part : State Unit → Prop)
-    (hpart : ReadsRespects aag l Part (receiveIpc p (.endpointCap e badge R) block .nullCap : SMonad Unit Unit))
+    (hown : aag.objAbs p = aag.subject) (he : aag.canRead e) (Part : State Z → Prop)
+    (hpart : ReadsRespects aag l Part (receiveIpc (Z := Z) p (.endpointCap e badge R) block .nullCap : SMonad Z Unit))
     (hhs : ∀ σ, Part σ → HasSend e σ) (hq : ∀ σ, Part σ → QuietTcb p σ) :
-    ReadsRespects aag l (RecvPreG aag p e block Part) (receiveIpc p (.endpointCap e badge R) block .nullCap : SMonad Unit Unit) := by
+    ReadsRespects aag l (RecvPreG aag p e block Part) (receiveIpc (Z := Z) p (.endpointCap e badge R) block .nullCap : SMonad Z Unit) := by
   have hnop : ReadsRespects aag l
-      (fun σ : State Unit => (block = true ∧ EpWaitPre aag p e σ ∧ NoSender e σ ∧ NtfnQuiet p σ) ∨
+      (fun σ : State Z => (block = true ∧ EpWaitPre aag p e σ ∧ NoSender e σ ∧ NtfnQuiet p σ) ∨
         (block = false ∧ (∃ x, σ.kheap p = some (.tcb x)) ∧ (∃ q, σ.kheap e = some (.endpoint q)) ∧ NoSender e σ ∧ NtfnQuiet p σ))
-      (receiveIpc p (.endpointCap e badge R) block .nullCap : SMonad Unit Unit) := by
+      (receiveIpc (Z := Z) p (.endpointCap e badge R) block .nullCap : SMonad Z Unit) := by
     cases block
     · refine (receiveIpc_noSender_nb_reads_respects aag l p e badge R).of_agree ?_ (fun _ _ => rfl)
       rintro σ (⟨h, -⟩ | ⟨-, h⟩)
@@ -106,20 +108,20 @@ theorem receiveIpc_gen_reads_respects (aag : PASA L) (l : L) (block : Bool) (bad
       rintro σ (⟨-, h⟩ | ⟨h, -⟩)
       · exact h
       · exact absurd h (by decide)
-  have hns : ∀ σ : State Unit, ((block = true ∧ EpWaitPre aag p e σ ∧ NoSender e σ ∧ NtfnQuiet p σ) ∨
+  have hns : ∀ σ : State Z, ((block = true ∧ EpWaitPre aag p e σ ∧ NoSender e σ ∧ NtfnQuiet p σ) ∨
         (block = false ∧ (∃ x, σ.kheap p = some (.tcb x)) ∧ (∃ q, σ.kheap e = some (.endpoint q)) ∧ NoSender e σ ∧ NtfnQuiet p σ)) →
       NoSender e σ := fun σ h => h.elim (fun h => h.2.2.1) (fun h => h.2.2.2.1)
   have hpn := hpart.or hnop (fun s t hI hA hs ht => hasSend_not_noSender he hI hA (hhs s hs) (hns t ht))
     (fun s t hI hA hs ht => noSender_not_hasSend he hI hA (hns s hs) (hhs t ht))
   have hp := canRead_subject hown
-  have hbd : ReadsRespects aag l (fun σ : State Unit => ∃ n, BoundPre aag p e n σ)
-      (receiveIpc p (.endpointCap e badge R) block .nullCap : SMonad Unit Unit) := by
+  have hbd : ReadsRespects aag l (fun σ : State Z => ∃ n, BoundPre aag p e n σ)
+      (receiveIpc (Z := Z) p (.endpointCap e badge R) block .nullCap : SMonad Z Unit) := by
     refine ReadsRespects.ex (P := fun n σ => BoundPre aag p e n σ) (fun n => ?_) ?_
     · rintro s t hI hA ⟨hs, hed⟩ ⟨ht, -⟩ x hx y hy
       exact receiveIpc_bound_reads_respects aag l p e n (hed.canRead hown) badge R block s t hI hA hs ht x hx y hy
     · rintro s t hI hA n n' ⟨hs, -⟩ ⟨ht, -⟩
       exact bound_unique hp hI hA hs ht
-  have unb : ∀ σ : State Unit, (Part σ ∨
+  have unb : ∀ σ : State Z, (Part σ ∨
       ((block = true ∧ EpWaitPre aag p e σ ∧ NoSender e σ ∧ NtfnQuiet p σ) ∨
         (block = false ∧ (∃ x, σ.kheap p = some (.tcb x)) ∧ (∃ q, σ.kheap e = some (.endpoint q)) ∧ NoSender e σ ∧ NtfnQuiet p σ))) →
       QuietTcb p σ := by
@@ -133,7 +135,7 @@ theorem receiveIpc_gen_reads_respects (aag : PASA L) (l : L) (block : Bool) (bad
 
 /-- The waiting-sender branch: plain Send or Call (without a Reply cap) from a sender without a scheduling context. -/
 theorem recvPartner_rr (aag : PASA L) (l : L) (block : Bool) (badge : Badge) (R : CapRights) (p e : ObjRef) (he : aag.canRead e) :
-    ReadsRespects aag l (RecvPartner aag p e) (receiveIpc p (.endpointCap e badge R) block .nullCap : SMonad Unit Unit) := by
+    ReadsRespects aag l (RecvPartner aag p e) (receiveIpc (Z := Z) p (.endpointCap e badge R) block .nullCap : SMonad Z Unit) := by
   refine ReadsRespects.ex (P := fun (i : ObjRef × Fl4SpecA64.SenderPayload) σ => SendHead p e i.1 i.2 σ ∧ EpPeer aag i.1 e)
     (fun i => ?_) ?_
   · by_cases hd : aag.canRead i.1
@@ -145,45 +147,45 @@ theorem recvPartner_rr (aag : PASA L) (l : L) (block : Bool) (badge : Badge) (R 
   · rintro s t hI hA i j ⟨hs, ps⟩ ⟨ht, -⟩
     exact sender_unique he hI hA hs ht ps
 
-theorem recvPartner_hasSend {aag : PASA L} {p e : ObjRef} {σ : State Unit} (h : RecvPartner aag p e σ) : HasSend e σ := by
+theorem recvPartner_hasSend {aag : PASA L} {p e : ObjRef} {σ : State Z} (h : RecvPartner aag p e σ) : HasSend e σ := by
   obtain ⟨i, h, -⟩ := h; obtain ⟨q, hq⟩ := h.ep; exact ⟨i.1, q, hq⟩
 
-theorem recvPartner_quiet {aag : PASA L} {p e : ObjRef} {σ : State Unit} (h : RecvPartner aag p e σ) : QuietTcb p σ := by
+theorem recvPartner_quiet {aag : PASA L} {p e : ObjRef} {σ : State Z} (h : RecvPartner aag p e σ) : QuietTcb p σ := by
   obtain ⟨i, h, -⟩ := h; obtain ⟨-, -, xr, -, hkr, -⟩ := h.xfer; exact ⟨⟨xr, hkr⟩, h.unbound⟩
 
 /-- **`receiveIpc` (no Reply cap), stitched, any waiting sender without a scheduling context: respects reads.** -/
 theorem receiveIpc_reads_respects (aag : PASA L) (l : L) (block : Bool) (badge : Badge) (R : CapRights) (p e : ObjRef)
     (hown : aag.objAbs p = aag.subject) (he : aag.canRead e) :
-    ReadsRespects aag l (RecvPre aag p e block) (receiveIpc p (.endpointCap e badge R) block .nullCap : SMonad Unit Unit) :=
+    ReadsRespects aag l (RecvPre aag p e block) (receiveIpc (Z := Z) p (.endpointCap e badge R) block .nullCap : SMonad Z Unit) :=
   receiveIpc_gen_reads_respects aag l block badge R p e hown he (RecvPartner aag p e) (recvPartner_rr aag l block badge R p e he)
     (fun _ h => recvPartner_hasSend h) (fun _ h => recvPartner_quiet h)
 
 /-- A waiting Call (with or without Grant) from a sender with no scheduling context, a peer of the endpoint. -/
-def RecvCallPartner (aag : PASA L) (p e r : ObjRef) (σ : State Unit) : Prop :=
+def RecvCallPartner (aag : PASA L) (p e r : ObjRef) (σ : State Z) : Prop :=
   ∃ i : ObjRef × Fl4SpecA64.SenderPayload, CallWait p e i.1 r i.2 σ ∧ i.2.senderIsCall = true ∧ EpPeer aag i.1 e
 
 /-- The covered branches of `receiveIpc p (endpointCap e …) true (replyCap r m)` with the waiting-Call branch `Part`. -/
-def RecvReplyPreG (aag : PASA L) (p e r : ObjRef) (Part : State Unit → Prop) (σ : State Unit) : Prop :=
+def RecvReplyPreG (aag : PASA L) (p e r : ObjRef) (Part : State Z → Prop) (σ : State Z) : Prop :=
   (Part σ ∨ (EpWaitReplyPre aag p e r σ ∧ NoSender e σ ∧ NtfnQuiet p σ ∧ ReplyFree r σ)) ∨
   ∃ n, BoundPre aag p e n σ ∧ ∃ y, σ.kheap r = some (.reply y) ∧ y.replyTcb = none
 
 /-- The covered branches of `receiveIpc p (endpointCap e …) true (replyCap r m)`: a waiting Call, with or without Grant. -/
-abbrev RecvReplyPre (aag : PASA L) (p e r : ObjRef) (σ : State Unit) : Prop := RecvReplyPreG aag p e r (RecvCallPartner aag p e r) σ
+abbrev RecvReplyPre (aag : PASA L) (p e r : ObjRef) (σ : State Z) : Prop := RecvReplyPreG aag p e r (RecvCallPartner aag p e r) σ
 
 /-- **`receiveIpc` with a Reply cap (blocking), stitched, for any waiting-Call branch `Part`: respects reads.** -/
 theorem receiveIpc_reply_gen_reads_respects (aag : PASA L) (l : L) (badge : Badge) (R m : CapRights) (p e r : ObjRef)
-    (hown : aag.objAbs p = aag.subject) (he : aag.canRead e) (Part : State Unit → Prop)
-    (hpart : ReadsRespects aag l Part (receiveIpc p (.endpointCap e badge R) true (.replyCap r m) : SMonad Unit Unit))
+    (hown : aag.objAbs p = aag.subject) (he : aag.canRead e) (Part : State Z → Prop)
+    (hpart : ReadsRespects aag l Part (receiveIpc (Z := Z) p (.endpointCap e badge R) true (.replyCap r m) : SMonad Z Unit))
     (hhs : ∀ σ, Part σ → HasSend e σ) (hq : ∀ σ, Part σ → QuietTcb p σ) :
     ReadsRespects aag l (RecvReplyPreG aag p e r Part)
-      (receiveIpc p (.endpointCap e badge R) true (.replyCap r m) : SMonad Unit Unit) := by
-  have hnop := receiveIpc_noSender_reply_reads_respects (Z := Unit) aag l p e r badge R (rc := .replyCap r m) ⟨m, rfl⟩
+      (receiveIpc (Z := Z) p (.endpointCap e badge R) true (.replyCap r m) : SMonad Z Unit) := by
+  have hnop := receiveIpc_noSender_reply_reads_respects (Z := Z) aag l p e r badge R (rc := .replyCap r m) ⟨m, rfl⟩
   have hpn := hpart.or hnop (fun s t hI hA hs ht => hasSend_not_noSender he hI hA (hhs s hs) ht.2.1)
     (fun s t hI hA hs ht => noSender_not_hasSend he hI hA hs.2.1 (hhs t ht))
   have hp := canRead_subject hown
   have hbd : ReadsRespects aag l
-      (fun σ : State Unit => ∃ n, BoundPre aag p e n σ ∧ ∃ y, σ.kheap r = some (.reply y) ∧ y.replyTcb = none)
-      (receiveIpc p (.endpointCap e badge R) true (.replyCap r m) : SMonad Unit Unit) := by
+      (fun σ : State Z => ∃ n, BoundPre aag p e n σ ∧ ∃ y, σ.kheap r = some (.reply y) ∧ y.replyTcb = none)
+      (receiveIpc (Z := Z) p (.endpointCap e badge R) true (.replyCap r m) : SMonad Z Unit) := by
     refine ReadsRespects.ex (P := fun n σ => BoundPre aag p e n σ ∧ ∃ y, σ.kheap r = some (.reply y) ∧ y.replyTcb = none)
       (fun n => ?_) ?_
     · rintro s t hI hA ⟨⟨hs, hed⟩, hrs⟩ ⟨⟨ht, -⟩, hrt⟩ x hx y hy
@@ -191,7 +193,7 @@ theorem receiveIpc_reply_gen_reads_respects (aag : PASA L) (l : L) (badge : Badg
         x hx y hy
     · rintro s t hI hA n n' ⟨⟨hs, -⟩, -⟩ ⟨⟨ht, -⟩, -⟩
       exact bound_unique hp hI hA hs ht
-  have unb : ∀ σ : State Unit, (Part σ ∨ (EpWaitReplyPre aag p e r σ ∧ NoSender e σ ∧ NtfnQuiet p σ ∧ ReplyFree r σ)) →
+  have unb : ∀ σ : State Z, (Part σ ∨ (EpWaitReplyPre aag p e r σ ∧ NoSender e σ ∧ NtfnQuiet p σ ∧ ReplyFree r σ)) →
       QuietTcb p σ := by
     rintro σ (h | ⟨h, -, hu, -⟩)
     · exact hq σ h
@@ -203,7 +205,7 @@ theorem receiveIpc_reply_gen_reads_respects (aag : PASA L) (l : L) (badge : Badg
 /-- The waiting-Call branch: a Call with or without Grant from a sender without a scheduling context. -/
 theorem recvCallPartner_rr (aag : PASA L) (l : L) (badge : Badge) (R m : CapRights) (p e r : ObjRef) (he : aag.canRead e) :
     ReadsRespects aag l (RecvCallPartner aag p e r)
-      (receiveIpc p (.endpointCap e badge R) true (.replyCap r m) : SMonad Unit Unit) := by
+      (receiveIpc (Z := Z) p (.endpointCap e badge R) true (.replyCap r m) : SMonad Z Unit) := by
   refine ReadsRespects.ex (P := fun (i : ObjRef × Fl4SpecA64.SenderPayload) σ =>
     CallWait p e i.1 r i.2 σ ∧ i.2.senderIsCall = true ∧ EpPeer aag i.1 e) (fun i => ?_) ?_
   · by_cases hd : aag.canRead i.1
@@ -217,17 +219,17 @@ theorem recvCallPartner_rr (aag : PASA L) (l : L) (badge : Badge) (R m : CapRigh
   · rintro s t hI hA i j ⟨hs, -, ps⟩ ⟨ht, -, -⟩
     exact sender_unique he hI hA hs.toSendHeadG ht.toSendHeadG ps
 
-theorem recvCallPartner_hasSend {aag : PASA L} {p e r : ObjRef} {σ : State Unit} (h : RecvCallPartner aag p e r σ) : HasSend e σ := by
+theorem recvCallPartner_hasSend {aag : PASA L} {p e r : ObjRef} {σ : State Z} (h : RecvCallPartner aag p e r σ) : HasSend e σ := by
   obtain ⟨i, h, -⟩ := h; obtain ⟨q, hq⟩ := h.ep; exact ⟨i.1, q, hq⟩
 
-theorem recvCallPartner_quiet {aag : PASA L} {p e r : ObjRef} {σ : State Unit} (h : RecvCallPartner aag p e r σ) : QuietTcb p σ := by
+theorem recvCallPartner_quiet {aag : PASA L} {p e r : ObjRef} {σ : State Z} (h : RecvCallPartner aag p e r σ) : QuietTcb p σ := by
   obtain ⟨i, h, -⟩ := h; obtain ⟨-, -, xr, -, hkr, -⟩ := h.xfer; exact ⟨⟨xr, hkr⟩, h.unbound⟩
 
 /-- **`receiveIpc` with a Reply cap (blocking), stitched, a Call with or without Grant: respects reads.** -/
 theorem receiveIpc_reply_reads_respects (aag : PASA L) (l : L) (badge : Badge) (R m : CapRights) (p e r : ObjRef)
     (hown : aag.objAbs p = aag.subject) (he : aag.canRead e) :
     ReadsRespects aag l (RecvReplyPre aag p e r)
-      (receiveIpc p (.endpointCap e badge R) true (.replyCap r m) : SMonad Unit Unit) :=
+      (receiveIpc (Z := Z) p (.endpointCap e badge R) true (.replyCap r m) : SMonad Z Unit) :=
   receiveIpc_reply_gen_reads_respects aag l badge R m p e r hown he (RecvCallPartner aag p e r)
     (recvCallPartner_rr aag l badge R m p e r he) (fun _ h => recvCallPartner_hasSend h) (fun _ h => recvCallPartner_quiet h)
 

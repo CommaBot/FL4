@@ -72,7 +72,7 @@ Derived by `AcInvQcapA.ofEntry` from `JStage3EntryA` and the slot-typing fact `�
 (`hsub`, the hypothesis of every S3 consumer, **not** a field of the entry record). Omitted: a notification's `ntfnSc`
 (the relation names it by its FL4 address, the current core's idle SC is renamed; the record does not say the idle SC has no
 notification) and a Reply object's `replySc`. -/
-structure AcInvQcapA (σ : State Unit) : Prop where
+structure AcInvQcapA {Z : Type} (σ : State Z) : Prop where
   /-- **Reachability: an endpoint cap** `capsOfState σ sl = some (.endpointCap p _ _)`. The endpoint exists, and each
   thread in its queue is blocked on it, sending if it is a send queue, receiving if a receive queue. -/
   epCap : ∀ sl p b r, HolderOkA σ sl.1 → capsOfState σ sl = some (.endpointCap p b r) →

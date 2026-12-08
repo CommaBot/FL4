@@ -45,16 +45,18 @@ theorem NdSim.catch {m : NonDetE S ε α} {h : ε → NonDet S α} {s s' : S} (h
 
 end
 
+variable {Z : Type} [StateExt Z] [ExtView Z]
+
 variable {L : Type}
 
 theorem resolve_nonCnode {c : Cap} {ref : CapRef} (h : ∀ o r g, c ≠ .cnodeCap o r g) :
-    (resolveAddressBits' (c, ref) : LFMonad Unit (CslotPtr × CapRef)) = NonDetE.throwError .invalidRoot := by
+    (resolveAddressBits' (c, ref) : LFMonad Z (CslotPtr × CapRef)) = NonDetE.throwError .invalidRoot := by
   unfold resolveAddressBits'
   cases c <;> first | rfl | exact absurd rfl (h _ _ _)
 
-theorem lookupSlotForThread_sim (aag : PASA L) (l : L) {s s' : State Unit} (hp : PasRefined aag s) (hI : ReadsEquiv aag s s')
+theorem lookupSlotForThread_sim (aag : PASA L) (l : L) {s s' : State Z} (hp : PasRefined aag s) (hI : ReadsEquiv aag s s')
     (hA : AffectsEquiv aag l s s') {thread : ObjRef} (hown : aag.objAbs thread = aag.subject) (cref : CapRef) :
-    NdSimE (lookupSlotForThread thread cref : LFMonad Unit (CslotPtr × CapRef)) s s' := by
+    NdSimE (lookupSlotForThread thread cref : LFMonad Z (CslotPtr × CapRef)) s s' := by
   unfold lookupSlotForThread
   have hk : s.kheap thread = s'.kheap thread := kheap_eq_of_obs hI hA (Or.inl (canRead_of_owned hown))
   have hg : getTcb thread s = getTcb thread s' := by
@@ -77,30 +79,30 @@ theorem lookupSlotForThread_sim (aag : PASA L) (l : L) {s s' : State Unit} (hp :
   · rw [resolve_nonCnode (fun o r g h => hcn ⟨o, r, g, h⟩)]
     exact NdSimE.throwError _ s s'
 
-theorem lookupCap_sim (aag : PASA L) (l : L) {s s' : State Unit} (hp : PasRefined aag s) (hI : ReadsEquiv aag s s')
+theorem lookupCap_sim (aag : PASA L) (l : L) {s s' : State Z} (hp : PasRefined aag s) (hI : ReadsEquiv aag s s')
     (hA : AffectsEquiv aag l s s') {thread : ObjRef} (hown : aag.objAbs thread = aag.subject) (ref : CapRef) :
-    NdSimE (lookupCap thread ref : LFMonad Unit Cap) s s' := by
+    NdSimE (lookupCap thread ref : LFMonad Z Cap) s s' := by
   unfold lookupCap
   refine NdSimE.bind (lookupSlotForThread_sim aag l hp hI hA hown ref) (fun p hp' => ?_)
   obtain ⟨slot, rem⟩ := p
-  have hown' := (lookupSlotForThread_owned hp hown (show (Except.ok (slot, rem), s) ∈ ((lookupSlotForThread thread ref : LFMonad Unit _) s).1 from hp')).2
+  have hown' := (lookupSlotForThread_owned hp hown (show (Except.ok (slot, rem), s) ∈ ((lookupSlotForThread thread ref : LFMonad Z _) s).1 from hp')).2
   have hk : s.kheap slot.1 = s'.kheap slot.1 := kheap_eq_of_obs hI hA (Or.inl (canRead_of_owned hown'))
   exact NdSimE.liftE (NdSim.ofGetCap slot hk)
 
-theorem lookupCapAndSlot_sim (aag : PASA L) (l : L) {s s' : State Unit} (hp : PasRefined aag s) (hI : ReadsEquiv aag s s')
+theorem lookupCapAndSlot_sim (aag : PASA L) (l : L) {s s' : State Z} (hp : PasRefined aag s) (hI : ReadsEquiv aag s s')
     (hA : AffectsEquiv aag l s s') {thread : ObjRef} (hown : aag.objAbs thread = aag.subject) (ref : CapRef) :
-    NdSimE (lookupCapAndSlot thread ref : LFMonad Unit (Cap × CslotPtr)) s s' := by
+    NdSimE (lookupCapAndSlot thread ref : LFMonad Z (Cap × CslotPtr)) s s' := by
   unfold lookupCapAndSlot
   refine NdSimE.bind (lookupSlotForThread_sim aag l hp hI hA hown ref) (fun p hp' => ?_)
   obtain ⟨slot, rem⟩ := p
-  have hown' := (lookupSlotForThread_owned hp hown (show (Except.ok (slot, rem), s) ∈ ((lookupSlotForThread thread ref : LFMonad Unit _) s).1 from hp')).2
+  have hown' := (lookupSlotForThread_owned hp hown (show (Except.ok (slot, rem), s) ∈ ((lookupSlotForThread thread ref : LFMonad Z _) s).1 from hp')).2
   have hk : s.kheap slot.1 = s'.kheap slot.1 := kheap_eq_of_obs hI hA (Or.inl (canRead_of_owned hown'))
   exact NdSimE.bind (NdSimE.liftE (NdSim.ofGetCap slot hk)) (fun _ _ => NdSimE.returnOk _ s s')
 
-theorem lookupSlotForCnodeOp_sim (aag : PASA L) (l : L) {s s' : State Unit} (hp : PasRefined aag s) (hI : ReadsEquiv aag s s')
+theorem lookupSlotForCnodeOp_sim (aag : PASA L) (l : L) {s s' : State Z} (hp : PasRefined aag s) (hI : ReadsEquiv aag s s')
     (hA : AffectsEquiv aag l s s') (isSource : Bool) {croot : Cap} (hc : ∀ o r g, croot = .cnodeCap o r g → aag.objAbs o = aag.subject)
     (ptr : CapRef) (depth : Nat) :
-    NdSimE (lookupSlotForCnodeOp isSource croot ptr depth : SEMonad Unit CslotPtr) s s' := by
+    NdSimE (lookupSlotForCnodeOp isSource croot ptr depth : SEMonad Z CslotPtr) s s' := by
   unfold lookupSlotForCnodeOp
   refine NdSimE.ite (fun hcn => ?_) (fun _ => NdSimE.throwError _ s s')
   refine NdSimE.bind (NdSimE.whenE (fun _ => NdSimE.throwError _ s s')) (fun _ _ => ?_)

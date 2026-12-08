@@ -4,6 +4,7 @@ Mechanical copies (suffix `D`; same proofs, none of the accessors touches the ex
 deleted. No premise; no `sorry`.
 -/
 import Fl4ProofsA64.P3.EpXferA
+import Fl4ProofsA64.P3.EpFaultReplyA
 import Fl4ProofsA64.P3.EpBufA
 import Fl4ProofsA64.P3.Stage3SchedSelectA
 import Fl4ProofsA64.P3.FrontEndExtraA
@@ -768,6 +769,212 @@ theorem doIpcTransfer_xferAD {σ : State Z} {snd rcv : ObjRef} {xs xr : Tcb}
         ⟨mrs, 0, 0, (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miLabel⟩)) _ _
         (by simp only [updK_kheap, Function.update_self])]
     simp only [updK, Function.update_idem]
+end Fl4ProofsA64.P3.Endp
+end
+
+section
+variable {Z : Type} [Fl4SpecA64.StateExt Z]
+namespace Fl4ProofsA64.P3.Endp
+open Aeneas Aeneas.Std Result
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif Fl4SpecA64 Fl4Spec
+
+/-- Copy of P3 `dmo_loadWord_eqA` and `loadCapTransfer_eqA` at any `Z` (to be folded into P3). -/
+theorem dmo_loadWord_eqAD (σ : State Z) (a : Word) (h : a.toNat % 8 = 0) :
+    doMachineOp (Z := Z) (loadWord a) σ = ({(loadWordAtA σ.machineState.underlyingMemory a, σ)}, False) := by
+  unfold doMachineOp
+  rw [nd_gets_bindA, loadWord_eqA _ _ h, nd_bind_singleA (selectF_oneA _ σ)]
+  dsimp only
+  rw [nd_modify_bindA]
+  rfl
+
+/-- The spec's cap-transfer words: words 125–127 of the receive buffer (x86 `loadCapTransfer_eq`). -/
+theorem loadCapTransfer_eqAD {σ : State Z} {rb : Word} (hal : ∀ k, k < 128 → (bufAddr rb k).toNat % 8 = 0) :
+    loadCapTransfer (Z := Z) rb σ =
+      ({(⟨dataToCptr (loadWordAt σ.machineState.underlyingMemory (bufAddr rb 125)),
+          dataToCptr (loadWordAt σ.machineState.underlyingMemory (bufAddr rb 126)),
+          loadWordAt σ.machineState.underlyingMemory (bufAddr rb 127)⟩, σ)}, False) := by
+  unfold loadCapTransfer captransferFromWords
+  rw [nd_pure_bind']
+  have e0 : rb + BitVec.ofNat 64 (msgMaxLength + msgMaxExtraCaps + 2) * BitVec.ofNat 64 wordSize =
+      bufAddr rb 125 := by
+    unfold bufAddr; congr 1
+  have e1 : bufAddr rb 125 + BitVec.ofNat 64 wordSize = bufAddr rb 126 := by
+    unfold bufAddr; rw [BitVec.add_assoc]; congr 1
+  have e2 : bufAddr rb 125 + 2 * BitVec.ofNat 64 wordSize = bufAddr rb 127 := by
+    unfold bufAddr; rw [BitVec.add_assoc]; congr 1
+  rw [e0, e1, e2, nd_bind_one (dmo_loadWord_eqAD σ _ (hal 125 (by omega))),
+    nd_bind_one (dmo_loadWord_eqAD σ _ (hal 126 (by omega))), nd_bind_one (dmo_loadWord_eqAD σ _ (hal 127 (by omega)))]
+  rfl
+
+end Fl4ProofsA64.P3.Endp
+end
+
+section
+variable {Z : Type} [Fl4SpecA64.StateExt Z]
+namespace Fl4ProofsA64.P3.Endp
+open Aeneas Aeneas.Std Result
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.Sched
+open Fl4SpecA64 Fl4Spec
+open Classical
+
+/- Copies at any `Z` of P3 `setUm`, `storeWordOffs_eq`, `inUserFrame_updK`, `loadWordOffs_eqA`, `mapM_copyA`, `copyMrs_bufsA`, `copyMrs_noSendBufA` (to be folded into P3). -/
+
+/-- The state with user memory `um`. -/
+def setUmD (σ : State Z) (um : Word → Word8) : State Z :=
+  { σ with machineState := { σ.machineState with underlyingMemory := um } }
+
+theorem storeWordOffs_eqD (σ : State Z) (p : ObjRef) (x : Nat) (v : Word) (h : (bufAddr p x).toNat % 8 = 0)
+    (hu : inUserFrame (bufAddr p x) σ) :
+    storeWordOffs (Z := Z) p x v σ = ({((), setUmD σ (storeMem σ.machineState.underlyingMemory (bufAddr p x) v))},
+      False) := by
+  unfold storeWordOffs doMachineOp
+  unfold bufAddr at h hu ⊢
+  rw [nd_bind_one (show (Fl4Spec.NonDet.get : Fl4Spec.NonDet (State Z) (State Z)) σ = ({(σ, σ)}, False) from rfl),
+    nd_bind_one (assert_trueA hu σ), nd_gets_bind, storeWord_eq _ _ _ h, nd_bind_one (selectF_oneA _ σ)]
+  dsimp only
+  rw [nd_bind_one (show Fl4Spec.NonDet.modify (fun state : State Z => _) σ = _ from rfl)]
+  rfl
+
+/-- A user frame stays one when a kernel object is replaced by one of the same kind (here: anything that is not a
+data page). -/
+theorem inUserFrame_updKD {σ : State Z} {p : ObjRef} {o o' : KernelObject} (hk : σ.kheap p = some o)
+    (ho : ∀ sz, o ≠ .archObj (.dataPage false sz)) (a : Word) (h : inUserFrame a σ) : inUserFrame a (updK σ p o') := by
+  obtain ⟨sz, hsz⟩ := h
+  refine ⟨sz, ?_⟩
+  have hne : (a &&& ~~~(mask (pageBitsForSize sz))) ≠ p := by
+    intro e; rw [e, hk] at hsz; cases hsz; exact ho sz rfl
+  simp [updK, hne, hsz]
+
+theorem loadWordOffs_eqAD (σ : State Z) (p : ObjRef) (x : Nat) (h : (bufAddrA p x).toNat % 8 = 0) :
+    loadWordOffs (Z := Z) p x σ = ({(loadWordAtA σ.machineState.underlyingMemory (bufAddrA p x), σ)}, False) := by
+  unfold loadWordOffs doMachineOp
+  unfold bufAddrA at h ⊢
+  rw [nd_gets_bindA, loadWord_eqA _ _ h, nd_bind_singleA (selectF_oneA _ σ)]
+  dsimp only
+  rw [nd_modify_bindA]
+  rfl
+
+/-- The buffer loop of `copy_mrs` (x86 `mapM_copy`). -/
+theorem mapM_copyAD (sb rb : Word) : ∀ (xs : List Nat) (σ : State Z),
+    (∀ x ∈ xs, (bufAddr sb x).toNat % 8 = 0 ∧ (bufAddr rb x).toNat % 8 = 0 ∧ inUserFrame (bufAddr rb x) σ) →
+    Fl4Spec.NonDet.mapM (fun x => do
+        let v ← loadWordOffs (Z := Z) sb x
+        storeWordOffs rb x v) xs σ =
+      ({(xs.map fun _ => (), setUmD σ (copyBufMemA σ.machineState.underlyingMemory sb rb xs))}, False)
+  | [], σ, _ => by
+    show (pure [] : Fl4Spec.NonDet (State Z) (List Unit)) σ = _
+    rw [nd_pure_apply']; rfl
+  | x :: xs, σ, h => by
+    obtain ⟨h1, h2, h3⟩ := h x (by simp)
+    unfold Fl4Spec.NonDet.mapM
+    rw [nd_bind_one' (show (do
+        let v ← loadWordOffs (Z := Z) sb x
+        storeWordOffs rb x v) σ = ({((), setUmD σ (storeMem σ.machineState.underlyingMemory (bufAddr rb x)
+          (loadWordAt σ.machineState.underlyingMemory (bufAddr sb x))))}, False) by
+      rw [nd_bind_one (loadWordOffs_eqAD σ sb x h1)]
+      exact storeWordOffs_eqD σ rb x _ h2 h3)]
+    rw [nd_bind_one' (mapM_copyAD sb rb xs _ fun y hy => by
+      obtain ⟨g1, g2, g3⟩ := h y (by simp [hy])
+      exact ⟨g1, g2, g3⟩)]
+    rfl
+
+/-- **`copy_mrs` with both IPC buffers** (x86 `copyMrs_bufs`). -/
+theorem copyMrs_bufsAD {σ : State Z} {snd rcv : ObjRef} {xs xr : Tcb} (hne : snd ≠ rcv)
+    (hks : σ.kheap snd = some (.tcb xs)) (hkr : σ.kheap rcv = some (.tcb xr)) (sb rb : ObjRef) (n : LengthType)
+    (h : ∀ x ∈ bufIdxA n, (bufAddr sb x).toNat % 8 = 0 ∧ (bufAddr rb x).toNat % 8 = 0 ∧
+      inUserFrame (bufAddr rb x) σ) :
+    copyMrs (Z := Z) snd (some sb) rcv (some rb) n σ =
+      ({(min n (natToLen ((msg_registers.take (unat n)).length + ((bufIdxA n).map fun _ => ()).length)),
+        setUmD (updK σ rcv (.tcb (copyRegsTcbA xr xs.tcbArch.tcbContext.userRegs (msg_registers.take (unat n)))))
+          (copyBufMemA σ.machineState.underlyingMemory sb rb (bufIdxA n)))}, False) := by
+  unfold copyMrs
+  rw [nd_pure_bind', nd_bind_one (copy_regs_eqAD hne hks hkr _)]
+  dsimp only
+  rw [show List.range' (msg_registers.length + 1) (unat n + 1 - (msg_registers.length + 1)) = bufIdxA n from rfl]
+  rw [nd_bind_one (mapM_copyAD sb rb (bufIdxA n) (updK σ rcv (.tcb (copyRegsTcbA xr xs.tcbArch.tcbContext.userRegs
+      (msg_registers.take (unat n))))) (fun x hx => by
+    obtain ⟨g1, g2, g3⟩ := h x hx
+    exact ⟨g1, g2, inUserFrame_updKD hkr (fun _ h => by cases h) _ g3⟩))]
+  rfl
+
+/-- `copy_mrs` without a send buffer (x86 `copyMrs_noSendBuf`). -/
+theorem copyMrs_noSendBufAD {σ : State Z} {snd rcv : ObjRef} {xs xr : Tcb} (hne : snd ≠ rcv)
+    (hks : σ.kheap snd = some (.tcb xs)) (hkr : σ.kheap rcv = some (.tcb xr)) (rbuf : Option ObjRef)
+    (n : LengthType) :
+    copyMrs (Z := Z) snd none rcv rbuf n σ =
+      ({(min n (natToLen ((msg_registers.take (unat n)).length + ([] : List Word).length)),
+        updK σ rcv (.tcb (copyRegsTcbA xr xs.tcbArch.tcbContext.userRegs (msg_registers.take (unat n)))))}, False) := by
+  unfold copyMrs
+  rw [nd_pure_bind', nd_bind_one (copy_regs_eqAD hne hks hkr _)]
+  cases rbuf <;> (dsimp only; rw [nd_pure_bind']; rfl)
+
+end Fl4ProofsA64.P3.Endp
+end
+
+section
+@[simp] theorem Fl4ProofsA64.P3.Endp.setUmD_unit : Fl4ProofsA64.P3.Endp.setUmD (Z := Unit) = Fl4ProofsA64.P3.Endp.setUm := rfl
+end
+
+section
+variable {Z : Type} [Fl4SpecA64.StateExt Z]
+namespace Fl4ProofsA64.P3.Endp
+open Aeneas Aeneas.Std Result
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.Sched
+open Fl4SpecA64 Fl4Spec
+open Classical
+
+/- Copies at any `Z` of P3 `asUser_writeA`, `threadGet_eqA`, `mapM_loadA`, `getMrs_eqA` (to be folded into P3). -/
+
+/-- `as_user` of a deterministic computation on the user context. -/
+theorem asUser_writeAD {σ : State Z} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x))
+    {f : UserMonad Unit} {u : UserContext} (hf : f (archTcbContextGet x.tcbArch) = ({((), u)}, False)) :
+    asUser (Z := Z) t f σ = ({((), updK σ t (.tcb { x with tcbArch := archTcbContextSet u x.tcbArch }))}, False) := by
+  unfold asUser
+  show (Fl4Spec.NonDet.getsThe _ >>= _) σ = _
+  rw [nd_bind_one (getTcb_eq hk)]
+  show ((pure _ : Fl4Spec.NonDet (State Z) UserContext) >>= _) σ = _
+  rw [nd_pure_bind']
+  show (Fl4Spec.NonDet.selectF _ >>= _) σ = _
+  rw [nd_bind_one (show Fl4Spec.NonDet.selectF (σ := State Z) (f (archTcbContextGet x.tcbArch)) σ =
+      ({(((), u), σ)}, False) by
+    rw [hf]; simp only [Fl4Spec.NonDet.selectF]
+    ext ⟨a', c⟩ <;> simp)]
+  show ((pure _ : Fl4Spec.NonDet (State Z) Tcb) >>= _) σ = _
+  rw [nd_pure_bind']
+  exact (nd_bind_one (setObject_eq (o' := KernelObject.tcb { x with tcbArch := archTcbContextSet u x.tcbArch })
+    hk rfl) _).trans rfl
+
+theorem threadGet_eqAD {γ : Type} {σ : State Z} {t : ObjRef} {x : Tcb} (f : Tcb → γ)
+    (hk : σ.kheap t = some (.tcb x)) : threadGet (Z := Z) f t σ = ({(f x, σ)}, False) := by
+  unfold threadGet
+  rw [nd_bind_singleA (getTcb_oneAD hk)]; rfl
+
+theorem mapM_loadAD (sb : Word) : ∀ (xs : List Nat) (σ : State Z), (∀ x ∈ xs, (bufAddrA sb x).toNat % 8 = 0) →
+    Fl4Spec.NonDet.mapM (loadWordOffs (Z := Z) sb) xs σ =
+      ({(xs.map fun k => loadWordAtA σ.machineState.underlyingMemory (bufAddrA sb k), σ)}, False)
+  | [], σ, _ => rfl
+  | x :: xs, σ, h => by
+    unfold Fl4Spec.NonDet.mapM
+    rw [nd_bind_singleA' (loadWordOffs_eqAD σ sb x (h x (by simp))),
+      nd_bind_singleA' (mapM_loadAD sb xs σ fun y hy => h y (by simp [hy]))]
+    rfl
+
+theorem getMrs_eqAD {σ : State Z} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x))
+    (sbo : Option ObjRef) (hal : ∀ sb, sbo = some sb → ∀ k, k < 128 → (bufAddrA sb k).toNat % 8 = 0)
+    (mi : MessageInfo) :
+    getMrs (Z := Z) t sbo mi σ =
+      ({(specMrsA x.tcbArch.tcbContext.userRegs sbo σ.machineState.underlyingMemory (unat mi.miLength), σ)},
+        False) := by
+  unfold getMrs
+  rw [nd_bind_singleA (threadGet_eqAD _ hk), nd_pure_bindA]
+  cases sbo with
+  | none => dsimp only; rw [nd_pure_bindA]; rfl
+  | some sb =>
+    dsimp only
+    rw [nd_bind_singleA (mapM_loadAD sb _ σ fun k hk' => hal sb rfl k (by
+      simp [msg_registers, msgRegisters, Register.x2ToX5, msgMaxLength] at hk'; omega))]
+    rfl
+
 end Fl4ProofsA64.P3.Endp
 end
 

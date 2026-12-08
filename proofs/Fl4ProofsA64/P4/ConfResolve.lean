@@ -17,6 +17,8 @@ open Classical
 
 noncomputable section
 
+variable {Z : Type} [StateExt Z] [ExtView Z]
+
 variable {L : Type}
 
 /-- An object of the subject's label is readable. -/
@@ -24,10 +26,10 @@ theorem canRead_of_owned {aag : PASA L} {o : ObjRef} (ho : aag.objAbs o = aag.su
   show SubjectReads aag.policy aag.subject (aag.objAbs o)
   rw [ho]; exact SubjectReads.lrefl
 
-theorem resolve_sim (aag : PASA L) (l : L) {s s' : State Unit} (hp : PasRefined aag s) (hI : ReadsEquiv aag s s')
+theorem resolve_sim (aag : PASA L) (l : L) {s s' : State Z} (hp : PasRefined aag s) (hI : ReadsEquiv aag s s')
     (hA : AffectsEquiv aag l s s') :
     ∀ (n : Nat) (cap : Cap) (ref : CapRef), ref.length ≤ n → (∃ o r g, cap = .cnodeCap o r g ∧ aag.objAbs o = aag.subject) →
-      NdSimE (resolveAddressBits' (cap, ref) : LFMonad Unit (CslotPtr × CapRef)) s s' := by
+      NdSimE (resolveAddressBits' (cap, ref) : LFMonad Z (CslotPtr × CapRef)) s s' := by
   intro n
   induction n using Nat.strong_induction_on with
   | _ n ih =>

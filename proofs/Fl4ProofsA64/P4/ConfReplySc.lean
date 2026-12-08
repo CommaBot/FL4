@@ -18,11 +18,13 @@ open Classical
 
 noncomputable section
 
+variable {Z : Type} [StateExt Z] [ExtView Z]
+
 variable {L : Type}
 
 /-! ### Heap facts of `unlinkScHead` -/
 
-theorem ush_sc {σ : State Unit} {sc r : ObjRef} {c : SchedContext} {n : Nat} {tl : List ObjRef} (hrsc : r ≠ sc)
+theorem ush_sc {σ : State Z} {sc r : ObjRef} {c : SchedContext} {n : Nat} {tl : List ObjRef} (hrsc : r ≠ sc)
     (hr' : ∀ r' rs, tl = r' :: rs → r' ≠ sc) :
     (unlinkScHead σ sc r c n tl).kheap sc = some (.schedContext (scRepliesUpdate List.tail c) n) := by
   unfold unlinkScHead
@@ -33,7 +35,7 @@ theorem ush_sc {σ : State Unit} {sc r : ObjRef} {c : SchedContext} {n : Nat} {t
     rw [updK_kheap, Function.update_of_ne hrsc.symm, updK_kheap, Function.update_of_ne (hr' r' rs rfl).symm, updK_kheap,
       Function.update_self]
 
-theorem ush_other {σ : State Unit} {sc r x : ObjRef} {c : SchedContext} {n : Nat} {tl : List ObjRef} (hx : x ≠ sc) (hxr : x ≠ r)
+theorem ush_other {σ : State Z} {sc r x : ObjRef} {c : SchedContext} {n : Nat} {tl : List ObjRef} (hx : x ≠ sc) (hxr : x ≠ r)
     (hr' : ∀ r' rs, tl = r' :: rs → x ≠ r') : (unlinkScHead σ sc r c n tl).kheap x = σ.kheap x := by
   unfold unlinkScHead
   cases tl with
@@ -42,7 +44,7 @@ theorem ush_other {σ : State Unit} {sc r x : ObjRef} {c : SchedContext} {n : Na
     dsimp only
     rw [updK_kheap, Function.update_of_ne hxr, updK_kheap, Function.update_of_ne (hr' r' rs rfl), updK_kheap, Function.update_of_ne hx]
 
-theorem ush_r {σ : State Unit} {sc r : ObjRef} {c : SchedContext} {n : Nat} {tl : List ObjRef} {y : Reply} (hrsc : r ≠ sc)
+theorem ush_r {σ : State Z} {sc r : ObjRef} {c : SchedContext} {n : Nat} {tl : List ObjRef} {y : Reply} (hrsc : r ≠ sc)
     (hr' : ∀ r' rs, tl = r' :: rs → r ≠ r') (hy : σ.kheap r = some (.reply y)) :
     (unlinkScHead σ sc r c n tl).kheap r = some (.reply { y with replySc := none }) := by
   unfold unlinkScHead
@@ -59,33 +61,33 @@ theorem ush_r {σ : State Unit} {sc r : ObjRef} {c : SchedContext} {n : Nat} {tl
       simp only [replyAt, updK_kheap, Function.update_of_ne hrsc, Function.update_of_ne (hr' r' rs rfl), hy]
     rw [updK_kheap, Function.update_self, this]
 
-theorem ush_sa (σ : State Unit) (sc r : ObjRef) (c : SchedContext) (n : Nat) (tl : List ObjRef) :
+theorem ush_sa (σ : State Z) (sc r : ObjRef) (c : SchedContext) (n : Nat) (tl : List ObjRef) :
     (unlinkScHead σ sc r c n tl).schedulerAction = σ.schedulerAction ∧ (unlinkScHead σ sc r c n tl).curThread = σ.curThread ∧
       (unlinkScHead σ sc r c n tl).curTime = σ.curTime := by
   unfold unlinkScHead
   cases tl <;> exact ⟨rfl, rfl, rfl⟩
 
-theorem donMid_curTime (σ : State Unit) (f : ObjRef) (xf : Tcb) : (donMid σ f xf).curTime = σ.curTime := by
+theorem donMid_curTime (σ : State Z) (f : ObjRef) (xf : Tcb) : (donMid σ f xf).curTime = σ.curTime := by
   unfold donMid
   split_ifs <;> rfl
 
-theorem blockStep_curTime (σ : State Unit) (t : ObjRef) (x : Tcb) (ts : ThreadState) : (blockStep σ t x ts).curTime = σ.curTime := by
+theorem blockStep_curTime (σ : State Z) (t : ObjRef) (x : Tcb) (ts : ThreadState) : (blockStep σ t x ts).curTime = σ.curTime := by
   unfold blockStep
   split_ifs <;> rfl
 
 /-! ### The head and the outcome -/
 
 /-- The state after `replyRemove` of the head Reply object with the return of the context. -/
-def replyScMid (σ : State Unit) (p r d sc : ObjRef) (c : SchedContext) (n : Nat) (tl : List ObjRef) : State Unit :=
+def replyScMid (σ : State Z) (p r d sc : ObjRef) (c : SchedContext) (n : Nat) (tl : List ObjRef) : State Z :=
   unlinkStep (donStep (unlinkScHead σ sc r c n tl) sc d p (scRepliesUpdate List.tail c) n (tcbAt σ p) (tcbAt σ d)) d r
 
 /-- The state after the Reply that returns the context. -/
-def replyScStep (σ : State Unit) (p r d sc : ObjRef) (c : SchedContext) (n : Nat) (tl : List ObjRef) : State Unit :=
+def replyScStep (σ : State Z) (p r d sc : ObjRef) (c : SchedContext) (n : Nat) (tl : List ObjRef) : State Z :=
   runSwStep (updK (replyScMid σ p r d sc c n tl) d (xferObj p d 0 (replyScMid σ p r d sc c n tl))) d
     (tcbAt (updK (replyScMid σ p r d sc c n tl) d (xferObj p d 0 (replyScMid σ p r d sc c n tl))) d)
 
 /-- A Reply to a caller whose context the replier holds: `r` is the head of the context's stack. -/
-structure ReplyScHead (p r d sc : ObjRef) (grant : Bool) (σ : State Unit) : Prop where
+structure ReplyScHead (p r d sc : ObjRef) (grant : Bool) (σ : State Z) : Prop where
   reply : ∃ y, σ.kheap r = some (.reply y) ∧ y.replyTcb = some d ∧ y.replySc = some sc
   caller : ∃ x, σ.kheap d = some (.tcb x) ∧ x.tcbState = .blockedOnReply r ∧ x.tcbSchedContext = none ∧ x.tcbFault = none
   replier : ∃ xp, σ.kheap p = some (.tcb xp)
@@ -101,9 +103,9 @@ structure ReplyScHead (p r d sc : ObjRef) (grant : Bool) (σ : State Unit) : Pro
   quiet : NoSwitch σ
   dcur : d ≠ σ.curThread
 
-theorem doReplyTransfer_sc_out {p r d sc : ObjRef} {g : Bool} {σ : State Unit} (h : ReplyScHead p r d sc g σ)
+theorem doReplyTransfer_sc_out {p r d sc : ObjRef} {g : Bool} {σ : State Z} (h : ReplyScHead p r d sc g σ)
     {c : SchedContext} {n : Nat} {tl : List ObjRef} (hsc : σ.kheap sc = some (.schedContext c n)) (hl : c.scReplies = r :: tl) :
-    doReplyTransfer (Z := Unit) p r g σ = ({((), replyScStep σ p r d sc c n tl)}, False) := by
+    doReplyTransfer (Z := Z) p r g σ = ({((), replyScStep σ p r d sc c n tl)}, False) := by
   obtain ⟨y, hy, hback, hys⟩ := h.reply
   obtain ⟨x, hx, hst, hnsc, hf⟩ := h.caller
   obtain ⟨xp, hp⟩ := h.replier
@@ -137,7 +139,7 @@ theorem doReplyTransfer_sc_out {p r d sc : ObjRef} {g : Bool} {σ : State Unit} 
   have ep : tcbAt σ p = xp := by simp only [tcbAt, hp]
   have ed : tcbAt σ d = x := by simp only [tcbAt, hx]
   -- the donation
-  have hdon : schedContextDonate (Z := Unit) sc d (unlinkScHead σ sc r c n tl) =
+  have hdon : schedContextDonate (Z := Z) sc d (unlinkScHead σ sc r c n tl) =
       ({((), donStep (unlinkScHead σ sc r c n tl) sc d p (scRepliesUpdate List.tail c) n xp x)}, False) :=
     schedContextDonate_eq k1sc hcp k1p k1d pd hq1
   have k2r : (donStep (unlinkScHead σ sc r c n tl) sc d p (scRepliesUpdate List.tail c) n xp x).kheap r =
@@ -145,14 +147,14 @@ theorem doReplyTransfer_sc_out {p r d sc : ObjRef} {g : Bool} {σ : State Unit} 
     unfold donStep
     rw [updK_kheap, Function.update_of_ne rd, updK_kheap, Function.update_of_ne rsc, donMid_kheap, Function.update_of_ne rp, k1r]
   have k2d := donStep_kd (unlinkScHead σ sc r c n tl) sc d p (scRepliesUpdate List.tail c) n xp x
-  have hrr : replyRemove (Z := Unit) d r σ = ({((), replyScMid σ p r d sc c n tl)}, False) := by
+  have hrr : replyRemove (Z := Z) d r σ = ({((), replyScMid σ p r d sc c n tl)}, False) := by
     have hww : NonDet.gets (scWithReply r) σ = ({(some sc, σ)}, False) := by
       rw [← scWithReply_pin h.pin]; rfl
-    have hll : NonDet.liftM SchedContext.scReplies (getSchedContext (Z := Unit) sc) σ = ({(c.scReplies, σ)}, False) := by
+    have hll : NonDet.liftM SchedContext.scReplies (getSchedContext (Z := Z) sc) σ = ({(c.scReplies, σ)}, False) := by
       unfold NonDet.liftM
       rw [nd_bind_one' (getSchedContext_eq' hsc)]
       rfl
-    have e1 : replyUnlinkTcb (Z := Unit) d r (donStep (unlinkScHead σ sc r c n tl) sc d p (scRepliesUpdate List.tail c) n xp x) =
+    have e1 : replyUnlinkTcb (Z := Z) d r (donStep (unlinkScHead σ sc r c n tl) sc d p (scRepliesUpdate List.tail c) n xp x) =
         ({((), replyScMid σ p r d sc c n tl)}, False) := by
       rw [replyUnlinkTcb_reply_eq k2r hback k2d hst, stsAct_unsched (ts := .inactive) (Or.inl rfl)]
       unfold replyScMid
@@ -257,7 +259,7 @@ theorem doReplyTransfer_sc_out {p r d sc : ObjRef} {g : Bool} {σ : State Unit} 
 /-! ### The equivalence and the top -/
 
 /-- The heap facts of the Reply that returns the context, at the intermediate states of `replyScStep`. -/
-theorem replyScHead_k {p r d sc : ObjRef} {g : Bool} {σ : State Unit} (h : ReplyScHead p r d sc g σ) {c : SchedContext} {n : Nat}
+theorem replyScHead_k {p r d sc : ObjRef} {g : Bool} {σ : State Z} (h : ReplyScHead p r d sc g σ) {c : SchedContext} {n : Nat}
     {tl : List ObjRef} (hsc : σ.kheap sc = some (.schedContext c n)) (hl : c.scReplies = r :: tl) :
     ∃ (y : Reply) (x xp : Tcb), σ.kheap r = some (.reply y) ∧ σ.kheap d = some (.tcb x) ∧ σ.kheap p = some (.tcb xp) ∧
       p ≠ d ∧ y.replyTcb = some d ∧
@@ -310,12 +312,12 @@ theorem replyScHead_k {p r d sc : ObjRef} {g : Bool} {σ : State Unit} (h : Repl
   · rw [eM, unlinkStep_facts k2r k2d, blockStep_kheap, Function.update_self]
 
 /-- The outcome function of the Reply that returns the context. -/
-def replyScOf (σ : State Unit) (p r d sc : ObjRef) : State Unit :=
+def replyScOf (σ : State Z) (p r d sc : ObjRef) : State Z :=
   match σ.kheap sc with
   | some (.schedContext c n) => replyScStep σ p r d sc c n c.scReplies.tail
   | _ => σ
 
-theorem replyScOf_eq {σ : State Unit} {p r d sc : ObjRef} {c : SchedContext} {n : Nat} {tl : List ObjRef}
+theorem replyScOf_eq {σ : State Z} {p r d sc : ObjRef} {c : SchedContext} {n : Nat} {tl : List ObjRef}
     (hsc : σ.kheap sc = some (.schedContext c n)) (hl : c.scReplies = r :: tl) :
     replyScOf σ p r d sc = replyScStep σ p r d sc c n tl := by
   unfold replyScOf
@@ -324,7 +326,7 @@ theorem replyScOf_eq {σ : State Unit} {p r d sc : ObjRef} {c : SchedContext} {n
   rw [hl]
   rfl
 
-theorem upd_xfer_kd (u : State Unit) (p d : ObjRef) :
+theorem upd_xfer_kd (u : State Z) (p d : ObjRef) :
     (updK u d (xferObj p d 0 u)).kheap d = some (.tcb (tcbAt (updK u d (xferObj p d 0 u)) d)) := by
   unfold xferObj
   simp only [tcbAt, updK_kheap, Function.update_self]
@@ -332,7 +334,7 @@ theorem upd_xfer_kd (u : State Unit) (p d : ObjRef) :
 set_option maxHeartbeats 1600000 in
 /-- **The Reply that returns the context respects reads**: the replier `p`, the caller `d` and the context `sc` are readable. -/
 theorem replySc_reads_respects (aag : PASA L) (l : L) (p r d sc : ObjRef) (g : Bool) (hp : aag.canRead p) (hd : aag.canRead d)
-    (hsc : aag.canRead sc) : ReadsRespects aag l (ReplyScHead p r d sc g) (doReplyTransfer p r g : SMonad Unit Unit) := by
+    (hsc : aag.canRead sc) : ReadsRespects aag l (ReplyScHead p r d sc g) (doReplyTransfer p r g : SMonad Z Unit) := by
   refine ReadsRespects.of_outcome_unit aag l (fun σ => replyScOf σ p r d sc)
     (fun σ h => by
       obtain ⟨c, n, tl, hs, hl, -⟩ := h.ctx

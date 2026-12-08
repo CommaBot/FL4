@@ -2,7 +2,7 @@
 P4 (DESIGN.md §9), confidentiality **C3x, composing `reads_respects`** .
 
 C1 already has the relational bind with a hoare postcondition (`EquivValid.bind`, `mapMx`, `ite`, `liftM`); C3x adds what the extra-cap
-transfer needs on top, for `State Unit` and `ReadsRespects`:
+transfer needs on top, for `State Z` and `ReadsRespects`:
 
 * `ReadsRespects.of_ndsim`: a computation with `NdSim` at every pair of related states satisfying `P` (a read-only deterministic lookup,
   C3i) is `ReadsRespects`; `NdSim.keep`: such a computation leaves the state alone (for the hoare side of the bind);
@@ -21,9 +21,11 @@ open Classical
 
 noncomputable section
 
+variable {Z : Type} [StateExt Z] [ExtView Z]
+
 variable {L : Type}
 
-theorem ReadsRespects.of_ndsim {α : Type} (aag : PASA L) (l : L) {P : State Unit → Prop} {m : NonDet (State Unit) α}
+theorem ReadsRespects.of_ndsim {α : Type} (aag : PASA L) (l : L) {P : State Z → Prop} {m : NonDet (State Z) α}
     (h : ∀ s t, ReadsEquiv aag s t → AffectsEquiv aag l s t → P s → P t → NdSim m s t) : ReadsRespects aag l P m := by
   intro s t hI hA hs ht x hx y hy
   obtain ⟨-, hM, -, -, hD'⟩ := h s t hI hA hs ht
@@ -34,13 +36,13 @@ theorem ReadsRespects.of_ndsim {α : Type} (aag : PASA L) (l : L) {P : State Uni
   exact ⟨rfl, hI, hA⟩
 
 /-- A read-only computation (`NdSim` at a state and itself) leaves the state alone. -/
-theorem NdSim.keep {α : Type} {m : NonDet (State Unit) α} {s : State Unit} (h : NdSim m s s) :
+theorem NdSim.keep {α : Type} {m : NonDet (State Z) α} {s : State Z} (h : NdSim m s s) :
     ∀ z ∈ (m s).1, z.2 = s := fun z hz => (h.2.1 z hz).1
 
 /-- Sequencing in the exception monad, the results compared as `Except` values (equal in both runs). `hv` carries the first half's
 postcondition (on `ok` results) into the second half's precondition. -/
-theorem ReadsRespects.bindE {ε α β : Type} (aag : PASA L) (l : L) {P Q : State Unit → Prop} {Pg : α → State Unit → Prop}
-    {m : NonDetE (State Unit) ε α} {f : α → NonDetE (State Unit) ε β}
+theorem ReadsRespects.bindE {ε α β : Type} (aag : PASA L) (l : L) {P Q : State Z → Prop} {Pg : α → State Z → Prop}
+    {m : NonDetE (State Z) ε α} {f : α → NonDetE (State Z) ε β}
     (hm : ReadsRespects aag l P (ExceptT.run m))
     (hv : NonDet.Valid Q (ExceptT.run m) fun r s => ∀ a, r = .ok a → Pg a s)
     (hf : ∀ a, ReadsRespects aag l (Pg a) (ExceptT.run (f a))) :
@@ -52,7 +54,7 @@ theorem ReadsRespects.bindE {ε α β : Type} (aag : PASA L) (l : L) {P Q : Stat
   | ok a => exact EquivValid.mono (hf a) (fun s hs => hs a rfl)
 
 /-- `constOnFailure c m`/`emptyOnFailure`: the handler is the constant `c`. -/
-theorem ReadsRespects.catch {ε α : Type} (aag : PASA L) (l : L) {P : State Unit → Prop} {m : NonDetE (State Unit) ε α} (c : α)
+theorem ReadsRespects.catch {ε α : Type} (aag : PASA L) (l : L) {P : State Z → Prop} {m : NonDetE (State Z) ε α} (c : α)
     (hm : ReadsRespects aag l P (ExceptT.run m)) :
     ReadsRespects aag l (fun s => P s ∧ True) (NonDetE.catch m fun _ => NonDet.pure c) := by
   unfold NonDetE.catch
