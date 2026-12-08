@@ -98,14 +98,14 @@ theorem ck_pp (σ : State DetExt) (w : Word) (hw : σ.exst.workUnitsCompletedInt
   show (false, τ) ∈ (workUnitsLimitReached τ).1
   exact ⟨(σ.exst.workUnitsCompletedInternal + 1, τ), rfl, Prod.ext hl.symm rfl⟩
 
-theorem ck_post (σ : State DetExt) : ∃ s', ((), s') ∈ ((archPostResetUntyped false 12 : SMonad DetExt Unit) σ).1 ∧ s'.kheap = σ.kheap := by
+theorem ck_post (σ : State DetExt) : ∃ s', ((), s') ∈ ((archPostResetUntyped false 12 : SMonad DetExt Unit) σ).1 ∧ s'.kheap = σ.kheap ∧ s'.archState = σ.archState := by
   unfold archPostResetUntyped NonDet.when
   rw [if_pos (by simp [pageBits])]
   obtain ⟨⟨u1, m1⟩, h1⟩ := ml_ex dsbImpl σ.machineState
   obtain ⟨⟨u2, m2⟩, h2⟩ := ml_ex invalidate_I_PoUImpl m1
   obtain ⟨⟨u3, m3⟩, h3⟩ := ml_ex dsbImpl m2
   obtain ⟨⟨u4, m4⟩, h4⟩ := ml_ex isbImpl m3
-  exact ⟨_, doMachineOp_mem_rev (mem_bind_ndD (x := (u1, m1)) h1 (mem_bind_ndD (x := (u2, m2)) h2 (mem_bind_ndD (x := (u3, m3)) h3 h4))), rfl⟩
+  exact ⟨_, doMachineOp_mem_rev (mem_bind_ndD (x := (u1, m1)) h1 (mem_bind_ndD (x := (u2, m2)) h2 (mem_bind_ndD (x := (u3, m3)) h3 h4))), rfl, rfl⟩
 
 /-! ### One chunk of the loop -/
 
@@ -138,7 +138,7 @@ theorem ck_list : ((List.range (2 ^ (12 - 8))).filter (fun i => decide (i * 2 ^ 
 set_option maxRecDepth 8000 in
 /-- **The real run**: `deleteObjects`, chunk `1`, chunk `0` (each: `clearMemory`, `setCap`, `preemptionPoint`), then `archPostResetUntyped`. -/
 theorem ck_run (hrc : resetChunkBits = 8) (o : Notification) :
-    ∃ s', ((Except.ok () : Except Unit Unit), s') ∈ ((resetUntypedCap csSlot : PMonad DetExt Unit) (ckS o)).1 ∧ s'.kheap 0 = (ckS o).kheap 0 ∧
+    ∃ s', ((Except.ok () : Except Unit Unit), s') ∈ ((resetUntypedCap csSlot : PMonad DetExt Unit) (ckS o)).1 ∧ s'.kheap 0 = (ckS o).kheap 0 ∧ s'.archState = (ckS o).archState ∧
       s'.kheap 4 = some (.cnode 1 (Function.update (Function.update ckCu [false] (some (.untypedCap false 4096 12 256))) [false] (some (.untypedCap false 4096 12 0)))) := by
   have g := getCap_cn_memD (σ := ckS o) (ckS_k4 o) ckCu_wf (show ckCu [false] = some (.untypedCap false 4096 12 512) by simp [ckCu])
   let σ1 : State DetExt := detype {x : Word | 4096 ≤ x ∧ x ≤ 4096 + 2 ^ 12 - 1} (ckC 4096 (4096 + 2 ^ 12 - 1) (ckS o))
@@ -151,8 +151,8 @@ theorem ck_run (hrc : resetChunkBits = 8) (o : Notification) :
   have c1 := ck_chunk 1 σ1 ckCu (by rw [k1 4 (by decide)]; exact ckS_k4 o) ckCu_wf 0 rfl (by decide) (ck_al (by decide))
   have k2 : (ckU 1 σ1 ckCu 0).kheap 4 = some (.cnode 1 (Function.update ckCu [false] (some (.untypedCap false 4096 12 256)))) := by simp [ckU_kheap]
   have c2 := ck_chunk 0 (ckU 1 σ1 ckCu 0) _ k2 (wf_updA _ ckCu_wf rfl) 1 rfl (by decide) (ck_al (by decide))
-  obtain ⟨s3, h3, k3⟩ := ck_post (ckU 0 (ckU 1 σ1 ckCu 0) _ 1)
-  refine ⟨s3, ?_, ?_, ?_⟩
+  obtain ⟨s3, h3, k3, a3⟩ := ck_post (ckU 0 (ckU 1 σ1 ckCu 0) _ 1)
+  refine ⟨s3, ?_, ?_, ?_, ?_⟩
   · rw [resetUntypedCap_eq]
     refine mem_bindE_okD (mem_liftED g) ?_
     unfold resetCont
@@ -167,6 +167,7 @@ theorem ck_run (hrc : resetChunkBits = 8) (o : Notification) :
     unfold NonDetE.mapMEx
     exact mem_bindE_okD (a := ()) (s' := ckU 0 (ckU 1 σ1 ckCu 0) _ 1) c2 rfl
   · rw [k3, ckU_kheap, Function.update_of_ne (by decide), ckU_kheap, Function.update_of_ne (by decide), k1 0 (by decide)]
+  · rw [a3]; rfl
   · rw [k3, ckU_kheap]
     simp
 
@@ -183,8 +184,8 @@ theorem ck_witness (hrc : resetChunkBits = 8) :
   have hg : UtGeom (4096 : Word) 12 := ⟨by decide, by decide, by decide⟩
   have hcb : 3 ≤ resetChunkBits := by rw [hrc]; decide
   have k0 : ∀ n, (ckS n).kheap 0 = some (.notification n) := fun n => by show (ckK n).kheap 0 = _; simp [ckK, updK_kheap, jS_kheap, jK, fBase]
-  obtain ⟨x, hx, xk0, -⟩ := ck_run hrc nIdle
-  obtain ⟨y, hy, yk0, -⟩ := ck_run hrc nAct
+  obtain ⟨x, hx, xk0, -, -⟩ := ck_run hrc nIdle
+  obtain ⟨y, hy, yk0, -, -⟩ := ck_run hrc nAct
   have rr := resetUntypedCap_rr aagC ExL.lo ckS_pair.1 ckS_pair.2 (p := 4) (cref := [false]) (canRead_of_owned own) rc _ hx _ hy
   have ne : ∀ a b : State DetExt, a.kheap 0 = (ckS nIdle).kheap 0 → b.kheap 0 = (ckS nAct).kheap 0 → a ≠ b := fun a b ha hb h =>
     pair_ne (KernelObject.notification.inj (Option.some.inj ((k0 _).symm.trans (ha.symm.trans ((congrArg (fun s : State DetExt => s.kheap 0) h).trans (hb.trans (k0 _)))))))
