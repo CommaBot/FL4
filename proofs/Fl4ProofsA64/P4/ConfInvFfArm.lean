@@ -5,12 +5,12 @@ P4 (DESIGN.md §9), confidentiality **C4 invoke, `fast_finalise` of a final cap*
 * Notification: `schedContextMaybeUnbindNtfn`, `unbindMaybeNotification` (each two point updates, the pointer read from the readable notification), then `cancelAllSignals_rr`.
 * Reply: no caller linked; a caller not blocked on a reply (`cancelIpc_reads_respects`); a caller blocked on a reply whose Reply object is on **no** scheduling context's stack (the unlink).
 
-Premises (`FfCtx`, all unary, carried by `K`): **[P]** an observed slot's endpoint / notification / reply cap names a readable object; the loop invariants `CaInv` / `CsInv` of the queue, and their
-preservation by one iteration. **[S]** (`ReplyFinPre`) the caller's Reply object is on no reply stack: the removal from a stack (`reply_remove` with the donation back) is not covered. No [J]/[W].
+Premises (`FfCtx`, all unary, carried by `K`): **[P]** an observed slot's endpoint / notification / reply cap names a readable object; the loop invariants `CaInv` / `CsInv` of the queue (their preservation by one iteration is proved: `caInv_pres` / `csInv_pres`). **[S]** (`ReplyFinPre`) the caller's Reply object is on no reply stack: the removal from a stack (`reply_remove` with the donation back) is not covered. No [J]/[W].
 -/
 import Fl4ProofsA64.P4.ConfInvTop
 import Fl4ProofsA64.P4.ConfCancelIpc
 import Fl4ProofsA64.P4.ConfInvFinCap
+import Fl4ProofsA64.P4.ConfInvCancelPres
 
 namespace Fl4ProofsA64.P4
 
@@ -185,12 +185,10 @@ theorem ffReply_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv 
 structure FfCtx (aag : PASA L) (K : State DetExt → Prop) : Prop where
   ep : ∀ σ, K σ → ∀ q r b g, capsOfState σ q = some (.endpointCap r b g) → aag.canRead q.1 →
     aag.canRead r ∧ ∃ z, σ.kheap r = some (.endpoint z) ∧ CaInv aag r σ z.epQueue
-  epStep : ∀ e u rest (σ : State DetExt), CaInv aag e σ (u :: rest) → ∀ y ∈ ((removeAndRestartEpQueuedThread u e : SMonad DetExt Unit) σ).1, CaInv aag e y.2 rest
   ntfn : ∀ σ, K σ → ∀ q n b rs, capsOfState σ q = some (.notificationCap n b rs) → aag.canRead q.1 →
     aag.canRead n ∧ ∃ z, σ.kheap n = some (.notification z) ∧
       (∀ a ∈ ((schedContextMaybeUnbindNtfn n : SMonad DetExt Unit) σ).1, ∃ z1, a.2.kheap n = some (.notification z1) ∧
         ∀ b ∈ ((unbindMaybeNotification n : SMonad DetExt Unit) a.2).1, ∃ z2, b.2.kheap n = some (.notification z2) ∧ CsInv aag n b.2 (ntfnQueueOf z2))
-  ntfnStep : ∀ n u rest (σ : State DetExt), CsInv aag n σ (u :: rest) → ∀ y ∈ ((removeAndRestartNtfnQueuedThread u n : SMonad DetExt Unit) σ).1, CsInv aag n y.2 rest
   reply : ∀ σ, K σ → ∀ q r rs, capsOfState σ q = some (.replyCap r rs) → aag.canRead q.1 → ReplyFinPre aag r σ
 
 /-- **`FfArm` is a theorem** under `FfCtx`. -/
@@ -221,7 +219,7 @@ theorem ffArm_of {aag : PASA L} {l : L} {K : State DetExt → Prop} (c : FfCtx a
       rcases when_memS hy with ⟨_, h⟩ | ⟨hc, _⟩
       · exact h
       · exact absurd rfl hc
-    have key := cancelAllIpc_rr aag l hI hA hr hz hz' hinv hinv' (c.epStep r) hx1 hy1
+    have key := cancelAllIpc_rr aag l hI hA hr hz hz' hinv hinv' (fun u rest σ h y hy => caInv_pres aag l r u rest h hy) hx1 hy1
     exact ⟨key.1, key.2.1⟩
   | notificationCap n b rs =>
     obtain ⟨hn, z, hz, hinv⟩ := c.ntfn s ks q n b rs hcap hq
@@ -252,7 +250,7 @@ theorem ffArm_of {aag : PASA L} {l : L} {K : State DetExt → Prop} (c : FfCtx a
     obtain ⟨z2, h2, k2⟩ := k1 b1 hb1
     obtain ⟨z2', h2', k2'⟩ := k1' b1' hb1'
     obtain rfl := same I2 A2 h2 h2'
-    have key := cancelAllSignals_rr aag l I2 A2 h2 h2' k2 k2' (c.ntfnStep n) hx3 hy3
+    have key := cancelAllSignals_rr aag l I2 A2 h2 h2' k2 k2' (fun u rest σ h y hy => csInv_pres aag l n u rest h hy) hx3 hy3
     exact ⟨key.1, key.2.1⟩
   | _ => exact (show False from by unfold fastFinalise at hx; exact hx).elim
 
