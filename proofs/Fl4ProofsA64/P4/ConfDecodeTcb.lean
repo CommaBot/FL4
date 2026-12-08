@@ -210,8 +210,9 @@ theorem decodeTcbConfigure_sim (hp : PasRefined aag s) (hp' : PasRefined aag s')
   have hl := (whenE_throw_ok hm).1
   nd_sub; nd_sub
   have hx := hr.exs _ (the_getElem_mem excs 2 (by omega))
-  generalize (the excs[2]? : Cap × CslotPtr) = b at hx ⊢
-  refine NdSimE.bind (decodeSetIpcBuffer_sim hp hp' hI hA (hr.sub (ex' := [b]) fun x hx' => by simp at hx'; subst hx'; sorry) _ _) (fun _ _ => ?_)
+  have hbm := the_getElem_mem excs 2 (by omega)
+  generalize (the excs[2]? : Cap × CslotPtr) = b at hx hbm ⊢
+  refine NdSimE.bind (decodeSetIpcBuffer_sim hp hp' hI hA (hr.sub (ex' := [b]) fun x hx' => by simp at hx'; subst hx'; exact hbm) _ _) (fun _ _ => ?_)
   refine NdSimE.bind (decodeCvSpace_sim hp hp' hI hA (hr.sub fun x hx' => List.mem_of_mem_take hx') _ _) (fun _ _ => ?_)
   exact NdSimE.returnOk _ s s'
 
