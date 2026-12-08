@@ -1,7 +1,8 @@
-import Fl4ProofsA64.P4.ConfTruncSim
+import Fl4ProofsA64.P4.AcCsMon
 namespace Fl4ProofsA64.P4
 open Fl4AcBase Fl4SpecA64 Fl4Spec
 noncomputable section
+def trunc (s : State DetExt) : State Unit := State.mk s.toAbstractState ()
 theorem t_kheap (s : State DetExt) : (trunc s).kheap = s.kheap := rfl
 example (p : ObjRef) (s : State DetExt) : readObject (Z := Unit) p (trunc s) = readObject (Z := DetExt) p s := rfl
 example (p : ObjRef) (s : State DetExt) : readSchedContext (Z := Unit) p (trunc s) = readSchedContext (Z := DetExt) p s := by
