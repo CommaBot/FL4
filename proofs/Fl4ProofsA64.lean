@@ -2930,6 +2930,7 @@ import Fl4ProofsA64.P4.ConfInvCNodeMove
 import Fl4ProofsA64.P4.ConfInvFinal1
 import Fl4ProofsA64.P4.ConfInvFinal2
 import Fl4ProofsA64.P4.ConfInvDelOne
+import Fl4ProofsA64.P4.ConfInvRdLfp
 import Fl4ProofsA64.P4.ConfWitWait
 import Fl4ProofsA64.P4.ConfSc
 import Fl4ProofsA64.P4.ConfLkpBase
