@@ -6,7 +6,6 @@ notification `0`. `setPriority 1 prio` takes the current-thread branch (dequeue 
 (`setPriority_out`), both outcomes `PasRefined`, `ReadsEquiv`, `AffectsEquiv` (`setPriority_rr`) and different. `readRegisters 1 false n` has the state unchanged
 (`readRegisters_out`). The decoded invocation is given as `performInvocation` receives it (declared as for W1). No premises.
 -/
-import Fl4ProofsA64.P4.ConfTcbBaseD
 import Fl4ProofsA64.P4.ConfInvTcbSched
 import Fl4ProofsA64.P4.ConfWitCNode
 import Fl4ProofsA64.P4.ConfWitFaultReply
@@ -18,7 +17,7 @@ open Classical
 
 noncomputable section
 
-def wsT (o : Notification) : State DetExt := schedUpd (curUpd (jS (fBase o)) 1) .resumeCurThread
+def wsT (o : Notification) : State Unit := schedUpd (curUpd (jS (fBase o)) 1) .resumeCurThread
 
 theorem wS_witSt (o : Notification) (ho : o = nIdle ∨ o = nAct) : WitSt (wsT o) :=
   (jS_witSt (fBase_ok o (ntfn_ok ho))).of_eq rfl rfl rfl rfl
@@ -29,7 +28,7 @@ theorem wsT_k1 (o : Notification) : (wsT o).kheap 1 = some (.tcb (tcbF .running 
 
 theorem wsT_ns (o : Notification) : NoSwitch (wsT o) := fun p h => by cases h
 
-theorem spStep_other (σ : State DetExt) (t : ObjRef) (x : Tcb) (prio : Priority) :
+theorem spStep_other (σ : State Unit) (t : ObjRef) (x : Tcb) (prio : Priority) :
     (spStep σ t x prio).kheap = Function.update σ.kheap t (some (.tcb { x with tcbPriority := prio })) ∧
       (spStep σ t x prio).cdt = σ.cdt ∧ (spStep σ t x prio).interruptIrqNode = σ.interruptIrqNode ∧
       (spStep σ t x prio).archState.armAsidTable = σ.archState.armAsidTable := by
@@ -54,8 +53,8 @@ theorem spStep_k0 (o : Notification) (prio : Priority) : (spStep (wsT o) 1 (tcbF
 theorem priority_witness (prio : Priority) :
     PasRefined (wAag gF ExL.lo) (wsT nIdle) ∧ PasRefined (wAag gF ExL.lo) (wsT nAct) ∧
     ReadsEquiv (wAag gF ExL.lo) (wsT nIdle) (wsT nAct) ∧ AffectsEquiv (wAag gF ExL.lo) ExL.lo (wsT nIdle) (wsT nAct) ∧ wsT nIdle ≠ wsT nAct ∧
-    setPriority (Z := DetExt) 1 prio (wsT nIdle) = ({((), spStep (wsT nIdle) 1 (tcbF .running none) prio)}, False) ∧
-    setPriority (Z := DetExt) 1 prio (wsT nAct) = ({((), spStep (wsT nAct) 1 (tcbF .running none) prio)}, False) ∧
+    setPriority (Z := Unit) 1 prio (wsT nIdle) = ({((), spStep (wsT nIdle) 1 (tcbF .running none) prio)}, False) ∧
+    setPriority (Z := Unit) 1 prio (wsT nAct) = ({((), spStep (wsT nAct) 1 (tcbF .running none) prio)}, False) ∧
     PasRefined (wAag gF ExL.lo) (spStep (wsT nIdle) 1 (tcbF .running none) prio) ∧
     PasRefined (wAag gF ExL.lo) (spStep (wsT nAct) 1 (tcbF .running none) prio) ∧
     ReadsEquiv (wAag gF ExL.lo) (spStep (wsT nIdle) 1 (tcbF .running none) prio) (spStep (wsT nAct) 1 (tcbF .running none) prio) ∧
@@ -70,11 +69,11 @@ theorem priority_witness (prio : Priority) :
     setPriority_out (wsT_k1 nIdle) (by decide) (wsT_ns nIdle), setPriority_out (wsT_k1 nAct) (by decide) (wsT_ns nAct),
     wit_refined (spStep_witSt nIdle (Or.inl rfl) prio), wit_refined (spStep_witSt nAct (Or.inr rfl) prio), rr.1, rr.2, ?_⟩
   · intro h
-    have := congrArg (fun σ : State DetExt => σ.kheap 0) h
+    have := congrArg (fun σ : State Unit => σ.kheap 0) h
     simp only [wsT, schedUpd, curUpd, jS_kheap, jK, fBase] at this
     exact pair_ne (by simpa using this)
   · intro h
-    have := congrArg (fun σ : State DetExt => σ.kheap 0) h
+    have := congrArg (fun σ : State Unit => σ.kheap 0) h
     simp only [spStep_k0] at this
     exact pair_ne (by simpa using this)
 

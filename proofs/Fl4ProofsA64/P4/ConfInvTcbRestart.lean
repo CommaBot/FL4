@@ -71,7 +71,7 @@ theorem restRest_none {σ : State DetExt} {t : ObjRef} {x : Tcb} (hk : σ.kheap 
   have kb : (blockStep σ t x .restart).kheap t = some (.tcb { x with tcbState := .restart }) := by
     rw [blockStep_kheap]; simp
   unfold RestRest
-  rw [nd_bind_one (setThreadState_unsched_eq hk (Or.inr h)), ifSporadic_none_pure, nd_pure_bind']
+  rw [nd_bind_one (setThreadState_unsched_eq hk (Or.inr h)), ifSporadic_none_pureD, nd_pure_bind']
   simp only [NonDet.maybeM]
   erw [nd_pure_bind']
   unfold testPossibleSwitchTo
@@ -102,7 +102,7 @@ theorem restRest_some {σ : State DetExt} {t scp : ObjRef} {x : Tcb} {c : SchedC
       (sched_some k2 hxs s2 rfl).2 hS
     rw [if_pos hS]
     unfold RestRest
-    rw [nd_bind_one (setThreadState_eq _ hk), stsAct_sched hsch, nd_bind_one (ifSporadic_nop s2 hspor)]
+    rw [nd_bind_one (setThreadState_eq _ hk), stsAct_sched hsch, nd_bind_one (ifSporadic_nopDD s2 hspor)]
     simp only [NonDet.maybeM]
     have hres : schedContextResume (Z := DetExt) scp (updK σ t (.tcb { x with tcbState := .restart })) =
         ({((), updK σ t (.tcb { x with tcbState := .restart }))}, False) := by
@@ -132,7 +132,7 @@ theorem restRest_some {σ : State DetExt} {t scp : ObjRef} {x : Tcb} {c : SchedC
       rw [← e]; exact (sched_some kb hxs sb rfl).1 h
     rw [if_neg hS]
     unfold RestRest
-    rw [nd_bind_one (setThreadState_eq _ hk), stsAct_nsched hsch, nd_bind_one (ifSporadic_nop sb hspor)]
+    rw [nd_bind_one (setThreadState_eq _ hk), stsAct_nsched hsch, nd_bind_one (ifSporadic_nopDD sb hspor)]
     simp only [NonDet.maybeM]
     have hres : schedContextResume (Z := DetExt) scp (blockStep σ t x .restart) =
         ({((), blockStep σ t x .restart)}, False) := by

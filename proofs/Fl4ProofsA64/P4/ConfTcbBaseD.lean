@@ -5,6 +5,7 @@ No premises. No [J]/[P]/[W].
 import Fl4ProofsA64.P4.ConfInvTcbNtfn
 import Fl4ProofsA64.P4.ConfTruncFin
 import Fl4ProofsA64.P4.AcCsMon
+import Fl4ProofsA64.P4.ConfDonate
 import Fl4ProofsA64.P3.ScSpecA
 
 namespace Fl4ProofsA64.P4
@@ -68,6 +69,33 @@ theorem ReadsRespects.seqD {β : Type} {L : Type} {aag : PASA L} {l : L} {P Q : 
   obtain ⟨b, hb, hyb⟩ := bind_mem hy
   have H := hf s t hI hA hs.1 ht.1 a ha b hb
   exact hg a.2 b.2 H.2.1 H.2.2 (hs.2 a ha) (ht.2 b hb) x hxa y hyb
+
+/-! ### The refill test at `DetExt` (copies of `ConfSendDonate.ifSporadic_nop`, `ConfReplyXfer.ifSporadic_none_nop`) -/
+
+theorem np_D (σ : State DetExt) : (NonDet.pure () : NonDet (State DetExt) Unit) σ = ({((), σ)}, False) := rfl
+
+theorem ifCond_nopD {σ : State DetExt} {scp : ObjRef} {c : SchedContext} {n : Nat} (asst : Option Bool)
+    (hk : σ.kheap scp = some (.schedContext c n)) (hs : c.scSporadic = false) :
+    ifCondRefillUnblockCheck (Z := DetExt) (some scp) (some false) asst σ = ({((), σ)}, False) := by
+  unfold ifCondRefillUnblockCheck
+  simp only [NonDet.maybeM]
+  rw [nd_bind_one (getSchedContext_eq' hk), nd_gets_bind, nd_pure_bind']
+  unfold NonDet.when
+  rw [if_neg (fun h => by simp [hs] at h)]
+  exact np_D σ
+
+theorem ifSporadic_nopD {σ : State DetExt} {scp : ObjRef} {c : SchedContext} {n : Nat}
+    (hk : σ.kheap scp = some (.schedContext c n)) (hs : c.scSporadic = false) :
+    ifSporadicCurScTestRefillUnblockCheck (Z := DetExt) (some scp) σ = ({((), σ)}, False) := ifCond_nopD _ hk hs
+
+theorem ifSporadic_none_nopD {σ : State DetExt} :
+    ifSporadicCurScTestRefillUnblockCheck (Z := DetExt) none σ = ({((), σ)}, False) := by
+  unfold ifSporadicCurScTestRefillUnblockCheck ifCondRefillUnblockCheck
+  simp only [NonDet.maybeM]
+  exact np_D σ
+
+theorem ifSporadic_none_pureD :
+    (ifSporadicCurScTestRefillUnblockCheck (Z := DetExt) none : SMonad DetExt Unit) = pure () := funext fun _ => ifSporadic_none_nopD
 
 end
 
