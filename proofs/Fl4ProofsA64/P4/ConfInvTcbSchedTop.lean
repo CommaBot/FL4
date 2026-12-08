@@ -59,6 +59,10 @@ theorem StRR.liftE {aag : PASA L} {l : L} {P : State DetExt → Prop} {n : SMona
   rw [ex, ey]
   exact ⟨rfl, hn s t hI hA hs ht _ h1 _ g1⟩
 
+theorem StRR.mono {α : Type} {aag : PASA L} {l : L} {P Q : State DetExt → Prop} {m : PMonad DetExt α} (hPQ : ∀ s, Q s → P s)
+    (h : StRR aag l P m) : StRR aag l Q m :=
+  fun s t hI hA hs ht => h s t hI hA (hPQ s hs) (hPQ t ht)
+
 theorem StRR.returnOk {α : Type} {aag : PASA L} {l : L} {P : State DetExt → Prop} (a : α) :
     StRR aag l P (NonDetE.returnOk a : PMonad DetExt α) := by
   intro s t hI hA _ _ x hx y hy
@@ -118,38 +122,158 @@ theorem prioStage_rr (aag : PASA L) (l : L) {target : ObjRef} (hown : aag.objAbs
     obtain rfl := Set.mem_singleton_iff.mp hy
     exact setPriority_rr aag l hI hA pss hown hks hkt p.1
 
+/-! ### What the priority stages keep -/
+
+/-- The state `σ'` differs from `σ` only in the target's TCB, whose scheduling context and thread state are kept; the clock and `NoSwitch` are kept. -/
+def SameSc (target : ObjRef) (σ σ' : State DetExt) : Prop :=
+  (∀ p, p ≠ target → σ'.kheap p = σ.kheap p) ∧
+  (∀ x, σ.kheap target = some (.tcb x) → ∃ x', σ'.kheap target = some (.tcb x') ∧ x'.tcbSchedContext = x.tcbSchedContext ∧ x'.tcbState = x.tcbState) ∧
+  σ'.curTime = σ.curTime ∧ (NoSwitch σ → NoSwitch σ')
+
+theorem SameSc.tcbAt {target : ObjRef} {σ σ' : State DetExt} (h : SameSc target σ σ') {p : ObjRef} {x : Tcb} (hk : σ.kheap p = some (.tcb x)) :
+    ∃ x', σ'.kheap p = some (.tcb x') := by
+  by_cases hp : p = target
+  · subst hp
+    obtain ⟨x', hx', -⟩ := h.2.1 x hk
+    exact ⟨x', hx'⟩
+  · exact ⟨x, by rw [h.1 p hp]; exact hk⟩
+
+theorem SameSc.scAt {target : ObjRef} {σ σ' : State DetExt} (h : SameSc target σ σ') {p : ObjRef} {c : SchedContext} {n : Nat}
+    {x : Tcb} (hk : σ.kheap target = some (.tcb x)) (hs : σ.kheap p = some (.schedContext c n)) : σ'.kheap p = some (.schedContext c n) := by
+  have hp : p ≠ target := by
+    rintro rfl
+    rw [hk] at hs
+    cases hs
+  rw [h.1 p hp]; exact hs
+
+/-- `ScArmPre` is kept by a `SameSc` step (the target's TCB is there in `σ`). -/
+theorem ScArmPre.of_same {aag : PASA L} {target : ObjRef} {sc : Option (Option ObjRef)} {σ σ' : State DetExt} (h : SameSc target σ σ')
+    (hT : HasTcb target σ) (hp : ScArmPre aag target sc σ) : ScArmPre aag target sc σ' := by
+  obtain ⟨xT, hkT⟩ := hT
+  cases sc with
+  | none => exact trivial
+  | some o =>
+    cases o with
+    | none =>
+      obtain ⟨x, scp, hk, hxs, hr, c, n, tt, x0, hsc, hct, hktt, hrt, hns⟩ := hp
+      obtain ⟨x', hk', hxs', -⟩ := h.2.1 x hk
+      obtain ⟨x1, hk1⟩ := h.tcbAt hktt
+      exact ⟨x', scp, hk', hxs'.trans hxs, hr, c, n, tt, x1, h.scAt hkT hsc, hct, hk1, hrt, h.2.2.2 hns⟩
+    | some scp =>
+      obtain ⟨hr, x, c, n, hk, hsc, hxs, hspor, hne, hr1, hr2, hns⟩ := hp
+      obtain ⟨x', hk', hxs', -⟩ := h.2.1 x hk
+      refine ⟨hr, x', c, n, hk', h.scAt hkT hsc, hxs'.trans hxs, hspor, hne, ?_, ?_, h.2.2.2 hns⟩
+      · rw [h.2.2.1]; exact hr1
+      · exact hr2
+
+/-- After `installTcbCap`: the priority stage's and the scheduling-context stage's scope facts. -/
+def SchedPre (aag : PASA L) (target : ObjRef) (prio : Option (Word8 × ObjRef)) (sc : Option (Option ObjRef)) (s : State DetExt) : Prop :=
+  PrioPre aag target prio s ∧ ScArmPre aag target sc s
+
+theorem mcp_same {σ : State DetExt} {target : ObjRef} {x : Tcb} (hk : σ.kheap target = some (.tcb x)) (m : Priority) :
+    SameSc target σ (updK σ target (.tcb { x with tcbMcpriority := m })) := by
+  refine ⟨fun p hp => by simp [updK, Function.update_of_ne hp], fun x0 hx0 => ?_, rfl, fun h => h⟩
+  rw [hk] at hx0
+  obtain rfl : x = x0 := by simpa using hx0
+  exact ⟨_, by simp [updK], rfl, rfl⟩
+
+theorem prio_same {σ : State DetExt} {target : ObjRef} {x : Tcb} (hk : σ.kheap target = some (.tcb x)) (prio : Priority) :
+    SameSc target σ (spStep σ target x prio) := by
+  unfold spStep
+  split_ifs
+  · refine ⟨fun p hp => ?_, fun x0 hx0 => ?_, rfl, fun _ p h => by simp [schedUpd] at h⟩
+    · simp [schedUpd, rqMap, rqUpd, updK, Function.update_of_ne hp]
+    · rw [hk] at hx0
+      obtain rfl : x = x0 := by simpa using hx0
+      exact ⟨_, by simp [schedUpd, rqMap, rqUpd, updK], rfl, rfl⟩
+  · exact (show SameSc target σ (updK σ target (.tcb { x with tcbPriority := prio })) from by
+      refine ⟨fun p hp => by simp [updK, Function.update_of_ne hp], fun x0 hx0 => ?_, rfl, fun h => h⟩
+      rw [hk] at hx0
+      obtain rfl : x = x0 := by simpa using hx0
+      exact ⟨_, by simp [updK], rfl, rfl⟩)
+
+/-- **`setMcpriority` keeps `SchedPre`** (it rewrites only `tcbMcpriority`: `PasRefined` by `TcbPolEq.mcp`). -/
+theorem mcp_keeps (aag : PASA L) {target : ObjRef} (prio : Option (Word8 × ObjRef)) (sc : Option (Option ObjRef)) (mcp : Option (Word8 × ObjRef))
+    {s s' : State DetExt} (hs : SchedPre aag target prio sc s)
+    (hm : ((), s') ∈ ((NonDet.maybeM (fun (p : Word8 × ObjRef) => setMcpriority target p.1) mcp : SMonad DetExt Unit) s).1) :
+    SchedPre aag target prio sc s' := by
+  obtain ⟨⟨x, hk, hq⟩, hsc⟩ := hs
+  cases mcp with
+  | none =>
+    simp only [NonDet.maybeM] at hm
+    obtain rfl := (Prod.mk.inj (Set.mem_singleton_iff.mp (show ((), s') ∈ ({((), s)} : Set (Unit × State DetExt)) from hm))).2
+    exact ⟨⟨x, hk, hq⟩, hsc⟩
+  | some p =>
+    simp only [NonDet.maybeM] at hm
+    rw [setMcpriority_out hk] at hm
+    obtain rfl := (Prod.mk.inj (Set.mem_singleton_iff.mp hm)).2
+    refine ⟨⟨_, by simp [updK], fun hne => ?_⟩, ScArmPre.of_same (mcp_same hk p.1) ⟨x, hk⟩ hsc⟩
+    obtain ⟨hr, hn, hp⟩ := hq hne
+    exact ⟨hr, hn, PasRefined.of_tcbPol hp hk (TcbPolEq.sub (TcbPolEq.mcp x p.1))⟩
+
+/-- **`setPriority` keeps `ScArmPre`.** -/
+theorem prio_keeps (aag : PASA L) {target : ObjRef} (prio : Option (Word8 × ObjRef)) (sc : Option (Option ObjRef))
+    {s s' : State DetExt} (hs : PrioPre aag target prio s) (hsc : ScArmPre aag target sc s)
+    (hm : ((), s') ∈ ((NonDet.maybeM (fun (p : Word8 × ObjRef) => setPriority target p.1) prio : SMonad DetExt Unit) s).1) :
+    ScArmPre aag target sc s' := by
+  obtain ⟨x, hk, hq⟩ := hs
+  cases prio with
+  | none =>
+    simp only [NonDet.maybeM] at hm
+    obtain rfl := (Prod.mk.inj (Set.mem_singleton_iff.mp (show ((), s') ∈ ({((), s)} : Set (Unit × State DetExt)) from hm))).2
+    exact hsc
+  | some p =>
+    obtain ⟨hr, hn, -⟩ := hq (by simp)
+    simp only [NonDet.maybeM] at hm
+    rw [setPriority_out hk hr hn] at hm
+    obtain rfl := (Prod.mk.inj (Set.mem_singleton_iff.mp hm)).2
+    exact ScArmPre.of_same (prio_same hk p.1) ⟨x, hk⟩ hsc
+
 /-! ### The assembly -/
 
-/-- **`invokeTcb threadControlSched`** from its four stages. The named premises are in the module docstring. -/
+/-- **`invokeTcb threadControlSched`** from its four stages. Named premises (module docstring): `h1` [W], `p01` [P]; the mcp / priority / sc stages' cross-stage facts are proved
+(`mcp_keeps`, `prio_keeps`). -/
 theorem perf_tcb_sched (aag : PASA L) (l : L) (block call canDonate : Bool) {target : ObjRef} {slot : CslotPtr}
     {fh : Option (Cap × CslotPtr)} {mcp prio : Option (Word8 × ObjRef)} {sc : Option (Option ObjRef)}
     (hown : aag.objAbs target = aag.subject) (hr : aag.canRead target) (P0 : State DetExt → Prop)
     (h1 : StRR aag l P0 (installTcbCap target slot 3 fh : PMonad DetExt Unit))
-    (p01 : ∀ s, P0 s → ∀ (a : Unit) s', (Except.ok a, s') ∈ ((installTcbCap target slot 3 fh : PMonad DetExt Unit) s).1 → HasTcb target s')
-    (p12 : ∀ s, HasTcb target s → ∀ s', ((), s') ∈ ((NonDet.maybeM (fun (p : Word8 × ObjRef) => setMcpriority target p.1) mcp : SMonad DetExt Unit) s).1 →
-      PrioPre aag target prio s')
-    (p23 : ∀ s, PrioPre aag target prio s → ∀ s', ((), s') ∈ ((NonDet.maybeM (fun (p : Word8 × ObjRef) => setPriority target p.1) prio : SMonad DetExt Unit) s).1 →
-      ScArmPre aag target sc s') :
+    (p01 : ∀ s, P0 s → ∀ (a : Unit) s', (Except.ok a, s') ∈ ((installTcbCap target slot 3 fh : PMonad DetExt Unit) s).1 →
+      SchedPre aag target prio sc s') :
     PerfArm aag l P0 (performInvocation block call canDonate (.invokeTCB (.threadControlSched target slot fh mcp prio sc))) := by
-  have hmcp : StRR aag l (HasTcb target) (NonDetE.liftE (NonDet.maybeM (fun (p : Word8 × ObjRef) => setMcpriority target p.1) mcp) : PMonad DetExt Unit) :=
-    StRR.liftE (mcpStage_rr aag l hown mcp)
-  have hprio : StRR aag l (PrioPre aag target prio) (NonDetE.liftE (NonDet.maybeM (fun (p : Word8 × ObjRef) => setPriority target p.1) prio) : PMonad DetExt Unit) :=
-    StRR.liftE (prioStage_rr aag l hown prio)
+  have hmcp : StRR aag l (SchedPre aag target prio sc) (NonDetE.liftE (NonDet.maybeM (fun (p : Word8 × ObjRef) => setMcpriority target p.1) mcp) : PMonad DetExt Unit) :=
+    StRR.mono (fun s hs => by obtain ⟨⟨x, hk, -⟩, -⟩ := hs; exact ⟨x, hk⟩) (StRR.liftE (mcpStage_rr aag l hown mcp))
+  have hprio : StRR aag l (SchedPre aag target prio sc) (NonDetE.liftE (NonDet.maybeM (fun (p : Word8 × ObjRef) => setPriority target p.1) prio) : PMonad DetExt Unit) :=
+    StRR.mono (fun s hs => hs.1) (StRR.liftE (prioStage_rr aag l hown prio))
   have hsc : StRR aag l (ScArmPre aag target sc) (NonDetE.liftE (scArm target sc) : PMonad DetExt Unit) :=
     StRR.liftE fun s t hI hA hs ht x hx y hy => scArm_rr aag l hI hA hr sc hs ht hx hy
   have hall : StRR aag l P0 (invokeTcb (Z := DetExt) (.threadControlSched target slot fh mcp prio sc)) := by
     unfold invokeTcb
-    refine StRR.bind h1 p01 fun _ => StRR.bind hmcp ?_ fun _ => StRR.bind hprio ?_ fun _ => StRR.bind (P2 := fun _ => True) hsc (fun _ _ _ _ _ => trivial) fun _ => StRR.returnOk _
+    refine StRR.bind h1 p01 fun _ => StRR.bind hmcp ?_ fun _ => StRR.bind hprio ?_ fun _ => StRR.bind (P2 := fun _ => True) (StRR.mono (fun s hs => hs.2) hsc) (fun _ _ _ _ _ => trivial) fun _ => StRR.returnOk _
     · intro s hs a s' hm
       obtain ⟨u, s2, hu, e⟩ := liftE_mem (show _ ∈ ((NonDetE.liftE _ : PMonad DetExt Unit) s).1 from hm)
       cases e
-      exact p12 s hs _ hu
+      exact mcp_keeps aag prio sc mcp hs hu
     · intro s hs a s' hm
       obtain ⟨u, s2, hu, e⟩ := liftE_mem (show _ ∈ ((NonDetE.liftE _ : PMonad DetExt Unit) s).1 from hm)
       cases e
-      exact p23 s hs _ hu
+      exact prio_keeps aag prio sc hs.1 hs.2 hu
   intro s t hI hA hs ht x hx y hy
   exact hall s t hI hA hs ht x hx y hy
+
+/-- **`threadControlSched` without a fault handler** (`fh = none`): the first stage is `returnOk`, so `h1` and `p01` are discharged; the precondition is `SchedPre`. -/
+theorem perf_tcb_sched_none (aag : PASA L) (l : L) (block call canDonate : Bool) {target : ObjRef} {slot : CslotPtr}
+    {mcp prio : Option (Word8 × ObjRef)} {sc : Option (Option ObjRef)}
+    (hown : aag.objAbs target = aag.subject) (hr : aag.canRead target) :
+    PerfArm aag l (SchedPre aag target prio sc)
+      (performInvocation block call canDonate (.invokeTCB (.threadControlSched target slot none mcp prio sc))) :=
+  perf_tcb_sched aag l block call canDonate hown hr _
+    (by
+      show StRR aag l _ (NonDetE.returnOk () : PMonad DetExt Unit)
+      exact StRR.returnOk ())
+    (fun s hs a s' hm => by
+      have e := returnOkE_mem (show _ ∈ ((NonDetE.returnOk () : PMonad DetExt Unit) s).1 from hm)
+      obtain ⟨-, rfl⟩ := Prod.mk.inj e
+      exact hs)
 
 end
 
