@@ -106,10 +106,10 @@ theorem doReplyTransfer_sc_out {p r d sc : ObjRef} {g : Bool} {σ : State Unit} 
   obtain ⟨x, hx, hst, hnsc, hf⟩ := h.caller
   obtain ⟨xp, hp⟩ := h.replier
   obtain ⟨c0, n0, tl0, hsc0, hl0, hcp, hspor, hnx⟩ := h.ctx
-  have hcc : c = c0 ∧ n = n0 := by rw [hsc] at hsc0; simpa using hsc0
-  have htt : tl = tl0 := by rw [hl] at hl0; exact (List.cons.inj hl0).2
-  subst hcc.1
-  subst hcc.2
+  obtain ⟨hcc, hnn⟩ : c = c0 ∧ n = n0 := by rw [hsc] at hsc0; simpa using hsc0
+  subst hcc
+  subst hnn
+  have htt : tl = tl0 := (List.cons.inj (hl.symm.trans hl0)).2
   subst htt
   have rd : r ≠ d := by intro e; rw [e, hx] at hy; cases hy
   have rp : r ≠ p := by intro e; rw [e, hp] at hy; cases hy
