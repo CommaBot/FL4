@@ -13,6 +13,7 @@ Named premises: `hFn` [P] (the `DetExt` finaliser truncates to the `Unit` one). 
 import Fl4ProofsA64.P4.AcFinRec
 import Fl4ProofsA64.P4.AcCsMon
 import Fl4ProofsA64.P4.AcIrqSignal
+import Fl4ProofsA64.P3.Stage3PreemptA
 
 namespace Fl4ProofsA64.P4
 
@@ -226,6 +227,32 @@ theorem tsl_doMachineOp {α : Type} (mop : NonDet MachineState α) :
 
 macro_rules
   | `(tactic| tsim1) => `(tactic| exact tsl_doMachineOp _)
+
+theorem tsl_setIrqState (st : IrqState) (irq : Irq) : TS (setIrqState st irq : SMonad DetExt Unit) (setIrqState st irq) := by
+  unfold setIrqState; tsim
+
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact tsl_setIrqState _ _)
+
+theorem tsl_postCapDeletion (cap : Cap) : TS (postCapDeletion cap : SMonad DetExt Unit) (postCapDeletion cap) := by
+  unfold postCapDeletion
+  cases cap <;> first | exact TS.pure _ | (unfold deletedIrqHandler; tsim) | (unfold archPostCapDeletion; tsim)
+
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact tsl_postCapDeletion _)
+
+theorem tsl_capSwap (c1 : Cap) (s1 : CslotPtr) (c2 : Cap) (s2 : CslotPtr) :
+    TS (capSwap c1 s1 c2 s2 : SMonad DetExt Unit) (capSwap c1 s1 c2 s2) := by
+  unfold capSwap; tsim
+
+macro_rules
+  | `(tactic| tsim1) => `(tactic| exact tsl_capSwap _ _ _ _)
+
+theorem tsl_capSwapForDelete (s1 s2 : CslotPtr) : TS (capSwapForDelete s1 s2 : SMonad DetExt Unit) (capSwapForDelete s1 s2) := by
+  unfold capSwapForDelete; tsim
+
+theorem tsl_emptySlot (slot : CslotPtr) (cl : Cap) : TS (emptySlot slot cl : SMonad DetExt Unit) (emptySlot slot cl) := by
+  unfold emptySlot; tsim
 
 end
 
