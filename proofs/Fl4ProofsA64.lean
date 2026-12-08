@@ -2943,6 +2943,7 @@ import Fl4ProofsA64.P4.ConfInvRestart
 import Fl4ProofsA64.P4.ConfInvCancelAll
 import Fl4ProofsA64.P4.ConfInvTop
 import Fl4ProofsA64.P4.ConfInvTcbTop
+import Fl4ProofsA64.P4.ConfInvTcbBind
 import Fl4ProofsA64.P4.ConfTruncRd
 import Fl4ProofsA64.P4.ConfTruncFin
 import Fl4ProofsA64.P4.ConfWitEmb
