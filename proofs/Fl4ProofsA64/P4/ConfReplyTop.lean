@@ -4,7 +4,7 @@ P4 (DESIGN.md §9), confidentiality **C3d, the Reply invocation stitched** (`doR
 * `ReplyNone`: no thread is linked to `r`: nothing happens;
 * the plain Reply (`ConfReplyXfer`): the caller has no context and `r` is on no stack;
 * the Reply that returns the context (`ConfReplySc`): the caller `d` and the context `sc` are readable (policy facts of the partner,
-  as `EpPeer` in the IPC tops; the `_inv` form derives them from `PasRefined`).
+  as `EpPeer` in the IPC tops; there is no `_inv` form of the Reply top yet).
 The branches are told apart by the Reply object (the caller and the context come from it), so the runs cannot be split across branches.
 **Declared**: a Reply whose caller is not blocked on it is unreachable (the invariant that `reply_tcb` and `blockedOnReply` agree);
 scope preconditions are those of the heads (`NoSwitch`, non-sporadic context, `RefillOk`: to be removed by `ConfRefill` / the C3f line).
