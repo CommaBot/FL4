@@ -296,7 +296,7 @@ theorem hiTop_S (o : Notification) (ho : o.ntfnSc = none) : HiTopP wAagS Kd' Pre
           exact ⟨tk_S (c := scC) (rP_tcb o) (by simp [rPc, updK_kheap]) rfl, tS .restart, p1, fun p hp => (nobuf p hp).elim⟩ }
 theorem dr_S (o : Notification) (τ : State DetExt) : DecRel wAagS (rS .running o).curThread cp0 (rS .running o) τ where
   fin sl th h := by rcases (rS_caps h).2 with h | h | h <;> simp [cU, capS] at h
-  arch slot cap hl label args ci a ex hcap := by
+  arch slot cap hl label args ci a ex hcap _ := by
     have hl2 : (Except.ok (cap, slot), rS .running o) ∈ ((lookupCapAndSlot (Z := DetExt) 1 cp0 : LFMonad DetExt (Cap × CslotPtr)).run (rS .running o)).1 := hl
     have k := rS_k .running o
     have hr : (lookupSlotForThread (Z := DetExt) 1 (dataToCptr 0)).run (rS .running o) = ({(.ok (slotU, []), rS .running o)}, False) := by

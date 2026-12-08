@@ -398,7 +398,7 @@ theorem hSS_hiPre (o : Notification) (ho : o.ntfnSc = none) : HiPre aagWD Kd Wd 
 
 theorem hSS_decRel (o o' : Notification) : DecRel aagWD 1 cp0 (hSS o) (hSS o') where
   fin := fun sl th hc => by rcases hSS_caps_ne hc with ⟨-, h⟩ | h | h | h | h <;> cases h
-  arch := fun slot cap hl label args ci a ex hcap => by
+  arch := fun slot cap hl label args ci a ex hcap _ => by
     have hm : (Except.ok (cap, slot), hSS o) ∈ ((lookupCapAndSlot (Z := DetExt) 1 cp0 : LFMonad DetExt (Cap × CslotPtr)) (hSS o)).1 := hl
     rw [lcs_main o] at hm
     have hc := Except.ok.inj (Prod.mk.inj (Set.mem_singleton_iff.mp hm)).1

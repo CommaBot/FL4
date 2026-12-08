@@ -3,7 +3,7 @@ P4 (DESIGN.md §9), confidentiality **C8 integration: the five new non-VCPU arch
 
 Each is the C7 theorem at `W := Wc8 smcR W` (no copied proof). To add an arm: one line of `c8Pre`, one case of `perf_c8`. The first four need no premise.
 **[P] `SmcOne smcR`** (SMC): in the state, the monitor's result is `smcR args`; on two states it gives `SmcAgree` (`ConfArchSmc`).
-The arch decoder top (`ConfDecodeArchTop.decodeInvocation_sim_arch`) is exported beside these theorems, not threaded into them.
+The arch decoder top (`ConfDecodeArchTop`) retires the arch clause of `DecRel` in `ConfDecRelArch` (`handleInvocation_rr8_arch`).
 -/
 import Fl4ProofsA64.P4.ConfTopSysC7
 import Fl4ProofsA64.P4.ConfArchFlushSgi
