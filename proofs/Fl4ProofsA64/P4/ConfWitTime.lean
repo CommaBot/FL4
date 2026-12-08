@@ -90,7 +90,7 @@ theorem AffectsEquiv.timerF {L : Type} {aag : PASA L} {l : L} {s t : State DetEx
 nothing consumed. Exported for the later witnesses (`ConfWitSched`, `ConfWitTopCall`). -/
 def scT : SchedContext :=
   { scPeriod := 10, scBudget := MIN_BUDGET, scConsumed := 0, scTcb := some 1, scNtfn := none,
-    scRefills := [{ rTime := 0, rAmount := MIN_BUDGET }], scRefillMax := 2, scBadge := 0, scYieldFrom := none, scReplies := [], scSporadic := false }
+    scRefills := [{ rTime := 0, rAmount := MIN_BUDGET }], scRefillMax := 2, scBadge := 0, scYieldFrom := none, scReplies := [], scSporadic := true }
 
 theorem scT_obj : WitObj 7 (.schedContext scT 0) :=
   Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨scT, 0, rfl, by decide, (fun t h => by simp [scT] at h; subst h; decide),
