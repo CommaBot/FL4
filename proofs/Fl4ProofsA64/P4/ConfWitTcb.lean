@@ -46,9 +46,11 @@ theorem trunc_schedUpd (s : State DetExt) (a : SchedulerAction) : trunc (schedUp
 
 theorem trunc_spStep (σ : State Unit) (t : ObjRef) (x : Tcb) (prio : Priority) : trunc (spStep (emb σ) t x prio) = spStepU σ t x prio := by
   unfold spStep spStepU
-  split_ifs
-  · rw [trunc_schedUpd, trunc_rqMap, trunc_updK, trunc_rqMap, trunc_emb]
-  · rw [trunc_updK, trunc_emb]
+  by_cases h : t ∈ σ.readyQueues x.tcbDomain x.tcbPriority ∨ t = σ.curThread
+  · rw [if_pos h, if_pos (show t ∈ (emb σ).readyQueues x.tcbDomain x.tcbPriority ∨ t = (emb σ).curThread from h)]
+    rw [trunc_schedUpd, trunc_rqMap, trunc_updK, trunc_rqMap, trunc_emb]
+  · rw [if_neg h, if_neg (show ¬(t ∈ (emb σ).readyQueues x.tcbDomain x.tcbPriority ∨ t = (emb σ).curThread) from h)]
+    rw [trunc_updK, trunc_emb]
 
 theorem spStepU_other (σ : State Unit) (t : ObjRef) (x : Tcb) (prio : Priority) :
     (spStepU σ t x prio).kheap = Function.update σ.kheap t (some (.tcb { x with tcbPriority := prio })) ∧
