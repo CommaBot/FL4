@@ -3,7 +3,7 @@ P4 (DESIGN.md §9), S2f, x86 line `x86-AcVs-map`: **`PasRefined` across a map th
 
 `PasRefined.of_vsLeaf`: replacing one VSpace object `ko` by `ko'` that has no more reach than `ko` (`VsObjReach`: no new table edge, no new pool entry) keeps
 `PasRefined` when every new `VsEdge` (a frame the entry maps) is already in the policy at the table's label. The map direction of `AcVsShrink.of_vsGrow` for
-the case that cannot change reachability; linking a table (a new `VsTable` edge) is separate and needs `[J-x86-link]`.
+the case that cannot change reachability; linking a table (a new `VsTable` edge) is separate and needs the decode's `FreshTab` (`[decode-out]`, provided by item 3).
 -/
 import Fl4Proofs.P4.AcInvArch
 import Fl4Proofs.P4.AcUtInit
@@ -440,18 +440,22 @@ theorem PasRefined.of_poolAssign {σ σ' : State Z} {p0 : ObjRef} {f0 : AsidLowI
 
 /-- **`performAsidPoolInvocation` (assign)** keeps `Integrity` and `PasRefined`: the PML4 cap gets its ASID (`setCap`), then the pool entry is stored.
 Premises (`[J-decode]` / `[J-asid]`): the slot holds an unmapped PML4 cap, the pool, the PML4 and the ASID are the subject's, the PML4's user half is empty
-(a fresh root), and every ASID addressing the pool entry has the subject's label (`hAbs`: the ASID table is injective on pools and `asidAbs` factors
-through the table index and the pool index). -/
+(a fresh root), and every ASID addressing the pool entry has the subject's label (`hAbs` is derived: `hat` the table names the pool at the ASID's high bits, `[decode-out]`; `hinj` the ASID table is injective on pools,
+`PoolInj.tab`, which P3's `VsRel` does not carry; `hfac` `asidAbs` depends on the ASID's high and low bits only, a well-formedness of the policy). -/
 theorem asidAssign_step {σ : State Z} (hp : PasRefined aag σ) {asid : Asid} {pool : ObjRef} {ctSlot : CslotPtr} {pml4Base : ObjRef}
     {m0 : Option Asid} {f0 : AsidLowIndex → Option ObjRef} {fr : BitVec 9 → PML4E}
     (hs : aag.objAbs ctSlot.1 = aag.subject) (hpoolOwn : aag.objAbs pool = aag.subject) (hr : aag.objAbs pml4Base = aag.subject)
     (hasid : aag.asidAbs asid = aag.subject) (hc0 : capsOfState σ ctSlot = some (.archObjectCap (.pml4Cap pml4Base m0)))
     (hpool : σ.kheap pool = some (.archObj (.asidPool f0))) (hrk : σ.kheap pml4Base = some (.archObj (.pageMapL4 fr)))
     (hrf : ∀ i, UserPml4 i → fr i = .invalidPML4E)
-    (hAbs : ∀ a, σ.archState.x64AsidTable (asidHighBitsOf a) = some pool → asidLowBitsOf a = asidLowBitsOf asid →
-      aag.asidAbs a = aag.subject)
+    (hat : σ.archState.x64AsidTable (asidHighBitsOf asid) = some pool)
+    (hinj : ∀ hi hi' q, σ.archState.x64AsidTable hi = some q → σ.archState.x64AsidTable hi' = some q → hi = hi')
+    (hfac : ∀ a a', asidHighBitsOf a = asidHighBitsOf a' → asidLowBitsOf a = asidLowBitsOf a' → aag.asidAbs a = aag.asidAbs a')
     {y : Unit × State Z} (h : y ∈ ((performAsidPoolInvocation (.assign asid pool ctSlot) : SMonad Z Unit) σ).1) :
     Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+  have hAbs : ∀ a, σ.archState.x64AsidTable (asidHighBitsOf a) = some pool → asidLowBitsOf a = asidLowBitsOf asid →
+      aag.asidAbs a = aag.subject := fun a hta hla => by
+    rw [hfac a asid (hinj _ _ _ hta hat) hla]; exact hasid
   unfold performAsidPoolInvocation at h
   dsimp only at h
   obtain ⟨⟨c1, s0⟩, hg, h1⟩ := bind_mem h
@@ -498,7 +502,7 @@ theorem asidAssign_step {σ : State Z} (hp : PasRefined aag σ) {asid : Asid} {p
     rw [hAbs a hta hla, hr]
     exact P1.wf.2.1 _
 
-/-! ### Linking a table (`[J-x86-link]`) -/
+/-! ### Linking a table (`FreshTab`, `[decode-out]`) -/
 
 /-- The VSpace object `ko'` is `ko` with one more table edge, to `t'` (everything else is `VsObjReach`'s). -/
 structure VsObjLink (ko ko' : KernelObject) (t' : ObjRef) : Prop where
@@ -508,7 +512,7 @@ structure VsObjLink (ko ko' : KernelObject) (t' : ObjRef) : Prop where
   pool : ∀ f' f, ko' = .archObj (.asidPool f') → ko = .archObj (.asidPool f) → ∀ lo v, f' lo = some v → f lo = some v
   isPool : ∀ f', ko' = .archObj (.asidPool f') → ∃ f, ko = .archObj (.asidPool f)
 
-/-- **`[J-x86-link]`**: the linked table `kot` has no table children and no pool entries (a fresh table), so linking it adds only itself to the reach. -/
+/-- **`[decode-out]`, provided by item 3** (`decodeX64MMUInvocation` checks the linked cap is a fresh/unmapped table): the linked table `kot` has no table children and no pool entries (a fresh table), so linking it adds only itself to the reach. -/
 def FreshTab (kot : KernelObject) : Prop := (∀ p, ¬ VsTable kot p) ∧ ∀ r, ¬ PoolEnt kot r
 
 theorem VsReach.of_linkAdd {σ σ' : State Z} {b t' : ObjRef} {ko ko' kot : KernelObject} (hold : σ.kheap b = some ko)
@@ -605,7 +609,7 @@ theorem PasRefined.of_vsLink {σ σ' : State Z} {b t' : ObjRef} {ko ko' kot : Ke
     · rw [hk, Function.update_of_ne hpp] at hf
       exact ⟨f, hf, he⟩
 
-/-- **A pageTablePDE written into a subject-owned page directory**: the linked table is fresh (`[J-x86-link]`) and the policy covers the new table edge and the
+/-- **A pageTablePDE written into a subject-owned page directory**: the linked table is fresh (`FreshTab`, `[decode-out]`) and the policy covers the new table edge and the
 fresh table's edges. -/
 theorem storePde_link_step {s : State Z} (hp : PasRefined aag s) {slot b : ObjRef} (hb : slot &&& ~~~(mask pdBits) = b)
     {f : BitVec 9 → PDE} (hk : s.kheap b = some (.archObj (.pageDirectory f))) (hown : aag.objAbs b = aag.subject)
@@ -650,7 +654,7 @@ theorem storePde_link_step {s : State Z} (hp : PasRefined aag s) {slot b : ObjRe
     · rw [Function.update_of_ne hid] at hi
       exact Or.inl (Or.inr (Or.inr ⟨q, n, r2, ⟨i, fr, at'', hi, hq, hn⟩, hm, ha⟩))
 
-/-- **A pageDirectoryPDPTE written into a subject-owned pd pointer table**: the linked table is fresh (`[J-x86-link]`) and the policy covers the new table edge and the
+/-- **A pageDirectoryPDPTE written into a subject-owned pd pointer table**: the linked table is fresh (`FreshTab`, `[decode-out]`) and the policy covers the new table edge and the
 fresh table's edges. -/
 theorem storePdpte_link_step {s : State Z} (hp : PasRefined aag s) {slot b : ObjRef} (hb : slot &&& ~~~(mask pdptBits) = b)
     {f : BitVec 9 → PDPTE} (hk : s.kheap b = some (.archObj (.pdPointerTable f))) (hown : aag.objAbs b = aag.subject)
@@ -696,7 +700,7 @@ theorem storePdpte_link_step {s : State Z} (hp : PasRefined aag s) {slot b : Obj
       exact Or.inl (Or.inr (Or.inr ⟨q, n, r2, ⟨i, fr, at'', hi, hq, hn⟩, hm, ha⟩))
 
 
-/-- **A pdPointerTablePML4E written into a subject-owned PML4**: the linked table is fresh (`[J-x86-link]`) and the policy covers the new table edge and the
+/-- **A pdPointerTablePML4E written into a subject-owned PML4**: the linked table is fresh (`FreshTab`, `[decode-out]`) and the policy covers the new table edge and the
 fresh table's edges. -/
 theorem storePml4e_link_step {s : State Z} (hp : PasRefined aag s) {slot b : ObjRef} (hb : slot &&& ~~~(mask pml4Bits) = b)
     {f : BitVec 9 → PML4E} (hk : s.kheap b = some (.archObj (.pageMapL4 f))) (hown : aag.objAbs b = aag.subject)
@@ -757,7 +761,7 @@ theorem capPolicy_remap {σ : State Z} (hp : PasRefined aag σ) {ctSlot : CslotP
 
 
 /-- **`performPageTableInvocation` of a map** keeps `Integrity` and `PasRefined`: `setCap`, one table link into a subject-owned page directory, the paging-cache flush.
-Premise `[J-x86-link]`: the linked table is a VSpace object, fresh (`FreshTab`), distinct from the table written, and its edges are in the policy; the cap in the slot is the unmapped cap. -/
+Premise `[decode-out]` (item 3): the linked table is a VSpace object, fresh (`FreshTab`), distinct from the table written, and its edges are in the policy; the cap in the slot is the unmapped cap. -/
 theorem pageTableMap_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ) {ctSlot : CslotPtr} {p0 : ObjRef} {m0 : Option (Asid × VSpaceRef)}
     {asid : Asid} {v : VSpaceRef} {pdSlot : ObjRef} {vspace : ObjRef} {e : PDE}
     (hs : aag.objAbs ctSlot.1 = aag.subject) (hasid : aag.asidAbs asid = aag.subject)
@@ -801,7 +805,7 @@ theorem pageTableMap_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ) {ctS
   exact ⟨Integrity.trans PS.1 PS2.int, PS2.pas⟩
 
 /-- **`performPageDirectoryInvocation` of a map** keeps `Integrity` and `PasRefined`: `setCap`, one table link into a subject-owned pd pointer table, the paging-cache flush.
-Premise `[J-x86-link]`: the linked table is a VSpace object, fresh (`FreshTab`), distinct from the table written, and its edges are in the policy; the cap in the slot is the unmapped cap. -/
+Premise `[decode-out]` (item 3): the linked table is a VSpace object, fresh (`FreshTab`), distinct from the table written, and its edges are in the policy; the cap in the slot is the unmapped cap. -/
 theorem pageDirectoryMap_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ) {ctSlot : CslotPtr} {p0 : ObjRef} {m0 : Option (Asid × VSpaceRef)}
     {asid : Asid} {v : VSpaceRef} {pdptSlot : ObjRef} {vspace : ObjRef} {e : PDPTE}
     (hs : aag.objAbs ctSlot.1 = aag.subject) (hasid : aag.asidAbs asid = aag.subject)
@@ -845,7 +849,7 @@ theorem pageDirectoryMap_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ) 
   exact ⟨Integrity.trans PS.1 PS2.int, PS2.pas⟩
 
 /-- **`performPdptInvocation` of a map** keeps `Integrity` and `PasRefined`: `setCap`, one table link into a subject-owned PML4, the paging-cache flush.
-Premise `[J-x86-link]`: the linked table is a VSpace object, fresh (`FreshTab`), distinct from the table written, and its edges are in the policy; the cap in the slot is the unmapped cap. -/
+Premise `[decode-out]` (item 3): the linked table is a VSpace object, fresh (`FreshTab`), distinct from the table written, and its edges are in the policy; the cap in the slot is the unmapped cap. -/
 theorem pdptMap_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ) {ctSlot : CslotPtr} {p0 : ObjRef} {m0 : Option (Asid × VSpaceRef)}
     {asid : Asid} {v : VSpaceRef} {pml4Slot : ObjRef} {vspace : ObjRef} {e : PML4E}
     (hs : aag.objAbs ctSlot.1 = aag.subject) (hasid : aag.asidAbs asid = aag.subject)
@@ -918,6 +922,192 @@ theorem unmap_slots {p : ObjRef} (hp : p.toNat % 8 = 0) (hfit : p.toNat + 4096 �
   have e2 : ((1 : Word) <<< wordSizeBits) = BitVec.ofNat 64 wordSize := by decide
   rw [e1, e2] at hq
   exact Fl4Proofs.P3.Vs.uptoEnumStep_range (n := 12) (by omega) (by omega) hp hfit hq
+
+
+set_option maxHeartbeats 1600000 in
+/-- **`performPageTableInvocation` (unmap)** of a mapped page table the subject owns keeps `Integrity` and `PasRefined`: `unmapPageTable`, every slot of the table is cleared, the cap's mapping
+data is cleared. Premises: the table is the subject's and 4 KiB aligned, the cap in the slot is the mapped cap, its ASID is the subject's and its address is in the
+user half. -/
+theorem pageTableUnmap_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ) (hal : VsAligned σ) (hra : RootAlignedA σ) {ctSlot : CslotPtr} {p : ObjRef}
+    {asid : Asid} {vaddr : VSpaceRef} (hs : aag.objAbs ctSlot.1 = aag.subject) (hasid : aag.asidAbs asid = aag.subject)
+    (hu : UserPml4 (ucast 9 (getPml4Index vaddr))) (hown : aag.objAbs p = aag.subject) (hal4 : p.toNat % 4096 = 0)
+    (hfit : p.toNat + 4096 ≤ 2 ^ 64)
+    (hc0 : capsOfState σ ctSlot = some (.archObjectCap (.pageTableCap p (some (asid, vaddr))))) {y : Unit × State Z}
+    (h : y ∈ ((performPageTableInvocation (.pageTableUnmap (.archObjectCap (.pageTableCap p (some (asid, vaddr)))) ctSlot) : SMonad Z Unit) σ).1) :
+    Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+  simp only [performPageTableInvocation] at h
+  obtain ⟨⟨u2, s2⟩, h3, h4⟩ := bind_mem h
+  have P1 := unmapPageTable_piv (pt := p) hp hal hra hasid hu h3
+  obtain ⟨⟨u3, s3⟩, h5, h6⟩ := bind_mem h4
+  have hs3 : s3 = s2 := (Prod.mk.inj (pure_mem h5)).2
+  have hu3 := (Prod.mk.inj (pure_mem h5)).1
+  subst hu3
+  rw [hs3] at h6
+  obtain ⟨⟨u4, s4⟩, h7, h7'⟩ := bind_mem h6
+  have hs4 : s4 = s2 := (Prod.mk.inj (pure_mem h7)).2
+  have hu4 := (Prod.mk.inj (pure_mem h7)).1
+  subst hu4
+  rw [hs4] at h7'
+  obtain ⟨⟨u1, s1⟩, h8, h2⟩ := bind_mem h7'
+  dsimp only at h8
+  have PL := clearLoop (Tab := fun _ => True) (p := p) (S := fun q => storePte q .invalidPTE)
+    (fun q hq => unmap_slots (by omega) hfit hq)
+    (fun q h1 h2 s hs' _ y hy => by
+      obtain ⟨t, hk', e⟩ := storePte_mem hy
+      have hb : q &&& ~~~mask ptBits = p := slot_in_table hal4 hfit h1 h2
+      rw [hb] at hk'
+      exact ⟨storePte_step hs' hb hk' hown hy, trivial⟩) P1.pas trivial h8
+  have PS := P1.then PL.1
+  have hcs1 : capsOfState s1 ctSlot = some (.archObjectCap (.pageTableCap p (some (asid, vaddr)))) := by
+    rw [PS.ks.2.2 ctSlot]; exact hc0
+  obtain ⟨⟨c1, s5⟩, h9, h10⟩ := bind_mem h2
+  unfold NonDet.liftM at h9
+  obtain ⟨⟨c0, s6⟩, hg, hr⟩ := bind_mem h9
+  obtain ⟨hc0', e0⟩ := getCap_memC hg
+  dsimp only at hc0' e0
+  rw [hcs1] at hc0'
+  have hc0'' := (Option.some.inj hc0').symm
+  subst hc0''
+  have e3 := pure_mem hr
+  obtain ⟨hc1, hs5⟩ := Prod.mk.inj e3
+  have hs5' : s5 = s1 := hs5.trans e0
+  rw [hs5'] at h10
+  dsimp only at h10
+  rw [hc1] at h10
+  dsimp only [Cap.theArchCap, updateMapData] at h10
+  have hpol := capPolicy_remap PS.pas hs hcs1 (c := .archObjectCap (.pageTableCap p none))
+    (fun o ho => by simpa [objRefsAc, archObjRefsAc, aobjRef] using ho)
+    (fun a ha => by simpa [capAuthConferred, archCapAuthConferred] using ha) (fun o ho => by simp [untypedRange] at ho)
+    (fun r r' => by simp) (fun f l o => by simp) (by simp [capIrqsControlled])
+    (fun ar a hc ha => by
+      cases hc
+      simp [acapAsid] at ha)
+  obtain ⟨I2, P2, -⟩ := setCap_step PS.pas hs hpol h10
+  exact ⟨Integrity.trans PS.int I2, P2⟩
+
+set_option maxHeartbeats 1600000 in
+/-- **`performPageDirectoryInvocation` (unmap)** of a mapped page directory the subject owns keeps `Integrity` and `PasRefined`: `unmapPd`, every slot of the table is cleared, the cap's mapping
+data is cleared. Premises: the table is the subject's and 4 KiB aligned, the cap in the slot is the mapped cap, its ASID is the subject's and its address is in the
+user half. -/
+theorem pageDirectoryUnmap_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ) (hal : VsAligned σ) (hra : RootAlignedA σ) {ctSlot : CslotPtr} {p : ObjRef}
+    {asid : Asid} {vaddr : VSpaceRef} (hs : aag.objAbs ctSlot.1 = aag.subject) (hasid : aag.asidAbs asid = aag.subject)
+    (hu : UserPml4 (ucast 9 (getPml4Index vaddr))) (hown : aag.objAbs p = aag.subject) (hal4 : p.toNat % 4096 = 0)
+    (hfit : p.toNat + 4096 ≤ 2 ^ 64)
+    (hc0 : capsOfState σ ctSlot = some (.archObjectCap (.pageDirectoryCap p (some (asid, vaddr))))) {y : Unit × State Z}
+    (h : y ∈ ((performPageDirectoryInvocation (.pageDirectoryUnmap (.archObjectCap (.pageDirectoryCap p (some (asid, vaddr)))) ctSlot) : SMonad Z Unit) σ).1) :
+    Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+  simp only [performPageDirectoryInvocation] at h
+  obtain ⟨⟨u2, s2⟩, h3, h4⟩ := bind_mem h
+  have P1 := unmapPd_piv (pd := p) hp hal hra hasid hu h3
+  obtain ⟨⟨u3, s3⟩, h5, h6⟩ := bind_mem h4
+  have hs3 : s3 = s2 := (Prod.mk.inj (pure_mem h5)).2
+  have hu3 := (Prod.mk.inj (pure_mem h5)).1
+  subst hu3
+  rw [hs3] at h6
+  obtain ⟨⟨u4, s4⟩, h7, h7'⟩ := bind_mem h6
+  have hs4 : s4 = s2 := (Prod.mk.inj (pure_mem h7)).2
+  have hu4 := (Prod.mk.inj (pure_mem h7)).1
+  subst hu4
+  rw [hs4] at h7'
+  obtain ⟨⟨u1, s1⟩, h8, h2⟩ := bind_mem h7'
+  dsimp only at h8
+  rw [show pdBits = ptBits from rfl] at h8
+  have PL := clearLoop (Tab := fun _ => True) (p := p) (S := fun q => storePde q .invalidPDE)
+    (fun q hq => unmap_slots (by omega) hfit hq)
+    (fun q h1 h2 s hs' _ y hy => by
+      obtain ⟨t, hk', e⟩ := storePde_mem hy
+      have hb : q &&& ~~~mask pdBits = p := slot_in_table hal4 hfit h1 h2
+      rw [hb] at hk'
+      exact ⟨storePde_step hs' hb hk' hown hy, trivial⟩) P1.pas trivial h8
+  have PS := P1.then PL.1
+  have hcs1 : capsOfState s1 ctSlot = some (.archObjectCap (.pageDirectoryCap p (some (asid, vaddr)))) := by
+    rw [PS.ks.2.2 ctSlot]; exact hc0
+  obtain ⟨⟨c1, s5⟩, h9, h10⟩ := bind_mem h2
+  unfold NonDet.liftM at h9
+  obtain ⟨⟨c0, s6⟩, hg, hr⟩ := bind_mem h9
+  obtain ⟨hc0', e0⟩ := getCap_memC hg
+  dsimp only at hc0' e0
+  rw [hcs1] at hc0'
+  have hc0'' := (Option.some.inj hc0').symm
+  subst hc0''
+  have e3 := pure_mem hr
+  obtain ⟨hc1, hs5⟩ := Prod.mk.inj e3
+  have hs5' : s5 = s1 := hs5.trans e0
+  rw [hs5'] at h10
+  dsimp only at h10
+  rw [hc1] at h10
+  dsimp only [Cap.theArchCap, updateMapData] at h10
+  have hpol := capPolicy_remap PS.pas hs hcs1 (c := .archObjectCap (.pageDirectoryCap p none))
+    (fun o ho => by simpa [objRefsAc, archObjRefsAc, aobjRef] using ho)
+    (fun a ha => by simpa [capAuthConferred, archCapAuthConferred] using ha) (fun o ho => by simp [untypedRange] at ho)
+    (fun r r' => by simp) (fun f l o => by simp) (by simp [capIrqsControlled])
+    (fun ar a hc ha => by
+      cases hc
+      simp [acapAsid] at ha)
+  obtain ⟨I2, P2, -⟩ := setCap_step PS.pas hs hpol h10
+  exact ⟨Integrity.trans PS.int I2, P2⟩
+
+set_option maxHeartbeats 1600000 in
+/-- **`performPdptInvocation` (unmap)** of a mapped PDPT the subject owns keeps `Integrity` and `PasRefined`: `unmapPdpt`, every slot of the table is cleared, the cap's mapping
+data is cleared. Premises: the table is the subject's and 4 KiB aligned, the cap in the slot is the mapped cap, its ASID is the subject's and its address is in the
+user half. -/
+theorem pdptUnmap_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ) (hal : VsAligned σ) (hra : RootAlignedA σ) {ctSlot : CslotPtr} {p : ObjRef}
+    {asid : Asid} {vaddr : VSpaceRef} (hs : aag.objAbs ctSlot.1 = aag.subject) (hasid : aag.asidAbs asid = aag.subject)
+    (hu : UserPml4 (ucast 9 (getPml4Index vaddr))) (hown : aag.objAbs p = aag.subject) (hal4 : p.toNat % 4096 = 0)
+    (hfit : p.toNat + 4096 ≤ 2 ^ 64)
+    (hc0 : capsOfState σ ctSlot = some (.archObjectCap (.pdPointerTableCap p (some (asid, vaddr))))) {y : Unit × State Z}
+    (h : y ∈ ((performPdptInvocation (.pdptUnmap (.archObjectCap (.pdPointerTableCap p (some (asid, vaddr)))) ctSlot) : SMonad Z Unit) σ).1) :
+    Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+  simp only [performPdptInvocation] at h
+  obtain ⟨⟨u2, s2⟩, h3, h4⟩ := bind_mem h
+  have P1 := unmapPdpt_piv (pdpt := p) hp hra hasid hu h3
+  obtain ⟨⟨u3, s3⟩, h5, h6⟩ := bind_mem h4
+  have hs3 : s3 = s2 := (Prod.mk.inj (pure_mem h5)).2
+  have hu3 := (Prod.mk.inj (pure_mem h5)).1
+  subst hu3
+  rw [hs3] at h6
+  obtain ⟨⟨u4, s4⟩, h7, h7'⟩ := bind_mem h6
+  have hs4 : s4 = s2 := (Prod.mk.inj (pure_mem h7)).2
+  have hu4 := (Prod.mk.inj (pure_mem h7)).1
+  subst hu4
+  rw [hs4] at h7'
+  obtain ⟨⟨u1, s1⟩, h8, h2⟩ := bind_mem h7'
+  dsimp only at h8
+  rw [show pdptBits = ptBits from rfl] at h8
+  have PL := clearLoop (Tab := fun _ => True) (p := p) (S := fun q => storePdpte q .invalidPDPTE)
+    (fun q hq => unmap_slots (by omega) hfit hq)
+    (fun q h1 h2 s hs' _ y hy => by
+      obtain ⟨t, hk', e⟩ := storePdpte_mem hy
+      have hb : q &&& ~~~mask pdptBits = p := slot_in_table hal4 hfit h1 h2
+      rw [hb] at hk'
+      exact ⟨storePdpte_step hs' hb hk' hown hy, trivial⟩) P1.pas trivial h8
+  have PS := P1.then PL.1
+  have hcs1 : capsOfState s1 ctSlot = some (.archObjectCap (.pdPointerTableCap p (some (asid, vaddr)))) := by
+    rw [PS.ks.2.2 ctSlot]; exact hc0
+  obtain ⟨⟨c1, s5⟩, h9, h10⟩ := bind_mem h2
+  unfold NonDet.liftM at h9
+  obtain ⟨⟨c0, s6⟩, hg, hr⟩ := bind_mem h9
+  obtain ⟨hc0', e0⟩ := getCap_memC hg
+  dsimp only at hc0' e0
+  rw [hcs1] at hc0'
+  have hc0'' := (Option.some.inj hc0').symm
+  subst hc0''
+  have e3 := pure_mem hr
+  obtain ⟨hc1, hs5⟩ := Prod.mk.inj e3
+  have hs5' : s5 = s1 := hs5.trans e0
+  rw [hs5'] at h10
+  dsimp only at h10
+  rw [hc1] at h10
+  dsimp only [Cap.theArchCap, updateMapData] at h10
+  have hpol := capPolicy_remap PS.pas hs hcs1 (c := .archObjectCap (.pdPointerTableCap p none))
+    (fun o ho => by simpa [objRefsAc, archObjRefsAc, aobjRef] using ho)
+    (fun a ha => by simpa [capAuthConferred, archCapAuthConferred] using ha) (fun o ho => by simp [untypedRange] at ho)
+    (fun r r' => by simp) (fun f l o => by simp) (by simp [capIrqsControlled])
+    (fun ar a hc ha => by
+      cases hc
+      simp [acapAsid] at ha)
+  obtain ⟨I2, P2, -⟩ := setCap_step PS.pas hs hpol h10
+  exact ⟨Integrity.trans PS.int I2, P2⟩
 
 end
 
