@@ -59,6 +59,114 @@ theorem PasRefined.of_vsLeaf {σ σ' : State Z} {p : ObjRef} {ko ko' : KernelObj
     · rw [hk, Function.update_of_ne hpp] at hf
       exact ⟨f, hf, he⟩
 
+/-- Replacing a subject-owned VSpace object by one with no more reach, whose new frame edges are in the policy. -/
+theorem growStep {σ σ' : State Z} (hp : PasRefined aag σ) {b : ObjRef} {ko ko' : KernelObject} (hold : σ.kheap b = some ko)
+    (hown : aag.objAbs b = aag.subject) (h : VsObjReach ko ko')
+    (hedge : ∀ x ∈ VsEdge ko', x ∈ VsEdge ko ∨ (aag.objAbs b, x.2, aag.objAbs x.1) ∈ aag.policy)
+    (he : σ' = updHeap σ b ko') : PIVS aag σ σ' := by
+  subst he
+  exact ⟨Integrity.of_ownedUpd σ b ko' hown, hp.of_vsLeaf hold rfl rfl rfl rfl h hedge, KS.of_vsUpd hold h⟩
+
+/-- **A PTE written into a subject-owned page table** (leaf: no reach change); the frame it maps is covered by the policy (`hnew`). -/
+theorem storePte_map_step {s : State Z} (hp : PasRefined aag s) {slot b : ObjRef} (hb : slot &&& ~~~(mask ptBits) = b)
+    {f : BitVec 9 → PTE} (hk : s.kheap b = some (.archObj (.pageTable f))) (hown : aag.objAbs b = aag.subject) {e : PTE}
+    (hnew : ∀ fr at' r', e = .smallPagePTE fr at' r' → ∀ o ∈ ptrRange (ptrFromPAddr fr) 12, ∀ a ∈ vspaceCapRightsToAuth r',
+      (aag.objAbs b, a, aag.objAbs o) ∈ aag.policy)
+    {x : Unit × State Z} (hx : x ∈ ((storePte slot e : SMonad Z Unit) s).1) : PIVS aag s x.2 := by
+  obtain ⟨t, hk', ex⟩ := storePte_mem hx
+  rw [hb] at hk' ex
+  obtain rfl : f = t := by simpa using hk.symm.trans hk'
+  rw [ex]
+  refine growStep hp hk hown ⟨⟨by simp [IsVsObj], by simp [IsVsObj]⟩, fun q hq => by simp [VsTable] at hq,
+    fun r hr => by simp [PoolEnt] at hr, fun f' f0 h1 h2 => by simp at h1 h2, fun f' h => by simp at h⟩ ?_ rfl
+  rintro x (⟨r, hr, -⟩ | ⟨q, hq, -⟩ | ⟨q, n, r, hf, hm, ha⟩)
+  · simp [PoolEnt] at hr
+  · simp [VsTable] at hq
+  · obtain ⟨i, fr, at', hi, hq, hn⟩ := hf
+    by_cases hid : i = ucast 9 ((slot &&& mask ptBits) >>> wordSizeBits)
+    · subst hid
+      rw [Function.update_self] at hi
+      subst hq; subst hn
+      exact Or.inr (hnew fr at' r hi _ hm _ ha)
+    · rw [Function.update_of_ne hid] at hi
+      exact Or.inl (Or.inr (Or.inr ⟨q, n, r, ⟨i, fr, at', hi, hq, hn⟩, hm, ha⟩))
+
+/-- **A PDE written into a subject-owned page directory** (leaf: it is not a table link); the frame it maps is covered by the policy (`hnew`). -/
+theorem storePde_map_step {s : State Z} (hp : PasRefined aag s) {slot b : ObjRef} (hb : slot &&& ~~~(mask pdBits) = b)
+    {f : BitVec 9 → PDE} (hk : s.kheap b = some (.archObj (.pageDirectory f))) (hown : aag.objAbs b = aag.subject) {e : PDE}
+    (hleaf : ∀ t at' r, e ≠ .pageTablePDE t at' r)
+    (hnew : ∀ fr at' r', e = .largePagePDE fr at' r' → ∀ o ∈ ptrRange (ptrFromPAddr fr) 21, ∀ a ∈ vspaceCapRightsToAuth r',
+      (aag.objAbs b, a, aag.objAbs o) ∈ aag.policy)
+    {x : Unit × State Z} (hx : x ∈ ((storePde slot e : SMonad Z Unit) s).1) : PIVS aag s x.2 := by
+  obtain ⟨t, hk', ex⟩ := storePde_mem hx
+  rw [hb] at hk' ex
+  obtain rfl : f = t := by simpa using hk.symm.trans hk'
+  rw [ex]
+  refine growStep hp hk hown ⟨⟨by simp [IsVsObj], by simp [IsVsObj]⟩, fun q hq => ?_,
+    fun r hr => by simp [PoolEnt] at hr, fun f' f0 h1 h2 => by simp at h1 h2, fun f' h => by simp at h⟩ ?_ rfl
+  · obtain ⟨i, t', at', r, hi, hq'⟩ := hq
+    by_cases hid : i = ucast 9 ((slot &&& mask pdBits) >>> wordSizeBits)
+    · subst hid
+      rw [Function.update_self] at hi
+      exact absurd hi (hleaf _ _ _)
+    · rw [Function.update_of_ne hid] at hi
+      exact ⟨i, t', at', r, hi, hq'⟩
+  rintro x (⟨r, hr, -⟩ | ⟨q, hq, e1⟩ | ⟨q, n, r, hf, hm, ha⟩)
+  · simp [PoolEnt] at hr
+  · obtain ⟨i, t', at', r, hi, hq'⟩ := hq
+    by_cases hid : i = ucast 9 ((slot &&& mask pdBits) >>> wordSizeBits)
+    · subst hid
+      rw [Function.update_self] at hi
+      exact absurd hi (hleaf _ _ _)
+    · rw [Function.update_of_ne hid] at hi
+      exact Or.inl (Or.inr (Or.inl ⟨q, ⟨i, t', at', r, hi, hq'⟩, e1⟩))
+  · obtain ⟨i, fr, at', hi, hq, hn⟩ := hf
+    by_cases hid : i = ucast 9 ((slot &&& mask pdBits) >>> wordSizeBits)
+    · subst hid
+      rw [Function.update_self] at hi
+      subst hq; subst hn
+      exact Or.inr (hnew fr at' r hi _ hm _ ha)
+    · rw [Function.update_of_ne hid] at hi
+      exact Or.inl (Or.inr (Or.inr ⟨q, n, r, ⟨i, fr, at', hi, hq, hn⟩, hm, ha⟩))
+
+/-- **A PDPTE written into a subject-owned pd pointer table** (leaf: it is not a table link); the frame it maps is covered by the policy (`hnew`). -/
+theorem storePdpte_map_step {s : State Z} (hp : PasRefined aag s) {slot b : ObjRef} (hb : slot &&& ~~~(mask pdptBits) = b)
+    {f : BitVec 9 → PDPTE} (hk : s.kheap b = some (.archObj (.pdPointerTable f))) (hown : aag.objAbs b = aag.subject) {e : PDPTE}
+    (hleaf : ∀ t at' r, e ≠ .pageDirectoryPDPTE t at' r)
+    (hnew : ∀ fr at' r', e = .hugePagePDPTE fr at' r' → ∀ o ∈ ptrRange (ptrFromPAddr fr) 30, ∀ a ∈ vspaceCapRightsToAuth r',
+      (aag.objAbs b, a, aag.objAbs o) ∈ aag.policy)
+    {x : Unit × State Z} (hx : x ∈ ((storePdpte slot e : SMonad Z Unit) s).1) : PIVS aag s x.2 := by
+  obtain ⟨t, hk', ex⟩ := storePdpte_mem hx
+  rw [hb] at hk' ex
+  obtain rfl : f = t := by simpa using hk.symm.trans hk'
+  rw [ex]
+  refine growStep hp hk hown ⟨⟨by simp [IsVsObj], by simp [IsVsObj]⟩, fun q hq => ?_,
+    fun r hr => by simp [PoolEnt] at hr, fun f' f0 h1 h2 => by simp at h1 h2, fun f' h => by simp at h⟩ ?_ rfl
+  · obtain ⟨i, t', at', r, hi, hq'⟩ := hq
+    by_cases hid : i = ucast 9 ((slot &&& mask pdptBits) >>> wordSizeBits)
+    · subst hid
+      rw [Function.update_self] at hi
+      exact absurd hi (hleaf _ _ _)
+    · rw [Function.update_of_ne hid] at hi
+      exact ⟨i, t', at', r, hi, hq'⟩
+  rintro x (⟨r, hr, -⟩ | ⟨q, hq, e1⟩ | ⟨q, n, r, hf, hm, ha⟩)
+  · simp [PoolEnt] at hr
+  · obtain ⟨i, t', at', r, hi, hq'⟩ := hq
+    by_cases hid : i = ucast 9 ((slot &&& mask pdptBits) >>> wordSizeBits)
+    · subst hid
+      rw [Function.update_self] at hi
+      exact absurd hi (hleaf _ _ _)
+    · rw [Function.update_of_ne hid] at hi
+      exact Or.inl (Or.inr (Or.inl ⟨q, ⟨i, t', at', r, hi, hq'⟩, e1⟩))
+  · obtain ⟨i, fr, at', hi, hq, hn⟩ := hf
+    by_cases hid : i = ucast 9 ((slot &&& mask pdptBits) >>> wordSizeBits)
+    · subst hid
+      rw [Function.update_self] at hi
+      subst hq; subst hn
+      exact Or.inr (hnew fr at' r hi _ hm _ ha)
+    · rw [Function.update_of_ne hid] at hi
+      exact Or.inl (Or.inr (Or.inr ⟨q, n, r, ⟨i, fr, at', hi, hq, hn⟩, hm, ha⟩))
+
 end
 
 end Fl4Proofs.P4
