@@ -61,7 +61,9 @@ theorem readScReleased_eq (p : ObjRef) (t : State Unit) : readScReleased p t = r
   | none => simp [relF, hk, bind, ReaderT.bind, Option.bind, Lookup.ofail, Lookup.oreturn, Lookup.oassert, Lookup.asks, pure, ReaderT.pure]
   | some ko =>
     cases ko <;> simp [relF, hk, bind, ReaderT.bind, Option.bind, Lookup.ofail, Lookup.oreturn, Lookup.oassert, Lookup.asks, pure, ReaderT.pure]
-    all_goals (trace_state; sorry)
+    rename_i sc n
+    by_cases h : scActive sc = true <;> by_cases h2 : sc.scRefills = [] <;>
+      simp [h, h2, hk, ReaderT.bind, bind, Option.bind, Lookup.oreturn, Lookup.ofail, Lookup.asks, pure, ReaderT.pure]
 
 theorem getScReleased_sim {s s' : State Unit} {p : ObjRef} (hk : s.kheap p = s'.kheap p) (hct : s.curTime = s'.curTime) :
     NdSim (getScReleased p : SMonad Unit Bool) s s' := by

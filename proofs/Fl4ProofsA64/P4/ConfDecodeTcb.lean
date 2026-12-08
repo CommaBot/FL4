@@ -43,7 +43,57 @@ theorem checkPrio_sim (aag : PASA L) (l : L) {s s' : State Unit} (hI : ReadsEqui
     (newPrio : Data) {auth : ObjRef} (hauth : aag.canRead auth) : NdSimE (checkPrio newPrio auth : SEMonad Unit Unit) s s' := by
   unfold checkPrio
   refine NdSimE.bind (NdSimE.liftE (threadGet_sim (kheap_eq_of_obs hI hA (Or.inl hauth)))) (fun _ _ => ?_)
-  nd_fin
+  exact NdSimE.whenE fun _ => NdSimE.throwError _ s s'
+
+
+variable {aag : PASA L} {l : L} {s s' : State Unit} {t : ObjRef} {excs : List (Cap × CslotPtr)}
+
+theorem decodeReadRegisters_sim (hI : ReadsEquiv aag s s') (data : List Data) :
+    NdSimE (decodeReadRegisters data (.threadCap t) : SEMonad Unit TcbInvocation) s s' := by
+  unfold decodeReadRegisters
+  rcases data with _ | ⟨f, _ | ⟨n, rest⟩⟩ <;> try exact NdSimE.throwError _ s s'
+  refine NdSimE.bind (rangeCheck_sim _ _ _) (fun _ _ => ?_)
+  nd_ret
+  refine NdSimE.bind (NdSimE.liftE (NdSim.gets hI.curThread)) (fun _ _ => ?_)
+  nd_when
+  exact NdSimE.returnOk _ s s'
+
+theorem decodeWriteRegisters_sim (hI : ReadsEquiv aag s s') (data : List Data) :
+    NdSimE (decodeWriteRegisters data (.threadCap t) : SEMonad Unit TcbInvocation) s s' := by
+  unfold decodeWriteRegisters
+  rcases data with _ | ⟨f, _ | ⟨n, rest⟩⟩ <;> try exact NdSimE.throwError _ s s'
+  nd_when
+  nd_ret
+  refine NdSimE.bind (NdSimE.liftE (NdSim.gets hI.curThread)) (fun _ _ => ?_)
+  nd_when
+  exact NdSimE.returnOk _ s s'
+
+theorem decodeCopyRegisters_sim (data : List Data) (extraCaps : List Cap) :
+    NdSimE (decodeCopyRegisters data (.threadCap t) extraCaps : SEMonad Unit TcbInvocation) s s' := by
+  unfold decodeCopyRegisters
+  rcases data with _ | ⟨f, rest⟩
+  · exact NdSimE.throwError _ s s'
+  · nd_ret; nd_ret; nd_ret; nd_ret
+    nd_when
+    refine NdSimE.bind ?_ (fun _ _ => ?_)
+    · split <;> nd_fin
+    · nd_ret
+      exact NdSimE.returnOk _ s s'
+
+theorem decodeSetPriority_sim (hp : PasRefined aag s) (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
+    (hr : TcbDec aag s s' t excs) (args : List Data) (slot : CslotPtr) :
+    NdSimE (decodeSetPriority args (.threadCap t) slot excs : SEMonad Unit TcbInvocation) s s' := by
+  unfold decodeSetPriority
+  refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ hm => ?_)
+  have hl := (whenE_throw_ok hm).1
+  nd_ret
+  have hex := hr.exs _ (the_getElem_mem excs 0 (by omega))
+  refine NdSimE.bind ?_ (fun auth ha => ?_)
+  · split <;> nd_fin
+  · have hc := match_thread ha
+    rw [hc] at hex
+    refine NdSimE.bind (checkPrio_sim aag l hI hA _ (heldThread_read hp hex.1 hex.2)) (fun _ _ => ?_)
+    exact NdSimE.returnOk _ s s'
 
 end
 
