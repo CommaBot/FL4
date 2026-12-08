@@ -54,6 +54,60 @@ theorem bindNotification_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : Read
   obtain rfl : x0 = y0 := by simpa using e
   exact write2_equiv W1.1 W1.2 tcb (NonArch.tcb _) (NonArch.tcb _) (fun _ => rfl)
 
+
+theorem unbindNotification_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    {tcb : ObjRef} (hs : aag.objAbs tcb = aag.subject) {x y : Unit × State Unit}
+    (hx : x ∈ ((unbindNotification tcb : SMonad Unit Unit) s).1) (hy : y ∈ ((unbindNotification tcb : SMonad Unit Unit) t).1) :
+    ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  unfold unbindNotification at hx hy
+  obtain ⟨⟨no, s1⟩, hy1, h1⟩ := bind_mem hx
+  obtain ⟨⟨no', t1⟩, hy1', h1'⟩ := bind_mem hy
+  unfold getTcbObjRef at hy1 hy1'
+  obtain ⟨x0, hkx0, e1⟩ := threadGet_memT hy1
+  obtain ⟨y0, hky0, e1'⟩ := threadGet_memT hy1'
+  have e1a : no = x0.tcbBoundNotification ∧ s1 = s := Prod.mk.inj e1
+  have e1b : no' = y0.tcbBoundNotification ∧ t1 = t := Prod.mk.inj e1'
+  obtain ⟨rfl, rfl⟩ := e1a
+  obtain ⟨rfl, rfl⟩ := e1b
+  have e := kheap_eq_of_obs hI hA (Or.inl (canRead_of_owned hs) : aag.canRead tcb ∨ aag.canAffect l tcb)
+  rw [hkx0, hky0] at e
+  obtain rfl : x0 = y0 := by simpa using e
+  cases hb : x0.tcbBoundNotification with
+  | none =>
+    rw [hb] at h1 h1'
+    have ex : x = ((), s1) := h1
+    have ey : y = ((), t1) := h1'
+    rw [ex, ey]
+    exact ⟨hI, hA⟩
+  | some n =>
+    rw [hb] at h1 h1'
+    obtain ⟨⟨u2, s2⟩, hy2, h2⟩ := bind_mem h1
+    obtain ⟨⟨u2', t2⟩, hy2', h2'⟩ := bind_mem h1'
+    obtain ⟨ntf, hk, e2⟩ := setNtfnBound_mem hy2
+    obtain ⟨ntf', hk', e2'⟩ := setNtfnBound_mem hy2'
+    have hs2 : s2 = updHeap s1 n (.notification { ntf with ntfnBoundTcb := none }) := (Prod.mk.inj e2).2
+    have ht2 : t2 = updHeap t1 n (.notification { ntf' with ntfnBoundTcb := none }) := (Prod.mk.inj e2').2
+    subst hs2 ht2
+    unfold setTcbObjRef at h2 h2'
+    obtain ⟨z0, hkz, rfl⟩ := threadSet_memT h2
+    obtain ⟨w0, hkw, rfl⟩ := threadSet_memT h2'
+    have W1 := write2_equiv hI hA n (NonArch.notification { ntf with ntfnBoundTcb := none })
+      (NonArch.notification { ntf' with ntfnBoundTcb := none }) fun h => by
+        have e := kheap_eq_of_obs hI hA h
+        rw [hk, hk'] at e
+        simp only [Option.some.injEq, KernelObject.notification.injEq] at e
+        rw [e]
+    have hne : tcb ≠ n := fun e => by
+      subst e
+      simp [updHeap, Function.update_self] at hkz
+    have hz : s1.kheap tcb = some (.tcb z0) := by simpa [updHeap, Function.update_of_ne hne] using hkz
+    have hw : t1.kheap tcb = some (.tcb w0) := by simpa [updHeap, Function.update_of_ne hne] using hkw
+    rw [hkx0] at hz
+    rw [hky0] at hw
+    obtain rfl : z0 = x0 := by simpa using hz.symm
+    obtain rfl : w0 = z0 := by simpa using hw.symm
+    exact write2_equiv W1.1 W1.2 tcb (NonArch.tcb _) (NonArch.tcb _) (fun _ => rfl)
+
 end
 
 end Fl4ProofsA64.P4
