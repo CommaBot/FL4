@@ -3,14 +3,14 @@ P4 (DESIGN.md §9), confidentiality **C10-D1c, `ConfWitDecBridge`: the decode br
 
 The state `wdb_S` is P3's rich entry world (`rich_jStage3EntryA`), lifted to `DetExt`. Its root CNode holds an unmapped large frame cap
 (slot 58), a VCPU cap (59) and a thread cap (63). Four decodes succeed and each bridge gives its arm's precondition there:
-Frame unmap (`c7Pre_of_archDecode`), Frame GetAddress (`c8Pre_of_archDecode`), VCPU ReadRegister and VCPU `setTCB`
+Frame unmap (`c7Pre_of_archDecode`), Frame GetAddress (`adv_c8Pre_of_archDecode`), VCPU ReadRegister and VCPU `setTCB`
 (`adv_c9Pre_of_archDecode`). `ArchEntryA (trunc wdb_S)` is instantiated, not assumed.
 
 **Scope.** The policy `wdb_aag` has a single label (every edge allowed). It satisfies `PolicyWfNI`, so this shows only that the bridges'
 premises are jointly satisfiable; it shows no isolation between two domains. The frame cap is unmapped, so the mapped-frame half of the
 `pageUnmap` precondition is empty here. No decode is run through `callKernel`.
-Premises: those of the P3 world (**[P]** `numNodes = 1`, `s2IpaBits = 40`; `MIN_BUDGET ≤ sl`, `r` the global page table, any `Arch Unit`),
-and **[P]** `SmcOne` (the `c8Pre` bridge asks it for every arm; not shown satisfiable here). No [J]/[W].
+Premises: those of the P3 world (**[P]** `numNodes = 1`, `s2IpaBits = 40`; `MIN_BUDGET ≤ sl`, `r` the global page table, any `Arch Unit`).
+No SMC call is decoded, so `SmcOne` is not assumed. No [J]/[W].
 -/
 import Fl4ProofsA64.P4.ConfArchDecVcpu
 import Fl4ProofsA64.P3.A64WitRichStage3A
@@ -143,7 +143,7 @@ theorem wdb_decSet : wdb_Dec now mt sl uw .armVCPUSetTCB [] 59 (.vcpuCap wdb_vcp
 /-- **The decode bridges' premises are jointly satisfiable**: four decodes succeed at one state and each arm's precondition holds. -/
 theorem wdb_joint_witness (ar : machine.Arch Unit) (r : U64) (h1 : fl4A64Platform.numNodes = 1) (hsl : MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = armGlobalPtPtr) (hI : fl4A64Platform.s2IpaBits = 40)
-    (smcR : EightTuple Word → EightTuple Word) (hsmc : ∀ args, SmcOne smcR args (wdb_S now mt sl uw)) :
+    (smcR : EightTuple Word → EightTuple Word) :
     let σ := wdb_S now mt sl uw
     let st := σ.interruptStates irqVTimerEvent
     let n := σ.archState.armGicvcpuNumlistregs
@@ -172,7 +172,7 @@ theorem wdb_joint_witness (ar : machine.Arch Unit) (r : U64) (h1 : fl4A64Platfor
   have ds := wdb_decSet now mt sl uw
   refine ⟨wdb_wfNI, hp, E, ⟨du, _, rfl, ?_⟩, ⟨da, _, rfl, ?_⟩, ⟨dr, _, rfl, ?_⟩, ⟨ds, _, rfl, ?_⟩⟩
   · exact c7Pre_of_archDecode () E hI wdb_wfNI hp rfl (cap := wdb_frame) trivial (wdb_heldFrame now mt sl uw) noex du rfl
-  · exact c8Pre_of_archDecode hsmc (i := .invokePage (.pageGetAddr wdb_frame.acapObj)) rfl
+  · exact adv_c8Pre_of_archDecode (smcR := smcR) (σ := σ) (i := .invokePage (.pageGetAddr wdb_frame.acapObj)) (fun _ h => by cases h) rfl
   · exact adv_c9Pre_of_archDecode E hp (wdb_heldVcpu now mt sl uw) noex dr rfl rfl rfl
   · exact adv_c9Pre_of_archDecode E hp (wdb_heldVcpu now mt sl uw) tex ds rfl rfl rfl
 

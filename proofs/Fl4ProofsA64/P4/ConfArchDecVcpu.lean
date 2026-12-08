@@ -3,7 +3,7 @@ P4 (DESIGN.md §9), confidentiality **C10-D1a/b: the VCPU decode bridge for all 
 
 `adv_vcpuAt_of_entry`: a held VCPU cap names a VCPU object, from the entry record (the slot's cap is the FL4 `.Vcpu` cap, `slotCapRel`;
 `VcpuCoreA.cap` and `VcpuCoreA.obj`). `adv_c9Pre_of_archDecode`: every `c9Pre` arm of a successful architecture decode through a held
-VCPU cap, `setTCB` included (its thread is the extra thread cap's; the old links are the subject's by `PasRefined`).
+VCPU cap, `setTCB` included (its thread is the extra thread cap's; the old links are the subject's by `PasRefined`). `adv_c8Pre_of_archDecode`: `SmcOne` only for SMC.
 
 The record has no current VCPU (`curVcpuNone`), so the `setTCB` precondition is at `cv = none` only.
 Premises: **[P] `ArchEntryA (trunc σ)`** (as the `c7Pre` bridge); `PasRefined`; the invoked and extra caps are held by the subject;
@@ -117,6 +117,13 @@ theorem adv_c9Pre_of_archDecode {σ s' : State DetExt} (E : ArchEntryA (trunc σ
     exact canRead_of_owned (hu.tcb_vcpu_owned (t := t) (tc := x) ot hk hv)
   · intro g q hk hq
     exact canRead_of_owned (hu.vcpu_tcb_owned' (vc := vr) (v := g) ov hk hq)
+
+/-- **The `c8Pre` arms**, with `SmcOne` asked of the SMC call only. -/
+theorem adv_c8Pre_of_archDecode {smcR : EightTuple Word → EightTuple Word} {σ : State DetExt} {i : ArchInvocation} {P : State DetExt → Prop}
+    (hsmc : ∀ args, i = .invokeSMCCall (.smcCall args) → SmcOne smcR args σ) (hP : c8Pre smcR (.invokeArchObject i) = some P) : P σ := by
+  unfold c8Pre at hP
+  split at hP <;> rename_i heq <;> first | (cases hP; done) | (obtain rfl := Option.some.inj hP)
+  all_goals first | trivial | (cases heq; exact hsmc _ rfl)
 
 end
 
