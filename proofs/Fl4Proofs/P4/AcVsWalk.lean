@@ -369,6 +369,66 @@ theorem getPte_at {σ : State Z} {v i : ObjRef} (hv : v.toNat % 4096 = 0) (hi : 
   dsimp only
   rw [slot_off (b := ptBits) rfl hv hi]
 
+/-- One step of the walk, from a table of the subject (PML4 → PDPT, PDPT → PD, PD → PT): the next table is reached, aligned, the subject's. -/
+structure WalkAt (aag : PASX L) (σ : State Z) (t : ObjRef) : Prop where
+  reach : VsReach σ t
+  al : t.toNat % 4096 = 0
+  own : aag.objAbs t = aag.subject
+
+theorem WalkAt.step {σ : State Z} (hp : PasRefined aag σ) (hal : VsAligned σ) {q : ObjRef} (hq : WalkAt aag σ q)
+    {ko : KernelObject} {p : ObjRef} (hk : σ.kheap q = some ko) (ht : VsTable ko p) : WalkAt aag σ p :=
+  ⟨(owned_child hp hq.reach hk ht hq.own).1, hal q ko p hk ht, (owned_child hp hq.reach hk ht hq.own).2⟩
+
+theorem returnOk_bind_mem {ε α β : Type} {a : α} {f : α → NonDetE (State Z) ε β} {σ : State Z}
+    {y : Except ε β × State Z} (h : y ∈ ((NonDetE.returnOk a >>= f : NonDetE (State Z) ε β) σ).1) :
+    y ∈ ((f a) σ).1 := by
+  rcases bindE_mem h with ⟨a', s', h1, h2⟩ | ⟨e, s', h1, rfl⟩
+  · obtain ⟨hae, hs⟩ := Prod.mk.inj (returnOkE_mem h1)
+    have ha : a' = a := Except.ok.inj hae
+    subst ha
+    subst hs
+    exact h2
+  · exact absurd (returnOkE_mem h1) (by intro e; cases e)
+
+/-- **`lookupPdptSlot` from a walked PML4**: the PDPT it names is walked. -/
+theorem lookupPdptSlot_walk {σ : State Z} (hp : PasRefined aag σ) (hal : VsAligned σ) {v vptr : ObjRef}
+    (hv : WalkAt aag σ v) (hu : UserPml4 (ucast 9 (getPml4Index vptr)))
+    {y : Except LookupFailure ObjRef × State Z} (h : y ∈ ((lookupPdptSlot v vptr : LFMonad Z ObjRef) σ).1) :
+    y.2 = σ ∧ ∀ slot, y.1 = .ok slot → ∃ t, slot = t + (getPdptIndex vptr <<< wordSizeBits) ∧ WalkAt aag σ t := by
+  unfold lookupPdptSlot at h
+  rcases bindE_mem h with ⟨a1, s1, h1, h2⟩ | ⟨e, s1, h1, rfl⟩
+  · obtain ⟨hae, hs1⟩ := Prod.mk.inj (returnOkE_mem h1)
+    have ha1 : a1 = lookupPml4Slot v vptr := Except.ok.inj hae
+    subst ha1
+    subst hs1
+    rcases bindE_mem h2 with ⟨a2, s2, h3, h4⟩ | ⟨e, s2, h3, rfl⟩
+    · obtain ⟨pe, s3, h5, e5⟩ := liftE_mem h3
+      obtain ⟨he2, hs2⟩ := Prod.mk.inj e5
+      have he2' := Except.ok.inj he2
+      subst hs2
+      subst he2'
+      have hi : (getPml4Index vptr).toNat < 512 := idx_lt vptr _
+      obtain ⟨hs3, f, hk, hpe⟩ := getPml4e_at (v := v) (i := getPml4Index vptr) hv.al hi h5
+      subst hs3
+      cases a2 with
+      | pdPointerTablePML4E tab at' r =>
+        dsimp only at h4
+        have h4a := returnOk_bind_mem h4
+        have h4b := returnOk_bind_mem h4a
+        have h6 := returnOk_bind_mem h4b
+        have e6 := returnOkE_mem h6
+        rw [e6]
+        refine ⟨rfl, fun slot hs => ?_⟩
+        have hslot : ptrFromPAddr tab + (getPdptIndex vptr <<< wordSizeBits) = slot := Except.ok.inj hs
+        exact ⟨ptrFromPAddr tab, hslot.symm, hv.step hp hal hk ⟨_, tab, at', r, hu, hpe.symm, rfl⟩⟩
+      | invalidPML4E =>
+        have e6 := throwE_mem h4
+        rw [e6]
+        exact ⟨rfl, fun _ h => by cases h⟩
+    · obtain ⟨a, s', -, e'⟩ := liftE_mem h3
+      cases e'
+  · exact absurd (returnOkE_mem h1) (by intro e; cases e)
+
 end
 
 end Fl4Proofs.P4
