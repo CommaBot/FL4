@@ -5,12 +5,13 @@ P4 (DESIGN.md §9), confidentiality **C4, the domain-schedule invocations** (`do
 (not compared) and `domainTime := 0` (the same in both runs), then `rescheduleRequired`, whose explicit outcome needs the scope premise **[S] `NoSwitch`** of C3d (the scheduler action is not `switchThread`).
 `invokeDomainSet` (`setDomain`: ready-queue moves) is not in this module. No `sorry`.
 -/
-import Fl4ProofsA64.P4.ConfInvRecDel
-import Fl4ProofsA64.P4.ConfDonate
+import Fl4ProofsA64.P4.ConfInvCapInsert
+import Fl4ProofsA64.P4.ConfInvSched
 
 namespace Fl4ProofsA64.P4
 
 open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3
+open Fl4ProofsA64.P4.D
 open Classical
 
 noncomputable section
@@ -18,15 +19,15 @@ noncomputable section
 variable {L : Type}
 
 /-- The state with the schedule list replaced. -/
-def dlSt (σ : State Unit) (dl : List (Domain × DomainDuration)) : State Unit := { σ with domainList := dl }
+def dlSt (σ : State DetExt) (dl : List (Domain × DomainDuration)) : State DetExt := { σ with domainList := dl }
 
 /-- The state after `domainSetStart index`'s three field writes. -/
-def dsSt (σ : State Unit) (index : Nat) : State Unit :=
+def dsSt (σ : State DetExt) (index : Nat) : State DetExt :=
   { σ with domainStartIndex := index, domainTime := 0, domainIndex := σ.domainList.length - 2 }
 
 namespace StatesEquivFor
 
-variable {P : ObjRef → Prop} {Q : Irq → Prop} {R : Asid → Prop} {S : Domain → Prop} {s t : State Unit}
+variable {P : ObjRef → Prop} {Q : Irq → Prop} {R : Asid → Prop} {S : Domain → Prop} {s t : State DetExt}
 
 theorem dlSt (h : StatesEquivFor P Q R S s t) (a b : List (Domain × DomainDuration)) :
     StatesEquivFor P Q R S (Fl4ProofsA64.P4.dlSt s a) (Fl4ProofsA64.P4.dlSt t b) where
@@ -60,7 +61,7 @@ theorem dsSt (h : StatesEquivFor P Q R S s t) (i : Nat) :
 
 end StatesEquivFor
 
-theorem ReadsEquiv.dlSt {aag : PASA L} {s t : State Unit} (h : ReadsEquiv aag s t) (a b : List (Domain × DomainDuration)) :
+theorem ReadsEquiv.dlSt {aag : PASA L} {s t : State DetExt} (h : ReadsEquiv aag s t) (a b : List (Domain × DomainDuration)) :
     ReadsEquiv aag (dlSt s a) (dlSt t b) where
   states := fun P hP => (h.states P hP).dlSt a b
   curThread := h.curThread
@@ -74,12 +75,13 @@ theorem ReadsEquiv.dlSt {aag : PASA L} {s t : State Unit} (h : ReadsEquiv aag s 
   workUnits := h.workUnits
   timeState := h.timeState
   lastMachineTime := h.lastMachineTime
+  irqMasks := h.irqMasks
   releaseQueue := h.releaseQueue
 
-theorem AffectsEquiv.dlSt {aag : PASA L} {l : L} {s t : State Unit} (h : AffectsEquiv aag l s t) (a b : List (Domain × DomainDuration)) :
+theorem AffectsEquiv.dlSt {aag : PASA L} {l : L} {s t : State DetExt} (h : AffectsEquiv aag l s t) (a b : List (Domain × DomainDuration)) :
     AffectsEquiv aag l (dlSt s a) (dlSt t b) := fun hc => StatesEquivFor.dlSt (h hc) a b
 
-theorem ReadsEquiv.dsSt {aag : PASA L} {s t : State Unit} (h : ReadsEquiv aag s t) (i : Nat) :
+theorem ReadsEquiv.dsSt {aag : PASA L} {s t : State DetExt} (h : ReadsEquiv aag s t) (i : Nat) :
     ReadsEquiv aag (dsSt s i) (dsSt t i) where
   states := fun P hP => (h.states P hP).dsSt i
   curThread := h.curThread
@@ -93,23 +95,24 @@ theorem ReadsEquiv.dsSt {aag : PASA L} {s t : State Unit} (h : ReadsEquiv aag s 
   workUnits := h.workUnits
   timeState := h.timeState
   lastMachineTime := h.lastMachineTime
+  irqMasks := h.irqMasks
   releaseQueue := h.releaseQueue
 
-theorem AffectsEquiv.dsSt {aag : PASA L} {l : L} {s t : State Unit} (h : AffectsEquiv aag l s t) (i : Nat) :
+theorem AffectsEquiv.dsSt {aag : PASA L} {l : L} {s t : State DetExt} (h : AffectsEquiv aag l s t) (i : Nat) :
     AffectsEquiv aag l (dsSt s i) (dsSt t i) := fun hc => StatesEquivFor.dsSt (h hc) i
 
-theorem domainScheduleConfigure_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {index : Nat}
-    {domain : Domain} {duration : DomainDuration} {x y : Unit × State Unit}
-    (hx : x ∈ ((domainScheduleConfigure index domain duration : SMonad Unit Unit) s).1)
-    (hy : y ∈ ((domainScheduleConfigure index domain duration : SMonad Unit Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+theorem domainScheduleConfigure_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {index : Nat}
+    {domain : Domain} {duration : DomainDuration} {x y : Unit × State DetExt}
+    (hx : x ∈ ((domainScheduleConfigure index domain duration : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((domainScheduleConfigure index domain duration : SMonad DetExt Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
   have e1 : x = ((), dlSt s (s.domainList.set index (domain, duration))) := hx
   have e2 : y = ((), dlSt t (t.domainList.set index (domain, duration))) := hy
   rw [e1, e2]
   exact ⟨hI.dlSt _ _, hA.dlSt _ _⟩
 
-theorem domainSetStart_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : NoSwitch s)
-    (ht : NoSwitch t) {index : Nat} {x y : Unit × State Unit} (hx : x ∈ ((domainSetStart index : SMonad Unit Unit) s).1)
-    (hy : y ∈ ((domainSetStart index : SMonad Unit Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+theorem domainSetStart_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : NoSwitch s)
+    (ht : NoSwitch t) {index : Nat} {x y : Unit × State DetExt} (hx : x ∈ ((domainSetStart index : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((domainSetStart index : SMonad DetExt Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
   unfold domainSetStart at hx hy
   obtain ⟨y1, hy1, h1⟩ := bind_mem hx
   obtain ⟨z1, hz1, g1⟩ := bind_mem hy
@@ -135,8 +138,8 @@ theorem domainSetStart_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsE
   have ht' : NoSwitch (dsSt t index) := ht
   have ex := rescheduleRequired_eq hs'
   have ey := rescheduleRequired_eq ht'
-  have hxm : x ∈ (rescheduleRequired (Z := Unit) (dsSt s index)).1 := h4
-  have hym : y ∈ (rescheduleRequired (Z := Unit) (dsSt t index)).1 := g4
+  have hxm : x ∈ (rescheduleRequired (Z := DetExt) (dsSt s index)).1 := h4
+  have hym : y ∈ (rescheduleRequired (Z := DetExt) (dsSt t index)).1 := g4
   rw [ex] at hxm
   rw [ey] at hym
   rw [Set.mem_singleton_iff.mp hxm, Set.mem_singleton_iff.mp hym]

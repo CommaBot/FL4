@@ -7,12 +7,12 @@ may differ), the TCB write is `write_same`, `schedulable` agrees (the TCB, its s
 under **[S] `NoSwitch`**. **`archPrepareSetDomain` (VCPU flush, FPU release) is the named premise `[W]` `hArch`**: it is an arch step (C6). No `sorry`.
 -/
 import Fl4ProofsA64.P4.ConfInvDomain
-import Fl4ProofsA64.P4.ConfSwitch
 import Fl4ProofsA64.P3.NtfnSpecA
 
 namespace Fl4ProofsA64.P4
 
 open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3 Fl4ProofsA64.P3.Notif
+open Fl4ProofsA64.P4.D
 open Classical
 
 noncomputable section
@@ -20,7 +20,7 @@ noncomputable section
 variable {L : Type}
 
 /-- **`schedulable` of a readable target agrees in two related states** (the TCB equal, its scheduling context readable, the release queue's membership equal). -/
-theorem schedulable_agree {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {tptr : ObjRef} {x : Tcb}
+theorem schedulable_agree {aag : PASA L} {l : L} {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {tptr : ObjRef} {x : Tcb}
     (hrd : aag.canRead tptr) (hs : s.kheap tptr = some (.tcb x)) (ht : t.kheap tptr = some (.tcb x))
     (hsc : ∀ sc, x.tcbSchedContext = some sc → aag.canRead sc) : schedulable tptr s = schedulable tptr t := by
   have hm := releaseQueue_mem_equiv hI hrd
@@ -33,9 +33,9 @@ theorem schedulable_agree {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsE
     simp [optPred, optMapSome, optMap, tcbsOf, tcbsOfKh, scsOf, scsOfKh, Fl4SpecA64.tcbOf, Fl4SpecA64.scOf, hs, ht, hx, hm, e]
 
 /-- The last step of `setDomain`: `when (tptr = cur) rescheduleRequired`, with the same `cur` in both runs. -/
-theorem whenResched_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : NoSwitch s) (ht : NoSwitch t)
-    (c tptr : ObjRef) {x y : Unit × State Unit} (hx : x ∈ ((NonDet.when (tptr = c) rescheduleRequired : SMonad Unit Unit) s).1)
-    (hy : y ∈ ((NonDet.when (tptr = c) rescheduleRequired : SMonad Unit Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+theorem whenResched_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : NoSwitch s) (ht : NoSwitch t)
+    (c tptr : ObjRef) {x y : Unit × State DetExt} (hx : x ∈ ((NonDet.when (tptr = c) rescheduleRequired : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((NonDet.when (tptr = c) rescheduleRequired : SMonad DetExt Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
   rcases when_memS hx with ⟨hc, hm⟩ | ⟨hc, e⟩ <;> rcases when_memS hy with ⟨hc', hm'⟩ | ⟨hc', e'⟩
   · rw [rescheduleRequired_eq hs] at hm
     rw [rescheduleRequired_eq ht] at hm'
@@ -46,18 +46,18 @@ theorem whenResched_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEqui
   · rw [e, e']; exact ⟨hI, hA⟩
 
 /-- The part of `setDomain` after the dequeue. -/
-def sdTail (tptr : ObjRef) (newDom : Domain) (c : ObjRef) : SMonad Unit Unit := do
+def sdTail (tptr : ObjRef) (newDom : Domain) (c : ObjRef) : SMonad DetExt Unit := do
   threadSetDomain tptr newDom
   let sched ← NonDet.gets (schedulable tptr)
   NonDet.when sched <| tcbSchedAction tcbSchedEnqueue tptr
   NonDet.when (tptr = c) rescheduleRequired
 
 /-- **The part of `setDomain` after the dequeue.** -/
-theorem setDomainTail_rr (aag : PASA L) (l : L) {σ τ : State Unit} (hI : ReadsEquiv aag σ τ) (hA : AffectsEquiv aag l σ τ) {tptr : ObjRef}
+theorem setDomainTail_rr (aag : PASA L) (l : L) {σ τ : State DetExt} (hI : ReadsEquiv aag σ τ) (hA : AffectsEquiv aag l σ τ) {tptr : ObjRef}
     {newDom : Domain} {x0 : Tcb} (hrd : aag.canRead tptr) (hσ : σ.kheap tptr = some (.tcb x0)) (hτ : τ.kheap tptr = some (.tcb x0))
-    (hsc : ∀ sc, x0.tcbSchedContext = some sc → aag.canRead sc) (hns : NoSwitch σ) (hnt : NoSwitch τ) (c : ObjRef) {x y : Unit × State Unit}
-    (hx : x ∈ ((sdTail tptr newDom c : SMonad Unit Unit) σ).1)
-    (hy : y ∈ ((sdTail tptr newDom c : SMonad Unit Unit) τ).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+    (hsc : ∀ sc, x0.tcbSchedContext = some sc → aag.canRead sc) (hns : NoSwitch σ) (hnt : NoSwitch τ) (c : ObjRef) {x y : Unit × State DetExt}
+    (hx : x ∈ ((sdTail tptr newDom c : SMonad DetExt Unit) σ).1)
+    (hy : y ∈ ((sdTail tptr newDom c : SMonad DetExt Unit) τ).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
   unfold sdTail at hx hy
   obtain ⟨⟨u3, s3⟩, hy3, h3⟩ := bind_mem hx
   obtain ⟨⟨v3, t3⟩, hz3, g3⟩ := bind_mem hy
@@ -96,10 +96,10 @@ theorem setDomainTail_rr (aag : PASA L) (l : L) {σ τ : State Unit} (hI : Reads
   exact whenResched_rr aag l hI5 hA5 hs5 ht5 c tptr h5 g5
 
 /-- **`setDomain` of a readable target respects the equivalence.** -/
-theorem setDomain_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {tptr : ObjRef} {newDom : Domain}
+theorem setDomain_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {tptr : ObjRef} {newDom : Domain}
     {x0 : Tcb} (hrd : aag.canRead tptr) (hs : s.kheap tptr = some (.tcb x0)) (hsc : ∀ sc, x0.tcbSchedContext = some sc → aag.canRead sc)
-    (hns : NoSwitch s) (hnt : NoSwitch t) {x y : Unit × State Unit} (hx : x ∈ ((setDomain tptr newDom : SMonad Unit Unit) s).1)
-    (hy : y ∈ ((setDomain tptr newDom : SMonad Unit Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+    (hns : NoSwitch s) (hnt : NoSwitch t) {x y : Unit × State DetExt} (hx : x ∈ ((setDomain tptr newDom : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((setDomain tptr newDom : SMonad DetExt Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
   have ht : t.kheap tptr = some (.tcb x0) := by
     have e := kheap_eq_of_obs hI hA (Or.inl hrd)
     rw [← e]; exact hs
@@ -121,8 +121,8 @@ theorem setDomain_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv 
   obtain ⟨-, et2⟩ := Prod.mk.inj f2
   subst es2 et2
   obtain ⟨hI2, hA2⟩ := rqMap_equiv hI hA x0.tcbDomain x0.tcbPriority (tcbSchedDequeue tptr)
-  have h3' : x ∈ ((sdTail tptr newDom s.curThread : SMonad Unit Unit) (rqMap s x0.tcbDomain x0.tcbPriority (tcbSchedDequeue tptr))).1 := h2
-  have g3'' : y ∈ ((sdTail tptr newDom t.curThread : SMonad Unit Unit) (rqMap t x0.tcbDomain x0.tcbPriority (tcbSchedDequeue tptr))).1 := g2
+  have h3' : x ∈ ((sdTail tptr newDom s.curThread : SMonad DetExt Unit) (rqMap s x0.tcbDomain x0.tcbPriority (tcbSchedDequeue tptr))).1 := h2
+  have g3'' : y ∈ ((sdTail tptr newDom t.curThread : SMonad DetExt Unit) (rqMap t x0.tcbDomain x0.tcbPriority (tcbSchedDequeue tptr))).1 := g2
   rw [hcur] at g3''
   have g3' := g3''
   exact setDomainTail_rr aag l hI2 hA2 hrd hs ht hsc hns hnt s.curThread h3' g3'

@@ -13,7 +13,7 @@ l4v name → here: `equiv_for` → `EquivFor`; `equiv_machine_state` → `EquivM
 What differs from l4v (all FL4 design clauses, subject to the C2+ stages):
 * **Time is a shared environment input** (Architect ruling 2026-12-07): `ReadsEquiv` requires `curTime`, `consumedTime`,
   `domainTime` (and `curDomain`) to be **equal** in the two runs: the clock is read, not protected, and timing channels are out of
-  scope. `reprogramTimer` is neither compared nor protected; `machineState.timeState` and `lastMachineTime` (which `getCurrentTime` reads and writes) are compared: the machine clock is an environment input the two runs share.
+  scope. `reprogramTimer` is neither compared nor protected; `machineState.timeState` and `lastMachineTime` (which `getCurrentTime` reads and writes) are compared: the machine clock is an environment input the two runs share. So are the `irqMasks` (which `getActiveIRQ` reads: whether a pending interrupt preempts a preemption point is one decision in both runs).
 * **`curSc`** is compared like `curThread` is for the scheduler: equal only when its label is readable (`ReadsEquiv.curSc`), so
   that a run of another label that switches the scheduling context does not break the equivalence for an observer.
 * **The deterministic extension** (`DetExt`: `cdtListInternal`, `workUnitsCompletedInternal`, as l4v's `cdt_list`,
@@ -264,6 +264,8 @@ structure ReadsEquiv (aag : PASA L) (s s' : State Z) : Prop where
   /-- The machine clock (`getCurrentTime` reads and writes both fields): an environment input shared by the two runs. -/
   timeState : s.machineState.timeState = s'.machineState.timeState
   lastMachineTime : s.machineState.lastMachineTime = s'.machineState.lastMachineTime
+  /-- The IRQ masks (`getActiveIRQ` reads them: whether a pending interrupt preempts is the same decision in both runs). -/
+  irqMasks : s.machineState.irqMasks = s'.machineState.irqMasks
   releaseQueue : s.releaseQueue.filter (fun t => decide (SubjectReads aag.policy aag.subject (aag.objAbs t))) =
     s'.releaseQueue.filter (fun t => decide (SubjectReads aag.policy aag.subject (aag.objAbs t)))
 
@@ -287,6 +289,7 @@ theorem ReadsEquiv.refl (aag : PASA L) (s : State Z) : ReadsEquiv aag s s where
   workUnits := rfl
   timeState := rfl
   lastMachineTime := rfl
+  irqMasks := rfl
   releaseQueue := rfl
 
 theorem ReadsEquiv.symm {aag : PASA L} {s s' : State Z} (h : ReadsEquiv aag s s') : ReadsEquiv aag s' s where
@@ -302,6 +305,7 @@ theorem ReadsEquiv.symm {aag : PASA L} {s s' : State Z} (h : ReadsEquiv aag s s'
   workUnits := h.workUnits.symm
   timeState := h.timeState.symm
   lastMachineTime := h.lastMachineTime.symm
+  irqMasks := h.irqMasks.symm
   releaseQueue := h.releaseQueue.symm
 
 theorem ReadsEquiv.trans {aag : PASA L} {s s' s'' : State Z} (h : ReadsEquiv aag s s') (h' : ReadsEquiv aag s' s'') :
@@ -323,6 +327,7 @@ theorem ReadsEquiv.trans {aag : PASA L} {s s' s'' : State Z} (h : ReadsEquiv aag
   workUnits := h.workUnits.trans h'.workUnits
   timeState := h.timeState.trans h'.timeState
   lastMachineTime := h.lastMachineTime.trans h'.lastMachineTime
+  irqMasks := h.irqMasks.trans h'.irqMasks
   releaseQueue := h.releaseQueue.trans h'.releaseQueue
 
 theorem AffectsEquiv.refl (aag : PASA L) (l : L) (s : State Z) : AffectsEquiv aag l s s := fun _ => StatesEquivForLabels.refl _ _ _
@@ -441,6 +446,7 @@ theorem exLo : ReadsEquiv (exAag ExL.lo) exS exT := by
       workUnits := rfl
       timeState := rfl
       lastMachineTime := rfl
+      irqMasks := rfl
       releaseQueue := rfl }
   intro d hd
   have hd' : d = ExL.lo := exReads hd

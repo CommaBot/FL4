@@ -1,18 +1,16 @@
 /-
-P4 (DESIGN.md §9), confidentiality **C4, relational induction on `rec_del` without preemption** (`recDelB`).
+P4 (DESIGN.md §9), confidentiality **C4, relational induction on the real `rec_del` and `cap_revoke`** (at `Z = DetExt`).
 
-**Why the preemption-free copy.** At `Z = Unit` a preemption point first *chooses* a Bool (`StateExt Unit`'s `wrapExtBool := select univ`); the checking branch then runs `updateTimeStamp` (it sets
-`curTime`/`consumedTime`/`domainTime` from the machine clock, which `ReadsEquiv` requires equal) and may throw. Two runs that choose differently end in states that differ in `curTime`
-even when both succeed, so no `ReadsRespects` statement holds for the full `rec_del`; l4v mirrors the choice through the deterministic `work_units_completed`
-(`ReadsEquiv.workUnits`), which `Z = Unit` does not have. `recDelFB` is `recDelFGA` with every `preemptionPoint` replaced by `returnOk ()` (the `returnOk ()` branch of the choice);
-its outcomes are outcomes of the real `rec_del` (`rdB_sub`): **the covered executions are those whose preemption points all take the non-checking branch** (declared limit).
+`rec_del` and `cap_revoke` are least fixed points (`recDelF`, `capRevokeF`). A two-run statement ("every outcome of the call from `s` and every outcome from `t` are related") is not a unary property
+of one outcome, so the unary induction on a least fixed point does not give it directly. `recDelF_mono` / `capRevokeF_mono` (the functionals are monotone in the recursion argument),
+`lfp_unfold_A` (an outcome of the least fixed point is an outcome of one unfolding over the least fixed point) and `lfp_rel_induct` (**relational induction**: the step may assume the relation
+for the recursive calls' outcome pairs) supply it. `rd_rel_induct` / `rv_rel_induct` are the two instances.
 
-`rec_del` is a least fixed point (`recDelGA Fn`, the finaliser `Fn` a parameter). A two-run statement ("every outcome of the call from `s` and every outcome from `t` are related") is not a unary
-property of one outcome, so the unary `rd_inductGA` does not give it directly. `recDelFGA_mono` (the functional is monotone), `rd_unfoldGA` (an outcome of the least fixed point is an outcome of
-one unfolding over the least fixed point) and `rd_rel_induct` (**relational induction**: the step may assume the relation for the recursive calls' outcome pairs) supply it.
-No premise; no `sorry`.
+The real functionals, no sub-semantics: at `Z = DetExt` the preemption point (`workUnits`) and `selectExt` (`cdtList`) are deterministic functions of the state, so the two runs' choices
+are mirrored by the equivalence itself (`ConfInvPreempt`, `ConfInvRevoke`). No premise; no `sorry`.
 -/
 import Fl4ProofsA64.P3.DelSpecA
+import Fl4ProofsA64.P4.ConfEquiv
 
 namespace Fl4ProofsA64.P4
 
@@ -48,99 +46,6 @@ theorem MonoE.bind {m m' : NonDetE σ ε α} {f f' : α → NonDetE σ ε β} (h
 
 end
 
-/-- `recDelFGA` with every preemption point replaced by `returnOk ()` (module docstring). -/
-def recDelFB (Fn : FinFnA) (recDel : RecDelCall → PMonad Unit (Bool × Cap)) : RecDelCall → PMonad Unit (Bool × Cap)
-  | .cTEDeleteCall slot exposed => do
-      let (success, cleanupInfo) ← recDel (.finaliseSlotCall slot exposed)
-      withoutPreemption <| NonDet.when (exposed ∨ success) <| emptySlot slot cleanupInfo
-      NonDetE.returnOk undefined
-  | .finaliseSlotCall slot exposed => do
-      let cap ← withoutPreemption <| getCap slot
-      if cap = .nullCap
-      then NonDetE.returnOk (true, .nullCap)
-      else do
-        let isFinal ← withoutPreemption <| isFinalCap cap
-        let (remainder, cleanupInfo) ← withoutPreemption <| Fn cap isFinal
-        if capRemoveable remainder slot
-        then NonDetE.returnOk (true, cleanupInfo)
-        else if capCyclicZombie remainder slot ∧ ¬exposed
-        then do
-          withoutPreemption <| setCap remainder slot
-          NonDetE.returnOk (false, .nullCap)
-        else do
-          withoutPreemption <| setCap remainder slot
-          let _ ← recDel (.reduceZombieCall remainder slot exposed)
-          NonDetE.returnOk ()
-          recDel (.finaliseSlotCall slot exposed)
-  | .reduceZombieCall (.zombie ptr bits (n + 1)) slot false => do
-      let cn ← NonDetE.returnOk (firstCslotOf (.zombie ptr bits (n + 1)))
-      NonDetE.assertE (cn ≠ slot)
-      withoutPreemption <| capSwapForDelete cn slot
-      NonDetE.returnOk undefined
-  | .reduceZombieCall (.zombie ptr bits (n + 1)) slot true => do
-      let endSlot ← NonDetE.returnOk (ptr, natToCref (zombieCteBits bits) n)
-      let _ ← recDel (.cTEDeleteCall endSlot false)
-      let newCap ← withoutPreemption <| getCap slot
-      if newCap = .zombie ptr bits (n + 1)
-      then withoutPreemption <| setCap (.zombie ptr bits n) slot
-      else NonDetE.assertE (newCap = .nullCap ∨
-                            isZombie newCap ∧ firstCslotOf newCap = slot
-                              ∧ firstCslotOf (.zombie ptr bits (n + 1)) ≠ slot)
-      NonDetE.returnOk undefined
-  | .reduceZombieCall _ _ _ => NonDetE.liftE NonDet.fail
-
-/-- `rec_del` without preemption (least fixed point of `recDelFB`). -/
-def recDelB (Fn : FinFnA) : RecDelCall → PMonad Unit (Bool × Cap) :=
-  NonDet.lfp (σ := State Unit) (α := Except Unit (Bool × Cap)) fun r c => recDelFB Fn r c
-
-abbrev RDB (Fn : FinFnA) (c : RecDelCall) (σ : State Unit) (x : Except Unit (Bool × Cap) × State Unit) : Prop :=
-  x ∈ ((recDelB Fn c).run σ).1
-
-abbrev RDFB (Fn : FinFnA) :=
-  fun (r : RecDelCall → NonDet (State Unit) (Except Unit (Bool × Cap))) (c : RecDelCall) => recDelFB Fn r c
-
-/-- **The preemption-free functional is monotone in its recursion argument.** -/
-theorem recDelFB_mono (Fn : FinFnA) {r r' : RecDelCall → NonDet (State Unit) (Except Unit (Bool × Cap))}
-    (h : ∀ c s, r c s ≤ r' c s) (c : RecDelCall) : MonoE (recDelFB Fn r c) (recDelFB Fn r' c) := by
-  have hr : ∀ c', MonoE (r c' : NonDetE (State Unit) Unit (Bool × Cap)) (r' c') := fun c' s => h c' s
-  cases c with
-  | cTEDeleteCall slot exposed =>
-    unfold recDelFB
-    refine MonoE.bind (hr _) fun p => ?_
-    exact MonoE.refl _
-  | finaliseSlotCall slot exposed =>
-    unfold recDelFB
-    refine MonoE.bind (MonoE.refl _) fun cap => ?_
-    split
-    · exact MonoE.refl _
-    · refine MonoE.bind (MonoE.refl _) fun fin => ?_
-      refine MonoE.bind (MonoE.refl _) fun p => ?_
-      rcases p with ⟨remainder, cl⟩
-      dsimp only
-      split
-      · exact MonoE.refl _
-      · split
-        · exact MonoE.refl _
-        · refine MonoE.bind (MonoE.refl _) fun _ => ?_
-          refine MonoE.bind (hr _) fun _ => ?_
-          exact MonoE.bind (MonoE.refl _) fun _ => hr _
-  | reduceZombieCall cap slot exposed =>
-    unfold recDelFB
-    cases cap with
-    | zombie ptr bits n =>
-      cases n with
-      | zero => exact MonoE.refl _
-      | succ n =>
-        cases exposed with
-        | false => exact MonoE.refl _
-        | true =>
-          refine MonoE.bind (MonoE.refl _) fun _ => ?_
-          refine MonoE.bind (hr _) fun _ => ?_
-          refine MonoE.bind (MonoE.refl _) fun nc => ?_
-          split
-          · exact MonoE.refl _
-          · exact MonoE.refl _
-    | _ => exact MonoE.refl _
 
 section
 variable {ι σ α : Type}
@@ -160,46 +65,42 @@ theorem lfp_unfold_A (F : (ι → NonDet σ α) → ι → NonDet σ α) (hm : �
 
 end
 
-theorem recDelFB_monoF (Fn : FinFnA) : ∀ f g : RecDelCall → NonDet (State Unit) (Except Unit (Bool × Cap)), (∀ i s, f i s ≤ g i s) →
-    ∀ i s, RDFB Fn f i s ≤ RDFB Fn g i s := fun f g hfg i s => recDelFB_mono Fn hfg i s
 
-/-- **An outcome of `rec_del` (preemption-free) is an outcome of one unfolding over `rec_del`.** -/
-theorem rdB_unfold {Fn : FinFnA} {c : RecDelCall} {σ : State Unit} {y : Except Unit (Bool × Cap) × State Unit} (hy : RDB Fn c σ y) :
-    y ∈ ((recDelFB Fn (recDelB Fn) c).run σ).1 :=
-  (lfp_unfold_A (RDFB Fn) (recDelFB_monoF Fn) c σ).1 hy
+section generic
+variable {ι σ α : Type}
 
-/-- Every outcome of `recDelB Fn` satisfies `P` when `P` is closed under one step. -/
-theorem rdB_induct {Fn : FinFnA} (P : RecDelCall → State Unit → Except Unit (Bool × Cap) × State Unit → Prop)
-    (hstep : ∀ c σ y, y ∈ ((recDelFB Fn (fun c' σ' => ({z | P c' σ' z}, True)) c).run σ).1 → P c σ y)
-    {c : RecDelCall} {σ : State Unit} {y : Except Unit (Bool × Cap) × State Unit} (hy : RDB Fn c σ y) : P c σ y := by
-  let f : RecDelCall → NonDet (State Unit) (Except Unit (Bool × Cap)) := fun c' σ' => ({z | P c' σ' z}, True)
-  have hf : ∀ k t, RDFB Fn f k t ≤ f k t := fun k t => ⟨fun z hz => hstep k t z hz, fun _ => trivial⟩
-  exact (lfp_le_prefixedA _ f hf c σ).1 hy
+/-- Unary induction on a least fixed point. -/
+theorem lfp_induct_A (F : (ι → NonDet σ α) → ι → NonDet σ α) (P : ι → σ → α × σ → Prop)
+    (hstep : ∀ i s y, y ∈ (F (fun i' s' => ({z | P i' s' z}, True)) i s).1 → P i s y) {i : ι} {s : σ} {y : α × σ}
+    (hy : y ∈ (NonDet.lfp F i s).1) : P i s y :=
+  (lfp_le_prefixedA F (fun i' s' => ({z | P i' s' z}, True)) (fun k t => ⟨fun z hz => hstep k t z hz, fun _ => trivial⟩) i s).1 hy
 
-/-- **Relational induction on `rec_del`.** `R c s t` relates the two runs' start (preconditions included), `Q c x y` their outcomes. The step may use `Q` for every pair of recursive-call outcomes whose
-start states are `R`-related. -/
-theorem rdB_rel_induct {Fn : FinFnA} (R : RecDelCall → State Unit → State Unit → Prop)
-    (Q : RecDelCall → Except Unit (Bool × Cap) × State Unit → Except Unit (Bool × Cap) × State Unit → Prop)
-    (step : ∀ c s t, R c s t → ∀ x y,
-      x ∈ ((recDelFB Fn (fun c' s' => ({z | ∀ t', R c' s' t' → ∀ y', RDB Fn c' t' y' → Q c' z y'}, True)) c).run s).1 →
-      y ∈ ((recDelFB Fn (recDelB Fn) c).run t).1 → Q c x y)
-    {c : RecDelCall} {s t : State Unit} (hR : R c s t) {x y : Except Unit (Bool × Cap) × State Unit}
-    (hx : RDB Fn c s x) (hy : RDB Fn c t y) : Q c x y := by
-  have := rdB_induct (Fn := Fn) (fun c s x => ∀ t, R c s t → ∀ y, RDB Fn c t y → Q c x y)
-    (fun c s x h t hR y hy => step c s t hR x y h (rdB_unfold hy)) hx t hR y hy
+/-- Relational induction on a least fixed point of a monotone functional. -/
+theorem lfp_rel_induct (F : (ι → NonDet σ α) → ι → NonDet σ α)
+    (hm : ∀ f g : ι → NonDet σ α, (∀ i s, f i s ≤ g i s) → ∀ i s, F f i s ≤ F g i s)
+    (R : ι → σ → σ → Prop) (Q : ι → α × σ → α × σ → Prop)
+    (step : ∀ i s t, R i s t → ∀ x y,
+      x ∈ (F (fun i' s' => ({z | ∀ t', R i' s' t' → ∀ y', y' ∈ (NonDet.lfp F i' t').1 → Q i' z y'}, True)) i s).1 →
+      y ∈ (F (NonDet.lfp F) i t).1 → Q i x y)
+    {i : ι} {s t : σ} (hR : R i s t) {x y : α × σ} (hx : x ∈ (NonDet.lfp F i s).1) (hy : y ∈ (NonDet.lfp F i t).1) : Q i x y := by
+  have := lfp_induct_A F (fun i s x => ∀ t, R i s t → ∀ y, y ∈ (NonDet.lfp F i t).1 → Q i x y)
+    (fun i s y h t hR y' hy' => step i s t hR y y' h ((lfp_unfold_A F hm i t).1 hy')) hx t hR y hy
   exact this
 
+end generic
+
+
 /-- The real `rec_del` functional is monotone in its recursion argument. -/
-theorem recDelFGA_mono (Fn : FinFnA) {r r' : RecDelCall → NonDet (State Unit) (Except Unit (Bool × Cap))}
-    (h : ∀ c s, r c s ≤ r' c s) (c : RecDelCall) : MonoE (recDelFGA Fn r c) (recDelFGA Fn r' c) := by
-  have hr : ∀ c', MonoE (r c' : NonDetE (State Unit) Unit (Bool × Cap)) (r' c') := fun c' s => h c' s
+theorem recDelF_mono {r r' : RecDelCall → NonDet (State DetExt) (Except Unit (Bool × Cap))}
+    (h : ∀ c s, r c s ≤ r' c s) (c : RecDelCall) : MonoE (recDelF r c) (recDelF r' c) := by
+  have hr : ∀ c', MonoE (r c' : NonDetE (State DetExt) Unit (Bool × Cap)) (r' c') := fun c' s => h c' s
   cases c with
   | cTEDeleteCall slot exposed =>
-    unfold recDelFGA
+    unfold recDelF
     refine MonoE.bind (hr _) fun p => ?_
     exact MonoE.refl _
   | finaliseSlotCall slot exposed =>
-    unfold recDelFGA
+    unfold recDelF
     refine MonoE.bind (MonoE.refl _) fun cap => ?_
     split
     · exact MonoE.refl _
@@ -213,9 +114,10 @@ theorem recDelFGA_mono (Fn : FinFnA) {r r' : RecDelCall → NonDet (State Unit) 
         · exact MonoE.refl _
         · refine MonoE.bind (MonoE.refl _) fun _ => ?_
           refine MonoE.bind (hr _) fun _ => ?_
-          exact MonoE.bind (MonoE.refl _) fun _ => hr _
+          refine MonoE.bind (MonoE.refl _) fun _ => ?_
+          exact hr _
   | reduceZombieCall cap slot exposed =>
-    unfold recDelFGA
+    unfold recDelF
     cases cap with
     | zombie ptr bits n =>
       cases n with
@@ -232,61 +134,44 @@ theorem recDelFGA_mono (Fn : FinFnA) {r r' : RecDelCall → NonDet (State Unit) 
           · exact MonoE.refl _
     | _ => exact MonoE.refl _
 
-/-- The preemption-free functional is below the real one (the non-checking branch of the preemption point). -/
-theorem recDelFB_le (Fn : FinFnA) (r : RecDelCall → NonDet (State Unit) (Except Unit (Bool × Cap))) (c : RecDelCall) :
-    MonoE (recDelFB Fn r c) (recDelFGA Fn r c) := by
-  have hr : ∀ c', MonoE (r c' : NonDetE (State Unit) Unit (Bool × Cap)) (r c') := fun c' => MonoE.refl _
-  cases c with
-  | cTEDeleteCall slot exposed =>
-    unfold recDelFB recDelFGA
-    exact MonoE.refl _
-  | finaliseSlotCall slot exposed =>
-    unfold recDelFB recDelFGA
-    refine MonoE.bind (MonoE.refl _) fun cap => ?_
-    split
-    · exact MonoE.refl _
-    · refine MonoE.bind (MonoE.refl _) fun fin => ?_
-      refine MonoE.bind (MonoE.refl _) fun p => ?_
-      rcases p with ⟨remainder, cl⟩
-      dsimp only
-      split
-      · exact MonoE.refl _
-      · split
-        · exact MonoE.refl _
-        · refine MonoE.bind (MonoE.refl _) fun _ => ?_
-          refine MonoE.bind (MonoE.refl _) fun _ => ?_
-          refine MonoE.bind ?_ fun _ => MonoE.refl _
-          intro s
-          refine ⟨fun z hz => ?_, fun h => h.elim⟩
-          have e : z = (.ok (), s) := hz
-          subst e
-          exact pp_okA s
-  | reduceZombieCall cap slot exposed =>
-    unfold recDelFB recDelFGA
-    cases cap with
-    | zombie ptr bits n =>
-      cases n with
-      | zero => exact MonoE.refl _
-      | succ n =>
-        cases exposed with
-        | false => exact MonoE.refl _
-        | true =>
-          refine MonoE.bind (MonoE.refl _) fun _ => ?_
-          refine MonoE.bind (MonoE.refl _) fun _ => ?_
-          refine MonoE.bind (MonoE.refl _) fun nc => ?_
-          split
-          · exact MonoE.refl _
-          · exact MonoE.refl _
-    | _ => exact MonoE.refl _
+/-- The real `cap_revoke` functional is monotone in its recursion argument. -/
+theorem capRevokeF_mono {r r' : CslotPtr → NonDet (State DetExt) (Except Unit Unit)} (h : ∀ c s, r c s ≤ r' c s) (slot : CslotPtr) :
+    MonoE (capRevokeF r slot) (capRevokeF r' slot) := by
+  have hr : ∀ c', MonoE (r c' : NonDetE (State DetExt) Unit Unit) (r' c') := fun c' s => h c' s
+  unfold capRevokeF
+  refine MonoE.bind (MonoE.refl _) fun cap => ?_
+  refine MonoE.bind (MonoE.refl _) fun cdt => ?_
+  refine MonoE.bind (MonoE.refl _) fun D => ?_
+  unfold NonDetE.whenE
+  split
+  · refine MonoE.bind (MonoE.refl _) fun child => ?_
+    refine MonoE.bind (MonoE.refl _) fun c2 => ?_
+    refine MonoE.bind (MonoE.refl _) fun _ => ?_
+    refine MonoE.bind (MonoE.refl _) fun _ => ?_
+    refine MonoE.bind (MonoE.refl _) fun _ => ?_
+    exact hr _
+  · exact MonoE.refl _
 
-/-- **The preemption-free `rec_del` is a sub-semantics of the real one.** -/
-theorem rdB_sub {Fn : FinFnA} {c : RecDelCall} {σ : State Unit} {y : Except Unit (Bool × Cap) × State Unit} (hy : RDB Fn c σ y) :
-    RDGA Fn c σ y := by
-  have hmF : ∀ f g : RecDelCall → NonDet (State Unit) (Except Unit (Bool × Cap)), (∀ i s, f i s ≤ g i s) →
-      ∀ i s, RDFGA Fn f i s ≤ RDFGA Fn g i s := fun f g hfg i s => recDelFGA_mono Fn hfg i s
-  have hf : ∀ k t, RDFB Fn (NonDet.lfp (RDFGA Fn)) k t ≤ NonDet.lfp (RDFGA Fn) k t :=
-    fun k t => (recDelFB_le Fn _ k t).trans (lfp_prefixed_A (RDFGA Fn) hmF k t)
-  exact (lfp_le_prefixedA (RDFB Fn) (NonDet.lfp (RDFGA Fn)) hf c σ).1 hy
+/-- **Relational induction on `rec_del`.** `R c s t` relates the two runs' start (preconditions included), `Q c x y` their outcomes. The step may use `Q` for every pair of recursive-call outcomes whose
+start states are `R`-related. -/
+theorem rd_rel_induct (R : RecDelCall → State DetExt → State DetExt → Prop)
+    (Q : RecDelCall → Except Unit (Bool × Cap) × State DetExt → Except Unit (Bool × Cap) × State DetExt → Prop)
+    (step : ∀ c s t, R c s t → ∀ x y,
+      x ∈ ((recDelF (fun c' s' => ({z | ∀ t', R c' s' t' → ∀ y', y' ∈ ((recDel c').run t').1 → Q c' z y'}, True)) c).run s).1 →
+      y ∈ ((recDelF recDel c).run t).1 → Q c x y)
+    {c : RecDelCall} {s t : State DetExt} (hR : R c s t) {x y : Except Unit (Bool × Cap) × State DetExt}
+    (hx : x ∈ ((recDel c).run s).1) (hy : y ∈ ((recDel c).run t).1) : Q c x y :=
+  lfp_rel_induct (fun r c => recDelF r c) (fun f g h i s => recDelF_mono h i s) R Q step hR hx hy
+
+/-- **Relational induction on `cap_revoke`.** -/
+theorem rv_rel_induct (R : CslotPtr → State DetExt → State DetExt → Prop)
+    (Q : CslotPtr → Except Unit Unit × State DetExt → Except Unit Unit × State DetExt → Prop)
+    (step : ∀ c s t, R c s t → ∀ x y,
+      x ∈ ((capRevokeF (fun c' s' => ({z | ∀ t', R c' s' t' → ∀ y', y' ∈ ((capRevoke c').run t').1 → Q c' z y'}, True)) c).run s).1 →
+      y ∈ ((capRevokeF capRevoke c).run t).1 → Q c x y)
+    {c : CslotPtr} {s t : State DetExt} (hR : R c s t) {x y : Except Unit Unit × State DetExt}
+    (hx : x ∈ ((capRevoke c).run s).1) (hy : y ∈ ((capRevoke c).run t).1) : Q c x y :=
+  lfp_rel_induct (fun r c => capRevokeF r c) (fun f g h i s => capRevokeF_mono h i s) R Q step hR hx hy
 
 end
 

@@ -9,7 +9,8 @@ limit: in the covered fragment the last cap to an object that other, unreadable 
 `CapAt` / `mem_getCap`: `getCap (p, c)` returns the cap the object at `p` holds at `c`, a function of that object alone (`getCap_held_congr`); so two runs whose object `p` is
 the same see the same cap there. `isFinalCap_agree`: under `FinalObs` in both runs and `ReadsEquiv`, `isFinalCap' cap s ↔ isFinalCap' cap t`.
 -/
-import Fl4ProofsA64.P4.ConfInvCNodeMove
+import Fl4ProofsA64.P4.ConfCapInsert
+import Fl4ProofsA64.P4.AcCsMon
 import Fl4ProofsA64.P3.EpBufA
 import Fl4ProofsA64.P3.FrontEndExtraA
 
