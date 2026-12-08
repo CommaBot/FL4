@@ -69,8 +69,14 @@ theorem controlRead {aag : PASA L} {σ : State Unit} (hp : PasRefined aag σ) {y
 macro "nd_when" : tactic => `(tactic| refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ _ _) (fun _ _ => ?_))
 macro "nd_unless" : tactic => `(tactic| refine NdSimE.bind (NdSimE.unlessE fun _ => NdSimE.throwError _ _ _) (fun _ _ => ?_))
 macro "nd_ret" : tactic => `(tactic| refine NdSimE.bind (NdSimE.returnOk _ _ _) (fun _ _ => ?_))
+theorem NdSimE.bind_ret {S ε α β : Type} {a : α} {f : α → NonDetE S ε β} {s s' : S} (h : NdSimE (f a) s s') :
+    NdSimE (NonDetE.returnOk a >>= f) s s' :=
+  NdSimE.bind (NdSimE.returnOk a s s') (fun b hb => by
+    obtain rfl := Except.ok.inj (Prod.mk.inj (returnOkE_mem hb)).1
+    exact h)
+
 /-- A `returnOk` binder, replaced by its value. -/
-macro "nd_sub" : tactic => `(tactic| (refine NdSimE.bind (NdSimE.returnOk _ _ _) (fun x hx => ?_); obtain rfl := Except.ok.inj (Prod.mk.inj (returnOkE_mem hx)).1))
+macro "nd_sub" : tactic => `(tactic| (refine NdSimE.bind_ret ?_; try dsimp only))
 macro "nd_fin" : tactic => `(tactic| first | exact NdSimE.returnOk _ _ _ | exact NdSimE.throwError _ _ _)
 
 theorem rangeCheck_sim {s s' : State Unit} (v a b : Word) : NdSimE (Fl4SpecA64.rangeCheck v a b : SEMonad Unit Unit) s s' :=

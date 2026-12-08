@@ -227,10 +227,11 @@ theorem decodeSetTimeoutEp_sim (hr : TcbDec aag s s' t excs) (slot : CslotPtr) :
 theorem decodeUnbindNotification_sim (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s') (hr : TcbDec aag s s' t excs) :
     NdSimE (decodeUnbindNotification (.threadCap t) : SEMonad Unit TcbInvocation) s s' := by
   unfold decodeUnbindNotification
-  refine NdSimE.bind (NdSimE.liftE (threadGet_sim (kheap_eq_of_obs hI hA (Or.inl hr.tgt)))) (fun _ _ => ?_)
-  refine NdSimE.bind ?_ (fun _ _ => ?_)
-  · split <;> nd_fin
-  · exact NdSimE.returnOk _ s s'
+  refine NdSimE.bind (NdSimE.liftE (threadGet_sim (kheap_eq_of_obs hI hA (Or.inl hr.tgt)))) (fun n0 _ => ?_)
+  dsimp only
+  cases n0
+  · exact NdSimE.bind (NdSimE.throwError _ s s') (fun _ ha => by have := throwE_mem ha; simp at this)
+  · exact NdSimE.bind (NdSimE.returnOk _ s s') (fun _ _ => NdSimE.returnOk _ s s')
 
 theorem decodeSetTlsBase_sim (args : List Data) (cap : Cap) :
     NdSimE (decodeSetTlsBase args cap : SEMonad Unit TcbInvocation) s s' := by
@@ -264,9 +265,12 @@ theorem decodeBindNotification_sim (hp : PasRefined aag s) (hI : ReadsEquiv aag 
   unfold decodeBindNotification
   refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ hm => ?_)
   have hl := (whenE_throw_ok hm).1
-  refine NdSimE.bind (NdSimE.liftE (threadGet_sim (kheap_eq_of_obs hI hA (Or.inl hr.tgt)))) (fun _ _ => ?_)
-  refine NdSimE.bind ?_ (fun _ _ => ?_)
-  · split <;> nd_fin
+  refine NdSimE.bind (NdSimE.liftE (threadGet_sim (kheap_eq_of_obs hI hA (Or.inl hr.tgt)))) (fun n0 _ => ?_)
+  dsimp only
+  cases n0
+  case some v => exact NdSimE.bind (NdSimE.throwError _ s s') (fun _ ha => by have := throwE_mem ha; simp at this)
+  case none =>
+  refine NdSimE.bind (NdSimE.returnOk _ s s') (fun _ _ => ?_)
   have hex := hr.exs _ (the_head_mem hl)
   generalize (the excs.head? : Cap × CslotPtr) = ec at hex ⊢
   obtain ⟨c0, sl0⟩ := ec
@@ -277,10 +281,12 @@ theorem decodeBindNotification_sim (hp : PasRefined aag s) (hI : ReadsEquiv aag 
   subst hc
   nd_when
   refine NdSimE.bind (NdSimE.liftE (getNotification_sim (kheap_eq_of_obs hI hA (Or.inl (heldNtfn_read hp hex.1 hex.2))))) (fun _ _ => ?_)
-  refine NdSimE.bind ?_ (fun _ _ => ?_)
-  · split <;> nd_fin
-  · exact NdSimE.returnOk _ s s'
+  dsimp only
+  split <;> first
+    | exact NdSimE.bind (NdSimE.returnOk _ s s') (fun _ _ => NdSimE.returnOk _ s s')
+    | exact NdSimE.bind (NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
 
+set_option maxHeartbeats 800000 in
 theorem decodeUpdateSc_sim (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s') (hr : TcbDec aag s s' t excs) (slot : CslotPtr) {scCap : Cap}
     (hsc : ∀ p b, scCap = .schedContextCap p b → aag.canRead p) :
     NdSimE (decodeUpdateSc (.threadCap t) slot scCap : SEMonad Unit (Option (Option ObjRef))) s s' := by
