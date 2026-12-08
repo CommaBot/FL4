@@ -31,6 +31,44 @@ macro_rules
 macro_rules
   | `(tactic| tsim1) => `(tactic| refine TS.mapMx (fun _ => ?_) _)
 
+theorem TS.unless (P : Prop) [Decidable P] {m : NonDet (State DetExt) Unit} {m' : NonDet (State Unit) Unit} (h : TS m m') :
+    TS (NonDet.unless P m) (NonDet.unless P m') := by
+  unfold NonDet.unless
+  split
+  · exact TS.pure ()
+  · exact h
+
+theorem TS.zipWithMx {α β γ : Type} {f : α → β → NonDet (State DetExt) γ} {g : α → β → NonDet (State Unit) γ}
+    (h : ∀ a b, TS (f a b) (g a b)) (l1 : List α) (l2 : List β) : TS (NonDet.zipWithMx f l1 l2) (NonDet.zipWithMx g l1 l2) := by
+  induction l1 generalizing l2 with
+  | nil => cases l2 <;> exact TS.pure ()
+  | cons a tl ih => cases l2 with
+    | nil => exact TS.pure ()
+    | cons b tl2 => exact TS.bind (h a b) fun _ => ih tl2
+
+theorem TS.mapM {α β : Type} {f : α → NonDet (State DetExt) β} {g : α → NonDet (State Unit) β} (h : ∀ a, TS (f a) (g a)) (l : List α) :
+    TS (NonDet.mapM f l) (NonDet.mapM g l) := by
+  induction l with
+  | nil => exact TS.pure _
+  | cons a tl ih => exact TS.bind (h a) fun b => TS.bind ih fun bs => TS.pure _
+
+theorem TS.zipWithM {α β γ : Type} {f : α → β → NonDet (State DetExt) γ} {g : α → β → NonDet (State Unit) γ}
+    (h : ∀ a b, TS (f a b) (g a b)) (l1 : List α) (l2 : List β) : TS (NonDet.zipWithM f l1 l2) (NonDet.zipWithM g l1 l2) := by
+  induction l1 generalizing l2 with
+  | nil => cases l2 <;> exact TS.pure _
+  | cons a tl ih => cases l2 with
+    | nil => exact TS.pure _
+    | cons b tl2 => exact TS.bind (h a b) fun c => TS.bind (ih tl2) fun cs => TS.pure _
+
+macro_rules
+  | `(tactic| tsim1) => `(tactic| refine TS.unless _ ?_)
+macro_rules
+  | `(tactic| tsim1) => `(tactic| refine TS.zipWithMx (fun _ _ => ?_) _ _)
+macro_rules
+  | `(tactic| tsim1) => `(tactic| refine TS.mapM (fun _ => ?_) _)
+macro_rules
+  | `(tactic| tsim1) => `(tactic| refine TS.zipWithM (fun _ _ => ?_) _ _)
+
 theorem TS.whileLoop {α : Type} {C : α → State DetExt → Prop} {C' : α → State Unit → Prop} {B : α → NonDet (State DetExt) α}
     {B' : α → NonDet (State Unit) α} (hC : ∀ x s, C' x (trunc s) ↔ C x s) (hB : ∀ x, TS (B x) (B' x)) (r : α) :
     TS (NonDet.whileLoop C B r) (NonDet.whileLoop C' B' r) := by
