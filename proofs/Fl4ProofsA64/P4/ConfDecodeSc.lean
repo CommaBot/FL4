@@ -97,6 +97,13 @@ theorem ScDecRd.scTcb {aag : PASA L} {s : State Unit} {scPtr : ObjRef} {ex : Lis
   | none => exact absurd hb hne
   | some t => rw [e4] at hb; exact h.bound sc' n t hk hb
 
+theorem liftE_gets_mem {α : Type} {f : State Unit → α} {a : α} {s : State Unit}
+    (h : (Except.ok a, s) ∈ ((NonDetE.liftE (NonDet.gets f : SMonad Unit α) : SEMonad Unit α) s).1) : a = f s := by
+  obtain ⟨a', s2, ha, e2⟩ := liftE_mem h
+  have e3 : a = a' := Except.ok.inj (Prod.mk.inj e2).1
+  have e4 : (a', s2) = (f s, s) := ha
+  rw [e3]; exact (Prod.mk.inj e4).1
+
 theorem decodeSchedContextBind_sim (aag : PASA L) (l : L) {s s' : State Unit} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
     {scPtr : ObjRef} {excaps : List Cap} (hr : ScDecRd aag s scPtr excaps) :
     NdSimE (decodeSchedContextBind scPtr excaps : SEMonad Unit SchedContextInvocation) s s' := by
@@ -108,7 +115,7 @@ theorem decodeSchedContextBind_sim (aag : PASA L) (l : L) {s s' : State Unit} (h
   have hcm : cap ∈ excaps := hce ▸ the_head_mem hl
   obtain ⟨hth, hnt⟩ := hr.cap cap hcm
   refine NdSimE.bind (NdSimE.liftE (getSchedContext_sim (hr.eq hI hA hr.sc))) (fun sc _ => ?_)
-  refine NdSimE.bind ?_ (fun _ _ => NdSimE.returnOk _ s s')
+  dsimp only
   split
   · rename_i tcbPtr heq
     have ht := hr.eq hI hA (hth tcbPtr heq)
@@ -117,13 +124,13 @@ theorem decodeSchedContextBind_sim (aag : PASA L) (l : L) {s s' : State Unit} (h
     refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
     refine NdSimE.bind (NdSimE.liftE (threadGet_sim ht)) (fun _ _ => ?_)
     refine NdSimE.bind (NdSimE.liftE (getScReleased_sim (hr.eq hI hA hr.sc) hI.curTime)) (fun _ _ => ?_)
-    exact NdSimE.whenE fun _ => NdSimE.throwError _ s s'
+    exact NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
   · rename_i ntfnPtr _ _ heq
     have hn := hr.eq hI hA (hnt ntfnPtr _ _ heq)
     refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
     refine NdSimE.bind (NdSimE.liftE (getNtfnObjRef_sim hn)) (fun _ _ => ?_)
-    exact NdSimE.whenE fun _ => NdSimE.throwError _ s s'
-  · exact NdSimE.throwError _ s s'
+    exact NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
+  · exact NdSimE.bind (NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
 
 theorem decodeSchedContextUnbindObject_sim (aag : PASA L) (l : L) {s s' : State Unit} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
     {scPtr : ObjRef} {excaps : List Cap} (hr : ScDecRd aag s scPtr excaps) :
@@ -132,15 +139,15 @@ theorem decodeSchedContextUnbindObject_sim (aag : PASA L) (l : L) {s s' : State 
   have hsc := hr.eq hI hA hr.sc
   refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
   refine NdSimE.bind (NdSimE.returnOk _ s s') (fun cap _ => ?_)
-  refine NdSimE.bind ?_ (fun _ _ => NdSimE.returnOk _ s s')
+  dsimp only
   split
   · refine NdSimE.bind (NdSimE.liftE (getScObjRef_sim hsc)) (fun _ _ => ?_)
     refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
     refine NdSimE.bind (NdSimE.liftE (NdSim.gets hI.curThread)) (fun _ _ => ?_)
-    exact NdSimE.whenE fun _ => NdSimE.throwError _ s s'
+    exact NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
   · refine NdSimE.bind (NdSimE.liftE (getScObjRef_sim hsc)) (fun _ _ => ?_)
-    exact NdSimE.whenE fun _ => NdSimE.throwError _ s s'
-  · exact NdSimE.throwError _ s s'
+    exact NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
+  · exact NdSimE.bind (NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
 
 theorem decodeSchedContextYieldTo_sim (aag : PASA L) (l : L) {s s' : State Unit} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
     {scPtr : ObjRef} {excaps : List Cap} (hr : ScDecRd aag s scPtr excaps) :
@@ -152,15 +159,29 @@ theorem decodeSchedContextYieldTo_sim (aag : PASA L) (l : L) {s s' : State Unit}
   have hne := (whenE_throw_ok hm2).1
   have hrt := hr.eq hI hA (hr.scTcb hm1 hne)
   refine NdSimE.bind (NdSimE.liftE (NdSim.gets hI.curThread)) (fun ct hct => ?_)
-  obtain ⟨a, s2, ha, e2⟩ := liftE_mem hct
-  have hca : ct = s.curThread := by
-    have := (Prod.mk.inj e2).1
-    have h3 := Except.ok.inj this
-    have h4 : (a, s2) = (s.curThread, s) := pure_mem' ha
-    sorry
+  have hca : ct = s.curThread := liftE_gets_mem hct
+  have hcur := hr.eq hI hA hr.cur
   refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
   refine NdSimE.bind (NdSimE.liftE (threadGet_sim hrt)) (fun _ _ => ?_)
-  sorry
+  refine NdSimE.bind (NdSimE.liftE (threadGet_sim (hca ▸ hcur))) (fun _ _ => ?_)
+  refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
+  refine NdSimE.bind (NdSimE.liftE (threadGet_sim (hca ▸ hcur))) (fun _ _ => ?_)
+  refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => ?_)
+  exact NdSimE.returnOk _ s s'
+
+theorem decodeSchedContextInvocation_sim (aag : PASA L) (l : L) {s s' : State Unit} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
+    {scPtr : ObjRef} {excaps : List Cap} (hr : ScDecRd aag s scPtr excaps) (label : Data) :
+    NdSimE (decodeSchedContextInvocation label scPtr excaps : SEMonad Unit SchedContextInvocation) s s' := by
+  unfold decodeSchedContextInvocation
+  split
+  · exact NdSimE.returnOk _ s s'
+  · exact decodeSchedContextBind_sim aag l hI hA hr
+  · exact decodeSchedContextUnbindObject_sim aag l hI hA hr
+  · refine NdSimE.bind (NdSimE.liftE (getSchedContext_sim (hr.eq hI hA hr.sc))) (fun _ _ => ?_)
+    refine NdSimE.bind (NdSimE.liftE (NdSim.gets hI.curThread)) (fun _ _ => ?_)
+    exact NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
+  · exact decodeSchedContextYieldTo_sim aag l hI hA hr
+  · exact NdSimE.throwError _ s s'
 
 end
 
