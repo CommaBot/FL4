@@ -7,6 +7,7 @@ The four heads of the donating branches hold in members of the family, and the s
 outcome, `ReadsEquiv`, post-states `PasRefined`. No premises.
 -/
 import Fl4ProofsA64.P4.ConfWitOut
+import Fl4ProofsA64.P4.ConfWitLab
 import Fl4ProofsA64.P4.ConfSendDonTop
 import Fl4ProofsA64.P4.ConfRecvDonTop
 
@@ -245,19 +246,23 @@ theorem dS_witQ (o : Notification) : WitQ (donM 1 (jS (fSend none o))) where
     have he7 : e ≠ 7 := fun h => by subst h; rw [jS_kheap] at hq; simp [jK] at hq
     exact ⟨q, by rw [donM_kn he1 he7]; exact hq⟩
 
-theorem dS_epCapPre (o : Notification) (ho : o = nIdle ∨ o = nAct) :
-    EpCapPre (wAag gF ExL.lo) 1 2 rwF (donM 1 (jS (fSend none o))) where
-  refined := (donation_heads_sat o ho).1.1
+theorem dS_epCapPre_gen {L : Type} {aag : PASA L} (h4 : aag.objAbs 4 = aag.objAbs 1) (o : Notification) (ho : o = nIdle ∨ o = nAct)
+    (hp : PasRefined aag (donM 1 (jS (fSend none o)))) : EpCapPre aag 1 2 rwF (donM 1 (jS (fSend none o))) where
+  refined := hp
   inv := (donM_witSt (jS_witSt (fSend_ok none (fun _ h => nomatch h) o (ntfn_ok ho))) (k1_of _) (by decide)).invQ (dS_witQ o)
   cap := by
     have k : (donM 1 (jS (fSend none o))).kheap 4 = some (.cnode 1 csF) := by
       rw [donM_kn (by decide) (by decide)]; simp [jS_kheap, jK]
-    refine ⟨(4, [false]), 0, ?_, Or.inr ⟨1, csF, k, csF_wf⟩, by simp [wAag]⟩
+    refine ⟨(4, [false]), 0, ?_, Or.inr ⟨1, csF, k, csF_wf⟩, h4⟩
     unfold capsOfState
     dsimp only
     rw [k]
     simp [capOf, csF]
   thread := ⟨_, d1k1 _⟩
+
+theorem dS_epCapPre (o : Notification) (ho : o = nIdle ∨ o = nAct) :
+    EpCapPre (wAag gF ExL.lo) 1 2 rwF (donM 1 (jS (fSend none o))) :=
+  dS_epCapPre_gen (by simp [wAag]) o ho (donation_heads_sat o ho).1.1
 
 theorem donM_equiv {L : Type} {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     (p : ObjRef) (e : tcbAt s p = tcbAt t p) :
@@ -310,6 +315,90 @@ theorem sendIpc_donate_outcome :
     simp [jS_kheap, jK, fSend, fBase]
   · rw [donSendStep_kheap_other (by decide) (by decide) (by decide) (by decide), donM_kn (by decide) (by decide)]
     simp [jS_kheap, jK, fSend, fBase]
+
+/-! ### The donating Send under any `WitAag` policy (cross-label donation) -/
+
+theorem Good.donM {Q : Auth → Prop} {σ : State Unit} (G : Good Q σ) {p : ObjRef} {x : Tcb} (hp : σ.kheap p = some (.tcb x))
+    (h7 : p ≠ 7) (h2 : p ≠ 2) : Good Q (donM p σ) := by
+  have e : tcbAt σ p = x := by simp only [tcbAt, hp]
+  have G1 := G.upd 7 (ko := .schedContext (scW p) 0) (hn := fun y hy => nomatch hy) (ht := fun y hy => nomatch hy)
+    (fun h => absurd h (by decide)) (fun h => absurd h (by decide)) (fun _ _ => nofun)
+  have hn := G.nrr
+  have G2 := G1.upd p (ko := .tcb { tcbAt σ p with tcbSchedContext := some 7 })
+    (fun y hy ep r pl => by cases hy; rw [e]; exact hn p x ep r pl hp)
+    (fun y hy => by cases hy; rw [e]; exact G.tcb p x hp) (fun h => absurd h h2) (fun _ => ⟨_, rfl⟩) (fun _ _ => nofun)
+  exact G2.congr rfl
+
+theorem Good.donSend {Q : Auth → Prop} {g : Bool} {σ : State Unit} (G : Good Q σ) (h : DonHead 1 2 5 g 7 σ) (badge : Badge) :
+    Good Q (donSendStep σ 1 2 5 badge 7) := by
+  obtain ⟨q, hq⟩ := h.ep
+  obtain ⟨-, xs0, xr0, hks, hkr, -⟩ := h.xfer
+  have G1 : Good Q (xferStep σ 1 2 5 badge) := G.of_xfer hq hks hkr 5 badge
+  obtain ⟨c, n, xs, x2, k1, k2, k3, es⟩ := donFacts h badge
+  rw [es]
+  have G2 : Good Q (donMid (xferStep σ 1 2 5 badge) 1 xs) :=
+    (G1.upd (p := 1) (ko := .tcb { xs with tcbSchedContext := none })
+      (fun y hy ep r pl => by cases hy; exact G1.nrr 1 xs ep r pl k2) (fun y hy => by cases hy; exact G1.tcb 1 xs k2)
+      (fun h => absurd h (by decide)) (fun h => absurd h (by decide)) (fun _ _ => nofun)).congr
+      (by rw [donMid_kheap, updK_kheap])
+  have G3 := G2.upd 7 (ko := .schedContext { c with scTcb := some 5 } n) (fun y hy => nomatch hy) (fun y hy => nomatch hy)
+    (fun h => absurd h (by decide)) (fun h => absurd h (by decide)) (fun _ _ => nofun)
+  have hd := G1.tcb 5 x2 k3
+  have G4 := G3.upd 5 (ko := .tcb { x2 with tcbSchedContext := some 7 })
+    (fun y hy ep r pl => by cases hy; exact G1.nrr 5 x2 ep r pl k3) (fun y hy => by cases hy; exact hd)
+    (fun h => absurd h (by decide)) (fun _ => ⟨_, rfl⟩) (fun _ _ => nofun)
+  have G5 := G4.upd 5 (ko := .tcb { { x2 with tcbSchedContext := some 7 } with tcbState := .running })
+    (fun y hy ep r pl => by cases hy; exact fun h => nomatch h)
+    (fun y hy => by cases hy; exact TI.state (x := { x2 with tcbSchedContext := some 7 }) hd (fun o a m => by simp [tcbStToAuth] at m))
+    (fun h => absurd h (by decide)) (fun _ => ⟨_, rfl⟩) (fun _ _ => nofun)
+  exact G5.congr (swStep_kheap _ _ _)
+
+/-- **The donating Send, under any policy that fits the family** (`WitAag`): the same statement as `sendIpc_donate_outcome`. With
+`aag3` the context moves from the `lo` sender to the `mid` receiver. -/
+theorem sendIpc_donate_core_gen {L : Type} {aag : PASA L} {l : L} {Q : Auth → Prop} (A : WitAag aag l Q) (hq : Q .receive) :
+    (∀ o, (o = nIdle ∨ o = nAct) → PasRefined aag (donM 1 (jS (fSend none o))) ∧
+      AcInvQcapA (donM 1 (jS (fSend none o))) ∧ EpCapPre aag 1 2 rwF (donM 1 (jS (fSend none o))) ∧
+      DonHead 1 2 5 false 7 (donM 1 (jS (fSend none o)))) ∧
+    ReadsEquiv aag (donM 1 (jS (fSend none nIdle))) (donM 1 (jS (fSend none nAct))) ∧
+    donM 1 (jS (fSend none nIdle)) ≠ donM 1 (jS (fSend none nAct)) ∧
+    ∃ s' t' : State Unit,
+      ((), s') ∈ (sendIpc (Z := Unit) true false 7 false false true 1 2 (donM 1 (jS (fSend none nIdle)))).1 ∧
+      ((), t') ∈ (sendIpc (Z := Unit) true false 7 false false true 1 2 (donM 1 (jS (fSend none nAct)))).1 ∧
+      ReadsEquiv aag s' t' ∧ s'.kheap 0 = some (.notification nIdle) ∧ t'.kheap 0 = some (.notification nAct) ∧
+      PasRefined aag s' ∧ PasRefined aag t' := by
+  have hok : ∀ o, (o = nIdle ∨ o = nAct) → FamOk (fSend none o) := fun o ho => fSend_ok none (fun _ h => nomatch h) o (ntfn_ok ho)
+  have Sw : ∀ o, (o = nIdle ∨ o = nAct) → WitSt (donM 1 (jS (fSend none o))) := fun o ho =>
+    donM_witSt (jS_witSt (hok o ho)) (k1_of _) (by decide)
+  have Gw : ∀ o, (o = nIdle ∨ o = nAct) → Good Q (donM 1 (jS (fSend none o))) := fun o ho =>
+    (jS_good (Q := Q) (fun _ _ _ h => nomatch h) (fun _ _ _ h => by cases h) (tiF_run 1) (tiF_rcv none hq)).donM (k1_of _) (by decide)
+      (by decide)
+  have Rw : ∀ o, (o = nIdle ∨ o = nAct) → PasRefined aag (donM 1 (jS (fSend none o))) := fun o ho => A.refined _ (Sw o ho) (Gw o ho)
+  have P := jS_pair_gen aag l A.lsub A.hidden (fSend none nIdle) pair_ne
+  have D := donM_equiv P.1 P.2.1 1 (by rw [tcbAt_jS1, tcbAt_jS1])
+  have ms : ((), donSendStep (donM 1 (jS (fSend none nIdle))) 1 2 5 7 7) ∈
+      (sendIpc (Z := Unit) true false 7 false false true 1 2 (donM 1 (jS (fSend none nIdle)))).1 := by
+    rw [sendIpc_donate_out (don_head nIdle) true 7 false]; rfl
+  have mt : ((), donSendStep (donM 1 (jS (fSend none nAct))) 1 2 5 7 7) ∈
+      (sendIpc (Z := Unit) true false 7 false false true 1 2 (donM 1 (jS (fSend none nAct)))).1 := by
+    rw [sendIpc_donate_out (don_head nAct) true 7 false]; rfl
+  refine ⟨fun o ho => ⟨Rw o ho, (Sw o ho).invQ (dS_witQ o), dS_epCapPre_gen A.cap4 o ho (Rw o ho), don_head o⟩, D.1, ?_,
+    _, _, ms, mt, (sendIpc_donate_reads_respects _ l 1 2 5 7 A.rd1 A.rd5 true 7 false false _ _ D.1 D.2 (don_head nIdle)
+      (don_head nAct) _ ms _ mt).2.1, ?_, ?_,
+    A.refined _ (donSendStep_witSt (Sw nIdle (Or.inl rfl)) (don_head nIdle) 7) ((Gw nIdle (Or.inl rfl)).donSend (don_head nIdle) 7),
+    A.refined _ (donSendStep_witSt (Sw nAct (Or.inr rfl)) (don_head nAct) 7) ((Gw nAct (Or.inr rfl)).donSend (don_head nAct) 7)⟩
+  · intro h
+    have := congrArg (fun σ : State Unit => σ.kheap 0) h
+    rw [donM_kn (by decide) (by decide), donM_kn (by decide) (by decide)] at this
+    simp [jS_kheap, jK, fSend, fBase] at this
+    exact pair_ne this
+  · rw [donSendStep_kheap_other (by decide) (by decide) (by decide) (by decide), donM_kn (by decide) (by decide)]
+    simp [jS_kheap, jK, fSend, fBase]
+  · rw [donSendStep_kheap_other (by decide) (by decide) (by decide) (by decide), donM_kn (by decide) (by decide)]
+    simp [jS_kheap, jK, fSend, fBase]
+
+/-- **Cross-label donation**: under `aag3` (subject `lo`, the endpoint and the receiver `5` are `mid`) the `lo` sender donates its
+context `7` to the `mid` receiver. -/
+theorem sendIpc_donate_outcome3 := sendIpc_donate_core_gen A3 trivial
 
 end
 
