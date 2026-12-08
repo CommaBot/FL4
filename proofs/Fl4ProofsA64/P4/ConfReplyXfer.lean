@@ -117,7 +117,9 @@ theorem doReplyTransfer_plain_out {p r d : ObjRef} {g : Bool} {σ : State Unit} 
   dsimp only
   rw [nd_bind_one (assert_true rfl σ)]
   rw [nd_bind_one hrr]
-  rw [nd_bind_one (getTcbObjRef_eq d1), nd_bind_one' (show ifSporadicCurScTestRefillUnblockCheck (Z := Unit) none (unlinkStep σ d r) =
+  rw [nd_bind_one (getTcbObjRef_eq d1)]
+  dsimp only
+  rw [hnsc, nd_bind_one' (show ifSporadicCurScTestRefillUnblockCheck (Z := Unit) none (unlinkStep σ d r) =
     ({((), unlinkStep σ d r)}, False) from ifSporadic_none_nop), nd_bind_one (threadGet_eq _ d1)]
   dsimp only
   rw [hf]
