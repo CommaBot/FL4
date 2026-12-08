@@ -50,6 +50,32 @@ theorem setPriority_out {σ : State Unit} {t : ObjRef} {x : Tcb} {prio : Priorit
   · rw [if_neg h, if_neg h]
     exact threadSet_eq (fun tcb => { tcb with tcbPriority := prio }) hk
 
+
+/-- **`setPriority` respects reads** for a runnable target of the subject's label (`PasRefined` in both runs: the target's domain is one of the subject's). -/
+theorem setPriority_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    (hps : PasRefined aag s) {tid : ObjRef} (hown : aag.objAbs tid = aag.subject) {xs xt : Tcb} (hks : s.kheap tid = some (.tcb xs))
+    (hkt : t.kheap tid = some (.tcb xt)) (prio : Priority) :
+    ReadsEquiv aag (spStep s tid xs prio) (spStep t tid xt prio) ∧ AffectsEquiv aag l (spStep s tid xs prio) (spStep t tid xt prio) := by
+  have e := kheap_eq_of_obs hI hA (Or.inl (canRead_of_owned hown) : aag.canRead tid ∨ aag.canAffect l tid)
+  rw [hks, hkt] at e
+  obtain rfl : xs = xt := by simpa using e
+  have hd : aag.canReadDomain xs.tcbDomain := ⟨aag.objAbs tid, hps.domMap tid xs hks, by
+    show SubjectReads aag.policy aag.subject (aag.objAbs tid)
+    rw [hown]; exact SubjectReads.lrefl⟩
+  have hq : s.readyQueues xs.tcbDomain xs.tcbPriority = t.readyQueues xs.tcbDomain xs.tcbPriority := by
+    obtain ⟨l', hm, hr⟩ := hd
+    exact (hI.states l' hr).readyQueues xs.tcbDomain ⟨l', hm, rfl⟩ |> fun h => by rw [h]
+  unfold spStep
+  rw [← hq, ← hI.curThread]
+  by_cases h : tid ∈ s.readyQueues xs.tcbDomain xs.tcbPriority ∨ tid = s.curThread
+  · rw [if_pos h, if_pos h]
+    have R1 := rqMap_equiv hI hA xs.tcbDomain xs.tcbPriority (tcbSchedDequeue tid)
+    have W := write2_equiv R1.1 R1.2 tid (NonArch.tcb { xs with tcbPriority := prio }) (NonArch.tcb { xs with tcbPriority := prio }) (fun _ => rfl)
+    have R2 := rqMap_equiv W.1 W.2 xs.tcbDomain prio (tcbSchedEnqueue tid)
+    exact ⟨R2.1.schedUpd_same _, R2.2.schedUpd_any _ _⟩
+  · rw [if_neg h, if_neg h]
+    exact write2_equiv hI hA tid (NonArch.tcb { xs with tcbPriority := prio }) (NonArch.tcb { xs with tcbPriority := prio }) (fun _ => rfl)
+
 end
 
 end Fl4ProofsA64.P4
