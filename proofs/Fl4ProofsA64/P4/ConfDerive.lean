@@ -9,6 +9,7 @@ the "has a child" test is the same: `deriveCap_sim` (`NdSimE`).
 No premises. No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfCapInsert
+import Fl4ProofsA64.P4.ConfInvGenLemmas
 
 namespace Fl4ProofsA64.P4
 
@@ -52,7 +53,7 @@ theorem ensureNoChildren_sim (aag : PASA L) (l : L) {s t : State Z} (hps : PasRe
       ({(if (∃ c, σ.cdt c = some slot) then (Except.error SyscallError.revokeFirst : Except SyscallError Unit) else Except.ok (), σ)}, False) := by
     intro σ
     unfold ensureNoChildren
-    rw [Fl4ProofsA64.P3.Endp.runE_liftE_bindA (show (NonDet.gets fun s : State Z => s.cdt) σ = ({(σ.cdt, σ)}, False) from rfl)]
+    rw [Fl4ProofsA64.P3.Endp.runE_liftE_bindAD (show (NonDet.gets fun s : State Z => s.cdt) σ = ({(σ.cdt, σ)}, False) from rfl)]
     unfold NonDetE.whenE
     by_cases hP : ∃ c, σ.cdt c = some slot
     · rw [if_pos hP, if_pos hP]; rfl
