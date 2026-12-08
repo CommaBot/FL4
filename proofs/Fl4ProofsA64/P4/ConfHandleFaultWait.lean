@@ -112,6 +112,36 @@ theorem sendIpc_fault_plain_rr (aag : PASA L) (l : L) (p e d : ObjRef) (hp : aag
     obtain ⟨x', hx', -⟩ := ha'.dest
     exact inactStep_equiv hs.xfer.1 w.1 w.2 ⟨y, hy⟩ ⟨y', hy'⟩ ⟨x, hx⟩ ⟨x', hx'⟩
 
+/-- The handler is an endpoint cap on `e` (readable) without Grant / GrantReply, and once the fault is written a receiver `d` (a peer of `e`, no Reply object) heads `e`'s queue. -/
+def FhWait (aag : PASA L) (t e : ObjRef) (f : Fault) (σ : State DetExt) : Prop :=
+  aag.canRead e ∧ ∃ x b r d, σ.kheap t = some (.tcb x) ∧ x.tcbFaultHandler = .endpointCap e b r ∧ Rights.allowGrant ∉ r ∧
+    Rights.allowGrantReply ∉ r ∧ FRecv t e d none (updK σ t (.tcb { x with tcbFault := some f })) ∧ EpPeer aag d e
+
+/-- **`handleFault` to a waiting receiver (handler cap without Grant / GrantReply, receiver without Reply object) respects reads.** -/
+theorem handleFault_ep_wait_rr (aag : PASA L) (l : L) {t e : ObjRef} (hown : aag.objAbs t = aag.subject) (f : Fault) :
+    ReadsRespects aag l (FhWait aag t e f) (handleFault (Z := DetExt) t f) := by
+  intro s s' hI hA hs hs' z hz z' hz'
+  obtain ⟨he, x, b, r, d, hk, hep, hg, hgr, hf, pe⟩ := hs
+  obtain ⟨-, x', b', r', d', hk', hep', -, -, hf', -⟩ := hs'
+  have ex : x' = x := by
+    have := tcb_eq_owned aag l hI hA hown
+    rw [hk, hk'] at this
+    exact (KernelObject.tcb.inj (Option.some.inj this)).symm
+  subst ex
+  rw [hep] at hep'
+  obtain ⟨-, rfl, rfl⟩ := Cap.endpointCap.inj hep'
+  obtain ⟨y, hy, ey⟩ := handleFault_ep_mem hk hep f hz
+  obtain ⟨y', hy', ey'⟩ := handleFault_ep_mem hk' hep f hz'
+  have hI' := hI.write_same t (NonArch.tcb { x' with tcbFault := some f })
+  have hA' := hA.write_same t (NonArch.tcb { x' with tcbFault := some f })
+  obtain ⟨q, hq⟩ := hf.ep
+  obtain ⟨q', hq'⟩ := hf'.ep
+  obtain rfl : d = d' := recvhead_unique he hI' hA' hq hq'
+  rw [decide_eq_false hg, decide_eq_false hgr] at hy hy'
+  have H := sendIpc_fault_plain_rr aag l t e d (canRead_of_owned hown) (pe.read he) true (decide (x'.tcbSchedContext ≠ none)) b _ _ hI' hA' hf hf' y hy y' hy'
+  rw [ey, ey']
+  exact ⟨rfl, H.2⟩
+
 end
 
 end Fl4ProofsA64.P4
