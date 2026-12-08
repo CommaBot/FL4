@@ -301,6 +301,12 @@ theorem replyScOf_eq {σ : State Unit} {p r d sc : ObjRef} {c : SchedContext} {n
   rw [hl]
   rfl
 
+theorem upd_xfer_kd (u : State Unit) (p d : ObjRef) :
+    (updK u d (xferObj p d 0 u)).kheap d = some (.tcb (tcbAt (updK u d (xferObj p d 0 u)) d)) := by
+  unfold xferObj
+  simp only [tcbAt, updK_kheap, Function.update_self]
+
+set_option maxHeartbeats 1600000 in
 /-- **The Reply that returns the context respects reads**: the replier `p`, the caller `d` and the context `sc` are readable. -/
 theorem replySc_reads_respects (aag : PASA L) (l : L) (p r d sc : ObjRef) (g : Bool) (hp : aag.canRead p) (hd : aag.canRead d)
     (hsc : aag.canRead sc) : ReadsRespects aag l (ReplyScHead p r d sc g) (doReplyTransfer p r g : SMonad Unit Unit) := by
@@ -331,10 +337,8 @@ theorem replySc_reads_respects (aag : PASA L) (l : L) (p r d sc : ObjRef) (g : B
     have e2 := kheap_eq_of_obs hI' hA' hobs
     unfold xferObj tcbOf
     rw [e1, e2]) _ _ Un.1 Un.2
-  have kd : ∀ (u : State Unit) (o : KernelObject), (updK u d o).kheap d = some o := fun u o => by
-    rw [updK_kheap, Function.update_self]
   unfold replyScStep replyScMid
-  exact runSw_equiv T.1 T.2 hd (by rw [kd]; simp [tcbAt, kd, xferObj]) (by rw [kd]; simp [tcbAt, kd, xferObj])
+  exact runSw_equiv T.1 T.2 hd (upd_xfer_kd _ p d) (upd_xfer_kd _ p d)
 
 end
 
