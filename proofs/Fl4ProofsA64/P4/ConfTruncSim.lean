@@ -165,49 +165,49 @@ macro_rules
 macro_rules
   | `(tactic| tsim1) => `(tactic| split)
 
-theorem TS.getObject (p : ObjRef) : TS (getObject p : SMonad DetExt KernelObject) (getObject p) := by
+theorem tsl_getObject (p : ObjRef) : TS (getObject p : SMonad DetExt KernelObject) (getObject p) := by
   unfold getObject; exact TS.getsThe (fun _ => rfl)
 
 macro_rules
-  | `(tactic| tsim1) => `(tactic| exact TS.getObject _)
+  | `(tactic| tsim1) => `(tactic| exact tsl_getObject _)
 
-theorem TS.setObject (p : ObjRef) (o : KernelObject) : TS (setObject p o : SMonad DetExt Unit) (setObject p o) := by
+theorem tsl_setObject (p : ObjRef) (o : KernelObject) : TS (setObject p o : SMonad DetExt Unit) (setObject p o) := by
   unfold setObject; tsim
 
 macro_rules
-  | `(tactic| tsim1) => `(tactic| exact TS.setObject _ _)
+  | `(tactic| tsim1) => `(tactic| exact tsl_setObject _ _)
 
-theorem TS.getCap (ptr : CslotPtr) : TS (getCap ptr : SMonad DetExt Cap) (getCap ptr) := by
+theorem tsl_getCap (ptr : CslotPtr) : TS (getCap ptr : SMonad DetExt Cap) (getCap ptr) := by
   obtain ⟨o, c⟩ := ptr
   unfold getCap
   dsimp only
   tsim
 
 macro_rules
-  | `(tactic| tsim1) => `(tactic| exact TS.getCap _)
+  | `(tactic| tsim1) => `(tactic| exact tsl_getCap _)
 
-theorem TS.setCap (cap : Cap) (ptr : CslotPtr) : TS (setCap cap ptr : SMonad DetExt Unit) (setCap cap ptr) := by
+theorem tsl_setCap (cap : Cap) (ptr : CslotPtr) : TS (setCap cap ptr : SMonad DetExt Unit) (setCap cap ptr) := by
   obtain ⟨o, c⟩ := ptr
   unfold setCap
   dsimp only
   tsim
 
 macro_rules
-  | `(tactic| tsim1) => `(tactic| exact TS.setCap _ _)
+  | `(tactic| tsim1) => `(tactic| exact tsl_setCap _ _)
 
-theorem TS.setCdt (t : Cdt) : TS (setCdt t : SMonad DetExt Unit) (setCdt t) := by
+theorem tsl_setCdt (t : Cdt) : TS (setCdt t : SMonad DetExt Unit) (setCdt t) := by
   unfold setCdt; tsim
 
 macro_rules
-  | `(tactic| tsim1) => `(tactic| exact TS.setCdt _)
+  | `(tactic| tsim1) => `(tactic| exact tsl_setCdt _)
 
-theorem TS.setOriginal (slot : CslotPtr) (v : Bool) : TS (setOriginal slot v : SMonad DetExt Unit) (setOriginal slot v) := by
+theorem tsl_setOriginal (slot : CslotPtr) (v : Bool) : TS (setOriginal slot v : SMonad DetExt Unit) (setOriginal slot v) := by
   unfold setOriginal; tsim
 
 macro_rules
-  | `(tactic| tsim1) => `(tactic| exact TS.setOriginal _ _)
+  | `(tactic| tsim1) => `(tactic| exact tsl_setOriginal _ _)
 
-theorem TS.doExtendedOp (eop : DetExtMonad Unit) :
+theorem tsl_doExtendedOp (eop : DetExtMonad Unit) :
     TS (doExtendedOp eop : NonDet (State DetExt) Unit) (doExtendedOp eop) := by
   intro s a t h
   obtain ⟨e, he⟩ := doExtendedOp_mem h
@@ -215,17 +215,17 @@ theorem TS.doExtendedOp (eop : DetExtMonad Unit) :
   refine ⟨(), ha, ?_⟩
   have : trunc t = trunc s := by rw [ht]; rfl
   rw [this]
-  exact doExt_unitA eop (trunc s)
+  exact Fl4ProofsA64.P3.Sched.doExt_unitA eop (trunc s)
 
 macro_rules
-  | `(tactic| tsim1) => `(tactic| exact TS.doExtendedOp _)
+  | `(tactic| tsim1) => `(tactic| exact tsl_doExtendedOp _)
 
-theorem TS.doMachineOp {α : Type} (mop : NonDet MachineState α) :
+theorem tsl_doMachineOp {α : Type} (mop : NonDet MachineState α) :
     TS (doMachineOp mop : NonDet (State DetExt) α) (doMachineOp mop) := by
   unfold doMachineOp; tsim
 
 macro_rules
-  | `(tactic| tsim1) => `(tactic| exact TS.doMachineOp _)
+  | `(tactic| tsim1) => `(tactic| exact tsl_doMachineOp _)
 
 end
 
