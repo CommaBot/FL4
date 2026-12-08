@@ -7,6 +7,7 @@ import Fl4ProofsA64.P4.ConfVcpuDom
 import Fl4ProofsA64.P4.ConfSchedArchFull
 import Fl4ProofsA64.P4.ConfSchedArchSw
 import Fl4ProofsA64.P4.ConfSchedArchFpu
+import Fl4ProofsA64.P4.AcVcpuFlush
 
 namespace Fl4ProofsA64.P4
 
@@ -100,6 +101,41 @@ theorem VcpuDom.archSwitch {σ : State DetExt} {t : ObjRef} {tcb : Tcb} (hk : σ
     obtain ⟨g, a1, a2⟩ := hL.1 t tcb new hk e
     exact ⟨g, t, tcb, a1, a2, hk, hd⟩) hy2
   exact (lazy_keep h3).dom ((VKeep.swR (setVmRoot_sw t y2.2 y3 hy3)).dom d2)
+
+theorem VKeep.off (σ : State DetExt) (mr : MachineStateRest) : VKeep σ (fpuOff σ mr) :=
+  ⟨rfl, rfl, fun p => fpuKh_keep σ p⟩
+
+theorem VcpuDom.flushIfCur {σ : State DetExt} (t : ObjRef) {x : Unit × State DetExt} (hD : VcpuDom σ)
+    (h : x ∈ ((vcpuFlushIfCurrent t : SMonad DetExt Unit) σ).1) : VcpuDom x.2 := by
+  unfold vcpuFlushIfCurrent at h
+  obtain ⟨y1, hy1, h1⟩ := bind_mem h
+  obtain rfl : y1 = (σ.archState.armCurrentVcpu, σ) := hy1
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  obtain ⟨_, _, rfl⟩ := archThreadGet_mem hy2
+  unfold NonDet.when at h2
+  split at h2
+  · exact VcpuDom.flush h2
+  · obtain rfl : x = ((), σ) := h2; exact hD
+
+theorem VcpuDom.setDomain {σ : State DetExt} (t : ObjRef) (d : Domain) {x : Unit × State DetExt} (hD : VcpuDom σ)
+    (h : x ∈ ((archPrepareSetDomain t d : SMonad DetExt Unit) σ).1) : VcpuDom x.2 := by
+  unfold archPrepareSetDomain at h
+  obtain ⟨y1, hy1, h1⟩ := bind_mem h
+  obtain rfl : y1 = (σ.curDomain, σ) := hy1
+  unfold NonDet.when at h1
+  by_cases e : σ.curDomain ≠ d
+  · rw [if_pos e] at h1
+    obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+    have d2 := VcpuDom.flushIfCur t hD hy2
+    unfold fpuRelease at h2
+    obtain ⟨y3, hy3, h3⟩ := bind_mem h2
+    obtain rfl : y3 = (y2.2.archState.armCurrentFpuOwner, y2.2) := hy3
+    unfold NonDet.when at h3
+    split at h3
+    · obtain ⟨mr, rfl⟩ := switchLocalFpuOwner_none_eval h3
+      exact (VKeep.off _ mr).dom d2
+    · obtain rfl : x = ((), y2.2) := h3; exact d2
+  · rw [if_neg e] at h1; obtain rfl : x = ((), σ) := h1; exact hD
 
 end
 
