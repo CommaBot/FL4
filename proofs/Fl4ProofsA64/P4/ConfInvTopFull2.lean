@@ -4,7 +4,7 @@ P4 (DESIGN.md §9), confidentiality **C6-4c `performInvocation`: the `invokeUnty
 `retypeBody_rr` (`ConfInvUntyped`) is wired into `performInvocation`: `invokeUntyped (.retype .. false ..)` is `whenE false (reset)` (a no-op) then the `retypeBody` block, then `returnOk []`. The covered invocations are
 `UtCov` (no reset, a non-architecture type); the others stay `[W] hW` (the reset needs `deleteObjects` / preemption, architecture objects are C6). Static premises `UtOk`: the source slot and every destination slot are
 observed, the destinations carry the source's label; the CDT labels come from `PasRefined` and `PolicyWfNI` (`CdtLab.ofPas`). `TopCov3` / `TopPre3` / `performInvocation_rr3` override only `invokeUntyped`; every other
-arm is `performInvocation_rr2`. No new premise beyond the above, no `sorry`.
+arm is `performInvocation_rr2`. No new premise beyond the above.
 -/
 import Fl4ProofsA64.P4.ConfInvTopFull
 import Fl4ProofsA64.P4.ConfInvUntyped
