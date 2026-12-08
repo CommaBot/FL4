@@ -299,6 +299,142 @@ theorem unmapPageTable_piv [VsMachP] {σ : State Z} (hp : PasRefined aag σ) (ha
   · have hs : s2 = σ := (findVspaceForAsid_walk hp hra hasid h2).1
     rw [(Prod.mk.inj hy2).2, hs]; exact PIVS.refl hp
 
+theorem unlessE_state {ε : Type} {c : Prop} {i : Decidable c} {e : ε} {σ : State Z} {y : Except ε Unit × State Z}
+    (h : y ∈ ((@NonDetE.unlessE (State Z) ε c i (NonDetE.throwError e)) σ).1) : y.2 = σ := by
+  unfold NonDetE.unlessE at h
+  by_cases hc : c
+  · rw [if_pos hc] at h; exact (Prod.mk.inj (returnOkE_mem h)).2
+  · rw [if_neg hc] at h; exact (Prod.mk.inj (throwE_mem h)).2
+
+/-- **The shared shape of an `unmapPage` arm**: look up a slot, read the entry, check it maps the frame, clear the slot. -/
+theorem unmapArm_gen {σ : State Z} {E : Type} {Q : ObjRef → Prop}
+    {lk : NonDetE (State Z) LookupFailure ObjRef} {get : ObjRef → SMonad Z E} {store : ObjRef → SMonad Z Unit}
+    {c : E → Prop} {inst : ∀ e, Decidable (c e)} {fin : NonDetE (State Z) LookupFailure Unit}
+    (hfin : ∀ s, PIVS aag σ s → ∀ y ∈ (fin s).1, PIVS aag σ y.2)
+    (hlk : ∀ y ∈ (lk σ).1, y.2 = σ ∧ ∀ slot, y.1 = .ok slot → Q slot)
+    (hget : ∀ slot, Q slot → ∀ y ∈ (get slot σ).1, y.2 = σ)
+    (hst : ∀ slot, Q slot → ∀ x ∈ (store slot σ).1, PIVS aag σ x.2)
+    {y : Except LookupFailure Unit × State Z}
+    (h : y ∈ ((do
+      let slot ← lk
+      let e ← NonDetE.liftE (get slot)
+      @NonDetE.unlessE (State Z) LookupFailure (c e) (inst e) (NonDetE.throwError .invalidRoot)
+      NonDetE.liftE (store slot)
+      fin : NonDetE (State Z) LookupFailure Unit) σ).1) (hp : PasRefined aag σ) :
+    PIVS aag σ y.2 := by
+  rcases bindE_mem h with ⟨slot, s1, h1, h2⟩ | ⟨e, s1, h1, hy⟩
+  · obtain ⟨hs1, hq⟩ := hlk _ h1
+    have hs1' : s1 = σ := hs1
+    have hQ := hq slot rfl
+    rw [hs1'] at h2
+    rcases bindE_mem h2 with ⟨pe, s2, h3, h4⟩ | ⟨e, s2, h3, hy⟩
+    · obtain ⟨pe', s3, hg, e3⟩ := liftE_mem h3
+      have hs2 : s2 = σ := (Prod.mk.inj e3).2.trans (hget slot hQ _ hg)
+      rw [hs2] at h4
+      rcases bindE_mem h4 with ⟨u, s4, h5, h6⟩ | ⟨e, s4, h5, hy⟩
+      · have hs4 : s4 = σ := unlessE_state h5
+        rw [hs4] at h6
+        rcases bindE_mem h6 with ⟨u2, s5, h7, h8⟩ | ⟨e, s5, h7, hy⟩
+        · obtain ⟨a, s6, h9, e9⟩ := liftE_mem h7
+          have hs5 : s5 = s6 := (Prod.mk.inj e9).2
+          have hP := hst slot hQ _ h9
+          rw [← hs5] at hP
+          exact hfin s5 hP y h8
+        · obtain ⟨a, s', -, e'⟩ := liftE_mem h7
+          cases e'
+      · rw [hy, show s4 = σ from unlessE_state h5]; exact PIVS.refl hp
+    · obtain ⟨a, s', -, e'⟩ := liftE_mem h3
+      cases e'
+  · rw [hy, show s1 = σ from (hlk _ h1).1]; exact PIVS.refl hp
+
+theorem unmapSmall_arm {σ : State Z} (hp : PasRefined aag σ) (hal : VsAligned σ) {v vptr pptr : ObjRef}
+    (hv : WalkAt aag σ v) (hu : UserPml4 (ucast 9 (getPml4Index vptr))) {fin : NonDetE (State Z) LookupFailure Unit}
+    (hfin : ∀ s, PIVS aag σ s → ∀ y ∈ (fin s).1, PIVS aag σ y.2) {y : Except LookupFailure Unit × State Z}
+    (h : y ∈ ((do
+      let ptSlot ← lookupPtSlot v vptr
+      let pte ← NonDetE.liftE (getPte ptSlot)
+      NonDetE.unlessE (checkMappingPptr pptr (.vmPTE pte)) <| NonDetE.throwError .invalidRoot
+      NonDetE.liftE (storePte ptSlot .invalidPTE)
+      fin : NonDetE (State Z) LookupFailure Unit) σ).1) : PIVS aag σ y.2 := by
+  have hi : (getPtIndex vptr).toNat < 512 := idx_lt vptr _
+  refine unmapArm_gen (Q := fun slot => ∃ t, slot = t + (getPtIndex vptr <<< wordSizeBits) ∧ WalkAt aag σ t)
+    (c := fun pte => checkMappingPptr pptr (.vmPTE pte) = true) (inst := fun _ => inferInstance)
+    hfin (fun y hy => lookupPtSlot_walk hp hal hv hu hy) ?_ ?_ h hp
+  · rintro slot ⟨t, rfl, hw⟩ y hy
+    exact (getPte_at hw.al hi hy).1
+  · rintro slot ⟨t, rfl, hw⟩ x hx
+    obtain ⟨f, hk, -⟩ := storePte_mem hx
+    have hbase := slot_base (b := ptBits) rfl hw.al hi
+    rw [hbase] at hk
+    exact storePte_step hp hbase hk hw.own hx
+
+theorem unmapLarge_arm {σ : State Z} (hp : PasRefined aag σ) (hal : VsAligned σ) {v vptr pptr : ObjRef}
+    (hv : WalkAt aag σ v) (hu : UserPml4 (ucast 9 (getPml4Index vptr))) {fin : NonDetE (State Z) LookupFailure Unit}
+    (hfin : ∀ s, PIVS aag σ s → ∀ y ∈ (fin s).1, PIVS aag σ y.2) {y : Except LookupFailure Unit × State Z}
+    (h : y ∈ ((do
+      let pdSlot ← lookupPdSlot v vptr
+      let pde ← NonDetE.liftE (getPde pdSlot)
+      NonDetE.unlessE (checkMappingPptr pptr (.vmPDE pde)) <| NonDetE.throwError .invalidRoot
+      NonDetE.liftE (storePde pdSlot .invalidPDE)
+      fin : NonDetE (State Z) LookupFailure Unit) σ).1) : PIVS aag σ y.2 := by
+  have hi : (getPdIndex vptr).toNat < 512 := idx_lt vptr _
+  refine unmapArm_gen (Q := fun slot => ∃ t, slot = t + (getPdIndex vptr <<< wordSizeBits) ∧ WalkAt aag σ t)
+    (c := fun pde => checkMappingPptr pptr (.vmPDE pde) = true) (inst := fun _ => inferInstance)
+    hfin (fun y hy => lookupPdSlot_walk hp hal hv hu hy) ?_ ?_ h hp
+  · rintro slot ⟨t, rfl, hw⟩ y hy
+    exact (getPde_at hw.al hi hy).1
+  · rintro slot ⟨t, rfl, hw⟩ x hx
+    obtain ⟨f, hk, -⟩ := storePde_mem hx
+    have hbase := slot_base (b := pdBits) rfl hw.al hi
+    rw [hbase] at hk
+    exact storePde_step hp hbase hk hw.own hx
+
+theorem unmapHuge_arm {σ : State Z} (hp : PasRefined aag σ) (hal : VsAligned σ) {v vptr pptr : ObjRef}
+    (hv : WalkAt aag σ v) (hu : UserPml4 (ucast 9 (getPml4Index vptr))) {fin : NonDetE (State Z) LookupFailure Unit}
+    (hfin : ∀ s, PIVS aag σ s → ∀ y ∈ (fin s).1, PIVS aag σ y.2) {y : Except LookupFailure Unit × State Z}
+    (h : y ∈ ((do
+      let pdptSlot ← lookupPdptSlot v vptr
+      let pdpte ← NonDetE.liftE (getPdpte pdptSlot)
+      NonDetE.unlessE (checkMappingPptr pptr (.vmPDPTE pdpte)) <| NonDetE.throwError .invalidRoot
+      NonDetE.liftE (storePdpte pdptSlot .invalidPDPTE)
+      fin : NonDetE (State Z) LookupFailure Unit) σ).1) : PIVS aag σ y.2 := by
+  have hi : (getPdptIndex vptr).toNat < 512 := idx_lt vptr _
+  refine unmapArm_gen (Q := fun slot => ∃ t, slot = t + (getPdptIndex vptr <<< wordSizeBits) ∧ WalkAt aag σ t)
+    (c := fun pdpte => checkMappingPptr pptr (.vmPDPTE pdpte) = true) (inst := fun _ => inferInstance)
+    hfin (fun y hy => lookupPdptSlot_walk hp hal hv hu hy) ?_ ?_ h hp
+  · rintro slot ⟨t, rfl, hw⟩ y hy
+    exact (getPdpte_at hw.al hi hy).1
+  · rintro slot ⟨t, rfl, hw⟩ x hx
+    obtain ⟨f, hk, -⟩ := storePdpte_mem hx
+    have hbase := slot_base (b := pdptBits) rfl hw.al hi
+    rw [hbase] at hk
+    exact storePdpte_step hp hbase hk hw.own hx
+
+theorem unmapPage_piv [VsMachP] {σ : State Z} (hp : PasRefined aag σ) (hal : VsAligned σ) (hra : RootAlignedA σ)
+    {asid : Asid} (hasid : aag.asidAbs asid = aag.subject) {pgsz : VMPageSize} {vptr : VSpaceRef} {pptr : ObjRef}
+    (hu : UserPml4 (ucast 9 (getPml4Index vptr))) {x : Unit × State Z}
+    (hx : x ∈ ((unmapPage pgsz asid vptr pptr : SMonad Z Unit) σ).1) : PIVS aag σ x.2 := by
+  unfold unmapPage at hx
+  obtain ⟨r, s1, h1, hs1⟩ := catch_ret_mem hx
+  rw [hs1]
+  have hfin : ∀ s3, PIVS aag σ s3 → ∀ y ∈ ((NonDetE.liftE (doMachineOp (invalidateTranslationSingleASID vptr (ucast 64 asid))) :
+      NonDetE (State Z) LookupFailure Unit) s3).1, PIVS aag σ y.2 := by
+    intro s3 hP y hy
+    obtain ⟨a, s', h6, e6⟩ := liftE_mem hy
+    rw [e6]
+    exact hP.then (PIV.doMachineOp (single_mkp _ _) _ hP.2 _ h6)
+  rcases bindE_mem h1 with ⟨v, s2, h2, h3⟩ | ⟨e, s2, h2, hy2⟩
+  · obtain ⟨hs2, hw⟩ := findVspaceForAsid_walk hp hra hasid h2
+    have hs2' : s2 = σ := hs2
+    have hwv := hw v rfl
+    rw [hs2'] at h3
+    cases pgsz with
+    | x64SmallPage => dsimp only at h3; exact unmapSmall_arm hp hal hwv hu hfin h3
+    | x64LargePage => dsimp only at h3; exact unmapLarge_arm hp hal hwv hu hfin h3
+    | x64HugePage => dsimp only at h3; exact unmapHuge_arm hp hal hwv hu hfin h3
+  · have hs : s2 = σ := (findVspaceForAsid_walk hp hra hasid h2).1
+    rw [(Prod.mk.inj hy2).2, hs]; exact PIVS.refl hp
+
 end
 
 end Fl4Proofs.P4
