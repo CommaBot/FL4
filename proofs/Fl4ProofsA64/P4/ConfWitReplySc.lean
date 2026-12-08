@@ -318,8 +318,9 @@ theorem rsS_head : ReplyScHead 1 3 5 7 false (rsS o) where
 
 end
 
-theorem rsS_equiv : ReadsEquiv (wAag gF ExL.lo) (rsS nIdle) (rsS nAct) ∧ AffectsEquiv (wAag gF ExL.lo) ExL.lo (rsS nIdle) (rsS nAct) := by
-  have P := jS_pair (fRply nIdle) pair_ne
+theorem rsS_equiv {L : Type} {aag : PASA L} {l : L} {Q : Auth → Prop} (A : WitAag aag l Q) :
+    ReadsEquiv aag (rsS nIdle) (rsS nAct) ∧ AffectsEquiv aag l (rsS nIdle) (rsS nAct) := by
+  have P := jS_pair_gen aag l A.lsub A.hidden (fRply nIdle) pair_ne
   have w1 := write2_equiv P.1 P.2.1 3 (NonArch.reply { replyTcb := some 5, replySc := some 7 })
     (NonArch.reply { replyTcb := some 5, replySc := some 7 }) fun _ => rfl
   have w2 := write2_equiv w1.1 w1.2 7 (NonArch.schedContext scR 0) (NonArch.schedContext scR 0) fun _ => rfl
@@ -327,14 +328,25 @@ theorem rsS_equiv : ReadsEquiv (wAag gF ExL.lo) (rsS nIdle) (rsS nAct) ∧ Affec
     (NonArch.tcb { tcbF .running none with tcbSchedContext := some 7 }) fun _ => rfl
   exact ⟨(w3.1.schedUpd_same _).curUpd_same _, (w3.2.schedUpd_any _ _).curUpd_same _⟩
 
-/-- **The Reply that returns the scheduling context, in full** (one-label policy). -/
-def ReplyScOutcome : Prop :=
-  (∀ o, (o = nIdle ∨ o = nAct) → PasRefined (wAag gF ExL.lo) (rsS o) ∧ ReplyScHead 1 3 5 7 false (rsS o)) ∧
-  ReadsEquiv (wAag gF ExL.lo) (rsS nIdle) (rsS nAct) ∧ rsS nIdle ≠ rsS nAct ∧
+theorem rsS_good {Q : Auth → Prop} (o : Notification) (ho : o = nIdle ∨ o = nAct) : Good Q (rsS o) := by
+  have G := jS_good (Q := Q) (f := fRply o) (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h) (tiF_run 1) tiF_reply
+  have G1 := G.upd (p := 3) (ko := .reply { replyTcb := some 5, replySc := some 7 }) (fun x hx => nomatch hx) (fun x hx => nomatch hx)
+    (fun h => absurd h (by decide)) (fun h => absurd h (by decide)) (fun _ _ => nofun)
+  have G2 := G1.upd (p := 7) (ko := .schedContext scR 0) (fun x hx => nomatch hx) (fun x hx => nomatch hx)
+    (fun h => absurd h (by decide)) (fun h => absurd h (by decide)) (fun _ _ => nofun)
+  have G3 := G2.upd (p := 1) (ko := .tcb { tcbF .running none with tcbSchedContext := some 7 })
+    (fun y hy ep r pl => by cases hy; exact fun h => nomatch h) (fun y hy => by cases hy; exact tiF_run 1)
+    (fun h => absurd h (by decide)) (fun h => absurd h (by decide)) (fun _ _ => nofun)
+  exact G3.congr rfl
+
+/-- **The Reply that returns the scheduling context, in full**, under a policy `aag` that fits the family (`WitAag`). -/
+def ReplyScOutcomeG {L : Type} (aag : PASA L) : Prop :=
+  (∀ o, (o = nIdle ∨ o = nAct) → PasRefined aag (rsS o) ∧ ReplyScHead 1 3 5 7 false (rsS o)) ∧
+  ReadsEquiv aag (rsS nIdle) (rsS nAct) ∧ rsS nIdle ≠ rsS nAct ∧
   ∃ s' t' : State Unit,
     ((), s') ∈ (doReplyTransfer (Z := Unit) 1 3 false (rsS nIdle)).1 ∧ ((), t') ∈ (doReplyTransfer (Z := Unit) 1 3 false (rsS nAct)).1 ∧
-    ReadsEquiv (wAag gF ExL.lo) s' t' ∧ s'.kheap 0 = some (.notification nIdle) ∧ t'.kheap 0 = some (.notification nAct) ∧
-    PasRefined (wAag gF ExL.lo) s' ∧ PasRefined (wAag gF ExL.lo) t'
+    ReadsEquiv aag s' t' ∧ s'.kheap 0 = some (.notification nIdle) ∧ t'.kheap 0 = some (.notification nAct) ∧
+    PasRefined aag s' ∧ PasRefined aag t'
 
 theorem replySc_k0 (o : Notification) : (replyScStep (rsS o) 1 3 5 7 scR 0 []).kheap 0 = some (.notification o) := by
   unfold replyScStep runSwStep replyScMid
@@ -345,17 +357,20 @@ theorem replySc_k0 (o : Notification) : (replyScStep (rsS o) 1 3 5 7 scR 0 []).k
     Function.update_of_ne (by decide), ush_other (tl := []) (by decide) (by decide) (fun _ _ h => nomatch h)]
   exact rsS_k0 o
 
-theorem replySc_outcome : ReplyScOutcome := by
-  have D := rsS_equiv
+theorem replySc_core_gen {L : Type} {aag : PASA L} {l : L} {Q : Auth → Prop} (A : WitAag aag l Q) : ReplyScOutcomeG aag := by
+  have D := rsS_equiv A
+  have Rw : ∀ o, (o = nIdle ∨ o = nAct) → PasRefined aag (rsS o) := fun o ho => A.refined _ (rsS_witSt o ho) (rsS_good o ho)
+  have hsc : aag.canRead 7 := (Rw nIdle (Or.inl rfl)).canRead_sc (rsS_k1 nIdle) rfl A.rd1
   have ms : ∀ o, ((), replyScOf (rsS o) 1 3 5 7) ∈ (doReplyTransfer (Z := Unit) 1 3 false (rsS o)).1 := fun o => by
     rw [replyScOf_eq (rsS_k7 o) rfl, doReplyTransfer_sc_out (rsS_head o) (rsS_k7 o) rfl]; rfl
-  have post : ∀ o, (o = nIdle ∨ o = nAct) → PasRefined (wAag gF ExL.lo) (replyScOf (rsS o) 1 3 5 7) := fun o ho => by
+  have post : ∀ o, (o = nIdle ∨ o = nAct) → PasRefined aag (replyScOf (rsS o) 1 3 5 7) := fun o ho => by
     rw [replyScOf_eq (rsS_k7 o) rfl]
-    exact wit_refined (replyScStep_witSt (rsS_witSt o ho) (rsS_head o) (rsS_k7 o) rfl)
+    exact A.refined _ (replyScStep_witSt (rsS_witSt o ho) (rsS_head o) (rsS_k7 o) rfl)
+      (replyScStep_good (rsS_good o ho) (rsS_head o) (rsS_k7 o) rfl)
   have k0 : ∀ o, (replyScOf (rsS o) 1 3 5 7).kheap 0 = some (.notification o) := fun o => by
     rw [replyScOf_eq (rsS_k7 o) rfl]; exact replySc_k0 o
-  refine ⟨fun o ho => ⟨wit_refined (rsS_witSt o ho), rsS_head o⟩, D.1, ?_, _, _, ms nIdle, ms nAct,
-    (replySc_reads_respects _ ExL.lo 1 3 5 7 false (gF_canRead (by decide)) (gF_canRead (by decide)) (gF_canRead (by decide))
+  refine ⟨fun o ho => ⟨Rw o ho, rsS_head o⟩, D.1, ?_, _, _, ms nIdle, ms nAct,
+    (replySc_reads_respects aag l 1 3 5 7 false A.rd1 A.rd5 hsc
       _ _ D.1 D.2 (rsS_head nIdle) (rsS_head nAct) _ (ms nIdle) _ (ms nAct)).2.1,
     k0 nIdle, k0 nAct, post nIdle (Or.inl rfl), post nAct (Or.inr rfl)⟩
   intro h
@@ -363,6 +378,12 @@ theorem replySc_outcome : ReplyScOutcome := by
   rw [rsS_k0, rsS_k0] at this
   simp only [Option.some.injEq, KernelObject.notification.injEq] at this
   exact pair_ne this
+
+/-- One-label policy. -/
+theorem replySc_outcome : ReplyScOutcomeG (wAag gF ExL.lo) := replySc_core_gen A1
+
+/-- **Cross-label**: under `aag3` the `lo` replier gives the context back to the `mid` caller. -/
+theorem replySc_outcome3 : ReplyScOutcomeG aag3 := replySc_core_gen A3
 
 end
 
