@@ -452,7 +452,7 @@ theorem inv_L {σ τ : State DetExt} (Ls : LiveS σ) (Lt : LiveS τ) : InvPre wA
 theorem chq_L (D : Word64) (hD : MIN_BUDGET < D) (o : Notification) (ho : o.ntfnSc = none) : ChQ wAagS ExL.lo (tsF (lT D o)) where
   dom := (awInv_of (liveS D hD o ho).tm (liveS D hD o ho).tcbs).dom
   qdom d p t hq := absurd hq (by simp [tsF, clkSet, lT, tmF, uL, u0, updK])
-  sw := ⟨rfl, fun a x hk => by obtain ⟨rfl, rfl⟩ := (liveS D hD o ho).tcbs a x hk; exact ⟨rfl, by simp [tLc, tLf]⟩⟩
+  sw := ⟨rfl, fun a x hk => by obtain ⟨rfl, rfl⟩ := (liveS D hD o ho).tcbs a x hk; exact rfl⟩
   fpu x hx := by cases hx
   idle := silent_idle
 
