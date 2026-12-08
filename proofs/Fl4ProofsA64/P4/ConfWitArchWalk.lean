@@ -7,6 +7,9 @@ an ASID table naming the pool `qA`, whose entry for ASID `1` is the VSpace root 
 table `tP`, whose entry `0` is `leaf`; ASID `1` holds the VMID `1`; slot `(4, [true])` holds the table's capability,
 mapped at ASID `1`. Both states are `PasRefined` (the VSpace is reached, so its edges are checked), have
 `RootAlignedA`, are equivalent and differ. No premises. No [J]/[P]/[W].
+
+**W2b** `ptUnmap_walk_witness`: `performPtInvUnmap_rr` there; `unmapPageTable` finds `vR`, walks to the entry that points
+at `tP`, clears it and invalidates by the VMID.
 -/
 import Fl4ProofsA64.P4.ConfWitArchUnmap
 import Fl4ProofsA64.P4.ConfWitArchMap
@@ -26,12 +29,12 @@ def rootPt : PT := .vsRootPT (Function.update (fun _ => .invalidPTE) 0 (.pageTab
 def leafPt (leaf : PTE) : PT := .normalPT (Function.update (fun _ => .invalidPTE) 0 leaf)
 def poolW : AsidPool := Function.update (fun _ => none) (asidLowBitsOf 1) (some (.asidPoolVSpace vR))
 def capTP : Cap := .archObjectCap (.pageTableCap tP .normalPtT (some (1, 0)))
-def wT : AsidHighIndex → Option ObjRef := fun h => if h = asidHighBitsOf 1 then some qA else none
-def wM : Asid → Option Vmid := fun a => if a = 1 then some 1 else none
+def wVt : AsidHighIndex → Option ObjRef := fun h => if h = asidHighBitsOf 1 then some qA else none
+def wVm : Asid → Option Vmid := fun a => if a = 1 then some 1 else none
 
 /-- The ASID table and the VMID map of the fixture. -/
 def vsArch (σ : State DetExt) : State DetExt :=
-  { σ with archState := { σ.archState with armAsidTable := wT, armAsidMap := wM } }
+  { σ with archState := { σ.archState with armAsidTable := wVt, armAsidMap := wVm } }
 
 def vsS (leaf : PTE) (o : Notification) : State DetExt :=
   vsArch (updK (updK (updK (emb (jS (fBase o))) qA (.archObj (.asidPool poolW))) vR (.archObj (.pageTable rootPt)))
@@ -92,8 +95,8 @@ theorem vs_reach {leaf : PTE} (L : LeafOk leaf) (o : Notification) {p : ObjRef} 
     p = qA ∨ (p = vR ∧ sh = ptBitsLeft maxPtLevel) ∨ (p = tP ∧ sh = ptBitsLeft maxPtLevel - 9) := by
   induction h with
   | pool hi p f ht _ =>
-    change wT hi = some p at ht
-    unfold wT at ht
+    change wVt hi = some p at ht
+    unfold wVt at ht
     split_ifs at ht
     cases ht; exact Or.inl rfl
   | root pl sh r ko _ hk hpe ih =>
@@ -166,15 +169,15 @@ theorem vs_refined {leaf : PTE} (L : LeafOk leaf) {o : Notification} (ho : o = n
       rw [vsS_kheap, if_neg hq.1, if_neg hq.2.1, if_neg hq.2.2]
   refine PasRefined.of_vsGrow base nv rfl rfl (fun p x h => Or.inr (vs_edges L o p x h)) (fun hi p h => Or.inr ?_)
     (fun asid pp root f h hk he => Or.inr ?_)
-  · change wT hi = some p at h
-    unfold wT at h
+  · change wVt hi = some p at h
+    unfold wVt at h
     split_ifs at h
     cases h
     intro asid _ _
     show aagP.objAbs qA = ExL.lo
     exact lab_lo (by decide)
-  · change wT (asidHighBitsOf asid) = some pp at h
-    unfold wT at h
+  · change wVt (asidHighBitsOf asid) = some pp at h
+    unfold wVt at h
     split_ifs at h
     cases h
     rw [k_q] at hk; cases hk
@@ -206,8 +209,8 @@ theorem wV_kheap (leaf : PTE) (o : Notification) {x : ObjRef} (h : x ≠ 4) : (w
 
 theorem wV_rootAligned (leaf : PTE) (o : Notification) : RootAlignedA (wV leaf o) := by
   intro hi pl ko r h hk hpe _
-  change wT hi = some pl at h
-  unfold wT at h
+  change wVt hi = some pl at h
+  unfold wVt at h
   split_ifs at h
   cases h
   rw [wV_kheap _ _ (by decide), k_q] at hk
@@ -225,8 +228,8 @@ theorem vsArch_same (h : StatesEquivFor P Q R S s t) (hq : s.kheap qA = t.kheap 
     StatesEquivFor P Q R S (vsArch s) (vsArch t) :=
   { h with
     asids := fun a _ _ => ⟨rfl, fun p hp => by
-      change wT (asidHighBitsOf a) = some p at hp
-      unfold wT at hp
+      change wVt (asidHighBitsOf a) = some p at hp
+      unfold wVt at hp
       split_ifs at hp
       cases hp
       have e : asidPoolOf (vsArch s) qA = asidPoolOf (vsArch t) qA := by
@@ -267,6 +270,207 @@ theorem wV_pair {leaf : PTE} (L : LeafOk leaf) :
   have := congrArg (fun s : State DetExt => s.kheap 0) e
   simp only [k0] at this
   simpa using this
+
+/-! ## W2b: `performPtInvUnmap` walks from the root and clears the entry that points at the table -/
+
+def tCapW : ArchCap := .pageTableCap tP .normalPtT (some (1, 0))
+/-- The root with the walked entry cleared. -/
+def rootClr : PT := ptUpd rootPt (tableIndex .vsRootPtT vR) .invalidPTE
+
+theorem rootClr_ne : rootClr ≠ rootPt := fun h => by
+  have hi : tableIndex .vsRootPtT vR = 0 := by decide
+  unfold rootClr rootPt at h
+  rw [hi] at h
+  have := congrFun (PT.vsRootPT.inj h) 0
+  simp at this
+
+theorem liftE_memD {E α : Type} {m : NonDet (State DetExt) α} {s s1 : State DetExt} {a : α} (h : (a, s1) ∈ (m s).1) :
+    ((Except.ok a : Except E α), s1) ∈ ((NonDetE.liftE m : NonDet (State DetExt) (Except E α)) s).1 := ⟨(a, s1), h, rfl⟩
+
+theorem wV_find (leaf : PTE) (o : Notification) :
+    (Except.ok vR, wV leaf o) ∈ ((findVspaceForAsid 1 : LFMonad DetExt ObjRef) (wV leaf o)).1 := by
+  have kr : (wV leaf o).kheap vR = some (.archObj (.pageTable rootPt)) := by rw [wV_kheap _ _ (by decide), k_r]
+  have kq : (wV leaf o).kheap qA = some (.archObj (.asidPool poolW)) := by rw [wV_kheap _ _ (by decide), k_q]
+  have hv : vspaceForAsid 1 (wV leaf o) = some vR := by
+    have ht : poolForAsid 1 (wV leaf o) = some qA := by
+      show wVt (asidHighBitsOf 1) = some qA
+      simp [wVt]
+    have hp : asidPoolsOf (wV leaf o) qA = some poolW := by
+      simp [asidPoolsOf, optMap, aobjsOf, aobjOf, Fl4SpecA64.asidPoolOf, kq]
+    have e : entryForAsid 1 (wV leaf o) = some (.asidPoolVSpace vR) := by
+      unfold entryForAsid
+      rw [lookup_bind_eq, ht]
+      show entryForPool qA 1 (asidPoolsOf (wV leaf o)) = _
+      unfold entryForPool
+      rw [lookup_bind_eq]
+      simp [oapply, hp, poolW]
+    unfold vspaceForAsid
+    rw [lookup_bind_eq]
+    simp [Lookup.oassert, lookup_bind_eq, Lookup.oreturn]
+    exact (congrArg (fun z => z.bind fun a => some a.apVspace) e).trans rfl
+  have hf : (vspaceForAsid 1 (wV leaf o)).filter
+      (fun r => match (wV leaf o).kheap r with | some (.archObj (.ext _)) => false | _ => true) = some vR := by
+    rw [hv]; simp [Option.filter, kr]
+  unfold findVspaceForAsid
+  refine ⟨(Except.ok (vspaceForAsid 1 (wV leaf o)), wV leaf o), liftE_memD rfl, ?_⟩
+  refine ⟨(Except.ok (some vR), wV leaf o), liftE_memD ?_, rfl⟩
+  show (some vR, wV leaf o) ∈ ({(_, wV leaf o)} : Set _)
+  rw [← hf]; rfl
+
+/-- **The walk**: from the root, one step to the entry that points at `tP`. -/
+theorem wV_lookup (leaf : PTE) (o : Notification) :
+    (Except.ok (vR, maxPtLevel), wV leaf o) ∈
+      ((ptLookupFromLevel maxPtLevel vR 0 tP : LFMonad DetExt (Word × VmLevel)) (wV leaf o)).1 := by
+  have kr : (wV leaf o).kheap vR = some (.archObj (.pageTable rootPt)) := by rw [wV_kheap _ _ (by decide), k_r]
+  have hn : maxPtLevel.val = 2 + 1 := by decide
+  have h0 : (0 : VmLevel) < maxPtLevel := by decide
+  have hs : ptSlotOffset maxPtLevel vR 0 = vR := by simp [ptSlotOffset, ptIndex]
+  have hl : levelType maxPtLevel = .vsRootPtT := by simp [levelType]
+  have hpt : ptsOf (wV leaf o) vR = some rootPt := by simp [ptsOf, aobjsOf, optMap, kr, aobjOf, ptOf]
+  have hb : tableBase .vsRootPtT vR = vR := by decide
+  have hi : tableIndex .vsRootPtT vR = 0 := by decide
+  have hal : isAligned vR pteBits := by unfold isAligned vR pteBits wordSizeBits; first | decide | (simp; done)
+  have hp : ptesOf (wV leaf o) .vsRootPtT vR = some (.pageTablePTE 1) := by
+    unfold ptesOf levelPteOf
+    simp [lookup_bind_eq, Lookup.oassert, Lookup.oreturn, Lookup.ofail, oapply, hb, hi, hpt, hal, ptType, rootPt, ptApply]
+  unfold ptLookupFromLevel
+  rw [hn]
+  unfold ptLookupFromLevelN
+  refine ⟨(Except.ok (), wV leaf o), by simp [NonDetE.unlessE, h0]; rfl, ?_⟩
+  refine ⟨(Except.ok vR, wV leaf o), by rw [hs]; rfl, ?_⟩
+  refine ⟨(Except.ok (.pageTablePTE 1), wV leaf o), liftE_memD (assertOpt_some_memD (by rw [hl]; exact hp) _), ?_⟩
+  refine ⟨(Except.ok (), wV leaf o), by simp [NonDetE.unlessE, PTE.isPageTablePTE]; rfl, ?_⟩
+  refine ⟨(Except.ok tP, wV leaf o), by rw [root_child]; rfl, ?_⟩
+  show (Except.ok (vR, maxPtLevel), wV leaf o) ∈
+    ((if tP = tP then NonDetE.returnOk (vR, maxPtLevel) else ptLookupFromLevelN 2 (maxPtLevel - 1) tP 0 tP) (wV leaf o)).1
+  rw [if_pos rfl]; rfl
+
+theorem tP_slots_aligned {w : ObjRef}
+    (hw : w ∈ uptoEnumStep tP (tP + ((1 : Word) <<< pteBits)) (tP + mask (ptBits .normalPtT))) : isAligned w pteBits := by
+  have e : (tP + ((1 : Word) <<< pteBits) - tP : Word) = 8 := by unfold tP pteBits wordSizeBits; decide
+  unfold uptoEnumStep at hw
+  split_ifs at hw
+  · simp at hw
+  obtain ⟨x, -, rfl⟩ := List.mem_map.1 hw
+  rw [e]
+  unfold isAligned pteBits wordSizeBits tP
+  simp [BitVec.toNat_add, BitVec.toNat_mul]
+  omega
+
+theorem tP_aligned : isAligned tP (ptBits .normalPtT) := by
+  unfold isAligned tP ptBits tableSize ptTranslationBits pteBits wordSizeBits; first | decide | simp
+
+/-- Clearing slots of the table at `tP` has an outcome that changes only `tP`. -/
+theorem clear_tP : ∀ (xs : List ObjRef), (∀ w ∈ xs, isAligned w pteBits ∧ tableBase .normalPtT w = tP) →
+    ∀ (σ : State DetExt) (pt : PT), σ.kheap tP = some (.archObj (.pageTable pt)) → ptType pt = .normalPtT →
+    ∃ s' : State DetExt, ((), s') ∈ ((NonDet.mapMx (fun a => storePte .normalPtT a .invalidPTE) xs : SMonad DetExt Unit) σ).1 ∧
+      ∀ q, q ≠ tP → s'.kheap q = σ.kheap q
+  | [], _, σ, _, _, _ => ⟨σ, rfl, fun _ _ => rfl⟩
+  | a :: xs, h, σ, pt, hk, hty => by
+    obtain ⟨hal, hb⟩ := h a List.mem_cons_self
+    have st := storePte_memOf (σ := σ) (ptT := .normalPtT) (p := a) (pte := .invalidPTE) (pt := pt) hal (by rw [hb]; exact hk) hty
+    rw [hb] at st
+    obtain ⟨s', h', k'⟩ := clear_tP xs (fun w hw => h w (List.mem_cons_of_mem _ hw))
+      (updK σ tP (.archObj (.pageTable (ptUpd pt (tableIndex .normalPtT a) .invalidPTE))))
+      (ptUpd pt (tableIndex .normalPtT a) .invalidPTE) (by simp [updK]) (by cases pt <;> simpa [ptUpd, ptType] using hty)
+    refine ⟨s', ⟨((), _), st, h'⟩, fun q hq => (k' q hq).trans ?_⟩
+    simp [updK, Function.update_of_ne hq]
+
+/-- A machine operation of the opaque rest has an outcome that keeps the heap and the arch state. -/
+theorem dm_keep (f : MachineRestMonad Unit) (σ : State DetExt) :
+    ∃ s' : State DetExt, ((), s') ∈ ((doMachineOp (machineOpLift f) : SMonad DetExt Unit) σ).1 ∧
+      s'.kheap = σ.kheap ∧ s'.archState = σ.archState := by
+  obtain ⟨⟨u, s'⟩, h⟩ := dm_ex f σ
+  obtain ⟨mr, e⟩ := doMachineOp_lift_rest _ h
+  change s' = restSet σ mr at e
+  exact ⟨s', h, by rw [e]; rfl, by rw [e]; rfl⟩
+
+/-- The unmap walks, clears the root entry and invalidates by the ASID's VMID. -/
+theorem wV_unmapPt (leaf : PTE) (o : Notification) :
+    ∃ s' : State DetExt, ((), s') ∈ ((unmapPageTable 1 0 tP : SMonad DetExt Unit) (wV leaf o)).1 ∧
+      s'.kheap = Function.update (wV leaf o).kheap vR (some (.archObj (.pageTable rootClr))) := by
+  have kr : (wV leaf o).kheap vR = some (.archObj (.pageTable rootPt)) := by rw [wV_kheap _ _ (by decide), k_r]
+  have hl : levelType maxPtLevel = .vsRootPtT := by simp [levelType]
+  have hb : tableBase .vsRootPtT vR = vR := by decide
+  have hal : isAligned vR pteBits := by unfold isAligned vR pteBits wordSizeBits; first | decide | (simp; done)
+  have st := storePte_memOf (σ := wV leaf o) (ptT := .vsRootPtT) (p := vR) (pte := .invalidPTE) (pt := rootPt) hal
+    (by rw [hb]; exact kr) rfl
+  rw [hb] at st
+  obtain ⟨s2, h2, k2, a2⟩ := dm_keep (cleanByVA_PoUImpl vR (addrFromPPtr vR)) (updK (wV leaf o) vR (.archObj (.pageTable rootClr)))
+  obtain ⟨s3, h3, k3, -⟩ := dm_keep (invalidateTranslationASIDImpl (ucast 64 (1 : Vmid))) s2
+  have vm : (some (1 : Vmid), s2) ∈ ((loadVmid 1 : SMonad DetExt (Option Vmid)) s2).1 := by
+    refine ⟨(asidMap s2, s2), rfl, ?_⟩
+    have : asidMap s2 1 = some 1 := by
+      show s2.archState.armAsidMap 1 = some 1
+      rw [a2]
+      show wVm 1 = some 1
+      simp [wVm]
+    rw [← this]; rfl
+  have tlb : ((), s3) ∈ ((invalidateTlbByAsid 1 : SMonad DetExt Unit) s2).1 := ⟨(some 1, s2), vm, h3⟩
+  refine ⟨s3, ?_, by rw [k3, k2]; rfl⟩
+  unfold unmapPageTable NonDetE.catch
+  refine ⟨(Except.ok (), s3), ?_, rfl⟩
+  refine ⟨(Except.ok vR, wV leaf o), wV_find leaf o, ?_⟩
+  refine ⟨(Except.ok (vR, maxPtLevel), wV leaf o), wV_lookup leaf o, ?_⟩
+  refine ⟨(Except.ok (), _), liftE_memD (by rw [hl]; exact st), ?_⟩
+  exact ⟨(Except.ok (), s2), liftE_memD h2, liftE_memD tlb⟩
+
+theorem ptWalk_ex (leaf : PTE) (o : Notification) :
+    NEatP (performPtInvUnmap tCapW (4, [true]) : SMonad DetExt Unit) (wV leaf o)
+      (fun x => x.2.kheap 0 = (wV leaf o).kheap 0 ∧ x.2.kheap vR = some (.archObj (.pageTable rootClr))) := by
+  obtain ⟨s0, h0, k0⟩ := wV_unmapPt leaf o
+  have kt : s0.kheap tP = some (.archObj (.pageTable (leafPt leaf))) := by
+    rw [k0, Function.update_of_ne (show tP ≠ vR by decide), wV_kheap _ _ (by decide), k_t]
+  obtain ⟨s1, h1, k1⟩ := clear_tP _ (fun w hw => ⟨tP_slots_aligned hw, slots_tableBase tP_aligned hw⟩) s0 _ kt rfl
+  obtain ⟨s2, h2, k2, -⟩ := dm_keep (cleanCacheRange_PoUImpl tP (tP + mask (ptBits .normalPtT)) (addrFromPPtr tP)) s1
+  have far : ∀ q, q ≠ tP → q ≠ vR → s2.kheap q = (wV leaf o).kheap q := fun q a b => by
+    rw [k2, k1 q a, k0, Function.update_of_ne b]
+  have k4 : s2.kheap 4 = some (.cnode 1 (Function.update csF [true] (some capTP))) := by
+    rw [far 4 (by decide) (by decide)]
+    simp [wV, updHeap]
+  have wf : wellFormedCnodeN 1 (Function.update csF [true] (some capTP)) := wf_updA _ csF_wf rfl
+  have g : (capTP, s2) ∈ ((getCap (4, [true]) : SMonad DetExt Cap) s2).1 := getCap_cn_memD k4 wf (by simp)
+  have set := setCap_cnode_memD (σ := s2) (p := 4) (idx := [true]) (.archObjectCap (updateMapData capTP.theArchCap none)) k4 wf rfl
+  unfold performPtInvUnmap
+  refine NEatP.bind_of () _ ⟨rfl, rfl⟩ ?_
+  dsimp only [tCapW, ArchCap.acapMapData, ArchCap.acapObj, ArchCap.acapPtType]
+  refine NEatP.bind_of tP _ (Set.mem_singleton _) ?_
+  refine NEatP.bind_of () s0 h0 ?_
+  refine NEatP.bind_of _ s0 (Set.mem_singleton _) ?_
+  refine NEatP.bind_of () s1 h1 (NEatP.bind_of () s2 h2 ?_)
+  refine NEatP.bind_of capTP.theArchCap s2 ⟨(capTP, s2), g, rfl⟩ ?_
+  refine ⟨_, set, ?_, ?_⟩
+  · dsimp only
+    rw [Function.update_of_ne (show (0 : ObjRef) ≠ 4 by decide)]
+    exact far 0 (by decide) (by decide)
+  · dsimp only
+    rw [Function.update_of_ne (show vR ≠ (4 : ObjRef) by decide), k2, k1 vR (by decide), k0, Function.update_self]
+
+/-- **W2b: `performPtInvUnmap_rr` through a real page-table walk**: both runs clear the root entry that pointed at the
+table (it was `rootPt`, it is `rootClr`), stay equivalent and stay different. -/
+theorem ptUnmap_walk_witness {leaf : PTE} (L : LeafOk leaf) :
+    ∃ x y : Unit × State DetExt,
+      x ∈ ((performPtInvUnmap tCapW (4, [true]) : SMonad DetExt Unit) (wV leaf nIdle)).1 ∧
+      y ∈ ((performPtInvUnmap tCapW (4, [true]) : SMonad DetExt Unit) (wV leaf nAct)).1 ∧
+      ReadsEquiv aagP x.2 y.2 ∧ AffectsEquiv aagP ExL.lo x.2 y.2 ∧ x.2 ≠ y.2 ∧
+      x.2.kheap vR = some (.archObj (.pageTable rootClr)) ∧ y.2.kheap vR = some (.archObj (.pageTable rootClr)) ∧
+      rootClr ≠ rootPt := by
+  obtain ⟨-, p0, p1, a0, a1, hR, hA, -⟩ := wV_pair L
+  have pre : ∀ o, PasRefined aagP (wV leaf o) → RootAlignedA (wV leaf o) → aagP.canRead (4, [true]).1 ∧
+      ∀ a v, tCapW.acapMapData = some (a, v) → UnmapOk aagP a (wV leaf o) ∧ aagP.canRead tCapW.acapObj ∧
+        isAligned tCapW.acapObj (ptBits tCapW.acapPtType) := fun o p a =>
+    ⟨canRead_of_owned (by simp [aagP, wAag]), fun _ _ h => by
+      obtain ⟨rfl, -⟩ := Prod.mk.inj (Option.some.inj h)
+      exact ⟨⟨rfl, p, a⟩, canRead_of_owned (by simp [aagP, wAag, tCapW, ArchCap.acapObj, tP]), tP_aligned⟩⟩
+  obtain ⟨x, hx, x0, xr⟩ := ptWalk_ex leaf nIdle
+  obtain ⟨y, hy, y0, yr⟩ := ptWalk_ex leaf nAct
+  have r := performPtInvUnmap_rr aagP ExL.lo tCapW (4, [true]) _ _ hR hA (pre _ p0 a0) (pre _ p1 a1) x hx y hy
+  have k : ∀ o : Notification, (wV leaf o).kheap 0 = some (.notification o) := fun o => by
+    rw [wV_kheap _ _ (by decide), vsS_kheap, if_neg (by decide), if_neg (by decide), if_neg (by decide)]
+    simp [jK, fBase]
+  refine ⟨x, y, hx, hy, r.2.1, r.2.2, fun e => pair_ne ?_, xr, yr, rootClr_ne⟩
+  rw [e, y0, k, k] at x0
+  simpa using x0.symm
 
 end
 
