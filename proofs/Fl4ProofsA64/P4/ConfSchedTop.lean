@@ -6,10 +6,10 @@ Two runs are then related either **in lock-step** (the current domain is readabl
 `SchedEq` is an equivalence, so the two silent results are related by transitivity), with no case split on which of the two runs finds its queue empty.
 
 Premises of the C3 stage (single-state, named): F1 `idleThread` the same in both runs and silent together with `idleScPtr`; F2 `curThread` is in `curDomain`; F3 a ready queue's members are in its
-domain; F4 context readability both ways; the arch scope (`SwScope`, `armCurrentVcpu = none`) of `ConfSchedArch`/`ConfSchedArchSw`. No [J]/[P]/[W].
+domain; F4 context readability both ways; the VCPU-free arch scope (`armCurrentVcpu = none`, candidate without a VCPU; no FPU premise, `ConfSchedArchFull2`). No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfSchedSc
-import Fl4ProofsA64.P4.ConfSchedArchSw
+import Fl4ProofsA64.P4.ConfSchedArchFull2
 
 namespace Fl4ProofsA64.P4
 
@@ -30,71 +30,26 @@ theorem restSet_selfX (aag : PASA L) (l : L) (σ : State DetExt) (mr : MachineSt
     SchedEq aag σ (restSet σ mr) ∧ AffectsEquiv aag l σ (restSet σ mr) :=
   ⟨(SchedEq.refl aag σ).restSet σ.machineState.machineStateRest mr, (AffectsEquiv.refl aag l σ).restSet σ.machineState.machineStateRest mr⟩
 
-theorem SchedEq.swF {aag : PASA L} {s t : State DetExt} (h : SchedEq aag s t) {a a' : ArchState} {mr mr' : MachineStateRest}
-    (ka : ArchKeep a s) (ka' : ArchKeep a' t) :
-    SchedEq aag (Fl4ProofsA64.P4.swF s a mr false) (Fl4ProofsA64.P4.swF t a' mr' false) :=
-  fun c a0 => { h c a0 with
-    states := fun d hd => StatesEquivFor.swF ((h c a0).states d hd) (a := a) (a' := a') (mr := mr) (mr' := mr')
-      ⟨ka.tbl, ka.vcpu, ka.nlr, ka.own⟩ ⟨ka'.tbl, ka'.vcpu, ka'.nlr, ka'.own⟩ }
-
-theorem AffectsEquiv.swF {aag : PASA L} {l : L} {s t : State DetExt} (h : AffectsEquiv aag l s t) {a a' : ArchState} {mr mr' : MachineStateRest}
-    (ka : ArchKeep a s) (ka' : ArchKeep a' t) :
-    AffectsEquiv aag l (Fl4ProofsA64.P4.swF s a mr false) (Fl4ProofsA64.P4.swF t a' mr' false) :=
-  fun hc => StatesEquivFor.swF (h hc) ka ka'
-
-/-- The FPU owner is not observed by `P`. -/
-def OwnerOff (σ : State DetExt) (P : ObjRef → Prop) : Prop := ∀ o, σ.archState.armCurrentFpuOwner = some o → ¬ P o
-
-theorem StatesEquivFor.swF_self {P : ObjRef → Prop} {Q : Irq → Prop} {R : Asid → Prop} {S : Domain → Prop} {σ : State DetExt} {a : ArchState}
-    {mr : MachineStateRest} (ka : ArchKeep a σ) (hown : OwnerOff σ P) : StatesEquivFor P Q R S σ (Fl4ProofsA64.P4.swF σ a mr false) where
-  kheap := fun _ _ => rfl
-  machine := ⟨fun _ _ => rfl, fun _ _ => rfl⟩
-  cdt := fun _ _ => rfl
-  cdtList := fun _ _ => rfl
-  isOriginal := fun _ _ => rfl
-  irqStates := fun _ _ => rfl
-  irqNode := fun _ _ => rfl
-  readyQueues := fun _ _ => rfl
-  asids := fun b _ _ => by
-    obtain ⟨e1, e2⟩ := EquivAsid.refl b σ
-    refine ⟨by simpa only [Fl4ProofsA64.P4.swF, ka.tbl] using e1, fun p hp => ?_⟩
-    have := e2 p (by simpa only [Fl4ProofsA64.P4.swF, ka.tbl] using hp)
-    simpa only [asidPoolOf, Fl4ProofsA64.P4.swF] using this
-  hyp := fun x _ => by
-    refine ⟨by simp only [Fl4ProofsA64.P4.swF, ka.nlr], by simp only [Fl4ProofsA64.P4.swF, ka.vcpu], ?_⟩
-    simp only [hwVcpuOf, vcpuAt, curVcpuOf, Fl4ProofsA64.P4.swF, ka.vcpu, ka.nlr]
-  fpu := fun x hx => by
-    simp only [hwFpuOf, Fl4ProofsA64.P4.swF, ka.own]
-    by_cases h : σ.archState.armCurrentFpuOwner = some x
-    · exact absurd hx (hown x h)
-    · simp [h]
-  releaseQueue := rfl
-
-/-- `swF` against its own start, when the FPU owner is silent. -/
-theorem swF_self (aag : PASA L) (l : L) (σ : State DetExt) {a : ArchState} (mr : MachineStateRest) (ka : ArchKeep a σ)
-    (hsil : ∀ o, σ.archState.armCurrentFpuOwner = some o → Silent aag l o) :
-    SchedEq aag σ (swF σ a mr false) ∧ AffectsEquiv aag l σ (swF σ a mr false) := by
-  refine ⟨fun c a0 => ?_, fun hc => StatesEquivFor.swF_self (P := fun x => SubjectReads aag.policy l (aag.objAbs x)) ka
-    (fun o ho h => (hsil o ho).2 ⟨hc, h⟩)⟩
-  exact
-    { states := fun d hd => StatesEquivFor.swF_self (P := fun x => aag.objAbs x = d) (σ := setCA σ c a0)
-        ⟨ka.tbl, ka.vcpu, ka.nlr, ka.own⟩ (fun o ho h => (hsil o ho).1 (by
-          have e' : aag.objAbs o = d := h
-          show SubjectReads aag.policy aag.subject (aag.objAbs o)
-          rw [e']; exact hd))
-      curThread := rfl, curDomain := rfl, schedulerAction := rfl, irqState := rfl, curTime := rfl, consumedTime := rfl, domainTime := rfl
-      domSched := rfl, curSc := fun _ => rfl, workUnits := rfl, timeState := rfl, lastMachineTime := rfl, irqMasks := rfl
-      releaseQueue := rfl }
-
 /-! ### The explicit one-run forms -/
 
-/-- The state after `guardedSwitchTo t` (candidate TCB `x`): arch plumbing, the candidate off its ready queue, `curThread := t`. -/
-def gsF (σ : State DetExt) (t : ObjRef) (x : Tcb) (a : ArchState) (mr : MachineStateRest) : State DetExt :=
-  { rqMap (Fl4ProofsA64.P4.swF σ a mr false) x.tcbDomain x.tcbPriority (tcbSchedDequeue t) with curThread := t }
+/-- `archSwitchToThread` (no FPU premise): the candidate's TCB keeps its domain and priority, and the fields the scheduler reads are unchanged. -/
+theorem arch_facts {σ : State DetExt} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) (hc : σ.archState.armCurrentVcpu = none)
+    (hv : x.tcbArch.tcbVcpu = none) {z : Unit × State DetExt} (hz : z ∈ ((archSwitchToThread t : SMonad DetExt Unit) σ).1) :
+    (∃ x', z.2.kheap t = some (.tcb x') ∧ x'.tcbDomain = x.tcbDomain ∧ x'.tcbPriority = x.tcbPriority) ∧ z.2.curDomain = σ.curDomain ∧
+      z.2.curSc = σ.curSc ∧ z.2.consumedTime = σ.consumedTime ∧ z.2.schedulerAction = σ.schedulerAction ∧ z.2.reprogramTimer = σ.reprogramTimer := by
+  rcases archSwitchToThread_full_eval hk hc hv hz with ⟨a', mr, -, ⟨-, e⟩ | ⟨-, mr2, e⟩⟩
+  · rw [e]; exact ⟨⟨x, hk, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl⟩
+  · rw [e]
+    refine ⟨?_, rfl, rfl, rfl, rfl, rfl⟩
+    simp only [fpuPost]
+    split_ifs
+    · exact ⟨curFpuT true x, by simp, rfl, rfl⟩
+    · exact ⟨x, hk, rfl, rfl⟩
 
-theorem guardedSwitchTo_eval {σ : State DetExt} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) (hsw : SwScope σ t)
-    {r : Unit × State DetExt} (hr : r ∈ ((guardedSwitchTo t : SMonad DetExt Unit) σ).1) :
-    x.tcbDomain = σ.curDomain ∧ ∃ a mr, ArchKeep a σ ∧ r.2 = gsF σ t x a mr := by
+theorem guardedSwitchTo_eval {σ : State DetExt} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) (hc : σ.archState.armCurrentVcpu = none)
+    (hv : x.tcbArch.tcbVcpu = none) {r : Unit × State DetExt} (hr : r ∈ ((guardedSwitchTo t : SMonad DetExt Unit) σ).1) :
+    x.tcbDomain = σ.curDomain ∧ ∃ z ∈ ((archSwitchToThread t : SMonad DetExt Unit) σ).1,
+      r.2 = { rqMap z.2 x.tcbDomain x.tcbPriority (tcbSchedDequeue t) with curThread := t } := by
   unfold guardedSwitchTo at hr
   obtain ⟨y1, hy1, h1⟩ := bind_mem hr
   obtain ⟨x1, hk1, e1⟩ := threadGet_memZ hy1
@@ -141,15 +96,13 @@ theorem guardedSwitchTo_eval {σ : State DetExt} {t : ObjRef} {x : Tcb} (hk : σ
   rw [f2] at g2
   dsimp only at g2
   obtain ⟨z3, hz3, g3⟩ := bind_mem g2
-  obtain ⟨a, mr, ka, ez3⟩ := archSwitchToThread_eval hsw hz3
   obtain ⟨z4, hz4, g4⟩ := bind_mem g3
-  have hk' : z3.2.kheap t = some (.tcb x6) := by rw [ez3]; exact hk
+  obtain ⟨⟨x', hk', hdx', hpx'⟩, -⟩ := arch_facts hk hc hv hz3
   rw [tcbSchedAction_eq _ hk'] at hz4
-  have ez4 : z4 = ((), rqMap z3.2 x6.tcbDomain x6.tcbPriority (tcbSchedDequeue t)) := Set.mem_singleton_iff.mp hz4
+  have ez4 : z4 = ((), rqMap z3.2 x'.tcbDomain x'.tcbPriority (tcbSchedDequeue t)) := Set.mem_singleton_iff.mp hz4
   have er : r = ((), { z4.2 with curThread := t }) := g4
-  refine ⟨a, mr, ka, ?_⟩
-  rw [er, ez4, ez3]
-  rfl
+  refine ⟨z3, hz3, ?_⟩
+  rw [er, ez4, hdx', hpx']
 
 /-- `switchToIdleThread` in a state without a current VCPU: the opaque rest changes and `curThread := idleThread`. -/
 theorem idle_eval {σ : State DetExt} (hc : σ.archState.armCurrentVcpu = none) {r : Unit × State DetExt}
@@ -279,12 +232,21 @@ def PickDom (σ : State DetExt) (d : Domain) : Prop :=
 structure ChIn (aag : PASA L) (l : L) (σ : State DetExt) : Prop where
   dom : ∀ p x, σ.kheap p = some (.tcb x) → aag.objAbs p ∈ aag.domainAbs x.tcbDomain
   pick : ∀ d, PickDom σ d
-  sw : σ.archState.armCurrentVcpu = none ∧ ∀ a x, σ.kheap a = some (.tcb x) → x.tcbArch.tcbVcpu = none ∧ TcbFlag.fpuDisabled ∈ x.tcbFlags
+  sw : σ.archState.armCurrentVcpu = none ∧ ∀ a x, σ.kheap a = some (.tcb x) → x.tcbArch.tcbVcpu = none
   fpu : FpuDom σ
   idle : Silent aag l σ.idleThread
 
-theorem ChIn.swScope {aag : PASA L} {l : L} {σ : State DetExt} (h : ChIn aag l σ) {a : ObjRef} {x : Tcb} (hk : σ.kheap a = some (.tcb x)) : SwScope σ a :=
-  ⟨h.sw.1, x, hk, (h.sw.2 a x hk).1, (h.sw.2 a x hk).2⟩
+/-- A silent candidate: `archSwitchToThread` is a silent step. -/
+theorem arch_silent (aag : PASA L) (l : L) {σ : State DetExt} (hI : ChIn aag l σ) (hd : DomSil aag l σ.curDomain) {t : ObjRef} {x : Tcb}
+    (hk : σ.kheap t = some (.tcb x)) (hdx : x.tcbDomain = σ.curDomain) (hs : Silent aag l t) {z : Unit × State DetExt}
+    (hz : z ∈ ((archSwitchToThread t : SMonad DetExt Unit) σ).1) : SchedEq aag σ z.2 ∧ AffectsEquiv aag l σ z.2 := by
+  have hQ : ¬ (aag.canRead t ∨ aag.canAffect l t) := fun h => h.elim hs.1 hs.2
+  have hown : ∀ o, σ.archState.armCurrentFpuOwner = some o → ¬ (aag.canRead o ∨ aag.canAffect l o) := fun o ho h => by
+    obtain ⟨tcb, hk', hd'⟩ := hI.fpu o ho
+    have so := silent_of_dom hI.dom hd hk' hd'
+    exact h.elim so.1 so.2
+  obtain ⟨r1, r2⟩ := switch_silent (l := l) hk hI.sw.1 (hI.sw.2 t x hk) hown hQ hz
+  exact ⟨r1.sched, r2⟩
 
 /-- **`chooseThread` in a silent domain, one run**: its own start up to `SchedEq`, and the new current thread is silent. -/
 theorem choose_unary (aag : PASA L) (l : L) {σ : State DetExt} (hI : ChIn aag l σ) (hd : DomSil aag l σ.curDomain) {r : Unit × State DetExt}
@@ -297,16 +259,13 @@ theorem choose_unary (aag : PASA L) (l : L) {σ : State DetExt} (hI : ChIn aag l
     obtain ⟨a, b⟩ := restSet_selfX aag l σ mr
     exact ⟨a.ctR _, b.ctR _, hI.idle, rfl, rfl, rfl, rfl, rfl⟩
   · obtain ⟨x, hk, hdx⟩ := hI.pick _ hne
-    obtain ⟨-, a, mr, ka, e⟩ := guardedSwitchTo_eval hk (hI.swScope hk) h
+    obtain ⟨-, z, hz, e⟩ := guardedSwitchTo_eval hk hI.sw.1 (hI.sw.2 _ x hk) h
     rw [e]
     have hs := silent_of_dom hI.dom hd hk hdx
-    have hown : ∀ o, σ.archState.armCurrentFpuOwner = some o → Silent aag l o := fun o ho => by
-      obtain ⟨tcb, hk', hd'⟩ := hI.fpu o ho
-      exact silent_of_dom hI.dom hd hk' hd'
-    obtain ⟨a1, b1⟩ := swF_self aag l σ mr ka hown
-    obtain ⟨a2, b2⟩ := rqMap_silent (aag := aag) (l := l) (σ := swF σ a mr false) (d := x.tcbDomain) (by rw [hdx]; exact hd.1)
-      (by rw [hdx]; exact hd.2) x.tcbPriority (tcbSchedDequeue _)
-    exact ⟨(a1.trans a2).ctR _, (b1.trans b2).ctR _, hs, rfl, rfl, rfl, rfl, rfl⟩
+    obtain ⟨a1, b1⟩ := arch_silent aag l hI hd hk hdx hs hz
+    obtain ⟨a2, b2⟩ := rqMap_silent (aag := aag) (l := l) (σ := z.2) (d := x.tcbDomain) (by rw [hdx]; exact hd.1)
+      (by rw [hdx]; exact hd.2) x.tcbPriority (tcbSchedDequeue (the (maxNonEmptyQueue (σ.readyQueues σ.curDomain)).head?))
+    exact ⟨(a1.trans a2).ctR _, (b1.trans b2).ctR _, hs, (arch_facts hk hI.sw.1 (hI.sw.2 _ x hk) hz).2⟩
 
 theorem SchedEq.ctBoth {aag : PASA L} {s t : State DetExt} (h : SchedEq aag s t) (c c' : ObjRef) : SchedEq aag { s with curThread := c } { t with curThread := c' } :=
   ((h.ctR c').symm.ctR c).symm
@@ -353,14 +312,16 @@ theorem choose_lock (aag : PASA L) (l : L) {s t : State DetExt} (hS : SchedEq aa
       rw [hks, hkt] at e
       exact KernelObject.tcb.inj (Option.some.inj e)
     subst hxx
-    obtain ⟨-, a, mr, ka, e1⟩ := guardedSwitchTo_eval hks (hIs.swScope hks) h1
-    obtain ⟨-, a', mr', ka', e2⟩ := guardedSwitchTo_eval hkt (hIt.swScope hkt) h2
+    obtain ⟨hdxs', z1, hz1, e1⟩ := guardedSwitchTo_eval hks hIs.sw.1 (hIs.sw.2 _ xs hks) h1
+    obtain ⟨hdxt', z2, hz2, e2⟩ := guardedSwitchTo_eval hkt hIt.sw.1 (hIt.sw.2 _ xs hkt) h2
+    obtain ⟨hsw, hAsw⟩ := archSwitchToThread_full_sched hS hA hIs.sw.1 hIt.sw.1 hks hkt (hIs.sw.2 _ xs hks) (hIt.sw.2 _ xs hkt) (Or.inl rfl)
+      hIs.dom hIt.dom hd hIs.fpu hIt.fpu hdxs' hdxt' hz1 hz2
+    have f1 := (arch_facts hks hIs.sw.1 (hIs.sw.2 _ xs hks) hz1).2
+    have f2 := (arch_facts hkt hIt.sw.1 (hIt.sw.2 _ xs hkt) hz2).2
     rw [e1, e2]
-    unfold gsF
-    have hsw := hS.swF (mr := mr) (mr' := mr') ka ka'
-    have hAsw := hA.swF (mr := mr) (mr' := mr') ka ka'
     refine ⟨(show SchedEq aag _ _ from fun c0 a0 => (rqMap_equiv (hsw c0 a0) (hAsw.setCA c0 a0) xs.tcbDomain xs.tcbPriority (tcbSchedDequeue _)).1).ctBoth _ _,
-      (hAsw.rqMapA xs.tcbDomain xs.tcbPriority (tcbSchedDequeue _)).ctBoth _ _, ⟨rfl, Or.inl hrd⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      (hAsw.rqMapA xs.tcbDomain xs.tcbPriority (tcbSchedDequeue _)).ctBoth _ _, ⟨rfl, Or.inl hrd⟩, f1.1, f2.1, f1.2.1, f2.2.1, f1.2.2.1, f2.2.2.1,
+      f1.2.2.2.1, f2.2.2.2.1, f1.2.2.2.2, f2.2.2.2.2⟩
 
 /-- The current thread after a scheduling step: the same readable-or-silent thread in both runs, or silent in both. -/
 def CtOut (aag : PASA L) (l : L) (a b : ObjRef) : Prop := (a = b ∧ (aag.canRead a ∨ Silent aag l a)) ∨ (Silent aag l a ∧ Silent aag l b)
@@ -376,8 +337,8 @@ theorem ChIn.nd2 {aag : PASA L} {l : L} {σ : State DetExt} (h : ChIn aag l σ) 
     obtain ⟨x', hx', hd', -⟩ := fpuKh_fwd hx
     exact ⟨x', hx', hd'.trans hdx⟩
   sw := ⟨h.sw.1, fun a x' hk => by
-    obtain ⟨x, hx, -, hv, hf⟩ := fpuKh_inv (σ := σ) (p := a) (x' := x') hk
-    rw [hv, hf]
+    obtain ⟨x, hx, -, hv, -⟩ := fpuKh_inv (σ := σ) (p := a) (x' := x') hk
+    rw [hv]
     exact h.sw.2 a x hx⟩
   fpu := fun o ho => absurd ho (by simp [wuReset, ndF, Fl4ProofsA64.P4.fpuOff])
   idle := h.idle
