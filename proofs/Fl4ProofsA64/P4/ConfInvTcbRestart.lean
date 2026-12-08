@@ -150,6 +150,78 @@ theorem restRest_some {σ : State Unit} {t scp : ObjRef} {x : Tcb} {c : SchedCon
     rw [if_neg hschb]
     exact np _
 
+/-! ### `reads_respects` -/
+
+/-- The state after `cancelIpc`: the thread's TCB with its context `scOpt` and, for a context, the facts of the scope premises. -/
+def RestPre (aag : PASA L) (t : ObjRef) (scOpt : Option ObjRef) (σ : State Unit) : Prop :=
+  ∃ x, σ.kheap t = some (.tcb x) ∧ x.tcbSchedContext = scOpt ∧
+    (scOpt = none ∨ ∃ scp c n, scOpt = some scp ∧ σ.kheap scp = some (.schedContext c n) ∧ c.scSporadic = false ∧
+      c.scTcb = some t ∧ c.scRefills ≠ [] ∧ aag.canRead scp ∧ NoSwitch σ ∧ refillReady σ.curTime (refillHd c) = true ∧
+      refillSufficient 0 (refillHd c) = true)
+
+theorem restRest_reads_respects (aag : PASA L) (l : L) (t : ObjRef) (scOpt : Option ObjRef) (hsub : aag.canRead t) :
+    ReadsRespects aag l (RestPre aag t scOpt) (RestRest scOpt t) := by
+  intro s s' hI hA ⟨x, hk, hxs, hp⟩ ⟨x', hk', hxs', hp'⟩ a ha a' ha'
+  obtain rfl := tcb_same hI hA hsub hk hk'
+  rcases hp with hp | ⟨scp, c, n, he, hsc, hspor, hct, hne, hcr, hq, hr1, hr2⟩ <;>
+    rcases hp' with hp' | ⟨scp', c', n', he', hsc', hspor', hct', hne', hcr', hq', hr1', hr2'⟩
+  · subst hp
+    rw [restRest_none hk hxs] at ha
+    rw [restRest_none hk' hxs] at ha'
+    obtain rfl := Set.mem_singleton_iff.mp ha
+    obtain rfl := Set.mem_singleton_iff.mp ha'
+    have b := blockStep_same hI hA t x .restart
+    exact ⟨rfl, b.1, b.2⟩
+  · exact absurd (hp.symm.trans he') (by simp)
+  · exact absurd (hp'.symm.trans he) (by simp)
+  · obtain rfl : scp = scp' := Option.some.inj (he.symm.trans he')
+    have e0 := kheap_eq_of_obs hI hA (Or.inl hcr : aag.canRead scp ∨ aag.canAffect l scp)
+    rw [hsc, hsc'] at e0
+    simp only [Option.some.injEq, KernelObject.schedContext.injEq] at e0
+    obtain ⟨rfl, rfl⟩ := e0
+    rw [restRest_some hk (he ▸ hxs) hsc hspor hct hne hq hr1 hr2] at ha
+    rw [restRest_some hk' (he ▸ hxs) hsc' hspor' hct' hne' hq' hr1' hr2'] at ha'
+    obtain rfl := Set.mem_singleton_iff.mp ha
+    obtain rfl := Set.mem_singleton_iff.mp ha'
+    have hm := releaseQueue_mem_equiv hI hsub
+    by_cases hS : scActive c = true ∧ t ∉ s.releaseQueue
+    · have hS' : scActive c = true ∧ t ∉ s'.releaseQueue := ⟨hS.1, fun m => hS.2 (hm.2 m)⟩
+      rw [if_pos hS, if_pos hS']
+      have w := write2_equiv hI hA t (NonArch.tcb { x with tcbState := .restart }) (NonArch.tcb { x with tcbState := .restart })
+        (fun _ => rfl)
+      have k2 : ∀ σ : State Unit, (updK σ t (.tcb { x with tcbState := .restart })).kheap t =
+          some (.tcb { x with tcbState := .restart }) := fun σ => by simp [updK]
+      have b := swStep_equiv w.1 w.2 hsub (k2 s) (k2 s')
+      exact ⟨rfl, b.1, b.2⟩
+    · have hS' : ¬(scActive c = true ∧ t ∉ s'.releaseQueue) := fun h => hS ⟨h.1, fun m => h.2 (hm.1 m)⟩
+      rw [if_neg hS, if_neg hS']
+      have b := blockStep_same hI hA t x .restart
+      exact ⟨rfl, b.1, b.2⟩
+
+/-- **`reads_respects` of `restart`.** The precondition: the thread is there and, when it is neither runnable nor idle, `CancelPre`.
+`hkeep` [P]: after `cancelIpc` the thread's TCB, its context and the context's object are as `RestPre` says (`CancelKeepA`); this carries the
+scope premises [S] `NoSwitch`, non-sporadic, `RefillOk` and the [P] facts on the context. -/
+theorem restart_reads_respects (aag : PASA L) (l : L) (t : ObjRef) (hsub : aag.canRead t)
+    (hkeep : ∀ s x, s.kheap t = some (.tcb x) → (¬runnable x.tcbState = true ∧ ¬idle x.tcbState) → CancelPre aag t s →
+      ∀ r ∈ ((cancelIpc t : SMonad Unit Unit) s).1, RestPre aag t x.tcbSchedContext r.2) :
+    ReadsRespects aag l (fun s => ∃ x, s.kheap t = some (.tcb x) ∧ ((¬runnable x.tcbState = true ∧ ¬idle x.tcbState) → CancelPre aag t s))
+      (restart t : SMonad Unit Unit) := by
+  intro s s' hI hA ⟨x, hk, hc⟩ ⟨x', hk', hc'⟩ a ha a' ha'
+  obtain rfl := tcb_same hI hA hsub hk hk'
+  rw [restart_eq] at ha ha'
+  rw [nd_bind_one (getThreadState_eq hk), nd_bind_one (getTcbObjRef_eq hk)] at ha
+  rw [nd_bind_one (getThreadState_eq hk'), nd_bind_one (getTcbObjRef_eq hk')] at ha'
+  unfold NonDet.when at ha ha'
+  by_cases hcnd : ¬runnable x.tcbState = true ∧ ¬idle x.tcbState
+  · rw [if_pos hcnd] at ha ha'
+    have h := ReadsRespects.seq (cancelIpc_reads_respects aag l t hsub) (restRest_reads_respects aag l t x.tcbSchedContext hsub)
+    exact h s s' hI hA ⟨hc hcnd, hkeep s x hk hcnd (hc hcnd)⟩ ⟨hc' hcnd, hkeep s' x hk' hcnd (hc' hcnd)⟩ a ha a' ha'
+  · rw [if_neg hcnd] at ha ha'
+    rw [np] at ha ha'
+    obtain rfl := Set.mem_singleton_iff.mp ha
+    obtain rfl := Set.mem_singleton_iff.mp ha'
+    exact ⟨rfl, hI, hA⟩
+
 end
 
 end Fl4ProofsA64.P4
