@@ -148,12 +148,25 @@ theorem copyRegisters_out {σ : State Unit} {dest src : ObjRef} {xs xd : Tcb} {t
         archPostModifyRegisters cur dest
         NonDet.when (dest = cur) rescheduleRequired
         return [] : SMonad Unit (List Data)) σ = ({([], cpStep σ dest xs xd tf ti)}, False) := by
-    unfold NonDet.when
-    rw [if_neg (by decide), if_neg (by decide)]
+    have wf : ∀ m : SMonad Unit Unit, NonDet.when false m = (pure () : SMonad Unit Unit) := fun m => by
+      unfold NonDet.when; rw [if_neg (by decide)]
+    simp only [wf]
     erw [nd_pure_bind', nd_pure_bind']
     rw [nd_bind_one (archGetSanitise_eq hd)]
-    unfold NonDet.when at *
-    sorry
+    erw [nd_bind_one (frame_phase hsd (decide (xd.tcbArch.tcbVcpu ≠ none)) hs hd tf)]
+    erw [nd_bind_one (int_phase hsd (decide (xd.tcbArch.tcbVcpu ≠ none)) hs1 hd1 ti)]
+    rw [nd_gets_bind]
+    unfold archPostModifyRegisters
+    erw [nd_pure_bind']
+    have hc2 : ∀ (τ : State Unit) o, (updK τ dest o).curThread = τ.curThread := fun _ _ => rfl
+    unfold NonDet.when cpStep cpTcb
+    simp only [updK_updK, hc2]
+    by_cases h : dest = σ.curThread
+    · rw [if_pos h, if_pos h, nd_bind_one (key _)]
+      rfl
+    · rw [if_neg h, if_neg h]
+      erw [nd_pure_bind']
+      rfl
   rw [nd_bind_one' hm]
   rfl
 
