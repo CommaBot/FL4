@@ -20,7 +20,8 @@ noncomputable section
 variable {L : Type}
 
 /-- **The subject reads the scheduling context of a thread it reads**: the context's `schedBind` edge to its thread
-(`PasRefined`), then the policy's `schedBind` read rule. So the objects `DonHead`/`DonCallHead`/`DonRecvCall` fix are readable. -/
+(`PasRefined`), then the policy's `schedBind` read rule. So the objects `DonHead`/`DonCallHead`/`DonRecvCall` fix are readable. Not used by the branch theorems of this round (the
+branches read the owner through the partner's edge); reserved for `ConfRefill`, which needs the context's readability. -/
 theorem PasRefined.canRead_sc {aag : PASA L} {σ : State Unit} (hp : PasRefined aag σ) {t sc : ObjRef} {x : Tcb}
     (hx : σ.kheap t = some (.tcb x)) (hsc : x.tcbSchedContext = some sc) (ht : aag.canRead t) : aag.canRead sc :=
   .schedBind ht (hp.objs sc .schedBind t (.tcbSc t sc ⟨x, by simp [Fl4ProofsA64.P4.tcbOf, hx], hsc⟩))

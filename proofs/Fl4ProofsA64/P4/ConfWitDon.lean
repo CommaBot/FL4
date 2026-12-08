@@ -5,6 +5,13 @@ scheduling context `7` owned by one thread, `donM p σ`; the scheduler action is
 The four heads of the donating branches hold in members of the family, and the states are `PasRefined` (`WitSt` with a context,
 `wit_refined`); the donating Send has a full outcome witness: pre-state `PasRefined`, `AcInvQcapA`, `EpCapPre`, both runs have an
 outcome, `ReadsEquiv`, post-states `PasRefined`. No premises.
+
+Round 3: the same statement holds under any `WitAag` policy (`DonOutcome`, `sendIpc_donate_core_gen`); `sendIpc_donate_outcome3` is
+the **cross-label** donation (under `aag3` the `lo` sender's context moves to the `mid` receiver). The other three heads have full
+outcome witnesses too: `receiveIpc_sc_core_gen` (a receive from a sender that owns a context; the current thread `1` has none; under
+`aag4` the owner `5` is `mid`), `sendIpc_calldon_outcome` and `receiveIpc_calldon_outcome`. **Declared limit**: the last two are under
+the one-label policy only (the cross-label Call needs `Good` through the unlink, push and bind steps); a Reply object may now carry
+`replySc = some s` (`WitObj`), and `tops_don_wit` shows the preconditions of the four donating tops are satisfiable.
 -/
 import Fl4ProofsA64.P4.ConfWitOut
 import Fl4ProofsA64.P4.ConfWitLab
@@ -679,6 +686,20 @@ theorem receiveIpc_calldon_outcome : RecvCallDonOutcome := by
   rw [donM_kn (by decide) (by decide), donM_kn (by decide) (by decide)] at this
   simp [jS_kheap, jK, fRecv, fBase] at this
   exact pair_ne this
+
+/-- **The donating tops' preconditions are satisfiable**, in states of the family with a scheduling context (`PasRefined`, `AcInvQcapA`
+and `EpCapPre` come with them, `sendIpc_donate_outcome` and its siblings): a donating Send, a donating Call, a receive of a sender
+that owns a context, a receive of a donating Call. -/
+theorem tops_don_wit (o : Notification) :
+    SendDonPre (wAag gF ExL.lo) 1 2 true false false false (donM 1 (jS (fSend none o))) ∧
+    SendDonPre (wAag gF ExL.lo) 1 2 true true false true (donM 1 (jS (fSend (some 3) o))) ∧
+    RecvPreD (wAag gF ExL.lo) 1 2 true (donM 5 (jS (fRecv plP o))) ∧
+    RecvReplyPreD (wAag gF ExL.lo) 1 2 3 (donM 5 (jS (fRecv clP o))) := by
+  have p5 := gF_peer 5 (by decide)
+  have a : PartDon (wAag gF ExL.lo) 1 2 false (donM 1 (jS (fSend none o))) := ⟨(5, 7), don_head o, p5⟩
+  have b : PartCallDon (wAag gF ExL.lo) 1 2 false (donM 1 (jS (fSend (some 3) o))) := ⟨(5, 3, 7), don_call_head o, p5⟩
+  exact ⟨Or.inl a, Or.inl b, Or.inl (Or.inl (Or.inr ⟨(5, plP, 7), don_recv_sc_head o, p5⟩)),
+    Or.inl (Or.inl (Or.inr ⟨(5, clP, 7), don_recv_call_head o, p5⟩))⟩
 
 end
 
