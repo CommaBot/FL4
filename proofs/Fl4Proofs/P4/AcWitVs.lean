@@ -1,7 +1,9 @@
 /-
-P4 (DESIGN.md §9), X2 gate (a) stage 1, x86: **the VSpace facts of `ArchEnvA` (`hv`, `hal`, `hra`, `hinj`) are non-vacuously satisfiable.**
+P4 (DESIGN.md §9), X2 gate (a) stage 1, x86: **the VSpace facts of `ArchEnvA` (`hv`, `hal`, `hra`, `hinj`) hold together on a state with VSpace objects.**
 `σV` is S2f's `σU` with an ASID table naming one pool, the pool naming a PML4 with a PDPT / PD / page-table chain under it, a second set of
 empty tables, and a CNode `cV` holding every kind of arch cap `VsCapsA` speaks of, mapped and unmapped. Satisfiability only: no invocation runs.
+That each clause's trigger is present in `σV` (the caps in `cV`'s slots, the chain reached from the table) is by construction of `capsV` / `objsV`;
+no theorem here states it.
 -/
 import Fl4Proofs.P4.AcWitA
 
