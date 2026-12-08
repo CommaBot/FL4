@@ -84,18 +84,18 @@ theorem receiveIpc_don_reads_respects (aag : PASA L) (l : L) (block : Bool) (bad
 
 /-- A waiting Call that donates its sender's context. -/
 def RecvCallDonPartner (aag : PASA L) (p e r : ObjRef) (σ : State Unit) : Prop :=
-  ∃ i : ObjRef × Fl4SpecA64.SenderPayload × ObjRef, DonRecvCall p e i.1 r i.2.1 i.2.2 σ ∧ EpPeer aag i.1 e
+  ∃ i : ObjRef × Fl4SpecA64.SenderPayload × ObjRef, DonRecvCall p e i.1 r i.2.1 i.2.2 σ ∧ EpPeer aag i.1 e ∧ aag.canRead i.2.2
 
 theorem recvCallDonPartner_rr (aag : PASA L) (l : L) (badge : Badge) (R m : CapRights) (p e r : ObjRef) (he : aag.canRead e) :
     ReadsRespects aag l (RecvCallDonPartner aag p e r)
       (receiveIpc p (.endpointCap e badge R) true (.replyCap r m) : SMonad Unit Unit) := by
   refine ReadsRespects.ex (P := fun (i : ObjRef × Fl4SpecA64.SenderPayload × ObjRef) σ =>
-    DonRecvCall p e i.1 r i.2.1 i.2.2 σ ∧ EpPeer aag i.1 e) (fun i => ?_) ?_
-  · by_cases hd : aag.canRead i.1
-    · exact (receiveIpc_calldon_reads_respects aag l p e i.1 r i.2.2 i.2.1 hd badge R m true).of_agree (fun _ x => x.1)
+    DonRecvCall p e i.1 r i.2.1 i.2.2 σ ∧ EpPeer aag i.1 e ∧ aag.canRead i.2.2) (fun i => ?_) ?_
+  · by_cases hd : aag.canRead i.1 ∧ aag.canRead i.2.2
+    · exact (receiveIpc_calldon_reads_respects aag l p e i.1 r i.2.2 i.2.1 hd.1 hd.2 badge R m true).of_agree (fun _ x => x.1)
         (fun _ _ => rfl)
-    · intro s t hI hA hs; exact (hd (hs.2.read he)).elim
-  · rintro s t hI hA ⟨d, pl, sc⟩ ⟨d', pl', sc'⟩ ⟨hs, ps⟩ ⟨ht, -⟩
+    · intro s t hI hA hs; exact (hd ⟨hs.2.1.read he, hs.2.2⟩).elim
+  · rintro s t hI hA ⟨d, pl, sc⟩ ⟨d', pl', sc'⟩ ⟨hs, ps, -⟩ ⟨ht, -, -⟩
     have hh := sender_unique he hI hA hs.toSendHeadG ht.toSendHeadG ps
     have dd : d = d' := congrArg Prod.fst hh
     have pp : pl = pl' := congrArg Prod.snd hh
@@ -121,7 +121,7 @@ theorem receiveIpc_reply_don_reads_respects (aag : PASA L) (l : L) (badge : Badg
     · rintro s t hI hA ⟨i, hs, -, ps⟩ ⟨j, ht, -⟩
       have := sendHeadG_sco_unique he hI hA hs.toSendHeadG ht.toSendHeadG ps
       cases this
-    · rintro s t hI hA ⟨j, hs, ps⟩ ⟨i, ht, -, -⟩
+    · rintro s t hI hA ⟨j, hs, ps, -⟩ ⟨i, ht, -, -⟩
       have := sendHeadG_sco_unique he hI hA hs.toSendHeadG ht.toSendHeadG ps
       cases this
   refine receiveIpc_reply_gen_reads_respects aag l badge R m p e r hown he (RecvCallPartnerD aag p e r) hpart ?_ ?_

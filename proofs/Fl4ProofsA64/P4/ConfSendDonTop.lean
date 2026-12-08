@@ -41,7 +41,7 @@ def PartDon (aag : PASA L) (p e : ObjRef) (g : Bool) (σ : State Unit) : Prop :=
 
 /-- A receiver `d` linked to a Reply object `r`, to which the sender `p` donates its context `sc`. -/
 def PartCallDon (aag : PASA L) (p e : ObjRef) (g : Bool) (σ : State Unit) : Prop :=
-  ∃ i : ObjRef × ObjRef × ObjRef, DonCallHead p e i.1 i.2.1 g i.2.2 σ ∧ EpPeer aag i.1 e
+  ∃ i : ObjRef × ObjRef × ObjRef, DonCallHead p e i.1 i.2.1 g i.2.2 σ ∧ EpPeer aag i.1 e ∧ aag.canRead i.2.2
 
 theorem partDon_rr {aag : PASA L} {l : L} {p e : ObjRef} {g : Bool} (hp : aag.canRead p) (he : aag.canRead e)
     {f : NonDet (State Unit) Unit} (h : ∀ d sc, aag.canRead d → ReadsRespects aag l (DonHead p e d g sc) f) :
@@ -58,14 +58,14 @@ theorem partDon_rr {aag : PASA L} {l : L} {p e : ObjRef} {g : Bool} (hp : aag.ca
     exact congrArg (fun c => (d, c)) (owns_unique hp hI hA hs.toRecvHead ht.toRecvHead hs.owns ht.owns)
 
 theorem partCallDon_rr {aag : PASA L} {l : L} {p e : ObjRef} {g : Bool} (hp : aag.canRead p) (he : aag.canRead e)
-    {f : NonDet (State Unit) Unit} (h : ∀ d r sc, aag.canRead d → ReadsRespects aag l (DonCallHead p e d r g sc) f) :
+    {f : NonDet (State Unit) Unit} (h : ∀ d r sc, aag.canRead d → aag.canRead sc → ReadsRespects aag l (DonCallHead p e d r g sc) f) :
     ReadsRespects aag l (PartCallDon aag p e g) f := by
-  refine ReadsRespects.ex (P := fun (i : ObjRef × ObjRef × ObjRef) σ => DonCallHead p e i.1 i.2.1 g i.2.2 σ ∧ EpPeer aag i.1 e)
+  refine ReadsRespects.ex (P := fun (i : ObjRef × ObjRef × ObjRef) σ => DonCallHead p e i.1 i.2.1 g i.2.2 σ ∧ EpPeer aag i.1 e ∧ aag.canRead i.2.2)
     (fun i => ?_) ?_
-  · by_cases hd : aag.canRead i.1
-    · exact (h i.1 i.2.1 i.2.2 hd).of_agree (fun _ x => x.1) (fun _ _ => rfl)
-    · intro s t hI hA hs; exact (hd (hs.2.read he)).elim
-  · rintro s t hI hA ⟨d, r, sc⟩ ⟨d', r', sc'⟩ ⟨hs, pe⟩ ⟨ht, -⟩
+  · by_cases hd : aag.canRead i.1 ∧ aag.canRead i.2.2
+    · exact (h i.1 i.2.1 i.2.2 hd.1 hd.2).of_agree (fun _ x => x.1) (fun _ _ => rfl)
+    · intro s t hI hA hs; exact (hd ⟨hs.2.1.read he, hs.2.2⟩).elim
+  · rintro s t hI hA ⟨d, r, sc⟩ ⟨d', r', sc'⟩ ⟨hs, pe, -⟩ ⟨ht, -, -⟩
     obtain ⟨q, hq⟩ := hs.ep
     obtain ⟨q', hq'⟩ := ht.ep
     have dd : d = d' := recvhead_unique he hI hA hq hq'
@@ -106,7 +106,7 @@ theorem partnerD_rr (aag : PASA L) (l : L) (block call : Bool) (badge : Badge) (
     partDon_rr hp he fun d sc hd => sendIpc_donate_reads_respects aag l p e d sc hp hd block badge g cgr
   have L2 : ∀ g : Bool, (g = true ∨ cgr = true) →
       ReadsRespects aag l (PartCallDon aag p e g) (sendIpc block true badge g cgr true p e) := fun g hg =>
-    partCallDon_rr hp he fun d r sc hd => sendIpc_calldon_reads_respects aag l p e d r sc hp hd block badge g cgr hg
+    partCallDon_rr hp he fun d r sc hd hsc => sendIpc_calldon_reads_respects aag l p e d r sc hp hd hsc block badge g cgr hg
   have L34 := partnerAB_rr aag l block badge true p e hp he
   cases call <;> cases cg <;> cases cgr
   · exact L1 false

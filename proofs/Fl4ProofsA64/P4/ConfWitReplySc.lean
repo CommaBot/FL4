@@ -34,7 +34,7 @@ theorem replyDonStep_k {σ : State Unit} {p d r sc : ObjRef} {c : SchedContext} 
       some (.tcb { { xp with tcbState := .blockedOnReply r } with tcbSchedContext := none }) ∧
     (replyDonStep σ p d r sc c n xp xd y).kheap d = some (.tcb { xd with tcbSchedContext := some sc }) ∧
     (replyDonStep σ p d r sc c n xp xd y).kheap sc =
-      some (.schedContext { { c with scReplies := [r] } with scTcb := some d } n) := by
+      some (.schedContext { { c with scReplies := r :: c.scReplies } with scTcb := some d } n) := by
   have pr : p ≠ r := fun e => by rw [e, hy] at hp; cases hp
   have dr : d ≠ r := fun e => by rw [e, hy] at hd; cases hd
   have ps : p ≠ sc := fun e => by rw [e, hsc] at hp; cases hp

@@ -36,22 +36,24 @@ def SendDonPreI (p e : ObjRef) (block call cg cgr : Bool) (σ : State Unit) : Pr
   PartnerPreDI p e call cg cgr σ ∨
   ((block = true ∧ NoReceiver e σ) ∨ (block = false ∧ (∃ q, σ.kheap e = some (.endpoint q)) ∧ NoReceiver e σ))
 
-theorem partnerPreD_of_I {aag : PASA L} {σ : State Unit} (hp : PasRefined aag σ) {p e : ObjRef} {call cg cgr : Bool}
-    (h : PartnerPreDI p e call cg cgr σ) : PartnerPreD aag p e call cg cgr σ := by
+theorem partnerPreD_of_I {aag : PASA L} {σ : State Unit} (hp : PasRefined aag σ) {p e : ObjRef} (hrd : aag.canRead p)
+    {call cg cgr : Bool} (h : PartnerPreDI p e call cg cgr σ) : PartnerPreD aag p e call cg cgr σ := by
   have a : ∀ g, (∃ d, RecvHead p e d g none σ) → PartA aag p e g σ := fun g ⟨d, h⟩ => ⟨d, h, recv_peer hp h⟩
   have b : ∀ g, (∃ i : ObjRef × ObjRef, CallHead p e i.1 i.2 g σ) → PartB aag p e g σ :=
     fun g ⟨i, h⟩ => ⟨i, h, recv_peer hp h.toRecvHead⟩
   have c : ∀ g, (∃ i : ObjRef × ObjRef, DonHead p e i.1 g i.2 σ) → PartDon aag p e g σ :=
     fun g ⟨i, h⟩ => ⟨i, h, recv_peer hp h.toRecvHead⟩
   have d : ∀ g, (∃ i : ObjRef × ObjRef × ObjRef, DonCallHead p e i.1 i.2.1 g i.2.2 σ) → PartCallDon aag p e g σ :=
-    fun g ⟨i, h⟩ => ⟨i, h, recv_peer hp h.toRecvHead⟩
+    fun g ⟨i, h⟩ => ⟨i, h, recv_peer hp h.toRecvHead, by
+      obtain ⟨-, xs, -, hks, -⟩ := h.xfer
+      exact hp.canRead_sc hks (h.owns xs hks) hrd⟩
   cases call <;> cases cg <;> cases cgr <;> simp only [PartnerPreD, PartnerPreDI, Bool.false_or, Bool.true_or, Bool.or_false] at h ⊢ <;>
     first | exact c _ h | exact d _ h | exact h.imp (a _) (b _)
 
 theorem sendDonPre_of_I {aag : PASA L} {σ : State Unit} {p e : ObjRef} {R : CapRights} (c : EpCapPre aag p e R σ)
-    (hw : Rights.allowWrite ∈ R) {block call cg cgr : Bool} (h : SendDonPreI p e block call cg cgr σ) :
+    (hrd : aag.canRead p) (hw : Rights.allowWrite ∈ R) {block call cg cgr : Bool} (h : SendDonPreI p e block call cg cgr σ) :
     SendDonPre aag p e block call cg cgr σ :=
-  h.imp (partnerPreD_of_I c.refined) (fun h => h.imp (fun ⟨hb, hn⟩ => ⟨hb, c.waitPre (Or.inl hw), hn⟩) id)
+  h.imp (partnerPreD_of_I c.refined hrd) (fun h => h.imp (fun ⟨hb, hn⟩ => ⟨hb, c.waitPre (Or.inl hw), hn⟩) id)
 
 /-- **`sendIpc` with `canDonate = true`, stitched, from invariants.** -/
 theorem sendIpc_don_inv_reads_respects (aag : PASA L) (l : L) (block call : Bool) (badge : Badge) (cg cgr : Bool) (p e : ObjRef)
@@ -60,7 +62,7 @@ theorem sendIpc_don_inv_reads_respects (aag : PASA L) (l : L) (block call : Bool
       (sendIpc block call badge cg cgr true p e) := by
   intro s t hI hA ⟨cs, ps⟩ ⟨ct, pt⟩ x hx y hy
   exact sendIpc_don_reads_respects aag l block call badge cg cgr p e (canRead_subject hown) (cs.canRead_ep hown (Or.inl hw))
-    s t hI hA (sendDonPre_of_I cs hw ps) (sendDonPre_of_I ct hw pt) x hx y hy
+    s t hI hA (sendDonPre_of_I cs (canRead_subject hown) hw ps) (sendDonPre_of_I ct (canRead_subject hown) hw pt) x hx y hy
 
 /-! ### Receive -/
 
@@ -96,10 +98,12 @@ def RecvReplyPreDI (p e r : ObjRef) (σ : State Unit) : Prop :=
   ∃ n, BoundActive p e n σ ∧ ∃ y, σ.kheap r = some (.reply y) ∧ y.replyTcb = none
 
 theorem recvReplyPreD_of_I {aag : PASA L} {σ : State Unit} {p e r : ObjRef} {R : CapRights} (c : EpCapPre aag p e R σ)
-    (hr : Rights.allowRead ∈ R) (h : RecvReplyPreDI p e r σ) : RecvReplyPreD aag p e r σ := by
+    (hown : aag.objAbs p = aag.subject) (hr : Rights.allowRead ∈ R) (h : RecvReplyPreDI p e r σ) : RecvReplyPreD aag p e r σ := by
   rcases h with ((⟨i, hs, hc⟩ | ⟨i, hs⟩) | ⟨hn, hq, hf, y, hy⟩) | ⟨n, hb, hrep⟩
   · exact Or.inl (Or.inl (Or.inl ⟨i, hs, hc, send_peer c.refined hs.toSendHeadG⟩))
-  · exact Or.inl (Or.inl (Or.inr ⟨i, hs, sendG_peer c.refined hs.toSendHeadG⟩))
+  · have pe := sendG_peer c.refined hs.toSendHeadG
+    obtain ⟨-, xs, -, hks, -⟩ := hs.xfer
+    exact Or.inl (Or.inl (Or.inr ⟨i, hs, pe, c.refined.canRead_sc hks (hs.sender xs hks).2 (pe.read (c.canRead_ep hown (Or.inr hr)))⟩))
   · exact Or.inl (Or.inr ⟨⟨c.waitPre (Or.inr hr), y, hy⟩, hn, hq, hf⟩)
   · exact Or.inr ⟨n, ⟨hb, boundEdge_of_refined c.refined hb⟩, hrep⟩
 
@@ -109,7 +113,7 @@ theorem receiveIpc_reply_don_inv_reads_respects (aag : PASA L) (l : L) (badge : 
       (receiveIpc p (.endpointCap e badge R) true (.replyCap r m) : SMonad Unit Unit) := by
   intro s t hI hA ⟨cs, ps⟩ ⟨ct, pt⟩ x hx y hy
   exact receiveIpc_reply_don_reads_respects aag l badge R m p e r hown (cs.canRead_ep hown (Or.inr hr)) s t hI hA
-    (recvReplyPreD_of_I cs hr ps) (recvReplyPreD_of_I ct hr pt) x hx y hy
+    (recvReplyPreD_of_I cs hown hr ps) (recvReplyPreD_of_I ct hown hr pt) x hx y hy
 
 end
 

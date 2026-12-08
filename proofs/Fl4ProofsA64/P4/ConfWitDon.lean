@@ -135,7 +135,7 @@ theorem don_call_head (o : Notification) : DonCallHead 1 2 5 3 false 7 (donM 1 (
     rw [d1k1] at h
     simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
     subst h; rfl
-  ctx := ⟨scW 1, 0, donM_k7 (by decide), rfl, rfl, rfl⟩
+  ctx := ⟨scW 1, 0, donM_k7 (by decide), rfl, rfl, fun r0 rs h => by simp [scW] at h⟩
   quiet := donM_quiet _ _
   dcur := by show (5 : ObjRef) ≠ 1; decide
 
@@ -163,7 +163,7 @@ theorem don_recv_sc_head (o : Notification) : RecvScHead 1 2 5 plP 7 (donM 5 (jS
 theorem don_recv_call_head (o : Notification) : DonRecvCall 1 2 5 3 clP 7 (donM 5 (jS (fRecv clP o))) where
   toSendHeadG := don_recv_head clP rfl o
   reply := ⟨defaultReply, d5k3 _, rfl⟩
-  ctx := ⟨scW 5, 0, donM_k7 (by decide), rfl, rfl, rfl⟩
+  ctx := ⟨scW 5, 0, donM_k7 (by decide), rfl, rfl, fun r0 rs h => by simp [scW] at h⟩
   calleeNoSc := fun x h => by
     rw [d5k1] at h
     simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
@@ -549,17 +549,34 @@ theorem donStep_witSt {σ : State Unit} (S : WitSt σ) {sc d f : ObjRef} {c : Sc
     (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨_, n, rfl, hsc0, fun t h => by cases h; exact hd0, hc, hy⟩))))))
   exact S3.upd d (ko := .tcb { xd with tcbSchedContext := some sc }) (Or.inr (Or.inl ⟨_, rfl, hd0, witTcb_sc wd hsc0⟩))
 
+theorem clearOld_witSt {σ : State Unit} (S : WitSt σ) {c : SchedContext}
+    (hn : ∀ r0 rs, c.scReplies = r0 :: rs → ∃ y0, σ.kheap r0 = some (.reply y0)) : WitSt (clearOld σ c) := by
+  unfold clearOld
+  cases h : c.scReplies with
+  | nil => exact S
+  | cons r0 rs =>
+    obtain ⟨y0, hy0⟩ := hn r0 rs h
+    obtain ⟨h00, -, h0t⟩ := S.rep r0 y0 hy0
+    dsimp only
+    have e : replyAt σ r0 = y0 := by simp only [replyAt, hy0]
+    rw [e]
+    exact S.upd r0 (ko := .reply { y0 with replySc := none }) (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, h00, (fun s h => nomatch h), h0t⟩))))
+
 theorem WitSt.of_bind {σ : State Unit} (S : WitSt σ) {sc r : ObjRef} {c : SchedContext} {n : Nat} {y : Reply} (hsc0 : sc ≠ 0) (hr0 : r ≠ 0)
-    (ht : ∀ t, c.scTcb = some t → t ≠ 0) (hyf : c.scYieldFrom = none) (hyt : ∀ t, y.replyTcb = some t → t ≠ 0) :
+    (ht : ∀ t, c.scTcb = some t → t ≠ 0) (hyf : c.scYieldFrom = none) (hyt : ∀ t, y.replyTcb = some t → t ≠ 0)
+    (hrs : ∀ r' ∈ c.scReplies, r' ≠ 0) (hn : ∀ r0 rs, c.scReplies = r0 :: rs → ∃ y0, σ.kheap r0 = some (.reply y0)) :
     WitSt (bindStep σ sc r c n y) :=
-  (S.upd sc (ko := .schedContext { c with scReplies := [r] } n)
+  ((clearOld_witSt S hn).upd sc (ko := .schedContext { c with scReplies := r :: c.scReplies } n)
     (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨_, n, rfl, hsc0, ht, fun r' hr' => by
-      rw [List.mem_singleton.1 hr']; exact hr0, hyf⟩))))))).upd r (ko := .reply { y with replySc := some sc })
-    (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, hr0, fun s h => by cases h; exact hsc0, hyt⟩))))
+      rcases List.mem_cons.1 hr' with rfl | h
+      · exact hr0
+      · exact hrs r' h, hyf⟩))))))).upd r (ko := .reply { y with replySc := some sc })
+    (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, hr0, (fun s h => by cases h; exact hsc0), hyt⟩))))
 
 theorem replyDonStep_witSt {σ : State Unit} (S : WitSt σ) {p d r sc : ObjRef} {c : SchedContext} {n : Nat} {xp xd : Tcb} {y : Reply}
     (hp : σ.kheap p = some (.tcb xp)) (hd : σ.kheap d = some (.tcb xd)) (hy : σ.kheap r = some (.reply y))
-    (hsc : σ.kheap sc = some (.schedContext c n)) (pd : p ≠ d) : WitSt (replyDonStep σ p d r sc c n xp xd y) := by
+    (hsc : σ.kheap sc = some (.schedContext c n)) (hk : StackOk r c σ) (pd : p ≠ d) :
+    WitSt (replyDonStep σ p d r sc c n xp xd y) := by
   have pr : p ≠ r := fun e => by rw [e, hy] at hp; cases hp
   have dr : d ≠ r := fun e => by rw [e, hy] at hd; cases hd
   have ps : p ≠ sc := fun e => by rw [e, hsc] at hp; cases hp
@@ -568,14 +585,25 @@ theorem replyDonStep_witSt {σ : State Unit} (S : WitSt σ) {p d r sc : ObjRef} 
   obtain ⟨hr0, -, hyt⟩ := S.rep _ _ hy
   obtain ⟨hp0, -⟩ := S.tcb _ _ hp
   obtain ⟨S1, hP, hPc⟩ := S.of_push hp hy pr
+  have hn : ∀ r0 rs, c.scReplies = r0 :: rs → ∃ y0, (replyPushStep σ p r).kheap r0 = some (.reply y0) :=
+    fun r0 rs h => (hk.pushed hp hy r0 rs h).2
   have S2 : WitSt (bindStep (replyPushStep σ p r) sc r c n { y with replyTcb := some p }) :=
-    S1.of_bind hsc0 hr0 ht hyf (fun t h => by cases h; exact hp0)
+    S1.of_bind hsc0 hr0 ht hyf (fun t h => by cases h; exact hp0) hrs hn
   have hf : (bindStep (replyPushStep σ p r) sc r c n { y with replyTcb := some p }).kheap p =
       some (.tcb { xp with tcbState := .blockedOnReply r }) := by
-    unfold bindStep; rw [updK_other pr, updK_other ps]; exact hPc
+    unfold bindStep
+    rw [updK_other pr, updK_other ps, clearOld_kheap (fun r0 rs h e => by
+      obtain ⟨y0, hy0⟩ := hn r0 rs h; rw [← e, hPc] at hy0; cases hy0)]
+    exact hPc
   have hd' : (bindStep (replyPushStep σ p r) sc r c n { y with replyTcb := some p }).kheap d = some (.tcb xd) := by
-    unfold bindStep; rw [updK_other dr, updK_other ds, hP d (Ne.symm pd) dr]; exact hd
-  exact donStep_witSt S2 hf hd' hsc0 (fun r' hr' => by rw [List.mem_singleton.1 hr']; exact hr0) hyf
+    unfold bindStep
+    rw [updK_other dr, updK_other ds, clearOld_kheap (fun r0 rs h e => by
+      obtain ⟨y0, hy0⟩ := hn r0 rs h; rw [← e, hP d (Ne.symm pd) dr, hd] at hy0; cases hy0), hP d (Ne.symm pd) dr]
+    exact hd
+  exact donStep_witSt S2 hf hd' hsc0 (fun r' hr' => by
+    rcases List.mem_cons.1 hr' with rfl | h
+    · exact hr0
+    · exact hrs r' h) hyf
 
 /-! ### Item 3: the donating Call and the receive of a donating Call (one-label policy) -/
 
@@ -593,22 +621,22 @@ theorem callDonStep_witSt (o : Notification) (ho : o = nIdle ∨ o = nAct) :
     WitSt (callDonStep (donM 1 (jS (fSend (some 3) o))) 1 2 5 3 7 7) := by
   have Sw : WitSt (donM 1 (jS (fSend (some 3) o))) := donM_witSt (jS_witSt (fSend_ok (some 3)
     (fun _ h => by simp only [Option.some.injEq] at h; subst h; decide) o (ntfn_ok ho))) (k1_of _) (by decide)
-  obtain ⟨c, n, xp, xd, y, hsc2, hcp, hsp, hs, hp2, hxp, hxf, hd2, hxd, hy2, es⟩ := callDon_facts (don_call_head o) 7
+  obtain ⟨c, n, xp, xd, y, hsc2, hcp, hsp, hks, hp2, hxp, hxf, hd2, hxd, hy2, es⟩ := callDon_facts (don_call_head o) 7
   rw [es]
   obtain ⟨S1, x5, hx5, w5⟩ := Sw.of_xfer (e := 2) (snd := 1) (rcv := 5) (d1k2 _) (d1k1 _) (d1k5 _) 5 7
   have h3 : (xferStep (donM 1 (jS (fSend (some 3) o))) 1 2 5 7).kheap 3 = some (.reply (fSend (some 3) o).rp) := by
     rw [(prefix_facts (don_call_head o).toRecvHead 7).2.2.2.2.rest 3 (by decide) (by decide)]; exact d1k3 _
   obtain ⟨S2, hU, hUr, hUd⟩ := S1.of_unlink hx5 h3 (by decide)
-  exact (replyDonStep_witSt S2 hp2 hd2 hy2 hsc2 (by decide)).of_runSw' (by decide)
+  exact (replyDonStep_witSt S2 hp2 hd2 hy2 hsc2 hks (by decide)).of_runSw' (by decide)
     (witTcb_sc (S2.tcb _ _ hd2).2 (S2.scObj hsc2).1)
 
 theorem recvDonStep_witSt (o : Notification) (ho : o = nIdle ∨ o = nAct) :
     WitSt (recvDonStep (donM 5 (jS (fRecv clP o))) 1 2 5 3 clP.senderBadge 7) := by
   have Sw : WitSt (donM 5 (jS (fRecv clP o))) := donM_witSt (jS_witSt (fRecv_ok clP o (ntfn_ok ho))) (k5_of _) (by decide)
-  obtain ⟨c, n, xd, xp, y, hsc1, hcp, hsp, hs, hxd, hxds, hxp, hxps, hy1, es⟩ := recvDon_facts (don_recv_call_head o)
+  obtain ⟨c, n, xd, xp, y, hsc1, hcp, hsp, hks, hxd, hxds, hxp, hxps, hy1, es⟩ := recvDon_facts (don_recv_call_head o)
   rw [es]
   obtain ⟨S1, x1, hx1, w1⟩ := Sw.of_xfer (e := 2) (snd := 5) (rcv := 1) (d5k2 _) (d5k5 _) (d5k1 _) 5 clP.senderBadge
-  exact replyDonStep_witSt S1 hxd hxp hy1 hsc1 (by decide)
+  exact replyDonStep_witSt S1 hxd hxp hy1 hsc1 hks (by decide)
 
 /-- The statement of the donating-Call witness (one-label policy). -/
 def CallDonOutcome : Prop :=
@@ -655,7 +683,7 @@ theorem sendIpc_calldon_outcome : CallDonOutcome := by
     simp [jS_kheap, jK, fSend, fBase]
   refine ⟨fun o ho => ⟨Rw o ho, (Sw o ho).invQ ((jS_witQ (fSend_q (some 3) o)).donM (k1_of _) (by simp [jS_kheap, jK]) (by decide)),
     epCapPre_donM (by simp [wAag]) (hok o ho) (fSend_q (some 3) o) (k1_of _) (by decide) (Or.inl rfl) (Rw o ho), don_call_head o⟩,
-    D.1, ?_, _, _, ms, mt, (sendIpc_calldon_reads_respects _ ExL.lo 1 2 5 3 7 (gF_canRead (by decide)) (gF_canRead (by decide)) true 7
+    D.1, ?_, _, _, ms, mt, (sendIpc_calldon_reads_respects _ ExL.lo 1 2 5 3 7 (gF_canRead (by decide)) (gF_canRead (by decide)) (gF_canRead (by decide)) true 7
       false true (Or.inr rfl) _ _ D.1 D.2 (don_call_head nIdle) (don_call_head nAct) _ ms _ mt).2.1, k0 nIdle, k0 nAct,
     wit_refined (callDonStep_witSt nIdle (Or.inl rfl)), wit_refined (callDonStep_witSt nAct (Or.inr rfl))⟩
   intro h
@@ -682,7 +710,7 @@ theorem receiveIpc_calldon_outcome : RecvCallDonOutcome := by
     simp [jS_kheap, jK, fRecv, fBase]
   refine ⟨fun o ho => ⟨Rw o ho, (Sw o ho).invQ ((jS_witQ (fRecv_q clP o)).donM (k5_of _) (by simp [jS_kheap, jK]) (by decide)),
     epCapPre_donM (by simp [wAag]) (hok o ho) (fRecv_q clP o) (k5_of _) (by decide) (Or.inr rfl) (Rw o ho), don_recv_call_head o⟩,
-    D.1, ?_, _, _, ms, mt, (receiveIpc_calldon_reads_respects _ ExL.lo 1 2 5 3 7 clP (gF_canRead (by decide)) 0 rwF {} true
+    D.1, ?_, _, _, ms, mt, (receiveIpc_calldon_reads_respects _ ExL.lo 1 2 5 3 7 clP (gF_canRead (by decide)) (gF_canRead (by decide)) 0 rwF {} true
       _ _ D.1 D.2 (don_recv_call_head nIdle) (don_recv_call_head nAct) _ ms _ mt).2.1, k0 nIdle, k0 nAct,
     wit_refined (recvDonStep_witSt nIdle (Or.inl rfl)), wit_refined (recvDonStep_witSt nAct (Or.inr rfl))⟩
   intro h
@@ -701,9 +729,9 @@ theorem tops_don_wit (o : Notification) :
     RecvReplyPreD (wAag gF ExL.lo) 1 2 3 (donM 5 (jS (fRecv clP o))) := by
   have p5 := gF_peer 5 (by decide)
   have a : PartDon (wAag gF ExL.lo) 1 2 false (donM 1 (jS (fSend none o))) := ⟨(5, 7), don_head o, p5⟩
-  have b : PartCallDon (wAag gF ExL.lo) 1 2 false (donM 1 (jS (fSend (some 3) o))) := ⟨(5, 3, 7), don_call_head o, p5⟩
+  have b : PartCallDon (wAag gF ExL.lo) 1 2 false (donM 1 (jS (fSend (some 3) o))) := ⟨(5, 3, 7), don_call_head o, p5, gF_canRead (by decide)⟩
   exact ⟨Or.inl a, Or.inl b, Or.inl (Or.inl (Or.inr ⟨(5, plP, 7), don_recv_sc_head o, p5⟩)),
-    Or.inl (Or.inl (Or.inr ⟨(5, clP, 7), don_recv_call_head o, p5⟩))⟩
+    Or.inl (Or.inl (Or.inr ⟨(5, clP, 7), don_recv_call_head o, p5, gF_canRead (by decide)⟩))⟩
 
 end
 
