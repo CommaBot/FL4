@@ -174,18 +174,19 @@ theorem doReplyTransfer_reads_respects (aag : PASA L) (l : L) (p r : ObjRef) (g 
     ReadsRespects.ex (P := fun (i : ObjRef × Fault) σ => FaultReplyHead aag p r i.1 i.2 σ ∧ aag.canRead i.1)
       (fun i => (faultReply_reads_respects aag l p r i.1 i.2 g hp).of_agree (fun _ x => x.1) (fun _ _ => rfl))
       (fun s t hI hA i j hs ht => by
-        obtain ⟨ys, hys, hb, -⟩ := hs.1.reply
+        obtain ⟨ys, hys, hb⟩ := hs.1.reply
         obtain ⟨yt, hyt, hb'⟩ := ht.1.reply
         have := reply_eq_of_obs hr hI hA hys hyt
         subst this
-        obtain rfl := Option.some.inj (hb.symm.trans hb')
+        have e1 : i.1 = j.1 := Option.some.inj (hb.symm.trans hb')
         obtain ⟨xs, hxs, -, -, hfs⟩ := hs.1.caller
         obtain ⟨xt, hxt, -, -, hft⟩ := ht.1.caller
+        rw [← e1] at hxt
         have e := kheap_eq_of_obs hI hA (Or.inl hs.2 : aag.canRead i.1 ∨ aag.canAffect l i.1)
         rw [hxs, hxt] at e
         simp only [Option.some.injEq, KernelObject.tcb.injEq] at e
         rw [← e, hfs] at hft
-        exact Prod.ext rfl (Option.some.inj hft))
+        exact Prod.ext e1 (Option.some.inj hft))
   refine (doReplyTransfer_nf_reads_respects aag l p r g hp hr).or flt ?_ ?_
   · intro s t hI hA hs ⟨i, ht, hd⟩
     rcases hs with hs | ⟨d, hs⟩ | ⟨j, hs, -⟩
