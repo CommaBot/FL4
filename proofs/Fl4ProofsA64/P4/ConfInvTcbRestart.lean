@@ -112,8 +112,8 @@ theorem restRest_some {σ : State DetExt} {t scp : ObjRef} {x : Tcb} {c : SchedC
         ({(t, updK σ t (.tcb { x with tcbState := .restart }))}, False) by rw [hct]; rfl)]
       rw [nd_gets_bind]
       unfold NonDet.when
-      rw [if_pos hsch, nd_bind_one (threadGet_eq _ k2), nd_bind_one (Fl4ProofsA64.P3.Sched.getScRefillReady_eqA s2 hne),
-        nd_bind_one (Fl4ProofsA64.P3.Sched.getScRefillSufficient_eqA s2 hne 0)]
+      rw [if_pos hsch, nd_bind_one (threadGet_eq _ k2), nd_bind_one (getScRefillReady_eqD s2 hne),
+        nd_bind_one (getScRefillSufficient_eqD s2 hne 0)]
       split
       · rename_i h; exact (hrs h).elim
       · exact np _

@@ -26,9 +26,9 @@ variable {L : Type}
 theorem archGetSanitise_eq {σ : State DetExt} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) :
     archGetSanitiseRegisterInfo (Z := DetExt) t σ = ({(decide (x.tcbArch.tcbVcpu ≠ none), σ)}, False) := by
   unfold archGetSanitiseRegisterInfo
-  rw [nd_bind_singleA (show archThreadGet (Z := DetExt) ArchTcb.tcbVcpu t σ = ({(x.tcbArch.tcbVcpu, σ)}, False) by
+  rw [nd_bind_one (show archThreadGet (Z := DetExt) ArchTcb.tcbVcpu t σ = ({(x.tcbArch.tcbVcpu, σ)}, False) by
     unfold archThreadGet
-    rw [nd_bind_singleA (getTcb_oneA hk)]
+    rw [nd_bind_one (getTcb_eq hk)]
     rfl)]
   rfl
 

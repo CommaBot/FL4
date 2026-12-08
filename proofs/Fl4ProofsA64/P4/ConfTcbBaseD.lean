@@ -3,6 +3,8 @@ P4 (DESIGN.md §9), confidentiality **C4 invoke, TCB: `DetExt` copies of the `Un
 No premises. No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfInvTcbNtfn
+import Fl4ProofsA64.P4.ConfTruncFin
+import Fl4ProofsA64.P3.ScSpecA
 
 namespace Fl4ProofsA64.P4
 
@@ -33,6 +35,25 @@ theorem asUser_writeD {σ : State DetExt} {t : ObjRef} {x : Tcb} (hk : σ.kheap 
   rw [nd_pure_bind']
   exact (nd_bind_one (setObject_eq (o' := KernelObject.tcb { x with tcbArch := archTcbContextSet u x.tcbArch })
     hk rfl) _).trans rfl
+
+theorem getScRefillReady_eqD {σ : State DetExt} {p : ObjRef} {x : SchedContext} {n : Nat} (hk : σ.kheap p = some (.schedContext x n))
+    (hne : x.scRefills ≠ []) :
+    getScRefillReady (Z := DetExt) p σ = ({(refillReady σ.curTime (refillHd x), σ)}, False) := by
+  have : readScRefillReady (Z := DetExt) p σ = some (refillReady σ.curTime (refillHd x)) := by
+    rw [← readScRefillReady_trunc]
+    show Option.bind (readRefillHead (Z := Unit) p (trunc σ)) (fun h => Option.bind (Fl4Spec.Lookup.asks
+      (fun s : State Unit => s.curTime) (trunc σ)) (fun ct => Fl4Spec.Lookup.oreturn (refillReady ct h) (trunc σ))) = _
+    rw [Fl4ProofsA64.P3.Sched.readRefillHead_eqA (σ := trunc σ) hk hne]; rfl
+  simp [getScRefillReady, Fl4Spec.NonDet.getsThe, this, Fl4Spec.NonDet.assertOpt]; rfl
+
+theorem getScRefillSufficient_eqD {σ : State DetExt} {p : ObjRef} {x : SchedContext} {n : Nat} (hk : σ.kheap p = some (.schedContext x n))
+    (hne : x.scRefills ≠ []) (u : Ticks) :
+    getScRefillSufficient (Z := DetExt) p u σ = ({(refillSufficient u (refillHd x), σ)}, False) := by
+  have : readScRefillSufficient (Z := DetExt) p u σ = some (refillSufficient u (refillHd x)) := by
+    rw [← readScRefillSufficient_trunc]
+    show Option.bind (readRefillHead (Z := Unit) p (trunc σ)) (fun h => Fl4Spec.Lookup.oreturn (refillSufficient u h) (trunc σ)) = _
+    rw [Fl4ProofsA64.P3.Sched.readRefillHead_eqA (σ := trunc σ) hk hne]; rfl
+  simp [getScRefillSufficient, Fl4Spec.NonDet.getsThe, this, Fl4Spec.NonDet.assertOpt]; rfl
 
 end
 
