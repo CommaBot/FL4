@@ -510,6 +510,108 @@ theorem switchLocalFpuOwner_spec [FpuBankP] (new : Option ObjRef) (σ : State Z)
       have := e2.symm.trans (e1.trans e3)
       exact (Option.some.inj this).symm
 
+theorem PIV.ofIsFC (hm : aag.mayEditReadyQueues) {α : Type} (m : SMonad Z α) [h : IsFC m] : PIV aag m :=
+  IV.ofFC hm h.fc
+
+theorem switchLocalFpuOwner_piv [FpuBankP] (new : Option ObjRef) : PIV aag (switchLocalFpuOwner new : SMonad Z Unit) := by
+  intro σ hp y hy
+  obtain ⟨F, P, E⟩ := switchLocalFpuOwner_spec new σ hp y hy
+  exact ⟨Integrity.of_FF F E, P⟩
+
+theorem lazyFpuRestore_piv [FpuBankP] (t : ObjRef) : PIV aag (lazyFpuRestore t : SMonad Z Unit) := by
+  unfold lazyFpuRestore
+  refine PIV.bind (PIV.threadGet _ _) fun flags => ?_
+  refine PIV.ite _ (fun _ => PIV.doMachineOp disableFpu_mkp) fun _ => ?_
+  refine PIV.bind (PIV.gets _) fun cur => ?_
+  exact PIV.ite _ (fun _ => PIV.doMachineOp enableFpu_mkp) fun _ => switchLocalFpuOwner_piv _
+
+theorem archSwitchToThread_piv [FpuBankP] (t : ObjRef) : PIV aag (archSwitchToThread t : SMonad Z Unit) := by
+  unfold archSwitchToThread
+  exact PIV.bind (setVmRoot_piv t) fun _ => lazyFpuRestore_piv t
+
+theorem archSwitchToIdleThread_piv : PIV aag (archSwitchToIdleThread : SMonad Z Unit) := by
+  unfold archSwitchToIdleThread
+  exact PIV.bind (PIV.gets _) fun _ => setVmRoot_piv _
+
+theorem archPrepareNextDomain_piv [FpuBankP] : PIV aag (archPrepareNextDomain : SMonad Z Unit) :=
+  switchLocalFpuOwner_piv none
+
+theorem switchToThread_piv [FpuBankP] (hm : aag.mayEditReadyQueues) (t : ObjRef) :
+    PIV aag (switchToThread t : SMonad Z Unit) := by
+  unfold switchToThread
+  refine PIV.bind (PIV.ofIsFC hm _) fun _ => PIV.bind (PIV.assert _) fun _ => PIV.bind (archSwitchToThread_piv t) fun _ => ?_
+  exact PIV.bind (PIV.ofIsFC hm _) fun _ => PIV.ofIsFC hm _
+
+theorem switchToIdleThread_piv (hm : aag.mayEditReadyQueues) : PIV aag (switchToIdleThread : SMonad Z Unit) := by
+  unfold switchToIdleThread
+  refine PIV.bind (PIV.gets _) fun _ => PIV.bind archSwitchToIdleThread_piv fun _ => PIV.ofIsFC hm _
+
+theorem guardedSwitchTo_piv [FpuBankP] (hm : aag.mayEditReadyQueues) (t : ObjRef) :
+    PIV aag (guardedSwitchTo t : SMonad Z Unit) := by
+  unfold guardedSwitchTo
+  refine PIV.bind (PIV.threadGet _ _) fun _ => PIV.bind (PIV.assertOpt _) fun _ => PIV.bind (PIV.gets _) fun _ => ?_
+  refine PIV.bind (PIV.assert _) fun _ => PIV.bind (PIV.gets _) fun _ => PIV.bind (PIV.threadGet _ _) fun _ => ?_
+  exact PIV.bind (PIV.assert _) fun _ => switchToThread_piv hm t
+
+theorem chooseThread_piv [FpuBankP] (hm : aag.mayEditReadyQueues) : PIV aag (chooseThread : SMonad Z Unit) := by
+  unfold chooseThread
+  refine PIV.bind (PIV.gets _) fun _ => PIV.bind (PIV.gets _) fun _ => ?_
+  exact PIV.ite _ (fun _ => switchToIdleThread_piv hm) fun _ => guardedSwitchTo_piv hm _
+
+theorem scheduleChooseNewThread_piv [FpuBankP] (hm : aag.mayEditReadyQueues) :
+    PIV aag (scheduleChooseNewThread : SMonad Z Unit) := by
+  unfold scheduleChooseNewThread
+  refine PIV.bind (PIV.gets _) fun _ => PIV.bind ?_ fun _ => PIV.bind (chooseThread_piv hm) fun _ => PIV.ofIsFC hm _
+  exact PIV.when _ fun _ => PIV.bind archPrepareNextDomain_piv fun _ => PIV.ofIsFC hm _
+
+theorem scheduleSwitchThreadFastfail_piv (ct it : ObjRef) (a b : Priority) :
+    PIV aag (scheduleSwitchThreadFastfail ct it a b : SMonad Z Bool) := by
+  unfold scheduleSwitchThreadFastfail
+  exact PIV.pure _
+
+theorem switchTail_piv [FpuBankP] (hm : aag.mayEditReadyQueues) (candidate ct it : ObjRef) (ctSchdble : Bool)
+    (ctPrio targetPrio : Priority) :
+    PIV aag (do
+      let fastfail ← scheduleSwitchThreadFastfail ct it ctPrio targetPrio
+      let curDom ← NonDet.gets fun s : State Z => s.curDomain
+      let highest ← NonDet.gets fun s => decide (isHighestPrio curDom targetPrio s)
+      if fastfail ∧ ¬highest then do
+        tcbSchedAction tcbSchedEnqueue candidate
+        setSchedulerAction .chooseNewThread
+        scheduleChooseNewThread
+      else if ctSchdble ∧ ctPrio = targetPrio then do
+        tcbSchedAction tcbSchedAppend candidate
+        setSchedulerAction .chooseNewThread
+        scheduleChooseNewThread
+      else do
+        guardedSwitchTo candidate
+        setSchedulerAction .resumeCurThread : SMonad Z Unit) := by
+  refine PIV.bind (scheduleSwitchThreadFastfail_piv (aag := aag) (Z := Z) _ _ _ _) fun fastfail =>
+    PIV.bind (PIV.gets _) fun curDom => PIV.bind (PIV.gets _) fun highest => ?_
+  refine PIV.ite _ (fun _ => ?_) fun _ => PIV.ite _ (fun _ => ?_) fun _ => ?_
+  · exact PIV.bind (PIV.ofIsFC hm _) fun _ => PIV.bind (PIV.ofIsFC hm _) fun _ => scheduleChooseNewThread_piv hm
+  · exact PIV.bind (PIV.ofIsFC hm _) fun _ => PIV.bind (PIV.ofIsFC hm _) fun _ => scheduleChooseNewThread_piv hm
+  · exact PIV.bind (guardedSwitchTo_piv hm _) fun _ => PIV.ofIsFC hm _
+
+theorem scheduleSwitchThreadBranch_piv [FpuBankP] (hm : aag.mayEditReadyQueues) (candidate ct : ObjRef) (ctSchdble : Bool) :
+    PIV aag (scheduleSwitchThreadBranch candidate ct ctSchdble : SMonad Z Unit) := by
+  unfold scheduleSwitchThreadBranch
+  refine PIV.bind (PIV.ofIsFC hm _) fun _ => PIV.bind (PIV.gets _) fun it => PIV.bind (PIV.threadGet _ _) fun tp => ?_
+  refine PIV.ite _ (fun _ => PIV.bind (PIV.threadGet _ _) fun ctPrio => switchTail_piv hm candidate ct it ctSchdble ctPrio tp)
+    fun _ => PIV.bind (PIV.pure _) fun ctPrio => switchTail_piv hm candidate ct it ctSchdble ctPrio tp
+
+/-- **`schedule` keeps `Integrity` and `PasRefined`** under `mayEditReadyQueues` and `FpuBankP`. -/
+theorem schedule_piv [FpuBankP] (hm : aag.mayEditReadyQueues) : PIV aag (schedule : SMonad Z Unit) := by
+  unfold schedule
+  refine PIV.bind (PIV.ofIsFC hm _) fun _ => PIV.bind (PIV.ofIsFC hm _) fun _ => PIV.bind (PIV.gets _) fun ct => ?_
+  refine PIV.bind (PIV.gets _) fun ctSchdble => PIV.bind (PIV.gets _) fun action => ?_
+  cases action with
+  | resumeCurThread => exact PIV.ofIsFC hm _
+  | chooseNewThread =>
+    exact PIV.bind (PIV.ofIsFC hm _) fun _ => PIV.bind (scheduleChooseNewThread_piv hm) fun _ => PIV.ofIsFC hm _
+  | switchThread cand =>
+    exact PIV.bind (scheduleSwitchThreadBranch_piv hm cand ct ctSchdble) fun _ => PIV.ofIsFC hm _
+
 end
 
 end Fl4Proofs.P4
