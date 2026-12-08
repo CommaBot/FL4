@@ -40,9 +40,15 @@ theorem trunc_rqMap (s : State DetExt) (d : Domain) (p : Priority) (f : ReadyQue
     trunc (rqMap s d p f) = rqMap (trunc s) d p f := by
   unfold rqMap; rw [rqUpd_eq, rqUpd_eq]; rfl
 
+theorem trunc_updK (s : State DetExt) (p : ObjRef) (o : KernelObject) : trunc (updK s p o) = updK (trunc s) p o := rfl
+
+theorem trunc_schedUpd (s : State DetExt) (a : SchedulerAction) : trunc (schedUpd s a) = schedUpd (trunc s) a := rfl
+
 theorem trunc_spStep (σ : State Unit) (t : ObjRef) (x : Tcb) (prio : Priority) : trunc (spStep (emb σ) t x prio) = spStepU σ t x prio := by
   unfold spStep spStepU
-  split_ifs <;> first | rfl | simp only [trunc_rqMap, trunc_emb] <;> rfl
+  split_ifs
+  · rw [trunc_schedUpd, trunc_rqMap, trunc_updK, trunc_rqMap, trunc_emb]
+  · rw [trunc_updK, trunc_emb]
 
 theorem spStepU_other (σ : State Unit) (t : ObjRef) (x : Tcb) (prio : Priority) :
     (spStepU σ t x prio).kheap = Function.update σ.kheap t (some (.tcb { x with tcbPriority := prio })) ∧
