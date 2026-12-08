@@ -51,12 +51,29 @@ theorem replyRecv_wit_plain (o : Notification) : ReplyRecvPre (wAag gF ExL.lo) 1
     rw [replyPlainStep_kheap_other (by decide) (by decide)]; exact k1_of _
   have k2 : (replyPlainStep (repS o) 1 3 5).kheap 2 = some (.endpoint .idleEP) := by
     rw [replyPlainStep_kheap_other (by decide) (by decide)]; exact k2_of _
-  have k3 := replyPlainStep_kheap_reply (σ := repS o) (p := 1) (d := 5) (k3_of (fRply o)) (by decide)
-  exact Or.inl (Or.inr ⟨{ thread := ⟨_, k1⟩, peer := gF_peer 1 (by decide),
-      ep := ⟨.idleEP, k2, fun y hy => by simp [Endpoint.epQueue] at hy⟩, reply := ⟨_, k3⟩ },
-    fun q h => by rw [k2] at h; simp only [Option.some.injEq, KernelObject.endpoint.injEq] at h; subst h; exact Or.inl rfl,
-    fun x h => by rw [k1] at h; simp only [Option.some.injEq, KernelObject.tcb.injEq] at h; subst h; exact Or.inl rfl,
-    fun y h => by rw [k3] at h; simp only [Option.some.injEq, KernelObject.reply.injEq] at h; subst h; rfl⟩)
+  have k3 : (replyPlainStep (repS o) 1 3 5).kheap 3 = some (.reply { (fRply o).rp with replyTcb := none }) :=
+    replyPlainStep_kheap_reply (σ := repS o) (p := 1) (r := 3) (d := 5) (k3_of (fRply o)) (by decide)
+  have hw : EpWaitReplyPre (wAag gF ExL.lo) 1 2 3 (replyPlainStep (repS o) 1 3 5) :=
+    { thread := ⟨_, k1⟩
+      peer := gF_peer 1 (by decide)
+      ep := ⟨.idleEP, k2, fun y hy => by simp [Endpoint.epQueue] at hy⟩
+      reply := ⟨_, k3⟩ }
+  refine Or.inl (Or.inr ⟨hw, ?_, ?_, ?_⟩)
+  · intro q h
+    rw [k2] at h
+    simp only [Option.some.injEq, KernelObject.endpoint.injEq] at h
+    subst h
+    exact Or.inl rfl
+  · intro x h
+    rw [k1] at h
+    simp only [Option.some.injEq, KernelObject.tcb.injEq] at h
+    subst h
+    exact Or.inl rfl
+  · intro y h
+    rw [k3] at h
+    simp only [Option.some.injEq, KernelObject.reply.injEq] at h
+    subst h
+    rfl
 
 /-- A non-blocking Send on an idle endpoint does nothing. -/
 theorem sendIpc_nb_idle {σ : State Unit} {e : ObjRef} (call : Bool) (badge : Badge) (cg cgr cd : Bool) (p : ObjRef)
