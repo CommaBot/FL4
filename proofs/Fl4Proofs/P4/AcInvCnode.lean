@@ -7,15 +7,15 @@ P4 (DESIGN.md §9), S2f, x86 X2 Batch 2: **the CNode arm of `performInvocation`*
 The decode is read-only and its output is `CnodeAuthOk` (`decodeCnodeInvocation_auth`): the slots are the subject's and every written cap is
 authority-derived; the revoke / delete / cancel target slot is the subject's, and the cancel cap is a full endpoint cap in it.
 
-**`[W] CancelBadgedOk`**: `cancelBadgedSends` keeps `Integrity` and `PasRefined` for an endpoint the subject may `reset`. The A64 proof
-(`AcCancelBadgedS3b`) needs `K` to say that every member of a `sendEP` queue is `blockedOnSend`; x86's `EpQueuedSt` was weakened to `epBlocked st = some p`
-(`AcInvQA`), so a `blockedOnReceive` member cannot be excluded and `removeAndRestartBadgedThread` (which does no reply unlink) cannot be shown to keep `K`.
+**`cancelBadgedSends`** is `cancelBadgedSends_step` (`AcCancelBadged`): the endpoint the subject may `reset` keeps `Integrity` and `PasRefined`, under the
+queue-direction invariant `EpDirA` (`hdir`: `IpcInvA.dir`, from the entry layer; kept by `removeBadged_keeps_EpDirA`, `AcEpDirKeep`).
 Premise `hhold`: a cap the subject holds sits in a TCB or a well-formed CNode (`HolderOkA`; `AcInvA`'s invariant).
 -/
 import Fl4Proofs.P4.AcCsDecodeInv
 import Fl4Proofs.P4.AcCsInv
 import Fl4Proofs.P4.AcFinArms
 import Fl4Proofs.P4.AcFinInvQ
+import Fl4Proofs.P4.AcCancelBadged
 
 namespace Fl4Proofs.P4
 
@@ -29,14 +29,8 @@ variable {L : Type} [HasIoAbs L] {aag : PASX L}
 theorem FinPost.toPIV {K : State Unit → Prop} {σ σ' : State Unit} (h : FinPost aag K σ σ') :
     Integrity aag σ σ' ∧ PasRefined aag σ' := ⟨h.1, h.2.1⟩
 
-/-- **[W]** `cancelBadgedSends` of an endpoint the subject may `reset` keeps `Integrity` and `PasRefined`. -/
-def CancelBadgedOk (aag : PASX L) : Prop :=
-  ∀ (σ : State Unit) (p : ObjRef) (badge : Badge), aag.mayEditReadyQueues → PasRefined aag σ → FinK σ → NamedEp σ p →
-    (aag.subject, Auth.reset, aag.objAbs p) ∈ aag.policy →
-    ∀ x ∈ ((cancelBadgedSends p badge : SMonad Unit Unit) σ).1, Integrity aag σ x.2 ∧ PasRefined aag x.2
-
-theorem invokeCnode_arm (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK) (hS : FinStable aag FinK) (hc : CancelBadgedOk aag)
-    (hm : aag.mayEditReadyQueues) {σ : State Unit} (hp : PasRefined aag σ) (hk : FinK σ)
+theorem invokeCnode_arm (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK) (hS : FinStable aag FinK)
+    (hm : aag.mayEditReadyQueues) {σ : State Unit} (hp : PasRefined aag σ) (hk : FinK σ) (hdir : EpDirA σ)
     (hhold : ∀ s : CslotPtr, aag.objAbs s.1 = aag.subject → ∀ c, capsOfState σ s = some c → HolderOkA σ s.1)
     {i : CnodeInvocation} (hauth : CnodeAuthOk aag σ i) {y : Except Unit Unit × State Unit}
     (h : y ∈ ((invokeCnode i : PMonad Unit Unit) σ).1) : Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
@@ -58,7 +52,7 @@ theorem invokeCnode_arm (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK) (hS : 
       rwa [hown] at this
     unfold NonDet.when at h1
     split at h1
-    · exact hc σ ep b hm hp hk ⟨b, R, s, hhold s hown _ hcs, hcs⟩ hreset _ h1
+    · exact cancelBadgedSends_step hm hp hreset hk ⟨b, R, s, hhold s hown _ hcs, hcs⟩ hdir h1
     · have e1 : (a, s1) = ((), σ) := h1
       rw [(Prod.mk.inj e1).2]
       exact ⟨Integrity.refl _ _, hp⟩
