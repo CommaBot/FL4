@@ -10,6 +10,8 @@ mapped at ASID `1`. Both states are `PasRefined` (the VSpace is reached, so its 
 
 **W2b** `ptUnmap_walk_witness`: `performPtInvUnmap_rr` there; `unmapPageTable` finds `vR`, walks to the entry that points
 at `tP`, clears it and invalidates by the VMID.
+
+**W1** `pgMap_tlbi_witness`: `performPgInvMap_rr` over a live entry of `tP`, so the run invalidates that address by the VMID.
 -/
 import Fl4ProofsA64.P4.ConfWitArchUnmap
 import Fl4ProofsA64.P4.ConfWitArchMap
@@ -469,6 +471,94 @@ theorem ptUnmap_walk_witness {leaf : PTE} (L : LeafOk leaf) :
     rw [wV_kheap _ _ (by decide), vsS_kheap, if_neg (by decide), if_neg (by decide), if_neg (by decide)]
     simp [jK, fBase]
   refine ⟨x, y, hx, hy, r.2.1, r.2.2, fun e => pair_ne ?_, xr, yr, rootClr_ne⟩
+  rw [e, y0, k, k] at x0
+  simpa using x0.symm
+
+/-! ## W1: `performPgInvMap` over a live entry invalidates by the ASID's VMID -/
+
+/-- A page entry outside the hidden object. -/
+def pgLeaf : PTE := .pagePTE 0x2000 true default default
+def pgCap : ArchCap := .frameCap 8192 ∅ .armSmallPage false (some (1, 0))
+
+theorem pgLeaf_ok : LeafOk pgLeaf := ⟨rfl, fun pa _ _ _ h => by
+  cases h; exact fun hm => absurd hm.1 (by decide)⟩
+
+/-- The entry that is overwritten is live, so the TLB branch is taken. -/
+theorem wV_oldPte (o : Notification) : ptesOf (wV pgLeaf o) .normalPtT tP = some pgLeaf := by
+  have kt : (wV pgLeaf o).kheap tP = some (.archObj (.pageTable (leafPt pgLeaf))) := by rw [wV_kheap _ _ (by decide), k_t]
+  have hpt : ptsOf (wV pgLeaf o) tP = some (leafPt pgLeaf) := by simp [ptsOf, aobjsOf, optMap, kt, aobjOf, ptOf]
+  have hb : tableBase .normalPtT tP = tP := by decide
+  have hi : tableIndex .normalPtT tP = 0 := by decide
+  have hal : isAligned tP pteBits := by unfold isAligned tP pteBits wordSizeBits; first | decide | (simp; done)
+  unfold ptesOf levelPteOf
+  simp [lookup_bind_eq, Lookup.oassert, Lookup.oreturn, Lookup.ofail, oapply, hb, hi, hpt, hal, ptType, leafPt, ptApply]
+
+theorem pgWalk_ex (o : Notification) (pte : PTE) :
+    NEatP (performPgInvMap pgCap (4, [true]) pte tP 0 : SMonad DetExt Unit) (wV pgLeaf o)
+      (fun x => x.2.kheap 0 = (wV pgLeaf o).kheap 0 ∧
+        x.2.kheap tP = some (.archObj (.pageTable (ptUpd (leafPt pgLeaf) (tableIndex .normalPtT tP) pte)))) := by
+  have k4 : (wV pgLeaf o).kheap 4 = some (.cnode 1 (Function.update csF [true] (some capTP))) := by simp [wV, updHeap]
+  have wf : wellFormedCnodeN 1 (Function.update csF [true] (some capTP)) := wf_updA _ csF_wf rfl
+  have set := setCap_cnode_memD (σ := wV pgLeaf o) (p := 4) (idx := [true]) (.archObjectCap pgCap) k4 wf rfl
+  generalize hs1 : ({ wV pgLeaf o with kheap := Function.update (wV pgLeaf o).kheap 4 (some (.cnode 1
+    (Function.update (Function.update csF [true] (some capTP)) [true] (some (.archObjectCap pgCap))))) } : State DetExt) = s1 at set
+  have f1 : ∀ q, q ≠ 4 → s1.kheap q = (wV pgLeaf o).kheap q := fun q h => by subst hs1; exact Function.update_of_ne h _ _
+  have a1 : s1.archState.armAsidMap = wVm := by subst hs1; rfl
+  have hb : tableBase .normalPtT tP = tP := by decide
+  have hal : isAligned tP pteBits := by unfold isAligned tP pteBits wordSizeBits; first | decide | (simp; done)
+  have st := storePte_memOf (σ := s1) (ptT := .normalPtT) (p := tP) (pte := pte) (pt := leafPt pgLeaf) hal
+    (by rw [hb, f1 tP (by decide), wV_kheap _ _ (by decide), k_t]) rfl
+  rw [hb] at st
+  obtain ⟨s2, h2, k2, a2⟩ := dm_keep (cleanByVA_PoUImpl tP (addrFromPPtr tP))
+    (updK s1 tP (.archObj (.pageTable (ptUpd (leafPt pgLeaf) (tableIndex .normalPtT tP) pte))))
+  obtain ⟨s3, h3, k3, -⟩ := dm_keep (invalidateTranslationSingleImpl
+    ((ucast 64 (1 : Vmid) <<< (wordBits - asidBits)) ||| ((0 : Word) >>> pageBits))) s2
+  have vm : (some (1 : Vmid), s2) ∈ ((loadVmid 1 : SMonad DetExt (Option Vmid)) s2).1 := by
+    refine ⟨(asidMap s2, s2), rfl, ?_⟩
+    have : asidMap s2 1 = some 1 := by
+      show s2.archState.armAsidMap 1 = some 1
+      rw [a2]
+      show s1.archState.armAsidMap 1 = some 1
+      rw [a1]; simp [wVm]
+    rw [← this]; rfl
+  unfold performPgInvMap
+  rw [lvl0]
+  refine NEatP.bind_of pgLeaf _ (getPte_memOf (wV_oldPte o)) ?_
+  refine NEatP.bind_of () s1 set (NEatP.bind_of () _ st (NEatP.bind_of () s2 h2 ?_))
+  unfold NonDet.when
+  rw [if_pos (show pgLeaf ≠ .invalidPTE by simp [pgLeaf])]
+  refine NEatP.bind_of (1, 0) s2 (assertOpt_some_memD rfl _) ?_
+  refine ⟨((), s3), ⟨(some 1, s2), vm, h3⟩, ?_, ?_⟩
+  · show s3.kheap 0 = _
+    rw [k3, k2]
+    have h0 : (0 : ObjRef) ≠ tP := by decide
+    simp only [updK, Function.update_of_ne h0]
+    exact f1 0 (by decide)
+  · show s3.kheap tP = _
+    rw [k3, k2]
+    simp only [updK, Function.update_self]
+
+/-- **W1: `performPgInvMap_rr` with a real TLB invalidation**: the overwritten entry is live and ASID `1` holds a VMID,
+so both runs go through `invalidateTranslationSingle`; they stay equivalent and stay different. -/
+theorem pgMap_tlbi_witness (pte : PTE) :
+    (∀ o, ptesOf (wV pgLeaf o) .normalPtT tP = some pgLeaf ∧ asidMap (wV pgLeaf o) 1 = some 1) ∧
+    pgLeaf ≠ .invalidPTE ∧
+    ∃ x y : Unit × State DetExt,
+      x ∈ ((performPgInvMap pgCap (4, [true]) pte tP 0 : SMonad DetExt Unit) (wV pgLeaf nIdle)).1 ∧
+      y ∈ ((performPgInvMap pgCap (4, [true]) pte tP 0 : SMonad DetExt Unit) (wV pgLeaf nAct)).1 ∧
+      ReadsEquiv aagP x.2 y.2 ∧ AffectsEquiv aagP ExL.lo x.2 y.2 ∧ x.2 ≠ y.2 := by
+  obtain ⟨-, -, -, -, -, hR, hA, -⟩ := wV_pair pgLeaf_ok
+  have pre : aagP.canRead (4, [true]).1 ∧ aagP.canRead (tableBase (levelType (0 : VmLevel)) tP) :=
+    ⟨canRead_of_owned (by simp [aagP, wAag]),
+      by rw [lvl0, show tableBase .normalPtT tP = tP by decide]; exact canRead_of_owned (by simp [aagP, wAag, tP])⟩
+  obtain ⟨x, hx, x0, -⟩ := pgWalk_ex nIdle pte
+  obtain ⟨y, hy, y0, -⟩ := pgWalk_ex nAct pte
+  have r := performPgInvMap_rr aagP ExL.lo pgCap (4, [true]) pte tP 0 _ _ hR hA pre pre x hx y hy
+  have k : ∀ o : Notification, (wV pgLeaf o).kheap 0 = some (.notification o) := fun o => by
+    rw [wV_kheap _ _ (by decide), vsS_kheap, if_neg (by decide), if_neg (by decide), if_neg (by decide)]
+    simp [jK, fBase]
+  refine ⟨fun o => ⟨wV_oldPte o, show wVm 1 = some 1 by simp [wVm]⟩, by simp [pgLeaf],
+    x, y, hx, hy, r.2.1, r.2.2, fun e => pair_ne ?_⟩
   rw [e, y0, k, k] at x0
   simpa using x0.symm
 
