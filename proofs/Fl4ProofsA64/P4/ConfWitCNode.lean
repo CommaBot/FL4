@@ -143,9 +143,9 @@ theorem move_decode (label : Data) (args : List Data) :
 
 /-! ### The two-label policy: the moved cap names an endpoint of another label -/
 
-theorem tiM {Q : Auth → Prop} : TI Q 1 tM := ⟨fun o a m => by simp [tM, tcbF, tcbStToAuth] at m, fun _ => rfl, rfl⟩
+theorem tiM {Q : Auth → Prop} : TI Q 1 tM := ⟨fun o a m => by simp [tM, tcbF, tcbStToAuth] at m, fun _ => rfl, Or.inr ⟨rfl, 1, gU, rfl⟩⟩
 
-theorem tiInact {Q : Auth → Prop} : TI Q 5 (tcbF .inactive none) := ⟨fun o a m => by simp [tcbF, tcbStToAuth] at m, fun _ => rfl, rfl⟩
+theorem tiInact {Q : Auth → Prop} : TI Q 5 (tcbF .inactive none) := ⟨fun o a m => by simp [tcbF, tcbStToAuth] at m, fun _ => rfl, Or.inl rfl⟩
 
 theorem fMv_good {Q : Auth → Prop} (o : Notification) : Good Q (jS (fMv o)) :=
   jS_good (fun _ _ _ h => nomatch h) (fun _ _ _ h => nomatch h) tiM tiInact
@@ -175,7 +175,7 @@ theorem mvPost_good {Q : Auth → Prop} (o : Notification) : Good Q (mvPost o) :
   have G := (fMv_good (Q := Q) o).upd_cn (p := 4) (n := 1) (cs' := csM) (by decide) (by decide) (fun l e b R h => by
     simp only [csM, cs1, Function.update_apply, csF] at h
     split_ifs at h
-    all_goals first | (cases h; done) | (cases h; decide))
+    all_goals first | (cases h; done) | (cases h; simp [rwF]))
   exact G.congr (by simp [mvPost, mvS, mvS2, mvS1, updK, Function.update_idem])
 
 /-- **W1, cross-label**: the same move under the two-label policy `aag3` (the endpoint `2` the cap names has the label `mid`, the hidden notification `0` is `hi`). -/
