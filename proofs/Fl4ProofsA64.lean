@@ -1666,6 +1666,7 @@ import Fl4ProofsA64.P2.DelLkA
 import Fl4ProofsA64.P2.GateExecA
 import Fl4ProofsA64.P2.GateBootA
 import Fl4ProofsA64.P2.BufWireRA
+import Fl4ProofsA64.P2.BufBootRA
 import Fl4ProofsA64.P3.NtfnWakeFootA
 import Fl4ProofsA64.P3.Stage3NtfnFootA
 import Fl4ProofsA64.P3.Stage3NtfnIdleFootA
