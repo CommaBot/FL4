@@ -17,21 +17,23 @@ open Classical
 
 noncomputable section
 
+variable {Z : Type} [StateExt Z] [ExtView Z]
+
 variable {L : Type}
 
 /-- **The subject reads the scheduling context of a thread it reads**: the context's `schedBind` edge to its thread
 (`PasRefined`), then the policy's `schedBind` read rule. So the objects `DonHead`/`DonCallHead`/`DonRecvCall` fix are readable. Not used by the branch theorems of this round (the
 branches read the owner through the partner's edge); reserved for `ConfRefill`, which needs the context's readability. -/
-theorem PasRefined.canRead_sc {aag : PASA L} {σ : State Unit} (hp : PasRefined aag σ) {t sc : ObjRef} {x : Tcb}
+theorem PasRefined.canRead_sc {aag : PASA L} {σ : State Z} (hp : PasRefined aag σ) {t sc : ObjRef} {x : Tcb}
     (hx : σ.kheap t = some (.tcb x)) (hsc : x.tcbSchedContext = some sc) (ht : aag.canRead t) : aag.canRead sc :=
   .schedBind ht (hp.objs sc .schedBind t (.tcbSc t sc ⟨x, by simp [Fl4ProofsA64.P4.tcbOf, hx], hsc⟩))
 
 /-! ### The thread running again with its (donated) scheduling context -/
 
 /-- **[S] `sporadic`, to be removed by `ConfRefill` (deferred)**: with a non-sporadic context the refill test is a no-op. -/
-theorem ifCond_nop {σ : State Unit} {scp : ObjRef} {c : SchedContext} {n : Nat} (asst : Option Bool)
+theorem ifCond_nop {σ : State Z} {scp : ObjRef} {c : SchedContext} {n : Nat} (asst : Option Bool)
     (hk : σ.kheap scp = some (.schedContext c n)) (hs : c.scSporadic = false) :
-    ifCondRefillUnblockCheck (Z := Unit) (some scp) (some false) asst σ = ({((), σ)}, False) := by
+    ifCondRefillUnblockCheck (Z := Z) (some scp) (some false) asst σ = ({((), σ)}, False) := by
   unfold ifCondRefillUnblockCheck
   simp only [NonDet.maybeM]
   rw [nd_bind_one (getSchedContext_eq' hk), nd_gets_bind, nd_pure_bind']
@@ -39,39 +41,39 @@ theorem ifCond_nop {σ : State Unit} {scp : ObjRef} {c : SchedContext} {n : Nat}
   rw [if_neg (fun h => by simp [hs] at h)]
   exact np σ
 
-theorem ifSporadic_nop {σ : State Unit} {scp : ObjRef} {c : SchedContext} {n : Nat}
+theorem ifSporadic_nop {σ : State Z} {scp : ObjRef} {c : SchedContext} {n : Nat}
     (hk : σ.kheap scp = some (.schedContext c n)) (hs : c.scSporadic = false) :
-    ifSporadicCurScTestRefillUnblockCheck (Z := Unit) (some scp) σ = ({((), σ)}, False) := ifCond_nop _ hk hs
+    ifSporadicCurScTestRefillUnblockCheck (Z := Z) (some scp) σ = ({((), σ)}, False) := ifCond_nop _ hk hs
 
-theorem ifSporadicAssert_nop {σ : State Unit} {scp : ObjRef} {c : SchedContext} {n : Nat}
+theorem ifSporadicAssert_nop {σ : State Z} {scp : ObjRef} {c : SchedContext} {n : Nat}
     (hk : σ.kheap scp = some (.schedContext c n)) (hs : c.scSporadic = false) :
-    ifSporadicCurScAssertRefillUnblockCheck (Z := Unit) (some scp) σ = ({((), σ)}, False) := ifCond_nop _ hk hs
+    ifSporadicCurScAssertRefillUnblockCheck (Z := Z) (some scp) σ = ({((), σ)}, False) := ifCond_nop _ hk hs
 
 /-- `set_thread_state d Running` of a thread that is not the current one: only its TCB changes. -/
-theorem setRun_eq {σ : State Unit} {d : ObjRef} {x : Tcb} (hk : σ.kheap d = some (.tcb x)) (hdc : d ≠ σ.curThread) :
-    setThreadState (Z := Unit) d .running σ = ({((), updK σ d (.tcb { x with tcbState := .running }))}, False) := by
+theorem setRun_eq {σ : State Z} {d : ObjRef} {x : Tcb} (hk : σ.kheap d = some (.tcb x)) (hdc : d ≠ σ.curThread) :
+    setThreadState (Z := Z) d .running σ = ({((), updK σ d (.tcb { x with tcbState := .running }))}, False) := by
   rw [setThreadState_eq _ hk]
   unfold stsAct
   rw [if_neg (fun c => hdc c.1)]
 
 /-- `d` (not the current thread) with its context `sc` becomes `Running`, the refill test is a no-op, `possibleSwitchTo d`. -/
-def runSwStep (σ : State Unit) (d : ObjRef) (x : Tcb) : State Unit :=
+def runSwStep (σ : State Z) (d : ObjRef) (x : Tcb) : State Z :=
   swStep (updK σ d (.tcb { x with tcbState := .running })) d { x with tcbState := .running }
 
-theorem runSw_out {σ : State Unit} {d sc : ObjRef} {c : SchedContext} {n : Nat} {x : Tcb} (hk : σ.kheap d = some (.tcb x))
+theorem runSw_out {σ : State Z} {d sc : ObjRef} {c : SchedContext} {n : Nat} {x : Tcb} (hk : σ.kheap d = some (.tcb x))
     (hdc : d ≠ σ.curThread) (hxs : x.tcbSchedContext = some sc) (hsc : σ.kheap sc = some (.schedContext c n))
     (hsp : c.scSporadic = false) (hq : NoSwitch σ) :
-    (do setThreadState (Z := Unit) d .running
+    (do setThreadState (Z := Z) d .running
         let destSc ← getTcbObjRef Tcb.tcbSchedContext d
         ifSporadicCurScTestRefillUnblockCheck destSc
-        possibleSwitchTo d : SMonad Unit Unit) σ = ({((), runSwStep σ d x)}, False) := by
+        possibleSwitchTo d : SMonad Z Unit) σ = ({((), runSwStep σ d x)}, False) := by
   have hset := setRun_eq hk hdc
   have kd : (updK σ d (.tcb { x with tcbState := .running })).kheap d = some (.tcb { x with tcbState := .running }) := by
     rw [updK_kheap, Function.update_self]
   have dsc : sc ≠ d := fun e => by rw [e, hk] at hsc; cases hsc
   have ksc : (updK σ d (.tcb { x with tcbState := .running })).kheap sc = some (.schedContext c n) := by
     rw [updK_kheap, Function.update_of_ne dsc]; exact hsc
-  have hg : getTcbObjRef (Z := Unit) Tcb.tcbSchedContext d (updK σ d (.tcb { x with tcbState := .running })) =
+  have hg : getTcbObjRef (Z := Z) Tcb.tcbSchedContext d (updK σ d (.tcb { x with tcbState := .running })) =
       ({(some sc, updK σ d (.tcb { x with tcbState := .running }))}, False) := by
     rw [getTcbObjRef_eq kd]; simp [hxs]
   rw [nd_bind_one hset, nd_bind_one hg]
@@ -79,7 +81,7 @@ theorem runSw_out {σ : State Unit} {d sc : ObjRef} {c : SchedContext} {n : Nat}
   rw [possibleSwitchTo_eq kd hq]
   rfl
 
-theorem runSw_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+theorem runSw_equiv {aag : PASA L} {l : L} {s t : State Z} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     {d : ObjRef} {xs xt : Tcb} (hd : aag.canRead d) (hs : s.kheap d = some (.tcb xs)) (ht : t.kheap d = some (.tcb xt)) :
     ReadsEquiv aag (runSwStep s d xs) (runSwStep t d xt) ∧ AffectsEquiv aag l (runSwStep s d xs) (runSwStep t d xt) := by
   have e : xs = xt := by
@@ -89,7 +91,7 @@ theorem runSw_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEquiv a
   subst e
   have w := write2_equiv hI hA d (NonArch.tcb { xs with tcbState := .running }) (NonArch.tcb { xs with tcbState := .running })
     fun _ => rfl
-  have k : ∀ σ : State Unit, (updK σ d (.tcb { xs with tcbState := .running })).kheap d = some (.tcb { xs with tcbState := .running }) :=
+  have k : ∀ σ : State Z, (updK σ d (.tcb { xs with tcbState := .running })).kheap d = some (.tcb { xs with tcbState := .running }) :=
     fun σ => by rw [updK_kheap, Function.update_self]
   exact swStep_equiv w.1 w.2 hd (k s) (k t)
 
@@ -97,29 +99,29 @@ theorem runSw_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEquiv a
 
 /-- `RecvHead` (receiver `d` with no Reply object and no scheduling context), the sender `p` owns the context `sc` of which `sc`
 names `p` as owner. -/
-structure DonHead (p e d : ObjRef) (grant : Bool) (sc : ObjRef) (σ : State Unit) : Prop extends RecvHead p e d grant none σ where
+structure DonHead (p e d : ObjRef) (grant : Bool) (sc : ObjRef) (σ : State Z) : Prop extends RecvHead p e d grant none σ where
   owns : ∀ x, σ.kheap p = some (.tcb x) → x.tcbSchedContext = some sc
   ctx : ∃ c n, σ.kheap sc = some (.schedContext c n) ∧ c.scTcb = some p ∧ c.scSporadic = false
   quiet : NoSwitch σ
   dcur : d ≠ σ.curThread
 
-def scAt (σ : State Unit) (sc : ObjRef) : SchedContext × Nat :=
+def scAt (σ : State Z) (sc : ObjRef) : SchedContext × Nat :=
   match σ.kheap sc with
   | some (.schedContext c n) => (c, n)
   | _ => (Classical.ofNonempty, 0)
 
-theorem scAt_eq {σ : State Unit} {sc : ObjRef} {c : SchedContext} {n : Nat} (h : σ.kheap sc = some (.schedContext c n)) :
+theorem scAt_eq {σ : State Z} {sc : ObjRef} {c : SchedContext} {n : Nat} (h : σ.kheap sc = some (.schedContext c n)) :
     scAt σ sc = (c, n) := by simp only [scAt, h]
 
 /-- The state after the donating Send. -/
-def donSendStep (σ : State Unit) (p e d : ObjRef) (badge : Badge) (sc : ObjRef) : State Unit :=
+def donSendStep (σ : State Z) (p e d : ObjRef) (badge : Badge) (sc : ObjRef) : State Z :=
   let σ1 := xferStep σ p e d badge
   runSwStep (donStep σ1 sc d p (scAt σ1 sc).1 (scAt σ1 sc).2 (tcbAt σ1 p) (tcbAt σ1 d)) d
     { tcbAt σ1 d with tcbSchedContext := some sc }
 
-theorem sendIpc_donate_out {p e d sc : ObjRef} {cg : Bool} {σ : State Unit} (h : DonHead p e d cg sc σ)
+theorem sendIpc_donate_out {p e d sc : ObjRef} {cg : Bool} {σ : State Z} (h : DonHead p e d cg sc σ)
     (block : Bool) (badge : Badge) (cgr : Bool) :
-    sendIpc (Z := Unit) block false badge cg cgr true p e σ = ({((), donSendStep σ p e d badge sc)}, False) := by
+    sendIpc (Z := Z) block false badge cg cgr true p e σ = ({((), donSendStep σ p e d badge sc)}, False) := by
   obtain ⟨q, hq⟩ := h.ep
   obtain ⟨c, n, hsc, hcp, hsp⟩ := h.ctx
   obtain ⟨hdq, ⟨hne, xs0, xr0, hks', hkr, hf', -, -⟩, ⟨x1, hx1, pl, hst⟩, hx, ha⟩ := prefix_facts h.toRecvHead badge
@@ -137,14 +139,14 @@ theorem sendIpc_donate_out {p e d sc : ObjRef} {cg : Bool} {σ : State Unit} (h 
   have et : tcbAt (xferStep σ p e d badge) d = x2 := by simp only [tcbAt, hx2]
   have ep' : tcbAt (xferStep σ p e d badge) p = xs := by simp only [tcbAt, hp1]
   have hq1 : NoSwitch (xferStep σ p e d badge) := h.quiet
-  have don : (do let threadSc ← getTcbObjRef (Z := Unit) Tcb.tcbSchedContext p
-                 schedContextDonate (the threadSc) d : SMonad Unit Unit) (xferStep σ p e d badge) =
+  have don : (do let threadSc ← getTcbObjRef (Z := Z) Tcb.tcbSchedContext p
+                 schedContextDonate (the threadSc) d : SMonad Z Unit) (xferStep σ p e d badge) =
       ({((), donStep (xferStep σ p e d badge) sc d p c n xs x2)}, False) := by
     rw [nd_bind_one (getTcbObjRef_eq hp1), ep1]
     exact schedContextDonate_eq hsc1 hcp hp1 hx2 pd hq1
-  have sc1 : getTcbObjRef (Z := Unit) Tcb.tcbSchedContext d (xferStep σ p e d badge) = ({(none, xferStep σ p e d badge)}, False) := by
+  have sc1 : getTcbObjRef (Z := Z) Tcb.tcbSchedContext d (xferStep σ p e d badge) = ({(none, xferStep σ p e d badge)}, False) := by
     rw [← hsc2]; exact threadGet_eq _ hx2
-  have ft : threadGet (Z := Unit) Tcb.tcbFault p (xferStep σ p e d badge) = ({(none, xferStep σ p e d badge)}, False) := by
+  have ft : threadGet (Z := Z) Tcb.tcbFault p (xferStep σ p e d badge) = ({(none, xferStep σ p e d badge)}, False) := by
     rw [← hf]; exact threadGet_eq _ hp1
   have kd : (donStep (xferStep σ p e d badge) sc d p c n xs x2).kheap d = some (.tcb { x2 with tcbSchedContext := some sc }) := by
     unfold donStep; rw [updK_kheap, Function.update_self]
@@ -170,12 +172,12 @@ theorem sendIpc_donate_out {p e d sc : ObjRef} {cg : Bool} {σ : State Unit} (h 
   rw [scAt_eq hsc1, et, ep']
   exact run
 
-theorem donStep_kd (σ : State Unit) (sc d f : ObjRef) (c : SchedContext) (n : Nat) (xf xd : Tcb) :
+theorem donStep_kd (σ : State Z) (sc d f : ObjRef) (c : SchedContext) (n : Nat) (xf xd : Tcb) :
     (donStep σ sc d f c n xf xd).kheap d = some (.tcb { xd with tcbSchedContext := some sc }) := by
   unfold donStep; rw [updK_kheap, Function.update_self]
 
 /-- The heap facts of the donating Send at the state after the transfer, and its outcome in terms of them. -/
-theorem donFacts {p e d sc : ObjRef} {cg : Bool} {σ : State Unit} (h : DonHead p e d cg sc σ) (badge : Badge) :
+theorem donFacts {p e d sc : ObjRef} {cg : Bool} {σ : State Z} (h : DonHead p e d cg sc σ) (badge : Badge) :
     ∃ c n xs x2, (xferStep σ p e d badge).kheap sc = some (.schedContext c n) ∧
       (xferStep σ p e d badge).kheap p = some (.tcb xs) ∧ (xferStep σ p e d badge).kheap d = some (.tcb x2) ∧
       donSendStep σ p e d badge sc = runSwStep (donStep (xferStep σ p e d badge) sc d p c n xs x2) d
@@ -200,7 +202,7 @@ theorem donFacts {p e d sc : ObjRef} {cg : Bool} {σ : State Unit} (h : DonHead 
 Reply object or a scheduling context; `NoSwitch`, non-sporadic context). -/
 theorem sendIpc_donate_reads_respects (aag : PASA L) (l : L) (p e d sc : ObjRef) (hp : aag.canRead p) (hd : aag.canRead d)
     (block : Bool) (badge : Badge) (cg cgr : Bool) :
-    ReadsRespects aag l (DonHead p e d cg sc) (sendIpc block false badge cg cgr true p e : SMonad Unit Unit) := by
+    ReadsRespects aag l (DonHead p e d cg sc) (sendIpc (Z := Z) block false badge cg cgr true p e : SMonad Z Unit) := by
   refine ReadsRespects.of_outcome_unit aag l (fun σ => donSendStep σ p e d badge sc)
     (fun σ h => congrArg Prod.fst (sendIpc_donate_out h block badge cgr)) (fun s t hI hA hs ht => ?_)
   have w := prefix_equiv hp hI hA hs.toRecvHead ht.toRecvHead badge

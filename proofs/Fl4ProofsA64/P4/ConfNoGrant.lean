@@ -18,12 +18,14 @@ open Classical
 
 noncomputable section
 
+variable {Z : Type} [StateExt Z] [ExtView Z]
+
 variable {L : Type}
 
 /-- The sender goes inactive, then the receiver runs. -/
-def inactStep (σ : State Unit) (p d : ObjRef) : State Unit := runStep (blockStep σ p (tcbAt σ p) .inactive) d
+def inactStep (σ : State Z) (p d : ObjRef) : State Z := runStep (blockStep σ p (tcbAt σ p) .inactive) d
 
-theorem inactStep_equiv {aag : PASA L} {l : L} {s t : State Unit} {p d : ObjRef} (pd : p ≠ d) (hI : ReadsEquiv aag s t)
+theorem inactStep_equiv {aag : PASA L} {l : L} {s t : State Z} {p d : ObjRef} (pd : p ≠ d) (hI : ReadsEquiv aag s t)
     (hA : AffectsEquiv aag l s t) (hps : ∃ x, s.kheap p = some (.tcb x)) (hpt : ∃ x, t.kheap p = some (.tcb x))
     (hds : ∃ x, s.kheap d = some (.tcb x)) (hdt : ∃ x, t.kheap d = some (.tcb x)) :
     ReadsEquiv aag (inactStep s p d) (inactStep t p d) ∧ AffectsEquiv aag l (inactStep s p d) (inactStep t p d) := by
@@ -41,24 +43,24 @@ theorem inactStep_equiv {aag : PASA L} {l : L} {s t : State Unit} {p d : ObjRef}
   · rw [blockStep_kheap, Function.update_of_ne pd.symm, hv]
 
 /-- The tail of the no-grant arm, from a state `σ1` where the sender `p` (no fault) and receiver `d` (no scheduling context) are TCBs. -/
-theorem inact_tail {σ1 : State Unit} {p d : ObjRef} (pd : p ≠ d) {yp xd : Tcb} (hyp : σ1.kheap p = some (.tcb yp))
+theorem inact_tail {σ1 : State Z} {p d : ObjRef} (pd : p ≠ d) {yp xd : Tcb} (hyp : σ1.kheap p = some (.tcb yp))
     (hxd : σ1.kheap d = some (.tcb xd)) (hsc : xd.tcbSchedContext = none) :
-    ((setThreadState (Z := Unit) p .inactive >>= fun _ => setThreadState (Z := Unit) d .running >>= fun _ =>
-      getTcbObjRef (Z := Unit) Tcb.tcbSchedContext d >>= fun destSc => ifSporadicCurScTestRefillUnblockCheck destSc >>= fun _ =>
-      possibleSwitchTo d : SMonad Unit Unit) σ1) = ({((), inactStep σ1 p d)}, False) := by
+    ((setThreadState (Z := Z) p .inactive >>= fun _ => setThreadState (Z := Z) d .running >>= fun _ =>
+      getTcbObjRef (Z := Z) Tcb.tcbSchedContext d >>= fun destSc => ifSporadicCurScTestRefillUnblockCheck destSc >>= fun _ =>
+      possibleSwitchTo d : SMonad Z Unit) σ1) = ({((), inactStep σ1 p d)}, False) := by
   have e1 : tcbAt σ1 p = yp := by simp only [tcbAt, hyp]
   have inact := setThreadState_unsched_eq (ts := .inactive) hyp (Or.inl rfl)
   have hd2 : (blockStep σ1 p yp .inactive).kheap d = some (.tcb xd) := by
     rw [blockStep_kheap, Function.update_of_ne pd.symm, hxd]
   have et : tcbAt (blockStep σ1 p yp .inactive) d = xd := by simp only [tcbAt, hd2]
-  have run : setThreadState (Z := Unit) d .running (blockStep σ1 p yp .inactive) =
+  have run : setThreadState (Z := Z) d .running (blockStep σ1 p yp .inactive) =
       ({((), inactStep σ1 p d)}, False) := by
     unfold inactStep runStep; rw [e1, et]; exact setThreadState_unsched_eq hd2 (Or.inr hsc)
   have kd : (inactStep σ1 p d).kheap d = some (.tcb { xd with tcbState := .running }) := by
     unfold inactStep runStep; rw [e1, et, blockStep_kheap, Function.update_self]
-  have sc2 : getTcbObjRef (Z := Unit) Tcb.tcbSchedContext d (inactStep σ1 p d) = ({(none, inactStep σ1 p d)}, False) := by
+  have sc2 : getTcbObjRef (Z := Z) Tcb.tcbSchedContext d (inactStep σ1 p d) = ({(none, inactStep σ1 p d)}, False) := by
     rw [← hsc]; exact threadGet_eq (x := { xd with tcbState := .running }) _ kd
-  have sw : possibleSwitchTo (Z := Unit) d (inactStep σ1 p d) = ({((), inactStep σ1 p d)}, False) := by
+  have sw : possibleSwitchTo (Z := Z) d (inactStep σ1 p d) = ({((), inactStep σ1 p d)}, False) := by
     unfold possibleSwitchTo
     rw [nd_bind_one sc2, nd_gets_bind]
     unfold NonDet.when
@@ -70,7 +72,7 @@ theorem inact_tail {σ1 : State Unit} {p d : ObjRef} (pd : p ≠ d) {yp xd : Tcb
 
 /-! ### Receiver without a Reply object -/
 
-theorem nogrant_xfer_facts {p e d : ObjRef} {cg : Bool} {r : Option ObjRef} {σ : State Unit} (h : RecvHead p e d cg r σ)
+theorem nogrant_xfer_facts {p e d : ObjRef} {cg : Bool} {r : Option ObjRef} {σ : State Z} (h : RecvHead p e d cg r σ)
     (badge : Badge) :
     p ≠ d ∧ (∃ y, (xferStep σ p e d badge).kheap p = some (.tcb y) ∧ y.tcbFault = none) ∧
       ∃ x, (xferStep σ p e d badge).kheap d = some (.tcb x) ∧ x.tcbSchedContext = none := by
@@ -81,16 +83,16 @@ theorem nogrant_xfer_facts {p e d : ObjRef} {cg : Bool} {r : Option ObjRef} {σ 
   have pe : p ≠ e := fun c => by rw [c, hq] at hys; simp at hys
   exact ⟨pd, ⟨ys, (ha.rest p pd pe).trans hys, hfs⟩, x2, hx2, hsc⟩
 
-theorem sendIpc_nogrant_plain_out {cd : Bool} {p e d : ObjRef} {σ : State Unit} (h : RecvHead p e d false none σ) (block : Bool)
+theorem sendIpc_nogrant_plain_out {cd : Bool} {p e d : ObjRef} {σ : State Z} (h : RecvHead p e d false none σ) (block : Bool)
     (badge : Badge) :
-    sendIpc (Z := Unit) block true badge false false cd p e σ =
+    sendIpc (Z := Z) block true badge false false cd p e σ =
       ({((), inactStep (xferStep σ p e d badge) p d)}, False) := by
   obtain ⟨q, hq⟩ := h.ep
   obtain ⟨hdq, -, ⟨x1, hx1, pl, hst⟩, hx, ha⟩ := prefix_facts h badge
   obtain ⟨pd, ⟨y, hy, hfy⟩, x2, hx2, hsc⟩ := nogrant_xfer_facts h badge
-  have sc1 : getTcbObjRef (Z := Unit) Tcb.tcbSchedContext d (xferStep σ p e d badge) =
+  have sc1 : getTcbObjRef (Z := Z) Tcb.tcbSchedContext d (xferStep σ p e d badge) =
       ({(none, xferStep σ p e d badge)}, False) := by rw [← hsc]; exact threadGet_eq _ hx2
-  have ft : threadGet (Z := Unit) Tcb.tcbFault p (xferStep σ p e d badge) = ({(none, xferStep σ p e d badge)}, False) := by
+  have ft : threadGet (Z := Z) Tcb.tcbFault p (xferStep σ p e d badge) = ({(none, xferStep σ p e d badge)}, False) := by
     rw [← hfy]; exact threadGet_eq _ hy
   unfold sendIpc
   rw [nd_bind_one (getEndpoint_eq hq)]
@@ -107,7 +109,7 @@ theorem sendIpc_nogrant_plain_out {cd : Bool} {p e d : ObjRef} {σ : State Unit}
 /-- **A Call without Grant / GrantReply to a waiting receiver with no Reply object respects reads.** -/
 theorem sendIpc_nogrant_plain_reads_respects {cd : Bool} (aag : PASA L) (l : L) (p e d : ObjRef) (hp : aag.canRead p) (block : Bool)
     (badge : Badge) :
-    ReadsRespects aag l (RecvHead p e d false none) (sendIpc block true badge false false cd p e : SMonad Unit Unit) := by
+    ReadsRespects aag l (RecvHead p e d false none) (sendIpc (Z := Z) block true badge false false cd p e : SMonad Z Unit) := by
   refine ReadsRespects.of_outcome_unit aag l (fun σ => inactStep (xferStep σ p e d badge) p d)
     (fun σ h => congrArg Prod.fst (sendIpc_nogrant_plain_out h block badge)) (fun s t hI hA hs ht => ?_)
   have w := prefix_equiv hp hI hA hs ht badge
@@ -117,7 +119,7 @@ theorem sendIpc_nogrant_plain_reads_respects {cd : Bool} (aag : PASA L) (l : L) 
 
 /-! ### Receiver linked to its Reply object -/
 
-theorem unlink_facts {p e d r : ObjRef} {cg : Bool} {σ : State Unit} (h : CallHead p e d r cg σ) (badge : Badge) :
+theorem unlink_facts {p e d r : ObjRef} {cg : Bool} {σ : State Z} (h : CallHead p e d r cg σ) (badge : Badge) :
     (∃ y, (unlinkStep (xferStep σ p e d badge) d r).kheap p = some (.tcb y) ∧ y.tcbFault = none) ∧
       ∃ x, (unlinkStep (xferStep σ p e d badge) d r).kheap d = some (.tcb x) ∧ x.tcbSchedContext = none := by
   obtain ⟨pd, ⟨ys, hys, hfs⟩, x2, hx2, hsc⟩ := nogrant_xfer_facts h.toRecvHead badge
@@ -132,19 +134,19 @@ theorem unlink_facts {p e d r : ObjRef} {cg : Bool} {σ : State Unit} (h : CallH
   · unfold unlinkStep; rw [blockStep_kheap, Function.update_self]
   · simp only [tcbAt, hx2, hsc]
 
-theorem sendIpc_nogrant_linked_out {cd : Bool} {p e d r : ObjRef} {σ : State Unit} (h : CallHead p e d r false σ) (block : Bool)
+theorem sendIpc_nogrant_linked_out {cd : Bool} {p e d r : ObjRef} {σ : State Z} (h : CallHead p e d r false σ) (block : Bool)
     (badge : Badge) :
-    sendIpc (Z := Unit) block true badge false false cd p e σ =
+    sendIpc (Z := Z) block true badge false false cd p e σ =
       ({((), inactStep (unlinkStep (xferStep σ p e d badge) d r) p d)}, False) := by
   obtain ⟨q, hq⟩ := h.ep
   obtain ⟨hdq, -, ⟨x1, hx1, pl, hst⟩, hx, ha⟩ := prefix_facts h.toRecvHead badge
   obtain ⟨pd, -, x2, hx2, hsc⟩ := nogrant_xfer_facts h.toRecvHead badge
   obtain ⟨hul, -⟩ := call_facts h badge
   obtain ⟨⟨y, hy, hfy⟩, x4, hx4, hsc4⟩ := unlink_facts h badge
-  have sc1 : getTcbObjRef (Z := Unit) Tcb.tcbSchedContext d (unlinkStep (xferStep σ p e d badge) d r) =
+  have sc1 : getTcbObjRef (Z := Z) Tcb.tcbSchedContext d (unlinkStep (xferStep σ p e d badge) d r) =
       ({(none, unlinkStep (xferStep σ p e d badge) d r)}, False) := by
     rw [← hsc4]; exact threadGet_eq _ hx4
-  have ft : threadGet (Z := Unit) Tcb.tcbFault p (unlinkStep (xferStep σ p e d badge) d r) =
+  have ft : threadGet (Z := Z) Tcb.tcbFault p (unlinkStep (xferStep σ p e d badge) d r) =
       ({(none, unlinkStep (xferStep σ p e d badge) d r)}, False) := by
     rw [← hfy]; exact threadGet_eq _ hy
   unfold sendIpc
@@ -154,7 +156,7 @@ theorem sendIpc_nogrant_linked_out {cd : Bool} {p e d r : ObjRef} {σ : State Un
   dsimp only
   simp only [nd_pure_bind']
   rw [nd_bind_one hx]
-  refine (nd_bind_one (show NonDet.maybeM (fun r' => replyUnlinkTcb (Z := Unit) d r') (some r)
+  refine (nd_bind_one (show NonDet.maybeM (fun r' => replyUnlinkTcb (Z := Z) d r') (some r)
     (xferStep σ p e d badge) = ({((), unlinkStep (xferStep σ p e d badge) d r)}, False) from hul) _).trans ?_
   rw [nd_bind_one sc1, nd_bind_one ft]
   rw [if_pos (Or.inl trivial), if_neg (fun c => by rcases c with ⟨c | c, -⟩ <;> exact Bool.noConfusion c)]
@@ -163,7 +165,7 @@ theorem sendIpc_nogrant_linked_out {cd : Bool} {p e d r : ObjRef} {σ : State Un
 /-- **A Call without Grant / GrantReply to a waiting receiver linked to a Reply object respects reads.** -/
 theorem sendIpc_nogrant_linked_reads_respects {cd : Bool} (aag : PASA L) (l : L) (p e d r : ObjRef) (hp : aag.canRead p) (block : Bool)
     (badge : Badge) :
-    ReadsRespects aag l (CallHead p e d r false) (sendIpc block true badge false false cd p e : SMonad Unit Unit) := by
+    ReadsRespects aag l (CallHead p e d r false) (sendIpc (Z := Z) block true badge false false cd p e : SMonad Z Unit) := by
   refine ReadsRespects.of_outcome_unit aag l (fun σ => inactStep (unlinkStep (xferStep σ p e d badge) d r) p d)
     (fun σ h => congrArg Prod.fst (sendIpc_nogrant_linked_out h block badge)) (fun s t hI hA hs ht => ?_)
   have u := call_unlink_equiv badge hI hA hp hs ht
