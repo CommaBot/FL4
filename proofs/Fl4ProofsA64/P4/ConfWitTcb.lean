@@ -36,15 +36,19 @@ def spStepU (σ : State Unit) (t : ObjRef) (x : Tcb) (prio : Priority) : State U
       x.tcbDomain prio (tcbSchedEnqueue t)) .chooseNewThread
   else updK σ t (.tcb { x with tcbPriority := prio })
 
+theorem trunc_rqMap (s : State DetExt) (d : Domain) (p : Priority) (f : ReadyQueue → ReadyQueue) :
+    trunc (rqMap s d p f) = rqMap (trunc s) d p f := by
+  unfold rqMap; rw [rqUpd_eq, rqUpd_eq]; rfl
+
 theorem trunc_spStep (σ : State Unit) (t : ObjRef) (x : Tcb) (prio : Priority) : trunc (spStep (emb σ) t x prio) = spStepU σ t x prio := by
   unfold spStep spStepU
-  split_ifs <;> rfl
+  split_ifs <;> first | rfl | simp only [trunc_rqMap, trunc_emb] <;> rfl
 
 theorem spStepU_other (σ : State Unit) (t : ObjRef) (x : Tcb) (prio : Priority) :
     (spStepU σ t x prio).kheap = Function.update σ.kheap t (some (.tcb { x with tcbPriority := prio })) ∧
       (spStepU σ t x prio).cdt = σ.cdt ∧ (spStepU σ t x prio).interruptIrqNode = σ.interruptIrqNode ∧
       (spStepU σ t x prio).archState.armAsidTable = σ.archState.armAsidTable := by
-  unfold spStep
+  unfold spStepU
   split_ifs <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
 theorem spStepU_witSt (o : Notification) (ho : o = nIdle ∨ o = nAct) (prio : Priority) :
