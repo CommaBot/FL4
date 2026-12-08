@@ -97,6 +97,261 @@ theorem wt_ne : wtS nIdle ≠ wtS nAct := fun h => by
   simp only [wt_k0] at this
   simp [nIdle, nAct] at this
 
+section Eval
+variable (o : Notification)
+
+theorem wt_sched : schedulable 1 (wtS o) = true := by
+  simp only [schedulable, optPred, optMapSome, optMap, tcbsOf, tcbsOfKh, Fl4SpecA64.tcbOf, scsOf, scsOfKh, Fl4SpecA64.scOf, wt_k1, wt_k7, wt_rq]
+  simp [runnable, scActive, activeSc, MIN_REFILLS, scT, tcbF]
+
+theorem wt_suff_eq : readScRefillSufficient (Z := DetExt) 7 0 (wtS o) = some true := by
+  unfold readScRefillSufficient
+  simp only [Bind.bind, ReaderT.bind, Option.bind, readRefillHead_eq (wt_k7 o), if_neg scT_refills]
+  simpa [Lookup.oreturn, scT, scW, refillHd, the] using (refill_scW 1 0).2
+
+theorem wt_dom : isCurDomainExpired (wtS o) = false := by
+  simp [isCurDomainExpired, wtS, fixF]
+
+/-- **`checkBudget` on the witness state** has the one outcome `true`, the state unchanged (the budget is sufficient, the domain not expired). -/
+theorem wt_cb (x : Bool × State DetExt) : x ∈ ((checkBudget : SMonad DetExt Bool) (wtS o)).1 ↔ x = (true, wtS o) := by
+  unfold checkBudget
+  constructor
+  · intro hx
+    obtain ⟨y1, hy1, h1⟩ := bind_mem hx
+    have e1 : y1 = ((wtS o).curSc, wtS o) := hy1
+    rw [e1] at h1
+    obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+    have e2 : y2 = ((wtS o).consumedTime, wtS o) := hy2
+    rw [e2] at h2
+    obtain ⟨⟨b, st⟩, hy3, h3⟩ := bind_mem h2
+    obtain ⟨hf, hs⟩ := getsThe_mem' hy3
+    dsimp only at hf hs h3
+    subst hs
+    have hb : b = true := Option.some.inj (hf.symm.trans (wt_suff_eq o))
+    subst hb
+    rw [if_pos rfl] at h3
+    obtain ⟨z, hz, h4⟩ := bind_mem h3
+    have ez : z = (isCurDomainExpired (wtS o), wtS o) := hz
+    rw [ez] at h4
+    rw [pure_mem h4, wt_dom]
+    rfl
+  · intro hx
+    subst hx
+    refine bind_mem' ⟨((wtS o).curSc, wtS o), rfl, bind_mem' ⟨((wtS o).consumedTime, wtS o), rfl, bind_mem' ⟨(true, wtS o), getsThe_mem _ (wt_suff_eq o), ?_⟩⟩⟩
+    rw [if_pos rfl]
+    refine bind_mem' ⟨(isCurDomainExpired (wtS o), wtS o), rfl, ?_⟩
+    rw [wt_dom]
+    rfl
+
+theorem wt_gai : gaiRes (wtS o).machineState = none := by
+  simp [gaiRes, wtS, fixF]
+
+theorem doMachineOp_mem_rev {α : Type} {mop : NonDet MachineState α} {σ : State DetExt} {r : α} {ms' : MachineState}
+    (h : (r, ms') ∈ (mop σ.machineState).1) : (r, { σ with machineState := ms' }) ∈ ((doMachineOp mop : SMonad DetExt α) σ).1 :=
+  ⟨(σ.machineState, σ), rfl, ((r, ms'), σ), ⟨h, rfl⟩, ((), { σ with machineState := ms' }), rfl, rfl⟩
+
+theorem wt_gai_rev : (none, { (wtS o).machineState with irqState := (wtS o).machineState.irqState + 1 }) ∈
+    ((getActiveIRQ true : MachineMonad (Option Irq)) (wtS o).machineState).1 := by
+  unfold getActiveIRQ
+  refine ⟨((wtS o).machineState.irqMasks, (wtS o).machineState), rfl, ((), { (wtS o).machineState with irqState := (wtS o).machineState.irqState + 1 }),
+    rfl, (irqOracle ((wtS o).machineState.irqState + 1), { (wtS o).machineState with irqState := (wtS o).machineState.irqState + 1 }), rfl, ?_⟩
+  have hm : (wtS o).machineState.irqMasks = fun _ => true := rfl
+  simp [hm]
+
+/-- **`maybeHandleInterrupt true` on the witness state** (every IRQ masked: no active IRQ, `handleSpuriousIrq`): the one outcome advances the IRQ counter. -/
+theorem wt_mhi (x : Unit × State DetExt) :
+    x ∈ ((maybeHandleInterrupt true : SMonad DetExt Unit) (wtS o)).1 ↔ x = ((), irqSet (wtS o) ((wtS o).machineState.irqState + 1)) := by
+  unfold maybeHandleInterrupt
+  constructor
+  · intro hx
+    obtain ⟨⟨a1, a2⟩, ha, hx1⟩ := bind_mem hx
+    obtain ⟨ms4, hs4, hm4⟩ := doMachineOp_mem ha
+    obtain ⟨hms4, hga⟩ := gai_mem hm4
+    dsimp only at hs4 hga hx1 hms4
+    rw [hga, wt_gai] at hx1
+    have e : x = ((), a2) := hx1
+    rw [e, hs4, hms4]
+    rfl
+  · intro hx
+    subst hx
+    refine bind_mem' ⟨(none, { wtS o with machineState := { (wtS o).machineState with irqState := (wtS o).machineState.irqState + 1 } }),
+      doMachineOp_mem_rev (wt_gai_rev o), ?_⟩
+    rfl
+
+/-- **`preemptionPath`'s prefix on the witness state**: the one outcome leaves the state unchanged. -/
+theorem wt_pp (r : Unit × State DetExt) : r ∈ ((ppPre : SMonad DetExt Unit) (wtS o)).1 ↔ r = ((), wtS o) := by
+  unfold ppPre
+  have hsch : schedulable (wtS o).curThread (wtS o) = true := wt_sched o
+  constructor
+  · intro hr
+    obtain ⟨y1, hy1, h1⟩ := bind_mem hr
+    have e1 : y1 = ((wtS o).curThread, wtS o) := hy1
+    rw [e1] at h1
+    obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+    have e2 : y2 = (schedulable (wtS o).curThread (wtS o), wtS o) := hy2
+    rw [e2, hsch] at h2
+    dsimp only at h2
+    rw [if_pos rfl] at h2
+    obtain ⟨c, hc, h3⟩ := bind_mem h2
+    have ec := (wt_cb o c).1 hc
+    rw [ec] at h3
+    exact pure_mem h3
+  · intro hr
+    subst hr
+    refine bind_mem' ⟨((wtS o).curThread, wtS o), rfl, bind_mem' ⟨(true, wtS o), by rw [← hsch]; rfl, ?_⟩⟩
+    dsimp only
+    rw [if_pos rfl]
+    exact bind_mem' ⟨(true, wtS o), (wt_cb o _).2 rfl, rfl⟩
+
+theorem whileLoop_stop {α : Type} {C : α → State DetExt → Prop} {B : α → SMonad DetExt α} {r : α} {s : State DetExt} {x : α × State DetExt}
+    (h : ¬ C r s) : x ∈ ((NonDet.whileLoop C B r : SMonad DetExt α) s).1 ↔ x = (r, s) := by
+  constructor
+  · intro hx
+    cases (show NonDet.WhileResults C B r s x from hx) with
+    | done _ => rfl
+    | step hc _ _ => exact absurd hc h
+  · intro hx
+    subst hx
+    exact NonDet.WhileResults.done h
+
+theorem wt_pos : MIN_BUDGET ≠ 0 := by
+  have h : (0 : Ticks) < MIN_BUDGET := MIN_BUDGET_pos'
+  rw [BitVec.lt_def] at h
+  intro h0
+  rw [h0] at h
+  simp at h
+
+theorem wt_ho (x : Ticks × State DetExt) : x ∈ ((handleOverrun 7 0 : SMonad DetExt Ticks) (wtS o)).1 ↔ x = (0, wtS o) := by
+  unfold handleOverrun
+  refine whileLoop_stop ?_
+  rw [headRefillOverrun_eq 0 (wt_k7 o)]
+  simp [refillHd, scT, the]
+  exact fun h => absurd h wt_pos
+
+theorem wt_hi (x : Unit × State DetExt) : x ∈ ((headInsufficientLoop 7 : SMonad DetExt Unit) (wtS o)).1 ↔ x = ((), wtS o) := by
+  unfold headInsufficientLoop
+  refine whileLoop_stop ?_
+  rw [refillHeadInsufficient_eq (wt_k7 o)]
+  simp [refillHd, scT, the, BitVec.lt_def]
+
+theorem wt_rr (x : Bool × State DetExt) : x ∈ ((isRoundRobin 7 : SMonad DetExt Bool) (wtS o)).1 → x = (false, wtS o) := by
+  intro hx
+  unfold isRoundRobin at hx
+  obtain ⟨y, hy, h2⟩ := bind_mem hx
+  obtain ⟨n, hk, hs⟩ := getSchedContext_mem hy
+  have hsc : y.1 = scT := (KernelObject.schedContext.inj (Option.some.inj (hk.symm.trans (wt_k7 o)))).1
+  have e : x = (decide (y.1.scPeriod = 0), y.2) := pure_mem h2
+  rw [e, hs, hsc]
+  simp [scT]
+
+theorem wt_rb (x : Unit × State DetExt) : x ∈ ((refillBudgetCheckAt 7 0 : SMonad DetExt Unit) (wtS o)).1 → x = ((), wtS o) := by
+  intro hx
+  unfold refillBudgetCheckAt at hx
+  obtain ⟨y1, hy1, h1⟩ := bind_mem hx
+  have e1 := wt_rr o y1 hy1
+  rw [e1] at h1
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  have e2 : y2 = ((), wtS o) := by obtain ⟨hp, e⟩ : _ ∧ y2 = ((), wtS o) := hy2; exact e
+  rw [e2] at h2
+  obtain ⟨y3, hy3, h3⟩ := bind_mem h2
+  have e3 := (wt_ho o y3).1 hy3
+  rw [e3] at h3
+  obtain ⟨y4, hy4, h4⟩ := bind_mem h3
+  obtain ⟨hh, hs4⟩ := getsThe_mem' hy4
+  dsimp only at h4 hs4
+  rw [hs4] at h4
+  obtain ⟨y5, hy5, h5⟩ := bind_mem h4
+  rcases when_memT hy5 with ⟨hc, -⟩ | ⟨-, e5⟩
+  · exact absurd hc.1 (by simp)
+  · rw [e5] at h5
+    exact (wt_hi o x).1 h5
+
+theorem wt_idle : (7 : ObjRef) ≠ idleScPtr := by decide
+
+theorem scT_consumed : { scT with scConsumed := scT.scConsumed + 0 } = scT := by simp [scT]
+
+theorem wt_upd7 : updK (wtS o) 7 (.schedContext scT 0) = wtS o := updK_same (wt_k7 o)
+
+/-- The refill step of `chargeBudget` on the witness state changes nothing. -/
+theorem wt_cbody (x : Unit × State DetExt) : x ∈ ((chargeBody 7 0 : SMonad DetExt Unit) (wtS o)).1 → x = ((), wtS o) := by
+  intro hx
+  unfold chargeBody at hx
+  obtain ⟨y1, hy1, h1⟩ := bind_mem hx
+  have e1 := wt_rr o y1 hy1
+  rw [e1] at h1
+  dsimp only at h1
+  rw [if_neg (by simp)] at h1
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  have e2 := wt_rb o y2 hy2
+  rw [e2] at h2
+  rw [updateSchedContext_eq _ (wt_k7 o), scT_consumed] at h2
+  rw [Set.mem_singleton_iff.mp h2, wt_upd7]
+
+/-- **The prefix `chargeMid` of `chargeBudget` on the witness state** (nothing consumed, the budget sufficient) changes nothing. -/
+theorem wt_cm (x : Unit × State DetExt) : x ∈ ((chargeMid 0 : SMonad DetExt Unit) (wtS o)).1 → x = ((), wtS o) := by
+  intro hx
+  unfold chargeMid at hx
+  obtain ⟨y1, hy1, h1⟩ := bind_mem hx
+  have e1 : y1 = ((wtS o).curSc, wtS o) := hy1
+  rw [e1] at h1
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  have ex : x = ((), { y2.2 with consumedTime := 0 }) := h2
+  rcases when_memT hy2 with ⟨-, hm⟩ | ⟨hn, -⟩
+  · have := wt_cbody o y2 (chargeBody_of hm)
+    rw [ex, this]
+    rfl
+  · exact absurd (not_not.mp hn) wt_idle
+
+theorem wt_witSt (ho : o = nIdle ∨ o = nAct) : WitSt (trunc (wtS o)) :=
+  ((wuS_witSt o ho).upd 7 scT_obj).of_eq rfl rfl rfl rfl
+
+theorem WitObj.tcb_inv {p : ObjRef} {x : Tcb} (h : WitObj p (.tcb x)) : p ≠ 0 ∧ WitTcb x := by
+  rcases h with ⟨_, h, _⟩ | ⟨x', h, hp, hw⟩ | ⟨_, h, _⟩ | ⟨_, h, _⟩ | ⟨_, _, h, _⟩ | ⟨_, _, h, _⟩ | ⟨_, _, h, _⟩
+  all_goals try cases h
+  exact ⟨hp, hw⟩
+
+theorem wt_noto : NoTimeoutPre true (wtS o) := by
+  intro _ sc n _ _ x hx _ c hc
+  have hk : (wtS o).kheap (wtS o).curThread = some (.tcb { tcbF .running none with tcbSchedContext := some 7 }) := wt_k1 o
+  rw [hk] at hx
+  have hxe := (KernelObject.tcb.inj (Option.some.inj hx)).symm
+  have hcap : capsOfState (wtS o) (getTcbTimeoutHandlerPtr (wtS o).curThread) = some (tcbF .running none).tcbTimeoutHandler := by
+    show (match (wtS o).kheap (wtS o).curThread with | some ko => capOf ko (tcbCnodeIndex 4) | none => none) = _
+    rw [hk]
+    exact tcbCnodeMap_field _ (by decide)
+  have := Option.some.inj (hcap.symm.trans hc)
+  rw [← this]
+  simp [tcbF, defaultTcb, isEpCap]
+
+theorem wt_post (ho : o = nIdle ∨ o = nAct) : PostponePre (wAag gF ExL.lo) ExL.lo (wtS o) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro sc n tp hk hs
+    rw [show (wtS o).curSc = 7 from rfl, wt_k7] at hk
+    have := (KernelObject.schedContext.inj (Option.some.inj hk)).1
+    rw [← this] at hs
+    obtain rfl : tp = 1 := (Option.some.inj hs).symm
+    exact canRead_subject (by simp [wAag])
+  · show List.Pairwise _ (wtS o).releaseQueue
+    rw [wt_rq]
+    exact List.Pairwise.nil
+  · intro y sc h
+    have h' : (getTcb y (wtS o)).bind (fun a => some a.tcbSchedContext) = some (some sc) := h
+    cases hg : getTcb y (wtS o) with
+    | none => simp [hg] at h'
+    | some x =>
+      simp [hg] at h'
+      obtain ⟨hy0, hw⟩ := WitObj.tcb_inv ((wt_witSt o ho).shape y (.tcb x) (getTcb_kheapZ hg))
+      have hs0 := hw.sc sc h'
+      have hyl : (wAag gF ExL.lo).objAbs y = ExL.lo := if_neg hy0
+      have hsl : (wAag gF ExL.lo).objAbs sc = ExL.lo := if_neg hs0
+      refine ⟨fun _ => canRead_subject (by simpa [wAag] using hsl), fun ha => ⟨ha.1, ?_⟩⟩
+      have h2 := ha.2
+      rw [hyl] at h2
+      rw [hsl]
+      exact h2
+
+end Eval
+
 end
 
 end Fl4ProofsA64.P4
