@@ -4,7 +4,7 @@ P4 (DESIGN.md §9), confidentiality **C5 Slice B2, budget charging at `Z = DetEx
 current context, readable) and `ConfTime` (`endTimeslice_rr`, the `Agree` read-only prefixes).
 
 Single-state premises only: the current context and thread are readable (`canRead`), the context exists, and the premises of `endTimeslice_rr`
-(`NoTimeoutPre`, `ReadySuffPre` [S], removed by `ConfRelQueue`) hold in the state after the refill step (stated over the outcomes of
+(`NoTimeoutPre` [S], `PostponePre`: the release-queue premises of `postpone_rr`) hold in the state after the refill step (stated over the outcomes of
 the deterministic prefix `chargeMid`, as `handleInterrupt`'s `IrqSigPre` is).
 -/
 import Fl4ProofsA64.P4.ConfTime
@@ -161,13 +161,14 @@ theorem chargeMid_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEqui
 
 /-- **`chargeBudget` respects the equivalence.** Single-state premises: the current context and thread are readable, the context exists, the thread's
 context is readable, the scheduler action is readable (`SwOk`, with the readable contexts of a switch target), and the premises of `endTimeslice_rr`
-hold in the state after the refill step (`hpre`, over the outcomes of `chargeMid`; `ReadySuffPre` is [S], removed by `ConfRelQueue`). -/
+hold in the state after the refill step (`hpre`, over the outcomes of `chargeMid`; `PostponePre` per run, `hpre`/`hpreT`). -/
 theorem chargeBudget_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (c : Ticks)
     (canTimeout : Bool) (hp : aag.canRead s.curSc) (hct : aag.canRead s.curThread) (hSc : ∃ sc n, s.kheap s.curSc = some (.schedContext sc n))
     (hxt : ∃ xt, s.kheap s.curThread = some (.tcb xt))
     (hctsc : ∀ xt, s.kheap s.curThread = some (.tcb xt) → ∀ sc, xt.tcbSchedContext = some sc → aag.canRead sc) (hsw : SwOk aag s)
     (hscr : ∀ p x sc, s.schedulerAction = .switchThread p → s.kheap p = some (.tcb x) → x.tcbSchedContext = some sc → aag.canRead sc)
-    (hpre : ∀ u ∈ ((chargeMid c : SMonad DetExt Unit) s).1, NoTimeoutPre canTimeout u.2 ∧ ReadySuffPre u.2)
+    (hpre : ∀ u ∈ ((chargeMid c : SMonad DetExt Unit) s).1, NoTimeoutPre canTimeout u.2 ∧ PostponePre aag l u.2)
+    (hpreT : ∀ u ∈ ((chargeMid c : SMonad DetExt Unit) t).1, PostponePre aag l u.2)
     {x y : Unit × State DetExt} (hx : x ∈ ((chargeBudget c canTimeout : SMonad DetExt Unit) s).1)
     (hy : y ∈ ((chargeBudget c canTimeout : SMonad DetExt Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
   unfold chargeBudget at hx hy
@@ -181,6 +182,7 @@ theorem chargeBudget_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsE
   have hu' : z3 ∈ ((chargeMid c : SMonad DetExt Unit) t).1 := bind_mem' ⟨z1, hz1, bind_mem' ⟨z2, hz2, hz3⟩⟩
   obtain ⟨hI1, hA1, ⟨k, hk, hkq, hkc⟩, ⟨k', hk', hkq'⟩⟩ := chargeMid_rr aag l hI hA c hp hSc hu hu'
   obtain ⟨hnto, hrs⟩ := hpre y3 hu
+  have hrt := hpreT z3 hu'
   obtain ⟨xt, hxt'⟩ := hxt
   obtain ⟨sc0, n0, hs0⟩ := hSc
   have hxt_t : t.kheap s.curThread = some (.tcb xt) := by rw [← kheap_eq_of_obs hI hA (Or.inl hct)]; exact hxt'
@@ -200,7 +202,7 @@ theorem chargeBudget_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsE
     obtain ⟨v', hv', hy2⟩ := bind_mem hm'
     have hp' : aag.canRead y3.2.curSc := by rw [hk]; exact hp
     have hct' : aag.canRead y3.2.curThread := by rw [hSct]; exact hct
-    obtain ⟨hI2, hA2, fk, fa, fk', fa'⟩ := endTimeslice_rr aag l hI1 hA1 canTimeout hp' hct' hnto hrs hv hv'
+    obtain ⟨hI2, hA2, fk, fa, fk', fa'⟩ := endTimeslice_rr aag l hI1 hA1 canTimeout hp' hct' hnto hrs hrt hv hv'
     obtain ⟨w, hw, hx3⟩ := bind_mem hx2
     obtain ⟨w', hw', hy3⟩ := bind_mem hy2
     have hsw' : SwOk aag v.2 := fun p hpp => hsw p (by rw [← hSa, ← fa]; exact hpp)
@@ -234,7 +236,8 @@ theorem checkBudget_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEq
     (hxt : ∃ xt, s.kheap s.curThread = some (.tcb xt))
     (hctsc : ∀ xt, s.kheap s.curThread = some (.tcb xt) → ∀ sc, xt.tcbSchedContext = some sc → aag.canRead sc) (hsw : SwOk aag s)
     (hscr : ∀ p x sc, s.schedulerAction = .switchThread p → s.kheap p = some (.tcb x) → x.tcbSchedContext = some sc → aag.canRead sc)
-    (hpre : ∀ u ∈ ((chargeMid s.consumedTime : SMonad DetExt Unit) s).1, NoTimeoutPre true u.2 ∧ ReadySuffPre u.2)
+    (hpre : ∀ u ∈ ((chargeMid s.consumedTime : SMonad DetExt Unit) s).1, NoTimeoutPre true u.2 ∧ PostponePre aag l u.2)
+    (hpreT : ∀ u ∈ ((chargeMid s.consumedTime : SMonad DetExt Unit) t).1, PostponePre aag l u.2)
     {x y : Bool × State DetExt} (hx : x ∈ ((checkBudget : SMonad DetExt Bool) s).1) (hy : y ∈ ((checkBudget : SMonad DetExt Bool) t).1) :
     RRB aag l x y := by
   have hcs : s.curSc = t.curSc := hI.curSc (Or.inl hp)
@@ -268,7 +271,7 @@ theorem checkBudget_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEq
     rw [e2, ← hI.consumedTime] at hy2
     obtain ⟨w, hw, hx3⟩ := bind_mem hx2
     obtain ⟨w', hw', hy3⟩ := bind_mem hy2
-    obtain ⟨hI3, hA3⟩ := chargeBudget_rr aag l hI hA s.consumedTime true hp hct hSc hxt hctsc hsw hscr hpre hw hw'
+    obtain ⟨hI3, hA3⟩ := chargeBudget_rr aag l hI hA s.consumedTime true hp hct hSc hxt hctsc hsw hscr hpre hpreT hw hw'
     have ex : x = (false, w.2) := pure_mem hx3
     have ey : y = (false, w'.2) := pure_mem hy3
     rw [ex, ey]
@@ -308,7 +311,8 @@ theorem checkBudgetRestart_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : 
     (hxt : ∃ xt, s.kheap s.curThread = some (.tcb xt))
     (hctsc : ∀ xt, s.kheap s.curThread = some (.tcb xt) → ∀ sc, xt.tcbSchedContext = some sc → aag.canRead sc) (hsw : SwOk aag s)
     (hscr : ∀ p x sc, s.schedulerAction = .switchThread p → s.kheap p = some (.tcb x) → x.tcbSchedContext = some sc → aag.canRead sc)
-    (hpre : ∀ u ∈ ((chargeMid s.consumedTime : SMonad DetExt Unit) s).1, NoTimeoutPre true u.2 ∧ ReadySuffPre u.2)
+    (hpre : ∀ u ∈ ((chargeMid s.consumedTime : SMonad DetExt Unit) s).1, NoTimeoutPre true u.2 ∧ PostponePre aag l u.2)
+    (hpreT : ∀ u ∈ ((chargeMid s.consumedTime : SMonad DetExt Unit) t).1, PostponePre aag l u.2)
     (hpost : ∀ r ∈ ((checkBudget : SMonad DetExt Bool) s).1, aag.canRead r.2.curThread ∧
       ∀ xt, r.2.kheap r.2.curThread = some (.tcb xt) → ∀ sc, xt.tcbSchedContext = some sc → aag.canRead sc)
     {x y : Bool × State DetExt} (hx : x ∈ ((checkBudgetRestart : SMonad DetExt Bool) s).1)
@@ -316,7 +320,7 @@ theorem checkBudgetRestart_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : 
   unfold checkBudgetRestart at hx hy
   obtain ⟨⟨r, S⟩, hy1, h1⟩ := bind_mem hx
   obtain ⟨⟨r', S'⟩, hz1, g1⟩ := bind_mem hy
-  obtain ⟨hr, hI1, hA1⟩ := checkBudget_rr aag l hI hA hp hct hSc hxt hctsc hsw hscr hpre hy1 hz1
+  obtain ⟨hr, hI1, hA1⟩ := checkBudget_rr aag l hI hA hp hct hSc hxt hctsc hsw hscr hpre hpreT hy1 hz1
   dsimp only at hr hI1 hA1 h1 g1
   subst hr
   obtain ⟨hcr, hscr'⟩ := hpost _ hy1

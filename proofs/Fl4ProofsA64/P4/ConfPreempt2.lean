@@ -6,7 +6,7 @@ P4 (DESIGN.md §9), confidentiality **C5 Slice B2, `handleYield` and `preemption
 a zero `consumedTime` (otherwise), then `maybeHandleInterrupt true`.
 
 Premises are those of `ConfBudget` (single-state), plus, for `preemptionPath`, `MhiPre` [S] (the premises of `maybeHandleInterrupt_rr` after the prefix; per run, over its
-outcomes). `ReadySuffPre` stays [S] until `ConfRelQueue` is merged.
+outcomes). `PostponePre` (release queue sorted, readable threads read readable contexts) is per run.
 -/
 import Fl4ProofsA64.P4.ConfBudget
 
@@ -26,7 +26,9 @@ theorem handleYield_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEq
     (hctsc : ∀ xt, s.kheap s.curThread = some (.tcb xt) → ∀ sc, xt.tcbSchedContext = some sc → aag.canRead sc) (hsw : SwOk aag s)
     (hscr : ∀ p x sc, s.schedulerAction = .switchThread p → s.kheap p = some (.tcb x) → x.tcbSchedContext = some sc → aag.canRead sc)
     (hY : ∀ hd, (hd, s) ∈ ((getRefillHead s.curSc : SMonad DetExt Refill) s).1 →
-      ∀ u ∈ ((chargeMid hd.rAmount : SMonad DetExt Unit) s).1, ReadySuffPre u.2)
+      ∀ u ∈ ((chargeMid hd.rAmount : SMonad DetExt Unit) s).1, PostponePre aag l u.2)
+    (hYt : ∀ hd, (hd, s) ∈ ((getRefillHead s.curSc : SMonad DetExt Refill) s).1 →
+      ∀ u ∈ ((chargeMid hd.rAmount : SMonad DetExt Unit) t).1, PostponePre aag l u.2)
     {x y : Unit × State DetExt} (hx : x ∈ ((handleYield : SMonad DetExt Unit) s).1)
     (hy : y ∈ ((handleYield : SMonad DetExt Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
   have hcs : s.curSc = t.curSc := hI.curSc (Or.inl hp)
@@ -44,7 +46,7 @@ theorem handleYield_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEq
   obtain ⟨w, hw, hx2⟩ := bind_mem hx
   obtain ⟨w', hw', hy2⟩ := bind_mem hy
   obtain ⟨hI1, hA1⟩ := chargeBudget_rr aag l hI hA hd.rAmount false hp hct hSc hxt hctsc hsw hscr
-    (fun u hu => ⟨fun h => absurd h (by simp), hY hd hh u hu⟩) hw hw'
+    (fun u hu => ⟨fun h => absurd h (by simp), hY hd hh u hu⟩) (fun u hu => hYt hd hh u hu) hw hw'
   obtain ⟨c1, n1, hk1, ex⟩ := updateSchedContext_mem hx2
   obtain ⟨c2, n2, hk2, ey⟩ := updateSchedContext_mem hy2
   have hk := kheap_eq_of_obs hI1 hA1 (Or.inl hp)
@@ -122,7 +124,8 @@ theorem ppPre_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aa
     (hxt : ∃ xt, s.kheap s.curThread = some (.tcb xt))
     (hctsc : ∀ xt, s.kheap s.curThread = some (.tcb xt) → ∀ sc, xt.tcbSchedContext = some sc → aag.canRead sc) (hsw : SwOk aag s)
     (hscr : ∀ p x sc, s.schedulerAction = .switchThread p → s.kheap p = some (.tcb x) → x.tcbSchedContext = some sc → aag.canRead sc)
-    (hpre : ∀ u ∈ ((chargeMid s.consumedTime : SMonad DetExt Unit) s).1, NoTimeoutPre true u.2 ∧ ReadySuffPre u.2)
+    (hpre : ∀ u ∈ ((chargeMid s.consumedTime : SMonad DetExt Unit) s).1, NoTimeoutPre true u.2 ∧ PostponePre aag l u.2)
+    (hpreT : ∀ u ∈ ((chargeMid s.consumedTime : SMonad DetExt Unit) t).1, PostponePre aag l u.2)
     {r r' : Unit × State DetExt} (hr : r ∈ ((ppPre : SMonad DetExt Unit) s).1) (hr' : r' ∈ ((ppPre : SMonad DetExt Unit) t).1) :
     ReadsEquiv aag r.2 r'.2 ∧ AffectsEquiv aag l r.2 r'.2 := by
   have hcs : s.curSc = t.curSc := hI.curSc (Or.inl hp)
@@ -142,7 +145,7 @@ theorem ppPre_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aa
     obtain ⟨c', hc', hr2'⟩ := bind_mem hr'
     have e : r = ((), c.2) := pure_mem hr2
     have e' : r' = ((), c'.2) := pure_mem hr2'
-    obtain ⟨-, hI3, hA3⟩ := checkBudget_rr aag l hI hA hp hct hSc ⟨xt, hxt'⟩ hctsc hsw hscr hpre hc hc'
+    obtain ⟨-, hI3, hA3⟩ := checkBudget_rr aag l hI hA hp hct hSc ⟨xt, hxt'⟩ hctsc hsw hscr hpre hpreT hc hc'
     rw [e, e']; exact ⟨hI3, hA3⟩
   · rw [if_neg hsc] at hr hr'
     refine Agree.rrb (P := RRP aag l) (Agree.gets hcs) ?_ r hr r' hr'
@@ -156,7 +159,7 @@ theorem ppPre_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aa
       intro cons hc2 hc2' r hr r' hr'
       obtain rfl : cons = s.consumedTime := (Prod.mk.inj (show (cons, s) = (s.consumedTime, s) from hc2)).1
       exact chargeBudget_rr aag l hI hA s.consumedTime false hp hct hSc ⟨xt, hxt'⟩ hctsc hsw hscr
-        (fun u hu => ⟨fun h => absurd h (by simp), (hpre u hu).2⟩) hr hr'
+        (fun u hu => ⟨fun h => absurd h (by simp), (hpre u hu).2⟩) hpreT hr hr'
     · rw [if_neg hact] at hr hr'
       rw [(show r = ((), { s with consumedTime := 0 }) from hr), (show r' = ((), { t with consumedTime := 0 }) from hr')]
       exact ⟨hI.consSet 0, hA.consSet 0⟩
@@ -167,13 +170,14 @@ theorem preemptionPath_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : Read
     (hxt : ∃ xt, s.kheap s.curThread = some (.tcb xt))
     (hctsc : ∀ xt, s.kheap s.curThread = some (.tcb xt) → ∀ sc, xt.tcbSchedContext = some sc → aag.canRead sc) (hsw : SwOk aag s)
     (hscr : ∀ p x sc, s.schedulerAction = .switchThread p → s.kheap p = some (.tcb x) → x.tcbSchedContext = some sc → aag.canRead sc)
-    (hpre : ∀ u ∈ ((chargeMid s.consumedTime : SMonad DetExt Unit) s).1, NoTimeoutPre true u.2 ∧ ReadySuffPre u.2)
+    (hpre : ∀ u ∈ ((chargeMid s.consumedTime : SMonad DetExt Unit) s).1, NoTimeoutPre true u.2 ∧ PostponePre aag l u.2)
+    (hpreT : ∀ u ∈ ((chargeMid s.consumedTime : SMonad DetExt Unit) t).1, PostponePre aag l u.2)
     (hM : ∀ r ∈ ((ppPre : SMonad DetExt Unit) s).1, ∀ r' ∈ ((ppPre : SMonad DetExt Unit) t).1, MhiPre aag r.2 r'.2)
     {x y : Unit × State DetExt} (hx : x ∈ ((preemptionPath : SMonad DetExt Unit) s).1)
     (hy : y ∈ ((preemptionPath : SMonad DetExt Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
   obtain ⟨r, hr, hx2⟩ := pp_split hx
   obtain ⟨r', hr', hy2⟩ := pp_split hy
-  obtain ⟨hI1, hA1⟩ := ppPre_rr aag l hI hA hp hct hSc hxt hctsc hsw hscr hpre hr hr'
+  obtain ⟨hI1, hA1⟩ := ppPre_rr aag l hI hA hp hct hSc hxt hctsc hsw hscr hpre hpreT hr hr'
   obtain ⟨h1, h2, h3, h4⟩ := hM r hr r' hr'
   exact maybeHandleInterrupt_rr aag l hI1 hA1 h1 h2 h3 h4 hx2 hy2
 

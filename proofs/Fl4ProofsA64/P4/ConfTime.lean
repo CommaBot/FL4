@@ -401,15 +401,11 @@ theorem etValid_mem {ts : ThreadState} {ct : ObjRef} {σ : State DetExt} {a : Bo
     exact ⟨y2.1, hc, (Prod.mk.inj e).1⟩
 
 /-- **`endTimeslice` without a timeout fault**: the line `NoTimeoutPre` is single-state (a round-robin context, a `runningVM` thread or a
-non-endpoint timeout handler); `ReadySuffPre` is `PostponeOk` [S], removed by `ConfRelQueue`. -/
+non-endpoint timeout handler); the postponed (not ready or insufficient) branch is `postpone_rr` under `PostponePre`. -/
 def NoTimeoutPre (canTimeout : Bool) (σ : State DetExt) : Prop :=
   canTimeout = true → ∀ sc n, σ.kheap σ.curSc = some (.schedContext sc n) → sc.scPeriod ≠ 0 →
     ∀ x, σ.kheap σ.curThread = some (.tcb x) → x.tcbState ≠ .ext .runningVM →
       ∀ c, capsOfState σ (getTcbTimeoutHandlerPtr σ.curThread) = some c → isEpCap c = false
-
-def ReadySuffPre (σ : State DetExt) : Prop :=
-  (∀ r, (r, σ) ∈ ((getScRefillReady σ.curSc : SMonad DetExt Bool) σ).1 → r = true) ∧
-  (∀ r, (r, σ) ∈ ((getScRefillSufficient σ.curSc 0 : SMonad DetExt Bool) σ).1 → r = true)
 
 theorem readRefillHead_congr {s t : State DetExt} {p : ObjRef} (h : s.kheap p = t.kheap p) :
     readRefillHead (Z := DetExt) p s = readRefillHead (Z := DetExt) p t := by
@@ -542,7 +538,7 @@ def etRest (canTimeout rr : Bool) (scPtr ct : ObjRef) (valid : Bool) : SMonad De
 /-- The else branch of `endTimeslice` with the thread appended (ready and sufficient). -/
 theorem etRest_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     (hp : aag.canRead s.curSc) (hct : aag.canRead s.curThread) (canTimeout rr valid : Bool)
-    (hnc : ¬ (canTimeout = true ∧ ¬rr = true ∧ valid = true)) (hrs : ReadySuffPre s)
+    (hnc : ¬ (canTimeout = true ∧ ¬rr = true ∧ valid = true)) (hrs : PostponePre aag l s) (hrt : PostponePre aag l t)
     {x y : Unit × State DetExt} (hx : x ∈ ((etRest canTimeout rr s.curSc s.curThread valid : SMonad DetExt Unit) s).1)
     (hy : y ∈ ((etRest canTimeout rr s.curSc s.curThread valid : SMonad DetExt Unit) t).1) :
     RRF aag l s t x y := by
@@ -554,9 +550,11 @@ theorem etRest_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv a
   intro ready hr1 hr1' x hx y hy
   refine Agree.rrb (P := RRF aag l s t) (Agree.getScRefillSufficient 0 hkp) ?_ x hx y hy
   intro suff hs1 hs1' x hx y hy
-  have hready : ready = true := hrs.1 ready hr1
-  have hsuff : suff = true := hrs.2 suff hs1
-  rw [if_pos (by simp [hready, hsuff])] at hx hy
+  by_cases hrdy : ready = true ∧ suff = true
+  swap
+  · rw [if_neg hrdy] at hx hy
+    exact postpone_rr aag l hI hA hp hrs.1 hrs.2 hrt.2 hx hy
+  rw [if_pos hrdy] at hx hy
   have hxt : ∃ xt, s.kheap s.curThread = some (.tcb xt) := by
     by_contra hne
     push_neg at hne
@@ -573,7 +571,7 @@ theorem etRest_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv a
 /-- **`endTimeslice` (no timeout fault, ready and sufficient: the thread is appended)** respects the equivalence. -/
 theorem endTimeslice_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     (canTimeout : Bool) (hp : aag.canRead s.curSc) (hct : aag.canRead s.curThread) (hnto : NoTimeoutPre canTimeout s)
-    (hrs : ReadySuffPre s) {x y : Unit × State DetExt} (hx : x ∈ ((endTimeslice canTimeout : SMonad DetExt Unit) s).1)
+    (hrs : PostponePre aag l s) (hrt : PostponePre aag l t) {x y : Unit × State DetExt} (hx : x ∈ ((endTimeslice canTimeout : SMonad DetExt Unit) s).1)
     (hy : y ∈ ((endTimeslice canTimeout : SMonad DetExt Unit) t).1) : RRF aag l s t x y := by
   unfold endTimeslice at hx hy
   have hcs : s.curSc = t.curSc := hI.curSc (Or.inl hp)
@@ -598,7 +596,7 @@ theorem endTimeslice_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsE
     cases ts <;> first | exact hy | (rename_i st; cases st; exact hy)
   refine Agree.rrb (P := RRF aag l s t) (agree_etValid hI hA hct ts) ?_ x hx' y hy'
   intro valid hv hv' x hx y hy
-  refine etRest_rr aag l hI hA hp hct canTimeout rr valid ?_ hrs hx hy
+  refine etRest_rr aag l hI hA hp hct canTimeout rr valid ?_ hrs hrt hx hy
   rintro ⟨hcan, hnrr, hval⟩
   have hper : sc.scPeriod ≠ 0 := by intro h0; apply hnrr; rw [hrr]; simp [h0]
   rcases etValid_mem hv with ⟨h1, h2⟩ | ⟨h1, c, hc, h2⟩
