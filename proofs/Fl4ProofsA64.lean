@@ -2925,6 +2925,7 @@ import Fl4ProofsA64.P4.ConfDecodeTop
 import Fl4ProofsA64.P4.ConfWitCNode
 import Fl4ProofsA64.P4.ConfInvTcbNtfn
 import Fl4ProofsA64.P4.ConfInvTcbRegs
+import Fl4ProofsA64.P4.ConfInvTcbSched
 import Fl4ProofsA64.P4.ConfWitReplyRecv
 import Fl4ProofsA64.P4.ConfReplyTop
 import Fl4ProofsA64.P4.ConfReplyRecv
