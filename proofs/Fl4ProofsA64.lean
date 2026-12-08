@@ -3095,3 +3095,7 @@ import Fl4ProofsA64.P4.ConfWitRefill
 import Fl4ProofsA64.P4.ConfWitStage3
 import Fl4ProofsA64.P4.ConfWitUntypedReset
 import Fl4ProofsA64.P4.ConfWitUntypedResetTop
+import Fl4ProofsA64.P4.ConfArchUnmapPt
+import Fl4ProofsA64.P4.ConfArchUnmapPtInv
+import Fl4ProofsA64.P4.ConfInvScCtl2
+import Fl4ProofsA64.P4.ConfWitArchUnmap
