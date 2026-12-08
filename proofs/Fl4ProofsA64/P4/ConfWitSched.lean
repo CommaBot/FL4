@@ -5,6 +5,7 @@ WIP.
 -/
 import Fl4ProofsA64.P4.ConfWitTime
 import Fl4ProofsA64.P4.ConfSchedAwaken
+import Fl4ProofsA64.P4.ConfSchedMain
 
 namespace Fl4ProofsA64.P4
 
@@ -171,6 +172,17 @@ theorem awaken_witness :
   have := congrArg (fun σ : State DetExt => σ.releaseQueue) h
   rw [sA_rq, sS_rq] at this
   cases this
+
+/-! ### `schedule_eq_rr`'s hooks are unsatisfiable -/
+
+/-- The witness thread `1` has no FPU flag. -/
+theorem tLo_flags : TcbFlag.fpuDisabled ∉ tLo.tcbFlags := by
+  simp [tLo, tcbF, defaultTcb]
+
+/-- **`schedule_eq_rr` is vacuous**: its hook `hArm : ∀ u v, SchedRel u v → ArmPre u v` is false at `(u, u)` for the witness state, whose thread `1` lacks `fpuDisabled`
+(`ArmPre.qs.sw`), although `SchedRel u u` holds. The hooks range over all related states, not over the outcomes of the run. -/
+theorem hArm_unsat (aag : PASA ExL) (l : ExL) : ¬ ∀ u v : State DetExt, SchedRel aag l u v → ArmPre aag l u v := fun h =>
+  tLo_flags ((h (sS true) (sS true) (SchedRel.ofReads (ReadsEquiv.refl aag _) (AffectsEquiv.refl aag l _))).qs.sw.2 1 tLo (sS_k1 true)).2
 
 end
 
