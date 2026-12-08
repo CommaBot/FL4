@@ -207,7 +207,7 @@ def WitFrame (c : Cap) : Prop :=
 /-- A thread of a witness state: default capabilities, no scheduling context, no VCPU, domain `0`; its blocked state, Reply
 object and bound notification name objects other than `0` (or it waits on the notification `0`). -/
 structure WitTcb (x : Tcb) : Prop where
-  c1 : x.tcbCtable = .nullCap
+  c1 : x.tcbCtable = .nullCap ∨ ∃ o r g, x.tcbCtable = .cnodeCap o r g
   c2 : x.tcbVtable = .nullCap
   c3 : WitFrame x.tcbIpcframe
   c4 : x.tcbFaultHandler = .nullCap
@@ -280,22 +280,23 @@ theorem kinds (S : WitSt σ) (p : ObjRef) (ko : KernelObject) (h : σ.kheap p = 
 
 /-- The caps of a witness TCB: null, or the IPC buffer frame cap. -/
 theorem _root_.Fl4ProofsA64.P4.WitTcb.cap_cases {x : Tcb} (w : WitTcb x) {i : CnodeIndex} {cap : Cap} (h : tcbCnodeMap x i = some cap) :
-    cap = .nullCap ∨ ∃ p R vms, cap = .archObjectCap (.frameCap p R vms false none) ∧ p ≠ 0 ∧
-      p.toNat + 2 ^ pageBitsForSize vms ≤ 2 ^ 64 ∧ vmReadWrite ⊆ R := by
-  have key : cap = .nullCap ∨ cap = x.tcbIpcframe := by
+    cap = .nullCap ∨ (∃ p R vms, cap = .archObjectCap (.frameCap p R vms false none) ∧ p ≠ 0 ∧
+      p.toNat + 2 ^ pageBitsForSize vms ≤ 2 ^ 64 ∧ vmReadWrite ⊆ R) ∨ ∃ o r g, cap = .cnodeCap o r g := by
+  have key : cap = .nullCap ∨ cap = x.tcbIpcframe ∨ ∃ o r g, cap = .cnodeCap o r g := by
     unfold tcbCnodeMap at h
     simp only [Function.update_apply] at h
     split_ifs at h <;> first
-      | (obtain rfl := Option.some.inj h; first | exact Or.inl w.c1 | exact Or.inl w.c2 | exact Or.inr rfl | exact Or.inl w.c4 | exact Or.inl w.c5 | exact Or.inl w.c6 | exact Or.inl w.c7)
+      | (obtain rfl := Option.some.inj h; first | exact w.c1.imp id (fun h => Or.inr (Or.inr h)) | exact Or.inl w.c2 | exact Or.inr (Or.inl rfl) | exact Or.inl w.c4 | exact Or.inl w.c5 | exact Or.inl w.c6 | exact Or.inl w.c7)
       | simp at h
-  rcases key with e | e
+  rcases key with e | e | e
   · exact Or.inl e
-  · rw [e]; exact w.c3
+  · rw [e]; exact Or.inr (Or.inl w.c3)
+  · exact Or.inr (Or.inr e)
 
 theorem caps (S : WitSt σ) {ptr : CslotPtr} {cap : Cap} (h : capsOfState σ ptr = some cap) :
     ptr.1 ≠ 0 ∧ (cap = .nullCap ∨ (∃ e b R, cap = .endpointCap e b R ∧ e ≠ 0) ∨
-      ∃ p R vms, cap = .archObjectCap (.frameCap p R vms false none) ∧ p ≠ 0 ∧
-        p.toNat + 2 ^ pageBitsForSize vms ≤ 2 ^ 64 ∧ vmReadWrite ⊆ R) := by
+      (∃ p R vms, cap = .archObjectCap (.frameCap p R vms false none) ∧ p ≠ 0 ∧
+        p.toNat + 2 ^ pageBitsForSize vms ≤ 2 ^ 64 ∧ vmReadWrite ⊆ R) ∨ ∃ o r g, cap = .cnodeCap o r g) := by
   unfold capsOfState at h
   cases hk : σ.kheap ptr.1 with
   | none => rw [hk] at h; cases h
@@ -304,7 +305,7 @@ theorem caps (S : WitSt σ) {ptr : CslotPtr} {cap : Cap} (h : capsOfState σ ptr
     rcases S.kinds _ _ hk with ⟨y, rfl⟩ | ⟨x, rfl⟩ | ⟨q, rfl⟩ | ⟨y, rfl⟩ | ⟨n, cs, rfl⟩ | ⟨d, sz, rfl⟩ | ⟨c, n, rfl⟩
     · exact absurd h (by simp [capOf])
     · have ⟨hp, w⟩ := S.tcb _ _ hk
-      exact ⟨hp, (w.cap_cases h).imp id Or.inr⟩
+      exact ⟨hp, (w.cap_cases h).imp id (fun h' => Or.inr h')⟩
     · exact absurd h (by simp [capOf])
     · exact absurd h (by simp [capOf])
     · have ⟨hp, hc⟩ := S.cn _ _ _ hk
@@ -351,7 +352,7 @@ theorem WitSt.capsEp {σ : State Unit} (S : WitSt σ) {ptr : CslotPtr} {e : ObjR
     rcases S.kinds _ _ hk with ⟨y, rfl⟩ | ⟨x, rfl⟩ | ⟨q, rfl⟩ | ⟨y, rfl⟩ | ⟨n, cs, rfl⟩ | ⟨d, sz, rfl⟩ | ⟨c, n, rfl⟩
     · exact absurd h (by simp [capOf])
     · have w := (S.tcb _ _ hk).2
-      rcases w.cap_cases h with c | ⟨p0, R0, vms, c, -⟩ <;> cases c
+      rcases w.cap_cases h with c | ⟨p0, R0, vms, c, -⟩ | ⟨o0, r0, g0, c⟩ <;> cases c
     · exact absurd h (by simp [capOf])
     · exact absurd h (by simp [capOf])
     · simp only [capOf] at h
@@ -379,7 +380,7 @@ theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ
     (hrl : ∀ t x ep r pl, σ.kheap t = some (.tcb x) → x.tcbState = .blockedOnReceive ep (some r) pl →
       aag.objAbs t = aag.objAbs r) : PasRefined aag σ := by
   have noRc : ∀ sl r rr, capsOfState σ sl ≠ some (.replyCap r rr) := fun sl r rr h => by
-    rcases (S.caps h).2 with c | ⟨e, b, R, c, -⟩ | ⟨p0, R0, vms, c, -⟩ <;> cases c
+    rcases (S.caps h).2 with c | ⟨e, b, R, c, -⟩ | ⟨p0, R0, vms, c, -⟩ | ⟨o0, r0, g0, c⟩ <;> cases c
   refine
     { wf := hwf
       irqMap := fun i => by rw [S.irq]; exact hirq i
@@ -394,7 +395,7 @@ theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ
     cases h with
     | caps ptr cap oref a h1 h2 h3 =>
       obtain ⟨hp, hc⟩ := S.caps h1
-      rcases hc with rfl | ⟨e, b, R, rfl, he⟩ | ⟨p0, R0, vms, rfl, hp0, hnw, -⟩
+      rcases hc with rfl | ⟨e, b, R, rfl, he⟩ | ⟨p0, R0, vms, rfl, hp0, hnw, -⟩ | ⟨o0, r0, g0, rfl⟩
       · simp [capAuthConferred] at h3
       · simp only [objRefsAc, objRefs, Set.mem_singleton_iff] at h2
         subst h2
@@ -406,8 +407,9 @@ theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ
           have hp0' : p0.toNat ≠ 0 := fun c => hp0 (BitVec.eq_of_toNat_eq (by simpa using c))
           omega
         exact hall _ _ _ hp ho (hfr _ _ _ _ _ _ _ h1 h3 h2)
+      · simp [capAuthConferred] at h3
     | untyped ptr cap oref h1 h2 =>
-      rcases (S.caps h1).2 with rfl | ⟨e, b, R, rfl, -⟩ | ⟨p0, R0, vms, rfl, -⟩ <;> simp [untypedRange] at h2
+      rcases (S.caps h1).2 with rfl | ⟨e, b, R, rfl, -⟩ | ⟨p0, R0, vms, rfl, -⟩ | ⟨o0, r0, g0, rfl⟩ <;> simp [untypedRange] at h2
     | threadSt o o' st a h1 h2 =>
       simp only [tcbStates, Option.map_eq_some_iff] at h1
       obtain ⟨t, ht, rfl⟩ := h1
@@ -456,14 +458,14 @@ theorem pasRefined_wit {L : Type} (aag : PASA L) {σ : State Unit} (S : WitSt σ
   · intro l a l' h
     cases h with
     | asid ptr a' asid h1 h2 =>
-      rcases (S.caps h1).2 with h | ⟨e, b, R, h, -⟩ | ⟨p0, R0, vms, h, -⟩ <;> cases h
+      rcases (S.caps h1).2 with h | ⟨e, b, R, h, -⟩ | ⟨p0, R0, vms, h, -⟩ | ⟨o0, r0, g0, h⟩ <;> cases h
       simp [acapAsid] at h2
     | pool asid poolptr h1 _ => simp [S.asid] at h1
     | lookup asid poolptr root h1 _ => simp [S.asid] at h1
   · intro l a l' h
     cases h with
     | controlled ptr cap irq h1 h2 =>
-      rcases (S.caps h1).2 with rfl | ⟨e, b, R, rfl, -⟩ | ⟨p0, R0, vms, rfl, -⟩ <;> simp [capIrqsControlled] at h2
+      rcases (S.caps h1).2 with rfl | ⟨e, b, R, rfl, -⟩ | ⟨p0, R0, vms, rfl, -⟩ | ⟨o0, r0, g0, rfl⟩ <;> simp [capIrqsControlled] at h2
 
 theorem WitSt.upd {σ : State Unit} (S : WitSt σ) (p : ObjRef) {ko : KernelObject} (h : WitObj p ko) : WitSt (updK σ p ko) where
   cdt := S.cdt
@@ -494,7 +496,7 @@ theorem WitSt.invQ {σ : State Unit} (S : WitSt σ) (Q : WitQ σ) : AcInvQcapA �
       rcases S.kinds _ _ hk with ⟨y, rfl⟩ | ⟨x, rfl⟩ | ⟨q, rfl⟩ | ⟨y, rfl⟩ | ⟨n, cs, rfl⟩ | ⟨d, sz, rfl⟩ | ⟨c, n, rfl⟩
       · exact absurd hc (by simp [capOf])
       · have w := (S.tcb _ _ hk).2
-        rcases w.cap_cases hc with c | ⟨p0, R0, vms, c, -⟩ <;> cases c
+        rcases w.cap_cases hc with c | ⟨p0, R0, vms, c, -⟩ | ⟨o0, r0, g0, c⟩ <;> cases c
       · exact absurd hc (by simp [capOf])
       · exact absurd hc (by simp [capOf])
       · simp only [capOf] at hc
@@ -503,9 +505,9 @@ theorem WitSt.invQ {σ : State Unit} (S : WitSt σ) (Q : WitQ σ) : AcInvQcapA �
       · exact absurd hc (by simp [capOf])
       · exact absurd hc (by simp [capOf])
   ntfnCap := fun sl p b r _ hc => by
-    rcases (S.caps hc).2 with h | ⟨e, b', R, h, -⟩ | ⟨p0, R0, vms, h, -⟩ <;> cases h
+    rcases (S.caps hc).2 with h | ⟨e, b', R, h, -⟩ | ⟨p0, R0, vms, h, -⟩ | ⟨o0, r0, g0, h⟩ <;> cases h
   replyCap := fun sl r rr _ hc => by
-    rcases (S.caps hc).2 with h | ⟨e, b', R, h, -⟩ | ⟨p0, R0, vms, h, -⟩ <;> cases h
+    rcases (S.caps hc).2 with h | ⟨e, b', R, h, -⟩ | ⟨p0, R0, vms, h, -⟩ | ⟨o0, r0, g0, h⟩ <;> cases h
 
 end
 
