@@ -66,6 +66,38 @@ theorem controlRead {aag : PASA L} {σ : State Unit} (hp : PasRefined aag σ) {y
   rw [← hp.wf.1 _ h]
   exact SubjectReads.lrefl
 
+macro "nd_when" : tactic => `(tactic| refine NdSimE.bind (NdSimE.whenE fun _ => NdSimE.throwError _ _ _) (fun _ _ => ?_))
+macro "nd_unless" : tactic => `(tactic| refine NdSimE.bind (NdSimE.unlessE fun _ => NdSimE.throwError _ _ _) (fun _ _ => ?_))
+macro "nd_ret" : tactic => `(tactic| refine NdSimE.bind (NdSimE.returnOk _ _ _) (fun _ _ => ?_))
+macro "nd_fin" : tactic => `(tactic| first | exact NdSimE.returnOk _ _ _ | exact NdSimE.throwError _ _ _)
+
+theorem rangeCheck_sim {s s' : State Unit} (v a b : Word) : NdSimE (Fl4SpecA64.rangeCheck v a b : SEMonad Unit Unit) s s' :=
+  NdSimE.unlessE fun _ => NdSimE.throwError _ s s'
+
+/-- The edge a held cap gives: the subject holds `c` in an owned slot, so it has the authority `c` confers over the objects `c` names. -/
+theorem heldCap_edge {aag : PASA L} {s : State Unit} (hp : PasRefined aag s) {ptr : CslotPtr} {c : Cap}
+    (hown : aag.objAbs ptr.1 = aag.subject) (hcs : capsOfState s ptr = some c) {y : ObjRef} {a : Auth}
+    (hy : y ∈ objRefsAc c) (ha : a ∈ capAuthConferred c) : (aag.subject, a, aag.objAbs y) ∈ aag.policy := by
+  have := hp.objs ptr.1 a y (StateObjsToPolicy.caps ptr c y a hcs hy ha)
+  rwa [hown] at this
+
+/-- A held thread cap confers `control`: the thread is readable. -/
+theorem heldThread_read {aag : PASA L} {s : State Unit} (hp : PasRefined aag s) {ptr : CslotPtr} {t : ObjRef}
+    (hown : aag.objAbs ptr.1 = aag.subject) (hcs : capsOfState s ptr = some (.threadCap t)) : aag.canRead t :=
+  controlRead hp (heldCap_edge hp hown hcs (by simp [objRefsAc, objRefs]) (by simp [capAuthConferred]))
+
+/-- A held scheduling-context cap confers `control`. -/
+theorem heldSc_read {aag : PASA L} {s : State Unit} (hp : PasRefined aag s) {ptr : CslotPtr} {sc : ObjRef} {b : Nat}
+    (hown : aag.objAbs ptr.1 = aag.subject) (hcs : capsOfState s ptr = some (.schedContextCap sc b)) : aag.canRead sc :=
+  controlRead hp (heldCap_edge hp hown hcs (by simp [objRefsAc, objRefs]) (by simp [capAuthConferred]))
+
+/-- A held notification cap with the read right confers `receive`: the notification is readable. -/
+theorem heldNtfn_read {aag : PASA L} {s : State Unit} (hp : PasRefined aag s) {ptr : CslotPtr} {n : ObjRef} {b : Badge} {r : CapRights}
+    (hown : aag.objAbs ptr.1 = aag.subject) (hcs : capsOfState s ptr = some (.notificationCap n b r)) (hr : Rights.allowRead ∈ r) :
+    aag.canRead n :=
+  SubjectReads.ep (heldCap_edge hp hown hcs (a := .receive) (by simp [objRefsAc, objRefs]) (by simp [capAuthConferred, capRightsToAuth, hr]))
+    (Or.inr rfl)
+
 end
 
 end Fl4ProofsA64.P4

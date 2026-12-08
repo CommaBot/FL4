@@ -50,7 +50,7 @@ theorem getNtfnObjRef_sim {f : Notification → Option ObjRef} {s s' : State Uni
     (fun _ _ => NdSim.pure _ s s')
   split <;> first | exact NdSim.pure _ s s' | exact NdSim.fail s s'
 
-/-- `readScReleased` is a function of the context's object and the clock. -/
+/-- `readScReleased` is a function of the context's object and the clock (`relF`). -/
 def relF : Option KernelObject → Time → Option Bool
   | some (.schedContext sc _), ct => if scActive sc then (if sc.scRefills = [] then none else some (refillReady ct (refillHd sc))) else some false
   | _, _ => none
