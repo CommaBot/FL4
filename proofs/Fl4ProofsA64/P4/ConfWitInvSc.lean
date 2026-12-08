@@ -2,7 +2,7 @@
 P4 (DESIGN.md §9), confidentiality **C7-A1 S3-wit, `ConfWitInvSc`**: concrete witnesses of `invokeSchedContext` (`consumed`, `yieldTo`).
 
 Two threads of the subject: `1` (current, context `7`) and `2` (context `9`, the one yielded to); the two runs differ only in the hidden notification `3`. `b` = a yield-from is pending on
-`9`. `PolicyWfNI wAagS` and `PasRefined` hold. `yieldTo_witness` runs `b = false` only; the pending branch is not witnessed. No [J]/[P]/[W], no hook.
+`9`. `PolicyWfNI wAagS` and `PasRefined` hold. `yieldTo_witness` runs both `b`: `YtAll`'s left disjunct (no pending yield-from) and its right one (`YfPre`, and `YtPre` of `cyS`). No [J]/[P]/[W], no hook.
 -/
 import Fl4ProofsA64.P4.ConfWitSched
 import Fl4ProofsA64.P4.ConfInvScYield2
@@ -179,21 +179,45 @@ theorem y_rest {σ : State DetExt} {c : SchedContext} {x : Tcb} (h : YSt σ c x)
 theorem y_st (o : Notification) : YSt (yS false o) (y9 false) (y1 false) :=
   ⟨yS_k9 _ o, yS_k2 _ o, yS_k1 _ o, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- **`yieldTo`, no pending yield-from**: `YtAll` holds in both runs, both have the outcome, the results are related and the states differ. -/
-theorem yieldTo_witness (o o' : Notification) (ho : o.ntfnSc = none) (ho' : o'.ntfnSc = none) (hne : o ≠ o') :
-    PolicyWfNI wAagS ∧ PasRefined wAagS (yS false o) ∧ PasRefined wAagS (yS false o') ∧ YtAll wAagS 9 (yS false o) ∧ YtAll wAagS 9 (yS false o') ∧
-    ∃ x y : List Data × State DetExt, x ∈ ((invokeSchedContext (.invokeSchedContextYieldTo 9) : SMonad DetExt (List Data)) (yS false o)).1 ∧
-      y ∈ ((invokeSchedContext (.invokeSchedContextYieldTo 9) : SMonad DetExt (List Data)) (yS false o')).1 ∧
+/-- The state after `completeYieldTo 1` in the pending run. -/
+def yC (o : Notification) : State DetExt := cyS (yS true o) 9 1 (y9 true) 0 (y1 true)
+
+theorem y_stC (o : Notification) : YSt (yC o) (scYieldFromUpdate (fun _ => none) (cyC (y9 true)))
+    (tcbYieldToUpdate (fun _ => none) (cyX (y1 true) (wordsFromTime (consV (y9 true)).1))) ∧ (yC o).kheap 3 = some (.notification o) := by
+  have k : ∀ p : ObjRef, p ≠ 1 → p ≠ 9 → (yC o).kheap p = (yS true o).kheap p := fun p h1 h9 => by
+    simp only [yC, cyS, cyR, rfkS, mrStateD, setUmD, updK, Function.update_apply]
+    split_ifs <;> first | rfl | exact absurd (by assumption) h1 | exact absurd (by assumption) h9
+  refine ⟨⟨?_, (k 2 (by decide) (by decide)).trans (yS_k2 _ o), ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, (k 3 (by decide) (by decide)).trans (by simp [yS, updK_kheap])⟩
+  · unfold yC cyS; rw [updK_kheap, Function.update_of_ne (by decide), updK_kheap, Function.update_self]
+  · unfold yC cyS; rw [updK_kheap, Function.update_self]
+
+/-- **`yieldTo`, both branches**: `YtAll` holds in both runs, both have the outcome, the results are related and the states differ. -/
+theorem yieldTo_witness (b : Bool) (o o' : Notification) (ho : o.ntfnSc = none) (ho' : o'.ntfnSc = none) (hne : o ≠ o') :
+    PolicyWfNI wAagS ∧ PasRefined wAagS (yS b o) ∧ PasRefined wAagS (yS b o') ∧ YtAll wAagS 9 (yS b o) ∧ YtAll wAagS 9 (yS b o') ∧
+    ∃ x y : List Data × State DetExt, x ∈ ((invokeSchedContext (.invokeSchedContextYieldTo 9) : SMonad DetExt (List Data)) (yS b o)).1 ∧
+      y ∈ ((invokeSchedContext (.invokeSchedContextYieldTo 9) : SMonad DetExt (List Data)) (yS b o')).1 ∧
       x.1 = y.1 ∧ ReadsEquiv wAagS x.2 y.2 ∧ AffectsEquiv wAagS ExL.lo x.2 y.2 ∧ x.2 ≠ y.2 := by
-  have run : ∀ o, YtAll wAagS 9 (yS false o) ∧ ∃ x : List Data × State DetExt,
-      x ∈ ((invokeSchedContext (.invokeSchedContextYieldTo 9) : SMonad DetExt (List Data)) (yS false o)).1 ∧ x.2.kheap 3 = some (.notification o) := fun o => by
-    have hn : YtNone 9 (yS false o) := fun c m h => by rw [yS_k9] at h; cases h; rfl
-    have r := y_rest (y_st o)
-    refine ⟨Or.inl ⟨hn, y_ytPre (y_st o)⟩, ([], _), ?_, r.2.trans (by simp [yS, updK_kheap])⟩
-    rw [yieldTo_none_eq ⟨_, _, yS_k9 _ o⟩ hn, r.1]; rfl
+  have hal : ∀ p, ipcBufOfA true (y1 true) = some p → ∀ q ∈ mrPairs (wordsFromTime (consV (y9 true)).1),
+      (bufAddr p q.1).toNat % 8 = 0 ∧ ∀ o, inUserFrame (bufAddr p q.1) (yS true o) := fun p e => by
+    simp [ipcBufOfA, y1, tLo, tcbF, defaultTcb] at e
+  have run : ∀ o, YtAll wAagS 9 (yS b o) ∧ ∃ x : List Data × State DetExt,
+      x ∈ ((invokeSchedContext (.invokeSchedContextYieldTo 9) : SMonad DetExt (List Data)) (yS b o)).1 ∧ x.2.kheap 3 = some (.notification o) := fun o => by
+    have k3 : (yS b o).kheap 3 = some (.notification o) := by simp [yS, updK_kheap]
+    cases b
+    · have hn : YtNone 9 (yS false o) := fun c m h => by rw [yS_k9] at h; cases h; rfl
+      have r := y_rest (y_st o)
+      refine ⟨Or.inl ⟨hn, y_ytPre (y_st o)⟩, ([], _), ?_, r.2.trans k3⟩
+      rw [yieldTo_none_eq ⟨_, _, yS_k9 _ o⟩ hn, r.1]; rfl
+    · have r := y_rest (y_stC o).1
+      refine ⟨Or.inr ⟨1, y_lo (Or.inl rfl), ⟨_, _, _, yS_k9 _ o, rfl, yS_k1 _ o, rfl, fun p e q hq => ⟨(hal p e q hq).1, (hal p e q hq).2 o⟩⟩,
+        fun c m x h9 h1 => ?_⟩, ([], _), ?_, r.2.trans (y_stC o).2⟩
+      · rw [yS_k9] at h9; rw [yS_k1] at h1; cases h9; cases h1; exact y_ytPre (y_stC o).1
+      · rw [yieldTo_some_eq (yS_k9 _ o) rfl (yS_k1 _ o) rfl (fun p e q hq => ⟨(hal p e q hq).1, (hal p e q hq).2 o⟩)]
+        show _ ∈ (ytRest 9 (yC o)).1
+        rw [r.1]; rfl
   obtain ⟨a, x, hx, kx⟩ := run o
   obtain ⟨a', y, hy, ky⟩ := run o'
-  have r := invokeSchedContextYieldTo_full_rr wAagS ExL.lo (y_pair false o o' hne).1 (y_pair false o o' hne).2.1 (y_read (Or.inr (Or.inr (Or.inr rfl)))) a a' hx hy
-  exact ⟨wAagS_wfNI, y_refined false o ho, y_refined false o' ho', a, a', x, y, hx, hy, r.1, r.2.1, r.2.2, fun h => hne (by rw [h, ky] at kx; cases kx; rfl)⟩
+  have r := invokeSchedContextYieldTo_full_rr wAagS ExL.lo (y_pair b o o' hne).1 (y_pair b o o' hne).2.1 (y_read (Or.inr (Or.inr (Or.inr rfl)))) a a' hx hy
+  exact ⟨wAagS_wfNI, y_refined b o ho, y_refined b o' ho', a, a', x, y, hx, hy, r.1, r.2.1, r.2.2, fun h => hne (by rw [h, ky] at kx; cases kx; rfl)⟩
 end
 end Fl4ProofsA64.P4
