@@ -28,7 +28,7 @@ theorem archGetSanitise_eq {σ : State DetExt} {t : ObjRef} {x : Tcb} (hk : σ.k
   unfold archGetSanitiseRegisterInfo
   rw [nd_bind_one (show archThreadGet (Z := DetExt) ArchTcb.tcbVcpu t σ = ({(x.tcbArch.tcbVcpu, σ)}, False) by
     unfold archThreadGet
-    rw [nd_bind_one (getTcb_eq hk)]
+    rw [nd_bind_one (Fl4ProofsA64.P3.Notif.getTcb_eq hk)]
     rfl)]
   rfl
 

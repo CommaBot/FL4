@@ -23,7 +23,7 @@ theorem asUser_writeD {σ : State DetExt} {t : ObjRef} {x : Tcb} (hk : σ.kheap 
     asUser (Z := DetExt) t f σ = ({((), updK σ t (.tcb { x with tcbArch := archTcbContextSet u x.tcbArch }))}, False) := by
   unfold asUser
   show (Fl4Spec.NonDet.getsThe _ >>= _) σ = _
-  rw [nd_bind_one (getTcb_eq hk)]
+  rw [nd_bind_one (Fl4ProofsA64.P3.Notif.getTcb_eq hk)]
   show ((pure _ : Fl4Spec.NonDet (State DetExt) UserContext) >>= _) σ = _
   rw [nd_pure_bind']
   show (Fl4Spec.NonDet.selectF _ >>= _) σ = _
