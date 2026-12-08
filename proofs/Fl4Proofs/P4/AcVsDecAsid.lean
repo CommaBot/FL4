@@ -113,6 +113,33 @@ structure VsCapsA {Z : Type} [StateExt Z] (σ : State Z) : Prop where
     p.toNat % 4096 = 0 ∧ p.toNat + 4096 ≤ 2 ^ 64 ∧ (∃ f, σ.kheap p = some (.archObj (.pdPointerTable f)) ∧ (m = none → ∀ i, f i = .invalidPDPTE)) ∧
     ∀ a v, m = some (a, v) → UserPml4 (ucast 9 (getPml4Index v))
 
+theorem VsAligned.of_keep {Z : Type} [StateExt Z] {σ σp : State Z} (h : VsAligned σ) (hK : VsKeepA σ σp) : VsAligned σp :=
+  fun q ko p hk ht => h q ko p ((hK.obj q ht.vs).1 hk) ht
+
+/-- `VsCapsA` along a step that keeps the VSpace objects, the ASID table and every cap (`Carry`). -/
+theorem VsCapsA.of_keep {Z : Type} [StateExt Z] {σ σp : State Z} (h : VsCapsA σ) (hK : VsKeepA σ σp)
+    (hc : capsOfState σp = capsOfState σ) : VsCapsA σp where
+  pool sl p b hcap := by
+    rw [hc] at hcap
+    obtain ⟨hl, f, hk⟩ := h.pool sl p b hcap
+    exact ⟨hl, f, (hK.obj p (by simp [IsVsObj])).2 hk⟩
+  pml4 sl r m hcap := by
+    rw [hc] at hcap
+    obtain ⟨f, hk, he⟩ := h.pml4 sl r m hcap
+    exact ⟨f, (hK.obj r (by simp [IsVsObj])).2 hk, he⟩
+  pt sl p m hcap := by
+    rw [hc] at hcap
+    obtain ⟨h1, h2, ⟨f, hk, he⟩, h4⟩ := h.pt sl p m hcap
+    exact ⟨h1, h2, ⟨f, (hK.obj p (by simp [IsVsObj])).2 hk, he⟩, h4⟩
+  pd sl p m hcap := by
+    rw [hc] at hcap
+    obtain ⟨h1, h2, ⟨f, hk, he⟩, h4⟩ := h.pd sl p m hcap
+    exact ⟨h1, h2, ⟨f, (hK.obj p (by simp [IsVsObj])).2 hk, he⟩, h4⟩
+  pdpt sl p m hcap := by
+    rw [hc] at hcap
+    obtain ⟨h1, h2, ⟨f, hk, he⟩, h4⟩ := h.pdpt sl p m hcap
+    exact ⟨h1, h2, ⟨f, (hK.obj p (by simp [IsVsObj])).2 hk, he⟩, h4⟩
+
 theorem asidHigh_add (b : Asid) (off : AsidLowIndex) (hb : asidLowBitsOf b = 0) :
     asidHighBitsOf (ucast asidRepLen off + b) = asidHighBitsOf b := by
   have hb' : b.toNat % 512 = 0 := by
@@ -125,15 +152,15 @@ theorem asidHigh_add (b : Asid) (off : AsidLowIndex) (hb : asidLowBitsOf b = 0) 
   omega
 
 /-- **The ASID-control arm**: decode followed by perform keeps `Integrity` and `PasRefined`. -/
-theorem asidControl_decode_perform {σ s' : State Unit} {label : Data} {args : List Data} {xs : CapRef} {cte : CslotPtr}
+theorem asidControl_decode_perform {σ s' σp : State Unit} {label : Data} {args : List Data} {xs : CapRef} {cte : CslotPtr}
     {ex : List (Cap × CslotPtr)} {inv : ArchInvocation} {i : AsidControlInvocation} {y : Unit × State Unit}
-    (hp : PasRefined aag σ) (hcte : HeldAt aag σ cte (.archObjectCap .asidControlCap))
+    (hp : PasRefined aag σ) (hpp : PasRefined aag σp) (hcd : σp.curDomain = σ.curDomain) (hcte : HeldAt aag σ cte (.archObjectCap .asidControlCap))
     (hx : ∀ c ∈ ex, HeldAt aag σ c.2 c.1)
     (hutv : ∀ c ∈ ex, ∀ dev p n f, c.1 = .untypedCap dev p n f → UtValid p n f)
     (hdom : aag.subject ∈ aag.domainAbs σ.curDomain)
     (hdec : (Except.ok inv, s') ∈ ((archDecodeInvocation label args xs cte .asidControlCap ex : SEMonad Unit ArchInvocation) σ).1)
-    (hi : inv = .invokeASIDControl i) (hperf : y ∈ ((performAsidControlInvocation i : SMonad Unit Unit) σ).1) :
-    Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+    (hi : inv = .invokeASIDControl i) (hperf : y ∈ ((performAsidControlInvocation i : SMonad Unit Unit) σp).1) :
+    Integrity aag σp y.2 ∧ PasRefined aag y.2 := by
   obtain ⟨-, p, fi, ⟨pp, pc⟩, rc, rs, rest, dest, base, hex, hdo, hinv⟩ := decodeAsidControl_facts hp (fun c hc => (hx c hc).toOwned) hdec
   have hinv' := hi.symm.trans hinv
   injection hinv' with hi'
@@ -144,7 +171,7 @@ theorem asidControl_decode_perform {σ s' : State Unit} {label : Data} {args : L
   have hasid : ∀ a, aag.asidAbs a = aag.subject := fun a => hcte.asid_owned hp rfl (by simp [acapAsid])
   have hreg := untypedRegion_owned hp hpar.own hpar.cap
   have hfr : aag.objAbs p = aag.subject := hreg p le_rfl (by have := Nat.two_pow_pos pageBits; omega)
-  refine performAsidControlInvocation_makePool_step hp p dest (pp, pc) base hv.geom hreg hpar.own hdo hdom (fun s => ?_)
+  refine performAsidControlInvocation_makePool_step hpp p dest (pp, pc) base hv.geom hreg hpar.own hdo (by rw [hcd]; exact hdom) (fun s => ?_)
     (fun a _ _ => hasid a) hperf
   exact
     { objs := fun a o ho ha => by
@@ -232,22 +259,23 @@ theorem decodeAsidPool_facts {σ s' : State Unit} {label : Data} {args : List Da
 
 /-- **The ASID-pool arm** (assign): decode followed by perform keeps `Integrity` and `PasRefined`. Premises: the held pool cap and PML4 cap, `VsCapsA`, and the two ASID-table
 facts `hinj` (injectivity on pools, `PoolInj.tab`) and `hfac` (`asidAbs` factors through the high and low bits), both on the entry layer's list. -/
-theorem asidPool_decode_perform {σ s' : State Unit} {label : Data} {args : List Data} {xs : CapRef} {cte : CslotPtr} {p : ObjRef} {base : Asid}
+theorem asidPool_decode_perform {σ s' σp : State Unit} {t0 : ObjRef} (C : Carry t0 σ σp) (hpp : PasRefined aag σp) {label : Data} {args : List Data} {xs : CapRef} {cte : CslotPtr} {p : ObjRef} {base : Asid}
     {ex : List (Cap × CslotPtr)} {inv : ArchInvocation} {i : AsidPoolInvocation} {y : Unit × State Unit}
     (hp : PasRefined aag σ) (hcte : HeldAt aag σ cte (.archObjectCap (.asidPoolCap p base)))
     (hx : ∀ c ∈ ex, HeldAt aag σ c.2 c.1) (hv : VsCapsA σ)
     (hinj : ∀ hi hi' q, σ.archState.x64AsidTable hi = some q → σ.archState.x64AsidTable hi' = some q → hi = hi')
     (hfac : ∀ a a', asidHighBitsOf a = asidHighBitsOf a' → asidLowBitsOf a = asidLowBitsOf a' → aag.asidAbs a = aag.asidAbs a')
     (hdec : (Except.ok inv, s') ∈ ((archDecodeInvocation label args xs cte (.asidPoolCap p base) ex : SEMonad Unit ArchInvocation) σ).1)
-    (hi : inv = .invokeASIDPool i) (hperf : y ∈ ((performAsidPoolInvocation i : SMonad Unit Unit) σ).1) :
-    Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+    (hi : inv = .invokeASIDPool i) (hperf : y ∈ ((performAsidPoolInvocation i : SMonad Unit Unit) σp).1) :
+    Integrity aag σp y.2 ∧ PasRefined aag y.2 := by
   obtain ⟨-, r, slot, rest, off, hex, htab, hne, hinv⟩ := decodeAsidPool_facts hdec
   have hinv' := hi.symm.trans hinv
   injection hinv' with hi'
   subst hi'
   have hex0 : HeldAt aag σ slot (.archObjectCap (.pml4Cap r none)) := hx _ (by rw [hex]; exact List.mem_cons_self)
-  obtain ⟨hlow, f0, hpool⟩ := hv.pool cte p base hcte.cap
-  obtain ⟨fr, hrk, hrf⟩ := hv.pml4 slot r none hex0.cap
+  have hv' := hv.of_keep (vsKeep_of_carry C) C.caps
+  obtain ⟨hlow, f0, hpool⟩ := hv'.pool cte p base (by rw [C.caps]; exact hcte.cap)
+  obtain ⟨fr, hrk, hrf⟩ := hv'.pml4 slot r none (by rw [C.caps]; exact hex0.cap)
   have hhigh := asidHigh_add base off hlow
   have hpoolOwn : aag.objAbs p = aag.subject :=
     hcte.control_owned hp (by simp [objRefsAc, archObjRefsAc, aobjRef]) (by simp [capAuthConferred, archCapAuthConferred])
@@ -255,7 +283,8 @@ theorem asidPool_decode_perform {σ s' : State Unit} {label : Data} {args : List
     hex0.control_owned hp (by simp [objRefsAc, archObjRefsAc, aobjRef]) (by simp [capAuthConferred, archCapAuthConferred])
   have hasid : aag.asidAbs (ucast asidRepLen off + base) = aag.subject :=
     hcte.asid_owned hp rfl (a := ucast asidRepLen off + base) (by simp only [acapAsid, Set.mem_setOf_eq]; exact ⟨hhigh, hne⟩)
-  exact asidAssign_step hp hex0.own hpoolOwn hr hasid hex0.cap hpool hrk (hrf rfl) (by rw [hhigh]; exact htab) hinj hfac hperf
+  exact asidAssign_step hpp hex0.own hpoolOwn hr hasid (by rw [C.caps]; exact hex0.cap) hpool hrk (hrf rfl) (by rw [C.arch, hhigh]; exact htab)
+    (fun a b q h1 h2 => hinj a b q (by rw [← C.arch]; exact h1) (by rw [← C.arch]; exact h2)) hfac hperf
 
 end
 

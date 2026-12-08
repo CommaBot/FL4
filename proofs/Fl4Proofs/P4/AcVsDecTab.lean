@@ -329,15 +329,21 @@ theorem freshTab_pdpt {f : BitVec 9 → PDPTE} (h : ∀ i, f i = .invalidPDPTE) 
 /-- **The page-table arm**: decode followed by perform keeps `Integrity` and `PasRefined`. Premises: the held PT cap and the held PML4 cap (map), `VsCapsA`. -/
 theorem pageTable_decode_perform [VsMachP] {σ s' : State Unit} {label : Data} {args : List Data} {xs : CapRef} {cte : CslotPtr} {p : ObjRef}
     {md : Option (Asid × VSpaceRef)} {ex : List (Cap × CslotPtr)} {inv : ArchInvocation} {i : PageTableInvocation} {y : Unit × State Unit}
+    {σp : State Unit} {t0 : ObjRef} (C : Carry t0 σ σp) (hpp : PasRefined aag σp)
     (hp : PasRefined aag σ) (hal : VsAligned σ) (hra : RootAlignedA σ) (hv : VsCapsA σ)
     (hcte : HeldAt aag σ cte (.archObjectCap (.pageTableCap p md))) (hx : ∀ c ∈ ex, HeldAt aag σ c.2 c.1)
     (hdec : (Except.ok inv, s') ∈ ((archDecodeInvocation label args xs cte (.pageTableCap p md) ex : SEMonad Unit ArchInvocation) σ).1)
-    (hi : inv = .invokePageTable i) (hperf : y ∈ ((performPageTableInvocation i : SMonad Unit Unit) σ).1) :
-    Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+    (hi : inv = .invokePageTable i) (hperf : y ∈ ((performPageTableInvocation i : SMonad Unit Unit) σp).1) :
+    Integrity aag σp y.2 ∧ PasRefined aag y.2 := by
+  have hK := vsKeep_of_carry C
+  have hal' := VsAligned.of_keep hal hK
+  have hra' := RootAlignedA.of_keep hK hra
+  have hv' := VsCapsA.of_keep hv hK C.caps
+  have hcte' := hcte.carry C
   have hasids : ∀ c ∈ ex, ∀ r a, c.1 = .archObjectCap (.pml4Cap r (some a)) → aag.asidAbs a = aag.subject :=
     fun c hc r a hca => (hx c hc).asid_owned hp hca (by simp [acapAsid])
   obtain ⟨-, hcase⟩ := decodePageTable_facts hp hal hra hasids hdec
-  obtain ⟨hal4, hfit, ⟨fk, hkp, hemp⟩, hvu⟩ := hv.pt cte p md hcte.cap
+  obtain ⟨hal4, hfit, ⟨fk, hkp, hemp⟩, hvu⟩ := hv'.pt cte p md hcte'.cap
   have hown : aag.objAbs p = aag.subject :=
     hcte.control_owned hp (by simp [objRefsAc, archObjRefsAc, aobjRef]) (by simp [capAuthConferred, archCapAuthConferred])
   rcases hcase with ⟨asid, vaddr', pml4, pml4Slot, rest, pdSlot, t, f, at', hmd, hex, hsl, hwt, hkt, hinv⟩ | hinv
@@ -347,36 +353,43 @@ theorem pageTable_decode_perform [VsMachP] {σ s' : State Unit} {label : Data} {
     subst hmd
     have hasid := hasids _ (by rw [hex]; exact List.mem_cons_self) pml4 asid rfl
     have hsl' : pdSlot &&& ~~~(mask pdBits) = t := by rw [hsl]; exact slot_base (b := pdBits) rfl hwt.al (idx_lt _ _)
+    have hkt' := (hK.obj _ (by simp [IsVsObj])).2 hkt
     obtain ⟨hfr, hed⟩ := freshTab_pt (hemp rfl)
-    exact pageTableMap_step hp hcte.own hasid hcte.cap
+    exact pageTableMap_step hpp hcte.own hasid hcte'.cap
       ⟨addrFromPPtr p, at', vmReadWrite, .archObj (.pageTable fk), rfl, ptrFromPAddr_addrFromPPtr p, hkp, trivial, hfr,
-        fun x hx => (hed x hx).elim, by rw [hsl']; intro e; subst e; rw [hkt] at hkp; cases hkp⟩
-      ⟨f, by rw [hsl']; exact hkt, by rw [hsl']; exact hwt.own⟩ hperf
+        fun x hx => (hed x hx).elim, by rw [hsl']; intro e; subst e; rw [hkt'] at hkp; cases hkp⟩
+      ⟨f, by rw [hsl']; exact hkt', by rw [hsl']; exact hwt.own⟩ hperf
   · have hinv' := hi.symm.trans hinv
     injection hinv' with hi'
     subst hi'
     cases md with
     | none =>
       simp only [performPageTableInvocation] at hperf
-      exact unmapTail_step hp hcte.own (Or.inl rfl) hcte.cap hperf
+      exact unmapTail_step hpp hcte.own (Or.inl rfl) hcte'.cap hperf
     | some av =>
       obtain ⟨asid, v⟩ := av
       have hasid : aag.asidAbs asid = aag.subject := hcte.asid_owned hp rfl (by simp [acapAsid])
-      exact pageTableUnmap_step hp hal hra hcte.own hasid (hvu asid v rfl) hown hal4 hfit hcte.cap hperf
+      exact pageTableUnmap_step hpp hal' hra' hcte.own hasid (hvu asid v rfl) hown hal4 hfit hcte'.cap hperf
 
 
 /-- **The page-directory arm**: decode followed by perform keeps `Integrity` and `PasRefined`. Premises: the held PD cap and the held PML4 cap (map), `VsCapsA`. -/
 theorem pageDirectory_decode_perform [VsMachP] {σ s' : State Unit} {label : Data} {args : List Data} {xs : CapRef} {cte : CslotPtr} {p : ObjRef}
     {md : Option (Asid × VSpaceRef)} {ex : List (Cap × CslotPtr)} {inv : ArchInvocation} {i : PageDirectoryInvocation} {y : Unit × State Unit}
+    {σp : State Unit} {t0 : ObjRef} (C : Carry t0 σ σp) (hpp : PasRefined aag σp)
     (hp : PasRefined aag σ) (hal : VsAligned σ) (hra : RootAlignedA σ) (hv : VsCapsA σ)
     (hcte : HeldAt aag σ cte (.archObjectCap (.pageDirectoryCap p md))) (hx : ∀ c ∈ ex, HeldAt aag σ c.2 c.1)
     (hdec : (Except.ok inv, s') ∈ ((archDecodeInvocation label args xs cte (.pageDirectoryCap p md) ex : SEMonad Unit ArchInvocation) σ).1)
-    (hi : inv = .invokePageDirectory i) (hperf : y ∈ ((performPageDirectoryInvocation i : SMonad Unit Unit) σ).1) :
-    Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+    (hi : inv = .invokePageDirectory i) (hperf : y ∈ ((performPageDirectoryInvocation i : SMonad Unit Unit) σp).1) :
+    Integrity aag σp y.2 ∧ PasRefined aag y.2 := by
+  have hK := vsKeep_of_carry C
+  have hal' := VsAligned.of_keep hal hK
+  have hra' := RootAlignedA.of_keep hK hra
+  have hv' := VsCapsA.of_keep hv hK C.caps
+  have hcte' := hcte.carry C
   have hasids : ∀ c ∈ ex, ∀ r a, c.1 = .archObjectCap (.pml4Cap r (some a)) → aag.asidAbs a = aag.subject :=
     fun c hc r a hca => (hx c hc).asid_owned hp hca (by simp [acapAsid])
   obtain ⟨-, hcase⟩ := decodePageDirectory_facts hp hal hra hasids hdec
-  obtain ⟨hal4, hfit, ⟨fk, hkp, hemp⟩, hvu⟩ := hv.pd cte p md hcte.cap
+  obtain ⟨hal4, hfit, ⟨fk, hkp, hemp⟩, hvu⟩ := hv'.pd cte p md hcte'.cap
   have hown : aag.objAbs p = aag.subject :=
     hcte.control_owned hp (by simp [objRefsAc, archObjRefsAc, aobjRef]) (by simp [capAuthConferred, archCapAuthConferred])
   rcases hcase with ⟨asid, vaddr', pml4, pml4Slot, rest, pdptSlot, t, f, at', hmd, hex, hsl, hwt, hkt, hinv⟩ | hinv
@@ -386,36 +399,43 @@ theorem pageDirectory_decode_perform [VsMachP] {σ s' : State Unit} {label : Dat
     subst hmd
     have hasid := hasids _ (by rw [hex]; exact List.mem_cons_self) pml4 asid rfl
     have hsl' : pdptSlot &&& ~~~(mask pdptBits) = t := by rw [hsl]; exact slot_base (b := pdptBits) rfl hwt.al (idx_lt _ _)
+    have hkt' := (hK.obj _ (by simp [IsVsObj])).2 hkt
     obtain ⟨hfr, hed⟩ := freshTab_pd (hemp rfl)
-    exact pageDirectoryMap_step hp hcte.own hasid hcte.cap
+    exact pageDirectoryMap_step hpp hcte.own hasid hcte'.cap
       ⟨addrFromPPtr p, at', vmReadWrite, .archObj (.pageDirectory fk), rfl, ptrFromPAddr_addrFromPPtr p, hkp, trivial, hfr,
-        fun x hx => (hed x hx).elim, by rw [hsl']; intro e; subst e; rw [hkt] at hkp; cases hkp⟩
-      ⟨f, by rw [hsl']; exact hkt, by rw [hsl']; exact hwt.own⟩ hperf
+        fun x hx => (hed x hx).elim, by rw [hsl']; intro e; subst e; rw [hkt'] at hkp; cases hkp⟩
+      ⟨f, by rw [hsl']; exact hkt', by rw [hsl']; exact hwt.own⟩ hperf
   · have hinv' := hi.symm.trans hinv
     injection hinv' with hi'
     subst hi'
     cases md with
     | none =>
       simp only [performPageDirectoryInvocation] at hperf
-      exact unmapTail_step hp hcte.own (Or.inr (Or.inl rfl)) hcte.cap hperf
+      exact unmapTail_step hpp hcte.own (Or.inr (Or.inl rfl)) hcte'.cap hperf
     | some av =>
       obtain ⟨asid, v⟩ := av
       have hasid : aag.asidAbs asid = aag.subject := hcte.asid_owned hp rfl (by simp [acapAsid])
-      exact pageDirectoryUnmap_step hp hal hra hcte.own hasid (hvu asid v rfl) hown hal4 hfit hcte.cap hperf
+      exact pageDirectoryUnmap_step hpp hal' hra' hcte.own hasid (hvu asid v rfl) hown hal4 hfit hcte'.cap hperf
 
 
 /-- **The PDPT arm**: decode followed by perform keeps `Integrity` and `PasRefined`. Premises: the held PDPT cap and the held PML4 cap (map), `VsCapsA`. -/
 theorem pdpt_decode_perform [VsMachP] {σ s' : State Unit} {label : Data} {args : List Data} {xs : CapRef} {cte : CslotPtr} {p : ObjRef}
     {md : Option (Asid × VSpaceRef)} {ex : List (Cap × CslotPtr)} {inv : ArchInvocation} {i : PdptInvocation} {y : Unit × State Unit}
+    {σp : State Unit} {t0 : ObjRef} (C : Carry t0 σ σp) (hpp : PasRefined aag σp)
     (hp : PasRefined aag σ) (hal : VsAligned σ) (hra : RootAlignedA σ) (hv : VsCapsA σ)
     (hcte : HeldAt aag σ cte (.archObjectCap (.pdPointerTableCap p md))) (hx : ∀ c ∈ ex, HeldAt aag σ c.2 c.1)
     (hdec : (Except.ok inv, s') ∈ ((archDecodeInvocation label args xs cte (.pdPointerTableCap p md) ex : SEMonad Unit ArchInvocation) σ).1)
-    (hi : inv = .invokePDPT i) (hperf : y ∈ ((performPdptInvocation i : SMonad Unit Unit) σ).1) :
-    Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
+    (hi : inv = .invokePDPT i) (hperf : y ∈ ((performPdptInvocation i : SMonad Unit Unit) σp).1) :
+    Integrity aag σp y.2 ∧ PasRefined aag y.2 := by
+  have hK := vsKeep_of_carry C
+  have hal' := VsAligned.of_keep hal hK
+  have hra' := RootAlignedA.of_keep hK hra
+  have hv' := VsCapsA.of_keep hv hK C.caps
+  have hcte' := hcte.carry C
   have hasids : ∀ c ∈ ex, ∀ r a, c.1 = .archObjectCap (.pml4Cap r (some a)) → aag.asidAbs a = aag.subject :=
     fun c hc r a hca => (hx c hc).asid_owned hp hca (by simp [acapAsid])
   obtain ⟨-, hcase⟩ := decodePdpt_facts hp hal hra hasids hdec
-  obtain ⟨hal4, hfit, ⟨fk, hkp, hemp⟩, hvu⟩ := hv.pdpt cte p md hcte.cap
+  obtain ⟨hal4, hfit, ⟨fk, hkp, hemp⟩, hvu⟩ := hv'.pdpt cte p md hcte'.cap
   have hown : aag.objAbs p = aag.subject :=
     hcte.control_owned hp (by simp [objRefsAc, archObjRefsAc, aobjRef]) (by simp [capAuthConferred, archCapAuthConferred])
   rcases hcase with ⟨asid, vaddr', pml4, pml4Slot, rest, f, at', hmd, hex, hwt, hkt, hinv⟩ | hinv
@@ -425,22 +445,23 @@ theorem pdpt_decode_perform [VsMachP] {σ s' : State Unit} {label : Data} {args 
     subst hmd
     have hasid := hasids _ (by rw [hex]; exact List.mem_cons_self) pml4 asid rfl
     have hsl' : lookupPml4Slot pml4 vaddr' &&& ~~~(mask pml4Bits) = pml4 := slot_base (b := pml4Bits) rfl hwt.al (idx_lt _ _)
+    have hkt' := (hK.obj _ (by simp [IsVsObj])).2 hkt
     obtain ⟨hfr, hed⟩ := freshTab_pdpt (hemp rfl)
-    exact pdptMap_step hp hcte.own hasid hcte.cap
+    exact pdptMap_step hpp hcte.own hasid hcte'.cap
       ⟨addrFromPPtr p, at', vmReadWrite, .archObj (.pdPointerTable fk), rfl, ptrFromPAddr_addrFromPPtr p, hkp, trivial, hfr,
-        fun x hx => (hed x hx).elim, by rw [hsl']; intro e; subst e; rw [hkt] at hkp; cases hkp⟩
-      ⟨f, by rw [hsl']; exact hkt, by rw [hsl']; exact hwt.own⟩ hperf
+        fun x hx => (hed x hx).elim, by rw [hsl']; intro e; subst e; rw [hkt'] at hkp; cases hkp⟩
+      ⟨f, by rw [hsl']; exact hkt', by rw [hsl']; exact hwt.own⟩ hperf
   · have hinv' := hi.symm.trans hinv
     injection hinv' with hi'
     subst hi'
     cases md with
     | none =>
       simp only [performPdptInvocation] at hperf
-      exact unmapTail_step hp hcte.own (Or.inr (Or.inr rfl)) hcte.cap hperf
+      exact unmapTail_step hpp hcte.own (Or.inr (Or.inr rfl)) hcte'.cap hperf
     | some av =>
       obtain ⟨asid, v⟩ := av
       have hasid : aag.asidAbs asid = aag.subject := hcte.asid_owned hp rfl (by simp [acapAsid])
-      exact pdptUnmap_step hp hal hra hcte.own hasid (hvu asid v rfl) hown hal4 hfit hcte.cap hperf
+      exact pdptUnmap_step hpp hal' hra' hcte.own hasid (hvu asid v rfl) hown hal4 hfit hcte'.cap hperf
 
 end
 
