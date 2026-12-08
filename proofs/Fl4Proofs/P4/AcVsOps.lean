@@ -17,20 +17,91 @@ noncomputable section
 
 variable {L Z : Type} [HasIoAbs L] [StateExt Z] {aag : PASX L}
 
-/-- The outcome of a step: `Integrity` from `σ` and `PasRefined` after. -/
-def PIVS (aag : PASX L) (σ σ' : State Z) : Prop := Integrity aag σ σ' ∧ PasRefined aag σ'
+/-- **What `K` reads is kept**: the endpoint / notification / Reply objects, each TCB's state and bound notification, the queue-naming caps and
+the ASID roots' alignment (`ObjKeep`, `CapKeep`; `FinK.keep`). -/
+def KS (σ σ' : State Z) : Prop := ObjKeep σ σ' ∧ CapKeep σ σ'
 
-theorem PIVS.refl {σ : State Z} (hp : PasRefined aag σ) : PIVS aag σ σ := ⟨Integrity.refl aag σ, hp⟩
+theorem ObjKeep.trans {σ σ' σ'' : State Z} (h1 : ObjKeep σ σ') (h2 : ObjKeep σ' σ'') : ObjKeep σ σ'' where
+  ep p y := (h2.ep p y).trans (h1.ep p y)
+  ntfn p y := (h2.ntfn p y).trans (h1.ntfn p y)
+  reply p y := (h2.reply p y).trans (h1.reply p y)
+  tcb t x hx := by
+    obtain ⟨x1, hx1, a1, b1⟩ := h1.tcb t x hx
+    obtain ⟨x2, hx2, a2, b2⟩ := h2.tcb t x1 hx1
+    exact ⟨x2, hx2, a2.trans a1, b2.trans b1⟩
+  ra h := h2.ra (h1.ra h)
+
+theorem KS.refl (σ : State Z) : KS σ σ := ⟨ObjKeep.of_kheap rfl rfl, CapKeep.of_kheap rfl⟩
+
+theorem KS.trans {σ σ' σ'' : State Z} (h1 : KS σ σ') (h2 : KS σ' σ'') : KS σ σ'' :=
+  ⟨h1.1.trans h2.1, fun c hn hv => h1.2 c hn (h2.2 c hn hv)⟩
+
+theorem KS.of_heapSame {σ σ' : State Z} (h : HeapSame σ σ') : KS σ σ' := ⟨ObjKeep.of_kheap h.1 h.2, CapKeep.of_kheap h.1⟩
+
+/-- **A VSpace object replaced by a smaller one keeps `K`'s view.** -/
+theorem KS.of_vsUpd {σ : State Z} {b : ObjRef} {ko ko' : KernelObject} (hold : σ.kheap b = some ko) (hsh : VsObjShrink ko ko') :
+    KS σ (updHeap σ b ko') := by
+  have hn : ∀ o, IsVsObj o → (∀ y, o ≠ .endpoint y) ∧ (∀ y, o ≠ .notification y) ∧ (∀ y, o ≠ .reply y) ∧
+      (∀ y, o ≠ .tcb y) ∧ (∀ r cs, o ≠ .cnode r cs) := fun o ho => by
+    cases o <;> simp_all [IsVsObj]
+  have h1 := hn ko hsh.vs.1
+  have h2 := hn ko' hsh.vs.2
+  have hne : ∀ x, x ≠ b → (updHeap σ b ko').kheap x = σ.kheap x := fun x hx => by simp [updHeap, Function.update_of_ne hx]
+  have hb : (updHeap σ b ko').kheap b = some ko' := by simp [updHeap]
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_⟩, ?_⟩
+  · intro p y
+    by_cases hp : p = b
+    · subst hp; rw [hb, hold]; exact ⟨fun h => absurd (Option.some.inj h) (h2.1 y), fun h => absurd (Option.some.inj h) (h1.1 y)⟩
+    · rw [hne p hp]
+  · intro p y
+    by_cases hp : p = b
+    · subst hp; rw [hb, hold]; exact ⟨fun h => absurd (Option.some.inj h) (h2.2.1 y), fun h => absurd (Option.some.inj h) (h1.2.1 y)⟩
+    · rw [hne p hp]
+  · intro p y
+    by_cases hp : p = b
+    · subst hp; rw [hb, hold]; exact ⟨fun h => absurd (Option.some.inj h) (h2.2.2.1 y), fun h => absurd (Option.some.inj h) (h1.2.2.1 y)⟩
+    · rw [hne p hp]
+  · intro t x hx
+    have hp : t ≠ b := by rintro rfl; rw [hold] at hx; exact h1.2.2.2.1 x (Option.some.inj hx)
+    exact ⟨x, by rw [hne t hp]; exact hx, rfl, rfl⟩
+  · intro hra hi pl ko0 r htab hk hpe
+    by_cases hp : pl = b
+    · subst hp
+      rw [hb] at hk
+      cases Option.some.inj hk
+      exact hra hi pl ko r htab hold (hsh.poolEnt r hpe)
+    · rw [hne pl hp] at hk
+      exact hra hi pl ko0 r htab hk hpe
+  · rintro c - ⟨sl, hh, hc⟩
+    have hp : sl.1 ≠ b := by
+      rintro e
+      unfold HolderOkA at hh
+      rw [e, hb] at hh
+      rcases hh with ⟨t, ht⟩ | ⟨r, cs, ht, -⟩
+      · exact h2.2.2.2.1 t (Option.some.inj ht)
+      · exact h2.2.2.2.2 r cs (Option.some.inj ht)
+    exact ⟨sl, by unfold HolderOkA at hh ⊢; rwa [hne _ hp] at hh, by unfold capsOfState at hc ⊢; rwa [hne _ hp] at hc⟩
+
+/-- The outcome of a step: `Integrity` from `σ`, `PasRefined` after, and `K`'s view kept. -/
+structure PIVS (aag : PASX L) (σ σ' : State Z) : Prop where
+  int : Integrity aag σ σ'
+  pas : PasRefined aag σ'
+  ks : KS σ σ'
+
+theorem PIVS.refl {σ : State Z} (hp : PasRefined aag σ) : PIVS aag σ σ := ⟨Integrity.refl aag σ, hp, KS.refl σ⟩
 
 theorem PIVS.then {σ s1 s2 : State Z} (h1 : PIVS aag σ s1) (h2 : PIVS aag s1 s2) : PIVS aag σ s2 :=
-  ⟨Integrity.trans h1.1 h2.1, h2.2⟩
+  ⟨Integrity.trans h1.1 h2.1, h2.2, h1.3.trans h2.3⟩
+
+theorem PIVS.ofIP {σ σ' : State Z} (h : Integrity aag σ σ' ∧ PasRefined aag σ') (k : HeapSame σ σ') : PIVS aag σ σ' :=
+  ⟨h.1, h.2, KS.of_heapSame k⟩
 
 /-- Replacing a VSpace object of the subject by a shrunk one. -/
 theorem storeStep {σ σ' : State Z} (hp : PasRefined aag σ) {b : ObjRef} {ko ko' : KernelObject}
     (hold : σ.kheap b = some ko) (hown : aag.objAbs b = aag.subject) (hsh : VsObjShrink ko ko')
     (he : σ' = updHeap σ b ko') : PIVS aag σ σ' := by
   subst he
-  exact ⟨Integrity.of_ownedUpd σ b ko' hown, hp.of_vsObjShrink hold rfl rfl rfl rfl hsh⟩
+  exact ⟨Integrity.of_ownedUpd σ b ko' hown, hp.of_vsObjShrink hold rfl rfl rfl rfl hsh, KS.of_vsUpd hold hsh⟩
 
 theorem catch_ret_mem {ε : Type} {m : NonDetE (State Z) ε Unit} {σ : State Z} {x : Unit × State Z}
     (h : x ∈ (NonDetE.catch m (fun _ => (return () : SMonad Z Unit)) σ).1) :
@@ -44,7 +115,7 @@ theorem catch_ret_mem {ε : Type} {m : NonDetE (State Z) ε Unit} {σ : State Z}
 
 theorem flushAll_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ) {v : ObjRef} {a : Asid} {x : Unit × State Z}
     (hx : x ∈ ((flushAll v a : SMonad Z Unit) σ).1) : HeapSame σ x.2 ∧ PIVS aag σ x.2 :=
-  ⟨hwAsidInvalidate_kh a v σ x hx, hwAsidInvalidate_piv a v σ hp x hx⟩
+  ⟨hwAsidInvalidate_kh a v σ x hx, PIVS.ofIP (hwAsidInvalidate_piv a v σ hp x hx) (hwAsidInvalidate_kh a v σ x hx)⟩
 
 theorem storePml4e_step {s : State Z} (hp : PasRefined aag s) {slot b : ObjRef} (hb : slot &&& ~~~(mask pml4Bits) = b)
     {f : BitVec 9 → PML4E} (hk : s.kheap b = some (.archObj (.pageMapL4 f))) (hown : aag.objAbs b = aag.subject)
@@ -90,7 +161,7 @@ theorem psc_mkp [VsMachP] (v a : Word) : MKp (invalidateLocalPageStructureCacheA
 
 theorem psc_step [VsMachP] {s : State Z} (hp : PasRefined aag s) {v : ObjRef} {a : Asid} {x : Unit × State Z}
     (hx : x ∈ ((invalidatePageStructureCacheAsid v a : SMonad Z Unit) s).1) : PIVS aag s x.2 :=
-  PIV.doMachineOp (psc_mkp _ _) s hp x hx
+  PIVS.ofIP (PIV.doMachineOp (psc_mkp _ _) s hp x hx) (KH.doMachineOp _ s x hx)
 
 theorem mapMx_step {α : Type} {f : α → SMonad Z Unit}
     (h : ∀ a s, PasRefined aag s → ∀ x ∈ (f a s).1, HeapSame s x.2 ∧ PIVS aag s x.2) :
@@ -131,7 +202,7 @@ theorem flushTable_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ) {v : O
   generalize pt' idx = pte at h5
   cases pte with
   | invalidPTE => dsimp only at h5; rw [pure_mem h5]; exact ⟨HeapSame.refl _, PIVS.refl hs⟩
-  | _ => dsimp only at h5; exact ⟨KH.doMachineOp _ _ x h5, PIV.doMachineOp (single_mkp _ _) _ hs x h5⟩
+  | _ => dsimp only at h5; exact ⟨KH.doMachineOp _ _ x h5, PIVS.ofIP (PIV.doMachineOp (single_mkp _ _) _ hs x h5) (KH.doMachineOp _ _ x h5)⟩
 
 theorem unmapPdpt_piv [VsMachP] {σ : State Z} (hp : PasRefined aag σ) (hra : RootAlignedA σ)
     {asid : Asid} (hasid : aag.asidAbs asid = aag.subject) {vaddr : VSpaceRef} {pdpt : ObjRef}
@@ -422,7 +493,7 @@ theorem unmapPage_piv [VsMachP] {σ : State Z} (hp : PasRefined aag σ) (hal : V
     intro s3 hP y hy
     obtain ⟨a, s', h6, e6⟩ := liftE_mem hy
     rw [e6]
-    exact hP.then (PIV.doMachineOp (single_mkp _ _) _ hP.2 _ h6)
+    exact hP.then (PIVS.ofIP (PIV.doMachineOp (single_mkp _ _) _ hP.2 _ h6) (KH.doMachineOp _ s3 (a, s') h6))
   rcases bindE_mem h1 with ⟨v, s2, h2, h3⟩ | ⟨e, s2, h2, hy2⟩
   · obtain ⟨hs2, hw⟩ := findVspaceForAsid_walk hp hra hasid h2
     have hs2' : s2 = σ := hs2
