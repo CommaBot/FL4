@@ -159,7 +159,7 @@ theorem activate_curThread {σ : State DetExt} {x : Tcb} (hk : σ.kheap σ.curTh
 /-- **`activateThread`** after `schedule` (the action is `resumeCurThread` in both runs): either the current thread is readable and equal in both runs
 (then `ReadsEquiv` is kept, with the same thread and action), or it is silent in both runs (then `SchedEq` is kept and the threads stay silent). -/
 theorem activateThread_rr (aag : PASA L) (l : L) {s t : State DetExt} (hR : SchedEq aag s t) (hA : AffectsEquiv aag l s t)
-    {x y : Tcb} (hs : s.kheap s.curThread = some (.tcb x)) (ht : t.kheap t.curThread = some (.tcb y)) (hxy : s.curThread = t.curThread → x = y)
+    {x y : Tcb} (hs : s.kheap s.curThread = some (.tcb x)) (ht : t.kheap t.curThread = some (.tcb y))
     (hys : x.tcbYieldTo = none) (hyt : y.tcbYieldTo = none)
     (hcase : (s.curThread = t.curThread ∧ s.schedulerAction = t.schedulerAction ∧ aag.canRead s.curThread ∧
         ∀ sc, x.tcbSchedContext = some sc → aag.canRead sc) ∨ (Silent aag l s.curThread ∧ Silent aag l t.curThread))
@@ -170,9 +170,13 @@ theorem activateThread_rr (aag : PASA L) (l : L) {s t : State DetExt} (hR : Sche
   have ca := activate_curThread hs hys ha
   have cb := activate_curThread ht hyt hb
   rcases hcase with ⟨hc, hact, hrd, hsc⟩ | ⟨hss, hst⟩
-  · have hxy' := hxy hc
+  · have hI := hR.reads hc hact
+    have hxy' : x = y := by
+      have e := kheap_eq_of_obs hI hA (Or.inl hrd)
+      rw [← hc] at ht
+      rw [hs, ht] at e
+      exact KernelObject.tcb.inj (Option.some.inj e)
     subst hxy'
-    have hI := hR.reads hc hact
     obtain ⟨h1, h2⟩ := activate_lock aag l hI hA hs ht hys hrd hsc ha hb
     exact ⟨h1.sched, h2, Or.inl ⟨h1.curThread, h1.schedulerAction⟩⟩
   · obtain ⟨e1, f1⟩ := activate_silent aag l hs hys hss ha
