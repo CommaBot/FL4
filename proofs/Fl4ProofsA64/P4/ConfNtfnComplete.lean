@@ -19,16 +19,18 @@ open Classical
 
 noncomputable section
 
+variable {Z : Type} [StateExt Z] [ExtView Z]
+
 variable {L : Type}
 
 /-- The state after `complete_signal n p` on an active notification with badge `b`. -/
-def csStep (σ : State Unit) (n p : ObjRef) (b : Badge) (nt : Notification) (x : Tcb) : State Unit :=
+def csStep (σ : State Z) (n p : ObjRef) (b : Badge) (nt : Notification) (x : Tcb) : State Z :=
   updK (updK σ p (.tcb (setReg x badge_register b))) n (.notification (ntfnObjUpdate (fun _ => .idleNtfn) nt))
 
-theorem completeSignal_out {σ : State Unit} {n p : ObjRef} {x : Tcb} {nt : Notification} {b : Badge}
+theorem completeSignal_out {σ : State Z} {n p : ObjRef} {x : Tcb} {nt : Notification} {b : Badge}
     (hx : σ.kheap p = some (.tcb x)) (hsc : x.tcbSchedContext = none) (hn : σ.kheap n = some (.notification nt))
     (hact : nt.ntfnObj = .activeNtfn b) (hns : nt.ntfnSc = none) :
-    completeSignal (Z := Unit) n p σ = ({((), csStep σ n p b nt x)}, False) := by
+    completeSignal (Z := Z) n p σ = ({((), csStep σ n p b nt x)}, False) := by
   have hnp : n ≠ p := fun c => by rw [c, hx] at hn; cases hn
   have hk1 : (updK σ p (.tcb (setReg x badge_register b))).kheap n = some (.notification nt) := by
     simp [updK_kheap, Function.update_of_ne hnp, hn]
@@ -37,10 +39,10 @@ theorem completeSignal_out {σ : State Unit} {n p : ObjRef} {x : Tcb} {nt : Noti
   have hn2 : (csStep σ n p b nt x).kheap n = some (.notification (ntfnObjUpdate (fun _ => .idleNtfn) nt)) := by
     unfold csStep; simp [updK_kheap]
   have hsc2 : (setReg x badge_register b).tcbSchedContext = none := by simpa [setReg] using hsc
-  have sc2 : getTcbObjRef (Z := Unit) Tcb.tcbSchedContext p (csStep σ n p b nt x) =
+  have sc2 : getTcbObjRef (Z := Z) Tcb.tcbSchedContext p (csStep σ n p b nt x) =
       ({(none, csStep σ n p b nt x)}, False) := by
     rw [← hsc2]; exact threadGet_eq _ hx2
-  have md : maybeDonateSc (Z := Unit) p n (csStep σ n p b nt x) = ({((), csStep σ n p b nt x)}, False) := by
+  have md : maybeDonateSc (Z := Z) p n (csStep σ n p b nt x) = ({((), csStep σ n p b nt x)}, False) := by
     unfold maybeDonateSc
     rw [nd_bind_one sc2]
     simp only [NonDet.when, if_true]
@@ -58,20 +60,20 @@ theorem completeSignal_out {σ : State Unit} {n p : ObjRef} {x : Tcb} {nt : Noti
 
 /-- The bound-active branch of `receiveIpc`: `p` is a TCB bound to `n` with no scheduling context, `n` an active notification
 without one, `e` an endpoint. -/
-structure BoundActive (p e n : ObjRef) (σ : State Unit) : Prop where
+structure BoundActive (p e n : ObjRef) (σ : State Z) : Prop where
   thread : ∃ x, σ.kheap p = some (.tcb x) ∧ x.tcbBoundNotification = some n ∧ x.tcbSchedContext = none
   ep : ∃ q, σ.kheap e = some (.endpoint q)
   ntfn : ∃ nt b, σ.kheap n = some (.notification nt) ∧ nt.ntfnObj = .activeNtfn b ∧ nt.ntfnSc = none
 
-theorem receiveIpc_bound_out {p e n : ObjRef} {σ : State Unit} (h : BoundActive p e n σ) (badge : Badge) (R : CapRights)
+theorem receiveIpc_bound_out {p e n : ObjRef} {σ : State Z} (h : BoundActive p e n σ) (badge : Badge) (R : CapRights)
     (block : Bool) :
     ∃ x nt b, σ.kheap p = some (.tcb x) ∧ σ.kheap n = some (.notification nt) ∧ nt.ntfnObj = .activeNtfn b ∧
-      receiveIpc (Z := Unit) p (.endpointCap e badge R) block .nullCap σ = ({((), csStep σ n p b nt x)}, False) := by
+      receiveIpc (Z := Z) p (.endpointCap e badge R) block .nullCap σ = ({((), csStep σ n p b nt x)}, False) := by
   obtain ⟨x, hx, hb, hsc⟩ := h.thread
   obtain ⟨q, hq⟩ := h.ep
   obtain ⟨nt, b, hn, hact, hns⟩ := h.ntfn
   refine ⟨x, nt, b, hx, hn, hact, ?_⟩
-  have bn : getTcbObjRef (Z := Unit) Tcb.tcbBoundNotification p σ = ({(some n, σ)}, False) := by
+  have bn : getTcbObjRef (Z := Z) Tcb.tcbBoundNotification p σ = ({(some n, σ)}, False) := by
     rw [← hb]; exact threadGet_eq _ hx
   unfold receiveIpc
   simp only [nd_pure_bind']
@@ -82,22 +84,22 @@ theorem receiveIpc_bound_out {p e n : ObjRef} {σ : State Unit} (h : BoundActive
   exact completeSignal_out hx hsc hn hact hns
 
 /-- The notification at `n`, read from the state. -/
-def ntfnOf (σ : State Unit) (n : ObjRef) : Notification :=
+def ntfnOf (σ : State Z) (n : ObjRef) : Notification :=
   match σ.kheap n with
   | some (.notification y) => y
   | _ => defaultNotification
 
-def badgeOf (σ : State Unit) (n : ObjRef) : Badge :=
+def badgeOf (σ : State Z) (n : ObjRef) : Badge :=
   match (ntfnOf σ n).ntfnObj with
   | .activeNtfn b => b
   | _ => 0
 
 /-- The two writes of `complete_signal`, as functions of the state. -/
-def objB1 (p n : ObjRef) (σ : State Unit) : KernelObject := .tcb (setReg (tcbAt σ p) badge_register (badgeOf σ n))
-def objB2 (n : ObjRef) (σ : State Unit) : KernelObject := .notification (ntfnObjUpdate (fun _ => .idleNtfn) (ntfnOf σ n))
-def bStep (p n : ObjRef) (σ : State Unit) : State Unit := updK (updK σ p (objB1 p n σ)) n (objB2 n (updK σ p (objB1 p n σ)))
+def objB1 (p n : ObjRef) (σ : State Z) : KernelObject := .tcb (setReg (tcbAt σ p) badge_register (badgeOf σ n))
+def objB2 (n : ObjRef) (σ : State Z) : KernelObject := .notification (ntfnObjUpdate (fun _ => .idleNtfn) (ntfnOf σ n))
+def bStep (p n : ObjRef) (σ : State Z) : State Z := updK (updK σ p (objB1 p n σ)) n (objB2 n (updK σ p (objB1 p n σ)))
 
-theorem csStep_eq {σ : State Unit} {n p : ObjRef} {x : Tcb} {nt : Notification} {b : Badge}
+theorem csStep_eq {σ : State Z} {n p : ObjRef} {x : Tcb} {nt : Notification} {b : Badge}
     (hx : σ.kheap p = some (.tcb x)) (hn : σ.kheap n = some (.notification nt)) (hact : nt.ntfnObj = .activeNtfn b) :
     csStep σ n p b nt x = bStep p n σ := by
   have hnp : n ≠ p := fun c => by rw [c, hx] at hn; cases hn
@@ -110,7 +112,7 @@ theorem csStep_eq {σ : State Unit} {n p : ObjRef} {x : Tcb} {nt : Notification}
   simp only [objB1, objB2, e1, e3, e5]
 
 /-- The step of the bound-active receive keeps both equivalences, when the notification is observed. -/
-theorem bStep_equiv {aag : PASA L} {l : L} (p n : ObjRef) (hn : aag.canRead n) (s t : State Unit)
+theorem bStep_equiv {aag : PASA L} {l : L} (p n : ObjRef) (hn : aag.canRead n) (s t : State Z)
     (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) :
     ReadsEquiv aag (bStep p n s) (bStep p n t) ∧ AffectsEquiv aag l (bStep p n s) (bStep p n t) := by
   have w1 := writeStep_equiv aag l p (objB1 p n) (fun _ => NonArch.tcb _) (fun s t hI hA h => by
@@ -126,24 +128,24 @@ edge), so the badge and the new notification are the same in both runs. -/
 theorem receiveIpc_bound_reads_respects (aag : PASA L) (l : L) (p e n : ObjRef) (hn : aag.canRead n) (badge : Badge)
     (R : CapRights) (block : Bool) :
     ReadsRespects aag l (BoundActive p e n)
-      (receiveIpc p (.endpointCap e badge R) block .nullCap : SMonad Unit Unit) := by
+      (receiveIpc (Z := Z) p (.endpointCap e badge R) block .nullCap : SMonad Z Unit) := by
   refine ReadsRespects.of_outcome_unit aag l (bStep p n) (fun σ h => ?_) (fun s t hI hA _ _ => bStep_equiv p n hn s t hI hA)
   obtain ⟨x, nt, b, hx, hn', hact, hout⟩ := receiveIpc_bound_out h badge R block
   rw [hout, csStep_eq hx hn' hact]
 
 /-- **With a Reply cap passed** (the Reply object `r` free): the same outcome, after the Reply prelude. -/
-theorem receiveIpc_bound_reply_out {p e n r : ObjRef} {σ : State Unit} (h : BoundActive p e n σ)
+theorem receiveIpc_bound_reply_out {p e n r : ObjRef} {σ : State Z} (h : BoundActive p e n σ)
     (hr : ∃ y, σ.kheap r = some (.reply y) ∧ y.replyTcb = none) (badge : Badge) (R m : CapRights) (block : Bool) :
     ∃ x nt b, σ.kheap p = some (.tcb x) ∧ σ.kheap n = some (.notification nt) ∧ nt.ntfnObj = .activeNtfn b ∧
-      receiveIpc (Z := Unit) p (.endpointCap e badge R) block (.replyCap r m) σ = ({((), csStep σ n p b nt x)}, False) := by
+      receiveIpc (Z := Z) p (.endpointCap e badge R) block (.replyCap r m) σ = ({((), csStep σ n p b nt x)}, False) := by
   obtain ⟨x, hx, hb, hsc⟩ := h.thread
   obtain ⟨q, hq⟩ := h.ep
   obtain ⟨nt, b, hn, hact, hns⟩ := h.ntfn
   obtain ⟨y, hy, hfree⟩ := hr
   refine ⟨x, nt, b, hx, hn, hact, ?_⟩
-  have bn : getTcbObjRef (Z := Unit) Tcb.tcbBoundNotification p σ = ({(some n, σ)}, False) := by
+  have bn : getTcbObjRef (Z := Z) Tcb.tcbBoundNotification p σ = ({(some n, σ)}, False) := by
     rw [← hb]; exact threadGet_eq _ hx
-  have rt : getReplyTcb (Z := Unit) r σ = ({(none, σ)}, False) := by rw [← hfree]; exact getReplyTcb_eq hy
+  have rt : getReplyTcb (Z := Z) r σ = ({(none, σ)}, False) := by rw [← hfree]; exact getReplyTcb_eq hy
   unfold receiveIpc
   simp only [nd_pure_bind']
   rw [nd_bind_one rt]
@@ -159,7 +161,7 @@ theorem receiveIpc_bound_reply_out {p e n r : ObjRef} {σ : State Unit} (h : Bou
 theorem receiveIpc_bound_reply_reads_respects (aag : PASA L) (l : L) (p e n r : ObjRef) (hn : aag.canRead n) (badge : Badge)
     (R m : CapRights) (block : Bool) :
     ReadsRespects aag l (fun σ => BoundActive p e n σ ∧ ∃ y, σ.kheap r = some (.reply y) ∧ y.replyTcb = none)
-      (receiveIpc p (.endpointCap e badge R) block (.replyCap r m) : SMonad Unit Unit) := by
+      (receiveIpc (Z := Z) p (.endpointCap e badge R) block (.replyCap r m) : SMonad Z Unit) := by
   refine ReadsRespects.of_outcome_unit aag l (bStep p n) (fun σ h => ?_) (fun s t hI hA _ _ => bStep_equiv p n hn s t hI hA)
   obtain ⟨x, nt, b, hx, hn', hact, hout⟩ := receiveIpc_bound_reply_out h.1 h.2 badge R m block
   rw [hout, csStep_eq hx hn' hact]
@@ -170,7 +172,7 @@ theorem receiveIpc_bound_reply_reads_respects (aag : PASA L) (l : L) (p e n r : 
 def BoundEdge (aag : PASA L) (p n : ObjRef) : Prop := (aag.objAbs p, Auth.receive, aag.objAbs n) ∈ aag.policy
 
 /-- The bound-active branch with its policy edge. -/
-def BoundPre (aag : PASA L) (p e n : ObjRef) (σ : State Unit) : Prop := BoundActive p e n σ ∧ BoundEdge aag p n
+def BoundPre (aag : PASA L) (p e n : ObjRef) (σ : State Z) : Prop := BoundActive p e n σ ∧ BoundEdge aag p n
 
 theorem BoundEdge.canRead {aag : PASA L} {p n : ObjRef} (h : BoundEdge aag p n) (hown : aag.objAbs p = aag.subject) :
     aag.canRead n := by
@@ -183,10 +185,10 @@ theorem canRead_subject {aag : PASA L} {p : ObjRef} (hown : aag.objAbs p = aag.s
   rw [hown]; exact .lrefl
 
 /-- The thread is a TCB, quiet: no bound notification, or bound to one that is not active, with no scheduling context either side. -/
-def QuietTcb (p : ObjRef) (σ : State Unit) : Prop := (∃ x, σ.kheap p = some (.tcb x)) ∧ NtfnQuiet p σ
+def QuietTcb (p : ObjRef) (σ : State Z) : Prop := (∃ x, σ.kheap p = some (.tcb x)) ∧ NtfnQuiet p σ
 
 /-- A quiet run and a bound-active run of the same thread cannot be related: the bound notification is read, so it is the same. -/
-theorem quiet_not_bound {aag : PASA L} {l : L} {p e n : ObjRef} (hown : aag.objAbs p = aag.subject) {s t : State Unit}
+theorem quiet_not_bound {aag : PASA L} {l : L} {p e n : ObjRef} (hown : aag.objAbs p = aag.subject) {s t : State Z}
     (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : QuietTcb p s) (ht : BoundPre aag p e n t) : False := by
   obtain ⟨⟨x, hx⟩, hq⟩ := hs
   obtain ⟨hbd, hed⟩ := ht
@@ -208,7 +210,7 @@ theorem quiet_not_bound {aag : PASA L} {l : L} {p e n : ObjRef} (hown : aag.objA
     subst e2
     exact hna b hact
 
-theorem bound_not_quiet {aag : PASA L} {l : L} {p e n : ObjRef} (hown : aag.objAbs p = aag.subject) {s t : State Unit}
+theorem bound_not_quiet {aag : PASA L} {l : L} {p e n : ObjRef} (hown : aag.objAbs p = aag.subject) {s t : State Z}
     (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : BoundPre aag p e n s) (ht : QuietTcb p t) : False := by
   obtain ⟨⟨x, hx⟩, hq⟩ := ht
   obtain ⟨hbd, hed⟩ := hs
@@ -231,7 +233,7 @@ theorem bound_not_quiet {aag : PASA L} {l : L} {p e n : ObjRef} (hown : aag.objA
     exact hna b hact
 
 /-- The notification a thread is bound to is the same in both runs. -/
-theorem bound_unique {aag : PASA L} {l : L} {p e n n' : ObjRef} (hp : aag.canRead p) {s t : State Unit}
+theorem bound_unique {aag : PASA L} {l : L} {p e n n' : ObjRef} (hp : aag.canRead p) {s t : State Z}
     (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : BoundActive p e n s) (ht : BoundActive p e n' t) : n = n' := by
   obtain ⟨x, hx, hb, -⟩ := hs.thread
   obtain ⟨y, hy, hb', -⟩ := ht.thread
