@@ -102,7 +102,7 @@ theorem decodeUntypedInvocation_sim (aag : PASA L) (l : L) {s s' : State Unit} (
       refine NdSimE.bind (lookupSlotForCnodeOp_sim aag l hp hI hA false hroot' _ _) (fun ns hns => ?_)
       exact NdSimE.liftE (getCap_sim aag l hI hA (lookupSlotForCnodeOp_owned' hp hroot' hns).2)
   · have hco := nodeCap_owned aag hp hroot' hnc
-    refine NdSimE.bind (NdSimE.ite (fun _ => NdSimE.returnOk _ s s') (fun _ => NdSimE.throwError _ s s')) (fun _ hm => ?_)
+    refine NdSimE.bind (NdSimE.ite (P := isCnodeCap nodeCap) (fun _ => NdSimE.returnOk _ s s') (fun _ => NdSimE.throwError _ s s')) (fun _ hm => ?_)
     have hcn : isCnodeCap nodeCap := by
       by_contra hc
       rw [if_neg hc] at hm
