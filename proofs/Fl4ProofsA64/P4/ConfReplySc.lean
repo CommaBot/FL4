@@ -232,12 +232,21 @@ theorem doReplyTransfer_sc_out {p r d sc : ObjRef} {g : Bool} {σ : State Unit} 
   rw [hxsc]
   unfold NonDet.when
   rw [if_pos ⟨Option.some_ne_none _, rfl⟩]
-  rw [nd_bind_one (show NonDet.assertOpt (some sc) _ = ({(sc, _)}, False) from rfl), nd_bind_one (getSchedContext_eq' sc5), nd_gets_bind]
-  dsimp only
-  rw [time5, if_pos hrf, possibleSwitchTo_eq k5d nsw5]
-  unfold replyScStep runSwStep
-  rw [exo, et4]
-  rfl
+  rw [nd_bind_one (show NonDet.assertOpt (some sc) _ = ({(sc, _)}, False) from rfl)]
+  refine (nd_bind_one (getSchedContext_eq' sc5) _).trans ?_
+  rw [nd_gets_bind]
+  split
+  · refine (possibleSwitchTo_eq k5d nsw5).trans ?_
+    unfold replyScStep runSwStep
+    rw [exo, et4]
+    rfl
+  · rename_i hc
+    exfalso
+    apply hc
+    refine ⟨?_, ?_⟩
+    · show refillReady (replyScMid σ p r d sc c n tl).curTime (refillHd c) = true
+      rw [time3]; exact hrf.1
+    · exact hrf.2
 
 end
 
