@@ -157,12 +157,13 @@ theorem frontM_ok {aag : PASA L} {σ : State DetExt} (hp : PasRefined aag σ) {t
     {ex : List (Cap × CslotPtr)} {buf : Option ObjRef}
     (h : (Except.ok (slot, cap, ex, buf), σ) ∈ ((frontM thread cptr info : FMonad DetExt (CslotPtr × Cap × List (Cap × CslotPtr) × Option ObjRef)) σ).1) :
     Held aag σ slot cap ∧ (∀ c ∈ ex, aag.objAbs c.2.1 = aag.subject ∧ capsOfState σ c.2 = some c.1 ∧ HolderOkA σ c.2.1) ∧
-      buf = ipcBufOfA false x := by
+      buf = ipcBufOfA false x ∧ (Except.ok (cap, slot), σ) ∈ ((lookupCapAndSlot thread cptr : LFMonad DetExt (Cap × CslotPtr)) σ).1 := by
   unfold frontM at h
   rcases bindE_mem h with ⟨⟨cp, sl⟩, s1, h1, h2⟩ | ⟨e, s1, h1, h2⟩
   swap
   · cases (Prod.mk.inj h2).1
   obtain ⟨e1, hh⟩ := held_of_lookup hp hown (capFault_ok_mem h1)
+  have hlk := capFault_ok_mem h1
   subst e1
   dsimp only at h2
   rcases bindE_mem h2 with ⟨b0, s2, h3, h4⟩ | ⟨e, s2, h3, h4⟩
@@ -184,7 +185,7 @@ theorem frontM_ok {aag : PASA L} {σ : State DetExt} (hp : PasRefined aag σ) {t
   have e8' := Except.ok.inj e8
   simp only [Prod.mk.injEq] at e8'
   obtain ⟨rfl, rfl, rfl, rfl⟩ := e8'
-  exact ⟨hh, hex, hbuf⟩
+  exact ⟨hh, hex, hbuf, hlk⟩
 
 /-! ### The finalise phase -/
 
@@ -299,14 +300,15 @@ theorem handleInvocation_eq (calling blocking canDonate firstPhase : Bool) (cptr
           (decStep firstPhase cptr thread info) (fun err => NonDet.when calling <| replyFromKernel thread <| msgFromSyscallError err)
           (finM thread blocking calling canDonate)) := rfl
 
-/-- The pair relation of the decode phase between the two start states: the [S] facts (domain schedule; finality, for a held thread cap; the arch decoders, for a held arch cap: `ConfDecodeTop`). -/
-structure DecRel (aag : PASA L) (s t : State DetExt) : Prop where
+/-- The pair relation of the decode phase between the two start states: the [S] facts (domain schedule; finality, for a held thread cap; the arch decoders, for the arch cap the call looks up: `ConfDecodeTop`). -/
+structure DecRel (aag : PASA L) (thread : ObjRef) (cptr : CapRef) (s t : State DetExt) : Prop where
   dl : s.domainList = t.domainList
   ds : s.domainStartIndex = t.domainStartIndex
   fin : ∀ (sl : CslotPtr) (th : ObjRef), capsOfState s sl = some (.threadCap th) → FinalAgree aag s t
-  arch : ∀ (label : Data) (args : List Data) (ci : CapRef) (slot : CslotPtr) (a : ArchCap) (ex : List (Cap × CslotPtr)),
-    capsOfState s slot = some (.archObjectCap a) →
-    NdSimE (archDecodeInvocation label args ci slot a ex : SEMonad DetExt ArchInvocation) s t
+  arch : ∀ (slot : CslotPtr) (cap : Cap),
+    (Except.ok (cap, slot), s) ∈ ((lookupCapAndSlot thread cptr : LFMonad DetExt (Cap × CslotPtr)) s).1 →
+    ∀ (label : Data) (args : List Data) (ci : CapRef) (a : ArchCap) (ex : List (Cap × CslotPtr)), cap = .archObjectCap a →
+      NdSimE (archDecodeInvocation label args ci slot a ex : SEMonad DetExt ArchInvocation) s t
 
 /-- The single-state precondition of `handleInvocation` for the run's `thread` and `info`. -/
 structure HiPre (aag : PASA L) (K : State DetExt → Prop) (W : Invocation → State DetExt → Prop) (blocking calling canDonate firstPhase : Bool) (cptr : CapRef)
@@ -383,7 +385,7 @@ context `ctx` / `c` / `hW`; the single-state precondition is `HiTop`, the pair r
 theorem handleInvocation_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (ctx : RdCtx aag l K) (c : FfCtx aag K) (W : Invocation → State DetExt → Prop)
     (blocking calling canDonate firstPhase : Bool) (cptr : CapRef)
     (hW : ∀ inv, ¬ TopCov2 aag inv → PerfArm aag l (W inv) (performInvocation blocking calling canDonate inv)) {s t : State DetExt}
-    (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hR : DecRel aag s t) (hs : HiTop aag K W blocking calling canDonate firstPhase cptr s)
+    (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hR : DecRel aag s.curThread cptr s t) (hs : HiTop aag K W blocking calling canDonate firstPhase cptr s)
     (ht : HiTop aag K W blocking calling canDonate firstPhase cptr t) :
     ∀ x ∈ ((handleInvocation calling blocking canDonate firstPhase cptr : PMonad DetExt Unit) s).1,
       ∀ y ∈ ((handleInvocation calling blocking canDonate firstPhase cptr : PMonad DetExt Unit) t).1,
@@ -418,11 +420,11 @@ theorem handleInvocation_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (
   have ht' : HiPre aag K W blocking calling canDonate firstPhase cptr s.curThread (dataToMessageInfo (xt.tcbArch.tcbContext.userRegs msg_info_register)) t := by
     rw [hct]; exact ht
   intro x hx y hy
-  refine syscall_rr_rel aag l (DecRel aag) (HiPre aag K W blocking calling canDonate firstPhase cptr s.curThread
+  refine syscall_rr_rel aag l (DecRel aag s.curThread cptr) (HiPre aag K W blocking calling canDonate firstPhase cptr s.curThread
     (dataToMessageInfo (xt.tcbArch.tcbContext.userRegs msg_info_register))) (FinS aag K W blocking calling canDonate s.curThread)
     (fun s1 t1 hI1 hA1 hR1 hs1 ht1 => ?_) (fun a s1 t1 hI1 hA1 hR1 hs1 ht1 hmem => ?_)
-    (fun f => faultArm_rr aag l (DecRel aag) blocking s.curThread f hown (fun s1 h => h.1.flt f h.2))
-    (fun a e => errArm_rr aag l (DecRel aag) calling s.curThread e hown (fun s1 h => h.1.err e))
+    (fun f => faultArm_rr aag l (DecRel aag s.curThread cptr) blocking s.curThread f hown (fun s1 h => h.1.flt f h.2))
+    (fun a e => errArm_rr aag l (DecRel aag s.curThread cptr) calling s.curThread e hown (fun s1 h => h.1.err e))
     (fun oper s1 t1 hI1 hA1 _ hs1 ht1 => finM_rr aag l ctx c W blocking calling canDonate hW s.curThread oper hI1 hA1 hs1 ht1)
     (fun a oper s1 hs1 h1 h2 => hs1.fin a oper h1 h2) s t hI hA hR hs ht' x hx y hy
   · obtain ⟨x1, hk1, hinf1, hsb1⟩ := hs1.tcb
@@ -431,7 +433,7 @@ theorem handleInvocation_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (
   · obtain ⟨slot, cap, ex, buf⟩ := a
     obtain ⟨x1, hk1, hinf1, hsb1⟩ := hs1.tcb
     have hown1 : aag.objAbs s.curThread = aag.subject := hs1.cur ▸ hs1.di.own
-    obtain ⟨hh, hex, hbuf⟩ := frontM_ok hs1.di.refined hown1 hk1 hmem
+    obtain ⟨hh, hex, hbuf, hlk⟩ := frontM_ok hs1.di.refined hown1 hk1 hmem
     show NdSimE ((do let args ← NonDetE.liftE <| getMrs s.curThread buf (dataToMessageInfo (xt.tcbArch.tcbContext.userRegs msg_info_register))
                      decodeInvocation firstPhase (dataToMessageInfo (xt.tcbArch.tcbContext.userRegs msg_info_register)).miLabel args cptr slot cap ex buf) :
       SEMonad DetExt Invocation) s1 t1
@@ -444,7 +446,7 @@ theorem handleInvocation_rr (aag : PASA L) (l : L) {K : State DetExt → Prop} (
         hst := fun _ => hR1.ds
         bound := fun sc scp sc' n t0 hc hk hsc => hs1.bound slot sc scp sc' n t0 (hc ▸ hh) hk hsc
         fin := fun th hc => hR1.fin slot th (hc ▸ hh.cap) }
-      (fun a' hc => hR1.arch _ args cptr slot a' ex (hc ▸ hh.cap))
+      (fun a' hc => hR1.arch slot cap hlk _ args cptr a' ex hc)
 
 end
 
