@@ -65,7 +65,7 @@ theorem blockStep_updK (σ : State DetExt) (t : ObjRef) (a : KernelObject) (x : 
   have h1 : (updK σ t a).curThread = σ.curThread := rfl
   have h2 : (updK σ t a).schedulerAction = σ.schedulerAction := rfl
   rw [h1, h2]
-  split_ifs <;> simp only [updK_updK]
+  split_ifs <;> simp only [updK_updKD]
 
 /-- The rest of `suspend` after `cancelIpc`. -/
 def suspRest (t : ObjRef) : SMonad DetExt Unit := do

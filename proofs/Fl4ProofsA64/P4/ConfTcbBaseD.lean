@@ -55,6 +55,9 @@ theorem getScRefillSufficient_eqD {σ : State DetExt} {p : ObjRef} {x : SchedCon
     rw [Fl4ProofsA64.P3.Sched.readRefillHead_eqA (σ := trunc σ) hk hne]; rfl
   simp [getScRefillSufficient, Fl4Spec.NonDet.getsThe, this, Fl4Spec.NonDet.assertOpt]; rfl
 
+theorem updK_updKD (σ : State DetExt) (d : ObjRef) (a b : KernelObject) : updK (updK σ d a) d b = updK σ d b := by
+  unfold updK; simp [Function.update_idem]
+
 end
 
 end Fl4ProofsA64.P4

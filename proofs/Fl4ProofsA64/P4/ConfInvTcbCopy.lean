@@ -59,7 +59,7 @@ theorem copyLoop_eq {src dest : ObjRef} (hsd : src ≠ dest) (b : Bool) :
       rw [updK_kheap, Function.update_of_ne hsd]; exact hs
     have hd' : (updK σ dest (.tcb (cpOne b xs xd r))).kheap dest = some (.tcb (cpOne b xs xd r)) := by
       rw [updK_kheap, Function.update_self]
-    rw [copyLoop_eq hsd b rs _ xs _ hs' hd', updK_updK]
+    rw [copyLoop_eq hsd b rs _ xs _ hs' hd', updK_updKD]
     rfl
 
 
@@ -97,7 +97,7 @@ theorem frame_phase {σ : State DetExt} {src dest : ObjRef} (hsd : src ≠ dest)
     rw [nd_bind_one (asUser_read_eq hd1 (f := getRestartPC) (a := (archTcbContextGet (cpT b xs xd frame_registers).tcbArch).userRegs .faultIP) rfl)]
     rw [asUser_writeD hd1 (f := setNextPC ((archTcbContextGet (cpT b xs xd frame_registers).tcbArch).userRegs .faultIP))
       (u := setRegUc (archTcbContextGet (cpT b xs xd frame_registers).tcbArch) .nextIP
-        ((archTcbContextGet (cpT b xs xd frame_registers).tcbArch).userRegs .faultIP)) rfl, updK_updK]
+        ((archTcbContextGet (cpT b xs xd frame_registers).tcbArch).userRegs .faultIP)) rfl, updK_updKD]
     rfl
   · rw [if_neg h, if_neg h]
     erw [updK_selfD hd]
@@ -161,7 +161,7 @@ theorem copyRegisters_out {σ : State DetExt} {dest src : ObjRef} {xs xd : Tcb} 
     erw [nd_pure_bind']
     have hc2 : ∀ (τ : State DetExt) o, (updK τ dest o).curThread = τ.curThread := fun _ _ => rfl
     unfold NonDet.when cpStep cpTcb
-    simp only [updK_updK, hc2]
+    simp only [updK_updKD, hc2]
     by_cases h : dest = σ.curThread
     · rw [if_pos h, if_pos h, nd_bind_one (key _)]
       rfl
