@@ -5,12 +5,13 @@ P4 (DESIGN.md §9), confidentiality **C4, `perform_invocation`, `invokeTCB (thre
 `setPriority` (`setPriority_rr`) and the scheduling-context stage (`scArm_rr`, `ConfInvTcbBind`), then `returnOk []`. `StRR` is the per-stage statement (equal outcome, `ReadsEquiv`,
 `AffectsEquiv`, under a unary precondition the same on both runs); `StRR.bind` sequences two stages given that the first one establishes the second's precondition.
 
-**Named premises of `perf_tcb_sched`** (all cross-stage; no field is added to `RdCtx`):
-* `h1` [W]: the stage `installTcbCap target slot 3 fh` is `StRR` from `P0` (for `fh = none` it is `returnOk ()`; for `some` it is `installTcbCap_rr` with its `RdR`, `hsrc/hslot/htgt/hlab` and [P] `hCPs/hCPt`);
-* `p01` [P]: `installTcbCap` keeps the target's TCB and establishes `PasRefined`/`K` (the `capInsert` preservation, via `trunc`, is the open item);
-* `p12`, `p23` [P]: `setMcpriority` / `setPriority` keep the facts the next stage reads (`PasRefined`, `NoSwitch`, the target's TCB and scheduling context, the context's refill fields);
-* [S] in `Pre2`: when a priority is set, the target is runnable, `NoSwitch` (C5 removes it), `PasRefined`;
+**Named premises of `perf_tcb_sched`** (no field is added to `RdCtx`):
+* `h1` [W]: the stage `installTcbCap target slot 3 fh` is `StRR` from `P0` (for `some` it is to be had from `installTcbCap_rr` with its `RdR`, `hsrc/hslot/htgt/hlab` and [P] `hCPs/hCPt`; not instantiated here);
+* `p01` [P]: after `installTcbCap` the state satisfies `SchedPre` (its preservation through `capDelete`/`capInsert` is the open item);
+* [S] in `PrioPre`: when a priority is set, the target is runnable, `NoSwitch` (C5 removes it), `PasRefined`;
 * [S] in `ScArmPre`: non-sporadic context, `RefillOk`, `NoSwitch` (as `ConfInvTcbBind`).
+
+The cross-stage facts of the mcp, priority and sc stages are proved (`mcp_keeps`, `prio_keeps`). `perf_tcb_sched_none` (`fh = none`) has neither `h1` nor `p01`.
 -/
 import Fl4ProofsA64.P4.ConfInvTop
 import Fl4ProofsA64.P4.ConfInvTcbInstall
@@ -175,7 +176,7 @@ theorem mcp_same {σ : State DetExt} {target : ObjRef} {x : Tcb} (hk : σ.kheap 
   refine ⟨fun p hp => by simp [updK, Function.update_of_ne hp], fun x0 hx0 => ?_, rfl, fun h => h⟩
   rw [hk] at hx0
   obtain rfl : x = x0 := by simpa using hx0
-  exact ⟨_, by simp [updK], rfl, rfl⟩
+  exact ⟨{ x with tcbMcpriority := m }, by simp [updK], rfl, rfl⟩
 
 theorem prio_same {σ : State DetExt} {target : ObjRef} {x : Tcb} (hk : σ.kheap target = some (.tcb x)) (prio : Priority) :
     SameSc target σ (spStep σ target x prio) := by
@@ -185,12 +186,12 @@ theorem prio_same {σ : State DetExt} {target : ObjRef} {x : Tcb} (hk : σ.kheap
     · simp [schedUpd, rqMap, rqUpd, updK, Function.update_of_ne hp]
     · rw [hk] at hx0
       obtain rfl : x = x0 := by simpa using hx0
-      exact ⟨_, by simp [schedUpd, rqMap, rqUpd, updK], rfl, rfl⟩
+      exact ⟨{ x with tcbPriority := prio }, by simp [schedUpd, rqMap, rqUpd, updK], rfl, rfl⟩
   · exact (show SameSc target σ (updK σ target (.tcb { x with tcbPriority := prio })) from by
       refine ⟨fun p hp => by simp [updK, Function.update_of_ne hp], fun x0 hx0 => ?_, rfl, fun h => h⟩
       rw [hk] at hx0
       obtain rfl : x = x0 := by simpa using hx0
-      exact ⟨_, by simp [updK], rfl, rfl⟩)
+      exact ⟨{ x with tcbPriority := prio }, by simp [updK], rfl, rfl⟩)
 
 /-- **`setMcpriority` keeps `SchedPre`** (it rewrites only `tcbMcpriority`: `PasRefined` by `TcbPolEq.mcp`). -/
 theorem mcp_keeps (aag : PASA L) {target : ObjRef} (prio : Option (Word8 × ObjRef)) (sc : Option (Option ObjRef)) (mcp : Option (Word8 × ObjRef))
@@ -207,7 +208,7 @@ theorem mcp_keeps (aag : PASA L) {target : ObjRef} (prio : Option (Word8 × ObjR
     simp only [NonDet.maybeM] at hm
     rw [setMcpriority_out hk] at hm
     obtain rfl := (Prod.mk.inj (Set.mem_singleton_iff.mp hm)).2
-    refine ⟨⟨_, by simp [updK], fun hne => ?_⟩, ScArmPre.of_same (mcp_same hk p.1) ⟨x, hk⟩ hsc⟩
+    refine ⟨⟨{ x with tcbMcpriority := p.1 }, by simp [updK], fun hne => ?_⟩, ScArmPre.of_same (mcp_same hk p.1) ⟨x, hk⟩ hsc⟩
     obtain ⟨hr, hn, hp⟩ := hq hne
     exact ⟨hr, hn, PasRefined.of_tcbPol hp hk (TcbPolEq.sub (TcbPolEq.mcp x p.1))⟩
 
