@@ -216,6 +216,33 @@ theorem chk_witness : ∃ x y : Unit × State DetExt, x ∈ ((checkDomainTime : 
     (sS_awInv true).dom (sS_awInv false).dom wAagS_wfNI.distinct (fun p h => by rw [sS_sa] at h; cases h)
     (fun p x sc h => by rw [sS_sa] at h; cases h) (chk_mem true) (chk_mem false)⟩
 
+/-! ### `activateThread` (the subject's thread `1` is running) -/
+
+theorem act_mem (b : Bool) : ((), sS b) ∈ ((activateThread : SMonad DetExt Unit) (sS b)).1 := by
+  unfold activateThread
+  have hk : (sS b).kheap (sS b).curThread = some (.tcb tLo) := sS_k1 b
+  refine bind_mem' ⟨((sS b).curThread, sS b), Set.mem_singleton _, ?_⟩
+  dsimp only
+  refine bind_mem' ⟨(tLo.tcbYieldTo, sS b), by rw [getTcbObjRef_eq hk]; exact Set.mem_singleton _, ?_⟩
+  dsimp only
+  refine bind_mem' ⟨((), sS b), ?_, ?_⟩
+  · unfold NonDet.when
+    rw [if_neg (by simp [tLo, tcbF, defaultTcb])]
+    exact Set.mem_singleton _
+  · dsimp only
+    refine bind_mem' ⟨(tLo.tcbState, sS b), by unfold getThreadState; rw [threadGet_eq _ hk]; exact Set.mem_singleton _, ?_⟩
+    exact Set.mem_singleton _
+
+theorem act_witness : ∃ a b : Unit × State DetExt, a ∈ ((activateThread : SMonad DetExt Unit) (sS true)).1 ∧
+    b ∈ ((activateThread : SMonad DetExt Unit) (sS false)).1 ∧ SchedEq wAagS a.2 b.2 ∧ AffectsEquiv wAagS ExL.lo a.2 b.2 ∧
+      ((a.2.curThread = b.2.curThread ∧ a.2.schedulerAction = b.2.schedulerAction) ∨
+        (Silent wAagS ExL.lo a.2.curThread ∧ Silent wAagS ExL.lo b.2.curThread)) := by
+  refine ⟨_, _, act_mem true, act_mem false, ?_⟩
+  exact activateThread_rr wAagS ExL.lo sS_equiv.1.sched sS_equiv.2 (x := tLo) (y := tLo) (sS_k1 true) (sS_k1 false) (fun _ => rfl) rfl rfl
+    (Or.inl ⟨rfl, rfl, canRead_lo (Or.inl rfl), fun sc h => by
+      obtain rfl : sc = 7 := (Option.some.inj h).symm
+      exact canRead_lo (Or.inr rfl)⟩) (act_mem true) (act_mem false)
+
 end
 
 end Fl4ProofsA64.P4
