@@ -47,6 +47,80 @@ theorem replyDonStep_k {σ : State Unit} {p d r sc : ObjRef} {c : SchedContext} 
   · rw [updK_kheap, Function.update_self]
   · rw [updK_kheap, Function.update_of_ne ds.symm, updK_kheap, Function.update_self]
 
+/-! ### The post-state is a witness state -/
+
+theorem unlinkScHead_witSt {σ : State Unit} (S : WitSt σ) {sc r : ObjRef} {c : SchedContext} {n : Nat} {tl : List ObjRef} {y : Reply}
+    (hsc : σ.kheap sc = some (.schedContext c n)) (hl : c.scReplies = r :: tl) (hy : σ.kheap r = some (.reply y))
+    (hnx : ∀ r' rs, tl = r' :: rs → r' ≠ r ∧ ∃ y', σ.kheap r' = some (.reply y')) : WitSt (unlinkScHead σ sc r c n tl) := by
+  obtain ⟨hsc0, ht, hrs, hyf⟩ := S.scObj hsc
+  obtain ⟨hr0, -, hyt⟩ := S.rep r y hy
+  have rsc : r ≠ sc := fun e => by rw [e, hsc] at hy; cases hy
+  have S1 := S.upd sc (ko := .schedContext (scRepliesUpdate List.tail c) n)
+    (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨_, n, rfl, hsc0, ht, fun r' hr' => hrs r' (by
+      have : r' ∈ tl := by simpa [scRepliesUpdate, hl] using hr'
+      rw [hl]; exact List.mem_cons_of_mem _ this), hyf⟩))))))
+  unfold unlinkScHead
+  cases tl with
+  | nil =>
+    dsimp only
+    have ey : replyAt (updK σ sc (.schedContext (scRepliesUpdate List.tail c) n)) r = y := by
+      simp only [replyAt, updK_kheap, Function.update_of_ne rsc, hy]
+    rw [ey]
+    exact S1.upd r (ko := .reply { y with replySc := none })
+      (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, hr0, fun s h => nomatch h, hyt⟩))))
+  | cons r' rs =>
+    obtain ⟨hr'r, y', hy'⟩ := hnx r' rs rfl
+    obtain ⟨hr'0, -, hy't⟩ := S.rep r' y' hy'
+    have r'sc : r' ≠ sc := fun e => by rw [e, hsc] at hy'; cases hy'
+    have ey' : replyAt (updK σ sc (.schedContext (scRepliesUpdate List.tail c) n)) r' = y' := by
+      simp only [replyAt, updK_kheap, Function.update_of_ne r'sc, hy']
+    dsimp only
+    have S2 := S1.upd r' (ko := .reply { replyAt (updK σ sc (.schedContext (scRepliesUpdate List.tail c) n)) r' with replySc := some sc })
+      (by rw [ey']; exact Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, hr'0, fun s h => by cases h; exact hsc0, hy't⟩))))
+    have ey : replyAt (updK (updK σ sc (.schedContext (scRepliesUpdate List.tail c) n)) r'
+        (.reply { replyAt (updK σ sc (.schedContext (scRepliesUpdate List.tail c) n)) r' with replySc := some sc })) r = y := by
+      simp only [replyAt, updK_kheap, Function.update_of_ne rsc, Function.update_of_ne hr'r.symm, hy]
+    rw [ey]
+    exact S2.upd r (ko := .reply { y with replySc := none })
+      (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, hr0, fun s h => nomatch h, hyt⟩))))
+
+theorem replyScStep_witSt {σ : State Unit} (S : WitSt σ) {p r d sc : ObjRef} {g : Bool} (h : ReplyScHead p r d sc g σ)
+    {c : SchedContext} {n : Nat} {tl : List ObjRef} (hsc : σ.kheap sc = some (.schedContext c n)) (hl : c.scReplies = r :: tl) :
+    WitSt (replyScStep σ p r d sc c n tl) := by
+  obtain ⟨y, x, xp, hy, hx, hp, pd, hback, k1sc, k1p, k1d, k2r, hp3, d3⟩ := replyScHead_k h hsc hl
+  obtain ⟨c0, n0, tl0, hsc0, hl0, hcp, hspor, hnx⟩ := h.ctx
+  obtain ⟨hcc, hnn⟩ : c = c0 ∧ n = n0 := by rw [hsc] at hsc0; simpa using hsc0
+  subst hcc
+  subst hnn
+  have htt : tl = tl0 := (List.cons.inj (hl.symm.trans hl0)).2
+  subst htt
+  obtain ⟨hs0, hst, hrs, hyf⟩ := S.scObj hsc
+  have S1 := unlinkScHead_witSt S hsc hl hy hnx
+  have S2 := donStep_witSt S1 (sc := sc) (d := d) (f := p) (c := scRepliesUpdate List.tail c) (n := n) k1p k1d hs0
+    (fun r' hr' => hrs r' (by
+      have : r' ∈ tl := by simpa [scRepliesUpdate, hl] using hr'
+      rw [hl]; exact List.mem_cons_of_mem _ this)) hyf
+  have ep : tcbAt σ p = xp := by simp only [tcbAt, hp]
+  have ed : tcbAt σ d = x := by simp only [tcbAt, hx]
+  have rd : r ≠ d := by intro e; rw [e, hx] at hy; cases hy
+  obtain ⟨S3, -, -, -⟩ := S2.of_unlink (donStep_kd _ _ _ _ _ _ _ _) k2r rd.symm
+  have eM : replyScMid σ p r d sc c n tl =
+      unlinkStep (donStep (unlinkScHead σ sc r c n tl) sc d p (scRepliesUpdate List.tail c) n xp x) d r := by
+    unfold replyScMid; rw [ep, ed]
+  rw [← eM] at S3
+  obtain ⟨hd0, wd⟩ := S3.tcb d _ d3
+  have exo : xferObj p d 0 (replyScMid σ p r d sc c n tl) =
+      .tcb (xferTcb { xp with tcbSchedContext := none } { { x with tcbSchedContext := some sc } with tcbState := .inactive } 0) := by
+    unfold xferObj tcbOf; rw [hp3, d3]; rfl
+  have S4 := S3.upd d (ko := xferObj p d 0 (replyScMid σ p r d sc c n tl))
+    (by rw [exo]; exact Or.inr (Or.inl ⟨_, rfl, hd0, witTcb_xfer wd _ 0⟩))
+  have et : tcbAt (updK (replyScMid σ p r d sc c n tl) d (xferObj p d 0 (replyScMid σ p r d sc c n tl))) d =
+      xferTcb { xp with tcbSchedContext := none } { { x with tcbSchedContext := some sc } with tcbState := .inactive } 0 := by
+    rw [exo]; simp only [tcbAt, updK_kheap, Function.update_self]
+  unfold replyScStep
+  rw [et]
+  exact S4.of_runSw' hd0 (witTcb_xfer wd _ 0)
+
 end
 
 end Fl4ProofsA64.P4
