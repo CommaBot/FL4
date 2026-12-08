@@ -304,7 +304,7 @@ theorem σJ_arch_env (a : ArchTcb) : ArchEnvA witAagS (σJ a) where
     exact ⟨by decide, by decide, by decide, by decide⟩
   notdx := by simp [σJ, σw, JBootQ.σ1, JBootQ.fInitASt, initASt, initArchState]
 
-theorem σJ_hooks (a : ArchTcb) (hcb : 3 ≤ resetChunkBits) (hb : ∀ σp, FrameBatchArm witAagS (σJ a) σp) : RestHooks witAagS (σJ a) {nK} where
+theorem σJ_hooks (a : ArchTcb) (hcb : 3 ≤ resetChunkBits) : RestHooks witAagS (σJ a) {nK} where
   mq := trivial
   bs := σJ_bs a
   qb := σJ_qb a
@@ -315,7 +315,6 @@ theorem σJ_hooks (a : ArchTcb) (hcb : 3 ≤ resetChunkBits) (hb : ∀ σp, Fram
     rcases k with ⟨-, rfl, -, -, rfl, -⟩ | ⟨-, rfl, -, -, rfl, -⟩ <;> decide
   hold s _ c h := σJ_hold h
   arch := σJ_arch_env a
-  batch := hb
   chunk := hcb
   replyGrant := Set.mem_univ _
 
