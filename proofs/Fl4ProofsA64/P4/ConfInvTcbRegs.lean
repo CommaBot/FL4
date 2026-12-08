@@ -89,11 +89,11 @@ theorem setTLSBase_rr (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv
 /-! ### `readRegisters` without `suspend` -/
 
 theorem mapM_getRegister_eq : ∀ (rs : List Register) (u : UserContext),
-    Fl4Spec.NonDet.mapM getRegister rs u = ({(rs.map u, u)}, False)
+    Fl4Spec.NonDet.mapM getRegister rs u = ({(rs.map u.userRegs, u)}, False)
   | [], _ => rfl
   | r :: rs, u => by
     unfold Fl4Spec.NonDet.mapM
-    rw [nd_bind_one' (show getRegister r u = ({(u r, u)}, False) from rfl), nd_bind_one' (mapM_getRegister_eq rs u)]
+    rw [nd_bind_one' (show getRegister r u = ({(u.userRegs r, u)}, False) from rfl), nd_bind_one' (mapM_getRegister_eq rs u)]
     rfl
 
 /-- `as_user` of a read-only computation leaves the state unchanged. -/
@@ -102,7 +102,7 @@ theorem asUser_read_eq {σ : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.kheap t
     asUser (Z := Unit) t f σ = ({(a, σ)}, False) := by
   unfold asUser
   show (Fl4Spec.NonDet.getsThe _ >>= _) σ = _
-  rw [nd_bind_one (getTcb_eq hk)]
+  rw [nd_bind_one (Fl4ProofsA64.P3.Notif.getTcb_eq hk)]
   show ((pure _ : Fl4Spec.NonDet (State Unit) UserContext) >>= _) σ = _
   rw [nd_pure_bind']
   show (Fl4Spec.NonDet.selectF _ >>= _) σ = _
@@ -122,7 +122,7 @@ theorem asUser_read_eq {σ : State Unit} {t : ObjRef} {x : Tcb} (hk : σ.kheap t
 theorem readRegisters_out {σ : State Unit} {src : ObjRef} {x : Tcb} {n : Word} {a : ArchCopyRegisterSets}
     (hk : σ.kheap src = some (.tcb x)) :
     ExceptT.run (invokeTcb (Z := Unit) (.readRegisters src false n a)) σ =
-      ({(Except.ok (((frame_registers ++ gp_registers).take (unat n)).map (archTcbContextGet x.tcbArch)), σ)}, False) := by
+      ({(Except.ok (((frame_registers ++ gp_registers).take (unat n)).map (archTcbContextGet x.tcbArch).userRegs), σ)}, False) := by
   unfold invokeTcb
   show NonDet.bind _ (fun a => NonDet.pure (Except.ok a)) σ = _
   have hm : (do
@@ -130,7 +130,7 @@ theorem readRegisters_out {σ : State Unit} {src : ObjRef} {x : Tcb} {n : Word} 
         let _self ← NonDet.gets fun s : State Unit => s.curThread
         let regs ← pure ((frame_registers ++ gp_registers).take (unat n))
         asUser src (NonDet.mapM getRegister regs) : SMonad Unit (List Data)) σ =
-      ({(((frame_registers ++ gp_registers).take (unat n)).map (archTcbContextGet x.tcbArch), σ)}, False) := by
+      ({(((frame_registers ++ gp_registers).take (unat n)).map (archTcbContextGet x.tcbArch).userRegs, σ)}, False) := by
     unfold NonDet.when
     rw [if_neg (by decide)]
     erw [nd_pure_bind']
