@@ -1,9 +1,9 @@
 /-
 P4 (DESIGN.md §9), confidentiality **C7-A3, stage S2b-wit: the witness of the unmap invocations** (policy `gD`, `PolicyWfNI`).
 
-`performPgInvUnmap_rr` on the pair `pC o` (`ConfArchAsidPool`), with a **mapped** capability argument at ASID `1`.
-**Scope:** the ASID table of `pC o` is empty, so `findVspaceForAsid` fails and `unmapPage` returns at once: the page-table walk is **not**
-exercised. The page-table witness is not in this file yet. No premises. No [J]/[P]/[W].
+`performPgInvUnmap_rr` and `performPtInvUnmap_rr` on the pair `pC o` (`ConfArchAsidPool`), with **mapped** capability arguments at ASID `1`.
+**Scope:** the ASID table of `pC o` is empty, so `findVspaceForAsid` fails and `unmapPage` / `unmapPageTable` return at once: the page-table
+walk is **not** exercised. The page-table arm still clears the 512 entries of the table at `pX`. No premises. No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfArchUnmapPtInv
 import Fl4ProofsA64.P4.ConfWitArchCtl
@@ -132,6 +132,37 @@ theorem clear_ex : ∀ (xs : List ObjRef), (∀ w ∈ xs, isAligned w pteBits �
       (ptUpd pt (tableIndex .normalPtT a) .invalidPTE) (by simp [updK]) (by cases pt <;> simpa [ptUpd, ptType] using hty)
     refine ⟨s', ⟨((), _), st, h'⟩, fun q hq => (k' q hq).trans ?_⟩
     simp [updK, Function.update_of_ne hq]
+
+theorem ptUnmap_ex (o : Notification) (ho : o = nIdle ∨ o = nAct) :
+    NEatP (performPtInvUnmap tCap (4, [true]) : SMonad DetExt Unit) (pC o) (fun x => x.2.kheap 0 = (pC o).kheap 0) := by
+  have al : isAligned pX (ptBits .normalPtT) := by unfold isAligned pX ptBits tableSize ptTranslationBits pteBits wordSizeBits; simp
+  obtain ⟨s1, h1, k1⟩ := clear_ex _ (fun w hw => ⟨pt_slots_aligned hw, slots_tableBase al hw⟩) (pC o) ptZ (pC_kX o) rfl
+  obtain ⟨⟨u, s2⟩, h2⟩ := dm_ex (cleanCacheRange_PoUImpl pX (pX + mask (ptBits .normalPtT)) (addrFromPPtr pX)) s1
+  obtain ⟨mr, e2⟩ := doMachineOp_lift_rest _ h2
+  have k2 : ∀ q, q ≠ pX → s2.kheap q = (pC o).kheap q := fun q hq => by
+    have : s2.kheap = s1.kheap := by rw [show s2 = restSet s1 mr from e2]; rfl
+    rw [this]; exact k1 q hq
+  have k4 : s2.kheap 4 = some (.cnode 1 cs4) := (k2 4 (by decide)).trans (pC_k4 o)
+  have g : (capPT, s2) ∈ ((getCap (4, [true]) : SMonad DetExt Cap) s2).1 := getCap_cn_memD k4 cs4_wf (by simp [cs4])
+  obtain ⟨s3, h3, k3⟩ := slot_ex k4 (updateMapData capPT.theArchCap none)
+  unfold performPtInvUnmap
+  refine NEatP.bind_of () (pC o) ⟨rfl, rfl⟩ ?_
+  dsimp only [tCap, ArchCap.acapMapData, ArchCap.acapObj, ArchCap.acapPtType]
+  refine NEatP.bind_of pX (pC o) (Set.mem_singleton _) ?_
+  refine NEatP.bind_of () (pC o) (unmapPageTable_none (pC_asid o ho) _ _) ?_
+  refine NEatP.bind_of _ (pC o) (Set.mem_singleton _) ?_
+  refine NEatP.bind_of () s1 h1 (NEatP.bind_of () s2 h2 ?_)
+  refine NEatP.bind_of capPT.theArchCap s2 ⟨(capPT, s2), g, rfl⟩ ?_
+  exact ⟨_, h3, k3.trans (k2 0 (by decide))⟩
+
+/-- **`performPtInvUnmap_rr` at `DetExt`**: a mapped page-table capability at ASID `1`; the 512 entries at `pX` are cleared. -/
+theorem ptUnmap_witness : UnmapWit (performPtInvUnmap tCap (4, [true]) : SMonad DetExt Unit) :=
+  unmapWit_of (performPtInvUnmap_rr aagP ExL.lo tCap (4, [true]))
+    (fun o ho => ⟨canRead_of_owned (by simp [aagP, wAag]), fun a v h => by
+      obtain ⟨rfl, -⟩ := Prod.mk.inj (Option.some.inj h)
+      refine ⟨pC_unmapOk o ho, canRead_of_owned (by simp [aagP, wAag, tCap, ArchCap.acapObj, pX]), ?_⟩
+      show isAligned pX (ptBits .normalPtT)
+      unfold isAligned pX ptBits tableSize ptTranslationBits pteBits wordSizeBits; simp⟩) ptUnmap_ex
 
 end
 
