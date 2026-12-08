@@ -2914,6 +2914,7 @@ import Fl4ProofsA64.P4.ConfReplyRemove
 import Fl4ProofsA64.P4.ConfReplySc
 import Fl4ProofsA64.P4.ConfWitReplySc
 import Fl4ProofsA64.P4.ConfFaultReply
+import Fl4ProofsA64.P4.ConfWitFaultReply
 import Fl4ProofsA64.P4.ConfWitReplyRecv
 import Fl4ProofsA64.P4.ConfReplyTop
 import Fl4ProofsA64.P4.ConfReplyRecv
