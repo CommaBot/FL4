@@ -135,7 +135,7 @@ theorem pageUnmap_step [VsMachP] {σ : State Z} (hp : PasRefined aag σ) (hal : 
   obtain ⟨⟨c0, s3⟩, hg, hr⟩ := bind_mem h3
   obtain ⟨hc0, e0⟩ := getCap_memC hg
   have hold : capsOfState s1 ctSlot = some (.archObjectCap (.pageCap dev base R mt sz (some (asid, vaddr)))) := by
-    rw [P1.ks.2.2 ctSlot]; exact hcap
+    rw [P1.ks.2.2.1 ctSlot]; exact hcap
   have hc0' : c0 = .archObjectCap (.pageCap dev base R mt sz (some (asid, vaddr))) := by
     rw [hold] at hc0; exact (Option.some.inj hc0).symm
   have e3 := pure_mem hr
