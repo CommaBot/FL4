@@ -6,7 +6,7 @@ The write is the first step of these entries (`fl4SyscallFaultIP`), so every pre
 `IpcInvA`, `VfhSpecA` (the heap proofs of `AcWitFault`, with the root TCB's arch free), `SigInv witAagS ∅` (from `Unb`; no notification).
 Policy `witAagS` of `AcWitFault`. Entries: `sys n .sysYield` (`handleYield` is a charge-frame step, keeps `Unb`), `unk n` (`unknownSyscall`: the
 fault of the current thread, whose fault-handler slot is null, so it only sets the thread inactive), `trap v` (same, `unknownSyscall`/`userLevelFault`).
-Named premises: `OpaqueWX` and `FpuBankP` (the FPU register-bank laws of the opaque machine operations, an assumption of `kernelEntrySys_integrity`).
+Named premise: `OpaqueWX` (`FpuBankP` is an instance derived from `X86HwP`).
 **Limit:** as `AcWitFault`: `σw` has no endpoint, notification, untyped or arch object, and the policy gives every object to the subject. The syscall
 witnessed is `Yield`; the other ten syscalls are not run on this state (they need a state holding the caps they decode).
 -/
@@ -415,7 +415,7 @@ theorem fipEv_iv [X86HwP] (hc : WClockX) :
 
 open fl4_core Fl4Proofs.P1 in
 /-- **`kernelEntrySys_integrity` is not vacuous** (module docstring), at `Yield`. -/
-theorem wit_sys_integrity (O : OpaqueWX) [FpuBankP] {S : Type} {st : machine.Store S} [LawfulStore st] {A : Type} (n : I64)
+theorem wit_sys_integrity (O : OpaqueWX) {S : Type} {st : machine.Store S} [LawfulStore st] {A : Type} (n : I64)
     (s : S) :
     witAagS.PolicyWf ∧ PasRefined witAagS σw ∧ (witAagS.subject, Auth.control, false) ∉ witAagS.policy ∧
       EntryIntegrityX (st := st) (A := A) witAagS (S3Ev.sys n .sysYield) s σw := by
@@ -427,7 +427,7 @@ theorem wit_sys_integrity (O : OpaqueWX) [FpuBankP] {S : Type} {st : machine.Sto
 
 open fl4_core Fl4Proofs.P1 in
 /-- **`kernelEntryFipEv_integrity` is not vacuous** at the unknown-syscall entry. -/
-theorem wit_unk_integrity (O : OpaqueWX) [FpuBankP] {S : Type} {st : machine.Store S} [LawfulStore st] {A : Type} (n : I64)
+theorem wit_unk_integrity (O : OpaqueWX) {S : Type} {st : machine.Store S} [LawfulStore st] {A : Type} (n : I64)
     (s : S) :
     witAagS.PolicyWf ∧ PasRefined witAagS σw ∧ (witAagS.subject, Auth.control, false) ∉ witAagS.policy ∧
       EntryIntegrityX (st := st) (A := A) witAagS (S3Ev.unk n) s σw := by
@@ -439,7 +439,7 @@ theorem wit_unk_integrity (O : OpaqueWX) [FpuBankP] {S : Type} {st : machine.Sto
 
 open fl4_core Fl4Proofs.P1 in
 /-- **`kernelEntryFipEv_integrity` is not vacuous** at the trap entry. -/
-theorem wit_trap_integrity (O : OpaqueWX) [FpuBankP] {S : Type} {st : machine.Store S} [LawfulStore st] {A : Type} (v : U64)
+theorem wit_trap_integrity (O : OpaqueWX) {S : Type} {st : machine.Store S} [LawfulStore st] {A : Type} (v : U64)
     (s : S) :
     witAagS.PolicyWf ∧ PasRefined witAagS σw ∧ (witAagS.subject, Auth.control, false) ∉ witAagS.policy ∧
       EntryIntegrityX (st := st) (A := A) witAagS (S3Ev.trap v) s σw := by
