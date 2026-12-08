@@ -237,6 +237,55 @@ theorem schedContextBindTcb_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI :
   · rw [if_neg hS, if_neg (fun h => hS (iff.2 h))]
     exact mid
 
+
+/-! ### The scheduling-context arm of `threadControlSched` -/
+
+/-- The `sc` stage of `threadControlSched` (`invokeTcb`): unbind the thread's context (`some none`), bind a given one (`some (some scp)`), or nothing. -/
+def scArm (target : ObjRef) (sc : Option (Option ObjRef)) : SMonad DetExt Unit :=
+  NonDet.maybeM (fun scopt =>
+    match scopt with
+    | none => do
+        let scPtrOpt ← getTcbObjRef Tcb.tcbSchedContext target
+        let scPtr ← NonDet.assertOpt scPtrOpt
+        schedContextUnbindTcb scPtr
+    | some scPtr => schedContextBindTcb scPtr target) sc
+
+/-- The unary precondition of the `sc` stage. -/
+def ScArmPre (aag : PASA L) (target : ObjRef) : Option (Option ObjRef) → State DetExt → Prop
+  | none => fun _ => True
+  | some none => fun σ => ∃ x scp, σ.kheap target = some (.tcb x) ∧ x.tcbSchedContext = some scp ∧ aag.canRead scp ∧ ScuPre aag scp σ
+  | some (some scp) => fun σ => aag.canRead scp ∧ ScbPre scp target σ
+
+theorem scArm_unb_eq {σ : State DetExt} {target scp : ObjRef} {x : Tcb} (hk : σ.kheap target = some (.tcb x))
+    (hxs : x.tcbSchedContext = some scp) : scArm target (some none) σ = schedContextUnbindTcb (Z := DetExt) scp σ := by
+  unfold scArm
+  simp only [NonDet.maybeM]
+  rw [nd_bind_one (getTcbObjRef_eq hk), hxs]
+  rw [nd_bind_one (show NonDet.assertOpt (some scp) σ = ({(scp, σ)}, False) from rfl)]
+
+/-- **The `sc` stage respects the equivalences.** [P] `aag.canRead target` (the thread cap's `control`); the rest is in `ScArmPre`. -/
+theorem scArm_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    {target : ObjRef} (hr : aag.canRead target) (sc : Option (Option ObjRef)) (hps : ScArmPre aag target sc s) (hpt : ScArmPre aag target sc t)
+    {x y : Unit × State DetExt} (hx : x ∈ ((scArm target sc : SMonad DetExt Unit) s).1) (hy : y ∈ ((scArm target sc : SMonad DetExt Unit) t).1) :
+    ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  match sc, hps, hpt with
+  | none, _, _ =>
+    unfold scArm at hx hy
+    simp only [NonDet.maybeM] at hx hy
+    obtain rfl := Set.mem_singleton_iff.mp (show x ∈ ({((), s)} : Set (Unit × State DetExt)) from hx)
+    obtain rfl := Set.mem_singleton_iff.mp (show y ∈ ({((), t)} : Set (Unit × State DetExt)) from hy)
+    exact ⟨hI, hA⟩
+  | some none, ⟨xs, scp, hk, hxs, hsr, hu⟩, ⟨xt, scp', hk', hxt, hsr', hu'⟩ =>
+    obtain rfl := tcb_same hI hA hr hk hk'
+    obtain rfl : scp = scp' := Option.some.inj (hxs.symm.trans hxt)
+    rw [scArm_unb_eq hk hxs] at hx
+    rw [scArm_unb_eq hk' hxs] at hy
+    exact schedContextUnbindTcb_rr aag l hI hA hsr hu hu' hx hy
+  | some (some scp), ⟨hsr, hb⟩, ⟨_, hb'⟩ =>
+    unfold scArm at hx hy
+    simp only [NonDet.maybeM] at hx hy
+    exact schedContextBindTcb_rr aag l hI hA hr hsr hb hb' hx hy
+
 end
 
 end Fl4ProofsA64.P4
