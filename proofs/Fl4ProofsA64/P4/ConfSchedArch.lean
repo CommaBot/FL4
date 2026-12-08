@@ -329,6 +329,135 @@ theorem switchLocalFpuOwner_none_eval {σ : State DetExt} {x : Unit × State Det
     rw [hx, hkh, hy4s, hmr2, e3, hσ1]
     simp [fpuOff, fpuKh, ho, hk0, fpuTcb]
 
+theorem fpuKh_other (σ : State DetExt) {x : ObjRef} (ho : σ.archState.armCurrentFpuOwner ≠ some x) : fpuKh σ x = σ.kheap x := by
+  unfold fpuKh
+  cases hA : σ.archState.armCurrentFpuOwner with
+  | none => rfl
+  | some a =>
+    have hne : x ≠ a := fun e => ho (by rw [hA, e])
+    rcases hk : σ.kheap a with _ | ko
+    · simp [hk]
+    · cases ko <;> simp [hk, Function.update_of_ne hne]
+
+theorem fpuKh_owner (σ : State DetExt) {x : ObjRef} (ho : σ.archState.armCurrentFpuOwner = some x) :
+    fpuKh σ x = match σ.kheap x with
+      | some (.tcb tcb) => some (.tcb (fpuTcb σ.machineState.fpuState tcb))
+      | _ => σ.kheap x := by
+  unfold fpuKh
+  cases hA : σ.archState.armCurrentFpuOwner with
+  | none => rw [hA] at ho; cases ho
+  | some a =>
+    rw [hA] at ho
+    obtain rfl : a = x := Option.some.inj ho
+    rcases hk : σ.kheap a with _ | ko
+    · simp [hk]
+    · cases ko <;> simp [hk]
+
+theorem fpuKh_cases (σ : State DetExt) (p : ObjRef) :
+    fpuKh σ p = σ.kheap p ∨ ∃ tcb tcb', σ.kheap p = some (.tcb tcb) ∧ fpuKh σ p = some (.tcb tcb') := by
+  by_cases ho : σ.archState.armCurrentFpuOwner = some p
+  · rw [fpuKh_owner σ ho]
+    rcases hk : σ.kheap p with _ | ko
+    · exact Or.inl rfl
+    · cases ko <;> first | exact Or.inl rfl | exact Or.inr ⟨_, _, rfl, rfl⟩
+  · exact Or.inl (fpuKh_other σ ho)
+
+theorem vcpuAt_fpuOff (σ : State DetExt) (mr : MachineStateRest) (x : ObjRef) : vcpuAt (fpuOff σ mr) x = vcpuAt σ x := by
+  rcases fpuKh_cases σ x with h | ⟨tcb, tcb', h1, h2⟩
+  · simp [vcpuAt, fpuOff, h]
+  · simp [vcpuAt, fpuOff, h1, h2]
+
+theorem asidPoolOf_fpuOff (σ : State DetExt) (mr : MachineStateRest) (x : ObjRef) : asidPoolOf (fpuOff σ mr) x = asidPoolOf σ x := by
+  rcases fpuKh_cases σ x with h | ⟨tcb, tcb', h1, h2⟩
+  · simp [asidPoolOf, fpuOff, h]
+  · simp [asidPoolOf, fpuOff, h1, h2]
+
+theorem hwVcpuOf_fpuOff (σ : State DetExt) (mr : MachineStateRest) (x : ObjRef) : hwVcpuOf (fpuOff σ mr) x = hwVcpuOf σ x := by
+  unfold hwVcpuOf
+  rw [vcpuAt_fpuOff]
+  rfl
+
+namespace StatesEquivFor
+
+variable {P : ObjRef → Prop} {Q : Irq → Prop} {R : Asid → Prop} {S : Domain → Prop} {s t : State DetExt}
+
+/-- The FPU owners agree on the observed objects (`EquivFpu`), and then so do the rewritten heaps. -/
+theorem fpuKh_eq (h : StatesEquivFor P Q R S s t) {x : ObjRef} (hx : P x) : fpuKh s x = fpuKh t x := by
+  have hf := h.fpu x hx
+  have hk := h.kheap x hx
+  by_cases hs : s.archState.armCurrentFpuOwner = some x
+  · have ht : t.archState.armCurrentFpuOwner = some x := by
+      by_contra ht
+      simp [hwFpuOf, hs, ht] at hf
+    have hfs : s.machineState.fpuState = t.machineState.fpuState := by
+      simp [hwFpuOf, hs, ht] at hf
+      exact hf.1
+    rw [fpuKh_owner s hs, fpuKh_owner t ht]
+    simp only [] at hk
+    rw [hk, hfs]
+  · have ht : ¬ t.archState.armCurrentFpuOwner = some x := by
+      intro ht
+      simp [hwFpuOf, hs, ht] at hf
+    rw [fpuKh_other s hs, fpuKh_other t ht]
+    exact hk
+
+/-- **`switchLocalFpuOwner none`** in both runs: no equivalence is disturbed (the former owner is observed in both runs and rewritten
+identically, or it is unobserved in both, and afterwards nobody owns the FPU). -/
+theorem fpuOff (h : StatesEquivFor P Q R S s t) (mr mr' : MachineStateRest) :
+    StatesEquivFor P Q R S (Fl4ProofsA64.P4.fpuOff s mr) (Fl4ProofsA64.P4.fpuOff t mr') where
+  kheap := fun x hx => fpuKh_eq h hx
+  machine := h.machine
+  cdt := h.cdt
+  cdtList := h.cdtList
+  isOriginal := h.isOriginal
+  irqStates := h.irqStates
+  irqNode := h.irqNode
+  readyQueues := h.readyQueues
+  asids := fun a ha hr => by
+    obtain ⟨e1, e2⟩ := h.asids a ha hr
+    refine ⟨e1, fun p hp => ?_⟩
+    have := e2 p hp
+    simp only [asidPoolOf_fpuOff]
+    exact this
+  hyp := fun x hx => by
+    obtain ⟨e1, e2, e3⟩ := h.hyp x hx
+    exact ⟨e1, e2, by rw [hwVcpuOf_fpuOff, hwVcpuOf_fpuOff]; exact e3⟩
+  fpu := fun x _ => by simp [hwFpuOf, Fl4ProofsA64.P4.fpuOff]
+  releaseQueue := h.releaseQueue
+
+end StatesEquivFor
+
+theorem ReadsEquiv.fpuOff {aag : PASA L} {s t : State DetExt} (h : ReadsEquiv aag s t) (mr mr' : MachineStateRest) :
+    ReadsEquiv aag (fpuOff s mr) (fpuOff t mr') :=
+  { h with states := fun d hd => StatesEquivFor.fpuOff (h.states d hd) mr mr' }
+
+theorem AffectsEquiv.fpuOff {aag : PASA L} {l : L} {s t : State DetExt} (h : AffectsEquiv aag l s t) (mr mr' : MachineStateRest) :
+    AffectsEquiv aag l (fpuOff s mr) (fpuOff t mr') := fun hc => StatesEquivFor.fpuOff (h hc) mr mr'
+
+theorem archPrepareNextDomain_eval {σ : State DetExt} (hc : σ.archState.armCurrentVcpu = none) {x : Unit × State DetExt}
+    (h : x ∈ ((archPrepareNextDomain : SMonad DetExt Unit) σ).1) : ∃ mr, x = ((), fpuOff σ mr) := by
+  unfold archPrepareNextDomain at h
+  obtain ⟨y1, hy1, h1⟩ := bind_mem h
+  have e1 : y1 = ((), σ) := by
+    unfold vcpuFlush at hy1
+    obtain ⟨y, hy, h2⟩ := bind_mem hy1
+    have e : y = (σ.archState.armCurrentVcpu, σ) := hy
+    subst e
+    rcases when_memS h2 with ⟨hc', -⟩ | ⟨-, e'⟩
+    · exact absurd hc hc'
+    · exact e'
+  subst e1
+  exact switchLocalFpuOwner_none_eval h1
+
+/-- **`archPrepareNextDomain`** respects `ReadsEquiv` (**[S]**: no VCPU is current). No other premise. -/
+theorem archPrepareNextDomain_rr (aag : PASA L) (l : L) :
+    ReadsRespects aag l (fun σ : State DetExt => σ.archState.armCurrentVcpu = none) (archPrepareNextDomain : SMonad DetExt Unit) := by
+  intro s t hI hA hs ht p hp q hq
+  obtain ⟨mr, ep⟩ := archPrepareNextDomain_eval hs hp
+  obtain ⟨mr', eq⟩ := archPrepareNextDomain_eval ht hq
+  rw [ep, eq]
+  exact ⟨rfl, hI.fpuOff mr mr', hA.fpuOff mr mr'⟩
+
 end
 
 end Fl4ProofsA64.P4
