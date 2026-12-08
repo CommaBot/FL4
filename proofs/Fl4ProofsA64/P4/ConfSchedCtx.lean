@@ -214,5 +214,51 @@ theorem ScEx.getRefillHead (p : ObjRef) : ScEx p (getRefillHead p : SMonad DetEx
 theorem ScEx.getRefillTail (p : ObjRef) : ScEx p (getRefillTail p : SMonad DetExt Refill) :=
   ScEx.getsThe (fun sc => if sc.scRefills = [] then none else some (refillTl sc)) fun _ _ _ hk => readRefillTail_eq hk
 
+theorem ScEx.ite {α : Type} {p : ObjRef} {c : Prop} {d : Decidable c} {m1 m2 : SMonad DetExt α} (h1 : ScEx p m1) (h2 : ScEx p m2) :
+    ScEx p (@ite _ c d m1 m2) := by
+  by_cases hc : c
+  · rw [if_pos hc]; exact h1
+  · rw [if_neg hc]; exact h2
+
+macro "scx" : tactic => `(tactic| repeat (first
+  | exact ScEx.pure _ _ | exact ScEx.get _ | exact ScEx.update _ _ | exact ScEx.assert _ _
+  | exact ScEx.getRefillHead _ | exact ScEx.getRefillTail _
+  | (refine ScEx.bind ?_ (fun _ => ?_)) | (refine ScEx.when ?_ _) | (refine ScEx.ite ?_ ?_)))
+
+theorem headRefillOverrun_eq {σ : State DetExt} {p : ObjRef} {sc : SchedContext} {n : Nat} (u : Ticks)
+    (hk : σ.kheap p = some (.schedContext sc n)) :
+    headRefillOverrun (Z := DetExt) p u σ =
+      if sc.scRefills = [] then none else some (decide ((refillHd sc).rAmount ≤ u ∧ (refillHd sc).rTime < MAX_RELEASE_TIME)) := by
+  unfold headRefillOverrun
+  simp only [Bind.bind, ReaderT.bind, Option.bind, readRefillHead_eq hk]
+  by_cases hr : sc.scRefills = [] <;> simp [hr, Lookup.oreturn]
+
+theorem refillHeadInsufficient_eq {σ : State DetExt} {p : ObjRef} {sc : SchedContext} {n : Nat}
+    (hk : σ.kheap p = some (.schedContext sc n)) :
+    refillHeadInsufficient (Z := DetExt) p σ = if sc.scRefills = [] then none else some (decide ((refillHd sc).rAmount < MIN_BUDGET)) := by
+  unfold refillHeadInsufficient
+  simp only [Bind.bind, ReaderT.bind, Option.bind, readRefillHead_eq hk]
+  by_cases hr : sc.scRefills = [] <;> simp [hr, Lookup.oreturn]
+
+theorem scEx_refillPopHead (p : ObjRef) : ScEx p (refillPopHead p : SMonad DetExt Refill) := by
+  unfold refillPopHead; scx
+
+theorem scEx_updateRefillHd (p : ObjRef) (f : Refill → Refill) : ScEx p (updateRefillHd p f : SMonad DetExt Unit) := by
+  unfold updateRefillHd; scx
+
+theorem scEx_updateRefillTl (p : ObjRef) (f : Refill → Refill) : ScEx p (updateRefillTl p f : SMonad DetExt Unit) := by
+  unfold updateRefillTl; scx
+
+theorem scEx_mergeNonoverlappingHeadRefill (p : ObjRef) : ScEx p (mergeNonoverlappingHeadRefill p : SMonad DetExt Unit) := by
+  unfold mergeNonoverlappingHeadRefill
+  exact (scEx_refillPopHead p).bind fun _ => (scEx_updateRefillHd p _).bind fun _ => scEx_updateRefillHd p _
+
+theorem scEx_headInsufficientLoop (p : ObjRef) : ScEx p (headInsufficientLoop p : SMonad DetExt Unit) := by
+  unfold headInsufficientLoop
+  refine ScEx.whileLoop (fun _ sc => the (if sc.scRefills = [] then none else some (decide ((refillHd sc).rAmount < MIN_BUDGET))) = true) ?_
+    (fun _ => scEx_mergeNonoverlappingHeadRefill p) ()
+  intro a σ sc n hk
+  rw [refillHeadInsufficient_eq hk]
+
 end
 end Fl4ProofsA64.P4
