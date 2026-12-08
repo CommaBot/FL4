@@ -54,7 +54,6 @@ theorem AffectsEquiv.setFW' {L : Type} {aag : PASA L} {l : L} {s t : State DetEx
   fun hc => StatesEquivFor.setFW' (h hc) ts
 
 theorem kdW_dom (b : Bool) : isCurDomainExpired (kdW b) = false := by simp [isCurDomainExpired, kdW, setFW, maxTime_ne]
-
 theorem kdW_suff (b : Bool) : readScRefillSufficient (Z := DetExt) 7 0 (kdW b) = some true := by
   have hk7 : (kdW b).kheap 7 = some (.schedContext scL 0) := sS_k7 b
   unfold readScRefillSufficient
@@ -162,8 +161,6 @@ theorem uts_rev (σ : State DetExt) : ((), tsF σ) ∈ ((updateTimeStamp : SMona
       | (simp [tsF, tsArgs, clkSet, hnd]; done)
 
 
-/-! ### The event stage: `handleEvent .interrupt` on `kcW b` -/
-
 /-- The state after the event: only the IRQ counter moved. -/
 def s1W (b : Bool) : State DetExt := irqSet (kdW b) ((kdW b).machineState.irqState + 1)
 
@@ -224,7 +221,6 @@ theorem ev_kcW (b : Bool) (x : Except Unit Unit × State DetExt) :
 
 theorem s1W_rq (b : Bool) : (s1W b).releaseQueue = [] := rfl
 theorem s1W_rp (b : Bool) : (s1W b).reprogramTimer = false := rfl
-
 theorem s1W_dom (b : Bool) : isCurDomainExpired (s1W b) = false := kdW_dom b
 
 theorem awaken_s1W (b : Bool) (a : Unit × State DetExt) : a ∈ ((awaken : SMonad DetExt Unit) (s1W b)).1 ↔ a = ((), s1W b) := by
@@ -363,17 +359,12 @@ theorem act_s1W (b : Bool) (x : Unit × State DetExt) : x ∈ ((activateThread :
       rfl
 
 
-/-! ### The premises of `callKernel_rr` on the exits, and the witness -/
-
 theorem kdW_equiv : ReadsEquiv wAagS (kdW true) (kdW false) ∧ AffectsEquiv wAagS ExL.lo (kdW true) (kdW false) :=
   ⟨sS_equiv.1.setFW' 1, sS_equiv.2.setFW' 1⟩
-
 theorem kcW_equiv : ReadsEquiv wAagS (kcW true) (kcW false) ∧ AffectsEquiv wAagS ExL.lo (kcW true) (kcW false) :=
   ⟨sS_equiv.1.setFW' 0, sS_equiv.2.setFW' 0⟩
-
 theorem s1W_equiv : ReadsEquiv wAagS (s1W true) (s1W false) ∧ AffectsEquiv wAagS ExL.lo (s1W true) (s1W false) :=
   ⟨kdW_equiv.1.irqSet rfl, kdW_equiv.2.irqSet _ _⟩
-
 theorem s1W_sa (b : Bool) : (s1W b).schedulerAction = .resumeCurThread := rfl
 
 theorem s1W_awInv (b : Bool) : AwInv wAagS ExL.lo (s1W b) where
@@ -385,7 +376,6 @@ theorem s1W_awInv (b : Bool) : AwInv wAagS ExL.lo (s1W b) where
   scRead := (sS_awInv b).scRead
 
 theorem s1W_chq (b : Bool) : ChQ wAagS ExL.lo (s1W b) := let h := chq_S b; ⟨h.dom, h.qdom, h.sw, h.fpu, h.idle⟩
-
 theorem s1W_sched (b : Bool) : schedulable 1 (s1W b) = true := sched1 (s1W_k1 b) (s1W_k7 b) (by rw [s1W_rq]; simp)
 
 theorem s1W_chk : ChkPre wAagS ExL.lo (s1W true) (s1W false) :=
@@ -435,15 +425,172 @@ theorem s1W_dd : wAagS.DomainsDistinct := fun d => by
   · exact ⟨ExL.hi, if_pos h⟩
   · exact ⟨ExL.lo, if_neg h⟩
 
+
+theorem kdW_k7 (b : Bool) : (kdW b).kheap 7 = some (.schedContext scL 0) := sS_k7 b
+theorem kdW_k1 (b : Bool) : (kdW b).kheap 1 = some (.tcb tLo) := sS_k1 b
+theorem scL_consumed : { scL with scConsumed := scL.scConsumed + 0 } = scL := by simp [scL, scT]
+
+theorem kdW_ho (b : Bool) (x : Ticks × State DetExt) : x ∈ ((handleOverrun 7 0 : SMonad DetExt Ticks) (kdW b)).1 ↔ x = (0, kdW b) := by
+  unfold handleOverrun
+  refine whileLoop_stop ?_
+  rw [headRefillOverrun_eq 0 (kdW_k7 b)]
+  simp [refillHd, scL, scT, the]
+  exact fun h => absurd h wt_pos
+
+theorem kdW_hi (b : Bool) (x : Unit × State DetExt) : x ∈ ((headInsufficientLoop 7 : SMonad DetExt Unit) (kdW b)).1 ↔ x = ((), kdW b) := by
+  unfold headInsufficientLoop
+  refine whileLoop_stop ?_
+  rw [refillHeadInsufficient_eq (kdW_k7 b)]
+  simp [refillHd, scL, scT, the, BitVec.lt_def]
+
+theorem kdW_rr (b : Bool) (x : Bool × State DetExt) : x ∈ ((isRoundRobin 7 : SMonad DetExt Bool) (kdW b)).1 → x = (false, kdW b) := by
+  intro hx
+  unfold isRoundRobin at hx
+  obtain ⟨y, hy, h2⟩ := bind_mem hx
+  obtain ⟨n, hk, hs⟩ := getSchedContext_mem hy
+  have hsc : y.1 = scL := (KernelObject.schedContext.inj (Option.some.inj (hk.symm.trans (kdW_k7 b)))).1
+  have e : x = (decide (y.1.scPeriod = 0), y.2) := pure_mem h2
+  rw [e, hs, hsc]
+  simp [scL, scT]
+
+theorem kdW_rb (b : Bool) (x : Unit × State DetExt) : x ∈ ((refillBudgetCheckAt 7 0 : SMonad DetExt Unit) (kdW b)).1 → x = ((), kdW b) := by
+  intro hx
+  unfold refillBudgetCheckAt at hx
+  obtain ⟨y1, hy1, h1⟩ := bind_mem hx
+  have e1 := kdW_rr b y1 hy1
+  rw [e1] at h1
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  have e2 : y2 = ((), kdW b) := by obtain ⟨hp, e⟩ : _ ∧ y2 = ((), kdW b) := hy2; exact e
+  rw [e2] at h2
+  obtain ⟨y3, hy3, h3⟩ := bind_mem h2
+  have e3 := (kdW_ho b y3).1 hy3
+  rw [e3] at h3
+  obtain ⟨y4, hy4, h4⟩ := bind_mem h3
+  obtain ⟨hh, hs4⟩ := getsThe_mem' hy4
+  dsimp only at h4 hs4
+  rw [hs4] at h4
+  obtain ⟨y5, hy5, h5⟩ := bind_mem h4
+  rcases when_memT hy5 with ⟨hc, -⟩ | ⟨-, e5⟩
+  · exact absurd hc.1 (by simp)
+  · rw [e5] at h5
+    exact (kdW_hi b x).1 h5
+
+theorem kdW_upd7 (b : Bool) : updK (kdW b) 7 (.schedContext scL 0) = kdW b := updK_same (kdW_k7 b)
+
+/-- The refill step of `chargeBudget` on the witness state changes nothing. -/
+theorem kdW_cbody (b : Bool) (x : Unit × State DetExt) : x ∈ ((chargeBody 7 0 : SMonad DetExt Unit) (kdW b)).1 → x = ((), kdW b) := by
+  intro hx
+  unfold chargeBody at hx
+  obtain ⟨y1, hy1, h1⟩ := bind_mem hx
+  have e1 := kdW_rr b y1 hy1
+  rw [e1] at h1
+  dsimp only at h1
+  rw [if_neg (by simp)] at h1
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  have e2 := kdW_rb b y2 hy2
+  rw [e2] at h2
+  rw [updateSchedContext_eq _ (kdW_k7 b), scL_consumed] at h2
+  rw [Set.mem_singleton_iff.mp h2, kdW_upd7 b]
+
+/-- **The prefix `chargeMid` of `chargeBudget` on the witness state** (nothing consumed, the budget sufficient) changes nothing. -/
+theorem kdW_cm (b : Bool) (x : Unit × State DetExt) : x ∈ ((chargeMid 0 : SMonad DetExt Unit) (kdW b)).1 → x = ((), kdW b) := by
+  intro hx
+  unfold chargeMid at hx
+  obtain ⟨y1, hy1, h1⟩ := bind_mem hx
+  have e1 : y1 = ((kdW b).curSc, kdW b) := hy1
+  rw [e1] at h1
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  have ex : x = ((), { y2.2 with consumedTime := 0 }) := h2
+  rcases when_memT hy2 with ⟨-, hm⟩ | ⟨hn, -⟩
+  · have := kdW_cbody b y2 (chargeBody_of hm)
+    rw [ex, this]
+    rfl
+  · exact absurd (not_not.mp hn) wt_idle
+
+
+theorem kdW_noto (b : Bool) : NoTimeoutPre true (kdW b) := by
+  intro _ sc n _ _ x hx _ c hc
+  have hk : (kdW b).kheap (kdW b).curThread = some (.tcb tLo) := kdW_k1 b
+  rw [hk] at hx
+  have hxe := (KernelObject.tcb.inj (Option.some.inj hx)).symm
+  have hcap : capsOfState (kdW b) (getTcbTimeoutHandlerPtr (kdW b).curThread) = some tLo.tcbTimeoutHandler := by
+    show (match (kdW b).kheap (kdW b).curThread with | some ko => capOf ko (tcbCnodeIndex 4) | none => none) = _
+    rw [hk]
+    exact tcbCnodeMap_field _ (by decide)
+  have := Option.some.inj (hcap.symm.trans hc)
+  rw [← this]
+  simp [tLo, tcbF, defaultTcb, isEpCap]
+
+theorem kdW_post (b : Bool) : PostponePre wAagS ExL.lo (kdW b) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro sc n tp hk hs
+    rw [show (kdW b).curSc = 7 from rfl, kdW_k7] at hk
+    have := (KernelObject.schedContext.inj (Option.some.inj hk)).1
+    rw [← this] at hs
+    obtain rfl : tp = 1 := (Option.some.inj hs).symm
+    exact canRead_lo (Or.inl rfl)
+  · show List.Pairwise _ (kdW b).releaseQueue
+    exact List.Pairwise.nil
+  · intro y sc h
+    have h' : (getTcb y (kdW b)).bind (fun a => some a.tcbSchedContext) = some (some sc) := h
+    cases hg : getTcb y (kdW b) with
+    | none => simp [hg] at h'
+    | some x =>
+      simp [hg] at h'
+      rcases sS_tcb (getTcb_kheapZ hg) with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · obtain rfl : sc = 7 := (Option.some.inj h').symm
+        exact ⟨fun _ => canRead_lo (Or.inr rfl), fun ha => ⟨ha.1, by
+          have h2 := ha.2
+          rw [lo_obj (Or.inl rfl)] at h2
+          show SubjectReads _ _ (wAagS.objAbs 7)
+          rw [lo_obj (Or.inr rfl)]
+          exact h2⟩⟩
+      · obtain rfl : sc = 8 := (Option.some.inj h').symm
+        exact ⟨fun h => absurd h not_read3, fun ha => ⟨ha.1, by
+          have e : wAagS.objAbs 3 = wAagS.objAbs 8 := by simp [wAagS]
+          show SubjectReads _ _ (wAagS.objAbs 8)
+          rw [← e]
+          exact ha.2⟩⟩
+
+theorem kdW_cur (b : Bool) : CurPre wAagS (kdW b) where
+  hp := canRead_lo (Or.inr rfl)
+  hct := canRead_lo (Or.inl rfl)
+  hSc := ⟨scL, 0, kdW_k7 b⟩
+  hxt := ⟨tLo, kdW_k1 b⟩
+  hctsc := fun xt hxt sc hsc => by
+    rw [show (kdW b).curThread = 1 from rfl, kdW_k1] at hxt
+    obtain rfl := (KernelObject.tcb.inj (Option.some.inj hxt)).symm
+    obtain rfl : sc = 7 := (Option.some.inj hsc).symm
+    exact canRead_lo (Or.inr rfl)
+  hsw := fun p h => by rw [show (kdW b).schedulerAction = .resumeCurThread from rfl] at h; cases h
+  hscr := fun p x sc h => by rw [show (kdW b).schedulerAction = .resumeCurThread from rfl] at h; cases h
+
+theorem kdW_cbr (b : Bool) : CbrPre wAagS ExL.lo (kdW b) where
+  cur := kdW_cur b
+  pre u hu := by rw [kdW_cm b u hu]; exact ⟨kdW_noto b, kdW_post b⟩
+  post r hr := by
+    rw [(kdW_cb b r).1 hr]
+    exact ⟨canRead_lo (Or.inl rfl), fun xt hxt sc hsc => by
+      rw [show (kdW b).curThread = 1 from rfl, kdW_k1] at hxt
+      obtain rfl := (KernelObject.tcb.inj (Option.some.inj hxt)).symm
+      obtain rfl : sc = 7 := (Option.some.inj hsc).symm
+      exact canRead_lo (Or.inr rfl)⟩
+
+theorem kcW_hE : ERun wAagS ExL.lo (handleEvent .interrupt : PMonad DetExt Unit) (kcW true) (kcW false) :=
+  interrupt_rr wAagS ExL.lo kcW_equiv.1 kcW_equiv.2 (by rw [tsF_kcW]; exact kdW_cbr true)
+    (fun u hu => by rw [tsF_kcW, tsF_kcW] at hu; rw [kdW_cm false u hu]; exact kdW_post false)
+    (fun r hr r' hr' => by
+      rw [tsF_kcW] at hr hr'
+      rw [(kdW_cb true r).1 hr, (kdW_cb false r').1 hr']
+      refine ⟨?_, ?_, ?_, ?_⟩ <;> intro irq h <;> rw [kdW_gai0] at h <;> cases h)
+
 /-- **`callKernel .interrupt` on a real two-run pair** (policy `wAagS`, `PolicyWfNI`): the two pre-states are `ReadsEquiv` / `AffectsEquiv` and differ (the hidden context `8`); each run has the outcome `s1W b`;
 the outcomes are `ReadsEquiv` / `AffectsEquiv` (through `callKernel_rr`, its exit relation `KernOut.reads`) and differ. No free hook. -/
 theorem callKernel_interrupt_wit :
     kcW true ≠ kcW false ∧ ReadsEquiv wAagS (kcW true) (kcW false) ∧ AffectsEquiv wAagS ExL.lo (kcW true) (kcW false) ∧
     ∃ a ∈ ((callKernel .interrupt : SMonad DetExt Unit) (kcW true)).1, ∃ b ∈ ((callKernel .interrupt : SMonad DetExt Unit) (kcW false)).1,
       ReadsEquiv wAagS a.2 b.2 ∧ AffectsEquiv wAagS ExL.lo a.2 b.2 ∧ a.2 ≠ b.2 := by
-  have hE : ERun wAagS ExL.lo (handleEvent .interrupt : PMonad DetExt Unit) (kcW true) (kcW false) := fun x hx y hy => by
-    rw [(ev_kcW true _).1 hx, (ev_kcW false _).1 hy]
-    exact ⟨rfl, s1W_equiv.1, s1W_equiv.2⟩
+  have hE := kcW_hE
   have hP : ∀ s1 t1, (Except.error (), s1) ∈ ((handleEvent .interrupt : PMonad DetExt Unit) (kcW true)).1 →
       (Except.error (), t1) ∈ ((handleEvent .interrupt : PMonad DetExt Unit) (kcW false)).1 → PpPre wAagS ExL.lo s1 t1 :=
     fun s1 t1 h _ => by cases (Prod.mk.inj ((ev_kcW true _).1 h)).1
