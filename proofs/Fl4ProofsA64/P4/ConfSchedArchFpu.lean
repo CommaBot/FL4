@@ -276,6 +276,57 @@ theorem fpuPost_kheap (h : StatesEquivFor P Q R S s t) (hA : s.kheap a = some (.
   · simp only [fpuPost, if_neg cs, if_neg ct]
     exact h.kheap x hx
 
+theorem fpuPost_hw (h : StatesEquivFor P Q R S s t) (hA : s.kheap a = some (.tcb tA)) (hB : t.kheap b = some (.tcb tB))
+    (hP : a = b ∨ (¬ P a ∧ ¬ P b)) {x : ObjRef} (hx : P x) :
+    hwFpuOf (fpuPost s a tA mr) x = hwFpuOf (fpuPost t b tB mr') x := by
+  have hab : P a → a = b := fun hh => hP.elim id fun hh' => absurd hh hh'.1
+  by_cases e : a = x
+  · subst e
+    obtain rfl := hab hx
+    have hf := h.fpu a hx
+    by_cases cs : s.archState.armCurrentFpuOwner ≠ some a
+    · have ct : t.archState.armCurrentFpuOwner ≠ some a := fun ht => cs ((h.fpuOwn hx).2 ht)
+      have h0 : s.kheap a = t.kheap a := h.kheap a hx
+      rw [hA, hB] at h0
+      obtain rfl := KernelObject.tcb.inj (Option.some.inj h0)
+      simp [hwFpuOf, fpuPost, cs, ct]
+    · have hs := not_not.mp cs
+      have ht := (h.fpuOwn hx).1 hs
+      simp [hwFpuOf, hs, ht] at hf
+      simp [hwFpuOf, fpuPost, hs, ht, hf.1]
+  · have hba : P b → a = b := fun hh => hP.elim id fun hh' => absurd hh hh'.2
+    have e' : b ≠ x := fun e2 => e ((hba (by rw [e2]; exact hx)).trans e2)
+    simp [hwFpuOf, fpuPost, e, e']
+
+theorem hwVcpuOf_fpuPost (hk : s.kheap a = some (.tcb tA)) (x : ObjRef) : hwVcpuOf (fpuPost s a tA mr) x = hwVcpuOf s x := by
+  unfold hwVcpuOf
+  rw [vcpuAt_fpuPost hk]
+  rfl
+
+/-- **`lazyFpuRestore`'s FPU-enabled branch** in both runs, for a candidate that is the same observed thread or unobserved in both. -/
+theorem fpuPost (h : StatesEquivFor P Q R S s t) (hA : s.kheap a = some (.tcb tA)) (hB : t.kheap b = some (.tcb tB))
+    (hP : a = b ∨ (¬ P a ∧ ¬ P b)) :
+    StatesEquivFor P Q R S (Fl4ProofsA64.P4.fpuPost s a tA mr) (Fl4ProofsA64.P4.fpuPost t b tB mr') where
+  kheap := fun x hx => fpuPost_kheap h hA hB hP hx
+  machine := h.machine
+  cdt := h.cdt
+  cdtList := h.cdtList
+  isOriginal := h.isOriginal
+  irqStates := h.irqStates
+  irqNode := h.irqNode
+  readyQueues := h.readyQueues
+  asids := fun c hc hr => by
+    obtain ⟨e1, e2⟩ := h.asids c hc hr
+    refine ⟨e1, fun p hp => ?_⟩
+    have := e2 p hp
+    simp only [asidPoolOf_fpuPost hA, asidPoolOf_fpuPost hB]
+    exact this
+  hyp := fun x hx => by
+    obtain ⟨e1, e2, e3⟩ := h.hyp x hx
+    exact ⟨e1, e2, by rw [hwVcpuOf_fpuPost hA, hwVcpuOf_fpuPost hB]; exact e3⟩
+  fpu := fun x hx => fpuPost_hw h hA hB hP hx
+  releaseQueue := h.releaseQueue
+
 end StatesEquivFor
 
 end
