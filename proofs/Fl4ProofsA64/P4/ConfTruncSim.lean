@@ -67,8 +67,10 @@ theorem TS.assertOpt {α : Type} (o : Option α) : TS (NonDet.assertOpt o : NonD
 
 theorem TS.gets {α : Type} {f : State DetExt → α} {g : State Unit → α} (h : ∀ s, g (trunc s) = f s) : TS (NonDet.gets f) (NonDet.gets g) := by
   intro s a t hx
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Set.mem_singleton_iff.mp hx)
-  exact ⟨g (trunc s), (h s).symm, Set.mem_singleton _⟩
+  obtain ⟨ha, ht⟩ := Prod.mk.inj (Set.mem_singleton_iff.mp hx)
+  refine ⟨g (trunc s), ?_, ?_⟩
+  · rw [ha]; exact (h s).symm
+  · rw [ht]; exact Set.mem_singleton _
 
 theorem TS.getsThe {α : Type} {f : State DetExt → Option α} {g : State Unit → Option α} (h : ∀ s, g (trunc s) = f s) :
     TS (NonDet.getsThe f) (NonDet.getsThe g) := by
@@ -80,16 +82,16 @@ theorem TS.getsThe {α : Type} {f : State DetExt → Option α} {g : State Unit 
 theorem TS.modify {f : State DetExt → State DetExt} {g : State Unit → State Unit} (h : ∀ s, trunc (f s) = g (trunc s)) :
     TS (NonDet.modify f) (NonDet.modify g) := by
   intro s a t hx
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Set.mem_singleton_iff.mp hx)
-  exact ⟨(), rfl, by rw [h s]; exact Set.mem_singleton _⟩
+  obtain ⟨ha, ht⟩ := Prod.mk.inj (Set.mem_singleton_iff.mp hx)
+  exact ⟨(), ha, by rw [ht, h s]; exact Set.mem_singleton _⟩
 
 theorem TS.bind_get_put {f : State DetExt → State DetExt} {g : State Unit → State Unit} (h : ∀ s, trunc (f s) = g (trunc s)) :
     TS (NonDet.get >>= fun s => NonDet.put (f s)) (NonDet.get >>= fun s => NonDet.put (g s)) := by
   intro s a t hx
   obtain ⟨⟨s0, s1⟩, h1, h2⟩ := hx
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Set.mem_singleton_iff.mp h1)
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Set.mem_singleton_iff.mp h2)
-  exact ⟨(), rfl, ⟨(trunc s0, trunc s0), Set.mem_singleton _, by rw [h s0]; exact Set.mem_singleton _⟩⟩
+  obtain ⟨hs0, hs1⟩ := Prod.mk.inj (Set.mem_singleton_iff.mp h1)
+  obtain ⟨ha, ht⟩ := Prod.mk.inj (Set.mem_singleton_iff.mp h2)
+  exact ⟨(), ha, ⟨(trunc s, trunc s), Set.mem_singleton _, by rw [ht, hs0, h s]; exact Set.mem_singleton _⟩⟩
 
 theorem TS.selectF {α : Type} (S : Set α × Prop) : TS (NonDet.selectF S : NonDet (State DetExt) α) (NonDet.selectF S) := by
   intro s a t hx
