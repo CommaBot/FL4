@@ -3353,6 +3353,7 @@ import Fl4Proofs.P4.AcVsOps
 import Fl4Proofs.P4.AcVsShrink
 import Fl4Proofs.P4.AcVsUnmap
 import Fl4Proofs.P4.AcVsWalk
+import Fl4Proofs.P4.AcWitA
 import Fl4Proofs.P4.AcWitC
 import Fl4Proofs.P4.AcWitFault
 import Fl4Proofs.P4.AcWitIrq

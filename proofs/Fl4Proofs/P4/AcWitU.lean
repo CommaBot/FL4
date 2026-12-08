@@ -44,7 +44,9 @@ theorem witAagU_refined (σ : State Unit) : PasRefined witAagU σ where
 def cU : ObjRef := 0x200000#64
 def pU : ObjRef := 0x400000#64
 def csU : CnodeContents := fun l =>
-  if l = [false, false] then some (.untypedCap false pU 12 0) else if l.length = 2 then some .nullCap else none
+  if l = [false, false] then some (.untypedCap false pU 12 0)
+  else if l = [true, false] then some (.cnodeCap cU 2 [])
+  else if l = [true, true] then some (.archObjectCap (.pageCap false 0x600000#64 ∅ .vmNoMap .x64SmallPage none)) else if l.length = 2 then some .nullCap else none
 def σU : State Unit := { (initASt : State Unit) with kheap := Function.update initKheap cU (some (.cnode 2 csU)) }
 
 theorem csU_wf : wellFormedCnodeN 2 csU := by
@@ -52,7 +54,11 @@ theorem csU_wf : wellFormedCnodeN 2 csU := by
   ext l
   by_cases h : l = [false, false]
   · subst h; simp [csU]
-  · by_cases h2 : l.length = 2 <;> simp [csU, h, h2]
+  by_cases h1 : l = [true, false]
+  · subst h1; simp [csU]
+  by_cases h3 : l = [true, true]
+  · subst h3; simp [csU]
+  · by_cases h2 : l.length = 2 <;> simp [csU, h, h1, h3, h2]
 
 theorem σU_kheap : σU.kheap cU = some (.cnode 2 csU) := by simp [σU]
 
@@ -95,15 +101,15 @@ theorem lab1 : genInvocationType fl4_abi.label.UntypedRetype.bv = .untypedRetype
 
 def argsU : List Data := [2, 0, 0, 0, 1, 1]
 
-theorem run_bind_mapMEx_empty {slots : List CslotPtr} (h : ∀ sl ∈ slots, sl.1 = cU ∧ sl.2.length = 2 ∧ sl.2 ≠ [false, false])
+theorem run_bind_mapMEx_empty {slots : List CslotPtr} (h : ∀ sl ∈ slots, sl.1 = cU ∧ sl.2.length = 2 ∧ sl.2 ≠ [false, false] ∧ sl.2 ≠ [true, false] ∧ sl.2 ≠ [true, true])
     {β : Type} (f : Unit → SEMonad Unit β) :
     ((NonDetE.mapMEx (ensureEmpty (Z := Unit)) slots >>= f : SEMonad Unit β).run σU) = (f ()).run σU := by
   have e := Fl4Proofs.P3.mapMEx_ensureEmpty_run σU (fun _ => .nullCap) slots (fun sl hsl => by
-    obtain ⟨h1, h2, h3⟩ := h sl hsl
+    obtain ⟨h1, h2, h3, h4, h5⟩ := h sl hsl
     obtain ⟨o, l⟩ := sl
-    simp only at h1 h2 h3
+    simp only at h1 h2 h3 h4 h5
     subst h1
-    exact σU_getCap (by simp [csU, h3, h2]))
+    exact σU_getCap (by simp [csU, h5, h4, h3, h2]))
   rw [Fl4Proofs.P3.run_bind_ok (a := ()) (by rw [e]; simp)]
 
 def uiU : UntypedInvocation :=
