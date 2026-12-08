@@ -127,7 +127,6 @@ theorem doReplyTransfer_plain_out {p r d : ObjRef} {g : Bool} {σ : State Unit} 
   rw [hf]
   dsimp only
   rw [nd_bind_one hxe, nd_bind_one (setRun_eq hd2 hd2')]
-  simp only [nd_pure_bind']
   have hxr : xr = { x with tcbState := .inactive } := by
     have := d1.symm.trans hkr
     simp only [Option.some.injEq, KernelObject.tcb.injEq] at this
