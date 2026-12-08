@@ -121,6 +121,138 @@ theorem replyScStep_witSt {σ : State Unit} (S : WitSt σ) {p r d sc : ObjRef} {
   rw [et]
   exact S4.of_runSw' hd0 (witTcb_xfer wd _ 0)
 
+/-! ### W1: the state and the outcome -/
+
+/-- The context `7` of the replier `1`, with the Reply object `3` as its only stack entry. -/
+def scR : SchedContext := { scW 1 with scReplies := [3] }
+
+/-- The replier `1` holds the context `7` (stack `[3]`); the caller `5` is blocked on the Reply object `3`, which holds `7`. -/
+def rsS (o : Notification) : State Unit :=
+  curUpd (schedUpd (updK (updK (updK (jS (fRply o)) 3 (.reply { replyTcb := some 5, replySc := some 7 })) 7 (.schedContext scR 0)) 1
+    (.tcb { tcbF .running none with tcbSchedContext := some 7 })) .resumeCurThread) 1
+
+theorem rsS_witSt (o : Notification) (ho : o = nIdle ∨ o = nAct) : WitSt (rsS o) := by
+  have S := jS_witSt (fRply_ok o (ntfn_ok ho))
+  have S1 := S.upd 3 (ko := .reply { replyTcb := some 5, replySc := some 7 })
+    (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, by decide, (fun s h => by cases h; decide), (fun t h => by cases h; decide)⟩))))
+  have S2 := S1.upd 7 (ko := .schedContext scR 0)
+    (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨scR, 0, rfl, by decide, (fun t h => by cases h; decide),
+      (fun r hr => by simp only [scR, List.mem_singleton] at hr; subst hr; decide), rfl⟩))))))
+  have S3 := S2.upd 1 (ko := .tcb { tcbF .running none with tcbSchedContext := some 7 })
+    (Or.inr (Or.inl ⟨_, rfl, by decide, witTcb_sc (wt_run (fun _ h => nomatch h)) (by decide)⟩))
+  exact S3.of_eq rfl rfl rfl rfl
+
+section
+variable (o : Notification)
+
+theorem rsS_k1 : (rsS o).kheap 1 = some (.tcb { tcbF .running none with tcbSchedContext := some 7 }) := by
+  show (updK (updK (updK (jS (fRply o)) 3 _) 7 _) 1 _).kheap 1 = _
+  rw [updK_kheap, Function.update_self]
+
+theorem rsS_k3 : (rsS o).kheap 3 = some (.reply { replyTcb := some 5, replySc := some 7 }) := by
+  show (updK (updK (updK (jS (fRply o)) 3 _) 7 _) 1 _).kheap 3 = _
+  rw [updK_kheap, Function.update_of_ne (by decide), updK_kheap, Function.update_of_ne (by decide), updK_kheap, Function.update_self]
+
+theorem rsS_k7 : (rsS o).kheap 7 = some (.schedContext scR 0) := by
+  show (updK (updK (updK (jS (fRply o)) 3 _) 7 _) 1 _).kheap 7 = _
+  rw [updK_kheap, Function.update_of_ne (by decide), updK_kheap, Function.update_self]
+
+theorem rsS_k5 : (rsS o).kheap 5 = some (.tcb (tcbF (.blockedOnReply 3) none)) := by
+  show (updK (updK (updK (jS (fRply o)) 3 _) 7 _) 1 _).kheap 5 = _
+  rw [updK_kheap, Function.update_of_ne (by decide), updK_kheap, Function.update_of_ne (by decide), updK_kheap,
+    Function.update_of_ne (by decide)]
+  exact k5_of _
+
+theorem rsS_k0 : (rsS o).kheap 0 = some (.notification o) := by
+  show (updK (updK (updK (jS (fRply o)) 3 _) 7 _) 1 _).kheap 0 = _
+  rw [updK_kheap, Function.update_of_ne (by decide), updK_kheap, Function.update_of_ne (by decide), updK_kheap,
+    Function.update_of_ne (by decide)]
+  simp [jS_kheap, jK, fRply, fBase]
+
+theorem rsS_pin (q : ObjRef) : (∃ y n, (rsS o).kheap q = some (.schedContext y n) ∧ 3 ∈ y.scReplies) ↔ q = 7 := by
+  constructor
+  · rintro ⟨y, n, hk, hm⟩
+    by_contra hq
+    by_cases h1 : q = 1
+    · subst h1; rw [rsS_k1] at hk; cases hk
+    by_cases h3 : q = 3
+    · subst h3; rw [rsS_k3] at hk; cases hk
+    have e : (rsS o).kheap q = jK (fRply o) q := by
+      show (updK (updK (updK (jS (fRply o)) 3 _) 7 _) 1 _).kheap q = _
+      rw [updK_kheap, Function.update_of_ne h1, updK_kheap, Function.update_of_ne hq, updK_kheap, Function.update_of_ne h3]
+      rfl
+    rw [e] at hk
+    unfold jK at hk
+    split_ifs at hk <;> cases hk
+  · rintro rfl
+    exact ⟨scR, 0, rsS_k7 o, by simp [scR]⟩
+
+theorem rsS_head : ReplyScHead 1 3 5 7 false (rsS o) where
+  reply := ⟨_, rsS_k3 o, rfl, rfl⟩
+  caller := ⟨_, rsS_k5 o, rfl, rfl, rfl⟩
+  replier := ⟨_, rsS_k1 o⟩
+  ctx := ⟨scR, 0, [], rsS_k7 o, rfl, rfl, rfl, fun _ _ h => nomatch h⟩
+  pin := rsS_pin o
+  refillOk := fun c n hk => by
+    rw [rsS_k7] at hk
+    simp only [Option.some.injEq, KernelObject.schedContext.injEq] at hk
+    obtain ⟨rfl, -⟩ := hk
+    exact refill_scW 1 _
+  xfer := ⟨by decide, fun xs xr hs hr => by
+    rw [rsS_k1] at hs; rw [rsS_k5] at hr
+    cases hs; cases hr
+    exact ⟨rfl, by simp [ipcBufOfA, tcbF, defaultTcb], Or.inl rfl⟩⟩
+  quiet := fun _ h => by cases h
+  dcur := by show (5 : ObjRef) ≠ 1; decide
+
+end
+
+theorem rsS_equiv : ReadsEquiv (wAag gF ExL.lo) (rsS nIdle) (rsS nAct) ∧ AffectsEquiv (wAag gF ExL.lo) ExL.lo (rsS nIdle) (rsS nAct) := by
+  have P := jS_pair (fRply nIdle) pair_ne
+  have w1 := write2_equiv P.1 P.2.1 3 (NonArch.reply { replyTcb := some 5, replySc := some 7 })
+    (NonArch.reply { replyTcb := some 5, replySc := some 7 }) fun _ => rfl
+  have w2 := write2_equiv w1.1 w1.2 7 (NonArch.schedContext scR 0) (NonArch.schedContext scR 0) fun _ => rfl
+  have w3 := write2_equiv w2.1 w2.2 1 (NonArch.tcb { tcbF .running none with tcbSchedContext := some 7 })
+    (NonArch.tcb { tcbF .running none with tcbSchedContext := some 7 }) fun _ => rfl
+  exact ⟨(w3.1.schedUpd_same _).curUpd_same _, (w3.2.schedUpd_any _ _).curUpd_same _⟩
+
+/-- **The Reply that returns the scheduling context, in full** (one-label policy). -/
+def ReplyScOutcome : Prop :=
+  (∀ o, (o = nIdle ∨ o = nAct) → PasRefined (wAag gF ExL.lo) (rsS o) ∧ ReplyScHead 1 3 5 7 false (rsS o)) ∧
+  ReadsEquiv (wAag gF ExL.lo) (rsS nIdle) (rsS nAct) ∧ rsS nIdle ≠ rsS nAct ∧
+  ∃ s' t' : State Unit,
+    ((), s') ∈ (doReplyTransfer (Z := Unit) 1 3 false (rsS nIdle)).1 ∧ ((), t') ∈ (doReplyTransfer (Z := Unit) 1 3 false (rsS nAct)).1 ∧
+    ReadsEquiv (wAag gF ExL.lo) s' t' ∧ s'.kheap 0 = some (.notification nIdle) ∧ t'.kheap 0 = some (.notification nAct) ∧
+    PasRefined (wAag gF ExL.lo) s' ∧ PasRefined (wAag gF ExL.lo) t'
+
+theorem replySc_k0 (o : Notification) : (replyScStep (rsS o) 1 3 5 7 scR 0 []).kheap 0 = some (.notification o) := by
+  unfold replyScStep runSwStep replyScMid
+  rw [swStep_kheap, updK_kheap, Function.update_of_ne (by decide), updK_kheap, Function.update_of_ne (by decide),
+    unl_other (by decide) (by decide)]
+  unfold donStep
+  rw [updK_kheap, Function.update_of_ne (by decide), updK_kheap, Function.update_of_ne (by decide), donMid_kheap,
+    Function.update_of_ne (by decide), ush_other (by decide) (by decide) (fun _ _ h => nomatch h)]
+  exact rsS_k0 o
+
+theorem replySc_outcome : ReplyScOutcome := by
+  have D := rsS_equiv
+  have ms : ∀ o, ((), replyScOf (rsS o) 1 3 5 7) ∈ (doReplyTransfer (Z := Unit) 1 3 false (rsS o)).1 := fun o => by
+    rw [replyScOf_eq (rsS_k7 o) rfl, doReplyTransfer_sc_out (rsS_head o) (rsS_k7 o) rfl]; rfl
+  have post : ∀ o, (o = nIdle ∨ o = nAct) → PasRefined (wAag gF ExL.lo) (replyScOf (rsS o) 1 3 5 7) := fun o ho => by
+    rw [replyScOf_eq (rsS_k7 o) rfl]
+    exact wit_refined (replyScStep_witSt (rsS_witSt o ho) (rsS_head o) (rsS_k7 o) rfl)
+  have k0 : ∀ o, (replyScOf (rsS o) 1 3 5 7).kheap 0 = some (.notification o) := fun o => by
+    rw [replyScOf_eq (rsS_k7 o) rfl]; exact replySc_k0 o
+  refine ⟨fun o ho => ⟨wit_refined (rsS_witSt o ho), rsS_head o⟩, D.1, ?_, _, _, ms nIdle, ms nAct,
+    (replySc_reads_respects _ ExL.lo 1 3 5 7 false (gF_canRead (by decide)) (gF_canRead (by decide)) (gF_canRead (by decide))
+      _ _ D.1 D.2 (rsS_head nIdle) (rsS_head nAct) _ (ms nIdle) _ (ms nAct)).2.1,
+    k0 nIdle, k0 nAct, post nIdle (Or.inl rfl), post nAct (Or.inr rfl)⟩
+  intro h
+  have := congrArg (fun σ : State Unit => σ.kheap 0) h
+  rw [rsS_k0, rsS_k0] at this
+  simp only [Option.some.injEq, KernelObject.notification.injEq] at this
+  exact pair_ne this
+
 end
 
 end Fl4ProofsA64.P4
