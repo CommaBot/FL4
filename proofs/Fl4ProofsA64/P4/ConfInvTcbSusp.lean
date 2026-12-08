@@ -14,6 +14,7 @@ import Fl4ProofsA64.P4.ConfInvTcbRegs
 import Fl4ProofsA64.P4.ConfCancelIpc
 import Fl4ProofsA64.P4.ConfRelease
 import Fl4ProofsA64.P4.ConfIpcWait
+import Fl4ProofsA64.P4.ConfSc
 
 namespace Fl4ProofsA64.P4
 
@@ -134,6 +135,73 @@ theorem suspRest_some {σ : State Unit} {t scp : ObjRef} {x : Tcb} {c : SchedCon
   have kF : (updK (updK (susMid σ t x) scp (.schedContext { c with scYieldFrom := none } n)) t
       (.tcb { xa x with tcbYieldTo := none })).kheap t = some (.tcb { xa x with tcbYieldTo := none }) := by simp [updK]
   rw [setThreadState_block_eq kF rfl, blockStep_updK]
+
+/-! ### `reads_respects` -/
+
+theorem susMid_kt (σ : State Unit) (t : ObjRef) (x : Tcb) : (susMid σ t x).kheap t = some (.tcb (xa x)) := by
+  rw [susMid_kheap]; simp
+
+theorem susMid_equiv {aag : PASA L} {l : L} {s s' : State Unit} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
+    (t : ObjRef) (x : Tcb) :
+    ReadsEquiv aag (susMid s t x) (susMid s' t x) ∧ AffectsEquiv aag l (susMid s t x) (susMid s' t x) := by
+  have w := write2_equiv hI hA t (NonArch.tcb (xa x)) (NonArch.tcb (xa x)) (fun _ => rfl)
+  have r := rqMap_equiv w.1 w.2 (xa x).tcbDomain (xa x).tcbPriority (tcbSchedDequeue t)
+  unfold susMid
+  exact ⟨r.1.relDeq t _ _, r.2.relDeq t _ _⟩
+
+/-- `blockStep` with one new TCB on both sides. -/
+theorem blockStep_same {aag : PASA L} {l : L} {s s' : State Unit} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
+    (p : ObjRef) (z : Tcb) (ts : ThreadState) :
+    ReadsEquiv aag (blockStep s p z ts) (blockStep s' p z ts) ∧ AffectsEquiv aag l (blockStep s p z ts) (blockStep s' p z ts) := by
+  have w := write2_equiv hI hA p (NonArch.tcb { z with tcbState := ts }) (NonArch.tcb { z with tcbState := ts }) (fun _ => rfl)
+  unfold blockStep
+  rw [← hI.curThread, ← hI.schedulerAction]
+  split_ifs
+  · exact ⟨w.1.schedUpd_same _, w.2.schedUpd_any _ _⟩
+  · exact w
+
+/-- The state after `cancelIpc`: the thread's TCB, and the context its `yieldTo` names (if any), are there. -/
+def SuspPre (t : ObjRef) (s : State Unit) : Prop :=
+  ∃ x, s.kheap t = some (.tcb x) ∧ (x.tcbYieldTo = none ∨ ∃ scp c n, x.tcbYieldTo = some scp ∧ s.kheap scp = some (.schedContext c n))
+
+theorem suspRest_reads_respects (aag : PASA L) (l : L) (t : ObjRef) (hsub : aag.canRead t) :
+    ReadsRespects aag l (SuspPre t) (suspRest t) := by
+  intro s s' hI hA ⟨x, hk, hy⟩ ⟨x', hk', hy'⟩ a ha a' ha'
+  obtain rfl := tcb_same hI hA hsub hk hk'
+  have e := susMid_equiv hI hA t x
+  rcases hy with hy | ⟨scp, c, n, hy, hsc⟩ <;> rcases hy' with hy' | ⟨scp', c', n', hy', hsc'⟩
+  · rw [suspRest_none hk hy] at ha
+    rw [suspRest_none hk' hy'] at ha'
+    obtain rfl := Set.mem_singleton_iff.mp ha
+    obtain rfl := Set.mem_singleton_iff.mp ha'
+    have b := blockStep_same e.1 e.2 t (xa x) .inactive
+    exact ⟨rfl, b.1, b.2⟩
+  · exact absurd (hy.symm.trans hy') (by simp)
+  · exact absurd (hy'.symm.trans hy) (by simp)
+  · obtain rfl : scp = scp' := Option.some.inj (hy.symm.trans hy')
+    rw [suspRest_some hk hy hsc] at ha
+    rw [suspRest_some hk' hy' hsc'] at ha'
+    obtain rfl := Set.mem_singleton_iff.mp ha
+    obtain rfl := Set.mem_singleton_iff.mp ha'
+    have w2 := write2_equiv e.1 e.2 scp (NonArch.schedContext { c with scYieldFrom := none } n)
+      (NonArch.schedContext { c' with scYieldFrom := none } n') (fun h => by
+        have e0 := kheap_eq_of_obs hI hA h
+        rw [hsc, hsc'] at e0
+        simp only [Option.some.injEq, KernelObject.schedContext.injEq] at e0
+        obtain ⟨rfl, rfl⟩ := e0
+        rfl)
+    have b := blockStep_same w2.1 w2.2 t { xa x with tcbYieldTo := none } .inactive
+    exact ⟨rfl, b.1, b.2⟩
+
+/-- **`reads_respects` of `suspend`.** `hkeep` [P]: after `cancelIpc` the thread's TCB and its `yieldTo` context are still there
+(`cancelIpc` rewrites objects of the same type: `CancelKeepA`, derivable from `cancelIpc_keepA`). -/
+theorem suspend_reads_respects (aag : PASA L) (l : L) (t : ObjRef) (hsub : aag.canRead t)
+    (hkeep : ∀ s, CancelPre aag t s → ∀ r ∈ (cancelIpc t s : NonDet (State Unit) Unit).1, SuspPre t r.2) :
+    ReadsRespects aag l (CancelPre aag t) (suspend t : SMonad Unit Unit) := by
+  rw [suspend_eq]
+  have h := (cancelIpc_reads_respects aag l t hsub).seq (suspRest_reads_respects aag l t hsub)
+  intro s s' hI hA hs hs' a ha a' ha'
+  exact h s s' hI hA ⟨hs, hkeep s hs⟩ ⟨hs', hkeep s' hs'⟩ a ha a' ha'
 
 end
 
