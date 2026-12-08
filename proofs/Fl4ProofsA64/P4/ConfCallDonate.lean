@@ -17,41 +17,43 @@ open Classical
 
 noncomputable section
 
+variable {Z : Type} [StateExt Z] [ExtView Z]
+
 variable {L : Type}
 
-theorem setReplySc_eq' {σ : State Unit} {p : ObjRef} {x : Reply} (v : Option ObjRef) (hk : σ.kheap p = some (.reply x)) :
-    setReplyObjRef (Z := Unit) replyScUpdate p v σ = ({((), updK σ p (.reply { x with replySc := v }))}, False) := by
+theorem setReplySc_eq' {σ : State Z} {p : ObjRef} {x : Reply} (v : Option ObjRef) (hk : σ.kheap p = some (.reply x)) :
+    setReplyObjRef (Z := Z) replyScUpdate p v σ = ({((), updK σ p (.reply { x with replySc := v }))}, False) := by
   show updateSkObjRef KernelObject.reply replyScUpdate p v σ = _
   unfold updateSkObjRef
   rw [nd_bind_one (getReply_eq hk)]
   exact setReply_eq _ hk
 
 /-- The old stack of the context `c` is well-formed for pushing `r`: its head is another Reply object that exists in `σ`. -/
-def StackOk (r : ObjRef) (c : SchedContext) (σ : State Unit) : Prop :=
+def StackOk (r : ObjRef) (c : SchedContext) (σ : State Z) : Prop :=
   ∀ r0 rs, c.scReplies = r0 :: rs → r0 ≠ r ∧ ∃ y0, σ.kheap r0 = some (.reply y0)
 
 /-- `bind_sc_reply`: the old head loses its context link. -/
-def clearOld (σ : State Unit) (c : SchedContext) : State Unit :=
+def clearOld (σ : State Z) (c : SchedContext) : State Z :=
   match c.scReplies with
   | [] => σ
   | r0 :: _ => updK σ r0 (.reply { replyAt σ r0 with replySc := none })
 
 /-- `bindScReply sc r`: the old head (if any) forgets the context, `r` is pushed and linked. -/
-def bindStep (σ : State Unit) (sc r : ObjRef) (c : SchedContext) (n : Nat) (y : Reply) : State Unit :=
+def bindStep (σ : State Z) (sc r : ObjRef) (c : SchedContext) (n : Nat) (y : Reply) : State Z :=
   updK (updK (clearOld σ c) sc (.schedContext { c with scReplies := r :: c.scReplies } n)) r (.reply { y with replySc := some sc })
 
-theorem clearOld_kheap {σ : State Unit} {c : SchedContext} {x : ObjRef} (hx : ∀ r0 rs, c.scReplies = r0 :: rs → x ≠ r0) :
+theorem clearOld_kheap {σ : State Z} {c : SchedContext} {x : ObjRef} (hx : ∀ r0 rs, c.scReplies = r0 :: rs → x ≠ r0) :
     (clearOld σ c).kheap x = σ.kheap x := by
   unfold clearOld
   cases h : c.scReplies with
   | nil => rfl
   | cons r0 rs => dsimp only; rw [updK_kheap, Function.update_of_ne (hx r0 rs h)]
 
-theorem bindScReply_eq {σ : State Unit} {sc r : ObjRef} {c : SchedContext} {n : Nat} {y : Reply}
+theorem bindScReply_eq {σ : State Z} {sc r : ObjRef} {c : SchedContext} {n : Nat} {y : Reply}
     (hsc : σ.kheap sc = some (.schedContext c n)) (hs : StackOk r c σ) (hy : σ.kheap r = some (.reply y)) :
-    bindScReply (Z := Unit) sc r σ = ({((), bindStep σ sc r c n y)}, False) := by
+    bindScReply (Z := Z) sc r σ = ({((), bindStep σ sc r c n y)}, False) := by
   have rsc : r ≠ sc := fun e => by rw [e, hsc] at hy; cases hy
-  have hl : NonDet.liftM SchedContext.scReplies (getSchedContext (Z := Unit) sc) σ = ({(c.scReplies, σ)}, False) := by
+  have hl : NonDet.liftM SchedContext.scReplies (getSchedContext (Z := Z) sc) σ = ({(c.scReplies, σ)}, False) := by
     unfold NonDet.liftM
     rw [nd_bind_one' (getSchedContext_eq' hsc)]
     rfl
@@ -82,19 +84,19 @@ theorem bindScReply_eq {σ : State Unit} {sc r : ObjRef} {c : SchedContext} {n :
     rw [hy0']
     exact (setReplySc_eq' _ hy').trans rfl
 
-theorem blockStep_noSwitch {σ : State Unit} (h : NoSwitch σ) (t : ObjRef) (x : Tcb) (ts : ThreadState) :
+theorem blockStep_noSwitch {σ : State Z} (h : NoSwitch σ) (t : ObjRef) (x : Tcb) (ts : ThreadState) :
     NoSwitch (blockStep σ t x ts) := by
   intro a ha
   unfold blockStep at ha
   split_ifs at ha <;> first | exact h a ha | cases ha
 
-theorem blockStep_cur (σ : State Unit) (t : ObjRef) (x : Tcb) (ts : ThreadState) : (blockStep σ t x ts).curThread = σ.curThread := by
+theorem blockStep_cur (σ : State Z) (t : ObjRef) (x : Tcb) (ts : ThreadState) : (blockStep σ t x ts).curThread = σ.curThread := by
   unfold blockStep
   split_ifs <;> rfl
 
 /-! ### `replyPush` that donates -/
 
-theorem replyPushStep_eq {u : State Unit} {p r : ObjRef} {x : Tcb} {y : Reply} (hp : u.kheap p = some (.tcb x))
+theorem replyPushStep_eq {u : State Z} {p r : ObjRef} {x : Tcb} {y : Reply} (hp : u.kheap p = some (.tcb x))
     (hy : u.kheap r = some (.reply y)) :
     replyPushStep u p r = blockStep (updK u r (.reply { y with replyTcb := some p })) p x (.blockedOnReply r) := by
   have ex : tcbAt u p = x := by simp only [tcbAt, hp]
@@ -102,7 +104,7 @@ theorem replyPushStep_eq {u : State Unit} {p r : ObjRef} {x : Tcb} {y : Reply} (
   unfold replyPushStep; rw [ex, ey]
 
 /-- The heap after `replyPushStep`: the context, the Reply object, the caller and the callee. -/
-theorem replyPushStep_k {u : State Unit} {p d r sc : ObjRef} {c : SchedContext} {n : Nat} {x xd : Tcb} {y : Reply}
+theorem replyPushStep_k {u : State Z} {p d r sc : ObjRef} {c : SchedContext} {n : Nat} {x xd : Tcb} {y : Reply}
     (hp : u.kheap p = some (.tcb x)) (hd : u.kheap d = some (.tcb xd)) (hy : u.kheap r = some (.reply y))
     (hsc : u.kheap sc = some (.schedContext c n)) (pd : p ≠ d) :
     (replyPushStep u p r).kheap sc = some (.schedContext c n) ∧
@@ -120,21 +122,21 @@ theorem replyPushStep_k {u : State Unit} {p d r sc : ObjRef} {c : SchedContext} 
   · rw [blockStep_kheap, Function.update_self]
   · rw [blockStep_kheap, Function.update_of_ne pd.symm, updK_kheap, Function.update_of_ne dr]; exact hd
 
-theorem clearOld_sa (σ : State Unit) (c : SchedContext) :
+theorem clearOld_sa (σ : State Z) (c : SchedContext) :
     (clearOld σ c).schedulerAction = σ.schedulerAction ∧ (clearOld σ c).curThread = σ.curThread := by
   unfold clearOld
   cases c.scReplies <;> exact ⟨rfl, rfl⟩
 
-theorem bindStep_noSwitch {σ : State Unit} (h : NoSwitch σ) (sc r : ObjRef) (c : SchedContext) (n : Nat) (y : Reply) :
+theorem bindStep_noSwitch {σ : State Z} (h : NoSwitch σ) (sc r : ObjRef) (c : SchedContext) (n : Nat) (y : Reply) :
     NoSwitch (bindStep σ sc r c n y) := fun a ha => by
   have e : (bindStep σ sc r c n y).schedulerAction = σ.schedulerAction := (clearOld_sa σ c).1
   rw [e] at ha
   exact h a ha
 
-theorem bindStep_cur (σ : State Unit) (sc r : ObjRef) (c : SchedContext) (n : Nat) (y : Reply) :
+theorem bindStep_cur (σ : State Z) (sc r : ObjRef) (c : SchedContext) (n : Nat) (y : Reply) :
     (bindStep σ sc r c n y).curThread = σ.curThread := (clearOld_sa σ c).2
 
-theorem StackOk.pushed {r : ObjRef} {c : SchedContext} {σ : State Unit} (hs : StackOk r c σ) {p : ObjRef} {x : Tcb} {y : Reply}
+theorem StackOk.pushed {r : ObjRef} {c : SchedContext} {σ : State Z} (hs : StackOk r c σ) {p : ObjRef} {x : Tcb} {y : Reply}
     (hp : σ.kheap p = some (.tcb x)) (hy : σ.kheap r = some (.reply y)) : StackOk r c (replyPushStep σ p r) := by
   intro r0 rs h
   obtain ⟨r0r, y0, hy0⟩ := hs r0 rs h
@@ -144,7 +146,7 @@ theorem StackOk.pushed {r : ObjRef} {c : SchedContext} {σ : State Unit} (hs : S
   exact hy0
 
 /-- The heap after `bindStep`: the context's stack gains `r`, the caller and callee are untouched. -/
-theorem bindStep_k {u : State Unit} {p d r sc : ObjRef} {c : SchedContext} {n : Nat} {y : Reply} {x xd : Tcb}
+theorem bindStep_k {u : State Z} {p d r sc : ObjRef} {c : SchedContext} {n : Nat} {y : Reply} {x xd : Tcb}
     (sr : sc ≠ r) (pr : p ≠ r) (sp : sc ≠ p) (dr : d ≠ r) (sd : sc ≠ d)
     (hn : ∀ r0 rs, c.scReplies = r0 :: rs → ∃ y0, u.kheap r0 = some (.reply y0))
     (hp : u.kheap p = some (.tcb x)) (hd : u.kheap d = some (.tcb xd)) :
@@ -161,15 +163,15 @@ theorem bindStep_k {u : State Unit} {p d r sc : ObjRef} {c : SchedContext} {n : 
     exact hd
 
 /-- The state after `replyPush p d r true` that donates the context `sc` of `p` to `d`; `xp`, `xd`, `y` the old TCBs and Reply. -/
-def replyDonStep (σ : State Unit) (p d r sc : ObjRef) (c : SchedContext) (n : Nat) (xp xd : Tcb) (y : Reply) : State Unit :=
+def replyDonStep (σ : State Z) (p d r sc : ObjRef) (c : SchedContext) (n : Nat) (xp xd : Tcb) (y : Reply) : State Z :=
   donStep (bindStep (replyPushStep σ p r) sc r c n { y with replyTcb := some p }) sc d p { c with scReplies := r :: c.scReplies } n
     { xp with tcbState := .blockedOnReply r } xd
 
-theorem replyPush_don_eq {σ : State Unit} {p d r sc : ObjRef} {c : SchedContext} {n : Nat} {xp xd : Tcb} {y : Reply}
+theorem replyPush_don_eq {σ : State Z} {p d r sc : ObjRef} {c : SchedContext} {n : Nat} {xp xd : Tcb} {y : Reply}
     (hp : σ.kheap p = some (.tcb xp)) (hxp : xp.tcbSchedContext = some sc) (hd : σ.kheap d = some (.tcb xd))
     (hxd : xd.tcbSchedContext = none) (hy : σ.kheap r = some (.reply y)) (hsc : σ.kheap sc = some (.schedContext c n))
     (hcp : c.scTcb = some p) (hs : StackOk r c σ) (pd : p ≠ d) (hq : NoSwitch σ) :
-    replyPush (Z := Unit) p d r true σ = ({((), replyDonStep σ p d r sc c n xp xd y)}, False) := by
+    replyPush (Z := Z) p d r true σ = ({((), replyDonStep σ p d r sc c n xp xd y)}, False) := by
   have pr : p ≠ r := fun e => by rw [e, hy] at hp; cases hp
   have dr : d ≠ r := fun e => by rw [e, hy] at hd; cases hd
   have sp : sc ≠ p := fun e => by rw [e, hp] at hsc; cases hsc
@@ -194,7 +196,7 @@ theorem replyPush_don_eq {σ : State Unit} {p d r sc : ObjRef} {c : SchedContext
   exact schedContextDonate_eq ksc4 hcp kp4 kd4 pd nq4
 
 /-- `clear_old` keeps the equivalences when the context (hence its stack) is the same in both runs. -/
-theorem clearOld_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+theorem clearOld_equiv {aag : PASA L} {l : L} {s t : State Z} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     {c : SchedContext} (hs : ∀ r0 rs, c.scReplies = r0 :: rs → ∃ y0, s.kheap r0 = some (.reply y0))
     (ht : ∀ r0 rs, c.scReplies = r0 :: rs → ∃ y0, t.kheap r0 = some (.reply y0)) :
     ReadsEquiv aag (clearOld s c) (clearOld t c) ∧ AffectsEquiv aag l (clearOld s c) (clearOld t c) := by
@@ -217,7 +219,7 @@ theorem clearOld_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEqui
 
 /-- **`replyDonStep` keeps the equivalences**: the caller `p` and the context `sc` are readable (so both runs have the same stack); the
 Reply object and the callee are written with the same object when observed. -/
-theorem replyDonStep_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+theorem replyDonStep_equiv {aag : PASA L} {l : L} {s t : State Z} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     {p d r sc : ObjRef} {cs ct : SchedContext} {n m : Nat} {xps xpt xds xdt : Tcb} {ys yt : Reply} (hp : aag.canRead p)
     (hscr : aag.canRead sc)
     (pd : p ≠ d) (hps : s.kheap p = some (.tcb xps)) (hpt : t.kheap p = some (.tcb xpt))
@@ -269,7 +271,7 @@ theorem replyDonStep_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : Reads
     (fun r0 rs h => (hkt.pushed hpt hyt r0 rs h).2) (replyPushStep_k hpt hdt hyt hst pd).2.2.1 b4
   exact donStep_equiv W4.1 W4.2 hp s2 t2 s1 t1 s3 t3
 
-theorem replyDonStep_other {σ : State Unit} {p d r sc x : ObjRef} {c : SchedContext} {n : Nat} {xp xd : Tcb} {y : Reply}
+theorem replyDonStep_other {σ : State Z} {p d r sc x : ObjRef} {c : SchedContext} {n : Nat} {xp xd : Tcb} {y : Reply}
     (hx : x ≠ p) (hxd : x ≠ d) (hxr : x ≠ r) (hxs : x ≠ sc) (hcl : ∀ r0 rs, c.scReplies = r0 :: rs → x ≠ r0) :
     (replyDonStep σ p d r sc c n xp xd y).kheap x = σ.kheap x := by
   unfold replyDonStep donStep bindStep
@@ -281,24 +283,24 @@ theorem replyDonStep_other {σ : State Unit} {p d r sc x : ObjRef} {c : SchedCon
 /-! ### The donating Call -/
 
 /-- `CallHead`, the sender `p` owns the context `sc` (not sporadic, empty reply stack); the receiver is not the current thread. -/
-structure DonCallHead (p e d r : ObjRef) (grant : Bool) (sc : ObjRef) (σ : State Unit) : Prop extends CallHead p e d r grant σ where
+structure DonCallHead (p e d r : ObjRef) (grant : Bool) (sc : ObjRef) (σ : State Z) : Prop extends CallHead p e d r grant σ where
   owns : ∀ x, σ.kheap p = some (.tcb x) → x.tcbSchedContext = some sc
   ctx : ∃ c n, σ.kheap sc = some (.schedContext c n) ∧ c.scTcb = some p ∧ c.scSporadic = false ∧ StackOk r c σ
   quiet : NoSwitch σ
   dcur : d ≠ σ.curThread
 
 /-- The state after the donating Call. -/
-def callDonStep (σ : State Unit) (p e d r : ObjRef) (badge : Badge) (sc : ObjRef) : State Unit :=
+def callDonStep (σ : State Z) (p e d r : ObjRef) (badge : Badge) (sc : ObjRef) : State Z :=
   let σ2 := unlinkStep (xferStep σ p e d badge) d r
   runSwStep (replyDonStep σ2 p d r sc (scAt σ2 sc).1 (scAt σ2 sc).2 (tcbAt σ2 p) (tcbAt σ2 d) (replyAt σ2 r)) d
     { tcbAt σ2 d with tcbSchedContext := some sc }
 
-theorem unl_other {σ : State Unit} {d r y : ObjRef} (hd : y ≠ d) (hr : y ≠ r) :
+theorem unl_other {σ : State Z} {d r y : ObjRef} (hd : y ≠ d) (hr : y ≠ r) :
     (unlinkStep σ d r).kheap y = σ.kheap y := by
   unfold unlinkStep; rw [blockStep_kheap, Function.update_of_ne hd, updK_kheap, Function.update_of_ne hr]
 
 /-- The heap facts of the donating Call after the unlink, and its outcome in terms of them. -/
-theorem callDon_facts {p e d r sc : ObjRef} {cg : Bool} {σ : State Unit} (h : DonCallHead p e d r cg sc σ) (badge : Badge) :
+theorem callDon_facts {p e d r sc : ObjRef} {cg : Bool} {σ : State Z} (h : DonCallHead p e d r cg sc σ) (badge : Badge) :
     ∃ c n xp xd y, (unlinkStep (xferStep σ p e d badge) d r).kheap sc = some (.schedContext c n) ∧ c.scTcb = some p ∧
       c.scSporadic = false ∧ StackOk r c (unlinkStep (xferStep σ p e d badge) d r) ∧
       (unlinkStep (xferStep σ p e d badge) d r).kheap p = some (.tcb xp) ∧
@@ -344,9 +346,9 @@ theorem callDon_facts {p e d r sc : ObjRef} {cg : Bool} {σ : State Unit} (h : D
   have e3 : replyAt (unlinkStep (xferStep σ p e d badge) d r) r = { y with replyTcb := none } := by simp only [replyAt, hy2]
   simp only [callDonStep, scAt_eq hsc2', e1, e2, e3]
 
-theorem sendIpc_calldon_out {p e d r sc : ObjRef} {cg : Bool} {σ : State Unit} (h : DonCallHead p e d r cg sc σ)
+theorem sendIpc_calldon_out {p e d r sc : ObjRef} {cg : Bool} {σ : State Z} (h : DonCallHead p e d r cg sc σ)
     (cgr : Bool) (hg : cg = true ∨ cgr = true) (block : Bool) (badge : Badge) :
-    sendIpc (Z := Unit) block true badge cg cgr true p e σ = ({((), callDonStep σ p e d r badge sc)}, False) := by
+    sendIpc (Z := Z) block true badge cg cgr true p e σ = ({((), callDonStep σ p e d r badge sc)}, False) := by
   obtain ⟨q, hq⟩ := h.ep
   obtain ⟨hdq, -, ⟨x1, hx1, pl, hst⟩, hx, ha⟩ := prefix_facts h.toRecvHead badge
   obtain ⟨hul, -, -⟩ := call_facts h.toCallHead badge
@@ -356,9 +358,9 @@ theorem sendIpc_calldon_out {p e d r sc : ObjRef} {cg : Bool} {σ : State Unit} 
   have hq1 : NoSwitch (unlinkStep (xferStep σ p e d badge) d r) := by
     unfold unlinkStep
     exact blockStep_noSwitch (σ := updK (xferStep σ p e d badge) r (.reply { replyAt (xferStep σ p e d badge) r with replyTcb := none })) h.quiet _ _ _
-  have sc1 : getTcbObjRef (Z := Unit) Tcb.tcbSchedContext d (unlinkStep (xferStep σ p e d badge) d r) =
+  have sc1 : getTcbObjRef (Z := Z) Tcb.tcbSchedContext d (unlinkStep (xferStep σ p e d badge) d r) =
       ({(none, unlinkStep (xferStep σ p e d badge) d r)}, False) := by rw [getTcbObjRef_eq hd2, hxd]
-  have fp : threadGet (Z := Unit) Tcb.tcbFault p (unlinkStep (xferStep σ p e d badge) d r) =
+  have fp : threadGet (Z := Z) Tcb.tcbFault p (unlinkStep (xferStep σ p e d badge) d r) =
       ({(none, unlinkStep (xferStep σ p e d badge) d r)}, False) := by rw [← hxf]; exact threadGet_eq _ hp2
   have push := replyPush_don_eq hp2 hxp hd2 hxd hy2 hsc2 hcp hs pd hq1
   have kd : (replyDonStep (unlinkStep (xferStep σ p e d badge) d r) p d r sc c n xp xd y).kheap d =
@@ -391,11 +393,11 @@ theorem sendIpc_calldon_out {p e d r sc : ObjRef} {cg : Bool} {σ : State Unit} 
   dsimp only
   simp only [nd_pure_bind']
   rw [nd_bind_one hx]
-  refine (nd_bind_one (show NonDet.maybeM (fun r' => replyUnlinkTcb (Z := Unit) d r') (some r)
+  refine (nd_bind_one (show NonDet.maybeM (fun r' => replyUnlinkTcb (Z := Z) d r') (some r)
     (xferStep σ p e d badge) = ({((), unlinkStep (xferStep σ p e d badge) d r)}, False) from hul) _).trans ?_
   rw [nd_bind_one sc1, nd_bind_one fp]
   rw [if_pos (Or.inl trivial), if_pos ⟨hg, Option.some_ne_none r⟩]
-  rw [nd_bind_one (show replyPush (Z := Unit) p d (the (some r)) true (unlinkStep (xferStep σ p e d badge) d r) =
+  rw [nd_bind_one (show replyPush (Z := Z) p d (the (some r)) true (unlinkStep (xferStep σ p e d badge) d r) =
     ({((), replyDonStep (unlinkStep (xferStep σ p e d badge) d r) p d r sc c n xp xd y)}, False) from push)]
   exact run
 
@@ -403,7 +405,7 @@ theorem sendIpc_calldon_out {p e d r sc : ObjRef} {cg : Bool} {σ : State Unit} 
 Reply object, no scheduling context; `NoSwitch`, non-sporadic context; the context `sc` is readable, so both runs have the same reply stack). -/
 theorem sendIpc_calldon_reads_respects (aag : PASA L) (l : L) (p e d r sc : ObjRef) (hp : aag.canRead p) (hd : aag.canRead d)
     (hscr : aag.canRead sc) (block : Bool) (badge : Badge) (cg cgr : Bool) (hg : cg = true ∨ cgr = true) :
-    ReadsRespects aag l (DonCallHead p e d r cg sc) (sendIpc block true badge cg cgr true p e : SMonad Unit Unit) := by
+    ReadsRespects aag l (DonCallHead p e d r cg sc) (sendIpc (Z := Z) block true badge cg cgr true p e : SMonad Z Unit) := by
   refine ReadsRespects.of_outcome_unit aag l (fun σ => callDonStep σ p e d r badge sc)
     (fun σ h => congrArg Prod.fst (sendIpc_calldon_out h cgr hg block badge)) (fun s t hI hA hs ht => ?_)
   have u := call_unlink_equiv badge hI hA hp hs.toCallHead ht.toCallHead

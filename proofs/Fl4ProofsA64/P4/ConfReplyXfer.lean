@@ -16,10 +16,12 @@ open Classical
 
 noncomputable section
 
+variable {Z : Type} [StateExt Z] [ExtView Z]
+
 variable {L : Type}
 
 /-- `scWithReply` is the context that holds the reply (`valid_replies`: at most one), l4v `the_pred_option`. -/
-theorem scWithReply_pin {σ : State Unit} {r p : ObjRef}
+theorem scWithReply_pin {σ : State Z} {r p : ObjRef}
     (h : ∀ q, (∃ y n, σ.kheap q = some (.schedContext y n) ∧ r ∈ y.scReplies) ↔ q = p) : scWithReply r σ = some p := by
   unfold scWithReply partialInv
   split_ifs with hu
@@ -30,7 +32,7 @@ theorem scWithReply_pin {σ : State Unit} {r p : ObjRef}
     exact (h _).1 (of_decide_eq_true hs)
   · exact absurd ⟨p, decide_eq_true ((h p).2 rfl), fun q hq => (h q).1 (of_decide_eq_true hq)⟩ hu
 
-theorem scWithReply_none' {σ : State Unit} {r : ObjRef}
+theorem scWithReply_none' {σ : State Z} {r : ObjRef}
     (h : ∀ q y n, σ.kheap q = some (.schedContext y n) → r ∉ y.scReplies) : scWithReply r σ = none := by
   unfold scWithReply partialInv
   split_ifs with hu
@@ -40,10 +42,10 @@ theorem scWithReply_none' {σ : State Unit} {r : ObjRef}
   · rfl
 
 /-- `reply_unlink_tcb t r` of a caller blocked on the Reply object. -/
-theorem replyUnlinkTcb_reply_eq {σ : State Unit} {t r : ObjRef} {xr : Reply} {x : Tcb}
+theorem replyUnlinkTcb_reply_eq {σ : State Z} {t r : ObjRef} {xr : Reply} {x : Tcb}
     (hkr : σ.kheap r = some (.reply xr)) (hback : xr.replyTcb = some t) (hkt : σ.kheap t = some (.tcb x))
     (hst : x.tcbState = .blockedOnReply r) :
-    replyUnlinkTcb (Z := Unit) t r σ = ({((), stsAct (updK (updK σ r (.reply { xr with replyTcb := none })) t
+    replyUnlinkTcb (Z := Z) t r σ = ({((), stsAct (updK (updK σ r (.reply { xr with replyTcb := none })) t
       (.tcb { x with tcbState := .inactive })) t)}, False) := by
   have hrt : r ≠ t := by intro h; rw [h, hkt] at hkr; cases hkr
   have hkt' : (updK σ r (.reply { xr with replyTcb := none })).kheap t = some (.tcb x) := by
@@ -53,22 +55,22 @@ theorem replyUnlinkTcb_reply_eq {σ : State Unit} {t r : ObjRef} {xr : Reply} {x
     nd_bind_one (assert_true (Or.inl hst) σ), nd_bind_one (setReplyTcb_eq none hkr)]
   exact setThreadState_eq .inactive hkt'
 
-theorem ifSporadic_none_nop {σ : State Unit} :
-    ifSporadicCurScTestRefillUnblockCheck (Z := Unit) none σ = ({((), σ)}, False) := by
+theorem ifSporadic_none_nop {σ : State Z} :
+    ifSporadicCurScTestRefillUnblockCheck (Z := Z) none σ = ({((), σ)}, False) := by
   unfold ifSporadicCurScTestRefillUnblockCheck ifCondRefillUnblockCheck
   simp only [NonDet.maybeM]
   rfl
 
 theorem ifSporadic_none_pure :
-    (ifSporadicCurScTestRefillUnblockCheck (Z := Unit) none : SMonad Unit Unit) = pure () := funext fun _ => ifSporadic_none_nop
+    (ifSporadicCurScTestRefillUnblockCheck (Z := Z) none : SMonad Z Unit) = pure () := funext fun _ => ifSporadic_none_nop
 
-theorem runStep_ne {σ : State Unit} {d : ObjRef} (h : d ≠ σ.curThread) :
+theorem runStep_ne {σ : State Z} {d : ObjRef} (h : d ≠ σ.curThread) :
     runStep σ d = updK σ d (.tcb { tcbAt σ d with tcbState := .running }) := by
   unfold runStep blockStep
   rw [if_neg (fun c => h c.1)]
 
 /-- A Reply to a caller without a scheduling context: the Reply object is on no stack. -/
-structure ReplyHead (p r d : ObjRef) (grant : Bool) (σ : State Unit) : Prop where
+structure ReplyHead (p r d : ObjRef) (grant : Bool) (σ : State Z) : Prop where
   reply : ∃ y, σ.kheap r = some (.reply y) ∧ y.replyTcb = some d
   caller : ∃ x, σ.kheap d = some (.tcb x) ∧ x.tcbState = .blockedOnReply r ∧ x.tcbSchedContext = none ∧ x.tcbFault = none
   unbound : ∀ q y n, σ.kheap q = some (.schedContext y n) → r ∉ y.scReplies
@@ -76,10 +78,10 @@ structure ReplyHead (p r d : ObjRef) (grant : Bool) (σ : State Unit) : Prop whe
   dcur : d ≠ σ.curThread
 
 /-- The state after the plain Reply. -/
-def replyPlainStep (σ : State Unit) (p r d : ObjRef) : State Unit :=
+def replyPlainStep (σ : State Z) (p r d : ObjRef) : State Z :=
   runStep (updK (unlinkStep σ d r) d (xferObj p d 0 (unlinkStep σ d r))) d
 
-theorem unlinkStep_facts {σ : State Unit} {r d : ObjRef} {y : Reply} {x : Tcb} (hy : σ.kheap r = some (.reply y))
+theorem unlinkStep_facts {σ : State Z} {r d : ObjRef} {y : Reply} {x : Tcb} (hy : σ.kheap r = some (.reply y))
     (hx : σ.kheap d = some (.tcb x)) :
     unlinkStep σ d r = blockStep (updK σ r (.reply { y with replyTcb := none })) d x .inactive := by
   have er : replyAt σ r = y := by simp only [replyAt, hy]
@@ -87,12 +89,12 @@ theorem unlinkStep_facts {σ : State Unit} {r d : ObjRef} {y : Reply} {x : Tcb} 
   unfold unlinkStep
   rw [er, et]
 
-theorem doReplyTransfer_plain_out {p r d : ObjRef} {g : Bool} {σ : State Unit} (h : ReplyHead p r d g σ) :
-    doReplyTransfer (Z := Unit) p r g σ = ({((), replyPlainStep σ p r d)}, False) := by
+theorem doReplyTransfer_plain_out {p r d : ObjRef} {g : Bool} {σ : State Z} (h : ReplyHead p r d g σ) :
+    doReplyTransfer (Z := Z) p r g σ = ({((), replyPlainStep σ p r d)}, False) := by
   obtain ⟨y, hy, hback⟩ := h.reply
   obtain ⟨x, hx, hst, hnsc, hf⟩ := h.caller
   have rd : r ≠ d := by intro e; rw [e, hx] at hy; cases hy
-  have e1 : replyUnlinkTcb (Z := Unit) d r σ = ({((), unlinkStep σ d r)}, False) := by
+  have e1 : replyUnlinkTcb (Z := Z) d r σ = ({((), unlinkStep σ d r)}, False) := by
     rw [replyUnlinkTcb_reply_eq hy hback hx hst, stsAct_unsched (ts := .inactive) (Or.inl rfl), unlinkStep_facts hy hx]
   have d1 : (unlinkStep σ d r).kheap d = some (.tcb { x with tcbState := .inactive }) := by
     rw [unlinkStep_facts hy hx, blockStep_kheap, Function.update_self]
@@ -106,7 +108,7 @@ theorem doReplyTransfer_plain_out {p r d : ObjRef} {g : Bool} {σ : State Unit} 
   have et2 : tcbAt (updK (unlinkStep σ d r) d (.tcb (xferTcb xs xr 0))) d = xferTcb xs xr 0 := by simp only [tcbAt, hd2]
   have exo : xferObj p d 0 (unlinkStep σ d r) = .tcb (xferTcb xs xr 0) := by
     unfold xferObj tcbOf; rw [hks, hkr]; rfl
-  have hrr : replyRemove (Z := Unit) d r σ = ({((), unlinkStep σ d r)}, False) := by
+  have hrr : replyRemove (Z := Z) d r σ = ({((), unlinkStep σ d r)}, False) := by
     unfold replyRemove
     rw [nd_bind_one (getReply_eq hy), nd_bind_one (assert_true hback σ),
       nd_bind_one (show NonDet.gets (scWithReply r) σ = ({(none, σ)}, False) by
@@ -144,7 +146,7 @@ theorem doReplyTransfer_plain_out {p r d : ObjRef} {g : Bool} {σ : State Unit} 
   rfl
 
 /-- **`reply_unlink_tcb` keeps the equivalences**: the Reply object and the caller are written with the same objects when observed. -/
-theorem unlinkStep_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+theorem unlinkStep_equiv {aag : PASA L} {l : L} {s t : State Z} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     {r d : ObjRef} {ys yt : Reply} {xs xt : Tcb} (hys : s.kheap r = some (.reply ys)) (hyt : t.kheap r = some (.reply yt))
     (hxs : s.kheap d = some (.tcb xs)) (hxt : t.kheap d = some (.tcb xt)) :
     ReadsEquiv aag (unlinkStep s d r) (unlinkStep t d r) ∧ AffectsEquiv aag l (unlinkStep s d r) (unlinkStep t d r) := by
@@ -160,7 +162,7 @@ theorem unlinkStep_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEq
 
 /-- **The plain Reply respects reads**: the sender `p` is readable; the caller `d` is observed or not. -/
 theorem replyPlain_reads_respects (aag : PASA L) (l : L) (p r d : ObjRef) (g : Bool) (hp : aag.canRead p) :
-    ReadsRespects aag l (ReplyHead p r d g) (doReplyTransfer p r g : SMonad Unit Unit) := by
+    ReadsRespects aag l (ReplyHead p r d g) (doReplyTransfer p r g : SMonad Z Unit) := by
   refine ReadsRespects.of_outcome_unit aag l (fun σ => replyPlainStep σ p r d)
     (fun σ h => congrArg Prod.fst (doReplyTransfer_plain_out h)) (fun s t hI hA hs ht => ?_)
   obtain ⟨ys, hys, -⟩ := hs.reply
@@ -173,7 +175,7 @@ theorem replyPlain_reads_respects (aag : PASA L) (l : L) (p r d : ObjRef) (g : B
     have e2 := kheap_eq_of_obs hI' hA' hobs
     unfold xferObj tcbOf
     rw [e1, e2]) _ _ U.1 U.2
-  have kd : ∀ (u : State Unit) (o : KernelObject), (updK u d o).kheap d = some o := fun u o => by
+  have kd : ∀ (u : State Z) (o : KernelObject), (updK u d o).kheap d = some o := fun u o => by
     rw [updK_kheap, Function.update_self]
   unfold replyPlainStep
   exact runStep_equiv T.1 T.2 ⟨_, kd _ _⟩ ⟨_, kd _ _⟩

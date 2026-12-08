@@ -21,13 +21,15 @@ open Classical
 
 noncomputable section
 
+variable {Z : Type} [StateExt Z] [ExtView Z]
+
 variable {L : Type}
 
 /-- No thread is linked to the Reply object. -/
-def ReplyNone (r : ObjRef) (σ : State Unit) : Prop := ∃ y, σ.kheap r = some (.reply y) ∧ y.replyTcb = none
+def ReplyNone (r : ObjRef) (σ : State Z) : Prop := ∃ y, σ.kheap r = some (.reply y) ∧ y.replyTcb = none
 
-theorem doReplyTransfer_none_out {p r : ObjRef} {g : Bool} {σ : State Unit} (h : ReplyNone r σ) :
-    doReplyTransfer (Z := Unit) p r g σ = ({((), σ)}, False) := by
+theorem doReplyTransfer_none_out {p r : ObjRef} {g : Bool} {σ : State Z} (h : ReplyNone r σ) :
+    doReplyTransfer (Z := Z) p r g σ = ({((), σ)}, False) := by
   obtain ⟨y, hy, hn⟩ := h
   unfold doReplyTransfer
   rw [nd_bind_one (getReplyTcb_eq hy), hn]
@@ -35,34 +37,34 @@ theorem doReplyTransfer_none_out {p r : ObjRef} {g : Bool} {σ : State Unit} (h 
   rfl
 
 theorem replyNone_reads_respects (aag : PASA L) (l : L) (p r : ObjRef) (g : Bool) :
-    ReadsRespects aag l (ReplyNone r) (doReplyTransfer p r g : SMonad Unit Unit) :=
+    ReadsRespects aag l (ReplyNone r) (doReplyTransfer p r g : SMonad Z Unit) :=
   ReadsRespects.of_outcome_unit aag l (fun σ => σ) (fun σ h => congrArg Prod.fst (doReplyTransfer_none_out h))
     (fun _ _ hI hA _ _ => ⟨hI, hA⟩)
 
 /-- The covered branches of `doReplyTransfer p r g` without a fault. -/
-def ReplyPreNF (aag : PASA L) (p r : ObjRef) (g : Bool) (σ : State Unit) : Prop :=
+def ReplyPreNF (aag : PASA L) (p r : ObjRef) (g : Bool) (σ : State Z) : Prop :=
   ReplyNone r σ ∨ ((∃ d, ReplyHead p r d g σ) ∨
     ∃ i : ObjRef × ObjRef, ReplyScHead p r i.1 i.2 g σ ∧ aag.canRead i.1 ∧ aag.canRead i.2)
 
 /-- The Reply object is the same in both runs. -/
-theorem reply_eq_of_obs {aag : PASA L} {l : L} {r : ObjRef} (hr : aag.canRead r) {s t : State Unit} (hI : ReadsEquiv aag s t)
+theorem reply_eq_of_obs {aag : PASA L} {l : L} {r : ObjRef} (hr : aag.canRead r) {s t : State Z} (hI : ReadsEquiv aag s t)
     (hA : AffectsEquiv aag l s t) {ys yt : Reply} (hs : s.kheap r = some (.reply ys)) (ht : t.kheap r = some (.reply yt)) :
     ys = yt := by
   have c := kheap_eq_of_obs hI hA (Or.inl hr : aag.canRead r ∨ aag.canAffect l r)
   rw [hs, ht] at c
   simpa using c
 
-theorem some_of_head {p r d : ObjRef} {g : Bool} {σ : State Unit} (h : ReplyHead p r d g σ) :
+theorem some_of_head {p r d : ObjRef} {g : Bool} {σ : State Z} (h : ReplyHead p r d g σ) :
     ∃ y d', σ.kheap r = some (.reply y) ∧ y.replyTcb = some d' := by
   obtain ⟨y, hy, hb⟩ := h.reply
   exact ⟨y, d, hy, hb⟩
 
-theorem some_of_sc {p r d sc : ObjRef} {g : Bool} {σ : State Unit} (h : ReplyScHead p r d sc g σ) :
+theorem some_of_sc {p r d sc : ObjRef} {g : Bool} {σ : State Z} (h : ReplyScHead p r d sc g σ) :
     ∃ y d', σ.kheap r = some (.reply y) ∧ y.replyTcb = some d' := by
   obtain ⟨y, hy, hb, -⟩ := h.reply
   exact ⟨y, d, hy, hb⟩
 
-theorem none_vs_some {aag : PASA L} {l : L} {r : ObjRef} (hr : aag.canRead r) {s t : State Unit} (hI : ReadsEquiv aag s t)
+theorem none_vs_some {aag : PASA L} {l : L} {r : ObjRef} (hr : aag.canRead r) {s t : State Z} (hI : ReadsEquiv aag s t)
     (hA : AffectsEquiv aag l s t) (hs : ReplyNone r s) (ht : ∃ y d, t.kheap r = some (.reply y) ∧ y.replyTcb = some d) : False := by
   obtain ⟨ys, hys, hn⟩ := hs
   obtain ⟨yt, d, hyt, hb⟩ := ht
@@ -70,7 +72,7 @@ theorem none_vs_some {aag : PASA L} {l : L} {r : ObjRef} (hr : aag.canRead r) {s
   rw [← this, hn] at hb
   cases hb
 
-theorem some_vs_none {aag : PASA L} {l : L} {r : ObjRef} (hr : aag.canRead r) {s t : State Unit} (hI : ReadsEquiv aag s t)
+theorem some_vs_none {aag : PASA L} {l : L} {r : ObjRef} (hr : aag.canRead r) {s t : State Z} (hI : ReadsEquiv aag s t)
     (hA : AffectsEquiv aag l s t) (hs : ∃ y d, s.kheap r = some (.reply y) ∧ y.replyTcb = some d) (ht : ReplyNone r t) : False := by
   obtain ⟨ys, d, hys, hb⟩ := hs
   obtain ⟨yt, hyt, hn⟩ := ht
@@ -78,14 +80,14 @@ theorem some_vs_none {aag : PASA L} {l : L} {r : ObjRef} (hr : aag.canRead r) {s
   rw [this, hn] at hb
   cases hb
 
-theorem excl_plain_sc {aag : PASA L} {l : L} {p r d d' sc : ObjRef} {g : Bool} (hsc : aag.canRead sc) {s t : State Unit}
+theorem excl_plain_sc {aag : PASA L} {l : L} {p r d d' sc : ObjRef} {g : Bool} (hsc : aag.canRead sc) {s t : State Z}
     (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : ReplyHead p r d g s) (ht : ReplyScHead p r d' sc g t) : False := by
   obtain ⟨c, n, tl, hct, hl, -⟩ := ht.ctx
   have e := kheap_eq_of_obs hI hA (Or.inl hsc : aag.canRead sc ∨ aag.canAffect l sc)
   rw [hct] at e
   exact hs.unbound sc c n e (by rw [hl]; exact List.mem_cons_self)
 
-theorem excl_sc_plain {aag : PASA L} {l : L} {p r d d' sc : ObjRef} {g : Bool} (hsc : aag.canRead sc) {s t : State Unit}
+theorem excl_sc_plain {aag : PASA L} {l : L} {p r d d' sc : ObjRef} {g : Bool} (hsc : aag.canRead sc) {s t : State Z}
     (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : ReplyScHead p r d' sc g s) (ht : ReplyHead p r d g t) : False := by
   obtain ⟨c, n, tl, hcs, hl, -⟩ := hs.ctx
   have e := kheap_eq_of_obs hI hA (Or.inl hsc : aag.canRead sc ∨ aag.canAffect l sc)
@@ -94,8 +96,8 @@ theorem excl_sc_plain {aag : PASA L} {l : L} {p r d d' sc : ObjRef} {g : Bool} (
 
 /-- **The Reply invocation without a fault, stitched, respects reads.** -/
 theorem doReplyTransfer_nf_reads_respects (aag : PASA L) (l : L) (p r : ObjRef) (g : Bool) (hp : aag.canRead p) (hr : aag.canRead r) :
-    ReadsRespects aag l (ReplyPreNF aag p r g) (doReplyTransfer p r g : SMonad Unit Unit) := by
-  have plain : ReadsRespects aag l (fun σ => ∃ d, ReplyHead p r d g σ) (doReplyTransfer p r g : SMonad Unit Unit) :=
+    ReadsRespects aag l (ReplyPreNF aag p r g) (doReplyTransfer p r g : SMonad Z Unit) := by
+  have plain : ReadsRespects aag l (fun σ => ∃ d, ReplyHead p r d g σ) (doReplyTransfer p r g : SMonad Z Unit) :=
     ReadsRespects.ex (P := fun d σ => ReplyHead p r d g σ) (fun d => replyPlain_reads_respects aag l p r d g hp)
       (fun s t hI hA d d' hs ht => by
         obtain ⟨ys, hys, hb⟩ := hs.reply
@@ -104,7 +106,7 @@ theorem doReplyTransfer_nf_reads_respects (aag : PASA L) (l : L) (p r : ObjRef) 
         rw [← this, hb] at hb'
         exact Option.some.inj hb')
   have scr : ReadsRespects aag l (fun σ => ∃ i : ObjRef × ObjRef, ReplyScHead p r i.1 i.2 g σ ∧ aag.canRead i.1 ∧ aag.canRead i.2)
-      (doReplyTransfer p r g : SMonad Unit Unit) :=
+      (doReplyTransfer p r g : SMonad Z Unit) :=
     ReadsRespects.ex (P := fun (i : ObjRef × ObjRef) σ => ReplyScHead p r i.1 i.2 g σ ∧ aag.canRead i.1 ∧ aag.canRead i.2)
       (fun i => by
         by_cases hd : aag.canRead i.1 ∧ aag.canRead i.2
@@ -118,7 +120,7 @@ theorem doReplyTransfer_nf_reads_respects (aag : PASA L) (l : L) (p r : ObjRef) 
         exact Prod.ext (Option.some.inj (hb.symm.trans hb')) (Option.some.inj (hsc.symm.trans hsc')))
   have rest : ReadsRespects aag l (fun σ => (∃ d, ReplyHead p r d g σ) ∨
       ∃ i : ObjRef × ObjRef, ReplyScHead p r i.1 i.2 g σ ∧ aag.canRead i.1 ∧ aag.canRead i.2)
-      (doReplyTransfer p r g : SMonad Unit Unit) :=
+      (doReplyTransfer p r g : SMonad Z Unit) :=
     plain.or scr
       (fun s t hI hA hs ht => by
         obtain ⟨d, hs⟩ := hs
@@ -140,14 +142,14 @@ theorem doReplyTransfer_nf_reads_respects (aag : PASA L) (l : L) (p r : ObjRef) 
 
 /-! ### The fault arm -/
 
-theorem some_of_fault {aag : PASA L} {p r d : ObjRef} {f : Fault} {σ : State Unit} (h : FaultReplyHead aag p r d f σ) :
+theorem some_of_fault {aag : PASA L} {p r d : ObjRef} {f : Fault} {σ : State Z} (h : FaultReplyHead aag p r d f σ) :
     ∃ y d', σ.kheap r = some (.reply y) ∧ y.replyTcb = some d' := by
   obtain ⟨y, hy, hb⟩ := h.reply
   exact ⟨y, d, hy, hb⟩
 
 /-- A fault Reply with a readable caller excludes any other branch in the other run: the same Reply object has the same caller, whose fault
 field is observed. -/
-theorem excl_fault {aag : PASA L} {l : L} {p r d d' : ObjRef} {f : Fault} (hr : aag.canRead r) (hd : aag.canRead d) {s t : State Unit}
+theorem excl_fault {aag : PASA L} {l : L} {p r d d' : ObjRef} {f : Fault} (hr : aag.canRead r) (hd : aag.canRead d) {s t : State Z}
     (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : FaultReplyHead aag p r d f s)
     (ht : (∃ y, t.kheap r = some (.reply y) ∧ y.replyTcb = some d') ∧ ∃ x, t.kheap d' = some (.tcb x) ∧ x.tcbFault = none) : False := by
   obtain ⟨ys, hys, hb⟩ := hs.reply
@@ -165,14 +167,14 @@ theorem excl_fault {aag : PASA L} {l : L} {p r d d' : ObjRef} {f : Fault} (hr : 
 /-- The covered branches of `doReplyTransfer p r g`: the non-fault ones and the reply to a fault of a readable caller. **Declared [S]**: a fault Reply whose caller is *not*
 readable is not covered (the mixed pair, a plain Reply in one run and a fault Reply in the other, needs only `write_unobs` on the caller's TCB, since every arm writes the
 readable Reply object and the unobserved caller's TCB; not written). -/
-def ReplyPre (aag : PASA L) (p r : ObjRef) (g : Bool) (σ : State Unit) : Prop :=
+def ReplyPre (aag : PASA L) (p r : ObjRef) (g : Bool) (σ : State Z) : Prop :=
   ReplyPreNF aag p r g σ ∨ ∃ i : ObjRef × Fault, FaultReplyHead aag p r i.1 i.2 σ ∧ aag.canRead i.1
 
 /-- **The Reply invocation, stitched (with the fault arm), respects reads.** -/
 theorem doReplyTransfer_reads_respects (aag : PASA L) (l : L) (p r : ObjRef) (g : Bool) (hp : aag.canRead p) (hr : aag.canRead r) :
-    ReadsRespects aag l (ReplyPre aag p r g) (doReplyTransfer p r g : SMonad Unit Unit) := by
+    ReadsRespects aag l (ReplyPre aag p r g) (doReplyTransfer p r g : SMonad Z Unit) := by
   have flt : ReadsRespects aag l (fun σ => ∃ i : ObjRef × Fault, FaultReplyHead aag p r i.1 i.2 σ ∧ aag.canRead i.1)
-      (doReplyTransfer p r g : SMonad Unit Unit) :=
+      (doReplyTransfer p r g : SMonad Z Unit) :=
     ReadsRespects.ex (P := fun (i : ObjRef × Fault) σ => FaultReplyHead aag p r i.1 i.2 σ ∧ aag.canRead i.1)
       (fun i => (faultReply_reads_respects aag l p r i.1 i.2 g hp).of_agree (fun _ x => x.1) (fun _ _ => rfl))
       (fun s t hI hA i j hs ht => by

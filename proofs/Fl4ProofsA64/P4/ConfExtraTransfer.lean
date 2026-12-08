@@ -11,6 +11,7 @@ lookup in each run. Not covered: a cap that is copied (`deriveCap` + `capInsert`
 
 No [J]/[P]/[W] premises beyond the facts of `BufPre`/`BufRead`.
 -/
+import Fl4ProofsA64.P4.ConfInvGenLemmas
 import Fl4ProofsA64.P4.ConfExtraLoop
 
 namespace Fl4ProofsA64.P4
@@ -20,36 +21,38 @@ open Classical
 
 noncomputable section
 
+variable {Z : Type} [StateExt Z] [ExtView Z]
+
 variable {L : Type}
 
 /-- The state after `do_ipc_transfer` with unwrapped extra caps. -/
-def extraStep (σ : State Unit) (rcv : ObjRef) (xs xr : Tcb) (rb sb : ObjRef) (caps : List (Cap × CslotPtr)) (badge : Badge) :
-    State Unit :=
-  updK (setUm (copySt σ rcv xs xr rb) (badgeMem (copySt σ rcv xs xr rb).machineState.underlyingMemory rb 0 caps)) rcv
+def extraStep (σ : State Z) (rcv : ObjRef) (xs xr : Tcb) (rb sb : ObjRef) (caps : List (Cap × CslotPtr)) (badge : Badge) :
+    State Z :=
+  updK (setUmD (copySt σ rcv xs xr rb) (badgeMem (copySt σ rcv xs xr rb).machineState.underlyingMemory rb 0 caps)) rcv
     (.tcb (setReg (setReg (xcTcb xs xr) msg_info_register (messageInfoToData
       ⟨mrsOf xs (some sb), (miLoop 0 caps ⟨nLen xs, 0, 0, (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miLabel⟩).miExtraCaps,
         (miLoop 0 caps ⟨nLen xs, 0, 0, (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miLabel⟩).miCapsUnwrapped,
         (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miLabel⟩)) badge_register badge))
 
-theorem doIpcTransfer_extra_eq {σ : State Unit} {snd rcv : ObjRef} (ep : Option ObjRef) (badge : Badge)
+theorem doIpcTransfer_extra_eq {σ : State Z} {snd rcv : ObjRef} (ep : Option ObjRef) (badge : Badge)
     {xs xr : Tcb} {rb sb : ObjRef} {caps : List (Cap × CslotPtr)} {sl : List CslotPtr}
     (hne : snd ≠ rcv) (hks : σ.kheap snd = some (.tcb xs)) (hkr : σ.kheap rcv = some (.tcb xr)) (hf : xs.tcbFault = none)
     (hrb : ipcBufOfA true xr = some rb) (hsb : ipcBufOfA false xs = some sb)
     (hbuf : ∀ x ∈ bufIdxA (nLen xs), (bufAddr sb x).toNat % 8 = 0 ∧ (bufAddr rb x).toNat % 8 = 0 ∧ inUserFrame (bufAddr rb x) σ)
-    (hcl : Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Unit) snd (some sb) (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)))
+    (hcl : Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Z) snd (some sb) (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)))
       (fun _ => pure []) σ = ({(caps, σ)}, False))
     (hun : ∀ c ∈ caps, isEpCap c.1 ∧ ep = some (objRefOf c.1))
     (hbw : ∀ i, i < caps.length → (bufAddr rb (bufferCptrIndex + 0 + i)).toNat % 8 = 0 ∧
       inUserFrame (bufAddr rb (bufferCptrIndex + 0 + i)) σ)
-    (hsl : getReceiveSlots (Z := Unit) rcv (some rb) (copySt σ rcv xs xr rb) = ({(sl, copySt σ rcv xs xr rb)}, False)) :
-    doIpcTransfer (Z := Unit) snd ep badge true rcv σ = ({((), extraStep σ rcv xs xr rb sb caps badge)}, False) := by
+    (hsl : getReceiveSlots (Z := Z) rcv (some rb) (copySt σ rcv xs xr rb) = ({(sl, copySt σ rcv xs xr rb)}, False)) :
+    doIpcTransfer (Z := Z) snd ep badge true rcv σ = ({((), extraStep σ rcv xs xr rb sb caps badge)}, False) := by
   have hkc : (copySt σ rcv xs xr rb).kheap rcv = some (.tcb (xcTcb xs xr)) := by
     unfold copySt
     rw [hsb]
-    simp [setUm, updK_kheap, Function.update_self]
-  have hcopy : copyMrs (Z := Unit) snd (some sb) rcv (some rb) (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miLength σ =
+    simp [setUmD, updK_kheap, Function.update_self]
+  have hcopy : copyMrs (Z := Z) snd (some sb) rcv (some rb) (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miLength σ =
       ({(mrsOf xs (some sb), copySt σ rcv xs xr rb)}, False) := by
-    have := copyMrs_bufsA (σ := σ) hne hks hkr sb rb (nLen xs) (fun x hx => by
+    have := copyMrs_bufsAD (σ := σ) hne hks hkr sb rb (nLen xs) (fun x hx => by
       obtain ⟨a1, a2, a3⟩ := hbuf x hx
       exact ⟨a1, a2, a3⟩)
     unfold copySt mrsOf xcTcb
@@ -62,25 +65,25 @@ theorem doIpcTransfer_extra_eq {σ : State Unit} {snd rcv : ObjRef} (ep : Option
     refine ⟨a1, ?_⟩
     unfold copySt
     rw [hsb]
-    exact inUserFrame_updK hkr (fun _ h => by cases h) _ a2
-  have htc : transferCaps (Z := Unit) (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)) caps ep rcv (some rb)
+    exact inUserFrame_updKD hkr (fun _ h => by cases h) _ a2
+  have htc : transferCaps (Z := Z) (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)) caps ep rcv (some rb)
       (copySt σ rcv xs xr rb) =
       ({(miLoop 0 caps ⟨nLen xs, 0, 0, (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)).miLabel⟩,
-        setUm (copySt σ rcv xs xr rb) (badgeMem (copySt σ rcv xs xr rb).machineState.underlyingMemory rb 0 caps))}, False) := by
+        setUmD (copySt σ rcv xs xr rb) (badgeMem (copySt σ rcv xs xr rb).machineState.underlyingMemory rb 0 caps))}, False) := by
     unfold transferCaps
     rw [nd_bind_one hsl, nd_pure_bind']
     exact loop_unwrap_eq ep rb caps 0 sl _ _ hun hbw'
   unfold doIpcTransfer
-  rw [nd_bind_one (lookupIpcBuffer_eqA hkr true), nd_bind_one (threadGet_eq _ hks), hf]
+  rw [nd_bind_one (lookupIpcBuffer_eqAD hkr true), nd_bind_one (threadGet_eq _ hks), hf]
   dsimp only
-  rw [nd_bind_one (lookupIpcBuffer_eqA hks false)]
+  rw [nd_bind_one (lookupIpcBuffer_eqAD hks false)]
   unfold doNormalTransfer
-  rw [nd_bind_one (getMessageInfo_eqA hks)]
+  rw [nd_bind_one (getMessageInfo_eqAD hks)]
   rw [hsb, hrb]
   simp only [↓reduceIte]
   rw [nd_bind_one hcl, nd_bind_one hcopy, nd_bind_one htc]
   unfold setMessageInfo
-  have hkc2 : (setUm (copySt σ rcv xs xr rb) (badgeMem (copySt σ rcv xs xr rb).machineState.underlyingMemory rb 0 caps)).kheap rcv =
+  have hkc2 : (setUmD (copySt σ rcv xs xr rb) (badgeMem (copySt σ rcv xs xr rb).machineState.underlyingMemory rb 0 caps)).kheap rcv =
       some (.tcb (xcTcb xs xr)) := hkc
   rw [nd_bind_one (asUser_setRegister_eq _ _ hkc2)]
   rw [asUser_setRegister_eq (x := setReg (xcTcb xs xr) msg_info_register (messageInfoToData
@@ -94,7 +97,7 @@ theorem doIpcTransfer_extra_eq {σ : State Unit} {snd rcv : ObjRef} (ep : Option
 /-! ### `reads_respects` -/
 
 /-- The state after `copy_mrs` is equivalent in two related runs (the part of `bufStep_equiv` before the last TCB write). -/
-theorem copySt_equiv (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+theorem copySt_equiv (aag : PASA L) (l : L) {s t : State Z} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     (rcv : ObjRef) (xs xr : Tcb) (rb sb : ObjRef) (hsb : ipcBufOfA false xs = some sb)
     (hsrd : sb.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧ ∀ a ∈ ptrRange sb msgAlignBits, aag.canRead a) :
     ReadsEquiv aag (copySt s rcv xs xr rb) (copySt t rcv xs xr rb) ∧ AffectsEquiv aag l (copySt s rcv xs xr rb) (copySt t rcv xs xr rb) := by
@@ -117,7 +120,7 @@ theorem copySt_equiv (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv 
       (fun y hy i hi => Or.inl (bufWord_readable hnw hrd (hwords y hy) hi)) x (Or.inr hx)
 
 /-- The badge words stored on top of two equivalent states keep them equivalent. -/
-theorem extraStep_equiv (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+theorem extraStep_equiv (aag : PASA L) (l : L) {s t : State Z} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     (rcv : ObjRef) (xs xr : Tcb) (rb sb : ObjRef) (caps : List (Cap × CslotPtr)) (badge : Badge) (hsb : ipcBufOfA false xs = some sb)
     (hsrd : sb.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧ ∀ a ∈ ptrRange sb msgAlignBits, aag.canRead a) :
     ReadsEquiv aag (extraStep s rcv xs xr rb sb caps badge) (extraStep t rcv xs xr rb sb caps badge) ∧
@@ -137,33 +140,33 @@ theorem extraStep_equiv (aag : PASA L) (l : L) {s t : State Unit} (hI : ReadsEqu
 /-! ### The theorem -/
 
 /-- The extra caps the sender's buffer names, looked up (the one outcome, `epsilon` when there is none). -/
-def capsOfS (snd : ObjRef) (s : State Unit) : List (Cap × CslotPtr) :=
-  Classical.epsilon (fun caps => Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Unit) snd (ipcBufOfA false (tcbD s snd))
+def capsOfS (snd : ObjRef) (s : State Z) : List (Cap × CslotPtr) :=
+  Classical.epsilon (fun caps => Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Z) snd (ipcBufOfA false (tcbD s snd))
     (dataToMessageInfo ((tcbD s snd).tcbArch.tcbContext.userRegs msg_info_register))) (fun _ => pure []) s = ({(caps, s)}, False))
 
 /-- The per-run precondition with the looked-up caps given (the strong form; `ExtraPre` asks only that the lookup does not fail). -/
-def ExtraPreS (snd rcv : ObjRef) (ep : Option ObjRef) (σ : State Unit) : Prop :=
+def ExtraPreS (snd rcv : ObjRef) (ep : Option ObjRef) (σ : State Z) : Prop :=
   snd ≠ rcv ∧ ∃ xs xr rb sb caps, σ.kheap snd = some (.tcb xs) ∧ σ.kheap rcv = some (.tcb xr) ∧ xs.tcbFault = none ∧
     ipcBufOfA true xr = some rb ∧ ipcBufOfA false xs = some sb ∧ sb.toNat % 2 ^ msgAlignBits = 0 ∧
     (∀ x ∈ bufIdxA (nLen xs), (bufAddr sb x).toNat % 8 = 0 ∧ (bufAddr rb x).toNat % 8 = 0 ∧ inUserFrame (bufAddr rb x) σ) ∧
-    Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Unit) snd (some sb) (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)))
+    Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Z) snd (some sb) (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)))
       (fun _ => pure []) σ = ({(caps, σ)}, False) ∧
     (∀ c ∈ caps, isEpCap c.1 ∧ ep = some (objRefOf c.1)) ∧
     (∀ i, i < caps.length → (bufAddr rb (bufferCptrIndex + 0 + i)).toNat % 8 = 0 ∧
       inUserFrame (bufAddr rb (bufferCptrIndex + 0 + i)) σ) ∧
-    ¬ (getReceiveSlots (Z := Unit) rcv (some rb) (copySt σ rcv xs xr rb)).2
+    ¬ (getReceiveSlots (Z := Z) rcv (some rb) (copySt σ rcv xs xr rb)).2
 
-theorem tcbD_eq {s : State Unit} {p : ObjRef} {x : Tcb} (h : s.kheap p = some (.tcb x)) : tcbD s p = x := by
+theorem tcbD_eq {s : State Z} {p : ObjRef} {x : Tcb} (h : s.kheap p = some (.tcb x)) : tcbD s p = x := by
   unfold tcbD tcbOf; rw [h]; rfl
 
-theorem capsOfS_eq {snd : ObjRef} {s : State Unit} {xs : Tcb} {sb : ObjRef} {caps : List (Cap × CslotPtr)}
+theorem capsOfS_eq {snd : ObjRef} {s : State Z} {xs : Tcb} {sb : ObjRef} {caps : List (Cap × CslotPtr)}
     (hks : s.kheap snd = some (.tcb xs)) (hsb : ipcBufOfA false xs = some sb)
-    (hcl : Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Unit) snd (some sb) (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)))
+    (hcl : Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Z) snd (some sb) (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)))
       (fun _ => pure []) s = ({(caps, s)}, False)) : capsOfS snd s = caps := by
-  have h2 : Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Unit) snd (ipcBufOfA false (tcbD s snd))
+  have h2 : Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Z) snd (ipcBufOfA false (tcbD s snd))
       (dataToMessageInfo ((tcbD s snd).tcbArch.tcbContext.userRegs msg_info_register))) (fun _ => pure []) s = ({(caps, s)}, False) := by
     rw [tcbD_eq hks, hsb]; exact hcl
-  have h1 := Classical.epsilon_spec (p := fun c => Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Unit) snd (ipcBufOfA false (tcbD s snd))
+  have h1 := Classical.epsilon_spec (p := fun c => Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Z) snd (ipcBufOfA false (tcbD s snd))
       (dataToMessageInfo ((tcbD s snd).tcbArch.tcbContext.userRegs msg_info_register))) (fun _ => pure []) s = ({(c, s)}, False))
     ⟨caps, h2⟩
   unfold capsOfS
@@ -178,7 +181,7 @@ readability. -/
 theorem doIpcTransfer_extra_reads_respects_strong (aag : PASA L) (l : L) (snd rcv : ObjRef) (ep : Option ObjRef) (badge : Badge)
     (hsndO : aag.objAbs snd = aag.subject) (hown : aag.objAbs rcv = aag.subject) :
     ReadsRespects aag l (fun s => PasRefined aag s ∧ ExtraPreS snd rcv ep s ∧ BufRead aag snd rcv s)
-      (doIpcTransfer snd ep badge true rcv : SMonad Unit Unit) := by
+      (doIpcTransfer snd ep badge true rcv : SMonad Z Unit) := by
   have hsnd : aag.canRead snd := canRead_of_owned hsndO
   have hrcv : aag.canRead rcv := canRead_of_owned hown
   refine ReadsRespects.of_outcome_unit aag l
@@ -205,8 +208,8 @@ theorem doIpcTransfer_extra_reads_respects_strong (aag : PASA L) (l : L) (snd rc
     have esb : sb' = sb := by rw [hsb] at hsb'; exact (Option.some.inj hsb').symm
     subst erb esb
     obtain ⟨hnw, hrdb⟩ := (hrd xs' xr' rb' hks hkr hrb).2 sb' hsb
-    have hsim : NdSim (Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Unit) snd (some sb') (dataToMessageInfo (xs'.tcbArch.tcbContext.userRegs msg_info_register)))
-        (fun _ => pure []) : SMonad Unit (List (Cap × CslotPtr))) s t :=
+    have hsim : NdSim (Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Z) snd (some sb') (dataToMessageInfo (xs'.tcbArch.tcbContext.userRegs msg_info_register)))
+        (fun _ => pure []) : SMonad Z (List (Cap × CslotPtr))) s t :=
       NdSim.catch (lookupExtraCaps_sim aag l hp hI hA hsndO _ (miExtraCaps_le _)
         (fun b hb => by obtain rfl := Option.some.inj hb; exact ⟨hsal, hnw, hrdb⟩)) (fun _ _ => NdSim.pure _ s t)
     have hmem := (hsim.2.1 (caps, s) (by rw [hcl]; rfl)).2
@@ -219,25 +222,25 @@ theorem doIpcTransfer_extra_reads_respects_strong (aag : PASA L) (l : L) (snd rc
 
 /-- The per-run precondition of the transfer with unwrapped extra caps: the lookup of the extra caps and the receive-slot lookup do not
 fail, and whatever caps the lookup returns are all unwrapped with their badge words in a user frame. -/
-def ExtraPre (snd rcv : ObjRef) (ep : Option ObjRef) (σ : State Unit) : Prop :=
+def ExtraPre (snd rcv : ObjRef) (ep : Option ObjRef) (σ : State Z) : Prop :=
   snd ≠ rcv ∧ ∃ xs xr rb sb, σ.kheap snd = some (.tcb xs) ∧ σ.kheap rcv = some (.tcb xr) ∧ xs.tcbFault = none ∧
     ipcBufOfA true xr = some rb ∧ ipcBufOfA false xs = some sb ∧ sb.toNat % 2 ^ msgAlignBits = 0 ∧
     (∀ x ∈ bufIdxA (nLen xs), (bufAddr sb x).toNat % 8 = 0 ∧ (bufAddr rb x).toNat % 8 = 0 ∧ inUserFrame (bufAddr rb x) σ) ∧
-    ¬ (Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Unit) snd (some sb) (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)))
+    ¬ (Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Z) snd (some sb) (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)))
       (fun _ => pure []) σ).2 ∧
-    (∀ caps, Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Unit) snd (some sb) (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)))
+    (∀ caps, Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Z) snd (some sb) (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register)))
       (fun _ => pure []) σ = ({(caps, σ)}, False) →
       (∀ c ∈ caps, isEpCap c.1 ∧ ep = some (objRefOf c.1)) ∧
       (∀ i, i < caps.length → (bufAddr rb (bufferCptrIndex + 0 + i)).toNat % 8 = 0 ∧
         inUserFrame (bufAddr rb (bufferCptrIndex + 0 + i)) σ)) ∧
-    ¬ (getReceiveSlots (Z := Unit) rcv (some rb) (copySt σ rcv xs xr rb)).2
+    ¬ (getReceiveSlots (Z := Z) rcv (some rb) (copySt σ rcv xs xr rb)).2
 
-theorem ExtraPre.strong (aag : PASA L) (l : L) {snd rcv : ObjRef} {ep : Option ObjRef} {s : State Unit} (hp : PasRefined aag s)
+theorem ExtraPre.strong (aag : PASA L) (l : L) {snd rcv : ObjRef} {ep : Option ObjRef} {s : State Z} (hp : PasRefined aag s)
     (hsndO : aag.objAbs snd = aag.subject) (h : ExtraPre snd rcv ep s) (hrd : BufRead aag snd rcv s) : ExtraPreS snd rcv ep s := by
   obtain ⟨hne, xs, xr, rb, sb, hks, hkr, hf, hrb, hsb, hsal, hbuf, hnf, hex, hnfs⟩ := h
   obtain ⟨hnw, hrdb⟩ := (hrd xs xr rb hks hkr hrb).2 sb hsb
-  have hsim : NdSim (Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Unit) snd (some sb)
-      (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register))) (fun _ => pure []) : SMonad Unit (List (Cap × CslotPtr))) s s :=
+  have hsim : NdSim (Fl4Spec.NonDetE.catch (lookupExtraCaps (Z := Z) snd (some sb)
+      (dataToMessageInfo (xs.tcbArch.tcbContext.userRegs msg_info_register))) (fun _ => pure []) : SMonad Z (List (Cap × CslotPtr))) s s :=
     NdSim.catch (lookupExtraCaps_sim aag l hp (ReadsEquiv.refl aag s) (AffectsEquiv.refl aag l s) hsndO _ (miExtraCaps_le _)
       (fun b hb => by obtain rfl := Option.some.inj hb; exact ⟨hsal, hnw, hrdb⟩)) (fun _ _ => NdSim.pure _ s s)
   obtain ⟨caps, hcl⟩ := NdSim.one hsim hnf
@@ -247,7 +250,7 @@ theorem ExtraPre.strong (aag : PASA L) (l : L) {snd rcv : ObjRef} {ep : Option O
 theorem doIpcTransfer_extra_reads_respects (aag : PASA L) (l : L) (snd rcv : ObjRef) (ep : Option ObjRef) (badge : Badge)
     (hsndO : aag.objAbs snd = aag.subject) (hown : aag.objAbs rcv = aag.subject) :
     ReadsRespects aag l (fun s => PasRefined aag s ∧ ExtraPre snd rcv ep s ∧ BufRead aag snd rcv s)
-      (doIpcTransfer snd ep badge true rcv : SMonad Unit Unit) :=
+      (doIpcTransfer snd ep badge true rcv : SMonad Z Unit) :=
   EquivValid.mono (doIpcTransfer_extra_reads_respects_strong aag l snd rcv ep badge hsndO hown)
     (fun s hs => ⟨hs.1, ExtraPre.strong aag l hs.1 hsndO hs.2.1 hs.2.2, hs.2.2⟩)
 

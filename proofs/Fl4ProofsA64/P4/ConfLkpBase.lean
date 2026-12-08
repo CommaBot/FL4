@@ -211,13 +211,13 @@ end
 
 variable {Z : Type}
 
-theorem NdSim.ofGetObject {s s' : State Unit} (p : ObjRef) (h : s.kheap p = s'.kheap p) :
-    NdSim (getObject p : SMonad Unit KernelObject) s s' := by
+theorem NdSim.ofGetObject {s s' : State Z} (p : ObjRef) (h : s.kheap p = s'.kheap p) :
+    NdSim (getObject p : SMonad Z KernelObject) s s' := by
   unfold getObject NonDet.getsThe readObject
-  exact NdSim.getsThe (f := fun t : State Unit => t.kheap p) h
+  exact NdSim.getsThe (f := fun t : State Z => t.kheap p) h
 
-theorem NdSim.ofGetCap {s s' : State Unit} (slot : CslotPtr) (h : s.kheap slot.1 = s'.kheap slot.1) :
-    NdSim (getCap slot : SMonad Unit Cap) s s' := by
+theorem NdSim.ofGetCap {s s' : State Z} (slot : CslotPtr) (h : s.kheap slot.1 = s'.kheap slot.1) :
+    NdSim (getCap slot : SMonad Z Cap) s s' := by
   obtain ⟨oref, cref⟩ := slot
   unfold getCap
   refine NdSim.bind (NdSim.ofGetObject oref h) (fun obj _ => ?_)

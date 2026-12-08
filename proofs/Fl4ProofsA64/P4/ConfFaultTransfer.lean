@@ -281,7 +281,7 @@ theorem doIpcTransfer_reads_respects (aag : PASA L) (l : L) (snd rcv : ObjRef) (
   have hsnd : aag.canRead snd := canRead_of_owned hsndO
   have hrcv : aag.canRead rcv := canRead_of_owned hown
   have hR := doIpcTransfer_regs_all_reads_respects aag l snd rcv ep badge grant hsnd
-  have hB := doIpcTransfer_buf_reads_respects aag l snd rcv ep badge grant hsnd hown
+  have hB := doIpcTransfer_buf_reads_respects (Z := Unit) aag l snd rcv ep badge grant hsnd hown
   have hF := doIpcTransfer_fault_reads_respects aag l snd rcv ep badge grant hsnd hrcv
   intro s t hI hA hs ht x hx y hy
   obtain ⟨xs, xr, hks, hkr, hcs⟩ := hs.cls aag

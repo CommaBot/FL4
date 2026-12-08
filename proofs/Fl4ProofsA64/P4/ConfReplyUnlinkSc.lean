@@ -15,22 +15,24 @@ open Classical
 
 noncomputable section
 
+variable {Z : Type} [StateExt Z] [ExtView Z]
+
 variable {L : Type}
 
 /-- `reply_unlink_sc sc r` for `r` the head of `sc`'s stack `r :: tl`. -/
-def unlinkScHead (σ : State Unit) (sc r : ObjRef) (c : SchedContext) (n : Nat) (tl : List ObjRef) : State Unit :=
+def unlinkScHead (σ : State Z) (sc r : ObjRef) (c : SchedContext) (n : Nat) (tl : List ObjRef) : State Z :=
   let σ1 := updK σ sc (.schedContext (scRepliesUpdate List.tail c) n)
   let σ2 := match tl with
     | [] => σ1
     | r' :: _ => updK σ1 r' (.reply { replyAt σ1 r' with replySc := some sc })
   updK σ2 r (.reply { replyAt σ2 r with replySc := none })
 
-theorem replyUnlinkSc_head_eq {σ : State Unit} {sc r : ObjRef} {c : SchedContext} {n : Nat} {tl : List ObjRef} {y : Reply}
+theorem replyUnlinkSc_head_eq {σ : State Z} {sc r : ObjRef} {c : SchedContext} {n : Nat} {tl : List ObjRef} {y : Reply}
     (hsc : σ.kheap sc = some (.schedContext c n)) (hl : c.scReplies = r :: tl) (hy : σ.kheap r = some (.reply y))
     (hys : y.replySc = some sc) (hnx : ∀ r' rs, tl = r' :: rs → r' ≠ r ∧ ∃ y', σ.kheap r' = some (.reply y')) :
-    replyUnlinkSc (Z := Unit) sc r σ = ({((), unlinkScHead σ sc r c n tl)}, False) := by
+    replyUnlinkSc (Z := Z) sc r σ = ({((), unlinkScHead σ sc r c n tl)}, False) := by
   have rsc : r ≠ sc := fun e => by rw [e, hsc] at hy; cases hy
-  have hll : NonDet.liftM SchedContext.scReplies (getSchedContext (Z := Unit) sc) σ = ({(c.scReplies, σ)}, False) := by
+  have hll : NonDet.liftM SchedContext.scReplies (getSchedContext (Z := Z) sc) σ = ({(c.scReplies, σ)}, False) := by
     unfold NonDet.liftM
     rw [nd_bind_one' (getSchedContext_eq' hsc)]
     rfl
@@ -67,7 +69,7 @@ theorem replyUnlinkSc_head_eq {σ : State Unit} {sc r : ObjRef} {c : SchedContex
         (.reply { y' with replySc := some sc })) r = y := by simp only [replyAt, hy2]
     rw [ey1', ey2]
 
-theorem write_reply_none_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+theorem write_reply_none_equiv {aag : PASA L} {l : L} {s t : State Z} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     {r : ObjRef} {ys yt : Reply} (hs : s.kheap r = some (.reply ys)) (ht : t.kheap r = some (.reply yt))
     (e : aag.canRead r ∨ aag.canAffect l r → ys = yt) :
     ReadsEquiv aag (updK s r (.reply { replyAt s r with replySc := none })) (updK t r (.reply { replyAt t r with replySc := none })) ∧
@@ -79,7 +81,7 @@ theorem write_reply_none_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : R
     fun h => by rw [e h]
 
 /-- **`reply_unlink_sc` of the head keeps the equivalences**: the context `sc` is observed, so both runs have the same stack. -/
-theorem unlinkScHead_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+theorem unlinkScHead_equiv {aag : PASA L} {l : L} {s t : State Z} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     {sc r : ObjRef} {cs ct : SchedContext} {n m : Nat} {tl : List ObjRef} (hobs : aag.canRead sc)
     (hcs : s.kheap sc = some (.schedContext cs n)) (hct : t.kheap sc = some (.schedContext ct m))
     {ys yt : Reply} (hys : s.kheap r = some (.reply ys)) (hyt : t.kheap r = some (.reply yt))

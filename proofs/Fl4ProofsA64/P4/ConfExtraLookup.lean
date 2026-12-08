@@ -11,6 +11,7 @@ The extra-cap lookup needs the sender to be the subject's **own** thread (the CS
 
 `hmi` (at most 3 extra caps) bounds the buffer word indices below 128; it comes from `miExtraCaps_le`. No premises. No [J]/[P]/[W].
 -/
+import Fl4ProofsA64.P4.ConfInvGenLemmas
 import Fl4ProofsA64.P4.ConfTransferBuf
 import Fl4ProofsA64.P3.FrontEndExtraA
 
@@ -45,6 +46,8 @@ theorem NdSimE.mapME {f : α → NonDetE S ε β} {s s' : S} :
 
 end
 
+variable {Z : Type} [StateExt Z] [ExtView Z]
+
 variable {L : Type}
 
 theorem miExtraCaps_le (w : Data) : unat (dataToMessageInfo w).miExtraCaps ≤ 3 := by
@@ -56,24 +59,24 @@ theorem miExtraCaps_le (w : Data) : unat (dataToMessageInfo w).miExtraCaps ≤ 3
   exact Nat.and_le_right
 
 /-- A readable aligned buffer word loads identically in two related states. -/
-theorem loadWordOffs_sim (aag : PASA L) {s s' : State Unit} (hI : ReadsEquiv aag s s') (p : ObjRef) (x : Nat)
+theorem loadWordOffs_sim (aag : PASA L) {s s' : State Z} (hI : ReadsEquiv aag s s') (p : ObjRef) (x : Nat)
     (hal : (bufAddr p x).toNat % 8 = 0) (hrd : ∀ i ∈ intUpto 0 7, aag.canRead (bufAddr p x + (7 - BitVec.ofInt 64 i))) :
-    NdSim (loadWordOffs (Z := Unit) p x : SMonad Unit Word) s s' := by
+    NdSim (loadWordOffs (Z := Z) p x : SMonad Z Word) s s' := by
   have e : loadWordAt s.machineState.underlyingMemory (bufAddr p x) = loadWordAt s'.machineState.underlyingMemory (bufAddr p x) :=
     loadWordAt_congr (fun i hi => mem_eq_of_obs hI (hrd i hi))
-  have hp := NdSim.pure (S := State Unit) (loadWordAt s.machineState.underlyingMemory (bufAddr p x)) s s'
+  have hp := NdSim.pure (S := State Z) (loadWordAt s.machineState.underlyingMemory (bufAddr p x)) s s'
   unfold NdSim NdDet at hp ⊢
-  rw [loadWordOffs_eqA s p x hal, loadWordOffs_eqA s' p x hal]
+  rw [loadWordOffs_eqAD s p x hal, loadWordOffs_eqAD s' p x hal]
   have e' : loadWordAtA s'.machineState.underlyingMemory (bufAddrA p x) = loadWordAtA s.machineState.underlyingMemory (bufAddrA p x) :=
     e.symm
   rw [e']
   simpa [NonDet.pure] using hp
 
-theorem getExtraCptrs_sim (aag : PASA L) {s s' : State Unit} (hI : ReadsEquiv aag s s') {buffer : Option ObjRef} (mi : MessageInfo)
+theorem getExtraCptrs_sim (aag : PASA L) {s s' : State Z} (hI : ReadsEquiv aag s s') {buffer : Option ObjRef} (mi : MessageInfo)
     (hmi : unat mi.miExtraCaps ≤ 3)
     (hsb : ∀ b, buffer = some b → b.toNat % 2 ^ msgAlignBits = 0 ∧ b.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧
       ∀ a ∈ ptrRange b msgAlignBits, aag.canRead a) :
-    NdSim (getExtraCptrs buffer mi : SMonad Unit (List CapRef)) s s' := by
+    NdSim (getExtraCptrs buffer mi : SMonad Z (List CapRef)) s s' := by
   cases buffer with
   | none => exact NdSim.pure _ s s'
   | some b =>
@@ -90,12 +93,12 @@ theorem getExtraCptrs_sim (aag : PASA L) {s s' : State Unit} (hI : ReadsEquiv aa
       (fun i hi => bufWord_readable hnw hrd hx128 hi)
 
 /-- **`lookupExtraCaps` for a sender of the subject's label** whose IPC buffer is readable. -/
-theorem lookupExtraCaps_sim (aag : PASA L) (l : L) {s s' : State Unit} (hp : PasRefined aag s) (hI : ReadsEquiv aag s s')
+theorem lookupExtraCaps_sim (aag : PASA L) (l : L) {s s' : State Z} (hp : PasRefined aag s) (hI : ReadsEquiv aag s s')
     (hA : AffectsEquiv aag l s s') {thread : ObjRef} (hown : aag.objAbs thread = aag.subject) {buffer : Option ObjRef}
     (mi : MessageInfo) (hmi : unat mi.miExtraCaps ≤ 3)
     (hsb : ∀ b, buffer = some b → b.toNat % 2 ^ msgAlignBits = 0 ∧ b.toNat + 2 ^ msgAlignBits ≤ 2 ^ 64 ∧
       ∀ a ∈ ptrRange b msgAlignBits, aag.canRead a) :
-    NdSimE (lookupExtraCaps thread buffer mi : FMonad Unit (List (Cap × CslotPtr))) s s' := by
+    NdSimE (lookupExtraCaps thread buffer mi : FMonad Z (List (Cap × CslotPtr))) s s' := by
   unfold lookupExtraCaps
   refine NdSimE.bind (NdSimE.liftE (getExtraCptrs_sim aag hI mi hmi hsb)) (fun cptrs _ => ?_)
   refine NdSimE.mapME cptrs (fun cptr _ => ?_)

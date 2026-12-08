@@ -9,6 +9,7 @@ message info `miLoop`), by induction on the caps; `badgeMem_agree`: two memories
 
 Precondition: every badge word of the buffer is aligned and in a user frame. No [J]/[P]/[W] premises.
 -/
+import Fl4ProofsA64.P4.ConfInvGenLemmas
 import Fl4ProofsA64.P4.ConfRRDet
 
 namespace Fl4ProofsA64.P4
@@ -16,6 +17,8 @@ namespace Fl4ProofsA64.P4
 open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif
 open scoped Fl4SpecA64.P3xLaws
 open Classical
+
+variable {Z : Type} [StateExt Z] [ExtView Z]
 
 noncomputable section
 
@@ -62,12 +65,12 @@ theorem badgeMem_agree {R : Word → Prop} {m m' : Word → Word8} (h : AgreeOn 
   | _ :: cs, n => badgeMem_agree (storeMem_agree h _ _) rb cs (n + 1)
 
 theorem loop_unwrap_eq (ep : Option ObjRef) (rb : ObjRef) :
-    ∀ (caps : List (Cap × CslotPtr)) (n : Nat) (slots : List CslotPtr) (mi : MessageInfo) (σ : State Unit),
+    ∀ (caps : List (Cap × CslotPtr)) (n : Nat) (slots : List CslotPtr) (mi : MessageInfo) (σ : State Z),
       (∀ c ∈ caps, isEpCap c.1 ∧ ep = some (objRefOf c.1)) →
       (∀ i, i < caps.length → (bufAddr rb (bufferCptrIndex + n + i)).toNat % 8 = 0 ∧
         inUserFrame (bufAddr rb (bufferCptrIndex + n + i)) σ) →
-      transferCapsLoop (Z := Unit) ep rb n caps slots mi σ =
-        ({(miLoop n caps mi, setUm σ (badgeMem σ.machineState.underlyingMemory rb n caps))}, False)
+      transferCapsLoop (Z := Z) ep rb n caps slots mi σ =
+        ({(miLoop n caps mi, setUmD σ (badgeMem σ.machineState.underlyingMemory rb n caps))}, False)
   | [], n, slots, mi, σ, _, _ => by
     unfold transferCapsLoop miLoop badgeMem
     rfl
@@ -76,10 +79,10 @@ theorem loop_unwrap_eq (ep : Option ObjRef) (rb : ObjRef) :
     obtain ⟨hal, hfr⟩ := hb 0 (by simp)
     have hal' : (bufAddr rb (bufferCptrIndex + n)).toNat % 8 = 0 := by simpa using hal
     have hfr' : inUserFrame (bufAddr rb (bufferCptrIndex + n)) σ := by simpa using hfr
-    have hst := storeWordOffs_eq σ rb (bufferCptrIndex + n) (capEpBadge cap) hal' hfr'
+    have hst := storeWordOffs_eqD σ rb (bufferCptrIndex + n) (capEpBadge cap) hal' hfr'
     have ih := loop_unwrap_eq ep rb more (n + 1) slots
       ⟨mi.miLength, mi.miExtraCaps, mi.miCapsUnwrapped ||| ((1 : Data) <<< n), mi.miLabel⟩
-      (setUm σ (storeMem σ.machineState.underlyingMemory (bufAddr rb (bufferCptrIndex + n)) (capEpBadge cap)))
+      (setUmD σ (storeMem σ.machineState.underlyingMemory (bufAddr rb (bufferCptrIndex + n)) (capEpBadge cap)))
       (fun c hc' => hu c (by simp [hc']))
       (fun i hi => by
         obtain ⟨a1, a2⟩ := hb (i + 1) (by simpa using hi)

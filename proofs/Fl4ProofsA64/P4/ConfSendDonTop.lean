@@ -20,10 +20,12 @@ open Classical
 
 noncomputable section
 
+variable {Z : Type} [StateExt Z] [ExtView Z]
+
 variable {L : Type}
 
 /-- The sender's context is the one its (readable) TCB names: the same in both runs. -/
-theorem owns_unique {aag : PASA L} {l : L} {p e d : ObjRef} {g : Bool} {r r' : Option ObjRef} {sc sc' : ObjRef} {s t : State Unit}
+theorem owns_unique {aag : PASA L} {l : L} {p e d : ObjRef} {g : Bool} {r r' : Option ObjRef} {sc sc' : ObjRef} {s t : State Z}
     (hp : aag.canRead p) (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : RecvHead p e d g r s) (ht : RecvHead p e d g r' t)
     (os : ∀ x, s.kheap p = some (.tcb x) → x.tcbSchedContext = some sc)
     (ot : ∀ x, t.kheap p = some (.tcb x) → x.tcbSchedContext = some sc') : sc = sc' := by
@@ -36,15 +38,15 @@ theorem owns_unique {aag : PASA L} {l : L} {p e d : ObjRef} {g : Bool} {r r' : O
   exact Option.some.inj ((os xs hks).symm.trans (ot xs hkt))
 
 /-- A receiver `d` with no Reply object, to which the sender `p` donates its context `sc`. -/
-def PartDon (aag : PASA L) (p e : ObjRef) (g : Bool) (σ : State Unit) : Prop :=
+def PartDon (aag : PASA L) (p e : ObjRef) (g : Bool) (σ : State Z) : Prop :=
   ∃ i : ObjRef × ObjRef, DonHead p e i.1 g i.2 σ ∧ EpPeer aag i.1 e
 
 /-- A receiver `d` linked to a Reply object `r`, to which the sender `p` donates its context `sc`. -/
-def PartCallDon (aag : PASA L) (p e : ObjRef) (g : Bool) (σ : State Unit) : Prop :=
+def PartCallDon (aag : PASA L) (p e : ObjRef) (g : Bool) (σ : State Z) : Prop :=
   ∃ i : ObjRef × ObjRef × ObjRef, DonCallHead p e i.1 i.2.1 g i.2.2 σ ∧ EpPeer aag i.1 e ∧ aag.canRead i.2.2
 
 theorem partDon_rr {aag : PASA L} {l : L} {p e : ObjRef} {g : Bool} (hp : aag.canRead p) (he : aag.canRead e)
-    {f : NonDet (State Unit) Unit} (h : ∀ d sc, aag.canRead d → ReadsRespects aag l (DonHead p e d g sc) f) :
+    {f : NonDet (State Z) Unit} (h : ∀ d sc, aag.canRead d → ReadsRespects aag l (DonHead p e d g sc) f) :
     ReadsRespects aag l (PartDon aag p e g) f := by
   refine ReadsRespects.ex (P := fun (i : ObjRef × ObjRef) σ => DonHead p e i.1 g i.2 σ ∧ EpPeer aag i.1 e) (fun i => ?_) ?_
   · by_cases hd : aag.canRead i.1
@@ -58,7 +60,7 @@ theorem partDon_rr {aag : PASA L} {l : L} {p e : ObjRef} {g : Bool} (hp : aag.ca
     exact congrArg (fun c => (d, c)) (owns_unique hp hI hA hs.toRecvHead ht.toRecvHead hs.owns ht.owns)
 
 theorem partCallDon_rr {aag : PASA L} {l : L} {p e : ObjRef} {g : Bool} (hp : aag.canRead p) (he : aag.canRead e)
-    {f : NonDet (State Unit) Unit} (h : ∀ d r sc, aag.canRead d → aag.canRead sc → ReadsRespects aag l (DonCallHead p e d r g sc) f) :
+    {f : NonDet (State Z) Unit} (h : ∀ d r sc, aag.canRead d → aag.canRead sc → ReadsRespects aag l (DonCallHead p e d r g sc) f) :
     ReadsRespects aag l (PartCallDon aag p e g) f := by
   refine ReadsRespects.ex (P := fun (i : ObjRef × ObjRef × ObjRef) σ => DonCallHead p e i.1 i.2.1 g i.2.2 σ ∧ EpPeer aag i.1 e ∧ aag.canRead i.2.2)
     (fun i => ?_) ?_
@@ -86,13 +88,13 @@ theorem partCallDon_rr {aag : PASA L} {l : L} {p e : ObjRef} {g : Bool} (hp : aa
     exact congrArg (fun c => (d, r, c)) hsc
 
 /-- The partner branches of `sendIpc block call … cg cgr true p e`. -/
-def PartnerPreD (aag : PASA L) (p e : ObjRef) (call cg cgr : Bool) (σ : State Unit) : Prop :=
+def PartnerPreD (aag : PASA L) (p e : ObjRef) (call cg cgr : Bool) (σ : State Z) : Prop :=
   match call, (cg || cgr) with
   | false, _ => PartDon aag p e cg σ
   | true, true => PartCallDon aag p e cg σ
   | true, false => PartA aag p e false σ ∨ PartB aag p e false σ
 
-theorem partnerD_hasRecv {aag : PASA L} {p e : ObjRef} {call cg cgr : Bool} {σ : State Unit}
+theorem partnerD_hasRecv {aag : PASA L} {p e : ObjRef} {call cg cgr : Bool} {σ : State Z}
     (h : PartnerPreD aag p e call cg cgr σ) : HasRecv e σ := by
   cases call <;> cases cg <;> cases cgr <;> simp only [PartnerPreD, Bool.false_or, Bool.true_or, Bool.or_false] at h
   all_goals first
@@ -101,13 +103,13 @@ theorem partnerD_hasRecv {aag : PASA L} {p e : ObjRef} {call cg cgr : Bool} {σ 
 
 theorem partnerD_rr (aag : PASA L) (l : L) (block call : Bool) (badge : Badge) (cg cgr : Bool) (p e : ObjRef)
     (hp : aag.canRead p) (he : aag.canRead e) :
-    ReadsRespects aag l (PartnerPreD aag p e call cg cgr) (sendIpc block call badge cg cgr true p e) := by
-  have L1 : ∀ g : Bool, ReadsRespects aag l (PartDon aag p e g) (sendIpc block false badge g cgr true p e) := fun g =>
+    ReadsRespects aag l (PartnerPreD aag p e call cg cgr) (sendIpc (Z := Z) block call badge cg cgr true p e) := by
+  have L1 : ∀ g : Bool, ReadsRespects aag l (PartDon aag p e g) (sendIpc (Z := Z) block false badge g cgr true p e) := fun g =>
     partDon_rr hp he fun d sc hd => sendIpc_donate_reads_respects aag l p e d sc hp hd block badge g cgr
   have L2 : ∀ g : Bool, (g = true ∨ cgr = true) →
-      ReadsRespects aag l (PartCallDon aag p e g) (sendIpc block true badge g cgr true p e) := fun g hg =>
+      ReadsRespects aag l (PartCallDon aag p e g) (sendIpc (Z := Z) block true badge g cgr true p e) := fun g hg =>
     partCallDon_rr hp he fun d r sc hd hsc => sendIpc_calldon_reads_respects aag l p e d r sc hp hd hsc block badge g cgr hg
-  have L34 := partnerAB_rr aag l block badge true p e hp he
+  have L34 := partnerAB_rr (Z := Z) aag l block badge true p e hp he
   cases call <;> cases cg <;> cases cgr
   · exact L1 false
   · exact L1 false
@@ -119,14 +121,14 @@ theorem partnerD_rr (aag : PASA L) (l : L) (block call : Bool) (badge : Badge) (
   · exact L2 true (Or.inl rfl)
 
 /-- The covered branches of `sendIpc block call … cg cgr true p e`. -/
-def SendDonPre (aag : PASA L) (p e : ObjRef) (block call cg cgr : Bool) (σ : State Unit) : Prop :=
+def SendDonPre (aag : PASA L) (p e : ObjRef) (block call cg cgr : Bool) (σ : State Z) : Prop :=
   PartnerPreD aag p e call cg cgr σ ∨ NoPartnerPre aag p e block σ
 
 /-- **`sendIpc` with `canDonate = true`, stitched, respects reads**: the donating partner branches, the Call without Grant, and
 no receiver. -/
 theorem sendIpc_don_reads_respects (aag : PASA L) (l : L) (block call : Bool) (badge : Badge) (cg cgr : Bool) (p e : ObjRef)
     (hp : aag.canRead p) (he : aag.canRead e) :
-    ReadsRespects aag l (SendDonPre aag p e block call cg cgr) (sendIpc block call badge cg cgr true p e) :=
+    ReadsRespects aag l (SendDonPre aag p e block call cg cgr) (sendIpc (Z := Z) block call badge cg cgr true p e) :=
   (partnerD_rr aag l block call badge cg cgr p e hp he).or (noPartner_rr aag l block call badge cg cgr true p e)
     (fun s t hI hA hs ht => hasRecv_not_noReceiver he hI hA (partnerD_hasRecv hs) ht.noReceiver)
     (fun s t hI hA hs ht => noReceiver_not_hasRecv he hI hA hs.noReceiver (partnerD_hasRecv ht))
