@@ -16,6 +16,7 @@ import Fl4Proofs.P4.AcCsInv
 import Fl4Proofs.P4.AcFinArms
 import Fl4Proofs.P4.AcFinInvQ
 import Fl4Proofs.P4.AcCancelBadged
+import Fl4Proofs.P4.AcIpcCarry
 
 namespace Fl4Proofs.P4
 
@@ -56,6 +57,49 @@ theorem invokeCnode_arm (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK) (hS : 
     · have e1 : (a, s1) = ((), σ) := h1
       rw [(Prod.mk.inj e1).2]
       exact ⟨Integrity.refl _ _, hp⟩
+
+
+theorem CnodeAuth.of_caps {σ σp : State Unit} (h : capsOfState σp = capsOfState σ) {i : CnodeInvocation}
+    (ha : CnodeAuth aag σ i) : CnodeAuth aag σp i := by
+  cases ha with
+  | insert cap src dest hs hd hder =>
+    obtain ⟨sc, hsc, hdv⟩ := hder
+    exact .insert cap src dest hs hd ⟨sc, by rw [h]; exact hsc, hdv⟩
+  | move cap src dest hs hd hder =>
+    obtain ⟨sc, hsc, hdv⟩ := hder
+    exact .move cap src dest hs hd ⟨sc, by rw [h]; exact hsc, hdv⟩
+  | rotate cap1 cap2 s1 s2 s3 h1 h2 h3 hc1 hc2 hne =>
+    obtain ⟨c1, e1, d1⟩ := hc1
+    obtain ⟨c2, e2, d2⟩ := hc2
+    exact .rotate cap1 cap2 s1 s2 s3 h1 h2 h3 ⟨c1, by rw [h]; exact e1, d1⟩ ⟨c2, by rw [h]; exact e2, d2⟩ hne
+
+theorem CnodeAuthOk.of_caps {σ σp : State Unit} (h : capsOfState σp = capsOfState σ) {i : CnodeInvocation}
+    (ha : CnodeAuthOk aag σ i) : CnodeAuthOk aag σp i := by
+  cases i with
+  | insertCall c s d => exact CnodeAuth.of_caps h ha
+  | moveCall c s d => exact CnodeAuth.of_caps h ha
+  | rotateCall c1 c2 s1 s2 s3 => exact CnodeAuth.of_caps h ha
+  | revokeCall d => exact ha
+  | deleteCall d => exact ha
+  | cancelBadgedSendsCall c =>
+    obtain ⟨s, hown, hcs, hrt⟩ := ha
+    exact ⟨s, hown, by rw [h]; exact hcs, hrt⟩
+
+/-- **The CNode arm, decode at `σ`, perform at `σp`**: `decodeCnodeInvocation` is read-only and its output is `CnodeAuthOk` at `σ`, which `Carry`
+moves to `σp` (the caps are kept); the perform premises (`FinK`, `EpDirA`, `HolderOkA`) are those of the state the perform runs in. -/
+theorem cnode_decode_perform (hr : FinRest aag FinK) (ha : ArchFinOk aag FinK) (hS : FinStable aag FinK)
+    (hm : aag.mayEditReadyQueues) {σ s' σp : State Unit} {t0 : ObjRef} (C : Carry t0 σ σp) (hp : PasRefined aag σ)
+    (hpp : PasRefined aag σp) (hk : FinK σp) (hdir : EpDirA σp)
+    (hhold : ∀ s : CslotPtr, aag.objAbs s.1 = aag.subject → ∀ c, capsOfState σp s = some c → HolderOkA σp s.1)
+    {label : Data} {args : List Data} {cap : Cap} {excaps : List Cap}
+    (hcap : ∀ o r g, cap = .cnodeCap o r g → aag.objAbs o = aag.subject)
+    (hex : ∀ c ∈ excaps, ∃ ptr, aag.objAbs ptr.1 = aag.subject ∧ capsOfState σ ptr = some c)
+    {i : CnodeInvocation}
+    (hdec : (Except.ok i, s') ∈ ((decodeCnodeInvocation label args cap excaps : SEMonad Unit CnodeInvocation) σ).1)
+    {y : Except Unit Unit × State Unit} (hperf : y ∈ ((invokeCnode i : PMonad Unit Unit) σp).1) :
+    Integrity aag σp y.2 ∧ PasRefined aag y.2 := by
+  obtain ⟨-, hauth⟩ := decodeCnodeInvocation_auth hp hcap hex hdec
+  exact invokeCnode_arm hr ha hS hm hpp hk hdir hhold (hauth.of_caps C.caps) hperf
 
 end
 
