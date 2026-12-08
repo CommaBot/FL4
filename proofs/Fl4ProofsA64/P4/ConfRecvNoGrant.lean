@@ -55,7 +55,7 @@ theorem receiveIpc_call_null_out {p e d : ObjRef} {pl : SenderPayload} {σ : Sta
   have ft : threadGet (Z := Unit) Tcb.tcbFault d (rxStep σ p e d pl.senderBadge) =
       ({(none, rxStep σ p e d pl.senderBadge)}, False) := by rw [← hf]; exact threadGet_eq _ hx2
   rw [receiveIpc_eq_after_null h.unbound hkr hq]
-  simp only [recvAfter]
+  simp only [recvAfterC]
   rw [nd_bind_one (show NonDet.assert (σ := State Unit) (d :: q ≠ []) σ = ({((), σ)}, False) by simp [NonDet.assert])]
   simp only [nd_pure_bind']
   rw [nd_bind_one (show tcbEpDequeue (Z := Unit) (the (d :: q).head?) e σ = ({((), deqStep σ e d)}, False) from f.deq),
@@ -101,7 +101,7 @@ theorem receiveIpc_call_nogrant_out {p e d r : ObjRef} {pl : SenderPayload} {σ 
   have ft : threadGet (Z := Unit) Tcb.tcbFault d (rxStep σ p e d pl.senderBadge) =
       ({(none, rxStep σ p e d pl.senderBadge)}, False) := by rw [← hf]; exact threadGet_eq _ hx2
   rw [receiveIpc_eq_after_reply h.unbound hkr hq rt]
-  simp only [recvAfter]
+  simp only [recvAfterC]
   rw [nd_bind_one (show NonDet.assert (σ := State Unit) (d :: q ≠ []) σ = ({((), σ)}, False) by simp [NonDet.assert])]
   simp only [nd_pure_bind']
   rw [nd_bind_one (show tcbEpDequeue (Z := Unit) (the (d :: q).head?) e σ = ({((), deqStep σ e d)}, False) from f.deq),

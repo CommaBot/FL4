@@ -47,7 +47,7 @@ structure RecvFactsG (p e d : ObjRef) (pl : SenderPayload) (sco : Option ObjRef)
     x.tcbSchedContext = xr'.tcbSchedContext
   rest : ∀ y, y ≠ p → y ≠ e → (rxStep σ p e d pl.senderBadge).kheap y = σ.kheap y
 
-abbrev RecvFacts (p e d : ObjRef) (pl : SenderPayload) (σ : State Unit) : Prop := RecvFactsG p e d pl none σ
+abbrev RecvFactsN (p e d : ObjRef) (pl : SenderPayload) (σ : State Unit) : Prop := RecvFactsG p e d pl none σ
 
 theorem recv_facts_g {p e d : ObjRef} {pl : SenderPayload} {sco : Option ObjRef} {σ : State Unit} (h : SendHeadG p e d pl sco σ) :
     RecvFactsG p e d pl sco σ := by
@@ -81,7 +81,7 @@ theorem recv_facts_g {p e d : ObjRef} {pl : SenderPayload} {sco : Option ObjRef}
     rw [h3]; unfold rxStep; rw [xo]
 
 theorem recv_facts {p e d : ObjRef} {pl : SenderPayload} {σ : State Unit} (h : SendHead p e d pl σ) :
-    RecvFacts p e d pl σ := recv_facts_g h
+    RecvFactsN p e d pl σ := recv_facts_g h
 
 theorem recv_equiv_g {aag : PASA L} {l : L} {p e d : ObjRef} {pl : SenderPayload} {sco : Option ObjRef} {s t : State Unit}
     (hd : aag.canRead d) (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : SendHeadG p e d pl sco s)
@@ -145,7 +145,7 @@ theorem receiveIpc_plain_out {p e d : ObjRef} {pl : SenderPayload} {σ : State U
     rw [if_neg (fun c => c.1 rfl)]
     rfl
   rw [receiveIpc_eq_after_null h.unbound hkr hq]
-  simp only [recvAfter]
+  simp only [recvAfterC]
   rw [nd_bind_one (show NonDet.assert (σ := State Unit) (d :: q ≠ []) σ = ({((), σ)}, False) by simp [NonDet.assert])]
   simp only [nd_pure_bind']
   rw [nd_bind_one (show tcbEpDequeue (Z := Unit) (the (d :: q).head?) e σ = ({((), deqStep σ e d)}, False) from f.deq),
@@ -212,7 +212,7 @@ theorem receiveIpc_call_out {p e d r : ObjRef} {pl : SenderPayload} {σ : State 
       ({(none, rxStep σ p e d pl.senderBadge)}, False) := by rw [← hf]; exact threadGet_eq _ hx2
   have push := replyPush_noDonate_out (callWait_noDonate h)
   rw [receiveIpc_eq_after_reply h.unbound hkr hq rt]
-  simp only [recvAfter]
+  simp only [recvAfterC]
   rw [nd_bind_one (show NonDet.assert (σ := State Unit) (d :: q ≠ []) σ = ({((), σ)}, False) by simp [NonDet.assert])]
   simp only [nd_pure_bind']
   rw [nd_bind_one (show tcbEpDequeue (Z := Unit) (the (d :: q).head?) e σ = ({((), deqStep σ e d)}, False) from f.deq),

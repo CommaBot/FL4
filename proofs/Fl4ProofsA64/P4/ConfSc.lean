@@ -15,6 +15,7 @@ time field and is left to the donation stage).
 No premises. No [J]/[P]/[W].
 -/
 import Fl4ProofsA64.P4.ConfSched
+import Fl4ProofsA64.P4.ConfIpcWait
 import Fl4ProofsA64.P4.ConfRelease
 
 namespace Fl4ProofsA64.P4
@@ -27,7 +28,6 @@ noncomputable section
 variable {L Z : Type} [ExtView Z]
 
 theorem NonArch.schedContext (sc : SchedContext) (n : Nat) : NonArch (.schedContext sc n) := fun _ h => KernelObject.noConfusion h
-theorem NonArch.reply (r : Reply) : NonArch (.reply r) := fun _ h => KernelObject.noConfusion h
 theorem NonArch.cnode (sz : Nat) (cs : CnodeContents) : NonArch (.cnode sz cs) := fun _ h => KernelObject.noConfusion h
 
 /-- The state with the current scheduling context replaced. -/

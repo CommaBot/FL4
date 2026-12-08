@@ -2,8 +2,8 @@
 P4 (DESIGN.md §9), confidentiality **C3c/C3f, `receiveIpc` without the bound-notification prefix**: `receiveIpc` reads the receiver's
 bound notification, completes a pending signal, or (when blocking) returns a scheduling context (`maybeReturnSc`) before it looks
 at the endpoint queue. For a thread that is **quiet** (`NtfnQuiet`: no bound notification, or bound to a notification that is not
-active, with no scheduling context on either side) that prefix does nothing, and the rest is `recvAfter`: the endpoint match,
-copied from the spec. `receiveIpc_quiet_null` / `receiveIpc_quiet_reply` reduce `receiveIpc` to `recvAfter` (same state, same
+active, with no scheduling context on either side) that prefix does nothing, and the rest is `recvAfterC`: the endpoint match,
+copied from the spec. `receiveIpc_quiet_null` / `receiveIpc_quiet_reply` reduce `receiveIpc` to `recvAfterC` (same state, same
 result), so the proofs of the endpoint branches do not depend on the binding.
 The part with a scheduling context (`maybeReturnSc` acts) is the donation line. No [J]/[P]/[W].
 -/
@@ -26,7 +26,7 @@ theorem getNtfnObjRef_eqC {σ : State Z} {np : ObjRef} {y : Notification} (hk : 
   rfl
 
 /-- The part of `receive_ipc` after the bound-notification prefix: the endpoint match (copied from `Fl4SpecA64.receiveIpc`). -/
-def recvAfter (thread epptr : ObjRef) (isBlocking : Bool) (reply : Option ObjRef) (ep : Endpoint) : SMonad Z Unit :=
+def recvAfterC (thread epptr : ObjRef) (isBlocking : Bool) (reply : Option ObjRef) (ep : Endpoint) : SMonad Z Unit :=
   match ep with
   | .sendEP q => do
     NonDet.assert (q ≠ [])
@@ -78,10 +78,10 @@ theorem quiet_hia {nt : Notification} (hna : ∀ b, nt.ntfnObj ≠ .activeNtfn b
   | activeNtfn b => exact absurd h (hna b)
   | _ => rfl
 
-/-- `receiveIpc` of a quiet thread without a Reply cap is `recvAfter`. -/
+/-- `receiveIpc` of a quiet thread without a Reply cap is `recvAfterC`. -/
 theorem receiveIpc_eq_after_null {σ : State Z} {p e : ObjRef} (hQ : NtfnQuiet p σ) {x : Tcb} (hx : σ.kheap p = some (.tcb x))
     {q : Endpoint} (hq : σ.kheap e = some (.endpoint q)) (badge : Badge) (R : CapRights) (block : Bool) :
-    receiveIpc (Z := Z) p (.endpointCap e badge R) block .nullCap σ = recvAfter p e block none q σ := by
+    receiveIpc (Z := Z) p (.endpointCap e badge R) block .nullCap σ = recvAfterC p e block none q σ := by
   unfold receiveIpc
   simp only [nd_pure_bind']
   rw [nd_bind_one (getEndpoint_eq hq)]
@@ -113,7 +113,7 @@ theorem receiveIpc_eq_after_null {σ : State Z} {p e : ObjRef} (hQ : NtfnQuiet p
 theorem receiveIpc_eq_after_reply {σ : State Z} {p e r : ObjRef} (hQ : NtfnQuiet p σ) {x : Tcb} (hx : σ.kheap p = some (.tcb x))
     {q : Endpoint} (hq : σ.kheap e = some (.endpoint q)) (hrt : getReplyTcb (Z := Z) r σ = ({(none, σ)}, False))
     (badge : Badge) (R m : CapRights) (block : Bool) :
-    receiveIpc (Z := Z) p (.endpointCap e badge R) block (.replyCap r m) σ = recvAfter p e block (some r) q σ := by
+    receiveIpc (Z := Z) p (.endpointCap e badge R) block (.replyCap r m) σ = recvAfterC p e block (some r) q σ := by
   unfold receiveIpc
   simp only [nd_pure_bind']
   rw [nd_bind_one hrt]

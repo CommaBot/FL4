@@ -132,13 +132,13 @@ theorem copyRegs_bound (vals : Register → Word) : ∀ (rs : List Register) (x 
   | [], _ => rfl
   | r :: rs, x => copyRegs_bound vals rs (setReg x r (vals r))
 
-theorem copyRegs_ctable (vals : Register → Word) : ∀ (rs : List Register) (x : Tcb),
+theorem copyRegs_ctableO (vals : Register → Word) : ∀ (rs : List Register) (x : Tcb),
     (copyRegsTcbA x vals rs).tcbCtable = x.tcbCtable
   | [], _ => rfl
-  | r :: rs, x => copyRegs_ctable vals rs (setReg x r (vals r))
+  | r :: rs, x => copyRegs_ctableO vals rs (setReg x r (vals r))
 
 theorem xferTcb_ctable (xs xr : Tcb) (badge : Badge) : (xferTcb xs xr badge).tcbCtable = xr.tcbCtable :=
-  copyRegs_ctable _ _ xr
+  copyRegs_ctableO _ _ xr
 
 theorem xferTcb_bound (xs xr : Tcb) (badge : Badge) : (xferTcb xs xr badge).tcbBoundNotification = xr.tcbBoundNotification :=
   copyRegs_bound _ _ xr

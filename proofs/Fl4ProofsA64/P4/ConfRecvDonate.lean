@@ -51,7 +51,7 @@ theorem receiveIpc_sc_out {p e d sc : ObjRef} {pl : SenderPayload} {σ : State U
   have kd : (updK (rxStep σ p e d pl.senderBadge) d (.tcb { x2 with tcbState := .running })).kheap d =
       some (.tcb { x2 with tcbState := .running }) := by rw [updK_kheap, Function.update_self]
   rw [receiveIpc_eq_after_null h.unbound hkr hq]
-  simp only [recvAfter]
+  simp only [recvAfterC]
   rw [nd_bind_one (show NonDet.assert (σ := State Unit) (d :: q ≠ []) σ = ({((), σ)}, False) by simp [NonDet.assert])]
   simp only [nd_pure_bind']
   rw [nd_bind_one (show tcbEpDequeue (Z := Unit) (the (d :: q).head?) e σ = ({((), deqStep σ e d)}, False) from f.deq),
@@ -157,7 +157,7 @@ theorem receiveIpc_calldon_out {p e d r sc : ObjRef} {pl : SenderPayload} {σ : 
   have push := replyPush_don_eq hxd hxds hxp hxps hy1 hsc1 hcp hs hdp h.quiet
   rw [es]
   rw [receiveIpc_eq_after_reply h.unbound hkr hq rt]
-  simp only [recvAfter]
+  simp only [recvAfterC]
   rw [nd_bind_one (show NonDet.assert (σ := State Unit) (d :: q ≠ []) σ = ({((), σ)}, False) by simp [NonDet.assert])]
   simp only [nd_pure_bind']
   rw [nd_bind_one (show tcbEpDequeue (Z := Unit) (the (d :: q).head?) e σ = ({((), deqStep σ e d)}, False) from f.deq),
