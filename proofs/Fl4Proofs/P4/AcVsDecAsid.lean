@@ -105,6 +105,9 @@ structure VsCapsA {Z : Type} [StateExt Z] (σ : State Z) : Prop where
     ∃ f, σ.kheap r = some (.archObj (.pageMapL4 f)) ∧ ∀ i, UserPml4 i → f i = .invalidPML4E
   page : ∀ sl dev b R mt sz asid v, HolderOkA σ sl.1 → capsOfState σ sl = some (.archObjectCap (.pageCap dev b R mt sz (some (asid, v)))) →
     UserPml4 (ucast 9 (getPml4Index v))
+  /-- A held large-page cap (mapped or not) does not wrap the address space (`PaM` of `frameMaskOf .Large`). -/
+  pageLarge : ∀ sl dev b R mt md, HolderOkA σ sl.1 → capsOfState σ sl = some (.archObjectCap (.pageCap dev b R mt .x64LargePage md)) →
+    b.toNat + 2 ^ 21 ≤ 2 ^ 64
   pt : ∀ sl p m, HolderOkA σ sl.1 → capsOfState σ sl = some (.archObjectCap (.pageTableCap p m)) →
     p.toNat % 4096 = 0 ∧ p.toNat + 4096 ≤ 2 ^ 64 ∧ (m = none → ∃ f, σ.kheap p = some (.archObj (.pageTable f)) ∧ ∀ i, f i = .invalidPTE) ∧
     ∀ a v, m = some (a, v) → UserPml4 (ucast 9 (getPml4Index v))
@@ -128,6 +131,9 @@ theorem VsCapsA.of_keep {Z : Type} [StateExt Z] {σ σp : State Z} (h : VsCapsA 
   page sl dev b R mt sz asid v hho hcap := by
     rw [hc] at hcap
     exact h.page sl dev b R mt sz asid v (hh _ hho) hcap
+  pageLarge sl dev b R mt md hho hcap := by
+    rw [hc] at hcap
+    exact h.pageLarge sl dev b R mt md (hh _ hho) hcap
   pml4 sl r m hho hcap := by
     rw [hc] at hcap
     exact fun hm => by

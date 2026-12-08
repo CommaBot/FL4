@@ -5,7 +5,7 @@ held CNode (`performDeriveSubframe`: one `capInsert` per destination).
 The policy edges of the new caps are the held large frame's (`CapPolicyOk.objs`: the subframe's range is inside the frame's, the rights are masked from the
 frame's), which are in the fixed graph `aag.policy`: so the loop's invariant is `PasRefined` alone (`performDeriveSubframe_step`). The decode
 (`decodeDeriveSubframe_facts`) gives that range and rights, the destination slots in the held CNode's object (owned), and read-only state.
-**`hnw` [J-pending, S3b]**: the held page cap's range does not wrap the address space (as `decodeFl4FpuTransfer_hfr`).
+**`hnw`** (the held large frame's range does not wrap the address space) is derived from `VsCapsA.pageLarge`, i.e. from P3's `PaM p (frameMaskOf .Large)`; no premise.
 -/
 import Fl4Proofs.P4.AcExtVs
 import Fl4Proofs.P4.AcVsDecTab
@@ -168,12 +168,12 @@ theorem decodeDeriveSubframe_facts {σ s' : State Unit} (hp : PasRefined aag σ)
         rw [hnc'] at hnc; exact hnc.cnodeCap hp) h2
       exact ⟨_, _, _, _, ptr, bits, hn1.1, hn1.2, hn2.1, hn2.2, hown, ei⟩
 
-/-- **The `DeriveSubframe` arm**: decode in σ, perform in σp. `hnw` [J-pending, S3b]: the held large frame's range does not wrap. -/
+/-- **The `DeriveSubframe` arm**: decode in σ, perform in σp. The no-wrap fact `hnw` is `hv.pageLarge`. -/
 theorem deriveSubframe_decode_perform {σ s' σp : State Unit} {t0 : ObjRef} (C : Carry t0 σ σp) (hpp : PasRefined aag σp)
     (hp : PasRefined aag σ) {args : List Data} {cte : CslotPtr} {dev : Bool} {p : ObjRef} {r : CapRights} {mt : VMMapType}
     {sz : VMPageSize} {md : Option (Asid × VSpaceRef)} {excaps : List (Cap × CslotPtr)} {iv : Fl4SubframeInvocation}
     {y : Unit × State Unit} (hcte : HeldAt aag σ cte (.archObjectCap (.pageCap dev p r mt sz md)))
-    (hx : ∀ c ∈ excaps, HeldAt aag σ c.2 c.1) (hnw : p.toNat + 2 ^ 21 ≤ 2 ^ 64)
+    (hx : ∀ c ∈ excaps, HeldAt aag σ c.2 c.1) (hv : VsCapsA σ)
     (hdec : (Except.ok iv, s') ∈ ((decodeDeriveSubframe args cte (.pageCap dev p r mt sz md) excaps : SEMonad Unit Fl4SubframeInvocation) σ).1)
     (hperf : y ∈ ((performDeriveSubframe iv : SMonad Unit Unit) σp).1) : Integrity aag σp y.2 ∧ PasRefined aag y.2 := by
   obtain ⟨-, hdev, hsz, off, count, nOff, rm, ptr, bits, h1, h2, h3, h4, hown, hiv⟩ :=
@@ -181,6 +181,7 @@ theorem deriveSubframe_decode_perform {σ s' σp : State Unit} {t0 : ObjRef} (C 
   subst hdev
   subst hsz
   subst hiv
+  have hnw := hv.pageLarge cte _ _ _ _ _ hcte.holder hcte.cap
   refine performDeriveSubframe_step hpp _ hcte.own (fun d hd => ?_) (fun i hi o ho a ha => ?_) hperf
   · obtain ⟨j, -, rfl⟩ := List.mem_map.1 hd
     exact hown

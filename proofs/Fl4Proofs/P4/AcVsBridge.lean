@@ -27,17 +27,18 @@ noncomputable section
 section
 variable {P L4 L3 L2 L1 : Set U64} {m : U64 → U64} {ksb : U64} {σ : State Unit}
 
-theorem nat_mask_low (x : Nat) (h : x &&& 4503599627366400 = x) : x % 4096 = 0 := by
-  have e1 : x % 4096 = x &&& 4095 := by
-    have := Nat.and_two_pow_sub_one_eq_mod x 12
-    simpa using this.symm
-  have e2 : (4503599627366400 : Nat) &&& 4095 = 0 := by decide
-  calc x % 4096 = (x &&& 4503599627366400) &&& 4095 := by rw [h]; exact e1
-    _ = x &&& (4503599627366400 &&& 4095) := Nat.and_assoc _ _ _
-    _ = 0 := by rw [e2]; simp
+theorem nat_mask_low (x M n : Nat) (hM : M &&& (2 ^ n - 1) = 0) (h : x &&& M = x) : x % 2 ^ n = 0 := by
+  have e1 : x % 2 ^ n = x &&& (2 ^ n - 1) := by
+    have := Nat.and_two_pow_sub_one_eq_mod x n
+    exact this.symm
+  calc x % 2 ^ n = (x &&& M) &&& (2 ^ n - 1) := by rw [h]; exact e1
+    _ = x &&& (M &&& (2 ^ n - 1)) := Nat.and_assoc _ _ _
+    _ = 0 := by rw [hM]; simp
 
-/-- **A cap placed with `PaM`** (`VCapW`'s page-aligned physical address) is 4 KiB aligned. -/
-theorem PaM_aligned {p : U64} (h : PaM p 4503599627366400#u64) : p.val % 4096 = 0 := by
+/-- **`PaM` with a mask whose low `n` bits are zero** (`K = 2 ^ n`, `K` a literal for `omega`): the physical address `p - PPTR_BASE` is a multiple of `K`. -/
+theorem PaM_shift {p m : U64} (n K : Nat) (hK : K = 2 ^ n) (hz : m.bv.toNat &&& (K - 1) = 0) (h : PaM p m) :
+    (2 ^ 64 - 18446743523953737728 + p.bv.toNat) % 2 ^ 64 % K = 0 := by
+  subst hK
   unfold PaM at h
   have h1 := congrArg (fun x : U64 => x.bv) h
   simp only [UScalar.bv_and, paddr_bv] at h1
@@ -45,14 +46,23 @@ theorem PaM_aligned {p : U64} (h : PaM p 4503599627366400#u64) : p.val % 4096 = 
   rw [BitVec.toNat_and] at h2
   unfold Fl4Spec.addrFromPPtr at h2
   rw [BitVec.toNat_sub] at h2
-  have hmn : (4503599627366400#u64 : U64).bv.toNat = 4503599627366400 := rfl
   have hbn : Fl4Spec.pptrBase.toNat = 18446743523953737728 := by decide
-  rw [hmn, hbn] at h2
+  rw [hbn] at h2
+  exact nat_mask_low _ _ n hz h2
+
+/-- **A cap placed with `PaM`** (`VCapW`'s page-aligned physical address) is 4 KiB aligned. -/
+theorem PaM_aligned {p : U64} (h : PaM p 4503599627366400#u64) : p.val % 4096 = 0 := by
+  have h3 := PaM_shift 12 4096 (by norm_num) (by decide) h
   have hp : p.bv.toNat < 2 ^ 64 := p.bv.isLt
-  have h3 := nat_mask_low _ h2
   have hp' : p.bv.toNat = p.val := rfl
   have hnb : (2 : Nat) ^ UScalarTy.U64.numBits = 2 ^ 64 := rfl
-  rw [hnb] at h3
+  omega
+
+/-- A large-page mask (`frameMaskOf .Large`) gives a 2 MiB aligned, non-wrapping frame. -/
+theorem PaM_large {p : U64} (h : PaM p 4503599625273344#u64) : p.val + 2 ^ 21 ≤ 2 ^ 64 := by
+  have h3 := PaM_shift 21 2097152 (by norm_num) (by decide) h
+  have hp : p.bv.toNat < 2 ^ 64 := p.bv.isLt
+  have hp' : p.bv.toNat = p.val := rfl
   omega
 
 theorem idx_conv (i : BitVec 9) : ∃ i' : U64, i'.val = i.toNat ∧ Fl4Spec.ucast 9 i'.bv = i := by
@@ -358,6 +368,24 @@ theorem vsCaps_page {th : Fl4Proofs.P3.TypedHeap} (hS : VsSlotsW th P L4 L3 L2 L
   obtain ⟨-, rfl⟩ := hm
   exact userPml4_of_userV (huv rfl)
 
+theorem vsCaps_pageLarge {th : Fl4Proofs.P3.TypedHeap} (hS : VsSlotsW th P L4 L3 L2 L1 m)
+    (hrel : ∀ sl cap, HolderOkA σ sl.1 → capsOfState σ sl = some cap →
+      Fl4Proofs.P3.AbsSlot th sl ∧ ∃ c, Fl4Proofs.P3.capAt m (Fl4Proofs.P3.cslotAddr sl) = ok c ∧ Fl4Proofs.P3.CapRel c cap)
+    {sl : CslotPtr} {dev : Bool} {b : ObjRef} {R : CapRights} {mt : VMMapType} {md : Option (Asid × VSpaceRef)}
+    (hh : HolderOkA σ sl.1)
+    (hcap : capsOfState σ sl = some (.archObjectCap (.pageCap dev b R mt .x64LargePage md))) :
+    b.toNat + 2 ^ 21 ≤ 2 ^ 64 := by
+  obtain ⟨c, hab, hsl, hcv, hvc⟩ := vcap_of_holder hS hrel hh hcap
+  cases c <;> simp [Fl4Proofs.P3.absCap] at hab
+  rename_i p' sz' r' dev' m' ept' a' v'
+  obtain ⟨-, hb, -, -, hsz, -⟩ := hab
+  obtain ⟨-, hpa, -⟩ := hvc
+  cases sz' <;> simp [Fl4Proofs.P3.frameSizeOf] at hsz
+  simp only [frameMaskOf] at hpa
+  have := PaM_large hpa
+  have e : b.toNat = p'.val := by rw [← hb]; rfl
+  omega
+
 /-- **`VsCapsA` from the x86 P3 relations**: the placed VSpace caps (`VsSlotsW`), the table relation (`PtRel`), the ASID pools (`VsRel`) and the
 emptiness of unmapped tables (`VsNamed.empty`), through the spec-to-Rust cap relation of the holder slots (`hrel`, L2's `BridgeX.holder_rel`). -/
 theorem VsCapsA.ofBridge {th : Fl4Proofs.P3.TypedHeap} (hR : VsRel P m ksb σ) (hPt : PtRel L4 L3 L2 L1 m σ) (hS : VsSlotsW th P L4 L3 L2 L1 m)
@@ -370,6 +398,7 @@ theorem VsCapsA.ofBridge {th : Fl4Proofs.P3.TypedHeap} (hR : VsRel P m ksb σ) (
   pd sl p md hh hcap := vsCaps_pd hPt hS hN hrel hh hcap
   pdpt sl p md hh hcap := vsCaps_pdpt hPt hS hN hrel hh hcap
   page sl dev b R mt sz asid v hh hcap := vsCaps_page hS hrel hh hcap
+  pageLarge sl dev b R mt md hh hcap := vsCaps_pageLarge hS hrel hh hcap
 
 end
 
