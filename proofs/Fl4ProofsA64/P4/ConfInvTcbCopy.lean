@@ -116,6 +116,47 @@ theorem int_phase {σ : State Unit} {src dest : ObjRef} (hsd : src ≠ dest) (b 
     erw [updK_selfA hd]
     rfl
 
+
+theorem copyRegisters_out {σ : State Unit} {dest src : ObjRef} {xs xd : Tcb} {tf ti : Bool} {a : ArchCopyRegisterSets} (hsd : src ≠ dest)
+    (hs : σ.kheap src = some (.tcb xs)) (hd : σ.kheap dest = some (.tcb xd)) (hns : NoSwitch σ) :
+    ExceptT.run (invokeTcb (Z := Unit) (.copyRegisters dest src false false tf ti a)) σ =
+      ({(Except.ok [], cpStep σ dest xs xd tf ti)}, False) := by
+  have hc : ∀ o, (updK σ dest o).curThread = σ.curThread := fun _ => rfl
+  have key : ∀ o, rescheduleRequired (Z := Unit) (updK σ dest o) = ({((), schedUpd (updK σ dest o) .chooseNewThread)}, False) :=
+    fun o => rescheduleRequired_eq (fun p => hns p)
+  have hs1 : (updK σ dest (.tcb (cpT1 (decide (xd.tcbArch.tcbVcpu ≠ none)) xs xd tf))).kheap src = some (.tcb xs) := by
+    rw [updK_kheap, Function.update_of_ne hsd]; exact hs
+  have hd1 : (updK σ dest (.tcb (cpT1 (decide (xd.tcbArch.tcbVcpu ≠ none)) xs xd tf))).kheap dest =
+      some (.tcb (cpT1 (decide (xd.tcbArch.tcbVcpu ≠ none)) xs xd tf)) := by
+    rw [updK_kheap, Function.update_self]
+  unfold invokeTcb
+  show NonDet.bind _ (fun a => NonDet.pure (Except.ok a)) σ = _
+  have hm : (do
+        NonDet.when false (suspend (Z := Unit) src)
+        NonDet.when false (restart (Z := Unit) dest)
+        let sanitiseInfo ← archGetSanitiseRegisterInfo (Z := Unit) dest
+        NonDet.when tf <| do
+          NonDet.mapMx (fun r => (do
+            let v ← asUser (Z := Unit) src (getRegister r)
+            asUser dest (setRegister r (Fl4SpecA64.sanitiseRegister sanitiseInfo r v)) : SMonad Unit Unit)) frame_registers
+          let pc ← asUser dest getRestartPC
+          asUser dest <| setNextPC pc
+        NonDet.when ti <| NonDet.mapMx (fun r => (do
+            let v ← asUser (Z := Unit) src (getRegister r)
+            asUser dest (setRegister r (Fl4SpecA64.sanitiseRegister sanitiseInfo r v)) : SMonad Unit Unit)) gpRegisters
+        let cur ← NonDet.gets fun s : State Unit => s.curThread
+        archPostModifyRegisters cur dest
+        NonDet.when (dest = cur) rescheduleRequired
+        return [] : SMonad Unit (List Data)) σ = ({([], cpStep σ dest xs xd tf ti)}, False) := by
+    unfold NonDet.when
+    rw [if_neg (by decide), if_neg (by decide)]
+    erw [nd_pure_bind', nd_pure_bind']
+    rw [nd_bind_one (archGetSanitise_eq hd)]
+    unfold NonDet.when at *
+    sorry
+  rw [nd_bind_one' hm]
+  rfl
+
 end
 
 end Fl4ProofsA64.P4
