@@ -15,6 +15,7 @@ import Fl4Proofs.P4.AcTcbInst
 import Fl4Proofs.P4.AcTcbFpu
 import Fl4Proofs.P4.AcUtIVE
 import Fl4Proofs.P4.AcDecodeS2c
+import Fl4Proofs.P4.AcX86Hw
 
 namespace Fl4Proofs.P4
 
@@ -113,7 +114,7 @@ def IrqCtlAuth (aag : PASX L) (σ : State Z) : IrqControlInvocation → Prop
       aag.objAbs c.1 = aag.subject ∧ aag.objAbs h.1 = aag.subject
 
 /-- **`invokeIRQControl` keeps `Integrity ∧ PasRefined`.** -/
-theorem invokeIrqControl_step (hio : ∀ a b c d e, FpuKeeps (ioapicMapPinToVectorImpl a b c d e)) {σ : State Z} {ic : IrqControlInvocation} {y : Except Unit Unit × State Z}
+theorem invokeIrqControl_step [X86HwP] {σ : State Z} {ic : IrqControlInvocation} {y : Except Unit Unit × State Z}
     (hp : PasRefined aag σ) (ha : IrqCtlAuth aag σ ic) (h : y ∈ ((invokeIrqControl ic : PMonad Z Unit) σ).1) :
     Integrity aag σ y.2 ∧ PasRefined aag y.2 := by
   cases ic with
@@ -141,7 +142,7 @@ theorem invokeIrqControl_step (hio : ∀ a b c d e, FpuKeeps (ioapicMapPinToVect
         refine IV.bind (Q' := fun _ s => PasRefined aag s ∧ capsOfState s cslot = some .irqControlCap)
           (IV.doMachineOp (P := fun s : State Z => PasRefined aag s ∧ capsOfState s cslot = some .irqControlCap)
             (ioapicMapPinToVector ioapic pin level polarity vector)
-            (fun ms a ms' h' => MKp.machineOpLift _ (hio _ _ _ _ _) ms (a, ms') h')
+            (fun ms a ms' h' => MKp.machineOpLift _ (X86HwP.laws.ioapic _ _ _ _ _) ms (a, ms') h')
             (fun _ s _ hs' _ => ⟨hs'.1.of_same rfl rfl rfl rfl, hs'.2⟩)) fun _ => IV.pure_bind' ?_
         exact IV.bind (Q' := fun _ s => PasRefined aag s ∧ capsOfState s cslot = some .irqControlCap)
           (updateIrqState_iv _ _) fun _ => IV.bind (setIrqState_iv (c := cslot) .irqSignal (IRQ irq) hirq)
