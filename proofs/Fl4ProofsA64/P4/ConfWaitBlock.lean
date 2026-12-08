@@ -17,6 +17,7 @@ Not covered: the active receive (badge transfer, `maybeDonateSc`, the refill che
 
 No premises. No [J]/[P]/[W].
 -/
+import Fl4ProofsA64.P4.ConfInvGenLemmas
 import Fl4ProofsA64.P4.ConfWake
 import Fl4ProofsA64.P4.ConfSched
 import Fl4ProofsA64.P3.NtfnBlockA
@@ -29,18 +30,20 @@ open Classical
 
 noncomputable section
 
+variable {Z : Type} [StateExt Z] [ExtView Z]
+
 variable {L : Type}
 
 /-- `set_thread_state_act` of a thread that is not schedulable afterwards: the scheduler action changes iff the thread is the
 current one under `resume_cur_thread`. -/
-theorem stsAct_blocked {σ : State Unit} {t : ObjRef} (hb : ¬ schedulable t σ = true) :
+theorem stsAct_blocked {σ : State Z} {t : ObjRef} (hb : ¬ schedulable t σ = true) :
     Fl4ProofsA64.P3.Notif.stsAct σ t = if t = σ.curThread ∧ σ.schedulerAction = .resumeCurThread then schedUpd σ .chooseNewThread else σ := by
   unfold stsAct
   by_cases c : t = σ.curThread ∧ σ.schedulerAction = .resumeCurThread
   · rw [if_pos ⟨c.1, c.2, hb⟩, if_pos c]; rfl
   · rw [if_neg (fun h => c ⟨h.1, h.2.1⟩), if_neg c]
 
-theorem ReadsEquiv.stsAct_equiv {aag : PASA L} {s s' : State Unit} (h : ReadsEquiv aag s s') {t : ObjRef}
+theorem ReadsEquiv.stsAct_equiv {aag : PASA L} {s s' : State Z} (h : ReadsEquiv aag s s') {t : ObjRef}
     (hb : ¬ schedulable t s = true) (hb' : ¬ schedulable t s' = true) : ReadsEquiv aag (Fl4ProofsA64.P3.Notif.stsAct s t) (Fl4ProofsA64.P3.Notif.stsAct s' t) := by
   rw [stsAct_blocked hb, stsAct_blocked hb']
   by_cases c : t = s.curThread ∧ s.schedulerAction = .resumeCurThread
@@ -52,7 +55,7 @@ theorem ReadsEquiv.stsAct_equiv {aag : PASA L} {s s' : State Unit} (h : ReadsEqu
     rw [if_neg c, if_neg c']
     exact h
 
-theorem AffectsEquiv.stsAct_equiv {aag : PASA L} {l : L} {s s' : State Unit} (hr : ReadsEquiv aag s s') (h : AffectsEquiv aag l s s')
+theorem AffectsEquiv.stsAct_equiv {aag : PASA L} {l : L} {s s' : State Z} (hr : ReadsEquiv aag s s') (h : AffectsEquiv aag l s s')
     {t : ObjRef} (hb : ¬ schedulable t s = true) (hb' : ¬ schedulable t s' = true) :
     AffectsEquiv aag l (Fl4ProofsA64.P3.Notif.stsAct s t) (Fl4ProofsA64.P3.Notif.stsAct s' t) := by
   rw [stsAct_blocked hb, stsAct_blocked hb']
@@ -68,12 +71,12 @@ theorem AffectsEquiv.stsAct_equiv {aag : PASA L} {l : L} {s s' : State Unit} (hr
 /-! ### The outcome -/
 
 /-- The state after the thread `t` blocked on `n`, inserted in the queue by the priorities `g`. -/
-def blockSt (σ : State Unit) (t n : ObjRef) (x : Notification) (xt : Tcb) (g : ObjRef → Priority) : State Unit :=
+def blockSt (σ : State Z) (t n : ObjRef) (x : Notification) (xt : Tcb) (g : ObjRef → Priority) : State Z :=
   updK (stsAct (updK σ t (.tcb { xt with tcbState := .blockedOnNotification n })) t) n
     (.notification { x with ntfnObj := .waitingNtfn (specIns (ntfnQueueOf x) g xt.tcbPriority t) })
 
 /-- The one outcome of a blocking Wait on an idle or waiting notification (the notification's SC is not the thread's). -/
-theorem receiveSignal_block_eq {σ : State Unit} {t n : ObjRef} (b : Badge) (r : CapRights) {x : Notification} {xt : Tcb}
+theorem receiveSignal_block_eq {σ : State Z} {t n : ObjRef} (b : Badge) (r : CapRights) {x : Notification} {xt : Tcb}
     (hk : σ.kheap n = some (.notification x)) (hkt : σ.kheap t = some (.tcb xt)) (hnt : n ≠ t)
     (hna : ∀ b', x.ntfnObj ≠ .activeNtfn b') (g : ObjRef → Priority)
     (hq : ∀ y ∈ ntfnQueueOf x, ∃ z, (stsAct (updK σ t (.tcb { xt with tcbState := .blockedOnNotification n })) t).kheap y =
@@ -81,7 +84,7 @@ theorem receiveSignal_block_eq {σ : State Unit} {t n : ObjRef} (b : Badge) (r :
     (hret : ¬ (x.ntfnSc = xt.tcbSchedContext ∧ x.ntfnSc ≠ none)) :
     receiveSignal t (.notificationCap n b r) true σ = ({((), blockSt σ t n x xt g)}, False) := by
   unfold receiveSignal
-  show ((pure n : NonDet (State Unit) ObjRef) >>= _) σ = _
+  show ((pure n : NonDet (State Z) ObjRef) >>= _) σ = _
   rw [nd_pure_bind']
   show (getNotification n >>= _) σ = _
   rw [nd_bind_one (getNotification_eq hk)]
@@ -90,15 +93,15 @@ theorem receiveSignal_block_eq {σ : State Unit} {t n : ObjRef} (b : Badge) (r :
   | activeNtfn b' => exact absurd rfl (hna b')
   | idleNtfn =>
     show receiveSignalBlocked t n true σ = _
-    rw [receiveSignalBlocked_eq (x := ⟨.idleNtfn, bt, sc⟩) hk hkt hnt g hq]
-    apply Fl4ProofsA64.P3.Endp.maybeReturnSc_noopA (xt := { xt with tcbState := .blockedOnNotification n })
+    rw [receiveSignalBlocked_eqD (x := ⟨.idleNtfn, bt, sc⟩) hk hkt hnt g hq]
+    apply Fl4ProofsA64.P3.Endp.maybeReturnSc_noopAD (xt := { xt with tcbState := .blockedOnNotification n })
     · rw [updK_kheap, Function.update_self]
     · rw [updK_kheap, Function.update_of_ne hnt.symm, stsAct_kheap, updK_kheap, Function.update_self]
     · exact hret
   | waitingNtfn q =>
     show receiveSignalBlocked t n true σ = _
-    rw [receiveSignalBlocked_eq (x := ⟨.waitingNtfn q, bt, sc⟩) hk hkt hnt g hq]
-    apply Fl4ProofsA64.P3.Endp.maybeReturnSc_noopA (xt := { xt with tcbState := .blockedOnNotification n })
+    rw [receiveSignalBlocked_eqD (x := ⟨.waitingNtfn q, bt, sc⟩) hk hkt hnt g hq]
+    apply Fl4ProofsA64.P3.Endp.maybeReturnSc_noopAD (xt := { xt with tcbState := .blockedOnNotification n })
     · rw [updK_kheap, Function.update_self]
     · rw [updK_kheap, Function.update_of_ne hnt.symm, stsAct_kheap, updK_kheap, Function.update_self]
     · exact hret
@@ -113,30 +116,30 @@ theorem specIns_congr {qs : List ObjRef} {g g' : ObjRef → Priority} (h : ∀ y
   rw [Fl4ProofsA64.P3.Notif.takeWhile_congr' hp, Fl4ProofsA64.P3.Notif.dropWhile_congr' hp]
 
 /-- `t` blocks on the idle or waiting notification `n`: every queued thread is blocked on `n`, `t` is not, the SC link is absent. -/
-def BlockPre (t n : ObjRef) (σ : State Unit) : Prop :=
+def BlockPre (t n : ObjRef) (σ : State Z) : Prop :=
   ∃ x xt, σ.kheap n = some (.notification x) ∧ σ.kheap t = some (.tcb xt) ∧ (∀ b', x.ntfnObj ≠ .activeNtfn b') ∧
     (∀ y ∈ ntfnQueueOf x, ∃ ty, σ.kheap y = some (.tcb ty) ∧ ty.tcbState = .blockedOnNotification n) ∧
     xt.tcbState ≠ .blockedOnNotification n ∧ ¬ (x.ntfnSc = xt.tcbSchedContext ∧ x.ntfnSc ≠ none)
 
-theorem block_outcome {σ : State Unit} {t n : ObjRef} (b : Badge) (r : CapRights) (h : BlockPre t n σ) :
+theorem block_outcome {σ : State Z} {t n : ObjRef} (b : Badge) (r : CapRights) (h : BlockPre t n σ) :
     ∃ x xt, σ.kheap n = some (.notification x) ∧ σ.kheap t = some (.tcb xt) ∧
       (∀ y ∈ ntfnQueueOf x, ∃ ty, σ.kheap y = some (.tcb ty) ∧ ty.tcbState = .blockedOnNotification n) ∧
-      receiveSignal t (.notificationCap n b r) true σ = ({((), blockSt σ t n x xt (prioOf σ))}, False) := by
+      receiveSignal t (.notificationCap n b r) true σ = ({((), blockSt σ t n x xt (prioOfD σ))}, False) := by
   obtain ⟨x, xt, hk, hkt, hna, hqb, hst, hret⟩ := h
   refine ⟨x, xt, hk, hkt, hqb, ?_⟩
   have hnt : n ≠ t := fun e => by subst e; rw [hk] at hkt; cases hkt
-  apply receiveSignal_block_eq b r hk hkt hnt hna (prioOf σ) _ hret
+  apply receiveSignal_block_eq b r hk hkt hnt hna (prioOfD σ) _ hret
   intro y hy
   obtain ⟨ty, hky, hsty⟩ := hqb y hy
   have hyt : y ≠ t := fun e => by subst e; rw [hky] at hkt; obtain rfl := KernelObject.tcb.inj (Option.some.inj hkt); exact hst hsty
   refine ⟨ty, ?_, ?_⟩
   · rw [stsAct_kheap, updK_kheap, Function.update_of_ne hyt]; exact hky
-  · unfold prioOf; rw [hky]
+  · unfold prioOfD; rw [hky]
 
 /-- **`reads_respects` of a blocking Wait** on an idle or waiting notification. `hsub`: the blocking thread is the subject's own; `hauth`: the subject has `receive` to the notification (l4v's `aag_has_auth_to aag Receive`; not used by the proof, which only needs the state to be `PasRefined`). -/
 theorem receiveSignal_block_reads_respects (aag : PASA L) (l : L) (t n : ObjRef) (b : Badge) (r : CapRights)
     (hsub : aag.canRead t) (hauth : (aag.subject, Auth.receive, aag.objAbs n) ∈ aag.policy) :
-    ReadsRespects aag l (fun s => PasRefined aag s ∧ BlockPre t n s) (receiveSignal t (.notificationCap n b r) true : SMonad Unit Unit) := by
+    ReadsRespects aag l (fun s => PasRefined aag s ∧ BlockPre t n s) (receiveSignal t (.notificationCap n b r) true : SMonad Z Unit) := by
   intro s s' hI hA ⟨hps, hpre⟩ ⟨hpt, hpre'⟩ x hx y hy
   obtain ⟨xs, xts, hks, hkts, hqs, he⟩ := block_outcome b r hpre
   obtain ⟨xs', xtt, hks', hktt, hqs', he'⟩ := block_outcome b r hpre'
@@ -151,9 +154,9 @@ theorem receiveSignal_block_reads_respects (aag : PASA L) (l : L) (t n : ObjRef)
   obtain rfl : xts = xtt := KernelObject.tcb.inj (Option.some.inj e)
   have I1 := hI.write_same t (NonArch.tcb { xts with tcbState := .blockedOnNotification n })
   have A1 := hA.write_same t (NonArch.tcb { xts with tcbState := .blockedOnNotification n })
-  have hns : ∀ σ' : State Unit, ¬ schedulable t (updK σ' t (.tcb { xts with tcbState := .blockedOnNotification n })) = true :=
+  have hns : ∀ σ' : State Z, ¬ schedulable t (updK σ' t (.tcb { xts with tcbState := .blockedOnNotification n })) = true :=
     fun σ' h => by
-      have := (Fl4ProofsA64.P3.Sched.schedulable_partsA h).1 { xts with tcbState := .blockedOnNotification n }
+      have := (Fl4ProofsA64.P3.Sched.schedulable_partsAD h).1 { xts with tcbState := .blockedOnNotification n }
         (by rw [updK_kheap, Function.update_self])
       simp [runnable] at this
   have I2 := ReadsEquiv.stsAct_equiv I1 (hns s) (hns s')
@@ -163,11 +166,11 @@ theorem receiveSignal_block_reads_respects (aag : PASA L) (l : L) (t n : ObjRef)
   · have e2 := kheap_eq_of_obs hI hA hobs
     rw [hks, hks'] at e2
     obtain rfl : xs = xs' := KernelObject.notification.inj (Option.some.inj e2)
-    have hg : ∀ y ∈ ntfnQueueOf xs, prioOf s y = prioOf s' y := by
+    have hg : ∀ y ∈ ntfnQueueOf xs, prioOfD s y = prioOfD s' y := by
       intro y hy
       obtain ⟨ty, hky, hsty⟩ := hqs y hy
       have ey := kheap_eq_of_obs hI hA (wake_obs aag l (recvEdge hps hky hsty) hobs)
-      unfold prioOf; rw [ey]
+      unfold prioOfD; rw [ey]
     rw [specIns_congr hg]
     exact ⟨I2.write_same n (NonArch.notification _), A2.write_same n (NonArch.notification _)⟩
   · push_neg at hobs

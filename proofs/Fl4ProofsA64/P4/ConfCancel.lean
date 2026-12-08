@@ -14,6 +14,7 @@ Not covered: a receive-blocked thread with a reply object (`replyUnlinkTcb`), `b
 Hypotheses: `hsub` and the branch preconditions `CancelNtfnPre`/`CancelEpPre`, which the two runs must both satisfy (pairs of runs in different
 branches are not covered). No [J]/[P]/[W] hook premises.
 -/
+import Fl4ProofsA64.P4.ConfInvGenLemmas
 import Fl4ProofsA64.P4.ConfWaitBlock
 import Fl4ProofsA64.P3.EpSpecA
 import Fl4ProofsA64.P3.CancelIpcReplyProgA
@@ -25,15 +26,17 @@ open Classical
 
 noncomputable section
 
+variable {Z : Type} [StateExt Z] [ExtView Z]
+
 variable {L : Type}
 
 /-- The three writes of a queue-case `cancelIpc`, and the scheduler tail. -/
-def cancelSt (σ : State Unit) (t q : ObjRef) (T1 T2 : Tcb) (Q : KernelObject) : State Unit :=
+def cancelSt (σ : State Z) (t q : ObjRef) (T1 T2 : Tcb) (Q : KernelObject) : State Z :=
   stsAct (updK (updK (updK σ t (.tcb T1)) q Q) t (.tcb T2)) t
 
 /-- **Both equivalences across the three writes**: `T1`, `T2` are the same in both runs (the thread is observed), the queue object is
 the same when observed. `T2` is not runnable (the thread is `Inactive`). -/
-theorem cancelStep_equiv {aag : PASA L} {l : L} {s s' : State Unit} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
+theorem cancelStep_equiv {aag : PASA L} {l : L} {s s' : State Z} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
     (t q : ObjRef) (T1 T2 : Tcb) (hT2 : runnable T2.tcbState = false) (Qs Qt : KernelObject) (hQs : NonArch Qs)
     (hQt : NonArch Qt) (hQ : (aag.canRead q ∨ aag.canAffect l q) → Qs = Qt) :
     ReadsEquiv aag (cancelSt s t q T1 T2 Qs) (cancelSt s' t q T1 T2 Qt) ∧
@@ -49,19 +52,19 @@ theorem cancelStep_equiv {aag : PASA L} {l : L} {s s' : State Unit} (hI : ReadsE
       exact ⟨I1.write_unobs hQs hQt hobs.1, A1.write_unobs hQs hQt hobs.2⟩
   have I3 := key.1.write_same t (NonArch.tcb T2)
   have A3 := key.2.write_same t (NonArch.tcb T2)
-  have hns : ∀ σ' : State Unit, ¬ schedulable t (updK σ' t (.tcb T2)) = true := fun σ' h => by
-    have := (Fl4ProofsA64.P3.Sched.schedulable_partsA h).1 T2 (by rw [updK_kheap, Function.update_self])
+  have hns : ∀ σ' : State Z, ¬ schedulable t (updK σ' t (.tcb T2)) = true := fun σ' h => by
+    have := (Fl4ProofsA64.P3.Sched.schedulable_partsAD h).1 T2 (by rw [updK_kheap, Function.update_self])
     rw [hT2] at this; cases this
   exact ⟨ReadsEquiv.stsAct_equiv I3 (hns _) (hns _), AffectsEquiv.stsAct_equiv I3 A3 (hns _) (hns _)⟩
 
 /-! ### A thread blocked on a notification -/
 
 /-- The thread `t` is blocked on the notification `n` and queued there. -/
-def CancelNtfnPre (t n : ObjRef) (σ : State Unit) : Prop :=
+def CancelNtfnPre (t n : ObjRef) (σ : State Z) : Prop :=
   ∃ x y, σ.kheap t = some (.tcb x) ∧ x.tcbState = .blockedOnNotification n ∧ σ.kheap n = some (.notification y) ∧
     t ∈ ntfnQueueOf y
 
-theorem cancelIpc_ntfn_eq {σ : State Unit} {t n : ObjRef} {x : Tcb} {y : Notification} (hk : σ.kheap t = some (.tcb x))
+theorem cancelIpc_ntfn_eq {σ : State Z} {t n : ObjRef} {x : Tcb} {y : Notification} (hk : σ.kheap t = some (.tcb x))
     (hs : x.tcbState = .blockedOnNotification n) (hkn : σ.kheap n = some (.notification y)) (hq : t ∈ ntfnQueueOf y) :
     cancelIpc t σ = ({((), cancelSt σ t n { x with tcbFault := none }
       { { x with tcbFault := none } with tcbState := .inactive } (.notification (deqN t y)))}, False) := by
@@ -83,7 +86,7 @@ theorem cancelIpc_ntfn_eq {σ : State Unit} {t n : ObjRef} {x : Tcb} {y : Notifi
 
 /-- **`reads_respects` of `cancelIpc` for a thread queued on a notification.** -/
 theorem cancelIpc_ntfn_reads_respects (aag : PASA L) (l : L) (t n : ObjRef) (hsub : aag.canRead t) :
-    ReadsRespects aag l (CancelNtfnPre t n) (cancelIpc t : SMonad Unit Unit) := by
+    ReadsRespects aag l (CancelNtfnPre t n) (cancelIpc t : SMonad Z Unit) := by
   intro s s' hI hA ⟨x, y, hk, hs, hkn, hq⟩ ⟨x', y', hk', hs', hkn', hq'⟩ r hr r' hr'
   rw [cancelIpc_ntfn_eq hk hs hkn hq] at hr
   rw [cancelIpc_ntfn_eq hk' hs' hkn' hq'] at hr'
@@ -102,12 +105,12 @@ theorem cancelIpc_ntfn_reads_respects (aag : PASA L) (l : L) (t n : ObjRef) (hsu
 /-! ### A thread blocked on an endpoint (send, or receive without a reply object) -/
 
 /-- The thread `t` is queued on the endpoint `e` and blocked on a send, or on a receive with no reply object. -/
-def CancelEpPre (t e : ObjRef) (σ : State Unit) : Prop :=
+def CancelEpPre (t e : ObjRef) (σ : State Z) : Prop :=
   ∃ x z, σ.kheap t = some (.tcb x) ∧
     ((∃ p, x.tcbState = .blockedOnSend e p) ∨ (∃ d, x.tcbState = .blockedOnReceive e none d)) ∧
     σ.kheap e = some (.endpoint z) ∧ t ∈ z.epQueue
 
-theorem cancelIpc_ep_eq {σ : State Unit} {t e : ObjRef} {x : Tcb} {z : Endpoint} (hk : σ.kheap t = some (.tcb x))
+theorem cancelIpc_ep_eq {σ : State Z} {t e : ObjRef} {x : Tcb} {z : Endpoint} (hk : σ.kheap t = some (.tcb x))
     (hs : (∃ p, x.tcbState = .blockedOnSend e p) ∨ (∃ d, x.tcbState = .blockedOnReceive e none d))
     (hke : σ.kheap e = some (.endpoint z)) (hq : t ∈ z.epQueue) :
     cancelIpc t σ = ({((), cancelSt σ t e { x with tcbFault := none }
@@ -124,7 +127,7 @@ theorem cancelIpc_ep_eq {σ : State Unit} {t e : ObjRef} {x : Tcb} {z : Endpoint
   · rw [hs]
     dsimp only
     unfold blockedCancelIpc getBlockingObject
-    show ((pure e : NonDet (State Unit) ObjRef) >>= _) _ = _
+    show ((pure e : NonDet (State Z) ObjRef) >>= _) _ = _
     rw [nd_pure_bind']
     show (tcbEpDequeue t e >>= _) _ = _
     rw [nd_bind_one (tcbEpDequeue_eq hke1 hq)]
@@ -134,7 +137,7 @@ theorem cancelIpc_ep_eq {σ : State Unit} {t e : ObjRef} {x : Tcb} {z : Endpoint
   · rw [hs]
     dsimp only
     unfold blockedCancelIpc getBlockingObject
-    show ((pure e : NonDet (State Unit) ObjRef) >>= _) _ = _
+    show ((pure e : NonDet (State Z) ObjRef) >>= _) _ = _
     rw [nd_pure_bind']
     show (tcbEpDequeue t e >>= _) _ = _
     rw [nd_bind_one (tcbEpDequeue_eq hke1 hq)]
@@ -144,7 +147,7 @@ theorem cancelIpc_ep_eq {σ : State Unit} {t e : ObjRef} {x : Tcb} {z : Endpoint
 
 /-- **`reads_respects` of `cancelIpc` for a thread queued on an endpoint** (send, or receive without a reply object). -/
 theorem cancelIpc_ep_reads_respects (aag : PASA L) (l : L) (t e : ObjRef) (hsub : aag.canRead t) :
-    ReadsRespects aag l (CancelEpPre t e) (cancelIpc t : SMonad Unit Unit) := by
+    ReadsRespects aag l (CancelEpPre t e) (cancelIpc t : SMonad Z Unit) := by
   intro s s' hI hA ⟨x, z, hk, hs, hke, hq⟩ ⟨x', z', hk', hs', hke', hq'⟩ r hr r' hr'
   rw [cancelIpc_ep_eq hk hs hke hq] at hr
   rw [cancelIpc_ep_eq hk' hs' hke' hq'] at hr'
