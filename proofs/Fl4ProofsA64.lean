@@ -2930,6 +2930,8 @@ import Fl4ProofsA64.P4.ConfInvTcbCopy
 import Fl4ProofsA64.P4.ConfInvTcbSusp
 import Fl4ProofsA64.P4.ConfInvTcbRestart
 import Fl4ProofsA64.P4.ConfTruncSim
+import Fl4ProofsA64.P4.ConfTruncFin
+import Fl4ProofsA64.P4.ConfInvHC
 import Fl4ProofsA64.P4.ConfTruncRd
 import Fl4ProofsA64.P4.ConfTruncFin
 import Fl4ProofsA64.P4.ConfWitTcb
@@ -2965,7 +2967,7 @@ import Fl4ProofsA64.P4.ConfInvExtCdt
 import Fl4ProofsA64.P4.ConfInvCdtList
 import Fl4ProofsA64.P4.ConfInvCapInsert
 import Fl4ProofsA64.P4.ConfInvPreempt
-import Fl4ProofsA64.P4.ConfInvSched
+import Fl4ProofsA64.P4.ConfInvGenLemmas
 import Fl4ProofsA64.P4.ConfWitWait
 import Fl4ProofsA64.P4.ConfSc
 import Fl4ProofsA64.P4.ConfLkpBase

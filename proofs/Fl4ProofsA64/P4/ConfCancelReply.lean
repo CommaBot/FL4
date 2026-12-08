@@ -11,6 +11,7 @@ readable and written the same in both runs.
 
 Hypotheses: `hsub : canRead t`, `PasRefined` in both runs, and the branch precondition `CancelRcvPre` (both runs in the same branch). No [J]/[P]/[W] premises.
 -/
+import Fl4ProofsA64.P4.ConfInvGenLemmas
 import Fl4ProofsA64.P4.ConfCancel
 import Fl4ProofsA64.P4.ConfSc
 import Fl4ProofsA64.P3.EpCancelIpcA
@@ -22,18 +23,20 @@ open Classical
 
 noncomputable section
 
+variable {Z : Type} [StateExt Z] [ExtView Z]
+
 variable {L : Type}
 
 /-! ### The reply stack's scheduling context -/
 
-theorem sc_stack_readable {aag : PASA L} {σ : State Unit} (hp : PasRefined aag σ) {sc r : ObjRef}
+theorem sc_stack_readable {aag : PASA L} {σ : State Z} (hp : PasRefined aag σ) {sc r : ObjRef}
     (h : ∃ s n, σ.kheap sc = some (.schedContext s n) ∧ r ∈ s.scReplies) (hr : aag.canRead r) : aag.canRead sc :=
   SubjectReads.schedBind hr (hp.objs _ _ _ (StateObjsToPolicy.scReply sc r h))
 
 /-- **`scWithReply` agrees in two related runs** when the Reply object is readable. -/
-theorem scWithReply_agree {aag : PASA L} {l : L} {s t : State Unit} (hps : PasRefined aag s) (hpt : PasRefined aag t)
+theorem scWithReply_agree {aag : PASA L} {l : L} {s t : State Z} (hps : PasRefined aag s) (hpt : PasRefined aag t)
     (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) {r : ObjRef} (hr : aag.canRead r) :
-    scWithReply (Z := Unit) r s = scWithReply (Z := Unit) r t := by
+    scWithReply (Z := Z) r s = scWithReply (Z := Z) r t := by
   have hf : (fun p => decide (∃ sc n, s.kheap p = some (.schedContext sc n) ∧ r ∈ sc.scReplies)) =
       (fun p => decide (∃ sc n, t.kheap p = some (.schedContext sc n) ∧ r ∈ sc.scReplies)) := by
     funext p
@@ -53,15 +56,15 @@ theorem scWithReply_agree {aag : PASA L} {l : L} {s t : State Unit} (hps : PasRe
 /-! ### A thread blocked receiving with a Reply object -/
 
 /-- The thread `t` is blocked receiving on the endpoint `e` with the Reply object `r`, queued there, and `r` links back to it. -/
-def CancelRcvPre (t e r : ObjRef) (σ : State Unit) : Prop :=
+def CancelRcvPre (t e r : ObjRef) (σ : State Z) : Prop :=
   ∃ x z xr d, σ.kheap t = some (.tcb x) ∧ x.tcbState = .blockedOnReceive e (some r) d ∧ σ.kheap e = some (.endpoint z) ∧ t ∈ z.epQueue ∧
     σ.kheap r = some (.reply xr) ∧ xr.replyTcb = some t
 
 /-- The writes of the receive-with-reply cancel: the fault clear `T1`, the dequeued endpoint `Q`, the unlinked reply `R`, the thread `T2` (inactive, twice). -/
-def cancelStR (σ : State Unit) (t e r : ObjRef) (T1 T2 : Tcb) (Q R : KernelObject) : State Unit :=
+def cancelStR (σ : State Z) (t e r : ObjRef) (T1 T2 : Tcb) (Q R : KernelObject) : State Z :=
   stsAct (updK (stsAct (updK (updK (updK (updK σ t (.tcb T1)) e Q) r R) t (.tcb T2)) t) t (.tcb T2)) t
 
-theorem cancelIpc_rcv_eq {σ : State Unit} {t e r : ObjRef} {x : Tcb} {z : Endpoint} {xr : Reply} {d : ReceiverPayload}
+theorem cancelIpc_rcv_eq {σ : State Z} {t e r : ObjRef} {x : Tcb} {z : Endpoint} {xr : Reply} {d : ReceiverPayload}
     (hk : σ.kheap t = some (.tcb x)) (hs : x.tcbState = .blockedOnReceive e (some r) d) (hke : σ.kheap e = some (.endpoint z))
     (hq : t ∈ z.epQueue) (hkr : σ.kheap r = some (.reply xr)) (hback : xr.replyTcb = some t) :
     cancelIpc t σ = ({((), cancelStR σ t e r { x with tcbFault := none } { { x with tcbFault := none } with tcbState := .inactive }
@@ -69,7 +72,7 @@ theorem cancelIpc_rcv_eq {σ : State Unit} {t e r : ObjRef} {x : Tcb} {z : Endpo
   have het : e ≠ t := fun c => by subst c; rw [hk] at hke; cases hke
   have hrt : r ≠ t := fun c => by subst c; rw [hk] at hkr; cases hkr
   have hre : r ≠ e := fun c => by subst c; rw [hke] at hkr; cases hkr
-  refine cancelIpc_blocked hk (some r) (Or.inr ⟨e, d, hs⟩) ?_
+  refine cancelIpc_blockedD hk (some r) (Or.inr ⟨e, d, hs⟩) ?_
   generalize hT1 : ({ x with tcbFault := none } : Tcb) = T1
   rw [hs]
   have hke1 : (updK σ t (.tcb T1)).kheap e = some (.endpoint z) := by
@@ -79,16 +82,16 @@ theorem cancelIpc_rcv_eq {σ : State Unit} {t e r : ObjRef} {x : Tcb} {z : Endpo
     rw [updK_kheap, Function.update_of_ne hre, updK_kheap, Function.update_of_ne hrt]; exact hkr
   have hkt2 : (updK (updK σ t (.tcb T1)) e (.endpoint (epDeq z t))).kheap t = some (.tcb T1) := by
     rw [updK_kheap, Function.update_of_ne het.symm, updK_kheap, Function.update_self]
-  have hun := replyUnlinkTcb_eq (σ := updK (updK σ t (.tcb T1)) e (.endpoint (epDeq z t))) hkr2 hback hkt2
+  have hun := replyUnlinkTcb_eqD (σ := updK (updK σ t (.tcb T1)) e (.endpoint (epDeq z t))) hkr2 hback hkt2
     (ep := e) (d := d) (by rw [← hT1]; exact hs)
   have hk4 : (stsAct (updK (updK (updK (updK σ t (.tcb T1)) e (.endpoint (epDeq z t))) r (.reply { xr with replyTcb := none })) t
       (.tcb { T1 with tcbState := .inactive })) t).kheap t = some (.tcb { T1 with tcbState := .inactive }) := by
     rw [stsAct_kheap, updK_kheap, Function.update_self]
-  have := bci_reply (ts := .blockedOnReceive e (some r) d) (t := t) (e := e) (r := r) rfl hdq hun hk4
+  have := bci_replyD (ts := .blockedOnReceive e (some r) d) (t := t) (e := e) (r := r) rfl hdq hun hk4
   exact this
 
 /-- **Both equivalences across the writes of `cancelStR`**. -/
-theorem cancelStR_equiv {aag : PASA L} {l : L} {s s' : State Unit} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
+theorem cancelStR_equiv {aag : PASA L} {l : L} {s s' : State Z} (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
     (t e r : ObjRef) (T1 T2 : Tcb) (hT2 : runnable T2.tcbState = false) (Qs Qt Rs Rt : KernelObject) (hQs : NonArch Qs)
     (hQt : NonArch Qt) (hQ : (aag.canRead e ∨ aag.canAffect l e) → Qs = Qt) (hRs : NonArch Rs) (hRt : NonArch Rt)
     (hR : (aag.canRead r ∨ aag.canAffect l r) → Rs = Rt) :
@@ -96,7 +99,7 @@ theorem cancelStR_equiv {aag : PASA L} {l : L} {s s' : State Unit} (hI : ReadsEq
       AffectsEquiv aag l (cancelStR s t e r T1 T2 Qs Rs) (cancelStR s' t e r T1 T2 Qt Rt) := by
   have I1 := hI.write_same t (NonArch.tcb T1)
   have A1 := hA.write_same t (NonArch.tcb T1)
-  have wr : ∀ {a b : State Unit} (q : ObjRef) (Os Ot : KernelObject), NonArch Os → NonArch Ot → ((aag.canRead q ∨ aag.canAffect l q) → Os = Ot) →
+  have wr : ∀ {a b : State Z} (q : ObjRef) (Os Ot : KernelObject), NonArch Os → NonArch Ot → ((aag.canRead q ∨ aag.canAffect l q) → Os = Ot) →
       ReadsEquiv aag a b → AffectsEquiv aag l a b →
       ReadsEquiv aag (updK a q Os) (updK b q Ot) ∧ AffectsEquiv aag l (updK a q Os) (updK b q Ot) := by
     intro a b q Os Ot hOs hOt hO hIa hAa
@@ -107,8 +110,8 @@ theorem cancelStR_equiv {aag : PASA L} {l : L} {s s' : State Unit} (hI : ReadsEq
       exact ⟨hIa.write_unobs hOs hOt hobs.1, hAa.write_unobs hOs hOt hobs.2⟩
   have k1 := wr e Qs Qt hQs hQt hQ I1 A1
   have k2 := wr r Rs Rt hRs hRt hR k1.1 k1.2
-  have hns : ∀ σ' : State Unit, ¬ schedulable t (updK σ' t (.tcb T2)) = true := fun σ' h => by
-    have := (Fl4ProofsA64.P3.Sched.schedulable_partsA h).1 T2 (by rw [updK_kheap, Function.update_self])
+  have hns : ∀ σ' : State Z, ¬ schedulable t (updK σ' t (.tcb T2)) = true := fun σ' h => by
+    have := (Fl4ProofsA64.P3.Sched.schedulable_partsAD h).1 T2 (by rw [updK_kheap, Function.update_self])
     rw [hT2] at this; cases this
   have I3 := k2.1.write_same t (NonArch.tcb T2)
   have A3 := k2.2.write_same t (NonArch.tcb T2)
@@ -120,7 +123,7 @@ theorem cancelStR_equiv {aag : PASA L} {l : L} {s s' : State Unit} (hI : ReadsEq
 
 /-- **`reads_respects` of `cancelIpc` for a thread blocked receiving with a Reply object.** -/
 theorem cancelIpc_rcv_reads_respects (aag : PASA L) (l : L) (t e r : ObjRef) (hsub : aag.canRead t) :
-    ReadsRespects aag l (fun s => PasRefined aag s ∧ CancelRcvPre t e r s) (cancelIpc t : SMonad Unit Unit) := by
+    ReadsRespects aag l (fun s => PasRefined aag s ∧ CancelRcvPre t e r s) (cancelIpc t : SMonad Z Unit) := by
   intro s s' hI hA ⟨hp, x, z, xr, d, hk, hs, hke, hq, hkr, hb⟩ ⟨hp', x', z', xr', d', hk', hs', hke', hq', hkr', hb'⟩ a ha a' ha'
   rw [cancelIpc_rcv_eq hk hs hke hq hkr hb] at ha
   rw [cancelIpc_rcv_eq hk' hs' hke' hq' hkr' hb'] at ha'

@@ -11,6 +11,7 @@ Every step is a state function (`rqMap`, `relDeq`, `schedUpd`, `updK`) with its 
 **Scope preconditions (named, [S]).** `NoSwitch`: the scheduler action is not `switchThread` (the reschedule then reads the refills
 of the target and asserts them; removal line not yet set). No other premise; no [J]/[P]/[W].
 -/
+import Fl4ProofsA64.P4.ConfInvGenLemmas
 import Fl4ProofsA64.P4.ConfSendPartner
 import Fl4ProofsA64.P4.ConfSc
 
@@ -21,19 +22,21 @@ open Classical
 
 noncomputable section
 
+variable {Z : Type} [StateExt Z] [ExtView Z]
+
 variable {L : Type}
 
 /-- **[S] `NoSwitch`** (removal line not yet set): the scheduler action is not `switchThread`, so the reschedule steps read no
 refills. -/
-def NoSwitch (σ : State Unit) : Prop := ∀ p, σ.schedulerAction ≠ .switchThread p
+def NoSwitch (σ : State Z) : Prop := ∀ p, σ.schedulerAction ≠ .switchThread p
 
 /-! ### Ready queues -/
 
 /-- The ready queue of domain `d` at priority `p` mapped by `f`. -/
-def rqMap (σ : State Unit) (d : Domain) (p : Priority) (f : ReadyQueue → ReadyQueue) : State Unit :=
+def rqMap (σ : State Z) (d : Domain) (p : Priority) (f : ReadyQueue → ReadyQueue) : State Z :=
   rqUpd σ d p (f (σ.readyQueues d p))
 
-theorem rqUpd_eq (σ : State Unit) (d : Domain) (p : Priority) (q : ReadyQueue) :
+theorem rqUpd_eq (σ : State Z) (d : Domain) (p : Priority) (q : ReadyQueue) :
     rqUpd σ d p q = { σ with readyQueues := fun d' p' => if d' = d ∧ p' = p then q else σ.readyQueues d' p' } := by
   have h : Function.update σ.readyQueues d (Function.update (σ.readyQueues d) p q) =
       fun d' p' => if d' = d ∧ p' = p then q else σ.readyQueues d' p' := by
@@ -44,7 +47,7 @@ theorem rqUpd_eq (σ : State Unit) (d : Domain) (p : Priority) (q : ReadyQueue) 
 
 /-- The same function on the queue of one domain keeps the equivalences: an observed domain has equal queues, an unobserved one
 may differ. -/
-theorem rqMap_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+theorem rqMap_equiv {aag : PASA L} {l : L} {s t : State Z} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     (d : Domain) (p : Priority) (f : ReadyQueue → ReadyQueue) :
     ReadsEquiv aag (rqMap s d p f) (rqMap t d p f) ∧ AffectsEquiv aag l (rqMap s d p f) (rqMap t d p f) := by
   unfold rqMap
@@ -62,12 +65,12 @@ theorem rqMap_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEquiv a
       exact hA.rqUpd_same d p _
     · exact hA.rqUpd_unobs hd p p _ _
 
-theorem tcbSchedAction_eq {σ : State Unit} {t : ObjRef} {x : Tcb} (act : ObjRef → List ObjRef → List ObjRef)
+theorem tcbSchedAction_eq {σ : State Z} {t : ObjRef} {x : Tcb} (act : ObjRef → List ObjRef → List ObjRef)
     (hk : σ.kheap t = some (.tcb x)) :
-    tcbSchedAction (Z := Unit) act t σ = ({((), rqMap σ x.tcbDomain x.tcbPriority (act t))}, False) := by
+    tcbSchedAction (Z := Z) act t σ = ({((), rqMap σ x.tcbDomain x.tcbPriority (act t))}, False) := by
   unfold tcbSchedAction
   rw [nd_bind_one (threadGet_eq _ hk), nd_bind_one (threadGet_eq _ hk)]
-  have g : getTcbQueue (Z := Unit) x.tcbDomain x.tcbPriority σ = ({(σ.readyQueues x.tcbDomain x.tcbPriority, σ)}, False) := by
+  have g : getTcbQueue (Z := Z) x.tcbDomain x.tcbPriority σ = ({(σ.readyQueues x.tcbDomain x.tcbPriority, σ)}, False) := by
     unfold getTcbQueue; rw [nd_gets_bind]; rfl
   rw [nd_bind_one g, nd_pure_bind']
   show setTcbQueue _ _ _ σ = _
@@ -77,23 +80,23 @@ theorem tcbSchedAction_eq {σ : State Unit} {t : ObjRef} {x : Tcb} (act : ObjRef
 
 /-! ### Release queue, reschedule -/
 
-theorem np (σ : State Unit) : (NonDet.pure () : NonDet (State Unit) Unit) σ = ({((), σ)}, False) := rfl
+theorem np (σ : State Z) : (NonDet.pure () : NonDet (State Z) Unit) σ = ({((), σ)}, False) := rfl
 
-theorem tcbReleaseRemove_eq (σ : State Unit) (t : ObjRef) :
-    tcbReleaseRemove (Z := Unit) t σ = ({((), relDeq σ t (if σ.releaseQueue ≠ [] ∧ the σ.releaseQueue.head? = t then true
+theorem tcbReleaseRemove_eq (σ : State Z) (t : ObjRef) :
+    tcbReleaseRemove (Z := Z) t σ = ({((), relDeq σ t (if σ.releaseQueue ≠ [] ∧ the σ.releaseQueue.head? = t then true
       else σ.reprogramTimer))}, False) := by
   unfold tcbReleaseRemove
   rw [nd_gets_bind]
   unfold NonDet.when
   by_cases h : σ.releaseQueue ≠ [] ∧ the σ.releaseQueue.head? = t
-  · rw [if_pos h, if_pos h, nd_bind_one (show (NonDet.modify (fun s : State Unit => { s with reprogramTimer := true }) :
-      NonDet (State Unit) Unit) σ = ({((), { σ with reprogramTimer := true })}, False) from rfl), nd_pure_bind']
+  · rw [if_pos h, if_pos h, nd_bind_one (show (NonDet.modify (fun s : State Z => { s with reprogramTimer := true }) :
+      NonDet (State Z) Unit) σ = ({((), { σ with reprogramTimer := true })}, False) from rfl), nd_pure_bind']
     rfl
   · rw [if_neg h, if_neg h, nd_bind_one (np σ), nd_pure_bind']
     rfl
 
-theorem rescheduleRequired_eq {σ : State Unit} (h : NoSwitch σ) :
-    rescheduleRequired (Z := Unit) σ = ({((), schedUpd σ .chooseNewThread)}, False) := by
+theorem rescheduleRequired_eq {σ : State Z} (h : NoSwitch σ) :
+    rescheduleRequired (Z := Z) σ = ({((), schedUpd σ .chooseNewThread)}, False) := by
   unfold rescheduleRequired
   rw [nd_gets_bind]
   cases ha : σ.schedulerAction with
@@ -101,8 +104,8 @@ theorem rescheduleRequired_eq {σ : State Unit} (h : NoSwitch σ) :
   | chooseNewThread => rfl
   | switchThread p => exact absurd ha (h p)
 
-theorem testReschedule_eq {σ : State Unit} (h : NoSwitch σ) (f : ObjRef) :
-    testReschedule (Z := Unit) f σ = ({((), if f = σ.curThread then schedUpd σ .chooseNewThread else σ)}, False) := by
+theorem testReschedule_eq {σ : State Z} (h : NoSwitch σ) (f : ObjRef) :
+    testReschedule (Z := Z) f σ = ({((), if f = σ.curThread then schedUpd σ .chooseNewThread else σ)}, False) := by
   unfold testReschedule
   simp only [nd_gets_bind]
   cases ha : σ.schedulerAction with
@@ -122,21 +125,21 @@ theorem testReschedule_eq {σ : State Unit} (h : NoSwitch σ) (f : ObjRef) :
 
 /-! ### `schedContextDonate` -/
 
-theorem getSchedContext_eq' {σ : State Unit} {p : ObjRef} {c : SchedContext} {n : Nat} (hk : σ.kheap p = some (.schedContext c n)) :
-    getSchedContext (Z := Unit) p σ = ({(c, σ)}, False) := by
+theorem getSchedContext_eq' {σ : State Z} {p : ObjRef} {c : SchedContext} {n : Nat} (hk : σ.kheap p = some (.schedContext c n)) :
+    getSchedContext (Z := Z) p σ = ({(c, σ)}, False) := by
   unfold getSchedContext
   rw [nd_bind_one (getObject_eq hk)]
   rfl
 
-theorem updateSchedContext_eq {σ : State Unit} {p : ObjRef} {c : SchedContext} {n : Nat} (f : SchedContext → SchedContext)
+theorem updateSchedContext_eq {σ : State Z} {p : ObjRef} {c : SchedContext} {n : Nat} (f : SchedContext → SchedContext)
     (hk : σ.kheap p = some (.schedContext c n)) :
-    updateSchedContext (Z := Unit) p f σ = ({((), updK σ p (.schedContext (f c) n))}, False) := by
+    updateSchedContext (Z := Z) p f σ = ({((), updK σ p (.schedContext (f c) n))}, False) := by
   unfold updateSchedContext
   rw [nd_bind_one (getObject_eq hk)]
   exact setObject_eq hk rfl
 
 /-- The state after `schedContextDonate sc d` for the context `c` owned by `f` (TCBs `xf`, `xd`), up to the reschedule. -/
-def donMid (σ : State Unit) (f : ObjRef) (xf : Tcb) : State Unit :=
+def donMid (σ : State Z) (f : ObjRef) (xf : Tcb) : State Z :=
   if f = σ.curThread then
     schedUpd (updK (relDeq (rqMap σ xf.tcbDomain xf.tcbPriority (tcbSchedDequeue f)) f
       (if σ.releaseQueue ≠ [] ∧ the σ.releaseQueue.head? = f then true else σ.reprogramTimer))
@@ -146,20 +149,20 @@ def donMid (σ : State Unit) (f : ObjRef) (xf : Tcb) : State Unit :=
       (if σ.releaseQueue ≠ [] ∧ the σ.releaseQueue.head? = f then true else σ.reprogramTimer))
       f (.tcb { xf with tcbSchedContext := none })
 
-def donStep (σ : State Unit) (sc d f : ObjRef) (c : SchedContext) (n : Nat) (xf xd : Tcb) : State Unit :=
+def donStep (σ : State Z) (sc d f : ObjRef) (c : SchedContext) (n : Nat) (xf xd : Tcb) : State Z :=
   updK (updK (donMid σ f xf) sc (.schedContext { c with scTcb := some d } n)) d (.tcb { xd with tcbSchedContext := some sc })
 
-theorem donMid_kheap (σ : State Unit) (f : ObjRef) (xf : Tcb) :
+theorem donMid_kheap (σ : State Z) (f : ObjRef) (xf : Tcb) :
     (donMid σ f xf).kheap = Function.update σ.kheap f (some (.tcb { xf with tcbSchedContext := none })) := by
   unfold donMid
   split_ifs <;> rfl
 
-theorem donInner_eq {σ : State Unit} {f : ObjRef} {xf : Tcb} (hf : σ.kheap f = some (.tcb xf)) (hq : NoSwitch σ) :
+theorem donInner_eq {σ : State Z} {f : ObjRef} {xf : Tcb} (hf : σ.kheap f = some (.tcb xf)) (hq : NoSwitch σ) :
     (do let fromTptr ← NonDet.assertOpt (some f)
         tcbSchedAction tcbSchedDequeue fromTptr
         tcbReleaseRemove fromTptr
         setTcbObjRef tcbSchedContextUpdate fromTptr none
-        testReschedule fromTptr : SMonad Unit Unit) σ = ({((), donMid σ f xf)}, False) := by
+        testReschedule fromTptr : SMonad Z Unit) σ = ({((), donMid σ f xf)}, False) := by
   rw [nd_bind_one (show NonDet.assertOpt (some f) σ = ({(f, σ)}, False) from rfl)]
   rw [nd_bind_one (tcbSchedAction_eq _ hf)]
   rw [nd_bind_one (tcbReleaseRemove_eq _ f)]
@@ -170,23 +173,23 @@ theorem donInner_eq {σ : State Unit} {f : ObjRef} {xf : Tcb} (hf : σ.kheap f =
   rw [testReschedule_eq (nq _)]
   rfl
 
-theorem donMid_cur (σ : State Unit) (f : ObjRef) (xf : Tcb) : (donMid σ f xf).curThread = σ.curThread := by
+theorem donMid_cur (σ : State Z) (f : ObjRef) (xf : Tcb) : (donMid σ f xf).curThread = σ.curThread := by
   unfold donMid
   split_ifs <;> rfl
 
-theorem donMid_noSwitch {σ : State Unit} (h : NoSwitch σ) (f : ObjRef) (xf : Tcb) : NoSwitch (donMid σ f xf) := by
+theorem donMid_noSwitch {σ : State Z} (h : NoSwitch σ) (f : ObjRef) (xf : Tcb) : NoSwitch (donMid σ f xf) := by
   intro a ha
   unfold donMid at ha
   split_ifs at ha <;> first | exact h a ha | cases ha
 
-theorem schedContextDonate_eq {σ : State Unit} {sc d f : ObjRef} {c : SchedContext} {n : Nat} {xf xd : Tcb}
+theorem schedContextDonate_eq {σ : State Z} {sc d f : ObjRef} {c : SchedContext} {n : Nat} {xf xd : Tcb}
     (hsc : σ.kheap sc = some (.schedContext c n)) (hcf : c.scTcb = some f) (hf : σ.kheap f = some (.tcb xf))
     (hd : σ.kheap d = some (.tcb xd)) (hfd : f ≠ d) (hq : NoSwitch σ) :
-    schedContextDonate (Z := Unit) sc d σ = ({((), donStep σ sc d f c n xf xd)}, False) := by
+    schedContextDonate (Z := Z) sc d σ = ({((), donStep σ sc d f c n xf xd)}, False) := by
   have fsc : f ≠ sc := fun e => by rw [e, hsc] at hf; cases hf
   have dsc : d ≠ sc := fun e => by rw [e, hsc] at hd; cases hd
   unfold schedContextDonate
-  rw [nd_bind_one (show getScObjRef (Z := Unit) SchedContext.scTcb sc σ = ({(some f, σ)}, False) by
+  rw [nd_bind_one (show getScObjRef (Z := Z) SchedContext.scTcb sc σ = ({(some f, σ)}, False) by
     unfold getScObjRef; rw [nd_bind_one (getSchedContext_eq' hsc), hcf]; rfl)]
   unfold NonDet.when
   rw [if_pos (Option.some_ne_none f), nd_bind_one (donInner_eq hf hq)]
@@ -200,7 +203,7 @@ theorem schedContextDonate_eq {σ : State Unit} {sc d f : ObjRef} {c : SchedCont
 
 /-- **The donation step keeps the equivalences**: the old owner `f` is the subject's own thread (`hf`); the context and the receiver `d`
 are written with the same object in both runs when observed. -/
-theorem donStep_equiv {aag : PASA L} {l : L} {s t : State Unit} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+theorem donStep_equiv {aag : PASA L} {l : L} {s t : State Z} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     {sc d f : ObjRef} {cs ct : SchedContext} {n m : Nat} {xfs xft xds xdt : Tcb} (hf : aag.canRead f)
     (hfs : s.kheap f = some (.tcb xfs)) (hft : t.kheap f = some (.tcb xft))
     (hscs : s.kheap sc = some (.schedContext cs n)) (hsct : t.kheap sc = some (.schedContext ct m))

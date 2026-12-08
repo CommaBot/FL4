@@ -18,6 +18,7 @@ does nothing and the scheduler action is untouched.
 
 No premises. No [J]/[P]/[W].
 -/
+import Fl4ProofsA64.P4.ConfInvGenLemmas
 import Fl4ProofsA64.P4.ConfWait
 import Fl4ProofsA64.P4.ConfFrame2
 import Fl4ProofsA64.P3.SchedOpsA
@@ -32,6 +33,8 @@ open Classical
 
 noncomputable section
 
+variable {Z : Type} [StateExt Z] [ExtView Z]
+
 /-! ### The outcome -/
 
 /-- The notification after the head `d` of its queue was dequeued. -/
@@ -41,19 +44,19 @@ def deqN (d : ObjRef) (x : Notification) : Notification :=
     | _ => Ntfn.waitingNtfn (removeAll d (ntfnQueueOf x))) x
 
 /-- The state after the wake-up: the notification updated, the waiter `running` with the badge in its register. -/
-def wakeSt (σ : State Unit) (n d : ObjRef) (x : Notification) (xd : Tcb) (b : Badge) : State Unit :=
+def wakeSt (σ : State Z) (n d : ObjRef) (x : Notification) (xd : Tcb) (b : Badge) : State Z :=
   updK (updK σ n (.notification (deqN d x))) d (.tcb (setReg { xd with tcbState := .running } badge_register b))
 
-theorem stsAct_of_ne {σ : State Unit} {t : ObjRef} (h : t ≠ σ.curThread) : stsAct σ t = σ := by
+theorem stsAct_of_ne {σ : State Z} {t : ObjRef} (h : t ≠ σ.curThread) : stsAct σ t = σ := by
   unfold stsAct
   rw [if_neg (fun hh => h hh.1)]
 
-theorem updK_idem {σ : State Unit} (p : ObjRef) (o o' : KernelObject) : updK (updK σ p o) p o' = updK σ p o' := by
+theorem updK_idem {σ : State Z} (p : ObjRef) (o o' : KernelObject) : updK (updK σ p o) p o' = updK σ p o' := by
   unfold updK
   simp only [Function.update_idem]
 
 /-- The one outcome of `sendSignal` on a waiting notification whose head waiter has no SC. -/
-theorem sendSignal_wake_eq {σ : State Unit} {n d : ObjRef} {rest : List ObjRef} {x : Notification} {xd : Tcb} (b : Badge)
+theorem sendSignal_wake_eq {σ : State Z} {n d : ObjRef} {rest : List ObjRef} {x : Notification} {xd : Tcb} (b : Badge)
     (hk : σ.kheap n = some (.notification x)) (hq : x.ntfnObj = .waitingNtfn (d :: rest))
     (hkd : σ.kheap d = some (.tcb xd)) (hsc : xd.tcbSchedContext = none) (hnsc : x.ntfnSc = none)
     (hcur : d ≠ σ.curThread) :
@@ -69,8 +72,8 @@ theorem sendSignal_wake_eq {σ : State Unit} {n d : ObjRef} {rest : List ObjRef}
   show updateWaitingNtfn n (d :: rest) b σ = _
   unfold updateWaitingNtfn
   show (NonDet.assert _ >>= _) σ = _
-  rw [nd_bind_one (show NonDet.assert (σ := State Unit) (d :: rest ≠ []) σ = ({((), σ)}, False) by simp [NonDet.assert])]
-  show ((pure (the (d :: rest).head?) : NonDet (State Unit) ObjRef) >>= _) σ = _
+  rw [nd_bind_one (show NonDet.assert (σ := State Z) (d :: rest ≠ []) σ = ({((), σ)}, False) by simp [NonDet.assert])]
+  show ((pure (the (d :: rest).head?) : NonDet (State Z) ObjRef) >>= _) σ = _
   rw [nd_pure_bind']
   show (tcbNtfnDequeue d n >>= _) σ = _
   rw [nd_bind_one (tcbNtfnDequeue_eq hk (by rw [hqx]; exact List.mem_cons_self ..))]
@@ -91,7 +94,7 @@ theorem sendSignal_wake_eq {σ : State Unit} {n d : ObjRef} {rest : List ObjRef}
       some (.notification (deqN d ⟨.waitingNtfn (d :: rest), bt, sc⟩)) := by
     unfold wakeSt; rw [updK_kheap, Function.update_of_ne hnd, updK_kheap, Function.update_self]
   -- the scheduling-context tail does nothing
-  have hmd : maybeDonateSc (Z := Unit) d n (wakeSt σ n d ⟨.waitingNtfn (d :: rest), bt, sc⟩ xd b) =
+  have hmd : maybeDonateSc (Z := Z) d n (wakeSt σ n d ⟨.waitingNtfn (d :: rest), bt, sc⟩ xd b) =
       ({((), wakeSt σ n d ⟨.waitingNtfn (d :: rest), bt, sc⟩ xd b)}, False) := by
     unfold maybeDonateSc
     show (getTcbObjRef Tcb.tcbSchedContext d >>= _) _ = _
@@ -100,16 +103,16 @@ theorem sendSignal_wake_eq {σ : State Unit} {n d : ObjRef} {rest : List ObjRef}
     unfold NonDet.when
     rw [if_pos h3]
     show (getNtfnObjRef Notification.ntfnSc n >>= _) _ = _
-    rw [nd_bind_one (Fl4ProofsA64.P3.getNtfnObjRef_eqA hkn3 _)]
+    rw [nd_bind_one (Fl4ProofsA64.P3.getNtfnObjRef_eqAD hkn3 _)]
     have h4 : (deqN d ⟨.waitingNtfn (d :: rest), bt, sc⟩).ntfnSc = none := hnsc
     show (NonDet.maybeM _ (deqN d ⟨.waitingNtfn (d :: rest), bt, sc⟩).ntfnSc) _ = _
     rw [h4]
     rfl
   show (maybeDonateSc d n >>= _) (wakeSt σ n d ⟨.waitingNtfn (d :: rest), bt, sc⟩ xd b) = _
   rw [nd_bind_one hmd]
-  have hps : possibleSwitchTo (Z := Unit) d (wakeSt σ n d ⟨.waitingNtfn (d :: rest), bt, sc⟩ xd b) =
+  have hps : possibleSwitchTo (Z := Z) d (wakeSt σ n d ⟨.waitingNtfn (d :: rest), bt, sc⟩ xd b) =
       ({((), wakeSt σ n d ⟨.waitingNtfn (d :: rest), bt, sc⟩ xd b)}, False) := by
-    rw [Fl4ProofsA64.P3.Sched.possibleSwitchTo_unfoldA hk3]
+    rw [Fl4ProofsA64.P3.Sched.possibleSwitchTo_unfoldAD hk3]
     have h3 : (setReg { xd with tcbState := .running } badge_register b).tcbSchedContext = none := hsc
     rw [if_neg (by simp [h3])]
   show (NonDet.gets _ >>= _) _ = _
@@ -117,7 +120,7 @@ theorem sendSignal_wake_eq {σ : State Unit} {n d : ObjRef} {rest : List ObjRef}
   show ((NonDet.when (schedulable d (wakeSt σ n d ⟨.waitingNtfn (d :: rest), bt, sc⟩ xd b) = true) (possibleSwitchTo d)) >>= _)
     (wakeSt σ n d ⟨.waitingNtfn (d :: rest), bt, sc⟩ xd b) = _
   have hw : (NonDet.when (schedulable d (wakeSt σ n d ⟨.waitingNtfn (d :: rest), bt, sc⟩ xd b) = true)
-      (possibleSwitchTo (Z := Unit) d)) (wakeSt σ n d ⟨.waitingNtfn (d :: rest), bt, sc⟩ xd b) =
+      (possibleSwitchTo (Z := Z) d)) (wakeSt σ n d ⟨.waitingNtfn (d :: rest), bt, sc⟩ xd b) =
       ({((), wakeSt σ n d ⟨.waitingNtfn (d :: rest), bt, sc⟩ xd b)}, False) := by
     unfold NonDet.when
     split_ifs
@@ -137,7 +140,7 @@ theorem sendSignal_wake_eq {σ : State Unit} {n d : ObjRef} {rest : List ObjRef}
 variable {L : Type}
 
 /-- A waiter blocked on `n` has the `Receive` edge to `n`. -/
-theorem recvEdge {aag : PASA L} {σ : State Unit} (hp : PasRefined aag σ) {d n : ObjRef} {xd : Tcb}
+theorem recvEdge {aag : PASA L} {σ : State Z} (hp : PasRefined aag σ) {d n : ObjRef} {xd : Tcb}
     (hk : σ.kheap d = some (.tcb xd)) (hst : xd.tcbState = .blockedOnNotification n) :
     (aag.objAbs d, .receive, aag.objAbs n) ∈ aag.policy :=
   hp.objs d .receive n (StateObjsToPolicy.threadSt d n xd.tcbState .receive (by simp [tcbStates, tcbOf, hk])
@@ -167,7 +170,7 @@ theorem wake_obs (aag : PASA L) (l : L) {n d : ObjRef} (hrecv : (aag.objAbs d, .
 
 /-- `sendSignal n` wakes the head `d` of a waiting notification: `d` is blocked on `n`, has no SC, `n` has none, and the running
 thread is not blocked on a notification (so it is not `d`). -/
-def WakePre (n : ObjRef) (σ : State Unit) : Prop :=
+def WakePre (n : ObjRef) (σ : State Z) : Prop :=
   ∃ x d rest xd, σ.kheap n = some (.notification x) ∧ x.ntfnObj = .waitingNtfn (d :: rest) ∧ σ.kheap d = some (.tcb xd) ∧
     xd.tcbSchedContext = none ∧ x.ntfnSc = none ∧ xd.tcbState = .blockedOnNotification n ∧
     ∀ xc, σ.kheap σ.curThread = some (.tcb xc) → ∀ m, xc.tcbState ≠ .blockedOnNotification m
@@ -177,7 +180,7 @@ def WakePre (n : ObjRef) (σ : State Unit) : Prop :=
 the invocation grants). -/
 theorem sendSignal_wake_reads_respects (aag : PASA L) (l : L) (n : ObjRef) (b : Badge)
     (hauth : (aag.subject, .notify, aag.objAbs n) ∈ aag.policy) :
-    ReadsRespects aag l (fun s => PasRefined aag s ∧ WakePre n s) (sendSignal n b : SMonad Unit Unit) := by
+    ReadsRespects aag l (fun s => PasRefined aag s ∧ WakePre n s) (sendSignal n b : SMonad Z Unit) := by
   intro s t hI hA ⟨hps, xs, ds, rs, xds, hks, hqs, hkds, hscs, hnscs, hsts, hcs⟩
     ⟨hpt, xt, dt, rt, xdt, hkt, hqt, hkdt, hsct, hnsct, hstt, hct⟩ x hx y hy
   have hds : ds ≠ s.curThread := fun e => hcs xds (e ▸ hkds) n hsts
