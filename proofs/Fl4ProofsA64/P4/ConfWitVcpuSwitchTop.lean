@@ -77,10 +77,10 @@ theorem ex_flush {o : Notification} {s : State DetExt} (hp : Pn o s) (hc : CurVc
 theorem vag_refl (en : Bool) (n : Nat) (ms : VcpuState) : VstAgree en n ms ms := ⟨fun _ _ => rfl, fun _ => rfl, rfl, rfl, fun _ _ => rfl⟩
 
 /-- The runs `hSvh o` with the current VCPU `c`. -/
-def cS (c : Option (ObjRef × Bool)) (o : Notification) : State DetExt := { hSvh o with archState := { (hSvh o).archState with armCurrentVcpu := c } }
+def cSv (c : Option (ObjRef × Bool)) (o : Notification) : State DetExt := { hSvh o with archState := { (hSvh o).archState with armCurrentVcpu := c } }
 
-theorem cS_pair (c : Option (ObjRef × Bool)) (o o' : Notification) (hne : o ≠ o') :
-    ReadsEquiv wAagS (cS c o) (cS c o') ∧ AffectsEquiv wAagS ExL.lo (cS c o) (cS c o') ∧ cS c o ≠ cS c o' := by
+theorem cSv_pair (c : Option (ObjRef × Bool)) (o o' : Notification) (hne : o ≠ o') :
+    ReadsEquiv wAagS (cSv c o) (cSv c o') ∧ AffectsEquiv wAagS ExL.lo (cSv c o) (cSv c o') ∧ cSv c o ≠ cSv c o' := by
   have P := hS_pair o o' hne
   have hm : (hSvh o).machineState = (hSvh o').machineState := rfl
   have r := setCur_rr wAagS ExL.lo P.1 P.2.1 c (fun x e' _ => by rw [hm]; exact vag_refl _ _ _)
@@ -209,7 +209,7 @@ theorem vcpuFlush_witness : GW hSvh (vcpuFlush : SMonad DetExt Unit) o o' :=
     (fun s t hI hA hs ht x hx y hy => ⟨rfl, flush_rr wAagS ExL.lo 6 true wvc_read 2 hI hA hs ht hx hy⟩) ⟨rfl, rfl, _, wvc_at o⟩ ⟨rfl, rfl, _, wvc_at o'⟩
 
 theorem sw_gw {v : Option ObjRef} {c : Option (ObjRef × Bool)} (hv : v = none ∨ v = some 6) (hc : c = none ∨ ∃ e, c = some (6, e)) :
-    GW (cS c) (vcpuSwitch v : SMonad DetExt Unit) o o' := by
+    GW (cSv c) (vcpuSwitch v : SMonad DetExt Unit) o o' := by
   have hr : ∀ vr en, c = some (vr, en) → wAagS.canRead vr := fun vr en h => by
     rcases hc with rfl | ⟨e, rfl⟩
     · cases h
@@ -218,7 +218,7 @@ theorem sw_gw {v : Option ObjRef} {c : Option (ObjRef × Bool)} (hv : v = none �
     rcases hv with rfl | rfl
     · cases h
     · obtain rfl := Option.some.inj h; exact wvc_read
-  have sp : ∀ o, SwP stV 2 v c (cS c o) := fun o => ⟨rfl, rfl, rfl,
+  have sp : ∀ o, SwP stV 2 v c (cSv c o) := fun o => ⟨rfl, rfl, rfl,
     fun vr en h => by
       rcases hc with rfl | ⟨e, rfl⟩
       · cases h
@@ -227,18 +227,18 @@ theorem sw_gw {v : Option ObjRef} {c : Option (ObjRef × Bool)} (hv : v = none �
       rcases hv with rfl | rfl
       · cases h
       · obtain rfl := Option.some.inj h; exact ⟨_, wvc_at o⟩⟩
-  exact gw_pack hne (Q := SwP stV 2 v c) (cS_pair c o o' hne) (Pn.cur (hSvh_pn o ho) c).1 (Pn.cur (hSvh_pn o' ho') c).1
+  exact gw_pack hne (Q := SwP stV 2 v c) (cSv_pair c o o' hne) (Pn.cur (hSvh_pn o ho) c).1 (Pn.cur (hSvh_pn o' ho') c).1
     (ex_sw (Pn.cur (hSvh_pn o ho) c) rfl hv hc) (ex_sw (Pn.cur (hSvh_pn o' ho') c) rfl hv hc)
     (fun s t hI hA hs ht x hx y hy => ⟨rfl, vcpuSwitch_rr wAagS ExL.lo v c stV 2 (by norm_num) hr hn hI hA hs ht hx hy⟩) (sp o) (sp o')
 
 /-- `vcpuSwitch none` from an active current VCPU: disable it (`disableSet_rr`). -/
-theorem vcpuSwitchDisable_witness : GW (cS (some (6, true))) (vcpuSwitch none : SMonad DetExt Unit) o o' := sw_gw ho ho' hne (Or.inl rfl) (Or.inr ⟨_, rfl⟩)
+theorem vcpuSwitchDisable_witness : GW (cSv (some (6, true))) (vcpuSwitch none : SMonad DetExt Unit) o o' := sw_gw ho ho' hne (Or.inl rfl) (Or.inr ⟨_, rfl⟩)
 /-- `vcpuSwitch 6` from the same inactive VCPU: enable it (`sameSet_rr`). -/
-theorem vcpuSwitchSame_witness : GW (cS (some (6, false))) (vcpuSwitch (some 6) : SMonad DetExt Unit) o o' := sw_gw ho ho' hne (Or.inr rfl) (Or.inr ⟨_, rfl⟩)
+theorem vcpuSwitchSame_witness : GW (cSv (some (6, false))) (vcpuSwitch (some 6) : SMonad DetExt Unit) o o' := sw_gw ho ho' hne (Or.inr rfl) (Or.inr ⟨_, rfl⟩)
 /-- `vcpuSwitch 6` with no current VCPU: restore it (`restoreSet_rr`). -/
-theorem vcpuSwitchRestore_witness : GW (cS none) (vcpuSwitch (some 6) : SMonad DetExt Unit) o o' := sw_gw ho ho' hne (Or.inr rfl) (Or.inl rfl)
+theorem vcpuSwitchRestore_witness : GW (cSv none) (vcpuSwitch (some 6) : SMonad DetExt Unit) o o' := sw_gw ho ho' hne (Or.inr rfl) (Or.inl rfl)
 /-- `vcpuSwitch 6` from the same active VCPU: nothing to do. -/
-theorem vcpuSwitchActive_witness : GW (cS (some (6, true))) (vcpuSwitch (some 6) : SMonad DetExt Unit) o o' := sw_gw ho ho' hne (Or.inr rfl) (Or.inr ⟨_, rfl⟩)
+theorem vcpuSwitchActive_witness : GW (cSv (some (6, true))) (vcpuSwitch (some 6) : SMonad DetExt Unit) o o' := sw_gw ho ho' hne (Or.inr rfl) (Or.inr ⟨_, rfl⟩)
 
 /-- `vcpuSwitch 7` from the active VCPU `6`: two different VCPUs, `vcpuSave` then `vcpuRestore` (`diffSet_rr`). -/
 theorem vcpuSwitchDiff_witness : GW eS (vcpuSwitch (some 7) : SMonad DetExt Unit) o o' :=
