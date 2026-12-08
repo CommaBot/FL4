@@ -21,7 +21,7 @@ theorem bindE_oneW {α β : Type} {m : PMonad DetExt α} {f : α → PMonad DetE
 
 theorem liftE_bind_oneW {α β : Type} {m : SMonad DetExt α} {f : α → PMonad DetExt β} {σ s' : State DetExt} {a : α}
     (h : m σ = ({(a, s')}, False)) : ((NonDetE.liftE m : PMonad DetExt α) >>= f) σ = f a s' :=
-  bindE_oneW ((nd_bind_one h (fun x => (Pure.pure (Except.ok x) : NonDet (State DetExt) (Except PreemptError α)))).trans rfl)
+  bindE_oneW ((nd_bind_one h (fun x => (Pure.pure (Except.ok x) : NonDet (State DetExt) (Except Unit α)))).trans rfl)
 
 /-- The thread after `setMcpriority 5`. -/
 def tsX1 : Tcb := { tcbF .running none with tcbMcpriority := 5 }
