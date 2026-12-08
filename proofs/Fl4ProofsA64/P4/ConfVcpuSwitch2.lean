@@ -296,6 +296,30 @@ theorem restoreSet_rr {L : Type} (aag : PASA L) (l : L) (new : ObjRef) (hc : aag
     rw [na, hs.2.1]; exact Full.agree fa fb true
   · rw [if_neg e] at h; exact absurd h (by simp)
 
+/-- `vcpuSwitch none` with an active current VCPU: disable it and mark it inactive. -/
+theorem disableSet_rr {L : Type} (aag : PASA L) (l : L) (vr : ObjRef) (hc : aag.canRead vr) (n : Nat)
+    {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : CurVcpu vr true n s) (ht : CurVcpu vr true n t)
+    {x y : Unit × State DetExt}
+    (hx : x ∈ ((vcpuDisable (some vr) >>= fun _ => NonDet.modify fun s : State DetExt =>
+      { s with archState := { s.archState with armCurrentVcpu := some (vr, false) } }) s).1)
+    (hy : y ∈ ((vcpuDisable (some vr) >>= fun _ => NonDet.modify fun s : State DetExt =>
+      { s with archState := { s.archState with armCurrentVcpu := some (vr, false) } }) t).1) :
+    ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  obtain ⟨a, ha, hx1⟩ := bind_mem hx
+  obtain ⟨b, hb, hy1⟩ := bind_mem hy
+  obtain ⟨_, hI', hA', ia, ib⟩ := vcpuDisable_some_rrk hc n s t hI hA hs ht a ha b hb
+  obtain rfl : x = ((), { a.2 with archState := { a.2.archState with armCurrentVcpu := some (vr, false) } }) := hx1
+  obtain rfl : y = ((), { b.2 with archState := { b.2.archState with armCurrentVcpu := some (vr, false) } }) := hy1
+  refine setCur_rr aag l hI' hA' _ (fun z e' h => ?_)
+  simp only [curVcpuOf] at h
+  by_cases e : z = vr
+  · rw [if_pos e] at h
+    obtain rfl := Option.some.inj h
+    have q := vstAgree_of hc hI' hA' ia ib
+    rw [ia.2.1]
+    exact ⟨fun r _ => q.1 r (fun d => d.2 rfl), fun h => absurd h (by simp), q.2.2.1, q.2.2.2.1, q.2.2.2.2⟩
+  · rw [if_neg e] at h; exact absurd h (by simp)
+
 end
 
 end Fl4ProofsA64.P4
