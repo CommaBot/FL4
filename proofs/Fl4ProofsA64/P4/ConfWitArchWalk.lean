@@ -451,13 +451,14 @@ theorem ptWalk_ex (leaf : PTE) (o : Notification) :
 /-- **W2b: `performPtInvUnmap_rr` through a real page-table walk**: both runs clear the root entry that pointed at the
 table (it was `rootPt`, it is `rootClr`), stay equivalent and stay different. -/
 theorem ptUnmap_walk_witness {leaf : PTE} (L : LeafOk leaf) :
+    PolicyWfNI aagP ∧ PasRefined aagP (wV leaf nIdle) ∧ PasRefined aagP (wV leaf nAct) ∧
     ∃ x y : Unit × State DetExt,
       x ∈ ((performPtInvUnmap tCapW (4, [true]) : SMonad DetExt Unit) (wV leaf nIdle)).1 ∧
       y ∈ ((performPtInvUnmap tCapW (4, [true]) : SMonad DetExt Unit) (wV leaf nAct)).1 ∧
       ReadsEquiv aagP x.2 y.2 ∧ AffectsEquiv aagP ExL.lo x.2 y.2 ∧ x.2 ≠ y.2 ∧
       x.2.kheap vR = some (.archObj (.pageTable rootClr)) ∧ y.2.kheap vR = some (.archObj (.pageTable rootClr)) ∧
       rootClr ≠ rootPt := by
-  obtain ⟨-, p0, p1, a0, a1, hR, hA, -⟩ := wV_pair L
+  obtain ⟨hn, p0, p1, a0, a1, hR, hA, -⟩ := wV_pair L
   have pre : ∀ o, PasRefined aagP (wV leaf o) → RootAlignedA (wV leaf o) → aagP.canRead (4, [true]).1 ∧
       ∀ a v, tCapW.acapMapData = some (a, v) → UnmapOk aagP a (wV leaf o) ∧ aagP.canRead tCapW.acapObj ∧
         isAligned tCapW.acapObj (ptBits tCapW.acapPtType) := fun o p a =>
@@ -470,7 +471,7 @@ theorem ptUnmap_walk_witness {leaf : PTE} (L : LeafOk leaf) :
   have k : ∀ o : Notification, (wV leaf o).kheap 0 = some (.notification o) := fun o => by
     rw [wV_kheap _ _ (by decide), vsS_kheap, if_neg (by decide), if_neg (by decide), if_neg (by decide)]
     simp [jK, fBase]
-  refine ⟨x, y, hx, hy, r.2.1, r.2.2, fun e => pair_ne ?_, xr, yr, rootClr_ne⟩
+  refine ⟨hn, p0, p1, x, y, hx, hy, r.2.1, r.2.2, fun e => pair_ne ?_, xr, yr, rootClr_ne⟩
   rw [e, y0, k, k] at x0
   simpa using x0.symm
 
@@ -541,13 +542,14 @@ theorem pgWalk_ex (o : Notification) (pte : PTE) :
 /-- **W1: `performPgInvMap_rr` with a real TLB invalidation**: the overwritten entry is live and ASID `1` holds a VMID,
 so both runs go through `invalidateTranslationSingle`; they stay equivalent and stay different. -/
 theorem pgMap_tlbi_witness (pte : PTE) :
+    PolicyWfNI aagP ∧ PasRefined aagP (wV pgLeaf nIdle) ∧ PasRefined aagP (wV pgLeaf nAct) ∧
     (∀ o, ptesOf (wV pgLeaf o) .normalPtT tP = some pgLeaf ∧ asidMap (wV pgLeaf o) 1 = some 1) ∧
     pgLeaf ≠ .invalidPTE ∧
     ∃ x y : Unit × State DetExt,
       x ∈ ((performPgInvMap pgCap (4, [true]) pte tP 0 : SMonad DetExt Unit) (wV pgLeaf nIdle)).1 ∧
       y ∈ ((performPgInvMap pgCap (4, [true]) pte tP 0 : SMonad DetExt Unit) (wV pgLeaf nAct)).1 ∧
       ReadsEquiv aagP x.2 y.2 ∧ AffectsEquiv aagP ExL.lo x.2 y.2 ∧ x.2 ≠ y.2 := by
-  obtain ⟨-, -, -, -, -, hR, hA, -⟩ := wV_pair pgLeaf_ok
+  obtain ⟨hn, p0, p1, -, -, hR, hA, -⟩ := wV_pair pgLeaf_ok
   have pre : aagP.canRead (4, [true]).1 ∧ aagP.canRead (tableBase (levelType (0 : VmLevel)) tP) :=
     ⟨canRead_of_owned (by simp [aagP, wAag]),
       by rw [lvl0, show tableBase .normalPtT tP = tP by decide]; exact canRead_of_owned (by simp [aagP, wAag, tP])⟩
@@ -557,7 +559,7 @@ theorem pgMap_tlbi_witness (pte : PTE) :
   have k : ∀ o : Notification, (wV pgLeaf o).kheap 0 = some (.notification o) := fun o => by
     rw [wV_kheap _ _ (by decide), vsS_kheap, if_neg (by decide), if_neg (by decide), if_neg (by decide)]
     simp [jK, fBase]
-  refine ⟨fun o => ⟨wV_oldPte o, show wVm 1 = some 1 by simp [wVm]⟩, by simp [pgLeaf],
+  refine ⟨hn, p0, p1, fun o => ⟨wV_oldPte o, show wVm 1 = some 1 by simp [wVm]⟩, by simp [pgLeaf],
     x, y, hx, hy, r.2.1, r.2.2, fun e => pair_ne ?_⟩
   rw [e, y0, k, k] at x0
   simpa using x0.symm
