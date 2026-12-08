@@ -414,9 +414,10 @@ theorem WitQ.donM {σ : State Unit} (Q : WitQ σ) {p : ObjRef} {x : Tcb} (hp : �
     rw [donM_kn he1 he7] at hk
     obtain ⟨y, hy, hst⟩ := Q.queue e q hk u hu
     by_cases hu1 : u = p
-    · subst hu1
+    · have e : tcbAt σ p = x := by simp only [tcbAt, hp]
+      rw [hu1] at hy ⊢
       rw [hp] at hy; cases hy
-      exact ⟨_, donM_kp hp7, hst⟩
+      exact ⟨_, donM_kp hp7, by rw [e]; exact hst⟩
     · have hu7 : u ≠ 7 := fun h => by subst h; rw [h7] at hy; cases hy
       exact ⟨y, by rw [donM_kn hu1 hu7]; exact hy, hst⟩
   capEp := fun p' n cs l e b R hk hc => by
