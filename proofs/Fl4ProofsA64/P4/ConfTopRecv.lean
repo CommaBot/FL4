@@ -6,8 +6,8 @@ an endpoint cap with the receive right goes to `receiveIpc` (no Reply cap, or th
 of a non-active notification (`ConfWait` poll, `ConfWaitBlock` block), everything else is the fault `missingCapability`. Every error is handled by `handleFault thread` at the unchanged state.
 
 Premises (all named): **[S] `FhOk`** (a field of `RecvTop`): the current thread's fault handler is null, or an endpoint with no receiver, for every fault (single-state; `handleFault_null_rr`/`handleFault_ep_rr`). **[S] `RecvArm`**: the state shape the receive needs at the looked-up cap
-(`RecvPreI` / `RecvReplyPreI` for an endpoint, `NtfnArm` for a notification: the notification is readable, the subject has `receive` to it and it is not active). `EpCapPre` is **derived** from the cap lookup
-(`lookupCap_epCapPre`). Declared limit: the active-notification receive is not covered. (`NBRecv`, `isBlocking = false` with a Reply cap, is covered by `ConfTopRecvNb`.)
+(`RecvPreI` / `RecvReplyPreI` for an endpoint, `NtfnArm` for a notification: the notification is readable, the subject has `receive` to it and it is not active, or active with no scheduling context on either side: `ActPre`). `EpCapPre` is **derived** from the cap lookup
+(`lookupCap_epCapPre`). (`NBRecv`, `isBlocking = false` with a Reply cap, is covered by `ConfTopRecvNb`.)
 -/
 import Fl4ProofsA64.P4.ConfTopPre
 import Fl4ProofsA64.P4.ConfDecodeBase
@@ -15,6 +15,7 @@ import Fl4ProofsA64.P4.ConfWait
 import Fl4ProofsA64.P4.ConfWaitBlock
 import Fl4ProofsA64.P4.ConfTopRecvNb
 import Fl4ProofsA64.P4.ConfHandleInv
+import Fl4ProofsA64.P4.ConfRecvAct
 
 namespace Fl4ProofsA64.P4
 
@@ -120,9 +121,9 @@ theorem lookupReply_isReply {σ s' : State Z} {c : Cap} (h : (Except.ok c, s') �
   · rw [if_neg hc] at h4
     cases (Prod.mk.inj (throwE_mem h4)).1
 
-/-- **[S] The notification arm's state shape**: readable, the subject may receive from it, and it is not active. -/
+/-- **[S] The notification arm's state shape**: readable, the subject may receive from it, and it is a poll / block shape (not active) or an active one (`ActPre`). -/
 def NtfnArm (aag : PASA L) (b : Bool) (th n : ObjRef) (σ : State Z) : Prop :=
-  aag.canRead n ∧ (aag.subject, Auth.receive, aag.objAbs n) ∈ aag.policy ∧ (b = true → BlockPre th n σ) ∧ (b = false → PollPre th n σ)
+  aag.canRead n ∧ (aag.subject, Auth.receive, aag.objAbs n) ∈ aag.policy ∧ (((b = true → BlockPre th n σ) ∧ (b = false → PollPre th n σ)) ∨ ActPre th n σ)
 
 /-- The fault handler of `th` is null, or an endpoint with no receiver once `f` is written (single-state; `ConfHandleFault`). -/
 def FhOk (aag : PASA L) (th : ObjRef) (f : Fault) (σ : State Z) : Prop := FhNull th σ ∨ ∃ e, FhEp aag th e f σ
@@ -210,16 +211,22 @@ theorem recvBody_runRel (aag : PASA L) (l : L) (b cr : Bool) {th : ObjRef} {cptr
           ⟨ept, (ht2 rfl r m hrt).1 rfl⟩ x hx y hy).2
   case notificationCap n badge R =>
     refine RunRel.ite (c := AllowRecv ∈ R) (fun hR => ?_) (fun _ => RunRel.throw _)
-    obtain ⟨hcr, hauth, hbl, hpo⟩ := hsA hR
-    obtain ⟨-, -, hbl', hpo'⟩ := htA hR
-    refine RunRel.bind_nd (NdSimE.liftE (getNtfnObjRef_simG (kheap_eq_of_obs hI hA (Or.inl hcr))))
+    obtain ⟨hcr, hauth, hs3⟩ := hsA hR
+    obtain ⟨-, -, ht3⟩ := htA hR
+    have hk : s.kheap n = t.kheap n := kheap_eq_of_obs hI hA (Or.inl hcr)
+    refine RunRel.bind_nd (NdSimE.liftE (getNtfnObjRef_simG hk))
       (fun bt _ _ => RunRel.ite (fun _ => RunRel.liftE ?_) (fun _ => RunRel.throw _))
-    cases b
+    rcases hs3 with ⟨hbl, hpo⟩ | ha <;> rcases ht3 with ⟨hbl', hpo'⟩ | ha'
+    · cases b
+      · intro x hx y hy
+        exact (receiveSignal_poll_reads_respects aag l th n badge R s t hI hA (hpo rfl) (hpo' rfl) x hx y hy).2
+      · intro x hx y hy
+        exact (receiveSignal_block_reads_respects aag l th n badge R (canRead_of_owned hown) hauth s t hI hA
+          ⟨hi.refined, hbl rfl⟩ ⟨hi'.refined, hbl' rfl⟩ x hx y hy).2
+    · exact (act_not_normal b hk.symm ha' ⟨hbl, hpo⟩).elim
+    · exact (act_not_normal b hk ha ⟨hbl', hpo'⟩).elim
     · intro x hx y hy
-      exact (receiveSignal_poll_reads_respects aag l th n badge R s t hI hA (hpo rfl) (hpo' rfl) x hx y hy).2
-    · intro x hx y hy
-      exact (receiveSignal_block_reads_respects aag l th n badge R (canRead_of_owned hown) hauth s t hI hA
-        ⟨hi.refined, hbl rfl⟩ ⟨hi'.refined, hbl' rfl⟩ x hx y hy).2
+      exact (receiveSignal_act_reads_respects aag l th n hcr badge R b s t hI hA ha ha' x hx y hy).2
   all_goals exact RunRel.throw _
 
 /-- **`handleFault th f` respects the equivalence** (`handleFault_null_rr` / `handleFault_ep_rr`; the handlers of two related states agree, `handler_tcb_eq`). -/
