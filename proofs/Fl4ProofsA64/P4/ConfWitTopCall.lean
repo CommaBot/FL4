@@ -419,7 +419,6 @@ theorem evS_kcW (b : Bool) (x : Except Unit Unit × State DetExt) : x ∈ ((evSt
   · intro hx
     subst hx
     exact bind_mem' ⟨(Except.ok (), s1W b), (ev_kcW b _).2 rfl, rfl⟩
-
 theorem s1W_dd : wAagS.DomainsDistinct := fun d => by
   by_cases h : d = hiD
   · exact ⟨ExL.hi, if_pos h⟩
@@ -551,7 +550,6 @@ theorem kdW_post (b : Bool) : PostponePre wAagS ExL.lo (kdW b) := by
           show SubjectReads _ _ (wAagS.objAbs 8)
           rw [← e]
           exact ha.2⟩⟩
-
 theorem kdW_cur (b : Bool) : CurPre wAagS (kdW b) where
   hp := canRead_lo (Or.inr rfl)
   hct := canRead_lo (Or.inl rfl)
@@ -564,7 +562,6 @@ theorem kdW_cur (b : Bool) : CurPre wAagS (kdW b) where
     exact canRead_lo (Or.inr rfl)
   hsw := fun p h => by rw [show (kdW b).schedulerAction = .resumeCurThread from rfl] at h; cases h
   hscr := fun p x sc h => by rw [show (kdW b).schedulerAction = .resumeCurThread from rfl] at h; cases h
-
 theorem kdW_cbr (b : Bool) : CbrPre wAagS ExL.lo (kdW b) where
   cur := kdW_cur b
   pre u hu := by rw [kdW_cm b u hu]; exact ⟨kdW_noto b, kdW_post b⟩
@@ -575,7 +572,6 @@ theorem kdW_cbr (b : Bool) : CbrPre wAagS ExL.lo (kdW b) where
       obtain rfl := (KernelObject.tcb.inj (Option.some.inj hxt)).symm
       obtain rfl : sc = 7 := (Option.some.inj hsc).symm
       exact canRead_lo (Or.inr rfl)⟩
-
 theorem kcW_hE : ERun wAagS ExL.lo (handleEvent .interrupt : PMonad DetExt Unit) (kcW true) (kcW false) :=
   interrupt_rr wAagS ExL.lo kcW_equiv.1 kcW_equiv.2 (by rw [tsF_kcW]; exact kdW_cbr true)
     (fun u hu => by rw [tsF_kcW, tsF_kcW] at hu; rw [kdW_cm false u hu]; exact kdW_post false)
@@ -584,12 +580,115 @@ theorem kcW_hE : ERun wAagS ExL.lo (handleEvent .interrupt : PMonad DetExt Unit)
       rw [(kdW_cb true r).1 hr, (kdW_cb false r').1 hr']
       refine ⟨?_, ?_, ?_, ?_⟩ <;> intro irq h <;> rw [kdW_gai0] at h <;> cases h)
 
+theorem sS_obj {b : Bool} {p : ObjRef} {ko : KernelObject} (h : (sS b).kheap p = some ko) :
+    (p = 1 ∧ ko = .tcb tLo) ∨ (p = 3 ∧ ko = .tcb tHi) ∨ (p = 7 ∧ ko = .schedContext scL 0) ∨ (p = 8 ∧ ko = .schedContext (scH b) 0) := by
+  simp only [sS, s0, updK_kheap, Function.update_apply] at h
+  split_ifs at h <;> simp_all
+theorem sS_caps {b : Bool} {ptr : CslotPtr} {cap : Cap} (h : capsOfState (sS b) ptr = some cap) : cap = .nullCap := by
+  unfold capsOfState at h
+  rcases hk : (sS b).kheap ptr.1 with _ | ko
+  · simp [hk] at h
+  · rw [hk] at h
+    rcases sS_obj hk with ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ <;>
+      simp [capOf, tcbCnodeMap, tLo, tHi, tcbF, defaultTcb, defaultTcb.eq_1] at h <;>
+      first | exact (Option.some.inj h).symm | (simp only [Function.update_apply] at h; split_ifs at h <;> first | exact (Option.some.inj h).symm | cases h)
+theorem sS_label {b : Bool} {x y : ObjRef} {a : Auth} (h : StateObjsToPolicy (sS b) x a y) : wAagS.objAbs x = wAagS.objAbs y := by
+  have tc : ∀ {p : ObjRef} {x : Tcb}, tcbOf (sS b) p = some x → (p = 1 ∧ x = tLo) ∨ (p = 3 ∧ x = tHi) := fun h => sS_tcb (kheap_of_tcbOf h)
+  have hr : ∀ {p : ObjRef} {ko : KernelObject}, (sS b).kheap p = some ko → ∀ {Q : Prop}, (∀ x, ko = .tcb x → Q) → (∀ s n, ko = .schedContext s n → Q) → Q := fun hk _ f g => by
+    rcases sS_obj hk with ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, h⟩
+    exacts [f _ h, f _ h, g _ _ h, g _ _ h]
+  cases h with
+  | caps ptr cap oref a h1 h2 h3 => rw [sS_caps h1] at h2; simp [objRefsAc, objRefs] at h2
+  | untyped ptr cap oref h1 h2 => rw [sS_caps h1] at h2; simp [untypedRange] at h2
+  | threadSt o o' st a h1 h2 =>
+    simp only [tcbStates, Option.map_eq_some_iff] at h1
+    obtain ⟨t, ht, rfl⟩ := h1
+    rcases tc ht with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp [tLo, tHi, tcbF, tcbStToAuth] at h2
+  | bound o o' a h1 h2 =>
+    obtain ⟨t, ht, hb⟩ := h1
+    rcases tc ht with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp [tLo, tHi, tcbF] at hb
+  | cdt slot slot' h1 => have e : (sS b).cdt slot' = none := rfl
+                         rw [e] at h1; cases h1
+  | cdtDel slot slot' h1 => have e : (sS b).cdt slot' = none := rfl
+                            rw [e] at h1; cases h1
+  | hrefTcb t v h1 =>
+    obtain ⟨x, hx, hv⟩ := h1
+    rcases tc hx with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> (change none = some _ at hv; cases hv)
+  | hrefVcpu v t h1 => obtain ⟨vc, hv, -⟩ := h1; exact hr hv (fun _ h => by cases h) (fun _ _ h => by cases h)
+  | runTcb t v h1 =>
+    obtain ⟨x, hx, hv⟩ := h1
+    rcases tc hx with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> (change none = some _ at hv; cases hv)
+  | runVcpu v t h1 => obtain ⟨vc, hv, -⟩ := h1; exact hr hv (fun _ h => by cases h) (fun _ _ h => by cases h)
+  | scTcb sc t h1 =>
+    obtain ⟨s, n, hs, hst⟩ := h1
+    rcases sS_obj hs with ⟨_, h⟩ | ⟨_, h⟩ | ⟨rfl, h⟩ | ⟨rfl, h⟩
+    · cases h
+    · cases h
+    · obtain rfl := (KernelObject.schedContext.inj h).1
+      simp [scL, scT] at hst
+      rw [← hst]; decide
+    · obtain rfl := (KernelObject.schedContext.inj h).1
+      simp [scH, scT] at hst
+      rw [← hst]; simp [wAagS]
+  | tcbSc t sc h1 =>
+    obtain ⟨x, hx, hv⟩ := h1
+    rcases tc hx with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · simp [tLo, tcbF, defaultTcb] at hv
+      rw [← hv]; decide
+    · simp [tHi, tcbF, defaultTcb] at hv
+      rw [← hv]; simp [wAagS]
+  | ntfnSc n sc h1 => obtain ⟨x, hx, -⟩ := h1; exact hr hx (fun _ h => by cases h) (fun _ _ h => by cases h)
+  | replyCapTcb ptr r t a h1 => obtain ⟨r', hc, -⟩ := h1; cases sS_caps hc
+  | scReply sc r h1 =>
+    obtain ⟨s, n, hs, hr'⟩ := h1
+    rcases sS_obj hs with ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, h⟩
+    · cases h
+    · cases h
+    · obtain rfl := (KernelObject.schedContext.inj h).1
+      simp [scL, scT] at hr'
+    · obtain rfl := (KernelObject.schedContext.inj h).1
+      simp [scH, scT] at hr'
+  | replyTcb r t h1 => obtain ⟨x, hx, -⟩ := h1; exact hr hx (fun _ h => by cases h) (fun _ _ h => by cases h)
+  | vref p p' a h1 =>
+    obtain ⟨sh, ko, -, hk, he⟩ := h1
+    exact hr hk (fun _ h => by subst h; simp [VsEdge, PoolEnt, PteIn] at he) (fun _ _ h => by subst h; simp [VsEdge, PoolEnt, PteIn] at he)
+  | scYieldFrom sc t h1 =>
+    obtain ⟨s, n, hs, hy⟩ := h1
+    rcases sS_obj hs with ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, h⟩ | ⟨_, h⟩
+    · cases h
+    · cases h
+    · obtain rfl := (KernelObject.schedContext.inj h).1
+      simp [scL, scT] at hy
+    · obtain rfl := (KernelObject.schedContext.inj h).1
+      simp [scH, scT] at hy
+
+theorem sS_pasRefined (b : Bool) : PasRefined wAagS (sS b) where
+  wf := wAagS_wfNI.wfAll ExL.lo (Or.inl ⟨1, lo_obj (Or.inl rfl)⟩)
+  irqMap i := by show wAagS.objAbs 100 = ExL.lo; decide
+  domMap := (sS_awInv b).dom
+  objs x a y h := sS_label h
+  asids l a l' h := by
+    cases h with
+    | asid ptr a' asid h1 _ => cases sS_caps h1
+    | pool asid pp h1 _ => cases h1
+    | lookup asid pp root h1 _ => cases h1
+  irqs l a l' h := by
+    cases h with
+    | controlled ptr cap irq h1 h2 => rw [sS_caps h1] at h2; simp [capIrqsControlled] at h2
+  replyCapLabel sl r rr h := by cases sS_caps h
+  recvReplyLabel t x ep r pl hk hs := by rcases sS_tcb hk with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp [tLo, tHi, tcbF, defaultTcb] at hs
+  replyGrantLabel sl r rr h _ := by cases sS_caps h
+
+theorem kdW_pas (b : Bool) : PasRefined wAagS (kdW b) := (sS_pasRefined b).of_frame rfl rfl rfl rfl
+theorem kcW_pas (b : Bool) : PasRefined wAagS (kcW b) := (sS_pasRefined b).of_frame rfl rfl rfl rfl
+theorem s1W_pas (b : Bool) : PasRefined wAagS (s1W b) := (sS_pasRefined b).of_frame rfl rfl rfl rfl
+
 /-- **`callKernel .interrupt` on a real two-run pair** (policy `wAagS`, `PolicyWfNI`): the two pre-states are `ReadsEquiv` / `AffectsEquiv` and differ (the hidden context `8`); each run has the outcome `s1W b`;
 the outcomes are `ReadsEquiv` / `AffectsEquiv` (through `callKernel_rr`, its exit relation `KernOut.reads`) and differ. No free hook. -/
 theorem callKernel_interrupt_wit :
-    kcW true ≠ kcW false ∧ ReadsEquiv wAagS (kcW true) (kcW false) ∧ AffectsEquiv wAagS ExL.lo (kcW true) (kcW false) ∧
+    PasRefined wAagS (kcW true) ∧ PasRefined wAagS (kcW false) ∧ kcW true ≠ kcW false ∧ ReadsEquiv wAagS (kcW true) (kcW false) ∧ AffectsEquiv wAagS ExL.lo (kcW true) (kcW false) ∧
     ∃ a ∈ ((callKernel .interrupt : SMonad DetExt Unit) (kcW true)).1, ∃ b ∈ ((callKernel .interrupt : SMonad DetExt Unit) (kcW false)).1,
-      ReadsEquiv wAagS a.2 b.2 ∧ AffectsEquiv wAagS ExL.lo a.2 b.2 ∧ a.2 ≠ b.2 := by
+      PasRefined wAagS a.2 ∧ PasRefined wAagS b.2 ∧ ReadsEquiv wAagS a.2 b.2 ∧ AffectsEquiv wAagS ExL.lo a.2 b.2 ∧ a.2 ≠ b.2 := by
   have hE := kcW_hE
   have hP : ∀ s1 t1, (Except.error (), s1) ∈ ((handleEvent .interrupt : PMonad DetExt Unit) (kcW true)).1 →
       (Except.error (), t1) ∈ ((handleEvent .interrupt : PMonad DetExt Unit) (kcW false)).1 → PpPre wAagS ExL.lo s1 t1 :=
@@ -627,7 +726,7 @@ theorem callKernel_interrupt_wit :
     rw [callKernel_eq]
     exact bind_mem' ⟨(Except.ok (), s1W b), (evS_kcW b _).2 rfl, bind_mem' ⟨((), s1W b), (sch_s1W b _).2 rfl, (act_s1W b _).2 rfl⟩⟩
   have k := (key _ (m true) _ (m false)).reads ⟨rfl, rfl⟩
-  refine ⟨fun h => ?_, kcW_equiv.1, kcW_equiv.2, _, m true, _, m false, k.1, k.2, fun h => ?_⟩
+  refine ⟨kcW_pas true, kcW_pas false, fun h => ?_, kcW_equiv.1, kcW_equiv.2, _, m true, _, m false, s1W_pas true, s1W_pas false, k.1, k.2, fun h => ?_⟩
   · have := congrArg (fun σ : State DetExt => σ.kheap 8) h
     simp [kcW, setFW, sS, updK_kheap, scH] at this
   · have := congrArg (fun σ : State DetExt => σ.kheap 8) h
