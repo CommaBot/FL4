@@ -91,9 +91,10 @@ theorem mvPost_witSt (o : Notification) (ho : o = nIdle ∨ o = nAct) : WitSt (m
     refine Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨1, csM, rfl, by decide, fun l c hc => ?_⟩))))
     simp only [csM, cs1, Function.update_apply, csF] at hc
     split_ifs at hc
-    · cases hc; exact Or.inl rfl
-    · cases hc; exact Or.inr (Or.inl ⟨2, 0, rwF, rfl, by decide⟩)
-    · cases hc; exact Or.inl rfl
+    all_goals first
+      | (cases hc; exact Or.inl rfl)
+      | (cases hc; exact Or.inr (Or.inl ⟨2, 0, rwF, rfl, by decide⟩))
+      | (cases hc)
   exact (S.upd 4 hO).of_eq (σ' := mvPost o) (by
       simp [mvPost, mvS, mvS2, mvS1, updK, Function.update_idem]) (by
       simp [mvPost, mvS, mvS2, mvS1, updK, jS, cdtMv_none]) rfl rfl
