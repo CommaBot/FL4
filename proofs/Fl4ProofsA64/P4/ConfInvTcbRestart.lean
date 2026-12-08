@@ -174,13 +174,14 @@ theorem restRest_reads_respects (aag : PASA L) (l : L) (t : ObjRef) (scOpt : Opt
     exact ⟨rfl, b.1, b.2⟩
   · exact absurd (hp.symm.trans he') (by simp)
   · exact absurd (hp'.symm.trans he) (by simp)
-  · obtain rfl : scp = scp' := Option.some.inj (he.symm.trans he')
+  · subst he
+    obtain rfl : scp = scp' := Option.some.inj he'
     have e0 := kheap_eq_of_obs hI hA (Or.inl hcr : aag.canRead scp ∨ aag.canAffect l scp)
     rw [hsc, hsc'] at e0
     simp only [Option.some.injEq, KernelObject.schedContext.injEq] at e0
     obtain ⟨rfl, rfl⟩ := e0
-    rw [restRest_some hk (he ▸ hxs) hsc hspor hct hne hq hr1 hr2] at ha
-    rw [restRest_some hk' (he ▸ hxs) hsc' hspor' hct' hne' hq' hr1' hr2'] at ha'
+    rw [restRest_some hk hxs hsc hspor hct hne hq hr1 hr2] at ha
+    rw [restRest_some hk' hxs hsc' hspor' hct' hne' hq' hr1' hr2'] at ha'
     obtain rfl := Set.mem_singleton_iff.mp ha
     obtain rfl := Set.mem_singleton_iff.mp ha'
     have hm := releaseQueue_mem_equiv hI hsub
