@@ -106,6 +106,55 @@ theorem inval_rr {L : Type} (aag : PASA L) (l : L) (c : Option (ObjRef × Bool))
         obtain rfl : y = ((), { t with archState := { t.archState with armCurrentVcpu := none } }) := hy1
         exact setCur_rr aag l hI hA none (fun z e' h => by simp [curVcpuOf] at h)
 
+/-- Same VCPU, inactive: `isb`, enable it, mark it active. -/
+theorem sameSet_rr {L : Type} (aag : PASA L) (l : L) (vr : ObjRef) (hc : aag.canRead vr) (st : IrqState) (n : Nat) {s t : State DetExt}
+    (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : CurVcpu vr false n s ∧ VTimerSt st s) (ht : CurVcpu vr false n t ∧ VTimerSt st t)
+    {x y : Unit × State DetExt}
+    (hx : x ∈ ((doMachineOp isb >>= fun _ => vcpuEnable vr >>= fun _ => NonDet.modify fun s : State DetExt =>
+      { s with archState := { s.archState with armCurrentVcpu := some (vr, true) } }) s).1)
+    (hy : y ∈ ((doMachineOp isb >>= fun _ => vcpuEnable vr >>= fun _ => NonDet.modify fun s : State DetExt =>
+      { s with archState := { s.archState with armCurrentVcpu := some (vr, true) } }) t).1) :
+    ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  obtain ⟨a, ha, hx1⟩ := bind_mem hx
+  obtain ⟨b, hb, hy1⟩ := bind_mem hy
+  obtain ⟨_, hI1, hA1, i1, i2⟩ := RrK.hw (Inv := fun σ => CurVcpu vr false n σ ∧ VTimerSt st σ) (fun _ _ h => h) (HwF.lift _) (fun _ _ _ _ q => q) s t hI hA hs ht a ha b hb
+  obtain ⟨c, hc1, hx2⟩ := bind_mem hx1
+  obtain ⟨d, hd1, hy2⟩ := bind_mem hy1
+  obtain ⟨_, hI2, hA2, _⟩ := vcpuEnable_rrk hc st a.2 b.2 hI1 hA1 i1.2 i2.2 c hc1 d hd1
+  have q := vstAgree_of hc hI1 hA1 i1.1 i2.1
+  obtain ⟨g, hg⟩ := i1.1.2.2
+  have gb : vcpuAt b.2 vr = some g := by rw [← hg]; simp only [vcpuAt, kheap_eq_of_obs hI1 hA1 (Or.inl hc)]
+  obtain ⟨_, nc, ec⟩ := est_vcpuEnable (vr := vr) a.2 g hg c hc1
+  obtain ⟨_, nd, ed⟩ := est_vcpuEnable (vr := vr) b.2 g gb d hd1
+  obtain rfl : x = ((), { c.2 with archState := { c.2.archState with armCurrentVcpu := some (vr, true) } }) := hx2
+  obtain rfl : y = ((), { d.2 with archState := { d.2.archState with armCurrentVcpu := some (vr, true) } }) := hy2
+  refine setCur_rr aag l hI2 hA2 _ (fun z e' h => ?_)
+  simp only [curVcpuOf] at h
+  by_cases e : z = vr
+  · rw [if_pos e] at h
+    obtain rfl := Option.some.inj h
+    rw [nc, i1.1.2.1, ec, ed]; exact enable_agree q
+  · rw [if_neg e] at h; exact absurd h (by simp)
+
+/-- `vcpuFlush` with a current VCPU: save it, then invalidate. -/
+theorem flush_rr {L : Type} (aag : PASA L) (l : L) (vr : ObjRef) (en : Bool) (hc : aag.canRead vr) (n : Nat) {s t : State DetExt}
+    (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t) (hs : CurVcpu vr en n s) (ht : CurVcpu vr en n t)
+    {x y : Unit × State DetExt} (hx : x ∈ ((vcpuFlush : SMonad DetExt Unit) s).1) (hy : y ∈ ((vcpuFlush : SMonad DetExt Unit) t).1) :
+    ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  have hne : (some (vr, en) : Option (ObjRef × Bool)) ≠ none := by simp
+  unfold vcpuFlush at hx hy
+  obtain ⟨a, ha, hx1⟩ := bind_mem hx
+  obtain ⟨b, hb, hy1⟩ := bind_mem hy
+  obtain rfl : a = (s.archState.armCurrentVcpu, s) := ha
+  obtain rfl : b = (t.archState.armCurrentVcpu, t) := hb
+  rw [hs.1] at hx1; rw [ht.1] at hy1
+  unfold NonDet.when at hx1 hy1
+  rw [if_pos hne] at hx1 hy1
+  obtain ⟨u, hu, hx2⟩ := bind_mem hx1
+  obtain ⟨v, hv, hy2⟩ := bind_mem hy1
+  obtain ⟨_, hI', hA', ia, ib⟩ := vcpuSave_rrk hc s t hI hA hs ht u hu v hv
+  exact inval_rr aag l (some (vr, en)) hI' hA' ia.1 ib.1 hx2 hy2
+
 end
 
 end Fl4ProofsA64.P4
