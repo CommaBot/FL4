@@ -270,21 +270,20 @@ theorem decodeBindNotification_sim (hp : PasRefined aag s) (hI : ReadsEquiv aag 
   cases n0
   case some v => exact NdSimE.bind (NdSimE.throwError _ s s') (fun _ ha => by have := throwE_mem ha; simp at this)
   case none =>
-  refine NdSimE.bind (NdSimE.returnOk _ s s') (fun _ _ => ?_)
+  nd_sub
   have hex := hr.exs _ (the_head_mem hl)
   generalize (the excs.head? : Cap × CslotPtr) = ec at hex ⊢
   obtain ⟨c0, sl0⟩ := ec
   dsimp only at hex ⊢
-  refine NdSimE.bind ?_ (fun pr hpr => ?_)
-  · cases c0 <;> first | exact NdSimE.returnOk _ s s' | exact NdSimE.throwError _ s s'
-  obtain ⟨ptr, b, r, hc⟩ := match_ntfn hpr
-  subst hc
-  nd_when
-  refine NdSimE.bind (NdSimE.liftE (getNotification_sim (kheap_eq_of_obs hI hA (Or.inl (heldNtfn_read hp hex.1 hex.2))))) (fun _ _ => ?_)
-  dsimp only
-  split <;> first
-    | exact NdSimE.bind (NdSimE.returnOk _ s s') (fun _ _ => NdSimE.returnOk _ s s')
-    | exact NdSimE.bind (NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
+  cases c0
+  case notificationCap ptr b r =>
+    nd_sub
+    nd_when
+    refine NdSimE.bind (NdSimE.liftE (getNotification_sim (kheap_eq_of_obs hI hA (Or.inl (heldNtfn_read hp hex.1 hex.2))))) (fun _ _ => ?_)
+    split <;> first
+      | exact NdSimE.bind (NdSimE.returnOk _ s s') (fun _ _ => NdSimE.returnOk _ s s')
+      | exact NdSimE.bind (NdSimE.throwError _ s s') (fun _ _ => NdSimE.returnOk _ s s')
+  all_goals exact NdSimE.bind (NdSimE.throwError _ s s') (fun _ ha => by have := throwE_mem ha; simp at this)
 
 set_option maxHeartbeats 800000 in
 theorem decodeUpdateSc_sim (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s') (hr : TcbDec aag s s' t excs) (slot : CslotPtr) {scCap : Cap}
@@ -294,7 +293,7 @@ theorem decodeUpdateSc_sim (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s
   nd_sub
   have ht := kheap_eq_of_obs hI hA (Or.inl hr.tgt)
   refine NdSimE.bind (NdSimE.liftE (threadGet_sim ht)) (fun _ _ => ?_)
-  dsimp only
+  try dsimp only
   cases scCap
   case nullCap =>
     refine NdSimE.bind (NdSimE.liftE (NdSim.gets hI.curThread)) (fun _ _ => ?_)
@@ -338,27 +337,29 @@ theorem decodeSetSchedParams_sim (hp : PasRefined aag s) (hp' : PasRefined aag s
     exact NdSimE.returnOk _ s s'
   all_goals exact NdSimE.bind (NdSimE.throwError _ s s') (fun _ ha => by have := throwE_mem ha; simp at this)
 
+set_option maxHeartbeats 1600000 in
 theorem decodeTcbInvocation_sim (hp : PasRefined aag s) (hp' : PasRefined aag s') (hI : ReadsEquiv aag s s') (hA : AffectsEquiv aag l s s')
     (hr : TcbDec aag s s' t excs) (label : Data) (args : List Data) (slot : CslotPtr) :
     NdSimE (decodeTcbInvocation label args (.threadCap t) slot excs : SEMonad Unit TcbInvocation) s s' := by
   unfold decodeTcbInvocation
-  split <;> first
-    | exact decodeReadRegisters_sim hI _
-    | exact decodeWriteRegisters_sim hI _
-    | exact decodeCopyRegisters_sim _ _
-    | exact decodeTcbConfigure_sim hp hp' hI hA hr _ _
-    | exact decodeSetPriority_sim hp hI hA hr _ _
-    | exact decodeSetMcpriority_sim hp hI hA hr _ _
-    | exact decodeSetSchedParams_sim hp hp' hI hA hr _ _
-    | exact decodeSetTimeoutEp_sim hr _
-    | exact decodeSetIpcBuffer_sim hp hp' hI hA hr _ _
-    | exact decodeSetSpace_sim hp hp' hI hA hr _ _
-    | exact decodeBindNotification_sim hp hI hA hr
-    | exact decodeUnbindNotification_sim hI hA hr
-    | exact decodeSetTlsBase_sim _ _
-    | exact decodeSetFlags_sim _ _
-    | exact NdSimE.returnOk _ s s'
-    | exact NdSimE.throwError _ s s'
+  split
+  · exact decodeReadRegisters_sim hI _
+  · exact decodeWriteRegisters_sim hI _
+  · exact decodeCopyRegisters_sim _ _
+  · exact NdSimE.returnOk _ s s'
+  · exact NdSimE.returnOk _ s s'
+  · exact decodeTcbConfigure_sim hp hp' hI hA hr _ _
+  · exact decodeSetPriority_sim hp hI hA hr _ _
+  · exact decodeSetMcpriority_sim hp hI hA hr _ _
+  · exact decodeSetSchedParams_sim hp hp' hI hA hr _ _
+  · exact decodeSetTimeoutEp_sim hr _
+  · exact decodeSetIpcBuffer_sim hp hp' hI hA hr _ _
+  · exact decodeSetSpace_sim hp hp' hI hA hr _ _
+  · exact decodeBindNotification_sim hp hI hA hr
+  · exact decodeUnbindNotification_sim hI hA hr
+  · exact decodeSetTlsBase_sim _ _
+  · exact decodeSetFlags_sim _ _
+  · exact NdSimE.throwError _ s s'
 
 end
 
