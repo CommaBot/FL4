@@ -67,7 +67,7 @@ theorem unlinkScHead_witSt {σ : State Unit} (S : WitSt σ) {sc r : ObjRef} {c :
       simp only [replyAt, updK_kheap, Function.update_of_ne rsc, hy]
     rw [ey]
     exact S1.upd r (ko := .reply { y with replySc := none })
-      (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, hr0, fun s h => nomatch h, hyt⟩))))
+      (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, hr0, (fun s h => nomatch h), hyt⟩))))
   | cons r' rs =>
     obtain ⟨hr'r, y', hy'⟩ := hnx r' rs rfl
     obtain ⟨hr'0, -, hy't⟩ := S.rep r' y' hy'
@@ -76,13 +76,13 @@ theorem unlinkScHead_witSt {σ : State Unit} (S : WitSt σ) {sc r : ObjRef} {c :
       simp only [replyAt, updK_kheap, Function.update_of_ne r'sc, hy']
     dsimp only
     have S2 := S1.upd r' (ko := .reply { replyAt (updK σ sc (.schedContext (scRepliesUpdate List.tail c) n)) r' with replySc := some sc })
-      (by rw [ey']; exact Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, hr'0, fun s h => by cases h; exact hsc0, hy't⟩))))
+      (by rw [ey']; exact Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, hr'0, (fun s h => by cases h; exact hsc0), hy't⟩))))
     have ey : replyAt (updK (updK σ sc (.schedContext (scRepliesUpdate List.tail c) n)) r'
         (.reply { replyAt (updK σ sc (.schedContext (scRepliesUpdate List.tail c) n)) r' with replySc := some sc })) r = y := by
       simp only [replyAt, updK_kheap, Function.update_of_ne rsc, Function.update_of_ne hr'r.symm, hy]
     rw [ey]
     exact S2.upd r (ko := .reply { y with replySc := none })
-      (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, hr0, fun s h => nomatch h, hyt⟩))))
+      (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, rfl, hr0, (fun s h => nomatch h), hyt⟩))))
 
 theorem replyScStep_witSt {σ : State Unit} (S : WitSt σ) {p r d sc : ObjRef} {g : Bool} (h : ReplyScHead p r d sc g σ)
     {c : SchedContext} {n : Nat} {tl : List ObjRef} (hsc : σ.kheap sc = some (.schedContext c n)) (hl : c.scReplies = r :: tl) :
