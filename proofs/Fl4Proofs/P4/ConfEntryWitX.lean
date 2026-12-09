@@ -20,7 +20,7 @@ open Aeneas Aeneas.Std Result
 
 namespace Fl4Proofs.P4
 
-open Classical Fl4AcBase Fl4Spec Fl4Proofs.P3 Fl4Proofs.P3.JBootQ
+open Classical Fl4AcBase Fl4Spec Fl4Proofs.P3 Fl4Proofs.P3.JBootQ Fl4Proofs.P3.Notif
 
 noncomputable section
 
@@ -61,7 +61,7 @@ theorem σ1D_states (P : ExL → Prop) (hP : ∀ l, P l → l = ExL.lo) : States
       cdtList := fun _ _ => rfl, isOriginal := fun _ _ => rfl, irqStates := fun _ _ => rfl, irqNode := fun _ _ => rfl,
       x64Irq := fun _ _ => rfl, irqMasks := rfl, ioPorts := fun _ _ => rfl, readyQueues := fun _ _ => rfl,
       asids := fun a _ _ => ⟨rfl, fun p _ => ⟨by rw [σ1D_pool p], fun q q' h h' => by
-        rw [σ1D_pool p, h'] at h; exact congrArg (fun q => q (asidLowBitsOf a)) (Option.some.inj h)⟩⟩, releaseQueue := rfl, fpu := fun _ _ => rfl }
+        rw [σ1D_pool p, h'] at h; exact (congrArg (fun q => q (asidLowBitsOf a)) (Option.some.inj h)).symm⟩⟩, releaseQueue := rfl, fpu := fun _ _ => rfl }
 
 theorem σ1D_reads : ReadsEquivX wAagSX σ1D σ1hD :=
   { states := fun d hd => σ1D_states _ (fun l e => by subst e; exact xwp_reads_lo hd), curThread := rfl, curDomain := rfl,
