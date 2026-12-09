@@ -3219,3 +3219,4 @@ import Fl4ProofsA64.P4.ConfEntryBridgeA
 import Fl4ProofsA64.P4.ConfEntryWitA
 import Fl4ProofsA64.P3.ExtPresRtA
 import Fl4ProofsA64.P3.ExtPresArchA
+import Fl4ProofsA64.P4.ConfEntryIrqA
