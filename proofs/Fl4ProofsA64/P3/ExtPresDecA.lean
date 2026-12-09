@@ -196,7 +196,7 @@ theorem epd_decodeUntyped (label : Data) (args : List Data) (slot : CslotPtr) (c
   · hs
     try dsimp only
     hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs
-    dsimp only
+    try dsimp only
     split
     · hs
       try dsimp only
