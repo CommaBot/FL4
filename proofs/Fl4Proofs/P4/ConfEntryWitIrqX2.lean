@@ -267,7 +267,7 @@ theorem cewx2_getSc_mem {s : State Z} {p : ObjRef} {x : SchedContext × State Z}
     cases o with
     | schedContext sc n =>
       have : x = (sc, s) := by simpa [Pure.pure, NonDet.pure] using hx
-      subst this; exact ⟨n, hk, rfl⟩
+      subst this; exact ⟨n, rfl, rfl⟩
     | _ => simp [NonDet.fail] at hx
 
 theorem cewx2_updSc_mem {s : State Z} {p : ObjRef} {f : SchedContext → SchedContext} {x : Unit × State Z}
@@ -283,7 +283,7 @@ theorem cewx2_updSc_mem {s : State Z} {p : ObjRef} {f : SchedContext → SchedCo
     subst hy
     cases o with
     | schedContext sc n =>
-      refine ⟨sc, n, hk, ?_⟩
+      refine ⟨sc, n, rfl, ?_⟩
       simp [setSchedContext, setObject, getObject, NonDet.getsThe, NonDet.assertOpt, NonDet.pure, NonDet.assert, NonDet.get,
         NonDet.put, NonDet.bind, readObject, hk, aType] at hx
       rw [hx]
@@ -295,7 +295,7 @@ theorem Rlt.getSc (p : ObjRef) : Rlt (getSchedContext p : SMonad Z SchedContext)
   obtain ⟨n', hk', hy2⟩ := cewx2_getSc_mem hy
   have e := cewx2_kh_ntcb hR (p := p) (fun tc h => by rw [hk] at h; cases h)
   rw [hk', hk] at e
-  have e1 : y.1 = x.1 := by injection (Option.some.inj e) with h1; exact h1
+  have e1 : y.1 = x.1 := (KernelObject.schedContext.inj (Option.some.inj e)).1
   exact ⟨e1.symm, by rw [hx2, hy2]; exact hR, trivial⟩
 
 theorem Rlt.updSc (p : ObjRef) (f : SchedContext → SchedContext) : Rlt (updateSchedContext p f : SMonad Z Unit) := by
