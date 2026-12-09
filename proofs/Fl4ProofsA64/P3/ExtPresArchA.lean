@@ -307,6 +307,87 @@ theorem epa_pgInvUnmap_ne (cap : ArchCap) (ctSlot : CslotPtr) (σ : State Unit) 
       (epa_unmapPage_sk ctSlot _ _ _ _ σ _ h2 hcap) ⟨o0, ho0, hc0⟩
       (epa_umd_noExt cap hext (Or.inl hF) none) x hx
 
+theorem epa_pureBind {α β : Type} (a : α) (f : α → SMonad Unit β) (s : State Unit) (x : β × State Unit)
+    (h : x ∈ (((pure a : SMonad Unit α) >>= f) s).1) : x ∈ (f a s).1 := by
+  obtain ⟨⟨u, s'⟩, h1, h2⟩ := h
+  obtain ⟨e1, e2⟩ := Prod.mk.inj (Set.mem_singleton_iff.1 h1)
+  try simp only at e1 e2
+  subst e1
+  subst e2
+  exact h2
+
+instance (asid : Asid) (vaddr : VSpaceRef) (pt : ObjRef) : PI NeR (unmapPageTable (Z := Unit) asid vaddr pt) :=
+  ⟨epa_unmapPageTable_ne asid vaddr pt⟩
+
+instance (sl : CslotPtr) (asid : Asid) (vaddr : VSpaceRef) (pt : ObjRef) :
+    PI (SK sl) (unmapPageTable (Z := Unit) asid vaddr pt) := ⟨epa_unmapPageTable_sk sl asid vaddr pt⟩
+
+/-- The tail of `performPtInvUnmap` (the slot's cap is read as an arch cap). -/
+theorem epa_unmapTail2 (cap : ArchCap) (ctSlot : CslotPtr) (σ s : State Unit) (hN : NE s)
+    (hk : s.kheap ctSlot.1 = σ.kheap ctSlot.1)
+    (hS : ∃ o, σ.kheap ctSlot.1 = some o ∧ capOf o ctSlot.2 = some (.archObjectCap cap))
+    (hne : ¬ IsExtCap (.archObjectCap (updateMapData cap none))) :
+    ∀ x ∈ ((do
+      let oldCap ← NonDet.liftM Cap.theArchCap (getCap (Z := Unit) ctSlot)
+      setCap (.archObjectCap (updateMapData oldCap none)) ctSlot) s).1, NE x.2 := by
+  intro x hx
+  obtain ⟨o0, ho0, hc0⟩ := hS
+  obtain ⟨⟨c', s3⟩, h3, hx⟩ := hx
+  unfold NonDet.liftM at h3
+  obtain ⟨⟨c, s5⟩, h5, h6⟩ := h3
+  obtain ⟨e5, o3, ho3, hc3⟩ := getCap_memA h5
+  obtain ⟨e6, e7⟩ := Prod.mk.inj (Set.mem_singleton_iff.1 h6)
+  try simp only at e5 hc3 e6 e7
+  rw [hk, ho0] at ho3
+  cases ho3
+  rw [hc0] at hc3
+  have hcc : c = .archObjectCap cap := (Option.some.inj hc3).symm
+  have hN3 : NE s3 := by rw [e7, e5]; exact hN
+  have hc' : c' = cap := by rw [e6, hcc]; rfl
+  rw [hc'] at hx
+  exact setCap_ne hne ctSlot s3 x hx hN3
+
+/-- **`performPtInvUnmap` keeps `NE`**, scope [S]: the slot holds the invoked cap at the perform state. -/
+theorem epa_ptInvUnmap_ne (cap : ArchCap) (ctSlot : CslotPtr) (σ : State Unit) (hN : NE σ)
+    (hS : ∃ o, σ.kheap ctSlot.1 = some o ∧ capOf o ctSlot.2 = some (.archObjectCap cap)) :
+    ∀ x ∈ (performPtInvUnmap (Z := Unit) cap ctSlot σ).1, NE x.2 := by
+  intro x hx
+  obtain ⟨o0, ho0, hc0⟩ := hS
+  have hcap : ∃ k, σ.kheap ctSlot.1 = some k ∧ epa_CapObj k := ⟨o0, ho0, epa_capOf_capObj hc0⟩
+  have hext : ¬ IsExtCap (.archObjectCap cap) := (hN.1 _ _ ho0).1 _ ⟨ctSlot.2, hc0⟩
+  cases hm : cap.acapMapData with
+  | none =>
+    simp only [performPtInvUnmap, hm] at hx
+    obtain ⟨⟨u1, s1⟩, h1, hx⟩ := hx
+    obtain ⟨hF, h1'⟩ := h1
+    obtain ⟨-, e1⟩ := Prod.mk.inj h1'
+    dsimp only at hx e1
+    rw [e1] at hx
+    exact epa_unmapTail2 cap ctSlot σ σ hN rfl ⟨o0, ho0, hc0⟩ (epa_umd_noExt cap hext (Or.inr hF) none) x hx
+  | some p =>
+    obtain ⟨asid, vaddr⟩ := p
+    simp only [performPtInvUnmap, hm] at hx
+    obtain ⟨⟨u1, s1⟩, h1, hx⟩ := hx
+    obtain ⟨hF, h1'⟩ := h1
+    obtain ⟨-, e1⟩ := Prod.mk.inj h1'
+    dsimp only at hx e1
+    rw [e1] at hx
+    have hx1 := epa_pureBind _ _ _ x hx
+    obtain ⟨⟨u2, s2⟩, h2, hx2⟩ := hx1
+    have n2 : NE s2 := epa_unmapPageTable_ne _ _ _ σ _ h2 hN
+    have k2 : s2.kheap ctSlot.1 = σ.kheap ctSlot.1 := epa_unmapPageTable_sk ctSlot _ _ _ σ _ h2 hcap
+    have hx3 := epa_pureBind _ _ _ x hx2
+    obtain ⟨⟨u3, s3⟩, h3, hx4⟩ := hx3
+    have c2 : ∃ k, s2.kheap ctSlot.1 = some k ∧ epa_CapObj k := by rw [k2]; exact hcap
+    have n3 : NE s3 := PI.pres (R := NeR) s2 _ h3 n2
+    have k3 : s3.kheap ctSlot.1 = s2.kheap ctSlot.1 := PI.pres (R := SK ctSlot) s2 _ h3 c2
+    obtain ⟨⟨u4, s4⟩, h4, hx5⟩ := hx4
+    have c3 : ∃ k, s3.kheap ctSlot.1 = some k ∧ epa_CapObj k := by rw [k3]; exact c2
+    have n4 : NE s4 := PI.pres (R := NeR) s3 _ h4 n3
+    have k4 : s4.kheap ctSlot.1 = s3.kheap ctSlot.1 := PI.pres (R := SK ctSlot) s3 _ h4 c3
+    exact epa_unmapTail2 cap ctSlot σ s4 n4 (by rw [k4, k3, k2]) ⟨o0, ho0, hc0⟩
+      (epa_umd_noExt cap hext (Or.inr hF) none) x hx5
+
 end
 
 end Fl4ProofsA64.P3.Sched
