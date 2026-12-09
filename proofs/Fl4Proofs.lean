@@ -3712,3 +3712,6 @@ import Fl4Proofs.P4.ConfEntryWitIrqX4
 import Fl4Proofs.P4.ConfEntryWitIrqX5
 import Fl4Proofs.P4.ConfEntryWitClosedX
 import Fl4Proofs.P4.ConfEntryWitIrqX6
+import Fl4Proofs.P4.ConfEntryFinIdleX
+import Fl4Proofs.P4.ConfEntryFinIdleRtX
+import Fl4Proofs.P4.ConfEntryUserExcX
