@@ -20,7 +20,8 @@ open Aeneas Aeneas.Std Result
 
 namespace Fl4Proofs.P4
 
-open fl4_core Classical Fl4Spec Fl4Proofs.P1 Fl4Proofs.P3 Fl4Proofs.P3.JBootQ Fl4Proofs.P2.Wit Fl4Proofs.P3.Notif
+open fl4_core Classical Fl4Spec Fl4Proofs.P1 Fl4Proofs.P3 Fl4Proofs.P3.JBootQ Fl4Proofs.P2.Wit Fl4Proofs.P3.Notif Fl4Proofs.P3.Endp Fl4Proofs.P3.Ipc Fl4Proofs.P3.Sched
+open Fl4Proofs.P3.SInvR.G4 Fl4Proofs.P3.SInvR.G5
 
 noncomputable section
 
@@ -34,7 +35,7 @@ theorem σ1h_kheap : σ1h.kheap = Function.update JBootQ.σ1.kheap idT.bv (some 
     (idleTcbV.tcbArch.tcbContext.userRegs .nextIP - 2)))) := rfl
 
 theorem σ1h_capAt : ∀ sl, SInvU.capAt σ1h sl = SInvU.capAt JBootQ.σ1 sl :=
-  SInvR.G5.capAt_updTcb σ1_idleTcb rfl σ1h_kheap
+  SInvR.G5.capAt_updTcb (x' := setReg idleTcbV .faultIP (idleTcbV.tcbArch.tcbContext.userRegs .nextIP - 2)) σ1_idleTcb rfl σ1h_kheap
 
 theorem σ1h_sinvX : SInvR.G4.SInvX σ1h := SInvR.G4f.sinvWR_fip (t := idT.bv) σ1_sinvX ((), σ1h) σ1h_mem
 
