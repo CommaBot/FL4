@@ -60,7 +60,7 @@ theorem cfb_uts_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv 
   rw [cfb_uts_eval hx, cfb_uts_eval hy]
   have e : cfbA s = cfbA t := by
     unfold cfbA
-    simp only [hI.timeState, hI.curTime, hI.consumedTime, hI.domainTime]
+    simp only [cfbNow, hI.timeState, hI.curTime, hI.consumedTime, hI.domainTime]
   show ReadsEquiv aag (cfbF s) (cfbF t) ∧ AffectsEquiv aag l (cfbF s) (cfbF t)
   unfold cfbF
   rw [e]
