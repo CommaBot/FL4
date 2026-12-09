@@ -1,0 +1,88 @@
+/-
+P4 (DESIGN.md §9), x86_64 confidentiality **W10 W2: the Rust-level two-run theorem for the user-exception entry, and its witness worlds**
+(`ConfEntryWitX`; scope **Option 1**: the conditional end-to-end theorem and the concrete initial relation; W3 = the concrete Conf-side premises).
+
+* `userRust_conf`: for two Rust worlds of the witness platform at `JReachU40` (P3's `kernel_entry_reachU45nv` user-exception clause, `w1`/`w1h`
+  of `ConfEntryWitPX` being two of them) whose two runs of `handle_user_exception` return, each run ends at a `Unit` outcome `σ_i'`
+  (`EvOut ∧ RJ`) whose `DetExt` lifts are `KernOutX`-related. It composes P3 (`user_run_of`), the lift/embedding of `ConfEntryBaseX`
+  (`DetEmb`, `fl4Conf_pair`) and the frozen kernel-exit relation on all pairs of `DetExt` outcomes (`hC`).
+* The initial pair: `σ1D = liftX σ1 x`, `σ1hD = liftX σ1h x` are `ReadsEquivX` and `AffectsEquivX` for the two-label policy `wAagSX` (`lo` = the
+  root thread's label, `hi` = the idle thread and its SC); they are different; the idle thread is neither readable nor affectable.
+Named premises: [J-det] `hE` (`DetEmb`, pointwise on the Rust-chosen outcome), [S] `hC` (all `DetExt` outcome pairs are `KernOutX`-related:
+`fl4Conf_all` from `xc4w_callKernel_rr2` along a common firing sequence, `hSame` [S]), [P] `X86HwP`, `OpaqueWK`, `FpuImplDet`, `FpuWriteDet`,
+`KCfgFL4`. **Open (W3): `hE`, `hC` at `σ1`/`σ1h` (the concrete event stage, `schedule`, `activateThread` there).** No [W].
+-/
+import Fl4Proofs.P4.ConfEntryWitPX
+import Fl4Proofs.P4.ConfWitPolX
+import Fl4Proofs.P4.ConfEquivRelX
+
+open Aeneas Aeneas.Std Result
+
+namespace Fl4Proofs.P4
+
+open Classical Fl4AcBase Fl4Spec Fl4Proofs.P3 Fl4Proofs.P3.JBootQ
+
+noncomputable section
+
+/-- The ghost extension of both worlds (`workUnits := ks[WORK_UNITS]` is `0` at the boot, an empty child list). -/
+def xExt : DetExt := ⟨0, fun _ => []⟩
+
+def σ1D : State DetExt := liftX JBootQ.σ1 xExt
+def σ1hD : State DetExt := liftX σ1h xExt
+
+theorem idT_hi : idT.bv ∈ xwp_hiObjs := by
+  rw [idT_bv]; simp [xwp_hiObjs]
+
+theorem σ1D_kheap {p : ObjRef} (h : p ≠ idT.bv) : σ1D.kheap p = σ1hD.kheap p := by
+  show JBootQ.σ1.kheap p = σ1h.kheap p
+  rw [σ1h_kheap, Function.update_of_ne h]
+
+theorem σ1D_idle : σ1D.kheap idT.bv = some (.tcb idleTcbV) := σ1_idleTcb
+
+theorem σ1hD_idle : σ1hD.kheap idT.bv = some (.tcb (setReg idleTcbV .faultIP
+    (idleTcbV.tcbArch.tcbContext.userRegs .nextIP - 2))) := by
+  show σ1h.kheap idT.bv = _
+  rw [σ1h_kheap, Function.update_self]
+
+/-- The idle TCB is no ASID pool in either world, so the pool lookups agree. -/
+theorem σ1D_pool (p : ObjRef) : asidPoolOfX σ1D p = asidPoolOfX σ1hD p := by
+  by_cases e : p = idT.bv
+  · subst e; simp [asidPoolOfX, σ1D_idle, σ1hD_idle]
+  · simp [asidPoolOfX, σ1D_kheap e]
+
+theorem σ1D_states (P : ExL → Prop) (hP : ∀ l, P l → l = ExL.lo) : StatesEquivForLabelsX wAagSX P σ1D σ1hD := by
+  have ne : ∀ p, P (wAagSX.objAbs p) → p ≠ idT.bv := fun p hp e => by
+    subst e
+    have := hP _ hp
+    rw [xwp_hi idT_hi] at this
+    cases this
+  exact
+    { kheap := fun p hp => σ1D_kheap (ne p hp), machine := ⟨fun _ _ => rfl, fun _ _ => rfl⟩, cdt := fun _ _ => rfl,
+      cdtList := fun _ _ => rfl, isOriginal := fun _ _ => rfl, irqStates := fun _ _ => rfl, irqNode := fun _ _ => rfl,
+      x64Irq := fun _ _ => rfl, irqMasks := rfl, ioPorts := fun _ _ => rfl, readyQueues := fun _ _ => rfl,
+      asids := fun a _ _ => ⟨rfl, fun p _ => ⟨by rw [σ1D_pool p], fun q q' h h' => by
+        rw [σ1D_pool p, h'] at h; exact congrArg (fun q => q (asidLowBitsOf a)) (Option.some.inj h)⟩⟩, releaseQueue := rfl, fpu := fun _ _ => rfl }
+
+theorem σ1D_reads : ReadsEquivX wAagSX σ1D σ1hD :=
+  { states := fun d hd => σ1D_states _ (fun l e => by subst e; exact xwp_reads_lo hd), curThread := rfl, curDomain := rfl,
+    schedulerAction := rfl, irqState := rfl, curTime := rfl, consumedTime := rfl, domainTime := rfl, domSched := rfl,
+    curSc := fun _ => rfl, workUnits := rfl, timeState := rfl, lastMachineTime := rfl, releaseQueue := rfl,
+    idleSc := rfl, x64Plat := rfl, x64NumIoapics := rfl, x64IoapicNirqs := rfl }
+
+theorem σ1D_affects : AffectsEquivX wAagSX ExL.lo σ1D σ1hD :=
+  fun _ => σ1D_states _ (fun _ x => xwp_reads_lo x)
+
+/-- The two worlds are different (the hidden idle thread's `FaultIP`). -/
+theorem σ1D_ne : σ1D ≠ σ1hD := fun h => σ1h_ne (by
+  have e := congrArg (fun σ : State DetExt => truncX σ) h
+  simpa [σ1D, σ1hD, truncX_liftX] using e.symm)
+
+/-- The idle thread is neither readable nor affectable by the subject (`lo`). -/
+theorem idle_silent : ¬ wAagSX.canRead idT.bv ∧ ¬ wAagSX.canAffect ExL.lo idT.bv := xwp_silent idT_hi
+
+/-- The policy is well formed. -/
+theorem σ1_policy : PolicyWfNI wAagSX := xwp_wfNI
+
+end
+
+end Fl4Proofs.P4
