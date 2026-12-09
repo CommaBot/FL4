@@ -3693,3 +3693,6 @@ import Fl4Proofs.P4.ConfWitFl4EntryX1
 import Fl4Proofs.P4.ConfWitFl4SevX
 import Fl4Proofs.P4.ConfWitRevKidRunX
 import Fl4Proofs.P4.ConfWitRevKidX
+import Fl4Proofs.P3.VirtNrS3Step
+import Fl4Proofs.P3.VirtNrS3Outer
+import Fl4Proofs.P3.VirtP3xX86
