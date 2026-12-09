@@ -126,6 +126,7 @@ theorem epc_vcpuFlush : PresR NeR (vcpuFlush (Z := Unit)) := by
   rw [hN.2] at hr
   have hr' : r = ((), σ) := by
     unfold NonDet.when at hr
+    dsimp only at hr
     rw [if_neg (by simp)] at hr
     exact hr
   rw [hr']; exact hN
