@@ -13,7 +13,7 @@ import Fl4Proofs.P4.ConfEntryWitIrqX4
 
 namespace Fl4Proofs.P4
 
-open Fl4AcBase Fl4Spec Fl4Proofs.P3 Fl4Proofs.P3.JBootQ
+open Fl4AcBase Fl4Spec Fl4Proofs.P3 Fl4Proofs.P3.JBootQ Fl4Proofs.P3.Notif
 open Classical
 
 noncomputable section
@@ -50,6 +50,34 @@ theorem cewx5_closed (hnd : numDomains = 1)
       ∀ b ∈ ((fl4CallKernel true .interrupt : SMonad Unit Unit) cewx5_t0).1,
       ReadsEquivX aagWX (liftX a.2 xExt) (liftX b.2 xExt) ∧ AffectsEquivX aagWX ExL.lo (liftX a.2 xExt) (liftX b.2 xExt) :=
   cewx4_pair_conf hnd cewx5_R ⟨cewx5_K, hP⟩ xExt
+
+/-! ### The IRQ premise from the oracle -/
+
+theorem cewx5_A_keeps (hnd : numDomains = 1) (s : State Unit) :
+    ∀ x ∈ (updateTimeStamp s).1, x.2.machineState.irqState = s.machineState.irqState ∧
+      x.2.machineState.irqMasks = s.machineState.irqMasks ∧ x.2.interruptStates = s.interruptStates := by
+  intro x hx
+  unfold updateTimeStamp at hx
+  obtain ⟨y1, hy1, hx⟩ := hx
+  obtain rfl := Set.mem_singleton_iff.1 hy1
+  obtain ⟨y2, hy2, hx⟩ := hx
+  obtain ⟨ms', hm, hy2'⟩ := cewx2_dmo_mem hy2
+  have ht := cewxc_time_out hm
+  obtain ⟨y3, hy3, hx⟩ := hx
+  obtain rfl := Set.mem_singleton_iff.1 hy3
+  obtain ⟨y4, hy4, hx⟩ := hx
+  obtain rfl := Set.mem_singleton_iff.1 hy4
+  obtain ⟨y5, hy5, hx⟩ := hx
+  obtain rfl := Set.mem_singleton_iff.1 hy5
+  obtain ⟨y6, hy6, hx⟩ := hx
+  obtain rfl := Set.mem_singleton_iff.1 hy6
+  have hc : ¬ (numDomains > 1) := by rw [hnd]; decide
+  unfold NonDet.when at hx
+  rw [if_neg hc] at hx
+  obtain rfl := Set.mem_singleton_iff.1 hx
+  have e1 : ms' = _ := (Prod.mk.inj ht).2
+  rw [hy2'] at *
+  simp [e1]
 
 end
 
