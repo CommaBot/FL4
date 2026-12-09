@@ -3260,3 +3260,4 @@ import Fl4ProofsA64.P4.ConfEntrySendB
 import Fl4ProofsA64.P4.ConfEntrySendTopA
 import Fl4ProofsA64.P1.S1aEntryRpWVG
 import Fl4ProofsA64.P1.S1aEntryRpWVH
+import Fl4ProofsA64.P4.ConfEntryFinIdleA
