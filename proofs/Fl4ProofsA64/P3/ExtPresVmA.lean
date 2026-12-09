@@ -361,6 +361,95 @@ instance [CapInsertOk] (sender : ObjRef) (reply : ObjRef) (grant : Bool) : PI Ne
 instance [CapInsertOk] (thread : ObjRef) (cap : Cap) (isBlocking : Bool) (replyCap : Cap) : PI NeR (receiveIpc (Z := Unit) thread cap isBlocking replyCap) := ⟨by unfold receiveIpc; pi⟩
 instance [CapInsertOk] : PI NeR (handleYield (Z := Unit)) := ⟨by unfold handleYield; pi⟩
 
+/-! ## FL4's own variants -/
+
+theorem epv_fl4TimerFire {σ σ' : State Unit} (h : fl4TimerFire σ σ') (hN : NE σ) : NE σ' := by
+  obtain ⟨σ1, h1, rfl⟩ := h
+  have hN1 : NE σ1 := by
+    rcases h1 with rfl | ⟨t, tc, n, b, -, -, hs⟩
+    · exact hN
+    · exact (PI.pres : PresR NeR (sendSignal (Z := Unit) n b)) σ ((), σ1) (by rw [hs]; exact Set.mem_singleton _) hN
+  exact (NeR.of_eq (σ := σ1) rfl rfl) hN1
+
+theorem epv_fl4TimerFires {σ σ' : State Unit} (h : fl4TimerFires σ σ') (hN : NE σ) : NE σ' := by
+  induction h with
+  | refl => exact hN
+  | tail _ hs ih => exact epv_fl4TimerFire hs ih
+
+instance epv_fl4Awaken : PI NeR (fl4Awaken (Z := Unit)) := ⟨fun σ x hx hN => epv_fl4TimerFires hx hN⟩
+
+theorem epv_getThreadState_pv (t : ObjRef) : PresV (fun st => st ≠ .ext .runningVM) (getThreadState (Z := Unit) t) := by
+  intro σ hN x hx
+  unfold getThreadState threadGet at hx
+  obtain ⟨y, hy, hx⟩ := hx
+  have hy' : y ∈ (NonDet.assertOpt (getTcb (Z := Unit) t σ) σ).1 := hy
+  cases hg : getTcb (Z := Unit) t σ with
+  | none => rw [hg] at hy'; exact absurd hy' (Set.notMem_empty _)
+  | some tcb =>
+    rw [hg] at hy'
+    have e1 : y = (tcb, σ) := hy'
+    subst e1
+    have e : x = (tcb.tcbState, σ) := hx
+    subst e
+    exact ⟨hN, ((hN.1 t _ (getTcb_kheapA hg)).2.2.2 tcb rfl).2.2⟩
+
+instance epv_fl4VcpuCheck (t : ObjRef) : PI NeR (fl4VcpuCheck (Z := Unit) t) := ⟨by
+  unfold fl4VcpuCheck
+  refine PresV.toR (Q := fun _ => True) (PresV.bind (P := fun st => st ≠ .ext .runningVM)
+    (epv_getThreadState_pv t) (fun st hst => ?_))
+  exact PresV.of_R (epv_when_false hst _)⟩
+
+instance epv_fl4MakeFaultMsg (f : Fault) (t : ObjRef) : PI NeR (fl4MakeFaultMsg (Z := Unit) f t) :=
+  ⟨by cases f <;> unfold fl4MakeFaultMsg <;> pi⟩
+instance epv_fl4DoFaultTransfer (badge : Data) (s r : ObjRef) (buf : Option ObjRef) :
+    PI NeR (fl4DoFaultTransfer (Z := Unit) badge s r buf) := ⟨by unfold fl4DoFaultTransfer; pi⟩
+instance epv_fl4DoIpcTransfer [CapInsertOk] (sender : ObjRef) (ep : Option ObjRef) (badge : Badge) (grant : Bool)
+    (receiver : ObjRef) : PI NeR (fl4DoIpcTransfer (Z := Unit) sender ep badge grant receiver) :=
+  ⟨by unfold fl4DoIpcTransfer; pi⟩
+instance epv_fl4SendIpc [CapInsertOk] (block call : Bool) (badge : Badge) (cg cgr cd : Bool) (thread epptr : ObjRef) :
+    PI NeR (fl4SendIpc (Z := Unit) block call badge cg cgr cd thread epptr) := ⟨by unfold fl4SendIpc; pi⟩
+instance epv_fl4SendFaultIpc [CapInsertOk] (tptr : ObjRef) (hc : Cap) (f : Fault) (cd : Bool) :
+    PI NeR (fl4SendFaultIpc (Z := Unit) tptr hc f cd) := ⟨by unfold fl4SendFaultIpc; pi⟩
+instance epv_fl4HandleTimeout [CapInsertOk] (tptr : ObjRef) (ex : Fault) :
+    PI NeR (fl4HandleTimeout (Z := Unit) tptr ex) := ⟨by unfold fl4HandleTimeout; pi⟩
+instance epv_fl4HandleFaultReply (f : Fault) (t : ObjRef) (x : Data) (y : List Data) :
+    PI NeR (fl4HandleFaultReply (Z := Unit) f t x y) := ⟨by cases f <;> unfold fl4HandleFaultReply <;> pi⟩
+instance epv_fl4DoReplyTransfer [CapInsertOk] (sender reply : ObjRef) (grant : Bool) :
+    PI NeR (fl4DoReplyTransfer (Z := Unit) sender reply grant) :=
+  ⟨by
+    unfold fl4DoReplyTransfer
+    refine PresR.bind PI.pres (fun recvOpt => ?_)
+    exact epv_maybeM (fun receiver => by pi) recvOpt⟩
+instance epv_fl4ReplyFromKernelError (b : Bool) (t : ObjRef) (x : Data × List Data) :
+    PI NeR (fl4ReplyFromKernelError (Z := Unit) b t x) := ⟨by unfold fl4ReplyFromKernelError; pi⟩
+instance epv_fl4EndTimeslice [CapInsertOk] (b : Bool) : PI NeR (fl4EndTimeslice (Z := Unit) b) :=
+  ⟨by unfold fl4EndTimeslice; pi⟩
+instance epv_fl4ChargeHead [CapInsertOk] (c : ObjRef) (u : Ticks) : PI NeR (fl4ChargeHead (Z := Unit) c u) :=
+  ⟨by unfold fl4ChargeHead; pi⟩
+instance epv_fl4ChargeBudget [CapInsertOk] (u : Ticks) (b : Bool) : PI NeR (fl4ChargeBudget (Z := Unit) u b) :=
+  ⟨by unfold fl4ChargeBudget; pi⟩
+instance epv_fl4UpdateTimestamp : PI NeR (fl4UpdateTimestamp (Z := Unit)) := ⟨by unfold fl4UpdateTimestamp; pi⟩
+instance epv_fl4CheckBudget [CapInsertOk] : PI NeR (fl4CheckBudget (Z := Unit)) := ⟨by unfold fl4CheckBudget; pi⟩
+instance epv_fl4CheckBudgetRestart [CapInsertOk] : PI NeR (fl4CheckBudgetRestart (Z := Unit)) :=
+  ⟨by unfold fl4CheckBudgetRestart; pi⟩
+instance epv_fl4BudgetOk [CapInsertOk] : PI NeR (fl4BudgetOk (Z := Unit)) := ⟨by unfold fl4BudgetOk; pi⟩
+instance epv_fl4HandleYield [CapInsertOk] : PI NeR (fl4HandleYield (Z := Unit)) := ⟨by unfold fl4HandleYield; pi⟩
+instance epv_fl4SelectAction (limit : Nat) : PI NeR (fl4SelectAction (Z := Unit) limit) :=
+  ⟨by unfold fl4SelectAction; pi⟩
+instance epv_fl4SelectThread (limit : Nat) : PI NeR (fl4SelectThread (Z := Unit) limit) :=
+  ⟨by unfold fl4SelectThread; pi⟩
+instance epv_fl4Schedule (limit : Nat) (timer : State Unit → Fl4TimerView) :
+    PI NeR (fl4Schedule (Z := Unit) limit timer) := ⟨by unfold fl4Schedule; pi⟩
+instance epv_fl4ActivateThread : PI NeR (fl4ActivateThread (Z := Unit)) := ⟨by unfold fl4ActivateThread; pi⟩
+instance epv_fl4FinishAfterSchedule : PI NeR (fl4FinishAfterSchedule (Z := Unit)) :=
+  ⟨by unfold fl4FinishAfterSchedule; pi⟩
+instance epv_fl4ArchMaskIrqSignal (irq : Irq) : PI NeR (fl4ArchMaskIrqSignal (Z := Unit) irq) :=
+  ⟨by unfold fl4ArchMaskIrqSignal; pi⟩
+instance epv_fl4HandleInterrupt (irq : Irq) : PI NeR (fl4HandleInterrupt (Z := Unit) irq) :=
+  ⟨by unfold fl4HandleInterrupt; pi⟩
+instance epv_fl4MaybeHandleInterrupt (b : Bool) : PI NeR (fl4MaybeHandleInterrupt (Z := Unit) b) :=
+  ⟨by unfold fl4MaybeHandleInterrupt; pi⟩
+
 end
 
 end Fl4ProofsA64.P3.Sched
