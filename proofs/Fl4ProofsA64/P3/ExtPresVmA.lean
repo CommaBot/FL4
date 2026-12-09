@@ -1,6 +1,18 @@
 /-
-P3x (aarch64, W10-S5 V2, stage S1): IPC / scheduler / interrupt `PI NeR` instances through the frame bridge (`ExtPresBrA`).
-Each is `unfold; pi` over leaves that already have `SPresInst` / `VPresInst` or V1 instances.
+P3x (aarch64, W10-S5 V2, stage S1): **`NE` (= `NoExtObjects ∧ NoExtCaps`) is kept by the ported and FL4 IPC, fault,
+timeout, budget, scheduler, VCPU-switch and interrupt operations** (`PI NeR` instances, V1's calculus plus the frame
+bridge of `ExtPresBrA`).
+
+* State-dependent leaves: `epv_curBind` / `epv_tcbBind` (under `NE` the current VCPU and a TCB's VCPU are `none`),
+  `epv_when_false`, `epv_getThreadState_pv` (`runningVM` is excluded), `vcpuFlush`, `vcpuSwitch none`,
+  `archSwitchToThread`, `vgicMaintenance`, `vppiEvent`, `fl4VcpuCheck`, `fl4Awaken` (timer fires keep `NE`).
+* Value tracking: `epv_deriveCap`, `epv_lookupCapAndSlot`, `epv_lookupExtraCaps` (the caps a message carries are not
+  extension caps), `epv_resolve` (address resolution is read-only); `epv_tcl` / `epv_transferCaps` (cap transfer).
+* The one hypothesis is the class `CapInsertOk` (S2): inserting a non-extension cap with `capInsert` keeps `NE`. Every
+  instance that reaches `transferCaps` carries `[CapInsertOk]`; the kernel-step top (S4) discharges it from S2's
+  `cteInsert` lemma, so it is no premise of the final theorem.
+
+No sorry; axioms propext / Classical.choice / Quot.sound. No [J], [P] or [W] premise. New module.
 -/
 import Fl4ProofsA64.P3.ExtPresBrA
 import Fl4ProofsA64.P3.ExtPresTopA
