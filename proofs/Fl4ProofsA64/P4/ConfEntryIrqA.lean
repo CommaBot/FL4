@@ -14,7 +14,7 @@ open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P4
 
-open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3 Fl4ProofsA64.P3.Wit Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST.BootWit
+open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3 Fl4ProofsA64.P3.Sched Fl4ProofsA64.P3.Wit Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST.BootWit
 open Classical
 
 noncomputable section
@@ -416,6 +416,198 @@ theorem outs_fl4Finish {s : State Z} (h : FinPre sl s) (hnd : numDomains = 1) (l
     exact ⟨x, hx, by rw [e2, e1]⟩
   · rintro ⟨x, hx, rfl⟩
     exact ⟨(), {x.2 with reprogramTimer := false}, ⟨x, hx, rfl⟩, rfl⟩
+
+/-! ### The entry body -/
+
+def rawTick (ms : MachineState) : Ticks := fl4RawCounterOracle (ms.timeState + 1)
+
+def rawMs (ms : MachineState) : MachineState := {ms with timeState := ms.timeState + 1, lastMachineTime := rawTick ms}
+
+/-- The state after the timestamp. -/
+def tsS (s : State Z) : State Z := fl4TimestampState (rawTick s.machineState) {s with machineState := rawMs s.machineState}
+
+theorem outs_fl4UpdateTimestamp (s : State Z) : Outs (fl4UpdateTimestamp : SMonad Z Unit) s {((), tsS s)} := by
+  unfold fl4UpdateTimestamp
+  have h1 : Outs (doMachineOp fl4ReadRawCounter : SMonad Z Ticks) s
+      {(rawTick s.machineState, {s with machineState := rawMs s.machineState})} := by
+    refine Outs.congr' (Outs.doMachineOp' fl4ReadRawCounter s) ?_
+    ext y; constructor
+    · rintro ⟨ms', hm, hy⟩
+      have hm' : (y.1, ms') = (rawTick s.machineState, rawMs s.machineState) := hm
+      obtain ⟨e1, e2⟩ := Prod.mk.inj hm'
+      exact Prod.ext e1 (by rw [hy, e2])
+    · intro hy
+      rw [Set.mem_singleton_iff] at hy
+      exact ⟨rawMs s.machineState, by rw [hy]; rfl, by rw [hy]⟩
+  exact Outs.bind1 h1 (Outs.modify' _ _)
+
+theorem outs_fl4CheckBudget {s : State Z} (hcs : s.curSc = specPtr (bwv SCb))
+    (hsc : s.kheap (specPtr (bwv SCb)) = some (.schedContext (rootScA wNow sl) 0)) (hcons : s.consumedTime = 0)
+    (hsuf : fl4RefillSufficient 0 (refillHd (rootScA wNow sl)) = true) (hnd : numDomains = 1) :
+    Outs (fl4CheckBudget : SMonad Z Bool) s {(true, s)} := by
+  unfold fl4CheckBudget
+  refine Outs.bind1 (Outs.gets' (fun s : State Z => s.curSc) s) ?_
+  refine Outs.bind1 (Outs.gets' (fun s : State Z => s.consumedTime) s) ?_
+  have hf : (do let head ← readRefillHead (Z := Z) s.curSc; Lookup.oreturn (fl4RefillSufficient s.consumedTime head)) s = some true := by
+    have hne : (rootScA wNow sl).scRefills ≠ [] := by simp [rootScA]
+    rw [hcs, hcons]
+    simp [readRefillHead, readSchedContext, readObject, hsc, Lookup.oassert, Lookup.oreturn, Bind.bind, ReaderT.bind, hne] <;> first | exact hsuf | simpa using hsuf
+  refine Outs.bind1 (m := fl4GetScRefillSufficient s.curSc s.consumedTime) (a := true) (s' := s) (Outs.getsThe' s hf) ?_
+  rw [if_pos rfl]
+  refine Outs.bind1 (Outs.gets' isCurDomainExpired s) ?_
+  have : isCurDomainExpired s = false := by simp [isCurDomainExpired, hnd]
+  rw [this]
+  exact Outs.pure' _ _
+
+theorem outs_ack (i : Irq) (s : State Z) : Outs (doMachineOp (ackInterrupt i) : SMonad Z Unit) s {((), s)} := by
+  refine Outs.congr' (Outs.doMachineOp' (ackInterrupt i) s) ?_
+  ext y; constructor
+  · rintro ⟨ms', hm, hy⟩
+    have hm' : ((y.1, ms')) = ((), s.machineState) := hm
+    obtain ⟨e1, e2⟩ := Prod.mk.inj hm'
+    rw [Set.mem_singleton_iff]
+    exact Prod.ext e1 (by rw [hy, e2])
+  · intro hy
+    rw [Set.mem_singleton_iff] at hy
+    exact ⟨s.machineState, by rw [hy]; rfl, by rw [hy]⟩
+
+/-- **The accepted reserved interrupt**: the oracle's line, unmasked, in the reserved state: only the machine counts the read. -/
+theorem outs_maybeHandle {s : State Z} {i : Irq} (hor : irqOracle (s.machineState.irqState + 1) = i)
+    (hm : s.machineState.irqMasks i = false) (hst : s.interruptStates i = .irqReserved) (hmax : ¬ i > maxIRQ)
+    (h1 : i ≠ irqVGICMaintenance) (h2 : irqVppiEventIndex i = none) :
+    Outs (fl4MaybeHandleInterrupt false : SMonad Z Unit) s {((), {s with machineState := irqBumpA s.machineState})} := by
+  unfold fl4MaybeHandleInterrupt
+  have hg : Outs (doMachineOp (getActiveIRQ false) : SMonad Z (Option Irq)) s
+      {(some i, {s with machineState := irqBumpA s.machineState})} := by
+    refine Outs.congr' (Outs.doMachineOp' (getActiveIRQ false) s) ?_
+    ext y; constructor
+    · rintro ⟨ms', hm', hy⟩
+      rw [getActiveIRQ_eqA s.machineState i hor hm] at hm'
+      have hm'' : (y.1, ms') = (some i, irqBumpA s.machineState) := hm'
+      obtain ⟨e1, e2⟩ := Prod.mk.inj hm''
+      rw [Set.mem_singleton_iff]
+      exact Prod.ext e1 (by rw [hy, e2])
+    · intro hy
+      rw [Set.mem_singleton_iff] at hy
+      refine ⟨irqBumpA s.machineState, ?_, by rw [hy]⟩
+      rw [getActiveIRQ_eqA s.machineState i hor hm, hy]; rfl
+  refine Outs.bind1 hg ?_
+  show Outs (fl4HandleInterrupt i) _ _
+  unfold fl4HandleInterrupt
+  rw [if_neg hmax]
+  have hrs : Outs (handleReservedIrq i : SMonad Z Unit) {s with machineState := irqBumpA s.machineState}
+      {((), {s with machineState := irqBumpA s.machineState})} := by
+    unfold handleReservedIrq
+    refine Outs.bind1 (Outs.when_false h1 _) ?_
+    exact Outs.when_false (by simp [h2]) _
+  refine Outs.bind1 (Outs.gets' _ _) ?_
+  simp only [hst]
+  show Outs (handleReservedIrq i >>= fun _ => doMachineOp (ackInterrupt i) : SMonad Z Unit) _ _
+  exact Outs.bind1 hrs (outs_ack _ _)
+
+
+/-- The state after the entry body: the timestamp and the accepted interrupt's read of the interrupt controller. -/
+def bodyS (s : State Z) : State Z := {tsS s with machineState := irqBumpA (tsS s).machineState}
+
+theorem fl4CallKernel_interruptZ (limit : Nat) (timer : State Z → Fl4TimerView) :
+    fl4CallKernel (Z := Z) limit timer false .interrupt =
+      (fl4AcceptedIrqBody (fl4MaybeHandleInterrupt (Z := Z) false) >>= fun _ => fl4Finish limit timer) := by
+  funext σ
+  unfold fl4CallKernel fl4HandleEvent withoutPreemption fl4AcceptedIrqBody fl4Finish
+  simp only [NonDetE.handleE, NonDetE.liftE, ExceptT.run_mk, ExceptT.run_lift]
+  have bb : ∀ {α β : Type} (m : NonDet (State Z) α) (f : α → NonDet (State Z) β),
+      NonDet.bind m f = (m >>= f) := fun _ _ => rfl
+  have mm : ∀ {α β : Type} (f : α → β) (m : NonDet (State Z) α),
+      (f <$> m) = (m >>= fun a => pure (f a)) := fun _ _ => rfl
+  simp only [bb, mm]
+  rw [nd_bind_assocSc, nd_bind_assocSc]
+  have pp : ∀ {α : Type} (a : α), (NonDet.pure a : NonDet (State Z) α) = pure a := fun _ => rfl
+  simp only [pp, nd_pure_bindA]
+
+section
+variable {uw : U64 → U64}
+
+theorem tsS_facts {m : U64} {s : State Z} (hW : s.toAbstractState = (witISA m sl uw).toAbstractState) :
+    (tsS s).curSc = specPtr (bwv SCb) ∧ (tsS s).kheap = (witISA m sl uw).kheap ∧ (tsS s).consumedTime = 0 ∧
+    (tsS s).machineState.irqState = (witISA m sl uw).machineState.irqState ∧
+    (tsS s).machineState.irqMasks = (witISA m sl uw).machineState.irqMasks ∧
+    (tsS s).interruptStates = (witISA m sl uw).interruptStates := by
+  have e : ∀ {α : Type} (f : AbstractState → α), f s.toAbstractState = f (witISA m sl uw).toAbstractState :=
+    fun f => congrArg f hW
+  refine ⟨(e AbstractState.curSc).trans rfl, e AbstractState.kheap, ?_, (e fun a => a.machineState.irqState).trans rfl,
+    (e fun a => a.machineState.irqMasks).trans rfl, e AbstractState.interruptStates⟩
+  have h1 := e AbstractState.consumedTime
+  have h2 := e AbstractState.curTime
+  have h3 := e AbstractState.machineState
+  show s.consumedTime + (rawTick s.machineState - s.curTime) = 0
+  rw [h1, h2, h3]
+  have hr : rawTick (witISA m sl uw).machineState = wNow.bv := rfl
+  show (0 : Ticks) + (rawTick (witISA m sl uw).machineState - wNow.bv) = 0
+  rw [hr]; simp
+
+theorem finPre_body {m : U64} {s : State Z} (hW : s.toAbstractState = (witISA m sl uw).toAbstractState) :
+    FinPre sl (bodyS s) := by
+  have e : ∀ {α : Type} (f : AbstractState → α), f s.toAbstractState = f (witISA m sl uw).toAbstractState :=
+    fun f => congrArg f hW
+  have hk : s.kheap = (witISA m sl uw).kheap := e AbstractState.kheap
+  obtain ⟨-, -, hc, -⟩ := tsS_facts (sl := sl) hW
+  refine ⟨(e AbstractState.curThread).trans rfl, (e AbstractState.curSc).trans rfl, (e AbstractState.releaseQueue).trans rfl,
+    (e AbstractState.schedulerAction).trans rfl, (e AbstractState.reprogramTimer).trans rfl, hc, ?_, ?_, ?_⟩
+  · show s.kheap _ = _
+    rw [hk]
+    show Function.update _ _ _ _ = _
+    rw [Function.update_self]
+  · show s.kheap _ = _
+    rw [hk]
+    show Function.update _ _ _ _ = _
+    rw [Function.update_of_ne sc_ne_rt]
+    exact w1KA_sc
+  · intro t tc ht
+    have ht' : (witISA m sl uw).kheap t = some (.tcb tc) := hk ▸ ht
+    rcases witI_kind ht' with ⟨-, -, t', ht1, e1⟩ | ⟨-, e1⟩ | ⟨-, e1⟩ | ⟨-, e1⟩ | ⟨-, -, e1 | e1 | e1 | ⟨-, e1⟩ | e1⟩
+    · cases e1; rcases ht1 with rfl | rfl <;> rfl
+    · cases e1
+    · cases e1; rfl
+    all_goals cases e1
+
+/-- **The outcomes of the interrupt entry at the pair's states**, for any extension. -/
+theorem outs_irqEntry {m : U64} {s : State Z} (hW : s.toAbstractState = (witISA m sl uw).toAbstractState)
+    (hmin : fl4MinBudget = MIN_BUDGET) (hsl : MIN_BUDGET ≤ sl.bv) (hnd : numDomains = 1)
+    (hMax : kernelConfig.maxIRQ = 5375) (hL : ∀ n, irqOracle n = BitVec.ofNat 13 wIrq.val) (limit : Nat) (timer : State Z → Fl4TimerView) :
+    Outs (fl4CallKernel (Z := Z) limit timer false .interrupt) s (FinOut timer sl (bodyS s)) := by
+  rw [fl4CallKernel_interruptZ]
+  obtain ⟨hcs, hkh, hcons, hirq, hmask, hint⟩ := tsS_facts (sl := sl) hW
+  have hsc : (tsS s).kheap (specPtr (bwv SCb)) = some (.schedContext (rootScA wNow sl) 0) := by
+    rw [hkh]
+    show Function.update _ _ _ _ = _
+    rw [Function.update_of_ne sc_ne_rt]
+    exact w1KA_sc
+  have hsuf : fl4RefillSufficient 0 (refillHd (rootScA wNow sl)) = true := by
+    simp [fl4RefillSufficient, refillCapacity, refillHd, rootScA, hmin, hsl, Fl4SpecA64.the]
+  have hbody : Outs (fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) : SMonad Z Unit) s {((), bodyS s)} := by
+    unfold fl4AcceptedIrqBody
+    refine Outs.bind1 (outs_fl4UpdateTimestamp s) ?_
+    refine Outs.bind1 (outs_fl4CheckBudget (s := tsS s) hcs hsc hcons hsuf hnd) ?_
+    refine outs_maybeHandle (s := tsS s) (i := BitVec.ofNat 13 wIrq.val) ?_ ?_ ?_ ?_ ?_ ?_
+    · rw [hirq]; exact hL _
+    · rw [hmask]
+      simp [witISA, irqUnmaskedMsA] <;> exact Function.update_self ..
+    · rw [hint]
+      show irqStOfA (Fl4ProofsA64.P1.W7.R.ST.BootWit.irqW (BitVec.ofNat 13 wIrq.val).toNat) = .irqReserved
+      first | decide | simp [irqStOfA, Fl4ProofsA64.P1.W7.R.ST.BootWit.irqW, wIrq]
+    · unfold maxIRQ; rw [hMax]
+      first | decide | simp [BitVec.lt_def, wIrq]
+    · intro h
+      have h5 := congrArg BitVec.toNat h
+      simp [wIrq, irqVGICMaintenance, irqLen, irqBits] at h5
+    · simp only [irqVppiEventIndex, irqVTimerEvent, wIrq]
+      refine if_neg ?_
+      intro h
+      have h5 := congrArg BitVec.toNat h
+      simp [irqLen, irqBits] at h5
+  exact Outs.bind1 hbody (outs_fl4Finish (finPre_body hW) hnd limit timer)
+
+end
 
 end
 
