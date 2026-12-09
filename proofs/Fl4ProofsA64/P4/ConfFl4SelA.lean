@@ -299,6 +299,73 @@ theorem cf_cand_split {σ : State DetExt} {limit : Nat} {p ct it : ObjRef} {dom 
     dsimp only at h4
     exact ⟨xp, hkp, xc.tcbPriority, Or.inr ⟨xc, hct, hkc, rfl⟩, fin _ (fun _ => True) trivial h4⟩
 
+
+/-- The candidate branch in a readable domain, two runs (after the optional enqueue of the current thread). -/
+theorem cf_cand_lock (limit : Nat) (aag : PASA L) (l : L) (hd : aag.DomainsDistinct) (hcls : ∀ d, aag.canReadDomain d ∨ DomSil aag l d)
+    {s t : State DetExt} (hS : SchedEq aag s t) (hA : AffectsEquiv aag l s t) (hQs : Cq aag l s) (hQt : Cq aag l t)
+    (hidle : s.idleThread = t.idleThread) {dom : Domain} (hdr : aag.canReadDomain dom) {p ct : ObjRef} {b : Bool} {xp : Tcb}
+    (hps : s.kheap p = some (.tcb xp)) (hdp : xp.tcbDomain = dom)
+    (hcs : ct = s.idleThread ∨ (aag.canRead ct ∧ ∃ xc, s.kheap ct = some (.tcb xc) ∧ t.kheap ct = some (.tcb xc)))
+    {x y : Unit × State DetExt} (hx : x ∈ ((fl4SelectCandidate limit p ct s.idleThread dom b : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((fl4SelectCandidate limit p ct t.idleThread dom b : SMonad DetExt Unit) t).1) :
+    SchedEq aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 ∧ CtOut aag l x.2.curThread y.2.curThread := by
+  have hpr : aag.canRead p := canRead_of_dom hd hdr (hdp ▸ hQs.dom p xp hps)
+  have hpt : t.kheap p = some (.tcb xp) := by rw [← kheap_eq_sched hS hpr]; exact hps
+  have hrq : s.readyQueues dom = t.readyQueues dom := by
+    obtain ⟨l', hm, hr'⟩ := hdr
+    exact ((hS 0 .resumeCurThread).states l' hr').readyQueues dom ⟨l', hm, rfl⟩
+  obtain ⟨xp1, hk1, cp, hcp, hout⟩ := cf_cand_split hx
+  obtain ⟨xp2, hk2, cp', hcp', hout'⟩ := cf_cand_split hy
+  have u1 : xp1 = xp := KernelObject.tcb.inj (Option.some.inj (hk1.symm.trans hps))
+  have u2 : xp2 = xp := KernelObject.tcb.inj (Option.some.inj (hk2.symm.trans hpt))
+  subst u1 u2
+  have hcpe : cp = cp' := by
+    rcases hcp with ⟨hi, rfl⟩ | ⟨c1, hn, k1, rfl⟩ <;> rcases hcp' with ⟨hi', rfl⟩ | ⟨c2, hn', k2, rfl⟩
+    · rfl
+    · exact absurd (hi.trans hidle) hn'
+    · exact absurd (hi'.trans hidle.symm) hn
+    · rcases hcs with h | ⟨-, xc, e1, e2⟩
+      · exact absurd h hn
+      · have a1 : c1 = xc := KernelObject.tcb.inj (Option.some.inj (k1.symm.trans e1))
+        have a2 : c2 = xc := KernelObject.tcb.inj (Option.some.inj (k2.symm.trans e2))
+        rw [a1, a2]
+  subst hcpe
+  have hC : (((ct = s.idleThread ∨ xp1.tcbPriority < cp) ∧ ¬ isHighestPrio dom xp1.tcbPriority s)) ↔
+      (((ct = t.idleThread ∨ xp1.tcbPriority < cp) ∧ ¬ isHighestPrio dom xp1.tcbPriority t)) := by
+    have hh : isHighestPrio dom xp1.tcbPriority s ↔ isHighestPrio dom xp1.tcbPriority t := by
+      unfold isHighestPrio; rw [hrq]
+    rw [← hidle, hh]
+  have fin : ∀ f : ObjRef → List ObjRef → List ObjRef, (∀ c q z, z ∈ f c q → z ∈ q ∨ z = c) → ∀ r r' : Unit × State DetExt,
+      r ∈ ((tcbSchedAction f p >>= fun _ => setSchedulerAction .chooseNewThread >>= fun _ => fl4ChooseNewThread limit : SMonad DetExt Unit) s).1 →
+      r' ∈ ((tcbSchedAction f p >>= fun _ => setSchedulerAction .chooseNewThread >>= fun _ => fl4ChooseNewThread limit : SMonad DetExt Unit) t).1 →
+      SchedEq aag r.2 r'.2 ∧ AffectsEquiv aag l r.2 r'.2 ∧ CtOut aag l r.2.curThread r'.2.curThread := by
+    intro f hf r r' h h'
+    obtain ⟨m, hm, h1⟩ := bind_mem h
+    obtain ⟨m2, hm2, h2⟩ := bind_mem h1
+    obtain ⟨m', hm', h1'⟩ := bind_mem h'
+    obtain ⟨m2', hm2', h2'⟩ := bind_mem h1'
+    obtain ⟨ua, ub, uq1, uq2⟩ := cf_enq aag l f hf hS hA hQs hQt hd hps hpt (Or.inl ⟨hpr, rfl, rfl⟩) (tsa_when hm) (tsa_when hm')
+    obtain ⟨-, -, f3, -, -⟩ := enq_frame _ hps (tsa_when hm)
+    obtain ⟨-, -, g3, -, -⟩ := enq_frame _ hpt (tsa_when hm')
+    have em : m2 = ((), { m.2 with schedulerAction := .chooseNewThread }) := hm2
+    have em' : m2' = ((), { m'.2 with schedulerAction := .chooseNewThread }) := hm2'
+    subst em em'
+    dsimp only at h2 h2'
+    exact cf_cn_rr limit aag l ((ua.actUpd .chooseNewThread).symm.actUpd .chooseNewThread).symm (ub.schedUpd_any .chooseNewThread .chooseNewThread)
+      (uq1.of_eq rfl rfl rfl) (uq2.of_eq rfl rfl rfl) hd hcls (f3.trans (hidle.trans g3.symm)) h2 h2'
+  rcases hout with ⟨h1, h3⟩ | ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ <;> rcases hout' with ⟨k1, k3⟩ | ⟨k1, k2, k3⟩ | ⟨k1, k2, k3⟩
+  · exact fin _ (fun _ _ _ hz => enq_sub hz) _ _ h3 k3
+  · exact absurd (hC.1 h1) k1
+  · exact absurd (hC.1 h1) k1
+  · exact absurd (hC.2 k1) h1
+  · exact fin _ (fun _ _ _ hz => app_sub hz) _ _ h3 k3
+  · exact absurd h2 k2
+  · exact absurd (hC.2 k1) h1
+  · exact absurd k2 h2
+  · rw [cf_sw_eval hps h3, cf_sw_eval hpt k3]
+    exact ⟨(show SchedEq aag _ _ from fun c0 a0 => (rqMap_equiv (hS c0 a0) (hA.setCA c0 a0) xp1.tcbDomain xp1.tcbPriority (tcbSchedDequeue p)).1).ctBoth _ _,
+      (hA.rqMapA xp1.tcbDomain xp1.tcbPriority (tcbSchedDequeue p)).ctBoth _ _, Or.inl ⟨rfl, Or.inl hpr⟩⟩
+
 end
 
 end Fl4ProofsA64.P4
