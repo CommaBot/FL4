@@ -245,6 +245,68 @@ theorem epa_unmapPage_sk (sl : CslotPtr) (sz : VMPageSize) (asid : Asid) (vptr :
   refine PresE.catch' ?_ (fun _ => PresR.pure _)
   pis
 
+/-! ## The unmap invocations (slot content as the run-scoped [S]) -/
+
+theorem epa_capOf_capObj {o : KernelObject} {i : CnodeIndex} {c : Cap} (h : capOf o i = some c) : epa_CapObj o := by
+  cases o <;> simp_all [capOf, epa_CapObj]
+
+theorem epa_umd_noExt (cap : ArchCap) (hc : ¬ IsExtCap (.archObjectCap cap))
+    (h : cap.isFrameCap = true ∨ cap.isPageTableCap = true) (m : Option (Asid × VSpaceRef)) :
+    ¬ IsExtCap (.archObjectCap (updateMapData cap m)) := by
+  cases cap <;> simp_all [ArchCap.isFrameCap, ArchCap.isPageTableCap, updateMapData, IsExtCap]
+
+/-- The tail of the unmap invocations: read the slot's cap, write it back without its mapping. -/
+theorem epa_unmapTail (cap : ArchCap) (ctSlot : CslotPtr) (σ s : State Unit) (hN : NE s)
+    (hk : s.kheap ctSlot.1 = σ.kheap ctSlot.1)
+    (hS : ∃ o, σ.kheap ctSlot.1 = some o ∧ capOf o ctSlot.2 = some (.archObjectCap cap))
+    (hne : ¬ IsExtCap (.archObjectCap (updateMapData cap none))) :
+    ∀ x ∈ ((do
+      let oldCap ← getCap (Z := Unit) ctSlot
+      setCap (.archObjectCap (updateMapData oldCap.theArchCap none)) ctSlot) s).1, NE x.2 := by
+  intro x hx
+  obtain ⟨o0, ho0, hc0⟩ := hS
+  obtain ⟨⟨c, s3⟩, h3, hx⟩ := hx
+  obtain ⟨e3, o3, ho3, hc3⟩ := getCap_memA h3
+  try simp only at e3 hc3
+  rw [hk, ho0] at ho3
+  cases ho3
+  rw [hc0] at hc3
+  have hcc : c = .archObjectCap cap := (Option.some.inj hc3).symm
+  have hN3 : NE s3 := by rw [e3]; exact hN
+  rw [hcc] at hx
+  exact setCap_ne hne ctSlot s3 x hx hN3
+
+/-- **`performPgInvUnmap` keeps `NE`**, scope [S]: the slot holds the invoked cap at the perform state. -/
+theorem epa_pgInvUnmap_ne (cap : ArchCap) (ctSlot : CslotPtr) (σ : State Unit) (hN : NE σ)
+    (hS : ∃ o, σ.kheap ctSlot.1 = some o ∧ capOf o ctSlot.2 = some (.archObjectCap cap)) :
+    ∀ x ∈ (performPgInvUnmap (Z := Unit) cap ctSlot σ).1, NE x.2 := by
+  intro x hx
+  obtain ⟨o0, ho0, hc0⟩ := hS
+  have hcap : ∃ k, σ.kheap ctSlot.1 = some k ∧ epa_CapObj k := ⟨o0, ho0, epa_capOf_capObj hc0⟩
+  have hext : ¬ IsExtCap (.archObjectCap cap) := (hN.1 _ _ ho0).1 _ ⟨ctSlot.2, hc0⟩
+  cases hm : cap.acapMapData with
+  | none =>
+    simp only [performPgInvUnmap, hm] at hx
+    obtain ⟨⟨u1, s1⟩, h1, hx⟩ := hx
+    obtain ⟨hF, h1'⟩ := h1
+    obtain ⟨-, e1⟩ := Prod.mk.inj h1'
+    dsimp only at hx e1
+    rw [e1] at hx
+    exact epa_unmapTail cap ctSlot σ σ hN rfl ⟨o0, ho0, hc0⟩
+      (epa_umd_noExt cap hext (Or.inl hF) none) x hx
+  | some p =>
+    obtain ⟨asid, vaddr⟩ := p
+    simp only [performPgInvUnmap, hm] at hx
+    obtain ⟨⟨u1, s1⟩, h1, hx⟩ := hx
+    obtain ⟨hF, h1'⟩ := h1
+    obtain ⟨-, e1⟩ := Prod.mk.inj h1'
+    dsimp only at hx e1
+    rw [e1] at hx
+    obtain ⟨⟨u2, s2⟩, h2, hx⟩ := hx
+    exact epa_unmapTail cap ctSlot σ s2 (epa_unmapPage_ne _ _ _ _ σ _ h2 hN)
+      (epa_unmapPage_sk ctSlot _ _ _ _ σ _ h2 hcap) ⟨o0, ho0, hc0⟩
+      (epa_umd_noExt cap hext (Or.inl hF) none) x hx
+
 end
 
 end Fl4ProofsA64.P3.Sched
