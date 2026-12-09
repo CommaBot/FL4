@@ -104,7 +104,7 @@ theorem tcb.decode.writeRegsV (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len 
         (BK r.1) ∧ FK s5 r.1 ∧ DM st H Cs t s5 r.1 ⦄ := fun flag => by
       cases flag
       · have d := DMD.refl (st := st) (H := H) (Cs := Cs) t b5 B.ly.h0 Y5 B5.vr
-        exact (WP.spec_ok _).2 ⟨b5, WritesIn.refl _ _, ⟨WritesIn.refl _ _, d.lv, d.idle, d.isc, d.vr, d.sym⟩⟩
+        exact (WP.spec_ok _).2 ⟨b5, WritesIn.refl _ _, { w := WritesIn.refl _ _, lv := d.lv, idle := d.idle, isc := d.isc, vr := d.vr, sym := d.sym }⟩
       · refine WP.spec_mono (sched.restart.dm hA a1 t b5 ht B.ly.h0 B5.vr Y5) ?_
         rintro ⟨s6, a6⟩ hh
         simpa only [WP.uncurry'_pair] using hh
