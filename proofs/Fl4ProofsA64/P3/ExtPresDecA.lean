@@ -168,13 +168,21 @@ theorem epd_fl4DataToObjType (type : Data) (h : epd_TypeOff type) :
   · exact absurd (by simpa [ExtAObjectType.num] using b) h14
   · exact epd_dataToObjType type ⟨h0, h12, h13, h14⟩
 
+theorem epd_test_ite (nodeCap : Cap) : PresE NeR (if isCnodeCap nodeCap then NonDetE.returnOk ()
+    else NonDetE.throwError (SyscallError.failedLookup false (LookupFailure.missingCapability 0)) :
+    NonDetE (State Unit) SyscallError Unit) := by
+  epie
+
 theorem epd_decodeUntyped (label : Data) (args : List Data) (slot : CslotPtr) (cap : Cap) (excaps : List Cap)
     (h : epd_TypeOff (the args[0]?)) :
     HE epr_OffInv (fl4DecodeUntypedInvocation (Z := Unit) label args slot cap excaps) := by
   unfold fl4DecodeUntypedInvocation decodeUntypedInvocationWith
   hs; hs; hs; hs
   refine HE.bind (epd_fl4DataToObjType _ h) (fun newType hnt => ?_)
-  repeat (first | hs | refine HE.bind (HE.ite' (HE.pure (Q := fun _ => True) trivial) (HE.throw _)) (fun _ _ => ?_))
+  hs; hs; hs; hs; hs; hs; hs; hs
+  hs
+  hs
+  hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs
   rename_i r _
   obtain ⟨ptr, isDev⟩ := r
   dsimp only
