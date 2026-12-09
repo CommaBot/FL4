@@ -49,12 +49,12 @@ theorem cewx1_cap_idle {i : CnodeIndex} {c : Cap} (p : ObjRef) (hI : cewx1_I p) 
     c = .nullCap := by
   rcases hI with rfl | rfl
   · have hk : σ1D.kheap idleThreadPtr = some (.tcb idleTcbV) := kh1_idleT
-    have h' : capOf (.tcb idleTcbV) i = some c := by simpa [capsOfState, hk] using h
-    simp only [capOf, tcbCnodeMap, Function.update_apply] at h'
+    have h' : Fl4Spec.capOf (.tcb idleTcbV) i = some c := by simpa [capsOfState, hk] using h
+    simp only [Fl4Spec.capOf, tcbCnodeMap, Function.update_apply] at h'
     split_ifs at h' <;> simp_all [idleTcbV]
   · have hk : σ1D.kheap idleScPtr = some (.schedContext idleScV 0) := kh1_idleS
-    have h' : capOf (.schedContext idleScV 0) i = some c := by simpa [capsOfState, hk] using h
-    simp [capOf] at h'
+    have h' : Fl4Spec.capOf (.schedContext idleScV 0) i = some c := by simpa [capsOfState, hk] using h
+    simp [Fl4Spec.capOf] at h'
 
 theorem cewx1_kinds {p : ObjRef} {o : KernelObject} (h : σ1D.kheap p = some o) :
     (∀ x, o ≠ .notification x) ∧ (∀ x, o ≠ .reply x) ∧ ∀ v, o ≠ .archObj (.vcpu v) := by
@@ -63,7 +63,7 @@ theorem cewx1_kinds {p : ObjRef} {o : KernelObject} (h : σ1D.kheap p = some o) 
 theorem cewx1_irq_ne (i : Irq) : ¬ cewx1_I (σ1D.interruptIrqNode i) := by
   have e1 : idleThreadPtr.toNat = 18446744071562072064 := rfl
   have e2 : idleScPtr.toNat = 18446744071562096640 := rfl
-  have hn : σ1D.interruptIrqNode i = fIrqNode i := rfl
+  have hn : σ1D.interruptIrqNode i = Fl4Proofs.P3.JBoot.fIrqNode i := rfl
   rw [hn]
   intro h
   rcases fIrqNode_cases i with ⟨_, h2⟩ | ⟨_, _, h3⟩ <;> rcases h with h | h <;> (have := congrArg BitVec.toNat h; omega)
@@ -155,30 +155,28 @@ theorem cewx1_objs {σ : State DetExt} (h : Cw σ) {x y : ObjRef} {a : Auth} (e 
   | untyped ptr cap oref hc ho =>
     rcases (h.cap ptr cap hc).2 with rfl | rfl | rfl | rfl <;> simp [untypedRange] at ho
   | threadSt oref oref' st a hs hm =>
-    unfold tcbStates at hs
-    cases hT : tcbOf σ oref with
-    | none => simp [hT] at hs
-    | some t => simp [hT] at hs; subst hs; exact absurd hm (h.st _ _ (kheap_of_tcbOf hT) _)
+    obtain ⟨t, hT, rfl⟩ : ∃ t, tcbOf σ x = some t ∧ t.tcbState = st := by unfold tcbStates at hs; simpa using hs
+    exact (h.st _ _ (kheap_of_tcbOf hT) _ hm).elim
   | bound oref oref' a hb _ =>
     obtain ⟨t, ht, hn⟩ := hb
-    have := h.bd oref t (kheap_of_tcbOf ht); rw [this] at hn; cases hn
+    have := h.bd x t (kheap_of_tcbOf ht); rw [this] at hn; cases hn
   | cdt slot slot' hc => rw [h.cdt] at hc; cases hc
   | cdtDel slot slot' hc => rw [h.cdt] at hc; cases hc
   | hrefTcb t v hv => obtain ⟨s, hs, -⟩ := hv; exact (cewx1_vcpu h hs).elim
   | hrefVcpu v t hv => obtain ⟨s, hs, -⟩ := hv; exact (cewx1_vcpu h hs).elim
-  | scTcb sc t hs => obtain ⟨s, n, hk, ht⟩ := hs; exact (h.sc sc s n hk).1 t ht
+  | scTcb sc t hs => obtain ⟨s, n, hk, ht⟩ := hs; exact (h.sc x s n hk).1 y ht
   | tcbSc t sc hs =>
-    obtain ⟨x, ht, hsc⟩ := hs
-    exact (h.tsc t x sc (kheap_of_tcbOf ht) hsc).symm
-  | ntfnSc n sc hs => obtain ⟨x, hk, -⟩ := hs; exact absurd rfl ((h.obj _ _ hk).1 x)
+    obtain ⟨x', ht, hsc⟩ := hs
+    exact (h.tsc y x' x (kheap_of_tcbOf ht) hsc).symm
+  | ntfnSc n sc hs => obtain ⟨x', hk, -⟩ := hs; exact absurd rfl ((h.obj _ _ hk).1 x')
   | replyCapTcb ptr r t a hs =>
     obtain ⟨r', hc, -⟩ := hs
     rcases (h.cap ptr _ hc).2 with e | e | e | e <;> cases e
   | scReply sc r hs =>
-    obtain ⟨s, n, hk, hr⟩ := hs; rw [(h.sc sc s n hk).2.1] at hr; cases hr
-  | replyTcb r t hs => obtain ⟨x, hk, -⟩ := hs; exact absurd rfl ((h.obj _ _ hk).2.1 x)
+    obtain ⟨s, n, hk, hr⟩ := hs; rw [(h.sc x s n hk).2.1] at hr; cases hr
+  | replyTcb r t hs => obtain ⟨x', hk, -⟩ := hs; exact absurd rfl ((h.obj _ _ hk).2.1 x')
   | scYieldFrom sc t hs =>
-    obtain ⟨s, n, hk, hy⟩ := hs; rw [(h.sc sc s n hk).2.2] at hy; cases hy
+    obtain ⟨s, n, hk, hy⟩ := hs; rw [(h.sc x s n hk).2.2] at hy; cases hy
   | vref p p' a hv => obtain ⟨ko, hr, -⟩ := hv; exact (cewx1_noVs h hr).elim
 
 theorem cewx1_pasRefined {σ : State DetExt} (h : Cw σ) : PasRefined aagWX σ where
