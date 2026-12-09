@@ -10,10 +10,10 @@ outcome:
   `complete_run` is the identity (no run VCPU), the head refill is sufficient (`sl ≥ MIN_BUDGET`), `checkBudget = true`
   and no thread runs a guest (`WitLike.completeRun`, `.getScSuff`, `.checkBudget`, `.noVm`);
 * `wit_exitOp` / `wit_vppiOp`: each body has one outcome (`witTs` / `witMk`); `wit_exit_noVm` / `wit_vppi_noVm`: no
-  thread of it runs a guest (`hNat`'s input, via `hNat_of_noVmA`);
-* `wit_scPostD`: **the run-guarded `hScPost`** at the reached state: from `updateTimeStamp witSA = σ1` and `DrA σ1 σ2` (which
-  pins `curSc`, `consumedTime` and the SC objects to `witTs`), `ScStateRelA`, an active current SC, `min_budget` and a
-  sufficient head refill hold at `σ2`.
+  thread of it runs a guest (no longer needed by the top);
+
+(`VcpuExitInA` no longer carries the budget facts after the exit's `complete_run` as a premise: the sufficient / exhausted
+head is decided at the record by `JStage3A.exitBudgetA`, `P3/Stage3VcpuExitChargeA`; the former `wit_scPostD` is gone.)
 
 Named premises: [P] `OpaqueWA`, the witness parameters. New module.
 -/
@@ -126,37 +126,6 @@ theorem wit_exit_noVm (O : Wit2.OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv
   have e : τ = witTs mt sl uw := (Prod.mk.inj (Set.mem_singleton_iff.1 op')).2
   subst e
   exact witTs_like.noVm
-
-/-- **The root SC's head refill is sufficient.** -/
-theorem rootSc_suff (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) :
-    refillSufficient 0 (refillHd (rootScA wNow sl)) = true := by
-  simp [Fl4SpecA64.refillSufficient, Fl4SpecA64.refillCapacity, Fl4SpecA64.refillHd, rootScA, hsl, Fl4SpecA64.the]
-
-/-- **The guarded `hScPost` at the witness** (`VcpuExitInA.hScPost`, both exits): from the time stamp at `witSA` and
-`DrA σ1 σ2` (which pins `curSc`, `consumedTime` and the SC objects to the time-stamp state). -/
-theorem wit_scPostD {S : Type} {st : machine.Store S} [L : LawfulStore st] (O : Wit2.OpaqueWA)
-    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
-    {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
-    {m : McState} {s2 : S} {a2 : Wit2.WA} {hw2 : HwRootA} {σ1 σ2 : State Unit}
-    (hts : updateTimeStamp (Z := Unit) (witSA wNow mt sl uw) = ({((), σ1)}, False)) (K : DrA σ1 σ2)
-    (J2 : JStage3A st (fun _ _ => True) { Z with hw := hw2 } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ
-      fl4A64Platform.numNodes (J5A st) (J7A st (J7R2A st Wit2.AR1 Wit2.ar1_plat.ipa)) s2 a2 σ2 m) :
-    ScStateRelA st Z.C m s2 σ2 ∧
-    (∃ xsc nsc, σ2.kheap σ2.curSc = some (.schedContext xsc nsc) ∧ scActive xsc = true) ∧
-    sporadic.min_budget Wit2.AR1 a2 ⦃ mb => mb.bv = MIN_BUDGET ⦄ ∧
-    getScRefillSufficient (Z := Unit) σ2.curSc σ2.consumedTime σ2 = ({(true, σ2)}, False) := by
-  have e1 : σ1 = witTs mt sl uw :=
-    (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst (hts.symm.trans (wit_ts O))))).2
-  subst e1
-  have hcs : σ2.curSc = specPtr (bwv SCb) := K.csc
-  obtain ⟨y, k, hk⟩ := J2.sinv.curSc
-  have hk1 := K.sc _ y k hk
-  rw [hcs] at hk hk1
-  rw [witTs_sc] at hk1
-  obtain ⟨rfl, -⟩ := KernelObject.schedContext.inj (Option.some.inj hk1)
-  refine ⟨J2.sr.scr, ⟨_, _, by rw [hcs]; exact hk, by simp [rootScA, scActive, activeSc]⟩,
-    Wit2.ar1_minBudget _, ?_⟩
-  rw [hcs, K.cons, witTs_consumed, getScRefillSufficient_eqA hk (by simp [rootScA]) 0, rootSc_suff hsl]
 
 /-! ## `runVppi` -/
 

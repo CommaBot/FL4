@@ -10,13 +10,10 @@ per VSpace arm group:
 * `JSyscallA.frameMapS1_recA`, `JSyscallA.frameMapHi_runA`: `ARMPageMap` into a Stage-1 root / the high window.
 * `JSyscallA.asidAssign_runA`: `ARMASIDPoolAssign`.
 
-Open cases, as hypotheses: `ptr ∉ Z.S1` (`UnmPtA.nt`, the table map), Stage-2 tables (`ptr ∉ Z.T2`), a device
-frame outside the kernel window (`hdev`).
+Open case, as a hypothesis: Stage-2 tables (`ptr ∉ Z.T2`). (`UnmPtA.nt`, `ptr ∉ Z.S1`, is `VsUniqA.out`.) (A device frame's
+kernel-window bound, formerly the premise `hdev`, is `DevWinCapA` since Stage 6 `bk`.)
 
-**`ptr ∉ Z.S1` is strong**: `Retype` puts every new page table into `Z.S1` (`utS1NewA`, type 11) and the unmap arms
-keep it there, so `ptMapS1_recA` covers no table made by `Retype`.
-
-Named premises: [J] `JSyscallA`, `hcan` (high-window mapped tables), `hdev`. New module.
+Named premises: [J] `JSyscallA`, `hcan` (high-window mapped tables). New module.
 -/
 import Fl4ProofsA64.P3.Stage3VsArmFactsA
 import Fl4ProofsA64.P3.Stage3VsNoPreA
@@ -95,11 +92,8 @@ theorem JSyscallA.frameUnmap_runA (hlab : info.label = fl4_abi.label.ARMPageUnma
 theorem JSyscallA.ptUnmap_runA (hlab : info.label = fl4_abi.label.ARMPageTableUnmap) {ptr asid va : U64}
     {mp bB bC bD : Bool} (K : ArchKeepsA ar AR) (hIpa : S2IpaE ar a)
     (hcap : capA st s slot = .PageTable ptr mp asid va)
-    -- open: Stage-2 tables (tracked in `Z.T2`)
-    -- a Stage-2 table (`ptr ∈ Z.T2`) mapped on a Stage-2 / high root satisfies [J] `PtUniqT2A`; on a stale / Stage-1
-    -- ASID it is the arm `ptUnmapT2Stale` (no premise: `VsUniqA.no_reach_stale`)
-    (hT2 : mp = true → ptr ∈ Z.T2 → ∀ k, asidRootKind σ (BitVec.ofNat 16 asid.val) = some k → k ≠ .stage1 →
-      PtUniqT2A st ar Z s a σ asid va ptr)
+    -- a Stage-2 table (`ptr ∈ Z.T2`) is the arm `ptUnmapT2` (Stage-2 / high root, `VsUniqA.t2`) or `ptUnmapT2Stale`
+    -- (stale / Stage-1 ASID, `VsUniqA.no_reach_stale`); neither has a premise
     -- [J] the canonical spec cap of a mapped high-window table (record edit #8b part C)
     (hcan : mp = true → 0xffff000000000000 ≤ va.val → c = absCapA (capA st s slot))
     {s' : S} {a' : A}
@@ -143,7 +137,7 @@ theorem JSyscallA.ptUnmap_runA (hlab : info.label = fl4_abi.label.ARMPageTableUn
       · exact Stl (Or.inr (by rw [hk, hk1]))
       exact J.ptUnmapT2_scopeA hA hM hPl hfm Q hlab (bB := bB) (bC := bC) (bD := bD) (bF := false) (K := K)
         (hTO := J.tabS1) (hEO := J.tabExt) (hIpa := hIpa) (ptr := ptr) (asid := asid) (va := va) (hpT := hmem)
-        (hcap := hcap) (hf := hf) (k := k) (hkR := hk) (hkR1 := hk1) (hUniq := hT2 rfl hmem k hk hk1) (hcan := hc)
+        (hcap := hcap) (hf := hf) (k := k) (hkR := hk) (hkR1 := hk1) (hcan := hc)
     have hpS : ptr ∈ Z.S1 ∧ 1 ≤ Z.Lv ptr :=
       J.ptMappedA Q.F.pin.habs (by rw [← Q.F.pin.hslot]; exact hcap) hmem
     have hc : c = absCapA (capA st s slot) := by
@@ -173,7 +167,7 @@ theorem JSyscallA.ptMapS1_recA (hlab : info.label = fl4_abi.label.ARMPageTableMa
     (hS1 : ∀ p l mp' asid va, capA st s x0 ≠ .Ept p l mp' asid va)
     (hHi : ∀ p mp' asid, capA st s x0 ≠ .HighVSpace p mp' asid)
     -- open (module docstring): every retyped table is already in `Z.S1`; Stage-2 tables
-    (hnt : ptr ∉ Z.S1) (hT2 : ptr ∉ Z.T2) {s' : S} {a' : A}
+    (hT2 : ptr ∉ Z.T2) {s' : S} {a' : A}
     (hdec : syscall.decode_invocation st ar s a info.label (msgLenA info buf) slot (capA st s slot) bB bC bD false
       buf extra = ok (core.result.Result.Ok (), s', a')) :
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
@@ -210,15 +204,14 @@ theorem JSyscallA.ptMapS1_recA (hlab : info.label = fl4_abi.label.ARMPageTableMa
     · exact hT2 h
     · exact (J.ptOffRootsA hH r (Or.inl hr)).1 h
     · exact (J.ptOffRootsA hH r (Or.inl hr)).2 h
-  exact J.ptMapS1_runA hA hM hPl hfm Q hlab (hcap := hcap) (UP := J.unmPtA Q.hOS hcap hnt) (hS2 := hS2)
+  exact J.ptMapS1_runA hA hM hPl hfm Q hlab (hcap := hcap) (UP := J.unmPtA Q.hOS hcap) (hS2 := hS2)
     (hY := fun h => (J.ptOffRootsA hH ptr (Or.inr h)).1 rfl) (hx0 := hx0) (hS1 := hS1) (hHi := hHi) (hdec := hdec)
 
 /-- **`ARMPageMap` into a Stage-1 root** (module docstring). -/
 theorem JSyscallA.frameMapS1_recA (hlab : info.label = fl4_abi.label.ARMPageMap) {fp rt asid va : U64}
     {sz : capability.FrameSize} {dev mp bB call bD : Bool} (K : ArchKeepsA ar AR)
     (hcap : capA st s slot = .Frame fp sz rt dev mp false asid va)
-    -- [J] a device frame lies in the kernel window
-    (hdev : dev = true → (core.num.U64.wrapping_sub fp layout.PPTR_BASE).val < 2 ^ 44) {x0 : U64}
+    {x0 : U64}
     (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0)
     (hS1 : ∀ p l mp' asid va, capA st s x0 ≠ .Ept p l mp' asid va)
     (hHi : ∀ p mp' asid, capA st s x0 ≠ .HighVSpace p mp' asid) {s' : S} {a' : A}
@@ -226,15 +219,14 @@ theorem JSyscallA.frameMapS1_recA (hlab : info.label = fl4_abi.label.ARMPageMap)
       buf extra = ok (core.result.Result.Ok (), s', a')) :
     ∃ Out, DispScope4A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n ar s a σ m Clock hPl.ipa info.label
       (msgLenA info buf) slot bB call bD false buf extra Out :=
-  J.frameMapS1_runA hA hM hPl hfm Q hlab (K := K) (hcap := hcap) (FP := J.frPlA Q.hOS hcap Q.F.cap.1 hdev)
+  J.frameMapS1_runA hA hM hPl hfm Q hlab (K := K) (hcap := hcap) (FP := J.frPlA Q.hOS hcap Q.F.cap.1)
     (hx0 := hx0) (hS1 := hS1) (hHi := hHi) (hdec := hdec)
 
 /-- **`ARMPageMap` into the high window** (module docstring). -/
 theorem JSyscallA.frameMapHi_runA (hlab : info.label = fl4_abi.label.ARMPageMap) {fp rt asid va : U64}
     {sz : capability.FrameSize} {dev mp bB call bD : Bool} (K : ArchKeepsA ar AR)
     (hcap : capA st s slot = .Frame fp sz rt dev mp false asid va)
-    -- [J] a device frame lies in the kernel window
-    (hdev : dev = true → (core.num.U64.wrapping_sub fp layout.PPTR_BASE).val < 2 ^ 44) {x0 p1 asid1 : U64}
+    {x0 p1 asid1 : U64}
     {mp1 : Bool} (hx0 : Aeneas.Std.Array.index_usize extra 0#usize = ok x0)
     (hx0c : capA st s x0 = .HighVSpace p1 mp1 asid1) {s' : S} {a' : A}
     (hdec : syscall.decode_invocation st ar s a info.label (msgLenA info buf) slot (capA st s slot) bB call bD false
@@ -294,7 +286,7 @@ theorem JSyscallA.frameMapHi_runA (hlab : info.label = fl4_abi.label.ARMPageMap)
   exact J.frameMapHi_scopeA hA hM hPl hfm Q hlab (x0 := x0) (D := _) (dc := capA st s slot) (callD := call)
     (rr := rr) (bB := bB) (bD := bD) (bF := false) (K := K) (hTO := J.tabS1) (hEO := J.tabExt) (fp := fp) (rt := rt)
     (asid := asid) (va := va) (sz := sz) (dev := dev) (mp := mp) (hcap := hcap)
-    (FP := J.frPlA Q.hOS hcap Q.F.cap.1 hdev) (p1 := p1) (asid1 := asid1) (mp1 := mp1) (h16 := h16)
+    (FP := J.frPlA Q.hOS hcap Q.F.cap.1) (p1 := p1) (asid1 := asid1) (mp1 := mp1) (h16 := h16)
     (hx0 := Q.hext x0 hmem h0) (hx0c := hx0c) (vaddr := vaddr) (rightsMask := rmask) (vm := vm) (attr := attr)
     (hvmEq := hvmEq) (hD := rfl) (d := J.decPreA Q.hOS Q.hext) (hres := hres) (hx := hx) (hlen := hlen) (h0 := a0)
     (h1 := a1) (h2 := a2) (hr := hr) (hvm := hvm)
