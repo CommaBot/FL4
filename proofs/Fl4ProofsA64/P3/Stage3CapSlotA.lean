@@ -178,6 +178,7 @@ theorem JStage3A.of_slotWBfA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     (symL : SymL st H Z.Cs s')
     (zwf : DelInvA st Z.th s')
     (fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
+    (vfh : VfhA st Z.T s')
     (ptCapIn : PtCapInA { Z with G := G' } (L.mem s'))
     (utWin : UtWinCapA st OS s') (devWin : DevWinCapA st OS s') (userFr : UserFrSpecA st H OS s' σ') (frTh : FrThA st Z.th OS s')
     (j5 : J5 { Z with G := G' } H OS s' σ' m)
@@ -432,6 +433,7 @@ theorem JStage3A.of_slotWBfA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
       ptCapIn := ptCapIn
       symL := symL
       fhOK := fhOK
+      vfh := vfh
       zwf := zwf
       schedValid := J.schedValid.ofSlot HS
       utWin := utWin
@@ -492,6 +494,7 @@ theorem JStage3A.of_slotWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (symL : SymL st H Z.Cs s')
     (zwf : DelInvA st Z.th s')
     (fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
+    (vfh : VfhA st Z.T s')
     (ptCapIn : PtCapInA { Z with G := G' } (L.mem s'))
     (utWin : UtWinCapA st OS s') (devWin : DevWinCapA st OS s') (userFr : UserFrSpecA st H OS s' σ') (frTh : FrThA st Z.th OS s')
     (j5 : J5 { Z with G := G' } H OS s' σ' m)
@@ -503,7 +506,7 @@ theorem JStage3A.of_slotWA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (specFree := specFree) (utBlk := utBlk) (unmPt := unmPt) (specZero := specZero) (origLive := origLive)
     (nullOrig := nullOrig) (frBase := frBase) (devFr := devFr) (finCov := finCov) (zombieNoVcpu := zombieNoVcpu)
     (zombieTcb := zombieTcb) (bufOff := bufOff) (zombieBnd := zombieBnd) (devUtOff := devUtOff) (sidle := sidle)
-    (capTy := capTy) (vcRun := vcRun) (vcSym1 := vcSym1) (vcSym2 := vcSym2) (symL := symL) (zwf := zwf) (fhOK := fhOK)
+    (capTy := capTy) (vcRun := vcRun) (vcSym1 := vcSym1) (vcSym2 := vcSym2) (symL := symL) (zwf := zwf) (fhOK := fhOK) (vfh := vfh)
     (ptCapIn := ptCapIn) (utWin := utWin) (devWin := devWin) (userFr := userFr) (frTh := frTh) (j5 := j5) (j7 := j7)
 
 end

@@ -9,10 +9,9 @@ and the other lines' `hFault` / `hErr` / `HEnv` (`HPreEnvA`); the arm inputs com
   `asidAssignBodyA`.
 
 Named premises: [J] `JSyscallA`, `hFault`, `hErr`, `HEnv` (`HPreEnvA`); inside `hSel`, [J] the high-window canonical cap
-(`ptUnmapBodyA`), the device-frame window (`frameMapBodyA`); open cases inside `hSel`:
-`ptr ∉ Z.S1` (`ptMapS1BodyA`) and Stage-2 tables (`ptr ∉ Z.T2`). [P] `ArchKeepsA`, `S2IpaE`. New module.
+(`ptUnmapBodyA`); open cases inside `hSel`:
+Stage-2 tables (`ptr ∉ Z.T2`). [P] `ArchKeepsA`, `S2IpaE`. New module.
 
-`ptMapS1BodyA` covers no table made by `Retype` (see `P3/Stage3VsRunA`).
 -/
 import Fl4ProofsA64.P3.Stage3VsRunA
 import Fl4ProofsA64.P3.Stage3HPreA
@@ -139,23 +138,21 @@ theorem JSyscallA.ptUnmapBodyA [PlainStore st]    (K : ArchKeepsA ar AR) (hIpa :
       ipc.lookup_extra_caps st s (L.curW s) buf info = ok (.Ok e) →
       SiteA st Z OS s σ info buf r1.slot e mi sl c excaps buffer argsU →
       info.label = fl4_abi.label.ARMPageTableUnmap ∧
-        ∃ ptr mp asid va, capA st s r1.slot = .PageTable ptr mp asid va ∧ (mp = true → ptr ∈ Z.T2 →
-            ∀ k, asidRootKind σ (BitVec.ofNat 16 asid.val) = some k → k ≠ .stage1 →
-              PtUniqT2A st ar Z s a σ asid va ptr) ∧
+        ∃ ptr mp asid va, capA st s r1.slot = .PageTable ptr mp asid va ∧
           (mp = true → 0xffff000000000000 ≤ va.val → c = absCapA (capA st s r1.slot))) :
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call)) σ r ⦄ :=
   J.sendBodyRunA (hCnt := hCnt) hA hM hPl hfm hIP rep call hc hFault hErr XP HEnv
     (fun calling blocking donate _ info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q r0 s0 a0 hdec => by
-      obtain ⟨hlab, ptr, mp, asid, va, hcap, hT2, hcan⟩ :=
+      obtain ⟨hlab, ptr, mp, asid, va, hcap, hcan⟩ :=
         hSel info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q
       refine ⟨fun x hx => ?_, fun hr => ?_⟩
       · have h := hdec
         rw [hcap, decodePt_programA, hlab, hx] at h
         exact ptUnmap_npA (st := st) ar s a _ _ _ _ _ _ _ _ x _ h
       · rw [hr] at hdec
-        exact J.ptUnmap_runA hA hM hPl hfm Q hlab K hIpa hcap hT2 hcan hdec)
+        exact J.ptUnmap_runA hA hM hPl hfm Q hlab K hIpa hcap hcan hdec)
 
 /-- **`ARMPageTableMap` into a Stage-1 root end to end** (module docstring). -/
 theorem JSyscallA.ptMapS1BodyA [PlainStore st]    -- this body's case
@@ -167,7 +164,7 @@ theorem JSyscallA.ptMapS1BodyA [PlainStore st]    -- this body's case
       ipc.lookup_extra_caps st s (L.curW s) buf info = ok (.Ok e) →
       SiteA st Z OS s σ info buf r1.slot e mi sl c excaps buffer argsU →
       info.label = fl4_abi.label.ARMPageTableMap ∧
-        ∃ ptr mp asid va, capA st s r1.slot = .PageTable ptr mp asid va ∧ ptr ∉ Z.S1 ∧ ptr ∉ Z.T2 ∧
+        ∃ ptr mp asid va, capA st s r1.slot = .PageTable ptr mp asid va ∧ ptr ∉ Z.T2 ∧
           (∀ p l mp asid va, capA st s (exAtA e 0) ≠ .Ept p l mp asid va) ∧
           (∀ p mp asid, capA st s (exAtA e 0) ≠ .HighVSpace p mp asid)) :
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
@@ -175,14 +172,14 @@ theorem JSyscallA.ptMapS1BodyA [PlainStore st]    -- this body's case
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call)) σ r ⦄ :=
   J.sendBodyRunA (hCnt := hCnt) hA hM hPl hfm hIP rep call hc hFault hErr XP HEnv
     (fun calling blocking donate _ info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q r0 s0 a0 hdec => by
-      obtain ⟨hlab, ptr, mp, asid, va, hcap, hnt, hT2, hS1, hHi⟩ :=
+      obtain ⟨hlab, ptr, mp, asid, va, hcap, hT2, hS1, hHi⟩ :=
         hSel info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q
       refine ⟨fun x hx => ?_, fun hr => ?_⟩
       · have h := hdec
         rw [hcap, decodePt_programA, hlab, hx] at h
         exact ptMap_npA (st := st) ar s a _ _ _ _ _ _ _ _ (exAtA_idx0 e) hS1 hHi x _ h
       · rw [hr] at hdec
-        exact J.ptMapS1_recA hA hM hPl hfm Q hlab hcap (exAtA_idx0 e) hS1 hHi hnt hT2 hdec)
+        exact J.ptMapS1_recA hA hM hPl hfm Q hlab hcap (exAtA_idx0 e) hS1 hHi hT2 hdec)
 
 /-- **`ARMPageMap` into a Stage-1 root or the high window end to end** (module docstring). -/
 theorem JSyscallA.frameMapBodyA [PlainStore st]    (K : ArchKeepsA ar AR)
@@ -196,14 +193,13 @@ theorem JSyscallA.frameMapBodyA [PlainStore st]    (K : ArchKeepsA ar AR)
       SiteA st Z OS s σ info buf r1.slot e mi sl c excaps buffer argsU →
       info.label = fl4_abi.label.ARMPageMap ∧
         ∃ fp sz rt dev mp asid va, capA st s r1.slot = .Frame fp sz rt dev mp false asid va ∧
-          (dev = true → (core.num.U64.wrapping_sub fp layout.PPTR_BASE).val < 2 ^ 44) ∧
           (∀ p l mp asid va, capA st s (exAtA e 0) ≠ .Ept p l mp asid va)) :
     syscall.dispatch_syscall st ar s a (syscallNumberA call) ⦃ r =>
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) rep) call)) σ r ⦄ :=
   J.sendBodyRunA (hCnt := hCnt) hA hM hPl hfm hIP rep call hc hFault hErr XP HEnv
     (fun calling blocking donate _ info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q r0 s0 a0 hdec => by
-      obtain ⟨hlab, fp, sz, rt, dev, mp, asid, va, hcap, hdev, hS1⟩ :=
+      obtain ⟨hlab, fp, sz, rt, dev, mp, asid, va, hcap, hS1⟩ :=
         hSel info buf r1 e mi sl c excaps buffer argsU einfo ebuf elr eex Q
       refine ⟨fun x hx => ?_, fun hr => ?_⟩
       · have h := hdec
@@ -212,8 +208,8 @@ theorem JSyscallA.frameMapBodyA [PlainStore st]    (K : ArchKeepsA ar AR)
       · rw [hr] at hdec
         by_cases hhi : ∃ p mp asid, capA st s (exAtA e 0) = .HighVSpace p mp asid
         · obtain ⟨p1, mp1, asid1, hx0c⟩ := hhi
-          exact J.frameMapHi_runA hA hM hPl hfm Q hlab K hcap hdev (exAtA_idx0 e) hx0c hdec
-        · exact J.frameMapS1_recA hA hM hPl hfm Q hlab K hcap hdev (exAtA_idx0 e) hS1
+          exact J.frameMapHi_runA hA hM hPl hfm Q hlab K hcap (exAtA_idx0 e) hx0c hdec
+        · exact J.frameMapS1_recA hA hM hPl hfm Q hlab K hcap (exAtA_idx0 e) hS1
             (fun p mp asid h => hhi ⟨p, mp, asid, h⟩) hdec)
 
 /-- **`ARMASIDPoolAssign` end to end** (module docstring). -/

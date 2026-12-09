@@ -183,7 +183,9 @@ theorem TcbMidA.delChainA [PlainStore st] {ct : ObjRef} {s : S} {a : A} {σ : Fl
       s a σ m := { JT with j7 := J7A.toLA JT.j7 }
   have fx : DelCapFxA st Z H s :=
     { fhSlot := fun t ht => isSlot_fhA ((Md.J.sr.thT t).2 ht)
+      tmoSlot := fun t ht => isSlot_tmoA ((Md.J.sr.thT t).2 ht)
       fhOK := Md.J.fhOK
+      vfh := Md.J.vfh
       ptCapIn := Md.J.ptCapIn }
   have X : DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar hPl.ipa)) s a σ Z.G :=
     ⟨⟨Z.Q, Z.R, Z.hw, Ac, Bf, stack, JL, Std6GA.ofJA Md.J Md.fr⟩, Md.J.j5.1.1.parentAdj, Md.J.zombieNoVcpu,
