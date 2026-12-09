@@ -9,8 +9,9 @@ P1 (aarch64, A64-P1 Wave-20 slot 4, root-current witness, part 4): **`handle_inv
   `TS_RESTART` caller) posts `SysPlace` and the kept `RUN_VCPU` words.
 * **`s2_snRun'`**: `SnRun` at `(S2, a)` with `Cs := bootCs 1`, `OS := w1OS`, `Ac := scs`, `extra := witExtra`, `slot := SL2`.
 
-Named premises (nothing else): [W] `WitUw uw` (as `wit_decodeOk`); [S] `hSPd`: `SysPlace` at the decode's end state, and `hSPt`: `set_thread_state running` keeps `SysPlace`
-(the two generic decode-level lemmas of Wave 20 slot 3, in the shape of their instances at `S2`, `witExtra`, `SL2`; no `∀ σ` hook beyond `hSPt`'s state argument, which is the
+Named premises (nothing else): [W] `WitUw uw` (as `wit_decodeOk`). Interface parameters (not residual premises: `S1aEntryW20S2RunQ.s2_snRun_final` discharges both by
+Wave 20 slot 3's generic lemmas, so no `[S]` survives at the final theorem): `hSPd`: `SysPlace` at the decode's end state, and `hSPt`: `set_thread_state running` keeps `SysPlace`
+(the two generic decode-level lemmas, in the shape of their instances at `S2`, `witExtra`, `SL2`; no `∀ σ` hook beyond `hSPt`'s state argument, which is the
 hypothesis of that generic lemma). New file only.
 -/
 import Fl4ProofsA64.P1.S1aEntryW20S2Run

@@ -12,7 +12,7 @@ S1aCArmIT's `syscall.decode_invocation.tmo_armIn` is the first producer of `ArmI
 Not covered: `SetSchedParams` (S1aCArmIT's docstring: `VcTy` across its scheduling tail).
 
 Named premises: [P] `P0.ArchTotal`; [S] `SnDecI` (the lookups' facts of the invoked cap, incl. `NullOrEp` for the old timeout-handler slot, gated on
-`TCBSetTimeoutEndpoint`) and [J] `SnFlt` (both inside the per-run `SnPreG` / `CaPreG`); the per-run `SnPreG` / `CaPreG`. `hPl : ArchPlat ar` with `n = hPl.ipa`
+`TCBSetTimeoutEndpoint`) and [J] `SnFlt` (both inside the per-run `SnPreG` / `CaPreG`); the per-run `SnPreG` / `CaPreG`. [P] `hPl : ArchPlat ar` with `n = hPl.ipa`
 (no equality premise). No `[S] hksb`, no `∀ σ` hook. New file only.
 -/
 import Fl4ProofsA64.P1.S1aCArmIT

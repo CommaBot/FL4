@@ -11,13 +11,14 @@ The arms that install a capability (`install_tcb_cap`: delete the old cap, inser
   **`DelIn.ofArmIn`**: `DelIn` at `q` (`ofCarryTy`'s with the post's `FrUb` / `IrqN` / `Ty q` / `VcTy`); **`S1aChainD.ofArmInX`**: both, into `S1aKX`.
 Named premises: none. No [J]/[W]/[S]; no `∀ σ` hook. New file only.
 
-W20 arm notes (not done this wave; the instances `SetSchedParams`, then `SetTimeoutEndpoint`, build `ArmInPost` through a `Φ`-carrying
+W20 arm notes (status at Wave 21: `SetTimeoutEndpoint` is done, S1aCArmIT's `tmo_armIn`; `SetSchedParams` is not: `VcTy` across its scheduling tail
+needs the `OWNER_CPU`-only footprint, S1aCArmIT's docstring. The instances build `ArmInPost` through a `Φ`-carrying
 `ssp_phi` / `tcbInstall_phi` walk with `Φ := S1aDelKt ∧ VsZ ∧ DelR`):
 * `FinKZ` is not needed at the chain's `(K, Ty)`: `ssp_ktZ` / `tcbInstall_ktZ` derive the `S2Q`-class `finKZ` from `HiDelTyR.ofR2` (after `R.activePools`);
   `Ty q`, `FrUb`, `IrqN`, `VcCap` come from `install_tcb_cap.delR` (MdbInsJ, no `hKZ` / `hPI`).
 * `PoolIdx st OS s` is not an [S]: `D.ch.r2.poolCaps.toIdx` (S1aR2Assign `S1aPoolCaps.toIdx`). `cs` (`scA (curW s) ≠ 0`) likely follows from
   `D.bxi.2.1.resume D.act` as S1aCTcbPmV's `prio_armT`; `mcp` is `SnMcp`. The only fact left for SetSchedParams is `fh` (old fault-handler slot `NullOrEp`).
-* The R2 half of `ArmInPost` needs `hPl : ArchPlat ar` and `n = hPl.ipa` (`S1aDelKt` is stated at `hPl.ipa`).
+* The R2 half of `ArmInPost` needs the [P] premise `hPl : ArchPlat ar` and `n = hPl.ipa` (`S1aDelKt` is stated at `hPl.ipa`).
 -/
 import Fl4ProofsA64.P1.S1aKXD
 import Fl4ProofsA64.P1.S1aStepR2

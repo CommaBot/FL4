@@ -8,10 +8,11 @@ over the concrete arch `AR1`, this file proves:
 * **`s2_snRun`**: `SnRun` at `(S2, a)`, `cptr = 2`, `blk = false`, from the tail of the run: (ii) the `Err` arm is vacuous (`wit_notPreempted`: the run never returns `Err`),
   (iii) with `r = Ok`, `after_invocation` is the identity, so `RunVcpuInv` at the end follows from `RUN_VCPU = 0` at `S2` and its being kept (`hP`).
 
-The remaining per-run input here is the **interface `hP`** (discharged in `S1aEntryW20S2RunP` / `S1aEntryW20S2RunQ.s2_snRun_final`, which has no `hP`): `handle_invocation` at `S2` returns a state with `SysPlace` and the `RUN_VCPU` words of every TCB kept. Both are
-the generic CNode-arm tail facts (Wave 20 slots 3), not specific to `S2`.
+The remaining per-run input here is the **interface `hP`** (discharged in `S1aEntryW20S2RunP` / `S1aEntryW20S2RunQ.s2_snRun_final`, which has no `hP`): `handle_invocation` at `S2` returns a state with `SysPlace` and with the `RUN_VCPU` word of every TCB kept. Both facts are
+instances of the generic CNode-arm tail lemmas (Wave 20 slot 3), not specific to `S2`.
 
-Named premises: `hP` [J] (a per-run triple at this very state, no `∀ σ` hook); `U : WitUw uw` [W] (the two IPC-buffer words, as `wit_decodeOk`). New file only.
+Named premises: `U : WitUw uw` [W] (the two IPC-buffer words, as `wit_decodeOk`). `hP` is an interface parameter of `s2_snRun` (a per-run triple at this very state, no `∀ σ` hook), no longer a [J] premise of the entry:
+`S1aEntryW20S2RunQ.s2_snRun_final` discharges it. New file only.
 -/
 import Fl4ProofsA64.P3.A64WitTopA
 import Fl4ProofsA64.P1.S1aEntryW19S2Chain
