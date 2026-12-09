@@ -14,6 +14,7 @@ state, so the PresR calculus needs an assertion-aware bind: the cap is a page-ta
 Named premises: none. No [J]/[P]/[W]. New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.ExtPresRtA
+import Fl4ProofsA64.P3.ExtPresCapA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Sched
@@ -64,6 +65,46 @@ theorem epa_sgi_ne (iv : SgiSignalInvocation) : PresR NeR (performSgiInvocation 
 theorem epa_smc_ne (iv : SmcInvocation) : PresR NeR (performSmcInvocation (Z := Unit) iv) := by
   cases iv with
   | smcCall args => unfold performSmcInvocation; pi
+
+/-! ## State-aware pieces -/
+
+theorem epa_assert_bind {α : Type} {P : Prop} {k : SMonad Unit α} (h : P → PresR NeR k) :
+    PresR NeR (NonDet.assert P >>= fun _ => k) := by
+  intro σ x hx hN
+  obtain ⟨⟨u, s1⟩, h1, h2⟩ := hx
+  obtain ⟨hp, he⟩ := h1
+  obtain ⟨-, e⟩ := Prod.mk.inj he
+  subst e
+  exact h hp _ x h2 hN
+
+instance (p : ObjRef) (b : Asid) : NotExtC (.archObjectCap (.asidPoolCap p b)) := ⟨fun h => h⟩
+
+theorem epa_asidPool_ne (iv : AsidPoolInvocation) : PresR NeR (performAsidPoolInvocation (Z := Unit) iv) := by
+  cases iv with
+  | assign asid poolPtr ctSlot =>
+    unfold performAsidPoolInvocation
+    refine PresV.toR (PresV.bind (getCap_noExt ctSlot) fun ptCap hc => PresV.of_R ?_)
+    refine epa_assert_bind (fun _ => ?_)
+    refine PresR.bind_pure _ _ ?_
+    refine epa_assert_bind (fun hP => ?_)
+    obtain ⟨p, t, m, e⟩ : ∃ p t m, ptCap.theArchCap = .pageTableCap p t m := by
+      revert hP
+      cases ptCap.theArchCap <;> simp [ArchCap.isPageTableCap]
+    haveI : NotExtC (.archObjectCap (updateMapData ptCap.theArchCap (some (asid, 0)))) := by
+      rw [e]; exact ⟨fun h => h⟩
+    pi
+
+theorem epa_asidControl_ne (iv : AsidControlInvocation) : PresR NeR (performAsidControlInvocation (Z := Unit) iv) := by
+  cases iv with
+  | makePool frame slot parent base =>
+    unfold performAsidControlInvocation
+    refine PresR.bind PI.pres (fun _ => ?_)
+    refine PresV.toR (PresV.bind (getCap_noExt parent) fun pcap hc => PresV.of_R ?_)
+    haveI : NotExtC (maxFreeIndexUpdate pcap) := ⟨by unfold maxFreeIndexUpdate; exact epc_freeIdx hc⟩
+    haveI : PI NeR (retypeRegion (Z := Unit) frame 1 0 (.archObject .asidPoolObj) false) :=
+      ⟨epr_retypeRegion_ne frame 1 0 (type := .archObject .asidPoolObj) trivial false⟩
+    pi
+    all_goals exact PresR.modify _ (fun _ hN => hN)
 
 end
 
