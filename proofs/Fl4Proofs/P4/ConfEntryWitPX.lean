@@ -106,6 +106,33 @@ theorem jReachU36I_w1h : JReachU36I (L := wL) JBoot.warI1 wAR ipiMR w1h σ1h.mac
   exact ⟨⟨.start J inferInstance σ1h_sinvX σ1h_sinvIP ipiMR_σ1Q σ1h_utPgR, σ1h_gpmOut, σ1h_idleVtS,
     σ1h_devRangeS⟩, σ1h_irqCarry⟩
 
+/-! ## The two worlds differ -/
+
+/-- The idle TCB's `FaultIP` register after the write is not the one before (`0 - 2 ≠ 0`). -/
+theorem idle_fip_ne : (setReg idleTcbV .faultIP (idleTcbV.tcbArch.tcbContext.userRegs .nextIP - 2)).tcbArch.tcbContext.userRegs
+    .faultIP ≠ idleTcbV.tcbArch.tcbContext.userRegs .faultIP := by
+  simp [setReg, setRegUc, archTcbContextGet, archTcbContextSet, idleTcbV, initArchTcb]
+
+theorem σ1h_ne : σ1h ≠ JBootQ.σ1 := fun h => by
+  have e := congrArg (fun σ : State Unit => σ.kheap idT.bv) h
+  simp only [σ1h_kheap, Function.update_self] at e
+  rw [σ1_idleTcb] at e
+  exact idle_fip_ne (congrArg (fun o => match o with | some (.tcb x) => x.tcbArch.tcbContext.userRegs .faultIP | _ => 0) e)
+
+/-- **The two Rust stores differ** (the idle TCB's `FAULT_IP` word). -/
+theorem w1h_ne : w1h ≠ JBootQ.w1 := fun h => by
+  obtain ⟨V, J0⟩ := w1h_jAtZ σ1h.machineState
+  have J := jAtZ_w1I1 σ1h.machineState
+  have hctT : idT ∈ Zw1.T := Or.inl rfl
+  have hk0 : σ1h.kheap idT.bv = some (.tcb (setReg idleTcbV .faultIP (idleTcbV.tcbArch.tcbContext.userRegs .nextIP - 2))) := by
+    rw [σ1h_kheap, Function.update_self]
+  have hs0 := (J0.xtop.irelK J0.ks J0.buf).1.toE.at_tcb hctT hk0
+  have hs := (J.xtop.irelK J.ks J.buf).1.toE.at_tcb hctT σ1_idleTcb
+  have e0 := hs0.regs .faultIP
+  have e1 := hs.regs .faultIP
+  rw [h] at e0
+  exact idle_fip_ne (e0.symm.trans e1)
+
 end
 
 end Fl4Proofs.P4
