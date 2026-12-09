@@ -1,13 +1,14 @@
 /-
-P1 (aarch64, A64-P1 Wave-18 slot 4, G): **the covered arms of the `Send` / `Call` walks with `TCB UnbindNotification`** (prefix `cgev2_`).
+P1 (aarch64, A64-P1 Wave-18 slot 4, G): **the covered arms of the `Send` / `Call` walks with `TCB UnbindNotification` and `WriteRegisters`** (prefix `cgev2_`).
 
-* **`SnArmG2`**: S1aCGEV's `SnArmG` plus a `Thread` cap at `TCBUnbindNotification`; **`SnDecG2`**: `SnDecG` over `SnArmG2`; **`SnDecG.toG2`**.
-* **`syscall.decode_invocation.sendArmG2`**: the covered arms post `ArmTPost` (`sendArmG`; S1aCTcbUbV's `unbindN_armT`).
+* **`SnArmG2`**: S1aCGEV's `SnArmG` plus a `Thread` cap at `TCBUnbindNotification` / `TCBWriteRegisters`; **`SnDecG2`**: `SnDecG` over `SnArmG2`; **`SnDecG.toG2`**.
+* **`syscall.decode_invocation.sendArmG2`**: the covered arms post `ArmTPost` (`sendArmG`; S1aCTcbUbV's `unbindN_armT`; S1aCTcbWrV's `writeRegs_armT`).
 
 Named premises: [P] `P0.ArchTotal`. [S] `SnDecG2`. New file only.
 -/
 import Fl4ProofsA64.P1.S1aCGEV
 import Fl4ProofsA64.P1.S1aCTcbUbV
+import Fl4ProofsA64.P1.S1aCTcbWrV
 
 open Aeneas Aeneas.Std Result
 
@@ -18,9 +19,9 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {Cs OS Vc Uq Ub U Ac Pt Pp Tb Hr Te Kt : Set U64} {Lv Re bits KLv : U64 → Nat} {n : U64} {ia ie : Nat}
   {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
-/-- **The arms covered with `TCB UnbindNotification`** (module docstring). -/
+/-- **The arms covered with `TCB UnbindNotification` and `WriteRegisters`** (module docstring). -/
 def SnArmG2 (cap : capability.Cap) (lbl : U64) : Prop :=
-  SnArmG cap lbl ∨ ∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBUnbindNotification
+  SnArmG cap lbl ∨ ∃ t, cap = .Thread t ∧ (lbl = fl4_abi.label.TCBUnbindNotification ∨ lbl = fl4_abi.label.TCBWriteRegisters)
 
 variable (st) in
 /-- **The lookups' facts of the invoked cap** (`SnDecG` over `SnArmG2`). -/
@@ -48,8 +49,9 @@ theorem syscall.decode_invocation.sendArmG2 (hA : P0.ArchTotal ar) {s : S} {cap 
     (hc : SnArmG2 cap lbl) (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra
       ⦃ _ s' _ => ArmTPost st H Cs OS Vc Uq ia ie Ac s s' ⦄ := by
-  rcases hc with hc | ⟨t, rfl, hl⟩
+  rcases hc with hc | ⟨t, rfl, hl | hl⟩
   · exact syscall.decode_invocation.sendArmG hA I D P B Y hcap hks a hc len blk call don fp buf
   · exact syscall.decode_invocation.unbindN_armT hA I D P B Y hks hcap a hl len blk call don fp buf
+  · exact syscall.decode_invocation.writeRegs_armT hA I D P B Y hks hcap a hl len blk call don fp buf
 
 end Fl4ProofsA64.P1.W7.R.ST
