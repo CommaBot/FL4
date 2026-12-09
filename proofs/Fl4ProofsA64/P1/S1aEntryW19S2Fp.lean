@@ -142,7 +142,9 @@ theorem s2_bxi : BXI bst (H1).tcbs (bootCs 1) (H1).omega (H1) (H1).frame (H1).re
     simp at this
   have idT : bL.idleW S1 ∈ (H1).tcbs := q.idleT
   have B : BoundInv bst (H1).tcbs (H1).scs S2 := by
-    refine ⟨fun t ht h => ?_, fun t ht h => ?_, fun m => ?_, ?_, fun _ => ?_, ?_, fun t ht _ h0 => ?_⟩
+    refine
+      { q := fun t ht h => ?_, r := fun t ht h => ?_, act := fun m => ?_, idle := ?_, resume := fun _ => ?_, idleNB := ?_,
+        sact := fun t ht _ h0 => ?_ }
     · rw [inqA2 (ht)] at h; rw [scA2 (ht)]; exact hB.q t ht h
     · rw [inqA2 (ht)] at h; rw [scA2 (ht)]; exact hB.r t ht h
     · rw [act0] at m; exact absurd rfl (fun e : (0#u64 : U64) = 0#u64 => (hTP _ m).ne0 (by rfl))
@@ -203,16 +205,18 @@ theorem s2_bxi : BXI bst (H1).tcbs (bootCs 1) (H1).omega (H1) (H1).frame (H1).re
         obtain ⟨f3, f4, f5⟩ := hfix c hc
         exact hW.of_hdr f3 (by rw [show bL.rhead S2 c = bL.mem S2 (headA c) from rfl, f4]; exact hW.head_lt)
           (by rw [show bL.rtail S2 c = bL.mem S2 (tailA c) from rfl, f5]; exact hW.tail_lt)
-    refine ⟨hS.sub, hS.ks, hS.ksΩ, fun y hy h0 hne b hb => ?_, fun c hc => (hS.all c hc).of_wf (hfix c hc).1 (wf c hc),
-      fun c hc => by rw [show bL.rmax S2 c = bL.rmax S1 c from (hfix c hc).1]; exact hS.act c hc,
-      fun c hc h0 => hS.spor c hc (by
-        have hc' : c ∈ (H1).scs := hc
-        have e : bL.mem S2 (sporA c) = bL.mem S1 (sporA c) := scW_keep hc' (by simp [layout.sc.SPORADIC])
-        rw [← e]; exact h0), hS.spSg,
-      fun c hc h0 => hS.rep c hc (by
-        have hc' : c ∈ (H1).scs := hc
-        have e : bL.mem S2 (scReplyA c) = bL.mem S1 (scReplyA c) := scW_keep hc' (by simp [layout.sc.REPLY])
-        rwa [e] at h0), hS.repSg, hS.scKs⟩
+    refine
+      { sub := hS.sub, ks := hS.ks, ksΩ := hS.ksΩ, disj := fun y hy h0 hne b hb => ?_,
+        all := fun c hc => (hS.all c hc).of_wf (hfix c hc).1 (wf c hc),
+        act := fun c hc => by rw [show bL.rmax S2 c = bL.rmax S1 c from (hfix c hc).1]; exact hS.act c hc,
+        spor := fun c hc h0 => hS.spor c hc (by
+          have hc' : c ∈ (H1).scs := hc
+          have e : bL.mem S2 (sporA c) = bL.mem S1 (sporA c) := scW_keep hc' (by simp [layout.sc.SPORADIC])
+          rw [← e]; exact h0), spSg := hS.spSg,
+        rep := fun c hc h0 => hS.rep c hc (by
+          have hc' : c ∈ (H1).scs := hc
+          have e : bL.mem S2 (scReplyA c) = bL.mem S1 (scReplyA c) := scW_keep hc' (by simp [layout.sc.REPLY])
+          rwa [e] at h0), repSg := hS.repSg, scKs := hS.scKs }
     rw [scA2 (hy)] at h0 hne hb
     rw [cscW2] at hne ⊢
     have m := scMem y hy h0
@@ -239,8 +243,9 @@ theorem s2_dfb_lv : DFB bst (H1) (bootCs 1) (bL.curW S1) ∅ (fun _ => False) S1
     have : c.val < 1 := hc
     omega
   have l : LvF bst (H1).tcbs (bootCs 1) (H1).replies (H1).scs (H1).ntfns LvX.none S1 S2 := by
-    refine ⟨rfl, rfl, idleW2, fun c hc => ?_, fun y hy K hK _ => ?_, fun c hc o ho _ => ?_,
-      fun k hk => ?_, fun p hp => ?_⟩
+    refine
+      { ksb := rfl, cpu := rfl, idle := idleW2, hd := fun c hc => ?_, t := fun y hy K hK _ => ?_,
+        c := fun c hc o ho _ => ?_, n := fun k hk => ?_, r := fun p hp => ?_ }
     · rw [nodeAt21]
       exact node_keep (cs128 c hc) (by simp [layout.node.DEBUG_TCBS])
         fun _ => by simp [layout.node.DEBUG_TCBS]

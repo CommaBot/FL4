@@ -246,7 +246,7 @@ theorem syscall.decode_invocation.tmo_armIn (hA : P0.ArchTotal ar) {s : S} {t : 
   have J := J0.withVsZ z0
   have z := z0.withVsZ
   have place : S1aR2Place Pt Pp Tb Hr Te Lv bits (L.ksb s) :=
-    ⟨W.pools, W.tables, W.granules, W.high, W.stage2⟩
+    { pools := W.pools, tables := W.tables, granules := W.granules, high := W.high, stage2 := W.stage2 }
   have ptKs := hks.ptAsWG R.footprint B.ly.ksw (R.footprint.fit I.del.heap)
   have ht := D.cap.2.1 t rfl
   have entry : ((S1aTcbKeep st H OS Pt Pp Tb Hr Te Kt Lv Re bits hPl.ipa s s ∧ S1aKtUt st OS Kt s) ∧
