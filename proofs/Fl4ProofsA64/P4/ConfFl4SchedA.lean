@@ -38,8 +38,7 @@ theorem cfl4_fires_cases {Z : Type} [StateExt Z] {s t : State Z} (h : cfl4_NoBou
     t = s ∨ t = { s with reprogramTimer := true } := by
   induction hf with
   | refl => exact Or.inl rfl
-  | tail _ hstep ih =>
-    rename_i m _
+  | @tail m c _ hstep ih =>
     obtain ⟨σ1, h1, rfl⟩ := hstep
     have hkm : ∀ t tc, m.kheap t = some (.tcb tc) → tc.tcbBoundNotification = none := by
       intro t tc ht
