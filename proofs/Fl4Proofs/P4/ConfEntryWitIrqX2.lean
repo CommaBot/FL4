@@ -365,8 +365,7 @@ macro_rules | `(tactic| rlt_leaf) => `(tactic| exact Rlt.fail')
 macro_rules | `(tactic| rlt_leaf) => `(tactic| exact Rlt.getsThe_r _ (by rinv))
 macro_rules | `(tactic| rlt_leaf) => `(tactic| exact Rlt.while_r _ (fun _ => by rinv) (fun _ => by rlt_loop_body) _)
 /-- Prove `Rlt m` for a program built from the leaves (unfold the definitions first). -/
-macro "rlt" : tactic => `(tactic| repeat' (first | rlt_leaf | refine Rlt.bind' ?_ ?_ | refine Rlt.ite' _ ?_ ?_ |
-  refine Rlt.when' _ ?_ | exact Rlt.pure' _ | intro _))
+macro "rlt" : tactic => `(tactic| repeat' (first | rlt_leaf | refine Rlt.bind' ?_ ?_ | refine Rlt.ite' _ ?_ ?_ | refine Rlt.when' _ ?_ | exact Rlt.pure' _ | intro _))
 macro_rules | `(tactic| rlt_loop_body) => `(tactic| rlt)
 
 end
