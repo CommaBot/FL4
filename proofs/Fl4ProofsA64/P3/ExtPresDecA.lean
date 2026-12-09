@@ -38,7 +38,7 @@ theorem epd_badgeUpdate (w : Badge) {c : Cap} (h : ¬ IsExtCap c) : ¬ IsExtCap 
 theorem epd_archUpdate (p : Bool) (w : Data) {a : ArchCap} (h : ¬ IsExtCap (.archObjectCap a)) :
     ¬ IsExtCap (archUpdateCapData p w a) := by
   unfold archUpdateCapData
-  split <;> first | exact h | (intro h'; exact h')
+  split_ifs <;> first | exact h | (intro h'; exact h')
 
 theorem epd_updateCapData (p : Bool) (w : Data) {c : Cap} (h : ¬ IsExtCap c) : ¬ IsExtCap (updateCapData p w c) := by
   unfold updateCapData
@@ -47,7 +47,7 @@ theorem epd_updateCapData (p : Bool) (w : Data) {c : Cap} (h : ¬ IsExtCap c) : 
   · intro h'; exact h'
   · exact epd_badgeUpdate w h
   · intro h'; exact h'
-  · intro h'; exact h'
+  · split <;> split <;> split_ifs <;> exact fun h' => h'
   · cases c with
     | archObjectCap a => exact epd_archUpdate p w h
     | _ => exact absurd ‹isArchCap _ = true› (by simp [isArchCap])
@@ -76,7 +76,7 @@ theorem epd_decodeCnode (label : Data) (args : List Data) (cap : Cap) (excaps : 
     HE epc_CnodeOk (decodeCnodeInvocation (Z := Unit) label args cap excaps) := by
   unfold decodeCnodeInvocation
   hs; hs; hs; hs; hs; hs
-  refine HE.ite' ?_ (HE.ite' ?_ (HE.ite' ?_ (HE.ite' ?_ (HE.throw _))))
+  refine HE.ite' ?_ (HE.ite' ?_ (HE.ite' ?_ (HE.ite' ?_ (HE.ite' ?_ (HE.throw _)))))
   · hs; hs; hs; hs; hs; hs
     refine HE.bind (HE.lift (getCap_noExt _)) (fun srcCap hc => ?_)
     hs; hs
