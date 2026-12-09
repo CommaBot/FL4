@@ -157,7 +157,7 @@ theorem epd_dataToObjType (type : Data) (h : epd_TypeOff type) :
       subst e
       unfold archDataToObjType at hm
       split_ifs at hm <;> first | omega | simp at hm
-    cases tp <;> first | exact absurd rfl key | (unfold archDataToObjType at hm; split_ifs at hm <;> simp at hm) | simp [epr_OffExt]
+    cases tp <;> first | exact absurd rfl key | (show True; trivial) | (exfalso; unfold archDataToObjType at hm; split_ifs at hm <;> simp at hm)
 
 theorem epd_fl4DataToObjType (type : Data) (h : epd_TypeOff type) :
     HE epr_OffExt (fl4DataToObjType (Z := Unit) type) := by
@@ -179,7 +179,10 @@ theorem epd_decodeUntyped (label : Data) (args : List Data) (slot : CslotPtr) (c
   obtain ⟨ptr, isDev⟩ := r
   dsimp only
   hs
-  exact HE.pure (Q := epr_OffInv) (fun _ _ _ _ _ _ _ _ e => by cases e; exact hnt)
+  refine HE.pure ?_
+  intro _ _ _ _ nt _ _ _ e
+  cases e
+  exact hnt
 
 theorem epd_decodeUntypedVirt (label : Data) (args : List Data) (slot : CslotPtr) (cap : Cap) (excaps : List Cap)
     (h : epd_TypeOff (the args[0]?)) :
