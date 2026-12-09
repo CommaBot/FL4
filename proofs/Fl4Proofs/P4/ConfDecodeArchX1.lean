@@ -151,8 +151,8 @@ theorem xda_low (base : Asid) : (base ||| 1) ≠ 0 ∧ asidHighBitsOf (base ||| 
     unfold asidHighBitsOf
     rw [e]
 
-theorem decodeAsidPool_sim (aag : PASX L) {s t : State DetExt} (hp : PasRefined aag s) (hI : ReadsEquivX aag s t)
-    (hA : AffectsEquivX aag aag.subject s t) (label : Data) (args : List Data) (xs : CapRef) (cte : CslotPtr) {p : ObjRef}
+theorem decodeAsidPool_sim (aag : PASX L) {l : L} {s t : State DetExt} (hp : PasRefined aag s) (hI : ReadsEquivX aag s t)
+    (hA : AffectsEquivX aag l s t) (label : Data) (args : List Data) (xs : CapRef) (cte : CslotPtr) {p : ObjRef}
     {base : Asid} (ex : List (Cap × CslotPtr)) (hown : aag.objAbs cte.1 = aag.subject)
     (hcs : capsOfState s cte = some (.archObjectCap (.asidPoolCap p base))) :
     NdSimE (archDecodeInvocation label args xs cte (.asidPoolCap p base) ex : SEMonad DetExt ArchInvocation) s t := by
