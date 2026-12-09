@@ -3714,3 +3714,6 @@ import Fl4Proofs.P4.ConfEntryWitIrqX6
 import Fl4Proofs.P4.ConfEntryFinIdleX
 import Fl4Proofs.P4.ConfEntryFinIdleRtX
 import Fl4Proofs.P4.ConfEntryUserExcX
+import Fl4Proofs.P4.ConfEntryFaultPreX
+import Fl4Proofs.P4.ConfEntryVmFaultX
+import Fl4Proofs.P4.ConfEntryUnknownX
