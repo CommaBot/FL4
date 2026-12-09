@@ -3225,6 +3225,7 @@ import Fl4ProofsA64.P3.ExtPresArchA
 import Fl4ProofsA64.P4.ConfEntryIrqA
 import Fl4ProofsA64.P4.ConfEntryWitSA
 import Fl4ProofsA64.P4.ConfEntryRunExitA
+import Fl4ProofsA64.P4.ConfEntryRunVppiA
 import Fl4ProofsA64.P1.S1aEntryStagesB
 import Fl4ProofsA64.P1.S1aEntryTop
 import Fl4ProofsA64.P1.S1aEntryWit
