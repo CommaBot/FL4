@@ -9,12 +9,13 @@ P1 (aarch64, A64-P1 Wave-23 slot 3, part 1): **the entry prefix keeps the invoke
 * **`SnDecMin G`** (the minimal decode premise over a label gate), `SnDecC'.toMin` / `SnDecC3'.toMin` (it is weaker), `SnDecMin.toC'` / `.toC3'` (it implies them
   at a chain state), and the entry siblings **`sendC.entM`**, **`sendC3.entM`**, **`callC3.entM`**.
 * What `SnDecMin` still carries (no chain source): `DecRest` = `csc/hcsc/run/act/cb/nvm` (no chain field states the current thread's run state), `rv` [J],
-  `cap`/`extra` (`CapOK`: an SC cap's `scTcbA p ≠ idleW` and the write-stability of `extra` have no chain fact), (`SysPlace.{src,slotw,ext}` are now theorems: `SysPlace.ofLookups` from the lookup equations, `Pz.ty`, `D.ch.sys`, `D.ch.ts` and `DecRest.cb.mem`). `SysPlace.ty` is NOT derivable from `DelIn.ty` (`Ty` is an opaque chain parameter, `VsTy ∧ S2Ty` at the entries) but is carried from `Pz`.
+  `extra` (the write-stability of the extra caps' `CapOK` needs a base lemma that no `OS` slot word is a node word: W24). Now theorems: `cap` (`CapOK.ofSlot`: `BlkOK`'s `TSc`, `SysL.ci`), `SysPlace.{src,slotw,ext}` are now theorems: `SysPlace.ofLookups` from the lookup equations, `Pz.ty`, `D.ch.sys`, `D.ch.ts` and `DecRest.cb.mem`). `SysPlace.ty` is NOT derivable from `DelIn.ty` (`Ty` is an opaque chain parameter, `VsTy ∧ S2Ty` at the entries) but is carried from `Pz`.
 
 Named premises: [P] `P0.ArchTotal` only. No new premise. New file only.
 -/
 import Fl4ProofsA64.P1.S1aCnNiOfCt3
 import Fl4ProofsA64.P1.S1aSysPlaceLk
+import Fl4ProofsA64.P1.S1aCapOkLk
 
 open Aeneas Aeneas.Std Result
 
@@ -60,12 +61,11 @@ theorem syscall.prefix.addPlace (hA : P0.ArchTotal ar) {s : S} (a : A) {Q Q' : S
 
 variable (st) in
 /-- **`DecPre` without `bxi` and `user`** (both are theorems at a chain state: `BlkOK.bxi D.ch.blk`, `UserOK.ksb`). [J] `rv`; the rest are the
-current-thread facts no chain field states (`csc/hcsc/run/act/cb/nvm`) and the `CapOK` facts (`cap`, `extra`: an SC cap's `scTcbA p ≠ idleW`
-has no chain source). -/
+current-thread facts no chain field states (`csc/hcsc/run/act/cb/nvm`) and `extra` (the write-stability of the extra caps' `CapOK`: no
+base lemma that no `OS` slot word is a node word; W24); `cap` is `CapOK.ofSlot`. -/
 structure DecRest (T : Set U64) (Rp Scs Nt : Set U64) (H : Heap) (Ac : Set U64) (s : S) (cap : capability.Cap)
     (extra : Aeneas.Std.Array obj.Slot 3#usize) : Prop where
   csc : L.cscW s ∈ Ac
-  cap : CapOK st T Rp Scs Nt H s cap
   extra : ∀ s', WritesIn st s s' (NodeW st s) → ∀ sl ∈ extra.val, sl ≠ 0#u64 →
     obj.Slot.cap st sl s' ⦃ c => CapOK st T Rp Scs Nt H s' c ⦄
   run : Runnable (L.mem s (stA (L.curW s)))
@@ -89,7 +89,7 @@ def SnDecMin (G : capability.Cap → U64 → Prop) (H : Heap) (Ac : Set U64) (s 
 theorem SnDecC'.toMin {U : Set U64} {s : S} {cptr : U64} (h : SnDecC' st H Cs OS U Ac s cptr) : SnDecMin st SnArmC H Ac s cptr := by
   intro r1 cap buf info e er ec ei eb ee
   obtain ⟨g, d, -⟩ := h r1 cap buf info e er ec ei eb ee
-  exact ⟨g, { csc := d.csc, cap := d.cap, extra := d.extra, run := d.run, act := d.act, hcsc := d.hcsc,
+  exact ⟨g, { csc := d.csc, extra := d.extra, run := d.run, act := d.act, hcsc := d.hcsc,
               cb := d.cb, rv := d.rv, nvm := d.nvm }⟩
 
 /-- **`SnDecMin SnArmC` gives `SnDecC'`** at a chain state with the carried `SysPlace` and `UserOK`. -/
@@ -99,7 +99,8 @@ theorem SnDecMin.toC' {s : S} {cptr : U64}
     (h : SnDecMin st SnArmC H Ac s cptr) : SnDecC' st H Cs OS U Ac s cptr := by
   intro r1 cap buf info e er ec ei eb ee
   obtain ⟨g, d⟩ := h r1 cap buf info e er ec ei eb ee
-  exact ⟨g, { bxi := BlkOK.bxi D.ch.blk, csc := d.csc, cap := d.cap, extra := d.extra, run := d.run, act := d.act,
+  exact ⟨g, { bxi := BlkOK.bxi D.ch.blk, csc := d.csc,
+              cap := CapOK.ofSlot (SysPlace.ofLookups Pz Pz.ty D.ch.sys D.ch.ts d.cb.mem er ee).src Pz.ty D.ch.sys D.ch.blk ec, extra := d.extra, run := d.run, act := d.act,
               hcsc := d.hcsc, cb := d.cb, user := hU, rv := d.rv, nvm := d.nvm },
     SysPlace.ofLookups Pz Pz.ty D.ch.sys D.ch.ts d.cb.mem er ee⟩
 
@@ -122,7 +123,7 @@ theorem SnDecC3'.toMin {U : Set U64} {s : S} {cptr : U64} (h : SnDecC3' st H Cs 
     SnDecMin st SnArmC3 H Ac s cptr := by
   intro r1 cap buf info e er ec ei eb ee
   obtain ⟨g, d, -⟩ := h r1 cap buf info e er ec ei eb ee
-  exact ⟨g, { csc := d.csc, cap := d.cap, extra := d.extra, run := d.run, act := d.act, hcsc := d.hcsc,
+  exact ⟨g, { csc := d.csc, extra := d.extra, run := d.run, act := d.act, hcsc := d.hcsc,
               cb := d.cb, rv := d.rv, nvm := d.nvm }⟩
 
 /-- **`SnDecMin SnArmC3` gives `SnDecC3'`** at a chain state with the carried `SysPlace` and `UserOK`. -/
@@ -132,7 +133,8 @@ theorem SnDecMin.toC3' {s : S} {cptr : U64}
     (h : SnDecMin st SnArmC3 H Ac s cptr) : SnDecC3' st H Cs OS U Ac s cptr := by
   intro r1 cap buf info e er ec ei eb ee
   obtain ⟨g, d⟩ := h r1 cap buf info e er ec ei eb ee
-  exact ⟨g, { bxi := BlkOK.bxi D.ch.blk, csc := d.csc, cap := d.cap, extra := d.extra, run := d.run, act := d.act,
+  exact ⟨g, { bxi := BlkOK.bxi D.ch.blk, csc := d.csc,
+              cap := CapOK.ofSlot (SysPlace.ofLookups Pz Pz.ty D.ch.sys D.ch.ts d.cb.mem er ee).src Pz.ty D.ch.sys D.ch.blk ec, extra := d.extra, run := d.run, act := d.act,
               hcsc := d.hcsc, cb := d.cb, user := hU, rv := d.rv, nvm := d.nvm },
     SysPlace.ofLookups Pz Pz.ty D.ch.sys D.ch.ts d.cb.mem er ee⟩
 
