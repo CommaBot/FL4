@@ -179,7 +179,7 @@ theorem JSyscallA.setSpaceA [PlainStore st]
     exact tcbInsKA_selfA hk (by
       rcases hfhK with h | ⟨ep, b0, b1, b2, b3, b4, h, -⟩
       · exact absurd h hn
-      · rw [h]; exact RootDerivA.of_no (NoRootKindA.of_ne (fun _ _ _ h => by cases h) (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)) (NoPtKindA.of_ne (fun _ _ _ _ h => by cases h))) (fun _ => hfhK)
+      · rw [h]; exact RootDerivA.of_no (NoRootKindA.of_ne (fun _ _ _ h => by cases h) (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)) (NoPtKindA.of_ne (fun _ _ _ _ h => by cases h))) (fun _ => hfhK) (fun _ => hfhv)
   have hncf : capA st s fs ≠ .Null → TcbK (capA st s fs) ∧ CapRt.EncWf (capA st s fs) := fun hn =>
     ⟨(hKf hn).kind, capEnc_ofA s fs rfl⟩
   -- the three steps
@@ -219,7 +219,7 @@ theorem JSyscallA.setSpaceA [PlainStore st]
     (src := vs) (i := 1) hA hPl P hCs I R0' hthT (by simp [layout.tcb.SLOT_VTABLE]) (by decide) (by decide)
     (by decide) hidles (tcbSlotRootA t _ 1 (by simp [layout.tcb.SLOT_VTABLE]) (by decide)) hAκ hκ (ps := psv)
     hCv hκv hv0 hvOS hslot (nev 1 (by decide)) (neI 1 (by decide)) (c0 := vcap)
-    (fun h => by rw [h]; rfl) (fun _ => tcbInsKA_selfA hvk (rootDerivA_of_derive (hvdr s)) (fun h => absurd h (by decide)))
+    (fun h => by rw [h]; rfl) (fun _ => tcbInsKA_selfA hvk (rootDerivA_of_derive (hvdr s)) (fun h => absurd h (by decide)) (fun h => absurd h (by decide)))
     (fun _ s' => Or.inl (hvdr s')) (fun _ => ⟨hvk, capEnc_ofA s vs hvc⟩)
     (chgZ_keepA ((hch3 vs hvOS (nev 3 (by decide))).trans (hch0 vs hvOS (nev 0 (by decide))))
       (Or.inl ((hcapK vs hvOS).trans hvc)))

@@ -23,6 +23,7 @@ Not here: `IrqPlatA` (dedupe / F1 change it), `PollAgreeA` and `HPreEnvA` (dedup
 Named premises: [P] `OpaqueWA`. New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.Stage3SysSendA
+import Fl4ProofsA64.P3.VcpuPremisesA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Wit2
@@ -296,6 +297,16 @@ theorem ar1_finPlat (O : OpaqueWA) : FinPlatA AR1 (fun (_ : WA) (_ : HwRootA) =>
   toUs := ar1_toUs O
   hmax := O.max
   htu := ar1_ticksToUs
+  vcpuPlat := { midr := fun _ => rfl, vtr := fun _ => rfl, gic := fun _ => ⟨0#u64, rfl, by rw [O.v2]; decide⟩ }
+  vcpuKeeps :=
+    { vcpu_flush := by intros; exact (WP.spec_ok _).2 trivial
+      vcpu_flush_state := by intros; exact (WP.spec_ok _).2 trivial
+      fpu_flush := by intros; exact (WP.spec_ok _).2 trivial
+      fpu_release := by intros; exact (WP.spec_ok _).2 trivial
+      mask_irq := by intros; exact (WP.spec_ok _).2 trivial }
+  vcpuVmRoot := fun {S} st _ =>
+    { set_vm_root := fun s a h t _ =>
+        WP.spec_mono (vspace.set_vm_root.same ar1_total s a t) fun r e => ⟨e, h, trivial⟩ }
 
 /-- **`FaultEnvA` at the model arch**, over any store and ghost sets whose cores are in range. -/
 theorem ar1_faultEnv {S : Type} {st : machine.Store S} [LawfulStore st] (O : OpaqueWA) (Z : XSetsA)
