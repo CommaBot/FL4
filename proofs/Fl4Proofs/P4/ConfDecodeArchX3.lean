@@ -4,7 +4,7 @@ P4 (DESIGN.md §9), x86_64 confidentiality **X-C2e decode, the paging-structure 
 
 PT / PD / PDPT map decode takes the PML4 cap's address space (`xda_root`), walks to the slot and reads the entry (the subject's tables).
 Their unmap decode asks `isFinalCap`, a scan of **every** slot: **[S] `FinalAgree`** (finality of a cap held in a readable slot is the same
-in both runs, as for the TCB decoders). `archDecodeInvocation_sim` covers every `ArchCap`: VCPU and EPT caps fail in the model, PML4 and TDX
+in both runs, as for the TCB decoders), asked only for those three unmap invocations (`UnmapDecode`). `archDecodeInvocation_sim` covers every `ArchCap`: VCPU and EPT caps fail in the model, PML4 and TDX
 control caps throw. Premises: `PasRefined` in both runs, `RootAlignedA`, `VsAligned`, the invoked cap held in a subject slot, extra caps
 held (`HeldEx`), [S] `FinalAgree`, [S] the user PML4 index of a mapped frame cap. No [J]/[P]/[W].
 -/
@@ -36,7 +36,8 @@ theorem xda_final (aag : PASX L) {s t : State DetExt} (hfin : FinalAgree aag s t
   exact NdSimE.returnOk _ s t
 
 theorem decodePageTableInvocation_sim (aag : PASX L) {l : L} {s t : State DetExt} (hp : PasRefined aag s) (hra : RootAlignedA s)
-    (hal : VsAligned s) (hI : ReadsEquivX aag s t) (hA : AffectsEquivX aag l s t) (hfin : FinalAgree aag s t) (label : Data)
+    (hal : VsAligned s) (hI : ReadsEquivX aag s t) (hA : AffectsEquivX aag l s t) (label : Data)
+    (hfin : invocationType label = .archInvocationLabel .x64PageTableUnmap → FinalAgree aag s t)
     (args : List Data) {cte : CslotPtr} (cap : ArchCap) {ex : List (Cap × CslotPtr)} (hex : HeldEx aag s ex)
     (hown : aag.objAbs cte.1 = aag.subject) (hcs : capsOfState s cte = some (.archObjectCap cap)) :
     NdSimE (decodePageTableInvocation label args cte cap ex : SEMonad DetExt ArchInvocation) s t := by
@@ -44,7 +45,7 @@ theorem decodePageTableInvocation_sim (aag : PASX L) {l : L} {s t : State DetExt
   cases cap with
   | pageTableCap p md =>
     refine NdSimE.ite (fun _ => NdSimE.ite (fun hbig => ?_) (fun _ => NdSimE.throwError _ s t)) (fun _ =>
-      NdSimE.ite (fun _ => xda_final aag hfin hown hcs _) (fun _ => NdSimE.throwError _ s t))
+      NdSimE.ite (fun hl => xda_final aag (hfin hl) hown hcs _) (fun _ => NdSimE.throwError _ s t))
     have m0 : (the ex[0]? : Cap × CslotPtr) ∈ ex := the_getElem_mem ex 0 hbig.2
     dsimp only
     xnd_when
@@ -74,7 +75,8 @@ theorem decodePageTableInvocation_sim (aag : PASX L) {l : L} {s t : State DetExt
   | _ => exact NdSimE.liftE (NdSim.fail s t)
 
 theorem decodePageDirectoryInvocation_sim (aag : PASX L) {l : L} {s t : State DetExt} (hp : PasRefined aag s) (hra : RootAlignedA s)
-    (hal : VsAligned s) (hI : ReadsEquivX aag s t) (hA : AffectsEquivX aag l s t) (hfin : FinalAgree aag s t) (label : Data)
+    (hal : VsAligned s) (hI : ReadsEquivX aag s t) (hA : AffectsEquivX aag l s t) (label : Data)
+    (hfin : invocationType label = .archInvocationLabel .x64PageDirectoryUnmap → FinalAgree aag s t)
     (args : List Data) {cte : CslotPtr} (cap : ArchCap) {ex : List (Cap × CslotPtr)} (hex : HeldEx aag s ex)
     (hown : aag.objAbs cte.1 = aag.subject) (hcs : capsOfState s cte = some (.archObjectCap cap)) :
     NdSimE (decodePageDirectoryInvocation label args cte cap ex : SEMonad DetExt ArchInvocation) s t := by
@@ -82,7 +84,7 @@ theorem decodePageDirectoryInvocation_sim (aag : PASX L) {l : L} {s t : State De
   cases cap with
   | pageDirectoryCap p md =>
     refine NdSimE.ite (fun _ => NdSimE.ite (fun hbig => ?_) (fun _ => NdSimE.throwError _ s t)) (fun _ =>
-      NdSimE.ite (fun _ => xda_final aag hfin hown hcs _) (fun _ => NdSimE.throwError _ s t))
+      NdSimE.ite (fun hl => xda_final aag (hfin hl) hown hcs _) (fun _ => NdSimE.throwError _ s t))
     have m0 : (the ex[0]? : Cap × CslotPtr) ∈ ex := the_getElem_mem ex 0 hbig.2
     dsimp only
     xnd_when
@@ -112,7 +114,8 @@ theorem decodePageDirectoryInvocation_sim (aag : PASX L) {l : L} {s t : State De
   | _ => exact NdSimE.liftE (NdSim.fail s t)
 
 theorem decodePdptInvocation_sim (aag : PASX L) {l : L} {s t : State DetExt} (hp : PasRefined aag s) (hra : RootAlignedA s)
-    (hI : ReadsEquivX aag s t) (hA : AffectsEquivX aag l s t) (hfin : FinalAgree aag s t) (label : Data)
+    (hI : ReadsEquivX aag s t) (hA : AffectsEquivX aag l s t) (label : Data)
+    (hfin : invocationType label = .archInvocationLabel .x64PDPTUnmap → FinalAgree aag s t)
     (args : List Data) {cte : CslotPtr} (cap : ArchCap) {ex : List (Cap × CslotPtr)} (hex : HeldEx aag s ex)
     (hown : aag.objAbs cte.1 = aag.subject) (hcs : capsOfState s cte = some (.archObjectCap cap)) :
     NdSimE (decodePdptInvocation label args cte cap ex : SEMonad DetExt ArchInvocation) s t := by
@@ -120,7 +123,7 @@ theorem decodePdptInvocation_sim (aag : PASX L) {l : L} {s t : State DetExt} (hp
   cases cap with
   | pdPointerTableCap p md =>
     refine NdSimE.ite (fun _ => NdSimE.ite (fun hbig => ?_) (fun _ => NdSimE.throwError _ s t)) (fun _ =>
-      NdSimE.ite (fun _ => xda_final aag hfin hown hcs _) (fun _ => NdSimE.throwError _ s t))
+      NdSimE.ite (fun hl => xda_final aag (hfin hl) hown hcs _) (fun _ => NdSimE.throwError _ s t))
     have m0 : (the ex[0]? : Cap × CslotPtr) ∈ ex := the_getElem_mem ex 0 hbig.2
     dsimp only
     xnd_when
@@ -146,18 +149,25 @@ theorem decodePdptInvocation_sim (aag : PASX L) {l : L} {s t : State DetExt} (hp
       exact NdSimE.returnOk _ s t
   | _ => exact NdSimE.liftE (NdSim.fail s t)
 
+/-- The arch decodes that ask `isFinalCap`: the unmap invocations of the three paging structures. -/
+def UnmapDecode (label : Data) : ArchCap → Prop
+  | .pageTableCap _ _ => invocationType label = .archInvocationLabel .x64PageTableUnmap
+  | .pageDirectoryCap _ _ => invocationType label = .archInvocationLabel .x64PageDirectoryUnmap
+  | .pdPointerTableCap _ _ => invocationType label = .archInvocationLabel .x64PDPTUnmap
+  | _ => False
+
 /-- **`arch_decode_invocation_reads_respects`**. -/
 theorem archDecodeInvocation_sim (aag : PASX L) {l : L} {s t : State DetExt} (hp : PasRefined aag s) (hpt : PasRefined aag t)
     (hra : RootAlignedA s) (hal : VsAligned s) (hI : ReadsEquivX aag s t) (hA : AffectsEquivX aag l s t)
-    (hfin : FinalAgree aag s t) (label : Data) (args : List Data) (xs : CapRef) {cte : CslotPtr} (cap : ArchCap)
+    (label : Data) (args : List Data) (xs : CapRef) {cte : CslotPtr} (cap : ArchCap) (hfin : UnmapDecode label cap → FinalAgree aag s t)
     {ex : List (Cap × CslotPtr)} (hex : HeldEx aag s ex) (hown : aag.objAbs cte.1 = aag.subject)
     (hcs : capsOfState s cte = some (.archObjectCap cap))
     (hvu : ∀ a v, pageMapped cap = some (a, v) → UserPml4 (ucast 9 (getPml4Index v))) :
     NdSimE (archDecodeInvocation label args xs cte cap ex : SEMonad DetExt ArchInvocation) s t := by
   cases cap with
-  | pdPointerTableCap p md => exact decodePdptInvocation_sim aag hp hra hI hA hfin label args _ hex hown hcs
-  | pageDirectoryCap p md => exact decodePageDirectoryInvocation_sim aag hp hra hal hI hA hfin label args _ hex hown hcs
-  | pageTableCap p md => exact decodePageTableInvocation_sim aag hp hra hal hI hA hfin label args _ hex hown hcs
+  | pdPointerTableCap p md => exact decodePdptInvocation_sim aag hp hra hI hA label hfin args _ hex hown hcs
+  | pageDirectoryCap p md => exact decodePageDirectoryInvocation_sim aag hp hra hal hI hA label hfin args _ hex hown hcs
+  | pageTableCap p md => exact decodePageTableInvocation_sim aag hp hra hal hI hA label hfin args _ hex hown hcs
   | pageCap d b R mt sz md => exact decodePageInvocation_sim aag hp hra hal hI hA label args cte _ hex hvu
   | asidControlCap => exact decodeAsidControl_sim aag l hp hpt hI hA label args xs cte hown hcs hex
   | asidPoolCap p base => exact decodeAsidPool_sim aag hp hI hA label args xs cte ex hown hcs
