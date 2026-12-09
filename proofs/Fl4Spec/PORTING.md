@@ -453,7 +453,7 @@ details.
   reprogram flag. l4v has no such timers. The timer tree is not modelled (as
   for `TCBSetTimer`), so `fl4Awaken` is nondeterministic: any finite
   sequence (`fl4TimerFires`) of fired timers (`fl4TimerFire`: no signal or
-  one l4v `send_signal` (`fl4TimerSignal`), then `reprogram_timer := true`).
+  one l4v `send_signal` (`fl4TimerSignal`) to the bound notification of some thread, then `reprogram_timer := true`).
   It does not fail. `Ext/Entry`'s `fl4CallKernel` runs it before `schedule`.
 - **`Ext/Entry`: the kernel entry with FL4's dispatcher.**
   `fl4HandleEvent rep` is `handle_event` (Syscall_A) with
