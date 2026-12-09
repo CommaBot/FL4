@@ -3228,5 +3228,6 @@ import Fl4ProofsA64.P1.S1aEntryTop
 import Fl4ProofsA64.P1.S1aEntryRpWK
 import Fl4ProofsA64.P1.S1aEntryRpWVA
 import Fl4ProofsA64.P1.S1aEntryRpWVC
+import Fl4ProofsA64.P1.S1aEntryRpWVD
 import Fl4ProofsA64.P1.S1aEntryWit
 import Fl4ProofsA64.P3.ExtPresDecArchA
