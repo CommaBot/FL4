@@ -1,7 +1,7 @@
 /-
 P4 (DESIGN.md §9), x86_64 confidentiality **X-C2b, the deletion premise bundle is satisfiable**: `RdCtxX` holds for the witness policy
-`wAagSX` with the loop invariant `xwd_K` (every slot holds a null cap or the untyped cap `xwu_cap`, the running context is `xwp_s1`).
-Scope: under `xwd_K` the finaliser returns null and no state is changed by it, so the clauses about Zombies (`good` of a `reduceZombie`
+`wAagSX` with the loop invariant `xwdel_K` (every slot holds a null cap or the untyped cap `xwu_cap`, the running context is `xwp_s1`).
+Scope: under `xwdel_K` the finaliser returns null and no state is changed by it, so the clauses about Zombies (`good` of a `reduceZombie`
 call, `setCap`) and about the object finalisers' premises (`pre`, `irq`) hold because their guards are false; they are **not**
 witnessed. No [J]/[P]/[W].
 -/
@@ -19,12 +19,12 @@ open Classical
 noncomputable section
 
 /-- A cap with nothing to finalise. -/
-def XwdQuiet (c : Cap) : Prop := c = .nullCap ∨ c = xwu_cap
+def XwdelQuiet (c : Cap) : Prop := c = .nullCap ∨ c = xwu_cap
 
 /-- The loop invariant of the witness. -/
-def xwd_K (σ : State DetExt) : Prop := (∀ slot cap, capsOfState σ slot = some cap → XwdQuiet cap) ∧ σ.curSc = xwp_s1
+def xwdel_K (σ : State DetExt) : Prop := (∀ slot cap, capsOfState σ slot = some cap → XwdelQuiet cap) ∧ σ.curSc = xwp_s1
 
-theorem xwd_notFinal {c : Cap} (h : XwdQuiet c) (σ : State DetExt) : ¬ isFinalCap' c σ := by
+theorem xwdel_notFinal {c : Cap} (h : XwdelQuiet c) (σ : State DetExt) : ¬ isFinalCap' c σ := by
   rintro ⟨cref, e⟩
   have hc : cref ∈ ({cref} : Set CslotPtr) := rfl
   rw [← e] at hc
@@ -33,12 +33,12 @@ theorem xwd_notFinal {c : Cap} (h : XwdQuiet c) (σ : State DetExt) : ¬ isFinal
     rcases h with rfl | rfl <;> simp [xwu_cap, genObjRefs, objRefs, capIrqs, capIrqOpt, archGenRefs, archCapSetMap]
   exact ne (by rw [z, Set.empty_inter])
 
-theorem xwd_finalise {c : Cap} (h : XwdQuiet c) (f : Bool) {σ : State DetExt} {x : (Cap × Cap) × State DetExt}
+theorem xwdel_finalise {c : Cap} (h : XwdelQuiet c) (f : Bool) {σ : State DetExt} {x : (Cap × Cap) × State DetExt}
     (hx : x ∈ ((finaliseCap c f : SMonad DetExt (Cap × Cap)) σ).1) : x = ((.nullCap, .nullCap), σ) := by
   rcases h with rfl | rfl <;> exact pure_mem hx
 
-theorem xwd_emptySlot {σ : State DetExt} (hk : xwd_K σ) {slot : CslotPtr} {x : Unit × State DetExt}
-    (h : x ∈ ((emptySlot slot .nullCap : SMonad DetExt Unit) σ).1) : xwd_K x.2 := by
+theorem xwdel_emptySlot {σ : State DetExt} (hk : xwdel_K σ) {slot : CslotPtr} {x : Unit × State DetExt}
+    (h : x ∈ ((emptySlot slot .nullCap : SMonad DetExt Unit) σ).1) : xwdel_K x.2 := by
   obtain ⟨cap, -, h'⟩ := emptySlot_decomp h
   rcases h' with ⟨-, e⟩ | ⟨-, s2, h2, hz⟩
   · rw [e]; exact hk
@@ -58,8 +58,8 @@ theorem xwd_emptySlot {σ : State DetExt} (hk : xwd_K σ) {slot : CslotPtr} {x :
       rw [show σ.kheap p = some ko from hko]; exact hold
   · exact hk.1 ptr c hc
 
-/-- A `finaliseSlot` call under `xwd_K` returns "removable" and changes nothing. -/
-theorem xwd_finSlot {σ : State DetExt} (hk : xwd_K σ) {slot : CslotPtr} {ex : Bool} {y : Except Unit (Bool × Cap) × State DetExt}
+/-- A `finaliseSlot` call under `xwdel_K` returns "removable" and changes nothing. -/
+theorem xwdel_finSlot {σ : State DetExt} (hk : xwdel_K σ) {slot : CslotPtr} {ex : Bool} {y : Except Unit (Bool × Cap) × State DetExt}
     (hy : y ∈ ((recDel (.finaliseSlotCall slot ex)).run σ).1) : y = (.ok (true, .nullCap), σ) := by
   have h := (lfp_unfoldX (fun r c => recDelF r c) (fun f g h i s => recDelF_mono h i s) (.finaliseSlotCall slot ex) σ).1 hy
   change y ∈ ((recDelF recDel (.finaliseSlotCall slot ex)).run σ).1 at h
@@ -80,20 +80,20 @@ theorem xwd_finSlot {σ : State DetExt} (hk : xwd_K σ) {slot : CslotPtr} {ex : 
   rcases bindE_mem hx2 with ⟨res, s3, h3, hx3⟩ | ⟨e, s3, h3, -⟩
   swap
   · exact (liftE_err h3).elim
-  obtain ⟨er, es3⟩ := Prod.mk.inj (xwd_finalise q _ (liftE_okD h3))
+  obtain ⟨er, es3⟩ := Prod.mk.inj (xwdel_finalise q _ (liftE_okD h3))
   rw [er, es3] at hx3
   dsimp only at hx3
   rw [if_pos (show capRemoveable .nullCap slot from trivial)] at hx3
   exact returnOkE_mem hx3
 
 /-- **`RdCtxX` is satisfiable.** -/
-theorem xwd_ctx : RdCtxX wAagSX xwd_K where
+theorem xwdel_ctx : RdCtxX wAagSX xwdel_K where
   wf := xwp_wfNI
   good := by
     intro c σ y hy hp hk hpre hz
     cases c with
     | finaliseSlotCall slot ex =>
-      rw [xwd_finSlot hk hy]
+      rw [xwdel_finSlot hk hy]
       exact ⟨⟨hp, hk⟩, fun _ h => (by cases h), fun _ _ _ _ h => (by cases h)⟩
     | cTEDeleteCall slot ex =>
       have h := (lfp_unfoldX (fun r c => recDelF r c) (fun f g h i s => recDelF_mono h i s) (.cTEDeleteCall slot ex) σ).1 hy
@@ -101,8 +101,8 @@ theorem xwd_ctx : RdCtxX wAagSX xwd_K where
       simp only [recDelF, withoutPreemption] at h
       rcases bindE_mem h with ⟨a, s1, h1, hx1⟩ | ⟨e, s1, h1, -⟩
       swap
-      · cases (Prod.mk.inj (xwd_finSlot hk h1)).1
-      obtain ⟨ea, es⟩ := Prod.mk.inj (xwd_finSlot hk h1)
+      · cases (Prod.mk.inj (xwdel_finSlot hk h1)).1
+      obtain ⟨ea, es⟩ := Prod.mk.inj (xwdel_finSlot hk h1)
       obtain rfl := Except.ok.inj ea
       rw [es] at hx1
       dsimp only at hx1
@@ -112,9 +112,9 @@ theorem xwd_ctx : RdCtxX wAagSX xwd_K where
       rw [returnOkE_mem hx2]
       refine ⟨?_, trivial⟩
       rcases when_memS (liftE_okD h2) with ⟨-, hm⟩ | ⟨-, e⟩
-      · exact ⟨(emptySlot_fin hp hpre ⟨fun _ h => (by cases h), fun _ _ _ _ h => (by cases h)⟩ hm).2, xwd_emptySlot hk hm⟩
+      · exact ⟨(emptySlot_fin hp hpre ⟨fun _ h => (by cases h), fun _ _ _ _ h => (by cases h)⟩ hm).2, xwdel_emptySlot hk hm⟩
       · obtain ⟨-, es2⟩ := Prod.mk.inj e
-        change PasRefined wAagSX s2 ∧ xwd_K s2
+        change PasRefined wAagSX s2 ∧ xwdel_K s2
         rw [es2]; exact ⟨hp, hk⟩
     | reduceZombieCall z slot ex =>
       have h := (lfp_unfoldX (fun r c => recDelF r c) (fun f g h i s => recDelF_mono h i s) (.reduceZombieCall z slot ex) σ).1 hy
@@ -122,11 +122,11 @@ theorem xwd_ctx : RdCtxX wAagSX xwd_K where
       rcases hk.1 slot z (hz z slot ex rfl) with rfl | rfl <;> simp only [xwu_cap, recDelF] at h <;> exact (liftE_fail h).elim
   fin := by
     intro cap σ slot hp hk _ hc _ x hx
-    rw [xwd_finalise (hk.1 slot cap hc) _ hx]
+    rw [xwdel_finalise (hk.1 slot cap hc) _ hx]
     exact ⟨hp, hk, Or.inl rfl, CapPolicyOk.nullCap σ slot.1⟩
   setCap := by
     intro cap σ slot _ hk hc _ x hx hrm
-    rw [xwd_finalise (hk.1 slot cap hc) _ hx] at hrm
+    rw [xwdel_finalise (hk.1 slot cap hc) _ hx] at hrm
     exact absurd (show capRemoveable .nullCap slot from trivial) hrm
   pp := by
     intro σ y hp hk h
@@ -138,7 +138,7 @@ theorem xwd_ctx : RdCtxX wAagSX xwd_K where
   finAgree := by
     intro s t _ _ ks kt ptr c _ hc
     have q := ks.1 ptr c hc
-    exact iff_of_false (xwd_notFinal q s) (xwd_notFinal q t)
+    exact iff_of_false (xwdel_notFinal q s) (xwdel_notFinal q t)
   curSc := by
     intro σ _ hk
     rw [hk.2]
