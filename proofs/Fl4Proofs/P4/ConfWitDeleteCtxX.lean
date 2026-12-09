@@ -136,7 +136,7 @@ theorem xwdel_ctx : RdCtxX wAagSX xwdel_K where
     intro slot cap hc
     exact hk.1 slot cap (by unfold capsOfState at hc ⊢; rw [← e]; exact hc)
   finAgree := by
-    intro s t _ _ ks kt ptr c _ hc
+    intro s t _ _ _ ks kt ptr c _ hc
     have q := ks.1 ptr c hc
     exact iff_of_false (xwdel_notFinal q s) (xwdel_notFinal q t)
   curSc := by
