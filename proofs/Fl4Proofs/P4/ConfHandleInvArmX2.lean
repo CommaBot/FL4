@@ -2,10 +2,11 @@
 P4 (DESIGN.md §9), x86_64 confidentiality **X-C3: the arms of `performInvocation`, part 2, and the whole dispatch**: Untyped retype,
 CNode (insert / move / rotate: `CnodeRR`), the TCB register, flag and bind-notification arms, the architecture invocations
 (`archPerform_rr`) and I/O port `OUT`.
-`PerfOkX` = `Arm1X` or `Arm2X`. Not covered (no constructor): CNode delete / revoke / cancel-badged and the other CNode cases, TCB
-suspend / resume / control / copy-registers / unbind-notification, I/O port `IN` (left to X-C3 Wave 2). [P] `X86HwP`. No [J]/[W], no hook.
+`PerfOkX` = `Arm1X`, `Arm2X` or `Arm3X` (`ConfTop2ArmX`: X-C3 Wave 2, every CNode and TCB invocation, with [W]/[P] there). Not covered by
+any: I/O port `IN`. [P] `X86HwP`. No [J]/[W], no hook.
 -/
 import Fl4Proofs.P4.ConfHandleInvArmX1
+import Fl4Proofs.P4.ConfTop2ArmX
 import Fl4Proofs.P4.ConfUtTopAnyX
 import Fl4Proofs.P4.ConfCsInvX
 import Fl4Proofs.P4.ConfInvTcbRegsX
@@ -57,12 +58,12 @@ theorem perf_arm2_rrX [X86HwP] {aag : PASX L} {l : L} {block call donate : Bool}
 
 /-- The covered invocations, with their premises. -/
 def PerfOkX (aag : PASX L) (l : L) [X86HwP] (block call donate : Bool) (s t : State DetExt) (oper : Invocation) : Prop :=
-  Arm1X aag l block call donate s t oper ∨ Arm2X aag l s t oper
+  Arm1X aag l block call donate s t oper ∨ Arm2X aag l s t oper ∨ Arm3X aag l block call donate s t oper
 
 theorem perf_rrX [X86HwP] {aag : PASX L} {l : L} {block call donate : Bool} {s t : State DetExt} (hI : ReadsEquivX aag s t)
     (hA : AffectsEquivX aag l s t) {oper : Invocation} (h : PerfOkX aag l block call donate s t oper) :
     ERun aag l (performInvocation block call donate oper : PMonad DetExt (List Data)) s t :=
-  h.elim (perf_arm1_rrX hI hA) (perf_arm2_rrX hI hA)
+  h.elim (perf_arm1_rrX hI hA) (fun h => h.elim (perf_arm2_rrX hI hA) (perf_arm3_rrX hI hA))
 
 end
 
