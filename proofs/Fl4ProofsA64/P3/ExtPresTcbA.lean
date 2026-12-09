@@ -15,6 +15,7 @@ namespace Fl4ProofsA64.P3.Sched
 open Fl4SpecA64 Fl4Spec
 
 noncomputable section
+open Classical
 
 /-! ## Leaves -/
 
@@ -24,6 +25,8 @@ instance (p : Priority) : TcbNeFn (fun tcb : Tcb => { tcb with tcbPriority := p 
   ⟨fun _ h => tcb_ok_keep h ⟨rfl, rfl, rfl⟩ rfl⟩
 instance (f : TcbFlags) : TcbNeFn (fun tcb : Tcb => { tcb with tcbFlags := f }) :=
   ⟨fun _ h => tcb_ok_keep h ⟨rfl, rfl, rfl⟩ rfl⟩
+instance (e t : ObjRef) : PI NeR (reorderEp (Z := Unit) e t) := ⟨by unfold reorderEp; pi⟩
+instance (e t : ObjRef) : PI NeR (reorderNtfn (Z := Unit) e t) := ⟨by unfold reorderNtfn; pi⟩
 instance (t : ObjRef) (p : Priority) : PI NeR (threadSetPriority (Z := Unit) t p) :=
   ⟨by unfold threadSetPriority; pi⟩
 instance (p : VSpaceRef) : TcbNeFn (fun t : Tcb => { t with tcbIpcBuffer := p }) :=
@@ -94,6 +97,12 @@ def ept_TcbOk : TcbInvocation → Prop
   | .threadControlSched _ _ f _ _ _ => ept_OptCapOk f
   | _ => True
 
+theorem ept_maybeM {α : Type} {f : α → SMonad Unit Unit} (hf : ∀ a, PresR NeR (f a)) (o : Option α) :
+    PresR NeR (NonDet.maybeM f o) := by
+  cases o with
+  | none => exact PresR.pure _
+  | some a => exact hf a
+
 theorem ept_checked (c : Cap) [NotExtC c] (src slot : CslotPtr) (target : ObjRef) (idx : CnodeIndex) :
     PresR NeR (getCap (Z := Unit) src >>= fun live => NonDet.when (fl4TcbSameObject c live)
       (getCap slot >>= fun live' => NonDet.when (fl4TcbSameObject (.threadCap target) live')
@@ -144,8 +153,20 @@ theorem ept_fl4InvokeTcb (i : TcbInvocation) (h : ept_TcbOk i) : PresE NeR (fl4I
   | threadControlSched tg sl f mcp pr sc =>
     unfold fl4InvokeTcb
     refine PresE.bind (ept_install _ _ 3 _ h) (fun _ => ?_)
-    pie
-  | _ => unfold fl4InvokeTcb; (try unfold invokeTcb); pie
+    refine PresE.bind (PresE.lift (ept_maybeM (fun x => ?_) mcp)) (fun _ => ?_)
+    · obtain ⟨a, b⟩ := x; pi
+    refine PresE.bind (PresE.lift (ept_maybeM (fun x => ?_) pr)) (fun _ => ?_)
+    · obtain ⟨a, b⟩ := x; pi
+    refine PresE.bind (PresE.lift (ept_maybeM (fun x => ?_) sc)) (fun _ => PresE.pure _)
+    cases x <;> pi
+  | suspend th => simp only [fl4InvokeTcb, invokeTcb]; pie
+  | resume th => simp only [fl4InvokeTcb, invokeTcb]; pie
+  | readRegisters a b c d => simp only [fl4InvokeTcb, invokeTcb]; pie
+  | copyRegisters a b c d e f g => simp only [fl4InvokeTcb, invokeTcb]; pie
+  | writeRegisters a b c d => simp only [fl4InvokeTcb, invokeTcb]; pie
+  | notificationControl a b => simp only [fl4InvokeTcb, invokeTcb]; pie
+  | setTLSBase a b => simp only [fl4InvokeTcb, invokeTcb]; pie
+  | setFlags a b c => simp only [fl4InvokeTcb, invokeTcb]; pie
 
 end
 
