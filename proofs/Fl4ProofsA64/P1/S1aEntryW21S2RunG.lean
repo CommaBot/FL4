@@ -11,6 +11,7 @@ as parameters (and `is_call = false`), with both placement interfaces discharged
 Named premises: [W] `WitUw uw` (the two IPC-buffer words). No `[J]`, no `∀ σ` hook. New file only.
 -/
 import Fl4ProofsA64.P1.S1aEntryW20S2RunQ
+import Fl4ProofsA64.P1.S1aReplyEmptyKeep
 
 open Aeneas Aeneas.Std Result
 
@@ -31,8 +32,8 @@ local notation "RC" => capability.Cap.CNode (bwv RRb) 13#u64 51#u64 0#u64
 local notation "SL2" => (bwv (RRb + 64))
 
 /-- **`handle_invocation` at `S2` posts `SysPlace` and keeps the `RUN_VCPU` words, for any `blk`, `don`** (module docstring). -/
-theorem s2_hPg (U : WitUw uw) (a : WA) (blk don : Bool) :
-    syscall.handle_invocation bst AR1 S2 a false blk don false 2#u64 ⦃ _ s1 _ =>
+theorem s2_hPg (U : WitUw uw) (a : WA) (call blk don : Bool) :
+    syscall.handle_invocation bst AR1 S2 a call blk don false 2#u64 ⦃ _ s1 _ =>
       SysPlace bst H1 (bootCs 1) (H1).frame (H1).replies (H1).ntfns (w1OS KB IB 1) s1 witExtra SL2 ∧
         ∀ t ∈ (H1).tcbs, bL.mem s1 (runVcpuA t) = bL.mem S2 (runVcpuA t) ⦄ := by
   obtain ⟨Ub', -, D⟩ := s2_s1aChainD (c0 := WitMsg.copy) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
@@ -44,11 +45,11 @@ theorem s2_hPg (U : WitUw uw) (a : WA) (blk don : Bool) :
     rw [vIP] at this
     simp at this
   have c : obj.Slot.cap bst SL2 S2 = ok RC := by rw [capA_eq, wit_cap2]
-  obtain ⟨s', d⟩ := wit_decodeOk (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) U AR1 a blk false don
+  obtain ⟨s', d⟩ := wit_decodeOk (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) U AR1 a blk call don
   have hSPd := syscall.decode_invocation.cnode_cpPlace (ar := AR1) s2_decPre s2_sysPlace s2_sys.1 s2_sys.2 D.I.del.vr c a
-    (lbl := 24#u64) (Or.inl (by simp [fl4_abi.label.CNodeCopy])) rfl 5#u64 blk false don false (bwv IPb)
+    (lbl := 24#u64) (Or.inl (by simp [fl4_abi.label.CNodeCopy])) rfl 5#u64 blk call don false (bwv IPb)
   have hrv := syscall.decode_invocation.cnode_rvKeep (ar := AR1) (Ac := (H1).scs) s2_decPre s2_sysPlace s2_sys.1 c a
-    (lbl := 24#u64) (Or.inl (by simp [fl4_abi.label.CNodeCopy])) rfl 5#u64 blk false don false (bwv IPb)
+    (lbl := 24#u64) (Or.inl (by simp [fl4_abi.label.CNodeCopy])) rfl 5#u64 blk call don false (bwv IPb)
   have post := WP.spec_and hSPd hrv
   rw [d] at post
   obtain ⟨hsp, hrvk, hbk⟩ := (WP.spec_ok _).1 post
@@ -62,20 +63,27 @@ theorem s2_hPg (U : WitUw uw) (a : WA) (blk don : Bool) :
   step with obj.Tcb.state.spec as ⟨i, ei⟩
   by_cases hr : i = sched.TS_RESTART
   · rw [if_pos hr]
-    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
     have hsr : bL.mem s' (stA RT) = sched.TS_RESTART := by rw [← ei]; exact hr
+    have hmid : (if call = true then msg.reply_success_empty bst s' RT else ok s') ⦃ s2 =>
+        BlkOK bst (H1).tcbs (bootCs 1) (H1).omega H1 (H1).frame (H1).replies (H1).scs (H1).ntfns (H1).scBits (H1).scs s2 ∧
+          SysPlace bst H1 (bootCs 1) (H1).frame (H1).replies (H1).ntfns (w1OS KB IB 1) s2 witExtra SL2 ∧
+          (∀ y ∈ (H1).tcbs, bL.mem s2 (runVcpuA y) = bL.mem s' (runVcpuA y)) ∧ bL.mem s2 (stA RT) = bL.mem s' (stA RT) ⦄ := by
+      split
+      · exact msg.reply_success_empty.sysPlace hbk hsp w1_rtT
+      · exact (WP.spec_ok _).2 ⟨hbk, hsp, fun _ _ => rfl, rfl⟩
+    refine WP.spec_bind hmid fun s2 ⟨hb2, hp2, hv2, he2⟩ => ?_
     refine WP.spec_bind (WP.spec_and
-      (sched.set_thread_state.sysPlace hbk.1.choose_spec.choose_spec hsp w1_rtT _)
-      (sched.set_thread_state.running.rvKeep (Ac := (H1).scs) hbk w1_rtT hsr)) fun s3 h3 => ?_
+      (sched.set_thread_state.sysPlace hb2.1.choose_spec.choose_spec hp2 w1_rtT _)
+      (sched.set_thread_state.running.rvKeep (Ac := (H1).scs) hb2 w1_rtT (he2.trans hsr))) fun s3 h3 => ?_
     refine (WP.spec_ok _).2 ⟨h3.1, fun t ht => ?_⟩
-    rw [h3.2 t ht, hrvk t ht]
+    rw [h3.2 t ht, hv2 t ht, hrvk t ht]
   · rw [if_neg hr]
     exact (WP.spec_ok _).2 ⟨hsp, hrvk⟩
 
 /-- **`SnRun` at `(S2, a)` for the CNode Copy message, for any `blk`** (module docstring). -/
 theorem s2_snRunB (U : WitUw uw) (a : WA) (blk : Bool) :
     SnRun bst AR1 H1 (bootCs 1) (w1OS KB IB 1) (H1).scs witExtra SL2 blk S2 a 2#u64 := by
-  obtain ⟨⟨r1, s1, a1⟩, he, hSP, hRv⟩ := spec_existsA (s2_hPg U a blk false)
+  obtain ⟨⟨r1, s1, a1⟩, he, hSP, hRv⟩ := spec_existsA (s2_hPg U a false blk false)
   have hc : bL.mem S2 (regWA (bL.curW S2) layout.reg.CAP) = 2#u64 := by
     rw [curW2]; exact wit_capWord
   have hnerr : ∀ x, r1 ≠ core.result.Result.Err x := fun x hx => by
