@@ -201,12 +201,6 @@ theorem epk_budgetOk_true {σ σ1 : State Unit} (h : (true, σ1) ∈ (fl4BudgetO
 instance epk_fl4FinishTcbReply (c : Bool) (w : List Data) : PI NeR (fl4FinishTcbReply (Z := Unit) c w) :=
   ⟨by unfold fl4FinishTcbReply; pi⟩
 
-/-- The arch arm of the perform half: no VCPU or extension-VSpace invocation. -/
-def epk_ArchOk : Fl4ArchInvocation → Prop
-  | .extVSpace _ => False
-  | .vcpu _ => False
-  | _ => True
-
 /-- **[S] scope of the perform half**: the invocations a decode from an `NE` state can produce (the decode carry,
 `ExtPresDecA`, shows they are). -/
 def epk_PerfOk : Fl4Invocation → Prop
@@ -215,7 +209,6 @@ def epk_PerfOk : Fl4Invocation → Prop
   | .invokeSetHighVSpace _ => False
   | .invokeCNode i => epc_CnodeOk i
   | .invokeIRQHandler i => epc_IrqHandlerOk i
-  | .invokeArchObject i => epk_ArchOk i
   | _ => True
 
 /-- `fl4PerformInvocation` keeps `NE` on a performable invocation; the arch arm is the hypothesis `hA`. -/
@@ -270,6 +263,50 @@ theorem epk_perform_ne (block call canDonate : Bool) (inv : Fl4Invocation) (h : 
     unfold fl4PerformInvocation
     exact hA i rfl
 
+/-- The scope of the perform half at the perform state: the state-free part, and the arch invocation's state-scoped
+`epa_Fl4ArchOk` (S3). -/
+def epk_PerfOkAt (σ : State Unit) (inv : Fl4Invocation) : Prop :=
+  epk_PerfOk inv ∧ ∀ i, inv = .invokeArchObject i → epa_Fl4ArchOk σ i
+
+theorem epk_perform_ne_at (block call canDonate : Bool) (inv : Fl4Invocation) (σ : State Unit) (hN : NE σ)
+    (h : epk_PerfOkAt σ inv) : ∀ y ∈ (ExceptT.run (fl4PerformInvocation (Z := Unit) block call canDonate inv) σ).1, NE y.2 := by
+  by_cases ha : ∃ i, inv = .invokeArchObject i
+  · obtain ⟨i, rfl⟩ := ha
+    unfold fl4PerformInvocation
+    exact epa_fl4ArchPerform_ne σ hN i (h.2 i rfl)
+  · have hp := epk_perform_ne block call canDonate inv h.1 (fun i hi => absurd ⟨i, hi⟩ ha)
+    exact fun y hy => hp σ y hy hN
+
+/-- The arch scope survives a scheduler-frame step (e.g. `setThreadState`): cap slots are kept. -/
+theorem epk_archOk_frame {σ σ' : State Unit} (hf : SpecSchedA σ σ') {i : Fl4ArchInvocation}
+    (h : epa_Fl4ArchOk σ i) : epa_Fl4ArchOk σ' i := by
+  have key : ∀ (sl : CslotPtr) (cap : ArchCap), (∃ o, σ.kheap sl.1 = some o ∧ capOf o sl.2 = some (.archObjectCap cap)) →
+      ∃ o, σ'.kheap sl.1 = some o ∧ capOf o sl.2 = some (.archObjectCap cap) := by
+    rintro sl cap ⟨o, ho, hc⟩
+    rcases hf.kh sl.1 with e | ⟨x, x', a, b, k⟩ | ⟨o1, o2, a, b, f⟩
+    · exact ⟨o, by rw [e]; exact ho, hc⟩
+    · rw [a] at ho
+      obtain rfl := Option.some.inj ho
+      exact ⟨.tcb x', b, by change tcbCnodeMap x' sl.2 = _; rw [k.1]; exact hc⟩
+    · rw [a] at ho
+      obtain rfl := Option.some.inj ho
+      exfalso
+      rcases f with ⟨y, n, y', n', rfl, -⟩ | ⟨a1, b1, rfl, -⟩ | ⟨a1, b1, rfl, -⟩ | ⟨a1, b1, rfl, -⟩ <;>
+        simp [capOf] at hc
+  cases i with
+  | spec a =>
+    cases a with
+    | invokePageTable p =>
+      cases p with
+      | pageTableUnmap cap sl => exact key sl cap h
+      | _ => exact h
+    | invokePage p =>
+      cases p with
+      | pageUnmap cap sl => exact key sl cap h
+      | _ => exact h
+    | _ => exact h
+  | _ => exact h
+
 /-! ## The three phases of `syscall` -/
 
 theorem epk_liftE_bind_mem {ε α β : Type} {m : SMonad Unit α} {k : α → NonDetE (State Unit) ε β} {σ : State Unit}
@@ -287,13 +324,24 @@ theorem epk_liftE_mem {ε α : Type} {m : SMonad Unit α} {σ : State Unit} {x :
   obtain ⟨z, hz, hy2⟩ := h
   exact ⟨z, hz, hy2⟩
 
+theorem epk_bindE_mem {ε α β : Type} {m : NonDetE (State Unit) ε α} {f : α → NonDetE (State Unit) ε β}
+    {σ : State Unit} {x : Except ε β × State Unit} (h : x ∈ (ExceptT.run (m >>= f) σ).1) :
+    ∃ y ∈ (ExceptT.run m σ).1, (∃ e, y.1 = Except.error e ∧ x = (Except.error e, y.2)) ∨
+      ∃ a, y.1 = Except.ok a ∧ x ∈ (ExceptT.run (f a) y.2).1 := by
+  obtain ⟨⟨r, s⟩, hy, hx⟩ := h
+  refine ⟨(r, s), hy, ?_⟩
+  cases r with
+  | error e => exact Or.inl ⟨e, rfl, hx⟩
+  | ok a => exact Or.inr ⟨a, rfl, hx⟩
+
 /-- **`syscall` keeps `NE`**: the lookup phase returns a value of `Pa`; the decode phase, from a state satisfying `G`
 (a fact about the lookup phase's outcome states), returns a value of `Pb`; the finalise phase keeps `NE` on `Pb`. -/
-theorem epk_syscall {α β γ : Type} (G : State Unit → Prop) (Pa : α → Prop) (Pb : β → Prop)
+theorem epk_syscall {α β γ : Type} (G : State Unit → Prop) (Pa : α → Prop) (Pb : State Unit → β → Prop)
     (mF : FMonad Unit α) (hF : Fault → SMonad Unit γ) (mE : α → SEMonad Unit β) (hE : SyscallError → SMonad Unit γ)
     (mFin : β → PMonad Unit γ) (h1 : HE Pa mF) (h2 : ∀ f, PresR NeR (hF f))
-    (h3 : ∀ a, Pa a → ∀ σ, NE σ → G σ → ∀ x ∈ (ExceptT.run (mE a) σ).1, NE x.2 ∧ ∀ b, x.1 = Except.ok b → Pb b)
-    (h4 : ∀ e, PresR NeR (hE e)) (h5 : ∀ b, Pb b → PresE NeR (mFin b)) {σ : State Unit} (hN : NE σ)
+    (h3 : ∀ a, Pa a → ∀ σ, NE σ → G σ → ∀ x ∈ (ExceptT.run (mE a) σ).1, NE x.2 ∧ ∀ b, x.1 = Except.ok b → Pb x.2 b)
+    (h4 : ∀ e, PresR NeR (hE e))
+    (h5 : ∀ σ b, NE σ → Pb σ b → ∀ x ∈ (ExceptT.run (mFin b) σ).1, NE x.2) {σ : State Unit} (hN : NE σ)
     (hG : ∀ x ∈ (ExceptT.run mF σ).1, ∀ a, x.1 = Except.ok a → G x.2)
     {x : Except Unit γ × State Unit} (hx : x ∈ (ExceptT.run (syscall mF hF mE hE mFin) σ).1) : NE x.2 := by
   unfold syscall at hx
@@ -314,7 +362,7 @@ theorem epk_syscall {α β γ : Type} (G : State Unit → Prop) (Pa : α → Pro
       obtain ⟨y, hy, e'⟩ := epk_liftE_mem hx
       rw [e']
       exact h4 e s2 y hy hN2
-    | ok b => exact h5 b (hv2 b rfl) s2 _ hx hN2
+    | ok b => exact h5 s2 b hN2 (hv2 b rfl) _ hx
 
 /-! ## `fl4HandleInvocationR` -/
 
@@ -332,7 +380,7 @@ def epk_DecCarry : Prop :=
     (∀ a, args[0]? = some a → dataToNat a ∉ ({0, 12, 13, 14} : Set Nat)) → ¬ IsExtCap cap →
     (∀ c ∈ extracaps, ¬ IsExtCap c.1) →
     ∀ x ∈ (ExceptT.run (fl4DecodeInvocation (Z := Unit) calling firstPhase label args cptr slot cap extracaps buffer) σ).1,
-      NE x.2 ∧ ∀ inv, x.1 = Except.ok inv → epk_PerfOk inv
+      NE x.2 ∧ ∀ inv, x.1 = Except.ok inv → epk_PerfOkAt x.2 inv
 
 abbrev EpkLook := CslotPtr × Cap × List (Cap × CslotPtr) × Option ObjRef
 
@@ -350,17 +398,23 @@ def epk_decodePhase (calling firstPhase : Bool) (thread : ObjRef) (cptr : CapRef
     let args ← NonDetE.liftE <| getMrs thread buffer info
     fl4DecodeInvocation calling firstPhase info.miLabel args cptr slot cap extracaps buffer
 
+/-- The tail of the finalise phase. -/
+def epk_tail (calling : Bool) (thread : ObjRef) (reply : List Data) : SMonad Unit Unit := do
+  let state ← getThreadState thread
+  match state with
+  | .restart => do
+    NonDet.when calling <| replyFromKernel thread (0, reply)
+    setThreadState thread .running
+  | _ => return ()
+
+instance epk_tail_pi (c : Bool) (t : ObjRef) (r : List Data) [CapInsertOk] : PI NeR (epk_tail c t r) :=
+  ⟨by unfold epk_tail; pi⟩
+
 /-- The finalise phase of `fl4HandleInvocationR`. -/
 def epk_finalPhase (blocking calling canDonate : Bool) (thread : ObjRef) (oper : Fl4Invocation) : PMonad Unit Unit := do
   withoutPreemption <| setThreadState thread .restart
   let reply ← fl4PerformInvocation blocking calling canDonate oper
-  withoutPreemption <| do
-    let state ← getThreadState thread
-    match state with
-    | .restart => do
-      NonDet.when calling <| replyFromKernel thread (0, reply)
-      setThreadState thread .running
-    | _ => return ()
+  withoutPreemption <| epk_tail calling thread reply
 
 theorem epk_hir_eq (reportError calling blocking canDonate firstPhase : Bool) (cptr : CapRef) :
     fl4HandleInvocationR (Z := Unit) reportError calling blocking canDonate firstPhase cptr = (do
@@ -383,7 +437,7 @@ theorem epk_lookupPhase_he (thread : ObjRef) (cptr : CapRef) (info : MessageInfo
 (`hD`, `ExtPresDecA`), S3's arch perform (`hA`) and four facts about read-only prefixes that keep the gate register
 and the current thread (`hMI` the message-info read, `hL` the lookup phase, `hMr` the decode's `args[0]`). -/
 theorem epk_handleInvocationR_ne (reportError calling blocking canDonate firstPhase : Bool) (cptr : CapRef)
-    (hD : epk_DecCarry) (hA : ∀ i, epk_ArchOk i → PresE NeR (fl4ArchPerformInvocation (Z := Unit) i))
+    (hD : epk_DecCarry)
     (hMI : ∀ thread σ, NE σ → epk_Gate σ → thread = σ.curThread →
       ∀ y ∈ (getMessageInfo (Z := Unit) thread σ).1, epk_Gate y.2 ∧ y.2.curThread = σ.curThread)
     (hL : ∀ thread info σ, NE σ → epk_Gate σ → thread = σ.curThread →
@@ -403,7 +457,7 @@ theorem epk_handleInvocationR_ne (reportError calling blocking canDonate firstPh
   have hN2 : NE y2.2 := (PI.pres : PresR NeR (getMessageInfo (Z := Unit) σ.curThread)) σ y2 hy2 hN
   obtain ⟨hG2, hc2⟩ := hMI σ.curThread σ hN hG rfl y2 hy2
   refine epk_syscall (fun s => epk_Gate s ∧ s.curThread = σ.curThread)
-    (fun r : EpkLook => ¬ IsExtCap r.2.1 ∧ ∀ c ∈ r.2.2.1, ¬ IsExtCap c.1) epk_PerfOk
+    (fun r : EpkLook => ¬ IsExtCap r.2.1 ∧ ∀ c ∈ r.2.2.1, ¬ IsExtCap c.1) epk_PerfOkAt
     (epk_lookupPhase σ.curThread cptr y2.1) (fun fault => NonDet.when blocking <| handleFault σ.curThread fault)
     (epk_decodePhase calling firstPhase σ.curThread cptr y2.1)
     (fun err => NonDet.when calling <| fl4ReplyFromKernelError reportError σ.curThread <| msgFromSyscallError err)
@@ -416,11 +470,20 @@ theorem epk_handleInvocationR_ne (reportError calling blocking canDonate firstPh
     have hNy : NE y.2 := (PI.pres : PresR NeR (getMrs (Z := Unit) σ.curThread buf y2.1)) σ' y hy hN'
     have gate := hMr σ.curThread buf y2.1 σ' hG'.1 hG'.2.symm y hy
     exact hD calling firstPhase y2.1.miLabel y.1 cptr slot cap ex buf y.2 hNy gate ha.1 ha.2 x' hx'
-  · intro b hb
-    unfold epk_finalPhase
-    refine PresE.bind (PresE.lift PI.pres) (fun _ => PresE.bind
-      (epk_perform_ne blocking calling canDonate b hb (fun i hi => hA i (by rw [hi] at hb; exact hb))) (fun reply => ?_))
-    exact PresE.lift (by pi)
+  · intro σ' b hN' hb x hx
+    unfold epk_finalPhase at hx
+    obtain ⟨z, hz, hx⟩ := epk_liftE_bind_mem hx
+    have hNz : NE z.2 := (PI.pres : PresR NeR (setThreadState (Z := Unit) σ.curThread .restart)) σ' z hz hN'
+    have hf : SpecSchedA σ' z.2 :=
+      ((inferInstance : SPresInst (setThreadState (Z := Unit) σ.curThread .restart)).pres σ' z hz).1
+    have hb' : epk_PerfOkAt z.2 b := ⟨hb.1, fun i hi => epk_archOk_frame hf (hb.2 i hi)⟩
+    obtain ⟨y, hy, h1 | ⟨reply, hr, hx⟩⟩ := epk_bindE_mem hx
+    · obtain ⟨e, -, rfl⟩ := h1
+      exact epk_perform_ne_at blocking calling canDonate b z.2 hNz hb' y hy
+    · have hNy := epk_perform_ne_at blocking calling canDonate b z.2 hNz hb' y hy
+      obtain ⟨w, hw, e⟩ := epk_liftE_mem hx
+      rw [e]
+      exact (PI.pres : PresR NeR (epk_tail calling σ.curThread reply)) y.2 w hw hNy
   · intro x' hx' a ha
     have := hL σ.curThread y2.1 y2.2 hN2 hG2 hc2.symm x' hx' a ha
     exact ⟨this.1, this.2.trans hc2⟩
@@ -433,16 +496,6 @@ def PEg {ε α : Type} (m : NonDetE (State Unit) ε α) : Prop :=
 
 theorem epk_PEg_of_pres {ε α : Type} {m : NonDetE (State Unit) ε α} (h : PresE NeR m) : PEg m :=
   fun σ hN _ x hx => h σ x hx hN
-
-theorem epk_bindE_mem {ε α β : Type} {m : NonDetE (State Unit) ε α} {f : α → NonDetE (State Unit) ε β}
-    {σ : State Unit} {x : Except ε β × State Unit} (h : x ∈ (ExceptT.run (m >>= f) σ).1) :
-    ∃ y ∈ (ExceptT.run m σ).1, (∃ e, y.1 = Except.error e ∧ x = (Except.error e, y.2)) ∨
-      ∃ a, y.1 = Except.ok a ∧ x ∈ (ExceptT.run (f a) y.2).1 := by
-  obtain ⟨⟨r, s⟩, hy, hx⟩ := h
-  refine ⟨(r, s), hy, ?_⟩
-  cases r with
-  | error e => exact Or.inl ⟨e, rfl, hx⟩
-  | ok a => exact Or.inr ⟨a, rfl, hx⟩
 
 /-- A stateless tail after a gated head. -/
 theorem epk_PEg_bind1 {ε α β : Type} {m : NonDetE (State Unit) ε α} {f : α → NonDetE (State Unit) ε β}
