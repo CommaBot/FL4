@@ -3301,3 +3301,8 @@ import Fl4ProofsA64.P1.S1aEntrySysCallA
 import Fl4ProofsA64.P1.S1aEntryFastFaultA
 import Fl4ProofsA64.P1.S1aEntryFastRRA
 import Fl4ProofsA64.P1.S1aEntryFastDecA
+import Fl4ProofsA64.P1.S1aCnV
+import Fl4ProofsA64.P1.S1aCnCh
+import Fl4ProofsA64.P1.S1aCnVC
+import Fl4ProofsA64.P1.S1aCnHC
+import Fl4ProofsA64.P1.S1aEntrySysCnA
