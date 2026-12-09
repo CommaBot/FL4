@@ -67,7 +67,7 @@ theorem prefix_plain (stalled : Bool) {σ : State Unit} (hs : NR σ) (hc : VirtV
     unfold vcpuExitPrefixVF at hz
     obtain ⟨z1, hz1, hy⟩ := hz
     have n1 : NR z1.2 := nr_updateTimeStamp σ hs z1 hz1
-    have c1 : VirtVcpuExit.CtTcb z1.2 := ctTcb_updateTimeStamp σ hc z1 hz1
+    have c1 : VirtVcpuExit.CtTcb z1.2 := VirtVcpuExit.ctTcb_updateTimeStamp σ hc z1 hz1
     obtain ⟨x, hk⟩ := c1
     obtain ⟨w, hw, hy⟩ := hy
     obtain rfl := Set.mem_singleton_iff.1 hw
@@ -77,7 +77,7 @@ theorem prefix_plain (stalled : Bool) {σ : State Unit} (hs : NR σ) (hc : VirtV
     obtain rfl := Set.mem_singleton_iff.1 hu
     exact ⟨z1, hz1, hy⟩
 
-theorem savedIrq_plain (on rc : ObjRef → Bool) (irq : Irq) {σ : State Unit} (hn : Fl4Proofs.P3.VirtR7e.NoRunVM σ) :
+theorem savedIrq_plain (on rc : ObjRef → Bool) (irq : Irq) {σ : State Unit} (hn : Fl4Proofs.P3.VirtR7d.NoRunVM σ) :
     handleSavedIrqVF (Z := Unit) on rc irq σ = handleSavedIrqP irq σ := by
   unfold handleSavedIrqVF handleSavedIrqP
   by_cases h : irq ≤ maxIRQ ∧ σ.interruptStates irq = .irqInactive
@@ -100,7 +100,7 @@ theorem out_plain_vcpu (on rc : ObjRef → Bool) (irq : Option Irq) (stalled : B
       have e := savedIrq_plain on rc i n1.2
       exact e ▸ hw
   have n2 : Fl4Proofs.P3.VirtR7e.NR w.2 :=
-    SInv.ik_maybeM (P := Fl4Proofs.P3.VirtR7e.NR) (fun i σ' h => Fl4Proofs.P3.handleSavedIrqVF_nr on rc i h) irq z.2 n1 w hw
+    Fl4Proofs.P3.SInv.ik_maybeM (P := Fl4Proofs.P3.VirtR7e.NR) (fun i σ' h => Fl4Proofs.P3.handleSavedIrqVF_nr on rc i h) irq z.2 n1 w hw
   have hy' : ((), σ') ∈ (fl4KernelExitVF (Z := Unit) on rc w.2).1 := hy
   rw [Fl4Proofs.P3.VirtF13.fl4KernelExitVF_eq' on rc n2.2] at hy'
   exact ⟨w, ⟨z, prefix_plain stalled hs hc z hz, hw'⟩, hy'⟩
