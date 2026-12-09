@@ -3273,6 +3273,8 @@ import Fl4ProofsA64.P1.S1aEntryAfterInvA
 import Fl4ProofsA64.P1.S1aCReplyVM
 import Fl4ProofsA64.P1.S1aCReplyVT
 import Fl4ProofsA64.P1.S1aCReplyVC
+import Fl4ProofsA64.P1.S1aCSendV
+import Fl4ProofsA64.P1.S1aCSendVC
 import Fl4ProofsA64.P4.ConfEntryRecvA
 import Fl4ProofsA64.P4.ConfEntryReplyRecvA
 import Fl4ProofsA64.P3.A64WitCombWaitA
@@ -3282,3 +3284,4 @@ import Fl4ProofsA64.P1.S1aEntrySysUnkVA
 import Fl4ProofsA64.P1.S1aEntrySysUnkNA
 import Fl4ProofsA64.P1.S1aEntrySysUnkTA
 import Fl4ProofsA64.P1.S1aEntrySysReplyRecvA
+import Fl4ProofsA64.P1.S1aEntrySysSendA
