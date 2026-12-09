@@ -168,6 +168,9 @@ theorem epd_fl4DataToObjType (type : Data) (h : epd_TypeOff type) :
   · exact absurd (by simpa [ExtAObjectType.num] using b) h14
   · exact epd_dataToObjType type ⟨h0, h12, h13, h14⟩
 
+instance {α : Type} (f : α → NonDetE (State Unit) Unit Unit) [∀ a, PIE NeR (f a)] (l : List α) :
+    PIE NeR (NonDetE.mapMEx f l) := ⟨epr_mapMEx (fun a => (inferInstance : PIE NeR (f a)).pres) l⟩
+
 theorem epd_test_ite (nodeCap : Cap) : PresE NeR (if isCnodeCap nodeCap then NonDetE.returnOk ()
     else NonDetE.throwError (SyscallError.failedLookup false (LookupFailure.missingCapability 0)) :
     NonDetE (State Unit) SyscallError Unit) := by
@@ -185,7 +188,7 @@ theorem epd_decodeUntyped (label : Data) (args : List Data) (slot : CslotPtr) (c
   refine HE.ite' ?_ ?_
   · hs
     try dsimp only
-    hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs
+    hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs
     rename_i r _
     obtain ⟨ptr, isDev⟩ := r
     dsimp only
