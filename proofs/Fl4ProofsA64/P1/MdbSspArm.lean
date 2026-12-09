@@ -276,7 +276,7 @@ theorem tcb.decode_set_sched_params.armQIPAtX {s s1 : S} {a1 : A} {t len buf : U
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
           Aeneas.Std.bind_ok]
         exact WP.spec_bind (Pₘ := fun _ => True) (WP.spec_bind (Pₘ := fun _ => True) ((WP.spec_ok _).2 trivial)
-          fun _ _ => (WP.spec_ok _).2 trivial) fun _ _ => (WP.spec_ok _).2 ⟨Z3.1, Z3.2, R3.ty, p3, h3, R3.fu, by rw [R3.jv.ksb]; exact R3.irq⟩
+          fun _ _ => (WP.spec_ok _).2 trivial) fun _ _ => (WP.spec_ok _).2 ⟨Z3.1, Z3.2, R3.ty, p3, h3, R3.fu, by rw [R3.jv.ksb]; exact R3.irq⟩ -- audit:anon-ok (a post-state conjunction, not a record)
       | Ok u =>
         simp only [core.result.Result.Insts.CoreOpsTry.branch, Aeneas.Std.bind_ok]
         have hT3 := h3.1.choose_spec.choose_spec.tcbs
