@@ -101,8 +101,9 @@ instance : PI NeR (preemptionPoint (Z := Unit)) := ⟨by unfold preemptionPoint;
 theorem epv_he_toE {ε α : Type} {Q : α → Prop} {m : NonDetE (State Unit) ε α} (h : HE Q m) : PresE NeR m :=
   fun σ x hx hN => (h σ hN x hx).1
 
-theorem epv_bindPureE {ε α β : Type} {a : α} {f : α → NonDetE (State Unit) ε β} (h : PresE NeR (f a)) :
-    PresE NeR (Pure.pure a >>= f) :=
+theorem epv_bindPureE {R : State Unit → State Unit → Prop} [PreO R] {ε α β : Type} {a : α}
+    {f : α → NonDetE (State Unit) ε β} (h : PresE R (f a)) :
+    PresE R (Pure.pure a >>= f) :=
   PresR.bind_pure (Except.ok a) (ExceptT.bindCont f) h
 
 theorem epv_HE_handleE {ε ε' α : Type} {Q : α → Prop} {m : NonDetE (State Unit) ε α}
@@ -145,9 +146,10 @@ theorem epv_HE_mapME {ε α β : Type} {P : α → Prop} {Q : β → Prop} {f : 
 
 /-! ## Lookups are read-only -/
 
-theorem epv_PresE_handleE {ε ε' α : Type} {m : NonDetE (State Unit) ε α} {h : ε → NonDetE (State Unit) ε' α}
-    (hm : PresE NeR m) (hh : ∀ e, PresE NeR (h e)) : PresE NeR (NonDetE.handleE m h) := by
-  show PresR NeR (NonDet.bind (ExceptT.run m) fun r => match r with
+theorem epv_PresE_handleE {R : State Unit → State Unit → Prop} [PreO R] {ε ε' α : Type}
+    {m : NonDetE (State Unit) ε α} {h : ε → NonDetE (State Unit) ε' α}
+    (hm : PresE R m) (hh : ∀ e, PresE R (h e)) : PresE R (NonDetE.handleE m h) := by
+  show PresR R (NonDet.bind (ExceptT.run m) fun r => match r with
     | .ok a => NonDet.pure (.ok a)
     | .error e => ExceptT.run (h e))
   refine PresR.bind hm ?_
