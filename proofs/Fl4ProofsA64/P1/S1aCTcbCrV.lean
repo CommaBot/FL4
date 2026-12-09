@@ -101,7 +101,8 @@ theorem tcb.copy_registers.vcty (hA : P0.ArchTotal ar) {s0 s2 : S} {a : A} {dest
       rintro ⟨s3, a3⟩ ⟨hh, hv3⟩
       simp only [WP.uncurry'_pair] at hh hv3 ⊢
       obtain ⟨b3, d3, -, -⟩ := hh
-      exact ⟨b3, ⟨d3.w, fun x _ hq hl => d3.lv x hq hq hl, d3.idle, d3.isc, d3.vr, d3.sym⟩, hv3⟩
+      exact ⟨b3, { w := d3.w, lv := fun x _ hq hl => d3.lv x hq hq hl, idle := d3.idle, isc := d3.isc,
+                   vr := d3.vr, sym := d3.sym }, hv3⟩
     · exact (WP.spec_ok _).2 J2
   rintro ⟨s3, a1⟩ J3
   try simp only [uncurry_apply_pair]
