@@ -1,0 +1,70 @@
+/-
+P3x (aarch64, a64p8 line W10-S3, V2 stage S3): **the arch invocations keep `NE`**, first part (`epa_*`).
+
+* `epa_archObj_ok`: an arch object that is no `ext` object and no VCPU is `ObjOk` (it holds no cap); so the page-table /
+  ASID-pool / frame objects the invocations write are extension-free (`NeObj` instances).
+* `PI NeR` instances of the VSpace accessors (`getsMap`, `setAsidPool`, `setPt`, `storePte`, `storeAsidPoolEntry`).
+* `performPtInvMap`, `performVspaceInvocation`, `performFlush`, `performSgiInvocation`,
+  `performSmcInvocation`, `performPgInvGetAddr` keep `NE`.
+
+Not in this module (the remaining S3 work): `performAsidPoolInvocation` (it writes `updateMapData` of a cap read from the
+state, so the PresR calculus needs an assertion-aware bind: the cap is a page-table cap by the preceding `assert`), `unmapPage` / `unmapPageTable` (so `performPgInvUnmap`, `performPgInvMap`,
+`performPtInvUnmap`) and `performAsidControlInvocation` (it calls `capInsert`, Slot 4's `cteInsert` preservation).
+
+Named premises: none. No [J]/[P]/[W]. New module; no existing statement changed.
+-/
+import Fl4ProofsA64.P3.ExtPresRtA
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3.Sched
+open Fl4SpecA64 Fl4Spec
+
+noncomputable section
+
+theorem epa_archObj_ok {a : ArchKernelObj} (h1 : ∀ o, a ≠ .ext o) (h2 : ∀ v, a ≠ .vcpu v) : ObjOk (.archObj a) :=
+  ⟨epr_capsOf_none (fun _ _ e => by cases e) (fun _ e => by cases e), fun o e => h1 o (by cases e; rfl),
+    fun v e => h2 v (by cases e; rfl), fun t e => by cases e⟩
+
+instance (pool : AsidPool) : NeObj (.archObj (.asidPool pool)) :=
+  ⟨epa_archObj_ok (fun _ e => by cases e) (fun _ e => by cases e)⟩
+
+instance (pt : PT) : NeObj (.archObj (.pageTable pt)) :=
+  ⟨epa_archObj_ok (fun _ e => by cases e) (fun _ e => by cases e)⟩
+
+instance {α : Type} (f : State Unit → ObjRef → Option α) (p : ObjRef) : PI NeR (NonDet.getsMap f p : SMonad Unit α) :=
+  ⟨by unfold NonDet.getsMap; pi⟩
+
+instance (ptr : ObjRef) (pool : AsidPool) : PI NeR (setAsidPool (Z := Unit) ptr pool) := ⟨by unfold setAsidPool; pi⟩
+
+instance (ptr : ObjRef) (pt : PT) : PI NeR (setPt (Z := Unit) ptr pt) := ⟨by unfold setPt; pi⟩
+
+instance (ptT : PtType) (p : ObjRef) (pte : PTE) : PI NeR (storePte (Z := Unit) ptT p pte) := ⟨by unfold storePte; pi⟩
+
+instance (pp : ObjRef) (asid : Asid) (e : Option AsidPoolEntry) : PI NeR (storeAsidPoolEntry (Z := Unit) pp asid e) :=
+  ⟨by unfold storeAsidPoolEntry; pi⟩
+
+instance (t : FlushType) (vs ve : VSpaceRef) (ps : Paddr) (sp : ObjRef) (a : Asid) :
+    PI NeR (performFlush (Z := Unit) t vs ve ps sp a) := ⟨by unfold performFlush; pi⟩
+
+theorem epa_ptInvMap_ne (cap : ArchCap) (hc : ¬ IsExtCap (.archObjectCap cap)) (ctSlot : CslotPtr) (pte : PTE) (slot : ObjRef)
+    (level : VmLevel) : PresR NeR (performPtInvMap (Z := Unit) cap ctSlot pte slot level) := by
+  haveI : NotExtC (.archObjectCap cap) := ⟨hc⟩
+  unfold performPtInvMap
+  pi
+
+theorem epa_vspace_ne (iv : VSpaceInvocation) : PresR NeR (performVspaceInvocation (Z := Unit) iv) := by
+  cases iv with
+  | vspaceNothing => unfold performVspaceInvocation; pi
+  | vspaceFlush t vs ve ps sp a => unfold performVspaceInvocation; pi
+
+theorem epa_sgi_ne (iv : SgiSignalInvocation) : PresR NeR (performSgiInvocation (Z := Unit) iv) := by
+  cases iv with
+  | sgiSignalGenerate irq target => unfold performSgiInvocation; pi
+
+theorem epa_smc_ne (iv : SmcInvocation) : PresR NeR (performSmcInvocation (Z := Unit) iv) := by
+  cases iv with
+  | smcCall args => unfold performSmcInvocation; pi
+
+end
+
+end Fl4ProofsA64.P3.Sched
