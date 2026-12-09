@@ -13,8 +13,8 @@ state, with **no route scope** (DESIGN.md §9, row P3x, x86_64).
   VT-x retype gate), where the extended kernel deliberately answers with its own error (the exact exceptions of
   P3x, `Ext/VirtP3x`'s module docstring). Equality of the extended step with the ported one off those three inputs
   is `VirtScope8.fl4CallKernelV_eqNR8` + `VirtF13.fl4CallKernelVF_eq_V8` (scope `ScopeE8`, unchanged).
-* **S3 outer top**: the same holds across `VEAnyX.outerS3` for eight of the nine entries
-  (`VirtNrS3Outer.VEAnyX.outerS3_nr`; every entry but the VM exit `S3Ev.vcpu`).
+* **S3 outer top**: the same holds across `VEAnyX.outerS3` for all nine entries
+  (`VirtNrS3Outer.VEAnyX.outerS3_nr`, including the VM exit `S3Ev.vcpu`).
 
 **Scope, stated so DESIGN.md §9 does not over-claim.**
 * `NR` is `NV ∧ NoRunVM`: no `IsVirtCap` slot cap (VCPU cap, EPT cap, EPT-mapped frame cap), no VCPU object, no
@@ -24,8 +24,7 @@ state, with **no route scope** (DESIGN.md §9, row P3x, x86_64).
   (`Ext/Entry`, `Ext/Invocation`): they add cap and object kinds that are not `IsVirtCap` (the TDX control cap has no
   object), so `NR` says nothing about them, and their own conservativeness over l4v's abstract spec is outside this
   row (it is the `Fl4SpecEquivX64` line).
-* Not proved here: the VM-exit entry (`S3Ev.vcpu`) at `NR`; a run of several S3 entries (each entry asks the whole
-  `S3Pre` again, VmEntryS3Outer's docstring).
+* Not proved here: a run of several S3 entries (each entry asks the whole `S3Pre` again, VmEntryS3Outer's docstring).
 * Non-vacuity: `wit_route88` (a label-88 thread-cap input at the P3 root-thread state `JBootQ.σ1`, `NR` there by
   `VirtWit10.nr_σ1Q`, whose extended decoder has the single error outcome `TruncatedMessage` and leaves the state
   unchanged) and `wit_run_boot` (`p3x_x86` at that state, with `virtKind = none` from `VirtWit10.WitAgree`).
