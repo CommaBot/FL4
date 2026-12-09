@@ -7,8 +7,8 @@ P1 (aarch64, A64-P1 Wave-24 slot 4, part 2): **the `Send` / `NBSend` / `SysCall`
 * **`SnPreR.toG`** / **`CaPreR.toG`**: at a chain state with the entry's `SysPlace` and `UserOK`, `SnPreR Dec → SnPreG Dec`, for every `Dec` giving `LkDec`
   there. It composes with any weakening of the decode premise.
 * **`LkDec.ofMinX`**: `SnDecMinX G X` gives `LkDec`.
-* **`syscall.syscall.sendI.entR`**, **`callI.entR`**: `sendI.entM` / `callI.entM` over `SnPreR` / `CaPreR`.
-Named premises: [P] `P0.ArchTotal`, `ArchPlat`, as `.entM`. No new [S]/[J]/[W]; no `∀ σ` hook. New file only.
+The entries over these premises are in S1aEntryR (`.entR`).
+Named premises: [P] `P0.ArchTotal`. No new [S]/[J]/[W]; no `∀ σ` hook. New file only.
 -/
 import Fl4ProofsA64.P1.S1aEntryW24S4Run
 
@@ -103,27 +103,5 @@ theorem LkDec.ofMinX {G X} {s : S} {cptr : U64}
     (h : SnDecMinX st G X H Ac s cptr) : LkDec st H Cs OS U Ac s cptr := fun r1 cap buf info e er ec ei eb ee =>
   let x := SnDecMinX.toFull D Pz hU h r1 cap buf info e er ec ei eb ee
   ⟨x.2.1, x.2.2.1⟩
-
-/-- **`Send` / `NBSend` over the `SnArmI` arms, without the per-run facts of the Notification signal arm**. -/
-theorem syscall.syscall.sendI.entR (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) {s : S} (a : A) {number : Std.I64}
-    {blk : Bool}
-    (hnum : (number = fl4_abi.syscall.SysSend ∧ blk = true) ∨ (number = fl4_abi.syscall.SysNBSend ∧ blk = false))
-    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv hPl.ipa ia ie Ac K Ty s)
-    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
-    (hpre : SnPreR st ar (fun s c => SnDecMinX st SnArmI (XI st H) H Ac s c) H Cs OS Ac extra slot blk s a)
-    (hU : UserOK st H.tcbs Cs H.omega H U s) :
-    syscall.syscall st ar s a number false ⦃ _ s' _ => S1aStepEnt st H Cs OS U ia ie s' ⦄ :=
-  syscall.syscall.sendI.entM hA hPl a hnum D Pz
-    (SnPreR.toG hA D Pz hU (fun _ ⟨_, _, D2⟩ Pz2 hU2 _ h => LkDec.ofMinX D2 Pz2 hU2 h) hpre) hU
-
-/-- **`SysCall` over the `SnArmI` arms, without the per-run facts of the Notification signal arm**. -/
-theorem syscall.syscall.callI.entR (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) {s : S} (a : A)
-    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv hPl.ipa ia ie Ac K Ty s)
-    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
-    (hpre : CaPreR st ar (fun s c => SnDecMinX st SnArmI (XI st H) H Ac s c) H Cs OS Ac extra slot s a)
-    (hU : UserOK st H.tcbs Cs H.omega H U s) :
-    syscall.syscall st ar s a fl4_abi.syscall.SysCall false ⦃ _ s' _ => S1aStepEnt st H Cs OS U ia ie s' ⦄ :=
-  syscall.syscall.callI.entM hA hPl a D Pz
-    (CaPreR.toG hA D Pz hU (fun _ ⟨_, _, D2⟩ Pz2 hU2 _ h => LkDec.ofMinX D2 Pz2 hU2 h) hpre) hU
 
 end Fl4ProofsA64.P1.W7.R.ST
