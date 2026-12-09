@@ -168,8 +168,15 @@ theorem epd_fl4DataToObjType (type : Data) (h : epd_TypeOff type) :
   · exact absurd (by simpa [ExtAObjectType.num] using b) h14
   · exact epd_dataToObjType type ⟨h0, h12, h13, h14⟩
 
-instance {α : Type} (f : α → NonDetE (State Unit) Unit Unit) [∀ a, PIE NeR (f a)] (l : List α) :
-    PIE NeR (NonDetE.mapMEx f l) := ⟨epr_mapMEx (fun a => (inferInstance : PIE NeR (f a)).pres) l⟩
+theorem epd_mapMEx {ε α : Type} {f : α → NonDetE (State Unit) ε Unit} (hf : ∀ a, PresE NeR (f a)) :
+    ∀ l : List α, PresE NeR (NonDetE.mapMEx f l)
+  | [] => by unfold NonDetE.mapMEx; exact PresE.pure ()
+  | a :: tl => by
+    unfold NonDetE.mapMEx
+    exact PresE.bind (hf a) (fun _ => epd_mapMEx hf tl)
+
+instance (l : List CslotPtr) : PIE NeR (NonDetE.mapMEx (Z := Unit) ensureEmpty l) :=
+  ⟨epd_mapMEx (fun a => (inferInstance : PIE NeR (ensureEmpty (Z := Unit) a)).pres) l⟩
 
 theorem epd_test_ite (nodeCap : Cap) : PresE NeR (if isCnodeCap nodeCap then NonDetE.returnOk ()
     else NonDetE.throwError (SyscallError.failedLookup false (LookupFailure.missingCapability 0)) :
