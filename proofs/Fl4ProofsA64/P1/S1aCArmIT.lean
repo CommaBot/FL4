@@ -6,9 +6,8 @@ the new one), whose R2 only holds at other witnesses. `SetTimeoutEndpoint` is on
 stall and the caller's restart; nothing follows the install, so every fact `ArmInPost` needs is read off the install's own
 `DelR` / `BlkOK`.
 
-* **`tcb.install_tcb_cap.delRT`**: MdbSspIns's `delRC` at `SLOT_TIMEOUT_HANDLER` (`DelR`, `PoolR`, `ArmVsZ`, `FrC` and `BlkOK` at the
-  same `Ac`). Its proof body repeats `delRC`'s with the slot index changed (`delRC` is index-specific and frozen): unfreeze and
-  generalise over the index.
+* The timeout-handler install is MdbSspIns's `tcb.install_tcb_cap.delRI` (the scheduling-frame install at any thread-slot index) at
+  `SLOT_TIMEOUT_HANDLER`; Wave 20's copy `delRT` is deleted.
 * **`tcb.decode_set_timeout_endpoint.armInW`**: S1aHiDelTcb's `s1aPhi` text over the same `S1aTcbSteps` with the install's own facts
   added: `Ty`, the carried `Φ`, `BlkOK Ac`, `FrUb`, `IrqN` and `VcTy` at the end (the stall's error leaves read them off `DS` / `DF`).
 * **`syscall.decode_invocation.tmo_armIn`**: the `Thread` arm of `decode_invocation` at `TCBSetTimeoutEndpoint` posts `ArmInPost`, at
@@ -38,91 +37,6 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
 
 local notation "BK" q => BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac q
 local notation "VT" q => VcTy st H.tcbs Cs H.omega H H.frame H.scs H.scBits Vc Ub q
-
-set_option maxHeartbeats 4000000 in
-/-- **The timeout-handler install with the scheduling frame**: `tcb.install_tcb_cap.delRC` at `SLOT_TIMEOUT_HANDLER` (the old
-cap `Null` or an endpoint, `hth`). This proof body repeats MdbSspIns's `delRC` with the slot index changed; unfreeze and
-generalise over the index. -/
-theorem tcb.install_tcb_cap.delRT {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
-    (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K) (hPI : PoolIdx st OS s0)
-    (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) (Q : PoolR st OS s0 s)
-    (Z : ArmVsZ st H OS Vc s0 s ∧ FrC st OS s0 s) {a : A} {target slot src : U64}
-    {nc : capability.Cap} (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
-    (ht : target ∈ H.tcbs) (hslot : slot ∈ OS) (hsrc : src ≠ 0#u64 → src ∈ OS)
-    (hnc : nc ≠ .Null → TcbK nc ∧ CapRt.EncWf nc)
-    (hth : NullOrEp H (capA st s (slotIdx target layout.tcb.SLOT_TIMEOUT_HANDLER))) :
-    tcb.install_tcb_cap st ar s a target slot layout.tcb.SLOT_TIMEOUT_HANDLER nc src ⦃ r =>
-      (DelR st H Cs OS Vc Ub Ac Ty ia ie s0 r.2.1 ∧ PoolR st OS s0 r.2.1 ∧ ArmVsZ st H OS Vc s0 r.2.1 ∧
-        FrC st OS s0 r.2.1) ∧
-      BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 ∧
-      CaiFr st H.tcbs H.scs 0#u64 s r.2.1 ∧ (L.actionW r.2.1 = L.actionW s ∨ L.actionW r.2.1 = 1#u64) ∧
-      (∀ z ∈ OS, z ≠ slotIdx target layout.tcb.SLOT_TIMEOUT_HANDLER → z ≠ src → capA st r.2.1 z = capA st s z) ⦄ := by
-  have hi : layout.tcb.SLOT_TIMEOUT_HANDLER.val < 7 := by simp [layout.tcb.SLOT_TIMEOUT_HANDLER]
-  have hi2 : layout.tcb.SLOT_TIMEOUT_HANDLER.val ≠ 2 := by simp [layout.tcb.SLOT_TIMEOUT_HANDLER]
-  have hi5 : layout.tcb.SLOT_TIMEOUT_HANDLER.val ≠ 5 := by simp [layout.tcb.SLOT_TIMEOUT_HANDLER]
-  have hx := R.slot I ht hi
-  have hO := I.del.os
-  have hTp := hb.1.choose_spec.choose_spec.tcbs
-  unfold tcb.install_tcb_cap
-  rw [tcb_slot_val]
-  simp only [bind_ok]
-  refine WP.spec_bind (WP.spec_and (WP.spec_and (WP.spec_and (cdt.delete.delRP I hKZ hPI R Q hx)
-    (cdt.delete.armVsZ I hKZ R Z.2 Z.1 hx)) (cdt.delete.nullR I R hx))
-    (cdt.delete.ep8 hO I.del.sca s a hx.1 hb R.jv.1.2 R.sys.sys.stz.1.1.mdbS hth)) ?_
-  rintro ⟨r, s1, a1⟩ ⟨⟨⟨⟨R1, Q1⟩, Z1⟩, n1⟩, h1, F1, ha1, c1⟩
-  try simp only [uncurry_apply_pair] at R1 Q1 Z1 n1 h1 F1 ha1 c1 ⊢
-  rcases r with v | e
-  swap
-  · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-      bind_tc_ok]
-    exact (WP.spec_ok _).2 ⟨⟨R1, Q1, Z1⟩, h1, F1, ha1, fun z hz h1' _ => c1 z hz h1'⟩
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  have hy0 : capA st s1 (slotIdx target layout.tcb.SLOT_TIMEOUT_HANDLER) = .Null :=
-    okinj ((capA_eq s1 _).symm.trans (n1 v rfl))
-  refine WP.spec_bind (spec_eqv (P0.capability.Cap.is_null.p0 nc)) fun bn hbn => ?_
-  split
-  · exact (WP.spec_ok _).2 ⟨⟨R1, Q1, Z1⟩, h1, F1, ha1, fun z hz h1' _ => c1 z hz h1'⟩
-  rename_i hbf
-  have hnc0 : nc ≠ .Null := by
-    rintro rfl
-    apply hbf
-    simpa [capability.Cap.is_null] using hbn.symm
-  refine WP.spec_bind (tcb.still_valid.soa s1 target slot nc src) fun b hb' => ?_
-  split
-  swap
-  · exact (WP.spec_ok _).2 ⟨⟨R1, Q1, Z1⟩, h1, F1, ha1, fun z hz h1' _ => c1 z hz h1'⟩
-  rename_i hbt
-  obtain ⟨hs0, hso, hst⟩ := hb' hbt
-  obtain ⟨hK, hw⟩ := hnc hnc0
-  have C := InsC.of_soa hK hso
-  have hxy : src ≠ slotIdx target layout.tcb.SLOT_TIMEOUT_HANDLER := fun e => C.nn (by rw [e]; exact hy0)
-  have hsO := hsrc hs0
-  have hty := CapTy.of_soa hK hso ((R1.jv.1.2 src hsO).1 _ (by rw [← DPF.slot_cap_dec]; exact capA_eq s1 src))
-  have hnsc : NoAp (capA st s1 src) := fun p b e => by
-    rw [e] at hso
-    obtain ⟨_, e'⟩ := soa_pool_r hso
-    exact hK.noAp _ _ e'
-  have hm1 : MdbS st OS s1 := R1.sys.sys.stz.1.1.mdbS
-  unfold cdt.insert
-  rw [capA_eq, bind_ok]
-  refine WP.spec_bind (WP.spec_and (WP.spec_and (WP.spec_and (cdt.insert_with_cap.delR I R1 hsO hx hxy
-    (I.del.dcan _ hx) rfl hy0
-    (tcb_slot_notBufS I.del.heap ht hi hi2)
-    ⟨slot, hslot, by rw [soa_thread hst]; exact CovZ.tcbSlot I.del.heap ht hi⟩ hw hnc0 C hty
-    (tcb_slot_notEptS I.del.heap ht hi hi5))
-    (cdt.insert_with_cap.poolR I.del.os I.del.vr R1.jv.ksb hm1 hsO hx.1 hxy
-      (I.del.dcan _ hx) rfl C.nn hw hnsc hK.noAp
-      (CapSrc.al (Or.inl C.al) C.fe (Q1.1 src hsO).2) hy0 Q1))
-    (cdt.insert_with_cap.lrF hO (LR.self s1) hsO hx.1 hxy (I.del.dcan _ hx) rfl C.nn hw
-      (hm1.lnk hO hsO).2))
-    (cdt.insert_with_cap.armVsZ hO hm1 hsO hx.1 hxy (I.del.dcan _ hx) rfl C.nn hw (fun _ => FrUbP.fe C.fe) Z1))
-    fun s2 h2 => ?_
-  obtain ⟨⟨⟨R2, Q2⟩, w2, -, -, -, -, ek, -⟩, Z2⟩ := h2
-  obtain ⟨-, -, -, -, ea2, -, -, -⟩ := W7.blk_of_capw h1 w2 (fun b hb => hb)
-  exact (WP.spec_ok _).2 ⟨⟨R2, Q2, Z2⟩, (W7.blk_of_capw h1 w2 (fun b hb => hb)).1,
-    F1.trans hTp (CaiFr.of_capw7 h1 w2 fun b hb => hb), by rw [ea2]; exact ha1,
-    fun z hz h1' h2' => (ek z hz h2' h1').trans (c1 z hz h1')⟩
 
 set_option hygiene false in
 /-- A decode exit with no writes after its stall (`leaf` is the stalled state's facts). -/
@@ -185,7 +99,7 @@ theorem tcb.decode_set_timeout_endpoint.armInW {s s1 : S} {a1 : A} {t len buf : 
     refine qq_bind
       (Q1 := fun q => Ty q ∧ Φ q ∧ (BK q) ∧ FrUb st Ub OS q ∧ IrqN st (L.ksb q) q ∧ (VT q))
       (Q2 := fun q => Ty q ∧ Φ q ∧ (BK q) ∧ FrUb st Ub OS q ∧ IrqN st (L.ksb q) q ∧ (VT q))
-      (WP.spec_mono (WP.spec_and (WP.spec_and (tcb.install_tcb_cap.delRT J hKZ hPI d.1.2 d.2.1 d.2.2 d.1.1.blk
+      (WP.spec_mono (WP.spec_and (WP.spec_and (tcb.install_tcb_cap.delRI J hKZ hPI d.1.2 d.2.1 d.2.2 hi hi2 hi5 d.1.1.blk
         (D.cap.2.1 t rfl) P.src (fun _ => P.ext x hx hx0) hw hth2)
         (W.install s2 _ _ _ _ p2 d.1.2 d.2.1 d.2.2 hi hi2 hi5
           (fun _ => P.ext x hx hx0) hw (W.unread _ (Or.inr (valid ▸ h.1)))))
