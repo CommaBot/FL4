@@ -13,8 +13,7 @@ The VSpace relations hold at the same state (`w1vR_vsRels`).
   windows or Stage-2 tables** (backlog: the full VS-world witness, measured projection ≈ 6,600 lines, range
   4,900–8,300);
 * hence the record-dependent premises of the arms: `hTO` / `hEO` (`TabOffA`, `ExtTabOffA`), `DecPre` (`d`),
-  `hcov` / `hSC` beyond the invoked slot's `SlotCov`, `hpin` (`DecPinA`) and the spec decode's success;
-* `ptUnmapT2`'s [J] premise `hUniq` (a fact about the unmap run).
+  `hcov` / `hSC` beyond the invoked slot's `SlotCov`, `hpin` (`DecPinA`) and the spec decode's success.
 
 Hypotheses: `BootLay1`; [P] `s2IpaBits = 40` where the Stage-2 geometry is read; `P0.ArchTotal` and
 `s2_ipa_bits = ok 40` of the arch (both hold at the model arch `AR1`). New module; no existing statement changed.

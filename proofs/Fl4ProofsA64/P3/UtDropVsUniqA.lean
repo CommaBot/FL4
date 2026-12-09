@@ -142,7 +142,7 @@ theorem utDrop_vsUniqA (R : VsRelA Pp Tb Lv X Y mem ksb σ) (E : ExtVsRelA Pp Tb
       exact Or.inl ⟨h0, ⟨hr, hrD⟩, utWalk1_upA R C hws rfl ⟨0#u64, Or.inl rfl, .native hact h0 hr⟩ (Or.inl hr)⟩
     · exact Or.inr ⟨h2, ⟨hy2, hrD⟩, utWalk1_upA R C hws rfl ⟨2#u64, Or.inr rfl, .high hact h2 hy2⟩
         (Or.inr ⟨untagA raw, hy2, rfl⟩)⟩
-  out y hy ptr asid va hcap h := U.out y (utIsSlot_dropA hy) ptr asid va hcap h.1
+  out y hy ptr asid va hcap := ⟨fun h => (U.out y (utIsSlot_dropA hy) ptr asid va hcap).1 h.1, fun h => (U.out y (utIsSlot_dropA hy) ptr asid va hcap).2 h.1⟩
   inj2 w1 w2 h1 h2 v1 v2 e hT :=
     U.inj2 w1 w2 (utS2Entry_dropA h1) (utS2Entry_dropA h2) v1 v2 e hT.1
   rootInj2 a1 a2 r h1 h2 := U.rootInj2 a1 a2 r (utS2RootOfAsid_dropA h1) (utS2RootOfAsid_dropA h2)
