@@ -53,11 +53,11 @@ theorem cfe_finish_rr (limit : Nat) (timer : State DetExt → Fl4TimerView) (K :
 
 /-- A body that respects the equivalence, then `fl4Finish`: the exit relation. -/
 theorem cfe_seq (limit : Nat) (timer : State DetExt → Fl4TimerView) (K : Fl4Cst) (aag : PASA L) (l : L) (hd : aag.DomainsDistinct)
-    (hcls : ∀ d, aag.canReadDomain d ∨ DomSil aag l d) {B : SMonad DetExt Unit} {s t : State DetExt}
-    (hB : ∀ x ∈ (B s).1, ∀ y ∈ (B t).1, ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2)
-    (hF : ∀ x ∈ (B s).1, ∀ y ∈ (B t).1, CfFinPre limit timer aag l x.2 y.2) :
+    (hcls : ∀ d, aag.canReadDomain d ∨ DomSil aag l d) {B B' : SMonad DetExt Unit} {s t : State DetExt}
+    (hB : ∀ x ∈ (B s).1, ∀ y ∈ (B' t).1, ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2)
+    (hF : ∀ x ∈ (B s).1, ∀ y ∈ (B' t).1, CfFinPre limit timer aag l x.2 y.2) :
     ∀ a ∈ ((B >>= fun _ => fl4Finish limit timer : SMonad DetExt Unit) s).1,
-      ∀ b ∈ ((B >>= fun _ => fl4Finish limit timer : SMonad DetExt Unit) t).1, KernOut aag l a.2 b.2 := by
+      ∀ b ∈ ((B' >>= fun _ => fl4Finish limit timer : SMonad DetExt Unit) t).1, KernOut aag l a.2 b.2 := by
   intro a ha b hb
   obtain ⟨x, hx, ha1⟩ := bind_mem ha
   obtain ⟨y, hy, hb1⟩ := bind_mem hb
@@ -118,7 +118,7 @@ theorem cfe_hEV_unknown (K : Fl4Cst) (limit : Nat) (view : State Unit → Fl4Tim
   have e1 : σ₁.curThread = (emb σ₁).curThread := rfl
   have hr' : aag.canRead (emb σ₁).curThread := hr
   have hk' : (emb σ₁).kheap (emb σ₁).curThread = some (.tcb x0) := hk
-  refine cfe_seq limit (viewD view) K aag l hd hcls (B := fl4SyscallFaultIP σ₁.curThread >>= fun _ => fl4BudgetFault f) ?_ ?_
+  refine cfe_seq limit (viewD view) K aag l hd hcls (B := fl4SyscallFaultIP σ₁.curThread >>= fun _ => fl4BudgetFault f) (B' := fl4SyscallFaultIP σ₂.curThread >>= fun _ => fl4BudgetFault f) ?_ ?_
   · intro x hx y hy
     obtain ⟨p, hp, hx1⟩ := bind_mem hx
     obtain ⟨q, hq, hy1⟩ := bind_mem hy
