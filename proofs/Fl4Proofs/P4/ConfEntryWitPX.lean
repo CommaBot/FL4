@@ -153,6 +153,17 @@ theorem user_run_of (O : JBoot.OpaqueWK) (hFpu : Sched.FpuImplDet) (hFW : FpuWri
   obtain ⟨r, hr, σ', ho, hrj, -⟩ := outOf_spec (hUs n c hct hu)
   exact ⟨r, σ', hr, ho, hrj⟩
 
+/-- **W1: two distinct Rust runs.** From the two distinct reachable Rust stores `w1 ≠ w1h` (spec `σ1 ≠ σ1h`, differing only in the hidden idle
+thread's `FAULT_IP` register), the user-exception entry `(n, c) = (0, 0)` returns on both and each ends at an `fl4CallKernel` outcome. -/
+theorem w1_two_runs (O : JBoot.OpaqueWK) (hFpu : Sched.FpuImplDet) (hFW : FpuWriteDet) (hCfg : KCfgFL4) :
+    (∃ r σ', syscall.handle_user_exception wst JBoot.warI1 JBootQ.w1 JBootQ.σ1.machineState 0#u64 0#u64 = ok r ∧
+      EvOut false (.userLevelFault (0#u64).bv (0#u64).bv) JBootQ.σ1 σ' ∧ RJ (L := wL) JBoot.warI1 wAR r.1 r.2 σ') ∧
+    (∃ r σ', syscall.handle_user_exception wst JBoot.warI1 w1h σ1h.machineState 0#u64 0#u64 = ok r ∧
+      EvOut false (.userLevelFault (0#u64).bv (0#u64).bv) σ1h σ' ∧ RJ (L := wL) JBoot.warI1 wAR r.1 r.2 σ') ∧
+    w1h ≠ JBootQ.w1 ∧ σ1h ≠ JBootQ.σ1 :=
+  ⟨user_run_of O hFpu hFW hCfg jReachU40_w1I1 σ1_nonIdle 0#u64 0#u64 ⟨by decide, by decide⟩,
+   user_run_of O hFpu hFW hCfg σ1h_jReachU40 σ1_nonIdle 0#u64 0#u64 ⟨by decide, by decide⟩, w1h_ne, σ1h_ne⟩
+
 end
 
 end Fl4Proofs.P4
