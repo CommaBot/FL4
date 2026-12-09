@@ -4,11 +4,12 @@ P4 (DESIGN.md §9), x86_64 confidentiality **W13 Slot 2, Stage 2a: the finish fr
 The fault entries of the root-thread witness (`.userLevelFault`, `.vmFaultEvent`, `.unknownSyscall`) end with the root thread `inactive` and the scheduler
 action `chooseNewThread`; `fl4CallKernel` then runs `fl4Awaken; schedule; activateThread`, which dispatches to the idle thread. This module is the reusable
 lockstep (`Rl`) skeleton of that finish for two `cewx2_R`-related worlds (dual of A64 `ConfEntryFinIdleA`):
-* `cewf_B s`: the facts that decide every step (action `chooseNewThread`, empty release queue and ready queues, reprogram flag set, no bound notification,
-  no FPU owner, `domainTime ≠ 0`, the current thread not schedulable, the idle TCB with a `Null` VSpace cap, no yield partner and the idle state).
+* `cewf_B s`: the facts that decide every step (action `chooseNewThread`, empty release queue and ready queues, no bound notification, no FPU owner,
+  `domainTime ≠ 0`, the current thread not schedulable, the current context a scheduling context, the idle TCB with a `Null` VSpace cap, no yield partner,
+  the idle state and the idle context). The reprogram flag is not required (`ConfEntryFinIdleRtX`).
 * `cewf_setVmRoot`: `setVmRoot` of the idle thread (`Null` VSpace cap → the global root): one outcome, `cewf_cr3 s`.
-* `cewf_finish`: `fl4Awaken; schedule; activateThread` is `Rl cewf_B (FPU owner stays none)`; `cewf_fin_conf` is the `Unit` two-run corollary for
-  `ReadsEquivX` / `AffectsEquivX` of `aagWX`.
+* `cewf_stepE`, `cewf_stepG`: `schedule` and `activateThread` are `Rl cewf_B cewf_C` (the idle thread is current, FPU owner none); the `fl4Awaken` step and
+  the whole entry are in `ConfEntryFinIdleRtX`.
 Named premises: none (`numDomains = 1` is a hypothesis). No [J]/[W]. New module.
 -/
 import Fl4Proofs.P4.ConfEntryWitIrqX6
@@ -27,14 +28,16 @@ variable {Z : Type} [StateExt Z]
 structure cewf_B (s : State Z) : Prop where
   act : s.schedulerAction = .chooseNewThread
   rq : s.releaseQueue = []
-  rt : s.reprogramTimer = true
   fpu : s.archState.x64CurrentFpuOwner = none
   nb : ∀ q tc, s.kheap q = some (.tcb tc) → tc.tcbBoundNotification = none
   dt : s.domainTime ≠ 0
   rqs : ∀ prio, s.readyQueues s.curDomain prio = []
   nsch : schedulable s.curThread s = false
   idle : s.idleThread = idT.bv
-  itcb : ∃ tc, s.kheap idT.bv = some (.tcb tc) ∧ tc.tcbVtable = .nullCap ∧ tc.tcbYieldTo = none ∧ tc.tcbState = .idleThreadState
+  itcb : ∃ tc, s.kheap idT.bv = some (.tcb tc) ∧ tc.tcbVtable = .nullCap ∧ tc.tcbYieldTo = none ∧ tc.tcbState = .idleThreadState ∧
+    tc.tcbSchedContext = some idleScPtr
+  csc : ∃ sc n, s.kheap s.curSc = some (.schedContext sc n)
+  ne : idleScPtr ≠ s.curSc
 
 /-- The facts about the idle TCB and the FPU that survive the switch. -/
 structure cewf_D (s : State Z) : Prop where
@@ -58,29 +61,33 @@ theorem cewf_nb_R {s t : State Z} (h : cewx2_R s t) (a4 : ∀ q tc, s.kheap q = 
     exact h4
 
 theorem cewf_idle_R {s t : State Z} (h : cewx2_R s t) {tc : Tcb} (hk : s.kheap idT.bv = some (.tcb tc)) :
-    ∃ tc', t.kheap idT.bv = some (.tcb tc') ∧ tc'.tcbVtable = tc.tcbVtable ∧ tc'.tcbYieldTo = tc.tcbYieldTo ∧ tc'.tcbState = tc.tcbState := by
+    ∃ tc', t.kheap idT.bv = some (.tcb tc') ∧ tc'.tcbVtable = tc.tcbVtable ∧ tc'.tcbYieldTo = tc.tcbYieldTo ∧ tc'.tcbState = tc.tcbState ∧
+      tc'.tcbSchedContext = tc.tcbSchedContext := by
   obtain ⟨tc', ht, he⟩ := cewx2_kh_tcb h hk
   have e1 := congrArg Tcb.tcbVtable he
   have e2 := congrArg Tcb.tcbYieldTo he
   have e3 := congrArg Tcb.tcbState he
-  exact ⟨tc', ht, e1, e2, e3⟩
+  have e4 := congrArg Tcb.tcbSchedContext he
+  exact ⟨tc', ht, e1, e2, e3, e4⟩
 
 theorem cewf_B_R {s t : State Z} (h : cewx2_R s t) (hB : cewf_B s) : cewf_B t := by
   have hR := h
   obtain ⟨a, r, rfl⟩ := h
-  refine ⟨hB.act, hB.rq, hB.rt, hB.fpu, cewf_nb_R hR hB.nb, hB.dt, hB.rqs, ?_, hB.idle, ?_⟩
+  refine ⟨hB.act, hB.rq, hB.fpu, cewf_nb_R hR hB.nb, hB.dt, hB.rqs, ?_, hB.idle, ?_, ?_, hB.ne⟩
   · show schedulable s.curThread (cewx2_Ψ a r s) = false
     rw [← cewx4_sched hR]; exact hB.nsch
-  · obtain ⟨tc, hk, h1, h2, h3⟩ := hB.itcb
-    obtain ⟨tc', ht, e1, e2, e3⟩ := cewf_idle_R hR hk
-    exact ⟨tc', ht, e1.trans h1, e2.trans h2, e3.trans h3⟩
+  · obtain ⟨tc, hk, h1, h2, h3, h4⟩ := hB.itcb
+    obtain ⟨tc', ht, e1, e2, e3, e4⟩ := cewf_idle_R hR hk
+    exact ⟨tc', ht, e1.trans h1, e2.trans h2, e3.trans h3, e4.trans h4⟩
+  · obtain ⟨sc, n, hk⟩ := hB.csc
+    exact ⟨sc, n, (cewx2_kh_ntcb hR (p := s.curSc) (fun tc h => by rw [hk] at h; cases h)).trans hk⟩
 
 theorem cewf_D_R {s t : State Z} (h : cewx2_R s t) (hC : cewf_D s) : cewf_D t := by
   have hR := h
   obtain ⟨a, r, rfl⟩ := h
   refine ⟨hC.fpu, ?_⟩
   obtain ⟨tc, hk, h2, h3⟩ := hC.itcb
-  obtain ⟨tc', ht, -, e2, e3⟩ := cewf_idle_R hR hk
+  obtain ⟨tc', ht, -, e2, e3, -⟩ := cewf_idle_R hR hk
   exact ⟨tc', ht, e2.trans h2, e3.trans h3⟩
 
 theorem cewf_C_R {s t : State Z} (h : cewx2_R s t) (hC : cewf_C s) : cewf_C t := by
@@ -99,28 +106,6 @@ theorem cewf_Rl_C {m : SMonad Z Unit} (hr : Rlt m) (hp : Pr m) : Rl cewf_C (fun 
     ⟨e, hR', cewf_C_F hC (hp s x hx)⟩
 
 /-! ### `fl4Awaken`, `awaken`, `checkDomainTime` -/
-
-theorem cewf_awaken_fires {s : State Z} (hrt : s.reprogramTimer = true)
-    (hnb : ∀ q tc, s.kheap q = some (.tcb tc) → tc.tcbBoundNotification = none) : ∀ x ∈ (fl4Awaken s).1, x = ((), s) := by
-  intro x hx
-  have key : ∀ t, fl4TimerFires s t → t = s := by
-    intro t ht
-    induction ht with
-    | refl => rfl
-    | tail _ hstep ih =>
-      subst ih
-      obtain ⟨σ1, h1, rfl⟩ := hstep
-      rcases h1 with rfl | ⟨t, tc, n, b, hk, hb, -⟩
-      · rw [← hrt]
-      · rw [hnb t tc hk] at hb; cases hb
-  exact Prod.ext (Subsingleton.elim _ _) (key x.2 hx)
-
-theorem cewf_stepD : Rl cewf_B (fun _ s => cewf_B s) (fl4Awaken : SMonad Z Unit) := by
-  intro s t hR hB x hx y hy
-  have hBt := cewf_B_R hR hB
-  obtain rfl := cewf_awaken_fires hB.rt hB.nb x hx
-  obtain rfl := cewf_awaken_fires hBt.rt hBt.nb y hy
-  exact ⟨rfl, hR, hB⟩
 
 theorem cewf_stepAw : Rl cewf_B (fun _ s => cewf_B s) (awaken : SMonad Z Unit) := by
   intro s t hR hB x hx y hy
@@ -160,6 +145,12 @@ theorem cewf_getCap {s : State Z} {p : ObjRef} {tc : Tcb} {i : CnodeIndex} {c : 
   intro x
   exact Iff.rfl
 
+theorem cewf_threadGetO {s : State Z} {p : ObjRef} {T : Tcb} (h : s.kheap p = some (.tcb T)) {α : Type} (f : Tcb → α) :
+    Outs (threadGet f p : SMonad Z α) s {(f T, s)} := by
+  unfold threadGet
+  have hg : getTcb (Z := Z) p s = some T := by simp [getTcb, readObject, h]
+  exact Outs.bind1 (m := NonDet.getsThe (getTcb p)) (a := T) (s' := s) (cewf_getsThe hg) (Outs.pure' _ _)
+
 theorem cewf_setVmRoot {s : State Z} {tc : Tcb} (hk : s.kheap idT.bv = some (.tcb tc)) (hv : tc.tcbVtable = .nullCap) :
     Outs (setVmRoot idT.bv : SMonad Z Unit) s {((), cewf_cr3 s)} := by
   unfold setVmRoot
@@ -184,8 +175,8 @@ theorem cewf_gets_R {α : Type} (f : State Z → α) (hf : ∀ a r (s : State Z)
 theorem cewf_stepVm : Rl (fun s => cewf_B s ∧ True) (fun _ s => cewf_D s) (setVmRoot idT.bv : SMonad Z Unit) := by
   intro s t hR hB0 x hx y hy
   have hB := hB0.1
-  obtain ⟨tc, hk, hv, h2, h3⟩ := hB.itcb
-  obtain ⟨tc', ht, e1, -, -⟩ := cewf_idle_R hR hk
+  obtain ⟨tc, hk, hv, h2, h3, h4⟩ := hB.itcb
+  obtain ⟨tc', ht, e1, -, -, -⟩ := cewf_idle_R hR hk
   obtain rfl := Set.mem_singleton_iff.1 ((cewf_setVmRoot hk hv x).1 hx)
   obtain rfl := Set.mem_singleton_iff.1 ((cewf_setVmRoot ht (e1.trans hv) y).1 hy)
   obtain ⟨a, r, rfl⟩ := hR
@@ -301,32 +292,7 @@ theorem cewf_stepG : Rl cewf_C (fun _ s => cewf_C s) (activateThread : SMonad Z 
     · subst hst; exact Rl.pure () (fun s hp => hp.1)
     · exact Rl.vac (fun s hp => hst hp.2)
 
-/-- **The finish from a blocked current thread is lockstep**: `fl4Awaken; schedule; activateThread`. -/
-theorem cewf_finish (hnd : numDomains = 1) :
-    Rl cewf_B (fun _ s => cewf_C s) (fl4Awaken >>= fun _ => schedule >>= fun _ => activateThread : SMonad Z Unit) :=
-  Rl.bind cewf_stepD fun _ => Rl.bind (cewf_stepE hnd) fun _ => cewf_stepG
-
-/-- **`fl4CallKernel` is lockstep** once the event stage is lockstep and ends in `cewf_B` (the skeleton `.userLevelFault`, `.vmFaultEvent`,
-`.unknownSyscall` reuse). -/
-theorem cewf_call (hnd : numDomains = 1) {P : State Z → Prop} {ev : Event}
-    (hE : Rl P (fun _ s => cewf_B s)
-      (ExceptT.run (NonDetE.handleE (fl4HandleEvent (Z := Z) true ev) (fun _ => withoutPreemption preemptionPath)))) :
-    Rl P (fun _ s => cewf_C s) (fl4CallKernel true ev : SMonad Z Unit) := by
-  unfold fl4CallKernel
-  exact Rl.bind hE fun _ => cewf_finish hnd
-
 end
-
-/-- **Two-run confidentiality of a blocked-thread fault entry** (`Unit` outcomes, `aagWX`). -/
-theorem cewf_pair_conf (hnd : numDomains = 1) {ev : Event} {P : State Unit → Prop}
-    (hE : Rl P (fun _ s => cewf_B s)
-      (ExceptT.run (NonDetE.handleE (fl4HandleEvent (Z := Unit) true ev) (fun _ => withoutPreemption preemptionPath))))
-    {s t : State Unit} (hR : cewx2_R s t) (hP : P s) (x : DetExt) :
-    ∀ a ∈ ((fl4CallKernel true ev : SMonad Unit Unit) s).1, ∀ b ∈ ((fl4CallKernel true ev : SMonad Unit Unit) t).1,
-      ReadsEquivX aagWX (liftX a.2 x) (liftX b.2 x) ∧ AffectsEquivX aagWX ExL.lo (liftX a.2 x) (liftX b.2 x) := by
-  intro a ha b hb
-  obtain ⟨-, hR', hC⟩ := cewf_call hnd hE s t hR hP a ha b hb
-  exact ⟨cewxc_reads hR' x hC.D.fpu, cewxc_affects hR' x hC.D.fpu⟩
 
 end
 
