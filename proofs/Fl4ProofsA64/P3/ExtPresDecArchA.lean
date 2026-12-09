@@ -62,6 +62,10 @@ theorem bind {P : α → Prop} {Q : β → Prop} {m : NonDetE (State Unit) ε α
     exact ⟨rfl, fun b hb => by cases hb⟩
   | ok a => exact hf a (hv a rfl) x hx
 
+theorem pbind {P : α → Prop} {a : α} {f : α → NonDetE (State Unit) ε β} {Q : β → Prop} (hf : HRd σ Q (f a)) :
+    HRd σ Q (Pure.pure a >>= f) :=
+  bind (P := fun b => b = a) (pure rfl) (fun b hb => hb ▸ hf)
+
 theorem of_pe {m : NonDetE (State Unit) ε α} (h : PresE epda_Rd m) : HRd σ (fun _ => True) m :=
   fun x hx => ⟨h σ x hx, fun _ _ => trivial⟩
 
@@ -205,6 +209,7 @@ local macro "hr" : tactic => `(tactic| repeat' (first
   | refine HRd.pure (by first | exact True.intro | exact fun h => h | assumption)
   | exact HRd.throw _
   | refine epda_ite (fun _ => ?_) (fun _ => ?_)
+  | refine HRd.pbind ?_
   | refine HRd.bind (HRd.of_pe (by rdie)) (fun _ _ => ?_)
   | dsimp only
   | split))
@@ -216,6 +221,7 @@ local macro "ab" : tactic => `(tactic| (exfalso; rename_i h; exact hnx (by rw [h
 /-! ## The spec arch decode -/
 
 set_option maxRecDepth 20000 in
+set_option maxHeartbeats 4000000 in
 /-- **`archDecodeInvocation` is performable** (no extension cap, the unmap slot holds the cap). -/
 theorem epda_spec {σ : State Unit} {ac : ArchCap} {label : Data} {args : List Data} {xs : CapRef} {cte : CslotPtr}
     {ec : List (Cap × CslotPtr)} (hc : ¬ IsExtCap (.archObjectCap ac))
@@ -246,6 +252,7 @@ theorem epda_specArm {σ : State Unit} {ac : ArchCap} {label : Data} {args : Lis
   HRd.liftME (epda_spec hc hS) (fun _ h => h)
 
 set_option maxRecDepth 20000 in
+set_option maxHeartbeats 4000000 in
 theorem epda_fl4Arch {σ : State Unit} (hN : NE σ) (calling : Bool) (l : Fl4Label) (args : List Data) (xs : CapRef)
     (cte : CslotPtr) (ac : ArchCap) (ec : List (Cap × CslotPtr)) (hc : ¬ IsExtCap (.archObjectCap ac))
     (hx : ∀ c ∈ ec, ¬ IsExtCap c.1)
