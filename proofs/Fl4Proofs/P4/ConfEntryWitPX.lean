@@ -81,7 +81,7 @@ def w1h : WSt := wL.wr JBootQ.w1 (Endp.regA idT layout.reg.FAULT_IP)
 set_option maxHeartbeats 8000000 in
 /-- **`JAtZ` at the hidden world** (`fip_pre`'s proof at the idle thread). -/
 theorem w1h_jAtZ (a : MachineState) :
-    ∃ V, JAtZ (L := wL) warI1 wAR (Zw1.mv Zw1.G V) Hw1 Csw C1 (fun _ => []) Dw w1h a σ1h := by
+    ∃ V, JAtZ (L := wL) JBoot.warI1 wAR (Zw1.mv Zw1.G V) Hw1 Csw C1 (fun _ => []) Dw w1h a σ1h := by
   have J := jAtZ_w1I1 a
   have hctT : idT ∈ Zw1.T := Or.inl rfl
   have hI := J.xtop.irelK J.ks J.buf
@@ -100,7 +100,8 @@ theorem w1h_jAtZ (a : MachineState) :
   exact ⟨V0, by unfold w1h; rw [hv]; exact J0⟩
 
 /-- **`JReachU36I` at the hidden world.** -/
-theorem jReachU36I_w1h : ∃ V, JReachU36I (L := wL) warI1 wAR ipiMR w1h σ1h.machineState σ1h := by
+theorem jReachU36I_w1h : ∃ V, JReachU36I (L := wL) JBoot.warI1 wAR ipiMR w1h σ1h.machineState σ1h := by
+  haveI : VxE Zw1 := Zw1_vx
   obtain ⟨V, J⟩ := w1h_jAtZ σ1h.machineState
   exact ⟨V, ⟨⟨.start J inferInstance σ1h_sinvX σ1h_sinvIP ipiMR_σ1Q σ1h_utPgR, σ1h_gpmOut, σ1h_idleVtS,
     σ1h_devRangeS⟩, σ1h_irqCarry⟩⟩
