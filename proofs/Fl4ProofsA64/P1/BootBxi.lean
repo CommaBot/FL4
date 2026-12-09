@@ -478,6 +478,8 @@ theorem boot_sqi (P : BootLay kb ib nc) :
       show a.val < kb.val + 223488 + c.val * 4288 ∨ kb.val + 223488 + c.val * 4288 + 4288 ≤ a.val
       rcases hr with ⟨h1, h2⟩ | ⟨c'', hc'', h1, h2⟩ <;> omega
 
+  inqLt t ht := by rw [m_inq P ht]; simp
+
 /-- **`BoundInv` at `w0`.** -/
 theorem boot_bound (P : BootLay kb ib nc) :
     BoundInv bst (bootH kb ib nc).tcbs (bootH kb ib nc).scs (bootS kb ib nc r now mt) where

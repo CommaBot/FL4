@@ -149,7 +149,7 @@ theorem vi_fl4Awaken : IK (VI N S b) (fl4Awaken (Z := Unit)) := by
   | refl => exact hσ
   | tail _ hst ih =>
     obtain ⟨σ1, h1, rfl⟩ := hst
-    rcases h1 with rfl | ⟨n, bd, hs⟩
+    rcases h1 with rfl | ⟨_, _, n, bd, _, _, hs⟩
     · exact ih
     · exact vi_sendSignal n bd _ ih ((), σ1) (by rw [hs]; exact Set.mem_singleton _)
 macro_rules | `(tactic| vi_leaf) => `(tactic| with_reducible exact vi_fl4Awaken)
