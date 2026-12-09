@@ -336,10 +336,12 @@ theorem epk_bindE_mem {ε α β : Type} {m : NonDetE (State Unit) ε α} {f : α
 
 /-- **`syscall` keeps `NE`**: the lookup phase returns a value of `Pa`; the decode phase, from a state satisfying `G`
 (a fact about the lookup phase's outcome states), returns a value of `Pb`; the finalise phase keeps `NE` on `Pb`. -/
-theorem epk_syscall {α β γ : Type} (G : State Unit → Prop) (Pa : α → Prop) (Pb : State Unit → β → Prop)
+theorem epk_syscall {α β γ : Type} (G : State Unit → Prop) (Pa : State Unit → α → Prop) (Pb : State Unit → β → Prop)
     (mF : FMonad Unit α) (hF : Fault → SMonad Unit γ) (mE : α → SEMonad Unit β) (hE : SyscallError → SMonad Unit γ)
-    (mFin : β → PMonad Unit γ) (h1 : HE Pa mF) (h2 : ∀ f, PresR NeR (hF f))
-    (h3 : ∀ a, Pa a → ∀ σ, NE σ → G σ → ∀ x ∈ (ExceptT.run (mE a) σ).1, NE x.2 ∧ ∀ b, x.1 = Except.ok b → Pb x.2 b)
+    (mFin : β → PMonad Unit γ)
+    (h1 : ∀ σ, NE σ → ∀ x ∈ (ExceptT.run mF σ).1, NE x.2 ∧ ∀ a, x.1 = Except.ok a → Pa x.2 a)
+    (h2 : ∀ f, PresR NeR (hF f))
+    (h3 : ∀ a σ, NE σ → Pa σ a → G σ → ∀ x ∈ (ExceptT.run (mE a) σ).1, NE x.2 ∧ ∀ b, x.1 = Except.ok b → Pb x.2 b)
     (h4 : ∀ e, PresR NeR (hE e))
     (h5 : ∀ σ b, NE σ → Pb σ b → ∀ x ∈ (ExceptT.run (mFin b) σ).1, NE x.2) {σ : State Unit} (hN : NE σ)
     (hG : ∀ x ∈ (ExceptT.run mF σ).1, ∀ a, x.1 = Except.ok a → G x.2)
@@ -355,7 +357,7 @@ theorem epk_syscall {α β γ : Type} (G : State Unit → Prop) (Pa : α → Pro
     exact h2 f s1 y hy hN1
   | ok a =>
     obtain ⟨y2, hy2, hx⟩ := epk_liftE_bind_mem hx
-    obtain ⟨hN2, hv2⟩ := h3 a (hv1 a rfl) s1 hN1 (hG _ hy1 a rfl) y2 hy2
+    obtain ⟨hN2, hv2⟩ := h3 a s1 hN1 (hv1 a rfl) (hG _ hy1 a rfl) y2 hy2
     obtain ⟨r2, s2⟩ := y2
     cases r2 with
     | error e =>
@@ -379,6 +381,7 @@ def epk_DecCarry : Prop :=
     (extracaps : List (Cap × CslotPtr)) (buffer : Option ObjRef) (σ : State Unit), NE σ →
     (∀ a, args[0]? = some a → dataToNat a ∉ ({0, 12, 13, 14} : Set Nat)) → ¬ IsExtCap cap →
     (∀ c ∈ extracaps, ¬ IsExtCap c.1) →
+    (∃ o, σ.kheap slot.1 = some o ∧ capOf o slot.2 = some cap) →
     ∀ x ∈ (ExceptT.run (fl4DecodeInvocation (Z := Unit) calling firstPhase label args cptr slot cap extracaps buffer) σ).1,
       NE x.2 ∧ ∀ inv, x.1 = Except.ok inv → epk_PerfOkAt x.2 inv
 
@@ -446,6 +449,9 @@ theorem epk_handleInvocationR_ne (reportError calling blocking canDonate firstPh
     (hMr : ∀ thread buf info σ, epk_Gate σ → thread = σ.curThread →
       ∀ y ∈ (getMrs (Z := Unit) thread buf info σ).1, ∀ a, y.1[0]? = some a →
         dataToNat a ∉ ({0, 12, 13, 14} : Set Nat))
+    (hSl : ∀ thread info σ, ∀ x ∈ (ExceptT.run (epk_lookupPhase thread cptr info) σ).1, ∀ a, x.1 = Except.ok a →
+      ∃ o, x.2.kheap a.1.1 = some o ∧ capOf o a.1.2 = some a.2.1)
+    (hMk : ∀ thread buf info σ, ∀ y ∈ (getMrs (Z := Unit) thread buf info σ).1, y.2.kheap = σ.kheap)
     {σ : State Unit} (hN : NE σ) (hG : epk_Gate σ) {x : Except Unit Unit × State Unit}
     (hx : x ∈ (ExceptT.run (fl4HandleInvocationR (Z := Unit) reportError calling blocking canDonate firstPhase cptr) σ).1) :
     NE x.2 := by
@@ -457,19 +463,24 @@ theorem epk_handleInvocationR_ne (reportError calling blocking canDonate firstPh
   have hN2 : NE y2.2 := (PI.pres : PresR NeR (getMessageInfo (Z := Unit) σ.curThread)) σ y2 hy2 hN
   obtain ⟨hG2, hc2⟩ := hMI σ.curThread σ hN hG rfl y2 hy2
   refine epk_syscall (fun s => epk_Gate s ∧ s.curThread = σ.curThread)
-    (fun r : EpkLook => ¬ IsExtCap r.2.1 ∧ ∀ c ∈ r.2.2.1, ¬ IsExtCap c.1) epk_PerfOkAt
+    (fun s (r : EpkLook) => (¬ IsExtCap r.2.1 ∧ ∀ c ∈ r.2.2.1, ¬ IsExtCap c.1) ∧
+      ∃ o, s.kheap r.1.1 = some o ∧ capOf o r.1.2 = some r.2.1) epk_PerfOkAt
     (epk_lookupPhase σ.curThread cptr y2.1) (fun fault => NonDet.when blocking <| handleFault σ.curThread fault)
     (epk_decodePhase calling firstPhase σ.curThread cptr y2.1)
     (fun err => NonDet.when calling <| fl4ReplyFromKernelError reportError σ.curThread <| msgFromSyscallError err)
-    (epk_finalPhase blocking calling canDonate σ.curThread) (epk_lookupPhase_he _ _ _) (fun f => by pi) ?_
+    (epk_finalPhase blocking calling canDonate σ.curThread)
+    (fun σ' hN' x' hx' => ⟨((epk_lookupPhase_he _ _ _) σ' hN' x' hx').1, fun a ha =>
+      ⟨((epk_lookupPhase_he _ _ _) σ' hN' x' hx').2 a ha, hSl σ.curThread y2.1 σ' x' hx' a ha⟩⟩) (fun f => by pi) ?_
     (fun e => by pi) ?_ hN2 ?_ hx
-  · intro a ha σ' hN' hG' x' hx'
+  · intro a σ' hN' ha hG' x' hx'
     obtain ⟨slot, cap, ex, buf⟩ := a
     unfold epk_decodePhase at hx'
     obtain ⟨y, hy, hx'⟩ := epk_liftE_bind_mem hx'
     have hNy : NE y.2 := (PI.pres : PresR NeR (getMrs (Z := Unit) σ.curThread buf y2.1)) σ' y hy hN'
     have gate := hMr σ.curThread buf y2.1 σ' hG'.1 hG'.2.symm y hy
-    exact hD calling firstPhase y2.1.miLabel y.1 cptr slot cap ex buf y.2 hNy gate ha.1 ha.2 x' hx'
+    obtain ⟨o, ho, hco⟩ := ha.2
+    exact hD calling firstPhase y2.1.miLabel y.1 cptr slot cap ex buf y.2 hNy gate ha.1.1 ha.1.2
+      ⟨o, by rw [hMk _ _ _ _ y hy]; exact ho, hco⟩ x' hx'
   · intro σ' b hN' hb x hx
     unfold epk_finalPhase at hx
     obtain ⟨z, hz, hx⟩ := epk_liftE_bind_mem hx

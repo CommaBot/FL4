@@ -8,6 +8,7 @@ fault-IP write of the entry keep the retype gate (`epk_Gate`) and the current th
 Named premises: none (the gate is S5's `epw_witSA_mr0` form). New module.
 -/
 import Fl4ProofsA64.P3.ExtPresKrnA
+import Fl4ProofsA64.P3.ExtPresWit2A
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Sched
@@ -223,6 +224,79 @@ theorem epf_getMrs_arg0 {t : ObjRef} {buf : Option ObjRef} {info : MessageInfo} 
       rw [this, ec1]
       exact h0
 
+/-! ## The invoked cap sits in the invoked slot -/
+
+instance epf_getMrs_K (t : ObjRef) (b : Option ObjRef) (i : MessageInfo) : PI KhCt (getMrs (Z := Unit) t b i) :=
+  ⟨by unfold getMrs; pi⟩
+
+theorem epf_getMrs_kheap {t : ObjRef} {b : Option ObjRef} {i : MessageInfo} {σ : State Unit}
+    {y : List Message × State Unit} (hy : y ∈ (getMrs (Z := Unit) t b i σ).1) : y.2.kheap = σ.kheap :=
+  ((PI.pres : PresR KhCt (getMrs (Z := Unit) t b i)) σ y hy).1
+
+theorem epf_cf_ok {α : Type} {m : LFMonad Unit α} {c : ObjRef} {r : Bool} {σ : State Unit}
+    {x : Except Fault α × State Unit} (hx : x ∈ (ExceptT.run (capFaultOnFailure (Z := Unit) c r m) σ).1)
+    {a : α} (ha : x.1 = Except.ok a) : ∃ z ∈ (ExceptT.run m σ).1, z.1 = Except.ok a ∧ z.2 = x.2 := by
+  unfold capFaultOnFailure at hx
+  obtain ⟨⟨r', s⟩, hz, hy⟩ := hx
+  cases r' with
+  | ok a' =>
+    have e : x = (Except.ok a', s) := hy
+    subst e
+    simp only [] at ha
+    injection ha with ha'
+    subst ha'
+    exact ⟨_, hz, rfl, rfl⟩
+  | error e =>
+    have e2 : x = (Except.error (Fault.capFault c r e), s) := hy
+    rw [e2] at ha
+    cases ha
+
+theorem epf_lcs_slot (t : ObjRef) (c : CapRef) {σ : State Unit} {z : Except LookupFailure (Cap × CslotPtr) × State Unit}
+    (hz : z ∈ (ExceptT.run (lookupCapAndSlot (Z := Unit) t c) σ).1) {a : Cap × CslotPtr} (ha : z.1 = Except.ok a) :
+    ∃ o, σ.kheap a.2.1 = some o ∧ capOf o a.2.2 = some a.1 := by
+  unfold lookupCapAndSlot at hz
+  obtain ⟨y1, hy1, h | ⟨r1, hr1, hz2⟩⟩ := epk_bindE_mem hz
+  · obtain ⟨e, -, rfl⟩ := h; cases ha
+  · obtain ⟨slot, cr⟩ := r1
+    have hk := ((epf_lookupSlotForThread_K t c).pres σ y1 hy1).1
+    dsimp only at hz2
+    obtain ⟨y2, hy2, h2 | ⟨cap, hc, hz3⟩⟩ := epk_bindE_mem hz2
+    · obtain ⟨e, -, rfl⟩ := h2; cases ha
+    · obtain ⟨w, hw, e⟩ := epk_liftE_mem hy2
+      obtain ⟨hw2, o, ho, hco⟩ := getCap_memA hw
+      have e1 : cap = w.1 := by have := congrArg Prod.fst e; simp only [] at this; exact (Except.ok.inj (hc.symm.trans this)).symm ▸ rfl
+      have e3 : z = (Except.ok (cap, slot), y2.2) := hz3
+      rw [e3] at ha
+      simp only [] at ha
+      injection ha with ha'
+      subst ha'
+      refine ⟨o, by rw [← hk]; exact ho, ?_⟩
+      rw [e1]; exact hco
+
+
+theorem epf_lookupPhase_slot (thread : ObjRef) (cptr : CapRef) (info : MessageInfo) {σ : State Unit}
+    {x : Except Fault EpkLook × State Unit} (hx : x ∈ (ExceptT.run (epk_lookupPhase thread cptr info) σ).1)
+    {a : EpkLook} (ha : x.1 = Except.ok a) : ∃ o, x.2.kheap a.1.1 = some o ∧ capOf o a.1.2 = some a.2.1 := by
+  have hk := epf_lookupPhase_K thread cptr info σ x hx
+  unfold epk_lookupPhase at hx
+  obtain ⟨y1, hy1, h1 | ⟨r1, hr1, hx1⟩⟩ := epk_bindE_mem hx
+  · obtain ⟨e, -, rfl⟩ := h1; cases ha
+  · obtain ⟨cap, slot⟩ := r1
+    obtain ⟨z, hz, hz1, -⟩ := epf_cf_ok hy1 hr1
+    have hs := epf_lcs_slot thread cptr hz hz1
+    dsimp only at hx1
+    obtain ⟨y2, hy2, h2 | ⟨b, hb, hx2⟩⟩ := epk_bindE_mem hx1
+    · obtain ⟨e, -, rfl⟩ := h2; cases ha
+    · obtain ⟨y3, hy3, h3 | ⟨ex, he, hx3⟩⟩ := epk_bindE_mem hx2
+      · obtain ⟨e, -, rfl⟩ := h3; cases ha
+      · have e : x = (Except.ok (slot, cap, ex, b), y3.2) := hx3
+        rw [e] at ha
+        simp only [] at ha
+        injection ha with ha'
+        subst ha'
+        obtain ⟨o, ho, hc⟩ := hs
+        exact ⟨o, by rw [hk.1]; exact ho, hc⟩
+
 /-! ## The entry theorem, closed under the decode carry -/
 
 theorem epf_hInv (rep : Bool) (hD : epk_DecCarry) :
@@ -231,7 +305,9 @@ theorem epf_hInv (rep : Bool) (hD : epk_DecCarry) :
     epk_handleInvocationR_ne rep a b c d p hD
       (fun thread σ' _ hG' _ y hy => epf_getMessageInfo thread hG' hy)
       (fun thread info σ' _ hG' _ x' hx' _ _ => epf_lookupPhase_gate thread p info hG' hx')
-      (fun thread buf info σ' hG' ht y hy a ha => epf_getMrs_arg0 hG' ht hy a ha) hN hG hx
+      (fun thread buf info σ' hG' ht y hy a ha => epf_getMrs_arg0 hG' ht hy a ha)
+      (fun thread info σ' x' hx' a ha => epf_lookupPhase_slot thread p info hx' ha)
+      (fun thread buf info σ' y hy => epf_getMrs_kheap hy) hN hG hx
 
 /-- **The kernel-step theorem for a syscall** (V2's top, W-b's operation): from `NE` and the retype gate off, the spec
 entry `kOpA (.syscall ..) >>= fl4Finish` keeps `NE`, given the decode carry (`epk_DecCarry`: `ExtPresDecA`,
@@ -254,3 +330,37 @@ theorem epf_callKernel_ne (limit : Nat) (timer : State Unit → Fl4TimerView) (r
 end
 
 end Fl4ProofsA64.P3.Sched
+
+/-! ## Non-vacuity at the witness (W-a / W-b) -/
+
+namespace Fl4ProofsA64.P3.Wit
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3
+  Fl4ProofsA64.P3.Endp Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.Sched Fl4ProofsA64.P3.OuterEntry Fl4Spec Fl4SpecA64
+  Classical
+
+noncomputable section
+
+/-- **W-a**: the retype gate is off at the Send witness (`x2 = 1000`). -/
+theorem epf_witSA_gate {now mt sl : U64} {uw : U64 → U64} : epk_Gate (witSA now mt sl uw) := by
+  intro tcb h
+  obtain ⟨x, hx, hr, -⟩ := epw_witSA_mr0 (now := now) (mt := mt) (sl := sl) (uw := uw)
+  have e : (some (KernelObject.tcb tcb) : Option KernelObject) = some (.tcb x) := h.symm.trans hx
+  obtain rfl := KernelObject.tcb.inj (Option.some.inj e)
+  rw [hr]
+  decide
+
+/-- **W-b**: at the Send witness, `NE` and the gate hold, the entry has an outcome, and every outcome keeps `NE`
+(under the decode carry). -/
+theorem epf_entry_nonvacuous (O : Wit2.OpaqueWA) (hI : ∀ n, Fl4SpecA64.irqOracle n = Fl4SpecA64.irqVGICMaintenance)
+    (hD : epk_DecCarry) :
+    ∃ (mt sl : U64) (uw : U64 → U64) (number : I64) (rep : Bool) (call : Syscall) (view : State Unit → Fl4TimerView),
+      NE (witSA wNow mt sl uw) ∧ epk_Gate (witSA wNow mt sl uw) ∧
+        ∃ τ, ((), τ) ∈ ((kOpA (.syscall number rep call) >>= fun _ => fl4Finish kLimitA view)
+          (witSA wNow mt sl uw)).1 ∧ NE τ := by
+  obtain ⟨r, mt, sl, uw, a, number, rep, call, view, hN, τ, hτ⟩ := epw_entry_nonempty O hI
+  exact ⟨mt, sl, uw, number, rep, call, view, hN, epf_witSA_gate, τ, hτ,
+    epf_entry_ne number rep call kLimitA view hD hN epf_witSA_gate hτ⟩
+
+end
+
+end Fl4ProofsA64.P3.Wit
