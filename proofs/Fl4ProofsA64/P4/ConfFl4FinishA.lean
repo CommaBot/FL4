@@ -11,6 +11,7 @@ context is a context object (as `scheduleV_rr2`); `ActOne`; no `runningVM` state
 [S] constants `hl`, `hm` (`Ext/SchedBudget`). No [J]/[P]/[W]. New module.
 -/
 import Fl4ProofsA64.P4.ConfFl4ScA
+import Fl4ProofsA64.P4.ConfTopKernel
 
 namespace Fl4ProofsA64.P4
 
@@ -83,7 +84,7 @@ theorem cff_act_sub {σ : State DetExt} {x : Tcb} (hk : σ.kheap σ.curThread = 
   unfold activateThread
   refine ⟨(σ.curThread, σ), rfl, ?_⟩
   dsimp only
-  refine ⟨(x2.tcbYieldTo, σ), by show _ ∈ (threadGet Tcb.tcbYieldTo σ.curThread σ).1; rw [threadGet_eq _ hk]; exact rfl, ?_⟩
+  refine ⟨(x2.tcbYieldTo, σ), by show _ ∈ (threadGet Tcb.tcbYieldTo σ.curThread σ).1; rw [threadGet_det _ hk]; exact rfl, ?_⟩
   dsimp only
   refine ⟨((), σ), by unfold NonDet.when; rw [if_neg (by simp [hy])]; exact rfl, ?_⟩
   exact h3
