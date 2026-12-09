@@ -64,7 +64,7 @@ theorem epc_deriveCap (slot : CslotPtr) (cap : Cap) (h : ¬ IsExtCap cap) :
   cases cap with
   | archObjectCap c =>
     unfold deriveCap archDeriveCap
-    cases c <;> first | exact (h (by simp [IsExtCap])).elim | exact HE.throw _ | exact HE.pure (by simp [IsExtCap])
+    cases c <;> first | refine HE.throw _ | (refine HE.pure ?_; simp [IsExtCap]; done) | (exfalso; apply h; simp [IsExtCap])
   | untypedCap a b c d =>
     unfold deriveCap
     exact HE.bind (HE.of_pres (PIE.pres : PresE NeR (ensureNoChildren (Z := Unit) slot))) fun _ _ => HE.pure h
