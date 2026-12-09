@@ -61,8 +61,8 @@ theorem VKeep.ofDFB {Ko : Set Nat} {Bw : U64 → Prop} {OS Vc Ub : Set U64} {s s
       · exact kw7_not_os (Es := ∅) q hsub hA hE hy hb h1 h2 (K8.KW.to7 (kw8_scsE hk))
       · subst e; exact kslo o ho y hy ⟨h1, h2⟩
       · exact (hBw _ hb').2.2 y hy ⟨h1, h2⟩
-  refine VKeep.mk w.1 (fun b hb => ?_) (fun t ht => lk t ht _ (Or.inl (by simp)))
-    (fun t ht => lk t ht 3672#u64 (Or.inr (by simp))) (fun t ht => Or.inl ?_)
+  refine { ksb := w.1, vc := (fun b hb => ?_), bnd := (fun t ht => lk t ht _ (Or.inl (by simp))),
+           run := (fun t ht => lk t ht 3672#u64 (Or.inr (by simp))), cap := (fun t ht => Or.inl ?_) }
   · obtain ⟨hal, hΩ, hS⟩ := hv.w hb
     have hn := vcw_not_kw8 (Scs := H.scs) (Es := ∅) q hV hE ⟨hΩ, hS⟩ hb
     refine WritesIn.mem_eq w hal fun hF => ?_
