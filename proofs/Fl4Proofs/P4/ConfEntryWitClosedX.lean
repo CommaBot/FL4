@@ -47,6 +47,90 @@ theorem cewxc_hiLoop (p : ObjRef) : Rlt (headInsufficientLoop p : SMonad Z Unit)
   rw [cewxc_Rinv_hins p s t hR]
 macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_hiLoop _)
 
+
+attribute [local irreducible] mergeNonoverlappingHeadRefill headInsufficientLoop
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_hiLoop _)
+
+theorem cewxc_mergeOv (p : ObjRef) : Rlt (mergeOverlappingRefills p : SMonad Z Unit) := by unfold mergeOverlappingRefills; rlt
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_mergeOv _)
+theorem cewxc_ovLoop (p : ObjRef) : Rlt (refillHeadOverlappingLoop p : SMonad Z Unit) := by
+  unfold refillHeadOverlappingLoop
+  refine Rlt.while' (C := fun _ s => the (refillHeadOverlapping p s) = true) ?_ (fun _ => cewxc_mergeOv p)
+  intro s t hR _
+  rw [cewxc_Rinv_overlap p s t hR]
+attribute [local irreducible] mergeOverlappingRefills refillHeadOverlappingLoop
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_ovLoop _)
+
+theorem cewxc_unblock (p : ObjRef) : Rlt (refillUnblockCheck p : SMonad Z Unit) := by unfold refillUnblockCheck; rlt
+attribute [local irreducible] refillUnblockCheck
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_unblock _)
+macro_rules | `(tactic| rlt_leaf) => `(tactic| (refine Rlt.maybeM (fun _ => ?_) _))
+theorem cewxc_ifCond (o : Option ObjRef) (a b : Option Bool) : Rlt (ifCondRefillUnblockCheck o a b : SMonad Z Unit) := by
+  unfold ifCondRefillUnblockCheck; rlt
+attribute [local irreducible] ifCondRefillUnblockCheck
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_ifCond _ _ _)
+
+theorem cewxc_refills (p : ObjRef) : Rlt (getRefills p : SMonad Z (List Refill)) := by unfold getRefills; rlt
+theorem cewxc_size (p : ObjRef) : Rlt (refillSize p : SMonad Z Nat) := by unfold refillSize; rlt
+theorem cewxc_single (p : ObjRef) : Rlt (refillSingle p : SMonad Z Bool) := by unfold refillSingle; rlt
+theorem cewxc_full (p : ObjRef) : Rlt (refillFull p : SMonad Z Bool) := by unfold refillFull; rlt
+attribute [local irreducible] getRefills refillSize refillSingle refillFull
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_refills _)
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_size _)
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_single _)
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_full _)
+
+theorem cewxc_used (p : ObjRef) (r : Refill) : Rlt (scheduleUsed p r : SMonad Z Unit) := by unfold scheduleUsed; rlt
+attribute [local irreducible] scheduleUsed
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_used _ _)
+theorem cewxc_chargeEntire (p : ObjRef) (u : Ticks) : Rlt (chargeEntireHeadRefill p u : SMonad Z Ticks) := by
+  unfold chargeEntireHeadRefill; rlt
+attribute [local irreducible] chargeEntireHeadRefill
+theorem cewxc_overrun (p : ObjRef) (u : Ticks) : Rlt (handleOverrun p u : SMonad Z Ticks) := by
+  unfold handleOverrun
+  refine Rlt.while' (C := fun usage s => the (headRefillOverrun p usage s) = true) ?_ (fun u => cewxc_chargeEntire p u)
+  intro s t hR a
+  rw [cewxc_Rinv_over p a s t hR]
+attribute [local irreducible] handleOverrun
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_overrun _ _)
+theorem cewxc_budgetCheck (u : Ticks) : Rlt (refillBudgetCheck u : SMonad Z Unit) := by unfold refillBudgetCheck; rlt
+theorem cewxc_budgetRR (u : Ticks) : Rlt (refillBudgetCheckRoundRobin u : SMonad Z Unit) := by
+  unfold refillBudgetCheckRoundRobin; rlt
+attribute [local irreducible] refillBudgetCheck refillBudgetCheckRoundRobin
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_budgetCheck _)
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_budgetRR _)
+/-! ## Machine operations and the remaining leaves -/
+
+theorem cewxc_assertOpt {α : Type} (o : Option α) : Rlt (NonDet.assertOpt o : SMonad Z α) := by
+  cases o with
+  | none => exact Rlt.fail'
+  | some a => exact Rlt.pure' a
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_assertOpt _)
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact Rlt.threadGet _ (fun _ _ => rfl) _)
+
+theorem cewxc_time_out {ms : MachineState} {x : Word64 × MachineState} (hx : x ∈ (getCurrentTime ms).1) :
+    x = (BitVec.ofNat 64 (min (unat (-(getCurrentTimeBuffer + 1))) (unat ms.lastMachineTime + timeOracle (ms.timeState + 1))),
+      { ms with timeState := ms.timeState + 1, lastMachineTime := BitVec.ofNat 64 (min (unat (-(getCurrentTimeBuffer + 1)))
+        (unat ms.lastMachineTime + timeOracle (ms.timeState + 1))) }) := by
+  simpa [getCurrentTime, Bind.bind, NonDet.bind, NonDet.modify, NonDet.gets, Pure.pure, NonDet.pure, Function.comp] using hx
+
+theorem cewxc_dmo_time : Rlt (doMachineOp getCurrentTime : SMonad Z Word64) :=
+  Rlt.dmo _ fun ms r x hx y hy => by
+    rw [cewxc_time_out hx, cewxc_time_out hy]
+    exact ⟨rfl, r, rfl⟩
+
+theorem cewxc_irq_out {ms : MachineState} {b : Bool} {x : Option Irq × MachineState} (hx : x ∈ (getActiveIRQ b ms).1) :
+    x = (if ms.irqMasks (irqOracle (ms.irqState + 1)) = true ∨ irqOracle (ms.irqState + 1) = 0xFF ∨
+        (b = true ∧ irqOracle (ms.irqState + 1) ∈ nonKernelIRQs) then none else some (irqOracle (ms.irqState + 1)),
+      { ms with irqState := ms.irqState + 1 }) := by
+  simpa [getActiveIRQ, Bind.bind, NonDet.bind, NonDet.modify, NonDet.gets, Pure.pure, NonDet.pure, Function.comp] using hx
+
+theorem cewxc_dmo_irq (b : Bool) : Rlt (doMachineOp (getActiveIRQ b) : SMonad Z (Option Irq)) :=
+  Rlt.dmo _ fun ms r x hx y hy => by
+    rw [cewxc_irq_out hx, cewxc_irq_out hy]
+    exact ⟨rfl, r, rfl⟩
+
+theorem cewxc_commit : Rlt (commitTime : SMonad Z Unit) := by unfold commitTime; rlt
 end
 
 end

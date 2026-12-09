@@ -373,6 +373,23 @@ theorem Rlt.dmoRest (mop : MachineMonad Unit)
   simp [cewx2_Ψ]
 
 
+/-- A machine operation whose outcomes from `R`-related machine states agree on the result and differ only in `machineStateRest`. -/
+theorem Rlt.dmo (mop : MachineMonad α)
+    (h : ∀ (ms : MachineState) r, ∀ x ∈ (mop ms).1, ∀ y ∈ (mop { ms with machineStateRest := r }).1,
+      x.1 = y.1 ∧ ∃ r', y.2 = { x.2 with machineStateRest := r' }) :
+    Rlt (doMachineOp mop : SMonad Z α) := by
+  rintro s t hR - x hx y hy
+  obtain ⟨ms1, hm1, hx2⟩ := cewx2_dmo_mem hx
+  obtain ⟨ms2, hm2, hy2⟩ := cewx2_dmo_mem hy
+  obtain ⟨a, r, rfl⟩ := hR
+  have hm2' : (y.1, ms2) ∈ (mop { s.machineState with machineStateRest := r }).1 := hm2
+  obtain ⟨e, r', e'⟩ := h s.machineState r _ hm1 _ hm2'
+  simp only [] at e e'
+  refine ⟨e, ⟨a, r', ?_⟩, trivial⟩
+  rw [hy2, hx2]
+  subst e'
+  simp [cewx2_Ψ]
+
 /-! ## Leaf rules and the `rlt` / `rinv` tactics -/
 
 theorem Rlt.getsThe_r (m : RMonad Z α) (h : Rinv m) : Rlt (NonDet.getsThe m : SMonad Z α) := Rlt.getsThe' m h
