@@ -174,7 +174,7 @@ theorem epd_decodeUntyped (label : Data) (args : List Data) (slot : CslotPtr) (c
   unfold fl4DecodeUntypedInvocation decodeUntypedInvocationWith
   hs; hs; hs; hs
   refine HE.bind (epd_fl4DataToObjType _ h) (fun newType hnt => ?_)
-  repeat hs
+  repeat (first | hs | refine HE.bind (HE.ite' (HE.pure (Q := fun _ => True) trivial) (HE.throw _)) (fun _ _ => ?_))
   rename_i r _
   obtain ⟨ptr, isDev⟩ := r
   dsimp only
