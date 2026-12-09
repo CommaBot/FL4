@@ -355,7 +355,6 @@ macro_rules | `(tactic| rinv_leaf) => `(tactic| exact cewx2_Rinv_ready _)
 macro_rules | `(tactic| rinv_leaf) => `(tactic| exact cewx2_Rinv_cap _ _)
 
 syntax "rlt_leaf" : tactic
-syntax "rlt_loop_body" : tactic
 macro_rules | `(tactic| rlt_leaf) => `(tactic| exact Rlt.getSc _)
 macro_rules | `(tactic| rlt_leaf) => `(tactic| exact Rlt.updSc _ _)
 macro_rules | `(tactic| rlt_leaf) => `(tactic| exact Rlt.gets_f _ (fun _ _ _ => rfl))
@@ -363,10 +362,8 @@ macro_rules | `(tactic| rlt_leaf) => `(tactic| exact Rlt.modify_f _ (fun _ _ _ =
 macro_rules | `(tactic| rlt_leaf) => `(tactic| exact Rlt.assert' _)
 macro_rules | `(tactic| rlt_leaf) => `(tactic| exact Rlt.fail')
 macro_rules | `(tactic| rlt_leaf) => `(tactic| (refine Rlt.getsThe_r _ ?_; rinv; done))
-macro_rules | `(tactic| rlt_leaf) => `(tactic| (refine Rlt.while_r _ (fun _ => ?_) (fun _ => ?_) _ <;> first | (rinv; done) | rlt_loop_body))
 /-- Prove `Rlt m` for a program built from the leaves (unfold the definitions first). -/
 macro "rlt" : tactic => `(tactic| repeat' (first | rlt_leaf | refine Rlt.bind' ?_ ?_ | refine Rlt.ite' _ ?_ ?_ | refine Rlt.when' _ ?_ | exact Rlt.pure' _ | intro _))
-macro_rules | `(tactic| rlt_loop_body) => `(tactic| rlt)
 
 end
 
