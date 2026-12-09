@@ -2800,6 +2800,7 @@ import Fl4ProofsA64.P3.ExtPresTcbA
 import Fl4ProofsA64.P3.ExtPresDecA
 import Fl4ProofsA64.P3.ExtPresWit2A
 import Fl4ProofsA64.P3.ExtPresKrnA
+import Fl4ProofsA64.P3.ExtPresFactsA
 import Fl4ProofsA64.P4.AcVfhBridgeA
 import Fl4ProofsA64.P4.AcTcbInstQ
 import Fl4ProofsA64.P4.AcLookupS3b
