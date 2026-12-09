@@ -43,6 +43,10 @@ def ArmInPost (Ty : S → Prop) (H : Heap) (Cs OS Vc Uq Pt Kt : Set U64) (n : U6
     (VcTy st H.tcbs Cs H.omega H H.frame H.scs H.scBits Vc Uq s → VcTy st H.tcbs Cs H.omega H H.frame H.scs H.scBits Vc Uq q) ∧
     S1aKtUt st OS Kt q ∧ S1aR2Ex st H OS Pt Kt n q
 
+/-- **An `ArmInPost` keeps the kernel block base** (the `TabKeepOrZero` clause). -/
+theorem ArmInPost.ksb {s q : S} (P : ArmInPost st Ty H Cs OS Vc Uq Pt Kt n ia ie Ac s q) : L.ksb q = L.ksb s :=
+  P.1.2.1.1
+
 /-- **An `ArmInPost` keeps the chain, at the witnesses of its R2** (`S1aChain.ofKeep` with `VsZ` for `VsKeep`). -/
 theorem S1aChain.ofDel {s q : S}
     (C : S1aChain st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac s)
@@ -92,6 +96,6 @@ theorem S1aChainD.ofArmInX {s q : S}
     (P : ArmInPost st Ty H Cs OS Vc Uq Pt Kt n ia ie Ac s q) :
     S1aKX st ar H Cs OS Vc Uq Ub Pt Kt KLv n ia ie Ac K Ty s q := by
   obtain ⟨Pp', Tb', Hr', Te', Lv', Re', bits', Ub', hs, c⟩ := D.ch.ofDel P
-  exact ⟨Pp', Tb', Hr', Te', Lv', Re', bits', Ub', hs, ⟨c, DelIn.ofArmIn D.I P⟩, P.1.2.1.1⟩
+  exact ⟨Pp', Tb', Hr', Te', Lv', Re', bits', Ub', hs, ⟨c, DelIn.ofArmIn D.I P⟩, P.ksb⟩
 
 end Fl4ProofsA64.P1.W7.R.ST

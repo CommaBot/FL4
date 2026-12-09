@@ -7,7 +7,7 @@ P1 (aarch64, A64-P1 Wave-19 slot 3): **the real TCB `CopyRegisters` arm of `deco
 * **`SnArmK`**: S1aCTcbEV's `SnArmT` plus a `Thread` cap with the `TCBCopyRegisters` label; **`SnDecK`**: `SnDecT` over `SnArmK`
   (**`SnDecT.toK`**); **`syscall.decode_invocation.sendArmK`**: the covered arms post `ArmTPost`.
 
-Named premises: [P] `P0.ArchTotal`. No [J]/[W]/[S]. New file only.
+Named premises: [P] `P0.ArchTotal`; [S] `SnDecK` (the lookups' facts of the invoked cap). New file only.
 -/
 import Fl4ProofsA64.P1.S1aCTcbCrV
 import Fl4ProofsA64.P1.S1aCTcbEV
@@ -76,7 +76,7 @@ def SnArmK (cap : capability.Cap) (lbl : U64) : Prop :=
   SnArmT cap lbl ∨ ∃ t, cap = .Thread t ∧ lbl = fl4_abi.label.TCBCopyRegisters
 
 variable (st) in
-/-- **The lookups' facts of the invoked cap** (S1aCTcbEV's `SnDecT` over `SnArmK`). -/
+/-- **The lookups' facts of the invoked cap** (S1aCTcbEV's `SnDecT` over `SnArmK`). **[S]** -/
 def SnDecK (H : Heap) (Cs OS U Ac : Set U64) (s : S) (cptr : U64) : Prop :=
   ∀ r1 cap buf info e, cspace.lookup_slot st s (L.curW s) cptr = ok (core.result.Result.Ok r1) →
       obj.Slot.cap st r1.slot s = ok cap → msg.msg_info st s (L.curW s) = ok info →
