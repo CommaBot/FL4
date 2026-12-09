@@ -175,7 +175,7 @@ theorem epd_mapMEx {ε α : Type} {f : α → NonDetE (State Unit) ε Unit} (hf 
     unfold NonDetE.mapMEx
     exact PresE.bind (hf a) (fun _ => epd_mapMEx hf tl)
 
-instance (l : List CslotPtr) : PIE NeR (NonDetE.mapMEx (Z := Unit) ensureEmpty l) :=
+instance (l : List CslotPtr) : PIE NeR (NonDetE.mapMEx (ensureEmpty (Z := Unit)) l) :=
   ⟨epd_mapMEx (fun a => (inferInstance : PIE NeR (ensureEmpty (Z := Unit) a)).pres) l⟩
 
 theorem epd_test_ite (nodeCap : Cap) : PresE NeR (if isCnodeCap nodeCap then NonDetE.returnOk ()
