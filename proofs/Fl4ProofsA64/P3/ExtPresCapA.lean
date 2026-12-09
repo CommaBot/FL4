@@ -44,6 +44,32 @@ theorem epc_capInsert (newCap : Cap) [NotExtC newCap] (s d : CslotPtr) :
   · exact epc_setUntypedCapAsFull _ _ _ hs
   pi
 
+theorem epc_capMove (newCap : Cap) [NotExtC newCap] (s d : CslotPtr) :
+    PresR NeR (capMove (Z := Unit) newCap s d) := by
+  unfold capMove; pi
+
+theorem epc_capSwap (c1 c2 : Cap) [NotExtC c1] [NotExtC c2] (s1 s2 : CslotPtr) :
+    PresR NeR (capSwap (Z := Unit) c1 s1 c2 s2) := by
+  unfold capSwap; pi
+
+instance (s : CslotPtr) : PIE NeR (ensureNoChildren (Z := Unit) s) := ⟨by unfold ensureNoChildren; pie⟩
+
+theorem HE.toPres {ε α : Type} {Q : α → Prop} {m : NonDetE (State Unit) ε α} (h : HE Q m) : PresE NeR m :=
+  fun σ x hx hN => (h σ hN x hx).1
+
+/-! ## Cap transformers keep "no extension cap" -/
+
+theorem epc_deriveCap (slot : CslotPtr) (cap : Cap) (h : ¬ IsExtCap cap) :
+    HE (fun c => ¬ IsExtCap c) (deriveCap (Z := Unit) slot cap) := by
+  cases cap with
+  | archObjectCap c =>
+    unfold deriveCap archDeriveCap
+    cases c <;> first | exact HE.pure h | exact HE.throw _ | exact HE.pure (by intro h'; exact h'.elim)
+  | untypedCap a b c d =>
+    unfold deriveCap
+    exact HE.bind (HE.of_pres (PIE.pres : PresE NeR (ensureNoChildren (Z := Unit) slot))) fun _ _ => HE.pure h
+  | _ => unfold deriveCap; exact HE.pure h
+
 end
 
 end Fl4ProofsA64.P3.Sched
