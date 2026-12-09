@@ -37,8 +37,11 @@ macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_addTail _ _)
 
 theorem cewxc_merge (p : ObjRef) : Rlt (mergeNonoverlappingHeadRefill p : SMonad Z Unit) := by unfold mergeNonoverlappingHeadRefill; rlt
 macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_merge _)
-theorem cewxc_hiLoop (p : ObjRef) : Rlt (headInsufficientLoop p : SMonad Z Unit) :=
-  Rlt.while_r (fun _ => refillHeadInsufficient p) (fun _ => cewxc_Rinv_hins p) (fun _ => cewxc_merge p) ()
+theorem cewxc_hiLoop (p : ObjRef) : Rlt (headInsufficientLoop p : SMonad Z Unit) := by
+  unfold headInsufficientLoop
+  refine Rlt.while' (C := fun _ s => the (refillHeadInsufficient p s) = true) ?_ (fun _ => cewxc_merge p)
+  intro s t hR _
+  rw [cewxc_Rinv_hins p s t hR]
 macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_hiLoop _)
 
 end
