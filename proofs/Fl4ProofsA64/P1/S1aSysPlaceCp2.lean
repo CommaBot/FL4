@@ -138,8 +138,8 @@ theorem syscall.decode_invocation.cnode_cpPlace {Ub Pt : Set U64} {s : S} {cap :
       (cnode.decode.cpSl P.os P.win B.sys.stz.1.1 P.ty hl q P.ext a cap (RootOK.of_slot P.ty P.src hcap))
   refine WP.spec_mono (WP.spec_and arm cp) ?_
   rintro ⟨_, s', _⟩ ⟨⟨A1, tab, -⟩, X⟩
-  exact ⟨P.heap, P.os, P.win, SlotTy.ofCp P.os P.ty A1.1.sys.stz.1.1.mdbS X, P.core0, P.ext, P.src, P.slotw,
-    by rw [tab.1]; exact P.wu⟩
+  exact { heap := P.heap, os := P.os, win := P.win, ty := SlotTy.ofCp P.os P.ty A1.1.sys.stz.1.1.mdbS X,
+          core0 := P.core0, ext := P.ext, src := P.src, slotw := P.slotw, wu := by rw [tab.1]; exact P.wu }
 
 /-- **`set_thread_state t v` keeps `SysPlace`** (it writes `t`'s `STATE` word and the core's `SCHED_ACTION` word: `OSKeep`;
 the state block's base is kept). With `v = TS_RUNNING`: the tail of `handle_invocation`. -/
