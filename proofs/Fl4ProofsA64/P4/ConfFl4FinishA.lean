@@ -7,7 +7,7 @@ P4 (DESIGN.md §9), AArch64 confidentiality **W11-S5, stage S2b: FL4's finish in
   `fl4ActivateThread` / `fl4FinishAfterSchedule` are those of l4v's `activateThread` (`fl4ActivateState_eq`, `fl4VcpuCheck_not_runningVM`).
 * `cff_finishAfter_rr`: `activate_stage` for `fl4FinishAfterSchedule`; `fl4Finish_rr`: the exit relation `KernOut`.
 Named premises ([S], single-run, guarded by the run): `cfl4_NoBound` at the entry of `fl4Awaken`; `AwInv`, `sev_Pre`, `ScPre` + the current
-context is a context object (as `scheduleV_rr2`); `ActOne`; no `runningVM` state at the current thread before and after the activation (`NoExtObjects.noRunningVM`);
+context is a context object (as `scheduleV_rr2`); `ActOne`; no `runningVM` state at the current thread after the schedule (`NoExtObjects.noRunningVM`; after the activation it follows: `cff_hN1`);
 [S] constants `hl`, `hm` (`Ext/SchedBudget`). No [J]/[P]/[W]. New module.
 -/
 import Fl4ProofsA64.P4.ConfFl4ScA
@@ -110,6 +110,20 @@ theorem cff_finish_sub {σ : State DetExt} {x : Tcb} (hk : σ.kheap σ.curThread
   rw [e2]
   exact hya
 
+/-- The post-activation `runningVM` fact follows from the entry one: `activateThread` leaves the thread `running`, `idle` or as it was. -/
+theorem cff_hN1 {σ : State DetExt} {x : Tcb} (hk : σ.kheap σ.curThread = some (.tcb x)) (hy : x.tcbYieldTo = none)
+    (hs : x.tcbState ≠ .ext .runningVM) :
+    ∀ y ∈ ((activateThread : SMonad DetExt Unit) σ).1, ∃ tcb, y.2.kheap y.2.curThread = some (.tcb tcb) ∧ tcb.tcbState ≠ .ext .runningVM := by
+  intro y hy'
+  have e := activate_eval hk hy hy'
+  have hc := activate_curThread hk hy hy'
+  rw [hc, e]
+  split_ifs
+  · refine ⟨{ xNext x with tcbState := .running }, ?_, by simp⟩
+    unfold actRes stsAct
+    split_ifs <;> simp [updK]
+  · exact ⟨x, hk, hs⟩
+
 /-- **`fl4FinishAfterSchedule` in two runs**: `activate_stage`. -/
 theorem cff_finishAfter_rr (aag : PASA L) (l : L) {s t : State DetExt} (hR : SchedEq aag s t) (hA : AffectsEquiv aag l s t)
     (hCt : CtOut aag l s.curThread t.curThread) (hact : s.schedulerAction = t.schedulerAction) (hs : ActOne aag s) (ht : ActOne aag t)
@@ -139,17 +153,15 @@ theorem fl4Finish_rr (limit : Nat) (timer : State DetExt → Fl4TimerView) (hl :
     (hActT : ∀ y ∈ ((fl4Schedule limit timer : SMonad DetExt Unit) t).1, ActOne aag y.2)
     (hN0 : ∀ x ∈ ((fl4Schedule limit timer : SMonad DetExt Unit) s).1, ∀ tcb, x.2.kheap x.2.curThread = some (.tcb tcb) → tcb.tcbState ≠ .ext .runningVM)
     (hN0T : ∀ y ∈ ((fl4Schedule limit timer : SMonad DetExt Unit) t).1, ∀ tcb, y.2.kheap y.2.curThread = some (.tcb tcb) → tcb.tcbState ≠ .ext .runningVM)
-    (hN1 : ∀ x ∈ ((fl4Schedule limit timer : SMonad DetExt Unit) s).1, ∀ w ∈ ((activateThread : SMonad DetExt Unit) x.2).1,
-      ∃ tcb, w.2.kheap w.2.curThread = some (.tcb tcb) ∧ tcb.tcbState ≠ .ext .runningVM)
-    (hN1T : ∀ y ∈ ((fl4Schedule limit timer : SMonad DetExt Unit) t).1, ∀ w ∈ ((activateThread : SMonad DetExt Unit) y.2).1,
-      ∃ tcb, w.2.kheap w.2.curThread = some (.tcb tcb) ∧ tcb.tcbState ≠ .ext .runningVM)
     {a b : Unit × State DetExt} (ha : a ∈ ((fl4Finish limit timer : SMonad DetExt Unit) s).1)
     (hb : b ∈ ((fl4Finish limit timer : SMonad DetExt Unit) t).1) : KernOut aag l a.2 b.2 := by
   unfold fl4Finish at ha hb
   obtain ⟨x, hx, ha1⟩ := bind_mem ha
   obtain ⟨y, hy, hb1⟩ := bind_mem hb
   obtain ⟨c1, c2, c3, c4, c5⟩ := cff_schedule_rr limit timer hl hm aag l hI hA hNs hNt hd hcls hAw hAwT hSev hSc hx hy
-  exact cff_finishAfter_rr aag l c1 c2 c5 (c3.trans c4.symm) (hAct x hx) (hActT y hy) (hN0 x hx) (hN0T y hy) (hN1 x hx) (hN1T y hy) ha1 hb1
+  exact cff_finishAfter_rr aag l c1 c2 c5 (c3.trans c4.symm) (hAct x hx) (hActT y hy) (hN0 x hx) (hN0T y hy)
+    (by obtain ⟨tcb, hk, hy', -⟩ := hAct x hx; exact cff_hN1 hk hy' (hN0 x hx tcb hk))
+    (by obtain ⟨tcb, hk, hy', -⟩ := hActT y hy; exact cff_hN1 hk hy' (hN0T y hy tcb hk)) ha1 hb1
 
 end
 

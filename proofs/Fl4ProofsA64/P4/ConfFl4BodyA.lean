@@ -95,6 +95,50 @@ theorem cfb_budgetFault_rr (K : Fl4Cst) (aag : PASA L) (l : L) (f : Fault) {s t 
   · exact absurd (hrr ▸ hc') hc
   · subst hx3 hy3; exact ⟨hI2, hA2⟩
 
+/-- **`fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false)` in two runs** (`interrupt_rr` over FL4's clock). -/
+theorem cfb_irq_rr (K : Fl4Cst) (v2 : config_ARM_GIC_V3 = false) (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t)
+    (hA : AffectsEquiv aag l s t) (hC : CbrPre aag l (cfbF s))
+    (hCT : ∀ u ∈ ((chargeMid (cfbF s).consumedTime : SMonad DetExt Unit) (cfbF t)).1, PostponePre aag l u.2)
+    (hM : ∀ r ∈ ((checkBudget : SMonad DetExt Bool) (cfbF s)).1, ∀ r' ∈ ((checkBudget : SMonad DetExt Bool) (cfbF t)).1, MhiPre0 aag r.2 r'.2)
+    {x y : Unit × State DetExt} (hx : x ∈ ((fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) : SMonad DetExt Unit) t).1) :
+    ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  unfold fl4AcceptedIrqBody at hx hy
+  rw [fl4CheckBudget_eq_l4v K.1 K.2.1 K.2.2.1 K.2.2.2, fl4MaybeHandleInterrupt_eq_l4v v2] at hx hy
+  obtain ⟨u, hu, hx1⟩ := bind_mem hx
+  obtain ⟨v, hv, hy1⟩ := bind_mem hy
+  obtain ⟨hI1, hA1⟩ := cfb_uts_rr aag l hI hA hu hv
+  have eu : u = ((), cfbF s) := cfb_uts_eval hu
+  have ev : v = ((), cfbF t) := cfb_uts_eval hv
+  subst eu ev
+  obtain ⟨⟨r, S⟩, hr, hx2⟩ := bind_mem hx1
+  obtain ⟨⟨r', S'⟩, hr', hy2⟩ := bind_mem hy1
+  obtain ⟨-, hI2, hA2⟩ := checkBudget_rr aag l hI1 hA1 hC.cur.hp hC.cur.hct hC.cur.hSc hC.cur.hxt hC.cur.hctsc hC.cur.hsw
+    hC.cur.hscr hC.pre hCT hr hr'
+  exact mhi0_rr aag l hI2 hA2 (hM _ hr _ hr') hx2 hy2
+
+/-- **The `FaultIP` write** of a syscall entry (`FaultIP := NextIP - 4` on the current thread) in two runs, on a readable current thread. -/
+theorem cfb_ip_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
+    (hr : aag.canRead s.curThread) {x0 : Tcb} (hk : s.kheap s.curThread = some (.tcb x0))
+    {x y : Unit × State DetExt} (hx : x ∈ ((fl4SyscallFaultIP s.curThread : SMonad DetExt Unit) s).1)
+    (hy : y ∈ ((fl4SyscallFaultIP t.curThread : SMonad DetExt Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  have hc : s.curThread = t.curThread := hI.curThread
+  have hkt : t.kheap s.curThread = some (.tcb x0) := by rw [← kheap_eq_of_obs hI hA (Or.inl hr)]; exact hk
+  rw [← hc] at hy
+  let u : UserContext := ⟨(archTcbContextGet x0.tcbArch).userFpuState, Function.update (archTcbContextGet x0.tcbArch).userRegs .faultIP
+    ((archTcbContextGet x0.tcbArch).userRegs .nextIP - 4)⟩
+  have hf : (NonDet.bind (getRegister nextInstructionRegister) (fun n => setRegister faultRegister (n - 4)) : UserMonad Unit)
+      (archTcbContextGet x0.tcbArch) = ({((), u)}, False) := rfl
+  have hs := asUser_writeD hk (f := NonDet.bind (getRegister nextInstructionRegister) (fun n => setRegister faultRegister (n - 4))) hf
+  have ht := asUser_writeD hkt (f := NonDet.bind (getRegister nextInstructionRegister) (fun n => setRegister faultRegister (n - 4))) hf
+  unfold fl4SyscallFaultIP at hx hy
+  rw [hs] at hx
+  rw [ht] at hy
+  have ex : x = ((), updK s s.curThread (.tcb { x0 with tcbArch := archTcbContextSet u x0.tcbArch })) := hx
+  have ey : y = ((), updK t s.curThread (.tcb { x0 with tcbArch := archTcbContextSet u x0.tcbArch })) := hy
+  rw [ex, ey]
+  exact ⟨hI.write_same _ (NonArch.tcb _), hA.write_same _ (NonArch.tcb _)⟩
+
 end
 
 end Fl4ProofsA64.P4
