@@ -7,15 +7,18 @@ P3x (aarch64, a64p8 line W10-S3, V2 stage S3): **the arch invocations keep `NE`*
 * `performPtInvMap`, `performVspaceInvocation`, `performFlush`, `performSgiInvocation`,
   `performSmcInvocation`, `performPgInvGetAddr` keep `NE`.
 
-* `epa_asidPool_ne`, `epa_asidControl_ne` (the latter through `epc_capInsert`, Slot 4's S2), `epa_unmapPage_ne`,
-  `epa_unmapPageTable_ne`, `epa_pgInvMap_ne`.
+* `epa_asidPool_ne`, `epa_asidControl_ne` (through `epc_capInsert`, Slot 4's S2), `epa_unmapPage_ne`, `epa_unmapPageTable_ne`,
+  `epa_pgInvMap_ne`.
+* The slot-keeping frame calculus `SK sl` (`epa_setObject_sk`: `setObject` of an arch object never writes a cap-holding
+  object, since `setObject` asserts equal `aType`; `epa_unmapPage_sk`, `epa_unmapPageTable_sk`).
+* `epa_pgInvUnmap_ne`, `epa_ptInvUnmap_ne`: scope [S] (state-scoped, at the perform state `σ`): `ctSlot` holds the invoked
+  cap (the decode carry). `¬ IsExtCap` of that cap comes from `NE σ`, not from a premise (`isFrameCap` is true of an
+  `ext (stage2FrameCap ..)` cap, so it cannot be dropped).
+* **`epa_archPerform_ne`** (scope `epa_ArchOk σ i`) and **`epa_fl4ArchPerform_ne`** (scope `epa_Fl4ArchOk σ i`): the
+  whole arch perform keeps `NE`; the VCPU invocation, `extVSpace` (`ArmHighVSpace`) are excluded by the scope.
 
-Not in this module (remaining S3 work): `performPgInvUnmap` and `performPtInvUnmap`. Both write
-`updateMapData (oldCap.theArchCap) none` of a cap read from `ctSlot` AFTER the unmapping; `theArchCap` of a non-arch cap
-is `undefined`, so the preservation needs the decode carry [S] that `ctSlot` holds an arch cap (the decoded `cap`), i.e.
-the `NoExtInv` of the decode side, plus a frame lemma that `unmapPage` leaves that slot alone.
-
-Named premises: none. No [J]/[P]/[W]. New module; no existing statement changed.
+Named premises: the state-scoped [S] `epa_ArchOk` / `epa_Fl4ArchOk` of the invocation (caps written are not extension
+caps, the slot of an unmap holds the invoked cap, no VCPU / `ArmHighVSpace` invocation). No [J]/[P]/[W]. New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.ExtPresRtA
 import Fl4ProofsA64.P3.ExtPresCapA
@@ -450,6 +453,34 @@ theorem epa_archPerform_ne (σ : State Unit) (hN : NE σ) (i : ArchInvocation) (
   | invokeVCPU oper => exact h.elim
   | invokeSGISignal oper => exact epa_ret_ne [] (fun z hz => epa_sgi_ne oper σ z hz hN)
   | invokeSMCCall oper => exact fun z hz => epa_smc_ne oper σ z hz hN
+
+instance (p : ObjRef) (r : CapRights) (sz : VMPageSize) (dev : Bool) (m : Option (Asid × VSpaceRef)) :
+    NotExtC (.archObjectCap (.frameCap p r sz dev m)) := ⟨fun h => h⟩
+
+/-- The scope [S] of FL4's arch invocation: the spec arm's, and no VCPU / `ArmHighVSpace` invocation. -/
+def epa_Fl4ArchOk (σ : State Unit) : Fl4ArchInvocation → Prop
+  | .spec i => epa_ArchOk σ i
+  | .deriveSubframe _ => True
+  | .testAndClearAccessed _ => True
+  | .extVSpace _ => False
+  | .vcpu _ => False
+
+/-- **FL4's `fl4ArchPerformInvocation` keeps `NE`** (scope [S] `epa_Fl4ArchOk`; module docstring). -/
+theorem epa_fl4ArchPerform_ne (σ : State Unit) (hN : NE σ) (i : Fl4ArchInvocation) (h : epa_Fl4ArchOk σ i) :
+    ∀ y ∈ ((fl4ArchPerformInvocation (Z := Unit) i).run σ).1, NE y.2 := by
+  cases i with
+  | spec i => exact epa_archPerform_ne σ hN i h
+  | deriveSubframe iv =>
+    unfold fl4ArchPerformInvocation
+    apply epa_liftE_ne
+    exact epa_ret_ne [] (fun z hz => (by unfold performDeriveSubframe; pi : PresR NeR (performDeriveSubframe (Z := Unit) iv))
+      σ z hz hN)
+  | testAndClearAccessed f =>
+    unfold fl4ArchPerformInvocation
+    apply epa_liftE_ne
+    exact fun z hz => (by unfold performTestAndClearAccessed; pi : PresR NeR (performTestAndClearAccessed (Z := Unit) f)) σ z hz hN
+  | extVSpace i => exact h.elim
+  | vcpu i => exact h.elim
 
 end
 
