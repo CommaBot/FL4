@@ -3722,4 +3722,5 @@ import Fl4Proofs.P4.ConfEntryTrapX
 import Fl4Proofs.P4.ConfEntryInvIdX
 import Fl4Proofs.P4.ConfEntryInvRecvX
 import Fl4Proofs.P4.ConfEntrySendTX
+import Fl4Proofs.P4.ConfEntrySendLX
 import Fl4Proofs.P4.ConfEntrySendNX
