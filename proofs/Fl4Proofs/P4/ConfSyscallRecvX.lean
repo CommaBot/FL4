@@ -59,6 +59,8 @@ inductive RecvArmX (aag : PASX L) (thread : ObjRef) (block : Bool) (s t : State 
       XrtReplyPre aag thread e r t → RecvArmX aag thread block s t (.endpointCap e b R) (.replyCap r m)
   | replyDon (e r : ObjRef) (b : Badge) (R m : CapRights) : block = true → aag.canRead e → XrtReplyPreD aag thread e r s →
       XrtReplyPreD aag thread e r t → RecvArmX aag thread block s t (.endpointCap e b R) (.replyCap r m)
+  | complete (e n : ObjRef) (b : Badge) (R : CapRights) : aag.canRead n → Xtop2Complete aag thread e n s → Xtop2Complete aag thread e n t →
+      RecvArmX aag thread block s t (.endpointCap e b R) .nullCap
 
 /-- The signal receive, on the pair in which it runs. -/
 inductive SigArmX (aag : PASX L) (thread n : ObjRef) (block : Bool) (s t : State DetExt) : Prop
@@ -71,6 +73,8 @@ theorem recvIpc_rrX {aag : PASX L} {l : L} {thread : ObjRef} {block : Bool} {s t
     ERun aag l (receiveIpc thread cap block rc : SMonad DetExt Unit) s t := fun x hx y hy => by
   refine ⟨rfl, ?_⟩
   cases h with
+  | complete e n b R hn ps pt =>
+    exact (xtop2_recvComplete_rr hI hA (xnc_canRead_subject hown) hn ps pt b R block x hx y hy).2
   | plain e b R he ps pt => exact (xrt_receiveIpc_rr aag l block b R thread e hown he s t hI hA ps pt x hx y hy).2
   | plainDon e b R he ps pt => exact (xrt_receiveIpc_don_rr aag l block b R thread e hown he s t hI hA ps pt x hx y hy).2
   | reply e r b R m hb he ps pt => subst hb; exact (xrt_receiveIpc_reply_rr aag l b R m thread e r hown he s t hI hA ps pt x hx y hy).2
