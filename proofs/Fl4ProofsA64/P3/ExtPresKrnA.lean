@@ -425,6 +425,134 @@ theorem epk_handleInvocationR_ne (reportError calling blocking canDonate firstPh
     have := hL σ.curThread y2.1 y2.2 hN2 hG2 hc2.symm x' hx' a ha
     exact ⟨this.1, this.2.trans hc2⟩
 
+/-! ## The syscall event and the entry -/
+
+/-- `NE` is kept from states with the retype gate off. -/
+def PEg {ε α : Type} (m : NonDetE (State Unit) ε α) : Prop :=
+  ∀ σ, NE σ → epk_Gate σ → ∀ x ∈ (ExceptT.run m σ).1, NE x.2
+
+theorem epk_PEg_of_pres {ε α : Type} {m : NonDetE (State Unit) ε α} (h : PresE NeR m) : PEg m :=
+  fun σ hN _ x hx => h σ x hx hN
+
+theorem epk_bindE_mem {ε α β : Type} {m : NonDetE (State Unit) ε α} {f : α → NonDetE (State Unit) ε β}
+    {σ : State Unit} {x : Except ε β × State Unit} (h : x ∈ (ExceptT.run (m >>= f) σ).1) :
+    ∃ y ∈ (ExceptT.run m σ).1, (∃ e, y.1 = Except.error e ∧ x = (Except.error e, y.2)) ∨
+      ∃ a, y.1 = Except.ok a ∧ x ∈ (ExceptT.run (f a) y.2).1 := by
+  obtain ⟨⟨r, s⟩, hy, hx⟩ := h
+  refine ⟨(r, s), hy, ?_⟩
+  cases r with
+  | error e => exact Or.inl ⟨e, rfl, hx⟩
+  | ok a => exact Or.inr ⟨a, rfl, hx⟩
+
+/-- A stateless tail after a gated head. -/
+theorem epk_PEg_bind1 {ε α β : Type} {m : NonDetE (State Unit) ε α} {f : α → NonDetE (State Unit) ε β}
+    (hm : PEg m) (hf : ∀ a, PresE NeR (f a)) : PEg (m >>= f) := by
+  intro σ hN hG x hx
+  obtain ⟨y, hy, h | ⟨a, ha, hx⟩⟩ := epk_bindE_mem hx
+  · obtain ⟨e, -, rfl⟩ := h; exact hm σ hN hG y hy
+  · exact hf a y.2 x hx (hm σ hN hG y hy)
+
+/-- A head that keeps the gate. -/
+theorem epk_PEg_bind2 {ε α β : Type} {m : NonDetE (State Unit) ε α} {f : α → NonDetE (State Unit) ε β}
+    (hm : ∀ σ, NE σ → epk_Gate σ → ∀ x ∈ (ExceptT.run m σ).1, NE x.2 ∧ ∀ a, x.1 = Except.ok a → epk_Gate x.2)
+    (hf : ∀ a, PEg (f a)) : PEg (m >>= f) := by
+  intro σ hN hG x hx
+  obtain ⟨y, hy, h | ⟨a, ha, hx⟩⟩ := epk_bindE_mem hx
+  · obtain ⟨e, -, rfl⟩ := h; exact (hm σ hN hG y hy).1
+  · obtain ⟨hN', hG'⟩ := hm σ hN hG y hy
+    exact hf a y.2 hN' (hG' a ha) x hx
+
+theorem epk_liftE_keep {ε α : Type} {m : SMonad Unit α} (hN : PresR NeR m)
+    (hG : ∀ σ, NE σ → epk_Gate σ → ∀ y ∈ (m σ).1, epk_Gate y.2) :
+    ∀ σ, NE σ → epk_Gate σ → ∀ x ∈ (ExceptT.run (NonDetE.liftE m : NonDetE (State Unit) ε α) σ).1,
+      NE x.2 ∧ ∀ a, x.1 = Except.ok a → epk_Gate x.2 := by
+  intro σ hN' hG' x hx
+  obtain ⟨y, hy, rfl⟩ := epk_liftE_mem hx
+  exact ⟨hN σ y hy hN', fun a _ => hG σ hN' hG' y hy⟩
+
+instance epk_getCapReg (r : Register) : PI NeR (getCapReg (Z := Unit) r) := ⟨by unfold getCapReg; pi⟩
+
+/-- **The syscall dispatcher keeps `NE`** from a state with the gate off. -/
+theorem epk_syscall_ne (rep : Bool) (call : Syscall)
+    (hInv : ∀ a b c d (p : CapRef), PEg (fl4HandleInvocationR (Z := Unit) rep a b c d p))
+    (hCR : ∀ (r : Register) σ, NE σ → epk_Gate σ → ∀ y ∈ (getCapReg (Z := Unit) r σ).1, epk_Gate y.2) :
+    PEg (fl4HandleSyscall (Z := Unit) rep call) := by
+  cases call <;> unfold fl4HandleSyscall fl4HandleSyscallWith <;>
+  first
+    | exact epk_PEg_of_pres (PresE.lift PI.pres)
+    | (refine epk_PEg_bind2 (epk_liftE_keep PI.pres (hCR _)) (fun p => ?_)
+       first | exact hInv _ _ _ _ p | exact epk_PEg_bind1 (hInv _ _ _ _ p) (fun _ => PresE.lift PI.pres))
+
+/-- The syscall event: the budget check, then the dispatcher. -/
+theorem epk_event_syscall (rep : Bool) (call : Syscall) (h : PEg (fl4HandleSyscall (Z := Unit) rep call)) :
+    PEg (fl4HandleEvent (Z := Unit) rep (.syscallEvent call)) := by
+  intro σ hN hG x hx
+  unfold fl4HandleEvent at hx
+  obtain ⟨y, hy, h1 | ⟨a, ha, hx⟩⟩ := epk_bindE_mem hx
+  · obtain ⟨e, -, rfl⟩ := h1
+    obtain ⟨z, hz, e⟩ := epk_liftE_mem hy
+    rw [e]; exact (PI.pres : PresR NeR (fl4BudgetOk (Z := Unit))) σ z hz hN
+  · obtain ⟨z, hz, e⟩ := epk_liftE_mem hy
+    have hNz : NE z.2 := (PI.pres : PresR NeR (fl4BudgetOk (Z := Unit))) σ z hz hN
+    rw [e] at ha
+    have ha' : z.1 = a := Except.ok.inj ha
+    subst ha'
+    try dsimp only at hx
+    unfold NonDetE.whenE at hx
+    by_cases hb : z.1 = true
+    · rw [if_pos hb] at hx
+      have hz' : (true, z.2) ∈ (fl4BudgetOk σ).1 := by
+        have : z = (true, z.2) := Prod.ext hb rfl
+        rw [← this]; exact hz
+      obtain ⟨hk1, hk2⟩ := epk_budgetOk_true hz'
+      have hG' : epk_Gate z.2 := fun tcb h' => hG tcb (by rw [hk1, hk2] at h'; exact h')
+      exact h z.2 hNz hG' x hx
+    · rw [if_neg hb] at hx
+      have e2 : x = (Except.ok (), z.2) := hx
+      rw [e2]; exact hNz
+
+theorem epk_handleE_ne (ev : PMonad Unit Unit) (h : PEg ev) {σ : State Unit} (hN : NE σ) (hG : epk_Gate σ)
+    {y : Except Unit Unit × State Unit}
+    (hy : y ∈ (ExceptT.run (NonDetE.handleE ev (fun _ => withoutPreemption fl4PreemptionPathIrq)) σ).1) : NE y.2 := by
+  obtain ⟨⟨r, s⟩, hz, hy'⟩ := hy
+  have hNz := h σ hN hG (r, s) hz
+  cases r with
+  | ok a => have e : y = (Except.ok a, s) := hy'; rw [e]; exact hNz
+  | error e =>
+    obtain ⟨w, hw, e'⟩ := epk_liftE_mem hy'
+    rw [e']; exact (PI.pres : PresR NeR (fl4PreemptionPathIrq (Z := Unit))) s w hw hNz
+
+/-- `fl4CallKernel` on a syscall event keeps `NE`. -/
+theorem epk_callKernel_syscall (limit : Nat) (timer : State Unit → Fl4TimerView) (rep : Bool) (call : Syscall)
+    (h : PEg (fl4HandleEvent (Z := Unit) rep (.syscallEvent call))) {σ : State Unit} (hN : NE σ) (hG : epk_Gate σ)
+    {x : Unit × State Unit} (hx : x ∈ (fl4CallKernel (Z := Unit) limit timer rep (.syscallEvent call) σ).1) : NE x.2 := by
+  unfold fl4CallKernel at hx
+  obtain ⟨y, hy, hx⟩ := hx
+  have hr : PresR NeR (fl4Schedule (Z := Unit) limit timer >>= fun _ => fl4FinishAfterSchedule (Z := Unit)) :=
+    PresR.bind PI.pres (fun _ => PI.pres)
+  exact hr y.2 x hx (epk_handleE_ne _ h hN hG hy)
+
+/-- **The entry theorem (W-b's operation)**: the spec entry of a syscall keeps `NE`. -/
+theorem epk_entry_ne (n : I64) (rep : Bool) (call : Syscall) (limit : Nat) (view : State Unit → Fl4TimerView)
+    (hFIP : ∀ t σ, NE σ → epk_Gate σ → ∀ y ∈ (fl4SyscallFaultIP (Z := Unit) t σ).1, epk_Gate y.2)
+    (h : PEg (fl4HandleEvent (Z := Unit) rep (.syscallEvent call))) {σ : State Unit} (hN : NE σ) (hG : epk_Gate σ)
+    {x : Unit × State Unit}
+    (hx : x ∈ ((kOpA (.syscall n rep call) >>= fun _ => fl4Finish (Z := Unit) limit view) σ).1) : NE x.2 := by
+  obtain ⟨y, hy, hx⟩ := hx
+  have hNy : NE y.2 := by
+    unfold kOpA at hy
+    obtain ⟨y1, hy1, hy⟩ := hy
+    have e1 : y1 = (σ.curThread, σ) := hy1
+    subst e1
+    obtain ⟨y2, hy2, hy⟩ := hy
+    have hN2 := (PI.pres : PresR NeR (fl4SyscallFaultIP (Z := Unit) σ.curThread)) σ y2 hy2 hN
+    have hG2 := hFIP _ σ hN hG y2 hy2
+    obtain ⟨y3, hy3, hy⟩ := hy
+    have hN3 := epk_handleE_ne _ h hN2 hG2 hy3
+    have e : y = ((), y3.2) := hy
+    rw [e]; exact hN3
+  exact (PI.pres : PresR NeR (fl4Finish (Z := Unit) limit view)) y.2 x hx hNy
+
 end
 
 end Fl4ProofsA64.P3.Sched
