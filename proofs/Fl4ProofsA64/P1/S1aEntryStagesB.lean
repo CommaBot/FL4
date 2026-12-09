@@ -6,8 +6,10 @@ P1 (aarch64, A64-P1 entry composition, E3): **the time stages and the interrupt 
 * **`sched.update_timestamp.chainD`** (`VKeep` by `VKeep.ofDfW` over the `{40}` footprint of `keepS`), **`sched.commit_time.chainD`** (a `DMD 0` step:
   `SW.dmd0`), **`interrupt.handle_interrupt.chainD`** (`handle_interrupt.sw` already ends in `SW`).
 Named premises: [P] `P0.ArchTotal`; per-state facts as the stage theorems (`SysPlace`, `RunVcpuInv` for the interrupt). No new [J]/[W]/`Ty`.
-**Not here** (see the report): `handle_recv`, `handle_fault`, `complete_run`, `handle_vgic_maintenance`, `handle_vppi_event` and `end_timeslice`'s timeout
-path end in `RpPost`/`S1aStepR2K` closers, which export no `VKeep`; a chain with `DelIn` across them needs their proofs re-stated with the chain closer.
+`handle_recv`, `handle_fault`, `complete_run`, `handle_vgic_maintenance` and `handle_vppi_event` are proved below as terminal `.chain` theorems (a chain
+without `DelIn`).
+**Not here** (see the report): their `.chainD` (a chain with `DelIn` / `VKeep`) and `end_timeslice`'s timeout path: they end in `RpPost`/`S1aStepR2K`
+closers, which export no `VKeep`; a chain with `DelIn` across them needs their proofs re-stated with the chain closer.
 -/
 import Fl4ProofsA64.P1.S1aEntryStagesA
 import Fl4ProofsA64.P1.S1aCIrq
