@@ -3742,3 +3742,4 @@ import Fl4Proofs.P4.ConfEntryScCapEvX
 import Fl4Proofs.P4.ConfEntryScCapFlagX
 import Fl4Proofs.P4.ConfEntryScCapRunX
 import Fl4Proofs.P4.ConfEntryScCapCloseX
+import Fl4Proofs.P4.ConfEntryScCapEventX
