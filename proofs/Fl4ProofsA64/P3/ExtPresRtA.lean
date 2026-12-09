@@ -87,12 +87,13 @@ theorem epr_foldr_ne {σ : State Unit} (hN : NE σ) (ptrs : List ObjRef) {o : Ke
   | nil => exact hN
   | cons p tl ih => exact NE.update (σ := { σ with kheap := tl.foldr (fun p kh => Function.update kh p (some o)) σ.kheap }) ih ho
 
-/-- **`retypeRegion` of an off-gate type keeps `NE`.** -/
-theorem epr_retypeRegion_ne (ptr : ObjRef) (num oBits : Nat) {type : ApiObjectType} (h : epr_OffExt type) (dev : Bool) :
-    PresR NeR (retypeRegion (Z := Unit) ptr num oBits type dev) := by
+/-- **`retypeRegionWith` (and `retypeRegion`, FL4's) of an off-gate type keeps `NE`.** -/
+theorem epr_retypeRegionWith_ne (bitsApi : ApiObjectType → Nat → Nat) (ptr : ObjRef) (num oBits : Nat)
+    {type : ApiObjectType} (h : epr_OffExt type) (dev : Bool) :
+    PresR NeR (retypeRegionWith (Z := Unit) bitsApi ptr num oBits type dev) := by
   intro σ x hx hN
   have hne : type ≠ .untyped := by intro e; subst e; exact h
-  unfold retypeRegion at hx
+  unfold retypeRegionWith at hx
   obtain ⟨z1, hz1, hx⟩ := hx
   obtain rfl := Set.mem_singleton_iff.1 hz1
   obtain ⟨z2, hz2, hx⟩ := hx
@@ -109,6 +110,109 @@ theorem epr_retypeRegion_ne (ptr : ObjRef) (num oBits : Nat) {type : ApiObjectTy
   obtain rfl := Set.mem_singleton_iff.1 hz3
   obtain rfl := Set.mem_singleton_iff.1 hx
   exact epr_foldr_ne hN _ (epr_defaultObject_ok h dev oBits _)
+
+theorem epr_retypeRegion_ne (ptr : ObjRef) (num oBits : Nat) {type : ApiObjectType} (h : epr_OffExt type) (dev : Bool) :
+    PresR NeR (retypeRegion (Z := Unit) ptr num oBits type dev) :=
+  epr_retypeRegionWith_ne objBitsApi ptr num oBits h dev
+
+/-! ## Instances for the retype chain -/
+
+/-- The retype type is off the extension gate (instance form). -/
+class OffExtT (t : ApiObjectType) : Prop where ok : epr_OffExt t
+
+theorem epr_defaultCap_noExt {type : ApiObjectType} (h : epr_OffExt type) (oref : ObjRef) (bits : Nat) (dev : Bool) :
+    ¬ IsExtCap (defaultCap type oref bits dev) := by
+  cases type with
+  | untyped => exact h.elim
+  | archObject tp => cases tp <;> first | exact h.elim | (simp [defaultCap, archDefaultCap, IsExtCap])
+  | _ => simp [defaultCap, IsExtCap]
+
+instance (t : ApiObjectType) [h : OffExtT t] (oref : ObjRef) (bits : Nat) (dev : Bool) :
+    NotExtC (defaultCap t oref bits dev) := ⟨epr_defaultCap_noExt h.ok oref bits dev⟩
+
+instance (d : Bool) (b : ObjRef) (n f : Nat) : NotExtC (.untypedCap d b n f) := ⟨fun h => h⟩
+
+instance (bitsApi : ApiObjectType → Nat → Nat) (ptr : ObjRef) (num oBits : Nat) (type : ApiObjectType) [h : OffExtT type]
+    (dev : Bool) : PI NeR (retypeRegionWith (Z := Unit) bitsApi ptr num oBits type dev) :=
+  ⟨epr_retypeRegionWith_ne bitsApi ptr num oBits h.ok dev⟩
+
+instance (type : ApiObjectType) [OffExtT type] (bits : Nat) (untyped : CslotPtr) (dev : Bool) (x : CslotPtr × ObjRef) :
+    PI NeR (createCap (Z := Unit) type bits untyped dev x) := ⟨by obtain ⟨d, o⟩ := x; unfold createCap; pi⟩
+
+instance (t : ApiObjectType) (dev : Bool) (p : ObjRef) (n : Nat) (sz : Nat) (refs : List ObjRef) :
+    PI NeR (initArchObjects (Z := Unit) t dev p n sz refs) := ⟨by unfold initArchObjects; pi⟩
+
+instance (dev : Bool) (sz : Nat) : PI NeR (archPostResetUntyped (Z := Unit) dev sz) :=
+  ⟨by unfold archPostResetUntyped; pi⟩
+
+theorem epr_detype_ne (S : Set ObjRef) {σ : State Unit} (hN : NE σ) : NE (detype S σ) := by
+  refine ⟨fun p ko h => ?_, hN.2⟩
+  by_cases hp : p ∈ S
+  · simp [detype, hp] at h
+  · simp [detype, hp] at h
+    exact hN.1 p ko h
+
+instance (ptr : Word) (bits : Nat) : PI NeR (deleteObjects (Z := Unit) ptr bits) :=
+  ⟨by
+    unfold deleteObjects
+    refine PresR.bind PI.pres (fun _ => ?_)
+    exact PresR.modify _ (fun σ hN => epr_detype_ne _ hN)⟩
+
+/-! ## Reset and the untyped invocation -/
+
+theorem epr_mapMEx {α : Type} {f : α → NonDetE (State Unit) Unit Unit} (hf : ∀ a, PresE NeR (f a)) :
+    ∀ l : List α, PresE NeR (NonDetE.mapMEx f l)
+  | [] => by unfold NonDetE.mapMEx; exact PresE.pure ()
+  | a :: tl => by
+    unfold NonDetE.mapMEx
+    exact PresE.bind (hf a) (fun _ => epr_mapMEx hf tl)
+
+theorem epr_preemptionPoint : PresE NeR (preemptionPoint (Z := Unit)) := by
+  unfold preemptionPoint orChoiceE
+  pie
+
+theorem epr_resetUntypedCap_ne (srcSlot : CslotPtr) : PresE NeR (resetUntypedCap (Z := Unit) srcSlot) := by
+  unfold resetUntypedCap
+  pie
+  all_goals first
+    | exact epr_mapMEx (fun _ => PresE.bind PIE.pres (fun _ => PresE.bind PIE.pres (fun _ => epr_preemptionPoint))) _
+    | skip
+
+/-- The scope [S] at the call: the invocation's retype type (if any) is off the gate. -/
+def epr_OffInv (ui : UntypedInvocation) : Prop :=
+  ∀ srcSlot reset base retypeBase newType objSz slots dev,
+    ui = .retype srcSlot reset base retypeBase newType objSz slots dev → epr_OffExt newType
+
+/-- **`invokeUntypedWith` keeps `NE`** (off the retype gate). -/
+theorem epr_invokeUntypedWith_ne (bitsApi : ApiObjectType → Nat → Nat) (ui : UntypedInvocation) (h : epr_OffInv ui) :
+    PresE NeR (invokeUntypedWith (Z := Unit) bitsApi ui) := by
+  cases ui with
+  | retype srcSlot reset base retypeBase newType objSz slots dev =>
+    haveI : OffExtT newType := ⟨h _ _ _ _ _ _ _ _ rfl⟩
+    unfold invokeUntypedWith
+    dsimp only
+    refine PresE.bind ?_ (fun _ => ?_)
+    · unfold NonDetE.whenE
+      exact PresE.ite' (epr_resetUntypedCap_ne srcSlot) (PresE.pure ())
+    · exact PresE.lift (by pi)
+
+/-- **FL4's `fl4InvokeUntypedA64` keeps `NE`** (off the retype gate: the VCPU initialisation is the no-op). -/
+theorem epr_fl4InvokeUntypedA64_ne (ui : UntypedInvocation) (h : epr_OffInv ui) :
+    PresE NeR (fl4InvokeUntypedA64 (Z := Unit) ui) := by
+  unfold fl4InvokeUntypedA64
+  refine PresE.bind (epr_invokeUntypedWith_ne fl4ObjBitsApi ui h) (fun _ => ?_)
+  cases ui with
+  | retype srcSlot reset base retypeBase newType objSz slots dev =>
+    have hv : newType ≠ .archObject .vcpuObj := by
+      intro e
+      have := h _ _ _ _ _ _ _ _ rfl
+      rw [e] at this
+      exact this
+    dsimp only
+    refine PresE.lift ?_
+    unfold NonDet.when
+    rw [if_neg hv]
+    exact PresR.pure ()
 
 end
 
