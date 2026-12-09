@@ -46,7 +46,7 @@ theorem capOf_vs (nc i : Nat) :
     | (rcases h with ⟨m, a, v, h⟩ | ⟨m, a, h⟩ | ⟨m, a, h⟩ | ⟨R, m, a, h, -⟩ | ⟨l, m, a, v, h⟩ <;> cases h <;>
         first | exact Or.inl vVS | exact w1Pt_l1 | exact w1Pt_l2 | exact w1Pt_l3))
 
-private theorem capOf_root_asid (nc i : Nat) {ptr asid tag : U64} :
+theorem capOf_root_asid (nc i : Nat) {ptr asid tag : U64} :
     MappedAsidRoot (capOf nc i) ptr asid tag → asid = 1#u64 := by
   capsplit (rintro (⟨_, e⟩ | ⟨_, _, e⟩ | ⟨_, e⟩) <;> cases e <;> rfl)
 
@@ -230,7 +230,7 @@ theorem w1_slotCap {i : Nat} (hi : i < 8192) :
     bwv (RRb + 32 * i) ∈ OS1 ∧ capA bst S1 (bwv (RRb + 32 * i)) = capOf nc i :=
   ⟨slot_os hi, cap_root P hi (slotN hi)⟩
 
-private theorem w1_root_asid {x ptr asid tag : U64} (hx : x ∈ OS1)
+theorem w1_root_asid {x ptr asid tag : U64} (hx : x ∈ OS1)
     (hc : MappedAsidRoot (capA bst S1 x) ptr asid tag) : asid = 1#u64 := by
   rcases w1_capS P hx with h | ⟨i, -, -, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, -, -, -, h⟩ <;> rw [h] at hc
   · rcases hc with ⟨_, e⟩ | ⟨_, _, e⟩ | ⟨_, e⟩ <;> cases e
@@ -240,7 +240,7 @@ private theorem w1_root_asid {x ptr asid tag : U64} (hx : x ∈ OS1)
   · rcases hc with ⟨_, e⟩ | ⟨_, _, e⟩ | ⟨_, e⟩ <;> cases e
   · rcases hc with ⟨_, e⟩ | ⟨_, _, e⟩ | ⟨_, e⟩ <;> cases e
 
-private theorem w1_asid_word (i : U64) (hi : i.val < 128) :
+theorem w1_asid_word (i : U64) (hi : i.val < 128) :
     bL.mem S1 (wa kb (AtOff i)) = if i.val = 0 then bwv PLb else 0#u64 := by
   have hoff := AtOff.val_eq i
   rw [Nat.mod_eq_of_lt hi] at hoff
@@ -254,7 +254,7 @@ private theorem w1_asid_word (i : U64) (hi : i.val < 128) :
   · rw [if_neg e, w1M_ksOld P (by omega) hv (by omega) (by omega) (by omega)]
     exact boot_asZero P.w0 _ (asW_at kb i)
 
-private theorem w1_pool_word (o : U64) (ho : o.val < 4096) :
+theorem w1_pool_word (o : U64) (ho : o.val < 4096) :
     bL.mem S1 (wa (bwv PLb) o) = if o.val = 8 then bwv VSb else 0#u64 := by
   have hv := pgv vPL (by norm_num) ho
   exact (w1M_root P (o := 397312 + o.val) (by omega) (by omega)).trans (rootW_pl ho _)
@@ -288,19 +288,19 @@ theorem w1_rootAgreement : RootAgreement bst OS1 Set.univ S1 where
     exact Or.inl ⟨rfl, rfl⟩
   agree _ hx _ hy _ _ _ _ _ cx cy := (w1_root_asid P hx cx).trans (w1_root_asid P hy cy).symm
 
-private theorem w1_active_pool {pool : U64} (hp : pool ∈ PoolSet bst Set.univ S1) : pool = bwv PLb := by
+theorem w1_active_pool {pool : U64} (hp : pool ∈ PoolSet bst Set.univ S1) : pool = bwv PLb := by
   obtain ⟨_, o, h1, h2, h8, hm, hn⟩ := hp
   change bL.mem S1 (wa kb o) = pool at hm
   exact hm.symm.trans (w1_tab P _ ⟨o, h1, h2, h8, rfl⟩ (fun hz => hn (hm.symm.trans hz)))
 
-private theorem w1_active_root {pool o : U64} (hp : pool ∈ PoolSet bst Set.univ S1) (ho : o.val < 4096)
+theorem w1_active_root {pool o : U64} (hp : pool ∈ PoolSet bst Set.univ S1) (ho : o.val < 4096)
     (hn : bL.mem S1 (wa pool o) ≠ 0#u64) : bL.mem S1 (wa pool o) = bwv VSb := by
   rw [w1_active_pool P hp, w1_pool_word P o ho] at hn ⊢
   by_cases e : o.val = 8
   · rw [if_pos e]
   · exact (hn (if_neg e)).elim
 
-private theorem w1_find : vspace.find_asid_raw bst S1 1#u64 = ok (.Ok (bwv VSb)) := by
+theorem w1_find : vspace.find_asid_raw bst S1 1#u64 = ok (.Ok (bwv VSb)) := by
   have ht : bL.mem S1 (wa kb (AtOff 0#u64)) = bwv PLb := by
     rw [w1_asid_word P _ (by simp)]
     rfl
@@ -312,7 +312,7 @@ private theorem w1_find : vspace.find_asid_raw bst S1 1#u64 = ok (.Ok (bwv VSb))
   exact ActiveAsidRoot.find (Pp := Set.univ) (s := S1)
     ⟨0#u64, 8#u64, by decide, by decide, by decide, rfl, bwv PLb, hp, ht, hm, by decide⟩
 
-private theorem w1_noStage2 (Re bits : U64 → Nat) {p : U64} :
+theorem w1_noStage2 (Re bits : U64 → Nat) {p : U64} :
     ¬ S2Reach bst (PoolSet bst Set.univ S1) Re bits S1 p := by
   intro h
   induction h with
@@ -351,19 +351,19 @@ theorem w1_backed {t : U64} (ht : t ∈ w1Tb) : ∃ y ∈ OS1, MapV (capA bst S1
     exact ⟨_, hy, by rw [hc, capOf_tail]; exact Or.inl ⟨1#u64, bwv 4194304, rfl⟩⟩
 
 omit P in
-private def W1PtCap (ptr asid va : U64) : Prop :=
+def W1PtCap (ptr asid va : U64) : Prop :=
   asid = 1#u64 ∧ ((ptr = bwv L1b ∧ va = 0#u64) ∨ (ptr = bwv L2b ∧ va = 0#u64) ∨
     (ptr = bwv L3b ∧ va = bwv 4194304))
 
 omit P in
-private theorem capOf_pt_cap (nc i : Nat) {ptr a va : U64} :
+theorem capOf_pt_cap (nc i : Nat) {ptr a va : U64} :
     capOf nc i = .PageTable ptr true a va → W1PtCap ptr a va := by
   capsplit (intro e; cases e <;> (refine ⟨rfl, ?_⟩; first
     | exact Or.inl ⟨rfl, rfl⟩
     | exact Or.inr (Or.inl ⟨rfl, rfl⟩)
     | exact Or.inr (Or.inr ⟨rfl, rfl⟩)))
 
-private theorem w1_pt_cap {x ptr a va : U64} (hx : x ∈ OS1)
+theorem w1_pt_cap {x ptr a va : U64} (hx : x ∈ OS1)
     (hc : capA bst S1 x = .PageTable ptr true a va) : W1PtCap ptr a va := by
   rcases w1_capS P hx with h | ⟨i, -, -, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, h⟩ | ⟨-, -, -, -, h⟩ <;> rw [h] at hc
   · cases hc
@@ -373,27 +373,27 @@ private theorem w1_pt_cap {x ptr a va : U64} (hx : x ∈ OS1)
   · cases hc
   · cases hc
 
-private theorem w1_desc0 (o : U64) (ho : o.val < 4096) :
+theorem w1_desc0 (o : U64) (ho : o.val < 4096) :
     bL.mem S1 (wa (bwv VSb) o) = if o.val = 0 then bwv (tabE L1b) else 0#u64 :=
   (w1M_root P (o := 393216 + o.val) (by omega)
     (pgv vVS (by norm_num) ho |>.trans (by omega))).trans (rootW_vs ho _)
 
-private theorem w1_desc1 (o : U64) (ho : o.val < 4096) :
+theorem w1_desc1 (o : U64) (ho : o.val < 4096) :
     bL.mem S1 (wa (bwv L1b) o) = if o.val = 0 then bwv (tabE L2b) else 0#u64 :=
   (w1M_root P (o := 413696 + o.val) (by omega)
     (pgv vL1 (by norm_num) ho |>.trans (by omega))).trans (rootW_l1 ho _)
 
-private theorem w1_desc2 (o : U64) (ho : o.val < 4096) :
+theorem w1_desc2 (o : U64) (ho : o.val < 4096) :
     bL.mem S1 (wa (bwv L2b) o) = if o.val = 16 then bwv (tabE L3b) else 0#u64 :=
   (w1M_root P (o := 417792 + o.val) (by omega)
     (pgv vL2 (by norm_num) ho |>.trans (by omega))).trans (rootW_l2 ho _)
 
 omit P in
-private def W1Edge (ptr b : U64) : Prop :=
+def W1Edge (ptr b : U64) : Prop :=
   (ptr = bwv L1b ∧ b = bwv VSb) ∨ (ptr = bwv L2b ∧ b = bwv L1b) ∨
     (ptr = bwv L3b ∧ b = wa (bwv L2b) 16#u64)
 
-private theorem w1_edge {Lv : U64 → Nat} (hlv : ∀ p ∈ w1Tb, Lv p = w1Lv p)
+theorem w1_edge {Lv : U64 → Nat} (hlv : ∀ p ∈ w1Tb, Lv p = w1Lv p)
     {p o : U64} (hp : p ∈ w1Tb) (hl : Lv p < 3) (ho : o.val < 4096)
     (h3 : (bL.mem S1 (wa p o) &&& 3#u64) = 3#u64) :
     W1Edge (wa (bL.mem S1 (wa p o) &&& vspace.ADDR_MASK) layout.PPTR_BASE) (wa p o) := by
@@ -429,7 +429,7 @@ private theorem w1_edge {Lv : U64 → Nat} (hlv : ∀ p ∈ w1Tb, Lv p = w1Lv p)
     rw [lv_l3] at hl
     omega
 
-private theorem w1_reach {Lv : U64 → Nat} (hlv : ∀ p ∈ w1Tb, Lv p = w1Lv p) {p : U64}
+theorem w1_reach {Lv : U64 → Nat} (hlv : ∀ p ∈ w1Tb, Lv p = w1Lv p) {p : U64}
     (h : VsReach bst (PoolSet bst Set.univ S1) ∅ Lv S1 p) : p ∈ w1Tb := by
   induction h with
   | hr hp => exact (Set.notMem_empty _ hp).elim
@@ -450,7 +450,7 @@ private theorem w1_reach {Lv : U64 → Nat} (hlv : ∀ p ∈ w1Tb, Lv p = w1Lv p
     · rw [e]; exact Or.inr (Or.inr (Or.inr vL3))
 
 omit P in
-private theorem w1_loop_continue {ptr va table shift level slot word next level' : U64}
+theorem w1_loop_continue {ptr va table shift level slot word next level' : U64}
     (hlevel : level < 3#u64) (ha : vspace.entry_addr table va shift = ok slot)
     (hm : bL.mem S1 slot = word) (ht : vspace.is_table word shift = ok true)
     (hp : vspace.table_of word = ok next) (hne : next ≠ ptr) (hs : level + 1#u64 = ok level') :
@@ -467,7 +467,7 @@ private theorem w1_loop_continue {ptr va table shift level slot word next level'
     rw [step, bind_ok]
 
 omit P in
-private theorem w1_loop_done {ptr va table shift level slot word : U64}
+theorem w1_loop_done {ptr va table shift level slot word : U64}
     (hlevel : level < 3#u64) (ha : vspace.entry_addr table va shift = ok slot)
     (hm : bL.mem S1 slot = word) (ht : vspace.is_table word shift = ok true)
     (hp : vspace.table_of word = ok ptr) :
@@ -482,7 +482,7 @@ private theorem w1_loop_done {ptr va table shift level slot word : U64}
   rw [step, bind_ok]
 
 omit P in
-private theorem boot_is_table {e sh : U64} (hs : sh > vspace.PAGE_BITS) (he : (e &&& 3#u64) = 3#u64) :
+theorem boot_is_table {e sh : U64} (hs : sh > vspace.PAGE_BITS) (he : (e &&& 3#u64) = 3#u64) :
     vspace.is_table e sh = ok true := by
   unfold vspace.is_table
   rw [if_pos hs, eq_of_spec_fd P0.Consts.vspace.D_VALID.spec,
@@ -492,14 +492,14 @@ private theorem boot_is_table {e sh : U64} (hs : sh > vspace.PAGE_BITS) (he : (e
   simp
 
 omit P in
-private theorem boot_entry {table va shift index : U64} (hs : shift &&& 63#u64 = shift)
+theorem boot_entry {table va shift index : U64} (hs : shift &&& 63#u64 = shift)
     (h : (va >>> shift : Result U64) = ok index) :
     vspace.entry_addr table va shift = ok (wa table (core.num.U64.wrapping_mul (index &&& 511#u64) 8#u64)) := by
   unfold vspace.entry_addr
   simp only [hs, h, lift, bind_ok]
 
 set_option maxHeartbeats 2000000 in
-private theorem w1_walk {ptr a va b : U64} (hc : W1PtCap ptr a va) (he : W1Edge ptr b) :
+theorem w1_walk {ptr a va b : U64} (hc : W1PtCap ptr a va) (he : W1Edge ptr b) :
     vspace.unmap_page_table_loop bst S1 va ptr (bwv VSb) vspace.TOP_LEVEL_SHIFT 0#u64 = ok (some b) := by
   have h0 : bL.mem S1 (bwv VSb) = bwv (tabE L1b) :=
     w1_desc0 (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P 0#u64 (by simp)
@@ -628,11 +628,11 @@ theorem w1K_hvObjects : HvObjects bst (KtH (w1H kb ib nc) {bwv KTb}) OS1 S1 :=
   fun _ hx p m a cap => ((w1_ptCapK P hx).2 p m a cap).elim
 
 omit P in
-private theorem capOf_poolExact (i : Nat) {p base : U64} :
+theorem capOf_poolExact (i : Nat) {p base : U64} :
     capOf nc i = .AsidPool p base → p = bwv PLb ∧ base = 0#u64 := by
   capsplit (intro e; cases e <;> exact ⟨rfl, rfl⟩)
 
-private theorem w1_poolExact {x p base : U64} (hx : x ∈ OS1)
+theorem w1_poolExact {x p base : U64} (hx : x ∈ OS1)
     (cap : capA bst S1 x = .AsidPool p base) : p = bwv PLb ∧ base = 0#u64 := by
   rcases w1_capS P hx with e | ⟨i, _, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, _, _, _, e⟩ <;> rw [e] at cap
   · cases cap
@@ -643,11 +643,11 @@ private theorem w1_poolExact {x p base : U64} (hx : x ∈ OS1)
   · cases cap
 
 omit P in
-private theorem capOf_nativeExact (i : Nat) {p a : U64} {m : Bool} :
+theorem capOf_nativeExact (i : Nat) {p a : U64} {m : Bool} :
     capOf nc i = .Pml4 p m a → p = bwv VSb ∧ m = true ∧ a = 1#u64 := by
   capsplit (intro e; cases e <;> exact ⟨rfl, rfl, rfl⟩)
 
-private theorem w1_nativeExact {x p a : U64} {m : Bool} (hx : x ∈ OS1)
+theorem w1_nativeExact {x p a : U64} {m : Bool} (hx : x ∈ OS1)
     (cap : capA bst S1 x = .Pml4 p m a) : p = bwv VSb ∧ m = true ∧ a = 1#u64 := by
   rcases w1_capS P hx with e | ⟨i, _, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, _, _, _, e⟩ <;> rw [e] at cap
   · cases cap
@@ -658,12 +658,12 @@ private theorem w1_nativeExact {x p a : U64} {m : Bool} (hx : x ∈ OS1)
   · cases cap
 
 omit P in
-private def W1TableRef (key : Nat × U64) (ref : Option (U64 × U64)) : Prop :=
+def W1TableRef (key : Nat × U64) (ref : Option (U64 × U64)) : Prop :=
   (key = (1, bwv VSb) ∨ key = (0, bwv L1b) ∨ key = (0, bwv L2b)) ∧ ref = some (1#u64, 0#u64) ∨
     key = (0, bwv L3b) ∧ ref = some (1#u64, bwv 4194304)
 
 omit P in
-private theorem capOf_tableRef (i : Nat) (k : Nat × U64)
+theorem capOf_tableRef (i : Nat) (k : Nat × U64)
     (key : s1aTableKey (capOf nc i) = some k) : W1TableRef k (s1aTableRef (capOf nc i)) := by
   revert key
   capsplit (intro e; simp [fixC, tailC, frC, s1aTableKey] at e <;>
@@ -673,7 +673,7 @@ private theorem capOf_tableRef (i : Nat) (k : Nat × U64)
       | exact Or.inl ⟨Or.inr (Or.inr rfl), rfl⟩
       | exact Or.inr ⟨rfl, rfl⟩))
 
-private theorem w1_tableRef {x : U64} (hx : x ∈ OS1) {k : Nat × U64}
+theorem w1_tableRef {x : U64} (hx : x ∈ OS1) {k : Nat × U64}
     (key : s1aTableKey (capA bst S1 x) = some k) : W1TableRef k (s1aTableRef (capA bst S1 x)) := by
   rcases w1_capS P hx with e | ⟨i, _, _, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, _, _, _, e⟩ <;> rw [e] at key ⊢
   · cases key
@@ -683,7 +683,7 @@ private theorem w1_tableRef {x : U64} (hx : x ∈ OS1) {k : Nat × U64}
   · cases key
   · cases key
 
-private theorem w1_asidIndex {i p : U64} (bound : i.val < 128) (nz : p ≠ 0#u64)
+theorem w1_asidIndex {i p : U64} (bound : i.val < 128) (nz : p ≠ 0#u64)
     (eq : bL.mem S1 (wa kb (AtOff i)) = p) : i = 0#u64 ∧ p = bwv PLb := by
   rw [w1_asid_word P i bound] at eq
   by_cases zero : i.val = 0
@@ -691,7 +691,7 @@ private theorem w1_asidIndex {i p : U64} (bound : i.val < 128) (nz : p ≠ 0#u64
     exact ⟨UScalar.eq_of_val_eq zero, eq.symm⟩
   · exact (nz (eq.symm.trans (if_neg zero))).elim
 
-private theorem w1_entryExact {a raw : U64} (h : ActiveAsidRoot bst Set.univ S1 a raw) :
+theorem w1_entryExact {a raw : U64} (h : ActiveAsidRoot bst Set.univ S1 a raw) :
     a = 1#u64 ∧ raw = bwv VSb := by
   obtain ⟨x, hx, root⟩ := (w1_rootAgreement P).backed a raw h
   have id := w1_root_asid P hx root
@@ -699,13 +699,13 @@ private theorem w1_entryExact {a raw : U64} (h : ActiveAsidRoot bst Set.univ S1 
   exact ⟨id, word.symm.trans (w1_active_root P active ho (fun e => nz (word.symm.trans e)))⟩
 
 omit P in
-private def W1Path (shift vaBase : Nat) (ptr : U64) : Prop :=
+def W1Path (shift vaBase : Nat) (ptr : U64) : Prop :=
   (shift = 39 ∧ vaBase = 0 ∧ ptr = bwv VSb) ∨
     (shift = 30 ∧ vaBase = 0 ∧ ptr = bwv L1b) ∨
     (shift = 21 ∧ vaBase = 0 ∧ ptr = bwv L2b) ∨
     (shift = 12 ∧ vaBase = 4194304 ∧ ptr = bwv L3b)
 
-private theorem w1_path {tag a t n : U64} {shift vaBase : Nat} (path : S1aPath bst Set.univ n S1 tag a shift vaBase t) :
+theorem w1_path {tag a t n : U64} {shift vaBase : Nat} (path : S1aPath bst Set.univ n S1 tag a shift vaBase t) :
     tag = 0#u64 ∧ a = 1#u64 ∧ W1Path shift vaBase t := by
   induction path with
   | native entry _ =>
@@ -748,7 +748,7 @@ private theorem w1_path {tag a t n : U64} {shift vaBase : Nat} (path : S1aPath b
         exact (and3z descriptor).elim
     · omega
 
-private theorem w1_leafWord {o : U64} (ho : o.val < 4096) :
+theorem w1_leafWord {o : U64} (ho : o.val < 4096) :
     bL.mem S1 (wa (bwv L3b) o) = l3W o.val := by
   have addr := pgv vL3 (by norm_num) ho
   rw [show bL.mem S1 (wa (bwv L3b) o) = w1M kb ib nc r now mt sl uw (wa (bwv L3b) o) from rfl]
@@ -760,7 +760,7 @@ private theorem w1_leafWord {o : U64} (ho : o.val < 4096) :
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 4000000 in
-private theorem w1_frameLeaf (j : Nat) (bound : j < 35) :
+theorem w1_frameLeaf (j : Nat) (bound : j < 35) :
     let p := s1aLeafTarget (l3W (8 * j)) 12
     ∃ x ∈ OS1, capA bst S1 x = .Frame p .Small 3#u64 false true false 1#u64
       (bwv (4194304 + j * 4096)) ∧ p ≠ bwv KTb := by
@@ -798,7 +798,7 @@ private theorem w1_frameLeaf (j : Nat) (bound : j < 35) :
 
 
 set_option maxHeartbeats 4000000 in
-private theorem w1_pathBacking (n : U64) (Re bits : U64 → Nat) :
+theorem w1_pathBacking (n : U64) (Re bits : U64 → Nat) :
     S1aPathBacking bst (KtH (w1H kb ib nc) {bwv KTb}) OS1 Set.univ (insert (bwv KTb) w1Tb) ∅
       (Function.update w1Lv (bwv KTb) 1) Re bits n S1 where
   tables tag a sh va t path := by
@@ -964,7 +964,7 @@ theorem w1_s1aR2Core (Re bits : U64 → Nat) (n : U64) :
   exact Or.inl ⟨rfl, Set.notMem_empty _⟩
 
 set_option maxHeartbeats 4000000 in
-private theorem w1_pathBackingPlain (n : U64) (Re bits : U64 → Nat) :
+theorem w1_pathBackingPlain (n : U64) (Re bits : U64 → Nat) :
     S1aPathBacking bst (w1H kb ib nc) OS1 Set.univ w1Tb ∅
       w1Lv Re bits n S1 where
   tables tag a sh va t path := by

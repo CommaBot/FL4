@@ -381,12 +381,17 @@ theorem JStage3A.of_capFrame {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Hea
     · exact Or.inl ((hMs _ (kfh t ht)).fwd_eq (e := .Null) trivial e)
     · exact Or.inr ⟨ep, b0, b1, b2, b3, b4,
         (hMs _ (kfh t ht)).fwd_eq (e := .Endpoint ep b0 b1 b2 b3 b4) trivial e, he⟩
+  have vf2 : VfhA st Z.T s2 := J.vfh.of_fwd (th := Z.th) (OS := OS) (fun t ht => (J.sr.thT t).2 ht) hsub
+    fun y hy c hc e => by
+      rcases hc with rfl | ⟨ep, b0, b1, b2, b3, b4, rfl⟩
+      · exact (hMs y hy).fwd_eq (e := .Null) trivial e
+      · exact (hMs y hy).fwd_eq (e := .Endpoint ep b0 b1 b2 b3 b4) trivial e
   have pt2 : PtCapInA Z (L.mem s2) := fun y hy p a v h => by
     change capA st s2 y = _ at h
     by_cases e : y = cslotAddrA cte
     · rw [e, hcx] at h; exact absurd h (hpt p a v)
     · rw [hco y (hsub y hy) e] at h; exact J.ptCapIn y hy p a v h
-  exact JStage3A.of_slotWA (symL := ar.symL) (zwf := zwf2) (fhOK := fh2) (ptCapIn := pt2) (G' := Z.G) J w HS hms hoff ar.sysl jx sinv
+  exact JStage3A.of_slotWA (symL := ar.symL) (zwf := zwf2) (fhOK := fh2) (vfh := vf2) (ptCapIn := pt2) (G' := Z.G) J w HS hms hoff ar.sysl jx sinv
     (ObjAllocA.mapA hMs (fun _ _ h => h) J.objAlloc) (IdleAnchorOffA.mapA hMs J.idleAnchor)
     ar.bufCover ar.bufNative
     (DeadExtA.mapA (Z := Z) (Z' := { Z with G := Z.G }) hMs HS rfl rfl rfl tw

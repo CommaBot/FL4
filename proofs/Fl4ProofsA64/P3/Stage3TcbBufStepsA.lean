@@ -198,7 +198,7 @@ theorem DelXA6G.toStage3FrA {R7 : Set U64 → JSlotA S}
   obtain ⟨⟨Q, R, hw, Ac, Bf, stack, J, X⟩, -, -, -, -, fx⟩ := h
   have J' : JStage3TA st AR { Z with G := G, Q := Q, R := R, hw := hw } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n
       (J5A st) (J7A st R7) s a σ m := { J with j7 := J7LA.toA J.j7 sysl.userOffFr }
-  exact ⟨Q, R, hw, Ac, Bf, stack, J'.toJA sysl X.vcSym1 X.vcSym2 X.heapWin X.coresAll fx.ptCapIn symL fx.fhOK
+  exact ⟨Q, R, hw, Ac, Bf, stack, J'.toJA sysl X.vcSym1 X.vcSym2 X.heapWin X.coresAll fx.ptCapIn symL fx.fhOK fx.vfh
     X.zwf sv X.utWin X.devWin X.vcBack X.runBack X.vcSnap X.vcOS X.userFr X.frTh X.bfSpec, X.frAg⟩
 
 /-- **`cdt::insert` keeps the current thread** (its writes are cap-slot words: `lrF`, `blk_of_capw`). -/

@@ -114,7 +114,13 @@ theorem JStage3A.fire_recA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar)
     obtain ⟨d3, b3⟩ := hd
     have hQ : SigQ (specPtr (L.mem s1 (boundA t))) σ1 := JStage3A.sigQA J1 (J1.ipcHeapCov.ntfn _ hH)
     have sw3 : SwA σ' := sendSignal_swa _ bd σ1 ⟨sw1, hQ⟩ ((), σ') (by rw [hs]; rfl)
-    refine ⟨σ', ⟨_, bd, hs⟩, ⟨Q', Rl', J3⟩, sw3, W1.dmd I hc0 hks (fun k hk hia => ?_) d3 b3⟩
+    obtain ⟨y, hy, -⟩ := J1.ep.tcb t ht
+    have hbnd : y.tcbBoundNotification = some (specPtr (L.mem s1 (boundA t))) := by
+      have h := (J1.ep.at_tcb ht hy).bound
+      rw [h]
+      open Fl4ProofsA64.P3.Notif in (change optRef (L.mem s1 (boundA t)) = _; unfold optRef)
+      rw [if_neg hb]
+    refine ⟨σ', ⟨specPtr t, y, _, bd, hy, hbnd, hs⟩, ⟨Q', Rl', J3⟩, sw3, W1.dmd I hc0 hks (fun k hk hia => ?_) d3 b3⟩
     rw [hH] at hk; cases hk
     exact W1.1.sys.ln _ .ntfn hH (LiveQ.ntfn hH (Or.inr (Or.inl (by rw [bt]; exact ne0_of_heap h0 htH)))) hia
   · rintro s1 a1 σ1 c ⟨⟨Q, Rl, J1⟩, sw1, W1⟩ hc

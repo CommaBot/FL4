@@ -268,7 +268,8 @@ def maybeHandleInterruptVF (onCore remoteCur : ObjRef → Bool) (inKernel : Bool
 
 /-- `fl4TimerSignalV` (`Ext/VirtEntry`) with FL4's VMEnter report (`Ext/VirtReport`). Its docstring: `Ext/Timer`'s `fl4TimerSignal` with `sendSignalV`. -/
 def fl4TimerSignalVF (onCore remoteCur : ObjRef → Bool) (σ σ' : State Z) : Prop :=
-  ∃ n b, sendSignalVF onCore remoteCur n b σ = ({((), σ')}, False)
+  ∃ t tc n b, σ.kheap t = some (.tcb tc) ∧ tc.tcbBoundNotification = some n ∧
+    sendSignalVF onCore remoteCur n b σ = ({((), σ')}, False)
 
 /-- `fl4TimerFireV` (`Ext/VirtEntry`) with FL4's VMEnter report (`Ext/VirtReport`). Its docstring: `Ext/Timer`'s `fl4TimerFire` with `fl4TimerSignalV`. -/
 def fl4TimerFireVF (onCore remoteCur : ObjRef → Bool) (σ σ' : State Z) : Prop :=

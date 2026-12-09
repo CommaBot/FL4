@@ -3,7 +3,7 @@ P3 (AArch64, vsx line C): **the T2 unmap shrink at a syscall entry** — `JSysca
 `JStage3A.ptUnmapT2A` (`P3/Stage3ArmPtUnmT2A`), and `J7A.shrinkT2A` (J7 at the shrunk ghost `T2 \ {ptr}`: only the
 `link` clause reads `T2`).
 
-Named premises: [J] `hUniq` (`JStage3A.ptUnmapT2A`); `hno` (no other slot names the table: derived at the site from
+Named premises: `hno` (no other slot names the table: derived at the site from
 the finality test, `P3/Stage3ScopeArmsA`). New module.
 -/
 import Fl4ProofsA64.P3.Stage3T3ArmsA
@@ -72,12 +72,6 @@ theorem JSyscallA.ptUnmapT2A
     (hkR : Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some k)
     (hkR1 : k ≠ .stage1)
     (hno : ∀ y ∈ OS, y ≠ cslotAddrA cte → ∀ (mp : Bool) (a0 v0 : U64), capA st s y ≠ .PageTable ptr mp a0 v0)
-    (hUniq : ∀ (s2 : S) (a2 : A),
-      vspace.unmap_page_table st ar (L.wr s (stA (L.curW s)) sched.TS_RESTART) a asid va ptr = ok (s2, a2) →
-      ∀ w, S2EntryA Z.Pp Z.X Z.T2 Z.Sh2 (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)) σ w →
-        dBitA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART) w) 0 = true →
-        dBitA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART) w) 1 = true →
-        dTabA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART) w) = ptr → L.mem s2 w = 0#u64)
     (hcov : SlotCov st OS s (cslotAddrA cte))
     (hext : ∀ x ∈ ex.val, x ≠ 0#u64 → x ∈ OS) (hSC : ∀ x ∈ ex.val, x ≠ 0#u64 → SlotCov st OS s x) :
     ∃ (x : Fl4SpecA64.Tcb) (s3 : S) (a' : A) (σ3 : Fl4SpecA64.State Unit) (Ac' : Set U64),
@@ -101,7 +95,7 @@ theorem JSyscallA.ptUnmapT2A
         J7A st (J7R2A st ar hPl.ipa) Z H OS sX σX m := fun hd σX =>
     (J.decodeFinA hA hM hPl hfm hslot hcov (hcap) hext hSC (lbl := fl4_abi.label.ARMPageTableUnmap) (by simp [DecArmS1aEnt, DecArmQH])
       (fun _ h => by cases h) (fun _ h => by cases h) hd σX m).2
-  refine JStage3A.ptUnmapT2A (ar := ar) (nA := hPl.ipa) (J := J.toJStage3A) (RS := RS) (K := K) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (hK := hK) (hT := hT) (hIpa := hIpa) (length := length) (buf := buf) (ex := ex) (cte := cte) (hab := hab) (ptr := ptr) (asid := asid) (va := va) (hpT := hpT) (hcap := hcap) (hf := hf) (k := k) (hkR := hkR) (hkR1 := hkR1) (hno := hno) (hUniq := hUniq)
+  refine JStage3A.ptUnmapT2A (ar := ar) (nA := hPl.ipa) (J := J.toJStage3A) (RS := RS) (K := K) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (hK := hK) (hT := hT) (hIpa := hIpa) (length := length) (buf := buf) (ex := ex) (cte := cte) (hab := hab) (ptr := ptr) (asid := asid) (va := va) (hpT := hpT) (hcap := hcap) (hf := hf) (k := k) (hkR := hkR) (hkR1 := hkR1) (hno := hno)
     (fin := fun _ _ σ3 _ _ hd _ => by
       obtain ⟨Ac', h1, h2, h3, h4, h5⟩ := D (bB := false) (bC := false) (bD := false) (bF := false)
         ((decInv_ptA ar s a _ length _ ptr true asid va false false false false buf ex).trans hd) σ3
