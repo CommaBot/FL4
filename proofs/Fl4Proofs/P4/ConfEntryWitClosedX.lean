@@ -128,12 +128,12 @@ theorem cewxc_irq_out {ms : MachineState} {b : Bool} {x : Option Irq × MachineS
     (cewxc_masked b ms ∧ x = (none, { ms with irqState := ms.irqState + 1 })) ∨
     (¬ cewxc_masked b ms ∧ x = (some (irqOracle (ms.irqState + 1)), { ms with irqState := ms.irqState + 1 })) := by
   simp [getActiveIRQ, Bind.bind, NonDet.bind, NonDet.modify, NonDet.gets, Pure.pure, NonDet.pure, Function.comp] at hx
-  by_cases hc : cewxc_masked b ms
-  · left; refine ⟨hc, ?_⟩
-    rw [if_pos hc] at hx
+  split at hx
+  · rename_i h
+    left; refine ⟨by simpa [cewxc_masked] using h, ?_⟩
     simpa [NonDet.pure] using hx
-  · right; refine ⟨hc, ?_⟩
-    rw [if_neg hc] at hx
+  · rename_i h
+    right; refine ⟨by simpa [cewxc_masked] using h, ?_⟩
     simpa [NonDet.pure] using hx
 
 theorem cewxc_dmo_irq (b : Bool) : Rlt (doMachineOp (getActiveIRQ b) : SMonad Z (Option Irq)) :=
