@@ -206,7 +206,7 @@ instance epk_fl4FinishTcbReply (c : Bool) (w : List Data) : PI NeR (fl4FinishTcb
 def epk_PerfOk : Fl4Invocation → Prop
   | .invokeUntyped i => epr_OffInv i
   | .invokeTCB i => ept_TcbOk i
-  | .invokeSetHighVSpace _ => False
+  | .invokeSetHighVSpace i => ¬ IsExtCap i.newCap
   | .invokeCNode i => epc_CnodeOk i
   | .invokeIRQHandler i => epc_IrqHandlerOk i
   | _ => True
@@ -236,7 +236,9 @@ theorem epk_perform_ne (block call canDonate : Bool) (inv : Fl4Invocation) (h : 
       unfold fl4PerformInvocation
       exact PresE.bind h' (fun _ => PresE.bind (PresE.lift PI.pres) (fun _ => PresE.pure _))
     | _ => unfold fl4PerformInvocation; exact h'
-  | invokeSetHighVSpace i => exact absurd h id
+  | invokeSetHighVSpace i =>
+    unfold fl4PerformInvocation invokeSetHighVSpace
+    exact PresE.bind (ept_install i.target i.slot tcbHighVSpaceSlot (some (i.newCap, i.srcSlot)) (fun x hx => by cases hx; exact h)) (fun _ => PresE.pure _)
   | invokeDomain d =>
     unfold fl4PerformInvocation
     exact PresE.lift (PresR.bind (epc_invokeDomain d) (fun _ => PresR.pure _))
