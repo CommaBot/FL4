@@ -15,7 +15,7 @@ import Fl4ProofsA64.P4.ConfTopKernel
 
 namespace Fl4ProofsA64.P4
 
-open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3
+open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3 Fl4ProofsA64.P3.Notif
 open Classical
 
 noncomputable section
