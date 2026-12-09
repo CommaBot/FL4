@@ -154,11 +154,11 @@ theorem epd_dataToObjType (type : Data) (h : epd_TypeOff type) :
 theorem epd_fl4DataToObjType (type : Data) (h : epd_TypeOff type) :
     HE epr_OffExt (fl4DataToObjType (Z := Unit) type) := by
   unfold fl4DataToObjType
-  obtain ⟨-, -, h13, h14⟩ := h
+  obtain ⟨h0, h12, h13, h14⟩ := h
   split_ifs with a b
   · exact absurd (by simpa [ExtAObjectType.num] using a) h13
   · exact absurd (by simpa [ExtAObjectType.num] using b) h14
-  · exact epd_dataToObjType type ⟨‹_›, ‹_›, h13, h14⟩
+  · exact epd_dataToObjType type ⟨h0, h12, h13, h14⟩
 
 end
 
