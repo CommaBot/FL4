@@ -3,8 +3,10 @@ P4 (DESIGN.md §9), x86_64 confidentiality **X-C3 Wave 2: the new arms of `perfo
 invocations (`DomainSet` included), replies and signals that move a scheduling context, and the TCB suspend / resume / scheduling /
 copy-registers / unbind-notification / register arms with resume or suspend; and the receive that completes a bound active notification
 with a scheduling context.
-`Arm3X` lists, per invocation, the [S] premises of the theorem it is wired to. Not covered: `threadControlCaps` and the CNode cases outside
-`CnodeRR` (left for `invokeTcb_rr_all` / `invokeCnode_rr_all`). [P] `X86HwP`. No [J]/[W], no `∀ σ` hook.
+`Arm3X` lists, per invocation, the premises of the theorem it is wired to; they are [S] except in `cnodeAll` / `tcbAll` (every CNode and
+TCB invocation, `invokeCnode_rr_all` / `invokeTcb_rr_all`), which also carry that theorem's `RdCtxX`: **[W]** (`recDel`, the finaliser and
+the preemption point keep `PasRefined` and `K`, for every state) and **[P]** (finality agreement, readable current context). Excluded there:
+`copyRegisters` with `resumeTarget`, `writeRegisters` with resume on the current thread. [P] `X86HwP`. No [J].
 -/
 import Fl4Proofs.P4.ConfHandleInvArmX1
 import Fl4Proofs.P4.ConfInvIrqHandlerX
@@ -15,6 +17,8 @@ import Fl4Proofs.P4.ConfNtfnScBoundX
 import Fl4Proofs.P4.ConfInvTcbSuspResX
 import Fl4Proofs.P4.ConfInvTcbSchedX2
 import Fl4Proofs.P4.ConfInvTcbCopyX
+import Fl4Proofs.P4.ConfInvCnodeAllX
+import Fl4Proofs.P4.ConfTcbAllX
 
 namespace Fl4Proofs.P4
 
@@ -54,6 +58,10 @@ inductive Arm3X (aag : PASX L) (l : L) [X86HwP] (block call donate : Bool) (s t 
   | writeResume (dest : ObjRef) (values : List Word) (a : ArchCopyRegisterSets) : aag.canRead dest → dest ≠ s.curThread →
       RestPreX aag dest s → RestPreX aag dest t → NoReplyX dest s → NoReplyX dest t →
       Arm3X aag l block call donate s t (.invokeTCB (.writeRegisters dest true values a))
+  | cnodeAll (i : CnodeInvocation) (K : State DetExt → Prop) : RdCtxX aag K → XcdrPre aag l K s t i →
+      Arm3X aag l block call donate s t (.invokeCNode i)
+  | tcbAll (i : TcbInvocation) (K : State DetExt → Prop) : RdCtxX aag K → XtallPre aag l K s t i →
+      Arm3X aag l block call donate s t (.invokeTCB i)
 
 theorem perf_arm3_rrX [X86HwP] {aag : PASX L} {l : L} {block call donate : Bool} {s t : State DetExt} (hI : ReadsEquivX aag s t)
     (hA : AffectsEquivX aag l s t) {oper : Invocation} (h : Arm3X aag l block call donate s t oper) :
@@ -78,6 +86,8 @@ theorem perf_arm3_rrX [X86HwP] {aag : PASX L} {l : L} {block call donate : Bool}
   | copyRegs dest src su frame integer a hd hs hr hsu => exact copyRegisters_rr hI hA hd hs su frame integer a hr hsu
   | readSusp src n a hs c c' y y' => exact readRegisters_susp_rr hI hA hs n a c c' y y'
   | writeResume dest values a hd hne r r' n n' => exact writeRegisters_resume_rr hI hA hd values a hne r r' n n'
+  | cnodeAll i K ctx hp => exact perfSeq_rr fun x hx y hy => invokeCnode_rr_all ctx hI hA i hp hx hy
+  | tcbAll i K ctx hp => exact invokeTcb_rr_all ctx hI hA i hp
 
 /-! ### The receive that completes a bound active notification -/
 

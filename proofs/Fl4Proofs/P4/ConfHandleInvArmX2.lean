@@ -2,8 +2,8 @@
 P4 (DESIGN.md §9), x86_64 confidentiality **X-C3: the arms of `performInvocation`, part 2, and the whole dispatch**: Untyped retype,
 CNode (insert / move / rotate: `CnodeRR`), the TCB register, flag and bind-notification arms, the architecture invocations
 (`archPerform_rr`) and I/O port `OUT`.
-`PerfOkX` = `Arm1X`, `Arm2X` or `Arm3X` (`ConfTop2ArmX`: X-C3 Wave 2). Not covered by any: CNode delete / revoke / cancel-badged and the
-other CNode cases, TCB `threadControlCaps`, I/O port `IN`. [P] `X86HwP`. No [J]/[W], no hook.
+`PerfOkX` = `Arm1X`, `Arm2X` or `Arm3X` (`ConfTop2ArmX`: X-C3 Wave 2, every CNode and TCB invocation, with [W]/[P] there). Not covered by
+any: I/O port `IN`. [P] `X86HwP`. No [J]/[W], no hook.
 -/
 import Fl4Proofs.P4.ConfHandleInvArmX1
 import Fl4Proofs.P4.ConfTop2ArmX
