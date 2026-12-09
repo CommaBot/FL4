@@ -69,15 +69,11 @@ theorem cewx5_A_keeps (hnd : numDomains = 1) (s : State Unit) :
   obtain rfl := Set.mem_singleton_iff.1 hy4
   obtain ⟨y5, hy5, hx⟩ := hx
   obtain rfl := Set.mem_singleton_iff.1 hy5
-  obtain ⟨y6, hy6, hx⟩ := hx
-  obtain rfl := Set.mem_singleton_iff.1 hy6
   have hc : ¬ (numDomains > 1) := by rw [hnd]; decide
-  unfold NonDet.when at hx
-  rw [if_neg hc] at hx
-  obtain rfl := Set.mem_singleton_iff.1 hx
+  simp [NonDet.when, hc, NonDet.pure] at hx
+  subst hx
   have e1 : ms' = _ := (Prod.mk.inj ht).2
-  rw [hy2'] at *
-  simp [e1]
+  simp [hy2', e1]
 
 end
 
