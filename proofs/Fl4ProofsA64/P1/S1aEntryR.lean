@@ -5,14 +5,20 @@ The line is `.entK` (W18) → `.entM` (W23) → `.entN` (W24, decode premise) �
 Entries: `sendC`, `sendC3`, `callC3`, `sendG2`, `callG2`, `sendK`, `callK`, `sendR2`, `callR2`, `sendI`, `callI`, `sendIS`, `callIS`.
 
 **All remaining premises of an `.entR`**:
-1. Entry parameters: `D` (the chain state with `DelIn`), `Pz` (`SysPlace`), `hU` (`UserOK`); `hnum` on `Send` / `NBSend`.
-2. Prefix: the `NEXT_IP` register read, the `FAULT_IP` write, `flags & TRAP_SYSCALLS = 0`, `update_timestamp`, and `BudgetSuff` after it; the
-   following facts are asked for the `CAP` register value at that state.
-3. Decode: `SnDecMinX' G X` = the family's gate `G`; the ten fields of `DecRest'` (`run`, `act`, `hcsc`, `nb`, `nrp`, `nq`, `nr`, `ni`, `rv` [J],
-   `nvm`); the gate-internal tail `X` (`XnoneG` = `True` for C, C3, G2, K; [S] `XR2`, `XI`, `XIS` for R2, I, IS).
-4. `SnFlt` (when `blk = true`, and on `SysCall`).
-5. `SnRunR`'s right disjunct: `SnRun` / `CaRun`, **only outside `NtfnArm`** (the Notification signal arm needs no per-run fact).
-Named premises: [P] `P0.ArchTotal`, `ArchPlat` (I, IS); [J] `rv`; [S] the tails above. No new premise. New file only.
+1. Entry parameters: `D` (the chain state with `DelIn`; at `hPl.ipa` for I and IS), `Pz` (`SysPlace` for some `extra` / `slot`), `hU` (`UserOK`);
+   `hnum` on `Send` / `NBSend`.
+2. Prefix: the `NEXT_IP` register read, the `FAULT_IP` write, `flags & TRAP_SYSCALLS = 0`, `update_timestamp`, and `BudgetSuff` after it; items
+   3–5 are asked, for the `CAP` register value, at that state.
+3. Decode: `SnDecMinX' G X`, asked only when the slot, cap, message-info, IPC-buffer and extra-caps lookups succeed: the family's gate
+   `G cap label`; the ten fields of `DecRest'` (`run`, `act`, `hcsc`, `nb`, `nrp`, `nq`, `nr`, `ni`, `rv` [J], `nvm`); the gate-internal
+   tail `X`: `XnoneG` (= `True`) for C, C3, G2, K; [S] `XR2` (`SnMcp` of a `TCBSetPriority` target), `XI` (`NullOrEp` of the old timeout-handler
+   slot of a `SetTimeoutEndpoint` target), `XIS` (`XI`, and for a `SetSchedParams` target `NullOrEp` of the old fault-handler slot and `SnMcp`).
+4. `SnFlt` (when `blk = true`, i.e. `Send`, and on `SysCall`): some `SysPlace`, `CanBlock` of the current thread, its `STATE` not
+   `TS_INACTIVE`, and [J] `RunVcpuInv`.
+5. `SnRunR` / `CaRunR`: `NtfnArm` (the lookups give a Notification cap with the send right: nothing to assume), or `SnRun` / `CaRun`: after
+   `handle_invocation`, `SysPlace`; on `Err`, `McsPre` and, if the preemption point finds an interrupt, `SysPlace` and `RunVcpuInv`; after
+   `after_invocation`, `RunVcpuInv`.
+Named premises: [P] `P0.ArchTotal`, `ArchPlat` (I, IS); [J] `rv` and `RunVcpuInv`; [S] the tails above. No new premise. New file only.
 -/
 import Fl4ProofsA64.P1.S1aEntryW24S4Top
 import Fl4ProofsA64.P1.S1aDecRestX
