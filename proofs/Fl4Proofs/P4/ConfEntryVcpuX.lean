@@ -105,6 +105,85 @@ theorem out_plain_vcpu (on rc : ObjRef → Bool) (irq : Option Irq) (stalled : B
   rw [Fl4Proofs.P3.VirtF13.fl4KernelExitVF_eq' on rc n2.2] at hy'
   exact ⟨w, ⟨z, prefix_plain stalled hs hc z hz, hw'⟩, hy'⟩
 
+/-! ## The exit tail over an arbitrary event stage -/
+
+/-- **[S] The premises of `xc4w_callKernel_rr2` for one firing sequence, over an arbitrary event stage `B`.** -/
+structure ConfStagePre [X86HwP] {β : Type} (aag : PASX L) (l : L) (B : SMonad DetExt β) (tr : List (Option (ObjRef × Badge)))
+    (s t : State DetExt) : Prop where
+  hE : ∀ x ∈ (B s).1, ∀ y ∈ (B t).1, ReadsEquivX aag x.2 y.2 ∧ AffectsEquivX aag l x.2 y.2
+  hOk : ∀ x ∈ (B s).1, ∀ y ∈ (B t).1, XflOk aag l tr x.2 y.2
+  hAw : ∀ x ∈ (B s).1, ∀ u, XflFires tr x.2 u → AwInvX aag l u
+  hAwT : ∀ y ∈ (B t).1, ∀ v, XflFires tr y.2 v → AwInvX aag l v
+  hd : aag.DomainsDistinct
+  hcls : ∀ d, aag.canReadDomain d ∨ DomSilX aag l d
+  hSev : ∀ x ∈ (B s).1, ∀ y ∈ (B t).1, ∀ u v, XflFires tr x.2 u → XflFires tr y.2 v →
+    sev_PreX aag l u v
+  hSc : ∀ x ∈ (B s).1, ∀ y ∈ (B t).1, ∀ u v, XflFires tr x.2 u → XflFires tr y.2 v →
+    ∀ a ∈ ((awaken : SMonad DetExt Unit) u).1, ∀ b ∈ ((awaken : SMonad DetExt Unit) v).1,
+    ∀ a' ∈ ((checkDomainTime : SMonad DetExt Unit) a.2).1, ∀ b' ∈ ((checkDomainTime : SMonad DetExt Unit) b.2).1,
+    ∀ z ∈ (armK (fun _ => pure ()) a'.2.curThread (schedulable a'.2.curThread a'.2) a'.2.schedulerAction a'.2).1,
+    ∀ z' ∈ (armK (fun _ => pure ()) b'.2.curThread (schedulable b'.2.curThread b'.2) b'.2.schedulerAction b'.2).1,
+    ScPreX aag l z.2 z'.2
+  hAct : ∀ x ∈ (B s).1, ∀ u, XflFires tr x.2 u → ∀ z ∈ ((schedule : SMonad DetExt Unit) u).1, ActOneX aag z.2
+  hActT : ∀ y ∈ (B t).1, ∀ v, XflFires tr y.2 v → ∀ z ∈ ((schedule : SMonad DetExt Unit) v).1, ActOneX aag z.2
+
+
+/-- **[S] `hSame`** for the stage `B`: both runs fire the same timer sequence. -/
+def CommonTrigS {β : Type} (B : SMonad DetExt β) (s t : State DetExt) : Prop :=
+  ∀ x ∈ (B s).1, ∀ y ∈ (B t).1, ∀ tr₁ u, XflFires tr₁ x.2 u → ∀ tr₂ v, XflFires tr₂ y.2 v → tr₁ = tr₂
+
+/-- **The frozen exit-tail argument** (`xc4w_callKernel_rr2`'s body) with an arbitrary event stage. -/
+theorem stage_conf_rr2 [X86HwP] (aag : PASX L) (l : L) {β : Type} (B : SMonad DetExt β) (tr : List (Option (ObjRef × Badge)))
+    {s t : State DetExt} (P : ConfStagePre aag l B tr s t) :
+    ∀ x ∈ (B s).1, ∀ y ∈ (B t).1, ∀ u v, XflFires tr x.2 u → XflFires tr y.2 v →
+      ∀ a ∈ ((xflExit) u).1, ∀ b ∈ ((xflExit) v).1, KernOutX aag l a.2 b.2 := by
+  intro x hx y hy u v hu hv a ha b hb
+  obtain ⟨hI, hA⟩ := P.hE x hx y hy
+  obtain ⟨I, A⟩ := xfl_fires_rr aag l tr hI hA (P.hOk x hx y hy) hu hv
+  have hR : AwRelX aag l u v := ⟨I.sched, A, I.curThread, Or.inl I.schedulerAction, P.hAw x hx u hu, P.hAwT y hy v hv⟩
+  unfold xflExit at ha hb
+  obtain ⟨z, hz, ha1⟩ := bind_mem ha
+  obtain ⟨w, hw, hb1⟩ := bind_mem hb
+  obtain ⟨hS, hAf, hc1, hc2, hCt⟩ :=
+    scheduleX_rr2 aag l hR P.hd P.hcls (P.hSev x hx y hy u v hu hv) (P.hSc x hx y hy u v hu hv) hz hw
+  exact activate_stageX aag l hS hAf hCt (hc1.trans hc2.symm) (P.hAct x hx u hu z hz) (P.hActT y hy v hv w hw) ha1 hb1
+
+theorem fl4VcpuExitP_split (irq : Option Irq) (stalled : Bool) {σ : State DetExt} {a : Unit × State DetExt}
+    (ha : a ∈ ((fl4VcpuExitP irq stalled : SMonad DetExt Unit) σ).1) :
+    ∃ x ∈ ((vcpuStageP irq stalled : SMonad DetExt Unit) σ).1, ∃ tr u, XflFires tr x.2 u ∧ a ∈ ((xflExit) u).1 := by
+  obtain ⟨x, hx, h1⟩ := bind_mem ha
+  obtain ⟨w, hw, h2⟩ := bind_mem h1
+  obtain ⟨tr, ht⟩ := (xfl_awaken_iff x.2 w.2).mp hw
+  exact ⟨x, hx, tr, w.2, ht, h2⟩
+
+/-- **Every pair of plain VM-exit runs** from two `DetExt` states is `KernOutX`-related. -/
+theorem conf_vcpuP_all [X86HwP] (aag : PASX L) (l : L) (irq : Option Irq) (stalled : Bool) {s t : State DetExt}
+    (hSame : CommonTrigS (vcpuStageP irq stalled : SMonad DetExt Unit) s t)
+    (P : ∀ tr, ConfStagePre aag l (vcpuStageP irq stalled : SMonad DetExt Unit) tr s t) :
+    ∀ a ∈ ((fl4VcpuExitP irq stalled : SMonad DetExt Unit) s).1, ∀ b ∈ ((fl4VcpuExitP irq stalled : SMonad DetExt Unit) t).1,
+      KernOutX aag l a.2 b.2 := by
+  intro a ha b hb
+  obtain ⟨x, hx, tr₁, u, hu, ha'⟩ := fl4VcpuExitP_split irq stalled ha
+  obtain ⟨y, hy, tr₂, v, hv, hb'⟩ := fl4VcpuExitP_split irq stalled hb
+  obtain rfl := hSame x hx y hy tr₁ u hu tr₂ v hv
+  exact stage_conf_rr2 aag l _ tr₁ (P tr₁) x hx y hy u v hu hv a ha' b hb'
+
+/-- **Conf for the VM-exit entry**, from the `VF` outcomes of two Rust runs (module docstring). -/
+theorem conf_out_vcpu [X86HwP] (aag : PASX L) (l : L) (irq : Option Irq) (stalled : Bool) (on₁ rc₁ on₂ rc₂ : ObjRef → Bool)
+    {σ₁ σ₂ σ₁' σ₂' : State Unit} {x₁ x₂ : DetExt}
+    (hs₁ : Fl4Proofs.P3.VirtR7e.NR σ₁) (hs₂ : Fl4Proofs.P3.VirtR7e.NR σ₂)
+    (hc₁ : Fl4Proofs.P3.VirtVcpuExit.CtTcb σ₁) (hc₂ : Fl4Proofs.P3.VirtVcpuExit.CtTcb σ₂)
+    (o₁ : ((), σ₁') ∈ (fl4VcpuExitSavedVF (Z := Unit) on₁ rc₁ irq stalled σ₁).1)
+    (o₂ : ((), σ₂') ∈ (fl4VcpuExitSavedVF (Z := Unit) on₂ rc₂ irq stalled σ₂).1)
+    (e₁ : DetEmb (fl4VcpuExitP irq stalled : SMonad Unit Unit) (fl4VcpuExitP irq stalled : SMonad DetExt Unit) σ₁ x₁ ((), σ₁'))
+    (e₂ : DetEmb (fl4VcpuExitP irq stalled : SMonad Unit Unit) (fl4VcpuExitP irq stalled : SMonad DetExt Unit) σ₂ x₂ ((), σ₂'))
+    (hSame : CommonTrigS (vcpuStageP irq stalled : SMonad DetExt Unit) (liftX σ₁ x₁) (liftX σ₂ x₂))
+    (P : ∀ tr, ConfStagePre aag l (vcpuStageP irq stalled : SMonad DetExt Unit) tr (liftX σ₁ x₁) (liftX σ₂ x₂)) :
+    ∃ y₁ y₂ : DetExt, truncX (liftX σ₁' y₁) = σ₁' ∧ truncX (liftX σ₂' y₂) = σ₂' ∧
+      KernOutX aag l (liftX σ₁' y₁) (liftX σ₂' y₂) :=
+  fl4Conf_pair (KernOutX aag l) (out_plain_vcpu on₁ rc₁ irq stalled hs₁ hc₁ o₁) (out_plain_vcpu on₂ rc₂ irq stalled hs₂ hc₂ o₂)
+    e₁ e₂ (conf_vcpuP_all aag l irq stalled hSame P)
+
 end
 
 end Fl4Proofs.P4
