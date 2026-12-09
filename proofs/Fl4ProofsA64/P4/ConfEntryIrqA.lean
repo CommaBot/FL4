@@ -9,6 +9,7 @@ so `DetEmb` of such an entry is immediate, and the `DetExt` two-run relation `hE
 Named premises: none yet. New module.
 -/
 import Fl4ProofsA64.P4.ConfEntryWitA
+import Fl4ProofsA64.P4.ConfSchedSc
 
 open Aeneas Aeneas.Std Result
 
@@ -606,6 +607,165 @@ theorem outs_irqEntry {m : U64} {s : State Z} (hW : s.toAbstractState = (witISA 
       have h5 := congrArg BitVec.toNat h
       simp [irqLen, irqBits] at h5
   exact Outs.bind1 hbody (outs_fl4Finish (finPre_body hW) hnd limit timer)
+
+end
+
+
+/-! ### The two-run relation of the entry (`DetExt`) -/
+
+section
+variable {L : Type}
+
+/-- A state that differs only in `machineStateRest` and `reprogramTimer` (neither compared). -/
+abbrev MrVar (s : State DetExt) (r : MachineStateRest) (b : Bool) : State DetExt :=
+  {s with machineState := {s.machineState with machineStateRest := r}, reprogramTimer := b}
+
+theorem StatesEquivFor.of_mr (P : ObjRef → Prop) (Q : Irq → Prop) (R : Asid → Prop) (S : Domain → Prop) (s : State DetExt)
+    (r : MachineStateRest) (b : Bool) : StatesEquivFor P Q R S s (MrVar s r b) where
+  kheap := fun _ _ => rfl
+  machine := ⟨fun _ _ => rfl, fun _ _ => rfl⟩
+  cdt := fun _ _ => rfl
+  cdtList := fun _ _ => rfl
+  isOriginal := fun _ _ => rfl
+  irqStates := fun _ _ => rfl
+  irqNode := fun _ _ => rfl
+  readyQueues := fun _ _ => rfl
+  asids := fun a _ _ => EquivAsid.refl a s
+  hyp := fun _ _ => ⟨rfl, rfl, rfl⟩
+  fpu := fun _ _ => rfl
+  releaseQueue := rfl
+
+theorem ReadsEquiv.of_mr (aag : PASA L) (s : State DetExt) (r : MachineStateRest) (b : Bool) : ReadsEquiv aag s (MrVar s r b) where
+  states := fun _ _ => StatesEquivFor.of_mr _ _ _ _ s r b
+  curThread := rfl
+  curDomain := rfl
+  schedulerAction := rfl
+  irqState := rfl
+  curTime := rfl
+  consumedTime := rfl
+  domainTime := rfl
+  domSched := rfl
+  curSc := fun _ => rfl
+  workUnits := rfl
+  timeState := rfl
+  lastMachineTime := rfl
+  irqMasks := rfl
+  releaseQueue := rfl
+
+theorem AffectsEquiv.of_mr (aag : PASA L) (l : L) (s : State DetExt) (r : MachineStateRest) (b : Bool) :
+    AffectsEquiv aag l s (MrVar s r b) := fun _ => StatesEquivFor.of_mr _ _ _ _ s r b
+
+theorem StatesEquivFor.body {P : ObjRef → Prop} {Q : Irq → Prop} {R : Asid → Prop} {S : Domain → Prop} {s t : State DetExt}
+    (h : StatesEquivFor P Q R S s t) : StatesEquivFor P Q R S (bodyS s) (bodyS t) where
+  kheap := h.kheap
+  machine := h.machine
+  cdt := h.cdt
+  cdtList := h.cdtList
+  isOriginal := h.isOriginal
+  irqStates := h.irqStates
+  irqNode := h.irqNode
+  readyQueues := h.readyQueues
+  asids := h.asids
+  hyp := h.hyp
+  fpu := h.fpu
+  releaseQueue := h.releaseQueue
+
+theorem ReadsEquiv.body {aag : PASA L} {s t : State DetExt} (h : ReadsEquiv aag s t) : ReadsEquiv aag (bodyS s) (bodyS t) where
+  states := fun d hd => StatesEquivFor.body (h.states d hd)
+  curThread := h.curThread
+  curDomain := h.curDomain
+  schedulerAction := h.schedulerAction
+  irqState := by show s.machineState.irqState + 1 = t.machineState.irqState + 1; rw [h.irqState]
+  curTime := by show rawTick s.machineState = rawTick t.machineState; unfold rawTick; rw [h.timeState]
+  consumedTime := by
+    simp only [bodyS, tsS, fl4TimestampState, rawMs, rawTick, h.timeState, h.consumedTime, h.curTime]
+  domainTime := by
+    simp only [bodyS, tsS, fl4TimestampState, rawMs, rawTick]
+    simp only [h.domainTime, h.curTime, h.timeState]
+    all_goals first | rfl | congr
+  domSched := h.domSched
+  curSc := fun hc => h.curSc hc
+  workUnits := h.workUnits
+  timeState := by show s.machineState.timeState + 1 = t.machineState.timeState + 1; rw [h.timeState]
+  lastMachineTime := by show rawTick s.machineState = rawTick t.machineState; unfold rawTick; rw [h.timeState]
+  irqMasks := h.irqMasks
+  releaseQueue := h.releaseQueue
+
+theorem AffectsEquiv.body {aag : PASA L} {l : L} {s t : State DetExt} (h : AffectsEquiv aag l s t) :
+    AffectsEquiv aag l (bodyS s) (bodyS t) := fun hc => StatesEquivFor.body (h hc)
+
+/-- The finish's outcomes differ from the body state only in `machineStateRest` and `reprogramTimer`. -/
+theorem finOut_mr {timer : State DetExt → Fl4TimerView} {b : State DetExt} {y : Unit × State DetExt}
+    (hy : y ∈ FinOut timer sl b) : ∃ r, y.2 = MrVar b r false := by
+  obtain ⟨x, hx, rfl⟩ := hy
+  rcases hx with ⟨-, rfl⟩ | ⟨-, ms', hms, rfl⟩
+  · exact ⟨b.machineState.machineStateRest, rfl⟩
+  · obtain ⟨r, hr⟩ := mrl_out (f := ignoreFailure (setDeadlineImpl (finDl timer sl b))) (x := ((), ms')) hms
+    exact ⟨r, by rw [show ms' = _ from hr]⟩
+
+end
+
+
+/-! ### `DetEmb`, `hEV` and the closed theorem -/
+
+section
+open Fl4ProofsA64.P3.Wit2 (WA AR1 OpaqueWA WClock)
+variable {L : Type} {r mt mt' : U64} {uw : U64 → U64} {a a' : WA}
+
+/-- **`d₁` / `d₂` discharged**: every `Unit` outcome of the interrupt entry at `witISA` is the truncation of a `DetExt` outcome from
+`emb` of it (the two exact outcome sets of `outs_irqEntry` agree). -/
+theorem detEmb_irq (O : OpaqueWA) (hL : ∀ n, irqOracle n = BitVec.ofNat 13 wIrq.val) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) :
+    DetEmb (wiOpU r mt sl uw a) (wiOpD r mt sl uw a) (witISA mt sl uw) (fun _ => True) := by
+  intro τ hτ _
+  have eU := outs_irqEntry (Z := Unit) (s := witISA mt sl uw) (m := mt) (uw := uw) rfl O.hag hsl O.nd O.maxIRQ hL kLimitA
+    (wiView r mt sl uw a)
+  have eD := outs_irqEntry (Z := DetExt) (s := emb (witISA mt sl uw)) (m := mt) (uw := uw) rfl O.hag hsl O.nd O.maxIRQ hL kLimitA
+    (fun s => wiView r mt sl uw a (trunc s))
+  obtain ⟨x, hx, hxe⟩ := (eU ((), τ)).1 hτ
+  have hτe : τ = {x.2 with reprogramTimer := false} := (Prod.mk.inj hxe).2
+  rcases hx with ⟨hk, hx⟩ | ⟨hk, ms', hms, hx⟩
+  · refine ⟨{bodyS (emb (witISA mt sl uw)) with reprogramTimer := false},
+      (eD _).2 ⟨((), bodyS (emb (witISA mt sl uw))), Or.inl ⟨hk, rfl⟩, rfl⟩, ?_⟩
+    rw [hτe, hx]; rfl
+  · refine ⟨{(({bodyS (emb (witISA mt sl uw)) with machineState := ms'}) : State DetExt) with reprogramTimer := false},
+      (eD _).2 ⟨((), {bodyS (emb (witISA mt sl uw)) with machineState := ms'}), Or.inr ⟨hk, ms', hms, rfl⟩, rfl⟩, ?_⟩
+    rw [hτe, hx]; rfl
+
+/-- **`hEV` discharged**: any two `DetExt` outcomes of the entry from the embedded pair are `ReadsEquiv` and `AffectsEquiv`. -/
+theorem hEV_irq (aag : PASA L) (l : L) (O : OpaqueWA) (hL : ∀ n, irqOracle n = BitVec.ofNat 13 wIrq.val)
+    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (hRE : ReadsEquiv aag (witISA mt sl uw) (witISA mt' sl uw)) (hAE : AffectsEquiv aag l (witISA mt sl uw) (witISA mt' sl uw)) :
+    ∀ x ∈ (wiOpD r mt sl uw a (emb (witISA mt sl uw))).1, ∀ y ∈ (wiOpD r mt' sl uw a' (emb (witISA mt' sl uw))).1,
+      ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
+  intro x hx y hy
+  have eD₁ := outs_irqEntry (Z := DetExt) (s := emb (witISA mt sl uw)) (m := mt) (uw := uw) rfl O.hag hsl O.nd O.maxIRQ hL kLimitA
+    (fun s => wiView r mt sl uw a (trunc s))
+  have eD₂ := outs_irqEntry (Z := DetExt) (s := emb (witISA mt' sl uw)) (m := mt') (uw := uw) rfl O.hag hsl O.nd O.maxIRQ hL kLimitA
+    (fun s => wiView r mt' sl uw a' (trunc s))
+  obtain ⟨r₁, h₁⟩ := finOut_mr ((eD₁ x).1 hx)
+  obtain ⟨r₂, h₂⟩ := finOut_mr ((eD₂ y).1 hy)
+  have hb : ReadsEquiv aag (bodyS (emb (witISA mt sl uw))) (bodyS (emb (witISA mt' sl uw))) := hRE.emb.body
+  have ha : AffectsEquiv aag l (bodyS (emb (witISA mt sl uw))) (bodyS (emb (witISA mt' sl uw))) := hAE.emb.body
+  rw [h₁, h₂]
+  exact ⟨(ReadsEquiv.of_mr aag _ r₁ false).symm.trans (hb.trans (ReadsEquiv.of_mr aag _ r₂ false)),
+    (AffectsEquiv.of_mr aag l _ r₁ false).symm.trans (ha.trans (AffectsEquiv.of_mr aag l _ r₂ false))⟩
+
+/-- **The first closed AArch64 Rust-level two-run non-interference theorem** (the interrupt entry): `witPair_conf` at the three-label policy
+`aagW` and label `mid` with `d₁`, `d₂` (`detEmb_irq`) and `hEV` (`hEV_irq`) discharged. The only named premise is `OpaqueWA` [P] (and the
+oracle / clock facts `hL`, `ha`, `ha'`, `hsl`, `hr` of the P3 witness). -/
+theorem witPair_closed {sl : U64} (hL : ∀ n, irqOracle n = BitVec.ofNat 13 wIrq.val) (O : OpaqueWA)
+    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (h : mt ≠ mt') (a a' : WA)
+    (ha : WClock a (witISA mt sl uw).machineState) (ha' : WClock a' (witISA mt' sl uw).machineState) :
+    witS r wNow mt sl uw ≠ witS r wNow mt' sl uw ∧ PasRefined aagW (witISA mt sl uw) ∧ PasRefined aagW (witISA mt' sl uw) ∧
+      ReadsEquiv aagW (witISA mt sl uw) (witISA mt' sl uw) ∧ AffectsEquiv aagW Lb3.mid (witISA mt sl uw) (witISA mt' sl uw) ∧
+      WP.spec (kCodeA bst AR1 (witS r wNow mt sl uw) a (.interrupt wIrq (fl4MaybeHandleInterrupt (Z := Unit) false))) fun o₁ =>
+      WP.spec (kCodeA bst AR1 (witS r wNow mt' sl uw) a' (.interrupt wIrq (fl4MaybeHandleInterrupt (Z := Unit) false))) fun o₂ =>
+        ∃ τ₁ τ₂, ((), τ₁) ∈ (wiOpU r mt sl uw a (witISA mt sl uw)).1 ∧ ((), τ₂) ∈ (wiOpU r mt' sl uw a' (witISA mt' sl uw)).1 ∧
+          KExitA bst AR1 (fun _ _ => True) Wit2.ar1_plat.ipa (w1MA IB 1) o₁.1 o₁.2 τ₁ ∧
+          KExitA bst AR1 (fun _ _ => True) Wit2.ar1_plat.ipa (w1MA IB 1) o₂.1 o₂.2 τ₂ ∧
+          ReadsEquiv aagW τ₁ τ₂ ∧ AffectsEquiv aagW Lb3.mid τ₁ τ₂ :=
+  witPair_conf aagW Lb3.mid (aagW_refined _) (aagW_refined _) aagW_reads aagW_affects hL O hsl hr h a a' ha ha'
+    (detEmb_irq O hL hsl) (detEmb_irq O hL hsl) (hEV_irq aagW Lb3.mid O hL hsl aagW_reads aagW_affects)
 
 end
 
