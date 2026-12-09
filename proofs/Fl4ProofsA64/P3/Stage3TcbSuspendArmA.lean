@@ -155,14 +155,16 @@ theorem JSyscallA.suspendMidA
   have X := (k6 _ rfl J1.j5.2.1 (Std6A.ofJA J1)).ghostA Z.G Q Rl Z.hw
   have fx : DelCapFxA st Z H s1 :=
     { fhSlot := fun t ht => isSlot_fhA ((J1.sr.thT t).2 ht)
+      tmoSlot := fun t ht => isSlot_tmoA ((J1.sr.thT t).2 ht)
       fhOK := J1.fhOK
+      vfh := J1.vfh
       ptCapIn := J1.ptCapIn }
   have fx2 : DelCapFxA st Z H s2 := fx.keepA st J1.j5.2.1 fun y hy => osk.capA hy
   have J3 : JStage3TA st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stk' κ n (J5A st)
       (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m := { J2 with j7 := j7 }
   have Jmid : JStage3A st AR { Z with Q := Q, R := Rl } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stk' κ n (J5A st)
       (J7A st (J7R2A st ar hPl.ipa)) s2 a σ2 m :=
-    J3.toJA sysl X.vcSym1 X.vcSym2 X.heapWin X.coresAll fx2.ptCapIn symL fx2.fhOK X.zwf sv2 X.utWin X.devWin X.vcBack
+    J3.toJA sysl X.vcSym1 X.vcSym2 X.heapWin X.coresAll fx2.ptCapIn symL fx2.fhOK fx2.vfh X.zwf sv2 X.utWin X.devWin X.vcBack
       X.runBack X.vcSnap X.vcOS X.userFr X.frTh X.bfSpec
   refine ⟨xc, σ1, σ2, s2, a, hkc, rfl, hsp, hspecI, hdec, rfl, Q, Rl, stk', Jmid, hBody, hsus, ⟨σx, hdetx, hsuspx⟩, fun hself => ?_⟩
   -- the caller's facts at the mid state

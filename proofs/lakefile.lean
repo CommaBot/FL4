@@ -38,3 +38,7 @@ lean_lib Fl4Proofs
 -- `xtask/scripts/gen_p0.py proofs --arch aarch64`. Not a default target:
 -- build it with `lake build Fl4ProofsA64`.
 lean_lib Fl4ProofsA64
+
+-- P4 (DESIGN.md §9): the architecture-independent policy abstraction (`PAS`, `Auth`) and the state-independent
+-- clauses of `integrity`; generic over the label and index types, so both architectures instantiate it.
+lean_lib Fl4AcBase
