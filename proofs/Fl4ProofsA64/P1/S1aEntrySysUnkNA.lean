@@ -21,6 +21,10 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 local notation "wa" => core.num.U64.wrapping_add
+local notation "KD" Ub:max s0:max s:max =>
+  S1aKD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s0 s
+local notation "CD" Ub:max s:max =>
+  S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s
 
 /-- **The per-run premise of the `SysDebugNameThread` arm**: a thread cap the current thread invokes names a TCB of the heap. -/
 def UnkPreN (st : machine.Store S) [L : LawfulStore st] (H : Heap) (s : S) : Prop :=
@@ -53,18 +57,23 @@ theorem fldWr.chainD {s : S} (x Kw v : U64) (hx : x ∈ H.tcbs) (hlo : 3600 ≤ 
   have W3 := W0.dmd I hc0 hks hp d2 h2
   exact S1aChainD.ofRpWV D W3 (IrqN.ofK I rfl R3.ksb I.irq k3)
 
+
 set_option maxHeartbeats 16000000 in
-/-- **`name_thread`'s eight-word loop keeps the chain state with `DelIn`** (`name_thread_loop.entry`'s proof with `fldWr.chainD`). -/
-theorem syscall.name_thread_loop.chainD (s : S) (x src w : U64) (dn : Bool) (hx : x ∈ H.tcbs)
-    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s) :
-    syscall.name_thread_loop st s x src w dn ⦃ s' => ∃ Ub', Ub' ⊆ Ub ∧
-      S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s' ⦄ := by
+theorem fldWr.chainDK {s : S} (x Kw v : U64) (hx : x ∈ H.tcbs) (hlo : 3600 ≤ Kw.val) (hhi : Kw.val ≤ 3656)
+    (h8 : Kw.val % 8 = 0) (D : CD Ub s) : KD Ub s (L.wr s (wa x Kw) v) :=
+  let ⟨Ub3, hs3, D3⟩ := fldWr.chainD x Kw v hx hlo hhi h8 D
+  ⟨Ub3, hs3, D3, L.ksb_wr _ _ _⟩
+
+set_option maxHeartbeats 16000000 in
+/-- **`name_thread`'s eight-word loop keeps `S1aKD`** (`name_thread_loop.chainD` with `fldWr.chainDK`). -/
+theorem syscall.name_thread_loop.chainDK (s : S) (x src w : U64) (dn : Bool) (hx : x ∈ H.tcbs)
+    (D : CD Ub s) :
+    syscall.name_thread_loop st s x src w dn ⦃ s' => KD Ub s s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
   unfold syscall.name_thread_loop
-  apply loop.spec_decr_nat (measure := fun y => 8 - y.2.1.val) (inv := fun y => ∃ Ub', Ub' ⊆ Ub ∧
-    S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty y.1)
+  apply loop.spec_decr_nat (measure := fun y => 8 - y.2.1.val) (inv := fun y => KD Ub s y.1)
   · rintro ⟨s1, w1, d1⟩ h1
-    obtain ⟨Ub1, hs1, D1⟩ := h1
+    obtain ⟨Ub1, hs1, D1, k1⟩ := h1
     dsimp only
     unfold syscall.name_thread_loop.body
     split
@@ -98,10 +107,37 @@ theorem syscall.name_thread_loop.chainD (s : S) (x src w : U64) (dn : Bool) (hx 
         have := (hT x hx).fits
         omega
       rw [ea]
-      obtain ⟨Ub3, hs3, D3⟩ := fldWr.chainD x Kw v2 hx (by omega) (by omega) (by omega) D1
-      exact ⟨⟨Ub3, fun z hz => hs1 (hs3 hz), D3⟩, by omega⟩
-    · exact (WP.spec_ok _).2 ⟨Ub1, hs1, D1⟩
-  · exact ⟨Ub, fun _ h => h, D⟩
+      obtain ⟨Ub3, hs3, D3, k3⟩ := fldWr.chainDK x Kw v2 hx (by omega) (by omega) (by omega) D1
+      exact ⟨⟨Ub3, fun z hz => hs1 (hs3 hz), D3, k3.trans k1⟩, by omega⟩
+    · exact (WP.spec_ok _).2 ⟨Ub1, hs1, D1, k1⟩
+  · exact S1aKD.refl D
+
+set_option maxHeartbeats 16000000 in
+/-- **`name_thread`'s eight-word loop keeps the chain state with `DelIn`** (`name_thread_loop.entry`'s proof with `fldWr.chainD`). -/
+theorem syscall.name_thread_loop.chainD (s : S) (x src w : U64) (dn : Bool) (hx : x ∈ H.tcbs)
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s) :
+    syscall.name_thread_loop st s x src w dn ⦃ s' => ∃ Ub', Ub' ⊆ Ub ∧
+      S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s' ⦄ := by
+  refine WP.spec_mono (syscall.name_thread_loop.chainDK s x src w dn hx D) ?_
+  rintro s' ⟨Ub', hs, D', -⟩
+  exact ⟨Ub', hs, D'⟩
+
+set_option maxHeartbeats 16000000 in
+/-- **`debug_name_thread` keeps `S1aKD`** (`debug_name_thread.chainD` with `name_thread_loop.chainDK`). -/
+theorem syscall.debug_name_thread.chainDK (hA : P0.ArchTotal ar) {s : S} (a : A) (D : CD Ub s) (hdbg : UnkPreN st H s) :
+    syscall.debug_name_thread st ar s a (L.curW s) ⦃ s' _ => KD Ub s s' ⦄ := by
+  have hS : P0.StoreTotal st := L.total
+  unfold syscall.debug_name_thread
+  refine WP.spec_bind hdbg fun c hc => ?_
+  refine WP.spec_bind (syscall.thread_of.some c) fun o ho => ?_
+  rcases o with _ | x
+  · exact WP.spec_bind (hA.halt a) fun _ _ => (WP.spec_ok _).2 (S1aKD.refl D)
+  have hx := hc x (ho x rfl)
+  refine WP.spec_bind (P0.msg.lookup_ipc_buffer.p0 st s true _ hS) fun buf _ => ?_
+  split
+  · exact WP.spec_bind (hA.halt a) fun _ _ => (WP.spec_ok _).2 (S1aKD.refl D)
+  · simp only [lift, bind_ok]
+    exact WP.spec_bind (syscall.name_thread_loop.chainDK s x _ 0#u64 false hx D) fun s1 h1 => (WP.spec_ok _).2 h1
 
 /-- **`debug_name_thread` keeps the chain state with `DelIn`** (halt on no thread cap or no IPC buffer, else the name loop). -/
 theorem syscall.debug_name_thread.chainD (hA : P0.ArchTotal ar) {s : S} (a : A)
@@ -109,18 +145,9 @@ theorem syscall.debug_name_thread.chainD (hA : P0.ArchTotal ar) {s : S} (a : A)
     (hdbg : UnkPreN st H s) :
     syscall.debug_name_thread st ar s a (L.curW s) ⦃ s' _ => ∃ Ub', Ub' ⊆ Ub ∧
       S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s' ⦄ := by
-  have hS : P0.StoreTotal st := L.total
-  unfold syscall.debug_name_thread
-  refine WP.spec_bind hdbg fun c hc => ?_
-  refine WP.spec_bind (syscall.thread_of.some c) fun o ho => ?_
-  rcases o with _ | x
-  · exact WP.spec_bind (hA.halt a) fun _ _ => (WP.spec_ok _).2 ⟨Ub, fun _ h => h, D⟩
-  have hx := hc x (ho x rfl)
-  refine WP.spec_bind (P0.msg.lookup_ipc_buffer.p0 st s true _ hS) fun buf _ => ?_
-  split
-  · exact WP.spec_bind (hA.halt a) fun _ _ => (WP.spec_ok _).2 ⟨Ub, fun _ h => h, D⟩
-  · simp only [lift, bind_ok]
-    exact WP.spec_bind (syscall.name_thread_loop.chainD s x _ 0#u64 false hx D) fun s1 h1 => (WP.spec_ok _).2 h1
+  refine WP.spec_mono (syscall.debug_name_thread.chainDK hA a D hdbg) ?_
+  rintro ⟨s1, a1⟩ ⟨Ub', hs, D', -⟩
+  exact ⟨Ub', hs, D'⟩
 
 theorem nt_ne : fl4_abi.syscall.SysDebugNameThread ≠ fl4_abi.syscall.SysDebugPutChar ∧
     fl4_abi.syscall.SysDebugNameThread ≠ fl4_abi.syscall.SysDebugDumpScheduler ∧
@@ -133,6 +160,20 @@ theorem nt_ne : fl4_abi.syscall.SysDebugNameThread ≠ fl4_abi.syscall.SysDebugP
       fl4_abi.syscall.SysDebugCapIdentify]
     decide
 
+/-- **`debug_syscall` on `SysDebugNameThread`, the kernel base kept**: answers `true` with `S1aKD`. -/
+theorem syscall.debug_syscall.chainNTK (hA : P0.ArchTotal ar) {s : S} (a : A) (number : Std.I64)
+    (hNT : number = fl4_abi.syscall.SysDebugNameThread) (D : CD Ub s) (hdbg : UnkPreN st H s) :
+    syscall.debug_syscall st ar s a (L.curW s) number ⦃ b s' _ => b = true ∧ KD Ub s s' ⦄ := by
+  obtain ⟨-, -, nH, nS, nC⟩ := nt_ne
+  have nH' : number ≠ fl4_abi.syscall.SysDebugHalt := by rw [hNT]; exact nH
+  have nS' : number ≠ fl4_abi.syscall.SysDebugSnapshot := by rw [hNT]; exact nS
+  have nC' : number ≠ fl4_abi.syscall.SysDebugCapIdentify := by rw [hNT]; exact nC
+  unfold syscall.debug_syscall
+  rw [if_neg nH', if_neg nS', if_neg nC', if_pos hNT]
+  refine WP.spec_bind (syscall.debug_name_thread.chainDK hA a D hdbg) ?_
+  rintro ⟨s1, a1⟩ h
+  exact (WP.spec_ok _).2 ⟨rfl, h⟩
+
 /-- **`debug_syscall` on `SysDebugNameThread`**: answers `true` with a chain state with `DelIn`. -/
 theorem syscall.debug_syscall.chainNT (hA : P0.ArchTotal ar) {s : S} (a : A) (number : Std.I64)
     (hNT : number = fl4_abi.syscall.SysDebugNameThread)
@@ -140,24 +181,16 @@ theorem syscall.debug_syscall.chainNT (hA : P0.ArchTotal ar) {s : S} (a : A) (nu
     (hdbg : UnkPreN st H s) :
     syscall.debug_syscall st ar s a (L.curW s) number ⦃ b s' _ => b = true ∧ ∃ Ub', Ub' ⊆ Ub ∧
       S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s' ⦄ := by
-  obtain ⟨-, -, nH, nS, nC⟩ := nt_ne
-  have nH' : number ≠ fl4_abi.syscall.SysDebugHalt := by rw [hNT]; exact nH
-  have nS' : number ≠ fl4_abi.syscall.SysDebugSnapshot := by rw [hNT]; exact nS
-  have nC' : number ≠ fl4_abi.syscall.SysDebugCapIdentify := by rw [hNT]; exact nC
-  unfold syscall.debug_syscall
-  rw [if_neg nH', if_neg nS', if_neg nC', if_pos hNT]
-  refine WP.spec_bind (syscall.debug_name_thread.chainD hA a D hdbg) ?_
-  rintro ⟨s1, a1⟩ ⟨Ub', hs, D'⟩
-  exact (WP.spec_ok _).2 ⟨rfl, Ub', hs, D'⟩
+  refine WP.spec_mono (syscall.debug_syscall.chainNTK hA a number hNT D hdbg) ?_
+  rintro ⟨b, s1, a1⟩ ⟨hb, Ub', hs, D', -⟩
+  exact ⟨hb, Ub', hs, D'⟩
 
 set_option maxHeartbeats 16000000 in
-/-- **`handle_unknown_syscall` (`fast = false`) on `SysDebugNameThread` maps a chain state with `DelIn` to a chain state.** -/
-theorem syscall.handle_unknown_syscall.chainN (hA : P0.ArchTotal ar) {s : S} (a : A) (number : Std.I64)
-    (hNT : number = fl4_abi.syscall.SysDebugNameThread)
-    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
-    (hdbg : UnkPreN st H s) :
+/-- **`handle_unknown_syscall` (`fast = false`) on `SysDebugNameThread` maps a chain state to a chain state, the kernel base kept.** -/
+theorem syscall.handle_unknown_syscall.chainNK (hA : P0.ArchTotal ar) {s : S} (a : A) (number : Std.I64)
+    (hNT : number = fl4_abi.syscall.SysDebugNameThread) (D : CD Ub s) (hdbg : UnkPreN st H s) :
     syscall.handle_unknown_syscall st ar s a number false ⦃ _ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
-      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ⦄ := by
+      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ∧ L.ksb s' = L.ksb s ⦄ := by
   obtain ⟨nPC, nDS, -, -, -⟩ := nt_ne
   have nPC' : number ≠ fl4_abi.syscall.SysDebugPutChar := by rw [hNT]; exact nPC
   have nDS' : number ≠ fl4_abi.syscall.SysDebugDumpScheduler := by rw [hNT]; exact nDS
@@ -169,9 +202,21 @@ theorem syscall.handle_unknown_syscall.chainN (hA : P0.ArchTotal ar) {s : S} (a 
   subst et'
   simp only [eP, eD, ↓reduceIte]
   rw [if_neg nPC', if_neg nDS']
-  refine WP.spec_bind (syscall.debug_syscall.chainNT hA a number hNT D hdbg) ?_
-  rintro ⟨b, s1, a1⟩ ⟨hb, Ub', hs, D'⟩
+  refine WP.spec_bind (syscall.debug_syscall.chainNTK hA a number hNT D hdbg) ?_
+  rintro ⟨b, s1, a1⟩ ⟨hb, Ub', hs, D', k⟩
   subst hb
-  exact (WP.spec_ok _).2 ⟨Ac, _, hs, D'.ch⟩
+  exact (WP.spec_ok _).2 ⟨Ac, _, hs, D'.ch, k⟩
+
+set_option maxHeartbeats 16000000 in
+/-- **`handle_unknown_syscall` (`fast = false`) on `SysDebugNameThread` maps a chain state with `DelIn` to a chain state.** -/
+theorem syscall.handle_unknown_syscall.chainN (hA : P0.ArchTotal ar) {s : S} (a : A) (number : Std.I64)
+    (hNT : number = fl4_abi.syscall.SysDebugNameThread)
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
+    (hdbg : UnkPreN st H s) :
+    syscall.handle_unknown_syscall st ar s a number false ⦃ _ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
+      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ⦄ := by
+  refine WP.spec_mono (syscall.handle_unknown_syscall.chainNK hA a number hNT D hdbg) ?_
+  rintro ⟨b, s', a'⟩ ⟨Ac', Ub', hs, c, -⟩
+  exact ⟨Ac', Ub', hs, c⟩
 
 end Fl4ProofsA64.P1.W7.R.ST
