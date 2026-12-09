@@ -3390,3 +3390,5 @@ import Fl4ProofsA64.P1.S1aEntryW24S4Top
 import Fl4ProofsA64.P1.S1aDecRestX
 import Fl4ProofsA64.P1.S1aSnDecMinIS
 import Fl4ProofsA64.P1.S1aEntryR
+import Fl4ProofsA64.P1.S1aSnDecMin3
+import Fl4ProofsA64.P1.S1aEntryPlaceM
