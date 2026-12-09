@@ -3696,3 +3696,4 @@ import Fl4Proofs.P4.ConfWitRevKidX
 import Fl4Proofs.P4.ConfEntryBaseX
 import Fl4Proofs.P4.ConfEntryTopX
 import Fl4Proofs.P4.ConfEntrySysX
+import Fl4Proofs.P4.ConfEntryDetX
