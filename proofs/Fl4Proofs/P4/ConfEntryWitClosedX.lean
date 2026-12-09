@@ -119,16 +119,28 @@ theorem cewxc_dmo_time : Rlt (doMachineOp getCurrentTime : SMonad Z Word64) :=
     rw [cewxc_time_out hx, cewxc_time_out hy]
     exact ⟨rfl, r, rfl⟩
 
+/-- The accepted-line test of `getActiveIRQ`. -/
+abbrev cewxc_masked (b : Bool) (ms : MachineState) : Prop :=
+  ms.irqMasks (irqOracle (ms.irqState + 1)) = true ∨ irqOracle (ms.irqState + 1) = 0xFF ∨
+    (b = true ∧ irqOracle (ms.irqState + 1) ∈ nonKernelIRQs)
+
 theorem cewxc_irq_out {ms : MachineState} {b : Bool} {x : Option Irq × MachineState} (hx : x ∈ (getActiveIRQ b ms).1) :
-    x = (if ms.irqMasks (irqOracle (ms.irqState + 1)) = true ∨ irqOracle (ms.irqState + 1) = 0xFF ∨
-        (b = true ∧ irqOracle (ms.irqState + 1) ∈ nonKernelIRQs) then none else some (irqOracle (ms.irqState + 1)),
-      { ms with irqState := ms.irqState + 1 }) := by
-  simpa [getActiveIRQ, Bind.bind, NonDet.bind, NonDet.modify, NonDet.gets, Pure.pure, NonDet.pure, Function.comp] using hx
+    (cewxc_masked b ms ∧ x = (none, { ms with irqState := ms.irqState + 1 })) ∨
+    (¬ cewxc_masked b ms ∧ x = (some (irqOracle (ms.irqState + 1)), { ms with irqState := ms.irqState + 1 })) := by
+  by_cases hc : cewxc_masked b ms
+  · left; refine ⟨hc, ?_⟩
+    simpa [getActiveIRQ, Bind.bind, NonDet.bind, NonDet.modify, NonDet.gets, Pure.pure, NonDet.pure, Function.comp, hc] using hx
+  · right; refine ⟨hc, ?_⟩
+    have hc' := hc; unfold cewxc_masked at hc'
+    simpa [getActiveIRQ, Bind.bind, NonDet.bind, NonDet.modify, NonDet.gets, Pure.pure, NonDet.pure, Function.comp, hc'] using hx
 
 theorem cewxc_dmo_irq (b : Bool) : Rlt (doMachineOp (getActiveIRQ b) : SMonad Z (Option Irq)) :=
   Rlt.dmo _ fun ms r x hx y hy => by
-    rw [cewxc_irq_out hx, cewxc_irq_out hy]
-    exact ⟨rfl, r, rfl⟩
+    rcases cewxc_irq_out hx with ⟨hc, rfl⟩ | ⟨hc, rfl⟩ <;> rcases cewxc_irq_out hy with ⟨hc', rfl⟩ | ⟨hc', rfl⟩
+    · exact ⟨rfl, r, rfl⟩
+    · exact (hc' hc).elim
+    · exact (hc hc').elim
+    · exact ⟨rfl, r, rfl⟩
 
 theorem cewxc_commit : Rlt (commitTime : SMonad Z Unit) := by unfold commitTime; rlt
 end
