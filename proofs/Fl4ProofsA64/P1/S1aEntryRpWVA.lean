@@ -106,9 +106,9 @@ theorem msg.buf_set.vk {s : S} {buf j v : U64} (I : DelIn st ar H Cs OS Vc Uq Pt
 theorem XJX.consVK (hA : P0.ArchTotal ar) (a : A) {s : S} (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s)
     (h : XJX st H Cs OS ia ie Ac ∅ s s) {c : U64} (hc : c ∈ H.scs) :
     schedcontext.update_consumed st ar s a c ⦃ r => VKeep st H.tcbs Vc s r.2 ⦄ :=
-  WP.spec_mono (K8.schedcontext.update_consumed.blkX hA s a c h.blk hc) fun _ ⟨-, f1, -⟩ =>
+  WP.spec_mono (K8.schedcontext.update_consumed.blkX hA s a c h.blk hc) fun _ h' =>
     VKeep.of_kwd8 I.del.os I.del.vc I.del.sca h.blk.1.choose_spec.choose_spec h.blk.2.2.1.1 h.blk.2.2.2.2.sub
-      (fun e he => absurd he (Set.notMem_empty e)) I.vty (K8.Foot.d f1)
+      (fun e he => absurd he (Set.notMem_empty e)) I.vty (K8.Foot.d h'.2.1)
 
 set_option maxHeartbeats 4000000 in
 /-- **`cdt.insert` into a transfer's destination keeps the sidecar** (module docstring). -/
