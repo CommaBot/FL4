@@ -21,9 +21,10 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {Cs OS Vc Uq Ub Ac Pt Pp Tb Hr Te Kt : Set U64} {Lv Re bits KLv : U64 → Nat} {n : U64} {ia ie : Nat}
   {A : Type _} {ar : machine.Arch A}
 
-variable (st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac) in
 /-- **The chain invariant** (module docstring). -/
-structure S1aChain (s : S) : Prop where
+structure S1aChain {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine.Arch A) (H : Heap)
+    (Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt : Set U64) (Lv Re bits KLv : U64 → Nat) (n : U64) (ia ie : Nat) (Ac : Set U64)
+    (s : S) : Prop where
   del : DelS ar H OS (OSN OS (L.ksb s)) Vc Uq Pt (L.ksb s)
   fu : FrUb st Uq OS s
   vcc : VcCap st Vc OS s
