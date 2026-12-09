@@ -1,6 +1,6 @@
 /-
 P4 (DESIGN.md §9), x86_64 confidentiality **X-C2b, the deletion premise bundle is satisfiable**: `RdCtxX` holds for the witness policy
-`wAagSX` with the loop invariant `xwd_K` (every slot holds a null or domain cap, the running context is `xwp_s1`).
+`wAagSX` with the loop invariant `xwd_K` (every slot holds a null cap or the untyped cap `xwu_cap`, the running context is `xwp_s1`).
 Scope: under `xwd_K` the finaliser returns null and no state is changed by it, so the clauses about Zombies (`good` of a `reduceZombie`
 call, `setCap`) and about the object finalisers' premises (`pre`, `irq`) hold because their guards are false; they are **not**
 witnessed. No [J]/[P]/[W].
@@ -9,7 +9,7 @@ import Fl4Proofs.P4.ConfRevokeX
 import Fl4Proofs.P4.AcUtKeep
 import Fl4Proofs.P4.AcUtIVE
 import Fl4Proofs.P4.ConfUtResetX
-import Fl4Proofs.P4.ConfWitCsX
+import Fl4Proofs.P4.ConfWitUtX
 
 namespace Fl4Proofs.P4
 
@@ -19,7 +19,7 @@ open Classical
 noncomputable section
 
 /-- A cap with nothing to finalise. -/
-def XwdQuiet (c : Cap) : Prop := c = .nullCap ∨ c = .domainCap
+def XwdQuiet (c : Cap) : Prop := c = .nullCap ∨ c = xwu_cap
 
 /-- The loop invariant of the witness. -/
 def xwd_K (σ : State DetExt) : Prop := (∀ slot cap, capsOfState σ slot = some cap → XwdQuiet cap) ∧ σ.curSc = xwp_s1
@@ -30,7 +30,7 @@ theorem xwd_notFinal {c : Cap} (h : XwdQuiet c) (σ : State DetExt) : ¬ isFinal
   rw [← e] at hc
   obtain ⟨c', -, ne⟩ := hc
   have z : genObjRefs c = ∅ := by
-    rcases h with rfl | rfl <;> simp [genObjRefs, objRefs, capIrqs, capIrqOpt, archGenRefs, archCapSetMap]
+    rcases h with rfl | rfl <;> simp [xwu_cap, genObjRefs, objRefs, capIrqs, capIrqOpt, archGenRefs, archCapSetMap]
   exact ne (by rw [z, Set.empty_inter])
 
 theorem xwd_finalise {c : Cap} (h : XwdQuiet c) (f : Bool) {σ : State DetExt} {x : (Cap × Cap) × State DetExt}
@@ -119,7 +119,7 @@ theorem xwd_ctx : RdCtxX wAagSX xwd_K where
     | reduceZombieCall z slot ex =>
       have h := (lfp_unfoldX (fun r c => recDelF r c) (fun f g h i s => recDelF_mono h i s) (.reduceZombieCall z slot ex) σ).1 hy
       change y ∈ ((recDelF recDel (.reduceZombieCall z slot ex)).run σ).1 at h
-      rcases hk.1 slot z (hz z slot ex rfl) with rfl | rfl <;> simp only [recDelF] at h <;> exact (liftE_fail h).elim
+      rcases hk.1 slot z (hz z slot ex rfl) with rfl | rfl <;> simp only [xwu_cap, recDelF] at h <;> exact (liftE_fail h).elim
   fin := by
     intro cap σ slot hp hk _ hc _ x hx
     rw [xwd_finalise (hk.1 slot cap hc) _ hx]
