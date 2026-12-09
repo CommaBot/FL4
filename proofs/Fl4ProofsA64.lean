@@ -2538,6 +2538,7 @@ import Fl4ProofsA64.P3.A64WitRichVm1A
 import Fl4ProofsA64.P3.A64WitRichVm2A
 import Fl4ProofsA64.P3.A64WitRichVm3A
 import Fl4ProofsA64.P3.A64WitRichVm4A
+import Fl4ProofsA64.P3.A64WitRichVmIrqA
 import Fl4ProofsA64.P3.A64WitRichVsRdA
 import Fl4ProofsA64.P3.A64WitRichVsMapA
 import Fl4ProofsA64.P3.A64WitRichVsA
