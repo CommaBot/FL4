@@ -3702,3 +3702,4 @@ import Fl4Proofs.P3.VirtP3xX86
 import Fl4Proofs.P4.ConfEntryVcpuX
 import Fl4Proofs.P4.ConfEntryWitPX
 import Fl4Proofs.P4.ConfEntryWitX
+import Fl4Proofs.P4.ConfEntryDetX
