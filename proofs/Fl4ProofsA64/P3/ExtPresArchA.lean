@@ -388,6 +388,69 @@ theorem epa_ptInvUnmap_ne (cap : ArchCap) (ctSlot : CslotPtr) (σ : State Unit) 
     exact epa_unmapTail2 cap ctSlot σ s4 n4 (by rw [k4, k3, k2]) ⟨o0, ho0, hc0⟩
       (epa_umd_noExt cap hext (Or.inr hF) none) x hx5
 
+/-! ## The arch invocation dispatcher -/
+
+/-- **The scope [S] of one arch invocation at the perform state**: the caps it writes are not extension caps, the
+`ctSlot` of an unmap holds the invoked cap, and the VCPU invocation is excluded. -/
+def epa_ArchOk (σ : State Unit) : ArchInvocation → Prop
+  | .invokeVSpace _ => True
+  | .invokePageTable (.pageTableMap cap _ _ _ _) => ¬ IsExtCap (.archObjectCap cap)
+  | .invokePageTable (.pageTableUnmap cap sl) =>
+      ∃ o, σ.kheap sl.1 = some o ∧ capOf o sl.2 = some (.archObjectCap cap)
+  | .invokePage (.pageMap cap _ _) => ¬ IsExtCap (.archObjectCap cap)
+  | .invokePage (.pageUnmap cap sl) => ∃ o, σ.kheap sl.1 = some o ∧ capOf o sl.2 = some (.archObjectCap cap)
+  | .invokePage (.pageGetAddr _) => True
+  | .invokePage (.pageFlush ..) => True
+  | .invokeASIDControl _ => True
+  | .invokeASIDPool _ => True
+  | .invokeVCPU _ => False
+  | .invokeSGISignal _ => True
+  | .invokeSMCCall _ => True
+
+theorem epa_liftE_ne {ε α : Type} {m : SMonad Unit α} {σ : State Unit} (h : ∀ z ∈ (m σ).1, NE z.2) :
+    ∀ y ∈ ((NonDetE.liftE (ε := ε) m).run σ).1, NE y.2 := by
+  intro y hy
+  obtain ⟨z, hz, hy'⟩ := hy
+  obtain rfl := Set.mem_singleton_iff.1 hy'
+  exact h z hz
+
+theorem epa_ret_ne {α : Type} {m : SMonad Unit Unit} {σ : State Unit} (a : α) (h : ∀ z ∈ (m σ).1, NE z.2) :
+    ∀ y ∈ ((do m; return a : SMonad Unit α) σ).1, NE y.2 := by
+  intro y hy
+  obtain ⟨w, hw, hy'⟩ := hy
+  obtain rfl := Set.mem_singleton_iff.1 hy'
+  exact h w hw
+
+/-- **`archPerformInvocation` keeps `NE`** (scope [S] `epa_ArchOk`). -/
+theorem epa_archPerform_ne (σ : State Unit) (hN : NE σ) (i : ArchInvocation) (h : epa_ArchOk σ i) :
+    ∀ y ∈ ((archPerformInvocation (Z := Unit) i).run σ).1, NE y.2 := by
+  unfold archPerformInvocation
+  apply epa_liftE_ne
+  cases i with
+  | invokeVSpace oper => exact epa_ret_ne [] (fun z hz => epa_vspace_ne oper σ z hz hN)
+  | invokePageTable oper =>
+    cases oper with
+    | pageTableMap cap ctSlot pte slot level =>
+      exact epa_ret_ne [] (fun z hz => epa_ptInvMap_ne cap h ctSlot pte slot level σ z (by exact hz) hN)
+    | pageTableUnmap cap sl => exact epa_ret_ne [] (fun z hz => epa_ptInvUnmap_ne cap sl σ hN h z hz)
+  | invokePage oper =>
+    cases oper with
+    | pageMap cap ctSlot a =>
+      obtain ⟨pte, slot, level⟩ := a
+      exact epa_ret_ne [] (fun z hz => epa_pgInvMap_ne cap h ctSlot pte slot level σ z hz hN)
+    | pageUnmap cap sl => exact epa_ret_ne [] (fun z hz => epa_pgInvUnmap_ne cap sl σ hN h z hz)
+    | pageGetAddr ptr =>
+      intro z hz
+      obtain rfl := Set.mem_singleton_iff.1 hz
+      exact hN
+    | pageFlush t vs ve ps sp a =>
+      exact epa_ret_ne [] (fun z hz => (PI.pres : PresR NeR (performFlush (Z := Unit) t vs ve ps sp a)) σ z hz hN)
+  | invokeASIDControl oper => exact epa_ret_ne [] (fun z hz => epa_asidControl_ne oper σ z hz hN)
+  | invokeASIDPool oper => exact epa_ret_ne [] (fun z hz => epa_asidPool_ne oper σ z hz hN)
+  | invokeVCPU oper => exact h.elim
+  | invokeSGISignal oper => exact epa_ret_ne [] (fun z hz => epa_sgi_ne oper σ z hz hN)
+  | invokeSMCCall oper => exact fun z hz => epa_smc_ne oper σ z hz hN
+
 end
 
 end Fl4ProofsA64.P3.Sched
