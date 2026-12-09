@@ -129,7 +129,7 @@ section
 variable {Z : Type} [StateExt Z] {sl : U64}
 
 /-- **The facts about the state the finish starts from** (the pair's post-body states). -/
-structure FinPre (sl : U64) (s : State Z) : Prop where
+structure FinPreI (sl : U64) (s : State Z) : Prop where
   ct : s.curThread = specPtr (bwv RTb)
   cs : s.curSc = specPtr (bwv SCb)
   rq : s.releaseQueue = []
@@ -147,7 +147,7 @@ theorem eq_rt' (s : State Z) (h : s.reprogramTimer = true) : {s with reprogramTi
   rw [← h]
 
 /-- TCB timers fire nothing: no thread has a bound notification, and the reprogram flag is already set. -/
-theorem outs_fl4Awaken {s : State Z} (h : FinPre sl s) : Outs fl4Awaken s {((), s)} := by
+theorem outs_fl4Awaken {s : State Z} (h : FinPreI sl s) : Outs fl4Awaken s {((), s)} := by
   intro x
   show fl4TimerFires s x.2 ↔ x = ((), s)
   constructor
@@ -166,7 +166,7 @@ theorem outs_fl4Awaken {s : State Z} (h : FinPre sl s) : Outs fl4Awaken s {((), 
     exact Prod.ext rfl (key y hf)
   · rintro rfl; exact Relation.ReflTransGen.refl
 
-theorem outs_awaken {s : State Z} (h : FinPre sl s) : Outs (awaken : SMonad Z Unit) s {((), s)} := by
+theorem outs_awaken {s : State Z} (h : FinPreI sl s) : Outs (awaken : SMonad Z Unit) s {((), s)} := by
   intro x
   have e : readReleaseQNonEmptyAndReady s = some false := by
     unfold readReleaseQNonEmptyAndReady
@@ -187,7 +187,7 @@ theorem outs_checkDomainTime {s : State Z} (hnd : numDomains = 1) :
   refine Outs.bind1 (Outs.gets' _ _) (Outs.when_false ?_ _)
   simp [isCurDomainExpired, hnd]
 
-theorem outs_fl4SelectThread {s : State Z} (h : FinPre sl s) (limit : Nat) :
+theorem outs_fl4SelectThread {s : State Z} (h : FinPreI sl s) (limit : Nat) :
     Outs (fl4SelectThread limit : SMonad Z Unit) s {((), s)} := by
   unfold fl4SelectThread
   have e1 : Outs (fl4SelectAction limit : SMonad Z Unit) s {((), s)} := by
@@ -259,7 +259,7 @@ theorem Outs.getsThe_eq {α : Type} {f : State Z → Option α} {a : α} (s : St
     Outs (NonDet.getsThe f) s {(a, s)} := Outs.getsThe' s h
 
 /-- The commit of the current context's time is the identity when no time was consumed. -/
-theorem outs_commitTime {s : State Z} (h : FinPre sl s) : Outs (fl4CommitTime : SMonad Z Unit) s {((), s)} := by
+theorem outs_commitTime {s : State Z} (h : FinPreI sl s) : Outs (fl4CommitTime : SMonad Z Unit) s {((), s)} := by
   unfold fl4CommitTime
   refine Outs.bind1 (Outs.gets' (fun s : State Z => s.curSc) s) ?_
   have hsc : readScActive s.curSc s = some (scActive (rootScA wNow sl)) := by
@@ -280,7 +280,7 @@ theorem outs_commitTime {s : State Z} (h : FinPre sl s) : Outs (fl4CommitTime : 
   refine Outs.bind1 hw ?_
   exact Outs.modify_id _ (by rw [← h.cons])
 
-theorem outs_tcbSc {s : State Z} (h : FinPre sl s) :
+theorem outs_tcbSc {s : State Z} (h : FinPreI sl s) :
     Outs (getTcbObjRef Tcb.tcbSchedContext s.curThread : SMonad Z (Option ObjRef)) s {(some (specPtr (bwv SCb)), s)} := by
   unfold getTcbObjRef threadGet
   have hg : getTcb (Z := Z) s.curThread s = some (witTcbA WitMsg.copy) := by
@@ -288,7 +288,7 @@ theorem outs_tcbSc {s : State Z} (h : FinPre sl s) :
   refine Outs.bind1 (m := NonDet.getsThe (getTcb s.curThread)) (a := witTcbA WitMsg.copy) (s' := s) (Outs.getsThe' s hg) ?_
   exact Outs.pure' _ _
 
-theorem outs_fl4SwitchSchedContext {s : State Z} (h : FinPre sl s) :
+theorem outs_fl4SwitchSchedContext {s : State Z} (h : FinPreI sl s) :
     Outs (fl4SwitchSchedContext : SMonad Z Unit) s {((), s)} := by
   unfold fl4SwitchSchedContext
   refine Outs.bind1 (m := NonDet.get) (a := s) (s' := s) (fun _ => Iff.rfl) ?_
@@ -316,7 +316,7 @@ def SnOut (timer : State Z → Fl4TimerView) (sl : U64) (s : State Z) : Set (Uni
     (¬ finKeep timer sl s ∧ ∃ ms', ((), ms') ∈ (setDeadline (finDl timer sl s) s.machineState).1 ∧
       y = ((), {s with machineState := ms'}))}
 
-theorem outs_fl4SetNextInterrupt {s : State Z} (h : FinPre sl s) (hnd : numDomains = 1) (timer : State Z → Fl4TimerView) :
+theorem outs_fl4SetNextInterrupt {s : State Z} (h : FinPreI sl s) (hnd : numDomains = 1) (timer : State Z → Fl4TimerView) :
     Outs (fl4SetNextInterrupt timer : SMonad Z Unit) s (SnOut timer sl s) := by
   unfold fl4SetNextInterrupt
   refine Outs.bind1 (m := NonDet.get) (a := s) (s' := s) (fun _ => Iff.rfl) ?_
@@ -354,7 +354,7 @@ theorem outs_fl4SetNextInterrupt {s : State Z} (h : FinPre sl s) (hnd : numDomai
 def FinOut (timer : State Z → Fl4TimerView) (sl : U64) (s : State Z) : Set (Unit × State Z) :=
   {y | ∃ x ∈ SnOut timer sl s, y = ((), {x.2 with reprogramTimer := false})}
 
-theorem outs_fl4ScAndTimer {s : State Z} (h : FinPre sl s) (hnd : numDomains = 1) (timer : State Z → Fl4TimerView) :
+theorem outs_fl4ScAndTimer {s : State Z} (h : FinPreI sl s) (hnd : numDomains = 1) (timer : State Z → Fl4TimerView) :
     Outs (fl4ScAndTimer timer : SMonad Z Unit) s (FinOut timer sl s) := by
   unfold fl4ScAndTimer
   refine Outs.bind1 (outs_fl4SwitchSchedContext h) ?_
@@ -395,7 +395,7 @@ theorem outs_finishAfter {s : State Z} (hct : s.curThread = specPtr (bwv RTb))
   exact Outs.when_false (by simp [witTcbA, rootTcbA]) s
 
 /-- **The finish of the interrupt entry**: its outcomes are exactly `FinOut`. -/
-theorem outs_fl4Finish {s : State Z} (h : FinPre sl s) (hnd : numDomains = 1) (limit : Nat) (timer : State Z → Fl4TimerView) :
+theorem outs_fl4Finish {s : State Z} (h : FinPreI sl s) (hnd : numDomains = 1) (limit : Nat) (timer : State Z → Fl4TimerView) :
     Outs (fl4Finish limit timer : SMonad Z Unit) s (FinOut timer sl s) := by
   unfold fl4Finish fl4Schedule
   have hs : Outs (fl4Awaken >>= fun _ => awaken >>= fun _ => checkDomainTime >>= fun _ => fl4SelectThread limit >>= fun _ =>
@@ -547,7 +547,7 @@ theorem tsS_facts {m : U64} {s : State Z} (hW : s.toAbstractState = (witISA m sl
   rw [hr]; simp
 
 theorem finPre_body {m : U64} {s : State Z} (hW : s.toAbstractState = (witISA m sl uw).toAbstractState) :
-    FinPre sl (bodyS s) := by
+    FinPreI sl (bodyS s) := by
   have e : ∀ {α : Type} (f : AbstractState → α), f s.toAbstractState = f (witISA m sl uw).toAbstractState :=
     fun f => congrArg f hW
   have hk : s.kheap = (witISA m sl uw).kheap := e AbstractState.kheap
