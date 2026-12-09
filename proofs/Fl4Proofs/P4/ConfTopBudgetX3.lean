@@ -1,10 +1,12 @@
 /-
 P4 (DESIGN.md §9), x86_64 confidentiality **X-C2d: the full `checkBudget` and `checkBudgetRestart`** (A64 `ConfBudget`, second half).
 Premises, single-state: those of `chargeBudget_rrX`; for the restart also [S] `hpost` (on the outcomes of `checkBudget`: the thread running
-afterwards and its context are readable). No [J]/[P]/[W], no `∀ σ` hook.
+afterwards and its context are readable). `interrupt_full_rrX` and `hypervisor_full_rrX` replace the budget-left premise of
+`ConfTopBudgetX1` by the bundle `BudgetPreX` on the states after `updateTimeStamp`. No [J]/[P]/[W], no `∀ σ` hook.
 -/
 import Fl4Proofs.P4.ConfTopBudgetX2
 import Fl4Proofs.P4.ConfSchedActX
+import Fl4Proofs.P4.ConfTopBudgetX1
 
 namespace Fl4Proofs.P4
 
@@ -123,6 +125,80 @@ theorem checkBudgetRestart_rrX (aag : PASX L) (l : L) {s t : State DetExt} (hI :
   · exact absurd hc1 hc2
   · exact absurd hc2 hc1
   · rw [e, e']; exact ⟨rfl, hI1, hA1⟩
+
+/-- [S] The premises of `checkBudget_rrX`, bundled. -/
+structure BudgetPreX (aag : PASX L) (l : L) (s t : State DetExt) : Prop where
+  sc : aag.canRead s.curSc
+  ct : aag.canRead s.curThread
+  hasSc : ∃ c n, s.kheap s.curSc = some (.schedContext c n)
+  hasTcb : ∃ x, s.kheap s.curThread = some (.tcb x)
+  ctSc : ∀ x, s.kheap s.curThread = some (.tcb x) → ∀ c, x.tcbSchedContext = some c → aag.canRead c
+  sw : SwOkX aag s
+  swSc : ∀ p x c, s.schedulerAction = .switchThread p → s.kheap p = some (.tcb x) → x.tcbSchedContext = some c → aag.canRead c
+  pre : ∀ u ∈ ((chargeMid s.consumedTime : SMonad DetExt Unit) s).1, NoTimeoutPre true u.2 ∧ PostponePre aag l u.2
+  preT : ∀ u ∈ ((chargeMid s.consumedTime : SMonad DetExt Unit) t).1, PostponePre aag l u.2
+
+/-- **The `.interrupt` event, any budget**, on a spurious or non-signal interrupt. -/
+theorem interrupt_full_rrX (aag : PASX L) (l : L) {s t : State DetExt} (hI : ReadsEquivX aag s t) (hA : AffectsEquivX aag l s t)
+    (hB : BudgetPreX aag l (tsF s) (tsF t))
+    (hok : ∀ c ∈ ((checkBudget : SMonad DetExt Bool) (tsF s)).1, ∀ irq, gaiRes c.2.machineState = some irq → IrqOkX aag c.2 irq) :
+    ∀ x ∈ (evStageX .interrupt s).1, ∀ y ∈ (evStageX .interrupt t).1, ReadsEquivX aag x.2 y.2 ∧ AffectsEquivX aag l x.2 y.2 := by
+  intro x hx y hy
+  have e : (handleEvent .interrupt : PMonad DetExt Unit) = withoutPreemption (do
+      updateTimeStamp; let _ ← checkBudget; maybeHandleInterrupt false) := rfl
+  obtain ⟨zx, hzx, ex⟩ := evStage_liftX e hx
+  obtain ⟨zy, hzy, ey⟩ := evStage_liftX e hy
+  obtain ⟨a, ha, h1⟩ := bind_mem hzx
+  obtain ⟨b, hb, g1⟩ := bind_mem hzy
+  have uab := updateTimeStamp_rrX aag l hI hA ha hb
+  rw [uts_mem ha] at h1 uab
+  rw [uts_mem hb] at g1 uab
+  obtain ⟨hI1, hA1⟩ := uab
+  obtain ⟨c, hc, h2⟩ := bind_mem h1
+  obtain ⟨d, hd, g2⟩ := bind_mem g1
+  obtain ⟨-, hI2, hA2⟩ := checkBudget_rrX aag l hI1 hA1 hB.sc hB.ct hB.hasSc hB.hasTcb hB.ctSc hB.sw hB.swSc hB.pre hB.preT hc hd
+  rw [ex, ey]
+  exact maybeHandleInterrupt_rrX aag l false hI2 hA2 (hok c hc) h2 g2
+
+/-- **The `.hypervisorEvent` event, any budget** (x86 has no hypervisor fault). -/
+theorem hypervisor_full_rrX (aag : PASX L) (l : L) (ht : HypFaultType) {s t : State DetExt} (hI : ReadsEquivX aag s t)
+    (hA : AffectsEquivX aag l s t) (hB : BudgetPreX aag l (tsF s) (tsF t))
+    (hpost : ∀ r ∈ ((checkBudget : SMonad DetExt Bool) (tsF s)).1, aag.canRead r.2.curThread ∧
+      ∀ xt, r.2.kheap r.2.curThread = some (.tcb xt) → ∀ c, xt.tcbSchedContext = some c → aag.canRead c) :
+    ∀ x ∈ (evStageX (.hypervisorEvent ht) s).1, ∀ y ∈ (evStageX (.hypervisorEvent ht) t).1,
+      ReadsEquivX aag x.2 y.2 ∧ AffectsEquivX aag l x.2 y.2 := by
+  intro x hx y hy
+  have e : (handleEvent (.hypervisorEvent ht) : PMonad DetExt Unit) = withoutPreemption (do
+      updateTimeStamp
+      let restart ← checkBudgetRestart
+      NonDet.when restart <| do
+        let thread ← NonDet.gets fun s : State DetExt => s.curThread
+        handleHypervisorFault thread ht) := rfl
+  obtain ⟨zx, hzx, ex⟩ := evStage_liftX e hx
+  obtain ⟨zy, hzy, ey⟩ := evStage_liftX e hy
+  obtain ⟨a, ha, h1⟩ := bind_mem hzx
+  obtain ⟨b, hb, g1⟩ := bind_mem hzy
+  have uab := updateTimeStamp_rrX aag l hI hA ha hb
+  rw [uts_mem ha] at h1 uab
+  rw [uts_mem hb] at g1 uab
+  obtain ⟨hI1, hA1⟩ := uab
+  obtain ⟨c, hc, h2⟩ := bind_mem h1
+  obtain ⟨d, hd, g2⟩ := bind_mem g1
+  obtain ⟨-, hI2, hA2⟩ := checkBudgetRestart_rrX aag l hI1 hA1 hB.sc hB.ct hB.hasSc hB.hasTcb hB.ctSc hB.sw hB.swSc hB.pre hB.preT
+    hpost hc hd
+  have fin : ∀ (r : Bool) (σ : State DetExt) (z : Unit × State DetExt), z ∈ ((NonDet.when (r = true) (do
+      let thread ← NonDet.gets fun s : State DetExt => s.curThread
+      handleHypervisorFault thread ht) : SMonad DetExt Unit) σ).1 → z.2 = σ := fun r σ z hz => by
+    rcases when_memS hz with ⟨-, h3⟩ | ⟨-, e3⟩
+    · obtain ⟨g, hg, h4⟩ := bind_mem h3
+      have eg : g = (σ.curThread, σ) := hg
+      rw [eg] at h4
+      cases ht
+      have ez : z = ((), σ) := h4
+      rw [ez]
+    · rw [e3]
+  rw [ex, ey, fin _ _ _ h2, fin _ _ _ g2]
+  exact ⟨hI2, hA2⟩
 
 end
 
