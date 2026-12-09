@@ -1,6 +1,6 @@
 /-
 P1 (aarch64, A64-P1 Wave-21 slot 3, part 3): **the second calling-arm entry witness: `syscall.syscall.sendG2.entK` at the root-current state with a `TCB SetTLSBase` message**
-(prefix `w21t_`).
+(prefix `tls_`).
 
 `S1aEntryW20S2Top.s2_sendC_nb_entK_closed` instantiated `sendC.entK` (a CNode Copy). Here `syscall.syscall.sendG2.entK` (`S1aKsbWire`; the `Send` / `NBSend` arms over the G2 arms, here the `DF`-family `Thread` arm
 at `TCBSetTLSBase`) is instantiated at `witSc WitMsg.tls r wNow mt sl uw` (the root TCB current; `WitMsg.tls` of `S1aEntryW21S3Dec`: a `NBSend` on root slot 1, the root TCB's own `Thread` cap, no extra cap),

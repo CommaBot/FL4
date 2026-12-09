@@ -1,5 +1,5 @@
 /-
-P1 (aarch64, A64-P1 Wave-21 slot 3, part 2): **the `TCBSetTLSBase` message of the root thread and `SnDecG2` at its state** (prefix `w21d_`).
+P1 (aarch64, A64-P1 Wave-21 slot 3, part 2): **the `TCBSetTLSBase` message of the root thread and `SnDecG2` at its state** (prefix `tls_`).
 
 `WitMsg.tls` is the message of a `NBSend` on the root CSpace's slot 1 (the root TCB's own `Thread` cap, `BootW1.fixC 1`): `x0 = 1` (the CPtr), `x1 = 65537`
 (label `TCBSetTLSBase` = 16, no unwrapped caps, **no extra cap**, length 1), `x2 = 0` (the new TLS base). At `S2t = witSc WitMsg.tls r now mt sl uw`:

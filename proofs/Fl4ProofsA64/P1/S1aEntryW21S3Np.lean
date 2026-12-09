@@ -1,5 +1,5 @@
 /-
-P1 (aarch64, A64-P1 Wave-21 slot 3, part 1): **`TCB SetTLSBase` never returns `Err Preempted`** (prefix `w21np_`).
+P1 (aarch64, A64-P1 Wave-21 slot 3, part 1): **`TCB SetTLSBase` never returns `Err Preempted`** (names `tcb.decode_set_tls_base.np`, `tcb.decode.tlsNP`, `syscall.decode_invocation.tlsNP`).
 
 `DecPost` (`QueueInvAll`) leaves the `Preempted` arm open at the `decode_invocation` level and `tcb.decode.tlsDFK` exposes only the state, so the `Err` arm of the
 entry's per-run fact `SnRun` cannot be excluded from them. This file proves the missing result fact, from totality only:
