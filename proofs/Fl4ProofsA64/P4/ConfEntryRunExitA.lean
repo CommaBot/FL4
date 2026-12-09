@@ -60,9 +60,16 @@ theorem cere_finPre {m : U64} {s : State Z} (hW : s.toAbstractState = (witSA wNo
     fun f => congrArg f hW
   have hk : s.kheap = (witSA wNow m sl uw).kheap := e AbstractState.kheap
   obtain ⟨-, -, hc⟩ := cere_tsFacts (sl := sl) (uw := uw) hW
-  refine { ct := (e AbstractState.curThread).trans rfl, cs := (e AbstractState.curSc).trans rfl, rq := (e AbstractState.releaseQueue).trans rfl,
-    act := (e AbstractState.schedulerAction).trans rfl, rt := (e AbstractState.reprogramTimer).trans rfl, cons := hc,
-    tcb := ?_, sc := ?_, nb := ?_ }
+  refine
+    { ct := (e AbstractState.curThread).trans rfl
+      cs := (e AbstractState.curSc).trans rfl
+      rq := (e AbstractState.releaseQueue).trans rfl
+      act := (e AbstractState.schedulerAction).trans rfl
+      rt := (e AbstractState.reprogramTimer).trans rfl
+      cons := hc
+      tcb := ?_
+      sc := ?_
+      nb := ?_ }
   · show s.kheap _ = _
     rw [hk]
     show Function.update _ _ _ _ = _
