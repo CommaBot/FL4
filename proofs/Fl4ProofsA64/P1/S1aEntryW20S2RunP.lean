@@ -89,7 +89,8 @@ local notation "SL2" => (bwv (RRb + 64))
 theorem s2_hP (U : WitUw uw) (a : WA)
     (hSPd : syscall.decode_invocation bst AR1 S2 a 24#u64 5#u64 SL2 RC false false false false (bwv IPb) witExtra ⦃ _ s' _ =>
       SysPlace bst H1 (bootCs 1) (H1).frame (H1).replies (H1).ntfns (w1OS KB IB 1) s' witExtra SL2 ⦄)
-    (hSPt : ∀ s', SysPlace bst H1 (bootCs 1) (H1).frame (H1).replies (H1).ntfns (w1OS KB IB 1) s' witExtra SL2 →
+    (hSPt : ∀ s', BlkOK bst (H1).tcbs (bootCs 1) (H1).omega H1 (H1).frame (H1).replies (H1).scs (H1).ntfns (H1).scBits
+      (H1).scs s' → SysPlace bst H1 (bootCs 1) (H1).frame (H1).replies (H1).ntfns (w1OS KB IB 1) s' witExtra SL2 →
       sched.set_thread_state bst s' RT sched.TS_RUNNING ⦃ s3 =>
         SysPlace bst H1 (bootCs 1) (H1).frame (H1).replies (H1).ntfns (w1OS KB IB 1) s3 witExtra SL2 ⦄) :
     syscall.handle_invocation bst AR1 S2 a false false false false 2#u64 ⦃ _ s1 _ =>
@@ -120,7 +121,7 @@ theorem s2_hP (U : WitUw uw) (a : WA)
   · rw [if_pos hr]
     simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
     have hsr : bL.mem s' (stA RT) = sched.TS_RESTART := by rw [← ei]; exact hr
-    refine WP.spec_bind (WP.spec_and (hSPt s' hsp)
+    refine WP.spec_bind (WP.spec_and (hSPt s' hbk hsp)
       (sched.set_thread_state.running.rvKeep (Ac := (H1).scs) hbk w1_rtT hsr)) fun s3 h3 => ?_
     refine (WP.spec_ok _).2 ⟨h3.1, fun t ht => ?_⟩
     rw [h3.2 t ht, hrvk t ht]
@@ -131,7 +132,8 @@ theorem s2_hP (U : WitUw uw) (a : WA)
 theorem s2_snRun' (U : WitUw uw) (a : WA)
     (hSPd : syscall.decode_invocation bst AR1 S2 a 24#u64 5#u64 SL2 RC false false false false (bwv IPb) witExtra ⦃ _ s' _ =>
       SysPlace bst H1 (bootCs 1) (H1).frame (H1).replies (H1).ntfns (w1OS KB IB 1) s' witExtra SL2 ⦄)
-    (hSPt : ∀ s', SysPlace bst H1 (bootCs 1) (H1).frame (H1).replies (H1).ntfns (w1OS KB IB 1) s' witExtra SL2 →
+    (hSPt : ∀ s', BlkOK bst (H1).tcbs (bootCs 1) (H1).omega H1 (H1).frame (H1).replies (H1).scs (H1).ntfns (H1).scBits
+      (H1).scs s' → SysPlace bst H1 (bootCs 1) (H1).frame (H1).replies (H1).ntfns (w1OS KB IB 1) s' witExtra SL2 →
       sched.set_thread_state bst s' RT sched.TS_RUNNING ⦃ s3 =>
         SysPlace bst H1 (bootCs 1) (H1).frame (H1).replies (H1).ntfns (w1OS KB IB 1) s3 witExtra SL2 ⦄) :
     SnRun bst AR1 H1 (bootCs 1) (w1OS KB IB 1) (H1).scs witExtra SL2 false S2 a 2#u64 :=
