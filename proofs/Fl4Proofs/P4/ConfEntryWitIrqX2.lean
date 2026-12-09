@@ -2,7 +2,7 @@
 P4 (DESIGN.md §9), x86_64 confidentiality **W11 S4 stage S1b: the lockstep framework** (`ConfEntryWitIrqX2`, over `ConfEntryWitIrqX1`).
 
 `cewx2_R s t` says `t` is `s` with the idle TCB's register file and the machine's `machineStateRest` replaced (the two witness worlds, and every pair
-of their runs, differ only so). `Rl P Q m` is the relational Hoare triple of one program `m` run from two `R`-related states: every pair of outcomes
+of their runs, differ only so). `Rl P Q m` (any extension `Z`, in particular `Unit`: the Rust run's own outcomes) is the relational Hoare triple of one program `m` run from two `R`-related states: every pair of outcomes
 has the same result, `R`-related states, and the state post-condition `Q`. It is closed under `pure`, `bind`, `gets`, `modify`, `assert`, `fail`,
 `ite`, `when` and `whileLoop`, so a kernel function whose leaves are `Rl` is `Rl` by unfolding; no refill arithmetic is evaluated.
 Named premises: none. No [J]/[W].
@@ -16,6 +16,9 @@ open Classical
 
 noncomputable section
 
+section
+variable {Z : Type} [StateExt Z]
+
 /-- The kernel heap with the idle TCB's register file replaced. -/
 def cewx2_arch (a : ArchTcb) (kh : KHeap) : KHeap :=
   match kh idT.bv with
@@ -23,56 +26,101 @@ def cewx2_arch (a : ArchTcb) (kh : KHeap) : KHeap :=
   | _ => kh
 
 /-- `s` with the idle register file `a` and the machine's `machineStateRest` `r`. -/
-def cewx2_Ψ (a : ArchTcb) (r : MachineStateRest) (s : State DetExt) : State DetExt :=
+def cewx2_Ψ (a : ArchTcb) (r : MachineStateRest) (s : State Z) : State Z :=
   { s with kheap := cewx2_arch a s.kheap, machineState := { s.machineState with machineStateRest := r } }
 
 /-- **The lockstep relation.** -/
-def cewx2_R (s t : State DetExt) : Prop := ∃ a r, t = cewx2_Ψ a r s
+def cewx2_R (s t : State Z) : Prop := ∃ a r, t = cewx2_Ψ a r s
 
 /-- **The relational triple** (module docstring). -/
-def Rl {α : Type} (P : State DetExt → Prop) (Q : α → State DetExt → Prop) (m : SMonad DetExt α) : Prop :=
+def Rl {α : Type} (P : State Z → Prop) (Q : α → State Z → Prop) (m : SMonad Z α) : Prop :=
   ∀ s t, cewx2_R s t → P s → ∀ x ∈ (m s).1, ∀ y ∈ (m t).1, x.1 = y.1 ∧ cewx2_R x.2 y.2 ∧ Q x.1 x.2
 
-section
-variable {α β : Type} {P P' : State DetExt → Prop} {Q : α → State DetExt → Prop} {Q' : β → State DetExt → Prop}
+variable {α β : Type} {P : State Z → Prop} {Q : α → State Z → Prop} {Q' : β → State Z → Prop}
 
-theorem Rl.pure (a : α) (hQ : ∀ s, P s → Q a s) : Rl P Q (NonDet.pure a : SMonad DetExt α) := by
+theorem Rl.pure (a : α) (hQ : ∀ s, P s → Q a s) : Rl P Q (NonDet.pure a : SMonad Z α) := by
   rintro s t hR hP x hx y hy
   obtain rfl := Set.mem_singleton_iff.1 hx
   obtain rfl := Set.mem_singleton_iff.1 hy
   exact ⟨rfl, hR, hQ _ hP⟩
 
-theorem Rl.bind {m : SMonad DetExt α} {f : α → SMonad DetExt β} (hm : Rl P Q m)
+theorem Rl.bind {m : SMonad Z α} {f : α → SMonad Z β} (hm : Rl P Q m)
     (hf : ∀ a, Rl (Q a) Q' (f a)) : Rl P Q' (NonDet.bind m f) := by
   rintro s t hR hP x ⟨x1, hx1, hx⟩ y ⟨y1, hy1, hy⟩
   obtain ⟨e, hR1, hQ1⟩ := hm s t hR hP x1 hx1 y1 hy1
-  have := hf x1.1 x1.2 y1.2 hR1 hQ1 x hx y (by rw [e]; exact hy)
-  exact this
+  exact hf x1.1 x1.2 y1.2 hR1 hQ1 x hx y (by rw [e]; exact hy)
 
-theorem Rl.gets (f : State DetExt → α) (hf : ∀ s t, cewx2_R s t → f s = f t) (hQ : ∀ s, P s → Q (f s) s) :
-    Rl P Q (NonDet.gets f : SMonad DetExt α) := by
+theorem Rl.gets (f : State Z → α) (hf : ∀ s t, cewx2_R s t → f s = f t) (hQ : ∀ s, P s → Q (f s) s) :
+    Rl P Q (NonDet.gets f : SMonad Z α) := by
   rintro s t hR hP x hx y hy
   obtain rfl := Set.mem_singleton_iff.1 hx
   obtain rfl := Set.mem_singleton_iff.1 hy
   exact ⟨hf _ _ hR, hR, hQ _ hP⟩
 
-theorem Rl.modify {Q : Unit → State DetExt → Prop} (g : State DetExt → State DetExt) (hg : ∀ s t, cewx2_R s t → cewx2_R (g s) (g t))
-    (hQ : ∀ s, P s → Q () (g s)) : Rl P Q (NonDet.modify g : SMonad DetExt Unit) := by
+theorem Rl.modify {Q : Unit → State Z → Prop} (g : State Z → State Z) (hg : ∀ s t, cewx2_R s t → cewx2_R (g s) (g t))
+    (hQ : ∀ s, P s → Q () (g s)) : Rl P Q (NonDet.modify g : SMonad Z Unit) := by
   rintro s t hR hP x hx y hy
   obtain rfl := Set.mem_singleton_iff.1 hx
   obtain rfl := Set.mem_singleton_iff.1 hy
   exact ⟨rfl, hg _ _ hR, hQ _ hP⟩
 
-theorem Rl.assert {Q : Unit → State DetExt → Prop} (c : Prop) (hQ : ∀ s, P s → Q () s) : Rl P Q (NonDet.assert c : SMonad DetExt Unit) := by
+theorem Rl.assert {Q : Unit → State Z → Prop} (c : Prop) (hQ : ∀ s, P s → Q () s) :
+    Rl P Q (NonDet.assert c : SMonad Z Unit) := by
   rintro s t hR hP x ⟨hc, rfl⟩ y ⟨-, rfl⟩
   exact ⟨rfl, hR, hQ _ hP⟩
 
-theorem Rl.ite (c : Prop) [Decidable c] {a b : SMonad DetExt α} (ha : Rl P Q a) (hb : Rl P Q b) :
+theorem Rl.fail : Rl P Q (NonDet.fail : SMonad Z α) := by
+  rintro s t hR hP x hx; exact hx.elim
+
+theorem Rl.ite (c : Prop) [Decidable c] {a b : SMonad Z α} (ha : Rl P Q a) (hb : Rl P Q b) :
     Rl P Q (if c then a else b) := by
   by_cases h : c <;> simp [h, ha, hb]
 
-theorem Rl.mono {m : SMonad DetExt α} (h : Rl P Q m) {P₀ : State DetExt → Prop} (hP : ∀ s, P₀ s → P s) : Rl P₀ Q m :=
-  fun s t hR hp => h s t hR (hP s hp)
+theorem Rl.when (c : Prop) [Decidable c] {Q : Unit → State Z → Prop} {m : SMonad Z Unit} (hm : Rl P Q m)
+    (hQ : ∀ s, P s → Q () s) : Rl P Q (NonDet.when c m) := by
+  unfold NonDet.when
+  exact Rl.ite c hm (Rl.pure () hQ)
+
+theorem Rl.getsThe (f : State Z → Option α) (hf : ∀ s t, cewx2_R s t → f s = f t) (hQ : ∀ s a, P s → f s = some a → Q a s) :
+    Rl P Q (NonDet.getsThe f : SMonad Z α) := by
+  rintro s t hR hP x hx y hy
+  have e := hf _ _ hR
+  unfold NonDet.getsThe at hx hy
+  cases h : f s with
+  | none => rw [h] at hx; exact hx.elim
+  | some a =>
+    rw [h] at hx; rw [← e, h] at hy
+    obtain rfl := Set.mem_singleton_iff.1 hx
+    obtain rfl := Set.mem_singleton_iff.1 hy
+    exact ⟨rfl, hR, hQ _ _ hP h⟩
+
+theorem Rl.mono {m : SMonad Z α} (h : Rl P Q m) {P₀ : State Z → Prop} {Q₀ : α → State Z → Prop}
+    (hP : ∀ s, P₀ s → P s) (hQ : ∀ a s, Q a s → Q₀ a s) : Rl P₀ Q₀ m :=
+  fun s t hR hp x hx y hy => let ⟨e, h1, h2⟩ := h s t hR (hP s hp) x hx y hy; ⟨e, h1, hQ _ _ h2⟩
+
+theorem Rl.whileLoop {C : α → State Z → Prop} {B : α → SMonad Z α} {Iv : α → State Z → Prop} {r : α}
+    (hC : ∀ s t, cewx2_R s t → ∀ a, C a s ↔ C a t) (hB : ∀ a, Rl (fun s => Iv a s ∧ C a s) Iv (B a))
+    (hI0 : ∀ s, P s → Iv r s) : Rl P (fun a s => Iv a s ∧ ¬ C a s) (NonDet.whileLoop C B r) := by
+  have key : ∀ (s : State Z) (a : α) (x : α × State Z), NonDet.WhileResults C B a s x → ∀ t y,
+      NonDet.WhileResults C B a t y → cewx2_R s t → Iv a s → x.1 = y.1 ∧ cewx2_R x.2 y.2 ∧ Iv x.1 x.2 ∧ ¬ C x.1 x.2 := by
+    intro s a x hx
+    induction hx with
+    | done hc =>
+      intro t y hy hR hI
+      cases hy with
+      | done hc' => exact ⟨rfl, hR, hI, hc⟩
+      | step hc' _ _ => exact absurd ((hC _ _ hR _).2 hc') hc
+    | @step r s r' s' x hc hb hw ih =>
+      intro t y hy hR hI
+      cases hy with
+      | done hc' => exact absurd ((hC _ _ hR _).1 hc) hc'
+      | @step r2 t r2' t' y' hc' hb' hw' =>
+        obtain ⟨e, hR', hI'⟩ := hB _ _ _ hR ⟨hI, hc⟩ _ hb _ hb'
+        have e' : r' = r2' := e
+        subst e'
+        exact ih _ _ hw' hR' hI'
+  intro s t hR hPs x hx y hy
+  exact key s r x hx t y hy hR (hI0 s hPs)
 
 end
 
