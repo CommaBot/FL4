@@ -107,6 +107,87 @@ theorem epf_faultIP (t : ObjRef) {σ : State Unit} (hG : epk_Gate σ) {y : Unit 
   rw [e22, e12]
   simp only [Function.update_of_ne (show msgRegisters.getD 0 .x0 ≠ faultRegister by decide)]
 
+/-! ## The lookup phase keeps the heap and the current thread -/
+
+instance epf_doMachineOp_K {α : Type} (mop : NonDet MachineState α) : PI KhCt (doMachineOp (Z := Unit) mop) :=
+  ⟨by
+    unfold doMachineOp
+    exact PresR.bind (PresR.gets _) (fun _ => PresR.bind (PresR.selectF _)
+      (fun _ => PresR.bind (PresR.modify _ (fun _ => ⟨rfl, rfl⟩)) (fun _ => PresR.pure _)))⟩
+
+instance epf_getObject_K (p : ObjRef) : PI KhCt (getObject (Z := Unit) p) := ⟨by unfold getObject; pi⟩
+instance epf_getCap_K (slot : CslotPtr) : PI KhCt (getCap (Z := Unit) slot) :=
+  ⟨by obtain ⟨o, c⟩ := slot; unfold getCap; pi⟩
+instance epf_threadGet_K {α : Type} (f : Tcb → α) (t : ObjRef) : PI KhCt (threadGet (Z := Unit) f t) :=
+  ⟨by unfold threadGet; pi⟩
+instance epf_lookupIpcBuffer_K (b : Bool) (t : ObjRef) : PI KhCt (lookupIpcBuffer (Z := Unit) b t) :=
+  ⟨by unfold lookupIpcBuffer; pi⟩
+instance epf_loadWordOffs_K (p : ObjRef) (n : Nat) : PI KhCt (loadWordOffs (Z := Unit) p n) :=
+  ⟨by unfold loadWordOffs; pi⟩
+instance epf_getExtraCptrs_K (b : Option ObjRef) (mi : MessageInfo) : PI KhCt (getExtraCptrs (Z := Unit) b mi) :=
+  ⟨by
+    cases b with
+    | none => exact PresR.pure _
+    | some buf => exact PresR.bind (PresR.mapM (fun _ => PI.pres) _) (fun _ => PresR.pure _)⟩
+
+theorem epf_resolve : ∀ (n : Nat) (p : Cap × CapRef), p.2.length = n →
+    PresE KhCt (resolveAddressBits' (Z := Unit) p) := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    intro p hp
+    rw [resolveAddressBits']
+    split
+    · split
+      · exact PresE.lift PresR.fail
+      · rename_i h0
+        refine PresE.bind (by epie) (fun _ => ?_)
+        refine PresE.bind (by epie) (fun _ => ?_)
+        refine epv_bindPureE ?_
+        dsimp only
+        split
+        · exact PresE.pure _
+        · rename_i hr
+          refine PresE.bind (PresE.lift (by pi)) (fun nextCap => ?_)
+          split
+          · refine ih _ ?_ _ rfl
+            have := List.length_pos_of_ne_nil hr
+            simp only [List.length_drop] at this ⊢
+            omega
+          · exact PresE.pure _
+    · exact PresE.throw _
+
+instance epf_resolveAddressBits_K (p : Cap × CapRef) : PIE KhCt (resolveAddressBits (Z := Unit) p) :=
+  ⟨epf_resolve _ p rfl⟩
+instance epf_lookupSlotForThread_K (t : ObjRef) (c : CapRef) : PIE KhCt (lookupSlotForThread (Z := Unit) t c) :=
+  ⟨by unfold lookupSlotForThread; epie⟩
+instance epf_lookupCapAndSlot_K (t : ObjRef) (c : CapRef) : PIE KhCt (lookupCapAndSlot (Z := Unit) t c) :=
+  ⟨by unfold lookupCapAndSlot; epie⟩
+
+theorem epf_mapME {R : State Unit → State Unit → Prop} [PreO R] {ε α β : Type} {f : α → NonDetE (State Unit) ε β}
+    (hf : ∀ a, PresE R (f a)) : ∀ l : List α, PresE R (NonDetE.mapME f l)
+  | [] => by unfold NonDetE.mapME; exact PresE.pure _
+  | a :: l => by
+    unfold NonDetE.mapME
+    exact PresE.bind (hf a) (fun _ => PresE.bind (epf_mapME hf l) (fun _ => PresE.pure _))
+
+theorem epf_lookupPhase_K (thread : ObjRef) (cptr : CapRef) (info : MessageInfo) :
+    PresE KhCt (epk_lookupPhase thread cptr info) := by
+  unfold epk_lookupPhase
+  refine PresE.bind (by epie) (fun r => ?_)
+  refine PresE.bind (PresE.lift PI.pres) (fun buffer => ?_)
+  refine PresE.bind ?_ (fun ex => PresE.pure _)
+  unfold lookupExtraCaps
+  exact PresE.bind (PresE.lift PI.pres) (fun cptrs => epf_mapME (fun cptr => by epie) cptrs)
+
+/-- **`hL`**: the lookup phase keeps the retype gate and the current thread. -/
+theorem epf_lookupPhase_gate (thread : ObjRef) (cptr : CapRef) (info : MessageInfo) {σ : State Unit}
+    (hG : epk_Gate σ) {x : Except Fault EpkLook × State Unit}
+    (hx : x ∈ (ExceptT.run (epk_lookupPhase thread cptr info) σ).1) :
+    epk_Gate x.2 ∧ x.2.curThread = σ.curThread := by
+  obtain ⟨h1, h2⟩ := epf_lookupPhase_K thread cptr info σ x hx
+  exact ⟨fun tcb h => hG tcb (by rw [h1, h2] at h; exact h), h2⟩
+
 end
 
 end Fl4ProofsA64.P3.Sched
