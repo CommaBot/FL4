@@ -76,7 +76,7 @@ theorem BufCw.bufOK {s : S} {buf : U64} (hH : HeapOK H) (hb : BufIn H OS buf) (h
 /-! ## The steps -/
 
 /-- A register of a thread keeps the VCPU frame. -/
-theorem XJX.regVK {s0 s1 s2 : S} (I : DelIn st ar H Cs OS Vc Uq Pt K Ty S0) (vk : VKeep st H.tcbs Vc S0 s1)
+theorem XJX.regVK {s0 s1 : S} (I : DelIn st ar H Cs OS Vc Uq Pt K Ty S0) (vk : VKeep st H.tcbs Vc S0 s1)
     (h : XJX st H Cs OS ia ie Ac ∅ s0 s1) {t r v : U64} (ht : t ∈ H.tcbs) (hr : r.val < 384) :
     obj.Tcb.set_reg st t s1 r v ⦃ s2 => VKeep st H.tcbs Vc s1 s2 ⦄ :=
   WP.spec_mono (obj.Tcb.set_reg.dfX (c := L.curW s1) (Ko := ∅) (v := v) (LvC.of_blkX h.blk) ht hr)
@@ -265,8 +265,10 @@ theorem ipc.transfer_caps_loop.xjV {s0 s : S} (hc0 : 0#u64 ∈ Cs) (hW : WinOK H
         S1.keep fun z hz => k2.capA hz, sd1.trans (XSd.ofK I sd1.1 vk2 k2), hdi1, by omega⟩
   · exact ⟨⟨h, XC.refl s, xv⟩, hD, fun _ _ _ => rfl, XferSlots.refl s, x0, hDI⟩
 
+variable (st) in
 /-- The normal transfer's copy-phase invariant with the sidecar. -/
-local notation "XKV" => fun s s2 : S => (XKoQ st H Cs OS ia ie Ac ∅ s s2 ∧ XV st H OS Vc s s2) ∧ XSd st H OS Vc S0 s2
+abbrev XKV (H : Heap) (Cs OS Vc : Set U64) (ia ie : Nat) (Ac : Set U64) (S0 s s2 : S) : Prop :=
+  (XKoQ st H Cs OS ia ie Ac ∅ s s2 ∧ XV st H OS Vc s s2) ∧ XSd st H OS Vc S0 s2
 
 set_option maxHeartbeats 8000000 in
 /-- **`do_normal_transfer` with the carry, the slot fact and the sidecar** (MdbXferQ's `xjS` with `XSd`). -/
@@ -284,16 +286,16 @@ theorem ipc.do_normal_transfer.xjV {Rp Nt : Set U64} {s : S} (hc0 : 0#u64 ∈ Cs
   have hH := I.del.heap
   have hO := I.del.os
   have hTp : TcbPlaced H.tcbs := h.blk.1.choose_spec.choose_spec.tcbs
-  have hR : ∀ s2 r v, XKV s s2 → r.val < 384 →
-      obj.Tcb.set_reg st rcv s2 r v ⦃ s3 => XKV s s3 ⦄ :=
+  have hR : ∀ s2 r v, XKV st H Cs OS Vc ia ie Ac S0 s s2 → r.val < 384 →
+      obj.Tcb.set_reg st rcv s2 r v ⦃ s3 => XKV st H Cs OS Vc ia ie Ac S0 s s3 ⦄ :=
     fun s2 _ _ ⟨⟨h2, x2⟩, d2⟩ hr' => by
       have hvr2 : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s2) Pt' := by rw [h2.2.1]; exact hvr
       exact WP.spec_mono (WP.spec_and (XJX.regT (Vc := Vc) hH hO hc0 h2.1.1 hvr2 hr hr')
         (XJX.regVK I d2.1 h2.1.1 hr hr'))
         fun _ ⟨⟨h3, k3, t3, a3⟩, vk3⟩ => ⟨⟨⟨⟨h3, OSKeep.trans' h2.1.2 k3⟩, h2.2.trans t3⟩, x2.trans (XV.keep a3 k3)⟩,
           d2.trans (XSd.ofK I d2.1 vk3 k3)⟩
-  have hB : rb ≠ 0#u64 → ∀ s2 j v, XKV s s2 → j.val < 128 →
-      msg.buf_set st s2 rb j v ⦃ s3 => XKV s s3 ⦄ :=
+  have hB : rb ≠ 0#u64 → ∀ s2 j v, XKV st H Cs OS Vc ia ie Ac S0 s s2 → j.val < 128 →
+      msg.buf_set st s2 rb j v ⦃ s3 => XKV st H Cs OS Vc ia ie Ac S0 s s3 ⦄ :=
     fun h0 s2 _ _ ⟨⟨h2, x2⟩, d2⟩ hj => by
       have hvr2 : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s2) Pt' := by rw [h2.2.1]; exact hvr
       have hks2 : HeapKsOff H (L.ksb s2) := by rw [h2.2.1]; exact hks
@@ -314,7 +316,7 @@ theorem ipc.do_normal_transfer.xjV {Rp Nt : Set U64} {s : S} (hc0 : 0#u64 ∈ Cs
       · exact (WP.spec_ok _).2 fun x hx h0 => (hr' e rfl x hx h0).1
       · exact (WP.spec_ok _).2 fun x hx h0 => absurd (by simpa [ipc.NO_EXTRA_CAPS] using hx) h0
     · exact (WP.spec_ok _).2 fun x hx h0 => absurd (by simpa [ipc.NO_EXTRA_CAPS] using hx) h0
-  refine WP.spec_bind (msg.copy_mrs.gx (I := XKV s) (snd := snd) (sb := sb) (n := tag.length)
+  refine WP.spec_bind (msg.copy_mrs.gx (I := XKV st H Cs OS Vc ia ie Ac S0 s) (snd := snd) (sb := sb) (n := tag.length)
     ⟨⟨⟨⟨h, OSKeep.rfl' _⟩, TabKeep.refl s⟩, XV.refl s⟩, x0⟩ hR hB) ?_
   rintro ⟨n, s1⟩ ⟨⟨⟨⟨h1, k1⟩, t1⟩, x1⟩, sd1⟩
   try simp only [WP.uncurry'_pair]
