@@ -168,6 +168,27 @@ theorem epd_fl4DataToObjType (type : Data) (h : epd_TypeOff type) :
   · exact absurd (by simpa [ExtAObjectType.num] using b) h14
   · exact epd_dataToObjType type ⟨h0, h12, h13, h14⟩
 
+theorem epd_decodeUntyped (label : Data) (args : List Data) (slot : CslotPtr) (cap : Cap) (excaps : List Cap)
+    (h : epd_TypeOff (the args[0]?)) :
+    HE epr_OffInv (fl4DecodeUntypedInvocation (Z := Unit) label args slot cap excaps) := by
+  unfold fl4DecodeUntypedInvocation decodeUntypedInvocationWith
+  hs; hs; hs; hs
+  refine HE.bind (epd_fl4DataToObjType _ h) (fun newType hnt => ?_)
+  repeat hs
+  rename_i r _
+  obtain ⟨ptr, isDev⟩ := r
+  dsimp only
+  hs
+  exact HE.pure (Q := epr_OffInv) (fun _ _ _ _ _ _ _ _ e => by cases e; exact hnt)
+
+theorem epd_decodeUntypedVirt (label : Data) (args : List Data) (slot : CslotPtr) (cap : Cap) (excaps : List Cap)
+    (h : epd_TypeOff (the args[0]?)) :
+    HE epr_OffInv (fl4DecodeUntypedInvocationVirt (Z := Unit) label args slot cap excaps) := by
+  unfold fl4DecodeUntypedInvocationVirt
+  split_ifs
+  · exact HE.throw _
+  · exact epd_decodeUntyped label args slot cap excaps h
+
 end
 
 end Fl4ProofsA64.P3.Sched
