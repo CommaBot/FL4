@@ -4,7 +4,9 @@ P1 (aarch64, A64-P1 entry composition, Wave 13 slot 1, stage 1c): **`syscall.sys
 `handle_yield` ends in the Reply-walk post `RpPost` (S1aCYield), which lacks `VKeep`, so `DelIn` cannot be rebuilt from it. Here the walk is redone with
 the bundle `SW` (`RpW ∧ OSKeep ∧ VKeep`, `SW.dmd0` per `DMD` step) on the `can_timeout_fault = false` path of `charge_budget` (the one `Yield` takes, so
 `end_timeslice` is its append / postpone block):
-* `sched.end_timeslice.sw`, `sched.charge_budget.sw` (S1aCBudget's `charge_budget.rpwC` body), `syscall.handle_yield.sw` (S1aCYield's `handle_yield.rpw` body);
+* `sched.end_timeslice.dmdFld`, `sched.charge_budget.dmdFld` (S1aCBudget's `charge_budget.rpwC` body): the one walk, posting a `DMD 0` step, the
+  invariants, and the frame of every TCB field outside the scheduler links (`sched.append.fld` for `tcbSchedAppend`);
+* `sched.end_timeslice.sw`, `sched.charge_budget.sw` (their `SW` forms, by `SW.dmd0`), `syscall.handle_yield.sw` (S1aCYield's `handle_yield.rpw` body);
 * `syscall.syscall.yield.chain` (`FAULT_IP` write, `TRAP_SYSCALLS` clear, `budget_ok.chainD`, `handle_yield.sw`, `S1aChainD.ofRpWV` with `IrqN.ofK`,
   `finish.chain`) and `.ent`.
 Named premises: [P] `P0.ArchTotal`; per-run nested `⦃ ⦄` facts about the states this very run reaches (as `S1aEntrySysRecvA`); `.ent` additionally [S] the run
@@ -25,14 +27,31 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
 local notation "wa" => core.num.U64.wrapping_add
 local notation "BK" s => BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s
 
+/-- **`tcbSchedAppend` keeps every TCB field outside the scheduler links.** -/
+theorem sched.append.fld {T Ω X : Set U64} {Q : U64 → U64 → List U64} {R : U64 → List U64} (s : S) (t : obj.Tcb)
+    (h : SchedQueuesInvX st T Cs Ω H X s Q R) (ht : t ∈ T) {F : U64} (hF : F.val < 4096) (hF8 : F.val % 8 = 0)
+    (hFl : F.val ≠ 3480 ∧ F.val ≠ 3488 ∧ F.val ≠ 3496 ∧ F.val ≠ 3504) (hFq : F.val ≠ 3592) :
+    sched.append st s t ⦃ s' => ∀ y ∈ T, L.mem s' (wa y F) = L.mem s (wa y F) ⦄ := by
+  have hc := h.aff t ht
+  have hp := h.prio t ht
+  refine WP.spec_mono (sched.append.foot s t _ h.tcbs ht hp (h.nodes _ hc) (h.nodes _ h.cur)
+    ((h.ready _ hc).1.rel _ hp) (fun h0 => h.notQ ht h0 hc hp)) fun s1 hh => ?_
+  have hW : ∀ w ∈ t :: Q (L.mem s (affA t)) (L.mem s (prioA t)), w ∈ T := by
+    intro w hw; rcases List.mem_cons.1 hw with rfl | hw
+    · exact ht
+    · exact h.memT hc hp hw
+  exact fun y hy => field_qfoot h.tcbs hW (h.nodes _ hc) (h.nodes _ h.cur) ht hh.1 hy hF hF8 hFl (fun _ => hFq)
+
 set_option maxHeartbeats 8000000 in
-/-- **`end_timeslice` without a timeout fault, from a walk-bundle state** (the append / postpone block as a `DMD 0` step). -/
-theorem sched.end_timeslice.sw (hA : P0.ArchTotal ar) {s0 s : S} (a : A)
-    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0) (W : SW st H Cs OS Vc ia ie Ac s0 s)
-    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s0 extra slot)
-    (hks : HeapKsOff H (L.ksb s0)) (hc : CurOK st H.tcbs s) :
-    sched.end_timeslice st ar s a false ⦃ s' _ => SW st H Cs OS Vc ia ie Ac s0 s' ⦄ := by
-  have h0 := W.1.sys.ly.h0
+/-- **`end_timeslice` without a timeout fault**: a `DMD 0` step that keeps the invariants and every TCB field outside the scheduler links. -/
+theorem sched.end_timeslice.dmdFld (hA : P0.ArchTotal ar) {s : S} (a : A) (h : BK s) (h0 : H 0#u64 = none)
+    (Y : SymL st H Cs s) (VR : ValidReplies st H s) (hc : CurOK st H.tcbs s)
+    {F : U64} (hF : F.val < 4096) (hF8 : F.val % 8 = 0)
+    (hFl : F.val ≠ 3480 ∧ F.val ≠ 3488 ∧ F.val ≠ 3496 ∧ F.val ≠ 3504) (hFq : F.val ≠ 3592) :
+    sched.end_timeslice st ar s a false ⦃ s' _ => DMD st H Cs 0#u64 s s' ∧ (BK s') ∧
+      ∀ y ∈ H.tcbs, L.mem s' (wa y F) = L.mem s (wa y F) ⦄ := by
+  obtain ⟨⟨Q, R, q⟩, -, hX, -, hSg⟩ := id h
+  have hcT : L.curW s ∈ H.tcbs := q.curT
   have E : (do
       let b ← sporadic.ready st s (L.cscW s)
       if b = true then do
@@ -40,11 +59,26 @@ theorem sched.end_timeslice.sw (hA : P0.ArchTotal ar) {s0 s : S} (a : A)
         if b1 = true then do let s1 ← sched.append st s (L.curW s); ok (s1, a)
         else do let s1 ← sched.postpone st s (L.cscW s); ok (s1, a)
       else do let s1 ← sched.postpone st s (L.cscW s); ok (s1, a)) ⦃ s' _ =>
-        SW st H Cs OS Vc ia ie Ac s0 s' ⦄ :=
-    WP.spec_mono (end_suff.dmd hA 0#u64 a W.1.blk h0 W.1.sym W.1.sys.vr hc) fun r d => by
-      obtain ⟨s', a'⟩ := r
-      simp only [WP.uncurry'_pair] at d ⊢
-      exact SW.dmd0 I Pz.core0 hks W d.1 d.2
+        ∀ y ∈ H.tcbs, L.mem s' (wa y F) = L.mem s (wa y F) ⦄ := by
+    obtain ⟨hSc, htc, hcore⟩ := hX.2.2.bound (L.curW s) hcT hc.bnd
+    rw [← hc.csc] at hSc htc hcore
+    have hco : OutsideObjs st H.tcbs Cs s (scCoreA (L.cscW s)) :=
+      q.omega _ ((objs_omega hX.1 hSg.sub).2 _ hSc).2.1
+    have P : (do let s1 ← sched.postpone st s (L.cscW s); ok (s1, a)) ⦃ s' _ =>
+        ∀ y ∈ H.tcbs, L.mem s' (wa y F) = L.mem s (wa y F) ⦄ :=
+      WP.spec_bind (sched.postpone.fld s _ Q R q (by rw [htc]; exact hcT) (by rw [htc]; exact hc.rel) hco hcore
+        hF hF8 hFl hFq) fun s1 f1 => by simp only [WP.spec_ok, WP.uncurry'_pair]; exact f1
+    have Ap : (do let s1 ← sched.append st s (L.curW s); ok (s1, a)) ⦃ s' _ =>
+        ∀ y ∈ H.tcbs, L.mem s' (wa y F) = L.mem s (wa y F) ⦄ :=
+      WP.spec_bind (sched.append.fld s _ q hcT hF hF8 hFl hFq) fun s1 f1 => by
+        simp only [WP.spec_ok, WP.uncurry'_pair]; exact f1
+    step with sporadic.ready.spec as ⟨b⟩
+    split
+    · step with sporadic.sufficient.ok (st := st) hA as ⟨b1⟩
+      split
+      · exact Ap
+      · exact P
+    · exact P
   unfold sched.end_timeslice
   step with sched.cur_sc.spec as ⟨sc, sc_post⟩
   step with sched.cur_thread.spec as ⟨ct, ct_post⟩
@@ -58,30 +92,39 @@ theorem sched.end_timeslice.sw (hA : P0.ArchTotal ar) {s0 s : S} (a : A)
     · exact P0.faults.valid_timeout_handler.p0 st s _ L.total
     · simp
   simp only [Bool.false_eq_true, if_false]
-  exact E
+  refine WP.spec_mono (WP.spec_and (end_suff.dmd hA 0#u64 a h h0 Y VR hc) E) fun r h => ?_
+  obtain ⟨s', a'⟩ := r
+  simp only [WP.uncurry'_pair] at h ⊢
+  exact ⟨h.1.1, h.1.2, h.2⟩
+
+/-- **`end_timeslice` without a timeout fault, from a walk-bundle state** (the append / postpone block as a `DMD 0` step). -/
+theorem sched.end_timeslice.sw (hA : P0.ArchTotal ar) {s0 s : S} (a : A)
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0) (W : SW st H Cs OS Vc ia ie Ac s0 s)
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s0 extra slot)
+    (hks : HeapKsOff H (L.ksb s0)) (hc : CurOK st H.tcbs s) :
+    sched.end_timeslice st ar s a false ⦃ s' _ => SW st H Cs OS Vc ia ie Ac s0 s' ⦄ :=
+  WP.spec_mono (sched.end_timeslice.dmdFld hA a W.1.blk W.1.sys.ly.h0 W.1.sym W.1.sys.vr hc
+    (F := 3328#u64) (by simp) (by simp) (by simp) (by simp)) fun r h => by
+    obtain ⟨s', a'⟩ := r
+    simp only [WP.uncurry'_pair] at h ⊢
+    exact SW.dmd0 I Pz.core0 hks W h.1 h.2.1
 
 set_option maxHeartbeats 16000000 in
-/-- **`charge_budget` without a timeout fault, to the walk bundle** (S1aCBudget's `charge_budget.rpwC` with `SW`). -/
-theorem sched.charge_budget.sw (hA : P0.ArchTotal ar) {s : S}
-    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (a : A) (used : U64)
-    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s)
-    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (h : BK s)
-    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (hks : HeapKsOff H (L.ksb s))
+/-- **`charge_budget` without a timeout fault**: a `DMD 0` step that keeps the invariants and every TCB field outside the scheduler links. -/
+theorem sched.charge_budget.dmdFld (hA : P0.ArchTotal ar) {s : S} (a : A) (used : U64) (h : BK s) (h0 : H 0#u64 = none)
+    (Y : SymL st H Cs s) (VR : ValidReplies st H s)
     (hcsc : Runnable (L.mem s (stA (L.curW s))) →
       L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
     (hna : L.actionW s ≠ L.curW s) (hcA : L.cscW s ∈ Ac)
-    (hcb : Runnable (L.mem s (stA (L.curW s))) → CanBlock st H.tcbs Ac s (L.curW s))
-    (hRV : RunVcpuInv st H.tcbs s) :
-    sched.charge_budget st ar s a used false ⦃ s' _ => SW st H Cs OS Vc ia ie Ac s s' ⦄ := by
-  have h0 := B.ly.h0
+    {F : U64} (hF : F.val < 4096) (hF8 : F.val % 8 = 0)
+    (hFl : F.val ≠ 3480 ∧ F.val ≠ 3488 ∧ F.val ≠ 3496 ∧ F.val ≠ 3504) (hFq : F.val ≠ 3592) :
+    sched.charge_budget st ar s a used false ⦃ s' _ => DMD st H Cs 0#u64 s s' ∧ (BK s') ∧
+      ∀ y ∈ H.tcbs, L.mem s' (wa y F) = L.mem s (wa y F) ⦄ := by
   obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id h
   have hcS : L.cscW s ∈ H.scs := hX.2.2.cur
   have hcT0 : L.curW s ∈ H.tcbs := q.curT
   have hW : RefillsWF st s (L.cscW s) (H.scBits (L.cscW s)) := hS.wf hcS hcA
   obtain ⟨hP, hz⟩ := hX.1.sc _ hcS
-  have R0 : SW st H Cs OS Vc ia ie Ac s s := SW.start B Y h
-  have dK : ∀ {s1 s2 : S}, SW st H Cs OS Vc ia ie Ac s s1 → DMD st H Cs 0#u64 s1 s2 → (BK s2) →
-      SW st H Cs OS Vc ia ie Ac s s2 := fun W d b => SW.dmd0 I Pz.core0 hks W d b
   unfold sched.charge_budget
   step with sched.cur_sc.spec as ⟨sc, sc_post⟩
   have e1 : sc = L.cscW s := sc_post
@@ -139,7 +182,7 @@ theorem sched.charge_budget.sw (hA : P0.ArchTotal ar) {s : S}
   obtain ⟨-, h128, -⟩ := sc_lo hP hz
   have inC : InSC (L.cscW s) (H.scBits (L.cscW s)) (core.num.U64.wrapping_add (L.cscW s) layout.sc.CONSUMED) :=
     ⟨by rw [hv]; simp, by rw [hv]; simp [layout.sc.CONSUMED]; omega⟩
-  have d2 : DMD st H Cs 0#u64 s s2 := DMD.ofNSc h h0 Y B.vr (w2.mono fun b hb => by
+  have d2 : DMD st H Cs 0#u64 s s2 := DMD.ofNSc h h0 Y VR (w2.mono fun b hb => by
     rcases hb with hr | e
     · have hv80 := hr.1
       exact NScW.ofSC hcS hP hz hr.inSC ⟨by omega, by omega, by omega, by omega, fun e => absurd e (by omega)⟩
@@ -147,14 +190,12 @@ theorem sched.charge_budget.sw (hA : P0.ArchTotal ar) {s : S}
       exact NScW.ofSCo hcS hP hz (by simp [layout.sc.CONSUMED])
         ⟨by simp [layout.sc.CONSUMED], by simp [layout.sc.CONSUMED], by simp [layout.sc.CONSUMED],
           by simp [layout.sc.CONSUMED], fun e => absurd e (by simp [layout.sc.CONSUMED])⟩)
-  have R2 := dK R0 d2 b2
-  have rv2 : ∀ y ∈ H.tcbs, L.mem s2 (runVcpuA y) = L.mem s (runVcpuA y) := fun y hy =>
-    w2.mem_eq (field_aligned (K := 3672#u64) (q.tcbs y hy) (by simp) (by simp)) fun hb => by
-      have hal := field_aligned (K := 3672#u64) (q.tcbs y hy) (by simp) (by simp)
+  have fr2 : ∀ y ∈ H.tcbs, L.mem s2 (wa y F) = L.mem s (wa y F) := fun y hy =>
+    w2.mem_eq (field_aligned (q.tcbs y hy) hF hF8) fun hb => by
+      have hal := field_aligned (q.tcbs y hy) hF hF8
       rcases hb with hr | e
-      · exact out_ne_field (q.omega _ (hX.1.scW _ hcS _ hal hr.inSC)) hy (q.tcbs y hy) (K := 3672#u64) (by simp) rfl
-      · exact out_ne_field (q.omega _ (hX.1.scW _ hcS _ hal (by rw [show wa y 3672#u64 = _ from e]; exact inC))) hy (q.tcbs y hy) (K := 3672#u64)
-          (by simp) rfl
+      · exact out_ne_field (q.omega _ (hX.1.scW _ hcS _ hal hr.inSC)) hy (q.tcbs y hy) hF rfl
+      · exact out_ne_field (q.omega _ (hX.1.scW _ hcS _ hal (by rw [e]; exact inC))) hy (q.tcbs y hy) hF rfl
   -- the node's `CONSUMED`
   step with sched.set_consumed.spec as ⟨s3, s3_post⟩
   rw [show L.nodeA s2 layout.node.CONSUMED = L.nodeAt s2 (L.cpu s2) layout.node.CONSUMED from rfl] at s3_post
@@ -179,17 +220,13 @@ theorem sched.charge_budget.sw (hA : P0.ArchTotal ar) {s : S}
         out_ne_node (h2.omega _ c4) h2.cur hN2 (by rw [hco]; omega),
         out_ne_node (h2.omega _ c5) h2.cur hN2 (by rw [hco]; omega)⟩
   have d3 : DMD st H Cs 0#u64 s2 (L.wr s2 (L.nodeAt s2 (L.cpu s2) layout.node.CONSUMED) 0#u64) :=
-    nodew_dmd b2 h0 R2.1.sym R2.1.sys.vr h2.cur (by rw [hco]; omega) (by rw [hco]) (by rw [hco]; omega)
+    nodew_dmd b2 h0 d2.sym d2.vr h2.cur (by rw [hco]; omega) (by rw [hco]) (by rw [hco]; omega)
       (fun _ => by rw [hco]; omega)
-  have rv3 : ∀ y ∈ H.tcbs, L.mem (L.wr s2 (L.nodeAt s2 (L.cpu s2) layout.node.CONSUMED) 0#u64) (runVcpuA y) =
-      L.mem s2 (runVcpuA y) := fun y hy =>
-    L.mem_wr_ne (nodeAt_aligned hN2 (by rw [hco]; omega) (by rw [hco]))
-      (field_aligned (K := 3672#u64) (h2.tcbs y hy) (by simp) (by simp))
-      (fun e => node_ne_field hN2 (by rw [hco]; omega) hy (h2.tcbs y hy) (K := 3672#u64) (by simp)
-        (UScalar.eq_of_val_eq e))
-  rw [← s3_post] at h3 hB3 hX3 hSg3 ea3 ec3 ecs3 f3 hS3 d3 rv3
+  have fr3 : ∀ y ∈ H.tcbs, L.mem (L.wr s2 (L.nodeAt s2 (L.cpu s2) layout.node.CONSUMED) 0#u64) (wa y F) =
+      L.mem s (wa y F) := fun y hy =>
+    (field_wr_node h2 h2.cur (by rw [hco]; omega) (by rw [hco]) hy hF hF8).trans (fr2 y hy)
+  rw [← s3_post] at h3 hB3 hX3 hSg3 ea3 ec3 ecs3 f3 hS3 d3 fr3
   have b3 : BK s3 := ⟨⟨Q, R, h3⟩, hB3, hX3, hS3, hSg3⟩
-  have R3 := dK R2 d3 b3
   step with sched.cur_thread.spec as ⟨ct, ct_post⟩
   have e2 : ct = L.curW s3 := ct_post
   subst e2
@@ -205,38 +242,51 @@ theorem sched.charge_budget.sw (hA : P0.ArchTotal ar) {s : S}
       have e := hrun
       rw [ec3, ec2, est] at e
       exact e
-    have hc : CurOK st H.tcbs s3 := ⟨hrun, hbd, hrl, by
-      rw [ecs3, ecs2, esc]; exact hcsc hrunS (by rw [← esc]; exact hbd), by rw [ea3, ea2, ec3, ec2]; exact hna, hrm⟩
-    have hcb := hcb hrunS
-    have eq' : L.mem s3 (inqA (L.curW s)) = L.mem s (inqA (L.curW s)) := (f3 _ hcT).2.2.trans (f2 _ hcT).2.2
-    have esa : L.mem s3 (scA (L.curW s)) = L.mem s (scA (L.curW s)) := (f3 _ hcT).1.trans (f2 _ hcT).1
-    have hcb3 : CanBlock st H.tcbs Ac s3 (L.curW s3) := by
-      rw [ec3, ec2]
-      exact ⟨hcb.mem, by rw [est]; exact hcb.nb, by rw [est]; exact hcb.nrp, by rw [eq']; exact hcb.nq,
-        by rw [eq']; exact hcb.nr, by rw [ea3, ea2]; exact hcb.na, by rw [d3.idle, d2.idle]; exact hcb.ni,
-        by rw [esa]; exact hcb.ac⟩
-    have hRV3 : RunVcpuInv st H.tcbs s3 :=
-      hRV.keep (fun y hy => (f3 y hy).2.1.trans (f2 y hy).2.1) fun y hy => (rv3 y hy).trans (rv2 y hy)
-    refine WP.spec_bind (sched.end_timeslice.sw hA a I R3 Pz hks hc) ?_
+    have hc : CurOK st H.tcbs s3 :=
+      { run := hrun, bnd := hbd, rel := hrl, rmx := hrm
+        csc := by rw [ecs3, ecs2, esc]; exact hcsc hrunS (by rw [← esc]; exact hbd)
+        act := by rw [ea3, ea2, ec3, ec2]; exact hna }
+    refine WP.spec_bind (sched.end_timeslice.dmdFld hA a b3 h0 d3.sym d3.vr hc hF hF8 hFl hFq) ?_
     rintro ⟨s4, a1⟩ P4
     simp only [WP.uncurry'_pair] at P4
     try simp only [WP.uncurry'_pair]
-    obtain ⟨⟨Q4, R4, h4⟩, hB4, hX4, hS4, hSg4⟩ := id P4.1.blk
-    refine WP.spec_bind (WP.spec_and (sched.reschedule_required.sch s4 Q4 R4 h4 hB4 hSg4)
-      (K8.sched.reschedule_required.kw8 (Sg := H.frame) (Scs := H.scs) (Z := H.scBits) (Es := ∅) s4 h4)) ?_
-    rintro s5 ⟨⟨p5, -, -, -⟩, f5⟩
-    obtain ⟨b5, -, d5⟩ := qstep 0#u64 P4.1.blk h0 P4.1.sym P4.1.sys.vr p5 f5
-    have P5 := SW.dmd0 I Pz.core0 hks P4 d5 b5
+    obtain ⟨d4, b4, fr4⟩ := P4
+    obtain ⟨⟨Q4, R4, h4⟩, hB4, hX4, hS4, hSg4⟩ := id b4
+    refine WP.spec_bind (WP.spec_and (WP.spec_and (sched.reschedule_required.sch s4 Q4 R4 h4 hB4 hSg4)
+      (K8.sched.reschedule_required.kw8 (Sg := H.frame) (Scs := H.scs) (Z := H.scBits) (Es := ∅) s4 h4))
+      (sched.reschedule_required.fldX s4 Q4 R4 h4 hB4 hSg4 hF hF8 hFl hFq)) ?_
+    rintro s5 ⟨⟨⟨p5, -, -, -⟩, f5⟩, fr5⟩
+    obtain ⟨b5, -, d5⟩ := qstep 0#u64 b4 h0 d4.sym d4.vr p5 f5
     obtain ⟨⟨Q5, R5, h5⟩, hB5, hX5, hS5, hSg5⟩ := id b5
     refine WP.spec_bind (sched.set_reprogram.spec s5) fun s6 e6 => ?_
     subst e6
     have rp : layout.node.REPROGRAM.val = 56 := by simp [layout.node.REPROGRAM]
     obtain ⟨b6, -⟩ := node_any_blk b5 h5.cur (by rw [rp]; unfold LowFree; omega) (by rw [rp]; omega) (by rw [rp]; omega)
-    have d6 := nodew_dmd (p := 0#u64) (v := 1#u64) b5 h0 P5.1.sym P5.1.sys.vr h5.cur (o := layout.node.REPROGRAM)
+    have d6 := nodew_dmd (p := 0#u64) (v := 1#u64) b5 h0 d5.sym d5.vr h5.cur (o := layout.node.REPROGRAM)
       (by rw [rp]; omega) (by rw [rp]) (by rw [rp]; omega) (fun _ => by rw [rp]; omega)
-    exact (WP.spec_ok _).2 (SW.dmd0 I Pz.core0 hks P5 d6 b6)
+    refine (WP.spec_ok _).2 ⟨(((d2.trans d3).trans d4).trans d5).trans d6, b6, fun y hy => ?_⟩
+    exact (field_wr_node h5 h5.cur (by rw [rp]; omega) (by rw [rp]) hy hF hF8).trans
+      ((fr5 y hy).trans ((fr4 y hy).trans (fr3 y hy)))
   · simp only [WP.spec_ok, WP.uncurry'_pair]
-    exact R3
+    exact ⟨d2.trans d3, b3, fr3⟩
+
+/-- **`charge_budget` without a timeout fault, to the walk bundle** (S1aCBudget's `charge_budget.rpwC` with `SW`). -/
+theorem sched.charge_budget.sw (hA : P0.ArchTotal ar) {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (a : A) (used : U64)
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s)
+    (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (h : BK s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (hks : HeapKsOff H (L.ksb s))
+    (hcsc : Runnable (L.mem s (stA (L.curW s))) →
+      L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
+    (hna : L.actionW s ≠ L.curW s) (hcA : L.cscW s ∈ Ac)
+    (hcb : Runnable (L.mem s (stA (L.curW s))) → CanBlock st H.tcbs Ac s (L.curW s))
+    (hRV : RunVcpuInv st H.tcbs s) :
+    sched.charge_budget st ar s a used false ⦃ s' _ => SW st H Cs OS Vc ia ie Ac s s' ⦄ :=
+  WP.spec_mono (sched.charge_budget.dmdFld hA a used h B.ly.h0 Y B.vr hcsc hna hcA
+    (F := 3328#u64) (by simp) (by simp) (by simp) (by simp)) fun r f => by
+    obtain ⟨s', a'⟩ := r
+    simp only [WP.uncurry'_pair] at f ⊢
+    exact SW.dmd0 I Pz.core0 hks (SW.start B Y h) f.1 f.2.1
 
 set_option maxHeartbeats 8000000 in
 /-- **`Yield` to the walk bundle** (S1aCYield's `handle_yield.rpw` with `SW`). -/
