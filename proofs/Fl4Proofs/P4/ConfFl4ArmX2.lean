@@ -97,6 +97,89 @@ theorem xc4fl_handle_quiet [X86HwP] {aag : PASX L} {l : L} {rep calling blocking
     obtain ⟨x, hk, hsc, hbuf⟩ := hT s1 g1
     exact ⟨x, by rw [xc4fl_quiet_kheap hqi p1]; exact hk, hsc, hbuf⟩
 
+theorem xc4fl_dec_pml4Flush {aag : PASX L} {l : L} {s t : State DetExt} (hp : PasRefined aag s) (hI : ReadsEquivX aag s t)
+    (hA : AffectsEquivX aag l s t) {fp : Bool} {label : Data} (hl : dataToNat label = fl4Pml4FlushLabel) (p : ObjRef) (m : Option Asid)
+    (ha : ∀ a, m = some a → aag.asidAbs a = aag.subject) (args : List Data) (cptr : CapRef) (slot : CslotPtr) :
+    NdSimE (fl4DecodeInvocation fp label args cptr slot (.archObjectCap (.pml4Cap p m)) [] none : SEMonad DetExt Fl4Invocation) s t := by
+  unfold fl4DecodeInvocation
+  dsimp only
+  unfold fl4ArchDecodeInvocation
+  dsimp only
+  rw [if_pos hl]
+  exact xc4fl_liftME_sim (xc4fl_liftME_sim (decodePml4Flush_sim aag l hp hI hA p m ha))
+
+theorem xc4fl_shape_pml4Flush {fp : Bool} {label : Data} (hl : dataToNat label = fl4Pml4FlushLabel) (p : ObjRef) (m : Option Asid)
+    (args : List Data) (cptr : CapRef) (slot : CslotPtr) (σ : State DetExt) {y : Except SyscallError Fl4Invocation × State DetExt}
+    (hy : y ∈ ((fl4DecodeInvocation fp label args cptr slot (.archObjectCap (.pml4Cap p m)) [] none : SEMonad DetExt Fl4Invocation) σ).1)
+    {oper : Fl4Invocation} (ho : y.1 = Except.ok oper) : ∃ i, oper = .invokeArchObject (.pml4Flush i) := by
+  unfold fl4DecodeInvocation at hy
+  dsimp only at hy
+  unfold fl4ArchDecodeInvocation at hy
+  dsimp only at hy
+  rw [if_pos hl] at hy
+  obtain ⟨z, hz, rfl⟩ := (xc4fl_liftME_mem _ _ σ y).mp hy
+  obtain ⟨w, hw, rfl⟩ := (xc4fl_liftME_mem _ _ σ z).mp hz
+  obtain ⟨wr, ws⟩ := w
+  cases wr with
+  | ok c =>
+    simp only [Except.map] at ho
+    exact ⟨c, (Except.ok.inj ho).symm⟩
+  | error er =>
+    simp only [Except.map] at ho
+    cases ho
+
+theorem xc4fl_flush_kheap {b c d : Bool} {i : Fl4Pml4Invocation} {s1 s2 : State DetExt} {reply : List Data}
+    (p1 : (Except.ok reply, s2) ∈ ((fl4PerformInvocation b c d (.invokeArchObject (.pml4Flush i)) : PMonad DetExt (List Data)) s1).1) :
+    s2.kheap = s1.kheap := by
+  obtain ⟨a, sa, ha, e⟩ := liftE_mem p1
+  obtain ⟨-, e2⟩ := Prod.mk.inj e
+  cases i with
+  | flush p asid =>
+    obtain ⟨⟨u, s3⟩, h1, h2⟩ := bind_mem ha
+    have k := (doMachineOp_kheap (σ := s1) (x := (u, s3)) h1).1
+    obtain ⟨-, es⟩ := Prod.mk.inj (pure_mem h2)
+    rw [e2, es]
+    exact k
+
+/-- **`X64PML4Flush` through `fl4HandleInvocationR`.** -/
+theorem xc4fl_handle_pml4Flush [X86HwP] {aag : PASX L} {l : L} {rep calling blocking canDonate firstPhase : Bool} {cptr : CapRef}
+    {s t : State DetExt} (hI : ReadsEquivX aag s t) (hA : AffectsEquivX aag l s t)
+    (front : FrontPreX aag s.curThread s) (refT : PasRefined aag t)
+    (reply : calling = true → RfkPreX s.curThread s ∧ RfkPreX s.curThread t) (tail : TailOkX aag calling s.curThread s)
+    (fault : ∀ info, (info, s) ∈ ((getMessageInfo s.curThread : SMonad DetExt MessageInfo) s).1 →
+      ∀ f, (Except.error f, s) ∈ ((frontX s.curThread cptr info : FMonad DetExt _) s).1 →
+        FaultArmPreX aag blocking s.curThread f s t)
+    (hcap : ∀ info, (info, s) ∈ ((getMessageInfo s.curThread : SMonad DetExt MessageInfo) s).1 →
+      ∀ slot cap, (Except.ok (cap, slot), s) ∈ ((lookupCapAndSlot s.curThread cptr : LFMonad DetExt (Cap × CslotPtr)) s).1 →
+        ∃ p m, cap = .archObjectCap (.pml4Cap p m) ∧ dataToNat info.miLabel = fl4Pml4FlushLabel ∧
+          ∀ a, m = some a → aag.asidAbs a = aag.subject)
+    (hT : ∀ s1, ((), s1) ∈ ((setThreadState s.curThread .restart : SMonad DetExt Unit) s).1 → TailOkX aag calling s.curThread s1) :
+    ERun aag l (fl4HandleInvocationR rep calling blocking canDonate firstPhase cptr : PMonad DetExt Unit) s t := by
+  refine xc4fl_handle_rr hI hA
+    { front := front, refT := refT, reply := reply, tail := tail, fault := fault, dec := ?_, perf := ?_ }
+  · intro info hm slot cap hlk
+    obtain ⟨p, m, rfl, hl, ha⟩ := hcap info hm slot cap hlk
+    exact xc4fl_step_sim hI hA front firstPhase cptr info slot _
+      (fun args => xc4fl_dec_pml4Flush front.refined hI hA hl p m ha args cptr slot)
+  · intro info hm slot cap oper hlk hd s1 t1 g1 g2 hI1 hA1
+    obtain ⟨p, m, rfl, hl, ha⟩ := hcap info hm slot cap hlk
+    have shape : ∃ i, oper = .invokeArchObject (.pml4Flush i) := by
+      unfold xflevStep at hd
+      dsimp only at hd
+      obtain ⟨z, hz, k⟩ := xflev_memE.mp hd
+      obtain ⟨w, hw, rfl⟩ := xflev_liftE_mem.mp hz
+      exact xc4fl_shape_pml4Flush hl p m w.1 cptr slot w.2 k rfl
+    obtain ⟨i, rfl⟩ := shape
+    refine ⟨liftE_rr ?_, fun reply s2 p1 => ?_⟩
+    · intro x hx y hy
+      obtain ⟨a, h1, h2⟩ := bind_mem hx
+      obtain ⟨b, g1', g2'⟩ := bind_mem hy
+      obtain ⟨-, I, A⟩ := performPml4Flush_rr hI1 hA1 i a h1 b g1'
+      rw [pure_mem h2, pure_mem g2']
+      exact ⟨rfl, I, A⟩
+    · obtain ⟨x, hk, hsc, hbuf⟩ := hT s1 g1
+      exact ⟨x, by rw [xc4fl_flush_kheap p1]; exact hk, hsc, hbuf⟩
+
 end
 
 end Fl4Proofs.P4
