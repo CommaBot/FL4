@@ -284,6 +284,83 @@ theorem epv_lookupExtraCaps (t : ObjRef) (b : Option Data) (mi : MessageInfo) :
   exact epv_HE_mapME (P := fun _ => True)
     (fun cptr _ => epv_HE_handleE (epv_lookupCapAndSlot t cptr) (fun _ => HE.throw _)) cptrs (fun _ _ => trivial)
 
+/-! ## Message transfer, fault delivery and the IPC operations -/
+
+instance epv_getMessageInfo (t : ObjRef) : PI NeR (getMessageInfo (Z := Unit) t) := ⟨by unfold getMessageInfo; pi⟩
+instance epv_getMrs (t : ObjRef) (b : Option ObjRef) (i : MessageInfo) : PI NeR (getMrs (Z := Unit) t b i) :=
+  ⟨by unfold getMrs; pi⟩
+instance epv_archGetSanitiseRegisterInfo (t : ObjRef) : PI NeR (archGetSanitiseRegisterInfo (Z := Unit) t) :=
+  ⟨by unfold archGetSanitiseRegisterInfo; pi⟩
+instance epv_handleArchFaultReply (f : ArchFault) (t : ObjRef) (x : Data) (y : List Data) :
+    PI NeR (handleArchFaultReply (Z := Unit) f t x y) := ⟨by unfold handleArchFaultReply; pi⟩
+instance epv_makeArchFaultMsg (f : ArchFault) (t : ObjRef) : PI NeR (makeArchFaultMsg (Z := Unit) f t) :=
+  ⟨by cases f <;> unfold makeArchFaultMsg <;> pi⟩
+instance epv_handleFaultReply (f : Fault) (t : ObjRef) (x : Data) (y : List Data) :
+    PI NeR (handleFaultReply (Z := Unit) f t x y) := ⟨by cases f <;> unfold handleFaultReply <;> pi⟩
+
+theorem epv_maybeM {α : Type} {f : α → SMonad Unit Unit} (h : ∀ a, PresR NeR (f a)) (o : Option α) :
+    PresR NeR (NonDet.maybeM f o) := by
+  cases o with
+  | none => exact PresR.pure _
+  | some a => exact h a
+
+instance epv_copyMrs (s : ObjRef) (sb : Option ObjRef) (r : ObjRef) (rb : Option ObjRef) (n : LengthType) :
+    PI NeR (copyMrs (Z := Unit) s sb r rb n) := ⟨by unfold copyMrs; pi⟩
+instance epv_getReplyTcb (r : ObjRef) : PI NeR (getReplyTcb (Z := Unit) r) := ⟨by unfold getReplyTcb; pi⟩
+instance epv_tcbFaultNone : TcbNeFn (fun tcb : Tcb => { tcb with tcbFault := none }) :=
+  ⟨fun _ h => tcb_ok_keep h ⟨rfl, rfl, rfl⟩ rfl⟩
+
+instance epv_notRvm_ite (b : Bool) : NotRvm (if b = true then ThreadState.restart else ThreadState.inactive) :=
+  ⟨by split <;> intro h <;> cases h⟩
+
+instance epv_makeFaultMsg (f : Fault) (t : ObjRef) : PI NeR (makeFaultMsg (Z := Unit) f t) :=
+  ⟨by cases f <;> unfold makeFaultMsg <;> pi⟩
+
+instance epv_doFaultTransfer (badge : Data) (s r : ObjRef) (buf : Option ObjRef) :
+    PI NeR (doFaultTransfer (Z := Unit) badge s r buf) := ⟨by unfold doFaultTransfer; pi⟩
+
+instance epv_doNormalTransfer [CapInsertOk] (sender : ObjRef) (sbuf endpoint : Option ObjRef) (badge : Data)
+    (grant : Bool) (receiver : ObjRef) (rbuf : Option ObjRef) :
+    PI NeR (doNormalTransfer (Z := Unit) sender sbuf endpoint badge grant receiver rbuf) := ⟨by
+  unfold doNormalTransfer
+  refine PresV.toR (Q := fun _ => True) ?_
+  refine PresV.bindP PI.pres (fun mi => ?_)
+  dsimp only
+  split
+  · refine PresV.bind (P := fun l : List (Cap × CslotPtr) => ∀ c ∈ l, ¬ IsExtCap c.1)
+      (epv_PresV_catch (epv_lookupExtraCaps _ _ _) (fun _ => PresV.pure _ (fun c hc => by cases hc)))
+      (fun caps hcaps => ?_)
+    refine PresV.bindP PI.pres (fun _ => ?_)
+    refine PresV.bindP (epv_transferCaps _ _ _ _ _ hcaps) (fun _ => ?_)
+    refine PresV.bindP PI.pres (fun _ => ?_)
+    exact PresV.of_R PI.pres
+  · refine PresV.bind (P := fun l : List (Cap × CslotPtr) => ∀ c ∈ l, ¬ IsExtCap c.1)
+      (PresV.pure _ (fun c hc => by cases hc)) (fun caps hcaps => ?_)
+    refine PresV.bindP PI.pres (fun _ => ?_)
+    refine PresV.bindP (epv_transferCaps _ _ _ _ _ hcaps) (fun _ => ?_)
+    refine PresV.bindP PI.pres (fun _ => ?_)
+    exact PresV.of_R PI.pres⟩
+
+instance epv_doIpcTransfer [CapInsertOk] (sender : ObjRef) (ep : Option ObjRef) (badge : Badge) (grant : Bool)
+    (receiver : ObjRef) : PI NeR (doIpcTransfer (Z := Unit) sender ep badge grant receiver) :=
+  ⟨by unfold doIpcTransfer; pi⟩
+
+instance [CapInsertOk] (block : Bool) (call : Bool) (badge : Badge) (canGrant : Bool) (canGrantReply : Bool) (canDonate : Bool) (thread : ObjRef) (epptr : ObjRef) : PI NeR (sendIpc (Z := Unit) block call badge canGrant canGrantReply canDonate thread epptr) := ⟨by unfold sendIpc; pi⟩
+instance [CapInsertOk] (tptr : ObjRef) (handlerCap : Cap) (fault : Fault) (canDonate : Bool) : PI NeR (sendFaultIpc (Z := Unit) tptr handlerCap fault canDonate) := ⟨by unfold sendFaultIpc; pi⟩
+instance [CapInsertOk] (tptr : ObjRef) (ex : Fault) : PI NeR (handleTimeout (Z := Unit) tptr ex) := ⟨by unfold handleTimeout; pi⟩
+instance [CapInsertOk] (thread : ObjRef) (ex : Fault) : PI NeR (handleFault (Z := Unit) thread ex) := ⟨by unfold handleFault; pi⟩
+instance [CapInsertOk] (canTimeout : Bool) : PI NeR (endTimeslice (Z := Unit) canTimeout) := ⟨by unfold endTimeslice; pi⟩
+instance [CapInsertOk] (consumed : Ticks) (canTimeout : Bool) : PI NeR (chargeBudget (Z := Unit) consumed canTimeout) := ⟨by unfold chargeBudget; pi⟩
+instance [CapInsertOk] : PI NeR (checkBudget (Z := Unit)) := ⟨by unfold checkBudget; pi⟩
+instance [CapInsertOk] : PI NeR (checkBudgetRestart (Z := Unit)) := ⟨by unfold checkBudgetRestart; pi⟩
+instance [CapInsertOk] (sender : ObjRef) (reply : ObjRef) (grant : Bool) : PI NeR (doReplyTransfer (Z := Unit) sender reply grant) :=
+  ⟨by
+    unfold doReplyTransfer
+    refine PresR.bind PI.pres (fun recvOpt => ?_)
+    exact epv_maybeM (fun receiver => by pi) recvOpt⟩
+instance [CapInsertOk] (thread : ObjRef) (cap : Cap) (isBlocking : Bool) (replyCap : Cap) : PI NeR (receiveIpc (Z := Unit) thread cap isBlocking replyCap) := ⟨by unfold receiveIpc; pi⟩
+instance [CapInsertOk] : PI NeR (handleYield (Z := Unit)) := ⟨by unfold handleYield; pi⟩
+
 end
 
 end Fl4ProofsA64.P3.Sched
