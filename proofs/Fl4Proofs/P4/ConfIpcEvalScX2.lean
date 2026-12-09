@@ -20,7 +20,7 @@ theorem xsc_liftM {S α β : Type} {m : NonDet S α} {s s' : S} {a : α} (h : m 
 
 theorem xsc_getReplies {σ : State Z} {sc : ObjRef} {x : SchedContext} {n : Nat} (hs : σ.kheap sc = some (.schedContext x n)) :
     NonDet.liftM SchedContext.scReplies (getSchedContext (Z := Z) sc) σ = ({(x.scReplies, σ)}, False) :=
-  xsc_liftM (xsc_getSc hs) _
+  xsc_liftM (xsc_getScG hs) _
 
 /-- `replyUnlinkSc` on the head reply, with nothing behind it. -/
 theorem xsc_unlinkSc_nil {σ : State Z} {sc r : ObjRef} {x : SchedContext} {n : Nat} {y : Reply}
@@ -31,7 +31,7 @@ theorem xsc_unlinkSc_nil {σ : State Z} {sc r : ObjRef} {x : SchedContext} {n : 
   have rs : r ≠ sc := fun c => by rw [c, hs] at hy; simp at hy
   unfold replyUnlinkSc
   rw [nd_bind_one (xsc_getReplies hs), nd_bind_one (getReply_eq hy), if_pos hh, nd_bind_one (xsc_assert hsc σ),
-    nd_bind_one (xsc_updSc hs _), ht]
+    nd_bind_one (xsc_updScG hs _), ht]
   exact xsc_setReplyObjRef (by rw [updK_kheap, Function.update_of_ne rs]; exact hy) _ _
 
 /-- `replyUnlinkSc` on the head reply, with the next reply `r'` taking over the link to the SC. -/
@@ -45,7 +45,7 @@ theorem xsc_unlinkSc_cons {σ : State Z} {sc r r' : ObjRef} {rs : List ObjRef} {
   have s2 : r' ≠ sc := fun c => by rw [c, hs] at hy'; simp at hy'
   unfold replyUnlinkSc
   rw [nd_bind_one (xsc_getReplies hs), nd_bind_one (getReply_eq hy), if_pos hh, nd_bind_one (xsc_assert hsc σ),
-    nd_bind_one (xsc_updSc hs _), ht]
+    nd_bind_one (xsc_updScG hs _), ht]
   show (setReplyObjRef replyScUpdate r' (some sc) >>= fun _ => _) _ = _
   rw [nd_bind_one (xsc_setReplyObjRef (by rw [updK_kheap, Function.update_of_ne s2]; exact hy') _ _)]
   exact xsc_setReplyObjRef (by rw [updK_kheap, Function.update_of_ne hne.symm, updK_kheap, Function.update_of_ne s1]; exact hy) _ _
@@ -58,7 +58,7 @@ theorem xsc_unlinkSc_inner {σ : State Z} {sc r : ObjRef} {x : SchedContext} {n 
       ({((), updK σ sc (.schedContext (scRepliesUpdate (List.takeWhile fun r' => decide (r' ≠ r)) x) n))}, False) := by
   unfold replyUnlinkSc
   rw [nd_bind_one (xsc_getReplies hs), nd_bind_one (getReply_eq hy), if_neg hh, nd_bind_one (xsc_assert hsc σ)]
-  exact xsc_updSc hs _
+  exact xsc_updScG hs _
 
 theorem xsc_getTcbObjRef {σ : State Z} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) (f : Tcb → Option ObjRef) :
     getTcbObjRef (Z := Z) f t σ = ({(f x, σ)}, False) := threadGet_eq _ hk
@@ -89,7 +89,7 @@ theorem xsc_replyRemoveTcb_some {σ : State DetExt} {t r sc : ObjRef} {y : Reply
   rw [nd_bind_one (getThreadState_eq hx), nd_bind_one (xsc_assert hts σ), nd_gets_bind, hS]
   dsimp only
   rw [nd_bind_one (xsc_getReplies hs), nd_bind_one (xsc_getReplyObjRef hr _), nd_bind_one (xsc_assert hass σ),
-    nd_bind_one (xsc_updSc hs _), nd_bind_one (xsc_setReplyObjRef (by rw [updK_kheap, Function.update_of_ne rs]; exact hr) _ _)]
+    nd_bind_one (xsc_updScG hs _), nd_bind_one (xsc_setReplyObjRef (by rw [updK_kheap, Function.update_of_ne rs]; exact hr) _ _)]
   exact xsc_replyUnlinkTcb (y := replyScUpdate (fun _ => none) y) (by simp) hy
     (by rw [updK_kheap, Function.update_of_ne tr, updK_kheap, Function.update_of_ne ts]; exact hx) (Or.inl hts)
 

@@ -19,16 +19,16 @@ theorem xsc_assert {S : Type} {P : Prop} (h : P) (σ : S) : (NonDet.assert P : N
   unfold NonDet.assert
   ext x <;> simp [h]
 
-theorem xsc_getSc {σ : State Z} {p : ObjRef} {x : SchedContext} {n : Nat} (hk : σ.kheap p = some (.schedContext x n)) :
+theorem xsc_getScG {σ : State Z} {p : ObjRef} {x : SchedContext} {n : Nat} (hk : σ.kheap p = some (.schedContext x n)) :
     getSchedContext (Z := Z) p σ = ({(x, σ)}, False) := by
   unfold getSchedContext
   rw [nd_bind_one (getObject_eq hk)]; rfl
 
 theorem xsc_getScObjRef {σ : State Z} {p : ObjRef} {x : SchedContext} {n : Nat} (hk : σ.kheap p = some (.schedContext x n))
     (f : SchedContext → Option ObjRef) : getScObjRef (Z := Z) f p σ = ({(f x, σ)}, False) := by
-  unfold getScObjRef; rw [nd_bind_one (xsc_getSc hk)]; rfl
+  unfold getScObjRef; rw [nd_bind_one (xsc_getScG hk)]; rfl
 
-theorem xsc_updSc {σ : State Z} {p : ObjRef} {x : SchedContext} {n : Nat} (hk : σ.kheap p = some (.schedContext x n))
+theorem xsc_updScG {σ : State Z} {p : ObjRef} {x : SchedContext} {n : Nat} (hk : σ.kheap p = some (.schedContext x n))
     (f : SchedContext → SchedContext) :
     updateSchedContext (Z := Z) p f σ = ({((), updK σ p (.schedContext (f x) n))}, False) := by
   unfold updateSchedContext
@@ -117,7 +117,7 @@ theorem xsc_donateTail {σ4 : State Z} {sc t : ObjRef} {x : SchedContext} {n : N
       ({((), updK (updK σ4 sc (.schedContext (scTcbUpdate (fun _ => some t) x) n)) t
         (.tcb (tcbSchedContextUpdate (fun _ => some sc) xt)))}, False) := by
   have ts : t ≠ sc := fun c => by rw [c, hs4] at hxt; simp at hxt
-  rw [nd_bind_one (xsc_updSc hs4 _)]
+  rw [nd_bind_one (xsc_updScG hs4 _)]
   exact threadSet_eq _ (by rw [updK_kheap, Function.update_of_ne ts]; exact hxt)
 
 /-- **`schedContextDonate` of an SC without a thread.** -/
