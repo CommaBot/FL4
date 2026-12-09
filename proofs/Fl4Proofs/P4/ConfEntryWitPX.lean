@@ -150,7 +150,7 @@ theorem user_run_of (O : JBoot.OpaqueWK) (hFpu : Sched.FpuImplDet) (hFW : FpuWri
   obtain ⟨Z, H, Cs, Ac, Lst, D, J, hX, hCB, hW, hI, hN, hR, hFl, hPg, hSys, hIrq, hUs, hVm, hTr, hSU⟩ :=
     kernel_entry_reachU45nv JBoot.warI1 wAR ipiMR h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 hFpu hFW hCfg
       noVirt_warI1 hJ
-  obtain ⟨r, hr, σ', ho, hrj, -⟩ := WP.spec_exists (hUs n c hct hu)
+  obtain ⟨r, hr, σ', ho, hrj, -⟩ := outOf_spec (hUs n c hct hu)
   exact ⟨r, σ', hr, ho, hrj⟩
 
 end
