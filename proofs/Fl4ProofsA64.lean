@@ -3320,3 +3320,9 @@ import Fl4ProofsA64.P1.S1aKsbD
 import Fl4ProofsA64.P1.S1aKsbHi
 import Fl4ProofsA64.P1.S1aKsbFin
 import Fl4ProofsA64.P1.S1aKsbGen
+import Fl4ProofsA64.P1.S1aCnMvI
+import Fl4ProofsA64.P1.S1aCnMvV
+import Fl4ProofsA64.P1.S1aCnMvVC
+import Fl4ProofsA64.P1.S1aCnRtI
+import Fl4ProofsA64.P1.S1aCnRtV
+import Fl4ProofsA64.P1.S1aCnRtVC
