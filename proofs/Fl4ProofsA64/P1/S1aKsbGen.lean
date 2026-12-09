@@ -2,7 +2,7 @@
 P1 (aarch64, Wave 18 slot 1, stage 1a part 4 and stage 1b): **`syscall.syscall` over any arm, with the kernel base kept: `S1aStepEnt` without `[S] hksb`**.
 
 * **`syscall.syscall.gen.chainK` / `.entK`**: the prefix every `syscall.syscall` proof repeats (the `FAULT_IP` write, `budget_ok`, `dispatch_syscall`, `finish`) once;
-  the arm is a premise `hd` about this very state `s2` (the dispatch, with the chain at `s2`), no `∀ σ` hook.
+  the arm is a premise `hd`, quantified over the reached state `s2` and guarded by the run's own `Q` (`hpre`'s post) and the chain `CD`: an internal combinator, discharged in every exported concrete `*.entK`, never left as a premise there.
 * **`syscall.invBody.gen.chainDK`**: `handle_invocation` (S1aKsbHi) then `after_invocation`; **`dispatch_syscall.sendGen` / `callGen`**: the `Send` /
   `NBSend` and `SysCall` shapes over any decode `KDec`; **`KDec.ofSn{,E,T,C}`**: `decode_invocation.sendArm{,E,T,C}` with `S1aChainD.ofArm*K`.
 * **Stage 1b**: the `.entK` of the `Send` (`Sn`), `SendE`, `SendC`, `SendT`, `Call`, `CallE`, `CallT` arms: the statements of the W15–W17 `.ent` theorems with `hksb` dropped.
