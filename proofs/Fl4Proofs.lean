@@ -3735,3 +3735,7 @@ import Fl4Proofs.P4.ConfEntryRegWrSpecX
 import Fl4Proofs.P4.ConfEntryRegWrStartX
 import Fl4Proofs.P4.ConfEntryRegWrWorldX
 import Fl4Proofs.P4.ConfEntryRegWrRustX
+import Fl4Proofs.P4.ConfEntryRadix1LookX
+import Fl4Proofs.P4.ConfEntryScCapLookX
+import Fl4Proofs.P4.ConfEntryScCapBodyX
+import Fl4Proofs.P4.ConfEntryScCapEvX
