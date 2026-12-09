@@ -3377,3 +3377,14 @@ import Fl4Proofs.P4.AcYieldPre
 import Fl4Proofs.P4.AcWitVs
 import Fl4Proofs.P4.AcWitK
 import Fl4Proofs.P4.AcWitJ
+import Fl4Proofs.P4.ConfEquivX
+import Fl4Proofs.P4.ConfEquivRelX
+import Fl4Proofs.P4.ConfBaseX
+import Fl4Proofs.P4.ConfWitPolX
+import Fl4Proofs.P4.ConfWitWorldX
+import Fl4Proofs.P4.ConfWitEquivX
+import Fl4Proofs.P4.ConfTruncX
+import Fl4Proofs.P4.ConfHoareX
+import Fl4Proofs.P4.ConfSchedOpsX
+import Fl4Proofs.P4.ConfSchedFrameX
+import Fl4Proofs.P4.ConfSchedRelX
