@@ -5,7 +5,7 @@ P1 (aarch64, Wave 22 slot 4, part 3): **the cap-fault `NBRecv` witness of `sysca
 window) over `AR1`, for `SysNBRecv` (`blk = false`, `rep = true`). `handle_recv` takes the **cap-fault arm**: `lookup_cap` fails with `GuardMismatch 0 64 51` (`wit_lookupCap_fail`), `cap_fault_recv` calls `handle_fault`
 with the root thread, whose handler slot is `Null` (`wit_faultCap`); `handle_fault.nullRv` keeps `RunVcpuInv` (every `RUN_VCPU` word is 0: `s2c_runVcpu_zero`). The remaining premises of `hpre`:
 * the prefix is the identity at `S3` (`wit_faultIP_id`, `s2_flags0`, any message `c0`); `update_timestamp` returns `(S3, a1)` with a sufficient budget (`wit_budget_id`, `budgetSuff_of_restart`);
-* `SysPlace` (`s2c_sysPlace`), `CanBlock` and `STATE = TS_RUNNING` (the `S2` proofs of `S1aEntryW21S2Flt` with `c0 = cFail`), no notification in `w1H` (`w1H_kinds`: `epState ≠ 3` is vacuous), `STATE ≠ TS_RUNNING_VM`.
+* `SysPlace` (`s2c_sysPlace`), `CanBlock` and `STATE = TS_RUNNING` (`s2c_rt_running`, `s2c_canBlock` of `S1aEntryW21S2Flt` at `c0 = cFail`), no notification in `w1H` (`w1H_kinds`: `epState ≠ 3` is vacuous), `STATE ≠ TS_RUNNING_VM`.
 Only the cap-fault arm is exercised (`w1` has no endpoint or notification object).
 
 Named premises: [P] `Wit2.OpaqueWA`. Witness-parameter conditions (not [P]) as in `s2_prefix`. No [J]/[S]/[W], no `∀ σ` hook. New file only.
@@ -29,38 +29,13 @@ local notation "S3" => witSc cFail r wNow mt sl uw
 local notation "H1" => w1H KB IB 1
 local notation "SL2" => (bwv (RRb + 64))
 
-/-- The root TCB's `STATE` word is `TS_RUNNING` at `S3`. -/
-theorem s3_rt_running : bL.mem S3 (stA (bwv RTb)) = sched.TS_RUNNING := by
-  rw [stA2 w1_rtT, rt_stA1]
-  unfold sched.TS_RUNNING
-  rfl
+/-- The root TCB's `STATE` word is `TS_RUNNING` at `S3` (`s2c_rt_running` at `c0 = cFail`). -/
+theorem s3_rt_running : bL.mem S3 (stA (bwv RTb)) = sched.TS_RUNNING :=
+  s2c_rt_running (c0 := cFail) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)
 
-/-- **`CanBlock` of the root TCB at `S3`** (the proof of `s2_canBlock` at `c0 = cFail`). -/
-theorem s3_canBlock : CanBlock bst (H1).tcbs (H1).scs S3 (bwv RTb) := by
-  have hq : bL.mem S3 (inqA (bwv RTb)) = 0#u64 := by
-    rw [inqA2 w1_rtT]
-    exact m1_inq (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) lay1 w1_rtT
-  have hrt : (bwv RTb).val = RTb := bwv_val (by norm_num)
-  refine
-    { mem := w1_rtT
-      nb := by rw [s3_rt_running]; exact not_blocked_running
-      nrp := by rw [s3_rt_running]; exact running_ne.1
-      nq := by rw [hq]; simp
-      nr := by rw [hq]; simp
-      na := fun e => by
-        rw [actW2] at e
-        have := congrArg UScalar.val e
-        rw [hrt] at this
-        simp at this
-      ni := fun e => by
-        rw [idleW2] at e
-        have h := w1_idleV (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) lay1
-        have := congrArg UScalar.val e
-        rw [h, hrt, ibv] at this
-        omega
-      ac := fun _ => by
-        rw [scA2 w1_rtT, rt_scA1]
-        exact w1_rsc }
+/-- **`CanBlock` of the root TCB at `S3`** (`s2c_canBlock` at `c0 = cFail`). -/
+theorem s3_canBlock : CanBlock bst (H1).tcbs (H1).scs S3 (bwv RTb) :=
+  s2c_canBlock (c0 := cFail) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)
 
 /-- **At `S3`, `handle_fault` of the root thread keeps `RunVcpuInv`, for every fault** (`s2_fault_rv` at `c0 = cFail`). -/
 theorem s3_fault_rv (a : WA) (f : error.Fault) :
@@ -143,6 +118,15 @@ theorem s3_recv_entK_ex (O : Wit2.OpaqueWA) :
   obtain ⟨sl, uw, hsl, -⟩ := witParams_ex
   obtain ⟨r, hr⟩ := wit_r_ex
   exact ⟨r, 0#u64, sl, uw, hsl, hr, fun a ha => s3_recv_entK O hsl hr a ha⟩
+
+/-- **The closed entry witness for `recv.entK`** (`SysNBRecv`, cap-fault arm): parameters and an arch state exist for which its conclusion holds; only `[P] OpaqueWA`. -/
+theorem s3_recv_entK_closed (O : Wit2.OpaqueWA) :
+    ∃ (r mt sl : U64) (uw : U64 → U64) (a : WA),
+      syscall.syscall bst AR1 (witSc cFail r wNow mt sl uw) a fl4_abi.syscall.SysNBRecv false ⦃ _ s' _ =>
+        S1aStepEnt bst (H1) (bootCs 1) (w1OS KB IB 1) w1U (IB : U64).val ((IB : U64).val + 1 * 8192) s' ⦄ := by
+  obtain ⟨r, mt, sl, uw, -, -, h⟩ := s3_recv_entK_ex O
+  obtain ⟨a, ha⟩ := wa_clock_ex (witSAc cFail wNow mt sl uw).machineState
+  exact ⟨r, mt, sl, uw, a, h a ha⟩
 
 end
 

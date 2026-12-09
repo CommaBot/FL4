@@ -13,6 +13,7 @@ Named premises: [P] `Wit2.OpaqueWA`. Witness-parameter conditions (not [P]) as i
 -/
 import Fl4ProofsA64.P1.S1aEntryW22S4Flt
 import Fl4ProofsA64.P1.S1aKsbUnkB
+import Fl4ProofsA64.P1.S1aEntryW20S2Top
 
 open Aeneas Aeneas.Std Result
 
@@ -103,23 +104,46 @@ theorem s2_unkTotal_entK (O : Wit2.OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl
     (s2_pfx (fun s => UnkPre2 bst AR1 H1 (H1).scs (bootCs 1) (w1OS KB IB 1) witExtra SL2 number s a)
       ⟨fun h1 h2 => s2_unkPre O hsl hr a ha h1 hN3, fun h => absurd h hN1, fun h => absurd h hN2⟩) s2_decPre.user
 
-/-- **The closed corollary** (`number = 0`): parameters exist, and every arch state of the clock, for which both entries hold; only `[P] OpaqueWA`. -/
+/-- The number `0` is out of range and none of `NameThread` / `VMEnter` / `SetTLSBase`. -/
+theorem s2_zero_facts :
+    ((0#i64) < fl4_abi.syscall.SYSCALL_MIN ∨ (0#i64) > fl4_abi.syscall.SYSCALL_MAX) ∧
+    (0#i64) ≠ fl4_abi.syscall.SysDebugNameThread ∧ (0#i64) ≠ fl4_abi.syscall.SysVMEnter ∧
+    (0#i64) ≠ fl4_abi.syscall.SysSetTLSBase := by
+  refine ⟨Or.inr (by first | decide | simp [fl4_abi.syscall.SYSCALL_MAX]), ?_, ?_, ?_⟩
+  · first | decide | simp [fl4_abi.syscall.SysDebugNameThread]
+  · first | decide | simp [fl4_abi.syscall.SysVMEnter]
+  · first | decide | simp [fl4_abi.syscall.SysSetTLSBase]
+
+/-- **`unk.entK` (`number = 0`): witness parameters exist for which it holds for every arch state of the clock**; only `[P] OpaqueWA`. -/
 theorem s2_unk_entK_ex (O : Wit2.OpaqueWA) :
     ∃ (r mt sl : U64) (uw : U64 → U64), Fl4SpecA64.MIN_BUDGET ≤ sl.bv ∧ specPtr r = Fl4SpecA64.armGlobalPtPtr ∧
       ∀ a : WA, Wit2.WClock a (witSAc WitMsg.copy wNow mt sl uw).machineState →
-        (syscall.syscall bst AR1 (witS r wNow mt sl uw) a 0#i64 false ⦃ _ s' _ =>
-          S1aStepEnt bst (H1) (bootCs 1) (w1OS KB IB 1) w1U (IB : U64).val ((IB : U64).val + 1 * 8192) s' ⦄) ∧
-        (syscall.syscall bst AR1 (witS r wNow mt sl uw) a 0#i64 false ⦃ _ s' _ =>
-          S1aStepEnt bst (H1) (bootCs 1) (w1OS KB IB 1) w1U (IB : U64).val ((IB : U64).val + 1 * 8192) s' ⦄) := by
-  obtain ⟨sl, uw, hsl, U⟩ := witParams_ex
+        syscall.syscall bst AR1 (witS r wNow mt sl uw) a 0#i64 false ⦃ _ s' _ =>
+          S1aStepEnt bst (H1) (bootCs 1) (w1OS KB IB 1) w1U (IB : U64).val ((IB : U64).val + 1 * 8192) s' ⦄ := by
+  obtain ⟨sl, uw, hsl, -⟩ := witParams_ex
   obtain ⟨r, hr⟩ := wit_r_ex
-  have hu : (0#i64) < fl4_abi.syscall.SYSCALL_MIN ∨ (0#i64) > fl4_abi.syscall.SYSCALL_MAX :=
-    Or.inr (by first | decide | simp [fl4_abi.syscall.SYSCALL_MAX])
-  have n1 : (0#i64) ≠ fl4_abi.syscall.SysDebugNameThread := by first | decide | simp [fl4_abi.syscall.SysDebugNameThread]
-  have n2 : (0#i64) ≠ fl4_abi.syscall.SysVMEnter := by first | decide | simp [fl4_abi.syscall.SysVMEnter]
-  have n3 : (0#i64) ≠ fl4_abi.syscall.SysSetTLSBase := by first | decide | simp [fl4_abi.syscall.SysSetTLSBase]
-  exact ⟨r, 0#u64, sl, uw, hsl, hr, fun a ha =>
-    ⟨s2_unk_entK O hsl hr a ha hu n1 n2 n3, s2_unkTotal_entK O hsl hr a ha hu n1 n2 n3⟩⟩
+  obtain ⟨hu, n1, n2, n3⟩ := s2_zero_facts
+  exact ⟨r, 0#u64, sl, uw, hsl, hr, fun a ha => s2_unk_entK O hsl hr a ha hu n1 n2 n3⟩
+
+/-- **The closed entry witness for `unk.entK`**: parameters and an arch state exist for which its conclusion holds; only `[P] OpaqueWA`. -/
+theorem s2_unk_entK_closed (O : Wit2.OpaqueWA) :
+    ∃ (r mt sl : U64) (uw : U64 → U64) (a : WA),
+      syscall.syscall bst AR1 (witS r wNow mt sl uw) a 0#i64 false ⦃ _ s' _ =>
+        S1aStepEnt bst (H1) (bootCs 1) (w1OS KB IB 1) w1U (IB : U64).val ((IB : U64).val + 1 * 8192) s' ⦄ := by
+  obtain ⟨r, mt, sl, uw, -, -, h⟩ := s2_unk_entK_ex O
+  obtain ⟨a, ha⟩ := wa_clock_ex (witSAc WitMsg.copy wNow mt sl uw).machineState
+  exact ⟨r, mt, sl, uw, a, h a ha⟩
+
+/-- **The closed entry witness for `unkTotal.entK`** (`number = 0`), from `s2_unkTotal_entK`; only `[P] OpaqueWA`. -/
+theorem s2_unkTotal_entK_closed (O : Wit2.OpaqueWA) :
+    ∃ (r mt sl : U64) (uw : U64 → U64) (a : WA),
+      syscall.syscall bst AR1 (witS r wNow mt sl uw) a 0#i64 false ⦃ _ s' _ =>
+        S1aStepEnt bst (H1) (bootCs 1) (w1OS KB IB 1) w1U (IB : U64).val ((IB : U64).val + 1 * 8192) s' ⦄ := by
+  obtain ⟨sl, uw, hsl, -⟩ := witParams_ex
+  obtain ⟨r, hr⟩ := wit_r_ex
+  obtain ⟨hu, n1, n2, n3⟩ := s2_zero_facts
+  obtain ⟨a, ha⟩ := wa_clock_ex (witSAc WitMsg.copy wNow 0#u64 sl uw).machineState
+  exact ⟨r, 0#u64, sl, uw, a, s2_unkTotal_entK O hsl hr a ha hu n1 n2 n3⟩
 
 end
 

@@ -11,7 +11,7 @@ Per-run premises as `S1aEntryTop` (`⦃ ⦄` facts about the states this very ru
 Wave 21 (rule R): also hosts `handle_vgic_maintenance_entry.chainK`, `handle_vcpu_run_exit.chainK` (from `S1aEntryEntKA2`), `eek_vppi_chainDK`, `handle_vppi_event_entry.chainK` (from `S1aEntryEntKA3`); the originals are their corollaries.
 -/
 import Fl4ProofsA64.P1.S1aEntryRpWVB
-import Fl4ProofsA64.P1.S1aEntryTop
+import Fl4ProofsA64.P1.S1aBudgetSuff
 
 open Aeneas Aeneas.Std Result
 

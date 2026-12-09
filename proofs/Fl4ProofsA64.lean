@@ -3372,3 +3372,6 @@ import Fl4ProofsA64.P1.S1aKsbBase
 import Fl4ProofsA64.P1.S1aEntryW22S4Flt
 import Fl4ProofsA64.P1.S1aEntryW22S4Unk
 import Fl4ProofsA64.P1.S1aEntryW22S4Recv
+import Fl4ProofsA64.P1.S1aBudgetSuff
+import Fl4ProofsA64.P1.S1aEntryW22S3Yield
+import Fl4ProofsA64.P1.S1aEntryYieldRv
