@@ -64,11 +64,53 @@ theorem epc_deriveCap (slot : CslotPtr) (cap : Cap) (h : ¬ IsExtCap cap) :
   cases cap with
   | archObjectCap c =>
     unfold deriveCap archDeriveCap
-    cases c <;> first | exact HE.pure h | exact HE.throw _ | exact HE.pure (by intro h'; exact h'.elim)
+    cases c <;> first | exact (h (by simp [IsExtCap])).elim | exact HE.throw _ | exact HE.pure (by simp [IsExtCap])
   | untypedCap a b c d =>
     unfold deriveCap
     exact HE.bind (HE.of_pres (PIE.pres : PresE NeR (ensureNoChildren (Z := Unit) slot))) fun _ _ => HE.pure h
   | _ => unfold deriveCap; exact HE.pure h
+
+/-! ## `fl4InvokeCnode` -/
+
+/-- **[S]** the caps a CNode invocation inserts, moves or swaps are not extension caps. -/
+def epc_CnodeOk : CnodeInvocation → Prop
+  | .insertCall c _ _ => ¬ IsExtCap c
+  | .moveCall c _ _ => ¬ IsExtCap c
+  | .rotateCall c1 c2 _ _ _ => ¬ IsExtCap c1 ∧ ¬ IsExtCap c2
+  | _ => True
+
+theorem epc_fl4InvokeCnode (i : CnodeInvocation) (h : epc_CnodeOk i) : PresE NeR (fl4InvokeCnode (Z := Unit) i) := by
+  cases i with
+  | revokeCall s => exact fl4CapRevoke_ne s
+  | deleteCall s => exact (fl4CapDelete_he s).toPres
+  | insertCall c s d =>
+    haveI : NotExtC c := ⟨h⟩
+    exact PresE.lift (epc_capInsert c s d)
+  | moveCall c s d =>
+    haveI : NotExtC c := ⟨h⟩
+    exact PresE.lift (epc_capMove c s d)
+  | rotateCall c1 c2 s1 s2 s3 =>
+    haveI : NotExtC c1 := ⟨h.1⟩
+    haveI : NotExtC c2 := ⟨h.2⟩
+    show PresE NeR (invokeCnode (.rotateCall c1 c2 s1 s2 s3))
+    unfold invokeCnode withoutPreemption
+    refine PresE.lift ?_
+    split
+    · exact epc_capSwap c1 c2 s1 s2
+    · refine PresR.bind (epc_capMove c2 s2 s3) (fun _ => epc_capMove c1 s1 s2)
+  | cancelBadgedSendsCall c =>
+    show PresE NeR (invokeCnode (.cancelBadgedSendsCall c))
+    unfold invokeCnode
+    cases c <;> first | exact PresE.lift (PresR.fail) | skip
+    unfold withoutPreemption cancelBadgedSends
+    pie
+
+/-! ## IRQ and Domain invocations -/
+
+instance : NotExtC (.irqHandlerCap irq) := ⟨fun h => h⟩
+instance : NotExtC (.archObjectCap (.sgiSignalCap irq tg)) := ⟨fun h => h⟩
+instance (d : Domain) : TcbNeFn (fun tcb : Tcb => { tcb with tcbDomain := d }) :=
+  ⟨fun _ h => tcb_ok_keep h ⟨rfl, rfl, rfl⟩ rfl⟩
 
 end
 
