@@ -71,7 +71,7 @@ theorem cwr_reach_sf (c m : U64) :
   have J : JAtZ (L := wL) JBoot.warI1 wAR _ Hw1 Csw C1 (fun _ => []) Dw (cwr_wf c m) (cwr_sf c.bv m.bv).machineState (cwr_sf c.bv m.bv) :=
     J2.reprogramJ
   obtain ⟨X, IP, UT, GP, IV, DV, IC⟩ := cwr_start c.bv m.bv
-  exact ⟨⟨⟨.start J inferInstance (by xfer X) (by xfer IP) ipiMR_σ1Q (by xfer UT), GP, IV, DV⟩, IC⟩, warI1_ioaRelQ1.frame rfl⟩
+  exact ⟨⟨⟨.start J inferInstance (by xfer X) (by xfer IP) ipiMR_σ1Q (by xfer UT), GP, IV, DV⟩, IC⟩, warI1_ioaRelQ1.frame rfl⟩ -- audit:anon-ok (JReachU40 is a conjunction)
 
 theorem cwr_reach_hf (c m : U64) :
     JReachU40 (L := wL) JBoot.warI1 wAR ipiMR (cwr_whf c m) (cwr_shf c.bv m.bv).machineState (cwr_shf c.bv m.bv) := by
@@ -83,7 +83,7 @@ theorem cwr_reach_hf (c m : U64) :
   have J : JAtZ (L := wL) JBoot.warI1 wAR _ Hw1 Csw C1 (fun _ => []) Dw (cwr_whf c m) (cwr_shf c.bv m.bv).machineState (cwr_shf c.bv m.bv) :=
     J3.reprogramJ
   obtain ⟨X, IP, UT, GP, IV, DV, IC⟩ := cwr_startH c.bv m.bv
-  exact ⟨⟨⟨.start J inferInstance (by xfer X) (by xfer IP) ipiMR_σ1Q (by xfer UT), GP, IV, DV⟩, IC⟩, warI1_ioaRelQ1.frame rfl⟩
+  exact ⟨⟨⟨.start J inferInstance (by xfer X) (by xfer IP) ipiMR_σ1Q (by xfer UT), GP, IV, DV⟩, IC⟩, warI1_ioaRelQ1.frame rfl⟩ -- audit:anon-ok (JReachU40 is a conjunction)
 
 theorem cwr_wfne (c m : U64) : cwr_whf c m ≠ cwr_wf c m := fun h => by
   have : VxE Zw1 := Zw1_vx
