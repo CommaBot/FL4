@@ -48,7 +48,8 @@ theorem xwe_joint {a b : List (ObjRef × KernelObject)} (h : ∀ p, p ≠ xwp_t2
   have r : ReadsEquivX wAagSX (xww_state (Z := DetExt) a) (xww_state b) :=
     { states := fun d hd => xwe_states h (fun l e => by subst e; exact xwp_reads_lo hd), curThread := rfl, curDomain := rfl,
       schedulerAction := rfl, irqState := rfl, curTime := rfl, consumedTime := rfl, domainTime := rfl, domSched := rfl,
-      curSc := fun _ => rfl, workUnits := rfl, timeState := rfl, lastMachineTime := rfl, releaseQueue := rfl }
+      curSc := fun _ => rfl, workUnits := rfl, timeState := rfl, lastMachineTime := rfl, releaseQueue := rfl,
+      idleSc := rfl, x64Plat := rfl, x64NumIoapics := rfl, x64IoapicNirqs := rfl }
   have i : tcbOf (xww_state (Z := DetExt) a) idleThreadPtr = tcbOf (xww_state (Z := DetExt) b) idleThreadPtr := by
     have k : (xww_state (Z := DetExt) a).kheap idleThreadPtr = (xww_state (Z := DetExt) b).kheap idleThreadPtr :=
       h _ (by decide)

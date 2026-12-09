@@ -51,6 +51,11 @@ structure ReadsEquivX (aag : PASX L) (s s' : State DetExt) : Prop where
   lastMachineTime : s.machineState.lastMachineTime = s'.machineState.lastMachineTime
   releaseQueue : s.releaseQueue.filter (fun t => decide (SubjectReads aag.policy aag.subject (aag.objAbs t))) =
     s'.releaseQueue.filter (fun t => decide (SubjectReads aag.policy aag.subject (aag.objAbs t)))
+  /-- The four boot constants the operations branch on (set by `Init` only). -/
+  idleSc : s.idleSc = s'.idleSc
+  x64Plat : s.archState.x64Plat = s'.archState.x64Plat
+  x64NumIoapics : s.archState.x64NumIoapics = s'.archState.x64NumIoapics
+  x64IoapicNirqs : s.archState.x64IoapicNirqs = s'.archState.x64IoapicNirqs
 
 /-- The IRQ masks are equal (the subject reads at least its own label). -/
 theorem ReadsEquivX.irqMasks {aag : PASX L} {s s' : State DetExt} (h : ReadsEquivX aag s s') :
@@ -78,6 +83,10 @@ theorem ReadsEquivX.refl (aag : PASX L) (s : State DetExt) : ReadsEquivX aag s s
   timeState := rfl
   lastMachineTime := rfl
   releaseQueue := rfl
+  idleSc := rfl
+  x64Plat := rfl
+  x64NumIoapics := rfl
+  x64IoapicNirqs := rfl
 
 theorem ReadsEquivX.symm {aag : PASX L} {s s' : State DetExt} (h : ReadsEquivX aag s s') : ReadsEquivX aag s' s where
   states := fun d hd => (h.states d hd).symm
@@ -94,6 +103,10 @@ theorem ReadsEquivX.symm {aag : PASX L} {s s' : State DetExt} (h : ReadsEquivX a
   timeState := h.timeState.symm
   lastMachineTime := h.lastMachineTime.symm
   releaseQueue := h.releaseQueue.symm
+  idleSc := h.idleSc.symm
+  x64Plat := h.x64Plat.symm
+  x64NumIoapics := h.x64NumIoapics.symm
+  x64IoapicNirqs := h.x64IoapicNirqs.symm
 
 theorem ReadsEquivX.trans {aag : PASX L} {s s' s'' : State DetExt} (h : ReadsEquivX aag s s') (h' : ReadsEquivX aag s' s'') :
     ReadsEquivX aag s s'' where
@@ -116,6 +129,10 @@ theorem ReadsEquivX.trans {aag : PASX L} {s s' s'' : State DetExt} (h : ReadsEqu
   timeState := h.timeState.trans h'.timeState
   lastMachineTime := h.lastMachineTime.trans h'.lastMachineTime
   releaseQueue := h.releaseQueue.trans h'.releaseQueue
+  idleSc := h.idleSc.trans h'.idleSc
+  x64Plat := h.x64Plat.trans h'.x64Plat
+  x64NumIoapics := h.x64NumIoapics.trans h'.x64NumIoapics
+  x64IoapicNirqs := h.x64IoapicNirqs.trans h'.x64IoapicNirqs
 
 theorem AffectsEquivX.refl (aag : PASX L) (l : L) (s : State DetExt) : AffectsEquivX aag l s s := fun _ => StatesEquivForLabelsX.refl _ _ _
 theorem AffectsEquivX.symm {aag : PASX L} {l : L} {s s' : State DetExt} (h : AffectsEquivX aag l s s') : AffectsEquivX aag l s' s :=
