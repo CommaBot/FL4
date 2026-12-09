@@ -3346,3 +3346,5 @@ import Fl4ProofsA64.P1.S1aCInV
 import Fl4ProofsA64.P1.S1aEntryEntKA
 import Fl4ProofsA64.P1.S1aEntryEntKA2
 import Fl4ProofsA64.P1.S1aEntryEntKA3
+import Fl4ProofsA64.P1.S1aEntryW19S2Fp
+import Fl4ProofsA64.P1.S1aEntryW19S2Chain
