@@ -93,15 +93,13 @@ theorem SerKeep.bufSH {K K' : KLayout} {m m' : U64 → U64} (h : SerKeep st K K'
   obtain ⟨v, v', -, hb, -, hb', -, hk⟩ := h.step
   exact ⟨v', hb', hk (bufU_of_sh hB hb)⟩
 
-/-- **`BufSH` of the memory and `MdbSH` of the history along an `ExecPARSer`.** -/
-theorem serializable_ser {Q : KLayoutP → (U64 → U64) → Prop} {J : Type} {LP : PathsPA J}
+/-- **The wiring invariant `WireIU` and `BufSH` along an `ExecPARSer`** (the induction of `serializable_ser`). -/
+theorem wireIU_execSer {Q : KLayoutP → (U64 → U64) → Prop} {J : Type} {LP : PathsPA J}
     (hF : WireFam st Q LP) (hV : ∀ K e, Q K e → VmLayA K.toKLayout) {s0 s : Cfg U64 U64 U64 U64} {K0 K : KLayoutP}
     (h0 : Init s0) (hA0 : ArmInv s0) (hK0 : ROKP K0) (hM0 : MapsPA K0 s0) (hQ0 : Q K0 s0.mem)
     (hMd0 : MdbSH st K0.toKLayout s0.mem) (hBu0 : BufSH st K0.toKLayout s0.mem)
     (h : ExecPARSer st Q LP s0 K0 s K) :
-    BufSH st K.toKLayout s.mem ∧
-      ∃ H R, SerialRU.InvRU (UK K) s0.mem s H R ∧ MdbSH st K.toKLayout H ∧ (NoLoc s → H = s.mem) := by
-  have main : BufSH st K.toKLayout s.mem ∧ ∃ H R, WireIU st Q LP s0.mem s K H R := by
+    BufSH st K.toKLayout s.mem ∧ ∃ H R, WireIU st Q LP s0.mem s K H R := by
     induction h with
     | refl =>
       exact ⟨hBu0, s0.mem, fun _ => none, ⟨inv_init h0, fun _ _ h => by cases h⟩, hMd0,
@@ -125,7 +123,16 @@ theorem serializable_ser {Q : KLayoutP → (U64 → U64) → Prop} {J : Type} {L
       obtain ⟨hB, H, R, hW⟩ := ih
       obtain ⟨-, -, -, hK, hM, e, hq, -⟩ := exec_safeRunPAR h0 hA0 hK0 hM0 hQ0 hp.toExec
       exact ⟨bufSH_hw hK (hV _ _ hq) hM hh hB, _, _, wire_hwR hK hM hW hh⟩
-  obtain ⟨hB, H, R, hW⟩ := main
+
+/-- **`BufSH` of the memory and `MdbSH` of the history along an `ExecPARSer`.** -/
+theorem serializable_ser {Q : KLayoutP → (U64 → U64) → Prop} {J : Type} {LP : PathsPA J}
+    (hF : WireFam st Q LP) (hV : ∀ K e, Q K e → VmLayA K.toKLayout) {s0 s : Cfg U64 U64 U64 U64} {K0 K : KLayoutP}
+    (h0 : Init s0) (hA0 : ArmInv s0) (hK0 : ROKP K0) (hM0 : MapsPA K0 s0) (hQ0 : Q K0 s0.mem)
+    (hMd0 : MdbSH st K0.toKLayout s0.mem) (hBu0 : BufSH st K0.toKLayout s0.mem)
+    (h : ExecPARSer st Q LP s0 K0 s K) :
+    BufSH st K.toKLayout s.mem ∧
+      ∃ H R, SerialRU.InvRU (UK K) s0.mem s H R ∧ MdbSH st K.toKLayout H ∧ (NoLoc s → H = s.mem) := by
+  obtain ⟨hB, H, R, hW⟩ := wireIU_execSer hF hV h0 hA0 hK0 hM0 hQ0 hMd0 hBu0 h
   exact ⟨hB, H, R, hW.inv, hW.mdb, fun hn => funext fun x =>
     (hW.inv.inv.agree x fun d _ _ _ hd => absurd (by rw [hd]; trivial) (hn d)).symm⟩
 
