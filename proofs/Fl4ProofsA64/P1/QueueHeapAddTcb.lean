@@ -195,7 +195,7 @@ theorem SchedQueuesInv.addTcb (A : AddOKT st H N Cs s) {Q : U64 → U64 → List
       prio := (fun t ht => ?_), ready := (fun c hc => ?_), release := (fun c hc => ?_), inQ := h.inQ, inR := h.inR,
       queued := (fun t ht => ?_), released := (fun t ht => ?_), excl := (fun t ht => ?_), action := ?_,
       runQ := h.runQ, runR := h.runR, actOK := (fun ha => h.actOK (A.actT h ha)), eps := h.eps.addTcb A,
-      curT := A.up h.curT, idleT := A.up h.idleT, ksOut := (fun t ht => ?_), omega := (fun a ha => ?_) }
+      curT := A.up h.curT, idleT := A.up h.idleT, ksOut := (fun t ht => ?_), omega := (fun a ha => ?_), inqLt := (fun t ht => ?_) }
   · rcases A.tcbs_add.1 ht with ht | hn
     · exact h.tcbs t ht
     · exact A.addr hn
@@ -239,6 +239,9 @@ theorem SchedQueuesInv.addTcb (A : AddOKT st H N Cs s) {Q : U64 → U64 → List
       have := A.disjH t hnt p k hp
       have h1 := hin.1; have h2 := hin.2
       omega
+  · rcases A.tcbs_add.1 ht with ht | hn
+    · exact h.inqLt t ht
+    · rw [A.zInq hn]; simp
 
 /-- **The bound-SC invariant with new TCBs.** -/
 theorem BoundInv.addTcb (A : AddOKT st H N Cs s) {Ac Ω : Set U64} {Q : U64 → U64 → List U64}

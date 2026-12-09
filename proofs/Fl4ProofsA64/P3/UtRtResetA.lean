@@ -78,20 +78,27 @@ variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : 
   {n : Nat} {nA : U64} {m : McState}
 
 /-- **The record and the decode-site facts the reset reads** (module docstring). -/
-structure UtRstReadyA (st : machine.Store S) [L : LawfulStore st] (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap)
+structure UtRstReadyG (st : machine.Store S) [L : LawfulStore st] (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap)
     (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word))
     (stack : U64 → List U64) (κ : U64 → U64) (n : Nat) (nA : U64) (m : McState) (Ud Acd Rq Nt : Set U64)
-    (ex : Aeneas.Std.Array obj.Slot 3#usize) (x p sb fi : U64) (s : S) (a : A) (σ : State Unit) : Prop where
+    (ex : Aeneas.Std.Array obj.Slot 3#usize) (x p sb fi : U64) (dev : Bool) (s : S) (a : A) (σ : State Unit) : Prop where
   rec_ : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m
   /-- (F1–F2) the pending switch and the current thread's state. -/
   sact : SActA σ
-  dec : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi false) ex
+  dec : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi dev) ex
   place : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x
-  cap : obj.Slot.cap st x s = ok (.Untyped p sb fi false)
+  cap : obj.Slot.cap st x s = ok (.Untyped p sb fi dev)
   noch : cdt.ensure_no_children st s x = ok (.Ok ())
   symL : SymL st H Z.Cs s
   othT : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_THREAD)) ∉ utDA p sb.val
   othC : ∀ c ∈ Z.Cs, c ≠ L.cpu s → specPtr (L.mem s (L.nodeAt s c layout.node.CUR_SC)) ∉ utDA p sb.val
+
+/-- `UtRstReadyG` at a RAM untyped (the name the RAM reset path uses). -/
+abbrev UtRstReadyA (st : machine.Store S) [L : LawfulStore st] (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap)
+    (OS U Ac Pp Tb : Set U64) (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word))
+    (stack : U64 → List U64) (κ : U64 → U64) (n : Nat) (nA : U64) (m : McState) (Ud Acd Rq Nt : Set U64)
+    (ex : Aeneas.Std.Array obj.Slot 3#usize) (x p sb fi : U64) (s : S) (a : A) (σ : State Unit) : Prop :=
+  UtRstReadyG (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m Ud Acd Rq Nt ex x p sb fi false s a σ
 
 variable {Ud Acd Rq Nt : Set U64} {ex : Aeneas.Std.Array obj.Slot 3#usize} {p sb fi : U64}
 

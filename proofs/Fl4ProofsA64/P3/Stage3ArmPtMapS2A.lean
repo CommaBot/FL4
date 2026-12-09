@@ -408,7 +408,7 @@ theorem JStage3A.ptMapS2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
     (by rw [hco]; exact ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ h => by cases h⟩)
     ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h),
       fun _ _ _ h => (by cases h), trivial⟩
-    (fun _ _ _ _ e => by cases e; exact Or.inr (Or.inl ⟨UP.nt, fun h => hS2 (Or.inl h)⟩))
+    (fun _ _ _ _ e => by cases e; exact Or.inr ⟨UP.nt, fun h => hS2 (Or.inl h)⟩)
   have hmem2 := unm_mem_keep_pt E0.sq.curT
     (fun t ht => by have := (E0.sq.tcbs t ht).fits; simp only [Nat.reducePow] at this; exact this)
     (by rw [stA_eq]; exact field_aligned (E0.sq.tcbs _ E0.sq.curT) (by simp) (by simp)) UP hw2
@@ -760,7 +760,7 @@ theorem JStage3A.ptMapS2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
         rw [mem_wr_ne' hal (peAF_alignedA hpa hj') hne, hmem2 j' hj']
         exact UP.inv j' hj'
     have main := JStage3A.of_capVsFrameGA (J := J1) (hptw := Or.inl (PtSetA.map (show capAtA (L.mem s1) (cslotAddrA cte) = .PageTable ptr false asid0 va0 from c1)))
-      (hS := fun _ h => h)
+      (hS := fun _ _ _ _ _ _ _ h => h)
       (hT2 := fun _ _ _ _ _ _ _ h => Set.mem_insert_of_mem _ h)
       (hpt := fun q0 _ _ h => by
         injection h with h1
@@ -769,7 +769,7 @@ theorem JStage3A.ptMapS2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} 
       (Zl' := Z.Lv) (Sh2' := Function.update Z.Sh2 ptr nS) (Tb' := Z.S1 ∪ T) (Lv' := LvR)
       (Q := fun s' a' σ'' hw => s' = L.wr s2 (peAF q j) ew ∧ a' = a ∧ σ'' = extSlotWriteX σ2 pos.slot pte ∧ hw = Z.hw)
       RS.sub (footNOff_ksA rfl rfl (footN_offA E1)) (footNAl_ksA rfl rfl (FootNA.aligned E1.j.1 hN E1.scAl E1.ap.vcAl))
-      cte hab hEnc hca hTr1 hnul1 (fun h => by cases h) (by rw [c1]; exact fun h => by cases h) hM hok hirq hsci (Pj := True) (fun _ _ _ _ _ e => by cases e; exact Or.inr (Or.inl ⟨UP.nt, fun h => hS2 (Or.inl h)⟩))
+      cte hab hEnc hca hTr1 hnul1 (fun h => by cases h) (by rw [c1]; exact fun h => by cases h) hM hok hirq hsci (Pj := True) (fun _ _ _ _ _ e => by cases e; exact Or.inr ⟨UP.nt, fun h => hS2 (Or.inl h)⟩)
       (fun s2' σ2' hs2 hσ2' HSs' wc jxP hst2 hcx => by
         have es : s2' = s2 := okinj (hs2.symm.trans hsc)
         subst es

@@ -129,12 +129,17 @@ def UtWinCapA (OS : Set U64) (s : S) : Prop :=
   ∀ u ∈ OS, ∀ p sb fi, capA st s u = .Untyped p sb fi false →
     layout.PPTR_BASE.val ≤ p.val ∧ p.val + 2 ^ sb.val ≤ layout.PPTR_BASE.val + 2 ^ 44
 
-/-- (record edit #8b-C, item 14) Every device `Untyped` and device `Frame` cap of `OS` lies in the `2^44` device window:
-the device twin of `UtWinCapA`. -/
+/-- (record edit #8b-C, item 14) Every device `Untyped` and every device `Frame` cap of `OS` lies in the kernel window `[PPTR_BASE, PPTR_BASE + 2^44)`: the device twin of `UtWinCapA`. (Stage 6 `bk`: the
+Frame clause was the absolute bound `p + 2^bits ≤ 2^44`, which no frame cap holds, since a frame cap holds a `pptr`
+(`layout::paddr f.ptr` in `vspace.rs`); it is now the `pptr` window, so `JSyscallA.frPlA`'s `hdev` follows. Stage 6 `dev`:
+the Untyped clause had the same bug: a device Untyped's pointer is `layout::pptr(start)` (`boot.rs` `provide_untyped`), so
+the absolute bound `p + 2^sb ≤ 2^44` was unsatisfiable and a device Untyped retype was vacuously excluded.) -/
 def DevWinCapA (OS : Set U64) (s : S) : Prop :=
-  ∀ u ∈ OS, (∀ p sb fi, capA st s u = .Untyped p sb fi true → p.val + 2 ^ sb.val ≤ 2 ^ 44) ∧
+  ∀ u ∈ OS, (∀ p sb fi, capA st s u = .Untyped p sb fi true →
+      layout.PPTR_BASE.val ≤ p.val ∧ p.val + 2 ^ sb.val ≤ layout.PPTR_BASE.val + 2 ^ 44) ∧
     ∀ p sz r m e a v, capA st s u = .Frame p sz r true m e a v →
-      ∀ bits : U64, sz.bits = ok bits → p.val + 2 ^ bits.val ≤ 2 ^ 44
+      ∀ bits : U64, sz.bits = ok bits →
+        layout.PPTR_BASE.val ≤ p.val ∧ p.val + 2 ^ bits.val ≤ layout.PPTR_BASE.val + 2 ^ 44
 
 /-- (record edit #6) Narrow VCPU state snapshot read by `vcpu::complete_run`'s `read_state_to_frame`
 (`out_mask ≠ 0`): the 64 VCPU register words, `VPPI_MASKED` (exact `0`/`1`), `RUN_OFFSET`,
@@ -467,6 +472,11 @@ structure JStage3A (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
   symL : SymL st H Z.Cs s
   /-- [J] (record edit #5) Every TCB's fault-handler slot holds `Null` or an endpoint cap. -/
   fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER))
+  /-- (VfhA, Architect line `VfhA`) Every TCB's fault-handler and timeout-handler slot is `Null` or an endpoint cap
+  satisfying Rust `faults::valid_fault_handler` (`send ∧ (grant ∨ grant_reply)`). Rust checks it only at install time
+  (`tcb.rs`); `send_fault_ipc` / `handle_timeout` rely on it. Kept by every step (slot frames; installs carry the
+  decode's check); `JStage3A.vfh_of_entry` exports it to P4. -/
+  vfh : VfhA st Z.T s
   /-- [J] (record edit #5) Every typed slot's zombie is well formed (`DelInvA`). -/
   zwf : DelInvA st Z.th s
   /-- [J] (record edit #5, F8) The scheduler's validity facts (`SchedValidA`). -/
@@ -532,6 +542,15 @@ structure JStage3EntryA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (O
   validTime : Sched.ValidMachineTimeA σ
   /-- [J] (F1–F2, Architect 15:06Z) Scheduler action and current thread (`SActA`). -/
   sact : SActA σ
+
+variable {st} in
+/-- **`VfhA` from the entry record** (the P4 bridge): every TCB's fault- and timeout-handler slot is `Null` or a valid
+fault-handler endpoint cap. -/
+theorem vfh_of_entry {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+    {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
+    {n : Nat} {J5 J7 : JSlotA S} {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (E' : JStage3EntryA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m) : VfhA st Z.T s :=
+  E'.vfh
 
 /-! ## P1 `S1aPath` bridges to `VsReachA` / `S2ReachA` (Design 1A) -/
 

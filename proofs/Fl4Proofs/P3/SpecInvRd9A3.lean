@@ -451,7 +451,7 @@ theorem aw_fl4Awaken : IK AW9 (fl4Awaken (Z := Unit)) := by
   | refl => exact hσ
   | @tail b0 c0 _ hst ih =>
     obtain ⟨σ1, h1, rfl⟩ := hst
-    rcases h1 with rfl | ⟨n, bd, hs⟩
+    rcases h1 with rfl | ⟨_, _, n, bd, _, _, hs⟩
     · exact ih
     · have hm : ((), σ1) ∈ (sendSignal (Z := Unit) n bd b0).1 := by rw [hs]; exact Set.mem_singleton _
       obtain ⟨hRO, hSc, hA, hC, hH⟩ := ih

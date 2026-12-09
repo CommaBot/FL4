@@ -7,7 +7,7 @@ P3 (aarch64, A64-P4 irqtop, S3-S4): **the interrupt kernel-entry top.**
   `call_kernel` interrupt path and the next entry's record holds (`KExitA`). Its `hbody` is `interruptBodyA`.
 
 Named premises: those of `interruptBodyA` (`P3/Stage3KEntryIrqBodyA`) and of `kernelEntry_recGA` ([P] `ArchSwFA`,
-`FinPlatA`; [J] `hGap`; [S4] `hNat`). New module.
+`FinPlatA`; [J] `hGap`). New module.
 -/
 import Fl4ProofsA64.P3.Stage3KEntryIrqBodyA
 open Aeneas Aeneas.Std Result
@@ -87,18 +87,13 @@ theorem kernelEntryIrq_recGA {Cs : Set U64} {Clock : A → MachineState → Prop
     (arch : ArchSwFA st ar) (PF : FinPlatA ar AR') {tm : A → Nat → DeadlineViewA} {view : State Unit → Fl4TimerView}
     (hGap : ∀ s' a' τ, kBodyA st ar s a (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) = ok (s', a') →
       ((), τ) ∈ (kOpA (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) σ).1 →
-      ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view)
-    (hNat : ∀ s' a' τ, kBodyA st ar s a (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) = ok (s', a') →
-      ((), τ) ∈ (kOpA (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m → ∀ τ1 τ2,
-      ((), τ1) ∈ (fl4Schedule kLimitA view τ).1 → ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
-      ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM) :
+      ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view) :
     kCodeA st ar s a (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) ⦃ out =>
       StepPostA (KExitA st ar AR' hPl.ipa m) (fl4CallKernel kLimitA view false .interrupt) σ out ⦄ := by
   rw [fl4CallKernel_interruptA]
   exact kernelEntry_recGA hA hPl arch hCs PF s a σ (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) trivial
     (interruptBodyA hA hPl IE h1 hCs hZ hmbA hag hmax htu v2 irq J sact noSwitch hvp P hClock hnd V C CI R Act hNow
-      hAr hEnt hni hct hsch hCharge line hres orc) hGap hNat
+      hAr hEnt hni hct hsch hCharge line hres orc) hGap
 
 end
 

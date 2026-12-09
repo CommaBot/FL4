@@ -129,7 +129,7 @@ end loop0
 section spec_helpers
 open Fl4Spec Fl4SpecA64
 
-private theorem dec_asidCtrlA (calling : Bool) (lbl : U64) (args : List Data) (xSlot : CapRef) (cte : CslotPtr)
+theorem dec_asidCtrlA (calling : Bool) (lbl : U64) (args : List Data) (xSlot : CapRef) (cte : CslotPtr)
     (exs : List (Cap × CslotPtr)) (σ : State Unit) :
     (fl4ArchDecodeInvocation (Z := Unit) calling (fl4LabelOf lbl.bv) args xSlot cte .asidControlCap exs).run σ =
       (NonDetE.liftME Fl4ArchInvocation.spec
@@ -368,7 +368,7 @@ private theorem retypeRegion_asidPool_memA (ptr : ObjRef) (σ : State Unit) :
   refine ⟨(Function.update σ.kheap ptr (some (.archObj (.asidPool fun _ => none))), σ),
     by simp [defaultObject, defaultArchObject], Set.mem_singleton _⟩
 
-private theorem asid_high_low_of_shl9A {i base : U64} (hi : i.val < 128) (hb : base.val = i.val * 512) :
+theorem asid_high_low_of_shl9A {i base : U64} (hi : i.val < 128) (hb : base.val = i.val * 512) :
     asidLowBitsOf (asidOfA base) = 0 ∧
     asidHighBitsOf (asidOfA base) = BitVec.ofNat 7 i.val ∧
     ((ucast asidRepLen (BitVec.ofNat 7 i.val) : Asid) <<< asidLowBits) = asidOfA base := by
@@ -2943,6 +2943,90 @@ private theorem extra01_eqA {ex : Aeneas.Std.Array obj.Slot 3#usize} :
     simp only [show ¬(1#usize ≥ 3#usize) by decide, ↓reduceIte, hidx, bind_ok]
     by_cases h : exAtA ex 1 = 0#u64 <;> simp [h]
 
+/-- `ARMASIDControlMakePool` is the spec's `armASIDControlMakePool` label. -/
+theorem makePool_labelA : Fl4SpecA64.invocationType (Fl4SpecA64.specLabelWord
+    (Fl4SpecA64.fl4LabelOf fl4_abi.label.ARMASIDControlMakePool.bv)) =
+    .archInvocationLabel .armASIDControlMakePool := by
+  rw [fl4LabelOf_bvA, Fl4ProofsA64.P0.Consts.fl4_abi.label.ARMASIDControlMakePool.val_eq,
+    show labNA 58 = Fl4SpecA64.archL .armASIDControlMakePool from rfl]
+  exact invocationType_fromEnumA _
+
+/-- The spec's label-58 decode on two arguments and two extra caps, as `selectExt` then the rest. -/
+theorem decCtlPrefixA {σ : Fl4SpecA64.State Unit} {cte : Fl4SpecA64.CslotPtr} {a0 a1 : U64} {arest : List U64}
+    {e0 e1 : Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr} {erest : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)}
+    (hNotEmp : (Fl4SpecA64.dom (Fl4SpecA64.asidTable σ))ᶜ ≠ ∅) :
+    (Fl4SpecA64.decodeAsidControlInvocation (Z := Unit)
+      (Fl4SpecA64.specLabelWord (Fl4SpecA64.fl4LabelOf fl4_abi.label.ARMASIDControlMakePool.bv))
+      (List.map UScalar.bv (a0 :: a1 :: arest)) cte .asidControlCap (e0 :: e1 :: erest)).run σ =
+    ((Fl4Spec.NonDetE.liftE (Fl4SpecA64.selectExt (Z := Unit)
+        (fun _ => Fl4SpecA64.freeAsidSelect (Fl4SpecA64.asidTable σ))
+        (Fl4SpecA64.dom (Fl4SpecA64.asidTable σ))ᶜ)) >>= fun free => do
+      let base' ← pure ((Fl4SpecA64.ucast Fl4SpecA64.asidRepLen free : Fl4SpecA64.Asid) <<< Fl4SpecA64.asidLowBits)
+      let (p, n) ← match e0.1 with
+        | .untypedCap false p n _ => pure (p, n)
+        | _ => Fl4Spec.NonDetE.throwError (.invalidCapability 1)
+      let frame ← if n = Fl4SpecA64.pageBits then do
+          Fl4SpecA64.ensureNoChildren e0.2
+          pure p
+        else Fl4Spec.NonDetE.throwError (.invalidCapability 1)
+      let destSlot ← Fl4SpecA64.lookupTargetSlot e1.1 (Fl4SpecA64.toBl a0.bv) (Fl4SpecA64.unat a1.bv)
+      Fl4SpecA64.ensureEmpty destSlot
+      pure (.invokeASIDControl (.makePool frame destSlot e0.2 base'))).run σ := by
+  have hcond : (List.map UScalar.bv (a0 :: a1 :: arest)).length > 1 ∧ (e0 :: e1 :: erest).length > 1 := by simp
+  unfold Fl4SpecA64.decodeAsidControlInvocation
+  rw [if_pos makePool_labelA, if_pos hcond]
+  rw [run_bind_okD (run_liftE_stD (m := Fl4Spec.NonDet.gets _) rfl)]
+  dsimp only [Fl4Spec.NonDetE.returnOk]; rw [ndE_pure_bindD]
+  unfold Fl4Spec.NonDetE.whenE; rw [if_neg hNotEmp, ndE_pure_bindD]
+  rfl
+
+/-- **The spec's label-58 decode has the outcome `makePool` of a free ASID pool** (any free index is one outcome):
+the parent's cap is a 4 KiB untyped without children, the destination is found and empty. -/
+theorem makePool_decOkA {σ : Fl4SpecA64.State Unit} {cte : Fl4SpecA64.CslotPtr} {a0 a1 : U64} {arest : List U64}
+    {e0 e1 : Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr} {erest : List (Fl4SpecA64.Cap × Fl4SpecA64.CslotPtr)}
+    {ptr fi : U64} {dest : Fl4SpecA64.CslotPtr} {i base : U64}
+    (he0_eq : e0.1 = .untypedCap false (specPtr ptr) (12#u64 : U64).val fi.val)
+    (hhasC : ¬ ∃ c, σ.cdt c = some e0.2)
+    (he_l' : (Fl4SpecA64.lookupTargetSlot (Z := Unit) e1.1 (Fl4SpecA64.toBl a0.bv) (Fl4SpecA64.unat a1.bv)).run σ =
+      ({(.ok dest, σ)}, False))
+    (hee : (Fl4SpecA64.ensureEmpty (Z := Unit) dest).run σ = ({(.ok (), σ)}, False))
+    (hiFree : BitVec.ofNat 7 i.val ∈ (Fl4SpecA64.dom (Fl4SpecA64.asidTable σ))ᶜ)
+    (hbaseSpec : ((Fl4SpecA64.ucast Fl4SpecA64.asidRepLen (BitVec.ofNat 7 i.val) : Fl4SpecA64.Asid) <<<
+      Fl4SpecA64.asidLowBits) = asidOfA base) :
+    (.ok (.spec (.invokeASIDControl (.makePool (specPtr ptr) dest e0.2 (asidOfA base)))), σ) ∈
+    ((Fl4Spec.NonDetE.liftME Fl4SpecA64.Fl4ArchInvocation.spec
+      (Fl4SpecA64.decodeAsidControlInvocation (Z := Unit)
+        (Fl4SpecA64.specLabelWord (Fl4SpecA64.fl4LabelOf fl4_abi.label.ARMASIDControlMakePool.bv))
+        (List.map UScalar.bv (a0 :: a1 :: arest)) cte .asidControlCap (e0 :: e1 :: erest))).run σ).1 ∧
+    ¬ ((Fl4Spec.NonDetE.liftME Fl4SpecA64.Fl4ArchInvocation.spec
+      (Fl4SpecA64.decodeAsidControlInvocation (Z := Unit)
+        (Fl4SpecA64.specLabelWord (Fl4SpecA64.fl4LabelOf fl4_abi.label.ARMASIDControlMakePool.bv))
+        (List.map UScalar.bv (a0 :: a1 :: arest)) cte .asidControlCap (e0 :: e1 :: erest))).run σ).2 := by
+  have hNotEmp : (Fl4SpecA64.dom (Fl4SpecA64.asidTable σ))ᶜ ≠ ∅ :=
+    fun he => by rw [he] at hiFree; exact Set.notMem_empty _ hiFree
+  have hpb : (specPtr ptr, (12#u64 : U64).val).2 = Fl4SpecA64.pageBits := rfl
+  have hsub : (.ok (.invokeASIDControl (.makePool (specPtr ptr) dest e0.2 (asidOfA base))), σ) ∈
+      ((Fl4SpecA64.decodeAsidControlInvocation (Z := Unit)
+        (Fl4SpecA64.specLabelWord (Fl4SpecA64.fl4LabelOf fl4_abi.label.ARMASIDControlMakePool.bv))
+        (List.map UScalar.bv (a0 :: a1 :: arest)) cte .asidControlCap (e0 :: e1 :: erest)).run σ).1 ∧
+      ¬ ((Fl4SpecA64.decodeAsidControlInvocation (Z := Unit)
+        (Fl4SpecA64.specLabelWord (Fl4SpecA64.fl4LabelOf fl4_abi.label.ARMASIDControlMakePool.bv))
+        (List.map UScalar.bv (a0 :: a1 :: arest)) cte .asidControlCap (e0 :: e1 :: erest)).run σ).2 := by
+    rw [decCtlPrefixA hNotEmp]
+    refine selectExt_bind_okA _ hiFree ?_ fun free _ => ?_
+    · rw [ndE_pure_bindD, he0_eq]; dsimp only
+      rw [ndE_pure_bindD, if_pos hpb, run_bind_okD (by rw [run_ensureNoChildrenA, if_neg hhasC]),
+        ndE_pure_bindD, run_bind_okD he_l', run_bind_okD hee, hbaseSpec]; rfl
+    · rw [ndE_pure_bindD, he0_eq]; dsimp only
+      rw [ndE_pure_bindD, if_pos hpb, run_bind_okD (by rw [run_ensureNoChildrenA, if_neg hhasC]),
+        ndE_pure_bindD, run_bind_okD he_l', run_bind_okD hee]; exact id
+  unfold Fl4Spec.NonDetE.liftME
+  rw [ExceptT.run_bind, nd_bind_applyD]
+  refine ⟨⟨(.ok _, σ), hsub.1, Set.mem_singleton _⟩, ?_⟩
+  simp only [not_or, not_exists, not_and]
+  refine ⟨hsub.2, fun r _ => ?_⟩
+  cases r.1 <;> exact id
+
 set_option maxHeartbeats 2000000 in
 /-- **Complete `Cap::AsidControl` top** (`ARMASIDControlMakePool` label 58 and illegal labels)
 at `syscall.decode_invocation` against `fl4ArchDecodeInvocation` on `ArchTopPostA`. -/
@@ -2971,12 +3055,7 @@ theorem decInv_asidControl_all_jA (ar : machine.Arch A)
   rw [cur_thread_ok, bind_ok]
   by_cases hlbl : lbl = fl4_abi.label.ARMASIDControlMakePool
   · subst hlbl
-    have hl : Fl4SpecA64.invocationType (Fl4SpecA64.specLabelWord
-        (Fl4SpecA64.fl4LabelOf fl4_abi.label.ARMASIDControlMakePool.bv)) =
-        .archInvocationLabel .armASIDControlMakePool := by
-      rw [fl4LabelOf_bvA, Fl4ProofsA64.P0.Consts.fl4_abi.label.ARMASIDControlMakePool.val_eq,
-        show labNA 58 = Fl4SpecA64.archL .armASIDControlMakePool from rfl]
-      exact invocationType_fromEnumA _
+    have hl := makePool_labelA
     simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, extra01_eqA.1, extra01_eqA.2, bind_ok]
     -- Check extra caps 0 and 1 and `length >= 2`
     by_cases hx0z : exAtA ex 0 = 0#u64
@@ -3054,31 +3133,8 @@ theorem decInv_asidControl_all_jA (ar : machine.Arch A)
     obtain ⟨base, hbaseOk, hbaseVal⟩ := spec_ex_fd (shl9_val hiLt)
     rw [hbaseOk, bind_ok]
     -- Helper: reduce `decodeAsidControlInvocation` to the `selectExt >>= ...` form
-    have hDecPrefix : ∀ (cont : Fl4SpecA64.AsidHighIndex → Fl4SpecA64.SEMonad Unit Fl4SpecA64.ArchInvocation),
-        (Fl4SpecA64.decodeAsidControlInvocation (Z := Unit)
-          (Fl4SpecA64.specLabelWord (Fl4SpecA64.fl4LabelOf fl4_abi.label.ARMASIDControlMakePool.bv))
-          (List.map UScalar.bv (a0 :: a1 :: arest)) cte .asidControlCap (e0 :: e1 :: erest)).run σ =
-        ((Fl4Spec.NonDetE.liftE (Fl4SpecA64.selectExt (Z := Unit)
-            (fun _ => Fl4SpecA64.freeAsidSelect (Fl4SpecA64.asidTable σ))
-            (Fl4SpecA64.dom (Fl4SpecA64.asidTable σ))ᶜ)) >>= fun free => do
-          let base' ← pure ((Fl4SpecA64.ucast Fl4SpecA64.asidRepLen free : Fl4SpecA64.Asid) <<< Fl4SpecA64.asidLowBits)
-          let (p, n) ← match e0.1 with
-            | .untypedCap false p n _ => pure (p, n)
-            | _ => Fl4Spec.NonDetE.throwError (.invalidCapability 1)
-          let frame ← if n = Fl4SpecA64.pageBits then do
-              Fl4SpecA64.ensureNoChildren e0.2
-              pure p
-            else Fl4Spec.NonDetE.throwError (.invalidCapability 1)
-          let destSlot ← Fl4SpecA64.lookupTargetSlot e1.1 (Fl4SpecA64.toBl a0.bv) (Fl4SpecA64.unat a1.bv)
-          Fl4SpecA64.ensureEmpty destSlot
-          pure (.invokeASIDControl (.makePool frame destSlot e0.2 base'))).run σ := by
-      intro _
-      unfold Fl4SpecA64.decodeAsidControlInvocation
-      rw [if_pos hl, if_pos hcond]
-      rw [run_bind_okD (run_liftE_stD (m := Fl4Spec.NonDet.gets _) rfl)]
-      dsimp only [Fl4Spec.NonDetE.returnOk]; rw [ndE_pure_bindD]
-      unfold Fl4Spec.NonDetE.whenE; rw [if_neg hNotEmp, ndE_pure_bindD]
-      rfl
+    have hDecPrefix := fun (_ : Fl4SpecA64.AsidHighIndex → Fl4SpecA64.SEMonad Unit Fl4SpecA64.ArchInvocation) =>
+      decCtlPrefixA (cte := cte) (a0 := a0) (a1 := a1) (arest := arest) (e0 := e0) (e1 := e1) (erest := erest) hNotEmp
     -- Match on `untyped := capA st s (exAtA ex 0)`
     cases hcu : capA st s (exAtA ex 0) with
     | Untyped ptr size_bits fi is_device =>
@@ -3185,36 +3241,7 @@ theorem decInv_asidControl_all_jA (ar : machine.Arch A)
                 rcases res with ⟨r, s', a'⟩
                 rcases hresEq with ⟨rfl, rfl, rfl⟩
                 have ⟨_, _, hbaseSpec⟩ := asid_high_low_of_shl9A hiLt hbaseVal
-                have hDecOk : (.ok (.spec (.invokeASIDControl (.makePool (specPtr ptr) dest e0.2 (asidOfA base)))), σ) ∈
-                    ((Fl4Spec.NonDetE.liftME Fl4SpecA64.Fl4ArchInvocation.spec
-                      (Fl4SpecA64.decodeAsidControlInvocation (Z := Unit)
-                        (Fl4SpecA64.specLabelWord (Fl4SpecA64.fl4LabelOf fl4_abi.label.ARMASIDControlMakePool.bv))
-                        (List.map UScalar.bv (a0 :: a1 :: arest)) cte .asidControlCap (e0 :: e1 :: erest))).run σ).1 ∧
-                    ¬ ((Fl4Spec.NonDetE.liftME Fl4SpecA64.Fl4ArchInvocation.spec
-                      (Fl4SpecA64.decodeAsidControlInvocation (Z := Unit)
-                        (Fl4SpecA64.specLabelWord (Fl4SpecA64.fl4LabelOf fl4_abi.label.ARMASIDControlMakePool.bv))
-                        (List.map UScalar.bv (a0 :: a1 :: arest)) cte .asidControlCap (e0 :: e1 :: erest))).run σ).2 := by
-                  have hsub : (.ok (.invokeASIDControl (.makePool (specPtr ptr) dest e0.2 (asidOfA base))), σ) ∈
-                      ((Fl4SpecA64.decodeAsidControlInvocation (Z := Unit)
-                        (Fl4SpecA64.specLabelWord (Fl4SpecA64.fl4LabelOf fl4_abi.label.ARMASIDControlMakePool.bv))
-                        (List.map UScalar.bv (a0 :: a1 :: arest)) cte .asidControlCap (e0 :: e1 :: erest)).run σ).1 ∧
-                      ¬ ((Fl4SpecA64.decodeAsidControlInvocation (Z := Unit)
-                        (Fl4SpecA64.specLabelWord (Fl4SpecA64.fl4LabelOf fl4_abi.label.ARMASIDControlMakePool.bv))
-                        (List.map UScalar.bv (a0 :: a1 :: arest)) cte .asidControlCap (e0 :: e1 :: erest)).run σ).2 := by
-                    rw [hDecPrefix (fun _ => Fl4Spec.NonDetE.throwError .deleteFirst)]
-                    refine selectExt_bind_okA _ hiFree ?_ fun free _ => ?_
-                    · rw [ndE_pure_bindD, he0_eq]; dsimp only
-                      rw [ndE_pure_bindD, if_pos hpb, run_bind_okD (by rw [run_ensureNoChildrenA, if_neg hhasC]),
-                        ndE_pure_bindD, run_bind_okD he_l', run_bind_okD hee, hbaseSpec]; rfl
-                    · rw [ndE_pure_bindD, he0_eq]; dsimp only
-                      rw [ndE_pure_bindD, if_pos hpb, run_bind_okD (by rw [run_ensureNoChildrenA, if_neg hhasC]),
-                        ndE_pure_bindD, run_bind_okD he_l', run_bind_okD hee]; exact id
-                  unfold Fl4Spec.NonDetE.liftME
-                  rw [ExceptT.run_bind, nd_bind_applyD]
-                  refine ⟨⟨(.ok _, σ), hsub.1, Set.mem_singleton _⟩, ?_⟩
-                  simp only [not_or, not_exists, not_and]
-                  refine ⟨hsub.2, fun r _ => ?_⟩
-                  cases r.1 <;> exact id
+                have hDecOk := makePool_decOkA (cte := cte) (arest := arest) (erest := erest) he0_eq hhasC he_l' hee hiFree hbaseSpec
                 exact ⟨_, hDecOk, σ1, hset, σ', rv, hp, Or.inl ⟨Z', hJ', hT', hC'⟩⟩
               · rw [cap_is_null_neA hdn]
                 simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, core.result.Result.Insts.CoreOpsTry.branch,

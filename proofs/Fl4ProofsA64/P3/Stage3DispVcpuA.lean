@@ -103,9 +103,8 @@ Coverage of the VCPU surface (s4w):
   decode's spec outcome and the body-end record (`A64RelS3`, with `BodyOKA` from the `DlA` / `DcA` / `DrA` frames).
 * `runExit` and `runVppi` (the VM-exit entries) refine **end to end**: `P3/Stage3VcpuExitWireA` wires
   `JStage3A.vcpuRunExitA` / `vcpuRunVppiA` into `kernelEntry_recGA`.
-* The `finish` after the body carries the ratified [S4] `hNative` (`kernelEntry_recGA`'s `hNat`: after `schedule` and
-  `activate_thread` the current thread is not `runningVM`), so an `ARMVCPU_Run` whose caller stays current and resumes
-  the guest is **outside** that top (a guest-resume `finish` variant is not provided).
+* The `finish` after the body is `JStage3A.finishVmEA`: an `ARMVCPU_Run` whose caller stays current and resumes the
+  guest is **inside** `kernelEntry_recGA` (the exit record `KExitVmAt`).
 * `vgic`, `vppi`, `vcpuExit` and `vcpuFault` (the other four `KGuestA` bodies) are **deferred** to the S4 guest-lifecycle
   follow-up: no record theorem exists for them yet. -/
 inductive VcpuScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (OS : Set U64) (n : Nat) (ar : machine.Arch A) (s : S)
