@@ -11,6 +11,8 @@ import Fl4ProofsA64.P3.ExtPresVmA
 import Fl4ProofsA64.P3.ExtPresCapA
 import Fl4ProofsA64.P3.ExtPresTcbA
 import Fl4ProofsA64.P3.ExtPresWit2A
+import Fl4ProofsA64.P3.ExtPresRtA
+import Fl4ProofsA64.P3.ExtPresArchA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Sched
@@ -193,6 +195,80 @@ theorem epk_budgetOk_true {σ σ1 : State Unit} (h : (true, σ1) ∈ (fl4BudgetO
   have e : σ1 = y.2 := epk_cbr_true h2 rfl
   rw [e]
   exact hk
+
+/-! ## `fl4PerformInvocation` -/
+
+instance epk_fl4FinishTcbReply (c : Bool) (w : List Data) : PI NeR (fl4FinishTcbReply (Z := Unit) c w) :=
+  ⟨by unfold fl4FinishTcbReply; pi⟩
+
+/-- The arch arm of the perform half: no VCPU or extension-VSpace invocation. -/
+def epk_ArchOk : Fl4ArchInvocation → Prop
+  | .extVSpace _ => False
+  | .vcpu _ => False
+  | _ => True
+
+/-- **[S] scope of the perform half**: the invocations a decode from an `NE` state can produce (the decode carry,
+`ExtPresDecA`, shows they are). -/
+def epk_PerfOk : Fl4Invocation → Prop
+  | .invokeUntyped i => epr_OffInv i
+  | .invokeTCB i => ept_TcbOk i
+  | .invokeSetHighVSpace _ => False
+  | .invokeCNode i => epc_CnodeOk i
+  | .invokeIRQHandler i => epc_IrqHandlerOk i
+  | .invokeArchObject i => epk_ArchOk i
+  | _ => True
+
+/-- `fl4PerformInvocation` keeps `NE` on a performable invocation; the arch arm is the hypothesis `hA`. -/
+theorem epk_perform_ne (block call canDonate : Bool) (inv : Fl4Invocation) (h : epk_PerfOk inv)
+    (hA : ∀ i, inv = .invokeArchObject i → PresE NeR (fl4ArchPerformInvocation (Z := Unit) i)) :
+    PresE NeR (fl4PerformInvocation (Z := Unit) block call canDonate inv) := by
+  cases inv with
+  | invokeUntyped i =>
+    unfold fl4PerformInvocation
+    exact PresE.bind (epr_fl4InvokeUntypedA64_ne i h) (fun _ => PresE.pure _)
+  | invokeEndpoint ep b cg cgr => unfold fl4PerformInvocation; epie
+  | invokeNotification n b => unfold fl4PerformInvocation; epie
+  | invokeReply r g => unfold fl4PerformInvocation; epie
+  | invokeTCB i =>
+    have h' := ept_fl4InvokeTcb i h
+    cases i with
+    | readRegisters s sp n a =>
+      unfold fl4PerformInvocation
+      exact PresE.bind h' (fun _ => PresE.bind (PresE.lift PI.pres) (fun _ => PresE.pure _))
+    | _ => unfold fl4PerformInvocation; exact h'
+  | invokeFl4TCB i =>
+    have h' := epk_invokeFl4Tcb i
+    cases i with
+    | setFlags t c s =>
+      unfold fl4PerformInvocation
+      exact PresE.bind h' (fun _ => PresE.bind (PresE.lift PI.pres) (fun _ => PresE.pure _))
+    | _ => unfold fl4PerformInvocation; exact h'
+  | invokeSetHighVSpace i => exact absurd h id
+  | invokeDomain d =>
+    unfold fl4PerformInvocation
+    exact PresE.lift (PresR.bind (epc_invokeDomain d) (fun _ => PresR.pure _))
+  | invokeSchedContext i =>
+    unfold fl4PerformInvocation
+    exact PresE.lift (ept_invokeSchedContext i)
+  | invokeSchedControl i =>
+    unfold fl4PerformInvocation
+    exact PresE.bind (PresE.lift (by unfold invokeFl4SchedControlConfigureFlags; cases i; pi)) (fun _ => PresE.pure _)
+  | invokeCNode i =>
+    unfold fl4PerformInvocation
+    exact PresE.bind (epc_fl4InvokeCnode i h) (fun _ => PresE.pure _)
+  | invokeIRQControl i =>
+    unfold fl4PerformInvocation
+    exact PresE.bind (epk_invokeFl4IrqControl i) (fun _ => PresE.pure _)
+  | invokeIRQHandler i =>
+    unfold fl4PerformInvocation
+    refine PresE.bind (PresE.lift ?_) (fun _ => PresE.pure _)
+    cases i with
+    | aCKIrq irq => unfold fl4InvokeIrqHandler; pi
+    | setIRQHandler irq c s => unfold fl4InvokeIrqHandler; exact epc_invokeIrqHandler _ h
+    | clearIRQHandler irq => unfold fl4InvokeIrqHandler; exact epc_invokeIrqHandler _ trivial
+  | invokeArchObject i =>
+    unfold fl4PerformInvocation
+    exact hA i rfl
 
 end
 
