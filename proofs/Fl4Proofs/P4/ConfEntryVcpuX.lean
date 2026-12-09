@@ -97,8 +97,9 @@ theorem out_plain_vcpu (on rc : ObjRef → Bool) (irq : Option Irq) (stalled : B
     cases irq with
     | none => exact hw
     | some i =>
-      have e := savedIrq_plain on rc i n1.2
-      exact e ▸ hw
+      have hw1 : w ∈ (handleSavedIrqVF (Z := Unit) on rc i z.2).1 := hw
+      rw [savedIrq_plain on rc i n1.2] at hw1
+      exact hw1
   have n2 : Fl4Proofs.P3.VirtR7e.NR w.2 :=
     Fl4Proofs.P3.SInv.ik_maybeM (P := Fl4Proofs.P3.VirtR7e.NR) (fun i σ' h => Fl4Proofs.P3.handleSavedIrqVF_nr on rc i h) irq z.2 n1 w hw
   have hy' : ((), σ') ∈ (fl4KernelExitVF (Z := Unit) on rc w.2).1 := hy
