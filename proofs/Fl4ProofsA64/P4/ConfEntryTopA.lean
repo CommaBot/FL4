@@ -20,7 +20,7 @@ open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P4
 
-open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3 Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.OuterEntry
+open Fl4AcBase Fl4SpecA64 Fl4Spec Fl4ProofsA64.P3 Fl4ProofsA64.P3.Notif Fl4ProofsA64.P3.OuterEntry Fl4ProofsA64.P3.Sched
 open Classical
 
 noncomputable section
@@ -134,8 +134,8 @@ theorem cfe_hEV_unknown (K : Fl4Cst) (limit : Nat) (view : State Unit → Fl4Tim
     subst e e'
     obtain ⟨p, hp, hx1⟩ := bind_mem hx0
     obtain ⟨q, hq, hy1⟩ := bind_mem hy0
-    obtain ⟨hI1, hA1⟩ := cfb_ip_rr aag l hI hA hr' hk' hp (by rw [← hI.curThread]; exact hq)
-    obtain ⟨c1, c2, c3, -⟩ := hC p hp q (by rw [← hI.curThread] at hq; exact hq)
+    obtain ⟨hI1, hA1⟩ := cfb_ip_rr aag l hI hA hr' hk' hp hq
+    obtain ⟨c1, c2, c3, -⟩ := hC p hp q hq
     exact cfb_budgetFault_rr K aag l f hI1 hA1 c1 c2 c3 hx1 hy1
   · intro x hx y hy
     obtain ⟨g, hg, hx0⟩ := bind_mem hx
@@ -162,71 +162,75 @@ theorem cfe_hEV_irq (K : Fl4Cst) (v2 : config_ARM_GIC_V3 = false) (limit : Nat) 
 
 /-! ### The Rust-level statements -/
 
+/-- The spec outcome of an entry: its body, then the finish. -/
+abbrev opU (view : State Unit → Fl4TimerView) (e : KEventA) : SMonad Unit Unit := kOpA e >>= fun _ => fl4Finish kLimitA view
+
+
 section Entries
 variable {S A : Type} {R₁ R₂ : S → A → State Unit → Prop} {c₁ c₂ : Result (S × A)} {σ₁ σ₂ : State Unit} {P₁ P₂ : State Unit → Prop}
   (view : State Unit → Fl4TimerView) (aag : PASA L) (l : L)
 
 /-- **`.userException n code`** at two runs of the Rust entry. -/
 theorem conf_userException (K : Fl4Cst) (n code : U64) (hd : aag.DomainsDistinct) (hcls : ∀ d, aag.canReadDomain d ∨ DomSil aag l d)
-    (h₁ : c₁ ⦃ out => StepPostA R₁ (kOpA (.userException n code) >>= fun _ => fl4Finish kLimitA view) σ₁ out ⦄)
-    (h₂ : c₂ ⦃ out => StepPostA R₂ (kOpA (.userException n code) >>= fun _ => fl4Finish kLimitA view) σ₂ out ⦄)
+    (h₁ : c₁ ⦃ out => StepPostA R₁ (opU view (.userException n code)) σ₁ out ⦄)
+    (h₂ : c₂ ⦃ out => StepPostA R₂ (opU view (.userException n code)) σ₂ out ⦄)
     (hP₁ : ∀ (r : S × A) τ, R₁ r.1 r.2 τ → P₁ τ) (hP₂ : ∀ (r : S × A) τ, R₂ r.1 r.2 τ → P₂ τ)
-    (d₁ : DetEmb (kOpA (.userException n code) >>= fun _ => fl4Finish kLimitA view) (opD kLimitA view (fl4BudgetFault (.userException n.bv code.bv))) σ₁ P₁)
-    (d₂ : DetEmb (kOpA (.userException n code) >>= fun _ => fl4Finish kLimitA view) (opD kLimitA view (fl4BudgetFault (.userException n.bv code.bv))) σ₂ P₂)
+    (d₁ : DetEmb (opU view (.userException n code)) (opD kLimitA view (fl4BudgetFault (.userException n.bv code.bv))) σ₁ P₁)
+    (d₂ : DetEmb (opU view (.userException n code)) (opD kLimitA view (fl4BudgetFault (.userException n.bv code.bv))) σ₂ P₂)
     (hI : ReadsEquiv aag (emb σ₁) (emb σ₂)) (hA : AffectsEquiv aag l (emb σ₁) (emb σ₂)) (hC : CbrPre aag l (cfbF (emb σ₁)))
     (hCT : ∀ u ∈ ((chargeMid (cfbF (emb σ₁)).consumedTime : SMonad DetExt Unit) (cfbF (emb σ₂))).1, PostponePre aag l u.2)
     (hQ : ∀ r ∈ ((checkBudgetRestart : SMonad DetExt Bool) (cfbF (emb σ₁))).1, ∀ r' ∈ ((checkBudgetRestart : SMonad DetExt Bool) (cfbF (emb σ₂))).1,
       r.1 = true → FhQ aag (.userException n.bv code.bv) r.2 r'.2)
     (hF : ∀ x ∈ ((fl4BudgetFault (.userException n.bv code.bv) : SMonad DetExt Unit) (emb σ₁)).1,
       ∀ y ∈ ((fl4BudgetFault (.userException n.bv code.bv) : SMonad DetExt Unit) (emb σ₂)).1, CfFinPre kLimitA (viewD view) aag l x.2 y.2) :
-    Conf2K aag l R₁ R₂ _ _ (opD kLimitA view (fl4BudgetFault (.userException n.bv code.bv))) (opD kLimitA view (fl4BudgetFault (.userException n.bv code.bv)))
+    Conf2K aag l R₁ R₂ (opU view (.userException n code)) (opU view (.userException n code)) (opD kLimitA view (fl4BudgetFault (.userException n.bv code.bv))) (opD kLimitA view (fl4BudgetFault (.userException n.bv code.bv)))
       σ₁ σ₂ c₁ c₂ :=
   conf2K_spec aag l h₁ h₂ hP₁ hP₂ d₁ d₂ (cfe_hEV_budgetFault K kLimitA view aag l _ hd hcls hI hA hC hCT hQ hF)
 
 /-- **`.vmFault addr esr`**. -/
 theorem conf_vmFault (K : Fl4Cst) (addr esr : U64) (hd : aag.DomainsDistinct) (hcls : ∀ d, aag.canReadDomain d ∨ DomSil aag l d)
-    (h₁ : c₁ ⦃ out => StepPostA R₁ (kOpA (.vmFault addr esr) >>= fun _ => fl4Finish kLimitA view) σ₁ out ⦄)
-    (h₂ : c₂ ⦃ out => StepPostA R₂ (kOpA (.vmFault addr esr) >>= fun _ => fl4Finish kLimitA view) σ₂ out ⦄)
+    (h₁ : c₁ ⦃ out => StepPostA R₁ (opU view (.vmFault addr esr)) σ₁ out ⦄)
+    (h₂ : c₂ ⦃ out => StepPostA R₂ (opU view (.vmFault addr esr)) σ₂ out ⦄)
     (hP₁ : ∀ (r : S × A) τ, R₁ r.1 r.2 τ → P₁ τ) (hP₂ : ∀ (r : S × A) τ, R₂ r.1 r.2 τ → P₂ τ)
-    (d₁ : DetEmb (kOpA (.vmFault addr esr) >>= fun _ => fl4Finish kLimitA view) (opD kLimitA view (fl4BudgetFault (fl4VmFault addr.bv esr.bv))) σ₁ P₁)
-    (d₂ : DetEmb (kOpA (.vmFault addr esr) >>= fun _ => fl4Finish kLimitA view) (opD kLimitA view (fl4BudgetFault (fl4VmFault addr.bv esr.bv))) σ₂ P₂)
+    (d₁ : DetEmb (opU view (.vmFault addr esr)) (opD kLimitA view (fl4BudgetFault (fl4VmFault addr.bv esr.bv))) σ₁ P₁)
+    (d₂ : DetEmb (opU view (.vmFault addr esr)) (opD kLimitA view (fl4BudgetFault (fl4VmFault addr.bv esr.bv))) σ₂ P₂)
     (hI : ReadsEquiv aag (emb σ₁) (emb σ₂)) (hA : AffectsEquiv aag l (emb σ₁) (emb σ₂)) (hC : CbrPre aag l (cfbF (emb σ₁)))
     (hCT : ∀ u ∈ ((chargeMid (cfbF (emb σ₁)).consumedTime : SMonad DetExt Unit) (cfbF (emb σ₂))).1, PostponePre aag l u.2)
     (hQ : ∀ r ∈ ((checkBudgetRestart : SMonad DetExt Bool) (cfbF (emb σ₁))).1, ∀ r' ∈ ((checkBudgetRestart : SMonad DetExt Bool) (cfbF (emb σ₂))).1,
       r.1 = true → FhQ aag (fl4VmFault addr.bv esr.bv) r.2 r'.2)
     (hF : ∀ x ∈ ((fl4BudgetFault (fl4VmFault addr.bv esr.bv) : SMonad DetExt Unit) (emb σ₁)).1,
       ∀ y ∈ ((fl4BudgetFault (fl4VmFault addr.bv esr.bv) : SMonad DetExt Unit) (emb σ₂)).1, CfFinPre kLimitA (viewD view) aag l x.2 y.2) :
-    Conf2K aag l R₁ R₂ _ _ (opD kLimitA view (fl4BudgetFault (fl4VmFault addr.bv esr.bv))) (opD kLimitA view (fl4BudgetFault (fl4VmFault addr.bv esr.bv)))
+    Conf2K aag l R₁ R₂ (opU view (.vmFault addr esr)) (opU view (.vmFault addr esr)) (opD kLimitA view (fl4BudgetFault (fl4VmFault addr.bv esr.bv))) (opD kLimitA view (fl4BudgetFault (fl4VmFault addr.bv esr.bv)))
       σ₁ σ₂ c₁ c₂ :=
   conf2K_spec aag l h₁ h₂ hP₁ hP₂ d₁ d₂ (cfe_hEV_budgetFault K kLimitA view aag l _ hd hcls hI hA hC hCT hQ hF)
 
 /-- **`.interrupt irq service`** with `service = fl4MaybeHandleInterrupt false`. -/
 theorem conf_interrupt (K : Fl4Cst) (v2 : config_ARM_GIC_V3 = false) (irq : U64) (hd : aag.DomainsDistinct)
     (hcls : ∀ d, aag.canReadDomain d ∨ DomSil aag l d)
-    (h₁ : c₁ ⦃ out => StepPostA R₁ (kOpA (.interrupt irq (fl4MaybeHandleInterrupt false)) >>= fun _ => fl4Finish kLimitA view) σ₁ out ⦄)
-    (h₂ : c₂ ⦃ out => StepPostA R₂ (kOpA (.interrupt irq (fl4MaybeHandleInterrupt false)) >>= fun _ => fl4Finish kLimitA view) σ₂ out ⦄)
+    (h₁ : c₁ ⦃ out => StepPostA R₁ (opU view (.interrupt irq (fl4MaybeHandleInterrupt false))) σ₁ out ⦄)
+    (h₂ : c₂ ⦃ out => StepPostA R₂ (opU view (.interrupt irq (fl4MaybeHandleInterrupt false))) σ₂ out ⦄)
     (hP₁ : ∀ (r : S × A) τ, R₁ r.1 r.2 τ → P₁ τ) (hP₂ : ∀ (r : S × A) τ, R₂ r.1 r.2 τ → P₂ τ)
-    (d₁ : DetEmb (kOpA (.interrupt irq (fl4MaybeHandleInterrupt false)) >>= fun _ => fl4Finish kLimitA view)
+    (d₁ : DetEmb (opU view (.interrupt irq (fl4MaybeHandleInterrupt false)))
       (opD kLimitA view (fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false))) σ₁ P₁)
-    (d₂ : DetEmb (kOpA (.interrupt irq (fl4MaybeHandleInterrupt false)) >>= fun _ => fl4Finish kLimitA view)
+    (d₂ : DetEmb (opU view (.interrupt irq (fl4MaybeHandleInterrupt false)))
       (opD kLimitA view (fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false))) σ₂ P₂)
     (hI : ReadsEquiv aag (emb σ₁) (emb σ₂)) (hA : AffectsEquiv aag l (emb σ₁) (emb σ₂)) (hC : CbrPre aag l (cfbF (emb σ₁)))
     (hCT : ∀ u ∈ ((chargeMid (cfbF (emb σ₁)).consumedTime : SMonad DetExt Unit) (cfbF (emb σ₂))).1, PostponePre aag l u.2)
     (hM : ∀ r ∈ ((checkBudget : SMonad DetExt Bool) (cfbF (emb σ₁))).1, ∀ r' ∈ ((checkBudget : SMonad DetExt Bool) (cfbF (emb σ₂))).1, MhiPre0 aag r.2 r'.2)
     (hF : ∀ x ∈ ((fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) : SMonad DetExt Unit) (emb σ₁)).1,
       ∀ y ∈ ((fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) : SMonad DetExt Unit) (emb σ₂)).1, CfFinPre kLimitA (viewD view) aag l x.2 y.2) :
-    Conf2K aag l R₁ R₂ _ _ (opD kLimitA view (fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false)))
+    Conf2K aag l R₁ R₂ (opU view (.interrupt irq (fl4MaybeHandleInterrupt false))) (opU view (.interrupt irq (fl4MaybeHandleInterrupt false))) (opD kLimitA view (fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false)))
       (opD kLimitA view (fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false))) σ₁ σ₂ c₁ c₂ :=
   conf2K_spec aag l h₁ h₂ hP₁ hP₂ d₁ d₂ (cfe_hEV_irq K v2 kLimitA view aag l hd hcls hI hA hC hCT hM hF)
 
 /-- **`.unknownSyscall number fnum`**: the `FaultIP` write, then the budget-gated fault. -/
 theorem conf_unknownSyscall (K : Fl4Cst) (number : I64) (fnum : U64) (hd : aag.DomainsDistinct) (hcls : ∀ d, aag.canReadDomain d ∨ DomSil aag l d)
-    (h₁ : c₁ ⦃ out => StepPostA R₁ (kOpA (.unknownSyscall number fnum) >>= fun _ => fl4Finish kLimitA view) σ₁ out ⦄)
-    (h₂ : c₂ ⦃ out => StepPostA R₂ (kOpA (.unknownSyscall number fnum) >>= fun _ => fl4Finish kLimitA view) σ₂ out ⦄)
+    (h₁ : c₁ ⦃ out => StepPostA R₁ (opU view (.unknownSyscall number fnum)) σ₁ out ⦄)
+    (h₂ : c₂ ⦃ out => StepPostA R₂ (opU view (.unknownSyscall number fnum)) σ₂ out ⦄)
     (hP₁ : ∀ (r : S × A) τ, R₁ r.1 r.2 τ → P₁ τ) (hP₂ : ∀ (r : S × A) τ, R₂ r.1 r.2 τ → P₂ τ)
-    (d₁ : DetEmb (kOpA (.unknownSyscall number fnum) >>= fun _ => fl4Finish kLimitA view) (opD kLimitA view (NonDet.gets (fun s : State DetExt => s.curThread) >>=
+    (d₁ : DetEmb (opU view (.unknownSyscall number fnum)) (opD kLimitA view (NonDet.gets (fun s : State DetExt => s.curThread) >>=
       fun ct => fl4SyscallFaultIP ct >>= fun _ => fl4BudgetFault (.unknownSyscallException fnum.bv))) σ₁ P₁)
-    (d₂ : DetEmb (kOpA (.unknownSyscall number fnum) >>= fun _ => fl4Finish kLimitA view) (opD kLimitA view (NonDet.gets (fun s : State DetExt => s.curThread) >>=
+    (d₂ : DetEmb (opU view (.unknownSyscall number fnum)) (opD kLimitA view (NonDet.gets (fun s : State DetExt => s.curThread) >>=
       fun ct => fl4SyscallFaultIP ct >>= fun _ => fl4BudgetFault (.unknownSyscallException fnum.bv))) σ₂ P₂)
     (hI : ReadsEquiv aag (emb σ₁) (emb σ₂)) (hA : AffectsEquiv aag l (emb σ₁) (emb σ₂)) (hr : aag.canRead σ₁.curThread)
     {x0 : Tcb} (hk : σ₁.kheap σ₁.curThread = some (.tcb x0))
@@ -236,7 +240,7 @@ theorem conf_unknownSyscall (K : Fl4Cst) (number : I64) (fnum : U64) (hd : aag.D
           r.1 = true → FhQ aag (.unknownSyscallException fnum.bv) r.2 r'.2) ∧
         ∀ a ∈ ((fl4BudgetFault (.unknownSyscallException fnum.bv) : SMonad DetExt Unit) x.2).1,
           ∀ b ∈ ((fl4BudgetFault (.unknownSyscallException fnum.bv) : SMonad DetExt Unit) y.2).1, CfFinPre kLimitA (viewD view) aag l a.2 b.2) :
-    Conf2K aag l R₁ R₂ _ _ (opD kLimitA view (NonDet.gets (fun s : State DetExt => s.curThread) >>=
+    Conf2K aag l R₁ R₂ (opU view (.unknownSyscall number fnum)) (opU view (.unknownSyscall number fnum)) (opD kLimitA view (NonDet.gets (fun s : State DetExt => s.curThread) >>=
       fun ct => fl4SyscallFaultIP ct >>= fun _ => fl4BudgetFault (.unknownSyscallException fnum.bv)))
       (opD kLimitA view (NonDet.gets (fun s : State DetExt => s.curThread) >>=
       fun ct => fl4SyscallFaultIP ct >>= fun _ => fl4BudgetFault (.unknownSyscallException fnum.bv))) σ₁ σ₂ c₁ c₂ :=
