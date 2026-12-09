@@ -47,12 +47,12 @@ structure XcdFacts (aag : PASX L) (p d r sc : ObjRef) (σ2 : State DetExt) (c : 
   dsc : xd.tcbSchedContext = none
   kr : σ2.kheap r = some (.reply y)
   pd : p ≠ d
-  dc : d ≠ σ2.curThread
   swok : SwOkX aag σ2
   swsc : XsdSwSc aag σ2
 
 theorem xcd_unlink_facts {aag : PASX L} {p e d r sc : ObjRef} {cg : Bool} {σ : State DetExt} (h : XcdHead aag p e d r cg sc σ)
-    (badge : Badge) : ∃ c n xp xd y, XcdFacts aag p d r sc (xspUnlink (xspXfer σ p e d badge) d r) c n xp xd y := by
+    (badge : Badge) : d ≠ (xspUnlink (xspXfer σ p e d badge) d r).curThread ∧
+      ∃ c n xp xd y, XcdFacts aag p d r sc (xspUnlink (xspXfer σ p e d badge) d r) c n xp xd y := by
   obtain ⟨q, hq⟩ := h.ep
   obtain ⟨c, n, hsc, hcp, hs⟩ := h.ctx
   obtain ⟨pd, xs, xr, hks, hkr, hf, -⟩ := h.xfer
@@ -94,10 +94,10 @@ theorem xcd_unlink_facts {aag : PASX L} {p e d r sc : ObjRef} {cg : Bool} {σ : 
     rw [er, et]
     exact a.trans b
   have fr := (f1.trans f2).trans f3
-  refine ⟨c, n, xs, { x2 with tcbState := .inactive }, { y with replyTcb := none },
+  refine ⟨by rw [fr.cur]; exact h.dcur, c, n, xs, { x2 with tcbState := .inactive }, { y with replyTcb := none },
     (other sc sd sr).trans hsc1, hcp, fun r0 rs h0 => ?_, (other p pd rp.symm).trans hp1, h.owns xs hks, hf,
     by rw [k3, Function.update_self], hsc2, by rw [k3, Function.update_of_ne rd, Function.update_self], pd,
-    by rw [fr.cur]; exact h.dcur, fr.swok h.swok, fr.swsc h.swsc⟩
+    fr.swok h.swok, fr.swsc h.swsc⟩
   obtain ⟨r0r, y0, hy0⟩ := hs r0 rs h0
   have r0d : r0 ≠ d := fun e' => by rw [e', hkr] at hy0; cases hy0
   have r0e : r0 ≠ e := fun e' => by rw [e', hq] at hy0; cases hy0
@@ -198,8 +198,8 @@ theorem xcd_sendIpc_calldon_rr (aag : PASX L) (l : L) (p e d r sc : ObjRef) (hp 
     (hscr : aag.canRead sc) (block : Bool) (badge : Badge) (cg cgr : Bool) (hg : cg = true ∨ cgr = true) :
     ReadsRespectsX aag l (XcdHead aag p e d r cg sc) (sendIpc block true badge cg cgr true p e : SMonad DetExt Unit) := by
   intro s t hI hA hs ht x hx y hy
-  obtain ⟨c, n, xp, xd, z, f⟩ := xcd_unlink_facts hs badge
-  obtain ⟨c', n', xp', xd', z', g⟩ := xcd_unlink_facts ht badge
+  obtain ⟨fdc, c, n, xp, xd, z, f⟩ := xcd_unlink_facts hs badge
+  obtain ⟨gdc, c', n', xp', xd', z', g⟩ := xcd_unlink_facts ht badge
   rw [xcd_sendIpc_eq hs hg block badge f] at hx
   rw [xcd_sendIpc_eq ht hg block badge g] at hy
   have u := xsp_unlink_equiv badge hI hA hp hs.toXspCallHead ht.toXspCallHead
@@ -228,8 +228,8 @@ theorem xcd_sendIpc_calldon_rr (aag : PASX L) (l : L) (p e d r sc : ObjRef) (hp 
     (b := .schedContext { c with scReplies := r :: c.scReplies } n) trivial trivial fun _ => rfl
   have W5 := xbl_write2 W4.1 W4.2 r (a := .reply { { z with replyTcb := some p } with replySc := some sc })
     (b := .reply { { z' with replyTcb := some p } with replySc := some sc }) trivial trivial fun _ => rfl
-  have dc : d ≠ (xcdPre (xspUnlink (xspXfer s p e d badge) d r) p r sc c n xp z).curThread := by rw [sfr.cur]; exact f.dc
-  have dc' : d ≠ (xcdPre (xspUnlink (xspXfer t p e d badge) d r) p r sc c n xp z').curThread := by rw [tfr.cur]; exact g.dc
+  have dc : d ≠ (xcdPre (xspUnlink (xspXfer s p e d badge) d r) p r sc c n xp z).curThread := by rw [sfr.cur]; exact fdc
+  have dc' : d ≠ (xcdPre (xspUnlink (xspXfer t p e d badge) d r) p r sc c n xp z').curThread := by rw [tfr.cur]; exact gdc
   exact xsd_after_rr aag l W5.1 W5.2 (sfr.swok f.swok) (sfr.swsc f.swsc) (tfr.swok g.swok) (tfr.swsc g.swsc) hp hd hscr
     s1 t1 f.owner g.owner s2 t2 s3 t3 f.pd dc dc' hx hy
 
