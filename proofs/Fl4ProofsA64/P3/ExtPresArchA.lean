@@ -136,6 +136,115 @@ theorem epa_pgInvMap_ne (cap : ArchCap) (hc : ¬ IsExtCap (.archObjectCap cap)) 
   unfold performPgInvMap
   pi
 
+/-! ## The slot a cap lives in is kept by the page-table writes -/
+
+/-- The object holds cap slots. -/
+def epa_CapObj : KernelObject → Prop
+  | .cnode _ _ => True
+  | .tcb _ => True
+  | _ => False
+
+/-- **The slot's object is kept** (when it holds cap slots). -/
+def SK (sl : CslotPtr) (σ σ' : State Unit) : Prop :=
+  (∃ k, σ.kheap sl.1 = some k ∧ epa_CapObj k) → σ'.kheap sl.1 = σ.kheap sl.1
+
+instance (sl : CslotPtr) : PreO (SK sl) :=
+  ⟨fun _ _ => rfl, fun h1 h2 h => by
+    have e1 := h1 h
+    obtain ⟨k, hk, hc⟩ := h
+    exact (h2 ⟨k, by rw [e1]; exact hk, hc⟩).trans e1⟩
+
+theorem SK.of_eq {sl : CslotPtr} {σ σ' : State Unit} (h : σ'.kheap = σ.kheap) : SK sl σ σ' := fun _ => by rw [h]
+
+theorem epa_aType_ne {k : KernelObject} (hc : epa_CapObj k) (a : ArchKernelObj) : aType k ≠ aType (.archObj a) := by
+  cases k with
+  | cnode sz cs => intro h; simp only [aType] at h; split_ifs at h <;> cases h
+  | tcb t => intro h; cases h
+  | _ => exact hc.elim
+
+theorem epa_setObject_sk (sl : CslotPtr) (p : ObjRef) (a : ArchKernelObj) :
+    PresR (SK sl) (setObject (Z := Unit) p (.archObj a)) := by
+  intro σ x hx hcap
+  unfold setObject at hx
+  obtain ⟨⟨ko, s1⟩, h1, h2⟩ := hx
+  obtain ⟨hs1, hk⟩ := getObjMem h1
+  try simp only at hs1 hk h2
+  have hs1' : σ = s1 := hs1.symm
+  subst hs1'
+  obtain ⟨⟨u, s2⟩, h3, h4⟩ := h2
+  obtain ⟨hA, h3'⟩ := h3
+  try simp only at hA h3' h4
+  obtain ⟨-, e⟩ := Prod.mk.inj h3'
+  obtain ⟨⟨s3, s4⟩, h5, h6⟩ := h4
+  obtain ⟨e3, e4⟩ := Prod.mk.inj (Set.mem_singleton_iff.1 h5)
+  try simp only at e3 e4
+  obtain rfl := Set.mem_singleton_iff.1 h6
+  by_cases hp : sl.1 = p
+  · exfalso
+    subst hp
+    obtain ⟨k, hk', hc⟩ := hcap
+    rw [hk] at hk'
+    cases hk'
+    exact epa_aType_ne hc a hA
+  · show Function.update s3.kheap p (some (.archObj a)) sl.1 = σ.kheap sl.1
+    rw [Function.update_of_ne hp, e3, e]
+
+macro "pis" : tactic => `(tactic|
+  repeat' (first
+    | exact PIE.pres
+    | exact PI.pres
+    | refine PresE.bind ?_ (fun _ => ?_)
+    | refine PresE.lift ?_
+    | refine PresE.ite' ?_ ?_
+    | refine PresE.catch' ?_ (fun _ => ?_)
+    | exact PresE.throw _
+    | exact PresE.throwOpt _ _
+    | exact PresE.pure _
+    | (simp only [NonDetE.unlessE, NonDetE.whenE, NonDetE.returnOk]; done)
+    | simp only [NonDetE.unlessE, NonDetE.whenE]
+    | refine PresR.bind_pure _ _ ?_
+    | refine PresR.bind ?_ (fun _ => ?_)
+    | refine PresR.when ?_
+    | refine PresR.unless' ?_
+    | refine PresR.ite' ?_ ?_
+    | exact PresR.modify _ (fun _ => SK.of_eq rfl)
+    | dsimp only
+    | split))
+
+instance (sl : CslotPtr) (p : ObjRef) (a : ArchKernelObj) : PI (SK sl) (setObject (Z := Unit) p (.archObj a)) :=
+  ⟨epa_setObject_sk sl p a⟩
+
+instance (sl : CslotPtr) {α : Type} (f : State Unit → ObjRef → Option α) (p : ObjRef) :
+    PI (SK sl) (NonDet.getsMap f p : SMonad Unit α) := ⟨by unfold NonDet.getsMap; pis⟩
+
+instance (sl : CslotPtr) {α : Type} (mop : NonDet MachineState α) : PI (SK sl) (doMachineOp (Z := Unit) mop) :=
+  ⟨by unfold doMachineOp; pis⟩
+
+instance (sl : CslotPtr) (ptr : ObjRef) (pt : PT) : PI (SK sl) (setPt (Z := Unit) ptr pt) := ⟨by unfold setPt; pis⟩
+
+instance (sl : CslotPtr) (ptT : PtType) (p : ObjRef) (pte : PTE) : PI (SK sl) (storePte (Z := Unit) ptT p pte) :=
+  ⟨by unfold storePte; pis⟩
+
+instance (sl : CslotPtr) (asid : Asid) : PI (SK sl) (loadVmid (Z := Unit) asid) := ⟨by unfold loadVmid; pis⟩
+instance (sl : CslotPtr) (asid : Asid) : PI (SK sl) (invalidateTlbByAsid (Z := Unit) asid) :=
+  ⟨by unfold invalidateTlbByAsid; pis⟩
+instance (sl : CslotPtr) (asid : Asid) (va : VSpaceRef) : PI (SK sl) (invalidateTlbByAsidVa (Z := Unit) asid va) :=
+  ⟨by unfold invalidateTlbByAsidVa; pis⟩
+instance (sl : CslotPtr) (asid : Asid) : PIE (SK sl) (findVspaceForAsid (Z := Unit) asid) :=
+  ⟨by unfold findVspaceForAsid; pis⟩
+
+theorem epa_unmapPageTable_sk (sl : CslotPtr) (asid : Asid) (vaddr : VSpaceRef) (pt : ObjRef) :
+    PresR (SK sl) (unmapPageTable (Z := Unit) asid vaddr pt) := by
+  unfold unmapPageTable
+  refine PresE.catch' ?_ (fun _ => PresR.pure _)
+  pis
+
+theorem epa_unmapPage_sk (sl : CslotPtr) (sz : VMPageSize) (asid : Asid) (vptr : VSpaceRef) (pptr : ObjRef) :
+    PresR (SK sl) (unmapPage (Z := Unit) sz asid vptr pptr) := by
+  unfold unmapPage
+  refine PresE.catch' ?_ (fun _ => PresR.pure _)
+  pis
+
 end
 
 end Fl4ProofsA64.P3.Sched
