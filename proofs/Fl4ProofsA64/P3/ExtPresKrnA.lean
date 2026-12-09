@@ -316,6 +316,115 @@ theorem epk_syscall {α β γ : Type} (G : State Unit → Prop) (Pa : α → Pro
       exact h4 e s2 y hy hN2
     | ok b => exact h5 b (hv2 b rfl) s2 _ hx hN2
 
+/-! ## `fl4HandleInvocationR` -/
+
+/-- **[S] `OffExtRetypeAt`** (state level): the first message register (`x2`, the `args[0]` that the untyped decode reads
+as the new object type) of the current thread is not an `Untyped` / VCPU / `ext` type (`0`, `12`, `13`, `14`). -/
+def epk_Gate (σ : State Unit) : Prop :=
+  ∀ tcb, σ.kheap σ.curThread = some (.tcb tcb) →
+    dataToNat (tcb.tcbArch.tcbContext.userRegs (msgRegisters.getD 0 .x0)) ∉ ({0, 12, 13, 14} : Set Nat)
+
+/-- **The decode carry** (`ExtPresDecA`): from an `NE` state, with the invoked cap and the extra caps not extension
+caps and the retype type word off the gate, every successful decode is a performable invocation. -/
+def epk_DecCarry : Prop :=
+  ∀ (calling firstPhase : Bool) (label : Data) (args : List Data) (cptr : CapRef) (slot : CslotPtr) (cap : Cap)
+    (extracaps : List (Cap × CslotPtr)) (buffer : Option ObjRef) (σ : State Unit), NE σ →
+    (∀ a, args[0]? = some a → dataToNat a ∉ ({0, 12, 13, 14} : Set Nat)) → ¬ IsExtCap cap →
+    (∀ c ∈ extracaps, ¬ IsExtCap c.1) →
+    ∀ x ∈ (ExceptT.run (fl4DecodeInvocation (Z := Unit) calling firstPhase label args cptr slot cap extracaps buffer) σ).1,
+      NE x.2 ∧ ∀ inv, x.1 = Except.ok inv → epk_PerfOk inv
+
+abbrev EpkLook := CslotPtr × Cap × List (Cap × CslotPtr) × Option ObjRef
+
+/-- The lookup phase of `fl4HandleInvocationR`. -/
+def epk_lookupPhase (thread : ObjRef) (cptr : CapRef) (info : MessageInfo) : FMonad Unit EpkLook := do
+  let (cap, slot) ← capFaultOnFailure (ofBl cptr) false <| lookupCapAndSlot thread cptr
+  let buffer ← NonDetE.liftE <| lookupIpcBuffer false thread
+  let extracaps ← lookupExtraCaps thread buffer info
+  NonDetE.returnOk (slot, cap, extracaps, buffer)
+
+/-- The decode phase of `fl4HandleInvocationR`. -/
+def epk_decodePhase (calling firstPhase : Bool) (thread : ObjRef) (cptr : CapRef) (info : MessageInfo) :
+    EpkLook → SEMonad Unit Fl4Invocation
+  | (slot, cap, extracaps, buffer) => do
+    let args ← NonDetE.liftE <| getMrs thread buffer info
+    fl4DecodeInvocation calling firstPhase info.miLabel args cptr slot cap extracaps buffer
+
+/-- The finalise phase of `fl4HandleInvocationR`. -/
+def epk_finalPhase (blocking calling canDonate : Bool) (thread : ObjRef) (oper : Fl4Invocation) : PMonad Unit Unit := do
+  withoutPreemption <| setThreadState thread .restart
+  let reply ← fl4PerformInvocation blocking calling canDonate oper
+  withoutPreemption <| do
+    let state ← getThreadState thread
+    match state with
+    | .restart => do
+      NonDet.when calling <| replyFromKernel thread (0, reply)
+      setThreadState thread .running
+    | _ => return ()
+
+theorem epk_hir_eq (reportError calling blocking canDonate firstPhase : Bool) (cptr : CapRef) :
+    fl4HandleInvocationR (Z := Unit) reportError calling blocking canDonate firstPhase cptr = (do
+      let thread ← NonDetE.liftE <| NonDet.gets fun s : State Unit => s.curThread
+      let info ← withoutPreemption <| getMessageInfo thread
+      syscall (epk_lookupPhase thread cptr info) (fun fault => NonDet.when blocking <| handleFault thread fault)
+        (epk_decodePhase calling firstPhase thread cptr info)
+        (fun err => NonDet.when calling <| fl4ReplyFromKernelError reportError thread <| msgFromSyscallError err)
+        (epk_finalPhase blocking calling canDonate thread)) := rfl
+
+theorem epk_lookupPhase_he (thread : ObjRef) (cptr : CapRef) (info : MessageInfo) :
+    HE (fun r : EpkLook => ¬ IsExtCap r.2.1 ∧ ∀ c ∈ r.2.2.1, ¬ IsExtCap c.1) (epk_lookupPhase thread cptr info) := by
+  unfold epk_lookupPhase
+  refine HE.bind (epv_HE_handleE (epv_lookupCapAndSlot thread cptr) (fun _ => HE.throw _)) (fun r hr => ?_)
+  obtain ⟨cap, slot⟩ := r
+  refine HE.bind (HE.lift (PresV.of_R PI.pres)) (fun buffer _ => ?_)
+  exact HE.bind (epv_lookupExtraCaps thread buffer info) (fun ex hex => HE.pure ⟨hr, hex⟩)
+
+/-- **`fl4HandleInvocationR` keeps `NE`** from a state with the retype gate off. The hypotheses are the decode carry
+(`hD`, `ExtPresDecA`), S3's arch perform (`hA`) and four facts about read-only prefixes that keep the gate register
+and the current thread (`hMI` the message-info read, `hL` the lookup phase, `hMr` the decode's `args[0]`). -/
+theorem epk_handleInvocationR_ne (reportError calling blocking canDonate firstPhase : Bool) (cptr : CapRef)
+    (hD : epk_DecCarry) (hA : ∀ i, epk_ArchOk i → PresE NeR (fl4ArchPerformInvocation (Z := Unit) i))
+    (hMI : ∀ thread σ, NE σ → epk_Gate σ → thread = σ.curThread →
+      ∀ y ∈ (getMessageInfo (Z := Unit) thread σ).1, epk_Gate y.2 ∧ y.2.curThread = σ.curThread)
+    (hL : ∀ thread info σ, NE σ → epk_Gate σ → thread = σ.curThread →
+      ∀ x ∈ (ExceptT.run (epk_lookupPhase thread cptr info) σ).1, ∀ a, x.1 = Except.ok a →
+        epk_Gate x.2 ∧ x.2.curThread = σ.curThread)
+    (hMr : ∀ thread buf info σ, epk_Gate σ → thread = σ.curThread →
+      ∀ y ∈ (getMrs (Z := Unit) thread buf info σ).1, ∀ a, y.1[0]? = some a →
+        dataToNat a ∉ ({0, 12, 13, 14} : Set Nat))
+    {σ : State Unit} (hN : NE σ) (hG : epk_Gate σ) {x : Except Unit Unit × State Unit}
+    (hx : x ∈ (ExceptT.run (fl4HandleInvocationR (Z := Unit) reportError calling blocking canDonate firstPhase cptr) σ).1) :
+    NE x.2 := by
+  rw [epk_hir_eq] at hx
+  obtain ⟨y1, hy1, hx⟩ := epk_liftE_bind_mem hx
+  have e1 : y1 = (σ.curThread, σ) := hy1
+  subst e1
+  obtain ⟨y2, hy2, hx⟩ := epk_liftE_bind_mem hx
+  have hN2 : NE y2.2 := (PI.pres : PresR NeR (getMessageInfo (Z := Unit) σ.curThread)) σ y2 hy2 hN
+  obtain ⟨hG2, hc2⟩ := hMI σ.curThread σ hN hG rfl y2 hy2
+  refine epk_syscall (fun s => epk_Gate s ∧ s.curThread = σ.curThread)
+    (fun r : EpkLook => ¬ IsExtCap r.2.1 ∧ ∀ c ∈ r.2.2.1, ¬ IsExtCap c.1) epk_PerfOk
+    (epk_lookupPhase σ.curThread cptr y2.1) (fun fault => NonDet.when blocking <| handleFault σ.curThread fault)
+    (epk_decodePhase calling firstPhase σ.curThread cptr y2.1)
+    (fun err => NonDet.when calling <| fl4ReplyFromKernelError reportError σ.curThread <| msgFromSyscallError err)
+    (epk_finalPhase blocking calling canDonate σ.curThread) (epk_lookupPhase_he _ _ _) (fun f => by pi) ?_
+    (fun e => by pi) ?_ hN2 ?_ hx
+  · intro a ha σ' hN' hG' x' hx'
+    obtain ⟨slot, cap, ex, buf⟩ := a
+    unfold epk_decodePhase at hx'
+    obtain ⟨y, hy, hx'⟩ := epk_liftE_bind_mem hx'
+    have hNy : NE y.2 := (PI.pres : PresR NeR (getMrs (Z := Unit) σ.curThread buf y2.1)) σ' y hy hN'
+    have gate := hMr σ.curThread buf y2.1 σ' hG'.1 hG'.2.symm y hy
+    exact hD calling firstPhase y2.1.miLabel y.1 cptr slot cap ex buf y.2 hNy gate ha.1 ha.2 x' hx'
+  · intro b hb
+    unfold epk_finalPhase
+    refine PresE.bind (PresE.lift PI.pres) (fun _ => PresE.bind
+      (epk_perform_ne blocking calling canDonate b hb (fun i hi => hA i (by rw [hi] at hb; exact hb))) (fun reply => ?_))
+    exact PresE.lift (by pi)
+  · intro x' hx' a ha
+    have := hL σ.curThread y2.1 y2.2 hN2 hG2 hc2.symm x' hx' a ha
+    exact ⟨this.1, this.2.trans hc2⟩
+
 end
 
 end Fl4ProofsA64.P3.Sched
