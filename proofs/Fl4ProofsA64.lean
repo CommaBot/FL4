@@ -3385,3 +3385,4 @@ import Fl4ProofsA64.P1.S1aSnDecMin
 import Fl4ProofsA64.P1.S1aSysPlaceLk
 import Fl4ProofsA64.P1.S1aSnDecMin2
 import Fl4ProofsA64.P1.S1aCapOkLk
+import Fl4ProofsA64.P1.S1aDecRestX
