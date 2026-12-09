@@ -98,7 +98,8 @@ theorem untyped.decode.s1aEnt (hA : P0.ArchTotal ar) {s0 : S}
           rcases E.ex q' k' hq' with h1 | ⟨hd', -⟩
           · exact hn ⟨ha, q', k', E.sub q' k' h1, hk', hin'⟩
           · exact hd hd'
-    exact ⟨rt.heapOK, ⟨Ac', BlkOK.bxi hb⟩, hO, _, fun b hb => hb.1, E.userOK X D.user⟩
+    exact ⟨rt.heapOK, ⟨Ac', BlkOK.bxi hb⟩, hO, {b | b ∈ U ∧ ¬ (aligned.val ≤ b.val ∧
+      b.val < aligned.val + win.val * 2 ^ (zA nt.val us).val)}, fun b hb => hb.1, E.userOK X D.user⟩
   · rintro ⟨_, _, _⟩ ⟨H', OS', hS, hH, hb, hO, U', hU, hu⟩
     exact ⟨H', OS', U', hU, hS, hH, hb, hO, hu⟩
 
@@ -123,7 +124,7 @@ theorem OSOK.poolDrop {R : U64 → Prop} {p : U64} {sb : Nat} {OS1 : Set U64}
     (hO : OSOK (H.drop R).tcbs (H.drop R).omega H.frame OS1) (hfr : (H.drop R) p = none) :
     OSOK (PoolH (H.drop R) p sb).tcbs (PoolH (H.drop R) p sb).omega (PoolH (H.drop R) p sb).frame OS1 := by
   have keep : ∀ q k, (H.drop R) q = some k → PoolH (H.drop R) p sb q = some k := fun q k hq =>
-    Heap.add_eq_some.2 (Or.inr ⟨fun e => by rw [show q = p from e, hfr] at hq; cases hq, hq⟩)
+    Heap.add_eq_some.2 (Or.inr ⟨fun e => (by rw [show q = p from e, hfr] at hq; cases hq), hq⟩)
   refine hO.mono fun b hb => ?_
   rcases hb with ⟨t, ht, K, hK, e⟩ | ⟨⟨ha, q, k, hq, hk, hin⟩, hn⟩
   · exact Or.inl ⟨t, keep t .tcb ht, K, hK, e⟩
