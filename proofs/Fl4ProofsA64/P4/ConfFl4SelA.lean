@@ -330,9 +330,9 @@ theorem cf_cand_lock (limit : Nat) (aag : PASA L) (l : L) (hd : aag.DomainsDisti
         have a2 : c2 = xc := KernelObject.tcb.inj (Option.some.inj (k2.symm.trans e2))
         rw [a1, a2]
   subst hcpe
-  have hC : (((ct = s.idleThread ∨ xp.tcbPriority < cp) ∧ ¬ isHighestPrio dom xp.tcbPriority s)) ↔
-      (((ct = t.idleThread ∨ xp.tcbPriority < cp) ∧ ¬ isHighestPrio dom xp.tcbPriority t)) := by
-    have hh : isHighestPrio dom xp.tcbPriority s ↔ isHighestPrio dom xp.tcbPriority t := by
+  have hC : (((ct = s.idleThread ∨ xp2.tcbPriority < cp) ∧ ¬ isHighestPrio dom xp2.tcbPriority s)) ↔
+      (((ct = t.idleThread ∨ xp2.tcbPriority < cp) ∧ ¬ isHighestPrio dom xp2.tcbPriority t)) := by
+    have hh : isHighestPrio dom xp2.tcbPriority s ↔ isHighestPrio dom xp2.tcbPriority t := by
       unfold isHighestPrio; rw [hrq]
     rw [← hidle, hh]
   have fin : ∀ f : ObjRef → List ObjRef → List ObjRef, (∀ c q z, z ∈ f c q → z ∈ q ∨ z = c) → ∀ r r' : Unit × State DetExt,
@@ -363,8 +363,8 @@ theorem cf_cand_lock (limit : Nat) (aag : PASA L) (l : L) (hd : aag.DomainsDisti
   · exact absurd (hC.2 k1) h1
   · exact absurd k2 h2
   · rw [cf_sw_eval hps h3, cf_sw_eval hpt k3]
-    exact ⟨(show SchedEq aag _ _ from fun c0 a0 => (rqMap_equiv (hS c0 a0) (hA.setCA c0 a0) xp.tcbDomain xp.tcbPriority (tcbSchedDequeue p)).1).ctBoth _ _,
-      (hA.rqMapA xp.tcbDomain xp.tcbPriority (tcbSchedDequeue p)).ctBoth _ _, Or.inl ⟨rfl, Or.inl hpr⟩⟩
+    exact ⟨(show SchedEq aag _ _ from fun c0 a0 => (rqMap_equiv (hS c0 a0) (hA.setCA c0 a0) xp2.tcbDomain xp2.tcbPriority (tcbSchedDequeue p)).1).ctBoth _ _,
+      (hA.rqMapA xp2.tcbDomain xp2.tcbPriority (tcbSchedDequeue p)).ctBoth _ _, Or.inl ⟨rfl, Or.inl hpr⟩⟩
 
 
 /-! ### One run in a silent domain -/
@@ -443,8 +443,8 @@ theorem cf_cand_unary (limit : Nat) (aag : PASA L) (l : L) (hd : aag.DomainsDist
   · exact fin _ (fun _ _ _ hz => enq_sub hz) h
   · exact fin _ (fun _ _ _ hz => app_sub hz) h
   · rw [cf_sw_eval hps h]
-    obtain ⟨a2, b2⟩ := rqMap_silent (aag := aag) (l := l) (σ := σ) (d := xp.tcbDomain) (by rw [hdp]; exact hdm.1)
-      (by rw [hdp]; exact hdm.2) xp.tcbPriority (tcbSchedDequeue p)
+    obtain ⟨a2, b2⟩ := rqMap_silent (aag := aag) (l := l) (σ := σ) (d := xp1.tcbDomain) (by rw [hdp]; exact hdm.1)
+      (by rw [hdp]; exact hdm.2) xp1.tcbPriority (tcbSchedDequeue p)
     exact ⟨(hU.eq.trans a2).ctR _, (hU.aff.trans b2).ctR _, hsp⟩
 
 theorem cf_sa_split {σ : State DetExt} {limit : Nat} {x : Unit × State DetExt} (hx : x ∈ ((fl4SelectAction limit : SMonad DetExt Unit) σ).1) :
