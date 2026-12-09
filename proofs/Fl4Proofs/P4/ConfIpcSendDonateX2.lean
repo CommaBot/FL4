@@ -97,58 +97,27 @@ theorem xsd_refill_run {σ : State DetExt} {scp : ObjRef} {c : SchedContext} {n 
     rw [e]
     exact ⟨fun q hq => Function.update_of_ne hq _ _, rfl, sc', n, Function.update_self _ _ _⟩
 
-/-- **A Send that donates its scheduling context to a waiting receiver respects reads.** -/
-theorem xsd_sendIpc_donate_rr (aag : PASX L) (l : L) (p e d sc : ObjRef) (hp : aag.canRead p) (hd : aag.canRead d)
-    (hscr : aag.canRead sc) (block : Bool) (badge : Badge) (cg cgr : Bool) :
-    ReadsRespectsX aag l (XsdHead aag p e d cg sc) (sendIpc block false badge cg cgr true p e : SMonad DetExt Unit) := by
-  intro s t hI hA hs ht x hx y hy
-  rw [xsd_sendIpc_eq hs] at hx
-  rw [xsd_sendIpc_eq ht] at hy
-  have w := xsp_prefix_equiv hp hI hA hs.toXspRecvHead ht.toXspRecvHead badge
-  have facts : ∀ σ : State DetExt, XsdHead aag p e d cg sc σ → ∃ c n xs x2,
-      (xspXfer σ p e d badge).kheap sc = some (.schedContext c n) ∧ c.scTcb = some p ∧
-      (xspXfer σ p e d badge).kheap p = some (.tcb xs) ∧ xs.tcbSchedContext = some sc ∧
-      (xspXfer σ p e d badge).kheap d = some (.tcb x2) ∧ p ≠ d ∧ d ≠ (xspXfer σ p e d badge).curThread ∧
-      SwOkX aag (xspXfer σ p e d badge) ∧ XsdSwSc aag (xspXfer σ p e d badge) := by
-    intro σ h
-    obtain ⟨q, hq⟩ := h.ep
-    obtain ⟨c, n, hsc, hcp⟩ := h.ctx
-    obtain ⟨pd, xs, xr, hks, hkr, -⟩ := h.xfer
-    have ha := (xsp_prefix_facts h.toXspRecvHead badge).2.2.2
-    obtain ⟨x2, hx2, -, hnone⟩ := ha.dest
-    have pe : p ≠ e := fun c => by rw [c, hq] at hks; simp at hks
-    have sd : sc ≠ d := fun c => by rw [c, hkr] at hsc; cases hsc
-    have se : sc ≠ e := fun c => by rw [c, hq] at hsc; cases hsc
-    refine ⟨c, n, xs, x2, (ha.rest sc sd se).trans hsc, hcp, (ha.rest p pd pe).trans hks, h.owns xs hks, hx2, pd,
-      h.dcur, h.swok, fun r z sc' hr hk hz => ?_⟩
-    by_cases rd : r = d
-    · rw [rd, hx2] at hk
-      simp only [Option.some.injEq, KernelObject.tcb.injEq] at hk
-      rw [← hk, hnone] at hz; cases hz
-    by_cases re : r = e
-    · have : (xspXfer σ p e d badge).kheap e = (xspDeq σ e d).kheap e := by
-        unfold xspXfer; rw [updK_kheap, Function.update_of_ne (re ▸ rd)]
-      rw [re, this] at hk
-      unfold xspDeq at hk
-      rw [updK_kheap, Function.update_self] at hk
-      cases hk
-    rw [ha.rest r rd re] at hk
-    exact h.swsc r z sc' hr hk hz
-  obtain ⟨c, n, xs, x2, k1, kc, k2, ko, k3, pd, dc, sw, swsc⟩ := facts s hs
-  obtain ⟨c', n', xs', x2', k1', kc', k2', ko', k3', -, dc', sw', swsc'⟩ := facts t ht
-  generalize xspXfer s p e d badge = u at *
-  generalize xspXfer t p e d badge = v at *
-  have exs : xs = xs' := xix_tcb_eq w.1 w.2 (Or.inl hp) k2 k2'
+/-- What follows the choice of the donated context: donate, run the receiver, refill check, `possible_switch_to`. -/
+def xsdAfter (sc d : ObjRef) : SMonad DetExt Unit :=
+  schedContextDonate sc d >>= fun _ => setThreadState d .running >>= fun _ =>
+    getTcbObjRef Tcb.tcbSchedContext d >>= fun destSc => ifSporadicCurScTestRefillUnblockCheck destSc >>= fun _ =>
+      possibleSwitchTo d
+
+/-- **The donating tail respects the equivalence** from two states where `p` owns `sc` and `d` is a thread other than the current one. -/
+theorem xsd_after_rr (aag : PASX L) (l : L) {u v : State DetExt} (wI : ReadsEquivX aag u v) (wA : AffectsEquivX aag l u v)
+    (sw : SwOkX aag u) (swsc : XsdSwSc aag u) (sw' : SwOkX aag v) (swsc' : XsdSwSc aag v) {p d sc : ObjRef}
+    (hp : aag.canRead p) (hd : aag.canRead d) (hscr : aag.canRead sc) {c c' : SchedContext} {n n' : Nat} {xs xs' x2 x2' : Tcb}
+    (k1 : u.kheap sc = some (.schedContext c n)) (k1' : v.kheap sc = some (.schedContext c' n')) (kc : c.scTcb = some p)
+    (kc' : c'.scTcb = some p) (k2 : u.kheap p = some (.tcb xs)) (k2' : v.kheap p = some (.tcb xs'))
+    (k3 : u.kheap d = some (.tcb x2)) (k3' : v.kheap d = some (.tcb x2')) (pd : p ≠ d) (dc : d ≠ u.curThread)
+    (dc' : d ≠ v.curThread) {x y : Unit × State DetExt} (hx : x ∈ (xsdAfter sc d u).1) (hy : y ∈ (xsdAfter sc d v).1) :
+    x.1 = y.1 ∧ ReadsEquivX aag x.2 y.2 ∧ AffectsEquivX aag l x.2 y.2 := by
+  have exs : xs = xs' := xix_tcb_eq wI wA (Or.inl hp) k2 k2'
   subst exs
-  unfold xsdTail at hx hy
-  have g : ∀ σ : State DetExt, σ.kheap p = some (.tcb xs) →
-      getTcbObjRef (Z := DetExt) Tcb.tcbSchedContext p σ = ({(some sc, σ)}, False) := fun σ h => by
-    rw [← ko]; exact threadGet_eq _ h
-  rw [nd_bind_one (g u k2)] at hx
-  rw [nd_bind_one (g v k2')] at hy
+  unfold xsdAfter at hx hy
   obtain ⟨a, ha, hx1⟩ := bind_mem hx
   obtain ⟨b, hb, hy1⟩ := bind_mem hy
-  have don := xsd_donate_rr aag l w.1 w.2 sw swsc hp k1 k1' kc kc' k2 k2' k3 k3' pd ha hb
+  have don := xsd_donate_rr aag l wI wA sw swsc hp k1 k1' kc kc' k2 k2' k3 k3' pd ha hb
   have after : ∀ (σ : State DetExt) (c : SchedContext) (n : Nat) (x2 : Tcb) (a : Unit × State DetExt),
       σ.kheap sc = some (.schedContext c n) → c.scTcb = some p → σ.kheap p = some (.tcb xs) → σ.kheap d = some (.tcb x2) →
       d ≠ σ.curThread → SwOkX aag σ → XsdSwSc aag σ → a ∈ ((schedContextDonate sc d : SMonad DetExt Unit) σ).1 →
@@ -238,6 +207,58 @@ theorem xsd_sendIpc_donate_rr (aag : PASX L) (l : L) (p e d sc : ObjRef) (hp : a
   have v1 := (fin b.2 _ _ b' t1 t4 t5 hb').1
   have sw' := possibleSwitchTo_rrX aag l rf.1 rf.2 u2 u3 hd u1 v1 hx2 hy2
   exact ⟨rfl, sw'.1, sw'.2.1⟩
+
+/-- **A Send that donates its scheduling context to a waiting receiver respects reads.** -/
+theorem xsd_sendIpc_donate_rr (aag : PASX L) (l : L) (p e d sc : ObjRef) (hp : aag.canRead p) (hd : aag.canRead d)
+    (hscr : aag.canRead sc) (block : Bool) (badge : Badge) (cg cgr : Bool) :
+    ReadsRespectsX aag l (XsdHead aag p e d cg sc) (sendIpc block false badge cg cgr true p e : SMonad DetExt Unit) := by
+  intro s t hI hA hs ht x hx y hy
+  rw [xsd_sendIpc_eq hs] at hx
+  rw [xsd_sendIpc_eq ht] at hy
+  have w := xsp_prefix_equiv hp hI hA hs.toXspRecvHead ht.toXspRecvHead badge
+  have facts : ∀ σ : State DetExt, XsdHead aag p e d cg sc σ → ∃ c n xs x2,
+      (xspXfer σ p e d badge).kheap sc = some (.schedContext c n) ∧ c.scTcb = some p ∧
+      (xspXfer σ p e d badge).kheap p = some (.tcb xs) ∧ xs.tcbSchedContext = some sc ∧
+      (xspXfer σ p e d badge).kheap d = some (.tcb x2) ∧ p ≠ d ∧ d ≠ (xspXfer σ p e d badge).curThread ∧
+      SwOkX aag (xspXfer σ p e d badge) ∧ XsdSwSc aag (xspXfer σ p e d badge) := by
+    intro σ h
+    obtain ⟨q, hq⟩ := h.ep
+    obtain ⟨c, n, hsc, hcp⟩ := h.ctx
+    obtain ⟨pd, xs, xr, hks, hkr, -⟩ := h.xfer
+    have ha := (xsp_prefix_facts h.toXspRecvHead badge).2.2.2
+    obtain ⟨x2, hx2, -, hnone⟩ := ha.dest
+    have pe : p ≠ e := fun c => by rw [c, hq] at hks; simp at hks
+    have sd : sc ≠ d := fun c => by rw [c, hkr] at hsc; cases hsc
+    have se : sc ≠ e := fun c => by rw [c, hq] at hsc; cases hsc
+    refine ⟨c, n, xs, x2, (ha.rest sc sd se).trans hsc, hcp, (ha.rest p pd pe).trans hks, h.owns xs hks, hx2, pd,
+      h.dcur, h.swok, fun r z sc' hr hk hz => ?_⟩
+    by_cases rd : r = d
+    · rw [rd, hx2] at hk
+      simp only [Option.some.injEq, KernelObject.tcb.injEq] at hk
+      rw [← hk, hnone] at hz; cases hz
+    by_cases re : r = e
+    · have : (xspXfer σ p e d badge).kheap e = (xspDeq σ e d).kheap e := by
+        unfold xspXfer; rw [updK_kheap, Function.update_of_ne (re ▸ rd)]
+      rw [re, this] at hk
+      unfold xspDeq at hk
+      rw [updK_kheap, Function.update_self] at hk
+      cases hk
+    rw [ha.rest r rd re] at hk
+    exact h.swsc r z sc' hr hk hz
+  obtain ⟨c, n, xs, x2, k1, kc, k2, ko, k3, pd, dc, sw, swsc⟩ := facts s hs
+  obtain ⟨c', n', xs', x2', k1', kc', k2', ko', k3', -, dc', sw', swsc'⟩ := facts t ht
+  generalize xspXfer s p e d badge = u at *
+  generalize xspXfer t p e d badge = v at *
+  have g : ∀ (σ : State DetExt) (z : Tcb), σ.kheap p = some (.tcb z) → z.tcbSchedContext = some sc →
+      xsdTail p d σ = xsdAfter sc d σ := fun σ z h hz => by
+    have e : getTcbObjRef (Z := DetExt) Tcb.tcbSchedContext p σ = ({(some sc, σ)}, False) := by
+      rw [← hz]; exact threadGet_eq _ h
+    unfold xsdTail xsdAfter
+    rw [nd_bind_one e]
+    rfl
+  rw [g u xs k2 ko] at hx
+  rw [g v xs' k2' ko'] at hy
+  exact xsd_after_rr aag l w.1 w.2 sw swsc sw' swsc' hp hd hscr k1 k1' kc kc' k2 k2' k3 k3' pd dc dc' hx hy
 
 end
 
