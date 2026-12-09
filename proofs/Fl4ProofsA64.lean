@@ -3375,3 +3375,8 @@ import Fl4ProofsA64.P1.S1aEntryW22S4Recv
 import Fl4ProofsA64.P1.S1aBudgetSuff
 import Fl4ProofsA64.P1.S1aEntryW22S3Yield
 import Fl4ProofsA64.P1.S1aEntryYieldRv
+import Fl4ProofsA64.P1.S1aEntryW22S5TmoDec
+import Fl4ProofsA64.P1.S1aEntryW22S5TmoOk
+import Fl4ProofsA64.P1.S1aEntryW22S5TmoTop
+import Fl4ProofsA64.P1.S1aCnNiOfCt
+import Fl4ProofsA64.P1.S1aCnNiOfCt3
