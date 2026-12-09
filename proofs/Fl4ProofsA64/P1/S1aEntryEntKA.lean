@@ -26,28 +26,6 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
 local notation "CD" Ub:max s:max =>
   S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s
 
-/-- **The fault, then `finish`, with the kernel base kept** (twin of `rpwvg_fault_fin`: `handle_fault.chainDK`, `finish.chainK`). -/
-theorem eek_fault_finK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : S} (a : A)
-    (f : error.Fault) (D : CD Ub s)
-    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
-    (hc : CanBlock st H.tcbs Ac s (L.curW s)) (hrun : L.mem s (stA (L.curW s)) ≠ sched.TS_INACTIVE) (hRV : RunVcpuInv st H.tcbs s)
-    (hhi : faults.handle_fault st ar s a (L.curW s) f ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄) :
-    (do
-      let (s2, a2) ← faults.handle_fault st ar s a (L.curW s) f
-      syscall.finish st ar s2 a2) ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
-        S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ∧ L.ksb s' = L.ksb s ⦄ := by
-  refine WP.spec_bind (WP.spec_and (faults.handle_fault.chainDK hA a (L.curW s) f D Pz hc hrun hRV) hhi) ?_
-  rintro ⟨s3, a3⟩ h3
-  simp only [WP.uncurry'_pair] at h3
-  obtain ⟨⟨Ub3, hs3, D3, k3⟩, hRV3⟩ := h3
-  refine WP.spec_mono (syscall.finish.chainK hA a3 D3 hRV3) fun r hr => ?_
-  obtain ⟨s', a'⟩ := r
-  simp only [WP.uncurry'_pair] at hr ⊢
-  obtain ⟨Ac', Ub', hs, c, k⟩ := hr
-  exact ⟨Ac', Ub', fun x hx => hs3 (hs hx), c, k.trans k3⟩
-
-/-! ## The interrupt entry -/
-
 set_option maxHeartbeats 16000000 in
 /-- **The interrupt entry maps a chain state with `DelIn` to a chain state, the kernel base kept** (`.chain` with `S1aKD` stages). -/
 theorem syscall.handle_interrupt_entry.chainK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
@@ -93,31 +71,6 @@ theorem syscall.handle_interrupt_entry.entK (hA : P0.ArchTotal ar) {extra : Aene
 
 /-! ## The user-exception and VM-fault entries -/
 
-set_option maxHeartbeats 16000000 in
-/-- **The user-exception entry maps a chain state with `DelIn` to a chain state, the kernel base kept.** -/
-theorem syscall.handle_user_exception.chainK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
-    {s : S} (a : A) (number code : U64) (D : CD Ub s)
-    (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
-      SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ CanBlock st H.tcbs Ac s1 (L.curW s1) ∧
-      L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s1 ∧
-      faults.handle_fault st ar s1 a1 (L.curW s1) (.UserException number code) ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄) :
-    syscall.handle_user_exception st ar s a number code ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
-      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ∧ L.ksb s' = L.ksb s ⦄ := by
-  unfold syscall.handle_user_exception
-  refine WP.spec_bind (syscall.budget_ok.chainDK hA a D hpre) ?_
-  rintro ⟨b, s1, a1⟩ h1
-  obtain ⟨hb, ⟨Ub1, hs1, D1, k1⟩, Pz, hc, hrun, hRV1, hhi⟩ := h1
-  subst hb
-  simp
-  step with sched.cur_thread.spec as ⟨t, et⟩
-  have et' : t = L.curW s1 := et
-  subst et'
-  refine WP.spec_mono (eek_fault_finK hA a1 _ D1 Pz hc hrun hRV1 hhi) fun r hr => ?_
-  obtain ⟨s', a'⟩ := r
-  simp only [WP.uncurry'_pair] at hr ⊢
-  obtain ⟨Ac', Ub', hs, c, k⟩ := hr
-  exact ⟨Ac', Ub', fun x hx => hs1 (hs hx), c, k.trans k1⟩
-
 /-- **`syscall.handle_user_exception`'s `S1aStepEnt` without `[S] hksb`** (the statement of `.ent`, `hksb` dropped). -/
 theorem syscall.handle_user_exception.entK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     {s : S} (a : A) (number code : U64)
@@ -133,33 +86,6 @@ theorem syscall.handle_user_exception.entK (hA : P0.ArchTotal ar) {extra : Aenea
     simp only [WP.uncurry'_pair] at h ⊢
     obtain ⟨Ac', Ub', -, c, hk⟩ := h
     exact S1aStepEnt.ofChain c hU hk
-
-set_option maxHeartbeats 16000000 in
-/-- **The VM-fault entry maps a chain state with `DelIn` to a chain state, the kernel base kept** (the instruction flag is any `Bool`). -/
-theorem syscall.handle_vm_fault.chainK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
-    {s : S} (a : A) (addr code : U64) (D : CD Ub s)
-    (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
-      SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ CanBlock st H.tcbs Ac s1 (L.curW s1) ∧
-      L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s1 ∧
-      ∀ i : Bool, faults.handle_fault st ar s1 a1 (L.curW s1) (.VmFault addr code i) ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄) :
-    syscall.handle_vm_fault st ar s a addr code ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
-      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ∧ L.ksb s' = L.ksb s ⦄ := by
-  unfold syscall.handle_vm_fault
-  refine WP.spec_bind (syscall.budget_ok.chainDK hA a D hpre) ?_
-  rintro ⟨b, s1, a1⟩ h1
-  obtain ⟨hb, ⟨Ub1, hs1, D1, k1⟩, Pz, hc, hrun, hRV1, hhi⟩ := h1
-  subst hb
-  simp
-  step with sched.cur_thread.spec as ⟨t, et⟩
-  have et' : t = L.curW s1 := et
-  subst et'
-  step as ⟨i, ei⟩
-  simp only [lift, vspace.vm_fault, bind_ok]
-  refine WP.spec_mono (eek_fault_finK hA a1 _ D1 Pz hc hrun hRV1 (hhi _)) fun r hr => ?_
-  obtain ⟨s', a'⟩ := r
-  simp only [WP.uncurry'_pair] at hr ⊢
-  obtain ⟨Ac', Ub', hs, c, k⟩ := hr
-  exact ⟨Ac', Ub', fun x hx => hs1 (hs hx), c, k.trans k1⟩
 
 /-- **`syscall.handle_vm_fault`'s `S1aStepEnt` without `[S] hksb`** (the statement of `.ent`, `hksb` dropped). -/
 theorem syscall.handle_vm_fault.entK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
