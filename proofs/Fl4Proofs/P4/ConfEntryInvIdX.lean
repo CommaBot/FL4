@@ -69,7 +69,7 @@ theorem cewi_nk_fip {σ w : State Unit} (hN : cewi_NK σ)
   exact h
 
 /-- `NK` at the root-thread witness `σ1`. -/
-theorem cewi_nk_σ1 : cewi_NK JBootQ.σ1 := by
+theorem cewi_nk_one : cewi_NK JBootQ.σ1 := by
   intro p cref c h
   rw [Fl4Proofs.P3.VmFin.capOpt_eq_capAt] at h
   rcases capAt1 h with rfl | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩

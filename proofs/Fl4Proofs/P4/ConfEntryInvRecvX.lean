@@ -243,10 +243,10 @@ theorem cewi_run_of (O : JBoot.OpaqueWK) (hFpu : Sched.FpuImplDet) (hFW : FpuWri
 
 /-! ## The closed pair -/
 
-theorem cewi_σ1h_cap : ∀ p cref, capOpt (σ1h.kheap p) cref = capOpt (JBootQ.σ1.kheap p) cref := fun p cref => by
+theorem cewi_hid_cap : ∀ p cref, capOpt (σ1h.kheap p) cref = capOpt (JBootQ.σ1.kheap p) cref := fun p cref => by
   rw [Fl4Proofs.P3.VmFin.capOpt_eq_capAt, Fl4Proofs.P3.VmFin.capOpt_eq_capAt, σ1h_capAt]
 
-theorem cewi_σ1h_rt : σ1h.kheap rT.bv = some (.tcb rootTcbV) := by
+theorem cewi_hid_rt : σ1h.kheap rT.bv = some (.tcb rootTcbV) := by
   rw [σ1h_kheap, Function.update_of_ne (by decide)]
   exact kh1_rT
 
@@ -262,7 +262,7 @@ theorem cewi_pair_all (hnd : numDomains = 1) {c : Syscall} {rg : Register} {cr :
   obtain rfl := Set.mem_singleton_iff.1 hy1
   obtain rfl := Set.mem_singleton_iff.1 hy2
   obtain ⟨hRw, hEw⟩ := cewk_fip_pair cewu_R cewu_E_σ1 w hw w' hw'
-  have hNw : cewi_NK w.2 := cewi_nk_fip cewi_nk_σ1 hw
+  have hNw : cewi_NK w.2 := cewi_nk_fip cewi_nk_one hw
   exact cewv_pair_conf2 (P := fun s => cewu_P s ∧ cewi_NK s) hnd (fun s t hR hP => cewi_event_pair hnd hm s t hR hP) hRw
     ⟨⟨hEw, hSuf w hw⟩, hNw⟩ xExt a ho₁ b ho₂
 
@@ -283,7 +283,7 @@ theorem witPair_mid_closed_x (O : JBoot.OpaqueWK) (hFpu : Sched.FpuImplDet) (hFW
   have hnd : numDomains = 1 := (u40_w1I1 O).2.2.1
   obtain ⟨r₁, σ₁', hr₁, hm₁, hj₁⟩ := cewi_run_of O hFpu hFW hCfg jReachU40_w1I1 σ1_nonIdle (fun _ _ => rfl)
     (by rw [σ1_kheap]; exact kh1_rT) σ1_cur n c hn w1_hfl
-  obtain ⟨r₂, σ₂', hr₂, hm₂, hj₂⟩ := cewi_run_of O hFpu hFW hCfg σ1h_jReachU40 σ1_nonIdle cewi_σ1h_cap cewi_σ1h_rt σ1_cur n c hn
+  obtain ⟨r₂, σ₂', hr₂, hm₂, hj₂⟩ := cewi_run_of O hFpu hFW hCfg σ1h_jReachU40 σ1_nonIdle cewi_hid_cap cewi_hid_rt σ1_cur n c hn
     w1h_hfl
   exact ⟨⟨cewx1_refined, cewx1_refinedH, cewx_readsEq, cewx_affectsEq, w1h_ne⟩,
     ⟨r₁, r₂, σ₁', σ₂', hr₁, hr₂, hm₁, hm₂, hj₁, hj₂⟩, cewi_pair_all hnd hm hSuf⟩
