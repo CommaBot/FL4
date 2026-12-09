@@ -117,21 +117,22 @@ theorem xas_rr_switchToIdle {aag : PASX L} {l : L} :
 
 /-- A step that only changes unobserved state: observed objects are kept, objects change only TCB to TCB, and the observed
 threads' view of the FPU hardware is unchanged. -/
-theorem xas_silent {aag : PASX L} {l : L} (σ : State DetExt) (K : ObjRef → Option KernelObject) (M : MachineState) (A : ArchState)
+theorem xas_silent {aag : PASX L} {l : L} (σ : State DetExt) (K : ObjRef → Option KernelObject) (M : MachineState) (o : Option ObjRef)
     (hk : ∀ x, aag.canRead x ∨ aag.canAffect l x → K x = σ.kheap x)
     (hc : ∀ p, K p = σ.kheap p ∨ ∃ t t', σ.kheap p = some (.tcb t) ∧ K p = some (.tcb t'))
-    (hm : XcbMKeep σ.machineState M) (ha : A.x64AsidTable = σ.archState.x64AsidTable)
-    (hi : A.x64IrqState = σ.archState.x64IrqState) (hio : A.x64AllocatedIoPorts = σ.archState.x64AllocatedIoPorts)
-    (hf : ∀ x, aag.canRead x ∨ aag.canAffect l x → hwFpuOfX { σ with kheap := K, machineState := M, archState := A } x = hwFpuOfX σ x) :
-    ReadsEquivX aag σ { σ with kheap := K, machineState := M, archState := A } ∧
-      AffectsEquivX aag l σ { σ with kheap := K, machineState := M, archState := A } := by
-  have hp : ∀ p, asidPoolOfX { σ with kheap := K, machineState := M, archState := A } p = asidPoolOfX σ p := fun p => by
+    (hm : XcbMKeep σ.machineState M)
+    (hf : ∀ x, aag.canRead x ∨ aag.canAffect l x →
+      hwFpuOfX { σ with kheap := K, machineState := M, archState := { σ.archState with x64CurrentFpuOwner := o } } x = hwFpuOfX σ x) :
+    ReadsEquivX aag σ { σ with kheap := K, machineState := M, archState := { σ.archState with x64CurrentFpuOwner := o } } ∧
+      AffectsEquivX aag l σ { σ with kheap := K, machineState := M, archState := { σ.archState with x64CurrentFpuOwner := o } } := by
+  have hp : ∀ p, asidPoolOfX { σ with kheap := K, machineState := M, archState := { σ.archState with x64CurrentFpuOwner := o } } p
+      = asidPoolOfX σ p := fun p => by
     rcases hc p with h | ⟨t, t', h1, h2⟩
     · simp [asidPoolOfX, h]
     · simp [asidPoolOfX, h1, h2]
   have hS : ∀ (P : ObjRef → Prop) (Q : Irq → Prop) (R : Asid → Prop) (S : Domain → Prop) (T : IoPort → Prop),
       (∀ x, P x → aag.canRead x ∨ aag.canAffect l x) →
-      StatesEquivForX P Q R S T σ { σ with kheap := K, machineState := M, archState := A } := fun P Q R S T hP =>
+      StatesEquivForX P Q R S T σ { σ with kheap := K, machineState := M, archState := { σ.archState with x64CurrentFpuOwner := o } } := fun P Q R S T hP =>
     { kheap := fun x hx => (hk x (hP x hx)).symm
       machine := ⟨fun _ _ => by simp [hm.mem], fun _ _ => by simp [hm.dev]⟩
       cdt := fun _ _ => rfl
@@ -139,11 +140,11 @@ theorem xas_silent {aag : PASX L} {l : L} (σ : State DetExt) (K : ObjRef → Op
       isOriginal := fun _ _ => rfl
       irqStates := fun _ _ => rfl
       irqNode := fun _ _ => rfl
-      x64Irq := fun _ _ => by simp [hi]
+      x64Irq := fun _ _ => rfl
       irqMasks := hm.masks.symm
-      ioPorts := fun _ _ => by simp [hio]
+      ioPorts := fun _ _ => rfl
       readyQueues := fun _ _ => rfl
-      asids := fun a _ _ => ⟨by simp [ha], fun p _ => ⟨by rw [hp], fun q q' h1 h2 => by
+      asids := fun a _ _ => ⟨rfl, fun p _ => ⟨by rw [hp], fun q q' h1 h2 => by
         rw [hp, h1] at h2
         cases h2
         rfl⟩⟩
