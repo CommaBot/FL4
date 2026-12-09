@@ -3710,3 +3710,4 @@ import Fl4Proofs.P4.ConfEntryWitIrqX3
 import Fl4Proofs.P4.ConfEntryWitIrqX4
 import Fl4Proofs.P4.ConfEntryWitIrqX5
 import Fl4Proofs.P4.ConfEntryWitClosedX
+import Fl4Proofs.P4.ConfEntryWitIrqX6
