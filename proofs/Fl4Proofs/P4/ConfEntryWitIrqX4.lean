@@ -269,7 +269,7 @@ theorem cewx4_stepE (hnd : numDomains = 1) : Rl cewx4_K (fun _ s => cewx4_K s) (
     (Rl.gets _ (fun s t ⟨a, r, h⟩ => by subst h; rfl) (fun s hp => ⟨hp.1, hp⟩)) fun a => ?_
   cases a with
   | resumeCurThread =>
-    exact Rl.mono (Rl.of_rlt_pr cewxc_scAndTimer cewx3_scAndTimer (fun s h => h) (fun _ _ _ _ => trivial))
+    exact Rl.mono (Rl.of_rlt_pr (P := cewx4_K) (Q := fun _ _ => True) cewxc_scAndTimer cewx3_scAndTimer (fun s h => h) (fun _ _ _ _ => trivial))
       (fun s hp => hp.2) (fun a s h => h.1)
   | chooseNewThread => exact Rl.vac (fun s hp => by cases hp.1)
   | switchThread c => exact Rl.vac (fun s hp => by cases hp.1)
@@ -308,8 +308,43 @@ theorem cewx4_stepG : Rl cewx4_K (fun _ s => cewx4_K s) (activateThread : SMonad
     · subst hst; exact Rl.pure () (fun s hp => hp.1)
     · exact Rl.vac (fun s hp => hst hp.2)
 
+/-! ### The whole entry -/
+
+theorem cewx4_event : Rl cewx4_Hyp (fun _ s => cewx4_K s ∧ s.reprogramTimer = true)
+    ((updateTimeStamp >>= fun _ => checkBudget >>= fun _ => maybeHandleInterrupt false : SMonad Z Unit)) :=
+  Rl.bind cewx4_stepA fun _ => Rl.bind cewx4_stepB fun _ => cewx4_stepC
+
+theorem cewx4_runLift {β : Type} {m : SMonad Z β} {h : Unit → NonDetE (State Z) Unit β} {P : State Z → Prop}
+    {Q : β → State Z → Prop} (hm : Rl P Q m) :
+    Rl P (fun r s => ∃ a, r = Except.ok a ∧ Q a s) (ExceptT.run (NonDetE.handleE (NonDetE.liftE m : NonDetE (State Z) Unit β) h)) := by
+  show Rl P _ (NonDet.bind (NonDet.bind m (fun a => NonDet.pure (Except.ok a)))
+    (fun r => match r with | .ok a => NonDet.pure (.ok a) | .error e => ExceptT.run (h e)))
+  refine Rl.bind (Q := fun r s => ∃ a, r = Except.ok a ∧ Q a s)
+    (Rl.bind hm (fun a => Rl.pure (Except.ok a) (fun s hq => ⟨a, rfl, hq⟩))) fun r => ?_
+  cases r with
+  | ok a => exact Rl.pure (Except.ok a) (fun s hq => hq)
+  | error e => exact Rl.vac (fun s hq => by obtain ⟨a, h, -⟩ := hq; cases h)
+
+/-- **The interrupt entry is lockstep** from two `R`-related states, given the invariant and the two [P] premises at the first. -/
+theorem cewx4_call (hnd : numDomains = 1) :
+    Rl cewx4_Hyp (fun _ s => cewx4_K s) (fl4CallKernel true .interrupt : SMonad Z Unit) := by
+  unfold fl4CallKernel
+  refine Rl.bind (Q := fun r s => ∃ a, r = Except.ok a ∧ cewx4_K s ∧ s.reprogramTimer = true)
+    (cewx4_runLift cewx4_event) fun r => ?_
+  refine Rl.bind (Q := fun _ s => cewx4_K s) (Rl.mono cewx4_stepD (fun s hp => ?_) (fun a s h => h)) fun _ => ?_
+  · obtain ⟨a, -, hq⟩ := hp; exact hq
+  · exact Rl.bind (cewx4_stepE hnd) fun _ => cewx4_stepG
+
 end
 
 end
+
+/-- **Two-run confidentiality of the interrupt entry at the spec level** (`Unit` outcomes, `aagWX`). -/
+theorem cewx4_pair_conf (hnd : numDomains = 1) {s t : State Unit} (hR : cewx2_R s t) (hH : cewx4_Hyp s) (x : DetExt) :
+    ∀ a ∈ ((fl4CallKernel true .interrupt : SMonad Unit Unit) s).1, ∀ b ∈ ((fl4CallKernel true .interrupt : SMonad Unit Unit) t).1,
+      ReadsEquivX aagWX (liftX a.2 x) (liftX b.2 x) ∧ AffectsEquivX aagWX ExL.lo (liftX a.2 x) (liftX b.2 x) := by
+  intro a ha b hb
+  obtain ⟨-, hR', hK⟩ := cewx4_call hnd s t hR hH a ha b hb
+  exact ⟨cewxc_reads hR' x hK.2.2.1, cewxc_affects hR' x hK.2.2.1⟩
 
 end Fl4Proofs.P4
