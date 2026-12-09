@@ -1,7 +1,7 @@
 /-
 P4 (DESIGN.md §9), x86_64 confidentiality **X-C3: the `syscallEvent` arm of `handleEvent`** (A64 `ConfTopSys`): `updateTimeStamp`,
 `checkBudgetRestart`, and the eleven calls (`handleSend` / `handleCall` / `handleRecv` / `handleYield` and the three send-then-receive).
-Premises, all [S], on the entry pair or on outcomes of earlier stages: `CbrPreX` for the budget check, `CallPreX` for the call.
+Premises, all [S], on the entry pair or on outcomes of earlier stages: `CbrOkX` for the budget check, `CallPreX` for the call.
 [P] `X86HwP`. No [J]/[W], no `∀ σ` hook.
 -/
 import Fl4Proofs.P4.ConfSyscallRecvX
@@ -37,6 +37,19 @@ structure CbrPreX (aag : PASX L) (l : L) (s t : State DetExt) : Prop extends Cha
 /-- [S] What `handleYield` needs: the head refill amount is charged. -/
 def YieldPreX (aag : PASX L) (l : L) (s t : State DetExt) : Prop :=
   ∃ c n, s.kheap s.curSc = some (.schedContext c n) ∧ c.scRefills ≠ [] ∧ ChargePreX aag l (refillHd c).rAmount false s t
+
+/-- [S] The budget check: the full charge premises, or enough budget in a live domain. -/
+def CbrOkX (aag : PASX L) (l : L) (s t : State DetExt) : Prop :=
+  CbrPreX aag l s t ∨ (BudgetOkX aag s ∧ isCurDomainExpired s = false)
+
+theorem cbr_rrX {aag : PASX L} {l : L} {s t : State DetExt} (hI : ReadsEquivX aag s t) (hA : AffectsEquivX aag l s t)
+    (h : CbrOkX aag l s t) : ERun aag l (checkBudgetRestart : SMonad DetExt Bool) s t := fun x hx y hy => by
+  rcases h with p | ⟨b, d⟩
+  · exact checkBudgetRestart_rrX aag l hI hA p.sc p.cur p.hasSc p.hasT p.tsc p.sw p.swSc p.mid p.midT p.post hx hy
+  · have d' : isCurDomainExpired t = false := by
+      rw [← d]; unfold isCurDomainExpired; rw [hI.domainTime]
+    rw [checkBudgetRestart_suffX b.2 d hx, checkBudgetRestart_suffX (BudgetOkX.transfer hI b).2 d' hy]
+    exact ⟨rfl, hI, hA⟩
 
 theorem handleYield_rrX {aag : PASX L} {l : L} {s t : State DetExt} (hI : ReadsEquivX aag s t) (hA : AffectsEquivX aag l s t)
     (h : YieldPreX aag l s t) : ERun aag l (handleYield : SMonad DetExt Unit) s t := fun x hx y hy => by
@@ -167,7 +180,7 @@ theorem sysBody_rrX [X86HwP] {aag : PASX L} {l : L} {s t : State DetExt} (hI : R
 theorem syscallEvent_rrX [X86HwP] {aag : PASX L} {l : L} {s t : State DetExt} (hI : ReadsEquivX aag s t) (hA : AffectsEquivX aag l s t)
     (call : Syscall)
     (hb : ∀ s1 t1, ((), s1) ∈ ((updateTimeStamp : SMonad DetExt Unit) s).1 → ((), t1) ∈ ((updateTimeStamp : SMonad DetExt Unit) t).1 →
-      CbrPreX aag l s1 t1 ∧ ∀ s2 t2, (true, s2) ∈ ((checkBudgetRestart : SMonad DetExt Bool) s1).1 →
+      CbrOkX aag l s1 t1 ∧ ∀ s2 t2, (true, s2) ∈ ((checkBudgetRestart : SMonad DetExt Bool) s1).1 →
         (true, t2) ∈ ((checkBudgetRestart : SMonad DetExt Bool) t1).1 → CallPreX aag l s2 t2 call) :
     ERun aag l (handleEvent (.syscallEvent call) : PMonad DetExt Unit) s t := by
   rw [handleEvent_sysX]
@@ -179,9 +192,7 @@ theorem syscallEvent_rrX [X86HwP] {aag : PASX L} {l : L} {s t : State DetExt} (h
   have u : ERun aag l (updateTimeStamp : SMonad DetExt Unit) s t := fun x hx y hy => ⟨rfl, updateTimeStamp_rrX aag l hI hA hx hy⟩
   refine err_bind (liftE_rr u) (fun _ s1 t1 g1 g2 I1 A1 => ?_)
   obtain ⟨p, k⟩ := hb s1 t1 (lm g1) (lm g2)
-  have c : ERun aag l (checkBudgetRestart : SMonad DetExt Bool) s1 t1 := fun x hx y hy =>
-    checkBudgetRestart_rrX aag l I1 A1 p.sc p.cur p.hasSc p.hasT p.tsc p.sw p.swSc p.mid p.midT p.post hx hy
-  refine err_bind (liftE_rr c) (fun r s2 t2 h1 h2 I2 A2 => ?_)
+  refine err_bind (liftE_rr (cbr_rrX I1 A1 p)) (fun r s2 t2 h1 h2 I2 A2 => ?_)
   unfold NonDetE.whenE
   cases r with
   | true => rw [if_pos rfl]; exact sysBody_rrX I2 A2 call (k s2 t2 (lm h1) (lm h2))

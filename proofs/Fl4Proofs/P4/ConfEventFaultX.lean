@@ -1,7 +1,7 @@
 /-
 P4 (DESIGN.md §9), x86_64 confidentiality **X-C3: the fault events of `handleEvent`** (A64 `ConfTopEvent`): `unknownSyscall`,
 `userLevelFault` and `vmFaultEvent`. Each updates the time, checks the budget and hands a fault of the current thread to `handleFault`.
-Premises: [S] `FaultEvPreX`, on outcomes of the time and budget stages: `CbrPreX`, a readable current thread and `FaultArmPreX` (a handler
+Premises: [S] `FaultEvPreX`, on outcomes of the time and budget stages: `CbrOkX`, a readable current thread and `FaultArmPreX` (a handler
 already waiting). **[P] `FaultAddrAgreeX`, on the `vmFaultEvent` arm only**: the fault address register (`getFaultAddressVal`, CR2) read in
 the trap agrees in the two runs (A64 `SyndromeAgree`). No [J]/[W], no `∀ σ` hook.
 -/
@@ -25,7 +25,7 @@ def evPfxX (B : SMonad DetExt Unit) : SMonad DetExt Unit := do
 /-- [S] The pairs after the time stamp and after a successful budget check. -/
 def FaultEvPreX (aag : PASX L) (l : L) (Q : State DetExt → State DetExt → Prop) (s t : State DetExt) : Prop :=
   ∀ s1 t1, ((), s1) ∈ ((updateTimeStamp : SMonad DetExt Unit) s).1 → ((), t1) ∈ ((updateTimeStamp : SMonad DetExt Unit) t).1 →
-    CbrPreX aag l s1 t1 ∧ ∀ s2 t2, (true, s2) ∈ ((checkBudgetRestart : SMonad DetExt Bool) s1).1 →
+    CbrOkX aag l s1 t1 ∧ ∀ s2 t2, (true, s2) ∈ ((checkBudgetRestart : SMonad DetExt Bool) s1).1 →
       (true, t2) ∈ ((checkBudgetRestart : SMonad DetExt Bool) t1).1 → Q s2 t2
 
 theorem evPfx_rrX {aag : PASX L} {l : L} {s t : State DetExt} (hI : ReadsEquivX aag s t) (hA : AffectsEquivX aag l s t)
@@ -40,7 +40,7 @@ theorem evPfx_rrX {aag : PASX L} {l : L} {s t : State DetExt} (hI : ReadsEquivX 
   obtain ⟨p, k⟩ := h a.2 b.2 ha hb
   obtain ⟨c, hc, hx⟩ := bind_mem hx
   obtain ⟨d, hd, hy⟩ := bind_mem hy
-  have I2 := checkBudgetRestart_rrX aag l I1.1 I1.2 p.sc p.cur p.hasSc p.hasT p.tsc p.sw p.swSc p.mid p.midT p.post hc hd
+  have I2 := cbr_rrX I1.1 I1.2 p c hc d hd
   obtain ⟨e, I2, A2⟩ := I2
   unfold NonDet.when at hx hy
   rw [← e] at hy

@@ -53,7 +53,7 @@ theorem evStage_rrX {aag : PASX L} {l : L} {ev : Event} {s t : State DetExt}
 def EventPreX (aag : PASX L) (l : L) [X86HwP] (s t : State DetExt) : Event → Prop
   | .syscallEvent call =>
     (∀ s1 t1, ((), s1) ∈ ((updateTimeStamp : SMonad DetExt Unit) s).1 → ((), t1) ∈ ((updateTimeStamp : SMonad DetExt Unit) t).1 →
-      CbrPreX aag l s1 t1 ∧ ∀ s2 t2, (true, s2) ∈ ((checkBudgetRestart : SMonad DetExt Bool) s1).1 →
+      CbrOkX aag l s1 t1 ∧ ∀ s2 t2, (true, s2) ∈ ((checkBudgetRestart : SMonad DetExt Bool) s1).1 →
         (true, t2) ∈ ((checkBudgetRestart : SMonad DetExt Bool) t1).1 → CallPreX aag l s2 t2 call) ∧
     (∀ s1 t1, (Except.error (), s1) ∈ ((handleEvent (.syscallEvent call) : PMonad DetExt Unit) s).1 →
       (Except.error (), t1) ∈ ((handleEvent (.syscallEvent call) : PMonad DetExt Unit) t).1 → PpPreX aag l s1 t1)

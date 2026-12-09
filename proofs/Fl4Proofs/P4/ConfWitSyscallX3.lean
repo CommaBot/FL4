@@ -1,7 +1,7 @@
 /-
 P4 (DESIGN.md §9), x86_64 confidentiality **X-C3: the system-call witness of `callKernel_rrX`**: `NBSend` to the notification, `schedule`
-(resume the current thread) and `activateThread`. Every premise of `callKernel_rrX` holds (the event-stage relation `hE` is shown from the
-two runs' one outcomes, not yet from a general `handleEvent` theorem), both runs have a result, the results are `PasRefined` and differ.
+(resume the current thread) and `activateThread`. Every premise of `callKernel_rrX` holds (the event-stage relation `hE` comes from the general
+`event_rrX`, whose premises `xwsy_pre` gives), both runs have a result, the results are `PasRefined` and differ.
 `callKernel_rrX` uses [P] `X86HwP`; no other [J]/[P]/[W].
 -/
 import Fl4Proofs.P4.ConfWitSyscallX2
@@ -172,7 +172,7 @@ theorem xwsy_witness [X86HwP] : PolicyWfNI wAagSX ∧ wAagSX.DomainsDistinct ∧
     rw [e2, ck] at hv'
     exact ⟨hu', hv'⟩
   have K := callKernel_rrX wAagSX ExL.lo (.syscallEvent .sysNBSend) (s := xwsy_st false) (t := xwsy_st true)
-    (fun a ha c hc => by rw [ev false a ha, ev true c hc]; exact Ee)
+    (event_rrX xwsy_reads xwsy_affects xwsy_pre)
     (fun a ha => by rw [ev false a ha]; exact xwsy_inv false) (fun c hc => by rw [ev true c hc]; exact xwsy_inv true)
     xwp_distinct xwp_cls
     (fun a ha c hc u hu v hv => by

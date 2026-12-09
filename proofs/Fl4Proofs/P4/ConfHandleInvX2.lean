@@ -46,6 +46,7 @@ structure HiPreX (aag : PASX L) (l : L) [X86HwP] (calling blocking canDonate fir
     ∀ slot cap, (Except.ok (cap, slot), s) ∈ ((lookupCapAndSlot s.curThread cptr : LFMonad DetExt (Cap × CslotPtr)) s).1 →
       DecTop aag s t info.miLabel slot cap []
   perf : ∀ info, (info, s) ∈ ((getMessageInfo s.curThread : SMonad DetExt MessageInfo) s).1 → ∀ slot cap oper,
+    (Except.ok (cap, slot), s) ∈ ((lookupCapAndSlot s.curThread cptr : LFMonad DetExt (Cap × CslotPtr)) s).1 →
     (Except.ok oper, s) ∈ ((decStepX firstPhase cptr s.curThread info (slot, cap, [], none) : SEMonad DetExt Invocation) s).1 →
     ∀ s1 t1 : State DetExt, ((), s1) ∈ ((setThreadState s.curThread .restart : SMonad DetExt Unit) s).1 →
       ((), t1) ∈ ((setThreadState s.curThread .restart : SMonad DetExt Unit) t).1 →
@@ -133,7 +134,7 @@ theorem handleInvocation_rrX [X86HwP] {aag : PASX L} {l : L} {calling blocking c
           ((), σ1) ∈ ((setThreadState s.curThread .restart : SMonad DetExt Unit) σ).1 := fun g => by
         obtain ⟨y, s', hy, e⟩ := liftE_mem g
         rw [(Prod.mk.inj e).2]; exact hy
-      obtain ⟨pk, tk⟩ := h.perf info hm slot cap oper hd' s1 t1 (m1 g1) (m1 g2)
+      obtain ⟨pk, tk⟩ := h.perf info hm slot cap oper hlk hd' s1 t1 (m1 g1) (m1 g2)
       refine err_bind (perf_rrX I1 A1 pk) (fun reply s2 t2 p1 _ I2 A2 => ?_)
       exact liftE_rr (tail_rrX I2 A2 hc (tk reply s2 p1) reply)
 

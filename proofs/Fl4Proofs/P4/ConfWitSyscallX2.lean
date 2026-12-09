@@ -1,9 +1,10 @@
 /-
 P4 (DESIGN.md §9), x86_64 confidentiality **X-C3: the system-call witness, the run of the event stage** on `ConfWitSyscallX1`'s worlds:
 `setThreadState`, `sendSignal` (the notification becomes active; its bound thread is running, so nobody is woken), `handleSend false` and
-`evStageX (.syscallEvent .sysNBSend)` each have one outcome. No premises. No [J]/[P]/[W].
+`evStageX (.syscallEvent .sysNBSend)` each have one outcome; `xwsy_pre`: the premises of `event_rrX` hold. No premises. No [J]/[P]/[W].
 -/
 import Fl4Proofs.P4.ConfWitSyscallX1
+import Fl4Proofs.P4.ConfSyscallKernelX
 
 namespace Fl4Proofs.P4
 
@@ -115,26 +116,33 @@ theorem xwsy_send (b : Bool) : (handleSend false : PMonad DetExt Unit) (xwsy_e0 
 
 /-! ### The event stage -/
 
+theorem xwsy_uniq (b : Bool) : ∀ z ∈ ((handleEvent (.syscallEvent .sysNBSend) : PMonad DetExt Unit) (xwsy_st b)).1,
+    z = (Except.ok (), xwsy_fin b) := by
+  have e : (handleEvent (.syscallEvent .sysNBSend) : PMonad DetExt Unit) = (do
+      NonDetE.liftE updateTimeStamp
+      let restart ← NonDetE.liftE checkBudgetRestart
+      NonDetE.whenE restart (handleSend false)) := rfl
+  intro z hz
+  rw [e] at hz
+  obtain ⟨a, ha, h1⟩ := bind_mem (show z ∈ ((NonDet.bind (NonDetE.liftE updateTimeStamp : PMonad DetExt Unit) _) (xwsy_st b)).1 from hz)
+  obtain ⟨y, hy, ea⟩ := bind_mem (show a ∈ ((updateTimeStamp >>= fun x => (pure (Except.ok x) : SMonad DetExt (Except Unit Unit))) (xwsy_st b)).1 from ha)
+  rw [uts_mem hy] at ea
+  rw [show a = (Except.ok (), xwsy_e0 b) from ea] at h1
+  obtain ⟨c, hc, h2⟩ := bind_mem (show z ∈ ((NonDet.bind (NonDetE.liftE checkBudgetRestart : PMonad DetExt Bool) _) (xwsy_e0 b)).1 from h1)
+  obtain ⟨w, hw, ec⟩ := bind_mem (show c ∈ ((checkBudgetRestart >>= fun x => (pure (Except.ok x) : SMonad DetExt (Except Unit Bool))) (xwsy_e0 b)).1 from hc)
+  rw [checkBudgetRestart_suffX (xwsy_suff b) (xwsy_nexp b) hw] at ec
+  rw [show c = (Except.ok true, xwsy_e0 b) from ec] at h2
+  have h3 : z ∈ ((handleSend false : PMonad DetExt Unit) (xwsy_e0 b)).1 := h2
+  rw [xwsy_send] at h3
+  exact h3
+
 theorem xwsy_ev (b : Bool) : (∀ x ∈ (evStageX (.syscallEvent .sysNBSend) (xwsy_st b)).1, x = (Except.ok (), xwsy_fin b)) ∧
     (Except.ok (), xwsy_fin b) ∈ (evStageX (.syscallEvent .sysNBSend) (xwsy_st b)).1 := by
   have e : (handleEvent (.syscallEvent .sysNBSend) : PMonad DetExt Unit) = (do
       NonDetE.liftE updateTimeStamp
       let restart ← NonDetE.liftE checkBudgetRestart
       NonDetE.whenE restart (handleSend false)) := rfl
-  have uniq : ∀ z ∈ ((handleEvent (.syscallEvent .sysNBSend) : PMonad DetExt Unit) (xwsy_st b)).1, z = (Except.ok (), xwsy_fin b) := by
-    intro z hz
-    rw [e] at hz
-    obtain ⟨a, ha, h1⟩ := bind_mem (show z ∈ ((NonDet.bind (NonDetE.liftE updateTimeStamp : PMonad DetExt Unit) _) (xwsy_st b)).1 from hz)
-    obtain ⟨y, hy, ea⟩ := bind_mem (show a ∈ ((updateTimeStamp >>= fun x => (pure (Except.ok x) : SMonad DetExt (Except Unit Unit))) (xwsy_st b)).1 from ha)
-    rw [uts_mem hy] at ea
-    rw [show a = (Except.ok (), xwsy_e0 b) from ea] at h1
-    obtain ⟨c, hc, h2⟩ := bind_mem (show z ∈ ((NonDet.bind (NonDetE.liftE checkBudgetRestart : PMonad DetExt Bool) _) (xwsy_e0 b)).1 from h1)
-    obtain ⟨w, hw, ec⟩ := bind_mem (show c ∈ ((checkBudgetRestart >>= fun x => (pure (Except.ok x) : SMonad DetExt (Except Unit Bool))) (xwsy_e0 b)).1 from hc)
-    rw [checkBudgetRestart_suffX (xwsy_suff b) (xwsy_nexp b) hw] at ec
-    rw [show c = (Except.ok true, xwsy_e0 b) from ec] at h2
-    have h3 : z ∈ ((handleSend false : PMonad DetExt Unit) (xwsy_e0 b)).1 := h2
-    rw [xwsy_send] at h3
-    exact h3
+  have uniq := xwsy_uniq b
   have ne : ∃ z, z ∈ ((handleEvent (.syscallEvent .sysNBSend) : PMonad DetExt Unit) (xwsy_st b)).1 := by
     have cb : ∃ w, w ∈ ((checkBudgetRestart : SMonad DetExt Bool) (xwsy_e0 b)).1 := by
       unfold checkBudgetRestart
@@ -165,6 +173,102 @@ theorem xwsy_ev (b : Bool) : (∀ x ∈ (evStageX (.syscallEvent .sysNBSend) (xw
     rw [ez] at hz
     unfold evStageX NonDetE.handleE
     exact ⟨(Except.ok (), xwsy_fin b), hz, rfl⟩
+
+/-! ### The premises of the general event theorem -/
+
+theorem xwsy_frontPre (b : Bool) : FrontPreX wAagSX xwp_t1 (xwsy_e0 b) :=
+  ⟨PasRefined.of_same (xwsy_refined b) rfl rfl rfl rfl, rfl, (xwp_lo (p := xwp_t1) (by decide)).trans rfl,
+    xwsy_tcb, xwsy_k1 b, rfl⟩
+
+theorem xwsy_tailPre {σ : State DetExt} {x : Tcb} (hk : σ.kheap xwp_t1 = some (.tcb x)) (hs : x.tcbSchedContext = some xwp_s1) :
+    TailOkX wAagSX false xwp_t1 σ :=
+  ⟨x, hk, fun sc h => by rw [show sc = xwp_s1 from (Option.some.inj (h.symm.trans hs))]; exact xwp_read (by decide), fun _ h => by cases h⟩
+
+theorem xwsy_pre [X86HwP] : EventPreX wAagSX ExL.lo (xwsy_st false) (xwsy_st true) (.syscallEvent .sysNBSend) := by
+  refine ⟨fun s1 t1 h1 h2 => ?_, fun s1 _ h _ => ?_⟩
+  swap
+  · cases (Prod.mk.inj (xwsy_uniq false _ h)).1
+  have e1 : s1 = xwsy_e0 false := (Prod.mk.inj (uts_mem h1)).2
+  have e2 : t1 = xwsy_e0 true := (Prod.mk.inj (uts_mem h2)).2
+  rw [e1, e2]
+  refine ⟨Or.inr ⟨⟨xwp_read (p := xwp_s1) (by decide), xwsy_suff false⟩, xwsy_nexp false⟩, fun s2 t2 g1 g2 => ?_⟩
+  have f1 : s2 = xwsy_e0 false := (Prod.mk.inj (checkBudgetRestart_suffX (xwsy_suff false) (xwsy_nexp false) g1)).2
+  have f2 : t2 = xwsy_e0 true := (Prod.mk.inj (checkBudgetRestart_suffX (xwsy_suff true) (xwsy_nexp true) g2)).2
+  rw [f1, f2]
+  show InvPreX wAagSX ExL.lo false false false false cap_register (xwsy_e0 false) (xwsy_e0 true)
+  refine ⟨xwsy_frontPre false, fun cptr hc => ?_⟩
+  have k : (xwsy_e0 false).kheap xwp_t1 = some (.tcb xwsy_tcb) := xwsy_k1 false
+  have creg : (getCapReg cap_register : SMonad DetExt CapRef) (xwsy_e0 false) = ({(xwsy_cref, xwsy_e0 false)}, False) :=
+    getCapReg_eqX (σ := xwsy_e0 false) (x := xwsy_tcb) k cap_register
+  rw [creg] at hc
+  rw [(Prod.mk.inj (Set.mem_singleton_iff.mp hc)).1]
+  have look : (Except.ok (xwsy_cap, xwsy_slot), xwsy_e0 false)
+      ∈ ((lookupCapAndSlot xwp_t1 xwsy_cref : LFMonad DetExt (Cap × CslotPtr)) (xwsy_e0 false)).1 := by rw [xwsy_look]; exact rfl
+  have one : ∀ slot cap, (Except.ok (cap, slot), xwsy_e0 false)
+      ∈ ((lookupCapAndSlot xwp_t1 xwsy_cref : LFMonad DetExt (Cap × CslotPtr)) (xwsy_e0 false)).1 → cap = xwsy_cap ∧ slot = xwsy_slot :=
+    fun slot cap h => by
+      rw [xwsy_look] at h
+      have := Except.ok.inj (Prod.mk.inj (Set.mem_singleton_iff.mp h)).1
+      exact Prod.mk.inj this
+  have mi : ∀ info, (info, xwsy_e0 false) ∈ ((getMessageInfo xwp_t1 : SMonad DetExt MessageInfo) (xwsy_e0 false)).1 → info = xwsy_mi :=
+    fun info h => by
+      rw [getMessageInfo_eq k] at h
+      exact (Prod.mk.inj (Set.mem_singleton_iff.mp h)).1
+  have dt : DecTop wAagSX (xwsy_e0 false) (xwsy_e0 true) xwsy_mi.miLabel xwsy_slot xwsy_cap [] :=
+    { held := ⟨(xwp_lo (p := xws_cn) (by decide)).trans rfl, by
+        show capsOfState (xwsy_e0 false) (xws_cn, [false]) = some xwsy_cap
+        unfold capsOfState
+        rw [show (xwsy_e0 false).kheap xws_cn = some (.cnode 1 xwsy_cs) from xwsy_kc false]
+        rfl⟩
+      exs := fun c hc => (by cases hc)
+      cur := xwp_read (p := xwp_t1) (by decide)
+      bound := fun _ _ h => (by cases h)
+      fin := ⟨fun _ h => (by cases h), fun _ h => (by cases h)⟩
+      vs := fun _ h => (by cases h) }
+  refine { front := xwsy_frontPre false, refT := (xwsy_frontPre true).refined, reply := fun h => (by cases h),
+           tail := xwsy_tailPre (xwsy_k1 false) rfl, fault := fun info hi f hf => ?_, dec := fun info hi slot cap hl => ?_,
+           perf := fun info hi slot cap oper hl hd s3 t3 r1 r2 => ?_ }
+  · intro hb; cases hb
+  · obtain ⟨rfl, rfl⟩ := one slot cap hl
+    rw [mi info hi]; exact dt
+  · obtain ⟨rfl, rfl⟩ := one slot cap hl
+    rw [mi info hi] at hd
+    have eo : oper = .invokeNotification xwp_n1 0 := by
+      have d : (decStepX false xwsy_cref xwp_t1 xwsy_mi (xwsy_slot, xwsy_cap, [], none) : SEMonad DetExt Invocation) (xwsy_e0 false)
+          = ({(Except.ok (.invokeNotification xwp_n1 0), xwsy_e0 false)}, False) := by
+        have mrs : (getMrs xwp_t1 none xwsy_mi : SMonad DetExt (List Message)) (xwsy_e0 false) = ({([], xwsy_e0 false)}, False) := by
+          rw [getMrs_noneX k]; rfl
+        unfold decStepX
+        dsimp only
+        rw [xwsy_okE (xwsy_lift mrs)]
+        unfold decodeInvocation xwsy_cap
+        dsimp only
+        rw [if_pos (show AllowSend ∈ ({AllowSend} : CapRights) from rfl)]
+        rfl
+      rw [show (xwsy_e0 false).curThread = xwp_t1 from rfl, d] at hd
+      exact Except.ok.inj (Prod.mk.inj (Set.mem_singleton_iff.mp hd)).1
+    have es : s3 = xwsy_s1 false := by
+      rw [show (xwsy_e0 false).curThread = xwp_t1 from rfl, xwsy_sts1] at r1
+      exact (Prod.mk.inj (Set.mem_singleton_iff.mp r1)).2
+    have et : t3 = xwsy_s1 true := by
+      rw [show (xwsy_e0 false).curThread = xwp_t1 from rfl, xwsy_sts1] at r2
+      exact (Prod.mk.inj (Set.mem_singleton_iff.mp r2)).2
+    rw [eo, es, et]
+    have sp : ∀ b, SigPending xwp_n1 (xwsy_s1 b) := fun b => by
+      have hn : (xwsy_s1 b).kheap xwp_n1 = some (.notification (xww_ntfn xwp_t1)) := by
+        show Function.update (xwsy_e0 b).kheap xwp_t1 (some (KernelObject.tcb xwsy_tcbR)) xwp_n1 = _
+        rw [Function.update_of_ne xwsy_ne1.2.1]; exact xwsy_kn b
+      exact ⟨_, hn, Or.inr ⟨rfl, Or.inr ⟨xwp_t1, xwsy_tcbR, rfl, by simp [xwsy_s1, updK], rfl⟩⟩⟩
+    refine ⟨Or.inl (Arm1X.signal xwp_n1 0 (sp false) (sp true)), fun reply s4 hp => ?_⟩
+    have run : (performInvocation false false false (.invokeNotification xwp_n1 0) : PMonad DetExt (List Data)) (xwsy_s1 false)
+        = ({(Except.ok [], xwsy_s2 false)}, False) := by
+      unfold performInvocation withoutPreemption
+      dsimp only
+      rw [xwsy_okE (xwsy_lift (xwsy_sig false))]
+      rfl
+    rw [run] at hp
+    rw [(Prod.mk.inj (Set.mem_singleton_iff.mp hp)).2]
+    exact xwsy_tailPre (xwsy_k1s2 false) rfl
 
 end
 
