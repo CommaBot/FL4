@@ -104,6 +104,100 @@ theorem Pr.dmo (mop : MachineMonad α) : Pr (doMachineOp mop : SMonad Z α) := f
   obtain ⟨ms', hm, hx2⟩ := cewx2_dmo_mem hx
   rw [hx2]; exact ⟨rfl, rfl, rfl, fun _ _ h => h⟩
 
+
+/-! ## The `pres` tactic and the scheduling-context family -/
+
+syntax "pres_leaf" : tactic
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact Pr.getSc _)
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact Pr.updSc _ _)
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact Pr.gets' _)
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact Pr.getsThe' _)
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact Pr.assert' _)
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact Pr.fail')
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact Pr.assertOpt' _)
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact Pr.threadGet _ _)
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact Pr.dmo _)
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact Pr.modify' _ (fun s => ⟨rfl, rfl, rfl, fun _ _ h => h⟩))
+macro_rules | `(tactic| pres_leaf) => `(tactic| (refine Pr.maybeM' (fun _ => ?_) _))
+/-- Prove `Pr m` for a function built from the leaves (unfold the definitions first). -/
+macro "pres" : tactic => `(tactic| repeat' (first | pres_leaf | refine Pr.bind' ?_ ?_ | refine Pr.ite' _ ?_ ?_ | refine Pr.when' _ ?_ | exact Pr.pure' _ | intro _))
+
+section
+variable {Z : Type} [StateExt Z]
+attribute [local irreducible] getSchedContext updateSchedContext
+
+theorem cewx3_isRR (p : ObjRef) : Pr (isRoundRobin p : SMonad Z Bool) := by unfold isRoundRobin; pres
+theorem cewx3_popHead (p : ObjRef) : Pr (refillPopHead p : SMonad Z Refill) := by unfold refillPopHead; pres
+theorem cewx3_updHd (p : ObjRef) (f : Refill → Refill) : Pr (updateRefillHd p f : SMonad Z Unit) := by unfold updateRefillHd; pres
+theorem cewx3_updTl (p : ObjRef) (f : Refill → Refill) : Pr (updateRefillTl p f : SMonad Z Unit) := by unfold updateRefillTl; pres
+theorem cewx3_addTail (p : ObjRef) (r : Refill) : Pr (refillAddTail p r : SMonad Z Unit) := by unfold refillAddTail; pres
+attribute [local irreducible] isRoundRobin refillPopHead updateRefillHd updateRefillTl refillAddTail
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact cewx3_isRR _)
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact cewx3_popHead _)
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact cewx3_updHd _ _)
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact cewx3_updTl _ _)
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact cewx3_addTail _ _)
+
+theorem cewx3_merge (p : ObjRef) : Pr (mergeNonoverlappingHeadRefill p : SMonad Z Unit) := by
+  unfold mergeNonoverlappingHeadRefill; pres
+attribute [local irreducible] mergeNonoverlappingHeadRefill
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact cewx3_merge _)
+theorem cewx3_hiLoop (p : ObjRef) : Pr (headInsufficientLoop p : SMonad Z Unit) := by
+  unfold headInsufficientLoop; exact Pr.while' (fun _ => cewx3_merge p) ()
+attribute [local irreducible] headInsufficientLoop
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact cewx3_hiLoop _)
+theorem cewx3_mergeOv (p : ObjRef) : Pr (mergeOverlappingRefills p : SMonad Z Unit) := by unfold mergeOverlappingRefills; pres
+attribute [local irreducible] mergeOverlappingRefills
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact cewx3_mergeOv _)
+theorem cewx3_ovLoop (p : ObjRef) : Pr (refillHeadOverlappingLoop p : SMonad Z Unit) := by
+  unfold refillHeadOverlappingLoop; exact Pr.while' (fun _ => cewx3_mergeOv p) ()
+attribute [local irreducible] refillHeadOverlappingLoop
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact cewx3_ovLoop _)
+theorem cewx3_unblock (p : ObjRef) : Pr (refillUnblockCheck p : SMonad Z Unit) := by unfold refillUnblockCheck; pres
+attribute [local irreducible] refillUnblockCheck
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact cewx3_unblock _)
+theorem cewx3_ifCond (o : Option ObjRef) (a b : Option Bool) : Pr (ifCondRefillUnblockCheck o a b : SMonad Z Unit) := by
+  unfold ifCondRefillUnblockCheck; pres
+attribute [local irreducible] ifCondRefillUnblockCheck
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact cewx3_ifCond _ _ _)
+
+theorem cewx3_refills (p : ObjRef) : Pr (getRefills p : SMonad Z (List Refill)) := by unfold getRefills; pres
+theorem cewx3_size (p : ObjRef) : Pr (refillSize p : SMonad Z Nat) := by unfold refillSize; pres
+theorem cewx3_single (p : ObjRef) : Pr (refillSingle p : SMonad Z Bool) := by unfold refillSingle; pres
+theorem cewx3_full (p : ObjRef) : Pr (refillFull p : SMonad Z Bool) := by unfold refillFull; pres
+attribute [local irreducible] getRefills refillSize refillSingle refillFull
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact cewx3_refills _)
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact cewx3_size _)
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact cewx3_single _)
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact cewx3_full _)
+theorem cewx3_used (p : ObjRef) (r : Refill) : Pr (scheduleUsed p r : SMonad Z Unit) := by unfold scheduleUsed; pres
+attribute [local irreducible] scheduleUsed
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact cewx3_used _ _)
+theorem cewx3_chargeEntire (p : ObjRef) (u : Ticks) : Pr (chargeEntireHeadRefill p u : SMonad Z Ticks) := by
+  unfold chargeEntireHeadRefill; pres
+attribute [local irreducible] chargeEntireHeadRefill
+theorem cewx3_overrun (p : ObjRef) (u : Ticks) : Pr (handleOverrun p u : SMonad Z Ticks) := by
+  unfold handleOverrun; exact Pr.while' (fun u => cewx3_chargeEntire p u) u
+attribute [local irreducible] handleOverrun
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact cewx3_overrun _ _)
+theorem cewx3_budgetCheck (u : Ticks) : Pr (refillBudgetCheck u : SMonad Z Unit) := by unfold refillBudgetCheck; pres
+theorem cewx3_budgetRR (u : Ticks) : Pr (refillBudgetCheckRoundRobin u : SMonad Z Unit) := by
+  unfold refillBudgetCheckRoundRobin; pres
+attribute [local irreducible] refillBudgetCheck refillBudgetCheckRoundRobin
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact cewx3_budgetCheck _)
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact cewx3_budgetRR _)
+theorem cewx3_commit : Pr (commitTime : SMonad Z Unit) := by unfold commitTime; pres
+attribute [local irreducible] commitTime
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact cewx3_commit)
+theorem cewx3_setNext : Pr (setNextInterrupt : SMonad Z Unit) := by unfold setNextInterrupt; pres
+attribute [local irreducible] setNextInterrupt
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact cewx3_setNext)
+theorem cewx3_switch : Pr (switchSchedContext : SMonad Z Unit) := by unfold switchSchedContext; pres
+attribute [local irreducible] switchSchedContext
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact cewx3_switch)
+theorem cewx3_scAndTimer : Pr (scAndTimer : SMonad Z Unit) := by unfold scAndTimer; pres
+
+end
 end
 
 end

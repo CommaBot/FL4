@@ -144,7 +144,45 @@ theorem cewxc_dmo_irq (b : Bool) : Rlt (doMachineOp (getActiveIRQ b) : SMonad Z 
     · exact (hc hc').elim
     · exact ⟨rfl, r, rfl⟩
 
+
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_dmo_time)
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_dmo_irq _)
+
+theorem cewxc_setDl_rest (d : Word64) :
+    ∀ ms (x : Unit × MachineState), x ∈ (setDeadline d ms).1 → ∃ r, x.2 = { ms with machineStateRest := r } := by
+  intro ms x hx
+  unfold setDeadline machineOpLift machineRestLift at hx
+  obtain ⟨y1, hy1, hx⟩ := hx
+  obtain rfl := Set.mem_singleton_iff.1 hy1
+  obtain ⟨⟨⟨r, mr'⟩, s2⟩, hy2, hx⟩ := hx
+  obtain ⟨-, rfl⟩ := hy2
+  obtain ⟨y3, hy3, hx⟩ := hx
+  obtain rfl := Set.mem_singleton_iff.1 hy3
+  obtain rfl := Set.mem_singleton_iff.1 hx
+  exact ⟨mr', rfl⟩
+
+theorem cewxc_ack_rest (irq : Irq) :
+    ∀ ms (x : Unit × MachineState), x ∈ (ackInterrupt irq ms).1 → ∃ r, x.2 = { ms with machineStateRest := r } := by
+  intro ms x hx
+  obtain rfl := Set.mem_singleton_iff.1 hx
+  exact ⟨ms.machineStateRest, rfl⟩
+
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact Rlt.dmoRest _ (cewxc_setDl_rest _))
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact Rlt.dmoRest _ (cewxc_ack_rest _))
+theorem cewxc_ackDl : Rlt (doMachineOp ackDeadlineIRQ : SMonad Z Unit) := Rlt.dmoRest _ (cewxc_ack_rest _)
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_ackDl)
+
 theorem cewxc_commit : Rlt (commitTime : SMonad Z Unit) := by unfold commitTime; rlt
+attribute [local irreducible] commitTime
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_commit)
+theorem cewxc_setNext : Rlt (setNextInterrupt : SMonad Z Unit) := by unfold setNextInterrupt; rlt
+attribute [local irreducible] setNextInterrupt
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_setNext)
+theorem cewxc_switch : Rlt (switchSchedContext : SMonad Z Unit) := by unfold switchSchedContext; rlt
+attribute [local irreducible] switchSchedContext
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_switch)
+theorem cewxc_scAndTimer : Rlt (scAndTimer : SMonad Z Unit) := by unfold scAndTimer; rlt
+theorem cewxc_updateTimeStamp : Rlt (updateTimeStamp : SMonad Z Unit) := by unfold updateTimeStamp; rlt
 end
 
 end
