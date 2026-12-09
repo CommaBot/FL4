@@ -28,8 +28,19 @@ theorem DelIn.ofSW {s0 s : S} (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0) (W : SW
   have hk : L.ksb s = L.ksb s0 := W.1.ksb
   have kp := W.1.keepPost W.2.1
   have vs : VsKeep st (L.ksb s0) Pt s0 s := kp.2.2.1.2 Uq Pt I.del.vr I.fu
-  refine { del := ?_, fin := ?_, tyk := ?_, kl := I.kl, kv := I.kv, s2 := I.s2, ts := I.ts, vty := I.vty.keep W.2.2,
-    ty := I.tyk s0 s I.ty vs, irq := ?_, vcc := kp.1.2.2.2.1 I.vcc, fu := W.1.xv.2 Uq I.fu }
+  refine
+    { del := ?_
+      fin := ?_
+      tyk := ?_
+      kl := I.kl
+      kv := I.kv
+      s2 := I.s2
+      ts := I.ts
+      vty := I.vty.keep W.2.2
+      ty := I.tyk s0 s I.ty vs
+      irq := ?_
+      vcc := kp.1.2.2.2.1 I.vcc
+      fu := W.1.xv.2 Uq I.fu }
   · rw [hk]; exact I.del
   · rw [hk]; exact I.fin
   · rw [hk]; exact I.tyk
