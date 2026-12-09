@@ -4,9 +4,9 @@ P4 (DESIGN.md §9), confidentiality **W13-S5, AArch64: the closed Yield entry at
 
 At `witSA` the root context is round robin (`period = 0`), so `handle_yield` (`charge_budget` of the whole head refill) is `refill_reset_rr` and the context is
 unchanged but for `consumed`, which `handle_yield` then restores: the root thread is only appended to the ready queue and `reschedule_required` is raised.
-* `cey_yield`: the exact outcome of `handleYield` from the timestamped state `t`: `yB t` (queue `[root]`, action `chooseNewThread`, reprogram flag).
-* `cey_select`: `fl4Awaken`, `awaken`, `checkDomainTime`, `fl4SelectThread` from `yB t` give `{t with rt}`: the queue is back to empty (select dequeues the root).
-* `cey_finish`: the outcomes of the finish from `yB t` are exactly `FinOut` at `t` (`outs_fl4ScAndTimer`, `outs_finishAfter`); `cey_body`, `cey_outs`: the
+* `cey_yield`: the exact outcome of `handleYield` from the timestamped state `t`: `ceyB t` (queue `[root]`, action `chooseNewThread`, reprogram flag).
+* `cey_select`: `fl4Awaken`, `awaken`, `checkDomainTime`, `fl4SelectThread` from `ceyB t` give `{t with rt}`: the queue is back to empty (select dequeues the root).
+* `cey_finish`: the outcomes of the finish from `ceyB t` are exactly `FinOut` at `t` (`outs_fl4ScAndTimer`, `outs_finishAfter`); `cey_body`, `cey_outs`: the
   whole `SysYield` entry (fault-IP write, budget gate, `handleYield`, finish) at any extension `Z`.
 * `cey_detEmb`, `cey_hEV`: `DetEmb` and the `DetExt` two-run relation; `witPair_yield_closed`: P3's `wit_top_yield` at both Rust stores and `conf2_spec`, at
   `aagW` / `Lb3.mid`.
@@ -68,7 +68,7 @@ def ceyQ (t : State Z) : Domain → Priority → ReadyQueue :=
   fun d' p => if d' = ceyD ∧ p = ceyP then [specPtr (bwv RTb)] else t.readyQueues d' p
 
 /-- **The state after `handle_yield`**. -/
-def yB (t : State Z) : State Z :=
+def ceyB (t : State Z) : State Z :=
   {t with readyQueues := ceyQ t, schedulerAction := .chooseNewThread, reprogramTimer := true}
 
 /-- The facts about the timestamped state `t` the yield's steps read. -/
@@ -226,7 +226,7 @@ theorem cey_charge (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {t : State Z} (P : Ce
 /-- **`handle_yield` at the timestamped state `t`**: the root thread is appended to its ready queue, `reschedule_required` is raised, the context
 is unchanged. -/
 theorem cey_yield (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {t : State Z} (P : CeyPre sl t) :
-    Outs (handleYield : SMonad Z Unit) t {((), yB t)} := by
+    Outs (handleYield : SMonad Z Unit) t {((), ceyB t)} := by
   have hsc := P.sc
   have hne : (rootScA wNow sl).scRefills ≠ [] := by simp [rootScA]
   unfold handleYield
@@ -236,7 +236,7 @@ theorem cey_yield (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {t : State Z} (P : Cey
   refine Outs.bind1 (cey_head hsc hne) ?_
   refine Outs.bind1 (cey_charge hsl P) ?_
   refine Outs.congr' (cey_updSc (s := ceyC sl t) (ceyA_sc sl t) _) ?_
-  simp [yB, ceyC, ceyA, scConsumedUpdate, P.cons, Function.update_idem, hsc]
+  simp [ceyB, ceyC, ceyA, scConsumedUpdate, P.cons, Function.update_idem, hsc]
 
 /-! ### The finish from the state after the yield -/
 
@@ -291,29 +291,29 @@ theorem cey_tsa {s : State Z} {thr : ObjRef} {T : Tcb} (hk : s.kheap thr = some 
 
 /-- The queue after the select dequeues the root thread again. -/
 def ceyR (t : State Z) : Domain → Priority → ReadyQueue :=
-  fun d' p => if d' = ceyD ∧ p = ceyP then tcbSchedDequeue (specPtr (bwv RTb)) ((yB t).readyQueues ceyD ceyP) else (yB t).readyQueues d' p
+  fun d' p => if d' = ceyD ∧ p = ceyP then tcbSchedDequeue (specPtr (bwv RTb)) ((ceyB t).readyQueues ceyD ceyP) else (ceyB t).readyQueues d' p
 
 theorem cey_selAct {t : State Z} (P : CeyPre sl t) (limit : Nat) :
-    Outs (fl4SelectAction limit : SMonad Z Unit) (yB t)
-      {((), {{yB t with readyQueues := ceyR t} with curThread := specPtr (bwv RTb)})} := by
-  have hk : (yB t).kheap (specPtr (bwv RTb)) = some (.tcb (witTcbA WitMsg.copy)) := P.tcb
-  have hsch : schedulable (specPtr (bwv RTb)) (yB t) = true :=
+    Outs (fl4SelectAction limit : SMonad Z Unit) (ceyB t)
+      {((), {{ceyB t with readyQueues := ceyR t} with curThread := specPtr (bwv RTb)})} := by
+  have hk : (ceyB t).kheap (specPtr (bwv RTb)) = some (.tcb (witTcbA WitMsg.copy)) := P.tcb
+  have hsch : schedulable (specPtr (bwv RTb)) (ceyB t) = true :=
     cey_sched hk P.sc (by simp [scActive, activeSc, rootScA]) P.rq
-  have hq1 : (yB t).readyQueues ceyD ceyP = [specPtr (bwv RTb)] := by simp [yB, ceyQ]
-  have hct : (yB t).curThread = specPtr (bwv RTb) := P.ct
-  have hact : (yB t).schedulerAction = .chooseNewThread := rfl
+  have hq1 : (ceyB t).readyQueues ceyD ceyP = [specPtr (bwv RTb)] := by simp [ceyB, ceyQ]
+  have hct : (ceyB t).curThread = specPtr (bwv RTb) := P.ct
+  have hact : (ceyB t).schedulerAction = .chooseNewThread := rfl
   unfold fl4SelectAction
-  refine Outs.bind1 (m := NonDet.get) (a := yB t) (s' := yB t) (fun _ => Iff.rfl) ?_
+  refine Outs.bind1 (m := NonDet.get) (a := ceyB t) (s' := ceyB t) (fun _ => Iff.rfl) ?_
   unfold NonDet.when
-  rw [if_pos (by simp [yB])]
+  rw [if_pos (by simp [ceyB])]
   dsimp only
   rw [hct, hact]
   rw [if_pos hsch]
-  have hE : Outs (tcbSchedAction tcbSchedEnqueue (specPtr (bwv RTb)) : SMonad Z Unit) (yB t) {((), yB t)} := by
+  have hE : Outs (tcbSchedAction tcbSchedEnqueue (specPtr (bwv RTb)) : SMonad Z Unit) (ceyB t) {((), ceyB t)} := by
     refine Outs.congr' (cey_tsa hk _) ?_
     have hF : (fun d' p => if d' = (witTcbA WitMsg.copy).tcbDomain ∧ p = (witTcbA WitMsg.copy).tcbPriority then
-        tcbSchedEnqueue (specPtr (bwv RTb)) ((yB t).readyQueues (witTcbA WitMsg.copy).tcbDomain (witTcbA WitMsg.copy).tcbPriority)
-        else (yB t).readyQueues d' p) = (yB t).readyQueues := by
+        tcbSchedEnqueue (specPtr (bwv RTb)) ((ceyB t).readyQueues (witTcbA WitMsg.copy).tcbDomain (witTcbA WitMsg.copy).tcbPriority)
+        else (ceyB t).readyQueues d' p) = (ceyB t).readyQueues := by
       funext d' p
       by_cases h : d' = ceyD ∧ p = ceyP
       · simp only [if_pos h]
@@ -324,37 +324,37 @@ theorem cey_selAct {t : State Z} (P : CeyPre sl t) (limit : Nat) :
   refine Outs.bind1 hE ?_
   dsimp only
   unfold fl4ChooseNewThread
-  refine Outs.bind1 (m := NonDet.gets fun s : State Z => s.domainTime) (a := t.domainTime) (s' := yB t) (Outs.gets' _ _) ?_
+  refine Outs.bind1 (m := NonDet.gets fun s : State Z => s.domainTime) (a := t.domainTime) (s' := ceyB t) (Outs.gets' _ _) ?_
   unfold NonDet.when
   rw [if_neg P.hdt]
   refine Outs.bind1 (Outs.pure' _ _) ?_
   unfold fl4ChooseThread
-  refine Outs.bind1 (m := NonDet.get) (a := yB t) (s' := yB t) (fun _ => Iff.rfl) ?_
+  refine Outs.bind1 (m := NonDet.get) (a := ceyB t) (s' := ceyB t) (fun _ => Iff.rfl) ?_
   dsimp only
-  have hS : {prio | (yB t).readyQueues (yB t).curDomain prio ≠ []} = {ceyP} := by
+  have hS : {prio | (ceyB t).readyQueues (ceyB t).curDomain prio ≠ []} = {ceyP} := by
     ext p
     simp only [Set.mem_setOf_eq, Set.mem_singleton_iff]
     constructor
     · intro h
       by_contra hp
       apply h
-      simp [yB, ceyQ, P.hd, hp, P.hq]
+      simp [ceyB, ceyQ, P.hd, hp, P.hq]
     · rintro rfl
-      simp [yB, ceyQ, P.hd]
-  have hnot : ¬ ∀ prio, (yB t).readyQueues (yB t).curDomain prio = [] := by
+      simp [ceyB, ceyQ, P.hd]
+  have hnot : ¬ ∀ prio, (ceyB t).readyQueues (ceyB t).curDomain prio = [] := by
     intro h
     have := h ceyP
-    simp [yB, ceyQ, P.hd] at this
+    simp [ceyB, ceyQ, P.hd] at this
   rw [if_neg hnot]
-  have hmx : the (maxNonEmptyQueue ((yB t).readyQueues (yB t).curDomain)).head? = specPtr (bwv RTb) := by
+  have hmx : the (maxNonEmptyQueue ((ceyB t).readyQueues (ceyB t).curDomain)).head? = specPtr (bwv RTb) := by
     unfold maxNonEmptyQueue
-    have hm : setMax {prio | (yB t).readyQueues (yB t).curDomain prio ≠ []} = ceyP := by
-      have := setMax_mem {prio | (yB t).readyQueues (yB t).curDomain prio ≠ []} (by rw [hS]; exact ⟨ceyP, rfl⟩)
+    have hm : setMax {prio | (ceyB t).readyQueues (ceyB t).curDomain prio ≠ []} = ceyP := by
+      have := setMax_mem {prio | (ceyB t).readyQueues (ceyB t).curDomain prio ≠ []} (by rw [hS]; exact ⟨ceyP, rfl⟩)
       rw [hS] at this
       rw [hS]
       exact Set.mem_singleton_iff.1 this
     rw [hm]
-    simp [yB, ceyQ, P.hd, Fl4SpecA64.the]
+    simp [ceyB, ceyQ, P.hd, Fl4SpecA64.the]
   rw [hmx]
   unfold fl4SwitchToThread
   refine Outs.bind1 (cey_tsa hk _) ?_
@@ -362,15 +362,15 @@ theorem cey_selAct {t : State Z} (P : CeyPre sl t) (limit : Nat) :
 
 theorem cey_state_eq (t : State Z) (hR : ceyR t = t.readyQueues) (hct : t.curThread = specPtr (bwv RTb))
     (hact : t.schedulerAction = .resumeCurThread) (hrt : t.reprogramTimer = true) :
-    {{{yB t with readyQueues := ceyR t} with curThread := specPtr (bwv RTb)} with schedulerAction := .resumeCurThread} = t := by
+    {{{ceyB t with readyQueues := ceyR t} with curThread := specPtr (bwv RTb)} with schedulerAction := .resumeCurThread} = t := by
   rw [hR]
-  unfold yB
+  unfold ceyB
   rcases t with ⟨a, e⟩
   rcases a with ⟨⟩
   simp_all
 
 theorem cey_select {t : State Z} (P : CeyPre sl t) (limit : Nat) :
-    Outs (fl4SelectThread limit : SMonad Z Unit) (yB t) {((), t)} := by
+    Outs (fl4SelectThread limit : SMonad Z Unit) (ceyB t) {((), t)} := by
   unfold fl4SelectThread
   refine Outs.bind1 (cey_selAct P limit) ?_
   refine Outs.congr' (Outs.modify' _ _) ?_
@@ -379,18 +379,18 @@ theorem cey_select {t : State Z} (P : CeyPre sl t) (limit : Nat) :
     by_cases h : d' = ceyD ∧ p = ceyP
     · simp only [ceyR, if_pos h]
       obtain ⟨rfl, rfl⟩ := h
-      simp [yB, ceyQ, tcbSchedDequeue, P.hq]
+      simp [ceyB, ceyQ, tcbSchedDequeue, P.hq]
     · simp only [ceyR, if_neg h]
-      simp [yB, ceyQ, h]
+      simp [ceyB, ceyQ, h]
   show {((), _)} = _
   rw [cey_state_eq t hR P.ct P.act P.rt]
 
 theorem cey_finish {t : State Z} (P : CeyPre sl t) (hnd : numDomains = 1) (limit : Nat) (timer : State Z → Fl4TimerView) :
-    Outs (fl4Finish limit timer : SMonad Z Unit) (yB t) (FinOut timer sl t) := by
+    Outs (fl4Finish limit timer : SMonad Z Unit) (ceyB t) (FinOut timer sl t) := by
   unfold fl4Finish fl4Schedule
   have hs : Outs (fl4Awaken >>= fun _ => awaken >>= fun _ => checkDomainTime >>= fun _ => fl4SelectThread limit >>= fun _ =>
-      fl4ScAndTimer timer : SMonad Z Unit) (yB t) (FinOut timer sl t) :=
-    Outs.bind1 (cey_awaken1 (s := yB t) rfl P.nb) (Outs.bind1 (cey_awaken2 (s := yB t) P.rq) (Outs.bind1 (outs_checkDomainTime hnd)
+      fl4ScAndTimer timer : SMonad Z Unit) (ceyB t) (FinOut timer sl t) :=
+    Outs.bind1 (cey_awaken1 (s := ceyB t) rfl P.nb) (Outs.bind1 (cey_awaken2 (s := ceyB t) P.rq) (Outs.bind1 (outs_checkDomainTime hnd)
       (Outs.bind1 (cey_select P limit) (outs_fl4ScAndTimer P.toFinPreI hnd timer))))
   have := Outs.bind' hs (f := fun _ => fl4FinishAfterSchedule) (T := fun _ s' => {((), s')}) (fun a s' hS => by
     obtain ⟨x, hx, hy⟩ := hS
@@ -447,10 +447,10 @@ theorem cey_run_liftBind {ε α β : Type} (b : SMonad Z α) (f : α → NonDetE
   rw [ExceptT.run_bind]
   exact Outs.bind1 h1 hf
 
-/-- **The `SysYield` entry body at the pair's states**: one outcome, `yB (tsS s)`. -/
+/-- **The `SysYield` entry body at the pair's states**: one outcome, `ceyB (tsS s)`. -/
 theorem cey_body (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {m : U64} {s : State Z}
     (hW : s.toAbstractState = (witSA wNow m sl uw).toAbstractState) (rep : Bool) :
-    Outs (ceyOp rep : SMonad Z Unit) s {((), yB (tsS s))} := by
+    Outs (ceyOp rep : SMonad Z Unit) s {((), ceyB (tsS s))} := by
   have hct : s.curThread = specPtr (bwv RTb) := (congrArg AbstractState.curThread hW).trans rfl
   have hk : s.kheap (specPtr (bwv RTb)) = some (.tcb (witTcbA WitMsg.copy)) := by
     have := congrArg AbstractState.kheap hW
@@ -461,8 +461,8 @@ theorem cey_body (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {m : U64
   unfold ceyOp
   refine Outs.bind1 (Outs.gets' _ s) ?_
   refine Outs.bind1 (cefc_ip_id (t := s.curThread) (by rw [hct]; exact hk)) ?_
-  refine Outs.bind1 (a := Except.ok ()) (s' := yB (tsS s)) ?_ (Outs.pure' _ _)
-  have hrun : Outs (ExceptT.run (fl4HandleEvent rep (.syscallEvent .sysYield) : PMonad Z Unit)) s {(.ok (), yB (tsS s))} := by
+  refine Outs.bind1 (a := Except.ok ()) (s' := ceyB (tsS s)) ?_ (Outs.pure' _ _)
+  have hrun : Outs (ExceptT.run (fl4HandleEvent rep (.syscallEvent .sysYield) : PMonad Z Unit)) s {(.ok (), ceyB (tsS s))} := by
     unfold fl4HandleEvent
     dsimp only
     refine cey_run_liftBind _ _ (cefc_ok O hsl hW) ?_
