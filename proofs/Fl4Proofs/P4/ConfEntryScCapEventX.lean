@@ -110,7 +110,7 @@ theorem cwe_event (hb : CweBody J B) (hnd : numDomains = 1) :
   have hJ2 : J x2.2 := by rw [e2]; exact hJ1
   have hE2' : cewu_E x2.2 := hE2
   have hEr := hb.bE _ hE2' hJ2
-  refine ⟨rfl, hb.bR _ _ hR2 hJ2, hEr.K, ?_⟩
+  refine ⟨rfl, hb.bR _ _ hR2 hJ2, hEr.K, ?_⟩ -- audit:anon-ok (a conjunction)
   rw [hb.bFlag _ hJ2, e2, e]; exact hrt
 
 theorem cwe_call (hb : CweBody J B) (hnd : numDomains = 1) :
