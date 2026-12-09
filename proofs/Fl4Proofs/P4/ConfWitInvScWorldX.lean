@@ -46,7 +46,7 @@ theorem xwi_ref {pre : List (ObjRef × KernelObject)} (h : XwiLow pre) (b : Bool
     (List.mem_append.1 hx).elim (h.1 x) (xaw_ok 0 b x)
   exact PasRefined.of_same (xww_pasRefined (xww_local (Z := DetExt) _ ok)) hk hc hi (by rw [ha]; rfl)
 
-theorem xwi_joint {pre : List (ObjRef × KernelObject)} (h : XwiLow pre) :
+theorem xwisc_joint {pre : List (ObjRef × KernelObject)} (h : XwiLow pre) :
     ReadsEquivX wAagSX (xwi_st pre false) (xwi_st pre true) ∧ AffectsEquivX wAagSX ExL.lo (xwi_st pre false) (xwi_st pre true) := by
   have st : ∀ P : ExL → Prop, (∀ l, P l → l = ExL.lo) → StatesEquivForLabelsX wAagSX P (xwi_st pre false) (xwi_st pre true) := by
     intro P hP
@@ -153,7 +153,7 @@ theorem xwi_fin {α : Type} {m : SMonad DetExt α} {pre new : List (ObjRef × Ke
   xwi_out hs ht rr (xwi_ref h false ks fs.1 fs.2.1 fs.2.2) (xwi_ref h true kt ft.1 ft.2.1 ft.2.2)
     (by rw [ks]; exact (xwi_lookup false new h.2).1) (by rw [kt]; exact (xwi_lookup true new h.2).1)
 
-theorem xwi_bs (b : Bool) : (xwi_st xwi_bound b).kheap xwp_s1 = some (.schedContext xwi_sc 0) := rfl
+theorem xwisc_bs (b : Bool) : (xwi_st xwi_bound b).kheap xwp_s1 = some (.schedContext xwi_sc 0) := rfl
 theorem xwi_bn (b : Bool) : (xwi_st xwi_bound b).kheap xwp_n1 = some (.notification xwi_nt) := rfl
 theorem xwi_br (b : Bool) : (xwi_st xwi_bound b).kheap xwi_r1 = some (.reply xwi_rp) := rfl
 theorem xwi_bt (b : Bool) : (xwi_st xwi_bound b).kheap xwp_t1 = some (.tcb (xww_tcb xwp_loD xwp_n1 xwp_s1 0)) := rfl
