@@ -211,8 +211,10 @@ theorem sched.charge_budget.noTmoFld (hA : P0.ArchTotal ar) {s : S} (a : A) (use
     obtain ⟨hrun, hbd, hrl, hrm⟩ := b1_post hb1
     have esc : L.mem s3 (scA (L.curW s3)) = L.mem s (scA (L.curW s)) := by
       rw [ec3, ec2, (f3 _ hcT).1, (f2 _ hcT).1]
-    have hc : CurOK st H.tcbs s3 := ⟨hrun, hbd, hrl, by
-      rw [ecs3, ecs2, esc]; exact hcsc (by rw [← esc]; exact hbd), by rw [ea3, ea2, ec3, ec2]; exact hna, hrm⟩
+    have hc : CurOK st H.tcbs s3 :=
+      { run := hrun, bnd := hbd, rel := hrl, rmx := hrm
+        csc := by rw [ecs3, ecs2, esc]; exact hcsc (by rw [← esc]; exact hbd)
+        act := by rw [ea3, ea2, ec3, ec2]; exact hna }
     refine WP.spec_bind (sched.end_timeslice.noTmoFld hA a h3 hB3 hX3 hSg3 hS3 hc hF hF8 hFl hFq) ?_
     rintro ⟨s4, a1⟩ P4
     simp only [WP.uncurry'_pair] at P4
