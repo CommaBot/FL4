@@ -2797,6 +2797,8 @@ import Fl4ProofsA64.P3.ExtPresFinA
 import Fl4ProofsA64.P3.ExtPresRecA
 import Fl4ProofsA64.P3.ExtPresTopA
 import Fl4ProofsA64.P3.ExtPresWitA
+import Fl4ProofsA64.P3.ExtPresCapA
+import Fl4ProofsA64.P3.ExtPresTcbA
 import Fl4ProofsA64.P4.AcVfhBridgeA
 import Fl4ProofsA64.P4.AcTcbInstQ
 import Fl4ProofsA64.P4.AcLookupS3b
@@ -3211,3 +3213,5 @@ import Fl4ProofsA64.P1.S1aEntryKeep
 import Fl4ProofsA64.P1.S1aEntryStagesA
 import Fl4ProofsA64.P4.ConfEntryBridgeA
 import Fl4ProofsA64.P4.ConfEntryWitA
+import Fl4ProofsA64.P3.ExtPresRtA
+import Fl4ProofsA64.P3.ExtPresArchA
