@@ -84,6 +84,206 @@ instance (irq : Irq) : PI NeR (handleInterrupt (Z := Unit) irq) := ⟨by unfold 
 instance (inKernel : Bool) : PI NeR (maybeHandleInterrupt (Z := Unit) inKernel) := ⟨by unfold maybeHandleInterrupt; pie⟩
 instance : PI NeR (preemptionPoint (Z := Unit)) := ⟨by unfold preemptionPoint; pie⟩
 
+/-! ## Value tracking: the caps a message carries are not extension caps -/
+
+theorem epv_he_toE {ε α : Type} {Q : α → Prop} {m : NonDetE (State Unit) ε α} (h : HE Q m) : PresE NeR m :=
+  fun σ x hx hN => (h σ hN x hx).1
+
+theorem epv_bindPureE {ε α β : Type} {a : α} {f : α → NonDetE (State Unit) ε β} (h : PresE NeR (f a)) :
+    PresE NeR (Pure.pure a >>= f) :=
+  PresR.bind_pure (Except.ok a) (ExceptT.bindCont f) h
+
+theorem epv_HE_handleE {ε ε' α : Type} {Q : α → Prop} {m : NonDetE (State Unit) ε α}
+    {h : ε → NonDetE (State Unit) ε' α} (hm : HE Q m) (hh : ∀ e, HE Q (h e)) : HE Q (NonDetE.handleE m h) := by
+  intro σ hN x hx
+  obtain ⟨⟨r, s⟩, hy, hx⟩ := hx
+  obtain ⟨hN1, hv⟩ := hm σ hN _ hy
+  cases r with
+  | ok a =>
+    have e : x = (Except.ok a, s) := hx
+    subst e
+    exact ⟨hN1, fun b hb => by cases hb; exact hv a rfl⟩
+  | error e => exact hh e s hN1 x hx
+
+theorem epv_PresV_catch {ε α : Type} {Q : α → Prop} {m : NonDetE (State Unit) ε α} {h : ε → SMonad Unit α}
+    (hm : HE Q m) (hh : ∀ e, PresV Q (h e)) : PresV Q (NonDetE.catch m h) := by
+  intro σ hN x hx
+  obtain ⟨⟨r, s⟩, hy, hx⟩ := hx
+  obtain ⟨hN1, hv⟩ := hm σ hN _ hy
+  cases r with
+  | ok a =>
+    have e : x = (a, s) := hx
+    subst e
+    exact ⟨hN1, hv a rfl⟩
+  | error e => exact hh e s hN1 x hx
+
+theorem epv_HE_mapME {ε α β : Type} {P : α → Prop} {Q : β → Prop} {f : α → NonDetE (State Unit) ε β}
+    (hf : ∀ a, P a → HE Q (f a)) : ∀ l : List α, (∀ a ∈ l, P a) → HE (fun bs => ∀ b ∈ bs, Q b) (NonDetE.mapME f l)
+  | [], _ => by
+    unfold NonDetE.mapME
+    exact HE.pure (fun b hb => by cases hb)
+  | a :: l, hl => by
+    unfold NonDetE.mapME
+    refine HE.bind (hf a (hl a (List.mem_cons_self ..))) (fun b hb => ?_)
+    refine HE.bind (epv_HE_mapME hf l (fun c hc => hl c (List.mem_cons_of_mem _ hc))) (fun bs hbs => ?_)
+    exact HE.pure (fun c hc => by
+      rcases List.mem_cons.1 hc with rfl | hc
+      · exact hb
+      · exact hbs c hc)
+
+/-! ## Lookups are read-only -/
+
+theorem epv_PresE_handleE {ε ε' α : Type} {m : NonDetE (State Unit) ε α} {h : ε → NonDetE (State Unit) ε' α}
+    (hm : PresE NeR m) (hh : ∀ e, PresE NeR (h e)) : PresE NeR (NonDetE.handleE m h) := by
+  show PresR NeR (NonDet.bind (ExceptT.run m) fun r => match r with
+    | .ok a => NonDet.pure (.ok a)
+    | .error e => ExceptT.run (h e))
+  refine PresR.bind hm ?_
+  intro r
+  cases r with
+  | ok a => exact PresR.pure _
+  | error e => exact hh e
+
+/-- `pie` with the `handleE` wrappers (`unifyFailure`, `lookupErrorOnFailure`, `capFaultOnFailure`). -/
+macro "epie" : tactic => `(tactic|
+  repeat' (first
+    | exact PIE.pres
+    | exact PI.pres
+    | refine epv_PresE_handleE ?_ (fun _ => ?_)
+    | refine PresE.bind ?_ (fun _ => ?_)
+    | refine PresE.lift ?_
+    | refine PresE.ite' ?_ ?_
+    | refine PresE.catch' ?_ (fun _ => ?_)
+    | exact PresE.throw _
+    | exact PresE.throwOpt _ _
+    | exact PresE.pure _
+    | (simp only [NonDetE.unlessE, NonDetE.whenE, NonDetE.returnOk]; done)
+    | simp only [NonDetE.unlessE, NonDetE.whenE]
+    | refine PresR.bind_pure _ _ ?_
+    | refine PresR.bind ?_ (fun _ => ?_)
+    | refine PresR.when ?_
+    | refine PresR.unless' ?_
+    | refine PresR.ite' ?_ ?_
+    | exact PresR.modify _ (fun _ => NeR.of_eq rfl rfl)
+    | dsimp only
+    | split))
+
+theorem epv_resolve : ∀ (n : Nat) (p : Cap × CapRef), p.2.length = n →
+    PresE NeR (resolveAddressBits' (Z := Unit) p) := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    intro p hp
+    rw [resolveAddressBits']
+    split
+    · rename_i oref radixBits guard
+      split
+      · exact PresE.lift PresR.fail
+      · rename_i h0
+        refine PresE.bind (by pie) (fun _ => ?_)
+        refine PresE.bind (by pie) (fun _ => ?_)
+        refine epv_bindPureE ?_
+        dsimp only
+        split
+        · exact PresE.pure _
+        · rename_i hr
+          refine PresE.bind (PresE.lift (by pi)) (fun nextCap => ?_)
+          split
+          · refine ih _ ?_ _ rfl
+            have := List.length_pos_of_ne_nil hr
+            simp only [List.length_drop] at this ⊢
+            omega
+          · exact PresE.pure _
+    · exact PresE.throw _
+
+instance epv_resolveAddressBits (p : Cap × CapRef) : PIE NeR (resolveAddressBits (Z := Unit) p) :=
+  ⟨epv_resolve _ p rfl⟩
+instance epv_lookupSlotForThread (t : ObjRef) (c : CapRef) : PIE NeR (lookupSlotForThread (Z := Unit) t c) :=
+  ⟨by unfold lookupSlotForThread; pie⟩
+instance epv_lookupCap (t : ObjRef) (c : CapRef) : PIE NeR (lookupCap (Z := Unit) t c) :=
+  ⟨by unfold lookupCap; pie⟩
+instance epv_lookupSlotForCnodeOp (b : Bool) (r : Cap) (p : CapRef) (d : Nat) :
+    PIE NeR (lookupSlotForCnodeOp (Z := Unit) b r p d) := ⟨by unfold lookupSlotForCnodeOp; epie⟩
+
+instance epv_getReceiveSlots (t : ObjRef) (b : Option ObjRef) : PI NeR (getReceiveSlots (Z := Unit) t b) :=
+  ⟨by cases b <;> unfold getReceiveSlots <;> epie⟩
+
+/-! ## IPC capability transfer -/
+
+/-- What the IPC cap transfer needs from the cap-slot stage (S2): inserting a non-extension cap keeps `NE`. -/
+class CapInsertOk : Prop where
+  ok : ∀ (c : Cap) (src dst : CslotPtr), ¬ IsExtCap c → PresR NeR (capInsert (Z := Unit) c src dst)
+
+theorem epv_deriveCap (slot : CslotPtr) (cap : Cap) (hc : ¬ IsExtCap cap) :
+    HE (fun c => ¬ IsExtCap c) (deriveCap (Z := Unit) slot cap) := by
+  unfold deriveCap
+  split
+  · unfold archDeriveCap
+    split
+    all_goals first
+      | exact HE.throw _
+      | exact HE.pure (by first | exact hc | simp [IsExtCap])
+      | (exfalso; exact hc trivial)
+  · exact HE.bind (HE.of_pres (by unfold ensureNoChildren; epie)) (fun _ _ => HE.pure hc)
+  · exact HE.pure (fun h => h)
+  · exact HE.pure (fun h => h)
+  · exact HE.pure hc
+
+theorem epv_tcl [CapInsertOk] (ep : Option ObjRef) (rb : ObjRef) :
+    ∀ (caps : List (Cap × CslotPtr)) (n : Nat) (slots : List CslotPtr) (mi : MessageInfo),
+      (∀ c ∈ caps, ¬ IsExtCap c.1) → PresR NeR (transferCapsLoop (Z := Unit) ep rb n caps slots mi)
+  | [], n, slots, mi, _ => by unfold transferCapsLoop; exact PresR.pure _
+  | (cap, slot) :: more, n, slots, mi, hc => by
+    have hcap : ¬ IsExtCap cap := hc (cap, slot) (List.mem_cons_self ..)
+    have ih : ∀ n' s' m', PresR NeR (transferCapsLoop (Z := Unit) ep rb n' more s' m') :=
+      fun n' s' m' => epv_tcl ep rb more n' s' m' (fun c h => hc c (List.mem_cons_of_mem _ h))
+    unfold transferCapsLoop constOnFailure
+    refine PresE.catch' ?_ (fun _ => PresR.pure _)
+    refine epv_bindPureE ?_
+    try dsimp only
+    refine PresE.ite' ?_ (PresE.ite' ?_ ?_)
+    · exact PresE.bind (PresE.lift (by pi)) (fun _ => PresE.lift (ih _ _ _))
+    · refine epv_he_toE (Q := fun _ => True) (HE.bind (epv_deriveCap slot cap hcap) (fun c' hc' => ?_))
+      refine HE.bind (HE.of_pres (by epie)) (fun _ _ => ?_)
+      refine HE.bind (HE.lift (PresV.of_R (CapInsertOk.ok c' slot _ hc'))) (fun _ _ => ?_)
+      exact HE.of_pres (PresE.lift (ih _ _ _))
+    · exact PresE.pure _
+
+theorem epv_transferCaps [CapInsertOk] (info : MessageInfo) (caps : List (Cap × CslotPtr)) (ep : Option ObjRef)
+    (rcv : ObjRef) (rb : Option ObjRef) (hc : ∀ c ∈ caps, ¬ IsExtCap c.1) :
+    PresR NeR (transferCaps (Z := Unit) info caps ep rcv rb) := by
+  unfold transferCaps
+  refine PresR.bind PI.pres (fun _ => ?_)
+  refine PresR.bind_pure _ _ ?_
+  cases rb with
+  | none => exact PresR.pure _
+  | some b => exact epv_tcl ep b caps 0 _ _ hc
+
+/-! ## `lookup_extra_caps`: the caps it returns are not extension caps -/
+
+instance epv_loadWordOffs (p : ObjRef) (n : Nat) : PI NeR (loadWordOffs (Z := Unit) p n) :=
+  ⟨by unfold loadWordOffs; pi⟩
+
+instance epv_getExtraCptrs (b : Option ObjRef) (mi : MessageInfo) : PI NeR (getExtraCptrs (Z := Unit) b mi) :=
+  ⟨by
+    cases b with
+    | none => exact PresR.pure _
+    | some buf => exact PresR.bind (PresR.mapM (fun _ => PI.pres) _) (fun _ => PresR.pure _)⟩
+
+theorem epv_lookupCapAndSlot (t : ObjRef) (c : CapRef) :
+    HE (fun r : Cap × CslotPtr => ¬ IsExtCap r.1) (lookupCapAndSlot (Z := Unit) t c) := by
+  unfold lookupCapAndSlot
+  refine HE.bind (HE.of_pres (by epie)) (fun r _ => ?_)
+  obtain ⟨slot, cr⟩ := r
+  exact HE.bind (HE.lift (getCap_noExt slot)) (fun cap hc => HE.pure hc)
+
+theorem epv_lookupExtraCaps (t : ObjRef) (b : Option Data) (mi : MessageInfo) :
+    HE (fun l : List (Cap × CslotPtr) => ∀ c ∈ l, ¬ IsExtCap c.1) (lookupExtraCaps (Z := Unit) t b mi) := by
+  unfold lookupExtraCaps
+  refine HE.bind (HE.of_pres (PresE.lift PI.pres)) (fun cptrs _ => ?_)
+  exact epv_HE_mapME (P := fun _ => True)
+    (fun cptr _ => epv_HE_handleE (epv_lookupCapAndSlot t cptr) (fun _ => HE.throw _)) cptrs (fun _ _ => trivial)
+
 end
 
 end Fl4ProofsA64.P3.Sched
