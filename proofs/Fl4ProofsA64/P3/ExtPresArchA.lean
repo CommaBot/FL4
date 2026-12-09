@@ -7,9 +7,13 @@ P3x (aarch64, a64p8 line W10-S3, V2 stage S3): **the arch invocations keep `NE`*
 * `performPtInvMap`, `performVspaceInvocation`, `performFlush`, `performSgiInvocation`,
   `performSmcInvocation`, `performPgInvGetAddr` keep `NE`.
 
-Not in this module (the remaining S3 work): `performAsidPoolInvocation` (it writes `updateMapData` of a cap read from the
-state, so the PresR calculus needs an assertion-aware bind: the cap is a page-table cap by the preceding `assert`), `unmapPage` / `unmapPageTable` (so `performPgInvUnmap`, `performPgInvMap`,
-`performPtInvUnmap`) and `performAsidControlInvocation` (it calls `capInsert`, Slot 4's `cteInsert` preservation).
+* `epa_asidPool_ne`, `epa_asidControl_ne` (the latter through `epc_capInsert`, Slot 4's S2), `epa_unmapPage_ne`,
+  `epa_unmapPageTable_ne`, `epa_pgInvMap_ne`.
+
+Not in this module (remaining S3 work): `performPgInvUnmap` and `performPtInvUnmap`. Both write
+`updateMapData (oldCap.theArchCap) none` of a cap read from `ctSlot` AFTER the unmapping; `theArchCap` of a non-arch cap
+is `undefined`, so the preservation needs the decode carry [S] that `ctSlot` holds an arch cap (the decoded `cap`), i.e.
+the `NoExtInv` of the decode side, plus a frame lemma that `unmapPage` leaves that slot alone.
 
 Named premises: none. No [J]/[P]/[W]. New module; no existing statement changed.
 -/
@@ -105,6 +109,32 @@ theorem epa_asidControl_ne (iv : AsidControlInvocation) : PresR NeR (performAsid
       ⟨epr_retypeRegion_ne frame 1 0 (type := .archObject .asidPoolObj) trivial false⟩
     pi
     all_goals exact PresR.modify _ (fun _ hN => hN)
+
+/-! ## Unmapping and the page invocations -/
+
+instance (asid : Asid) : PI NeR (loadVmid (Z := Unit) asid) := ⟨by unfold loadVmid; pi⟩
+instance (asid : Asid) : PI NeR (invalidateTlbByAsid (Z := Unit) asid) := ⟨by unfold invalidateTlbByAsid; pi⟩
+instance (asid : Asid) (va : VSpaceRef) : PI NeR (invalidateTlbByAsidVa (Z := Unit) asid va) :=
+  ⟨by unfold invalidateTlbByAsidVa; pi⟩
+instance (asid : Asid) : PIE NeR (findVspaceForAsid (Z := Unit) asid) := ⟨by unfold findVspaceForAsid; pie⟩
+
+theorem epa_unmapPageTable_ne (asid : Asid) (vaddr : VSpaceRef) (pt : ObjRef) :
+    PresR NeR (unmapPageTable (Z := Unit) asid vaddr pt) := by
+  unfold unmapPageTable
+  refine PresE.catch' ?_ (fun _ => PresR.pure _)
+  pie
+
+theorem epa_unmapPage_ne (sz : VMPageSize) (asid : Asid) (vptr : VSpaceRef) (pptr : ObjRef) :
+    PresR NeR (unmapPage (Z := Unit) sz asid vptr pptr) := by
+  unfold unmapPage
+  refine PresE.catch' ?_ (fun _ => PresR.pure _)
+  pie
+
+theorem epa_pgInvMap_ne (cap : ArchCap) (hc : ¬ IsExtCap (.archObjectCap cap)) (ctSlot : CslotPtr) (pte : PTE)
+    (slot : ObjRef) (level : VmLevel) : PresR NeR (performPgInvMap (Z := Unit) cap ctSlot pte slot level) := by
+  haveI : NotExtC (.archObjectCap cap) := ⟨hc⟩
+  unfold performPgInvMap
+  pi
 
 end
 
