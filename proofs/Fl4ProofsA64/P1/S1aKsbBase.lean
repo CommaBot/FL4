@@ -6,7 +6,7 @@ Moved here unchanged from `S1aKsbD` (same names, namespace and statements; `S1aK
 Named premises: none new ([P] `P0.ArchTotal` as the stages). No [J]/[W]/[S]; no free `∀ σ` hook.
 -/
 import Fl4ProofsA64.P1.S1aEntryStagesB
-import Fl4ProofsA64.P1.S1aEntryTop
+import Fl4ProofsA64.P1.S1aBudgetSuff
 import Fl4ProofsA64.P1.S1aEntryRpWVD
 import Fl4ProofsA64.P1.S1aCTime
 import Fl4ProofsA64.P1.FastVmLocal

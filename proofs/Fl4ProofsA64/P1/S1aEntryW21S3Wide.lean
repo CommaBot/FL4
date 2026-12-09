@@ -3,7 +3,7 @@ P1 (aarch64, A64-P1 Wave-21 slot 3, part 4): **the `TCBSetTLSBase` witness for `
 
 `S1aEntryW21S3Top` instantiated `sendG2.entK` at `S2t = witSc WitMsg.tls …` for `NBSend`. This file adds the other two entries over the same arm:
 * **`tcb.decode_set_tls_base.ok`**, **`tcb.decode.tlsOk`**, **`syscall.decode_invocation.tlsOk`**: with `length ≥ 1` the decode returns `Ok ()` (the strengthening of `tlsNP`; `SysCall` replies on `Err (Sys _)`);
-* **`tls_snFlt`**: `SnFlt` at `S2t` (the `witS` lemmas `s2_rt_running` / `s2_canBlock` / `s2_snFlt` restated at `S2t`);
+* **`tls_snFlt`**: `SnFlt` at `S2t` (instances of `s2c_rt_running` / `s2c_canBlock` / `s2c_snFlt` at `c0 = tls`);
 * **`tls_hIg`**: `handle_invocation` at `S2t` for any `call blk don` returns `Ok ()` with `SysPlace` and the `RUN_VCPU` words kept (`tls_hI`'s run, with the `reply_success_empty` of a `call` as in `s2_hPg`);
 * **`tls_snRunB`** (`SnRun`, any `blk`), **`tls_caRun`** (`CaRun`);
 * **`tls_send_entK_closed`** (`sendG2.entK`, `SysSend`, `blk = true`) and **`tls_call_entK_closed`** (`callG2.entK`, `SysCall`): premise `[P] Wit2.OpaqueWA` only.
@@ -95,47 +95,16 @@ local notation "RT" => (bwv RTb)
 local notation "SL1" => (bwv (RRb + 32))
 
 /-- The root TCB's `STATE` word is `TS_RUNNING` at `S2t`. -/
-theorem tls_rt_running : bL.mem S2t (stA (bwv RTb)) = sched.TS_RUNNING := by
-  rw [stA2 w1_rtT, rt_stA1]
-  unfold sched.TS_RUNNING
-  rfl
+theorem tls_rt_running : bL.mem S2t (stA (bwv RTb)) = sched.TS_RUNNING :=
+  s2c_rt_running (c0 := WitMsg.tls)
 
 /-- **`CanBlock` of the root TCB at `S2t`.** -/
-theorem tls_canBlock : CanBlock bst (H1).tcbs (H1).scs S2t (bwv RTb) := by
-  have hq : bL.mem S2t (inqA (bwv RTb)) = 0#u64 := by
-    rw [inqA2 w1_rtT]
-    exact m1_inq (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) lay1 w1_rtT
-  have hrt : (bwv RTb).val = RTb := bwv_val (by norm_num)
-  refine
-    { mem := w1_rtT
-      nb := by rw [tls_rt_running]; exact not_blocked_running
-      nrp := by rw [tls_rt_running]; exact running_ne.1
-      nq := by rw [hq]; simp
-      nr := by rw [hq]; simp
-      na := fun e => by
-        rw [actW2] at e
-        have := congrArg UScalar.val e
-        rw [hrt] at this
-        simp at this
-      ni := fun e => by
-        rw [idleW2] at e
-        have h := w1_idleV (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) lay1
-        have := congrArg UScalar.val e
-        rw [h, hrt, ibv] at this
-        omega
-      ac := fun _ => by
-        rw [scA2 w1_rtT, rt_scA1]
-        exact w1_rsc }
+theorem tls_canBlock : CanBlock bst (H1).tcbs (H1).scs S2t (bwv RTb) :=
+  s2c_canBlock (c0 := WitMsg.tls)
 
 /-- **`SnFlt` at `S2t`.** -/
-theorem tls_snFlt : SnFlt bst (H1) (bootCs 1) (w1OS KB IB 1) (H1).scs S2t := by
-  refine ⟨ipc.NO_EXTRA_CAPS, SL1, tls_sysPlace, ?_, ?_, ?_⟩
-  · rw [curW2]; exact tls_canBlock
-  · rw [curW2, tls_rt_running]
-    unfold sched.TS_RUNNING sched.TS_INACTIVE
-    decide
-  · intro t ht h
-    exact absurd (s2c_runVcpu_zero (c0 := WitMsg.tls) ht) h
+theorem tls_snFlt : SnFlt bst (H1) (bootCs 1) (w1OS KB IB 1) (H1).scs S2t :=
+  s2c_snFlt (c0 := WitMsg.tls) tls_sysPlace
 
 set_option maxHeartbeats 4000000 in
 /-- **`handle_invocation` at `S2t`, for any `call blk don`, returns `Ok ()`, posts `SysPlace` and keeps the `RUN_VCPU` words.** -/
