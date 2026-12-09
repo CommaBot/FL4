@@ -310,6 +310,65 @@ theorem Rlt.updSc (p : ObjRef) (f : SchedContext → SchedContext) : Rlt (update
   rw [hx2, hy2]
   exact cewx2_R_set hR (fun tc h => by cases h)
 
+
+/-! ## Leaf rules and the `rlt` / `rinv` tactics -/
+
+theorem Rlt.getsThe_r (m : RMonad Z α) (h : Rinv m) : Rlt (NonDet.getsThe m : SMonad Z α) := Rlt.getsThe' m h
+
+theorem Rlt.gets_f (f : State Z → α) (hf : ∀ a r (s : State Z), f (cewx2_Ψ a r s) = f s) : Rlt (NonDet.gets f : SMonad Z α) :=
+  Rlt.gets' f (fun s t ⟨a, r, h⟩ => by subst h; exact (hf a r s).symm)
+
+theorem Rlt.modify_f (g : State Z → State Z) (hg : ∀ a r (s : State Z), g (cewx2_Ψ a r s) = cewx2_Ψ a r (g s)) :
+    Rlt (NonDet.modify g : SMonad Z Unit) :=
+  Rlt.modify' g (fun s t ⟨a, r, h⟩ => by subst h; exact ⟨a, r, hg a r s⟩)
+
+theorem Rlt.while_r {α : Type} (rd : α → State Z → Option Bool) (hr : ∀ a, Rinv (rd a)) {B : α → SMonad Z α}
+    (hB : ∀ a, Rlt (B a)) (r : α) : Rlt (NonDet.whileLoop (fun a s => the (rd a s) = true) B r) :=
+  Rlt.while' (fun s t hR a => by rw [hr a s t hR]) hB
+
+theorem Rinv.asks_f (f : State Z → α) (hf : ∀ a r (s : State Z), f (cewx2_Ψ a r s) = f s) : Rinv (Lookup.asks f : RMonad Z α) :=
+  Rinv.asks f (fun s t ⟨a, r, h⟩ => by subst h; exact (hf a r s).symm)
+
+syntax "rinv_leaf" : tactic
+macro_rules | `(tactic| rinv_leaf) => `(tactic| exact cewx2_readSc _)
+macro_rules | `(tactic| rinv_leaf) => `(tactic| exact Rinv.oreturn _)
+macro_rules | `(tactic| rinv_leaf) => `(tactic| exact Rinv.ofail)
+macro_rules | `(tactic| rinv_leaf) => `(tactic| exact Rinv.oassert _)
+macro_rules | `(tactic| rinv_leaf) => `(tactic| exact Rinv.asks_f _ (fun _ _ _ => rfl))
+/-- Prove `Rinv m` for a reader built from the leaves. -/
+macro "rinv" : tactic => `(tactic| repeat' (first | rinv_leaf | refine Rinv.bind ?_ ?_ | intro _))
+
+theorem cewx2_Rinv_head (p : ObjRef) : Rinv (readRefillHead p : RMonad Z Refill) := by unfold readRefillHead; rinv
+theorem cewx2_Rinv_tail (p : ObjRef) : Rinv (readRefillTail p : RMonad Z Refill) := by unfold readRefillTail; rinv
+theorem cewx2_Rinv_active (p : ObjRef) : Rinv (readScActive p : RMonad Z Bool) := by unfold readScActive; rinv
+theorem cewx2_Rinv_suff (p : ObjRef) (u : Ticks) : Rinv (readScRefillSufficient p u : RMonad Z Bool) := by
+  unfold readScRefillSufficient; refine Rinv.bind (cewx2_Rinv_head p) fun _ => ?_; rinv
+theorem cewx2_Rinv_ready (p : ObjRef) : Rinv (readScRefillReady p : RMonad Z Bool) := by
+  unfold readScRefillReady; refine Rinv.bind (cewx2_Rinv_head p) fun _ => ?_; rinv
+theorem cewx2_Rinv_cap (p : ObjRef) (u : Ticks) : Rinv (readScRefillCapacity p u : RMonad Z Ticks) := by
+  unfold readScRefillCapacity; refine Rinv.bind (cewx2_Rinv_head p) fun _ => ?_; rinv
+macro_rules | `(tactic| rinv_leaf) => `(tactic| exact cewx2_Rinv_head _)
+macro_rules | `(tactic| rinv_leaf) => `(tactic| exact cewx2_Rinv_tail _)
+macro_rules | `(tactic| rinv_leaf) => `(tactic| exact cewx2_Rinv_active _)
+macro_rules | `(tactic| rinv_leaf) => `(tactic| exact cewx2_Rinv_suff _ _)
+macro_rules | `(tactic| rinv_leaf) => `(tactic| exact cewx2_Rinv_ready _)
+macro_rules | `(tactic| rinv_leaf) => `(tactic| exact cewx2_Rinv_cap _ _)
+
+syntax "rlt_leaf" : tactic
+syntax "rlt_loop_body" : tactic
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact Rlt.getSc _)
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact Rlt.updSc _ _)
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact Rlt.gets_f _ (fun _ _ _ => rfl))
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact Rlt.modify_f _ (fun _ _ _ => rfl))
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact Rlt.assert' _)
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact Rlt.fail')
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact Rlt.getsThe_r _ (by rinv))
+macro_rules | `(tactic| rlt_leaf) => `(tactic| exact Rlt.while_r _ (fun _ => by rinv) (fun _ => by rlt_loop_body) _)
+/-- Prove `Rlt m` for a program built from the leaves (unfold the definitions first). -/
+macro "rlt" : tactic => `(tactic| repeat' (first | rlt_leaf | refine Rlt.bind' ?_ ?_ | refine Rlt.ite' _ ?_ ?_ |
+  refine Rlt.when' _ ?_ | exact Rlt.pure' _ | intro _))
+macro_rules | `(tactic| rlt_loop_body) => `(tactic| rlt)
+
 end
 
 end
