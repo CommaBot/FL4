@@ -270,6 +270,52 @@ theorem epk_perform_ne (block call canDonate : Bool) (inv : Fl4Invocation) (h : 
     unfold fl4PerformInvocation
     exact hA i rfl
 
+/-! ## The three phases of `syscall` -/
+
+theorem epk_liftE_bind_mem {ε α β : Type} {m : SMonad Unit α} {k : α → NonDetE (State Unit) ε β} {σ : State Unit}
+    {x : Except ε β × State Unit} (h : x ∈ (ExceptT.run (NonDetE.liftE m >>= k) σ).1) :
+    ∃ y ∈ (m σ).1, x ∈ (ExceptT.run (k y.1) y.2).1 := by
+  obtain ⟨⟨r, s⟩, hy, hx⟩ := h
+  obtain ⟨z, hz, hy2⟩ := hy
+  have e : (r, s) = (Except.ok z.1, z.2) := hy2
+  injection e with e1 e2
+  subst e1 e2
+  exact ⟨z, hz, hx⟩
+
+theorem epk_liftE_mem {ε α : Type} {m : SMonad Unit α} {σ : State Unit} {x : Except ε α × State Unit}
+    (h : x ∈ (ExceptT.run (NonDetE.liftE m : NonDetE (State Unit) ε α) σ).1) : ∃ y ∈ (m σ).1, x = (Except.ok y.1, y.2) := by
+  obtain ⟨z, hz, hy2⟩ := h
+  exact ⟨z, hz, hy2⟩
+
+/-- **`syscall` keeps `NE`**: the lookup phase returns a value of `Pa`; the decode phase, from a state satisfying `G`
+(a fact about the lookup phase's outcome states), returns a value of `Pb`; the finalise phase keeps `NE` on `Pb`. -/
+theorem epk_syscall {α β γ : Type} (G : State Unit → Prop) (Pa : α → Prop) (Pb : β → Prop)
+    (mF : FMonad Unit α) (hF : Fault → SMonad Unit γ) (mE : α → SEMonad Unit β) (hE : SyscallError → SMonad Unit γ)
+    (mFin : β → PMonad Unit γ) (h1 : HE Pa mF) (h2 : ∀ f, PresR NeR (hF f))
+    (h3 : ∀ a, Pa a → ∀ σ, NE σ → G σ → ∀ x ∈ (ExceptT.run (mE a) σ).1, NE x.2 ∧ ∀ b, x.1 = Except.ok b → Pb b)
+    (h4 : ∀ e, PresR NeR (hE e)) (h5 : ∀ b, Pb b → PresE NeR (mFin b)) {σ : State Unit} (hN : NE σ)
+    (hG : ∀ x ∈ (ExceptT.run mF σ).1, ∀ a, x.1 = Except.ok a → G x.2)
+    {x : Except Unit γ × State Unit} (hx : x ∈ (ExceptT.run (syscall mF hF mE hE mFin) σ).1) : NE x.2 := by
+  unfold syscall at hx
+  obtain ⟨y1, hy1, hx⟩ := epk_liftE_bind_mem hx
+  obtain ⟨hN1, hv1⟩ := h1 σ hN y1 hy1
+  obtain ⟨r1, s1⟩ := y1
+  cases r1 with
+  | error f =>
+    obtain ⟨y, hy, e⟩ := epk_liftE_mem hx
+    rw [e]
+    exact h2 f s1 y hy hN1
+  | ok a =>
+    obtain ⟨y2, hy2, hx⟩ := epk_liftE_bind_mem hx
+    obtain ⟨hN2, hv2⟩ := h3 a (hv1 a rfl) s1 hN1 (hG _ hy1 a rfl) y2 hy2
+    obtain ⟨r2, s2⟩ := y2
+    cases r2 with
+    | error e =>
+      obtain ⟨y, hy, e'⟩ := epk_liftE_mem hx
+      rw [e']
+      exact h4 e s2 y hy hN2
+    | ok b => exact h5 b (hv2 b rfl) s2 _ hx hN2
+
 end
 
 end Fl4ProofsA64.P3.Sched
