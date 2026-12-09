@@ -70,8 +70,8 @@ theorem cewx5_A_keeps (hnd : numDomains = 1) (s : State Unit) :
   obtain ⟨y5, hy5, hx⟩ := hx
   obtain rfl := Set.mem_singleton_iff.1 hy5
   have hc : ¬ (numDomains > 1) := by rw [hnd]; decide
-  simp [NonDet.when, hc, NonDet.pure] at hx
-  subst hx
+  simp only [NonDet.when, if_neg hc] at hx
+  obtain rfl := Set.mem_singleton_iff.1 hx
   have e1 : ms' = _ := (Prod.mk.inj ht).2
   simp [hy2', e1]
 
