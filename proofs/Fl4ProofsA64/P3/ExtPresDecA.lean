@@ -181,17 +181,20 @@ theorem epd_decodeUntyped (label : Data) (args : List Data) (slot : CslotPtr) (c
   refine HE.bind (epd_fl4DataToObjType _ h) (fun newType hnt => ?_)
   hs; hs; hs; hs; hs; hs; hs; hs
   hs
-  trace_state
-  hs
-  hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs
-  rename_i r _
-  obtain ⟨ptr, isDev⟩ := r
   dsimp only
-  hs
-  refine HE.pure ?_
-  intro _ _ _ _ nt _ _ _ e
-  cases e
-  exact hnt
+  refine HE.ite' ?_ ?_
+  · hs
+    try dsimp only
+    hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs
+    rename_i r _
+    obtain ⟨ptr, isDev⟩ := r
+    dsimp only
+    hs
+    refine HE.pure ?_
+    intro _ _ _ _ nt _ _ _ e
+    cases e
+    exact hnt
+  · exact HE.bind (P := fun _ => False) (HE.throw _) (fun _ h => h.elim)
 
 theorem epd_decodeUntypedVirt (label : Data) (args : List Data) (slot : CslotPtr) (cap : Cap) (excaps : List Cap)
     (h : epd_TypeOff (the args[0]?)) :
