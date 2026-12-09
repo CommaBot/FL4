@@ -10,6 +10,7 @@ No premises. No [J]/[P]/[W].
 import Fl4Proofs.P4.ConfHoareX
 import Fl4Proofs.P4.ConfBaseX
 import Fl4Proofs.P4.AcCsMon
+import Fl4Proofs.P4.ConfCsExtX1
 
 namespace Fl4Proofs.P4
 
@@ -59,20 +60,6 @@ theorem liftE_gets {ε β : Type} {f : State DetExt → β} {σ s' : State DetEx
 
 
 /-! ### The work-unit counter -/
-
-theorem doExtendedOp_run {σ : State DetExt} {eop : NonDet DetState Unit} {x : Unit × State DetExt}
-    (h : x ∈ ((doExtendedOp eop : SMonad DetExt Unit) σ).1) :
-    ∃ σ'', ((), σ'') ∈ (eop σ).1 ∧ x = ((), { σ with exst := σ''.exst }) := by
-  unfold doExtendedOp at h
-  obtain ⟨y, hy, h1⟩ := bind_mem h
-  have e : y = (σ, σ) := hy
-  subst e
-  obtain ⟨⟨⟨a, es⟩, s2⟩, hz, h2⟩ := bind_mem h1
-  obtain ⟨hz1, hz2⟩ := hz
-  have hz1' : (a, es) ∈ (eop σ).1 := by simpa only [NonDet.mkEf, StateExt.wrapExtOp] using hz1
-  have hs2 : s2 = σ := hz2
-  subst hs2
-  exact ⟨es, hz1', h2⟩
 
 def wuSet (σ : State DetExt) (w : Word) : State DetExt := { σ with exst := { σ.exst with workUnitsCompletedInternal := w } }
 
