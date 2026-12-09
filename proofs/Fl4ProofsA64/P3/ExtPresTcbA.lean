@@ -24,6 +24,11 @@ instance (p : Priority) : TcbNeFn (fun tcb : Tcb => { tcb with tcbPriority := p 
   ⟨fun _ h => tcb_ok_keep h ⟨rfl, rfl, rfl⟩ rfl⟩
 instance (f : TcbFlags) : TcbNeFn (fun tcb : Tcb => { tcb with tcbFlags := f }) :=
   ⟨fun _ h => tcb_ok_keep h ⟨rfl, rfl, rfl⟩ rfl⟩
+instance (t : ObjRef) (p : Priority) : PI NeR (threadSetPriority (Z := Unit) t p) :=
+  ⟨by unfold threadSetPriority; pi⟩
+instance (p : VSpaceRef) : TcbNeFn (fun t : Tcb => { t with tcbIpcBuffer := p }) :=
+  ⟨fun _ h => tcb_ok_keep h ⟨rfl, rfl, rfl⟩ rfl⟩
+instance (t : ObjRef) : PI NeR (suspend (Z := Unit) t) := ⟨suspend_ne t⟩
 instance (t : ObjRef) : PI NeR (testPossibleSwitchTo (Z := Unit) t) := ⟨by unfold testPossibleSwitchTo; pi⟩
 instance (sc : ObjRef) : PI NeR (fl4SchedContextResume (Z := Unit) sc) :=
   ⟨by unfold fl4SchedContextResume; pi⟩
@@ -76,6 +81,71 @@ instance (sc n : ObjRef) : PI NeR (schedContextBindNtfn (Z := Unit) sc n) :=
   ⟨by unfold schedContextBindNtfn; pi⟩
 instance (sc : ObjRef) : PI NeR (schedContextYieldTo (Z := Unit) sc) := ⟨by unfold schedContextYieldTo; pi⟩
 instance (sc : ObjRef) : PI NeR (returnConsumed (Z := Unit) sc) := ⟨by unfold returnConsumed; pi⟩
+
+/-! ## `fl4InvokeTcb` -/
+
+/-- The cap-slot pair of a `ThreadControl` carries no extension cap. -/
+def ept_OptCapOk (o : Option (Cap × CslotPtr)) : Prop := ∀ x, o = some x → ¬ IsExtCap x.1
+
+/-- **[S]** the caps a `ThreadControl` installs are not extension caps. -/
+def ept_TcbOk : TcbInvocation → Prop
+  | .threadControlCaps _ _ f t c v b =>
+      ept_OptCapOk f ∧ ept_OptCapOk t ∧ ept_OptCapOk c ∧ ept_OptCapOk v ∧ ∀ p fr, b = some (p, fr) → ept_OptCapOk fr
+  | .threadControlSched _ _ f _ _ _ => ept_OptCapOk f
+  | _ => True
+
+theorem ept_checked (c : Cap) [NotExtC c] (src slot : CslotPtr) (target : ObjRef) (idx : CnodeIndex) :
+    PresR NeR (getCap (Z := Unit) src >>= fun live => NonDet.when (fl4TcbSameObject c live)
+      (getCap slot >>= fun live' => NonDet.when (fl4TcbSameObject (.threadCap target) live')
+        (capInsert c src (target, idx)))) := by pi
+
+theorem ept_install (target : ObjRef) (slot : CslotPtr) (n : Nat) (o : Option (Cap × CslotPtr))
+    (h : ept_OptCapOk o) : PresE NeR (fl4InstallTcbCap (Z := Unit) target slot n o) := by
+  cases o with
+  | none => unfold fl4InstallTcbCap; exact PresE.pure _
+  | some x =>
+    obtain ⟨c, src⟩ := x
+    haveI : NotExtC c := ⟨h _ rfl⟩
+    unfold fl4InstallTcbCap
+    refine PresE.bind (fl4CapDelete_he _).toPres (fun _ => ?_)
+    refine PresE.ite' (PresE.pure _) (PresE.lift ?_)
+    exact ept_checked c src slot target _
+
+theorem ept_installFrame (target : ObjRef) (slot : CslotPtr)
+    (b : Option (VSpaceRef × Option (Cap × CslotPtr)))
+    (h : ∀ p fr, b = some (p, fr) → ept_OptCapOk fr) : PresE NeR (fl4InstallTcbFrameCap (Z := Unit) target slot b) := by
+  cases b with
+  | none => unfold fl4InstallTcbFrameCap; exact PresE.pure _
+  | some x =>
+    obtain ⟨p, fr⟩ := x
+    have hf := h p fr rfl
+    unfold fl4InstallTcbFrameCap
+    refine PresE.bind (fl4CapDelete_he _).toPres (fun _ => ?_)
+    refine PresE.bind (PresE.lift PI.pres) (fun _ => ?_)
+    refine PresE.bind (PresE.lift ?_) (fun _ => ?_)
+    · cases fr with
+      | none => exact PresR.pure _
+      | some y =>
+        obtain ⟨c, src⟩ := y
+        haveI : NotExtC c := ⟨hf _ rfl⟩
+        exact ept_checked c src slot target _
+    · pie
+
+theorem ept_fl4InvokeTcb (i : TcbInvocation) (h : ept_TcbOk i) : PresE NeR (fl4InvokeTcb (Z := Unit) i) := by
+  cases i with
+  | threadControlCaps tg sl f tm c v b =>
+    obtain ⟨h1, h2, h3, h4, h5⟩ := h
+    unfold fl4InvokeTcb
+    refine PresE.bind (ept_install _ _ 3 _ h1) (fun _ => ?_)
+    refine PresE.bind (ept_install _ _ 4 _ h2) (fun _ => ?_)
+    refine PresE.bind (ept_install _ _ 0 _ h3) (fun _ => ?_)
+    refine PresE.bind (ept_install _ _ 1 _ h4) (fun _ => ?_)
+    exact PresE.bind (ept_installFrame _ _ _ h5) (fun _ => PresE.pure _)
+  | threadControlSched tg sl f mcp pr sc =>
+    unfold fl4InvokeTcb
+    refine PresE.bind (ept_install _ _ 3 _ h) (fun _ => ?_)
+    pie
+  | _ => unfold fl4InvokeTcb; (try unfold invokeTcb); pie
 
 end
 
