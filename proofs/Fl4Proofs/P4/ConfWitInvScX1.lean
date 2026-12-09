@@ -17,20 +17,20 @@ noncomputable section
 /-- **`consumed`.** -/
 theorem xwi_consumed : XwiOut (invokeSchedContext (.invokeSchedContextConsumed xwp_s1))
     (xwi_st xwi_bound false) (xwi_st xwi_bound true) := by
-  have J := xwi_joint xwi_boundLow
+  have J := xwisc_joint xwi_boundLow
   have L : XwiLow ((xwp_s1, .schedContext (scConsumedUpdate (fun _ => (consVX xwi_sc).2) xwi_sc) 0) :: xwi_bound) :=
     xwi_low_cons xwi_boundLow (xwi_okSc (fun t h => (Option.some.inj h).symm) (fun r h => by simpa [scConsumedUpdate, xwi_sc] using h) rfl)
       (by decide)
   have P : ∀ b, ScNtfnPreX wAagSX (.invokeSchedContextConsumed xwp_s1) (xwi_st xwi_bound b) := fun b =>
-    ⟨xwi_cr.2.1, _, _, xwi_bs b⟩
-  exact xwi_fin L (returnConsumed_eqX (xwi_bs false)) (returnConsumed_eqX (xwi_bs true))
+    ⟨xwi_cr.2.1, _, _, xwisc_bs b⟩
+  exact xwi_fin L (returnConsumed_eqX (xwisc_bs false)) (returnConsumed_eqX (xwisc_bs true))
     (fun x hx y hy => (invokeSchedContext_ntfn_rrX wAagSX ExL.lo J.1 J.2 _ (P false) (P true) hx hy).2)
     (xwi_cons _ _ _ _) (xwi_cons _ _ _ _) ⟨rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl⟩
 
 /-- **Notification bind.** -/
 theorem xwi_bindN : XwiOut (invokeSchedContext (.invokeSchedContextBind xwp_s1 (.notificationCap xwp_n1 0 ∅)))
     (xwi_st xwi_free false) (xwi_st xwi_free true) := by
-  have J := xwi_joint xwi_freeLow
+  have J := xwisc_joint xwi_freeLow
   obtain ⟨a, b, c, -⟩ := xwi_labels
   have on : xww_ObjL wAagSX xwp_n1 (.notification (ntfnScUpdate (fun _ => some xwp_s1) (xww_ntfn xwp_t1))) ∧
       xww_Clean (.notification (ntfnScUpdate (fun _ => some xwp_s1) (xww_ntfn xwp_t1))) :=
@@ -58,13 +58,13 @@ theorem xwi_bindN : XwiOut (invokeSchedContext (.invokeSchedContextBind xwp_s1 (
     (k false) (k true) ⟨rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl⟩
 
 theorem xwi_unbPre (b : Bool) : UnbNtfnPreX wAagSX xwp_s1 (xwi_st xwi_bound b) :=
-  ⟨_, _, xwi_bs b, fun n h => by
+  ⟨_, _, xwisc_bs b, fun n h => by
     rw [show n = xwp_n1 from (Option.some.inj h).symm]; exact ⟨xwi_cr.2.2.1, _, xwi_bn b⟩⟩
 
 /-- **Notification unbind.** -/
 theorem xwi_unbindN : XwiOut (invokeSchedContext (.invokeSchedContextUnbindObject xwp_s1 (.notificationCap xwp_n1 0 ∅)))
     (xwi_st xwi_bound false) (xwi_st xwi_bound true) := by
-  have J := xwi_joint xwi_boundLow
+  have J := xwisc_joint xwi_boundLow
   have L : XwiLow ((xwp_s1, .schedContext (scNtfnUpdate (fun _ => none) xwi_sc) 0) ::
       (xwp_n1, .notification (ntfnScUpdate (fun _ => none) xwi_nt)) :: xwi_bound) :=
     xwi_low_cons (xwi_low_cons xwi_boundLow (o := .notification (ntfnScUpdate (fun _ => none) xwi_nt))
@@ -73,7 +73,7 @@ theorem xwi_unbindN : XwiOut (invokeSchedContext (.invokeSchedContextUnbindObjec
   have run : ∀ q, (invokeSchedContext (.invokeSchedContextUnbindObject xwp_s1 (.notificationCap xwp_n1 0 ∅)) : SMonad DetExt (List Data))
       (xwi_st xwi_bound q) = ({([], nbStepX (xwi_st xwi_bound q) xwp_s1 xwp_n1 xwi_sc 0 xwi_nt none none)}, False) := fun q => by
     show (schedContextUnbindNtfn xwp_s1 >>= fun _ => (pure [] : SMonad DetExt (List Data))) _ = _
-    rw [nd_bind_one (unbindNtfn_someX (xwi_bs q) (xwi_bn q) rfl)]
+    rw [nd_bind_one (unbindNtfn_someX (xwisc_bs q) (xwi_bn q) rfl)]
     rfl
   have P : ∀ q, ScNtfnPreX wAagSX (.invokeSchedContextUnbindObject xwp_s1 (.notificationCap xwp_n1 0 ∅)) (xwi_st xwi_bound q) :=
     fun q => ⟨xwi_cr.2.1, xwi_unbPre q⟩
@@ -90,7 +90,7 @@ theorem xwi_unbindN : XwiOut (invokeSchedContext (.invokeSchedContextUnbindObjec
 theorem xwi_scu (b : Bool) : ScuPreX wAagSX xwp_s1 (xwi_st xwi_bound b) := by
   have n : ∀ p, (xwi_st xwi_bound b).schedulerAction ≠ .switchThread p := fun p h => by
     cases (show SchedulerAction.resumeCurThread = .switchThread p from h)
-  exact ⟨⟨_, _, xwp_t1, _, xwi_bs b, rfl, xwi_bt b, xwi_cr.1⟩, fun p h => absurd h (n p), fun p _ _ h _ _ => absurd h (n p)⟩
+  exact ⟨⟨_, _, xwp_t1, _, xwisc_bs b, rfl, xwi_bt b, xwi_cr.1⟩, fun p h => absurd h (n p), fun p _ _ h _ _ => absurd h (n p)⟩
 
 /-- The state after the thread unbind. -/
 def xwi_u (b : Bool) : State DetExt :=
@@ -103,7 +103,7 @@ theorem xwi_unbRun (b : Bool) : (schedContextUnbindTcb xwp_s1 : SMonad DetExt Un
     rw [nd_gets_bind]
     rfl
   unfold schedContextUnbindTcb
-  rw [nd_bind_one (xsc_getSc (xwi_bs b)),
+  rw [nd_bind_one (xsc_getSc (xwisc_bs b)),
     nd_bind_one (show (NonDet.assertOpt xwi_sc.scTcb : SMonad DetExt ObjRef) (xwi_st xwi_bound b) = ({(xwp_t1, xwi_st xwi_bound b)}, False) from rfl),
     nd_gets_bind]
   have w : (NonDet.when (xwp_t1 = (xwi_st xwi_bound b).curThread) rescheduleRequired : SMonad DetExt Unit) (xwi_st xwi_bound b) =
@@ -112,7 +112,7 @@ theorem xwi_unbRun (b : Bool) : (schedContextUnbindTcb xwp_s1 : SMonad DetExt Un
     rw [if_pos (show xwp_t1 = (xwi_st xwi_bound b).curThread from rfl)]
     exact rr
   rw [nd_bind_one w]
-  exact scuTail_eqX (by decide) (xwi_bs b) (xwi_bt b)
+  exact scuTail_eqX (by decide) (xwisc_bs b) (xwi_bt b)
 
 def xwi_uObjs : List (ObjRef × KernelObject) :=
   (xwp_s1, .schedContext (scTcbUpdate (fun _ => none) xwi_sc) 0) ::
@@ -128,7 +128,7 @@ theorem xwi_uk (b : Bool) : (xwi_u b).kheap = fun p => (xwi_uObjs ++ xaw_objs 0 
 
 /-- **`schedContextUnbindTcb`** of the current thread. -/
 theorem xwi_unbindT : XwiOut (schedContextUnbindTcb xwp_s1 : SMonad DetExt Unit) (xwi_st xwi_bound false) (xwi_st xwi_bound true) := by
-  have J := xwi_joint xwi_boundLow
+  have J := xwisc_joint xwi_boundLow
   exact xwi_fin xwi_uLow (xwi_unbRun false) (xwi_unbRun true)
     (fun x hx y hy => schedContextUnbindTcb_rrX wAagSX ExL.lo J.1 J.2 xwi_cr.2.1 (xwi_scu false) (xwi_scu true) hx hy)
     (xwi_uk false) (xwi_uk true) ⟨rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl⟩
@@ -136,9 +136,9 @@ theorem xwi_unbindT : XwiOut (schedContextUnbindTcb xwp_s1 : SMonad DetExt Unit)
 /-- **The `unbind` arm.** -/
 theorem xwi_unbindAll : XwiOut (invokeSchedContext (.invokeSchedContextUnbind xwp_s1))
     (xwi_st xwi_bound false) (xwi_st xwi_bound true) := by
-  have J := xwi_joint xwi_boundLow
+  have J := xwisc_joint xwi_boundLow
   have P : ∀ b, UnbPreX wAagSX xwp_s1 (xwi_st xwi_bound b) := fun b => by
-    refine ⟨⟨_, _, xwi_bs b, fun n h => ?_, fun r h => ?_⟩, fun _ _ _ _ _ => xwi_scu b⟩
+    refine ⟨⟨_, _, xwisc_bs b, fun n h => ?_, fun r h => ?_⟩, fun _ _ _ _ _ => xwi_scu b⟩
     · rw [show n = xwp_n1 from (Option.some.inj h).symm]; exact ⟨xwi_cr.2.2.1, _, xwi_bn b⟩
     · rw [show r = xwi_r1 from (Option.some.inj h).symm]; exact ⟨xwi_cr.2.2.2, _, xwi_br b⟩
   let c1 := scTcbUpdate (fun _ => none) xwi_sc
@@ -149,7 +149,7 @@ theorem xwi_unbindAll : XwiOut (invokeSchedContext (.invokeSchedContextUnbind xw
       = ({([], u3 b)}, False) := fun b => by
     have all : (schedContextUnbindAllTcbs xwp_s1 : SMonad DetExt Unit) (xwi_st xwi_bound b) = ({((), xwi_u b)}, False) := by
       unfold schedContextUnbindAllTcbs
-      rw [nd_bind_one (xsc_getSc (xwi_bs b)), nd_gets_bind]
+      rw [nd_bind_one (xsc_getSc (xwisc_bs b)), nd_gets_bind]
       unfold NonDet.when
       rw [if_pos (show xwi_sc.scTcb ≠ none ∧ xwp_s1 ≠ (xwi_st xwi_bound b).idleSc from
         ⟨(by intro h; cases h), (by show xwp_s1 ≠ idleScPtr; decide)⟩)]
@@ -190,7 +190,7 @@ theorem xwi_unbindAll : XwiOut (invokeSchedContext (.invokeSchedContextUnbind xw
 /-- **`schedContextBindTcb`.** -/
 theorem xwi_bindT : XwiOut (schedContextBindTcb xwp_s1 xwp_t1 : SMonad DetExt Unit)
     (xwi_st xwi_free false) (xwi_st xwi_free true) := by
-  have J := xwi_joint xwi_freeLow
+  have J := xwisc_joint xwi_freeLow
   have suff : refillSufficient 0 (refillHd xwi_sc0) = true := by
     refine decide_eq_true ?_
     have h : ∀ k : BitVec 64, k ≤ (if (-1 : BitVec 64) < 0 then 0 else -1 - 0) := fun k => by
