@@ -37,7 +37,9 @@ theorem cfc_sw_sub (hl : fl4MaxReleaseTime = MAX_RELEASE_TIME) (hm : fl4MinBudge
   refine ⟨(σ.curThread, σ), rfl, ?_⟩
   refine ⟨u, hu, ?_⟩
   refine ⟨y1, hu2, ?_⟩
-  refine ⟨(sc, σ), by rw [getSchedContext_eq' hk]; exact rfl, ?_⟩
+  have hs : y1.2 = σ := (Pres.assertOpt _ u.2 y1 hu2).trans (Pres.threadGet _ _ σ u hu)
+  refine ⟨(sc, σ), by show (sc, σ) ∈ (getSchedContext σ.curSc y1.2).1; rw [hs, getSchedContext_eq' hk]; exact rfl, ?_⟩
+  rw [hs] at h1
   exact h1
 
 theorem MR.of_pres {α : Type} {m : SMonad DetExt α} (h : Pres m) : MR m := fun σ x hx => ⟨σ.machineState.machineStateRest, by rw [h σ x hx]⟩
@@ -59,7 +61,6 @@ theorem fl4SetNextInterrupt_mr (timer : State DetExt → Fl4TimerView) : MR (fl4
   refine MR.bindP (Pres.bind (Pres.threadGet _ _) fun _ => Pres.assertOpt _) fun sc => ?_
   refine MR.bindP (Pres.getsThe _) fun head => ?_
   refine MR.bindP (Pres.releaseDeadline _) fun release => ?_
-  unfold NonDet.unless
   exact MR.ite (MR.of_pres (Pres.pure _)) (mr_setDeadline _)
 
 /-- The end of `fl4ScAndTimer` changes only unobserved fields. -/
