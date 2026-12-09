@@ -3731,3 +3731,6 @@ import Fl4Proofs.P4.ConfEntryCallRX
 import Fl4Proofs.P4.ConfEntryCallX
 import Fl4Proofs.P4.ConfEntryVmEnterPreX
 import Fl4Proofs.P4.ConfEntryVmEnterX
+import Fl4Proofs.P4.ConfEntryRegWrSpecX
+import Fl4Proofs.P4.ConfEntryRegWrStartX
+import Fl4Proofs.P4.ConfEntryRegWrWorldX
