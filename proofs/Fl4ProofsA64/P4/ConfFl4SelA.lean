@@ -330,9 +330,9 @@ theorem cf_cand_lock (limit : Nat) (aag : PASA L) (l : L) (hd : aag.DomainsDisti
         have a2 : c2 = xc := KernelObject.tcb.inj (Option.some.inj (k2.symm.trans e2))
         rw [a1, a2]
   subst hcpe
-  have hC : (((ct = s.idleThread ∨ xp1.tcbPriority < cp) ∧ ¬ isHighestPrio dom xp1.tcbPriority s)) ↔
-      (((ct = t.idleThread ∨ xp1.tcbPriority < cp) ∧ ¬ isHighestPrio dom xp1.tcbPriority t)) := by
-    have hh : isHighestPrio dom xp1.tcbPriority s ↔ isHighestPrio dom xp1.tcbPriority t := by
+  have hC : (((ct = s.idleThread ∨ xp.tcbPriority < cp) ∧ ¬ isHighestPrio dom xp.tcbPriority s)) ↔
+      (((ct = t.idleThread ∨ xp.tcbPriority < cp) ∧ ¬ isHighestPrio dom xp.tcbPriority t)) := by
+    have hh : isHighestPrio dom xp.tcbPriority s ↔ isHighestPrio dom xp.tcbPriority t := by
       unfold isHighestPrio; rw [hrq]
     rw [← hidle, hh]
   have fin : ∀ f : ObjRef → List ObjRef → List ObjRef, (∀ c q z, z ∈ f c q → z ∈ q ∨ z = c) → ∀ r r' : Unit × State DetExt,
@@ -363,8 +363,128 @@ theorem cf_cand_lock (limit : Nat) (aag : PASA L) (l : L) (hd : aag.DomainsDisti
   · exact absurd (hC.2 k1) h1
   · exact absurd k2 h2
   · rw [cf_sw_eval hps h3, cf_sw_eval hpt k3]
-    exact ⟨(show SchedEq aag _ _ from fun c0 a0 => (rqMap_equiv (hS c0 a0) (hA.setCA c0 a0) xp1.tcbDomain xp1.tcbPriority (tcbSchedDequeue p)).1).ctBoth _ _,
-      (hA.rqMapA xp1.tcbDomain xp1.tcbPriority (tcbSchedDequeue p)).ctBoth _ _, Or.inl ⟨rfl, Or.inl hpr⟩⟩
+    exact ⟨(show SchedEq aag _ _ from fun c0 a0 => (rqMap_equiv (hS c0 a0) (hA.setCA c0 a0) xp.tcbDomain xp.tcbPriority (tcbSchedDequeue p)).1).ctBoth _ _,
+      (hA.rqMapA xp.tcbDomain xp.tcbPriority (tcbSchedDequeue p)).ctBoth _ _, Or.inl ⟨rfl, Or.inl hpr⟩⟩
+
+
+/-! ### One run in a silent domain -/
+
+/-- A run so far: `SchedEq` / `AffectsEquiv` to its start `σ0`, `Cq`, and the unchanged frame. -/
+structure Ucq (aag : PASA L) (l : L) (σ0 σ : State DetExt) : Prop where
+  eq : SchedEq aag σ0 σ
+  aff : AffectsEquiv aag l σ0 σ
+  q : Cq aag l σ
+  fr : σ.kheap = σ0.kheap ∧ σ.curDomain = σ0.curDomain ∧ σ.domainTime = σ0.domainTime ∧ σ.idleThread = σ0.idleThread
+
+theorem Ucq.refl {aag : PASA L} {l : L} {σ : State DetExt} (h : Cq aag l σ) : Ucq aag l σ σ :=
+  ⟨SchedEq.refl _ _, AffectsEquiv.refl _ _ _, h, rfl, rfl, rfl, rfl⟩
+
+theorem Ucq.sa {aag : PASA L} {l : L} {σ0 σ : State DetExt} (h : Ucq aag l σ0 σ) (a : SchedulerAction) :
+    Ucq aag l σ0 { σ with schedulerAction := a } :=
+  ⟨h.eq.actUpd a, h.aff.schedUpd_any σ0.schedulerAction a, h.q.of_eq rfl rfl rfl, h.fr⟩
+
+theorem Ucq.tsa {aag : PASA L} {l : L} {σ0 σ : State DetExt} (h : Ucq aag l σ0 σ) (hd : aag.DomainsDistinct) (f : ObjRef → List ObjRef → List ObjRef)
+    (hf : ∀ c q z, z ∈ f c q → z ∈ q ∨ z = c) {c : ObjRef} {x : Tcb} (hk : σ.kheap c = some (.tcb x)) (hs : Silent aag l c)
+    {e : Unit × State DetExt} (he : e ∈ ((tcbSchedAction f c : SMonad DetExt Unit) σ).1) : Ucq aag l σ0 e.2 := by
+  rw [tcbSchedAction_eq _ hk] at he
+  rw [Set.mem_singleton_iff.mp he]
+  obtain ⟨a, b, q⟩ := cf_enq_silent aag l f hf h.q hd hk hs
+  exact ⟨h.eq.trans a, h.aff.trans b, q, h.fr⟩
+
+theorem Ucq.whenEnq {aag : PASA L} {l : L} {σ : State DetExt} (hQ : Cq aag l σ) (hd : aag.DomainsDistinct) {c : ObjRef} {x : Tcb}
+    (hk : σ.kheap c = some (.tcb x)) (hs : Silent aag l c) {b : Bool} {e : Unit × State DetExt}
+    (he : e ∈ ((NonDet.when (b = true) (tcbSchedAction tcbSchedEnqueue c) : SMonad DetExt Unit) σ).1) : Ucq aag l σ e.2 := by
+  rcases when_memS he with ⟨-, h⟩ | ⟨-, h⟩
+  · exact (Ucq.refl hQ).tsa hd _ (fun _ _ _ hz => enq_sub hz) hk hs h
+  · rw [h]; exact Ucq.refl hQ
+
+theorem CtDom.silentQ {aag : PASA L} {l : L} {σ : State DetExt} {ct : ObjRef} (hQ : Cq aag l σ) (hdm : DomSil aag l σ.curDomain) (hc : CtDom σ ct) :
+    Silent aag l ct := by
+  obtain ⟨x, hk, h | h⟩ := hc
+  · rw [h]; exact hQ.idle
+  · exact silent_of_dom hQ.dom hdm hk h
+
+theorem cf_cn_unary (limit : Nat) (aag : PASA L) (l : L) {σ : State DetExt} (hQ : Cq aag l σ) (hd : DomSil aag l σ.curDomain)
+    (nz : σ.domainTime ≠ 0) {r : Unit × State DetExt} (hr : r ∈ ((fl4ChooseNewThread limit : SMonad DetExt Unit) σ).1) :
+    SchedEq aag σ r.2 ∧ AffectsEquiv aag l σ r.2 ∧ Silent aag l r.2.curThread := by
+  unfold fl4ChooseNewThread at hr
+  obtain ⟨y1, hy1, h1⟩ := bind_mem hr
+  have e1 : y1 = (σ.domainTime, σ) := hy1
+  subst e1
+  dsimp only at h1
+  obtain ⟨y2, hy2, h2⟩ := bind_mem h1
+  obtain ⟨-, e2⟩ := (when_memS hy2).resolve_left (fun h => nz h.1)
+  subst e2
+  exact cf_choose_unary aag l hQ hd h2
+
+theorem cf_cand_unary (limit : Nat) (aag : PASA L) (l : L) (hd : aag.DomainsDistinct) {σ0 σ : State DetExt} (hU : Ucq aag l σ0 σ)
+    (hdm : DomSil aag l σ0.curDomain) (nz : σ0.domainTime ≠ 0) {p ct it : ObjRef} {dom : Domain} {b : Bool} {xp : Tcb}
+    (hps : σ.kheap p = some (.tcb xp)) (hdp : xp.tcbDomain = σ0.curDomain) {r : Unit × State DetExt}
+    (hr : r ∈ ((fl4SelectCandidate limit p ct it dom b : SMonad DetExt Unit) σ).1) :
+    SchedEq aag σ0 r.2 ∧ AffectsEquiv aag l σ0 r.2 ∧ Silent aag l r.2.curThread := by
+  have hsp : Silent aag l p := silent_of_dom hU.q.dom (by rw [hU.fr.2.1]; exact hdm) hps (hdp.trans hU.fr.2.1.symm)
+  obtain ⟨xp1, hk1, cp, -, hout⟩ := cf_cand_split hr
+  have u1 : xp1 = xp := KernelObject.tcb.inj (Option.some.inj (hk1.symm.trans hps))
+  subst u1
+  have fin : ∀ f : ObjRef → List ObjRef → List ObjRef, (∀ c q z, z ∈ f c q → z ∈ q ∨ z = c) →
+      r ∈ ((tcbSchedAction f p >>= fun _ => setSchedulerAction .chooseNewThread >>= fun _ => fl4ChooseNewThread limit : SMonad DetExt Unit) σ).1 →
+      SchedEq aag σ0 r.2 ∧ AffectsEquiv aag l σ0 r.2 ∧ Silent aag l r.2.curThread := by
+    intro f hf h
+    obtain ⟨e1, he1, h1⟩ := bind_mem h
+    obtain ⟨e2, he2, h2⟩ := bind_mem h1
+    have U1 := hU.tsa hd f hf hps hsp he1
+    have ee2 : e2 = ((), { e1.2 with schedulerAction := .chooseNewThread }) := he2
+    have U2 := U1.sa .chooseNewThread
+    subst ee2
+    obtain ⟨a, b', s'⟩ := cf_cn_unary limit aag l U2.q (by show DomSil aag l e1.2.curDomain; rw [U1.fr.2.1]; exact hdm)
+      (by show e1.2.domainTime ≠ 0; rw [U1.fr.2.2.1]; exact nz) h2
+    exact ⟨U2.eq.trans a, U2.aff.trans b', s'⟩
+  rcases hout with ⟨-, h⟩ | ⟨-, -, h⟩ | ⟨-, -, h⟩
+  · exact fin _ (fun _ _ _ hz => enq_sub hz) h
+  · exact fin _ (fun _ _ _ hz => app_sub hz) h
+  · rw [cf_sw_eval hps h]
+    obtain ⟨a2, b2⟩ := rqMap_silent (aag := aag) (l := l) (σ := σ) (d := xp.tcbDomain) (by rw [hdp]; exact hdm.1)
+      (by rw [hdp]; exact hdm.2) xp.tcbPriority (tcbSchedDequeue p)
+    exact ⟨(hU.eq.trans a2).ctR _, (hU.aff.trans b2).ctR _, hsp⟩
+
+theorem cf_sa_split {σ : State DetExt} {limit : Nat} {x : Unit × State DetExt} (hx : x ∈ ((fl4SelectAction limit : SMonad DetExt Unit) σ).1) :
+    (σ.schedulerAction = .resumeCurThread ∧ x = ((), σ)) ∨
+    (σ.schedulerAction ≠ .resumeCurThread ∧
+      ∃ e ∈ ((NonDet.when (schedulable σ.curThread σ = true) (tcbSchedAction tcbSchedEnqueue σ.curThread) : SMonad DetExt Unit) σ).1,
+        (σ.schedulerAction = .chooseNewThread ∧ x ∈ ((fl4ChooseNewThread limit : SMonad DetExt Unit) e.2).1) ∨
+        ∃ p, σ.schedulerAction = .switchThread p ∧
+          x ∈ ((fl4SelectCandidate limit p σ.curThread σ.idleThread σ.curDomain (schedulable σ.curThread σ) : SMonad DetExt Unit) e.2).1) := by
+  unfold fl4SelectAction at hx
+  obtain ⟨y, hy, h1⟩ := bind_mem hx
+  have e : y = (σ, σ) := hy
+  subst e
+  dsimp only at h1
+  rcases when_memS h1 with ⟨hne, h2⟩ | ⟨hne, e⟩
+  · obtain ⟨e, he, h3⟩ := bind_mem h2
+    refine Or.inr ⟨hne, e, he, ?_⟩
+    cases hca : σ.schedulerAction with
+    | resumeCurThread => exact absurd hca hne
+    | chooseNewThread => rw [hca] at h3; exact Or.inl ⟨rfl, h3⟩
+    | switchThread p => rw [hca] at h3; exact Or.inr ⟨p, rfl, h3⟩
+  · exact Or.inl ⟨not_not.mp hne, e⟩
+
+/-- `fl4SelectAction` in a silent current domain with time left, one run. -/
+theorem cf_sa_unary (limit : Nat) (aag : PASA L) (l : L) (hd : aag.DomainsDistinct) {σ : State DetExt} (hQ : Cq aag l σ)
+    (hdm : DomSil aag l σ.curDomain) (nz : σ.domainTime ≠ 0) (hc : CtDom σ σ.curThread)
+    (hsw : ∀ p, σ.schedulerAction = .switchThread p → ∃ x, σ.kheap p = some (.tcb x) ∧ x.tcbDomain = σ.curDomain)
+    {z : Unit × State DetExt} (hz : z ∈ ((fl4SelectAction limit : SMonad DetExt Unit) σ).1) :
+    SchedEq aag σ z.2 ∧ AffectsEquiv aag l σ z.2 ∧ Silent aag l z.2.curThread := by
+  have hcs := CtDom.silentQ hQ hdm hc
+  obtain ⟨xc, hkc, -⟩ := id hc
+  rcases cf_sa_split hz with ⟨-, e⟩ | ⟨-, e, he, h | ⟨p, hp, h⟩⟩
+  · rw [e]; exact ⟨SchedEq.refl _ _, AffectsEquiv.refl _ _ _, hcs⟩
+  · obtain ⟨-, h⟩ := h
+    have U0 := Ucq.whenEnq hQ hd hkc hcs he
+    obtain ⟨a, b, s'⟩ := cf_cn_unary limit aag l U0.q (by rw [U0.fr.2.1]; exact hdm) (by rw [U0.fr.2.2.1]; exact nz) h
+    exact ⟨U0.eq.trans a, U0.aff.trans b, s'⟩
+  · have U0 := Ucq.whenEnq hQ hd hkc hcs he
+    obtain ⟨xp, hkp, hdp⟩ := hsw p hp
+    exact cf_cand_unary limit aag l hd U0 hdm nz (by rw [U0.fr.1]; exact hkp) hdp h
 
 end
 
