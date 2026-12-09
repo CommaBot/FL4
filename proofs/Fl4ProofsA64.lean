@@ -1793,6 +1793,7 @@ import Fl4ProofsA64.P1.S1aCIrq
 import Fl4ProofsA64.P1.S1aCReplyErr
 import Fl4ProofsA64.P1.S1aCEnt
 import Fl4ProofsA64.P1.S1aCUtDisj
+import Fl4ProofsA64.P1.S1aCEntGrow
 import Fl4ProofsA64.P3.BootAddrA
 import Fl4ProofsA64.P3.Stage3KtA
 import Fl4ProofsA64.P3.Stage3CapDerivA
