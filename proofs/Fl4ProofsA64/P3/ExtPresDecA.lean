@@ -82,15 +82,15 @@ theorem epd_decodeCnode (label : Data) (args : List Data) (cap : Cap) (excaps : 
     hs; hs
     rename_i r _
     obtain ⟨rights, capData, isMove⟩ := r
-    dsimp only
+    try dsimp only
     refine HE.bind (HE.pure (Q := fun c => ¬ IsExtCap c) (epd_maskCap rights hc)) (fun srcCap' hc' => ?_)
     have hx := epd_ucdMatch isMove capData hc'
     cases isMove
-    · dsimp only
+    · try dsimp only
       refine HE.bind (HE.bind (HE.pure (Q := fun c => ¬ IsExtCap c) hx) (fun x hx' => epv_deriveCap _ x hx')) (fun newCap hn => ?_)
       hs
       exact HE.pure hn
-    · dsimp only
+    · try dsimp only
       refine HE.bind (HE.pure (Q := fun c => ¬ IsExtCap c) hx) (fun newCap hn => ?_)
       hs
       exact HE.pure hn
@@ -120,12 +120,12 @@ theorem epd_decodeIrqHandler (label : Data) (irq : Irq) (cps : List (Cap × Cslo
     HE epc_IrqHandlerOk (decodeIrqHandlerInvocation (Z := Unit) label irq cps) := by
   unfold decodeIrqHandlerInvocation
   split_ifs with h1 h2 h3 h4
-  · exact HE.pure (by unfold epc_IrqHandlerOk; trivial)
-  · exact HE.pure (by unfold epc_IrqHandlerOk; exact hc _ (epd_headMem cps h3))
-  · exact HE.throw _
-  · exact HE.throw _
-  · exact HE.pure (by unfold epc_IrqHandlerOk; trivial)
-  · exact HE.throw _
+  all_goals first
+    | exact HE.throw _
+    | (refine HE.pure ?_
+       first
+         | (unfold epc_IrqHandlerOk; trivial)
+         | (show ¬ IsExtCap _; exact hc _ (epd_headMem cps ‹cps ≠ []›)))
 
 /-! ## The untyped decode -/
 
@@ -140,7 +140,7 @@ theorem epd_dataToObjType (type : Data) (h : epd_TypeOff type) :
   obtain ⟨h0, h12, -, -⟩ := h
   split_ifs with a0 a1 a2 a3 a4 a5 a6
   · exact absurd (hn ▸ a0) h0
-  all_goals first | exact HE.pure (by simp [epr_OffExt]) | skip
+  all_goals first | (refine HE.pure ?_; simp [epr_OffExt]; done) | skip
   rcases hm : archDataToObjType (n - 7) with _ | tp
   · exact HE.throw _
   · refine HE.pure ?_
