@@ -124,6 +124,10 @@ instance (p : CslotPtr) : PI epda_Rd (getCap (Z := Unit) p) := ⟨by unfold getC
 instance (c : Cap) : PI epda_Rd (isFinalCap (Z := Unit) c) := ⟨by unfold isFinalCap; rdie⟩
 instance {α : Type} (f : State Unit → ObjRef → Option α) (p : ObjRef) :
     PI epda_Rd (NonDet.getsMap f p : SMonad Unit α) := ⟨by unfold NonDet.getsMap; rdie⟩
+theorem epda_select {α : Type} (S : Set α) : PresR epda_Rd (NonDet.select S : NonDet (State Unit) α) :=
+  PresR.of_keep fun s x hx => hx.2
+
+instance {α : Type} (S : Set α) : PI epda_Rd (NonDet.select S : NonDet (State Unit) α) := ⟨epda_select S⟩
 instance {D : Type} (a : State DetExt → D) (S : Set D) : PI epda_Rd (selectExt (Z := Unit) a S) :=
   ⟨by unfold selectExt; rdie⟩
 instance (asid : Asid) : PIE epda_Rd (findVspaceForAsid (Z := Unit) asid) := ⟨by unfold findVspaceForAsid; rdie⟩
@@ -211,6 +215,7 @@ local macro "ab" : tactic => `(tactic| (exfalso; rename_i h; exact hnx (by rw [h
 
 /-! ## The spec arch decode -/
 
+set_option maxRecDepth 20000 in
 /-- **`archDecodeInvocation` is performable** (no extension cap, the unmap slot holds the cap). -/
 theorem epda_spec {σ : State Unit} {ac : ArchCap} {label : Data} {args : List Data} {xs : CapRef} {cte : CslotPtr}
     {ec : List (Cap × CslotPtr)} (hc : ¬ IsExtCap (.archObjectCap ac))
@@ -239,6 +244,7 @@ theorem epda_specArm {σ : State Unit} {ac : ArchCap} {label : Data} {args : Lis
       (archDecodeInvocation (Z := Unit) label args xs cte ac ec)) :=
   HRd.liftME (epda_spec hc hS) (fun _ h => h)
 
+set_option maxRecDepth 20000 in
 theorem epda_fl4Arch {σ : State Unit} (hN : NE σ) (calling : Bool) (l : Fl4Label) (args : List Data) (xs : CapRef)
     (cte : CslotPtr) (ac : ArchCap) (ec : List (Cap × CslotPtr)) (hc : ¬ IsExtCap (.archObjectCap ac))
     (hx : ∀ c ∈ ec, ¬ IsExtCap c.1)
@@ -254,25 +260,21 @@ theorem epda_fl4Arch {σ : State Unit} (hN : NE σ) (calling : Bool) (l : Fl4Lab
     refine epda_ite (fun _ => ?_) (fun _ => epda_ite (fun _ => ?_) (fun _ => epda_ite (fun _ => ?_)
       (fun _ => epda_ite (fun h4 => ?_) (fun _ => epda_ite (fun _ => ?_) (fun _ => ?_)))))
     · exact HRd.liftME (P := fun _ => True) (HRd.of_pe (by rdie)) (fun _ _ => trivial)
-    · refine HRd.bind (P := fun k => k = none) ?_ (fun k hk => ?_)
-      · split
-        · exact epda_extKind hN _
-        · exact HRd.pure rfl
-      · subst hk
-        dsimp only
-        exact HRd.liftME (P := fun _ => True) (HRd.of_pe (by rdie)) (fun _ _ => trivial)
-    · refine HRd.bind (P := fun k => k = none) ?_ (fun k hk => ?_)
-      · split
-        · exact epda_extKind hN _
-        · exact HRd.pure rfl
-      · subst hk
-        dsimp only
-        refine HRd.liftME (P := epa_ArchOk σ) ?_ (fun _ h => h)
-        unfold decodeFl4FrInvFlush fl4FrFlushFrame
-        dsimp only
-        hr
+    · split
+      all_goals first
+        | refine HRd.bind (P := fun k => k = none) (epda_extKind hN _) (fun k hk => ?_)
+        | refine HRd.bind (P := fun k => k = none) (HRd.pure rfl) (fun k hk => ?_)
+      all_goals (subst hk; dsimp only)
+      all_goals exact HRd.liftME (P := fun _ => True) (HRd.of_pe (by rdie)) (fun _ _ => trivial)
+    · split
+      all_goals first
+        | refine HRd.bind (P := fun k => k = none) (epda_extKind hN _) (fun k hk => ?_)
+        | refine HRd.bind (P := fun k => k = none) (HRd.pure rfl) (fun k hk => ?_)
+      all_goals (subst hk; dsimp only)
+      all_goals refine HRd.liftME (P := epa_ArchOk σ) ?_ (fun _ h => h)
+      all_goals (unfold decodeFl4FrInvFlush fl4FrFlushFrame; dsimp only; hr)
     · have hnx := hx _ (epdt_get ec 0 h4.2.2)
-      dsimp only
+      try dsimp only
       split
       · ab
       · ab
@@ -296,7 +298,7 @@ theorem epda_fl4Arch {σ : State Unit} (hN : NE σ) (calling : Bool) (l : Fl4Lab
       dsimp only
       refine epda_ite (fun h => ?_) (fun _ => epda_ite (fun _ => ?_) (fun _ => epda_specArm hc hS))
       · have hnx := hx _ (epdt_get ec 0 h.2.2)
-        dsimp only
+        try dsimp only
         split
         · ab
         · exact epda_specArm hc hS
@@ -309,8 +311,6 @@ theorem epda_fl4Arch {σ : State Unit} (hN : NE σ) (calling : Bool) (l : Fl4Lab
     dsimp only
     split
     · exfalso
-      rename_i h
-      subst h
       exact hx _ (List.mem_cons_self ..) trivial
     · exact epda_specArm hc hS
   | asidControlCap => exact epda_specArm hc hS
@@ -388,6 +388,23 @@ theorem epda_tcb (l : Fl4Label) (args : List Data) (t : ObjRef) (slot : CslotPtr
     · exact epdt_liftME (epdt_decodeTcb _ args t slot excaps hx) (fun a h _ => h)
   · exact epdt_liftME (epdt_decodeTcb _ args t slot excaps hx) (fun a h _ => h)
 
+set_option maxHeartbeats 2000000 in
+theorem epda_dom (l : Data) (a : List Data) (e : List (Cap × CslotPtr)) :
+    PresE NeR (decodeDomainInvocation (Z := Unit) l a e) := by unfold decodeDomainInvocation; epie
+
+set_option maxHeartbeats 2000000 in
+theorem epda_sc (l : Data) (sc : ObjRef) (e : List Cap) :
+    PresE NeR (decodeSchedContextInvocation (Z := Unit) l sc e) := by unfold decodeSchedContextInvocation; epie
+
+set_option maxHeartbeats 2000000 in
+theorem epda_scc (l : Data) (a : List Data) (e : List Cap) :
+    PresE NeR (decodeFl4SchedControlInvocation (Z := Unit) l a e) := by unfold decodeFl4SchedControlInvocation; epie
+
+set_option maxHeartbeats 2000000 in
+theorem epda_irqc (l : Fl4Label) (a : List Data) (s : CslotPtr) (e : List Cap) :
+    PresE NeR (decodeFl4IrqControl (Z := Unit) l a s e) := by unfold decodeFl4IrqControl; epie
+
+set_option maxHeartbeats 2000000 in
 /-- **`fl4DecodeInvocation` is performable**: from an `NE` state, with the invoked cap and the extra caps no
 extension caps, the type word off the gate and the cap's slot holding it, every `ok` outcome is in `epda_PerfOkAt`. -/
 theorem epda_fl4DecodeInv (σ : State Unit) (hN : NE σ) (calling firstPhase : Bool) (label : Data) (args : List Data)
@@ -413,7 +430,7 @@ theorem epda_fl4DecodeInv (σ : State Unit) (hN : NE σ) (calling firstPhase : B
     exact epda_ofHE hN (HE.ite' (HE.pure fun _ => trivial) (HE.throw _))
   case replyCap reply rights => exact epda_ofHE hN (HE.pure fun _ => trivial)
   case irqControlCap =>
-    exact epda_ofHE hN (epdt_liftME (P := fun _ => True) (HE.of_pres (by unfold decodeFl4IrqControl; epie))
+    exact epda_ofHE hN (epdt_liftME (P := fun _ => True) (HE.of_pres epda_irqc _ _ _ _)
       (fun _ _ _ => trivial))
   case irqHandlerCap irq =>
     exact epda_ofHE hN (epdt_liftME (epd_decodeIrqHandler _ irq extracaps hx) (fun _ h _ => h))
@@ -421,13 +438,13 @@ theorem epda_fl4DecodeInv (σ : State Unit) (hN : NE σ) (calling firstPhase : B
     exact epda_ofHE hN (HE.ite' (HE.throw _) (epda_tcb _ args ptr slot extracaps buffer hx))
   case domainCap =>
     exact epda_ofHE hN (HE.ite' (HE.throw _) (epdt_liftME (P := fun _ => True)
-      (HE.of_pres (by unfold decodeDomainInvocation; epie)) (fun _ _ _ => trivial)))
+      (HE.of_pres epda_dom _ _ _) (fun _ _ _ => trivial)))
   case schedContextCap sc sz =>
     exact epda_ofHE hN (HE.ite' (HE.throw _) (epdt_liftME (P := fun _ => True)
-      (HE.of_pres (by unfold decodeSchedContextInvocation; epie)) (fun _ _ _ => trivial)))
+      (HE.of_pres epda_sc _ _ _) (fun _ _ _ => trivial)))
   case schedControlCap =>
     exact epda_ofHE hN (HE.ite' (HE.throw _) (epdt_liftME (P := fun _ => True)
-      (HE.of_pres (by unfold decodeFl4SchedControlInvocation; epie)) (fun _ _ _ => trivial)))
+      (HE.of_pres epda_scc _ _ _) (fun _ _ _ => trivial)))
   case cnodeCap ptr bits g =>
     exact epda_ofHE hN (HE.ite' (HE.throw _) (epdt_liftME (epd_decodeCnode _ args _ _) (fun _ h _ => h)))
   case untypedCap dev ptr sz fi =>
