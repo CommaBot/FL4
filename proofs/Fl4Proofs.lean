@@ -3739,3 +3739,9 @@ import Fl4Proofs.P4.ConfEntryRadix1LookX
 import Fl4Proofs.P4.ConfEntryScCapLookX
 import Fl4Proofs.P4.ConfEntryScCapBodyX
 import Fl4Proofs.P4.ConfEntryScCapEvX
+import Fl4Proofs.P4.ConfEntryScCapFlagX
+import Fl4Proofs.P4.ConfEntryScCapWorldFX
+import Fl4Proofs.P4.ConfEntryScCapEventX
+import Fl4Proofs.P4.ConfEntryScCapRunX
+import Fl4Proofs.P4.ConfEntryScCapCloseX
+import Fl4Proofs.P4.ConfEntryScCapClosedX
