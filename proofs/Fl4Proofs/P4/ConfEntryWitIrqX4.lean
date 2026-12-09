@@ -73,15 +73,16 @@ theorem cewx4_kh_cases {s t : State Z} (h : cewx2_R s t) (p : ObjRef) :
 theorem cewx4_K_R {s t : State Z} (h : cewx2_R s t) (hK : cewx4_K s) : cewx4_K t := by
   obtain ⟨a1, a2, a3, a4, tc, hk, hy, hs⟩ := hK
   obtain ⟨a, r, rfl⟩ := h
+  have hR : cewx2_R s (cewx2_Ψ a r s) := ⟨a, r, rfl⟩
   refine ⟨a1, a2, a3, ?_, ?_⟩
   · intro q tc' hq
-    rcases cewx4_kh_cases ⟨a, r, rfl⟩ q with he | ⟨tc0, tc1, h0, h1, he⟩
+    rcases cewx4_kh_cases hR q with he | ⟨tc0, tc1, h0, h1, he⟩
     · exact a4 q tc' (by rw [← he]; exact hq)
     · have : tc' = tc1 := KernelObject.tcb.inj (Option.some.inj (hq.symm.trans h1))
       subst this
       have := a4 q tc0 h0
       rw [← he]; exact this
-  · rcases cewx4_kh_cases ⟨a, r, rfl⟩ s.curThread with he | ⟨tc0, tc1, h0, h1, he⟩
+  · rcases cewx4_kh_cases hR s.curThread with he | ⟨tc0, tc1, h0, h1, he⟩
     · exact ⟨tc, he.trans hk, hy, hs⟩
     · rw [hk] at h0; cases h0
       exact ⟨tc1, h1, by rw [← he] at hy; exact hy, by rw [← he] at hs; exact hs⟩
@@ -114,6 +115,71 @@ theorem cewx4_stepB :
     (Rl.gets _ (fun s t ⟨a, r, h⟩ => by subst h; rfl) (fun s hp => ⟨hp.1, hp.2.2⟩))
     (fun s hp => by rw [cewx4_chk_eq hp.2.1]; rfl)
     (fun s t hR hp => ⟨cewx4_K_R hR hp.1, cewx4_Suf_R hR hp.2.1, cewx4_Irq_R hR hp.2.2⟩)
+
+
+/-! ### Step C: the timer interrupt -/
+
+/-- The timer arm of `handleInterrupt`. -/
+def cewx4_timerArm (irq : Irq) : SMonad Z Unit := do
+  doMachineOp ackDeadlineIRQ
+  NonDet.modify fun s : State Z => { s with reprogramTimer := true }
+  doMachineOp (ackInterrupt irq)
+
+theorem cewx4_timerArm_rlt (irq : Irq) : Rlt (cewx4_timerArm irq : SMonad Z Unit) := by unfold cewx4_timerArm; rlt
+theorem cewx4_timerArm_pr (irq : Irq) : Pr (cewx4_timerArm irq : SMonad Z Unit) := by unfold cewx4_timerArm; pres
+
+theorem cewx4_hi_eq {s : State Z} {irq : Irq} (hl : ¬ irq > maxIRQ) (hst : s.interruptStates irq = .irqTimer) :
+    (handleInterrupt irq s).1 = (cewx4_timerArm irq s).1 := by
+  unfold handleInterrupt cewx4_timerArm
+  rw [if_neg hl]
+  ext x
+  simp [getIrqState, NonDet.gets, NonDet.bind, Bind.bind, hst, NonDet.pure, Pure.pure]
+
+theorem cewx4_hi_K_R {s t : State Z} (h : cewx2_R s t) (irq : Irq) (hst : s.interruptStates irq = .irqTimer) :
+    t.interruptStates irq = .irqTimer := by
+  obtain ⟨a, r, rfl⟩ := h; exact hst
+
+theorem cewx4_stepHI (irq : Irq) :
+    Rl (fun s => cewx4_K s ∧ s.interruptStates irq = .irqTimer ∧ ¬ irq > maxIRQ) (fun _ s => cewx4_K s ∧ s.reprogramTimer = true)
+      (handleInterrupt irq : SMonad Z Unit) := by
+  by_cases hl : irq > maxIRQ
+  · exact Rl.vac (fun s hp => hp.2.2 hl)
+  · exact Rl.of_eq (m' := cewx4_timerArm irq)
+      (Rl.of_rlt_pr (cewx4_timerArm_rlt irq) (cewx4_timerArm_pr irq) (fun _ h => h.1) (fun s _ x hx => by
+        obtain ⟨y1, hy1, hx⟩ := hx
+        obtain ⟨y2, hy2, hx⟩ := hx
+        obtain ⟨ms', -, hx2⟩ := cewx2_dmo_mem hx
+        obtain rfl := Set.mem_singleton_iff.1 hy2
+        rw [hx2]; exact rfl))
+      (fun s hp => cewx4_hi_eq hl hp.2.1)
+      (fun s t hR hp => ⟨cewx4_K_R hR hp.1, cewx4_hi_K_R hR irq hp.2.1, hp.2.2⟩)
+
+theorem cewx4_irq_spec {s : State Z} (hp : cewx4_K s ∧ cewx4_Irq s) :
+    ∀ x ∈ (doMachineOp (getActiveIRQ false) : SMonad Z (Option Irq)) s |>.1,
+      ∃ l, x.1 = some l ∧ x.2.interruptStates l = .irqTimer ∧ ¬ l > maxIRQ := by
+  intro x hx
+  obtain ⟨ms', hm, hx2⟩ := cewx2_dmo_mem hx
+  rcases cewxc_irq_out hm with ⟨hc, -⟩ | ⟨hc, hm2⟩
+  · exact (hp.2.1 hc).elim
+  · obtain ⟨h1, h2⟩ := Prod.mk.inj hm2
+    refine ⟨irqOracle (s.machineState.irqState + 1), ?_, ?_, hp.2.2.2⟩
+    · rw [← h1]
+    · rw [hx2]; exact hp.2.2.1
+
+theorem cewx4_stepC :
+    Rl (fun s => cewx4_K s ∧ cewx4_Irq s) (fun _ s => cewx4_K s ∧ s.reprogramTimer = true) (maybeHandleInterrupt false : SMonad Z Unit) := by
+  unfold maybeHandleInterrupt
+  refine Rl.bind (Q := fun r s => cewx4_K s ∧ ∃ l, r = some l ∧ s.interruptStates l = .irqTimer ∧ ¬ l > maxIRQ)
+    (Rl.of_rlt_pr (Q := fun r s => ∃ l, r = some l ∧ s.interruptStates l = .irqTimer ∧ ¬ l > maxIRQ)
+      (cewxc_dmo_irq false) (Pr.dmo _) (fun _ h => h.1) (fun s hp x hx => cewx4_irq_spec hp x hx)) fun r => ?_
+  cases r with
+  | none => exact Rl.vac (fun s hp => by obtain ⟨-, l, h, -⟩ := hp; cases h)
+  | some irq =>
+    refine Rl.mono (cewx4_stepHI irq) (fun s hp => ?_) (fun a s h => h)
+    obtain ⟨hK, l, h, h1, h2⟩ := hp
+    have : l = irq := (Option.some.inj h).symm
+    subst this
+    exact ⟨hK, h1, h2⟩
 
 end
 
