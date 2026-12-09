@@ -72,3 +72,23 @@ interface: proofs/Fl4CoreA64/FunsExternal.lean
 # transcription above; the runtime group itself stays trusted and tested by
 # fl4-sim.
 model: proofs/Fl4Proofs/P2/Runtime.lean
+
+# The standalone equivalence suites of Fl4SpecA64 and Fl4Spec against l4v's
+# ASpec (proofs/Fl4SpecEquiv*; not part of any lake build, each has its own
+# tools/build.py gate; DESIGN.md §9). The Isabelle-to-Lean boundary is
+# trusted: the Isabelle exporter, the syntax-directed HOL-to-Lean emitter
+# (the frozen Spec/*.lean are its output), the primitives, the X64 MCS
+# overlay, Patched.lean and, for X64, the hand-patched `_p` wrappers (128 of
+# 129 are in the Equiv/ modules; their correspondence to the generated
+# originals is reviewed, not proved).
+equiv-a64: proofs/Fl4SpecEquivA64/tools/ExportASpec.ML
+equiv-a64: proofs/Fl4SpecEquivA64/tools/emit_l4v_ref.py
+equiv-a64: proofs/Fl4SpecEquivA64/L4vRefA64/Prim.lean
+equiv-a64: proofs/Fl4SpecEquivA64/L4vRefA64/Patched.lean
+equiv-x64: proofs/Fl4SpecEquivX64/tools/ExportASpec.ML
+equiv-x64: proofs/Fl4SpecEquivX64/tools/emit_l4v_ref.py
+equiv-x64: proofs/Fl4SpecEquivX64/L4vRefX64/Prim.lean
+equiv-x64: proofs/Fl4SpecEquivX64/L4vRefX64/PrimX64.lean
+equiv-x64: proofs/Fl4SpecEquivX64/L4vRefX64/Patched.lean
+equiv-x64: proofs/Fl4SpecEquivX64/L4vRefX64/Equiv
+equiv-x64: proofs/Fl4SpecEquivX64/overlay/x64-mcs-overlay.patch

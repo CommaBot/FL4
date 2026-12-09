@@ -37,6 +37,11 @@ inductive KEventA where
   | vmFault (addr esr : U64)
   | interrupt (irq : U64) (service : SMonad Unit Unit)
   | guest (e : KGuestA) (op : SMonad Unit Unit)
+  /-- A system call that is an unknown-syscall fault: the current thread traps system calls (the fault's number is the
+  raw `X8`), or `number` is out of the API range and none of the debug / `SetTLSBase` / `VMEnter` numbers (the fault's
+  number is `number`'s bit-cast). `fnum` is the fault's number (`kRuns` pins it). [S] scopes in the module docstring of
+  `P3/Stage3KEntryUnknownA`. -/
+  | unknownSyscall (number : I64) (fnum : U64)
 
 variable {S A : Type} (st : machine.Store S) (ar : machine.Arch A) [L : LawfulStore st]
 
@@ -135,6 +140,19 @@ def kBodyA (s : S) (a : A) : KEventA → Result (S × A)
     let (_, s2, a2) ← sched.check_budget st ar s1 a1
     interrupt.handle_interrupt st ar s2 a2 irq
   | .guest e _ => kGuestBodyA st ar s a e
+  | .unknownSyscall number _ => do
+    let t ← sched.cur_thread st s
+    let next ← obj.Tcb.reg st t s layout.reg.NEXT_IP
+    let i ← lift (core.num.U64.wrapping_sub next 4#u64)
+    let s1 ← obj.Tcb.set_reg st t s layout.reg.FAULT_IP i
+    let i1 ← obj.Tcb.flags st t s1
+    let i2 ← lift (i1 &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS)
+    let n ← if i2 != 0#u64 then obj.Tcb.reg st t s1 layout.reg.X8 else ok (IScalar.hcast .U64 number)
+    let (b, s2, a1) ← syscall.budget_ok st ar s1 a
+    if b then do
+      let t' ← sched.cur_thread st s2
+      faults.handle_fault st ar s2 a1 t' (error.Fault.UnknownSyscall n)
+    else ok (s2, a1)
 
 /-- FL4's exported entry functions. -/
 def kCodeA (s : S) (a : A) : KEventA → Result (S × A)
@@ -143,6 +161,7 @@ def kCodeA (s : S) (a : A) : KEventA → Result (S × A)
   | .vmFault addr esr => syscall.handle_vm_fault st ar s a addr esr
   | .interrupt irq _ => syscall.handle_interrupt_entry st ar s a irq
   | .guest e _ => kGuestCodeA st ar s a e
+  | .unknownSyscall number _ => syscall.handle_syscall_general st ar s a number
 
 /-- The entry's state selects the branch the event names: for a system call, the number is in range and the current
 thread does not trap system calls. -/
@@ -151,6 +170,19 @@ def kRuns (s : S) : KEventA → Prop
       ∃ t next s1 f, sched.cur_thread st s = ok t ∧ obj.Tcb.reg st t s layout.reg.NEXT_IP = ok next ∧
         obj.Tcb.set_reg st t s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) = ok s1 ∧
         obj.Tcb.flags st t s1 = ok f ∧ f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS = 0#u64
+  | .unknownSyscall number fnum =>
+      ∃ t next s1 f, sched.cur_thread st s = ok t ∧ obj.Tcb.reg st t s layout.reg.NEXT_IP = ok next ∧
+        obj.Tcb.set_reg st t s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) = ok s1 ∧
+        obj.Tcb.flags st t s1 = ok f ∧
+        ((f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS ≠ 0#u64 ∧ obj.Tcb.reg st t s1 layout.reg.X8 = ok fnum) ∨
+         (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS = 0#u64 ∧ sched.cur_thread st s1 = ok t ∧
+          (number < fl4_abi.syscall.SYSCALL_MIN ∨ number > fl4_abi.syscall.SYSCALL_MAX) ∧
+          fnum = IScalar.hcast .U64 number ∧
+          number ≠ fl4_abi.syscall.SysDebugPutChar ∧ number ≠ fl4_abi.syscall.SysDebugDumpScheduler ∧
+          number ≠ fl4_abi.syscall.SysDebugHalt ∧ number ≠ fl4_abi.syscall.SysDebugSnapshot ∧
+          number ≠ fl4_abi.syscall.SysDebugCapIdentify ∧ number ≠ fl4_abi.syscall.SysDebugNameThread ∧
+          number ≠ fl4_abi.syscall.SysDebugGetThreadAffinity ∧ number ≠ fl4_abi.syscall.SysDebugSendIPI ∧
+          number ≠ fl4_abi.syscall.SysSetTLSBase ∧ number ≠ fl4_abi.syscall.SysVMEnter))
   | _ => True
 
 /-- **The spec entry bodies**, at the entry state's current thread. -/
@@ -165,6 +197,10 @@ def kOpA : KEventA → SMonad Unit Unit
   | .vmFault addr esr => fl4BudgetFault (fl4VmFault addr.bv esr.bv)
   | .interrupt _ service => fl4AcceptedIrqBody service
   | .guest _ op => op
+  | .unknownSyscall _ fnum => do
+    let ct ← NonDet.gets fun k : State Unit => k.curThread
+    fl4SyscallFaultIP ct
+    fl4BudgetFault (.unknownSyscallException fnum.bv)
 
 variable {st ar}
 
@@ -208,6 +244,60 @@ theorem kCodeA_body (s : S) (a : A) (e : KEventA) (h : kRuns st s e) :
       obtain ⟨_, _⟩ := x
       simp only [uncurry_apply_pair, bind_ok]
       rfl
+  | unknownSyscall number fnum =>
+    obtain ⟨t, next, s1, f, e1, e2, e3, e4, hb⟩ := h
+    have dbg : ∀ (hb : ¬ number = fl4_abi.syscall.SysDebugHalt) (h2 : ¬ number = fl4_abi.syscall.SysDebugSnapshot)
+        (h3 : ¬ number = fl4_abi.syscall.SysDebugCapIdentify) (h4 : ¬ number = fl4_abi.syscall.SysDebugNameThread)
+        (h5 : ¬ number = fl4_abi.syscall.SysDebugGetThreadAffinity) (h6 : ¬ number = fl4_abi.syscall.SysDebugSendIPI)
+        (T : obj.Tcb) (s : S) (a : A), syscall.debug_syscall st ar s a T number = ok (false, s, a) := by
+      intro hb h2 h3 h4 h5 h6 T s a
+      unfold syscall.debug_syscall
+      simp only [hb, h2, h3, h4, h5, h6, fl4_abi.config.ENABLE_SMP_SUPPORT, ↓reduceIte]
+    simp only [kCodeA, kBodyA]
+    unfold syscall.handle_syscall_general syscall.syscall
+    rcases hb with ⟨hT, hx⟩ | ⟨hT, ct1, hr, hf, n1, n2, n3, n4, n5, n6, n7, n8, n9, n10⟩
+    · have hT' : (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS != 0#u64) = true := by simpa using hT
+      simp only [e1, e2, e3, e4, hx, hT', lift, bind_ok, Std.bind_assoc, ↓reduceIte]
+      unfold syscall.unknown_syscall_fault
+      kassocA
+      all_goals try simp only [bind_ok, uncurry_apply_pair]
+      all_goals first
+        | contradiction
+        | (conv => rhs; rw [← bind_pure (syscall.finish st ar _ _)]
+           congr 1; funext x
+           obtain ⟨_, _⟩ := x
+           simp only [uncurry_apply_pair, bind_ok]
+           rfl)
+    · have hT' : (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS != 0#u64) = false := by simp [hT]
+      have rt : syscall.handle_unknown_syscall st ar s1 a number false =
+          syscall.unknown_syscall_fault st ar s1 a (IScalar.hcast .U64 number) false :=
+        ordinaryUnknownRoute_eqA number false ct1 n1 n2 (dbg n3 n4 n5 n6 n7 n8 t s1 a) n9 n10
+      have hu : (IScalar.hcast .U64 number) = fnum := hf.symm
+      simp only [e1, e2, e3, e4, lift, bind_ok, Std.bind_assoc, hT', Bool.false_eq_true, ↓reduceIte]
+      by_cases lo : number < fl4_abi.syscall.SYSCALL_MIN
+      · simp only [lo, ↓reduceIte, rt, hu]
+        unfold syscall.unknown_syscall_fault
+        kassocA
+        all_goals try simp only [bind_ok, uncurry_apply_pair]
+        all_goals first
+          | contradiction
+          | (conv => rhs; rw [← bind_pure (syscall.finish st ar _ _)]
+             congr 1; funext x
+             obtain ⟨_, _⟩ := x
+             simp only [uncurry_apply_pair, bind_ok]
+             rfl)
+      · have hi : number > fl4_abi.syscall.SYSCALL_MAX := hr.resolve_left lo
+        simp only [lo, hi, ↓reduceIte, rt, hu]
+        unfold syscall.unknown_syscall_fault
+        kassocA
+        all_goals try simp only [bind_ok, uncurry_apply_pair]
+        all_goals first
+          | contradiction
+          | (conv => rhs; rw [← bind_pure (syscall.finish st ar _ _)]
+             congr 1; funext x
+             obtain ⟨_, _⟩ := x
+             simp only [uncurry_apply_pair, bind_ok]
+             rfl)
   | userException number code =>
     simp only [kCodeA, kBodyA]; unfold syscall.handle_user_exception; kassocA
   | vmFault addr esr =>
