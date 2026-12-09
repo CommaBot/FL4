@@ -418,4 +418,28 @@ theorem receive_ipc.rpwv (hA : P0.ArchTotal ar) {K : capability.Cap → Prop} {T
     exact tail s1 a1 W1 hc1 st1 ⟨reply, s1, a1, eq1, Or.inl rfl⟩ hr1
 
 
+section top
+variable {Pp Tb Hr Te Kt : Set U64} {Lv Re bits KLv : U64 → Nat} {n : U64}
+
+set_option maxHeartbeats 8000000 in
+/-- **`receive_ipc` maps a chain state with `DelIn` to one** (`receive_ipc.rpwv`, `S1aChainD.ofRpWV`). -/
+theorem endpoint.receive_ipc.chainD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {s : S} (a : A) (t : U64) (cap : capability.Cap) (blocking : Bool) (rc : capability.Cap) (e : U64)
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hc : CanBlock st H.tcbs Ac s t) (hrun : L.mem s (stA t) ≠ sched.TS_INACTIVE)
+    (hptr : capability.Cap.ptr cap = ok e) (hH : H e = some .ep)
+    (hp : ∀ k, H e = some k → ∃ x ∈ OS, NamesA (capA st s x) e k)
+    (hcap : ∀ p g, rc = .Reply p g → p ∈ H.replies ∧ ∃ x ∈ OS, ∃ g', capA st s x = .Reply p g')
+    (hRV : RunVcpuInv st H.tcbs s) (hvm : L.mem s (stA t) ≠ sched.TS_RUNNING_VM) :
+    endpoint.receive_ipc st ar s a t cap blocking rc ⦃ s' _ => ∃ Ub', Ub' ⊆ Ub ∧
+      S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s' ⦄ :=
+  WP.spec_mono (receive_ipc.rpwv hA a t cap blocking rc e D.I D.ch.hc0 D.ch.hks D.I.irq Pz
+    (SW.start D.ch.sys D.ch.sym D.ch.blk) hc hrun hptr hH hp hcap hRV hvm) fun r W => by
+      obtain ⟨s', a'⟩ := r
+      simp only [WP.uncurry'_pair] at W ⊢
+      exact D.ofRpWV W.1 W.2
+
+end top
+
 end Fl4ProofsA64.P1.W7.R.ST
