@@ -202,7 +202,7 @@ theorem epda_extKind {ε : Type} {σ : State Unit} (hN : NE σ) (asid : Asid) :
 
 /-- One untracked step; the closers (`epa_ArchOk` / `epa_Fl4ArchOk` of a built invocation) use the context. -/
 local macro "hr" : tactic => `(tactic| repeat' (first
-  | refine HRd.pure (by (try dsimp only [epa_ArchOk, epa_Fl4ArchOk]) <;> first | trivial | assumption | exact fun h => h)
+  | refine HRd.pure (by first | exact True.intro | exact fun h => h | assumption)
   | exact HRd.throw _
   | refine epda_ite (fun _ => ?_) (fun _ => ?_)
   | refine HRd.bind (HRd.of_pe (by rdie)) (fun _ _ => ?_)
@@ -211,7 +211,7 @@ local macro "hr" : tactic => `(tactic| repeat' (first
 
 set_option hygiene false in
 /-- A branch whose cap is an extension cap: contradiction with `hnx`. -/
-local macro "ab" : tactic => `(tactic| (exfalso; rename_i h; exact hnx (by rw [h]; exact trivial)))
+local macro "ab" : tactic => `(tactic| (exfalso; rename_i h; exact hnx (by rw [h]; exact True.intro)))
 
 /-! ## The spec arch decode -/
 
@@ -233,11 +233,7 @@ theorem epda_spec {σ : State Unit} {ac : ArchCap} {label : Data} {args : List D
   | asidControlCap => simp only [archDecodeInvocation, decodeAsidControlInvocation]; hr
   | asidPoolCap p b => simp only [archDecodeInvocation, decodeAsidPoolInvocation]; hr
   | sgiSignalCap i t =>
-    simp only [archDecodeInvocation, decodeSgiSignalInvocation]
-    trace_state
-    refine HRd.pure ?_
-    trace_state
-    sorry
+    simp only [archDecodeInvocation, decodeSgiSignalInvocation]; hr
   | smcCap b => simp only [archDecodeInvocation, decodeSmcInvocation]; hr
 
 /-! ## FL4's arch decode -/
