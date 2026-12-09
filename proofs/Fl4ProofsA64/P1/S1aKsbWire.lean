@@ -3,12 +3,15 @@ P1 (aarch64, Wave 18 integration, T3): **the `.entK` of the `Send` / `NBSend` an
 
 * **`SnPreG Dec` / `CaPreG Dec`**: the entry's per-run premise (S1aCTcbSysE's `SnPreT` / `CaPreT`) over any lookup-facts predicate `Dec`.
 * **`KDec.ofSnR2`**: S1aCTcbRpB's `sendArmR2` (Resume / SetPriority / SetMCPriority / BindNotification, `SnDecR2` incl. its `SnMcp` gate) as a `KDec`.
-* **`syscall.syscall.sendR2.entK`**, **`syscall.syscall.callR2.entK`**: `S1aStepEnt` without `[S] hksb`.
+* **`KDec.ofSnC3`**, **`KDec.ofSnG`**: Slot 3's CNode arm (`sendArmC3`) and Slot 4's `Reply` / `Domain` / `SetTLSBase` / `SetFlags` arm (`sendArmG`).
+* **`syscall.syscall.{send,call}{R2,C3,G}.entK`**: `S1aStepEnt` without `[S] hksb`.
 
 Named premises: [P] `P0.ArchTotal`; [S] `SnMcp` (inside `SnDecR2`); the per-run `SnPreG` / `CaPreG`. No `∀ σ` hook. New file only.
 -/
 import Fl4ProofsA64.P1.S1aKsbGen
 import Fl4ProofsA64.P1.S1aCTcbRpB
+import Fl4ProofsA64.P1.S1aCnRtVC
+import Fl4ProofsA64.P1.S1aCGEV
 
 open Aeneas Aeneas.Std Result
 
@@ -66,6 +69,20 @@ theorem KDec.ofSnR2 (hA : P0.ArchTotal ar) {s : S} {a : A} {cptr : U64} (D : CD 
   exact WP.spec_mono (syscall.decode_invocation.sendArmR2 hA D.I Dp Pp' D.ch.sys D.ch.sym ec D.ch.hks a hsn hm length
     blk call don fp buf) fun r h => by obtain ⟨_, s1, _⟩ := r; exact D.ofArmTK h
 
+theorem KDec.ofSnC3 (hA : P0.ArchTotal ar) {s : S} {a : A} {cptr : U64} (D : CD Ub s)
+    (hDec : SnDecC3 st H Cs OS U Ac s cptr) (call blk don fp : Bool) : KDc Ub s a cptr call blk don fp := by
+  intro r1 cap buf info e length er ec ei eb er2
+  obtain ⟨hsn, Dp, Pp', hNI⟩ := hDec r1 cap buf info e er ec ei eb er2
+  exact WP.spec_mono (syscall.decode_invocation.sendArmC3 hA D.I Dp Pp' D.ch.sys D.ch.sym ec D.ch.hks
+    D.ch.r2.capRefs.refs a hsn hNI length blk call don fp buf) fun r h => by obtain ⟨_, s1, _⟩ := r; exact D.ofArmVCK h
+
+theorem KDec.ofSnG (hA : P0.ArchTotal ar) {s : S} {a : A} {cptr : U64} (D : CD Ub s)
+    (hDec : SnDecG st H Cs OS U Ac s cptr) (call blk don fp : Bool) : KDc Ub s a cptr call blk don fp := by
+  intro r1 cap buf info e length er ec ei eb er2
+  obtain ⟨hsn, Dp, Pp'⟩ := hDec r1 cap buf info e er ec ei eb er2
+  exact WP.spec_mono (syscall.decode_invocation.sendArmG hA D.I Dp Pp' D.ch.sys D.ch.sym ec D.ch.hks a hsn length
+    blk call don fp buf) fun r h => by obtain ⟨_, s1, _⟩ := r; exact D.ofArmTK h
+
 set_option maxHeartbeats 2000000 in
 /-- **The `Send` / `NBSend` arms over the R2 TCB arms: `S1aStepEnt` without `[S] hksb`.** -/
 theorem syscall.syscall.sendR2.entK (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64} {blk : Bool}
@@ -88,5 +105,51 @@ theorem syscall.syscall.callR2.entK (hA : P0.ArchTotal ar) {s : S} (a : A) (D : 
   syscall.syscall.gen.entK hA a syscall.call_range D Pz hpre
     (fun hQ D2 => syscall.dispatch_syscall.callGen.chainDK hA _ D2 (Dec := fun s c => SnDecR2 st H Cs OS U Ac s c) hQ
       (fun _ h => KDec.ofSnR2 hA D2 h _ _ _ _)) hU
+
+set_option maxHeartbeats 2000000 in
+/-- **The `Send` / `NBSend` arms over the C3 arms: `S1aStepEnt` without `[S] hksb`.** -/
+theorem syscall.syscall.sendC3.entK (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64} {blk : Bool}
+    (hnum : (number = fl4_abi.syscall.SysSend ∧ blk = true) ∨ (number = fl4_abi.syscall.SysNBSend ∧ blk = false))
+    (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hpre : SnPreG st ar (fun s c => SnDecC3 st H Cs OS U Ac s c) H Cs OS Ac extra slot blk s a)
+    (hU : UserOK st H.tcbs Cs H.omega H U s) :
+    syscall.syscall st ar s a number false ⦃ _ s' _ => S1aStepEnt st H Cs OS U ia ie s' ⦄ :=
+  syscall.syscall.gen.entK hA a (syscall.send_range hnum) D Pz hpre
+    (fun hQ D2 => syscall.dispatch_syscall.sendGen.chainDK hA _ hnum D2 (Dec := fun s c => SnDecC3 st H Cs OS U Ac s c)
+      hQ (fun _ h => KDec.ofSnC3 hA D2 h _ _ _ _)) hU
+
+set_option maxHeartbeats 2000000 in
+/-- **`SysCall` over the C3 arms: `S1aStepEnt` without `[S] hksb`.** -/
+theorem syscall.syscall.callC3.entK (hA : P0.ArchTotal ar) {s : S} (a : A) (D : CD Ub s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hpre : CaPreG st ar (fun s c => SnDecC3 st H Cs OS U Ac s c) H Cs OS Ac extra slot s a)
+    (hU : UserOK st H.tcbs Cs H.omega H U s) :
+    syscall.syscall st ar s a fl4_abi.syscall.SysCall false ⦃ _ s' _ => S1aStepEnt st H Cs OS U ia ie s' ⦄ :=
+  syscall.syscall.gen.entK hA a syscall.call_range D Pz hpre
+    (fun hQ D2 => syscall.dispatch_syscall.callGen.chainDK hA _ D2 (Dec := fun s c => SnDecC3 st H Cs OS U Ac s c) hQ
+      (fun _ h => KDec.ofSnC3 hA D2 h _ _ _ _)) hU
+
+set_option maxHeartbeats 2000000 in
+/-- **The `Send` / `NBSend` arms over the G arms: `S1aStepEnt` without `[S] hksb`.** -/
+theorem syscall.syscall.sendG.entK (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64} {blk : Bool}
+    (hnum : (number = fl4_abi.syscall.SysSend ∧ blk = true) ∨ (number = fl4_abi.syscall.SysNBSend ∧ blk = false))
+    (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hpre : SnPreG st ar (fun s c => SnDecG st H Cs OS U Ac s c) H Cs OS Ac extra slot blk s a)
+    (hU : UserOK st H.tcbs Cs H.omega H U s) :
+    syscall.syscall st ar s a number false ⦃ _ s' _ => S1aStepEnt st H Cs OS U ia ie s' ⦄ :=
+  syscall.syscall.gen.entK hA a (syscall.send_range hnum) D Pz hpre
+    (fun hQ D2 => syscall.dispatch_syscall.sendGen.chainDK hA _ hnum D2 (Dec := fun s c => SnDecG st H Cs OS U Ac s c)
+      hQ (fun _ h => KDec.ofSnG hA D2 h _ _ _ _)) hU
+
+set_option maxHeartbeats 2000000 in
+/-- **`SysCall` over the G arms: `S1aStepEnt` without `[S] hksb`.** -/
+theorem syscall.syscall.callG.entK (hA : P0.ArchTotal ar) {s : S} (a : A) (D : CD Ub s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hpre : CaPreG st ar (fun s c => SnDecG st H Cs OS U Ac s c) H Cs OS Ac extra slot s a)
+    (hU : UserOK st H.tcbs Cs H.omega H U s) :
+    syscall.syscall st ar s a fl4_abi.syscall.SysCall false ⦃ _ s' _ => S1aStepEnt st H Cs OS U ia ie s' ⦄ :=
+  syscall.syscall.gen.entK hA a syscall.call_range D Pz hpre
+    (fun hQ D2 => syscall.dispatch_syscall.callGen.chainDK hA _ D2 (Dec := fun s c => SnDecG st H Cs OS U Ac s c) hQ
+      (fun _ h => KDec.ofSnG hA D2 h _ _ _ _)) hU
 
 end Fl4ProofsA64.P1.W7.R.ST
