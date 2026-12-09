@@ -4,17 +4,18 @@ x86 `ConfEntryTopX` / `ConfEntrySysX`, over `ConfEntryBridgeA`).
 
 Every slow-path entry's spec outcome is `kOpA e >>= fl4Finish kLimitA view` (`P3/Stage3KEntryTopA`). Here the four entries that run no invocation are wired:
 `.userException`, `.vmFault` (`fl4BudgetFault`), `.unknownSyscall` (`fl4SyscallFaultIP; fl4BudgetFault`), `.interrupt` (`fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false)`).
-* `FinPre`: the single-run facts `fl4Finish_rr` asks of the states after the body (a structure, nothing quantified over states).
-* `cfe_finish_rr`, `cfe_seq`: `fl4Finish_rr` from `FinPre`; a body that respects the equivalence, then the finish, gives `KernOut`.
+* `CfFinPre`: the single-run facts `fl4Finish_rr` asks of the states after the body (a structure, nothing quantified over states).
+* `cfe_finish_rr`, `cfe_seq`: `fl4Finish_rr` from `CfFinPre`; a body that respects the equivalence, then the finish, gives `KernOut`.
 * `cfe_hEV_*`: the `DetExt` two-run relation `KernOut` of `opD e = body e >>= fl4Finish` from `emb σ₁`, `emb σ₂` (one theorem per entry).
 * `conf2K_spec`: `conf2_spec` with `KernOut` in place of `ReadsEquiv ∧ AffectsEquiv` (the finish only gives `KernOut`): two Rust runs, `DetEmb` at both
   [J-det], the `DetExt` lifts of the two outcomes are `KernOut`-related.
 * `conf_userException` .. `conf_interrupt`: the four entries, `opU = kOpA e >>= fl4Finish kLimitA view`, `opD` over the view `view ∘ trunc`.
-Named premises: [J-det] `DetEmb` (pointwise, per entry, no `∀ σ` hook); [S] `FinPre`, `Fl4Cst`, `CbrPre` / `PostponePre` / `FhQ` / `MhiPre0` at the post-clock states, as in
+Named premises: [J-det] `DetEmb` (pointwise, per entry, no `∀ σ` hook); [S] `CfFinPre`, `Fl4Cst`, `CbrPre` / `PostponePre` / `FhQ` / `MhiPre0` at the post-clock states, as in
 `ConfFl4BodyA`; `DomainsDistinct`; `config_ARM_GIC_V3 = false` (interrupt). Not covered: syscall entries, guest entries (no frozen X theorem). New module.
 -/
 import Fl4ProofsA64.P4.ConfFl4BodyA
 import Fl4ProofsA64.P4.ConfEntryBridgeA
+open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P4
 
@@ -26,7 +27,7 @@ noncomputable section
 variable {L : Type}
 
 /-- [S] The single-run facts `fl4Finish_rr` asks of the two states after the body. -/
-structure FinPre (limit : Nat) (timer : State DetExt → Fl4TimerView) (aag : PASA L) (l : L) (s t : State DetExt) : Prop where
+structure CfFinPre (limit : Nat) (timer : State DetExt → Fl4TimerView) (aag : PASA L) (l : L) (s t : State DetExt) : Prop where
   nbs : cfl4_NoBound s
   nbt : cfl4_NoBound t
   aw : ∀ x ∈ ((fl4Awaken : SMonad DetExt Unit) s).1, AwInv aag l x.2
@@ -43,10 +44,10 @@ structure FinPre (limit : Nat) (timer : State DetExt → Fl4TimerView) (aag : PA
   n0 : ∀ x ∈ ((fl4Schedule limit timer : SMonad DetExt Unit) s).1, ∀ tcb, x.2.kheap x.2.curThread = some (.tcb tcb) → tcb.tcbState ≠ .ext .runningVM
   n0T : ∀ y ∈ ((fl4Schedule limit timer : SMonad DetExt Unit) t).1, ∀ tcb, y.2.kheap y.2.curThread = some (.tcb tcb) → tcb.tcbState ≠ .ext .runningVM
 
-/-- **`fl4Finish` in two runs from `FinPre`**. -/
+/-- **`fl4Finish` in two runs from `CfFinPre`**. -/
 theorem cfe_finish_rr (limit : Nat) (timer : State DetExt → Fl4TimerView) (K : Fl4Cst) (aag : PASA L) (l : L) (hd : aag.DomainsDistinct)
     (hcls : ∀ d, aag.canReadDomain d ∨ DomSil aag l d) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
-    (P : FinPre limit timer aag l s t) {a b : Unit × State DetExt} (ha : a ∈ ((fl4Finish limit timer : SMonad DetExt Unit) s).1)
+    (P : CfFinPre limit timer aag l s t) {a b : Unit × State DetExt} (ha : a ∈ ((fl4Finish limit timer : SMonad DetExt Unit) s).1)
     (hb : b ∈ ((fl4Finish limit timer : SMonad DetExt Unit) t).1) : KernOut aag l a.2 b.2 :=
   fl4Finish_rr limit timer K.1 K.2.1 aag l hI hA P.nbs P.nbt hd hcls P.aw P.awT P.sev P.sc P.act P.actT P.n0 P.n0T ha hb
 
@@ -54,7 +55,7 @@ theorem cfe_finish_rr (limit : Nat) (timer : State DetExt → Fl4TimerView) (K :
 theorem cfe_seq (limit : Nat) (timer : State DetExt → Fl4TimerView) (K : Fl4Cst) (aag : PASA L) (l : L) (hd : aag.DomainsDistinct)
     (hcls : ∀ d, aag.canReadDomain d ∨ DomSil aag l d) {B : SMonad DetExt Unit} {s t : State DetExt}
     (hB : ∀ x ∈ (B s).1, ∀ y ∈ (B t).1, ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2)
-    (hF : ∀ x ∈ (B s).1, ∀ y ∈ (B t).1, FinPre limit timer aag l x.2 y.2) :
+    (hF : ∀ x ∈ (B s).1, ∀ y ∈ (B t).1, CfFinPre limit timer aag l x.2 y.2) :
     ∀ a ∈ ((B >>= fun _ => fl4Finish limit timer : SMonad DetExt Unit) s).1,
       ∀ b ∈ ((B >>= fun _ => fl4Finish limit timer : SMonad DetExt Unit) t).1, KernOut aag l a.2 b.2 := by
   intro a ha b hb
@@ -97,7 +98,7 @@ theorem cfe_hEV_budgetFault (K : Fl4Cst) (limit : Nat) (view : State Unit → Fl
     (hQ : ∀ r ∈ ((checkBudgetRestart : SMonad DetExt Bool) (cfbF (emb σ₁))).1, ∀ r' ∈ ((checkBudgetRestart : SMonad DetExt Bool) (cfbF (emb σ₂))).1,
       r.1 = true → FhQ aag f r.2 r'.2)
     (hF : ∀ x ∈ ((fl4BudgetFault f : SMonad DetExt Unit) (emb σ₁)).1, ∀ y ∈ ((fl4BudgetFault f : SMonad DetExt Unit) (emb σ₂)).1,
-      FinPre limit (viewD view) aag l x.2 y.2) :
+      CfFinPre limit (viewD view) aag l x.2 y.2) :
     ∀ x ∈ ((opD limit view (fl4BudgetFault f)) (emb σ₁)).1, ∀ y ∈ ((opD limit view (fl4BudgetFault f)) (emb σ₂)).1, KernOut aag l x.2 y.2 :=
   cfe_seq limit (viewD view) K aag l hd hcls (fun x hx y hy => cfb_budgetFault_rr K aag l f hI hA hC hCT hQ hx hy) hF
 
@@ -111,7 +112,7 @@ theorem cfe_hEV_unknown (K : Fl4Cst) (limit : Nat) (view : State Unit → Fl4Tim
         (∀ r ∈ ((checkBudgetRestart : SMonad DetExt Bool) (cfbF x.2)).1, ∀ r' ∈ ((checkBudgetRestart : SMonad DetExt Bool) (cfbF y.2)).1,
           r.1 = true → FhQ aag f r.2 r'.2) ∧
         ∀ a ∈ ((fl4BudgetFault f : SMonad DetExt Unit) x.2).1, ∀ b ∈ ((fl4BudgetFault f : SMonad DetExt Unit) y.2).1,
-          FinPre limit (viewD view) aag l a.2 b.2) :
+          CfFinPre limit (viewD view) aag l a.2 b.2) :
     ∀ x ∈ ((opD limit view (fl4SyscallFaultIP σ₁.curThread >>= fun _ => fl4BudgetFault f)) (emb σ₁)).1,
       ∀ y ∈ ((opD limit view (fl4SyscallFaultIP σ₂.curThread >>= fun _ => fl4BudgetFault f)) (emb σ₂)).1, KernOut aag l x.2 y.2 := by
   have e1 : σ₁.curThread = (emb σ₁).curThread := rfl
@@ -137,7 +138,7 @@ theorem cfe_hEV_irq (K : Fl4Cst) (v2 : config_ARM_GIC_V3 = false) (limit : Nat) 
     (hCT : ∀ u ∈ ((chargeMid (cfbF (emb σ₁)).consumedTime : SMonad DetExt Unit) (cfbF (emb σ₂))).1, PostponePre aag l u.2)
     (hM : ∀ r ∈ ((checkBudget : SMonad DetExt Bool) (cfbF (emb σ₁))).1, ∀ r' ∈ ((checkBudget : SMonad DetExt Bool) (cfbF (emb σ₂))).1, MhiPre0 aag r.2 r'.2)
     (hF : ∀ x ∈ ((fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) : SMonad DetExt Unit) (emb σ₁)).1,
-      ∀ y ∈ ((fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) : SMonad DetExt Unit) (emb σ₂)).1, FinPre limit (viewD view) aag l x.2 y.2) :
+      ∀ y ∈ ((fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false) : SMonad DetExt Unit) (emb σ₂)).1, CfFinPre limit (viewD view) aag l x.2 y.2) :
     ∀ x ∈ ((opD limit view (fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false))) (emb σ₁)).1,
       ∀ y ∈ ((opD limit view (fl4AcceptedIrqBody (fl4MaybeHandleInterrupt false))) (emb σ₂)).1, KernOut aag l x.2 y.2 :=
   cfe_seq limit (viewD view) K aag l hd hcls (fun x hx y hy => cfb_irq_rr K v2 aag l hI hA hC hCT hM hx hy) hF
