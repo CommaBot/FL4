@@ -3241,6 +3241,8 @@ import Fl4ProofsA64.P1.S1aEntryRpWVB
 import Fl4ProofsA64.P1.S1aEntryRpWVE
 import Fl4ProofsA64.P1.S1aEntryRpWVF
 import Fl4ProofsA64.P1.S1aEntryWit
+import Fl4ProofsA64.P1.S1aEntryWitSlotTyA
+import Fl4ProofsA64.P1.S1aEntryUnkWitA
 import Fl4ProofsA64.P3.ExtPresDecArchA
 import Fl4ProofsA64.P4.ConfFl4SchedA
 import Fl4ProofsA64.P4.ConfFl4SelA
