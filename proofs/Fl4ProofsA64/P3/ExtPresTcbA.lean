@@ -18,7 +18,44 @@ noncomputable section
 
 /-! ## Leaves -/
 
-instance (t : ObjRef) : PI NeR (fl4CancelRun (Z := Unit) t) := ⟨by unfold fl4CancelRun; pi⟩
+instance (p : Priority) : TcbNeFn (fun tcb : Tcb => { tcb with tcbMcpriority := p }) :=
+  ⟨fun _ h => tcb_ok_keep h ⟨rfl, rfl, rfl⟩ rfl⟩
+instance (p : Priority) : TcbNeFn (fun tcb : Tcb => { tcb with tcbPriority := p }) :=
+  ⟨fun _ h => tcb_ok_keep h ⟨rfl, rfl, rfl⟩ rfl⟩
+instance (f : TcbFlags) : TcbNeFn (fun tcb : Tcb => { tcb with tcbFlags := f }) :=
+  ⟨fun _ h => tcb_ok_keep h ⟨rfl, rfl, rfl⟩ rfl⟩
+instance (t : ObjRef) : PI NeR (testPossibleSwitchTo (Z := Unit) t) := ⟨by unfold testPossibleSwitchTo; pi⟩
+instance (sc : ObjRef) : PI NeR (fl4SchedContextResume (Z := Unit) sc) :=
+  ⟨by unfold fl4SchedContextResume; pi⟩
+
+theorem epc_getRunVcpu_none (t : ObjRef) {σ : State Unit} (hN : NE σ) :
+    ∀ x ∈ (getRunVcpu (Z := Unit) t σ).1, x = (none, σ) := by
+  intro x hx
+  unfold getRunVcpu threadGet at hx
+  obtain ⟨y, hy, hx⟩ := hx
+  have hy' : y ∈ (NonDet.assertOpt (getTcb (Z := Unit) t σ) σ).1 := hy
+  cases hg : getTcb (Z := Unit) t σ with
+  | none => rw [hg] at hy'; exact absurd hy' (Set.notMem_empty _)
+  | some tcb =>
+    rw [hg] at hy'
+    have e1 : y = (tcb, σ) := hy'
+    subst e1
+    have e2 := Set.mem_singleton_iff.1 hx
+    rw [e2]
+    have := ((hN.1 t _ (getTcb_kheapA hg)).2.2.2 tcb rfl).2.1
+    simp only [this]
+
+theorem epc_fl4CancelRun (t : ObjRef) : PresR NeR (fl4CancelRun (Z := Unit) t) := by
+  intro σ r hr hN
+  unfold fl4CancelRun at hr
+  obtain ⟨y, hy, hr⟩ := hr
+  have e := epc_getRunVcpu_none t hN y hy
+  subst e
+  have hr' : r = ((), σ) := hr
+  rw [hr']; exact hN
+
+instance (t : ObjRef) : PI NeR (fl4CancelRun (Z := Unit) t) := ⟨epc_fl4CancelRun t⟩
+
 instance (t : ObjRef) : PI NeR (fl4TcbRestart (Z := Unit) t) := ⟨by unfold fl4TcbRestart; pi⟩
 instance (sc t : ObjRef) : PI NeR (fl4TcbBindSc (Z := Unit) sc t) := ⟨by unfold fl4TcbBindSc; pi⟩
 instance (t : ObjRef) : PI NeR (restart (Z := Unit) t) := ⟨by unfold restart; pi⟩
