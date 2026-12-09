@@ -497,6 +497,8 @@ theorem epk_event_syscall (rep : Bool) (call : Syscall) (h : PEg (fl4HandleSysca
     rw [e] at ha
     have ha' : z.1 = a := Except.ok.inj ha
     subst ha'
+    have hy2 : y.2 = z.2 := by rw [e]
+    rw [hy2] at hx
     try dsimp only at hx
     unfold NonDetE.whenE at hx
     by_cases hb : z.1 = true
