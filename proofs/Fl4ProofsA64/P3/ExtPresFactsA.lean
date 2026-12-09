@@ -223,6 +223,34 @@ theorem epf_getMrs_arg0 {t : ObjRef} {buf : Option ObjRef} {info : MessageInfo} 
       rw [this, ec1]
       exact h0
 
+/-! ## The entry theorem, closed under the decode carry -/
+
+theorem epf_hInv (rep : Bool) (hD : epk_DecCarry) :
+    ∀ a b c d (p : CapRef), PEg (fl4HandleInvocationR (Z := Unit) rep a b c d p) :=
+  fun a b c d p σ hN hG x hx =>
+    epk_handleInvocationR_ne rep a b c d p hD
+      (fun thread σ' _ hG' _ y hy => epf_getMessageInfo thread hG' hy)
+      (fun thread info σ' _ hG' _ x' hx' _ _ => epf_lookupPhase_gate thread p info hG' hx')
+      (fun thread buf info σ' hG' ht y hy a ha => epf_getMrs_arg0 hG' ht hy a ha) hN hG hx
+
+/-- **The kernel-step theorem for a syscall** (V2's top, W-b's operation): from `NE` and the retype gate off, the spec
+entry `kOpA (.syscall ..) >>= fl4Finish` keeps `NE`, given the decode carry (`epk_DecCarry`: `ExtPresDecA`,
+`ExtPresDecTcbA`, `ExtPresDecArchA`). -/
+theorem epf_entry_ne (n : I64) (rep : Bool) (call : Syscall) (limit : Nat) (view : State Unit → Fl4TimerView)
+    (hD : epk_DecCarry) {σ : State Unit} (hN : NE σ) (hG : epk_Gate σ) {x : Unit × State Unit}
+    (hx : x ∈ ((kOpA (.syscall n rep call) >>= fun _ => fl4Finish (Z := Unit) limit view) σ).1) : NE x.2 :=
+  epk_entry_ne n rep call limit view (fun t σ' _ hG' y hy => epf_faultIP t hG' hy)
+    (epk_event_syscall rep call
+      (epk_syscall_ne rep call (epf_hInv rep hD) (fun r σ' _ hG' y hy => epf_getCapReg r hG' hy))) hN hG hx
+
+/-- **`fl4CallKernel` on a syscall event keeps `NE`** under the same scope. -/
+theorem epf_callKernel_ne (limit : Nat) (timer : State Unit → Fl4TimerView) (rep : Bool) (call : Syscall)
+    (hD : epk_DecCarry) {σ : State Unit} (hN : NE σ) (hG : epk_Gate σ) {x : Unit × State Unit}
+    (hx : x ∈ (fl4CallKernel (Z := Unit) limit timer rep (.syscallEvent call) σ).1) : NE x.2 :=
+  epk_callKernel_syscall limit timer rep call
+    (epk_event_syscall rep call
+      (epk_syscall_ne rep call (epf_hInv rep hD) (fun r σ' _ hG' y hy => epf_getCapReg r hG' hy))) hN hG hx
+
 end
 
 end Fl4ProofsA64.P3.Sched
