@@ -128,7 +128,11 @@ theorem cfb_ip_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv a
   let u : UserContext := ⟨(archTcbContextGet x0.tcbArch).userFpuState, Function.update (archTcbContextGet x0.tcbArch).userRegs .faultIP
     ((archTcbContextGet x0.tcbArch).userRegs .nextIP - 4)⟩
   have hf : (NonDet.bind (getRegister nextInstructionRegister) (fun n => setRegister faultRegister (n - 4)) : UserMonad Unit)
-      (archTcbContextGet x0.tcbArch) = ({((), u)}, False) := rfl
+      (archTcbContextGet x0.tcbArch) = ({((), u)}, False) := by
+    show ((getRegister nextInstructionRegister >>= fun n => setRegister faultRegister (n - 4) : UserMonad Unit)
+      (archTcbContextGet x0.tcbArch)) = _
+    rw [nd_bind_det (getRegister nextInstructionRegister) _ _ ((archTcbContextGet x0.tcbArch).userRegs .nextIP) rfl]
+    rfl
   have hs := asUser_writeD hk (f := NonDet.bind (getRegister nextInstructionRegister) (fun n => setRegister faultRegister (n - 4))) hf
   have ht := asUser_writeD hkt (f := NonDet.bind (getRegister nextInstructionRegister) (fun n => setRegister faultRegister (n - 4))) hf
   unfold fl4SyscallFaultIP at hx hy
