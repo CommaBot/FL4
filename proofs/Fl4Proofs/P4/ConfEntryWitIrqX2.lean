@@ -206,7 +206,7 @@ theorem cewx2_kh_tcb {s t : State Z} (h : cewx2_R s t) {p : ObjRef} {tc : Tcb} (
     by_cases e : p = idT.bv
     · subst e
       rw [h1] at hp; cases hp
-      exact ⟨{ tc0 with tcbArch := a }, by rw [Function.update_self], rfl⟩
+      exact ⟨{ tc with tcbArch := a }, by rw [Function.update_self], rfl⟩
     · exact ⟨tc, by rw [Function.update_of_ne e]; exact hp, rfl⟩
   · rw [cewx2_arch_id (fun tc h => hT ⟨tc, h⟩)]; exact ⟨tc, hp, rfl⟩
 
@@ -228,6 +228,87 @@ theorem cewx2_readSc (p : ObjRef) : Rinv (readSchedContext p : RMonad Z SchedCon
     · simp [Bind.bind, ReaderT.bind, hs, ht]
       all_goals (try (cases o <;> rfl))
     · simp [Bind.bind, ReaderT.bind, Lookup.ofail, hs, ht]
+
+
+theorem cewx2_arch_upd {a : ArchTcb} {kh : KHeap} {p : ObjRef} {o : KernelObject} (ho : ∀ tc, o ≠ .tcb tc) :
+    cewx2_arch a (Function.update kh p (some o)) = Function.update (cewx2_arch a kh) p (some o) := by
+  by_cases hT : ∃ tc, kh idT.bv = some (.tcb tc)
+  · obtain ⟨tc, h1⟩ := hT
+    rw [cewx2_arch_tcb h1]
+    by_cases e : p = idT.bv
+    · subst e
+      rw [cewx2_arch_id (a := a) (fun tc' h => ho tc' (by rw [Function.update_self] at h; exact Option.some.inj h)),
+        Function.update_idem]
+    · rw [cewx2_arch_tcb (tc := tc) (by rw [Function.update_of_ne (Ne.symm e)]; exact h1), Function.update_comm e]
+  · by_cases e : p = idT.bv
+    · subst e
+      rw [cewx2_arch_id (fun tc h => ho tc (by rw [Function.update_self] at h; exact Option.some.inj h)),
+        cewx2_arch_id (fun tc h => hT ⟨tc, h⟩)]
+    · rw [cewx2_arch_id (fun tc h => hT ⟨tc, by rw [Function.update_of_ne (Ne.symm e)] at h; exact h⟩),
+        cewx2_arch_id (fun tc h => hT ⟨tc, h⟩)]
+
+/-- Writing a non-TCB object keeps the worlds in lockstep. -/
+theorem cewx2_R_set {s t : State Z} (h : cewx2_R s t) {p : ObjRef} {o : KernelObject} (ho : ∀ tc, o ≠ .tcb tc) :
+    cewx2_R { s with kheap := Function.update s.kheap p (some o) } { t with kheap := Function.update t.kheap p (some o) } := by
+  obtain ⟨a, r, rfl⟩ := h
+  refine ⟨a, r, ?_⟩
+  unfold cewx2_Ψ
+  simp only [cewx2_arch_upd ho]
+
+theorem cewx2_getSc_mem {s : State Z} {p : ObjRef} {x : SchedContext × State Z} (hx : x ∈ (getSchedContext p s).1) :
+    ∃ n, s.kheap p = some (.schedContext x.1 n) ∧ x.2 = s := by
+  unfold getSchedContext getObject NonDet.getsThe at hx
+  obtain ⟨y, hy, hx⟩ := hx
+  cases hk : s.kheap p with
+  | none => simp [NonDet.assertOpt, NonDet.fail, readObject, hk] at hy
+  | some o =>
+    simp [NonDet.assertOpt, NonDet.pure, readObject, hk] at hy
+    subst hy
+    cases o with
+    | schedContext sc n =>
+      have : x = (sc, s) := by simpa [Pure.pure, NonDet.pure] using hx
+      subst this; exact ⟨n, hk, rfl⟩
+    | _ => simp [NonDet.fail] at hx
+
+theorem cewx2_updSc_mem {s : State Z} {p : ObjRef} {f : SchedContext → SchedContext} {x : Unit × State Z}
+    (hx : x ∈ (updateSchedContext p f s).1) :
+    ∃ sc n, s.kheap p = some (.schedContext sc n) ∧
+      x.2 = { s with kheap := Function.update s.kheap p (some (.schedContext (f sc) n)) } := by
+  unfold updateSchedContext getObject NonDet.getsThe at hx
+  obtain ⟨y, hy, hx⟩ := hx
+  cases hk : s.kheap p with
+  | none => simp [NonDet.assertOpt, NonDet.fail, readObject, hk] at hy
+  | some o =>
+    simp [NonDet.assertOpt, NonDet.pure, readObject, hk] at hy
+    subst hy
+    cases o with
+    | schedContext sc n =>
+      refine ⟨sc, n, hk, ?_⟩
+      simp [setSchedContext, setObject, getObject, NonDet.getsThe, NonDet.assertOpt, NonDet.pure, NonDet.assert, NonDet.get,
+        NonDet.put, NonDet.bind, readObject, hk, aType] at hx
+      rw [hx]
+    | _ => simp [NonDet.fail] at hx
+
+theorem Rlt.getSc (p : ObjRef) : Rlt (getSchedContext p : SMonad Z SchedContext) := by
+  rintro s t hR - x hx y hy
+  obtain ⟨n, hk, hx2⟩ := cewx2_getSc_mem hx
+  obtain ⟨n', hk', hy2⟩ := cewx2_getSc_mem hy
+  have e := cewx2_kh_ntcb hR (p := p) (fun tc h => by rw [hk] at h; cases h)
+  rw [hk', hk] at e
+  have e1 : y.1 = x.1 := by injection (Option.some.inj e) with h1; exact h1
+  exact ⟨e1.symm, by rw [hx2, hy2]; exact hR, trivial⟩
+
+theorem Rlt.updSc (p : ObjRef) (f : SchedContext → SchedContext) : Rlt (updateSchedContext p f : SMonad Z Unit) := by
+  rintro s t hR - x hx y hy
+  obtain ⟨sc, n, hk, hx2⟩ := cewx2_updSc_mem hx
+  obtain ⟨sc', n', hk', hy2⟩ := cewx2_updSc_mem hy
+  have e := cewx2_kh_ntcb hR (p := p) (fun tc h => by rw [hk] at h; cases h)
+  rw [hk', hk] at e
+  obtain ⟨e1, e2⟩ := KernelObject.schedContext.inj (Option.some.inj e)
+  subst e1; subst e2
+  refine ⟨Subsingleton.elim _ _, ?_, trivial⟩
+  rw [hx2, hy2]
+  exact cewx2_R_set hR (fun tc h => by cases h)
 
 end
 
