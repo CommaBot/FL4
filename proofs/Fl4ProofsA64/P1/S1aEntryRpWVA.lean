@@ -175,3 +175,94 @@ theorem XJX.insVK {s0 s1 : S} (I : DelIn st ar H Cs OS Vc Uq Pt K Ty S0) (vk : V
     · rw [e2] at h1; rw [hc'] at h1
       rcases h1 with ⟨_, _, _, _, h1⟩ | h1 <;> cases h1
   · rw [others _ hz e2 e1]; exact hirq i hi' _ (capA_eq s1 _)
+
+set_option maxHeartbeats 8000000 in
+/-- **`transfer_caps`' loop with the carry, the slot fact and the sidecar** (MdbXferQ's `xjS` with `XSd`). -/
+theorem ipc.transfer_caps_loop.xjV {s0 s : S} (hc0 : 0#u64 ∈ Cs) (hW : WinOK H.tcbs H.omega)
+    (hks : HeapKsOff H (L.ksb s)) (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s) Pt')
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {ep rb : U64} {out : msginfo.MessageInfo} {dest i : U64}
+    (h : XJX st H Cs OS ia ie Ac ∅ s0 s) (hD : XD st H OS s dest)
+    (hx : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hb : BufIn H OS rb) (hK : BufK H rb) (h0 : rb ≠ 0#u64)
+    (hcw : BufCw st OS s0 rb) (xv : XV st H OS Vc s0 s)
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty S0) (x0 : XSd st H OS Vc S0 s) (hirq : IrqN st (L.ksb S0) S0)
+    (hOK : BufOK Uq rb) (hDI : dest ≠ 0#u64 → ¬ IslN (L.ksb s) dest) :
+    ipc.transfer_caps_loop st s extra ep rb out dest i ⦃ r =>
+      XJX st H Cs OS ia ie Ac ∅ s0 r.1 ∧ XC st OS Vc s r.1 ∧ XV st H OS Vc s0 r.1 ∧ XferSlots st OS s r.1 ∧
+        XSd st H OS Vc S0 r.1 ⦄ := by
+  have hH := I.del.heap
+  have hO := I.del.os
+  have hS : P0.StoreTotal st := L.total
+  unfold ipc.transfer_caps_loop
+  apply loop.spec_decr_nat (measure := fun y => 3 - y.2.2.2.val)
+    (inv := fun y => (XJX st H Cs OS ia ie Ac ∅ s0 y.1 ∧ XC st OS Vc s y.1 ∧ XV st H OS Vc s0 y.1) ∧
+      XD st H OS y.1 y.2.2.1 ∧ (y.2.2.1 ≠ 0#u64 → ∀ z ∈ OS, capA st y.1 z = capA st s z) ∧
+      XferSlots st OS s y.1 ∧ XSd st H OS Vc S0 y.1 ∧ (y.2.2.1 ≠ 0#u64 → ¬ IslN (L.ksb s) y.2.2.1))
+  · rintro ⟨s1, o1, d1, j⟩ ⟨⟨h1, c1, x1⟩, hd1, w1, S1, sd1, hdi1⟩
+    have hk1 : L.ksb s1 = L.ksb s := c1.2.2.1
+    have hvr1 : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s1) Pt' := by rw [hk1]; exact hvr
+    have hks1 : HeapKsOff H (L.ksb s1) := by rw [hk1]; exact hks
+    have hTp : TcbPlaced H.tcbs := h1.blk.1.choose_spec.choose_spec.tcbs
+    unfold ipc.transfer_caps_loop.body
+    refine spec_ite (fun hj => ?_) fun _ => (WP.spec_ok _).2 ⟨h1, c1, x1, S1, sd1⟩
+    have hj' : j.val < 3 := by simpa using hj
+    have hl : (UScalar.cast .Usize j).val < extra.val.length := by
+      have : 2 ^ 32 ≤ 2 ^ System.Platform.numBits := by
+        rcases System.Platform.numBits_eq with e | e <;> simp [e]
+      rw [extra.property, UScalar.cast_val_eq]; simp only [UScalar.size, UScalarTy.numBits]
+      rw [Nat.mod_eq_of_lt (by omega)]; simp; omega
+    simp only [lift, bind_ok]
+    refine WP.spec_bind (Aeneas.Std.Array.index_usize_spec extra _ hl) fun sl hsl => ?_
+    simp only [obj.Slot.is_null, bind_ok]
+    refine spec_ite (fun _ => (WP.spec_ok _).2 ⟨h1, c1, x1, S1, sd1⟩) fun hsl0 => ?_
+    refine WP.spec_bind (Aeneas.Std.Array.index_usize_spec extra _ hl) fun x hxs => ?_
+    have hxO : x ∈ OS := hx x (hxs ▸ List.getElem_mem hl) (by rw [hxs, ← hsl]; simpa using hsl0)
+    rw [capA_eq, bind_ok]
+    refine WP.spec_bind (P0.ipc.unwrapped_badge.p0 (capA st s1 x) ep) fun o _ => ?_
+    rcases o with _ | badge
+    · simp only [obj.Slot.is_null, bind_ok]
+      refine spec_ite (fun _ => (WP.spec_ok _).2 ⟨h1, c1, x1, S1, sd1⟩) fun hd0 => ?_
+      have hd0' : d1 ≠ 0#u64 := by simpa using hd0
+      obtain ⟨G, par, hT⟩ := h1.sys.sys.stz.1.1.tu
+      refine WP.spec_bind (WP.spec_and (WP.spec_and (derive_insCU hO hT h1.sys.sys.stz.1.2.1 hxO)
+        (objects.derive_cap.apE s1 x (capA st s1 x)))
+        (spec_eqv (P0.objects.derive_cap.p0 st s1 x (capA st s1 x) L.total))) fun r ⟨⟨hr, hra⟩, eq, _⟩ => ?_
+      rcases r with c | _
+      · simp only
+        by_cases hc0' : c = .Null
+        · subst hc0'
+          rw [is_null_t, bind_ok]
+          simp only [↓reduceIte]
+          exact (WP.spec_ok _).2 ⟨h1, c1, x1, S1, sd1⟩
+        rw [is_null_f hc0', bind_ok]
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        obtain ⟨C, hw, hut⟩ := hr c rfl hc0'
+        obtain ⟨hdO, hdN, -, hdB, -⟩ := hd1 hd0'
+        have hxd : x ≠ d1 := fun e => C.nn (by rw [e]; exact hdN)
+        have hdI : ¬ IslN (L.ksb s1) d1 := by rw [hk1]; exact hdi1 hd0'
+        refine WP.spec_bind (WP.spec_and (WP.spec_and
+          (XJX.insQ (Vc := Vc) hH hO hc0 hW h1 hvr1 hxO hd1 hd0' hT C hw hc0' hut (hra c rfl) x1)
+          (cdt.insert.slots hO h1.sys.sys.stz.1.1.mdbS hxO hdO hxd (hO.canon hW hdO) C.nn hw))
+          (XJX.insVK I sd1.1 h1 hW hxO hdO hxd hdB hdI (sd1.2.2 hirq) hw C.nn))
+          fun s2 ⟨⟨⟨h2, c2, x2⟩, new, turned, others⟩, sdI⟩ => ?_
+        have S2 : XferSlots st OS s s2 := XferSlots.before (w1 hd0')
+          (Or.inr ⟨x, hxO, d1, hdO, hxd, hdN, ⟨s1, c, eq, new⟩, turned, others⟩)
+        step
+        exact ⟨h2, c1.trans c2, x2, fun h => absurd rfl h, fun h => absurd rfl h, S2, sd1.trans sdI,
+          fun h => absurd rfl h, by omega⟩
+      · exact (WP.spec_ok _).2 ⟨h1, c1, x1, S1, sd1⟩
+    · simp only [msg.BUF_CAPS, msg.BUF_USER_DATA, msg.MSG_MAX_LENGTH]
+      step
+      step
+      try simp only [lift, bind_ok]
+      have hix : (core.num.U64.wrapping_add i3 j).val < 128 := by
+        simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+      refine WP.spec_bind (WP.spec_and (WP.spec_and
+        (XJX.bufQ (Vc := Vc) hH hO hc0 h1 hks1 hvr1 hb hK h0 (v := badge) hix hcw x1)
+        (XJX.buf hH hO h1 hb h0 (v := badge) hix)) (msg.buf_set.vk (v := badge) I sd1.1 hTp hOK h0 hix))
+        fun s2 ⟨⟨⟨h2, c2, x2⟩, _, k2⟩, vk2⟩ => ?_
+      step*
+      exact ⟨h2, c1.trans c2, x2, hd1.keep k2, fun nz z hz => (k2.capA hz).trans (w1 nz z hz),
+        S1.keep fun z hz => k2.capA hz, sd1.trans (XSd.ofK I sd1.1 vk2 k2), hdi1, by omega⟩
+  · exact ⟨⟨h, XC.refl s, xv⟩, hD, fun _ _ _ => rfl, XferSlots.refl s, x0, hDI⟩
+
+end Fl4ProofsA64.P1.W7.R.ST
