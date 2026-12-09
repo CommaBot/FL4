@@ -3699,3 +3699,4 @@ import Fl4Proofs.P4.ConfEntrySysX
 import Fl4Proofs.P3.VirtNrS3Step
 import Fl4Proofs.P3.VirtNrS3Outer
 import Fl4Proofs.P3.VirtP3xX86
+import Fl4Proofs.P4.ConfEntryVcpuX
