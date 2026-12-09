@@ -71,9 +71,30 @@ theorem cewx5_A_keeps (hnd : numDomains = 1) (s : State Unit) :
   obtain rfl := Set.mem_singleton_iff.1 hy5
   have hc : ¬ (numDomains > 1) := by rw [hnd]; decide
   simp only [NonDet.when, if_neg hc] at hx
+  obtain ⟨y6, hy6, hx⟩ := hx
+  obtain rfl := Set.mem_singleton_iff.1 hy6
   obtain rfl := Set.mem_singleton_iff.1 hx
   have e1 : ms' = _ := (Prod.mk.inj ht).2
   simp [hy2', e1]
+
+theorem cewx5_irq_ok (hnd : numDomains = 1) (hL : ∀ n, irqOracle n = 125) :
+    ∀ x ∈ (updateTimeStamp cewx5_s0).1, cewx4_Irq x.2 := by
+  intro x hx
+  obtain ⟨h1, h2, h3⟩ := cewx5_A_keeps hnd cewx5_s0 x hx
+  unfold cewx4_Irq cewxc_masked
+  rw [h1, h2, h3, hL]
+  refine ⟨?_, ?_, ?_⟩
+  · simp [cewx5_s0, cewx5_ms, cewx5_masks]
+  · simp [cewx5_s0, JBootQ.σ1, fInitASt, ipiIS]
+  · simp [maxIRQ]
+
+/-- **The closed spec-level two-run theorem, premises discharged to the oracle and the clock**: with line 125 open, `irqOracle ≡ 125` and a sufficient budget. -/
+theorem cewx5_closed' (hnd : numDomains = 1) (hL : ∀ n, irqOracle n = 125)
+    (hSuf : ∀ x ∈ (updateTimeStamp cewx5_s0).1, cewx4_Suf x.2) :
+    ∀ a ∈ ((fl4CallKernel true .interrupt : SMonad Unit Unit) cewx5_s0).1,
+      ∀ b ∈ ((fl4CallKernel true .interrupt : SMonad Unit Unit) cewx5_t0).1,
+      ReadsEquivX aagWX (liftX a.2 xExt) (liftX b.2 xExt) ∧ AffectsEquivX aagWX ExL.lo (liftX a.2 xExt) (liftX b.2 xExt) :=
+  cewx5_closed hnd fun x hx => ⟨hSuf x hx, cewx5_irq_ok hnd hL x hx⟩
 
 end
 
