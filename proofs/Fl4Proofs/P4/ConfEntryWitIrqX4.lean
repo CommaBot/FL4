@@ -253,7 +253,7 @@ theorem cewx4_sched {s t : State Z} (h : cewx2_R s t) (p : ObjRef) : schedulable
       · rw [← he]
       · rw [← he]
   unfold schedulable
-  rw [hrq]
+  rw [decide_eq_decide, hrq]
   rcases hT with h1 | ⟨tc, tc', hs, ht, h3, h4⟩
   · simp only [optPred, optMapSome, optMap, h1, hS]
   · simp only [optPred, optMapSome, optMap, hs, ht, h3, h4, hS]
@@ -269,9 +269,8 @@ theorem cewx4_stepE (hnd : numDomains = 1) : Rl cewx4_K (fun _ s => cewx4_K s) (
     (Rl.gets _ (fun s t ⟨a, r, h⟩ => by subst h; rfl) (fun s hp => ⟨hp.1, hp⟩)) fun a => ?_
   cases a with
   | resumeCurThread =>
-    refine Rl.bind (Q := fun _ s => cewx4_K s) (Rl.pure () (fun s hp => hp.2)) fun _ => ?_
-    exact Rl.mono (Rl.of_rlt_pr cewxc_scAndTimer cewx3_scAndTimer (fun _ h => h) (fun _ _ _ _ => trivial))
-      (fun s hp => hp) (fun a s h => h.1)
+    exact Rl.mono (Rl.of_rlt_pr cewxc_scAndTimer cewx3_scAndTimer (fun s h => h) (fun _ _ _ _ => trivial))
+      (fun s hp => hp.2) (fun a s h => h.1)
   | chooseNewThread => exact Rl.vac (fun s hp => by cases hp.1)
   | switchThread c => exact Rl.vac (fun s hp => by cases hp.1)
 
@@ -299,15 +298,15 @@ theorem cewx4_stepG : Rl cewx4_K (fun _ s => cewx4_K s) (activateThread : SMonad
       rw [if_neg (fun h => h rfl)]
       exact Rl.pure () (fun s hp => ⟨hp.1, hp.2.2⟩)
     · exact Rl.vac (fun s hp => hy hp.2.1)
-  · refine Rl.bind (Q := fun st s => cewx4_K s ∧ st = .running)
-      (Rl.of_rlt_pr (P := fun s => cewx4_K s ∧ th = s.curThread) (Q := fun st _ => st = .running)
+  · refine Rl.bind (Q := fun st s => cewx4_K s ∧ st = ThreadState.running)
+      (Rl.of_rlt_pr (P := fun s => cewx4_K s ∧ th = s.curThread) (Q := fun st _ => st = ThreadState.running)
         (Rlt.threadGet _ (fun _ _ => rfl) th) (Pr.threadGet _ th) (fun s hp => hp.1) (fun s hp x hx => by
           obtain ⟨tc, hk, hx2⟩ := cewx2_threadGet_mem hx
           rw [hp.2] at hk
           rw [hx2]; exact (cewx4_K_thread hp.1 hk).2)) fun st => ?_
-    cases st with
-    | running => exact Rl.pure () (fun s hp => hp.1)
-    | _ => exact Rl.vac (fun s hp => by cases hp.2)
+    by_cases hst : st = ThreadState.running
+    · subst hst; exact Rl.pure () (fun s hp => hp.1)
+    · exact Rl.vac (fun s hp => hst hp.2)
 
 end
 
