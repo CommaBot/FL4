@@ -20,7 +20,7 @@ open Aeneas Aeneas.Std Result
 
 namespace Fl4Proofs.P4
 
-open fl4_core Classical Fl4Spec Fl4Proofs.P1 Fl4Proofs.P3 Fl4Proofs.P3.JBootQ Fl4Proofs.P3.JBoot Fl4Proofs.P2.Wit
+open fl4_core Classical Fl4Spec Fl4Proofs.P1 Fl4Proofs.P3 Fl4Proofs.P3.JBootQ Fl4Proofs.P2.Wit Fl4Proofs.P3.Notif
 
 noncomputable section
 
@@ -57,6 +57,52 @@ theorem σ1h_irqCarry : SInvIB.IrqCarry σ1h :=
   SInvIB.irqCarry_of_noHandler (fun p cref irq h => σ1_noHandler p cref irq (by
     have e : SInvU.capAt σ1h (p, cref) = SInvU.capAt σ1 (p, cref) := σ1h_capAt _
     rw [SInvUZ.capAt_capOpt, SInvUZ.capAt_capOpt] at e; rw [← e]; exact h)) (fun irq hi => σ1_irqStS irq hi)
+
+theorem σ1h_kheap_ne (o : ObjRef) (ko : KernelObject) (h : σ1h.kheap o = some ko) (hn : ∀ x, ko ≠ .tcb x) :
+    σ1.kheap o = some ko := by
+  rw [σ1h_kheap] at h
+  by_cases e : o = idT.bv
+  · rw [e, Function.update_self] at h; exact absurd (Option.some.inj h).symm (hn _)
+  · rwa [Function.update_of_ne e] at h
+
+theorem σ1h_utPgR : SInvUZ.UtPgR σ1h := fun p cref b n f hc o sz hk =>
+  σ1_utPgR p cref b n f (by
+    have e : SInvU.capAt σ1h (p, cref) = SInvU.capAt σ1 (p, cref) := σ1h_capAt _
+    rw [SInvUZ.capAt_capOpt, SInvUZ.capAt_capOpt] at e; rw [← e]; exact hc) o sz
+    (σ1h_kheap_ne o _ hk (fun x h => by cases h))
+
+/-! ## The Rust store -/
+
+/-- **The hidden world's Rust store**: `w1` with the idle TCB's `FAULT_IP` word written as the FaultIP step does. -/
+def w1h : WSt := wL.wr w1 (Endp.regA idT layout.reg.FAULT_IP)
+  (core.num.U64.wrapping_sub (wL.mem w1 (Endp.regA idT layout.reg.NEXT_IP)) 2#u64)
+
+set_option maxHeartbeats 8000000 in
+/-- **`JAtZ` at the hidden world** (`fip_pre`'s proof at the idle thread). -/
+theorem w1h_jAtZ (a : MachineState) :
+    ∃ V, JAtZ (L := wL) warI1 wAR (Zw1.mv Zw1.G V) Hw1 Csw C1 (fun _ => []) Dw w1h a σ1h := by
+  have J := jAtZ_w1I1 a
+  have hctT : idT ∈ Zw1.T := Or.inl rfl
+  have hI := J.xtop.irelK J.ks J.buf
+  obtain ⟨x, hk, -⟩ := hI.1.tcb idT hctT
+  have hxs := hI.1.toE.at_tcb hctT hk
+  have hx : x = idleTcbV := by
+    have h2 := σ1_idleTcb; rw [hk] at h2; exact Option.some.inj h2 |> (KernelObject.tcb.inj) 
+  generalize hv : core.num.U64.wrapping_sub (wL.mem w1 (Endp.regA idT layout.reg.NEXT_IP)) 2#u64 = v
+  have hvb : v.bv = x.tcbArch.tcbContext.userRegs .nextIP - 2 := by
+    rw [← hv, core.num.U64.wrapping_sub_bv_eq, ← hxs.regs .nextIP, regIdx_nextIP]; rfl
+  have hX2 := reg_wr_irel J.ip hI hctT hk Fl4Spec.Register.faultIP (by decide) v
+  rw [regIdx_faultIP] at hX2
+  obtain ⟨V0, J0⟩ := J.regWrJ hctT hk Fl4Spec.Register.faultIP v (by rw [regIdx_faultIP]; exact hX2)
+  rw [regIdx_faultIP, hvb] at J0
+  subst hx
+  exact ⟨V0, by unfold w1h; rw [hv]; exact J0⟩
+
+/-- **`JReachU36I` at the hidden world.** -/
+theorem jReachU36I_w1h : ∃ V, JReachU36I (L := wL) warI1 wAR ipiMR w1h σ1h.machineState σ1h := by
+  obtain ⟨V, J⟩ := w1h_jAtZ σ1h.machineState
+  exact ⟨V, ⟨⟨.start J inferInstance σ1h_sinvX σ1h_sinvIP ipiMR_σ1Q σ1h_utPgR, σ1h_gpmOut, σ1h_idleVtS,
+    σ1h_devRangeS⟩, σ1h_irqCarry⟩⟩
 
 end
 
