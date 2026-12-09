@@ -66,6 +66,10 @@ theorem pbind {P : α → Prop} {a : α} {f : α → NonDetE (State Unit) ε β}
     HRd σ Q (Pure.pure a >>= f) :=
   bind (P := fun b => b = a) (pure rfl) (fun b hb => hb ▸ hf)
 
+theorem rbind {a : α} {f : α → NonDetE (State Unit) ε β} {Q : β → Prop} (hf : HRd σ Q (f a)) :
+    HRd σ Q (NonDetE.returnOk a >>= f) :=
+  bind (P := fun b => b = a) (pure rfl) (fun b hb => hb ▸ hf)
+
 theorem of_pe {m : NonDetE (State Unit) ε α} (h : PresE epda_Rd m) : HRd σ (fun _ => True) m :=
   fun x hx => ⟨h σ x hx, fun _ _ => trivial⟩
 
@@ -209,6 +213,7 @@ local macro "hr" : tactic => `(tactic| repeat' (first
   | refine HRd.pure (by first | exact True.intro | exact fun h => h | assumption)
   | exact HRd.throw _
   | refine epda_ite (fun _ => ?_) (fun _ => ?_)
+  | refine HRd.rbind ?_
   | refine HRd.pbind ?_
   | refine HRd.bind (HRd.of_pe (by rdie)) (fun _ _ => ?_)
   | dsimp only
