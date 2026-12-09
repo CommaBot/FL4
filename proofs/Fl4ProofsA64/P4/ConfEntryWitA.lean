@@ -189,7 +189,7 @@ theorem aagW_wf : aagW.PolicyWf := by
   all_goals (try casesm* Lb3)
   all_goals simp_all [aagW, gW]
 
-theorem wReads {d : Lb3} (h : SubjectReads gW Lb3.lo d) : d ≠ Lb3.hi := by
+theorem wReadsA {d : Lb3} (h : SubjectReads gW Lb3.lo d) : d ≠ Lb3.hi := by
   induction h <;> aesop (add norm simp [gW])
 
 theorem mReads {d : Lb3} (h : SubjectReads gW Lb3.mid d) : d ≠ Lb3.hi := by
@@ -283,7 +283,7 @@ theorem kh_eq_of_notHi {x : ObjRef} (h : aagW.objAbs x ≠ Lb3.hi) :
 /-- **`ReadsEquiv` of the observer at the pair**: the observer reads `lo` and `mid`, which the pair shares. -/
 theorem aagW_reads : ReadsEquiv aagW (witISA mt sl uw) (witISA mt' sl uw) where
   states := fun d hd => by
-    have hne := wReads hd
+    have hne := wReadsA hd
     exact statesEq_of_kh (fun x hx => kh_eq_of_notHi (by rw [hx]; exact hne)) witI_khRel rfl rfl rfl rfl rfl rfl rfl rfl
   curThread := rfl
   curDomain := rfl
