@@ -3248,5 +3248,7 @@ import Fl4ProofsA64.P4.ConfFl4SelB
 import Fl4ProofsA64.P4.ConfFl4ScA
 import Fl4ProofsA64.P4.ConfFl4FinishA
 import Fl4ProofsA64.P4.ConfFl4InvPlainA
+import Fl4ProofsA64.P4.ConfFl4InvArmsA
+import Fl4ProofsA64.P4.ConfEntrySysPlainA
 import Fl4ProofsA64.P4.ConfFl4BodyA
 import Fl4ProofsA64.P4.ConfEntryTopA
