@@ -34,7 +34,7 @@ theorem sli_fl4Awaken : IK (SLI I K L) (fl4Awaken (Z := Unit)) := by
   | refl => exact hσ
   | tail _ hst ih =>
     obtain ⟨σ1, h1, rfl⟩ := hst
-    rcases h1 with rfl | ⟨n, bd, hs⟩
+    rcases h1 with rfl | ⟨_, _, n, bd, _, _, hs⟩
     · exact ih
     · exact sli_sendSignal n bd _ ih ((), σ1) (by rw [hs]; exact Set.mem_singleton _)
 

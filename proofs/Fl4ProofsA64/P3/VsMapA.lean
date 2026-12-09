@@ -849,7 +849,7 @@ theorem pt_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U A
       obtain ⟨J2, hT2⟩ := hJ2 hT hnul (by simp) (by rw [hco]; simp)
         (by rw [hco]; exact ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ h => by cases h⟩)
         ⟨fun _ h => (by cases h), fun _ _ _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), trivial⟩
-        (fun p' a' v' mp e => by cases e; exact Or.inr (Or.inl ⟨UP.nt, fun h => hc.1 (Or.inl h)⟩))
+        (fun p' a' v' mp e => by cases e; exact Or.inr ⟨UP.nt, fun h => hc.1 (Or.inl h)⟩)
       obtain ⟨t', rfl⟩ := storePte_eqA R3 (Set.mem_insert_of_mem _ hp) hidx hstore
       have hsub : ∀ y, IsSlotA Z.th y → y ∈ OS := by
         obtain ⟨⟨Rp, Nt, extra', sp, P⟩, Y, hrun, hcur, hvs, hvc, hsub⟩ := RS; exact hsub
@@ -894,7 +894,7 @@ theorem pt_map_refinesGA (ar : machine.Arch A) (E : JEntA (L := L) AR Z H OS U A
       have hv3m : L.mem (L.wr s2 (peAF p (idxA a0 lu.shift)) v) (peAF p (idxA a0 lu.shift)) = v :=
         L.mem_wr_same hbal
       have VU := ptMap_vsuA (s3 := L.wr s2 (peAF p (idxA a0 lu.shift)) v) (σ3 := σ4) R E.ap.vs hfr J2 hksb
-        (FootA.aligned J2.1 hN E.scAl E.ap.vcAl) hsub E.sys.ent.os hFr2 hPC UP.nt (fun h => hc.1 (Or.inl h)) hpal
+        (FootA.aligned J2.1 hN E.scAl E.ap.vcAl) hsub E.sys.ent.os hFr2 (hab.isSlot E.j.1.place) hPC UP.nt (fun h => hc.1 (Or.inl h)) hpal
         UP.ytb UP.inv hmem2 hp hidx ((hTO p hp).of_ksA hksb hcpu2) hv' hrT htagR hactR hwalk (L.ksb_wr _ _ _)
         (fun w hw hne => mem_wr_ne' hbal hw (Ne.symm hne)) hv3m hdTab hP
       exact map_finJA E J2 hT2 hksb hcpu2 hp (hTO p hp) hidx (L.ksb_wr _ _ _) (L.cpu_wr _ _ _)
