@@ -26,7 +26,7 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
 theorem S1aStepEnt.ofChain {U : Set U64} {s0 s : S}
     (C : S1aChain st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac s)
     (hU : UserOK st H.tcbs Cs H.omega H U s0) (hk : L.ksb s = L.ksb s0) : S1aStepEnt st H Cs OS U ia ie s :=
-  ⟨C.sys, C.del.heap, ⟨Ac, C.blk⟩, C.del.os, hU.ksb hk, C.toR2K.vsTy, C.sys.ly.ksw⟩
+  ⟨C.sys, C.del.heap, ⟨Ac, C.blk.bxi⟩, C.del.os, hU.ksb hk, C.toR2K.vsTy, C.sys.ly.ksw⟩
 
 namespace BootWit
 
@@ -48,7 +48,7 @@ theorem w1_s1aChain {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (Q
     vcc := VcCap.bootG (w1_caps P)
     sys := w1_sysL P
     sym := w1_symL P
-    blk := w1_bxi P
+    blk := (w1_bxi P).blk
     hc0 := P.w0.nc0
     ts := w1_tcbSlots P
     hks := w1H_ksOff P
