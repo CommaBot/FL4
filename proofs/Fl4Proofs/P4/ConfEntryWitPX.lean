@@ -111,7 +111,7 @@ theorem jReachU36I_w1h : JReachU36I (L := wL) JBoot.warI1 wAR ipiMR w1h σ1h.mac
 /-- The idle TCB's `FaultIP` register after the write is not the one before (`0 - 2 ≠ 0`). -/
 theorem idle_fip_ne : (setReg idleTcbV .faultIP (idleTcbV.tcbArch.tcbContext.userRegs .nextIP - 2)).tcbArch.tcbContext.userRegs
     .faultIP ≠ idleTcbV.tcbArch.tcbContext.userRegs .faultIP := by
-  simp [setReg, setRegUc, archTcbContextGet, archTcbContextSet, idleTcbV, initArchTcb]
+  simp [setReg, setRegUc, archTcbContextGet, archTcbContextSet, idleTcbV, initArchTcb, emptyContext] <;> decide
 
 theorem σ1h_ne : σ1h ≠ JBootQ.σ1 := fun h => by
   have e := congrArg (fun σ : State Unit => σ.kheap idT.bv) h
