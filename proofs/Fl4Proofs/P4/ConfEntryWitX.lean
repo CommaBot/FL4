@@ -111,8 +111,10 @@ theorem aagH_wf : aagH.PolicyWf := by
 
 theorem aagH_refl (a : Auth) : (ExL.hi, a, ExL.hi) ∈ aagH.policy := by simp [aagH, xwp_gD]
 
-/-- `PasRefined` for every state (all objects carry the one label). -/
-theorem aagH_refined {Z : Type} (σ : State Z) : PasRefined aagH σ where
+/-- `PasRefined` for every state without I/O-port caps (all objects carry the one label; `HasIoAbs ExL` puts ports on `lo`). -/
+theorem aagH_refined {Z : Type} (σ : State Z)
+    (hio : ∀ sl f l o, capsOfState σ sl ≠ some (.archObjectCap (.ioPortCap f l o)))
+    (hctl : ∀ sl, capsOfState σ sl ≠ some (.archObjectCap .ioPortControlCap)) : PasRefined aagH σ where
   wf := aagH_wf
   irqMap := fun _ => rfl
   domMap := fun _ _ _ => rfl
@@ -122,10 +124,21 @@ theorem aagH_refined {Z : Type} (σ : State Z) : PasRefined aagH σ where
   irqs := fun l a l' q => by
     cases q; exact aagH_refl _
   replyCapLabel := fun _ _ _ _ => rfl
-  recvReplyLabel := fun _ _ _ _ _ _ _ _ => rfl
+  recvReplyLabel := fun _ _ _ _ _ _ _ => rfl
   replyGrantLabel := fun _ _ _ _ _ => Set.mem_univ _
   io := fun l a l' q => by
-    cases q <;> exact aagH_refl _
+    cases q with
+    | port ptr f l o p h1 _ _ => exact absurd h1 (hio ptr f l o)
+    | ctl ptr p h1 => exact absurd h1 (hctl ptr)
+
+/-- The witness worlds hold no I/O-port cap (their caps are null, the root CNode cap, the thread cap and the SC cap). -/
+theorem σ1D_noIo : (∀ sl f l o, capsOfState σ1D sl ≠ some (.archObjectCap (.ioPortCap f l o))) ∧
+    (∀ sl, capsOfState σ1D sl ≠ some (.archObjectCap .ioPortControlCap)) := by
+  refine ⟨fun sl f l o h => ?_, fun sl h => ?_⟩
+  · have h' : SInvU.capAt JBootQ.σ1 sl = _ := h
+    rcases capAt1_cases' h' with e | e | e | e <;> cases e
+  · have h' : SInvU.capAt JBootQ.σ1 sl = _ := h
+    rcases capAt1_cases' h' with e | e | e | e <;> cases e
 
 /-! ## The conditional end-to-end theorem -/
 
