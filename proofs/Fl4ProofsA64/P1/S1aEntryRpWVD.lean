@@ -286,4 +286,240 @@ theorem endpoint.send_ipc.blockV {Rp Nt : Set U64}
       rw [ep_idle_val] at h1; rw [ep_send_val'] at h2
       rcases hst0 with e0 | e0 <;> rw [← hv] at e0 <;> contradiction
 
+variable (st) in
+/-- **The end post of a fault walk with the VCPU frame and `IrqN`** (`RpPost`: two transfers in a row). -/
+def RpPI (H : Heap) (Cs OS Vc : Set U64) (ia ie : Nat) (Ac : Set U64) (s0 s : S) : Prop :=
+  RpPost st H Cs OS Vc ia ie Ac s0 s ∧ VKeep st H.tcbs Vc s0 s ∧ IrqN st (L.ksb s) s
+
+section top
+variable {Pp Tb Hr Te Kt : Set U64} {Lv Re bits KLv : U64 → Nat} {n : U64}
+
+/-- **The chain with `DelIn` after an `RpPI` walk** (`S1aChain.ofRpPost`, `DelIn.ofCarry`). -/
+theorem S1aChainD.ofRpPI {s0 s : S}
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s0)
+    (P : RpPI st H Cs OS Vc ia ie Ac s0 s) :
+    ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s :=
+  let ⟨Ub', hs, c⟩ := D.ch.ofRpPost P.1
+  ⟨Ub', hs, ⟨c, DelIn.ofCarry D.I P.1.2.2.2.1 P.1.2.2.2.2.1 P.2.1 P.2.2⟩⟩
+
+end top
+
+set_option maxHeartbeats 8000000 in
+/-- **The fault IPC or the faulting thread's stop with `VKeep` and `IrqN`** (`handle_fault.rpw` over `send_ipc.recvV` / `blockV`). -/
+theorem faults.handle_fault.rpwv (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s0 s : S}
+    (a : A) (i : U64) (f : error.Fault)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s0 extra slot) (RV : RpWV st H Cs OS Vc ia ie Ac s0 s)
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0) (hks : HeapKsOff H (L.ksb s0)) (ir : IrqN st (L.ksb s) s)
+    (hc : CanBlock st H.tcbs Ac s i) (hrun : L.mem s (stA i) ≠ sched.TS_INACTIVE)
+    (hRV : RunVcpuInv st H.tcbs s) :
+    faults.handle_fault st ar s a i f ⦃ s' _ => RpPI st H Cs OS Vc ia ie Ac s0 s' ⦄ := by
+  have R := RV.1
+  have hSA := I.del.sca
+  have hTS := I.ts
+  have hvr := I.del.vr
+  have ht := hc.mem
+  have h0 := R.sys.ly.h0
+  have q0 := R.blk.1.choose_spec.choose_spec
+  have hT := q0.tcbs
+  have P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot :=
+    SysPlace.ofXfer Pz R.sys.sys.stz.1.1.mdbS R.xs R.ksb
+  have hx : slotIdx i layout.tcb.SLOT_FAULT_HANDLER ∈ OS :=
+    hTS i ht _ (by simp [layout.tcb.SLOT_FAULT_HANDLER])
+  have hs : obj.Tcb.slot i layout.tcb.SLOT_FAULT_HANDLER = ok (slotIdx i layout.tcb.SLOT_FAULT_HANDLER) := by
+    simp [obj.Tcb.slot, lift, slotIdx, layout.cte.SIZE]
+  have hty := (P.ty _ hx).capTy
+  unfold faults.handle_fault
+  rw [hs, bind_ok, capA_eq, bind_ok]
+  step with obj.Tcb.sc.spec as ⟨sci, esci⟩
+  unfold faults.send_fault_ipc
+  refine WP.spec_bind (Pₘ := fun r : Bool × S × A => RpPI st H Cs OS Vc ia ie Ac s0 r.2.1 ∧
+      (r.1 = false → r.2.1 = s)) ?_ ?_
+  swap
+  · rintro ⟨x, s2, a2⟩ ⟨h2, e2⟩
+    simp only [uncurry_apply_pair]
+    split
+    · exact (WP.spec_ok _).2 h2
+    rename_i hb
+    have e2' : s2 = s := e2 (by simpa using hb)
+    subst e2'
+    obtain ⟨⟨Q3, R3, q3⟩, hB3, hX3, hS3, hSg3⟩ := id R.blk
+    refine WP.spec_bind (WP.spec_and (sts_all s2 i _ Q3 R3 q3 hB3 hX3 hS3 hSg3 ht not_blocked_inactive inactive_ne
+      (Or.inr hc.nb) (hX3.noref (q3.tcbs i ht) hc.nrp (fun e => hc.nb (Or.inr (Or.inl e))))
+      ⟨fun c hc' p hp hm => absurd hm (q3.notQ ht hc.nq hc' hp), fun c hc' hm => absurd hm (q3.notR ht hc.nr hc'),
+        fun e => absurd e hc.na⟩)
+      (sched.set_thread_state.dmdT i sched.TS_INACTIVE R.blk h0 R.sym R.sys.vr ht hc.nrp)) ?_
+    rintro s4 ⟨⟨h4, hB4, hX4, hS4, hSg4, -, -⟩, d4⟩
+    have b4 : BK s4 := ⟨⟨Q3, R3, h4.congrX empty_congr⟩, hB4, hX4, hS4, hSg4⟩
+    have hpi : ∀ k, H i = some k → ¬ (ia ≤ i.val ∧ i.val < ie) → ∃ x ∈ OS, NamesA (capA st s x) i k := fun k hk hia => by
+      have e : H i = some .tcb := ht
+      rw [e] at hk; cases hk
+      exact R.sys.ln _ .tcb ht (LiveQ.tcb ht (Or.inl hrun)) hia
+    obtain ⟨Rk, kk⟩ := R.dmdK Pz.heap Pz.os hSA Pz.core0 hvr hks hpi d4 b4
+    exact (WP.spec_ok _).2 ⟨Rk.post, RV.2.trans (VKeep.dmdS I RV.2 R.blk d4), IrqN.ofK I R.ksb d4.w.1 ir kk⟩
+  split
+  all_goals first | exact (WP.spec_ok _).2 ⟨⟨R.post, RV.2, ir⟩, fun _ => rfl⟩ | skip
+  rename_i p b x y g gr hcx
+  have hpH : H p = some .ep := by
+    have := hty.1.1.1 p b x y g gr
+    rw [hcx] at this; exact this rfl
+  refine WP.spec_bind (spec_eq' (WP.spec_and (WP.spec_and (WP.spec_and
+    (faults.set_fault.blk (U := ∅) s i f R.blk ht (fun b hb => absurd hb (Set.notMem_empty b)) hc)
+    (faults.set_fault.rv s i f hT ht)) (faults.set_fault.fw s i f hT ht)) (faults.set_fault.sc s i f hT ht))) ?_
+  rintro s1 ⟨-, ⟨⟨⟨b1, -, hc1⟩, rv1⟩, w1⟩, sc1⟩
+  have d0 := DMD.ofFld 0#u64 R.blk h0 R.sym R.sys.vr w1
+  obtain ⟨R1, k1⟩ := R.dmdK (p := 0#u64) Pz.heap Pz.os hSA Pz.core0 hvr hks
+    (fun k hk => by rw [h0] at hk; cases hk) d0 b1
+  have vk1 : VKeep st H.tcbs Vc s0 s1 := RV.2.trans (VKeep.dmdS I RV.2 R.blk d0)
+  have ir1 : IrqN st (L.ksb s1) s1 := IrqN.ofK I R.ksb d0.w.1 ir k1
+  have I1 := DelIn.ofCarry I R1.xc R1.xv vk1 ir1
+  have P1 : SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot :=
+    SysPlace.ofXfer Pz R1.sys.sys.stz.1.1.mdbS R1.xs R1.ksb
+  have hp : ∀ k, H p = some k → ∃ z ∈ OS, NamesA (capA st s1 z) p k := fun k hk => by
+    rw [hpH] at hk; cases hk
+    exact ⟨_, hx, by rw [k1.capA hx, hcx]; exact names_ep⟩
+  have hr1 : L.mem s1 (stA i) ≠ sched.TS_INACTIVE := by rw [(rv1 i ht).1]; exact hrun
+  have hRV1 : RunVcpuInv st H.tcbs s1 := hRV.rvSt rv1
+  have hks1 : HeapKsOff H (L.ksb s1) := by rw [R1.ksb]; exact hks
+  have hvr1 : VrOK H.omega H.frame H.scs H.scBits OS Vc Uq (L.ksb s1) Pt := by rw [R1.ksb]; exact hvr
+  have hdon : (sci != 0#u64) = true → L.mem s1 (scA i) ≠ 0#u64 := fun e => by
+    rw [sc1, ← esci]; simpa using e
+  by_cases hst1 : L.epState s1 p = 2#u64
+  · refine WP.spec_bind (endpoint.send_ipc.recvV hA a true false b g
+      gr (sci != 0#u64) i p P1 b1 hSA hTS R1.sys R1.sym hpH hst1 hp hc1 hr1 hdon hRV1 I1 hks1 ir1) fun r hh => ?_
+    obtain ⟨s2, a2⟩ := r
+    simp only [WP.uncurry'_pair] at hh
+    have carry := hh.2.2.2
+    exact (WP.spec_ok _).2 ⟨⟨⟨hh.1, hh.2.1, hh.2.2.1, R1.xc.trans carry.1, R1.xv.trans carry.2.1, s1, R1.xs,
+      R1.xv, carry.2.2.1, carry.2.1⟩, vk1.trans carry.2.2.2.1, carry.2.2.2.2⟩, fun e => by cases e⟩
+  · obtain ⟨⟨Q2, R2, q2⟩, -⟩ := id b1
+    have hst0 : L.epState s1 p = 0#u64 ∨ L.epState s1 p = 1#u64 := by
+      rcases ep_state3 q2 hpH with e0 | e0 | e0
+      · exact Or.inl e0
+      · exact Or.inr e0
+      · exact absurd e0 hst1
+    refine WP.spec_bind (endpoint.send_ipc.blockV a true false b g gr
+      (sci != 0#u64) i p P1 b1 hSA R1.sys R1.sym hpH hst0 hp (fun _ => hc1) hr1 I1 hks1 ir1) fun r hh => ?_
+    obtain ⟨s2, a2⟩ := r
+    simp only [WP.uncurry'_pair] at hh
+    have carry := hh.2.2.2
+    exact (WP.spec_ok _).2 ⟨⟨⟨hh.1, hh.2.1, hh.2.2.1, R1.xc.trans carry.1, R1.xv.trans carry.2.1, s1, R1.xs,
+      R1.xv, Or.inl fun z hz => carry.2.2.1.capA hz, carry.2.1⟩, vk1.trans carry.2.2.2.1, carry.2.2.2.2⟩, fun e => by cases e⟩
+
+
+
+set_option maxHeartbeats 8000000 in
+/-- **The timeout fault IPC with `VKeep` and `IrqN`** (`handle_timeout.rpw` over `send_ipc.recvV` / `blockV`). -/
+theorem faults.handle_timeout.rpwv (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s0 s : S}
+    (a : A) (i : U64) (f : error.Fault)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s0 extra slot) (RV : RpWV st H Cs OS Vc ia ie Ac s0 s)
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0) (hks : HeapKsOff H (L.ksb s0)) (ir : IrqN st (L.ksb s) s)
+    (hc : CanBlock st H.tcbs Ac s i) (hrun : L.mem s (stA i) ≠ sched.TS_INACTIVE)
+    (hRV : RunVcpuInv st H.tcbs s) :
+    faults.handle_timeout st ar s a i f ⦃ s' _ => RpPI st H Cs OS Vc ia ie Ac s0 s' ⦄ := by
+  have R := RV.1
+  have hSA := I.del.sca
+  have hTS := I.ts
+  have hvr := I.del.vr
+  have ht := hc.mem
+  have h0 := R.sys.ly.h0
+  have q0 := R.blk.1.choose_spec.choose_spec
+  have hT := q0.tcbs
+  have P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot :=
+    SysPlace.ofXfer Pz R.sys.sys.stz.1.1.mdbS R.xs R.ksb
+  have hx : slotIdx i layout.tcb.SLOT_TIMEOUT_HANDLER ∈ OS :=
+    hTS i ht _ (by simp [layout.tcb.SLOT_TIMEOUT_HANDLER])
+  have hs : obj.Tcb.slot i layout.tcb.SLOT_TIMEOUT_HANDLER = ok (slotIdx i layout.tcb.SLOT_TIMEOUT_HANDLER) := by
+    simp [obj.Tcb.slot, lift, slotIdx, layout.cte.SIZE]
+  have hty := (P.ty _ hx).capTy
+  unfold faults.handle_timeout
+  rw [hs, bind_ok, capA_eq, bind_ok]
+  unfold faults.send_fault_ipc
+  refine WP.spec_bind (Pₘ := fun r : Bool × S × A => RpPI st H Cs OS Vc ia ie Ac s0 r.2.1) ?_ ?_
+  swap
+  · rintro ⟨x, s2, a2⟩ h2
+    exact (WP.spec_ok _).2 h2
+  split
+  all_goals first | exact (WP.spec_ok _).2 ⟨R.post, RV.2, ir⟩ | skip
+  rename_i p b x y g gr hcx
+  have hpH : H p = some .ep := by
+    have := hty.1.1.1 p b x y g gr
+    rw [hcx] at this; exact this rfl
+  refine WP.spec_bind (spec_eq' (WP.spec_and (WP.spec_and
+    (faults.set_fault.blk (U := ∅) s i f R.blk ht (fun b hb => absurd hb (Set.notMem_empty b)) hc)
+    (faults.set_fault.rv s i f hT ht)) (faults.set_fault.fw s i f hT ht))) ?_
+  rintro s1 ⟨-, ⟨⟨b1, -, hc1⟩, rv1⟩, w1⟩
+  have d0 := DMD.ofFld 0#u64 R.blk h0 R.sym R.sys.vr w1
+  obtain ⟨R1, k1⟩ := R.dmdK (p := 0#u64) Pz.heap Pz.os hSA Pz.core0 hvr hks
+    (fun k hk => by rw [h0] at hk; cases hk) d0 b1
+  have vk1 : VKeep st H.tcbs Vc s0 s1 := RV.2.trans (VKeep.dmdS I RV.2 R.blk d0)
+  have ir1 : IrqN st (L.ksb s1) s1 := IrqN.ofK I R.ksb d0.w.1 ir k1
+  have I1 := DelIn.ofCarry I R1.xc R1.xv vk1 ir1
+  have P1 : SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot :=
+    SysPlace.ofXfer Pz R1.sys.sys.stz.1.1.mdbS R1.xs R1.ksb
+  have hp : ∀ k, H p = some k → ∃ z ∈ OS, NamesA (capA st s1 z) p k := fun k hk => by
+    rw [hpH] at hk; cases hk
+    exact ⟨_, hx, by rw [k1.capA hx, hcx]; exact names_ep⟩
+  have hr1 : L.mem s1 (stA i) ≠ sched.TS_INACTIVE := by rw [(rv1 i ht).1]; exact hrun
+  have hRV1 : RunVcpuInv st H.tcbs s1 := hRV.rvSt rv1
+  have hks1 : HeapKsOff H (L.ksb s1) := by rw [R1.ksb]; exact hks
+  have hvr1 : VrOK H.omega H.frame H.scs H.scBits OS Vc Uq (L.ksb s1) Pt := by rw [R1.ksb]; exact hvr
+  by_cases hst1 : L.epState s1 p = 2#u64
+  · refine WP.spec_bind (endpoint.send_ipc.recvV hA a true false b g
+      gr false i p P1 b1 hSA hTS R1.sys R1.sym hpH hst1 hp hc1 hr1 (fun e => by cases e) hRV1 I1 hks1 ir1) fun r hh => ?_
+    obtain ⟨s2, a2⟩ := r
+    simp only [WP.uncurry'_pair] at hh
+    have carry := hh.2.2.2
+    exact (WP.spec_ok _).2 ⟨⟨hh.1, hh.2.1, hh.2.2.1, R1.xc.trans carry.1, R1.xv.trans carry.2.1, s1, R1.xs,
+      R1.xv, carry.2.2.1, carry.2.1⟩, vk1.trans carry.2.2.2.1, carry.2.2.2.2⟩
+  · obtain ⟨⟨Q2, R2, q2⟩, -⟩ := id b1
+    have hst0 : L.epState s1 p = 0#u64 ∨ L.epState s1 p = 1#u64 := by
+      rcases ep_state3 q2 hpH with e0 | e0 | e0
+      · exact Or.inl e0
+      · exact Or.inr e0
+      · exact absurd e0 hst1
+    refine WP.spec_bind (endpoint.send_ipc.blockV a true false b g gr
+      false i p P1 b1 hSA R1.sys R1.sym hpH hst0 hp (fun _ => hc1) hr1 I1 hks1 ir1) fun r hh => ?_
+    obtain ⟨s2, a2⟩ := r
+    simp only [WP.uncurry'_pair] at hh
+    have carry := hh.2.2.2
+    exact (WP.spec_ok _).2 ⟨⟨hh.1, hh.2.1, hh.2.2.1, R1.xc.trans carry.1, R1.xv.trans carry.2.1, s1, R1.xs,
+      R1.xv, Or.inl fun z hz => carry.2.2.1.capA hz, carry.2.1⟩, vk1.trans carry.2.2.2.1, carry.2.2.2.2⟩
+
+
+
+section top
+variable {Pp Tb Hr Te Kt : Set U64} {Lv Re bits KLv : U64 → Nat} {n : U64}
+
+set_option maxHeartbeats 8000000 in
+/-- **`handle_fault` maps a chain state with `DelIn` to one** (`handle_fault.rpwv`, `S1aChainD.ofRpPI`). -/
+theorem faults.handle_fault.chainD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {s : S} (a : A) (i : U64) (f : error.Fault)
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hc : CanBlock st H.tcbs Ac s i) (hrun : L.mem s (stA i) ≠ sched.TS_INACTIVE) (hRV : RunVcpuInv st H.tcbs s) :
+    faults.handle_fault st ar s a i f ⦃ s' _ => ∃ Ub', Ub' ⊆ Ub ∧
+      S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s' ⦄ :=
+  WP.spec_mono (faults.handle_fault.rpwv hA a i f Pz (RpWV.start D.ch.sys D.ch.sym D.ch.blk) D.I D.ch.hks D.I.irq
+    hc hrun hRV) fun r P => by
+      obtain ⟨s', a'⟩ := r
+      simp only [WP.uncurry'_pair] at P ⊢
+      exact D.ofRpPI P
+
+set_option maxHeartbeats 8000000 in
+/-- **`handle_timeout` maps a chain state with `DelIn` to one** (`handle_timeout.rpwv`, `S1aChainD.ofRpPI`). -/
+theorem faults.handle_timeout.chainD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {s : S} (a : A) (i : U64) (f : error.Fault)
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hc : CanBlock st H.tcbs Ac s i) (hrun : L.mem s (stA i) ≠ sched.TS_INACTIVE) (hRV : RunVcpuInv st H.tcbs s) :
+    faults.handle_timeout st ar s a i f ⦃ s' _ => ∃ Ub', Ub' ⊆ Ub ∧
+      S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s' ⦄ :=
+  WP.spec_mono (faults.handle_timeout.rpwv hA a i f Pz (RpWV.start D.ch.sys D.ch.sym D.ch.blk) D.I D.ch.hks D.I.irq
+    hc hrun hRV) fun r P => by
+      obtain ⟨s', a'⟩ := r
+      simp only [WP.uncurry'_pair] at P ⊢
+      exact D.ofRpPI P
+
+end top
+
 end Fl4ProofsA64.P1.W7.R.ST
