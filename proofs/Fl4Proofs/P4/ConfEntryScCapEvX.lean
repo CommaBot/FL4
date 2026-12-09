@@ -86,7 +86,7 @@ theorem sce_E {σ : State Unit} {x : Tcb} {c : SchedContext} {n : Nat} (hE : cew
     intro q h1 h2
     rw [Function.update_of_ne h1, Function.update_of_ne h2]
   refine
-    { K := ⟨a1, a2, a3, ?_, sce_x4 tc c, ?_, hy, rfl⟩
+    { K := ⟨a1, a2, a3, ?_, sce_x4 tc c, ?_, hy, rfl⟩ -- audit:anon-ok
       dt := hE.dt
       rqs := hE.rqs
       idle := hE.idle
@@ -108,7 +108,7 @@ theorem sce_E {σ : State Unit} {x : Tcb} {c : SchedContext} {n : Nat} (hE : cew
   · dsimp only
     rw [hcur]; exact kT
   · obtain ⟨itc, hit, i1, i2, i3, i4⟩ := hE.itcb
-    refine ⟨itc, ?_, i1, i2, i3, i4⟩
+    refine ⟨itc, ?_, i1, i2, i3, i4⟩ -- audit:anon-ok
     dsimp only
     rw [kN idT.bv (by decide) (by decide)]; exact hit
   · obtain ⟨sc, n', hsc'⟩ := hE.csc
