@@ -63,7 +63,8 @@ theorem epc_deriveCap (slot : CslotPtr) (cap : Cap) (h : ¬ IsExtCap cap) :
     HE (fun c => ¬ IsExtCap c) (deriveCap (Z := Unit) slot cap) := by
   cases cap with
   | archObjectCap c =>
-    unfold deriveCap archDeriveCap
+    show HE _ (archDeriveCap c)
+    unfold archDeriveCap
     split <;> first | refine HE.throw _ | (refine HE.pure ?_; simp [IsExtCap]; done) | (exfalso; apply h; simp [IsExtCap])
   | untypedCap a b c d =>
     unfold deriveCap
@@ -115,6 +116,21 @@ theorem epc_fl4InvokeCnode (i : CnodeInvocation) (h : epc_CnodeOk i) : PresE NeR
     exact PresE.lift PI.pres
 
 /-! ## IRQ and Domain invocations -/
+
+theorem epc_vcpuFlush : PresR NeR (vcpuFlush (Z := Unit)) := by
+  intro σ r hr hN
+  unfold vcpuFlush at hr
+  obtain ⟨y, hy, hr⟩ := hr
+  have e : y = (σ.archState.armCurrentVcpu, σ) := hy
+  subst e
+  rw [hN.2] at hr
+  have hr' : r = ((), σ) := by
+    unfold NonDet.when at hr
+    rw [if_neg (by simp)] at hr
+    exact hr
+  rw [hr']; exact hN
+
+instance : PI NeR (vcpuFlush (Z := Unit)) := ⟨epc_vcpuFlush⟩
 
 instance : NotExtC (.irqHandlerCap irq) := ⟨fun h => h⟩
 instance : NotExtC (.archObjectCap (.sgiSignalCap irq tg)) := ⟨fun h => h⟩
