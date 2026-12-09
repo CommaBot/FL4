@@ -164,14 +164,13 @@ theorem ept_fl4InvokeTcb (i : TcbInvocation) (h : ept_TcbOk i) : PresE NeR (fl4I
   | readRegisters a b c d => simp only [fl4InvokeTcb, invokeTcb]; pie
   | copyRegisters a b c d e f g => simp only [fl4InvokeTcb, invokeTcb]; pie
   | writeRegisters a b c d => simp only [fl4InvokeTcb, invokeTcb]; pie
-  | notificationControl a b =>
-    show PresE NeR (invokeTcb (.notificationControl a b))
-    simp only [invokeTcb]; pie
+  | notificationControl a b => cases b <;> (simp only [fl4InvokeTcb, invokeTcb]; pie)
   | setTLSBase a b => simp only [fl4InvokeTcb, invokeTcb]; pie
   | setFlags a b c => simp only [fl4InvokeTcb, invokeTcb]; pie
 
 /-! ## SchedContext and SchedControl invocations -/
 
+instance (sc : ObjRef) (u : Time) : PI NeR (handleOverrun (Z := Unit) sc u) := ⟨by unfold handleOverrun; pi⟩
 instance (sc : ObjRef) (m : Nat) (b p : Ticks) : PI NeR (refillNew (Z := Unit) sc m b p) :=
   ⟨by unfold refillNew; pi⟩
 instance (sc : ObjRef) (p b : Ticks) (m : Nat) : PI NeR (refillUpdate (Z := Unit) sc p b m) :=
