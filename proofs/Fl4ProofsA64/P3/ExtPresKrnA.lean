@@ -10,6 +10,7 @@ Named premises: none beyond `NE σ`. No [J] / [P] / [W]. New module.
 import Fl4ProofsA64.P3.ExtPresVmA
 import Fl4ProofsA64.P3.ExtPresCapA
 import Fl4ProofsA64.P3.ExtPresTcbA
+import Fl4ProofsA64.P3.ExtPresWit2A
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Sched
@@ -61,6 +62,33 @@ theorem epk_event_other (rep : Bool) (ev : Event) (h : ∀ c, ev ≠ .syscallEve
   | interrupt => unfold fl4HandleEvent; epie
   | vmFaultEvent f => unfold fl4HandleEvent; epie
   | hypervisorEvent f => unfold fl4HandleEvent; epie
+
+/-- `fl4CallKernel` on an event that is not a syscall: the handler (with its preemption tail), the scheduler and the
+activation each keep `NE`. -/
+theorem epk_callKernel_other (limit : Nat) (timer : State Unit → Fl4TimerView) (rep : Bool) (ev : Event)
+    (h : ∀ c, ev ≠ .syscallEvent c) : PresR NeR (fl4CallKernel (Z := Unit) limit timer rep ev) := by
+  unfold fl4CallKernel
+  refine PresR.bind (epv_PresE_handleE (epk_event_other rep ev h) (fun _ => PresE.lift PI.pres)) (fun _ => ?_)
+  pi
+
+/-- **No thread of an `NE` state runs a guest**: a guest exit (`fl4CallKernelRunExit`) cannot occur. -/
+theorem epk_runExit_vac {σ : State Unit} (hN : NE σ)
+    (hrun : ∃ tcb, σ.kheap σ.curThread = some (.tcb tcb) ∧ tcb.tcbState = .ext .runningVM) : False := by
+  obtain ⟨tcb, h1, h2⟩ := hrun
+  exact ((hN.1 _ _ h1).2.2.2 tcb rfl).2.2 h2
+
+/-- The kernel-entry bodies other than a syscall and a guest exit. -/
+theorem epk_kOp_other (ev : KEventA) (h1 : ∀ n r c, ev ≠ .syscall n r c) (h2 : ∀ e op, ev ≠ .guest e op)
+    (hs : ∀ irq s, ev = .interrupt irq s → PresR NeR s) : PresR NeR (kOpA ev) := by
+  cases ev with
+  | syscall n r c => exact absurd rfl (h1 n r c)
+  | userException n c => unfold kOpA; pi
+  | vmFault a e => unfold kOpA; pi
+  | interrupt irq s =>
+    haveI : PI NeR s := ⟨hs irq s rfl⟩
+    unfold kOpA; pi
+  | guest e op => exact absurd rfl (h2 e op)
+  | unknownSyscall n f => unfold kOpA; pi
 
 end
 
