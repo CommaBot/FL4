@@ -188,6 +188,41 @@ theorem epf_lookupPhase_gate (thread : ObjRef) (cptr : CapRef) (info : MessageIn
   obtain ⟨h1, h2⟩ := epf_lookupPhase_K thread cptr info σ x hx
   exact ⟨fun tcb h => hG tcb (by rw [h1, h2] at h; exact h), h2⟩
 
+/-- **`hMr`**: the decode's `args[0]` is the first message register of the current thread, so the gate carries. -/
+theorem epf_getMrs_arg0 {t : ObjRef} {buf : Option ObjRef} {info : MessageInfo} {σ : State Unit}
+    {y : List Message × State Unit} (hG : epk_Gate σ) (ht : t = σ.curThread)
+    (h : y ∈ (getMrs (Z := Unit) t buf info σ).1) :
+    ∀ a, y.1[0]? = some a → dataToNat a ∉ ({0, 12, 13, 14} : Set Nat) := by
+  rcases buf with _ | pptr
+  all_goals
+    unfold getMrs threadGet at h
+    obtain ⟨⟨c1, s1⟩, hy1, h⟩ := h
+    obtain ⟨z, hz, hz2⟩ := hy1
+    obtain ⟨hg, e1⟩ := epf_getTcb_mem hz
+    have ec : (c1, s1) = ((archTcbGetRegisters ∘ Tcb.tcbArch) z.1, z.2) := hz2
+    try dsimp only at h
+    obtain ⟨⟨c2, s2⟩, hy2, h⟩ := h
+    have ec2 : (c2, s2) = (List.map c1 msg_registers, s1) := hy2
+    try dsimp only at h
+    obtain ⟨⟨b, s3⟩, hy3, h⟩ := h
+    try dsimp only at h
+    have e : y = (((c2 ++ b).take (unat info.miLength)), s3) := h
+    injection ec with ec1 _
+    injection ec2 with ec21 _
+    have h0 := hG z.1 (by rw [← ht]; exact getTcb_kheapA hg)
+    intro a ha
+    rw [e] at ha
+    simp only [] at ha
+    subst ec21
+    cases hn : unat info.miLength with
+    | zero => simp [hn] at ha
+    | succ k =>
+      have : a = c1 (msgRegisters.getD 0 .x0) := by
+        simp [hn, msg_registers, msgRegisters, Register.x2ToX5, List.getElem?_take] at ha
+        exact ha.symm
+      rw [this, ec1]
+      exact h0
+
 end
 
 end Fl4ProofsA64.P3.Sched
