@@ -109,7 +109,7 @@ theorem vcpu_check_liveA {Z : XSetsA} {m : McState} {κ : U64 → U64}
     (vm : x.tcbState = .ext .runningVM) (live : L.mem s (runVcpuA t) ≠ 0#u64)
     (N : FinishNotificationA (st := st) s σ t x) (Post : S × A → State Unit → Prop)
     (keep : Post (s, a) σ)
-    (complete : ∀ n ntfn badge s', L.mem s (boundA t) = n →
+    (complete : ∀ n ntfn badge s', n ≠ 0#u64 → L.mem s (boundA t) = n →
       σ.kheap (specPtr n) = some (.notification ntfn) → ntfn.ntfnObj = .activeNtfn badge.bv →
       obj.Ntfn.set_state st n s obj.NTFN_IDLE = ok s' →
       S4FinishHookA (st := st) ar s' a (updKSc σ (specPtr n) (.notification {ntfn with ntfnObj := .idleNtfn}))
@@ -153,7 +153,7 @@ theorem vcpu_check_liveA {Z : XSetsA} {m : McState} {κ : U64 → U64}
       let badge := L.mem s (ntfnBdA n)
       have setIdle := eq_of_spec_fd (obj.Ntfn.set_state.val (st := st) s n obj.NTFN_IDLE)
       rw [setIdle, bind_ok]
-      refine WP.spec_mono (complete n ntfn badge _ rfl hn (state.trans (congrArg Ntfn.activeNtfn view.2.symm)) setIdle) ?_
+      refine WP.spec_mono (complete n ntfn badge _ unbound rfl hn (state.trans (congrArg Ntfn.activeNtfn view.2.symm)) setIdle) ?_
       rintro r ⟨τ, hτ, post⟩
       refine ⟨τ, ?_, post⟩
       rw [spec, state]
@@ -246,7 +246,7 @@ structure FinishVcpuReadyA (Z : XSetsA) (m : McState) (κ : U64 → U64)
   notification : L.mem s (runVcpuA (L.curW s)) ≠ 0#u64 → FinishNotificationA (st := st) s σ (L.curW s) x
   /-- [J] The S4 hook is used only after the active notification is consumed. -/
   complete : L.mem s (runVcpuA (L.curW s)) ≠ 0#u64 →
-    ∀ n ntfn badge s', L.mem s (boundA (L.curW s)) = n →
+    ∀ n ntfn badge s', n ≠ 0#u64 → L.mem s (boundA (L.curW s)) = n →
       σ.kheap (specPtr n) = some (.notification ntfn) → ntfn.ntfnObj = .activeNtfn badge.bv →
       obj.Ntfn.set_state st n s obj.NTFN_IDLE = ok s' →
       S4FinishHookA (st := st) ar s' a (updKSc σ (specPtr n) (.notification {ntfn with ntfnObj := .idleNtfn}))

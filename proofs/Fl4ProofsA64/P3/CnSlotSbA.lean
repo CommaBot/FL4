@@ -53,4 +53,16 @@ theorem cnSlot_ne_fhA {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {sl : Csl
   rw [← ea]
   exact cnSlot_ne_tcbSlotA hP e1 hc ht (i := 3) (by unfold tcbSlotsA; omega)
 
+/-- **A CNode slot of `th` is no TCB's timeout-handler slot.** -/
+theorem cnSlot_ne_tmoA {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb) {sl : CslotPtr} {p : U64}
+    (e1 : sl.1 = specPtr p) (hc : th p = some (.cnode sl.2.length)) {t : U64} (ht : th t = some .tcb) :
+    slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER ≠ cslotAddrA sl := by
+  have ea : cslotAddrA (specPtr t, tcbCnodeIndex 4) =
+      slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER := by
+    unfold cslotAddrA
+    rw [ofBl_tcbIdx 4 (by omega)]
+    exact (slotIdx_tmoA t).symm
+  rw [← ea]
+  exact cnSlot_ne_tcbSlotA hP e1 hc ht (i := 4) (by unfold tcbSlotsA; omega)
+
 end Fl4ProofsA64.P3

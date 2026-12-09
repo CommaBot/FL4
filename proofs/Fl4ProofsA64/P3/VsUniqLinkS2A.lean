@@ -178,10 +178,10 @@ theorem VsUniqA.of_linkS2 (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (E : ExtV
       · exact hS1f _ _ h
   out y hy ptr' asid' va' hc := by
     have hc0 : capAtA mem y = .PageTable ptr' false asid' va' := by rw [← hcap y hy]; exact hc
-    intro h
+    refine ⟨(U.out y hy ptr' asid' va' hc0).1, fun h => ?_⟩
     rcases Set.mem_insert_iff.1 h with e | e
     · exact hOutU y hy asid' va' (e ▸ hc0)
-    · exact U.out y hy ptr' asid' va' hc0 e
+    · exact (U.out y hy ptr' asid' va' hc0).2 e
   inj2 w1 w2 h1 h2 v1 v2 hd hT := by
     have hxal := E.xal
     have e1 := S2EntryA.of_link2 (n := n) E hxal hptr hmE hP hdn hz h1
