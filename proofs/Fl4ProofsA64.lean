@@ -3339,3 +3339,7 @@ import Fl4ProofsA64.P1.S1aCTcbCrE
 import Fl4ProofsA64.P1.S1aKsbUnkA
 import Fl4ProofsA64.P1.S1aKsbWire2
 import Fl4ProofsA64.P1.S1aKsbUnkB
+import Fl4ProofsA64.P1.S1aKXD
+import Fl4ProofsA64.P1.S1aKXInv
+import Fl4ProofsA64.P1.S1aKXTop
+import Fl4ProofsA64.P1.S1aCInV
