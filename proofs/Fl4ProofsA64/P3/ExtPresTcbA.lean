@@ -170,6 +170,28 @@ theorem ept_fl4InvokeTcb (i : TcbInvocation) (h : ept_TcbOk i) : PresE NeR (fl4I
   | setTLSBase a b => simp only [fl4InvokeTcb, invokeTcb]; pie
   | setFlags a b c => simp only [fl4InvokeTcb, invokeTcb]; pie
 
+/-! ## SchedContext and SchedControl invocations -/
+
+instance (sc : ObjRef) (m : Nat) (b p : Ticks) : PI NeR (refillNew (Z := Unit) sc m b p) :=
+  ⟨by unfold refillNew; pi⟩
+instance (sc : ObjRef) (p b : Ticks) (m : Nat) : PI NeR (refillUpdate (Z := Unit) sc p b m) :=
+  ⟨by unfold refillUpdate; pi⟩
+instance : PI NeR (commitTime (Z := Unit)) := ⟨by unfold commitTime; pi⟩
+
+theorem ept_invokeSchedContext (iv : SchedContextInvocation) : PresR NeR (invokeSchedContext (Z := Unit) iv) := by
+  cases iv with
+  | invokeSchedContextConsumed sc => simp only [invokeSchedContext]; pi
+  | invokeSchedContextBind sc cap => cases cap <;> simp only [invokeSchedContext] <;> pi
+  | invokeSchedContextUnbindObject sc cap => cases cap <;> simp only [invokeSchedContext] <;> pi
+  | invokeSchedContextUnbind sc => simp only [invokeSchedContext]; pi
+  | invokeSchedContextYieldTo sc => simp only [invokeSchedContext]; pi
+
+theorem ept_invokeSchedControl (iv : SchedControlInvocation) :
+    PresR NeR (invokeSchedControlConfigureFlags (Z := Unit) iv) := by
+  cases iv with
+  | invokeSchedControlConfigureFlags sc b p m badge flag =>
+    simp only [invokeSchedControlConfigureFlags]; pi
+
 end
 
 end Fl4ProofsA64.P3.Sched
