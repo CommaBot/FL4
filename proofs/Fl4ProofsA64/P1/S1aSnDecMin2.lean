@@ -49,8 +49,7 @@ theorem SnDecFull.toMinX {G X} {s : S} {cptr : U64} (h : SnDecFull st G X H Cs O
     SnDecMinX st G X H Ac s cptr := by
   intro r1 cap buf info e er ec ei eb ee
   obtain ⟨g, d, -, x⟩ := h r1 cap buf info e er ec ei eb ee
-  exact ⟨g, { csc := d.csc, extra := d.extra, run := d.run, act := d.act, hcsc := d.hcsc,
-              cb := d.cb, rv := d.rv, nvm := d.nvm }, x⟩
+  exact ⟨g, DecRest.ofPre d, x⟩
 
 theorem SnDecMinX.toFull {G X} {s : S} {cptr : U64}
     (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
@@ -58,10 +57,9 @@ theorem SnDecMinX.toFull {G X} {s : S} {cptr : U64}
     (h : SnDecMinX st G X H Ac s cptr) : SnDecFull st G X H Cs OS U Ac s cptr := by
   intro r1 cap buf info e er ec ei eb ee
   obtain ⟨g, d, x⟩ := h r1 cap buf info e er ec ei eb ee
-  refine And.intro g (And.intro ?_ (And.intro (SysPlace.ofLookups Pz Pz.ty D.ch.sys D.ch.ts d.cb.mem er ee) x))
-  exact { bxi := BlkOK.bxi D.ch.blk, csc := d.csc,
-          cap := CapOK.ofSlot (SysPlace.ofLookups Pz Pz.ty D.ch.sys D.ch.ts d.cb.mem er ee).src Pz.ty D.ch.sys D.ch.blk ec, extra := d.extra, run := d.run, act := d.act,
-          hcsc := d.hcsc, cb := d.cb, user := hU, rv := d.rv, nvm := d.nvm }
+  have pl := SysPlace.ofLookups Pz Pz.ty D.ch.sys D.ch.ts (BlkOK.curMem D.ch.blk) er ee
+  exact And.intro g (And.intro (DecRest.toPre D.ch.blk hU (CapOK.ofSlot pl.src Pz.ty D.ch.sys D.ch.blk ec) d)
+    (And.intro pl x))
 
 /-- **No tail fact** (G2, K). -/
 def XnoneG (_ : S) (_ : capability.Cap) (_ : U64) : Prop := True
