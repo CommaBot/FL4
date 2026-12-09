@@ -142,24 +142,24 @@ theorem σ1_capsOfState {sl : CslotPtr} {c : Cap} (h : capsOfState σ1D sl = som
   | none => rw [hp] at h; cases h
   | some ko =>
     rw [hp] at h
-    have h' : capOf ko i = some c := h
+    have h' : Fl4Spec.capOf ko i = some c := h
     rcases kh1_objs hp with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | e | e | e | e | e | e <;> subst e
     · exact capAt1_cases' (sl := (p, i)) (by unfold SInvU.capAt; rw [σ1_kheap, hp]; exact h')
-    · simp [capOf] at h'
+    · simp [Fl4Spec.capOf] at h'
     · exact capAt1_cases' (sl := (p, i)) (by
         unfold SInvU.capAt; rw [σ1_kheap, hp]; simp only [SInvU.capView, if_pos rootCs_wf]; exact h')
     · exact capAt1_cases' (sl := (p, i)) (by unfold SInvU.capAt; rw [σ1_kheap, hp]; exact h')
-    · simp [capOf] at h'
-    · left; simp [capOf, emptyCnode] at h'; exact h'.2.symm
-    · simp [capOf] at h'
-    · simp [capOf] at h'
-    · simp [capOf] at h'
+    · simp [Fl4Spec.capOf] at h'
+    · left; simp [Fl4Spec.capOf, emptyCnode] at h'; exact h'.2.symm
+    · simp [Fl4Spec.capOf] at h'
+    · simp [Fl4Spec.capOf] at h'
+    · simp [Fl4Spec.capOf] at h'
 
 /-- The witness worlds hold no I/O-port cap. -/
 theorem σ1D_noIo : (∀ sl f l o, capsOfState σ1D sl ≠ some (.archObjectCap (.ioPortCap f l o))) ∧
     (∀ sl, capsOfState σ1D sl ≠ some (.archObjectCap .ioPortControlCap)) :=
-  ⟨fun sl f l o h => by rcases σ1_capsOfState h with e | e | e | e <;> cases e,
-   fun sl h => by rcases σ1_capsOfState h with e | e | e | e <;> cases e⟩
+  ⟨fun sl f l o h => (by rcases σ1_capsOfState h with e | e | e | e <;> cases e),
+   fun sl h => (by rcases σ1_capsOfState h with e | e | e | e <;> cases e)⟩
 
 /-! ## The conditional end-to-end theorem -/
 
