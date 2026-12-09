@@ -1,15 +1,23 @@
 /-
 P4 (DESIGN.md §9), confidentiality **W10-S2, AArch64: the Rust-level two-run witness pair** (`ConfEntryBridgeA` at the interrupt witness).
 
-The pair differs in the idle scheduling context's budget `mt` (`idleScObjA now mt`; the Rust word `scW IB 0 now mt 104` at `IB + 4200`), an object
-of the bystander label under the policy `wsAag σ₁ c`: `witS` and `witS'` are **different Rust stores**, `witISA mt` and `witISA mt'` different
-spec states, equal on everything the subject can read.
+The pair differs in the idle scheduling context's budget `mt` (`idleScObjA now mt`; the Rust word `scW IB 0 now mt 104` at `IB + 4200`):
+`witS … mt` and `witS … mt'` are **different Rust stores** (`witPair_rust_ne`), `witISA mt` and `witISA mt'` different spec states.
 
-* `witPair_rust_ne`: `witS … mt … ≠ witS … mt' …` for `mt ≠ mt'`.
-* `witISA_kheap`: the two spec heaps differ at `idleScPtr` only.
-* the bystander fact (`¬ WitC`) and `PasRefined` at both states, `ReadsEquiv` / `AffectsEquiv` at the entry, and `conf2_spec` at the pair.
+**The policy `aagW`** (three labels, `Lb3`): the observer `lo` owns the IRQ nodes (and, by `irqMap`, the IRQ labels) and nothing else; the idle
+TCB and SC are `hi`; everything else (the running root task) is `mid`. `gW` gives each label its own authorities and `mid` `control` / `write`
+over every label (the Domain cap's `objRefsAc` is every object; mapped frames) and `read` over `lo`. Why not `wsAag`: the root CNode holds a
+Domain cap, so under any refining policy the root controls (and with `PolicyWf`'s notify clauses is affected like) every object; the idle objects
+can only be hidden from the observer **and** from the running label `mid` (`AffectsEquiv … mid` reads `mid` and `lo`, not `hi`) in a third label.
+* `aagW_wf`, `aagW_refined` (**closed**): `PasRefined aagW (witISA m sl uw)` for every `m`: the 19 `StateObjsToPolicy` arms
+  (`witI_edge`: caps by `rootCap_conf` / `rootCap_noReply` (53 root slots, `capsplit`) and `good_rootTcb`, the heap shape `witI_kind`,
+  the page entries `witI_vref` / `pa_bound` / `l3W_pa` (the level-3 table maps only physical `[2^40, 2^48)`, so no read edge reaches the idle
+  objects), CDT, thread states, SC links) and the ASID / IRQ clauses.
+* `aagW_reads`, `aagW_affects`: `ReadsEquiv aagW` and `AffectsEquiv aagW mid` at the pair (`statesEq_of_kh`: the heaps agree off the idle SC).
+* `witPair_policy`: the above with `witS ≠ witS'`. `witPair_conf`: `conf2_spec` at the pair on P3's `wit_top_irq` (any `aag`).
 
-Named premises: `OpaqueWA` [P] (as `wit_top_irq`), and in `witPair_conf` the spec-level two-run relation `hEV` and `DetEmb` (S3a). New module.
+Named premises: `OpaqueWA` [P] (as `wit_top_irq`), and in `witPair_conf` the spec-level two-run relation `hEV` and `DetEmb` for the
+`fl4CallKernel` interrupt entry, outcome-guarded (S3a discharges them: `DetAt` does not apply to `fl4Awaken`). New module.
 -/
 import Fl4ProofsA64.P4.ConfEntryBridgeA
 import Fl4ProofsA64.P4.AcWitPolS3b
@@ -156,16 +164,19 @@ def IdleA (x : ObjRef) : Prop := x = idleScPtr ∨ x = specPtr (idleTA IB 0)
 def IrqA (x : ObjRef) : Prop := ∃ q, IrqNodeA KB q ∧ x = specPtr q
 
 open Classical in
+/-- The label of an object: the IRQ nodes `lo`, the idle objects `hi`, everything else `mid`. -/
+def aagObj (x : ObjRef) : Lb3 := if IrqA x then Lb3.lo else if IdleA x then Lb3.hi else Lb3.mid
+
 /-- **The policy of the pair**: the observer `lo` owns the IRQ nodes (and so the IRQ labels), the idle objects are `hi`, everything else `mid`. -/
 def aagW : PASA Lb3 where
-  objAbs := fun x => if IrqA x then Lb3.lo else if IdleA x then Lb3.hi else Lb3.mid
+  objAbs := aagObj
   asidAbs := fun _ => Lb3.mid
-  irqAbs := fun _ => Lb3.lo
+  irqAbs := fun i => aagObj (irqNodeOfA KB i)
   policy := gW
   subject := Lb3.lo
   mayActivate := True
   mayEditReadyQueues := True
-  maySendIrqs := True
+  maySendIrqs := False
   mayFireTimers := False
   mayChangeDomains := False
   domainAbs := fun _ => {Lb3.lo, Lb3.mid, Lb3.hi}
@@ -261,7 +272,7 @@ theorem statesEq_of_kh {P : ObjRef → Prop} {Q : Irq → Prop} {R : Asid → Pr
 
 theorem aagW_idleSc : aagW.objAbs Fl4SpecA64.idleScPtr = Lb3.hi := by
   have hn : ¬ IrqA Fl4SpecA64.idleScPtr := fun ⟨q, hq, e⟩ => irqN_ne_sc layK hq e.symm
-  simp [aagW, hn, IdleA]
+  simp [aagW, aagObj, hn, IdleA]
 
 theorem kh_eq_of_notHi {x : ObjRef} (h : aagW.objAbs x ≠ Lb3.hi) :
     (witISA mt sl uw).kheap x = (witISA mt' sl uw).kheap x := by
@@ -309,9 +320,9 @@ theorem far_notIdleIrq {p : ObjRef} (h : RRb ≤ (fl4Ptr p).val) : ¬ IdleA p �
     obtain ⟨i, hi, hv⟩ := irqN_val layK hq
     have := kbv; omega
 
-theorem cls_mid {x : ObjRef} (h1 : ¬ IdleA x) (h2 : ¬ IrqA x) : aagW.objAbs x = Lb3.mid := by simp [aagW, h1, h2]
-theorem cls_hi {x : ObjRef} (h1 : IdleA x) (h2 : ¬ IrqA x) : aagW.objAbs x = Lb3.hi := by simp [aagW, h1, h2]
-theorem cls_lo {x : ObjRef} (h : IrqA x) : aagW.objAbs x = Lb3.lo := by simp [aagW, h]
+theorem cls_mid {x : ObjRef} (h1 : ¬ IdleA x) (h2 : ¬ IrqA x) : aagW.objAbs x = Lb3.mid := by simp [aagW, aagObj, h1, h2]
+theorem cls_hi {x : ObjRef} (h1 : IdleA x) (h2 : ¬ IrqA x) : aagW.objAbs x = Lb3.hi := by simp [aagW, aagObj, h1, h2]
+theorem cls_lo {x : ObjRef} (h : IrqA x) : aagW.objAbs x = Lb3.lo := by simp [aagW, aagObj, h]
 
 theorem irq_not_idle {x : ObjRef} (h : IrqA x) : ¬ IdleA x := by
   obtain ⟨q, hq, rfl⟩ := h
@@ -439,6 +450,290 @@ theorem witI_caps {m : U64} {ptr : CslotPtr} {cap : Fl4SpecA64.Cap} (h : capsOfS
     · simp [Fl4SpecA64.capOf] at h
     · simp [Fl4SpecA64.capOf] at h
     · simp [Fl4SpecA64.capOf] at h
+
+/-! ### Read edges never reach the idle objects -/
+
+theorem idle_lt {y : ObjRef} (h : IdleA y) : y.toNat < 2 ^ 40 := by
+  rcases h with e | e
+  · rw [e, idleScPtr_toNat]; norm_num
+  · rw [e, specPtr_toNat, idleTA_val' layA (by norm_num)]; have := ibv; omega
+
+theorem pte3_pa {w : U64} {pa : Paddr} {sm : Bool} {ab : VMAttributes} {rt : CapRights}
+    (h : pteOfA 3 w = .pagePTE pa sm ab rt) : dBitA w 0 = true ∧ pa = pageBaseA w 3 := by
+  unfold pteOfA at h
+  by_cases hb : dBitA w 0 = false
+  · rw [if_pos hb] at h; cases h
+  · rw [if_neg hb, if_neg (by simp)] at h
+    injection h with e1
+    exact ⟨by simpa using hb, e1.symm⟩
+
+theorem pteLo_nopage {k : Nat} (hk : k < 3) {w : U64} {pa : Paddr} {sm : Bool} {ab : VMAttributes} {rt : CapRights}
+    (h : pteOfA k w = .pagePTE pa sm ab rt) : dBitA w 0 = true ∧ dBitA w 1 = false := by
+  unfold pteOfA at h
+  by_cases hb : dBitA w 0 = false
+  · rw [if_pos hb] at h; cases h
+  · rw [if_neg hb] at h
+    by_cases h1 : dBitA w 1 = true
+    · rw [if_pos ⟨hk, h1⟩] at h; cases h
+    · exact ⟨by simpa using hb, by simpa using h1⟩
+
+/-- **The level-3 table maps only pages at or above physical `2^40`** (the image, IPC buffer, BootInfo and extra-BootInfo frames). -/
+theorem l3W_pa {o : Nat} {pa : Paddr} {sm : Bool} {ab : VMAttributes} {rt : CapRights}
+    (h : pteOfA 3 (l3W o) = .pagePTE pa sm ab rt) : 2 ^ 40 ≤ pa.toNat ∧ pa.toNat < 2 ^ 48 := by
+  obtain ⟨hd, rfl⟩ := pte3_pa h
+  unfold l3W at hd ⊢
+  split_ifs at hd ⊢ with h1 h2 h3 h4
+  · decide
+  · decide
+  · decide
+  · have hk : (o - 24) / 8 < 32 := by omega
+    generalize (o - 24) / 8 = k at hk ⊢
+    interval_cases k <;> decide
+  · exact absurd hd (by decide)
+
+theorem witI_vs_far {m : U64} {q : ObjRef} {ko : KernelObject} (hk : (witISA m sl uw).kheap q = some ko) (hv : IsVsObj ko) :
+    ¬ IdleA q ∧ ¬ IrqA q := by
+  rcases witI_kind hk with ⟨-, -, t, -, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨h1, h2, -⟩
+  · exact hv.elim
+  · exact hv.elim
+  · exact hv.elim
+  · exact hv.elim
+  · exact ⟨h1, h2⟩
+
+theorem lowTab_nopage {k : Nat} (hk : k < 3) {w : U64} {pa : Paddr} {sm : Bool} {ab : VMAttributes} {rt : CapRights}
+    (hw : w = bwv (tabE L1b) ∨ w = bwv (tabE L2b) ∨ w = bwv (tabE L3b) ∨ w = 0#u64)
+    (h : pteOfA k w = .pagePTE pa sm ab rt) : False := by
+  have := pteLo_nopage hk h
+  rcases hw with rfl | rfl | rfl | rfl
+  · exact absurd this.2 (by decide)
+  · exact absurd this.2 (by decide)
+  · exact absurd this.2 (by decide)
+  · exact absurd this.1 (by decide)
+
+/-- **A page entry of the pair's tables maps physical `[2^40, 2^48)`.** -/
+theorem pa_bound {m : U64} {q : ObjRef} {ko : KernelObject} {e : PTE} {pa : Paddr} {sm : Bool} {ab : VMAttributes}
+    {rt : CapRights} (hk : (witISA m sl uw).kheap q = some ko) (hpe : PteIn ko e) (he : e = .pagePTE pa sm ab rt) :
+    2 ^ 40 ≤ pa.toNat ∧ pa.toNat < 2 ^ 48 := by
+  rcases witI_kind hk with ⟨-, -, t, -, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, -, rfl | rfl | rfl | ⟨hT, rfl⟩ | rfl⟩
+  all_goals first | (simp only [PteIn] at hpe; done) | skip
+  simp only [w1Tb, Set.mem_setOf_eq] at hT
+  unfold ptOfA at hpe
+  by_cases hVS : (fl4Ptr q).val = VSb
+  · rw [if_pos hVS] at hpe
+    obtain ⟨i, hi⟩ := hpe
+    rw [he] at hi
+    dsimp only at hi
+    rw [hVS, ptWA_VS] at hi
+    exact (lowTab_nopage (by norm_num) (by split_ifs <;> simp) hi).elim
+  · rw [if_neg hVS] at hpe
+    obtain ⟨i, hi⟩ := hpe
+    rw [he] at hi
+    dsimp only at hi
+    rcases hT with h | h | h | h
+    · exact absurd h hVS
+    · have hl : w1Lv (fl4Ptr q) = 1 := by unfold w1Lv; rw [if_pos h]
+      rw [hl, h, ptWA_L1] at hi
+      exact (lowTab_nopage (by norm_num) (by split_ifs <;> simp) hi).elim
+    · have hl : w1Lv (fl4Ptr q) = 2 := by unfold w1Lv; rw [if_neg (by omega), if_pos h]
+      rw [hl, h, ptWA_L2] at hi
+      exact (lowTab_nopage (by norm_num) (by split_ifs <;> simp) hi).elim
+    · have hl : w1Lv (fl4Ptr q) = 3 := by unfold w1Lv; rw [if_neg (by omega), if_neg (by omega), if_pos h]
+      rw [hl, h, ptWA_L3] at hi
+      exact l3W_pa hi
+
+theorem witI_vref {m : U64} {q y : ObjRef} {a : Auth} (h : (y, a) ∈ stateVrefs (witISA m sl uw) q) :
+    (¬ IdleA q ∧ ¬ IrqA q) ∧ (a = .control ∨ a = .write ∨ (a = .read ∧ ¬ IdleA y)) := by
+  obtain ⟨sh, ko, hr, hk, hx⟩ := h
+  rcases hx with ⟨r, hpe, hxe⟩ | ⟨e, hpe, hsh, (⟨pa, sm, ab, rt, he, hy, hau⟩ | ⟨hpt, hxe⟩)⟩
+  · exact ⟨witI_vs_far hk (PoolEnt.vs hpe), Or.inl (Prod.mk.inj hxe).2⟩
+  · refine ⟨witI_vs_far hk (PteIn.vs hpe), ?_⟩
+    have hau' : a ∈ pteAuth rt ab := hau
+    rcases hau' with ⟨ha, -⟩ | ⟨ha, -⟩
+    · exact Or.inr (Or.inl ha)
+    · refine Or.inr (Or.inr ⟨ha, fun hI => ?_⟩)
+      have hlt := idle_lt hI
+      have hp := pa_bound hk hpe he
+      have h1 : (ptrFromPAddr pa).toNat ≤ y.toNat := hy.1
+      have h2 : ptrFromPAddr pa = pa + pptrBaseOffset := rfl
+      have h3 : pptrBaseOffset.toNat < 2 ^ 40 := by decide
+      rw [h2, BitVec.toNat_add] at h1
+      omega
+  · exact ⟨witI_vs_far hk (PteIn.vs hpe), Or.inl (Prod.mk.inj hxe).2⟩
+
+/-! ### The edges of the pair's state stay inside the labels -/
+
+theorem farW_notIdleIrq {y : ObjRef} (h : FarW y) : ¬ IdleA y ∧ ¬ IrqA y := by
+  unfold FarW at h
+  refine ⟨fun hI => ?_, ?_⟩
+  · have := idle_lt hI; omega
+  · rintro ⟨q, hq, e⟩
+    rw [e, specPtr_toNat] at h
+    obtain ⟨i, hi, hv⟩ := irqN_val layK hq
+    have := kbv; omega
+
+theorem cls_idleTcb : aagW.objAbs (specPtr (idleTA IB 0)) = Lb3.hi :=
+  cls_hi (Or.inr rfl) (fun h => irq_not_idle h (Or.inr rfl))
+
+theorem cls_rootObj (n : Nat) (h : RRb ≤ n) (h2 : n < 2 ^ 64) : aagW.objAbs (specPtr (bwv n)) = Lb3.mid := by
+  have f := far_notIdleIrq (p := specPtr (bwv n)) (by rw [fl4Ptr_specPtr, BootWit.bwv_val h2]; exact h)
+  exact cls_mid f.1 f.2
+
+theorem cdt_ends {sl sl' : CslotPtr} (h : w1CdtA sl' = some sl) : sl.1 = specPtr (bwv RRb) ∧ sl'.1 = specPtr (bwv RTb) := by
+  unfold w1CdtA at h
+  split_ifs at h with c1 c2 c3
+  · cases h; subst c1; exact ⟨rfl, rfl⟩
+  · cases h; subst c2; exact ⟨rfl, rfl⟩
+  · cases h; subst c3; exact ⟨rfl, rfl⟩
+
+theorem witI_tcb {m : U64} {o : ObjRef} {t : Tcb} (h : tcbOf (witISA m sl uw) o = some t) :
+    (¬ IdleA o ∧ ¬ IrqA o ∧ (t = rootTcbA ∨ t = witTcbA WitMsg.copy)) ∨ (o = specPtr (idleTA IB 0) ∧ t = idleTcbA Fl4SpecA64.idleScPtr) := by
+  rcases witI_kind (kheap_of_tcbOf h) with ⟨h1, h2, t', ht, e⟩ | ⟨-, e⟩ | ⟨ho, e⟩ | ⟨-, e⟩ | ⟨-, -, e | e | e | ⟨-, e⟩ | e⟩
+  · cases e; exact Or.inl ⟨h1, h2, ht⟩
+  · cases e
+  · cases e; exact Or.inr ⟨ho, rfl⟩
+  · cases e
+  all_goals cases e
+
+/-- The pair's heaps hold no VCPU, notification or Reply object. -/
+theorem witI_noMisc {m : U64} {p : ObjRef} {ko : KernelObject} (h : (witISA m sl uw).kheap p = some ko) :
+    (∀ v, ko ≠ .archObj (.vcpu v)) ∧ (∀ n, ko ≠ .notification n) ∧ (∀ r, ko ≠ .reply r) := by
+  rcases witI_kind h with ⟨-, -, t, -, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, -, rfl | rfl | rfl | ⟨-, rfl⟩ | rfl⟩
+  all_goals exact ⟨fun _ e => (by cases e), fun _ e => (by cases e), fun _ e => (by cases e)⟩
+
+/-- A scheduling context of the pair: the idle SC (bound to the idle TCB) or the root SC (bound to the root TCB); neither has replies or a yield. -/
+theorem witI_sc {m : U64} {p : ObjRef} {s : SchedContext} {n : Nat} (h : (witISA m sl uw).kheap p = some (.schedContext s n)) :
+    (p = Fl4SpecA64.idleScPtr ∧ s.scTcb = some (specPtr (idleTA IB 0)) ∧ s.scReplies = [] ∧ s.scYieldFrom = none) ∨
+    (¬ IdleA p ∧ ¬ IrqA p ∧ s.scTcb = some (specPtr (bwv RTb)) ∧ s.scReplies = [] ∧ s.scYieldFrom = none) := by
+  rcases witI_kind h with ⟨-, -, t, -, e⟩ | ⟨hp, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨h1, h2, e | e | e | ⟨-, e⟩ | e⟩
+  · cases e
+  · cases e; exact Or.inl ⟨hp, rfl, rfl, rfl⟩
+  · cases e
+  · cases e
+  · cases e
+  · cases e; exact Or.inr ⟨h1, h2, rfl, rfl, rfl⟩
+  all_goals cases e
+
+/-- **Every edge of the pair's state stays in a label, or is `mid`'s `control` / `write` / `read` over `lo`.** -/
+theorem witI_edge {m : U64} {x y : ObjRef} {a : Auth} (h : StateObjsToPolicy (witISA m sl uw) x a y) :
+    aagW.objAbs x = aagW.objAbs y ∨
+      (aagW.objAbs x = Lb3.mid ∧ (a = .control ∨ a = .write ∨ (a = .read ∧ aagW.objAbs y = Lb3.lo))) := by
+  cases h with
+  | caps ptr cap oref a hc hr ha =>
+    rcases witI_caps hc with rfl | ⟨hx, hg⟩
+    · simp [capAuthConferred] at ha
+    · rcases hg.1 with hl | hf
+      · exact Or.inr ⟨hx, Or.inl (hl a ha)⟩
+      · have f := farW_notIdleIrq (hf y hr)
+        exact Or.inl (by rw [hx, cls_mid f.1 f.2])
+  | untyped ptr cap oref hc hu =>
+    rcases witI_caps hc with rfl | ⟨hx, hg⟩
+    · simp [untypedRange] at hu
+    · exact Or.inr ⟨hx, Or.inl rfl⟩
+  | threadSt oref oref' st a hs hm =>
+    obtain ⟨t, ht, rfl⟩ := Option.map_eq_some_iff.1 hs
+    rcases witI_tcb ht with ⟨-, -, rfl | rfl⟩ | ⟨-, rfl⟩ <;> simp [tcbStToAuth, rootTcbA, witTcbA, idleTcbA, defaultTcb] at hm
+  | bound oref oref' a hb hr =>
+    obtain ⟨t, ht, hb⟩ := hb
+    rcases witI_tcb ht with ⟨-, -, rfl | rfl⟩ | ⟨-, rfl⟩ <;> simp [rootTcbA, witTcbA, idleTcbA, defaultTcb] at hb
+  | cdt slot slot' hc =>
+    obtain ⟨e1, e2⟩ := cdt_ends (show w1CdtA slot' = some slot from hc)
+    exact Or.inl (by rw [e1, e2, cls_rootObj RRb le_rfl (by norm_num), cls_rootObj RTb (by norm_num) (by norm_num)])
+  | cdtDel slot slot' hc =>
+    obtain ⟨e1, e2⟩ := cdt_ends (show w1CdtA slot' = some slot from hc)
+    exact Or.inl (by rw [e1, e2, cls_rootObj RRb le_rfl (by norm_num), cls_rootObj RTb (by norm_num) (by norm_num)])
+  | hrefTcb t v hx =>
+    obtain ⟨x, hx, hv⟩ := hx
+    rcases witI_tcb hx with ⟨-, -, rfl | rfl⟩ | ⟨-, rfl⟩ <;> simp [rootTcbA, witTcbA, idleTcbA, defaultTcb, defaultArchTcb] at hv
+  | hrefVcpu v t hx => obtain ⟨vc, hk, -⟩ := hx; exact absurd rfl ((witI_noMisc hk).1 vc)
+  | runTcb t v hx =>
+    obtain ⟨x, hx, hv⟩ := hx
+    rcases witI_tcb hx with ⟨-, -, rfl | rfl⟩ | ⟨-, rfl⟩ <;> simp [rootTcbA, witTcbA, idleTcbA, defaultTcb, ExtTcb.default] at hv
+  | runVcpu v t hx => obtain ⟨vc, hk, -⟩ := hx; exact absurd rfl ((witI_noMisc hk).1 vc)
+  | scTcb sc t hx =>
+    obtain ⟨s, n, hk, hs⟩ := hx
+    rcases witI_sc hk with ⟨hp, ht, -, -⟩ | ⟨h1, h2, ht, -, -⟩
+    · rw [ht] at hs; cases hs; exact Or.inl (by rw [hp, aagW_idleSc, cls_idleTcb])
+    · rw [ht] at hs; cases hs; exact Or.inl (by rw [cls_mid h1 h2, cls_rootObj RTb (by norm_num) (by norm_num)])
+  | tcbSc t sc hx =>
+    obtain ⟨xt, hxt, hs⟩ := hx
+    rcases witI_tcb hxt with ⟨h1, h2, rfl | rfl⟩ | ⟨ho, rfl⟩
+    · have hs' : x = specPtr (bwv SCb) := (Option.some.inj hs).symm
+      exact Or.inl (by rw [hs', cls_rootObj SCb (by norm_num) (by norm_num), cls_mid h1 h2])
+    · have hs' : x = specPtr (bwv SCb) := (Option.some.inj hs).symm
+      exact Or.inl (by rw [hs', cls_rootObj SCb (by norm_num) (by norm_num), cls_mid h1 h2])
+    · have hs' : x = Fl4SpecA64.idleScPtr := (Option.some.inj hs).symm
+      exact Or.inl (by rw [hs', aagW_idleSc, ho, cls_idleTcb])
+  | ntfnSc n sc hx => obtain ⟨x, hk, -⟩ := hx; exact absurd rfl ((witI_noMisc hk).2.1 x)
+  | replyCapTcb ptr r t a hx =>
+    obtain ⟨r', hc, -⟩ := hx
+    rcases witI_caps hc with e | ⟨-, hg⟩
+    · cases e
+    · exact absurd rfl (hg.2 r r')
+  | scReply sc r hx =>
+    obtain ⟨s, n, hk, hr⟩ := hx
+    rcases witI_sc hk with ⟨-, -, he, -⟩ | ⟨-, -, -, he, -⟩ <;> simp [he] at hr
+  | replyTcb r t hx => obtain ⟨x, hk, -⟩ := hx; exact absurd rfl ((witI_noMisc hk).2.2 x)
+  | vref p p' a hv =>
+    obtain ⟨⟨h1, h2⟩, ha⟩ := witI_vref hv
+    rcases ha with ha | ha | ⟨ha, hy⟩
+    · exact Or.inr ⟨cls_mid h1 h2, Or.inl ha⟩
+    · exact Or.inr ⟨cls_mid h1 h2, Or.inr (Or.inl ha)⟩
+    · by_cases hq : IrqA y
+      · exact Or.inr ⟨cls_mid h1 h2, Or.inr (Or.inr ⟨ha, cls_lo hq⟩)⟩
+      · exact Or.inl (by rw [cls_mid h1 h2, cls_mid hy hq])
+  | scYieldFrom sc t hx =>
+    obtain ⟨s, n, hk, hy⟩ := hx
+    rcases witI_sc hk with ⟨-, -, -, he⟩ | ⟨-, -, -, -, he⟩ <;> simp [he] at hy
+
+/-- **The policy refines the pair's states.** -/
+theorem aagW_refined (m : U64) : PasRefined aagW (witISA m sl uw) where
+  wf := aagW_wf
+  irqMap := fun _ => rfl
+  domMap := fun p _ _ => by
+    show aagObj p ∈ ({Lb3.lo, Lb3.mid, Lb3.hi} : Set Lb3)
+    cases aagObj p <;> simp
+  objs := fun _ _ _ h => by
+    rcases witI_edge h with e | ⟨hx, h | h | ⟨h1, h2⟩⟩
+    · exact Or.inl e
+    · exact Or.inr (Or.inl ⟨hx, Or.inl h⟩)
+    · exact Or.inr (Or.inl ⟨hx, Or.inr h⟩)
+    · exact Or.inr (Or.inr ⟨hx, h1, h2⟩)
+  asids := fun l a l' h => by
+    cases h with
+    | asid ptr ac asid hc ha =>
+      rcases witI_caps hc with e | ⟨hx, -⟩
+      · cases e
+      · exact Or.inr (Or.inl ⟨hx, Or.inl rfl⟩)
+    | pool asid pp ht hne =>
+      have ht' : w1AsidA (asidHighBitsOf asid) = some pp := ht
+      unfold w1AsidA at ht'
+      split_ifs at ht'
+      cases ht'
+      exact Or.inl (cls_rootObj PLb (by norm_num) (by norm_num))
+    | lookup asid pp root ht hf => exact Or.inr (Or.inl ⟨rfl, Or.inl rfl⟩)
+  irqs := fun l a l' h => by
+    cases h with
+    | controlled ptr cap irq hc hi =>
+      rcases witI_caps hc with e | ⟨hx, -⟩
+      · cases e; simp [capIrqsControlled] at hi
+      · exact Or.inr (Or.inl ⟨hx, Or.inl rfl⟩)
+  replyCapLabel := fun sl r rr h => by
+    rcases witI_caps h with e | ⟨-, hg⟩
+    · cases e
+    · exact absurd rfl (hg.2 r rr)
+  recvReplyLabel := fun t x ep r pl hk hs => by
+    have ht : tcbOf (witISA m sl uw) t = some x := by simp [tcbOf, hk]
+    rcases witI_tcb ht with ⟨-, -, rfl | rfl⟩ | ⟨-, rfl⟩ <;> simp [rootTcbA, witTcbA, idleTcbA, defaultTcb] at hs
+  replyGrantLabel := fun sl r rr h _ => by
+    rcases witI_caps h with e | ⟨-, hg⟩
+    · cases e
+    · exact absurd rfl (hg.2 r rr)
+
+/-- **The policy-level premises of the pair, closed**: distinct Rust stores; `PasRefined`, `ReadsEquiv`, `AffectsEquiv` at the entry. -/
+theorem witPair_policy (h : mt ≠ mt') : witS r wNow mt sl uw ≠ witS r wNow mt' sl uw ∧ PasRefined aagW (witISA mt sl uw) ∧
+    PasRefined aagW (witISA mt' sl uw) ∧ ReadsEquiv aagW (witISA mt sl uw) (witISA mt' sl uw) ∧
+    AffectsEquiv aagW Lb3.mid (witISA mt sl uw) (witISA mt' sl uw) :=
+  ⟨witPair_rust_ne h, aagW_refined _, aagW_refined _, aagW_reads, aagW_affects⟩
 
 end
 
