@@ -56,14 +56,14 @@ theorem Rl.gets (f : State DetExt → α) (hf : ∀ s t, cewx2_R s t → f s = f
   obtain rfl := Set.mem_singleton_iff.1 hy
   exact ⟨hf _ _ hR, hR, hQ _ hP⟩
 
-theorem Rl.modify (g : State DetExt → State DetExt) (hg : ∀ s t, cewx2_R s t → cewx2_R (g s) (g t))
+theorem Rl.modify {Q : Unit → State DetExt → Prop} (g : State DetExt → State DetExt) (hg : ∀ s t, cewx2_R s t → cewx2_R (g s) (g t))
     (hQ : ∀ s, P s → Q () (g s)) : Rl P Q (NonDet.modify g : SMonad DetExt Unit) := by
   rintro s t hR hP x hx y hy
   obtain rfl := Set.mem_singleton_iff.1 hx
   obtain rfl := Set.mem_singleton_iff.1 hy
   exact ⟨rfl, hg _ _ hR, hQ _ hP⟩
 
-theorem Rl.assert (c : Prop) (hQ : ∀ s, P s → Q () s) : Rl P Q (NonDet.assert c : SMonad DetExt Unit) := by
+theorem Rl.assert {Q : Unit → State DetExt → Prop} (c : Prop) (hQ : ∀ s, P s → Q () s) : Rl P Q (NonDet.assert c : SMonad DetExt Unit) := by
   rintro s t hR hP x ⟨hc, rfl⟩ y ⟨-, rfl⟩
   exact ⟨rfl, hR, hQ _ hP⟩
 
