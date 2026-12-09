@@ -100,11 +100,11 @@ theorem w1h_jAtZ (a : MachineState) :
   exact ⟨V0, by unfold w1h; rw [hv]; exact J0⟩
 
 /-- **`JReachU36I` at the hidden world.** -/
-theorem jReachU36I_w1h : ∃ V, JReachU36I (L := wL) JBoot.warI1 wAR ipiMR w1h σ1h.machineState σ1h := by
-  haveI : VxE Zw1 := Zw1_vx
+theorem jReachU36I_w1h : JReachU36I (L := wL) JBoot.warI1 wAR ipiMR w1h σ1h.machineState σ1h := by
+  have : VxE Zw1 := Zw1_vx
   obtain ⟨V, J⟩ := w1h_jAtZ σ1h.machineState
-  exact ⟨V, ⟨⟨.start J inferInstance σ1h_sinvX σ1h_sinvIP ipiMR_σ1Q σ1h_utPgR, σ1h_gpmOut, σ1h_idleVtS,
-    σ1h_devRangeS⟩, σ1h_irqCarry⟩⟩
+  exact ⟨⟨.start J inferInstance σ1h_sinvX σ1h_sinvIP ipiMR_σ1Q σ1h_utPgR, σ1h_gpmOut, σ1h_idleVtS,
+    σ1h_devRangeS⟩, σ1h_irqCarry⟩
 
 end
 
