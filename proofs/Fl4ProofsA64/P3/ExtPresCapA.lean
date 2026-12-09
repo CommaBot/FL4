@@ -3,7 +3,7 @@ P3x (aarch64, a64p8 W4-p3x V2 S2): **`NE` across the cap-slot writers and the CN
 
 * the slot writers `capInsert`, `capMove`, `capSwap` (and `setUntypedCapAsFull`) keep `NE` for a non-extension cap
   argument (`NotExtC`);
-* `deriveCap` returns a non-extension cap for a non-extension cap; `updateCapData` and `maskCap` keep that property;
+* `deriveCap` returns a non-extension cap for a non-extension cap;
 * `fl4InvokeCnode` keeps `NE` when the invocation's caps are non-extension (`epc_CnodeOk`);
 * the IRQ control / handler and Domain invocations keep `NE`.
 

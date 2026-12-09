@@ -128,7 +128,7 @@ theorem S3Ev.Out.nr (hvk : Fl4Spec.virtKind = .none) (e : S3Ev A) {s : S}
   | sys n c => exact nr_fl4KernelEntrySyscallVF_free hvk _ _ true c hs h
 
 set_option maxHeartbeats 4000000 in
-/-- **`outerS3` with `NR`** at the exit spec state, for every entry but the VM exit (module docstring). -/
+/-- **`outerS3` with `NR`** at the exit spec state, for all nine entries (including the VM exit) (module docstring). -/
 theorem VEAnyX.outerS3_nr [P1.PlainStore st] (hARI : ARIface arI AR) (hAT : P0.ArchTotal arI)
     (hVA : ZvVirtAgree arI) (hSy : ZvSyncKeep arI AR) (hCap : ∀ a', VirtSanEq.CapAgree arI a')
     (hPI : PortInValMR arI MR) (hKDAR : MRKeepD arI AR) (hKD : MRKeepD arI MR)

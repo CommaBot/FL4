@@ -5,7 +5,7 @@ P1 (aarch64, V2 S6): **`UserOK` across the heap-growing arms** (Untyped Retype, 
 **Finding.** `UserOK` over the grown heap does not follow from `UserOK` over the old one *at the same user words
 `U`*, and no premise on `U` can fix that at the boot witness: at `w1` the user words `w1U` are exactly the RAM
 untyped region `[UTb, UTb + 2^20)` (`BootW1.w1U`), so a premise "`U` misses the source untyped's region" is false
-there (`epw_premise_false_at_w1`). A retype of a kernel object inside the region makes some words of `U` object words.
+there (`w1U_meets_region`). A retype of a kernel object inside the region makes some words of `U` object words.
 The true statement shrinks `U`: the words left are those off the created window. It needs no premise.
 
 * **`UtEnd.userOK`**: at a creation's end (`UtEnd`, `UtX`), `UserOK` over `H'` for `U` minus the window
