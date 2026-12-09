@@ -7,9 +7,11 @@ P1 (aarch64, A64-P1 entry composition, Wave-11 slot 2, Stage (iii-a)): **`DelIn`
 * **`vcpu.handle_vgic_maintenance.chainD`**: `handle_fault.chainD`.
 
 Named premises: none new. New file only.
+Wave 21 (rule R): also hosts `eek_completeRun_chainDK` and `eek_vgic_chainDK` (moved from `S1aEntryEntKA2`); `complete_run.chainD` and `handle_vgic_maintenance.chainD` are their corollaries. Imports `S1aKsbBase`.
 -/
 import Fl4ProofsA64.P1.S1aEntryRpWVD
 import Fl4ProofsA64.P1.QueueVcTyThr
+import Fl4ProofsA64.P1.S1aKsbBase
 
 open Aeneas Aeneas.Std Result
 
@@ -21,6 +23,10 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 local notation "wa" => core.num.U64.wrapping_add
+local notation "CD" Ub:max s:max =>
+  S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s
+local notation "KD" Ub:max s0:max s:max =>
+  S1aKD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s0 s
 local notation "BK" s => BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s
 local notation "C0" s0:max s:max => Cur0 st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s0 s
 
@@ -49,12 +55,13 @@ theorem DelIn.ofKeepTy {s0 s : S} (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0)
   · rw [hk]; exact I.irq.oka I.del.irq (OKA.of_osk d.2.2.2)
 
 set_option maxHeartbeats 16000000 in
-/-- **`complete_run` maps a chain state with `DelIn` to one** (`complete_run.chain` with `ubV`: the `VcTy` by `VcTy.keepZ`). -/
-theorem vcpu.complete_run.chainD (hA : P0.ArchTotal ar) {s : S} (a : A) (stop m1 m2 m3 : U64)
-    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
+/-- **`complete_run` maps a chain state with `DelIn` to one, the kernel base kept** (`vcpu.complete_run.chainD`'s proof; the run's
+`WritesIn` gives `ksb`). -/
+theorem eek_completeRun_chainDK (hA : P0.ArchTotal ar) {s : S} (a : A) (stop m1 m2 m3 : U64) (D : CD Ub s)
     (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
     (hna : ∀ y ∈ H.tcbs, L.actionW s ≠ y) (hnb : ¬ BlockedR (L.mem s (stA (L.curW s)))) (hRV : RunVcpuInv st H.tcbs s) :
-    vcpu.complete_run st ar s a (L.curW s) stop m1 m2 m3 ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ⦄ := by
+    vcpu.complete_run st ar s a (L.curW s) stop m1 m2 m3 ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
+      S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ∧ L.ksb s' = L.ksb s ⦄ := by
   obtain ⟨Dc, I⟩ := D
   have B := Dc.sys
   have Y := Dc.sym
@@ -73,21 +80,29 @@ theorem vcpu.complete_run.chainD (hA : P0.ArchTotal ar) {s : S} (a : A) (stop m1
     fun x' w => runBuf_of I B (I.del.vc.bcov _ hct)
       ((RunW.osk I h (w.mono fun b hb => rnn_runW hUF hct hb)).capA (I.del.vc.bcov _ hct))
   have fin : ∀ {x : S}, (C0 s x) → RQ st H Cs Vc U0 (L.curW s) s x →
-      L.mem s (stA (L.curW s)) = sched.TS_RUNNING_VM → DS st H.tcbs OS Vc s x → ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty x := fun {x} c d hvm ds => by
+      L.mem s (stA (L.curW s)) = sched.TS_RUNNING_VM → DS st H.tcbs OS Vc s x → ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
+        S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty x ∧ L.ksb x = L.ksb s :=
+      fun {x} c d hvm ds => by
     have f : WritesIn st s x (RunW st H Cs Vc OS s s) := d.w.mono fun b hb => rnn_runW hUF hct hb
     have dm : DMU st H Cs Vc OS s (L.curW s) 0#u64 s x :=
       DMU.ofTc h h0 Y B.vr f d.lv d.ep (by rw [hvm]; simp [sched.TS_RUNNING_VM, sched.TS_BLOCKED_ON_REPLY])
-    have d0 : DMU st H Cs Vc OS s 0#u64 0#u64 s x := ⟨dm.w, fun z hp _ hl => by
-      by_cases hz : z = L.curW s
-      · subst hz; exact Or.inl ⟨hct, Or.inl (by rw [hvm]; simp [sched.TS_RUNNING_VM, sched.TS_INACTIVE])⟩
-      · exact dm.lv z hz hp hl, dm.idle, dm.isc, dm.vr, dm.sym⟩
+    have d0 : DMU st H Cs Vc OS s 0#u64 0#u64 s x := {
+      w := dm.w
+      lv := fun z hp _ hl => by
+        by_cases hz : z = L.curW s
+        · subst hz; exact Or.inl ⟨hct, Or.inl (by rw [hvm]; simp [sched.TS_RUNNING_VM, sched.TS_INACTIVE])⟩
+        · exact dm.lv z hz hp hl
+      idle := dm.idle
+      isc := dm.isc
+      vr := dm.vr
+      sym := dm.sym }
     have hp0 : ∀ k, H 0#u64 = some k → ∃ y ∈ OS, NamesA (capA st s y) 0#u64 k := fun k hk => by
       rw [h0] at hk; cases hk
     have hS' := SysL.dfMDU I.del.heap I.del.os I.del.vc (fun b hb => (I.vty.w hb).2.1) h I.del.sca hp0 hp0 B d0
     obtain ⟨Ac', hb'⟩ := c.bxi
     have A' := ArmQIAt.ofRunW0 I B hks hc0 h f hS' hb'.blk
     obtain ⟨Ub', hs, c'⟩ := Dc.ofKeepA ⟨A'.1, A'.2.1.toDel, A'.2.2, RunW.osk I h f⟩ hb'.blk
-    exact ⟨Ac', Ub', hs, c', DelIn.ofKeepTy I ⟨A'.1, A'.2.1.toDel, A'.2.2, RunW.osk I h f⟩ (I.vty.keepZ ds.2)⟩
+    exact ⟨Ac', Ub', hs, ⟨c', DelIn.ofKeepTy I ⟨A'.1, A'.2.1.toDel, A'.2.2, RunW.osk I h f⟩ (I.vty.keepZ ds.2)⟩, f.1⟩
   have hWv : ∀ b, VcW Vc b → b ∈ H.omega ∧ b ∉ H.frame := fun b hb => by
     obtain ⟨v, hv, o, ho, h8, rfl⟩ := hb
     exact ⟨(hW' v hv o ho h8).2.1, (hW' v hv o ho h8).2.2⟩
@@ -100,7 +115,7 @@ theorem vcpu.complete_run.chainD (hA : P0.ArchTotal ar) {s : S} (a : A) (stop m1
     refine (WP.spec_ok _).2 ?_
     obtain ⟨Ub', hs, c'⟩ := Dc.ofKeep (S1aKeep.ofDMD (Vc' := Vc) (Ub := Uq) (Pt := Pt) (p := 0#u64) B Y h I.del.heap
       I.del.os I.del.sca hc0 I.del.vr hks (fun k hk => by rw [h0] at hk; cases hk) (DMD.refl 0#u64 h h0 Y B.vr) h) h
-    exact ⟨Ac, Ub', hs, c', I⟩
+    exact ⟨Ac, Ub', hs, ⟨c', I⟩, rfl⟩
   · have hvm := hRV _ hct hv0
     have hvc : L.mem s (runVcpuA (L.curW s)) ∈ Vc := (I.vty.run _ hct).resolve_left hv0
     have hbuf := hBuf s (WritesIn.refl _ _)
@@ -111,32 +126,29 @@ theorem vcpu.complete_run.chainD (hA : P0.ArchTotal ar) {s : S} (a : A) (stop m1
     try simp only [WP.uncurry'_pair] at hr ⊢
     exact fin hr.1.1.1.cur (RQ.ofV h hct hUs hWv hr.1.2 hr.1.1.1.idle) hvm hr.2.2.2
 
-
+set_option maxHeartbeats 16000000 in
+/-- **`complete_run` maps a chain state with `DelIn` to one** (`complete_run.chain` with `ubV`: the `VcTy` by `VcTy.keepZ`). -/
+theorem vcpu.complete_run.chainD (hA : P0.ArchTotal ar) {s : S} (a : A) (stop m1 m2 m3 : U64)
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
+    (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
+    (hna : ∀ y ∈ H.tcbs, L.actionW s ≠ y) (hnb : ¬ BlockedR (L.mem s (stA (L.curW s)))) (hRV : RunVcpuInv st H.tcbs s) :
+    vcpu.complete_run st ar s a (L.curW s) stop m1 m2 m3 ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ⦄ := by
+  refine WP.spec_mono (eek_completeRun_chainDK hA a stop m1 m2 m3 D hcsc hna hnb hRV) ?_
+  rintro ⟨s', a'⟩ ⟨Ac', Ub', hs, D', -⟩
+  exact ⟨Ac', Ub', hs, D'⟩
 
 set_option maxHeartbeats 8000000 in
-/-- **`handle_vgic_maintenance` maps a chain state with `DelIn` to one** (`handle_fault.chainD`). -/
-theorem vcpu.handle_vgic_maintenance.chainD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize}
-    {slot : U64} {s : S} (a : A) (eisr : U64)
-    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
+/-- **`handle_vgic_maintenance` with the kernel base kept** (`vcpu.handle_vgic_maintenance.chainD`'s proof, `handle_fault.chainDK`). -/
+theorem eek_vgic_chainDK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot : U64} {s : S} (a : A) (eisr : U64) (D : CD Ub s)
     (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
     (hc : CanBlock st H.tcbs Ac s (L.curW s)) (hrun : L.mem s (stA (L.curW s)) ≠ sched.TS_INACTIVE)
     (hRV : RunVcpuInv st H.tcbs s) :
-    vcpu.handle_vgic_maintenance st ar s a eisr ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ⦄ := by
-  have Dc := D.ch
-  have I := D.I
-  have B := Dc.sys
-  have Y := Dc.sym
-  have h := Dc.blk
-  have hc0 := Dc.hc0
-  have hks := Dc.hks
+    vcpu.handle_vgic_maintenance st ar s a eisr ⦃ s' _ => KD Ub s s' ⦄ := by
   have hST : P0.StoreTotal st := L.total
-  have ok0 : (ok (s, a) : Result (S × A)) ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ⦄ :=
-    (WP.spec_ok _).2 ⟨Ac, S1aChainD.ofRpWV D (RpWV.start B Y h) I.irq⟩
-  have HF : ∀ f, faults.handle_fault st ar s a (L.curW s) f ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ⦄ :=
-    fun f => WP.spec_mono (faults.handle_fault.chainD hA a _ f D Pz hc hrun hRV) fun r P => by
-      obtain ⟨s', a'⟩ := r
-      simp only [WP.uncurry'_pair] at P ⊢
-      exact ⟨Ac, P⟩
+  have ok0 : (ok (s, a) : Result (S × A)) ⦃ s' _ => KD Ub s s' ⦄ := (WP.spec_ok _).2 (S1aKD.refl D)
+  have HF : ∀ f, faults.handle_fault st ar s a (L.curW s) f ⦃ s' _ => KD Ub s s' ⦄ :=
+    fun f => faults.handle_fault.chainDK hA a _ f D Pz hc hrun hRV
   unfold vcpu.handle_vgic_maintenance
   step with sched.cur_thread.spec as ⟨ct, ect⟩
   have ect' : ct = L.curW s := ect
@@ -158,6 +170,17 @@ theorem vcpu.handle_vgic_maintenance.chainD (hA : P0.ArchTotal ar) {extra : Aene
         exact HF _
   · exact ok0
 
-
+set_option maxHeartbeats 8000000 in
+/-- **`handle_vgic_maintenance` maps a chain state with `DelIn` to one** (`handle_fault.chainD`). -/
+theorem vcpu.handle_vgic_maintenance.chainD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot : U64} {s : S} (a : A) (eisr : U64)
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hc : CanBlock st H.tcbs Ac s (L.curW s)) (hrun : L.mem s (stA (L.curW s)) ≠ sched.TS_INACTIVE)
+    (hRV : RunVcpuInv st H.tcbs s) :
+    vcpu.handle_vgic_maintenance st ar s a eisr ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ⦄ := by
+  refine WP.spec_mono (eek_vgic_chainDK hA a eisr D Pz hc hrun hRV) ?_
+  rintro ⟨s', a'⟩ ⟨Ub', hs, D', -⟩
+  exact ⟨Ac, Ub', hs, D'⟩
 
 end Fl4ProofsA64.P1.W7.R.ST

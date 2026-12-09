@@ -9,6 +9,7 @@ state to `handle_fault.chainD` and `finish.chain`.
 * `syscall.handle_vcpu_fault.chain`: also the `FAULT_IP := NEXT_IP` register write, an `RpWV.dmd` step (`regW_all`, `DMD.ofFld`).
 Per-run premises as `S1aEntryTop`: facts about the states this very run reaches (`⦃ ⦄` / `= ok`), never over all states; the `handle_fault` that
 follows keeps `RunVcpuInv`. No new `[S]`. New file only.
+Wave 21 (rule R): also hosts the `ksb`-keeping twins `eek_fault_finK`, `handle_user_exception.chainK`, `handle_vm_fault.chainK`, `handle_vcpu_fault.chainK`, `unknown_syscall_fault.chainK` (moved from `S1aEntryEntKA` / `EntKA2` / `S1aEntrySysUnkA`); `budget_ok.chainD`, `rpwvg_fault_fin` and the matching `.chain`s are their corollaries. Imports `S1aKsbBase`.
 -/
 import Fl4ProofsA64.P1.S1aEntryRpWVE
 import Fl4ProofsA64.P1.FastVmLocal

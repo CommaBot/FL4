@@ -8,6 +8,7 @@ P1 (aarch64, A64-P1 entry composition, Wave-11 slot 2, Stage (iii-b)): **the ent
 * the `handle_vppi_event` chain and its entry: see the end of the module.
 
 Per-run premises as `S1aEntryTop` (`⦃ ⦄` facts about the states this very run reaches, never over all states). No new `[S]`. New file only.
+Wave 21 (rule R): also hosts `handle_vgic_maintenance_entry.chainK`, `handle_vcpu_run_exit.chainK` (from `S1aEntryEntKA2`), `eek_vppi_chainDK`, `handle_vppi_event_entry.chainK` (from `S1aEntryEntKA3`); the originals are their corollaries.
 -/
 import Fl4ProofsA64.P1.S1aEntryRpWVB
 import Fl4ProofsA64.P1.S1aEntryTop
@@ -22,6 +23,10 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 local notation "wa" => core.num.U64.wrapping_add
+local notation "CD" Ub:max s:max =>
+  S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s
+local notation "KD" Ub:max s0:max s:max =>
+  S1aKD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s0 s
 local notation "BK" s => BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s
 
 /-- **`DelIn` after a step from its carry, the VCPU typing given at its end** (`DelIn.ofCarry` with `VcTy` directly). -/
@@ -109,6 +114,35 @@ theorem VcTy.wrMasked {Ub OS : Set U64} {s : S} {v val : U64}
 
 
 set_option maxHeartbeats 16000000 in
+/-- **The VGIC maintenance entry maps a chain state with `DelIn` to a chain state, the kernel base kept.** -/
+theorem syscall.handle_vgic_maintenance_entry.chainK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot : U64} {s : S} (a : A) (eisr : U64) (D : CD Ub s)
+    (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
+      SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ CanBlock st H.tcbs Ac s1 (L.curW s1) ∧
+      L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s1 ∧
+      vcpu.handle_vgic_maintenance st ar s1 a1 eisr ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄) :
+    syscall.handle_vgic_maintenance_entry st ar s a eisr ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
+      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ∧ L.ksb s' = L.ksb s ⦄ := by
+  unfold syscall.handle_vgic_maintenance_entry
+  refine WP.spec_bind (WP.spec_and (sched.update_timestamp.chainDK hA a D) hpre) ?_
+  rintro ⟨s1, a1⟩ h1
+  simp only [WP.uncurry'_pair] at h1
+  obtain ⟨⟨Ub1, hs1, D1, k1⟩, hsuf, Pz, hc, hrun, hRV1, hhi⟩ := h1
+  refine WP.spec_bind (sched.check_budget.suff hsuf) ?_
+  rintro ⟨b, s2, a2⟩ ⟨e1, e2⟩
+  simp only at e1 e2
+  subst e1 e2
+  refine WP.spec_bind (WP.spec_and (eek_vgic_chainDK hA a2 eisr D1 Pz hc hrun hRV1) hhi) ?_
+  rintro ⟨s3, a3⟩ h3
+  simp only [WP.uncurry'_pair] at h3
+  obtain ⟨⟨Ub3, hs3, D3, k3⟩, hRV3⟩ := h3
+  refine WP.spec_mono (syscall.finish.chainK hA a3 D3 hRV3) fun r hr => ?_
+  obtain ⟨s', a'⟩ := r
+  simp only [WP.uncurry'_pair] at hr ⊢
+  obtain ⟨Ac', Ub', hs, c, k⟩ := hr
+  exact ⟨Ac', Ub', fun x hx => hs1 (hs3 (hs hx)), c, k.trans (k3.trans k1)⟩
+
+set_option maxHeartbeats 16000000 in
 /-- **The VGIC maintenance entry maps a chain state with `DelIn` to a chain state.** -/
 theorem syscall.handle_vgic_maintenance_entry.chain (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {slot : U64} {s : S} (a : A) (eisr : U64)
@@ -119,24 +153,41 @@ theorem syscall.handle_vgic_maintenance_entry.chain (hA : P0.ArchTotal ar) {extr
       vcpu.handle_vgic_maintenance st ar s1 a1 eisr ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄) :
     syscall.handle_vgic_maintenance_entry st ar s a eisr ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
       S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ⦄ := by
-  unfold syscall.handle_vgic_maintenance_entry
-  refine WP.spec_bind (WP.spec_and (sched.update_timestamp.chainD hA a D) hpre) ?_
+  refine WP.spec_mono (syscall.handle_vgic_maintenance_entry.chainK hA a eisr D hpre) ?_
+  rintro ⟨s', a'⟩ ⟨Ac', Ub', hs, c, -⟩
+  exact ⟨Ac', Ub', hs, c⟩
+
+set_option maxHeartbeats 16000000 in
+/-- **The VCPU run's guest-exit completion maps a chain state with `DelIn` to a chain state, the kernel base kept.** -/
+theorem syscall.handle_vcpu_run_exit.chainK (hA : P0.ArchTotal ar) {s : S} (a : A) (stop w1 w2 w3 : U64) (D : CD Ub s)
+    (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 =>
+      (L.mem s1 (scA (L.curW s1)) ≠ 0#u64 → L.cscW s1 = L.mem s1 (scA (L.curW s1))) ∧
+      (∀ y ∈ H.tcbs, L.actionW s1 ≠ y) ∧ ¬ BlockedR (L.mem s1 (stA (L.curW s1))) ∧ RunVcpuInv st H.tcbs s1 ∧
+      vcpu.complete_run st ar s1 a1 (L.curW s1) stop w1 w2 w3 ⦃ s2 a2 =>
+        BudgetSuff st ar s2 a2 ∧ RunVcpuInv st H.tcbs s2 ⦄ ⦄) :
+    syscall.handle_vcpu_run_exit st ar s a stop w1 w2 w3 ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
+      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ∧ L.ksb s' = L.ksb s ⦄ := by
+  unfold syscall.handle_vcpu_run_exit
+  refine WP.spec_bind (WP.spec_and (sched.update_timestamp.chainDK hA a D) hpre) ?_
   rintro ⟨s1, a1⟩ h1
   simp only [WP.uncurry'_pair] at h1
-  obtain ⟨⟨Ub1, hs1, D1⟩, hsuf, Pz, hc, hrun, hRV1, hhi⟩ := h1
+  obtain ⟨⟨Ub1, hs1, D1, k1⟩, hcsc, hna, hnb, hRV1, hcr⟩ := h1
+  step with sched.cur_thread.spec as ⟨ct, ect⟩
+  have ect' : ct = L.curW s1 := ect
+  subst ect'
+  refine WP.spec_bind (WP.spec_and (eek_completeRun_chainDK hA a1 stop w1 w2 w3 D1 hcsc hna hnb hRV1) hcr) ?_
+  rintro ⟨s2, a2⟩ h2
+  simp only [WP.uncurry'_pair] at h2
+  obtain ⟨⟨Ac2, Ub2, hs2, D2, k2⟩, hsuf, hRV2⟩ := h2
   refine WP.spec_bind (sched.check_budget.suff hsuf) ?_
-  rintro ⟨b, s2, a2⟩ ⟨e1, e2⟩
+  rintro ⟨b, s3, a3⟩ ⟨e1, e2⟩
   simp only at e1 e2
   subst e1 e2
-  refine WP.spec_bind (WP.spec_and (vcpu.handle_vgic_maintenance.chainD hA a2 eisr D1 Pz hc hrun hRV1) hhi) ?_
-  rintro ⟨s3, a3⟩ h3
-  simp only [WP.uncurry'_pair] at h3
-  obtain ⟨⟨Ac3, Ub3, hs3, D3⟩, hRV3⟩ := h3
-  refine WP.spec_mono (syscall.finish.chain hA a3 D3 hRV3) fun r hr => ?_
+  refine WP.spec_mono (syscall.finish.chainK hA a3 D2 hRV2) fun r hr => ?_
   obtain ⟨s', a'⟩ := r
   simp only [WP.uncurry'_pair] at hr ⊢
-  obtain ⟨Ac', Ub', hs, c⟩ := hr
-  exact ⟨Ac', Ub', fun x hx => hs1 (hs3 (hs hx)), c⟩
+  obtain ⟨Ac', Ub', hs, c, k⟩ := hr
+  exact ⟨Ac', Ub', fun x hx => hs1 (hs2 (hs hx)), c, k.trans (k2.trans k1)⟩
 
 set_option maxHeartbeats 16000000 in
 /-- **The VCPU run's guest-exit completion maps a chain state with `DelIn` to a chain state.** -/
@@ -149,37 +200,21 @@ theorem syscall.handle_vcpu_run_exit.chain (hA : P0.ArchTotal ar) {s : S} (a : A
         BudgetSuff st ar s2 a2 ∧ RunVcpuInv st H.tcbs s2 ⦄ ⦄) :
     syscall.handle_vcpu_run_exit st ar s a stop w1 w2 w3 ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
       S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ⦄ := by
-  unfold syscall.handle_vcpu_run_exit
-  refine WP.spec_bind (WP.spec_and (sched.update_timestamp.chainD hA a D) hpre) ?_
-  rintro ⟨s1, a1⟩ h1
-  simp only [WP.uncurry'_pair] at h1
-  obtain ⟨⟨Ub1, hs1, D1⟩, hcsc, hna, hnb, hRV1, hcr⟩ := h1
-  step with sched.cur_thread.spec as ⟨ct, ect⟩
-  have ect' : ct = L.curW s1 := ect
-  subst ect'
-  refine WP.spec_bind (WP.spec_and (vcpu.complete_run.chainD hA a1 stop w1 w2 w3 D1 hcsc hna hnb hRV1) hcr) ?_
-  rintro ⟨s2, a2⟩ h2
-  simp only [WP.uncurry'_pair] at h2
-  obtain ⟨⟨Ac2, Ub2, hs2, D2⟩, hsuf, hRV2⟩ := h2
-  refine WP.spec_bind (sched.check_budget.suff hsuf) ?_
-  rintro ⟨b, s3, a3⟩ ⟨e1, e2⟩
-  simp only at e1 e2
-  subst e1 e2
-  refine WP.spec_mono (syscall.finish.chain hA a3 D2 hRV2) fun r hr => ?_
-  obtain ⟨s', a'⟩ := r
-  simp only [WP.uncurry'_pair] at hr ⊢
-  obtain ⟨Ac', Ub', hs, c⟩ := hr
-  exact ⟨Ac', Ub', fun x hx => hs1 (hs2 (hs hx)), c⟩
+  refine WP.spec_mono (syscall.handle_vcpu_run_exit.chainK hA a stop w1 w2 w3 D hpre) ?_
+  rintro ⟨s', a'⟩ ⟨Ac', Ub', hs, c, -⟩
+  exact ⟨Ac', Ub', hs, c⟩
 
 set_option maxHeartbeats 16000000 in
-/-- **`handle_vppi_event` maps a chain state with `DelIn` to one** (the `VPPI_MASKED` write keeps `VcTy`: `VcTy.wrMasked`; `handle_fault.chainD` at the rebuilt chain state). -/
-theorem vcpu.handle_vppi_event.chainD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize}
+/-- **`handle_vppi_event` with the kernel base kept** (`vcpu.handle_vppi_event.chainD`'s proof; `handle_fault.chainDK` at the rebuilt chain state,
+the `VPPI_MASKED` write's `RpW.ksb`). -/
+theorem eek_vppi_chainDK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize}
     {slot : U64} {s : S} (a : A) (irq_id : U64)
     (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
     (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
     (hc : CanBlock st H.tcbs Ac s (L.curW s)) (hrn : Runnable (L.mem s (stA (L.curW s))))
     (hRV : RunVcpuInv st H.tcbs s) :
-    vcpu.handle_vppi_event st ar s a irq_id ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ⦄ := by
+    vcpu.handle_vppi_event st ar s a irq_id ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ∧
+      L.ksb s' = L.ksb s ⦄ := by
   have Dc := D.ch
   have I := D.I
   have B := Dc.sys
@@ -192,23 +227,25 @@ theorem vcpu.handle_vppi_event.chainD (hA : P0.ArchTotal ar) {extra : Aeneas.Std
   have hct := hc.mem
   have hrun : L.mem s (stA (L.curW s)) ≠ sched.TS_INACTIVE := fun e => by
     rw [e] at hrn; exact not_runnable_inactive hrn
-  have ok0 : (ok (s, a) : Result (S × A)) ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ⦄ :=
-    (WP.spec_ok _).2 ⟨Ac, S1aChainD.ofRpWV D (RpWV.start B Y h) I.irq⟩
+  have ok0 : (ok (s, a) : Result (S × A)) ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ∧
+      L.ksb s' = L.ksb s ⦄ :=
+    (WP.spec_ok _).2 (let ⟨Ub', hs', D'⟩ := S1aChainD.ofRpWV D (RpWV.start B Y h) I.irq; ⟨Ac, Ub', hs', D', rfl⟩)
   have HF1 : ∀ (s1 : S) (a1 : A), RpW st H Cs OS Vc ia ie Ac s s1 →
       VcTy st H.tcbs Cs H.omega H H.frame H.scs H.scBits Vc Uq s1 → IrqN st (L.ksb s1) s1 →
       CanBlock st H.tcbs Ac s1 (L.curW s) → L.mem s1 (stA (L.curW s)) ≠ sched.TS_INACTIVE → RunVcpuInv st H.tcbs s1 →
       faults.handle_fault st ar s1 a1 (L.curW s) (.VppiEvent irq_id) ⦃ s' _ =>
-        ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ⦄ :=
+        ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ∧
+      L.ksb s' = L.ksb s ⦄ :=
     fun s1 a1 R1 hv1 ir1 hc1 hr1 hRV1 => by
       obtain ⟨Ubm, hsm, Cm⟩ := Dc.ofRpPost R1.post
       have D1 : S1aChainD st ar H Cs OS Vc Uq Ubm Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s1 :=
         ⟨Cm, DelIn.ofCarryTy I R1.xc R1.xv hv1 ir1⟩
-      refine WP.spec_mono (faults.handle_fault.chainD hA a1 _ _ D1
+      refine WP.spec_mono (faults.handle_fault.chainDK hA a1 _ _ D1
         (SysPlace.ofXfer Pz R1.sys.sys.stz.1.1.mdbS R1.xs R1.ksb) hc1 hr1 hRV1) fun r P => ?_
       obtain ⟨s', a'⟩ := r
       simp only [WP.uncurry'_pair] at P ⊢
-      obtain ⟨Ub'', hs'', c⟩ := P
-      exact ⟨Ac, Ub'', fun x hx => hsm (hs'' hx), c⟩
+      obtain ⟨Ub'', hs'', c, k⟩ := P
+      exact ⟨Ac, Ub'', fun x hx => hsm (hs'' hx), c, k.trans R1.ksb⟩
   unfold vcpu.handle_vppi_event
   step with sched.cur_thread.spec as ⟨ct, ect⟩
   have ect' : ct = L.curW s := ect
@@ -273,7 +310,47 @@ theorem vcpu.handle_vppi_event.chainD (hA : P0.ArchTotal ar) {extra : Aeneas.Std
       exact HF1 s1 a1 hh.1 hh.2.1 hh.2.2.1 hh.2.2.2.1 hh.2.2.2.2.1 hh.2.2.2.2.2
   · exact ok0
 
+set_option maxHeartbeats 16000000 in
+/-- **`handle_vppi_event` maps a chain state with `DelIn` to one** (the `VPPI_MASKED` write keeps `VcTy`: `VcTy.wrMasked`; `handle_fault.chainD` at the rebuilt chain state). -/
+theorem vcpu.handle_vppi_event.chainD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot : U64} {s : S} (a : A) (irq_id : U64)
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hc : CanBlock st H.tcbs Ac s (L.curW s)) (hrn : Runnable (L.mem s (stA (L.curW s))))
+    (hRV : RunVcpuInv st H.tcbs s) :
+    vcpu.handle_vppi_event st ar s a irq_id ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ⦄ := by
+  refine WP.spec_mono (eek_vppi_chainDK hA a irq_id D Pz hc hrn hRV) ?_
+  rintro ⟨s', a'⟩ ⟨Ac', Ub', hs, D', -⟩
+  exact ⟨Ac', Ub', hs, D'⟩
 
+set_option maxHeartbeats 16000000 in
+/-- **The vPPI event entry maps a chain state with `DelIn` to a chain state, the kernel base kept.** -/
+theorem syscall.handle_vppi_event_entry.chainK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {slot : U64} {s : S} (a : A) (irq_id : U64) (D : CD Ub s)
+    (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
+      SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ CanBlock st H.tcbs Ac s1 (L.curW s1) ∧
+      Runnable (L.mem s1 (stA (L.curW s1))) ∧ RunVcpuInv st H.tcbs s1 ∧
+      vcpu.handle_vppi_event st ar s1 a1 irq_id ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄) :
+    syscall.handle_vppi_event_entry st ar s a irq_id ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
+      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ∧ L.ksb s' = L.ksb s ⦄ := by
+  unfold syscall.handle_vppi_event_entry
+  refine WP.spec_bind (WP.spec_and (sched.update_timestamp.chainDK hA a D) hpre) ?_
+  rintro ⟨s1, a1⟩ h1
+  simp only [WP.uncurry'_pair] at h1
+  obtain ⟨⟨Ub1, hs1, D1, k1⟩, hsuf, Pz, hc, hrn, hRV1, hhi⟩ := h1
+  refine WP.spec_bind (sched.check_budget.suff hsuf) ?_
+  rintro ⟨b, s2, a2⟩ ⟨e1, e2⟩
+  simp only at e1 e2
+  subst e1 e2
+  refine WP.spec_bind (WP.spec_and (eek_vppi_chainDK hA a2 irq_id D1 Pz hc hrn hRV1) hhi) ?_
+  rintro ⟨s3, a3⟩ h3
+  simp only [WP.uncurry'_pair] at h3
+  obtain ⟨⟨Ac3, Ub3, hs3, D3, k3⟩, hRV3⟩ := h3
+  refine WP.spec_mono (syscall.finish.chainK hA a3 D3 hRV3) fun r hr => ?_
+  obtain ⟨s', a'⟩ := r
+  simp only [WP.uncurry'_pair] at hr ⊢
+  obtain ⟨Ac', Ub', hs, c, k⟩ := hr
+  exact ⟨Ac', Ub', fun x hx => hs1 (hs3 (hs hx)), c, k.trans (k3.trans k1)⟩
 
 set_option maxHeartbeats 16000000 in
 /-- **The vPPI event entry maps a chain state with `DelIn` to a chain state.** -/
@@ -286,23 +363,8 @@ theorem syscall.handle_vppi_event_entry.chain (hA : P0.ArchTotal ar) {extra : Ae
       vcpu.handle_vppi_event st ar s1 a1 irq_id ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄) :
     syscall.handle_vppi_event_entry st ar s a irq_id ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
       S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ⦄ := by
-  unfold syscall.handle_vppi_event_entry
-  refine WP.spec_bind (WP.spec_and (sched.update_timestamp.chainD hA a D) hpre) ?_
-  rintro ⟨s1, a1⟩ h1
-  simp only [WP.uncurry'_pair] at h1
-  obtain ⟨⟨Ub1, hs1, D1⟩, hsuf, Pz, hc, hrn, hRV1, hhi⟩ := h1
-  refine WP.spec_bind (sched.check_budget.suff hsuf) ?_
-  rintro ⟨b, s2, a2⟩ ⟨e1, e2⟩
-  simp only at e1 e2
-  subst e1 e2
-  refine WP.spec_bind (WP.spec_and (vcpu.handle_vppi_event.chainD hA a2 irq_id D1 Pz hc hrn hRV1) hhi) ?_
-  rintro ⟨s3, a3⟩ h3
-  simp only [WP.uncurry'_pair] at h3
-  obtain ⟨⟨Ac3, Ub3, hs3, D3⟩, hRV3⟩ := h3
-  refine WP.spec_mono (syscall.finish.chain hA a3 D3 hRV3) fun r hr => ?_
-  obtain ⟨s', a'⟩ := r
-  simp only [WP.uncurry'_pair] at hr ⊢
-  obtain ⟨Ac', Ub', hs, c⟩ := hr
-  exact ⟨Ac', Ub', fun x hx => hs1 (hs3 (hs hx)), c⟩
+  refine WP.spec_mono (syscall.handle_vppi_event_entry.chainK hA a irq_id D hpre) ?_
+  rintro ⟨s', a'⟩ ⟨Ac', Ub', hs, c, -⟩
+  exact ⟨Ac', Ub', hs, c⟩
 
 end Fl4ProofsA64.P1.W7.R.ST
