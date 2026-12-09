@@ -23,46 +23,48 @@ variable {L : Type}
 /-- [S] FL4's budget constants are l4v's (the hypotheses of `fl4CheckBudgetRestart_eq_l4v`). -/
 def Fl4Cst : Prop := fl4MaxReleaseTime = MAX_RELEASE_TIME ∧ fl4MinBudget = MIN_BUDGET ∧ fl4MaxConsumedTicks = maxTicksToUs ∧ Fl4TicksToUsLegacyAgree
 
-/-- FL4's raw counter sample and the state after it (`Ext/Timestamp`). -/
+/-- FL4's raw counter sample and the machine state after it (`Ext/Timestamp`). -/
 abbrev cfbNow (ms : MachineState) : Ticks := fl4RawCounterOracle (ms.timeState + 1)
 
-/-- The state `fl4UpdateTimestamp` produces, written through `clkSet`. -/
-def cfbF (σ : State DetExt) : State DetExt :=
-  clkSet σ (σ.machineState.timeState + 1) (cfbNow σ.machineState) (cfbNow σ.machineState)
-    (σ.consumedTime + (cfbNow σ.machineState - σ.curTime))
-    (if numDomains > 1 then
+abbrev cfbMs (ms : MachineState) : MachineState := { ms with timeState := ms.timeState + 1, lastMachineTime := cfbNow ms }
+
+/-- The `clkSet` arguments of `fl4UpdateTimestamp`. -/
+def cfbA (σ : State DetExt) : Nat × Word64 × Word64 × Word64 × Word64 :=
+  (σ.machineState.timeState + 1, cfbNow σ.machineState, cfbNow σ.machineState,
+    σ.consumedTime + (cfbNow σ.machineState - σ.curTime),
+    if numDomains > 1 then
       (if min maxTime.toNat ((cfbNow σ.machineState - σ.curTime).toNat + fl4MinBudget.toNat) ≥ σ.domainTime.toNat then 0
        else σ.domainTime - (cfbNow σ.machineState - σ.curTime))
-     else σ.domainTime)
+    else σ.domainTime)
+
+/-- The state `fl4UpdateTimestamp` produces. -/
+def cfbF (σ : State DetExt) : State DetExt :=
+  clkSet σ (cfbA σ).1 (cfbA σ).2.1 (cfbA σ).2.2.1 (cfbA σ).2.2.2.1 (cfbA σ).2.2.2.2
 
 theorem cfb_uts_eval {σ : State DetExt} {x : Unit × State DetExt} (h : x ∈ ((fl4UpdateTimestamp : SMonad DetExt Unit) σ).1) :
     x = ((), cfbF σ) := by
   unfold fl4UpdateTimestamp at h
   obtain ⟨⟨T, s2⟩, hy2, h2⟩ := bind_mem h
   obtain ⟨ms', hs2, hT⟩ := doMachineOp_mem hy2
-  have hT' : (T, ms') = (cfbNow σ.machineState, { σ.machineState with timeState := σ.machineState.timeState + 1,
-      lastMachineTime := cfbNow σ.machineState }) := hT
+  dsimp only at hs2 h2
+  have hT' : (T, ms') = (cfbNow σ.machineState, cfbMs σ.machineState) := hT
   obtain ⟨e1, e2⟩ := Prod.mk.inj hT'
-  subst e1 e2 hs2
+  subst e1
+  subst e2
+  subst hs2
   exact h2
 
 theorem cfb_uts_rr (aag : PASA L) (l : L) {s t : State DetExt} (hI : ReadsEquiv aag s t) (hA : AffectsEquiv aag l s t)
     {x y : Unit × State DetExt} (hx : x ∈ ((fl4UpdateTimestamp : SMonad DetExt Unit) s).1)
     (hy : y ∈ ((fl4UpdateTimestamp : SMonad DetExt Unit) t).1) : ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2 := by
   rw [cfb_uts_eval hx, cfb_uts_eval hy]
-  have e : cfbF s = clkSet t (t.machineState.timeState + 1) (cfbNow t.machineState) (cfbNow t.machineState)
-      (t.consumedTime + (cfbNow t.machineState - t.curTime)) (if numDomains > 1 then
-      (if min maxTime.toNat ((cfbNow t.machineState - t.curTime).toNat + fl4MinBudget.toNat) ≥ t.domainTime.toNat then 0
-       else t.domainTime - (cfbNow t.machineState - t.curTime)) else t.domainTime) → True := fun _ => trivial
-  have ea : ∀ σ' τ' : State DetExt, σ'.machineState.timeState = τ'.machineState.timeState → σ'.curTime = τ'.curTime →
-      σ'.consumedTime = τ'.consumedTime → σ'.domainTime = τ'.domainTime →
-      ReadsEquiv aag σ' τ' → AffectsEquiv aag l σ' τ' →
-      ReadsEquiv aag (cfbF σ') (cfbF τ') ∧ AffectsEquiv aag l (cfbF σ') (cfbF τ') := by
-    intro σ' τ' h1 h2 h3 h4 hI' hA'
-    unfold cfbF
-    simp only [h1, h2, h3, h4]
-    exact ⟨hI'.clkSet _ _ _ _ _, hA'.clkSet _ _ _ _ _⟩
-  exact ea s t hI.timeState hI.curTime hI.consumedTime hI.domainTime hI hA
+  have e : cfbA s = cfbA t := by
+    unfold cfbA
+    simp only [hI.timeState, hI.curTime, hI.consumedTime, hI.domainTime]
+  show ReadsEquiv aag (cfbF s) (cfbF t) ∧ AffectsEquiv aag l (cfbF s) (cfbF t)
+  unfold cfbF
+  rw [e]
+  exact ⟨hI.clkSet _ _ _ _ _, hA.clkSet _ _ _ _ _⟩
 
 /-- **`fl4BudgetFault` in two runs**: FL4's clock, l4v's budget check, then `handleFault` of the current thread. -/
 theorem cfb_budgetFault_rr (K : Fl4Cst) (aag : PASA L) (l : L) (f : Fault) {s t : State DetExt} (hI : ReadsEquiv aag s t)
@@ -82,13 +84,13 @@ theorem cfb_budgetFault_rr (K : Fl4Cst) (aag : PASA L) (l : L) (f : Fault) {s t 
   have eu : u = ((), cfbF s) := cfb_uts_eval hu
   have ev : v = ((), cfbF t) := cfb_uts_eval hv
   subst eu ev
+  have hu1' : b1 ∈ ((checkBudgetRestart : SMonad DetExt Bool) (cfbF s)).1 := hu1
+  have hv1' : c1 ∈ ((checkBudgetRestart : SMonad DetExt Bool) (cfbF t)).1 := hv1
   obtain ⟨hrr, hI2, hA2⟩ := checkBudgetRestart_rr aag l hI1 hA1 hC.cur.hp hC.cur.hct hC.cur.hSc hC.cur.hxt hC.cur.hctsc hC.cur.hsw
-    hC.cur.hscr hC.pre hCT hC.post hu1 hv1
-  have hb : b1 = ⟨b1.1, b1.2⟩ := rfl
-  dsimp only at hrr hI2 hA2 hx1 hy1
+    hC.cur.hscr hC.pre hCT hC.post hu1' hv1'
   rcases when_memT hx1 with ⟨hc, hx3⟩ | ⟨hc, hx3⟩ <;> rcases when_memT hy1 with ⟨hc', hy3⟩ | ⟨hc', hy3⟩
   · exact curB_rr aag l (fun th => handleFault th f) (FhQ aag f)
-      (fun th u v hI hA hq hth => hfq_rr aag l th f hI hA hq hth) b1.2 c1.2 hI2 hA2 (hQ _ hu1 _ hv1 hc) x hx3 y hy3
+      (fun th u v hI hA hq hth => hfq_rr aag l th f hI hA hq hth) b1.2 c1.2 hI2 hA2 (hQ _ hu1' _ hv1' hc) x hx3 y hy3
   · exact absurd (hrr ▸ hc) hc'
   · exact absurd (hrr ▸ hc') hc
   · subst hx3 hy3; exact ⟨hI2, hA2⟩
