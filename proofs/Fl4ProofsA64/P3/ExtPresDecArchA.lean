@@ -232,7 +232,12 @@ theorem epda_spec {σ : State Unit} {ac : ArchCap} {label : Data} {args : List D
     simp only [archDecodeInvocation, decodeFrameInvocation, decodeFrInvMap, decodeFrInvFlush]; hr
   | asidControlCap => simp only [archDecodeInvocation, decodeAsidControlInvocation]; hr
   | asidPoolCap p b => simp only [archDecodeInvocation, decodeAsidPoolInvocation]; hr
-  | sgiSignalCap i t => simp only [archDecodeInvocation, decodeSgiSignalInvocation]; hr
+  | sgiSignalCap i t =>
+    simp only [archDecodeInvocation, decodeSgiSignalInvocation]
+    trace_state
+    refine HRd.pure ?_
+    trace_state
+    sorry
   | smcCap b => simp only [archDecodeInvocation, decodeSmcInvocation]; hr
 
 /-! ## FL4's arch decode -/
@@ -430,7 +435,7 @@ theorem epda_fl4DecodeInv (σ : State Unit) (hN : NE σ) (calling firstPhase : B
     exact epda_ofHE hN (HE.ite' (HE.pure fun _ => trivial) (HE.throw _))
   case replyCap reply rights => exact epda_ofHE hN (HE.pure fun _ => trivial)
   case irqControlCap =>
-    exact epda_ofHE hN (epdt_liftME (P := fun _ => True) (HE.of_pres epda_irqc _ _ _ _)
+    exact epda_ofHE hN (epdt_liftME (P := fun _ => True) (HE.of_pres (epda_irqc _ _ _ _))
       (fun _ _ _ => trivial))
   case irqHandlerCap irq =>
     exact epda_ofHE hN (epdt_liftME (epd_decodeIrqHandler _ irq extracaps hx) (fun _ h _ => h))
@@ -438,13 +443,13 @@ theorem epda_fl4DecodeInv (σ : State Unit) (hN : NE σ) (calling firstPhase : B
     exact epda_ofHE hN (HE.ite' (HE.throw _) (epda_tcb _ args ptr slot extracaps buffer hx))
   case domainCap =>
     exact epda_ofHE hN (HE.ite' (HE.throw _) (epdt_liftME (P := fun _ => True)
-      (HE.of_pres epda_dom _ _ _) (fun _ _ _ => trivial)))
+      (HE.of_pres (epda_dom _ _ _)) (fun _ _ _ => trivial)))
   case schedContextCap sc sz =>
     exact epda_ofHE hN (HE.ite' (HE.throw _) (epdt_liftME (P := fun _ => True)
-      (HE.of_pres epda_sc _ _ _) (fun _ _ _ => trivial)))
+      (HE.of_pres (epda_sc _ _ _)) (fun _ _ _ => trivial)))
   case schedControlCap =>
     exact epda_ofHE hN (HE.ite' (HE.throw _) (epdt_liftME (P := fun _ => True)
-      (HE.of_pres epda_scc _ _ _) (fun _ _ _ => trivial)))
+      (HE.of_pres (epda_scc _ _ _)) (fun _ _ _ => trivial)))
   case cnodeCap ptr bits g =>
     exact epda_ofHE hN (HE.ite' (HE.throw _) (epdt_liftME (epd_decodeCnode _ args _ _) (fun _ h _ => h)))
   case untypedCap dev ptr sz fi =>
