@@ -57,21 +57,9 @@ theorem S1aChain.ofDel {s q : S}
   obtain ⟨⟨arm, tab, vz⟩, blk, fu, -, -, -, kt, Pp', Tb', Hr', Te', Lv', Re', bits', R'⟩ := P
   obtain ⟨Ub', hsub, hC, hK⟩ := S1aColU.of arm.1 (S1aArmCol.ofTZ tab C.col)
   exact ⟨Pp', Tb', Hr', Te', Lv', Re', bits', Ub', hsub,
-    { del := by rw [tab.1]; exact C.del
-      fu := fu
-      vcc := arm.2.2.2.1 C.vcc
-      sys := arm.1
-      sym := arm.2.1
-      blk := blk
-      hc0 := C.hc0
-      ts := C.ts
-      hks := by rw [tab.1]; exact C.hks
-      col := hC
-      kc := hK
-      df := arm.devFr C.df
-      r2 := R'
-      sep := kt
-      hik := C.hik.keep ⟨EdgeKeepOn.ofVsZ C.r2 vz, arm.hiRoots C.r2.highHeaders⟩ }⟩
+    S1aChain.ofParts (by rw [tab.1]; exact C.del) fu (arm.2.2.2.1 C.vcc) arm.1 arm.2.1 blk C.hc0 C.ts
+      (by rw [tab.1]; exact C.hks) hC hK (arm.devFr C.df) R' kt
+      (C.hik.keep ⟨EdgeKeepOn.ofVsZ C.r2 vz, arm.hiRoots C.r2.highHeaders⟩)⟩
 
 /-- **An `ArmInPost` keeps `DelIn`** (`DelIn.ofCarryTy` with the post's own `FrUb` / `IrqN` / `Ty q` / `VcTy`). -/
 theorem DelIn.ofArmIn {s q : S} (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s)

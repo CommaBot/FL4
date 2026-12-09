@@ -42,6 +42,30 @@ structure S1aChain {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A :
   sep : S1aKtUt st OS Kt s
   hik : S1aHiK st OS Kt KLv s
 
+/-- **Smart constructor** (all 15 fields named): the one place a field is added; `S1aChain.ofKeepParts` is the common case. -/
+theorem S1aChain.ofParts {s : S}
+    (del : DelS ar H OS (OSN OS (L.ksb s)) Vc Uq Pt (L.ksb s)) (fu : FrUb st Uq OS s) (vcc : VcCap st Vc OS s)
+    (sys : SysL st H Cs OS ia ie s) (sym : SymL st H Cs s)
+    (blk : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (hc0 : 0#u64 ∈ Cs)
+    (ts : TcbSlotsOS H.tcbs OS) (hks : HeapKsOff H (L.ksb s)) (col : S1aArmCol st H Cs OS Vc Ub s)
+    (kc : S1aCapCol st H OS Ub s) (df : DevFrAl st OS s) (r2 : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n s)
+    (sep : S1aKtUt st OS Kt s) (hik : S1aHiK st OS Kt KLv s) :
+    S1aChain st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac s :=
+  { del := del, fu := fu, vcc := vcc, sys := sys, sym := sym, blk := blk, hc0 := hc0, ts := ts, hks := hks, col := col,
+    kc := kc, df := df, r2 := r2, sep := sep, hik := hik }
+
+/-- **Smart constructor for a step from a chain state `C` at `s`** (`hc0`, `ts` carried over from `C`; every other field
+is supplied by the step). -/
+theorem S1aChain.ofKeepParts {s q : S}
+    (C : S1aChain st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac s) {Ub' Ac' : Set U64}
+    (del : DelS ar H OS (OSN OS (L.ksb q)) Vc Uq Pt (L.ksb q)) (fu : FrUb st Uq OS q) (vcc : VcCap st Vc OS q)
+    (sys : SysL st H Cs OS ia ie q) (sym : SymL st H Cs q)
+    (blk : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac' q) (hks : HeapKsOff H (L.ksb q))
+    (col : S1aArmCol st H Cs OS Vc Ub' q) (kc : S1aCapCol st H OS Ub' q) (df : DevFrAl st OS q)
+    (r2 : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n q) (sep : S1aKtUt st OS Kt q) (hik : S1aHiK st OS Kt KLv q) :
+    S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' q :=
+  S1aChain.ofParts del fu vcc sys sym blk C.hc0 C.ts hks col kc df r2 sep hik
+
 /-- **A chain state is an `S1aStepR2K` state** (witnesses `H`, `OS`, `Vc`, `Ub`, `Pt`). -/
 theorem S1aChain.toR2K {s : S} (C : S1aChain st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac s) :
     S1aStepR2K st Cs Ub Kt KLv ia ie n s :=
@@ -59,9 +83,9 @@ theorem S1aChain.ofKeep {s q : S} (C : S1aChain st ar H Cs OS Vc Uq Ub Pt Pp Tb 
   have R' : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n q :=
     C.r2.ofImage mem.1 vs (.ofSame C.r2.capRefs.refs fun _ hy => Or.inl (slots.capA hy))
   obtain ⟨Ub', hsub, hC, hK⟩ := (S1aColU.of arm.1 (S1aArmCol.ofTZ tab C.col))
-  exact ⟨Ub', hsub, by rw [mem.1]; exact C.del, C.fu.keepO slots, arm.2.2.2.1 C.vcc, arm.1, arm.2.1, blk, C.hc0, C.ts,
-    by rw [mem.1]; exact C.hks, hC, hK, arm.devFr C.df, R', C.sep.keep slots,
-    C.hik.keep ⟨EdgeKeepOn.ofVsKeep C.r2 vs, arm.hiRoots C.r2.highHeaders⟩⟩
+  exact ⟨Ub', hsub, C.ofKeepParts (by rw [mem.1]; exact C.del) (C.fu.keepO slots) (arm.2.2.2.1 C.vcc) arm.1 arm.2.1 blk
+    (by rw [mem.1]; exact C.hks) hC hK (arm.devFr C.df) R' (C.sep.keep slots)
+    (C.hik.keep ⟨EdgeKeepOn.ofVsKeep C.r2 vs, arm.hiRoots C.r2.highHeaders⟩)⟩
 
 /-- **A Reply-walk step keeps the chain** (`S1aStepR2K.ofXfer2`'s proof). -/
 theorem S1aChain.ofXfer2 {s q : S} (C : S1aChain st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac s)
@@ -76,9 +100,9 @@ theorem S1aChain.ofXfer2 {s q : S} (C : S1aChain st ar H Cs OS Vc Uq Ub Pt Pp Tb
   have R' : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n q :=
     Rm.ofImage v2.1.1 (v2.1.2 Uq Pt vr' (v1.2 Uq C.fu)) (x2.s1aImage Rm.capRefs.refs)
   obtain ⟨Ub', hsub, hC, hK⟩ := (S1aColU.of arm.1 (S1aArmCol.ofTZ tab C.col))
-  exact ⟨Ub', hsub, by rw [mem.1]; exact C.del, v2.2 Uq (v1.2 Uq C.fu), arm.2.2.2.1 C.vcc, arm.1, arm.2.1, blk, C.hc0, C.ts,
-    by rw [mem.1]; exact C.hks, hC, hK, arm.devFr C.df, R', x2.ktUt (x1.ktUt C.sep),
-    C.hik.keep ⟨EdgeKeepOn.ofVsKeep C.r2 vs, arm.hiRoots C.r2.highHeaders⟩⟩
+  exact ⟨Ub', hsub, C.ofKeepParts (by rw [mem.1]; exact C.del) (v2.2 Uq (v1.2 Uq C.fu)) (arm.2.2.2.1 C.vcc) arm.1 arm.2.1 blk
+    (by rw [mem.1]; exact C.hks) hC hK (arm.devFr C.df) R' (x2.ktUt (x1.ktUt C.sep))
+    (C.hik.keep ⟨EdgeKeepOn.ofVsKeep C.r2 vs, arm.hiRoots C.r2.highHeaders⟩)⟩
 
 /-- **A Reply-walk post keeps the chain** (`S1aStepR2K.ofRpPost`'s proof). -/
 theorem S1aChain.ofRpPost {s q : S} (C : S1aChain st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac s)
