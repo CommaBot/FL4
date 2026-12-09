@@ -21,12 +21,12 @@ variable {Z : Type} [StateExt Z]
 /-- What a scheduling-context function keeps (module docstring). -/
 def cewx3_F (s s' : State Z) : Prop :=
   s'.curThread = s.curThread ∧ s'.schedulerAction = s.schedulerAction ∧ s'.releaseQueue = s.releaseQueue ∧
-    ∀ q tc, s'.kheap q = some (.tcb tc) ↔ s.kheap q = some (.tcb tc)
+    (∀ q tc, s'.kheap q = some (.tcb tc) ↔ s.kheap q = some (.tcb tc)) ∧ s'.archState = s.archState
 
-theorem cewx3_F.refl (s : State Z) : cewx3_F s s := ⟨rfl, rfl, rfl, fun _ _ => Iff.rfl⟩
+theorem cewx3_F.refl (s : State Z) : cewx3_F s s := ⟨rfl, rfl, rfl, fun _ _ => Iff.rfl, rfl⟩
 
 theorem cewx3_F.trans {s s' s'' : State Z} (h : cewx3_F s s') (h' : cewx3_F s' s'') : cewx3_F s s'' :=
-  ⟨h'.1.trans h.1, h'.2.1.trans h.2.1, h'.2.2.1.trans h.2.2.1, fun q tc => (h'.2.2.2 q tc).trans (h.2.2.2 q tc)⟩
+  ⟨h'.1.trans h.1, h'.2.1.trans h.2.1, h'.2.2.1.trans h.2.2.1, fun q tc => (h'.2.2.2.1 q tc).trans (h.2.2.2.1 q tc), h'.2.2.2.2.trans h.2.2.2.2⟩
 
 /-- Every outcome of `m` keeps `cewx3_F`. -/
 def Pr {α : Type} (m : SMonad Z α) : Prop := ∀ s, ∀ x ∈ (m s).1, cewx3_F s x.2
@@ -90,7 +90,7 @@ theorem Pr.getSc (p : ObjRef) : Pr (getSchedContext p : SMonad Z SchedContext) :
 theorem Pr.updSc (p : ObjRef) (f : SchedContext → SchedContext) : Pr (updateSchedContext p f : SMonad Z Unit) := fun s x hx => by
   obtain ⟨sc, n, hk, hx2⟩ := cewx2_updSc_mem hx
   rw [hx2]
-  refine ⟨rfl, rfl, rfl, fun q tc => ?_⟩
+  refine ⟨rfl, rfl, rfl, fun q tc => ?_, rfl⟩
   by_cases e : q = p
   · subst e
     constructor
@@ -107,7 +107,7 @@ theorem Pr.threadGet (f : Tcb → α) (p : ObjRef) : Pr (threadGet f p : SMonad 
 
 theorem Pr.dmo (mop : MachineMonad α) : Pr (doMachineOp mop : SMonad Z α) := fun s x hx => by
   obtain ⟨ms', hm, hx2⟩ := cewx2_dmo_mem hx
-  rw [hx2]; exact ⟨rfl, rfl, rfl, fun _ _ => Iff.rfl⟩
+  rw [hx2]; exact ⟨rfl, rfl, rfl, fun _ _ => Iff.rfl, rfl⟩
 
 
 /-! ## The `pres` tactic and the scheduling-context family -/
@@ -122,7 +122,7 @@ macro_rules | `(tactic| pres_leaf) => `(tactic| exact Pr.fail')
 macro_rules | `(tactic| pres_leaf) => `(tactic| exact Pr.assertOpt' _)
 macro_rules | `(tactic| pres_leaf) => `(tactic| exact Pr.threadGet _ _)
 macro_rules | `(tactic| pres_leaf) => `(tactic| exact Pr.dmo _)
-macro_rules | `(tactic| pres_leaf) => `(tactic| exact Pr.modify' _ (fun s => ⟨rfl, rfl, rfl, fun _ _ => Iff.rfl⟩))
+macro_rules | `(tactic| pres_leaf) => `(tactic| exact Pr.modify' _ (fun s => ⟨rfl, rfl, rfl, fun _ _ => Iff.rfl, rfl⟩))
 macro_rules | `(tactic| pres_leaf) => `(tactic| (refine Pr.maybeM' (fun _ => ?_) _))
 /-- Prove `Pr m` for a function built from the leaves (unfold the definitions first). -/
 macro "pres" : tactic => `(tactic| repeat' (first | pres_leaf | refine Pr.bind' ?_ ?_ | refine Pr.ite' _ ?_ ?_ | refine Pr.when' _ ?_ | exact Pr.pure' _ | intro _))
