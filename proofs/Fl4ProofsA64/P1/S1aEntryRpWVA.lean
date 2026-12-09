@@ -23,7 +23,7 @@ open fl4_core_a64 Fl4ProofsA64.P0.Consts Fl4Proofs.P3
 
 variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {Cs OS Vc Uq Ub Ac Pt Pt' Ub' Vc' : Set U64} {ia ie : Nat} {A : Type _} {ar : machine.Arch A}
-  {K : capability.Cap → Prop} {Ty : S → Prop} {S0 : S}
+  {K : capability.Cap → Prop} {Ty : S → Prop} {S0 : S} {Xq : Set U64}
 
 local notation "wa" => core.num.U64.wrapping_add
 local notation "BK" s => BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s
@@ -75,18 +75,62 @@ theorem BufCw.bufOK {s : S} {buf : U64} (hH : HeapOK H) (hb : BufIn H OS buf) (h
 
 /-! ## The steps -/
 
+set_option maxHeartbeats 4000000 in
+/-- **`VKeep.ofDfW` over any queue exclusion `Xq`**: **A `DfW` footprint keeps the `VcTy` words** (QueueVcTy's `VKeep.of_kwd8` with the low state-block words: off the
+VCPU words by `VcTy.ks`, off the TCBs as `Ω` words, off the slots by `A64Layout.kslo`). -/
+theorem VKeep.ofDfWX {Ko : Set Nat} {OS Vc Ub : Set U64} {s s' : S} (h : BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s)
+    (hO : OSOK H.tcbs H.omega H.frame OS) (hV : VcOK H.tcbs H.scs H.scBits OS Vc Ub) (hA : ScApart H.scs H.scBits OS)
+    (hv : VcTy st H.tcbs Cs H.omega H H.frame H.scs H.scBits Vc Ub s)
+    (kslo : ∀ o : U64, o.val < 224 → ∀ y ∈ OS, ¬ (y.val ≤ (wa (L.ksb s) o).val ∧ (wa (L.ksb s) o).val < y.val + 32))
+    (w : WritesIn st s s' (DfW st H.tcbs Cs H.frame H.scBits Ko s)) : VKeep st H.tcbs Vc s s' := by
+  obtain ⟨Q, R, q⟩ := h.1
+  have hob := h.2.2.1.1
+  have hsub := h.2.2.2.2.sub
+  have hE : ∀ e ∈ (∅ : Set U64), H e = some .ep ∨ H e = some .ntfn := fun _ he => he.elim
+  have ksΩ : ∀ o : U64, o.val < 224 → o.val % 8 = 0 → OutsideObjs st H.tcbs Cs s (wa (L.ksb s) o) :=
+    fun o ho h8 => q.omega _ (ks_lo h ho h8).1
+  have lk : ∀ t ∈ H.tcbs, ∀ K' : U64, (K'.val = 3664 ∨ K'.val = 3672) → L.mem s' (wa t K') = L.mem s (wa t K') :=
+    fun t ht K' hK => by
+      have hn := lnk_not_kw8 (Scs := H.scs) (Es := ∅) q hob hsub hE ht hK
+      refine WritesIn.mem_eq w (field_aligned (q.tcbs t ht) (by omega) (by omega)) fun hF => ?_
+      rcases hF with hk | ⟨o, -, ho, h8, e⟩
+      · exact hn.1 (kw8_scsE hk)
+      · have hK1 : K'.val < 4096 := by omega
+        exact out_ne_field (ksΩ o ho h8) ht (q.tcbs t ht) hK1 (by rw [e])
+  have cw : ∀ y ∈ OS, ∀ b, W7.CapW H.tcbs H.omega H.frame b → y.val ≤ b.val → b.val < y.val + 32 → Aligned b →
+      L.mem s' b = L.mem s b := fun y hy b hb h1 h2 hal =>
+    WritesIn.mem_eq w hal fun hF => by
+      rcases hF with hk | ⟨o, -, ho, h8, e⟩
+      · exact kw7_not_os (Es := ∅) q hsub hA hE hy hb h1 h2 (K8.KW.to7 (kw8_scsE hk))
+      · subst e; exact kslo o ho y hy ⟨h1, h2⟩
+  refine ⟨w.1, fun b hb => ?_, fun t ht => lk t ht _ (Or.inl (by simp)),
+    fun t ht => lk t ht 3672#u64 (Or.inr (by simp)), fun t ht => Or.inl ?_⟩
+  · obtain ⟨hal, hΩ, hS⟩ := hv.w hb
+    have hn := vcw_not_kw8 (Scs := H.scs) (Es := ∅) q hV hE ⟨hΩ, hS⟩ hb
+    refine WritesIn.mem_eq w hal fun hF => ?_
+    rcases hF with hk | ⟨o, -, ho, h8, e⟩
+    · exact hn.1 (kw8_scsE hk)
+    · exact hv.ks b hb o (by omega) e.symm
+  · have hy := hV.bcov t ht
+    obtain ⟨v8, -, -⟩ := vals hO hy
+    rw [DPF.slot_cap_dec, DPF.slot_cap_dec, cw _ hy _ (hO.cw0 hy) (by omega) (by omega) (hO.al0 hy),
+      cw _ hy _ (hO.cw hy (k := 8#u64) (by simp) (by simp)) (by omega) (by omega)
+        (hO.al hy (k := 8#u64) (by simp) (by simp))]
+
+
+
 /-- A register of a thread keeps the VCPU frame. -/
 theorem XJX.regVK {s0 s1 : S} (I : DelIn st ar H Cs OS Vc Uq Pt K Ty S0) (vk : VKeep st H.tcbs Vc S0 s1)
-    (h : XJX st H Cs OS ia ie Ac ∅ s0 s1) {t r v : U64} (ht : t ∈ H.tcbs) (hr : r.val < 384) :
+    (h : XJX st H Cs OS ia ie Ac Xq s0 s1) {t r v : U64} (ht : t ∈ H.tcbs) (hr : r.val < 384) :
     obj.Tcb.set_reg st t s1 r v ⦃ s2 => VKeep st H.tcbs Vc s1 s2 ⦄ :=
   WP.spec_mono (obj.Tcb.set_reg.dfX (c := L.curW s1) (Ko := ∅) (v := v) (LvC.of_blkX h.blk) ht hr)
-    fun _ ⟨d, _⟩ => VKeep.ofDfW h.blk I.del.os I.del.vc I.del.sca (I.vty.keep vk) h.sys.ly.kslo d.w
+    fun _ ⟨d, _⟩ => VKeep.ofDfWX h.blk I.del.os I.del.vc I.del.sca (I.vty.keep vk) h.sys.ly.kslo d.w
 
 /-- A TCB's `FAULT_W1` word keeps the VCPU frame. -/
 theorem XJX.fw1VK {s0 s1 : S} (I : DelIn st ar H Cs OS Vc Uq Pt K Ty S0) (vk : VKeep st H.tcbs Vc S0 s1)
-    (h : XJX st H Cs OS ia ie Ac ∅ s0 s1) {t v : U64} (ht : t ∈ H.tcbs) :
+    (h : XJX st H Cs OS ia ie Ac Xq s0 s1) {t v : U64} (ht : t ∈ H.tcbs) :
     VKeep st H.tcbs Vc s1 (L.wr s1 (wa t 3392#u64) v) :=
-  VKeep.ofDfW h.blk I.del.os I.del.vc I.del.sca (I.vty.keep vk) h.sys.ly.kslo
+  VKeep.ofDfWX h.blk I.del.os I.del.vc I.del.sca (I.vty.keep vk) h.sys.ly.kslo
     (tcb_wr_df (c := L.curW s1) (Ko := ∅) (K := 3392#u64) (v := v) (LvC.of_blkX h.blk) ht (by simp) (by simp)
       (by simp) (by simp) (by unfold LvO; simp)).w
 
@@ -104,7 +148,7 @@ theorem msg.buf_set.vk {s : S} {buf j v : U64} (I : DelIn st ar H Cs OS Vc Uq Pt
 
 /-- `update_consumed` of a heap SC at the start state keeps the VCPU frame. -/
 theorem XJX.consVK (hA : P0.ArchTotal ar) (a : A) {s : S} (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s)
-    (h : XJX st H Cs OS ia ie Ac ∅ s s) {c : U64} (hc : c ∈ H.scs) :
+    (h : XJX st H Cs OS ia ie Ac Xq s s) {c : U64} (hc : c ∈ H.scs) :
     schedcontext.update_consumed st ar s a c ⦃ r => VKeep st H.tcbs Vc s r.2 ⦄ :=
   WP.spec_mono (K8.schedcontext.update_consumed.blkX hA s a c h.blk hc) fun _ h' =>
     VKeep.of_kwd8 I.del.os I.del.vc I.del.sca h.blk.1.choose_spec.choose_spec h.blk.2.2.1.1 h.blk.2.2.2.2.sub
@@ -113,7 +157,7 @@ theorem XJX.consVK (hA : P0.ArchTotal ar) (a : A) {s : S} (I : DelIn st ar H Cs 
 set_option maxHeartbeats 4000000 in
 /-- **`cdt.insert` into a transfer's destination keeps the sidecar** (module docstring). -/
 theorem XJX.insVK {s0 s1 : S} (I : DelIn st ar H Cs OS Vc Uq Pt K Ty S0) (vk : VKeep st H.tcbs Vc S0 s1)
-    (h : XJX st H Cs OS ia ie Ac ∅ s0 s1) (hW : WinOK H.tcbs H.omega) {x d : U64} (hx : x ∈ OS) (hdO : d ∈ OS)
+    (h : XJX st H Cs OS ia ie Ac Xq s0 s1) (hW : WinOK H.tcbs H.omega) {x d : U64} (hx : x ∈ OS) (hdO : d ∈ OS)
     (hxd : x ≠ d) (hdB : d ∉ BufS H.tcbs) (hdI : ¬ IslN (L.ksb s1) d) (hirq : IrqN st (L.ksb s1) s1)
     {nc : capability.Cap} (hw : CapRt.EncWf nc) (hsc0 : capA st s1 x ≠ .Null) :
     cdt.insert st s1 nc x d ⦃ s2 => XSd st H OS Vc s1 s2 ⦄ := by
@@ -181,20 +225,20 @@ set_option maxHeartbeats 8000000 in
 theorem ipc.transfer_caps_loop.xjV {s0 s : S} (hc0 : 0#u64 ∈ Cs) (hW : WinOK H.tcbs H.omega)
     (hks : HeapKsOff H (L.ksb s)) (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s) Pt')
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {ep rb : U64} {out : msginfo.MessageInfo} {dest i : U64}
-    (h : XJX st H Cs OS ia ie Ac ∅ s0 s) (hD : XD st H OS s dest)
+    (h : XJX st H Cs OS ia ie Ac Xq s0 s) (hD : XD st H OS s dest)
     (hx : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS) (hb : BufIn H OS rb) (hK : BufK H rb) (h0 : rb ≠ 0#u64)
     (hcw : BufCw st OS s0 rb) (xv : XV st H OS Vc s0 s)
     (I : DelIn st ar H Cs OS Vc Uq Pt K Ty S0) (x0 : XSd st H OS Vc S0 s) (hirq : IrqN st (L.ksb S0) S0)
     (hOK : BufOK Uq rb) (hDI : dest ≠ 0#u64 → ¬ IslN (L.ksb s) dest) :
     ipc.transfer_caps_loop st s extra ep rb out dest i ⦃ r =>
-      XJX st H Cs OS ia ie Ac ∅ s0 r.1 ∧ XC st OS Vc s r.1 ∧ XV st H OS Vc s0 r.1 ∧ XferSlots st OS s r.1 ∧
+      XJX st H Cs OS ia ie Ac Xq s0 r.1 ∧ XC st OS Vc s r.1 ∧ XV st H OS Vc s0 r.1 ∧ XferSlots st OS s r.1 ∧
         XSd st H OS Vc S0 r.1 ⦄ := by
   have hH := I.del.heap
   have hO := I.del.os
   have hS : P0.StoreTotal st := L.total
   unfold ipc.transfer_caps_loop
   apply loop.spec_decr_nat (measure := fun y => 3 - y.2.2.2.val)
-    (inv := fun y => (XJX st H Cs OS ia ie Ac ∅ s0 y.1 ∧ XC st OS Vc s y.1 ∧ XV st H OS Vc s0 y.1) ∧
+    (inv := fun y => (XJX st H Cs OS ia ie Ac Xq s0 y.1 ∧ XC st OS Vc s y.1 ∧ XV st H OS Vc s0 y.1) ∧
       XD st H OS y.1 y.2.2.1 ∧ (y.2.2.1 ≠ 0#u64 → ∀ z ∈ OS, capA st y.1 z = capA st s z) ∧
       XferSlots st OS s y.1 ∧ XSd st H OS Vc S0 y.1 ∧ (y.2.2.1 ≠ 0#u64 → ¬ IslN (L.ksb s) y.2.2.1))
   · rintro ⟨s1, o1, d1, j⟩ ⟨⟨h1, c1, x1⟩, hd1, w1, S1, sd1, hdi1⟩
@@ -268,19 +312,19 @@ theorem ipc.transfer_caps_loop.xjV {s0 s : S} (hc0 : 0#u64 ∈ Cs) (hW : WinOK H
 variable (st) in
 /-- The normal transfer's copy-phase invariant with the sidecar. -/
 abbrev XKV (H : Heap) (Cs OS Vc : Set U64) (ia ie : Nat) (Ac : Set U64) (S0 s s2 : S) : Prop :=
-  (XKoQ st H Cs OS ia ie Ac ∅ s s2 ∧ XV st H OS Vc s s2) ∧ XSd st H OS Vc S0 s2
+  (XKoQ st H Cs OS ia ie Ac Xq s s2 ∧ XV st H OS Vc s s2) ∧ XSd st H OS Vc S0 s2
 
 set_option maxHeartbeats 8000000 in
 /-- **`do_normal_transfer` with the carry, the slot fact and the sidecar** (MdbXferQ's `xjS` with `XSd`). -/
 theorem ipc.do_normal_transfer.xjV {Rp Nt : Set U64} {s : S} (hc0 : 0#u64 ∈ Cs) (hW : WinOK H.tcbs H.omega)
     (hks : HeapKsOff H (L.ksb s)) (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s) Pt')
     (hTy : SlotTy st H.tcbs H.omega H.frame H Rp Nt OS s) (hTS : TcbSlotsOS H.tcbs OS)
-    (h : XJX st H Cs OS ia ie Ac ∅ s s) {snd sb ep badge rcv rb : U64} {grant : Bool} (hs : snd ∈ H.tcbs)
+    (h : XJX st H Cs OS ia ie Ac Xq s s) {snd sb ep badge rcv rb : U64} {grant : Bool} (hs : snd ∈ H.tcbs)
     (hr : rcv ∈ H.tcbs) (hb : rb ≠ 0#u64 → BufIn H OS rb ∧ BufK H rb ∧ BufCw st OS s rb)
     (I : DelIn st ar H Cs OS Vc Uq Pt K Ty S0) (x0 : XSd st H OS Vc S0 s) (hirq : IrqN st (L.ksb S0) S0)
     (hOK : BufOK Uq rb) :
     ipc.do_normal_transfer st s snd sb ep badge grant rcv rb ⦃ s' =>
-      XJX st H Cs OS ia ie Ac ∅ s s' ∧ XC st OS Vc s s' ∧ XV st H OS Vc s s' ∧ XferSlots st OS s s' ∧
+      XJX st H Cs OS ia ie Ac Xq s s' ∧ XC st OS Vc s s' ∧ XV st H OS Vc s s' ∧ XferSlots st OS s s' ∧
         XSd st H OS Vc S0 s' ⦄ := by
   have hP : P0.StoreTotal st := L.total
   have hH := I.del.heap
@@ -325,7 +369,7 @@ theorem ipc.do_normal_transfer.xjV {Rp Nt : Set U64} {s : S} (hc0 : 0#u64 ∈ Cs
   have hks1 : HeapKsOff H (L.ksb s1) := by rw [t1.1]; exact hks
   have S1 : XferSlots st OS s s1 := Or.inl fun z hz => k1.capA hz
   refine WP.spec_bind (Pₘ := fun r : msginfo.MessageInfo × S =>
-    XJX st H Cs OS ia ie Ac ∅ s r.2 ∧ XC st OS Vc s r.2 ∧ XV st H OS Vc s r.2 ∧ XferSlots st OS s r.2 ∧
+    XJX st H Cs OS ia ie Ac Xq s r.2 ∧ XC st OS Vc s r.2 ∧ XV st H OS Vc s r.2 ∧ XferSlots st OS s r.2 ∧
       XSd st H OS Vc S0 r.2) ?_ ?_
   · unfold ipc.transfer_caps
     refine WP.spec_bind (P0.msginfo.MessageInfo.new.p0 _ _ _ _) fun out _ => ?_
@@ -350,7 +394,7 @@ theorem ipc.do_normal_transfer.xjV {Rp Nt : Set U64} {s : S} (hc0 : 0#u64 ∈ Cs
   rintro ⟨out, s2⟩ ⟨h2, c2, x2, S2, sd2⟩
   try simp only [WP.uncurry'_pair]
   have hvr2 : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s2) Pt' := by rw [c2.2.2.1]; exact hvr
-  refine WP.spec_bind (Pₘ := fun s3 => XJX st H Cs OS ia ie Ac ∅ s s3 ∧ XC st OS Vc s s3 ∧ XV st H OS Vc s s3 ∧
+  refine WP.spec_bind (Pₘ := fun s3 => XJX st H Cs OS ia ie Ac Xq s s3 ∧ XC st OS Vc s s3 ∧ XV st H OS Vc s s3 ∧
     XferSlots st OS s s3 ∧ XSd st H OS Vc S0 s3) ?_ fun s3 ⟨h3, c3, x3, S3, sd3⟩ => ?_
   · unfold msg.set_msg_info
     exact WP.spec_bind (P0.msginfo.MessageInfo.to_word.p0 _) fun w _ =>
@@ -375,11 +419,11 @@ theorem ipc.do_ipc_transfer.xjV (hA : P0.ArchTotal ar) {Rp Nt : Set U64}
     (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (hSA : ScApart H.scs H.scBits OS)
     (hTS : TcbSlotsOS H.tcbs OS) (hks : HeapKsOff H (L.ksb s))
     (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s) Pt') (B : SysL st H Cs OS ia ie s)
-    (Y : SymL st H Cs s) (hbk : BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac ∅ s)
+    (Y : SymL st H Cs s) (hbk : BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s)
     {snd ep badge rcv : U64} {grant : Bool} (hs : snd ∈ H.tcbs) (hr : rcv ∈ H.tcbs)
     (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (hirq : IrqN st (L.ksb s) s) :
     ipc.do_ipc_transfer st ar s a snd ep badge grant rcv ⦃ s' =>
-      XJX st H Cs OS ia ie Ac ∅ s s' ∧ XC st OS Vc s s' ∧ XV st H OS Vc s s' ∧ XferSlots st OS s s' ∧
+      XJX st H Cs OS ia ie Ac Xq s s' ∧ XC st OS Vc s s' ∧ XV st H OS Vc s s' ∧ XferSlots st OS s s' ∧
         XSd st H OS Vc s s' ⦄ := by
   have hP : P0.StoreTotal st := L.total
   have h := XJX.start B Y hbk
@@ -395,11 +439,11 @@ theorem ipc.do_ipc_transfer.xjV (hA : P0.ArchTotal ar) {Rp Nt : Set U64}
   split
   · refine WP.spec_bind (P0.msg.lookup_ipc_buffer.p0 st s false snd hP) fun sb _ => ?_
     exact ipc.do_normal_transfer.xjV hc0 P.win hks hvr P.ty hTS h hs hr hb I (XSd.refl s) hirq hOK
-  · have hk : ∀ s2, (XJX st H Cs OS ia ie Ac ∅ s s2 ∧ XC st OS Vc s s2 ∧ XV st H OS Vc s s2 ∧ OSKeep st OS s s2 ∧
+  · have hk : ∀ s2, (XJX st H Cs OS ia ie Ac Xq s s2 ∧ XC st OS Vc s s2 ∧ XV st H OS Vc s s2 ∧ OSKeep st OS s s2 ∧
         XSd st H OS Vc s s2) → L.ksb s2 = L.ksb s :=
       fun s2 h2 => h2.2.1.2.2.1
     refine WP.spec_mono (ipc.do_fault_transfer.gx
-      (I := fun s2 => XJX st H Cs OS ia ie Ac ∅ s s2 ∧ XC st OS Vc s s2 ∧ XV st H OS Vc s s2 ∧ OSKeep st OS s s2 ∧
+      (I := fun s2 => XJX st H Cs OS ia ie Ac Xq s s2 ∧ XC st OS Vc s s2 ∧ XV st H OS Vc s s2 ∧ OSKeep st OS s s2 ∧
         XSd st H OS Vc s s2)
       ⟨h, XC.refl s, XV.refl s, OSKeep.rfl' s, XSd.refl s⟩
       (fun s2 _ _ h2 hr' => WP.spec_mono (WP.spec_and (WP.spec_and (XJX.regQ (Vc := Vc) hH hO hc0 h2.1
