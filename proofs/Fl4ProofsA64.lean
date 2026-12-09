@@ -3250,3 +3250,4 @@ import Fl4ProofsA64.P4.ConfFl4BodyA
 import Fl4ProofsA64.P4.ConfEntryTopA
 import Fl4ProofsA64.P4.ConfEntryTopWitA
 import Fl4ProofsA64.P4.ConfEntryFinIdleA
+import Fl4ProofsA64.P4.ConfEntryFaultClosedA
