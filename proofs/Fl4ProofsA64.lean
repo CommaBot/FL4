@@ -3228,6 +3228,12 @@ import Fl4ProofsA64.P4.ConfEntryRunExitA
 import Fl4ProofsA64.P4.ConfEntryRunVppiA
 import Fl4ProofsA64.P1.S1aEntryStagesB
 import Fl4ProofsA64.P1.S1aEntryTop
+import Fl4ProofsA64.P1.S1aEntryRpWK
+import Fl4ProofsA64.P1.S1aEntryRpWVA
+import Fl4ProofsA64.P1.S1aEntryRpWVC
+import Fl4ProofsA64.P1.S1aEntryRpWVD
+import Fl4ProofsA64.P1.S1aEntryRpWVB
+import Fl4ProofsA64.P1.S1aEntryRpWVE
 import Fl4ProofsA64.P1.S1aEntryWit
 import Fl4ProofsA64.P3.ExtPresDecArchA
 import Fl4ProofsA64.P4.ConfFl4SchedA
