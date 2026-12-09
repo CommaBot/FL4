@@ -39,7 +39,7 @@ theorem utRt_sqA {T Cs Ω : Set U64} {H : Heap} {s : S} {Q Q0 : U64 → U64 → 
       runQ := fun c hc p hp t ht => h0.runQ c hc p hp t (mq c hc p hp t ht)
       runR := fun c hc t ht => h0.runR c hc t (mr c hc t ht)
       actOK := fun a => ⟨(h0.actOK a).1, fun c hc k => (h0.actOK a).2 c hc (mr c hc _ k)⟩
-      eps := h0.eps, curT := h0.curT, idleT := h0.idleT, ksOut := h0.ksOut, omega := h0.omega }
+      eps := h0.eps, curT := h0.curT, idleT := h0.idleT, ksOut := h0.ksOut, omega := h0.omega, inqLt := h0.inqLt }
 
 end
 

@@ -28,7 +28,7 @@ theorem iox_fl4Awaken : IOX (fl4Awaken (Z := Unit)) := by
   | tail _ h2 ih =>
     obtain ⟨σ1, h1, rfl⟩ := h2
     rw [← ih]
-    rcases h1 with rfl | ⟨n, b, hs⟩
+    rcases h1 with rfl | ⟨_, _, n, b, _, _, hs⟩
     · rfl
     · have e := iox_sendSignal' n b _ ((), σ1) (by rw [hs]; exact Set.mem_singleton _)
       exact e
