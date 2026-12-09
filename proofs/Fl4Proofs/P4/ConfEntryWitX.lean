@@ -84,6 +84,49 @@ theorem idle_silent : ¬ wAagSX.canRead idT.bv ∧ ¬ wAagSX.canAffect ExL.lo id
 /-- The policy is well formed. -/
 theorem σ1_policy : PolicyWfNI wAagSX := xwp_wfNI
 
+/-! ## The all-hidden policy (the policy that refines the witness worlds) -/
+
+/-- **Why `wAagSX` does not refine these worlds**: the root and idle TCB are both in domain `0`, and `PasRefined.domMap` puts a thread's label in its
+domain's label set, so both threads (hence their objects) carry one label; the idle thread cannot be `hi` while the root thread is `lo`.
+The policy that does refine them: every object, ASID and IRQ is `hi`, the subject `lo` owns nothing (it observes the whole world as hidden). -/
+def aagH : PASX ExL where
+  objAbs := fun _ => ExL.hi
+  asidAbs := fun _ => ExL.hi
+  irqAbs := fun _ => ExL.hi
+  policy := xwp_gD
+  subject := ExL.lo
+  mayActivate := False
+  mayEditReadyQueues := False
+  maySendIrqs := False
+  mayFireTimers := False
+  mayChangeDomains := False
+  domainAbs := fun _ => {ExL.hi}
+  replyGrantLabels := Set.univ
+
+theorem aagH_wf : aagH.PolicyWf := by
+  unfold PAS.PolicyWf
+  repeat' apply And.intro
+  all_goals intros
+  all_goals simp_all [aagH, xwp_gD]
+
+theorem aagH_refl (a : Auth) : (ExL.hi, a, ExL.hi) ∈ aagH.policy := by simp [aagH, xwp_gD]
+
+/-- `PasRefined` for every state (all objects carry the one label). -/
+theorem aagH_refined {Z : Type} (σ : State Z) : PasRefined aagH σ where
+  wf := aagH_wf
+  irqMap := fun _ => rfl
+  domMap := fun _ _ _ => rfl
+  objs := fun _ _ _ _ => aagH_refl _
+  asids := fun l a l' q => by
+    cases q <;> exact aagH_refl _
+  irqs := fun l a l' q => by
+    cases q; exact aagH_refl _
+  replyCapLabel := fun _ _ _ _ => rfl
+  recvReplyLabel := fun _ _ _ _ _ _ _ _ => rfl
+  replyGrantLabel := fun _ _ _ _ _ => Set.mem_univ _
+  io := fun l a l' q => by
+    cases q <;> exact aagH_refl _
+
 /-! ## The conditional end-to-end theorem -/
 
 variable {L : Type} [HasIoAbs L]
