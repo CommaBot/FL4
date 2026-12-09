@@ -3367,7 +3367,4 @@ import Fl4ProofsA64.P1.S1aEntryW21S2RunG
 import Fl4ProofsA64.P1.S1aEntryW21S2Send
 import Fl4ProofsA64.P1.S1aReplyEmptyKeep
 import Fl4ProofsA64.P1.S1aEntryW21S2Call
-import Fl4ProofsA64.P1.S1aEntryW21S3Np
-import Fl4ProofsA64.P1.S1aEntryW21S3Dec
-import Fl4ProofsA64.P1.S1aEntryW21S3Top
 import Fl4ProofsA64.P1.S1aEntryW21S3Wide
