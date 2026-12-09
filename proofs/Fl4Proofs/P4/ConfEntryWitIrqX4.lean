@@ -314,16 +314,23 @@ theorem cewx4_event : Rl cewx4_Hyp (fun _ s => cewx4_K s ∧ s.reprogramTimer = 
     ((updateTimeStamp >>= fun _ => checkBudget >>= fun _ => maybeHandleInterrupt false : SMonad Z Unit)) :=
   Rl.bind cewx4_stepA fun _ => Rl.bind cewx4_stepB fun _ => cewx4_stepC
 
+theorem cewx4_run_mem {β : Type} {m : SMonad Z β} {h : Unit → NonDetE (State Z) Unit β} {s : State Z} {x : Except Unit β × State Z}
+    (hx : x ∈ ((ExceptT.run (NonDetE.handleE (NonDetE.liftE m : NonDetE (State Z) Unit β) h)) s).1) :
+    ∃ z ∈ (m s).1, x = (Except.ok z.1, z.2) := by
+  obtain ⟨y1, hy1, hx⟩ := hx
+  obtain ⟨z, hz, hy1⟩ := hy1
+  obtain rfl := Set.mem_singleton_iff.1 hy1
+  obtain rfl := Set.mem_singleton_iff.1 hx
+  exact ⟨z, hz, rfl⟩
+
 theorem cewx4_runLift {β : Type} {m : SMonad Z β} {h : Unit → NonDetE (State Z) Unit β} {P : State Z → Prop}
     {Q : β → State Z → Prop} (hm : Rl P Q m) :
     Rl P (fun r s => ∃ a, r = Except.ok a ∧ Q a s) (ExceptT.run (NonDetE.handleE (NonDetE.liftE m : NonDetE (State Z) Unit β) h)) := by
-  show Rl P _ (NonDet.bind (NonDet.bind m (fun a => NonDet.pure (Except.ok a)))
-    (fun r => match r with | .ok a => NonDet.pure (.ok a) | .error e => ExceptT.run (h e)))
-  refine Rl.bind (Q := fun r s => ∃ a, r = Except.ok a ∧ Q a s)
-    (Rl.bind hm (fun a => Rl.pure (Except.ok a) (fun s hq => ⟨a, rfl, hq⟩))) fun r => ?_
-  cases r with
-  | ok a => exact Rl.pure (Except.ok a) (fun s hq => hq)
-  | error e => exact Rl.vac (fun s hq => by obtain ⟨a, h, -⟩ := hq; cases h)
+  intro s t hR hp x hx y hy
+  obtain ⟨z, hz, rfl⟩ := cewx4_run_mem hx
+  obtain ⟨z', hz', rfl⟩ := cewx4_run_mem hy
+  obtain ⟨e, hR', hq⟩ := hm s t hR hp z hz z' hz'
+  exact ⟨by simp only []; rw [e], hR', z.1, rfl, hq⟩
 
 /-- **The interrupt entry is lockstep** from two `R`-related states, given the invariant and the two [P] premises at the first. -/
 theorem cewx4_call (hnd : numDomains = 1) :
