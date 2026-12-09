@@ -75,7 +75,7 @@ theorem recDelRr_finSlot [X86HwP] {aag : PASX L} {l : L} {K : State DetExt → P
   have e2' : (fint, t2) = (decide (isFinalCap' cap t), t) := liftE_okD g2
   obtain ⟨hf1, hf2⟩ := Prod.mk.inj e2
   obtain ⟨hf1', hf2'⟩ := Prod.mk.inj e2'
-  have hag : isFinalCap' cap s ↔ isFinalCap' cap t := ctx.finAgree s t R.ps R.pt R.ks R.kt slot cap hsl hcap
+  have hag : isFinalCap' cap s ↔ isFinalCap' cap t := ctx.finAgree s t R.rd R.ps R.pt R.ks R.kt slot cap hsl hcap
   have hfin : fin = fint := by rw [hf1, hf1']; exact decide_eq_decide.mpr hag
   obtain rfl : s = s2 := hf2.symm
   obtain rfl : t = t2 := hf2'.symm

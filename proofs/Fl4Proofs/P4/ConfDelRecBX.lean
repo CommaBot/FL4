@@ -128,8 +128,8 @@ structure RdCtxX (aag : PASX L) (K : State DetExt → Prop) : Prop where
   /-- **[W]** the preemption point keeps `PasRefined` and `K`. -/
   pp : ∀ (σ : State DetExt) (y : Except Unit Unit × State DetExt), PasRefined aag σ → K σ →
     y ∈ ((preemptionPoint : PMonad DetExt Unit) σ).1 → PasRefined aag y.2 ∧ K y.2
-  /-- **[P]** finality of readable slots agrees. -/
-  finAgree : ∀ s t, PasRefined aag s → PasRefined aag t → K s → K t → FinalAgree aag s t
+  /-- **[P]** finality of readable slots agrees, for two states that read-agree (`hI`: without it, a delete that finalises an object cap in one run only would break it). -/
+  finAgree : ∀ s t, ReadsEquivX aag s t → PasRefined aag s → PasRefined aag t → K s → K t → FinalAgree aag s t
   /-- **[P]** the running scheduling context is readable. -/
   curSc : ∀ σ, PasRefined aag σ → K σ → aag.canRead σ.curSc
   /-- **[W]** what `finaliseCap_rr` needs of one run. -/
