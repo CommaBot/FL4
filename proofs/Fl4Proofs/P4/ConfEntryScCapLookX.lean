@@ -4,7 +4,7 @@ P4 (DESIGN.md §9), x86_64 confidentiality **W22 S2 block A: the SC-cap `Call` l
 **This is a lookup/decode module, not a closed non-interference theorem.** In both `cwr_s0 c m` and `cwr_sh c m` with the concrete `c = scl_c` (`2^63`: first bit set, the 63 others clear, so the root CNode slot `[true]`)
 and `m = scl_m` (label `SchedContextConsumed`, length 0, no extra caps), the three steps of `handleInvocation` before the perform have exactly one outcome:
 * `scl_look0` / `scl_lookH`: `capFaultOnFailure (lookupCapAndSlot rT (toBl scl_c))` returns `(schedContextCap rS 0, (rC, [true]))` (through `r1_lookupCapF`; `scl_look_gen` is it for any world with the same root TCB / slot facts);
-* `scl_decode`: `decodeInvocation false label …` at that cap returns `invokeSchedContext (invokeSchedContextConsumed rS)`, for any state and any arguments (the branch reads no state);
+* `scl_decode`: `fl4DecodeInvocation false label …` (the dispatcher `fl4HandleInvocationR` uses) at that cap returns `invokeSchedContext (invokeSchedContextConsumed rS)`, for any state and any arguments (the branch reads no state);
 * `scl_info`: the message info read back from `scl_m` is label `SchedContextConsumed`, length 0, extra caps 0.
 Named premises: none. No [J]/[P]/[W]/[S]. New module.
 -/
@@ -85,23 +85,23 @@ theorem scl_lookH (c m : Word) :
 
 /-! ## The decode -/
 
-/-- **`decodeInvocation` at the SC cap with label `SchedContextConsumed`** (not the first phase) returns the consumed-invocation, at any state. -/
+/-- **`fl4DecodeInvocation` at the SC cap with label `SchedContextConsumed`** (not the first phase) returns the consumed-invocation, at any state. -/
 theorem scl_decode {L : Data} (hL : genInvocationType L = .schedContextConsumed) (args : List Data) (cp : CapRef)
     (slot : CslotPtr) (ex : List (Cap × CslotPtr)) (buf : Option ObjRef) (σ : State Unit) :
-    r1_D (decodeInvocation (Z := Unit) false L args cp slot (.schedContextCap rS.bv 0) ex buf) σ
-      (.invokeSchedContext (.invokeSchedContextConsumed rS.bv)) := by
-  unfold decodeInvocation
+    r1_D (fl4DecodeInvocation (Z := Unit) false L args cp slot (.schedContextCap rS.bv 0) ex buf) σ
+      (Fl4Invocation.invokeSchedContext (.invokeSchedContextConsumed rS.bv)) := by
+  unfold fl4DecodeInvocation
   rw [if_neg (by simp)]
   unfold NonDetE.liftME
-  refine r1_D_bind (a := .invokeSchedContextConsumed rS.bv) ?_ (fun _ => Iff.rfl)
+  refine r1_D_bind (a := SchedContextInvocation.invokeSchedContextConsumed rS.bv) ?_ (fun _ => Iff.rfl)
   unfold decodeSchedContextInvocation
   simp only [hL]
   exact r1_D_pure _ _
 
 theorem scl_decode_msg (args : List Data) (cp : CapRef) (slot : CslotPtr) (ex : List (Cap × CslotPtr)) (buf : Option ObjRef)
     (σ : State Unit) :
-    r1_D (decodeInvocation (Z := Unit) false (dataToMessageInfo scl_m).miLabel args cp slot (.schedContextCap rS.bv 0) ex buf) σ
-      (.invokeSchedContext (.invokeSchedContextConsumed rS.bv)) :=
+    r1_D (fl4DecodeInvocation (Z := Unit) false (dataToMessageInfo scl_m).miLabel args cp slot (.schedContextCap rS.bv 0) ex buf) σ
+      (Fl4Invocation.invokeSchedContext (.invokeSchedContextConsumed rS.bv)) :=
   scl_decode scl_label args cp slot ex buf σ
 
 end
