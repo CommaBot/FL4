@@ -131,14 +131,35 @@ theorem aagH_refined {Z : Type} (σ : State Z)
     | port ptr f l o p h1 _ _ => exact absurd h1 (hio ptr f l o)
     | ctl ptr p h1 => exact absurd h1 (hctl ptr)
 
-/-- The witness worlds hold no I/O-port cap (their caps are null, the root CNode cap, the thread cap and the SC cap). -/
+/-- The caps of the witness world (`capsOfState`, the `capOf` view): null, the root CNode cap, the thread cap or the SC cap. -/
+theorem σ1_capsOfState {sl : CslotPtr} {c : Cap} (h : capsOfState σ1D sl = some c) :
+    c = .nullCap ∨ c = rootCnCap ∨ c = .threadCap rT.bv ∨ c = .schedContextCap rS.bv 0 := by
+  obtain ⟨p, i⟩ := sl
+  unfold capsOfState at h
+  have hk : σ1D.kheap p = kh1 p := rfl
+  rw [hk] at h
+  cases hp : kh1 p with
+  | none => rw [hp] at h; cases h
+  | some ko =>
+    rw [hp] at h
+    have h' : capOf ko i = some c := h
+    rcases kh1_objs hp with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | e | e | e | e | e | e <;> subst e
+    · exact capAt1_cases' (sl := (p, i)) (by unfold SInvU.capAt; rw [σ1_kheap, hp]; exact h')
+    · simp [capOf] at h'
+    · exact capAt1_cases' (sl := (p, i)) (by
+        unfold SInvU.capAt; rw [σ1_kheap, hp]; simp only [SInvU.capView, if_pos rootCs_wf]; exact h')
+    · exact capAt1_cases' (sl := (p, i)) (by unfold SInvU.capAt; rw [σ1_kheap, hp]; exact h')
+    · simp [capOf] at h'
+    · left; simp [capOf, emptyCnode] at h'; exact h'.2.symm
+    · simp [capOf] at h'
+    · simp [capOf] at h'
+    · simp [capOf] at h'
+
+/-- The witness worlds hold no I/O-port cap. -/
 theorem σ1D_noIo : (∀ sl f l o, capsOfState σ1D sl ≠ some (.archObjectCap (.ioPortCap f l o))) ∧
-    (∀ sl, capsOfState σ1D sl ≠ some (.archObjectCap .ioPortControlCap)) := by
-  refine ⟨fun sl f l o h => ?_, fun sl h => ?_⟩
-  · have h' : SInvU.capAt JBootQ.σ1 sl = _ := h
-    rcases capAt1_cases' h' with e | e | e | e <;> cases e
-  · have h' : SInvU.capAt JBootQ.σ1 sl = _ := h
-    rcases capAt1_cases' h' with e | e | e | e <;> cases e
+    (∀ sl, capsOfState σ1D sl ≠ some (.archObjectCap .ioPortControlCap)) :=
+  ⟨fun sl f l o h => by rcases σ1_capsOfState h with e | e | e | e <;> cases e,
+   fun sl h => by rcases σ1_capsOfState h with e | e | e | e <;> cases e⟩
 
 /-! ## The conditional end-to-end theorem -/
 
