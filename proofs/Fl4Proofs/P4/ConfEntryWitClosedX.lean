@@ -14,6 +14,8 @@ open Classical
 
 noncomputable section
 
+attribute [local irreducible] getSchedContext updateSchedContext
+
 section
 variable {Z : Type} [StateExt Z]
 
@@ -29,6 +31,7 @@ theorem cewxc_popHead (p : ObjRef) : Rlt (refillPopHead p : SMonad Z Refill) := 
 theorem cewxc_updHd (p : ObjRef) (f : Refill → Refill) : Rlt (updateRefillHd p f : SMonad Z Unit) := by unfold updateRefillHd; rlt
 theorem cewxc_updTl (p : ObjRef) (f : Refill → Refill) : Rlt (updateRefillTl p f : SMonad Z Unit) := by unfold updateRefillTl; rlt
 theorem cewxc_addTail (p : ObjRef) (r : Refill) : Rlt (refillAddTail p r : SMonad Z Unit) := by unfold refillAddTail; rlt
+attribute [local irreducible] isRoundRobin refillPopHead updateRefillHd updateRefillTl refillAddTail
 macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_isRR _)
 macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_popHead _)
 macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_updHd _ _)
