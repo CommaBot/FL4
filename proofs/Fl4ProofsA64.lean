@@ -3269,3 +3269,6 @@ import Fl4ProofsA64.P4.ConfWitVgicVppiHypsA
 import Fl4ProofsA64.P4.ConfEntryVgicVppiA
 import Fl4ProofsA64.P3.A64WitYieldA
 import Fl4ProofsA64.P4.ConfEntryYieldA
+import Fl4ProofsA64.P1.S1aCReplyVM
+import Fl4ProofsA64.P1.S1aCReplyVT
+import Fl4ProofsA64.P1.S1aCReplyVC
