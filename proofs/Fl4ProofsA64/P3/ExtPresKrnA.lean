@@ -107,6 +107,93 @@ theorem epk_invokeFl4IrqControl (i : Fl4IrqControlInvocation) : PresE NeR (invok
 theorem epk_performDeriveSubframe (iv : Fl4SubframeInvocation) : PresR NeR (performDeriveSubframe (Z := Unit) iv) := by
   unfold performDeriveSubframe; pi
 
+/-! ## The budget prefix keeps the current thread's TCB (the retype gate carries from the entry to the decode) -/
+
+/-- The heap and the current thread are kept. -/
+def KhCt (σ σ' : State Unit) : Prop := σ'.kheap = σ.kheap ∧ σ'.curThread = σ.curThread
+
+instance : PreO KhCt := ⟨fun _ => ⟨rfl, rfl⟩, fun h1 h2 => ⟨h2.1.trans h1.1, h2.2.trans h1.2⟩⟩
+
+theorem epk_ts_keep : PresR KhCt (fl4UpdateTimestamp (Z := Unit)) := by
+  unfold fl4UpdateTimestamp
+  refine PresR.bind ?_ (fun _ => ?_)
+  · unfold doMachineOp
+    exact PresR.bind (PresR.gets _) (fun _ => PresR.bind (PresR.selectF _)
+      (fun _ => PresR.bind (PresR.modify _ (fun _ => ⟨rfl, rfl⟩)) (fun _ => PresR.pure _)))
+  · exact PresR.modify _ (fun _ => ⟨rfl, rfl⟩)
+
+theorem epk_getsThe_mem {α : Type} {f : State Unit → Option α} {σ : State Unit} {y : α × State Unit}
+    (h : y ∈ ((NonDet.getsThe f : SMonad Unit α) σ).1) : y.2 = σ := by
+  change y ∈ (NonDet.assertOpt (f σ) σ).1 at h
+  cases hf : f σ with
+  | none => rw [hf] at h; exact absurd h (Set.notMem_empty _)
+  | some a => rw [hf] at h; exact (congrArg Prod.snd (show y = (a, σ) from h))
+
+theorem epk_cb_true {σ : State Unit} {x : Bool × State Unit} (hx : x ∈ (fl4CheckBudget (Z := Unit) σ).1)
+    (ht : x.1 = true) : x.2 = σ := by
+  unfold fl4CheckBudget at hx
+  obtain ⟨y1, hy1, hx⟩ := hx
+  have e1 : y1 = (σ.curSc, σ) := hy1
+  subst e1
+  obtain ⟨y2, hy2, hx⟩ := hx
+  have e2 : y2 = (σ.consumedTime, σ) := hy2
+  subst e2
+  obtain ⟨y3, hy3, hx⟩ := hx
+  have e3 := epk_getsThe_mem hy3
+  dsimp only at hx
+  by_cases hs : y3.1 = true
+  · rw [if_pos hs] at hx
+    obtain ⟨y4, hy4, hx⟩ := hx
+    have e4 : y4 = (isCurDomainExpired y3.2, y3.2) := hy4
+    subst e4
+    have e5 : x = (!isCurDomainExpired y3.2, y3.2) := hx
+    rw [e5]
+    exact e3
+  · rw [if_neg hs] at hx
+    obtain ⟨y4, hy4, hx⟩ := hx
+    obtain ⟨y5, hy5, hx⟩ := hx
+    have e5 : x = (false, y5.2) := hx
+    rw [e5] at ht
+    simp at ht
+
+theorem epk_getThreadState_keep {t : ObjRef} {σ : State Unit} {y : ThreadState × State Unit}
+    (h : y ∈ (getThreadState (Z := Unit) t σ).1) : y.2 = σ := by
+  unfold getThreadState threadGet at h
+  obtain ⟨z, hz, h⟩ := h
+  have e := epk_getsThe_mem hz
+  have e' : y = (z.1.tcbState, z.2) := h
+  rw [e', e]
+
+theorem epk_cbr_true {σ : State Unit} {x : Bool × State Unit} (hx : x ∈ (fl4CheckBudgetRestart (Z := Unit) σ).1)
+    (ht : x.1 = true) : x.2 = σ := by
+  unfold fl4CheckBudgetRestart at hx
+  obtain ⟨y1, hy1, hx⟩ := hx
+  dsimp only at hx
+  obtain ⟨y2, hy2, hx⟩ := hx
+  have e2 : y2 = (y1.2.curThread, y1.2) := hy2
+  subst e2
+  obtain ⟨y3, hy3, hx⟩ := hx
+  have e3 := epk_getThreadState_keep hy3
+  obtain ⟨y4, hy4, hx⟩ := hx
+  have e : x = (y1.1, y4.2) := hx
+  have hres : y1.1 = true := by rw [e] at ht; exact ht
+  have e1 := epk_cb_true hy1 hres
+  unfold NonDet.when at hy4
+  rw [if_neg (fun h => h.1 hres)] at hy4
+  have e4 : y4 = ((), y3.2) := hy4
+  rw [e, e4]
+  simp only []
+  rw [e3, e1]
+
+theorem epk_budgetOk_true {σ σ1 : State Unit} (h : (true, σ1) ∈ (fl4BudgetOk (Z := Unit) σ).1) :
+    σ1.kheap = σ.kheap ∧ σ1.curThread = σ.curThread := by
+  unfold fl4BudgetOk at h
+  obtain ⟨y, hy, h2⟩ := h
+  have hk := epk_ts_keep σ y hy
+  have e : σ1 = y.2 := epk_cbr_true h2 rfl
+  rw [e]
+  exact hk
+
 end
 
 end Fl4ProofsA64.P3.Sched
