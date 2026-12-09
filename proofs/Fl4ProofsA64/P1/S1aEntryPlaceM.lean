@@ -4,7 +4,7 @@ P1 (aarch64, A64-P1 Wave-24 slot 5, part 2): **the non-call entries without the 
 `yield.entK'`, `recv.entK` and `replyRecv.entK` carry `SysPlace … s2 extra slot` in their per-run premise at the state after `update_timestamp`. The entry prefix keeps `SysPlace`
 (`syscall.prefix.addPlace`), so it follows from the entry's own `SysPlace` at `s`:
 * **`syscall.syscall.yield.entN`**, **`syscall.syscall.recv.entN`**: `yield.entK'` / `recv.entK` over a premise without the `SysPlace` conjunct.
-* **`RrGate`**, **`SnDecFull.toRr`**, **`RrQM`** / **`RrPreM`**: `RrQ` / `RrPre` with `RrDec` replaced by `SnDecMinX st RrGate XnoneG` (the Reply cap's lookups, `RrDec`'s gate), and
+* **`RrGate`**, **`SnDecFull.toRr`**, **`RrQM`** / **`RrPreM`**: `RrQ` / `RrPre` with `RrDec` replaced by `SnDecMinX' st RrGate XnoneG` (the Reply cap's lookups, `RrDec`'s gate), and
   **`syscall.syscall.replyRecv.entN`** / **`replyRecv.fast.entN`**. `RrRun`'s `SysPlace` conjuncts are at the states after the invocation (`s1`, `s1'`, `s2`), which `addPlace` does not reach: kept.
 Named premises: [P] `P0.ArchTotal` (and the fast entry's `StoreTotal` / `StoreExt` / `FastPre`). No new premise. New file only.
 -/
@@ -24,25 +24,6 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
   {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
 
-variable (st) in
-/-- **The current thread's run facts that no chain field states** (`DecRest'`'s `act`, `hcsc`, `nb`, `nrp`, `nq`, `nr`, `ni`). -/
-def CurRunF (s : S) : Prop :=
-  L.actionW s = 0#u64 ∧ (L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s))) ∧
-    ¬ Blocked (L.mem s (stA (L.curW s))) ∧ L.mem s (stA (L.curW s)) ≠ sched.TS_BLOCKED_ON_REPLY ∧
-    (L.mem s (inqA (L.curW s)) &&& sched.Q_QUEUED) = 0#u64 ∧ (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧
-    L.idleW s ≠ L.curW s
-
-/-- **`CurRunF` at a chain state gives `hcsc`, `na`, `cscW ∈ Ac` and `CanBlock`** (`na_of_act`, `cur_ac`, `BlkOK.curMem`). -/
-theorem CurRunF.cb {s : S} (B : SysL st H Cs OS ia ie s)
-    (hB : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (c : CurRunF st s) :
-    (L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s))) ∧ L.actionW s ≠ L.curW s ∧
-      L.cscW s ∈ Ac ∧ CanBlock st H.tcbs Ac s (L.curW s) := by
-  obtain ⟨act, hcsc, nb, nrp, nq, nr, ni⟩ := c
-  have hm := BlkOK.curMem hB
-  have ca := cur_ac hB.2.1 hm act hcsc
-  exact ⟨hcsc, na_of_act B hB act, ca.2,
-    { mem := hm, nb := nb, nrp := nrp, nq := nq, nr := nr, na := na_of_act B hB act, ni := ni, ac := ca.1 }⟩
-
 set_option maxHeartbeats 2000000 in
 /-- **The `Yield` arm without the `SysPlace` conjunct at `s2`** (`yield.entK'` over the entry prefix's `addPlace`). -/
 theorem syscall.syscall.yield.entN (hA : P0.ArchTotal ar) {s : S} (a : A)
@@ -52,7 +33,9 @@ theorem syscall.syscall.yield.entN (hA : P0.ArchTotal ar) {s : S} (a : A)
       obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
         obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
           sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
-            CurRunF st s2 ∧ RunVcpuInv st H.tcbs s2 ⦄ ⦄ ⦄ ⦄)
+            (L.mem s2 (scA (L.curW s2)) ≠ 0#u64 → L.cscW s2 = L.mem s2 (scA (L.curW s2))) ∧
+            L.actionW s2 ≠ L.curW s2 ∧ L.cscW s2 ∈ Ac ∧ CanBlock st H.tcbs Ac s2 (L.curW s2) ∧
+            RunVcpuInv st H.tcbs s2 ⦄ ⦄ ⦄ ⦄)
     (hU : UserOK st H.tcbs Cs H.omega H U s) :
     syscall.syscall st ar s a fl4_abi.syscall.SysYield false ⦃ _ s' _ => S1aStepEnt st H Cs OS U ia ie s' ⦄ :=
   syscall.syscall.yield.entK' hA a D Pz
@@ -61,10 +44,7 @@ theorem syscall.syscall.yield.entN (hA : P0.ArchTotal ar) {s : S} (a : A)
         (L.mem s2 (scA (L.curW s2)) ≠ 0#u64 → L.cscW s2 = L.mem s2 (scA (L.curW s2))) ∧
         L.actionW s2 ≠ L.curW s2 ∧ L.cscW s2 ∈ Ac ∧ CanBlock st H.tcbs Ac s2 (L.curW s2) ∧
         RunVcpuInv st H.tcbs s2)
-      (fun _ _ ⟨_, _, D2⟩ Pz2 _ hq =>
-        let ⟨c, rv⟩ := hq
-        let ⟨h1, h2, h3, h4⟩ := CurRunF.cb D2.ch.sys D2.ch.blk c
-        ⟨Pz2, h1, h2, h3, h4, rv⟩) hpre) hU
+      (fun _ _ _ Pz2 _ hq => ⟨Pz2, hq⟩) hpre) hU
 
 set_option maxHeartbeats 16000000 in
 /-- **The `Recv` / `NBRecv` / `Wait` / `NBWait` arms without the `SysPlace` conjunct at `s2`** (`recv.entK` over `addPlace`). -/
@@ -79,7 +59,7 @@ theorem syscall.syscall.recv.entN (hA : P0.ArchTotal ar) {s : S} (a : A) {number
       obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
         obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
           sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
-            CurRunF st s2 ∧
+            CanBlock st H.tcbs Ac s2 (L.curW s2) ∧
             L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE ∧ (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧
             RunVcpuInv st H.tcbs s2 ∧ L.mem s2 (stA (L.curW s2)) ≠ sched.TS_RUNNING_VM ∧
             syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄ ⦄ ⦄ ⦄)
@@ -91,9 +71,7 @@ theorem syscall.syscall.recv.entN (hA : P0.ArchTotal ar) {s : S} (a : A) {number
         L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE ∧ (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧
         RunVcpuInv st H.tcbs s2 ∧ L.mem s2 (stA (L.curW s2)) ≠ sched.TS_RUNNING_VM ∧
         syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄)
-      (fun _ _ ⟨_, _, D2⟩ Pz2 _ hq =>
-        let ⟨c, rest⟩ := hq
-        ⟨Pz2, (CurRunF.cb D2.ch.sys D2.ch.blk c).2.2.2, rest⟩) hpre) hU
+      (fun _ _ _ Pz2 _ hq => ⟨Pz2, hq⟩) hpre) hU
 
 /-- **`RrDec`'s gate**: the invoked cap is a Reply cap. -/
 def RrGate (cap : capability.Cap) (_ : U64) : Prop := ∃ p g, cap = .Reply p g
@@ -154,5 +132,50 @@ theorem syscall.syscall.replyRecv.fast.entN (hS : P0.StoreTotal st) (hA : P0.Arc
     (hpre : RrPreM st ar H Cs OS Ac extra slot rg blk rep s a) (hU : UserOK st H.tcbs Cs H.omega H U s) :
     syscall.syscall st ar s a number true ⦃ _ s' _ => S1aStepEnt st H Cs OS U ia ie s' ⦄ :=
   syscall.syscall.replyRecv.fast.entK hS hA hX a hF hnum D Pz (RrPreM.toPre hA a D Pz hU hpre) hU
+
+/-- **`yield.entN`'s premise follows from `yield.entK'`'s** (the old one with its `SysPlace` conjunct dropped). -/
+theorem syscall.yield.preN {s : S} {a : A}
+    (h : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
+          sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
+            SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot ∧
+            (L.mem s2 (scA (L.curW s2)) ≠ 0#u64 → L.cscW s2 = L.mem s2 (scA (L.curW s2))) ∧
+            L.actionW s2 ≠ L.curW s2 ∧ L.cscW s2 ∈ Ac ∧ CanBlock st H.tcbs Ac s2 (L.curW s2) ∧
+            RunVcpuInv st H.tcbs s2 ⦄ ⦄ ⦄ ⦄) :
+    obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
+          sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
+            (L.mem s2 (scA (L.curW s2)) ≠ 0#u64 → L.cscW s2 = L.mem s2 (scA (L.curW s2))) ∧
+            L.actionW s2 ≠ L.curW s2 ∧ L.cscW s2 ∈ Ac ∧ CanBlock st H.tcbs Ac s2 (L.curW s2) ∧
+            RunVcpuInv st H.tcbs s2 ⦄ ⦄ ⦄ ⦄ :=
+  WP.spec_mono h fun _ hn => WP.spec_mono hn fun _ h1 => WP.spec_mono h1 fun _ hf => ⟨hf.1, WP.spec_mono hf.2 fun r hr => by
+    obtain ⟨s2, a2⟩ := r
+    simp only [WP.uncurry'_pair] at hr ⊢
+    exact ⟨hr.1, hr.2.2⟩⟩
+
+/-- **`recv.entN`'s premise follows from `recv.entK`'s** (the old one with its `SysPlace` conjunct dropped). -/
+theorem syscall.recv.preN {s : S} {a : A} {blk rep : Bool}
+    (h : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
+          sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
+            SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot ∧ CanBlock st H.tcbs Ac s2 (L.curW s2) ∧
+            L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE ∧ (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧
+            RunVcpuInv st H.tcbs s2 ∧ L.mem s2 (stA (L.curW s2)) ≠ sched.TS_RUNNING_VM ∧
+            syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄ ⦄ ⦄ ⦄) :
+    obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
+          sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
+            CanBlock st H.tcbs Ac s2 (L.curW s2) ∧
+            L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE ∧ (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧
+            RunVcpuInv st H.tcbs s2 ∧ L.mem s2 (stA (L.curW s2)) ≠ sched.TS_RUNNING_VM ∧
+            syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄ ⦄ ⦄ ⦄ :=
+  WP.spec_mono h fun _ hn => WP.spec_mono hn fun _ h1 => WP.spec_mono h1 fun _ hf => ⟨hf.1, WP.spec_mono hf.2 fun r hr => by
+    obtain ⟨s2, a2⟩ := r
+    simp only [WP.uncurry'_pair] at hr ⊢
+    exact ⟨hr.1, hr.2.2⟩⟩
 
 end Fl4ProofsA64.P1.W7.R.ST
