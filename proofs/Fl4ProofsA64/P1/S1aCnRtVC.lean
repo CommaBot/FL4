@@ -34,8 +34,8 @@ def SnDecC3 (H : Heap) (Cs OS U Ac : Set U64) (s : S) (cptr : U64) : Prop :=
         SysPlace st H Cs H.frame H.replies H.ntfns OS s e r1.slot ∧
         ∀ p r g b, cap = .CNode p r g b →
           (∀ i d, cspace.lookup_target_slot st s cap i d ⦃ x => ∀ y, x = .Ok y → ¬ IslN (L.ksb s) y ⦄) ∧
-          ∀ e0 ∈ e.val, e0 ≠ 0#u64 → ∀ i d : U64,
-            cspace.lookup_pivot_slot st s (capA st s e0) i d ⦃ x => ∀ y, x = .Ok y → ¬ IslN (L.ksb s) y ⦄
+          (info.label = fl4_abi.label.CNodeRotate → ∀ e0 ∈ e.val, e0 ≠ 0#u64 → ∀ i d : U64,
+            cspace.lookup_pivot_slot st s (capA st s e0) i d ⦃ x => ∀ y, x = .Ok y → ¬ IslN (L.ksb s) y ⦄)
 
 set_option maxHeartbeats 8000000 in
 /-- **`decode_invocation` on the covered arms posts `ArmVCPost`** (module docstring). -/
@@ -48,8 +48,8 @@ theorem syscall.decode_invocation.sendArmC3 (hA : P0.ArchTotal ar) {s : S} {cap 
     (a : A) {lbl : U64} (hc : SnArmC3 cap lbl)
     (hNI : ∀ p r g b, cap = .CNode p r g b →
       (∀ i d, cspace.lookup_target_slot st s cap i d ⦃ x => ∀ y, x = .Ok y → ¬ IslN (L.ksb s) y ⦄) ∧
-      ∀ e0 ∈ extra.val, e0 ≠ 0#u64 → ∀ i d : U64,
-        cspace.lookup_pivot_slot st s (capA st s e0) i d ⦃ x => ∀ y, x = .Ok y → ¬ IslN (L.ksb s) y ⦄)
+      (lbl = fl4_abi.label.CNodeRotate → ∀ e0 ∈ extra.val, e0 ≠ 0#u64 → ∀ i d : U64,
+        cspace.lookup_pivot_slot st s (capA st s e0) i d ⦃ x => ∀ y, x = .Ok y → ¬ IslN (L.ksb s) y ⦄))
     (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra
       ⦃ _ s' _ => ArmVCPost st H Cs OS Vc Uq Kt ia ie Ac s s' ⦄ := by

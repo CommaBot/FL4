@@ -20,21 +20,20 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
 local notation "wa" => core.num.U64.wrapping_add
 
 set_option maxHeartbeats 8000000 in
-/-- **The CNode `Copy` / `Mint` / `Move` / `Mutate` arm of `decode_invocation` posts `ArmCnPost`** (module docstring; [S] `hNI`). -/
-theorem syscall.decode_invocation.cnode_armCn4 {s : S} {cap : capability.Cap}
+/-- **The CNode arm of `decode_invocation` posts `ArmCnPost`**, given `IrqN` of its run (`hirq`, at the state `s`; the five labels). -/
+theorem syscall.decode_invocation.cnode_armCnIrq {s : S} {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
     (hcap : obj.Slot.cap st slot s = ok cap) (refs : S1aRefs st OS s)
-    (hNI : ∀ i d, cspace.lookup_target_slot st s cap i d ⦃ r => ∀ x, r = .Ok x → ¬ IslN (L.ksb s) x ⦄)
-    (a : A) {lbl : U64} (hl4 : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨ lbl = fl4_abi.label.CNodeMove ∨
-      lbl = fl4_abi.label.CNodeMutate)
-    (hf : capFam cap = .cnode) (len : U64) (blk call don fp : Bool) (buf : U64) :
+    (a : A) {lbl : U64} (hl5 : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨ lbl = fl4_abi.label.CNodeMove ∨
+      lbl = fl4_abi.label.CNodeMutate ∨ lbl = fl4_abi.label.CNodeRotate)
+    (hf : capFam cap = .cnode) (len : U64) (blk call don fp : Bool) (buf : U64)
+    (hirq : syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ _ s' _ =>
+      IrqN st (L.ksb s) s' ⦄) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra
       ⦃ _ s' _ => ArmCnPost st H Cs OS Vc Uq Kt ia ie Ac s s' ⦄ := by
-  have hl5 : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨ lbl = fl4_abi.label.CNodeMove ∨
-      lbl = fl4_abi.label.CNodeMutate ∨ lbl = fl4_abi.label.CNodeRotate := by tauto
   obtain ⟨Q, Rq, q⟩ := D.bxi.1
   have hc : RootOK OS cap := RootOK.of_slot P.ty P.src hcap
   have F : TabF st H Cs OS s := TabF.of I.del.vr q B.ly.ksw P.core0
@@ -60,13 +59,6 @@ theorem syscall.decode_invocation.cnode_armCn4 {s : S} {cap : capability.Cap}
     syscall.decode_invocation.cnodeG (CapSrc.refl s) a len slot cap blk call don fp buf extra hf
       (cnode.decode.cnode_ciA (fun ha hf h => CapSrc.al ha hf h) P.os P.win q P.ty B.sys.stz.1.1 (CapSrc.refl s) a hl5
         cap hc P.ext)
-  have hirq : syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ _ s' _ =>
-      IrqN st (L.ksb s) s' ⦄ :=
-    syscall.decode_invocation.cnodeG I.irq a len slot cap blk call don fp buf extra hf
-      (cnode.decode.copyG (Dq := fun x => x ∈ OS ∧ ¬ IslN (L.ksb s) x) I.irq a hl4 cap
-        (fun i d => WP.spec_mono (WP.spec_and (lookup_tgt_in P.ty cap hc i d) (hNI i d))
-          fun _ ⟨h1, h2⟩ x e => ⟨h1 x e, h2 x e⟩)
-        fun dest ⟨hd, hnd⟩ => cnode.decode_copy.irqN4 P.os P.win q P.ty B.sys.stz.1.1 I.del.irq I.irq P.ext hl4 hd hnd)
   refine WP.spec_mono (WP.spec_and arm (WP.spec_and img (WP.spec_and kt (WP.spec_and cq (WP.spec_and hpt hirq)))))
     ?_
   rintro ⟨_, s', _⟩ ⟨⟨arm1, tab, vs⟩, imgp, ktp, ⟨⟨-, hWr⟩, hAp, hBk⟩, hP, hIr⟩
@@ -83,5 +75,29 @@ theorem syscall.decode_invocation.cnode_armCn4 {s : S} {cap : capability.Cap}
     obtain ⟨hal, hΩ, -⟩ := I.vty.w hb
     exact WritesIn.mem_eq hWr hal (cnW_ne_vc q hV F hΩ hb)
   · rw [hWr.1]; exact hIr
+
+
+set_option maxHeartbeats 8000000 in
+/-- **The CNode `Copy` / `Mint` / `Move` / `Mutate` arm of `decode_invocation` posts `ArmCnPost`** (module docstring; [S] `hNI`). -/
+theorem syscall.decode_invocation.cnode_armCn4 {s : S} {cap : capability.Cap}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
+    (hcap : obj.Slot.cap st slot s = ok cap) (refs : S1aRefs st OS s)
+    (hNI : ∀ i d, cspace.lookup_target_slot st s cap i d ⦃ r => ∀ x, r = .Ok x → ¬ IslN (L.ksb s) x ⦄)
+    (a : A) {lbl : U64} (hl4 : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨ lbl = fl4_abi.label.CNodeMove ∨
+      lbl = fl4_abi.label.CNodeMutate)
+    (hf : capFam cap = .cnode) (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra
+      ⦃ _ s' _ => ArmCnPost st H Cs OS Vc Uq Kt ia ie Ac s s' ⦄ := by
+  obtain ⟨Q, Rq, q⟩ := D.bxi.1
+  have hc : RootOK OS cap := RootOK.of_slot P.ty P.src hcap
+  exact syscall.decode_invocation.cnode_armCnIrq I D P B Y hcap refs a (by tauto) hf len blk call don fp buf
+    (syscall.decode_invocation.cnodeG I.irq a len slot cap blk call don fp buf extra hf
+      (cnode.decode.copyG (Dq := fun x => x ∈ OS ∧ ¬ IslN (L.ksb s) x) I.irq a hl4 cap
+        (fun i d => WP.spec_mono (WP.spec_and (lookup_tgt_in P.ty cap hc i d) (hNI i d))
+          fun _ ⟨h1, h2⟩ x e => ⟨h1 x e, h2 x e⟩)
+        fun dest ⟨hd, hnd⟩ => cnode.decode_copy.irqN4 P.os P.win q P.ty B.sys.stz.1.1 I.del.irq I.irq P.ext hl4 hd hnd))
 
 end Fl4ProofsA64.P1.W7.R.ST
