@@ -83,6 +83,36 @@ theorem idle_silent : ¬ wAagSX.canRead idT.bv ∧ ¬ wAagSX.canAffect ExL.lo id
 /-- The policy is well formed. -/
 theorem σ1_policy : PolicyWfNI wAagSX := xwp_wfNI
 
+/-! ## The conditional end-to-end theorem -/
+
+variable {L : Type} [HasIoAbs L]
+
+/-- **Rust-level two-run confidentiality of the user-exception entry** (module docstring). -/
+theorem userRust_conf [X86HwP] (aag : PASX L) (l : L) (O : JBoot.OpaqueWK) (hFpu : Sched.FpuImplDet) (hFW : FpuWriteDet)
+    (hCfg : KCfgFL4) {s₁ s₂ : WSt} {σ₁ σ₂ : State Unit}
+    (hJ₁ : JReachU40 (L := wL) JBoot.warI1 wAR ipiMR s₁ σ₁.machineState σ₁)
+    (hJ₂ : JReachU40 (L := wL) JBoot.warI1 wAR ipiMR s₂ σ₂.machineState σ₂)
+    (hc₁ : σ₁.curThread ≠ σ₁.idleThread) (hc₂ : σ₂.curThread ≠ σ₂.idleThread) (n c : U64) (hu : UserHw n c) (x₁ x₂ : DetExt)
+    (hE₁ : ∀ σ', EvOut false (.userLevelFault n.bv c.bv) σ₁ σ' →
+      DetEmb (fl4CallKernel (Z := Unit) true (.userLevelFault n.bv c.bv)) (fl4CallKernel (Z := DetExt) true (.userLevelFault n.bv c.bv))
+        σ₁ x₁ ((), σ'))
+    (hE₂ : ∀ σ', EvOut false (.userLevelFault n.bv c.bv) σ₂ σ' →
+      DetEmb (fl4CallKernel (Z := Unit) true (.userLevelFault n.bv c.bv)) (fl4CallKernel (Z := DetExt) true (.userLevelFault n.bv c.bv))
+        σ₂ x₂ ((), σ'))
+    (hC : ∀ δ₁ ∈ ((fl4CallKernel (Z := DetExt) true (.userLevelFault n.bv c.bv) : SMonad DetExt Unit) (liftX σ₁ x₁)).1,
+      ∀ δ₂ ∈ ((fl4CallKernel (Z := DetExt) true (.userLevelFault n.bv c.bv) : SMonad DetExt Unit) (liftX σ₂ x₂)).1,
+        KernOutX aag l δ₁.2 δ₂.2) :
+    ∃ (r₁ r₂ : _) (σ₁' σ₂' : State Unit) (y₁ y₂ : DetExt),
+      syscall.handle_user_exception wst JBoot.warI1 s₁ σ₁.machineState n c = ok r₁ ∧
+      syscall.handle_user_exception wst JBoot.warI1 s₂ σ₂.machineState n c = ok r₂ ∧
+      EvOut false (.userLevelFault n.bv c.bv) σ₁ σ₁' ∧ EvOut false (.userLevelFault n.bv c.bv) σ₂ σ₂' ∧
+      RJ (L := wL) JBoot.warI1 wAR r₁.1 r₁.2 σ₁' ∧ RJ (L := wL) JBoot.warI1 wAR r₂.1 r₂.2 σ₂' ∧
+      KernOutX aag l (liftX σ₁' y₁) (liftX σ₂' y₂) := by
+  obtain ⟨r₁, σ₁', hr₁, ho₁, hj₁⟩ := user_run_of O hFpu hFW hCfg hJ₁ hc₁ n c hu
+  obtain ⟨r₂, σ₂', hr₂, ho₂, hj₂⟩ := user_run_of O hFpu hFW hCfg hJ₂ hc₂ n c hu
+  obtain ⟨y₁, y₂, -, -, hK⟩ := fl4Conf_pair (KernOutX aag l) (τ₁ := ((), σ₁')) (τ₂ := ((), σ₂')) ho₁ ho₂ (hE₁ σ₁' ho₁) (hE₂ σ₂' ho₂) hC
+  exact ⟨r₁, r₂, σ₁', σ₂', y₁, y₂, hr₁, hr₂, ho₁, ho₂, hj₁, hj₂, hK⟩
+
 end
 
 end Fl4Proofs.P4
