@@ -64,11 +64,20 @@ theorem epc_deriveCap (slot : CslotPtr) (cap : Cap) (h : ¬ IsExtCap cap) :
   cases cap with
   | archObjectCap c =>
     unfold deriveCap archDeriveCap
-    cases c <;> first | refine HE.throw _ | (refine HE.pure ?_; simp [IsExtCap]; done) | (exfalso; apply h; simp [IsExtCap])
+    split <;> first | refine HE.throw _ | (refine HE.pure ?_; simp [IsExtCap]; done) | (exfalso; apply h; simp [IsExtCap])
   | untypedCap a b c d =>
     unfold deriveCap
     exact HE.bind (HE.of_pres (PIE.pres : PresE NeR (ensureNoChildren (Z := Unit) slot))) fun _ _ => HE.pure h
   | _ => unfold deriveCap; exact HE.pure h
+
+instance (c : Cap) [NotExtC c] (s d : CslotPtr) : PI NeR (capInsert (Z := Unit) c s d) := ⟨epc_capInsert c s d⟩
+instance (c : Cap) [NotExtC c] (s d : CslotPtr) : PI NeR (capMove (Z := Unit) c s d) := ⟨epc_capMove c s d⟩
+instance (sl : CslotPtr) (info : Cap) : PI NeR (emptySlot (Z := Unit) sl info) := ⟨emptySlot_ne sl info⟩
+instance (t ep : ObjRef) (b : Badge) : PI NeR (removeAndRestartBadgedThread (Z := Unit) t ep b) :=
+  ⟨by unfold removeAndRestartBadgedThread; pi⟩
+instance (ep : ObjRef) (b : Badge) : PI NeR (cancelBadgedSends (Z := Unit) ep b) :=
+  ⟨by unfold cancelBadgedSends; pi⟩
+instance (s : CslotPtr) : PI NeR (capDeleteOne (Z := Unit) s) := ⟨by unfold capDeleteOne; pi⟩
 
 /-! ## `fl4InvokeCnode` -/
 
@@ -102,8 +111,8 @@ theorem epc_fl4InvokeCnode (i : CnodeInvocation) (h : epc_CnodeOk i) : PresE NeR
     show PresE NeR (invokeCnode (.cancelBadgedSendsCall c))
     unfold invokeCnode
     cases c <;> first | exact PresE.lift (PresR.fail) | skip
-    unfold withoutPreemption cancelBadgedSends
-    pie
+    unfold withoutPreemption
+    exact PresE.lift PI.pres
 
 /-! ## IRQ and Domain invocations -/
 
@@ -111,6 +120,32 @@ instance : NotExtC (.irqHandlerCap irq) := ⟨fun h => h⟩
 instance : NotExtC (.archObjectCap (.sgiSignalCap irq tg)) := ⟨fun h => h⟩
 instance (d : Domain) : TcbNeFn (fun tcb : Tcb => { tcb with tcbDomain := d }) :=
   ⟨fun _ h => tcb_ok_keep h ⟨rfl, rfl, rfl⟩ rfl⟩
+
+theorem epc_invokeIrqControl (i : IrqControlInvocation) : PresE NeR (invokeIrqControl (Z := Unit) i) := by
+  cases i with
+  | irqControl irq hs cs => unfold invokeIrqControl; pie
+  | archIRQControl a =>
+    unfold invokeIrqControl
+    cases a <;> (unfold archInvokeIrqControl withoutPreemption; pie)
+
+/-- **[S]** the cap an IRQ handler is set to is not an extension cap. -/
+def epc_IrqHandlerOk : IrqHandlerInvocation → Prop
+  | .setIRQHandler _ c _ => ¬ IsExtCap c
+  | _ => True
+
+theorem epc_invokeIrqHandler (i : IrqHandlerInvocation) (h : epc_IrqHandlerOk i) :
+    PresR NeR (invokeIrqHandler (Z := Unit) i) := by
+  cases i with
+  | aCKIrq irq => unfold invokeIrqHandler archInvokeIrqHandler; pi
+  | setIRQHandler irq c s => haveI : NotExtC c := ⟨h⟩; unfold invokeIrqHandler; pi
+  | clearIRQHandler irq => unfold invokeIrqHandler; pi
+
+theorem epc_invokeDomain (d : DomainInvocation) : PresR NeR (invokeDomain (Z := Unit) d) := by
+  cases d with
+  | invokeDomainSet th dom =>
+    unfold invokeDomain invokeSetDomain archPrepareSetDomain setDomain threadSetDomain; pi
+  | invokeDomainScheduleSetStart i => unfold invokeDomain domainSetStart; pi
+  | invokeDomainScheduleConfigure i dom dur => unfold invokeDomain domainScheduleConfigure; pi
 
 end
 
