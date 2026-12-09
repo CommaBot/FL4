@@ -90,6 +90,23 @@ theorem epk_kOp_other (ev : KEventA) (h1 : ∀ n r c, ev ≠ .syscall n r c) (h2
   | guest e op => exact absurd rfl (h2 e op)
   | unknownSyscall n f => unfold kOpA; pi
 
+/-! ## FL4's own invocations -/
+
+instance epk_notExt_frame (r : ObjRef) (R : CapRights) (sz : VMPageSize) (d : Bool) (m : Option (Asid × VSpaceRef)) :
+    NotExtC (.archObjectCap (.frameCap r R sz d m)) := ⟨fun h => h⟩
+
+theorem epk_invokeFl4Tcb (i : Fl4TcbInvocation) : PresE NeR (invokeFl4Tcb (Z := Unit) i) := by
+  cases i <;> unfold invokeFl4Tcb <;> epie
+
+theorem epk_invokeFl4IrqControl (i : Fl4IrqControlInvocation) : PresE NeR (invokeFl4IrqControl (Z := Unit) i) := by
+  cases i with
+  | spec i => exact epc_invokeIrqControl i
+  | triggerCore irq d s tr cpu => unfold invokeFl4IrqControl; epie
+  | msi irq d s dev ev cpu => unfold invokeFl4IrqControl; epie
+
+theorem epk_performDeriveSubframe (iv : Fl4SubframeInvocation) : PresR NeR (performDeriveSubframe (Z := Unit) iv) := by
+  unfold performDeriveSubframe; pi
+
 end
 
 end Fl4ProofsA64.P3.Sched
