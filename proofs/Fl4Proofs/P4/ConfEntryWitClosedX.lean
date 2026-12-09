@@ -5,7 +5,7 @@ The scheduling-context and refill functions of the kernel specification (`refill
 `R`-related pair of states, by unfolding down to the leaves of `ConfEntryWitIrqX2` (`rlt`). No refill value is computed.
 Named premises: none. No [J]/[W].
 -/
-import Fl4Proofs.P4.ConfEntryWitIrqX2
+import Fl4Proofs.P4.ConfEntryWitIrqX3
 
 namespace Fl4Proofs.P4
 
@@ -183,6 +183,65 @@ attribute [local irreducible] switchSchedContext
 macro_rules | `(tactic| rlt_leaf) => `(tactic| exact cewxc_switch)
 theorem cewxc_scAndTimer : Rlt (scAndTimer : SMonad Z Unit) := by unfold scAndTimer; rlt
 theorem cewxc_updateTimeStamp : Rlt (updateTimeStamp : SMonad Z Unit) := by unfold updateTimeStamp; rlt
+
+end
+
+/-! ## `R` implies the policy equivalences at the witness policy -/
+
+theorem cewxc_kh_ne {s t : State Unit} (h : cewx2_R s t) {p : ObjRef} (hp : p ≠ idT.bv) : t.kheap p = s.kheap p := by
+  obtain ⟨a, r, rfl⟩ := h
+  show cewx2_arch a s.kheap p = s.kheap p
+  by_cases hT : ∃ tc, s.kheap idT.bv = some (.tcb tc)
+  · obtain ⟨tc, h1⟩ := hT
+    rw [cewx2_arch_tcb h1, Function.update_of_ne hp]
+  · rw [cewx2_arch_id (fun tc h => hT ⟨tc, h⟩)]
+
+theorem cewxc_pool {s t : State Unit} (h : cewx2_R s t) (x : DetExt) (p : ObjRef) :
+    asidPoolOfX (liftX s x) p = asidPoolOfX (liftX t x) p := by
+  by_cases e : p = idT.bv
+  · subst e
+    unfold asidPoolOfX
+    cases hs : s.kheap idT.bv with
+    | none => rw [cewx2_kh_ntcb h (fun tc h' => by rw [hs] at h'; cases h')]; show (match s.kheap idT.bv with | _ => _) = _; simp [liftX, hs]
+    | some o =>
+      cases o with
+      | tcb tc =>
+        obtain ⟨tc', ht, -⟩ := cewx2_kh_tcb h hs
+        simp [liftX, hs, ht]
+      | _ =>
+        have := cewx2_kh_ntcb h (p := idT.bv) (fun tc h' => by rw [hs] at h'; cases h')
+        simp [liftX, hs, this]
+  · unfold asidPoolOfX
+    simp [liftX, cewxc_kh_ne h e]
+
+theorem cewxc_states {s t : State Unit} (h : cewx2_R s t) (x : DetExt) (P : ExL → Prop)
+    (hP : ∀ l, P l → l = ExL.lo ∨ l = ExL.mid) : StatesEquivForLabelsX aagWX P (liftX s x) (liftX t x) := by
+  have ne : ∀ p, P (aagWX.objAbs p) → p ≠ idT.bv := fun p hp e => by
+    subst e
+    rw [cewx_idle_hi] at hp
+    rcases hP _ hp with e | e <;> cases e
+  obtain ⟨a, r, rfl⟩ := h
+  exact
+    { kheap := fun p hp => (cewxc_kh_ne ⟨a, r, rfl⟩ (ne p hp)).symm, machine := ⟨fun _ _ => rfl, fun _ _ => rfl⟩, cdt := fun _ _ => rfl,
+      cdtList := fun _ _ => rfl, isOriginal := fun _ _ => rfl, irqStates := fun _ _ => rfl, irqNode := fun _ _ => rfl,
+      x64Irq := fun _ _ => rfl, irqMasks := rfl, ioPorts := fun _ _ => rfl, readyQueues := fun _ _ => rfl,
+      asids := fun a' _ _ => ⟨rfl, fun p _ => ⟨cewxc_pool ⟨a, r, rfl⟩ x p, fun q q' h1 h2 => by
+        rw [cewxc_pool ⟨a, r, rfl⟩ x p, h2] at h1; exact (congrArg (fun q => q (asidLowBitsOf a')) (Option.some.inj h1)).symm⟩⟩,
+      releaseQueue := rfl, fpu := fun _ _ => rfl }
+
+/-- **`R` is `ReadsEquivX` and `AffectsEquivX` of the `DetExt` lifts** (the policy `aagWX`). -/
+theorem cewxc_reads {s t : State Unit} (h : cewx2_R s t) (x : DetExt) : ReadsEquivX aagWX (liftX s x) (liftX t x) := by
+  obtain ⟨a, r, rfl⟩ := h
+  exact { states := fun d hd => cewxc_states ⟨a, r, rfl⟩ x _ (fun l e => by subst e; exact cewx_reads hd), curThread := rfl,
+    curDomain := rfl, schedulerAction := rfl, irqState := rfl, curTime := rfl, consumedTime := rfl, domainTime := rfl,
+    domSched := rfl, curSc := fun _ => rfl, workUnits := rfl, timeState := rfl, lastMachineTime := rfl, releaseQueue := rfl,
+    idleSc := rfl, x64Plat := rfl, x64NumIoapics := rfl, x64IoapicNirqs := rfl }
+
+theorem cewxc_affects {s t : State Unit} (h : cewx2_R s t) (x : DetExt) : AffectsEquivX aagWX ExL.lo (liftX s x) (liftX t x) :=
+  fun _ => cewxc_states h x _ (fun _ e => cewx_reads e)
+
+section
+variable {Z : Type} [StateExt Z]
 end
 
 end
