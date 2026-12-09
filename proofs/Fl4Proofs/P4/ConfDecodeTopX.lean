@@ -5,7 +5,7 @@ behaves identically in two related states for a cap held in a slot of the subjec
 
 All arms are covered, the arch arm included (`archDecodeInvocation_sim`). `DecTop` holds the premises, each guarded by the cap it is for:
 `held`, `exs`, `cur` (derivable from `PasRefined` and the lookup); [S] `bound` (SchedContext cap, **`yieldTo` only**: the thread bound to the
-context is readable — the seL4-MCS one-bit priority channel); [S] `fin` (thread or arch cap: `FinalAgree`); arch cap: `RootAlignedA`,
+context is readable — the seL4-MCS one-bit priority channel); [S] `fin` (`FinalAgree`: a thread cap, or the unmap invocation of a PT / PD / PDPT cap); arch cap: `RootAlignedA`,
 `VsAligned`, and [S] the user PML4 index of a mapped frame cap. No [J]/[P]/[W].
 -/
 import Fl4Proofs.P4.ConfDecodeArchX3
@@ -28,7 +28,7 @@ structure DecTop (aag : PASX L) (s s' : State DetExt) (label : Data) (slot : Csl
   exs : HeldEx aag s excaps
   cur : aag.canRead s.curThread
   bound : ∀ sc scp, cap = .schedContextCap sc scp → genInvocationType label = .schedContextYieldTo → ScBound aag s sc
-  fin : (∀ t, cap = .threadCap t → FinalAgree aag s s') ∧ (∀ a, cap = .archObjectCap a → FinalAgree aag s s')
+  fin : (∀ t, cap = .threadCap t → FinalAgree aag s s') ∧ (∀ a, cap = .archObjectCap a → UnmapDecode label a → FinalAgree aag s s')
   vs : ∀ a, cap = .archObjectCap a → RootAlignedA s ∧ VsAligned s ∧
     ∀ asid v, pageMapped a = some (asid, v) → UserPml4 (ucast 9 (getPml4Index v))
 
@@ -84,7 +84,7 @@ theorem decodeInvocation_sim (aag : PASX L) {l : L} {s s' : State DetExt} (hp : 
     exact NdSimE.bind (decodeUntypedInvocation_sim aag l hp hp' hI hA label args hr.held.1 hex') (fun _ _ => NdSimE.returnOk _ s s')
   | archObjectCap a =>
     obtain ⟨hra, hal, hvu⟩ := hr.vs a rfl
-    exact NdSimE.bind (archDecodeInvocation_sim aag hp hp' hra hal hI hA (hr.fin.2 a rfl) label args capIndex a hr.exs
+    exact NdSimE.bind (archDecodeInvocation_sim aag hp hp' hra hal hI hA label args capIndex a (hr.fin.2 a rfl) hr.exs
       hr.held.1 hr.held.2 hvu) (fun _ _ => NdSimE.returnOk _ s s')
   | _ => exact NdSimE.throwError _ s s'
 

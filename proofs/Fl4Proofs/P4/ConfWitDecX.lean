@@ -2,7 +2,7 @@
 P4 (DESIGN.md §9), x86_64 confidentiality **X-C2e, the witness gate**: the subject thread holds an I/O port cap (`0x10`–`0x1F`) in
 slot `0`; the two worlds differ at the hidden thread.
 `xwd_witness`: in both, the real `decodeInvocation` of `X86IOPortOut8` (port `0x10`, byte `0x41`) yields the port invocation, with every
-premise of `decodeInvocation_rr` discharged (`DecTop`, `FinalAgree` included); then `archPerformInvocation` runs it on both and
+premise of `decodeInvocation_rr` discharged (`DecTop`; `xwd_final` also shows `FinalAgree` holds on this pair); then `archPerformInvocation` runs it on both and
 `archPerformIo_rr` applies: entry and exit `PasRefined`, related, different on both sides.
 Not covered: this decoder reads no state, so the witness shows the premises are satisfiable, not that the table-reading arms are exercised.
 [P] `X86HwP`. No [J]/[W].
@@ -109,7 +109,7 @@ theorem xwd_decTop : DecTop wAagSX (xwd_S 0) (xwd_S 1) xwd_label xwd_slot xwd_ca
   have ht : (xwd_S 0).kheap xwp_t1 = some (.tcb xwd_tcb) := rfl
   refine ⟨⟨xwp_lo (p := xwp_t1) (by decide), (getCap_memC (getCap_tcb_mk ht (by decide : 0 < 6))).1⟩,
     fun _ h => (by cases h), xwp_read (p := xwp_t1) (by decide), fun _ _ h => (by cases h),
-    ⟨fun _ h => (by cases h), fun _ _ => xwd_final⟩, fun a h => ?_⟩
+    ⟨fun _ h => (by cases h), fun _ h u => (by cases h; exact u.elim)⟩, fun a h => ?_⟩
   cases h
   refine ⟨fun hi _ _ _ h => (by cases h), fun x _ _ r => ?_, fun _ _ h => by cases h⟩
   have none : ∀ y, ¬ VsReach (xwd_S 0) y := fun y r => by
