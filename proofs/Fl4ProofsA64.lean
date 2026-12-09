@@ -3274,5 +3274,6 @@ import Fl4ProofsA64.P1.S1aCReplyVM
 import Fl4ProofsA64.P1.S1aCReplyVT
 import Fl4ProofsA64.P1.S1aCReplyVC
 import Fl4ProofsA64.P4.ConfEntryRecvA
+import Fl4ProofsA64.P4.ConfEntryReplyRecvA
 import Fl4ProofsA64.P1.S1aEntrySysUnkA
 import Fl4ProofsA64.P1.S1aEntrySysReplyRecvA
