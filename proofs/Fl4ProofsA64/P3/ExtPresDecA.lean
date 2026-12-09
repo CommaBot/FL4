@@ -1,14 +1,21 @@
 /-
-P3x (aarch64, a64p8 W4-p3x V2 S3b): **`NE` across the invocation decode** (`fl4DecodeInvocation`): every `ok` outcome
-from a state with `NE`, with the invoked cap and the extra caps not extension caps, is a state with `NE` and an
-invocation the perform half keeps `NE` for (`epd_InvOk`).
+P3x (aarch64, a64p8 W4-p3x V2 S3b, **partial**): **`NE` across the invocation decode**, value-tracking `HE` proofs that
+the decoders hand the perform half invocations it keeps `NE` for, from a state with `NE`, with the invoked cap and the
+extra caps not extension caps.
 
-* `epd_InvOk iv`: the CNode arm is `epc_CnodeOk`, the IRQ handler arm `epc_IrqHandlerOk`, the TCB arm `ept_TcbOk`, the
-  Untyped arm `epr_OffInv`, the arch arm produces no VCPU or extension-VSpace invocation; the other arms `True`.
-* `epd_decodeCnode`, `epd_decodeIrqHandler`, `epd_decodeUntyped`, ...: each decode function, by the value-tracking `HE`.
+Proved here:
+* cap transformers keep "no extension cap": `epd_maskCap`, `epd_updateCapData` (`epd_badgeUpdate`, `epd_archUpdate`);
+* **CNode**: `epd_decodeCnode`: every `ok` outcome of `decodeCnodeInvocation` satisfies `epc_CnodeOk` (all six arms;
+  the caps come from `getCap` of an `NE` state, `maskCap`, `updateCapData`, `deriveCap`);
+* **IRQ handler**: `epd_decodeIrqHandler` (`epc_IrqHandlerOk`, from the extra caps);
+* **Untyped**: `epd_decodeUntyped` / `epd_decodeUntypedVirt` (`epr_OffInv`), from **[S]** `epd_TypeOff`: the retype type
+  word is none of `0` (Untyped, `epr_OffExt .untyped = False`), `12` (VCPU), `13`, `14` (the extension VSpaces)
+  (`epd_dataToObjType`, `epd_fl4DataToObjType`).
 
-Named premises: **[S]** the invoked cap and the extra caps are not extension caps (`epd_CapsOk`), and the retype type
-word is off `{0, 12, 13, 14}` (`epd_TypeOff`). No [J] / [P] / [W]. New module.
+Not yet (the file stops here, see the report): the TCB decoders (`ept_TcbOk`), the arch decoders (`epa_Fl4ArchOk`) and
+the glue over `fl4DecodeInvocation`.
+
+Named premises: [S] as above and the non-extension invoked cap / extra caps. No [J] / [P] / [W]. New module.
 -/
 import Fl4ProofsA64.P3.ExtPresVmA
 import Fl4ProofsA64.P3.ExtPresArchA
@@ -177,11 +184,6 @@ theorem epd_mapMEx {ε α : Type} {f : α → NonDetE (State Unit) ε Unit} (hf 
 
 instance (l : List CslotPtr) : PIE NeR (NonDetE.mapMEx (ensureEmpty (Z := Unit)) l) :=
   ⟨epd_mapMEx (fun a => (inferInstance : PIE NeR (ensureEmpty (Z := Unit) a)).pres) l⟩
-
-theorem epd_test_ite (nodeCap : Cap) : PresE NeR (if isCnodeCap nodeCap then NonDetE.returnOk ()
-    else NonDetE.throwError (SyscallError.failedLookup false (LookupFailure.missingCapability 0)) :
-    NonDetE (State Unit) SyscallError Unit) := by
-  epie
 
 theorem epd_decodeUntyped (label : Data) (args : List Data) (slot : CslotPtr) (cap : Cap) (excaps : List Cap)
     (h : epd_TypeOff (the args[0]?)) :
