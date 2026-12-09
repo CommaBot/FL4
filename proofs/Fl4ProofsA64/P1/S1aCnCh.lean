@@ -29,9 +29,9 @@ theorem S1aChain.ofImage {s q : S} (C : S1aChain st ar H Cs OS Vc Uq Ub Pt Pp Tb
   have vs : VsKeep st (L.ksb s) Pt s q := mem.2 Uq Pt C.del.vr C.fu
   have R' : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n q := C.r2.ofImage mem.1 vs img
   obtain ⟨Ub', hsub, hC, hK⟩ := (S1aColU.of arm.1 (S1aArmCol.ofTZ tab C.col))
-  exact ⟨Ub', hsub, by rw [mem.1]; exact C.del, hf, arm.2.2.2.1 C.vcc, arm.1, arm.2.1, blk, C.hc0, C.ts,
-    by rw [mem.1]; exact C.hks, hC, hK, arm.devFr C.df, R', hk C.sep,
-    C.hik.keep ⟨EdgeKeepOn.ofVsKeep C.r2 vs, arm.hiRoots C.r2.highHeaders⟩⟩
+  exact ⟨Ub', hsub, C.ofKeepParts (by rw [mem.1]; exact C.del) hf (arm.2.2.2.1 C.vcc) arm.1 arm.2.1 blk
+    (by rw [mem.1]; exact C.hks) hC hK (arm.devFr C.df) R' (hk C.sep)
+    (C.hik.keep ⟨EdgeKeepOn.ofVsKeep C.r2 vs, arm.hiRoots C.r2.highHeaders⟩)⟩
 
 /-- **The CNode arm's post keeps the chain with `DelIn`** (module docstring). -/
 theorem S1aChainD.ofArmCn {s q : S}

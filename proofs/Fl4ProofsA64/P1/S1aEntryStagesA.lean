@@ -111,9 +111,9 @@ theorem S1aChain.ofKeepA {s q : S} {Ac' : Set U64}
   have R' : S1aR2 st H OS Pt Pp Tb Hr Te Kt Lv Re bits n q :=
     C.r2.ofImage mem.1 vs (.ofSame C.r2.capRefs.refs fun _ hy => Or.inl (slots.capA hy))
   obtain ⟨Ub', hsub, hC, hK⟩ := (S1aColU.of arm.1 (S1aArmCol.ofTZ tab C.col))
-  exact ⟨Ub', hsub, by rw [mem.1]; exact C.del, C.fu.keepO slots, arm.2.2.2.1 C.vcc, arm.1, arm.2.1, blk, C.hc0, C.ts,
-    by rw [mem.1]; exact C.hks, hC, hK, arm.devFr C.df, R', C.sep.keep slots,
-    C.hik.keep ⟨EdgeKeepOn.ofVsKeep C.r2 vs, arm.hiRoots C.r2.highHeaders⟩⟩
+  exact ⟨Ub', hsub, C.ofKeepParts (by rw [mem.1]; exact C.del) (C.fu.keepO slots) (arm.2.2.2.1 C.vcc) arm.1 arm.2.1 blk
+    (by rw [mem.1]; exact C.hks) hC hK (arm.devFr C.df) R' (C.sep.keep slots)
+    (C.hik.keep ⟨EdgeKeepOn.ofVsKeep C.r2 vs, arm.hiRoots C.r2.highHeaders⟩)⟩
 
 local notation "wa" => core.num.U64.wrapping_add
 local notation "C0" s0:max s:max => Cur0 st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s0 s
