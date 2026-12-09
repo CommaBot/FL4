@@ -197,6 +197,108 @@ theorem cf_cn_rr (limit : Nat) (aag : PASA L) (l : L) {s t : State DetExt} (hS :
     subst e2 e2'
     exact cf_choose_rr aag l hS hA hQs hQt hd hcls hidle h2 g2
 
+
+/-! ### The ready-queue steps -/
+
+theorem cf_enq_silent (aag : PASA L) (l : L) (f : ObjRef → List ObjRef → List ObjRef) (hf : ∀ c q z, z ∈ f c q → z ∈ q ∨ z = c) {σ : State DetExt}
+    (hQ : Cq aag l σ) (hd : aag.DomainsDistinct) {c : ObjRef} {x : Tcb} (hk : σ.kheap c = some (.tcb x)) (hs : Silent aag l c) :
+    SchedEq aag σ (rqMap σ x.tcbDomain x.tcbPriority (f c)) ∧ AffectsEquiv aag l σ (rqMap σ x.tcbDomain x.tcbPriority (f c)) ∧
+      Cq aag l (rqMap σ x.tcbDomain x.tcbPriority (f c)) := by
+  obtain ⟨hr, ha⟩ := silent_domain (σ := σ) hQ.dom hd hk hs
+  obtain ⟨a, b⟩ := rqMap_silent (aag := aag) (l := l) hr ha x.tcbPriority (f c)
+  exact ⟨a, b, hQ.rqMap hk _ (fun q z hz => hf c q z hz)⟩
+
+/-- `when b (tcbSchedAction f c)` in two runs: lock-step for a readable thread, each run to its own start for a silent one. -/
+theorem cf_enq (aag : PASA L) (l : L) (f : ObjRef → List ObjRef → List ObjRef) (hf : ∀ c q z, z ∈ f c q → z ∈ q ∨ z = c) {s t : State DetExt}
+    (hS : SchedEq aag s t) (hA : AffectsEquiv aag l s t) (hQs : Cq aag l s) (hQt : Cq aag l t) (hd : aag.DomainsDistinct) {c : ObjRef} {xs xt : Tcb}
+    (hks : s.kheap c = some (.tcb xs)) (hkt : t.kheap c = some (.tcb xt)) {bs bt : Bool} (hcl : (aag.canRead c ∧ bs = bt ∧ xs = xt) ∨ Silent aag l c)
+    {e e' : Unit × State DetExt} (he : e ∈ ((NonDet.when (bs = true) (tcbSchedAction f c) : SMonad DetExt Unit) s).1)
+    (he' : e' ∈ ((NonDet.when (bt = true) (tcbSchedAction f c) : SMonad DetExt Unit) t).1) :
+    SchedEq aag e.2 e'.2 ∧ AffectsEquiv aag l e.2 e'.2 ∧ Cq aag l e.2 ∧ Cq aag l e'.2 := by
+  rcases when_memS he with ⟨hb, h1⟩ | ⟨hb, e1⟩ <;> rcases when_memS he' with ⟨hb', h2⟩ | ⟨hb', e2⟩
+  · rw [tcbSchedAction_eq _ hks] at h1
+    rw [tcbSchedAction_eq _ hkt] at h2
+    rw [Set.mem_singleton_iff.mp h1, Set.mem_singleton_iff.mp h2]
+    have q1 := hQs.rqMap hks (f c) (fun q z hz => hf c q z hz)
+    have q2 := hQt.rqMap hkt (f c) (fun q z hz => hf c q z hz)
+    rcases hcl with ⟨-, -, hx⟩ | hsil
+    · subst hx
+      exact ⟨fun c0 a0 => (rqMap_equiv (hS c0 a0) (hA.setCA c0 a0) xs.tcbDomain xs.tcbPriority (f c)).1, hA.rqMapA _ _ _, q1, q2⟩
+    · obtain ⟨a1, b1, -⟩ := cf_enq_silent aag l f hf hQs hd hks hsil
+      obtain ⟨a2, b2, -⟩ := cf_enq_silent aag l f hf hQt hd hkt hsil
+      exact ⟨(a1.symm.trans hS).trans a2, (b1.symm.trans hA).trans b2, q1, q2⟩
+  · rcases hcl with ⟨-, hbb, -⟩ | hsil
+    · exact absurd (hbb ▸ hb) hb'
+    · rw [tcbSchedAction_eq _ hks] at h1
+      rw [Set.mem_singleton_iff.mp h1, e2]
+      obtain ⟨a1, b1, c1⟩ := cf_enq_silent aag l f hf hQs hd hks hsil
+      exact ⟨a1.symm.trans hS, b1.symm.trans hA, c1, hQt⟩
+  · rcases hcl with ⟨-, hbb, -⟩ | hsil
+    · exact absurd (hbb ▸ hb') hb
+    · rw [tcbSchedAction_eq _ hkt] at h2
+      rw [Set.mem_singleton_iff.mp h2, e1]
+      obtain ⟨a2, b2, c2⟩ := cf_enq_silent aag l f hf hQt hd hkt hsil
+      exact ⟨hS.trans a2, hA.trans b2, hQs, c2⟩
+  · rw [e1, e2]
+    exact ⟨hS, hA, hQs, hQt⟩
+
+theorem app_sub' {t z : ObjRef} {q : List ObjRef} (h : z ∈ tcbSchedAppend t q) : z ∈ q ∨ z = t := app_sub h
+
+/-! ### `fl4SelectCandidate` -/
+
+/-- The outcome of `fl4SelectCandidate` after its decision, in the state `σ`. -/
+def CandOut (limit : Nat) (b : Bool) (p ct it : ObjRef) (dom : Domain) (tp cp : Priority) (σ : State DetExt) (r : Unit × State DetExt) : Prop :=
+  (((ct = it ∨ tp < cp) ∧ ¬ isHighestPrio dom tp σ) ∧
+      r ∈ ((tcbSchedAction tcbSchedEnqueue p >>= fun _ => setSchedulerAction .chooseNewThread >>= fun _ => fl4ChooseNewThread limit : SMonad DetExt Unit) σ).1) ∨
+  (¬ ((ct = it ∨ tp < cp) ∧ ¬ isHighestPrio dom tp σ) ∧ (b = true ∧ tp = cp) ∧
+      r ∈ ((tcbSchedAction tcbSchedAppend p >>= fun _ => setSchedulerAction .chooseNewThread >>= fun _ => fl4ChooseNewThread limit : SMonad DetExt Unit) σ).1) ∨
+  (¬ ((ct = it ∨ tp < cp) ∧ ¬ isHighestPrio dom tp σ) ∧ ¬ (b = true ∧ tp = cp) ∧ r ∈ ((fl4SwitchToThread p : SMonad DetExt Unit) σ).1)
+
+theorem cf_cand_split {σ : State DetExt} {limit : Nat} {p ct it : ObjRef} {dom : Domain} {b : Bool} {r : Unit × State DetExt}
+    (hr : r ∈ ((fl4SelectCandidate limit p ct it dom b : SMonad DetExt Unit) σ).1) :
+    ∃ xp, σ.kheap p = some (.tcb xp) ∧ ∃ cp : Priority,
+      ((ct = it ∧ cp = 0) ∨ ∃ xc, ct ≠ it ∧ σ.kheap ct = some (.tcb xc) ∧ cp = xc.tcbPriority) ∧
+      CandOut limit b p ct it dom xp.tcbPriority cp σ r := by
+  unfold fl4SelectCandidate at hr
+  obtain ⟨t1, ht1, h1⟩ := bind_mem hr
+  obtain ⟨xp, hkp, et⟩ := threadGet_memZ ht1
+  rw [et] at h1
+  dsimp only at h1
+  have fin : ∀ cp : Priority, ∀ c1 : Unit × State DetExt → Prop, True → ∀ h : r ∈ ((do
+      let highest ← NonDet.gets (isHighestPrio dom xp.tcbPriority)
+      (if ((ct = it ∨ xp.tcbPriority < cp) ∧ ¬ highest) then
+        (tcbSchedAction tcbSchedEnqueue p >>= fun _ => setSchedulerAction .chooseNewThread >>= fun _ => fl4ChooseNewThread limit)
+       else if b = true ∧ xp.tcbPriority = cp then
+        (tcbSchedAction tcbSchedAppend p >>= fun _ => setSchedulerAction .chooseNewThread >>= fun _ => fl4ChooseNewThread limit)
+       else fl4SwitchToThread p) : SMonad DetExt Unit) σ).1, CandOut limit b p ct it dom xp.tcbPriority cp σ r := by
+    intro cp _ _ h
+    obtain ⟨y3, hy3, h3⟩ := bind_mem h
+    have e3 : y3 = (isHighestPrio dom xp.tcbPriority σ, σ) := hy3
+    rw [e3] at h3
+    dsimp only at h3
+    by_cases c1 : (ct = it ∨ xp.tcbPriority < cp) ∧ ¬ isHighestPrio dom xp.tcbPriority σ
+    · rw [if_pos c1] at h3
+      exact Or.inl ⟨c1, h3⟩
+    · rw [if_neg c1] at h3
+      by_cases c2 : b = true ∧ xp.tcbPriority = cp
+      · rw [if_pos c2] at h3
+        exact Or.inr (Or.inl ⟨c1, c2, h3⟩)
+      · rw [if_neg c2] at h3
+        exact Or.inr (Or.inr ⟨c1, c2, h3⟩)
+  by_cases hct : ct = it
+  · rw [if_pos hct] at h1
+    obtain ⟨c1, hc1, h4⟩ := bind_mem h1
+    have ec : c1 = (0, σ) := hc1
+    rw [ec] at h4
+    dsimp only at h4
+    exact ⟨xp, hkp, 0, Or.inl ⟨hct, rfl⟩, fin 0 (fun _ => True) trivial h4⟩
+  · rw [if_neg hct] at h1
+    obtain ⟨c1, hc1, h4⟩ := bind_mem h1
+    obtain ⟨xc, hkc, ec⟩ := threadGet_memZ hc1
+    rw [ec] at h4
+    dsimp only at h4
+    exact ⟨xp, hkp, xc.tcbPriority, Or.inr ⟨xc, hct, hkc, rfl⟩, fin _ (fun _ => True) trivial h4⟩
+
 end
 
 end Fl4ProofsA64.P4
