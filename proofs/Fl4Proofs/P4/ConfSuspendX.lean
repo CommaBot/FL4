@@ -275,6 +275,26 @@ theorem xsp_survive {aag : PASX L} {t : ObjRef} {s : State DetExt} (h : CxPre aa
   · rw [cx_cancel_other hk h4] at hy
     exact fin _ (cx_x1 x0) rfl k1 s1 (by rw [Set.mem_singleton_iff.mp hy])
 
+/-- **`suspend_reads_respects`**. -/
+theorem suspend_rr {aag : PASX L} {l : L} {s s' : State DetExt} (hI : ReadsEquivX aag s s') (hA : AffectsEquivX aag l s s')
+    {t : ObjRef} (ht : aag.canRead t) (h : CxPre aag t s) (h' : CxPre aag t s') (hy : SuspPreX t s) (hy' : SuspPreX t s') :
+    ERun aag l (suspend t : SMonad DetExt Unit) s s' := by
+  have keep : ∀ σ : State DetExt, CxPre aag t σ → SuspPreX t σ → ∀ y ∈ ((cancelIpc t : SMonad DetExt Unit) σ).1,
+      SuspPreX t y.2 := fun σ hc hs y hm => by
+    obtain ⟨x, hk, hyt⟩ := hs
+    obtain ⟨⟨x', hk', ey⟩, sc⟩ := xsp_survive hc hk hm
+    refine ⟨x', hk', ?_⟩
+    rcases hyt with hn | ⟨p, c, n, hp, hq⟩
+    · exact Or.inl (ey.trans hn)
+    · obtain ⟨c', n', hq'⟩ := sc p ⟨c, n, hq⟩
+      exact Or.inr ⟨p, c', n', ey.trans hp, hq'⟩
+  rw [xsp_suspend_eq]
+  intro a ha b hb
+  obtain ⟨c, hc, ha1⟩ := bind_mem ha
+  obtain ⟨d, hd, hb1⟩ := bind_mem hb
+  obtain ⟨-, hI1, hA1⟩ := cancelIpc_rr aag l t ht s s' hI hA h h' c hc d hd
+  exact xsp_rest_rr hI1 hA1 ht (keep s h hy c hc) (keep s' h' hy' d hd) a ha1 b hb1
+
 end
 
 end Fl4Proofs.P4
