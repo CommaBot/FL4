@@ -11,6 +11,7 @@ Named premises: [P] `OpaqueWA`, the witness facts `hsl`, `hr`, the clocks `ha`, 
 import Fl4ProofsA64.P4.ConfEntryFinIdleA
 import Fl4ProofsA64.P4.ConfEntryRunExitA
 import Fl4ProofsA64.P4.AcWitFaultE1
+import Fl4ProofsA64.P4.AcWitUnknownS3b
 
 set_option maxHeartbeats 4000000
 
@@ -100,32 +101,125 @@ theorem cefc_hf {t : State Z} {T : Tcb} (hk : t.kheap t.curThread = some (.tcb T
   refine Outs.bind1 hfin ?_
   exact Outs.pure' _ _
 
-/-- **The budget-fault body at the pair's states**: one outcome, `cefcB s`. -/
-theorem cefc_body (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {m : U64} {s : State Z}
-    (hW : s.toAbstractState = (witSA wNow m sl uw).toAbstractState) (f : Fault) :
-    Outs (fl4BudgetFault f : SMonad Z Unit) s {((), cefcB (witTcbA WitMsg.copy) s)} := by
+/-- The budget gate at the pair's states: one outcome, `true`, at the timestamped state. -/
+theorem cefc_ok (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {m : U64} {s : State Z}
+    (hW : s.toAbstractState = (witSA wNow m sl uw).toAbstractState) :
+    Outs (fl4BudgetOk : SMonad Z Bool) s {(true, tsS s)} := by
   have hP := cere_finPre (sl := sl) (uw := uw) hW
   obtain ⟨hcs, hkh, hcons⟩ := cere_tsFacts (sl := sl) (uw := uw) hW
   have hsc : (tsS s).kheap (specPtr (bwv SCb)) = some (.schedContext (rootScA wNow sl) 0) := hP.sc
   have hsuf : fl4RefillSufficient 0 (refillHd (rootScA wNow sl)) = true := by
     simp [fl4RefillSufficient, refillCapacity, refillHd, rootScA, O.hag, hsl, Fl4SpecA64.the]
   have hk : (tsS s).kheap (tsS s).curThread = some (.tcb (witTcbA WitMsg.copy)) := by rw [hP.ct]; exact hP.tcb
-  have hok : Outs (fl4BudgetOk : SMonad Z Bool) s {(true, tsS s)} := by
-    unfold fl4BudgetOk
-    refine Outs.bind1 (outs_fl4UpdateTimestamp s) ?_
-    unfold fl4CheckBudgetRestart
-    refine Outs.bind1 (outs_fl4CheckBudget (s := tsS s) hcs hsc hcons hsuf O.nd) ?_
-    refine Outs.bind1 (Outs.gets' (fun s : State Z => s.curThread) _) ?_
-    refine Outs.bind1 (m := getThreadState (tsS s).curThread) (a := (witTcbA WitMsg.copy).tcbState) (s' := tsS s)
-      (cefc_threadGet hk _) ?_
-    refine Outs.bind1 (Outs.when_false (by simp) _) ?_
-    exact Outs.pure' _ _
+  unfold fl4BudgetOk
+  refine Outs.bind1 (outs_fl4UpdateTimestamp s) ?_
+  unfold fl4CheckBudgetRestart
+  refine Outs.bind1 (outs_fl4CheckBudget (s := tsS s) hcs hsc hcons hsuf O.nd) ?_
+  refine Outs.bind1 (Outs.gets' (fun s : State Z => s.curThread) _) ?_
+  refine Outs.bind1 (m := getThreadState (tsS s).curThread) (a := (witTcbA WitMsg.copy).tcbState) (s' := tsS s)
+    (cefc_threadGet hk _) ?_
+  refine Outs.bind1 (Outs.when_false (by simp) _) ?_
+  exact Outs.pure' _ _
+
+/-- **The budget-fault body at the pair's states**: one outcome, `cefcB s`. -/
+theorem cefc_body (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {m : U64} {s : State Z}
+    (hW : s.toAbstractState = (witSA wNow m sl uw).toAbstractState) (f : Fault) :
+    Outs (fl4BudgetFault f : SMonad Z Unit) s {((), cefcB (witTcbA WitMsg.copy) s)} := by
+  have hP := cere_finPre (sl := sl) (uw := uw) hW
+  have hk : (tsS s).kheap (tsS s).curThread = some (.tcb (witTcbA WitMsg.copy)) := by rw [hP.ct]; exact hP.tcb
   unfold fl4BudgetFault
-  refine Outs.bind1 hok ?_
+  refine Outs.bind1 (cefc_ok O hsl hW) ?_
   unfold NonDet.when
   rw [if_pos rfl]
   refine Outs.bind1 (Outs.gets' (fun s : State Z => s.curThread) (tsS s)) ?_
   exact cefc_hf hk cefc_hc3 hP.act f
+
+theorem cefc_ipSub {σ : State Z} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) :
+    fl4SyscallFaultIP (Z := Z) t σ =
+      ({((), updK σ t (.tcb (setReg x faultRegister (x.tcbArch.tcbContext.userRegs nextInstructionRegister - 4))))}, False) := by
+  unfold fl4SyscallFaultIP
+  have hf : (NonDet.bind (getRegister nextInstructionRegister) (fun n => setRegister faultRegister (n - 4)) : UserMonad Unit)
+      (archTcbContextGet x.tcbArch) = ({((), ⟨(archTcbContextGet x.tcbArch).userFpuState, Function.update (archTcbContextGet x.tcbArch).userRegs
+        faultRegister (x.tcbArch.tcbContext.userRegs nextInstructionRegister - 4)⟩)}, False) := by
+    simp only [NonDet.bind, getRegister, setRegister, NonDet.gets, NonDet.modify]
+    first | done | (ext ⟨a', b'⟩ <;> simp [archTcbContextGet])
+  rw [asUser_writeAD hk hf]
+  try rfl
+
+theorem cefc_ipNext {σ : State Z} {t : ObjRef} {x : Tcb} (hk : σ.kheap t = some (.tcb x)) :
+    fl4VcpuFaultIP (Z := Z) t σ =
+      ({((), updK σ t (.tcb (setReg x faultRegister (x.tcbArch.tcbContext.userRegs nextInstructionRegister))))}, False) := by
+  unfold fl4VcpuFaultIP
+  have hf : (NonDet.bind (getRegister nextInstructionRegister) (fun n => setRegister faultRegister n) : UserMonad Unit)
+      (archTcbContextGet x.tcbArch) = ({((), ⟨(archTcbContextGet x.tcbArch).userFpuState, Function.update (archTcbContextGet x.tcbArch).userRegs
+        faultRegister (x.tcbArch.tcbContext.userRegs nextInstructionRegister)⟩)}, False) := by
+    simp only [NonDet.bind, getRegister, setRegister, NonDet.gets, NonDet.modify]
+    first | done | (ext ⟨a', b'⟩ <;> simp [archTcbContextGet])
+  rw [asUser_writeAD hk hf]
+  try rfl
+
+/-- At the witness the `FAULT_IP` write of the unknown-syscall entry is the identity. -/
+theorem cefc_ip_id {s : State Z} {t : ObjRef} (hk : s.kheap t = some (.tcb (witTcbA WitMsg.copy))) :
+    Outs (fl4SyscallFaultIP t : SMonad Z Unit) s {((), s)} := by
+  intro x
+  rw [cefc_ipSub hk]
+  have hr : Function.update (witRegs WitMsg.copy) Register.faultIP (witRegs WitMsg.copy Register.nextIP - 4) = witRegs WitMsg.copy := by
+    funext r
+    by_cases h : r = Register.faultIP
+    · subst h; simp [witRegs, rootRegsA]
+    · rw [Function.update_of_ne h]
+  have h1 : setReg (witTcbA WitMsg.copy) faultRegister
+      ((witTcbA WitMsg.copy).tcbArch.tcbContext.userRegs nextInstructionRegister - 4) = witTcbA WitMsg.copy := by
+    simp only [setReg, setRegUc, archTcbContextSet, archTcbContextGet, faultRegister, nextInstructionRegister]
+    rw [show (witTcbA WitMsg.copy).tcbArch.tcbContext.userRegs = witRegs WitMsg.copy from rfl, hr]
+    first | done | rfl
+  have hs : updK s t (.tcb (setReg (witTcbA WitMsg.copy) faultRegister
+      ((witTcbA WitMsg.copy).tcbArch.tcbContext.userRegs nextInstructionRegister - 4))) = s := by
+    rw [h1]
+    show ({s with kheap := Function.update s.kheap t (some (.tcb (witTcbA WitMsg.copy)))} : State Z) = s
+    rw [Function.update_eq_self_iff.2 hk.symm]
+  rw [hs]
+
+/-- **The unknown-syscall body at the pair's states**: one outcome, `cefcB s`. -/
+theorem cefc_unknownBody (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {m : U64} {s : State Z}
+    (hW : s.toAbstractState = (witSA wNow m sl uw).toAbstractState) (f : Fault) :
+    Outs (NonDet.gets (fun s : State Z => s.curThread) >>= fun ct => fl4SyscallFaultIP ct >>= fun _ => fl4BudgetFault f : SMonad Z Unit)
+      s {((), cefcB (witTcbA WitMsg.copy) s)} := by
+  have hct : s.curThread = specPtr (bwv RTb) := (congrArg AbstractState.curThread hW).trans rfl
+  have hk : s.kheap (specPtr (bwv RTb)) = some (.tcb (witTcbA WitMsg.copy)) := by
+    have := congrArg AbstractState.kheap hW
+    rw [show s.kheap = (witSA wNow m sl uw).kheap from this]
+    show Function.update _ _ _ _ = _
+    exact Function.update_self ..
+  refine Outs.bind1 (Outs.gets' _ s) ?_
+  refine Outs.bind1 (cefc_ip_id (t := s.curThread) (by rw [hct]; exact hk)) ?_
+  exact cefc_body O hsl hW f
+
+/-- The root TCB after the VCPU fault's `FAULT_IP := NEXT_IP` write. -/
+def cefcV : Tcb := setReg (witTcbA WitMsg.copy) faultRegister ((witTcbA WitMsg.copy).tcbArch.tcbContext.userRegs nextInstructionRegister)
+
+/-- **The VCPU-fault body at the pair's states** (`hsr₃₂ ≠ UNKNOWN_FAULT`): one outcome, `cefcB cefcV s`. -/
+theorem cefc_vcpuBody (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) {m : U64} {s : State Z}
+    (hW : s.toAbstractState = (witSA wNow m sl uw).toAbstractState) (hsr : Word) (hne : (ucast 32 hsr : Word32) ≠ 0x2000000) :
+    Outs (fl4VcpuFaultBody hsr : SMonad Z Unit) s {((), cefcB cefcV s)} := by
+  have hP := cere_finPre (sl := sl) (uw := uw) hW
+  have hk : (tsS s).kheap (tsS s).curThread = some (.tcb (witTcbA WitMsg.copy)) := by rw [hP.ct]; exact hP.tcb
+  unfold fl4VcpuFaultBody
+  refine Outs.bind1 (cefc_ok O hsl hW) ?_
+  unfold NonDet.when
+  rw [if_pos rfl]
+  refine Outs.bind1 (Outs.gets' (fun s : State Z => s.curThread) (tsS s)) ?_
+  have hip := cefc_ipNext (σ := tsS s) hk
+  refine Outs.bind1 (m := fl4VcpuFaultIP (tsS s).curThread) (a := ())
+    (s' := updK (tsS s) (tsS s).curThread (.tcb cefcV)) (fun x => by rw [hip]; exact Iff.rfl) ?_
+  rw [handleHypervisorFault_vcpu _ _ hne]
+  have hk' : (updK (tsS s) (tsS s).curThread (.tcb cefcV)).kheap (updK (tsS s) (tsS s).curThread (.tcb cefcV)).curThread = some (.tcb cefcV) := by
+    show Function.update _ _ _ _ = _
+    exact Function.update_self ..
+  refine Outs.congr' (cefc_hf hk' ?_ hP.act _) ?_
+  · exact cefc_hc3
+  · show _ = ({((), cefcB cefcV s)} : Set (Unit × State Z))
+    simp [cefcB, updK, Function.update_idem]
 
 theorem cefc_idleT_ne_rt : specPtr (idleTA IB 0) ≠ specPtr (bwv RTb) := fun e => by
   have hf := far_notIdleIrq (p := specPtr (bwv RTb)) (by rw [fl4Ptr_specPtr, BootWit.bwv_val (by norm_num)]; norm_num)
@@ -354,6 +448,68 @@ theorem witPair_vmFault_closed {r mt mt' : U64} (O : OpaqueWA) (hsl : Fl4SpecA64
     (cefc_detEmb O cefc_hT (Bd := fun {Z : Type} [StateExt Z] => (fl4BudgetFault (fl4VmFault addr.bv esr.bv) : SMonad Z Unit)) (hb (m := mt)) _)
     (cefc_detEmb O cefc_hT (Bd := fun {Z : Type} [StateExt Z] => (fl4BudgetFault (fl4VmFault addr.bv esr.bv) : SMonad Z Unit)) (hb (m := mt')) _)
     (cefc_hEV O cefc_hT (Bd := fun {Z : Type} [StateExt Z] => (fl4BudgetFault (fl4VmFault addr.bv esr.bv) : SMonad Z Unit)) (hb (m := mt)) (hb (m := mt'))
+      aagW Lb3.mid hRE hAE _ _)
+
+/-- **The closed Rust-level two-run non-interference theorem of `.unknownSyscall`** (no-handler path): P3's `wit_unknown_integrityA` at both Rust stores with the `Integrity`
+conjunct dropped, `DetEmb` (`cefc_detEmb`) and `hEV` (`cefc_hEV`) discharged, at the three-label policy `aagW` and label `mid`.
+Named premises: [P] `OpaqueWA`, the witness facts `hsl`, `hr`, `ha`, `ha'`. No [J], no [W], no oracle premise. -/
+theorem witPair_unknown_closed {r mt mt' : U64} (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
+    (h : mt ≠ mt') (a a' : WA) (ha : WClock a (witSA wNow mt sl uw).machineState)
+    (ha' : WClock a' (witSA wNow mt' sl uw).machineState) :
+    witS r wNow mt sl uw ≠ witS r wNow mt' sl uw ∧ PasRefined aagW (witSA wNow mt sl uw) ∧ PasRefined aagW (witSA wNow mt' sl uw) ∧
+      ReadsEquiv aagW (witSA wNow mt sl uw) (witSA wNow mt' sl uw) ∧ AffectsEquiv aagW Lb3.mid (witSA wNow mt sl uw) (witSA wNow mt' sl uw) ∧
+      WP.spec (kCodeA bst AR1 (witS r wNow mt sl uw) a (.unknownSyscall witUnkNum (IScalar.hcast .U64 witUnkNum))) fun o₁ =>
+      WP.spec (kCodeA bst AR1 (witS r wNow mt' sl uw) a' (.unknownSyscall witUnkNum (IScalar.hcast .U64 witUnkNum))) fun o₂ =>
+        ∃ τ₁ τ₂, ((), τ₁) ∈ ((kOpA (.unknownSyscall witUnkNum (IScalar.hcast .U64 witUnkNum)) >>= fun _ => fl4Finish kLimitA (gapViewA bst AR1 (kBodyA bst AR1 (witS r wNow mt sl uw) a (.unknownSyscall witUnkNum (IScalar.hcast .U64 witUnkNum))))) (witSA wNow mt sl uw)).1 ∧
+          ((), τ₂) ∈ ((kOpA (.unknownSyscall witUnkNum (IScalar.hcast .U64 witUnkNum)) >>= fun _ => fl4Finish kLimitA (gapViewA bst AR1 (kBodyA bst AR1 (witS r wNow mt' sl uw) a' (.unknownSyscall witUnkNum (IScalar.hcast .U64 witUnkNum))))) (witSA wNow mt' sl uw)).1 ∧
+          KExitA bst AR1 (fun _ _ => True) Wit2.ar1_plat.ipa (w1MA IB 1) o₁.1 o₁.2 τ₁ ∧
+          KExitA bst AR1 (fun _ _ => True) Wit2.ar1_plat.ipa (w1MA IB 1) o₂.1 o₂.2 τ₂ ∧
+          ReadsEquiv aagW τ₁ τ₂ ∧ AffectsEquiv aagW Lb3.mid τ₁ τ₂ := by
+  obtain ⟨hne', hR₁, hR₂, hRE, hAE⟩ := cews_policy (sl := sl) (uw := uw) h
+  refine ⟨witPair_rust_ne h, hR₁, hR₂, hRE, hAE, ?_⟩
+  have H₁ := (wit_unknown_integrityA (r := r) (mt := mt) (uw := uw) O hsl hr a ha).2.2.2
+  have H₂ := (wit_unknown_integrityA (r := r) (mt := mt') (uw := uw) O hsl hr a' ha').2.2.2
+  have hb : ∀ {m : U64} {Z : Type} [StateExt Z] (s : State Z), s.toAbstractState = (witSA wNow m sl uw).toAbstractState →
+      Outs (NonDet.gets (fun s : State Z => s.curThread) >>= fun ct => fl4SyscallFaultIP ct >>= fun _ => fl4BudgetFault (.unknownSyscallException (IScalar.hcast .U64 witUnkNum).bv) : SMonad Z Unit) s {((), cefcB (witTcbA WitMsg.copy) s)} := fun s hW => cefc_unknownBody O hsl hW _
+  exact conf2_spec aagW Lb3.mid (R₁ := fun s' a' τ => KExitA bst AR1 (fun _ _ => True) Wit2.ar1_plat.ipa (w1MA IB 1) s' a' τ)
+    (R₂ := fun s' a' τ => KExitA bst AR1 (fun _ _ => True) Wit2.ar1_plat.ipa (w1MA IB 1) s' a' τ)
+    (WP.spec_mono H₁ fun o k => by obtain ⟨τ, m, rr⟩ := k; exact ⟨τ, m, rr.1⟩)
+    (WP.spec_mono H₂ fun o k => by obtain ⟨τ, m, rr⟩ := k; exact ⟨τ, m, rr.1⟩)
+    (fun _ _ _ => trivial) (fun _ _ _ => trivial)
+    (cefc_detEmb O cefc_hT (Bd := fun {Z : Type} [StateExt Z] => (NonDet.gets (fun s : State Z => s.curThread) >>= fun ct => fl4SyscallFaultIP ct >>= fun _ => fl4BudgetFault (.unknownSyscallException (IScalar.hcast .U64 witUnkNum).bv) : SMonad Z Unit)) (hb (m := mt)) _)
+    (cefc_detEmb O cefc_hT (Bd := fun {Z : Type} [StateExt Z] => (NonDet.gets (fun s : State Z => s.curThread) >>= fun ct => fl4SyscallFaultIP ct >>= fun _ => fl4BudgetFault (.unknownSyscallException (IScalar.hcast .U64 witUnkNum).bv) : SMonad Z Unit)) (hb (m := mt')) _)
+    (cefc_hEV O cefc_hT (Bd := fun {Z : Type} [StateExt Z] => (NonDet.gets (fun s : State Z => s.curThread) >>= fun ct => fl4SyscallFaultIP ct >>= fun _ => fl4BudgetFault (.unknownSyscallException (IScalar.hcast .U64 witUnkNum).bv) : SMonad Z Unit)) (hb (m := mt)) (hb (m := mt'))
+      aagW Lb3.mid hRE hAE _ _)
+
+/-- **The closed Rust-level two-run non-interference theorem of `.guest (.vcpuFault 0)` (`hsr = 0`, so `hsr₃₂ ≠ UNKNOWN_FAULT` holds)** (no-handler path): P3's `wit_vcpuFault_integrityA` at both Rust stores with the `Integrity`
+conjunct dropped, `DetEmb` (`cefc_detEmb`) and `hEV` (`cefc_hEV`) discharged, at the three-label policy `aagW` and label `mid`.
+Named premises: [P] `OpaqueWA`, the witness facts `hsl`, `hr`, `ha`, `ha'`. No [J], no [W], no oracle premise. -/
+theorem witPair_vcpuFault_closed {r mt mt' : U64} (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
+    (h : mt ≠ mt') (a a' : WA) (ha : WClock a (witSA wNow mt sl uw).machineState)
+    (ha' : WClock a' (witSA wNow mt' sl uw).machineState) :
+    witS r wNow mt sl uw ≠ witS r wNow mt' sl uw ∧ PasRefined aagW (witSA wNow mt sl uw) ∧ PasRefined aagW (witSA wNow mt' sl uw) ∧
+      ReadsEquiv aagW (witSA wNow mt sl uw) (witSA wNow mt' sl uw) ∧ AffectsEquiv aagW Lb3.mid (witSA wNow mt sl uw) (witSA wNow mt' sl uw) ∧
+      WP.spec (kCodeA bst AR1 (witS r wNow mt sl uw) a (.guest (.vcpuFault 0#u64) (fl4VcpuFaultBody (0#u64).bv))) fun o₁ =>
+      WP.spec (kCodeA bst AR1 (witS r wNow mt' sl uw) a' (.guest (.vcpuFault 0#u64) (fl4VcpuFaultBody (0#u64).bv))) fun o₂ =>
+        ∃ τ₁ τ₂, ((), τ₁) ∈ ((kOpA (.guest (.vcpuFault 0#u64) (fl4VcpuFaultBody (0#u64).bv)) >>= fun _ => fl4Finish kLimitA (gapViewA bst AR1 (kGuestBodyA bst AR1 (witS r wNow mt sl uw) a (.vcpuFault 0#u64)))) (witSA wNow mt sl uw)).1 ∧
+          ((), τ₂) ∈ ((kOpA (.guest (.vcpuFault 0#u64) (fl4VcpuFaultBody (0#u64).bv)) >>= fun _ => fl4Finish kLimitA (gapViewA bst AR1 (kGuestBodyA bst AR1 (witS r wNow mt' sl uw) a' (.vcpuFault 0#u64)))) (witSA wNow mt' sl uw)).1 ∧
+          KExitA bst AR1 (fun _ _ => True) Wit2.ar1_plat.ipa (w1MA IB 1) o₁.1 o₁.2 τ₁ ∧
+          KExitA bst AR1 (fun _ _ => True) Wit2.ar1_plat.ipa (w1MA IB 1) o₂.1 o₂.2 τ₂ ∧
+          ReadsEquiv aagW τ₁ τ₂ ∧ AffectsEquiv aagW Lb3.mid τ₁ τ₂ := by
+  obtain ⟨hne', hR₁, hR₂, hRE, hAE⟩ := cews_policy (sl := sl) (uw := uw) h
+  refine ⟨witPair_rust_ne h, hR₁, hR₂, hRE, hAE, ?_⟩
+  have H₁ := (wit_vcpuFault_integrityA (r := r) (mt := mt) (uw := uw) O hsl hr a ha).2.2.2
+  have H₂ := (wit_vcpuFault_integrityA (r := r) (mt := mt') (uw := uw) O hsl hr a' ha').2.2.2
+  have hb : ∀ {m : U64} {Z : Type} [StateExt Z] (s : State Z), s.toAbstractState = (witSA wNow m sl uw).toAbstractState →
+      Outs (fl4VcpuFaultBody (0#u64).bv : SMonad Z Unit) s {((), cefcB (cefcV) s)} := fun s hW => cefc_vcpuBody O hsl hW _ (by decide)
+  exact conf2_spec aagW Lb3.mid (R₁ := fun s' a' τ => KExitA bst AR1 (fun _ _ => True) Wit2.ar1_plat.ipa (w1MA IB 1) s' a' τ)
+    (R₂ := fun s' a' τ => KExitA bst AR1 (fun _ _ => True) Wit2.ar1_plat.ipa (w1MA IB 1) s' a' τ)
+    (WP.spec_mono H₁ fun o k => by obtain ⟨τ, m, rr⟩ := k; exact ⟨τ, m, rr.1⟩)
+    (WP.spec_mono H₂ fun o k => by obtain ⟨τ, m, rr⟩ := k; exact ⟨τ, m, rr.1⟩)
+    (fun _ _ _ => trivial) (fun _ _ _ => trivial)
+    (cefc_detEmb O (by simp [cefcV, setReg, witTcbA, rootTcbA, defaultTcb]) (Bd := fun {Z : Type} [StateExt Z] => (fl4VcpuFaultBody (0#u64).bv : SMonad Z Unit)) (hb (m := mt)) _)
+    (cefc_detEmb O (by simp [cefcV, setReg, witTcbA, rootTcbA, defaultTcb]) (Bd := fun {Z : Type} [StateExt Z] => (fl4VcpuFaultBody (0#u64).bv : SMonad Z Unit)) (hb (m := mt')) _)
+    (cefc_hEV O (by simp [cefcV, setReg, witTcbA, rootTcbA, defaultTcb]) (Bd := fun {Z : Type} [StateExt Z] => (fl4VcpuFaultBody (0#u64).bv : SMonad Z Unit)) (hb (m := mt)) (hb (m := mt'))
       aagW Lb3.mid hRE hAE _ _)
 
 end
