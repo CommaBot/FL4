@@ -42,20 +42,23 @@ theorem cewx_wf : aagWX.PolicyWf := by
   all_goals simp_all [aagWX, cewx_gD]
 
 theorem cewx_reads {d : ExL} (h : SubjectReads cewx_gD ExL.lo d) : d = ExL.lo ∨ d = ExL.mid := by
-  induction h <;> simp_all [cewx_gD]
+  induction h <;> first | (simp_all [cewx_gD]; done) | aesop (add norm simp cewx_gD)
 
-theorem cewx_idle_hi : aagWX.objAbs idT.bv = ExL.hi := if_pos (Or.inl idT_bv)
+theorem cewx_idle_hi : aagWX.objAbs idT.bv = ExL.hi := by
+  simp only [aagWX]; exact if_pos (Or.inl idT_bv)
 
-theorem cewx_rT_mid : aagWX.objAbs rT.bv = ExL.mid := if_neg (by decide)
+theorem cewx_rT_mid : aagWX.objAbs rT.bv = ExL.mid := by
+  have h : ¬ (rT.bv = idleThreadPtr ∨ rT.bv = idleScPtr) := by decide
+  simp only [aagWX]; exact if_neg h
 
 /-- The idle thread is unreadable, the root thread readable. -/
-theorem cewx_silent : ¬ aagWX.canRead idT.bv ∧ aagWX.canRead rT.bv :=
-  ⟨fun r => by
-    have e := cewx_reads (d := aagWX.objAbs idT.bv) r
+theorem cewx_silent : ¬ aagWX.canRead idT.bv ∧ aagWX.canRead rT.bv := by
+  refine ⟨fun r => ?_, ?_⟩
+  · have e := cewx_reads (d := aagWX.objAbs idT.bv) r
     rw [cewx_idle_hi] at e
-    rcases e with e | e <;> cases e,
-   show SubjectReads cewx_gD ExL.lo (aagWX.objAbs rT.bv) by
-    rw [cewx_rT_mid]; exact SubjectReads.read (Or.inr rfl)⟩
+    rcases e with e | e <;> cases e
+  · show SubjectReads cewx_gD ExL.lo (aagWX.objAbs rT.bv)
+    rw [cewx_rT_mid]; exact SubjectReads.read (Or.inr rfl)
 
 /-! ## The initial relation -/
 
