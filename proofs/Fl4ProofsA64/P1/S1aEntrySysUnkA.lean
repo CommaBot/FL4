@@ -157,35 +157,6 @@ def UnkPre (H : Heap) (Ac : Set U64) (Cs OS : Set U64) (extra : Aeneas.Std.Array
           RunVcpuInv st H.tcbs s3 ⦄ ⦄) ⦄
 
 set_option maxHeartbeats 16000000 in
-/-- **The unknown-syscall fault arm (`fast = false`) maps a chain state to a chain state, the kernel base kept.** -/
-theorem syscall.unknown_syscall_fault.chainK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
-    {s : S} (a : A) (number : U64) (D : CD Ub s)
-    (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
-      SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ CanBlock st H.tcbs Ac s1 (L.curW s1) ∧
-      L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s1 ∧
-      faults.handle_fault st ar s1 a1 (L.curW s1) (.UnknownSyscall number) ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄) :
-    syscall.unknown_syscall_fault st ar s a number false ⦃ _ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
-      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ∧ L.ksb s' = L.ksb s ⦄ := by
-  unfold syscall.unknown_syscall_fault
-  refine WP.spec_bind (syscall.budget_ok.chainDK hA a D hpre) ?_
-  rintro ⟨b, s1, a1⟩ h1
-  obtain ⟨hb, ⟨Ub1, hs1, D1, k1⟩, Pz, hc, hrun, hRV1, hhi⟩ := h1
-  subst hb
-  simp
-  step with sched.cur_thread.spec as ⟨t, et⟩
-  have et' : t = L.curW s1 := et
-  subst et'
-  refine WP.spec_bind (WP.spec_and (faults.handle_fault.chainDK hA a1 _ _ D1 Pz hc hrun hRV1) hhi) ?_
-  rintro ⟨s3, a3⟩ h3
-  simp only [WP.uncurry'_pair] at h3
-  obtain ⟨⟨Ub3, hs3, D3, k3⟩, hRV3⟩ := h3
-  refine WP.spec_bind (syscall.finish.chainK hA a3 D3 hRV3) ?_
-  rintro ⟨s', a'⟩ hr
-  simp only [WP.uncurry'_pair] at hr
-  obtain ⟨Ac', Ub', hs, c, k⟩ := hr
-  exact (WP.spec_ok _).2 ⟨Ac', Ub', fun x hx => hs1 (hs3 (hs hx)), c, k.trans (k3.trans k1)⟩
-
-set_option maxHeartbeats 16000000 in
 /-- **`handle_unknown_syscall` (`fast = false`, not `NameThread` / `VMEnter`) maps a chain state to a chain state, the kernel base kept.** -/
 theorem syscall.handle_unknown_syscall.chainK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     {s : S} (a : A) (number : Std.I64)

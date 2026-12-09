@@ -109,66 +109,6 @@ theorem syscall.handle_vgic_maintenance_entry.entK (hA : P0.ArchTotal ar) {extra
 
 /-! ## The vCPU-fault entry -/
 
-set_option maxHeartbeats 16000000 in
-/-- **The vCPU-fault entry maps a chain state with `DelIn` to a chain state, the kernel base kept** (`RpW.dmdK`'s `ksb`). -/
-theorem syscall.handle_vcpu_fault.chainK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
-    {s : S} (a : A) (hsr : U64) (D : CD Ub s)
-    (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
-      SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧
-      obj.Tcb.reg st (L.curW s1) s1 layout.reg.NEXT_IP ⦃ next =>
-        obj.Tcb.set_reg st (L.curW s1) s1 layout.reg.FAULT_IP next ⦃ s3 =>
-          CanBlock st H.tcbs Ac s3 (L.curW s1) ∧ L.mem s3 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s3 ∧
-          faults.handle_fault st ar s3 a1 (L.curW s1) (.VcpuFault hsr) ⦃ s4 _ => RunVcpuInv st H.tcbs s4 ⦄ ⦄ ⦄ ⦄) :
-    syscall.handle_vcpu_fault st ar s a hsr ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
-      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ∧ L.ksb s' = L.ksb s ⦄ := by
-  unfold syscall.handle_vcpu_fault
-  refine WP.spec_bind (syscall.budget_ok.chainDK hA a D hpre) ?_
-  rintro ⟨b, s1, a1⟩ h1
-  obtain ⟨hb, ⟨Ub1, hs1, D1, k1⟩, Pz, hreg⟩ := h1
-  subst hb
-  simp
-  step with sched.cur_thread.spec as ⟨t, et⟩
-  have et' : t = L.curW s1 := et
-  subst et'
-  refine WP.spec_bind hreg ?_
-  intro next hset
-  have I := D1.I
-  have B := D1.ch.sys
-  have Y := D1.ch.sym
-  have hb1 := D1.ch.blk
-  have hc0 := D1.ch.hc0
-  have hks := D1.ch.hks
-  have h0 := B.ly.h0
-  have q := hb1.1.choose_spec.choose_spec
-  have hct : L.curW s1 ∈ H.tcbs := q.curT
-  refine WP.spec_bind (WP.spec_and (obj.Tcb.set_reg.wrK s1 _ layout.reg.FAULT_IP next (q.tcbs _ hct)
-    (by simp [layout.reg.FAULT_IP])) hset) ?_
-  rintro s3 ⟨⟨K, hK, e3⟩, hcb, hrun3, hRV3, hhf⟩
-  subst e3
-  have hKb : K.val < 3328 := by
-    have : layout.reg.FAULT_IP.val < 384 := by simp [layout.reg.FAULT_IP]
-    omega
-  obtain ⟨h2, -, -⟩ := regW_all (K := K) (v := next) hb1 hct (by omega) hKb (by omega)
-  have d2 : DMD st H Cs 0#u64 s1 (L.wr s1 (wa (L.curW s1) K) next) :=
-    DMD.ofFld 0#u64 hb1 h0 Y B.vr ((writesIn_wr (field_aligned (q.tcbs _ hct) (by omega) (by omega))).mono
-      fun b e => ⟨_, hct, K, by omega, by omega, by omega, by unfold LvO; omega, by omega, by omega, by omega, e⟩)
-  have hp : ∀ k, H 0#u64 = some k → ¬ (ia ≤ (0#u64).val ∧ (0#u64).val < ie) →
-      ∃ x ∈ OS, NamesA (capA st s1 x) 0#u64 k := fun k hk _ => by rw [h0] at hk; cases hk
-  have W0 : RpWV st H Cs OS Vc ia ie Ac s1 s1 := RpWV.start B Y hb1
-  obtain ⟨R3, k3⟩ := W0.1.dmdK I.del.heap I.del.os I.del.sca hc0 I.del.vr hks hp d2 h2
-  have W3 := W0.dmd I hc0 hks hp d2 h2
-  obtain ⟨Ub3, hs3, D3⟩ := S1aChainD.ofRpWV D1 W3 (IrqN.ofK I rfl R3.ksb I.irq k3)
-  have Pz3 := SysPlace.ofXfer Pz R3.sys.sys.stz.1.1.mdbS R3.xs R3.ksb
-  refine WP.spec_bind (WP.spec_and (faults.handle_fault.chainDK hA a1 _ _ D3 Pz3 hcb hrun3 hRV3) hhf) ?_
-  rintro ⟨s4, a4⟩ h4
-  simp only [WP.uncurry'_pair] at h4
-  obtain ⟨⟨Ub4, hs4, D4, k4⟩, hRV4⟩ := h4
-  refine WP.spec_mono (syscall.finish.chainK hA a4 D4 hRV4) fun r hr => ?_
-  obtain ⟨s', a'⟩ := r
-  simp only [WP.uncurry'_pair] at hr ⊢
-  obtain ⟨Ac', Ub', hs, c, k⟩ := hr
-  exact ⟨Ac', Ub', fun x hx => hs1 (hs3 (hs4 (hs hx))), c, k.trans (k4.trans (R3.ksb.trans k1))⟩
-
 /-- **`syscall.handle_vcpu_fault`'s `S1aStepEnt` without `[S] hksb`** (the statement of `.ent`, `hksb` dropped). -/
 theorem syscall.handle_vcpu_fault.entK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     {s : S} (a : A) (hsr : U64)
