@@ -24,6 +24,7 @@ theorem xwtop2_okT (a : ArchTcb) (st : ThreadState) (h : st = .running ∨ st = 
   have o : xws_Ok xwp_t1 (.tcb xwsy_tcb) := ⟨xws_t1Ok.1, fun i c e => xws_t1Ok.2 i c e⟩
   refine ⟨?_, fun i c e => o.2 i c e⟩
   rcases h with rfl | rfl <;> simp [xww_ObjL, xwsy_tcb, xww_tcb, defaultTcb, tcbStToAuth, xwp_domLo, a1, a2, a3]
+
 theorem xwtop2_s2ok (b : Bool) : ∀ p ko, (xwsy_s2 b).kheap p = some ko → xws_Ok p ko := by
   have n : xws_Ok xwp_n1 (.notification xwsy_nt) := ⟨fun s h => (by cases h), fun i c e => (by cases e)⟩
   exact xwsy_okUpd (σ := xwsy_s1 b) (xwsy_okUpd (σ := xwsy_e0 b) (fun _ _ h => xwsy_ok b h)
@@ -93,14 +94,17 @@ theorem xwtop2_dec (b : Bool) : (decStepX false xwsy_cref xwp_t1 xwsy_mi (xwsy_s
   dsimp only
   rw [if_pos (show AllowSend ∈ ({AllowSend} : CapRights) from rfl)]
   rfl
+
 theorem xwtop2_perf (b : Bool) : (performInvocation true true true (.invokeNotification xwp_n1 0) : PMonad DetExt (List Data)) (xwsy_s1 b)
     = ({(Except.ok [], xwsy_s2 b)}, False) := by
   unfold performInvocation withoutPreemption
   dsimp only
   rw [hiOkEX (hiLiftX (xwsy_sig b))]
   rfl
+
 theorem xwtop2_creg (b : Bool) : (getCapReg cap_register : SMonad DetExt CapRef) (xwsy_e0 b) = ({(xwsy_cref, xwsy_e0 b)}, False) :=
   getCapReg_eqX (σ := xwsy_e0 b) (x := xwsy_tcb) (xwsy_k1 b) cap_register
+
 theorem xwtop2_mi (b : Bool) : (getMessageInfo xwp_t1 : SMonad DetExt MessageInfo) (xwsy_e0 b) = ({(xwsy_mi, xwsy_e0 b)}, False) :=
   getMessageInfo_eq (show (xwsy_e0 b).kheap xwp_t1 = some (.tcb xwsy_tcb) from xwsy_k1 b)
 
@@ -173,7 +177,8 @@ theorem xwtop2_ev (b : Bool) : (∀ x ∈ (evStageX (.syscallEvent .sysCall) (xw
     exact ⟨(Except.ok (), xwtop2_cfin b), hz, rfl⟩
 
 theorem xwtop2_pre [X86HwP] : EventPreX wAagSX ExL.lo (xwsy_st false) (xwsy_st true) (.syscallEvent .sysCall) := by
-  refine ⟨fun s1 t1 h1 h2 => ?_, fun _ _ h _ => ?_⟩; swap
+  refine ⟨fun s1 t1 h1 h2 => ?_, fun _ _ h _ => ?_⟩
+  swap
   · cases (Prod.mk.inj (xwtop2_uniq false _ h)).1
   rw [(Prod.mk.inj (uts_mem h1)).2, (Prod.mk.inj (uts_mem h2)).2]
   refine ⟨Or.inr ⟨⟨xwp_read (p := xwp_s1) (by decide), xwsy_suff false⟩, xwsy_nexp false⟩, fun s2 t2 g1 g2 => ?_⟩
