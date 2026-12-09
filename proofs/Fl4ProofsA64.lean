@@ -3230,3 +3230,10 @@ import Fl4ProofsA64.P1.S1aEntryStagesB
 import Fl4ProofsA64.P1.S1aEntryTop
 import Fl4ProofsA64.P1.S1aEntryWit
 import Fl4ProofsA64.P3.ExtPresDecArchA
+import Fl4ProofsA64.P4.ConfFl4SchedA
+import Fl4ProofsA64.P4.ConfFl4SelA
+import Fl4ProofsA64.P4.ConfFl4SelB
+import Fl4ProofsA64.P4.ConfFl4ScA
+import Fl4ProofsA64.P4.ConfFl4FinishA
+import Fl4ProofsA64.P4.ConfFl4BodyA
+import Fl4ProofsA64.P4.ConfEntryTopA
