@@ -3279,3 +3279,5 @@ import Fl4ProofsA64.P4.ConfEntryRecvA
 import Fl4ProofsA64.P1.S1aEntrySysUnkA
 import Fl4ProofsA64.P1.S1aEntrySysReplyRecvA
 import Fl4ProofsA64.P1.S1aEntrySysSendA
+import Fl4ProofsA64.P1.S1aCCallV
+import Fl4ProofsA64.P1.S1aEntrySysCallA
