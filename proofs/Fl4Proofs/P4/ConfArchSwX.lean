@@ -138,6 +138,88 @@ theorem xas_switch_pair [X86HwP] {aag : PASX L} {l : L} {s t : State DetExt} (hI
     have T := xas_silent_lazy (σ := xcb_setCr3 t d) nb (fun z hz h => nb ((ot z hz).1 h)) g2
     exact ⟨S.1.symm.trans (hI'.trans T.1), S.2.symm.trans (hA'.trans T.2)⟩
 
+/-- `arch_prepare_next_domain` respects the equivalences: observed domain by the paired lemma, other domains silent. -/
+theorem archPrepareNextDomain_rr [X86HwP] {aag : PASX L} {l : L} (distinct : aag.DomainsDistinct) :
+    ReadsRespectsX aag l (fun s => XasDom aag s) (archPrepareNextDomain : SMonad DetExt Unit) := by
+  intro s t hI hA hs ht x hx y hy
+  obtain ⟨lb, e⟩ := distinct s.curDomain
+  have e' : aag.domainAbs t.curDomain = {lb} := by rw [← hI.curDomain]; exact e
+  by_cases hz : ∃ z, aag.objAbs z = lb ∧ xfr_obs aag l z
+  · obtain ⟨z, hl, hobs⟩ := hz
+    exact xfr_rr_prepare s t hI hA
+      (fun a ha => (xas_obs_label ((xas_owner_label hs e ha).trans hl.symm)).2 hobs)
+      (fun a ha => (xas_obs_label ((xas_owner_label ht e' ha).trans hl.symm)).2 hobs) x hx y hy
+  · have ns : ∀ a, s.archState.x64CurrentFpuOwner = some a → ¬xfr_obs aag l a :=
+      fun a ha h => hz ⟨a, xas_owner_label hs e ha, h⟩
+    have nt : ∀ a, t.archState.x64CurrentFpuOwner = some a → ¬xfr_obs aag l a :=
+      fun a ha h => hz ⟨a, xas_owner_label ht e' ha, h⟩
+    obtain ⟨M, ex, k, _⟩ := xfe_switch (new := none) hx
+    obtain ⟨N, ey, k', _⟩ := xfe_switch (new := none) hy
+    have S := xas_silent_switch (aag := aag) (l := l) (σ := s) (new := none) (M := M) k ns (fun a h => by cases h)
+    have T := xas_silent_switch (aag := aag) (l := l) (σ := t) (new := none) (M := N) k' nt (fun a h => by cases h)
+    rw [ex]; rw [ey]
+    exact ⟨Subsingleton.elim _ _, S.1.symm.trans (hI.trans T.1), S.2.symm.trans (hA.trans T.2)⟩
+
+/-! ### `XasFpuDom` is kept -/
+
+theorem xas_keep_prepare [X86HwP] {σ : State DetExt} {y : Unit × State DetExt}
+    (hy : y ∈ ((archPrepareNextDomain : SMonad DetExt Unit) σ).1) : XasFpuDom y.2 := by
+  obtain ⟨M, ex, _⟩ := xfe_switch (new := none) hy
+  intro z hz
+  rw [ex] at hz
+  cases hz
+
+theorem xas_keep_c3 {σ : State DetExt} (hσ : XasFpuDom σ) (c : Cr3) : XasFpuDom (xcb_setCr3 σ c) :=
+  fun z hz => hσ z hz
+
+theorem xas_keep_idle {σ : State DetExt} (hσ : XasFpuDom σ) {y : Unit × State DetExt}
+    (hy : y ∈ ((archSwitchToIdleThread : SMonad DetExt Unit) σ).1) : XasFpuDom y.2 := by
+  obtain ⟨c, e⟩ := xas_idle σ y hy
+  rw [e]
+  exact xas_keep_c3 hσ c
+
+/-- `next_domain` keeps it when no thread owns the FPU, which `arch_prepare_next_domain` establishes first. -/
+theorem xas_keep_next {σ : State DetExt} (ho : σ.archState.x64CurrentFpuOwner = none) {y : Unit × State DetExt}
+    (hy : y ∈ ((nextDomain : SMonad DetExt Unit) σ).1) : XasFpuDom y.2 := by
+  unfold nextDomain at hy
+  obtain ⟨⟨u, s1⟩, h1, h2⟩ := bind_mem hy
+  obtain ⟨e, ey⟩ := doExtendedOp_mem h2
+  have h3 : s1.archState = σ.archState := by rw [(Prod.mk.inj h1).2]
+  intro z hz
+  rw [ey] at hz
+  have : σ.archState.x64CurrentFpuOwner = some z := by rw [← h3]; exact hz
+  rw [ho] at this
+  cases this
+
+theorem xas_keep_switch [X86HwP] {σ : State DetExt} (hσ : XasFpuDom σ) {a : ObjRef} {u : Tcb}
+    (ha : σ.kheap a = some (.tcb u)) (had : u.tcbDomain = σ.curDomain) {y : Unit × State DetExt}
+    (hy : y ∈ ((archSwitchToThread a : SMonad DetExt Unit) σ).1) : XasFpuDom y.2 := by
+  unfold archSwitchToThread at hy
+  obtain ⟨⟨_, s1⟩, h1, h2⟩ := bind_mem hy
+  obtain ⟨c, es⟩ := xas_setVmRoot a σ _ h1
+  rw [show s1 = _ from es] at h2
+  have hσ' : XasFpuDom (xcb_setCr3 σ c) := xas_keep_c3 hσ c
+  obtain ⟨t, hk, hc⟩ := xfe_lazy h2
+  have tog : ∀ {b : Bool}, xfe_tog (xcb_setCr3 σ c) y.2 b → XasFpuDom y.2 := by
+    intro b ⟨M, e, _⟩
+    rw [e]
+    exact hσ'
+  rcases hc with ⟨_, g⟩ | ⟨_, _, g⟩ | ⟨_, hne, M, e, _⟩
+  · exact tog g
+  · exact tog g
+  · intro z hz
+    rw [e] at hz
+    have ez : z = a := (Option.some.inj hz).symm
+    subst ez
+    rw [e]
+    refine ⟨xfe_flag true u, ?_, had⟩
+    show xfe_heap (xcb_setCr3 σ c) (some z) z = _
+    unfold xfe_heap
+    have ha' : (xcb_setCr3 σ c).kheap z = some (.tcb u) := ha
+    simp only [xfe_upd, ite_true, if_neg hne]
+    rw [ha']
+    rfl
+
 end
 
 end Fl4Proofs.P4
