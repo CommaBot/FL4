@@ -78,10 +78,11 @@ theorem cewx4_K_R {s t : State Z} (h : cewx2_R s t) (hK : cewx4_K s) : cewx4_K t
   · intro q tc' hq
     rcases cewx4_kh_cases hR q with he | ⟨tc0, tc1, h0, h1, he⟩
     · exact a4 q tc' (by rw [← he]; exact hq)
-    · have : tc' = tc1 := KernelObject.tcb.inj (Option.some.inj (hq.symm.trans h1))
-      subst this
-      have := a4 q tc0 h0
-      rw [← he]; exact this
+    · have e : tc' = tc1 := KernelObject.tcb.inj (Option.some.inj (hq.symm.trans h1))
+      rw [e]
+      have h4 := a4 q tc0 h0
+      rw [← he] at h4
+      exact h4
   · rcases cewx4_kh_cases hR s.curThread with he | ⟨tc0, tc1, h0, h1, he⟩
     · exact ⟨tc, he.trans hk, hy, hs⟩
     · rw [hk] at h0; cases h0
@@ -150,7 +151,7 @@ theorem cewx4_stepHI (irq : Irq) :
         obtain ⟨y2, hy2, hx⟩ := hx
         obtain ⟨ms', -, hx2⟩ := cewx2_dmo_mem hx
         obtain rfl := Set.mem_singleton_iff.1 hy2
-        rw [hx2]; exact rfl))
+        rw [hx2]))
       (fun s hp => cewx4_hi_eq hl hp.2.1)
       (fun s t hR hp => ⟨cewx4_K_R hR hp.1, cewx4_hi_K_R hR irq hp.2.1, hp.2.2⟩)
 
@@ -180,6 +181,133 @@ theorem cewx4_stepC :
     have : l = irq := (Option.some.inj h).symm
     subst this
     exact ⟨hK, h1, h2⟩
+
+/-! ### Step D: the TCB timers; step E: `schedule`; step G: `activateThread` -/
+
+theorem cewx4_awaken_fires {s : State Z} (hK : cewx4_K s) (hrt : s.reprogramTimer = true) :
+    ∀ x ∈ (fl4Awaken s).1, x = ((), s) := by
+  intro x hx
+  have key : ∀ t, fl4TimerFires s t → t = s := by
+    intro t ht
+    induction ht with
+    | refl => rfl
+    | tail _ hstep ih =>
+      subst ih
+      obtain ⟨σ1, h1, rfl⟩ := hstep
+      rcases h1 with rfl | ⟨t, tc, n, b, hk, hb, -⟩
+      · rw [← hrt]
+      · rw [hK.2.2.2.1 t tc hk] at hb; cases hb
+  exact Prod.ext (Subsingleton.elim _ _) (key x.2 hx)
+
+theorem cewx4_stepD :
+    Rl (fun s => cewx4_K s ∧ s.reprogramTimer = true) (fun _ s => cewx4_K s) (fl4Awaken : SMonad Z Unit) := by
+  intro s t hR ⟨hK, hrt⟩ x hx y hy
+  have hKt := cewx4_K_R hR hK
+  have hrt' : t.reprogramTimer = true := by obtain ⟨a, r, rfl⟩ := hR; exact hrt
+  obtain rfl := cewx4_awaken_fires hK hrt x hx
+  obtain rfl := cewx4_awaken_fires hKt hrt' y hy
+  exact ⟨rfl, hR, hK⟩
+
+theorem cewx4_awaken_out {s : State Z} (hrq : s.releaseQueue = []) : ∀ x ∈ (awaken s).1, x = ((), s) := by
+  intro x hx
+  have e : readReleaseQNonEmptyAndReady s = some false := by
+    unfold readReleaseQNonEmptyAndReady
+    simp [Bind.bind, ReaderT.bind, Lookup.asks, Lookup.oreturn, hrq]
+  have hc : ¬ (the (readReleaseQNonEmptyAndReady s) = true) := by rw [e]; simp [the]
+  have hx' : NonDet.WhileResults _ _ () s x := hx
+  cases hx' with
+  | done _ => rfl
+  | step hc' _ _ => exact absurd hc' hc
+
+theorem cewx4_stepAw : Rl cewx4_K (fun _ s => cewx4_K s) (awaken : SMonad Z Unit) := by
+  intro s t hR hK x hx y hy
+  have hKt := cewx4_K_R hR hK
+  obtain rfl := cewx4_awaken_out hK.2.1 x hx
+  obtain rfl := cewx4_awaken_out hKt.2.1 y hy
+  exact ⟨rfl, hR, hK⟩
+
+theorem cewx4_stepCdt (hnd : numDomains = 1) : Rl cewx4_K (fun _ s => cewx4_K s) (checkDomainTime : SMonad Z Unit) := by
+  intro s t hR hK x hx y hy
+  have hKt := cewx4_K_R hR hK
+  obtain rfl := Set.mem_singleton_iff.1 ((outs_checkDomainTime (s := s) hnd x).1 hx)
+  obtain rfl := Set.mem_singleton_iff.1 ((outs_checkDomainTime (s := t) hnd y).1 hy)
+  exact ⟨rfl, hR, hK⟩
+
+theorem cewx4_scs {s t : State Z} (h : cewx2_R s t) (q : ObjRef) : scsOf t q = scsOf s q := by
+  unfold scsOf scsOfKh optMap
+  rcases cewx4_kh_cases h q with he | ⟨tc, tc', hs, ht, -⟩
+  · rw [he]
+  · rw [hs, ht]; rfl
+
+theorem cewx4_sched {s t : State Z} (h : cewx2_R s t) (p : ObjRef) : schedulable p s = schedulable p t := by
+  have hrq : t.releaseQueue = s.releaseQueue := by obtain ⟨a, r, rfl⟩ := h; rfl
+  have hS : scsOf t = scsOf s := funext (cewx4_scs h)
+  have hT : tcbsOf t p = tcbsOf s p ∨ ∃ tc tc', tcbsOf s p = some tc ∧ tcbsOf t p = some tc' ∧
+      tc'.tcbState = tc.tcbState ∧ tc'.tcbSchedContext = tc.tcbSchedContext := by
+    rcases cewx4_kh_cases h p with he | ⟨tc, tc', hs, ht, he⟩
+    · left; unfold tcbsOf tcbsOfKh optMap; rw [he]
+    · right
+      refine ⟨tc, tc', ?_, ?_, ?_, ?_⟩
+      · unfold tcbsOf tcbsOfKh optMap; rw [hs]; rfl
+      · unfold tcbsOf tcbsOfKh optMap; rw [ht]; rfl
+      · rw [← he]
+      · rw [← he]
+  unfold schedulable
+  rw [hrq]
+  rcases hT with h1 | ⟨tc, tc', hs, ht, h3, h4⟩
+  · simp only [optPred, optMapSome, optMap, h1, hS]
+  · simp only [optPred, optMapSome, optMap, hs, ht, h3, h4, hS]
+
+theorem cewx4_stepE (hnd : numDomains = 1) : Rl cewx4_K (fun _ s => cewx4_K s) (schedule : SMonad Z Unit) := by
+  unfold schedule
+  refine Rl.bind cewx4_stepAw fun _ => ?_
+  refine Rl.bind (cewx4_stepCdt hnd) fun _ => ?_
+  refine Rl.bind (Q := fun a s => a = s.curThread ∧ cewx4_K s)
+    (Rl.gets _ (fun s t ⟨a, r, h⟩ => by subst h; rfl) (fun s hp => ⟨rfl, hp⟩)) fun ct => ?_
+  refine Rl.bind (Q := fun _ s => cewx4_K s) (Rl.gets _ (fun s t hR => cewx4_sched hR ct) (fun s hp => hp.2)) fun _ => ?_
+  refine Rl.bind (Q := fun a s => a = .resumeCurThread ∧ cewx4_K s)
+    (Rl.gets _ (fun s t ⟨a, r, h⟩ => by subst h; rfl) (fun s hp => ⟨hp.1, hp⟩)) fun a => ?_
+  cases a with
+  | resumeCurThread =>
+    refine Rl.bind (Q := fun _ s => cewx4_K s) (Rl.pure () (fun s hp => hp.2)) fun _ => ?_
+    exact Rl.mono (Rl.of_rlt_pr cewxc_scAndTimer cewx3_scAndTimer (fun _ h => h) (fun _ _ _ _ => trivial))
+      (fun s hp => hp) (fun a s h => h.1)
+  | chooseNewThread => exact Rl.vac (fun s hp => by cases hp.1)
+  | switchThread c => exact Rl.vac (fun s hp => by cases hp.1)
+
+theorem cewx4_K_thread {s : State Z} (hK : cewx4_K s) {tc : Tcb} (hk : s.kheap s.curThread = some (.tcb tc)) :
+    tc.tcbYieldTo = none ∧ tc.tcbState = .running := by
+  obtain ⟨-, -, -, -, tc0, hk0, hy, hs⟩ := hK
+  rw [hk] at hk0
+  have := KernelObject.tcb.inj (Option.some.inj hk0)
+  subst this; exact ⟨hy, hs⟩
+
+theorem cewx4_stepG : Rl cewx4_K (fun _ s => cewx4_K s) (activateThread : SMonad Z Unit) := by
+  unfold activateThread
+  refine Rl.bind (Q := fun a s => a = s.curThread ∧ cewx4_K s)
+    (Rl.gets _ (fun s t ⟨a, r, h⟩ => by subst h; rfl) (fun s hp => ⟨rfl, hp⟩)) fun th => ?_
+  refine Rl.bind (Q := fun yt s => cewx4_K s ∧ yt = none ∧ th = s.curThread)
+    (Rl.of_rlt_pr (P := fun s => th = s.curThread ∧ cewx4_K s) (Q := fun yt s => yt = none ∧ th = s.curThread)
+      (Rlt.threadGet _ (fun _ _ => rfl) th) (Pr.threadGet _ th) (fun s hp => hp.2) (fun s hp x hx => by
+        obtain ⟨tc, hk, hx2⟩ := cewx2_threadGet_mem hx
+        rw [hp.1] at hk
+        rw [hx2]; exact ⟨(cewx4_K_thread hp.2 hk).1, hp.1⟩)) fun yt => ?_
+  refine Rl.bind (Q := fun _ s => cewx4_K s ∧ th = s.curThread) ?_ fun _ => ?_
+  · by_cases hy : yt = none
+    · subst hy
+      unfold NonDet.when
+      rw [if_neg (fun h => h rfl)]
+      exact Rl.pure () (fun s hp => ⟨hp.1, hp.2.2⟩)
+    · exact Rl.vac (fun s hp => hy hp.2.1)
+  · refine Rl.bind (Q := fun st s => cewx4_K s ∧ st = .running)
+      (Rl.of_rlt_pr (P := fun s => cewx4_K s ∧ th = s.curThread) (Q := fun st _ => st = .running)
+        (Rlt.threadGet _ (fun _ _ => rfl) th) (Pr.threadGet _ th) (fun s hp => hp.1) (fun s hp x hx => by
+          obtain ⟨tc, hk, hx2⟩ := cewx2_threadGet_mem hx
+          rw [hp.2] at hk
+          rw [hx2]; exact (cewx4_K_thread hp.1 hk).2)) fun st => ?_
+    cases st with
+    | running => exact Rl.pure () (fun s hp => hp.1)
+    | _ => exact Rl.vac (fun s hp => by cases hp.2)
 
 end
 
