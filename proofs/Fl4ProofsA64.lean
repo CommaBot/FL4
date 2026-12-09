@@ -2795,6 +2795,8 @@ import Fl4ProofsA64.P3.ExtPresTopA
 import Fl4ProofsA64.P3.ExtPresWitA
 import Fl4ProofsA64.P3.ExtPresBrA
 import Fl4ProofsA64.P3.ExtPresVmA
+import Fl4ProofsA64.P3.ExtPresCapA
+import Fl4ProofsA64.P3.ExtPresTcbA
 import Fl4ProofsA64.P4.AcVfhBridgeA
 import Fl4ProofsA64.P4.AcTcbInstQ
 import Fl4ProofsA64.P4.AcLookupS3b
