@@ -87,11 +87,15 @@ theorem JStage3A.of_capDerivCnA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
       capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER) := fun t ht =>
     hkeepC _ (J1.j5.2.1 _ (isSlot_fhA ((J1.j.1.thT t).2 ht))) fun ⟨sl, e, ps, e1, hc⟩ =>
       cnSlot_ne_fhA hP e1 hc ((J1.j.1.thT t).2 ht) e
+  have htmo : ∀ t ∈ Z.T, capA st s2 (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER) =
+      capA st s (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER) := fun t ht =>
+    hkeepC _ (J1.j5.2.1 _ (isSlot_tmoA ((J1.j.1.thT t).2 ht))) fun ⟨sl, e, ps, e1, hc⟩ =>
+      cnSlot_ne_tmoA hP e1 hc ((J1.j.1.thT t).2 ht) e
   have hvt : IdleSlotNewA σ σ2 m n := IdleSlotNewA.of_cnodeA J1.sidle fun sl c h => by
     rcases hcn sl c h with h | ⟨r, cs, hk⟩
     · exact Or.inl h
     · exact Or.inr ⟨_, cs, hk⟩
-  exact J1.of_capDerivA (hsub := J1.j5.2.1) (hnul := J1.j5.2.2) (hfh := hfh) (hvt := hvt)
+  exact J1.of_capDerivA (hsub := J1.j5.2.1) (hnul := J1.j5.2.2) (hfh := hfh) (htmo := htmo) (hvt := hvt)
     (symL := symL) w F HS W hms hoff hfal hcdtS horig origLive nullOrig hsc sysl jx sinv bufCover
     bufNative unmPt bufOff j5 j7
 

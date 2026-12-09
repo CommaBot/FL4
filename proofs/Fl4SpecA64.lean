@@ -50,3 +50,5 @@ import Fl4SpecA64.Ext.Tcb
 import Fl4SpecA64.Ext.Invocation
 import Fl4SpecA64.Ext.ReplyError
 import Fl4SpecA64.Ext.Entry
+import Fl4SpecA64.Ext.GuestTrap
+import Fl4SpecA64.Ext.P3xTop

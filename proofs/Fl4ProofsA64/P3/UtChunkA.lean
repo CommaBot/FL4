@@ -970,6 +970,14 @@ theorem utChunk_coreA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] {dev : B
           rcases was with g | ⟨_, _, _, _, _, _, g, -⟩ <;> cases g
         rw [capK _ (hsub _ isS) ne]
         exact was
+      vfh := fun t ht => by
+        have key : ∀ y, IsSlotA Z.th y → VfhC (capA st s y) → VfhC (capA st s2 y) := fun y hy hv => by
+          have ne : y ≠ x := fun e => by
+            rw [e, hcx] at hv
+            rcases VfhC.shape hv with g | ⟨_, _, _, _, _, _, g⟩ <;> cases g
+          rw [capK _ (hsub _ hy) ne]; exact hv
+        exact ⟨key _ (isSlot_fhA ((J.sr.thT t).2 ht)) (J.vfh t ht).1,
+          key _ (isSlot_tmoA ((J.sr.thT t).2 ht)) (J.vfh t ht).2⟩
       utWin := fun u hu q b f e => by
         by_cases h : u = x
         · rw [h, hcx'] at e
