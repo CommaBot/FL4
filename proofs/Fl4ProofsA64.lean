@@ -3328,3 +3328,5 @@ import Fl4ProofsA64.P1.S1aCnRtV
 import Fl4ProofsA64.P1.S1aCnRtVC
 import Fl4ProofsA64.P1.S1aKsbWire
 import Fl4ProofsA64.P1.S1aKsbRecv
+import Fl4ProofsA64.P1.S1aCDfV
+import Fl4ProofsA64.P1.S1aCGEV
