@@ -24,16 +24,16 @@ open fl4_core Classical Fl4Spec Fl4Proofs.P1 Fl4Proofs.P3 Fl4Proofs.P3.JBootQ Fl
 
 noncomputable section
 
-/-- **The hidden world's spec state**: `σ1` after the FaultIP write of the idle thread. -/
-def σ1h : State Unit := faultIPSt σ1 idT.bv idleTcbV
+/-- **The hidden world's spec state**: `JBootQ.σ1` after the FaultIP write of the idle thread. -/
+def σ1h : State Unit := faultIPSt JBootQ.σ1 idT.bv idleTcbV
 
-theorem σ1h_mem : ((), σ1h) ∈ (fl4SyscallFaultIP (Z := Unit) idT.bv σ1).1 := by
+theorem σ1h_mem : ((), σ1h) ∈ (fl4SyscallFaultIP (Z := Unit) idT.bv JBootQ.σ1).1 := by
   rw [fl4SyscallFaultIP_eq σ1_idleTcb]; exact Set.mem_singleton _
 
-theorem σ1h_kheap : σ1h.kheap = Function.update σ1.kheap idT.bv (some (.tcb (setReg idleTcbV .faultIP
+theorem σ1h_kheap : σ1h.kheap = Function.update JBootQ.σ1.kheap idT.bv (some (.tcb (setReg idleTcbV .faultIP
     (idleTcbV.tcbArch.tcbContext.userRegs .nextIP - 2)))) := rfl
 
-theorem σ1h_capAt : ∀ sl, SInvU.capAt σ1h sl = SInvU.capAt σ1 sl :=
+theorem σ1h_capAt : ∀ sl, SInvU.capAt σ1h sl = SInvU.capAt JBootQ.σ1 sl :=
   SInvR.G5.capAt_updTcb σ1_idleTcb rfl σ1h_kheap
 
 theorem σ1h_sinvX : SInvR.G4.SInvX σ1h := SInvR.G4f.sinvWR_fip (t := idT.bv) σ1_sinvX ((), σ1h) σ1h_mem
@@ -44,22 +44,22 @@ theorem σ1h_sinvIP : SInvR.G5.SInvIP σ1h where
     σ1_sinvIP.ioN sl sl' f l o f' l' o' (by rw [← σ1h_capAt]; exact h) (by rw [← σ1h_capAt]; exact h') hv
   utZ := fun sl p sz fi h => σ1_sinvIP.utZ sl p sz fi (by rw [← σ1h_capAt]; exact h)
 
-theorem σ1h_gpmOut : SInvGp.GpmOutV σ1h := SInvGp.fip_gpmOut (σ := σ1) σ1h_mem σ1_gpmOut
+theorem σ1h_gpmOut : SInvGp.GpmOutV σ1h := SInvGp.fip_gpmOut (σ := JBootQ.σ1) σ1h_mem σ1_gpmOut
 
 theorem σ1h_idleVtS : SInvIV.IdleVtS σ1h := by
   unfold SInvIV.IdleVtS
-  have e : SInvU.uV σ1h = SInvU.uV σ1 := SInvGp.fip_view σ1h_mem
+  have e : SInvU.uV σ1h = SInvU.uV JBootQ.σ1 := SInvGp.fip_view σ1h_mem
   rw [e]; exact σ1_idleVtS
 
 theorem σ1h_devRangeS : SInvDV.DevRangeS σ1h := SInvDV.faultIP_devRange idT.bv σ1_devRangeS ((), σ1h) σ1h_mem
 
 theorem σ1h_irqCarry : SInvIB.IrqCarry σ1h :=
   SInvIB.irqCarry_of_noHandler (fun p cref irq h => σ1_noHandler p cref irq (by
-    have e : SInvU.capAt σ1h (p, cref) = SInvU.capAt σ1 (p, cref) := σ1h_capAt _
+    have e : SInvU.capAt σ1h (p, cref) = SInvU.capAt JBootQ.σ1 (p, cref) := σ1h_capAt _
     rw [SInvUZ.capAt_capOpt, SInvUZ.capAt_capOpt] at e; rw [← e]; exact h)) (fun irq hi => σ1_irqStS irq hi)
 
 theorem σ1h_kheap_ne (o : ObjRef) (ko : KernelObject) (h : σ1h.kheap o = some ko) (hn : ∀ x, ko ≠ .tcb x) :
-    σ1.kheap o = some ko := by
+    JBootQ.σ1.kheap o = some ko := by
   rw [σ1h_kheap] at h
   by_cases e : o = idT.bv
   · rw [e, Function.update_self] at h; exact absurd (Option.some.inj h).symm (hn _)
@@ -67,15 +67,15 @@ theorem σ1h_kheap_ne (o : ObjRef) (ko : KernelObject) (h : σ1h.kheap o = some 
 
 theorem σ1h_utPgR : SInvUZ.UtPgR σ1h := fun p cref b n f hc o sz hk =>
   σ1_utPgR p cref b n f (by
-    have e : SInvU.capAt σ1h (p, cref) = SInvU.capAt σ1 (p, cref) := σ1h_capAt _
+    have e : SInvU.capAt σ1h (p, cref) = SInvU.capAt JBootQ.σ1 (p, cref) := σ1h_capAt _
     rw [SInvUZ.capAt_capOpt, SInvUZ.capAt_capOpt] at e; rw [← e]; exact hc) o sz
     (σ1h_kheap_ne o _ hk (fun x h => by cases h))
 
 /-! ## The Rust store -/
 
-/-- **The hidden world's Rust store**: `w1` with the idle TCB's `FAULT_IP` word written as the FaultIP step does. -/
-def w1h : WSt := wL.wr w1 (Endp.regA idT layout.reg.FAULT_IP)
-  (core.num.U64.wrapping_sub (wL.mem w1 (Endp.regA idT layout.reg.NEXT_IP)) 2#u64)
+/-- **The hidden world's Rust store**: `JBootQ.w1` with the idle TCB's `FAULT_IP` word written as the FaultIP step does. -/
+def w1h : WSt := wL.wr JBootQ.w1 (Endp.regA idT layout.reg.FAULT_IP)
+  (core.num.U64.wrapping_sub (wL.mem JBootQ.w1 (Endp.regA idT layout.reg.NEXT_IP)) 2#u64)
 
 set_option maxHeartbeats 8000000 in
 /-- **`JAtZ` at the hidden world** (`fip_pre`'s proof at the idle thread). -/
@@ -88,7 +88,7 @@ theorem w1h_jAtZ (a : MachineState) :
   have hxs := hI.1.toE.at_tcb hctT hk
   have hx : x = idleTcbV := by
     have h2 := σ1_idleTcb; rw [hk] at h2; exact Option.some.inj h2 |> (KernelObject.tcb.inj) 
-  generalize hv : core.num.U64.wrapping_sub (wL.mem w1 (Endp.regA idT layout.reg.NEXT_IP)) 2#u64 = v
+  generalize hv : core.num.U64.wrapping_sub (wL.mem JBootQ.w1 (Endp.regA idT layout.reg.NEXT_IP)) 2#u64 = v
   have hvb : v.bv = x.tcbArch.tcbContext.userRegs .nextIP - 2 := by
     rw [← hv, core.num.U64.wrapping_sub_bv_eq, ← hxs.regs .nextIP, regIdx_nextIP]; rfl
   have hX2 := reg_wr_irel J.ip hI hctT hk Fl4Spec.Register.faultIP (by decide) v
