@@ -3203,3 +3203,4 @@ import Fl4ProofsA64.P4.ConfInvScCtl2
 import Fl4ProofsA64.P4.ConfWitArchUnmap
 import Fl4ProofsA64.P4.ConfWitInvScCtl
 import Fl4ProofsA64.P4.ConfEntryBridgeA
+import Fl4ProofsA64.P4.ConfEntryWitA

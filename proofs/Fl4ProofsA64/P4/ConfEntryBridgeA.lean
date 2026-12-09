@@ -93,14 +93,14 @@ theorem DetEmb.of_det {opU : NonDet (State Unit) Unit} {opD : NonDet (State DetE
 section
 variable {S A : Type}
 
-/-- **Two `StepPostA` outcomes of the `Unit` spec, `DetEmb` at both, and the `DetExt` two-run relation `hEV`** give related `Unit` outcomes. -/
-theorem conf2_of_stepPost {R₁ R₂ : S → A → State Unit → Prop} {opU : NonDet (State Unit) Unit} {opD : NonDet (State DetExt) Unit}
+/-- **Two `StepPostA` outcomes of the `Unit` spec (the two runs' ops may differ), `DetEmb` at both, and the `DetExt` two-run relation `hEV`** give related `Unit` outcomes. -/
+theorem conf2_of_stepPost {R₁ R₂ : S → A → State Unit → Prop} {opU₁ opU₂ : NonDet (State Unit) Unit} {opD₁ opD₂ : NonDet (State DetExt) Unit}
     {σ₁ σ₂ : State Unit} {r₁ r₂ : S × A} {P₁ P₂ : State Unit → Prop} (aag : PASA L) (l : L)
-    (h₁ : StepPostA R₁ opU σ₁ r₁) (h₂ : StepPostA R₂ opU σ₂ r₂)
+    (h₁ : StepPostA R₁ opU₁ σ₁ r₁) (h₂ : StepPostA R₂ opU₂ σ₂ r₂)
     (hP₁ : ∀ τ, R₁ r₁.1 r₁.2 τ → P₁ τ) (hP₂ : ∀ τ, R₂ r₂.1 r₂.2 τ → P₂ τ)
-    (d₁ : DetEmb opU opD σ₁ P₁) (d₂ : DetEmb opU opD σ₂ P₂)
-    (hEV : ∀ x ∈ (opD (emb σ₁)).1, ∀ y ∈ (opD (emb σ₂)).1, ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2) :
-    ∃ τ₁ τ₂, ((), τ₁) ∈ (opU σ₁).1 ∧ ((), τ₂) ∈ (opU σ₂).1 ∧ R₁ r₁.1 r₁.2 τ₁ ∧ R₂ r₂.1 r₂.2 τ₂ ∧
+    (d₁ : DetEmb opU₁ opD₁ σ₁ P₁) (d₂ : DetEmb opU₂ opD₂ σ₂ P₂)
+    (hEV : ∀ x ∈ (opD₁ (emb σ₁)).1, ∀ y ∈ (opD₂ (emb σ₂)).1, ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2) :
+    ∃ τ₁ τ₂, ((), τ₁) ∈ (opU₁ σ₁).1 ∧ ((), τ₂) ∈ (opU₂ σ₂).1 ∧ R₁ r₁.1 r₁.2 τ₁ ∧ R₂ r₂.1 r₂.2 τ₂ ∧
       ReadsEquiv aag τ₁ τ₂ ∧ AffectsEquiv aag l τ₁ τ₂ := by
   obtain ⟨τ₁, m₁, k₁⟩ := h₁
   obtain ⟨τ₂, m₂, k₂⟩ := h₂
@@ -111,13 +111,13 @@ theorem conf2_of_stepPost {R₁ R₂ : S → A → State Unit → Prop} {opU : N
   exact ⟨_, _, m₁, m₂, k₁, k₂, hr.trunc, ha.trunc⟩
 
 /-- **Two Rust runs** (`WP.spec`, nested): both end related to `Unit` outcomes that are `ReadsEquiv` and `AffectsEquiv`. -/
-theorem conf2_spec {R₁ R₂ : S → A → State Unit → Prop} {opU : NonDet (State Unit) Unit} {opD : NonDet (State DetExt) Unit}
+theorem conf2_spec {R₁ R₂ : S → A → State Unit → Prop} {opU₁ opU₂ : NonDet (State Unit) Unit} {opD₁ opD₂ : NonDet (State DetExt) Unit}
     {σ₁ σ₂ : State Unit} {c₁ c₂ : Result (S × A)} {P₁ P₂ : State Unit → Prop} (aag : PASA L) (l : L)
-    (h₁ : c₁ ⦃ out => StepPostA R₁ opU σ₁ out ⦄) (h₂ : c₂ ⦃ out => StepPostA R₂ opU σ₂ out ⦄)
+    (h₁ : c₁ ⦃ out => StepPostA R₁ opU₁ σ₁ out ⦄) (h₂ : c₂ ⦃ out => StepPostA R₂ opU₂ σ₂ out ⦄)
     (hP₁ : ∀ (r : S × A) τ, R₁ r.1 r.2 τ → P₁ τ) (hP₂ : ∀ (r : S × A) τ, R₂ r.1 r.2 τ → P₂ τ)
-    (d₁ : DetEmb opU opD σ₁ P₁) (d₂ : DetEmb opU opD σ₂ P₂)
-    (hEV : ∀ x ∈ (opD (emb σ₁)).1, ∀ y ∈ (opD (emb σ₂)).1, ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2) :
-    WP.spec c₁ fun o₁ : S × A => WP.spec c₂ fun o₂ : S × A => ∃ τ₁ τ₂, ((), τ₁) ∈ (opU σ₁).1 ∧ ((), τ₂) ∈ (opU σ₂).1 ∧ R₁ o₁.1 o₁.2 τ₁ ∧ R₂ o₂.1 o₂.2 τ₂ ∧
+    (d₁ : DetEmb opU₁ opD₁ σ₁ P₁) (d₂ : DetEmb opU₂ opD₂ σ₂ P₂)
+    (hEV : ∀ x ∈ (opD₁ (emb σ₁)).1, ∀ y ∈ (opD₂ (emb σ₂)).1, ReadsEquiv aag x.2 y.2 ∧ AffectsEquiv aag l x.2 y.2) :
+    WP.spec c₁ fun o₁ : S × A => WP.spec c₂ fun o₂ : S × A => ∃ τ₁ τ₂, ((), τ₁) ∈ (opU₁ σ₁).1 ∧ ((), τ₂) ∈ (opU₂ σ₂).1 ∧ R₁ o₁.1 o₁.2 τ₁ ∧ R₂ o₂.1 o₂.2 τ₂ ∧
       ReadsEquiv aag τ₁ τ₂ ∧ AffectsEquiv aag l τ₁ τ₂ :=
   WP.spec_mono h₁ fun o₁ k₁ => WP.spec_mono h₂ fun o₂ k₂ =>
     conf2_of_stepPost aag l k₁ k₂ (hP₁ o₁) (hP₂ o₂) d₁ d₂ hEV
