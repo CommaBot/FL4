@@ -6,7 +6,7 @@ P1 (aarch64, Wave 18 integration, T3): **the `.entK` of the `Send` / `NBSend` an
 * **`KDec.ofSnC3`**, **`KDec.ofSnG2`**: Slot 3's CNode arm (`sendArmC3`) and Slot 4's `Reply` / `Domain` / `SetTLSBase` / `SetFlags` / `UnbindNotification` / `WriteRegisters` arm (`sendArmG2`).
 * **`syscall.syscall.{send,call}{R2,C3,G2}.entK`**: `S1aStepEnt` without `[S] hksb`.
 
-Named premises: [P] `P0.ArchTotal`; [S] `SnDecR2` (incl. its `SnMcp` gate), [S] `SnDecC3` (incl. `hNI`, and `hNIp` for `CNodeRotate` only), [S] `SnDecG2`; [J] `SnFlt` (on the blocking shapes); the per-run `SnPreG` / `CaPreG`. No `∀ σ` hook. New file only.
+Named premises: [P] `P0.ArchTotal`; [S] `SnDecR2` (incl. its `SnMcp` gate), [S] `SnDecC3` (incl. `hNI`, and `hNIp` for `CNodeRotate` only), [S] `SnDecG2`; [J] `SnFlt` (on the blocking shapes); the per-run `SnPreG` / `CaPreG`. No `∀ σ` hook.
 -/
 import Fl4ProofsA64.P1.S1aKsbGen
 import Fl4ProofsA64.P1.S1aCTcbRpB

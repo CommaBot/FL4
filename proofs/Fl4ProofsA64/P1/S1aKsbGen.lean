@@ -6,7 +6,7 @@ P1 (aarch64, Wave 18 slot 1, stage 1a part 4 and stage 1b): **`syscall.syscall` 
 * **`syscall.invBody.gen.chainDK`**: `handle_invocation` (S1aKsbHi) then `after_invocation`; **`dispatch_syscall.sendGen` / `callGen`**: the `Send` /
   `NBSend` and `SysCall` shapes over any decode `KDec`; **`KDec.ofSn{,E,T,C}`**: `decode_invocation.sendArm{,E,T,C}` with `S1aChainD.ofArm*K`.
 * **Stage 1b**: the `.entK` of the `Send` (`Sn`), `SendE`, `SendC`, `SendT`, `Call`, `CallE`, `CallT` arms: the statements of the W15–W17 `.ent` theorems with `hksb` dropped.
-Named premises: [P] `P0.ArchTotal`; the per-run `SnPre*` / `CaPre*` facts of the W15–W17 entries; no [S] `hksb`, no new [W]; no undischarged `∀ σ` hook on the exported `*.entK`. New file only.
+Named premises: [P] `P0.ArchTotal`; the per-run `SnPre*` / `CaPre*` facts of the W15–W17 entries; no [S] `hksb`, no new [W]; no undischarged `∀ σ` hook on the exported `*.entK`.
 -/
 import Fl4ProofsA64.P1.S1aKsbHi
 import Fl4ProofsA64.P1.S1aKsbFin
