@@ -50,18 +50,17 @@ theorem DelIn.ofCarryTy {s0 s : S} (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0) (x
 /-- A word `v + o` of a VCPU `v` is not the word `v' + o'` of another (or the same, at another offset). -/
 theorem vcw_ne {T Scs : Set U64} {Z : U64 → Nat} {OS Vc Ub : Set U64} (hV : VcOK T Scs Z OS Vc Ub) {v v' o o' : U64}
     (hv : v ∈ Vc) (hv' : v' ∈ Vc) (ho : o.val < 4096) (ho' : o'.val < 4096) (hne : v = v' → o.val ≠ o'.val) :
-    wa v o ≠ wa v' o' := by
-  intro e
+    (wa v o).val ≠ (wa v' o').val := by
+  intro ev
   have h1 := hV.fit v hv
   have h2 := hV.fit v' hv'
   have e1 : (wa v o).val = v.val + o.val := by
     simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
   have e2 : (wa v' o').val = v'.val + o'.val := by
     simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
-  have ev := congrArg UScalar.val e
-  rw [e1, e2] at ev
+  have ev' : v.val + o.val = v'.val + o'.val := by rw [← e1, ← e2]; exact ev
   by_cases hvv : v = v'
-  · exact hne hvv (by omega)
+  · subst hvv; exact hne rfl (by omega)
   · have hd := hV.disj v hv v' hv' hvv
     omega
 
@@ -76,7 +75,7 @@ theorem VcTy.wrMasked {Ub OS : Set U64} {s : S} {v val : U64}
   have ho := q.omega _ hbΩ
   have rd : ∀ v' ∈ Vc, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → o.val ≠ vcpu.VPPI_MASKED.val →
       L.mem (L.wr s (wa v vcpu.VPPI_MASKED) val) (wa v' o) = L.mem s (wa v' o) := fun v' hv' o h1 h2 h3 =>
-    L.mem_wr_ne hba (h.w (vcw_of hv' h1 h2)).1 (vcw_ne hV hv' hv h1 (by simp [vcpu.VPPI_MASKED]) fun _ e => h3 e).symm
+    L.mem_wr_ne hba (h.w (vcw_of hv' h1 h2)).1 (vcw_ne hV hv hv' (by simp [vcpu.VPPI_MASKED]) h1 fun _ e => h3 e.symm)
   have tf : ∀ t ∈ H.tcbs, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
       L.mem (L.wr s (wa v vcpu.VPPI_MASKED) val) (wa t K) = L.mem s (wa t K) := fun t ht K k1 k2 =>
     L.mem_wr_ne hba (field_aligned (q.tcbs t ht) k1 k2) (out_ne_field ho ht (q.tcbs t ht) k1).symm
@@ -255,7 +254,7 @@ theorem vcpu.handle_vppi_event.chainD (hA : P0.ArchTotal ar) {extra : Aeneas.Std
         exact nd1 _ q.cur _ (by rw [idle8]; omega) (by rw [idle8])
       refine ⟨⟨hS.1, hS.2, b1, XC.keep k tk, XV.keep ak k,
         (RpW.start (Vc := Vc) (Ac := Ac) B Y h).xs.keep fun z hz => k.capA hz⟩,
-        VcTy.wrMasked I.del.vc I.vty q hct hvc, by rw [L.ksb_wr]; exact I.irq.oka I.del.irq (OKA.of_osk k), ?_, ?_, ?_⟩
+        VcTy.wrMasked I.del.vc I.vty q hvc, by rw [L.ksb_wr]; exact I.irq.oka I.del.irq (OKA.of_osk k), ?_, ?_, ?_⟩
       · exact hc.mrsc (by rw [inqA_eq]; exact fl1 _ hct _ (by simp) (by simp) (by simp)) (st1 _ hct)
           (by rw [ea1]; exact hc.na) ii1 (Or.inl (by rw [scA_eq]; exact fl1 _ hct _ (by simp) (by simp) (by simp)))
       · rw [st1 _ hct]; exact hrun
