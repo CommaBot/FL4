@@ -122,6 +122,102 @@ theorem Rl.whileLoop {C : α → State Z → Prop} {B : α → SMonad Z α} {Iv 
   intro s t hR hPs x hx y hy
   exact key s r x hx t y hy hR (hI0 s hPs)
 
+
+/-! ## Unconditional triples and the scheduling-context leaves
+
+`Rlt m` is `Rl` with trivial pre- and post-conditions: the program is lockstep on every `R`-related pair. Every function built from the
+scheduling-context accessors and the non-heap state is `Rlt` by unfolding (`rlt`); no invariant of the witness is used. -/
+
+/-- The unconditional triple. -/
+abbrev Rlt {α : Type} (m : SMonad Z α) : Prop := Rl (fun _ => True) (fun _ _ => True) m
+
+theorem Rlt.pure' (a : α) : Rlt (Pure.pure a : SMonad Z α) := Rl.pure a (fun _ _ => trivial)
+
+theorem Rlt.bind' {m : SMonad Z α} {f : α → SMonad Z β} (hm : Rlt m) (hf : ∀ a, Rlt (f a)) : Rlt (m >>= f) :=
+  Rl.bind (Q := fun _ _ => True) hm hf
+
+theorem Rlt.gets' (f : State Z → α) (hf : ∀ s t, cewx2_R s t → f s = f t) : Rlt (NonDet.gets f : SMonad Z α) :=
+  Rl.gets f hf (fun _ _ => trivial)
+
+theorem Rlt.getsThe' (f : State Z → Option α) (hf : ∀ s t, cewx2_R s t → f s = f t) : Rlt (NonDet.getsThe f : SMonad Z α) :=
+  Rl.getsThe f hf (fun _ _ _ _ => trivial)
+
+theorem Rlt.modify' (g : State Z → State Z) (hg : ∀ s t, cewx2_R s t → cewx2_R (g s) (g t)) :
+    Rlt (NonDet.modify g : SMonad Z Unit) := Rl.modify g hg (fun _ _ => trivial)
+
+theorem Rlt.assert' (c : Prop) : Rlt (NonDet.assert c : SMonad Z Unit) := Rl.assert c (fun _ _ => trivial)
+
+theorem Rlt.fail' : Rlt (NonDet.fail : SMonad Z α) := Rl.fail
+
+theorem Rlt.ite' (c : Prop) [Decidable c] {a b : SMonad Z α} (ha : Rlt a) (hb : Rlt b) : Rlt (if c then a else b) := Rl.ite c ha hb
+
+theorem Rlt.when' (c : Prop) [Decidable c] {m : SMonad Z Unit} (hm : Rlt m) : Rlt (NonDet.when c m) :=
+  Rl.when c hm (fun _ _ => trivial)
+
+theorem Rlt.while' {C : α → State Z → Prop} {B : α → SMonad Z α} {r : α} (hC : ∀ s t, cewx2_R s t → ∀ a, C a s ↔ C a t)
+    (hB : ∀ a, Rlt (B a)) : Rlt (NonDet.whileLoop C B r) :=
+  Rl.mono (Rl.whileLoop (Iv := fun _ _ => True) hC (fun a => Rl.mono (hB a) (fun _ _ => trivial) (fun _ _ _ => trivial))
+    (fun _ _ => trivial)) (fun _ h => h) (fun _ _ _ => trivial)
+
+/-- An `R`-invariant reader. -/
+def Rinv {α : Type} (m : RMonad Z α) : Prop := ∀ s t : State Z, cewx2_R s t → m s = m t
+
+theorem Rinv.bind {m : RMonad Z α} {g : α → RMonad Z β} (hm : Rinv m) (hg : ∀ a, Rinv (g a)) : Rinv (m >>= g) := by
+  intro s t hR
+  show Option.bind (m s) (fun a => g a s) = Option.bind (m t) (fun a => g a t)
+  rw [hm s t hR]
+  exact congrArg (Option.bind (m t)) (funext fun a => hg a s t hR)
+
+theorem Rinv.oreturn (a : α) : Rinv (Lookup.oreturn a : RMonad Z α) := fun _ _ _ => rfl
+theorem Rinv.ofail : Rinv (Lookup.ofail : RMonad Z α) := fun _ _ _ => rfl
+theorem Rinv.oassert (c : Prop) [Decidable c] : Rinv (Lookup.oassert c : RMonad Z Unit) := fun _ _ _ => by unfold Lookup.oassert; split <;> rfl
+theorem Rinv.asks (f : State Z → α) (hf : ∀ s t, cewx2_R s t → f s = f t) : Rinv (Lookup.asks f : RMonad Z α) :=
+  fun s t h => by show some (f s) = some (f t); rw [hf s t h]
+
+theorem cewx2_kh_ntcb {s t : State Z} (h : cewx2_R s t) {p : ObjRef} (hp : ∀ tc, s.kheap p ≠ some (.tcb tc)) :
+    t.kheap p = s.kheap p := by
+  obtain ⟨a, r, rfl⟩ := h
+  show cewx2_arch a s.kheap p = s.kheap p
+  unfold cewx2_arch
+  split
+  · rename_i tc h1
+    by_cases e : p = idT.bv
+    · subst e; exact absurd h1 (hp tc)
+    · rw [Function.update_of_ne e]
+  · rfl
+
+theorem cewx2_kh_tcb {s t : State Z} (h : cewx2_R s t) {p : ObjRef} {tc : Tcb} (hp : s.kheap p = some (.tcb tc)) :
+    ∃ tc', t.kheap p = some (.tcb tc') ∧ { tc' with tcbArch := tc.tcbArch } = tc := by
+  obtain ⟨a, r, rfl⟩ := h
+  show ∃ tc', cewx2_arch a s.kheap p = _ ∧ _
+  unfold cewx2_arch
+  split
+  · rename_i tc0 h1
+    by_cases e : p = idT.bv
+    · subst e
+      rw [h1] at hp; cases hp
+      exact ⟨{ tc0 with tcbArch := a }, by rw [Function.update_self], rfl⟩
+    · exact ⟨tc, by rw [Function.update_of_ne e]; exact hp, rfl⟩
+  · exact ⟨tc, hp, rfl⟩
+
+/-- Reading a scheduling context is the same in both worlds (the idle TCB is none). -/
+theorem cewx2_readSc (p : ObjRef) : Rinv (readSchedContext p : RMonad Z SchedContext) := by
+  intro s t h
+  have key : ∀ o, s.kheap p = some o → t.kheap p = some o ∨ ∃ tc tc', o = .tcb tc ∧ t.kheap p = some (.tcb tc') := by
+    intro o ho
+    cases o with
+    | tcb tc => obtain ⟨tc', h1, -⟩ := cewx2_kh_tcb h ho; exact Or.inr ⟨tc, tc', rfl, h1⟩
+    | _ => left; rw [cewx2_kh_ntcb h (fun tc h' => by rw [ho] at h'; cases h')]; exact ho
+  unfold readSchedContext readObject
+  cases hs : s.kheap p with
+  | none =>
+    have : t.kheap p = none := by rw [cewx2_kh_ntcb h (fun tc h' => by rw [hs] at h'; cases h')]; exact hs
+    simp [Bind.bind, ReaderT.bind, Lookup.ofail, this, hs]
+  | some o =>
+    rcases key o hs with ht | ⟨tc, tc', rfl, ht⟩
+    · simp [Bind.bind, ReaderT.bind, hs, ht]
+    · simp [Bind.bind, ReaderT.bind, Lookup.ofail, hs, ht]
+
 end
 
 end
