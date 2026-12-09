@@ -16,6 +16,7 @@ New file only.
 -/
 import Fl4ProofsA64.P1.S1aEntrySysYieldA
 import Fl4ProofsA64.P1.S1aEntryRpWVG
+import Fl4ProofsA64.P1.S1aKsbD
 
 open Aeneas Aeneas.Std Result
 
@@ -27,6 +28,10 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 local notation "wa" => core.num.U64.wrapping_add
+local notation "KD" Ub:max s0:max s:max =>
+  S1aKD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s0 s
+local notation "CD" Ub:max s:max =>
+  S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s
 
 set_option maxHeartbeats 16000000 in
 /-- **A register write of the current thread keeps the chain state with `DelIn` and the placement** (`syscall.fault_ip_set.chainD` for any register). -/
@@ -62,34 +67,34 @@ theorem curreg_set.chainD {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U6
   exact ⟨Ub3, hs3, D3, SysPlace.ofXfer Pz R3.sys.sys.stz.1.1.mdbS R3.xs R3.ksb⟩
 
 set_option maxHeartbeats 16000000 in
-/-- **`debug_syscall` (not `NameThread`) on the current thread**: `b = true` maps the chain state with `DelIn` to one; `b = false` leaves the state and arch state. -/
-theorem syscall.debug_syscall.chainD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+theorem curreg_set.chainDK {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : S} (r v : U64) (hr : r.val < 384)
+    (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) :
+    obj.Tcb.set_reg st (L.curW s) s r v ⦃ s3 => KD Ub s s3 ∧
+      SysPlace st H Cs H.frame H.replies H.ntfns OS s3 extra slot ⦄ := by
+  have q := D.ch.blk.1.choose_spec.choose_spec
+  refine WP.spec_mono (WP.spec_and (curreg_set.chainD r v hr D Pz)
+    (obj.Tcb.set_reg.wrK s _ r v (q.tcbs _ q.curT) hr)) ?_
+  rintro s3 ⟨⟨Ub3, hs3, D3, Pz3⟩, K, -, e3⟩
+  exact ⟨⟨Ub3, hs3, D3, by rw [e3]; exact L.ksb_wr _ _ _⟩, Pz3⟩
+
+set_option maxHeartbeats 16000000 in
+/-- **`debug_syscall` (not `NameThread`) on the current thread, the kernel base kept**: `b = true` is `S1aKD`; `b = false` leaves the state and arch state. -/
+theorem syscall.debug_syscall.chainDK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     {s : S} (a : A) (number : Std.I64) (hN : number ≠ fl4_abi.syscall.SysDebugNameThread)
-    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
-    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) :
+    (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) :
     syscall.debug_syscall st ar s a (L.curW s) number ⦃ b s' a' =>
-      (b = true → ∃ Ub', Ub' ⊆ Ub ∧
-        S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s') ∧
-      (b = false → s' = s ∧ a' = a) ⦄ := by
+      (b = true → KD Ub s s') ∧ (b = false → s' = s ∧ a' = a) ⦄ := by
   have KT : ∀ a1 : A, (ok (true, s, a1) : Result (Bool × S × A)) ⦃ b s' a' =>
-      (b = true → ∃ Ub', Ub' ⊆ Ub ∧
-        S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s') ∧
-      (b = false → s' = s ∧ a' = a) ⦄ := fun a1 =>
-    (WP.spec_ok _).2 ⟨fun _ => ⟨Ub, fun _ h => h, D⟩, fun h => absurd h (by simp)⟩
+      (b = true → KD Ub s s') ∧ (b = false → s' = s ∧ a' = a) ⦄ := fun a1 =>
+    (WP.spec_ok _).2 ⟨fun _ => S1aKD.refl D, fun h => absurd h (by simp)⟩
   have KF : (ok (false, s, a) : Result (Bool × S × A)) ⦃ b s' a' =>
-      (b = true → ∃ Ub', Ub' ⊆ Ub ∧
-        S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s') ∧
-      (b = false → s' = s ∧ a' = a) ⦄ :=
+      (b = true → KD Ub s s') ∧ (b = false → s' = s ∧ a' = a) ⦄ :=
     (WP.spec_ok _).2 ⟨fun h => absurd h (by simp), fun _ => ⟨rfl, rfl⟩⟩
   have SR : ∀ v : U64, (do let s1 ← obj.Tcb.set_reg st (L.curW s) s layout.reg.CAP v
                            ok (true, s1, a) : Result (Bool × S × A)) ⦃ b s' a' =>
-      (b = true → ∃ Ub', Ub' ⊆ Ub ∧
-        S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s') ∧
-      (b = false → s' = s ∧ a' = a) ⦄ := fun v =>
-    WP.spec_bind (curreg_set.chainD layout.reg.CAP v (by simp [layout.reg.CAP, layout.reg.X0]) D Pz)
-      fun s1 h3 => by
-        obtain ⟨Ub3, hs3, D3, -⟩ := h3
-        exact (WP.spec_ok _).2 ⟨fun _ => ⟨Ub3, hs3, D3⟩, fun h => absurd h (by simp)⟩
+      (b = true → KD Ub s s') ∧ (b = false → s' = s ∧ a' = a) ⦄ := fun v =>
+    WP.spec_bind (curreg_set.chainDK layout.reg.CAP v (by simp [layout.reg.CAP, layout.reg.X0]) D Pz)
+      fun s1 h3 => (WP.spec_ok _).2 ⟨fun _ => h3.1, fun h => absurd h (by simp)⟩
   have e : fl4_abi.config.ENABLE_SMP_SUPPORT = true := by simp [fl4_abi.config.ENABLE_SMP_SUPPORT]
   unfold syscall.debug_syscall
   simp only [e, ↓reduceIte]
@@ -117,6 +122,20 @@ theorem syscall.debug_syscall.chainD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.
   · rw [if_pos h6]; exact KT a
   · rw [if_neg h6]; exact KF
 
+set_option maxHeartbeats 16000000 in
+/-- **`debug_syscall` (not `NameThread`) on the current thread**: `b = true` maps the chain state with `DelIn` to one; `b = false` leaves the state and arch state. -/
+theorem syscall.debug_syscall.chainD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {s : S} (a : A) (number : Std.I64) (hN : number ≠ fl4_abi.syscall.SysDebugNameThread)
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) :
+    syscall.debug_syscall st ar s a (L.curW s) number ⦃ b s' a' =>
+      (b = true → ∃ Ub', Ub' ⊆ Ub ∧
+        S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s') ∧
+      (b = false → s' = s ∧ a' = a) ⦄ := by
+  refine WP.spec_mono (syscall.debug_syscall.chainDK hA a number hN D Pz) ?_
+  rintro ⟨b, s', a'⟩ ⟨hT, hF⟩
+  exact ⟨fun h => by obtain ⟨Ub', hs, D', -⟩ := hT h; exact ⟨Ub', hs, D'⟩, hF⟩
+
 variable (st ar) in
 /-- **The per-run premise of `handle_unknown_syscall` on the general arms** (module docstring): beyond `PutChar` / `DumpScheduler`, if `debug_syscall` declines
 (`b = false`, the state kept), `SetTLSBase` has its budget and write facts, anything else the unknown-syscall fault's. -/
@@ -137,20 +156,48 @@ def UnkPre (H : Heap) (Ac : Set U64) (Cs OS : Set U64) (extra : Aeneas.Std.Array
           RunVcpuInv st H.tcbs s3 ⦄ ⦄) ⦄
 
 set_option maxHeartbeats 16000000 in
-/-- **`handle_unknown_syscall` (`fast = false`, not `NameThread` / `VMEnter`) maps a chain state with `DelIn` to a chain state.** -/
-theorem syscall.handle_unknown_syscall.chain (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+/-- **The unknown-syscall fault arm (`fast = false`) maps a chain state to a chain state, the kernel base kept.** -/
+theorem syscall.unknown_syscall_fault.chainK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {s : S} (a : A) (number : U64) (D : CD Ub s)
+    (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
+      SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ CanBlock st H.tcbs Ac s1 (L.curW s1) ∧
+      L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s1 ∧
+      faults.handle_fault st ar s1 a1 (L.curW s1) (.UnknownSyscall number) ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄) :
+    syscall.unknown_syscall_fault st ar s a number false ⦃ _ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
+      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ∧ L.ksb s' = L.ksb s ⦄ := by
+  unfold syscall.unknown_syscall_fault
+  refine WP.spec_bind (syscall.budget_ok.chainDK hA a D hpre) ?_
+  rintro ⟨b, s1, a1⟩ h1
+  obtain ⟨hb, ⟨Ub1, hs1, D1, k1⟩, Pz, hc, hrun, hRV1, hhi⟩ := h1
+  subst hb
+  simp
+  step with sched.cur_thread.spec as ⟨t, et⟩
+  have et' : t = L.curW s1 := et
+  subst et'
+  refine WP.spec_bind (WP.spec_and (faults.handle_fault.chainDK hA a1 _ _ D1 Pz hc hrun hRV1) hhi) ?_
+  rintro ⟨s3, a3⟩ h3
+  simp only [WP.uncurry'_pair] at h3
+  obtain ⟨⟨Ub3, hs3, D3, k3⟩, hRV3⟩ := h3
+  refine WP.spec_bind (syscall.finish.chainK hA a3 D3 hRV3) ?_
+  rintro ⟨s', a'⟩ hr
+  simp only [WP.uncurry'_pair] at hr
+  obtain ⟨Ac', Ub', hs, c, k⟩ := hr
+  exact (WP.spec_ok _).2 ⟨Ac', Ub', fun x hx => hs1 (hs3 (hs hx)), c, k.trans (k3.trans k1)⟩
+
+set_option maxHeartbeats 16000000 in
+/-- **`handle_unknown_syscall` (`fast = false`, not `NameThread` / `VMEnter`) maps a chain state to a chain state, the kernel base kept.** -/
+theorem syscall.handle_unknown_syscall.chainK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     {s : S} (a : A) (number : Std.I64)
     (hN1 : number ≠ fl4_abi.syscall.SysDebugNameThread) (hN2 : number ≠ fl4_abi.syscall.SysVMEnter)
-    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
-    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
     (hpre : UnkPre st ar H Ac Cs OS extra slot number s a) :
     syscall.handle_unknown_syscall st ar s a number false ⦃ _ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
-      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ⦄ := by
-  have fin : ∀ {s' : S} {a' : A} {Ub' : Set U64}, Ub' ⊆ Ub →
-      S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s' →
+      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ∧ L.ksb s' = L.ksb s ⦄ := by
+  have fin : ∀ {s' : S} {a' : A}, KD Ub s s' →
       (ok (false, s', a') : Result (Bool × S × A)) ⦃ _ s'' _ => ∃ Ac', ∃ Ub'', Ub'' ⊆ Ub ∧
-        S1aChain st ar H Cs OS Vc Uq Ub'' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s'' ⦄ :=
-    fun hs D' => (WP.spec_ok _).2 ⟨Ac, _, hs, D'.ch⟩
+        S1aChain st ar H Cs OS Vc Uq Ub'' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s'' ∧
+          L.ksb s'' = L.ksb s ⦄ :=
+    fun ⟨Ub', hs, D', k⟩ => (WP.spec_ok _).2 ⟨Ac, _, hs, D'.ch, k⟩
   have eP : fl4_abi.config.PRINTING = true := by simp [fl4_abi.config.PRINTING]
   have eD : fl4_abi.config.DEBUG_BUILD = true := by simp [fl4_abi.config.DEBUG_BUILD]
   have eT : fl4_abi.config.SET_TLS_BASE_SELF = true := by simp [fl4_abi.config.SET_TLS_BASE_SELF]
@@ -162,17 +209,16 @@ theorem syscall.handle_unknown_syscall.chain (hA : P0.ArchTotal ar) {extra : Aen
   split
   · refine WP.spec_bind (P0.obj.Tcb.reg.p0 st _ s _ L.total) fun c _ => ?_
     simp only [lift, bind_ok]
-    exact WP.spec_bind (hA.putc a _) fun a1 _ => fin (fun _ h => h) D
+    exact WP.spec_bind (hA.putc a _) fun a1 _ => fin (S1aKD.refl D)
   rename_i hp
   split
-  · exact fin (fun _ h => h) D
+  · exact fin (S1aKD.refl D)
   rename_i hd
-  refine WP.spec_bind (WP.spec_and (syscall.debug_syscall.chainD hA a number hN1 D Pz) (hpre hp hd)) ?_
+  refine WP.spec_bind (WP.spec_and (syscall.debug_syscall.chainDK hA a number hN1 D Pz) (hpre hp hd)) ?_
   rintro ⟨b, s1, a1⟩ ⟨⟨hT, hF⟩, hX⟩
   cases b
   swap
-  · obtain ⟨Ub', hs, D'⟩ := hT rfl
-    exact fin hs D'
+  · exact fin (hT rfl)
   obtain ⟨e1, e2⟩ := hF rfl
   subst e1 e2
   obtain ⟨hTl, hFl⟩ := hX rfl
@@ -181,14 +227,16 @@ theorem syscall.handle_unknown_syscall.chain (hA : P0.ArchTotal ar) {extra : Aen
           ok (false, s2, a2) : Result (Bool × S × A))
     else (do let i ← lift (IScalar.hcast UScalarTy.U64 number)
              syscall.unknown_syscall_fault st ar s1 a1 i false)) ⦃ _ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
-      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ⦄ := by
+      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ∧
+        L.ksb s' = L.ksb s1 ⦄ := by
     by_cases hn : number = fl4_abi.syscall.SysSetTLSBase
     · rw [if_pos hn]
       have KT : syscall.set_tls_base_self st ar s1 a1 ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
-          S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ⦄ := by
+          S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ∧
+            L.ksb s' = L.ksb s1 ⦄ := by
         unfold syscall.set_tls_base_self
-        refine WP.spec_bind (syscall.budget_ok.chainD hA _ D (hTl hn)) ?_
-        rintro ⟨b', s2, a2⟩ ⟨hb', Ub2, hs2, D2, Pz2, hreg⟩
+        refine WP.spec_bind (syscall.budget_ok.chainDK hA _ D (hTl hn)) ?_
+        rintro ⟨b', s2, a2⟩ ⟨hb', ⟨Ub2, hs2, D2, k2⟩, Pz2, hreg⟩
         subst hb'
         simp
         step with sched.cur_thread.spec as ⟨t2, et2⟩
@@ -196,26 +244,80 @@ theorem syscall.handle_unknown_syscall.chain (hA : P0.ArchTotal ar) {extra : Aen
         subst et2'
         refine WP.spec_bind hreg fun base hb2 => ?_
         refine WP.spec_bind hb2 fun i hi => ?_
-        refine WP.spec_bind (WP.spec_and (curreg_set.chainD layout.reg.TLS_BASE i
+        refine WP.spec_bind (WP.spec_and (curreg_set.chainDK layout.reg.TLS_BASE i
           (by simp [layout.reg.TLS_BASE, layout.reg.TPIDR_EL0]) D2 Pz2) hi) ?_
-        rintro s3 ⟨⟨Ub3, hs3, D3, -⟩, hRV3⟩
-        refine WP.spec_mono (syscall.finish.chain hA a2 D3 hRV3) fun r hr => ?_
+        rintro s3 ⟨⟨⟨Ub3, hs3, D3, k3⟩, -⟩, hRV3⟩
+        refine WP.spec_mono (syscall.finish.chainK hA a2 D3 hRV3) fun r hr => ?_
         obtain ⟨s', a'⟩ := r
         simp only [WP.uncurry'_pair] at hr ⊢
-        obtain ⟨Ac', Ub', hs, c⟩ := hr
-        exact ⟨Ac', Ub', fun x hx => hs2 (hs3 (hs hx)), c⟩
+        obtain ⟨Ac', Ub', hs, c, k⟩ := hr
+        exact ⟨Ac', Ub', fun x hx => hs2 (hs3 (hs hx)), c, k.trans (k3.trans k2)⟩
       refine WP.spec_bind KT ?_
       rintro ⟨s2, a2⟩ h
       simp only [WP.uncurry'_pair] at h
       exact (WP.spec_ok _).2 h
     rw [if_neg hn]
     simp only [lift, bind_ok]
-    exact syscall.unknown_syscall_fault.chain hA _ _ D (hFl hn)
+    exact syscall.unknown_syscall_fault.chainK hA _ _ D (hFl hn)
   exact tail
 
+
 set_option maxHeartbeats 16000000 in
-/-- **`syscall` (`fast = false`) on an out-of-range number maps a chain state with `DelIn` to a chain state** (module docstring; the premise is the run's own:
-after the register read and the `FAULT_IP` write the `TRAP_SYSCALLS` flag is clear and `UnkPre` holds at that state). -/
+/-- **`handle_unknown_syscall` (`fast = false`, not `NameThread` / `VMEnter`) maps a chain state with `DelIn` to a chain state.** -/
+theorem syscall.handle_unknown_syscall.chain (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {s : S} (a : A) (number : Std.I64)
+    (hN1 : number ≠ fl4_abi.syscall.SysDebugNameThread) (hN2 : number ≠ fl4_abi.syscall.SysVMEnter)
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hpre : UnkPre st ar H Ac Cs OS extra slot number s a) :
+    syscall.handle_unknown_syscall st ar s a number false ⦃ _ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
+      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ⦄ := by
+  refine WP.spec_mono (syscall.handle_unknown_syscall.chainK hA a number hN1 hN2 D Pz hpre) ?_
+  rintro ⟨b, s', a'⟩ h
+  simp only [WP.uncurry'_pair] at h ⊢
+  obtain ⟨Ac', Ub', hs, c, -⟩ := h
+  exact ⟨Ac', Ub', hs, c⟩
+
+set_option maxHeartbeats 16000000 in
+/-- **`syscall` (`fast = false`) on an out-of-range number over any handler, the kernel base kept** (module docstring): `hh` is the handler, guarded by the run's own
+`P` (`hpre`'s post), the chain and the placement. -/
+theorem syscall.syscall.unkGen.chainK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {s : S} (a : A) {number : Std.I64}
+    (hu : number < fl4_abi.syscall.SYSCALL_MIN ∨ number > fl4_abi.syscall.SYSCALL_MAX)
+    (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) {P : S → Prop}
+    (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧ P s1 ⦄ ⦄ ⦄)
+    (hh : ∀ {Ub1 : Set U64} {s1 : S}, P s1 → CD Ub1 s1 →
+      SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot →
+      syscall.handle_unknown_syscall st ar s1 a number false ⦃ _ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub1 ∧
+        S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ∧ L.ksb s' = L.ksb s1 ⦄) :
+    syscall.syscall st ar s a number false ⦃ _ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
+      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ∧ L.ksb s' = L.ksb s ⦄ := by
+  unfold syscall.syscall
+  step with sched.cur_thread.spec as ⟨t, et⟩
+  have et' : t = L.curW s := et
+  subst et'
+  refine WP.spec_bind hpre ?_
+  intro next hn
+  simp only [lift, bind_ok]
+  refine WP.spec_bind (syscall.fault_ip_set.chainDK _ D Pz hn) ?_
+  rintro s1 ⟨⟨Ub1, hs1, D1, k1⟩, Pz1, h1⟩
+  refine WP.spec_bind h1 ?_
+  intro f ⟨hf0, hrest⟩
+  simp only [lift, bind_ok, hf0, bne_self_eq_false, ite_false]
+  have KU : syscall.handle_unknown_syscall st ar s1 a number false ⦃ _ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
+      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ∧ L.ksb s' = L.ksb s ⦄ :=
+    WP.spec_mono (hh hrest D1 Pz1) fun r h => by
+      obtain ⟨b, s', a'⟩ := r
+      simp only [WP.uncurry'_pair] at h ⊢
+      obtain ⟨Ac', Ub', hs, c, k⟩ := h
+      exact ⟨Ac', Ub', fun x hx => hs1 (hs hx), c, k.trans k1⟩
+  by_cases hlt : number < fl4_abi.syscall.SYSCALL_MIN
+  · simp only [hlt, ite_true]; exact KU
+  · have hgt : number > fl4_abi.syscall.SYSCALL_MAX := hu.resolve_left hlt
+    simp only [hlt, hgt, ite_true, ite_false]; exact KU
+
 theorem syscall.syscall.unk.chain (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     {s : S} (a : A) {number : Std.I64}
     (hu : number < fl4_abi.syscall.SYSCALL_MIN ∨ number > fl4_abi.syscall.SYSCALL_MAX)
@@ -228,29 +330,13 @@ theorem syscall.syscall.unk.chain (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Arr
           UnkPre st ar H Ac Cs OS extra slot number s1 a ⦄ ⦄ ⦄) :
     syscall.syscall st ar s a number false ⦃ _ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
       S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ⦄ := by
-  unfold syscall.syscall
-  step with sched.cur_thread.spec as ⟨t, et⟩
-  have et' : t = L.curW s := et
-  subst et'
-  refine WP.spec_bind hpre ?_
-  intro next hn
-  simp only [lift, bind_ok]
-  refine WP.spec_bind (syscall.fault_ip_set.chainD _ D Pz hn) ?_
-  rintro s1 ⟨Ub1, hs1, D1, Pz1, h1⟩
-  refine WP.spec_bind h1 ?_
-  intro f ⟨hf0, hrest⟩
-  simp only [lift, bind_ok, hf0, bne_self_eq_false, ite_false]
-  have KU : syscall.handle_unknown_syscall st ar s1 a number false ⦃ _ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
-      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ⦄ :=
-    WP.spec_mono (syscall.handle_unknown_syscall.chain hA a number hN1 hN2 D1 Pz1 hrest) fun r h => by
-      obtain ⟨b, s', a'⟩ := r
-      simp only [WP.uncurry'_pair] at h ⊢
-      obtain ⟨Ac', Ub', hs, c⟩ := h
-      exact ⟨Ac', Ub', fun x hx => hs1 (hs hx), c⟩
-  by_cases hlt : number < fl4_abi.syscall.SYSCALL_MIN
-  · simp only [hlt, ite_true]; exact KU
-  · have hgt : number > fl4_abi.syscall.SYSCALL_MAX := hu.resolve_left hlt
-    simp only [hlt, hgt, ite_true, ite_false]; exact KU
+  refine WP.spec_mono (syscall.syscall.unkGen.chainK hA a hu D Pz
+    (P := fun s1 => UnkPre st ar H Ac Cs OS extra slot number s1 a) hpre
+    (fun hP D1 Pz1 => syscall.handle_unknown_syscall.chainK hA a number hN1 hN2 D1 Pz1 hP)) ?_
+  rintro ⟨b, s', a'⟩ h
+  simp only [WP.uncurry'_pair] at h ⊢
+  obtain ⟨Ac', Ub', hs, c, -⟩ := h
+  exact ⟨Ac', Ub', hs, c⟩
 
 set_option maxHeartbeats 16000000 in
 /-- **The out-of-range `syscall`'s `S1aStepEnt`** (`S1aStepEnt.ofChain` on `syscall.syscall.unk.chain`; [S] the run keeps `ksb`). -/
