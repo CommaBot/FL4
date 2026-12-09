@@ -1,18 +1,15 @@
 /-
-P4 (DESIGN.md §9), x86_64 confidentiality **W16 S2 (2/2): `SysNBSend` at the flag-set root-thread pair** (`ConfEntrySendNX`, over `ConfEntrySendTX`; prefix `cewt_`).
+P4 (DESIGN.md §9), x86_64 confidentiality **W16 S2 (2/2): `SysNBSend` and `SysSend` at the flag-set root-thread pair** (`ConfEntrySendNX`, over `ConfEntrySendLX`; prefix `cewt_`).
 
-`SysNBSend` is `getCapReg cap_register; handleInvocation false false false false` (non-calling, non-blocking, **second phase**). The root thread's message label is 0
-(the `FaultIP` write leaves its message-info word alone), and the root's capability space holds only null, CNode, thread and scheduling-context caps: whatever the
-capability register names, the decode is an error (`illegalOperation` / `invalidCapability`: `cewt_dec_ce`), and with `calling = blocking = false` neither the
-lookup-fault arm nor the error arm writes (`cewt_inv_id`). So the body is the identity, the root thread stays running (`cewx4_K`), and the finish is the interrupt
-entry's (`cewx4_stepD`: the flag is already set, `fl4Awaken` is the identity; `cewx4_stepE`, `cewx4_stepG`).
-* `cewt_event`: the event stage in two runs; `cewt_call`: `fl4CallKernel` is lockstep (`Rl`); `cewt_pair_all`: all pairs of spec outcomes of the two worlds;
-* `cewt_run_of`: the Rust run at a `JReachU40` world with those caps (any native syscall: `kDispHypsKVU44` by `cewi_jpath` and the label);
-* **`witPair_nbSend_closed_x`**: the input facts `PasRefined aagWX`, `ReadsEquivX`, `AffectsEquivX` of the two worlds and `w1ht ≠ w1t`; `∃` two Rust runs that return
-  `ok` and end at spec outcomes (`RJ`); and **for all** pairs of spec outcomes `ReadsEquivX ∧ AffectsEquivX`.
+Both are `getCapReg cap_register; handleInvocation false bl false false` (non-calling, **second phase**; `bl = false` / `true`). The root's message label is 0 and its CNode holds only
+null / CNode / thread / SC caps, so the decode is an error (`cewt_dec_ce`); with `calling = false` the error arm writes nothing, and for `bl = true` the lookups do not fault
+(`cewt_look`, so `handleFault` never runs). The body is the identity (`cewt_inv_id`), the root stays running (`cewx4_K`), and the finish is the interrupt entry's (`cewx4_stepD`:
+the flag is set, `fl4Awaken` is the identity; `cewx4_stepE`, `cewx4_stepG`). `cewt_event`, `cewt_call`, `cewt_pair_all`: lockstep and all-pairs NI; `cewt_run_of`: the Rust run.
+* **`witPair_nbSend_closed_x`**, **`witPair_send_closed_x`**: input facts `PasRefined aagWX`, `ReadsEquivX`, `AffectsEquivX` of the two worlds and `w1ht ≠ w1t`; `∃` two Rust runs
+  that return `ok` and end at spec outcomes (`RJ`); and **for all** pairs of spec outcomes `ReadsEquivX ∧ AffectsEquivX`.
 Named premises: [P] `OpaqueWK`, `FpuImplDet`, `FpuWriteDet`, `KCfgFL4`, the clock premise `hSuf`. No [J]/[S]/[W]. New module.
 -/
-import Fl4Proofs.P4.ConfEntrySendTX
+import Fl4Proofs.P4.ConfEntrySendLX
 
 set_option synthInstance.maxSize 4096
 set_option synthInstance.maxHeartbeats 400000
@@ -27,12 +24,10 @@ open fl4_core Classical Fl4AcBase Fl4Spec Fl4Proofs.P1 Fl4Proofs.P3 Fl4Proofs.P3
   Fl4Proofs.P3.Endp Fl4Proofs.P3.Ipc Fl4Proofs.P3.Sched Fl4Proofs.P3.SInvR.G4 Fl4Proofs.P3.SInvR.G5
 
 noncomputable section
-
 section
 variable {Z : Type} [StateExt Z]
 
 /-! ## The decode of label 0 is an error -/
-
 /-- Every outcome of `m` at `σ` is an error that leaves the state alone. -/
 def cewt_CE {ε α : Type} (m : NonDetE (State Z) ε α) (σ : State Z) : Prop :=
   ∀ y ∈ (m σ).1, ∃ e, y.1 = Except.error e ∧ y.2 = σ
@@ -96,29 +91,11 @@ theorem cewt_dec_ce {c : Cap} (hc : cewi_Kind c) (args : List Data) (ci : CapRef
 
 end
 
-/-! ## The root thread's message label -/
-
-/-- The root TCB after the `FaultIP` write. -/
-def cewt_rootFip : Tcb :=
-  { rootTcbV with tcbArch := archTcbContextSet (cewk_fipUc (archTcbContextGet rootTcbV.tcbArch)) rootTcbV.tcbArch }
-
-/-- The current thread is the root, with its TCB as after the `FaultIP` write. -/
-def cewt_L (s : State Unit) : Prop := s.curThread = rT.bv ∧ s.kheap rT.bv = some (.tcb cewt_rootFip)
-
-theorem cewt_label0 {σ σ' : State Unit} {mi : MessageInfo} (hk : σ.kheap rT.bv = some (.tcb cewt_rootFip))
-    (h : (mi, σ') ∈ (getMessageInfo (Z := Unit) rT.bv σ).1) : mi.miLabel = 0 := by
-  rw [getMessageInfo_eq hk] at h
-  have hmi : mi = dataToMessageInfo (cewt_rootFip.tcbArch.tcbContext.userRegs msg_info_register) :=
-    (Prod.mk.inj (Set.mem_singleton_iff.1 h)).1
-  have hne : msg_info_register ≠ faultRegister := by decide
-  rw [hmi]
-  simp [dataToMessageInfo, cewt_rootFip, archTcbContextSet, archTcbContextGet, cewk_fipUc, rootTcbV, idleTcbV, initArchTcb,
-    emptyContext, Function.update_apply, hne]
-
-/-- **The non-blocking, non-calling, second-phase invocation is the identity** at an `NK` state whose current thread is the root after the `FaultIP` write. -/
-theorem cewt_inv_id {rep : Bool} {σ : State Unit} (hN : cewi_NK σ) (hL : cewt_L σ) (cptr : CapRef) :
-    ∀ y ∈ ((fl4HandleInvocationR rep false false false false cptr : PMonad Unit Unit) σ).1, y = (Except.ok (), σ) := by
-  have hk : σ.kheap σ.curThread = some (.tcb cewt_rootFip) := by rw [hL.1]; exact hL.2
+/-- **The non-calling, second-phase invocation is the identity** at an `NK` state whose current thread is the root after the `FaultIP` write,
+non-blocking or with lookups that do not fault. -/
+theorem cewt_inv_id {rep : Bool} (bl : Bool) {σ : State Unit} (hN : cewi_NK σ) (hL : cewt_L σ) (cptr : CapRef)
+    (hnf : bl = true → cewt_Look σ cptr) :
+    ∀ y ∈ ((fl4HandleInvocationR rep false bl false false cptr : PMonad Unit Unit) σ).1, y = (Except.ok (), σ) := by
   intro y hy
   unfold fl4HandleInvocationR at hy
   rcases bindE_mem hy with ⟨thread, s1, h1, h2⟩ | ⟨e, s1, h1, h2⟩
@@ -138,10 +115,11 @@ theorem cewt_inv_id {rep : Bool} {σ : State Unit} (hN : cewi_NK σ) (hL : cewt_
   obtain ⟨ia, s2', gi, ei⟩ := liftE_mem h3
   have es2 : s2 = σ := (Prod.mk.inj ei).2.trans ((roGetMessageInfo σ.curThread).ro σ _ gi)
   have hinfo : info = ia := Except.ok.inj (Prod.mk.inj ei).1
-  have hlab : info.miLabel = 0 := by
+  have hi0 : info = cewt_INFO0 := by
     rw [hinfo]
     rw [hL.1] at gi
-    exact cewt_label0 hL.2 gi
+    exact cewt_mi hL.2.1 gi
+  have hlab : info.miLabel = 0 := by rw [hi0]; exact cewt_info0.1
   rw [es2] at h4
   clear h2 h3 es2 ei gi
   unfold syscall at h4
@@ -166,6 +144,11 @@ theorem cewt_inv_id {rep : Bool} {σ : State Unit} (hN : cewi_NK σ) (hL : cewt_
   clear es3
   cases rf with
   | error f =>
+    by_cases hb : bl = true
+    · subst hi0
+      exact absurd g5 (hnf hb f σ)
+    have hb' : bl = false := by simpa using hb
+    subst hb'
     obtain ⟨a, s', g, e⟩ := liftE_mem h6
     have g' : (a, s') = ((), σ) := by
       have : (a, s') ∈ ((NonDet.pure () : SMonad Unit Unit) σ).1 := by simpa [NonDet.when] using g
@@ -226,30 +209,35 @@ theorem cewt_inv_id {rep : Bool} {σ : State Unit} (hN : cewi_NK σ) (hL : cewt_
         have : (a, s') ∈ ((NonDet.pure () : SMonad Unit Unit) s4).1 := by simpa [NonDet.when] using g
         exact this
       rw [e, (Prod.mk.inj g').1, (Prod.mk.inj g').2, hs0']
-
 /-! ## The event stage and the call -/
 
-theorem cewt_body_nb {σ : State Unit} (hN : cewi_NK σ) (hL : cewt_L σ) :
-    ∀ y ∈ ((fl4HandleSyscall (Z := Unit) true .sysNBSend : PMonad Unit Unit) σ).1, y = (Except.ok (), σ) := by
+theorem cewt_body {c : Syscall} (hc : c = .sysNBSend ∨ c = .sysSend) {σ : State Unit} (hN : cewi_NK σ) (hL : cewt_L σ) :
+    ∀ y ∈ ((fl4HandleSyscall (Z := Unit) true c : PMonad Unit Unit) σ).1, y = (Except.ok (), σ) := by
   intro y hy
-  unfold fl4HandleSyscall at hy
-  rcases bindE_mem hy with ⟨d, s1, h1, h2⟩ | ⟨e, s1, h1, h2⟩
-  swap
+  rcases hc with rfl | rfl <;> unfold fl4HandleSyscall at hy <;>
+    rcases bindE_mem hy with ⟨d, s1, h1, h2⟩ | ⟨e, s1, h1, h2⟩
+  · obtain ⟨a, s', g, e⟩ := liftE_mem h1
+    have es1 : s1 = σ := (Prod.mk.inj e).2.trans ((roGetCapReg cap_register).ro σ _ g)
+    rw [es1] at h2
+    exact cewt_inv_id false hN hL d (fun h => by cases h) y h2
   · obtain ⟨_, _, _, e'⟩ := liftE_mem h1; simp at e'
-  obtain ⟨a, s', g, e⟩ := liftE_mem h1
-  have es1 : s1 = σ := (Prod.mk.inj e).2.trans ((roGetCapReg cap_register).ro σ _ g)
-  rw [es1] at h2
-  exact cewt_inv_id hN hL d y h2
+  · obtain ⟨a, s', g, e⟩ := liftE_mem h1
+    obtain ⟨hd, hs⟩ := cewt_capreg hL g
+    have hd' : d = toBl (0 : Data) := (Except.ok.inj (Prod.mk.inj e).1).trans hd
+    have es1 : s1 = σ := (Prod.mk.inj e).2.trans hs
+    rw [es1] at h2
+    subst hd'
+    exact cewt_inv_id true hN hL _ (fun _ => cewt_look hL) y h2
+  · obtain ⟨_, _, _, e'⟩ := liftE_mem h1; simp at e'
 
-/-- The invariant of the pair along the event stage. -/
 def cewt_J (s : State Unit) : Prop := cewi_NK s ∧ cewt_L s
 
 theorem cewt_L_R {s t : State Unit} (h : cewx2_R s t) (hL : cewt_L s) : cewt_L t := by
   have hR := h
   obtain ⟨a, r, rfl⟩ := h
-  refine ⟨hL.1, ?_⟩
-  rw [cewxc_kh_ne hR (p := rT.bv) (by decide)]
-  exact hL.2
+  refine ⟨hL.1, ?_, ?_⟩
+  · rw [cewxc_kh_ne hR (p := rT.bv) (by decide)]; exact hL.2.1
+  · rw [cewxc_kh_ne hR (p := rC.bv) (by decide)]; exact hL.2.2
 
 theorem cewt_J_R {s t : State Unit} (h : cewx2_R s t) (hJ : cewt_J s) : cewt_J t := ⟨cewi_nk_R h hJ.1, cewt_L_R h hJ.2⟩
 
@@ -258,8 +246,8 @@ theorem cewt_J_ts (hnd : numDomains = 1) {s : State Unit} (hJ : cewt_J s) : ∀ 
   obtain ⟨ms, c, k, e⟩ := cewu_ts_out hnd s x hx
   rw [e]; exact hJ
 
-theorem cewt_run_mem (hnd : numDomains = 1) {s : State Unit} (hJ : cewt_J s) {x : Except Unit Unit × State Unit}
-    (hx : x ∈ (ExceptT.run (NonDetE.handleE (fl4HandleEvent (Z := Unit) true (.syscallEvent .sysNBSend))
+theorem cewt_run_mem (hnd : numDomains = 1) {c : Syscall} (hc : c = .sysNBSend ∨ c = .sysSend) {s : State Unit} (hJ : cewt_J s) {x : Except Unit Unit × State Unit}
+    (hx : x ∈ (ExceptT.run (NonDetE.handleE (fl4HandleEvent (Z := Unit) true (.syscallEvent c))
       (fun _ => withoutPreemption preemptionPath)) s).1) :
     ∃ x1 ∈ (updateTimeStamp s).1, ∃ x2 ∈ (checkBudgetRestart x1.2).1,
       (x2.1 = true ∧ x2.2 = x1.2 ∧ x = (Except.ok (), x2.2)) ∨ (x2.1 = false ∧ x = (Except.ok (), x2.2)) := by
@@ -289,7 +277,7 @@ theorem cewt_run_mem (hnd : numDomains = 1) {s : State Unit} (hJ : cewt_J s) {x 
     rw [if_pos hr] at h2'
     have hJ1 : cewt_J s1 := cewt_J_ts hnd hJ (u1, s1) hts
     have hJ2 : cewt_J s2 := by rw [hs2]; exact hJ1
-    have e3 := cewt_body_nb hJ2.1 hJ2.2 y1 h2'
+    have e3 := cewt_body hc hJ2.1 hJ2.2 y1 h2'
     rw [e3] at hx
     exact Set.mem_singleton_iff.1 hx
   · right
@@ -301,18 +289,16 @@ theorem cewt_run_mem (hnd : numDomains = 1) {s : State Unit} (hJ : cewt_J s) {x 
     rw [e3] at hx
     exact Set.mem_singleton_iff.1 hx
 
-/-- The entry state: `cewu_P`, the invariant and the flag. -/
 def cewt_P (s : State Unit) : Prop := cewu_P s ∧ cewt_J s ∧ s.reprogramTimer = true
 
-/-- **The event stage of `SysNBSend` in two runs.** -/
-theorem cewt_event (hnd : numDomains = 1) :
+theorem cewt_event (hnd : numDomains = 1) {c : Syscall} (hc : c = .sysNBSend ∨ c = .sysSend) :
     Rl cewt_P (fun _ s => cewx4_K s ∧ s.reprogramTimer = true)
-      (ExceptT.run (NonDetE.handleE (fl4HandleEvent (Z := Unit) true (.syscallEvent .sysNBSend))
+      (ExceptT.run (NonDetE.handleE (fl4HandleEvent (Z := Unit) true (.syscallEvent c))
         (fun _ => withoutPreemption preemptionPath))) := by
   intro s t hR hP x hx y hy
   obtain ⟨hPE, hJ, hrt⟩ := hP
-  obtain ⟨x1, hx1, x2, hx2, hxx⟩ := cewt_run_mem hnd hJ hx
-  obtain ⟨y1, hy1, y2, hy2, hyy⟩ := cewt_run_mem hnd (cewt_J_R hR hJ) hy
+  obtain ⟨x1, hx1, x2, hx2, hxx⟩ := cewt_run_mem hnd hc hJ hx
+  obtain ⟨y1, hy1, y2, hy2, hyy⟩ := cewt_run_mem hnd hc (cewt_J_R hR hJ) hy
   obtain ⟨-, hR1, hE1, hS1⟩ := cewu_stepA hnd s t hR hPE x1 hx1 y1 hy1
   obtain ⟨hxy, hR2, hr, hE2⟩ := cewu_stepBR hnd x1.2 y1.2 hR1 ⟨hE1, hS1⟩ x2 hx2 y2 hy2
   rcases hxx with ⟨-, e2, ex⟩ | ⟨hf, -⟩
@@ -326,18 +312,22 @@ theorem cewt_event (hnd : numDomains = 1) :
   obtain ⟨ms, c, k, e⟩ := cewu_ts_out hnd s x1 hx1
   exact ⟨rfl, hR2, hE2.K, by rw [e2, e]; exact hrt⟩
 
-/-- **`fl4CallKernel` of `SysNBSend` is lockstep.** -/
-theorem cewt_call (hnd : numDomains = 1) :
-    Rl cewt_P (fun _ s => cewx4_K s) (fl4CallKernel true (.syscallEvent .sysNBSend) : SMonad Unit Unit) := by
+theorem cewt_call (hnd : numDomains = 1) {c : Syscall} (hc : c = .sysNBSend ∨ c = .sysSend) :
+    Rl cewt_P (fun _ s => cewx4_K s) (fl4CallKernel true (.syscallEvent c) : SMonad Unit Unit) := by
   unfold fl4CallKernel
-  refine Rl.bind (cewt_event hnd) fun _ => ?_
+  refine Rl.bind (cewt_event hnd hc) fun _ => ?_
   exact Rl.bind cewx4_stepD fun _ => Rl.bind (cewx4_stepE hnd) fun _ => cewx4_stepG
 
-/-- **All pairs of spec outcomes** of `SysNBSend` from the two worlds are `ReadsEquivX ∧ AffectsEquivX`. -/
-theorem cewt_pair_all (hnd : numDomains = 1)
+theorem cewt_C0 : capOpt (cewt_s0.kheap rC.bv) [false] = some (.threadCap rT.bv) := by
+  show capOpt (JBootQ.σ1.kheap rC.bv) [false] = _
+  rw [σ1_kheap, kh1_rC]
+  simp [capOpt, rootCs_wf, rootCs]
+
+/-- **All pairs of spec outcomes** of `SysNBSend` / `SysSend` from the two worlds are `ReadsEquivX ∧ AffectsEquivX`. -/
+theorem cewt_pair_all (hnd : numDomains = 1) {c : Syscall} (hc : c = .sysNBSend ∨ c = .sysSend)
     (hSuf : ∀ w ∈ (fl4SyscallFaultIP cewt_s0.curThread cewt_s0).1, ∀ x ∈ (updateTimeStamp w.2).1, cewx4_Suf x.2) :
-    ∀ a ∈ (fl4KernelEntrySyscall (Z := Unit) true .sysNBSend cewt_s0).1,
-      ∀ b ∈ (fl4KernelEntrySyscall (Z := Unit) true .sysNBSend cewt_t0).1,
+    ∀ a ∈ (fl4KernelEntrySyscall (Z := Unit) true c cewt_s0).1,
+      ∀ b ∈ (fl4KernelEntrySyscall (Z := Unit) true c cewt_t0).1,
       ReadsEquivX aagWX (liftX a.2 xExt) (liftX b.2 xExt) ∧ AffectsEquivX aagWX ExL.lo (liftX a.2 xExt) (liftX b.2 xExt) := by
   intro a ho₁ b ho₂
   unfold fl4KernelEntrySyscall at ho₁ ho₂
@@ -354,14 +344,16 @@ theorem cewt_pair_all (hnd : numDomains = 1)
   have hLw : cewt_L w.2 := by
     unfold cewt_L
     rw [ew]
-    refine ⟨σ1_cur, ?_⟩
-    show Function.update cewt_s0.kheap cewt_s0.curThread _ rT.bv = _
-    rw [show cewt_s0.curThread = rT.bv from σ1_cur, Function.update_self]
-    rfl
+    refine ⟨σ1_cur, ?_, ?_⟩
+    · show Function.update cewt_s0.kheap cewt_s0.curThread _ rT.bv = _
+      rw [show cewt_s0.curThread = rT.bv from σ1_cur, Function.update_self]
+      rfl
+    · show capOpt (Function.update cewt_s0.kheap cewt_s0.curThread (some (.tcb cewt_rootFip)) rC.bv) [false] = _
+      rw [show cewt_s0.curThread = rT.bv from σ1_cur, Function.update_of_ne (show rC.bv ≠ rT.bv by decide)]
+      exact cewt_C0
   have hrw : w.2.reprogramTimer = true := by rw [ew]; rfl
-  obtain ⟨-, hR', hK⟩ := cewt_call hnd w.2 w'.2 hRw ⟨⟨hEw, hSuf w hw⟩, ⟨hNw, hLw⟩, hrw⟩ a ho₁ b ho₂
+  obtain ⟨-, hR', hK⟩ := cewt_call hnd hc w.2 w'.2 hRw ⟨⟨hEw, hSuf w hw⟩, ⟨hNw, hLw⟩, hrw⟩ a ho₁ b ho₂
   exact ⟨cewxc_reads hR' xExt hK.2.2.1, cewxc_affects hR' xExt hK.2.2.1⟩
-
 /-! ## The Rust runs -/
 
 /-- **A Rust run of a native syscall** at any `JReachU40` world of the witness platform whose caps are `σ1`'s and whose root TCB is `σ1`'s
@@ -423,7 +415,32 @@ theorem witPair_nbSend_closed_x (O : JBoot.OpaqueWK) (hFpu : Sched.FpuImplDet) (
   obtain ⟨r₂, σ₂', hr₂, hm₂, hj₂⟩ := cewt_run_of O hFpu hFW hCfg cewt_reach_t0 σ1_nonIdle cewi_hid_cap cewi_hid_rt σ1_cur _ _ hnat
     cewt_hfl_t
   exact ⟨⟨cewt_refined, cewt_refinedH, cewt_reads, cewt_affects, cewt_ne⟩, ⟨r₁, r₂, σ₁', σ₂', hr₁, hr₂, hm₁, hm₂, hj₁, hj₂⟩,
-    cewt_pair_all hnd hSuf⟩
+    cewt_pair_all hnd (Or.inl rfl) hSuf⟩
+
+/-- **`SysSend` (blocking) at the flag-set root-thread pair: a closed 0-`[J]`, 0-`[S]` Rust-level two-run non-interference theorem** (module docstring). -/
+theorem witPair_send_closed_x (O : JBoot.OpaqueWK) (hFpu : Sched.FpuImplDet) (hFW : FpuWriteDet) (hCfg : KCfgFL4)
+    (hSuf : ∀ w ∈ (fl4SyscallFaultIP cewt_s0.curThread cewt_s0).1, ∀ x ∈ (updateTimeStamp w.2).1, cewx4_Suf x.2) :
+    (PasRefined aagWX (liftX cewt_s0 xExt) ∧ PasRefined aagWX (liftX cewt_t0 xExt) ∧
+      ReadsEquivX aagWX (liftX cewt_s0 xExt) (liftX cewt_t0 xExt) ∧
+      AffectsEquivX aagWX ExL.lo (liftX cewt_s0 xExt) (liftX cewt_t0 xExt) ∧ w1ht ≠ w1t) ∧
+    (∃ (r₁ r₂ : _) (σ₁' σ₂' : State Unit),
+      syscall.handle_syscall wst JBoot.warI1 w1t cewt_s0.machineState fl4_abi.syscall.SysSend = ok r₁ ∧
+      syscall.handle_syscall wst JBoot.warI1 w1ht cewt_t0.machineState fl4_abi.syscall.SysSend = ok r₂ ∧
+      ((), σ₁') ∈ (fl4KernelEntrySyscall (Z := Unit) true .sysSend cewt_s0).1 ∧
+      ((), σ₂') ∈ (fl4KernelEntrySyscall (Z := Unit) true .sysSend cewt_t0).1 ∧
+      RJ (L := wL) JBoot.warI1 wAR r₁.1 r₁.2 σ₁' ∧ RJ (L := wL) JBoot.warI1 wAR r₂.1 r₂.2 σ₂') ∧
+    (∀ a ∈ (fl4KernelEntrySyscall (Z := Unit) true .sysSend cewt_s0).1,
+      ∀ b ∈ (fl4KernelEntrySyscall (Z := Unit) true .sysSend cewt_t0).1,
+      ReadsEquivX aagWX (liftX a.2 xExt) (liftX b.2 xExt) ∧ AffectsEquivX aagWX ExL.lo (liftX a.2 xExt) (liftX b.2 xExt)) := by
+  have hnd : numDomains = 1 := (u40_w1I1 O).2.2.1
+  have hnat : NativeSys fl4_abi.syscall.SysSend .sysSend :=
+    Or.inl ⟨false, true, false, Or.inl ⟨rfl, rfl, rfl, rfl⟩, rfl⟩
+  obtain ⟨r₁, σ₁', hr₁, hm₁, hj₁⟩ := cewt_run_of O hFpu hFW hCfg cewt_reach_s0 σ1_nonIdle (fun _ _ => rfl)
+    (by show JBootQ.σ1.kheap rT.bv = _; rw [σ1_kheap]; exact kh1_rT) σ1_cur _ _ hnat cewt_hfl_s
+  obtain ⟨r₂, σ₂', hr₂, hm₂, hj₂⟩ := cewt_run_of O hFpu hFW hCfg cewt_reach_t0 σ1_nonIdle cewi_hid_cap cewi_hid_rt σ1_cur _ _ hnat
+    cewt_hfl_t
+  exact ⟨⟨cewt_refined, cewt_refinedH, cewt_reads, cewt_affects, cewt_ne⟩, ⟨r₁, r₂, σ₁', σ₂', hr₁, hr₂, hm₁, hm₂, hj₁, hj₂⟩,
+    cewt_pair_all hnd (Or.inr rfl) hSuf⟩
 
 end
 
