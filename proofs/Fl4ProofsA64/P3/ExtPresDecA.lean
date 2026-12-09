@@ -148,7 +148,7 @@ theorem epd_dataToObjType (type : Data) (h : epd_TypeOff type) :
   obtain ⟨h0, h12, -, -⟩ := h
   split_ifs with a0 a1 a2 a3 a4 a5 a6
   · exact absurd (hn ▸ a0) h0
-  all_goals first | (refine HE.pure ?_; first | trivial | (simp [epr_OffExt]; done)) | skip
+  all_goals first | (refine HE.pure ?_; show True; trivial) | skip
   rcases hm : archDataToObjType (n - 7) with _ | tp
   · exact HE.throw _
   · refine HE.pure ?_
