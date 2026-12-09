@@ -174,31 +174,41 @@ theorem Rinv.oassert (c : Prop) [Decidable c] : Rinv (Lookup.oassert c : RMonad 
 theorem Rinv.asks (f : State Z → α) (hf : ∀ s t, cewx2_R s t → f s = f t) : Rinv (Lookup.asks f : RMonad Z α) :=
   fun s t h => by show some (f s) = some (f t); rw [hf s t h]
 
+theorem cewx2_arch_id {kh : KHeap} {a : ArchTcb} (h : ∀ tc, kh idT.bv ≠ some (.tcb tc)) : cewx2_arch a kh = kh := by
+  unfold cewx2_arch
+  cases hk : kh idT.bv with
+  | none => rfl
+  | some o => cases o <;> first | rfl | exact absurd hk (h _)
+
+theorem cewx2_arch_tcb {kh : KHeap} {a : ArchTcb} {tc : Tcb} (h : kh idT.bv = some (.tcb tc)) :
+    cewx2_arch a kh = Function.update kh idT.bv (some (.tcb { tc with tcbArch := a })) := by
+  unfold cewx2_arch; rw [h]
+
 theorem cewx2_kh_ntcb {s t : State Z} (h : cewx2_R s t) {p : ObjRef} (hp : ∀ tc, s.kheap p ≠ some (.tcb tc)) :
     t.kheap p = s.kheap p := by
   obtain ⟨a, r, rfl⟩ := h
   show cewx2_arch a s.kheap p = s.kheap p
-  unfold cewx2_arch
-  split
-  · rename_i tc h1
+  by_cases hT : ∃ tc, s.kheap idT.bv = some (.tcb tc)
+  · obtain ⟨tc, h1⟩ := hT
+    rw [cewx2_arch_tcb h1]
     by_cases e : p = idT.bv
     · subst e; exact absurd h1 (hp tc)
     · rw [Function.update_of_ne e]
-  · rfl
+  · rw [cewx2_arch_id (fun tc h => hT ⟨tc, h⟩)]
 
 theorem cewx2_kh_tcb {s t : State Z} (h : cewx2_R s t) {p : ObjRef} {tc : Tcb} (hp : s.kheap p = some (.tcb tc)) :
     ∃ tc', t.kheap p = some (.tcb tc') ∧ { tc' with tcbArch := tc.tcbArch } = tc := by
   obtain ⟨a, r, rfl⟩ := h
   show ∃ tc', cewx2_arch a s.kheap p = _ ∧ _
-  unfold cewx2_arch
-  split
-  · rename_i tc0 h1
+  by_cases hT : ∃ tc0, s.kheap idT.bv = some (.tcb tc0)
+  · obtain ⟨tc0, h1⟩ := hT
+    rw [cewx2_arch_tcb h1]
     by_cases e : p = idT.bv
     · subst e
       rw [h1] at hp; cases hp
       exact ⟨{ tc0 with tcbArch := a }, by rw [Function.update_self], rfl⟩
     · exact ⟨tc, by rw [Function.update_of_ne e]; exact hp, rfl⟩
-  · exact ⟨tc, hp, rfl⟩
+  · rw [cewx2_arch_id (fun tc h => hT ⟨tc, h⟩)]; exact ⟨tc, hp, rfl⟩
 
 /-- Reading a scheduling context is the same in both worlds (the idle TCB is none). -/
 theorem cewx2_readSc (p : ObjRef) : Rinv (readSchedContext p : RMonad Z SchedContext) := by
@@ -216,6 +226,7 @@ theorem cewx2_readSc (p : ObjRef) : Rinv (readSchedContext p : RMonad Z SchedCon
   | some o =>
     rcases key o hs with ht | ⟨tc, tc', rfl, ht⟩
     · simp [Bind.bind, ReaderT.bind, hs, ht]
+      all_goals (try (cases o <;> rfl))
     · simp [Bind.bind, ReaderT.bind, Lookup.ofail, hs, ht]
 
 end
