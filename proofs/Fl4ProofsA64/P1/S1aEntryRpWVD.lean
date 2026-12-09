@@ -350,7 +350,7 @@ theorem faults.handle_fault.rpwv (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Arra
       (sched.set_thread_state.dmdT i sched.TS_INACTIVE R.blk h0 R.sym R.sys.vr ht hc.nrp)) ?_
     rintro s4 ⟨⟨h4, hB4, hX4, hS4, hSg4, -, -⟩, d4⟩
     have b4 : BK s4 := ⟨⟨Q3, R3, h4.congrX empty_congr⟩, hB4, hX4, hS4, hSg4⟩
-    have hpi : ∀ k, H i = some k → ¬ (ia ≤ i.val ∧ i.val < ie) → ∃ x ∈ OS, NamesA (capA st s x) i k := fun k hk hia => by
+    have hpi : ∀ k, H i = some k → ¬ (ia ≤ i.val ∧ i.val < ie) → ∃ x ∈ OS, NamesA (capA st s2 x) i k := fun k hk hia => by
       have e : H i = some .tcb := ht
       rw [e] at hk; cases hk
       exact R.sys.ln _ .tcb ht (LiveQ.tcb ht (Or.inl hrun)) hia
