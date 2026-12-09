@@ -10,6 +10,7 @@ the spec's `fl4SyscallFaultIP` outcome at the idle thread). The idle thread is t
 Named premises: none beyond `JBootQ1U40`'s ([P] `OpaqueWK`). No [J]/[W].
 -/
 import Fl4Proofs.P3.JBootQ1U40
+import Fl4Proofs.P3.JBootQ1Disp
 import Fl4Proofs.P3.SpecInvG4f
 import Fl4Proofs.P3.SpecInvDvP
 import Fl4Proofs.P3.SpecInvIrqStS
@@ -132,6 +133,25 @@ theorem w1h_ne : w1h ≠ JBootQ.w1 := fun h => by
   have e1 := hs.regs .faultIP
   rw [h] at e0
   exact idle_fip_ne (e0.symm.trans e1)
+
+/-! ## The two Rust runs of the user-exception entry -/
+
+theorem σ1h_jReachU40 : JReachU40 (L := wL) JBoot.warI1 wAR ipiMR w1h σ1h.machineState σ1h :=
+  ⟨jReachU36I_w1h, JBoot.warI1_ioaRel.frame rfl⟩
+
+/-- **A Rust run of the user-exception entry** at any `JReachU40` world of the witness platform (`kernel_entry_reachU45nv`,
+`NoVirt`): it returns and ends at a spec outcome of `fl4CallKernel true (userLevelFault n c)` related by `RJ`. -/
+theorem user_run_of (O : JBoot.OpaqueWK) (hFpu : Sched.FpuImplDet) (hFW : FpuWriteDet) (hCfg : KCfgFL4)
+    {s : WSt} {σ : State Unit} (hJ : JReachU40 (L := wL) JBoot.warI1 wAR ipiMR s σ.machineState σ)
+    (hct : σ.curThread ≠ σ.idleThread) (n c : U64) (hu : UserHw n c) :
+    ∃ r σ', syscall.handle_user_exception wst JBoot.warI1 s σ.machineState n c = ok r ∧
+      EvOut false (.userLevelFault n.bv c.bv) σ σ' ∧ RJ (L := wL) JBoot.warI1 wAR r.1 r.2 σ' := by
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, -⟩ := u40_w1I1 O
+  obtain ⟨Z, H, Cs, Ac, Lst, D, J, hX, hCB, hW, hI, hN, hR, hFl, hPg, hSys, hIrq, hUs, hVm, hTr, hSU⟩ :=
+    kernel_entry_reachU45nv JBoot.warI1 wAR ipiMR h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 hFpu hFW hCfg
+      noVirt_warI1 hJ
+  obtain ⟨r, hr, σ', ho, hrj, -⟩ := WP.spec_exists (hUs n c hct hu)
+  exact ⟨r, σ', hr, ho, hrj⟩
 
 end
 
