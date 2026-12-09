@@ -3264,3 +3264,5 @@ import Fl4ProofsA64.P1.S1aEntryEntA
 import Fl4ProofsA64.P1.S1aEntrySysRecvA
 import Fl4ProofsA64.P4.ConfEntryFinIdleA
 import Fl4ProofsA64.P4.ConfEntryFaultClosedA
+import Fl4ProofsA64.P4.ConfWitVgicVppiHypsA
+import Fl4ProofsA64.P4.ConfEntryVgicVppiA
