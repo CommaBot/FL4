@@ -3289,3 +3289,6 @@ import Fl4ProofsA64.P4.ConfEntryFinTcbA
 import Fl4ProofsA64.P4.ConfEntryCallA
 import Fl4ProofsA64.P1.S1aCCallV
 import Fl4ProofsA64.P1.S1aEntrySysCallA
+import Fl4ProofsA64.P1.S1aEntryFastFaultA
+import Fl4ProofsA64.P1.S1aEntryFastRRA
+import Fl4ProofsA64.P1.S1aEntryFastDecA
