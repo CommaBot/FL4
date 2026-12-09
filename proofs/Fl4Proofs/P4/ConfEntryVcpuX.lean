@@ -15,6 +15,7 @@ Named premises: [J-det] `DetEmb`; [S] `ConfStagePre`, `CommonTrigS`, `NR σ` and
 No [W], no free `∀ σ` hook. New file only (the frozen `Conf*X*`, P3 and `ConfEntry{Base,Top,Sys}X` are not edited).
 -/
 import Fl4Proofs.P4.ConfEntryTopX
+import Fl4Proofs.P4.ConfEntrySysX
 import Fl4Proofs.P3.VirtNrS3Outer
 
 open Aeneas Aeneas.Std Result
@@ -184,6 +185,83 @@ theorem conf_out_vcpu [X86HwP] (aag : PASX L) (l : L) (irq : Option Irq) (stalle
       KernOutX aag l (liftX σ₁' y₁) (liftX σ₂' y₂) :=
   fl4Conf_pair (KernOutX aag l) (out_plain_vcpu on₁ rc₁ irq stalled hs₁ hc₁ o₁) (out_plain_vcpu on₂ rc₂ irq stalled hs₂ hc₂ o₂)
     e₁ e₂ (conf_vcpuP_all aag l irq stalled hSame P)
+
+/-! ## The VM-exit entry in the S3 dispatch -/
+
+section Dispatch
+
+open fl4_core Fl4Proofs.P3 Fl4Proofs.P3.Vs Fl4Proofs.P3.Endp Fl4Proofs.P3.Ipc Fl4Proofs.P3.Sched Fl4Proofs.P3.SInvDom
+
+variable {S : Type} {st : machine.Store S} [L : P1.LawfulStore st] {A : Type} {arI : machine.Arch A}
+variable {AR : A → Fl4Spec.Cr3 → Prop} {MR : A → Fl4Spec.MachineState → Prop} {Lb : Type} [HasIoAbs Lb]
+
+/-- The premises of `conf_out_vcpu` for one exit. -/
+structure ConfVcpuPre [X86HwP] (aag : PASX Lb) (l : Lb) (irq : Option Irq) (stalled : Bool) (σ₁ σ₂ σ₁' σ₂' : State Unit)
+    (x₁ x₂ : DetExt) : Prop where
+  e₁ : DetEmb (fl4VcpuExitP irq stalled : SMonad Unit Unit) (fl4VcpuExitP irq stalled : SMonad DetExt Unit) σ₁ x₁ ((), σ₁')
+  e₂ : DetEmb (fl4VcpuExitP irq stalled : SMonad Unit Unit) (fl4VcpuExitP irq stalled : SMonad DetExt Unit) σ₂ x₂ ((), σ₂')
+  same : CommonTrigS (vcpuStageP irq stalled : SMonad DetExt Unit) (liftX σ₁ x₁) (liftX σ₂ x₂)
+  P : ∀ tr, ConfStagePre aag l (vcpuStageP irq stalled : SMonad DetExt Unit) tr (liftX σ₁ x₁) (liftX σ₂ x₂)
+
+/-- **The premises of every entry, the VM exit included** (`ConfS3Pre` for the other eight). -/
+def ConfS3PreAll [X86HwP] (aag : PASX Lb) (l : Lb) (e : S3Ev A) (σ₁ σ₂ σ₁' σ₂' : State Unit) (x₁ x₂ : DetExt) : Prop :=
+  match e with
+  | .vcpu _ v b => ConfVcpuPre aag l v b σ₁ σ₂ σ₁' σ₂' x₁ x₂
+  | e => ConfS3Pre aag l e σ₁ σ₂ σ₁' σ₂' x₁ x₂
+
+/-- **Conf for all nine entries**, from the two `S3Ev.Out` outcomes (`conf_s3_entry` plus the VM exit). -/
+theorem conf_s3_entry_all [X86HwP] (hvk : Fl4Spec.virtKind = .none) (aag : PASX Lb) (l : Lb) (e : S3Ev A)
+    {s₁ s₂ : S} {σ₁ σ₂ σ₁' σ₂' : State Unit} {x₁ x₂ : DetExt}
+    (hs₁ : VirtR7e.NR σ₁) (hs₂ : VirtR7e.NR σ₂) (hc₁ : VirtVcpuExit.CtTcb σ₁) (hc₂ : VirtVcpuExit.CtTcb σ₂)
+    (o₁ : S3Ev.Out st e s₁ σ₁ σ₁') (o₂ : S3Ev.Out st e s₂ σ₂ σ₂')
+    (hsame : ∀ ev₁ ev₂, S3EvIs e ev₁ → S3EvIs e ev₂ → ev₁ = ev₂)
+    (P : ConfS3PreAll aag l e σ₁ σ₂ σ₁' σ₂' x₁ x₂) : ConfConcl aag l σ₁' σ₂' := by
+  cases e with
+  | vcpu w v b => exact conf_out_vcpu aag l v b _ _ _ _ hs₁ hs₂ hc₁ hc₂ o₁ o₂ P.e₁ P.e₂ P.same P.P
+  | user n c => exact conf_s3_entry hvk aag l _ hs₁ hs₂ o₁ o₂ hsame P
+  | vmf ad c ft => exact conf_s3_entry hvk aag l _ hs₁ hs₂ o₁ o₂ hsame P
+  | trap v => exact conf_s3_entry hvk aag l _ hs₁ hs₂ o₁ o₂ hsame P
+  | unk n => exact conf_s3_entry hvk aag l _ hs₁ hs₂ o₁ o₂ hsame P
+  | vmEnter => exact conf_s3_entry hvk aag l _ hs₁ hs₂ o₁ o₂ hsame P
+  | irq a' w => exact conf_s3_entry hvk aag l _ hs₁ hs₂ o₁ o₂ hsame P
+  | sys n c => exact conf_s3_entry hvk aag l _ hs₁ hs₂ o₁ o₂ hsame P
+
+set_option maxHeartbeats 4000000 in
+/-- **`conf_rust` with the posts discharged by `VEAnyX.outerS3`** (its premises, verbatim, for both runs). -/
+theorem conf_outerS3_all [X86HwP] [P1.PlainStore st] (hARI : ARIface arI AR) (hAT : P0.ArchTotal arI)
+    (hVA : ZvVirtAgree arI) (hSy : ZvSyncKeep arI AR) (hCap : ∀ a', VirtSanEq.CapAgree arI a')
+    (hPI : PortInValMR arI MR) (hKDAR : MRKeepD arI AR) (hKD : MRKeepD arI MR)
+    (hnd : Fl4Spec.numDomains = 1) (hM : MachPlat arI MR) (hMK : MRKeep arI MR)
+    (hPA : PPPlatA arI AR) (hIA : IrqPlatA arI AR)
+    (hmrt : ∀ a : A, sporadic.max_release_time arI a ⦃ mrt => mrt.bv = Fl4Spec.MAX_RELEASE_TIME ⦄)
+    (hmb : ∀ a : A, sporadic.min_budget arI a ⦃ mb => mb.bv = Fl4Spec.MIN_BUDGET ⦄)
+    (hmax : Fl4Spec.maxTicksToUs = core.num.U64.MAX.bv)
+    (htu : ∀ a v, arI.ticks_to_us a v ⦃ r => r.bv = Fl4Spec.ticksToUs v.bv ⦄)
+    (hag : ∀ a, ∀ r, arI.virtualization a = ok r → r.val = Fl4Spec.virtKind.code)
+    (hfan : Fl4Spec.retypeFanOutLimit = 256#64) (hrcb : Fl4Spec.resetChunkBits = 16)
+    (hT : TimeAgree arI) (hRef : ArchRefines arI AR) (hDL : SetDlDet)
+    (hFpu : Sched.FpuImplDet) (hFW : FpuWriteDet) (hStore : P1.StoreExt st)
+    (hvk : Fl4Spec.virtKind = .none) (aag : PASX Lb) (l : Lb) (e : S3Ev A)
+    {s₁ s₂ : S} {a₁ a₂ : A} {σ₁ σ₂ : State Unit} {x₁ x₂ : DetExt}
+    (h₁ : VEAnyX (L := L) arI AR s₁ a₁ σ₁) (h₂ : VEAnyX (L := L) arI AR s₂ a₂ σ₂)
+    (hs₁ : VirtR7e.NR σ₁) (hs₂ : VirtR7e.NR σ₂)
+    (hE₁ : S3Pre (L := L) st arI AR MR e s₁ a₁ σ₁) (hE₂ : S3Pre (L := L) st arI AR MR e s₂ a₂ σ₂)
+    (hsame : ∀ ev₁ ev₂, S3EvIs e ev₁ → S3EvIs e ev₂ → ev₁ = ev₂)
+    (hP : ∀ σ₁' σ₂', S3Ev.Out st e s₁ σ₁ σ₁' → S3Ev.Out st e s₂ σ₂ σ₂' → ConfS3PreAll aag l e σ₁ σ₂ σ₁' σ₂' x₁ x₂) :
+    ∃ r₁ r₂, e.run st arI s₁ a₁ = ok r₁ ∧ e.run st arI s₂ a₂ = ok r₂ ∧ ∃ σ₁' σ₂',
+      VEAnyX (L := L) arI AR r₁.1 r₁.2 σ₁' ∧ VEAnyX (L := L) arI AR r₂.1 r₂.2 σ₂' ∧
+      S3Ev.Out st e s₁ σ₁ σ₁' ∧ S3Ev.Out st e s₂ σ₂ σ₂' ∧ ConfConcl aag l σ₁' σ₂' :=
+  by
+  obtain ⟨r₁, h₁', σ₁', o₁, v₁⟩ := outOf_spec
+    (VEAnyX.outerS3 hARI hAT hVA hSy hCap hPI hKDAR hKD hnd hM hMK hPA hIA hmrt hmb hmax htu hag hfan hrcb hT hRef hDL
+      hFpu hFW hStore h₁ e hE₁)
+  obtain ⟨r₂, h₂', σ₂', o₂, v₂⟩ := outOf_spec
+    (VEAnyX.outerS3 hARI hAT hVA hSy hCap hPI hKDAR hKD hnd hM hMK hPA hIA hmrt hmb hmax htu hag hfan hrcb hT hRef hDL
+      hFpu hFW hStore h₂ e hE₂)
+  exact ⟨r₁, r₂, h₁', h₂', σ₁', σ₂', v₁, v₂, o₁, o₂,
+    conf_s3_entry_all hvk aag l e hs₁ hs₂ h₁.ctTcb h₂.ctTcb o₁ o₂ hsame (hP σ₁' σ₂' o₁ o₂)⟩
+
+end Dispatch
 
 end
 
