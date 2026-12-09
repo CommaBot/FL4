@@ -11,7 +11,7 @@ QueueSlotTyDec's `body_in` / `resolve_in` / `lookup_op_in` walk with the invaria
 * **`SnDecC'`**: `SnDecC` without its `hNI` conjunct; **`KDec.ofSnC'`**: S1aKsbGen's `KDec.ofSnC` with `hNI` from the inner state's chain
   (`D.ch.sys.ct`) and the decode's `SysPlace` (`ty`, `src`); **`syscall.syscall.sendC.entK'`**: `sendC.entK` over `SnPreG (SnDecC')`, i.e. without `[S] hNI`.
 
-`hNIp` (Rotate's pivot, S1aCnRtVC / S1aKsbWire's `SnDecC3`) is covered by `lookup_op_ni` but not wired here. Named premises of `sendC.entK'`: [P]
+`hNIp` (Rotate's pivot, S1aCnRtVC / S1aKsbWire's `SnDecC3`) is covered by `lookup_op_ni` and wired in `S1aCnNiOfCt3` (`SnDecC3'`). Named premises of `sendC.entK'`: [P]
 `P0.ArchTotal`; [S] `SnDecC'` (the lookups' facts without `hNI`); the per-run `SnPreG` (`SnFlt` on the blocking shape, `SnRun`). No new premise.
 New file only.
 -/

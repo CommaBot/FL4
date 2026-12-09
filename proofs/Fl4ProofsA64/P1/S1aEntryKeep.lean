@@ -43,21 +43,10 @@ theorem w1_s1aChain {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (Q
       ib.val (ib.val + nc * 8192) (w1H kb ib nc).scs (w1S kb ib nc r now mt sl uw) :=
   have col := w1_column P Set.univ (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
   have R2 := w1_s1aR2Plain P Re bits n (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
-  { del := w1_delS P hA Q
-    fu := w1_frUb P
-    vcc := VcCap.bootG (w1_caps P)
-    sys := w1_sysL P
-    sym := w1_symL P
-    blk := (w1_bxi P).blk
-    hc0 := P.w0.nc0
-    ts := w1_tcbSlots P
-    hks := w1H_ksOff P
-    col := ⟨col.1.1, col.2.1, col.2.2.2.2, col.2.2.1, fun _ h => h.elim⟩
-    kc := ⟨w1_ubFr P, w1_userOffFr P, w1_frameOK P⟩
-    df := w1_devFrAl P
-    r2 := R2.1
-    sep := R2.2
-    hik := ⟨fun t ht => absurd ht (Set.notMem_empty t), fun y hy R m a e => absurd e ((w1_ptCapK P hy).2 R m a)⟩ }
+  S1aChain.ofParts (w1_delS P hA Q) (w1_frUb P) (VcCap.bootG (w1_caps P)) (w1_sysL P) (w1_symL P) (w1_bxi P).blk P.w0.nc0
+    (w1_tcbSlots P) (w1H_ksOff P) ⟨col.1.1, col.2.1, col.2.2.2.2, col.2.2.1, fun _ h => h.elim⟩
+    ⟨w1_ubFr P, w1_userOffFr P, w1_frameOK P⟩ (w1_devFrAl P) R2.1 R2.2
+    ⟨fun t ht => absurd ht (Set.notMem_empty t), fun y hy R m a e => absurd e ((w1_ptCapK P hy).2 R m a)⟩
 
 end
 
