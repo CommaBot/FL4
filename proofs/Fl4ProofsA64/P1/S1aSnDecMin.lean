@@ -9,12 +9,12 @@ P1 (aarch64, A64-P1 Wave-23 slot 3, part 1): **the entry prefix keeps the invoke
 * **`SnDecMin G`** (the minimal decode premise over a label gate), `SnDecC'.toMin` / `SnDecC3'.toMin` (it is weaker), `SnDecMin.toC'` / `.toC3'` (it implies them
   at a chain state), and the entry siblings **`sendC.entM`**, **`sendC3.entM`**, **`callC3.entM`**.
 * What `SnDecMin` still carries (no chain source): `DecRest` = `csc/hcsc/run/act/cb/nvm` (no chain field states the current thread's run state), `rv` [J],
-  `cap`/`extra` (`CapOK`: an SC cap's `scTcbA p ≠ idleW` and the write-stability of `extra` have no chain fact), and `PlaceRest` = `ext/src/slotw` (the
-  lookup's landing in `OS`). `SysPlace.ty` is NOT derivable from `DelIn.ty` (`Ty` is an opaque chain parameter, `VsTy ∧ S2Ty` at the entries) but is carried from `Pz`.
+  `cap`/`extra` (`CapOK`: an SC cap's `scTcbA p ≠ idleW` and the write-stability of `extra` have no chain fact), (`SysPlace.{src,slotw,ext}` are now theorems: `SysPlace.ofLookups` from the lookup equations, `Pz.ty`, `D.ch.sys`, `D.ch.ts` and `DecRest.cb.mem`). `SysPlace.ty` is NOT derivable from `DelIn.ty` (`Ty` is an opaque chain parameter, `VsTy ∧ S2Ty` at the entries) but is carried from `Pz`.
 
 Named premises: [P] `P0.ArchTotal` only. No new premise. New file only.
 -/
 import Fl4ProofsA64.P1.S1aCnNiOfCt3
+import Fl4ProofsA64.P1.S1aSysPlaceLk
 
 open Aeneas Aeneas.Std Result
 
@@ -75,40 +75,33 @@ structure DecRest (T : Set U64) (Rp Scs Nt : Set U64) (H : Heap) (Ac : Set U64) 
   rv : RunVcpuInv st T s
   nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM
 
-/-- **`SysPlace`'s lookup-dependent fields** (the rest is `Pz` carried over the prefix). -/
-structure PlaceRest (H : Heap) (OS : Set U64) (s : S) (extra : Aeneas.Std.Array obj.Slot 3#usize) (slot : U64) : Prop where
-  ext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ OS
-  src : slot ∈ OS
-  slotw : CapSlotW H.tcbs H.omega H.frame slot
-
 variable (st) in
-/-- **The minimal decode premise** over a label gate `G` (module docstring): the gate, `DecRest` and `PlaceRest`. -/
-def SnDecMin (G : capability.Cap → U64 → Prop) (H : Heap) (OS Ac : Set U64) (s : S) (cptr : U64) : Prop :=
+/-- **The minimal decode premise** over a label gate `G` (module docstring): the gate and `DecRest`. -/
+def SnDecMin (G : capability.Cap → U64 → Prop) (H : Heap) (Ac : Set U64) (s : S) (cptr : U64) : Prop :=
   ∀ r1 cap buf info e, cspace.lookup_slot st s (L.curW s) cptr = ok (core.result.Result.Ok r1) →
       obj.Slot.cap st r1.slot s = ok cap → msg.msg_info st s (L.curW s) = ok info →
       msg.lookup_ipc_buffer st s false (L.curW s) = ok buf →
       ipc.lookup_extra_caps st s (L.curW s) buf info = ok (core.result.Result.Ok e) →
       G cap info.label ∧
-        DecRest st H.tcbs H.replies H.scs H.ntfns H Ac s cap e ∧ PlaceRest H OS s e r1.slot
+        DecRest st H.tcbs H.replies H.scs H.ntfns H Ac s cap e
 
 /-- **`SnDecC'` is stronger than `SnDecMin SnArmC`** (the weakening direction). -/
-theorem SnDecC'.toMin {U : Set U64} {s : S} {cptr : U64} (h : SnDecC' st H Cs OS U Ac s cptr) : SnDecMin st SnArmC H OS Ac s cptr := by
+theorem SnDecC'.toMin {U : Set U64} {s : S} {cptr : U64} (h : SnDecC' st H Cs OS U Ac s cptr) : SnDecMin st SnArmC H Ac s cptr := by
   intro r1 cap buf info e er ec ei eb ee
-  obtain ⟨g, d, p⟩ := h r1 cap buf info e er ec ei eb ee
+  obtain ⟨g, d, -⟩ := h r1 cap buf info e er ec ei eb ee
   exact ⟨g, { csc := d.csc, cap := d.cap, extra := d.extra, run := d.run, act := d.act, hcsc := d.hcsc,
-              cb := d.cb, rv := d.rv, nvm := d.nvm }, { ext := p.ext, src := p.src, slotw := p.slotw }⟩
+              cb := d.cb, rv := d.rv, nvm := d.nvm }⟩
 
 /-- **`SnDecMin SnArmC` gives `SnDecC'`** at a chain state with the carried `SysPlace` and `UserOK`. -/
 theorem SnDecMin.toC' {s : S} {cptr : U64}
     (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
     (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (hU : UserOK st H.tcbs Cs H.omega H U s)
-    (h : SnDecMin st SnArmC H OS Ac s cptr) : SnDecC' st H Cs OS U Ac s cptr := by
+    (h : SnDecMin st SnArmC H Ac s cptr) : SnDecC' st H Cs OS U Ac s cptr := by
   intro r1 cap buf info e er ec ei eb ee
-  obtain ⟨g, d, p⟩ := h r1 cap buf info e er ec ei eb ee
+  obtain ⟨g, d⟩ := h r1 cap buf info e er ec ei eb ee
   exact ⟨g, { bxi := BlkOK.bxi D.ch.blk, csc := d.csc, cap := d.cap, extra := d.extra, run := d.run, act := d.act,
               hcsc := d.hcsc, cb := d.cb, user := hU, rv := d.rv, nvm := d.nvm },
-    { heap := Pz.heap, os := Pz.os, win := Pz.win, ty := Pz.ty, core0 := Pz.core0, ext := p.ext, src := p.src, slotw := p.slotw,
-      wu := Pz.wu }⟩
+    SysPlace.ofLookups Pz Pz.ty D.ch.sys D.ch.ts d.cb.mem er ee⟩
 
 set_option maxHeartbeats 2000000 in
 /-- **The `Send` / `NBSend` arms over a CNode cap with the minimal decode premise** (`sendC.entK'` over `SnDecMin SnArmC`). -/
@@ -116,7 +109,7 @@ theorem syscall.syscall.sendC.entM (hA : P0.ArchTotal ar) {s : S} (a : A) {numbe
     (hnum : (number = fl4_abi.syscall.SysSend ∧ blk = true) ∨ (number = fl4_abi.syscall.SysNBSend ∧ blk = false))
     (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
     (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
-    (hpre : SnPreG st ar (fun s c => SnDecMin st SnArmC H OS Ac s c) H Cs OS Ac extra slot blk s a)
+    (hpre : SnPreG st ar (fun s c => SnDecMin st SnArmC H Ac s c) H Cs OS Ac extra slot blk s a)
     (hU : UserOK st H.tcbs Cs H.omega H U s) :
     syscall.syscall st ar s a number false ⦃ _ s' _ => S1aStepEnt st H Cs OS U ia ie s' ⦄ :=
   syscall.syscall.sendC.entK' hA a hnum D Pz
@@ -126,23 +119,22 @@ theorem syscall.syscall.sendC.entM (hA : P0.ArchTotal ar) {s : S} (a : A) {numbe
 
 /-- **`SnDecC3'` is stronger than `SnDecMin SnArmC3`.** -/
 theorem SnDecC3'.toMin {U : Set U64} {s : S} {cptr : U64} (h : SnDecC3' st H Cs OS U Ac s cptr) :
-    SnDecMin st SnArmC3 H OS Ac s cptr := by
+    SnDecMin st SnArmC3 H Ac s cptr := by
   intro r1 cap buf info e er ec ei eb ee
-  obtain ⟨g, d, p⟩ := h r1 cap buf info e er ec ei eb ee
+  obtain ⟨g, d, -⟩ := h r1 cap buf info e er ec ei eb ee
   exact ⟨g, { csc := d.csc, cap := d.cap, extra := d.extra, run := d.run, act := d.act, hcsc := d.hcsc,
-              cb := d.cb, rv := d.rv, nvm := d.nvm }, { ext := p.ext, src := p.src, slotw := p.slotw }⟩
+              cb := d.cb, rv := d.rv, nvm := d.nvm }⟩
 
 /-- **`SnDecMin SnArmC3` gives `SnDecC3'`** at a chain state with the carried `SysPlace` and `UserOK`. -/
 theorem SnDecMin.toC3' {s : S} {cptr : U64}
     (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
     (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (hU : UserOK st H.tcbs Cs H.omega H U s)
-    (h : SnDecMin st SnArmC3 H OS Ac s cptr) : SnDecC3' st H Cs OS U Ac s cptr := by
+    (h : SnDecMin st SnArmC3 H Ac s cptr) : SnDecC3' st H Cs OS U Ac s cptr := by
   intro r1 cap buf info e er ec ei eb ee
-  obtain ⟨g, d, p⟩ := h r1 cap buf info e er ec ei eb ee
+  obtain ⟨g, d⟩ := h r1 cap buf info e er ec ei eb ee
   exact ⟨g, { bxi := BlkOK.bxi D.ch.blk, csc := d.csc, cap := d.cap, extra := d.extra, run := d.run, act := d.act,
               hcsc := d.hcsc, cb := d.cb, user := hU, rv := d.rv, nvm := d.nvm },
-    { heap := Pz.heap, os := Pz.os, win := Pz.win, ty := Pz.ty, core0 := Pz.core0, ext := p.ext, src := p.src, slotw := p.slotw,
-      wu := Pz.wu }⟩
+    SysPlace.ofLookups Pz Pz.ty D.ch.sys D.ch.ts d.cb.mem er ee⟩
 
 set_option maxHeartbeats 2000000 in
 /-- **The `Send` / `NBSend` arms over the C3 arms with the minimal decode premise** (`sendC3.entK'` over `SnDecMin SnArmC3`). -/
@@ -150,7 +142,7 @@ theorem syscall.syscall.sendC3.entM (hA : P0.ArchTotal ar) {s : S} (a : A) {numb
     (hnum : (number = fl4_abi.syscall.SysSend ∧ blk = true) ∨ (number = fl4_abi.syscall.SysNBSend ∧ blk = false))
     (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
     (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
-    (hpre : SnPreG st ar (fun s c => SnDecMin st SnArmC3 H OS Ac s c) H Cs OS Ac extra slot blk s a)
+    (hpre : SnPreG st ar (fun s c => SnDecMin st SnArmC3 H Ac s c) H Cs OS Ac extra slot blk s a)
     (hU : UserOK st H.tcbs Cs H.omega H U s) :
     syscall.syscall st ar s a number false ⦃ _ s' _ => S1aStepEnt st H Cs OS U ia ie s' ⦄ :=
   syscall.syscall.sendC3.entK' hA a hnum D Pz
@@ -163,7 +155,7 @@ set_option maxHeartbeats 2000000 in
 theorem syscall.syscall.callC3.entM (hA : P0.ArchTotal ar) {s : S} (a : A)
     (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
     (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
-    (hpre : CaPreG st ar (fun s c => SnDecMin st SnArmC3 H OS Ac s c) H Cs OS Ac extra slot s a)
+    (hpre : CaPreG st ar (fun s c => SnDecMin st SnArmC3 H Ac s c) H Cs OS Ac extra slot s a)
     (hU : UserOK st H.tcbs Cs H.omega H U s) :
     syscall.syscall st ar s a fl4_abi.syscall.SysCall false ⦃ _ s' _ => S1aStepEnt st H Cs OS U ia ie s' ⦄ :=
   syscall.syscall.callC3.entK' hA a D Pz
