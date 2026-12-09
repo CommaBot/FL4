@@ -6,7 +6,7 @@ P1 (aarch64, A64-P1 entry composition, Wave 13 slot 1, stage 1b): **`syscall.sys
   (the `RpWV.dmd` step of `handle_vcpu_fault`).
 * `syscall.syscall.recv.chainD`: `FAULT_IP := NEXT_IP - 4`, the `TRAP_SYSCALLS` flag clear, `budget_ok.chainD`, `handle_recv.chainD` (S1aEntryRpWVF),
   `finish.chain`; `.chain` / `.ent` as `S1aEntryTop`.
-Not here: `Yield` (`handle_yield.rpw` ends in `RpPost`, which lacks the `VKeep` that `DelIn` needs) and `ReplyRecv` (no chain-level `handle_invocation` / `after_invocation`).
+Not here: `Yield` (S1aEntrySysYieldA) and `ReplyRecv` (no chain-level `handle_invocation` / `after_invocation`).
 Named premises: [P] `P0.ArchTotal`; per-run, nested `⦃ ⦄` facts about the states this very run reaches (as `S1aEntryRpWVH`); `.ent` additionally
 [S] the run keeps `ksb`. No new [S] / [J] / [W]; no free `∀ σ` hook. New file only.
 -/
