@@ -170,6 +170,7 @@ theorem ept_fl4InvokeTcb (i : TcbInvocation) (h : ept_TcbOk i) : PresE NeR (fl4I
 
 /-! ## SchedContext and SchedControl invocations -/
 
+instance (p : ObjRef) : PI NeR (headInsufficientLoop (Z := Unit) p) := ⟨by unfold headInsufficientLoop; pi⟩
 instance (sc : ObjRef) (u : Time) : PI NeR (handleOverrun (Z := Unit) sc u) := ⟨by unfold handleOverrun; pi⟩
 instance (sc : ObjRef) (m : Nat) (b p : Ticks) : PI NeR (refillNew (Z := Unit) sc m b p) :=
   ⟨by unfold refillNew; pi⟩
