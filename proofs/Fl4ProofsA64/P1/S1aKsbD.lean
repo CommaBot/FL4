@@ -55,8 +55,12 @@ theorem S1aChainD.ofRpWVK {s0 s : S} (D : CD Ub s0) (W : RpWV st H Cs OS Vc ia i
     KD Ub s0 s :=
   S1aKD.mk (D.ofRpWV W hirq) W.1.ksb
 
+/-- **`RpPI`'s kernel-base fact** (the `ksb` field of its `RpPost`). -/
+theorem RpPI.ksb {s0 s : S} (P : RpPI st H Cs OS Vc ia ie Ac s0 s) : L.ksb s = L.ksb s0 :=
+  P.1.2.2.2.2.1.1.1
+
 theorem S1aChainD.ofRpPIK {s0 s : S} (D : CD Ub s0) (P : RpPI st H Cs OS Vc ia ie Ac s0 s) : KD Ub s0 s :=
-  S1aKD.mk (D.ofRpPI P) P.1.2.2.2.2.1.1.1
+  S1aKD.mk (D.ofRpPI P) P.ksb
 
 theorem S1aChainD.ofArmNK {s q : S} (D : CD Ub s) (P : ArmNPost st H Cs OS Vc ia ie Ac s q) : KD Ub s q :=
   S1aKD.mk (D.ofArmN P) P.2.2.2.1.1.1

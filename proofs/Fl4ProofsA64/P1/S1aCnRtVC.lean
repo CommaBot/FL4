@@ -23,7 +23,7 @@ def SnArmC3 (cap : capability.Cap) (lbl : U64) : Prop :=
   SnArmE cap lbl ∨ ∃ p r g b, cap = .CNode p r g b ∧ (lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨ lbl = fl4_abi.label.CNodeMove ∨ lbl = fl4_abi.label.CNodeMutate ∨ lbl = fl4_abi.label.CNodeRotate)
 
 variable (st) in
-/-- **The lookups' facts of the invoked cap** (S1aCSendEV's `SnDecE` over `SnArmC3`; [S] the CNode target lookup meets no IRQ-node slot). -/
+/-- **The lookups' facts of the invoked cap** (S1aCSendEV's `SnDecE` over `SnArmC3`; [S] `hNI`: the CNode target lookup meets no IRQ-node slot; [S] `hNIp` (second conjunct, `CNodeRotate` only): the pivot-slot lookup of each non-null extra cap meets none). -/
 def SnDecC3 (H : Heap) (Cs OS U Ac : Set U64) (s : S) (cptr : U64) : Prop :=
   ∀ r1 cap buf info e, cspace.lookup_slot st s (L.curW s) cptr = ok (core.result.Result.Ok r1) →
       obj.Slot.cap st r1.slot s = ok cap → msg.msg_info st s (L.curW s) = ok info →
