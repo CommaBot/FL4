@@ -8,6 +8,7 @@ fault-IP write of the entry keep the retype gate (`epk_Gate`) and the current th
 Named premises: none (the gate is S5's `epw_witSA_mr0` form). New module.
 -/
 import Fl4ProofsA64.P3.ExtPresKrnA
+import Fl4ProofsA64.P3.ExtPresDecArchA
 import Fl4ProofsA64.P3.ExtPresWit2A
 open Aeneas Aeneas.Std Result
 
@@ -327,6 +328,31 @@ theorem epf_callKernel_ne (limit : Nat) (timer : State Unit → Fl4TimerView) (r
     (epk_event_syscall rep call
       (epk_syscall_ne rep call (epf_hInv rep hD) (fun r σ' _ hG' y hy => epf_getCapReg r hG' hy))) hN hG hx
 
+/-- **The decode carry holds**: `epda_fl4DecodeInv` (`ExtPresDecArchA`) is `epk_DecCarry`. -/
+theorem epf_decCarry : epk_DecCarry := by
+  intro calling firstPhase label args cptr slot cap extracaps buffer σ hN hT hc hx hS x hxm
+  obtain ⟨hn, hp⟩ := epda_fl4DecodeInv σ hN calling firstPhase label args cptr slot cap extracaps buffer hT hc hx hS x hxm
+  refine ⟨hn, fun inv hi => ?_⟩
+  have h := hp inv hi
+  cases inv with
+  | invokeArchObject i => exact ⟨trivial, fun j hj => by cases hj; exact h⟩
+  | _ => exact ⟨by simpa [epk_PerfOk, epda_PerfOkAt] using h, fun j hj => by cases hj⟩
+
+/-- **Closed**: the entry `kOpA (.syscall ..) >>= fl4Finish` keeps `NE` from `NE σ` and the retype gate alone. -/
+theorem epf_entry_closed (n : I64) (rep : Bool) (call : Syscall) (limit : Nat) (view : State Unit → Fl4TimerView)
+    {σ : State Unit} (hN : NE σ) (hG : epk_Gate σ) {x : Unit × State Unit}
+    (hx : x ∈ ((kOpA (.syscall n rep call) >>= fun _ => fl4Finish (Z := Unit) limit view) σ).1) : NE x.2 :=
+  epf_entry_ne n rep call limit view epf_decCarry hN hG hx
+
+/-- **Closed**: `fl4CallKernel` on any event keeps `NE` from `NE σ` and the retype gate alone. -/
+theorem epf_callKernel_closed (limit : Nat) (timer : State Unit → Fl4TimerView) (rep : Bool) (ev : Event)
+    {σ : State Unit} (hN : NE σ) (hG : epk_Gate σ) {x : Unit × State Unit}
+    (hx : x ∈ (fl4CallKernel (Z := Unit) limit timer rep ev σ).1) : NE x.2 := by
+  by_cases h : ∃ c, ev = .syscallEvent c
+  · obtain ⟨c, rfl⟩ := h
+    exact epf_callKernel_ne limit timer rep c epf_decCarry hN hG hx
+  · exact epk_callKernel_other limit timer rep ev (fun c hc => h ⟨c, hc⟩) σ x hx hN
+
 end
 
 end Fl4ProofsA64.P3.Sched
@@ -360,6 +386,14 @@ theorem epf_entry_nonvacuous (O : Wit2.OpaqueWA) (hI : ∀ n, Fl4SpecA64.irqOrac
   obtain ⟨r, mt, sl, uw, a, number, rep, call, view, hN, τ, hτ⟩ := epw_entry_nonempty O hI
   exact ⟨mt, sl, uw, number, rep, call, view, hN, epf_witSA_gate, τ, hτ,
     epf_entry_ne number rep call kLimitA view hD hN epf_witSA_gate hτ⟩
+
+/-- **Closed non-vacuity** (W-a, W-b): no remaining hypothesis. -/
+theorem epf_entry_nonvacuous_closed (O : Wit2.OpaqueWA) (hI : ∀ n, Fl4SpecA64.irqOracle n = Fl4SpecA64.irqVGICMaintenance) :
+    ∃ (mt sl : U64) (uw : U64 → U64) (number : I64) (rep : Bool) (call : Syscall) (view : State Unit → Fl4TimerView),
+      NE (witSA wNow mt sl uw) ∧ epk_Gate (witSA wNow mt sl uw) ∧
+        ∃ τ, ((), τ) ∈ ((kOpA (.syscall number rep call) >>= fun _ => fl4Finish kLimitA view)
+          (witSA wNow mt sl uw)).1 ∧ NE τ :=
+  epf_entry_nonvacuous O hI epf_decCarry
 
 end
 
