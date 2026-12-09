@@ -9,6 +9,7 @@ of the structure; nothing about them is assumed beyond `DelIn`'s own fields):
 * **`S1aChain.ofSW`**, **`S1aChainD`** (`S1aChain ∧ DelIn`), **`S1aChainD.ofSW`**.
 * **`sched.schedule.chainD`**, **`sched.activate_thread.chainD`**, **`sched.switch_to_thread.chainD`**.
 Named premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv` (`schedule`), and `switch_to_thread`'s per-state facts, as in the stage theorems. No new [J]/[W]/`Ty`.
+Wave 21 (rule R): also hosts `vcpu.check.swCK` and `syscall.finish.chainK` (the kernel-base-keeping twins, moved from `S1aKsbFin`); `swC` / `finish.chain` are their one-line corollaries.
 -/
 import Fl4ProofsA64.P1.S1aEntryChain
 import Fl4ProofsA64.P1.S1aCFinish
@@ -152,10 +153,16 @@ theorem vcpu.check.swCK (hA : P0.ArchTotal ar) {s0 s : S} (a : A)
     have fB : WritesIn st s x (RunB st H Cs Vc OS s s) := f.mono fun _ hb => Or.inl hb
     have dm : DMU st H Cs Vc OS s (L.curW s) 0#u64 s x :=
       DMU.ofTc h h0 R.sym R.sys.vr f d.lv d.ep (by rw [hvm]; simp [sched.TS_RUNNING_VM, sched.TS_BLOCKED_ON_REPLY])
-    have d0 : DMU st H Cs Vc OS s 0#u64 0#u64 s x := ⟨dm.w, fun z hp _ hl => by
-      by_cases hz : z = L.curW s
-      · subst hz; exact Or.inl ⟨hct, Or.inl (by rw [hvm]; simp [sched.TS_RUNNING_VM, sched.TS_INACTIVE])⟩
-      · exact dm.lv z hz hp hl, dm.idle, dm.isc, dm.vr, dm.sym⟩
+    have d0 : DMU st H Cs Vc OS s 0#u64 0#u64 s x := {
+      w := dm.w
+      lv := fun z hp _ hl => by
+        by_cases hz : z = L.curW s
+        · subst hz; exact Or.inl ⟨hct, Or.inl (by rw [hvm]; simp [sched.TS_RUNNING_VM, sched.TS_INACTIVE])⟩
+        · exact dm.lv z hz hp hl
+      idle := dm.idle
+      isc := dm.isc
+      vr := dm.vr
+      sym := dm.sym }
     have hp0 : ∀ k, H 0#u64 = some k → ∃ y ∈ OS, NamesA (capA st s y) 0#u64 k := fun k hk => by
       rw [h0] at hk; cases hk
     obtain ⟨S', Y'⟩ := SysL.dfMDU I.del.heap I.del.os I.del.vc (fun b hb => (hvx.w hb).2.1) h I.del.sca hp0 hp0

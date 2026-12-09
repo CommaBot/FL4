@@ -7,7 +7,8 @@ P1 (aarch64, A64-P1 entry composition, Wave 15 slot 4): **`handle_unknown_syscal
 * `syscall.name_thread_loop.chainD`: the eight-word loop (`loop.spec_decr_nat`, invariant the chain state with a shrinking `Ub`);
 * `syscall.debug_name_thread.chainD`, `syscall.debug_syscall.chainNT`, `syscall.handle_unknown_syscall.chainN`.
 Named premises: [P] `P0.ArchTotal`; per-run nested `⦃ ⦄` fact `UnkPreN` (the thread cap the current thread invokes names a TCB in `H.tcbs`; nothing about other states). No new [J]/[W]/[S]; no free `∀ σ` hook.
-New file only; `S1aEntrySysUnkA` is untouched.
+New file only (before Wave 21).
+Wave 21 (rule R): also hosts the K twins moved from `S1aKsbUnkB` (`fldWr.chainDK`, `name_thread_loop.chainDK`, `debug_name_thread.chainDK`, `debug_syscall.chainNTK`, `handle_unknown_syscall.chainNK`); the `.chainD` / `.chainNT` / `.chainN` are corollaries.
 -/
 import Fl4ProofsA64.P1.S1aEntrySysUnkA
 

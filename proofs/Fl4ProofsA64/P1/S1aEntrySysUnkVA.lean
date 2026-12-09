@@ -7,6 +7,7 @@ No `Vcpu` write, so no new walk bundle.
 Named premises: [P] `P0.ArchTotal`; per-run nested `⦃ ⦄` facts about the states this run reaches (`UnkPreV`: the budget fact with `RunVcpuInv`, and the fault facts
 of `unknown_syscall_fault.chain`). Not built as a witness (the same open item as `UnkPre`). No new [J]/[W]/[S]; no free `∀ σ` hook.
 New file only; `S1aEntrySysUnkA` is untouched.
+Wave 21 (rule R): also hosts `handle_unknown_syscall.chainVK` (moved from `S1aKsbUnkB`); `chainV` is its corollary.
 -/
 import Fl4ProofsA64.P1.S1aEntrySysUnkA
 

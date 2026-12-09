@@ -221,10 +221,16 @@ theorem eek_completeRun_chainDK (hA : P0.ArchTotal ar) {s : S} (a : A) (stop m1 
     have f : WritesIn st s x (RunW st H Cs Vc OS s s) := d.w.mono fun b hb => rnn_runW hUF hct hb
     have dm : DMU st H Cs Vc OS s (L.curW s) 0#u64 s x :=
       DMU.ofTc h h0 Y B.vr f d.lv d.ep (by rw [hvm]; simp [sched.TS_RUNNING_VM, sched.TS_BLOCKED_ON_REPLY])
-    have d0 : DMU st H Cs Vc OS s 0#u64 0#u64 s x := ⟨dm.w, fun z hp _ hl => by
-      by_cases hz : z = L.curW s
-      · subst hz; exact Or.inl ⟨hct, Or.inl (by rw [hvm]; simp [sched.TS_RUNNING_VM, sched.TS_INACTIVE])⟩
-      · exact dm.lv z hz hp hl, dm.idle, dm.isc, dm.vr, dm.sym⟩
+    have d0 : DMU st H Cs Vc OS s 0#u64 0#u64 s x := {
+      w := dm.w
+      lv := fun z hp _ hl => by
+        by_cases hz : z = L.curW s
+        · subst hz; exact Or.inl ⟨hct, Or.inl (by rw [hvm]; simp [sched.TS_RUNNING_VM, sched.TS_INACTIVE])⟩
+        · exact dm.lv z hz hp hl
+      idle := dm.idle
+      isc := dm.isc
+      vr := dm.vr
+      sym := dm.sym }
     have hp0 : ∀ k, H 0#u64 = some k → ∃ y ∈ OS, NamesA (capA st s y) 0#u64 k := fun k hk => by
       rw [h0] at hk; cases hk
     have hS' := SysL.dfMDU I.del.heap I.del.os I.del.vc (fun b hb => (I.vty.w hb).2.1) h I.del.sca hp0 hp0 B d0

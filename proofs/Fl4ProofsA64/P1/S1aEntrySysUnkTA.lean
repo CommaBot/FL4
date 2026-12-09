@@ -6,6 +6,7 @@ and `syscall.syscall.unkTotal.chain` / `.ent` are `unk.chain` / `unk.ent` withou
 Named premises: [P] `P0.ArchTotal`; per-run nested `⦃ ⦄` facts about the states this run reaches (`UnkPre2`: `UnkPre` off the two numbers, `UnkPreN` on `SysDebugNameThread`, `UnkPreV` on
 `SysVMEnter`; no witness is built for them, as for `UnkPre`); `.ent` additionally [S] the run keeps `ksb`. No new [J]/[W]; no free `∀ σ` hook.
 New file only.
+Wave 21 (rule R): also hosts `handle_unknown_syscall.totalK` (moved from `S1aKsbUnkB`); `total` and `unkTotal.chain` (through `unkGen.chainK`) are corollaries.
 -/
 import Fl4ProofsA64.P1.S1aEntrySysUnkVA
 import Fl4ProofsA64.P1.S1aEntrySysUnkNA

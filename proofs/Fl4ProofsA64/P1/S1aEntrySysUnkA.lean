@@ -13,6 +13,7 @@ bundle and are not covered here. `dispatch_syscall`'s final `ok (s, a)` is unrea
 call numbers (`syscall.dispatch_fallback_dead`).
 Named premises: [P] `P0.ArchTotal`; per-run nested `⦃ ⦄` facts about the states this run reaches (`UnkPre`); `.ent` additionally [S] the run keeps `ksb`. No new [J]/[W]; no free `∀ σ` hook.
 New file only.
+Wave 21 (rule R): also hosts `curreg_set.chainDK`, `debug_syscall.chainDK`, `unknown_syscall_fault.chainK`, `handle_unknown_syscall.chainK`, `unkGen.chainK` (moved from `S1aKsbUnkA`); `debug_syscall.chainD`, `handle_unknown_syscall.chain`, `syscall.unk.chain` are their corollaries. Imports `S1aKsbD` (no cycle).
 -/
 import Fl4ProofsA64.P1.S1aEntrySysYieldA
 import Fl4ProofsA64.P1.S1aEntryRpWVG
