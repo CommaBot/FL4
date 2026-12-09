@@ -311,6 +311,68 @@ theorem Rlt.updSc (p : ObjRef) (f : SchedContext → SchedContext) : Rlt (update
   exact cewx2_R_set hR (fun tc h => by cases h)
 
 
+theorem cewx2_threadGet_mem {s : State Z} {f : Tcb → α} {p : ObjRef} {x : α × State Z} (hx : x ∈ (threadGet f p s).1) :
+    ∃ tc, s.kheap p = some (.tcb tc) ∧ x = (f tc, s) := by
+  unfold threadGet at hx
+  obtain ⟨y, hy, hx⟩ := hx
+  cases hk : s.kheap p with
+  | none => simp [NonDet.getsThe, NonDet.assertOpt, NonDet.fail, getTcb, readObject, hk] at hy
+  | some o =>
+    cases o with
+    | tcb tc =>
+      simp [NonDet.getsThe, NonDet.assertOpt, NonDet.pure, getTcb, readObject, hk] at hy
+      subst hy
+      have : x = (f tc, s) := by simpa [Pure.pure, NonDet.pure] using hx
+      exact ⟨tc, rfl, this⟩
+    | _ => simp [NonDet.getsThe, NonDet.assertOpt, NonDet.fail, getTcb, readObject, hk] at hy
+
+/-- A thread read of a register-independent field. -/
+theorem Rlt.threadGet (f : Tcb → α) (hf : ∀ tc a, f { tc with tcbArch := a } = f tc) (p : ObjRef) :
+    Rlt (threadGet f p : SMonad Z α) := by
+  rintro s t hR - x hx y hy
+  obtain ⟨tc, hk, hx2⟩ := cewx2_threadGet_mem hx
+  obtain ⟨tc', hk', hy2⟩ := cewx2_threadGet_mem hy
+  obtain ⟨tc'', ht, he⟩ := cewx2_kh_tcb hR hk
+  rw [hk'] at ht
+  have e := KernelObject.tcb.inj (Option.some.inj ht)
+  subst e hx2 hy2
+  refine ⟨?_, hR, trivial⟩
+  show f tc = f tc'
+  rw [← he]; exact hf tc' _
+
+theorem Rlt.maybeM {f : α → SMonad Z Unit} (hf : ∀ a, Rlt (f a)) (o : Option α) : Rlt (NonDet.maybeM f o) := by
+  cases o with
+  | none => exact Rlt.pure' ()
+  | some a => exact hf a
+
+theorem cewx2_dmo_mem {s : State Z} {mop : MachineMonad α} {x : α × State Z} (hx : x ∈ (doMachineOp mop s).1) :
+    ∃ ms', (x.1, ms') ∈ (mop s.machineState).1 ∧ x.2 = { s with machineState := ms' } := by
+  obtain ⟨y1, hy1, hx⟩ := hx
+  obtain rfl := Set.mem_singleton_iff.1 hy1
+  obtain ⟨⟨⟨r, ms'⟩, s2⟩, hy2, hx⟩ := hx
+  obtain ⟨hm, rfl⟩ := hy2
+  obtain ⟨y3, hy3, hx⟩ := hx
+  obtain rfl := Set.mem_singleton_iff.1 hy3
+  obtain rfl := Set.mem_singleton_iff.1 hx
+  exact ⟨ms', hm, rfl⟩
+
+/-- A machine operation that changes only `machineStateRest` (and returns `()`). -/
+theorem Rlt.dmoRest (mop : MachineMonad Unit)
+    (h : ∀ ms (x : Unit × MachineState), x ∈ (mop ms).1 → ∃ r, x.2 = { ms with machineStateRest := r }) :
+    Rlt (doMachineOp mop : SMonad Z Unit) := by
+  rintro s t hR - x hx y hy
+  obtain ⟨ms1, hm1, hx2⟩ := cewx2_dmo_mem hx
+  obtain ⟨ms2, hm2, hy2⟩ := cewx2_dmo_mem hy
+  obtain ⟨a, r, rfl⟩ := hR
+  obtain ⟨r1, e1⟩ := h _ _ hm1
+  obtain ⟨r2, e2⟩ := h _ _ hm2
+  refine ⟨Subsingleton.elim _ _, ⟨a, r2, ?_⟩, trivial⟩
+  rw [hy2, hx2]
+  simp only [] at e1 e2
+  subst e1 e2
+  simp [cewx2_Ψ]
+
+
 /-! ## Leaf rules and the `rlt` / `rinv` tactics -/
 
 theorem Rlt.getsThe_r (m : RMonad Z α) (h : Rinv m) : Rlt (NonDet.getsThe m : SMonad Z α) := Rlt.getsThe' m h
