@@ -161,6 +161,48 @@ theorem σ1D_noIo : (∀ sl f l o, capsOfState σ1D sl ≠ some (.archObjectCap 
   ⟨fun sl f l o h => (by rcases σ1_capsOfState h with e | e | e | e <;> cases e),
    fun sl h => (by rcases σ1_capsOfState h with e | e | e | e <;> cases e)⟩
 
+/-! ## The initial relation under the all-hidden policy -/
+
+theorem aagH_distinct : aagH.DomainsDistinct := fun _ => ⟨ExL.hi, rfl⟩
+
+theorem aagH_wfNI : PolicyWfNI aagH := by
+  refine ⟨fun l _ => ?_, aagH_distinct, fun a b hab hne => absurd (show a = b from hab) hne⟩
+  unfold PAS.PolicyWf
+  repeat' apply And.intro
+  all_goals intros
+  all_goals simp_all [aagH, xwp_gD]
+
+theorem σ1D_statesH (P : ExL → Prop) (hP : ∀ l, P l → l = ExL.lo) : StatesEquivForLabelsX aagH P σ1D σ1hD :=
+  { kheap := fun p hp => by have := hP _ hp; simp [aagH] at this, machine := ⟨fun _ _ => rfl, fun _ _ => rfl⟩,
+    cdt := fun _ _ => rfl, cdtList := fun _ _ => rfl, isOriginal := fun _ _ => rfl, irqStates := fun _ _ => rfl,
+    irqNode := fun _ _ => rfl, x64Irq := fun _ _ => rfl, irqMasks := rfl, ioPorts := fun _ _ => rfl, readyQueues := fun _ _ => rfl,
+    asids := fun a _ _ => ⟨rfl, fun p _ => ⟨by rw [σ1D_pool p], fun q q' h h' => by
+      rw [σ1D_pool p, h'] at h; exact (congrArg (fun q => q (asidLowBitsOf a)) (Option.some.inj h)).symm⟩⟩,
+    releaseQueue := rfl, fpu := fun _ _ => rfl }
+
+theorem σ1D_readsH : ReadsEquivX aagH σ1D σ1hD :=
+  { states := fun d hd => σ1D_statesH _ (fun l e => by subst e; exact xwp_reads_lo hd), curThread := rfl, curDomain := rfl,
+    schedulerAction := rfl, irqState := rfl, curTime := rfl, consumedTime := rfl, domainTime := rfl, domSched := rfl,
+    curSc := fun _ => rfl, workUnits := rfl, timeState := rfl, lastMachineTime := rfl, releaseQueue := rfl,
+    idleSc := rfl, x64Plat := rfl, x64NumIoapics := rfl, x64IoapicNirqs := rfl }
+
+theorem σ1D_affectsH : AffectsEquivX aagH ExL.lo σ1D σ1hD :=
+  fun _ => σ1D_statesH _ (fun _ x => xwp_reads_lo x)
+
+theorem σ1D_refinedH : PasRefined aagH σ1D := aagH_refined σ1D σ1D_noIo.1 σ1D_noIo.2
+
+/-- The write keeps every cap slot (`setReg` leaves the capability fields). -/
+theorem σ1hD_caps (sl : CslotPtr) : capsOfState σ1hD sl = capsOfState σ1D sl := by
+  obtain ⟨p, i⟩ := sl
+  unfold capsOfState
+  by_cases e : p = idT.bv
+  · subst e; rw [σ1hD_idle, σ1D_idle]; rfl
+  · rw [← σ1D_kheap e]
+
+theorem σ1hD_refinedH : PasRefined aagH σ1hD :=
+  aagH_refined σ1hD (fun sl f l o h => σ1D_noIo.1 sl f l o (by rw [← σ1hD_caps]; exact h))
+    (fun sl h => σ1D_noIo.2 sl (by rw [← σ1hD_caps]; exact h))
+
 /-! ## The conditional end-to-end theorem -/
 
 variable {L : Type} [HasIoAbs L]
@@ -190,6 +232,31 @@ theorem userRust_conf [X86HwP] (aag : PASX L) (l : L) (O : JBoot.OpaqueWK) (hFpu
   obtain ⟨r₂, σ₂', hr₂, ho₂, hj₂⟩ := user_run_of O hFpu hFW hCfg hJ₂ hc₂ n c hu
   obtain ⟨y₁, y₂, -, -, hK⟩ := fl4Conf_pair (KernOutX aag l) (τ₁ := ((), σ₁')) (τ₂ := ((), σ₂')) ho₁ ho₂ (hE₁ σ₁' ho₁) (hE₂ σ₂' ho₂) hC
   exact ⟨r₁, r₂, σ₁', σ₂', y₁, y₂, hr₁, hr₂, ho₁, ho₂, hj₁, hj₂, hK⟩
+
+/-- **The witness instance**: the two distinct Rust worlds `w1`, `w1h` of `ConfEntryWitPX`, the all-hidden policy `aagH`, the ghost extension
+`xExt`. The Conf-side premises `hE₁`, `hE₂` ([J-det]) and `hC` ([S]) at `σ1`/`σ1h` are **open (W3)**; the initial relation
+(`ReadsEquivX`, `AffectsEquivX`, `PasRefined` for both, distinct worlds) is closed (`σ1D_readsH` …). -/
+theorem w1_userRust_conf [X86HwP] (O : JBoot.OpaqueWK) (hFpu : Sched.FpuImplDet) (hFW : FpuWriteDet) (hCfg : KCfgFL4)
+    (hE₁ : ∀ σ', EvOut false (.userLevelFault (0#u64).bv (0#u64).bv) JBootQ.σ1 σ' →
+      DetEmb (fl4CallKernel (Z := Unit) true (.userLevelFault (0#u64).bv (0#u64).bv))
+        (fl4CallKernel (Z := DetExt) true (.userLevelFault (0#u64).bv (0#u64).bv)) JBootQ.σ1 xExt ((), σ'))
+    (hE₂ : ∀ σ', EvOut false (.userLevelFault (0#u64).bv (0#u64).bv) σ1h σ' →
+      DetEmb (fl4CallKernel (Z := Unit) true (.userLevelFault (0#u64).bv (0#u64).bv))
+        (fl4CallKernel (Z := DetExt) true (.userLevelFault (0#u64).bv (0#u64).bv)) σ1h xExt ((), σ'))
+    (hC : ∀ δ₁ ∈ ((fl4CallKernel (Z := DetExt) true (.userLevelFault (0#u64).bv (0#u64).bv) : SMonad DetExt Unit) σ1D).1,
+      ∀ δ₂ ∈ ((fl4CallKernel (Z := DetExt) true (.userLevelFault (0#u64).bv (0#u64).bv) : SMonad DetExt Unit) σ1hD).1,
+        KernOutX aagH ExL.lo δ₁.2 δ₂.2) :
+    (∃ (r₁ r₂ : _) (σ₁' σ₂' : State Unit) (y₁ y₂ : DetExt),
+      syscall.handle_user_exception wst JBoot.warI1 JBootQ.w1 JBootQ.σ1.machineState 0#u64 0#u64 = ok r₁ ∧
+      syscall.handle_user_exception wst JBoot.warI1 w1h σ1h.machineState 0#u64 0#u64 = ok r₂ ∧
+      KernOutX aagH ExL.lo (liftX σ₁' y₁) (liftX σ₂' y₂)) ∧
+    ReadsEquivX aagH σ1D σ1hD ∧ AffectsEquivX aagH ExL.lo σ1D σ1hD ∧ PasRefined aagH σ1D ∧ PasRefined aagH σ1hD ∧
+      σ1D ≠ σ1hD ∧ w1h ≠ JBootQ.w1 := by
+  refine ⟨?_, σ1D_readsH, σ1D_affectsH, σ1D_refinedH, σ1hD_refinedH, σ1D_ne, w1h_ne⟩
+  obtain ⟨r₁, r₂, σ₁', σ₂', y₁, y₂, h₁, h₂, -, -, -, -, hK⟩ :=
+    userRust_conf aagH ExL.lo O hFpu hFW hCfg jReachU40_w1I1 σ1h_jReachU40 σ1_nonIdle σ1_nonIdle 0#u64 0#u64
+      ⟨by decide, by decide⟩ xExt xExt hE₁ hE₂ hC
+  exact ⟨r₁, r₂, σ₁', σ₂', y₁, y₂, h₁, h₂, hK⟩
 
 end
 
