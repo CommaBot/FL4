@@ -23,7 +23,7 @@ theorem capDelete_good [X86HwP] {aag : PASX L} {K : State DetExt → Prop} (ctx 
   · have ex := returnOkE_mem hx1
     have es := (Prod.mk.inj ex).2
     rw [es]
-    exact (ctx.good _ _ _ h1 hp hk hown).1
+    exact (ctx.good _ _ _ h1 hp hk hown (fun _ _ _ e => nomatch e)).1
   · cases (Prod.mk.inj he).1
 
 /-- A descendant of a slot of the subject's objects is in the subject's objects. -/

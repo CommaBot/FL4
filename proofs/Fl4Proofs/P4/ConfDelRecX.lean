@@ -63,8 +63,8 @@ theorem recDelRr_step [X86HwP] {aag : PASX L} {l : L} {K : State DetExt → Prop
         have hab : a = b := Except.ok.inj hv
         subst hab
         obtain ⟨success, cl⟩ := a
-        obtain ⟨F1, R1⟩ := ctx.good _ _ _ hG1 R.ps R.ks hown
-        obtain ⟨G2, -⟩ := ctx.good _ _ _ g1 R.pt R.kt hown
+        obtain ⟨F1, R1⟩ := ctx.good _ _ _ hG1 R.ps R.ks hown (fun _ _ _ e => nomatch e)
+        obtain ⟨G2, -⟩ := ctx.good _ _ _ g1 R.pt R.kt hown (fun _ _ _ e => nomatch e)
         have hcs : CdtLab aag s1 := CdtLab.ofPas F1.1 ctx.wf
         have hct : CdtLab aag t1 := CdtLab.ofPas G2.1 ctx.wf
         simp only [withoutPreemption] at hx1 hy1
@@ -161,8 +161,8 @@ theorem recDelRr_step [X86HwP] {aag : PASX L} {l : L} {K : State DetExt → Prop
           · rcases bindE_mem hy1 with ⟨v', t2, g2, hy2⟩ | ⟨e', t2, g2, rfl⟩
             · obtain ⟨hG2, hrel2⟩ := h2
               obtain ⟨hv2, hI2, hA2⟩ := hrel2 t Rend (.ok v', t2) g2
-              obtain ⟨F2, -⟩ := ctx.good _ _ _ hG2 R.ps R.ks hend
-              obtain ⟨G2, -⟩ := ctx.good _ _ _ g2 R.pt R.kt hend
+              obtain ⟨F2, -⟩ := ctx.good _ _ _ hG2 R.ps R.ks hend (fun _ _ _ e => nomatch e)
+              obtain ⟨G2, -⟩ := ctx.good _ _ _ g2 R.pt R.kt hend (fun _ _ _ e => nomatch e)
               rcases bindE_mem hx2 with ⟨nc, s3, h3, hx3⟩ | ⟨e, s3, h3, -⟩
               swap
               · exact (liftE_err h3).elim

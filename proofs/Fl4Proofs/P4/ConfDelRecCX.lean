@@ -130,8 +130,8 @@ theorem recDelRr_finSlot [X86HwP] {aag : PASX L} {l : L} {K : State DetExt → P
   · exact (liftE_err g4).elim
   have h4' := liftE_okD h4
   have g4' := liftE_okD g4
-  obtain ⟨P4, K4⟩ := ctx.setCap _ _ _ _ P3 K3 Z3 C3 hown h4'
-  obtain ⟨P4', K4'⟩ := ctx.setCap _ _ _ _ P3' K3' Z3' C3' hown g4'
+  obtain ⟨P4, K4⟩ := ctx.setCap cap s slot R.ps R.ks hcap hown _ h3' hrm _ h4'
+  obtain ⟨P4', K4'⟩ := ctx.setCap cap t slot R.pt R.kt hcapt hown _ (by rw [← hdec]; exact g3') hrm _ g4'
   obtain ⟨hI4, hA4⟩ : ReadsEquivX aag s4 t4 ∧ AffectsEquivX aag l s4 t4 := by
     obtain ⟨p, cref⟩ := slot
     exact xci_setCap hI3 hA3 hsl h4' g4'
@@ -142,8 +142,8 @@ theorem recDelRr_finSlot [X86HwP] {aag : PASX L} {l : L} {K : State DetExt → P
   · rcases bindE_mem hy4 with ⟨v', t5, g5, hy5⟩ | ⟨e', t5, g5, rfl⟩
     · obtain ⟨hG5, hrel5⟩ := h5
       obtain ⟨hv5, hI5, hA5⟩ := hrel5 t4 R4 (.ok v', t5) g5
-      obtain ⟨F5, -⟩ := ctx.good _ _ _ hG5 P4 K4 hz
-      obtain ⟨G5, -⟩ := ctx.good _ _ _ g5 P4' K4' hz
+      obtain ⟨F5, -⟩ := ctx.good _ _ _ hG5 P4 K4 hz (fun _ _ _ e => by cases e; exact setCap_holds h4')
+      obtain ⟨G5, -⟩ := ctx.good _ _ _ g5 P4' K4' hz (fun _ _ _ e => by cases e; exact setCap_holds g4')
       rcases bindE_mem hx5 with ⟨w, s6, h6, hx6⟩ | ⟨e, s6, h6, rfl⟩
       · rcases bindE_mem hy5 with ⟨w', t6, g6, hy6⟩ | ⟨e', t6, g6, rfl⟩
         · obtain ⟨-, hI6, hA6⟩ := preemptionPoint_rr aag l hI5 hA5 (ctx.curSc _ F5.1 F5.2) h6 g6

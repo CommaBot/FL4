@@ -42,6 +42,21 @@ theorem getCap_holderX {σ : State DetExt} {ptr : CslotPtr} {y : Cap × State De
     obtain ⟨y3, hy3, -⟩ := bind_mem h1
     simp [NonDet.fail] at hy3
 
+/-- After `setCap c slot` the slot holds `c`. -/
+theorem setCap_holds {σ : State DetExt} {c : Cap} {slot : CslotPtr} {x : Unit × State DetExt}
+    (h : x ∈ ((setCap c slot : SMonad DetExt Unit) σ).1) : capsOfState x.2 slot = some c := by
+  obtain ⟨p, cref⟩ := slot
+  obtain ⟨ko, ko', -, hu, rfl⟩ := setCap_mem h
+  rw [capsOfState_updHeap, if_pos rfl]
+  cases ko <;> cases ko' <;> simp only [CapSlotUpd] at hu
+  case cnode.cnode =>
+    obtain ⟨-, rfl, -⟩ := hu
+    simp [capOf]
+  case tcb.tcb =>
+    obtain ⟨i, hi, rfl, rfl⟩ := hu
+    rw [show ∀ x : Tcb, capOf (.tcb x) (tcbCnodeIndex i) = tcbCnodeMap x (tcbCnodeIndex i) from fun _ => rfl, tcbCnodeMap_field _ hi]
+    interval_cases i <;> rfl
+
 /-- A Zombie in a slot of the subject's objects may only name the subject's objects. -/
 theorem zombie_ownedX {aag : PASX L} {σ : State DetExt} (hp : PasRefined aag σ) {x p : ObjRef} {b : Option Nat} {n : Nat}
     (h : CapPolicyOk aag σ x (.zombie p b n)) (hx : aag.objAbs x = aag.subject) : aag.objAbs p = aag.subject := by
@@ -98,17 +113,18 @@ theorem capSwapForDelete_rr {aag : PASX L} {l : L} {s t : State DetExt} (hI : Re
 /-- The premises of the `rec_del` theorem (module docstring). -/
 structure RdCtxX (aag : PASX L) (K : State DetExt → Prop) : Prop where
   wf : PolicyWfNI aag
-  /-- **[W]** every `rec_del` call keeps `PasRefined` and `K`, and returns what `RdRes` says. -/
+  /-- **[W]** every `rec_del` call (a `reduceZombie` call: of the Zombie its slot holds) keeps `PasRefined` and `K`. -/
   good : ∀ (c : RecDelCall) (σ : State DetExt) (y : Except Unit (Bool × Cap) × State DetExt), y ∈ ((recDel c).run σ).1 →
-    PasRefined aag σ → K σ → RdPre aag c → (PasRefined aag y.2 ∧ K y.2) ∧ RdRes aag c y.1
+    PasRefined aag σ → K σ → RdPre aag c → (∀ z sl e, c = .reduceZombieCall z sl e → capsOfState σ sl = some z) →
+    (PasRefined aag y.2 ∧ K y.2) ∧ RdRes aag c y.1
   /-- **[W]** the finaliser keeps `PasRefined` and `K`; its remainder is null or a Zombie of the subject's. -/
   fin : ∀ (cap : Cap) (σ : State DetExt) (slot : CslotPtr), PasRefined aag σ → K σ → HolderOkA σ slot.1 → capsOfState σ slot = some cap →
     aag.objAbs slot.1 = aag.subject → ∀ x ∈ ((finaliseCap cap (decide (isFinalCap' cap σ)) : SMonad DetExt (Cap × Cap)) σ).1,
       PasRefined aag x.2 ∧ K x.2 ∧ ZombieOrNull x.1.1 ∧ CapPolicyOk aag x.2 slot.1 x.1.1
-  /-- **[W]** a cap write of the recursion keeps `PasRefined` and `K`. -/
-  setCap : ∀ (σ : State DetExt) (c : Cap) (slot : CslotPtr) (x : Unit × State DetExt), PasRefined aag σ → K σ → ZombieOrNull c →
-    CapPolicyOk aag σ slot.1 c → aag.objAbs slot.1 = aag.subject → x ∈ ((setCap c slot : SMonad DetExt Unit) σ).1 →
-    PasRefined aag x.2 ∧ K x.2
+  /-- **[W]** writing the finaliser's remainder, when the slot is not removable, keeps `PasRefined` and `K`. -/
+  setCap : ∀ (cap : Cap) (σ : State DetExt) (slot : CslotPtr), PasRefined aag σ → K σ → capsOfState σ slot = some cap →
+    aag.objAbs slot.1 = aag.subject → ∀ x ∈ ((finaliseCap cap (decide (isFinalCap' cap σ)) : SMonad DetExt (Cap × Cap)) σ).1,
+    ¬ capRemoveable x.1.1 slot → ∀ y ∈ ((setCap x.1.1 slot : SMonad DetExt Unit) x.2).1, PasRefined aag y.2 ∧ K y.2
   /-- **[W]** the preemption point keeps `PasRefined` and `K`. -/
   pp : ∀ (σ : State DetExt) (y : Except Unit Unit × State DetExt), PasRefined aag σ → K σ →
     y ∈ ((preemptionPoint : PMonad DetExt Unit) σ).1 → PasRefined aag y.2 ∧ K y.2
