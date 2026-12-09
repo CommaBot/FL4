@@ -35,14 +35,19 @@ local notation "S2" => witS r now mt sl uw
 local notation "S1" => w1S KB IB 1 r now mt sl uw
 local notation "H1" => w1H KB IB 1
 
-/-- **Every TCB's `RUN_VCPU` word is 0 at `S2`** (module docstring). -/
-theorem s2_runVcpu_zero {t : U64} (ht : t ∈ (H1).tcbs) : bL.mem S2 (runVcpuA t) = 0#u64 := by
-  have e : bL.mem S2 (wa t 3672#u64) = bL.mem S1 (wa t 3672#u64) :=
-    s2_tfld (c0 := WitMsg.copy) ht (by simp) (by simp)
+/-- **Every TCB's `RUN_VCPU` word is 0 at `witSc c0`, any message `c0`** (Rule R sibling of `s2_runVcpu_zero`). -/
+theorem s2c_runVcpu_zero {c0 : WitMsg} {t : U64} (ht : t ∈ (H1).tcbs) :
+    bL.mem (witSc c0 r now mt sl uw) (runVcpuA t) = 0#u64 := by
+  have e : bL.mem (witSc c0 r now mt sl uw) (wa t 3672#u64) = bL.mem S1 (wa t 3672#u64) :=
+    s2_tfld (c0 := c0) ht (by simp) (by simp)
   have z := m1_run (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) lay1 ht
   unfold runVcpuA at z ⊢
   rw [e]
   exact z
+
+/-- **Every TCB's `RUN_VCPU` word is 0 at `S2`** (module docstring). -/
+theorem s2_runVcpu_zero {t : U64} (ht : t ∈ (H1).tcbs) : bL.mem S2 (runVcpuA t) = 0#u64 :=
+  s2c_runVcpu_zero (c0 := WitMsg.copy) ht
 
 /-- **`SnRun` at `(S2, a)`** (module docstring). -/
 theorem s2_snRun {Cs OS Ac : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (U : WitUw uw) (a : WA)

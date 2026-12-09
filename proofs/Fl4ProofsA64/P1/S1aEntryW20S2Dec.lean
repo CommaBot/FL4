@@ -36,6 +36,9 @@ local notation "H1" => w1H KB IB 1
 local notation "RT" => (bwv RTb)
 local notation "RC" => capability.Cap.CNode (bwv RRb) 13#u64 51#u64 0#u64
 local notation "SL2" => (bwv (RRb + 64))
+variable {c0 : WitMsg}
+
+local notation "S2c" => witSc c0 r now mt sl uw
 
 /-- **The root CNode cap is typed** (no endpoint / notification / reply / thread / SC). -/
 theorem capOK_rc {s : BS} : CapOK bst (H1).tcbs (H1).replies (H1).scs (H1).ntfns (H1) s RC :=
@@ -43,21 +46,38 @@ theorem capOK_rc {s : BS} : CapOK bst (H1).tcbs (H1).replies (H1).scs (H1).ntfns
   unfold CapOK CapTyped
   refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_⟩ <;> intros <;> contradiction
 
-/-- A cap-slot word is not one of the nine. -/
-theorem s2_capW_keep {b : U64} (h : W7.CapW (H1).tcbs (H1).omega (H1).frame b) : bL.mem S2 b = bL.mem S1 b := by
+/-- A cap-slot word is not one of the nine (any message `c0`; Rule R sibling of `s2_capW_keep`). -/
+theorem s2c_capW_keep {b : U64} (h : W7.CapW (H1).tcbs (H1).omega (H1).frame b) : bL.mem S2c b = bL.mem S1 b := by
   rcases h with ⟨t, ht, K, hK, rfl⟩ | ⟨hΩ, -⟩
   · exact fld_keep ht (by omega) (fun _ => Or.inl (by omega))
   · exact mem2 (s2_omega_keep hΩ)
 
-/-- **`SlotTy` at `S2`**: the nine words are not slot words. -/
-theorem s2_slotTy : SlotTy bst (H1).tcbs (H1).omega (H1).frame (H1) (H1).replies (H1).ntfns (w1OS KB IB 1) S2 := by
+/-- A cap-slot word is not one of the nine. -/
+theorem s2_capW_keep {b : U64} (h : W7.CapW (H1).tcbs (H1).omega (H1).frame b) : bL.mem S2 b = bL.mem S1 b :=
+  s2c_capW_keep (c0 := WitMsg.copy) h
+
+/-- **`SlotTy` at `S2c`** (any message `c0`; Rule R sibling of `s2_slotTy`). -/
+theorem s2c_slotTy : SlotTy bst (H1).tcbs (H1).omega (H1).frame (H1) (H1).replies (H1).ntfns (w1OS KB IB 1) S2c := by
   have hO := w1_osOK (kb := KB) (ib := IB) (nc := 1) lay1
   intro y hy
   have h := w1_slotTy (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) lay1 y hy
-  exact h.of_eq (s2_capW_keep (hO.cw0 hy)) (s2_capW_keep (hO.cw hy (k := 8#u64) (by simp) (by simp)))
-    (s2_capW_keep (hO.cw hy (k := 16#u64) (by simp) (by simp))) (s2_capW_keep (hO.cw hy (k := 24#u64) (by simp) (by simp)))
+  exact h.of_eq (s2c_capW_keep (hO.cw0 hy)) (s2c_capW_keep (hO.cw hy (k := 8#u64) (by simp) (by simp)))
+    (s2c_capW_keep (hO.cw hy (k := 16#u64) (by simp) (by simp))) (s2c_capW_keep (hO.cw hy (k := 24#u64) (by simp) (by simp)))
+
+/-- **`SlotTy` at `S2`**: the nine words are not slot words. -/
+theorem s2_slotTy : SlotTy bst (H1).tcbs (H1).omega (H1).frame (H1) (H1).replies (H1).ntfns (w1OS KB IB 1) S2 :=
+  s2c_slotTy (c0 := WitMsg.copy)
 
 theorem sl2_mem : SL2 ∈ w1OS KB IB 1 := Or.inr ⟨2, by norm_num, sl2v⟩
+
+/-- **`SysPlace` at `S2c`** for any extra-cap array in the `OS` set and any invoked `OS` cap slot (Rule R sibling of `s2_sysPlace`). -/
+theorem s2c_sysPlace {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    (hext : ∀ x ∈ extra.val, x ≠ 0#u64 → x ∈ w1OS KB IB 1) (hs : slot ∈ w1OS KB IB 1)
+    (hsw : CapSlotW (H1).tcbs (H1).omega (H1).frame slot) :
+    SysPlace bst (H1) (bootCs 1) (H1).frame (H1).replies (H1).ntfns (w1OS KB IB 1) S2c extra slot := by
+  have B := w1_sysPlace (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) lay1 canon1.1 canon1.2.1 canon1.2.2 hext hs hsw
+  exact { heap := B.heap, os := B.os, win := B.win, ty := s2c_slotTy, core0 := B.core0, ext := B.ext, src := B.src,
+          slotw := B.slotw, wu := B.wu }
 
 /-- **`SysPlace` at `S2`** for the Copy message's extra cap array and invoked slot. -/
 theorem s2_sysPlace :
@@ -70,10 +90,7 @@ theorem s2_sysPlace :
     · rw [h]; exact sl2_mem
     · exact absurd h hne
     · exact absurd h hne
-  have B := w1_sysPlace (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) lay1 canon1.1 canon1.2.1 canon1.2.2 hext
-    sl2_mem (rr_capSlotW lay1 (i := 2) (by norm_num) sl2v)
-  exact { heap := B.heap, os := B.os, win := B.win, ty := s2_slotTy, core0 := B.core0, ext := B.ext, src := B.src,
-          slotw := B.slotw, wu := B.wu }
+  exact s2c_sysPlace (c0 := WitMsg.copy) hext sl2_mem (rr_capSlotW lay1 (i := 2) (by norm_num) sl2v)
 
 /-- A root CNode slot word is not a current-core node word. -/
 theorem rc_notNode {x : U64} (hx : RRb ≤ x.val ∧ x.val < RRb + 688256) : ¬ NodeW bst S2 x := by
@@ -111,16 +128,20 @@ theorem s2_extra : ∀ s', WritesIn bst S2 s' (NodeW bst S2) → ∀ x ∈ witEx
 
 theorem s2_cur : bL.curW S2 = RT := curW2
 
-/-- **`DecPre` at `S2`** for the root CNode cap and the extra cap array `witExtra`. -/
-theorem s2_decPre : DecPre bst (H1).tcbs (bootCs 1) (H1).omega (H1) (H1).frame (H1).replies (H1).scs (H1).ntfns
-    (H1).scBits w1U (H1).scs S2 RC witExtra := by
-  have rtsc : bL.mem S2 (scA RT) = bwv SCb := (scA2 rtMem1).trans rt_scA1
-  have rtst : bL.mem S2 (stA RT) = 1#u64 := (stA2 rtMem1).trans rt_stA1
+/-- **`DecPre` at `S2c`** for any invoked cap and extra-cap array whose `CapOK` facts hold (Rule R sibling of `s2_decPre`; any message `c0`). -/
+theorem s2c_decPre {cap : capability.Cap} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    (hcap : CapOK bst (H1).tcbs (H1).replies (H1).scs (H1).ntfns (H1) S2c cap)
+    (hextra : ∀ s', WritesIn bst S2c s' (NodeW bst S2c) → ∀ x ∈ extra.val, x ≠ 0#u64 →
+      obj.Slot.cap bst x s' ⦃ c => CapOK bst (H1).tcbs (H1).replies (H1).scs (H1).ntfns (H1) s' c ⦄) :
+    DecPre bst (H1).tcbs (bootCs 1) (H1).omega (H1) (H1).frame (H1).replies (H1).scs (H1).ntfns
+    (H1).scBits w1U (H1).scs S2c cap extra := by
+  have rtsc : bL.mem S2c (scA RT) = bwv SCb := (scA2 rtMem1).trans rt_scA1
+  have rtst : bL.mem S2c (stA RT) = 1#u64 := (stA2 rtMem1).trans rt_stA1
   exact
     { bxi := s2_bxi
       csc := by rw [cscW2]; exact w1_rsc
-      cap := capOK_rc
-      extra := s2_extra
+      cap := hcap
+      extra := hextra
       run := by
         rw [curW2, rtst]
         exact Or.inl (by simp [sched.TS_RUNNING])
@@ -147,11 +168,16 @@ theorem s2_decPre : DecPre bst (H1).tcbs (bootCs 1) (H1).omega (H1) (H1).frame (
       user := (Fl4ProofsA64.P2.BootEpB.w1_userOK (kb := KB) (ib := IB) (nc := 1) (r := r) (now := now) (mt := mt)
         (sl := sl) (uw := uw) lay1).ksb rfl
       rv := fun t ht h => by
-        have e : bL.mem S2 (runVcpuA t) = bL.mem S1 (runVcpuA t) := fld_hi ht (K := 3672#u64) (by simp) (by simp)
+        have e : bL.mem S2c (runVcpuA t) = bL.mem S1 (runVcpuA t) := fld_hi ht (K := 3672#u64) (by simp) (by simp)
         rw [e, m1_run (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) lay1 ht] at h
         exact absurd rfl h
       nvm := by
         rw [curW2, rtst]; simp [sched.TS_RUNNING_VM] }
+
+/-- **`DecPre` at `S2` (Copy)** for the root CNode cap and the extra cap array `witExtra`. -/
+theorem s2_decPre : DecPre bst (H1).tcbs (bootCs 1) (H1).omega (H1) (H1).frame (H1).replies (H1).scs (H1).ntfns
+    (H1).scBits w1U (H1).scs S2 RC witExtra :=
+  s2c_decPre (c0 := WitMsg.copy) capOK_rc s2_extra
 
 /-- **`SnDecC` at the root-current state `S2` for the CNode Copy message** (module docstring). -/
 theorem s2_snDecC (U : WitUw uw) :
