@@ -181,6 +181,7 @@ theorem epd_decodeUntyped (label : Data) (args : List Data) (slot : CslotPtr) (c
   refine HE.bind (epd_fl4DataToObjType _ h) (fun newType hnt => ?_)
   hs; hs; hs; hs; hs; hs; hs; hs
   hs
+  trace_state
   hs
   hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs; hs
   rename_i r _
