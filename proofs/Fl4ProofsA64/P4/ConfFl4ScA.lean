@@ -42,6 +42,10 @@ theorem cfc_sw_sub (hl : fl4MaxReleaseTime = MAX_RELEASE_TIME) (hm : fl4MinBudge
 
 theorem MR.of_pres {α : Type} {m : SMonad DetExt α} (h : Pres m) : MR m := fun σ x hx => ⟨σ.machineState.machineStateRest, by rw [h σ x hx]⟩
 
+theorem Pres.get' : Pres (NonDet.get : SMonad DetExt (State DetExt)) := fun σ x hx => by
+  have e : x = (σ, σ) := hx
+  rw [e]
+
 theorem Pres.releaseDeadline (q : List ObjRef) : Pres (fl4ReleaseDeadline q : SMonad DetExt (Option Time)) := by
   unfold fl4ReleaseDeadline
   cases q.head? with
@@ -51,7 +55,7 @@ theorem Pres.releaseDeadline (q : List ObjRef) : Pres (fl4ReleaseDeadline q : SM
 
 theorem fl4SetNextInterrupt_mr (timer : State DetExt → Fl4TimerView) : MR (fl4SetNextInterrupt timer : SMonad DetExt Unit) := by
   unfold fl4SetNextInterrupt
-  refine MR.bindP (Pres.get) fun s => ?_
+  refine MR.bindP Pres.get' fun s => ?_
   refine MR.bindP (Pres.bind (Pres.threadGet _ _) fun _ => Pres.assertOpt _) fun sc => ?_
   refine MR.bindP (Pres.getsThe _) fun head => ?_
   refine MR.bindP (Pres.releaseDeadline _) fun release => ?_
