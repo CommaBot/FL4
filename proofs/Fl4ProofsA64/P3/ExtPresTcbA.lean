@@ -164,7 +164,9 @@ theorem ept_fl4InvokeTcb (i : TcbInvocation) (h : ept_TcbOk i) : PresE NeR (fl4I
   | readRegisters a b c d => simp only [fl4InvokeTcb, invokeTcb]; pie
   | copyRegisters a b c d e f g => simp only [fl4InvokeTcb, invokeTcb]; pie
   | writeRegisters a b c d => simp only [fl4InvokeTcb, invokeTcb]; pie
-  | notificationControl a b => simp only [fl4InvokeTcb, invokeTcb]; pie
+  | notificationControl a b =>
+    show PresE NeR (invokeTcb (.notificationControl a b))
+    simp only [invokeTcb]; pie
   | setTLSBase a b => simp only [fl4InvokeTcb, invokeTcb]; pie
   | setFlags a b c => simp only [fl4InvokeTcb, invokeTcb]; pie
 
