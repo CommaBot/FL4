@@ -3719,3 +3719,5 @@ import Fl4Proofs.P4.ConfEntryVmFaultX
 import Fl4Proofs.P4.ConfEntryUnknownX
 import Fl4Proofs.P4.ConfEntryRecvPreX
 import Fl4Proofs.P4.ConfEntryTrapX
+import Fl4Proofs.P4.ConfEntryInvIdX
+import Fl4Proofs.P4.ConfEntryInvRecvX
