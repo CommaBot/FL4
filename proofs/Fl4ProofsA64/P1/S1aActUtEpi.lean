@@ -6,7 +6,7 @@ import Fl4ProofsA64.P1.S1aActFinD
 P1 (aarch64, Wave 34 slot 4): **the three wrappers around `handle_invocation` with the entry heap and the exit heap apart** (for an invocation that grows the heap).
 
 The entry chain is over `H OS Hr Ac`; after the invocation it is over some `H2 OS2 Hr2 Ac2`, with user words `U2` (every other set the same). They are only known after the decode, so they are existential in the post conditions,
-together with `Pin H2 OS2 Hr2 U2`, a predicate the caller chooses to say which they are and which is passed through unread (for a Retype: `UtPin`, those of the creation record). With `Pin := fun _ _ _ _ => True` the conclusion would say only that some heap has a chain.
+together with `Pin H2 OS2 Hr2 U2`, a predicate the caller chooses to say which they are and which is passed through unread (for a Retype, `runX`'s: they are those of its creation record). With `Pin := fun _ _ _ _ => True` the conclusion would say only that some heap has a chain.
 `UserOK … U2` is carried to the end (it depends on the state only through `ksb`), and so is `SchedAct`: `hhi` says the invocation returned `Ok`, so `after_invocation` does nothing.
 The whole `syscall` ends with `SchedAct`, `CurRun` and [J] `RunVcpuInv` (`finish.entD`).
 
