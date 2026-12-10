@@ -70,7 +70,7 @@ theorem rc_cfg_post {T : Set U64} {sP X y : BS} {a1 a' : WA} {c sc cn ib p cpu n
     bL.rperiod y p = 0#u64 ∧ bL.rmax y p = 2#u64 ∧ bL.rhead y p = 0#u64 ∧ bL.rtail y p = 1#u64 ∧
     bL.refill y p 0#u64 = { time := now, amount := tk } ∧ bL.refill y p 1#u64 = { time := now, amount := 0#u64 } ∧
     bL.mem y (scCoreA p) = cpu ∧ bL.mem y (core.num.U64.wrapping_add p layout.sc.BADGE) = badge ∧
-    bL.mem y (core.num.U64.wrapping_add p layout.sc.SPORADIC) = sp ∧
+    bL.mem y (core.num.U64.wrapping_add p layout.sc.SPORADIC) = sp ∧ bL.mem y (scTcbA p) = 0#u64 ∧
     bL.mem y (bL.nodeAt sP (bL.cpu sP) layout.node.CONSUMED) = 0#u64 := by
   have c5 := R1.taddr
   have v3328 : (stA c).val = c.val + 3328 := by rw [stA_eq]; exact tw_val c5.fits (by simp)
@@ -159,10 +159,10 @@ theorem rc_cfg_post {T : Set U64} {sP X y : BS} {a1 a' : WA} {c sc cn ib p cpu n
         refine Or.inl (RcFoot.not_node R1 ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_) <;> simp [layout.node.IPI_PENDING]
       · rw [e, nA]
         refine Or.inl (RcFoot.not_node R1 ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_) <;> simp [layout.node.IPI_PENDING_HI]
-  · have ring := cfX_vals_keep (st := bst) (sP := sP) (y := y) G.placed G.room hstA G.stOut now tk cpu badge sp
+  · have ring := cfX_vals_keep (st := bst) (sP := sP) (y := y) G.placed G.room hstA G.stOut G.null G.tcbne G.tcbal now tk cpu badge sp
       (by rw [← hX]; exact hkeep)
-    obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9⟩ := ring
-    refine ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, ?_⟩
+    obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10⟩ := ring
+    refine ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, ?_⟩
     have := FCons
     rw [show bL.nodeA X layout.node.CONSUMED = bL.nodeAt sP (bL.cpu sP) layout.node.CONSUMED from nodeEq _] at this
     exact this
@@ -191,11 +191,11 @@ theorem rc_syscall_cfg_post {T : Set U64} {s : BS} {a a1 : WA} {c sc cn ib k16 s
       bL.refill y p 0#u64 = { time := n, amount := tk } ∧ bL.refill y p 1#u64 = { time := n, amount := 0#u64 } ∧
       bL.mem y (scCoreA p) = cpu ∧ bL.mem y (core.num.U64.wrapping_add p layout.sc.BADGE) = badge ∧
       bL.mem y (core.num.U64.wrapping_add p layout.sc.SPORADIC) =
-        (if fl &&& fl4_abi.consts.sc_flag.SPORADIC ≠ 0#u64 then 1#u64 else 0#u64) ∧
+        (if fl &&& fl4_abi.consts.sc_flag.SPORADIC ≠ 0#u64 then 1#u64 else 0#u64) ∧ bL.mem y (scTcbA p) = 0#u64 ∧
       bL.mem y (bL.nodeAt (rcPre s c) (bL.cpu (rcPre s c)) layout.node.CONSUMED) = 0#u64 := by
   obtain ⟨X, y, a', hsys, hX, ef⟩ := rc_syscall_cfg R hcn M G hn hclk hT hh ha hle hge2 hmx hbmx hmin htk hmb hge hmr
   have R1 : RunCtx bst T c sc cn ib (rcPre s c) := R.wrFip _
-  obtain ⟨W, RY, r1, r2, r3, r4, r5, r6, r7, r8, r9, rc⟩ := rc_cfg_post R1 G hX ef
+  obtain ⟨W, RY, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, rc⟩ := rc_cfg_post R1 G hX ef
   have c5 := R1.taddr
   have v3328 : (stA c).val = c.val + 3328 := by rw [stA_eq]; exact tw_val c5.fits (by simp)
   have hstA : Aligned (stA c) := by unfold Aligned; have := c5.align; omega
@@ -211,7 +211,19 @@ theorem rc_syscall_cfg_post {T : Set U64} {s : BS} {a a1 : WA} {c sc cn ib k16 s
     · have := nodeAt_out R1.placed (off := layout.node.CUR_TIME) (by simp [layout.node.CUR_TIME]) R1.inT
       omega
   rw [hnow] at r5 r6
-  exact ⟨X, y, a', hsys, W, RY, r1, r2, r3, r4, r5, r6, r7, r8, r9, rc⟩
+  exact ⟨X, y, a', hsys, W, RY, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, rc⟩
+
+
+/-- **`fl = 0` gives `SPORADIC = 0`** (the flags word of the ConfigureFlags message with no flag bit). -/
+theorem cfg_sporadic_zero : (if (0#u64 : U64) &&& fl4_abi.consts.sc_flag.SPORADIC ≠ 0#u64 then 1#u64 else 0#u64) = 0#u64 := by
+  simp
+
+/-- **The entry prefix writes only the `FAULT_IP` word.** -/
+theorem rcPre_writes {T : Set U64} {s : BS} {c sc cn ib : U64} (R : RunCtx bst T c sc cn ib s) :
+    WritesIn bst s (rcPre s c) (fun b => b = Endp.regA c layout.reg.FAULT_IP) := by
+  have va := Endp.regA_val R.taddr (i := layout.reg.FAULT_IP) (by simp [layout.reg.FAULT_IP])
+  have := R.taddr.align
+  exact writesIn_wr (by unfold Aligned; omega)
 
 end
 
