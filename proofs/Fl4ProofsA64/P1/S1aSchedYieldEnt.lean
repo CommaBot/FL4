@@ -150,7 +150,8 @@ theorem qfoot_of_ksb {s s' : S} (hk : L.ksb s' = L.ksb s) (hc : L.cpu s' = L.cpu
 theorem chgW_hdrs {x : S} {sc : obj.Sc} {sb : Nat} {hi ti : U64} (hW : RefillsWF st x sc sb)
     (hhi : L.rhead x sc = hi) (hti : L.rtail x sc = ti) (hdist : hi ≠ ti)
     (hconsO : Outside (L.nodeA x layout.node.CONSUMED) sc sb) :
-    ¬ YChgW st x sc hi ti (maxA sc) ∧ ¬ YChgW st x sc hi ti (headA sc) ∧ ¬ YChgW st x sc hi ti (rtA sc hi) := by
+    ¬ YChgW st x sc hi ti (maxA sc) ∧ ¬ YChgW st x sc hi ti (headA sc) ∧ ¬ YChgW st x sc hi ti (rtA sc hi) ∧
+      ¬ YChgW st x sc hi ti (tailA sc) ∧ ¬ YChgW st x sc hi ti (periodA sc) := by
   have hm0 := hW.min_le; simp at hm0
   obtain ⟨h8, hm, hfit⟩ := hW.bounds
   have hhl := hW.head_lt
@@ -159,11 +160,11 @@ theorem chgW_hdrs {x : S} {sc : obj.Sc} {sb : Nat} {hi ti : U64} (hW : RefillsWF
   rw [hti] at htl
   have hne : hi.val ≠ ti.val := fun h => hdist (UScalar.eq_of_val_eq h)
   unfold Outside at hconsO
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   all_goals rintro (e | e | e | e)
   all_goals
     have hv := congrArg UScalar.val e
-    simp [maxA, headA, rtA, raA, layout.sc.CONSUMED, core.num.U64.wrapping_add_val_eq,
+    simp [maxA, headA, tailA, periodA, rtA, raA, layout.sc.CONSUMED, core.num.U64.wrapping_add_val_eq,
       core.num.U64.wrapping_mul_val_eq, U64.size_def, UScalarTy.U64_numBits_eq, U64.numBits] at hv <;> omega
 
 theorem sporadic.ready.true_of (y : S) (sc : obj.Sc)
@@ -273,7 +274,7 @@ theorem syscall.handle_yield.rrV (hA : P0.ArchTotal ar) (x : S) (a : A) {Q : U64
   have eprio : L.mem x1 (prioA (L.curW x)) = L.mem x (prioA (L.curW x)) := tc _ (by simp [prioA]) (by simp [prioA])
   have emax : L.rmax x1 osc = L.rmax x osc := kp _ (by addr) hnd.1
   have ehead : L.rhead x1 osc = hi := (kp _ (by addr) hnd.2.1).trans hhi
-  have etime : L.mem x1 (rtA osc hi) = L.mem x (rtA osc hi) := kp _ (by addr) hnd.2.2
+  have etime : L.mem x1 (rtA osc hi) = L.mem x (rtA osc hi) := kp _ (by addr) hnd.2.2.1
   have h1 := inv_of_free h hwF
   have hB1 := hB.free h hwF
   have hS1 : SgOK st Ω Sg x1 :=
