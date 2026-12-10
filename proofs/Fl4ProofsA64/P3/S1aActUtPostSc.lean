@@ -64,18 +64,15 @@ theorem ut_postSc (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
           show _ = bL.mem y (bL.nodeAt y (bL.cpu y) layout.node.IDLE_THREAD)
           rw [nY]
         rw [idleY] at h
-        have := congrArg UScalar.val (h.trans e)
-        rw [bwv_val (by omega), vRT] at this
-        omega
+        exact absurd (h.trans e) (by first | decide | (simp [bwv]; omega) | simp [bwv])
       run := stY
       flags := flY
       yld := y3472
       scw := sc3464
       inq := inqY
       cnode := rootY
-      ibw := ibY
-      ibal := by sorry
-      ibcap := cap2y
+      ibv := ⟨bwv 4198400, ibY, by rfl⟩
+      ibcap := by first | exact cap2y | simpa using cap2y
       placed := plY
       csc := by
         show bL.mem y (bL.nodeAt y (bL.cpu y) layout.node.CUR_SC) = _

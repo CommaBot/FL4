@@ -300,6 +300,8 @@ theorem ut_yWordsSc (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     · exact no _ vW.2.2.2.1 h
   have idleY : bL.mem y' (ND layout.node.IDLE_THREAD) = bwv (IB : U64).val := by
     have vI : layout.node.IDLE_THREAD.val = 8 := idle8
+    have v8 : layout.node.IPI_PENDING.val ≠ 8 ∧ layout.node.IPI_PENDING_HI.val ≠ 8 := by
+      simp [layout.node.IPI_PENDING, layout.node.IPI_PENDING_HI]
     have off : ¬ SchedResW X (ND layout.node.IDLE_THREAD) := by
       unfold SchedResW
       simp only [nA]
