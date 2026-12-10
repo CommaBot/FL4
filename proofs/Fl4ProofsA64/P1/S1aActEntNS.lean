@@ -10,7 +10,7 @@ import Fl4ProofsA64.P1.S1aKsbD
 /-!
 P1 (aarch64, Wave 30 slot 5): **the three non-syscall entries with the exit chain, beside `SchedAct`, `CurRun` and [J] `RunVcpuInv`** (prefix `ens_`).
 
-`handle_interrupt_entry.entD`, `handle_user_exception.entD`, `handle_vm_fault.entD`: each is the entry's `.chainK` (S1aEntryTop, S1aEntryRpWVG) with the last
+`handle_interrupt_entry.entD`, `handle_user_exception.entD`, `handle_vm_fault.entD`, `handle_vcpu_fault.entD`: each is the entry's `.chainK` (S1aEntryTop, S1aEntryRpWVG) with the last
 step `syscall.finish.chainK` replaced by `syscall.finish.entD` (S1aActFinD), joined with `S1aStepEnt` as in `.entK`. The conclusion is
 `(S1aStepEnt ∧ SchedAct ∧ CurRun ∧ RunVcpuInv) ∧ ∃ Ac' Ub', Ub' ⊆ Ub ∧ S1aChainD … s'` — the same shape as `syscall.syscall.yield.entD`.
 
@@ -163,6 +163,54 @@ theorem syscall.handle_vm_fault.entD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.
   simp only [WP.uncurry'_pair] at hr ⊢
   obtain ⟨h1, Ac', Ub', hsub, c⟩ := hr
   exact ⟨h1.1, h1.2.1, h1.2.2.1, h1.2.2.2, Ac', Ub', fun x hx => hs1 (hsub hx), c⟩
+
+set_option maxHeartbeats 16000000 in
+/-- **The vCPU-fault entry with the exit chain** (module docstring): `budget_ok`, `FAULT_IP := NEXT_IP` (`fault_ip_set.chainDK`, `curreg_set.keep`), the
+fault, `finish`. -/
+theorem syscall.handle_vcpu_fault.entD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {s : S} (a : A) (hsr : U64) (D : CD Ub s) (hU : UserOK st H.tcbs Cs H.omega H U s) (hC : CurRun st s)
+    (ni : L.idleW s ≠ L.curW s)
+    (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
+      SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ∧
+      L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄) :
+    syscall.handle_vcpu_fault st ar s a hsr ⦃ s' _ => (S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H.tcbs s') ∧
+      ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ⦄ := by
+  unfold syscall.handle_vcpu_fault
+  refine WP.spec_bind (syscall.budget_ok.chainDK hA a D (Q := fun s1 a1 =>
+      (SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ∧
+      L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM) ∧ CurKeep st s s1)
+    (WP.spec_mono (WP.spec_and hpre (sched.update_timestamp.curKeep hA a D)) fun r h => by
+      obtain ⟨s1, a1⟩ := r
+      simp only [WP.uncurry'_pair] at h ⊢
+      exact ⟨h.1.1, h.1.2, h.2⟩)) ?_
+  rintro ⟨b, s1, a1⟩ h1
+  obtain ⟨hb, ⟨Ub1, hs1, D1, k1⟩, ⟨Pz, hRV1, hvm1⟩, ck⟩ := h1
+  subst hb
+  have C1 : CurRun st s1 := hC.of_keep ck
+  have ni1 : L.idleW s1 ≠ L.curW s1 := by rw [ck.1, ck.2.1]; exact ni
+  have hsA1 : SchedAct st s1 := SchedAct.ofCurKeep (SchedAct.ofCurRun hC) ck
+  simp
+  step with sched.cur_thread.spec as ⟨t, et⟩
+  have et' : t = L.curW s1 := et
+  subst et'
+  step with obj.Tcb.reg.spec as ⟨next, hnext⟩
+  refine WP.spec_bind (WP.spec_and (syscall.fault_ip_set.chainDK next D1 Pz
+    (WP.spec_mono (curreg_set.keep layout.reg.FAULT_IP next (by simp [layout.reg.FAULT_IP]) D1.ch.blk) fun _ _ => trivial))
+    (curreg_set.keep layout.reg.FAULT_IP next (by simp [layout.reg.FAULT_IP]) D1.ch.blk)) ?_
+  rintro s3 ⟨⟨⟨Ub3, hs3, D3, k3⟩, Pz3, -⟩, ck3, hRVf⟩
+  have C3 : CurRun st s3 := C1.of_keep ck3
+  have ni3 : L.idleW s3 ≠ L.curW s3 := by rw [ck3.1, ck3.2.1]; exact ni1
+  have hc : CanBlock st H.tcbs Ac s3 (L.curW s3) := CanBlock.ofCur D3.ch.sys D3.ch.blk C3 ni3
+  have hrun : L.mem s3 (stA (L.curW s3)) ≠ sched.TS_INACTIVE := Runnable.ne_inactive (C3 ni3).2.1
+  have hvm3 : L.mem s3 (stA (L.curW s3)) ≠ sched.TS_RUNNING_VM := by rw [ck3.1, ck3.2.2.2.2.1]; exact hvm1
+  have hsA3 : SchedAct st s3 := SchedAct.ofCurKeep hsA1 ck3
+  rw [← ck3.1]
+  refine WP.spec_mono (eek_fault_finD hA a1 (.VcpuFault hsr) D3 hU (k3.trans k1) Pz3 hc hrun (hRVf hRV1) hvm3 hsA3)
+    fun r hr => ?_
+  obtain ⟨s', a'⟩ := r
+  simp only [WP.uncurry'_pair] at hr ⊢
+  obtain ⟨h1, Ac', Ub', hsub, c⟩ := hr
+  exact ⟨h1.1, h1.2.1, h1.2.2.1, h1.2.2.2, Ac', Ub', fun x hx => hs1 (hs3 (hsub hx)), c⟩
 
 set_option maxHeartbeats 16000000 in
 /-- **The interrupt entry with the exit chain** (module docstring). -/

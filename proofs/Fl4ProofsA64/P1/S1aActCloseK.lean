@@ -31,7 +31,7 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {Cs OS Vc Uq U Pt Pp Tb Hr Te Kt : Set U64} {Lv Re bits KLv : U64 → Nat} {n : U64} {ia ie : Nat}
   {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
-/-- **One entry: a covered syscall or one of the three non-syscall entries** (module docstring). -/
+/-- **One entry: a covered syscall or one of the four non-syscall entries** (module docstring). -/
 inductive S1aStepAny {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine.Arch A) (H : Heap)
     (Cs OS Vc Uq Pt Pp Tb Hr Te Kt : Set U64) (Lv Re bits KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop)
     (Ty : S → Prop) (extra : Aeneas.Std.Array obj.Slot 3#usize) (slot : U64) : S → S → Prop
@@ -56,6 +56,12 @@ inductive S1aStepAny {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A
         L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄)
       (e : syscall.handle_vm_fault st ar s a addr code = ok (s', a')) :
       S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie K Ty extra slot s s'
+  | vcpuFault {s s' : S} {a a' : A} {hsr : U64}
+      (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
+        SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ∧
+        L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄)
+      (e : syscall.handle_vcpu_fault st ar s a hsr = ok (s', a')) :
+      S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie K Ty extra slot s s'
 
 /-- **From an entry state, one entry ends in an exit state** (module docstring). -/
 theorem S1aStepAny.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s s' : S}
@@ -74,6 +80,9 @@ theorem S1aStepAny.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slo
     simpa only [WP.uncurry'_pair] using h
   | vmFault hpre e =>
     have h := spec_of_eq (syscall.handle_vm_fault.exit hA _ _ _ E hpre) e
+    simpa only [WP.uncurry'_pair] using h
+  | vcpuFault hpre e =>
+    have h := spec_of_eq (syscall.handle_vcpu_fault.exit hA _ _ E hpre) e
     simpa only [WP.uncurry'_pair] using h
 
 /-- **A run: entries separated by user steps** (module docstring). -/
