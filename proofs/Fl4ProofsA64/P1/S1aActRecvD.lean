@@ -2,17 +2,15 @@ import Fl4ProofsA64.P1.S1aActRecvC
 import Fl4ProofsA64.P1.S1aActXferX
 
 /-!
-P1 (aarch64, A64-P1 Wave-29 slot 2): **the receive entry with a waiting sender** (`recv.entCS`), from the start state.
+P1 (aarch64, A64-P1 Wave-29 slot 2): **`receive_from_sender` from the `RecvPre` states** (a waiting sender).
 
 * **`RecvPre.sw`**: at every `RecvPre` state the walk bundle `SW` holds (`take_reply.sw`, then `maybe_return_sched_context.dmd`), so
   `SysPlace`, `SysL`, `SymL` and the caps are those `receive_from_sender` needs.
 * **`endpoint.receive_from_sender.rvC`**: `receive_from_sender` keeps [J] `RunVcpuInv`, the transfer premise speaking only of this call.
-* **`syscall.handle_recv.sndr`**: on the receive arms `RecvA` (a waiting sender allowed) `handle_recv` keeps `SchedAct` and
-  `RunVcpuInv`: `receive_from_sender.schedActX` (the `[S]` `hRFS` of `recv.entA`, discharged) and `rvC` over `xferCallX`.
-* **`syscall.syscall.recv.entCS`**: `recv.entCN` without "no waiting sender".
+* **`RecvPre.rfs`** (W31): `receive_from_sender` at those states keeps `SchedAct` (`schedActX`) and `RunVcpuInv` (`rvC` over `xferCallX`); used by
+  `handle_recv.allArms` (S1aActRecvW31).
 
-**Premises**: [P] `P0.ArchTotal`; [J] `RunVcpuInv` at the start. No `[S]`. The arm `RecvA` still excludes a fault: the cap-fault exit
-(`recv.entA`'s `hCF`) needs a per-call `handle_fault`, which the chain does not have.
+**Premises**: [P] `P0.ArchTotal`; [J] `RunVcpuInv` at the start. No `[S]`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -23,13 +21,6 @@ open fl4_core_a64 Fl4ProofsA64.P0.Consts
 section
 variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {T : Set U64} {Ω : Set U64} {H : Heap}
 variable {Cs Sg Rp Scs Nt Ac : Set U64} {Z : U64 → Nat}
-
-variable (st) in
-/-- `RecvN` without "the endpoint has no waiting sender": the receive arms (module docstring). -/
-def RecvA (s : S) : Prop :=
-  (∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∃ c, r = .Ok c ∧ RecvArm c ⦄) ∧
-  (∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∃ q g, r = .Ok (.Reply q g) ⦄) ∧
-  (∀ p, obj.Ntfn.bound_tcb st p s ⦃ bd => bd = 0#u64 ∨ bd = L.curW s ⦄)
 
 /-- **`receive_from_sender` keeps [J] `RunVcpuInv`** (`RVK`), from one transfer call (`schedActC`'s shape). -/
 theorem endpoint.receive_from_sender.rvC {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
@@ -156,7 +147,7 @@ theorem RecvPre.sw {s s2 : S} {a : A} {t : U64} {rc : capability.Cap} (D : CD Ub
 
 set_option maxHeartbeats 16000000 in
 /-- **The two facts of `receive_from_sender` at the `RecvPre` states** (it keeps `SchedAct`, and [J] `RunVcpuInv`), for an endpoint named by a slot
-of `OS` (moved out of `handle_recv.sndr`). -/
+of `OS` (a waiting sender). -/
 theorem RecvPre.rfs (hA : P0.ArchTotal ar) {s : S} (a : A) (D : CD Ub s)
     (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (hU : UserOK st H.tcbs Cs H.omega H U s)
     (hc : CanBlock st H.tcbs Ac s (L.curW s)) (hrun : L.mem s (stA (L.curW s)) ≠ sched.TS_INACTIVE)
@@ -196,70 +187,5 @@ theorem RecvPre.rfs (hA : P0.ArchTotal ar) {s : S} (a : A) (D : CD Ub s)
       spec_of_eq (endpoint.ep_dequeue.sysLS P2 hok D.I.del.sca W.1.sys W.1.sym hH hst1 hn2) eq1
     exact ipc.do_ipc_transfer.xferCallX hA a1 P1 D.I.del.sca D.I.ts B1 Y1 ⟨⟨Q2, R2, h1⟩, hB1, hX1, hS1, hSg1⟩
       (ep_head q2 hH (Or.inl rfl) hst1).1 hc2.mem h1
-
-/-- **`handle_recv` keeps `SchedAct` and [J] `RunVcpuInv` on the receive arms, a waiting sender included.** -/
-theorem syscall.handle_recv.sndr (hA : P0.ArchTotal ar) {s : S} (a : A) (blk rep : Bool) (D : CD Ub s)
-    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (hU : UserOK st H.tcbs Cs H.omega H U s)
-    (hs : SchedAct st s) (hc : CanBlock st H.tcbs Ac s (L.curW s)) (hrun : L.mem s (stA (L.curW s)) ≠ sched.TS_INACTIVE)
-    (hRV : RunVcpuInv st H.tcbs s)
-    (hvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hRS : RecvA st s) :
-    syscall.handle_recv st ar s a blk rep ⦃ s' _ => SchedAct st s' ∧ RunVcpuInv st H.tcbs s' ⦄ := by
-  have hcO : L.curW s ∈ OS := by
-    have := D.I.ts _ hc.mem 0#u64 (by simp)
-    rwa [slotIdx0] at this
-  have hos := cspace.lookup_cap.os (s := s) Pz.ty hcO
-  have hlk : ∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∀ c, r = .Ok c →  -- audit:sat-ok proved here
-      CapTyped H H.replies H.ntfns c ⦄ := fun cptr => WP.spec_mono (hos cptr) fun r hr c e => by
-    obtain ⟨x, -, -, ht⟩ := hr c e
-    exact ht
-  obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id D.ch.blk
-  have hNt : ∀ n ∈ H.ntfns, H n = some .ntfn := fun n hn => hn
-  have r0 : Rv0 st H.tcbs (L.curW s) s := ⟨hRV, hRV.zero hc.mem hvm⟩
-  refine syscall.handle_recv.armP s a blk rep hlk hRS.1 hRS.2.1 hRS.2.2 _
-    (fun p => ∃ y ∈ OS, NamesA (capA st s y) p .ep)
-    (fun cptr => WP.spec_mono (hos cptr) fun r hr p b x rcv z w e => by
-      obtain ⟨y, hy, ey, -⟩ := hr _ e
-      exact ⟨y, hy, by rw [ey]; exact names_ep⟩)
-    (fun c rc e hptr hH hn hcap => ?_)
-    (fun n hn hH => WP.spec_mono (WP.spec_and
-      (notification.receive_signal.schedAct hA s a _ n blk Q R q hB hX hS hSg hc hn hH r0.2 hs)
-      (notification.receive_signal.rvi hA s a _ n blk Q R q hB hX hS hSg hc hn hH r0)) fun r x => by
-        obtain ⟨s', a'⟩ := r
-        simp only [WP.uncurry'_pair] at x ⊢
-        exact ⟨x.1.2, x.2.1⟩)
-  have rfs := RecvPre.rfs hA a D Pz hU hc hrun hRV hvm hcap hH hn
-  refine WP.spec_mono (WP.spec_and
-    (endpoint.receive_ipc.schedAct hA s a _ c blk rc e Q R q hB hX hS hSg hc hptr hH hcap hNt hRV hvm hs
-      (fun s2 a2 r hok hc2 hr2 kb _ h0 h2 hp hs2 => (rfs s2 a2 r hok hc2 hr2 kb h0 h2 hp).1 hs2))
-    (endpoint.receive_ipc.rvi hA s a _ c blk rc e Q R q hB hX hS hSg hc hptr hH hcap hNt r0
-      (fun s2 a2 r hok hc2 hr2 kb h0 h2 hp hp0 => WP.spec_mono ((rfs s2 a2 r hok hc2 hr2 kb h0 h2 hp).2 hp0.1)
-        fun r' x => by
-          obtain ⟨s', a'⟩ := r'
-          simp only [WP.uncurry'_pair] at x ⊢
-          exact ⟨x.1, x.2.1, (x.2.2 _ hc.mem).trans hp0.2⟩))) fun r x => by
-    obtain ⟨s', a'⟩ := r
-    simp only [WP.uncurry'_pair] at x ⊢
-    exact ⟨x.1.2, x.2.1⟩
-
-set_option maxHeartbeats 16000000 in
-/-- **The `Recv` / `NBRecv` / `Wait` / `NBWait` entry on the receive arms, a waiting sender included** (module docstring). -/
-theorem syscall.syscall.recv.entCS (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64} {blk rep : Bool}
-    (hnum : (number = fl4_abi.syscall.SysRecv ∧ blk = true ∧ rep = true) ∨
-      (number = fl4_abi.syscall.SysNBRecv ∧ blk = false ∧ rep = true) ∨
-      (number = fl4_abi.syscall.SysWait ∧ blk = true ∧ rep = false) ∨
-      (number = fl4_abi.syscall.SysNBWait ∧ blk = false ∧ rep = false))
-    (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
-    (hU : UserOK st H.tcbs Cs H.omega H U s) (hC : CurRun st s) (ni : L.idleW s ≠ L.curW s)
-    (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hRV : RunVcpuInv st H.tcbs s)
-    (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
-      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
-        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
-          sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
-            RecvA st s2 ⦄ ⦄ ⦄ ⦄) :
-    syscall.syscall st ar s a number false ⦃ _ s' _ =>
-      S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H.tcbs s' ⦄ :=
-  syscall.syscall.recv.entPA hA a hnum D Pz hU hC ni nvm hRV (Arm := fun s2 _ => RecvA st s2)
-    (fun {_ _ a2} D2 Pz2 hU2 hs2 hc hrun hRV2 hvm hRS =>
-      syscall.handle_recv.sndr hA a2 blk rep D2 Pz2 hU2 hs2 hc hrun hRV2 hvm hRS) hpre
 
 end Fl4ProofsA64.P1.W7.R.ST

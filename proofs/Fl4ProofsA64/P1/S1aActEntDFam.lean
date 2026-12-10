@@ -1,7 +1,7 @@
 import Fl4ProofsA64.P1.S1aActEntDGen
 
 /-!
-P1 (aarch64, A64-P1 Wave-30 slot 1): **`.entD` for each entry family** that has an `.entCA` / `.entCN` / `.entCS` (`Yield`'s is `yield.entD`,
+P1 (aarch64, A64-P1 Wave-30 slot 1): **`.entD` for each entry family** that has an `.entCA` (`Yield`'s is `yield.entD`,
 W29). Each takes its family's premises unchanged and gives `S1aStepEnt`, `SchedAct`, `CurRun`, [J] `RunVcpuInv` and the chain with `DelIn`
 at the exit.
 
@@ -9,7 +9,7 @@ at the exit.
   `SetFlags`, Domain), **`sendE.entD`** (Endpoint). **`sendC.entD`** and **`send.entD`** (Notification signal alone) have premises that
   imply `sendC3.entD`'s.
 * `Call`: **`callC3.entD`**, **`callG2.entD`**, **`callE.entD`**.
-* receive: **`recv.entDN`** (`recv.entCN`'s arms), **`recv.entDS`** (`recv.entCS`'s arms).
+* receive: `recv.entDF` (S1aActRecvW31, no arm condition).
 
 **Premises**: [P] `P0.ArchTotal`; [J] `RunVcpuInv` at the start; each entry's per-run premise. No `[S]`.
 -/
@@ -33,11 +33,6 @@ local notation "ED" s':max =>
       S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s')
 local notation "SendNum" number:max blk:max =>
   ((number = fl4_abi.syscall.SysSend ∧ blk = true) ∨ (number = fl4_abi.syscall.SysNBSend ∧ blk = false))
-local notation "RecvNum" number:max blk:max rep:max =>
-  ((number = fl4_abi.syscall.SysRecv ∧ blk = true ∧ rep = true) ∨
-    (number = fl4_abi.syscall.SysNBRecv ∧ blk = false ∧ rep = true) ∨
-    (number = fl4_abi.syscall.SysWait ∧ blk = true ∧ rep = false) ∨
-    (number = fl4_abi.syscall.SysNBWait ∧ blk = false ∧ rep = false))
 
 set_option maxHeartbeats 16000000 in
 theorem syscall.syscall.sendC3.entD (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64} {blk : Bool}
@@ -152,24 +147,5 @@ theorem syscall.syscall.callE.entD (hA : P0.ArchTotal ar) {s : S} (a : A)
     (fun D2 Pz2 hLk2 hd harm => EpArm.caRun hA D2 Pz2 hLk2 (KDec.ofSnE hA D2 hd _ _ _ _) harm)
     (fun D2 h _ _ _ _ => KDec.ofSnE hA D2 h _ _ _ _)
     (syscall.syscall.callE.entBA hA a D Pz hU hC ni nvm hRV hpre)
-
-theorem syscall.syscall.recv.entDN (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64} {blk rep : Bool}
-    (hnum : RecvNum number blk rep) (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
-    (hU : UserOK st H.tcbs Cs H.omega H U s) (hC : CurRun st s) (ni : L.idleW s ≠ L.curW s)
-    (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hRV : RunVcpuInv st H.tcbs s)
-    (hpre : S1aPre st ar s a (fun s2 a2 => RecvN st H ar s2 a2)) :
-    syscall.syscall st ar s a number false ⦃ _ s' _ => ED s' ⦄ :=
-  syscall.syscall.recv.entDP hA a hnum D Pz hU hC ni nvm hRV (Arm := fun s2 a2 => RecvN st H ar s2 a2)
-    (fun D2 Pz2 _ hs2 hc _ hRV2 hvm hRS => RecvN.harm hA D2 Pz2 hs2 hc hRV2 hvm hRS) hpre
-
-theorem syscall.syscall.recv.entDS (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64} {blk rep : Bool}
-    (hnum : RecvNum number blk rep) (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
-    (hU : UserOK st H.tcbs Cs H.omega H U s) (hC : CurRun st s) (ni : L.idleW s ≠ L.curW s)
-    (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hRV : RunVcpuInv st H.tcbs s)
-    (hpre : S1aPre st ar s a (fun s2 _ => RecvA st s2)) :
-    syscall.syscall st ar s a number false ⦃ _ s' _ => ED s' ⦄ :=
-  syscall.syscall.recv.entDP hA a hnum D Pz hU hC ni nvm hRV (Arm := fun s2 _ => RecvA st s2)
-    (fun {_ _ a2} D2 Pz2 hU2 hs2 hc hrun hRV2 hvm hRS =>
-      syscall.handle_recv.sndr hA a2 blk rep D2 Pz2 hU2 hs2 hc hrun hRV2 hvm hRS) hpre
 
 end Fl4ProofsA64.P1.W7.R.ST

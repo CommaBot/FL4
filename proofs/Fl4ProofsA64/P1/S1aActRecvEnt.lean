@@ -13,8 +13,8 @@ P1 (aarch64, A64-P1 Wave-28 slot 4, Phase 2): **`SchedAct` through the whole `Re
   `CurKeep`), as `yield.entA`.
 
 **Why the two `[S]` stay this wave**: discharging them needs `XferOK`/`XferOKA`, `RecvG`, `XG` and Slot 5's `hDonS` at the decode state, and the S1a chain
-does not carry the transfer facts (as for Slot 1's `sendE`). `S1aActRecvS` shows the instantiation from Slot 3's and Slot 5's leaves; `recv.entBN`
-(`S1aActRecvB`) is the `[S]`-free arm-restricted version.
+does not carry the transfer facts (as for Slot 1's `sendE`). `S1aActRecvS` shows the instantiation from Slot 3's and Slot 5's leaves; `recv.entDF`
+(`S1aActRecvW31`) is the `[S]`-free version, with no arm condition.
 
 **Premises**: [P] `P0.ArchTotal`; `recv.entN`'s per-run premise (with its [J] `RunVcpuInv`) and `hU`;
 `SchedAct s`; [S] `RecvS` (two). New file only.

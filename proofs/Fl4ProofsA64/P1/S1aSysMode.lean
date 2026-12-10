@@ -1,7 +1,6 @@
 import Fl4ProofsA64.P1.S1aActArmEntRv
 import Fl4ProofsA64.P1.S1aActCallE
 import Fl4ProofsA64.P1.S1aActCallEnt
-import Fl4ProofsA64.P1.S1aActRecvC
 import Fl4ProofsA64.P1.S1aActRecvD
 import Fl4ProofsA64.P1.S1aActSendEEnt
 
@@ -13,7 +12,7 @@ P1 (aarch64, A64-P1 Wave-30 slot 4): **the entry-mode conditions of a `syscall` 
 the kernel through the VM-exit entry, not through `syscall`). It states how the entry is reached, not an invariant.
 
 `syscall.syscall.sendC.entCAm`, `sendC3.entCAm`, `sendG2.entCAm`, `sendE.entCAm`, `callC3.entCAm`, `callG2.entCAm`,
-`callE.entCAm`, `recv.entCNm`, `recv.entCSm`: the matching entry with `ni` and `nvm` replaced by `SysEntryMode`.
+`callE.entCAm`: the matching entry with `ni` and `nvm` replaced by `SysEntryMode`.
 
 **Premises**: those of the matching entry; nothing new. New file only.
 -/
@@ -149,43 +148,5 @@ theorem syscall.syscall.callE.entCAm (hA : P0.ArchTotal ar) {s : S} (a : A)
     syscall.syscall st ar s a fl4_abi.syscall.SysCall false ⦃ _ s' _ =>
       (S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s') ∧ RunVcpuInv st H.tcbs s' ⦄ :=
   syscall.syscall.callE.entCA hA a D Pz hU hC hM.1 hM.2 hRV hpre
-
-set_option maxHeartbeats 2000000 in
-/-- `recv.entCN` under `SysEntryMode`. -/
-theorem syscall.syscall.recv.entCNm (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64} {blk rep : Bool}
-    (hnum : (number = fl4_abi.syscall.SysRecv ∧ blk = true ∧ rep = true) ∨
-      (number = fl4_abi.syscall.SysNBRecv ∧ blk = false ∧ rep = true) ∨
-      (number = fl4_abi.syscall.SysWait ∧ blk = true ∧ rep = false) ∨
-      (number = fl4_abi.syscall.SysNBWait ∧ blk = false ∧ rep = false))
-    (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
-    (hU : UserOK st H.tcbs Cs H.omega H U s) (hC : CurRun st s)
-    (hM : SysEntryMode st s) (hRV : RunVcpuInv st H.tcbs s)
-    (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
-      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
-        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
-          sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
-            RecvN st H ar s2 a2 ⦄ ⦄ ⦄ ⦄) :
-    syscall.syscall st ar s a number false ⦃ _ s' _ =>
-      S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H.tcbs s' ⦄ :=
-  syscall.syscall.recv.entCN hA a hnum D Pz hU hC hM.1 hM.2 hRV hpre
-
-set_option maxHeartbeats 2000000 in
-/-- `recv.entCS` under `SysEntryMode`. -/
-theorem syscall.syscall.recv.entCSm (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64} {blk rep : Bool}
-    (hnum : (number = fl4_abi.syscall.SysRecv ∧ blk = true ∧ rep = true) ∨
-      (number = fl4_abi.syscall.SysNBRecv ∧ blk = false ∧ rep = true) ∨
-      (number = fl4_abi.syscall.SysWait ∧ blk = true ∧ rep = false) ∨
-      (number = fl4_abi.syscall.SysNBWait ∧ blk = false ∧ rep = false))
-    (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
-    (hU : UserOK st H.tcbs Cs H.omega H U s) (hC : CurRun st s)
-    (hM : SysEntryMode st s) (hRV : RunVcpuInv st H.tcbs s)
-    (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
-      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
-        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
-          sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
-            RecvA st s2 ⦄ ⦄ ⦄ ⦄) :
-    syscall.syscall st ar s a number false ⦃ _ s' _ =>
-      S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H.tcbs s' ⦄ :=
-  syscall.syscall.recv.entCS hA a hnum D Pz hU hC hM.1 hM.2 hRV hpre
 
 end Fl4ProofsA64.P1.W7.R.ST
