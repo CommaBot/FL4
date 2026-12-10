@@ -16,7 +16,7 @@ the decode hooks of S1aActCallEnt's `callGen`.
 * **`syscall.dispatch_syscall.replyRecvG.act`**: the three arms' dispatch.
 * **`syscall.syscall.replyRecvG.entCA`**: `S1aStepEnt`, `SchedAct`, `CurRun` and [J] `RunVcpuInv` at the exit (`gen.entK`, `gen.schedAct`, `gen.rv`).
 
-Named premises: [P] `P0.ArchTotal`; the per-run `RrQG`; the decode hooks `hKD`, `hInv`. No `[S]`: the Reply arm's `TlcHook` is the arm's own premise.
+Named premises: [P] `P0.ArchTotal`; the per-run `RrQG`; the decode hooks `hKD`, `hInv`. No `[S]` (W32: the Reply arm has no scheduling-tail premise any more).
 New file only.
 -/
 

@@ -7,7 +7,7 @@ P1 (aarch64, W30 slot 2): **the `.entD` form of the `ReplyRecv`-class entry over
 
 * **`syscall.syscall.replyRecvG.entD`**: `replyRecvG.entCA`'s four-fold post and `∃ Ac' Ub', Ub' ⊆ Ub ∧ S1aChainD …` at the exit
   (`syscall.syscall.gen.chainKD`, W30 slot 1's S1aKsbGen, over `dispatch_syscall.replyRecvG.act`).
-* **`syscall.syscall.replyRecv.entD`**: the Reply-cap first phase (**[S] `TlcHook`**); **`syscall.syscall.replyRecvEp.entD`**: the instance `Dec := SnDecE`, `Arm := EpArm` (S1aActReplyEp).
+* **`syscall.syscall.replyRecv.entD`**: the Reply-cap first phase ; **`syscall.syscall.replyRecvEp.entD`**: the instance `Dec := SnDecE`, `Arm := EpArm` (S1aActReplyEp).
 
 Premises: those of `replyRecvG.entCA`. No `[S]`. New file only.
 -/
@@ -90,13 +90,13 @@ theorem syscall.syscall.replyRecvEp.entD (hA : P0.ArchTotal ar) {s : S} (a : A) 
 
 set_option maxHeartbeats 16000000 in
 /-- **The `ReplyRecv`-class entry on a Reply-cap first phase, with the chain at the exit** (`replyRecvG.entD` with `Dec := RrDec`,
-`Arm := True`). **[S] `TlcHook`**: the scheduling tail of `reply_tail`. -/
+`Arm := True`). (W32: no `[S]`; the scheduling tail is `replyTailProg.tlc`.) -/
 theorem syscall.syscall.replyRecv.entD (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64} {rg : U64} {blk rep : Bool}
     (hnum : (number = fl4_abi.syscall.SysReplyRecv ∧ rg = layout.reg.REPLY ∧ blk = true ∧ rep = true) ∨
       (number = fl4_abi.syscall.SysNBSendRecv ∧ rg = layout.reg.NBSEND_RECV_DEST ∧ blk = true ∧ rep = true) ∨
       (number = fl4_abi.syscall.SysNBSendWait ∧ rg = layout.reg.REPLY ∧ blk = true ∧ rep = false))
     (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
-    (hU : UserOK st H.tcbs Cs H.omega H U s) (hs : SchedAct st s) (hTL : TlcHook st ar H Cs Ac)
+    (hU : UserOK st H.tcbs Cs H.omega H U s) (hs : SchedAct st s)
     (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
       obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
         obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
@@ -109,6 +109,6 @@ theorem syscall.syscall.replyRecv.entD (hA : P0.ArchTotal ar) {s : S} (a : A) {n
           S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ⦄ :=
   syscall.syscall.replyRecvG.entD hA a hnum D Pz hU hs hpre
     (fun D2 h _ _ _ _ => KDec.ofRr hA D2 h _ _ _ _)
-    (fun D2 hsa h _ => InvDec.ofReply hA D2 (KDec.ofRr hA D2 h _ _ _ _) h hsa hTL)
+    (fun D2 hsa h _ => InvDec.ofReply hA D2 (KDec.ofRr hA D2 h _ _ _ _) h hsa)
 
 end Fl4ProofsA64.P1.W7.R.ST

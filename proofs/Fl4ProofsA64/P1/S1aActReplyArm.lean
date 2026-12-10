@@ -1,16 +1,15 @@
 import Fl4ProofsA64.P1.S1aActReplyRv
 import Fl4ProofsA64.P1.S1aCReplyVC
+import Fl4ProofsA64.P1.S1aActTlcCc
 
 /-!
 P1 (aarch64, W30 slot 2): **the Reply arm of `decode_invocation` keeps `SchedAct` and [J] `RunVcpuInv`**, from the chain's start-state facts.
 
-* **`TlcHook`**: the **[S]** premise (`hTLC` of `ipc.do_reply_transfer.pcrC`) in the form the entries carry: the scheduling tail of `reply_tail`
-  (its timeout fault runs `send_fault_ipc`'s own transfer) keeps `BXI` and `PC` / `RunVcpuInv`, for any replied-to thread `t0`.
 * **`syscall.decode_invocation.reply.pcr`**: the arm (`restart` of the caller, then `do_reply_transfer`) answers `Ok` and keeps `SchedAct` and
-  `RunVcpuInv`: the restart by `sched.set_thread_state.schedAct` / `.restartQ`, the transfer by `ipc.do_reply_transfer.pcrC` with the chain
-  start `CcR.start` at the state after the restart (the facts of `syscall.decode_invocation.reply_armV`) and the guard `G := fun _ => True`.
+  `RunVcpuInv`: the restart by `sched.set_thread_state.schedAct` / `.restartQ`, the transfer by `ipc.do_reply_transfer.pcrCC` (S1aActTlcCc) with the chain
+  start `CcR.start` at the state after the restart (the facts of `syscall.decode_invocation.reply_armV`).
 
-Named premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv` (inside `DecPre`); **[S] `TlcHook`**. New file only.
+Named premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv` (inside `DecPre`). W32: no `[S]` (W30's `TlcHook` is removed; the scheduling tail is `replyTailProg.tlc`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -22,15 +21,6 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {Cs OS Vc Uq Pt U Ac : Set U64} {ia ie : Nat} {A : Type _} {ar : machine.Arch A}
   {K : capability.Cap → Prop} {Ty : S → Prop}
 
-variable (st ar) in
-/-- **The scheduling-tail premise** (module docstring). -/
-def TlcHook (H : Heap) (Cs Ac : Set U64) : Prop :=
-  ∀ (t0 : U64) (s1 : S) (a1 : A) (i ft : U64),
-    BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s1 → RTail st H.tcbs Ac s1 i → i = t0 →
-    (PC st t0 s1 ∧ RunVcpuInv st H.tcbs s1) →
-    replyTailProg ar st s1 a1 i ft ⦃ s' _ => BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ∧
-      (PC st t0 s' ∧ RunVcpuInv st H.tcbs s') ⦄
-
 set_option maxHeartbeats 16000000 in
 /-- **The Reply arm of `decode_invocation` keeps `SchedAct` and `RunVcpuInv`** (module docstring). -/
 theorem syscall.decode_invocation.reply.pcr (hA : P0.ArchTotal ar) {s : S}
@@ -39,7 +29,7 @@ theorem syscall.decode_invocation.reply.pcr (hA : P0.ArchTotal ar) {s : S}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Reply p g) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (a : A) (lbl len : U64) (blk call don fp : Bool) (buf : U64)
-    (hs : SchedAct st s) (hTL : TlcHook st ar H Cs Ac) :
+    (hs : SchedAct st s) :
     syscall.decode_invocation st ar s a lbl len slot (.Reply p g) blk call don fp buf extra ⦃ r s' _ =>
       r = core.result.Result.Ok () ∧ SchedAct st s' ∧ RunVcpuInv st H.tcbs s' ⦄ := by
   have hpR : p ∈ H.replies := D.cap.1.2.2 p g rfl
@@ -68,10 +58,8 @@ theorem syscall.decode_invocation.reply.pcr (hA : P0.ArchTotal ar) {s : S}
   have W0 : RpWI st H Cs OS Vc ia ie Ac s1 s1 := And.intro (RpWV.start R1.sys R1.sym h1) (by rw [kb1]; exact R1.irq)
   have W1 : CcR st H Cs OS Vc ia ie Ac s1 s1 := CcR.start W0
   have hrv1 : RunVcpuInv st H.tcbs s1 := D.rv.restart kt1 (D.rv.zero hct D.nvm)
-  refine WP.spec_bind (ipc.do_reply_transfer.pcrC hA I1 P.core0 hks1 (P.keepO k1 kb1) I.del.sca I.ts W1 a (L.curW s) p g
-    (fun _ => True) (fun _ _ _ _ => trivial) (fun _ _ _ _ => trivial) (fun _ _ _ _ => trivial)
-    (fun _ _ _ _ _ _ => trivial)
-    (fun s2 a2 i ft hb rt _ hi hp => hTL _ s2 a2 i ft hb rt hi hp) (BlkOK.bxi h1) hpR hct hrv1 trivial hs1) ?_
+  refine WP.spec_bind (ipc.do_reply_transfer.pcrCC hA I1 P.core0 hks1 (P.keepO k1 kb1) I.del.sca I.ts W1 a (L.curW s) p g
+    (BlkOK.bxi h1) hpR hct hrv1 hs1) ?_
   rintro ⟨s2, a2⟩ ⟨-, hsa, hrv⟩
   exact (WP.spec_ok _).2 ⟨rfl, hsa, hrv⟩
 
