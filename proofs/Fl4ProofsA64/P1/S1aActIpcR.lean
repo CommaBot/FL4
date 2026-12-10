@@ -9,6 +9,8 @@ walk; the generic lemmas are `S1aActSig`'s).
 * **`faults.clear_fault.schedAct`**, **`ipc.reply_unlink.schedAct`**: unconditional.
 * **`recv_block.schedAct`**: the blocking arm of `wait_for_sender` up to its `schedule_tcb`: the thread (typically the current one)
   gets `BlockedOnRecv`; if it is current at the resume action, `schedule_tcb` leaves that action.
+* **`sched.set_blocked_on_reply.schedAct`** (`reply_push`'s step on the caller), **`ipc.reply_remove_tcb.schedAct`** (not current at
+  the resume action).
 * **`sporadic.unblock_check.schedAct`**: refill ring writes (`complete_signal`, `do_reply_transfer`).
 * **`SchedAct.curNeR`**: a thread blocked in the wider sense (`BlockedR`, so also on a reply: the caller being replied to) is not the
   current one at the resume action.
@@ -165,6 +167,47 @@ theorem SchedAct.curNeR {s : S} {t : U64} (h : SchedAct st s) (hB : BoundInv st 
   by_cases hi : L.idleW s = L.curW s
   · exact hB.idleNB (by rw [hi, e]; exact hb)
   · exact hnr (e ▸ (h h0 hi).1)
+
+/-- `set_blocked_on_reply` (`reply_push`'s step on the caller). -/
+theorem sched.set_blocked_on_reply.schedAct {X : Set U64} (s : S) (t : obj.Tcb) (r : U64) (Q : U64 → U64 → List U64)
+    (R : U64 → List U64) (h : SchedQueuesInvX st T Cs Ω H X s Q R) (ht : t ∈ T) (hs : SchedAct st s) :
+    sched.set_blocked_on_reply st s t r ⦃ s' => SchedAct st s' ⦄ := by
+  unfold sched.set_blocked_on_reply
+  refine WP.spec_bind (obj.Tcb.set_state.spec s t _) fun s1 e1 => ?_
+  subst e1
+  refine WP.spec_bind (obj.Tcb.set_reply_obj.wr _ t r) fun s2 e2 => ?_
+  subst e2
+  have hcT : L.curW s ∈ T := h.curT
+  obtain ⟨ea, ec, ei, hinq, hst, -⟩ := wr_state_keys (v := sched.TS_BLOCKED_ON_REPLY) h ht
+  have hN1 : NodePlaced st T (L.wr s (stA t) sched.TS_BLOCKED_ON_REPLY)
+      (L.cpu (L.wr s (stA t) sched.TS_BLOCKED_ON_REPLY)) := by
+    rw [LawfulStore.cpu_wr]; exact (h.nodes _ h.cur).ksb (L.ksb_wr _ _ _)
+  rw [show replyA t = core.num.U64.wrapping_add t 3360#u64 from rfl]
+  set s1 := L.wr s (stA t) sched.TS_BLOCKED_ON_REPLY with hs1
+  obtain ⟨ea2, ec2, ei2, st2, q2⟩ :=
+    wr_tcb_keys (K := 3360#u64) (v := r) h.tcbs ht hN1 (by simp) (by simp) (by simp) (by simp)
+  set s2 := L.wr s1 (core.num.U64.wrapping_add t 3360#u64) r with hs2
+  have hN2 : NodePlaced st T s2 (L.cpu s2) := by
+    rw [hs2, LawfulStore.cpu_wr]; exact hN1.ksb (L.ksb_wr _ _ _)
+  have eA : L.actionW s2 = L.actionW s := ea2.trans ea
+  have eC : L.curW s2 = L.curW s := ec2.trans ec
+  have eI : L.idleW s2 = L.idleW s := ei2.trans ei
+  refine sched.schedule_tcb.schedAct s2 t hN2 (fun h0 hn => ?_) (fun h0 hn htc => ?_)
+  · rw [eA] at h0; rw [eI, eC] at hn
+    rw [eC, q2 _ hcT, hinq _ hcT]; exact (hs h0 hn).2
+  · rw [eA] at h0; rw [eI, eC] at hn; rw [eC] at htc ⊢
+    rw [st2 _ hcT, hst _ hcT htc.symm]; exact (hs h0 hn).1
+
+/-- `reply_remove_tcb` of a thread that is not current at the resume action (`SchedAct.curNeR` for one blocked on a reply). -/
+theorem ipc.reply_remove_tcb.schedAct {X : Set U64} (s : S) (t : obj.Tcb) (Q : U64 → U64 → List U64)
+    (R : U64 → List U64) (h : SchedQueuesInvX st T Cs Ω H X s Q R) (ht : t ∈ T)
+    (hO : ObjsOK st Ω Sg Rp Scs Nt Z s) (hsub : ∀ b ∈ Sg, b ∈ Ω) (hR : ReplyT st Rp Scs s t) (hhd : RHead st Rp s)
+    (hnr : ¬ Runnable (L.mem s (stA t))) (hx : t ∈ X ∨ ¬ Blocked (L.mem s (stA t)))
+    (hs : SchedAct st s) (hne : L.actionW s = 0#u64 → L.curW s ≠ t) :
+    ipc.reply_remove_tcb st s t ⦃ s' => SchedAct st s' ⦄ := by
+  refine WP.spec_mono (ipc.reply_remove_tcb.inv s t Q R h ht hO hsub hR hhd hnr hx) ?_
+  rintro s' ⟨-, -, k, -⟩
+  exact hs.keepT h.curT k hne
 
 end
 
