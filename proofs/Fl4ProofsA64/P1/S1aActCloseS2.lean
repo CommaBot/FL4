@@ -26,7 +26,7 @@ variable {r mt sl : U64} {uw : U64 → U64}
 theorem s2_run_exists (O : Wit2.OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
     (ha : Wit2.WClock a (witSAc WitMsg.copy wNow mt sl uw).machineState) :
-    ∃ s' : BS, S1aRunK bst AR1 (w1H KB IB 1) (bootCs 1) (w1OS KB IB 1) ∅ w1Ub w1Pt Set.univ w1Tb ∅ ∅ ∅ w1Lv
+    ∃ s' : BS, S1aRunK bst AR1 (w1H KB IB 1) (bootCs 1) (w1OS KB IB 1) ∅ w1Ub w1Pt Set.univ w1Tb ∅ ∅ ∅ w1U w1Lv
       (fun _ => 0) (fun _ => 0) (fun _ => 0) 0#u64 (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q
       (s2entK r mt sl uw (fun _ => 0) (fun _ => 0)) (witS r wNow mt sl uw) s' := by
   obtain ⟨⟨Ac, Ub, D⟩, Pz, hU, hC, ni, hRV⟩ :=
