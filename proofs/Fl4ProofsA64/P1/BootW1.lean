@@ -248,7 +248,8 @@ def rootW (ib : U64) (nc : Nat) (now sl : U64) (uw : U64 → U64) (o : Nat) (b :
   else if 425984 ≤ o ∧ o < 426112 then rscW now sl (o - 425984)
   else 0#u64
 
-/-- **The memory after `create_root_task`** (module docstring). -/
+/-- **The memory after `create_root_task`** (module docstring). `w1M` is not the store's memory: the store `w1S` keeps only the
+8-aligned words, and at an aligned address `(w1S ..).m = w1M` (`w1S_m`). -/
 def w1M (kb ib : U64) (nc : Nat) (r now mt sl : U64) (uw : U64 → U64) (b : U64) : U64 :=
   if kb.val ≤ b.val ∧ b.val < kb.val + 788736 then ksW1 ib nc r now (b.val - kb.val)
   else if b.val = ib.val + 3576 then bwv RTb
