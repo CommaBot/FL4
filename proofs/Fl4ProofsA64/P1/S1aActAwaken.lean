@@ -187,11 +187,9 @@ theorem timer.fire.schedAct (hA : P0.ArchTotal ar) {s : S} (a : A) (h : BK s) (h
         · exact (WP.spec_ok _).2 ⟨hs2, b2, d2.sym, d2.vr, r2⟩
       rintro ⟨s3, a3⟩ ⟨hs3, b3, Y3, V3, r3⟩
       simp only at hs3 b3 Y3 V3 r3
-      try simp only [WP.uncurry'_pair]
       step with LawfulStore.cur_cpu_spec as ⟨c3, ec3⟩
       step with obj.node_set.spec as ⟨s4, es4⟩
       step as ⟨i4, ei4⟩
-      try simp only [WP.spec_ok]
       subst es4 ec3
       have q3 := b3.1.choose_spec.choose_spec
       have rp : layout.node.REPROGRAM.val = 56 := by simp [layout.node.REPROGRAM]
