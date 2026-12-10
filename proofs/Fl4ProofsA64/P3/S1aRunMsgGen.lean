@@ -1,7 +1,7 @@
 import Fl4ProofsA64.P3.S1aRunMsg
 
 /-!
-P3 (aarch64, W36 slot 5, with S4's agreement): **the message reads of a `RunCtx` state, for three extra caps and the `TCBSetSchedParams` word** (a new file beside S4's `S1aRunMsg`, which is unchanged).
+P3 (aarch64, W36 slot 5, with S4's agreement): **the message reads of a `RunCtx` state, for three extra caps and the `TCBSetSchedParams` / `TCBConfigure` words** (a new file beside S4's `S1aRunMsg`, which is unchanged).
 
 * **`rc_msgInfoSsp`**: the `MSG_INFO` register word `8·4096 + 3·128 + 2 = 33154` (label `8` = `TCBSetSchedParams`, three extra caps, length `2`) reads as that `MessageInfo` (`rc_msgInfo`'s proof at another word).
 * **`rc_extraStep` / `rc_extra3`**: `ipc.lookup_extra_caps` with `extra_caps = 3` reads the IPC buffer words `122, 123, 124` (cptrs below `8192`) and returns the slots `cn + 32 k_i` (`rc_lookupSlot` each), as an array whose list is `[sa0, sa1, sa2]` (S1's `probe_extra3` on a `RunCtx` state instead of the witness state).
@@ -30,6 +30,31 @@ theorem rc_msgInfoSsp {s : BS} {c : U64} (hw : bL.mem s (regWA c layout.reg.MSG_
     simp [fl4_abi.consts.MSG_MAX_LENGTH]
   unfold msg.msg_info
   rw [tcb_reg_eqA, bind_ok, hw]
+  unfold msginfo.MessageInfo.from_word_clamped msginfo.MessageInfo.from_word
+  rw [s12, bind_ok, s9, bind_ok]
+  simp only [lift, bind_ok]
+  rw [s7, bind_ok]
+  simp only [bind_ok, m1, m2, m3]
+  rw [if_neg le]
+
+/-- **`msg_info` from the register word and its decode** (`from_word_clamped`): the shape shared by the per-label lemmas. -/
+theorem rc_msgInfoOf {s : BS} {c w : U64} {X : msginfo.MessageInfo} (hw : bL.mem s (regWA c layout.reg.MSG_INFO) = w)
+    (h : msginfo.MessageInfo.from_word_clamped w = ok X) : msg.msg_info bst s c = ok X := by
+  unfold msg.msg_info
+  rw [tcb_reg_eqA, bind_ok, hw]
+  exact h
+
+/-- **`msg_info` of the `TCBConfigure` message**: the `MSG_INFO` word `5·4096 + 3·128 + 3 = 20867` (label `5`, three extra caps, length `3`). -/
+theorem rc_msgInfoCfg {s : BS} {c : U64} (hw : bL.mem s (regWA c layout.reg.MSG_INFO) = 20867#u64) :
+    msg.msg_info bst s c = ok { label := 5#u64, caps_unwrapped := 0#u64, extra_caps := 3#u64, length := 3#u64 } := by
+  have s12 : (20867#u64 : U64) >>> 12#i32 = ok 5#u64 := by rfl
+  have s9 : (20867#u64 : U64) >>> 9#i32 = ok 40#u64 := by rfl
+  have s7 : (20867#u64 : U64) >>> 7#i32 = ok 163#u64 := by rfl
+  have m1 : (40#u64 : U64) &&& 7#u64 = 0#u64 := by rfl
+  have m2 : (163#u64 : U64) &&& 3#u64 = 3#u64 := by rfl
+  have m3 : (20867#u64 : U64) &&& 127#u64 = 3#u64 := by rfl
+  have le : ¬ (3#u64 : U64) > fl4_abi.consts.MSG_MAX_LENGTH := by simp [fl4_abi.consts.MSG_MAX_LENGTH]
+  refine rc_msgInfoOf hw ?_
   unfold msginfo.MessageInfo.from_word_clamped msginfo.MessageInfo.from_word
   rw [s12, bind_ok, s9, bind_ok]
   simp only [lift, bind_ok]
