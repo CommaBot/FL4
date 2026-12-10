@@ -34,8 +34,10 @@ theorem richMem_w1 (hnc : nc ≤ 128) {b : U64} (hb : b.val < S2n) (h1 : b.val <
     (h2 : b.val < tsLo nc ∨ dvLo nc + 32 ≤ b.val) (h6 : b.val ≠ RTb + 3664)
     (h7 : b.val < newLo nc ∨ newLo nc + 160 ≤ b.val) (h8 : b.val ≠ PLn + 16) (h9 : b.val ≠ PLn + 24) :
     bL.mem SR b = bL.mem S1 b := by
-  rw [richMem, richFM_keep h1 h2 (by omega) (by omega) (by omega) h6]
-  exact memV_keep h7 h8 h9 (Or.inl hb)
+  refine richMem_S1 (fun _ => ?_)
+  rw [richFM_keep h1 h2 (by omega) (by omega) (by omega) h6]
+  show w1vFM nc _ b = _
+  rw [w1vFM_out h7, w1vM_keep h8 h9 (Or.inl hb)]
 
 /-- A thread of `richH` is `tv` or a thread of `w1`'s heap. -/
 theorem richTcbs_cases {t : U64} (h : t ∈ (richH kb ib nc).tcbs) :
@@ -139,7 +141,9 @@ theorem richSC_mem (hL : BootLayA ib nc) (P : BootLay1 kb ib nc) {c : U64} (hc :
 theorem tvWd (hnc : nc ≤ 128) {y : U64} {k : Nat} (hy : y.val = k) (hk : k < 4096) :
     bL.mem SR (wa (bwv TVn) y) = tvW k := by
   have h : (wa (bwv TVn) y).val = TVn + k := by rw [wal hy (by rw [vTV]; omega), vTV]
-  rw [richMem, richFM_tv (o := k) hnc hk h]
+  refine richMem_val (fun _ => richFM_tv (o := k) hnc hk h) (fun hna => tvW_un ?_)
+  have : ¬ (wa (bwv TVn) y).val % 8 = 0 := hna
+  rw [h] at this; omega
 
 /-! ## The IRQ and scheduler relations -/
 
@@ -341,9 +345,7 @@ theorem rich_rest (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb
 theorem richMem_v {b : U64} (h1 : b.val < vcLo nc ∨ vcLo nc + 64 ≤ b.val)
     (h2 : b.val < tsLo nc ∨ dvLo nc + 32 ≤ b.val) (h3 : b.val < TVn ∨ TVn + 4096 ≤ b.val)
     (h4 : b.val < VRn ∨ VRn + 4096 ≤ b.val) (h5 : b.val < VBn ∨ VBn + 4096 ≤ b.val) (h6 : b.val ≠ RTb + 3664) :
-    bL.mem SR b = bL.mem SV b := by
-  rw [richMem, richFM_keep h1 h2 h3 h4 h5 h6]
-  rfl
+    bL.mem SR b = bL.mem SV b := richMem_keepEq (fun _ => richFM_keep h1 h2 h3 h4 h5 h6)
 
 /-- A spec object off the six replaced / new addresses is `w1v`'s. -/
 theorem richK_oldq {q : U64} (h1 : q.val ≠ TVn) (h2 : q.val ≠ VRn) (h3 : q.val ≠ VBn) (h4 : q.val ≠ RTb)
@@ -477,22 +479,22 @@ theorem rich_ext (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb 
     rcases hv with rfl | rfl
     · refine ⟨vcpuBA, richK_vb, ?_, ?_⟩
       · have m : bL.mem SR (bwv VBn) = bwv RTb := by
-          rw [richMem, richFM_vb (o := 0) hnc (by norm_num) (by rw [vVB])]
+          rw [richMem (by show (bwv VBn).val % 8 = 0; rw [vVB]), richFM_vb (o := 0) hnc (by norm_num) (by rw [vVB])]
           simp [vbW]
         rw [m, optRef_bwv (by norm_num) (by norm_num)]; rfl
       · have h : (wa (bwv VBn) 24#u64).val = VBn + 24 := by rw [wal (k := 24) rfl (by rw [vVB]; norm_num), vVB]
         have m : bL.mem SR (wa (bwv VBn) 24#u64) = 0#u64 := by
-          rw [richMem, richFM_vb (o := 24) hnc (by norm_num) h]
+          rw [richMem (by show (wa (bwv VBn) 24#u64).val % 8 = 0; rw [h]), richFM_vb (o := 24) hnc (by norm_num) h]
           simp [vbW]
         rw [m, optRef_zero]; rfl
     · refine ⟨vcpuRA, richK_vr, ?_, ?_⟩
       · have m : bL.mem SR (bwv VRn) = 0#u64 := by
-          rw [richMem, richFM_vr (o := 0) hnc (by norm_num) (by rw [vVR])]
+          rw [richMem (by show (bwv VRn).val % 8 = 0; rw [vVR]), richFM_vr (o := 0) hnc (by norm_num) (by rw [vVR])]
           simp [vrW]
         rw [m, optRef_zero]; rfl
       · have h : (wa (bwv VRn) 24#u64).val = VRn + 24 := by rw [wal (k := 24) rfl (by rw [vVR]; norm_num), vVR]
         have m : bL.mem SR (wa (bwv VRn) 24#u64) = bwv TVn := by
-          rw [richMem, richFM_vr (o := 24) hnc (by norm_num) h]
+          rw [richMem (by show (wa (bwv VRn) 24#u64).val % 8 = 0; rw [h]), richFM_vr (o := 24) hnc (by norm_num) h]
           simp [vrW]
         rw [m, optRef_bwv (by norm_num) (by norm_num)]; rfl
   · change richKA kb ib nc now mt sl p = _ at h
@@ -526,7 +528,7 @@ theorem rich_ext (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb 
         refine ⟨rootTcbBA, richK_rt, ?_, ?_⟩
         · have h : (wa (bwv RTb) 3664#u64).val = RTb + 3664 := by
             rw [wal (k := 3664) rfl (by rw [vRT']; norm_num), vRT']
-          rw [richMem, richFM_rt hnc h, optRef_bwv (by norm_num) (by norm_num)]; rfl
+          rw [richMem (by show (wa (bwv RTb) 3664#u64).val % 8 = 0; rw [h]), richFM_rt hnc h, optRef_bwv (by norm_num) (by norm_num)]; rfl
         · rw [e2]; exact h2
       · have e1 : bL.mem SR (wa t 3664#u64) = bL.mem S1 (wa t 3664#u64) :=
           richT_mem hL P hw (y := 3664#u64) (k := 3664) rfl (by norm_num) (by norm_num) (Or.inl hrt)
@@ -668,10 +670,8 @@ theorem rvu_w0 (sh n : Nat) : walkIdx 0#u64 sh n = 0#u64 := by
 /-! ### Words of `w1r`'s memory -/
 
 /-- A word off the new block is `w1vM`'s. -/
-theorem rMem_w {b : U64} (h : b.val < newLo nc ∨ newLo nc + 160 ≤ b.val) :
-    bL.mem SV b = w1vM (w1M kb ib nc r now mt sl uw) b := by
-  show w1vFM nc _ _ = _
-  exact w1vFM_out h
+theorem rMem_w {b : U64} (hal : Aligned b) (h : b.val < newLo nc ∨ newLo nc + 160 ≤ b.val) :
+    bL.mem SV b = w1vM (w1M kb ib nc r now mt sl uw) b := w1vS_mem hal h
 
 theorem rMem_asid (P : BootLay1 kb ib nc) {hi : U64} (hh : hi.val < 128) :
     bL.mem SR (atAF kb hi) = if hi.val = 0 then bwv PLb else 0#u64 := by
@@ -680,7 +680,7 @@ theorem rMem_asid (P : BootLay1 kb ib nc) {hi : U64} (hh : hi.val < 128) :
   have hk := P.w0.kbw
   have v := atAF_valA (kb := kb) hk hh
   rw [richMem_v (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
-  rw [rMem_w (by omega)]
+  rw [rMem_w (b := atAF kb hi) (by show (atAF kb hi).val % 8 = 0; rw [v]; have := P.w0.kb64; omega) (by omega)]
   exact w1v_asidW (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hh
 
 theorem rMem_pool (P : BootLay1 kb ib nc) {lo : U64} (hl : lo.val < 512) :
@@ -692,7 +692,7 @@ theorem rMem_pool (P : BootLay1 kb ib nc) {lo : U64} (hl : lo.val < 512) :
   have v : (peAF (bwv PLb) lo).val = PLn + 8 * lo.val := by
     rw [peAF_valA (by rw [vPL]; norm_num) hl, vPL]
   rw [richMem_v (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
-  rw [rMem_w (by omega)]
+  rw [rMem_w (b := peAF (bwv PLb) lo) (by show (peAF (bwv PLb) lo).val % 8 = 0; rw [v]; omega) (by omega)]
   exact w1v_poolW (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hl
 
 theorem rMem_tb (P : BootLay1 kb ib nc) {p : U64} (hp : p ∈ w1Tb) {i : U64} (hi : i.val < 512) :
@@ -703,7 +703,7 @@ theorem rMem_tb (P : BootLay1 kb ib nc) {p : U64} (hp : p ∈ w1Tb) {i : U64} (h
   have e := w1Tb_val hp
   have v : (peAF p i).val = p.val + 8 * i.val := peAF_valA (by omega) hi
   rw [richMem_v (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
-  rw [rMem_w (by omega)]
+  rw [rMem_w (b := peAF p i) (by show (peAF p i).val % 8 = 0; rw [v]; omega) (by omega)]
   exact w1v_tbW (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hp hi
 
 theorem rMem_zero (P : BootLay1 kb ib nc) {t : Nat} (ht : t = H1n ∨ t = T2n ∨ t = UPn) {i : U64}
@@ -715,7 +715,7 @@ theorem rMem_zero (P : BootLay1 kb ib nc) {t : Nat} (ht : t = H1n ∨ t = T2n �
     have e : (bwv t).val = t := bwv_val (by rcases ht with rfl | rfl | rfl <;> norm_num)
     rw [peAF_valA (by rw [e]; rcases ht with rfl | rfl | rfl <;> norm_num) hi, e]
   rw [richMem_v (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
-  rw [rMem_w (by rcases ht with rfl | rfl | rfl <;> omega)]
+  rw [rMem_w (b := peAF (bwv t) i) (by show (peAF (bwv t) i).val % 8 = 0; rw [v]; rcases ht with rfl | rfl | rfl <;> omega) (by rcases ht with rfl | rfl | rfl <;> omega)]
   exact w1v_zeroPg ht hi
 
 theorem rMem_s2 (P : BootLay1 kb ib nc) {i : U64} (hi : i.val < 1024) :
@@ -726,7 +726,7 @@ theorem rMem_s2 (P : BootLay1 kb ib nc) {i : U64} (hi : i.val < 1024) :
   have v : (peAF (bwv S2n) i).val = S2n + 8 * i.val := by
     rw [peAF_val1kE (by rw [vS2]; norm_num) hi, vS2]
   rw [richMem_v (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
-  rw [rMem_w (by omega)]
+  rw [rMem_w (b := peAF (bwv S2n) i) (by show (peAF (bwv S2n) i).val % 8 = 0; rw [v]; omega) (by omega)]
   by_cases h0 : i.val = 0
   · rw [if_pos h0]; exact w1vM_s2e (by omega)
   · rw [if_neg h0]; exact w1vM_zero (by omega) (by omega) (by omega) (by omega)

@@ -117,35 +117,37 @@ theorem bootWordsA_w0 (P : BootLay kb ib nc) (hsc : 18446603336221208576 < ib.va
     { cpu := rfl
       ksb := rfl
       ks := bootKsA_of P hsk
-      idleT := fun c hc => (nodeM (r := r) (now := now) (mt := mt) P hc (by simp [layout.node.IDLE_THREAD])).trans (by
+      idleT := fun c hc => (bootS_mem P _).trans <| (nodeM (r := r) (now := now) (mt := mt) P hc (by simp [layout.node.IDLE_THREAD])).trans (by
         rw [idle8, w0_nodeT (Or.inr rfl)]; exact idleTA_bwv hL hc)
-      idleS := fun c hc => (nodeM (r := r) (now := now) (mt := mt) P hc (by simp [layout.node.IDLE_SC])).trans (by
+      idleS := fun c hc => (bootS_mem P _).trans <| (nodeM (r := r) (now := now) (mt := mt) P hc (by simp [layout.node.IDLE_SC])).trans (by
         rw [w0_isc, w0_nodeS (Or.inr rfl)]; exact idleSA_bwv hL hc)
-      curT := fun c hc => (nodeM (r := r) (now := now) (mt := mt) P hc (by simp [layout.node.CUR_THREAD])).trans (by
+      curT := fun c hc => (bootS_mem P _).trans <| (nodeM (r := r) (now := now) (mt := mt) P hc (by simp [layout.node.CUR_THREAD])).trans (by
         rw [curth0, w0_nodeT (Or.inl rfl)]; exact idleTA_bwv hL hc)
-      curS := fun c hc => (nodeM (r := r) (now := now) (mt := mt) P hc (by simp [layout.node.CUR_SC])).trans (by
+      curS := fun c hc => (bootS_mem P _).trans <| (nodeM (r := r) (now := now) (mt := mt) P hc (by simp [layout.node.CUR_SC])).trans (by
         rw [w0_csc, w0_nodeS (Or.inl rfl)]; exact idleSA_bwv hL hc)
-      act := (nodeM (r := r) (now := now) (mt := mt) P hn (by simp [layout.node.SCHED_ACTION])).trans (by
+      act := (bootS_mem P _).trans <| (nodeM (r := r) (now := now) (mt := mt) P hn (by simp [layout.node.SCHED_ACTION])).trans (by
         rw [act_val]; exact nodeW_zero ⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega⟩)
-      time := (nodeM (r := r) (now := now) (mt := mt) P hn (by simp [layout.node.CUR_TIME])).trans
+      time := (bootS_mem P _).trans <| (nodeM (r := r) (now := now) (mt := mt) P hn (by simp [layout.node.CUR_TIME])).trans
         (by rw [w0_ctm]; simp [nodeW])
       tst := fun c hc =>
-        (tcbM (r := r) (now := now) (mt := mt) P hc (idleTA_val' hL hc) (K := layout.tcb.STATE) (by simp [layout.tcb.STATE])).trans
+        (bootS_mem P _).trans <| (tcbM (r := r) (now := now) (mt := mt) P hc (idleTA_val' hL hc) (K := layout.tcb.STATE) (by simp [layout.tcb.STATE])).trans
           (by simp [tcbW, layout.tcb.STATE])
       aff := fun c hc => by
         have e : bootM kb ib nc r now mt (wa (idleTA ib c) 3520#u64) = bwv c :=
           (tcbM (r := r) (now := now) (mt := mt) P hc (idleTA_val' hL hc) (K := 3520#u64) (by simp)).trans (by simp [tcbW])
+        rw [bootS_mem P]
         show (bootM kb ib nc r now mt (affA (idleTA ib c))).val = c
         rw [show affA (idleTA ib c) = wa (idleTA ib c) 3520#u64 from rfl, e, bwv_val (by omega)]
-      tsc := fun c hc => ((boot_tcbSc (r := r) (now := now) (mt := mt) P hc (idleTA_val' hL hc)).1).trans (idleSA_bwv hL hc)
-      vcpu := fun c hc => (tcbM (r := r) (now := now) (mt := mt) P hc (idleTA_val' hL hc) (K := 3664#u64) (by simp)).trans
+      tsc := fun c hc => ((bootS_mem P _).trans ((boot_tcbSc (r := r) (now := now) (mt := mt) P hc (idleTA_val' hL hc)).1)).trans (idleSA_bwv hL hc)
+      vcpu := fun c hc => (bootS_mem P _).trans <| (tcbM (r := r) (now := now) (mt := mt) P hc (idleTA_val' hL hc) (K := 3664#u64) (by simp)).trans
         (tcbW_zero (by simp [TZ]))
-      runV := fun c hc => (tcbM (r := r) (now := now) (mt := mt) P hc (idleTA_val' hL hc) (K := 3672#u64) (by simp)).trans
+      runV := fun c hc => (bootS_mem P _).trans <| (tcbM (r := r) (now := now) (mt := mt) P hc (idleTA_val' hL hc) (K := 3672#u64) (by simp)).trans
         (tcbW_zero (by simp [TZ]))
       null := fun c hc i hi => by
         unfold tcbSlotsA at hi
         have ht := idleTA_val' hL hc
         refine capA_null ?_
+        refine (bootS_mem P _).trans ?_
         show bootM kb ib nc r now mt _ = 0#u64
         rw [tcbV (r := r) (now := now) (mt := mt) P hc (o := i * 32) (by omega)
           (by rw [slotAddrA_val (by omega), ht])]
@@ -158,21 +160,26 @@ theorem bootWordsA_w0 (P : BootLay kb ib nc) (hsc : 18446603336221208576 < ib.va
           rw [tcbV (r := r) (now := now) (mt := mt) P hc (o := i * 32 + 24) (by omega)
             (by rw [wa_lit (show (24#u64 : U64).val = 24 from rfl) (by omega), hv, ht]; omega)]
           exact tcbW_zero ⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega⟩
+        show ((bL.mem (bootS kb ib nc r now mt) (wa (slotAddrA (specPtr (idleTA ib c)) (BitVec.ofNat 64 i)) 24#u64) &&&
+          281474976710656#u64) != 0#u64) = false
+        rw [bootS_mem P]
         show ((bootM kb ib nc r now mt (wa (slotAddrA (specPtr (idleTA ib c)) (BitVec.ofNat 64 i)) 24#u64) &&&
           281474976710656#u64) != 0#u64) = false
         rw [e]; first | decide | rfl | simp
       scTcb := fun c hc => by
         have e : bootM kb ib nc r now mt (wa (idleSA ib c) 24#u64) = bwv (ib.val + c * 8192) :=
           (scM (r := r) (now := now) (mt := mt) P hc (idleSA_val' hL hc) (K := 24#u64) (by simp)).trans (by simp [scW])
-        exact e.trans (idleTA_bwv hL hc)
+        exact ((bootS_mem P _).trans e).trans (idleTA_bwv hL hc)
       irqSt := fun i hi => by
         have hk := P.kbw
+        refine (bootS_mem P _).trans ?_
         show bootM kb ib nc r now mt _ = 0#u64
         rw [bootM_ks hk (o := 224 + 8 * i.val) (by omega) (by rw [irqWordA_val hk hi]; omega)]
         exact ksW_zero (by omega) (by omega)
       irqNull := fun i hi => by
         have hk := P.kbw
         refine capA_null ?_
+        refine (bootS_mem P _).trans ?_
         show bootM kb ib nc r now mt _ = 0#u64
         rw [bootM_ks hk (o := 43232 + 32 * i.val) (by omega) (by rw [irqSlotA_val hk hi]; omega)]
         exact ksW_zero (by omega) (by omega)
@@ -183,35 +190,39 @@ theorem bootWordsA_w0 (P : BootLay kb ib nc) (hsc : 18446603336221208576 < ib.va
           rw [bootM_ks hk (o := 43232 + 32 * i.val + 24) (by omega)
             (by rw [wa_lit (show (24#u64 : U64).val = 24 from rfl) (by omega), hv]; omega)]
           exact ksW_zero (by omega) (by omega)
+        show ((bL.mem (bootS kb ib nc r now mt) (wa (irqSlotA kb i) 24#u64) &&& 281474976710656#u64) != 0#u64) = false
+        rw [bootS_mem P]
         show ((bootM kb ib nc r now mt (wa (irqSlotA kb i) 24#u64) &&& 281474976710656#u64) != 0#u64) = false
         rw [e]; first | decide | rfl | simp
-      cons := (nodeM (r := r) (now := now) (mt := mt) P hn (by simp [layout.node.CONSUMED])).trans (by
+      cons := (bootS_mem P _).trans <| (nodeM (r := r) (now := now) (mt := mt) P hn (by simp [layout.node.CONSUMED])).trans (by
         rw [show layout.node.CONSUMED.val = 40 by simp [layout.node.CONSUMED]]
         exact nodeW_zero ⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega⟩)
-      repr := (nodeM (r := r) (now := now) (mt := mt) P hn (by simp [layout.node.REPROGRAM])).trans (by
+      repr := (bootS_mem P _).trans <| (nodeM (r := r) (now := now) (mt := mt) P hn (by simp [layout.node.REPROGRAM])).trans (by
         rw [show layout.node.REPROGRAM.val = 56 by simp [layout.node.REPROGRAM]]; simp [nodeW])
       curD := by
         have hk := P.kbw
+        refine (bootS_mem P _).trans ?_
         show bootM kb ib nc r now mt _ = _
         rw [bootM_ks P.kbw (o := 8) (by omega) (wa_lit (show (8#u64 : U64).val = 8 from rfl) (by omega))]
         unfold ksW
         rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
       domT := by
         have hk := P.kbw
+        refine (bootS_mem P _).trans ?_
         show bootM kb ib nc r now mt _ = _
         rw [bootM_ks P.kbw (o := 16) (by omega) (wa_lit (show (16#u64 : U64).val = 16 from rfl) (by omega))]
         unfold ksW
         rw [if_neg (by omega), if_neg (by omega), if_pos rfl]
       prio := fun c hc =>
-        (tcbM (r := r) (now := now) (mt := mt) P hc (idleTA_val' hL hc) (K := 3448#u64) (by simp)).trans
+        (bootS_mem P _).trans <| (tcbM (r := r) (now := now) (mt := mt) P hc (idleTA_val' hL hc) (K := 3448#u64) (by simp)).trans
           (tcbW_zero (by simp [TZ]))
       dom := fun c hc =>
-        (tcbM (r := r) (now := now) (mt := mt) P hc (idleTA_val' hL hc) (K := 3432#u64) (by simp)).trans
+        (bootS_mem P _).trans <| (tcbM (r := r) (now := now) (mt := mt) P hc (idleTA_val' hL hc) (K := 3432#u64) (by simp)).trans
           (tcbW_zero (by simp [TZ]))
       rmax := fun c hc =>
-        (scM (r := r) (now := now) (mt := mt) P hc (idleSA_val' hL hc) (K := 72#u64) (by simp)).trans
+        (bootS_mem P _).trans <| (scM (r := r) (now := now) (mt := mt) P hc (idleSA_val' hL hc) (K := 72#u64) (by simp)).trans
           (by simp [scW])
-      asid := fun hi hh => boot_asidW P hh }
+      asid := fun hi hh => (bootS_mem P _).trans (boot_asidW P hh) }
 
 /-- **`jbootA` at `w0`** (module docstring): `JAtZAX ∧ SInvXA` at A64-Boot's boot state, with the arch relation at
 boot `hAR` [P]. -/

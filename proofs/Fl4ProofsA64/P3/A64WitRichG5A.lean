@@ -36,10 +36,10 @@ local notation "S1" => w1S kb ib nc r now mt sl uw
 theorem rich_old {b : U64} (hnc : nc ≤ 128)
     (h : b.val < newLo nc ∨ (RTb ≤ b.val ∧ b.val + 8 ≤ RTb + 4096 ∧ b.val ≠ RTb + 3664)) :
     bL.mem SR b = bL.mem S1 b := by
-  rw [richMem, richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+  refine richMem_S1 (fun _ => ?_)
+  rw [richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
   show w1vFM nc _ b = _
   rw [w1vFM_out (by omega), w1vM_keep (by omega) (by omega) (by omega)]
-  rfl
 
 /-! ## The TCBs of `richH` -/
 
@@ -117,7 +117,7 @@ theorem rich_w1_run (P : BootLay1 kb ib nc) (hnc : nc ≤ 128) {t : U64} (ht : t
 theorem rich_vb_caller (hnc : nc ≤ 128) : bL.mem SR (wa (bwv VBn) 24#u64) = 0#u64 := by
   have h : (wa (bwv VBn) 24#u64).val = VBn + 24 := by
     rw [wal (y := 24#u64) (k := 24) rfl (by rw [vVB]; norm_num), vVB]
-  rw [richMem, richFM_vb (o := 24) hnc (by norm_num) h]
+  rw [richMem (by show (wa (bwv VBn) 24#u64).val % 8 = 0; rw [h]), richFM_vb (o := 24) hnc (by norm_num) h]
   unfold vbW; simp
 
 theorem richV_cases {v : U64} (h : v ∈ richV) : v = bwv VBn ∨ v = bwv VRn := h
@@ -150,19 +150,21 @@ include hnc
 /-- The word of `vb` at an offset off its `TCB` word and its registers is `0`. -/
 theorem rich_vb_zero {o : Nat} (ho : o < 4096) (h0 : o ≠ 0) (h1 : o < 64 ∨ 576 ≤ o ∨ o % 8 ≠ 0) {b : U64}
     (hb : b.val = VBn + o) : bL.mem SR b = 0#u64 := by
-  rw [richMem, richFM_vb (o := o) hnc ho hb]
+  refine richMem_val (fun _ => ?_) (fun _ => rfl)
+  rw [richFM_vb (o := o) hnc ho hb]
   unfold vbW
   rw [if_neg h0, if_neg (by omega)]
 
 theorem rich_vr_zero {o : Nat} (ho : o < 4096) (h0 : o ≠ 24) (h1 : o < 64 ∨ 576 ≤ o ∨ o % 8 ≠ 0) {b : U64}
     (hb : b.val = VRn + o) : bL.mem SR b = 0#u64 := by
-  rw [richMem, richFM_vr (o := o) hnc ho hb]
+  refine richMem_val (fun _ => ?_) (fun _ => rfl)
+  rw [richFM_vr (o := o) hnc ho hb]
   unfold vrW
   rw [if_neg h0, if_neg (by omega)]
 
 theorem rich_vb_reg {i : Nat} (hi : i < 64) {b : U64} (hb : b.val = VBn + (64 + 8 * i)) :
     (bL.mem SR b).bv = Fl4SpecA64.fl4VcpuRegGet vcpuBA i := by
-  rw [richMem, richFM_vb (o := 64 + 8 * i) hnc (by omega) hb]
+  rw [richMem (by show b.val % 8 = 0; rw [hb]; omega), richFM_vb (o := 64 + 8 * i) hnc (by omega) hb]
   unfold vbW
   rw [if_neg (by omega), if_pos ⟨by omega, by omega, by omega⟩]
   show Fl4SpecA64.fl4VcpuRegGet vcpuBA ((64 + 8 * i - 64) / 8) = _
@@ -170,7 +172,7 @@ theorem rich_vb_reg {i : Nat} (hi : i < 64) {b : U64} (hb : b.val = VBn + (64 + 
 
 theorem rich_vr_reg {i : Nat} (hi : i < 64) {b : U64} (hb : b.val = VRn + (64 + 8 * i)) :
     (bL.mem SR b).bv = Fl4SpecA64.fl4VcpuRegGet vcpuRA i := by
-  rw [richMem, richFM_vr (o := 64 + 8 * i) hnc (by omega) hb]
+  rw [richMem (by show b.val % 8 = 0; rw [hb]; omega), richFM_vr (o := 64 + 8 * i) hnc (by omega) hb]
   unfold vrW
   rw [if_neg (by omega), if_pos ⟨by omega, by omega, by omega⟩]
   show Fl4SpecA64.fl4VcpuRegGet vcpuRA ((64 + 8 * i - 64) / 8) = _

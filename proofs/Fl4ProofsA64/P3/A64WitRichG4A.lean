@@ -36,10 +36,9 @@ local notation "S1" => w1S kb ib nc r now mt sl uw
 theorem richMem_old {b : U64} (hnc : nc ≤ 128)
     (h : b.val < RRn ∨ (RRn + 262144 ≤ b.val ∧ b.val < S2n ∧ b.val ≠ RTb + 3664 ∧ b.val ≠ PLn + 16 ∧
       b.val ≠ PLn + 24)) : bL.mem SR b = bL.mem S1 b := by
-  show richFM nc (w1M kb ib nc r now mt sl uw) b = bL.mem S1 b
+  refine richMem_S1 (fun _ => ?_)
   rw [richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega), w1vFM_out (by omega),
     w1vM_keep (by omega) (by omega) (by omega)]
-  rfl
 
 end frame
 
@@ -330,8 +329,9 @@ variable {r now mt sl : U64} {uw : U64 → U64}
 local notation "mR" => bL.mem (richS KB IB 1 r now mt sl uw)
 
 theorem tvMem {b : U64} {o : Nat} (ho : o < 4096) (hb : b.val = TVn + o) : mR b = tvW o := by
-  show richFM 1 (w1M KB IB 1 r now mt sl uw) b = _
-  exact richFM_tv (by omega) ho hb
+  refine richMem_val (fun _ => richFM_tv (by omega) ho hb) (fun hna => tvW_un ?_)
+  have : ¬ b.val % 8 = 0 := hna
+  omega
 
 theorem tvMemW {K : U64} (hK : K.val < 4096) : mR (wa (bwv TVn) K) = tvW K.val :=
   tvMem hK (by rw [tw_val tvAddr hK, vTV])

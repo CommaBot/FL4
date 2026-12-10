@@ -29,8 +29,7 @@ local notation "S1" => w1S kb ib nc r now mt sl uw
 theorem rich_memUP (P : BootLay1 kb ib nc) {b : U64} (h1 : UPn ≤ b.val) (h2 : b.val < NEn) : bL.mem SR b = 0#u64 := by
   have hkb := P.kbR
   have h128 := P.w0.nc128
-  rw [richMem]
-  show richFM nc (w1M kb ib nc r now mt sl uw) b = 0#u64
+  refine richMem_val (fun _ => ?_) (fun _ => rfl)
   rw [richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega), w1vFM_out (Or.inr (by omega))]
   exact w1vM_zero (by omega) (by omega) (by omega) (by omega)
 

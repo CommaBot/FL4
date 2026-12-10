@@ -32,7 +32,12 @@ local notation "ZW" => richWZA KB IB 1
 local notation "ZR" => richZA KB IB 1
 local notation "PPw" => w1Pp
 
-theorem mem2 {b : U64} (h : ¬ WitW b) : bL.mem S2 b = bL.mem S1 b := witM_keep h
+theorem richWS_m {a : U64} (hal : Aligned a) :
+    bL.mem S2 a = witM c0 (richFM 1 (w1M KB IB 1 r now mt sl uw)) a := BS.of_m _ _ _ hal
+
+theorem mem2 {b : U64} (h : ¬ WitW b) : bL.mem S2 b = bL.mem S1 b := by
+  refine BS.of_m_congr _ (fun _ => ?_)
+  exact witM_keep h
 
 theorem ksb2 : bL.ksb S2 = KB := rfl
 theorem ksb1 : bL.ksb S1 = KB := rfl
@@ -146,8 +151,11 @@ theorem scW_keep {c o : U64} (hc : c ∈ (H1).scs) (ho : o.val < 128) : bL.mem S
 theorem curW2 : bL.curW S2 = bwv RTb := by
   have v := nodeV (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (c := 0#u64)
     (o := layout.node.CUR_THREAD) (by simp) (by simp [layout.node.CUR_THREAD])
-  change witM c0 _ (bL.nodeAt S2 0#u64 layout.node.CUR_THREAD) = _
-  rw [nodeAt21]
+  have hal : Aligned (bL.nodeAt S2 0#u64 layout.node.CUR_THREAD) := by
+    rw [nodeAt21]; show (bL.nodeAt S1 0#u64 layout.node.CUR_THREAD).val % 8 = 0
+    rw [v]; simp [layout.node.CUR_THREAD]
+  change bL.mem S2 (bL.nodeAt S2 0#u64 layout.node.CUR_THREAD) = _
+  rw [richWS_m hal, nodeAt21]
   unfold witM
   rw [if_pos (by rw [v]; simp [layout.node.CUR_THREAD])]
 
@@ -156,8 +164,11 @@ theorem actW2 : bL.actionW S2 = 0#u64 := by
     (o := layout.node.SCHED_ACTION) (by simp) (by simp [layout.node.SCHED_ACTION])
   have e : (bL.nodeAt S1 0#u64 layout.node.SCHED_ACTION).val = KBn + 223504 := by
     rw [v]; simp [layout.node.SCHED_ACTION]
-  change witM c0 _ (bL.nodeAt S2 0#u64 layout.node.SCHED_ACTION) = _
-  rw [nodeAt21]
+  have hal : Aligned (bL.nodeAt S2 0#u64 layout.node.SCHED_ACTION) := by
+    rw [nodeAt21]; show (bL.nodeAt S1 0#u64 layout.node.SCHED_ACTION).val % 8 = 0
+    rw [e]
+  change bL.mem S2 (bL.nodeAt S2 0#u64 layout.node.SCHED_ACTION) = _
+  rw [richWS_m hal, nodeAt21]
   unfold witM
   rw [if_neg (by omega), if_pos e]
 
@@ -166,8 +177,11 @@ theorem cscW2 : bL.cscW S2 = bwv SCb := by
     (o := layout.node.CUR_SC) (by simp) (by simp [layout.node.CUR_SC])
   have e : (bL.nodeAt S1 0#u64 layout.node.CUR_SC).val = KBn + 223512 := by
     rw [v]; simp [layout.node.CUR_SC]
-  change witM c0 _ (bL.nodeAt S2 0#u64 layout.node.CUR_SC) = _
-  rw [nodeAt21]
+  have hal : Aligned (bL.nodeAt S2 0#u64 layout.node.CUR_SC) := by
+    rw [nodeAt21]; show (bL.nodeAt S1 0#u64 layout.node.CUR_SC).val % 8 = 0
+    rw [e]
+  change bL.mem S2 (bL.nodeAt S2 0#u64 layout.node.CUR_SC) = _
+  rw [richWS_m hal, nodeAt21]
   unfold witM
   rw [if_neg (by omega), if_neg (by omega), if_pos e]
 
@@ -183,8 +197,12 @@ theorem rtMem1 : bwv RTb ∈ (H1).tcbs := rich_rtT lay1
 theorem rt_word {o : U64} {k : Nat} (hk : o.val = k) (h : k < 4096) (h2 : k ≠ 3664 := by omega) (h3 : k + 8 ≤ 4096 := by omega) :
     bL.mem S1 (wa (bwv RTb) o) = rtW IB k := by
   have v := fldV (t := bwv RTb) (K := o) rtMem1 (by omega)
-  rw [rich_old (by norm_num) (Or.inr ⟨by rw [v, vRT]; omega, by rw [v, vRT]; omega, by rw [v, vRT]; omega⟩)]
-  exact w1M_rt lay1 h (by rw [v, vRT, hk])
+  refine richMem_val (fun hal => ?_) (fun hna => rtW_un ?_)
+  · have e1 := rich_old (kb := KB) (ib := IB) (nc := 1) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
+      (b := wa (bwv RTb) o) (by norm_num) (Or.inr ⟨by rw [v, vRT]; omega, by rw [v, vRT]; omega, by rw [v, vRT]; omega⟩)
+    exact (richMem hal).symm.trans (e1.trans ((w1S_m hal).trans (w1M_rt lay1 h (by rw [v, vRT, hk]))))
+  · have : ¬ (wa (bwv RTb) o).val % 8 = 0 := hna
+    rw [v, vRT, hk] at this; omega
 
 theorem rt_scA1 : bL.mem S1 (scA (bwv RTb)) = bwv SCb :=
   (rt_word (o := 3464#u64) (k := 3464) (by simp) (by omega)).trans (by simp [rtW])
@@ -935,11 +953,20 @@ theorem wit_rtWords : TcbWordsA (bL.mem S2) (bwv RTb) (richRtW c0) := by
       rw [wa_valm, vRT, show (3664#u64).val = 3664 from rfl]; rw [Nat.mod_eq_of_lt (by omega)]; omega)
     rw [if_pos rfl, mem2 hw, e]
     exact rich_rt_bind (kb := KB) (ib := IB) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (nc := 1) (by norm_num)
-  · have h1 : bL.mem S1 x = rtW IB o := by
-      rw [richMem_old (by norm_num) (Or.inr ⟨by omega, by omega, by omega, by omega, by omega⟩)]
-      exact w1M_rt lay1 ho hx
-    change witM c0 (richFM 1 (w1M KB IB 1 r now mt sl uw)) x = _
-    change richFM 1 (w1M KB IB 1 r now mt sl uw) x = _ at h1
+  · by_cases hal : Aligned x
+    swap
+    · have hn : ¬ x.val % 8 = 0 := hal
+      refine (BS.m_un _ hal).trans ?_
+      rw [if_neg h3]
+      unfold witRtW
+      rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
+        if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+      exact (rtW_un (by omega)).symm
+    have h1 : richFM 1 (w1M KB IB 1 r now mt sl uw) x = rtW IB o :=
+      (richMem hal).symm.trans ((richMem_old (kb := KB) (ib := IB) (nc := 1) (r := r) (now := now) (mt := mt)
+        (sl := sl) (uw := uw) (b := x) (by norm_num) (Or.inr ⟨by omega, by omega, by omega, by omega, by omega⟩)).trans
+        ((w1S_m hal).trans (w1M_rt lay1 ho hx)))
+    rw [richWS_m hal]
     unfold witM witRtW
     rw [if_neg h3, if_neg (by omega), if_neg (by omega), if_neg (by omega), h1]
     have e : ∀ k : Nat, (x.val = RTb + k) = (o = k) := fun k => propext (by omega)

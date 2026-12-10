@@ -225,7 +225,7 @@ def richFM (nc : Nat) (mem : U64 → U64) (b : U64) : U64 :=
 
 /-- **The state `w1r`** (before `schedule`). -/
 def richS (kb ib : U64) (nc : Nat) (r now mt sl : U64) (uw : U64 → U64) : BS :=
-  ⟨richFM nc (w1M kb ib nc r now mt sl uw), kb, 0#u64⟩
+  BS.of (richFM nc (w1M kb ib nc r now mt sl uw)) kb 0#u64
 
 section rd
 variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64} {mem : U64 → U64}

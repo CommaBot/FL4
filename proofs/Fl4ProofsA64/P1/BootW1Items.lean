@@ -102,13 +102,13 @@ theorem and3z : ¬ ((0#u64 : U64) &&& 3#u64) = 3#u64 := by
 
 /-- One step of the tables' closure. -/
 theorem dsc_step {p : U64} {k : Nat} {nx : Nat}
-    (hrd : ∀ o : U64, o.val < 4096 → bL.mem S1 (wa p o) = if o.val = k then bwv (tabE nx) else 0#u64)
+    (hrd : ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → bL.mem S1 (wa p o) = if o.val = k then bwv (tabE nx) else 0#u64)
     (hn : core.num.U64.wrapping_add (bwv (tabE nx) &&& vspace.ADDR_MASK) layout.PPTR_BASE = bwv nx)
     (h3 : (bwv (tabE nx) &&& 3#u64) = 3#u64) (Q : U64 → Prop) (hQ : Q (bwv nx)) :
     ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → (bL.mem S1 (wa p o) &&& 3#u64) = 3#u64 →
       Q (wa (bL.mem S1 (wa p o) &&& vspace.ADDR_MASK) layout.PPTR_BASE) := by
-  intro o ho _ h
-  rw [hrd o ho] at h ⊢
+  intro o ho h8 h
+  rw [hrd o ho h8] at h ⊢
   by_cases e : o.val = k
   · rw [if_pos e, hn]; exact hQ
   · rw [if_neg e] at h; exact absurd h and3z
@@ -134,14 +134,15 @@ theorem w1_tab : ∀ b, AsW kb b → bL.mem S1 b ≠ 0#u64 → bL.mem S1 b = bwv
   rintro b ⟨o, h1, h2, h8, rfl⟩ hne
   have hk := P.w0.kbw
   have hv : (wa kb o).val = kb.val + o.val := wadd_val (by omega)
+  have hal : Aligned (wa kb o) := by have := P.w0.kb64; show (wa kb o).val % 8 = 0; omega
   by_cases e : o.val = 772352
-  · show w1M kb ib nc r now mt sl uw (wa kb o) = _
-    rw [w1M_ks P (by omega) hv]
+  · show (w1S kb ib nc r now mt sl uw).m (wa kb o) = _
+    rw [w1S_m hal, w1M_ks P (by omega) hv]
     unfold ksW1; rw [if_neg (by omega), if_pos e]
   · exfalso; apply hne
-    show w1M kb ib nc r now mt sl uw (wa kb o) = _
-    rw [w1M_ksOld P (by omega) hv (by omega) e (by omega)]
-    exact boot_asZero (r := r) (now := now) (mt := mt) P.w0 _ ⟨o, h1, h2, h8, rfl⟩
+    show (w1S kb ib nc r now mt sl uw).m (wa kb o) = _
+    rw [w1S_m hal, w1M_ksOld P (by omega) hv (by omega) e (by omega)]
+    exact (bootS_m hal).symm.trans (boot_asZero (r := r) (now := now) (mt := mt) P.w0 _ ⟨o, h1, h2, h8, rfl⟩)
 
 /-- **The root pool is a boot pool** (`BootPool`). -/
 theorem w1_pool : BootPool bst H1 (bootCs nc) OS1 ∅ w1Ub w1Tb w1Lv S1 (bwv PLb) := by
@@ -161,7 +162,8 @@ theorem w1_pool : BootPool bst H1 (bootCs nc) OS1 ∅ w1Ub w1Tb w1Lv S1 (bwv PLb
   · rw [cap_root P (by omega) (slotN (i := 6) (by omega)), capOf_lo (by omega)]; rfl
   · have hv := pgv vPL (by norm_num) ho
     have hm : bL.mem S1 (wa (bwv PLb) o) = if o.val = 8 then bwv VSb else 0#u64 :=
-      (w1M_root P (o := 397312 + o.val) (by omega) (by omega)).trans (rootW_pl ho _)
+      (w1S_m (a := wa (bwv PLb) o) (by show (wa (bwv PLb) o).val % 8 = 0; rw [hv]; omega)).trans
+        ((w1M_root P (o := 397312 + o.val) (by omega) (by omega)).trans (rootW_pl ho _))
     rw [hm] at hne ⊢
     by_cases e : o.val = 8
     · rw [if_pos e]
@@ -182,16 +184,19 @@ theorem w1_dsc : ∀ p ∈ w1Tb, w1Lv p < 3 → ∀ o : U64, o.val < 4096 → o.
   have hpe : ∀ {n : Nat}, p.val = n → n < 2 ^ 64 → p = bwv n := fun e h => UScalar.eq_of_val_eq (by rw [e, wv h])
   rcases hp with e | e | e | e
   · obtain rfl := hpe e (by norm_num)
-    exact dsc_step (fun o ho => (w1M_root P (o := 393216 + o.val) (by omega)
-      (pgv vVS (by norm_num) ho |>.trans (by omega))).trans (rootW_vs ho _)) tabE1 rfl
+    exact dsc_step (fun o ho h8 => (w1S_m (a := wa (bwv VSb) o) (by show (wa (bwv VSb) o).val % 8 = 0; rw [pgv vVS (by norm_num) ho]; omega)).trans
+      ((w1M_root P (o := 393216 + o.val) (by omega)
+      (pgv vVS (by norm_num) ho |>.trans (by omega))).trans (rootW_vs ho _))) tabE1 rfl
       (fun x => x ∈ w1Tb ∧ w1Lv x = w1Lv (bwv VSb) + 1) ⟨Or.inr (Or.inl vL1), by rw [lv_vs, lv_l1]⟩
   · obtain rfl := hpe e (by norm_num)
-    exact dsc_step (fun o ho => (w1M_root P (o := 413696 + o.val) (by omega)
-      (pgv vL1 (by norm_num) ho |>.trans (by omega))).trans (rootW_l1 ho _)) tabE2 rfl
+    exact dsc_step (fun o ho h8 => (w1S_m (a := wa (bwv L1b) o) (by show (wa (bwv L1b) o).val % 8 = 0; rw [pgv vL1 (by norm_num) ho]; omega)).trans
+      ((w1M_root P (o := 413696 + o.val) (by omega)
+      (pgv vL1 (by norm_num) ho |>.trans (by omega))).trans (rootW_l1 ho _))) tabE2 rfl
       (fun x => x ∈ w1Tb ∧ w1Lv x = w1Lv (bwv L1b) + 1) ⟨Or.inr (Or.inr (Or.inl vL2)), by rw [lv_l1, lv_l2]⟩
   · obtain rfl := hpe e (by norm_num)
-    exact dsc_step (fun o ho => (w1M_root P (o := 417792 + o.val) (by omega)
-      (pgv vL2 (by norm_num) ho |>.trans (by omega))).trans (rootW_l2 ho _)) tabE3 rfl
+    exact dsc_step (fun o ho h8 => (w1S_m (a := wa (bwv L2b) o) (by show (wa (bwv L2b) o).val % 8 = 0; rw [pgv vL2 (by norm_num) ho]; omega)).trans
+      ((w1M_root P (o := 417792 + o.val) (by omega)
+      (pgv vL2 (by norm_num) ho |>.trans (by omega))).trans (rootW_l2 ho _))) tabE3 rfl
       (fun x => x ∈ w1Tb ∧ w1Lv x = w1Lv (bwv L2b) + 1) ⟨Or.inr (Or.inr (Or.inr vL3)), by rw [lv_l2, lv_l3]⟩
   · obtain rfl := hpe e (by norm_num)
     rw [lv_l3] at hl; omega
@@ -336,10 +341,11 @@ theorem w1_caps : BootCaps bst (fun _ => True) OS1 S1 := by
   have hv : (wa kb (AtOff i)).val = kb.val + (772352 + 8 * i.val) := by rw [hv', hv0]
   by_contra hne
   have h0 : i.val ≠ 0 := by simpa using hne
+  have hal : Aligned (wa kb (AtOff i)) := by have := P.w0.kb64; show (wa kb (AtOff i)).val % 8 = 0; omega
   have hz : bL.mem S1 (wa kb (AtOff i)) = 0#u64 := by
-    show w1M kb ib nc r now mt sl uw _ = _
-    rw [w1M_ksOld P (by omega) hv (by omega) (by omega) (by omega)]
-    exact boot_asZero (r := r) (now := now) (mt := mt) P.w0 _ (asW_at kb i)
+    show (w1S kb ib nc r now mt sl uw).m (wa kb (AtOff i)) = _
+    rw [w1S_m hal, w1M_ksOld P (by omega) hv (by omega) (by omega) (by omega)]
+    exact (bootS_m hal).symm.trans (boot_asZero (r := r) (now := now) (mt := mt) P.w0 _ (asW_at kb i))
   have he' : bL.mem S1 (wa kb (AtOff i)) = bwv PLb := he
   rw [hz] at he'
   have := congrArg UScalar.val he'; rw [vPL] at this; simp at this

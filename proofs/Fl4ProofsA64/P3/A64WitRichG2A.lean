@@ -230,7 +230,7 @@ theorem rmem_old (P : BootLay1 kb ib nc) {b : U64} (hb : b.val + 8 ≤ RRn) :
     bL.mem SR b = bL.mem S1 b := by
   have h128 := P.w0.nc128
   have e1 : bL.mem SR b = bL.mem (w1vS kb ib nc r now mt sl uw) b := by
-    rw [richMem, w1vMem, richFM_keep (b := b) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+    exact richMem_keepEq (fun _ => richFM_keep (b := b) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega))
   rw [e1, memV_keep (b := b) (by omega) (by omega) (by omega) (by omega)]
 
 /-! ## Original caps -/

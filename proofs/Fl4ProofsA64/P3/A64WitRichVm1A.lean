@@ -33,16 +33,15 @@ local notation "σ2" => richWSA c0 KB IB 1 now mt sl uw
 /-! ## The overlay -/
 
 /-- **Unbind `root ↔ vb`**: `root + 3664 := 0`, `vb + 0 := 0`. -/
-def rwvmUbS (S : BS) : BS :=
-  ⟨Function.update (Function.update S.m (wa (bwv RTb) 3664#u64) 0#u64) (bwv VBn) 0#u64, S.kb, S.cpu⟩
+def rwvmUbS (S : BS) : BS := bL.wr (bL.wr S (wa (bwv RTb) 3664#u64) 0#u64) (bwv VBn) 0#u64
 
 theorem rwvmUbS_eq (S : BS) :
     rwvmUbS S = bL.wr (bL.wr S (wa (bwv RTb) 3664#u64) 0#u64) (bwv VBn) 0#u64 := rfl
 
 /-- **The run link words** (`vcpu_enter_run_vm`'s four writes, `decode_run` steps 3–4 before `set_stage2_root`). -/
 def rwvmVmS (S : BS) (a0 a2 : U64) : BS :=
-  ⟨Function.update (Function.update (Function.update (Function.update S.m (wa (bwv VBn) vcpu.RUN_CALLER) (bwv RTb))
-    (wa (bwv VBn) vcpu.RUN_OFFSET) a0) (wa (bwv VBn) vcpu.RUN_OUT_MASK) a2) (runVcpuA (bwv RTb)) (bwv VBn), S.kb, S.cpu⟩
+  bL.wr (bL.wr (bL.wr (bL.wr S (wa (bwv VBn) vcpu.RUN_CALLER) (bwv RTb))
+    (wa (bwv VBn) vcpu.RUN_OFFSET) a0) (wa (bwv VBn) vcpu.RUN_OUT_MASK) a2) (runVcpuA (bwv RTb)) (bwv VBn)
 
 theorem rwvmVmS_eq (S : BS) (a0 a2 : U64) :
     rwvmVmS S a0 a2 = bL.wr (bL.wr (bL.wr (bL.wr S (wa (bwv VBn) vcpu.RUN_CALLER) (bwv RTb))
@@ -62,7 +61,8 @@ theorem rwvmUb_keep' (S : BS) {b : U64} (h1 : b.val ≠ RTb + 3664) (h2 : b.val 
   have a1 : b ≠ wa (bwv RTb) 3664#u64 := fun e => h1 (by rw [e]; exact rwvm_rtv rfl (by omega))
   have a2 : b ≠ bwv VBn := fun e => h2 (by rw [e, vVB])
   unfold rwvmUbS
-  simp only [Function.update_apply, a1, a2, if_false]
+  show ((S.wr _ _).wr _ _).m b = S.m b
+  rw [BS.wr_m_ne _ _ _ a2, BS.wr_m_ne _ _ _ a1]
 
 theorem rwvmUb_keep {b : U64} (h1 : b.val ≠ RTb + 3664) (h2 : b.val ≠ VBn) :
     bL.mem (rwvmUbS S2) b = bL.mem S2 b := rwvmUb_keep' S2 h1 h2
@@ -72,7 +72,9 @@ theorem rwvmUb_rt (S : BS) : (rwvmUbS S).m (wa (bwv RTb) 3664#u64) = 0#u64 := by
   have ne : wa (bwv RTb) 3664#u64 ≠ bwv VBn := fun e => by
     have := congrArg UScalar.val e; rw [v, vVB] at this; omega
   unfold rwvmUbS
-  simp only [Function.update_apply, ne, if_false, if_true]
+  show ((S.wr _ _).wr _ _).m _ = _
+  rw [BS.wr_m_ne _ _ _ ne]
+  exact BS.wr_m_self _ _ (by show (wa (bwv RTb) 3664#u64).val % 8 = 0; rw [v])
 
 /-- A word of a TCB, off the root registers, `S2` agrees with `S1`; `vb`'s words are `vbW`. -/
 theorem rwvm_hrc0 : bL.mem (rwvmUbS S2) (wa (bwv VBn) 24#u64) = 0#u64 := by
@@ -80,7 +82,7 @@ theorem rwvm_hrc0 : bL.mem (rwvmUbS S2) (wa (bwv VBn) 24#u64) = 0#u64 := by
   rw [rwvmUb_keep (by rw [v]; omega) (by rw [v]; omega)]
   rw [ks_keep (Or.inr (Or.inr (by rw [v]; omega)))]
   have hb : (wa (bwv VBn) 24#u64).val = VBn + 24 := v
-  rw [richMem, richFM_vb (nc := 1) (by norm_num) (o := 24) (by norm_num) hb]
+  rw [richMem (by show (wa (bwv VBn) 24#u64).val % 8 = 0; rw [hb]), richFM_vb (nc := 1) (by norm_num) (o := 24) (by norm_num) hb]
   simp [vbW]
 
 theorem rwvm_htv0 : bL.mem (rwvmUbS S2) (wa (bwv RTb) 3664#u64) = 0#u64 := rwvmUb_rt S2

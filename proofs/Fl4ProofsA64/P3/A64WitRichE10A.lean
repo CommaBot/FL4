@@ -202,7 +202,7 @@ theorem rich_faultCap : capA bst S2 (slotIdx (bL.curW S2) layout.tcb.SLOT_FAULT_
 
 /-- A write to an address off a word is invisible there. -/
 theorem rich_mem_wr {w v x : U64} (h : x ≠ w) : bL.mem (bL.wr S2 w v) x = bL.mem S2 x :=
-  Function.update_of_ne h _ _
+  BS.wr_m_ne S2 w v h
 
 
 /-! ## The scope of `vcpuFault`: the `FAULT_IP` write leaves the handler `Null` -/

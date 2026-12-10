@@ -246,18 +246,23 @@ theorem w1_asid_word (i : U64) (hi : i.val < 128) :
   rw [Nat.mod_eq_of_lt hi] at hoff
   have hk := P.w0.kbw
   have hv : (wa kb (AtOff i)).val = kb.val + (AtOff i).val := wadd_val (by omega)
-  show w1M kb ib nc r now mt sl uw _ = _
+  have hal : Aligned (wa kb (AtOff i)) := by have := P.w0.kb64; show (wa kb (AtOff i)).val % 8 = 0; omega
+  show (w1S kb ib nc r now mt sl uw).m (wa kb (AtOff i)) = _
+  rw [w1S_m hal]
   by_cases e : i.val = 0
   · rw [if_pos e, w1M_ks P (o := 772352) (by omega) (by omega)]
     unfold ksW1
     rw [if_neg (by omega), if_pos rfl]
   · rw [if_neg e, w1M_ksOld P (by omega) hv (by omega) (by omega) (by omega)]
-    exact boot_asZero P.w0 _ (asW_at kb i)
+    exact (bootS_m hal).symm.trans (boot_asZero (r := r) (now := now) (mt := mt) P.w0 _ (asW_at kb i))
 
 theorem w1_pool_word (o : U64) (ho : o.val < 4096) :
     bL.mem S1 (wa (bwv PLb) o) = if o.val = 8 then bwv VSb else 0#u64 := by
   have hv := pgv vPL (by norm_num) ho
-  exact (w1M_root P (o := 397312 + o.val) (by omega) (by omega)).trans (rootW_pl ho _)
+  refine w1S_m_of (fun _ => (w1M_root P (o := 397312 + o.val) (by omega) (by omega)).trans (rootW_pl ho _))
+    (fun hna => ?_)
+  have : ¬ (wa (bwv PLb) o).val % 8 = 0 := hna
+  rw [hv] at this; rw [if_neg (by omega)]
 
 /-- The initial user VSpace is backed by the root CNode's mapped cap at ASID 1. -/
 theorem w1_rootAgreement : RootAgreement bst OS1 Set.univ S1 where
@@ -375,18 +380,24 @@ theorem w1_pt_cap {x ptr a va : U64} (hx : x ∈ OS1)
 
 theorem w1_desc0 (o : U64) (ho : o.val < 4096) :
     bL.mem S1 (wa (bwv VSb) o) = if o.val = 0 then bwv (tabE L1b) else 0#u64 :=
-  (w1M_root P (o := 393216 + o.val) (by omega)
-    (pgv vVS (by norm_num) ho |>.trans (by omega))).trans (rootW_vs ho _)
+  w1S_m_of (fun _ => (w1M_root P (o := 393216 + o.val) (by omega)
+    (pgv vVS (by norm_num) ho |>.trans (by omega))).trans (rootW_vs ho _)) (fun hna => by
+    have : ¬ (wa (bwv VSb) o).val % 8 = 0 := hna
+    rw [pgv vVS (by norm_num) ho] at this; rw [if_neg (by omega)])
 
 theorem w1_desc1 (o : U64) (ho : o.val < 4096) :
     bL.mem S1 (wa (bwv L1b) o) = if o.val = 0 then bwv (tabE L2b) else 0#u64 :=
-  (w1M_root P (o := 413696 + o.val) (by omega)
-    (pgv vL1 (by norm_num) ho |>.trans (by omega))).trans (rootW_l1 ho _)
+  w1S_m_of (fun _ => (w1M_root P (o := 413696 + o.val) (by omega)
+    (pgv vL1 (by norm_num) ho |>.trans (by omega))).trans (rootW_l1 ho _)) (fun hna => by
+    have : ¬ (wa (bwv L1b) o).val % 8 = 0 := hna
+    rw [pgv vL1 (by norm_num) ho] at this; rw [if_neg (by omega)])
 
 theorem w1_desc2 (o : U64) (ho : o.val < 4096) :
     bL.mem S1 (wa (bwv L2b) o) = if o.val = 16 then bwv (tabE L3b) else 0#u64 :=
-  (w1M_root P (o := 417792 + o.val) (by omega)
-    (pgv vL2 (by norm_num) ho |>.trans (by omega))).trans (rootW_l2 ho _)
+  w1S_m_of (fun _ => (w1M_root P (o := 417792 + o.val) (by omega)
+    (pgv vL2 (by norm_num) ho |>.trans (by omega))).trans (rootW_l2 ho _)) (fun hna => by
+    have : ¬ (wa (bwv L2b) o).val % 8 = 0 := hna
+    rw [pgv vL2 (by norm_num) ho] at this; rw [if_neg (by omega)])
 
 omit P in
 def W1Edge (ptr b : U64) : Prop :=
@@ -748,10 +759,11 @@ theorem w1_path {tag a t n : U64} {shift vaBase : Nat} (path : S1aPath bst Set.u
         exact (and3z descriptor).elim
     · omega
 
-theorem w1_leafWord {o : U64} (ho : o.val < 4096) :
+theorem w1_leafWord {o : U64} (ho : o.val < 4096) (h8 : o.val % 8 = 0 := by omega) :
     bL.mem S1 (wa (bwv L3b) o) = l3W o.val := by
   have addr := pgv vL3 (by norm_num) ho
-  rw [show bL.mem S1 (wa (bwv L3b) o) = w1M kb ib nc r now mt sl uw (wa (bwv L3b) o) from rfl]
+  have hal : Aligned (wa (bwv L3b) o) := by show (wa (bwv L3b) o).val % 8 = 0; rw [addr]; omega
+  rw [show bL.mem S1 (wa (bwv L3b) o) = w1M kb ib nc r now mt sl uw (wa (bwv L3b) o) from w1S_m hal]
   rw [w1M_root P (o := 421888 + o.val) (by omega) (addr.trans (by omega))]
   unfold rootW
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),

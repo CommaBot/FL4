@@ -32,7 +32,7 @@ local notation "wa" => core.num.U64.wrapping_add
 structure VsAg (r now mt sl : U64) (uw : U64 → U64) (s : BS) : Prop where
   cur : bL.curW s = bwv RTn
   asid : bL.mem s (atAF (bL.ksb s) 0#u64) = bwv PLb
-  vs : ∀ {b : U64}, RRn + 397312 ≤ b.val → (b.val < RTn ∨ S2n ≤ b.val) → b.val < TVn →
+  vs : ∀ {b : U64}, Aligned b → RRn + 397312 ≤ b.val → (b.val < RTn ∨ S2n ≤ b.val) → b.val < TVn →
     bL.mem s b = w1vM (w1M KB IB 1 r now mt sl uw) b
 
 section gen
@@ -40,7 +40,9 @@ variable {r now mt sl : U64} {uw : U64 → U64} {s : BS}
 
 theorem zeroG (ag : VsAg r now mt sl uw s) {b : U64} {n : Nat} (hb : b.val = n) (h1 : S2n ≤ n) (h2 : n < NEn)
     (h3 : n ≠ S2n) (h4 : n ≠ HWn + 4088) : bL.mem s b = 0#u64 := by
-  rw [ag.vs (by omega) (Or.inr (by omega)) (by omega)]
+  by_cases hal : Aligned b
+  swap; exact BS.m_un _ hal
+  rw [ag.vs hal (by omega) (Or.inr (by omega)) (by omega)]
   exact w1vM_zero (by omega) (by omega) (by omega) (by omega)
 
 /-- **`find_asid_raw`** at ASID 2 (the Stage-2 root) and 3 (the window). -/
@@ -61,7 +63,7 @@ theorem findRawG (ag : VsAg r now mt sl uw s) {asid : U64} (h : asid = 2#u64 ∨
   have pe : (peAF (bwv PLb) asid).val = PLn + 8 * asid.val := by
     rw [peAF_valA (by rw [pv]; norm_num) hlo, pv]
   have word : bL.mem s (peAF (bwv PLb) asid) = if asid = 2#u64 then bwv (S2n + 1) else bwv (HWn + 2) := by
-    rw [ag.vs (by omega) (Or.inl (by omega)) (by omega), w1v_poolW lay1 hlo]
+    rw [ag.vs (b := peAF (bwv PLb) asid) (by show (peAF (bwv PLb) asid).val % 8 = 0; rw [pe]; omega) (by omega) (Or.inl (by omega)) (by omega), w1v_poolW lay1 hlo]
     rcases h with rfl | rfl <;> simp
   have pne : bwv PLb ≠ 0#u64 := fun e => by have := congrArg UScalar.val e; rw [pv] at this; simp at this
   have wne : (if asid = 2#u64 then bwv (S2n + 1) else bwv (HWn + 2)) ≠ 0#u64 := by
@@ -120,7 +122,7 @@ theorem lookupHiG (ag : VsAg r now mt sl uw s) :
   have w0 : bL.mem s (peAF (bwv HWn) 511#u64) = bwv (tabE H1n) := by
     have v : (peAF (bwv HWn) 511#u64).val = HWn + 4088 := by
       rw [peAF_valA (by rw [vHW]; norm_num) (by decide), vHW]; rfl
-    rw [ag.vs (by omega) (Or.inr (by omega)) (by omega)]
+    rw [ag.vs (b := peAF (bwv HWn) 511#u64) (by show (peAF (bwv HWn) 511#u64).val % 8 = 0; rw [v]) (by omega) (Or.inr (by omega)) (by omega)]
     exact w1vM_wl v
   have w1 : bL.mem s (peAF (bwv H1n) (idxA VAhi 30#u64)) = 0#u64 := by
     have v : (peAF (bwv H1n) (idxA VAhi 30#u64)).val = H1n + 3072 := by
@@ -201,10 +203,10 @@ local notation "S2" => richWS c0 1 r now mt sl uw
 local notation "S1" => richS KB IB 1 r now mt sl uw
 local notation "RT" => (bwv RTb)
 
-theorem memV2 {b : U64} (h : RRn + 397312 ≤ b.val) (h' : b.val < RTn ∨ S2n ≤ b.val) (h2 : b.val < TVn) :
+theorem memV2 {b : U64} (hal : Aligned b) (h : RRn + 397312 ≤ b.val) (h' : b.val < RTn ∨ S2n ≤ b.val) (h2 : b.val < TVn) :
     bL.mem S2 b = w1vM (w1M KB IB 1 r now mt sl uw) b := by
   have hw : ¬ WitW b := by unfold WitW; omega
-  rw [RP.mem2 hw, richMem, richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+  rw [RP.mem2 hw, richMem hal, richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
   exact w1vFM_out (by omega)
 
 theorem vsAg_s2 : VsAg r now mt sl uw S2 where
@@ -213,10 +215,10 @@ theorem vsAg_s2 : VsAg r now mt sl uw S2 where
     show bL.mem S2 (atAF KB 0#u64) = _
     have v : (atAF KB 0#u64).val = KBn + 772352 := by rw [atAF_valA lay1.w0.kbw (by simp)]; simp
     have hw : ¬ WitW (atAF KB 0#u64) := by unfold WitW; omega
-    rw [RP.mem2 hw, richMem, richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+    rw [RP.mem2 hw, richMem (by show (atAF KB 0#u64).val % 8 = 0; rw [v]), richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
     show w1vFM 1 _ _ = _
     rw [w1vFM_out (Or.inl (by omega)), w1v_asidW lay1 (by simp)]; simp
-  vs := fun h h' h2 => memV2 h h' h2
+  vs := fun hal h h' h2 => memV2 hal h h' h2
 
 /-! ## Reads at `S2` -/
 

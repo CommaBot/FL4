@@ -54,7 +54,7 @@ def msgM (kb : Nat) (v0 v1 v2 : U64) (mem : U64 → U64) (b : U64) : U64 :=
 
 /-- **The witness state of the arms.** -/
 def w1vR (kb ib : U64) (nc : Nat) (r now mt sl : U64) (uw : U64 → U64) (v0 v1 v2 : U64) : BS :=
-  ⟨msgM kb.val v0 v1 v2 (w1vFM nc (w1M kb ib nc r now mt sl uw)), kb, 0#u64⟩
+  BS.of (msgM kb.val v0 v1 v2 (w1vFM nc (w1M kb ib nc r now mt sl uw))) kb 0#u64
 
 /-- The extra-cap array with one cap. -/
 def extraV (x0 : U64) : Aeneas.Std.Array obj.Slot 3#usize := Aeneas.Std.Array.make 3#usize [x0, 0#u64, 0#u64]
@@ -72,12 +72,16 @@ local notation "SV" => w1vS kb ib nc r now mt sl uw
 local notation "SR" => w1vR kb ib nc r now mt sl uw v0 v1 v2
 
 /-- A word other than the current thread and the three registers is `w1vS`'s. -/
+theorem w1vR_m {a : U64} (hal : Aligned a) :
+    (w1vR kb ib nc r now mt sl uw v0 v1 v2).m a = msgM kb.val v0 v1 v2 (w1vFM nc (w1M kb ib nc r now mt sl uw)) a :=
+  BS.of_m _ _ _ hal
+
 theorem memR_keep {b : U64} (h0 : b.val ≠ kb.val + 223488) (h1 : b.val < RTn + 272 ∨ RTn + 296 ≤ b.val) :
     bL.mem SR b = bL.mem SV b := by
-  show msgM kb.val v0 v1 v2 _ b = _
+  refine BS.of_m_congr _ (fun _ => ?_)
+  show msgM kb.val v0 v1 v2 _ b = w1vFM nc _ b
   unfold msgM
   rw [if_neg h0, if_neg (by omega), if_neg (by omega), if_neg (by omega)]
-  rfl
 
 theorem curR (P : BootLay1 kb ib nc) : bL.curW SR = bwv RTn := by
   have h128 := P.w0.nc128
@@ -87,7 +91,11 @@ theorem curR (P : BootLay1 kb ib nc) : bL.curW SR = bwv RTn := by
   have v : (bL.nodeAt SR 0#u64 layout.node.CUR_THREAD).val = kb.val + 223488 := by
     rw [e, nodeAt_bv (r := r) (now := now) (mt := mt) P.w0 (by simp) (by simp [layout.node.CUR_THREAD])]
     simp [layout.node.CUR_THREAD]
-  change msgM kb.val v0 v1 v2 _ (bL.nodeAt SR 0#u64 layout.node.CUR_THREAD) = _
+  have hal : Aligned (bL.nodeAt SR 0#u64 layout.node.CUR_THREAD) := by
+    show (bL.nodeAt SR 0#u64 layout.node.CUR_THREAD).val % 8 = 0
+    rw [v]; have := P.w0.kb64; omega
+  change (w1vR kb ib nc r now mt sl uw v0 v1 v2).m (bL.nodeAt SR 0#u64 layout.node.CUR_THREAD) = _
+  rw [w1vR_m hal]
   unfold msgM
   rw [if_pos v]
 
@@ -141,15 +149,6 @@ theorem slotCovR (P : BootLay1 kb ib nc) {j : Nat} (h : j < 8192) : SlotCov bst 
 
 /-! ## The message registers -/
 
-theorem regR (i k : U64) (hk : k.val = 2 ∨ k.val = 3 ∨ k.val = 4) (v : U64) (e : msg.msg_register i = ok k)
-    (hi : i < 4#u64) (P : BootLay1 kb ib nc) (buf : U64)
-    (hv : msgM kb.val v0 v1 v2 (w1vFM nc (w1M kb ib nc r now mt sl uw)) (regWA (bwv RTn) k) = v) :
-    msg.syscall_arg bst SR (bwv RTn) buf i = ok v := by
-  have n : msg.N_MSG_REGISTERS = 4#u64 := by simp [msg.N_MSG_REGISTERS]
-  unfold msg.syscall_arg
-  rw [n, if_pos hi, e, bind_ok, tcb_reg_eqA]
-  exact congrArg ok hv
-
 theorem regAv {k : U64} (hk : k.val < 6) : (regWA (bwv RTn) k).val = RTn + 256 + 8 * k.val := by
   have a : (bwv RTn).val = RTn := bwv_val (by norm_num)
   unfold regWA
@@ -160,6 +159,18 @@ theorem regAv {k : U64} (hk : k.val < 6) : (regWA (bwv RTn) k).val = RTn + 256 +
     simp [core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits]
     omega
   rw [wadd_val (by omega), h1, h2]
+
+theorem regR (i k : U64) (hk : k.val = 2 ∨ k.val = 3 ∨ k.val = 4) (v : U64) (e : msg.msg_register i = ok k)
+    (hi : i < 4#u64) (P : BootLay1 kb ib nc) (buf : U64)
+    (hv : msgM kb.val v0 v1 v2 (w1vFM nc (w1M kb ib nc r now mt sl uw)) (regWA (bwv RTn) k) = v) :
+    msg.syscall_arg bst SR (bwv RTn) buf i = ok v := by
+  have n : msg.N_MSG_REGISTERS = 4#u64 := by simp [msg.N_MSG_REGISTERS]
+  unfold msg.syscall_arg
+  rw [n, if_pos hi, e, bind_ok, tcb_reg_eqA]
+  have hal : Aligned (regWA (bwv RTn) k) := by
+    show (regWA (bwv RTn) k).val % 8 = 0
+    rw [regAv (by omega)]; omega
+  exact congrArg ok ((w1vR_m hal).trans hv)
 
 /-- **The three message words.** -/
 theorem argsR (P : BootLay1 kb ib nc) (buf : U64) :
@@ -210,21 +221,22 @@ theorem hnvmR (P : BootLay1 kb ib nc) : bL.mem SR (stA (bL.curW SR)) ≠ sched.T
 /-! ## The VSpace words -/
 
 /-- A word of the new block or the pool is `w1vM`'s. -/
-theorem memR_vs (P : BootLay1 kb ib nc) {b : U64} (h : RRn + 397312 ≤ b.val) (h' : b.val < RTn ∨ S2n ≤ b.val) :
-    bL.mem SR b = w1vM (w1M kb ib nc r now mt sl uw) b := by
+theorem memR_vs (P : BootLay1 kb ib nc) {b : U64} (h : RRn + 397312 ≤ b.val) (h' : b.val < RTn ∨ S2n ≤ b.val)
+    (hal : Aligned b) : bL.mem SR b = w1vM (w1M kb ib nc r now mt sl uw) b := by
   have hkb := P.kbR
   have h128 := P.w0.nc128
   rw [memR_keep (by omega) (by omega)]
-  exact w1vFM_out (Or.inr (by omega))
+  exact w1vS_mem hal (Or.inr (by omega))
 
 theorem asidR (P : BootLay1 kb ib nc) : bL.mem SR (atAF kb 0#u64) = bwv PLb := by
   have hkb := P.kbR
   have h128 := P.w0.nc128
   have v : (atAF kb 0#u64).val = kb.val + 772352 := by
     rw [atAF_valA P.w0.kbw (by simp)]; simp
-  rw [memR_keep (by omega) (by omega)]
-  show w1vFM nc _ _ = _
-  rw [w1vFM_out (Or.inl (by omega)), w1v_asidW P (by simp)]
+  have hal : Aligned (atAF kb 0#u64) := by
+    show (atAF kb 0#u64).val % 8 = 0
+    rw [v]; have := P.w0.kb64; omega
+  rw [memR_keep (by omega) (by omega), w1vS_mem hal (Or.inl (by omega)), w1v_asidW P (by simp)]
   simp
 
 /-- **`find_asid_raw`** at ASID 2 (the Stage-2 root) and 3 (the window). -/
@@ -245,7 +257,7 @@ theorem findRawR (P : BootLay1 kb ib nc) {asid : U64} (h : asid = 2#u64 ∨ asid
   have pe : (peAF (bwv PLb) asid).val = PLn + 8 * asid.val := by
     rw [peAF_valA (by rw [pv]; norm_num) hlo, pv]
   have word : bL.mem SR (peAF (bwv PLb) asid) = if asid = 2#u64 then bwv (S2n + 1) else bwv (HWn + 2) := by
-    rw [memR_vs P (by omega) (Or.inl (by omega)), w1v_poolW P hlo]
+    rw [memR_vs P (by omega) (Or.inl (by omega)) (by show (peAF (bwv PLb) asid).val % 8 = 0; rw [pe]; omega), w1v_poolW P hlo]
     rcases h with rfl | rfl <;> simp
   have pne : bwv PLb ≠ 0#u64 := fun e => by have := congrArg UScalar.val e; rw [pv] at this; simp at this
   have wne : (if asid = 2#u64 then bwv (S2n + 1) else bwv (HWn + 2)) ≠ 0#u64 := by
@@ -343,7 +355,9 @@ theorem w1vR_vsRels (P : BootLay1 kb ib nc) (hI : Fl4SpecA64.fl4A64Platform.s2Ip
 /-- A word of the new block other than the two descriptors is zero. -/
 theorem zeroR (P : BootLay1 kb ib nc) {b : U64} {n : Nat} (hb : b.val = n) (h1 : S2n ≤ n) (h2 : n < NEn)
     (h3 : n ≠ S2n) (h4 : n ≠ HWn + 4088) : bL.mem SR b = 0#u64 := by
-  rw [memR_vs P (by omega) (Or.inr (by omega))]
+  by_cases hal : Aligned b
+  swap; exact BS.m_un _ hal
+  rw [memR_vs P (by omega) (Or.inr (by omega)) hal]
   exact w1vM_zero (by omega) (by omega) (by omega) (by omega)
 
 /-! ## The unmapped table -/
@@ -479,7 +493,7 @@ theorem lookupHi (P : BootLay1 kb ib nc) :
   have w0 : bL.mem (SR VAhi) (peAF (bwv HWn) 511#u64) = bwv (tabE H1n) := by
     have v : (peAF (bwv HWn) 511#u64).val = HWn + 4088 := by
       rw [peAF_valA (by rw [vHW]; norm_num) (by decide), vHW]; rfl
-    rw [memR_vs P (by omega) (Or.inr (by omega))]
+    rw [memR_vs P (by omega) (Or.inr (by omega)) (by show (peAF (bwv HWn) 511#u64).val % 8 = 0; rw [v])]
     exact w1vM_wl v
   have w1 : bL.mem (SR VAhi) (peAF (bwv H1n) (idxA VAhi 30#u64)) = 0#u64 := by
     have v : (peAF (bwv H1n) (idxA VAhi 30#u64)).val = H1n + 3072 := by
@@ -573,7 +587,7 @@ theorem lookupS2fr (P : BootLay1 kb ib nc) :
   have w0 : bL.mem (SR IPAfr) (peAF (bwv S2n) 0#u64) = bwv (tabE T2n) := by
     have v : (peAF (bwv S2n) 0#u64).val = S2n := by
       rw [peAF_valA (by rw [vS2]; norm_num) (by decide), vS2]; rfl
-    rw [memR_vs P (by omega) (Or.inr (by omega))]
+    rw [memR_vs P (by omega) (Or.inr (by omega)) (by show (peAF (bwv S2n) 0#u64).val % 8 = 0; rw [v])]
     exact w1vM_s2e v
   have w1 : bL.mem (SR IPAfr) (peAF (bwv T2n) (idxA IPAfr 21#u64)) = 0#u64 := by
     have v : (peAF (bwv T2n) (idxA IPAfr 21#u64)).val = T2n + 8 := by

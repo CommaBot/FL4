@@ -54,7 +54,8 @@ theorem witS_bud {b : U64} (hb : b.val = IBn + 4200) (mt : U64) : (witS r wNow m
   have hk := kbv
   have hW : ¬ WitW b := by unfold WitW; omega
   have e : (witS r wNow mt sl uw).m b = w1M KB IB 1 r wNow mt sl uw b :=
-    witM_keep (c0 := WitMsg.copy) (mem := w1M KB IB 1 r wNow mt sl uw) (b := b) hW
+    (witSc_m (c0 := WitMsg.copy) (by show b.val % 8 = 0; omega)).trans
+      (witM_keep (c0 := WitMsg.copy) (mem := w1M KB IB 1 r wNow mt sl uw) (b := b) hW)
   have h1 : w1M KB IB 1 r wNow mt sl uw b = bootM KB IB 1 r wNow mt b :=
     w1M_idle (P := lay1) (by omega) (by omega) (by omega)
   have h2 : (b.val - (IB : U64).val) % 8192 = 4200 := by omega

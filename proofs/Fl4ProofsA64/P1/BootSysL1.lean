@@ -176,7 +176,10 @@ theorem w1_uz : UtZeroA bst OS1 S1 := by
   rw [vUT, show (0#u64 : U64).val = 0 from rfl] at h1
   rw [vUT, show (2 : Nat) ^ (20#u64 : U64).val = 1048576 from rfl] at h2
   have := P.kbR; have := P.ibR; have := P.w0.nc0
-  show w1M kb ib nc r now mt sl uw a = 0#u64
+  by_cases hal : Aligned a
+  swap; exact BS.m_un _ hal
+  show (w1S kb ib nc r now mt sl uw).m a = 0#u64
+  rw [w1S_m hal]
   unfold w1M bootM
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
     if_neg (by omega)]

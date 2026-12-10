@@ -138,18 +138,27 @@ theorem w0_wordsA (P : BootLay kb ib nc) {t : U64} (ht : t ∈ (bootH kb ib nc).
     ∃ c < nc, TcbWordsA (bL.mem (bootS kb ib nc r now mt)) t (tcbW ib c) := by
   obtain ⟨c, hc, e, -⟩ := tw (r := r) (now := now) (mt := mt) P ht (K := 0#u64) (k := 0) rfl (by omega)
   refine ⟨c, hc, fun x o ho _ hx => ?_⟩
-  exact tcbV P hc ho (by omega)
+  exact (bootS_mem P x).trans (tcbV P hc ho (by omega))
 
 theorem w1_wordsA (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (bootH kb ib nc).tcbs) :
-    ∃ c < nc, TcbWordsA (w1M kb ib nc r now mt sl uw) t (tcbW ib c) := by
+    ∃ c < nc, TcbWordsA (w1S kb ib nc r now mt sl uw).m t (tcbW ib c) := by
   obtain ⟨c, hc, e, -⟩ := tw (r := r) (now := now) (mt := mt) P.w0 ht (K := 0#u64) (k := 0) rfl (by omega)
   refine ⟨c, hc, fun x o ho h' hx => ?_⟩
   have := P.w0.ibw
-  rw [w1M_idle P (by omega) (by omega) (by omega)]
-  exact tcbV P.w0 hc ho (by omega)
+  have h0 := P.w0.ib4k
+  by_cases hal : Aligned x
+  · rw [w1S_m hal, w1M_idle P (by omega) (by omega) (by omega)]
+    exact tcbV P.w0 hc ho (by omega)
+  · have hn : ¬ x.val % 8 = 0 := hal
+    exact (BS.m_un _ hal).trans (tcbW_un (by omega)).symm
 
-theorem w1_rootWordsA (P : BootLay1 kb ib nc) : TcbWordsA (w1M kb ib nc r now mt sl uw) (bwv RTb) (rtW ib) :=
-  fun x o ho _ hx => w1M_rt P ho (by rw [hx, vRT])
+theorem w1_rootWordsA (P : BootLay1 kb ib nc) : TcbWordsA (w1S kb ib nc r now mt sl uw).m (bwv RTb) (rtW ib) := by
+  intro x o ho _ hx
+  have hv : x.val = RTb + o := by rw [hx, vRT]
+  by_cases hal : Aligned x
+  · exact (w1S_m hal).trans (w1M_rt P ho hv)
+  · have hn : ¬ x.val % 8 = 0 := hal
+    exact (BS.m_un _ hal).trans (rtW_un (by omega)).symm
 
 theorem w1_tvcpuA {t : U64} (P : BootLay1 kb ib nc) (ht : t ∈ (w1H kb ib nc).tcbs) (hp : TcbAddr t) :
     bL.mem (w1S kb ib nc r now mt sl uw) (core.num.U64.wrapping_add t 3664#u64) = 0#u64 := by

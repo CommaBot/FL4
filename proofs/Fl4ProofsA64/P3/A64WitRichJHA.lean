@@ -23,8 +23,7 @@ local notation "S1" => w1S kb ib nc r now mt sl uw
 
 /-- A word below the root CNode is `w1`'s. -/
 theorem richMem_lo (hnc : nc ≤ 128) {b : U64} (hb : b.val < RRn) : bL.mem SR b = bL.mem S1 b := by
-  rw [richMem]
-  show richFM nc (w1M kb ib nc r now mt sl uw) b = w1M kb ib nc r now mt sl uw b
+  refine richMem_S1 (fun _ => ?_)
   rw [richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega),
     w1vFM_out (by omega)]
   exact w1vM_keep (by omega) (by omega) (by omega)

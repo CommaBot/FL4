@@ -87,7 +87,7 @@ theorem w1_curFlags :
   rw [cur1 P (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw),
     w1_tI P h0 (K := 3456#u64) (by simp) (fun _ => by simp)]
   obtain ⟨c, hc, e⟩ := bootH_tcbs h0
-  exact (tcbM P.w0 hc e (K := 3456#u64) (by simp)).trans (by simp [tcbW])
+  exact ((bootS_mem P.w0 _).trans (tcbM P.w0 hc e (K := 3456#u64) (by simp))).trans (by simp [tcbW])
 
 /-- **The prefix of `syscall.syscall` at `w1`**: `reg NEXT_IP`, the `FAULT_IP` write, `flags` (`TRAP_SYSCALLS` clear), then `UnkPre2` on `SysDebugSnapshot`. -/
 theorem w1_unkHpre {A : Type _} {ar : machine.Arch A} (a : A) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} :

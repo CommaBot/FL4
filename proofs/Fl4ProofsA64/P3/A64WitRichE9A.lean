@@ -145,7 +145,7 @@ theorem rich_regE9 (i : U64) (hi : i.val < 6) :
 
 theorem rich_ipbE9 {k : Nat} (hk : k < 512) {b : U64} (hb : b.val = IPb + 8 * k) : bL.mem S2 b = uw b := by
   rw [RP.mem2 (by unfold WitW; omega), richMem_old (by norm_num) (Or.inr ⟨by omega, by omega, by omega, by omega, by omega⟩)]
-  change w1M KB IB 1 r now mt sl uw b = _
+  refine (w1S_m (by show b.val % 8 = 0; rw [hb]; omega)).trans ?_
   rw [w1M_root lay1 (o := 401408 + 8 * k) (by omega) (by omega)]
   unfold rootW
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos (by omega)]

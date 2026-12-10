@@ -154,6 +154,7 @@ private theorem idleBootWordsA (P : BootLay kb ib nc) (hL : BootLayA ib nc) {c :
     (K : U64) (hK : K.val < 128) (hcore : K.val ≠ 16) :
     bL.mem (bootS kb ib nc r now mt) (scWA (idleSA ib c) K) =
       bootScWordA (idleTA ib c) now mt K.val := by
+  refine (bootS_mem P _).trans ?_
   change bootM kb ib nc r now mt (core.num.U64.wrapping_add (idleSA ib c) K) = _
   rw [scM P hc (idleSA_val' hL hc) (by omega)]
   by_cases h24 : K.val = 24

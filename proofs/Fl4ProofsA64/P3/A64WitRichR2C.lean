@@ -23,11 +23,10 @@ theorem rich_mem_lo (P : BootLay1 kb ib nc) {b : U64} (hb : b.val + 8 ≤ kb.val
     bL.mem SR b = bL.mem S1 b := by
   have hkb := P.kbR
   have h128 := P.w0.nc128
-  show richFM nc _ _ = _
+  refine richMem_S1 (fun _ => ?_)
   rw [richFM_keep (b := b) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
   unfold w1vFM
   rw [if_neg (by omega), w1vM_keep (b := b) (by omega) (by omega) (by omega)]
-  rfl
 
 /-- The ASID-table words at `w1r`. -/
 theorem rich_asid_word (P : BootLay1 kb ib nc) (i : U64) (hi : i.val < 128) :
@@ -38,13 +37,15 @@ theorem rich_asid_word (P : BootLay1 kb ib nc) (i : U64) (hi : i.val < 128) :
   have hkb := P.kbR
   have hv : (wa kb (AtOff i)).val = kb.val + (AtOff i).val := wadd_val (by omega)
   rw [rich_mem_lo P (by omega)]
-  show w1M kb ib nc r now mt sl uw _ = _
+  have := P.w0.kb64
+  refine (w1S_m_val hv (by omega)).trans ?_
   by_cases e : i.val = 0
   · rw [if_pos e, w1M_ks P (o := 772352) (by omega) (by omega)]
     unfold ksW1
     rw [if_neg (by omega), if_pos rfl]
   · rw [if_neg e, w1M_ksOld P (by omega) hv (by omega) (by omega) (by omega)]
-    exact boot_asZero P.w0 _ (asW_at kb i)
+    have hal : Aligned (wa kb (AtOff i)) := by show (wa kb (AtOff i)).val % 8 = 0; omega
+    exact (bootS_m hal).symm.trans (boot_asZero P.w0 _ (asW_at kb i))
 
 /-- The ASID-pool page's words at `w1r`. -/
 theorem rich_pool_word (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) (o : U64) (ho : o.val < 4096) :
@@ -63,7 +64,10 @@ theorem rich_pool_word (hnc : nc ≤ 128) (P : BootLay1 kb ib nc) (o : U64) (ho 
   have mem : bwv PLb ∈ w1Pt := Or.inr (Or.inl (bwv_val (by norm_num)))
   rw [rich_mem_pt hnc (Or.inl mem) (fun _ => ⟨e16, e24⟩) ho, if_neg e16, if_neg e24]
   have base : bL.mem S1 (wa (bwv PLb) o) = if o.val = 8 then bwv VSb else 0#u64 :=
-    (w1M_root P (o := 397312 + o.val) (by omega) (by omega)).trans (rootW_pl ho _)
+    w1S_m_of (fun _ => (w1M_root P (o := 397312 + o.val) (by omega) (by omega)).trans (rootW_pl ho _)) (fun hna => by
+      have : ¬ (wa (bwv PLb) o).val % 8 = 0 := hna
+      rw [hv] at this
+      rw [if_neg (by omega)])
   exact base
 
 theorem rich_untag_s2 : (bwv (S2n + 1) &&& ~~~(3#u64)) = bwv S2n ∧ (bwv (S2n + 1) &&& 3#u64) = 1#u64 := by

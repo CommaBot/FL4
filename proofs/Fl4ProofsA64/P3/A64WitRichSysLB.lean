@@ -103,7 +103,7 @@ theorem rich_utRev : UtRev bst OSR SR := by
   · have v24 : (wa (rs (63 + nc)) 24#u64).val = RRb + 32 * (63 + nc) + 24 := by
       have hi8 : 63 + nc < 8192 := by omega
       rw [wadd_val (by rw [rs_val hi8]; simp; omega), rs_val hi8]; simp
-    rw [richMem, richFM_dv (b := wa (rs (63 + nc)) 24#u64) (d := 24) (by omega) (by omega), devSlotW_24, hb]
+    rw [richMem (by show (wa (rs (63 + nc)) 24#u64).val % 8 = 0; rw [v24]; omega), richFM_dv (b := wa (rs (63 + nc)) 24#u64) (d := 24) (by omega) (by omega), devSlotW_24, hb]
 
 /-- **`ValidUntypedA` at `w1r`.** -/
 theorem rich_vu : ValidUntypedA bst HR OSR SR := by
@@ -123,7 +123,10 @@ theorem rich_uz : UtZeroA bst OSR SR := by
     have := P.kbR; have := P.ibR; have := P.w0.nc0; have := P.w0.nc128
     rw [richMemR_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
       (by omega) (by omega) (by omega)]
-    show w1M kb ib nc r now mt sl uw a = 0#u64
+    by_cases hal : Aligned a
+    swap; exact BS.m_un _ hal
+    show (w1S kb ib nc r now mt sl uw).m a = 0#u64
+    rw [w1S_m hal]
     unfold w1M bootM
     rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
       if_neg (by omega)]

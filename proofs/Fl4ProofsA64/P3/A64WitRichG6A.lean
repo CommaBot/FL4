@@ -102,23 +102,24 @@ theorem rich_w24_new (P : BootLay1 kb ib nc) {i : Nat} (hi : i ∈ richSingle nc
   have hv := rs_val (i := i) (by omega)
   have v : (wa (rs i) 24#u64).val = RRb + 32 * i + 24 := by
     rw [wa_lit (y := 24#u64) (n := 24) rfl (by omega), hv]
+  have hal : Aligned (wa (rs i) 24#u64) := by show (wa (rs i) 24#u64).val % 8 = 0; rw [v]; omega
   by_cases h1 : i < 58 + nc
   · have := memV_new (kb := kb) (ib := ib) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (nc := nc)
       (b := wa (rs i) 24#u64) (k := i - (53 + nc)) (o := 24) (by omega) (by omega) (by omega)
-    rw [richMem, richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+    rw [richMem hal, richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega), ← w1vMem hal]
     refine this.trans ?_
     unfold newSlotW
     rw [if_neg (by omega), if_neg (by omega), if_pos (by omega)]
   by_cases h2 : i < 60 + nc
-  · rw [richMem, richFM_vc (d := 32 * (i - (58 + nc)) + 24) (by omega) (by omega)]
+  · rw [richMem hal, richFM_vc (d := 32 * (i - (58 + nc)) + 24) (by omega) (by omega)]
     unfold vcSlotW
     rw [if_neg (by omega), if_neg (by omega), if_pos (by omega)]
   by_cases h3t : i = 62 + nc
-  · rw [richMem, richFM_ts (d := 24) (by omega) (by omega)]
+  · rw [richMem hal, richFM_ts (d := 24) (by omega) (by omega)]
     unfold tsSlotW
     rw [if_neg (by omega), if_neg (by omega), if_pos rfl]
   by_cases h3 : i = 63 + nc
-  · rw [richMem, richFM_dv (d := 24) (by omega) (by omega)]
+  · rw [richMem hal, richFM_dv (d := 24) (by omega) (by omega)]
     unfold devSlotW
     rw [if_neg (by omega), if_neg (by omega), if_pos rfl]
   exfalso

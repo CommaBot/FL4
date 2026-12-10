@@ -22,10 +22,14 @@ local notation "SR" => richS kb ib nc r now mt sl uw
 root TCB's bound word meets them. -/
 theorem richVs_eq {b : U64} (hnc : nc ≤ 128) (hb : b.val = PLn + 16 ∨ b.val = PLn + 24 ∨ (S2n ≤ b.val ∧ b.val < NEn)) :
     bL.mem SR b = w1vM (w1M kb ib nc r now mt sl uw) b := by
-  show richFM nc _ b = _
-  rw [richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
-  unfold w1vFM
-  rw [if_neg (by omega)]
+  by_cases hal : Aligned b
+  · rw [richMem hal, richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+    unfold w1vFM
+    rw [if_neg (by omega)]
+  · have hn : ¬ b.val % 8 = 0 := hal
+    refine (BS.m_un _ hal).trans ?_
+    unfold w1vM
+    rw [if_neg (by omega), if_neg (by omega), if_pos (by omega), if_neg (by omega), if_neg (by omega)]
 
 end rd
 

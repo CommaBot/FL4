@@ -127,6 +127,7 @@ open Fl4ProofsA64.P2.OwnMap (cls ko)
 variable {A : Type} {ar : machine.Arch A} {hA : P0.ArchTotal ar} {hm : E2E.MasksWr bst}
 variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64}
 
+set_option maxRecDepth 20000 in
 /-- **`w1`: a body starts along an `ExecPARSer`, `CdtAtL` and `BufU` at `w1`'s own store state follow.** -/
 theorem w1_startSer (P : BootLay1 kb ib nc) (k : E2E.SP) :
     ∃ s0 s : Cfg U64 U64 U64 U64, Init s0 ∧ ArmInv s0 ∧ s0.mem = (w1S kb ib nc r now mt sl uw).m ∧
@@ -147,6 +148,7 @@ theorem w1_startSer (P : BootLay1 kb ib nc) (k : E2E.SP) :
     (w1_bufSH P) rfl rfl k (σ := w1S kb ib nc r now mt sl uw) (fun _ _ _ => rfl)
   exact ⟨s0, s, ⟨rfl, fun _ h => h⟩, (fun _ _ h => by cases h), rfl, ⟨rfl, rfl, rfl⟩, x, hs, hc, hb⟩
 
+set_option maxRecDepth 20000 in
 /-- **`w0`: the same from the kernel's boot state.** -/
 theorem w0_startSer (P : BootLay kb ib nc) (k : E2E.SP) :
     ∃ s0 s : Cfg U64 U64 U64 U64, Init s0 ∧ ArmInv s0 ∧ s0.mem = (bootS kb ib nc r now mt).m ∧

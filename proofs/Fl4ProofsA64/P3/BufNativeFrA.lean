@@ -95,19 +95,19 @@ variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64}
 
 /-- Every idle TCB's buffer cap is null at `w0`. -/
 theorem w0_bufNativeA (P : BootLay kb ib nc) :
-    BufNativeA (bootH kb ib nc).tcbs (bootM kb ib nc r now mt) := by
+    BufNativeA (bootH kb ib nc).tcbs (bL.mem (bootS kb ib nc r now mt)) := by
   intro t ht
-  have hc : capAtA (bootM kb ib nc r now mt) (sbWordA t) = .Null :=
+  have hc : capAtA (bL.mem (bootS kb ib nc r now mt)) (sbWordA t) = .Null :=
     BootWit.boot_null P _ (boot_sbW t ht)
   rw [bufSlot_eqA, hc]
   trivial
 
 /-- The root TCB's buffer cap is a native frame and the idle TCBs' caps remain null at `w1`. -/
 theorem w1_bufNativeA (P : BootLay1 kb ib nc) :
-    BufNativeA (w1H kb ib nc).tcbs (w1M kb ib nc r now mt sl uw) := by
+    BufNativeA (w1H kb ib nc).tcbs (w1S kb ib nc r now mt sl uw).m := by
   intro t ht
   rcases w1T P ht with hi | rfl
-  · have hc : capAtA (w1M kb ib nc r now mt sl uw) (sbWordA t) = .Null :=
+  · have hc : capAtA (w1S kb ib nc r now mt sl uw).m (sbWordA t) = .Null :=
       cap_idle P (boot_sbW t hi)
     rw [bufSlot_eqA, hc]
     trivial
