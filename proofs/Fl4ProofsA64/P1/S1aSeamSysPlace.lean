@@ -96,4 +96,24 @@ theorem syscall.decode_invocation.ssp_sysPlace (hA : P0.ArchTotal ar) (hPl : Arc
       SysPlace.ofInstall J Rq h ht hi hi2 P.src (fun _ => hsrc) hnc hi5))
     fun _ d => d.2.2.2.1
 
+set_option maxHeartbeats 4000000 in
+/-- **`SysPlace` and `BlkOK` at the end of `SetSchedParams`' decode** (`ssp_sysPlace` with `ssp_armIn`'s `BlkOK`). -/
+theorem syscall.decode_invocation.ssp_sysPlaceBlk (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) {s : S} {t : U64}
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv hPl.ipa ia ie Ac K Ty s)
+    (Dp : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SP s) (hcap : obj.Slot.cap st slot s = ok (.Thread t)) (hmcp : SnMcp st H s)
+    (hfh : NullOrEp H (capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER))) (a : A) {lbl : U64}
+    (hl : lbl = fl4_abi.label.TCBSetSchedParams) (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ _ s1 _ =>
+      (SP s1) ∧ BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s1 ⦄ := by
+  have R := D.ch.r2.relabel D.I.del.heap D.ch.hik
+  have W := HiDelTyR.ofR2 R
+  replace R := R.activePools
+  refine WP.spec_mono (WP.spec_and
+    (syscall.decode_invocation.ssp_sysPlace hA hPl D Dp P hcap hmcp hfh a hl len blk call don fp buf)
+    (syscall.decode_invocation.ssp_armIn hA D.I hPl W D.ch.r2.poolCaps.toIdx Dp P D.ch.sys D.ch.sym D.ch.hks hcap R
+      D.ch.sep hmcp hfh a hl len blk call don fp buf)) fun r h => ?_
+  obtain ⟨_, s1, _⟩ := r
+  exact ⟨h.1, h.2.2.1⟩
+
 end Fl4ProofsA64.P1.W7.R.ST
