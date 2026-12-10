@@ -52,17 +52,18 @@ theorem SnDecL.ofEp {s : S} {cptr : U64} (h : EpArm st s cptr) : SnDecL st SnArm
   exact ⟨Or.inr ⟨e0, b, rv, g, gr, rfl⟩, trivial⟩
 
 set_option maxHeartbeats 8000000 in
-/-- **The Endpoint-send arm of `decode_invocation`** (`Send` shape): `Ok`, [J] `RunVcpuInv` and `SchedAct` kept. -/
+/-- **The Endpoint-send arm of `decode_invocation`** (any `call` / `don`): `Ok`, [J] `RunVcpuInv` and `SchedAct` kept. -/
 theorem syscall.decode_invocation.epSend (hA : P0.ArchTotal ar) {s : S} {e b : U64} {rv g gr : Bool} (D : CD Ub s)
     (Dp : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Endpoint e b true rv g gr) extra)
     (Pp' : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
-    (hcap : obj.Slot.cap st slot s = ok (.Endpoint e b true rv g gr)) (a : A) (lbl len : U64) (blk fp : Bool)
+    (hcap : obj.Slot.cap st slot s = ok (.Endpoint e b true rv g gr)) (a : A) (lbl len : U64) (blk call don fp : Bool)
     (buf : U64) :
-    syscall.decode_invocation st ar s a lbl len slot (.Endpoint e b true rv g gr) blk false false fp buf extra
+    syscall.decode_invocation st ar s a lbl len slot (.Endpoint e b true rv g gr) blk call don fp buf extra
       ⦃ r s1 _ => r = core.result.Result.Ok () ∧ RunVcpuInv st H.tcbs s1 ∧ (SchedAct st s → SchedAct st s1) ⦄ := by
   have hH : H e = some .ep := Dp.cap.1.1 e b true rv g gr rfl
   have hct : L.curW s ∈ H.tcbs := Dp.bxi.1.choose_spec.choose_spec.curT
   have hT := Dp.bxi.1.choose_spec.choose_spec.tcbs
+  have hsc : L.mem s (scA (L.curW s)) ≠ 0#u64 := Dp.bxi.2.1.resume Dp.act
   unfold syscall.decode_invocation
   rw [cur_thread_ok, bind_ok]
   dsimp only
@@ -85,14 +86,15 @@ theorem syscall.decode_invocation.epSend (hA : P0.ArchTotal ar) {s : S} {e b : U
   have R1v := Dp.rv.restart kt1 (Dp.rv.zero hct Dp.nvm)
   have hvm1 : L.mem s1 (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := by
     rw [e1]; simp [sched.TS_RESTART, sched.TS_RUNNING_VM]
-  have rvS : endpoint.send_ipc st ar s1 a blk false b g gr false (L.curW s) e ⦃ s2 _ => RunVcpuInv st H.tcbs s2 ⦄ :=
-    endpoint.send_ipc.rvX hA s1 a blk false b g gr false (L.curW s) e (Pp'.keepO k1 kb1) D.I.del.sca D.I.ts R1.sys
-      R1.sym hp h1 (Dp.user.ksb kb1) hc1 (by simp) hH R1v hvm1
-  have saS : endpoint.send_ipc st ar s1 a blk false b g gr false (L.curW s) e
+  have hdon : don = true → L.mem s1 (scA (L.curW s)) ≠ 0#u64 := fun _ => by rw [kt1.scf hct]; exact hsc
+  have rvS : endpoint.send_ipc st ar s1 a blk call b g gr don (L.curW s) e ⦃ s2 _ => RunVcpuInv st H.tcbs s2 ⦄ :=
+    endpoint.send_ipc.rvX hA s1 a blk call b g gr don (L.curW s) e (Pp'.keepO k1 kb1) D.I.del.sca D.I.ts R1.sys
+      R1.sym hp h1 (Dp.user.ksb kb1) hc1 hdon hH R1v hvm1
+  have saS : endpoint.send_ipc st ar s1 a blk call b g gr don (L.curW s) e
       ⦃ s2 _ => SchedAct st s → SchedAct st s2 ⦄ := by
     by_cases hs : SchedAct st s
-    · exact WP.spec_mono (endpoint.send_ipc.schedActX hA s1 a blk false b g gr false (L.curW s) e (Pp'.keepO k1 kb1)
-        D.I.del.sca D.I.ts R1.sys R1.sym hp h1 (Dp.user.ksb kb1) hc1 (by simp) hH R1v (sa1 hs) (fun _ => cur1))
+    · exact WP.spec_mono (endpoint.send_ipc.schedActX hA s1 a blk call b g gr don (L.curW s) e (Pp'.keepO k1 kb1)
+        D.I.del.sca D.I.ts R1.sys R1.sym hp h1 (Dp.user.ksb kb1) hc1 hdon hH R1v (sa1 hs) (fun _ => cur1))
         fun r h => by
           obtain ⟨s2, a2⟩ := r
           simp only [WP.uncurry'_pair] at h ⊢
@@ -124,7 +126,7 @@ theorem syscall.handle_invocation.ep.run (hA : P0.ArchTotal ar) {s : S} (a : A) 
   dsimp only
   refine WP.spec_bind (Pₘ := fun _ => True) ?_ fun length _ => ?_
   · split <;> (try split) <;> exact (WP.spec_ok _).2 trivial
-  have dec := syscall.decode_invocation.epSend hA D Dp Pp' hcap a info.label length blk false buf
+  have dec := syscall.decode_invocation.epSend hA D Dp Pp' hcap a info.label length blk false false false buf
   have arm := syscall.decode_invocation.ep_armV hA D.I Dp Pp' D.ch.sys D.ch.sym D.ch.hks hcap a info.label length
     blk false false false buf
   have armS := syscall.decode_invocation.ep_armSAt hA D.I Dp Pp' D.ch.sys D.ch.sym D.ch.hks hcap a info.label length
@@ -172,7 +174,7 @@ theorem InvDec.ofEp (hA : P0.ArchTotal ar) {s : S} {a : A} {cptr : U64} {blk : B
   rw [er] at hlk; cases ok_inj_ff hlk
   rw [ec] at hcap; cases ok_inj_ff hcap
   refine WP.spec_mono (WP.spec_and (hKD r1 _ buf info e length er ec ei eb er2)
-    (syscall.decode_invocation.epSend hA D Dp Pp' ec a info.label length blk false buf)) fun r h => ?_
+    (syscall.decode_invocation.epSend hA D Dp Pp' ec a info.label length blk false false false buf)) fun r h => ?_
   obtain ⟨r, s1, a1⟩ := r
   simp only [WP.uncurry'_pair] at h ⊢
   obtain ⟨hk, rfl, -, hsa⟩ := h
