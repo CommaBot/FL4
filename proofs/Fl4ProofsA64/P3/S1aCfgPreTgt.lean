@@ -56,6 +56,74 @@ theorem cfg_runCtx {bud wNow sl : U64} {y : BS} (Y : CfgY y wNow sl) :
     · exact (AW_far Y.R Y.ky Y.cy hTP (Or.inr (Or.inl rfl))).2.2 hF)
   exact (R1.usrReg hTP cfg_rl_lt).wrFip _
 
+theorem tcbWordVal (hT : TcbAddr RT) (K : U64) (hK : K.val < 4096) : (wa RT K).val = RTb + K.val := by
+  rw [tw_val hT.fits hK, vRT]
+
+/-- **`CfgTgt` at `rcPre (cfgS4 bud y) RT`** for the new SC `UTb` (module docstring). -/
+theorem cfg_tgt {bud wNow sl : U64} {y : BS} (Y : CfgY y wNow sl) :
+    CfgTgt (HK).tcbs (rcPre (cfgS4 bud y) RT) RT (bwv SCb) (bwv UTb) 7 := by
+  have hT : TcbAddr RT := Y.R.taddr
+  have R4 := cfg_runCtx (bud := bud) Y
+  have np := R4.placed
+  have hk : bL.ksb (rcPre (cfgS4 bud y) RT) = bL.ksb y := (cfg_writes hT).1
+  have hc : bL.cpu (rcPre (cfgS4 bud y) RT) = bL.cpu y := (cfg_writes hT).2.1
+  have nodeEq : ∀ o, bL.nodeAt (rcPre (cfgS4 bud y) RT) (bL.cpu (rcPre (cfgS4 bud y) RT)) o = bL.nodeAt y (bL.cpu y) o :=
+    fun o => by rw [hc, nodeAt_of_ksb hk]
+  have nodeV : ∀ o : U64, o.val < 4288 →
+      (bL.nodeAt (rcPre (cfgS4 bud y) RT) (bL.cpu (rcPre (cfgS4 bud y) RT)) o).val = KBn + 223488 + o.val := fun o ho => by
+    rw [nodeAt_val np ho]
+    simp [LawfulStore.nodeBase, hk, hc, Y.ky, Y.cy]
+  have vSt : (stA RT).val = RTb + 3328 := by rw [stA_eq, tcbWordVal hT _ (by simp)]; simp
+  have vSc : (scA RT).val = RTb + 3464 := by unfold scA; rw [tcbWordVal hT _ (by simp)]; simp
+  have vIq : (inqA RT).val = RTb + 3592 := by unfold inqA; rw [tcbWordVal hT _ (by simp)]; simp
+  have vYl : (yieldA RT).val = RTb + 3472 := by unfold yieldA; rw [tcbWordVal hT _ (by simp)]; simp
+  have vMx : (maxA (bwv SCb)).val = SCb + 72 := by
+    unfold maxA; rw [wadd_val (by simp [layout.sc.REFILL_MAX, vSC])]; simp [vSC, layout.sc.REFILL_MAX]
+  have vTc : (scTcbA (bwv UTb)).val = UTb + 24 := by
+    unfold scTcbA; rw [wadd_val (by simp [layout.sc.TCB, vUT])]; simp [vUT, layout.sc.TCB]
+  have vU := vUT
+  have out : ∀ a : U64, (a.val < UTb ∨ UTb + 128 ≤ a.val) → Outside a (bwv UTb) 7 := fun a h => by
+    unfold Outside; rw [vU]; norm_num; omega
+  refine { sc0 := ?_, rmax := ?_, maxne := ?_, maxal := ?_, null := ?_, tcbne := ?_, tcbal := ?_, placed := ?_, room := ?_,
+    clock := ?_, stOut := ?_, maxOut := ?_, scOut := ?_, inqOut := ?_, nodeOut := ?_, yieldOut := ?_, footOut := ?_, cons := ?_ }
+  · intro e; have := congrArg UScalar.val e; rw [vSC] at this; simp at this
+  · unfold LawfulStore.rmax
+    have al : Aligned (maxA (bwv SCb)) := by unfold Aligned; omega
+    rw [keep4 hT al (notAW (by omega) (by omega))]
+    have h := Y.rsc layout.sc.REFILL_MAX (by simp [layout.sc.REFILL_MAX]) (by simp [layout.sc.REFILL_MAX])
+    unfold maxA
+    rw [h]
+    simp [rscW, layout.sc.REFILL_MAX]
+  · intro e; have := congrArg UScalar.val e; omega
+  · unfold Aligned; omega
+  · have al : Aligned (scTcbA (bwv UTb)) := by unfold Aligned; omega
+    rw [keep4 hT al (notAW (by omega) (by omega))]
+    exact Y.win _ al (by omega) (by omega)
+  · intro e; have := congrArg UScalar.val e; omega
+  · unfold Aligned; omega
+  · refine ⟨by norm_num, ?_, ?_⟩ <;> rw [vU] <;> norm_num
+  · simp [absMax]
+  · refine ⟨R4.placed.nodeA_aligned layout.node.CUR_TIME (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME]), ?_⟩
+    show Outside (bL.nodeAt (rcPre (cfgS4 bud y) RT) (bL.cpu (rcPre (cfgS4 bud y) RT)) layout.node.CUR_TIME) _ _
+    exact out _ (Or.inl (by rw [nodeV _ (by simp [layout.node.CUR_TIME])]; simp [layout.node.CUR_TIME]; omega))
+  · exact out _ (Or.inl (by omega))
+  · exact out _ (Or.inl (by omega))
+  · exact out _ (Or.inl (by omega))
+  · exact out _ (Or.inl (by omega))
+  · intro o ho
+    exact out _ (Or.inl (by rw [nodeV o ho]; omega))
+  · exact out _ (Or.inl (by omega))
+  · intro b hF
+    rcases rcFoot_nodeCases R4 hF with ⟨K, h1, h2⟩ | ⟨o, ho, e⟩
+    · rw [vRT] at h1; exact out _ (Or.inl (by omega))
+    · have hlt : o.val < 4288 := by omega
+      exact out _ (Or.inl (by rw [e, nodeV o hlt]; omega))
+  · show bL.mem (rcPre (cfgS4 bud y) RT) (bL.nodeAt (rcPre (cfgS4 bud y) RT) (bL.cpu (rcPre (cfgS4 bud y) RT)) layout.node.CONSUMED) = 0#u64
+    have ho : (layout.node.CONSUMED).val < 4288 := by simp [layout.node.CONSUMED]
+    have al := nodeAt_aligned np ho (by simp [layout.node.CONSUMED])
+    rw [keep4 hT al (notAW (by rw [nodeV _ ho]; omega) (by rw [nodeV _ ho]; omega)), nodeEq]
+    exact Y.cons
+
 end
 
 end Fl4ProofsA64.P3.Wit

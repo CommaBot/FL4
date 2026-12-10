@@ -33,6 +33,12 @@ theorem cfg_rl_lt : ∀ p ∈ cfgRl bud, p.1.val < 37 := by
   rcases hp with rfl | rfl | rfl | rfl | rfl | rfl <;> simp [layout.reg.CAP, layout.reg.MSG_INFO, layout.reg.X0, layout.reg.X1,
     layout.reg.X2, layout.reg.X3, layout.reg.X4, layout.reg.X5]
 
+theorem cfg_rl_lt6 : ∀ p ∈ cfgRl bud, p.1.val < 6 := by
+  intro p hp
+  simp only [cfgRl, List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl <;> simp [layout.reg.CAP, layout.reg.MSG_INFO, layout.reg.X0, layout.reg.X1,
+    layout.reg.X2, layout.reg.X3, layout.reg.X4, layout.reg.X5]
+
 theorem cfg_rl_nodup : ((cfgRl bud).map Prod.fst).Nodup := by
   simp [cfgRl, layout.reg.CAP, layout.reg.MSG_INFO, layout.reg.X0, layout.reg.X1, layout.reg.X2, layout.reg.X3,
     layout.reg.X4, layout.reg.X5]
@@ -77,6 +83,7 @@ theorem cfg_osKeep {T Ω Sg : Set U64} {bud : U64} {y : BS} (hT : TcbAddr RT) (h
 
 theorem regWA_eq (t r : U64) : regWA t r = Endp.regA t r := rfl
 
+set_option maxHeartbeats 1600000 in
 /-- **A written register reads its value at `rcPre (cfgS4 bud y) RT`**. -/
 theorem cfg_regRd {bud : U64} {y : BS} (hT : TcbAddr RT) {r v : U64} (hm : (r, v) ∈ cfgRl bud) :
     bL.mem (rcPre (cfgS4 bud y) RT) (regWA RT r) = v := by
@@ -88,10 +95,8 @@ theorem cfg_regRd {bud : U64} {y : BS} (hT : TcbAddr RT) {r v : U64} (hm : (r, v
     have b := ut_regVal r hr
     have := congrArg UScalar.val e
     have h34 : layout.reg.FAULT_IP.val = 34 := by simp [layout.reg.FAULT_IP]
-    have hrr : r ≠ layout.reg.FAULT_IP := by
-      simp only [cfgRl, List.mem_cons, List.not_mem_nil, or_false] at hm
-      rcases hm with h | h | h | h | h | h <;> (rw [(Prod.mk.inj h).1]; simp [layout.reg.FAULT_IP, layout.reg.CAP, layout.reg.MSG_INFO,
-        layout.reg.X0, layout.reg.X1, layout.reg.X2, layout.reg.X3, layout.reg.X4, layout.reg.X5])
+    have h6 : r.val < 6 := cfg_rl_lt6 (r, v) hm
+    have hrr : r ≠ layout.reg.FAULT_IP := fun e => by rw [e] at h6; omega
     exact hrr (UScalar.eq_of_val_eq (by omega))
   unfold rcPre
   rw [bL.mem_wr_ne (regAl hT _ (by simp [layout.reg.FAULT_IP])) (by rw [regWA_eq]; exact regAl hT _ hr) (fun e => hne (UScalar.eq_of_val_eq e)), regWA_eq]
