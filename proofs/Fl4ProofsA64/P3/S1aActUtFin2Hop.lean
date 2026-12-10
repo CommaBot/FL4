@@ -13,8 +13,8 @@ Premises: the witness steps as write frames and the two `set_thread_state` equat
 (`CUR_SC y = SCb`, `REFILL_MAX`, `IN_QUEUES` at `y` are the `finish` value lemmas of Slot 2). No [S].
 
 * **`ut_userRegs_wr`**: `UserRegs` as a write frame over the saved registers of the threads `T` (`UtRegW`).
-* **`ut_retype_then_send_hop`**: `ut_retype_then_send`'s sufficient-budget branch with the `ut_hop` words at `X` added, **conditional on `Hy`**: the three `y` values above, for the `y` the first syscall returns. `Hy` is a hypothesis, not witnessed here ([V?]: Slot 2's value lemmas).
-* **`Fin2Ch X`** / **`ut_finish2_of_chain`**: from the chain facts at `X` (`Fin2Ch`, the instance of `dispatch_syscall.sendE.chainD`; not witnessed here, [V?]) and the words above, the second `finish` returns, the root thread stays current and `TS_RUNNING`, and the new endpoint stays fresh (`syscall.finish.again`).
+* **`ut_retype_then_send_hop`**: `ut_retype_then_send`'s sufficient-budget branch with the `ut_hop` words at `X` added, **conditional on `Hy`**: the three `y` values above, for the `y` the first syscall returns. `Hy` is a hypothesis of this lemma; it is witnessed by `ut_Hy` (`P3/A64UtHyWit`).
+* **`Fin2Ch X`** / **`ut_finish2_of_chain`**: from the chain facts at `X` (`Fin2Ch`, the instance of `dispatch_syscall.sendE.chainD`; given for the witness by `ut_retype_send_run`'s sufficient-budget conclusion) and the words above, the second `finish` returns, the root thread stays current and `TS_RUNNING`, and the new endpoint stays fresh (`syscall.finish.again`).
 The closed theorem is the composition of these with Slot 2's `Hy` and `Fin2Ch` instances. New file only.
 -/
 
