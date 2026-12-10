@@ -3481,3 +3481,13 @@ import Fl4ProofsA64.P1.S1aActReplyG
 import Fl4ProofsA64.P1.S1aActReplyEp
 import Fl4ProofsA64.P1.S1aActReplyEpD
 import Fl4ProofsA64.P1.S1aSysMode
+import Fl4ProofsA64.P1.S1aEntryW30S5Ent
+import Fl4ProofsA64.P1.S1aActIntr
+import Fl4ProofsA64.P1.S1aActIntrRv
+import Fl4ProofsA64.P1.S1aActEntNS
+import Fl4ProofsA64.P1.S1aActExitNS
+import Fl4ProofsA64.P1.S1aActEntVg
+import Fl4ProofsA64.P1.S1aActEntRun
+import Fl4ProofsA64.P1.S1aActRunSA
+import Fl4ProofsA64.P1.S1aActCloseK
+import Fl4ProofsA64.P1.S1aActCloseS2
