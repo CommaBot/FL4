@@ -3653,3 +3653,4 @@ import Fl4ProofsA64.P1.S1aSchedYieldEnt2
 import Fl4ProofsA64.P1.S1aSchedRestartRv
 import Fl4ProofsA64.P1.S1aActEntTcbWr
 import Fl4ProofsA64.P1.S1aActEntTcbWrRv
+import Fl4ProofsA64.P1.S1aSchedWrRegsNoRes
