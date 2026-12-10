@@ -3446,7 +3446,7 @@ theorem endpoint.receive_from_sender.ipcP {A : Type _} {ar : machine.Arch A} (hA
     -- hook: `ep_dequeue` of the head sender keeps `P`
     (hDQ : ∀ (s : S) (e hd : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64),
       SchedQueuesInv st T Cs Ω H s Q R → hd ∈ T → H e = some .ep → hd = (L.epQ s e).head →
-      L.mem s (stA hd) = sched.TS_BLOCKED_ON_SEND → P s → Pres P id (endpoint.ep_dequeue st s e hd))
+      L.mem s (stA hd) = sched.TS_BLOCKED_ON_SEND → L.mem s (blockA hd) = e → P s → Pres P id (endpoint.ep_dequeue st s e hd))
     -- hook: the message transfer keeps `P`
     (hXF : ∀ (X : Set U64) (s : S) (a : A) (snd ep badge : U64) (grant : Bool) (rcv : U64)
       (Q : U64 → U64 → List U64) (R : U64 → List U64), snd ∈ T → rcv ∈ T → SchedQueuesInvX st T Cs Ω H X s Q R →
@@ -3503,7 +3503,7 @@ theorem endpoint.receive_from_sender.ipcP {A : Type _} {ar : machine.Arch A} (hA
   subst eq
   have hdq := endpoint.ep_dequeue.inv s hd Q R h hdT (by simp) (Or.inl hds)
   rw [hbe] at hdq
-  refine WP.spec_bind (hDQ s e hd Q R h hdT hH rfl hds hP0 _ (spec_eq' hdq)) ?_
+  refine WP.spec_bind (hDQ s e hd Q R h hdT hH rfl hds hbe hP0 _ (spec_eq' hdq)) ?_
   rintro s1 ⟨⟨eq1, h1, f1, o1, n1, k1, c1, nc1⟩, hP1⟩
   obtain ⟨hB1, hX1, hS1, hSg1, ea1, ec1, ei1⟩ := frame_bx h hB hX hS hSg f1 o1 n1 k1
     (TmFr.mk0 ⟨k1, fun y hy K a b c => f1 y hy K (by omega) c (by omega) (by omega),
@@ -3616,7 +3616,7 @@ theorem endpoint.receive_from_sender.ipc {A : Type _} {ar : machine.Arch A} (hA 
     (hRV : RunVcpuInv st T s) (hvm : L.mem s (stA thread) ≠ sched.TS_RUNNING_VM) :
     endpoint.receive_from_sender st ar s a thread e reply ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ⦄ :=
   WP.spec_mono (endpoint.receive_from_sender.ipcP hA hxf (fun _ => True)
-    (fun _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _)
+    (fun _ _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _)
     (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _)
     s a thread e reply Q R hG h hB hX hS hSg hU hc hH hst hr hRV hvm trivial) fun _ hh => hh.1
 

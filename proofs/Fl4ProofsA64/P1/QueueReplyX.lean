@@ -517,7 +517,7 @@ theorem ipc.do_reply_transfer.bxiP {A : Type _} {ar : machine.Arch A} (hA : P0.A
     (P : S → Prop)
     -- hook: the reply object's removal (`reply_remove`) keeps `P`
     (hRR : ∀ (s : S) (a : A) (r i : U64), BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s → r ∈ Rp → i ∈ T →
-      L.mem s (rTcbA r) = i → L.mem s (stA i) = sched.TS_BLOCKED_ON_REPLY → P s →
+      L.mem s (rTcbA r) = i → L.mem s (stA i) = sched.TS_BLOCKED_ON_REPLY → RunVcpuInv st T s → P s →
       Pres P Prod.fst (ipc.reply_remove st ar s a r i))
     -- hook: `unblock_check` of the replied-to thread's SC keeps `P`
     (hUB : ∀ (s : S) (t i : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64),
@@ -563,7 +563,7 @@ theorem ipc.do_reply_transfer.bxiP {A : Type _} {ar : machine.Arch A} (hA : P0.A
   have hst : L.mem s (stA i) = sched.TS_BLOCKED_ON_REPLY := by
     rw [← ev]; apply UScalar.eq_of_val_eq; simpa [sched.TS_BLOCKED_ON_REPLY] using hv
   have hni : L.idleW s ≠ i := fun e => h.2.1.idleNB (by rw [e, hst]; exact Or.inr rfl)
-  refine WP.spec_bind (hRR s a r i h.blk hr hiT ei.symm hst hP0 _
+  refine WP.spec_bind (hRR s a r i h.blk hr hiT ei.symm hst (rvAt Ac s hG h) hP0 _
     (ipc.reply_remove.blk (Es := ∅) hA s a r i h.blk hr hiT ei.symm hst (rvAt Ac s hG h))) ?_
   rintro ⟨s3, a2⟩ ⟨⟨h3b, st3, F3, sca3, id3⟩, hP3⟩
   try simp only [WP.uncurry'_pair]
@@ -676,7 +676,7 @@ theorem ipc.do_reply_transfer.bxi {A : Type _} {ar : machine.Arch A} (hA : P0.Ar
     (hct : ct ∈ T) (hG : XG st T Cs Ω H Sg Scs Z P3Ok s) :
     ipc.do_reply_transfer st ar s a ct r grant ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ⦄ :=
   WP.spec_mono (ipc.do_reply_transfer.bxiP hA E tmoAny userOK rvAt (fun _ => True)
-    (fun _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _)
+    (fun _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _)
     (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ _ => Pres.triv _ _)
     (fun _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ => trivial)
     (fun _ _ _ _ _ _ _ _ _ => Pres.triv _ _) s a ct r grant h hr hct hG trivial) fun _ hh => hh.1
