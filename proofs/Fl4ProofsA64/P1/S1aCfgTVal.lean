@@ -246,6 +246,56 @@ theorem tcb.decode_configure.cfgV {A : Type _} {ar : machine.Arch A} (s s1 : S) 
         uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch])
     | dsimp only)
 
+
+/-- **A slot's words** `x`, `x+8` (its cap). -/
+def RdW (x b : U64) : Prop := b = x ∨ b = wa x 8#u64
+
+/-- **The words a CDT insert writes**: the destination's four words, the source's `NEXT`, the old successor's `PREV`. -/
+def InsFoot (D src nx b : U64) : Prop := b = D ∨ b = wa D 8#u64 ∨ b = wa D 16#u64 ∨ b = wa D 24#u64 ∨ b = wa src 24#u64 ∨ b = wa nx 16#u64
+
+/-- The source's old successor, as the kernel reads it. -/
+abbrev nxA (st : machine.Store S) [L : LawfulStore st] (s : S) (src : U64) : U64 := sxF (L.mem s (wa src 24#u64))
+
+theorem al_wa {x k : U64} (hx : Aligned x) (hk : k.val % 8 = 0) : Aligned (wa x k) := by
+  unfold Aligned at *
+  rw [core.num.U64.wrapping_add_val_eq]
+  simp [U64.size_def, U64.numBits]; omega
+
+/-- **An insert writes only `InsFoot`** (aligned slot addresses; the successor aligned when present). -/
+theorem insW.writes (s : S) {D src nx w0 w1 : U64} (hD : Aligned D) (hS : Aligned src) (hX : nx ≠ 0#u64 → Aligned nx) :
+    WritesIn st s (insW st s D src nx w0 w1) (InsFoot D src nx) := by
+  have a8 := al_wa hD (k := 8#u64) (by simp)
+  have a16 := al_wa hD (k := 16#u64) (by simp)
+  have a24 := al_wa hD (k := 24#u64) (by simp)
+  have s24 := al_wa hS (k := 24#u64) (by simp)
+  unfold insW
+  dsimp only
+  by_cases h : nx = 0#u64
+  · rw [if_pos h]
+    refine (((((writesIn_wr hD).trans (writesIn_wr a8)).trans (writesIn_wr a16)).trans (writesIn_wr a24)).trans
+      (writesIn_wr s24)).mono (fun b hb => ?_)
+    rcases hb with ((((e | e) | e) | e) | e) <;> simp [InsFoot, e]
+  · rw [if_neg h]
+    have n16 := al_wa (hX h) (k := 16#u64) (by simp)
+    refine ((((((writesIn_wr hD).trans (writesIn_wr a8)).trans (writesIn_wr a16)).trans (writesIn_wr a24)).trans
+      (writesIn_wr s24)).trans (writesIn_wr n16)).mono (fun b hb => ?_)
+    rcases hb with (((((e | e) | e) | e) | e) | e) <;> simp [InsFoot, e]
+
+/-- **A slot's cap is unchanged by writes that avoid its two words.** -/
+theorem capA_wr {s s' : S} {A : U64 → Prop} (h : WritesIn st s s' A) {x : U64} (hx : Aligned x) (h0 : ¬ A x) (h8 : ¬ A (wa x 8#u64)) :
+    capA st s' x = capA st s x := by
+  unfold capA
+  rw [h.mem_eq hx h0, h.mem_eq (al_wa hx (k := 8#u64) (by simp)) h8]
+
+/-- **The current-thread word and the scheduler action are unchanged by writes that avoid the node words.** -/
+theorem writesIn_curAct {T : Set U64} {s s' : S} {A : U64 → Prop} (h : WritesIn st s s' A) (np : NodePlaced st T s (L.cpu s))
+    (hn : ∀ o : U64, o.val < 4288 → ¬ A (L.nodeAt s (L.cpu s) o)) : L.curW s' = L.curW s ∧ L.actionW s' = L.actionW s := by
+  have k : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → L.mem s' (L.nodeAt s' (L.cpu s') o) = L.mem s (L.nodeAt s (L.cpu s) o) :=
+    fun o ho h8 => by
+      rw [h.2.1, nodeAt_of_ksb h.1]; exact h.mem_eq (nodeAt_aligned np ho h8) (hn o ho)
+  exact ⟨k layout.node.CUR_THREAD (by simp [layout.node.CUR_THREAD]) (by simp [layout.node.CUR_THREAD]),
+    k layout.node.SCHED_ACTION (by simp [layout.node.SCHED_ACTION]) (by simp [layout.node.SCHED_ACTION])⟩
+
 end
 
 end Fl4ProofsA64.P1.W7.R.ST
