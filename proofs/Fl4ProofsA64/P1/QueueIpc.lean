@@ -3438,13 +3438,40 @@ def XferOK (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machin
       SchedQueuesInvX st T Cs Ω H X s' Q R ∧ BoundInv st T Ac s' ∧ XInv st T Cs Ω Sg Rp Scs Nt Z s' ∧
       SCsOK st T Ω Sg Scs Z Ac s' ∧ SgOK st Ω Sg s' ∧ XferFr st T Rp s s' ∧ G s' ⦄
 
-/-- seL4 `receiveIPC`'s end on a sending endpoint: the head sender is
-dequeued, the message transferred, and the sender either becomes blocked on
-the receiver's reply (a call, with the reply bookkeeping and SC donation),
-inactive, or running. a64: named premise **[J] `hRV`** (`RunVcpuInv`), with the receiver not in
-`TS_RUNNING_VM` (`hvm`): the receiver, to which a call donates its SC, runs no VCPU. -/
-theorem endpoint.receive_from_sender.ipc {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
-    {U : Set U64} {G : S → Prop} (hxf : XferOK st ar T Cs Ω H Sg Rp Scs Nt Z U G) (s : S) (a : A)
+/-- **`receive_from_sender` with a step-preserved predicate `P`** (Rule R, W27; see `ipc.do_reply_transfer.bxiP`): each
+hook says that one sub-step keeps `P` from the facts the proof holds there; `P := fun _ => True` gives `.ipc`. -/
+theorem endpoint.receive_from_sender.ipcP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
+    {U : Set U64} {G : S → Prop} (hxf : XferOK st ar T Cs Ω H Sg Rp Scs Nt Z U G)
+    (P : S → Prop)
+    -- hook: `ep_dequeue` of the head sender keeps `P`
+    (hDQ : ∀ (s : S) (e hd : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64),
+      SchedQueuesInv st T Cs Ω H s Q R → hd ∈ T → H e = some .ep → hd = (L.epQ s e).head →
+      L.mem s (stA hd) = sched.TS_BLOCKED_ON_SEND → P s → Pres P id (endpoint.ep_dequeue st s e hd))
+    -- hook: the message transfer keeps `P`
+    (hXF : ∀ (X : Set U64) (s : S) (a : A) (snd ep badge : U64) (grant : Bool) (rcv : U64)
+      (Q : U64 → U64 → List U64) (R : U64 → List U64), snd ∈ T → rcv ∈ T → SchedQueuesInvX st T Cs Ω H X s Q R →
+      BoundInv st T Ac s → XInv st T Cs Ω Sg Rp Scs Nt Z s → SCsOK st T Ω Sg Scs Z Ac s → SgOK st Ω Sg s →
+      UserOK st T Cs Ω H U s → G s → P s → Pres P id (ipc.do_ipc_transfer st ar s a snd ep badge grant rcv))
+    -- hook: `unblock_sporadic` of the sender keeps `P`
+    (hUS : ∀ (X : Set U64) (s : S) (t : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64),
+      SchedQueuesInvX st T Cs Ω H X s Q R → BoundInv st T Ac s → XInv st T Cs Ω Sg Rp Scs Nt Z s →
+      SCsOK st T Ω Sg Scs Z Ac s → SgOK st Ω Sg s → t ∈ T → P s → Pres P id (endpoint.unblock_sporadic st s t))
+    -- hook: `reply_push` (the call's reply bookkeeping and SC donation) keeps `P`
+    (hRP : ∀ (X : Set U64) (s : S) (a : A) (hd thread reply : U64) (cd : Bool) (Q : U64 → U64 → List U64)
+      (R : U64 → List U64), SchedQueuesInvX st T Cs Ω H X s Q R → BoundInv st T Ac s →
+      XInv st T Cs Ω Sg Rp Scs Nt Z s → SCsOK st T Ω Sg Scs Z Ac s → SgOK st Ω Sg s → hd ∈ T →
+      L.mem s (stA hd) = sched.TS_BLOCKED_ON_SEND → CanBlock st T Ac s thread → thread ≠ hd → reply ≠ 0#u64 →
+      reply ∈ Rp → L.mem s (rTcbA reply) = 0#u64 → L.mem s (runVcpuA thread) = 0#u64 → P s →
+      Pres P Prod.fst (ipc.reply_push st ar s a hd thread reply cd))
+    -- hook: `set_thread_state` of the sender keeps `P`
+    (hST : ∀ (X : Set U64) (s : S) (t v : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64),
+      SchedQueuesInvX st T Cs Ω H X s Q R → t ∈ T → P s → Pres P id (sched.set_thread_state st s t v))
+    -- hook: `possible_switch_to` of the sender keeps `P`
+    (hPS : ∀ (s : S) (t : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64),
+      SchedQueuesInv st T Cs Ω H s Q R → BoundInv st T Ac s → SgOK st Ω Sg s → t ∈ T →
+      Runnable (L.mem s (stA t)) → (L.mem s (scA t) ≠ 0#u64 → L.mem s (scA t) ∈ Ac) → P s →
+      Pres P id (sched.possible_switch_to st s t))
+    (s : S) (a : A)
     (thread e reply : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (hG : ∀ s1, H e = some .ep → (L.epState s e = 1#u64 ∨ L.epState s e = 2#u64) →
       endpoint.ep_dequeue st s e (L.epQ s e).head = ok s1 → G s1)
@@ -3453,8 +3480,8 @@ theorem endpoint.receive_from_sender.ipc {A : Type _} {ar : machine.Arch A} (hA 
     (hc : CanBlock st T Ac s thread)
     (hH : H e = some .ep) (hst : L.epState s e ≠ 0#u64 ∧ L.epState s e ≠ 2#u64)
     (hr : reply ≠ 0#u64 → reply ∈ Rp ∧ (L.mem s (rTcbA reply) = 0#u64 ∨ L.mem s (rTcbA reply) = thread))
-    (hRV : RunVcpuInv st T s) (hvm : L.mem s (stA thread) ≠ sched.TS_RUNNING_VM) :
-    endpoint.receive_from_sender st ar s a thread e reply ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ⦄ := by
+    (hRV : RunVcpuInv st T s) (hvm : L.mem s (stA thread) ≠ sched.TS_RUNNING_VM) (hP0 : P s) :
+    endpoint.receive_from_sender st ar s a thread e reply ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ P s' ⦄ := by
   have hT := h.tcbs
   have ht := hc.mem
   have hst1 : L.epState s e = 1#u64 := by
@@ -3476,18 +3503,21 @@ theorem endpoint.receive_from_sender.ipc {A : Type _} {ar : machine.Arch A} (hA 
   subst eq
   have hdq := endpoint.ep_dequeue.inv s hd Q R h hdT (by simp) (Or.inl hds)
   rw [hbe] at hdq
-  refine WP.spec_bind (spec_eq' hdq) ?_
-  rintro s1 ⟨eq1, h1, f1, o1, n1, k1, c1, nc1⟩
+  refine WP.spec_bind (hDQ s e hd Q R h hdT hH rfl hds hP0 _ (spec_eq' hdq)) ?_
+  rintro s1 ⟨⟨eq1, h1, f1, o1, n1, k1, c1, nc1⟩, hP1⟩
   obtain ⟨hB1, hX1, hS1, hSg1, ea1, ec1, ei1⟩ := frame_bx h hB hX hS hSg f1 o1 n1 k1
     (TmFr.mk0 ⟨k1, fun y hy K a b c => f1 y hy K (by omega) c (by omega) (by omega),
       fun c hc o ho => nc1 c hc o (by omega) (by omega), fun n' hn' => o1 _ (hSg.sub _ (hX.1.ntB n' hn').2)⟩)
   step with obj.Tcb.block_badge.any as ⟨badge, _⟩
   step with obj.Tcb.block_flags.any as ⟨flags, _⟩
   simp only [lift, Aeneas.Std.bind_ok]
-  refine WP.spec_bind (hxf _ _ _ _ s1 a hd e badge _ thread hdT ht h1 hB1 hX1 hS1 hSg1 (hU.ksb k1) (hG s1 hH (Or.inl hst1) eq1)) ?_
-  rintro s2 ⟨h2, hB2, hX2, hS2, hSg2, ⟨ea2, ec2, ei2, ecs2, f2, o2, -⟩, -⟩
-  refine WP.spec_bind (endpoint.unblock_sporadic.all s2 hd h2 hB2 hX2 hS2 hSg2 hdT) ?_
-  rintro s3 ⟨h3, hB3, hX3, hS3, hSg3, ea3, ec3, ei3, f3, r3⟩
+  refine WP.spec_bind (hXF _ s1 a hd e badge _ thread _ _ hdT ht h1 hB1 hX1 hS1 hSg1 (hU.ksb k1)
+    (hG s1 hH (Or.inl hst1) eq1) hP1 _ (hxf _ _ _ _ s1 a hd e badge _ thread hdT ht h1 hB1 hX1 hS1 hSg1 (hU.ksb k1)
+      (hG s1 hH (Or.inl hst1) eq1))) ?_
+  rintro s2 ⟨⟨h2, hB2, hX2, hS2, hSg2, ⟨ea2, ec2, ei2, ecs2, f2, o2, -⟩, -⟩, hP2⟩
+  refine WP.spec_bind (hUS _ s2 hd _ _ h2 hB2 hX2 hS2 hSg2 hdT hP2 _
+    (endpoint.unblock_sporadic.all s2 hd h2 hB2 hX2 hS2 hSg2 hdT)) ?_
+  rintro s3 ⟨⟨h3, hB3, hX3, hS3, hSg3, ea3, ec3, ei3, f3, r3⟩, hP3⟩
   step with obj.Tcb.fault_type.any as ⟨ftype, _⟩
   -- facts at `s3`
   have F : ∀ y ∈ T, ∀ K : U64, 3328 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3496 → K.val ≠ 3504 →
@@ -3513,49 +3543,82 @@ theorem endpoint.receive_from_sender.ipc {A : Type _} {ar : machine.Arch A} (hA 
     rw [sc3] at h0 ⊢
     exact hB.sact hd hdT (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (by rw [hds]; exact Or.inl rfl)))))))
       h0
+  have hc3 : CanBlock st T Ac s3 thread :=
+    { mem := ht, nb := by rw [st3 _ ht]; exact hc.nb, nrp := by rw [st3 _ ht]; exact hc.nrp,
+      nq := by rw [iq3 _ ht]; exact hc.nq, nr := by rw [iq3 _ ht]; exact hc.nr, na := by rw [ea]; exact hc.na,
+      ni := by rw [ei]; exact hc.ni, ac := fun h0 => by
+        have e' : L.mem s3 (scA thread) = L.mem s (scA thread) := by
+          rw [scA_eq]; exact F thread ht _ (by simp) (by simp) (by simp) (by simp) (by simp)
+        rw [e'] at h0 ⊢; exact hc.ac h0 }
   have E1 : ∀ cd : Bool, reply ≠ 0#u64 → ipc.reply_push st ar s3 a hd thread reply cd ⦃ s' _ =>
-      BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ⦄ := fun cd h0 =>
-    WP.spec_mono (ipc.reply_push.ipc hA s3 a hd thread reply cd Q R h3 hXc (Or.inl hx3) hB3 hX3 hS3 hSg3 hdT dq dr da
+      BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ P s' ⦄ := fun cd h0 =>
+    WP.spec_mono (hRP _ s3 a hd thread reply cd Q R h3 hB3 hX3 hS3 hSg3 hdT hds3 hc3 (Ne.symm hdt) h0 (hr' h0).1
+      (by rw [rt3 _ (hr' h0).1]; exact (hr' h0).2) rv3 hP3 _
+      (ipc.reply_push.ipc hA s3 a hd thread reply cd Q R h3 hXc (Or.inl hx3) hB3 hX3 hS3 hSg3 hdT dq dr da
       (by rw [ei]; exact hdi) (by rw [hds3]; exact send_ne) (hr' h0).1 h0 (by rw [rt3 _ (hr' h0).1]; exact (hr' h0).2)
       ht (Ne.symm hdt) (by rw [iq3 _ ht]; exact hc.nq) (by rw [iq3 _ ht]; exact hc.nr) (by rw [ea]; exact hc.na)
-      (by rw [ei]; exact hc.ni) hdA rv3)
-      fun r hh => by obtain ⟨s', a'⟩ := r; simp only [WP.uncurry'_pair] at hh ⊢; exact hh.1
+      (by rw [ei]; exact hc.ni) hdA rv3))
+      fun r hh => by obtain ⟨s', a'⟩ := r; simp only [WP.uncurry'_pair] at hh ⊢; exact ⟨hh.1.1, hh.2⟩
   have E1' : reply ≠ 0#u64 → (do
       let i3 ← obj.Tcb.sc st hd s3
       let can_donate ← if (i3 != 0#u64) = true then ok (ftype != fl4_abi.consts.fault.Timeout) else ok false
-      ipc.reply_push st ar s3 a hd thread reply can_donate) ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ⦄ := by
+      ipc.reply_push st ar s3 a hd thread reply can_donate) ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ P s' ⦄ := by
     intro h0
     step with obj.Tcb.sc.spec as ⟨i3, _⟩
     split <;> (try simp only [Aeneas.Std.bind_ok]) <;> exact E1 _ h0
   have E2 : (do
       let s4 ← sched.set_thread_state st s3 hd sched.TS_INACTIVE
-      ok (s4, a)) ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ⦄ := by
-    refine WP.spec_bind (sts_all s3 hd _ Q R h3 hB3 hX3 hS3 hSg3 hdT not_blocked_inactive inactive_ne
+      ok (s4, a)) ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ P s' ⦄ := by
+    refine WP.spec_bind (hST _ s3 hd _ Q R h3 hdT hP3 _ (sts_all s3 hd _ Q R h3 hB3 hX3 hS3 hSg3 hdT not_blocked_inactive inactive_ne
       (Or.inl hx3) (hX3.noref (h3.tcbs _ hdT) (by rw [hds3]; exact send_ne.1) (by rw [hds3]; exact send_ne.2))
       ⟨fun c hc' p hp hm => absurd hm (h3.notQ hdT dq hc' hp),
-        fun c hc' hm => absurd hm (h3.notR hdT dr hc'), fun e' => absurd e' da⟩) fun s4 hh => ?_
+        fun c hc' hm => absurd hm (h3.notR hdT dr hc'), fun e' => absurd e' da⟩)) fun s4 ⟨hh, hP4⟩ => ?_
     obtain ⟨h4, hB4, hX4, hS4, hSg4, -, -⟩ := hh
-    exact (WP.spec_ok _).2 ⟨⟨Q, R, h4.congrX empty_congr'⟩, hB4, hX4, hS4, hSg4⟩
+    exact (WP.spec_ok _).2 ⟨⟨⟨Q, R, h4.congrX empty_congr'⟩, hB4, hX4, hS4, hSg4⟩, hP4⟩
   have E3 : (do
       let s4 ← sched.set_thread_state st s3 hd sched.TS_RUNNING
       let s5 ← sched.possible_switch_to st s4 hd
-      ok (s5, a)) ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ⦄ := by
-    refine WP.spec_bind (sts_all s3 hd _ Q R h3 hB3 hX3 hS3 hSg3 hdT not_blocked_running running_ne
+      ok (s5, a)) ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ P s' ⦄ := by
+    refine WP.spec_bind (hST _ s3 hd _ Q R h3 hdT hP3 _ (sts_all s3 hd _ Q R h3 hB3 hX3 hS3 hSg3 hdT not_blocked_running running_ne
       (Or.inl hx3) (hX3.noref (h3.tcbs _ hdT) (by rw [hds3]; exact send_ne.1) (by rw [hds3]; exact send_ne.2))
       ⟨fun _ _ _ _ _ => runnable_running, fun _ _ _ => runnable_running,
-        fun _ => runnable_running⟩) fun s4 hh => ?_
+        fun _ => runnable_running⟩)) fun s4 ⟨hh, hP4⟩ => ?_
     obtain ⟨h4, hB4, hX4, hS4, hSg4, e4, k4⟩ := hh
     have h4' := h4.congrX empty_congr'
-    refine WP.spec_bind (sched.possible_switch_to.sch s4 hd Q R h4' hB4 hSg4 hdT (by rw [e4]; exact runnable_running)
-      (fun h0 => by rw [k4.scf hdT] at h0 ⊢; exact hdA h0))
-      fun s5 hh => ?_
+    refine WP.spec_bind (hPS s4 hd Q R h4' hB4 hSg4 hdT (by rw [e4]; exact runnable_running)
+      (fun h0 => by rw [k4.scf hdT] at h0 ⊢; exact hdA h0) hP4 _
+      (sched.possible_switch_to.sch s4 hd Q R h4' hB4 hSg4 hdT (by rw [e4]; exact runnable_running)
+      (fun h0 => by rw [k4.scf hdT] at h0 ⊢; exact hdA h0)))
+      fun s5 ⟨hh, hP5⟩ => ?_
     obtain ⟨p5, -, -⟩ := hh
-    exact (WP.spec_ok _).2 ⟨p5.inv, p5.bnd, hX4.fr p5.fr, hS4.fr p5.fr, hSg4.fr p5.fr⟩
+    exact (WP.spec_ok _).2 ⟨⟨p5.inv, p5.bnd, hX4.fr p5.fr, hS4.fr p5.fr, hSg4.fr p5.fr⟩, hP5⟩
   repeat' split
   all_goals first
     | exact E2
     | exact E3
     | (rename_i hh; exact E1' (by simpa using hh))
+
+/-- seL4 `receiveIPC`'s end on a sending endpoint: the head sender is
+dequeued, the message transferred, and the sender either becomes blocked on
+the receiver's reply (a call, with the reply bookkeeping and SC donation),
+inactive, or running. a64: named premise **[J] `hRV`** (`RunVcpuInv`), with the receiver not in
+`TS_RUNNING_VM` (`hvm`): the receiver, to which a call donates its SC, runs no VCPU. -/
+theorem endpoint.receive_from_sender.ipc {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
+    {U : Set U64} {G : S → Prop} (hxf : XferOK st ar T Cs Ω H Sg Rp Scs Nt Z U G) (s : S) (a : A)
+    (thread e reply : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (hG : ∀ s1, H e = some .ep → (L.epState s e = 1#u64 ∨ L.epState s e = 2#u64) →
+      endpoint.ep_dequeue st s e (L.epQ s e).head = ok s1 → G s1)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s) (hU : UserOK st T Cs Ω H U s)
+    (hc : CanBlock st T Ac s thread)
+    (hH : H e = some .ep) (hst : L.epState s e ≠ 0#u64 ∧ L.epState s e ≠ 2#u64)
+    (hr : reply ≠ 0#u64 → reply ∈ Rp ∧ (L.mem s (rTcbA reply) = 0#u64 ∨ L.mem s (rTcbA reply) = thread))
+    (hRV : RunVcpuInv st T s) (hvm : L.mem s (stA thread) ≠ sched.TS_RUNNING_VM) :
+    endpoint.receive_from_sender st ar s a thread e reply ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ⦄ :=
+  WP.spec_mono (endpoint.receive_from_sender.ipcP hA hxf (fun _ => True)
+    (fun _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _)
+    (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _)
+    s a thread e reply Q R hG h hB hX hS hSg hU hc hH hst hr hRV hvm trivial) fun _ hh => hh.1
 
 /-! ## `send_ipc` -/
 
