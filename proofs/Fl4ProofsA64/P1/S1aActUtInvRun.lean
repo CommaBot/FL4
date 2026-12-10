@@ -7,9 +7,9 @@ import Fl4ProofsA64.P1.S1aActUtPlaceN
 import Fl4ProofsA64.P1.S1aActCall
 
 /-!
-P1 (aarch64, Wave 34 slot 4): **the per-run facts of an Endpoint Retype through `handle_invocation`, over the grown heap**, for any state (not a witness).
+P1 (aarch64, Wave 34 slot 4): **the per-run facts of an Endpoint or Notification Retype through `handle_invocation`, over the grown heap**, for any state (not a witness).
 
-`E : S1aRtEnd … H … H' … q` is the bundle of a RAM Retype (`dev = false`) ending at `q`, with `new_type` (the type the creation record holds) 2, or, in the `G` versions, also 3, `D` the chain at the start.
+`E : S1aRtEnd … H … H' … q` is the bundle of a RAM Retype (`dev = false`) ending at `q`, `D` the chain at the start. `new_type` (the type the creation record holds) is 2 for `run` / `runX` / `snRun`, satisfies `UtNtOK` for `runG` / `runXG` (Wave 35: 2, or 3 from an Untyped in the kernel window), and is in `{2, 3}` for `tcbKeep` / `rvi`.
 
 * **`S1aRtEnd.tcbKeep`**: every TCB keeps `RUN_VCPU`, and every TCB but the current one keeps `STATE` (from the creation record's write frames).
 * **`S1aRtEnd.rvi`**: [J] `RunVcpuInv` is carried from the start to the end of the decode, over `H'`.
@@ -22,7 +22,7 @@ P1 (aarch64, Wave 34 slot 4): **the per-run facts of an Endpoint Retype through 
 
 Not covered: an `Err` result of the decode, the syscall entry around `handle_invocation`, and any step of the run relation.
 
-Premises: [J] `RunVcpuInv st H.tcbs s` at the start; the per-run lookups, `new_type = 2` and the decode returning `Ok`. No [S]. `runX` also takes [P] `P0.ArchTotal`, `KTab`, `A64FrameMasks`, `hfresh`, `UserOK` at the start for the same `U` as `E`'s and [V?] `hsq`.
+Premises: [J] `RunVcpuInv st H.tcbs s` at the start; the per-run lookups, the `new_type` condition above and the decode returning `Ok`. [V?] the `new_type = 3` case: no witness creates a Notification. No [S]. `runX` / `runXG` also take [P] `P0.ArchTotal`, `KTab`, `A64FrameMasks`, `hfresh`, `UserOK` at the start for the same `U` as `E`'s and [V?] `hsq`.
 The premises of `run` and `stepEnt` are witnessed together at the Retype state: `ut_invRunG` (`S1aActUtInvRunWit`).
 -/
 
