@@ -147,6 +147,23 @@ theorem cfg_tgt {bud wNow sl : U64} {y : BS} (Y : CfgY y wNow sl) :
     rw [keep4 hT al (notAW (by rw [nodeV _ ho]; omega) (by rw [nodeV _ ho]; omega)), nodeEq]
     exact Y.cons
 
+/-- **A node word of the core is the same after the user step and the prefix as at `y`.** -/
+theorem cfg_nodeRd {bud wNow sl : U64} {y : BS} (Y : CfgY y wNow sl) (o : U64) (ho : o.val < 4288) (h8 : o.val % 8 = 0) :
+    bL.mem (rcPre (cfgS4 bud y) RT) (bL.nodeAt (rcPre (cfgS4 bud y) RT) (bL.cpu (rcPre (cfgS4 bud y) RT)) o) =
+      bL.mem y (bL.nodeAt y (bL.cpu y) o) := by
+  have hT : TcbAddr RT := Y.R.taddr
+  have R4 := cfg_runCtx (bud := bud) Y
+  have np := R4.placed
+  have hk : bL.ksb (rcPre (cfgS4 bud y) RT) = bL.ksb y := (cfg_writes hT).1
+  have hc : bL.cpu (rcPre (cfgS4 bud y) RT) = bL.cpu y := (cfg_writes hT).2.1
+  have nodeEq : bL.nodeAt (rcPre (cfgS4 bud y) RT) (bL.cpu (rcPre (cfgS4 bud y) RT)) o = bL.nodeAt y (bL.cpu y) o := by
+    rw [hc, nodeAt_of_ksb hk]
+  have nv : (bL.nodeAt (rcPre (cfgS4 bud y) RT) (bL.cpu (rcPre (cfgS4 bud y) RT)) o).val = KBn + 223488 + o.val := by
+    rw [nodeAt_val np ho]
+    simp [LawfulStore.nodeBase, hk, hc, Y.ky, Y.cy]
+  have al := nodeAt_aligned np ho h8
+  rw [keep4 hT al (notAW (by rw [nv]; omega) (by rw [nv]; omega)), nodeEq]
+
 end
 
 end Fl4ProofsA64.P3.Wit
