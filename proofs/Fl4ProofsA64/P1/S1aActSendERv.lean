@@ -23,6 +23,19 @@ section
 variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {T : Set U64} {Ω : Set U64} {H : Heap}
 variable {Cs Sg Rp Scs Nt Ac : Set U64} {Z : U64 → Nat}
 
+variable (st T) in
+/-- [J] `RunVcpuInv` at `x`, and every thread's `RUN_VCPU` word as at `s`. -/
+def RVK (s x : S) : Prop := RunVcpuInv st T x ∧ ∀ y ∈ T, L.mem x (runVcpuA y) = L.mem s (runVcpuA y)
+
+theorem RVK.refl (s : S) (hRV : RunVcpuInv st T s) : RVK st T s s := ⟨hRV, fun _ _ => rfl⟩
+
+theorem RVK.step {s x y : S} (h : RVK st T s x) (hy : RunVcpuInv st T y)
+    (f : ∀ t ∈ T, L.mem y (runVcpuA t) = L.mem x (runVcpuA t)) : RVK st T s y :=
+  ⟨hy, fun t ht => (f t ht).trans (h.2 t ht)⟩
+
+theorem RVK.rvSt {s x y : S} (h : RVK st T s x) (f : RvSt st T x y) : RVK st T s y :=
+  h.step (h.1.rvSt f) fun t ht => (f t ht).2
+
 /-- **`reply_push` keeps [J] `RunVcpuInv`** when neither the caller nor the callee runs a VCPU (`reply_push.ipcAQ` with
 `P := RunVcpuInv` where a donation can happen). -/
 theorem ipc.reply_push.rvi {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {X : Set U64} (s : S) (a : A)
@@ -39,12 +52,13 @@ theorem ipc.reply_push.rvi {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal
     (her : (L.mem s (inqA callee) &&& sched.Q_RELEASE) = 0#u64) (hea : L.actionW s ≠ callee)
     (hcei : L.idleW s ≠ callee) (hcA : L.mem s (scA caller) ≠ 0#u64 → L.mem s (scA caller) ∈ Ac)
     (hcrv : L.mem s (runVcpuA callee) = 0#u64) (hclrv : L.mem s (runVcpuA caller) = 0#u64) (hRV : RunVcpuInv st T s) :
-    ipc.reply_push st ar s a caller callee r can_donate ⦃ s' _ => RunVcpuInv st T s' ⦄ := by
+    ipc.reply_push st ar s a caller callee r can_donate ⦃ s' _ => RVK st T s s' ⦄ := by
   -- the `BLOCKED_ON_REPLY` writes: only the caller's `STATE` changes among `STATE` / `RUN_VCPU`
   have hBr : ∀ s2 : S, (∀ y ∈ T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
       (y = caller → K.val ≠ 3328 ∧ K.val ≠ 3336 ∧ K.val ≠ 3344 ∧ K.val ≠ 3352 ∧ K.val ≠ 3360) →
-      L.mem s2 (core.num.U64.wrapping_add y K) = L.mem s (core.num.U64.wrapping_add y K)) → RunVcpuInv st T s2 := by
-    intro s2 f y hy h0
+      L.mem s2 (core.num.U64.wrapping_add y K) = L.mem s (core.num.U64.wrapping_add y K)) → RVK st T s s2 := by
+    intro s2 f
+    refine ⟨fun y hy h0 => ?_, fun y hy => f y hy 3672#u64 (by simp) (by simp) (fun _ => by simp)⟩
     have erv : L.mem s2 (runVcpuA y) = L.mem s (runVcpuA y) :=
       f y hy 3672#u64 (by simp) (by simp) (fun _ => by simp)
     by_cases e : y = caller
@@ -54,7 +68,7 @@ theorem ipc.reply_push.rvi {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal
   by_cases hd : L.mem s (scA caller) ≠ 0#u64 ∧ L.mem s (scA callee) = 0#u64
   · obtain ⟨hsc, hd0⟩ := hd
     refine WP.spec_mono (ipc.reply_push.ipcAQ hA s a caller callee r can_donate Q R h hXc hx hB hX hS hSg hcl hcq hcr hca hci
-      hcold hr hr00 hr0 hce hne heq her hea hcei hcA hcrv (RunVcpuInv st T) hRV ?_ ?_ ?_) fun x hh => ?_
+      hcold hr hr00 hr0 hce hne heq her hea hcei hcA hcrv (RVK st T s) (RVK.refl s hRV) ?_ ?_ ?_) fun x hh => ?_
     · intro X' s3 s4 b v Q' R' h3 hb e hp
       subst e
       exact hp.rvSt (RvSt.wr_out h3.tcbs (h3.omega _ hb))
@@ -113,20 +127,19 @@ theorem schedcontext.donate.rvi {A : Type _} {ar : machine.Arch A} (hA : P0.Arch
     (hdq : (L.mem s (inqA dst) &&& sched.Q_QUEUED) = 0#u64) (hdr : (L.mem s (inqA dst) &&& sched.Q_RELEASE) = 0#u64)
     (hda : L.actionW s ≠ dst) (hne : dst ≠ fr) (hscA : sc ∈ Ac) (hdi : L.idleW s ≠ dst)
     (hdrv : L.mem s (runVcpuA dst) = 0#u64) (hRV : RunVcpuInv st T s) :
-    schedcontext.donate st ar s a sc dst ⦃ s' _ => RunVcpuInv st T s' ⦄ := by
+    schedcontext.donate st ar s a sc dst ⦃ s' _ => RVK st T s s' ⦄ := by
   refine WP.spec_mono (schedcontext.donate.ipcQ hA s a sc dst fr Q R h hB hX hS hSg hfr hscf hsc0 hfout hfi hdst hd0 hdq
-    hdr hda hne hscA hdi hdrv (RunVcpuInv st T) hRV ?_ ?_ ?_ ?_) fun r hh => ?_
+    hdr hda hne hscA hdi hdrv (RVK st T s) (RVK.refl s hRV) ?_ ?_ ?_ ?_) fun r hh => ?_
   · intro i s2 a2 _ _ _ _ _ hw hp
-    exact hp.keep (fun y hy => by rw [stA_eq]; exact hw y hy _ (by simp) (by simp))
-      (fun y hy => hw y hy 3672#u64 (by simp) (by simp))
+    exact hp.rvSt fun y hy => ⟨by rw [stA_eq]; exact hw y hy _ (by simp) (by simp), hw y hy 3672#u64 (by simp) (by simp)⟩
   · intro s4 i Q' R' h4 hi hp
-    exact hp.wr_field (K := 3464#u64) h4.tcbs hi (by simp) (by simp) (by simp) (by simp)
+    exact hp.rvSt (RvSt.wr_field (K := 3464#u64) h4.tcbs hi (by simp) (by simp) (by simp) (by simp))
   · intro s5 s6 Q' R' h5 _ e hp
     have h1 := spec_of_eq (sched.reschedule_required.inv s5 Q' R' h5) e
     have h2 := spec_of_eq (sched.reschedule_required.rv0 s5 h5) e
-    exact hp.keep h1.2.2 h2
+    exact hp.rvSt fun y hy => ⟨h1.2.2 y hy, h2 y hy⟩
   · intro s1 a1 r Q' R' _ _ _ _ _ hf hrv hp
-    exact hp.keep (fun y hy => (hf y hy).1) hrv
+    exact hp.rvSt fun y hy => ⟨(hf y hy).1, hrv y hy⟩
   · obtain ⟨s', a'⟩ := r
     simp only [WP.uncurry'_pair] at hh ⊢
     exact hh.2.2.2.2
