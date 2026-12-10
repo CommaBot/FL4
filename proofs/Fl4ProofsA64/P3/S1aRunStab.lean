@@ -6,7 +6,7 @@ P3 (aarch64, W36 slot 4): **`RunCtx` is stable under every write that avoids its
 and **`RunCtx.userRegs`** (a user step: any thread's saved registers `r < 37` change).
 
 `RcFoot st c s b`: the words `RunCtx` reads: the current thread's `STATE`, `FLAGS`, yield, `SC`, `IN_QUEUES` and IPC-buffer words, its slot 0 and slot 2 (both words of each cap), and the seven node words (`CUR_THREAD`, `IDLE_THREAD`,
-`SCHED_ACTION`, `CUR_SC`, `REPROGRAM`, `TIMER_MIN`, `RELEASE_HEAD`). `RunCtx.of_writes`: a `WritesIn st s s' A` that never writes an `RcFoot` word keeps `RunCtx`.
+`SCHED_ACTION`, `CUR_SC`, `REPROGRAM`, `TIMER_MIN`, `RELEASE_HEAD`). `RunCtx.of_writes`: a `WritesIn st s s' A` keeps `RunCtx` when every written word is either outside `RcFoot` or ends with the value it had (the `Or`).
 **`RunCtx` mentions no saved register**, so `wrFip` and `userRegs` hold with no further premise but the TCB placement (`TcbPlaced T`, distinct TCBs are `2 ^ 12` apart).
 Premises: none (hypotheses only). No [S]/[J]/[W]/[V?].
 -/
@@ -33,13 +33,15 @@ def RcFoot (st : machine.Store S) [L : LawfulStore st] (c : U64) (s : S) (b : U6
 
 /-- **`RunCtx` survives a write that avoids its footprint** (module docstring). -/
 theorem RunCtx.of_writes {T : Set U64} {c sc cn ib : U64} {s s' : S} {A : U64 → Prop} (R : RunCtx st T c sc cn ib s)
-    (w : WritesIn st s s' A) (hA : ∀ b, A b → ¬ RcFoot st c s b) : RunCtx st T c sc cn ib s' := by
+    (w : WritesIn st s s' A) (hA : ∀ b, A b → ¬ RcFoot st c s b ∨ L.mem s' b = L.mem s b) : RunCtx st T c sc cn ib s' := by
   have hk := w.1
   have hc := w.2.1
   have c4 := R.taddr.align
   have c5 := R.taddr.fits
-  have kp : ∀ b, RcFoot st c s b → Aligned b → L.mem s' b = L.mem s b := fun b hF hb =>
-    w.2.2 b hb (fun ha => hA b ha hF)
+  have kp : ∀ b, RcFoot st c s b → Aligned b → L.mem s' b = L.mem s b := fun b hF hb => by
+    by_cases hAb : A b
+    · exact (hA b hAb).resolve_left (fun h => h hF)
+    · exact w.2.2 b hb hAb
   have nd : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → RcFoot st c s (L.nodeAt s (L.cpu s) o) →
       L.mem s' (L.nodeAt s' (L.cpu s') o) = L.mem s (L.nodeAt s (L.cpu s) o) := by
     intro o ho h8 hF
@@ -171,7 +173,7 @@ theorem RcFoot.not_reg {T : Set U64} {c sc cn ib : U64} {s : S} (R : RunCtx st T
 theorem RunCtx.userRegs {T : Set U64} {c sc cn ib : U64} {s s' : S} (R : RunCtx st T c sc cn ib s) (hTP : TcbPlaced T)
     (w : WritesIn st s s' (fun b => ∃ t ∈ T, ∃ r : U64, r.val < 37 ∧ b = Endp.regA t r)) :
     RunCtx st T c sc cn ib s' :=
-  R.of_writes w (fun b ⟨t, ht, r, hr, e⟩ => e ▸ RcFoot.not_reg R ht (hTP t ht) hr)
+  R.of_writes w (fun b ⟨t, ht, r, hr, e⟩ => Or.inl (e ▸ RcFoot.not_reg R ht (hTP t ht) hr))
 
 /-- **`RunCtx` survives the entry prefix's `FAULT_IP` write of the current thread.** -/
 theorem RunCtx.wrFip {T : Set U64} {c sc cn ib : U64} {s : S} (R : RunCtx st T c sc cn ib s) (v : U64) :
@@ -181,8 +183,8 @@ theorem RunCtx.wrFip {T : Set U64} {c sc cn ib : U64} {s : S} (R : RunCtx st T c
     unfold Aligned
     have := R.taddr.align
     omega
-  exact R.of_writes (writesIn_wr hal) (fun b hb => by
-    rw [hb]; exact RcFoot.not_reg R R.inT R.taddr (by simp [layout.reg.FAULT_IP]))
+  exact R.of_writes (writesIn_wr hal) (fun b hb => Or.inl (by
+    rw [hb]; exact RcFoot.not_reg R R.inT R.taddr (by simp [layout.reg.FAULT_IP])))
 
 end
 
