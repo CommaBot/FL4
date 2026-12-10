@@ -14,6 +14,8 @@ At the Retype witness `witSu r wNow mt sl uw` (the root task's `Untyped_Retype` 
   `UtRetHook` is satisfiable only for an `Arm` that pins the prefix's result state (the decode's `q` is one state) and a `Ca` that pins the arch state
   (a pending interrupt makes the reset return `Preempted`); this witness takes exactly those.
 * **`utRetype_closed`**: `utRetype.entD` instantiated at the witness: `Send` and `NBSend` end in the chain over `H'` (`S1aStepEnt`, `SchedAct`, `CurRun`, [J] `RunVcpuInv`).
+  Its conclusion also pins the run: the decode `untyped.decode … a1 = ok (.Ok (), q, a')` at the prefix's arch state `a1` that `q` is the end state of, the object at
+  `UTb` absent before (`HK UTb = none`) and an `ep` in `H'`, and `H'` equal to `HK` off `UTb`.
 
 Premises (those of `ut_retype_closed`): [P] `Wit2.OpaqueWA`; [W] `OpaqueUtWA`; [W] `UtUw uw`; `MIN_BUDGET ≤ sl`; `specPtr r = armGlobalPtPtr`. No [S], no [V?].
 New file only.
@@ -54,11 +56,14 @@ set_option maxHeartbeats 16000000 in
 theorem ut_hRet (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a1 : WA) (blk : Bool) :
     ∃ (H' : Heap) (OS1 : Set U64) (q : BS) (aligned nt us win : U64), H' (bwv UTb) = some .ep ∧ nt.val = 2 ∧
+      ((∀ x, x ≠ bwv UTb → H' x = HK x) ∧ HK (bwv UTb) = none ∧
+        ∃ a' : WA, untyped.decode bst AR1 SU a1 1#u64 6#u64 SLU (.Untyped (bwv UTb) 20#u64 0#u64 false) (bwv IPb)
+          witExtra = ok (.Ok (), q, a')) ∧
       UtRetHook bst AR1 HK (bootCs 1) (w1OS KB IB 1) ∅ w1Ub (IB : U64).val ((IB : U64).val + 1 * 8192) w1U witExtra SLU blk
         (fun s c => s = SU ∧ c = 53#u64) (· = a1) H' OS1 q aligned nt us win := by
-  obtain ⟨q, a', H', OS1, Ac', s1, lo, hi, aligned, nt, us, dest, off, win, run, E, two, -, ep, -⟩ :=
+  obtain ⟨q, a', H', OS1, Ac', s1, lo, hi, aligned, nt, us, dest, off, win, run, E, two, absent, ep, frame⟩ :=
     ut_rtEndU O OU U hsl hr (fun _ => 0) (fun _ => 0) 0#u64 a1
-  refine ⟨H', OS1, q, aligned, nt, us, win, ep, two, ?_⟩
+  refine ⟨H', OS1, q, aligned, nt, us, win, ep, two, ⟨frame, absent, a', run⟩, ?_⟩
   rintro s2 a2 cptr ⟨rfl, rfl⟩ rfl
   have einfo : msg.msg_info bst SU (bL.curW SU) = ok witInfoU := by rw [curW2]; exact wit_msgInfoU
   have ebuf : msg.lookup_ipc_buffer bst SU false (bL.curW SU) = ok (bwv IPb) := by
@@ -94,7 +99,11 @@ theorem utRetype_closed (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw) (hsl : Fl
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (Re bits : U64 → Nat) (n : U64) (a : WA)
     (ha : Wit2.WClock a (witSAc WitMsg.retype wNow mt sl uw).machineState) (number : Std.I64)
     (hn : number = fl4_abi.syscall.SysNBSend ∨ number = fl4_abi.syscall.SysSend) :
-    ∃ (Pp : Set U64) (H' : Heap) (OS1 : Set U64) (q : BS) (aligned nt us win : U64), H' (bwv UTb) = some .ep ∧ nt.val = 2 ∧
+    ∃ (a1 : WA) (Pp : Set U64) (H' : Heap) (OS1 : Set U64) (q : BS) (aligned nt us win : U64), H' (bwv UTb) = some .ep ∧
+      nt.val = 2 ∧
+      ((∀ x, x ≠ bwv UTb → H' x = HK x) ∧ HK (bwv UTb) = none ∧
+        ∃ a' : WA, untyped.decode bst AR1 SU a1 1#u64 6#u64 SLU (.Untyped (bwv UTb) 20#u64 0#u64 false) (bwv IPb)
+          witExtra = ok (.Ok (), q, a')) ∧
       syscall.syscall bst AR1 SU a number false ⦃ _ s' _ =>
         (S1aStepEnt bst H' (bootCs 1) (s1aRtSlots OS1 false nt us aligned win) (rtUserSet w1U aligned nt us win)
             (IB : U64).val ((IB : U64).val + 1 * 8192) s' ∧
@@ -114,12 +123,12 @@ theorem utRetype_closed (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw) (hsl : Fl
   have hRV : RunVcpuInv bst (HK).tcbs SU := fun t ht h => absurd ((D0.I.vty.run t ht).resolve_right id) h
   have hal : ∀ b ∈ w1Ub, Aligned b := fun b hb => hb.1
   rcases hn with rfl | rfl
-  · obtain ⟨H', OS1, q, aligned, nt, us, win, ep, two, hRet⟩ := ut_hRet O OU U hsl hr a1 false
-    exact ⟨Pp, H', OS1, q, aligned, nt, us, win, ep, two,
+  · obtain ⟨H', OS1, q, aligned, nt, us, win, ep, two, ex, hRet⟩ := ut_hRet O OU U hsl hr a1 false
+    exact ⟨a1, Pp, H', OS1, q, aligned, nt, us, win, ep, two, ex,
       syscall.syscall.utRetype.entD Wit2.ar1_total (w1Ar_ktab Wit2.witArA) a (Or.inr ⟨rfl, rfl⟩) D0 ut_sysPlaceK
         ut_decPreK.user hC ni nvm hRV hpre hal hRet⟩
-  · obtain ⟨H', OS1, q, aligned, nt, us, win, ep, two, hRet⟩ := ut_hRet O OU U hsl hr a1 true
-    exact ⟨Pp, H', OS1, q, aligned, nt, us, win, ep, two,
+  · obtain ⟨H', OS1, q, aligned, nt, us, win, ep, two, ex, hRet⟩ := ut_hRet O OU U hsl hr a1 true
+    exact ⟨a1, Pp, H', OS1, q, aligned, nt, us, win, ep, two, ex,
       syscall.syscall.utRetype.entD Wit2.ar1_total (w1Ar_ktab Wit2.witArA) a (Or.inl ⟨rfl, rfl⟩) D0 ut_sysPlaceK
         ut_decPreK.user hC ni nvm hRV hpre hal hRet⟩
 
