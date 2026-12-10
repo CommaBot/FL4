@@ -1,14 +1,14 @@
 /-
 P1 (aarch64, A64-P1 Wave-25 slot 5, part 4): **the `Send` / `NBSend` entry premise with the per-run facts discharged on three arms**.
 
-* **`SnRunR2`**: `SnRun` is not needed on the Notification signal arm (`NtfnArm`, W24), the CNode `Copy` / `Mint` arm (`CnCpArm`, S1aEntryW25S5Cn) or the `SetTLSBase` arm (`TlsArm`,
-  S1aEntryW25S5Tls); every other arm takes the last disjunct. **`SnRunR.toR2`**: `SnRunR → SnRunR2`.
+* **`SnRunR2`**: `SnRun` is not needed on the Notification signal arm (`NtfnArm`, W24), the CNode `Copy` / `Mint` arm (`CnCpArm`, S1aEntryW25S5Cn), the `SetTLSBase` / `SetFlags` arms
+  (`TlsArm`, `FlagsArm`) or the `Domain` cap arm (`DomainArm`, S1aEntryW25S5Df); every other arm takes the last disjunct. **`SnRunR.toR2`**: `SnRunR → SnRunR2`.
 * **`SnQR2`**, **`SnPreR2`**: `SnQR` / `SnPreR` with `SnRunR2`. **`SnPreR.toR2`**: `SnPreR → SnPreR2` (the `.entR2` premise is strictly weaker than the `.entR` one).
 * **`SnPreR2.toG`**: at a chain state, `SnPreR2 Dec → SnPreG Dec` for every `Dec` giving `LkDec` there.
 The entries over these premises are in S1aEntryW25S5R (`.entR2`). Only the `Send` / `NBSend` shape (the `SysCall` shape keeps `CaRun`).
 Named premises: [P] `P0.ArchTotal`. No new [S]/[J]/[W]; no `∀ σ` hook. New file only.
 -/
-import Fl4ProofsA64.P1.S1aEntryW25S5Tls
+import Fl4ProofsA64.P1.S1aEntryW25S5Df
 
 open Aeneas Aeneas.Std Result
 
@@ -24,12 +24,12 @@ variable (st ar) in
 /-- **`SnRun` outside the Notification signal, CNode `Copy` / `Mint` and `SetTLSBase` arms**. -/
 def SnRunR2 (H : Heap) (Cs OS Ac : Set U64) (extra : Aeneas.Std.Array obj.Slot 3#usize) (slot : U64) (blk : Bool)
     (s : S) (a : A) (cptr : U64) : Prop :=
-  NtfnArm st s cptr ∨ CnCpArm st s cptr ∨ TlsArm st s cptr ∨ SnRun st ar H Cs OS Ac extra slot blk s a cptr
+  NtfnArm st s cptr ∨ CnCpArm st s cptr ∨ TlsArm st s cptr ∨ FlagsArm st s cptr ∨ DomainArm st s cptr ∨ SnRun st ar H Cs OS Ac extra slot blk s a cptr
 
 /-- **`SnRunR → SnRunR2`**. -/
 theorem SnRunR.toR2 {blk : Bool} {s : S} {a : A} {cptr : U64} (h : SnRunR st ar H Cs OS Ac extra slot blk s a cptr) :
     SnRunR2 st ar H Cs OS Ac extra slot blk s a cptr :=
-  h.elim Or.inl fun h => Or.inr (Or.inr (Or.inr h))
+  h.elim Or.inl fun h => Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h))))
 
 variable (st ar) in
 /-- `SnQR` with `SnRunR2`. -/
@@ -71,11 +71,11 @@ theorem SnPreR2.toG (hA : P0.ArchTotal ar) {s : S} {a : A} {blk : Bool} {Dec : S
   syscall.prefix.addPlace hA a D Pz hU (Q' := SnQG st ar Dec H Cs OS Ac extra slot blk)
     (fun s2 _ hD Pz2 hU2 hq cptr hc =>
       let ⟨x, y, z⟩ := hq cptr hc
-      ⟨x, y, z.elim (fun h => let ⟨_, _, D2⟩ := hD
-          h.snRun hA D2 Pz2 (hLk s2 hD Pz2 hU2 cptr x))
-        (fun z => z.elim (fun h => let ⟨_, _, D2⟩ := hD
-            h.snRun D2 Pz2 (hLk s2 hD Pz2 hU2 cptr x))
-          (fun z => z.elim (fun h => let ⟨_, _, D2⟩ := hD
-              h.snRun hA D2 Pz2 (hLk s2 hD Pz2 hU2 cptr x)) id))⟩) hpre
+      let ⟨_, _, D2⟩ := hD
+      let hl := hLk s2 hD Pz2 hU2 cptr x
+      ⟨x, y, by
+        rcases z with h | h | h | h | h | h
+        exacts [h.snRun hA D2 Pz2 hl, h.snRun D2 Pz2 hl, h.snRun hA D2 Pz2 hl, h.snRun hA D2 Pz2 hl,
+          h.snRun hA D2 Pz2 hl, h]⟩) hpre
 
 end Fl4ProofsA64.P1.W7.R.ST
