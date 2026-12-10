@@ -212,9 +212,9 @@ theorem cfg_two_step (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
   rw [wnow] at r5 r6
   have hsp : (0#u64 &&& fl4_abi.consts.sc_flag.SPORADIC) = 0#u64 := UScalar.eq_of_val_eq (by rw [UScalar.val_and]; simp)
   rw [hsp] at r9
-  obtain ⟨⟨Ac, Ub, D⟩, -⟩ := X
-  refine ⟨y2, a4, run2, hsys, ⟨⟨Ac, Ub, D⟩, ?_⟩⟩
-  sorry
+  obtain ⟨⟨Ac, Ub, D⟩, -⟩ := id X
+  refine ⟨y2, a4, run2, hsys, X, ⟨Ac, Ub, D, S1aChainD.act_of_rmax D hscs (by rw [r2]; simp)⟩, r1, r2, r3, r4, r5, r6, r7, r8, ?_, r10⟩
+  simpa using r9
 
 end
 
