@@ -167,6 +167,52 @@ theorem rc_cfg_post {T : Set U64} {sP X y : BS} {a1 a' : WA} {c sc cn ib p cpu n
     rw [show bL.nodeA X layout.node.CONSUMED = bL.nodeAt sP (bL.cpu sP) layout.node.CONSUMED from nodeEq _] at this
     exact this
 
+
+/-- **`Post_cfg`** (module docstring of `S1aCfgSys`): the whole `syscall` of the round-robin null-thread `ConfigureFlags` returns `(false, y, a')`, where
+`RunCtx` holds again at `y`; the target SC's ring is `rperiod = 0`, `rmax = 2`, `rhead = 0`, `rtail = 1`, refill `0 = (n, tk)` (`n` the clock, `tk` the budget in ticks), refill `1 = (n, 0)`;
+its core, badge and `SPORADIC` words are `cpu`, `badge` and `1`/`0` by the flag bit; `CONSUMED = 0`; and `y` differs from `rcPre s c` only inside `p`, in the thread's `STATE` word and in the five scheduler node words. -/
+theorem rc_syscall_cfg_post {T : Set U64} {s : BS} {a a1 : WA} {c sc cn ib k16 s16 cpu kx sa p sz bud badge fl tk mx mnu mb mr n h amt : U64}
+    {sb : Nat} (R : RunCtx bst T c sc cn ib s) (hcn : cn.val + 32 * 8192 ≤ 2 ^ 64)
+    (M : CfgMsg (rcPre s c) c cn ib k16 s16 cpu kx sa p sz bud badge fl) (G : CfgTgt T (rcPre s c) c sc p sb)
+    {number : Std.I64} (hn : number = fl4_abi.syscall.SysSend ∨ number = fl4_abi.syscall.SysNBSend)
+    (hclk : AR1.now a = ok (n, a1))
+    (hT : bL.mem (rcPre s c) (bL.nodeAt (rcPre s c) (bL.cpu (rcPre s c)) layout.node.CUR_TIME) = n)
+    (hh : bL.mem (rcPre s c) (core.num.U64.wrapping_add sc layout.sc.REFILL_HEAD) = h)
+    (ha : bL.mem (rcPre s c) (core.num.U64.wrapping_add (core.num.U64.wrapping_add (core.num.U64.wrapping_add sc layout.sc.REFILLS)
+      (core.num.U64.wrapping_mul h layout.sc.REFILL_SIZE)) 8#u64) = amt)
+    (hle : (bL.mem (rcPre s c) (bL.nodeAt (rcPre s c) (bL.cpu (rcPre s c)) layout.node.CONSUMED)).val ≤ amt.val)
+    (hge2 : mb.val ≤ amt.val - (bL.mem (rcPre s c) (bL.nodeAt (rcPre s c) (bL.cpu (rcPre s c)) layout.node.CONSUMED)).val)
+    (hmx : sporadic.max_period_us AR1 a1 = ok mx) (hbmx : bud ≤ mx) (hmin : sporadic.min_budget_us = ok mnu)
+    (htk : AR1.us_to_ticks a1 bud = ok tk) (hmb : sporadic.min_budget AR1 a1 = ok mb) (hge : mb ≤ tk)
+    (hmr : sporadic.refill_absolute_max sz = ok mr) :
+    ∃ (X y : BS) (a' : WA), syscall.syscall bst AR1 s a number false = ok (false, y, a') ∧
+      WritesIn bst (rcPre s c) y (fun b => (¬ Outside b p sb ∨ b = stA c) ∨ SchedResW X b) ∧ RunCtx bst T c sc cn ib y ∧
+      bL.rperiod y p = 0#u64 ∧ bL.rmax y p = 2#u64 ∧ bL.rhead y p = 0#u64 ∧ bL.rtail y p = 1#u64 ∧
+      bL.refill y p 0#u64 = { time := n, amount := tk } ∧ bL.refill y p 1#u64 = { time := n, amount := 0#u64 } ∧
+      bL.mem y (scCoreA p) = cpu ∧ bL.mem y (core.num.U64.wrapping_add p layout.sc.BADGE) = badge ∧
+      bL.mem y (core.num.U64.wrapping_add p layout.sc.SPORADIC) =
+        (if fl &&& fl4_abi.consts.sc_flag.SPORADIC ≠ 0#u64 then 1#u64 else 0#u64) ∧
+      bL.mem y (bL.nodeAt (rcPre s c) (bL.cpu (rcPre s c)) layout.node.CONSUMED) = 0#u64 := by
+  obtain ⟨X, y, a', hsys, hX, ef⟩ := rc_syscall_cfg R hcn M G hn hclk hT hh ha hle hge2 hmx hbmx hmin htk hmb hge hmr
+  have R1 : RunCtx bst T c sc cn ib (rcPre s c) := R.wrFip _
+  obtain ⟨W, RY, r1, r2, r3, r4, r5, r6, r7, r8, r9, rc⟩ := rc_cfg_post R1 G hX ef
+  have c5 := R1.taddr
+  have v3328 : (stA c).val = c.val + 3328 := by rw [stA_eq]; exact tw_val c5.fits (by simp)
+  have hstA : Aligned (stA c) := by unfold Aligned; have := c5.align; omega
+  have hnow : bL.curTime (bL.wr (rcPre s c) (stA c) sched.TS_RESTART) = n := by
+    unfold LawfulStore.curTime
+    show bL.mem (bL.wr (rcPre s c) (stA c) sched.TS_RESTART)
+      (bL.nodeAt (bL.wr (rcPre s c) (stA c) sched.TS_RESTART) (bL.cpu (bL.wr (rcPre s c) (stA c) sched.TS_RESTART))
+        layout.node.CUR_TIME) = n
+    simp only [LawfulStore.cpu_wr, nodeAt_wr]
+    rw [bL.mem_wr_ne hstA (nodeAt_aligned R1.placed (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME]))
+      (fun e => ?_)]
+    · exact hT
+    · have := nodeAt_out R1.placed (off := layout.node.CUR_TIME) (by simp [layout.node.CUR_TIME]) R1.inT
+      omega
+  rw [hnow] at r5 r6
+  exact ⟨X, y, a', hsys, W, RY, r1, r2, r3, r4, r5, r6, r7, r8, r9, rc⟩
+
 end
 
 end Fl4ProofsA64.P3
