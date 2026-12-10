@@ -15,7 +15,6 @@ P1 (aarch64, A64-P1 Wave-28 slot 1): **[J] `RunVcpuInv` carried to the exit of t
 Re-walked: `finish.schedAct`'s `schedule` / `activate_thread` / VCPU-typing steps and `yield.entA` / `entB`'s entry prefix and dispatch.
 
 **Premises**: `yield.entB`'s ([P] `P0.ArchTotal`; [J] `RunVcpuInv` at the start; the clock and flag facts). No new `[S]`/`[J]`/`[P]`.
-Needs `schedule.midF` (`QueueSchedule`, W28 batch branch `par/w28-s1-xjx`).
 -/
 
 open Aeneas Aeneas.Std Result

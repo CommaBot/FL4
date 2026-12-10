@@ -55,7 +55,7 @@ theorem syscall.replyRecvBody.chainDK (hA : P0.ArchTotal ar) {s : S} (a : A) (cp
     exact (WP.spec_ok _).2 ⟨⟨Ub2, fun x hx => hs1 (hs2 hx), D2, k2.trans k1⟩, hb.2 rfl⟩
   · try simp only [↓reduceIte]
     obtain ⟨Pz2, hc, hrun, h3, hRV, hvm, hhi⟩ := hb.1 rfl
-    refine WP.spec_mono (WP.spec_and (syscall.handle_recv.chainDK hA a2 blk rep D2 Pz2 hc hrun h3 hRV hvm) hhi) fun r h => ?_
+    refine WP.spec_mono (WP.spec_and (syscall.handle_recv.chainDK hA a2 blk rep D2 Pz2 hc hrun hRV hvm) hhi) fun r h => ?_
     obtain ⟨s3, a3⟩ := r
     simp only [WP.uncurry'_pair] at h ⊢
     obtain ⟨h3', hR⟩ := h

@@ -334,7 +334,6 @@ theorem RecvPreA.waitActiveDonA
       (by rcases J.runW with e | e | e <;> rw [e] <;>
             simp [sched.TS_RUNNING, sched.TS_RESTART, sched.TS_RUNNING_VM, sched.TS_INACTIVE])
       (show p ∈ H.ntfns from hH) hH
-      (by rw [epState_eq, stOf_active hx.obj hact, ntfn_consts.2.2]; decide)
       (J.runVcpu.zero htZ J.nvm)
       (fun k hk' _ => by
         rw [hH] at hk'

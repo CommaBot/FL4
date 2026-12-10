@@ -59,10 +59,10 @@ inductive S1aEntryOK {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A
   | callE (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hpre : S1aPre st ar s a (S1aCapArm st fun s c => EpArm st s c)) :
       S1aEntryOK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie K Ty extra slot s a fl4_abi.syscall.SysCall
   | recvN {number : Std.I64} {blk rep : Bool} (hnum : RecvNum number blk rep) (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
-      (hpre : S1aPre st ar s a (fun s2 a2 => (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧ RecvN st H ar s2 a2)) :
+      (hpre : S1aPre st ar s a (fun s2 a2 => RecvN st H ar s2 a2)) :
       S1aEntryOK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie K Ty extra slot s a number
   | recvS {number : Std.I64} {blk rep : Bool} (hnum : RecvNum number blk rep) (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
-      (hpre : S1aPre st ar s a (fun s2 _ => (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧ RecvA st s2)) :
+      (hpre : S1aPre st ar s a (fun s2 _ => RecvA st s2)) :
       S1aEntryOK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie K Ty extra slot s a number
   | unk {number : Std.I64} (hu : number < fl4_abi.syscall.SYSCALL_MIN ∨ number > fl4_abi.syscall.SYSCALL_MAX)
       (hN1 : number ≠ fl4_abi.syscall.SysDebugNameThread) (hN2 : number ≠ fl4_abi.syscall.SysVMEnter)

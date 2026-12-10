@@ -157,19 +157,19 @@ theorem syscall.syscall.recv.entDN (hA : P0.ArchTotal ar) {s : S} (a : A) {numbe
     (hnum : RecvNum number blk rep) (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
     (hU : UserOK st H.tcbs Cs H.omega H U s) (hC : CurRun st s) (ni : L.idleW s ≠ L.curW s)
     (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hRV : RunVcpuInv st H.tcbs s)
-    (hpre : S1aPre st ar s a (fun s2 a2 => (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧ RecvN st H ar s2 a2)) :
+    (hpre : S1aPre st ar s a (fun s2 a2 => RecvN st H ar s2 a2)) :
     syscall.syscall st ar s a number false ⦃ _ s' _ => ED s' ⦄ :=
   syscall.syscall.recv.entDP hA a hnum D Pz hU hC ni nvm hRV (Arm := fun s2 a2 => RecvN st H ar s2 a2)
-    (fun D2 Pz2 _ hs2 hc _ h3 hRV2 hvm hRS => RecvN.harm hA D2 Pz2 hs2 hc h3 hRV2 hvm hRS) hpre
+    (fun D2 Pz2 _ hs2 hc _ hRV2 hvm hRS => RecvN.harm hA D2 Pz2 hs2 hc hRV2 hvm hRS) hpre
 
 theorem syscall.syscall.recv.entDS (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64} {blk rep : Bool}
     (hnum : RecvNum number blk rep) (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
     (hU : UserOK st H.tcbs Cs H.omega H U s) (hC : CurRun st s) (ni : L.idleW s ≠ L.curW s)
     (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hRV : RunVcpuInv st H.tcbs s)
-    (hpre : S1aPre st ar s a (fun s2 _ => (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧ RecvA st s2)) :
+    (hpre : S1aPre st ar s a (fun s2 _ => RecvA st s2)) :
     syscall.syscall st ar s a number false ⦃ _ s' _ => ED s' ⦄ :=
   syscall.syscall.recv.entDP hA a hnum D Pz hU hC ni nvm hRV (Arm := fun s2 _ => RecvA st s2)
-    (fun {_ _ a2} D2 Pz2 hU2 hs2 hc hrun h3 hRV2 hvm hRS =>
-      syscall.handle_recv.sndr hA a2 blk rep D2 Pz2 hU2 hs2 hc hrun h3 hRV2 hvm hRS) hpre
+    (fun {_ _ a2} D2 Pz2 hU2 hs2 hc hrun hRV2 hvm hRS =>
+      syscall.handle_recv.sndr hA a2 blk rep D2 Pz2 hU2 hs2 hc hrun hRV2 hvm hRS) hpre
 
 end Fl4ProofsA64.P1.W7.R.ST

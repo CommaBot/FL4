@@ -53,7 +53,7 @@ theorem ntfn_take.P {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
     (hns : L.mem s (ntfnScA n) ≠ 0#u64 → L.mem s (ntfnScA n) ∈ Scs ∧
       L.mem s (scCoreA (L.mem s (ntfnScA n))) ∈ Cs)
     (hdA : L.mem s (ntfnScA n) ≠ 0#u64 → L.mem s (scA t) = 0#u64 → Sch st s t → L.mem s (ntfnScA n) ∈ Ac)
-    (hrv : L.mem s (runVcpuA t) = 0#u64) (hact : L.epState s n = 2#u64) (k : S × A → Result (S × A)) (Post : S → Prop)
+    (hrv : L.mem s (runVcpuA t) = 0#u64) (hact : L.epState s n ≠ 1#u64) (k : S × A → Result (S × A)) (Post : S → Prop)
     (hk : ∀ (s3 : S) (a1 : A), BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s3 → (SchedAct st s → SchedAct st s3) →
       RvSt st T s s3 → k (s3, a1) ⦃ s' _ => Post s' ⦄) :
     (do
@@ -87,7 +87,7 @@ theorem ntfn_take.P {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
   have ts1 : L.mem (L.wr s (core.num.U64.wrapping_add t 256#u64) b1) (epTSA n) = L.mem s (epTSA n) :=
     L.mem_wr_ne ha1 (ep_aligned hE).2 (by
       rw [field_val hta (by simp), epTSA_val hE]; have := hE.disj t ht; simp; omega)
-  have hact1 : L.epState (L.wr s (core.num.U64.wrapping_add t 256#u64) b1) n = 2#u64 := by
+  have hact1 : L.epState (L.wr s (core.num.U64.wrapping_add t 256#u64) b1) n ≠ 1#u64 := by
     simp only [LawfulStore.epState]; rw [ts1]; exact hact
   have ei1 : L.idleW (L.wr s (core.num.U64.wrapping_add t 256#u64) b1) = L.idleW s := by
     unfold LawfulStore.idleW; rw [LawfulStore.cpu_wr, nodeAt_wr]
@@ -178,7 +178,7 @@ theorem notification.complete_signal.P {A : Type _} {ar : machine.Arch A} (hA : 
   · exact ok0
   rename_i hia
   have hact : L.epState s n = 2#u64 := by rw [← ei]; exact ntfn_active_ne hia
-  refine ntfn_take.P hA s a n t Q R h hB hX hS hSg ht htq htr hta' hti hn hnΩ hns hdA hrv hact _
+  refine ntfn_take.P hA s a n t Q R h hB hX hS hSg ht htq htr hta' hti hn hnΩ hns hdA hrv (by rw [hact]; decide) _
     (fun s' => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ P s') ?_
   intro s3 a1 hok3 hs3 rs
   have p3 := hTake s3 hs3 rs
@@ -208,12 +208,12 @@ theorem notification.complete_signal.P {A : Type _} {ar : machine.Arch A} (hA : 
   · exact ok3
 
 /-- **`receive_signal` keeps any `P`** that its steps keep (`receive_signal.blockP`'s hooks, the notification take, and
-`unblock_check`), on a notification of `Nt` that is not in the state 3. -/
+`unblock_check`), on a notification of `Nt`. -/
 theorem notification.receive_signal.P {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
     (s : S) (a : A) (t n : U64) (blocking : Bool) (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
     (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s) (hc : CanBlock st T Ac s t)
-    (hnN : n ∈ Nt) (hn : H n = some .ntfn) (h3 : L.epState s n ≠ 3#u64)
+    (hnN : n ∈ Nt) (hn : H n = some .ntfn)
     (hrv : L.mem s (runVcpuA t) = 0#u64) (P : S → Prop) (hP0 : P s)
     (hBlk : blocking = true → Pres P id (ntfnHead st s t n))
     (hEA : ∀ (s3 : S) (xs : List U64), P s3 →
@@ -237,18 +237,7 @@ theorem notification.receive_signal.P {A : Type _} {ar : machine.Arch A} (hA : P
     obtain ⟨s', a'⟩ := r
     simp only [WP.uncurry'_pair] at hh ⊢
     exact hh
-  have hact : L.epState s n = 2#u64 := by
-    have := (L.mem s (epTSA n)).val
-    push_neg at e01
-    simp only [LawfulStore.epState] at e01 h3 ⊢
-    apply UScalar.eq_of_val_eq
-    have hb : (L.mem s (epTSA n) &&& 3#u64).val < 4 := by
-      rw [UScalar.val_and]; exact Nat.lt_of_le_of_lt Nat.and_le_right (by decide)
-    have e0 : (L.mem s (epTSA n) &&& 3#u64).val ≠ 0 := fun e => e01.1 (UScalar.eq_of_val_eq e)
-    have e1 : (L.mem s (epTSA n) &&& 3#u64).val ≠ 1 := fun e => e01.2 (UScalar.eq_of_val_eq e)
-    have e3 : (L.mem s (epTSA n) &&& 3#u64).val ≠ 3 := fun e => h3 (UScalar.eq_of_val_eq e)
-    show (L.mem s (epTSA n) &&& 3#u64).val = 2
-    omega
+  obtain ⟨hact0, hact⟩ := not_or.mp e01
   have hnΩ : ntfnScA n ∈ Ω := hSg.sub _ (hX.1.ntW n hnN)
   have hns : L.mem s (ntfnScA n) ≠ 0#u64 → L.mem s (ntfnScA n) ∈ Scs ∧
       L.mem s (scCoreA (L.mem s (ntfnScA n))) ∈ Cs := fun h0 => by
@@ -268,7 +257,8 @@ theorem notification.receive_signal.P {A : Type _} {ar : machine.Arch A} (hA : P
       · exact hc.nrp e
   unfold notification.receive_signal
   step with obj.Ntfn.state.spec as ⟨v, hv⟩
-  rw [if_neg (by rw [hv, hact, ntfn_idle_val]; decide), if_neg (by rw [hv, hact, ntfn_wait_val']; decide)]
+  rw [if_neg (by rw [ntfn_idle_val]; exact fun e => hact0 (hv.symm.trans e)),
+    if_neg (by rw [ntfn_wait_val']; exact fun e => hact (hv.symm.trans e))]
   refine ntfn_take.P hA s a n t Q R h hB hX hS hSg ht hc.nq hc.nr hc.na hc.ni hn hnΩ hns hdA hrv hact _
     (fun s' => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ P s') ?_
   intro s3 a1 hok3 hs3 rs
