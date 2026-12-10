@@ -18,7 +18,7 @@ A creation record `S1aRtIn` does not say that the chain's facts hold over its gr
 Not covered: a childless RAM Untyped with free index above `0` (the reset then drops objects); other object types than Endpoint / Notification in `chainD`.
 
 Premises beyond the chain at the start: the decode's entry facts (`DecPre`, `SysPlace`, the cap read, `A64FrameMasks`; `PoolNamed` and aligned `Ub` for `ofExec`; `SlotPlaced` for `chainD`) and `hfresh` (per run).
-All hold together at the Retype state (`ut_rtEnd`). No [S]. New file only.
+All hold together at the Retype state (`ut_rtEnd`), with `new_type = 2`. [V?] `chainD` at `new_type = 3`: no witness state creates a Notification. No [S]. New file only.
 -/
 
 open Aeneas Aeneas.Std Result
