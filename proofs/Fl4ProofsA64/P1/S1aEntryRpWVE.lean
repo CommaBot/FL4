@@ -205,6 +205,58 @@ theorem syscall.handle_vcpu_run_exit.chain (hA : P0.ArchTotal ar) {s : S} (a : A
   exact ⟨Ac', Ub', hs, c⟩
 
 set_option maxHeartbeats 16000000 in
+/-- **The `VPPI_MASKED` write of a bound or running VCPU keeps the chain state's step facts**: `RpW`, `VcTy`, `IrqN`, the current thread's
+`CanBlock`, `stA cur ≠ TS_INACTIVE` and `RunVcpuInv` (moved out of `eek_vppi_chainDK`). -/
+theorem eek_vppi_wr {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : S}
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hc : CanBlock st H.tcbs Ac s (L.curW s)) (hrn : Runnable (L.mem s (stA (L.curW s))))
+    (hRV : RunVcpuInv st H.tcbs s) {v : U64} (hvc : v ∈ Vc) (val : U64) :
+    RpW st H Cs OS Vc ia ie Ac s (L.wr s (wa v vcpu.VPPI_MASKED) val) ∧
+      VcTy st H.tcbs Cs H.omega H H.frame H.scs H.scBits Vc Uq (L.wr s (wa v vcpu.VPPI_MASKED) val) ∧
+      IrqN st (L.ksb (L.wr s (wa v vcpu.VPPI_MASKED) val)) (L.wr s (wa v vcpu.VPPI_MASKED) val) ∧
+      CanBlock st H.tcbs Ac (L.wr s (wa v vcpu.VPPI_MASKED) val) (L.curW s) ∧
+      L.mem (L.wr s (wa v vcpu.VPPI_MASKED) val) (stA (L.curW s)) ≠ sched.TS_INACTIVE ∧
+      RunVcpuInv st H.tcbs (L.wr s (wa v vcpu.VPPI_MASKED) val) := by
+  have Dc := D.ch
+  have I := D.I
+  have B := Dc.sys
+  have Y := Dc.sym
+  have h := Dc.blk
+  have hks := Dc.hks
+  have q := h.1.choose_spec.choose_spec
+  have hct := hc.mem
+  have hrun : L.mem s (stA (L.curW s)) ≠ sched.TS_INACTIVE := fun e => by
+    rw [e] at hrn; exact not_runnable_inactive hrn
+  have hw : VcWords H.omega H.frame v := (I.vty.obj v hvc).1
+  have hWv : ∀ b, VcW Vc b → b ∈ H.omega ∧ b ∉ H.frame := fun b hb => ⟨(I.vty.w hb).2.1, (I.vty.w hb).2.2⟩
+  have hx := hw vcpu.VPPI_MASKED (by simp [vcpu.VPPI_MASKED]) (by simp [vcpu.VPPI_MASKED])
+  have w := writesIn_wr (st := st) (s := s) (v := val) hx.1
+  obtain ⟨b1, -, -, -, ea1, fl1, nd1, -⟩ :=
+    Fl4ProofsA64.P1.blk_of_capw h w fun b e => by subst e; exact Or.inr ⟨hx.2.1, hx.2.2⟩
+  have d : DFB st H Cs (L.curW s) ∅ (VcW Vc) s (L.wr s (wa v vcpu.VPPI_MASKED) val) :=
+    DFB.ofBw (LvC.of_blk h) (w.mono fun b e => by
+      rw [e]; exact vcw_of hvc (by simp [vcpu.VPPI_MASKED]) (by simp [vcpu.VPPI_MASKED])) hWv
+  have hS := SysL.dfB Pz (BlkOK.bxi h) hrn (fun _ h => absurd h (Set.notMem_empty _))
+    (fun b hb => (I.vty.w hb).2) (fun x hx b h1 h2 hv => I.del.vc.os b hv ⟨x, hx, h1, h2⟩) B Y d
+  have f : WritesIn st s (L.wr s (wa v vcpu.VPPI_MASKED) val) (RunW st H Cs Vc OS s s) :=
+    d.w.mono fun b hb => dfbv_runW hb
+  obtain ⟨-, tk, ak⟩ := ArmQIAt.ofRunW0 I B hks Pz.core0 h f hS b1
+  have k := RunW.osk I h f
+  have st1 : ∀ y ∈ H.tcbs, L.mem (L.wr s (wa v vcpu.VPPI_MASKED) val) (stA y) = L.mem s (stA y) :=
+    fun y hy => by rw [stA_eq]; exact fl1 y hy _ (by simp) (by simp) (by simp)
+  have ii1 : L.idleW (L.wr s (wa v vcpu.VPPI_MASKED) val) = L.idleW s := by
+    unfold LawfulStore.idleW; rw [LawfulStore.cpu_wr, nodeAt_wr]
+    exact nd1 _ q.cur _ (by rw [idle8]; omega) (by rw [idle8])
+  refine ⟨⟨hS.1, hS.2, b1, XC.keep k tk, XV.keep ak k,
+    (RpW.start (Vc := Vc) (Ac := Ac) B Y h).xs.keep fun z hz => k.capA hz⟩,
+    VcTy.wrMasked I.del.vc I.vty q hvc, by rw [L.ksb_wr]; exact I.irq.oka I.del.irq (OKA.of_osk k), ?_, ?_, ?_⟩
+  · exact hc.mrsc (by rw [inqA_eq]; exact fl1 _ hct _ (by simp) (by simp) (by simp)) (st1 _ hct)
+      (by rw [ea1]; exact hc.na) ii1 (Or.inl (by rw [scA_eq]; exact fl1 _ hct _ (by simp) (by simp) (by simp)))
+  · rw [st1 _ hct]; exact hrun
+  · exact hRV.keep st1 fun y hy => fl1 y hy 3672#u64 (by simp) (by simp) (by simp)
+
+set_option maxHeartbeats 16000000 in
 /-- **`handle_vppi_event` with the kernel base kept** (`vcpu.handle_vppi_event.chainD`'s proof; `handle_fault.chainDK` at the rebuilt chain state,
 the `VPPI_MASKED` write's `RpW.ksb`). -/
 theorem eek_vppi_chainDK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize}
@@ -263,39 +315,7 @@ theorem eek_vppi_chainDK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Sl
       rcases I.vty.bnd _ hct with e0 | e0
       · exact absurd (ev.trans e0) hv0
       · rw [ev]; exact e0
-    have hw : VcWords H.omega H.frame v := (I.vty.obj v hvc).1
-    have hWv : ∀ b, VcW Vc b → b ∈ H.omega ∧ b ∉ H.frame := fun b hb => ⟨(I.vty.w hb).2.1, (I.vty.w hb).2.2⟩
-    have VW : ∀ val : U64, RpW st H Cs OS Vc ia ie Ac s (L.wr s (wa v vcpu.VPPI_MASKED) val) ∧
-        VcTy st H.tcbs Cs H.omega H H.frame H.scs H.scBits Vc Uq (L.wr s (wa v vcpu.VPPI_MASKED) val) ∧
-        IrqN st (L.ksb (L.wr s (wa v vcpu.VPPI_MASKED) val)) (L.wr s (wa v vcpu.VPPI_MASKED) val) ∧
-        CanBlock st H.tcbs Ac (L.wr s (wa v vcpu.VPPI_MASKED) val) (L.curW s) ∧
-        L.mem (L.wr s (wa v vcpu.VPPI_MASKED) val) (stA (L.curW s)) ≠ sched.TS_INACTIVE ∧
-        RunVcpuInv st H.tcbs (L.wr s (wa v vcpu.VPPI_MASKED) val) := fun val => by
-      have hx := hw vcpu.VPPI_MASKED (by simp [vcpu.VPPI_MASKED]) (by simp [vcpu.VPPI_MASKED])
-      have w := writesIn_wr (st := st) (s := s) (v := val) hx.1
-      obtain ⟨b1, -, -, -, ea1, fl1, nd1, -⟩ :=
-        Fl4ProofsA64.P1.blk_of_capw h w fun b e => by subst e; exact Or.inr ⟨hx.2.1, hx.2.2⟩
-      have d : DFB st H Cs (L.curW s) ∅ (VcW Vc) s (L.wr s (wa v vcpu.VPPI_MASKED) val) :=
-        DFB.ofBw (LvC.of_blk h) (w.mono fun b e => by
-          rw [e]; exact vcw_of hvc (by simp [vcpu.VPPI_MASKED]) (by simp [vcpu.VPPI_MASKED])) hWv
-      have hS := SysL.dfB Pz (BlkOK.bxi h) hrn (fun _ h => absurd h (Set.notMem_empty _))
-        (fun b hb => (I.vty.w hb).2) (fun x hx b h1 h2 hv => I.del.vc.os b hv ⟨x, hx, h1, h2⟩) B Y d
-      have f : WritesIn st s (L.wr s (wa v vcpu.VPPI_MASKED) val) (RunW st H Cs Vc OS s s) :=
-        d.w.mono fun b hb => dfbv_runW hb
-      obtain ⟨-, tk, ak⟩ := ArmQIAt.ofRunW0 I B hks Pz.core0 h f hS b1
-      have k := RunW.osk I h f
-      have st1 : ∀ y ∈ H.tcbs, L.mem (L.wr s (wa v vcpu.VPPI_MASKED) val) (stA y) = L.mem s (stA y) :=
-        fun y hy => by rw [stA_eq]; exact fl1 y hy _ (by simp) (by simp) (by simp)
-      have ii1 : L.idleW (L.wr s (wa v vcpu.VPPI_MASKED) val) = L.idleW s := by
-        unfold LawfulStore.idleW; rw [LawfulStore.cpu_wr, nodeAt_wr]
-        exact nd1 _ q.cur _ (by rw [idle8]; omega) (by rw [idle8])
-      refine ⟨⟨hS.1, hS.2, b1, XC.keep k tk, XV.keep ak k,
-        (RpW.start (Vc := Vc) (Ac := Ac) B Y h).xs.keep fun z hz => k.capA hz⟩,
-        VcTy.wrMasked I.del.vc I.vty q hvc, by rw [L.ksb_wr]; exact I.irq.oka I.del.irq (OKA.of_osk k), ?_, ?_, ?_⟩
-      · exact hc.mrsc (by rw [inqA_eq]; exact fl1 _ hct _ (by simp) (by simp) (by simp)) (st1 _ hct)
-          (by rw [ea1]; exact hc.na) ii1 (Or.inl (by rw [scA_eq]; exact fl1 _ hct _ (by simp) (by simp) (by simp)))
-      · rw [st1 _ hct]; exact hrun
-      · exact hRV.keep st1 fun y hy => fl1 y hy 3672#u64 (by simp) (by simp) (by simp)
+    have VW := eek_vppi_wr D Pz hc hrn hRV hvc
     refine WP.spec_bind (Pₘ := fun s1 => RpW st H Cs OS Vc ia ie Ac s s1 ∧
       VcTy st H.tcbs Cs H.omega H H.frame H.scs H.scBits Vc Uq s1 ∧ IrqN st (L.ksb s1) s1 ∧
       CanBlock st H.tcbs Ac s1 (L.curW s) ∧ L.mem s1 (stA (L.curW s)) ≠ sched.TS_INACTIVE ∧
