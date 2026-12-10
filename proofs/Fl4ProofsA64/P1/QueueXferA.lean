@@ -244,7 +244,7 @@ theorem endpoint.send_ipc.rcvAP {A : Type _} {ar : machine.Arch A} (hA : P0.Arch
       L.idleW s2 ≠ (L.epQ s e).head → (L.epQ s e).head ∈ T → ipc.reply_unlink st s2 i (L.epQ s e).head = ok s3 → P s2 → P s3)
     (hPush : ∀ (s3 : S) (cd : Bool) (i : U64) (r : S × A),
       SndRcvP3 st T Cs Ω H Sg Rp Scs Nt Ac Z Q R s t (L.epQ s e).head i s3 →
-      (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head →
+      (i != 0#u64) = true → (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head →
       ipc.reply_push st ar s3 a t (L.epQ s e).head i cd = ok r → P s3 → P r.1)
     (hInact : ∀ (s3 : S) (i : U64) (r : S × A), SndRcvP3 st T Cs Ω H Sg Rp Scs Nt Ac Z Q R s t (L.epQ s e).head i s3 →
       (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head →
@@ -452,12 +452,12 @@ theorem endpoint.send_ipc.rcvAP {A : Type _} {ar : machine.Arch A} (hA : P0.Arch
   · repeat' split
     all_goals first
       | exact WP3 Pinact (fun r he hp => hInact s3 i r hP3 hdT hdt hdi he hp)
-      | exact WP3 (Ppush _ (by assumption)) (fun r he hp => hPush s3 _ i r hP3 hdT hdt hdi he hp)
+      | exact WP3 (Ppush _ (by assumption)) (fun r he hp => hPush s3 _ i r hP3 (by assumption) hdT hdt hdi he hp)
   · step with obj.Tcb.fault_type.any as ⟨i1, _⟩
     repeat' split
     all_goals first
       | exact WP3 Pinact (fun r he hp => hInact s3 i r hP3 hdT hdt hdi he hp)
-      | exact WP3 (Ppush _ (by assumption)) (fun r he hp => hPush s3 _ i r hP3 hdT hdt hdi he hp)
+      | exact WP3 (Ppush _ (by assumption)) (fun r he hp => hPush s3 _ i r hP3 (by assumption) hdT hdt hdi he hp)
       | exact WP3 (Pdon (by assumption)) (fun r he hp => hDon (by assumption) s3 i r hP3 hdT hdt hdi he hp)
       | exact WP3 Pok (fun r he hp => by simp only [Result.ok.injEq] at he; subst he; exact hp)
 
