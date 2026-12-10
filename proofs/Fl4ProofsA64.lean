@@ -3646,6 +3646,8 @@ import Fl4ProofsA64.P1.S1aSeamWrLoops
 import Fl4ProofsA64.P1.S1aSeamKDec
 import Fl4ProofsA64.P1.S1aSeamSysPlace
 import Fl4ProofsA64.P1.S1aSeamSspPost
+import Fl4ProofsA64.P1.S1aSeamCfgPost
+import Fl4ProofsA64.P1.S1aSeamCfgKD
 import Fl4ProofsA64.P3.S1aRunCtx
 import Fl4ProofsA64.P3.S1aRunStab
 import Fl4ProofsA64.P3.S1aRunRead
@@ -3686,3 +3688,13 @@ import Fl4ProofsA64.P3.S1aCfgPreTgt
 import Fl4ProofsA64.P3.S1aCfgPreArch
 import Fl4ProofsA64.P3.S1aCfgTwo
 import Fl4ProofsA64.P3.S1aCfgTwo2
+import Fl4ProofsA64.P1.S1aActEntTcbWr
+import Fl4ProofsA64.P1.S1aActEntTcbWrRv
+import Fl4ProofsA64.P1.S1aActEntTcbWrArm
+import Fl4ProofsA64.P1.S1aActEntTcbWrAct
+import Fl4ProofsA64.P1.S1aActEntTcbWrEnt
+import Fl4ProofsA64.P1.S1aActEntTcbWrCall
+import Fl4ProofsA64.P1.S1aActEntTcb
+import Fl4ProofsA64.P1.S1aActEntTcbCaiAct
+import Fl4ProofsA64.P1.S1aActEntTcbCfgAct
+import Fl4ProofsA64.P1.S1aActEntTcbCfg
