@@ -64,6 +64,10 @@ theorem syscall.syscall.recv.entAF (hA : P0.ArchTotal ar) {s : S} (a : A) {numbe
       obtain ⟨_, -, D2⟩ := d
       obtain ⟨hc, hrun, h3, hRV, hvm, hhi, hR⟩ := q
       exact ⟨hc, hrun, h3, hRV, hvm, hhi, hR fun cptr lf =>
-        syscall.cap_fault_recv.schedActX hA a2 cptr lf D2 Pz2 hc hRV (SchedAct.ofCurKeep hs k)⟩) hpre
+        WP.spec_mono (syscall.cap_fault_recv.schedActX hA a2 cptr lf D2 Pz2 hc hRV hvm (SchedAct.ofCurKeep hs k))
+          fun r h => by
+            obtain ⟨s3, a3⟩ := r
+            simp only [WP.uncurry'_pair] at h ⊢
+            exact h.1⟩) hpre
 
 end Fl4ProofsA64.P1.W7.R.ST
