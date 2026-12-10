@@ -10,7 +10,7 @@ import Fl4ProofsA64.P1.S1aActVppiW31
 import Fl4ProofsA64.P1.S1aActExh
 
 /-!
-P1 (aarch64, Wave 30 slot 5): **runs over the syscall entries, the seven non-syscall entries and the reply-receive entries.**
+P1 (aarch64, Wave 30 slot 5): **runs over the syscall entries (exhausted-budget one included), the eight non-syscall entries and the reply-receive entries.**
 
 `S1aActClose` (Slot 1) closes `S1aExitState` under "user step; syscall entry" for the covered syscalls (`S1aEntryOK`, `S1aRun`). This file adds the
 interrupt, user-exception, VM-fault, VCPU-fault, vGIC-maintenance, vPPI-event, VCPU-run-exit and VPPI-run-exit entries (S1aActExitNS, S1aActEntVg,
