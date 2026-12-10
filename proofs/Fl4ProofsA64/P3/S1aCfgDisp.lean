@@ -59,6 +59,8 @@ structure CfgTgt (T : Set U64) (s : BS) (c sc p : U64) (sb : Nat) : Prop where
   scOut : Outside (scA c) p sb
   inqOut : Outside (inqA c) p sb
   nodeOut : ∀ o : U64, o.val < 4288 → Outside (bL.nodeAt s (bL.cpu s) o) p sb
+  yieldOut : Outside (yieldA c) p sb
+  cons : bL.mem s (bL.nodeA s layout.node.CONSUMED) = 0#u64
 
 
 /-- **`dispatch_syscall` of the round-robin null-thread `ConfigureFlags`** (module docstring). -/
