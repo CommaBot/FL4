@@ -296,6 +296,55 @@ theorem writesIn_curAct {T : Set U64} {s s' : S} {A : U64 → Prop} (h : WritesI
   exact ⟨k layout.node.CUR_THREAD (by simp [layout.node.CUR_THREAD]) (by simp [layout.node.CUR_THREAD]),
     k layout.node.SCHED_ACTION (by simp [layout.node.SCHED_ACTION]) (by simp [layout.node.SCHED_ACTION])⟩
 
+
+theorem wa_ne_self {D k : U64} (hk : k ≠ 0#u64) : wa D k ≠ D := fun e => by
+  have h := congrArg UScalar.val e
+  rw [core.num.U64.wrapping_add_val_eq] at h
+  have hD := UScalar.hBounds D
+  have hk' : k.val ≠ 0 := fun z => hk (UScalar.eq_of_val_eq (by simpa using z))
+  have hkb := UScalar.hBounds k
+  simp [U64.size_def, U64.numBits] at h hD hkb
+  omega
+
+theorem wa_ne_wa {D k k' : U64} (hk : k ≠ k') : wa D k ≠ wa D k' := fun e => hk (by
+  have h := congrArg UScalar.val e
+  rw [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_add_val_eq] at h
+  have hD := UScalar.hBounds D
+  have hkb := UScalar.hBounds k
+  have hkb' := UScalar.hBounds k'
+  simp [U64.size_def, U64.numBits] at h hD hkb hkb'
+  exact UScalar.eq_of_val_eq (by omega))
+
+/-- **After an insert the destination holds the cap words and `PREV = src`** (the words are not the later-written `NEXT` words). -/
+theorem insW.cap (s : S) {D src nx w0 w1 : U64} (aD : Aligned D) (hS : Aligned src) (hX : nx ≠ 0#u64 → Aligned nx)
+    (n24 : ∀ b, (b = D ∨ b = wa D 8#u64 ∨ b = wa D 16#u64) → b ≠ wa D 24#u64 ∧ b ≠ wa src 24#u64 ∧ (nx ≠ 0#u64 → b ≠ wa nx 16#u64)) :
+    L.mem (insW st s D src nx w0 w1) D = w0 ∧ L.mem (insW st s D src nx w0 w1) (wa D 8#u64) = w1 ∧
+      L.mem (insW st s D src nx w0 w1) (wa D 16#u64) = src := by
+  have a8 := al_wa aD (k := 8#u64) (by simp)
+  have a16 := al_wa aD (k := 16#u64) (by simp)
+  have a24 := al_wa aD (k := 24#u64) (by simp)
+  have s24 := al_wa hS (k := 24#u64) (by simp)
+  have e80 : wa D 8#u64 ≠ D := wa_ne_self (by simp)
+  have e160 : wa D 16#u64 ≠ D := wa_ne_self (by simp)
+  have e168 : wa D 16#u64 ≠ wa D 8#u64 := wa_ne_wa (by simp)
+  have c0 := n24 D (Or.inl rfl)
+  have c8 := n24 _ (Or.inr (Or.inl rfl))
+  have c16 := n24 _ (Or.inr (Or.inr rfl))
+  unfold insW
+  dsimp only
+  by_cases h : nx = 0#u64
+  · rw [if_pos h]
+    refine ⟨?_, ?_, ?_⟩
+    · rw [wr_off s24 aD c0.2.1, wr_off a24 aD c0.1, wr_off a16 aD e160.symm, wr_off a8 aD e80.symm]; exact wr_on aD
+    · rw [wr_off s24 a8 c8.2.1, wr_off a24 a8 c8.1, wr_off a16 a8 e168.symm]; exact wr_on a8
+    · rw [wr_off s24 a16 c16.2.1, wr_off a24 a16 c16.1]; exact wr_on a16
+  · rw [if_neg h]
+    have n16 := al_wa (hX h) (k := 16#u64) (by simp)
+    refine ⟨?_, ?_, ?_⟩
+    · rw [wr_off n16 aD (c0.2.2 h), wr_off s24 aD c0.2.1, wr_off a24 aD c0.1, wr_off a16 aD e160.symm, wr_off a8 aD e80.symm]; exact wr_on aD
+    · rw [wr_off n16 a8 (c8.2.2 h), wr_off s24 a8 c8.2.1, wr_off a24 a8 c8.1, wr_off a16 a8 e168.symm]; exact wr_on a8
+    · rw [wr_off n16 a16 (c16.2.2 h), wr_off s24 a16 c16.2.1, wr_off a24 a16 c16.1]; exact wr_on a16
+
 end
 
 end Fl4ProofsA64.P1.W7.R.ST

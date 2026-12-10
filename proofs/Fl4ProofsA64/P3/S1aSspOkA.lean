@@ -79,7 +79,7 @@ theorem rc_ssp_post {T : Set U64} {x y : BS} {a1 a' : WA} {r rsc cn ib t sc mcp 
       (writesIn_wr haT)).trans (writesIn_wr aSr)).mono (fun b hb => ?_)
     rcases hb with (((((h | h) | h) | h) | h) | h) <;> simp [h]
   have np : NodePlaced bst T x (bL.cpu x) := R1.placed
-  obtain ⟨WY, RY, vals, hcs⟩ := rc_tcb_post R1 WX (Or.inl rfl) (by unfold sspX; exact wr_on aSr)
+  obtain ⟨WY, RY, vals, hcs, -⟩ := rc_tcb_post R1 WX (Or.inl rfl) (by unfold sspX; exact wr_on aSr)
     (fun b hF h => by
       rcases h with h | h | h | h | h
       · exact h
