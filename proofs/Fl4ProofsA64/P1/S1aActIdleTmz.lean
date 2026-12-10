@@ -26,7 +26,7 @@ variable (st) in
 /-- **The current node's timer tree is empty**: its `TIMER_MIN` word is 0. -/
 def TmZ (s : S) : Prop := L.mem s (L.nodeA s layout.node.TIMER_MIN) = 0#u64
 
-variable (st) in
+variable (st T) in
 /-- **No thread is in `TS_RUNNING_VM`.** -/
 def NoVm (s : S) : Prop := ∀ t ∈ T, L.mem s (stA t) ≠ sched.TS_RUNNING_VM
 

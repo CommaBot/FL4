@@ -34,17 +34,17 @@ theorem sched.awaken_loop.idleInv (s : S) (fuel : U64) (Q : U64 → U64 → List
     unfold sched.awaken_loop.body
     split
     swap
-    · exact (WP.spec_ok _).2 ⟨⟨⟨Q1, R1, h1⟩, hB1, f1⟩, hI1⟩
+    · exact (WP.spec_ok _).2 hI1
     step as ⟨fuel1, ef1⟩
     step with LawfulStore.cur_cpu_spec as ⟨c, ec⟩
     step with obj.node_get.spec as ⟨i1, ei1⟩
     step with obj.Tcb.is_null.spec as ⟨b, b_post⟩
     split
-    · exact (WP.spec_ok _).2 ⟨⟨⟨Q1, R1, h1⟩, hB1, f1⟩, hI1⟩
+    · exact (WP.spec_ok _).2 hI1
     rename_i hb
     step with obj.Tcb.sc.spec as ⟨i2, ei2⟩
     step with sporadic.ready.spec as ⟨b1, eb1⟩
-    split <;> try (exact (WP.spec_ok _).2 ⟨⟨⟨Q1, R1, h1⟩, hB1, f1⟩, hI1⟩)
+    split <;> try (exact (WP.spec_ok _).2 hI1)
     have hR := h1.release _ h1.cur
     have hhead : i1 = (L.relQ s1 (L.cpu s1)).head := by subst_vars; rfl
     have hne : i1 ≠ 0#u64 := by simpa [b_post] using hb
