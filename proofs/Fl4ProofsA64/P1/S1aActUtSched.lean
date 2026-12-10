@@ -38,22 +38,27 @@ def SaW (s : S) (b : U64) : Prop :=
   (∃ o : U64, (o.val = 0 ∨ o.val = 8 ∨ o.val = 16) ∧ b = L.nodeAt s (L.cpu s) o) ∨
   (∃ K : U64, (K.val = 3328 ∨ K.val = 3592) ∧ b = wa (L.curW s) K)
 
-theorem SchedAct.ofSaW {T : Set U64} {s s' : S} {B : U64 → Prop} (hs : SchedAct st s) (hT : TcbPlaced T)
-    (hN : NodePlaced st T s (L.cpu s)) (hct : L.curW s ∈ T) (w : WritesIn st s s' B)
-    (h : ∀ b, SaW st s b → ¬ B b) : SchedAct st s' := by
-  have n8 : ∀ o : U64, (o.val = 0 ∨ o.val = 8 ∨ o.val = 16) → Aligned (L.nodeAt s (L.cpu s) o) :=
-    fun o ho => nodeAt_aligned hN (by omega) (by omega)
+/-- The five words are aligned (placement of the nodes and of the current TCB). -/
+theorem SaW.aligned {T : Set U64} {s : S} (hT : TcbPlaced T) (hN : NodePlaced st T s (L.cpu s)) (hct : L.curW s ∈ T) :
+    ∀ b, SaW st s b → Aligned b := by
+  rintro b (⟨o, ho, rfl⟩ | ⟨K, hK, rfl⟩)
+  · exact nodeAt_aligned hN (by omega) (by omega)
+  · exact field_aligned (hT _ hct) (by omega) (by omega)
+
+theorem SchedAct.ofSaWal {s s' : S} {B : U64 → Prop} (hs : SchedAct st s) (al : ∀ b, SaW st s b → Aligned b)
+    (w : WritesIn st s s' B) (h : ∀ b, SaW st s b → ¬ B b) : SchedAct st s' := by
   have a16 : (layout.node.SCHED_ACTION.val = 0 ∨ layout.node.SCHED_ACTION.val = 8 ∨ layout.node.SCHED_ACTION.val = 16) := by
     rw [act_val]; simp
   have a0 : (layout.node.CUR_THREAD.val = 0 ∨ layout.node.CUR_THREAD.val = 8 ∨ layout.node.CUR_THREAD.val = 16) := by
     rw [curth0]; simp
   have a8 : (layout.node.IDLE_THREAD.val = 0 ∨ layout.node.IDLE_THREAD.val = 8 ∨ layout.node.IDLE_THREAD.val = 16) := by
     rw [idle8]; simp
-  refine SchedAct.of_writesIn hs w (n8 _ a16) (h _ (Or.inl ⟨_, a16, rfl⟩)) (n8 _ a0) (h _ (Or.inl ⟨_, a0, rfl⟩))
-    (n8 _ a8) (h _ (Or.inl ⟨_, a8, rfl⟩)) ?_ ?_ ?_ ?_
-  · rw [stA_eq]; exact field_aligned (hT _ hct) (by simp) (by simp)
+  refine SchedAct.of_writesIn hs w (al _ (Or.inl ⟨_, a16, rfl⟩)) (h _ (Or.inl ⟨_, a16, rfl⟩))
+    (al _ (Or.inl ⟨_, a0, rfl⟩)) (h _ (Or.inl ⟨_, a0, rfl⟩))
+    (al _ (Or.inl ⟨_, a8, rfl⟩)) (h _ (Or.inl ⟨_, a8, rfl⟩)) ?_ ?_ ?_ ?_
+  · exact al _ (Or.inr ⟨3328#u64, Or.inl rfl, (stA_eq _)⟩)
   · exact h _ (Or.inr ⟨3328#u64, Or.inl rfl, (stA_eq _)⟩)
-  · rw [inqA_eq]; exact field_aligned (hT _ hct) (by simp) (by simp)
+  · exact al _ (Or.inr ⟨3592#u64, Or.inr rfl, (inqA_eq _)⟩)
   · exact h _ (Or.inr ⟨3592#u64, Or.inr rfl, (inqA_eq _)⟩)
 
 theorem SaW.notCapW {T Ω Sg Cs : Set U64} {s : S} {b : U64} (hT : TcbPlaced T) (hN : NodePlaced st T s (L.cpu s))
@@ -135,15 +140,26 @@ theorem SaW.notRFw {H1 : Heap} {s : S} {wk : Prop} {base z : U64} {j : Nat} {b :
 
 end foot
 
+theorem SaW.keepP {W : S → Prop} {T : Set U64} {s s' : S} {B : U64 → Prop}
+    (hkeep : ∀ {s1 s3 : S} {B : U64 → Prop}, W s1 → (∀ b, SaW st s1 b → Aligned b) → WritesIn st s1 s3 B →
+      (∀ b, SaW st s1 b → ¬ B b) → W s3)
+    (hs : W s) (hT : TcbPlaced T) (hN : NodePlaced st T s (L.cpu s)) (hct : L.curW s ∈ T) (w : WritesIn st s s' B)
+    (h : ∀ b, SaW st s b → ¬ B b) : W s' :=
+  hkeep hs (SaW.aligned hT hN hct) w h
+
 set_option maxHeartbeats 8000000 in
-theorem untyped.decode.schedAct (hA : P0.ArchTotal ar) {U Ac : Set U64}
+theorem untyped.decode.saKeep (hA : P0.ArchTotal ar) {U Ac : Set U64}
     {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64} {dev : Bool}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Untyped p sb fi dev) extra)
     (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (cap : obj.Slot.cap st slot s = ok (.Untyped p sb fi dev)) (mask : A64FrameMasks st s)
     (hfresh : dev = false → cdt.ensure_no_children st s slot = ok (.Ok ()) → fi = 0#u64)
-    (hs : SchedAct st s) (a : A) (lbl len buf : U64) :
-    untyped.decode st ar s a lbl len slot (.Untyped p sb fi dev) buf extra ⦃ _ s' _ => SchedAct st s' ⦄ := by
+    {W : S → Prop}
+    (hkeep : ∀ {s1 s3 : S} {B : U64 → Prop}, W s1 → (∀ b, SaW st s1 b → Aligned b) → WritesIn st s1 s3 B →
+      (∀ b, SaW st s1 b → ¬ B b) → W s3)
+    (hrs : ∀ s2, sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok s2 → W s2)
+    (hs : W s) (a : A) (lbl len buf : U64) :
+    untyped.decode st ar s a lbl len slot (.Untyped p sb fi dev) buf extra ⦃ _ s' _ => W s' ⦄ := by
   have R := UtDecP.of_live D B.sys P cap B.ln B.vr B.ly
   have hbx := D.bxi
   have hct : L.curW s ∈ H.tcbs := hbx.1.choose_spec.choose_spec.curT
@@ -160,14 +176,13 @@ theorem untyped.decode.schedAct (hA : P0.ArchTotal ar) {U Ac : Set U64}
   have hzero : (0#u64 : U64).val = 0 := rfl
   have e0 : wa slot 0#u64 = slot := UScalar.eq_of_val_eq (by
     rw [wadd_val (by rw [hzero]; omega), hzero, Nat.add_zero])
-  refine untyped.decode.decG (P := fun _ s' => SchedAct st s') hA a lbl len slot buf p sb fi dev (fun _ => hs)
+  refine untyped.decode.decG (P := fun _ s' => W s') hA a lbl len slot buf p sb fi dev (fun _ => hs)
     (fun h => (mask.noShare h).elim) ?_
   intro s2 reset aligned nt us dest off win e args
-  have RS : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s2 ∧ SchedAct st s2 := by
+  have RS : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s2 ∧ W s2 := by
     obtain ⟨Q0, R1, q0⟩ := hbx.1
-    have r := spec_at (WP.spec_and (sched.set_thread_state.dfR s (L.curW s) hbx.blk hct D.run)
-      (sched.set_thread_state.schedAct s (L.curW s) sched.TS_RESTART q0 hct hs)) e
-    exact ⟨r.1.1, r.2⟩
+    have r := spec_at (sched.set_thread_state.dfR s (L.curW s) hbx.blk hct D.run) e
+    exact ⟨r.1, hrs s2 e⟩
   have q2 := RS.1.1.choose_spec.choose_spec
   have hN2 := q2.nodes _ q2.cur
   have arith := UtArgs.arithA R.ty R.ext R.cap R.utv args
@@ -189,7 +204,7 @@ theorem untyped.decode.schedAct (hA : P0.ArchTotal ar) {U Ac : Set U64}
         lt_of_lt_of_le (B.ly.ut0 slot R.src p sb fi R.cap) (CrtA.of_args R args).pa
       refine WP.spec_mono (untyped.retype.liveR hA C pos a) ?_
       rintro _ ⟨E, _⟩
-      refine SchedAct.ofSaW RS.2 q2.tcbs hN2 q2.curT E.fr fun b hb => SaW.notRFw (Cs := Cs) q2.tcbs hN2 q2.cur q2.curT
+      refine SaW.keepP (W := W) hkeep RS.2 q2.tcbs hN2 q2.curT E.fr fun b hb => SaW.notRFw (Cs := Cs) q2.tcbs hN2 q2.cur q2.curT
         q2.omega (q2.nodes _ R.core0) (fun _ hw => ?_) hb
       obtain ⟨l, u⟩ := hw
       exact SaW.offRegion (lo := p.val + fi.val) q2.tcbs hN2 q2.cur q2.curT hK1 R.src C.cap (by omega)
@@ -197,7 +212,7 @@ theorem untyped.decode.schedAct (hA : P0.ArchTotal ar) {U Ac : Set U64}
         ⟨le_trans (by simpa using arith.2.2.2.1) l, lt_of_lt_of_le u arith.2.2.2.2.1⟩
     · refine WP.spec_mono (untyped.retype.liveD C a) ?_
       rintro _ ⟨E, _⟩
-      refine SchedAct.ofSaW RS.2 q2.tcbs hN2 q2.curT E.fr fun b hb => SaW.notRFw (Cs := Cs) q2.tcbs hN2 q2.cur q2.curT
+      refine SaW.keepP (W := W) hkeep RS.2 q2.tcbs hN2 q2.curT E.fr fun b hb => SaW.notRFw (Cs := Cs) q2.tcbs hN2 q2.cur q2.curT
         q2.omega (q2.nodes _ R.core0) (fun wk _ => ?_) hb
       obtain ⟨h1, h12, h14⟩ := arith.1 rfl
       unfold WKA at wk
@@ -210,14 +225,14 @@ theorem untyped.decode.schedAct (hA : P0.ArchTotal ar) {U Ac : Set U64}
     cases dev
     · obtain ⟨Ac2, Q2, Rq2, qq, k2, w2, hact, q2b, hDb2, hSt2, hF2, hCZ2, hb2, hcs2, hW2, hnd0, hnd2⟩ :=
         R.restart e (resetEq.1 rfl)
-      have hres1 : ∀ s1, WritesIn st s2 s1 (RstW st s2 slot p sb) → SchedAct st s1 := fun s1 wr =>
-        SchedAct.ofSaW RS.2 q2.tcbs hN2 q2.curT wr fun b hb h => by
+      have hres1 : ∀ s1, WritesIn st s2 s1 (RstW st s2 slot p sb) → W s1 := fun s1 wr =>
+        SaW.keepP (W := W) hkeep RS.2 q2.tcbs hN2 q2.curT wr fun b hb h => by
           rcases h with hr | hsl | hp
           · exact SaW.offRegion (lo := p.val) q2.tcbs hN2 q2.cur q2.curT hSt2.2.2 R.src hcs2 le_rfl
               (hres rfl nc _ q2.curT) hb hr
           · exact noSlot hb hsl
           · exact SaW.notPPW RS.1 hb hp
-      refine WP.spec_mono (untyped.retype.stZFCRUGB hA R e a args (fun _ _ s' => SchedAct st s')
+      refine WP.spec_mono (untyped.retype.stZFCRUGB hA R e a args (fun _ _ s' => W s')
         (fun s1 i hc wr hk hb => hres1 s1 wr) (fun s1 a1 wr hk hb C H' h1 h2 h3 h4 => ?_)) ?_
       · have hs1 := hres1 s1 wr
         obtain ⟨Ac1, hb1⟩ := hb
@@ -228,26 +243,41 @@ theorem untyped.decode.schedAct (hA : P0.ArchTotal ar) {U Ac : Set U64}
           lt_of_lt_of_le (B.ly.ut0 slot R.src p sb fi R.cap) (CrtA.of_args R args).pa
         refine WP.spec_mono (untyped.retype.liveR hA C pos a1) ?_
         rintro _ ⟨E, _⟩
-        refine SchedAct.ofSaW hs1 q1.tcbs hN1 q1.curT E.fr fun b hb' => SaW.notRFw (Cs := Cs) q1.tcbs hN1 q1.cur
+        refine SaW.keepP (W := W) hkeep hs1 q1.tcbs hN1 q1.curT E.fr fun b hb' => SaW.notRFw (Cs := Cs) q1.tcbs hN1 q1.cur
           q1.curT q1.omega (q1.nodes _ R.core0) (fun _ hw => ?_) hb'
         obtain ⟨l, u⟩ := hw
         exact SaW.offRegion (lo := p.val) q1.tcbs hN1 q1.cur q1.curT hK11 C.src C.cap le_rfl
           (hres rfl nc _ (show H _ = some .tcb from (Heap.drop_eq_some.1 q1.curT).2)) hb'
           ⟨le_trans (CrtA.of_args R args).pa l, lt_of_lt_of_le u arith.2.2.2.2.1⟩
       · rintro _ ⟨_, _, _, _, _, _, h⟩; exact h
-    · refine WP.spec_mono (untyped.retype.stZFCRdUG hA R e a args (fun _ _ s' => SchedAct st s') ?_) ?_
+    · refine WP.spec_mono (untyped.retype.stZFCRdUG hA R e a args (fun _ _ s' => W s') ?_) ?_
       · intro s1 a1 wr hk C H' h1 h2 h3 h4
         have hb1 := (W7.blk_of_capw RS.1 wr capSlot).1
-        have hs1 : SchedAct st s1 := SchedAct.ofSaW RS.2 q2.tcbs hN2 q2.curT wr fun b hb h => noSlot hb h
+        have hs1 : W s1 := SaW.keepP (W := W) hkeep RS.2 q2.tcbs hN2 q2.curT wr fun b hb h => noSlot hb h
         have q1 := hb1.1.choose_spec.choose_spec
         have hN1 := q1.nodes _ q1.cur
         refine WP.spec_mono (untyped.retype.liveD C a1) ?_
         rintro _ ⟨E, _⟩
-        refine SchedAct.ofSaW hs1 q1.tcbs hN1 q1.curT E.fr fun b hb' => SaW.notRFw (Cs := Cs) q1.tcbs hN1 q1.cur
+        refine SaW.keepP (W := W) hkeep hs1 q1.tcbs hN1 q1.curT E.fr fun b hb' => SaW.notRFw (Cs := Cs) q1.tcbs hN1 q1.cur
           q1.curT q1.omega (q1.nodes _ R.core0) (fun wk _ => ?_) hb'
         obtain ⟨h1', h12, h14⟩ := arith.1 rfl
         unfold WKA at wk
         omega
       · rintro _ ⟨_, _, _, _, _, _, h⟩; exact h
+
+set_option maxHeartbeats 8000000 in
+/-- **The Untyped Retype decode keeps `SchedAct`** (`saKeep` at `W := SchedAct`; module docstring). -/
+theorem untyped.decode.schedAct (hA : P0.ArchTotal ar) {U Ac : Set U64}
+    {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64} {dev : Bool}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Untyped p sb fi dev) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (cap : obj.Slot.cap st slot s = ok (.Untyped p sb fi dev)) (mask : A64FrameMasks st s)
+    (hfresh : dev = false → cdt.ensure_no_children st s slot = ok (.Ok ()) → fi = 0#u64)
+    (hs : SchedAct st s) (a : A) (lbl len buf : U64) :
+    untyped.decode st ar s a lbl len slot (.Untyped p sb fi dev) buf extra ⦃ _ s' _ => SchedAct st s' ⦄ := by
+  obtain ⟨Q0, R1, q0⟩ := D.bxi.1
+  exact untyped.decode.saKeep hA D P B cap mask hfresh (W := SchedAct st)
+    (fun h al w hB => SchedAct.ofSaWal h al w hB)
+    (fun s2 e => spec_at (sched.set_thread_state.schedAct s (L.curW s) sched.TS_RESTART q0 q0.curT hs) e) hs a lbl len buf
 
 end Fl4ProofsA64.P1.W7.R.ST
