@@ -8,7 +8,7 @@ import Fl4ProofsA64.P3.S1aCfgDec
 
 /-!
 P3 (aarch64, Wave 36 slot 3): **main-line step 6, `Send` of `TCBWriteRegisters` with `resume` (PC and SP) to the new thread `t`**,
-in the state-predicate form: `RunCtx s ∧ Pre_wr x ∧ message words ∧ the clock ⇒ the entry returns ∧ RunCtx y ∧ Post_wr`,
+in the state-predicate form: `RunCtx s ∧ Pre_wr x ∧ message words ∧ ClockStill ⇒ the entry returns ∧ RunCtx y ∧ Post_wr`,
 where `x` is the state after the entry prefix's one write (`FAULT_IP := NEXT_IP − 4` of the caller `r`).
 
 **`Pre_wr` (all at `x`) and where a run gets each fact**:
@@ -27,7 +27,8 @@ base and the core are unchanged.
 **Not carried, supplied by the run relation's chain at step 7** (`yield.switch_ok`'s premises): `BoundInv`, `SgOK`, the placement of
 `Ω` (`homega`), `SCq` of the SchedContexts; the `DOMAIN_TIME` word.
 
-Premises: hypotheses only (`hdt` and the address facts are for the witness to compute). No [S]/[J]. New file only.
+Premises: hypotheses only (`hdt` and the address facts are for the witness to compute); [W] `hmin`: the minimum budget fits both
+heads. No [S]/[J]. New file only.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -64,16 +65,14 @@ theorem rc_extra0 {S : Type _} (st : machine.Store S) (s : S) (c buf : U64) (inf
 
 set_option maxHeartbeats 8000000 in
 /-- **Main-line step 6** (module docstring). -/
-theorem rc_writeRegsResume {T Cs Ω : Set U64} {H : Heap} {s x : BS} {a a1 : WA} {Q : U64 → U64 → List U64}
-    {R : U64 → List U64} {r rsc cn ib t tsc cptr slot flags hi amt mb thi : U64} {info : msginfo.MessageInfo}
+theorem rc_writeRegsResume {T Cs Ω : Set U64} {H : Heap} {s x : BS} {a : WA} {Q : U64 → U64 → List U64}
+    {R : U64 → List U64} {r rsc cn ib t tsc cptr slot flags hi amt thi : U64} {info : msginfo.MessageInfo}
     (ctx : RunCtx bst T r rsc cn ib s)
     (hx : x = bL.wr s (Endp.regA r layout.reg.FAULT_IP)
       (core.num.U64.wrapping_sub (bL.mem s (regWA r layout.reg.NEXT_IP)) 4#u64))
     -- the clock and the caller's budget
-    (hn : AR1.now a = ok (bL.mem x (bL.nodeA x layout.node.CUR_TIME), a1))
-    (hhi : bL.rhead x rsc = hi) (hamt : bL.mem x (raA rsc hi) = amt) (hmb : sporadic.min_budget AR1 a1 = ok mb)
+    (clk : ClockStill (st := bst) AR1 a x) (hhi : bL.rhead x rsc = hi) (hamt : bL.mem x (raA rsc hi) = amt)
     (hcle : (bL.mem x (bL.nodeA x layout.node.CONSUMED)).val ≤ amt.val)
-    (hmbc : mb.val ≤ amt.val - (bL.mem x (bL.nodeA x layout.node.CONSUMED)).val)
     -- the queues
     (h : SchedQueuesInv bst T Cs Ω H x Q R) (hq : Q (bL.cpu x) 255#u64 = [])
     -- the message
@@ -97,7 +96,10 @@ theorem rc_writeRegsResume {T Cs Ω : Set U64} {H : Heap} {s x : BS} {a a1 : WA}
     (hdom : bL.mem x (domA t) = bL.mem x (wa (bL.ksb x) layout.ks.CUR_DOMAIN))
     -- its SchedContext is ready with a sufficient budget
     (hthi : bL.rhead x tsc = thi) (hringΩ : headA tsc ∈ Ω ∧ rtA tsc thi ∈ Ω ∧ raA tsc thi ∈ Ω)
-    (hrdy : (bL.mem x (rtA tsc thi)).val ≤ (bL.curTime x).val) (hsuf : mb.val ≤ (bL.mem x (raA tsc thi)).val)
+    (hrdy : (bL.mem x (rtA tsc thi)).val ≤ (bL.curTime x).val)
+    -- the minimum budget (an arch constant) fits what is left of the caller's head and the new SchedContext's head
+    (hmin : ∀ (a1 : WA) (m : U64), sporadic.min_budget AR1 a1 = ok m →
+      m.val ≤ amt.val - (bL.mem x (bL.nodeA x layout.node.CONSUMED)).val ∧ m.val ≤ (bL.mem x (raA tsc thi)).val)
     -- the core
     (hdt : bL.mem x (wa (bL.ksb x) layout.ks.DOMAIN_TIME) ≠ 0#u64) :
     syscall.syscall bst AR1 s a fl4_abi.syscall.SysSend false ⦃ b y _ => b = false ∧ RunCtx bst T r rsc cn ib y ∧
@@ -118,6 +120,9 @@ theorem rc_writeRegsResume {T Cs Ω : Set U64} {H : Heap} {s x : BS} {a a1 : WA}
   have htt : TcbAddr t := h.tcbs t ht
   have hrT : r ∈ T := ctx.inT
   have hN := h.nodes _ h.cur
+  obtain ⟨a1, hn⟩ := clk
+  obtain ⟨mb, hmb, -⟩ := specEx (Wit2.ar1_minBudget a1)
+  obtain ⟨hmbc, hsuf⟩ := hmin a1 mb hmb
   -- the prefix, in the value lemma's form
   have e528 : Endp.regA r layout.reg.FAULT_IP = wa r 528#u64 :=
     rc_regWA_eq hta (by simp [layout.reg.FAULT_IP]) (by simp [layout.reg.FAULT_IP])
