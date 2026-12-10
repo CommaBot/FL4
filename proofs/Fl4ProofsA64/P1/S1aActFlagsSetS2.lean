@@ -10,7 +10,8 @@ P1 (aarch64, Wave 33 slot 5): **a two-entry run from `S2` in which the first ent
   Step 1 (`Send`, success branch): `decode_invocation = ok (.Ok ())` at the arch state `budget_ok` leaves, `dispatch_syscall` and
   `finish` compose to the exit state `s1`, where the root thread is current and `TS_RUNNING` with flags word `2#u64`.
   Step 2 (any syscall number): the entry from `s1` is `unknown_syscall_fault` (flag set, either budget, `sysTrap` / `sysTrapExh`), and the
-  two entries are an `S1aRunK` ending in an `S1aExitState`. The user step between them writes nothing. What the fault delivery
+  two entries are an `S1aRunK` ending in an `S1aExitState`. The trap arm's fault number is the `X8` register after the
+  `FAULT_IP` write, not the syscall `number`. The user step between them writes nothing. What the fault delivery
   does to the thread is not stated.
 
 Witness parameters (`MIN_BUDGET ≤ sl`, `specPtr r`, an arch clock) exist. No `[S]`/`[W]`/`[V?]`. New file only.
@@ -52,7 +53,10 @@ theorem s2_trap_run (O : Wit2.OpaqueWA) :
       bL.mem s1 (core.num.U64.wrapping_add (bwv RTb) 3456#u64) &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS ≠ 0#u64 ∧
       -- step 2: any syscall number takes the trap arm, and the two entries are a run
       ∀ (a2 : WA) (number : Std.I64), ∃ x s2 a', syscall.syscall bst AR1 s1 a2 number false = ok (x, s2, a') ∧
-        (∃ s0 x8, syscall.syscall bst AR1 s1 a2 number false = syscall.unknown_syscall_fault bst AR1 s0 a2 x8 false) ∧
+        (∃ next s0 x8, obj.Tcb.reg bst (bL.curW s1) s1 layout.reg.NEXT_IP = ok next ∧
+          obj.Tcb.set_reg bst (bL.curW s1) s1 layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) = ok s0 ∧
+          obj.Tcb.reg bst (bL.curW s1) s0 layout.reg.X8 = ok x8 ∧
+          syscall.syscall bst AR1 s1 a2 number false = syscall.unknown_syscall_fault bst AR1 s0 a2 x8 false) ∧
         S1aRunK bst AR1 (w1H KB IB 1) (bootCs 1) (w1OS KB IB 1) ∅ w1Ub w1Pt Set.univ w1Tb ∅ ∅ ∅ w1U w1Lv
           (fun _ => 0) (fun _ => 0) (fun _ => 0) 0#u64 (IB : U64).val ((IB : U64).val + 1 * 8192)
           S2Q (s2entK r mt sl uw (fun _ => 0) (fun _ => 0)) (witSc WitMsg.flagsSet r wNow mt sl uw) s2 ∧
