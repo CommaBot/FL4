@@ -3429,3 +3429,5 @@ import Fl4ProofsA64.P1.S1aActVck
 import Fl4ProofsA64.P1.S1aActSys
 import Fl4ProofsA64.P1.S1aActYield
 import Fl4ProofsA64.P1.S1aActComp3
+import Fl4ProofsA64.P1.S1aActInv
+import Fl4ProofsA64.P1.S1aActSend
