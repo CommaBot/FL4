@@ -117,7 +117,7 @@ theorem ut_retype_send_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw 
   subst ey ea
   -- the first step, with its hook in hand
   obtain ⟨a1, hpre⟩ := ut_hpre O hsl hr a ha
-  obtain ⟨H', OS1, q, aligned, nt, us, win, ep, two, hRet⟩ := ut_hRet O OU U hsl hr a1 true
+  obtain ⟨H', OS1, q, aligned, nt, us, win, ep, two, -, hRet⟩ := ut_hRet O OU U hsl hr a1 true
   obtain ⟨Pp, D0⟩ := ut_chainKU (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
   have hC : CurRun bst (witSu r wNow mt sl uw) :=
     (ut_entryState (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits (fun _ => 1) n).2.2.2.1
