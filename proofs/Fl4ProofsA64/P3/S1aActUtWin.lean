@@ -33,6 +33,11 @@ theorem _root_.Fl4ProofsA64.P1.W7.R.ST.S1aRtIn.sysPlace_win {S : Type} {st : mac
     rw [hd] at source
     exact uw slot E.place.src p sb fi source)
 
+/-- **`RtWin` is `UtWinCapA`'s window** (Wave 36: `RtWin` / `RtEN` / `RtFam` of `P1/S1aActUtPlaceN` carry the same constant, not a copy of `PPTR_BASE + 2^44`): a RAM Untyped cap of `OS` satisfies `RtWin p sb`. -/
+theorem rtWin_of_utWinCapA {S : Type} {st : machine.Store S} [L : LawfulStore st] {OS : Set U64} {s : S}
+    (uw : UtWinCapA st OS s) {u p sb fi : U64} (hu : u ∈ OS) (h : capA st s u = .Untyped p sb fi false) :
+    RtWin p sb := uw u hu p sb fi h
+
 /-- **Closed**: the RAM Untypeds of the Retype state lie in the kernel window. -/
 theorem ut_utWin (O : Wit2.OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : Wit2.WA) :

@@ -125,18 +125,18 @@ open Fl4ProofsA64.P3.Wit2 (WA AR1)
 local notation "HK" => KtH (w1H KB IB 1) {bwv KTb}
 
 /-- **Closed**: at the Retype state over `AR1`, `hfresh` holds (`fi = 0`), and with it `hresT`, `hresV` and the decode keeps every table word. No premises. -/
-theorem ut_fresh {r mt sl : U64} {uw : U64 → U64} (a : WA) (lbl len buf : U64) :
+theorem ut_fresh {mn mu : U64} {r mt sl : U64} {uw : U64 → U64} (a : WA) (lbl len buf : U64) :
     (∀ t ∈ (HK).tcbs, t.val + 4096 ≤ (bwv UTb).val ∨ (bwv UTb).val + 2 ^ (20#u64).val ≤ t.val) ∧
     (∀ v ∈ (∅ : Set U64), v.val + 4096 ≤ (bwv UTb).val ∨ (bwv UTb).val + 2 ^ (20#u64).val ≤ v.val) ∧
-    untyped.decode bst AR1 (witSu r wNow mt sl uw) a lbl len (bwv (RRb + 32 * 53))
+    untyped.decode bst AR1 (witSuN mn mu r wNow mt sl uw) a lbl len (bwv (RRb + 32 * 53))
       (.Untyped (bwv UTb) 20#u64 0#u64 false) buf witExtra ⦃ _ q _ =>
-      VsKeep bst (bL.ksb (witSu r wNow mt sl uw)) (w1Pt ∪ {bwv KTb}) (witSu r wNow mt sl uw) q ⦄ := by
+      VsKeep bst (bL.ksb (witSuN mn mu r wNow mt sl uw)) (w1Pt ∪ {bwv KTb}) (witSuN mn mu r wNow mt sl uw) q ⦄ := by
   obtain ⟨_, _, _, D⟩ := ut_chainK (r := r) (mt := mt) (sl := sl) (uw := uw) (fun _ => 0) (fun _ => 0) 0#u64
   have V := D.ch.sys.sys.stz.1.2.2.1
-  have P := ut_sysPlaceK (r := r) (mt := mt) (sl := sl) (uw := uw)
-  have source : capA bst (witSu r wNow mt sl uw) (bwv (RRb + 32 * 53)) =
+  have P := ut_sysPlaceK (mn := mn) (mu := mu) (r := r) (mt := mt) (sl := sl) (uw := uw)
+  have source : capA bst (witSuN mn mu r wNow mt sl uw) (bwv (RRb + 32 * 53)) =
       .Untyped (bwv UTb) 20#u64 0#u64 false := wit_capU
-  have childless : cdt.ensure_no_children bst (witSu r wNow mt sl uw) (bwv (RRb + 32 * 53)) =
+  have childless : cdt.ensure_no_children bst (witSuN mn mu r wNow mt sl uw) (bwv (RRb + 32 * 53)) =
       ok (.Ok ()) → (0#u64 : U64) = 0#u64 := fun _ => rfl
   refine ⟨?_, fun v hv => hv.elim, ?_⟩
   · intro t ht

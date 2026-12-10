@@ -2,9 +2,9 @@ import Fl4ProofsA64.P1.S1aActG2S2
 import Fl4ProofsA64.P3.A64WitUtMsgA
 
 /-!
-P1 (aarch64, Wave 32 slot 4, stage A): **the input side of the `UntypedRetype` arm at the root-current state `witSc WitMsg.retype …`** (prefix `ut_`).
+P1 (aarch64, Wave 32 slot 4, stage A): **the input side of the `UntypedRetype` arm at the root-current state `witSc (WitMsg.retypeN mn mu) …`** (prefix `ut_`).
 
-`WitMsg.retype` (P3 `A64WitUtMsgA`): the root thread invokes its RAM Untyped (root CNode slot 53, free index 0) with `UntypedRetype` (an Endpoint, destination the root CNode, `node_offset = 1000`).
+`(WitMsg.retypeN mn mu)` (P3 `A64WitUtMsgA`): the root thread invokes its RAM Untyped (root CNode slot 53, free index 0) with `UntypedRetype` (an Endpoint, destination the root CNode, `node_offset = 1000`).
 
 * **`UtArm`**: the invocation's lookups succeed and give an `Untyped` cap (the arm predicate the Untyped arm of `S1aEntryOK` would carry; no such constructor exists yet).
 * **`ut_utArm`**: `UtArm` at the state, cptr 53, from P3's `wit_slotU` / `wit_capU` / `wit_msgInfoU` / `wit_extraCapsU` [W] `UtUw`.
@@ -25,14 +25,14 @@ noncomputable section
 
 open Fl4ProofsA64.P3.Wit2 (WA AR1)
 
-variable {r mt sl : U64} {uw : U64 → U64}
+variable {mn mu r mt sl : U64} {uw : U64 → U64}
 
 local notation "wa" => core.num.U64.wrapping_add
 local notation "H1" => w1H KB IB 1
 local notation "RT" => (bwv RTb)
 local notation "SL2" => (bwv (RRb + 64))
 local notation "SLU" => (bwv (RRb + 32 * 53))
-local notation "SU" => witSu r wNow mt sl uw
+local notation "SU" => witSuN mn mu r wNow mt sl uw
 
 variable (st : machine.Store BS) in
 /-- **The Untyped arm**: the invocation's lookups succeed and give an `Untyped` cap. -/
@@ -91,7 +91,7 @@ theorem ut_extra : ∀ s', WritesIn bst SU s' (NodeW bst SU) → ∀ x ∈ witEx
     have e8 : bL.mem s' (wa SL2 8#u64) = bL.mem SU (wa SL2 8#u64) :=
       hw.2.2 _ (by unfold Aligned; omega) (ut_notNode ⟨by omega, by omega⟩)
     have c : capA bst s' SL2 = capability.Cap.CNode (bwv RRb) 13#u64 51#u64 0#u64 := by
-      rw [← sl2_cap (c0 := WitMsg.retype) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)]
+      rw [← sl2_cap (c0 := WitMsg.retypeN mn mu) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)]
       unfold capA
       rw [e0, e8]
     rw [c]
@@ -102,7 +102,7 @@ theorem ut_extra : ∀ s', WritesIn bst SU s' (NodeW bst SU) → ∀ x ∈ witEx
 /-- **`DecPre` at the Retype state** (module docstring). -/
 theorem ut_decPre : DecPre bst (H1).tcbs (bootCs 1) (H1).omega (H1) (H1).frame (H1).replies (H1).scs (H1).ntfns
     (H1).scBits w1U (H1).scs SU (.Untyped (bwv UTb) 20#u64 0#u64 false) witExtra :=
-  s2c_decPre (c0 := WitMsg.retype) capOK_ut ut_extra
+  s2c_decPre (c0 := WitMsg.retypeN mn mu) capOK_ut ut_extra
 
 /-- **`SysPlace` at the Retype state** (module docstring). -/
 theorem ut_sysPlace :
@@ -115,23 +115,23 @@ theorem ut_sysPlace :
     · rw [h]; exact sl2_mem
     · exact absurd h hne
     · exact absurd h hne
-  exact s2c_sysPlace (c0 := WitMsg.retype) hext slu_mem (rr_capSlotW lay1 (i := 53) (by norm_num) slu_v)
+  exact s2c_sysPlace (c0 := WitMsg.retypeN mn mu) hext slu_mem (rr_capSlotW lay1 (i := 53) (by norm_num) slu_v)
 
 /-- **`S1aEntryState` at the Retype state** (module docstring). -/
 theorem ut_entryState (Re bits KLv : U64 → Nat) (n : U64) :
     S1aEntryState bst AR1 (H1) (bootCs 1) (w1OS KB IB 1) ∅ w1Ub w1Pt Set.univ w1Tb ∅ ∅ ∅ w1U w1Lv Re bits KLv n
       (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q (s2entK r mt sl uw Re bits) witExtra SLU SU :=
-  s2c_entryState (c0 := WitMsg.retype) ut_decPre ut_sysPlace Re bits KLv n
+  s2c_entryState (c0 := WitMsg.retypeN mn mu) ut_decPre ut_sysPlace Re bits KLv n
 
 /-- **The per-run prefix of an Untyped invocation at the Retype state** (module docstring). -/
 theorem ut_pre (O : Wit2.OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
-    (ha : Wit2.WClock a (witSAc WitMsg.retype wNow mt sl uw).machineState) (U : UtUw uw) :
+    (ha : Wit2.WClock a (witSAc (WitMsg.retypeN mn mu) wNow mt sl uw).machineState) (U : UtUw uw) :
     S1aPre bst AR1 SU a (S1aCapArm bst fun s c => UtArm bst s c) := by
-  obtain ⟨a1, -, hp⟩ := s2_prefix (c0 := WitMsg.retype) (r := r) (mt := mt) (sl := sl) (uw := uw) O hsl hr a ha
+  obtain ⟨a1, -, hp⟩ := s2_prefix (c0 := WitMsg.retypeN mn mu) (r := r) (mt := mt) (sl := sl) (uw := uw) O hsl hr a ha
   refine hp (fun s2 a2 => S1aCapArm bst (fun s c => UtArm bst s c) s2 a2) ?_
   intro cptr h
-  rw [s2_cap_reg (c0 := WitMsg.retype) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)] at h
+  rw [s2_cap_reg (c0 := WitMsg.retypeN mn mu) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)] at h
   have e := ok_inj_ff h
   subst e
   exact ut_utArm U
@@ -141,13 +141,13 @@ theorem ut_inputs (O : Wit2.OpaqueWA) :
     ∃ (r mt sl : U64) (uw : U64 → U64) (a : WA), UtUw uw ∧
       S1aEntryState bst AR1 (w1H KB IB 1) (bootCs 1) (w1OS KB IB 1) ∅ w1Ub w1Pt Set.univ w1Tb ∅ ∅ ∅ w1U w1Lv
         (fun _ => 0) (fun _ => 0) (fun _ => 0) 0#u64 (IB : U64).val ((IB : U64).val + 1 * 8192)
-        S2Q (s2entK r mt sl uw (fun _ => 0) (fun _ => 0)) witExtra SLU (witSu r wNow mt sl uw) ∧
-      UtArm bst (witSu r wNow mt sl uw) 53#u64 ∧
-      S1aPre bst AR1 (witSu r wNow mt sl uw) a (S1aCapArm bst fun s c => UtArm bst s c) := by
+        S2Q (s2entK r mt sl uw (fun _ => 0) (fun _ => 0)) witExtra SLU (witSuN mn mu r wNow mt sl uw) ∧
+      UtArm bst (witSuN mn mu r wNow mt sl uw) 53#u64 ∧
+      S1aPre bst AR1 (witSuN mn mu r wNow mt sl uw) a (S1aCapArm bst fun s c => UtArm bst s c) := by
   obtain ⟨uw0, U⟩ := utUw_ex
   obtain ⟨sl, -, hsl, -⟩ := witParams_ex
   obtain ⟨r, hr⟩ := wit_r_ex
-  obtain ⟨a, ha⟩ := wa_clock_ex (witSAc WitMsg.retype wNow 0#u64 sl uw0).machineState
+  obtain ⟨a, ha⟩ := wa_clock_ex (witSAc (WitMsg.retypeN mn mu) wNow 0#u64 sl uw0).machineState
   exact ⟨r, 0#u64, sl, uw0, a, U, ut_entryState _ _ _ _, ut_utArm U, ut_pre O hsl hr a ha U⟩
 
 end

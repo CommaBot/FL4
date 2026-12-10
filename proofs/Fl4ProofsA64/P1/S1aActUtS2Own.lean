@@ -11,7 +11,7 @@ the five pages of `w1Pt` (the VSpace root, the ASID pool and the three page tabl
 the `Pml4`, `AsidPool` and three `PageTable` caps naming them (`BootW1.fixC`, `tailC`).
 
 * **`w1H_page_other`**: a root-block page other than the TCB's is an `other 12` object of `w1H`;
-* **`ut_hown`**: at `witSu r wNow mt sl uw` (any message `c0`, here the Retype message) every `PtW w1Pt` word is `S1aRetypeWordOwner` (kernel tables `Kt = ∅`).
+* **`ut_hown`**: at `witSuN mn mu r wNow mt sl uw` (any message `c0`, here the Retype message) every `PtW w1Pt` word is `S1aRetypeWordOwner` (kernel tables `Kt = ∅`).
 
 No premise. New file only.
 -/
@@ -26,7 +26,7 @@ noncomputable section
 local notation "wa" => core.num.U64.wrapping_add
 local notation "H1" => w1H KB IB 1
 
-variable {r mt sl : U64} {uw : U64 → U64}
+variable {mn mu r mt sl : U64} {uw : U64 → U64}
 
 /-- **A root-block page other than the TCB's is an `other 12` object of `w1H`.** -/
 theorem w1H_page_other {j : Nat} (h1 : 64 ≤ j) (h2 : j < 104) (hne : RRb + 4096 * j ≠ RTb) :
@@ -39,11 +39,11 @@ theorem w1H_page_other {j : Nat} (h1 : 64 ≤ j) (h2 : j < 104) (hne : RRb + 409
 set_option maxHeartbeats 8000000 in
 /-- **Every table word of `w1Pt` is owned at the Retype state** (module docstring). -/
 theorem ut_hown :
-    ∀ b, PtW w1Pt b → S1aRetypeWordOwner bst (H1) (w1OS KB IB 1) ∅ (witSu r wNow mt sl uw) b := by
+    ∀ b, PtW w1Pt b → S1aRetypeWordOwner bst (H1) (w1OS KB IB 1) ∅ (witSuN mn mu r wNow mt sl uw) b := by
   rintro b ⟨p, hp, o, ho, h8, rfl⟩
   have key : ∀ (j i : Nat), p.val = RRb + 4096 * j → 64 ≤ j → j < 104 → RRb + 4096 * j ≠ RTb → i < 8192 →
       RngKeyA (capOf 1 i) → ptrA (capOf 1 i) = p →
-      S1aRetypeWordOwner bst (H1) (w1OS KB IB 1) ∅ (witSu r wNow mt sl uw) (wa p o) := by
+      S1aRetypeWordOwner bst (H1) (w1OS KB IB 1) ∅ (witSuN mn mu r wNow mt sl uw) (wa p o) := by
     intro j i hpj hj1 hj2 hne hi hkey hptr
     have hpe : p = bwv (RRb + 4096 * j) := UScalar.eq_of_val_eq (by rw [hpj, bwv_val (by omega)])
     have obj : (H1) p = some (.other 12) := by rw [hpe]; exact w1H_page_other hj1 hj2 hne
@@ -52,10 +52,10 @@ theorem ut_hown :
     · unfold InObj
       simp only [HKind.bits]
       omega
-    · rw [capS2_rs (c0 := WitMsg.retype) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) hi
+    · rw [capS2_rs (c0 := WitMsg.retypeN mn mu) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) hi
         (bwv_val (by omega))]
       exact hkey
-    · rw [capS2_rs (c0 := WitMsg.retype) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) hi
+    · rw [capS2_rs (c0 := WitMsg.retypeN mn mu) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) hi
         (bwv_val (by omega))]
       exact hptr
   rcases hp with h | h | h | h | h

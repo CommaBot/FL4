@@ -46,7 +46,7 @@ theorem ut_decode_keepW (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U
     ∀ b, UtKeepW r mt sl uw b → bL.mem q b = bL.mem (witSu r wNow mt sl uw) b := by
   set s : BS := witSu r wNow mt sl uw with hs
   obtain ⟨Pp, D0⟩ := ut_chainKU (r := r) (mt := mt) (sl := sl) (uw := uw) (fun _ => 0) (fun _ => 0) 0#u64
-  have X0 := ut_ktOut (r := r) (mt := mt) (sl := sl) (uw := uw)
+  have X0 := ut_ktOut (mn := 2#u64) (mu := 0#u64) (r := r) (mt := mt) (sl := sl) (uw := uw)
   have source : obj.Slot.cap bst (bwv (RRb + 32 * 53)) s = ok (.Untyped (bwv UTb) 20#u64 0#u64 false) :=
     (capA_eq _ _).trans (congrArg ok wit_capU)
   have F := untyped.decode.frame0 (ar := AR1) Wit2.ar1_total ut_decPreK ut_sysPlaceK D0.ch.sys source wit_frameMasksU
@@ -80,7 +80,7 @@ theorem ut_decode_keepW (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U
         rw [vUTn] at *
         simp only [show (20#u64 : U64).val = 20 from rfl] at *
         omega
-      · obtain ⟨-, w⟩ := restart_frame (s := s) (ut_sysPlaceK (r := r) (mt := mt) (sl := sl) (uw := uw)).os q0 e
+      · obtain ⟨-, w⟩ := restart_frame (s := s) (ut_sysPlaceK (mn := 2#u64) (mu := 0#u64) (r := r) (mt := mt) (sl := sl) (uw := uw)).os q0 e
         exact h5 (congrArg UScalar.val (h.trans (nodeAt_of_ksb w.1 _ _)))
       · exact h4 t ht' h
   have kS : bL.ksb s = KB := rfl

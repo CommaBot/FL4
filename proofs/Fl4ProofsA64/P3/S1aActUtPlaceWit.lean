@@ -48,7 +48,7 @@ theorem ut_retype_place (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U
   · rw [show q = witSu r wNow mt sl uw from same, null1000] at cap
     cases cap
   have fresh : H1' = HK := rt.heap1_fresh rfl rfl
-  have X := ut_ktOut (r := r) (mt := mt) (sl := sl) (uw := uw)
+  have X := ut_ktOut (mn := 2#u64) (mu := 0#u64) (r := r) (mt := mt) (sl := sl) (uw := uw)
   have v1000 : (bwv (RRb + 32 * 1000)).val = RRb + 32 * 1000 := bwv_val (by omega)
   have mem1000 : bwv (RRb + 32 * 1000) ∈ w1OS KB IB 1 := Or.inr ⟨1000, by norm_num, v1000⟩
   have vRR' : (bwv RRb).val = RRb := vRR
@@ -59,7 +59,7 @@ theorem ut_retype_place (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U
     omega
   obtain ⟨two, ep⟩ := rt.endpointOf rfl mem1000 offHole null1000 cap
   obtain ⟨Hr', Ac', D'⟩ := chain (Or.inl two) fresh
-  obtain ⟨_, _, _, D0⟩ := ut_chainK (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
+  obtain ⟨_, _, _, D0⟩ := ut_chainK (mn := 2#u64) (mu := 0#u64) (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
   have hsp : SlotPlaced HK (w1OS KB IB 1) := D0.ch.col.«case».slot
   exact ⟨q, a', H', _, hdec, ep, rt.slotTy_en (Or.inl two) fresh rfl hsp D'.ch.sys,
     rt.sysPlace_ep two fresh rfl hsp D'.ch.sys, Pp, _, Hr', Ac', hUb, D'⟩

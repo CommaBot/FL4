@@ -34,7 +34,7 @@ theorem ut_chainKU {r mt sl : U64} {uw : U64 → U64} (Re bits : U64 → Nat) (n
         (IB : U64).val ((IB : U64).val + 1 * 8192) (H1).scs S2Q (utTyK r mt sl uw Re bits) (witSu r wNow mt sl uw) := by
   obtain ⟨Pp, D1⟩ := ut_chainK1 (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
   have X := w1K_out (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) lay1
-  have X2 := ut_ktOut (r := r) (mt := mt) (sl := sl) (uw := uw)
+  have X2 := ut_ktOut (mn := 2#u64) (mu := 0#u64) (r := r) (mt := mt) (sl := sl) (uw := uw)
   have P := SysPlace.addKt X (w1_sysPlace0 (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) lay1 canon1.1
     canon1.2.1 canon1.2.2) ut_ktWin
   have sys := s2_sys (c0 := WitMsg.retype) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)
@@ -84,7 +84,7 @@ theorem ut_rtEndU (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 →
   obtain ⟨q, a', -, -, -, -, -, -, run, absent, -, null1000, ⟨badge, x, y, z, w, cap⟩, -, -⟩ :=
     ut_retype_closed O OU U hsl hr Re bits n a
   obtain ⟨_, D0⟩ := ut_chainKU (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
-  have X := ut_ktOut (r := r) (mt := mt) (sl := sl) (uw := uw)
+  have X := ut_ktOut (mn := 2#u64) (mu := 0#u64) (r := r) (mt := mt) (sl := sl) (uw := uw)
   have source : obj.Slot.cap bst (bwv (RRb + 32 * 53)) (witSu r wNow mt sl uw) =
       ok (.Untyped (bwv UTb) 20#u64 0#u64 false) := (capA_eq _ _).trans (congrArg ok wit_capU)
   have v1000 : (bwv (RRb + 32 * 1000)).val = RRb + 32 * 1000 := bwv_val (by omega)

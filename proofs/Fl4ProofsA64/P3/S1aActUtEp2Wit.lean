@@ -36,7 +36,7 @@ theorem ut_freshEp (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 �
   obtain ⟨q1, a1, -, -, -, -, -, -, run1, -, -, null1000, ⟨badge, x, y, z, w, cap⟩, -, -⟩ :=
     ut_retype_closed O OU U hsl hr (fun _ => 0) (fun _ => 0) 0#u64 a
   obtain rfl : q1 = q := (Prod.mk.inj (Prod.mk.inj (ok_inj_ff (run1.symm.trans run))).2).1
-  have X := ut_ktOut (r := r) (mt := mt) (sl := sl) (uw := uw)
+  have X := ut_ktOut (mn := 2#u64) (mu := 0#u64) (r := r) (mt := mt) (sl := sl) (uw := uw)
   have v1000 : (bwv (RRb + 32 * 1000)).val = RRb + 32 * 1000 := bwv_val (by omega)
   have mem1000 : bwv (RRb + 32 * 1000) ∈ w1OS KB IB 1 := Or.inr ⟨1000, by norm_num, v1000⟩
   have rootObj : HK (bwv RRb) = some (.other 18) := X.hg _ _ (w1H_cn vRR)

@@ -9,12 +9,12 @@ import Fl4ProofsA64.P1.S1aActCall
 /-!
 P1 (aarch64, Wave 34 slot 4): **the per-run facts of an Endpoint or Notification Retype through `handle_invocation`, over the grown heap**, for any state (not a witness).
 
-`E : S1aRtEnd … H … H' … q` is the bundle of a RAM Retype (`dev = false`) ending at `q`, `D` the chain at the start. `new_type` (the type the creation record holds) is 2 for `run` / `runX` / `snRun`, satisfies `UtNtOK` for `runG` / `runXG` (Wave 35: 2, or 3 from an Untyped in the kernel window), and is in `{2, 3}` for `tcbKeep` / `rvi`.
+`E : S1aRtEnd … H … H' … q` is the bundle of a RAM Retype (`dev = false`) ending at `q`, `D` the chain at the start. `new_type` (the type the creation record holds) is 2 for `run` / `runX` / `snRun`, is 2 for the wrappers; `runG` / `runXG` (Wave 36) do not take the type: they take the facts derived from it (`SysPlace` and `RunVcpuInv` over `H'`, `H.tcbs ⊆ H'.tcbs`, the zero `RUN_VCPU` word and, for `runXG`, the chain over `H'`), which `S1aActUtFam` dispatches over `RtFam`, and is in `{2, 3}` for `tcbKeep` / `rvi`.
 
 * **`S1aRtEnd.tcbKeep`**: every TCB keeps `RUN_VCPU`, and every TCB but the current one keeps `STATE` (from the creation record's write frames).
 * **`S1aRtEnd.rvi`**: [J] `RunVcpuInv` is carried from the start to the end of the decode, over `H'`.
 * **`syscall.decode_invocation.untyped_eq`**: the `Untyped` arm of `decode_invocation` is `untyped::decode` (so `S1aRtEnd.ofExec` applies to its run).
-* **`syscall.handle_invocation.untyped.runG`** / **`.runXG`** (Wave 35): `run` / `runX` for any shape that is not a first phase, `Call` included, and for `UtNtOK` (an Endpoint, or a Notification from an Untyped in the kernel window; [V?] the latter has no witness); `run` / `runX` are their `Send`-shape Endpoint cases.
+* **`syscall.handle_invocation.untyped.runG`** / **`.runXG`** (Wave 35): `run` / `runX` for any shape that is not a first phase, `Call` included, and for any creatable type whose derived facts are given (today an Endpoint, or a Notification from an Untyped in the kernel window; [V?] the latter has no witness); `run` / `runX` are their `Send`-shape Endpoint cases.
 * **`syscall.handle_invocation.untyped.run`** (`Send` shape, `is_call = false`): when the decode returned `Ok`, `handle_invocation` returns `Ok`, and `SysPlace` and [J] `RunVcpuInv` hold over `H'` at its end; **`.snRun`** is the same as `SnRun` over `H'`.
 * **`syscall.handle_invocation.untyped.runX`**: also the chain with the state block kept (`S1aKD`) over `H'`, `UserOK` over `H'`, in the shape `S1aActUtEpi`'s wrappers take (the exit sets existential, with a `Pin` of four equations saying they are those of `E`), and `SchedAct`; needs the decode-level `SchedAct` ([V?] `hsq`).
 * **`rtUserSet`**, **`S1aRtEnd.userOK`**: the user words off the new objects' window are user words over `H'`.
@@ -42,8 +42,7 @@ section
 variable {dev : Bool}
   (E : S1aRtEnd st H Cs OS Vc Ub U Ac0 s ia ie slot p sb fi dev extra H' OS1 Ac' s1 q lo hi aligned nt us dest off win)
   (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
-  (hnt : nt.val = 2 ∨ nt.val = 3)
-include E D hnt
+include E D
 
 /-- **A TCB's `RUN_VCPU` word is kept, and so is the `STATE` word of every TCB but the current one.** -/
 theorem S1aRtEnd.tcbWord {t k : U64} (ht : t ∈ H.tcbs) (hk : k.val = 3328 ∨ k.val = 3672)
@@ -83,9 +82,9 @@ theorem S1aRtEnd.tcbWord {t k : U64} (ht : t ∈ H.tcbs) (hk : k.val = 3328 ∨ 
       · exact notNode _ sq.cur _ (by simp) h
   have second : L.mem q (wa t k) = L.mem s1 (wa t k) := by
     refine U.E.fr.mem_eq al ?_
-    rintro (h | ⟨wk, -, -⟩ | h | ⟨t', ht', h⟩)
+    rintro (h | ⟨wk, low, high⟩ | h | ⟨t', ht', h⟩)
     · exact notCap h
-    · unfold WKA at wk
+    · have w := U.wh wk
       omega
     · rw [show nwA st s1 = L.nodeAt s 0#u64 layout.node.DEBUG_TCBS from nodeAt_of_ksb U.w1.1 _ _] at h
       exact notNode _ D.ch.hc0 _ (by rw [debug_val]; omega) h
@@ -94,18 +93,18 @@ theorem S1aRtEnd.tcbWord {t k : U64} (ht : t ∈ H.tcbs) (hk : k.val = 3328 ∨ 
 
 theorem S1aRtEnd.tcbKeep : ∀ t ∈ H.tcbs, L.mem q (runVcpuA t) = L.mem s (runVcpuA t) ∧
     (t ≠ L.curW s → L.mem q (stA t) = L.mem s (stA t)) := fun t ht => by
-  refine ⟨E.tcbWord D hnt ht (k := 3672#u64) (Or.inr rfl) (fun h => by simp at h), fun ne => ?_⟩
+  refine ⟨E.tcbWord D ht (k := 3672#u64) (Or.inr rfl) (fun h => by simp at h), fun ne => ?_⟩
   rw [stA_eq]
-  exact E.tcbWord D hnt ht (k := 3328#u64) (Or.inl rfl) (fun _ => ne)
+  exact E.tcbWord D ht (k := 3328#u64) (Or.inl rfl) (fun _ => ne)
 
-/-- **[J] `RunVcpuInv` is carried to the end of the decode, over the grown heap.** -/
-theorem S1aRtEnd.rvi (hRV : RunVcpuInv st H.tcbs s) : RunVcpuInv st H'.tcbs q := by
+/-- **[J] `RunVcpuInv` is carried to the end of the decode, over the grown heap** (an Endpoint or a Notification: `tcbs_en`). -/
+theorem S1aRtEnd.rvi (hnt : nt.val = 2 ∨ nt.val = 3) (hRV : RunVcpuInv st H.tcbs s) : RunVcpuInv st H'.tcbs q := by
   have eT := E.rt.tcbs_en hnt rfl
   have cur : L.curW s ∈ H.tcbs := D.ch.blk.1.choose_spec.choose_spec.curT
   have curZero := hRV.zero cur E.rt.pre.nvm
   intro t ht running
   rw [eT] at ht
-  have keep := E.tcbKeep D hnt t ht
+  have keep := E.tcbKeep D t ht
   rw [keep.1] at running
   have other : t ≠ L.curW s := fun e => running (e ▸ curZero)
   rw [keep.2 other]
@@ -128,7 +127,10 @@ theorem syscall.handle_invocation.untyped.runG {a a' : A} {cptr buf length : U64
     (E : S1aRtEnd st H Cs OS Vc Ub U Ac0 s ia ie r1.slot p sb fi false extra H' OS1 Ac' s1 q lo hi aligned nt us dest
       off win)
     (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
-    (hnt : UtNtOK nt p sb) (hRV : RunVcpuInv st H.tcbs s)
+    (hRV : RunVcpuInv st H.tcbs s)
+    (hP1 : SysPlace st H' Cs H'.frame H'.replies H'.ntfns (s1aRtSlots OS1 false nt us aligned win) q extra r1.slot)
+    (hRVq : RunVcpuInv st H'.tcbs q) (hsub : H.tcbs ⊆ H'.tcbs)
+    (hzero : L.mem q (runVcpuA (L.curW s)) = 0#u64)
     (hlk : cspace.lookup_slot st s (L.curW s) cptr = ok (core.result.Result.Ok r1))
     (hcap : obj.Slot.cap st r1.slot s = ok (.Untyped p sb fi false))
     (hinfo : msg.msg_info st s (L.curW s) = ok info)
@@ -141,13 +143,10 @@ theorem syscall.handle_invocation.untyped.runG {a a' : A} {cptr buf length : U64
     syscall.handle_invocation st ar s a call blk don false cptr ⦃ r s2 _ => r = core.result.Result.Ok () ∧
       SysPlace st H' Cs H'.frame H'.replies H'.ntfns (s1aRtSlots OS1 false nt us aligned win) s2 extra r1.slot ∧
       RunVcpuInv st H'.tcbs s2 ⦄ := by
-  have P1 := E.rt.sysPlace_nt hnt rfl rfl D.ch.col.«case».slot E.sys
-  have hRVq := E.rvi D hnt.en hRV
-  have eT := E.rt.tcbs_en hnt.en rfl
+  have P1 := hP1
   have cur : L.curW s ∈ H.tcbs := D.ch.blk.1.choose_spec.choose_spec.curT
-  have hct : L.curW s ∈ H'.tcbs := by rw [eT]; exact cur
-  have zero : L.mem q (runVcpuA (L.curW s)) = 0#u64 :=
-    (E.tcbKeep D hnt.en _ cur).1.trans (hRV.zero cur E.rt.pre.nvm)
+  have hct : L.curW s ∈ H'.tcbs := hsub cur
+  have zero : L.mem q (runVcpuA (L.curW s)) = 0#u64 := hzero
   unfold syscall.handle_invocation
   rw [cur_thread_ok, bind_ok, hinfo, bind_ok, hlk, bind_ok]
   dsimp only
@@ -197,7 +196,12 @@ theorem syscall.handle_invocation.untyped.run {a a' : A} {cptr buf length : U64}
     syscall.handle_invocation st ar s a false blk false false cptr ⦃ r s2 _ => r = core.result.Result.Ok () ∧
       SysPlace st H' Cs H'.frame H'.replies H'.ntfns (s1aRtSlots OS1 false nt us aligned win) s2 extra r1.slot ∧
       RunVcpuInv st H'.tcbs s2 ⦄ :=
-  syscall.handle_invocation.untyped.runG E D (Or.inl two) hRV hlk hcap hinfo hbuf hex hlen run
+  syscall.handle_invocation.untyped.runG E D hRV
+    (E.rt.sysPlace_nt (Or.inl two) rfl rfl D.ch.col.«case».slot E.sys) (E.rvi D (Or.inl two) hRV)
+    (fun t ht => by rw [E.rt.tcbs_en (Or.inl two) rfl]; exact ht)
+    ((E.tcbKeep D _ D.ch.blk.1.choose_spec.choose_spec.curT).1.trans
+      (hRV.zero D.ch.blk.1.choose_spec.choose_spec.curT E.rt.pre.nvm))
+    hlk hcap hinfo hbuf hex hlen run
 
 /-- **The new objects' window is no longer user memory.** -/
 def rtUserSet (U0 : Set U64) (aligned nt us win : U64) : Set U64 :=
@@ -230,7 +234,12 @@ theorem syscall.handle_invocation.untyped.runXG (hA : P0.ArchTotal ar) (KT : KTa
     (E : S1aRtEnd st H Cs OS Vc Ub U Ac0 s ia ie r1.slot p sb fi false extra H' OS1 Ac' s1 q lo hi aligned nt us dest
       off win)
     (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
-    (hnt : UtNtOK nt p sb) (hRV : RunVcpuInv st H.tcbs s)
+    (hRV : RunVcpuInv st H.tcbs s)
+    (hP1 : SysPlace st H' Cs H'.frame H'.replies H'.ntfns (s1aRtSlots OS1 false nt us aligned win) q extra r1.slot)
+    (hRVq : RunVcpuInv st H'.tcbs q) (hsub : H.tcbs ⊆ H'.tcbs)
+    (hzero : L.mem q (runVcpuA (L.curW s)) = 0#u64)
+    (C : S1aChainD st ar H' Cs (s1aRtSlots OS1 false nt us aligned win) Vc Uq Ub Pt Pp Tb
+      (HvRt st (s1aRtSlots OS1 false nt us aligned win) q) Te Kt Lv Re bits KLv n ia ie Ac' K Ty q)
     (hlk : cspace.lookup_slot st s (L.curW s) cptr = ok (core.result.Result.Ok r1))
     (hcap : obj.Slot.cap st r1.slot s = ok (.Untyped p sb fi false))
     (hinfo : msg.msg_info st s (L.curW s) = ok info)
@@ -240,8 +249,6 @@ theorem syscall.handle_invocation.untyped.runXG (hA : P0.ArchTotal ar) (KT : KTa
       if buf = 0#u64 then ok msg.N_MSG_REGISTERS else ok info.length else ok info.length) = ok length)
     (run : syscall.decode_invocation st ar s a info.label length r1.slot (.Untyped p sb fi false) blk call don false
       buf extra = ok (core.result.Result.Ok (), q, a'))
-    (masks : A64FrameMasks st s)
-    (hfresh : cdt.ensure_no_children st s r1.slot = ok (.Ok ()) → fi = 0#u64)
     (hsq : SchedAct st q) (hU : UserOK st H.tcbs Cs H.omega H U s) :
     syscall.handle_invocation st ar s a call blk don false cptr ⦃ r s2 a2 =>
       (∃ (H2 : Heap) (OS2 Hr2 Ac2 U2 : Set U64),
@@ -257,13 +264,9 @@ theorem syscall.handle_invocation.untyped.runXG (hA : P0.ArchTotal ar) (KT : KTa
               SysPlace st H2 Cs H2.frame H2.replies H2.ntfns OS2 s2' extra r1.slot ∧ RunVcpuInv st H2.tcbs s2' ⦄ ⦄) ∧
         syscall.after_invocation st ar s2 a2 r ⦃ _ s3 _ => RunVcpuInv st H2.tcbs s3 ⦄) ∧
       r = core.result.Result.Ok () ∧ SchedAct st s2 ∧ L.curW s ∈ H'.tcbs ⦄ := by
-  have base := syscall.handle_invocation.untyped.runG E D hnt hRV hlk hcap hinfo hbuf hex hlen run
-  have run' : untyped.decode st ar s a info.label length r1.slot (.Untyped p sb fi false) buf extra =
-      ok (core.result.Result.Ok (), q, a') :=
-    (syscall.decode_invocation.untyped_eq s a info.label length blk call don false buf false).symm.trans run
-  have C := E.chainD hA KT D masks D.ch.col.«case».slot (fun _ => hfresh) run' hnt.en
+  have base := syscall.handle_invocation.untyped.runG E D hRV hP1 hRVq hsub hzero hlk hcap hinfo hbuf hex hlen run
   have cur : L.curW s ∈ H.tcbs := D.ch.blk.1.choose_spec.choose_spec.curT
-  have hct : L.curW s ∈ H'.tcbs := by rw [E.rt.tcbs_en hnt.en rfl]; exact cur
+  have hct : L.curW s ∈ H'.tcbs := hsub cur
   have chain : syscall.handle_invocation st ar s a call blk don false cptr ⦃ _ s2 _ =>
       S1aKD st ar H' Cs (s1aRtSlots OS1 false nt us aligned win) Vc Uq Ub Pt Pp Tb
         (HvRt st (s1aRtSlots OS1 false nt us aligned win) q) Te Kt Lv Re bits KLv n ia ie Ac' K Ty s s2 ∧
@@ -338,7 +341,15 @@ theorem syscall.handle_invocation.untyped.runX (hA : P0.ArchTotal ar) (KT : KTab
               SysPlace st H2 Cs H2.frame H2.replies H2.ntfns OS2 s2' extra r1.slot ∧ RunVcpuInv st H2.tcbs s2' ⦄ ⦄) ∧
         syscall.after_invocation st ar s2 a2 r ⦃ _ s3 _ => RunVcpuInv st H2.tcbs s3 ⦄) ∧
       r = core.result.Result.Ok () ∧ SchedAct st s2 ∧ L.curW s ∈ H'.tcbs ⦄ :=
-  syscall.handle_invocation.untyped.runXG hA KT E D (Or.inl two) hRV hlk hcap hinfo hbuf hex hlen run masks hfresh hsq hU
+  syscall.handle_invocation.untyped.runXG hA KT E D hRV
+    (E.rt.sysPlace_nt (Or.inl two) rfl rfl D.ch.col.«case».slot E.sys) (E.rvi D (Or.inl two) hRV)
+    (fun t ht => by rw [E.rt.tcbs_en (Or.inl two) rfl]; exact ht)
+    ((E.tcbKeep D _ D.ch.blk.1.choose_spec.choose_spec.curT).1.trans
+      (hRV.zero D.ch.blk.1.choose_spec.choose_spec.curT E.rt.pre.nvm))
+    (E.chainD hA KT D masks D.ch.col.«case».slot (fun _ => hfresh)
+      ((syscall.decode_invocation.untyped_eq s a info.label length blk false false false buf false).symm.trans run)
+      (Or.inl two))
+    hlk hcap hinfo hbuf hex hlen run hsq hU
 
 /-- **`SnRun` over the grown heap** (the shape of the `Send` arms' run hook). -/
 theorem syscall.handle_invocation.untyped.snRun {a a' : A} {cptr buf length : U64} {blk : Bool}

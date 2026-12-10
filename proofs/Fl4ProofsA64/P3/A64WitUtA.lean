@@ -10,7 +10,7 @@ state-level fields of the arm are satisfiable:
 * `wit_ut_prems`: `n = numNodes ≤ numNodes`, `numNodes = 1`, `hCs`, `hIpa` (`S2IpaE`), `hchunk`, and `hS`; `hPost` is
   vacuous (`fi = 0`).
 
-Not instantiated here (post-Stage-4 backlog, needs its own `witSu` world with an UntypedRetype message): the message-dependent
+Not instantiated here (post-Stage-4 backlog, needs its own `witSuN mn mu` world with an UntypedRetype message): the message-dependent
 fields (`hlbl`, `hargs`, `hex`, `hdecS`, `hpin`).
 
 `wit_utChunk_prems` does the same for the chunk-loop arms' platform premises. Not instantiated for them: a used untyped

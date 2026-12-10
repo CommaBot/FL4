@@ -107,7 +107,7 @@ theorem ut_rtEnd_heap (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64
   have root' := (E.rt.capKeep rtMem (by rw [root0]; simp) notSrc).2.trans root0
   have v1000 : (bwv (RRb + 32 * 1000)).val = RRb + 32 * 1000 := bwv_val (by omega)
   have mem1000 : bwv (RRb + 32 * 1000) ∈ w1OS KB IB 1 := Or.inr ⟨1000, by norm_num, v1000⟩
-  have X := ut_ktOut (r := r) (mt := mt) (sl := sl) (uw := uw)
+  have X := ut_ktOut (mn := 2#u64) (mu := 0#u64) (r := r) (mt := mt) (sl := sl) (uw := uw)
   have rootObj : HK (bwv RRb) = some (.other 18) := X.hg _ _ (w1H_cn vRR)
   have offHole : (bwv (RRb + 32 * 1000)).val + 32 ≤ lo ∨ hi ≤ (bwv (RRb + 32 * 1000)).val := by
     have h := E.rt.creation.hole _ _ rootObj
