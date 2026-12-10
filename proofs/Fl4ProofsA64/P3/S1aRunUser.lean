@@ -104,7 +104,7 @@ theorem RunCtx.usrBuf {T : Set U64} {c sc cn ib : U64} {s : S} (R : RunCtx st T 
 /-- **`RunCtx` survives the saved-register writes** (`RunCtx` names no saved register). -/
 theorem RunCtx.usrReg {T : Set U64} {c sc cn ib : U64} {s : S} (R : RunCtx st T c sc cn ib s) (hTP : TcbPlaced T)
     {rl : List (U64 × U64)} (hr : ∀ p ∈ rl, p.1.val < 37) : RunCtx st T c sc cn ib (usrReg st c s rl) :=
-  R.userRegs hTP ((usrReg_writes R.taddr hr s).mono fun b ⟨p, hp, e⟩ => ⟨c, R.inT, p.1, hr p hp, e⟩)
+  R.userRegs hTP ((usrReg_writes R.taddr hr s).mono fun b ⟨p, hp, e⟩ => ⟨c, R.inT, p.1, hr p hp, e⟩)  -- audit:anon-ok existential witness of `UserRegs`
 
 /-- A word off the written registers is unchanged (aligned). -/
 theorem usrReg_mem_out {c : U64} (hc : TcbAddr c) {rl : List (U64 × U64)} (hr : ∀ p ∈ rl, p.1.val < 37) (s : S) {b : U64}
