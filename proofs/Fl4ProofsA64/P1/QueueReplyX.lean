@@ -514,7 +514,7 @@ theorem ipc.do_reply_transfer.bxiP {A : Type _} {ar : machine.Arch A} (hA : P0.A
     (userOK : ∀ (Ac : Set U64) (s : S), BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s → UserOK st T Cs Ω H U s)
     (rvAt : ∀ (Ac : Set U64) (s : S), XG st T Cs Ω H Sg Scs Z P3Ok s → BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s →
       RunVcpuInv st T s)  -- a64: [J] `RunVcpuInv` at `XG` states (`P3Place.rvAt`)
-    (P : S → Prop)
+    (i0 : U64) (P : S → Prop)
     -- hook: the reply object's removal (`reply_remove`) keeps `P`
     (hRR : ∀ (s : S) (a : A) (r i : U64), BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s → r ∈ Rp → i ∈ T →
       L.mem s (rTcbA r) = i → L.mem s (stA i) = sched.TS_BLOCKED_ON_REPLY → RunVcpuInv st T s → P s →
@@ -540,10 +540,10 @@ theorem ipc.do_reply_transfer.bxiP {A : Type _} {ar : machine.Arch A} (hA : P0.A
       P (L.wr s (faultA i) fl4_abi.consts.fault.NullFault))
     -- hook: the scheduling tail (`reply_tail`) keeps `P`
     (hTL : ∀ (s : S) (a : A) (i ft : U64), BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s → RTail st T Ac s i →
-      UserOK st T Cs Ω H U s → XG st T Cs Ω H Sg Scs Z P3Ok s → P s →
+      UserOK st T Cs Ω H U s → XG st T Cs Ω H Sg Scs Z P3Ok s → i = i0 → P s →
       Pres P Prod.fst (replyTailProg ar st s a i ft))
     (s : S) (a : A) (ct r : U64) (grant : Bool) (h : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hr : r ∈ Rp)
-    (hct : ct ∈ T) (hG : XG st T Cs Ω H Sg Scs Z P3Ok s) (hP0 : P s) :
+    (hct : ct ∈ T) (hG : XG st T Cs Ω H Sg Scs Z P3Ok s) (hi0 : i0 = L.mem s (rTcbA r)) (hP0 : P s) :
     ipc.do_reply_transfer st ar s a ct r grant ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ P s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have hT := h.1.choose_spec.choose_spec.tcbs
@@ -661,7 +661,7 @@ theorem ipc.do_reply_transfer.bxiP {A : Type _} {ar : machine.Arch A} (hA : P0.A
         exact (WP.spec_ok _).2 ⟨h7.1, h7.2, hG6.foot (f7.mono (Set.empty_subset _)), hP7⟩
   rintro ⟨s6, a6⟩ ⟨h6, r6, g6, hP6⟩
   try simp only [WP.uncurry'_pair]
-  exact WP.spec_mono (hTL s6 a6 i ft h6 r6 (userOK Ac s6 h6) g6 hP6 _
+  exact WP.spec_mono (hTL s6 a6 i ft h6 r6 (userOK Ac s6 h6) g6 (ei.trans hi0.symm) hP6 _
     (reply_tail hA E tmoAny rvAt h6 r6 (userOK Ac s6 h6) g6)) fun _ hh => hh
 
 /-- **`do_reply_transfer`** (seL4 `doReplyTransfer`) keeps the invariants. -/
@@ -675,11 +675,11 @@ theorem ipc.do_reply_transfer.bxi {A : Type _} {ar : machine.Arch A} (hA : P0.Ar
     (s : S) (a : A) (ct r : U64) (grant : Bool) (h : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hr : r ∈ Rp)
     (hct : ct ∈ T) (hG : XG st T Cs Ω H Sg Scs Z P3Ok s) :
     ipc.do_reply_transfer st ar s a ct r grant ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ⦄ :=
-  WP.spec_mono (ipc.do_reply_transfer.bxiP hA E tmoAny userOK rvAt (fun _ => True)
+  WP.spec_mono (ipc.do_reply_transfer.bxiP hA E tmoAny userOK rvAt (L.mem s (rTcbA r)) (fun _ => True)
     (fun _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _)
     (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ _ => Pres.triv _ _)
     (fun _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ => trivial)
-    (fun _ _ _ _ _ _ _ _ _ => Pres.triv _ _) s a ct r grant h hr hct hG trivial) fun _ hh => hh.1
+    (fun _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _) s a ct r grant h hr hct hG rfl trivial) fun _ hh => hh.1
 
 
 /-- **InvGaps' `reply`, discharged**, from the timeout-handler typing of any

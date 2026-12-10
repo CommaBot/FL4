@@ -3442,7 +3442,7 @@ def XferOK (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machin
 hook says that one sub-step keeps `P` from the facts the proof holds there; `P := fun _ => True` gives `.ipc`. -/
 theorem endpoint.receive_from_sender.ipcP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
     {U : Set U64} {G : S → Prop} (hxf : XferOK st ar T Cs Ω H Sg Rp Scs Nt Z U G)
-    (P : S → Prop)
+    (t0 : U64) (P : S → Prop)
     -- hook: `ep_dequeue` of the head sender keeps `P`
     (hDQ : ∀ (s : S) (e hd : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64),
       SchedQueuesInv st T Cs Ω H s Q R → hd ∈ T → H e = some .ep → hd = (L.epQ s e).head →
@@ -3469,7 +3469,7 @@ theorem endpoint.receive_from_sender.ipcP {A : Type _} {ar : machine.Arch A} (hA
     -- hook: `possible_switch_to` of the sender keeps `P`
     (hPS : ∀ (s : S) (t : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64),
       SchedQueuesInv st T Cs Ω H s Q R → BoundInv st T Ac s → SgOK st Ω Sg s → t ∈ T →
-      Runnable (L.mem s (stA t)) → (L.mem s (scA t) ≠ 0#u64 → L.mem s (scA t) ∈ Ac) → P s →
+      Runnable (L.mem s (stA t)) → (L.mem s (scA t) ≠ 0#u64 → L.mem s (scA t) ∈ Ac) → t = t0 → P s →
       Pres P id (sched.possible_switch_to st s t))
     (s : S) (a : A)
     (thread e reply : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64)
@@ -3480,7 +3480,7 @@ theorem endpoint.receive_from_sender.ipcP {A : Type _} {ar : machine.Arch A} (hA
     (hc : CanBlock st T Ac s thread)
     (hH : H e = some .ep) (hst : L.epState s e ≠ 0#u64 ∧ L.epState s e ≠ 2#u64)
     (hr : reply ≠ 0#u64 → reply ∈ Rp ∧ (L.mem s (rTcbA reply) = 0#u64 ∨ L.mem s (rTcbA reply) = thread))
-    (hRV : RunVcpuInv st T s) (hvm : L.mem s (stA thread) ≠ sched.TS_RUNNING_VM) (hP0 : P s) :
+    (hRV : RunVcpuInv st T s) (hvm : L.mem s (stA thread) ≠ sched.TS_RUNNING_VM) (ht0 : t0 = (L.epQ s e).head) (hP0 : P s) :
     endpoint.receive_from_sender st ar s a thread e reply ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ P s' ⦄ := by
   have hT := h.tcbs
   have ht := hc.mem
@@ -3586,7 +3586,7 @@ theorem endpoint.receive_from_sender.ipcP {A : Type _} {ar : machine.Arch A} (hA
     obtain ⟨h4, hB4, hX4, hS4, hSg4, e4, k4⟩ := hh
     have h4' := h4.congrX empty_congr'
     refine WP.spec_bind (hPS s4 hd Q R h4' hB4 hSg4 hdT (by rw [e4]; exact runnable_running)
-      (fun h0 => by rw [k4.scf hdT] at h0 ⊢; exact hdA h0) hP4 _
+      (fun h0 => by rw [k4.scf hdT] at h0 ⊢; exact hdA h0) ht0.symm hP4 _
       (sched.possible_switch_to.sch s4 hd Q R h4' hB4 hSg4 hdT (by rw [e4]; exact runnable_running)
       (fun h0 => by rw [k4.scf hdT] at h0 ⊢; exact hdA h0)))
       fun s5 ⟨hh, hP5⟩ => ?_
@@ -3615,10 +3615,10 @@ theorem endpoint.receive_from_sender.ipc {A : Type _} {ar : machine.Arch A} (hA 
     (hr : reply ≠ 0#u64 → reply ∈ Rp ∧ (L.mem s (rTcbA reply) = 0#u64 ∨ L.mem s (rTcbA reply) = thread))
     (hRV : RunVcpuInv st T s) (hvm : L.mem s (stA thread) ≠ sched.TS_RUNNING_VM) :
     endpoint.receive_from_sender st ar s a thread e reply ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ⦄ :=
-  WP.spec_mono (endpoint.receive_from_sender.ipcP hA hxf (fun _ => True)
+  WP.spec_mono (endpoint.receive_from_sender.ipcP hA hxf (L.epQ s e).head (fun _ => True)
     (fun _ _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _)
-    (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _)
-    s a thread e reply Q R hG h hB hX hS hSg hU hc hH hst hr hRV hvm trivial) fun _ hh => hh.1
+    (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _)
+    s a thread e reply Q R hG h hB hX hS hSg hU hc hH hst hr hRV hvm rfl trivial) fun _ hh => hh.1
 
 /-! ## `send_ipc` -/
 
