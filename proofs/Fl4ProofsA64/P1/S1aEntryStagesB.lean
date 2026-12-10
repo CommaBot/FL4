@@ -179,7 +179,7 @@ theorem syscall.handle_recv.chain (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Arr
       (fun k hk => by rw [hH] at hk; cases hk; exact hn) hr hRV hvm) fun r hh => fin hh
   have RS : ∀ p, p ∈ H.ntfns → H p = some .ntfn → (∃ x ∈ OS, NamesA (capA st s x) p .ntfn) →
       notification.receive_signal st ar s a (L.curW s) p blk ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ⦄ :=
-    fun p hn hH hx => WP.spec_mono (receive_signal.sw hA a _ p blk I hc0 hks W hc hrun hn hH (h3 p hn)
+    fun p hn hH hx => WP.spec_mono (receive_signal.sw hA a _ p blk I hc0 hks W hc hrun hn hH
       (hRV.zero ht hvm) (fun k hk _ => by rw [hH] at hk; cases hk; exact hx)) fun r hh => fin hh.1
   have hlk := cspace.lookup_cap.os (s := s) Pz.ty hcO
   unfold syscall.handle_recv

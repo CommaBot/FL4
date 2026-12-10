@@ -58,7 +58,7 @@ theorem ntfn_take.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal
       let s2 ← obj.Ntfn.set_state st n s1 obj.NTFN_IDLE
       notification.maybe_donate_sched_context st ar s2 a t n >>= k) ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧
         SchedAct st s' ⦄ := by
-  exact ntfn_take.P hA s a n t Q R h hB hX hS hSg ht htq htr hta' hti hn hnΩ hns hdA hrv hact k _
+  exact ntfn_take.P hA s a n t Q R h hB hX hS hSg ht htq htr hta' hti hn hnΩ hns hdA hrv (by rw [hact]; decide) k _
     fun s3 a1 hok hs3 _ => hk s3 a1 hok (hs3 hs)
 
 /-- **`complete_signal` keeps `SchedAct`** (with the `BlkOK` invariants): `complete_signal.ipc`'s walk with the `SchedAct`
@@ -110,18 +110,18 @@ theorem notification.ntfn_append.schedAct {X : Set U64} {Q : U64 → U64 → Lis
   · exact ht
   · exact hq.mem y hy
 
-/-- **`receive_signal` keeps `SchedAct`** (with the `BlkOK` invariants), on a notification of `Nt` that is not in the state 3:
+/-- **`receive_signal` keeps `SchedAct`** (with the `BlkOK` invariants), on a notification of `Nt`:
 `receive_signal.P` over the `SchedAct` hooks. -/
 theorem notification.receive_signal.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
     (s : S) (a : A) (t n : U64) (blocking : Bool) (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
     (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s) (hc : CanBlock st T Ac s t)
-    (hnN : n ∈ Nt) (hn : H n = some .ntfn) (h3 : L.epState s n ≠ 3#u64)
+    (hnN : n ∈ Nt) (hn : H n = some .ntfn)
     (hrv : L.mem s (runVcpuA t) = 0#u64) (hs : SchedAct st s) :
     notification.receive_signal st ar s a t n blocking ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧
       SchedAct st s' ⦄ := by
   have ht := hc.mem
-  exact notification.receive_signal.P hA s a t n blocking Q R h hB hX hS hSg hc hnN hn h3 hrv (SchedAct st) hs
+  exact notification.receive_signal.P hA s a t n blocking Q R h hB hX hS hSg hc hnN hn hrv (SchedAct st) hs
     (fun _ => fun _ hq => WP.spec_and hq (ntfnHead.schedAct s t n h ht hs))
     (fun s3 xs hp3 h3' hE hq hn' => fun _ hq' =>
       WP.spec_and hq' (notification.ntfn_append.schedAct s3 n t xs h3' hn hE hq ht hn' hp3))
@@ -206,7 +206,7 @@ theorem syscall.handle_recv.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0
         exact h.2
   have RS : ∀ n, n ∈ Nt → H n = some .ntfn → notification.receive_signal st ar s a (L.curW s) n blk ⦃ s' _ =>
       SchedAct st s' ⦄ := fun n hn hH =>
-    WP.spec_mono (notification.receive_signal.schedAct hA s a _ n blk Q R h0 hB hX hS hSg hc hn hH (h3 n hn)
+    WP.spec_mono (notification.receive_signal.schedAct hA s a _ n blk Q R h0 hB hX hS hSg hc hn hH
       (hRV.zero hc.mem hvm) hs) fun r h => by
         obtain ⟨s', a'⟩ := r
         simp only [WP.uncurry'_pair] at h ⊢

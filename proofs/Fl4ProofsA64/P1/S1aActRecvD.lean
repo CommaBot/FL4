@@ -158,7 +158,7 @@ theorem RecvPre.sw {s s2 : S} {a : A} {t : U64} {rc : capability.Cap} (D : CD Ub
 theorem syscall.handle_recv.sndr (hA : P0.ArchTotal ar) {s : S} (a : A) (blk rep : Bool) (D : CD Ub s)
     (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (hU : UserOK st H.tcbs Cs H.omega H U s)
     (hs : SchedAct st s) (hc : CanBlock st H.tcbs Ac s (L.curW s)) (hrun : L.mem s (stA (L.curW s)) ≠ sched.TS_INACTIVE)
-    (h3 : ∀ n ∈ H.ntfns, L.epState s n ≠ 3#u64) (hRV : RunVcpuInv st H.tcbs s)
+    (hRV : RunVcpuInv st H.tcbs s)
     (hvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hRS : RecvA st s) :
     syscall.handle_recv st ar s a blk rep ⦃ s' _ => SchedAct st s' ∧ RunVcpuInv st H.tcbs s' ⦄ := by
   have hcO : L.curW s ∈ OS := by
@@ -179,8 +179,8 @@ theorem syscall.handle_recv.sndr (hA : P0.ArchTotal ar) {s : S} (a : A) (blk rep
       exact ⟨y, hy, by rw [ey]; exact names_ep⟩)
     (fun c rc e hptr hH hn hcap => ?_)
     (fun n hn hH => WP.spec_mono (WP.spec_and
-      (notification.receive_signal.schedAct hA s a _ n blk Q R q hB hX hS hSg hc hn hH (h3 n hn) r0.2 hs)
-      (notification.receive_signal.rvi hA s a _ n blk Q R q hB hX hS hSg hc hn hH (h3 n hn) r0)) fun r x => by
+      (notification.receive_signal.schedAct hA s a _ n blk Q R q hB hX hS hSg hc hn hH r0.2 hs)
+      (notification.receive_signal.rvi hA s a _ n blk Q R q hB hX hS hSg hc hn hH r0)) fun r x => by
         obtain ⟨s', a'⟩ := r
         simp only [WP.uncurry'_pair] at x ⊢
         exact ⟨x.1.2, x.2.1⟩)
@@ -244,11 +244,11 @@ theorem syscall.syscall.recv.entCS (hA : P0.ArchTotal ar) {s : S} (a : A) {numbe
       obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
         obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
           sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
-            (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧ RecvA st s2 ⦄ ⦄ ⦄ ⦄) :
+            RecvA st s2 ⦄ ⦄ ⦄ ⦄) :
     syscall.syscall st ar s a number false ⦃ _ s' _ =>
       S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H.tcbs s' ⦄ :=
-  syscall.syscall.recv.entP hA a hnum D Pz hU hC ni nvm hRV (Arm := fun s2 _ => RecvA st s2)
-    (fun {_ _ a2} D2 Pz2 hU2 hs2 hc hrun h3 hRV2 hvm hRS =>
-      syscall.handle_recv.sndr hA a2 blk rep D2 Pz2 hU2 hs2 hc hrun h3 hRV2 hvm hRS) hpre
+  syscall.syscall.recv.entPA hA a hnum D Pz hU hC ni nvm hRV (Arm := fun s2 _ => RecvA st s2)
+    (fun {_ _ a2} D2 Pz2 hU2 hs2 hc hrun hRV2 hvm hRS =>
+      syscall.handle_recv.sndr hA a2 blk rep D2 Pz2 hU2 hs2 hc hrun hRV2 hvm hRS) hpre
 
 end Fl4ProofsA64.P1.W7.R.ST

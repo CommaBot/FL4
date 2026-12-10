@@ -231,8 +231,9 @@ variable {U : Set U64}
 
 /-- **`reply_tail` keeps `PC`** (`PC st i` = `SchedAct` and the replied-to thread `i` is not current at the resume action): the
 `possible_switch_to` and `postpone` arms are proved here (`PC.possible_switch_to`; `sched.postpone.all` and `.schedAct`, the thread `i`
-not being current at the resume action). **[S] `hTO`**: the timeout fault (`handle_timeout` goes through `send_fault_ipc`, whose sender `i`
-is not current) keeps `PC`; W28. -/
+not being current at the resume action). **`hTO`** (discharged below in `ipc.do_reply_transfer.schedAct'` by
+`RTail.timeoutPC`): the timeout fault (`handle_timeout` goes through `send_fault_ipc`, whose sender `i`
+is not current) keeps `PC`. -/
 theorem replyTailProg.pc {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {s3 : S} {a2 : A} {i ft : U64}
     (h : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s3) (r : RTail st T Ac s3 i) (hP : PC st i s3)
     (hTO : ∀ badge : U64, faults.handle_timeout st ar s3 a2 i (error.Fault.Timeout badge) ⦃ r' => PC st i r'.1 ⦄) :

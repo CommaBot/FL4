@@ -287,7 +287,7 @@ theorem vcpu.check.rq (hA : P0.ArchTotal ar) {s x : S} {ct vc : U64} (h : C0 s x
       refine WP.spec_bind (obj.Ntfn.set_state.val x n _) fun s1 e1 => ?_
       subst e1
       obtain ⟨h2, hB2, hX2, hS2, hSg2, f2, -, -, -, -⟩ :=
-        ntfn_idle_all hq hB hX hS hSg hnH (by rw [hact, ntfn_active_val])
+        ntfn_idle_all hq hB hX hS hSg hnH (by rw [hact, ntfn_active_val]; decide)
       have hout : OutsideObjs st H.tcbs Cs x (epTSA n) := by
         refine ⟨a2, fun t ht => ?_, fun c hc => ?_⟩
         · have := hE.disj t ht; rw [hTS]; omega

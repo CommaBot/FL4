@@ -11,9 +11,8 @@ P1 (aarch64, A64-P1 Wave-29 slot 2): **the arm-restricted `Recv` entry from the 
   `wait_for_sender.invP`, `receive_ipc.invPR`, `complete_signal.P`, `receive_signal.P` and `handle_recv.armP`.
 * **`syscall.syscall.recv.entCN`**: start-state premises (`D`, `SysPlace`, `UserOK`, `CurRun`, `idle ≠ cur`, caller
   not in `TS_RUNNING_VM`) to `S1aStepEnt ∧ SchedAct ∧ CurRun ∧ RunVcpuInv` at the exit, blocking arm included. Left
-  per run: the entry prefix's returns, the trap flag, `BudgetSuff`, the arm conditions `RecvN`, and **no
-  notification is in state 3** (`∀ n ∈ H.ntfns, epState s2 n ≠ 3`: the two state bits are only written 0, 1 or 2,
-  but no invariant of the chain says so).
+  per run: the entry prefix's returns, the trap flag, `BudgetSuff` and the arm conditions `RecvN`. Nothing is asked
+  of the notification state words: the active branch only needs the state not to be 0 or 1 (an empty queue).
 
 **Premises**: [P] `P0.ArchTotal`; [J] `RunVcpuInv` at the start. No `[S]`. Covers neither a waiting sender nor a
 fault.
@@ -155,15 +154,15 @@ theorem sporadic.unblock_check.rvi {X : Set U64} (s : S) (t i : U64) {Q : U64 �
   WP.spec_mono (sporadic.unblock_check.all s t i h hB hX hS hSg ht i_post hi0 hiA)
     fun _ ⟨_, _, _, _, _, _, _, _, f, _⟩ => hs.rvSt ht (RvSt.of_fld fun y hy K a b _ _ => f y hy K a b)
 
-/-- **`receive_signal` keeps `Rv0`**, on a notification of `Nt` that is not in the state 3. -/
+/-- **`receive_signal` keeps `Rv0`**, on a notification of `Nt`. -/
 theorem notification.receive_signal.rvi {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
     (s : S) (a : A) (t n : U64) (blocking : Bool) (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
     (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s) (hc : CanBlock st T Ac s t)
-    (hnN : n ∈ Nt) (hn : H n = some .ntfn) (h3 : L.epState s n ≠ 3#u64) (hr : Rv0 st T t s) :
+    (hnN : n ∈ Nt) (hn : H n = some .ntfn) (hr : Rv0 st T t s) :
     notification.receive_signal st ar s a t n blocking ⦃ s' _ => Rv0 st T t s' ⦄ := by
   have ht := hc.mem
-  refine WP.spec_mono (notification.receive_signal.P hA s a t n blocking Q R h hB hX hS hSg hc hnN hn h3 hr.2
+  refine WP.spec_mono (notification.receive_signal.P hA s a t n blocking Q R h hB hX hS hSg hc hnN hn hr.2
     (Rv0 st T t) hr (fun _ => fun _ hq => WP.spec_and hq (blockHead.rvi s t _ n Q R h ht hr).1)
     (fun s3 xs hp3 h3' hE hq hn' => fun _ hq' => WP.spec_and hq'
       (WP.spec_mono (notification.ntfn_append.foot s3 n t xs h3'.tcbs hE hq ht hn') fun _ w =>
@@ -264,7 +263,7 @@ theorem syscall.handle_recv.rvi {A : Type _} {ar : machine.Arch A} (hA : P0.Arch
     (hNt : ∀ n ∈ Nt, H n = some .ntfn) (s : S) (a : A) (blk rep : Bool)
     (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hc : CanBlock st T Ac s (L.curW s))
     (hlk : ∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∀ c, r = .Ok c → CapTyped H Rp Nt c ⦄)
-    (h3 : ∀ n ∈ Nt, L.epState s n ≠ 3#u64) (hRV : RunVcpuInv st T s)
+    (hRV : RunVcpuInv st T s)
     (hvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
     (hArm : ∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∃ c, r = .Ok c ∧ RecvArm c ⦄)
     (hRep : ∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∃ q g, r = .Ok (.Reply q g) ⦄)
@@ -284,7 +283,7 @@ theorem syscall.handle_recv.rvi {A : Type _} {ar : machine.Arch A} (hA : P0.Arch
         obtain ⟨s', a'⟩ := r
         simp only [WP.uncurry'_pair] at x ⊢
         exact x.1)
-    (fun n hn hH => WP.spec_mono (notification.receive_signal.rvi hA s a _ n blk Q R h0 hB hX hS hSg hc hn hH (h3 n hn)
+    (fun n hn hH => WP.spec_mono (notification.receive_signal.rvi hA s a _ n blk Q R h0 hB hX hS hSg hc hn hH
       r0) fun r x => by
         obtain ⟨s', a'⟩ := r
         simp only [WP.uncurry'_pair] at x ⊢
@@ -310,7 +309,7 @@ local notation "CD" Ub:max s:max =>
 set_option maxHeartbeats 16000000 in
 /-- **The receive entry from the start state, over any per-run arm** `Arm`: `harm` says `handle_recv` keeps `SchedAct` and
 `RunVcpuInv` at the post-prefix state. -/
-theorem syscall.syscall.recv.entP (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64} {blk rep : Bool}
+theorem syscall.syscall.recv.entPA (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64} {blk rep : Bool}
     (hnum : (number = fl4_abi.syscall.SysRecv ∧ blk = true ∧ rep = true) ∨
       (number = fl4_abi.syscall.SysNBRecv ∧ blk = false ∧ rep = true) ∨
       (number = fl4_abi.syscall.SysWait ∧ blk = true ∧ rep = false) ∨
@@ -320,44 +319,44 @@ theorem syscall.syscall.recv.entP (hA : P0.ArchTotal ar) {s : S} (a : A) {number
     (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hRV : RunVcpuInv st H.tcbs s) {Arm : S → A → Prop}
     (harm : ∀ {Ub2 : Set U64} {s2 : S} {a2 : A}, CD Ub2 s2 → SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot →
       UserOK st H.tcbs Cs H.omega H U s2 → SchedAct st s2 → CanBlock st H.tcbs Ac s2 (L.curW s2) →
-      L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE → (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) →
+      L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE →
       RunVcpuInv st H.tcbs s2 → L.mem s2 (stA (L.curW s2)) ≠ sched.TS_RUNNING_VM → Arm s2 a2 →
       syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 _ => SchedAct st s3 ∧ RunVcpuInv st H.tcbs s3 ⦄)
     (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
       obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
         obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
           sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
-            (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧ Arm s2 a2 ⦄ ⦄ ⦄ ⦄) :
+            Arm s2 a2 ⦄ ⦄ ⦄ ⦄) :
     syscall.syscall st ar s a number false ⦃ _ s' _ =>
       S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H.tcbs s' ⦄ := by
   have hs : SchedAct st s := fun _ hn =>
     have f := hC hn
     ⟨f.2.1, f.2.2.2.2.1, f.2.2.2.2.2.1⟩
   have hR := syscall.prefix.addRv hA a D Pz hU hRV
-    (Q' := fun s2 a2 => (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧ Arm s2 a2 ∧ RunVcpuInv st H.tcbs s2)
-    (fun _ _ _ _ _ rv q => ⟨q.1, q.2, rv⟩) hpre
+    (Q' := fun s2 a2 => Arm s2 a2 ∧ RunVcpuInv st H.tcbs s2)
+    (fun _ _ _ _ _ rv q => ⟨q, rv⟩) hpre
   have hP := syscall.prefix.addKeep hA a D Pz hU
     (Q' := fun s2 a2 => (SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot ∧ CanBlock st H.tcbs Ac s2 (L.curW s2) ∧
-      L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE ∧ (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧
-      RunVcpuInv st H.tcbs s2 ∧ L.mem s2 (stA (L.curW s2)) ≠ sched.TS_RUNNING_VM ∧
+      L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s2 ∧
+      L.mem s2 (stA (L.curW s2)) ≠ sched.TS_RUNNING_VM ∧
       syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 _ => SchedAct st s3 ∧ RunVcpuInv st H.tcbs s3 ⦄) ∧ SchedAct st s2)
     (fun s2 a2 d Pz2 hU2 k q => by
       obtain ⟨_, -, D2⟩ := d
-      obtain ⟨h3, hArm, hRV2⟩ := q
+      obtain ⟨hArm, hRV2⟩ := q
       have C2 := hC.of_keep k
       have ni2 := k.ni ni
       have hc := CanBlock.ofCur D2.ch.sys D2.ch.blk C2 ni2
       have hrun := Runnable.ne_inactive (C2 ni2).2.1
       have hvm := k.nvm nvm
       have hs2 := SchedAct.ofCurKeep hs k
-      exact ⟨⟨Pz2, hc, hrun, h3, hRV2, hvm, harm D2 Pz2 hU2 hs2 hc hrun h3 hRV2 hvm hArm⟩, hs2⟩) hR
+      exact ⟨⟨Pz2, hc, hrun, hRV2, hvm, harm D2 Pz2 hU2 hs2 hc hrun hRV2 hvm hArm⟩, hs2⟩) hR
   have hN := syscall.syscall.recv.entN hA a hnum D Pz
     (WP.spec_mono hP fun _ hn => WP.spec_mono hn fun _ h1 => WP.spec_mono h1 fun _ hf =>
       ⟨hf.1, WP.spec_mono hf.2 fun r hr => by
         obtain ⟨s2, a2⟩ := r
         simp only [WP.uncurry'_pair] at hr ⊢
-        obtain ⟨b0, ⟨-, b2, b3, b4, b5, b6, b7⟩, -⟩ := hr
-        exact ⟨b0, b2, b3, b4, b5, b6, WP.spec_mono b7 fun r h => by
+        obtain ⟨b0, ⟨-, b2, b3, b5, b6, b7⟩, -⟩ := hr
+        exact ⟨b0, b2, b3, b5, b6, WP.spec_mono b7 fun r h => by
           obtain ⟨s3, a3⟩ := r
           simp only [WP.uncurry'_pair] at h ⊢
           exact h.2⟩⟩) hU
@@ -367,20 +366,20 @@ theorem syscall.syscall.recv.entP (hA : P0.ArchTotal ar) {s : S} (a : A) {number
         fl4_abi.syscall.SYSCALL_MIN, fl4_abi.syscall.SYSCALL_MAX]
   have key : ∀ {Ub2 : Set U64} {s2 : S} {a2 : A}, ((SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot ∧
       CanBlock st H.tcbs Ac s2 (L.curW s2) ∧ L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE ∧
-      (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧ RunVcpuInv st H.tcbs s2 ∧
+      RunVcpuInv st H.tcbs s2 ∧
       L.mem s2 (stA (L.curW s2)) ≠ sched.TS_RUNNING_VM ∧
       syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 _ => SchedAct st s3 ∧ RunVcpuInv st H.tcbs s3 ⦄) ∧ SchedAct st s2) →
       CD Ub2 s2 → syscall.dispatch_syscall st ar s2 a2 number ⦃ s3 _ => KD Ub2 s2 s3 ∧ RunVcpuInv st H.tcbs s3 ∧
         SchedAct st s3 ⦄ := by
     intro Ub2 s2 a2 hQ D2
-    obtain ⟨⟨Pz2, hc, hrun, h3, hRV2, hvm, hh⟩, -⟩ := hQ
+    obtain ⟨⟨Pz2, hc, hrun, hRV2, hvm, hh⟩, -⟩ := hQ
     unfold syscall.dispatch_syscall
     step with sched.cur_thread.spec as ⟨t2, e2⟩
     step with obj.Tcb.reg.spec as ⟨cptr⟩
     step with obj.Tcb.reg.spec as ⟨reply⟩
     have k2 : syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 a3 => KD Ub2 s2 s3 ∧ RunVcpuInv st H.tcbs s3 ∧
         SchedAct st s3 ⦄ :=
-      WP.spec_mono (WP.spec_and (syscall.handle_recv.chainDK hA a2 blk rep D2 Pz2 hc hrun h3 hRV2 hvm) hh) fun r h => by
+      WP.spec_mono (WP.spec_and (syscall.handle_recv.chainDK hA a2 blk rep D2 Pz2 hc hrun hRV2 hvm) hh) fun r h => by
         obtain ⟨s3, a3⟩ := r
         simp only [WP.uncurry'_pair] at h ⊢
         exact ⟨h.1, h.2.2, h.2.1⟩
@@ -403,6 +402,31 @@ theorem syscall.syscall.recv.entP (hA : P0.ArchTotal ar) {s : S} (a : A) {number
     simp only [WP.uncurry'_pair] at h ⊢
     exact ⟨h.1.1, h.1.2.1, h.1.2.2, h.2⟩
 
+/-- `recv.entPA` for a `harm` that also takes the notification states (kept: the fact travels inside `Arm`). -/
+theorem syscall.syscall.recv.entP (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64} {blk rep : Bool}
+    (hnum : (number = fl4_abi.syscall.SysRecv ∧ blk = true ∧ rep = true) ∨
+      (number = fl4_abi.syscall.SysNBRecv ∧ blk = false ∧ rep = true) ∨
+      (number = fl4_abi.syscall.SysWait ∧ blk = true ∧ rep = false) ∨
+      (number = fl4_abi.syscall.SysNBWait ∧ blk = false ∧ rep = false))
+    (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hU : UserOK st H.tcbs Cs H.omega H U s) (hC : CurRun st s) (ni : L.idleW s ≠ L.curW s)
+    (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hRV : RunVcpuInv st H.tcbs s) {Arm : S → A → Prop}
+    (harm : ∀ {Ub2 : Set U64} {s2 : S} {a2 : A}, CD Ub2 s2 → SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot →
+      UserOK st H.tcbs Cs H.omega H U s2 → SchedAct st s2 → CanBlock st H.tcbs Ac s2 (L.curW s2) →
+      L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE → (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) →
+      RunVcpuInv st H.tcbs s2 → L.mem s2 (stA (L.curW s2)) ≠ sched.TS_RUNNING_VM → Arm s2 a2 →
+      syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 _ => SchedAct st s3 ∧ RunVcpuInv st H.tcbs s3 ⦄)
+    (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
+          sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
+            (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧ Arm s2 a2 ⦄ ⦄ ⦄ ⦄) :
+    syscall.syscall st ar s a number false ⦃ _ s' _ =>
+      S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H.tcbs s' ⦄ :=
+  syscall.syscall.recv.entPA hA a hnum D Pz hU hC ni nvm hRV
+    (Arm := fun s2 a2 => (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧ Arm s2 a2)
+    (fun D2 Pz2 hU2 hs2 hc hrun hRV2 hvm h => harm D2 Pz2 hU2 hs2 hc hrun h.1 hRV2 hvm h.2) hpre
+
 /-- **The arm-restricted `Recv` / `NBRecv` / `Wait` / `NBWait` entry from the start state** (module docstring). -/
 theorem syscall.syscall.recv.entCN (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64} {blk rep : Bool}
     (hnum : (number = fl4_abi.syscall.SysRecv ∧ blk = true ∧ rep = true) ∨
@@ -416,11 +440,11 @@ theorem syscall.syscall.recv.entCN (hA : P0.ArchTotal ar) {s : S} (a : A) {numbe
       obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
         obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
           sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
-            (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧ RecvN st H ar s2 a2 ⦄ ⦄ ⦄ ⦄) :
+            RecvN st H ar s2 a2 ⦄ ⦄ ⦄ ⦄) :
     syscall.syscall st ar s a number false ⦃ _ s' _ =>
       S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H.tcbs s' ⦄ := by
-  refine syscall.syscall.recv.entP hA a hnum D Pz hU hC ni nvm hRV (Arm := fun s2 a2 => RecvN st H ar s2 a2)
-    (fun {Ub2 s2 a2} D2 Pz2 _ hs2 hc _ h3 hRV2 hvm hRS => ?_) hpre
+  refine syscall.syscall.recv.entPA hA a hnum D Pz hU hC ni nvm hRV (Arm := fun s2 a2 => RecvN st H ar s2 a2)
+    (fun {Ub2 s2 a2} D2 Pz2 _ hs2 hc _ hRV2 hvm hRS => ?_) hpre
   have hcO : L.curW s2 ∈ OS := by
     have := D2.I.ts _ hc.mem 0#u64 (by simp)
     rwa [slotIdx0] at this
@@ -430,9 +454,9 @@ theorem syscall.syscall.recv.entCN (hA : P0.ArchTotal ar) {s : S} (a : A) {numbe
       obtain ⟨x, -, -, ht⟩ := hr c e
       exact ht
   exact WP.spec_mono (WP.spec_and
-    (syscall.handle_recv.schedActN hA (fun n hn => hn) s2 a2 blk rep D2.ch.blk hs2 hc hlk h3 hRV2 hvm
+    (syscall.handle_recv.schedActN hA (fun n hn => hn) s2 a2 blk rep D2.ch.blk hs2 hc hlk hRV2 hvm
       hRS.1 hRS.2.1 hRS.2.2.1 hRS.2.2.2)
-    (syscall.handle_recv.rvi hA (fun n hn => hn) s2 a2 blk rep D2.ch.blk hc hlk h3 hRV2 hvm
+    (syscall.handle_recv.rvi hA (fun n hn => hn) s2 a2 blk rep D2.ch.blk hc hlk hRV2 hvm
       hRS.1 hRS.2.1 hRS.2.2.1 hRS.2.2.2)) fun r h => by
     obtain ⟨s3, a3⟩ := r
     simp only [WP.uncurry'_pair] at h ⊢

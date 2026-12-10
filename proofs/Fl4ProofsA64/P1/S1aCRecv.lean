@@ -536,7 +536,7 @@ VCPU (contract §5's [J] `nvm`). -/
 theorem receive_signal.activeD (hA : P0.ArchTotal ar) {s : S} (a : A) (t n : U64) (blocking : Bool) (h : BK s)
     (h0 : H 0#u64 = none) (Y : SymL st H Cs s) (VR : ValidReplies st H s) (hc : CanBlock st H.tcbs Ac s t)
     (hrun : L.mem s (stA t) ≠ sched.TS_INACTIVE) (hn : n ∈ H.ntfns) (hH : H n = some .ntfn)
-    (hact : L.epState s n = 2#u64) (hrv : L.mem s (runVcpuA t) = 0#u64) :
+    (hact0 : L.epState s n ≠ 0#u64) (hact : L.epState s n ≠ 1#u64) (hrv : L.mem s (runVcpuA t) = 0#u64) :
     notification.receive_signal st ar s a t n blocking ⦃ s' _ => DMD st H Cs n s s' ∧ (BK s') ⦄ := by
   obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id h
   have ht := hc.mem
@@ -548,7 +548,8 @@ theorem receive_signal.activeD (hA : P0.ArchTotal ar) {s : S} (a : A) (t n : U64
   obtain ⟨hE, -, -⟩ := hEW.1 n he
   unfold notification.receive_signal
   step with obj.Ntfn.state.spec as ⟨v, hv⟩
-  rw [if_neg (by rw [hv, hact, ntfn_idle_val]; decide), if_neg (by rw [hv, hact, ntfn_wait_val']; decide)]
+  rw [if_neg (by rw [ntfn_idle_val]; exact fun e => hact0 (hv.symm.trans e)),
+    if_neg (by rw [ntfn_wait_val']; exact fun e => hact (hv.symm.trans e))]
   step with obj.Ntfn.badge.any as ⟨b1, _⟩
   refine WP.spec_bind (obj.Tcb.set_reg.badge s t b1 hta) fun s1 e1 => ?_
   subst e1
@@ -564,7 +565,7 @@ theorem receive_signal.activeD (hA : P0.ArchTotal ar) {s : S} (a : A) (t n : U64
   have ts1 : L.mem (L.wr s (wa t 256#u64) b1) (epTSA n) = L.mem s (epTSA n) :=
     L.mem_wr_ne ha1 (ep_aligned hE).2 (by
       rw [field_val hta (by simp), epTSA_val hE]; have := hE.disj t ht; simp; omega)
-  have hact1 : L.epState (L.wr s (wa t 256#u64) b1) n = 2#u64 := by
+  have hact1 : L.epState (L.wr s (wa t 256#u64) b1) n ≠ 1#u64 := by
     simp only [LawfulStore.epState]; rw [ts1]; exact hact
   have ei1 : L.idleW (L.wr s (wa t 256#u64) b1) = L.idleW s := d1.idle
   set s1 := L.wr s (wa t 256#u64) b1 with hs1
@@ -698,7 +699,7 @@ theorem complete_signal.dmd (hA : P0.ArchTotal ar) {s : S} (a : A) (n t : U64) (
   set s1 := L.wr s (wa t 256#u64) b1 with hs1
   refine WP.spec_bind (obj.Ntfn.set_state.val s1 n _) fun s2 e2 => ?_
   subst e2
-  obtain ⟨h2, hB2, hX2, hS2, hSg2, f2, o2, ea2, ei2, ec2⟩ := ntfn_idle_all h1 hB1 hX1 hS1 hSg1 hH hact1
+  obtain ⟨h2, hB2, hX2, hS2, hSg2, f2, o2, ea2, ei2, ec2⟩ := ntfn_idle_all h1 hB1 hX1 hS1 hSg1 hH (by rw [hact1]; decide)
   set s2 := L.wr s1 (epTSA n) ((L.mem s1 (epTSA n) &&& ~~~3#u64) ||| (obj.NTFN_IDLE &&& 3#u64)) with hs2
   have bk2 : BK s2 := ⟨⟨Q, R, h2⟩, hB2, hX2, hS2, hSg2⟩
   have d2 : DMD st H Cs n s1 s2 := DMD.ofNoneE bk1 h0 d1.sym d1.vr
@@ -788,7 +789,7 @@ theorem receive_signal.sw (hA : P0.ArchTotal ar) {K : capability.Cap → Prop} {
     (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0) (hc0 : 0#u64 ∈ Cs) (hks : HeapKsOff H (L.ksb s0))
     (W : SW st H Cs OS Vc ia ie Ac s0 s) (hc : CanBlock st H.tcbs Ac s t)
     (hrun : L.mem s (stA t) ≠ sched.TS_INACTIVE) (hn : n ∈ H.ntfns) (hH : H n = some .ntfn)
-    (h3 : L.epState s n ≠ 3#u64) (hrv : L.mem s (runVcpuA t) = 0#u64)
+    (hrv : L.mem s (runVcpuA t) = 0#u64)
     (hpn : ∀ k, H n = some k → ¬ (ia ≤ n.val ∧ n.val < ie) → ∃ x ∈ OS, NamesA (capA st s x) n k) :
     notification.receive_signal st ar s a t n blocking ⦃ s' _ => SW st H Cs OS Vc ia ie Ac s0 s' ⦄ := by
   have h := W.1.blk
@@ -836,19 +837,8 @@ theorem receive_signal.sw (hA : P0.ArchTotal ar) {K : capability.Cap → Prop} {
         rcases e01 with e0 | e0
         · exact h1 (hv.trans e0)
         · exact h2 (hv.trans e0)
-  · have hact : L.epState s n = 2#u64 := by
-      have := (L.mem s (epTSA n)).val
-      push_neg at e01
-      simp only [LawfulStore.epState] at e01 h3 ⊢
-      apply UScalar.eq_of_val_eq
-      have hb : (L.mem s (epTSA n) &&& 3#u64).val < 4 := by
-        rw [UScalar.val_and]; exact Nat.lt_of_le_of_lt Nat.and_le_right (by decide)
-      have e0 : (L.mem s (epTSA n) &&& 3#u64).val ≠ 0 := fun e => e01.1 (UScalar.eq_of_val_eq e)
-      have e1 : (L.mem s (epTSA n) &&& 3#u64).val ≠ 1 := fun e => e01.2 (UScalar.eq_of_val_eq e)
-      have e3 : (L.mem s (epTSA n) &&& 3#u64).val ≠ 3 := fun e => h3 (UScalar.eq_of_val_eq e)
-      show (L.mem s (epTSA n) &&& 3#u64).val = 2
-      omega
-    refine WP.spec_mono (receive_signal.activeD hA a t n blocking h h0 W.1.sym W.1.sys.vr hc hrun hn hH hact hrv)
+  · obtain ⟨hact0, hact⟩ := not_or.mp e01
+    refine WP.spec_mono (receive_signal.activeD hA a t n blocking h h0 W.1.sym W.1.sys.vr hc hrun hn hH hact0 hact hrv)
       fun r hr => ?_
     obtain ⟨s', a'⟩ := r
     simp only [WP.uncurry'_pair] at hr ⊢
@@ -1370,7 +1360,7 @@ theorem syscall.handle_recv.s1a (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array
       (fun k hk => by rw [hH] at hk; cases hk; exact hn) hr hRV hvm) fun r hh => fin hh
   have RS : ∀ p, p ∈ H.ntfns → H p = some .ntfn → (∃ x ∈ OS, NamesA (capA st s x) p .ntfn) →
       notification.receive_signal st ar s a (L.curW s) p blk ⦃ s' _ => S1aStepR2K st Cs Ub Kt KLv ia ie n s' ⦄ :=
-    fun p hn hH hx => WP.spec_mono (receive_signal.sw hA a _ p blk I hc0 hks W hc hrun hn hH (h3 p hn)
+    fun p hn hH hx => WP.spec_mono (receive_signal.sw hA a _ p blk I hc0 hks W hc hrun hn hH
       (hRV.zero ht hvm) (fun k hk _ => by rw [hH] at hk; cases hk; exact hx)) fun r hh => fin hh.1
   have hlk := cspace.lookup_cap.os (s := s) Pz.ty hcO
   unfold syscall.handle_recv
