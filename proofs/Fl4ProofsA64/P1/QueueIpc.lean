@@ -3536,12 +3536,13 @@ def XferOK (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machin
       SCsOK st T Ω Sg Scs Z Ac s' ∧ SgOK st Ω Sg s' ∧ XferFr st T Rp s s' ∧ G s' ⦄
 
 /-- What the two receiver-side walks (`receive_from_sender`, `send_ipc` with a receiver) use of **one** `do_ipc_transfer`
-call (W29): the invariants (same `X Q R`), the action and idle words, the TCB fields from 3328 other than `FAULT_W1`
+call (W29): the invariants (same `X Q R`), the action, current-thread and idle words, the TCB fields from 3328 other than `FAULT_W1`
 (3392) and the reply objects' `TCB` words. -/
 def XferPost (st : machine.Store S) [L : LawfulStore st] (T Cs Ω : Set U64) (H : Heap) (Sg Rp Scs Nt : Set U64)
     (Z : U64 → Nat) (Ac X : Set U64) (Q : U64 → U64 → List U64) (R : U64 → List U64) (s s' : S) : Prop :=
   SchedQueuesInvX st T Cs Ω H X s' Q R ∧ BoundInv st T Ac s' ∧ XInv st T Cs Ω Sg Rp Scs Nt Z s' ∧
-  SCsOK st T Ω Sg Scs Z Ac s' ∧ SgOK st Ω Sg s' ∧ L.actionW s' = L.actionW s ∧ L.idleW s' = L.idleW s ∧
+  SCsOK st T Ω Sg Scs Z Ac s' ∧ SgOK st Ω Sg s' ∧ L.actionW s' = L.actionW s ∧ L.curW s' = L.curW s ∧
+  L.idleW s' = L.idleW s ∧
   (∀ y ∈ T, ∀ K : U64, 3328 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3392 →
     L.mem s' (core.num.U64.wrapping_add y K) = L.mem s (core.num.U64.wrapping_add y K)) ∧
   (∀ r ∈ Rp, L.mem s' (rTcbA r) = L.mem s (rTcbA r))
