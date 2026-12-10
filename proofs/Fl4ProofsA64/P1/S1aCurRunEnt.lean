@@ -26,6 +26,7 @@ cannot yet prove `CurRun` — an l4v-style invariant `act = 0 → cur schedulabl
 Named premises: [P] `P0.ArchTotal`; [J] `rv` (`RunVcpuInv`) as in `DecRest'`. No new premise. New file only.
 -/
 import Fl4ProofsA64.P1.S1aEntryR
+import Fl4ProofsA64.P1.S1aCurRun
 import Fl4ProofsA64.P1.FastTailNvm
 
 open Aeneas Aeneas.Std Result
@@ -40,16 +41,6 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
   {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
   {Qq : U64 → U64 → List U64} {Rq : U64 → List U64}
-
-variable (st) in
-/-- **`CurRun`** (PLACEHOLDER: W25 slot 1's `S1aCurRun.lean` defines the same statement; delete this definition when merging). -/
-def CurRun (s : S) : Prop :=
-  L.idleW s ≠ L.curW s →
-    L.actionW s = 0#u64 ∧ Runnable (L.mem s (stA (L.curW s))) ∧ ¬ Blocked (L.mem s (stA (L.curW s))) ∧
-    L.mem s (stA (L.curW s)) ≠ sched.TS_BLOCKED_ON_REPLY ∧
-    (L.mem s (inqA (L.curW s)) &&& sched.Q_QUEUED) = 0#u64 ∧
-    (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧
-    (L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
 
 variable (st) in
 /-- **The seven words `CurRun` reads are kept** (module docstring). -/
@@ -198,8 +189,7 @@ theorem Runnable.ne_inactive {v : U64} (h : Runnable v) : v ≠ sched.TS_INACTIV
 /-- **`DecRest'` from `CurRun s`** with the three facts `CurRun` does not carry (`ni`, `nvm`, [J] `rv`). -/
 theorem DecRest'.ofCur {T : Set U64} {s : S} (C : CurRun st s) (ni : L.idleW s ≠ L.curW s)
     (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (rv : RunVcpuInv st T s) : DecRest' st T Ac s :=
-  let ⟨act, run, nb, nrp, nq, nr, hcsc⟩ := C ni
-  { run := run, act := act, hcsc := hcsc, nb := nb, nrp := nrp, nq := nq, nr := nr, ni := ni, rv := rv, nvm := nvm }
+  C.toDecRest' ni rv nvm
 
 /-- **`CanBlock` from `CurRun s`** (`nb`/`nrp`/`nq`/`nr` from `CurRun`; `mem`, `ac`, `na` from `BlkOK` and `act = 0`). -/
 theorem CanBlock.ofCur {s : S} (B : SysL st H Cs OS ia ie s)
