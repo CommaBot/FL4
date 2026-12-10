@@ -10,16 +10,19 @@ import Fl4ProofsA64.P1.S1aActVppiW31
 import Fl4ProofsA64.P1.S1aActExh
 import Fl4ProofsA64.P1.S1aActIntrExh
 import Fl4ProofsA64.P1.S1aActNsExh
+import Fl4ProofsA64.P1.S1aActIdleExh
+import Fl4ProofsA64.P1.S1aActUserVc
+import Fl4ProofsA64.P1.S1aActTrapExit
 
 /-!
 P1 (aarch64, Wave 30 slot 5 / Wave 31): **runs over the syscall entries (exhausted-budget one included), the eight non-syscall entries and the reply-receive entries.**
 
 `S1aActClose` (Slot 1) closes `S1aExitState` under "user step; syscall entry" for the covered syscalls (`S1aEntryOK`, `S1aRun`). This file adds the
 interrupt, user-exception, VM-fault, VCPU-fault, vGIC-maintenance, vPPI-event, VCPU-run-exit and VPPI-run-exit entries (S1aActExitNS, S1aActEntVg,
-S1aActEntRun, S1aActVppiW31), the exhausted-budget syscall entry (S1aActExh) and the
+S1aActEntRun, S1aActVppiW31), the exhausted-budget syscall entry (S1aActExh), the `TRAP_SYSCALLS` syscall entries (S1aActTrapExit), the insufficient-budget interrupt and fault entries (S1aActIntrExh, S1aActNsExh, S1aActIdleExh) and the
 `ReplyRecv` / `NBSendRecv` / `NBSendWait` entries with an Endpoint-send or a Reply-cap first phase (S1aActReplyEpD, Slot 2):
 
-* **`S1aStepAny … extra slot s s'`**: `s'` is reached from `s` by one entry — a covered syscall (`S1aEntryOK`), an exhausted-budget syscall, one of the eight non-syscall entries, or
+* **`S1aStepAny … extra slot s s'`**: `s'` is reached from `s` by one entry — a covered syscall (`S1aEntryOK`), an exhausted-budget syscall, a `TRAP_SYSCALLS` syscall (either budget), one of the eight non-syscall entries (also with an insufficient budget, below), or
   one of the two reply-receive entries — with that entry's per-run premise (the fault entries' premise is the interrupt entry's plus
   `stA cur ≠ TS_RUNNING_VM`: `CanBlock` and `stA cur ≠ TS_INACTIVE` after `update_timestamp` come from `CurRun`).
   `userExc` / `vmFault` / `vcpuFault` / `vgicMaint` require `stA cur ≠ TS_RUNNING_VM`, so they do not cover events taken while the current thread is in an
@@ -29,27 +32,33 @@ S1aActEntRun, S1aActVppiW31), the exhausted-budget syscall entry (S1aActExh) and
   `sysExhausted` (S1aActExh): any syscall number in range on the insufficient-budget branch (no arm condition; threads with a timeout handler included).
   All premises of `exh.exit` hold together at `S2` (`s2_exh`, S1aActExhS2): that is an empty budget (`sl = 0`), a different parameter choice from the
   `MIN_BUDGET ≤ sl` assumed by other `S2` theorems.
+  `sysTrap` / `sysTrapExh` (S1aActTrapExit, Wave 32 slot 1): a syscall with `TRAP_SYSCALLS` set takes `unknown_syscall_fault` whatever the number, with a sufficient / an
+  insufficient budget; the flag word is `≠ 0` there, so at `S2` (flags `= 0`) they have no witness [V?]. With `sys` and `sysExhausted`, the flag condition and `BudgetSuff` of a
+  syscall entry are case splits, not premises; what is left of each run's premise is the arm condition, `SysPlace` and [J] `RunVcpuInv` after `update_timestamp`, and the way the
+  entry was taken (`nvm`, `idle ≠ cur`).
   The receive phase of the two reply-receive entries is covered on every arm (`handle_recv.allArms`).
   Other single steps from `S2` than the `Yield` of `s2_run_exists` (S1aActCloseS2): `s2_exh`, `s2_recv_closed` (`Recv`, S1aActRecvS2W31) and, for the
   premise of `S1aEntryOK.unkVm`, `s2_unkVm` (S1aActVmWit). No concrete run of two or more entries is shown.
 * **`S1aStepAny.exit`**: from an entry state, one such entry ends in an exit state.
 * **`S1aRunK … s s'`**: a step, then any number of "user step; step". The user step is a frame write as in `S1aRun` (`idle ≠ cur`, [W] `hW`, `WritesIn`,
   the next entry's own `SysPlace` after it) followed by [W] `UserRegs` (S1aActUserR): any finitely many writes to saved registers `r < 37` of threads of
-  the heap (so also the guest's on a trap from `TS_RUNNING_VM`); the next entry starts from the state after them. Constructor `intrExit`: an interrupt entry taken directly from the previous exit state, with no
+  the heap (so also the guest's on a trap from `TS_RUNNING_VM`), followed by [W] `UserVcpu` (S1aActUserVc): any finitely many writes to the VCPU objects' words at
+  offsets in `[64, 4096)` (what `record_exit_regs`, `save_vgic`, `nvhe_post_exit` and `sync_exit_hcr` write on a VM exit, all before the kernel entry, through `vcpu + 0x40 + 8·idx`;
+  the guest's register image written while a guest runs is therefore inside the user step); the next entry starts from the state after them. `UserVcpu.refl` keeps every run without a VCPU write. At `S2` `Vc = ∅`: no non-trivial `UserVcpu` has a concrete witness. Constructor `intrExit`: an interrupt entry taken directly from the previous exit state, with no
   user step and no `idle ≠ cur` (**`S1aExitState.intr`**), so the relation has a step for an interrupt entry after an exit that switched to the idle thread
   (`fl4_kernel_irq` of `fl4-kernel-aarch64/src/entry.rs`, its serial path; the idle loop saves no registers). Its per-run premise (`BudgetSuff`, `SysPlace`,
   [J] `RunVcpuInv` after `update_timestamp`) is that of `S1aStepAny.intr` and is instantiated at no concrete state [V?]; whether `BudgetSuff` can hold
   when the current thread is the idle thread was not checked. **Insufficient budget** (Wave 32): `intrExh` / `intrExhExit` (`handle_interrupt_entry` after `update_timestamp` with `¬ BudgetSuff`: `check_budget` charges the
   budget, timeout fault included, and the interrupt is still handled; S1aActIntrExh) and `userExcExh` / `vmFaultExh` / `vcpuFaultExh` (`budget_ok` false, only `finish` runs;
-  S1aActNsExh). Their per-run premises are instantiated at no concrete state [V?]. `intrExhExit` takes `idle ≠ cur` at the previous exit state, so an interrupt with an
-  insufficient budget after an exit that switched to the idle thread is not covered (`charge_budget` skips the accounting for `idle_sc` and runs `end_timeslice` only for a
-  schedulable thread; the initial refill of the idle SC was not checked). **Not covered**: `vgicMaint`, `vppiEvent`, `vcpuRunExit`, `vcpuRunVppi` and `debug`-type entries
+  S1aActNsExh). Their per-run premises are instantiated at no concrete state [V?]. `intrExhExit` takes `idle ≠ cur` at the previous exit state; `intrExhIdleExit` (S1aActIdleExh, Wave 32 slot 2) takes `idle = cur` there and, in its per-run premise, the [S] `IdleSk`
+  (when idle is current: its `STATE` is not runnable and the current SC is its `SC` field; `charge_budget` skips the accounting for `idle_sc` and runs `end_timeslice` only for a schedulable
+  thread; the initial refill of the idle SC was not checked). `IdleSk` is not an invariant of the chain; its witnesses are `boot_idleSk` (S1aActIdleWit: the boot state, idle = cur) and the trivial case `idle ≠ cur`. **Not covered**: `vgicMaint`, `vppiEvent`, `vcpuRunExit`, `vcpuRunVppi` and `debug`-type entries
   with an insufficient budget. The remaining entries (`intr`, `intrExit`, `userExc`, `vmFault`, `vcpuFault`, `vgicMaint`, `vppiEvent`, `vcpuRunExit`, `vcpuRunVppi`) each
   take a `BudgetSuff` premise (after `update_timestamp`, or after `complete_run` for the two `vcpuRun*` constructors).
 * **`S1aRunK.exit`**: from an entry state, every run ends in an exit state (induction on the run).
 * **`s2_run_exit`**: every run from the concrete state `S2` (`s2_entryState`) ends in an exit state; no premise besides the run itself.
 
-**Named premise `[S]` (one, inside the per-run premise `hpre` of one constructor of `S1aStepAny`)**: `vppiEvent` takes either
+**Named premises `[S]` (two, each inside the per-run premise `hpre` of one constructor)**: `intrExhIdleExit` takes `IdleSk` (above). `vppiEvent` takes either
 `vcpu.handle_vppi_event ⦃ SchedAct ∧ RunVcpuInv ⦄` at the state after `update_timestamp` ([S], kept so that the premise only weakened) or
 `stA cur ≠ TS_RUNNING_VM` there (no `[S]`, S1aActVppiW31). The `replyRecv` constructor (Reply-cap first phase) no longer takes `TlcHook`: the timeout-fault tail of the
 reply keeps `BXI`, `PC` and `RunVcpuInv` by `bxiPCC` (S1aActTlcCc, Wave 32 slot 1). `replyRecvEp` (Endpoint-send first phase), `vcpuRunExit` (S1aActRunSA), `vcpuRunVppi` and the
@@ -58,9 +67,9 @@ other constructors have none.
 **Witnesses at `S2`** (the per-run premises are otherwise instantiated at no concrete state [V?]): the six budget-sufficient non-syscall entries `s2_ns_closed` (S1aActNsS2,
 Wave 32 slot 4); the insufficient-budget `intrExh`, `userExcExh`, `vmFaultExh`, `vcpuFaultExh` (`s2_nsExh`, `s2_intrExh_run`: a run whose first step is `intrExh`, S1aActIntrExhS2).
 
-**Premises**: [P] `P0.ArchTotal` (`ar1_total` at `S2`); [J] `RunVcpuInv` (inside the states); [W] `hW` and `UserRegs`; each entry's per-run premise (those of the
+**Premises**: [P] `P0.ArchTotal` (`ar1_total` at `S2`); [J] `RunVcpuInv` (inside the states); [W] `hW`, `UserRegs` and `UserVcpu`; each entry's per-run premise (those of the
 non-syscall and reply-receive entries are not instantiated at a concrete state anywhere); the `[S]` above. Not covered: `SysDebugNameThread`, FPU-area
-writes and `record_exit_regs`'s VCPU-object writes. The full list is in `DESIGN.md` §9.
+writes and writes to the VCPU objects' words below offset 64. The full list is in `DESIGN.md` §9.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -87,6 +96,25 @@ inductive S1aStepAny {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A
         obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
           obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
             sched.update_timestamp st ar s1 a ⦃ s2 a2 => ¬ BudgetSuff st ar s2 a2 ⦄ ⦄ ⦄ ⦄)
+      (e : syscall.syscall st ar s a number false = ok (r, s', a')) :
+      S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
+  | sysTrap {s s' : S} {a a' : A} {number : Std.I64} {r}
+      (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+      (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+        obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+          obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) ≠ 0#u64 ∧
+            obj.Tcb.reg st (L.curW s) s1 layout.reg.X8 ⦃ _x8 =>
+              sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
+                SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot ∧ RunVcpuInv st H.tcbs s2 ⦄ ⦄ ⦄ ⦄ ⦄)
+      (e : syscall.syscall st ar s a number false = ok (r, s', a')) :
+      S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
+  | sysTrapExh {s s' : S} {a a' : A} {number : Std.I64} {r}
+      (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+      (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+        obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+          obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) ≠ 0#u64 ∧
+            obj.Tcb.reg st (L.curW s) s1 layout.reg.X8 ⦃ _x8 =>
+              sched.update_timestamp st ar s1 a ⦃ s2 a2 => ¬ BudgetSuff st ar s2 a2 ⦄ ⦄ ⦄ ⦄ ⦄)
       (e : syscall.syscall st ar s a number false = ok (r, s', a')) :
       S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
   | intr {s s' : S} {a a' : A} {irq : U64}
@@ -201,6 +229,12 @@ theorem S1aStepAny.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slo
   | intr hpre e =>
     have h := spec_of_eq (syscall.handle_interrupt_entry.exit hA _ _ E hpre) e
     simpa only [WP.uncurry'_pair] using h
+  | sysTrap nvm hpre e =>
+    have h := spec_of_eq (syscall.syscall.trap.exit hA _ E nvm hpre) e
+    simpa only [WP.uncurry'_pair] using h
+  | sysTrapExh nvm hpre e =>
+    have h := spec_of_eq (syscall.syscall.trap.exh.exit hA _ E nvm hpre) e
+    simpa only [WP.uncurry'_pair] using h
   | intrExh hpre e =>
     have h := spec_of_eq (syscall.handle_interrupt_entry.exh.exit hA _ _ E hpre) e
     simpa only [WP.uncurry'_pair] using h
@@ -276,17 +310,24 @@ inductive S1aRunK {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : 
       (hP : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
       (k : S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s') :
       S1aRunK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s s'
-  | next {s s1 s2 s3 s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {W : Set U64}
+  | next {s s1 s2 s3 s4 s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {W : Set U64}
       (prev : S1aRunK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s s1)
       (ni : L.idleW s1 ≠ L.curW s1) (hW : ∀ b ∈ W, b ∈ Uq ∧ FrBw H OS b ∧ FrCw st OS s1 b)
       (w : WritesIn st s1 s2 (fun b => b ∈ W)) (hP : SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot)
-      (u : UserRegs st H.tcbs s2 s3)
-      (k : S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s3 s') :
+      (u : UserRegs st H.tcbs s2 s3) (uv : UserVcpu st Vc s3 s4)
+      (k : S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s4 s') :
       S1aRunK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s s'
   | intrExit {s s1 s' : S} {a a' : A} {irq : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
       (prev : S1aRunK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s s1)
       (hpre : sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
         SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot ∧ RunVcpuInv st H.tcbs s2 ⦄)
+      (e : syscall.handle_interrupt_entry st ar s1 a irq = ok (s', a')) :
+      S1aRunK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s s'
+  | intrExhIdleExit {s s1 s' : S} {a a' : A} {irq : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+      (prev : S1aRunK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s s1)
+      (hid : L.idleW s1 = L.curW s1)
+      (hpre : sched.update_timestamp st ar s1 a ⦃ s2 a2 => ¬ BudgetSuff st ar s2 a2 ∧
+        SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot ∧ RunVcpuInv st H.tcbs s2 ∧ IdleSk st s2 ⦄)
       (e : syscall.handle_interrupt_entry st ar s1 a irq = ok (s', a')) :
       S1aRunK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s s'
   | intrExhExit {s s1 s' : S} {a a' : A} {irq : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
@@ -304,9 +345,13 @@ theorem S1aRunK.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3
     S1aExitState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s' := by
   induction run with
   | first hP k => exact S1aStepAny.exit hA ⟨E.1, hP, E.2.2⟩ k
-  | next _ ni hW w hP u k ih => exact S1aStepAny.exit hA (S1aEntryState.userRegs (S1aExitState.user ih ni hW w hP) u).1 k
+  | next _ ni hW w hP u uv k ih =>
+    exact S1aStepAny.exit hA (S1aEntryState.userVcpu (S1aEntryState.userRegs (S1aExitState.user ih ni hW w hP) u).1 uv).1 k
   | intrExit _ hpre e ih =>
     have h := spec_of_eq (S1aExitState.intr hA _ _ ih hpre) e
+    simpa only [WP.uncurry'_pair] using h
+  | intrExhIdleExit _ hid hpre e ih =>
+    have h := spec_of_eq (syscall.handle_interrupt_entry.exhI.exitX hA _ _ ih hid hpre) e
     simpa only [WP.uncurry'_pair] using h
   | intrExhExit _ ni hpre e ih =>
     have h := spec_of_eq (syscall.handle_interrupt_entry.exh.exitX hA _ _ ih ni hpre) e
