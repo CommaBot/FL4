@@ -5,6 +5,7 @@ import Fl4ProofsA64.P1.S1aActEntRun
 import Fl4ProofsA64.P1.S1aActRunSA
 import Fl4ProofsA64.P1.S1aActReplyEpD
 import Fl4ProofsA64.P1.S1aEntryW30S5Ent
+import Fl4ProofsA64.P1.S1aActUserR
 
 /-!
 P1 (aarch64, Wave 30 slot 5): **runs over the syscall entries, the seven non-syscall entries and the reply-receive entries.**
@@ -17,8 +18,9 @@ interrupt, user-exception, VM-fault, VCPU-fault, vGIC-maintenance, vPPI-event an
   one of the two reply-receive entries — with that entry's per-run premise (the fault entries' premise is the interrupt entry's plus
   `stA cur ≠ TS_RUNNING_VM`: `CanBlock` and `stA cur ≠ TS_INACTIVE` after `update_timestamp` come from `CurRun`).
 * **`S1aStepAny.exit`**: from an entry state, one such entry ends in an exit state.
-* **`S1aRunK … s s'`**: a step, then any number of "user step; step" (the user step as in `S1aRun`: `idle ≠ cur`, [W] `hW`, `WritesIn`, the next entry's own
-  `SysPlace`).
+* **`S1aRunK … s s'`**: a step, then any number of "user step; step". The user step is a frame write as in `S1aRun` (`idle ≠ cur`, [W] `hW`, `WritesIn`,
+  the next entry's own `SysPlace` after it) followed by [W] `UserRegs` (S1aActUserR): any finitely many writes to the current thread's saved registers
+  `r < 37`; the next entry starts from the state after them.
 * **`S1aRunK.exit`**: from an entry state, every run ends in an exit state (induction on the run).
 * **`s2_run_exit`**: every run from the concrete state `S2` (`s2_entryState`) ends in an exit state; no premise besides the run itself.
 
@@ -27,9 +29,10 @@ interrupt, user-exception, VM-fault, VCPU-fault, vGIC-maintenance, vPPI-event an
 `vcpu.handle_vppi_event ⦃ SchedAct ∧ RunVcpuInv ⦄` at the state after `update_timestamp` (S1aActEntVg). A run through either step carries that premise.
 `replyRecvEp` (Endpoint-send first phase), `vcpuRunExit` (S1aActRunSA) and the other constructors have none.
 
-**Premises**: [P] `P0.ArchTotal` (`ar1_total` at `S2`); [J] `RunVcpuInv` (inside the states); [W] `hW`; each entry's per-run premise (those of the
+**Premises**: [P] `P0.ArchTotal` (`ar1_total` at `S2`); [J] `RunVcpuInv` (inside the states); [W] `hW` and `UserRegs`; each entry's per-run premise (those of the
 non-syscall and reply-receive entries are not instantiated at a concrete state anywhere); the two `[S]` above. Not covered: the receive's cap-fault arm,
-`handle_vcpu_run_vppi`, `SysDebugNameThread` and `SysVMEnter`. New file only.
+`handle_vcpu_run_vppi`, `SysDebugNameThread`, `SysVMEnter`, a trap's register save into a guest TCB (from `TS_RUNNING_VM`) and FPU-area writes. The full
+list is in `DESIGN.md` §9.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -175,11 +178,12 @@ inductive S1aRunK {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : 
       (hP : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
       (k : S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s') :
       S1aRunK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s s'
-  | next {s s1 s2 s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {W : Set U64}
+  | next {s s1 s2 s3 s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {W : Set U64}
       (prev : S1aRunK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s s1)
       (ni : L.idleW s1 ≠ L.curW s1) (hW : ∀ b ∈ W, b ∈ Uq ∧ FrBw H OS b ∧ FrCw st OS s1 b)
       (w : WritesIn st s1 s2 (fun b => b ∈ W)) (hP : SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot)
-      (k : S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s2 s') :
+      (u : UserRegs st s2 s3)
+      (k : S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s3 s') :
       S1aRunK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s s'
 
 /-- **From an entry state, every run ends in an exit state** (module docstring). -/
@@ -189,7 +193,7 @@ theorem S1aRunK.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3
     S1aExitState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s' := by
   induction run with
   | first hP k => exact S1aStepAny.exit hA ⟨E.1, hP, E.2.2⟩ k
-  | next _ ni hW w hP k ih => exact S1aStepAny.exit hA (S1aExitState.user ih ni hW w hP) k
+  | next _ ni hW w hP u k ih => exact S1aStepAny.exit hA (S1aEntryState.userRegs (S1aExitState.user ih ni hW w hP) u).1 k
 
 end Fl4ProofsA64.P1.W7.R.ST
 
