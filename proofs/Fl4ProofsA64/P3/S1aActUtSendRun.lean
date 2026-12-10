@@ -169,7 +169,7 @@ theorem ut_retype_send_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw 
   rw [e1, e2] at dsp
   -- `handle_invocation` of the first step: `SysPlace` and the chain at its end
   obtain ⟨r1, p, sb, fi, info, buf, length, dest, off, a5, lo, hi, Ac0, Ac', s1r, hslot, hlk, hcap, hinfo, hbuf, hex,
-    hlen, hdp, masks, hfr, hdec, Er, two'⟩ := hRet (s2 := witSu r wNow mt sl uw) (a2 := a1) (cptr := 53#u64) ⟨rfl, rfl⟩ rfl
+    hlen, hdp, masks, hfr, hdec, Er, -⟩ := hRet (s2 := witSu r wNow mt sl uw) (a2 := a1) (cptr := 53#u64) ⟨rfl, rfl⟩ rfl
   have Pz : SysPlace bst HK (bootCs 1) (HK).frame (HK).replies (HK).ntfns (w1OS KB IB 1) (witSu r wNow mt sl uw)
       witExtra r1.slot := hslot ▸ ut_sysPlaceK
   have hsa0 : SchedAct bst (witSu r wNow mt sl uw) := fun _ hn =>
@@ -183,7 +183,7 @@ theorem ut_retype_send_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw 
     rw [hdec', WP.spec_ok] at h
     exact h
   have hrunX := syscall.handle_invocation.untyped.runX Wit2.ar1_total (w1Ar_ktab Wit2.witArA)
-    (Er.mono (UbFr.subUq D0.ch.kc.uf D0.ch.fu fun b hb => hal b hb)) D0 two' hRV hlk hcap hinfo hbuf hex hlen hdec
+    (Er.mono (UbFr.subUq D0.ch.kc.uf D0.ch.fu fun b hb => hal b hb)) D0 two hRV hlk hcap hinfo hbuf hex hlen hdec
     masks hfr hsq ut_decPreK.user
   obtain ⟨⟨res1, X1, a2h⟩, hand, hx⟩ := specEx hrunX
   simp only [WP.uncurry'_pair] at hx
@@ -215,7 +215,7 @@ theorem ut_retype_send_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw 
       src := PX.src, slotw := PX.slotw, wu := by rw [keep.2]; exact PX.wu }
   subst eH eO
   obtain ⟨⟨Acy, Uby, Dy⟩, -, -, -, -⟩ := id exit1
-  have eT : H2.tcbs = (HK).tcbs := Er.rt.tcbs_en (Or.inl two') rfl
+  have eT : H2.tcbs = (HK).tcbs := Er.rt.tcbs_en (Or.inl two) rfl
   have curIn : bL.curW y ∈ H2.tcbs := Dy.ch.blk.1.choose_spec.choose_spec.curT
   have P2 := SysPlace.ofLookups Py Py.ty Dy.ch.sys Dy.ch.ts curIn (cptr := 1000#u64) (buf := 0#u64) (info := utEmptyInfo)
     (r1 := { slot := SL, bits_left := 0#u64 }) (e := ipc.NO_EXTRA_CAPS)

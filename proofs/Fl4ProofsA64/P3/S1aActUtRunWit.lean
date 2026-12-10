@@ -4,7 +4,7 @@ import Fl4ProofsA64.P1.S1aActCloseK
 /-!
 P3 (aarch64, Wave 34 slot 3): **a run of `S1aRunG` that creates an Endpoint** (`utRetype_run`).
 
-One step from the Retype witness `witSu` (the root task's `Untyped_Retype` of the RAM Untyped in root slot `53`, `Send` or `NBSend`):
+One step from the Retype witness `witSu` (the root task's `Untyped_Retype` of the RAM Untyped in root slot `53`, `Send`, `NBSend` or (Wave 35) `Call`):
 `S1aRunG.first` over `S1aStepG.utRetype`. The conclusion has the run, the syscall's `ok` result, the heap before (no object at `UTb`) and after
 (the new Endpoint at `UTb`), `nt = 2`, the budget prefix `budget_ok … a = ok (true, SU, a1)` (`a1` is the arch state the decode runs at), the decode's run that returned `Ok` with end state `q`, the quantities after the step as a record update of those before (`Pp` apart, which the chain at `witSu`
 chooses), and the exit state of the new quantities (`S1aRunG.exit`). It is closed: no hypothesis is left on the state or the run.
@@ -43,7 +43,7 @@ set_option maxHeartbeats 16000000 in
 theorem utRetype_run (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (Re bits : U64 → Nat) (n : U64) (a : WA)
     (ha : Wit2.WClock a (witSAc WitMsg.retype wNow mt sl uw).machineState) (number : Std.I64)
-    (hn : number = fl4_abi.syscall.SysNBSend ∨ number = fl4_abi.syscall.SysSend) :
+    (hn : number = fl4_abi.syscall.SysNBSend ∨ number = fl4_abi.syscall.SysSend ∨ number = fl4_abi.syscall.SysCall) :
     ∃ (Pp : Set U64) (H' : Heap) (OS1 : Set U64) (q : BS) (aligned nt us win : U64) (g' : S1aG BS) (res : _) (s' : BS) (a' a1 a2 : WA),
       nt.val = 2 ∧ (utG r mt sl uw Re bits Pp).H (bwv UTb) = none ∧ g'.H (bwv UTb) = some .ep ∧
       g'.H ≠ (utG r mt sl uw Re bits Pp).H ∧
@@ -73,8 +73,9 @@ theorem utRetype_run (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
       (utTyK r mt sl uw Re bits) witExtra SLU SU :=
     ⟨⟨_, _, D0⟩, ut_sysPlaceK, ut_decPreK.user, hC, ni, hRV⟩
   obtain ⟨blk, hnum⟩ : ∃ blk : Bool, (number = fl4_abi.syscall.SysSend ∧ blk = true) ∨
-      (number = fl4_abi.syscall.SysNBSend ∧ blk = false) :=
-    hn.elim (fun h => ⟨false, Or.inr ⟨h, rfl⟩⟩) (fun h => ⟨true, Or.inl ⟨h, rfl⟩⟩)
+      (number = fl4_abi.syscall.SysNBSend ∧ blk = false) ∨ (number = fl4_abi.syscall.SysCall ∧ blk = true) :=
+    hn.elim (fun h => ⟨false, Or.inr (Or.inl ⟨h, rfl⟩)⟩) fun h =>
+      h.elim (fun h => ⟨true, Or.inl ⟨h, rfl⟩⟩) (fun h => ⟨true, Or.inr (Or.inr ⟨h, rfl⟩)⟩)
   obtain ⟨H', OS1, q, aligned, nt, us, win, ep, two, ⟨frame, absent, a2, hrun⟩, hRet⟩ := ut_hRet O OU U hsl hr a1 blk
   have hspec := syscall.syscall.utRetype.entD Wit2.ar1_total (w1Ar_ktab Wit2.witArA) a hnum D0 ut_sysPlaceK
     ut_decPreK.user hC ni nvm hRV hpre hal hRet

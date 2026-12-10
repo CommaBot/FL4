@@ -13,7 +13,7 @@ At the Retype witness `witSu r wNow mt sl uw` (the root task's `Untyped_Retype` 
   are the hook's outer parameters, `nt = 2`, and `H'` has the new Endpoint at `UTb`.
   `UtRetHook` is satisfiable only for an `Arm` that pins the prefix's result state (the decode's `q` is one state) and a `Ca` that pins the arch state
   (a pending interrupt makes the reset return `Preempted`); this witness takes exactly those.
-* **`utRetype_closed`**: `utRetype.entD` instantiated at the witness: `Send` and `NBSend` end in the chain over `H'` (`S1aStepEnt`, `SchedAct`, `CurRun`, [J] `RunVcpuInv`).
+* **`utRetype_closed`**: `utRetype.entD` instantiated at the witness: `Send`, `NBSend` and `Call` (Wave 35) end in the chain over `H'` (`S1aStepEnt`, `SchedAct`, `CurRun`, [J] `RunVcpuInv`).
   Its conclusion also pins the run: `budget_ok … a = ok (true, SU, a1)` (the `a1` of the decode), the decode `untyped.decode … a1 = ok (.Ok (), q, a')` at the prefix's arch state `a1` that `q` is the end state of, the object at
   `UTb` absent before (`HK UTb = none`) and an `ep` in `H'`, and `H'` equal to `HK` off `UTb`.
 
@@ -106,16 +106,16 @@ theorem ut_hRet (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw) (hsl : Fl4SpecA64
     rfl
   refine ⟨{ slot := SLU, bits_left := 0#u64 }, bwv UTb, 20#u64, 0#u64, witInfoU, bwv IPb, 6#u64, dest, off, a', lo, hi,
     (H1).scs, Ac', s1, rfl, elr, source, einfo, ebuf, eex, elen, ut_decPreK, wit_frameMasksU,
-    fun _ => rfl, ?_, E, two⟩
+    fun _ => rfl, ?_, E, Or.inl two⟩
   rw [syscall.decode_invocation.untyped_eq]
   exact run
 
 set_option maxHeartbeats 16000000 in
-/-- **`utRetype.entD` at the Retype state: `Send` and `NBSend` end in the chain over the grown heap** (module docstring). -/
+/-- **`utRetype.entD` at the Retype state: `Send`, `NBSend` and `Call` end in the chain over the grown heap** (module docstring). -/
 theorem utRetype_closed (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (Re bits : U64 → Nat) (n : U64) (a : WA)
     (ha : Wit2.WClock a (witSAc WitMsg.retype wNow mt sl uw).machineState) (number : Std.I64)
-    (hn : number = fl4_abi.syscall.SysNBSend ∨ number = fl4_abi.syscall.SysSend) :
+    (hn : number = fl4_abi.syscall.SysNBSend ∨ number = fl4_abi.syscall.SysSend ∨ number = fl4_abi.syscall.SysCall) :
     ∃ (a1 : WA) (Pp : Set U64) (H' : Heap) (OS1 : Set U64) (q : BS) (aligned nt us win : U64),
       syscall.budget_ok bst AR1 SU a = ok (true, SU, a1) ∧ H' (bwv UTb) = some .ep ∧
       nt.val = 2 ∧
@@ -140,14 +140,18 @@ theorem utRetype_closed (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw) (hsl : Fl
     simp [sched.TS_RUNNING, sched.TS_RUNNING_VM]
   have hRV : RunVcpuInv bst (HK).tcbs SU := fun t ht h => absurd ((D0.I.vty.run t ht).resolve_right id) h
   have hal : ∀ b ∈ w1Ub, Aligned b := fun b hb => hb.1
-  rcases hn with rfl | rfl
+  rcases hn with rfl | rfl | rfl
   · obtain ⟨H', OS1, q, aligned, nt, us, win, ep, two, ex, hRet⟩ := ut_hRet O OU U hsl hr a1 false
     exact ⟨a1, Pp, H', OS1, q, aligned, nt, us, win, hbud, ep, two, ex,
-      syscall.syscall.utRetype.entD Wit2.ar1_total (w1Ar_ktab Wit2.witArA) a (Or.inr ⟨rfl, rfl⟩) D0 ut_sysPlaceK
+      syscall.syscall.utRetype.entD Wit2.ar1_total (w1Ar_ktab Wit2.witArA) a (Or.inr (Or.inl ⟨rfl, rfl⟩)) D0 ut_sysPlaceK
         ut_decPreK.user hC ni nvm hRV hpre hal hRet⟩
   · obtain ⟨H', OS1, q, aligned, nt, us, win, ep, two, ex, hRet⟩ := ut_hRet O OU U hsl hr a1 true
     exact ⟨a1, Pp, H', OS1, q, aligned, nt, us, win, hbud, ep, two, ex,
       syscall.syscall.utRetype.entD Wit2.ar1_total (w1Ar_ktab Wit2.witArA) a (Or.inl ⟨rfl, rfl⟩) D0 ut_sysPlaceK
+        ut_decPreK.user hC ni nvm hRV hpre hal hRet⟩
+  · obtain ⟨H', OS1, q, aligned, nt, us, win, ep, two, ex, hRet⟩ := ut_hRet O OU U hsl hr a1 true
+    exact ⟨a1, Pp, H', OS1, q, aligned, nt, us, win, hbud, ep, two, ex,
+      syscall.syscall.utRetype.entD Wit2.ar1_total (w1Ar_ktab Wit2.witArA) a (Or.inr (Or.inr ⟨rfl, rfl⟩)) D0 ut_sysPlaceK
         ut_decPreK.user hC ni nvm hRV hpre hal hRet⟩
 
 end
