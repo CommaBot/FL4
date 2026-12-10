@@ -543,7 +543,7 @@ theorem ipc.do_reply_transfer.bxiP {A : Type _} {ar : machine.Arch A} (hA : P0.A
       UserOK st T Cs Ω H U s → XG st T Cs Ω H Sg Scs Z P3Ok s → i = i0 → P s →
       Pres P Prod.fst (replyTailProg ar st s a i ft))
     (s : S) (a : A) (ct r : U64) (grant : Bool) (h : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hr : r ∈ Rp)
-    (hct : ct ∈ T) (hG : XG st T Cs Ω H Sg Scs Z P3Ok s) (hi0 : i0 = L.mem s (rTcbA r)) (hP0 : P s) :
+    (hct : ct ∈ T) (hG : XG st T Cs Ω H Sg Scs Z P3Ok s) (hir : i0 = L.mem s (rTcbA r)) (hP0 : P s) :
     ipc.do_reply_transfer st ar s a ct r grant ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ P s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have hT := h.1.choose_spec.choose_spec.tcbs
@@ -661,7 +661,7 @@ theorem ipc.do_reply_transfer.bxiP {A : Type _} {ar : machine.Arch A} (hA : P0.A
         exact (WP.spec_ok _).2 ⟨h7.1, h7.2, hG6.foot (f7.mono (Set.empty_subset _)), hP7⟩
   rintro ⟨s6, a6⟩ ⟨h6, r6, g6, hP6⟩
   try simp only [WP.uncurry'_pair]
-  exact WP.spec_mono (hTL s6 a6 i ft h6 r6 (userOK Ac s6 h6) g6 (ei.trans hi0.symm) hP6 _
+  exact WP.spec_mono (hTL s6 a6 i ft h6 r6 (userOK Ac s6 h6) g6 (ei.trans hir.symm) hP6 _
     (reply_tail hA E tmoAny rvAt h6 r6 (userOK Ac s6 h6) g6)) fun _ hh => hh
 
 /-- **`do_reply_transfer`** (seL4 `doReplyTransfer`) keeps the invariants. -/
