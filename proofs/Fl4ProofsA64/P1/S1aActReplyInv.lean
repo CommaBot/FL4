@@ -10,7 +10,7 @@ P1 (aarch64, W30 slot 2): **the decode hook of `handle_invocation` on a Reply ca
 * **`InvDec.ofReply`**: S1aActInv's `InvDec` with the arm's `SchedAct` from `syscall.decode_invocation.reply.pcr`, the chain decode (`KDec`) from
   the entry's hook `hKD`, the Reply cap and the decode facts from `RrDec`, and `r ≠ Err Preempted` from the arm's answer `Ok`.
 
-Named premises: [P] `P0.ArchTotal`; **[S] `TlcHook`** (S1aActReplyArm). New file only.
+Named premises: [P] `P0.ArchTotal`; W32: none (`TlcHook` removed from the premises).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -33,13 +33,12 @@ local notation "ID" Ub:max s:max a:max c:max call:max blk:max don:max fp:max =>
 set_option maxHeartbeats 8000000 in
 /-- **The decode hook on a Reply cap, the `ReplyRecv` first-phase shape** (module docstring). -/
 theorem InvDec.ofReply (hA : P0.ArchTotal ar) {s : S} {a : A} {cptr : U64} (D : CD Ub s)
-    (hKD : KDc Ub s a cptr false false true true) (hDec : RrDec st H Cs OS U Ac s cptr) (hs : SchedAct st s)
-    (hTL : TlcHook st ar H Cs Ac) : ID Ub s a cptr false false true true := by
+    (hKD : KDc Ub s a cptr false false true true) (hDec : RrDec st H Cs OS U Ac s cptr) (hs : SchedAct st s) : ID Ub s a cptr false false true true := by
   intro r1 cap buf info e length er ec ei eb er2
   obtain ⟨⟨p, g, rfl⟩, Dp, Pp'⟩ := hDec r1 cap buf info e er ec ei eb er2
   refine WP.spec_mono (WP.spec_and (hKD r1 _ buf info e length er ec ei eb er2)
     (syscall.decode_invocation.reply.pcr hA D.I Dp Pp' D.ch.sys D.ch.sym D.ch.hks a info.label length false false true true
-      buf hs hTL)) fun r h => ?_
+      buf hs)) fun r h => ?_
   obtain ⟨r, s1, a1⟩ := r
   simp only [WP.uncurry'_pair] at h ⊢
   obtain ⟨hk, hr, hsa, -⟩ := h
