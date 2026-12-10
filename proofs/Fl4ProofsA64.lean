@@ -3623,6 +3623,13 @@ import Fl4ProofsA64.P3.S1aActUtFin2Sup
 import Fl4ProofsA64.P3.A64UtDecKeepA
 import Fl4ProofsA64.P3.A64UtHyWit
 import Fl4ProofsA64.P1.S1aSchedPick
+import Fl4ProofsA64.P1.S1aSchedAppendPick
+import Fl4ProofsA64.P1.S1aSchedResumeQ
+import Fl4ProofsA64.P1.S1aSchedWrRegs
+import Fl4ProofsA64.P1.S1aSchedActivate
 import Fl4ProofsA64.P1.S1aSchedSwitchVal
+import Fl4ProofsA64.P1.S1aActCfPrim
+import Fl4ProofsA64.P1.S1aActCfFlags
+import Fl4ProofsA64.P1.S1aActCfMain
 import Fl4ProofsA64.P3.S1aActUtSuffClosed
 import Fl4ProofsA64.P1.S1aSchedYieldVal
