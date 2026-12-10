@@ -3751,3 +3751,5 @@ import Fl4Proofs.P4.ConfEntrySuspBodyX
 import Fl4Proofs.P4.ConfEntrySuspEventX
 import Fl4Proofs.P4.ConfEntrySuspClosedX
 import Fl4Proofs.P4.ConfEntrySuspSendClosedX
+import Fl4Proofs.P4.ConfEntryResumeBodyX
+import Fl4Proofs.P4.ConfEntryResumeClosedX

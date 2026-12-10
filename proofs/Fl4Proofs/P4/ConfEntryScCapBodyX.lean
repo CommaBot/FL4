@@ -159,9 +159,10 @@ theorem scb_consumed {σ : State Unit} {c : SchedContext} {n : Nat} (hs : σ.khe
   rw [Notif.nd_bind_one (scb_updCons hs)]
   rfl
 
-theorem scb_reply {σ : State Unit} {x : Tcb} {c : SchedContext}
+/-- `scb_reply` for any message-register list `ms` (Rule R, W26 S5). -/
+theorem scb_replyG {σ : State Unit} {x : Tcb} (ms : List Word)
     (hk : σ.kheap rT.bv = some (.tcb (scb_xr x))) (hb : ipcBufOf true (scb_xr x) = none) :
-    replyFromKernel (Z := Unit) rT.bv (0, scb_ms c) σ = ({((), updK σ rT.bv (.tcb (scb_x3 x (scb_ms c))))}, False) := by
+    replyFromKernel (Z := Unit) rT.bv (0, ms) σ = ({((), updK σ rT.bv (.tcb (scb_x3 x (ms))))}, False) := by
   unfold replyFromKernel
   try dsimp only
   rw [Notif.nd_pure_bind', Notif.nd_bind_one (lookupIpcBuffer_eq hk true), hb]
@@ -169,14 +170,39 @@ theorem scb_reply {σ : State Unit} {x : Tcb} {c : SchedContext}
   rw [Notif.nd_bind_one (asUser_setRegister_eq _ _ hk)]
   have hk1 : (updK σ rT.bv (.tcb (setReg (scb_xr x) badge_register 0))).kheap rT.bv =
       some (.tcb (setReg (scb_xr x) badge_register 0)) := by simp
-  rw [Notif.nd_bind_one (setMrs_eqN hk1 (scb_ms c))]
+  rw [Notif.nd_bind_one (setMrs_eqN hk1 (ms))]
   unfold setMessageInfo
   have hk2 : (mrStateN (updK σ rT.bv (.tcb (setReg (scb_xr x) badge_register 0))) rT.bv (setReg (scb_xr x) badge_register 0)
-      (scb_ms c)).kheap rT.bv = some (.tcb (withRegs (setReg (scb_xr x) badge_register 0)
-        (mrRegs (setReg (scb_xr x) badge_register 0).tcbArch.tcbContext.userRegs (scb_ms c)))) := by
+      (ms)).kheap rT.bv = some (.tcb (withRegs (setReg (scb_xr x) badge_register 0)
+        (mrRegs (setReg (scb_xr x) badge_register 0).tcbArch.tcbContext.userRegs (ms)))) := by
     simp [mrStateN, updK]
   rw [asUser_setRegister_eq _ _ hk2]
   simp only [scb_x3, mrStateN, updK, Function.update_idem]
+
+theorem scb_reply {σ : State Unit} {x : Tcb} {c : SchedContext}
+    (hk : σ.kheap rT.bv = some (.tcb (scb_xr x))) (hb : ipcBufOf true (scb_xr x) = none) :
+    replyFromKernel (Z := Unit) rT.bv (0, scb_ms c) σ = ({((), updK σ rT.bv (.tcb (scb_x3 x (scb_ms c))))}, False) :=
+  scb_replyG (scb_ms c) hk hb
+
+/-- The final block of `handleInvocation` at the restarted root thread, for any message-register list `ms` (Rule R, W26 S5). -/
+theorem scb_finG {σ : State Unit} {x : Tcb} (ms : List Word)
+    (hk : σ.kheap rT.bv = some (.tcb (scb_xr x))) (hb : ipcBufOf true (scb_xr x) = none) :
+    (do
+      let state ← getThreadState (Z := Unit) rT.bv
+      match state with
+      | .restart => do
+        NonDet.when true (replyFromKernel rT.bv (0, ms))
+        setThreadState rT.bv .running
+      | _ => return () : SMonad Unit Unit) σ =
+      ({((), stsAct (updK (updK σ rT.bv (.tcb (scb_x3 x (ms)))) rT.bv (.tcb { scb_x3 x (ms) with tcbState := .running })) rT.bv)}, False) := by
+  unfold getThreadState
+  rw [Notif.nd_bind_one (threadGet_eq _ hk)]
+  show (NonDet.when true (replyFromKernel rT.bv (0, ms)) >>= fun _ => setThreadState rT.bv .running) σ = _
+  have hw : NonDet.when true (replyFromKernel (Z := Unit) rT.bv (0, ms)) = replyFromKernel rT.bv (0, ms) := by
+    unfold NonDet.when; rw [if_pos rfl]
+  rw [hw, Notif.nd_bind_one (scb_replyG ms hk hb)]
+  have hk3 : (updK σ rT.bv (.tcb (scb_x3 x (ms)))).kheap rT.bv = some (.tcb (scb_x3 x (ms))) := by simp
+  rw [setThreadState_eq' hk3]
 
 /-- The final block of `handleInvocation` at the restarted root thread. -/
 theorem scb_fin {σ : State Unit} {x : Tcb} {c : SchedContext}
@@ -188,15 +214,8 @@ theorem scb_fin {σ : State Unit} {x : Tcb} {c : SchedContext}
         NonDet.when true (replyFromKernel rT.bv (0, scb_ms c))
         setThreadState rT.bv .running
       | _ => return () : SMonad Unit Unit) σ =
-      ({((), stsAct (updK (updK σ rT.bv (.tcb (scb_x3 x (scb_ms c)))) rT.bv (.tcb { scb_x3 x (scb_ms c) with tcbState := .running })) rT.bv)}, False) := by
-  unfold getThreadState
-  rw [Notif.nd_bind_one (threadGet_eq _ hk)]
-  show (NonDet.when true (replyFromKernel rT.bv (0, scb_ms c)) >>= fun _ => setThreadState rT.bv .running) σ = _
-  have hw : NonDet.when true (replyFromKernel (Z := Unit) rT.bv (0, scb_ms c)) = replyFromKernel rT.bv (0, scb_ms c) := by
-    unfold NonDet.when; rw [if_pos rfl]
-  rw [hw, Notif.nd_bind_one (scb_reply (c := c) hk hb)]
-  have hk3 : (updK σ rT.bv (.tcb (scb_x3 x (scb_ms c)))).kheap rT.bv = some (.tcb (scb_x3 x (scb_ms c))) := by simp
-  rw [setThreadState_eq' hk3]
+      ({((), stsAct (updK (updK σ rT.bv (.tcb (scb_x3 x (scb_ms c)))) rT.bv (.tcb { scb_x3 x (scb_ms c) with tcbState := .running })) rT.bv)}, False) :=
+  scb_finG (scb_ms c) hk hb
 
 /-! ## The relation between the worlds -/
 
