@@ -3598,3 +3598,4 @@ import Fl4ProofsA64.P3.S1aActUtThenSend
 import Fl4ProofsA64.P1.S1aActFastS2
 import Fl4ProofsA64.P3.S1aActUtSendRun
 import Fl4ProofsA64.P3.A64WitSetFlagsA
+import Fl4ProofsA64.P3.S1aActFastRRS2
