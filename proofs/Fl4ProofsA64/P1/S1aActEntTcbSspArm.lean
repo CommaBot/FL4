@@ -120,7 +120,7 @@ theorem InvDec.ofSsp (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) {s : S} {a : A} 
   rw [ei] at hi; cases ok_inj_ff hi
   have ht : t ∈ H.tcbs := Dp.cap.2.1 t rfl
   refine WP.spec_mono (WP.spec_and KD
-    (syscall.decode_invocation.ssp_postE hA hPl D Dp Pp' hcap hmcp hfh a hl length blk call don false buf
+    (syscall.decode_invocation.ssp_postE hA hPl D Dp Pp' ec hmcp hfh a hl length blk call don false buf
       (E := SspE st t) ⟨hs, hrv0⟩
       (fun s1 a1 er1 h1 hk e0 => SspE.stall hA Dp er1 hk e0)
       (fun s1 s2 er1 h1 hk e0 => SspE.restart Dp h1 er1 hk e0)
