@@ -7,7 +7,7 @@ P3 (aarch64, A64-P3 Stage 5, line `vsinv`, RO3): **the core of `ptUnmapT2Stale`*
   descriptor would be on the walk of a Stage-2 root installed at the cap's ASID) and the ASID's kind;
 * `VsUniqA.hno_stale`: the same in the dirty-bit form of `JStage3A.ptUnmapT2A`'s `hno5` (entries at `T2 \ {ptr}`).
 
-This replaces the arm premise `hUniq` (`PtUniqT2A`) for the stale case. No named premise. New module.
+This replaced the arm premise `hUniq` (`PtUniqT2A`) for the stale case (the non-stale case: `VsUnmapWalkS2A`). No named premise. New module.
 -/
 import Fl4ProofsA64.P3.ExtVsTopA
 import Fl4ProofsA64.P3.VsUniqT2ShrinkA

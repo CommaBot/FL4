@@ -9,12 +9,13 @@ after `ARMPageTableUnmap` of its (final) mapped page-table cap, and the arm `JSt
   `BufOffA`, `SetsInHA`, `JointObjectA`, `ExtFootE`) under `T2' ⊆ T2`, and `TabOffA.ofExtT2` (the unmapped table is off the
   shrunk footprint).
 
-Named premise (arm): [J] `hUniq` = `PtUniqT2A`, a **candidate record invariant** ("a mapped table is referenced by
-exactly one reachable entry"; see `JStage3A.ptUnmapT2A`). New module.
+No named premise (P7 `t2z`: the former [J] `hUniq` = `PtUniqT2A` is derived in `JStage3A.ptUnmapT2A` from `VsUniqA.t2` and
+`inj2` by `unmap_page_table_zeroA`, `P3/VsUnmapWalkS2A`). New module.
 -/
 import Fl4ProofsA64.P3.Stage3ArmPtUnmXA
 import Fl4ProofsA64.P3.VsUniqT2ShrinkA
 import Fl4ProofsA64.P3.Stage3ArmPtMapA
+import Fl4ProofsA64.P3.VsUnmapWalkS2A
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
@@ -24,25 +25,6 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Endp F
 noncomputable section
 
 local notation "wa" => core.num.U64.wrapping_add
-
-section uniq
-variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type}
-
-variable (st) in
-/-- **[J] `PtUniqT2A`** — **candidate record invariant** ("a mapped table is referenced by exactly one reachable
-entry"): at the restart state of an `ARMPageTableUnmap` of the Stage-2 table `ptr`, a valid table descriptor named
-`ptr` that is reachable from an active Stage-2 root at `σ` is zeroed by the unmap run. Guarded by the reached run and
-by reachability; it is the arm premise `hUniq` of `JStage3A.ptUnmapT2A`. -/
-def PtUniqT2A (ar : machine.Arch A) (Z : XSetsA) (s : S) (a : A) (σ : Fl4SpecA64.State Unit) (asid va ptr : U64) :
-    Prop :=
-  ∀ (s2 : S) (a2 : A),
-    vspace.unmap_page_table st ar (L.wr s (stA (L.curW s)) sched.TS_RESTART) a asid va ptr = ok (s2, a2) →
-    ∀ w, S2EntryA Z.Pp Z.X Z.T2 Z.Sh2 (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)) σ w →
-      dBitA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART) w) 0 = true →
-      dBitA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART) w) 1 = true →
-      dTabA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART) w) = ptr → L.mem s2 w = 0#u64
-
-end uniq
 
 /-- Reachability at fewer tables, at a state whose valid descriptors are the old ones, is old reachability. -/
 theorem S2ReachA.backE {Pp X T2 T2' : Set U64} {Sh2 : U64 → Nat} {mem mem' : U64 → U64}
@@ -362,10 +344,9 @@ the cap write), and the record holds at the final state **with the ghost `T2` sh
 `UserOK`, J7 at the shrunk ghost) are the arm hypothesis `fin`.
 
 * `hno` (derived at the site, `JSyscallA.finPtOtherA`): no other slot names the table (the cap is final).
-* **[J] `hUniq`** (case premise, guarded by the reached run: the unmap run `vspace.unmap_page_table` from the restart
-  state returns `(s2, a2)`; the word is an entry of a table reachable from an active Stage-2 root at the entry
-  state `σ`): a reachable valid table descriptor naming `ptr` is zeroed by the unmap (the unique-reference fact J7's
-  `S2Ty` does not give; the reachability guard is needed for stale roots after `delete_asid`). -/
+* **`hUniq` is derived** (P7 `t2z`): a reachable valid table descriptor naming `ptr` is on the walk of `va` from the
+  Stage-2 root installed at `asid` (`VsUniqA.t2` of the record at the restart state), the unmap run zeroes the only such
+  descriptor (`unmap_page_table_zeroA`: the search finds it first, `VsUniqA.inj2`), so no descriptor names `ptr` after. -/
 theorem JStage3A.ptUnmapT2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64}
     {Lv : U64 → Nat} {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
     {stack : U64 → List U64} {κ : U64 → U64} {n : Nat} {ar : machine.Arch A} {nA : U64} {s : S} {a : A}
@@ -384,12 +365,6 @@ theorem JStage3A.ptUnmapT2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (k : Fl4SpecA64.ExtRootKind) (hkR : Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some k)
     (hkR1 : k ≠ .stage1)
     (hno : ∀ y ∈ OS, y ≠ cslotAddrA cte → ∀ (mp : Bool) (a0 v0 : U64), capA st s y ≠ .PageTable ptr mp a0 v0)
-    (hUniq : ∀ (s2 : S) (a2 : A),
-      vspace.unmap_page_table st ar (L.wr s (stA (L.curW s)) sched.TS_RESTART) a asid va ptr = ok (s2, a2) →
-      ∀ w, S2EntryA Z.Pp Z.X Z.T2 Z.Sh2 (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)) σ w →
-        dBitA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART) w) 0 = true →
-        dBitA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART) w) 1 = true →
-        dTabA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART) w) = ptr → L.mem s2 w = 0#u64)
     (fin : ∀ (x : Fl4SpecA64.Tcb) (s3 : S) (σ3 : Fl4SpecA64.State Unit) (a' : A),
       σ.kheap σ.curThread = some (.tcb x) →
       vspace.decode_page_table st ar s a fl4_abi.label.ARMPageTableUnmap length (cslotAddrA cte)
@@ -421,7 +396,7 @@ theorem JStage3A.ptUnmapT2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     RS.sym RS.run hnvm RS.cur RS.vs RS.vc
   have hks : L.ksb (L.wr s (stA (L.curW s)) sched.TS_RESTART) = L.ksb s := L.ksb_wr _ _ _
   have hcpu : L.cpu (L.wr s (stA (L.curW s)) sched.TS_RESTART) = L.cpu s := L.cpu_wr _ _ _
-  generalize L.wr s (stA (L.curW s)) sched.TS_RESTART = s1 at heq J1 hOS1 hks hcpu hUniq
+  generalize L.wr s (stA (L.curW s)) sched.TS_RESTART = s1 at heq J1 hOS1 hks hcpu
   have c1 : capA st s1 (cslotAddrA cte) = .PageTable ptr true asid va := (hOS1.capA hx).trans hcap
   obtain ⟨c0, -, hrel0⟩ := StateRelA.getAbsA J1.j.1.st hab
   have c1' : capAtA (L.mem s1) (cslotAddrA cte) = .PageTable ptr true asid va := c1
@@ -474,7 +449,7 @@ theorem JStage3A.ptUnmapT2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     ⟨fun _ _ e => (by cases e), fun _ e => (by cases e), fun _ _ _ e => (by cases e)⟩
   have hno1 : ∀ y ∈ OS, y ≠ cslotAddrA cte → ∀ (mp : Bool) (a0 v0 : U64), capA st s1 y ≠ .PageTable ptr mp a0 v0 :=
     fun y hy e mp a0 v0 h => hno y hy e mp a0 v0 ((hOS1.capA hy).symm.trans h)
-  have main := J1.of_capVsFrameGA (hS := fun _ h => h)
+  have main := J1.of_capVsFrameGA (hS := fun _ _ _ _ _ _ _ h => h)
     (hptw := PtSetE.unmapHolder (by rw [capAtA_eq]; exact c1) (fun y hy hne mp a v => hno1 y (RS.sub y hy) hne mp a v))
     (hT2 := fun y hy e p0 a0' v0' hc hp0 => ⟨hp0, fun h => by
       have e0 := Set.mem_singleton_iff.1 h
@@ -579,7 +554,18 @@ theorem JStage3A.ptUnmapT2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
         obtain ⟨q, j, hXq, hj, hwq, hent⟩ := key
         have M5q : L.mem (L.zr s2u ptr 4096#u64) (peAF q j) ≠ 0#u64 := by rw [← hwq]; exact M5ne
         have e1 : L.mem s1 w = L.mem (L.zr s2u ptr 4096#u64) w := by rw [hwq]; exact hMqZ q hXq j hj M5q
-        have hu0 := hUniq s2u a' hunm w hent (by rw [e1]; exact hb0) (by rw [e1]; exact hb1') (by rw [e1]; exact hn)
+        have hentS : S2EntryA Z.Pp Z.X Z.T2 Z.Sh2 (L.mem s1) (stUpdA σ σ.curThread x .restart) w :=
+          S2EntryA.of_frame (Y := Z.Y) (σ' := σ) (σ := stUpdA σ σ.curThread x .restart) J1.j.1.ext.xal (fun _ _ => rfl) rfl
+            (fun p hp => by
+              obtain ⟨g, hkg, -⟩ := J.j.1.vs.pool p hp
+              have hn' : specPtr p ≠ σ.curThread := fun e => by rw [e, hk] at hkg; cases hkg
+              simp [stUpdA, setObjA, Function.update_of_ne hn']) hent
+        have hsl : IsSlotA Z.th (cslotAddrA cte) := hab.isSlot J1.j.1.place
+        have h3w : (L.mem s1 w &&& 3#u64) = 3#u64 := by rw [e1]; exact (and3_bits_sh _).2 ⟨hb0, hb1'⟩
+        have hdw : dTabA (L.mem s1 w) = ptr := by rw [e1]; exact hn
+        obtain ⟨rr, hrr, hWk⟩ := J1.j.1.vsu.t2 _ hsl ptr asid va c1' hpT w hentS h3w hdw
+        have hu0 : L.mem s2u w = 0#u64 := unmap_page_table_zeroA J1.j.1.vs J1.j.1.ext E1.j.2.2.1.obj hIpa h16
+          J1.j.1.vsu.inj2 hrr hpT hentS h3w hdw hWk hunm
         rcases hs5Z q (Or.inl hXq) j hj with e5 | e5
         · exact M5ne (by rw [hwq]; exact e5)
         · exact M5ne (by rw [hwq, e5, ← hwq]; exact hu0)
@@ -591,7 +577,7 @@ theorem JStage3A.ptUnmapT2A {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       obtain ⟨s5, σ6, hsc, -, hσ6, HSu, J6, T6⟩ := setcap_core2TA hT' E0 RS J5' 
         ((hOS1.trans' hk2).trans' hk3) (hks3.trans hks2') (hcpu3.trans hcpu2') cte hab hcap hEnc hca
         ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ h => by cases h⟩ hok' (fun h => by cases h) (fun h => by cases h) hTr0 hnul0
-        (PtSrcA.unmPtA (fun h => h.2 rfl))
+        (PtSrcA.unmPtA ⟨fun hS => (E0.j.1.ext.pgd ptr (Or.inl hpT)).1 (Or.inr (Or.inl hS)), fun h => h.2 rfl⟩)
         (hptw := PtSetE.unmapHolder (by rw [capAtA_eq, ((hOS1.trans' hk2).trans' hk3).capA hx, hcap]) (fun y hy hne mp a v => by
           rw [capAtA_eq, ((hOS1.trans' hk2).trans' hk3).capA (RS.sub y hy)]; exact hno y (RS.sub y hy) hne mp a v))
       have hperf : (([] : List Fl4SpecA64.Data), σ6) ∈ (Fl4SpecA64.performExtVSpace (Z := Unit) (.tableUnmap k

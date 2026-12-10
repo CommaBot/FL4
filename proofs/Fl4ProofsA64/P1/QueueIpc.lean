@@ -222,7 +222,7 @@ theorem inv_of_agree_aff {Cs : Set U64} {s s' : S} {Q : U64 → U64 → List U64
     fun c hc p hp y hy => by rw [(hsb y (h.memT hc hp hy)).1]; exact h.runQ c hc p hp y hy,
     fun c hc y hy => by rw [(hsb y (h.memTR hc hy)).1]; exact h.runR c hc y hy,
     hact2, heps, hcurT, hidleT, by rw [hk]; exact h.ksOut,
-    fun a ha => (h.omega a ha).ksb hk⟩
+    fun a ha => (h.omega a ha).ksb hk, fun y hy => by rw [hinq y hy]; exact h.inqLt y hy⟩
   · rcases hprio y hy with e | ⟨-, hlt⟩
     · rw [e]; exact h.prio y hy
     · exact hlt

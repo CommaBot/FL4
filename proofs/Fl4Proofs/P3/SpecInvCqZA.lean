@@ -296,7 +296,7 @@ theorem tw_fl4Awaken (N S : ObjRef) : IK (TW N S) (fl4Awaken (Z := Unit)) := by
   | tail _ hst ih =>
     obtain ⟨σ1, h1, rfl⟩ := hst
     have h1' : TW N S σ1 := by
-      rcases h1 with rfl | ⟨n, bd, hs⟩
+      rcases h1 with rfl | ⟨_, _, n, bd, _, _, hs⟩
       · exact ih
       · exact tw_sendSignal N S n bd _ ih ((), σ1) (by rw [hs]; exact Set.mem_singleton _)
     exact h1'
