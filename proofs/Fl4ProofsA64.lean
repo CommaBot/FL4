@@ -3466,3 +3466,6 @@ import Fl4ProofsA64.P1.S1aActUserB
 import Fl4ProofsA64.P1.S1aActFinD
 import Fl4ProofsA64.P1.S1aActEntD
 import Fl4ProofsA64.P1.S1aActExit
+import Fl4ProofsA64.P1.S1aActFaultX
+import Fl4ProofsA64.P1.S1aActRecvF
+import Fl4ProofsA64.P1.S1aActUnkX
