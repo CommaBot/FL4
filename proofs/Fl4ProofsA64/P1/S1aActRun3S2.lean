@@ -1,4 +1,5 @@
 import Fl4ProofsA64.P1.S1aActRun2S2
+import Fl4ProofsA64.P1.S1aActIdleYield
 
 /-!
 P1 (aarch64, Wave 33 slot 3): **the unconditional two-entry run from `S2`: the first `Yield`, then an interrupt entry on whichever branch `update_timestamp` takes.**
