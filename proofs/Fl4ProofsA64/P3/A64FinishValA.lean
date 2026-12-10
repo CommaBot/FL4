@@ -10,7 +10,7 @@ So the state after `finish` differs from the state before only in the five node 
 
 Stated on the witness store `bst`, for any arch `ar`.
 Premises: [P] `P0.ArchTotal`; the node block placed and the current thread a placed TCB; the action, timer, release-head, yield, state, `CONSUMED`, `CUR_SC`, thread SC and `REPROGRAM` words; the run `finish = ok (y, a')`.
-[V?] these state premises are not instantiated at a concrete state in this file. No [S].
+The state hypotheses are instantiated at the witness by `ut_yWords` (`P3/A64UtHyWit`). No [S].
 -/
 
 open Aeneas Aeneas.Std Result

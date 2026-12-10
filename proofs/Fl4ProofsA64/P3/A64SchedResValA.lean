@@ -12,7 +12,7 @@ Afterwards `SCHED_ACTION = ResumeCurrent`, `REPROGRAM = 0`, `CONSUMED = 0` and `
 
 Stated on the witness store `bst` (as `switch_sched_context_same`), for any arch `ar`.
 Premises: [P] `P0.ArchTotal`; the state's node block placed and the current thread a placed TCB; `CONSUMED = 0`, `CUR_SC = sc`, the current thread's SC is `sc`, `REPROGRAM ≠ 0`.
-[V?] these state premises are not instantiated at a concrete state in this file. No [S].
+The state hypotheses are instantiated at the witness by `ut_yWords` (`P3/A64UtHyWit`). No [S].
 -/
 
 open Aeneas Aeneas.Std Result
