@@ -63,10 +63,18 @@ theorem syscall.decode_invocation.writeRegs_eq (s : S) (a : A) {t lbl len slot b
   rw [stall, bind_ok]
   simp only [Aeneas.Std.uncurry_apply_pair, if_neg n1, if_neg n2, if_neg n3, if_neg n4, if_pos hl]
 
+/-- The words `Send` / `NBSend` of `WriteRegisters(resume)` may write, from the state `s` after the entry prefix: the
+caller's state word, `t`'s state, fault and saved-register words, this core's scheduler action, and what `schedule` writes
+when it appends `t` to the ready queue (`AppendPickW`). -/
+def WrResW (st : machine.Store S) [L : LawfulStore st] (s : S) (r t b : U64) : Prop :=
+  b = stA r ∨ b = core.num.U64.wrapping_add t 528#u64 ∨ b = core.num.U64.wrapping_add t 504#u64 ∨
+    b = core.num.U64.wrapping_add t 512#u64 ∨ b = faultA t ∨ b = stA t ∨
+    b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION ∨ AppendPickW st s r t b
+
 set_option maxHeartbeats 2000000 in
 /-- **`Send` / `NBSend` of `WriteRegisters` with `resume`: the values at the exit and what is kept**: every TCB word other than
 the state, fault, saved-register and queue words; every word of `Ω`; the node words below offset 136 other than 0, 16, 120 and
-128; the kernel base and the core. (`run` is the projection without these.) -/
+128; the kernel base and the core; and all of it as one write set, `WrResW`. (`run` is the projection without these.) -/
 theorem syscall.syscall.writeRegsResume.runF (hA : P0.ArchTotal ar) (s s1 : S) (a a1 : A) {number : Std.I64}
     (hnum : number = fl4_abi.syscall.SysSend ∨ number = fl4_abi.syscall.SysNBSend)
     {r t sc rsc flags cptr buf : U64} {r1 info}
@@ -128,7 +136,7 @@ theorem syscall.syscall.writeRegsResume.runF (hA : P0.ArchTotal ar) (s s1 : S) (
       (∀ b ∈ Ω, L.mem s' b = L.mem s1 b) ∧
       (∀ o : U64, o.val < 136 → o.val % 8 = 0 → (o.val ≠ 0 ∧ o.val ≠ 16 ∧ o.val ≠ 120 ∧ o.val ≠ 128) →
         L.mem s' (L.nodeAt s1 (L.cpu s1) o) = L.mem s1 (L.nodeAt s1 (L.cpu s1) o)) ∧
-      L.ksb s' = L.ksb s1 ∧ L.cpu s' = L.cpu s1 ⦄ := by
+      L.ksb s' = L.ksb s1 ∧ L.cpu s' = L.cpu s1 ∧ WritesIn st s1 s' (WrResW st s1 r t) ⦄ := by
   have hrT : r ∈ T := hcur ▸ h.curT
   have hra := h.tcbs r hrT
   have hta := h.tcbs t ht
@@ -362,7 +370,7 @@ theorem syscall.syscall.writeRegsResume.runF (hA : P0.ArchTotal ar) (s s1 : S) (
       L.mem s4 (core.num.U64.wrapping_add t K) = L.mem s2 (core.num.U64.wrapping_add t K) := fun K hK hK8 =>
     (kf t ht K (by omega) hK8 (by omega) (by omega)).trans (treg K hK hK8)
   refine ⟨trivial, cur4, act4, h4q, st4, sr4, it4, ir4, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, w4.1.trans k3,
-    w4.2.1.trans c3⟩
+    w4.2.1.trans c3, ?_⟩
   · rw [tr _ (by simp) (by simp)]; exact f528
   · rw [tr _ (by simp) (by simp)]; exact f512
   · rw [tr _ (by simp) (by simp)]; exact f504
@@ -377,6 +385,14 @@ theorem syscall.syscall.writeRegsResume.runF (hA : P0.ArchTotal ar) (s s1 : S) (
   · exact fun b hb => (AppendPickW.keep_omega w4 h3 hrT ht hb).trans (om b hb)
   · intro o ho h8 hne
     exact (kn o ho h8 hne).trans (node o (by omega) h8 hne.2.1)
+  · have eA : AppendPickW st s3 r t = AppendPickW st s1 r t := by
+      funext b
+      unfold AppendPickW LawfulStore.NodeOf
+      simp only [c3, nodeAt_of_ksb k3]
+    rw [eA] at w4
+    refine (W.trans w4).mono fun b hb => ?_
+    unfold WrResW
+    rcases hb with (e | e | e | e | e | e | e) | e <;> simp only [e, true_or, or_true]
 
 /-- **`Send` / `NBSend` of `WriteRegisters` with `resume`: the values at the exit** (module docstring). -/
 theorem syscall.syscall.writeRegsResume.run (hA : P0.ArchTotal ar) (s s1 : S) (a a1 : A) {number : Std.I64}

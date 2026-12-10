@@ -21,9 +21,8 @@ where `x` is the state after the entry prefix's one write (`FAULT_IP := NEXT_IP 
 No capability slot of `t` is read, so it does not matter that step 5 has filled its CSpace and VSpace slots.
 
 **`Post_wr`**: `RunCtx` holds again; the ready queue `(cpu, 255)` is `[t]`; `t` is in `Restart`, queued, with `FAULT_IP = NEXT_IP =`
-the caller's `X4` and `SP_EL0 =` its `X5`; `CONSUMED` unchanged; every TCB word other than the state, fault, saved-register and
-queue words, every word of `Ω` (the SchedContexts), the node words below offset 136 other than `0`, `16`, `120`, `128`, the kernel
-base and the core are unchanged.
+the caller's `X4` and `SP_EL0 =` its `X5`; `CONSUMED` unchanged; and the write set `WritesIn bst x y (WrResW bst x r t)`, a
+function of `x`, `r` and `t` alone: every word outside it, the kernel base and the core are unchanged.
 **Not carried, supplied by the run relation's chain at step 7** (`yield.switch_ok`'s premises): `BoundInv`, `SgOK`, the placement of
 `Ω` (`homega`), `SCq` of the SchedContexts; the `DOMAIN_TIME` word.
 
@@ -108,13 +107,7 @@ theorem rc_writeRegsResume {T Cs Ω : Set U64} {H : Heap} {s x : BS} {a : WA} {Q
       bL.mem y (wa t 528#u64) = bL.mem x (wa r 288#u64) ∧ bL.mem y (wa t 512#u64) = bL.mem x (wa r 288#u64) ∧
       bL.mem y (wa t 504#u64) = bL.mem x (wa r 296#u64) ∧
       bL.mem y (bL.nodeAt x (bL.cpu x) layout.node.CONSUMED) = bL.mem x (bL.nodeAt x (bL.cpu x) layout.node.CONSUMED) ∧
-      (∀ z ∈ T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3328 → K.val ≠ 3376 → K.val ≠ 504 → K.val ≠ 512 →
-        K.val ≠ 528 → (K.val ≠ 3480 ∧ K.val ≠ 3488 ∧ K.val ≠ 3496 ∧ K.val ≠ 3504) → K.val ≠ 3592 →
-        bL.mem y (wa z K) = bL.mem x (wa z K)) ∧
-      (∀ w ∈ Ω, bL.mem y w = bL.mem x w) ∧
-      (∀ o : U64, o.val < 136 → o.val % 8 = 0 → (o.val ≠ 0 ∧ o.val ≠ 16 ∧ o.val ≠ 120 ∧ o.val ≠ 128) →
-        bL.mem y (bL.nodeAt x (bL.cpu x) o) = bL.mem x (bL.nodeAt x (bL.cpu x) o)) ∧
-      bL.ksb y = bL.ksb x ∧ bL.cpu y = bL.cpu x ⦄ := by
+      WritesIn bst x y (WrResW bst x r t) ⦄ := by
   have ctxx : RunCtx bst T r rsc cn ib x := hx ▸ ctx.wrFip _
   have hta : TcbAddr r := ctx.taddr
   have htt : TcbAddr t := h.tcbs t ht
@@ -195,7 +188,7 @@ theorem rc_writeRegsResume {T Cs Ω : Set U64} {H : Heap} {s x : BS} {a : WA} {Q
     hflags hbit hcount (Or.inl ctxx.run) ctxx.scw hrsc0 ctxx.inq hractive hrΩ hpr har ctxx.yld ht tne hvcpu hst hinq hsc
     hsc0 hbound hactive hnsp hΩ hready hsuff hdom haff hpt ctxx.act (fun e => ctxx.nidle e.symm) ctxx.tmin ctxx.rhd hdt
     ctxx.repr ctxx.csc hq) ?_
-  rintro ⟨b, y, a'⟩ ⟨eb, cur, act, inv, stt, str, itq, irq, f528, f512, f504, cs, rep, cons, F1, F2, F3, ks, cp⟩
+  rintro ⟨b, y, a'⟩ ⟨eb, cur, act, inv, stt, str, itq, irq, f528, f512, f504, cs, rep, cons, F1, F2, F3, ks, cp, WY⟩
   have kr : ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
       (K.val < 504 ∨ K.val = 3456 ∨ K.val = 3464 ∨ K.val = 3472 ∨ K.val = 3512) → bL.mem y (wa r K) = bL.mem x (wa r K) :=
     fun K hK h8 hr => F1 r hrT K hK h8 (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
@@ -265,7 +258,7 @@ theorem rc_writeRegsResume {T Cs Ω : Set U64} {H : Heap} {s x : BS} {a : WA} {Q
     · rw [nodeK layout.node.RELEASE_HEAD (by simp [layout.node.RELEASE_HEAD]) (by simp [layout.node.RELEASE_HEAD])
         (by simp [layout.node.RELEASE_HEAD])]
       exact ctxx.rhd
-  exact ⟨eb, RY, inv, stt, itq, f528, f512, f504, cons, F1, F2, F3, ks, cp⟩
+  exact ⟨eb, RY, inv, stt, itq, f528, f512, f504, cons, WY⟩
 
 end
 
