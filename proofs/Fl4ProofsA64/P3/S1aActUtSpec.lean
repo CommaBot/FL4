@@ -7,7 +7,9 @@ P3 (aarch64, Wave 33 slot 4, pin 2): **the end state of the witness's Retype hol
 * **`ut_scopeSlot`**: the same for every `σ'` of the outcome predicate of any `UtScopeA` arm at the Retype message (only `retypeRst` applies).
 * **`ut_capOfRel`**: in an FL4 state related to such a spec state, `capA` of root slot `1000` is an Endpoint cap on the Untyped's base.
 
-Premises: [W] `OpaqueUtWA`, `UtUw uw` (as `wit_utScopeU`). New file only.
+Wave 34: **`ut_specSlotF`**, **`ut_scopeSlotF`** also say the other root slots are as before (apart from `53` and `1000`); `ut_specSlot`, `ut_scopeSlot` are their corollaries.
+
+Premises: [W] `OpaqueUtWA`, `UtUw uw` (as `wit_utScopeU`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -24,15 +26,16 @@ variable {r mt sl : U64} {uw : U64 → U64}
 
 local notation "SU" => witSu r wNow mt sl uw
 
-/-- **Every outcome of the witness's invocation has the default Endpoint cap in root slot `1000`.** -/
-theorem ut_specSlot {σ : State Unit}
+/-- `ut_specSlot` with the other root slots: apart from `53` and `1000` they are as before. -/
+theorem ut_specSlotF {σ : State Unit}
     (hS : σ.kheap (specPtr (bwv RRb)) = some (.cnode 13 (rootCsA 1)))
     (hne : specPtr (bwv RRb) ≠ specPtr (bwv UTb))
     {y : Except Unit Unit × State Unit}
     (h : y ∈ ((fl4InvokeUntypedA64 (Z := Unit) (.retype (w1RrSlotA 53) true (specPtr (bwv UTb))
       (specPtr (bwv UTb)) .endpointObject 0 [(specPtr (bwv RRb), natToCref 13 1000)] false)).run σ).1) :
     ∃ cs, y.2.kheap (specPtr (bwv RRb)) = some (.cnode 13 cs) ∧
-      cs (natToCref 13 1000) = some (defaultCap .endpointObject (specPtr (bwv UTb)) 0 false) := by
+      cs (natToCref 13 1000) = some (defaultCap .endpointObject (specPtr (bwv UTb)) 0 false) ∧
+      (∀ i < 8192, i ≠ 53 → i ≠ 1000 → cs (natToCref 13 i) = rootCsA 1 (natToCref 13 i)) := by
   have h1 := invA64_memU (by decide) h
   rw [utInvoke_eqA] at h1
   rw [ExceptT.run_bind] at h1
@@ -60,12 +63,43 @@ theorem ut_specSlot {σ : State Unit}
       [(specPtr (bwv RRb), natToCref 13 1000)].length 0 .endpointObject := by
     rw [List.length_singleton, addrs_UT]; simpa using hne
   obtain ⟨k, -⟩ := hCn (specPtr (bwv RRb)) 13 _ (Or.inr off) (Function.update_self ..)
-  refine ⟨_, k, ?_⟩
-  rw [List.length_singleton, addrs_UT]
-  simp [utWritesA]
+  have idx : ∀ i < 8192, natToCref 13 i = bitsOfA i 13 ∧ blvA (natToCref 13 i) = i := fun i hi => by
+    have e : natToCref 13 i = bitsOfA i 13 := by
+      rw [natToCref_utA 13 i (by norm_num), Nat.mod_eq_of_lt (by omega)]
+    exact ⟨e, by rw [e, blvA_bitsOfA]; exact Nat.mod_eq_of_lt (by omega)⟩
+  refine ⟨_, k, ?_, fun i hi h53 h1000 => ?_⟩
+  · rw [List.length_singleton, addrs_UT]
+    simp [utWritesA]
+  · have ne1000 : natToCref 13 1000 ≠ natToCref 13 i := fun e => h1000 (by
+      have := congrArg blvA e
+      rw [(idx i hi).2, (idx 1000 (by norm_num)).2] at this
+      exact this.symm)
+    have ne53 : natToCref 13 i ≠ bitsOfA 53 13 := fun e => h53 (by
+      have := congrArg blvA e
+      rw [(idx i hi).2, blvA_bitsOfA] at this
+      simpa using this)
+    rw [utWritesA_off]
+    · exact Function.update_of_ne ne53 _ _
+    · intro x hx
+      rw [List.length_singleton, addrs_UT] at hx
+      simp at hx
+      subst hx
+      exact fun e => ne1000 (Prod.mk.inj e).2
 
-/-- **The outcome predicate of any arm at the Retype message puts the Endpoint cap into root slot `1000`** (module docstring). -/
-theorem ut_scopeSlot (OU : OpaqueUtWA) (U : UtUw uw) {τ : State Unit} {N : Nat} {a : WA} {ar : machine.Arch WA}
+/-- **Every outcome of the witness's invocation has the default Endpoint cap in root slot `1000`.** -/
+theorem ut_specSlot {σ : State Unit}
+    (hS : σ.kheap (specPtr (bwv RRb)) = some (.cnode 13 (rootCsA 1)))
+    (hne : specPtr (bwv RRb) ≠ specPtr (bwv UTb))
+    {y : Except Unit Unit × State Unit}
+    (h : y ∈ ((fl4InvokeUntypedA64 (Z := Unit) (.retype (w1RrSlotA 53) true (specPtr (bwv UTb))
+      (specPtr (bwv UTb)) .endpointObject 0 [(specPtr (bwv RRb), natToCref 13 1000)] false)).run σ).1) :
+    ∃ cs, y.2.kheap (specPtr (bwv RRb)) = some (.cnode 13 cs) ∧
+      cs (natToCref 13 1000) = some (defaultCap .endpointObject (specPtr (bwv UTb)) 0 false) := by
+  obtain ⟨cs, h1, h2, -⟩ := ut_specSlotF hS hne h
+  exact ⟨cs, h1, h2⟩
+
+/-- `ut_scopeSlot` with the other root slots (as `ut_specSlotF`). -/
+theorem ut_scopeSlotF (OU : OpaqueUtWA) (U : UtUw uw) {τ : State Unit} {N : Nat} {a : WA} {ar : machine.Arch WA}
     {AR : WA → HwRootA → Prop} {kb : U64} (hP : PlaceA witZA.th kb) (hcdt : τ.cdt = w1CdtA)
     (hk : τ.kheap (specPtr (bwv RRb)) = some (.cnode 13 (rootCsA 1)))
     (hne : specPtr (bwv RRb) ≠ specPtr (bwv UTb))
@@ -75,7 +109,8 @@ theorem ut_scopeSlot (OU : OpaqueUtWA) (U : UtUw uw) {τ : State Unit} {N : Nat}
     (elbl : lbl = witInfoU.label) (elen : len = msgLenA witInfoU (bwv IPb)) (eslot : slot = bwv (RRb + 32 * 53))
     (ebuf : buf = bwv IPb) (eex : extra = witExtra) {σ' : State Unit} (ho : Out σ') :
     ∃ cs, σ'.kheap (specPtr (bwv RRb)) = some (.cnode 13 cs) ∧
-      cs (natToCref 13 1000) = some (defaultCap .endpointObject (specPtr (bwv UTb)) 0 false) := by
+      cs (natToCref 13 1000) = some (defaultCap .endpointObject (specPtr (bwv UTb)) 0 false) ∧
+      (∀ i < 8192, i ≠ 53 → i ≠ 1000 → cs (natToCref 13 i) = rootCsA 1 (natToCref 13 i)) := by
   have src : ∀ (x : CslotPtr), bwv (RRb + 32 * 53) = cslotAddrA x →
       (∃ q, x.1 = specPtr q ∧ witZA.th q = some (.cnode x.2.length)) → x = w1RrSlotA 53 := by
     rintro x e ⟨q, e1, e2⟩
@@ -113,7 +148,7 @@ theorem ut_scopeSlot (OU : OpaqueUtWA) (U : UtUw uw) {τ : State Unit} {N : Nat}
       exact Except.ok.inj (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 both)).1
     obtain ⟨xT, hx, hm⟩ := ho
     rw [same, hinv] at hm
-    exact ut_specSlot (stUpd_keep hx hk (by simp)) hne hm
+    exact ut_specSlotF (stUpd_keep hx hk (by simp)) hne hm
   | retypeDevRst slot p sb fi extra lbl length buf blk call don hslot hcov hext hslc sx hsl hsrc vi hvi hvirt hfan slbl
       hlbl args hlen hargs exs hex hnochild inv hdecS hnN h1 hCs hIpa hpin =>
     rw [eslot, wit_capU] at hslc
@@ -124,6 +159,21 @@ theorem ut_scopeSlot (OU : OpaqueUtWA) (U : UtUw uw) {τ : State Unit} {N : Nat}
     rw [eslot, wit_capU] at hslc
     injection hslc with _ _ efi
     exact absurd efi.symm hfi
+
+/-- **The outcome predicate of any arm at the Retype message puts the Endpoint cap into root slot `1000`** (module docstring). -/
+theorem ut_scopeSlot (OU : OpaqueUtWA) (U : UtUw uw) {τ : State Unit} {N : Nat} {a : WA} {ar : machine.Arch WA}
+    {AR : WA → HwRootA → Prop} {kb : U64} (hP : PlaceA witZA.th kb) (hcdt : τ.cdt = w1CdtA)
+    (hk : τ.kheap (specPtr (bwv RRb)) = some (.cnode 13 (rootCsA 1)))
+    (hne : specPtr (bwv RRb) ≠ specPtr (bwv UTb))
+    {lbl len slot : U64} {blk call don fp : Bool} {buf : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {Out : State Unit → Prop}
+    (h : UtScopeA bst AR N witZA (w1OS KB IB 1) ar SU a τ lbl len slot blk call don fp buf extra Out)
+    (elbl : lbl = witInfoU.label) (elen : len = msgLenA witInfoU (bwv IPb)) (eslot : slot = bwv (RRb + 32 * 53))
+    (ebuf : buf = bwv IPb) (eex : extra = witExtra) {σ' : State Unit} (ho : Out σ') :
+    ∃ cs, σ'.kheap (specPtr (bwv RRb)) = some (.cnode 13 cs) ∧
+      cs (natToCref 13 1000) = some (defaultCap .endpointObject (specPtr (bwv UTb)) 0 false) := by
+  obtain ⟨cs, h1, h2, -⟩ := ut_scopeSlotF OU U hP hcdt hk hne h elbl elen eslot ebuf eex ho
+  exact ⟨cs, h1, h2⟩
 
 /-- **In an FL4 state related to such a spec state, root slot `1000` holds an Endpoint cap on `UTb`.** -/
 theorem ut_capOfRel {s' : BS} {a' : WA} {σ' : State Unit} {AR : WA → HwRootA → Prop} {ar : machine.Arch WA}

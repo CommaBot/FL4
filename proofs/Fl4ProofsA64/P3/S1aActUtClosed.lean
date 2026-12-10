@@ -16,6 +16,8 @@ The decode's `reset` flag is **`true`** here (the Untyped has no CDT child). Wha
 
 `new_type` is not read from the registers (`UtArgs` abstracts the reads): it is recovered from the end state. The spec side says slot `1000` ends as an Endpoint cap (`ut_scopeSlot`), the state relation carries that to FL4 (`ut_capOfRel`), and a `Null` slot ending as an Endpoint cap was written by the creation (`S1aRtIn.endpointOf`).
 
+Wave 34: the first half of the proof is the theorem `ut_decodeRel` (the decode succeeds; its end state is related to a spec state with these root slots), so that `ut_retype_closedF` (`S1aActUtClosedF`) can use it.
+
 This is one concrete run of the decode. It adds no step to the run relation, which is still over a fixed heap.
 
 Premises (those of `wit_decodeOkU`): [P] `Wit2.OpaqueWA`; [W] `OpaqueUtWA`; [W] `UtUw uw` (the three IPC-buffer words of the message); `MIN_BUDGET ≤ sl`; `specPtr r = armGlobalPtPtr`.
@@ -36,20 +38,17 @@ local notation "H1" => w1H KB IB 1
 local notation "HK" => KtH (w1H KB IB 1) {bwv KTb}
 
 set_option maxHeartbeats 16000000 in
-/-- **Closed** (to the end state of the decode, no assumed hook): the Retype at `AR1` succeeds, creates an Endpoint at `UTb`, and the chain holds over the grown heap (module docstring). -/
-theorem ut_retype_closed (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U64} (U : UtUw uw)
-    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
-    (Re bits : U64 → Nat) (n : U64) (a : WA) :
-    ∃ (q : BS) (a' : WA) (H' : Heap) (OS' Pp Ub' Hr' Ac' : Set U64),
+/-- **The witness's decode succeeds and its end state is related to a spec state** whose root CNode holds the default Endpoint cap in slot `1000` and is unchanged apart from slots `53` and `1000`. -/
+theorem ut_decodeRel (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U64} (U : UtUw uw)
+    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA) :
+    ∃ (q : BS) (a' : WA) (AR : WA → HwRootA → Prop) (nA : U64) (N : Nat) (Cs : Set U64) (σ' : State Unit)
+      (m : McState) (cs : CnodeContents),
       untyped.decode bst AR1 (witSu r wNow mt sl uw) a 1#u64 6#u64 (bwv (RRb + 32 * 53))
         (.Untyped (bwv UTb) 20#u64 0#u64 false) (bwv IPb) witExtra = ok (.Ok (), q, a') ∧
-      HK (bwv UTb) = none ∧ H' (bwv UTb) = some .ep ∧
-      capA bst (witSu r wNow mt sl uw) (bwv (RRb + 32 * 1000)) = .Null ∧
-      (∃ badge x y z w, capA bst q (bwv (RRb + 32 * 1000)) = .Endpoint (bwv UTb) badge x y z w) ∧
-      Ub' ⊆ w1Ub ∧
-      S1aChainD bst AR1 H' (bootCs 1) OS' ∅ w1Ub Ub' (w1Pt ∪ {bwv KTb}) Pp (insert (bwv KTb) w1Tb) Hr' ∅ {bwv KTb}
-        (Function.update w1Lv (bwv KTb) 1) Re bits (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192) Ac' S2Q
-        (utTyK r mt sl uw Re bits) q := by
+      bL.curW q = bwv RTb ∧ A64RelS3 bst AR AR1 nA N Cs q a' σ' m ∧
+      σ'.kheap (specPtr (bwv RRb)) = some (.cnode 13 cs) ∧
+      cs (natToCref 13 1000) = some (defaultCap .endpointObject (specPtr (bwv UTb)) 0 false) ∧
+      (∀ i < 8192, i ≠ 53 → i ≠ 1000 → cs (natToCref 13 i) = rootCsA 1 (natToCref 13 i)) := by
   -- the decode succeeds and refines the spec's invocation
   have J0 := wit_JU (mt := mt) (uw := uw) O hsl hr a
   have einfo : msg.msg_info bst (witSu r wNow mt sl uw) (bL.curW (witSu r wNow mt sl uw)) = ok witInfoU := by
@@ -78,7 +77,7 @@ theorem ut_retype_closed (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : 
     rw [vRR, bwv_val (n := UTb) (by norm_num)] at this
     revert this
     norm_num
-  obtain ⟨cs, hk', hs⟩ := ut_scopeSlot OU U Q.place rfl hk hne S rfl rfl rfl rfl rfl hOut
+  obtain ⟨cs, hk', hs, hrest⟩ := ut_scopeSlotF OU U Q.place rfl hk hne S rfl rfl rfl rfl rfl hOut
   have hl : msgLenA witInfoU (bwv IPb) = 6#u64 := wit_msgLenU
   rw [hl, wit_capU, show witInfoU.label = 1#u64 from rfl] at hdec
   have hdec' : untyped.decode bst AR1 (witSu r wNow mt sl uw) a 1#u64 6#u64 (bwv (RRb + 32 * 53))
@@ -87,6 +86,24 @@ theorem ut_retype_closed (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : 
     unfold syscall.decode_invocation at hdec
     rw [ect] at hdec
     simpa only [bind_tc_ok, bind_ok] using hdec
+  exact ⟨s', a', _, _, _, _, σ', _, cs, hdec', hcur.trans curW2, hrel, hk', hs, hrest⟩
+
+set_option maxHeartbeats 16000000 in
+/-- **Closed** (to the end state of the decode, no assumed hook): the Retype at `AR1` succeeds, creates an Endpoint at `UTb`, and the chain holds over the grown heap (module docstring). -/
+theorem ut_retype_closed (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U64} (U : UtUw uw)
+    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
+    (Re bits : U64 → Nat) (n : U64) (a : WA) :
+    ∃ (q : BS) (a' : WA) (H' : Heap) (OS' Pp Ub' Hr' Ac' : Set U64),
+      untyped.decode bst AR1 (witSu r wNow mt sl uw) a 1#u64 6#u64 (bwv (RRb + 32 * 53))
+        (.Untyped (bwv UTb) 20#u64 0#u64 false) (bwv IPb) witExtra = ok (.Ok (), q, a') ∧
+      HK (bwv UTb) = none ∧ H' (bwv UTb) = some .ep ∧
+      capA bst (witSu r wNow mt sl uw) (bwv (RRb + 32 * 1000)) = .Null ∧
+      (∃ badge x y z w, capA bst q (bwv (RRb + 32 * 1000)) = .Endpoint (bwv UTb) badge x y z w) ∧
+      Ub' ⊆ w1Ub ∧
+      S1aChainD bst AR1 H' (bootCs 1) OS' ∅ w1Ub Ub' (w1Pt ∪ {bwv KTb}) Pp (insert (bwv KTb) w1Tb) Hr' ∅ {bwv KTb}
+        (Function.update w1Lv (bwv KTb) 1) Re bits (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192) Ac' S2Q
+        (utTyK r mt sl uw Re bits) q := by
+  obtain ⟨s', a', _, _, _, _, _, _, _, hdec', hcur', hrel, hk', hs, -⟩ := ut_decodeRel O OU U hsl hr a
   -- the root TCB's CNode cap and root slot `1000` at the start
   have rtMem : slotIdx (bwv RTb) 0#u64 ∈ w1OS KB IB 1 := Or.inl (Or.inr ⟨0#u64, by simp, rfl⟩)
   have root0 : capA bst (witSu r wNow mt sl uw) (slotIdx (bwv RTb) 0#u64) =
@@ -103,7 +120,6 @@ theorem ut_retype_closed (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : 
     (bwv IPb)
   rw [hdec', WP.spec_ok] at g
   obtain ⟨H', OS', g⟩ := g
-  have hcur' : bL.curW s' = bwv RTb := hcur.trans curW2
   rcases g with ⟨H1', OS1, s1, lo, hi, aligned, nt, us, dest, off, win, rt, rfl, chain⟩ | ⟨-, -, same⟩
   swap
   · have root' : capA bst s' (slotIdx (bwv RTb) 0#u64) = .CNode (bwv RRb) 13#u64 51#u64 0#u64 := by
