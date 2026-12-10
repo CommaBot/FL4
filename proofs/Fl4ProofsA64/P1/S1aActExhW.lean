@@ -9,7 +9,7 @@ conditions.**
   thread being clear at `s` and the fact asked after `update_timestamp`.
 * **`s2_noTmo`**: at `S2` the root thread's timeout-handler slot is a `Null` cap, not an Endpoint.
 
-The flags word at `S2` is `s2_flags0`'s. Not shown: an arch state where `BudgetSuff` fails at `S2` ([V?]). No premise.
+The flags word at `S2` is `s2_flags0`'s; `¬ BudgetSuff` at `S2` is `s2_notSuff` (S1aActExhS2). No premise.
 -/
 
 open Aeneas Aeneas.Std Result

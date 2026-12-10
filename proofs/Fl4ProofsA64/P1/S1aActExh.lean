@@ -13,8 +13,8 @@ P1 (aarch64, Wave 31 slot 1): **the syscall entry with an insufficient budget.**
   `TS_RUNNING_VM`, the timeout-handler slot not an Endpoint cap.
 
 **Not covered**: a thread with a timeout handler (the timeout fault goes through `send_ipc`, for which no lemma here keeps
-the current thread). At `S2` the flags and timeout-handler conditions hold (S1aActExhW); that `BudgetSuff` fails for some
-arch state at `S2` is [V?]. Premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv`. No [S] / [W].
+the current thread). All of `.exit`'s premises hold at `S2` with an empty budget (`s2_exh`,
+S1aActExhS2). Premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv`. No [S] / [W].
 -/
 
 open Aeneas Aeneas.Std Result
