@@ -47,7 +47,7 @@ def RrRun (H : Heap) (Cs OS Ac : Set U64) (extra : Aeneas.Std.Array obj.Slot 3#u
           SysPlace st H Cs H.frame H.replies H.ntfns OS s1' extra slot ∧ RunVcpuInv st H.tcbs s1' ⦄ ⦄) ∧
     syscall.after_invocation st ar s1 a1 r ⦃ b s2 a2 =>
       (b = true → SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot ∧ CanBlock st H.tcbs Ac s2 (L.curW s2) ∧
-        L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE ∧ (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧
+        L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE ∧
         RunVcpuInv st H.tcbs s2 ∧ L.mem s2 (stA (L.curW s2)) ≠ sched.TS_RUNNING_VM ∧
         syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄) ∧
       (b = false → RunVcpuInv st H.tcbs s2) ⦄ ⦄
@@ -92,8 +92,8 @@ theorem syscall.replyRecvBody.chainD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.
   · try simp only [Bool.false_eq_true, ↓reduceIte]
     exact (WP.spec_ok _).2 ⟨Ac, Ub2, fun x hx => hs1 (hs2 hx), D2, hb.2 rfl⟩
   · try simp only [↓reduceIte]
-    obtain ⟨Pz2, hc, hrun, h3, hRV, hvm, hhi⟩ := hb.1 rfl
-    refine WP.spec_mono (WP.spec_and (syscall.handle_recv.chainD hA a2 blk rep D2 Pz2 hc hrun h3 hRV hvm) hhi) fun r h => ?_
+    obtain ⟨Pz2, hc, hrun, hRV, hvm, hhi⟩ := hb.1 rfl
+    refine WP.spec_mono (WP.spec_and (syscall.handle_recv.chainD hA a2 blk rep D2 Pz2 hc hrun hRV hvm) hhi) fun r h => ?_
     obtain ⟨s3, a3⟩ := r
     simp only [WP.uncurry'_pair] at h ⊢
     obtain ⟨⟨Ac3, Ub3, hs3, D3⟩, hR⟩ := h

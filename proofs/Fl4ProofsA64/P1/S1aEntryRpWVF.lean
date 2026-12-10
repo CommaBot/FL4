@@ -28,7 +28,7 @@ theorem syscall.handle_recv.chainD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Ar
     (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
     (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
     (hc : CanBlock st H.tcbs Ac s (L.curW s)) (hrun : L.mem s (stA (L.curW s)) ≠ sched.TS_INACTIVE)
-    (h3 : ∀ n ∈ H.ntfns, L.epState s n ≠ 3#u64) (hRV : RunVcpuInv st H.tcbs s)
+    (hRV : RunVcpuInv st H.tcbs s)
     (hvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) :
     syscall.handle_recv st ar s a blk rep ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ⦄ := by
   have Dc := D.ch
