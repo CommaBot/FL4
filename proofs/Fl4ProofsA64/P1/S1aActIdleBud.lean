@@ -50,6 +50,30 @@ theorem IdleInv.ofBud {s s' : S} (h : SchedQueuesInv st T Cs Ω H s Q R) (hX : X
     (field_aligned (hT _ hidT) (K := 3592#u64) (by simp) (by simp)) (hf 3592#u64 (by simp) (by simp))
     (field_aligned (hT _ hidT) (K := 3464#u64) (by simp) (by simp)) (hf 3464#u64 (by simp) (by simp))
 
+/-- **A write of a TCB word other than the `STATE`, `IN_QUEUES` and `SC` words keeps `IdleInv`** (the entry's `FAULT_IP` register write). -/
+theorem IdleInv.wrField {s : S} {y v K : U64} (hT : TcbPlaced T) (hN : NodePlaced st T s (L.cpu s)) (hidT : L.idleW s ∈ T)
+    (hy : y ∈ T) (hI : IdleInv st s) (hK : K.val < 4096) (hK8 : K.val % 8 = 0)
+    (h1 : K.val ≠ 3328) (h2 : K.val ≠ 3592) (h3 : K.val ≠ 3464) :
+    IdleInv st (L.wr s (core.num.U64.wrapping_add y K) v) := by
+  have w := writesIn_wr (st := st) (s := s) (v := v) (field_aligned (hT y hy) hK hK8)
+  have hiT := hT _ hidT
+  refine hI.of_writesIn w
+    (nodeAt_aligned hN (by rw [idle8]; omega) (by rw [idle8]))
+    (fun e => node_ne_field hN (by rw [idle8]; omega) hy (hT y hy) hK e)
+    (nodeAt_aligned hN (by rw [curth0]; omega) (by rw [curth0]))
+    (fun e => node_ne_field hN (by rw [curth0]; omega) hy (hT y hy) hK e)
+    (nodeAt_aligned hN (by rw [curSc24]; omega) (by rw [curSc24]))
+    (fun e => node_ne_field hN (by rw [curSc24]; omega) hy (hT y hy) hK e)
+    (by rw [stA_eq]; exact field_aligned hiT (by simp) (by simp))
+    (fun e => tcb_word_ne hiT (hT y hy) (K1 := 3328#u64) (K2 := K) (by simp) hK
+      (fun _ => by simpa using Ne.symm h1) (by rw [stA_eq] at e; exact e))
+    (field_aligned hiT (K := 3592#u64) (by simp) (by simp))
+    (fun e => tcb_word_ne hiT (hT y hy) (K1 := 3592#u64) (K2 := K) (by simp) hK
+      (fun _ => by simpa using Ne.symm h2) e)
+    (field_aligned hiT (K := 3464#u64) (by simp) (by simp))
+    (fun e => tcb_word_ne hiT (hT y hy) (K1 := 3464#u64) (K2 := K) (by simp) hK
+      (fun _ => by simpa using Ne.symm h3) e)
+
 /-- **`IdleInv` satisfies `BudPrimG`.** -/
 theorem BudPrimG.idleInv : BudPrimG st T Cs Ω H Sg Rp Scs Nt Z Ac (IdleInv st) where
   app s Q R h hS hc g :=
