@@ -1,12 +1,13 @@
 import Fl4ProofsA64.P3.S1aRunCtx
 import Fl4ProofsA64.P3.A64BudgetWordsA
+import Fl4ProofsA64.P3.S1aRunStab
 import Fl4ProofsA64.P1.S1aActEntDGen
 
 /-!
 P3 (aarch64, W36 slot 4): **the entry prefix of any `RunCtx` state** (`rc_updTs_id`, `rc_prefix`): `s2_prefix` / `wit_budget_id` at any state, from words.
 
 `rc_updTs_id`: `update_timestamp` is the identity when the arch clock reads the core's `CUR_TIME` word (the second half of `budget_ok_true_of_words`' proof). `rc_prefix`: the per-run prefix `S1aPre … Q` of an entry holds at a state
-with a `RunCtx` (`FLAGS = 0`) and `EntryFip` (`FAULT_IP = NEXT_IP - 4`), a clock that reads the `CUR_TIME` word (`ClockStill`) and the budget words (`CUR_SC` head amount, `CONSUMED`, `min_budget`), whenever `Q` holds of the state and the clock's arch value.
+with a `RunCtx` (`FLAGS = 0`; the prefix's write of `FAULT_IP := NEXT_IP - 4` is carried by `RunCtx.wrFip`), a clock that reads the `CUR_TIME` word (`ClockStill`) and the budget words (`CUR_SC` head amount, `CONSUMED`, `min_budget`), whenever `Q` holds of the state and the clock's arch value.
 Premises: none (hypotheses only). No [S]/[J]/[W]/[V?].
 -/
 
@@ -49,30 +50,48 @@ theorem rc_updTs_id {T : Set U64} {s : BS} {a a1 : WA} {n : U64}
     rw [z, z2, bwr_self s (ctA (L := bL) s), bwr_self s (cnA (L := bL) s)]
   rw [ut, e]
 
-/-- **The entry prefix at a `RunCtx` state** (module docstring). -/
-theorem rc_prefix {T : Set U64} {s : BS} {a a1 : WA} {c sc cn ib n h amt mb : U64} (R : RunCtx bst T c sc cn ib s) (hf : EntryFip bst c s)
-    (hn : AR1.now a = ok (n, a1)) (hT : bL.mem s (bL.nodeAt s (bL.cpu s) layout.node.CUR_TIME) = n)
-    (hh : bL.mem s (wa sc layout.sc.REFILL_HEAD) = h)
-    (ha : bL.mem s (wa (wa (wa sc layout.sc.REFILLS) (core.num.U64.wrapping_mul h layout.sc.REFILL_SIZE)) 8#u64) = amt)
+/-- **The entry prefix at a `RunCtx` state** (module docstring). The prefix writes `FAULT_IP := NEXT_IP - 4` of the current thread (`s1`); the clock and budget words are premises **at `s1`**
+(a step's `Pre` states them there; `RunCtx.wrFip` moves the context). -/
+theorem rc_prefix {T : Set U64} {s : BS} {a a1 : WA} {c sc cn ib n h amt mb : U64} (R : RunCtx bst T c sc cn ib s)
+    (hn : AR1.now a = ok (n, a1))
+    (hT : bL.mem (bL.wr s (Endp.regA c layout.reg.FAULT_IP)
+        (core.num.U64.wrapping_sub (bL.mem s (regWA c layout.reg.NEXT_IP)) 4#u64))
+      (bL.nodeAt s (bL.cpu s) layout.node.CUR_TIME) = n)
+    (hh : bL.mem (bL.wr s (Endp.regA c layout.reg.FAULT_IP)
+        (core.num.U64.wrapping_sub (bL.mem s (regWA c layout.reg.NEXT_IP)) 4#u64)) (wa sc layout.sc.REFILL_HEAD) = h)
+    (ha : bL.mem (bL.wr s (Endp.regA c layout.reg.FAULT_IP)
+        (core.num.U64.wrapping_sub (bL.mem s (regWA c layout.reg.NEXT_IP)) 4#u64))
+      (wa (wa (wa sc layout.sc.REFILLS) (core.num.U64.wrapping_mul h layout.sc.REFILL_SIZE)) 8#u64) = amt)
     (hmb : sporadic.min_budget AR1 a1 = ok mb)
-    (hle : (bL.mem s (bL.nodeAt s (bL.cpu s) layout.node.CONSUMED)).val ≤ amt.val)
-    (hge : mb.val ≤ amt.val - (bL.mem s (bL.nodeAt s (bL.cpu s) layout.node.CONSUMED)).val)
-    (Q : BS → WA → Prop) (hQ : Q s a1) :
+    (hle : (bL.mem (bL.wr s (Endp.regA c layout.reg.FAULT_IP)
+        (core.num.U64.wrapping_sub (bL.mem s (regWA c layout.reg.NEXT_IP)) 4#u64))
+      (bL.nodeAt s (bL.cpu s) layout.node.CONSUMED)).val ≤ amt.val)
+    (hge : mb.val ≤ amt.val - (bL.mem (bL.wr s (Endp.regA c layout.reg.FAULT_IP)
+        (core.num.U64.wrapping_sub (bL.mem s (regWA c layout.reg.NEXT_IP)) 4#u64))
+      (bL.nodeAt s (bL.cpu s) layout.node.CONSUMED)).val)
+    (Q : BS → WA → Prop)
+    (hQ : Q (bL.wr s (Endp.regA c layout.reg.FAULT_IP)
+        (core.num.U64.wrapping_sub (bL.mem s (regWA c layout.reg.NEXT_IP)) 4#u64)) a1) :
     S1aPre bst AR1 s a Q := by
-  have hsc : bL.mem s (bL.nodeAt s (bL.cpu s) layout.node.CUR_SC) = sc := R.csc
-  have bs := budgetW_suff (s := s) (a1 := a1) hsc hh ha hmb hle hge
-  have fid : bL.wr s (Endp.regA c layout.reg.FAULT_IP)
-      (core.num.U64.wrapping_sub (bL.mem s (regWA c layout.reg.NEXT_IP)) 4#u64) = s := by
-    rw [← hf]; exact bwr_self s _
+  have R1 := R.wrFip (core.num.U64.wrapping_sub (bL.mem s (regWA c layout.reg.NEXT_IP)) 4#u64)
+  set s1 := bL.wr s (Endp.regA c layout.reg.FAULT_IP)
+    (core.num.U64.wrapping_sub (bL.mem s (regWA c layout.reg.NEXT_IP)) 4#u64) with hs1
+  have hcpu : bL.cpu s1 = bL.cpu s := by rw [hs1]; exact LawfulStore.cpu_wr _ _ _
+  have hksb : bL.ksb s1 = bL.ksb s := by rw [hs1]; exact LawfulStore.ksb_wr _ _ _
+  have hnode : ∀ o, bL.nodeAt s1 (bL.cpu s1) o = bL.nodeAt s (bL.cpu s) o := fun o => by
+    rw [hcpu, nodeAt_of_ksb hksb]
+  have hsc : bL.mem s1 (bL.nodeAt s1 (bL.cpu s1) layout.node.CUR_SC) = sc := R1.csc
+  have bs := budgetW_suff (s := s1) (a1 := a1) hsc hh ha hmb
+    (by rw [hnode]; exact hle) (by rw [hnode]; exact hge)
   unfold S1aPre
   rw [R.cur, tcb_reg_eqA]
   refine (WP.spec_ok _).2 ?_
   rw [ut_set_regA]
   refine (WP.spec_ok _).2 ?_
-  rw [fid, flags_ok]
+  rw [flags_ok]
   refine (WP.spec_ok _).2 ⟨?_, ?_⟩
-  · rw [R.flags]; simp
-  · rw [rc_updTs_id R.placed hn hT]
+  · rw [R1.flags]; simp
+  · rw [rc_updTs_id R1.placed hn (by rw [hnode]; exact hT)]
     exact (WP.spec_ok _).2 ⟨bs, hQ⟩
 
 end

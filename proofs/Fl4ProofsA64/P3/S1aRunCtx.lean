@@ -11,7 +11,7 @@ No literal witness state occurs: every field is an equation on words of the stat
   Placement: `c ∈ T` and `TcbAddr c`. Words: `curW = c`, `c` not idle, `STATE = TS_RUNNING`, `FLAGS = 0`, yield word `0`, `SC` field `= sc`, `IN_QUEUES = 0`; slot 0 `= .CNode cn 13 51 0`; the IPC buffer word `ib` and slot 2 (`.Frame ib Small 3 …`);
   the core's node (`NodePlaced`, `CUR_SC = sc`, `CUR_THREAD`'s `SCHED_ACTION = 0`, `REPROGRAM = TIMER_MIN = RELEASE_HEAD = 0`).
   **It names no ready-queue content and no SchedContext ring**: the queues and the chain's invariants stay in the chain (`S1aChainD`, `SchedQueuesInv … Q R`, with the explicit `Q` a parameter *there*), a step that needs another thread's words (e.g. `t` in `Q cpu 255` for a `Yield`) carries them in its own `Pre_k`.
-* **`EntryFip st c s`** (`FAULT_IP = NEXT_IP - 4`, so the entry prefix is the identity): per entry, not in `RunCtx` (a thread switched in by a `Yield` has `NEXT_IP := FAULT_IP`).
+* `RunCtx` names **no saved register** (a `Yield`'s new thread has `NEXT_IP := FAULT_IP`; a user step rewrites registers): the prefix's `FAULT_IP` write and a user step are carried by `RunCtx.wrFip` / `RunCtx.userRegs` (S1aRunStab).
 * **`RRSc st s sc now`** (a round-robin SchedContext with a ready head at time `now`): `rperiod = 0`, `rmax ≠ 0`, `rhead ≠ rtail`, `head.time ≤ now`. Used for `sc` of a `RunCtx` and for any other SC a step reads (`Pre_k` carries the second one).
 * **`ClockStill ar a s`**: the arch clock reads exactly the core's `CUR_TIME` word (`ar.now a = ok (CUR_TIME word, a1)`). **This is the entry point of the witness-world's "time does not advance" restriction**: each step's closed theorem takes it as an explicit hypothesis, so relaxing the restriction later changes this one definition (and the steps that use `update_timestamp`'s identity case).
 
@@ -48,10 +48,6 @@ structure RunCtx (st : machine.Store S) [L : LawfulStore st] (T : Set U64) (c sc
   repr : L.mem s (L.nodeA s layout.node.REPROGRAM) = 0#u64
   tmin : L.mem s (L.nodeA s layout.node.TIMER_MIN) = 0#u64
   rhd : L.mem s (L.nodeA s layout.node.RELEASE_HEAD) = 0#u64
-
-/-- **The entry prefix is the identity for thread `c`** (`FAULT_IP = NEXT_IP - 4`): a per-entry fact, not part of `RunCtx` (a thread switched in by `activate_thread` has `NEXT_IP := FAULT_IP`). -/
-def EntryFip (st : machine.Store S) [L : LawfulStore st] (c : U64) (s : S) : Prop :=
-  L.mem s (regWA c layout.reg.FAULT_IP) = core.num.U64.wrapping_sub (L.mem s (regWA c layout.reg.NEXT_IP)) 4#u64
 
 /-- **A round-robin SchedContext with a ready head** (module docstring). -/
 structure RRSc (st : machine.Store S) [L : LawfulStore st] (s : S) (sc now : U64) : Prop where
