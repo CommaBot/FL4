@@ -23,7 +23,7 @@ theorem boot_idleInv (P : BootLay kb ib nc) : IdleInv bst (bootS kb ib nc r now 
   rw [boot_idleV P] at e
   have hc0 : c = 0 := by omega
   subst hc0
-  refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_⟩
+  refine ⟨⟨?_, ?_, ?_⟩, ?_⟩
   · rw [m_st P hI]
     rintro (h | h | h)
     · revert h; unfold sched.TS_RUNNING; decide
@@ -31,12 +31,21 @@ theorem boot_idleInv (P : BootLay kb ib nc) : IdleInv bst (bootS kb ib nc r now 
     · revert h; unfold sched.TS_RUNNING_VM; decide
   · rw [m_inq P hI]; simp
   · rw [m_inq P hI]; simp
-  · rw [h]
-    exact node_s (c := 0#u64) (K := layout.node.IDLE_SC) P (zero_cs P) (k := 32) (by simp [layout.node.IDLE_SC])
-      (Or.inr rfl) |>.trans (by simp)
   · intro _
     rw [h, csc_v P]
     simp
+
+/-- **`IdleScW` holds at the boot state.** -/
+theorem boot_idleScW (P : BootLay kb ib nc) : IdleScW bst (bootS kb ib nc r now mt) := by
+  have hI := idle_mem (r := r) (now := now) (mt := mt) P
+  obtain ⟨c, hc, e, h⟩ := sc_of (r := r) (now := now) (mt := mt) P hI
+  rw [boot_idleV P] at e
+  have hc0 : c = 0 := by omega
+  subst hc0
+  unfold IdleScW
+  rw [h]
+  exact node_s (c := 0#u64) (K := layout.node.IDLE_SC) P (zero_cs P) (k := 32) (by simp [layout.node.IDLE_SC])
+    (Or.inr rfl) |>.trans (by simp)
 
 end
 
