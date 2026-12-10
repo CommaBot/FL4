@@ -3,23 +3,16 @@ import Fl4ProofsA64.P1.S1aActSig
 import Fl4ProofsA64.P1.QueueXferA
 
 /-!
-P1 (aarch64, A64-P1 Wave-28 slot 4): **`SchedAct` through the receive entry**, instantiating the predicate-parameterised walks
-`endpoint.wait_for_sender.invP`, `endpoint.receive_ipc.invP` and `notification.receive_signal.blockP` (QueueBlock, Rule R, W28).
-* **`endpoint.wait_for_sender.schedAct`**: `P := SchedAct`; the hooks are the leaves `recv_block.schedAct` (the blocking head,
-  `wfsHead`), `SchedAct.wrΩ` (the reply object's TCB word), `endpoint.ep_append.schedAct` and `SchedAct.wrTcb` (the polling
-  `set_reg`). No premise.
-* **`notification.maybe_donate_sched_context.schedAct'`**: `schedAct` without the `hne` premise (`BoundInv.resume` gives it).
-* **`ntfn_take.schedAct`** (badge write, notification idle, SC donation, with a continuation) and **`notification.complete_signal.schedAct`**:
-  the walk of `complete_signal.ipc` carrying `SchedAct`. No `[S]`. (About 45 lines of `.ipc`'s frame facts are re-derived here.)
-* **`ntfnHead.schedAct`**, **`notification.ntfn_append.schedAct`**, **`notification.receive_signal.schedAct`**: the blocking and polling arms through
-  `receive_signal.blockP`, the active arm through `ntfn_take.schedAct` and `unblock_check.schedAct`. Premises as `receive_signal.ipc`. No `[S]`.
-* **`endpoint.receive_ipc.schedAct`**: `P := SchedAct`; `take_reply.schedAct`, `maybe_return_sched_context.schedAct`,
-  `wait_for_sender.schedAct` for the hooks, `complete_signal.schedAct` for the notification end. Premises of `receive_ipc.ipc` ([J] `hRV`,
-  [J] `hvm`, `hNt`) and **[S] `hRFS`**: `receive_from_sender` keeps `SchedAct` and the `BlkOK` invariants (Slot 3's
-  `receive_from_sender.schedAct'` of `S1aActIpcR3`, with no `[S]`, instantiates it).
-* **`syscall.handle_recv.schedAct`**: `handle_recv.bxiA`'s dispatch walk (cap lookups, then `receive_ipc` / `receive_signal` / a cap fault) with
-  the exits' `SchedAct` leaves. Two named premises: **[S] `hCF`** (`cap_fault_recv` keeps `SchedAct`; `handle_fault.schedAct` is not delivered)
-  and **[S] `hRFS`** (as above, over the reply cap and endpoint the dispatch names). [J] `hRV`, `hvm`, and the notification states as `bxiA`.
+P1 (aarch64, A64-P1 Wave-28 slot 4): **`SchedAct` through the receive entry**, instantiating `wait_for_sender.invP`, `receive_ipc.invP` and
+`receive_signal.blockP` (QueueBlock, Rule R, W28).
+* **`wait_for_sender.schedAct`** (hooks: `recv_block.schedAct`, `SchedAct.wrΩ`, `ep_append.schedAct`, `SchedAct.wrTcb`): no premise.
+* **`maybe_donate_sched_context.schedAct'`** (`hne` from `BoundInv.resume`), **`ntfn_take.schedAct`**, **`complete_signal.schedAct`**:
+  no `[S]` (about 45 lines of `complete_signal.ipc`'s frame facts are re-derived).
+* **`ntfnHead.schedAct`**, **`ntfn_append.schedAct`**, **`receive_signal.schedAct`**: premises as `receive_signal.ipc`, no `[S]`.
+* **`receive_ipc.schedAct`**: premises of `receive_ipc.ipc` ([J] `hRV`, [J] `hvm`, `hNt`) and **[S] `hRFS`** (`receive_from_sender`
+  keeps `SchedAct ∧ BlkOK`; Slot 3's `receive_from_sender.schedAct'` instantiates it).
+* **`handle_recv.schedAct`**: `handle_recv.bxiA`'s dispatch walk with the exits' leaves; **[S] `hCF`** (`cap_fault_recv` keeps
+  `SchedAct`: `handle_fault.schedAct` is not delivered) and **[S] `hRFS`**.
 -/
 
 open Aeneas Aeneas.Std Result
