@@ -172,9 +172,10 @@ theorem ut_yWordsSc (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     bL.mem y (ND layout.node.CUR_TIME) = wNow ∧ bL.mem y (ND layout.node.CONSUMED) = 0#u64 ∧
     bL.mem y (ND layout.node.CUR_SC) = bwv SCb ∧
     (∀ K : U64, K.val < 128 → K.val % 8 = 0 → bL.mem y (wa (bwv SCb) K) = rscW wNow sl K.val) ∧
-    bL.mem y (wa RT 3592#u64) = 0#u64 := by
-  obtain ⟨a1, a2, a'', X, y', -, -, hfin, esys', -, -, -, -, -, -, -, -, -, -, -, -, q, ad, hdec, wX, curX, actX, stX,
-    yX, scX, inqX⟩ := ut_exitSc O OU U hsl hr a ha
+    bL.mem y (wa RT 3592#u64) = 0#u64 ∧ bL.mem y (ND layout.node.REPROGRAM) = 0#u64 ∧
+    bL.mem y (ND layout.node.IDLE_THREAD) = bwv (IB : U64).val := by
+  obtain ⟨a1, a2, a'', X, y', -, -, hfin, esys', -, -, -, -, -, -, -, ⟨-, -, -, -, -, q, ad, hdec, wX, curX, actX, stX,
+    yX, scX, inqX⟩, -, -, -, -, -, idleX, -⟩ := ut_exitSc O OU U hsl hr a ha
   have e := ok_inj_ff (esys'.symm.trans esys)
   simp only [Prod.mk.injEq, true_and] at e
   obtain ⟨rfl, rfl⟩ := e
@@ -252,9 +253,9 @@ theorem ut_yWordsSc (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
           ut_nodeBootSc _ 56 vRP (Or.inr rfl)]
         simp [nodeW])
     hfin
-  obtain ⟨W, -, -, -, consY, cscY, -⟩ := V
+  obtain ⟨W, -, -, reprY, consY, cscY, -⟩ := V
   have nA : ∀ o : U64, bL.nodeA X o = ND o := nX
-  rw [nA] at consY cscY
+  rw [nA] at reprY consY cscY
   have vW : layout.node.SCHED_ACTION.val = 16 ∧ layout.node.ARMED.val = 80 ∧ layout.node.IPI_PENDING.val < 4288 ∧
       layout.node.IPI_PENDING_HI.val < 4288 ∧ layout.node.IPI_PENDING.val ≠ 48 ∧ layout.node.IPI_PENDING_HI.val ≠ 48 := by
     simp [layout.node.SCHED_ACTION, layout.node.ARMED, layout.node.IPI_PENDING, layout.node.IPI_PENDING_HI]
@@ -297,7 +298,23 @@ theorem ut_yWordsSc (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     · exact no _ (by omega) h
     · exact no _ vW.2.2.1 h
     · exact no _ vW.2.2.2.1 h
-  exact ⟨W.1.trans kX, W.2.1.trans cX, timeY, consY, cscY, scY, inqY⟩
+  have idleY : bL.mem y' (ND layout.node.IDLE_THREAD) = bwv (IB : U64).val := by
+    have vI : layout.node.IDLE_THREAD.val = 8 := idle8
+    have off : ¬ SchedResW X (ND layout.node.IDLE_THREAD) := by
+      unfold SchedResW
+      simp only [nA]
+      rintro (h | h | h | h | h)
+      · exact ut_nodeNeSc np _ _ (by omega) (by omega) (by omega) h
+      · exact ut_nodeNeSc np _ _ (by omega) (by omega) (by omega) h
+      · exact ut_nodeNeSc np _ _ (by omega) (by omega) (by omega) h
+      · exact ut_nodeNeSc np _ _ (by omega) vW.2.2.1 (by omega) h
+      · exact ut_nodeNeSc np _ _ (by omega) vW.2.2.2.1 (by omega) h
+    refine (W.mem_eq (nodeAt_aligned np (by omega) (by omega)) off).trans ?_
+    have h := idleX
+    unfold LawfulStore.idleW at h
+    rw [nX] at h
+    exact h
+  exact ⟨W.1.trans kX, W.2.1.trans cX, timeY, consY, cscY, scY, inqY, reprY, idleY⟩
 
 
 end

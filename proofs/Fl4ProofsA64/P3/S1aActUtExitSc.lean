@@ -67,7 +67,15 @@ theorem ut_exitSc (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 →
             (.Untyped (bwv UTb) 20#u64 0#u64 false) (bwv IPb) witExtra = ok (.Ok (), q, ad) ∧
           WritesIn bst q X (fun b => b = stA RT) ∧ bL.curW X = RT ∧ bL.actionW X = 0#u64 ∧
           bL.mem X (stA RT) = sched.TS_RUNNING ∧ bL.mem X (wa RT 3472#u64) = 0#u64 ∧
-          bL.mem X (wa RT 3464#u64) = bwv SCb ∧ bL.mem X (wa RT 3592#u64) = 0#u64) := by
+          bL.mem X (wa RT 3464#u64) = bwv SCb ∧ bL.mem X (wa RT 3592#u64) = 0#u64) ∧
+      -- facts for the next step's `RunCtx` (S4) and the new Scheduling Context
+      (∀ b : U64, Aligned b → UTb ≤ b.val → b.val < UTb + 128 → bL.mem y b = 0#u64) ∧
+      (∃ nfi, capA bst y (bwv (RRb + 32 * 53)) = .Untyped (bwv UTb) 20#u64 nfi false) ∧
+      (∀ x ∈ w1OS KB IB 1, x ≠ bwv (RRb + 32 * 1000) → x ≠ bwv (RRb + 32 * 53) →
+        capA bst y x = capA bst (witSuN 5#u64 7#u64 r wNow mt sl uw) x) ∧
+      capA bst y (slotIdx (bwv RTb) 2#u64) = .Frame (bwv IPb) .Small 3#u64 false false false 0#u64 (bwv 0) ∧
+      bL.mem y (wa RT 3512#u64) = bwv 4198400 ∧ bL.idleW X = bwv (IB : U64).val ∧
+      NodePlaced bst (HK).tcbs y (bL.cpu y) ∧ RT ∈ (HK).tcbs ∧ TcbAddr RT := by
   set s : BS := witSuN 5#u64 7#u64 r wNow mt sl uw with hs
   obtain ⟨a1, hb, -⟩ := wit_budget_id (c0 := WitMsg.retypeN 5#u64 7#u64) (r := r) (mt := mt) (sl := sl) (uw := uw) O hsl hr a ha
   -- the decode, its creation record and the chain at its end
@@ -103,7 +111,7 @@ theorem ut_exitSc (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 →
     rcases E.rt.capAt member hcc hnn hnu with ⟨-, -, old⟩ | new
     · exact absurd (null1000.symm.trans old).symm hnn
     · exact new
-  obtain ⟨five, base, -⟩ := hty new E.rt.creation.A.sc
+  obtain ⟨five, base, usI⟩ := hty new E.rt.creation.A.sc
   have five' : nt.val = 5 := by simpa using five
   have hwin : RtWin (bwv UTb) 20#u64 := rtWin_sc (mt := mt) (uw := uw) O hsl hr a
   have hfam : RtFam nt (bwv UTb) 20#u64 := Or.inr ⟨five', hwin⟩
@@ -454,10 +462,116 @@ theorem ut_exitSc (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 →
   have rootY : capA bst y (slotIdx RT 0#u64) = .CNode (bwv RRb) 13#u64 51#u64 0#u64 :=
     (keepY.1.capA atQ.1).trans ((keepX.capA atQ.1).trans (atQ.2.trans root0))
   have look := ut_lookupAny y rootY (cptr := 1000#u64) (by simp) (slot := bwv (RRb + 32 * 1000)) (by rw [v1000]; simp)
+  -- ===== facts for S4 =====
+  obtain ⟨hmod, hRF⟩ := ut_rtEnd_heapN ut_pin_sc O OU U hsl hr a1 run E five'
+  obtain ⟨hal0, win1, -, -, zeroQ⟩ := hRF
+  have us7 : us.val = 7 := by simpa using usI (Or.inr five')
+  have hz : (zA nt.val us).val = 7 := by
+    have : zA nt.val us = us := by simp [zA, five']
+    rw [this, us7]
+  have vU : (bwv UTb).val = UTb := bwv_val (by omega)
+  have whR := E.rt.creation.whR rfl
+  rw [hal0, win1, hz, vU] at whR
+  have holeRT := E.rt.creation.hole RT .tcb hcT
+  have bitsT : HKind.tcb.bits = 12 := by simp [HKind.bits]
+  rw [bitsT] at holeRT
+  have regN := E.rt.creation.reg.1 _ q0.cur
+  have winY : ∀ b : U64, Aligned b → UTb ≤ b.val → b.val < UTb + 128 → bL.mem y b = 0#u64 := by
+    intro b al h1 h2
+    have zq := zeroQ (by simp [WKA, five']) b al (by rw [vU]; exact h1) (by rw [vU, hz]; norm_num; omega)
+    have nst : b ≠ stA RT := fun e => by
+      rw [stA_eq] at e
+      have := congrArg UScalar.val e
+      rw [field_val ht (by simp)] at this
+      simp at this
+      omega
+    have e1 : bL.mem X b = bL.mem q b := wX.mem_eq al nst
+    have e2 : bL.mem y b = bL.mem X b := by
+      refine wY.mem_eq al ?_
+      rintro (⟨o, ho, e⟩ | hsc)
+      · have lt := (SwNode.lt ho).1
+        have v := nodeAt_val np lt
+        rw [naX] at e
+        have := congrArg UScalar.val e
+        omega
+      · have hH : H' (bwv SCb) = some (.sc 7) := by
+          rw [hmod _ (fun e => by have := congrArg UScalar.val e; rw [vSC, vU] at this; omega)]
+          exact X0.hg _ _ w1H_sc
+        unfold InSC at hsc
+        rw [cscX, Heap.scBits_eq hH, vSC] at hsc
+        norm_num at hsc
+        omega
+    rw [e2, e1, zq]
+  have v53 : (bwv (RRb + 32 * 53)).val = RRb + 32 * 53 := bwv_val (by omega)
+  have mem53 : bwv (RRb + 32 * 53) ∈ w1OS KB IB 1 := Or.inr ⟨53, by norm_num, v53⟩
+  have slotsEq := E.rt.slots_sc five' rfl D0.ch.col.«case».slot
+  have inSl : ∀ x ∈ w1OS KB IB 1, x ∈ s1aRtSlots OS1 false nt us aligned win := fun x hx => by rw [slotsEq]; exact hx
+  have atY : ∀ x, x ∈ s1aRtSlots OS1 false nt us aligned win → capA bst y x = capA bst q x := fun x hx =>
+    (keepY.1.capA hx).trans (keepX.capA hx)
+  have e3 : ∃ nfi, capA bst y (bwv (RRb + 32 * 53)) = .Untyped (bwv UTb) 20#u64 nfi false := by
+    obtain ⟨idx, write⟩ := E.rt.creation.E.src
+    exact ⟨idx, (atY _ (inSl _ mem53)).trans write⟩
+  have capE : ∀ x ∈ w1OS KB IB 1, x ≠ bwv (RRb + 32 * 1000) → x ≠ bwv (RRb + 32 * 53) →
+      capA bst y x = capA bst s x := by
+    intro x hx h1000 h53
+    have hmem := inSl x hx
+    have hOS1 : x ∈ OS1 := by
+      rcases hmem with h | h
+      · exact h
+      · exact (NewSl.sc_false five' h).elim
+    have nwin : ∀ j', j' < win.val → x ≠ djA dest off j' := by
+      intro j' hj' e
+      have j0 : j = 0 := by omega
+      have j1 : j' = 0 := by omega
+      exact h1000 (by rw [at1000, e, j0, j1])
+    have kq : capA bst q x = capA bst s x := by
+      rw [E.rt.creation.E.keep x hOS1 h53 nwin, E.rt.creation.k1 x hOS1 h53]
+    exact (atY x hmem).trans kq
+  have rtMem2 : slotIdx (bwv RTb) 2#u64 ∈ w1OS KB IB 1 := Or.inl (Or.inr ⟨2#u64, by simp, rfl⟩)
+  have cap2 : capA bst s (slotIdx RT 2#u64) = .Frame (bwv IPb) .Small 3#u64 false false false 0#u64 (bwv 0) := by
+    rw [hs, ut_osKeep rtMem2, cap_rt lay1 (i := 2#u64) (by simp)]
+    simp
+  have notSrc2 : slotIdx RT 2#u64 ≠ bwv (RRb + 32 * 53) := fun e => by
+    have h := cap2
+    rw [e, hs, wit_capU] at h
+    cases h
+  have at2 := E.rt.capKeep rtMem2 (by rw [cap2]; simp) notSrc2
+  have cap2y : capA bst y (slotIdx RT 2#u64) = .Frame (bwv IPb) .Small 3#u64 false false false 0#u64 (bwv 0) :=
+    (atY _ at2.1).trans (at2.2.trans cap2)
+  have idleS : bL.mem s (bL.nodeAt s (bL.cpu s) layout.node.IDLE_THREAD) = bwv (IB : U64).val := by
+    have vI : layout.node.IDLE_THREAD.val = 8 := idle8
+    have n21 : bL.nodeAt s (bL.cpu s) layout.node.IDLE_THREAD =
+        bL.nodeAt (w1S KB IB 1 r wNow mt sl uw) 0#u64 layout.node.IDLE_THREAD := by
+      rw [show bL.cpu s = 0#u64 from cpu2]; exact nodeAt21 _ _
+    have keep := node_keep (c0 := WitMsg.retypeN 5#u64 7#u64) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)
+      (c := 0#u64) (o := layout.node.IDLE_THREAD) (by simp) (by omega) (fun _ => by omega)
+    rw [n21]
+    refine keep.trans ?_
+    rw [w1_node lay1 (c := 0#u64) (K := layout.node.IDLE_THREAD) (by simp) (by omega) (by omega)]
+    simpa using node_t lay1.w0 (zero_cs lay1.w0) (K := layout.node.IDLE_THREAD) (k := 8) vI (Or.inr (Or.inl rfl))
+  have idleX : bL.idleW X = bwv (IB : U64).val := by
+    have h := nw layout.node.IDLE_THREAD (by simp [layout.node.IDLE_THREAD]) (by simp [layout.node.IDLE_THREAD])
+      (by simp [layout.node.IDLE_THREAD, layout.node.SCHED_ACTION]) (by simp [layout.node.IDLE_THREAD, layout.node.CUR_TIME])
+      (by simp [layout.node.IDLE_THREAD, layout.node.CONSUMED]) (by simp [layout.node.IDLE_THREAD, layout.node.DEBUG_TCBS])
+    show bL.mem X (bL.nodeAt X (bL.cpu X) layout.node.IDLE_THREAD) = _
+    rw [nodeX _ (by simp [layout.node.IDLE_THREAD]) (by simp [layout.node.IDLE_THREAD]), nq]
+    exact h.trans idleS
+  have plY : NodePlaced bst (HK).tcbs y (bL.cpu y) := by
+    have hk : bL.ksb y = bL.ksb s := wY.1.trans (wX.1.trans kq)
+    have hc : bL.cpu y = bL.cpu s := wY.2.1.trans (wX.2.1.trans cq)
+    obtain ⟨a1', a2', a3'⟩ := np
+    have e : bL.nodeBase y (bL.cpu y) = bL.nodeBase s (bL.cpu s) := by simp [LawfulStore.nodeBase, hk, hc]
+    exact ⟨by rw [e]; exact a1', by rw [e]; exact a2', by rw [e]; exact a3'⟩
+  have ibq : bL.mem s (wa RT 3512#u64) = bwv 4198400 := by
+    rw [rtw 3512#u64 3512 rfl (by omega) (by omega)]
+    simp [witRtW, rtW, WitMsg.retypeN]
+  have ibY : bL.mem y (wa RT 3512#u64) = bwv 4198400 :=
+    (FX.tcbM wY hct (K := 3512#u64) (by simp) (by simp)).trans ((fldX 3512#u64 (by simp) (by simp) (by simp)).trans
+      ((tw 3512#u64 (by simp) (by simp) (by simp) (by simp) (by simp)).trans ibq))
   refine ⟨a1, a2, a', X, y, hb, dsp, hfin, esys, (FX.curM wY).trans curX, ?_, ?_, look, rootY,
     wY.1.trans (wX.1.trans kq), wY.2.1.trans (wX.2.1.trans cq), ⟨?_, ?_, ?_, ?_, ?_, q, a2, run, wX, curX, actX, stX,
       (fldX 3472#u64 (by simp) (by simp) (by simp)).trans yq, (fldX 3464#u64 (by simp) (by simp) (by simp)).trans scq,
-      (fldX 3592#u64 (by simp) (by simp) (by simp)).trans inqq⟩⟩
+      (fldX 3592#u64 (by simp) (by simp) (by simp)).trans inqq⟩, winY, e3, capE, cap2y, ibY, idleX, plY, hcT, ht⟩
   · rw [stA_eq]
     exact (FX.tcbM wY hct (K := 3328#u64) (by simp) (by simp)).trans (by rw [← stA_eq]; exact stX)
   · exact (FX.tcbM wY hct (K := 3456#u64) (by simp) (by simp)).trans
