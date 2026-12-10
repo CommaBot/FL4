@@ -24,8 +24,8 @@ S1aActEntRun, S1aActVppiW31), the exhausted-budget syscall entry (S1aActExh) and
   `ARMVCPURun` guest. In `fl4-kernel-aarch64/src/entry.rs` that case does not call these handlers: `fl4_entry_vcpu_run` goes to `handle_vcpu_run_exit`
   (guest faults and VGIC maintenance: `vcpuRunExit`), `handle_interrupt_entry` (`intr`) or `handle_vcpu_run_vppi` (`vcpuRunVppi`); `vppiEvent` is the
   bound-VCPU path of `fl4_entry` only. `recvF` (the receive entries, cap-fault arm included, no arm condition) is part of `sys`.
-  `sysExhausted` (S1aActExh): any syscall number in range on the insufficient-budget branch, which only runs `finish` (no arm condition). It needs the current
-  thread's timeout-handler slot not to be an Endpoint cap (`hth`). All premises of `exh.exit` hold together at `S2` (`s2_exh`, S1aActExhS2): that is an empty budget (`sl = 0`), a different parameter choice from the
+  `sysExhausted` (S1aActExh): any syscall number in range on the insufficient-budget branch (no arm condition; threads with a timeout handler included).
+  All premises of `exh.exit` hold together at `S2` (`s2_exh`, S1aActExhS2): that is an empty budget (`sl = 0`), a different parameter choice from the
   `MIN_BUDGET ≤ sl` assumed by other `S2` theorems.
   The receive phase of the two reply-receive entries is covered on every arm (`handle_recv.allArms`).
   Other single steps from `S2` than the `Yield` of `s2_run_exists` (S1aActCloseS2): `s2_exh`, `s2_recv_closed` (`Recv`, S1aActRecvS2W31) and, for the
@@ -71,7 +71,6 @@ inductive S1aStepAny {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A
   | sysExhausted {s s' : S} {a a' : A} {number : Std.I64} {r}
       (hmm : ¬ number < fl4_abi.syscall.SYSCALL_MIN ∧ ¬ number > fl4_abi.syscall.SYSCALL_MAX)
       (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
-      (hth : ∀ p b x y g gr, capA st s (slotIdx (L.curW s) layout.tcb.SLOT_TIMEOUT_HANDLER) ≠ .Endpoint p b x y g gr)
       (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
         obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
           obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
@@ -164,8 +163,8 @@ theorem S1aStepAny.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slo
   | sys k e =>
     have h := spec_of_eq (S1aEntryState.entry hA E k) e
     simpa only [WP.uncurry'_pair] using h
-  | sysExhausted hmm nvm hth hpre e =>
-    have h := spec_of_eq (syscall.syscall.exh.exit hA _ hmm E nvm hth hpre) e
+  | sysExhausted hmm nvm hpre e =>
+    have h := spec_of_eq (syscall.syscall.exh.exit hA _ hmm E nvm hpre) e
     simpa only [WP.uncurry'_pair] using h
   | intr hpre e =>
     have h := spec_of_eq (syscall.handle_interrupt_entry.exit hA _ _ E hpre) e
