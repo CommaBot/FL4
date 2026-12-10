@@ -27,42 +27,50 @@ section
 variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {T : Set U64} {Ω : Set U64} {H : Heap}
   {Cs Sg Ac : Set U64} {Q : U64 → U64 → List U64} {R : U64 → List U64}
 
-/-- **A write of a node's `REPROGRAM` word keeps `SchedAct`** (the five key words are other words). -/
-theorem SchedAct.wrReprogram {s : S} {c v : U64} (hs : SchedAct st s) (hT : TcbPlaced T) (hcT : L.curW s ∈ T)
-    (hN : NodePlaced st T s c) (hN' : NodePlaced st T s (L.cpu s)) :
-    SchedAct st (L.wr s (L.nodeAt s c layout.node.REPROGRAM) v) := by
-  refine hs.ofKey ?_
-  have ea : L.actionW (L.wr s (L.nodeAt s c layout.node.REPROGRAM) v) = L.actionW s := by
+/-- **A write of a node word other than `CUR_THREAD`, `IDLE_THREAD`, `SCHED_ACTION` keeps `SchedAct` and the current thread** (`wrReprogram` with the offset a parameter). -/
+theorem SchedAct.wrNodeW {s : S} {c off v : U64} (hs : SchedAct st s) (hT : TcbPlaced T) (hcT : L.curW s ∈ T)
+    (hN : NodePlaced st T s c) (hN' : NodePlaced st T s (L.cpu s))
+    (hlt : off.val < 4288) (h8 : off.val % 8 = 0) (h16 : off.val ≠ 16) (h0 : off.val ≠ 0) (h88 : off.val ≠ 8) :
+    L.curW (L.wr s (L.nodeAt s c off) v) = L.curW s ∧ SchedAct st (L.wr s (L.nodeAt s c off) v) := by
+  have ea : L.actionW (L.wr s (L.nodeAt s c off) v) = L.actionW s := by
     unfold LawfulStore.actionW
     simp only [LawfulStore.cpu_wr, nodeAt_wr]
     by_cases hcc : c = L.cpu s
-    · rw [hcc, rd_node_wr_node hN' (by rw [repr_val]; omega) (by rw [act_val]; omega) (by rw [repr_val]) (by rw [act_val]),
-        if_neg (by rw [repr_val, act_val]; omega)]
-    · exact rd_node_wr_node_cpu hN' hN (by rw [repr_val]; omega) (by rw [act_val]; omega) (by rw [repr_val])
+    · rw [hcc, rd_node_wr_node hN' hlt (by rw [act_val]; omega) h8 (by rw [act_val]),
+        if_neg (by rw [act_val]; omega)]
+    · exact rd_node_wr_node_cpu hN' hN hlt (by rw [act_val]; omega) h8
         (by rw [act_val]) hcc
-  have ec : L.curW (L.wr s (L.nodeAt s c layout.node.REPROGRAM) v) = L.curW s := by
+  have ec : L.curW (L.wr s (L.nodeAt s c off) v) = L.curW s := by
     unfold LawfulStore.curW
     simp only [LawfulStore.cpu_wr, nodeAt_wr]
     by_cases hcc : c = L.cpu s
-    · rw [hcc, rd_node_wr_node hN' (by rw [repr_val]; omega) (by rw [curth0]; omega) (by rw [repr_val]) (by rw [curth0]),
-        if_neg (by rw [repr_val, curth0]; omega)]
-    · exact rd_node_wr_node_cpu hN' hN (by rw [repr_val]; omega) (by rw [curth0]; omega) (by rw [repr_val])
+    · rw [hcc, rd_node_wr_node hN' hlt (by rw [curth0]; omega) h8 (by rw [curth0]),
+        if_neg (by rw [curth0]; omega)]
+    · exact rd_node_wr_node_cpu hN' hN hlt (by rw [curth0]; omega) h8
         (by rw [curth0]) hcc
-  have ei : L.idleW (L.wr s (L.nodeAt s c layout.node.REPROGRAM) v) = L.idleW s := by
+  have ei : L.idleW (L.wr s (L.nodeAt s c off) v) = L.idleW s := by
     unfold LawfulStore.idleW
     simp only [LawfulStore.cpu_wr, nodeAt_wr]
     by_cases hcc : c = L.cpu s
-    · rw [hcc, rd_node_wr_node hN' (by rw [repr_val]; omega) (by rw [idle8]; omega) (by rw [repr_val]) (by rw [idle8]),
-        if_neg (by rw [repr_val, idle8]; omega)]
-    · exact rd_node_wr_node_cpu hN' hN (by rw [repr_val]; omega) (by rw [idle8]; omega) (by rw [repr_val])
+    · rw [hcc, rd_node_wr_node hN' hlt (by rw [idle8]; omega) h8 (by rw [idle8]),
+        if_neg (by rw [idle8]; omega)]
+    · exact rd_node_wr_node_cpu hN' hN hlt (by rw [idle8]; omega) h8
         (by rw [idle8]) hcc
   have hne : ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
-      L.mem (L.wr s (L.nodeAt s c layout.node.REPROGRAM) v) (core.num.U64.wrapping_add (L.curW s) K) =
+      L.mem (L.wr s (L.nodeAt s c off) v) (core.num.U64.wrapping_add (L.curW s) K) =
         L.mem s (core.num.U64.wrapping_add (L.curW s) K) := fun K hK hK8 =>
-    L.mem_wr_ne (nodeAt_aligned hN (by rw [repr_val]; omega) (by rw [repr_val])) (field_aligned (hT _ hcT) hK hK8)
-      (fun e => node_ne_field hN (by rw [repr_val]; omega) hcT (hT _ hcT) hK (UScalar.eq_of_val_eq e))
+    L.mem_wr_ne (nodeAt_aligned hN hlt h8) (field_aligned (hT _ hcT) hK hK8)
+      (fun e => node_ne_field hN hlt hcT (hT _ hcT) hK (UScalar.eq_of_val_eq e))
+  refine ⟨ec, hs.ofKey ?_⟩
   simp only [ActKey, ea, ec, ei]
   rw [stA_eq, inqA_eq, hne 3328#u64 (by decide) (by decide), hne 3592#u64 (by decide) (by decide)]
+
+/-- **A write of a node's `REPROGRAM` word keeps `SchedAct`** (the five key words are other words). -/
+theorem SchedAct.wrReprogram {s : S} {c v : U64} (hs : SchedAct st s) (hT : TcbPlaced T) (hcT : L.curW s ∈ T)
+    (hN : NodePlaced st T s c) (hN' : NodePlaced st T s (L.cpu s)) :
+    SchedAct st (L.wr s (L.nodeAt s c layout.node.REPROGRAM) v) :=
+  (SchedAct.wrNodeW hs hT hcT hN hN' (by rw [repr_val]; omega) (by rw [repr_val]) (by rw [repr_val]; omega)
+    (by rw [repr_val]; omega) (by rw [repr_val]; omega)).2
 
 /-- **A write outside every TCB and every node keeps `SchedAct`** (the five key words are TCB fields and words of the current node). -/
 theorem SchedAct.wrOut {s : S} {b v : U64} (hs : SchedAct st s) (hT : TcbPlaced T) (hcT : L.curW s ∈ T)
