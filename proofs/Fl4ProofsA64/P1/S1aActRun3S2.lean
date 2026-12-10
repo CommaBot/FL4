@@ -1,5 +1,6 @@
 import Fl4ProofsA64.P1.S1aActRun2S2
 import Fl4ProofsA64.P1.S1aActIdleYield
+import Fl4ProofsA64.P1.S1aActIdleS2Yield
 
 /-!
 P1 (aarch64, Wave 33 slot 3): **the unconditional two-entry run from `S2`: the first `Yield`, then an interrupt entry on whichever branch `update_timestamp` takes.**
@@ -16,8 +17,9 @@ The first `Yield` has no error arm (its post-condition is `S2Run s'` with `= ok`
 `S1aRunK` is a `Prop`, so which constructor ends the run cannot be stated as an equality of proofs; the conclusion instead gives the second entry's `update_timestamp` result and
 the branch it falls in, then `S2Run s''`.
 
-**Premise `hIdle` [S]** (one): `IdleInv bst s'` at the exit state of the first `Yield` — the statement of Slot 2's `s2_yield_exit_idleInv` (Wave 33). Until that lemma lands, branch
-(c) is conditional on it; (a) and (b) do not use it. **No `[V?]`**: the branch condition is a case split on the actual result, not a hypothesis. Not covered: `irq` is the constant `0`.
+**No `[S]`, no `[V?]`**: `IdleInv bst s'` at the exit state of the first `Yield` is Slot 2's closed theorem `s2_yield_exit_idleInv` (S1aActIdleS2Yield), used for branch (c). The branch condition is a case split on the actual
+`update_timestamp` result, not a hypothesis; which of (a)(b)(c) is taken is **not decided** here (the conclusion is the disjunction), and what the interrupt entry then does depends on `irq` and is not stated (`irq` is the constant `0`).
+Premises: [P] `Wit2.OpaqueWA` and the witness parameters of `s2_run_exists`. The theorem is closed: it runs to the exit state `s''` with no hypothesis about the run.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -35,9 +37,7 @@ variable {r mt sl : U64} {uw : U64 → U64}
 `update_timestamp` at `s'` returns `(s1, a1)` which is in exactly one of the branches (a) `BudgetSuff`, (b) `¬ BudgetSuff ∧ idle ≠ cur`, (c) `¬ BudgetSuff ∧ idle = cur`. -/
 theorem s2_run2 (O : Wit2.OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
-    (ha : Wit2.WClock a (witSAc WitMsg.copy wNow mt sl uw).machineState)
-    (hIdle : ∀ (x : _) (s' : BS) (a' : WA), -- [S] Slot 2's `s2_yield_exit_idleInv`
-      syscall.syscall bst AR1 (witS r wNow mt sl uw) a fl4_abi.syscall.SysYield false = ok (x, s', a') → IdleInv bst s') :
+    (ha : Wit2.WClock a (witSAc WitMsg.copy wNow mt sl uw).machineState) :
     ∃ s' : BS, ∃ a' : WA, (∃ x, syscall.syscall bst AR1 (witS r wNow mt sl uw) a fl4_abi.syscall.SysYield false = ok (x, s', a')) ∧
       S2Run r mt sl uw s' ∧
       ∃ (s1 : BS) (a1 : WA), sched.update_timestamp bst AR1 s' a' = ok (s1, a1) ∧
@@ -70,7 +70,7 @@ theorem s2_run2 (O : Wit2.OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     exact ⟨Or.inl hb, 0#u64, s'', a'', e2, S1aRunK.intrExit Run1 hp e2⟩
   · by_cases hid : bL.idleW s' = bL.curW s'
     · have q := c.ch.blk.1.choose_spec.choose_spec
-      have hsk := spec_of_eq (sched.update_timestamp.idleSk Wit2.ar1_total s' a' q.tcbs (q.nodes _ q.cur) q.idleT (hIdle x s' a' e)) e1
+      have hsk := spec_of_eq (sched.update_timestamp.idleSk Wit2.ar1_total s' a' q.tcbs (q.nodes _ q.cur) q.idleT (s2_yield_exit_idleInv O hsl hr a ha e).1) e1
       have hp : sched.update_timestamp bst AR1 s' a' ⦃ s2 a2 => ¬ BudgetSuff bst AR1 s2 a2 ∧
           SysPlace bst (w1H KB IB 1) (bootCs 1) (w1H KB IB 1).frame (w1H KB IB 1).replies (w1H KB IB 1).ntfns (w1OS KB IB 1) s2
             witExtra (bwv (RRb + 64)) ∧ RunVcpuInv bst (w1H KB IB 1).tcbs s2 ∧ IdleSk bst s2 ⦄ := by
