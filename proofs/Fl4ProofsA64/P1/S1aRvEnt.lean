@@ -8,12 +8,15 @@ entry's start state instead of after the prefix.
   at the state after the prefix (`NEXT_IP` read, `FAULT_IP` write (`set_reg.wrK` + `RvSt.wr_field`: register word, not `STATE` / `RUN_VCPU`), `flags` read,
   `update_timestamp`). `hmap` then maps `Q` to any `Q'`.
 
+* **`RunVcpuInv.userWr`** / **`.userWrUb`**: a user step's write of a `UsrW` word (a word of `Ub`) keeps [J] `RunVcpuInv` (`RvSt.wr_out`: the word is outside every TCB).
+
 Named premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv` at the start state (`hRV`), the very premise the consumer would otherwise take after the prefix.
 No new premise. New file only.
 -/
 import Fl4ProofsA64.P1.S1aSnDecMin
 import Fl4ProofsA64.P1.RunVcpuKeep
 import Fl4ProofsA64.P1.QueueTimerW
+import Fl4ProofsA64.P1.QueueUserWr
 
 open Aeneas Aeneas.Std Result
 
@@ -88,3 +91,25 @@ theorem syscall.prefix.addRv (hA : P0.ArchTotal ar) {s : S} (a : A) {Q Q' : S �
     (hRV.rvSt (f1.trans fu)) hq⟩
 
 end Fl4ProofsA64.P1.W7.R.ST
+
+namespace Fl4ProofsA64.P1
+open fl4_core_a64 Fl4ProofsA64.P0.Consts
+
+section
+variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {T : Set U64} {Ω : Set U64} {H : Heap}
+variable {Cs Sg Scs : Set U64} {Z : U64 → Nat}
+
+/-- **A user step's write of a `UsrW` word keeps [J] `RunVcpuInv`** (the word is outside every TCB). -/
+theorem RunVcpuInv.userWr {s : S} {b : U64} (hRV : RunVcpuInv st T s) (hTp : TcbPlaced T)
+    (hU : UsrW st T Cs H Sg Scs Z s b) (v : U64) : RunVcpuInv st T (L.wr s b v) :=
+  hRV.rvSt (RvSt.wr_out hTp hU.out)
+
+open W7.R.ST in
+/-- **A write of a word of `Ub` keeps [J] `RunVcpuInv`** (`VcTy.usr`). -/
+theorem RunVcpuInv.userWrUb {Vc Ub : Set U64} {s : S} {b : U64} (hRV : RunVcpuInv st T s) (hTp : TcbPlaced T)
+    (hTy : VcTy st T Cs Ω H Sg Scs Z Vc Ub s) (hb : b ∈ Ub) (v : U64) : RunVcpuInv st T (L.wr s b v) :=
+  hRV.userWr hTp (hTy.usr b hb) v
+
+end
+
+end Fl4ProofsA64.P1
