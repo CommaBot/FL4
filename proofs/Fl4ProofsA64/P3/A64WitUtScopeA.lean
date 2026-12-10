@@ -76,8 +76,11 @@ structure OpaqueUtWA : Prop where
   virt : Fl4SpecA64.fl4A64Virt = false
   fan : Fl4SpecA64.retypeFanOutLimit = 256#64
 
+/-- The Retype message's arguments, as the spec reads them, for the object type `mn` and size `mu` (Wave 36). -/
+abbrev witArgsUN (mn mu : U64) : List Data := [mn.bv, mu.bv, 0, 0, 1000, 1]
+
 /-- The Retype message's arguments, as the spec reads them. -/
-abbrev witArgsU : List Data := [2, 0, 0, 0, 1000, 1]
+abbrev witArgsU : List Data := witArgsUN 2#u64 0#u64
 
 theorem witArgsU_eq : witArgsU = [2#u64, 0#u64, 0#u64, 0#u64, 1000#u64, 1#u64].map UScalar.bv := rfl
 
@@ -106,6 +109,17 @@ theorem rootCs_null1000 : rootCsA 1 (natToCref 13 1000) = some .nullCap := by
     rw [slotC_hi (by omega), tailC_big (by omega)]
   rw [this]; rfl
 
+
+/-- **The spec's decode of the Retype message of type `mn`, size `mu`** (Wave 36, [W] named premise of the generic witness leaves; `ut_decPin_ep` proves it for the Endpoint): at any state with the root CNode and an empty CDT, the decode succeeds without touching the
+state and yields the `retype` of `ot` / `sz` from the Untyped (root slot `53`) into root slot `1000`. -/
+structure UtDecPin (mn mu : U64) (ot : ApiObjectType) (sz : Nat) : Prop where
+  dec : OpaqueUtWA → ∀ {τ : State Unit} {slbl : Data}, genInvocationType slbl = .untypedRetype →
+    τ.kheap (specPtr (bwv RRb)) = some (.cnode 13 (rootCsA 1)) → τ.cdt = w1CdtA →
+    ∀ {rc : Cap}, rc = .cnodeCap (specPtr (bwv RRb)) 13 (bitsOfA 0 51) →
+    ∃ inv, (fl4DecodeUntypedInvocationVirt (Z := Unit) slbl (witArgsUN mn mu)
+      (w1RrSlotA 53) (.untypedCap false (specPtr (bwv UTb)) 20 0) [rc]).run τ = ({(.ok inv, τ)}, False) ∧
+      inv = .retype (w1RrSlotA 53) true (specPtr (bwv UTb)) (specPtr (bwv UTb)) ot sz
+        [(specPtr (bwv RRb), natToCref 13 1000)] false
 
 theorem wit_decS (OU : OpaqueUtWA) {τ : State Unit} {slbl : Data}
     (hlbl : genInvocationType slbl = .untypedRetype)
@@ -167,8 +181,12 @@ theorem wit_decS (OU : OpaqueUtWA) {τ : State Unit} {slbl : Data}
        exact getCap_rootNullU hk rootCs_null1000)
 
 
-variable {r now mt sl : U64} {uw : U64 → U64}
-local notation "SU" => witSu r wNow mt sl uw
+/-- **The Endpoint (`2`, size `0`) decodes as in `wit_decS`.** -/
+theorem ut_decPin_ep : UtDecPin 2#u64 0#u64 .endpointObject 0 :=
+  ⟨fun OU {_} {_} hl hk hcdt {_} hrc => wit_decS OU hl hk hcdt rfl hrc⟩
+
+variable {mn mu r now mt sl : U64} {uw : U64 → U64}
+local notation "SU" => witSuN mn mu r wNow mt sl uw
 
 theorem exAt_witExtra0 : exAtA witExtra 0 = bwv (RRb + 64) := by simp [exAtA, witExtra, Aeneas.Std.Array.make]
 theorem exAt_witExtra1 : exAtA witExtra 1 = 0#u64 := by simp [exAtA, witExtra, Aeneas.Std.Array.make]
@@ -194,7 +212,7 @@ theorem wit_excapsU {th : TypedHeapA} {kb : U64} (hP : PlaceA th kb)
   · exact absurd (le_refl _) l0
   · obtain ⟨hx0, hcap, -⟩ := h0b y rfl
     refine ⟨y, rfl, hx0.symm, ?_⟩
-    rw [capAtA_eq (st := bst), sl2_cap (c0 := WitMsg.retype)] at hcap
+    rw [capAtA_eq (st := bst), sl2_cap (c0 := WitMsg.retypeN mn mu)] at hcap
     exact (show absCapA (.CNode (bwv RRb) 13#u64 51#u64 0#u64) = y.1 from hcap).symm
   · simp at l1
 
@@ -210,29 +228,29 @@ theorem wit_msgLenU : msgLenA witInfoU (bwv IPb) = 6#u64 := by
 theorem wit_argsUeq (U : UtUw uw) {argsU : List U64}
     (hlen : (msgLenA witInfoU (bwv IPb)).val = argsU.length)
     (hargs : ∀ (i : U64) x, argsU[i.val]? = some x → msg.syscall_arg bst SU (bL.curW SU) (bwv IPb) i = ok x) :
-    argsU = [2#u64, 0#u64, 0#u64, 0#u64, 1000#u64, 1#u64] := by
+    argsU = [mn, mu, 0#u64, 0#u64, 1000#u64, 1#u64] := by
   rw [wit_msgLenU] at hlen
   have hc : bL.curW SU = bwv RTb := curW2
   rw [hc] at hargs
   have arg : ∀ (i k : U64), i.val < 4 → msg.msg_register i = ok k → k.val < 6 →
-      msg.syscall_arg bst SU (bwv RTb) (bwv IPb) i = ok (witRtW WitMsg.retype (256 + 8 * k.val)) := fun i k hi e hk => by
+      msg.syscall_arg bst SU (bwv RTb) (bwv IPb) i = ok (witRtW (WitMsg.retypeN mn mu) (256 + 8 * k.val)) := fun i k hi e hk => by
     unfold msg.syscall_arg
     have n : msg.N_MSG_REGISTERS = 4#u64 := by simp [msg.N_MSG_REGISTERS]
-    rw [n, if_pos (by scalar_tac), e, bind_ok, regW2 (c0 := WitMsg.retype) k hk]
+    rw [n, if_pos (by scalar_tac), e, bind_ok, regW2 (c0 := WitMsg.retypeN mn mu) k hk]
   have buf : ∀ (i : U64) (k : U64) (hk : k.val < 512), i.val = 4 ∨ i.val = 5 →
       msg.syscall_arg bst SU (bwv RTb) (bwv IPb) i = ok (uw (bwv (IPb + 8 * k.val))) → True := fun _ _ _ _ _ => trivial
-  have a0 : msg.syscall_arg bst SU (bwv RTb) (bwv IPb) 0#u64 = ok 2#u64 := by
+  have a0 : msg.syscall_arg bst SU (bwv RTb) (bwv IPb) 0#u64 = ok mn := by
     rw [arg 0#u64 2#u64 (by simp) (by simp [msg.msg_register, layout.reg.X2]) (by simp)]
-    simp [witRtW, WitMsg.retype]
-  have a1 : msg.syscall_arg bst SU (bwv RTb) (bwv IPb) 1#u64 = ok 0#u64 := by
+    simp [witRtW, WitMsg.retypeN]
+  have a1 : msg.syscall_arg bst SU (bwv RTb) (bwv IPb) 1#u64 = ok mu := by
     rw [arg 1#u64 3#u64 (by simp) (by simp [msg.msg_register, layout.reg.X3]) (by simp)]
-    simp [witRtW, WitMsg.retype]
+    simp [witRtW, WitMsg.retypeN]
   have a2 : msg.syscall_arg bst SU (bwv RTb) (bwv IPb) 2#u64 = ok 0#u64 := by
     rw [arg 2#u64 4#u64 (by simp) (by simp [msg.msg_register, layout.reg.X4]) (by simp)]
-    simp [witRtW, WitMsg.retype]
+    simp [witRtW, WitMsg.retypeN]
   have a3 : msg.syscall_arg bst SU (bwv RTb) (bwv IPb) 3#u64 = ok 0#u64 := by
     rw [arg 3#u64 5#u64 (by simp) (by simp [msg.msg_register, layout.reg.X5]) (by simp)]
-    simp [witRtW, WitMsg.retype]
+    simp [witRtW, WitMsg.retypeN]
   have ne : (bwv IPb) ≠ 0#u64 := fun e => by
     have := congrArg UScalar.val e
     rw [vIP] at this
@@ -244,14 +262,14 @@ theorem wit_argsUeq (U : UtUw uw) {argsU : List U64}
     rw [n, if_neg (by scalar_tac), if_pos (by simpa using ne)]
     simp only [lift, bind_ok]
     rw [show core.num.U64.wrapping_add 4#u64 1#u64 = 5#u64 from rfl,
-      bufGet (c0 := WitMsg.retype) (k := 5#u64) (b := bwv (IPb + 40)) (by simp) (by rw [v]; simp), U.off _ v]
+      bufGet (c0 := WitMsg.retypeN mn mu) (k := 5#u64) (b := bwv (IPb + 40)) (by simp) (by rw [v]; simp), U.off _ v]
   have a5 : msg.syscall_arg bst SU (bwv RTb) (bwv IPb) 5#u64 = ok 1#u64 := by
     have v : (bwv (IPb + 48)).val = IPb + 48 := bwv_val (by omega)
     unfold msg.syscall_arg
     rw [n, if_neg (by scalar_tac), if_pos (by simpa using ne)]
     simp only [lift, bind_ok]
     rw [show core.num.U64.wrapping_add 5#u64 1#u64 = 6#u64 from rfl,
-      bufGet (c0 := WitMsg.retype) (k := 6#u64) (b := bwv (IPb + 48)) (by simp) (by rw [v]; simp), U.win _ v]
+      bufGet (c0 := WitMsg.retypeN mn mu) (k := 6#u64) (b := bwv (IPb + 48)) (by simp) (by rw [v]; simp), U.win _ v]
   rcases argsU with _ | ⟨x0, _ | ⟨x1, _ | ⟨x2, _ | ⟨x3, _ | ⟨x4, _ | ⟨x5, _ | ⟨x6, t⟩⟩⟩⟩⟩⟩⟩ <;> simp at hlen
   have e0 := ok_inj_ff ((hargs 0#u64 x0 rfl).symm.trans a0)
   have e1 := ok_inj_ff ((hargs 1#u64 x1 rfl).symm.trans a1)
@@ -262,8 +280,8 @@ theorem wit_argsUeq (U : UtUw uw) {argsU : List U64}
   rw [e0, e1, e2, e3, e4, e5]
 
 open Fl4ProofsA64.P3.Wit2 (WA AR1 OpaqueWA WClock ar1_total ar1_plat) in
-theorem wit_utScopeU (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw) {Z : XSetsA} {τ : State Unit}
-    (hZ : Z.th = w1ThA KB IB 1) (hZc : Z.Cs = witZA.Cs) (hcdt : τ.cdt = w1CdtA) (hkh : τ.kheap = (witSAu wNow mt sl uw).kheap)
+theorem wit_utScopeU {ot : ApiObjectType} {sz : Nat} (hdp : UtDecPin mn mu ot sz) (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw) {Z : XSetsA} {τ : State Unit}
+    (hZ : Z.th = w1ThA KB IB 1) (hZc : Z.Cs = witZA.Cs) (hcdt : τ.cdt = w1CdtA) (hkh : τ.kheap = (witSAuN mn mu wNow mt sl uw).kheap)
     {info : msginfo.MessageInfo} {buf : U64} {r1 : cspace.Resolved} {e : Aeneas.Std.Array obj.Slot 3#usize}
     {mi : MessageInfo} {sl' : CslotPtr} {c : Cap} {excaps : List (Cap × CslotPtr)} {buffer : Option ObjRef}
     {argsU : List U64}
@@ -299,8 +317,7 @@ theorem wit_utScopeU (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw) {Z : XSetsA}
       witInfoU.label = fl4_abi.label.UntypedRetype := by
     rw [S.F.lab]; exact ut_labelA _
   have hlbl' := hlbl.2 (by simp [witInfoU, fl4_abi.label.UntypedRetype])
-  obtain ⟨inv, hd, -⟩ := wit_decS OU hlbl' hk' hcdt (cap := .untypedCap false (specPtr (bwv UTb)) 20 0) rfl
-    (rc := y.1) hy1
+  obtain ⟨inv, hd, -⟩ := hdp.dec OU hlbl' hk' hcdt (rc := y.1) hy1
   exact ⟨_, UtScopeA.retypeRst (blk := blocking) (call := calling) (don := donate) (hslot := S.hOS) (hcov := S.cov) (hext := S.hext) (hslc := wit_capU)
     (sl := w1RrSlotA 53) (hsl := S.F.pin.hslot) (hsrc := S.F.cnode) (vi := 0#u64) (hvi := rfl)
     (hvirt := ⟨fun _ => OU.virt, fun _ => rfl⟩) (hfan := OU.fan) (slbl := specLabelWord (fl4LabelOf mi.miLabel))

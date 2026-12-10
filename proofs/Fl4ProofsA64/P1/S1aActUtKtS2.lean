@@ -7,7 +7,7 @@ P1 (aarch64, Wave 33 slot 4, kernel-table chain 2): **the Retype state's chain o
 `S2`'s arch `AR1` has the table descriptor `L0[256]`, so a decode over `AR1` needs the chain with `Kt = {KTb}` (`ut_growChain` of W32 ran over `witArA` for want of it).
 
 * **`ut_chainK1`**: the chain with `DelIn` at `w1`, over `KtH w1H {KTb}`.
-* **`ut_chainK`**: the same at the Retype state `witSu …` (`S1aChainD.ofDFB` over the nine message words).
+* **`ut_chainK`**: the same at the Retype state `witSuN mn mu …` (`S1aChainD.ofDFB` over the nine message words).
 * **`ut_growChainK`**: every premise of `untyped.decode.growChain` at the Retype state over `AR1`. **Conditional** like `ut_growChain` (`new_type` is not pinned here); `S1aActUtClosed` closes it.
 
 Premises: none. New file only.
@@ -23,13 +23,13 @@ noncomputable section
 
 open Fl4ProofsA64.P3.Wit2 (WA AR1)
 
-variable {r mt sl : U64} {uw : U64 → U64}
+variable {mn mu r mt sl : U64} {uw : U64 → U64}
 
 local notation "wa" => core.num.U64.wrapping_add
 local notation "H1" => w1H KB IB 1
 local notation "HK" => KtH (w1H KB IB 1) {bwv KTb}
 local notation "S1" => w1S KB IB 1 r wNow mt sl uw
-local notation "SU" => witSu r wNow mt sl uw
+local notation "SU" => witSuN mn mu r wNow mt sl uw
 local notation "SLU" => (bwv (RRb + 32 * 53))
 
 /-- The typing predicate of the chain at `S2` (as in `s2_s1aChainD`). -/
@@ -75,7 +75,7 @@ theorem ut_chainK1 (Re bits : U64 → Nat) (n : U64) :
 /-- **The kernel table's placement at the Retype state.** -/
 theorem ut_ktOut : KtOut bst H1 (bootCs 1) (w1OS KB IB 1) ∅ w1Ub {bwv KTb} SU := by
   have X := w1K_out (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) lay1
-  have ek : bL.ksb SU = bL.ksb S1 := (s2_dfb_lv (c0 := WitMsg.retype)).2.ksb
+  have ek : bL.ksb SU = bL.ksb S1 := (s2_dfb_lv (c0 := WitMsg.retypeN mn mu)).2.ksb
   refine
     { al := X.al, fits := X.fits, nz := X.nz, fresh := X.fresh, disj := X.disj
       nodes := fun q hq c hc => ?_, ks := fun q hq => by rw [ek]; exact X.ks q hq
@@ -92,24 +92,24 @@ theorem ut_chainK (Re bits : U64 → Nat) (n : U64) :
         (IB : U64).val ((IB : U64).val + 1 * 8192) (H1).scs S2Q (utTyK r mt sl uw Re bits) SU := by
   obtain ⟨Pp, D⟩ := ut_chainK1 (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
   have X := w1K_out (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) lay1
-  have X2 := ut_ktOut (r := r) (mt := mt) (sl := sl) (uw := uw)
+  have X2 := ut_ktOut (mn := mn) (mu := mu) (r := r) (mt := mt) (sl := sl) (uw := uw)
   have P := SysPlace.addKt X (w1_sysPlace0 (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) lay1 canon1.1
     canon1.2.1 canon1.2.2) ut_ktWin
-  have sys := s2_sys (c0 := WitMsg.retype) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)
+  have sys := s2_sys (c0 := WitMsg.retypeN mn mu) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)
   have blk := BlkOK.addOther X2.addOKP (w1H_ok lay1)
-    (s2_bxi (c0 := WitMsg.retype) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)).blk
-  obtain ⟨Ub', hUb, D'⟩ := S1aChainD.ofDFB D P (DFB.addKt X (s2_dfb_lv (c0 := WitMsg.retype)).1)
+    (s2_bxi (c0 := WitMsg.retypeN mn mu) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)).blk
+  obtain ⟨Ub', hUb, D'⟩ := S1aChainD.ofDFB D P (DFB.addKt X (s2_dfb_lv (c0 := WitMsg.retypeN mn mu)).1)
     ⟨SysL.addKt X2 sys.1, SymL.addKt X2 sys.2⟩ blk
   exact ⟨Pp, Ub', hUb, D'⟩
 
 /-- **`DecPre` at the Retype state over the heap with the kernel table.** -/
 theorem ut_decPreK : DecPre bst (HK).tcbs (bootCs 1) (HK).omega (HK) (HK).frame (HK).replies (HK).scs (HK).ntfns
     (HK).scBits w1U (H1).scs SU (.Untyped (bwv UTb) 20#u64 0#u64 false) witExtra := by
-  have X := ut_ktOut (r := r) (mt := mt) (sl := sl) (uw := uw)
+  have X := ut_ktOut (mn := mn) (mu := mu) (r := r) (mt := mt) (sl := sl) (uw := uw)
   have A := X.addOKP
-  have D := ut_decPre (r := r) (mt := mt) (sl := sl) (uw := uw)
+  have D := ut_decPre (mn := mn) (mu := mu) (r := r) (mt := mt) (sl := sl) (uw := uw)
   have blk := BlkOK.addOther A (w1H_ok lay1)
-    (s2_bxi (c0 := WitMsg.retype) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)).blk
+    (s2_bxi (c0 := WitMsg.retypeN mn mu) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)).blk
   have eT : (HK).tcbs = (H1).tcbs := A.tcbs_eq (by simp)
   refine
     { bxi := blk.bxi, csc := D.csc, cap := CapOK.addKt X D.cap
@@ -137,7 +137,7 @@ theorem ut_sysPlaceK :
 
 /-- **Every table word is owned**: the boot tables as before, the kernel table as a kernel table. -/
 theorem ut_hownK : ∀ b, PtW (w1Pt ∪ {bwv KTb}) b → S1aRetypeWordOwner bst HK (w1OS KB IB 1) {bwv KTb} SU b := by
-  have X := ut_ktOut (r := r) (mt := mt) (sl := sl) (uw := uw)
+  have X := ut_ktOut (mn := mn) (mu := mu) (r := r) (mt := mt) (sl := sl) (uw := uw)
   rintro b ⟨p, hp | hp, o, ho, h8, rfl⟩
   · obtain ⟨t, k, obj, inside, ⟨mem, -⟩ | held⟩ := ut_hown (r := r) (mt := mt) (sl := sl) (uw := uw) _
       ⟨p, hp, o, ho, h8, rfl⟩
@@ -165,7 +165,7 @@ theorem ut_growChainK (Re bits : U64 → Nat) (n : U64) (a : WA) (lbl len buf : 
           (H' = HK ∧ OS' = w1OS KB IB 1 ∧ q = SU) ⦄ := by
   obtain ⟨Pp, Ub', hUb, D0⟩ := ut_chainK (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
   refine ⟨Pp, Ub', hUb, ?_⟩
-  have X := ut_ktOut (r := r) (mt := mt) (sl := sl) (uw := uw)
+  have X := ut_ktOut (mn := mn) (mu := mu) (r := r) (mt := mt) (sl := sl) (uw := uw)
   have eT : (HK).tcbs = (H1).tcbs := X.addOKP.tcbs_eq (by simp)
   have hsp : SlotPlaced HK (w1OS KB IB 1) := fun x hx => by
     obtain ⟨h1, q, k, hq, rest⟩ := w1_slotPlaced lay1 x hx

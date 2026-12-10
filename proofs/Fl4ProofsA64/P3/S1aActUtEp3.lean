@@ -71,9 +71,9 @@ theorem ut_exit (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U
   obtain ⟨q, a2, -, -, -, -, -, -, run, -, -, null1000, ⟨badge, x, y0, z, w0, cap⟩, -, -⟩ :=
     ut_retype_closed O OU U hsl hr (fun _ => 0) (fun _ => 0) 0#u64 a1
   rw [← hs] at run null1000
-  obtain ⟨Pp, Ub', hUb, D0⟩ := ut_chainK (r := r) (mt := mt) (sl := sl) (uw := uw) (fun _ => 0) (fun _ => 0) 0#u64
-  rw [← hs] at D0
-  have X0 := ut_ktOut (r := r) (mt := mt) (sl := sl) (uw := uw)
+  obtain ⟨Pp, Ub', hUb, D0⟩ := ut_chainK (mn := 2#u64) (mu := 0#u64) (r := r) (mt := mt) (sl := sl) (uw := uw) (fun _ => 0) (fun _ => 0) 0#u64
+  simp only [← hs] at D0
+  have X0 := ut_ktOut (mn := 2#u64) (mu := 0#u64) (r := r) (mt := mt) (sl := sl) (uw := uw)
   have source : obj.Slot.cap bst (bwv (RRb + 32 * 53)) s =
       ok (.Untyped (bwv UTb) 20#u64 0#u64 false) := (capA_eq _ _).trans (congrArg ok wit_capU)
   have hfresh : false = false →

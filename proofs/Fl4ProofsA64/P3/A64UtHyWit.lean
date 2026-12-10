@@ -82,7 +82,7 @@ theorem ut_yWords (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
   obtain ⟨rfl, rfl⟩ := e
   obtain ⟨kq, cq, keep⟩ := ut_decode_keepW O OU U hsl hr hdec
   obtain ⟨_, D0⟩ := ut_chainKU (r := r) (mt := mt) (sl := sl) (uw := uw) (fun _ => 0) (fun _ => 0) 0#u64
-  have X0 := ut_ktOut (r := r) (mt := mt) (sl := sl) (uw := uw)
+  have X0 := ut_ktOut (mn := 2#u64) (mu := 0#u64) (r := r) (mt := mt) (sl := sl) (uw := uw)
   have q0 := D0.ch.blk.1.choose_spec.choose_spec
   have cur0 : bL.curW SU = RT := curW2
   have hcT : RT ∈ (HK).tcbs := cur0 ▸ q0.curT
@@ -241,7 +241,7 @@ theorem ut_secondBudget (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
         ok (true, bL.wr u (Endp.regA RT layout.reg.FAULT_IP) v, a1') := by
   obtain ⟨ky, cy, time, cons, csc, scw, -⟩ := ut_yWords O OU U hsl hr a ha esys
   obtain ⟨_, D0⟩ := ut_chainKU (r := r) (mt := mt) (sl := sl) (uw := uw) (fun _ => 0) (fun _ => 0) 0#u64
-  have X0 := ut_ktOut (r := r) (mt := mt) (sl := sl) (uw := uw)
+  have X0 := ut_ktOut (mn := 2#u64) (mu := 0#u64) (r := r) (mt := mt) (sl := sl) (uw := uw)
   have q0 := D0.ch.blk.1.choose_spec.choose_spec
   have cur0 : bL.curW SU = RT := curW2
   have hcT : RT ∈ (HK).tcbs := cur0 ▸ q0.curT
