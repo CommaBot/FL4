@@ -122,7 +122,8 @@ theorem cfDS {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s3 : S) 
     if b1
     then sched.reschedule_required st s7
     else ok s7
-  ok (t1, a5)) ⦃ r => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac r.1 ∧ SchedAct st r.1 ⦄ := by
+  ok (t1, a5)) ⦃ r => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac r.1 ∧ SchedAct st r.1 ∧
+      (∀ y ∈ T, L.mem r.1 (stA y) = L.mem s3 (stA y)) ⦄ := by
   obtain ⟨⟨Q, R, h0⟩, hB, hX, hS, hSg⟩ := h
   have hDz : DbgTz st T Cs s3 := ⟨hX.1.2.2.tm.dn, hX.1.2.2.tm.dp, hX.1.2.2.tm.dh⟩
   have hcT : L.curW s3 ∈ T := h0.curT
@@ -132,7 +133,7 @@ theorem cfDS {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s3 : S) 
     (smp.migrate_tcb.actKey hA s3 a1 i cpu h0.tcbs h0.nodes hDz hc3 hcpu hi h0.omega hpo h0.cur hcT)) ?_
   rintro ⟨s5, a3⟩ ⟨hh, hk⟩
   simp only [WP.uncurry'_pair] at hh hk ⊢
-  obtain ⟨⟨⟨Q5, R5, h5⟩, hB5, hX5, hS5, hSg5⟩, -, -, -, ⟨sc5, -, ea5⟩⟩ := hh
+  obtain ⟨⟨⟨Q5, R5, h5⟩, hB5, hX5, hS5, hSg5⟩, hst5, -, -, ⟨sc5, -, ea5⟩⟩ := hh
   have hk' := hk
   simp only [ActKey, Prod.mk.injEq] at hk'
   have ec5 : L.curW s5 = L.curW s3 := hk'.2.1
@@ -161,17 +162,18 @@ theorem cfDS {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s3 : S) 
   rintro ⟨s6, a4⟩ ⟨⟨Q6, R6, h6, hB6, hX6, hSg6, f6, ea6, ec6, -⟩, hs6⟩
   try simp only [WP.uncurry'_pair] at hs6 ⊢
   have hS6 := hS5.fr f6
+  have hst6 : ∀ y ∈ T, L.mem s6 (stA y) = L.mem s3 (stA y) := fun y hy => (f6.st y hy).trans (hst5 y hy)
   have ec6' : L.curW s6 = L.curW s3 := ec6.trans ec5
   have sc6 : L.mem s6 (scA i) = target := (f6.sc i hi).trans sc5'
   have hb6 : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s6 := ⟨⟨Q6, R6, h6⟩, hB6, hX6, hS6, hSg6⟩
   have hcT6 : L.curW s6 ∈ T := h6.curT
   step with LawfulStore.cur_cpu_spec as ⟨i1, ei1⟩
   refine WP.spec_bind (Pₘ := fun r : S × A => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac r.1 ∧ L.curW r.1 = L.curW s3 ∧
-    (L.curW s3 ≠ i → SchedAct st r.1)) ?_ ?_
+    (L.curW s3 ≠ i → SchedAct st r.1) ∧ (∀ y ∈ T, L.mem r.1 (stA y) = L.mem s3 (stA y))) ?_ ?_
   · split
     · step with sched.is_runnable.spec' as ⟨b1, hb1⟩
       refine WP.spec_bind (Pₘ := fun t => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac t ∧ L.curW t = L.curW s3 ∧
-        (L.curW s3 ≠ i → SchedAct st t)) ?_ fun t ht => (WP.spec_ok _).2 ht
+        (L.curW s3 ≠ i → SchedAct st t) ∧ (∀ y ∈ T, L.mem t (stA y) = L.mem s3 (stA y))) ?_ fun t ht => (WP.spec_ok _).2 ht
       split
       · rename_i hb1t
         step with sched.cur_thread.spec as ⟨t1, e1⟩
@@ -183,53 +185,62 @@ theorem cfDS {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s3 : S) 
             (fun _ => by rw [sc6]; exact htA))
             (sched.possible_switch_to.schedAct s6 i Q6 R6 h6 hB6 hSg6 hi (hb1 hb1t) (fun _ => by rw [sc6]; exact htA)
               (hs6 hne) (by rw [ec6']; exact hne)))
-            fun s7 ⟨⟨⟨⟨Q7, R7, h7⟩, hB7, f7⟩, ec7, _⟩, hs7⟩ =>
-              ⟨⟨⟨Q7, R7, h7⟩, hB7, hX6.fr f7, hS6.fr f7, hSg6.fr f7⟩, ec7.trans ec6', fun _ => hs7⟩
-        · exact (WP.spec_ok _).2 ⟨hb6, ec6', hs6⟩
-      · exact (WP.spec_ok _).2 ⟨hb6, ec6', hs6⟩
+            fun s7 ⟨⟨⟨⟨Q7, R7, h7⟩, hB7, f7⟩, ec7, kp7⟩, hs7⟩ =>
+              ⟨⟨⟨Q7, R7, h7⟩, hB7, hX6.fr f7, hS6.fr f7, hSg6.fr f7⟩, ec7.trans ec6', fun _ => hs7,
+                fun y hy => (kp7.1 y hy).trans (hst6 y hy)⟩
+        · exact (WP.spec_ok _).2 ⟨hb6, ec6', hs6, hst6⟩
+      · exact (WP.spec_ok _).2 ⟨hb6, ec6', hs6, hst6⟩
     · step with sched.is_schedulable.spec' as ⟨b1, eb1⟩
       split
       · rename_i hb1
         obtain ⟨hrun, hbd, hrl, hrm⟩ := eb1 hb1
         have hA6 : L.mem s6 (scA i) ∈ Ac := (hS6.act _ (hX6.2.2.bound i hi hbd).1).2 hrm
         have hE : sched.enqueue st s6 i ⦃ s8 => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s8 ∧ L.curW s8 = L.curW s3 ∧
-            (L.curW s3 ≠ i → SchedAct st s8) ⦄ := by
+            (L.curW s3 ≠ i → SchedAct st s8) ∧ (∀ y ∈ T, L.mem s8 (stA y) = L.mem s3 (stA y)) ⦄ := by
           have hE0 := sched.enqueue.sch s6 i Q6 R6 h6 hB6 hSg6 hi (fun _ => hrl) (fun _ => hrun) (fun _ => hbd) (fun _ => hA6)
           by_cases hci : L.curW s3 = i
-          · exact WP.spec_mono hE0 fun s8 ⟨⟨⟨Q8, R8, h8⟩, hB8, f8⟩, _, ec8, _⟩ =>
-              ⟨⟨⟨Q8, R8, h8⟩, hB8, hX6.fr f8, hS6.fr f8, hSg6.fr f8⟩, ec8.trans ec6', fun hne => absurd hci hne⟩
+          · exact WP.spec_mono hE0 fun s8 ⟨⟨⟨Q8, R8, h8⟩, hB8, f8⟩, _, ec8, kp8⟩ =>
+              ⟨⟨⟨Q8, R8, h8⟩, hB8, hX6.fr f8, hS6.fr f8, hSg6.fr f8⟩, ec8.trans ec6', fun hne => absurd hci hne,
+                fun y hy => (kp8.1 y hy).trans (hst6 y hy)⟩
           · exact WP.spec_mono (WP.spec_and hE0 (sched.enqueue.schedAct s6 i Q6 R6 h6 hSg6 hi (hs6 hci)
               (fun e => absurd (ec6'.symm.trans e) hci)))
-              fun s8 ⟨⟨⟨⟨Q8, R8, h8⟩, hB8, f8⟩, _, ec8, _⟩, hs8⟩ =>
-                ⟨⟨⟨Q8, R8, h8⟩, hB8, hX6.fr f8, hS6.fr f8, hSg6.fr f8⟩, ec8.trans ec6', fun _ => hs8⟩
+              fun s8 ⟨⟨⟨⟨Q8, R8, h8⟩, hB8, f8⟩, _, ec8, kp8⟩, hs8⟩ =>
+                ⟨⟨⟨Q8, R8, h8⟩, hB8, hX6.fr f8, hS6.fr f8, hSg6.fr f8⟩, ec8.trans ec6', fun _ => hs8,
+                  fun y hy => (kp8.1 y hy).trans (hst6 y hy)⟩
         refine WP.spec_bind hE ?_
-        rintro s8 ⟨hb8, ec8, hs8⟩
+        rintro s8 ⟨hb8, ec8, hs8, hst8⟩
         exact WP.spec_mono (smp.remote_reschedule.blk a4 cpu hb8) fun r hr => by
           obtain ⟨s', a'⟩ := r
           simp only [WP.uncurry'_pair] at hr ⊢
-          exact ⟨hr.1, hr.2.2.1.trans ec8, fun hne => hr.2.schedAct (by rw [ec8]; exact hcT) (hs8 hne)⟩
+          exact ⟨hr.1, hr.2.2.1.trans ec8, fun hne => hr.2.schedAct (by rw [ec8]; exact hcT) (hs8 hne),
+            fun y hy => by
+              rw [stA_eq, hr.2.2.2.2.2 _ hy 3328#u64 (by simp) (by simp), ← stA_eq]; exact hst8 y hy⟩
       · refine WP.spec_bind (sched.set_reprogram_on.blk cpu hb6 hcpu) fun s8 hh8 => ?_
         exact WP.spec_mono (smp.remote_reschedule.blk a4 cpu hh8.1) fun r hr => by
           obtain ⟨s', a'⟩ := r
           simp only [WP.uncurry'_pair] at hr ⊢
           exact ⟨hr.1, hr.2.2.1.trans (hh8.2.2.1.trans ec6'), fun hne =>
-            hr.2.schedAct (by rw [hh8.2.2.1]; exact hcT6) (hh8.2.schedAct hcT6 (hs6 hne))⟩
-  rintro ⟨s7, a5⟩ ⟨h7, ec7, hs7⟩
-  try simp only [WP.uncurry'_pair] at h7 ec7 hs7 ⊢
+            hr.2.schedAct (by rw [hh8.2.2.1]; exact hcT6) (hh8.2.schedAct hcT6 (hs6 hne)),
+            fun y hy => by
+              rw [stA_eq, hr.2.2.2.2.2 _ hy 3328#u64 (by simp) (by simp), hh8.2.2.2.2.2 _ hy 3328#u64 (by simp) (by simp),
+                ← stA_eq]; exact hst6 y hy⟩
+  rintro ⟨s7, a5⟩ ⟨h7, ec7, hs7, hst7⟩
+  try simp only [WP.uncurry'_pair] at h7 ec7 hs7 hst7 ⊢
   step with sched.cur_thread.spec as ⟨t, et⟩
   step with tcb_eq.blk as ⟨b1, eb1⟩
-  refine WP.spec_bind (Pₘ := fun t1 => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac t1 ∧ SchedAct st t1) ?_ fun t1 h => (WP.spec_ok _).2 h
+  refine WP.spec_bind (Pₘ := fun t1 => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac t1 ∧ SchedAct st t1 ∧
+    (∀ y ∈ T, L.mem t1 (stA y) = L.mem s3 (stA y))) ?_ fun t1 h => (WP.spec_ok _).2 h
   split
   · obtain ⟨⟨Q7, R7, q7⟩, hB7, hX7, hS7, hSg7⟩ := h7
     exact WP.spec_mono (WP.spec_and (sched.reschedule_required.sch s7 Q7 R7 q7 hB7 hSg7)
       (sched.reschedule_required.schedAct s7 Q7 R7 q7 hB7 hSg7))
-      fun s' ⟨⟨⟨⟨Q', R', q'⟩, hB', f'⟩, _, _, _⟩, hs'⟩ =>
-        ⟨⟨⟨Q', R', q'⟩, hB', hX7.fr f', hS7.fr f', hSg7.fr f'⟩, hs'⟩
+      fun s' ⟨⟨⟨⟨Q', R', q'⟩, hB', f'⟩, _, _, kp'⟩, hs'⟩ =>
+        ⟨⟨⟨Q', R', q'⟩, hB', hX7.fr f', hS7.fr f', hSg7.fr f'⟩, hs', fun y hy => (kp'.1 y hy).trans (hst7 y hy)⟩
   · rename_i hb1f
     have hne : L.curW s3 ≠ i := fun e => hb1f (by
       have hit : i = t := by rw [et]; exact e.symm.trans ec7.symm
       rw [eb1]; exact decide_eq_true hit)
-    exact (WP.spec_ok _).2 ⟨h7, hs7 hne⟩
+    exact (WP.spec_ok _).2 ⟨h7, hs7 hne, hst7⟩
 
 end
 
