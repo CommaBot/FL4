@@ -193,7 +193,7 @@ theorem sched.choose_thread.curFacts (hA : P0.ArchTotal ar) (s : S) (a : A)
     rw [ei, ec, idle_post]; rfl
 
 /-- **`schedule_choose_new_thread` leaves `CurFacts`** (and the queue invariant). -/
-theorem sched.schedule_choose_new_thread.curFacts (hA : P0.ArchTotal ar) {Scs Sg : Set U64} {Rp Nt : Set U64} {Z : U64 → Nat}
+theorem sched.schedule_choose_new_thread.curFacts (hA : P0.ArchTotal ar) {Scs Sg : Set U64} {Z : U64 → Nat}
     (s : S) (a : A) (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hS : SCsOK st T Ω Sg Scs Z Ac s) :
     sched.schedule_choose_new_thread st ar s a ⦃ s' _ => (∃ Q' R', SchedQueuesInv st T Cs Ω H s' Q' R') ∧ CurFacts st s' ⦄ := by
