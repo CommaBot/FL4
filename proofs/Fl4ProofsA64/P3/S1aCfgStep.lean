@@ -137,6 +137,20 @@ theorem rc_cfg_run {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
   obtain ⟨hsys, rest⟩ := post
   exact ⟨X, y, a', S1aRunG.next prev ni hW w hP u uv (S1aStepG.same step), hsys, rest⟩
 
+
+/-- **At the exit of a run, an SC with a non-zero `REFILL_MAX` word is in the chain's active set** (`S1aChainD.act_of_rmax` at the exit state of `S1aRunG.exit`):
+the distinguishing conclusion of the configured round-robin SC (`rmax = 2`): it is active at the exit. -/
+theorem cfg_run_exit {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat} {K : capability.Cap → Prop}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (hA : P0.ArchTotal AR1) {g g1 : S1aG BS} {s y : BS}
+    (E : S1aEntryState bst AR1 g.H g.Cs g.OS g.Vc g.Uq g.Pt g.Pp g.Tb g.Hr g.Te Kt g.U g.Lv Re g.bits KLv n0 ia ie K g.Ty extra slot s)
+    (run : S1aRunG bst AR1 Kt Re KLv n0 ia ie K g s g1 y) {p : U64} (hp : p ∈ g1.H.scs) (hr : bL.rmax y p ≠ 0#u64) :
+    S1aExitState bst AR1 g1.H g1.Cs g1.OS g1.Vc g1.Uq g1.Pt g1.Pp g1.Tb g1.Hr g1.Te Kt g1.U g1.Lv Re g1.bits KLv n0 ia ie K g1.Ty y ∧
+      ∃ (Ac Ub : Set U64), S1aChainD bst AR1 g1.H g1.Cs g1.OS g1.Vc g1.Uq Ub g1.Pt g1.Pp g1.Tb g1.Hr g1.Te Kt g1.Lv Re g1.bits KLv n0 ia ie
+        Ac K g1.Ty y ∧ p ∈ Ac := by
+  have X := S1aRunG.exit hA E run
+  obtain ⟨⟨Ac, Ub, D⟩, rest⟩ := X
+  exact ⟨⟨⟨Ac, Ub, D⟩, rest⟩, Ac, Ub, D, S1aChainD.act_of_rmax D hp hr⟩
+
 end
 
 end Fl4ProofsA64.P3
