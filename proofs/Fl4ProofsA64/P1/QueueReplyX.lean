@@ -512,6 +512,10 @@ and `unblock_check` and is consumed by the message-transfer hook at the state af
 `XferOKA` in `hXF`, `hRR`'s `RunVcpuInv` (via `rvAt`) and `reply_tail`; the first and the last remain hooks here. -/
 theorem ipc.do_reply_transfer.bxiPC {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
     (userOK : ∀ (Ac : Set U64) (s : S), BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s → UserOK st T Cs Ω H U s)
+    -- the guard `G` carried along (`XG` for `bxiP`; `fun _ => True` for the chain-level callers): kept by the steps' footprints
+    (G : S → Prop) (hGF : ∀ s s', G s → Foot st T Cs Sg Scs Z (EH H) s s' → G s')
+    (hGD : ∀ s s', G s → FootD st T Cs Sg Scs Z (EH H) s s' → G s')
+    (hGW : ∀ s s', G s → WritesIn st s s' (Cur0W st T Cs Ω H Sg Scs Z s) → G s')
     (i0 : U64) (P Cc : S → Prop)
     -- hook: the reply object's removal (`reply_remove`) keeps `P` and `Cc`
     (hRR : ∀ (s : S) (a : A) (r i : U64), BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s → r ∈ Rp → i ∈ T →
@@ -526,9 +530,9 @@ theorem ipc.do_reply_transfer.bxiPC {A : Type _} {ar : machine.Arch A} (hA : P0.
     (hXFC : ∀ (s : S) (a : A) (snd ep badge : U64) (grant : Bool) (rcv : U64) (Q : U64 → U64 → List U64)
       (R : U64 → List U64), snd ∈ T → rcv ∈ T → SchedQueuesInv st T Cs Ω H s Q R → BoundInv st T Ac s →
       XInv st T Cs Ω Sg Rp Scs Nt Z s → SCsOK st T Ω Sg Scs Z Ac s → SgOK st Ω Sg s → UserOK st T Cs Ω H U s →
-      XG st T Cs Ω H Sg Scs Z P3Ok s → P s → Cc s →
+      G s → P s → Cc s →
       ipc.do_ipc_transfer st ar s a snd ep badge grant rcv ⦃ s' =>
-        (XferPost st T Cs Ω H Sg Rp Scs Nt Z Ac ∅ Q R s s' ∧ XG st T Cs Ω H Sg Scs Z P3Ok s') ∧ P s' ⦄)
+        (XferPost st T Cs Ω H Sg Rp Scs Nt Z Ac ∅ Q R s s' ∧ G s') ∧ P s' ⦄)
     -- hook: the fault reply (`handle_fault_reply`) keeps `P`
     (hHF : ∀ (s : S) (a : A) (rcv snd : U64), BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s → rcv ∈ T → snd ∈ T → P s →
       Pres P (fun r => r.2.1) (faults.handle_fault_reply st ar s a rcv snd))
@@ -543,10 +547,10 @@ theorem ipc.do_reply_transfer.bxiPC {A : Type _} {ar : machine.Arch A} (hA : P0.
     -- hook (W30): this call's scheduling tail (`reply_tail`) keeps `BXI` and `P` (`reply_tail` from `XferHyps` with a `Pres`
     -- hook is its instance)
     (hTLC : ∀ (s : S) (a : A) (i ft : U64), BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s → RTail st T Ac s i →
-      UserOK st T Cs Ω H U s → XG st T Cs Ω H Sg Scs Z P3Ok s → i = i0 → P s →
+      UserOK st T Cs Ω H U s → G s → i = i0 → P s →
       replyTailProg ar st s a i ft ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ P s' ⦄)
     (s : S) (a : A) (ct r : U64) (grant : Bool) (h : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hr : r ∈ Rp)
-    (hct : ct ∈ T) (hRV : RunVcpuInv st T s) (hG : XG st T Cs Ω H Sg Scs Z P3Ok s) (hir : i0 = L.mem s (rTcbA r))
+    (hct : ct ∈ T) (hRV : RunVcpuInv st T s) (hG : G s) (hir : i0 = L.mem s (rTcbA r))
     (hP0 : P s) (hC0 : Cc s) :
     ipc.do_reply_transfer st ar s a ct r grant ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ P s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
@@ -574,12 +578,12 @@ theorem ipc.do_reply_transfer.bxiPC {A : Type _} {ar : machine.Arch A} (hA : P0.
   have h3 := BlkOK.bxi h3b
   obtain ⟨dq3, dr3, da3⟩ := blocked_out h3.1.choose_spec.choose_spec hiT (by rw [st3]; exact not_runnable_inactive)
   have R3 : RPre st T Ac s3 i := ⟨hiT, st3, dq3, dr3, da3, by rw [id3]; exact hni, sca3⟩
-  have hG3 : XG st T Cs Ω H Sg Scs Z P3Ok s3 := hG.footD (F3.mono (Set.empty_subset _))
+  have hG3 : G s3 := hGD _ _ hG (F3.mono (Set.empty_subset _))
   -- the SC's refills
   step with obj.Tcb.sc.spec as ⟨i2, ei2⟩
   refine WP.spec_bind (sporadic.sc_sporadic.spec s3 i2) fun b1 hb1 => ?_
   refine WP.spec_bind (Pₘ := fun s4 => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s4 ∧ RPre st T Ac s4 i ∧
-      XG st T Cs Ω H Sg Scs Z P3Ok s4 ∧ P s4 ∧ Cc s4) ?_ ?_
+      G s4 ∧ P s4 ∧ Cc s4) ?_ ?_
   · split
     · rename_i hb1t
       have hi20 := (hb1 hb1t).1
@@ -593,7 +597,7 @@ theorem ipc.do_reply_transfer.bxiPC {A : Type _} {ar : machine.Arch A} (hA : P0.
           (sporadic.unblock_check.kw (Sg := Sg) (Scs := Scs) (Z := Z) (Es := EH H) s3 i i2 q3 hB3 hX3 hS3 hSg3 hiT
             ei2 hi20 hiA))) ?_
         rintro s4 ⟨⟨⟨q4, hB4, hX4, hS4, hSg4, ea4, -, ei4, f4, -⟩, F4⟩, hP4, hC4⟩
-        refine ⟨⟨⟨Q, R, q4⟩, hB4, hX4, hSg4, hS4⟩, R3.keep ?_ ?_ ?_ ea4 ei4, hG3.foot F4, hP4, hC4⟩
+        refine ⟨⟨⟨Q, R, q4⟩, hB4, hX4, hSg4, hS4⟩, R3.keep ?_ ?_ ?_ ea4 ei4, hGF _ _ hG3 F4, hP4, hC4⟩
         · rw [stA_eq]; exact f4 i hiT _ (by simp) (by simp)
         · rw [inqA_eq]; exact f4 i hiT _ (by simp) (by simp)
         · rw [scA_eq]; exact f4 i hiT _ (by simp) (by simp)
@@ -602,7 +606,7 @@ theorem ipc.do_reply_transfer.bxiPC {A : Type _} {ar : machine.Arch A} (hA : P0.
   rintro s4 ⟨h4, R4, hG4, hP4, hC4⟩
   refine WP.spec_bind (P0.obj.Tcb.fault_type.p0 st i s4 hS) fun ft _ => ?_
   refine WP.spec_bind (Pₘ := fun r : S × A => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac r.1 ∧ RTail st T Ac r.1 i ∧
-      XG st T Cs Ω H Sg Scs Z P3Ok r.1 ∧ P r.1) ?_ ?_
+      G r.1 ∧ P r.1) ?_ ?_
   · split
     · -- the message
       have h4' := h4
@@ -616,7 +620,7 @@ theorem ipc.do_reply_transfer.bxiPC {A : Type _} {ar : machine.Arch A} (hA : P0.
         (by rw [scA_eq]; exact f5 i hiT _ (by simp) (by simp) (by simp) (by simp)) ea5 ei5
       refine WP.spec_bind (hST s5 i _ h5 hiT R5.st0 (Or.inl rfl) hP5 _ (WP.spec_and (R5.set h5 not_blocked_running running_ne)
         (sched.set_thread_state.kw (Sg := Sg) (Scs := Scs) (Z := Z) (Es := ∅) s5 i _ q5 hiT))) fun s6 ⟨⟨h6, f6⟩, hP6⟩ => ?_
-      exact (WP.spec_ok _).2 ⟨h6.1, h6.2, hG5.foot (f6.mono (Set.empty_subset _)), hP6⟩
+      exact (WP.spec_ok _).2 ⟨h6.1, h6.2, hGF _ _ hG5 (f6.mono (Set.empty_subset _)), hP6⟩
     · -- the fault reply
       have h4' := h4
       refine WP.spec_bind (hHF s4 a2 i ct h4' hiT hct hP4 _
@@ -630,10 +634,10 @@ theorem ipc.do_reply_transfer.bxiPC {A : Type _} {ar : machine.Arch A} (hA : P0.
       have R5 : RPre st T Ac s5 i := R4.keep (by rw [stA_eq]; exact f5 i hiT _ (by simp) (by simp) (by simp))
         (by rw [inqA_eq]; exact f5 i hiT _ (by simp) (by simp) (by simp))
         (by rw [scA_eq]; exact f5 i hiT _ (by simp) (by simp) (by simp)) ea5 ei5
-      have hG5 : XG st T Cs Ω H Sg Scs Z P3Ok s5 :=
-        hG4.of_fr (w5.mono fun _ hb => XferFoot.cur0w (fun b hb => absurd hb (by simp)) hb)
-      have hG6 : XG st T Cs Ω H Sg Scs Z P3Ok (L.wr s5 (faultA i) fl4_abi.consts.fault.NullFault) :=
-        hG5.foot (foot_field (K := 3376#u64) hT hiT (by simp) (by simp) (by simp) (by simp))
+      have hG5 : G s5 :=
+        hGW _ _ hG4 (w5.mono fun _ hb => XferFoot.cur0w (fun b hb => absurd hb (by simp)) hb)
+      have hG6 : G (L.wr s5 (faultA i) fl4_abi.consts.fault.NullFault) :=
+        hGF _ _ hG5 (foot_field (K := 3376#u64) hT hiT (by simp) (by simp) (by simp) (by simp))
       have hP6 := hCF s5 i h5 hiT hP5
       unfold faults.clear_fault
       refine WP.spec_bind (obj.Tcb.set_fault_type.spec s5 i _) fun s6 e6 => ?_
@@ -656,11 +660,11 @@ theorem ipc.do_reply_transfer.bxiPC {A : Type _} {ar : machine.Arch A} (hA : P0.
       · refine WP.spec_bind (hST _ i _ h6 hiT R6.st0 (Or.inr (Or.inl rfl)) hP6 _ (WP.spec_and (R6.set h6 not_blocked_restart restart_ne)
           (sched.set_thread_state.kw (Sg := Sg) (Scs := Scs) (Z := Z) (Es := ∅) _ i _
             h6.1.choose_spec.choose_spec hiT))) fun s7 ⟨⟨h7, f7⟩, hP7⟩ => ?_
-        exact (WP.spec_ok _).2 ⟨h7.1, h7.2, hG6.foot (f7.mono (Set.empty_subset _)), hP7⟩
+        exact (WP.spec_ok _).2 ⟨h7.1, h7.2, hGF _ _ hG6 (f7.mono (Set.empty_subset _)), hP7⟩
       · refine WP.spec_bind (hST _ i _ h6 hiT R6.st0 (Or.inr (Or.inr rfl)) hP6 _ (WP.spec_and (R6.set h6 not_blocked_inactive inactive_ne)
           (sched.set_thread_state.kw (Sg := Sg) (Scs := Scs) (Z := Z) (Es := ∅) _ i _
             h6.1.choose_spec.choose_spec hiT))) fun s7 ⟨⟨h7, f7⟩, hP7⟩ => ?_
-        exact (WP.spec_ok _).2 ⟨h7.1, h7.2, hG6.foot (f7.mono (Set.empty_subset _)), hP7⟩
+        exact (WP.spec_ok _).2 ⟨h7.1, h7.2, hGF _ _ hG6 (f7.mono (Set.empty_subset _)), hP7⟩
   rintro ⟨s6, a6⟩ ⟨h6, r6, g6, hP6⟩
   try simp only [WP.uncurry'_pair]
   exact hTLC s6 a6 i ft h6 r6 (userOK Ac s6 h6) g6 (ei.trans hir.symm) hP6
@@ -708,7 +712,8 @@ theorem ipc.do_reply_transfer.bxiP {A : Type _} {ar : machine.Arch A} (hA : P0.A
     (s : S) (a : A) (ct r : U64) (grant : Bool) (h : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hr : r ∈ Rp)
     (hct : ct ∈ T) (hG : XG st T Cs Ω H Sg Scs Z P3Ok s) (hir : i0 = L.mem s (rTcbA r)) (hP0 : P s) :
     ipc.do_reply_transfer st ar s a ct r grant ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ P s' ⦄ :=
-  ipc.do_reply_transfer.bxiPC hA userOK i0 P (fun _ => True)
+  ipc.do_reply_transfer.bxiPC hA userOK (XG st T Cs Ω H Sg Scs Z P3Ok) (fun _ _ hg f => hg.foot f)
+    (fun _ _ hg f => hg.footD f) (fun _ _ hg w => hg.of_fr w) i0 P (fun _ => True)
     (fun s a r i hb hr' hi hrt hst hrv hP _ Q hq =>
       WP.spec_mono (hRR s a r i hb hr' hi hrt hst hrv hP Q hq) fun _ ⟨hq', hp⟩ => ⟨hq', hp, trivial⟩)
     (fun s t i Q R q hB hX hS hSg ht hi hi0 hiA hP _ Qp hq =>
