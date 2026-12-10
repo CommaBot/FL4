@@ -109,5 +109,110 @@ theorem syscall.decode_invocation.tlsAct (hA : P0.ArchTotal ar) {s : S}
       obtain ⟨_, s', a'⟩ := r
       exact d
 
+/-- **User-context / user-memory writes keep `BlkOK` and `SchedAct`** (`xfer_all`: action, current, idle, fields from `STATE`). -/
+theorem SchedAct.xf {s s' : S} (hs : SchedAct st s) (h : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (w : WritesIn st s s' (XferFoot H.tcbs ∅)) :
+    BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ∧ SchedAct st s' := by
+  obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := h
+  have hct : L.curW s ∈ H.tcbs := q.curT
+  obtain ⟨q', hB', hX', hS', hSg', ea, ec, ei, -, f, -⟩ :=
+    xfer_all (U := ∅) q hB hX hS hSg (fun b hb => absurd hb (by simp)) w
+  refine ⟨⟨⟨Q, R, q'⟩, hB', hX', hS', hSg'⟩, hs.keep' (Or.inl ea) ec ei ?_ ?_⟩
+  · rw [stA_eq, f _ hct 3328#u64 (by simp) (by simp) (by simp), ← stA_eq]
+  · rw [inqA_eq, f _ hct 3592#u64 (by simp) (by simp) (by simp), ← inqA_eq]
+
+/-- **`tcb.decode` at SetFlags keeps `SchedAct`.** -/
+theorem tcb.decode.flagsAct (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
+    {slot : obj.Slot} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (hl : lbl = fl4_abi.label.TCBSetFlags) (hs : SchedAct st s) :
+    tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r => SchedAct st r.2.1 ⦄ := by
+  have ht : t ∈ H.tcbs := D.cap.2.1 t rfl
+  have hS : P0.StoreTotal st := L.total
+  have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
+  unfold tcb.decode
+  refine WP.spec_bind (smp.remote_tcb_stall.schedAct hA s a t D.bxi hs) ?_
+  rintro ⟨s1, a1⟩ ⟨hs1, h1, ec1, es1⟩
+  try simp only [uncurry_apply_pair]
+  iterate 22
+    refine spec_ite (fun hc => absurd (hl.symm.trans hc) ?_) fun _ => ?_
+    · lbl_ne
+  refine spec_ite (fun _ => ?_) fun hc => absurd hl hc
+  have run1 : Runnable (L.mem s1 (stA (L.curW s))) := by
+    rw [es1]; exact D.run
+  suffices K : tcb.decode_set_flags st ar s1 a1 t { length := len, buf, call, slot, extra } ⦃ r =>
+      SchedAct st r.2.1 ⦄ from K
+  unfold tcb.decode_set_flags
+  split
+  · simp only [error.truncated, bind_ok]; exact (WP.spec_ok _).2 hs1
+  refine WP.spec_bind (sched.cur_thread.spec s1) fun ct ect => ?_
+  have e : ct = L.curW s := (show ct = L.curW s1 from ect).trans ec1
+  subst e
+  refine WP.spec_bind (P0.tcb.arg.p0 st s1 _ _ hS) fun clr _ => ?_
+  refine WP.spec_bind (P0.tcb.arg.p0 st s1 _ _ hS) fun sv _ => ?_
+  unfold tcb.restart_caller
+  step with sched.cur_thread.spec as ⟨ct', ect'⟩
+  have e' : ct' = L.curW s := (show ct' = L.curW s1 from ect').trans ec1
+  subst e'
+  obtain ⟨Q1, R1, q1⟩ := h1.1
+  refine WP.spec_bind (WP.spec_and (WP.spec_and (sched.set_thread_state.dfR s1 (L.curW s) h1.blk hct run1)
+    (sched.set_thread_state.restart_blk (Es := ∅) s1 (L.curW s) h1.blk hct (runnable_ok run1).1
+      (runnable_ok run1).2)) (sched.set_thread_state.schedAct s1 (L.curW s) sched.TS_RESTART q1 hct hs1))
+    fun s2 ⟨⟨⟨h2, _, _⟩, _, _, est2, _⟩, hs2⟩ => ?_
+  have C2 := LvC.of_blk h2
+  have hN2 : NodePlaced st H.tcbs s2 (L.cpu s2) := h2.1.choose_spec.choose_spec.nodes _ h2.1.choose_spec.choose_spec.cur
+  refine WP.spec_bind (P0.obj.Tcb.flags.p0 st t s2 hS) fun f _ => ?_
+  simp only [lift, bind_ok]
+  refine WP.spec_bind (obj.Tcb.set_flags.wr s2 t _) fun s3 e3 => ?_
+  have hs3 : SchedAct st s3 := by
+    rw [e3]
+    exact hs2.wrTcb C2.tcb (h2.1.choose_spec.choose_spec.curT) ht hN2 (K := 3456#u64) (by simp) (by simp) (by simp) (by simp)
+  have h3 : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s3 := by
+    rw [e3]; exact (bxi_field (BlkOK.bxi h2) ht (by simp) (by simp) (by simp) (by simp)).blk
+  have C3 := LvC.of_blk h3
+  have TL : ∀ (s4 : S) (a2 : A), WritesIn st s3 s4 (XferFoot H.tcbs ∅) →
+      (do
+        let s5 ← sched.set_thread_state st s4 (L.curW s) sched.TS_RUNNING
+        ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s5, a2)) ⦃ r =>
+          SchedAct st r.2.1 ⦄ := fun s4 a2 w4 => by
+    obtain ⟨b4, hs4⟩ := SchedAct.xf hs3 h3 w4
+    refine WP.spec_bind (sched.set_thread_state.schedAct s4 (L.curW s) sched.TS_RUNNING b4.1.choose_spec.choose_spec
+      (show L.curW s ∈ H.tcbs from hct) hs4) fun s5 hs5 => ?_
+    exact (WP.spec_ok _).2 hs5
+  split
+  · refine WP.spec_bind (hA.fpu_release a1 t) fun a2 _ => ?_
+    split
+    · refine WP.spec_bind (P0.msg.lookup_ipc_buffer.p0 st s3 true _ hS) fun b _ => ?_
+      refine WP.spec_bind (msg.set_mr.df0 (c := L.curW s) (Ko := ∅) C3 hct) ?_
+      rintro ⟨n, s4⟩ ⟨d4, w4⟩
+      try simp only [uncurry_apply_pair]
+      refine WP.spec_bind (tcb.reply_words.df (c := L.curW s) (Ko := ∅) (C3.of_lv d4.lv) hct) fun s5 ⟨d5, w5⟩ => ?_
+      exact TL s5 _ (rf_trans w4 w5)
+    · exact TL s3 _ (WritesIn.refl _ _)
+  · split
+    · refine WP.spec_bind (P0.msg.lookup_ipc_buffer.p0 st s3 true _ hS) fun b _ => ?_
+      refine WP.spec_bind (msg.set_mr.df0 (c := L.curW s) (Ko := ∅) C3 hct) ?_
+      rintro ⟨n, s4⟩ ⟨d4, w4⟩
+      try simp only [uncurry_apply_pair]
+      refine WP.spec_bind (tcb.reply_words.df (c := L.curW s) (Ko := ∅) (C3.of_lv d4.lv) hct) fun s5 ⟨d5, w5⟩ => ?_
+      exact TL s5 _ (rf_trans w4 w5)
+    · exact TL s3 _ (WritesIn.refl _ _)
+
+/-- **The Thread arm of `decode_invocation` at SetFlags keeps `SchedAct`.** -/
+theorem syscall.decode_invocation.flagsAct (hA : P0.ArchTotal ar) {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {t : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (hs : SchedAct st s) (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBSetFlags) (len slot : U64)
+    (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
+      SchedAct st s' ⦄ := by
+  unfold syscall.decode_invocation
+  step with sched.cur_thread.spec as ⟨ct, _⟩
+  split
+  · exact (WP.spec_ok _).mpr hs
+  · exact WP.spec_mono (tcb.decode.flagsAct hA D hl hs) fun r d => by
+      obtain ⟨_, s', a'⟩ := r
+      exact d
+
 end
 end Fl4ProofsA64.P1
