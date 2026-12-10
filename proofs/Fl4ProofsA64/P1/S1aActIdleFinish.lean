@@ -84,7 +84,7 @@ theorem syscall.finish.idleInv (hA : P0.ArchTotal ar) (s : S) (a : A)
     syscall.finish st ar s a ⦃ s' _ => IdleInv st s' ∧ NoVm st T s' ⦄ := by
   obtain ⟨⟨Q, Rq, q⟩, hB, hX, hSg, hS⟩ := h
   have hfireN : timer.fire st ar s a = ok (s, a) := timer_fire_none ar s a (Or.inl hz.1)
-  have hGood : Good st T Cs Ω H Sg Rp Scs Nt Z Ac s := ⟨⟨Q, Rq, q⟩, hB, hS, hX⟩
+  have hGood : Good st T Cs Ω H Sg Rp Scs Nt Z Ac s := ⟨⟨Q, Rq, q⟩, hB, hS, hX⟩ -- audit:anon-ok P1 `Good` is a def (a conjunction), not a structure
   have hfire : timer.fire st ar s a ⦃ s1 _ => Good st T Cs Ω H Sg Rp Scs Nt Z Ac s1 ⦄ := by
     rw [hfireN]; simp only [WP.spec_ok, WP.uncurry'_pair]; exact hGood
   have hfireI : timer.fire st ar s a ⦃ s1 _ => Good st T Cs Ω H Sg Rp Scs Nt Z Ac s1 ∧ IdleInv st s1 ⦄ := by
