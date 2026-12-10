@@ -14,7 +14,7 @@ thread is unchanged, and only those register words changed. The chain, `DelIn` a
 **The world model [W]** (an assumption about runs, used as the `UserRegs` argument of `S1aRunK.next`): "user execution plus the register save at the trap" is
 a write to live frame words (`hW` of `S1aExitState.user`) followed by finitely many arbitrary writes to the current thread's saved words `r < 37`. The save
 is the hand-written `user_entry` assembly of `fl4-kernel-aarch64/src/entry.S` (indices 0..33, 35, 36) and `fl4_entry`'s `FAULT_IP` write (34); neither is
-extracted or goes through the `Arch` trait.
+extracted or goes through the `Arch` trait. The assumption is inhabited at every state (`UserRegs.refl`), so adding it to `S1aRunK.next` empties no run.
 
 **Not covered**: a trap from `TS_RUNNING_VM`, which saves into the *guest* TCB, not the current thread's; writes to the lazily switched FPU area; the
 satisfiability of an entry's per-run premise at arbitrary register values. `UserRegs` is a state equality of `set_reg` sequences; the converse of its

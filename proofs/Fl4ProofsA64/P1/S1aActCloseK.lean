@@ -17,10 +17,17 @@ interrupt, user-exception, VM-fault, VCPU-fault, vGIC-maintenance, vPPI-event an
 * **`S1aStepAny … extra slot s s'`**: `s'` is reached from `s` by one entry — a covered syscall (`S1aEntryOK`), one of the seven non-syscall entries, or
   one of the two reply-receive entries — with that entry's per-run premise (the fault entries' premise is the interrupt entry's plus
   `stA cur ≠ TS_RUNNING_VM`: `CanBlock` and `stA cur ≠ TS_INACTIVE` after `update_timestamp` come from `CurRun`).
+  `userExc` / `vmFault` / `vcpuFault` / `vgicMaint` require `stA cur ≠ TS_RUNNING_VM`, so they do not cover events taken while the current thread is in an
+  `ARMVCPURun` guest. In `fl4-kernel-aarch64/src/entry.rs` that case does not call these handlers: `fl4_entry_vcpu_run` goes to `handle_vcpu_run_exit`
+  (guest faults and VGIC maintenance: `vcpuRunExit`), `handle_interrupt_entry` (`intr`) or `handle_vcpu_run_vppi` (see Not covered); `vppiEvent` is the
+  bound-VCPU path of `fl4_entry` only.
 * **`S1aStepAny.exit`**: from an entry state, one such entry ends in an exit state.
 * **`S1aRunK … s s'`**: a step, then any number of "user step; step". The user step is a frame write as in `S1aRun` (`idle ≠ cur`, [W] `hW`, `WritesIn`,
   the next entry's own `SysPlace` after it) followed by [W] `UserRegs` (S1aActUserR): any finitely many writes to the current thread's saved registers
-  `r < 37`; the next entry starts from the state after them.
+  `r < 37`; the next entry starts from the state after them. Constructor `intrExit`: an interrupt entry taken directly from the previous exit state, with no
+  user step and no `idle ≠ cur` (**`S1aExitState.intr`**), so an exit that switched to the idle thread can be followed by a timer or device interrupt
+  (`fl4_kernel_irq` of `fl4-kernel-aarch64/src/entry.rs`, its serial path; the idle loop saves no registers). Its per-run premise (`BudgetSuff`, `SysPlace`,
+  [J] `RunVcpuInv` after `update_timestamp`) is that of `S1aStepAny.intr` and is instantiated at no concrete state [V?].
 * **`S1aRunK.exit`**: from an entry state, every run ends in an exit state (induction on the run).
 * **`s2_run_exit`**: every run from the concrete state `S2` (`s2_entryState`) ends in an exit state; no premise besides the run itself.
 
@@ -170,7 +177,19 @@ theorem S1aStepAny.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slo
     have h := spec_of_eq h2 e
     simpa only [WP.uncurry'_pair] using h
 
-/-- **A run: entries separated by user steps** (module docstring). -/
+/-- **The interrupt entry taken directly from an exit state** (no user step, no `idle ≠ cur`; module docstring). -/
+theorem S1aExitState.intr (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : S} (a : A) (irq : U64)
+    (E : S1aExitState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s)
+    (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
+      SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ⦄) :
+    syscall.handle_interrupt_entry st ar s a irq ⦃ s' _ => S1aExitState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s' ⦄ := by
+  obtain ⟨⟨Ac, Ub, D⟩, hSE, hsa, -, -⟩ := E
+  refine WP.spec_mono (syscall.handle_interrupt_entry.entD hA a irq D hSE.2.2.2.2.1 hsa hpre) fun r h => ?_
+  obtain ⟨s', a'⟩ := r
+  simp only [WP.uncurry'_pair] at h ⊢
+  exact S1aExitState.ofEntD h
+
+/-- **A run: entries separated by user steps, or an interrupt directly after an exit** (module docstring). -/
 inductive S1aRunK {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine.Arch A) (H : Heap)
     (Cs OS Vc Uq Pt Pp Tb Hr Te Kt U : Set U64) (Lv Re bits KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop)
     (Ty : S → Prop) : S → S → Prop
@@ -185,6 +204,12 @@ inductive S1aRunK {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : 
       (u : UserRegs st s2 s3)
       (k : S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s3 s') :
       S1aRunK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s s'
+  | intrExit {s s1 s' : S} {a a' : A} {irq : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+      (prev : S1aRunK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s s1)
+      (hpre : sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
+        SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot ∧ RunVcpuInv st H.tcbs s2 ⦄)
+      (e : syscall.handle_interrupt_entry st ar s1 a irq = ok (s', a')) :
+      S1aRunK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s s'
 
 /-- **From an entry state, every run ends in an exit state** (module docstring). -/
 theorem S1aRunK.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s s' : S}
@@ -194,6 +219,9 @@ theorem S1aRunK.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3
   induction run with
   | first hP k => exact S1aStepAny.exit hA ⟨E.1, hP, E.2.2⟩ k
   | next _ ni hW w hP u k ih => exact S1aStepAny.exit hA (S1aEntryState.userRegs (S1aExitState.user ih ni hW w hP) u).1 k
+  | intrExit _ hpre e ih =>
+    have h := spec_of_eq (S1aExitState.intr hA _ _ ih hpre) e
+    simpa only [WP.uncurry'_pair] using h
 
 end Fl4ProofsA64.P1.W7.R.ST
 
