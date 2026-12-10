@@ -1,6 +1,7 @@
 import Fl4ProofsA64.P1.S1aActFinD
 import Fl4ProofsA64.P1.S1aActFaultX
 import Fl4ProofsA64.P1.S1aActIntr
+import Fl4ProofsA64.P1.S1aActIntrRv
 import Fl4ProofsA64.P1.S1aCurRunEnt
 import Fl4ProofsA64.P1.S1aEntryTop
 import Fl4ProofsA64.P1.S1aKsbD
@@ -15,7 +16,7 @@ step `syscall.finish.chainK` replaced by `syscall.finish.entD` (S1aActFinD), joi
 * **`sched.update_timestamp.schedAct`**: `update_timestamp` keeps `SchedAct` (its footprint keeps the seven `CurRun` words: `CurKeep.ofPP`).
 * **`eek_fault_finD`**: the fault tail `handle_fault; finish` with the exit chain: `faults.handle_fault.schedRvX` (Slot 3, S1aActFaultX) gives `SchedAct` and `RunVcpuInv`
   after the fault (the per-run premise is the pure state fact `stA cur ≠ TS_RUNNING_VM`, not a `handle_fault ⦃ RunVcpuInv ⦄` statement), `finish.entD` the rest.
-* The interrupt entry uses `interrupt.handle_interrupt.schedAct` (S1aActIntr) for `SchedAct` after the interrupt.
+* The interrupt entry uses `interrupt.handle_interrupt.schedAct` (S1aActIntr) and `.rvi` (S1aActIntrRv) for `SchedAct` and `RunVcpuInv` after the interrupt.
 
 **Premises**: those of the `.chainK` of each entry (the per-run `hpre`), `UserOK` of the entry's user words and `SchedAct` at the start. No `[S]`.
 New file only; depends on Slot 3's `S1aActFaultX`.
@@ -152,8 +153,7 @@ set_option maxHeartbeats 16000000 in
 theorem syscall.handle_interrupt_entry.entD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     {s : S} (a : A) (irq : U64) (D : CD Ub s) (hU : UserOK st H.tcbs Cs H.omega H U s) (hs : SchedAct st s)
     (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
-      SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ∧
-      interrupt.handle_interrupt st ar s1 a1 irq ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄) :
+      SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ⦄) :
     syscall.handle_interrupt_entry st ar s a irq ⦃ s' _ => (S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H.tcbs s') ∧
       ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ⦄ := by
   unfold syscall.handle_interrupt_entry
@@ -161,12 +161,13 @@ theorem syscall.handle_interrupt_entry.entD (hA : P0.ArchTotal ar) {extra : Aene
     (sched.update_timestamp.schedAct hA a D hs)) ?_
   rintro ⟨s1, a1⟩ h1
   simp only [WP.uncurry'_pair] at h1
-  obtain ⟨⟨⟨Ub1, hs1, D1, k1⟩, hsuf, Pz, hRV1, hhi⟩, hsA1⟩ := h1
+  obtain ⟨⟨⟨Ub1, hs1, D1, k1⟩, hsuf, Pz, hRV1⟩, hsA1⟩ := h1
   refine WP.spec_bind (sched.check_budget.suff hsuf) ?_
   rintro ⟨b, s2, a2⟩ ⟨e1, e2⟩
   simp only at e1 e2
   subst e1 e2
-  refine WP.spec_bind (WP.spec_and (WP.spec_and (interrupt.handle_interrupt.chainDK hA a2 irq D1 Pz hRV1) hhi)
+  refine WP.spec_bind (WP.spec_and (WP.spec_and (interrupt.handle_interrupt.chainDK hA a2 irq D1 Pz hRV1)
+    (interrupt.handle_interrupt.rvi hA a2 irq D1.I D1.ch.sys D1.ch.sym D1.ch.blk D1.ch.hks Pz hRV1))
     (interrupt.handle_interrupt.schedAct hA a2 irq D1.I D1.ch.sys D1.ch.sym D1.ch.blk D1.ch.hks Pz hRV1 hsA1)) ?_
   rintro ⟨s3, a3⟩ h3
   simp only [WP.uncurry'_pair] at h3

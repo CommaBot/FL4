@@ -37,8 +37,7 @@ theorem S1aExitState.ofEntD {s' : S}
 theorem syscall.handle_interrupt_entry.exit (hA : P0.ArchTotal ar) {s : S} (a : A) (irq : U64)
     (E : S1aEntryState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s)
     (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
-      SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ∧
-      interrupt.handle_interrupt st ar s1 a1 irq ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄) :
+      SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ⦄) :
     syscall.handle_interrupt_entry st ar s a irq ⦃ s' _ => S1aExitState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s' ⦄ := by
   obtain ⟨⟨Ac, Ub, D⟩, -, hU, hC, -, -⟩ := E
   refine WP.spec_mono (syscall.handle_interrupt_entry.entD hA a irq D hU (SchedAct.ofCurRun hC) hpre) fun r h => ?_
