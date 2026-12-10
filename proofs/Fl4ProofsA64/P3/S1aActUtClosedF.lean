@@ -83,10 +83,10 @@ set_option maxHeartbeats 8000000 in
 /-- **Any bundle of the witness's Retype has the heap `HK` away from `UTb`** (module docstring: the window length is `1`). -/
 theorem ut_rtEnd_heap (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U64} (U : UtUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
-    {q : BS} {a' : WA} {H' : Heap} {OS1 Ub' Ac' Ac0 : Set U64} {s1 : BS} {lo hi : Nat} {aligned nt us dest off win : U64}
+    {q : BS} {a' : WA} {H' : Heap} {OS1 Ub' Ac' : Set U64} {s1 : BS} {lo hi : Nat} {aligned nt us dest off win : U64}
     (run : untyped.decode bst AR1 (witSu r wNow mt sl uw) a 1#u64 6#u64 (bwv (RRb + 32 * 53))
       (.Untyped (bwv UTb) 20#u64 0#u64 false) (bwv IPb) witExtra = ok (.Ok (), q, a'))
-    (E : S1aRtEnd bst HK (bootCs 1) (w1OS KB IB 1) ∅ Ub' w1U Ac0 (witSu r wNow mt sl uw)
+    (E : S1aRtEnd bst HK (bootCs 1) (w1OS KB IB 1) ∅ Ub' w1U (H1).scs (witSu r wNow mt sl uw)
       (IB : U64).val ((IB : U64).val + 1 * 8192) (bwv (RRb + 32 * 53)) (bwv UTb) 20#u64 0#u64 false witExtra
       H' OS1 Ac' s1 q lo hi aligned nt us dest off win)
     (two : nt.val = 2) : ∀ t, t ≠ bwv UTb → H' t = HK t := by

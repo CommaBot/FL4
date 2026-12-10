@@ -10,7 +10,7 @@ One step from the Retype witness `witSu` (the root task's `Untyped_Retype` of th
 chooses), and the exit state of the new quantities (`S1aRunG.exit`). It is closed: no hypothesis is left on the state or the run.
 
 Success path: the exit chain and `utRetype.entD`; the decode equation is stated, `OS1` is not described beyond `UtRetHook`.
-Away from `UTb` the heap is unchanged (`ut_rtEnd_heap`). No second entry follows: no step here uses the new Endpoint.
+Away from `UTb` the heap is unchanged (from `ut_hRet`). No second entry follows: no step here uses the new Endpoint.
 
 Premises (those of `utRetype_closed`): [P] `Wit2.OpaqueWA`; [W] `OpaqueUtWA`; [W] `UtUw uw`; `MIN_BUDGET ≤ sl`; `specPtr r = armGlobalPtPtr`; `WClock`.
 No [S], no [V?]. New file only.
@@ -67,10 +67,6 @@ theorem utRetype_run (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     simp [sched.TS_RUNNING, sched.TS_RUNNING_VM]
   have hRV : RunVcpuInv bst (HK).tcbs SU := fun t ht h => absurd ((D0.I.vty.run t ht).resolve_right id) h
   have hal : ∀ b ∈ w1Ub, Aligned b := fun b hb => hb.1
-  have absent : HK (bwv UTb) = none := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, -, -, -, h, -, -⟩ :=
-      ut_rtEndU O OU U hsl hr (r := r) (mt := mt) (sl := sl) (fun _ => 0) (fun _ => 0) 0#u64 a1
-    exact h
   have E : S1aEntryState bst AR1 HK (bootCs 1) (w1OS KB IB 1) ∅ w1Ub (w1Pt ∪ {bwv KTb}) Pp (insert (bwv KTb) w1Tb) ∅ ∅ {bwv KTb}
       w1U (Function.update w1Lv (bwv KTb) 1) Re bits (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q
       (utTyK r mt sl uw Re bits) witExtra SLU SU :=
@@ -78,7 +74,7 @@ theorem utRetype_run (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
   obtain ⟨blk, hnum⟩ : ∃ blk : Bool, (number = fl4_abi.syscall.SysSend ∧ blk = true) ∨
       (number = fl4_abi.syscall.SysNBSend ∧ blk = false) :=
     hn.elim (fun h => ⟨false, Or.inr ⟨h, rfl⟩⟩) (fun h => ⟨true, Or.inl ⟨h, rfl⟩⟩)
-  obtain ⟨H', OS1, q, aligned, nt, us, win, ep, two, hRet⟩ := ut_hRet O OU U hsl hr a1 blk
+  obtain ⟨H', OS1, q, aligned, nt, us, win, ep, two, ⟨frame, absent, a2, hrun⟩, hRet⟩ := ut_hRet O OU U hsl hr a1 blk
   have hspec := syscall.syscall.utRetype.entD Wit2.ar1_total (w1Ar_ktab Wit2.witArA) a hnum D0 ut_sysPlaceK
     ut_decPreK.user hC ni nvm hRV hpre hal hRet
   obtain ⟨⟨res, s', a'⟩, e, -⟩ := spec_exists_u (P := fun _ => True) (WP.spec_mono hspec fun _ _ => trivial)
@@ -93,37 +89,6 @@ theorem utRetype_run (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
   have ne : H' ≠ HK := fun h => by
     rw [h, absent] at ep
     cases ep
-  -- the heap away from the new Endpoint, read off the creation record that the hook gives at the prefix's result
-  obtain ⟨a2, hrun, frame⟩ : ∃ a2 : WA,
-      untyped.decode bst AR1 SU a1 1#u64 6#u64 SLU (.Untyped (bwv UTb) 20#u64 0#u64 false) (bwv IPb) witExtra =
-        ok (.Ok (), q, a2) ∧ ∀ x, x ≠ bwv UTb → H' x = HK x := by
-    obtain ⟨r1, p, sb, fi, info, buf, length, _, _, a2', _, _, _, _, _, slotEq, -, hcap, hinfo, hbuf, -, hlen, -, -, -,
-      hdec, E', two'⟩ := hRet (s2 := SU) (a2 := a1) (cptr := 53#u64) ⟨rfl, rfl⟩ rfl
-    have source : obj.Slot.cap bst SLU SU = ok (.Untyped (bwv UTb) 20#u64 0#u64 false) :=
-      (capA_eq _ _).trans (congrArg ok wit_capU)
-    have einfo : msg.msg_info bst SU (bL.curW SU) = ok witInfoU := by rw [curW2]; exact wit_msgInfoU
-    have ebuf : msg.lookup_ipc_buffer bst SU false (bL.curW SU) = ok (bwv IPb) := by
-      rw [curW2]; exact wit_ipcBuffer (c0 := WitMsg.retype)
-    obtain rfl : info = witInfoU := ok_inj_ff (hinfo.symm.trans einfo)
-    obtain rfl : buf = bwv IPb := ok_inj_ff (hbuf.symm.trans ebuf)
-    have elen : (if witInfoU.length > msg.N_MSG_REGISTERS then
-        if bwv IPb = 0#u64 then ok msg.N_MSG_REGISTERS else ok witInfoU.length
-        else ok witInfoU.length) = ok 6#u64 := by
-      have nz : bwv IPb ≠ 0#u64 := fun h => by
-        have := congrArg UScalar.val h
-        rw [bwv_val (n := IPb) (by norm_num)] at this
-        revert this
-        norm_num
-      have long : witInfoU.length > msg.N_MSG_REGISTERS := by
-        show (6#u64 : U64) > msg.N_MSG_REGISTERS
-        simp [msg.N_MSG_REGISTERS]
-      rw [ite_eq_left long, ite_eq_right nz]
-      rfl
-    obtain rfl : length = 6#u64 := ok_inj_ff (hlen.symm.trans elen)
-    rw [slotEq] at hcap hdec E'
-    obtain ⟨rfl, rfl, rfl, -⟩ := capability.Cap.Untyped.inj (ok_inj_ff (hcap.symm.trans source))
-    rw [syscall.decode_invocation.untyped_eq] at hdec
-    exact ⟨a2', hdec, ut_rtEnd_heap O OU U hsl hr a1 hdec E' two'⟩
   exact ⟨Pp, H', OS1, q, aligned, nt, us, win, _, res, s', a', a1, a2, two, absent, ep, ne, frame, rfl, hrun, e, run,
     S1aRunG.exit Wit2.ar1_total E run⟩
 
