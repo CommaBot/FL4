@@ -10,7 +10,7 @@ import Fl4ProofsA64.P1.S1aActVppiW31
 import Fl4ProofsA64.P1.S1aActExh
 
 /-!
-P1 (aarch64, Wave 30 slot 5): **runs over the syscall entries (exhausted-budget one included), the eight non-syscall entries and the reply-receive entries.**
+P1 (aarch64, Wave 30 slot 5 / Wave 31): **runs over the syscall entries (exhausted-budget one included), the eight non-syscall entries and the reply-receive entries.**
 
 `S1aActClose` (Slot 1) closes `S1aExitState` under "user step; syscall entry" for the covered syscalls (`S1aEntryOK`, `S1aRun`). This file adds the
 interrupt, user-exception, VM-fault, VCPU-fault, vGIC-maintenance, vPPI-event, VCPU-run-exit and VPPI-run-exit entries (S1aActExitNS, S1aActEntVg,
@@ -34,9 +34,12 @@ S1aActEntRun, S1aActVppiW31), the exhausted-budget syscall entry (S1aActExh) and
 * **`S1aRunK … s s'`**: a step, then any number of "user step; step". The user step is a frame write as in `S1aRun` (`idle ≠ cur`, [W] `hW`, `WritesIn`,
   the next entry's own `SysPlace` after it) followed by [W] `UserRegs` (S1aActUserR): any finitely many writes to saved registers `r < 37` of threads of
   the heap (so also the guest's on a trap from `TS_RUNNING_VM`); the next entry starts from the state after them. Constructor `intrExit`: an interrupt entry taken directly from the previous exit state, with no
-  user step and no `idle ≠ cur` (**`S1aExitState.intr`**), so an exit that switched to the idle thread can be followed by a timer or device interrupt
+  user step and no `idle ≠ cur` (**`S1aExitState.intr`**), so the relation has a step for an interrupt entry after an exit that switched to the idle thread
   (`fl4_kernel_irq` of `fl4-kernel-aarch64/src/entry.rs`, its serial path; the idle loop saves no registers). Its per-run premise (`BudgetSuff`, `SysPlace`,
-  [J] `RunVcpuInv` after `update_timestamp`) is that of `S1aStepAny.intr` and is instantiated at no concrete state [V?].
+  [J] `RunVcpuInv` after `update_timestamp`) is that of `S1aStepAny.intr` and is instantiated at no concrete state [V?]; whether `BudgetSuff` can hold
+  when the current thread is the idle thread was not checked. **Only the `BudgetSuff` branch**: `intr`, `intrExit` and the other seven non-syscall
+  constructors all take `BudgetSuff` after `update_timestamp`, and there is no constructor for such an entry with an insufficient budget (as
+  `sysExhausted` is for syscalls), so a timer interrupt at budget expiry is not a step of a run.
 * **`S1aRunK.exit`**: from an entry state, every run ends in an exit state (induction on the run).
 * **`s2_run_exit`**: every run from the concrete state `S2` (`s2_entryState`) ends in an exit state; no premise besides the run itself.
 
@@ -60,7 +63,7 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {Cs OS Vc Uq U Pt Pp Tb Hr Te Kt : Set U64} {Lv Re bits KLv : U64 → Nat} {n : U64} {ia ie : Nat}
   {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
-/-- **One entry: a covered syscall, one of the eight non-syscall entries or a reply-receive entry** (module docstring; `[S]` in the `hpre` of `replyRecv` and in one disjunct of `vppiEvent`'s). -/
+/-- **One entry: a covered syscall, an exhausted-budget syscall, one of the eight non-syscall entries or a reply-receive entry** (module docstring; `[S]` in the `hpre` of `replyRecv` and in one disjunct of `vppiEvent`'s). -/
 inductive S1aStepAny {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine.Arch A) (H : Heap)
     (Cs OS Vc Uq Pt Pp Tb Hr Te Kt U : Set U64) (Lv Re bits KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop)
     (Ty : S → Prop) (extra : Aeneas.Std.Array obj.Slot 3#usize) (slot : U64) : S → S → Prop
