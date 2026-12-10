@@ -9,7 +9,7 @@ P3 (aarch64, Wave 34 slot 4): **the witness's Retype, then a second syscall on t
 2. User step: two saved-register writes of the root thread (`UserRegs`), `CAP := 1000` (the slot holding the new Endpoint cap) and `MSG_INFO := 0` (the empty message), giving `u`.
 3. `NBSend` from `u`. The syscall writes `FAULT_IP` (state `f`), runs `update_timestamp` (it succeeds, giving `t`) and then `check_budget_restart`.
    * **Budget sufficient** (`check_budget_restart t = (true, t)`): the lookup finds the new cap, the decode restarts the thread and calls `send_ipc`, which finds the endpoint idle with no receiver and, not blocking,
-     **returns without any write** (`(s1, a3)`); `handle_invocation` sets the thread `Running`. The syscall is `finish` of that state `X`, where the root thread is current and `Running` and the endpoint is still `FreshEp`.
+     **returns without any write** (`(s1, a3)`); `handle_invocation` sets the thread `Running`. `X` is `set_thread_state s1 RT Running` (in the conclusion). The syscall is `finish` of `X`, where the root thread is current and `Running` and the endpoint is still `FreshEp`.
    * **Budget insufficient** (`(false, t', a4)`): the syscall is `finish t' a4`; no lookup or send happens. Nothing else is said about `t'`.
 
 **Which of the two branches the witness takes is not decided here**: it depends on what `update_timestamp` reads from the arch clock.
@@ -59,6 +59,7 @@ theorem ut_retype_then_send (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw
           ∃ s1 X : BS,
             sched.set_thread_state bst t RT sched.TS_RESTART = ok s1 ∧
             endpoint.send_ipc bst AR1 s1 a3 false false 0#u64 true true false RT EP = ok (s1, a3) ∧
+            sched.set_thread_state bst s1 RT sched.TS_RUNNING = ok X ∧
             syscall.dispatch_syscall bst AR1 t a3 fl4_abi.syscall.SysNBSend = ok (X, a3) ∧
             syscall.syscall bst AR1 u a2 fl4_abi.syscall.SysNBSend false =
               (do let (y2, a4) ← syscall.finish bst AR1 X a3; ok (false, y2, a4)) ∧
@@ -367,7 +368,7 @@ theorem ut_retype_then_send (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw
     show (syscall.after_invocation bst AR1 X a3 (core.result.Result.Ok ()) >>= fun x => ok (x.2.1, x.2.2)) = ok (X, a3)
     rw [e]
     simp only [bind_tc_ok]
-  refine ⟨s1, X, ests, send, dsp, ?_, curX, stX, fresh X offX⟩
+  refine ⟨s1, X, ests, send, eX, dsp, ?_, curX, stX, fresh X offX⟩
   rw [pre, bud _ _ _ h, bind_ok]
   simp only [uncurry_apply_pair, ite_true]
   rw [dsp, bind_ok]

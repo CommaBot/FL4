@@ -22,7 +22,7 @@ What the second syscall does is stated by what `check_budget_restart` returns; t
 **Which of the two happens is not decided**, so the branch that uses the new object is **not shown to be reachable**. Deciding it needs facts the first step does not give at its end state:
 `CUR_TIME` and `CONSUMED` (the creation record `UtEnd.w1` allows writes to them), the SC's refills, the domain time, and the second clock reading.
 
-The conclusion pins the first step's record (`g'` is a record update of `utG` with the new heap `H'`, the `OS`, `Hr`, `U` of the creation record, and equals it off `EP`), the quantities that record is built from (`nt = 2`; `budget_ok … a = ok (true, witSu …, a1)`; the decode at `a1` returns `Ok` with end state `q`; `OS1`, `aligned`, `us`, `win` are not described further) and, on the `true` branch, keeps the `set_thread_state t RT TS_RESTART = ok s1` and `dispatch_syscall t a3 … = ok (X, a3)` equations that tie `s1` and `X` to `t`.
+The conclusion pins the first step's record (`g'` is a record update of `utG` with the new heap `H'`, the `OS`, `Hr`, `U` of the creation record, and equals it off `EP`), the quantities that record is built from (`nt = 2`; `budget_ok … a = ok (true, witSu …, a1)`; the decode at `a1` returns `Ok` with end state `q`; `OS1`, `aligned`, `us`, `win` are not described further) and, on the `true` branch, keeps the `set_thread_state t RT TS_RESTART = ok s1`, `set_thread_state s1 RT TS_RUNNING = ok X` and `dispatch_syscall t a3 … = ok (X, a3)` equations that tie `s1` and `X` to `t`.
 
 The first step is built from `ut_hpre` / `ut_hRet`, as in `utRetype_run`, because `SysPlace` at its end state (needed by the second step) needs the creation record of the same heap:
 it comes from `handle_invocation.untyped.runX`, carried through `finish`, and then re-pointed at root slot `1000` (`SysPlace.ofLookups`, no extra caps).
@@ -119,6 +119,7 @@ theorem ut_retype_send_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw 
             ∃ s1 X : BS,
               sched.set_thread_state bst t RT sched.TS_RESTART = ok s1 ∧
               endpoint.send_ipc bst AR1 s1 a3 false false 0#u64 true true false RT EP = ok (s1, a3) ∧
+              sched.set_thread_state bst s1 RT sched.TS_RUNNING = ok X ∧
               syscall.dispatch_syscall bst AR1 t a3 fl4_abi.syscall.SysNBSend = ok (X, a3) ∧
               syscall.syscall bst AR1 u a2 fl4_abi.syscall.SysNBSend false =
                 (do let (y2, a4) ← syscall.finish bst AR1 X a3; ok (false, y2, a4)) ∧
@@ -281,8 +282,8 @@ theorem ut_retype_send_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw 
       H := H2, OS := s1aRtSlots OS1 false nt us aligned win, Hr := HvRt bst (s1aRtSlots OS1 false nt us aligned win) q, U := rtUserSet w1U aligned nt us win })
     (s2 := y) (s3 := u) (s4 := u) (W := ∅) run1 ni (fun _ h => h.elim) (WritesIn.refl _ _) P2 userH (UserVcpu.refl u) k
   refine ⟨res, s', a'', e, run2, S1aRunG.exit Wit2.ar1_total E0 run2, t, a3, eut, ut_restartCases t a3, bfalse, fun h => ?_⟩
-  obtain ⟨s1, X2, hset, send, hdisp, esc, curX, stX, fr⟩ := btrue h
-  exact ⟨s1, X2, hset, send, hdisp, esc, curX, stX, fr⟩
+  obtain ⟨s1, X2, hset, send, hrunning, hdisp, esc, curX, stX, fr⟩ := btrue h
+  exact ⟨s1, X2, hset, send, hrunning, hdisp, esc, curX, stX, fr⟩
 
 end
 
