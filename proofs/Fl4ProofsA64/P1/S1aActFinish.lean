@@ -129,6 +129,22 @@ theorem vcpu.check.schedAct {U : Set U64} (hA : P0.ArchTotal ar) (hNt : ∀ n �
     · rw [e]; exact Or.inl rfl
   · rw [ha, choose_val] at h0; exact absurd h0 (by decide)
 
+/-- **`schedule` then `activate_thread` (the first two steps of `syscall::finish`) keep `SchedAct`**: `schedule.schedAct` with
+`schedule.inv` (for the `BlkOK` that `activate_thread.schedAct` needs at the middle state). Premise `hawk` [S] as in `schedule.schedAct`. -/
+theorem sched.schedule_activate.schedAct (hA : P0.ArchTotal ar) (s : S) (a : A)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hS : SCsOK st T Ω Sg Scs Z Ac s)
+    (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hfire : timer.fire st ar s a ⦃ s1 _ => Good st T Cs Ω H Sg Rp Scs Nt Z Ac s1 ⦄)
+    (hsa : SchedAct st s) (hawk : SchedAct st s → sched.awaken st ar s a ⦃ s' _ => SchedAct st s' ⦄) :
+    (sched.schedule st ar s a >>= fun r => sched.activate_thread st ar r.1 r.2) ⦃ r => SchedAct st r.1 ⦄ := by
+  refine WP.spec_bind (WP.spec_and (sched.schedule.inv hA s a Q R h hB hS hX hfire)
+    (sched.schedule.schedAct hA s a Q R h hB hS hX hfire hsa hawk)) ?_
+  rintro ⟨s1, a1⟩ hh
+  simp only [WP.uncurry'_pair] at hh
+  obtain ⟨⟨⟨Q1, R1, q1⟩, hB1, hX1, hS1, -⟩, hsa1⟩ := hh
+  exact sched.activate_thread.schedAct hA s1 a1 ⟨⟨Q1, R1, q1⟩, hB1, hX1, hS1, hS1.sg⟩ hsa1
+
 end
 
 end Fl4ProofsA64.P1
