@@ -45,19 +45,15 @@ theorem syscall.handle_interrupt_entry.exit (hA : P0.ArchTotal ar) {s : S} (a : 
   simp only [WP.uncurry'_pair] at h ⊢
   exact S1aExitState.ofEntD h
 
-/-- **The user-exception entry from an entry state ends in an exit state** (module docstring). `hpre` is the entry's per-run premise at the SC set `Ac` of the
-entry state's chain. -/
+/-- **The user-exception entry from an entry state ends in an exit state** (module docstring). -/
 theorem syscall.handle_user_exception.exit (hA : P0.ArchTotal ar) {s : S} (a : A) (number code : U64)
     (E : S1aEntryState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s)
-    (hpre : ∀ (Ac Ub : Set U64), S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s →
-      sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
-        SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ CanBlock st H.tcbs Ac s1 (L.curW s1) ∧
-        L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s1 ∧
-        L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄) :
+    (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
+      SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ∧
+      L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄) :
     syscall.handle_user_exception st ar s a number code ⦃ s' _ => S1aExitState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s' ⦄ := by
-  obtain ⟨⟨Ac, Ub, D⟩, -, hU, hC, -, -⟩ := E
-  refine WP.spec_mono (syscall.handle_user_exception.entD hA a number code D hU (SchedAct.ofCurRun hC) (hpre Ac Ub D))
-    fun r h => ?_
+  obtain ⟨⟨Ac, Ub, D⟩, -, hU, hC, ni, -⟩ := E
+  refine WP.spec_mono (syscall.handle_user_exception.entD hA a number code D hU hC ni hpre) fun r h => ?_
   obtain ⟨s', a'⟩ := r
   simp only [WP.uncurry'_pair] at h ⊢
   exact S1aExitState.ofEntD h
@@ -65,15 +61,12 @@ theorem syscall.handle_user_exception.exit (hA : P0.ArchTotal ar) {s : S} (a : A
 /-- **The VM-fault entry from an entry state ends in an exit state** (module docstring). -/
 theorem syscall.handle_vm_fault.exit (hA : P0.ArchTotal ar) {s : S} (a : A) (addr code : U64)
     (E : S1aEntryState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s)
-    (hpre : ∀ (Ac Ub : Set U64), S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s →
-      sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
-        SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ CanBlock st H.tcbs Ac s1 (L.curW s1) ∧
-        L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s1 ∧
-        L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄) :
+    (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
+      SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ∧
+      L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄) :
     syscall.handle_vm_fault st ar s a addr code ⦃ s' _ => S1aExitState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s' ⦄ := by
-  obtain ⟨⟨Ac, Ub, D⟩, -, hU, hC, -, -⟩ := E
-  refine WP.spec_mono (syscall.handle_vm_fault.entD hA a addr code D hU (SchedAct.ofCurRun hC) (hpre Ac Ub D))
-    fun r h => ?_
+  obtain ⟨⟨Ac, Ub, D⟩, -, hU, hC, ni, -⟩ := E
+  refine WP.spec_mono (syscall.handle_vm_fault.entD hA a addr code D hU hC ni hpre) fun r h => ?_
   obtain ⟨s', a'⟩ := r
   simp only [WP.uncurry'_pair] at h ⊢
   exact S1aExitState.ofEntD h

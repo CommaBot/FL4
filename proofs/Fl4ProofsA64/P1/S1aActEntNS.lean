@@ -1,5 +1,6 @@
 import Fl4ProofsA64.P1.S1aActFinD
 import Fl4ProofsA64.P1.S1aActFaultX
+import Fl4ProofsA64.P1.S1aActUnkX
 import Fl4ProofsA64.P1.S1aActIntr
 import Fl4ProofsA64.P1.S1aActIntrRv
 import Fl4ProofsA64.P1.S1aCurRunEnt
@@ -34,15 +35,22 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
 local notation "CD" Ub:max s:max =>
   S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s
 
-/-- **`update_timestamp` keeps `SchedAct`** (module docstring). -/
-theorem sched.update_timestamp.schedAct (hA : P0.ArchTotal ar) {s : S} (a : A) (D : CD Ub s) (hs : SchedAct st s) :
-    sched.update_timestamp st ar s a ⦃ s1 _ => SchedAct st s1 ⦄ := by
+/-- **`update_timestamp` keeps the seven `CurRun` words** (`CurKeep.ofPP`). -/
+theorem sched.update_timestamp.curKeep (hA : P0.ArchTotal ar) {s : S} (a : A) (D : CD Ub s) :
+    sched.update_timestamp st ar s a ⦃ s1 _ => CurKeep st s s1 ⦄ := by
   obtain ⟨Q0, R0, q⟩ := D.ch.blk.1
   refine WP.spec_mono (sched.update_timestamp.w (T := H.tcbs) hA s a (q.nodes _ q.cur)) fun r w => ?_
   obtain ⟨s1, a1⟩ := r
   simp only [WP.uncurry'_pair] at w ⊢
   have w' : WritesIn st s s1 (PPW st s) := w
-  exact SchedAct.ofCurKeep hs (CurKeep.ofPP q (ks_work_units D.ch.blk).2.1 w')
+  exact CurKeep.ofPP q (ks_work_units D.ch.blk).2.1 w'
+
+/-- **`update_timestamp` keeps `SchedAct`** (module docstring). -/
+theorem sched.update_timestamp.schedAct (hA : P0.ArchTotal ar) {s : S} (a : A) (D : CD Ub s) (hs : SchedAct st s) :
+    sched.update_timestamp st ar s a ⦃ s1 _ => SchedAct st s1 ⦄ :=
+  WP.spec_mono (sched.update_timestamp.curKeep hA a D) fun r k => by
+    obtain ⟨s1, a1⟩ := r
+    exact SchedAct.ofCurKeep hs k
 
 /-- **The tail `finish` with the exit chain, the kernel base kept, from a state with `SchedAct` and `RunVcpuInv`.** -/
 theorem finish.entDK (hA : P0.ArchTotal ar) {s0 s : S} (a : A) (D : CD Ub s) (hRV : RunVcpuInv st H.tcbs s) (hs : SchedAct st s)
@@ -81,28 +89,32 @@ theorem eek_fault_finD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot
     exact ⟨h1, Ac', Ub', fun x hx => hs3 (hsub hx), c⟩
 
 set_option maxHeartbeats 16000000 in
-/-- **The user-exception entry with the exit chain** (module docstring). -/
+/-- **The user-exception entry with the exit chain** (module docstring). The per-run premise is the same shape as the syscall entries': `CanBlock` and
+`stA cur ≠ TS_INACTIVE` after `update_timestamp` come from `CurRun` (the `CurRun` words are kept). -/
 theorem syscall.handle_user_exception.entD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
-    {s : S} (a : A) (number code : U64) (D : CD Ub s) (hU : UserOK st H.tcbs Cs H.omega H U s) (hs : SchedAct st s)
+    {s : S} (a : A) (number code : U64) (D : CD Ub s) (hU : UserOK st H.tcbs Cs H.omega H U s) (hC : CurRun st s)
+    (ni : L.idleW s ≠ L.curW s)
     (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
-      SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ CanBlock st H.tcbs Ac s1 (L.curW s1) ∧
-      L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s1 ∧
+      SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ∧
       L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄) :
     syscall.handle_user_exception st ar s a number code ⦃ s' _ => (S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H.tcbs s') ∧
       ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ⦄ := by
   unfold syscall.handle_user_exception
   refine WP.spec_bind (syscall.budget_ok.chainDK hA a D (Q := fun s1 a1 =>
-      (SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ CanBlock st H.tcbs Ac s1 (L.curW s1) ∧
-      L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s1 ∧
-      L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM) ∧
-      SchedAct st s1)
-    (WP.spec_mono (WP.spec_and hpre (sched.update_timestamp.schedAct hA a D hs)) fun r h => by
+      (SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ∧
+      L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM) ∧ CurKeep st s s1)
+    (WP.spec_mono (WP.spec_and hpre (sched.update_timestamp.curKeep hA a D)) fun r h => by
       obtain ⟨s1, a1⟩ := r
       simp only [WP.uncurry'_pair] at h ⊢
       exact ⟨h.1.1, h.1.2, h.2⟩)) ?_
   rintro ⟨b, s1, a1⟩ h1
-  obtain ⟨hb, ⟨Ub1, hs1, D1, k1⟩, ⟨Pz, hc, hrun, hRV1, hvm1⟩, hsA1⟩ := h1
+  obtain ⟨hb, ⟨Ub1, hs1, D1, k1⟩, ⟨Pz, hRV1, hvm1⟩, ck⟩ := h1
   subst hb
+  have C1 : CurRun st s1 := hC.of_keep ck
+  have ni1 : L.idleW s1 ≠ L.curW s1 := by rw [ck.1, ck.2.1]; exact ni
+  have hc : CanBlock st H.tcbs Ac s1 (L.curW s1) := CanBlock.ofCur D1.ch.sys D1.ch.blk C1 ni1
+  have hrun : L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE := Runnable.ne_inactive (C1 ni1).2.1
+  have hsA1 : SchedAct st s1 := SchedAct.ofCurKeep (SchedAct.ofCurRun hC) ck
   simp
   step with sched.cur_thread.spec as ⟨t, et⟩
   have et' : t = L.curW s1 := et
@@ -114,28 +126,32 @@ theorem syscall.handle_user_exception.entD (hA : P0.ArchTotal ar) {extra : Aenea
   exact ⟨h1.1, h1.2.1, h1.2.2.1, h1.2.2.2, Ac', Ub', fun x hx => hs1 (hsub hx), c⟩
 
 set_option maxHeartbeats 16000000 in
-/-- **The VM-fault entry with the exit chain** (module docstring). -/
+/-- **The VM-fault entry with the exit chain** (module docstring). The per-run premise is the same shape as the syscall entries': `CanBlock` and
+`stA cur ≠ TS_INACTIVE` after `update_timestamp` come from `CurRun` (the `CurRun` words are kept). -/
 theorem syscall.handle_vm_fault.entD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
-    {s : S} (a : A) (addr code : U64) (D : CD Ub s) (hU : UserOK st H.tcbs Cs H.omega H U s) (hs : SchedAct st s)
+    {s : S} (a : A) (addr code : U64) (D : CD Ub s) (hU : UserOK st H.tcbs Cs H.omega H U s) (hC : CurRun st s)
+    (ni : L.idleW s ≠ L.curW s)
     (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
-      SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ CanBlock st H.tcbs Ac s1 (L.curW s1) ∧
-      L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s1 ∧
+      SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ∧
       L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄) :
     syscall.handle_vm_fault st ar s a addr code ⦃ s' _ => (S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H.tcbs s') ∧
       ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ⦄ := by
   unfold syscall.handle_vm_fault
   refine WP.spec_bind (syscall.budget_ok.chainDK hA a D (Q := fun s1 a1 =>
-      (SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ CanBlock st H.tcbs Ac s1 (L.curW s1) ∧
-      L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s1 ∧
-      L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM) ∧
-      SchedAct st s1)
-    (WP.spec_mono (WP.spec_and hpre (sched.update_timestamp.schedAct hA a D hs)) fun r h => by
+      (SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ∧
+      L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM) ∧ CurKeep st s s1)
+    (WP.spec_mono (WP.spec_and hpre (sched.update_timestamp.curKeep hA a D)) fun r h => by
       obtain ⟨s1, a1⟩ := r
       simp only [WP.uncurry'_pair] at h ⊢
       exact ⟨h.1.1, h.1.2, h.2⟩)) ?_
   rintro ⟨b, s1, a1⟩ h1
-  obtain ⟨hb, ⟨Ub1, hs1, D1, k1⟩, ⟨Pz, hc, hrun, hRV1, hvm1⟩, hsA1⟩ := h1
+  obtain ⟨hb, ⟨Ub1, hs1, D1, k1⟩, ⟨Pz, hRV1, hvm1⟩, ck⟩ := h1
   subst hb
+  have C1 : CurRun st s1 := hC.of_keep ck
+  have ni1 : L.idleW s1 ≠ L.curW s1 := by rw [ck.1, ck.2.1]; exact ni
+  have hc : CanBlock st H.tcbs Ac s1 (L.curW s1) := CanBlock.ofCur D1.ch.sys D1.ch.blk C1 ni1
+  have hrun : L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE := Runnable.ne_inactive (C1 ni1).2.1
+  have hsA1 : SchedAct st s1 := SchedAct.ofCurKeep (SchedAct.ofCurRun hC) ck
   simp
   step with sched.cur_thread.spec as ⟨t, et⟩
   have et' : t = L.curW s1 := et

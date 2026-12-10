@@ -9,8 +9,8 @@ P1 (aarch64, Wave 30 slot 5): **runs over the syscall entries and the three non-
 interrupt, user-exception and VM-fault entries (`syscall.handle_interrupt_entry.exit` and siblings, S1aActExitNS):
 
 * **`S1aStepAny … extra slot s s'`**: `s'` is reached from `s` by one entry — a covered syscall (`S1aEntryOK`), the interrupt entry, the user-exception
-  entry or the VM-fault entry — with that entry's per-run premise (the fault entries' premise names the chain's SC set `Ac`, so it is asked for every
-  `Ac`, `Ub` at which the chain holds at `s`).
+  entry or the VM-fault entry — with that entry's per-run premise (the fault entries' premise is the interrupt entry's plus `stA cur ≠ TS_RUNNING_VM`:
+  `CanBlock` and `stA cur ≠ TS_INACTIVE` after `update_timestamp` come from `CurRun`).
 * **`S1aStepAny.exit`**: from an entry state, one such entry ends in an exit state.
 * **`S1aRunK … s s'`**: a step, then any number of "user step; step" (the user step as in `S1aRun`: `idle ≠ cur`, [W] `hW`, `WritesIn`, the next entry's own
   `SysPlace`).
@@ -45,19 +45,15 @@ inductive S1aStepAny {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A
       (e : syscall.handle_interrupt_entry st ar s a irq = ok (s', a')) :
       S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie K Ty extra slot s s'
   | userExc {s s' : S} {a a' : A} {number code : U64}
-      (hpre : ∀ (Ac Ub : Set U64), S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s →
-        sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
-          SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ CanBlock st H.tcbs Ac s1 (L.curW s1) ∧
-          L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s1 ∧
-          L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄)
+      (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
+        SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ∧
+        L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄)
       (e : syscall.handle_user_exception st ar s a number code = ok (s', a')) :
       S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie K Ty extra slot s s'
   | vmFault {s s' : S} {a a' : A} {addr code : U64}
-      (hpre : ∀ (Ac Ub : Set U64), S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s →
-        sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
-          SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ CanBlock st H.tcbs Ac s1 (L.curW s1) ∧
-          L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s1 ∧
-          L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄)
+      (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
+        SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ∧
+        L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄)
       (e : syscall.handle_vm_fault st ar s a addr code = ok (s', a')) :
       S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie K Ty extra slot s s'
 
