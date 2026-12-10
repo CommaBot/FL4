@@ -142,6 +142,60 @@ pub fn send_signal<S: Store, A: Arch>(s: &mut S, a: &mut A, n_ptr: u64, badge: u
     }
 }
 
+/// How `send_signal` on `n` goes when it writes only `n`, a thread of this
+/// core and this core's scheduler state, and makes no Arch call: for a
+/// Signal beside the serial gate (`syscall::handle_signal_local`, `n`
+/// locked). `Some(0)`: it only records the badge: `n` is active, or idle
+/// with no bound thread or a bound thread of this core (which, the caller
+/// running, is not running elsewhere) neither waiting in `Recv`, which
+/// `cancel_ipc` would take off its endpoint, nor running a VM, which would
+/// be kicked. A bound thread of another core is left to the gate: its
+/// state may change beside the gate on its own core, under no lock this
+/// path holds. `Some(dest)`: it wakes `dest`, `n`'s only waiter (so no
+/// other queued thread's links change), a thread of this core that may run
+/// here (`localtimer::may_run_here`; `fastpath::schedulable_here`) with
+/// budget ready, `n` has no scheduling context to donate, and the thread
+/// `schedule()` may then take instead, the head of this core's highest
+/// ready queue, may run here too (`localtimer::top_ok`). `None`: the
+/// general path.
+///
+/// A waiter leaves the waiting state only by a signal, which locks `n`
+/// beside the gate, so the plan holds while `n` is locked.
+pub fn signal_local_plan<S: Store, A: Arch>(s: &S, a: &A, n_ptr: u64) -> Option<u64> {
+    let n = Ntfn(n_ptr);
+    let cpu = s.cur_cpu();
+    let st = n.state(s);
+    if st == NTFN_ACTIVE {
+        return Some(0);
+    }
+    if st == NTFN_IDLE {
+        let t = Tcb(n.bound_tcb(s));
+        if t.is_null() {
+            return Some(0);
+        }
+        if t.affinity(s) != cpu {
+            return None;
+        }
+        let ts = t.state(s);
+        return if ts == sched::TS_BLOCKED_ON_RECV || ts == sched::TS_RUNNING_VM { None } else { Some(0) };
+    }
+    let dest = get_queue(s, n).head;
+    if dest.is_null()
+        || n.tail(s) != dest.0
+        || n.sc(s) != 0
+        || !crate::localtimer::may_run_here(s, cpu, dest)
+        || !crate::fastpath::schedulable_here(s, dest)
+        || !crate::localtimer::top_ok(s, cpu)
+    {
+        return None;
+    }
+    let sc = Sc(dest.sc(s));
+    if !sporadic::ready(s, sc) || !sporadic::sufficient(s, a, sc, 0) {
+        return None;
+    }
+    Some(dest.0)
+}
+
 /// Make `t`, in `TS_RUNNING_VM`, reach its next VM entry's check of bound
 /// signals. On x86 an interrupt is enough, as KVM's kvm_vcpu_kick: the
 /// owner core checks under the serial gate, which it can only take after
@@ -156,7 +210,7 @@ fn kick_guest<S: Store, A: Arch>(s: &mut S, a: &mut A, t: Tcb) {
     {
         let cpu = t.affinity(s);
         if cpu != s.cur_cpu() && crate::obj::node_get(s, cpu, crate::layout::node::CUR_THREAD) == t.0 {
-            a.send_reschedule(1u64 << (cpu & 63));
+            a.send_reschedule(crate::machine::core_bit(cpu));
         }
     }
     #[cfg(feature = "aarch64")]

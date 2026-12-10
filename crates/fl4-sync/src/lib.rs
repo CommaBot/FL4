@@ -300,12 +300,12 @@ pub fn run_syscall<E: EntryEnv>(
     let policy = &gate.policy[env.cpu() as usize].local_hit;
     let before = env.mem().a_load(policy, Ordering::Relaxed);
     let res = local_entry(env, gate, &mut local);
-    if candidate == Candidate::Poll {
-        // An NBWait leaves `local_hit` as it was, whatever its attempt
-        // did: one that declines (an endpoint, a notification bound to
-        // another thread, a lock taken) says nothing about the core's
-        // next ReplyRecv or fault, and was no candidate before it had a
-        // local path.
+    if candidate == Candidate::Poll || candidate == Candidate::Signal {
+        // An NBWait or a Signal leaves `local_hit` as it was, whatever its
+        // attempt did: one that declines (an endpoint, a notification
+        // bound to another thread, a lock taken) says nothing about the
+        // core's next ReplyRecv or fault, and was no candidate before it
+        // had a local path.
         env.mem().a_store(policy, before, Ordering::Relaxed);
         return match res {
             Local::Done => true,
@@ -455,8 +455,25 @@ fn local_candidate<S: fl4_core::machine::Store>(s: &S, number: i64) -> Candidate
         Candidate::Vm
     } else if number == fl4_abi::syscall::SysNBWait {
         Candidate::Poll
+    } else if is_signal_shape(s, t, number) {
+        Candidate::Signal
     } else {
         Candidate::No
+    }
+}
+
+/// A Signal by its registers alone: a Send or NBSend with label 0, no
+/// extra caps and at most one message word, as `seL4_Signal` encodes it
+/// (libsel4: length 1 on x86_64, 0 on AArch64). An endpoint Send with
+/// two or more message words is no candidate, so it never waits for a
+/// closed gate for a local path it cannot take; a label-0 endpoint Send of
+/// at most one word still is, and declines. Whether the cap names a
+/// notification is for `local_signal` to find out.
+#[inline(always)]
+fn is_signal_shape<S: fl4_core::machine::Store>(s: &S, t: fl4_core::obj::Tcb, number: i64) -> bool {
+    (number == fl4_abi::syscall::SysSend || number == fl4_abi::syscall::SysNBSend) && {
+        let info = fl4_core::msg::msg_info(s, t);
+        info.label == 0 && info.extra_caps == 0 && info.length <= 1
     }
 }
 
@@ -475,6 +492,8 @@ enum Candidate {
     Vm,
     /// An NBWait (a poll of a notification, `handle_nbwait_local`).
     Poll,
+    /// A Signal (`handle_signal_local`).
+    Signal,
 }
 
 /// How long `local_entry` waits for a closed gate to open, through
@@ -690,6 +709,36 @@ fn local_nbwait<S: fl4_core::machine::Store, A: fl4_core::machine::Arch, M: Mem>
     done
 }
 
+/// A Signal beside the gate (`fl4_core::syscall::handle_signal_local`) on
+/// the notification its capability register names: found with the slots
+/// of its lookup locked (`lookup_slot_locked`), as `local_nbwait` finds
+/// its notification, and the notification locked against the other paths
+/// beside the gate that write one (a poll, the timer interrupt's signal,
+/// the VM paths). It writes the notification, the caller, a waiter on this
+/// core and this core's state.
+fn local_signal<S: fl4_core::machine::Store, A: fl4_core::machine::Arch, M: Mem>(
+    s: &mut S,
+    a: &mut A,
+    m: &M,
+    number: i64,
+    observe: impl FnOnce(&S, &[(u64, u64)]),
+) -> bool {
+    let t = fl4_core::sched::cur_thread(s);
+    let cptr = t.reg(s, fl4_core::layout::reg::CAP);
+    let mut held = lock::Held::new();
+    let n = match lookup_slot_locked(s, m, t, cptr, &mut held).map(|slot| slot.cap(s)) {
+        Some(fl4_core::capability::Cap::Notification { ptr, send: true, .. }) if lock_object(m, ptr, &mut held) => ptr,
+        _ => {
+            lock::unlock_held(m, &mut held);
+            return false;
+        }
+    };
+    observe(s, &[(n, localvm::NTFN_BYTES)]);
+    let done = fl4_core::syscall::handle_signal_local(s, a, number, n);
+    lock::unlock_held(m, &mut held);
+    done
+}
+
 /// A kernel timer interrupt (`IRQ_TIMER`) on a multi-core system: first
 /// its local path beside the serial gate (`local_timer_irq`), then
 /// `run_entry`. The interrupt has been accepted, so it is handled whatever
@@ -813,6 +862,8 @@ pub fn local_syscall<S: fl4_core::machine::Store, A: fl4_core::machine::Arch, M:
         return local_set_timer(s, a, m, number, observe);
     } else if number == fl4_abi::syscall::SysNBWait {
         return local_nbwait(s, a, m, number, observe);
+    } else if is_signal_shape(s, t, number) {
+        return local_signal(s, a, m, number, observe);
     } else {
         #[cfg(not(feature = "aarch64"))]
         if localvm::is_vm_syscall(s, t, number) {

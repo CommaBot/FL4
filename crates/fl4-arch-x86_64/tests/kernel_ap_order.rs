@@ -53,11 +53,142 @@ fn ap_selection_numbers_eligible_cores_up_to_the_limit() {
     let mut out = [(0, 0); 8];
     // The boot core (0) and an ineligible core (3) are skipped; indices
     // stay dense; `max` counts the boot core.
-    let n = ap_order::select(&ids, 4, |i, id| id != 0 && id != 3 && !ids[..i].contains(&id), &mut out);
+    let n = ap_order::select(&ids, 4, 0, None, |i, id| id != 0 && id != 3 && !ids[..i].contains(&id), &mut out);
     assert_eq!(&out[..n], &[(1, 2), (2, 4), (3, 6)]);
-    let n = ap_order::select(&ids, 64, |_, id| id != 0, &mut out[..2]);
+    let n = ap_order::select(&ids, 64, 0, None, |_, id| id != 0, &mut out[..2]);
     assert_eq!(&out[..n], &[(1, 2), (2, 3)]);
-    assert_eq!(ap_order::select(&ids, 1, |_, _| true, &mut out), 0);
+    assert_eq!(ap_order::select(&ids, 1, 0, None, |_, _| true, &mut out), 0);
+}
+
+/// What `start_aps` asks of each listing, as on hardware: not the boot
+/// core, the first listing of its ID, and with `no_smt` (`spec::allow_ap`)
+/// only the first thread of a core other than the boot core's.
+fn eligible(ids: &[u32], bsp: u32, shift: Option<u32>, no_smt: bool) -> impl FnMut(usize, u32) -> bool + '_ {
+    move |i, id| {
+        if id == bsp || ids[..i].contains(&id) {
+            return false;
+        }
+        if !no_smt {
+            return true;
+        }
+        let Some(shift) = shift else { return false };
+        id & ((1 << shift) - 1) == 0 && id >> shift != bsp >> shift
+    }
+}
+
+fn pick(ids: &[u32], max: usize, bsp: u32, shift: Option<u32>, no_smt: bool) -> Vec<u32> {
+    let mut out = [(0, 0); 128];
+    let n = ap_order::select(ids, max, bsp, shift, eligible(ids, bsp, shift, no_smt), &mut out);
+    for (k, &(c, _)) in out[..n].iter().enumerate() {
+        assert_eq!(c, k + 1, "indices are dense from 1");
+    }
+    out[..n].iter().map(|&(_, id)| id).collect()
+}
+
+/// A large machine lists more threads than the kernel runs (MADT
+/// truncation, then the limit): one thread of each physical core comes
+/// first, whether firmware interleaves SMT siblings or lists every core's
+/// first thread first, and only then second threads.
+#[test]
+fn ap_selection_prefers_one_thread_per_physical_core_past_the_limit() {
+    // 2 threads per core (shift 1), 200 threads, siblings interleaved.
+    let interleaved: Vec<u32> = (0..200).collect();
+    let got = pick(&interleaved, 64, 0, Some(1), false);
+    assert_eq!(got, (1..64).map(|c| c * 2).collect::<Vec<_>>(), "63 distinct physical cores");
+    // The same at the 128-core limit: 127 cores, none the boot core's.
+    let wide: Vec<u32> = (0..400).collect();
+    let got = pick(&wide, 128, 0, Some(1), false);
+    assert_eq!(got, (1..128).map(|c| c * 2).collect::<Vec<_>>());
+    // 100 cores for 127 slots: every core's first thread (99), then 28
+    // siblings in MADT order, the boot core's first.
+    let got = pick(&interleaved, 128, 0, Some(1), false);
+    assert_eq!(got.len(), 127);
+    assert!(got[..99].iter().all(|id| id & 1 == 0 && id >> 1 != 0));
+    assert_eq!(&got[99..], &(0..28).map(|c| c * 2 + 1).collect::<Vec<_>>()[..]);
+    // All first threads, then all second ones: the same cores.
+    let split: Vec<u32> = (0..100).map(|c| c * 2).chain((0..100).map(|c| c * 2 + 1)).collect();
+    assert_eq!(pick(&split, 64, 0, Some(1), false), (1..64).map(|c| c * 2).collect::<Vec<_>>());
+    // Fewer cores than the limit: every core's first thread, then the
+    // siblings in MADT order (the boot core's sibling among them).
+    let small: Vec<u32> = (0..80).collect();
+    let got = pick(&small, 64, 0, Some(1), false);
+    let mut want: Vec<u32> = (1..40).map(|c| c * 2).collect();
+    want.extend([1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35, 37, 39, 41, 43, 45, 47]);
+    assert_eq!(got, want);
+    // A boot core that is a second thread: its core is taken.
+    let got = pick(&interleaved, 64, 5, Some(1), false);
+    assert!(!got.contains(&4) && !got.contains(&5) && got.len() == 63);
+}
+
+/// Everything fits: MADT order, siblings where firmware lists them.
+#[test]
+fn ap_selection_keeps_madt_order_when_everything_fits() {
+    let ids: Vec<u32> = (0..64).collect();
+    assert_eq!(pick(&ids, 64, 0, Some(1), false), (1..64).collect::<Vec<_>>());
+    assert_eq!(pick(&ids, 128, 0, Some(1), false), (1..64).collect::<Vec<_>>());
+    // Without a known SMT shift, MADT order past the limit too.
+    let ids: Vec<u32> = (0..200).collect();
+    assert_eq!(pick(&ids, 64, 0, None, false), (1..64).collect::<Vec<_>>());
+}
+
+/// Sparse x2APIC IDs (above 255, gaps between packages, 4 threads per core)
+/// and duplicate listings.
+#[test]
+fn ap_selection_handles_sparse_x2apic_ids_and_duplicates() {
+    // Two packages at 0x000 and 0x400, 48 cores each, 4 threads (shift 2),
+    // each core's threads listed together; one listing repeated.
+    let mut ids = Vec::new();
+    for pkg in [0u32, 0x400] {
+        for core in 0..48u32 {
+            for t in 0..4 {
+                ids.push(pkg + core * 4 + t);
+            }
+        }
+    }
+    ids.insert(10, 0x404);
+    let got = pick(&ids, 128, 0, Some(2), false);
+    assert_eq!(got.len(), 127);
+    // 95 cores besides the boot core's, one thread each, first: the
+    // first threads of all 96 cores but the boot core's.
+    let firsts: Vec<u32> = got[..95].to_vec();
+    assert!(firsts.iter().all(|id| id & 3 == 0 && *id != 0), "{firsts:x?}");
+    let mut cores: Vec<u32> = firsts.iter().map(|id| id >> 2).collect();
+    cores.sort();
+    cores.dedup();
+    assert_eq!(cores.len(), 95);
+    assert!(firsts.iter().any(|&id| id > 0x400), "IDs above 255");
+    // Then second threads, in MADT order.
+    assert!(got[95..].iter().all(|id| id & 3 != 0));
+    let mut seen = got.clone();
+    seen.sort();
+    seen.dedup();
+    assert_eq!(seen.len(), got.len(), "each ID once");
+}
+
+/// `spec::no_smt`: `allow_ap` leaves out every sibling, and the boot core's
+/// own core, so only first threads of other cores run, however many fit.
+#[test]
+fn ap_selection_with_no_smt_runs_first_threads_only() {
+    let interleaved: Vec<u32> = (0..512).collect();
+    let got = pick(&interleaved, 128, 0, Some(1), true);
+    assert_eq!(got, (1..128).map(|c| c * 2).collect::<Vec<_>>());
+    let small: Vec<u32> = (0..40).collect();
+    assert_eq!(pick(&small, 128, 0, Some(1), true), (1..20).map(|c| c * 2).collect::<Vec<_>>());
+    // Without a topology `allow_ap` starts no other core.
+    assert!(pick(&small, 128, 0, None, true).is_empty());
+}
+
+/// The first `MAX_LISTINGS` listings are weighed; more are ignored.
+#[test]
+fn ap_selection_weighs_at_most_max_listings() {
+    let ids: Vec<u32> = (0..(ap_order::MAX_LISTINGS as u32 + 64)).collect();
+    let mut asked = 0;
+    let mut out = [(0, 0); 128];
+    ap_order::select(&ids, 128, 0, Some(1), |_, id| {
+        asked += 1;
+        id != 0
+    }, &mut out);
+    assert_eq!(asked, ap_order::MAX_LISTINGS);
 }
 
 /// The kernel uses the ordered bring-up, and `start_ap` itself changes no

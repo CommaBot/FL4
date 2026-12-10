@@ -3,7 +3,7 @@ use core::cell::{Cell, UnsafeCell};
 use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 /// Cores the backend has room for.
-pub const MAX_CPUS: usize = 64;
+pub const MAX_CPUS: usize = 128;
 pub const KSTACK_SIZE: usize = 64 * 1024;
 pub const NO_IRQ: u64 = u64::MAX;
 

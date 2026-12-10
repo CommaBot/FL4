@@ -453,3 +453,65 @@ fn an_rsdp_tag_carries_a_whole_rsdp_and_is_read_within_it() {
     // ACPI 1.0 by the first 20 bytes: the RSDT (0) is the tag area, no RSDT.
     assert!(acpi.is_none_or(|a| a.rsdp[20..].iter().all(|&b| b == 0)));
 }
+
+/// The MADT walk keeps every enabled processor, far past the cores the
+/// kernel runs (64, then 128): Local APIC (type 0) and x2APIC (type 9)
+/// listings, sparse IDs above 255, a core listed as both, disabled and
+/// online-capable-only listings left out; past `acpi::MAX_CPUS` they are
+/// counted, not kept.
+#[test]
+fn the_madt_walk_keeps_every_enabled_processor() {
+    // (type, id, flags)
+    let walk = |entries: &[(u8, u32, u32)]| {
+        const RSDP: usize = 0x10;
+        const RSDT: usize = 0x40;
+        const MADT: usize = 0x80;
+        let madt_len = 44 + entries.iter().map(|e| if e.0 == 0 { 8 } else { 16 }).sum::<usize>();
+        let mut memory = vec![0u8; MADT + madt_len + 64];
+        memory[MADT..MADT + 4].copy_from_slice(b"APIC");
+        memory[MADT + 4..MADT + 8].copy_from_slice(&(madt_len as u32).to_le_bytes());
+        let mut p = MADT + 44;
+        for &(ty, id, flags) in entries {
+            if ty == 0 {
+                memory[p..p + 8].copy_from_slice(&[0, 8, id as u8, id as u8, 0, 0, 0, 0]);
+                memory[p + 4..p + 8].copy_from_slice(&flags.to_le_bytes());
+                p += 8;
+            } else {
+                memory[p..p + 4].copy_from_slice(&[9, 16, 0, 0]);
+                memory[p + 4..p + 8].copy_from_slice(&id.to_le_bytes());
+                memory[p + 8..p + 12].copy_from_slice(&flags.to_le_bytes());
+                p += 16;
+            }
+        }
+        sum_to_zero(&mut memory[MADT..MADT + madt_len], 9);
+        memory[RSDT..RSDT + 4].copy_from_slice(b"RSDT");
+        memory[RSDT + 4..RSDT + 8].copy_from_slice(&40u32.to_le_bytes());
+        memory[RSDT + 36..RSDT + 40].copy_from_slice(&(MADT as u32).to_le_bytes());
+        sum_to_zero(&mut memory[RSDT..RSDT + 40], 9);
+        memory[RSDP..RSDP + 8].copy_from_slice(b"RSD PTR ");
+        memory[RSDP + 16..RSDP + 20].copy_from_slice(&(RSDT as u32).to_le_bytes());
+        sum_to_zero(&mut memory[RSDP..RSDP + 20], 8);
+        MEMORY.with(|base| base.set(memory.as_ptr() as u64));
+        let a = acpi::init(Some((RSDP as u64, 20)), memory.len() as u64, &|_, _| true).expect("tables");
+        MEMORY.with(|base| base.set(0));
+        (a.cpus[..a.n_cpus].to_vec(), a.cpus_lost)
+    };
+    // 200 xAPIC cores, then 200 x2APIC ones from 0x1000 in steps of 4.
+    let mut entries: Vec<(u8, u32, u32)> = (0..200).map(|i| (0, i, 1)).collect();
+    entries.extend((0..200).map(|i| (9, 0x1000 + 4 * i, 1)));
+    // Listed twice (a Local APIC and an x2APIC), disabled, online capable.
+    entries.push((9, 7, 1));
+    entries.push((9, 0x9000, 0));
+    entries.push((0, 250, 2));
+    let (cpus, lost) = walk(&entries);
+    assert_eq!(cpus.len(), 400);
+    assert_eq!(lost, 0);
+    assert_eq!(&cpus[..200], &(0..200).collect::<Vec<u32>>()[..]);
+    assert_eq!(cpus[200], 0x1000);
+    assert_eq!(cpus[399], 0x1000 + 4 * 199);
+    assert!(!cpus.contains(&0x9000) && !cpus.contains(&250));
+    // Past the room: kept up to it, the rest counted.
+    let many: Vec<(u8, u32, u32)> = (0..acpi::MAX_CPUS as u32 + 5).map(|i| (9, 0x100 + i, 1)).collect();
+    let (cpus, lost) = walk(&many);
+    assert_eq!((cpus.len(), lost), (acpi::MAX_CPUS, 5));
+}

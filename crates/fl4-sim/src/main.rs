@@ -127,6 +127,27 @@ impl Memory {
     }
 }
 
+/// A set of up to 128 cores, as the kernels' `CoreMask`: two words, core
+/// `c` in word `c / 64`.
+struct CoreSet([AtomicU64; 2]);
+
+impl CoreSet {
+    fn new() -> CoreSet {
+        CoreSet([AtomicU64::new(0), AtomicU64::new(0)])
+    }
+    fn set(&self, c: u64, on: bool) {
+        let (w, bit) = (&self.0[((c >> 6) & 1) as usize], 1u64 << (c & 63));
+        if on {
+            w.fetch_or(bit, Ordering::SeqCst);
+        } else {
+            w.fetch_and(!bit, Ordering::SeqCst);
+        }
+    }
+    fn has(&self, c: u64) -> bool {
+        self.0[((c >> 6) & 1) as usize].load(Ordering::SeqCst) & (1u64 << (c & 63)) != 0
+    }
+}
+
 /// Concurrent mode: one coroutine per simulated core, all on one host
 /// thread, run one at a time in an order the seed decides, switching at
 /// memory accesses and spins. A switch is a stack switch, not a host
@@ -134,7 +155,7 @@ impl Memory {
 struct Conc {
     baton: Mutex<Baton>,
     /// Cores asked to service a remote stall.
-    call_pending: AtomicU64,
+    call_pending: CoreSet,
     in_kernel: Vec<AtomicBool>,
     gate_held: Vec<AtomicBool>,
     /// Cores that have run all their steps.
@@ -267,6 +288,9 @@ struct LocalCounts {
     /// NBWait on a notification (`handle_nbwait_local`): tried, run.
     poll_tried: u64,
     poll_ran: u64,
+    /// A Signal (`handle_signal_local`): tried, run.
+    signal_tried: u64,
+    signal_ran: u64,
 }
 
 impl LocalCounts {
@@ -295,10 +319,12 @@ impl LocalCounts {
         timer_irq_switch: 0,
         poll_tried: 0,
         poll_ran: 0,
+        signal_tried: 0,
+        signal_ran: 0,
     };
 
     /// Every count by name, for the runs' output and a campaign's totals.
-    fn fields(&mut self) -> [(&'static str, &mut u64); 24] {
+    fn fields(&mut self) -> [(&'static str, &mut u64); 26] {
         [
             ("inv_tried", &mut self.inv_tried),
             ("inv_ran", &mut self.inv_ran),
@@ -324,6 +350,8 @@ impl LocalCounts {
             ("timer_irq_switch", &mut self.timer_irq_switch),
             ("poll_tried", &mut self.poll_tried),
             ("poll_ran", &mut self.poll_ran),
+            ("signal_tried", &mut self.signal_tried),
+            ("signal_ran", &mut self.signal_ran),
         ]
     }
 
@@ -459,10 +487,24 @@ impl TimerSnap {
 /// its reply object (32 bytes) then its endpoint (16), and whose reply
 /// names a thread with a VM fault. Read beside the locks, without
 /// scheduling points (as `footprint`).
+/// A Signal by its registers (fl4-sync `is_signal_shape`): a Send or
+/// NBSend of the current thread, not trapped, with label 0, no extra caps
+/// and at most one message word.
+fn is_signal_shape(s: &SimStore, number: i64) -> bool {
+    let s = SimStore { conc: None, ..s.clone() };
+    let t = sched::cur_thread(&s);
+    let info = fl4_core::msg::msg_info(&s, t);
+    (number == sc::SysSend || number == sc::SysNBSend)
+        && t.flags(&s) & fl4_abi::consts::tcb_flag::TRAP_SYSCALLS == 0
+        && info.label == 0
+        && info.extra_caps == 0
+        && info.length <= 1
+}
+
 fn replies_to_vm_fault(s: &SimStore, held: &[(u64, u64)]) -> bool {
     let s = SimStore { conc: None, ..s.clone() };
     match held {
-        [(r, 32), (_, 16)] => {
+        [(r, 32), (_, 16), ..] => {
             let u = Tcb(fl4_core::obj::Reply(*r).tcb(&s));
             !u.is_null() && u.fault_type(&s) == fl4_abi::consts::fault::VMFault
         }
@@ -494,7 +536,7 @@ impl Conc {
                 spins: vec![0; n as usize],
                 explore: explore.map(|switches| Explore { points: 0, switches }),
             }),
-            call_pending: AtomicU64::new(0),
+            call_pending: CoreSet::new(),
             in_kernel: (0..n).map(|_| AtomicBool::new(false)).collect(),
             gate_held: (0..n).map(|_| AtomicBool::new(false)).collect(),
             out_of_steps: AtomicU64::new(0),
@@ -837,7 +879,7 @@ impl Store for SimStore {
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Effect {
     Deadline(u64),
-    Reschedule(u64),
+    Reschedule(u128),
     Putc(u8),
     /// An I/O port write: port, size, value.
     PortOut(u64, u64, u64),
@@ -904,8 +946,8 @@ impl SimArch {
     /// `gate_only`, except in a frame-cap invocation's local path, which
     /// invalidates what it unmaps or remaps itself: a page (an unmap, a
     /// remap that raises rights) or the address space (a remap that lowers
-    /// them, without `DEFER_FLUSH`), shooting other cores down under
-    /// `CALL_LOCK` (fl4-arch-x86_64 smp.rs). Whether it returns true: such
+    /// them, without `DEFER_FLUSH`), shooting other cores down by a
+    /// remote call (fl4-arch-x86_64 smp.rs). Whether it returns true: such
     /// a local path made it.
     fn local_tlb(&self, what: &str) -> bool {
         let Some(c) = &self.conc else { return false };
@@ -1075,14 +1117,14 @@ impl Arch for SimArch {
             }
             Some(c) => {
                 // Ask the target and wait until it has serviced the stall.
-                c.call_pending.fetch_or(1 << cpu, Ordering::SeqCst);
-                while c.call_pending.load(Ordering::SeqCst) & (1 << cpu) != 0 {
+                c.call_pending.set(cpu, true);
+                while c.call_pending.has(cpu) {
                     c.spin(self.cpu);
                 }
             }
         }
     }
-    fn send_reschedule(&mut self, mask: u64) {
+    fn send_reschedule(&mut self, mask: u128) {
         self.gate_only("send_reschedule");
         self.apply(Effect::Reschedule(mask));
     }
@@ -1112,8 +1154,8 @@ struct SimEnv {
 impl SimEnv {
     /// Service a remote stall addressed to this core, if any.
     fn service(&self) -> bool {
-        let me = 1u64 << self.s.cpu;
-        if self.conc.call_pending.load(Ordering::SeqCst) & me == 0 {
+        let me = self.s.cpu;
+        if !self.conc.call_pending.has(me) {
             return false;
         }
         let mut s = self.s.clone();
@@ -1124,7 +1166,7 @@ impl SimEnv {
         fl4_core::smp::send_pending(&mut s, &mut a);
         // The acknowledgement is a locked instruction: it drains.
         s.drain();
-        self.conc.call_pending.fetch_and(!me, Ordering::SeqCst);
+        self.conc.call_pending.set(me, false);
         true
     }
 }
@@ -1767,6 +1809,7 @@ impl Sim {
             let what = format!("syscall {number}");
             // An NBWait candidate: not a trapped thread's syscall.
             let poll = number == sc::SysNBWait && sched::cur_thread(&*s).flags(&*s) & fl4_abi::consts::tcb_flag::TRAP_SYSCALLS == 0;
+            let signal = is_signal_shape(&*s, number);
             // (Read once the core is active: its timer tree is its own.)
             let (target, d_old) = if set_timer { me.set_timer_target() } else { (Tcb(0), 0) };
             let ran = under_footprint(&conc, ncores, cpu as u64, &what, inv, |observe| {
@@ -1784,6 +1827,8 @@ impl Sim {
             c.vm_reply_ran += (vm_reply && ran) as u64;
             c.poll_tried += poll as u64;
             c.poll_ran += (poll && ran) as u64;
+            c.signal_tried += signal as u64;
+            c.signal_ran += (signal && ran) as u64;
             ran
         };
         fl4_sync::run_syscall(&env, &GATE, number, local, |s, a| syscall::handle_syscall_fast(s, a, number));
@@ -1883,7 +1928,8 @@ impl Sim {
         let local_inv = !trap && number == sc::SysCall && fl4_core::localinv::is_local_label(lbl);
         let set_timer = !trap && number == sc::SysCall && lbl == label::TCBSetTimer;
         let poll = !trap && number == sc::SysNBWait;
-        let try_local = local && (trap || number == sc::SysReplyRecv || port || local_inv || set_timer || poll);
+        let signal = !trap && is_signal_shape(&self.s, number);
+        let try_local = local && (trap || number == sc::SysReplyRecv || port || local_inv || set_timer || poll || signal);
         let (target, d_old) = if set_timer { self.set_timer_target() } else { (Tcb(0), 0) };
         let cpu = self.s.cpu;
         let ncores = self.ncores;
@@ -2468,6 +2514,12 @@ impl Sim {
             66..=70 => self.syscall(cpu, sc::SysWait, own_ep, 0, [0; 4]),
             71..=77 => self.syscall(cpu, sc::SysNBWait, w.ntfn, 0, [0; 4]),
             78..=83 => self.syscall(cpu, sc::SysNBSend, ep, 0, [badge, 0, 0, 0]),
+            // Signal a worker's notification (`seL4_Signal`), this core's
+            // or another's: idle, active, or waited on.
+            84..=91 => {
+                let o = self.timer[(j % self.timer.len() as u64) as usize];
+                self.syscall(cpu, if j % 3 == 0 { sc::SysNBSend } else { sc::SysSend }, o.ntfn, 0, [0; 4])
+            }
             _ => return false,
         }
         true
@@ -3586,7 +3638,7 @@ impl Campaign {
         if any {
             let t = total;
             println!(
-                "fl4-sim:   local paths (run/tried): TCB_SetTimer {}/{} (disarm {}, re-arm {}); timer interrupts {}/{} (no-op {}, round-robin {}, fired: unbound {}, active {}, set active {}, woke Recv {}, woke Wait {}; from idle {}, switched {}); frame-cap invocations {}/{}; VM faults {}/{}, replies {}; NBWait {}/{}",
+                "fl4-sim:   local paths (run/tried): TCB_SetTimer {}/{} (disarm {}, re-arm {}); timer interrupts {}/{} (no-op {}, round-robin {}, fired: unbound {}, active {}, set active {}, woke Recv {}, woke Wait {}; from idle {}, switched {}); frame-cap invocations {}/{}; VM faults {}/{}, replies {}; NBWait {}/{}; Signal {}/{}",
                 t.set_timer_ran,
                 t.set_timer_tried,
                 t.set_timer_disarm,
@@ -3608,7 +3660,9 @@ impl Campaign {
                 t.vm_fault_tried,
                 t.vm_reply_ran,
                 t.poll_ran,
-                t.poll_tried
+                t.poll_tried,
+                t.signal_ran,
+                t.signal_tried
             );
         }
         failed
@@ -4084,6 +4138,112 @@ mod tests {
         assert!(sim.diff_syscall_with(sc::SysNBWait, true), "an active notification");
         assert_eq!(root.reg(&sim.s, reg::BADGE), 5);
         assert_eq!(ntfn.state(&sim.s), NTFN_IDLE);
+    }
+
+    /// The simulator's stall set reaches cores past 63 (128, as the kernels).
+    #[test]
+    fn core_set_covers_128_cores() {
+        let s = CoreSet::new();
+        for c in [0u64, 1, 63, 64, 65, 127] {
+            assert!(!s.has(c));
+            s.set(c, true);
+            assert!(s.has(c), "core {c}");
+        }
+        for c in [2u64, 62, 66, 126] {
+            assert!(!s.has(c), "core {c}");
+        }
+        s.set(64, false);
+        assert!(!s.has(64) && s.has(63) && s.has(65) && s.has(127));
+        s.set(127, false);
+        s.set(0, false);
+        assert!(!s.has(127) && !s.has(0) && s.has(1));
+    }
+
+    /// A Signal beside the gate, checked against the general path
+    /// (`diff_syscall_with`): an idle notification with no bound thread
+    /// (made active), an active one (badges ORed), its only waiter on this
+    /// core (woken); declined for a waiter on another core, a bound thread
+    /// in `Recv`, and a Send to an endpoint, which the general path runs.
+    #[test]
+    fn signal_runs_locally_in_its_cases() {
+        use fl4_core::obj::{Ntfn, NTFN_ACTIVE, NTFN_IDLE};
+        let mut sim = booted(2);
+        let n = retype(&mut sim, ot::Notification);
+        let ntfn = Ntfn(sim.root_cnode_slot(n).ptr());
+        sim.load_syscall(0, sc::SysSend, n, 0, [0; 4]);
+        assert!(sim.diff_syscall_with(sc::SysSend, true), "an idle notification");
+        assert_eq!(ntfn.state(&sim.s), NTFN_ACTIVE);
+        ntfn.set_badge(&mut sim.s, 5);
+        sim.load_syscall(0, sc::SysNBSend, n, 0, [0; 4]);
+        assert!(sim.diff_syscall_with(sc::SysNBSend, true), "an active notification");
+        assert_eq!((ntfn.state(&sim.s), ntfn.badge(&sim.s)), (NTFN_ACTIVE, 5));
+        ntfn.set_state(&mut sim.s, NTFN_IDLE);
+        ntfn.set_badge(&mut sim.s, 0);
+        // Its only waiter, a thread of this core.
+        for (core, local) in [(0, true), (1, false)] {
+            let ws = thread_on(&mut sim, core);
+            let w = tcb_of(&sim, ws);
+            fl4_core::notification::receive_signal(&mut sim.s, &mut sim.a, w, ntfn.0, true);
+            assert_eq!(w.state(&sim.s), sched::TS_BLOCKED_ON_NTFN);
+            if core == 0 {
+                // A third thread of this core heads its ready queues:
+                // `schedule()` may take it instead of the waiter, so it
+                // must be able to run here (not in a VM, say).
+                let x = thread_on(&mut sim, 0);
+                sim.invoke(0, x, label::TCBResume, &[], &[]);
+                let xt = tcb_of(&sim, x);
+                assert!(sched::queued(&sim.s, xt), "the third thread is ready on core 0");
+                assert_eq!(fl4_core::notification::signal_local_plan(&sim.s, &sim.a, ntfn.0), Some(w.0));
+                xt.set_state(&mut sim.s, sched::TS_RUNNING_VM);
+                assert_eq!(fl4_core::notification::signal_local_plan(&sim.s, &sim.a, ntfn.0), None, "a third thread in a VM heads the queue");
+                xt.set_state(&mut sim.s, sched::TS_RUNNING);
+                sim.invoke(0, x, label::TCBSuspend, &[], &[]);
+                assert!(!sched::queued(&sim.s, xt));
+            }
+            sim.load_syscall(0, sc::SysSend, n, 0, [0; 4]);
+            assert_eq!(sim.diff_syscall_with(sc::SysSend, true), local, "a waiter on core {core}");
+            assert_eq!(w.state(&sim.s), sched::TS_RUNNING, "woken on core {core}");
+            assert_eq!(ntfn.state(&sim.s), NTFN_IDLE);
+        }
+        // A bound thread waiting in `Recv` (`cancel_ipc` would take it off
+        // its endpoint, which is not locked) or running a VM (kicked): the
+        // plan alone, on states set by hand.
+        let ep = retype(&mut sim, ot::Endpoint);
+        let b = thread_on(&mut sim, 1);
+        sim.invoke(0, b, label::TCBBindNotification, &[], &[n]);
+        let bt = tcb_of(&sim, b);
+        bt.set_state(&mut sim.s, sched::TS_BLOCKED_ON_RECV);
+        let ep_ptr = sim.root_cnode_slot(ep).ptr();
+        bt.set_block_obj(&mut sim.s, ep_ptr);
+        sim.load_syscall(0, sc::SysSend, n, 0, [0; 4]);
+        assert_eq!(fl4_core::notification::signal_local_plan(&sim.s, &sim.a, ntfn.0), None, "a bound thread in Recv");
+        bt.set_state(&mut sim.s, sched::TS_RUNNING_VM);
+        assert_eq!(fl4_core::notification::signal_local_plan(&sim.s, &sim.a, ntfn.0), None, "a bound thread in a VM");
+        bt.set_state(&mut sim.s, sched::TS_INACTIVE);
+        bt.set_block_obj(&mut sim.s, 0);
+        // A bound thread of another core that runs: its state may change
+        // beside the gate there, so the gate makes it active.
+        sim.load_syscall(0, sc::SysSend, n, 0, [0; 4]);
+        assert!(!sim.diff_syscall_with(sc::SysSend, true), "a bound thread of another core");
+        assert_eq!(ntfn.state(&sim.s), NTFN_ACTIVE);
+        // Bound to a thread of this core that does not wait: the badge
+        // only, beside the gate.
+        let n2 = retype(&mut sim, ot::Notification);
+        let ntfn2 = Ntfn(sim.root_cnode_slot(n2).ptr());
+        let b0 = thread_on(&mut sim, 0);
+        sim.invoke(0, b0, label::TCBBindNotification, &[], &[n2]);
+        sim.load_syscall(0, sc::SysSend, n2, 0, [0; 4]);
+        assert!(sim.diff_syscall_with(sc::SysSend, true), "a bound thread of this core not waiting");
+        assert_eq!(ntfn2.state(&sim.s), NTFN_ACTIVE);
+        // A payload: no Signal by its registers (x86 `seL4_Signal` sends
+        // one word).
+        sim.load_syscall(0, sc::SysSend, n2, 2, [0; 4]);
+        assert!(!is_signal_shape(&sim.s, sc::SysSend));
+        sim.load_syscall(0, sc::SysSend, n2, 1, [0; 4]);
+        assert!(is_signal_shape(&sim.s, sc::SysSend));
+        // An endpoint: no Signal.
+        sim.load_syscall(0, sc::SysNBSend, ep, 0, [0; 4]);
+        assert!(!sim.diff_syscall_with(sc::SysNBSend, true), "an endpoint");
     }
 
     /// The kernel timer interrupt beside the gate: nothing due, a timer of

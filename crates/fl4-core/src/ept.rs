@@ -11,7 +11,12 @@ use fl4_abi::label;
 
 const ADDRESS: u64 = 0x000f_ffff_ffff_f000;
 const LIMIT: u64 = 1 << 47;
-const CORES: u64 = 510 * 8;
+/// The cores that have entered a guest on the root (`mark_core`): 32 per
+/// entry, in the upper halves of root entries 508 to 511, which a guest
+/// address (below `LIMIT`, entries 0 to 255) never indexes and which stay
+/// not present (their low bits 0) for EPT and NPT alike.
+const CORES: u64 = 508 * 8;
+const _: () = assert!(layout::MAX_NODES <= 128 && (CORES / 8) * (1u64 << 39) >= LIMIT);
 
 pub fn find<S: Store>(s: &S, asid: u64) -> Result<u64, LookupFault> {
     let r = vspace::find_asid(s, asid)?;
@@ -42,7 +47,7 @@ pub fn root<S: Store>(s: &S, c: Cap) -> KResult<(u64, u64)> {
 }
 pub fn mark_core<S: Store>(s: &mut S, root: u64) {
     let cpu = s.cur_cpu();
-    let addr = root.wrapping_add(CORES).wrapping_add((cpu / 32) * 8);
+    let addr = root.wrapping_add(CORES).wrapping_add(((cpu / 32) & 3) * 8);
     let old = s.read(addr);
     let new = old | (1 << (32 + cpu % 32));
     // The bitmap shares the hardware page-table root. Even a same-value
@@ -58,12 +63,14 @@ pub fn mark_core<S: Store>(s: &mut S, root: u64) {
 /// serial gate (`localvm`).
 pub(crate) fn core_marked<S: Store>(s: &S, root: u64) -> bool {
     let cpu = s.cur_cpu();
-    let addr = root.wrapping_add(CORES).wrapping_add((cpu / 32) * 8);
+    let addr = root.wrapping_add(CORES).wrapping_add(((cpu / 32) & 3) * 8);
     s.read(addr) & (1 << (32 + cpu % 32)) != 0
 }
 pub fn invalidate<S: Store, A: Arch>(s: &mut S, a: &mut A, root: u64) {
-    let mask = (s.read(root.wrapping_add(CORES)) >> 32)
-        | (s.read(root.wrapping_add(CORES + 8)) & 0xffff_ffff_0000_0000);
+    let mask = (s.read(root.wrapping_add(CORES)) >> 32) as u128
+        | ((s.read(root.wrapping_add(CORES + 8)) >> 32) as u128) << 32
+        | ((s.read(root.wrapping_add(CORES + 16)) >> 32) as u128) << 64
+        | ((s.read(root.wrapping_add(CORES + 24)) >> 32) as u128) << 96;
     a.invalidate_ept(root, mask);
     // Keep a conservative history for the root's lifetime. Invalidation
     // changes no page-table memory; later flushes still reach every core

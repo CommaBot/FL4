@@ -23,6 +23,7 @@
 use crate::cpu::{self, cpuid};
 use crate::percpu;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use fl4_core::machine::{core_bit, CoreMask};
 
 /// PCIDs per core (PCID 0 is the kernel's).
 pub const SLOTS: usize = 512;
@@ -214,7 +215,7 @@ fn invpcid(kind: u64, pcid: u64, addr: u64) {
 /// Invalidate `vaddr` in `asid` here; returns the other cores running
 /// `asid`, which the caller shoots down. Called after the page tables
 /// changed.
-pub fn invalidate_page(asid: u64, vaddr: u64) -> u64 {
+pub fn invalidate_page(asid: u64, vaddr: u64) -> CoreMask {
     bump(asid);
     local_invalidate_page(asid, vaddr);
     cores_on(asid)
@@ -250,7 +251,7 @@ fn local_invalidate_asid(asid: u64) {
 }
 
 /// Invalidate all of `asid` here; returns the other cores running it.
-pub fn invalidate_asid(asid: u64) -> u64 {
+pub fn invalidate_asid(asid: u64) -> CoreMask {
     bump(asid);
     local_invalidate_asid(asid);
     cores_on(asid)
@@ -281,13 +282,13 @@ pub fn remote_invalidate_asid(asid: u64) {
 }
 
 /// Other cores whose current address space is `asid`.
-fn cores_on(asid: u64) -> u64 {
-    let mut others = crate::smp::online_mask() & !(1u64 << percpu::cpu_index());
-    let mut m = 0;
+fn cores_on(asid: u64) -> CoreMask {
+    let mut others = crate::smp::online_mask() & !core_bit(percpu::cpu_index() as u64);
+    let mut m: CoreMask = 0;
     while others != 0 {
         let c = others.trailing_zeros();
         if percpu::current_asid(c as usize) == asid {
-            m |= 1 << c;
+            m |= core_bit(c as u64);
         }
         others &= others - 1;
     }

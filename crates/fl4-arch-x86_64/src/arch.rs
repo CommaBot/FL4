@@ -63,7 +63,7 @@ impl Arch for PhysArch {
     fn vcpu_release(&mut self, v: u64) {
         crate::vm::release(v)
     }
-    fn invalidate_ept(&mut self, root: u64, mask: u64) {
+    fn invalidate_ept(&mut self, root: u64, mask: fl4_core::machine::CoreMask) {
         crate::vm::invalidate_local(root);
         smp::remote_call(smp::CALL_EPT, root, 0, mask);
     }
@@ -182,9 +182,9 @@ impl Arch for PhysArch {
     }
 
     fn remote_stall(&mut self, cpu: u64) {
-        smp::remote_call(smp::CALL_STALL, 0, 0, 1u64 << (cpu & 63));
+        smp::remote_call(smp::CALL_STALL, 0, 0, fl4_core::machine::core_bit(cpu));
     }
-    fn send_reschedule(&mut self, mask: u64) {
+    fn send_reschedule(&mut self, mask: fl4_core::machine::CoreMask) {
         smp::reschedule(mask)
     }
 

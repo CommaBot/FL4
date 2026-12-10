@@ -411,7 +411,7 @@ pub fn loadable_here(v: u64) -> bool {
 /// so that this one may load it. A remote call: only with the serial gate
 /// held or from a local path (`smp`'s module comment), never from `run`,
 /// which runs after the gate is released and could otherwise take a stall
-/// while it waits for `CALL_LOCK`. `v` does not run on any core.
+/// while it waits for the call's acknowledgements. `v` does not run on any core.
 pub fn evict(v: u64) {
     if backend() != 1 {
         return;
@@ -419,7 +419,7 @@ pub fn evict(v: u64) {
     let st = state(v);
     let me = percpu::cpu_index() as u64 + 1;
     if st.active != 0 && st.active != me {
-        crate::smp::remote_call(crate::smp::CALL_VMCLEAR, v, 0, 1 << (st.active - 1));
+        crate::smp::remote_call(crate::smp::CALL_VMCLEAR, v, 0, fl4_core::machine::core_bit(st.active - 1));
         st.active = 0;
     }
 }
@@ -469,7 +469,7 @@ pub fn release(v: u64) {
     match st.active {
         0 => {}
         a if a == me => vmclear_local(v),
-        a => crate::smp::remote_call(crate::smp::CALL_VMCLEAR, v, 0, 1 << (a - 1)),
+        a => crate::smp::remote_call(crate::smp::CALL_VMCLEAR, v, 0, fl4_core::machine::core_bit(a - 1)),
     }
     st.active = 0;
 }

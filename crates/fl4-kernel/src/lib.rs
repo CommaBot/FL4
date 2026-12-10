@@ -362,6 +362,9 @@ pub extern "C" fn fl4_boot(magic: u32, info: u32, private_mask: u64, cpuid_page:
         ioapic::add(addr);
     }
     timer::init(TIMER_VECTOR);
+    if acpi.cpus_lost != 0 {
+        kprintln!("FL4: the MADT lists {} more processor(s) than the {} kept", acpi.cpus_lost, acpi::MAX_CPUS);
+    }
     kprintln!(
         "FL4: {} core(s), {} IOAPIC(s), {}, timer {} at {} MHz (from the {}), xcr0 {:#x} ({})",
         acpi.n_cpus,

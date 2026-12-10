@@ -31,6 +31,7 @@ use crate::percpu;
 use core::arch::asm;
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use fl4_core::layout::tcb;
+use fl4_core::machine::core_bit;
 
 static XSAVE: AtomicBool = AtomicBool::new(false);
 static LAZY: AtomicBool = AtomicBool::new(false);
@@ -619,7 +620,7 @@ pub fn flush(t: u64) {
     let owner = owner_core(t);
     let me = percpu::cpu_index();
     match flush_call(owner, me) {
-        Some((call, c)) => crate::smp::remote_call(call, t, 0, 1 << c),
+        Some((call, c)) => crate::smp::remote_call(call, t, 0, core_bit(c as u64)),
         None if owner == Some(me) => flush_local(t),
         None => {}
     }
@@ -638,7 +639,7 @@ pub fn flush(t: u64) {
 pub fn forget(t: u64) {
     match owner_core(t) {
         Some(c) if c == percpu::cpu_index() => forget_local(t),
-        Some(c) => crate::smp::remote_call(crate::smp::CALL_FPU_DROP, t, 0, 1 << c),
+        Some(c) => crate::smp::remote_call(crate::smp::CALL_FPU_DROP, t, 0, core_bit(c as u64)),
         None => {}
     }
 }
@@ -649,7 +650,7 @@ pub fn forget(t: u64) {
 pub fn release(t: u64) {
     match owner_core(t) {
         Some(c) if c == percpu::cpu_index() => release_local(t),
-        Some(c) => crate::smp::remote_call(crate::smp::CALL_FPU_RELEASE, t, 0, 1 << c),
+        Some(c) => crate::smp::remote_call(crate::smp::CALL_FPU_RELEASE, t, 0, core_bit(c as u64)),
         None => {}
     }
 }

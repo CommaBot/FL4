@@ -1,7 +1,12 @@
 //! Just enough ACPI to find the cores and IOAPICs (the MADT).
 use fl4_core::layout::pptr;
 
-pub const MAX_CPUS: usize = 64;
+/// Enabled processor listings the MADT walk keeps. Independent of how
+/// many cores the kernel runs (`percpu::MAX_CPUS`): a large machine lists
+/// more threads than that, often each core's SMT siblings far apart, and
+/// `ap_order::select` needs the whole list to pick one thread per physical
+/// core first. Listings past this are counted in `cpus_lost`.
+pub const MAX_CPUS: usize = 1024;
 /// IOAPICs recorded from the MADT: the kernel drives the first
 /// `ioapic::MAX_IOAPICS`, but every one's registers stay out of user
 /// space's device memory.
@@ -17,6 +22,9 @@ pub struct Info {
     /// Only processors enabled at boot, excluding disabled hotplug slots.
     pub cpus: [u32; MAX_CPUS],
     pub n_cpus: usize,
+    /// Enabled processor listings past `cpus`' room (one listed twice
+    /// there counts twice), for the boot log.
+    pub cpus_lost: usize,
     pub ioapics: [u64; MAX_IOAPICS],
     pub n_ioapics: usize,
     /// The MADT lists more IOAPICs than `ioapics` holds.
@@ -140,7 +148,7 @@ pub fn init(given: Option<(u64, u64)>, top: u64, readable: &dyn Fn(u64, u64) -> 
         // A BIOS area's RSDP is bounded by its own length alone.
         _ => (find_rsdp(&r)?, u64::MAX),
     };
-    let mut info = Info { rsdp: [0; RSDP_LEN], cpus: [0; MAX_CPUS], n_cpus: 0, ioapics: [0; MAX_IOAPICS], n_ioapics: 0, ioapics_lost: false, mp_wakeup_mailbox: None, mp_wakeup_raw: None, mp_wakeup_duplicate: false };
+    let mut info = Info { rsdp: [0; RSDP_LEN], cpus: [0; MAX_CPUS], n_cpus: 0, cpus_lost: 0, ioapics: [0; MAX_IOAPICS], n_ioapics: 0, ioapics_lost: false, mp_wakeup_mailbox: None, mp_wakeup_raw: None, mp_wakeup_duplicate: false };
     let v2 = rsdp_v2(&r, rsdp, max);
     for i in 0..if v2 { RSDP_LEN } else { 20 } {
         info.rsdp[i] = rd8(rsdp + i as u64);
@@ -180,7 +188,11 @@ pub fn init(given: Option<(u64, u64)>, top: u64, readable: &dyn Fn(u64, u64) -> 
 /// and an x2APIC, or in two MADTs (and an SNP guest's hypervisor writes
 /// the tables). Each listing would otherwise take a CPU slot of its own.
 fn add_cpu(info: &mut Info, id: u32) {
-    if info.cpus[..info.n_cpus].contains(&id) || info.n_cpus == MAX_CPUS {
+    if info.cpus[..info.n_cpus].contains(&id) {
+        return;
+    }
+    if info.n_cpus == MAX_CPUS {
+        info.cpus_lost += 1;
         return;
     }
     info.cpus[info.n_cpus] = id;

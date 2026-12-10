@@ -88,11 +88,11 @@ requires `target.affinity == cur_cpu` (and, on AArch64, no bound VCPU), so
    `acquire`, `local_entry`'s wait for a closed gate (which then returns
    `Local::Stalled`: the entry is cancelled), or the VM-exit path
    (entry.rs:748). A local path body runs with interrupts masked and has
-   no stall-servicing wait: its only spin, `remote_call`'s `CALL_LOCK` wait
-   for a TLB invalidation, runs `service` with a `debug_assert` that no stall
+   no stall-servicing wait: its only spin, `remote_call`'s wait for the
+   acknowledgements of a TLB invalidation or VMCLEAR, runs `service` with a `debug_assert` that no stall
    comes, which item 1 guarantees.
 3. Ordering: the issuer's writes before the stall happen-before the
-   target's reads (`pending` Release/Acquire, then the IPI); the target's
+   target's reads (`pending`, then the inbox bit, Release/Acquire, then the IPI); the target's
    writes happen-before the issuer's continuation (`fetch_and` AcqRel, the
    issuer's Acquire spin). `d`'s previous entry ended before (a serial one
    released the gate earlier in ticket order; a local one was drained, with

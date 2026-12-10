@@ -66,7 +66,7 @@ struct Machine {
     /// When set, a remote stall runs the stalled core's side on this memory.
     smp: Option<Shared>,
     /// Reschedule IPIs sent, by core mask.
-    rescheduled: Vec<u64>,
+    rescheduled: Vec<u128>,
     /// IOAPICs (24 pins each), what routing a pin returns, and the routes.
     ioapics: u64,
     ioapic_ok: bool,
@@ -139,7 +139,7 @@ impl Arch for Machine {
             fl4_core::smp::stall(&mut there, &mut Machine::default());
         }
     }
-    fn send_reschedule(&mut self, mask: u64) { self.rescheduled.push(mask); }
+    fn send_reschedule(&mut self, mask: u128) { self.rescheduled.push(mask); }
     fn putc(&mut self, _: u64) {}
     fn get_char(&mut self) -> u64 {
         0
@@ -769,6 +769,6 @@ fn signal_to_a_remote_guest_kicks_without_stalling() {
         assert_eq!(n.badge(&s), 0x40);
         assert_eq!(guest.state(&s), sched::TS_RUNNING_VM);
         assert!(!a.events.iter().any(|e| e.0 == "stall"), "no stall");
-        assert_eq!(a.rescheduled, if kicked { vec![1u64 << cpu] } else { vec![] }, "cpu {cpu}, running {running}");
+        assert_eq!(a.rescheduled, if kicked { vec![1u128 << cpu] } else { vec![] }, "cpu {cpu}, running {running}");
     }
 }

@@ -30,7 +30,7 @@
 //!
 //! The only Arch operation these paths make is the invalidation of one
 //! page's translations by an unmap or a remap. On x86_64 it may make a
-//! remote call (`CALL_LOCK`, fl4-arch-x86_64 smp.rs). On AArch64 it is a
+//! remote call (through this core's mailbox, fl4-arch-x86_64 smp.rs). On AArch64 it is a
 //! broadcast TLBI that writes no kernel state; a map that would clean the
 //! frame's cache lines first (a RAM frame mapped non-cacheable,
 //! `vspace::install_page`) is left to the gate.

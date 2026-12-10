@@ -74,9 +74,11 @@ fn wait_us(us: u64) {
 
 // Every per-core array the cores index by `percpu::cpu_index` without a
 // bounds check (the serial gate's active flags and policy slots)
-// and every core bit mask (u64) covers each core `start_aps` may start.
+// and every core bit mask (`CoreMask`, u128) covers each core `start_aps`
+// may start; the MADT's listings fit what `ap_order::select` weighs.
 const _: () = assert!(
-    percpu::MAX_CPUS <= fl4_sync::MAX_CPUS && percpu::MAX_CPUS <= 64
+    percpu::MAX_CPUS <= fl4_sync::MAX_CPUS && percpu::MAX_CPUS <= 128
+        && crate::acpi::MAX_CPUS <= crate::ap_order::MAX_LISTINGS
 );
 
 /// Start every other core listed in the MADT, up to the kernel's node
@@ -105,7 +107,7 @@ pub fn start_aps(apic_ids: &[u32], f: Features) -> usize {
         None => paging::ap_boot_root(AP_BASE),
     };
     let mut aps = [(0usize, 0u32); percpu::MAX_CPUS];
-    let n = crate::ap_order::select(apic_ids, max, |i, id| {
+    let n = crate::ap_order::select(apic_ids, max, bsp, smt_shift, |i, id| {
         if !crate::acpi::first_listing(apic_ids, i) || !fl4_arch_x86_64::spec::allow_ap(
             id, bsp, smt_shift, fl4_arch_x86_64::spec::no_smt()) {
             return false;

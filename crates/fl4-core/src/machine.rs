@@ -68,7 +68,7 @@ pub trait Arch {
     /// (VMX: its VMCS is cleared wherever it is active). `v` is stalled.
     fn vcpu_release(&mut self, _v: u64) {}
     /// Drop nested translations on the cores in mask, synchronously.
-    fn invalidate_ept(&mut self, _root: u64, _mask: u64) {}
+    fn invalidate_ept(&mut self, _root: u64, _mask: CoreMask) {}
 
     /// The kernel runs as an Intel TDX guest.
     fn tdx_active(&self) -> bool { false }

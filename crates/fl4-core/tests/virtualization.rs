@@ -46,7 +46,7 @@ struct Machine {
     backend: u64,
     /// The host's XCR0 (VCPU capability 0); None: 7.
     xcr0: Option<u64>,
-    invalidations: Vec<(u64, u64)>,
+    invalidations: Vec<(u64, u128)>,
     dma_transitions: Vec<(u64, u64, bool)>,
 }
 impl Arch for Machine {
@@ -67,7 +67,7 @@ impl Arch for Machine {
             _ => (u32::MAX as u64) << 32,
         }
     }
-    fn invalidate_ept(&mut self, r: u64, m: u64) {
+    fn invalidate_ept(&mut self, r: u64, m: u128) {
         self.invalidations.push((r, m));
     }
     fn now(&mut self) -> u64 {
@@ -119,7 +119,7 @@ impl Arch for Machine {
     fn fpu_reload(&mut self, _: u64) {}
     fn fpu_release(&mut self, _: u64) {}
     fn remote_stall(&mut self, _: u64) {}
-    fn send_reschedule(&mut self, _: u64) {}
+    fn send_reschedule(&mut self, _: u128) {}
     fn putc(&mut self, _: u64) {}
     fn get_char(&mut self) -> u64 {
         0
@@ -210,7 +210,7 @@ fn nested_root_records_each_core_once_without_rewriting_the_page_table() {
     let mut s = Memory::default();
     let mut a = Machine::default();
     let root = 0x8000;
-    for cpu in [0, 31, 32, 63] {
+    for cpu in [0, 31, 32, 63, 64, 95, 96, 127] {
         s.cpu = cpu;
         let before = s.writes;
         ept::mark_core(&mut s, root);
@@ -224,7 +224,7 @@ fn nested_root_records_each_core_once_without_rewriting_the_page_table() {
     ept::invalidate(&mut s, &mut a, root);
     assert_eq!(
         a.invalidations,
-        [(root, (1 << 63) | (1 << 32) | (1 << 31) | 1)]
+        [(root, (1 << 127) | (1 << 96) | (1 << 95) | (1 << 64) | (1 << 63) | (1 << 32) | (1 << 31) | 1)]
     );
     ept::mark_core(&mut s, root);
     assert_eq!(
