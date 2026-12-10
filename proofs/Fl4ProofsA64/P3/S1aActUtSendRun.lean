@@ -22,7 +22,7 @@ What the second syscall does is stated by what `check_budget_restart` returns; t
 **Which of the two happens is not decided**, so the branch that uses the new object is **not shown to be reachable**. Deciding it needs facts the first step does not give at its end state:
 `CUR_TIME` and `CONSUMED` (the creation record `UtEnd.w1` allows writes to them), the SC's refills, the domain time, and the second clock reading.
 
-The conclusion pins the first step's record (`g'` is a record update of `utG` with the new heap `H'`, the `OS`, `Hr`, `U` of the creation record, and equals it off `EP`), the quantities that record is built from (`nt = 2`; `budget_ok … a = ok (true, witSu …, a1)`; the decode at `a1` returns `Ok` with end state `q`; `OS1`, `aligned`, `us`, `win` are not described further) and, on the `true` branch, keeps the `set_thread_state t RT TS_RESTART = ok s1`, `set_thread_state s1 RT TS_RUNNING = ok X` and `dispatch_syscall t a3 … = ok (X, a3)` equations that tie `s1` and `X` to `t`.
+The conclusion pins the first step's record (`g'` is a record update of `utG` with the new heap `H'`, the `OS`, `Hr`, `U` of the creation record, and equals it off `EP`), the quantities that record is built from (`nt = 2`; `budget_ok … a = ok (true, witSu …, a1)`; the decode at `a1` returns `Ok` with end state `q`; and the creation record `S1aRtEnd` of that step, which relates `H'`, `OS1`, `q`, `aligned`, `nt`, `us`, `win` to the witness's source slot and Untyped cap; that these are the only values satisfying it is not proved) and, on the `true` branch, keeps the `set_thread_state t RT TS_RESTART = ok s1`, `set_thread_state s1 RT TS_RUNNING = ok X` and `dispatch_syscall t a3 … = ok (X, a3)` equations that tie `s1` and `X` to `t`.
 
 The first step is built from `ut_hpre` / `ut_hRet`, as in `utRetype_run`, because `SysPlace` at its end state (needed by the second step) needs the creation record of the same heap:
 it comes from `handle_invocation.untyped.runX`, carried through `finish`, and then re-pointed at root slot `1000` (`SysPlace.ofLookups`, no extra caps).
@@ -99,6 +99,9 @@ theorem ut_retype_send_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw 
       syscall.budget_ok bst AR1 (witSu r wNow mt sl uw) a = ok (true, witSu r wNow mt sl uw, a1) ∧
       untyped.decode bst AR1 (witSu r wNow mt sl uw) a1 1#u64 6#u64 SLU (.Untyped EP 20#u64 0#u64 false) (bwv IPb)
         witExtra = ok (.Ok (), q, ad) ∧
+      (∃ (dest off : U64) (lo hi : Nat) (Ac0 Ac' : Set U64) (s1r : BS),
+        S1aRtEnd bst HK (bootCs 1) (w1OS KB IB 1) ∅ w1Ub w1U Ac0 (witSu r wNow mt sl uw) (IB : U64).val ((IB : U64).val + 1 * 8192)
+          SLU EP 20#u64 0#u64 false witExtra H' OS1 Ac' s1r q lo hi aligned nt us dest off win) ∧
       syscall.syscall bst AR1 (witSu r wNow mt sl uw) a fl4_abi.syscall.SysSend false = ok (false, y, a') ∧
       UserRegs bst g'.H.tcbs y u ∧ bL.mem u (regWA RT layout.reg.CAP) = 1000#u64 ∧ FreshEp bst SL EP u ∧
       ∀ a2 : WA, ∃ (res : Bool) (s' : BS) (a'' : WA),
@@ -232,9 +235,15 @@ theorem ut_retype_send_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw 
     omega
   have userH : UserRegs bst H2.tcbs y u := by rw [eT]; exact user
   have Eu := (S1aEntryState.userRegs (S1aExitState.user exit1 ni (W := ∅) (fun _ h => h.elim) (WritesIn.refl _ _) P2) userH).1
+  -- the creation record of the first step, at the witness's source slot and cap
+  have source : obj.Slot.cap bst SLU (witSu r wNow mt sl uw) = ok (.Untyped EP 20#u64 0#u64 false) :=
+    (capA_eq _ _).trans (congrArg ok wit_capU)
+  rw [hslot, source] at hcap
+  cases ok_inj_ff hcap
+  rw [hslot] at Er
   refine ⟨Pp, _, OS1, q, aligned, nt, us, win, { utG r mt sl uw Re bits Pp with
       H := _, OS := s1aRtSlots OS1 false nt us aligned win, Hr := HvRt bst (s1aRtSlots OS1 false nt us aligned win) q, U := rtUserSet w1U aligned nt us win },
-    y, u, a', a1, ad, absent, ep, rfl, frame, two, hbud, hrun, esys, userH, capU, freshU, fun a2 => ?_⟩
+    y, u, a', a1, ad, absent, ep, rfl, frame, two, hbud, hrun, ⟨_, _, _, _, _, _, _, Er⟩, esys, userH, capU, freshU, fun a2 => ?_⟩
   obtain ⟨t, a3, eut, flf, curT, creg', arm, bfalse, btrue⟩ := after2 a2
   have pre : ∀ Q : BS → WA → Prop, Q t a3 →
       obj.Tcb.reg bst (bL.curW u) u layout.reg.NEXT_IP ⦃ next =>
