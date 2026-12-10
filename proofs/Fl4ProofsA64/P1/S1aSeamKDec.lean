@@ -45,8 +45,8 @@ theorem S1aVsSame.step {s q r : S} (h : S1aVsSame st OS Pt s q) (base : L.ksb r 
 
 /-- The exposed deletion of a slot holding `Null` or an endpoint keeps every VSpace word. Same walk as `cdt.delete.ep8`
 (`P1/MdbSspIns.lean:93`) with the conclusion `VsKeep`; the original cannot be reused because its conclusion keeps the `OS`
-slots' capabilities, not the VSpace words. To merge into `ep8` the next time the modules downstream of `MdbSspIns` are
-rebuilt anyway. -/
+slots' capabilities, not the VSpace words. To be generalised into `ep8` the next time a change made for another
+reason touches `ep8` or something upstream of it and rebuilds that range anyway. -/
 theorem cdt.delete.vsKeepOld {kb : U64} (hO : OSOK H.tcbs H.omega H.frame OS) (hA : ScApart H.scs H.scBits OS)
     (hR : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub kb Pt) (s : S) (a : A) {x : U64} (hx : x ∈ OS)
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
