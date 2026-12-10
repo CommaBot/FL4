@@ -199,7 +199,7 @@ theorem ipc.do_reply_transfer.pcC {P3Ok : S → Prop} {extra : Aeneas.Std.Array 
       WP.spec_mono (WP.spec_and (ipc.do_ipc_transfer.pcc hA _ a1 P0 hSA hTS hc hsnd hrcv q hp)
         (hXGt s1 a1 snd ep badge grant1 rcv hc hG1)) fun _ ⟨⟨xp, pc⟩, xg⟩ => ⟨⟨xp, xg⟩, pc⟩)
     (fun s1 a1 rcv snd hb hr' hsnd hp => PC.handle_fault_reply s1 a1 rcv snd hb.1.choose_spec.choose_spec hr' hp)
-    (fun s1 i v hb hi hp => PC.set_thread_state s1 i v hb.1.choose_spec.choose_spec hi hp)
+    (fun s1 i v hb hi _ _ hp => PC.set_thread_state s1 i v hb.1.choose_spec.choose_spec hi hp)
     (fun s1 i hb hi hp => PC.clear_fault s1 i hb.1.choose_spec.choose_spec hi hp)
     hTLC s a ct r grant h hr hct hRV hG rfl ⟨hs, hcur0⟩ W) fun _ hh => ⟨hh.1, hh.2.1⟩
 
