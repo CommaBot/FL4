@@ -3491,3 +3491,6 @@ import Fl4ProofsA64.P1.S1aActEntRun
 import Fl4ProofsA64.P1.S1aActRunSA
 import Fl4ProofsA64.P1.S1aActCloseK
 import Fl4ProofsA64.P1.S1aActCloseS2
+import Fl4ProofsA64.P1.S1aActTmoTail
+import Fl4ProofsA64.P1.S1aActExh
+import Fl4ProofsA64.P1.S1aActExhW

@@ -1,14 +1,9 @@
 import Fl4ProofsA64.P1.S1aActFaultX
 
 /-!
-P1 (aarch64, Wave 31 slot 1): **the timeout-fault tail keeps `SchedAct` and [J] `RunVcpuInv`.**
-
-* **`faults.handle_timeout.schedRvXW`**: `handle_timeout` (`send_fault_ipc` on the timeout-handler slot, no donation) on a
-  thread `i` that can block and is not in `TS_RUNNING_VM`. The premise shape is that of `handle_fault.schedRvXW`
-  (S1aActFaultX): the placement `Pz`, the chain `DelIn` and `hks` at a start state `s0`, the walk bundle `RpW s0 s`, and at
-  `s` the facts `CanBlock`, `RunVcpuInv`, `SchedAct`, `hcur`. A chain state itself is the case `s0 = s` (`RpW.start`).
-
-Premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv`. No [S] / [W]. New file only.
+P1 (aarch64, Wave 31 slot 1): **the timeout-fault tail keeps `SchedAct` and [J] `RunVcpuInv`**
+(`faults.handle_timeout.schedRvXW`), with the premise shape of `handle_fault.schedRvXW` (S1aActFaultX); a chain state itself
+is the case `s0 = s` (`RpW.start`). Premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv`. No [S] / [W].
 -/
 
 open Aeneas Aeneas.Std Result
