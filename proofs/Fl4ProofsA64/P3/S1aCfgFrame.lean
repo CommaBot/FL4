@@ -122,6 +122,30 @@ theorem cfX_vals {sP : S} {c : U64} {p : obj.Sc} {sb : Nat} (hP : Placed p sb) (
   · unfold cfX; rw [L.mem_wr_ne hstA (by waddr) (by wneqO)]; exact v8
   · unfold cfX; rw [L.mem_wr_ne hstA (by waddr) (by wneqO)]; exact v9
 
+
+/-- **`cfX_vals` at any state that agrees with `cfX` on the words inside `p`** (the state after `finish`). -/
+theorem cfX_vals_keep {sP y : S} {c : U64} {p : obj.Sc} {sb : Nat} (hP : Placed p sb) (hm : 2 ≤ absMax sb) (hstA : Aligned (stA c))
+    (hout : Outside (stA c) p sb) (now bud cpu badge sp : U64)
+    (hk : ∀ b, Aligned b → ¬ Outside b p sb → L.mem y b = L.mem (cfX st sP c p now bud cpu badge sp) b) :
+    L.rperiod y p = 0#u64 ∧ L.rmax y p = 2#u64 ∧ L.rhead y p = 0#u64 ∧ L.rtail y p = 1#u64 ∧
+    L.refill y p 0#u64 = { time := now, amount := bud } ∧ L.refill y p 1#u64 = { time := now, amount := 0#u64 } ∧
+    L.mem y (scCoreA p) = cpu ∧ L.mem y (core.num.U64.wrapping_add p layout.sc.BADGE) = badge ∧
+    L.mem y (core.num.U64.wrapping_add p layout.sc.SPORADIC) = sp := by
+  obtain ⟨h8, hb, hfit⟩ := hP.bounds (m := 2) (le_refl 2) hm
+  obtain ⟨v1, v2, v3, v4, v5, v6, v7, v8, v9⟩ := cfX_vals (st := st) (sP := sP) hP hm hstA hout now bud cpu badge sp
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · unfold LawfulStore.rperiod at v1 ⊢; rw [hk _ (by waddr) (by waddr)]; exact v1
+  · unfold LawfulStore.rmax at v2 ⊢; rw [hk _ (by waddr) (by waddr)]; exact v2
+  · unfold LawfulStore.rhead at v3 ⊢; rw [hk _ (by waddr) (by waddr)]; exact v3
+  · unfold LawfulStore.rtail at v4 ⊢; rw [hk _ (by waddr) (by waddr)]; exact v4
+  · unfold LawfulStore.refill at v5 ⊢
+    rw [hk _ (by waddr) (by waddr), hk _ (by waddr) (by waddr)]; exact v5
+  · unfold LawfulStore.refill at v6 ⊢
+    rw [hk _ (by waddr) (by waddr), hk _ (by waddr) (by waddr)]; exact v6
+  · rw [hk _ (by waddr) (by waddr)]; exact v7
+  · rw [hk _ (by waddr) (by waddr)]; exact v8
+  · rw [hk _ (by waddr) (by waddr)]; exact v9
+
 end
 
 end Fl4ProofsA64.P1
