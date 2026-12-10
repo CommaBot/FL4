@@ -3,7 +3,22 @@ import Fl4ProofsA64.P1.S1aActUtGrowRun
 import Fl4ProofsA64.P1.S1aHiRetype
 
 /-!
-P1 (aarch64, Wave 34 slot 2): scratch for `untyped.decode.schedAct`.
+P1 (aarch64, Wave 34 slot 2): **the Untyped Retype decode keeps `SchedAct`** (`untyped.decode.schedAct`).
+
+`untyped::decode` of an `Untyped` cap writes the current thread's `STATE` and the core's `SCHED_ACTION` word (the restart), then the reset's words
+(`RstW`) and the creation's (`RFw`). `SchedAct` reads five words: the core's `SCHED_ACTION`, `CUR_THREAD` and `IDLE_THREAD` and the current thread's
+`STATE` and `IN_QUEUES`. The theorem keeps it in the shape of `untyped.decode.keepWords` (S1aHiRetype): `decG`, then `set_thread_state.schedAct` for the
+restart, then the write frame of each branch (RAM without reset, device without reset, RAM reset, device reset) avoids the five words.
+
+* **`SaW st s b`**: `b` is one of the five words. **`SchedAct.ofSaW`**: a footprint that avoids them keeps `SchedAct`.
+* **`SaW.notCapW` / `.notNode` / `.notNodeC` / `.notDp` / `.notPPW`**: the five words are no cap-slot word, no other node word, no `DP` word, no
+  preemption-point word (from the placement facts of `BlkOK`). **`SaW.offRegion`** (the five words lie off an untyped's region, from `KsOffA` and the source's `valid`);
+  **`SaW.notRFw`** (a creation's frame).
+* **`untyped.decode.schedAct`**: `SchedAct st s` before an `Untyped` decode gives `SchedAct` after it, for the decode's every result. The premise `hfresh`
+  (a RAM source with no children has free index 0) gives that every TCB lies off a reset's region.
+
+No new `[S]`/`[J]`/`[P]`/`[W]` premise; `hfresh` is a state-level fact of the run, supplied by the caller. Not covered: the shared-frame path
+(`mask.noShare`). New file only.
 -/
 
 open Aeneas Aeneas.Std Result
