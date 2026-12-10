@@ -1,19 +1,18 @@
-import Fl4ProofsA64.P1.S1aActSig
+import Fl4ProofsA64.P1.S1aActIpcS
 
 /-!
-P1 (aarch64, A64-P1 Wave-26 slot 4): **`SchedAct` through the steps of the receive and reply paths** (leaf lemmas, no composite
-walk; the generic lemmas are `S1aActSig`'s).
+P1 (aarch64, A64-P1 Wave-26 slot 4): **`SchedAct` through steps of the receive and reply paths** that `S1aActIpcS` (the send side,
+which also has the endpoint queue, `reply_unlink`, `set_blocked_on_reply` and `do_ipc_transfer` steps) does not cover. Leaf lemmas,
+no composite walk.
 
-* **`SchedAct.wrOmega`**: a write of a heap word of `Ω` (reply, SC, notification and endpoint words).
-* **`endpoint.ep_dequeue.schedAct`**, **`endpoint.ep_append.schedAct`**: endpoint queue links and endpoint words.
-* **`faults.clear_fault.schedAct`**, **`ipc.reply_unlink.schedAct`**: unconditional.
+* **`faults.clear_fault.schedAct`**: unconditional.
+* **`wr_tcb_keys`**: a write of a TCB word other than `STATE` / `IN_QUEUES` keeps what `SchedAct` reads, for every thread.
 * **`recv_block.schedAct`**: the blocking arm of `wait_for_sender` up to its `schedule_tcb`: the thread (typically the current one)
   gets `BlockedOnRecv`; if it is current at the resume action, `schedule_tcb` leaves that action.
-* **`sched.set_blocked_on_reply.schedAct`** (`reply_push`'s step on the caller), **`ipc.reply_remove_tcb.schedAct`** (not current at
-  the resume action).
 * **`sporadic.unblock_check.schedAct`**: refill ring writes (`complete_signal`, `do_reply_transfer`).
 * **`SchedAct.curNeR`**: a thread blocked in the wider sense (`BlockedR`, so also on a reply: the caller being replied to) is not the
   current one at the resume action.
+* **`ipc.reply_remove_tcb.schedAct`**: for a thread not current at the resume action.
 
 No premise. New file only.
 -/
@@ -27,42 +26,6 @@ section
 variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {T : Set U64} {Ω : Set U64} {H : Heap}
 variable {Cs Sg Rp Scs Nt Ac : Set U64} {Z : U64 → Nat}
 
-theorem SchedAct.wrOmega {X : Set U64} {s : S} {b v : U64} {Q : U64 → U64 → List U64} {R : U64 → List U64}
-    (hs : SchedAct st s) (h : SchedQueuesInvX st T Cs Ω H X s Q R) (hb : b ∈ Ω) : SchedAct st (L.wr s b v) :=
-  hs.wrOut h.tcbs h.curT (h.nodes _ h.cur) h.cur (h.omega _ hb)
-
-theorem endpoint.ep_dequeue.schedAct {X : Set U64} (s : S) (t : obj.Tcb) (Q : U64 → U64 → List U64)
-    (R : U64 → List U64) (h : SchedQueuesInvX st T Cs Ω H X s Q R) (ht : t ∈ T) (htX : t ∉ X)
-    (hb : Blocked (L.mem s (stA t))) (hs : SchedAct st s) :
-    endpoint.ep_dequeue st s (L.mem s (blockA t)) t ⦃ s' => SchedAct st s' ⦄ := by
-  refine WP.spec_mono (endpoint.ep_dequeue.inv s t Q R h ht htX hb) ?_
-  rintro s' ⟨-, f, -, nd, -⟩
-  have hcT : L.curW s ∈ T := h.curT
-  refine hs.keep' (Or.inl (nd _ (by rw [act_val]; omega) (by rw [act_val])))
-    (nd _ (by rw [curth0]; omega) (by rw [curth0])) (nd _ (by rw [idle8]; omega) (by rw [idle8])) ?_ ?_
-  · rw [stA_eq]; exact f _ hcT _ (by simp) (by simp) (by simp) (by simp)
-  · rw [inqA_eq]; exact f _ hcT _ (by simp) (by simp) (by simp) (by simp)
-
-/-- `ep_append` of a thread being blocked (`ep_append_kw`'s hypotheses). -/
-theorem endpoint.ep_append.schedAct {s : S} {e t state : U64} {Q : U64 → U64 → List U64} {R : U64 → List U64}
-    (h : SchedQueuesInvX st T Cs Ω H {y | y ∈ (∅ : Set U64) ∨ y = t} s Q R) (ht : t ∈ T) (hH : H e = some .ep)
-    (hs : SchedAct st s) : endpoint.ep_append st s e t state ⦃ s' => SchedAct st s' ⦄ := by
-  obtain ⟨E, EQ, hEW⟩ := h.eps
-  have he : e ∈ E := (hEW.2.2.2.2.2.2.2.1 e).2 (Or.inl hH)
-  obtain ⟨hE, -, hq⟩ := hEW.1 e he
-  have htn : t ∉ EQ e := fun hm => (hEW.2.2.2.1 e he t hm).1 (Or.inr rfl)
-  refine WP.spec_mono (endpoint.ep_append.foot s e t state (EQ e) h.tcbs hE hq ht htn) fun s' w => ?_
-  have hW : ∀ y ∈ t :: EQ e, y ∈ T := fun y hy => by
-    rcases List.mem_cons.1 hy with rfl | hy
-    · exact ht
-    · exact hq.mem y hy
-  obtain ⟨f, -, nd⟩ := epfoot_keep h hEW he hW w
-  have hcT : L.curW s ∈ T := h.curT
-  refine hs.keep' (Or.inl (nd _ (by rw [act_val]; omega) (by rw [act_val])))
-    (nd _ (by rw [curth0]; omega) (by rw [curth0])) (nd _ (by rw [idle8]; omega) (by rw [idle8])) ?_ ?_
-  · rw [stA_eq]; exact f _ hcT _ (by simp) (by simp) (by simp) (by simp)
-  · rw [inqA_eq]; exact f _ hcT _ (by simp) (by simp) (by simp) (by simp)
-
 theorem faults.clear_fault.schedAct {X : Set U64} (s : S) (t : obj.Tcb) (Q : U64 → U64 → List U64)
     (R : U64 → List U64) (h : SchedQueuesInvX st T Cs Ω H X s Q R) (ht : t ∈ T) (hs : SchedAct st s) :
     faults.clear_fault st s t ⦃ s' => SchedAct st s' ⦄ := by
@@ -71,17 +34,6 @@ theorem faults.clear_fault.schedAct {X : Set U64} (s : S) (t : obj.Tcb) (Q : U64
   subst e
   rw [show faultA t = core.num.U64.wrapping_add t 3376#u64 from rfl]
   exact hs.wrTcb h.tcbs h.curT ht (h.nodes _ h.cur) (by simp) (by simp) (by simp) (by simp)
-
-theorem ipc.reply_unlink.schedAct {X : Set U64} (s : S) (r : obj.Reply) (t : obj.Tcb) (Q : U64 → U64 → List U64)
-    (R : U64 → List U64) (h : SchedQueuesInvX st T Cs Ω H X s Q R) (ht : t ∈ T)
-    (hO : ObjsOK st Ω Sg Rp Scs Nt Z s) (hsub : ∀ b ∈ Sg, b ∈ Ω) (hr : r ∈ Rp) (hs : SchedAct st s) :
-    ipc.reply_unlink st s r t ⦃ s' => SchedAct st s' ⦄ := by
-  unfold ipc.reply_unlink
-  step with obj.Reply.set_tcb.spec as ⟨s1, s1_post⟩
-  subst s1_post
-  have hrΩ := hsub _ (hO.tcbW hr)
-  obtain ⟨h1, -⟩ := wr_omega (v := 0#u64) h hrΩ
-  exact sched.set_thread_state.schedAct _ t _ h1 ht (hs.wrOmega h hrΩ)
 
 /-- A write of a TCB word other than `STATE` / `IN_QUEUES` keeps the action, current and idle words and every thread's two words. -/
 theorem wr_tcb_keys {s : S} {t K v : U64} (hT : TcbPlaced T) (ht : t ∈ T) (hN : NodePlaced st T s (L.cpu s))
@@ -167,36 +119,6 @@ theorem SchedAct.curNeR {s : S} {t : U64} (h : SchedAct st s) (hB : BoundInv st 
   by_cases hi : L.idleW s = L.curW s
   · exact hB.idleNB (by rw [hi, e]; exact hb)
   · exact hnr (e ▸ (h h0 hi).1)
-
-/-- `set_blocked_on_reply` (`reply_push`'s step on the caller). -/
-theorem sched.set_blocked_on_reply.schedAct {X : Set U64} (s : S) (t : obj.Tcb) (r : U64) (Q : U64 → U64 → List U64)
-    (R : U64 → List U64) (h : SchedQueuesInvX st T Cs Ω H X s Q R) (ht : t ∈ T) (hs : SchedAct st s) :
-    sched.set_blocked_on_reply st s t r ⦃ s' => SchedAct st s' ⦄ := by
-  unfold sched.set_blocked_on_reply
-  refine WP.spec_bind (obj.Tcb.set_state.spec s t _) fun s1 e1 => ?_
-  subst e1
-  refine WP.spec_bind (obj.Tcb.set_reply_obj.wr _ t r) fun s2 e2 => ?_
-  subst e2
-  have hcT : L.curW s ∈ T := h.curT
-  obtain ⟨ea, ec, ei, hinq, hst, -⟩ := wr_state_keys (v := sched.TS_BLOCKED_ON_REPLY) h ht
-  have hN1 : NodePlaced st T (L.wr s (stA t) sched.TS_BLOCKED_ON_REPLY)
-      (L.cpu (L.wr s (stA t) sched.TS_BLOCKED_ON_REPLY)) := by
-    rw [LawfulStore.cpu_wr]; exact (h.nodes _ h.cur).ksb (L.ksb_wr _ _ _)
-  rw [show replyA t = core.num.U64.wrapping_add t 3360#u64 from rfl]
-  set s1 := L.wr s (stA t) sched.TS_BLOCKED_ON_REPLY with hs1
-  obtain ⟨ea2, ec2, ei2, st2, q2⟩ :=
-    wr_tcb_keys (K := 3360#u64) (v := r) h.tcbs ht hN1 (by simp) (by simp) (by simp) (by simp)
-  set s2 := L.wr s1 (core.num.U64.wrapping_add t 3360#u64) r with hs2
-  have hN2 : NodePlaced st T s2 (L.cpu s2) := by
-    rw [hs2, LawfulStore.cpu_wr]; exact hN1.ksb (L.ksb_wr _ _ _)
-  have eA : L.actionW s2 = L.actionW s := ea2.trans ea
-  have eC : L.curW s2 = L.curW s := ec2.trans ec
-  have eI : L.idleW s2 = L.idleW s := ei2.trans ei
-  refine sched.schedule_tcb.schedAct s2 t hN2 (fun h0 hn => ?_) (fun h0 hn htc => ?_)
-  · rw [eA] at h0; rw [eI, eC] at hn
-    rw [eC, q2 _ hcT, hinq _ hcT]; exact (hs h0 hn).2
-  · rw [eA] at h0; rw [eI, eC] at hn; rw [eC] at htc ⊢
-    rw [st2 _ hcT, hst _ hcT htc.symm]; exact (hs h0 hn).1
 
 /-- `reply_remove_tcb` of a thread that is not current at the resume action (`SchedAct.curNeR` for one blocked on a reply). -/
 theorem ipc.reply_remove_tcb.schedAct {X : Set U64} (s : S) (t : obj.Tcb) (Q : U64 → U64 → List U64)
