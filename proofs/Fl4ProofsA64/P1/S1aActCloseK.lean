@@ -18,6 +18,8 @@ interrupt, user-exception and VM-fault entries (`syscall.handle_interrupt_entry.
 * **`S1aRunK.exit`**: from an entry state, every run ends in an exit state (induction on the run).
 * **`s2_run_exit`**: every run from the concrete state `S2` (`s2_entryState`) ends in an exit state; no premise besides the run itself.
 
+The `vppiEvent` step carries **one `[S]`** in its `hpre` (`SchedAct` after `handle_vppi_event`, see S1aActEntVg).
+
 **Premises**: [P] `P0.ArchTotal` (`ar1_total` at `S2`); [J] `RunVcpuInv` (inside the states); [W] `hW`; each entry's per-run premise (the three non-syscall
 entries' are not instantiated at a concrete state anywhere). Not covered: reply-receive, the receive's cap-fault arm, the VCPU entries, `SysDebugNameThread`
 and `SysVMEnter`. No `[S]`. New file only.
@@ -69,6 +71,12 @@ inductive S1aStepAny {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A
         L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄)
       (e : syscall.handle_vgic_maintenance_entry st ar s a eisr = ok (s', a')) :
       S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie K Ty extra slot s s'
+  | vppiEvent {s s' : S} {a a' : A} {irq : U64}
+      (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
+        SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ∧
+        vcpu.handle_vppi_event st ar s1 a1 irq ⦃ s3 _ => SchedAct st s3 ∧ RunVcpuInv st H.tcbs s3 ⦄ ⦄)
+      (e : syscall.handle_vppi_event_entry st ar s a irq = ok (s', a')) :
+      S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie K Ty extra slot s s'
 
 /-- **From an entry state, one entry ends in an exit state** (module docstring). -/
 theorem S1aStepAny.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s s' : S}
@@ -93,6 +101,9 @@ theorem S1aStepAny.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slo
     simpa only [WP.uncurry'_pair] using h
   | vgicMaint hpre e =>
     have h := spec_of_eq (syscall.handle_vgic_maintenance_entry.exit hA _ _ E hpre) e
+    simpa only [WP.uncurry'_pair] using h
+  | vppiEvent hpre e =>
+    have h := spec_of_eq (syscall.handle_vppi_event_entry.exit hA _ _ E hpre) e
     simpa only [WP.uncurry'_pair] using h
 
 /-- **A run: entries separated by user steps** (module docstring). -/
