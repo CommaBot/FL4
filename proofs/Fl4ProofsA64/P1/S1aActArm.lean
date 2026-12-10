@@ -30,6 +30,25 @@ local macro "lbl_ne" : tactic => `(tactic| exact lbl_ne_of_val (by
     fl4_abi.label.TCBUnsetBreakpoint, fl4_abi.label.TCBConfigureSingleStepping, fl4_abi.label.TCBSetEPTRoot,
     fl4_abi.label.TCBSetFlags, core.num.U64.MAX, U64.rMax]))
 
+/-- **A frame that keeps action, current, idle and the fields from `STATE` keeps `SchedAct`** (`XferFrA`). -/
+theorem SchedAct.xfa {T Rp : Set U64} {snd : U64} {s s' : S} (hs : SchedAct st s) (hct : L.curW s ∈ T)
+    (f : XferFrA st T Rp snd s s') : SchedAct st s' := by
+  obtain ⟨ea, ec, ei, -, fl, -, -⟩ := f
+  refine hs.keep' (Or.inl ea) ec ei ?_ ?_
+  · rw [stA_eq, fl _ hct 3328#u64 (by simp) (by simp) (by simp) (fun _ => by simp), ← stA_eq]
+  · rw [inqA_eq, fl _ hct 3592#u64 (by simp) (by simp) (by simp) (fun _ => by simp), ← inqA_eq]
+
+/-- **`reply_error` keeps `SchedAct`** (the walk `reply_error.xs`: registers, the buffer's words, the message words, all in
+the transfer frame `XferFrA`). Premises are those of `reply_error.xs`: `XferHyps`, `XG`, `BXI`, `UserOK`. -/
+theorem syscall.reply_error.schedAct {T Ω Sg Rp Scs Nt : Set U64} {Z : U64 → Nat} {P3Ok : S → Prop}
+    (E : XferHyps st T Cs Ω H Sg Rp Scs Nt Z U P3Ok) {s : S} {t : U64} {e : error.SysError}
+    (h : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hU : UserOK st T Cs Ω H U s) (ht : t ∈ T)
+    (hG : XG st T Cs Ω H Sg Scs Z P3Ok s) (hs : SchedAct st s) :
+    syscall.reply_error st s t e ⦃ s' => SchedAct st s' ⦄ := by
+  obtain ⟨Q, R, hx⟩ := BXI.xs (sx := t) h hU
+  have hct : L.curW s ∈ T := h.1.choose_spec.choose_spec.curT
+  exact WP.spec_mono (syscall.reply_error.xs E hx ht hG) fun s' hx' => hs.xfa hct hx'.2.1
+
 /-- **The stall keeps `SchedAct`.** -/
 theorem smp.remote_tcb_stall.schedAct (hA : P0.ArchTotal ar) (s : S) (a : A) (t : obj.Tcb)
     (h : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (hs : SchedAct st s) :
