@@ -43,43 +43,6 @@ theorem S1aVsSame.step {s q r : S} (h : S1aVsSame st OS Pt s q) (base : L.ksb r 
   · exact Or.inr ⟨a1, by rw [b]; exact a2⟩
   · exact Or.inr ⟨a1, b2⟩
 
-/-- The exposed deletion of a slot holding `Null` or an endpoint keeps every VSpace word. Same walk as `cdt.delete.ep8`
-(`P1/MdbSspIns.lean:93`) with the conclusion `VsKeep`; the original cannot be reused because its conclusion keeps the `OS`
-slots' capabilities, not the VSpace words. To be generalised into `ep8` the next time a change made for another
-reason touches `ep8` or something upstream of it and rebuilds that range anyway. -/
-theorem cdt.delete.vsKeepOld {kb : U64} (hO : OSOK H.tcbs H.omega H.frame OS) (hA : ScApart H.scs H.scBits OS)
-    (hR : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub kb Pt) (s : S) (a : A) {x : U64} (hx : x ∈ OS)
-    (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
-    (hT : SlotTy st H.tcbs H.omega H.frame H H.replies H.ntfns OS s) (hcap : NullOrEp H (capA st s x)) :
-    cdt.delete st ar s a x true ⦃ r => VsKeep st kb Pt s r.2.1 ⦄ := by
-  obtain ⟨Q, Rr, q⟩ := hb.1
-  unfold cdt.delete
-  simp only [if_true]
-  refine WP.spec_bind (cdt.finalise_slot_immediate.ep8 s a x hb (by rw [capA_eq]; exact (WP.spec_ok _).2 hcap)) ?_
-  rintro ⟨r, s1, a1⟩ ⟨-, f1, -, -, hcl⟩
-  have k1 : OSKeep st OS s s1 :=
-    OSKeep.of_kw7 hO q hb.2.2.2.2.sub hA (fun _ he => he) (WritesIn.mono f1 fun _ h => K8.KW.to7 h)
-  have v1 : VsKeep st kb Pt s s1 :=
-    vsk_fwo hb.1.choose_spec.choose_spec hR (WritesIn.mono f1 fun _ h => Or.inl (FW.of8 rfl (Or.inl h)))
-  simp only [uncurry_apply_pair, WP.uncurry'_pair] at hcl ⊢
-  cases r with
-  | Ok v =>
-    have hv := hcl v rfl
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, hv]
-    refine WP.spec_bind (cdt.empty_slot.os (ar := ar) (P := fun _ => False) hO (hT.keep k1) hx fun s2 a2 _ => by
-      rw [pcd_null]; exact (WP.spec_ok _).2 (WritesIn.refl _ _)) ?_
-    rintro ⟨s2, a2⟩ w2
-    simp only [uncurry_apply_pair, WP.uncurry'_pair, WP.spec_ok]
-    exact v1.trans (VsKeep.of_w hR.al w2 fun b hb' h => h.elim (vsr_not_cw q hR hb') False.elim)
-  | Err e =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-      bind_ok]
-    refine WP.spec_bind (Pₘ := fun _ => True)
-      (WP.spec_bind (Pₘ := fun _ => True) ((WP.spec_ok _).2 trivial) fun _ _ => (WP.spec_ok _).2 trivial) ?_
-    intro _ _
-    exact (WP.spec_ok _).2 v1
-
 set_option maxHeartbeats 2000000 in
 /-- The exposed deletion of a slot holding `Null` or an endpoint keeps `S1aVsSame`. -/
 theorem cdt.delete.vsSame (hA : P0.ArchTotal ar) {s0 s : S} (J : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
@@ -88,13 +51,13 @@ theorem cdt.delete.vsSame (hA : P0.ArchTotal ar) {s0 s : S} (J : DelIn st ar H C
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) {a : A} {x : U64}
     (hx : x ∈ OSN OS (L.ksb s0)) (hold : NullOrEp H (capA st s x)) (h : S1aVsSame st OS Pt s0 s) :
     cdt.delete st ar s a x true ⦃ r => S1aVsSame st OS Pt s0 r.2.1 ⦄ := by
-  refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and (WP.spec_and (cdt.delete.delRP J hKZ hPI R Q hx)
+  refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and (cdt.delete.delRP J hKZ hPI R Q hx)
     (cdt.delete.nullR J R hx))
-    (cdt.delete.ep8 J.del.os J.del.sca s a hx.1 hb R.jv.1.2 R.sys.sys.stz.1.1.mdbS hold))
-    (cdt.delete.noPreempt_nullOrEp hA s a x H (by rw [capA_eq]; exact (WP.spec_ok _).2 hold)))
-    (cdt.delete.vsKeepOld J.del.os J.del.sca J.del.vr s a hx.1 hb R.jv.1.2 hold)) ?_
-  rintro ⟨r, s1, a1⟩ ⟨⟨⟨⟨⟨R1, -⟩, n1⟩, -, -, -, c1⟩, ok1⟩, v1⟩
-  try simp only [uncurry_apply_pair, WP.uncurry'_pair] at R1 n1 c1 ok1 v1 ⊢
+    (cdt.delete.ep8G J.del.os J.del.sca s a hx.1 hb R.jv.1.2 R.sys.sys.stz.1.1.mdbS hold))
+    (cdt.delete.noPreempt_nullOrEp hA s a x H (by rw [capA_eq]; exact (WP.spec_ok _).2 hold))) ?_
+  rintro ⟨r, s1, a1⟩ ⟨⟨⟨⟨R1, -⟩, n1⟩, -, -, -, c1, vk⟩, ok1⟩
+  try simp only [uncurry_apply_pair, WP.uncurry'_pair] at R1 n1 c1 ok1 vk ⊢
+  have v1 : VsKeep st (L.ksb s0) Pt s s1 := vk _ _ _ _ J.del.vr
   have empty : capA st s1 x = .Null := okinj ((capA_eq s1 _).symm.trans (n1 () ok1))
   refine h.step (by rw [R1.jv.ksb, R.jv.ksb]) v1 fun y hy => ?_
   by_cases e : y = x
