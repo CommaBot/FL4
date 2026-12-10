@@ -7,14 +7,14 @@ import Fl4ProofsA64.P1.S1aActEntTcbCfg
 P1 (aarch64, Wave 36 slot 2): **the TCB family as one D-layer entry** (`syscall.syscall.tcb.entD`, the entry of the single `S1aStepAny.tcb` constructor).
 
 The family is **parameterised by the arm**, not by the proof path of each arm:
-* **`TcbGate cap lbl`** (a named inductive, one constructor per arm family): the label gate of the family (`g2`: `SnArmG2`, which contains `TCBWriteRegisters`).
+* **`TcbGate cap lbl`** (a named inductive, one constructor per arm family): the label gate of the family (`g2`: `SnArmG2`, which contains `TCBWriteRegisters`; `cfg`: `SnArmCfg`).
   A new arm family adds a constructor here.
-* **`TcbArm st H s cptr`** (a named inductive, one constructor per arm): the per-run arm fact of the family (`wr`: `WriteRegsArm`). Each arm's
-  `[S]` tail facts live inside its own arm predicate (as `ScArm`'s `hsz`).
-* **`TcbDec`** = `SnDecFull st TcbGate (XTcb st H)`: the lookups' facts over the gate, with the family's tail fact `XIS` (label-guarded; trivial for `TCBWriteRegisters`).
+* **`TcbArm st H s cptr`** (a named inductive, one constructor per arm): the per-run arm fact of the family (`wr`: `WriteRegsArm`; `cfg`: `CfgArm`). Each arm's
+  per-run conditions live inside its own arm predicate.
+* **`TcbDec`** = `SnDecFull st TcbGate (XTcb st H)`: the lookups' facts over the gate, with the family's tail fact `XTcb` (= `XIS ∧ XCfg`; label-guarded; trivial for `TCBWriteRegisters`).
 * **`SnDecL.ofTcb`**, **`InvLk.ofTcb`**, **`TcbArm.snRun` / `.caRun`**, **`InvDec.ofTcbS` / `.ofTcbC`** (the decode hook, `Send` / `Call` shape), **`KDec.ofSnTcb`** (the chain at the exit, by cases on the gate),
   **`syscall.syscall.sendTcb.entX` / `callTcb.entX`** (the minimal entry over `TcbDec`), **`tcb.entBA`** and **`tcb.entD`**.
-**Coverage**: the family's arms are the constructors of `TcbArm`: `TCBWriteRegisters` (`wr`) and `TCBConfigure` over `Null` old slots with a zero buffer address (`cfg`). **[V?]**: no concrete state satisfies the arms' per-run premises yet (`WriteRegsArm`, `CfgArm`); they are closed by the main line's steps 6 and 5. `TcbGate.g2` is wider than `TcbArm` because the gate follows the old family `SnArmG2` (which also lists `TCBUnbindNotification`);
+**Coverage**: the family's arms are the constructors of `TcbArm`: `TCBWriteRegisters` (`wr`) and `TCBConfigure` over `Null` old slots with a zero buffer address (`cfg`). **[V?]**: no concrete state satisfies the arms' per-run premises yet (`WriteRegsArm`, `CfgArm`); they are closed by the main line's steps 6 and 5. `g2` is all of `SnArmG2`, so the gate is wider than `TcbArm` (`SnArmG2` also lists `TCBUnbindNotification`);
 that label has no `TcbArm` constructor, so a run on it is not in the family. The gate is not a coverage claim.
 Adding an arm family adds one constructor to `TcbGate`, one to `TcbArm` and one case to each of `SnDecL.ofTcb`, `InvLk.ofTcb`, `snRun`, `caRun`, `InvDec.ofTcb*`, `KDec.ofSnTcb`, `tcb.entBA`, `tcb.entD`;
 the constructor `S1aStepAny.tcb` and its consumers do not change.

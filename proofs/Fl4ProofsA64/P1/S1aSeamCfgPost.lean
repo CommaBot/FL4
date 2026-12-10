@@ -4,7 +4,7 @@ P1 (aarch64, Wave 36 slot 3): **the `Configure` decode over `Null` old slots wit
 `syscall.decode_invocation.cfg_postE`: never `Err Preempted`, and `SysPlace`, [J] `RunVcpuInv`, `BlkOK` and a caller-chosen
 state predicate `E` at the end, on every return path; `cfg_post` is the instance `E := True`.
 
-Named premises: [P] `P0.ArchTotal`, `hPl : ArchPlat ar`. **[S], the arm's domain (not general `Configure`)**: the target's old
+Named premises: [P] `P0.ArchTotal`, `hPl : ArchPlat ar`. **The arm's per-run conditions (its domain, not general `Configure`), [V?]**: the target's old
 CTABLE, VTABLE and IPC-buffer slots hold `Null`, and the buffer-address message word is `0` (`hbuf0`). A `Configure` with a
 non-zero buffer is outside the run relation: there is no lemma for `VcTy` across the frame insert into the buffer slot.
 

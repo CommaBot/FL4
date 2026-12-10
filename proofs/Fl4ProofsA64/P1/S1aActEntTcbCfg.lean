@@ -6,11 +6,11 @@ import Fl4ProofsA64.P1.S1aSeamCfgPost
 /-!
 P1 (aarch64, Wave 36 slot 2, leaf 3b): **TCB `Configure` over `Null` old slots as a D-layer arm** (the pieces that do not depend on the family's gate; the family's `TcbGate.cfg` / `TcbArm.cfg` cases use them).
 
-* **`SnArmCfg`**, **`XCfg`**, **`CfgArm st H s cptr`**: the lookups succeed on a `Thread` cap, the label is `TCBConfigure`, and the per-run tail facts: **[S]** the old CSpace-root, VSpace-root and IPC-buffer slots of
+* **`SnArmCfg`**, **`XCfg`**, **`CfgArm st H s cptr`**: the lookups succeed on a `Thread` cap, the label is `TCBConfigure`, and the arm's per-run conditions (its domain), **[V?]**: the old CSpace-root, VSpace-root and IPC-buffer slots of
   the target hold `Null`, and the **message word 2 (the buffer address) is `0`** (`msg.syscall_arg … 2 = 0`: Configure with no IPC buffer; selected by the call's argument, not by the target's state).
 * **`CfgArm.snRun` / `.caRun`** (`cfg_post`'s `E := True` instance through `run_of_dec`), **`InvDec.ofCfg`** (`cfg_postE` with `E := SchedAct`, the step hooks of `S1aActEntTcbCfgAct`).
 
-Premises: [P] `P0.ArchTotal`, `ArchPlat`; [S] the `Null` slots and the buffer word (inside `CfgArm`); [J] `RunVcpuInv` at the start. New file only.
+Premises: [P] `P0.ArchTotal`, `ArchPlat`; **[V?]** the arm's per-run conditions (its domain): the `Null` slots and the buffer word (inside `CfgArm`); [J] `RunVcpuInv` at the start. New file only.
 -/
 
 open Aeneas Aeneas.Std Result

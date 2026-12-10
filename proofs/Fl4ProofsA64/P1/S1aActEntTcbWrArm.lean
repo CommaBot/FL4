@@ -10,7 +10,7 @@ P1 (aarch64, Wave 36 slot 2, leaf 1c): **the per-run facts `SnRun` of the TCB `W
 * **`syscall.decode_invocation.writeRegs_postRv`**: that arm posts `NPe`, `SysPlace`, `RunVcpuInv`, `BlkOK` (`writeRegs_post` and `tcb.decode.writeRegsRv`).
 * **`syscall.handle_invocation.writeRegs.run`**, **`WriteRegsArm.snRun`**: via `run_of_dec`.
 
-Premises: [P] `P0.ArchTotal`. No `[S]`/`[W]`/`[V?]`. New file only.
+Premises: [P] `P0.ArchTotal`. No `[S]`/`[W]`; **[V?]**: no state is shown to satisfy `WriteRegsArm`. New file only.
 -/
 
 open Aeneas Aeneas.Std Result
