@@ -64,8 +64,10 @@ theorem syscall.decode_invocation.writeRegs_eq (s : S) (a : A) {t lbl len slot b
   simp only [Aeneas.Std.uncurry_apply_pair, if_neg n1, if_neg n2, if_neg n3, if_neg n4, if_pos hl]
 
 set_option maxHeartbeats 2000000 in
-/-- **`Send` / `NBSend` of `WriteRegisters` with `resume`: the values at the exit** (module docstring). -/
-theorem syscall.syscall.writeRegsResume.run (hA : P0.ArchTotal ar) (s s1 : S) (a a1 : A) {number : Std.I64}
+/-- **`Send` / `NBSend` of `WriteRegisters` with `resume`: the values at the exit and what is kept**: every TCB word other than
+the state, fault, saved-register and queue words; every word of `Ω`; the node words below offset 136 other than 0, 16, 120 and
+128; the kernel base and the core. (`run` is the projection without these.) -/
+theorem syscall.syscall.writeRegsResume.runF (hA : P0.ArchTotal ar) (s s1 : S) (a a1 : A) {number : Std.I64}
     (hnum : number = fl4_abi.syscall.SysSend ∨ number = fl4_abi.syscall.SysNBSend)
     {r t sc rsc flags cptr buf : U64} {r1 info}
     {e : Aeneas.Std.Array obj.Slot 3#usize} {Q : U64 → U64 → List U64} {R : U64 → List U64}
@@ -119,7 +121,14 @@ theorem syscall.syscall.writeRegsResume.run (hA : P0.ArchTotal ar) (s s1 : S) (a
       L.mem s' (core.num.U64.wrapping_add t 504#u64) = L.mem s1 (core.num.U64.wrapping_add r 296#u64) ∧
       L.mem s' (L.nodeAt s1 (L.cpu s1) layout.node.CUR_SC) = rsc ∧
       L.mem s' (L.nodeAt s1 (L.cpu s1) layout.node.REPROGRAM) = 0#u64 ∧
-      L.mem s' (L.nodeAt s1 (L.cpu s1) layout.node.CONSUMED) = L.mem s1 (L.nodeAt s1 (L.cpu s1) layout.node.CONSUMED) ⦄ := by
+      L.mem s' (L.nodeAt s1 (L.cpu s1) layout.node.CONSUMED) = L.mem s1 (L.nodeAt s1 (L.cpu s1) layout.node.CONSUMED) ∧
+      (∀ y ∈ T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3328 → K.val ≠ 3376 → K.val ≠ 504 → K.val ≠ 512 →
+        K.val ≠ 528 → (K.val ≠ 3480 ∧ K.val ≠ 3488 ∧ K.val ≠ 3496 ∧ K.val ≠ 3504) → K.val ≠ 3592 →
+        L.mem s' (core.num.U64.wrapping_add y K) = L.mem s1 (core.num.U64.wrapping_add y K)) ∧
+      (∀ b ∈ Ω, L.mem s' b = L.mem s1 b) ∧
+      (∀ o : U64, o.val < 136 → o.val % 8 = 0 → (o.val ≠ 0 ∧ o.val ≠ 16 ∧ o.val ≠ 120 ∧ o.val ≠ 128) →
+        L.mem s' (L.nodeAt s1 (L.cpu s1) o) = L.mem s1 (L.nodeAt s1 (L.cpu s1) o)) ∧
+      L.ksb s' = L.ksb s1 ∧ L.cpu s' = L.cpu s1 ⦄ := by
   have hrT : r ∈ T := hcur ▸ h.curT
   have hra := h.tcbs r hrT
   have hta := h.tcbs t ht
@@ -352,7 +361,8 @@ theorem syscall.syscall.writeRegsResume.run (hA : P0.ArchTotal ar) (s s1 : S) (a
   have tr : ∀ K : U64, K.val < 3328 → K.val % 8 = 0 →
       L.mem s4 (core.num.U64.wrapping_add t K) = L.mem s2 (core.num.U64.wrapping_add t K) := fun K hK hK8 =>
     (kf t ht K (by omega) hK8 (by omega) (by omega)).trans (treg K hK hK8)
-  refine ⟨trivial, cur4, act4, h4q, st4, sr4, it4, ir4, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨trivial, cur4, act4, h4q, st4, sr4, it4, ir4, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, w4.1.trans k3,
+    w4.2.1.trans c3⟩
   · rw [tr _ (by simp) (by simp)]; exact f528
   · rw [tr _ (by simp) (by simp)]; exact f512
   · rw [tr _ (by simp) (by simp)]; exact f504
@@ -362,6 +372,72 @@ theorem syscall.syscall.writeRegsResume.run (hA : P0.ArchTotal ar) (s s1 : S) (a
     exact hrep
   · rw [kn _ (by rw [cnv]; omega) (by rw [cnv]) (by rw [cnv]; omega), node _ (by rw [cnv]; omega) (by rw [cnv])
       (by rw [cnv]; omega)]
+  · intro y hy K hK hK8 n1 n2 n3 n4 n5 n6 n7
+    exact (kf y hy K hK hK8 n6 n7).trans (fk y hy K hK hK8 n1 n2 n3 n4 n5)
+  · exact fun b hb => (AppendPickW.keep_omega w4 h3 hrT ht hb).trans (om b hb)
+  · intro o ho h8 hne
+    exact (kn o ho h8 hne).trans (node o (by omega) h8 hne.2.1)
+
+/-- **`Send` / `NBSend` of `WriteRegisters` with `resume`: the values at the exit** (module docstring). -/
+theorem syscall.syscall.writeRegsResume.run (hA : P0.ArchTotal ar) (s s1 : S) (a a1 : A) {number : Std.I64}
+    (hnum : number = fl4_abi.syscall.SysSend ∨ number = fl4_abi.syscall.SysNBSend)
+    {r t sc rsc flags cptr buf : U64} {r1 info}
+    {e : Aeneas.Std.Array obj.Slot 3#usize} {Q : U64 → U64 → List U64} {R : U64 → List U64}
+    -- the prefix
+    (hcur0 : L.curW s = r)
+    (hs1 : s1 = L.wr s (core.num.U64.wrapping_add r 528#u64)
+      (core.num.U64.wrapping_sub (L.mem s (core.num.U64.wrapping_add r 512#u64)) 4#u64))
+    (htrap : ∀ f, obj.Tcb.flags st r s1 = ok f → f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS = 0#u64)
+    (hbud : syscall.budget_ok st ar s1 a = ok (true, s1, a1))
+    -- the lookups
+    (h : SchedQueuesInv st T Cs Ω H s1 Q R) (hcur : L.curW s1 = r)
+    (hcptr : obj.Tcb.reg st r s1 layout.reg.CAP = ok cptr) (hinfo : msg.msg_info st s1 r = ok info)
+    (hlk : cspace.lookup_slot st s1 r cptr = ok (core.result.Result.Ok r1))
+    (hcap : obj.Slot.cap st r1.slot s1 = ok (.Thread t))
+    (hbuf : msg.lookup_ipc_buffer st s1 false r = ok buf)
+    (hex : ipc.lookup_extra_caps st s1 r buf info = ok (core.result.Result.Ok e))
+    (hlbl : info.label = fl4_abi.label.TCBWriteRegisters) (hlen : 4 ≤ info.length.val)
+    (hflags : msg.syscall_arg st s1 r buf 0#u64 = ok flags) (hbit : flags &&& 1#u64 ≠ 0#u64)
+    (hcount : msg.syscall_arg st s1 r buf 1#u64 = ok 2#u64)
+    -- the caller
+    (hrrun : Runnable (L.mem s1 (stA r))) (hrsc : L.mem s1 (scA r) = rsc) (hrsc0 : rsc ≠ 0#u64)
+    (hrinq : L.mem s1 (inqA r) = 0#u64) (hractive : L.mem s1 (maxA rsc) ≠ 0#u64) (hrΩ : maxA rsc ∈ Ω)
+    (hpr : L.mem s1 (prioA r) = 255#u64) (har : L.mem s1 (affA r) = L.cpu s1)
+    (hyield : L.mem s1 (yieldA r) = 0#u64)
+    -- the thread being resumed
+    (ht : t ∈ T) (tne : t ≠ r) (hvcpu : L.mem s1 (core.num.U64.wrapping_add t 3664#u64) = 0#u64)
+    (hst : L.mem s1 (stA t) = sched.TS_INACTIVE) (hinq : L.mem s1 (inqA t) = 0#u64)
+    (hsc : L.mem s1 (scA t) = sc) (hsc0 : sc ≠ 0#u64) (hbound : L.mem s1 (scTcbA sc) = t)
+    (hactive : L.mem s1 (maxA sc) ≠ 0#u64) (hnsp : L.mem s1 (sporA sc) = 0#u64)
+    (hΩ : scTcbA sc ∈ Ω ∧ maxA sc ∈ Ω ∧ sporA sc ∈ Ω)
+    (hready : sporadic.ready st (resumeWr st (L.wr (wrRegs2 st s1 r t) (core.num.U64.wrapping_add t 512#u64)
+      (L.mem (wrRegs2 st s1 r t) (core.num.U64.wrapping_add t 528#u64))) t) sc = ok true)
+    (hsuff : sporadic.sufficient st ar (resumeWr st (L.wr (wrRegs2 st s1 r t) (core.num.U64.wrapping_add t 512#u64)
+      (L.mem (wrRegs2 st s1 r t) (core.num.U64.wrapping_add t 528#u64))) t) a1 sc 0#u64 = ok true)
+    (hdom : L.mem s1 (domA t) = L.mem s1 (core.num.U64.wrapping_add (L.ksb s1) layout.ks.CUR_DOMAIN))
+    (haff : L.mem s1 (affA t) = L.cpu s1) (hpt : L.mem s1 (prioA t) = 255#u64)
+    -- the core
+    (hres : L.actionW s1 = 0#u64) (hnidle : r ≠ L.idleW s1)
+    (htm : L.mem s1 (L.nodeAt s1 (L.cpu s1) layout.node.TIMER_MIN) = 0#u64)
+    (hrh : L.mem s1 (L.nodeAt s1 (L.cpu s1) layout.node.RELEASE_HEAD) = 0#u64)
+    (hdt : L.mem s1 (core.num.U64.wrapping_add (L.ksb s1) layout.ks.DOMAIN_TIME) ≠ 0#u64)
+    (hrep : L.mem s1 (L.nodeAt s1 (L.cpu s1) layout.node.REPROGRAM) = 0#u64)
+    (hcsc : L.mem s1 (L.nodeAt s1 (L.cpu s1) layout.node.CUR_SC) = rsc)
+    (hq : Q (L.cpu s1) 255#u64 = []) :
+    syscall.syscall st ar s a number false ⦃ b s' _ => b = false ∧ L.curW s' = r ∧ L.actionW s' = 0#u64 ∧
+      SchedQueuesInv st T Cs Ω H s' (Function.update Q (L.cpu s1) (Function.update (Q (L.cpu s1)) 255#u64 [t])) R ∧
+      L.mem s' (stA t) = sched.TS_RESTART ∧ L.mem s' (stA r) = sched.TS_RUNNING ∧
+      L.mem s' (inqA t) = sched.Q_QUEUED ∧ L.mem s' (inqA r) = 0#u64 ∧
+      L.mem s' (core.num.U64.wrapping_add t 528#u64) = L.mem s1 (core.num.U64.wrapping_add r 288#u64) ∧
+      L.mem s' (core.num.U64.wrapping_add t 512#u64) = L.mem s1 (core.num.U64.wrapping_add r 288#u64) ∧
+      L.mem s' (core.num.U64.wrapping_add t 504#u64) = L.mem s1 (core.num.U64.wrapping_add r 296#u64) ∧
+      L.mem s' (L.nodeAt s1 (L.cpu s1) layout.node.CUR_SC) = rsc ∧
+      L.mem s' (L.nodeAt s1 (L.cpu s1) layout.node.REPROGRAM) = 0#u64 ∧
+      L.mem s' (L.nodeAt s1 (L.cpu s1) layout.node.CONSUMED) = L.mem s1 (L.nodeAt s1 (L.cpu s1) layout.node.CONSUMED) ⦄ :=
+  WP.spec_mono (syscall.syscall.writeRegsResume.runF hA s s1 a a1 hnum hcur0 hs1 htrap hbud h hcur hcptr hinfo hlk hcap hbuf hex hlbl hlen hflags hbit hcount hrrun hrsc hrsc0 hrinq hractive hrΩ hpr har hyield ht tne hvcpu hst hinq hsc hsc0 hbound hactive hnsp hΩ hready hsuff hdom haff hpt hres hnidle htm hrh hdt hrep hcsc hq)
+    fun _ h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.1,
+      h.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.2.1,
+      h.2.2.2.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
 
 end
 
