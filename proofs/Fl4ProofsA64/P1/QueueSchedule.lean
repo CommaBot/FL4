@@ -134,13 +134,13 @@ theorem sched.choose_thread.sch (hA : P0.ArchTotal ar) (s : S) (a : A)
 @[step] theorem sched.domain_time.spec (s : S) : sched.domain_time st s ⦃ _ => True ⦄ := by
   unfold sched.domain_time; exact WP.spec_mono (obj.ks_get.spec s _) fun _ _ => trivial
 
-/-- seL4 `scheduleChooseNewThread`. -/
-theorem sched.schedule_choose_new_thread.sch (hA : P0.ArchTotal ar) (s : S) (a : A)
+/-- `schedule_choose_new_thread.sch` with the frame `Fr` of the run (the thread states are kept). -/
+theorem sched.schedule_choose_new_thread.schF (hA : P0.ArchTotal ar) (s : S) (a : A)
     (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hS : SCsOK st T Ω Sg Scs Z Ac s)
     (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s) :
     sched.schedule_choose_new_thread st ar s a ⦃ s' _ => Good st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧
-      L.mem s' (scA (L.curW s')) ≠ 0#u64 ∧ L.mem s' (scA (L.curW s')) ∈ Ac ⦄ := by
+      L.mem s' (scA (L.curW s')) ≠ 0#u64 ∧ L.mem s' (scA (L.curW s')) ∈ Ac ∧ Fr st T Sg s s' ⦄ := by
   unfold sched.schedule_choose_new_thread
   step with sched.domain_time.spec as ⟨i⟩
   refine WP.spec_bind (Pₘ := fun s1 => Post st T Cs Ω H Sg Ac s s1) ?_ ?_
@@ -151,7 +151,19 @@ theorem sched.schedule_choose_new_thread.sch (hA : P0.ArchTotal ar) (s : S) (a :
   have hS1 := hS.fr f1
   exact WP.spec_mono (sched.choose_thread.sch hA s1 a Q1 R1 h1 hB1 hS1.sg) fun r hr => by
     obtain ⟨s', a'⟩ := r
-    exact ⟨hr.1.good hS1 (hX.fr f1), hr.2⟩
+    exact ⟨hr.1.good hS1 (hX.fr f1), hr.2.1, hr.2.2, f1.trans hr.1.fr⟩
+
+/-- seL4 `scheduleChooseNewThread`. -/
+theorem sched.schedule_choose_new_thread.sch (hA : P0.ArchTotal ar) (s : S) (a : A)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hS : SCsOK st T Ω Sg Scs Z Ac s)
+    (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s) :
+    sched.schedule_choose_new_thread st ar s a ⦃ s' _ => Good st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧
+      L.mem s' (scA (L.curW s')) ≠ 0#u64 ∧ L.mem s' (scA (L.curW s')) ∈ Ac ⦄ :=
+  WP.spec_mono (sched.schedule_choose_new_thread.schF hA s a Q R h hB hS hX) fun r hr => by
+    obtain ⟨s', a'⟩ := r
+    simp only [WP.uncurry'_pair] at hr ⊢
+    exact ⟨hr.1, hr.2.1, hr.2.2.1⟩
 
 /-! ## `schedule` -/
 
@@ -372,9 +384,8 @@ theorem SCsOK.node {s s' : S} {Q : U64 → U64 → List U64} {R : U64 → List U
   rw [nodeAt_val hN' (by simp [layout.node.CUR_SC]), nodeAt_val hN' ho] at this
   simp [layout.node.CUR_SC] at this; omega
 
-/-- The switch-to candidate `act` of the action: appended or enqueued, then
-a new thread is chosen. -/
-theorem cand_choose (hA : P0.ArchTotal ar) (s : S) (a : A) (act : obj.Tcb)
+/-- `cand_choose` with the frame `Fr` of the run. -/
+theorem cand_chooseF (hA : P0.ArchTotal ar) (s : S) (a : A) (act : obj.Tcb)
     (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hS : SCsOK st T Ω Sg Scs Z Ac s)
     (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s) (hact : L.actionW s = act) (hT : act ∈ T) (app : Bool) :
@@ -382,7 +393,7 @@ theorem cand_choose (hA : P0.ArchTotal ar) (s : S) (a : A) (act : obj.Tcb)
       let s5 ← if app then sched.append st s act else sched.enqueue st s act
       let s6 ← sched.set_action st s5 sched.ACTION_CHOOSE_NEW
       sched.schedule_choose_new_thread st ar s6 a) ⦃ s' _ => Good st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧
-        L.mem s' (scA (L.curW s')) ≠ 0#u64 ∧ L.mem s' (scA (L.curW s')) ∈ Ac ⦄ := by
+        L.mem s' (scA (L.curW s')) ≠ 0#u64 ∧ L.mem s' (scA (L.curW s')) ∈ Ac ∧ Fr st T Sg s s' ⦄ := by
   have hok := h.actOK (hact ▸ hT)
   rw [hact] at hok
   have hr : (L.mem s (inqA act) &&& sched.Q_RELEASE) = 0#u64 := by
@@ -401,7 +412,27 @@ theorem cand_choose (hA : P0.ArchTotal ar) (s : S) (a : A) (act : obj.Tcb)
     (fun hT => absurd hT (one_notT h)) (fun hT => absurd hT (one_notT h)) (fun e => by simp at e)
     (fun hT => absurd hT (one_notT h))) ?_
   rintro s6 ⟨⟨⟨Q6, R6, h6⟩, hB6, f6⟩, -, -, -⟩
-  exact sched.schedule_choose_new_thread.sch hA s6 a Q6 R6 h6 hB6 ((hS.fr f5).fr f6) ((hX.fr f5).fr f6)
+  exact WP.spec_mono (sched.schedule_choose_new_thread.schF hA s6 a Q6 R6 h6 hB6 ((hS.fr f5).fr f6) ((hX.fr f5).fr f6))
+    fun r hr => by
+      obtain ⟨s', a'⟩ := r
+      simp only [WP.uncurry'_pair] at hr ⊢
+      exact ⟨hr.1, hr.2.1, hr.2.2.1, (f5.trans f6).trans hr.2.2.2⟩
+
+/-- The switch-to candidate `act` of the action: appended or enqueued, then
+a new thread is chosen. -/
+theorem cand_choose (hA : P0.ArchTotal ar) (s : S) (a : A) (act : obj.Tcb)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hS : SCsOK st T Ω Sg Scs Z Ac s)
+    (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s) (hact : L.actionW s = act) (hT : act ∈ T) (app : Bool) :
+    (do
+      let s5 ← if app then sched.append st s act else sched.enqueue st s act
+      let s6 ← sched.set_action st s5 sched.ACTION_CHOOSE_NEW
+      sched.schedule_choose_new_thread st ar s6 a) ⦃ s' _ => Good st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧
+        L.mem s' (scA (L.curW s')) ≠ 0#u64 ∧ L.mem s' (scA (L.curW s')) ∈ Ac ⦄ :=
+  WP.spec_mono (cand_chooseF hA s a act Q R h hB hS hX hact hT app) fun r hr => by
+    obtain ⟨s', a'⟩ := r
+    simp only [WP.uncurry'_pair] at hr ⊢
+    exact ⟨hr.1, hr.2.1, hr.2.2.1⟩
 
 /-- Writes to free words keep the current node's action and current-thread
 words and the TCBs' `SC` fields. -/
@@ -436,6 +467,16 @@ theorem free_keys {X : Set U64} {s s' : S} {Q : U64 → U64 → List U64} {R : U
     by unfold LawfulStore.idleW; exact nd _ (by rw [idle8]; omega) (by rw [idle8]) (by rw [idle8]; simp [LowFree]),
     fun y hy => by rw [scA_eq]; exact fld y hy _ (by simp) (by simp)⟩
 
+/-- Writes to free words keep the TCBs' `STATE` fields. -/
+theorem free_stA {X : Set U64} {s s' : S} {Q : U64 → U64 → List U64} {R : U64 → List U64}
+    (h : SchedQueuesInvX st T Cs Ω H X s Q R) (hw : WritesIn st s s' (L.Free s Ω Cs)) :
+    ∀ y ∈ T, L.mem s' (stA y) = L.mem s (stA y) := fun y hy => by
+  rw [stA_eq]
+  refine hw.mem_eq (field_aligned (h.tcbs y hy) (by simp) (by simp)) ?_
+  rintro (hm | ⟨c, hc, o, ho, e⟩)
+  · exact out_ne_field (h.omega _ hm) hy (h.tcbs y hy) (by simp) rfl
+  · exact node_ne_field (h.nodes c hc) (by simp only [LowFree] at ho; omega) hy (h.tcbs y hy) (by simp) e.symm
+
 /-- A spec of a computation that succeeds, with its result. -/
 private theorem spec_eqS {α : Type _} {m : Result α} {P : α → Prop} (h : m ⦃ P ⦄) : m ⦃ v => m = ok v ∧ P v ⦄ := by
   cases m <;> simp_all [WP.spec_ok]
@@ -465,8 +506,8 @@ def SchedMid (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A) (
     ∀ P : S → Prop, (∀ (x y : S) (Q' : U64 → U64 → List U64) (R' : U64 → List U64),
       SchedQueuesInv st T Cs Ω H x Q' R' → WritesIn st x y (L.Free x Ω Cs) → P x → P y) → P s4 → P s'
 
-/-- `sched.schedule.inv` with the middle states exported (`SchedMid`). -/
-theorem sched.schedule.mid (hA : P0.ArchTotal ar) (s : S) (a : A)
+/-- `sched.schedule.mid` with the thread states framed: they are those of the state `awaken` leaves. -/
+theorem sched.schedule.midF (hA : P0.ArchTotal ar) (s : S) (a : A)
     (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hS : SCsOK st T Ω Sg Scs Z Ac s)
     (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
@@ -474,7 +515,8 @@ theorem sched.schedule.mid (hA : P0.ArchTotal ar) (s : S) (a : A)
     sched.schedule st ar s a ⦃ s' _ => (∃ Q' R', SchedQueuesInv st T Cs Ω H s' Q' R') ∧ BoundInv st T Ac s' ∧
       XInv st T Cs Ω Sg Rp Scs Nt Z s' ∧ SCsOK st T Ω Sg Scs Z Ac s' ∧ L.cscW s' ∈ Ac ∧
       L.actionW s' = 0#u64 ∧ L.cscW s' = L.mem s' (scA (L.curW s')) ∧
-      SchedMid st ar T Cs Ω H Sg Scs Ac Z s a s' ⦄ := by
+      SchedMid st ar T Cs Ω H Sg Scs Ac Z s a s' ∧
+      (∃ s1 a1, sched.awaken st ar s a = ok (s1, a1) ∧ ∀ y ∈ T, L.mem s' (stA y) = L.mem s1 (stA y)) ⦄ := by
   have hgood : sched.awaken st ar s a ⦃ r => Good st T Cs Ω H Sg Rp Scs Nt Z Ac r.1 ⦄ := by
     unfold sched.awaken
     refine WP.spec_bind hfire ?_
@@ -495,7 +537,7 @@ theorem sched.schedule.mid (hA : P0.ArchTotal ar) (s : S) (a : A)
   step with sched.action.spec as ⟨act, act_post⟩
   -- the action
   refine WP.spec_bind (Pₘ := fun r => Good st T Cs Ω H Sg Rp Scs Nt Z Ac r.1 ∧ L.mem r.1 (scA (L.curW r.1)) ≠ 0#u64 ∧
-      L.mem r.1 (scA (L.curW r.1)) ∈ Ac ∧ SchedDisp st ar T Cs Ω H Sg Scs Ac Z s1 a1 r) ?_ ?_
+      L.mem r.1 (scA (L.curW r.1)) ∈ Ac ∧ SchedDisp st ar T Cs Ω H Sg Scs Ac Z s1 a1 r ∧ Fr st T Sg s1 r.1) ?_ ?_
   · split
     · rename_i hnr
       step with sched.cur_thread.spec as ⟨ct, ct_post⟩
@@ -513,11 +555,11 @@ theorem sched.schedule.mid (hA : P0.ArchTotal ar) (s : S) (a : A)
       have hX4 := hX1.fr f4
       have hact4 : L.actionW s4 = act := ea4.trans act_post.symm
       split
-      · exact WP.spec_mono (spec_eqS (sched.schedule_choose_new_thread.sch hA s4 a1 Q4 R4 h4 hB4 hS4 hX4))
+      · exact WP.spec_mono (spec_eqS (sched.schedule_choose_new_thread.schF hA s4 a1 Q4 R4 h4 hB4 hS4 hX4))
           fun r hr => by
           obtain ⟨x, y⟩ := r
           simp only [WP.uncurry'_pair, and_assoc] at hr ⊢
-          exact ⟨hr.2.1, hr.2.2.1, hr.2.2.2, Or.inr ⟨s4, Q4, R4, h4, hB4, hS4, Or.inl hr.1⟩⟩
+          exact ⟨hr.2.1, hr.2.2.1, hr.2.2.2.1, Or.inr ⟨s4, Q4, R4, h4, hB4, hS4, Or.inl hr.1⟩, f4.trans hr.2.2.2.2⟩
       rename_i hnc
       have hT : act ∈ T := by
         rcases h4.action with e | e | e
@@ -525,16 +567,16 @@ theorem sched.schedule.mid (hA : P0.ArchTotal ar) (s : S) (a : A)
         · exfalso; rw [hact4] at e; rw [e, choose_val] at hnc; simp at hnc
         · rw [hact4] at e; exact e
       have hbd : L.mem s4 (scA act) ≠ 0#u64 := by have := hB4.act (hact4 ▸ hT); rw [hact4] at this; exact this
-      have L1 := cand_choose hA s4 a1 act Q4 R4 h4 hB4 hS4 hX4 hact4 hT true
-      have L3 := cand_choose hA s4 a1 act Q4 R4 h4 hB4 hS4 hX4 hact4 hT false
+      have L1 := cand_chooseF hA s4 a1 act Q4 R4 h4 hB4 hS4 hX4 hact4 hT true
+      have L3 := cand_chooseF hA s4 a1 act Q4 R4 h4 hB4 hS4 hX4 hact4 hT false
       simp only [↓reduceIte, Bool.false_eq_true] at L1 L3
       have L2 : sched.switch_to_thread st ar s4 a1 act ⦃ s' _ => Good st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧
-          L.mem s' (scA (L.curW s')) ≠ 0#u64 ∧ L.mem s' (scA (L.curW s')) ∈ Ac ⦄ :=
+          L.mem s' (scA (L.curW s')) ≠ 0#u64 ∧ L.mem s' (scA (L.curW s')) ∈ Ac ∧ Fr st T Sg s4 s' ⦄ :=
         WP.spec_mono (sched.switch_to_thread.sch hA s4 a1 act Q4 R4 h4 hB4 hS4.sg hT hbd
           (by have := hB4.actA (hact4 ▸ hT); rwa [hact4] at this)) fun r hr => by
           obtain ⟨s', a'⟩ := r
           exact ⟨hr.1.good hS4 hX4, by rw [hr.2.1, hr.1.fr.sc act hT]; exact hbd, by
-            rw [hr.2.1, hr.1.fr.sc act hT]; have := hB4.actA (hact4 ▸ hT); rwa [hact4] at this⟩
+            rw [hr.2.1, hr.1.fr.sc act hT]; have := hB4.actA (hact4 ▸ hT); rwa [hact4] at this, hr.1.fr⟩
       subst hact4
       have D : ∀ r : S × A, (∃ app : Bool, (do
             let s5 ← if app then sched.append st s4 (L.actionW s4) else sched.enqueue st s4 (L.actionW s4)
@@ -562,19 +604,19 @@ theorem sched.schedule.mid (hA : P0.ArchTotal ar) (s : S) (a : A)
             · exact WP.spec_mono (spec_eqS L1) fun r hr => by
                 obtain ⟨x, y⟩ := r
                 simp only [WP.uncurry'_pair, and_assoc] at hr ⊢
-                exact ⟨hr.2.1, hr.2.2.1, hr.2.2.2, D _ (Or.inl ⟨true, by simpa only [↓reduceIte] using hr.1⟩)⟩
+                exact ⟨hr.2.1, hr.2.2.1, hr.2.2.2.1, D _ (Or.inl ⟨true, by simpa only [↓reduceIte] using hr.1⟩), f4.trans hr.2.2.2.2⟩
             · exact WP.spec_mono (spec_eqS L2) fun r hr => by
                 obtain ⟨x, y⟩ := r
                 simp only [WP.uncurry'_pair, and_assoc] at hr ⊢
-                exact ⟨hr.2.1, hr.2.2.1, hr.2.2.2, D _ (Or.inr hr.1)⟩
+                exact ⟨hr.2.1, hr.2.2.1, hr.2.2.2.1, D _ (Or.inr hr.1), f4.trans hr.2.2.2.2⟩
           · exact WP.spec_mono (spec_eqS L2) fun r hr => by
               obtain ⟨x, y⟩ := r
               simp only [WP.uncurry'_pair, and_assoc] at hr ⊢
-              exact ⟨hr.2.1, hr.2.2.1, hr.2.2.2, D _ (Or.inr hr.1)⟩
+              exact ⟨hr.2.1, hr.2.2.1, hr.2.2.2.1, D _ (Or.inr hr.1), f4.trans hr.2.2.2.2⟩
         · exact WP.spec_mono (spec_eqS L3) fun r hr => by
             obtain ⟨x, y⟩ := r
             simp only [WP.uncurry'_pair, and_assoc] at hr ⊢
-            exact ⟨hr.2.1, hr.2.2.1, hr.2.2.2, D _ (Or.inl ⟨false, by simpa only [↓reduceIte, Bool.false_eq_true] using hr.1⟩)⟩
+            exact ⟨hr.2.1, hr.2.2.1, hr.2.2.2.1, D _ (Or.inl ⟨false, by simpa only [↓reduceIte, Bool.false_eq_true] using hr.1⟩), f4.trans hr.2.2.2.2⟩
       · split
         · step with obj.Tcb.prio.spec as ⟨i, _⟩
           step with obj.Tcb.prio.spec as ⟨i1, _⟩
@@ -582,22 +624,22 @@ theorem sched.schedule.mid (hA : P0.ArchTotal ar) (s : S) (a : A)
           · exact WP.spec_mono (spec_eqS L1) fun r hr => by
               obtain ⟨x, y⟩ := r
               simp only [WP.uncurry'_pair, and_assoc] at hr ⊢
-              exact ⟨hr.2.1, hr.2.2.1, hr.2.2.2, D _ (Or.inl ⟨true, by simpa only [↓reduceIte] using hr.1⟩)⟩
+              exact ⟨hr.2.1, hr.2.2.1, hr.2.2.2.1, D _ (Or.inl ⟨true, by simpa only [↓reduceIte] using hr.1⟩), f4.trans hr.2.2.2.2⟩
           · exact WP.spec_mono (spec_eqS L2) fun r hr => by
               obtain ⟨x, y⟩ := r
               simp only [WP.uncurry'_pair, and_assoc] at hr ⊢
-              exact ⟨hr.2.1, hr.2.2.1, hr.2.2.2, D _ (Or.inr hr.1)⟩
+              exact ⟨hr.2.1, hr.2.2.1, hr.2.2.2.1, D _ (Or.inr hr.1), f4.trans hr.2.2.2.2⟩
         · exact WP.spec_mono (spec_eqS L2) fun r hr => by
             obtain ⟨x, y⟩ := r
             simp only [WP.uncurry'_pair, and_assoc] at hr ⊢
-            exact ⟨hr.2.1, hr.2.2.1, hr.2.2.2, D _ (Or.inr hr.1)⟩
+            exact ⟨hr.2.1, hr.2.2.1, hr.2.2.2.1, D _ (Or.inr hr.1), f4.trans hr.2.2.2.2⟩
     · rename_i hr0
       have e0 : L.actionW s1 = 0#u64 := by
         rw [← act_post]; rw [resume_val] at hr0
         apply UScalar.eq_of_val_eq; simpa using hr0
       exact (WP.spec_ok _).2 ⟨⟨⟨Q1, R1, h1⟩, hB1, hS1, hX1⟩, hB1.resume e0, hB1.curA h1.curT e0,
-        Or.inl ⟨e0, rfl⟩⟩
-  rintro ⟨s3, a2⟩ ⟨⟨⟨Q3, R3, h3⟩, hB3, hS3, hX3⟩, hcb, hcbA, hdisp⟩
+        Or.inl ⟨e0, rfl⟩, Fr.refl _ _⟩
+  rintro ⟨s3, a2⟩ ⟨⟨⟨Q3, R3, h3⟩, hB3, hS3, hX3⟩, hcb, hcbA, hdisp, fdisp⟩
   try simp only [WP.uncurry'_pair]
   -- resume, then switch the SC
   rw [resume_val]
@@ -702,8 +744,12 @@ theorem sched.schedule.mid (hA : P0.ArchTotal ar) (s : S) (a : A)
       simp [layout.node.CUR_SC] at this; omega
   have mid : ∀ x : S, (∀ P : S → Prop, (∀ (x y : S) (Q' : U64 → U64 → List U64) (R' : U64 → List U64),
       SchedQueuesInv st T Cs Ω H x Q' R' → WritesIn st x y (L.Free x Ω Cs) → P x → P y) → P s4 → P x) →
-      SchedMid st ar T Cs Ω H Sg Scs Ac Z s a x := fun x t =>
-    ⟨s1, a1, (s3, a2), s4, Q3, R3, haw, hdisp, h3, hsa4, t⟩
+      SchedMid st ar T Cs Ω H Sg Scs Ac Z s a x ∧
+      (∃ s1 a1, sched.awaken st ar s a = ok (s1, a1) ∧ ∀ y ∈ T, L.mem x (stA y) = L.mem s1 (stA y)) := fun x t =>
+    ⟨⟨s1, a1, (s3, a2), s4, Q3, R3, haw, hdisp, h3, hsa4, t⟩, s1, a1, haw,
+      t (fun z => ∀ y ∈ T, L.mem z (stA y) = L.mem s1 (stA y))
+        (fun _ _ _ _ hq w c y hy => (free_stA hq w y hy).trans (c y hy))
+        (fun y hy => (P4.fr.st y hy).trans (fdisp.st y hy))⟩
   step with LawfulStore.cur_cpu_spec as ⟨c, c_post⟩
   step with obj.node_get.spec as ⟨i, _⟩
   refine WP.spec_bind (Pₘ := fun r => SchedQueuesInv st T Cs Ω H r.1 Q4 R4 ∧ BoundInv st T Ac r.1 ∧
@@ -783,6 +829,21 @@ theorem sched.schedule.mid (hA : P0.ArchTotal ar) (s : S) (a : A)
     by rw [cs2, cs1]; exact hA6, by rw [ka2, ka1]; exact ha6,
     by rw [cs2, cs1, kc2, kc1, ks2 (L.curW s6) h6.curT, ks1 (L.curW s6) h6.curT]; exact hcs6,
     mid _ fun P hc p => hc _ _ _ _ h1 wf2 (hc _ _ _ _ h6 wf1 (t6 P hc p))⟩
+
+/-- `sched.schedule.inv` with the middle states exported (`SchedMid`). -/
+theorem sched.schedule.mid (hA : P0.ArchTotal ar) (s : S) (a : A)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hS : SCsOK st T Ω Sg Scs Z Ac s)
+    (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hfire : timer.fire st ar s a ⦃ s1 _ => Good st T Cs Ω H Sg Rp Scs Nt Z Ac s1 ⦄) :
+    sched.schedule st ar s a ⦃ s' _ => (∃ Q' R', SchedQueuesInv st T Cs Ω H s' Q' R') ∧ BoundInv st T Ac s' ∧
+      XInv st T Cs Ω Sg Rp Scs Nt Z s' ∧ SCsOK st T Ω Sg Scs Z Ac s' ∧ L.cscW s' ∈ Ac ∧
+      L.actionW s' = 0#u64 ∧ L.cscW s' = L.mem s' (scA (L.curW s')) ∧
+      SchedMid st ar T Cs Ω H Sg Scs Ac Z s a s' ⦄ :=
+  WP.spec_mono (sched.schedule.midF hA s a Q R h hB hS hX hfire) fun r hr => by
+    obtain ⟨s', a'⟩ := r
+    simp only [WP.uncurry'_pair] at hr ⊢
+    exact ⟨hr.1, hr.2.1, hr.2.2.1, hr.2.2.2.1, hr.2.2.2.2.1, hr.2.2.2.2.2.1, hr.2.2.2.2.2.2.1, hr.2.2.2.2.2.2.2.1⟩
 
 /-- seL4 `schedule` keeps the queue invariant (and `BoundInv`), given that
 `timer::fire` keeps the invariants. -/
