@@ -3631,6 +3631,7 @@ import Fl4ProofsA64.P1.S1aSchedResumeQ
 import Fl4ProofsA64.P1.S1aSchedWrRegs
 import Fl4ProofsA64.P1.S1aSchedActivate
 import Fl4ProofsA64.P1.S1aSchedChooseSw
+import Fl4ProofsA64.P1.S1aSchedWrRegs2
 import Fl4ProofsA64.P1.S1aSchedSwitchVal
 import Fl4ProofsA64.P1.S1aActCfPrim
 import Fl4ProofsA64.P1.S1aActCfFlags
