@@ -65,19 +65,19 @@ theorem migA_field {s : S} {t y K : U64} (hT : TcbPlaced T) (hN : ∀ c ∈ Cs, 
   · exact notDbgW_field hT hN hy hK ⟨hK1, hK2⟩ h
   · exact out_ne_field (hΩ _ hb) hy (hT y hy) hK rfl
 
-/-- **`migrate_tcb` keeps `SchedAct`** (the hypotheses of `smp.migrate_tcb.frame_fV` plus the current thread's placement). -/
-theorem smp.migrate_tcb.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s : S) (a : A)
+/-- **`migrate_tcb` keeps `ActKey`** (the hypotheses of `smp.migrate_tcb.frame_fV` plus the current thread's placement). -/
+theorem smp.migrate_tcb.actKey {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s : S) (a : A)
     (t cpu : U64) (hT : TcbPlaced T) (hN : ∀ c ∈ Cs, NodePlaced st T s c) (hD : DbgTz st T Cs s)
     (hc : L.mem s (affA t) ∈ Cs) (hcpu : cpu ∈ Cs) (ht : t ∈ T) (hΩ : ∀ x ∈ Ω, OutsideObjs st T Cs s x)
     (hpo : L.mem s (runVcpuA t) ≠ 0#u64 → VcWords Ω Sg (L.mem s (runVcpuA t)))
-    (hcpuC : L.cpu s ∈ Cs) (hcT : L.curW s ∈ T) (hs : SchedAct st s) :
-    smp.migrate_tcb st ar s a t cpu ⦃ s' _ => SchedAct st s' ⦄ := by
+    (hcpuC : L.cpu s ∈ Cs) (hcT : L.curW s ∈ T) :
+    smp.migrate_tcb st ar s a t cpu ⦃ s' _ => ActKey st s' = ActKey st s ⦄ := by
   refine WP.spec_mono (smp.migrate_tcb.frame_fV hA s a t cpu hT hN hD hc hcpu ht hΩ hpo) ?_
   intro r hr
   obtain ⟨w, -, -⟩ := hr
   have hN' := hN _ hcpuC
   have hcta := hT _ hcT
-  refine hs.of_writesIn w ?_ (migA_node hT hN hcpuC hΩ ht (by simp [layout.node.SCHED_ACTION]) (by simp [layout.node.SCHED_ACTION]))
+  refine ActKey.of_writesIn w ?_ (migA_node hT hN hcpuC hΩ ht (by simp [layout.node.SCHED_ACTION]) (by simp [layout.node.SCHED_ACTION]))
     ?_ (migA_node hT hN hcpuC hΩ ht (by simp [layout.node.CUR_THREAD]) (by simp [layout.node.CUR_THREAD]))
     ?_ (migA_node hT hN hcpuC hΩ ht (by simp [layout.node.IDLE_THREAD]) (by simp [layout.node.IDLE_THREAD]))
     ?_ ?_ ?_ ?_
@@ -88,6 +88,16 @@ theorem smp.migrate_tcb.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0.Arc
   · rw [stA_eq]; exact migA_field hT hN hΩ ht hcT (by simp) (by simp) (by simp) (fun _ => by simp)
   · rw [inqA_eq]; exact field_aligned hcta (by simp) (by simp)
   · rw [inqA_eq]; exact migA_field hT hN hΩ ht hcT (by simp) (by simp) (by simp) (fun _ => by simp)
+
+/-- **`migrate_tcb` keeps `SchedAct`.** -/
+theorem smp.migrate_tcb.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s : S) (a : A)
+    (t cpu : U64) (hT : TcbPlaced T) (hN : ∀ c ∈ Cs, NodePlaced st T s c) (hD : DbgTz st T Cs s)
+    (hc : L.mem s (affA t) ∈ Cs) (hcpu : cpu ∈ Cs) (ht : t ∈ T) (hΩ : ∀ x ∈ Ω, OutsideObjs st T Cs s x)
+    (hpo : L.mem s (runVcpuA t) ≠ 0#u64 → VcWords Ω Sg (L.mem s (runVcpuA t)))
+    (hcpuC : L.cpu s ∈ Cs) (hcT : L.curW s ∈ T) (hs : SchedAct st s) :
+    smp.migrate_tcb st ar s a t cpu ⦃ s' _ => SchedAct st s' ⦄ :=
+  WP.spec_mono (smp.migrate_tcb.actKey (Sg := Sg) hA s a t cpu hT hN hD hc hcpu ht hΩ hpo hcpuC hcT)
+    fun _ e => hs.ofKey e
 
 end
 
