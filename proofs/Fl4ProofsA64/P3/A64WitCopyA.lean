@@ -100,10 +100,13 @@ theorem wit_hSel : ∀ (info : msginfo.MessageInfo) (buf : U64) (r1 : cspace.Res
   subst e1 e3
   exact ⟨by simp, _, _, _, _, sl2_cap⟩
 
-/-- **The CNode Copy decode returns `Ok`** at the witness (module docstring). -/
-theorem wit_decodeOk (U : WitUw uw) {A : Type} (ar : machine.Arch A) (a : A) (blk call don : Bool) :
-    ∃ s' : BS, syscall.decode_invocation bst ar S2 a 24#u64 5#u64 SL2 RC blk call don false (bwv IPb) witExtra =
-      ok (.Ok (), s', a) := by
+/-- **The CNode Copy decode, with its state** (module docstring): `Ok`, ending at `insert_with_cap` (slot 2's cap into root slot
+1000) on the state where the root thread is set to `Restart`. -/
+theorem wit_decodeEq (U : WitUw uw) {A : Type} (ar : machine.Arch A) (a : A) (blk call don : Bool) :
+    ∃ s2 s3 : BS, sched.set_thread_state bst S2 RT sched.TS_RESTART = ok s2 ∧
+      cdt.insert_with_cap bst s2 RC RC SL2 (bwv (RRb + 32000)) = ok s3 ∧
+      syscall.decode_invocation bst ar S2 a 24#u64 5#u64 SL2 RC blk call don false (bwv IPb) witExtra =
+        ok (.Ok (), s3, a) := by
   have ct : sched.cur_thread bst S2 = ok RT := by rw [cur_thread_ok, curW2]
   have arg : ∀ (i k : U64), i.val < 4 → msg.msg_register i = ok k → k.val < 6 →
       msg.syscall_arg bst S2 RT (bwv IPb) i = ok (witRtW WitMsg.copy (256 + 8 * k.val)) := fun i k hi e hk => by
@@ -210,11 +213,18 @@ theorem wit_decodeOk (U : WitUw uw) {A : Type} (ar : machine.Arch A) (a : A) (bl
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     rw [if_pos l3, if_pos l4, copy, bind_ok]
     rfl
-  refine ⟨s3, ?_⟩
+  refine ⟨s2, s3, h2, h3, ?_⟩
   unfold syscall.decode_invocation
   rw [ct, bind_ok]
   simp only [Bool.false_eq_true, if_false]
   exact cn
+
+/-- **The CNode Copy decode returns `Ok`** at the witness (module docstring). -/
+theorem wit_decodeOk (U : WitUw uw) {A : Type} (ar : machine.Arch A) (a : A) (blk call don : Bool) :
+    ∃ s' : BS, syscall.decode_invocation bst ar S2 a 24#u64 5#u64 SL2 RC blk call don false (bwv IPb) witExtra =
+      ok (.Ok (), s', a) := by
+  obtain ⟨-, s3, -, -, h⟩ := wit_decodeEq (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) U ar a blk call don
+  exact ⟨s3, h⟩
 
 end
 
