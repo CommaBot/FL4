@@ -39,10 +39,10 @@ S1aActEntRun, S1aActVppiW31), the exhausted-budget syscall entry (S1aActExh), th
   `MIN_BUDGET ≤ sl` assumed by other `S2` theorems.
   `sysFast` (S1aActFast, Wave 32 slot 1): every other entry theorem and constructor here is `fast = false` (`handle_syscall_general`); `fast = true` (`handle_syscall_fast`: the
   fastpath misses, or hits `reply_recv` / the fault fastpath) is reduced once to the general run by W16's `syscall.syscall.fast_of_general`. `hgen` (the general run ends in an exit state) is a
-  semantic premise: the coverage is that of the general entries × `FastPre`, no independent coverage. New per-run premises `FastPre` **[V?]** (no witness at `S2`: its `rr` field evaluates
-  `fastpath.reply_caps` at the state after the budget check, not done) and [P] `StoreTotal`, `StoreExt`.
-  `StoreExt bst` holds (`S1aActFastWit.storeExt_bst`, from `BootWit.bs_ext`: `BS` keeps only the aligned words). The `hX` premise of `sysFast` is
-  satisfiable at `bst`; what is still open is `FastPre` **[V?]** (no witness at `S2`).
+  semantic premise: the coverage is that of the general entries × `FastPre`, no independent coverage. New per-run premises `FastPre` and [P] `StoreTotal`, `StoreExt`.
+  `StoreExt bst` holds (`S1aActFastWit.storeExt_bst`, from `BootWit.bs_ext`: `BS` keeps only the aligned words), and `FastPre` holds at `S2` for
+  `Yield` (`s2_fastPre_yield`, S1aActFastS2; its `rr` field vacuously, there being no reply cap): `s2_yield_fast_decline` is the declining
+  `fast = true` entry. No fast-path hit (`reply_recv`) has a witness.
   `sysTrap` / `sysTrapExh` (S1aActTrapExit, Wave 32 slot 1): a syscall with `TRAP_SYSCALLS` set takes `unknown_syscall_fault` whatever the number, with a sufficient / an
   insufficient budget; the flag word is `≠ 0` there, so at `S2` (flags `= 0`) they have no witness [V?]. With `sys` and `sysExhausted`, the flag condition and `BudgetSuff` of a
   syscall entry are case splits, not premises; what is left of each run's premise is the arm condition, `SysPlace` and [J] `RunVcpuInv` after `update_timestamp`, and the way the
