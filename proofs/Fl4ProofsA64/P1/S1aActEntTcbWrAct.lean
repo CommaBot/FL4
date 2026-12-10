@@ -2,6 +2,7 @@ import Fl4ProofsA64.P1.S1aActEntTcbWrRv
 import Fl4ProofsA64.P1.S1aSchedWrRegsNoRes
 import Fl4ProofsA64.P1.S1aActArm
 import Fl4ProofsA64.P1.S1aActYield
+import Fl4ProofsA64.P1.S1aSchedRestartAct
 
 /-!
 P1 (aarch64, Wave 36 slot 2, leaf 1d): **TCB `WriteRegisters` keeps `SchedAct`** (the decode hook `InvDec`'s resume-action fact), every return path, resume included.
