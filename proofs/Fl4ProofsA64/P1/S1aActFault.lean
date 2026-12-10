@@ -160,6 +160,71 @@ theorem faults.handle_fault.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0
     subst e2'
     exact WP.spec_bind (sched.set_thread_state.schedAct s2 t sched.TS_INACTIVE q0 ht hs) fun s3 h3 => (WP.spec_ok _).2 h3
 
+/-! ## The timeout fault of a thread that is not current -/
+
+/-- **The fault IPC of a thread that is not current** (W28): `faults.send_fault_ipc.schedAct` with the sender not the current thread at the resume
+action (`send_ipc.schedActN`); post: `SchedAct`, `b = false` leaves the state, and a sender that was not current at the resume action still
+is not. **[S] `hDonS`** as for `send_fault_ipc.schedAct`, only when the SC is donated. -/
+theorem faults.send_fault_ipc.schedActN {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64}
+    (hxf : XferOKA st ar T Cs Ω H Sg Rp Scs Nt Z U (XG st T Cs Ω H Sg Scs Z P3Ok)) (s : S) (a : A) (t : obj.Tcb)
+    (handler : capability.Cap) (can_donate : Bool) (f : error.Fault)
+    (hG : XG st T Cs Ω H Sg Scs Z P3Ok s) (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hU : UserOK st T Cs Ω H U s)
+    (hc : CanBlock st T Ac s t) (hct : CapTyped H Rp Nt handler) (hRV : RunVcpuInv st T s)
+    (hdon : can_donate = true → L.mem s (scA t) ≠ 0#u64) (hs : SchedAct st s)
+    (hDonS : can_donate = true → ∀ (s1 : S) (e : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64),
+      faults.set_fault st s t f = ok s1 → H e = some .ep → DonHook (st := st) (T := T) (Cs := Cs) (Ω := Ω) (H := H) (Sg := Sg)
+        (Rp := Rp) (Scs := Scs) (Nt := Nt) (Ac := Ac) (Z := Z) ar s1 a t e Q R) :
+    faults.send_fault_ipc st ar s a t handler can_donate f ⦃ r => SchedAct st r.2.1 ∧ (r.1 = false → r.2.1 = s) ∧
+      ((L.actionW s = 0#u64 → L.idleW s ≠ L.curW s → L.curW s ≠ t) →
+        (L.actionW r.2.1 = 0#u64 → L.idleW r.2.1 ≠ L.curW r.2.1 → L.curW r.2.1 ≠ t)) ⦄ := by
+  have ht := hc.mem
+  have q0 := h.1.choose_spec.choose_spec
+  have hT := q0.tcbs
+  unfold faults.send_fault_ipc
+  split
+  all_goals first | exact (WP.spec_ok _).2 ⟨hs, fun _ => rfl, fun hn => hn⟩ | skip
+  rename_i p b x y g gr
+  have hpH := hct.1 p b x y g gr rfl
+  refine WP.spec_bind (spec_eq' (WP.spec_and (WP.spec_and (WP.spec_and
+    (faults.set_fault.blk s t f h ht hU hc) (faults.set_fault.rv s t f hT ht)) (faults.set_fault.sc s t f hT ht))
+    (faults.set_fault.schedAct s t f hT ht q0.curT (q0.nodes _ q0.cur) hs))) ?_
+  rintro s1 ⟨eq1, ⟨⟨⟨h1, hU1, hc1⟩, rv1⟩, sc1⟩, hs1, ea1, ec1, ei1⟩
+  obtain ⟨⟨Q1, R1, q1⟩, hB1, hX1, hS1, hSg1⟩ := h1
+  refine WP.spec_bind (endpoint.send_ipc.schedActN hA hxf s1 a true false b g gr can_donate t p Q1 R1
+    (fun s2 hH' hst e2 => (XG.faultG hG h hU hc) s1 p s2 eq1 hH' hst e2) q1 hB1 hX1 hS1 hSg1 hU1 hc1
+    (fun e => by rw [sc1]; exact hdon e) hpH (hRV.rvSt rv1) hs1
+    (fun hd s3 i r => hDonS hd s1 p Q1 R1 eq1 hpH s3 i r)) ?_
+  rintro ⟨s2, a1⟩ h2
+  refine (WP.spec_ok _).2 ⟨h2.1, (fun e => by cases e), fun hCN => h2.2 rfl (fun h0 hn => ?_)⟩
+  rw [ea1] at h0; rw [ei1, ec1] at hn; rw [ec1]
+  exact hCN h0 hn
+
+/-- **`handle_timeout` of a thread that is not current keeps `PC`** (`SchedAct` and the thread not current at the resume action; the timeout fault does
+not donate, so no `[S]`). -/
+theorem faults.handle_timeout.pc {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64}
+    (hxf : XferOKA st ar T Cs Ω H Sg Rp Scs Nt Z U (XG st T Cs Ω H Sg Scs Z P3Ok)) (s : S) (a : A) (t : obj.Tcb)
+    (f : error.Fault) (hG : XG st T Cs Ω H Sg Scs Z P3Ok s) (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    (hU : UserOK st T Cs Ω H U s) (hc : CanBlock st T Ac s t)
+    (hcap : obj.Tcb.slot t layout.tcb.SLOT_TIMEOUT_HANDLER ⦃ sl => obj.Slot.cap st sl s ⦃ c => CapTyped H Rp Nt c ⦄ ⦄)
+    (hRV : RunVcpuInv st T s) (hP : PC st t s) :
+    faults.handle_timeout st ar s a t f ⦃ r => PC st t r.1 ⦄ := by
+  unfold faults.handle_timeout
+  refine WP.spec_bind hcap fun sl hsl => ?_
+  refine WP.spec_bind hsl fun c hct => ?_
+  refine WP.spec_bind (faults.send_fault_ipc.schedActN hA hxf s a t c false f hG h hU hc hct hRV (fun e => by cases e) hP.1
+    (fun e => by cases e)) ?_
+  rintro ⟨b, s2, a2⟩ hh
+  exact (WP.spec_ok _).2 ⟨hh.1, hh.2.2 hP.2⟩
+
+/-- **The timeout fault of the replied-to thread keeps `PC`** (`RTail.timeout` for `PC`). -/
+theorem RTail.timeoutPC {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (E : XferHyps st T Cs Ω H Sg Rp Scs Nt Z U P3Ok)
+    {s : S} {a : A} {i : U64} {f : error.Fault} (h : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s) (r : RTail st T Ac s i)
+    (hU : UserOK st T Cs Ω H U s)
+    (hcap : obj.Tcb.slot i layout.tcb.SLOT_TIMEOUT_HANDLER ⦃ sl => obj.Slot.cap st sl s ⦃ c => CapTyped H Rp Nt c ⦄ ⦄)
+    (hG : XG st T Cs Ω H Sg Scs Z P3Ok s) (hRV : RunVcpuInv st T s) (hP : PC st i s) :
+    faults.handle_timeout st ar s a i f ⦃ r' => PC st i r'.1 ⦄ :=
+  faults.handle_timeout.pc hA (xferOK_ofA hA E) s a i f hG h.blk hU r.cb hcap hRV hP
+
 /-! ## The scheduling tail of `do_reply_transfer` -/
 
 variable {U : Set U64}
@@ -232,9 +297,8 @@ theorem replyTailProg.pc {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal a
     · exact VT
   · exact VT
 
-/-- **`do_reply_transfer` keeps `SchedAct`, with `hTL` reduced to the timeout fault** (`ipc.do_reply_transfer.schedAct` of S1aActIpcR2 with its
-`[S] hTL` replaced by **[S] `hTO`**: the timeout fault, the only arm of `reply_tail` not proved here, keeps `PC`; the other `[S]`, `hRR`, is
-unchanged). -/
+/-- **`do_reply_transfer` keeps `SchedAct`, `hTL` discharged** (`ipc.do_reply_transfer.schedAct` of S1aActIpcR2 with its `[S] hTL` proved by
+`replyTailProg.pc` and `RTail.timeoutPC`; the other `[S]`, `hRR`, is unchanged). -/
 theorem ipc.do_reply_transfer.schedAct' {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
     (E : XferHyps st T Cs Ω H Sg Rp Scs Nt Z U P3Ok)
     (tmoAny : ∀ (Ac : Set U64) (s : S) (t : U64), BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s → t ∈ T →
@@ -246,16 +310,13 @@ theorem ipc.do_reply_transfer.schedAct' {A : Type _} {ar : machine.Arch A} (hA :
     (hct : ct ∈ T) (hG : XG st T Cs Ω H Sg Scs Z P3Ok s) (hs : SchedAct st s)
     (hRR : ∀ (s1 : S) (a1 : A) (r1 i1 : U64), BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s1 → r1 ∈ Rp → i1 ∈ T →
       L.mem s1 (rTcbA r1) = i1 → L.mem s1 (stA i1) = sched.TS_BLOCKED_ON_REPLY → RunVcpuInv st T s1 →
-      PC st (L.mem s (rTcbA r)) s1 → Pres (PC st (L.mem s (rTcbA r))) Prod.fst (ipc.reply_remove st ar s1 a1 r1 i1))
-    (hTO : ∀ (s1 : S) (a1 : A) (i1 badge : U64), BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s1 → RTail st T Ac s1 i1 →
-      UserOK st T Cs Ω H U s1 → XG st T Cs Ω H Sg Scs Z P3Ok s1 → i1 = L.mem s (rTcbA r) →
-      PC st (L.mem s (rTcbA r)) s1 →
-      faults.handle_timeout st ar s1 a1 i1 (error.Fault.Timeout badge) ⦃ r' => PC st (L.mem s (rTcbA r)) r'.1 ⦄) :
+      PC st (L.mem s (rTcbA r)) s1 → Pres (PC st (L.mem s (rTcbA r))) Prod.fst (ipc.reply_remove st ar s1 a1 r1 i1)) :
     ipc.do_reply_transfer st ar s a ct r grant ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ SchedAct st s' ⦄ :=
   ipc.do_reply_transfer.schedAct hA E tmoAny userOK rvAt s a ct r grant h hr hct hG hs hRR
     (fun s1 a1 i1 ft h1 r1 hU1 hG1 hi1 hP1 => by
       subst hi1
-      exact fun Qp hq => WP.spec_and hq (replyTailProg.pc hA h1 r1 hP1 fun badge => hTO s1 a1 _ badge h1 r1 hU1 hG1 rfl hP1))
+      exact fun Qp hq => WP.spec_and hq (replyTailProg.pc hA h1 r1 hP1
+        fun badge => RTail.timeoutPC hA E h1 r1 hU1 (tmoAny Ac s1 _ h1 r1.mem) hG1 (rvAt Ac s1 hG1 h1) hP1))
 
 end
 
