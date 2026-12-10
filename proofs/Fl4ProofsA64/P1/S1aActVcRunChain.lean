@@ -122,10 +122,16 @@ theorem vcpu.decode_run.chainD (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot :
   have f : WritesIn st s s10 (RunW st H Cs Vc OS s s) := d10.w.mono fun b hb => rnn_runW hUF hct hb
   have dm : DMU st H Cs Vc OS s (L.curW s) 0#u64 s s10 :=
     DMU.ofTc hb0 B.ly.h0 Y B.vr f d10.lv d10.ep (runnable_ne_reply DP.run)
-  have d0 : DMU st H Cs Vc OS s 0#u64 0#u64 s s10 := ⟨dm.w, fun z hp _ hl => by
-    by_cases hz : z = L.curW s
-    · subst hz; exact Or.inl ⟨hct, Or.inl (runnable_ne_inactive DP.run)⟩
-    · exact dm.lv z hz hp hl, dm.idle, dm.isc, dm.vr, dm.sym⟩
+  have d0 : DMU st H Cs Vc OS s 0#u64 0#u64 s s10 :=
+    { w := dm.w
+      lv := fun z hp _ hl => by
+        by_cases hz : z = L.curW s
+        · subst hz; exact Or.inl ⟨hct, Or.inl (runnable_ne_inactive DP.run)⟩
+        · exact dm.lv z hz hp hl
+      idle := dm.idle
+      isc := dm.isc
+      vr := dm.vr
+      sym := dm.sym }
   have hp0 : ∀ k, H 0#u64 = some k → ∃ y ∈ OS, NamesA (capA st s y) 0#u64 k := fun k hk => by
     rw [B.ly.h0] at hk; cases hk
   have hS' := SysL.dfMDU I.del.heap I.del.os I.del.vc (fun b hb => (I.vty.w hb).2.1) hb0 I.del.sca hp0 hp0 B d0
@@ -203,8 +209,13 @@ theorem vcpu.decode_run.chainD (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot :
           (fun h' => absurd h'.symm e) (UScalar.eq_of_val_eq h))]
       exact xt t ht 3672#u64 (Or.inr (by simp))
   have vty : VcTy st H.tcbs Cs H.omega H H.frame H.scs H.scBits Vc Uq s10 := by
-    refine ⟨fun v hv => ?_, fun t ht => ?_, fun t ht => ?_, fun b hb => (I.vty.usr b hb).ksb kb, fun t ht _ => ?_,
-      fun b hb o ho => by rw [kb]; exact I.vty.ks b hb o ho⟩
+    refine
+      { obj := fun v hv => ?_
+        bnd := fun t ht => ?_
+        run := fun t ht => ?_
+        usr := fun b hb => (I.vty.usr b hb).ksb kb
+        buf := fun t ht _ => ?_
+        ks := fun b hb o ho => by rw [kb]; exact I.vty.ks b hb o ho }
     · have o := I.vty.obj v hv
       unfold VcObj at o ⊢
       refine ⟨o.1, ?_, ?_⟩
