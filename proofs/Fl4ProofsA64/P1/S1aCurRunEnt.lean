@@ -13,6 +13,7 @@ P1 (aarch64, A64-P1 Wave-25 slot 2): **the entry side of `CurRun`** — the entr
 * **`SnDecS G X`**: gate ∧ `ni` ∧ `nvm` ∧ `rv` ∧ `X` (what the decode premise is left with), **`SnDecMinX'.ofS`**, and the prefix maps
   **`SnPreG.ofCur`** / **`CaPreG.ofCur`** / **`SnPreR.ofCur`** / **`CaPreR.ofCur`** (given `CurRun s` at the entry start, a premise over `SnDecS`
   gives the one over `SnDecMinX'`, hence over any `Dec` it implies); the entry siblings **`sendC3.entS`**, **`callC3.entS`** (two instances).
+* **Start-state `ni`/`nvm`/`rv`** (`addKeep`, with `S1aRvEnt`'s `addRv`): `SnDecL G X` (label gate and tail only), `SnPreR.ofCurRv` / `CaPreR.ofCurRv`, `sendC3.entS'`, `callC3.entS'`.
 * **`CurRun.user`**: a step that writes only user words `U` keeps `CurRun` (between two kernel entries user code writes only `U`).
 
 **`.entS` is not a weakening of `.entR`; it is a different shape**: `.entR` asks `DecRest'` (the current thread runs, `act = 0`, not queued, ...) at the
@@ -27,6 +28,7 @@ Named premises: [P] `P0.ArchTotal`; [J] `rv` (`RunVcpuInv`) as in `DecRest'`. No
 -/
 import Fl4ProofsA64.P1.S1aEntryR
 import Fl4ProofsA64.P1.S1aCurRun
+import Fl4ProofsA64.P1.S1aRvEnt
 import Fl4ProofsA64.P1.FastTailNvm
 
 open Aeneas Aeneas.Std Result
@@ -139,13 +141,13 @@ theorem CurRun.user {Cs U : Set U64} {s s' : S} {Ac : Set U64}
   obtain ⟨Q1, R1, q⟩ := B.1
   exact h.of_keep (CurKeep.ofUser q hU w)
 
-/-- **The entry prefix keeps `CurRun`** (module docstring; the sibling of `syscall.prefix.addPlace`). -/
-theorem syscall.prefix.addCur (hA : P0.ArchTotal ar) {s : S} (a : A) {Q Q' : S → A → Prop}
+/-- **The entry prefix keeps the `CurRun` words** (`CurKeep s s2` at the decode state; the sibling of `syscall.prefix.addPlace`). -/
+theorem syscall.prefix.addKeep (hA : P0.ArchTotal ar) {s : S} (a : A) {Q Q' : S → A → Prop}
     (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
     (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
-    (hU : UserOK st H.tcbs Cs H.omega H U s) (hC : CurRun st s)
+    (hU : UserOK st H.tcbs Cs H.omega H U s)
     (hmap : ∀ s2 a2, (∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s2) →
-      SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot → UserOK st H.tcbs Cs H.omega H U s2 → CurRun st s2 →
+      SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot → UserOK st H.tcbs Cs H.omega H U s2 → CurKeep st s s2 →
       Q s2 a2 → Q' s2 a2)
     (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
       obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
@@ -177,7 +179,32 @@ theorem syscall.prefix.addCur (hA : P0.ArchTotal ar) {s : S} (a : A) {Q Q' : S �
   have w2' : WritesIn st s1 s2 (PPW st s1) := w2
   have c2 : CurKeep st s1 s2 := CurKeep.ofPP q1 (ks_work_units C.blk).2.1 w2'
   exact ⟨hb, hmap s2 a2 ⟨Ub2, hs2.trans hs1, D2⟩ (Pz1.keepO ok k2) (hU.ksb (k2.trans k1))
-    (hC.of_keep (c1.trans c2)) hq⟩
+    (c1.trans c2) hq⟩
+
+/-- **The entry prefix keeps `CurRun`** (module docstring). -/
+theorem syscall.prefix.addCur (hA : P0.ArchTotal ar) {s : S} (a : A) {Q Q' : S → A → Prop}
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hU : UserOK st H.tcbs Cs H.omega H U s) (hC : CurRun st s)
+    (hmap : ∀ s2 a2, (∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s2) →
+      SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot → UserOK st H.tcbs Cs H.omega H U s2 → CurRun st s2 →
+      Q s2 a2 → Q' s2 a2)
+    (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
+          sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧ Q s2 a2 ⦄ ⦄ ⦄ ⦄) :
+    obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
+          sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧ Q' s2 a2 ⦄ ⦄ ⦄ ⦄ :=
+  syscall.prefix.addKeep hA a D Pz hU (fun s2 a2 d p u k hq => hmap s2 a2 d p u (hC.of_keep k) hq) hpre
+
+theorem CurKeep.ni {s s2 : S} (k : CurKeep st s s2) (h : L.idleW s ≠ L.curW s) : L.idleW s2 ≠ L.curW s2 := by
+  rw [k.1, k.2.1]; exact h
+
+theorem CurKeep.nvm {s s2 : S} (k : CurKeep st s s2) (h : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) :
+    L.mem s2 (stA (L.curW s2)) ≠ sched.TS_RUNNING_VM := by
+  rw [k.1, k.2.2.2.2.1]; exact h
 
 /-! ## `DecRest'` and `SnFlt` from `CurRun` -/
 
@@ -266,6 +293,54 @@ theorem CaPreR.ofCur (hA : P0.ArchTotal ar) {s : S} (a : A) {G X} {Dec : S → U
   syscall.prefix.addCur hA a D Pz hU hC (Q' := CaQR st ar Dec H Cs OS Ac extra slot)
     (fun s2 _ _ _ _ hC2 hq cptr hc => let ⟨x, y, z⟩ := hq cptr hc; ⟨hD s2 cptr (SnDecMinX'.ofS hC2 x), y, z⟩) h
 
+variable (st) in
+/-- **The decode premise left when `ni`, `nvm`, `rv` and `CurRun` are all start-state facts**: the label gate and the tail `X`. -/
+def SnDecL (G : capability.Cap → U64 → Prop) (X : S → capability.Cap → U64 → Prop) (s : S) (cptr : U64) : Prop :=
+  ∀ r1 cap buf info e, cspace.lookup_slot st s (L.curW s) cptr = ok (core.result.Result.Ok r1) →
+      obj.Slot.cap st r1.slot s = ok cap → msg.msg_info st s (L.curW s) = ok info →
+      msg.lookup_ipc_buffer st s false (L.curW s) = ok buf →
+      ipc.lookup_extra_caps st s (L.curW s) buf info = ok (core.result.Result.Ok e) →
+      G cap info.label ∧ X s cap info.label
+
+/-- **`SnDecL` with `CurRun`, `ni`, `nvm`, `rv` at the same state gives `SnDecMinX'`.** -/
+theorem SnDecMinX'.ofL {G X} {s : S} {cptr : U64} (C : CurRun st s) (ni : L.idleW s ≠ L.curW s)
+    (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (rv : RunVcpuInv st H.tcbs s) (h : SnDecL st G X s cptr) :
+    SnDecMinX' st G X H Ac s cptr := by
+  intro r1 cap buf info e er ec ei eb ee
+  obtain ⟨g, x⟩ := h r1 cap buf info e er ec ei eb ee
+  exact ⟨g, DecRest'.ofCur C ni nvm rv, x⟩
+
+/-- **`SnPreR` over the bare label gate `SnDecL`**, given `CurRun`, `ni`, `nvm` and [J] `RunVcpuInv` at the entry's start state
+(`addRv` then `addKeep`). -/
+theorem SnPreR.ofCurRv (hA : P0.ArchTotal ar) {s : S} (a : A) {G X} {Dec : S → U64 → Prop} {blk : Bool}
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (hU : UserOK st H.tcbs Cs H.omega H U s)
+    (hC : CurRun st s) (ni : L.idleW s ≠ L.curW s) (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+    (rv : RunVcpuInv st H.tcbs s) (hD : ∀ s2 c, SnDecMinX' st G X H Ac s2 c → Dec s2 c)
+    (h : SnPreR st ar (fun s c => SnDecL st G X s c) H Cs OS Ac extra slot blk s a) :
+    SnPreR st ar Dec H Cs OS Ac extra slot blk s a :=
+  syscall.prefix.addKeep hA a D Pz hU (Q := fun s2 a2 => RunVcpuInv st H.tcbs s2 ∧
+      SnQR st ar (fun s c => SnDecL st G X s c) H Cs OS Ac extra slot blk s2 a2)
+    (Q' := SnQR st ar Dec H Cs OS Ac extra slot blk)
+    (fun s2 _ _ _ _ k hq cptr hc => let ⟨x, y, z⟩ := hq.2 cptr hc
+      ⟨hD s2 cptr (SnDecMinX'.ofL (hC.of_keep k) (k.ni ni) (k.nvm nvm) hq.1 x), y, z⟩)
+    (syscall.prefix.addRv hA a D Pz hU rv (fun _ _ _ _ _ rv2 hq => ⟨rv2, hq⟩) h)
+
+/-- **`CaPreR` over the bare label gate `SnDecL`** (as `SnPreR.ofCurRv`). -/
+theorem CaPreR.ofCurRv (hA : P0.ArchTotal ar) {s : S} (a : A) {G X} {Dec : S → U64 → Prop}
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (hU : UserOK st H.tcbs Cs H.omega H U s)
+    (hC : CurRun st s) (ni : L.idleW s ≠ L.curW s) (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+    (rv : RunVcpuInv st H.tcbs s) (hD : ∀ s2 c, SnDecMinX' st G X H Ac s2 c → Dec s2 c)
+    (h : CaPreR st ar (fun s c => SnDecL st G X s c) H Cs OS Ac extra slot s a) :
+    CaPreR st ar Dec H Cs OS Ac extra slot s a :=
+  syscall.prefix.addKeep hA a D Pz hU (Q := fun s2 a2 => RunVcpuInv st H.tcbs s2 ∧
+      CaQR st ar (fun s c => SnDecL st G X s c) H Cs OS Ac extra slot s2 a2)
+    (Q' := CaQR st ar Dec H Cs OS Ac extra slot)
+    (fun s2 _ _ _ _ k hq cptr hc => let ⟨x, y, z⟩ := hq.2 cptr hc
+      ⟨hD s2 cptr (SnDecMinX'.ofL (hC.of_keep k) (k.ni ni) (k.nvm nvm) hq.1 x), y, z⟩)
+    (syscall.prefix.addRv hA a D Pz hU rv (fun _ _ _ _ _ rv2 hq => ⟨rv2, hq⟩) h)
+
 /-! ## `.entS`: two instances -/
 
 section entS
@@ -289,6 +364,27 @@ theorem syscall.syscall.callC3.entS (hA : P0.ArchTotal ar) {s : S} (a : A)
     (hU : UserOK st H.tcbs Cs H.omega H U s) :
     syscall.syscall st ar s a fl4_abi.syscall.SysCall false ⦃ _ s' _ => S1aStepEnt st H Cs OS U ia ie s' ⦄ :=
   syscall.syscall.callC3.entR hA a D Pz (CaPreR.ofCur hA a D Pz hU hC (fun _ _ h => h) hpre) hU
+
+set_option maxHeartbeats 2000000 in
+theorem syscall.syscall.sendC3.entS' (hA : P0.ArchTotal ar) {s : S} (a : A)
+    (hnum : (number = fl4_abi.syscall.SysSend ∧ blk = true) ∨ (number = fl4_abi.syscall.SysNBSend ∧ blk = false))
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (hC : CurRun st s)
+    (ni : L.idleW s ≠ L.curW s) (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (rv : RunVcpuInv st H.tcbs s)
+    (hpre : SnPreR st ar (fun s c => SnDecL st SnArmC3 XnoneG s c) H Cs OS Ac extra slot blk s a)
+    (hU : UserOK st H.tcbs Cs H.omega H U s) :
+    syscall.syscall st ar s a number false ⦃ _ s' _ => S1aStepEnt st H Cs OS U ia ie s' ⦄ :=
+  syscall.syscall.sendC3.entR hA a hnum D Pz (SnPreR.ofCurRv hA a D Pz hU hC ni nvm rv (fun _ _ h => h) hpre) hU
+
+set_option maxHeartbeats 2000000 in
+theorem syscall.syscall.callC3.entS' (hA : P0.ArchTotal ar) {s : S} (a : A)
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (hC : CurRun st s)
+    (ni : L.idleW s ≠ L.curW s) (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (rv : RunVcpuInv st H.tcbs s)
+    (hpre : CaPreR st ar (fun s c => SnDecL st SnArmC3 XnoneG s c) H Cs OS Ac extra slot s a)
+    (hU : UserOK st H.tcbs Cs H.omega H U s) :
+    syscall.syscall st ar s a fl4_abi.syscall.SysCall false ⦃ _ s' _ => S1aStepEnt st H Cs OS U ia ie s' ⦄ :=
+  syscall.syscall.callC3.entR hA a D Pz (CaPreR.ofCurRv hA a D Pz hU hC ni nvm rv (fun _ _ h => h) hpre) hU
 
 end entS
 

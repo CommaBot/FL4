@@ -3397,3 +3397,4 @@ import Fl4ProofsA64.P1.S1aSnDecMinK2
 import Fl4ProofsA64.P1.S1aEntryR
 import Fl4ProofsA64.P1.S1aCurRun
 import Fl4ProofsA64.P1.S1aCurRunEnt
+import Fl4ProofsA64.P1.S1aRvEnt
