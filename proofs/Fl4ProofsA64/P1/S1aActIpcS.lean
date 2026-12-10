@@ -253,9 +253,10 @@ theorem endpoint.send_ipc.blockArm.schedAct {A : Type _} (s : S) (a : A) (t e ba
   obtain ⟨kf, -, -, ke⟩ := blkfoot_keep h hEW ht (fun h0 => absurd rfl h0) w5
   have hqe : L.epQ s5 e = L.epQ s e := by simp only [LawfulStore.epQ, (ke e heE).1, (ke e heE).2]
   have hq5 : QueueRel (L.mem s5) T .Ep (L.epQ s5 e) (EQ e) :=
-    ⟨hq.nodup, hq.mem, by rw [hqe]; exact hq.head, by rw [hqe]; exact hq.last, hq.seg.congr fun y hy =>
-      ⟨kf y (hq.mem y hy) (prevOff .Ep) (by simp [prevOff]) (by simp [prevOff]) (fun _ => by simp [prevOff]),
-       kf y (hq.mem y hy) (nextOff .Ep) (by simp [nextOff]) (by simp [nextOff]) (fun _ => by simp [nextOff])⟩⟩
+    { nodup := hq.nodup, mem := hq.mem, head := by rw [hqe]; exact hq.head, last := by rw [hqe]; exact hq.last
+      seg := hq.seg.congr fun y hy =>
+        ⟨kf y (hq.mem y hy) (prevOff .Ep) (by simp [prevOff]) (by simp [prevOff]) (fun _ => by simp [prevOff]),
+         kf y (hq.mem y hy) (nextOff .Ep) (by simp [nextOff]) (by simp [nextOff]) (fun _ => by simp [nextOff])⟩ }
   have hn : t ∉ EQ e := fun hm => hc.nb (hEW.2.2.2.1 e heE t hm).2.2
   refine WP.spec_bind (endpoint.ep_append.schedAct s5 e t obj.EP_SEND (EQ e) h5 hH hE hq5 ht hn hs5)
     fun s6 hs6 => (WP.spec_ok _).2 hs6
