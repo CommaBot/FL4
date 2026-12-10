@@ -306,6 +306,91 @@ local notation "KD" Ub:max s0:max s:max =>
 local notation "CD" Ub:max s:max =>
   S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s
 
+/-- What the entry prefix of a receive leaves at the post-prefix state, `handle_recv`'s two facts included. -/
+def RecvQG {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine.Arch A) (H : Heap)
+    (Cs OS Ac : Set U64) (extra : Aeneas.Std.Array obj.Slot 3#usize) (slot : U64) (blk rep : Bool) (s2 : S) (a2 : A) : Prop :=
+  SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot ∧ CanBlock st H.tcbs Ac s2 (L.curW s2) ∧
+    L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE ∧
+    RunVcpuInv st H.tcbs s2 ∧ L.mem s2 (stA (L.curW s2)) ≠ sched.TS_RUNNING_VM ∧
+    syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 _ => SchedAct st s3 ∧ RunVcpuInv st H.tcbs s3 ⦄
+
+set_option maxHeartbeats 16000000 in
+/-- **The entry prefix of a receive from the start-state facts**, over any per-run arm `Arm`. -/
+theorem syscall.syscall.recv.pre (hA : P0.ArchTotal ar) {s : S} (a : A) {blk rep : Bool}
+    (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hU : UserOK st H.tcbs Cs H.omega H U s) (hC : CurRun st s) (ni : L.idleW s ≠ L.curW s)
+    (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hRV : RunVcpuInv st H.tcbs s) {Arm : S → A → Prop}
+    (harm : ∀ {Ub2 : Set U64} {s2 : S} {a2 : A}, CD Ub2 s2 → SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot →
+      UserOK st H.tcbs Cs H.omega H U s2 → SchedAct st s2 → CanBlock st H.tcbs Ac s2 (L.curW s2) →
+      L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE →
+      RunVcpuInv st H.tcbs s2 → L.mem s2 (stA (L.curW s2)) ≠ sched.TS_RUNNING_VM → Arm s2 a2 →
+      syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 _ => SchedAct st s3 ∧ RunVcpuInv st H.tcbs s3 ⦄)
+    (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
+          sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
+            Arm s2 a2 ⦄ ⦄ ⦄ ⦄) :
+    obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
+          sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
+            (RecvQG st ar H Cs OS Ac extra slot blk rep s2 a2 ∧ SchedAct st s2) ⦄ ⦄ ⦄ ⦄ := by
+  have hs : SchedAct st s := fun _ hn =>
+    have f := hC hn
+    ⟨f.2.1, f.2.2.2.2.1, f.2.2.2.2.2.1⟩
+  have hR := syscall.prefix.addRv hA a D Pz hU hRV
+    (Q' := fun s2 a2 => Arm s2 a2 ∧ RunVcpuInv st H.tcbs s2)
+    (fun _ _ _ _ _ rv q => ⟨q, rv⟩) hpre
+  exact syscall.prefix.addKeep hA a D Pz hU
+    (Q' := fun s2 a2 => RecvQG st ar H Cs OS Ac extra slot blk rep s2 a2 ∧ SchedAct st s2)
+    (fun s2 a2 d Pz2 hU2 k q => by
+      obtain ⟨_, -, D2⟩ := d
+      obtain ⟨hArm, hRV2⟩ := q
+      have C2 := hC.of_keep k
+      have ni2 := k.ni ni
+      have hc := CanBlock.ofCur D2.ch.sys D2.ch.blk C2 ni2
+      have hrun := Runnable.ne_inactive (C2 ni2).2.1
+      have hvm := k.nvm nvm
+      have hs2 := SchedAct.ofCurKeep hs k
+      exact ⟨⟨Pz2, hc, hrun, hRV2, hvm, harm D2 Pz2 hU2 hs2 hc hrun hRV2 hvm hArm⟩, hs2⟩) hR
+
+set_option maxHeartbeats 16000000 in
+/-- **The dispatch of a receive at the post-prefix state.** -/
+theorem syscall.dispatch_syscall.recv.pre (hA : P0.ArchTotal ar) {number : Std.I64} {blk rep : Bool}
+    (hnum : (number = fl4_abi.syscall.SysRecv ∧ blk = true ∧ rep = true) ∨
+      (number = fl4_abi.syscall.SysNBRecv ∧ blk = false ∧ rep = true) ∨
+      (number = fl4_abi.syscall.SysWait ∧ blk = true ∧ rep = false) ∨
+      (number = fl4_abi.syscall.SysNBWait ∧ blk = false ∧ rep = false))
+    {Ub2 : Set U64} {s2 : S} {a2 : A} (hQ : RecvQG st ar H Cs OS Ac extra slot blk rep s2 a2 ∧ SchedAct st s2)
+    (D2 : CD Ub2 s2) :
+    syscall.dispatch_syscall st ar s2 a2 number ⦃ s3 _ => KD Ub2 s2 s3 ∧ RunVcpuInv st H.tcbs s3 ∧ SchedAct st s3 ⦄ := by
+  obtain ⟨⟨Pz2, hc, hrun, hRV2, hvm, hh⟩, -⟩ := hQ
+  unfold syscall.dispatch_syscall
+  step with sched.cur_thread.spec as ⟨t2, e2⟩
+  step with obj.Tcb.reg.spec as ⟨cptr⟩
+  step with obj.Tcb.reg.spec as ⟨reply⟩
+  have k2 : syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 a3 => KD Ub2 s2 s3 ∧ RunVcpuInv st H.tcbs s3 ∧
+      SchedAct st s3 ⦄ :=
+    WP.spec_mono (WP.spec_and (syscall.handle_recv.chainDK hA a2 blk rep D2 Pz2 hc hrun hRV2 hvm) hh) fun r h => by
+      obtain ⟨s3, a3⟩ := r
+      simp only [WP.uncurry'_pair] at h ⊢
+      exact ⟨h.1, h.2.2, h.2.1⟩
+  rcases hnum with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ <;>
+  · simp [fl4_abi.syscall.SysSend, fl4_abi.syscall.SysNBSend, fl4_abi.syscall.SysCall, fl4_abi.syscall.SysRecv,
+      fl4_abi.syscall.SysNBRecv, fl4_abi.syscall.SysWait, fl4_abi.syscall.SysNBWait]
+    exact k2
+
+/-- The four receive syscall numbers are in range. -/
+theorem syscall.recv_range {number : Std.I64} {blk rep : Bool}
+    (hnum : (number = fl4_abi.syscall.SysRecv ∧ blk = true ∧ rep = true) ∨
+      (number = fl4_abi.syscall.SysNBRecv ∧ blk = false ∧ rep = true) ∨
+      (number = fl4_abi.syscall.SysWait ∧ blk = true ∧ rep = false) ∨
+      (number = fl4_abi.syscall.SysNBWait ∧ blk = false ∧ rep = false)) :
+    ¬ number < fl4_abi.syscall.SYSCALL_MIN ∧ ¬ number > fl4_abi.syscall.SYSCALL_MAX := by
+  rcases hnum with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ <;>
+    simp [fl4_abi.syscall.SysRecv, fl4_abi.syscall.SysNBRecv, fl4_abi.syscall.SysWait, fl4_abi.syscall.SysNBWait,
+      fl4_abi.syscall.SYSCALL_MIN, fl4_abi.syscall.SYSCALL_MAX]
+
 set_option maxHeartbeats 16000000 in
 /-- **The receive entry from the start state, over any per-run arm** `Arm`: `harm` says `handle_recv` keeps `SchedAct` and
 `RunVcpuInv` at the post-prefix state. -/
@@ -329,27 +414,7 @@ theorem syscall.syscall.recv.entPA (hA : P0.ArchTotal ar) {s : S} (a : A) {numbe
             Arm s2 a2 ⦄ ⦄ ⦄ ⦄) :
     syscall.syscall st ar s a number false ⦃ _ s' _ =>
       S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H.tcbs s' ⦄ := by
-  have hs : SchedAct st s := fun _ hn =>
-    have f := hC hn
-    ⟨f.2.1, f.2.2.2.2.1, f.2.2.2.2.2.1⟩
-  have hR := syscall.prefix.addRv hA a D Pz hU hRV
-    (Q' := fun s2 a2 => Arm s2 a2 ∧ RunVcpuInv st H.tcbs s2)
-    (fun _ _ _ _ _ rv q => ⟨q, rv⟩) hpre
-  have hP := syscall.prefix.addKeep hA a D Pz hU
-    (Q' := fun s2 a2 => (SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot ∧ CanBlock st H.tcbs Ac s2 (L.curW s2) ∧
-      L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s2 ∧
-      L.mem s2 (stA (L.curW s2)) ≠ sched.TS_RUNNING_VM ∧
-      syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 _ => SchedAct st s3 ∧ RunVcpuInv st H.tcbs s3 ⦄) ∧ SchedAct st s2)
-    (fun s2 a2 d Pz2 hU2 k q => by
-      obtain ⟨_, -, D2⟩ := d
-      obtain ⟨hArm, hRV2⟩ := q
-      have C2 := hC.of_keep k
-      have ni2 := k.ni ni
-      have hc := CanBlock.ofCur D2.ch.sys D2.ch.blk C2 ni2
-      have hrun := Runnable.ne_inactive (C2 ni2).2.1
-      have hvm := k.nvm nvm
-      have hs2 := SchedAct.ofCurKeep hs k
-      exact ⟨⟨Pz2, hc, hrun, hRV2, hvm, harm D2 Pz2 hU2 hs2 hc hrun hRV2 hvm hArm⟩, hs2⟩) hR
+  have hP := syscall.syscall.recv.pre hA a D Pz hU hC ni nvm hRV harm hpre
   have hN := syscall.syscall.recv.entN hA a hnum D Pz
     (WP.spec_mono hP fun _ hn => WP.spec_mono hn fun _ h1 => WP.spec_mono h1 fun _ hf =>
       ⟨hf.1, WP.spec_mono hf.2 fun r hr => by
@@ -360,41 +425,15 @@ theorem syscall.syscall.recv.entPA (hA : P0.ArchTotal ar) {s : S} (a : A) {numbe
           obtain ⟨s3, a3⟩ := r
           simp only [WP.uncurry'_pair] at h ⊢
           exact h.2⟩⟩) hU
-  have hmm : ¬ number < fl4_abi.syscall.SYSCALL_MIN ∧ ¬ number > fl4_abi.syscall.SYSCALL_MAX := by
-    rcases hnum with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ <;>
-      simp [fl4_abi.syscall.SysRecv, fl4_abi.syscall.SysNBRecv, fl4_abi.syscall.SysWait, fl4_abi.syscall.SysNBWait,
-        fl4_abi.syscall.SYSCALL_MIN, fl4_abi.syscall.SYSCALL_MAX]
-  have key : ∀ {Ub2 : Set U64} {s2 : S} {a2 : A}, ((SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot ∧
-      CanBlock st H.tcbs Ac s2 (L.curW s2) ∧ L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE ∧
-      RunVcpuInv st H.tcbs s2 ∧
-      L.mem s2 (stA (L.curW s2)) ≠ sched.TS_RUNNING_VM ∧
-      syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 _ => SchedAct st s3 ∧ RunVcpuInv st H.tcbs s3 ⦄) ∧ SchedAct st s2) →
-      CD Ub2 s2 → syscall.dispatch_syscall st ar s2 a2 number ⦃ s3 _ => KD Ub2 s2 s3 ∧ RunVcpuInv st H.tcbs s3 ∧
-        SchedAct st s3 ⦄ := by
-    intro Ub2 s2 a2 hQ D2
-    obtain ⟨⟨Pz2, hc, hrun, hRV2, hvm, hh⟩, -⟩ := hQ
-    unfold syscall.dispatch_syscall
-    step with sched.cur_thread.spec as ⟨t2, e2⟩
-    step with obj.Tcb.reg.spec as ⟨cptr⟩
-    step with obj.Tcb.reg.spec as ⟨reply⟩
-    have k2 : syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 a3 => KD Ub2 s2 s3 ∧ RunVcpuInv st H.tcbs s3 ∧
-        SchedAct st s3 ⦄ :=
-      WP.spec_mono (WP.spec_and (syscall.handle_recv.chainDK hA a2 blk rep D2 Pz2 hc hrun hRV2 hvm) hh) fun r h => by
-        obtain ⟨s3, a3⟩ := r
-        simp only [WP.uncurry'_pair] at h ⊢
-        exact ⟨h.1, h.2.2, h.2.1⟩
-    rcases hnum with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ <;>
-    · simp [fl4_abi.syscall.SysSend, fl4_abi.syscall.SysNBSend, fl4_abi.syscall.SysCall, fl4_abi.syscall.SysRecv,
-        fl4_abi.syscall.SysNBRecv, fl4_abi.syscall.SysWait, fl4_abi.syscall.SysNBWait]
-      exact k2
+  have hmm := syscall.recv_range hnum
   refine WP.spec_mono (WP.spec_and (WP.spec_and hN
     (syscall.syscall.gen.schedAct hA a hmm D Pz hP
-      (fun hQ hsa D2 => WP.spec_mono (key ⟨hQ, hsa⟩ D2) fun r h => by
+      (fun hQ hsa D2 => WP.spec_mono (syscall.dispatch_syscall.recv.pre hA hnum ⟨hQ, hsa⟩ D2) fun r h => by
         obtain ⟨s3, a3⟩ := r
         simp only [WP.uncurry'_pair] at h ⊢
         exact ⟨⟨h.1, h.2.1⟩, h.2.2⟩)
       (fun D3 hRV3 hsa3 => syscall.finish.schedAct hA _ D3 hRV3 hsa3)))
-    (syscall.syscall.gen.rv hA a hmm D Pz hP (fun hQ D2 => WP.spec_mono (key hQ D2) fun r h => by
+    (syscall.syscall.gen.rv hA a hmm D Pz hP (fun hQ D2 => WP.spec_mono (syscall.dispatch_syscall.recv.pre hA hnum hQ D2) fun r h => by
       obtain ⟨s3, a3⟩ := r
       simp only [WP.uncurry'_pair] at h ⊢
       exact ⟨h.1, h.2.1⟩))) fun r h => by
@@ -427,24 +466,13 @@ theorem syscall.syscall.recv.entP (hA : P0.ArchTotal ar) {s : S} (a : A) {number
     (Arm := fun s2 a2 => (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧ Arm s2 a2)
     (fun D2 Pz2 hU2 hs2 hc hrun hRV2 hvm h => harm D2 Pz2 hU2 hs2 hc hrun h.1 hRV2 hvm h.2) hpre
 
-/-- **The arm-restricted `Recv` / `NBRecv` / `Wait` / `NBWait` entry from the start state** (module docstring). -/
-theorem syscall.syscall.recv.entCN (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64} {blk rep : Bool}
-    (hnum : (number = fl4_abi.syscall.SysRecv ∧ blk = true ∧ rep = true) ∨
-      (number = fl4_abi.syscall.SysNBRecv ∧ blk = false ∧ rep = true) ∨
-      (number = fl4_abi.syscall.SysWait ∧ blk = true ∧ rep = false) ∨
-      (number = fl4_abi.syscall.SysNBWait ∧ blk = false ∧ rep = false))
-    (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
-    (hU : UserOK st H.tcbs Cs H.omega H U s) (hC : CurRun st s) (ni : L.idleW s ≠ L.curW s)
-    (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hRV : RunVcpuInv st H.tcbs s)
-    (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
-      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
-        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
-          sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
-            RecvN st H ar s2 a2 ⦄ ⦄ ⦄ ⦄) :
-    syscall.syscall st ar s a number false ⦃ _ s' _ =>
-      S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H.tcbs s' ⦄ := by
-  refine syscall.syscall.recv.entPA hA a hnum D Pz hU hC ni nvm hRV (Arm := fun s2 a2 => RecvN st H ar s2 a2)
-    (fun {Ub2 s2 a2} D2 Pz2 _ hs2 hc _ hRV2 hvm hRS => ?_) hpre
+set_option maxHeartbeats 16000000 in
+/-- **On the receive arms `RecvN`, `handle_recv` keeps `SchedAct` and [J] `RunVcpuInv`** (`recv.entP`'s `harm` hook). -/
+theorem RecvN.harm (hA : P0.ArchTotal ar) {blk rep : Bool} {Ub2 : Set U64} {s2 : S} {a2 : A} (D2 : CD Ub2 s2)
+    (Pz2 : SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot) (hs2 : SchedAct st s2)
+    (hc : CanBlock st H.tcbs Ac s2 (L.curW s2))
+    (hRV2 : RunVcpuInv st H.tcbs s2) (hvm : L.mem s2 (stA (L.curW s2)) ≠ sched.TS_RUNNING_VM) (hRS : RecvN st H ar s2 a2) :
+    syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 _ => SchedAct st s3 ∧ RunVcpuInv st H.tcbs s3 ⦄ := by
   have hcO : L.curW s2 ∈ OS := by
     have := D2.I.ts _ hc.mem 0#u64 (by simp)
     rwa [slotIdx0] at this
@@ -461,5 +489,24 @@ theorem syscall.syscall.recv.entCN (hA : P0.ArchTotal ar) {s : S} (a : A) {numbe
     obtain ⟨s3, a3⟩ := r
     simp only [WP.uncurry'_pair] at h ⊢
     exact h
+
+/-- **The arm-restricted `Recv` / `NBRecv` / `Wait` / `NBWait` entry from the start state** (module docstring). -/
+theorem syscall.syscall.recv.entCN (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64} {blk rep : Bool}
+    (hnum : (number = fl4_abi.syscall.SysRecv ∧ blk = true ∧ rep = true) ∨
+      (number = fl4_abi.syscall.SysNBRecv ∧ blk = false ∧ rep = true) ∨
+      (number = fl4_abi.syscall.SysWait ∧ blk = true ∧ rep = false) ∨
+      (number = fl4_abi.syscall.SysNBWait ∧ blk = false ∧ rep = false))
+    (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hU : UserOK st H.tcbs Cs H.omega H U s) (hC : CurRun st s) (ni : L.idleW s ≠ L.curW s)
+    (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hRV : RunVcpuInv st H.tcbs s)
+    (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
+          sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
+            RecvN st H ar s2 a2 ⦄ ⦄ ⦄ ⦄) :
+    syscall.syscall st ar s a number false ⦃ _ s' _ =>
+      S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H.tcbs s' ⦄ := by
+  exact syscall.syscall.recv.entPA hA a hnum D Pz hU hC ni nvm hRV (Arm := fun s2 a2 => RecvN st H ar s2 a2)
+    (fun D2 Pz2 _ hs2 hc _ hRV2 hvm hRS => RecvN.harm hA D2 Pz2 hs2 hc hRV2 hvm hRS) hpre
 
 end Fl4ProofsA64.P1.W7.R.ST
