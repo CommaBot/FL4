@@ -8,7 +8,7 @@ P3 (aarch64, Wave 34 slot 4): **the witness's Retype through the whole `syscall`
 
 At the Retype state `S = witSu …`, `syscall … SysSend` is `finish` after the decode and `set_thread_state`, and ends in a state `y` where
 the root thread is current and `TS_RUNNING` with flags word `0` (no `TRAP_SYSCALLS`), **root slot `1000` holds the new Endpoint cap on `UTb` with the endpoint idle** (`FreshEp`),
-and looking up cptr `1000` from the root thread finds that slot.
+and looking up cptr `1000` from the root thread finds that slot (also: the root TCB's CNode cap, and the state-block address and core unchanged).
 The success path (the decode returns `Ok`). This is the state a second syscall on the new endpoint starts from; that second syscall is not covered here.
 
 **[S] `hsa`**: the `Untyped` decode keeps any property that holds at its start, holds after its restart (`set_thread_state … Restart`), and is kept by writes avoiding the words `SchedAct` reads (`UtSaW`).
@@ -49,7 +49,9 @@ theorem ut_exit (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U
       bL.curW y = bwv RTb ∧ bL.mem y (stA (bwv RTb)) = sched.TS_RUNNING ∧
       bL.mem y (core.num.U64.wrapping_add (bwv RTb) 3456#u64) = 0#u64 ∧
       FreshEp bst (bwv (RRb + 32 * 1000)) (bwv UTb) y ∧
-      cspace.lookup_slot bst y (bwv RTb) 1000#u64 = ok (.Ok { slot := bwv (RRb + 32 * 1000), bits_left := 0#u64 }) := by
+      cspace.lookup_slot bst y (bwv RTb) 1000#u64 = ok (.Ok { slot := bwv (RRb + 32 * 1000), bits_left := 0#u64 }) ∧
+      capA bst y (slotIdx (bwv RTb) 0#u64) = .CNode (bwv RRb) 13#u64 51#u64 0#u64 ∧
+      bL.ksb y = bL.ksb (witSu r wNow mt sl uw) ∧ bL.cpu y = bL.cpu (witSu r wNow mt sl uw) := by
   set s : BS := witSu r wNow mt sl uw with hs
   obtain ⟨a1, hb, -⟩ := wit_budget_id (c0 := WitMsg.retype) (r := r) (mt := mt) (sl := sl) (uw := uw) O hsl hr a ha
   -- the decode, its creation record and the chain at its end
@@ -215,7 +217,6 @@ theorem ut_exit (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U
   have nmax : maxA (bwv SCb) ≠ stA RT := fun e => by
     rw [stA_eq] at e
     exact out_ne_field (q0.omega _ inmax) hcT ht (by simp) (congrArg UScalar.val e.symm)
-  -- the decode keeps the core's current thread and action, and leaves the root thread running or restarted
   have keepAll := hsa a1 (fun z => bL.ksb z = bL.ksb s ∧ bL.cpu z = bL.cpu s ∧ bL.curW z = RT ∧
       bL.actionW z = 0#u64 ∧ (bL.mem z (stA RT) = sched.TS_RUNNING ∨ bL.mem z (stA RT) = sched.TS_RESTART))
     ⟨rfl, rfl, cur, act0, Or.inl st0⟩ (fun s2 e => by
@@ -298,7 +299,6 @@ theorem ut_exit (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U
     exact run
   have hct : RT ∈ H'.tcbs := by rw [E.rt.tcbs_en (Or.inl two) rfl]; exact hcT
   have fr := E.freshEp two hj
-  -- `handle_invocation`: the decode, then the root thread running again
   have hand : ∃ X, syscall.handle_invocation bst AR1 s a1 false true false false 53#u64 =
         ok (.Ok (), X, a2) ∧ WritesIn bst q X (fun b => b = stA RT) ∧ bL.mem X (stA RT) = sched.TS_RUNNING ∧
       (∃ Ub3 Ac3, S1aChainD bst AR1 H' (bootCs 1) (s1aRtSlots OS1 false nt us aligned win) ∅ w1Ub Ub3
@@ -420,7 +420,6 @@ theorem ut_exit (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U
       (fun b al inside => by
         have o := E.epOff two hj b al inside
         exact ⟨o.1.ksb wX.1, o.2⟩) hfin
-  -- the root TCB's CNode cap survives, so slot `1000` is found at `y`
   have rtMem : slotIdx (bwv RTb) 0#u64 ∈ w1OS KB IB 1 := Or.inl (Or.inr ⟨0#u64, by simp, rfl⟩)
   have root0 : capA bst s (slotIdx RT 0#u64) = .CNode (bwv RRb) 13#u64 51#u64 0#u64 := by
     rw [hs, ut_osKeep rtMem, cap_rt lay1 (i := 0#u64) (by simp)]
@@ -436,7 +435,8 @@ theorem ut_exit (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U
   have rootY : capA bst y (slotIdx RT 0#u64) = .CNode (bwv RRb) 13#u64 51#u64 0#u64 :=
     (keepY.1.capA atQ.1).trans ((keepX.capA atQ.1).trans (atQ.2.trans root0))
   have look := ut_lookupAny y rootY (cptr := 1000#u64) (by simp) (slot := bwv (RRb + 32 * 1000)) (by rw [v1000]; simp)
-  refine ⟨a1, a2, a', X, y, hb, dsp, hfin, esys, (FX.curM wY).trans curX, ?_, ?_, ?_, look⟩
+  refine ⟨a1, a2, a', X, y, hb, dsp, hfin, esys, (FX.curM wY).trans curX, ?_, ?_, ?_, look, rootY,
+    wY.1.trans (wX.1.trans kq), wY.2.1.trans (wX.2.1.trans cq)⟩
   · rw [stA_eq]
     exact (FX.tcbM wY hct (K := 3328#u64) (by simp) (by simp)).trans (by rw [← stA_eq]; exact stX)
   · exact (FX.tcbM wY hct (K := 3456#u64) (by simp) (by simp)).trans
