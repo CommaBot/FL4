@@ -6,7 +6,8 @@ A64 P1's creation invariants do not fix a new TCB's VCPU word (offset 3664 is am
 run with `ZTc` (P1: the uncreated part is zero, the debug head is 0, an old TCB or an earlier new one) strengthened by
 "every window's VCPU word is zero": `ut_createTcbA`'s write set misses all of them.
 
-`utRetype_vcpu0A`: after a non-reset Retype of TCBs, `mem (bj l + 3664) = 0` for every new TCB. It is a second
+`utRetype_vcpu0A`: after a non-reset Retype of TCBs, `TcbInit0` holds of every new TCB (Wave 36: before, only `mem (bj l + 3664) = 0`): the VCPU word `+3664`, the RUN_VCPU word `+3672` and the cap-slot words `< 224` are zero
+(`TcbZK`; `ut_createTcb_wordA`: `create_object` of a TCB writes none of these offsets). It is a second
 postcondition of the same program `untyped.retype`, to be paired with A64 P1's `UtEnd` at the decode.
 
 Case hypotheses: those of P1's `untyped.retype.mdbSTVU`, with the objects' 4 KiB alignment and nonzero base (the
@@ -32,6 +33,49 @@ theorem ut_inWinA (b j n k : Nat) (h : j < n) (hk : k < 4096) :
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
 
+/-- The offsets of a new TCB that `create_object` leaves zero: `BOUND_VCPU` (3664), `RUN_VCPU` (3672), and the eight words of the cap slots (`< 224`). -/
+def TcbZK (K : U64) : Prop := K.val = 3664 ∨ K.val = 3672 ∨ (K.val < 224 ∧ K.val % 8 = 0)
+
+theorem TcbZK.facts {K : U64} (h : TcbZK K) : K.val < 4096 ∧ K.val % 8 = 0 := by
+  unfold TcbZK at h; omega
+
+/-- **A new TCB's zero words** (`BOUND_VCPU`, `RUN_VCPU`, the cap-slot words). -/
+def TcbInit0 (st : machine.Store S) [L : LawfulStore st] (s : S) (t : U64) : Prop := ∀ K : U64, TcbZK K → L.mem s (wa t K) = 0#u64
+
+/-- **`create_object` of a TCB keeps a word at an offset it does not initialise**: `ut_createTcb_vcpuA` for any such offset `K`. -/
+theorem ut_createTcb_wordA {s s' : S} {t nb hd : U64} (ht : TcbAddr t)
+    (hw : WritesIn st s s' (fun b => utTcbInitA t b ∨ b = wa nb 88#u64 ∨ (hd ≠ 0#u64 ∧ b = wa hd 3584#u64)))
+    (hN : utOffTcbA t (wa nb 88#u64)) (hH : hd ≠ 0#u64 → utOffTcbA t (wa hd 3584#u64))
+    {K : U64} (hK : K.val < 4096) (hK8 : K.val % 8 = 0) (hn1 : ¬ (256 ≤ K.val ∧ K.val < 256 + 8 * 37))
+    (hn2 : K.val ≠ 3432) (hn3 : ¬ (3600 ≤ K.val ∧ K.val < 3664)) (hn4 : K.val ≠ 3576) (hn5 : K.val ≠ 3584)
+    (h0 : L.mem s (wa t K) = 0#u64) : L.mem s' (wa t K) = 0#u64 := by
+  have hv : (wa t K).val = t.val + K.val := ut_tcbWordA ht hK
+  have hal : Aligned (wa t K) := by
+    have := ht.align
+    show _ % 8 = 0
+    rw [hv]; omega
+  have inT : ¬ utOffTcbA t (wa t K) := fun h => by unfold utOffTcbA at h; omega
+  rw [hw.mem_eq hal ?_]
+  · exact h0
+  rintro (hi | e | ⟨hz, e⟩)
+  · have ne : ∀ c : U64, c.val < 4096 → c.val ≠ K.val → wa t K ≠ wa t c := fun c hc hne e => by
+      have := congrArg UScalar.val e
+      rw [hv, ut_tcbWordA ht hc] at this
+      omega
+    rcases hi with ⟨j, hj, e⟩ | e | ⟨w, hw8, e⟩ | e | e
+    · have := congrArg UScalar.val e
+      rw [hv, Endp.regA_val ht hj] at this
+      omega
+    · exact ne _ (by simp) (by simp; omega) e
+    · have hk : (⟨BitVec.ofNat 64 (3600 + 8 * w.val)⟩ : U64).val = 3600 + 8 * w.val := by
+        show (BitVec.ofNat 64 (3600 + 8 * w.val)).toNat = _
+        rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+      exact ne _ (by rw [hk]; omega) (by rw [hk]; omega) e
+    · exact ne _ (by simp) (by simp; omega) e
+    · exact ne _ (by simp) (by simp; omega) e
+  · exact inT (by rw [e]; exact hN)
+  · exact inT (by rw [e]; exact hH hz)
+
 theorem utRetype_vcpu0A {OS : Set U64} {H : Heap} {Sg : Set U64} (hA : P0.ArchTotal ar) (hH : HeapOK H)
     (hO : OSOK H.tcbs H.omega Sg OS) {s : S} (hS : MdbST st OS s) (hR : UtRev st OS s)
     (hV : ValidUntypedA st H OS s) (hUZ : UtZeroA st OS s) (a : A) {src p sb fi : U64} (hsrc : src ∈ OS)
@@ -49,7 +93,7 @@ theorem utRetype_vcpu0A {OS : Set U64} {H : Heap} {Sg : Set U64} (hA : P0.ArchTo
     (hinj : ∀ j l, j < len.val → l < len.val → djA dcn off j = djA dcn off l → j = l)
     (hcan : ∀ j, j < len.val → CapRt.Canonical (bjA base (zA nt.val us) j)) (hus : us.val < 64) :
     untyped.retype st ar s a src false base nt us dcn off len false ⦃ r => r.1 = .Ok () ∧
-      ∀ l, l < len.val → L.mem r.2.1 (wa (bjA base (zA nt.val us) l) 3664#u64) = 0#u64 ⦄ := by
+      ∀ l, l < len.val → TcbInit0 st r.2.1 (bjA base (zA nt.val us) l) ⦄ := by
   have hz12 : (zA nt.val us).val = 12 := by rw [hn1]; exact zA_1 us
   have hX : 2 ^ (zA nt.val us).val = 4096 := by rw [hz12]; norm_num
   obtain ⟨G, par, hM, -, -, -, -, -, hU⟩ := id hS
@@ -68,18 +112,21 @@ theorem utRetype_vcpu0A {OS : Set U64} {H : Heap} {Sg : Set U64} (hA : P0.ArchTo
     obtain ⟨hv, hle⟩ := hbj l hl
     refine ⟨by omega, ?_, by omega⟩
     rw [hv]; omega
-  have hvc : ∀ l, l < len.val → (wa (bjA base (zA nt.val us) l) 3664#u64).val = base.val + l * 4096 + 3664 := by
-    intro l hl
-    rw [ut_tcbWordA (htcb l hl) (by simp), (hbj l hl).1]; simp
-  have hvcA : ∀ l, l < len.val → Aligned (wa (bjA base (zA nt.val us) l) 3664#u64) := by
-    intro l hl
+  have hvc : ∀ l, l < len.val → ∀ K : U64, K.val < 4096 →
+      (wa (bjA base (zA nt.val us) l) K).val = base.val + l * 4096 + K.val := by
+    intro l hl K hK
+    rw [ut_tcbWordA (htcb l hl) hK, (hbj l hl).1]
+  have hvcA : ∀ l, l < len.val → ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
+      Aligned (wa (bjA base (zA nt.val us) l) K) := by
+    intro l hl K hK hK8
     show _ % 8 = 0
-    rw [hvc l hl]; omega
-  have hvcC : ∀ l, l < len.val → ¬ W7.CapW H.tcbs H.omega Sg (wa (bjA base (zA nt.val us) l) 3664#u64) := by
-    intro l hl
+    rw [hvc l hl K hK]; omega
+  have hvcC : ∀ l, l < len.val → ∀ K : U64, K.val < 4096 →
+      ¬ W7.CapW H.tcbs H.omega Sg (wa (bjA base (zA nt.val us) l) K) := by
+    intro l hl K hK
     have := (hbj l hl).2
-    exact in_free_not_capw hH hV hsrc hcs (by rw [hvc l hl]; omega) (by rw [hvc l hl]; omega)
-  let V : S → Prop := fun s' => ∀ l, l < len.val → L.mem s' (wa (bjA base (zA nt.val us) l) 3664#u64) = 0#u64
+    exact in_free_not_capw hH hV hsrc hcs (by rw [hvc l hl K hK]; omega) (by rw [hvc l hl K hK]; omega)
+  let V : S → Prop := fun s' => ∀ l, l < len.val → TcbInit0 st s' (bjA base (zA nt.val us) l)
   let Zq : S → Nat → Prop := fun s' j => ZTc st H s base (zA nt.val us) len.val s' j ∧ V s'
   have hAw' : base.val + len.val * 2 ^ (zA nt.val us).val ≤ p.val + 2 ^ sb.val := by rw [hX]; exact hAw
   have step : ∀ (s' : S) (a' : A) (j : Nat), j < len.val → Zq s' j →
@@ -129,7 +176,7 @@ theorem utRetype_vcpu0A {OS : Set U64} {H : Heap} {Sg : Set U64} (hA : P0.ArchTo
     have head : L.mem s' (nwA st s) ≠ 0#u64 →
         Aligned (wa (L.mem s' (nwA st s)) 3584#u64) ∧
           utOffTcbA (bjA base (zA nt.val us) j) (wa (L.mem s' (nwA st s)) 3584#u64) ∧
-          ∀ l, l < len.val → wa (bjA base (zA nt.val us) l) 3664#u64 ≠ wa (L.mem s' (nwA st s)) 3584#u64 := by
+          ∀ l, l < len.val → ∀ K : U64, K.val < 4096 → K.val ≠ 3584 → wa (bjA base (zA nt.val us) l) K ≠ wa (L.mem s' (nwA st s)) 3584#u64 := by
       intro h0
       rcases hhd with e | e | ⟨j', hj', e⟩
       · exact absurd e h0
@@ -145,19 +192,19 @@ theorem utRetype_vcpu0A {OS : Set U64} {H : Heap} {Sg : Set U64} (hA : P0.ArchTo
         simp only [HKind.bits] at g
         have off : (wa h 3584#u64).val < p.val + fi.val ∨ p.val + 2 ^ sb.val ≤ (wa h 3584#u64).val := by
           rw [e3]; rcases g with g | g <;> omega
-        refine ⟨by show _ % 8 = 0; rw [e3]; omega, offW _ off, fun l hl heq => ?_⟩
+        refine ⟨by show _ % 8 = 0; rw [e3]; omega, offW _ off, fun l hl K hK hK84 heq => ?_⟩
         have := congrArg UScalar.val heq
         have := (hbj l hl).2
-        rw [hvc l hl] at *
+        rw [hvc l hl K hK] at *
         omega
       · obtain ⟨hv', hle'⟩ := hbj j' (by omega)
         have e3 : (wa (bjA base (zA nt.val us) j') 3584#u64).val = base.val + j' * 4096 + 3584 := by
           rw [ut_tcbWordA (htcb j' (by omega)) (by simp), hv']; simp
         have hjj : (j' + 1) * 4096 ≤ j * 4096 := Nat.mul_le_mul_right _ hj'
         rw [e]
-        refine ⟨by show _ % 8 = 0; rw [e3]; omega, by unfold utOffTcbA; rw [e3, hv]; omega, fun l hl heq => ?_⟩
+        refine ⟨by show _ % 8 = 0; rw [e3]; omega, by unfold utOffTcbA; rw [e3, hv]; omega, fun l hl K hK hK84 heq => ?_⟩
         have := congrArg UScalar.val heq
-        rw [hvc l hl, e3] at this
+        rw [hvc l hl K hK, e3] at this
         omega
     have M := ut_createTcbA (st := st) ar s' a' nt (bjA base (zA nt.val us) j) us nb false hn1 ht haff hnb
       (by rw [h88]; exact hnA) (by rw [h88]; exact offW _ hnF)
@@ -166,42 +213,48 @@ theorem utRetype_vcpu0A {OS : Set U64} {H : Heap} {Sg : Set U64} (hA : P0.ArchTo
     refine WP.spec_mono (spec_andA P1s M) ?_
     rintro r ⟨⟨hc, hk', hZ'⟩, -, -, hw, -, -⟩
     refine ⟨hc, hk', hZ', fun l hl => ?_⟩
+    intro K hKz
+    have hKf := hKz.facts
     rw [h88] at hw
     by_cases hlj : l = j
     · subst hlj
-      exact ut_createTcb_vcpuA (nb := nb) (hd := L.mem s' (nwA st s)) ht (by rw [h88]; exact hw)
-        (by rw [h88]; exact offW _ hnF) (fun h0 => (head h0).2.1) (hVs l hl)
-    · rw [hw.mem_eq (hvcA l hl) ?_]
-      · exact hVs l hl
+      exact ut_createTcb_wordA (nb := nb) (hd := L.mem s' (nwA st s)) ht (by rw [h88]; exact hw)
+        (by rw [h88]; exact offW _ hnF) (fun h0 => (head h0).2.1) hKf.1 hKf.2 (by unfold TcbZK at hKz; omega)
+        (by unfold TcbZK at hKz; omega) (by unfold TcbZK at hKz; omega) (by unfold TcbZK at hKz; omega)
+        (by unfold TcbZK at hKz; omega) (hVs l hl K hKz)
+    · rw [hw.mem_eq (hvcA l hl K hKf.1 hKf.2) ?_]
+      · exact hVs l hl K hKz
       have := (hbj l hl).2
       rintro (hi | e | ⟨h0, e⟩)
       · apply utTcbInit_inA ht hi
         unfold utOffTcbA
-        rw [hvc l hl, hv]
+        rw [hvc l hl K hKf.1, hv]
         rcases Nat.lt_or_ge l j with g | g
         · have : (l + 1) * 4096 ≤ j * 4096 := Nat.mul_le_mul_right _ g
           omega
         · have : (j + 1) * 4096 ≤ l * 4096 := Nat.mul_le_mul_right _ (by omega)
           omega
       · have e' := congrArg UScalar.val e
-        rw [hvc l hl] at e'
+        rw [hvc l hl K hKf.1] at e'
         rcases hnF with g | g <;> omega
-      · exact (head h0).2.2 l hl e
+      · exact (head h0).2.2 l hl K hKf.1 (by unfold TcbZK at hKz; omega) e
   have kW : ∀ (s1 s2 : S) (j : Nat), Zq s1 j → WritesIn st s1 s2 (W7.CapW H.tcbs H.omega Sg) → Zq s2 j := by
     intro s1 s2 j ⟨hZ, hVs⟩ w
-    refine ⟨ZTc.capw hH hO hV hsrc hcs hA0 hAw' hnA hnC hZ w, fun l hl => ?_⟩
-    rw [w.mem_eq (hvcA l hl) (hvcC l hl)]
-    exact hVs l hl
+    refine ⟨ZTc.capw hH hO hV hsrc hcs hA0 hAw' hnA hnC hZ w, fun l hl K hKz => ?_⟩
+    rw [w.mem_eq (hvcA l hl K hKz.facts.1 hKz.facts.2) (hvcC l hl K hKz.facts.1)]
+    exact hVs l hl K hKz
   have k0 : ∀ s1 : S, WritesIn st s s1 (fun b => b = src ∨ b = wa src 8#u64) → Zq s1 0 := by
     intro s1 w
-    refine ⟨ZTc.start hH hO hV hsrc hcs hA0 hAw' hnA hnC hUZ hhd0 w, fun l hl => ?_⟩
+    refine ⟨ZTc.start hH hO hV hsrc hcs hA0 hAw' hnA hnC hUZ hhd0 w, fun l hl K hKz => ?_⟩
     have hW : WritesIn st s s1 (W7.CapW H.tcbs H.omega Sg) := w.mono fun b hb => by
       rcases hb with e | e
       · subst e; exact hO.cw0 hsrc
       · subst e; exact hO.cw hsrc (by simp) (by simp)
     have := (hbj l hl).2
-    rw [hW.mem_eq (hvcA l hl) (hvcC l hl)]
-    exact hUZ src hsrc p sb fi hcs _ (hvcA l hl) (by rw [hvc l hl]; omega) (by rw [hvc l hl]; omega)
+    have hKf := hKz.facts
+    rw [hW.mem_eq (hvcA l hl K hKz.facts.1 hKz.facts.2) (hvcC l hl K hKz.facts.1)]
+    exact hUZ src hsrc p sb fi hcs _ (hvcA l hl K hKz.facts.1 hKz.facts.2) (by rw [hvc l hl K hKz.facts.1]; omega)
+      (by rw [hvc l hl K hKz.facts.1]; omega)
   refine WP.spec_mono (untyped.retype.mdbSTVZ ar hO (H' := H) hS hR hV a hsrc hcs nt us dcn off len base false rfl
     (by omega) (by omega) hfi hA0 hAw' (fun _ _ h => Or.inl h) (Zq := Zq) step kW k0 hdO hdn hdc hinj hcan hus) ?_
   rintro r ⟨h1, -, -, -, -, hVf⟩
