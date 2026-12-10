@@ -8,7 +8,7 @@ A step's closed theorem has the shape `RunCtx … s ∧ Pre_k s ∧ (message wor
 No literal witness state occurs: every field is an equation on words of the state `s` (`L.mem`, `capA`, the ring accessors), so it travels along a write frame by the usual `WritesIn`/`Outside` arguments.
 
 * **`RunCtx st T c sc cn s`**: `c` is the *current thread* (the root thread at the first steps, another thread after a `Yield`), `sc` its SchedContext, `cn` the root of its CSpace (a CNode cap of 13 radix bits behind a 51-bit zero guard in its slot 0).
-  Placement: `c ∈ T` and `TcbAddr c`. Words: `curW = c`, `c` not idle, `STATE = TS_RUNNING`, `FLAGS = 0`, yield word `0`, `SC` field `= sc`, `IN_QUEUES = 0`; slot 0 `= .CNode cn 13 51 0`; the IPC buffer word `ib` and slot 2 (`.Frame ib Small 3 …`);
+  Placement: `c ∈ T` and `TcbAddr c`. Words: `curW = c`, `c` not idle, `STATE = TS_RUNNING`, `FLAGS = 0`, yield word `0`, `SC` field `= sc`, `IN_QUEUES = 0`; slot 0 `= .CNode cn 13 51 0`; the TCB's IPC-buffer word (a user VA `iv`, page-aligned: `iv &&& 4095 = 0`, no parameter) and slot 2 (`.Frame ib Small 3 …`, `ib` the frame's base: `lookup_ipc_buffer` is `ib` then);
   the core's node (`NodePlaced`, `CUR_SC = sc`, `CUR_THREAD`'s `SCHED_ACTION = 0`, `REPROGRAM = TIMER_MIN = RELEASE_HEAD = 0`).
   **It names no ready-queue content and no SchedContext ring**: the queues and the chain's invariants stay in the chain (`S1aChainD`, `SchedQueuesInv … Q R`, with the explicit `Q` a parameter *there*), a step that needs another thread's words (e.g. `t` in `Q cpu 255` for a `Yield`) carries them in its own `Pre_k`.
 * `RunCtx` names **no saved register** (a `Yield`'s new thread has `NEXT_IP := FAULT_IP`; a user step rewrites registers): the prefix's `FAULT_IP` write and a user step are carried by `RunCtx.wrFip` / `RunCtx.userRegs` (S1aRunStab).
@@ -39,8 +39,7 @@ structure RunCtx (st : machine.Store S) [L : LawfulStore st] (T : Set U64) (c sc
   scw : L.mem s (scA c) = sc
   inq : L.mem s (inqA c) = 0#u64
   cnode : capA st s (slotIdx c 0#u64) = .CNode cn 13#u64 51#u64 0#u64
-  ibw : L.mem s (core.num.U64.wrapping_add c 3512#u64) = ib
-  ibal : ib &&& 4095#u64 = 0#u64
+  ibv : ∃ iv : U64, L.mem s (core.num.U64.wrapping_add c 3512#u64) = iv ∧ iv &&& 4095#u64 = 0#u64
   ibcap : capA st s (slotIdx c 2#u64) = .Frame ib .Small 3#u64 false false false 0#u64 0#u64
   placed : NodePlaced st T s (L.cpu s)
   csc : L.cscW s = sc
