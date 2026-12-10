@@ -3496,3 +3496,4 @@ import Fl4ProofsA64.P1.S1aActVmWit
 import Fl4ProofsA64.P1.S1aActRecvW31
 import Fl4ProofsA64.P1.S1aActVckRv
 import Fl4ProofsA64.P1.S1aActVcRun
+import Fl4ProofsA64.P1.S1aActVcRunChain

@@ -38,7 +38,7 @@ theorem vcpu.decode_run.act (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot : U6
     (hs : SchedAct st s) (hRV : RunVcpuInv st H.tcbs s) :
     vcpu.decode_run st ar s a vc len call buf ⦃ _ s' _ => SchedAct st s' ∧ RunVcpuInv st H.tcbs s' ⦄ := by
   refine vcpu.decode_run.pcr hA I D P hcap a len call buf (Φ := fun _ s' => SchedAct st s' ∧ RunVcpuInv st H.tcbs s')
-    (fun _ => ⟨hs, hRV⟩) fun x0 x a0 a1 a' h0 w0 c d => ?_
+    (fun _ => ⟨hs, hRV⟩) fun x0 x a0 a1 a' h0 w0 _ c d => ?_
   have hb0 := D.bxi.blk
   have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
   have hvc : vc ∈ Vc := I.vcc slot P.src vc (by rw [capA_eq] at hcap; exact okinj hcap)
