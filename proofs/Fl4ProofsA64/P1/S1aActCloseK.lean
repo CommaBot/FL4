@@ -1,5 +1,6 @@
 import Fl4ProofsA64.P1.S1aActClose
 import Fl4ProofsA64.P1.S1aActExitNS
+import Fl4ProofsA64.P1.S1aActEntVg
 import Fl4ProofsA64.P1.S1aEntryW30S5Ent
 
 /-!
@@ -62,6 +63,12 @@ inductive S1aStepAny {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A
         L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄)
       (e : syscall.handle_vcpu_fault st ar s a hsr = ok (s', a')) :
       S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie K Ty extra slot s s'
+  | vgicMaint {s s' : S} {a a' : A} {eisr : U64}
+      (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
+        SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ∧
+        L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄)
+      (e : syscall.handle_vgic_maintenance_entry st ar s a eisr = ok (s', a')) :
+      S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie K Ty extra slot s s'
 
 /-- **From an entry state, one entry ends in an exit state** (module docstring). -/
 theorem S1aStepAny.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s s' : S}
@@ -83,6 +90,9 @@ theorem S1aStepAny.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slo
     simpa only [WP.uncurry'_pair] using h
   | vcpuFault hpre e =>
     have h := spec_of_eq (syscall.handle_vcpu_fault.exit hA _ _ E hpre) e
+    simpa only [WP.uncurry'_pair] using h
+  | vgicMaint hpre e =>
+    have h := spec_of_eq (syscall.handle_vgic_maintenance_entry.exit hA _ _ E hpre) e
     simpa only [WP.uncurry'_pair] using h
 
 /-- **A run: entries separated by user steps** (module docstring). -/
