@@ -1,0 +1,189 @@
+import Fl4ProofsA64.P3.S1aRunCtx
+import Fl4ProofsA64.P3.EpRelA
+
+/-!
+P3 (aarch64, W36 slot 4): **`RunCtx` is stable under every write that avoids its footprint** (`RunCtx.of_writes`), and the two writes every step makes between entries: **`RunCtx.wrFip`** (the entry prefix's `FAULT_IP` write of the current thread)
+and **`RunCtx.userRegs`** (a user step: any thread's saved registers `r < 37` change).
+
+`RcFoot st c s b`: the words `RunCtx` reads: the current thread's `STATE`, `FLAGS`, yield, `SC`, `IN_QUEUES` and IPC-buffer words, its slot 0 and slot 2 (both words of each cap), and the seven node words (`CUR_THREAD`, `IDLE_THREAD`,
+`SCHED_ACTION`, `CUR_SC`, `REPROGRAM`, `TIMER_MIN`, `RELEASE_HEAD`). `RunCtx.of_writes`: a `WritesIn st s s' A` that never writes an `RcFoot` word keeps `RunCtx`.
+**`RunCtx` mentions no saved register**, so `wrFip` and `userRegs` hold with no further premise but the TCB placement (`TcbPlaced T`, distinct TCBs are `2 ^ 12` apart).
+Premises: none (hypotheses only). No [S]/[J]/[W]/[V?].
+-/
+
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST
+
+section
+
+variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
+
+local notation "wa" => core.num.U64.wrapping_add
+
+/-- **The words `RunCtx` reads** (module docstring). -/
+def RcFoot (st : machine.Store S) [L : LawfulStore st] (c : U64) (s : S) (b : U64) : Prop :=
+  b = slotIdx c 0#u64 ∨ b = wa (slotIdx c 0#u64) 8#u64 ∨ b = slotIdx c 2#u64 ∨ b = wa (slotIdx c 2#u64) 8#u64 ∨
+  b = stA c ∨ b = wa c 3456#u64 ∨ b = scA c ∨ b = yieldA c ∨ b = wa c 3512#u64 ∨ b = inqA c ∨
+  b = L.nodeAt s (L.cpu s) layout.node.CUR_THREAD ∨ b = L.nodeAt s (L.cpu s) layout.node.IDLE_THREAD ∨
+  b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION ∨ b = L.nodeAt s (L.cpu s) layout.node.CUR_SC ∨
+  b = L.nodeAt s (L.cpu s) layout.node.REPROGRAM ∨ b = L.nodeAt s (L.cpu s) layout.node.TIMER_MIN ∨
+  b = L.nodeAt s (L.cpu s) layout.node.RELEASE_HEAD
+
+/-- **`RunCtx` survives a write that avoids its footprint** (module docstring). -/
+theorem RunCtx.of_writes {T : Set U64} {c sc cn ib : U64} {s s' : S} {A : U64 → Prop} (R : RunCtx st T c sc cn ib s)
+    (w : WritesIn st s s' A) (hA : ∀ b, A b → ¬ RcFoot st c s b) : RunCtx st T c sc cn ib s' := by
+  have hk := w.1
+  have hc := w.2.1
+  have c4 := R.taddr.align
+  have c5 := R.taddr.fits
+  have kp : ∀ b, RcFoot st c s b → Aligned b → L.mem s' b = L.mem s b := fun b hF hb =>
+    w.2.2 b hb (fun ha => hA b ha hF)
+  have nd : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → RcFoot st c s (L.nodeAt s (L.cpu s) o) →
+      L.mem s' (L.nodeAt s' (L.cpu s') o) = L.mem s (L.nodeAt s (L.cpu s) o) := by
+    intro o ho h8 hF
+    rw [hc, nodeAt_of_ksb hk]
+    exact kp _ hF (nodeAt_aligned R.placed ho h8)
+  have tw : ∀ K b : U64, b = wa c K → K.val < 4096 → K.val % 8 = 0 → RcFoot st c s b → L.mem s' b = L.mem s b := by
+    intro K b hb hK h8 hF
+    refine kp b hF ?_
+    unfold Aligned
+    rw [hb, tw_val c5 hK]
+    omega
+  have cp : ∀ i : U64, i.val < 7 → RcFoot st c s (slotIdx c i) → RcFoot st c s (wa (slotIdx c i) 8#u64) →
+      capA st s' (slotIdx c i) = capA st s (slotIdx c i) := by
+    intro i hi h1 h2
+    have v1 : (slotIdx c i).val = c.val + i.val * 32 := slotIdx_val c5 hi
+    have v2 : (wa (slotIdx c i) 8#u64).val = c.val + i.val * 32 + 8 := by
+      rw [core.num.U64.wrapping_add_val_eq]
+      simp [U64.size_def, U64.numBits, v1]
+      omega
+    unfold capA
+    rw [kp _ h1 (by unfold Aligned; omega), kp _ h2 (by unfold Aligned; omega)]
+  have hst : stA c = wa c 3328#u64 := stA_eq c
+  have n0 : RcFoot st c s (slotIdx c 0#u64) := Or.inl rfl
+  have n1 : RcFoot st c s (wa (slotIdx c 0#u64) 8#u64) := Or.inr (Or.inl rfl)
+  have n2 : RcFoot st c s (slotIdx c 2#u64) := Or.inr (Or.inr (Or.inl rfl))
+  have n3 : RcFoot st c s (wa (slotIdx c 2#u64) 8#u64) := Or.inr (Or.inr (Or.inr (Or.inl rfl)))
+  have eCur : L.curW s' = L.curW s := nd layout.node.CUR_THREAD (by simp [layout.node.CUR_THREAD])
+    (by simp [layout.node.CUR_THREAD]) (by unfold RcFoot; simp)
+  have eIdle : L.idleW s' = L.idleW s := nd layout.node.IDLE_THREAD (by simp [layout.node.IDLE_THREAD])
+    (by simp [layout.node.IDLE_THREAD]) (by unfold RcFoot; simp)
+  have eAct : L.actionW s' = L.actionW s := nd layout.node.SCHED_ACTION (by simp [layout.node.SCHED_ACTION])
+    (by simp [layout.node.SCHED_ACTION]) (by unfold RcFoot; simp)
+  have eCsc : L.cscW s' = L.cscW s := nd layout.node.CUR_SC (by simp [layout.node.CUR_SC])
+    (by simp [layout.node.CUR_SC]) (by unfold RcFoot; simp)
+  have eRep : L.mem s' (L.nodeA s' layout.node.REPROGRAM) = L.mem s (L.nodeA s layout.node.REPROGRAM) :=
+    nd layout.node.REPROGRAM (by simp [layout.node.REPROGRAM]) (by simp [layout.node.REPROGRAM]) (by unfold RcFoot; simp)
+  have eTm : L.mem s' (L.nodeA s' layout.node.TIMER_MIN) = L.mem s (L.nodeA s layout.node.TIMER_MIN) :=
+    nd layout.node.TIMER_MIN (by simp [layout.node.TIMER_MIN]) (by simp [layout.node.TIMER_MIN]) (by unfold RcFoot; simp)
+  have eRh : L.mem s' (L.nodeA s' layout.node.RELEASE_HEAD) = L.mem s (L.nodeA s layout.node.RELEASE_HEAD) :=
+    nd layout.node.RELEASE_HEAD (by simp [layout.node.RELEASE_HEAD]) (by simp [layout.node.RELEASE_HEAD])
+      (by unfold RcFoot; simp)
+  have pl : NodePlaced st T s' (L.cpu s') := by
+    obtain ⟨a1, a2, a3⟩ := R.placed
+    have e : L.nodeBase s' (L.cpu s') = L.nodeBase s (L.cpu s) := by simp [LawfulStore.nodeBase, hk, hc]
+    exact ⟨by rw [e]; exact a1, by rw [e]; exact a2, by rw [e]; exact a3⟩
+  refine { R with
+    cur := eCur.trans R.cur
+    nidle := ?_
+    run := ?_
+    flags := ?_
+    yld := ?_
+    scw := ?_
+    inq := ?_
+    cnode := ?_
+    ibw := ?_
+    ibcap := ?_
+    placed := pl
+    csc := eCsc.trans R.csc
+    act := eAct.trans R.act
+    repr := eRep.trans R.repr
+    tmin := eTm.trans R.tmin
+    rhd := eRh.trans R.rhd }
+  · rw [eIdle]; exact R.nidle
+  · rw [tw 3328#u64 (stA c) hst (by simp) (by simp) (by unfold RcFoot; simp)]; exact R.run
+  · rw [tw 3456#u64 _ rfl (by simp) (by simp) (by unfold RcFoot; simp)]; exact R.flags
+  · rw [tw 3472#u64 (yieldA c) rfl (by simp) (by simp) (by unfold RcFoot; simp)]; exact R.yld
+  · rw [tw 3464#u64 (scA c) rfl (by simp) (by simp) (by unfold RcFoot; simp)]; exact R.scw
+  · rw [tw 3592#u64 (inqA c) rfl (by simp) (by simp) (by unfold RcFoot; simp)]; exact R.inq
+  · rw [cp 0#u64 (by simp) n0 n1]; exact R.cnode
+  · rw [tw 3512#u64 _ rfl (by simp) (by simp) (by unfold RcFoot; simp)]; exact R.ibw
+  · rw [cp 2#u64 (by simp) n2 n3]; exact R.ibcap
+
+
+/-- **A word of the footprint is a TCB word of `c` at a small or high offset, or lies outside every TCB of `T`.** -/
+theorem rcFoot_cases {T : Set U64} {c sc cn ib : U64} {s : S} {b : U64} (R : RunCtx st T c sc cn ib s) (h : RcFoot st c s b) :
+    (∃ K : Nat, b.val = c.val + K ∧ (K < 256 ∨ (3328 ≤ K ∧ K < 4096))) ∨ (∀ t ∈ T, b.val < t.val ∨ t.val + 4096 ≤ b.val) := by
+  have c5 := R.taddr.fits
+  have s0 : (slotIdx c 0#u64).val = c.val := by
+    have := slotIdx_val (t := c) (i := 0#u64) c5 (by simp)
+    simpa using this
+  have s2 : (slotIdx c 2#u64).val = c.val + 64 := by
+    have := slotIdx_val (t := c) (i := 2#u64) c5 (by simp)
+    simpa using this
+  have w : ∀ x : U64, x.val + 8 < 2 ^ 64 → (wa x 8#u64).val = x.val + 8 := by
+    intro x hx
+    rw [core.num.U64.wrapping_add_val_eq]
+    simp [U64.size_def, U64.numBits]
+    omega
+  have tk : ∀ K : U64, K.val < 4096 → (wa c K).val = c.val + K.val := fun K hK => tw_val c5 hK
+  have hn : ∀ o : U64, o.val < 4288 → ∀ t ∈ T, (L.nodeAt s (L.cpu s) o).val < t.val ∨ t.val + 4096 ≤ (L.nodeAt s (L.cpu s) o).val :=
+    fun o ho t ht => nodeAt_out R.placed ho ht
+  unfold RcFoot at h
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · exact Or.inl ⟨0, by omega, Or.inl (by norm_num)⟩
+  · exact Or.inl ⟨8, by rw [w _ (by omega)]; omega, Or.inl (by norm_num)⟩
+  · exact Or.inl ⟨64, by omega, Or.inl (by norm_num)⟩
+  · exact Or.inl ⟨72, by rw [w _ (by omega)]; omega, Or.inl (by norm_num)⟩
+  · exact Or.inl ⟨3328, by rw [stA_eq, tk _ (by simp)]; simp, Or.inr (by norm_num)⟩
+  · exact Or.inl ⟨3456, by rw [tk _ (by simp)]; simp, Or.inr (by norm_num)⟩
+  · exact Or.inl ⟨3464, by unfold scA; rw [tk _ (by simp)]; simp, Or.inr (by norm_num)⟩
+  · exact Or.inl ⟨3472, by unfold yieldA; rw [tk _ (by simp)]; simp, Or.inr (by norm_num)⟩
+  · exact Or.inl ⟨3512, by rw [tk _ (by simp)]; simp, Or.inr (by norm_num)⟩
+  · exact Or.inl ⟨3592, by unfold inqA; rw [tk _ (by simp)]; simp, Or.inr (by norm_num)⟩
+  · exact Or.inr (hn _ (by simp [layout.node.CUR_THREAD]))
+  · exact Or.inr (hn _ (by simp [layout.node.IDLE_THREAD]))
+  · exact Or.inr (hn _ (by simp [layout.node.SCHED_ACTION]))
+  · exact Or.inr (hn _ (by simp [layout.node.CUR_SC]))
+  · exact Or.inr (hn _ (by simp [layout.node.REPROGRAM]))
+  · exact Or.inr (hn _ (by simp [layout.node.TIMER_MIN]))
+  · exact Or.inr (hn _ (by simp [layout.node.RELEASE_HEAD]))
+
+/-- **A saved register word (`r < 37`) of a TCB of `T` is no footprint word.** -/
+theorem RcFoot.not_reg {T : Set U64} {c sc cn ib : U64} {s : S} (R : RunCtx st T c sc cn ib s)
+    {t r : U64} (ht : t ∈ T) (hta : TcbAddr t) (hr : r.val < 37) : ¬ RcFoot st c s (Endp.regA t r) := by
+  intro hF
+  have va := Endp.regA_val hta hr
+  have ac := R.taddr.align
+  have at' := hta.align
+  rcases rcFoot_cases R hF with ⟨K, h1, h2⟩ | hn
+  · by_cases hte : t = c
+    · subst hte
+      omega
+    · have hne : t.val ≠ c.val := fun e => hte (UScalar.eq_of_val_eq e)
+      omega
+  · have := hn t ht
+    omega
+
+/-- **`RunCtx` survives a user step**: any thread's saved registers `r < 37` may change. -/
+theorem RunCtx.userRegs {T : Set U64} {c sc cn ib : U64} {s s' : S} (R : RunCtx st T c sc cn ib s) (hTP : TcbPlaced T)
+    (w : WritesIn st s s' (fun b => ∃ t ∈ T, ∃ r : U64, r.val < 37 ∧ b = Endp.regA t r)) :
+    RunCtx st T c sc cn ib s' :=
+  R.of_writes w (fun b ⟨t, ht, r, hr, e⟩ => e ▸ RcFoot.not_reg R ht (hTP t ht) hr)
+
+/-- **`RunCtx` survives the entry prefix's `FAULT_IP` write of the current thread.** -/
+theorem RunCtx.wrFip {T : Set U64} {c sc cn ib : U64} {s : S} (R : RunCtx st T c sc cn ib s) (v : U64) :
+    RunCtx st T c sc cn ib (L.wr s (Endp.regA c layout.reg.FAULT_IP) v) := by
+  have va := Endp.regA_val R.taddr (i := layout.reg.FAULT_IP) (by simp [layout.reg.FAULT_IP])
+  have hal : Aligned (Endp.regA c layout.reg.FAULT_IP) := by
+    unfold Aligned
+    have := R.taddr.align
+    omega
+  exact R.of_writes (writesIn_wr hal) (fun b hb => by
+    rw [hb]; exact RcFoot.not_reg R R.inT R.taddr (by simp [layout.reg.FAULT_IP]))
+
+end
+
+end Fl4ProofsA64.P3
