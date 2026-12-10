@@ -1,16 +1,25 @@
 import Fl4ProofsA64.P1.S1aActIpcR2
 import Fl4ProofsA64.P1.S1aActSig
+import Fl4ProofsA64.P1.QueueXferA
 
 /-!
 P1 (aarch64, A64-P1 Wave-28 slot 4): **`SchedAct` through the receive entry**, instantiating the predicate-parameterised walks
-`endpoint.wait_for_sender.invP` and `endpoint.receive_ipc.invP` (QueueBlock, Rule R, W28).
-* **`endpoint.wait_for_sender.schedAct`**: `P := SchedAct`; the four hooks are the leaves `recv_block.schedAct` (the blocking head,
+`endpoint.wait_for_sender.invP`, `endpoint.receive_ipc.invP` and `notification.receive_signal.blockP` (QueueBlock, Rule R, W28).
+* **`endpoint.wait_for_sender.schedAct`**: `P := SchedAct`; the hooks are the leaves `recv_block.schedAct` (the blocking head,
   `wfsHead`), `SchedAct.wrΩ` (the reply object's TCB word), `endpoint.ep_append.schedAct` and `SchedAct.wrTcb` (the polling
   `set_reg`). No premise.
+* **`notification.maybe_donate_sched_context.schedAct'`**: `schedAct` without the `hne` premise (`BoundInv.resume` gives it).
+* **`ntfn_take.schedAct`** (badge write, notification idle, SC donation, with a continuation) and **`notification.complete_signal.schedAct`**:
+  the walk of `complete_signal.ipc` carrying `SchedAct`. No `[S]`. (About 45 lines of `.ipc`'s frame facts are re-derived here.)
+* **`ntfnHead.schedAct`**, **`notification.ntfn_append.schedAct`**, **`notification.receive_signal.schedAct`**: the blocking and polling arms through
+  `receive_signal.blockP`, the active arm through `ntfn_take.schedAct` and `unblock_check.schedAct`. Premises as `receive_signal.ipc`. No `[S]`.
 * **`endpoint.receive_ipc.schedAct`**: `P := SchedAct`; `take_reply.schedAct`, `maybe_return_sched_context.schedAct`,
-  `wait_for_sender.schedAct` for the hooks; two named premises:
-  * **[S] `hRFS`**: `receive_from_sender` keeps `SchedAct` and the `BlkOK` invariants (Slot 3's `receive_from_sender.schedAct'`
-    of `S1aActIpcR3`, with no `[S]`, instantiates it).
+  `wait_for_sender.schedAct` for the hooks, `complete_signal.schedAct` for the notification end. Premises of `receive_ipc.ipc` ([J] `hRV`,
+  [J] `hvm`, `hNt`) and **[S] `hRFS`**: `receive_from_sender` keeps `SchedAct` and the `BlkOK` invariants (Slot 3's
+  `receive_from_sender.schedAct'` of `S1aActIpcR3`, with no `[S]`, instantiates it).
+* **`syscall.handle_recv.schedAct`**: `handle_recv.bxiA`'s dispatch walk (cap lookups, then `receive_ipc` / `receive_signal` / a cap fault) with
+  the exits' `SchedAct` leaves. Two named premises: **[S] `hCF`** (`cap_fault_recv` keeps `SchedAct`; `handle_fault.schedAct` is not delivered)
+  and **[S] `hRFS`** (as above, over the reply cap and endpoint the dispatch names). [J] `hRV`, `hvm`, and the notification states as `bxiA`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -331,8 +340,7 @@ theorem endpoint.receive_ipc.schedAct {A : Type _} {ar : machine.Arch A} (hA : P
     (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s) (hc : CanBlock st T Ac s t)
     (hptr : capability.Cap.ptr cap = ok e) (hH : H e = some .ep)
     (hcap : ∀ p g, reply_cap = .Reply p g → p ∈ Rp) (hNt : ∀ n ∈ Nt, H n = some .ntfn)
-    (hRV : ∀ s2, RecvPre st ar s a t reply_cap s2 → RunVcpuInv st T s2)
-    (hvm : L.mem s (stA t) ≠ sched.TS_RUNNING_VM) (hs : SchedAct st s)
+    (hRV : RunVcpuInv st T s) (hvm : L.mem s (stA t) ≠ sched.TS_RUNNING_VM) (hs : SchedAct st s)
     (hRFS : ∀ (s2 : S) (a2 : A) (r : U64), BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s2 → CanBlock st T Ac s2 t →
       (r ≠ 0#u64 → r ∈ Rp ∧ (L.mem s2 (rTcbA r) = 0#u64 ∨ L.mem s2 (rTcbA r) = t)) →
       L.ksb s2 = L.ksb s → ¬ BlockedR (L.mem s2 (stA (L.idleW s2))) →
@@ -353,7 +361,7 @@ theorem endpoint.receive_ipc.schedAct {A : Type _} {ar : machine.Arch A} (hA : P
       subst hn
       obtain ⟨hn1, hn2, hn3⟩ := BoundNtfnOK.of_inv hNt hc1.mem hX1 hS1 hSg1 hn0
       refine notification.complete_signal.schedAct hA s1 a1 _ t Q1 R1 h1 hB1 hX1 hS1 hSg1 hc1.mem hc1.nq hc1.nr hc1.na
-        hc1.ni hn1 hn2 hn3 (fun _ h0 hS => ?_) (hRV s1 hp1)
+        hc1.ni hn1 hn2 hn3 (fun _ h0 hS => ?_) (RecvPre.rvi Q R h hB hX hS hSg hc hcap hRV hp1)
         (by rw [RecvPre.stt Q R h hB hX hS hSg hc hcap hp1]; exact hvm) hs1
       exfalso
       rcases hS with e | e | e | e | ⟨e1, e2⟩ | e
@@ -366,6 +374,80 @@ theorem endpoint.receive_ipc.schedAct {A : Type _} {ar : machine.Arch A} (hA : P
         · exact hc1.nb e
         · exact hc1.nrp e)
     hRFS hs
+
+/-- **`handle_recv` keeps `SchedAct`** (with the `BlkOK` invariants): `bxiA`'s dispatch walk (cap lookups, then `receive_ipc`,
+`receive_signal` or a cap fault) with the exits' `SchedAct` leaves. Two named premises: **[S] `hCF`** (`cap_fault_recv` keeps
+`SchedAct`: `handle_fault.schedAct` is not delivered) and **[S] `hRFS`** (`receive_from_sender` keeps `SchedAct` and `BlkOK`
+at the `RecvPre` states: Slot 3's `schedAct'`). [J] `hRV`, `hvm`, as in `handle_recv.bxiA`. -/
+theorem syscall.handle_recv.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
+    (hNt : ∀ n ∈ Nt, H n = some .ntfn) (s : S) (a : A) (blk rep : Bool)
+    (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hs : SchedAct st s) (hc : CanBlock st T Ac s (L.curW s))
+    (hlk : ∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∀ c, r = .Ok c → CapTyped H Rp Nt c ⦄)
+    (h3 : ∀ n ∈ Nt, L.epState s n ≠ 3#u64) (hRV : RunVcpuInv st T s)
+    (hvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+    (hCF : ∀ cptr lf, syscall.cap_fault_recv st ar s a cptr lf ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧
+      SchedAct st s' ⦄)
+    (hRFS : ∀ (rc : capability.Cap) (e : U64), (∀ p g, rc = .Reply p g → p ∈ Rp) → H e = some .ep →
+      ∀ (s2 : S) (a2 : A) (r : U64), BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s2 → CanBlock st T Ac s2 (L.curW s) →
+      (r ≠ 0#u64 → r ∈ Rp ∧ (L.mem s2 (rTcbA r) = 0#u64 ∨ L.mem s2 (rTcbA r) = L.curW s)) →
+      L.ksb s2 = L.ksb s → ¬ BlockedR (L.mem s2 (stA (L.idleW s2))) →
+      L.epState s2 e ≠ 0#u64 → L.epState s2 e ≠ 2#u64 → RecvPre st ar s a (L.curW s) rc s2 → SchedAct st s2 →
+      endpoint.receive_from_sender st ar s2 a2 (L.curW s) e r ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧
+        SchedAct st s' ⦄) :
+    syscall.handle_recv st ar s a blk rep ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ SchedAct st s' ⦄ := by
+  obtain ⟨⟨Q, R, h0⟩, hB, hX, hS, hSg⟩ := h
+  have ok0 : (ok (s, a) : Result (S × A)) ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ SchedAct st s' ⦄ :=
+    (WP.spec_ok _).2 ⟨⟨⟨Q, R, h0⟩, hB, hX, hS, hSg⟩, hs⟩
+  have RI : ∀ (c rc : capability.Cap) (e : U64), capability.Cap.ptr c = ok e → H e = some .ep →
+      (∀ p g, rc = .Reply p g → p ∈ Rp) →
+      endpoint.receive_ipc st ar s a (L.curW s) c blk rc ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧
+        SchedAct st s' ⦄ := fun c rc e hp hH hr =>
+    endpoint.receive_ipc.schedAct hA s a _ c blk rc e Q R h0 hB hX hS hSg hc hp hH hr hNt hRV hvm hs (hRFS rc e hr hH)
+  have RS : ∀ n, n ∈ Nt → H n = some .ntfn → notification.receive_signal st ar s a (L.curW s) n blk ⦃ s' _ =>
+      BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ SchedAct st s' ⦄ := fun n hn hH =>
+    notification.receive_signal.schedAct hA s a _ n blk Q R h0 hB hX hS hSg hc hn hH (h3 n hn) (hRV.zero hc.mem hvm) hs
+  have CF := hCF
+  unfold syscall.handle_recv
+  step with sched.cur_thread.spec as ⟨t, et⟩
+  have et' : t = L.curW s := et
+  subst et'
+  step with obj.Tcb.reg.spec as ⟨cptr⟩
+  refine WP.spec_bind (hlk cptr) fun r hr => ?_
+  split
+  · rename_i c
+    have hct := hr c rfl
+    split
+    all_goals first | exact CF _ _ | skip
+    · -- an endpoint cap
+      rename_i p b x rcv z w
+      have hpH := hct.1 p b x rcv z w rfl
+      split
+      · split
+        · step with obj.Tcb.reg.spec as ⟨rptr⟩
+          refine WP.spec_bind (hlk rptr) fun r1 hr1 => ?_
+          split
+          · rename_i c1
+            have hct1 := hr1 c1 rfl
+            split
+            all_goals first | exact CF _ _ | skip
+            exact RI _ _ p rfl hpH (fun q g e => hct1.2.2 q g e)
+          · split
+            all_goals first | exact ok0 | exact CF _ _
+        · exact RI _ _ p rfl hpH (fun q g e => by cases e)
+      · exact CF _ _
+    · -- a notification cap
+      rename_i p b x rcv
+      obtain ⟨hpN, hpH⟩ := hct.2.1 p b x rcv rfl
+      refine WP.spec_bind (obj.Ntfn.bound_tcb.val s p) fun bd _ => ?_
+      split
+      · split
+        · split
+          · exact CF _ _
+          · exact RS p hpN hpH
+        · exact RS p hpN hpH
+      · exact CF _ _
+  · split
+    all_goals first | exact ok0 | exact CF _ _
 
 end
 
