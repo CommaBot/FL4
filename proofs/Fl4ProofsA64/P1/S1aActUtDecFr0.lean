@@ -10,10 +10,10 @@ whose free index **is** `0`, `untyped.retype.reset0` turns the reset branch into
 (`utDrop_fresh`: no object lies in the region of a free-index-0 Untyped; the same argument as `S1aRtIn.heap1_fresh`). This module gives the decode's frame without the reset's words:
 
 * **`utDrop_fresh`**: `H.drop (RegionD H p (p + 2^sb)) = H` for a free-index-0 source.
-* **`Fr0 st H s`**: the words the decode may write: the current thread's `STATE`, the core's `SCHED_ACTION` (the restart), and the creation's frame (`RFw`) of some
-  window after the restart state.
+* **`Fr0 st H p sb s`**: the words the decode may write: the current thread's `STATE`, the core's `SCHED_ACTION` (the restart), and the creation's frame (`RFw`) of some
+  window after the restart state, **with the window's arithmetic `CrtA st s p sb …` (it lies inside the source Untyped `[p, p + 2^sb)`, `CrtA.pa`/`CrtA.aw`)**.
 * **`CrtP.of0t`**: `CrtP.of0` at the `reset = true` arguments of a free-index-0 source (a copy of `CrtP.of0`'s 14-line body; the heap is `H` by `utDrop_fresh`).
-* **`untyped.decode.frame0`**: for `Untyped p sb 0 false` (RAM, free index `0`), `untyped.decode` writes only `Fr0` words (`WritesIn st s s' (Fr0 st H s)`), for every result.
+* **`untyped.decode.frame0`**: for `Untyped p sb 0 false` (RAM, free index `0`), `untyped.decode` writes only `Fr0` words (`WritesIn st s s' (Fr0 st H p sb s)`), for every result.
 
 Not covered: the shared-frame path (`mask.noShare`). The statement is general in the state; whether a particular word avoids `Fr0` is a placement fact of the caller.
 
@@ -49,9 +49,10 @@ theorem utDrop_fresh {s0 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot 
 
 variable (st H) in
 /-- The words a free-index-0 RAM Untyped decode from `s` may write (module docstring). -/
-def Fr0 (s : S) (b : U64) : Prop :=
+def Fr0 (p sb : U64) (s : S) (b : U64) : Prop :=
   b = Fl4ProofsA64.P1.stA (L.curW s) ∨ b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION ∨
-    ∃ (s2 : S) (aligned nt us win : U64), sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok s2 ∧
+    ∃ (s2 : S) (aligned nt us dest off win : U64), CrtA st s p sb aligned nt us dest off win ∧
+      sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok s2 ∧
       RFw st H H.frame s2 (WKA nt) aligned (zA nt.val us) win.val b
 
 /-- **`CrtP.of0` at the `reset = true` arguments** of a free-index-0 source (the arguments of `CrtP.of0` do not use the flag). -/
@@ -105,9 +106,9 @@ theorem untyped.decode.frame0 (hA : P0.ArchTotal ar) {U Ac : Set U64}
     (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (cap : obj.Slot.cap st slot s = ok (.Untyped p sb 0#u64 false)) (mask : A64FrameMasks st s)
     (a : A) (lbl len buf : U64) :
-    untyped.decode st ar s a lbl len slot (.Untyped p sb 0#u64 false) buf extra ⦃ _ s' _ => WritesIn st s s' (Fr0 st H s) ⦄ := by
+    untyped.decode st ar s a lbl len slot (.Untyped p sb 0#u64 false) buf extra ⦃ _ s' _ => WritesIn st s s' (Fr0 st H p sb s) ⦄ := by
   have R := UtDecP.of_live D B.sys P cap B.ln B.vr B.ly
-  refine untyped.decode.decG (P := fun _ s' => WritesIn st s s' (Fr0 st H s)) hA a lbl len slot buf p sb 0#u64 false
+  refine untyped.decode.decG (P := fun _ s' => WritesIn st s s' (Fr0 st H p sb s)) hA a lbl len slot buf p sb 0#u64 false
     (fun _ => WritesIn.refl _ _) (fun h => (mask.noShare h).elim) ?_
   intro s2 reset aligned nt us dest off win e args
   obtain ⟨Ac2, hb2⟩ := R.blk
@@ -115,17 +116,18 @@ theorem untyped.decode.frame0 (hA : P0.ArchTotal ar) {U Ac : Set U64}
   obtain ⟨-, w⟩ := restart_frame (OS := OS) R.os q2 e
   have wF : WritesIn st s s2 (fun b => b = Fl4ProofsA64.P1.stA (L.curW s) ∨
       b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) := w
-  have fin : ∀ {s3 : S}, WritesIn st s2 s3 (RFw st H H.frame s2 (WKA nt) aligned (zA nt.val us) win.val) →
-      WritesIn st s s3 (Fr0 st H s) := fun w3 =>
+  have fin : ∀ {s3 : S}, CrtA st s p sb aligned nt us dest off win →
+      WritesIn st s2 s3 (RFw st H H.frame s2 (WKA nt) aligned (zA nt.val us) win.val) →
+      WritesIn st s s3 (Fr0 st H p sb s) := fun hCA w3 =>
     (wF.trans w3).mono fun b hb => hb.elim (fun h => h.elim Or.inl fun h => Or.inr (Or.inl h))
-      fun h => Or.inr (Or.inr ⟨s2, aligned, nt, us, win, e, h⟩)
+      fun h => Or.inr (Or.inr ⟨s2, aligned, nt, us, dest, off, win, hCA, e, h⟩)
   cases reset
   · have C := CrtP.of0 R e args
     have pos : 0 < aligned.val :=
       lt_of_lt_of_le (B.ly.ut0 slot R.src p sb 0#u64 R.cap) (CrtA.of_args R args).pa
     refine WP.spec_mono (untyped.retype.liveR hA C pos a) ?_
     rintro _ ⟨E, _⟩
-    exact fin E.fr
+    exact fin (CrtA.of_args R args) E.fr
   · obtain ⟨x, hxm, hx0, idx, dep, val, ers, hv64, erd, ees, resetEq, rest⟩ := args
     obtain ⟨v, nc⟩ := resetEq.1 rfl
     cases v
@@ -139,6 +141,6 @@ theorem untyped.decode.frame0 (hA : P0.ArchTotal ar) {U Ac : Set U64}
       lt_of_lt_of_le (B.ly.ut0 slot R.src p sb 0#u64 R.cap) (CrtA.of_args R args').pa
     refine WP.spec_mono (untyped.retype.liveR hA C pos a) ?_
     rintro _ ⟨E, _⟩
-    exact fin E.fr
+    exact fin (CrtA.of_args R args') E.fr
 
 end Fl4ProofsA64.P1.W7.R.ST
