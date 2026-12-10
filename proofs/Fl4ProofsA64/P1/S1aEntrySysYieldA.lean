@@ -4,6 +4,8 @@ P1 (aarch64, A64-P1 entry composition, Wave 13 slot 1, stage 1c): **`syscall.sys
 `handle_yield` ends in the Reply-walk post `RpPost` (S1aCYield), which lacks `VKeep`, so `DelIn` cannot be rebuilt from it. Here the walk is redone with
 the bundle `SW` (`RpW ∧ OSKeep ∧ VKeep`, `SW.dmd0` per `DMD` step) on the `can_timeout_fault = false` path of `charge_budget` (the one `Yield` takes, so
 `end_timeslice` is its append / postpone block):
+* `sched.charge_budget.part1` (W27: moved here from the W26 branch's S1aActTmo, generalised by a TCB word `F`): the walk of `charge_budget` up to the
+  `is_schedulable` test for any `can_timeout_fault`, in continuation form; `charge_budget.dmdFld` is its corollary. No new premise.
 * `sched.end_timeslice.dmdFld`, `sched.charge_budget.dmdFld` (S1aCBudget's `charge_budget.rpwC` body): the one walk, posting a `DMD 0` step, the
   invariants, and the frame of every TCB field outside the scheduler links (`sched.append.fld` for `tcbSchedAppend`);
 * `sched.end_timeslice.sw`, `sched.charge_budget.sw` (their `SW` forms, by `SW.dmd0`), `syscall.handle_yield.sw` (S1aCYield's `handle_yield.rpw` body);
@@ -110,19 +112,31 @@ theorem sched.end_timeslice.sw (hA : P0.ArchTotal ar) {s0 s : S} (a : A)
     exact SW.dmd0 I Pz.core0 hks W h.1 h.2.1
 
 set_option maxHeartbeats 16000000 in
-/-- **`charge_budget` without a timeout fault**: a `DMD 0` step that keeps the invariants and every TCB field outside the scheduler links. -/
-theorem sched.charge_budget.dmdFld (hA : P0.ArchTotal ar) {s : S} (a : A) (used : U64) (h : BK s) (h0 : H 0#u64 = none)
-    (Y : SymL st H Cs s) (VR : ValidReplies st H s)
-    (hcsc : Runnable (L.mem s (stA (L.curW s))) →
-      L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
-    (hna : L.actionW s ≠ L.curW s) (hcA : L.cscW s ∈ Ac)
-    {F : U64} (hF : F.val < 4096) (hF8 : F.val % 8 = 0)
-    (hFl : F.val ≠ 3480 ∧ F.val ≠ 3488 ∧ F.val ≠ 3496 ∧ F.val ≠ 3504) (hFq : F.val ≠ 3592) :
-    sched.charge_budget st ar s a used false ⦃ s' _ => DMD st H Cs 0#u64 s s' ∧ (BK s') ∧
-      ∀ y ∈ H.tcbs, L.mem s' (wa y F) = L.mem s (wa y F) ⦄ := by
+/-- **`charge_budget` up to the `is_schedulable` test** (for any `can_timeout_fault`): the refill ring and the SC's `CONSUMED` word, then
+the node's `CONSUMED` word, in continuation form. The rest of the program runs from a state `s3` that keeps `BlkOK`, is a `DMD 0` step from `s`,
+keeps the action, current-thread and current-SC words, every thread's `SC`, `STATE`, `IN_QUEUES` word and its TCB word at `F`
+(`F` below `4096`, aligned). The walk of `charge_budget.dmdFld` / S1aCBudget's `charge_budget.rpwC`; no new premise. -/
+theorem sched.charge_budget.part1 (hA : P0.ArchTotal ar) {s : S} (a : A) (used : U64) (cto : Bool) (h : BK s)
+    (h0 : H 0#u64 = none) (Y : SymL st H Cs s) (VR : ValidReplies st H s) (hcA : L.cscW s ∈ Ac)
+    {F : U64} (hF : F.val < 4096) (hF8 : F.val % 8 = 0) {Φ : S → A → Prop}
+    (k : ∀ s3 : S, (BK s3) → DMD st H Cs 0#u64 s s3 → L.actionW s3 = L.actionW s → L.curW s3 = L.curW s →
+      L.cscW s3 = L.cscW s →
+      (∀ y ∈ H.tcbs, L.mem s3 (scA y) = L.mem s (scA y) ∧ L.mem s3 (stA y) = L.mem s (stA y) ∧
+        L.mem s3 (inqA y) = L.mem s (inqA y)) →
+      (∀ y ∈ H.tcbs, L.mem s3 (wa y F) = L.mem s (wa y F)) →
+      (do
+        let ct ← sched.cur_thread st s3
+        let b1 ← sched.is_schedulable st s3 ct
+        if b1
+        then
+          let (s4, a1) ← sched.end_timeslice st ar s3 a cto
+          let s5 ← sched.reschedule_required st s4
+          let s6 ← sched.set_reprogram st s5
+          ok (s6, a1)
+        else ok (s3, a)) ⦃ s' a' => Φ s' a' ⦄) :
+    sched.charge_budget st ar s a used cto ⦃ s' a' => Φ s' a' ⦄ := by
   obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id h
   have hcS : L.cscW s ∈ H.scs := hX.2.2.cur
-  have hcT0 : L.curW s ∈ H.tcbs := q.curT
   have hW : RefillsWF st s (L.cscW s) (H.scBits (L.cscW s)) := hS.wf hcS hcA
   obtain ⟨hP, hz⟩ := hX.1.sc _ hcS
   unfold sched.charge_budget
@@ -227,6 +241,24 @@ theorem sched.charge_budget.dmdFld (hA : P0.ArchTotal ar) {s : S} (a : A) (used 
     (field_wr_node h2 h2.cur (by rw [hco]; omega) (by rw [hco]) hy hF hF8).trans (fr2 y hy)
   rw [← s3_post] at h3 hB3 hX3 hSg3 ea3 ec3 ecs3 f3 hS3 d3 fr3
   have b3 : BK s3 := ⟨⟨Q, R, h3⟩, hB3, hX3, hS3, hSg3⟩
+  exact k s3 b3 (d2.trans d3) (ea3.trans ea2) (ec3.trans ec2) (ecs3.trans ecs2)
+    (fun y hy => ⟨(f3 y hy).1.trans (f2 y hy).1, (f3 y hy).2.1.trans (f2 y hy).2.1, (f3 y hy).2.2.trans (f2 y hy).2.2⟩)
+    fr3
+
+set_option maxHeartbeats 16000000 in
+/-- **`charge_budget` without a timeout fault**: a `DMD 0` step that keeps the invariants and every TCB field outside the scheduler links. -/
+theorem sched.charge_budget.dmdFld (hA : P0.ArchTotal ar) {s : S} (a : A) (used : U64) (h : BK s) (h0 : H 0#u64 = none)
+    (Y : SymL st H Cs s) (VR : ValidReplies st H s)
+    (hcsc : Runnable (L.mem s (stA (L.curW s))) →
+      L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
+    (hna : L.actionW s ≠ L.curW s) (hcA : L.cscW s ∈ Ac)
+    {F : U64} (hF : F.val < 4096) (hF8 : F.val % 8 = 0)
+    (hFl : F.val ≠ 3480 ∧ F.val ≠ 3488 ∧ F.val ≠ 3496 ∧ F.val ≠ 3504) (hFq : F.val ≠ 3592) :
+    sched.charge_budget st ar s a used false ⦃ s' _ => DMD st H Cs 0#u64 s s' ∧ (BK s') ∧
+      ∀ y ∈ H.tcbs, L.mem s' (wa y F) = L.mem s (wa y F) ⦄ := by
+  have hcT0 : L.curW s ∈ H.tcbs := h.1.choose_spec.choose_spec.curT
+  refine sched.charge_budget.part1 (F := F) hA a used false h h0 Y VR hcA hF hF8
+    fun s3 b3 d3 ea ec ecs f fr3 => ?_
   step with sched.cur_thread.spec as ⟨ct, ct_post⟩
   have e2 : ct = L.curW s3 := ct_post
   subst e2
@@ -236,16 +268,16 @@ theorem sched.charge_budget.dmdFld (hA : P0.ArchTotal ar) {s : S} (a : A) (used 
     obtain ⟨hrun, hbd, hrl, hrm⟩ := b1_post hb1
     have hcT : L.curW s ∈ H.tcbs := hcT0
     have esc : L.mem s3 (scA (L.curW s3)) = L.mem s (scA (L.curW s)) := by
-      rw [ec3, ec2, (f3 _ hcT).1, (f2 _ hcT).1]
-    have est : L.mem s3 (stA (L.curW s)) = L.mem s (stA (L.curW s)) := (f3 _ hcT).2.1.trans (f2 _ hcT).2.1
+      rw [ec, (f _ hcT).1]
+    have est : L.mem s3 (stA (L.curW s)) = L.mem s (stA (L.curW s)) := (f _ hcT).2.1
     have hrunS : Runnable (L.mem s (stA (L.curW s))) := by
       have e := hrun
-      rw [ec3, ec2, est] at e
+      rw [ec, est] at e
       exact e
     have hc : CurOK st H.tcbs s3 :=
       { run := hrun, bnd := hbd, rel := hrl, rmx := hrm
-        csc := by rw [ecs3, ecs2, esc]; exact hcsc hrunS (by rw [← esc]; exact hbd)
-        act := by rw [ea3, ea2, ec3, ec2]; exact hna }
+        csc := by rw [ecs, esc]; exact hcsc hrunS (by rw [← esc]; exact hbd)
+        act := by rw [ea, ec]; exact hna }
     refine WP.spec_bind (sched.end_timeslice.dmdFld hA a b3 h0 d3.sym d3.vr hc hF hF8 hFl hFq) ?_
     rintro ⟨s4, a1⟩ P4
     simp only [WP.uncurry'_pair] at P4
@@ -264,11 +296,11 @@ theorem sched.charge_budget.dmdFld (hA : P0.ArchTotal ar) {s : S} (a : A) (used 
     obtain ⟨b6, -⟩ := node_any_blk b5 h5.cur (by rw [rp]; unfold LowFree; omega) (by rw [rp]; omega) (by rw [rp]; omega)
     have d6 := nodew_dmd (p := 0#u64) (v := 1#u64) b5 h0 d5.sym d5.vr h5.cur (o := layout.node.REPROGRAM)
       (by rw [rp]; omega) (by rw [rp]) (by rw [rp]; omega) (fun _ => by rw [rp]; omega)
-    refine (WP.spec_ok _).2 ⟨(((d2.trans d3).trans d4).trans d5).trans d6, b6, fun y hy => ?_⟩
+    refine (WP.spec_ok _).2 ⟨((d3.trans d4).trans d5).trans d6, b6, fun y hy => ?_⟩
     exact (field_wr_node h5 h5.cur (by rw [rp]; omega) (by rw [rp]) hy hF hF8).trans
       ((fr5 y hy).trans ((fr4 y hy).trans (fr3 y hy)))
   · simp only [WP.spec_ok, WP.uncurry'_pair]
-    exact ⟨d2.trans d3, b3, fr3⟩
+    exact ⟨d3, b3, fr3⟩
 
 /-- **`charge_budget` without a timeout fault, to the walk bundle** (S1aCBudget's `charge_budget.rpwC` with `SW`). -/
 theorem sched.charge_budget.sw (hA : P0.ArchTotal ar) {s : S}
