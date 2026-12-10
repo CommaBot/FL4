@@ -3593,6 +3593,7 @@ import Fl4ProofsA64.P3.S1aActUtScPin
 import Fl4ProofsA64.P3.S1aActUtScRun
 import Fl4ProofsA64.P1.S1aActUtSched
 import Fl4ProofsA64.P1.S1aActUtRtG1
+import Fl4ProofsA64.P1.S1aActScCfgVal
 import Fl4ProofsA64.P1.S1aActUtFam
 import Fl4ProofsA64.P1.S1aActUtEntD
 import Fl4ProofsA64.P3.S1aActUtEp3Lk
