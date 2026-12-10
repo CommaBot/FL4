@@ -3640,6 +3640,11 @@ import Fl4ProofsA64.P1.S1aSchedWrResRun
 import Fl4ProofsA64.P1.S1aSeamDelEp
 import Fl4ProofsA64.P1.S1aSeamMcsPre
 import Fl4ProofsA64.P1.S1aSeamWrLoops
+import Fl4ProofsA64.P3.S1aRunCtx
+import Fl4ProofsA64.P3.S1aRunStab
+import Fl4ProofsA64.P3.S1aRunRead
+import Fl4ProofsA64.P3.S1aRunMsg
+import Fl4ProofsA64.P3.S1aRunPre
 import Fl4ProofsA64.P1.S1aSchedSwitchVal
 import Fl4ProofsA64.P1.S1aActCfPrim
 import Fl4ProofsA64.P1.S1aActCfFlags
