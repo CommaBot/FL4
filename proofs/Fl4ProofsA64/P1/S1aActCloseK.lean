@@ -69,7 +69,8 @@ S1aActEntRun, S1aActVppiW31), the exhausted-budget syscall entry (S1aActExh), th
   `vppiEvent` paths are taken only when a non-VM thread receives them). The other entries (`intr`, `intrExit`, `userExc`, `vmFault`, `vcpuFault`, `vgicMaint`, `vppiEvent`, `vcpuRunExit`, `vcpuRunVppi`) each
   take a `BudgetSuff` premise (after `update_timestamp`, or after `complete_run` for the two `vcpuRun*` constructors).
 * **`S1aRunG.exit`**: from an entry state, every run ends in an exit state of the quantities `g'` it ends with (induction on the run);
-  **`S1aRunK.exit`** is its case `g' = g`. Every constructor keeps `g` except `utRetype` (an Endpoint `Retype`).
+  **`S1aRunK.exit`** is its case `g' = g`. Every constructor keeps `g` except `utRetype` / `utRetypeFirst` (an Endpoint
+  `Retype`).
   **`S1aRunG` is the run relation; `S1aRunK` is its fixed-heap case (a definition, with `first` / `next` / `intr…` as lemmas), kept so that the earlier
   statements read as before. New constructors are added to `S1aRunG` only**, so a statement over `S1aRunK` says nothing about a run that ends with another `g'`.
 * **`s2_run_exit`**: every run from the concrete state `S2` (`s2_entryState`) ends in an exit state; no premise besides the run itself.
@@ -373,7 +374,8 @@ theorem S1aExitState.intr (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.S
   exact S1aExitState.ofEntD h
 
 /-- **A run: entries separated by user steps, or an interrupt directly after an exit** (module docstring). `S1aRunG … g s g' s'`: from `s`, whose
-objects are described by `g`, to `s'`, described by `g'`. Every constructor keeps `g` except `utRetype`.
+objects are described by `g`, to `s'`, described by `g'`. Every constructor keeps `g` except `utRetype` and `utRetypeFirst` (the same entry as the first step,
+with no user step before it).
 **`utRetype`**: a user step, then a `Send` / `NBSend` on an Untyped cap whose `Retype` creates Endpoints. It constrains the type **this run created**
 (`nt.val = 2`, inside `UtRetHook`), not the type the user asked for; a `Retype` of any other type is not a step of the run. Per-run premises: [P] `KTab`,
 `hpre` (the entry's prefix and arm) and `hRet` (`UtRetHook`) [V?]. -/
@@ -430,6 +432,23 @@ inductive S1aRunG {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : 
           Hr := HvRt st (s1aRtSlots OS1 false nt us aligned win) q,
           U := rtUserSet g1.U aligned nt us win }
         s'
+  | utRetypeFirst {g : S1aG S} {s s' : S} {a a' : A} {number : Std.I64} {blk : Bool} {r}
+      {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Arm : S → U64 → Prop} {H' : Heap} {OS1 : Set U64} {q : S}
+      {aligned nt us win : U64}
+      (hP : SysPlace st g.H g.Cs g.H.frame g.H.replies g.H.ntfns g.OS s extra slot)
+      (KT : KTab ar Kt KLv)
+      (hnum : (number = fl4_abi.syscall.SysSend ∧ blk = true) ∨ (number = fl4_abi.syscall.SysNBSend ∧ blk = false))
+      (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+      (hpre : S1aPre st ar s a (S1aCapArm st Arm))
+      (hRet : ∀ Ac : Set U64, UtRetHook st ar g.H g.Cs g.OS g.Vc g.Uq g.Pt g.Pp g.Tb g.Hr g.Te Kt g.Lv Re g.bits KLv n ia ie
+        Ac K g.Ty g.U extra slot blk Arm H' OS1 q aligned nt us win)
+      (e : syscall.syscall st ar s a number false = ok (r, s', a')) :
+      S1aRunG st ar Kt Re KLv n ia ie K g s
+        { g with
+          H := H', OS := s1aRtSlots OS1 false nt us aligned win,
+          Hr := HvRt st (s1aRtSlots OS1 false nt us aligned win) q,
+          U := rtUserSet g.U aligned nt us win }
+        s'
 
 /-- **From an entry state, every run ends in an exit state of the quantities it ends with** (module docstring). -/
 theorem S1aRunG.exit (hA : P0.ArchTotal ar) {g g' : S1aG S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s s' : S}
@@ -458,6 +477,13 @@ theorem S1aRunG.exit (hA : P0.ArchTotal ar) {g g' : S1aG S} {extra : Aeneas.Std.
     have E4 := (S1aEntryState.userVcpu (S1aEntryState.userRegs (S1aExitState.user (ih E) ni hW w hP) u).1 uv).1
     obtain ⟨⟨Ac, Ub, D⟩, Pz, hU, hC, ni4, hRV⟩ := E4
     have h := spec_of_eq (syscall.syscall.utRetype.entD hA KT _ hnum D Pz hU hC ni4 nvm hRV hpre (hRet Ac)) e
+    simp only [WP.uncurry'_pair] at h
+    obtain ⟨⟨h1, h2, h3, h4⟩, Ac', Ub', -, c⟩ := h
+    exact ⟨⟨Ac', Ub', c⟩, h1, h2, h3, h4⟩
+  | utRetypeFirst hP KT hnum nvm hpre hRet e =>
+    intro E
+    obtain ⟨⟨Ac, Ub, D⟩, -, hU, hC, ni, hRV⟩ := E
+    have h := spec_of_eq (syscall.syscall.utRetype.entD hA KT _ hnum D hP hU hC ni nvm hRV hpre (hRet Ac)) e
     simp only [WP.uncurry'_pair] at h
     obtain ⟨⟨h1, h2, h3, h4⟩, Ac', Ub', -, c⟩ := h
     exact ⟨⟨Ac', Ub', c⟩, h1, h2, h3, h4⟩
