@@ -3497,3 +3497,6 @@ import Fl4ProofsA64.P1.S1aActVmWit
 import Fl4ProofsA64.P1.S1aActVppiW31
 import Fl4ProofsA64.P1.S1aActRecvW31
 import Fl4ProofsA64.P1.S1aActRecvS2W31
+import Fl4ProofsA64.P1.S1aActTmoTail
+import Fl4ProofsA64.P1.S1aActExh
+import Fl4ProofsA64.P1.S1aActExhW

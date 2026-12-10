@@ -7,22 +7,25 @@ import Fl4ProofsA64.P1.S1aActReplyEpD
 import Fl4ProofsA64.P1.S1aEntryW30S5Ent
 import Fl4ProofsA64.P1.S1aActUserR
 import Fl4ProofsA64.P1.S1aActVppiW31
+import Fl4ProofsA64.P1.S1aActExh
 
 /-!
 P1 (aarch64, Wave 30 slot 5): **runs over the syscall entries, the seven non-syscall entries and the reply-receive entries.**
 
 `S1aActClose` (Slot 1) closes `S1aExitState` under "user step; syscall entry" for the covered syscalls (`S1aEntryOK`, `S1aRun`). This file adds the
 interrupt, user-exception, VM-fault, VCPU-fault, vGIC-maintenance, vPPI-event, VCPU-run-exit and VPPI-run-exit entries (S1aActExitNS, S1aActEntVg,
-S1aActEntRun, S1aActVppiW31) and the
+S1aActEntRun, S1aActVppiW31), the exhausted-budget syscall entry (S1aActExh) and the
 `ReplyRecv` / `NBSendRecv` / `NBSendWait` entries with an Endpoint-send or a Reply-cap first phase (S1aActReplyEpD, Slot 2):
 
-* **`S1aStepAny … extra slot s s'`**: `s'` is reached from `s` by one entry — a covered syscall (`S1aEntryOK`), one of the eight non-syscall entries, or
+* **`S1aStepAny … extra slot s s'`**: `s'` is reached from `s` by one entry — a covered syscall (`S1aEntryOK`), an exhausted-budget syscall, one of the eight non-syscall entries, or
   one of the two reply-receive entries — with that entry's per-run premise (the fault entries' premise is the interrupt entry's plus
   `stA cur ≠ TS_RUNNING_VM`: `CanBlock` and `stA cur ≠ TS_INACTIVE` after `update_timestamp` come from `CurRun`).
   `userExc` / `vmFault` / `vcpuFault` / `vgicMaint` require `stA cur ≠ TS_RUNNING_VM`, so they do not cover events taken while the current thread is in an
   `ARMVCPURun` guest. In `fl4-kernel-aarch64/src/entry.rs` that case does not call these handlers: `fl4_entry_vcpu_run` goes to `handle_vcpu_run_exit`
   (guest faults and VGIC maintenance: `vcpuRunExit`), `handle_interrupt_entry` (`intr`) or `handle_vcpu_run_vppi` (`vcpuRunVppi`); `vppiEvent` is the
   bound-VCPU path of `fl4_entry` only. `recvF` (the receive entries, cap-fault arm included, no arm condition) is part of `sys`.
+  `sysExhausted` (S1aActExh): any syscall number in range on the insufficient-budget branch, which only runs `finish` (no arm condition). It needs the current
+  thread's timeout-handler slot not to be an Endpoint cap (`hth`; witnessed at `S2` by `s2_noTmo`); its `¬ BudgetSuff` has no witness at `S2` [V?].
 * **`S1aStepAny.exit`**: from an entry state, one such entry ends in an exit state.
 * **`S1aRunK … s s'`**: a step, then any number of "user step; step". The user step is a frame write as in `S1aRun` (`idle ≠ cur`, [W] `hW`, `WritesIn`,
   the next entry's own `SysPlace` after it) followed by [W] `UserRegs` (S1aActUserR): any finitely many writes to saved registers `r < 37` of threads of
@@ -59,6 +62,16 @@ inductive S1aStepAny {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A
     (Ty : S → Prop) (extra : Aeneas.Std.Array obj.Slot 3#usize) (slot : U64) : S → S → Prop
   | sys {s s' : S} {a a' : A} {number : Std.I64} {r}
       (k : S1aEntryOK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie K Ty extra slot s a number)
+      (e : syscall.syscall st ar s a number false = ok (r, s', a')) :
+      S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
+  | sysExhausted {s s' : S} {a a' : A} {number : Std.I64} {r}
+      (hmm : ¬ number < fl4_abi.syscall.SYSCALL_MIN ∧ ¬ number > fl4_abi.syscall.SYSCALL_MAX)
+      (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+      (hth : ∀ p b x y g gr, capA st s (slotIdx (L.curW s) layout.tcb.SLOT_TIMEOUT_HANDLER) ≠ .Endpoint p b x y g gr)
+      (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+        obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+          obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
+            sched.update_timestamp st ar s1 a ⦃ s2 a2 => ¬ BudgetSuff st ar s2 a2 ⦄ ⦄ ⦄ ⦄)
       (e : syscall.syscall st ar s a number false = ok (r, s', a')) :
       S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
   | intr {s s' : S} {a a' : A} {irq : U64}
@@ -146,6 +159,9 @@ theorem S1aStepAny.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slo
   cases k with
   | sys k e =>
     have h := spec_of_eq (S1aEntryState.entry hA E k) e
+    simpa only [WP.uncurry'_pair] using h
+  | sysExhausted hmm nvm hth hpre e =>
+    have h := spec_of_eq (syscall.syscall.exh.exit hA _ hmm E nvm hth hpre) e
     simpa only [WP.uncurry'_pair] using h
   | intr hpre e =>
     have h := spec_of_eq (syscall.handle_interrupt_entry.exit hA _ _ E hpre) e
