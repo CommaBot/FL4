@@ -1,11 +1,11 @@
-import Fl4ProofsA64.P3.S1aActUtEndWit
+import Fl4ProofsA64.P3.S1aActUtClosedF
 import Fl4ProofsA64.P1.S1aActUtInvRun
 
 /-!
 P3 (aarch64, Wave 34 slot 4): **the premises of `handle_invocation.untyped.run` hold together at the Retype state over `AR1`** (`ut_invRunG`).
 
-At the witness's `Untyped_Retype` (cptr `53`, `is_call = false`, either `blocking`) the general theorem applies: `handle_invocation` returns **`Ok`** (the success path), over a grown heap `H'` that has the new Endpoint at `UTb`, with `SysPlace` and [J] `RunVcpuInv` at its end;
-and `S1aStepEnt` (`S1aRtEnd.stepEnt`) holds over `H'` at the decode's end state.
+At the witness's `Untyped_Retype` (cptr `53`, `is_call = false`, either `blocking`) the general theorem applies: `handle_invocation` returns **`Ok`** (the success path), over a grown heap `H'` that has the new Endpoint at `UTb` and agrees with the start heap elsewhere, with `SysPlace` and [J] `RunVcpuInv` at its end;
+and `S1aStepEnt` (`S1aRtEnd.stepEnt`) holds over `H'` at the decode's end state `q` (the state `untyped::decode` returns).
 
 [J] `RunVcpuInv` at the start holds here because the witness has no VCPU; the general theorem takes it as a premise and does not use that.
 
@@ -29,7 +29,10 @@ set_option maxHeartbeats 16000000 in
 /-- **Closed** (success path): the general `handle_invocation.untyped.run` and `stepEnt` at the witness's Retype (module docstring). -/
 theorem ut_invRunG (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U64} (U : UtUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA) (blk : Bool) :
-    ∃ (H' : Heap) (OS' Uw' : Set U64) (q : BS), H' (bwv UTb) = some .ep ∧
+    ∃ (H' : Heap) (OS' Uw' : Set U64) (q : BS) (a' : WA),
+      untyped.decode bst AR1 (witSu r wNow mt sl uw) a 1#u64 6#u64 (bwv (RRb + 32 * 53))
+        (.Untyped (bwv UTb) 20#u64 0#u64 false) (bwv IPb) witExtra = ok (.Ok (), q, a') ∧
+      H' (bwv UTb) = some .ep ∧ (∀ x, x ≠ bwv UTb → H' x = HK x) ∧
       S1aStepEnt bst H' (bootCs 1) OS' Uw' (IB : U64).val ((IB : U64).val + 1 * 8192) q ∧
       syscall.handle_invocation bst AR1 (witSu r wNow mt sl uw) a false blk false false 53#u64 ⦃ res s' _ =>
         res = core.result.Result.Ok () ∧
@@ -94,7 +97,8 @@ theorem ut_invRunG (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 �
       ok (.Ok (), q, a') := by
     rw [syscall.decode_invocation.untyped_eq]
     exact run
-  exact ⟨H', _, _, q, ep, ent, syscall.handle_invocation.untyped.run
+  have heap := ut_rtEnd_heap O OU U hsl hr a run E two
+  exact ⟨H', _, _, q, a', run, ep, heap, ent, syscall.handle_invocation.untyped.run
     (r1 := { slot := bwv (RRb + 32 * 53), bits_left := 0#u64 }) E D0 two hRV elr source einfo ebuf eex elen edec⟩
 
 end
