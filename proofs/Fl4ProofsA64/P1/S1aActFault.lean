@@ -238,65 +238,24 @@ theorem replyTailProg.pc {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal a
     (h : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s3) (r : RTail st T Ac s3 i) (hP : PC st i s3)
     (hTO : ∀ badge : U64, faults.handle_timeout st ar s3 a2 i (error.Fault.Timeout badge) ⦃ r' => PC st i r'.1 ⦄) :
     replyTailProg ar st s3 a2 i ft ⦃ r' => PC st i r'.1 ⦄ := by
-  have hS : P0.StoreTotal st := L.total
-  unfold replyTailProg
-  step with obj.Tcb.sc.spec as ⟨i3, ei3⟩
-  step with obj.Sc.is_null.spec as ⟨b2, eb2⟩
-  split
-  · exact (WP.spec_ok _).2 hP
-  rename_i hb2
-  have hi0 : L.mem s3 (scA i) ≠ 0#u64 := fun e => hb2 (by rw [eb2, ei3, e]; rfl)
-  subst ei3
-  refine WP.spec_bind (sched.is_runnable.spec' s3 i) fun b3 hb3 => ?_
-  split
-  swap
-  · exact (WP.spec_ok _).2 hP
-  rename_i hb3t
-  have hrun := hb3 hb3t
-  have PP : (do
-      let s4 ← sched.postpone st s3 (L.mem s3 (scA i))
-      ok (s4, a2)) ⦃ r' => PC st i r'.1 ⦄ := by
-    obtain ⟨⟨Q, R, h0⟩, hB, hX, hSg, -⟩ := h
+  obtain ⟨⟨Q, R, h0⟩, hB, hX, hSg, -⟩ := id h
+  refine replyTailProg.gen hA hP ?_ ?_ fun _ badge => hTO badge
+  · intro hrun _
+    refine WP.spec_mono (PC.possible_switch_to s3 i Q R h0 hB hSg r.mem hrun r.ac rfl hP (fun _ => True)
+      (WP.spec_mono (r.switch h hrun) fun _ _ => trivial)) fun s4 hh => hh.2
+  · intro hrun hi0
     obtain ⟨hcS, htc, hcc⟩ := hX.2.2.bound i r.mem hi0
     have hm : scCoreA (L.mem s3 (scA i)) ∈ Ω := hSg.sub _ (hX.1.fixW _ hcS).2
     have hcore := h0.omega _ hm
     have hcur : L.curW s3 = L.mem s3 (scTcbA (L.mem s3 (scA i))) → L.actionW s3 ≠ 0#u64 := fun e h0a => by
       rw [htc] at e
       exact hP.2 h0a (fun hid => r.ni (hid.trans e)) e
-    refine WP.spec_bind (WP.spec_and
+    refine WP.spec_mono (WP.spec_and
       (sched.postpone.all s3 _ Q R h0 (by rw [htc]; exact r.mem) hB hX hSg (by rw [htc]; exact r.nr) hcore hcc
         (by rw [htc]; exact hrun) (by rw [htc]; exact r.na) (by rw [htc]; exact hi0) (by rw [htc]; exact r.ac hi0))
       (sched.postpone.schedAct s3 _ Q R h0 hSg (by rw [htc]; exact r.mem) (by rw [htc]; exact r.nr) hcore hcc hP.1 hcur)) ?_
     rintro s4 ⟨⟨Q4, R4, h4, hB4, hX4, hSg4, fr4, ea4, ec4⟩, hs4⟩
-    exact (WP.spec_ok _).2 ⟨hs4, CurNeW.of_frames hP.2 (Or.inl ea4) ec4 fr4.idle⟩
-  have VT : (do
-      let b6 ← faults.valid_timeout_handler st s3 i
-      if b6 then
-        if ft != fl4_abi.consts.fault.Timeout then
-          let badge ← obj.Sc.badge st (L.mem s3 (scA i)) s3
-          faults.handle_timeout st ar s3 a2 i (error.Fault.Timeout badge)
-        else
-          let s4 ← sched.postpone st s3 (L.mem s3 (scA i))
-          ok (s4, a2)
-      else
-        let s4 ← sched.postpone st s3 (L.mem s3 (scA i))
-        ok (s4, a2)) ⦃ r' => PC st i r'.1 ⦄ := by
-    refine WP.spec_bind (P0.faults.valid_timeout_handler.p0 st s3 i hS) fun b6 _ => ?_
-    split
-    · split
-      · exact WP.spec_bind (P0.obj.Sc.badge.p0 st _ s3 hS) fun badge _ => hTO badge
-      · exact PP
-    · exact PP
-  refine WP.spec_bind (sporadic.ready.spec s3 _) fun b4 _ => ?_
-  split
-  · refine WP.spec_bind (sporadic.sufficient.ok hA s3 a2 _ 0#u64) fun b5 _ => ?_
-    split
-    · obtain ⟨⟨Q, R, h0⟩, hB, hX, hSg, -⟩ := id h
-      refine WP.spec_bind (PC.possible_switch_to s3 i Q R h0 hB hSg r.mem hrun r.ac rfl hP (fun _ => True)
-        (WP.spec_mono (r.switch h hrun) fun _ _ => trivial)) fun s4 hh => ?_
-      exact (WP.spec_ok _).2 hh.2
-    · exact VT
-  · exact VT
+    exact ⟨hs4, CurNeW.of_frames hP.2 (Or.inl ea4) ec4 fr4.idle⟩
 
 /-- **`do_reply_transfer` keeps `SchedAct`, `hTL` discharged** (`ipc.do_reply_transfer.schedAct` of S1aActIpcR2 with its `[S] hTL` proved by
 `replyTailProg.pc` and `RTail.timeoutPC`; the other `[S]`, `hRR`, is unchanged). -/

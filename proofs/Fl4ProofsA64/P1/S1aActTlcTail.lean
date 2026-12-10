@@ -4,13 +4,13 @@ import Fl4ProofsA64.P1.S1aActFault
 import Fl4ProofsA64.P1.RunVcpuKeep
 
 /-!
-P1 (aarch64, Wave 31 slot 2): **the scheduling tail of `do_reply_transfer` per call, from chain facts** (the leaf of `TlcHook`).
+P1 (aarch64, Wave 31 slot 2): **the scheduling tail of `do_reply_transfer` per call, from chain facts** (the leaf that closed W30's `TlcHook`, since removed).
 
-`TlcHook` (S1aActReplyArm) asks that `replyTailProg` (the tail of `ipc.do_reply_transfer`: `possible_switch_to`, `postpone`, or the timeout
+W30's `TlcHook` asked that `replyTailProg` (the tail of `ipc.do_reply_transfer`: `possible_switch_to`, `postpone`, or the timeout
 fault `handle_timeout → send_fault_ipc → send_ipc`) keeps `BXI`, `PC` and `RunVcpuInv`. The timeout arm needs per-call transfer facts
 (`SysPlace`, `DelIn`, the walk `RpWI` from the chain start `s0`), which `bxiPC`'s hooks did not carry.
 
-* **`replyTailProg.gen`**: the program of `replyTailProg` with a state predicate `Q`: it holds at the start, after `possible_switch_to`
+* **`replyTailProg.gen`** (W32: moved to QueueReplyX, where `replyTailProg.pc` and `reply_tail` are its corollaries): the program of `replyTailProg` with a state predicate `Q`: it holds at the start, after `possible_switch_to`
   and `postpone` on the SC of `i` (runnable `i`), and after the timeout fault (`hto`).
 * **`replyTailProg.tlc`**: with `Q := BXI ∧ PC i ∧ RunVcpuInv`: the three arms are `RTail.switch`/`RTail.postpone` with `PC.possible_switch_to`
   and the `STATE`/`RUN_VCPU` frames of `possible_switch_to.fld`/`postpone.fld`, and the timeout fault is
@@ -38,61 +38,8 @@ theorem RvSt.ofFld2 {s s' : S} {T : Set U64}
     (f2 : ∀ y ∈ T, L.mem s' (core.num.U64.wrapping_add y 3672#u64) = L.mem s (core.num.U64.wrapping_add y 3672#u64)) :
     RvSt st T s s' := fun y hy => ⟨by rw [stA_eq]; exact f1 y hy, f2 y hy⟩
 
-/-- **The program of `replyTailProg` over a state predicate `Q`** (module docstring). -/
-theorem replyTailProg.gen (hA : P0.ArchTotal ar) {s3 : S} {a2 : A} {i ft : U64} {Q : S → Prop} (hQ : Q s3)
-    (hsw : Runnable (L.mem s3 (stA i)) → L.mem s3 (scA i) ≠ 0#u64 → sched.possible_switch_to st s3 i ⦃ s4 => Q s4 ⦄)
-    (hpp : Runnable (L.mem s3 (stA i)) → L.mem s3 (scA i) ≠ 0#u64 →
-      sched.postpone st s3 (L.mem s3 (scA i)) ⦃ s4 => Q s4 ⦄)
-    (hto : Runnable (L.mem s3 (stA i)) → ∀ badge : U64,
-      faults.handle_timeout st ar s3 a2 i (error.Fault.Timeout badge) ⦃ r' => Q r'.1 ⦄) :
-    replyTailProg ar st s3 a2 i ft ⦃ r' => Q r'.1 ⦄ := by
-  have hS : P0.StoreTotal st := L.total
-  unfold replyTailProg
-  step with obj.Tcb.sc.spec as ⟨i3, ei3⟩
-  step with obj.Sc.is_null.spec as ⟨b2, eb2⟩
-  split
-  · exact (WP.spec_ok _).2 hQ
-  rename_i hb2
-  have hi0 : L.mem s3 (scA i) ≠ 0#u64 := fun e => hb2 (by rw [eb2, ei3, e]; rfl)
-  subst ei3
-  refine WP.spec_bind (sched.is_runnable.spec' s3 i) fun b3 hb3 => ?_
-  split
-  swap
-  · exact (WP.spec_ok _).2 hQ
-  rename_i hb3t
-  have hrun := hb3 hb3t
-  have PP : (do
-      let s4 ← sched.postpone st s3 (L.mem s3 (scA i))
-      ok (s4, a2) : Result (S × A)) ⦃ r' => Q r'.1 ⦄ :=
-    WP.spec_bind (hpp hrun hi0) fun s4 h4 => (WP.spec_ok _).2 h4
-  have VT : (do
-      let b6 ← faults.valid_timeout_handler st s3 i
-      if b6 then
-        if ft != fl4_abi.consts.fault.Timeout then
-          let badge ← obj.Sc.badge st (L.mem s3 (scA i)) s3
-          faults.handle_timeout st ar s3 a2 i (error.Fault.Timeout badge)
-        else
-          let s4 ← sched.postpone st s3 (L.mem s3 (scA i))
-          ok (s4, a2)
-      else
-        let s4 ← sched.postpone st s3 (L.mem s3 (scA i))
-        ok (s4, a2)) ⦃ r' => Q r'.1 ⦄ := by
-    refine WP.spec_bind (P0.faults.valid_timeout_handler.p0 st s3 i hS) fun b6 _ => ?_
-    split
-    · split
-      · exact WP.spec_bind (P0.obj.Sc.badge.p0 st _ s3 hS) fun badge _ => hto hrun badge
-      · exact PP
-    · exact PP
-  refine WP.spec_bind (sporadic.ready.spec s3 _) fun b4 _ => ?_
-  split
-  · refine WP.spec_bind (sporadic.sufficient.ok hA s3 a2 _ 0#u64) fun b5 _ => ?_
-    split
-    · exact WP.spec_bind (hsw hrun hi0) fun s4 h4 => (WP.spec_ok _).2 h4
-    · exact VT
-  · exact VT
-
 set_option maxHeartbeats 8000000 in
-/-- **`TlcHook`'s leaf: the scheduling tail keeps `BXI`, `PC` and `RunVcpuInv`, from the chain's per-call facts** (module docstring). `hvm`: the
+/-- **The scheduling tail's leaf: the scheduling tail keeps `BXI`, `PC` and `RunVcpuInv`, from the chain's per-call facts** (module docstring). `hvm`: the
 replied-to thread is not in `TS_RUNNING_VM` (after `set_thread_state i v` with `v ∈ {RUNNING, RESTART, INACTIVE}`; the hook `hST` of `bxiPC` must
 carry it, with `hCF`). -/
 theorem replyTailProg.tlc (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s0 s : S} (a : A)

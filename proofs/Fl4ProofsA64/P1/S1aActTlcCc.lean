@@ -20,7 +20,7 @@ The naming of `t0` (`NmT`): `set_thread_state t0` makes `t0` live, so `RpWI.dmd`
 the reply (`SysL.ln`); the `OSKeep` words keep the naming, a transfer keeps it by `names_xfer`. It is guarded by `g` (the start facts of the main
 path of `do_reply_transfer`), which `bxiPCC` hands to `hST`.
 
-Premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv`. No new [S] / [W]; `TlcHook` is not used by `pcrCC`. New file only.
+Premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv`. No new [S] / [W]; W30's `TlcHook` is gone. New file only.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -165,7 +165,7 @@ theorem wr_fault.pcrn {g : Prop} (t0 : U64) {s0 s : S} (I : DelIn st ar H Cs OS 
     (by simp) (by simp)
   have d6 : DMD st H Cs 0#u64 s (L.wr s (faultA i) fl4_abi.consts.fault.NullFault) :=
     DMD.ofFld 0#u64 R.blk R.sys.ly.h0 R.sym R.sys.vr ((writesIn_wr al6).mono fun b hb =>
-      ⟨i, hiT, 3376#u64, by simp, by simp, by simp, by unfold LvO; simp, by simp, by simp, by simp, hb⟩)
+      ⟨i, hiT, 3376#u64, by simp, by simp, by simp, by unfold LvO; simp, by simp, by simp, by simp, hb⟩)  -- audit:anon-ok existential chain (Prop), as in do_reply_transfer.rpwv
   obtain ⟨W6, k6⟩ := RpWI.dmd0 I hc0 hks W.1 d6 h6.blk
   exact ⟨wr_fault.pcrc t0 s i hb hiT hP, W6, NmT.keep1 k6 W.2⟩
 
