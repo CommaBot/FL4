@@ -37,8 +37,8 @@ interrupt, user-exception, VM-fault, VCPU-fault, vGIC-maintenance, vPPI-event an
 `replyRecvEp` (Endpoint-send first phase), `vcpuRunExit` (S1aActRunSA) and the other constructors have none.
 
 **Premises**: [P] `P0.ArchTotal` (`ar1_total` at `S2`); [J] `RunVcpuInv` (inside the states); [W] `hW` and `UserRegs`; each entry's per-run premise (those of the
-non-syscall and reply-receive entries are not instantiated at a concrete state anywhere); the two `[S]` above. Not covered: the receive's cap-fault arm,
-`handle_vcpu_run_vppi`, `SysDebugNameThread`, `SysVMEnter`, FPU-area writes and `record_exit_regs`'s VCPU-object writes. The full
+non-syscall and reply-receive entries are not instantiated at a concrete state anywhere); the two `[S]` above. Not covered: the receive entries (`Recv` / `NBRecv` /
+`Wait` / `NBWait`: their `S1aEntryOK` constructors, whose premises were unsatisfiable, are removed), `handle_vcpu_run_vppi`, `SysDebugNameThread`, FPU-area writes and `record_exit_regs`'s VCPU-object writes. The full
 list is in `DESIGN.md` §9.
 -/
 
