@@ -101,7 +101,7 @@ theorem ut_lookupAny (z : BS) (root : capA bst z (slotIdx (bwv RTb) 0#u64) = .CN
 theorem ut_io (z : BS) (c : U64) (zc : Nat) : IoAcc bst (fun _ => True) (fun _ => True) z c zc :=
   { acc := { rd := fun _ _ _ => trivial, wr := fun _ _ _ => trivial, cons := trivial }
     nd := fun _ _ _ => ⟨trivial, trivial⟩, sc := trivial, dt := trivial, td := fun _ => trivial,
-    rs := fun _ => ⟨trivial, trivial, trivial, trivial⟩, ryl := trivial, rst := trivial, rfi := trivial,
+    rs := fun _ => ⟨trivial, trivial, trivial, trivial⟩, ryl := trivial, rst := trivial, rfi := trivial,  -- audit:anon-ok conjunctions inside the fields of a named-field record
     wnx := trivial, rin := trivial }
 
 theorem ut_msgLen : (if witInfoU.length > msg.N_MSG_REGISTERS then
