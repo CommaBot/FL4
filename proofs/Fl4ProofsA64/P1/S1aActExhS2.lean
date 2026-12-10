@@ -8,6 +8,9 @@ With the refill amount `sl = 0` (`S1aEntryState` at `S2` asks nothing of `sl`):
 * **`s2_exh`**: all premises of `syscall.syscall.exh.exit` hold at `S2`, so every syscall number in range ends there in
   `S1aExitState`, for every arch state.
 
+The witness state takes budget `sl = 0`, below `MIN_BUDGET`; the kernel's configuration paths do not produce such an SC.
+The witness only shows that the constructor premises hold together.
+
 No premise. New file only.
 -/
 

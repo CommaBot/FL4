@@ -10,6 +10,9 @@ With `sl = 0`, `s2_notSuff` (S1aActExhS2): `BudgetSuff` fails after `update_time
 * **`s2_nsExh`**: the same for `handle_user_exception`, `handle_vm_fault`, `handle_vcpu_fault` (every `number`, `code`, `addr`, `hsr`).
 * **`s2_intrExh_run`**: `S1aRunK … S2 s'` has an inhabitant whose first step is `S1aStepAny.intrExh`, so the new constructor is not vacuous.
 
+The witness state takes budget `sl = 0`, below `MIN_BUDGET`; the kernel's configuration paths do not produce such an SC.
+The witness only shows that the constructor premises hold together.
+
 No premise besides `P0.ArchTotal` (`Wit2.ar1_total`). New file only.
 -/
 
