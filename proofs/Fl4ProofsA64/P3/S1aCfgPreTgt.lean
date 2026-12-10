@@ -123,7 +123,7 @@ theorem cfg_tgt {bud wNow sl : U64} {y : BS} (Y : CfgY y wNow sl) :
   · simp [absMax]
   · refine ⟨nodeAt_aligned np (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME]), ?_⟩
     show Outside (bL.nodeAt (rcPre (cfgS4 bud y) RT) (bL.cpu (rcPre (cfgS4 bud y) RT)) layout.node.CUR_TIME) _ _
-    exact out _ (Or.inl (by rw [nodeV _ (by simp [layout.node.CUR_TIME])]; simp [layout.node.CUR_TIME]; omega))
+    exact out _ (Or.inl (by rw [nodeV _ (by simp [layout.node.CUR_TIME])]; simp [layout.node.CUR_TIME] <;> omega))
   · exact out _ (Or.inl (by omega))
   · exact out _ (Or.inl (by omega))
   · exact out _ (Or.inl (by omega))
