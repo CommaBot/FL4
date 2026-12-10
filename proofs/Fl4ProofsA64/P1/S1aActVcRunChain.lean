@@ -8,10 +8,14 @@ P1 (aarch64, A64-P1 Wave-31 slot 4): **`ARMVCPURun` (`vcpu::decode_run`) maps a 
   `set_thread_state ct TS_RUNNING_VM` (the walk's carry `RQ` closed as in `runS`; `VcTy` from the footprints), and
   `vcpu.check.swCKD` takes it over `vcpu.check`.
 
+* (Wave 32) **`vcpu.decode_run.chainDA`**: `chainD`'s proof with the active-SC set `Ac` fixed (`BlkOK.retarget`, `S1aAcRet`: the walk's writes keep
+  every `REFILL_MAX` word) and `OSKeep` at the exit (`vcpu.check.swCKDA`); `chainD` is its corollary, statement unchanged.
+
 **Premises**: [P] `P0.ArchTotal`; the chain with `DelIn`, `DecPre`, `SysPlace`, the invoked cap. No new predicate, no `[S]`.
 No concrete witness: `S2` has no VCPU object, so `DecPre` at a `Vcpu` cap is [V?]. New file only.
 -/
 import Fl4ProofsA64.P1.MdbRunQ
+import Fl4ProofsA64.P1.S1aAcRet
 import Fl4ProofsA64.P1.S1aEntryStagesA
 import Fl4ProofsA64.P1.S1aEntryRpWVC
 import Fl4ProofsA64.P1.S1aEntryRpWVE
@@ -67,22 +71,25 @@ theorem DelIn.ofCarryT {s0 s : S} (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0) (xc
   · rw [hk]; exact I.tyk
 
 set_option maxHeartbeats 16000000 in
-/-- **`vcpu::decode_run` maps a chain state with `DelIn` to one, the kernel base kept** (module docstring). -/
-theorem vcpu.decode_run.chainD (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot : U64}
+/-- **`vcpu::decode_run` maps a chain state with `DelIn` to one, the kernel base kept, the active set `Ac` fixed** (Wave 32: `chainD`'s
+proof with `BlkOK.retarget`; `chainD` is its corollary). -/
+theorem vcpu.decode_run.chainDA (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize}
     (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
     (DP : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Vcpu vc) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (hcap : obj.Slot.cap st slot s = ok (.Vcpu vc))
     (a : A) (len : U64) (call : Bool) (buf : U64) :
-    vcpu.decode_run st ar s a vc len call buf ⦃ _ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
-      S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ∧ L.ksb s' = L.ksb s ⦄ := by
+    vcpu.decode_run st ar s a vc len call buf ⦃ _ s' _ => ∃ Ub', Ub' ⊆ Ub ∧
+      S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s' ∧ L.ksb s' = L.ksb s ∧
+        OSKeep st OS s s' ⦄ := by
   obtain ⟨Dc, I⟩ := id D
   have B := Dc.sys
   have Y := Dc.sym
   have hks := Dc.hks
-  refine vcpu.decode_run.pcr hA I DP P hcap a len call buf (Φ := fun _ s' => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
-      S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ∧ L.ksb s' = L.ksb s)
-    (fun _ => ⟨Ac, Ub, subset_rfl, D, rfl⟩) fun x0 x a0 a1 a' h0 w0 hrc c d => ?_
+  refine vcpu.decode_run.pcr hA I DP P hcap a len call buf (Φ := fun _ s' => ∃ Ub', Ub' ⊆ Ub ∧
+      S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s' ∧ L.ksb s' = L.ksb s ∧
+      OSKeep st OS s s')
+    (fun _ => ⟨Ub, subset_rfl, D, rfl, OSKeep.rfl' s⟩) fun x0 x a0 a1 a' h0 w0 hrc c d => ?_
   have hb0 := DP.bxi.blk
   have hT : TcbPlaced H.tcbs := hb0.1.choose_spec.choose_spec.tcbs
   have hct : L.curW s ∈ H.tcbs := DP.bxi.1.choose_spec.choose_spec.curT
@@ -139,7 +146,10 @@ theorem vcpu.decode_run.chainD (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot :
   have A' := ArmQIAt.ofRunW0 I B hks P.core0 hb0 f hS' hb10.blk
   have osk := RunW.osk I hb0 f
   have kb : L.ksb s10 = L.ksb s := d10.w.1
-  obtain ⟨Ub1, hs1, C10⟩ := S1aChain.ofKeepAc Dc ⟨A'.1, A'.2.1.toDel, A'.2.2, osk⟩ hb10.blk
+  have hbA10 : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s10 :=
+    BlkOK.retarget hb0 hb10.blk (rnn_rmax_kept hb0 hct (fun b hb => (hUs b hb).sg)
+      (by rintro b ⟨v, hv, o, ho, h8, rfl⟩; exact (hW' v hv o ho h8).2.2) d10.w)
+  obtain ⟨Ub1, hs1, C10⟩ := S1aChain.ofKeepAc Dc ⟨A'.1, A'.2.1.toDel, A'.2.2, osk⟩ hbA10
   -- the words at `s10`
   -- a VCPU word is no TCB field
   have vt : ∀ v ∈ Vc, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → ∀ y ∈ H.tcbs, ∀ F : U64, F.val < 4096 →
@@ -237,7 +247,7 @@ theorem vcpu.decode_run.chainD (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot :
   have I10 : DelIn st ar H Cs OS Vc Uq Pt K Ty s10 :=
     DelIn.ofCarryT I ⟨ApMap.keep osk, ⟨fun v => v.keepO osk, CapSrc.ofOSK osk⟩, A'.2.1.toDel⟩
       (XV.keep A'.2.2 osk) kb vty (IrqN.ofK I (a := s) (b := s10) rfl kb I.irq osk)
-  have D10 : S1aChainD st ar H Cs OS Vc Uq Ub1 Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac10 K Ty s10 := ⟨C10, I10⟩
+  have D10 : S1aChainD st ar H Cs OS Vc Uq Ub1 Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s10 := ⟨C10, I10⟩
   -- `vcpu.check` on the chain
   have ec10 : L.curW s10 = L.curW s := c10.curEq
   obtain ⟨hcsc, -, -, -, ecs10, esc10, hna10, -, -⟩ := c10
@@ -247,10 +257,26 @@ theorem vcpu.decode_run.chainD (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot :
     · rw [e]; exact hcsc
     · exact fun h => absurd e h
   rw [← ec10]
-  refine WP.spec_bind (vcpu.check.swCKD hA a3 D10 (SW.start A'.1.1 A'.1.2.1 hb10.blk) hcsc10 hna10) ?_
+  refine WP.spec_bind (vcpu.check.swCKDA hA a3 D10 (SW.start A'.1.1 A'.1.2.1 hbA10) hcsc10 hna10) ?_
   rintro ⟨s11, a4⟩ h
   simp only [WP.uncurry'_pair] at h
-  obtain ⟨Ac', Ub', hs, c, k⟩ := h
-  exact (WP.spec_ok _).2 ⟨Ac', Ub', fun x hx => hs1 (hs hx), c, k.trans kb⟩
+  obtain ⟨Ub', hs, c, k, ok'⟩ := h
+  exact (WP.spec_ok _).2 ⟨Ub', fun x hx => hs1 (hs hx), c, k.trans kb, osk.trans' ok'⟩
+
+/-- **`vcpu::decode_run` maps a chain state with `DelIn` to one, the kernel base kept** (module docstring; the corollary of
+`vcpu.decode_run.chainDA`). -/
+theorem vcpu.decode_run.chainD (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot : U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
+    (DP : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Vcpu vc) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (hcap : obj.Slot.cap st slot s = ok (.Vcpu vc))
+    (a : A) (len : U64) (call : Bool) (buf : U64) :
+    vcpu.decode_run st ar s a vc len call buf ⦃ _ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
+      S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ∧ L.ksb s' = L.ksb s ⦄ :=
+  WP.spec_mono (vcpu.decode_run.chainDA hA D DP P hcap a len call buf) fun r h => by
+    obtain ⟨x, s', a'⟩ := r
+    simp only [WP.uncurry'_pair] at h ⊢
+    obtain ⟨Ub', hs, c, k, -⟩ := h
+    exact ⟨Ac, Ub', hs, c, k⟩
 
 end Fl4ProofsA64.P1.W7.R.ST
