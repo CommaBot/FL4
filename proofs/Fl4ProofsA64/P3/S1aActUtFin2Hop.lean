@@ -288,12 +288,12 @@ theorem ut_retype_then_send_hop (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64}
     H.2.2.2.2.2.2⟩
 
 /-- **The chain facts at `X`** that `finish` needs (what Slot 2's `dispatch_syscall.sendE.chainD` instance gives, with its parameters existential): the chain, [J] `RunVcpuInv`, the root thread a TCB of the heap,
-the current SC in the active set, the new endpoint's slot an `OS` slot and its words outside the objects. -/
+the new endpoint's slot an `OS` slot and its words outside the objects. -/
 def Fin2Ch (X : BS) : Prop :=
   ∃ (H2 : Heap) (Cs OS2 Vc2 Uq Ub2 Pt Pp Tb Hr Te Kt Ac2 : Set U64) (Lv Re bits KLv : U64 → Nat) (n : U64) (ia ie : Nat)
     (K : capability.Cap → Prop) (Ty : BS → Prop),
     S1aChainD bst AR1 H2 Cs OS2 Vc2 Uq Ub2 Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac2 K Ty X ∧
-    RunVcpuInv bst H2.tcbs X ∧ RT ∈ H2.tcbs ∧ bL.cscW X ∈ Ac2 ∧ bwv (RRb + 32 * 1000) ∈ OS2 ∧
+    RunVcpuInv bst H2.tcbs X ∧ RT ∈ H2.tcbs ∧ bwv (RRb + 32 * 1000) ∈ OS2 ∧
     ∀ b, Aligned b → InObj (bwv UTb) .ep b → OutsideObjs bst H2.tcbs Cs X b ∧ b ∉ H2.omega
 
 set_option maxHeartbeats 8000000 in
@@ -308,10 +308,11 @@ theorem ut_finish2_of_chain {X : BS} (a3 : WA) (hf : Fin2Ch X) (curX : bL.curW X
     ∃ (y2 : BS) (a4 : WA), syscall.finish bst AR1 X a3 = ok (y2, a4) ∧ bL.curW y2 = RT ∧
       bL.mem y2 (stA RT) = sched.TS_RUNNING ∧ FreshEp bst (bwv (RRb + 32 * 1000)) (bwv UTb) y2 ∧
       bL.ksb y2 = bL.ksb X ∧ bL.cpu y2 = bL.cpu X := by
-  obtain ⟨H2, Cs, OS2, Vc2, Uq, Ub2, Pt, Pp, Tb, Hr, Te, Kt, Ac2, Lv, Re, bits, KLv, n, ia, ie, K, Ty, D3, hRV, hcT, hAc, hx, out⟩ := hf
+  obtain ⟨H2, Cs, OS2, Vc2, Uq, Ub2, Pt, Pp, Tb, Hr, Te, Kt, Ac2, Lv, Re, bits, KLv, n, ia, ie, K, Ty, D3, hRV, hcT, hx, out⟩ := hf
   have hscX : bL.mem X (scA (bL.curW X)) = bL.cscW X := by
     rw [curX]
     exact scf.trans csc.symm
+  have hAc := (cur_ac D3.ch.blk.2.1 (show bL.curW X ∈ H2.tcbs by rw [curX]; exact hcT) act (fun _ => hscX.symm)).2
   have FX := SwOK.of_bxi (R := fun _ => True) (W := fun _ => True) (BlkOK.bxi D3.ch.blk) hAc hscX (ut_io X _ _)
   obtain ⟨y2, a4, hfin, c2, s2, fr, k2, cp2⟩ := syscall.finish.again Wit2.ar1_total a3 D3 hRV FX
     (by simpa [sched.ACTION_RESUME_CURRENT] using act) tm rh (by rw [curX]; exact yl) (by rw [curX]; exact stX)
