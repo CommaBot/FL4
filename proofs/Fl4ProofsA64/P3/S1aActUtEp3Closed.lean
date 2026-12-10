@@ -5,7 +5,7 @@ import Fl4ProofsA64.P1.S1aActUtSched
 P3 (aarch64, Wave 34 slot 4): **`ut_exit` with its [S] `hsa` discharged** (`ut_exit_closed`), from `untyped.decode.saKeep` (Wave 34 slot 2, `S1aActUtSched`).
 
 The witness's `Untyped_Retype` `Send` through the whole `syscall` (the success path) ends in a state where the root thread is current and `TS_RUNNING` with flags word `0`,
-root slot `1000` holds the new Endpoint cap with the endpoint idle, and cptr `1000` finds that slot (also: the root TCB's CNode cap, and the state-block address and core unchanged). The second syscall, on the new endpoint, is `ut_retype_then_send`. The conclusion also carries `ut_exit`'s W35 facts at `y` (`TIMER_MIN`, `RELEASE_HEAD`, yield word, `SC` field).
+root slot `1000` holds the new Endpoint cap with the endpoint idle, and cptr `1000` finds that slot (also: the root TCB's CNode cap, and the state-block address and core unchanged). The second syscall, on the new endpoint, is `ut_retype_then_send`. The conclusion also carries `ut_exit`'s W35 facts at `y` (`TIMER_MIN`, `RELEASE_HEAD`, yield word, `SC` field, `SCHED_ACTION`).
 
 Premises: those of `ut_retype_closed` ([P] `Wit2.OpaqueWA`; [W] `OpaqueUtWA`; [W] `UtUw uw`; `MIN_BUDGET ≤ sl`; `specPtr r = armGlobalPtPtr`) and the witness arch clock `WClock`. No [S], no [V?]. New file only.
 -/
@@ -37,7 +37,8 @@ theorem ut_exit_closed (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U6
       (bL.mem y (bL.nodeAt y (bL.cpu y) layout.node.TIMER_MIN) = 0#u64 ∧
         bL.mem y (bL.nodeAt y (bL.cpu y) layout.node.RELEASE_HEAD) = 0#u64 ∧
         bL.mem y (core.num.U64.wrapping_add (bwv RTb) 3472#u64) = 0#u64 ∧
-        bL.mem y (core.num.U64.wrapping_add (bwv RTb) 3464#u64) = bwv SCb) := by
+        bL.mem y (core.num.U64.wrapping_add (bwv RTb) 3464#u64) = bwv SCb ∧
+        bL.mem y (bL.nodeAt y (bL.cpu y) layout.node.SCHED_ACTION) = sched.ACTION_RESUME_CURRENT) := by
   obtain ⟨_, _, _, D0⟩ := ut_chainK (r := r) (mt := mt) (sl := sl) (uw := uw) (fun _ => 0) (fun _ => 0) 0#u64
   refine ut_exit O OU U hsl hr a ha (fun a1 I h0 restart keep => ?_)
   exact untyped.decode.saKeep Wit2.ar1_total ut_decPreK ut_sysPlaceK D0.ch.sys
