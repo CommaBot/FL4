@@ -39,6 +39,9 @@ S1aActEntRun, S1aActVppiW31), the exhausted-budget syscall entry (S1aActExh), th
   fastpath misses, or hits `reply_recv` / the fault fastpath) is reduced once to the general run by W16's `syscall.syscall.fast_of_general`. `hgen` (the general run ends in an exit state) is a
   semantic premise: the coverage is that of the general entries × `FastPre`, no independent coverage. New per-run premises `FastPre` **[V?]** (no witness at `S2`: its `rr` field evaluates
   `fastpath.reply_caps` at the state after the budget check, not done) and [P] `StoreTotal`, `StoreExt`.
+  **Limit**: `StoreExt bst` is false for the witness store `bst` (`not_storeExt_bst`: its memory is a function on all addresses, so two states that differ only at unaligned addresses
+  satisfy `StoreExt`'s premise without being equal). The `hX` premise of `sysFast` is therefore unsatisfiable on `bst`: no run from `S2` contains a `fast = true` step and
+  `s2_run_exit` says nothing about that constructor. It has content only for stores satisfying `StoreExt`, of which the tree has no known instance.
   `sysTrap` / `sysTrapExh` (S1aActTrapExit, Wave 32 slot 1): a syscall with `TRAP_SYSCALLS` set takes `unknown_syscall_fault` whatever the number, with a sufficient / an
   insufficient budget; the flag word is `≠ 0` there, so at `S2` (flags `= 0`) they have no witness [V?]. With `sys` and `sysExhausted`, the flag condition and `BudgetSuff` of a
   syscall entry are case splits, not premises; what is left of each run's premise is the arm condition, `SysPlace` and [J] `RunVcpuInv` after `update_timestamp`, and the way the
