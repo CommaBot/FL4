@@ -72,7 +72,7 @@ theorem endpoint.receive_from_sender.rvC {A : Type _} {ar : machine.Arch A} (hA 
         intro s3 x
         obtain ⟨-, f, -⟩ := x
         exact fld hp fun z hz K a b c => f z hz K a b (by omega) (by omega))))
-    (fun X s2 t Q R h2 hB2 hX2 hS2 hSg2 ht hp => fun _ hq => WP.spec_and hq
+    (fun X s2 t Q R h2 hB2 hX2 hS2 hSg2 ht _ hp => fun _ hq => WP.spec_and hq
       (WP.spec_mono (endpoint.unblock_sporadic.all s2 t h2 hB2 hX2 hS2 hSg2 ht) (by
         intro s3 x
         obtain ⟨-, -, -, -, -, -, -, -, f, -⟩ := x
