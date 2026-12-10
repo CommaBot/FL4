@@ -103,7 +103,7 @@ theorem syscall.handle_recv.schedActN {A : Type _} {ar : machine.Arch A} (hA : P
     (hNt : ∀ n ∈ Nt, H n = some .ntfn) (s : S) (a : A) (blk rep : Bool)
     (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hs : SchedAct st s) (hc : CanBlock st T Ac s (L.curW s))
     (hlk : ∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∀ c, r = .Ok c → CapTyped H Rp Nt c ⦄)
-    (h3 : ∀ n ∈ Nt, L.epState s n ≠ 3#u64) (hRV : RunVcpuInv st T s)
+    (hRV : RunVcpuInv st T s)
     (hvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
     (hArm : ∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∃ c, r = .Ok c ∧ RecvArm c ⦄)
     (hRep : ∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∃ q g, r = .Ok (.Reply q g) ⦄)
@@ -125,7 +125,7 @@ theorem syscall.handle_recv.schedActN {A : Type _} {ar : machine.Arch A} (hA : P
         exact h.2
   have RS : ∀ n, n ∈ Nt → H n = some .ntfn → notification.receive_signal st ar s a (L.curW s) n blk ⦃ s' _ =>
       SchedAct st s' ⦄ := fun n hn hH =>
-    WP.spec_mono (notification.receive_signal.schedAct hA s a _ n blk Q R h0 hB hX hS hSg hc hn hH (h3 n hn)
+    WP.spec_mono (notification.receive_signal.schedAct hA s a _ n blk Q R h0 hB hX hS hSg hc hn hH
       (hRV.zero hc.mem hvm) hs) fun r h => by
         obtain ⟨s', a'⟩ := r
         simp only [WP.uncurry'_pair] at h ⊢

@@ -45,7 +45,7 @@ theorem syscall.handle_recv.chainDK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.A
     (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
     (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
     (hc : CanBlock st H.tcbs Ac s (L.curW s)) (hrun : L.mem s (stA (L.curW s)) ≠ sched.TS_INACTIVE)
-    (h3 : ∀ n ∈ H.ntfns, L.epState s n ≠ 3#u64) (hRV : RunVcpuInv st H.tcbs s)
+    (hRV : RunVcpuInv st H.tcbs s)
     (hvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) :
     syscall.handle_recv st ar s a blk rep ⦃ s' _ => KD Ub s s' ⦄ := by
   have Dc := D.ch
@@ -75,7 +75,7 @@ theorem syscall.handle_recv.chainDK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.A
       (fun k hk => by rw [hH] at hk; cases hk; exact hn) hr hRV hvm
   have RS : ∀ p, p ∈ H.ntfns → H p = some .ntfn → (∃ x ∈ OS, NamesA (capA st s x) p .ntfn) →
       notification.receive_signal st ar s a (L.curW s) p blk ⦃ s' _ => KD Ub s s' ⦄ :=
-    fun p hn hH hx => WP.spec_mono (receive_signal.sw hA a _ p blk I hc0 hks W hc hrun hn hH (h3 p hn)
+    fun p hn hH hx => WP.spec_mono (receive_signal.sw hA a _ p blk I hc0 hks W hc hrun hn hH
       (hRV.zero ht hvm) (fun k hk _ => by rw [hH] at hk; cases hk; exact hx)) fun r hh =>
       D.ofRpWVK (SW.toV hh) (IrqN.ofK I rfl hh.1.ksb I.irq hh.2.1)
   have hlk := cspace.lookup_cap.os (s := s) Pz.ty hcO
@@ -138,8 +138,7 @@ theorem syscall.syscall.recv.entK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Arr
         obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
           sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
             SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot ∧ CanBlock st H.tcbs Ac s2 (L.curW s2) ∧
-            L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE ∧ (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧
-            RunVcpuInv st H.tcbs s2 ∧ L.mem s2 (stA (L.curW s2)) ≠ sched.TS_RUNNING_VM ∧
+            L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s2 ∧ L.mem s2 (stA (L.curW s2)) ≠ sched.TS_RUNNING_VM ∧
             syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄ ⦄ ⦄ ⦄)
     {U : Set U64} (hU : UserOK st H.tcbs Cs H.omega H U s) :
     syscall.syscall st ar s a number false ⦃ _ s' _ => S1aStepEnt st H Cs OS U ia ie s' ⦄ :=
@@ -148,13 +147,13 @@ theorem syscall.syscall.recv.entK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Arr
       simp [fl4_abi.syscall.SysRecv, fl4_abi.syscall.SysNBRecv, fl4_abi.syscall.SysWait, fl4_abi.syscall.SysNBWait,
         fl4_abi.syscall.SYSCALL_MIN, fl4_abi.syscall.SYSCALL_MAX]) D Pz hpre
     (fun {Ub2 s2 a2} hQ D2 => by
-      obtain ⟨Pz2, hc, hrun, h3, hRV, hvm, hhi⟩ := hQ
+      obtain ⟨Pz2, hc, hrun, hRV, hvm, hhi⟩ := hQ
       unfold syscall.dispatch_syscall
       step with sched.cur_thread.spec as ⟨t2, e2⟩
       step with obj.Tcb.reg.spec as ⟨cptr⟩
       step with obj.Tcb.reg.spec as ⟨reply⟩
       have key : syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 a3 => KD Ub2 s2 s3 ∧ RunVcpuInv st H.tcbs s3 ⦄ :=
-        WP.spec_and (syscall.handle_recv.chainDK hA a2 blk rep D2 Pz2 hc hrun h3 hRV hvm) hhi
+        WP.spec_and (syscall.handle_recv.chainDK hA a2 blk rep D2 Pz2 hc hrun hRV hvm) hhi
       rcases hnum with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ <;>
       · simp [fl4_abi.syscall.SysSend, fl4_abi.syscall.SysNBSend, fl4_abi.syscall.SysCall, fl4_abi.syscall.SysRecv,
           fl4_abi.syscall.SysNBRecv, fl4_abi.syscall.SysWait, fl4_abi.syscall.SysNBWait]

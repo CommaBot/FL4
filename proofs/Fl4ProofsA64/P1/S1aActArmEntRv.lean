@@ -3,12 +3,11 @@ import Fl4ProofsA64.P1.S1aActSendRv
 /-!
 P1 (aarch64, A64-P1 Wave-28 slot 2): **`RunVcpuInv` at the exit of the arm entries**.
 
-`syscall.syscall.sendC.entCA`, `sendC3.entCA`, `sendG2.entCA`: `sendGen.entCA` (Slot 1's `S1aActSendRv`) over the arm families of
-`S1aActArmEnt`; the conclusion of the matching `entBA` (`S1aStepEnt ∧ SchedAct ∧ CurRun`) plus `RunVcpuInv` at the exit. The hooks are
-those of the `entBA` instances.
+`syscall.syscall.sendC.entCA`, `sendC3.entCA`, `sendG2.entCA`: `sendGen.entCA` (`S1aActSendRv`) over the arm families of
+`S1aActArmEnt`; the conclusion of the matching `entBA` (`S1aStepEnt ∧ SchedAct ∧ CurRun`) plus `RunVcpuInv` at the exit.
+The hooks are those of the `entBA` instances.
 
-**Premises**: [P] `P0.ArchTotal`; [J] `RunVcpuInv` at the start. No `[S]`. New file only. Not built on its own: it needs Slot 1's
-`S1aActRv` (which needs the rebuilt middle graph).
+**Premises**: [P] `P0.ArchTotal`; [J] `RunVcpuInv` at the start. No `[S]`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -39,10 +38,12 @@ theorem syscall.syscall.sendC3.entCA (hA : P0.ArchTotal ar) {s : S} (a : A) {num
               NtfnArm st s2 cptr ∨ CnCpArm st s2 cptr ⦄ ⦄ ⦄ ⦄) :
     syscall.syscall st ar s a number false ⦃ _ s' _ =>
       (S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s') ∧ RunVcpuInv st H.tcbs s' ⦄ :=
-  syscall.syscall.sendGen.entCA hA a hnum D Pz hU hC ni nvm hRV (G := SnArmC3) (Post := fun s' => S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s') 
+  syscall.syscall.sendGen.entCA hA a hnum D Pz hU hC ni nvm hRV (G := SnArmC3)
+    (Post := fun s' => S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s')
     (Dec := fun s c => SnDecC3' st H Cs OS U Ac s c) (Arm := fun s c => NtfnArm st s c ∨ CnCpArm st s c) hpre
     (fun h => h.elim (fun hn => SnDecL.ofNtfn hn fun nn b rv l => Or.inl (Or.inl (Or.inl ⟨nn, b, true, rv, rfl⟩)))
-      fun hc => SnDecL.ofCnCp hc fun p r g b l hl => Or.inr ⟨p, r, g, b, rfl, hl.elim Or.inl fun h => Or.inr (Or.inl h)⟩)
+      fun hc => SnDecL.ofCnCp hc
+        fun p r g b l hl => Or.inr ⟨p, r, g, b, rfl, hl.elim Or.inl fun h => Or.inr (Or.inl h)⟩)
     (fun h => SnDecFull.toC3' h)
     (fun D2 Pz2 hLk2 harm => harm.elim (fun h => NtfnArm.snRun hA D2 Pz2 hLk2 h)
       fun h => CnCpArm.snRun D2 Pz2 hLk2 h)
@@ -64,7 +65,8 @@ theorem syscall.syscall.sendC.entCA (hA : P0.ArchTotal ar) {s : S} (a : A) {numb
               NtfnArm st s2 cptr ∨ CnCpArm st s2 cptr ⦄ ⦄ ⦄ ⦄) :
     syscall.syscall st ar s a number false ⦃ _ s' _ =>
       (S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s') ∧ RunVcpuInv st H.tcbs s' ⦄ :=
-  syscall.syscall.sendGen.entCA hA a hnum D Pz hU hC ni nvm hRV (G := SnArmC) (Post := fun s' => S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s') 
+  syscall.syscall.sendGen.entCA hA a hnum D Pz hU hC ni nvm hRV (G := SnArmC)
+    (Post := fun s' => S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s')
     (Dec := fun s c => SnDecC' st H Cs OS U Ac s c) (Arm := fun s c => NtfnArm st s c ∨ CnCpArm st s c) hpre
     (fun h => h.elim (fun hn => SnDecL.ofNtfn hn fun nn b rv l => Or.inl (Or.inl (Or.inl ⟨nn, b, true, rv, rfl⟩)))
       fun hc => SnDecL.ofCnCp hc fun p r g b l hl => Or.inr ⟨p, r, g, b, rfl, hl⟩)
@@ -89,7 +91,8 @@ theorem syscall.syscall.sendG2.entCA (hA : P0.ArchTotal ar) {s : S} (a : A) {num
               NtfnArm st s2 cptr ∨ G2Arm st s2 cptr ⦄ ⦄ ⦄ ⦄) :
     syscall.syscall st ar s a number false ⦃ _ s' _ =>
       (S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s') ∧ RunVcpuInv st H.tcbs s' ⦄ :=
-  syscall.syscall.sendGen.entCA hA a hnum D Pz hU hC ni nvm hRV (G := SnArmG2) (Post := fun s' => S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s') 
+  syscall.syscall.sendGen.entCA hA a hnum D Pz hU hC ni nvm hRV (G := SnArmG2)
+    (Post := fun s' => S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s')
     (Dec := fun s c => SnDecG2 st H Cs OS U Ac s c) (Arm := fun s c => NtfnArm st s c ∨ G2Arm st s c) hpre
     (fun h => h.elim
       (fun hn => SnDecL.ofNtfn hn fun nn b rv l => Or.inl (Or.inl (Or.inl (Or.inl (Or.inl ⟨nn, b, true, rv, rfl⟩)))))

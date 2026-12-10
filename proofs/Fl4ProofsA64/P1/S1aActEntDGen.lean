@@ -9,7 +9,7 @@ P1 (aarch64, A64-P1 Wave-30 slot 1): **the `.entD` form of the `Send`, `Call` an
   `update_timestamp`); **`S1aPre.mono`**: weaker `Q`.
 * **`sendGen.entD`**, **`callGen.entD`**: over the same hooks as `sendGen.entCA` / `callGen.entCA`: `S1aStepEnt`, `SchedAct`, `CurRun`,
   [J] `RunVcpuInv` and `∃ Ac' Ub', Ub' ⊆ Ub ∧ S1aChainD …` at the exit. Over `gen.chainKD`.
-* **`recv.entDP`**: the same for a receive over any per-run arm (`recv.entP`'s hooks).
+* **`recv.entDP`**: the same for a receive over any per-run arm (`recv.entPA`'s hooks).
 
 **Premises**: [P] `P0.ArchTotal`; [J] `RunVcpuInv` at the start; each entry's per-run premise. No `[S]`.
 -/
@@ -129,14 +129,14 @@ theorem syscall.syscall.recv.entDP (hA : P0.ArchTotal ar) {s : S} (a : A) {numbe
     (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hRV : RunVcpuInv st H.tcbs s) {Arm : S → A → Prop}
     (harm : ∀ {Ub2 : Set U64} {s2 : S} {a2 : A}, CD Ub2 s2 → SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot →
       UserOK st H.tcbs Cs H.omega H U s2 → SchedAct st s2 → CanBlock st H.tcbs Ac s2 (L.curW s2) →
-      L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE → (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) →
+      L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE →
       RunVcpuInv st H.tcbs s2 → L.mem s2 (stA (L.curW s2)) ≠ sched.TS_RUNNING_VM → Arm s2 a2 →
       syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 _ => SchedAct st s3 ∧ RunVcpuInv st H.tcbs s3 ⦄)
-    (hpre : S1aPre st ar s a (fun s2 a2 => (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧ Arm s2 a2)) :
+    (hpre : S1aPre st ar s a Arm) :
     syscall.syscall st ar s a number false ⦃ _ s' _ => ED s' ⦄ := by
   have hP := syscall.syscall.recv.pre hA a D Pz hU hC ni nvm hRV harm hpre
   refine WP.spec_mono (WP.spec_and
-    (syscall.syscall.recv.entP hA a hnum D Pz hU hC ni nvm hRV harm hpre)
+    (syscall.syscall.recv.entPA hA a hnum D Pz hU hC ni nvm hRV harm hpre)
     (syscall.syscall.gen.chainKD hA a (syscall.recv_range hnum) D Pz hP
       (fun hQ D2 => WP.spec_mono (syscall.dispatch_syscall.recv.pre hA hnum hQ D2) fun r h => by
         obtain ⟨s3, a3⟩ := r
