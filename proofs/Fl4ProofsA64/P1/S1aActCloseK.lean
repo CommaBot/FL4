@@ -83,7 +83,8 @@ other constructors have none.
 **Witnesses at `S2`** (the per-run premises are otherwise instantiated at no concrete state [V?]): the six budget-sufficient non-syscall entries `s2_ns_closed` (S1aActNsS2,
 Wave 32 slot 4); the insufficient-budget `intrExh`, `userExcExh`, `vmFaultExh`, `vcpuFaultExh` (`s2_nsExh`, `s2_intrExh_run`: a run whose first step is `intrExh`, S1aActIntrExhS2).
 
-**Premises**: [P] `P0.ArchTotal` (`ar1_total` at `S2`); [J] `RunVcpuInv` (inside the states); [W] `hW`, `UserRegs` and `UserVcpu`; each entry's per-run premise (those of the
+**Premises**: [P] `P0.ArchTotal` (`ar1_total` at `S2`); [J] `RunVcpuInv` (inside the states); [W] `hW`, `UserRegs` and `UserVcpu`; the `utRetype`
+constructor: [P] `KTab` and `hRet` (`UtRetHook`) [V?], no witness in this file; each entry's per-run premise (those of the
 non-syscall and reply-receive entries are not instantiated at a concrete state anywhere); the `[S]` above. Not covered: `SysDebugNameThread`, FPU-area
 writes and writes to the VCPU objects' words below offset 64. The full list is in `DESIGN.md` §9.
 -/
