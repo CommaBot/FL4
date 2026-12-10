@@ -63,7 +63,7 @@ theorem ut_retype_then_send (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw
             syscall.syscall bst AR1 u a2 fl4_abi.syscall.SysNBSend false =
               (do let (y2, a4) ← syscall.finish bst AR1 X a3; ok (false, y2, a4)) ∧
             bL.curW X = RT ∧ bL.mem X (stA RT) = sched.TS_RUNNING ∧ FreshEp bst SL EP X) := by
-  obtain ⟨-, -, a', -, y, -, -, -, esys, cury, sty, fly, fry, -, rooty, ky, cy⟩ := ut_exit_closed O OU U hsl hr a ha
+  obtain ⟨-, -, a', -, y, -, -, -, esys, cury, sty, fly, fry, -, rooty, ky, cy, -⟩ := ut_exit_closed O OU U hsl hr a ha
   obtain ⟨_, _, _, D0⟩ := ut_chainK (r := r) (mt := mt) (sl := sl) (uw := uw) (fun _ => 0) (fun _ => 0) 0#u64
   have q0 := D0.ch.blk.1.choose_spec.choose_spec
   have cur0 : bL.curW (witSu r wNow mt sl uw) = RT := curW2
