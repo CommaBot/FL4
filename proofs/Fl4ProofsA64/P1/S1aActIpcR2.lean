@@ -9,17 +9,20 @@ predicate-parameterised walks `endpoint.receive_from_sender.ipcP` and `ipc.do_re
 * `PC st t0` = `SchedAct` together with `CurNeW st t0` (at the resume action a non-idle current thread is not `t0`, the woken /
   replied-to thread): the carried predicate; `PC.of_frames` keeps it from the action / current / idle frames.
 * Hook lemmas (proved): `PC.ep_dequeue`, `PC.unblock_sporadic`, `PC.unblock_check`, `PC.do_ipc_transfer`,
-  `PC.set_thread_state` (with `sched.schedule_tcb.keys`, `sched.set_thread_state.keys`), `PC.clear_fault`,
-  `PC.handle_fault_reply`.
+  `PC.set_thread_state` (with `sched.schedule_tcb.keys`, `sched.set_thread_state.keys`), `PC.clear_fault`, `PC.handle_fault_reply`.
 * `sched.enqueue.keys`, `sched.possible_switch_to.keys`, `PC.possible_switch_to` (the action / current / idle frames of its
   `enqueue` / `reschedule_required` / `set_action` arms).
 * **`endpoint.receive_from_sender.schedAct`** with one named premise: **[S] `hRP`** (`reply_push` keeps `PC` for a caller that is
   not current; needs `donate.curRP` at `action = 0`); removed in W28.
 * **`ipc.do_reply_transfer.schedAct`** with two named premises: **[S] `hRR`** (`reply_remove`: its `reply_pop` arm's donation)
   and **[S] `hTL`** (the `reply_tail`: `handle_timeout` goes through the unsplit `send_fault_ipc` walk). Removed in W28.
-* `receive_ipc.schedAct` is **not** delivered: besides the two `[S]` of `receive_from_sender.schedAct` it would need `take_reply`
-  (`cancel_ipc`), `maybe_return_sched_context` and `wait_for_sender` (`ep_append`) hooks and `complete_signal`: over the quota of
-  two `[S]` per composite (gaps listed in the wave report).
+* Step lemmas for `receive_ipc.invP` with `P := SchedAct` (proved): **`endpoint.take_reply.schedAct`** (hook `hTR`, through
+  `cancel_ipc.schedAct`) and **`notification.maybe_return_sched_context.schedAct`** (hook `hMR`).
+* `receive_ipc.schedAct` is **not** delivered. Still missing: `wait_for_sender` (hook `hWS`: `recv_block.schedAct`,
+  `reply.set_tcb`, `ep_append.schedAct`; a 60-line walk of `wait_for_sender.inv`), `complete_signal` (hook `hcs`), the `[S] hRP`
+  of `receive_from_sender.schedAct`, and a design gap: `receive_ipc.invP`'s `hcs` hook has no `RecvPre` premise (the `RunVcpuInv`
+  of `complete_signal.ipc` needs it: `receive_ipc.inv_rp` is a separate walk), so the `BlkOK` half of `hcs` cannot be rebuilt
+  inside the leaf without carrying `RecvPre` in `P`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -307,8 +310,7 @@ theorem endpoint.receive_from_sender.schedAct {A : Type _} {ar : machine.Arch A}
     (fun s t Q R h hB hSg ht hrun hsc ht0 hP => PC.possible_switch_to s t Q R h hB hSg ht hrun hsc ht0 hP)
     s a thread e reply Q R hG h hB hX hS hSg hU hc hH hst hr hRV hvm rfl ⟨hs, hcur⟩) fun _ hh => ⟨hh.1, hh.2.1⟩
 
-/-- **`take_reply` keeps `SchedAct`** (hook `hTR` of `receive_ipc.invP` with `P := SchedAct`): only its `cancel_ipc` of the
-thread blocked on the reply object (not the receiver) writes; that thread is not current at the resume action. -/
+/-- **`take_reply` keeps `SchedAct`** (hook `hTR` of `receive_ipc.invP`): only its `cancel_ipc` of the blocked thread writes. -/
 theorem endpoint.take_reply.schedAct {A : Type _} {ar : machine.Arch A} (s : S) (a : A) (t : U64)
     (reply_cap : capability.Cap) (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
@@ -340,7 +342,7 @@ theorem endpoint.take_reply.schedAct {A : Type _} {ar : machine.Arch A} (s : S) 
     · exact (WP.spec_ok _).2 hs
   all_goals exact (WP.spec_ok _).2 hs
 
-/-- **`maybe_return_sched_context` keeps `SchedAct`** (hook `hMR` of `receive_ipc.invP` with `P := SchedAct`). -/
+/-- **`maybe_return_sched_context` keeps `SchedAct`** (hook `hMR` of `receive_ipc.invP`). -/
 theorem notification.maybe_return_sched_context.schedAct (s : S) (n t : U64) (Q : U64 → U64 → List U64)
     (R : U64 → List U64) (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s)
     (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s) (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s) (ht : t ∈ T)
@@ -395,7 +397,6 @@ theorem notification.maybe_return_sched_context.schedAct (s : S) (n t : U64) (Q 
       · rw [e1, LawfulStore.cpu_wr]; exact h.cur
       · rw [e1]; exact hm.ksb (L.ksb_wr _ _ _)
   · exact (WP.spec_ok _).2 hs
-
 variable {P3Ok : S → Prop} {U : Set U64}
 
 /-- **`do_reply_transfer` keeps `SchedAct`** (the leaf of `ipc.do_reply_transfer.bxiP`, `P := PC st (the replied-to thread)`).
