@@ -1,6 +1,6 @@
 import Fl4ProofsA64.P1.S1aActRecvEnt
 import Fl4ProofsA64.P1.S1aActIpcR3
-import Fl4ProofsA64.P1.S1aActFault
+import Fl4ProofsA64.P1.S1aActFault2
 
 /-!
 P1 (aarch64, A64-P1 Wave-28 slot 4, Phase 2 glue): the two **[S]** premises of `syscall.handle_recv.schedAct` / `recv.entA` (`RecvS`)
