@@ -97,7 +97,7 @@ theorem VsUniqA.shrinkT2 (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (E : ExtVs
     refine ⟨r, hr, ?_⟩
     exact (walk_shrinkT2 E U hT hws (Or.inl ⟨hr.active, rfl, rfl⟩) hw).2
   s1 := U.s1
-  out y hy ptr asid va hcap h := U.out y hy ptr asid va hcap (hT h)
+  out y hy ptr asid va hcap := ⟨(U.out y hy ptr asid va hcap).1, fun h => (U.out y hy ptr asid va hcap).2 (hT h)⟩
   inj2 w1 w2 h1 h2 v1 v2 hd hP := U.inj2 w1 w2 (h1.mono hT) (h2.mono hT) v1 v2 hd (hT hP)
   rootInj2 := U.rootInj2
   inj1 := U.inj1

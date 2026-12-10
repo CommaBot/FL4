@@ -16,14 +16,19 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
 variable {OS Cs Rp Nt Pt : Set U64} {ia ie : Nat} {A : Type _} {ar : machine.Arch A}
 
 set_option maxHeartbeats 4000000 in
-/-- Retype frames placed VSpace words outside the allocation window and any RAM reset. -/
-theorem untyped.decode.keepVsWords (hA : P0.ArchTotal ar) {U Ac Sg Scs Vc Ub : Set U64} {Z : U64 → Nat}
+/-- **Retype keeps any word set `X` off the decode's write frame** (the generalisation of `keepVsWords`: its facts about `X`
+as direct hypotheses). `X` is aligned, meets no `OS` slot, no TCB low word, `STATE` or `DP` word, no node word, no state-block word,
+and lies outside the free part of the source region and, under a RAM reset, outside the whole region. -/
+theorem untyped.decode.keepWords (hA : P0.ArchTotal ar) {U Ac : Set U64}
     {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64} {dev : Bool}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Untyped p sb fi dev) extra)
     (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s)
-    (cap : obj.Slot.cap st slot s = ok (.Untyped p sb fi dev)) (mask : A64FrameMasks st s)
-    (vr : VrOK H.omega Sg Scs Z OS Vc Ub (L.ksb s) Pt) {X : Set U64}
-    (pt : ∀ b ∈ X, VsR (L.ksb s) Pt b)
+    (cap : obj.Slot.cap st slot s = ok (.Untyped p sb fi dev)) (mask : A64FrameMasks st s) {X : Set U64}
+    (hal : ∀ b ∈ X, Aligned b)
+    (osOff : ∀ x ∈ OS, ∀ o : U64, o.val < 32 → wa x o ∉ X)
+    (tcb : ∀ {t k b : U64}, H t = some .tcb → (k.val < 224 ∨ k.val = 3328 ∨ k.val = 3584) → b ∈ X → wa t k ≠ b)
+    (node : ∀ {s1 : S} {c o b : U64}, L.ksb s1 = L.ksb s → c ∈ Cs → o.val < 4288 → b ∈ X → L.nodeAt s1 c o ≠ b)
+    (ksOff : ∀ b ∈ X, ∀ o : U64, o.val < 223488 → wa (L.ksb s) o ≠ b)
     (freeOff : dev = false → ∀ b ∈ X, ¬ (p.val + fi.val ≤ b.val ∧ b.val < p.val + 2 ^ sb.val))
     (resetOff : dev = false → cdt.ensure_no_children st s slot = ok (.Ok ()) →
       ∀ b ∈ X, ¬ (p.val ≤ b.val ∧ b.val < p.val + 2 ^ sb.val))
@@ -33,19 +38,6 @@ theorem untyped.decode.keepVsWords (hA : P0.ArchTotal ar) {U Ac Sg Scs Vc Ub : S
   have R := UtDecP.of_live D B.sys P cap B.ln B.vr B.ly
   obtain ⟨_, hb⟩ := R.blk
   obtain ⟨_, _, q⟩ := hb.1
-  have osOff : ∀ x ∈ OS, ∀ o : U64, o.val < 32 → wa x o ∉ X := by
-    intro x hx o ho hin
-    have value := wv (R.os.fit x hx) ho
-    exact vr.os _ (pt _ hin) ⟨x, hx, by rw [value]; omega, by rw [value]; omega⟩
-  have outside : ∀ b ∈ X, OutsideObjs st H.tcbs Cs s b :=
-    fun b hb => q.omega b (vr.om b (pt b hb))
-  have tcb : ∀ {t k b : U64}, H t = some .tcb → k.val < 4096 → b ∈ X → wa t k ≠ b :=
-    fun ht hk hb eq => out_ne_field (outside _ hb) ht (q.tcbs _ ht) hk (congrArg UScalar.val eq)
-  have node : ∀ {s1 : S} {c o b : U64}, L.ksb s1 = L.ksb s → c ∈ Cs → o.val < 4288 → b ∈ X →
-      L.nodeAt s1 c o ≠ b := by
-    intro s1 c o b hks hc ho hb eq
-    rw [nodeAt_of_ksb hks] at eq
-    exact out_ne_node (outside b hb) hc (q.nodes c hc) ho (congrArg UScalar.val eq)
   have slotOff : ∀ b ∈ X, ¬ (b = slot ∨ b = wa slot 8#u64) := by
     intro b hb
     rintro (e | e)
@@ -113,7 +105,7 @@ theorem untyped.decode.keepVsWords (hA : P0.ArchTotal ar) {U Ac Sg Scs Vc Ub : S
         · exact resetOff rfl nc b hb h
         · exact slotOff b hb h
         · rcases PPW.of w.1 w.2.1 h with h | h | h
-          · exact vr.ks b (pt b hb) _ (by simp) h.symm
+          · exact ksOff b hb _ (by simp) h.symm
           · exact node rfl q.cur (by simp) hb h.symm
           · exact node rfl q.cur (by simp) hb h.symm
       have afterReset {s1 : S} (wr : WritesIn st s2 s1 (RstW st s2 slot p sb)) :
@@ -140,7 +132,39 @@ theorem untyped.decode.keepVsWords (hA : P0.ArchTotal ar) {U Ac Sg Scs Vc Ub : S
         exact h
   refine WP.spec_mono decoded ?_
   rintro ⟨_, s', _⟩ wr b hb
-  exact wr.mem_eq (vr.al b (pt b hb)) (fun h => h hb)
+  exact wr.mem_eq (hal b hb) (fun h => h hb)
+
+set_option maxHeartbeats 4000000 in
+/-- Retype frames placed VSpace words outside the allocation window and any RAM reset. -/
+theorem untyped.decode.keepVsWords (hA : P0.ArchTotal ar) {U Ac Sg Scs Vc Ub : Set U64} {Z : U64 → Nat}
+    {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64} {dev : Bool}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Untyped p sb fi dev) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (cap : obj.Slot.cap st slot s = ok (.Untyped p sb fi dev)) (mask : A64FrameMasks st s)
+    (vr : VrOK H.omega Sg Scs Z OS Vc Ub (L.ksb s) Pt) {X : Set U64}
+    (pt : ∀ b ∈ X, VsR (L.ksb s) Pt b)
+    (freeOff : dev = false → ∀ b ∈ X, ¬ (p.val + fi.val ≤ b.val ∧ b.val < p.val + 2 ^ sb.val))
+    (resetOff : dev = false → cdt.ensure_no_children st s slot = ok (.Ok ()) →
+      ∀ b ∈ X, ¬ (p.val ≤ b.val ∧ b.val < p.val + 2 ^ sb.val))
+    (a : A) (lbl len buf : U64) :
+    untyped.decode st ar s a lbl len slot (.Untyped p sb fi dev) buf extra ⦃ r s' _ =>
+      ∀ b ∈ X, L.mem s' b = L.mem s b ⦄ := by
+  have R := UtDecP.of_live D B.sys P cap B.ln B.vr B.ly
+  obtain ⟨_, hb⟩ := R.blk
+  obtain ⟨_, _, q⟩ := hb.1
+  have osOff : ∀ x ∈ OS, ∀ o : U64, o.val < 32 → wa x o ∉ X := by
+    intro x hx o ho hin
+    have value := wv (R.os.fit x hx) ho
+    exact vr.os _ (pt _ hin) ⟨x, hx, by rw [value]; omega, by rw [value]; omega⟩
+  have outside : ∀ b ∈ X, OutsideObjs st H.tcbs Cs s b :=
+    fun b hb => q.omega b (vr.om b (pt b hb))
+  refine untyped.decode.keepWords hA D P B cap mask (X := X) (fun b hb => vr.al b (pt b hb)) osOff ?_ ?_
+    (fun b hb o ho => vr.ks b (pt b hb) o ho) freeOff resetOff a lbl len buf
+  · intro t k b ht hk hb eq
+    exact out_ne_field (outside _ hb) ht (q.tcbs _ ht) (by rcases hk with h | h | h <;> omega) (congrArg UScalar.val eq)
+  · intro s1 c o b hks hc ho hb eq
+    rw [nodeAt_of_ksb hks] at eq
+    exact out_ne_node (outside b hb) hc (q.nodes c hc) ho (congrArg UScalar.val eq)
 
 set_option maxHeartbeats 4000000 in
 /-- Retype preserves the reserved word of every root named before the decode. -/

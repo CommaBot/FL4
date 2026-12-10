@@ -234,6 +234,7 @@ theorem UtRstInvA.timestampA {ar : machine.Arch A} {p sb x i : U64}
     (fhOK := fun t ht => by
       rw [osk.capA (J.j5.2.1 _ (isSlot_fhA ((J.sr.thT t).2 ht)))]
       exact J.fhOK t ht)
+    (vfh := J.vfh.keepW (th := Z.th) (fun t ht => (J.sr.thT t).2 ht) fun y hy => osk.capA (J.j5.2.1 y hy))
     (zwf := J.zwf.keepW fun y hy => osk.capA (J.j5.2.1 y hy))
     (schedValid := sv)
   have curW : L.curW s' = L.curW s := by

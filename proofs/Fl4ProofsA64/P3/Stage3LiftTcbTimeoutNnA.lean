@@ -177,6 +177,9 @@ theorem JSyscallA.setTimeoutNonNullA [PlainStore st]
     | Null => exact absurd rfl hnn
     | Endpoint p b sn rv g gr => exact ⟨p, b, sn, rv, g, gr, rfl⟩
     | _ => exact absurd (okinj hValid) Bool.false_ne_true
+  have hVf : VfhC (.Endpoint p b sn rv g gr) := by
+    show faults.valid_fault_handler (.Endpoint p b sn rv g gr) = ok true
+    rw [← hnc]; exact hValid
   have ht : t ∈ Z.T := J.tcbs ▸ (J.toJStage3A.slotCapTy hslot).1.2.2.2.2.2 t hcap
   have hthT : Z.th t = some .tcb := (J.j.1.thT t).2 ht
   have T0 := J.toJStage3A.toTA J.sact J.noSwitch
@@ -352,7 +355,7 @@ theorem JSyscallA.setTimeoutNonNullA [PlainStore st]
   obtain ⟨s2, σ2, hs2, hm, hbk, -, J2⟩ := JStage3A.capInsertTcbSlotA (hrd := RootDerivA.of_no (NoRootKindA.of_ne (fun _ _ _ h => by cases h) (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)) (NoPtKindA.of_ne (fun _ _ _ _ h => by cases h))) (J := Jd) κsrc sl (ps := ps) ⟨hss1, hss2⟩
     (t0 := t) hthT (i := 4) (by decide) (by decide) (by decide) hsl
     (by rw [hS']; simp) (by exact hnull) (J.delCanA _ hdOS)
-    (nc := .Endpoint p b sn rv g gr) (anc := absCapA (.Endpoint p b sn rv g gr)) (fun h => by cases h) hwf (CapEqA.of_abs rfl) hw' (by simp)
+    (nc := .Endpoint p b sn rv g gr) (anc := absCapA (.Endpoint p b sn rv g gr)) (fun h => by cases h) (fun _ => hVf) hwf (CapEqA.of_abs rfl) hw' (by simp)
     (by rw [hS']; exact .refl _) (by rw [hS']; exact UA.refl _) (by rw [hS']; trivial) (by rw [hS'])
     (by rw [hS']) (by rw [hS']; exact Or.inl rfl)
     (fun r b' rs h hb => by

@@ -113,7 +113,7 @@ theorem pt_unmapS1_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
             (do let a1 ← fa; ok ((core.result.Result.Ok () : core.result.Result Unit error.Exc), s3, a1)) ∧
           ((), σ3) ∈ (Fl4SpecA64.performPageTableInvocation (Z := Unit) (.pageTableUnmap (.pageTableCap (specPtr ptr)
             .normalPtT (some (BitVec.ofNat 16 asid.val, va.bv))) cte) (stUpdA σ σ.curThread x .restart)).1 ∧
-          fa ⦃ a' => ptr ∉ Z.T2 → JAtZAX (L := L) AR Z s3 a' σ3 m ⦄ ∧ TreeA st OS Z.G.chains Z.G.par s3 ∧
+          fa ⦃ a' => (ptr ∉ Z.S1 ∧ ptr ∉ Z.T2) → JAtZAX (L := L) AR Z s3 a' σ3 m ⦄ ∧ TreeA st OS Z.G.chains Z.G.par s3 ∧
           (CarryA Z (L.mem s) σ → CarryA Z (L.mem s3) σ3)) := by
   have hcap' : capAtA (L.mem s) (cslotAddrA cte) = .PageTable ptr true asid va := hcap
   have hp := hPC.hpA E.j.1.place hab hcap'
@@ -167,7 +167,7 @@ theorem pt_unmapS1_decJA {ar : machine.Arch A} (K : ArchKeepsA ar AR)
   obtain ⟨s5, σ6, hsc, ⟨c', hc', hg⟩, hσ6, J6, T6⟩ := setcap_coreCondA E RS J5 ((hOK.trans' hk2).trans' hk3) (hks3.trans hks2')
     (hcpu3.trans hcpu2') cte hab
     hcap hEnc hca ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ h => by cases h⟩ hok (fun h => by cases h) (fun h => by cases h) hTr hnul
-    (P := ptr ∉ Z.T2) (fun h => PtSrcA.unmPtA h)
+    (P := ptr ∉ Z.S1 ∧ ptr ∉ Z.T2) (fun h => PtSrcA.unmPtA h)
     (hpt := Or.inr ⟨fun r ⟨mp, a0, v0, e⟩ => by
         cases e; rw [capAtA_eq, ((hOK.trans' hk2).trans' hk3).capA (RS.sub _ (hab.isSlot E.j.1.place)), hcap]
         exact ⟨true, asid, va, rfl⟩,

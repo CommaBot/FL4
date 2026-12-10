@@ -806,7 +806,7 @@ theorem fires_fia {σ0 : State Unit} (hI : FIA σ0) (hid : IdleSt σ0)
   | @tail b c hab hbc ih =>
     obtain ⟨σm, hm, hc⟩ := hbc
     have hm' : FIA σm ∧ IdleSt σm := by
-      rcases hm with e | ⟨n, bd, hs⟩
+      rcases hm with e | ⟨_, _, n, bd, _, _, hs⟩
       · subst e; exact ih
       · have hmem : ((), σm) ∈ (sendSignal (Z := Unit) n bd b).1 := by rw [hs]; rfl
         exact sendSignal_fia n bd b b ⟨rfl, ih.1, hD b hab, ih.2, hQ b n hab⟩ ((), σm) hmem

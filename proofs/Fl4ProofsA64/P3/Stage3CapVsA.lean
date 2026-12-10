@@ -187,6 +187,7 @@ theorem JStage3A.of_capVsGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     (symL : SymL st H Z.Cs s')
     (zwf : DelInvA st Z.th s')
     (fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
+    (vfh : VfhA st Z.T s')
     (ptCapIn : PtCapInA { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } (L.mem s'))
     (utWin : UtWinCapA st OS s') (devWin : DevWinCapA st OS s') (userFr : UserFrSpecA st H OS s' σ') (frTh : FrThA st Z.th OS s')
     (j5 : J5 { Z with hw := hw, S1 := S1', Lv := Zl', T2 := T2', Sh2 := Sh2' } H OS s' σ' m)
@@ -453,6 +454,7 @@ theorem JStage3A.of_capVsGA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
       ptCapIn := ptCapIn
       symL := symL
       fhOK := fhOK
+      vfh := vfh
       zwf := zwf
       schedValid := (J.schedValid.ofSlot HS1).ofVs HS2
       utWin := utWin
@@ -533,6 +535,7 @@ theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (symL : SymL st H Z.Cs s')
     (zwf : DelInvA st Z.th s')
     (fhOK : ∀ t ∈ Z.T, NullOrEp H (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
+    (vfh : VfhA st Z.T s')
     (ptCapIn : PtCapInA { Z with hw := hw } (L.mem s'))
     (utWin : UtWinCapA st OS s') (devWin : DevWinCapA st OS s') (userFr : UserFrSpecA st H OS s' σ') (frTh : FrThA st Z.th OS s')
     (j5 : J5 { Z with hw := hw } H OS s' σ' m)
@@ -581,7 +584,7 @@ theorem JStage3A.of_capVsA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap}
     (vcRun := vcRun)
     (vcSym1 := vcSym1)
     (vcSym2 := vcSym2)
-    (symL := symL) (zwf := zwf) (fhOK := fhOK) (ptCapIn := ptCapIn) (utWin := utWin) (devWin := devWin) (userFr := userFr) (frTh := frTh)
+    (symL := symL) (zwf := zwf) (fhOK := fhOK) (vfh := vfh) (ptCapIn := ptCapIn) (utWin := utWin) (devWin := devWin) (userFr := userFr) (frTh := frTh)
     (j5 := j5)
     (j7 := j7)
     (ap' := by rw [show L.ksb s' = L.ksb s from hk]; exact { J.ap with })

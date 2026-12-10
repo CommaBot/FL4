@@ -4,7 +4,7 @@ P3 (aarch64, A64-P3 non-vacuity witness 2, Tier B): **`kernelEntrySend_recGA` at
 The Send witness world with `WitMsg.retype` as the message (`A64WitUtMsgA`): `UntypedRetype` of the RAM Untyped in slot 53
 into one Endpoint in the root CNode, `fi = 0` (so `UtScopeA.retypeRst`).
 
-* `wit_invoke_okVmU`, `wit_bodyNoVmU`, `wit2b_hNatU`: the entry body never leaves a thread running a VM (`hNat`, from `NoVmA`);
+* `wit_invoke_okVmU`, `wit_bodyNoVmU`, the entry body never leaves a thread running a VM (`NoVmA`; the top no longer asks for it);
 * `wit_JU`, `wit_decodeOkU`, `wit_notPreemptedU`, `wit_noDecodeErrU`: the decode returns `Ok` (from the arm `A64WitUtScopeA` and
   `UtScopeA.soundOk`), so no `Err` arm is reachable;
 * `wit_scopeU`: `SendScopeA` at the witness (`hArm` is `UtScopeA.retypeRst`);
@@ -346,19 +346,6 @@ theorem wit_bodyNoVmU (O : OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (OU : Op
   subst es
   exact nvτ.of_vm ky
 
-open Fl4ProofsA64.P3.Wit2 (WA AR1 OpaqueWA WClock ar1_total ar1_plat) in
-/-- **`hNat` of `kernelEntry_recGA` / `kernelEntrySend_recGA` at the witness** (module docstring). -/
-theorem wit2b_hNatU (O : OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (OU : OpaqueUtWA) (U : UtUw uw)
-    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
-    (ha : WClock a (witSAu wNow mt sl uw).machineState) (number : I64) (rep : Bool) (call : Syscall)
-    (hc : call = .sysSend ∨ call = .sysNBSend ∨ call = .sysCall) {view : Fl4SpecA64.State Unit → Fl4TimerView} :
-    ∀ s' a' τ, kBodyA bst AR1 (witSu r wNow mt sl uw) a (.syscall number rep call) = ok (s', a') →
-      ((), τ) ∈ (kOpA (.syscall number rep call) (witSAu wNow mt sl uw)).1 →
-      A64RelS3 bst (fun _ _ => True) AR1 Wit2.ar1_plat.ipa Fl4SpecA64.fl4A64Platform.numNodes witZA.Cs s' a' τ
-        (w1MA IB 1) → ∀ τ1 τ2, ((), τ1) ∈ (fl4Schedule kLimitA view τ).1 →
-      ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
-      ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM :=
-  hNat_of_noVmA fun _ _ _ _ op _ => wit_bodyNoVmU O OU U hsl hr a ha number rep call hc op
 
 
 section
@@ -532,8 +519,7 @@ theorem wit_top_ut (O : OpaqueWA) (OU : OpaqueUtWA) (hI : ∀ n, Fl4SpecA64.irqO
         subst hsb
         have hτ := wit_tauU O hsl pc b
         exact wit_scopeU O OU hI U hsl hr rep call hτ.1 hτ.2 Jr
-      hGap := Wit2.wit2b_hGapA O Wit2.witArchSwOf (wit_hCs O) _ a _ (.syscall number rep call)
-      hNat := wit2b_hNatU O OU U hsl hr a ha number rep call hc }
+      hGap := Wit2.wit2b_hGapA O Wit2.witArchSwOf (wit_hCs O) _ a _ (.syscall number rep call) }
   exact ⟨Hy, Hy.concl⟩
 
 /-- **Non-vacuity of `kernelEntrySend_recGA` on an Untyped Retype**: with `OpaqueWA` and `OpaqueUtWA` the only hypotheses,

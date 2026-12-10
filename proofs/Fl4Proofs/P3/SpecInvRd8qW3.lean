@@ -101,7 +101,7 @@ theorem ve_restart (t : ObjRef) : VEK E (restart (Z := Unit) t) := by
 /-! ## FL4's TCB timers -/
 
 theorem ve_fl4TimerSignal {σ σ' : State Unit} (h : VE E σ) (hs : fl4TimerSignal σ σ') : VE E σ' := by
-  obtain ⟨n, b, e⟩ := hs
+  obtain ⟨_, _, n, b, _, _, e⟩ := hs
   exact ve_sendSignal n b σ h ((), σ') (by rw [e]; exact Set.mem_singleton _)
 
 theorem ve_fl4TimerFire {σ σ' : State Unit} (h : VE E σ) (hs : fl4TimerFire σ σ') : VE E σ' := by

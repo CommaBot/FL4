@@ -547,6 +547,7 @@ theorem JStage3A.of_capDerivBfA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     (hvt : IdleSlotNewA σ σ' m n)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
     (fhOK' : ∀ t ∈ Z.T, NullOrEp H (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
+    (vfh' : VfhA st Z.T s')
     (symL : SymL st H Z.Cs s')
     (sysl : SysL st H Z.Cs OS ia ie s')
     (jx : JAtZAX (L := L) AR { Z with G := G' } s' a σ' m)
@@ -598,7 +599,7 @@ theorem JStage3A.of_capDerivBfA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     obtain ⟨u, hu, e⟩ := old y hy (.PageTable p true a v) trivial (by simp) h
     exact J.ptCapIn u hu p a v e
   exact JStage3A.of_slotWBfA (ep' := ep') (iplaced' := iplaced') (ipcPlace' := ipcPlace') (bufVs' := bufVs')
-    (bfSpec' := bfSpec') (symL := symL) (zwf := zwf2) (fhOK := fh2) (ptCapIn := pt2) (G' := G') J w HS hms hoff sysl jx sinv
+    (bfSpec' := bfSpec') (symL := symL) (zwf := zwf2) (fhOK := fh2) (vfh := vfh') (ptCapIn := pt2) (G' := G') J w HS hms hoff sysl jx sinv
     (ObjAllocA.derivA F (fun _ _ h => h) J.objAlloc) (IdleAnchorOffA.derivA F J.idleAnchor)
     bufCover bufNative
     (DeadExtA.derivA F (Z := Z) (Z' := { Z with G := G' }) HS rfl rfl rfl tw
@@ -640,6 +641,7 @@ theorem JStage3A.of_capDerivFhA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     (hvt : IdleSlotNewA σ σ' m n)
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
     (fhOK' : ∀ t ∈ Z.T, NullOrEp H (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)))
+    (vfh' : VfhA st Z.T s')
     (symL : SymL st H Z.Cs s')
     (sysl : SysL st H Z.Cs OS ia ie s')
     (jx : JAtZAX (L := L) AR { Z with G := G' } s' a σ' m)
@@ -653,7 +655,7 @@ theorem JStage3A.of_capDerivFhA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : 
     JStage3A st AR { Z with G := G' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a σ' m :=
   JStage3A.of_capDerivBfA J (w := w) (F := F) (HS := HS) (W := W) (hms := hms) (hoff := hoff) (hal := hal)
     (hcdt := hcdt) (horig := horig) (origLive := origLive) (nullOrig := nullOrig) (hsc := hsc) (hvt := hvt)
-    (hsub := hsub) (hnul := hnul) (fhOK' := fhOK') (symL := symL) (sysl := sysl) (jx := jx) (sinv := sinv)
+    (hsub := hsub) (hnul := hnul) (fhOK' := fhOK') (vfh' := vfh') (symL := symL) (sysl := sysl) (jx := jx) (sinv := sinv)
     (ep' := J.ep) (iplaced' := J.iplaced) (ipcPlace' := J.ipcPlace) (bufVs' := J.bufVs) (bfSpec' := J.bfSpec)
     (bufCover := bufCover) (bufNative := bufNative) (unmPt := unmPt) (bufOff := bufOff) (j5 := j5) (j7 := j7)
 
@@ -678,6 +680,8 @@ theorem JStage3A.of_capDerivA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     (hsub : ∀ y, IsSlotA Z.th y → y ∈ OS) (hnul : ∀ y ∈ OS, ¬ IsSlotA Z.th y → capA st s y = .Null)
     (hfh : ∀ t ∈ Z.T, capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER) =
       capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER))
+    (htmo : ∀ t ∈ Z.T, capA st s' (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER) =
+      capA st s (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER))
     (symL : SymL st H Z.Cs s')
     (sysl : SysL st H Z.Cs OS ia ie s')
     (jx : JAtZAX (L := L) AR { Z with G := G' } s' a σ' m)
@@ -690,7 +694,8 @@ theorem JStage3A.of_capDerivA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     (j7 : J7A st Rj { Z with G := G' } H OS s' σ' m) :
     JStage3A st AR { Z with G := G' } H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 (J7A st Rj) s' a σ' m :=
   JStage3A.of_capDerivFhA J w F HS W hms hoff hal hcdt horig origLive nullOrig hsc hvt hsub hnul
-    (fun t ht => by rw [hfh t ht]; exact J.fhOK t ht) symL sysl jx sinv bufCover bufNative unmPt bufOff j5 j7
+    (fun t ht => by rw [hfh t ht]; exact J.fhOK t ht)
+    (fun t ht => ⟨by rw [hfh t ht]; exact (J.vfh t ht).1, by rw [htmo t ht]; exact (J.vfh t ht).2⟩) symL sysl jx sinv bufCover bufNative unmPt bufOff j5 j7
 
 end
 

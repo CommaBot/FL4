@@ -770,6 +770,106 @@ theorem IpiW.ksb_eq {s s' : S} (h : IpiW st s s') : L.ksb s' = L.ksb s := by
   · rfl
   · exact L.ksb_wr _ _ _
 
+/-- `configure_flags`' first block with the scheduler words kept (Rule R, W28: `cfA'` is `cfA` with the `actionW` and `curW`
+equalities of the whole block, every `STATE` word and every `IN_QUEUES` word but the thread's in the post; `cfA` below is its
+corollary, statement unchanged). -/
+theorem cfA' {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (a : A) (i target : U64)
+    (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hi : i ∈ T) (hna : ∀ y ∈ T, L.actionW s ≠ y) :
+    (do
+      let (s2, a2) ← smp.remote_tcb_stall st ar s a i
+      let s3 ← sched.release_remove st s2 i
+      let s4 ← sched.dequeue st s3 i
+      let s5 ← sched.cur_sc st s4
+      let b1 ← obj.Sc.Insts.CoreCmpPartialEqSc.eq s5 target
+      let t ← if b1 then sched.commit_time st ar s4 a2 else ok s4
+      ok (t, a2)) ⦃ r => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac r.1 ∧
+        (L.mem r.1 (inqA i) &&& sched.Q_QUEUED) = 0#u64 ∧ (L.mem r.1 (inqA i) &&& sched.Q_RELEASE) = 0#u64 ∧
+        (∀ y ∈ T, L.actionW r.1 ≠ y) ∧ L.mem r.1 (scA i) = L.mem s (scA i) ∧ L.idleW r.1 = L.idleW s ∧
+        L.mem r.1 (runVcpuA i) = L.mem s (runVcpuA i) ∧ L.ksb r.1 = L.ksb s ∧ L.actionW r.1 = L.actionW s ∧
+        L.curW r.1 = L.curW s ∧ (∀ y ∈ T, L.mem r.1 (stA y) = L.mem s (stA y)) ∧
+        (∀ y ∈ T, y ≠ i → L.mem r.1 (inqA y) = L.mem s (inqA y)) ⦄ := by
+  have hT := h.1.choose_spec.choose_spec.tcbs
+  have hh0 := h
+  obtain ⟨⟨Q, R, h0⟩, hB, hX, hS, hSg⟩ := hh0
+  -- a64: AArch64's stall writes up to two words of the `IPI_PENDING` pair (`remote_tcb_stall.all` / `.ipi`)
+  refine WP.spec_bind (WP.spec_and (smp.remote_tcb_stall.blk hA s a i h)
+    (WP.spec_and (smp.remote_tcb_stall.all hA s a i h0 hB hX hS hSg) (smp.remote_tcb_stall.ipi hA s a i))) ?_
+  rintro ⟨s2, a2⟩ hh
+  simp only [WP.uncurry'_pair] at hh ⊢
+  obtain ⟨⟨h2, -, ea2, ec2, ei2⟩, ⟨-, -, -, -, -, -, -, -, -, fld2, -⟩, ⟨s1', w1, w2⟩⟩ := hh
+  have sc2 : L.mem s2 (scA i) = L.mem s (scA i) := by rw [scA_eq]; exact fld2 i hi _ (by simp) (by simp)
+  have rv2 : L.mem s2 (runVcpuA i) = L.mem s (runVcpuA i) := fld2 i hi _ (by simp) (by simp)
+  have kb2 : L.ksb s2 = L.ksb s := (IpiW.ksb_eq w2).trans (IpiW.ksb_eq w1)
+  have st2 : ∀ y ∈ T, L.mem s2 (stA y) = L.mem s (stA y) := fun y hy => by
+    rw [stA_eq]; exact fld2 y hy _ (by simp) (by simp)
+  have iq2 : ∀ y ∈ T, L.mem s2 (inqA y) = L.mem s (inqA y) := fun y hy => by
+    rw [inqA_eq]; exact fld2 y hy _ (by simp) (by simp)
+  obtain ⟨⟨Q2, R2, q2⟩, hB2, hX2, hS2, hSg2⟩ := h2
+  have hc2 := q2.aff i hi
+  refine WP.spec_bind (WP.spec_and (sched.release_remove.sch s2 i Q2 R2 q2 hB2 hSg2 hi)
+    (sched.release_remove.foot s2 i _ q2.tcbs hi (q2.nodes _ hc2) (q2.nodes _ q2.cur) (q2.release _ hc2)
+      (q2.released i hi).1)) ?_
+  rintro s3 ⟨⟨⟨⟨Q3, R3, q3⟩, hB3, f3⟩, ea3, ec3, st3⟩, hw3, iq3⟩
+  have rv3 : L.mem s3 (runVcpuA i) = L.mem s (runVcpuA i) :=
+    (field_qfoot q2.tcbs (fun w hw => q2.memTR hc2 hw) (q2.nodes _ hc2) (q2.nodes _ q2.cur) hi hw3 hi
+      (K := 3672#u64) (by simp) (by simp) (by simp) (fun _ => by simp)).trans rv2
+  have kb3 : L.ksb s3 = L.ksb s := f3.ksb.trans kb2
+  have iqy3 : ∀ y ∈ T, y ≠ i → L.mem s3 (inqA y) = L.mem s2 (inqA y) := fun y hy hyi =>
+    inq_qfoot q2.tcbs (fun w hw => q2.memTR hc2 hw) (q2.nodes _ hc2) (q2.nodes _ q2.cur) hi hw3 hy hyi
+  have hc3 := q3.aff i hi
+  have hp3 := q3.prio i hi
+  have r3 : (L.mem s3 (inqA i) &&& sched.Q_RELEASE) = 0#u64 := by
+    rw [iq3]; split
+    · exact andn_qr_qr _
+    · rename_i hn; exact not_not.1 hn
+  refine WP.spec_bind (WP.spec_and (sched.dequeue.sch s3 i Q3 R3 q3 hB3 (hSg2.fr f3) hi)
+    (sched.dequeue.foot s3 i _ q3.tcbs hi hp3 (q3.nodes _ hc3) (q3.nodes _ q3.cur) ((q3.ready _ hc3).1.rel _ hp3)
+      (q3.queued i hi).1)) ?_
+  rintro s4 ⟨⟨⟨⟨Q4, R4, q4⟩, hB4, f4⟩, ea4, ec4⟩, hw4, iq4⟩
+  have rv4 : L.mem s4 (runVcpuA i) = L.mem s (runVcpuA i) :=
+    (field_qfoot q3.tcbs (fun w hw => q3.memT hc3 hp3 hw) (q3.nodes _ hc3) (q3.nodes _ q3.cur) hi hw4 hi
+      (K := 3672#u64) (by simp) (by simp) (by simp) (fun _ => by simp)).trans rv3
+  have kb4 : L.ksb s4 = L.ksb s := f4.ksb.trans kb3
+  have st4 : ∀ y ∈ T, L.mem s4 (stA y) = L.mem s (stA y) := fun y hy => by
+    have e := field_qfoot q3.tcbs (fun w hw => q3.memT hc3 hp3 hw) (q3.nodes _ hc3) (q3.nodes _ q3.cur) hi hw4 hy
+      (K := 3328#u64) (by simp) (by simp) (by simp) (fun _ => by simp)
+    rw [stA_eq, e, ← stA_eq, st3 y hy, st2 y hy]
+  have iqy4 : ∀ y ∈ T, y ≠ i → L.mem s4 (inqA y) = L.mem s (inqA y) := fun y hy hyi =>
+    (inq_qfoot q3.tcbs (fun w hw => q3.memT hc3 hp3 hw) (q3.nodes _ hc3) (q3.nodes _ q3.cur) hi hw4 hy hyi).trans
+      ((iqy3 y hy hyi).trans (iq2 y hy))
+  have r4 : (L.mem s4 (inqA i) &&& sched.Q_RELEASE) = 0#u64 := by
+    rw [iq4]; split
+    · rw [andn_qq_qr]; exact r3
+    · exact r3
+  have n4 : (L.mem s4 (inqA i) &&& sched.Q_QUEUED) = 0#u64 := by
+    rw [iq4]; split
+    · exact andn_qq_qq _
+    · rename_i hn; exact not_not.1 hn
+  have h4 : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s4 :=
+    ⟨⟨Q4, R4, q4⟩, hB4, (hX2.fr f3).fr f4, (hS2.fr f3).fr f4, (hSg2.fr f3).fr f4⟩
+  have sc4 : L.mem s4 (scA i) = L.mem s (scA i) := by rw [f4.sc i hi, f3.sc i hi, sc2]
+  have ea : L.actionW s4 = L.actionW s := by rw [ea4, ea3, ea2]
+  have ec : L.curW s4 = L.curW s := by rw [ec4, ec3, ec2]
+  have ei : L.idleW s4 = L.idleW s := by
+    have e4 := f4.idle; have e3 := f3.idle; rw [e4, e3, ei2]
+  step with sched.cur_sc.spec as ⟨s5, _⟩
+  refine WP.spec_bind (Pₘ := fun _ => True) (by unfold obj.Sc.Insts.CoreCmpPartialEqSc.eq; simp) fun b1 _ => ?_
+  refine WP.spec_bind (Pₘ := fun t5 => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac t5 ∧ L.actionW t5 = L.actionW s4 ∧
+      L.curW t5 = L.curW s4 ∧ L.idleW t5 = L.idleW s4 ∧ (∀ y ∈ T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
+        L.mem t5 (core.num.U64.wrapping_add y K) = L.mem s4 (core.num.U64.wrapping_add y K)) ∧
+      L.ksb t5 = L.ksb s4) ?_ ?_
+  · split
+    · exact WP.spec_mono (sched.commit_time.blk hA a2 h4) fun t5 ⟨h5, e1, ec1, _, e2, e3, e4⟩ => ⟨h5, e1, ec1, e2, e3, e4⟩
+    · exact (WP.spec_ok _).2 ⟨h4, rfl, rfl, rfl, fun _ _ _ _ _ => rfl, rfl⟩
+  rintro t5 ⟨h5, ea5, ec5, ei5, fl5, kb5⟩
+  refine (WP.spec_ok _).2 ⟨h5, by rw [inqA_eq, fl5 i hi _ (by simp) (by simp), ← inqA_eq]; exact n4,
+    by rw [inqA_eq, fl5 i hi _ (by simp) (by simp), ← inqA_eq]; exact r4,
+    fun y hy => by rw [ea5, ea]; exact hna y hy,
+    by rw [scA_eq, fl5 i hi _ (by simp) (by simp), ← scA_eq]; exact sc4, by rw [ei5, ei],
+    (fl5 i hi 3672#u64 (by simp) (by simp)).trans rv4, kb5.trans kb4, ea5.trans ea, ec5.trans ec,
+    fun y hy => by rw [stA_eq, fl5 y hy _ (by simp) (by simp), ← stA_eq]; exact st4 y hy,
+    fun y hy hyi => by rw [inqA_eq, fl5 y hy _ (by simp) (by simp), ← inqA_eq]; exact iqy4 y hy hyi⟩
+
 /-- `configure_flags`' first block: the SC's thread is stalled, taken out of
 its release and ready queues, and the current SC charged if it is the SC. -/
 theorem cfA {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (a : A) (i target : U64)
@@ -784,72 +884,9 @@ theorem cfA {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (a : A) (i
       ok (t, a2)) ⦃ r => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac r.1 ∧
         (L.mem r.1 (inqA i) &&& sched.Q_QUEUED) = 0#u64 ∧ (L.mem r.1 (inqA i) &&& sched.Q_RELEASE) = 0#u64 ∧
         (∀ y ∈ T, L.actionW r.1 ≠ y) ∧ L.mem r.1 (scA i) = L.mem s (scA i) ∧ L.idleW r.1 = L.idleW s ∧
-        L.mem r.1 (runVcpuA i) = L.mem s (runVcpuA i) ∧ L.ksb r.1 = L.ksb s ⦄ := by
-  have hT := h.1.choose_spec.choose_spec.tcbs
-  have hh0 := h
-  obtain ⟨⟨Q, R, h0⟩, hB, hX, hS, hSg⟩ := hh0
-  -- a64: AArch64's stall writes up to two words of the `IPI_PENDING` pair (`remote_tcb_stall.all` / `.ipi`)
-  refine WP.spec_bind (WP.spec_and (smp.remote_tcb_stall.blk hA s a i h)
-    (WP.spec_and (smp.remote_tcb_stall.all hA s a i h0 hB hX hS hSg) (smp.remote_tcb_stall.ipi hA s a i))) ?_
-  rintro ⟨s2, a2⟩ hh
-  simp only [WP.uncurry'_pair] at hh ⊢
-  obtain ⟨⟨h2, -, ea2, -, ei2⟩, ⟨-, -, -, -, -, -, -, -, -, fld2, -⟩, ⟨s1', w1, w2⟩⟩ := hh
-  have sc2 : L.mem s2 (scA i) = L.mem s (scA i) := by rw [scA_eq]; exact fld2 i hi _ (by simp) (by simp)
-  have rv2 : L.mem s2 (runVcpuA i) = L.mem s (runVcpuA i) := fld2 i hi _ (by simp) (by simp)
-  have kb2 : L.ksb s2 = L.ksb s := (IpiW.ksb_eq w2).trans (IpiW.ksb_eq w1)
-  obtain ⟨⟨Q2, R2, q2⟩, hB2, hX2, hS2, hSg2⟩ := h2
-  have hc2 := q2.aff i hi
-  refine WP.spec_bind (WP.spec_and (sched.release_remove.sch s2 i Q2 R2 q2 hB2 hSg2 hi)
-    (sched.release_remove.foot s2 i _ q2.tcbs hi (q2.nodes _ hc2) (q2.nodes _ q2.cur) (q2.release _ hc2)
-      (q2.released i hi).1)) ?_
-  rintro s3 ⟨⟨⟨⟨Q3, R3, q3⟩, hB3, f3⟩, ea3, -, -⟩, hw3, iq3⟩
-  have rv3 : L.mem s3 (runVcpuA i) = L.mem s (runVcpuA i) :=
-    (field_qfoot q2.tcbs (fun w hw => q2.memTR hc2 hw) (q2.nodes _ hc2) (q2.nodes _ q2.cur) hi hw3 hi
-      (K := 3672#u64) (by simp) (by simp) (by simp) (fun _ => by simp)).trans rv2
-  have kb3 : L.ksb s3 = L.ksb s := f3.ksb.trans kb2
-  have hc3 := q3.aff i hi
-  have hp3 := q3.prio i hi
-  have r3 : (L.mem s3 (inqA i) &&& sched.Q_RELEASE) = 0#u64 := by
-    rw [iq3]; split
-    · exact andn_qr_qr _
-    · rename_i hn; exact not_not.1 hn
-  refine WP.spec_bind (WP.spec_and (sched.dequeue.sch s3 i Q3 R3 q3 hB3 (hSg2.fr f3) hi)
-    (sched.dequeue.foot s3 i _ q3.tcbs hi hp3 (q3.nodes _ hc3) (q3.nodes _ q3.cur) ((q3.ready _ hc3).1.rel _ hp3)
-      (q3.queued i hi).1)) ?_
-  rintro s4 ⟨⟨⟨⟨Q4, R4, q4⟩, hB4, f4⟩, ea4, -⟩, hw4, iq4⟩
-  have rv4 : L.mem s4 (runVcpuA i) = L.mem s (runVcpuA i) :=
-    (field_qfoot q3.tcbs (fun w hw => q3.memT hc3 hp3 hw) (q3.nodes _ hc3) (q3.nodes _ q3.cur) hi hw4 hi
-      (K := 3672#u64) (by simp) (by simp) (by simp) (fun _ => by simp)).trans rv3
-  have kb4 : L.ksb s4 = L.ksb s := f4.ksb.trans kb3
-  have r4 : (L.mem s4 (inqA i) &&& sched.Q_RELEASE) = 0#u64 := by
-    rw [iq4]; split
-    · rw [andn_qq_qr]; exact r3
-    · exact r3
-  have n4 : (L.mem s4 (inqA i) &&& sched.Q_QUEUED) = 0#u64 := by
-    rw [iq4]; split
-    · exact andn_qq_qq _
-    · rename_i hn; exact not_not.1 hn
-  have h4 : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s4 :=
-    ⟨⟨Q4, R4, q4⟩, hB4, (hX2.fr f3).fr f4, (hS2.fr f3).fr f4, (hSg2.fr f3).fr f4⟩
-  have sc4 : L.mem s4 (scA i) = L.mem s (scA i) := by rw [f4.sc i hi, f3.sc i hi, sc2]
-  have ea : L.actionW s4 = L.actionW s := by rw [ea4, ea3, ea2]
-  have ei : L.idleW s4 = L.idleW s := by
-    have e4 := f4.idle; have e3 := f3.idle; rw [e4, e3, ei2]
-  step with sched.cur_sc.spec as ⟨s5, _⟩
-  refine WP.spec_bind (Pₘ := fun _ => True) (by unfold obj.Sc.Insts.CoreCmpPartialEqSc.eq; simp) fun b1 _ => ?_
-  refine WP.spec_bind (Pₘ := fun t5 => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac t5 ∧ L.actionW t5 = L.actionW s4 ∧
-      L.idleW t5 = L.idleW s4 ∧ (∀ y ∈ T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
-        L.mem t5 (core.num.U64.wrapping_add y K) = L.mem s4 (core.num.U64.wrapping_add y K)) ∧
-      L.ksb t5 = L.ksb s4) ?_ ?_
-  · split
-    · exact WP.spec_mono (sched.commit_time.blk hA a2 h4) fun t5 ⟨h5, e1, _, _, e2, e3, e4⟩ => ⟨h5, e1, e2, e3, e4⟩
-    · exact (WP.spec_ok _).2 ⟨h4, rfl, rfl, fun _ _ _ _ _ => rfl, rfl⟩
-  rintro t5 ⟨h5, ea5, ei5, fl5, kb5⟩
-  refine (WP.spec_ok _).2 ⟨h5, by rw [inqA_eq, fl5 i hi _ (by simp) (by simp), ← inqA_eq]; exact n4,
-    by rw [inqA_eq, fl5 i hi _ (by simp) (by simp), ← inqA_eq]; exact r4,
-    fun y hy => by rw [ea5, ea]; exact hna y hy,
-    by rw [scA_eq, fl5 i hi _ (by simp) (by simp), ← scA_eq]; exact sc4, by rw [ei5, ei],
-    (fl5 i hi 3672#u64 (by simp) (by simp)).trans rv4, kb5.trans kb4⟩
+        L.mem r.1 (runVcpuA i) = L.mem s (runVcpuA i) ∧ L.ksb r.1 = L.ksb s ⦄ :=
+  WP.spec_mono (cfA' hA a i target h hi hna) fun _ hr =>
+    ⟨hr.1, hr.2.1, hr.2.2.1, hr.2.2.2.1, hr.2.2.2.2.1, hr.2.2.2.2.2.1, hr.2.2.2.2.2.2.1, hr.2.2.2.2.2.2.2.1⟩
 
 /-- **A write of a free word of any core's node** (not the timer-tree or
 `CUR_SC` words) keeps the invariants. -/
@@ -1087,6 +1124,71 @@ theorem schedcontext.extra_cap.gen {s : S} {extra : Aeneas.Std.Array obj.Slot 3#
   refine WP.spec_bind (hx sl (hsl ▸ List.getElem_mem hl0) (by simpa using h0)) fun c hc => ?_
   exact (WP.spec_ok _).2 fun c' e => by cases e; exact hc
 
+set_option maxHeartbeats 4000000 in
+/-- **`configure_flags`' lookup and first block as a Rule-R split** (W28): the thread of the SC is taken out of the queues (`cfA'`),
+then any continuation `K` (the refills, `set_cpu`, the migration and the badge) is proved from the middle state `s1`: its `BlkOK`,
+the thread's queue bits and SC, the scheduler words (`actionW`, `curW`, `idleW`), every `STATE` word and every `IN_QUEUES` word but
+the thread's. `configure_flags.blk` below is `pre` with the rest of its proof as the continuation. No premises. -/
+theorem schedcontext.configure_flags.pre {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (a : A)
+    (target : U64) (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (htS : target ∈ Scs) (ht0 : target ≠ 0#u64)
+    (hna : ∀ y ∈ T, L.actionW s ≠ y) (K : U64 → Bool → S → A → Result (S × A)) (P : S × A → Prop)
+    (hK : ∀ (i : U64) (b : Bool) (s1 : S) (a1 : A), i = L.mem s (scTcbA target) → b = decide (i = 0#u64) →
+      BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s1 →
+      (b = false → (L.mem s1 (inqA i) &&& sched.Q_QUEUED) = 0#u64 ∧ (L.mem s1 (inqA i) &&& sched.Q_RELEASE) = 0#u64 ∧
+        L.mem s1 (scA i) = target) → (∀ y ∈ T, L.actionW s1 ≠ y) → (∀ y ∈ T, L.mem s1 (scA y) = target → y = i) →
+      (b = false → L.mem s1 (runVcpuA i) = L.mem s (runVcpuA i)) → L.ksb s1 = L.ksb s →
+      L.actionW s1 = L.actionW s → L.curW s1 = L.curW s → L.idleW s1 = L.idleW s →
+      (∀ y ∈ T, L.mem s1 (stA y) = L.mem s (stA y)) →
+      (∀ y ∈ T, (y ≠ i ∨ b = true) → L.mem s1 (inqA y) = L.mem s (inqA y)) → K i b s1 a1 ⦃ r => P r ⦄) :
+    (do
+      let i ← obj.Sc.tcb st target s
+      let b ← obj.Tcb.is_null i
+      let (s1, a1) ←
+        if b then ok (s, a)
+        else
+          do
+          let (s2, a2) ← smp.remote_tcb_stall st ar s a i
+          let s3 ← sched.release_remove st s2 i
+          let s4 ← sched.dequeue st s3 i
+          let s5 ← sched.cur_sc st s4
+          let b1 ← obj.Sc.Insts.CoreCmpPartialEqSc.eq s5 target
+          let t ← if b1 then sched.commit_time st ar s4 a2 else ok s4
+          ok (t, a2)
+      K i b s1 a1) ⦃ r => P r ⦄ := by
+  have hX := h.2.2.1
+  step with obj.Sc.tcb.spec as ⟨i, ei⟩
+  step with obj.Tcb.is_null.spec as ⟨b, eb⟩
+  have hiT : i ≠ 0#u64 → i ∈ T := fun h0 => by rw [ei]; exact hX.2.2.yt.1 target htS (by rw [← ei]; exact h0)
+  have hsci : i ≠ 0#u64 → L.mem s (scA i) = target := fun h0 => by
+    rw [ei]; exact hX.2.2.tsc target htS ht0 (by rw [← ei]; exact h0)
+  have hbi : b = false → i ≠ 0#u64 := fun hf e => by rw [eb, e] at hf; simp at hf
+  refine WP.spec_bind (Pₘ := fun r : S × A => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac r.1 ∧
+      (b = false → (L.mem r.1 (inqA i) &&& sched.Q_QUEUED) = 0#u64 ∧ (L.mem r.1 (inqA i) &&& sched.Q_RELEASE) = 0#u64 ∧
+        L.mem r.1 (scA i) = target) ∧ (∀ y ∈ T, L.actionW r.1 ≠ y) ∧
+        (∀ y ∈ T, L.mem r.1 (scA y) = target → y = i) ∧
+        (b = false → L.mem r.1 (runVcpuA i) = L.mem s (runVcpuA i)) ∧ L.ksb r.1 = L.ksb s ∧
+        L.actionW r.1 = L.actionW s ∧ L.curW r.1 = L.curW s ∧ L.idleW r.1 = L.idleW s ∧
+        (∀ y ∈ T, L.mem r.1 (stA y) = L.mem s (stA y)) ∧
+        (∀ y ∈ T, (y ≠ i ∨ b = true) → L.mem r.1 (inqA y) = L.mem s (inqA y))) ?_ ?_
+  · split
+    · rename_i hb
+      exact (WP.spec_ok _).2 ⟨h, fun hf => absurd (hf.symm.trans hb) (by simp), hna, fun y hy e => by
+        have := (hX.2.2.bound y hy (by rw [e]; exact ht0)).2.1
+        rw [e, ← ei] at this; exact this.symm, fun hf => absurd (hf.symm.trans hb) (by simp), rfl, rfl, rfl, rfl,
+        fun _ _ => rfl, fun _ _ _ => rfl⟩
+    · rename_i hb
+      have hi0 : i ≠ 0#u64 := hbi (by simpa using hb)
+      refine WP.spec_mono (cfA' hA a i target h (hiT hi0) hna) fun r hr => ?_
+      obtain ⟨h1, q1, r1, a1, s1, ei1, rv1, kb1, ea1, ec1, st1, iq1⟩ := hr
+      exact ⟨h1, fun _ => ⟨q1, r1, s1.trans (hsci hi0)⟩, a1, fun y hy e => by
+          have b1 := (h1.2.2.1.2.2.bound y hy (by rw [e]; exact ht0)).2.1
+          have b2 := (h1.2.2.1.2.2.bound i (hiT hi0) (by rw [s1.trans (hsci hi0)]; exact ht0)).2.1
+          rw [e] at b1; rw [s1.trans (hsci hi0)] at b2; exact b1.symm.trans b2, fun _ => rv1, kb1, ea1, ec1, ei1, st1,
+        fun y hy hh => iq1 y hy (hh.resolve_right hb)⟩
+  rintro ⟨s1, a1⟩ ⟨h1, hq1, ha1, hu1, rv1, kb1, ea1, ec1, ei1, st1, iq1⟩
+  try simp only [WP.uncurry'_pair]
+  exact hK i b s1 a1 ei eb h1 hq1 ha1 hu1 rv1 kb1 ea1 ec1 ei1 st1 iq1
+
 set_option maxHeartbeats 8000000 in
 /-- **seL4 `schedControl_configureFlags` keeps the invariants**, the SC made
 active (`insert target Ac`): its thread (if any) is taken out of the queues,
@@ -1106,31 +1208,12 @@ theorem schedcontext.configure_flags.blk {A : Type _} {ar : machine.Arch A} (hA 
   obtain ⟨hP, hz⟩ := hO.sc target htS
   have hTA : target ∈ insert target Ac := Set.mem_insert _ _
   unfold schedcontext.configure_flags
-  step with obj.Sc.tcb.spec as ⟨i, ei⟩
-  step with obj.Tcb.is_null.spec as ⟨b, eb⟩
+  refine schedcontext.configure_flags.pre hA a target h htS ht0 hna _ _ ?_
+  intro i b s1 a1 ei eb h1 hq1 ha1 hu1 rv1 kb1 _ _ _ _ _
   have hiT : i ≠ 0#u64 → i ∈ T := fun h0 => by rw [ei]; exact hX.2.2.yt.1 target htS (by rw [← ei]; exact h0)
   have hsci : i ≠ 0#u64 → L.mem s (scA i) = target := fun h0 => by
     rw [ei]; exact hX.2.2.tsc target htS ht0 (by rw [← ei]; exact h0)
   have hbi : b = false → i ≠ 0#u64 := fun hf e => by rw [eb, e] at hf; simp at hf
-  -- the thread out of the queues
-  refine WP.spec_bind (Pₘ := fun r : S × A => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac r.1 ∧
-      (b = false → (L.mem r.1 (inqA i) &&& sched.Q_QUEUED) = 0#u64 ∧ (L.mem r.1 (inqA i) &&& sched.Q_RELEASE) = 0#u64 ∧
-        L.mem r.1 (scA i) = target) ∧ (∀ y ∈ T, L.actionW r.1 ≠ y) ∧
-        (∀ y ∈ T, L.mem r.1 (scA y) = target → y = i) ∧
-        (b = false → L.mem r.1 (runVcpuA i) = L.mem s (runVcpuA i)) ∧ L.ksb r.1 = L.ksb s) ?_ ?_
-  · split
-    · rename_i hb
-      exact (WP.spec_ok _).2 ⟨h, fun hf => absurd (hf.symm.trans hb) (by simp), hna, fun y hy e => by
-        have := (hX.2.2.bound y hy (by rw [e]; exact ht0)).2.1
-        rw [e, ← ei] at this; exact this.symm, fun hf => absurd (hf.symm.trans hb) (by simp), rfl⟩
-    · rename_i hb
-      have hi0 : i ≠ 0#u64 := hbi (by simpa using hb)
-      exact WP.spec_mono (cfA hA a i target h (hiT hi0) hna) fun r ⟨h1, q1, r1, a1, s1, _, rv1, kb1⟩ =>
-        ⟨h1, fun _ => ⟨q1, r1, s1.trans (hsci hi0)⟩, a1, fun y hy e => by
-          have b1 := (h1.2.2.1.2.2.bound y hy (by rw [e]; exact ht0)).2.1
-          have b2 := (h1.2.2.1.2.2.bound i (hiT hi0) (by rw [s1.trans (hsci hi0)]; exact ht0)).2.1
-          rw [e] at b1; rw [s1.trans (hsci hi0)] at b2; exact b1.symm.trans b2, fun _ => rv1, kb1⟩
-  rintro ⟨s1, a1⟩ ⟨h1, hq1, ha1, hu1, rv1, kb1⟩
   try simp only [WP.uncurry'_pair]
   -- the refills
   have keep : ∀ s2 : S, BlkOK st T Cs Ω H Sg Rp Scs Nt Z (insert target Ac) s2 →

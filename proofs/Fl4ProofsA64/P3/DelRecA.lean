@@ -77,7 +77,10 @@ slot holds `Null` or an endpoint cap, and every mapped page-table cap names a pa
 static. -/
 structure DelCapFxA (Z : XSetsA) (H : Heap) (s : S) : Prop where
   fhSlot : ∀ t ∈ Z.T, IsSlotA Z.th (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)
+  tmoSlot : ∀ t ∈ Z.T, IsSlotA Z.th (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER)
   fhOK : ∀ t ∈ Z.T, NullOrEp H (Fl4ProofsA64.P1.W7.R.ST.capA st s (slotIdx t layout.tcb.SLOT_FAULT_HANDLER))
+  /-- (VfhA) both handler slots hold `Null` or a valid fault-handler endpoint cap. -/
+  vfh : VfhA st Z.T s
   ptCapIn : PtCapInA Z (L.mem s)
 
 /-- A slot whose cap is neither `Null` nor an endpoint is no fault-handler slot. -/
@@ -85,6 +88,12 @@ theorem DelCapFxA.ne_fhA {Z : XSetsA} {H : Heap} {s : S} (h : DelCapFxA st Z H s
     (c : ¬ NullOrEp H (Fl4ProofsA64.P1.W7.R.ST.capA st s y)) :
     ∀ t ∈ Z.T, y ≠ slotIdx t layout.tcb.SLOT_FAULT_HANDLER :=
   fun t ht e => c (e ▸ h.fhOK t ht)
+
+/-- **A slot whose cap is no `Null` / endpoint cap is no handler slot** (fault-handler or timeout-handler; `VfhA`). -/
+theorem DelCapFxA.ne_hA {Z : XSetsA} {H : Heap} {s : S} (h : DelCapFxA st Z H s) {y : U64}
+    (c : ¬ VfhC (Fl4ProofsA64.P1.W7.R.ST.capA st s y)) :
+    ∀ t ∈ Z.T, y ≠ slotIdx t layout.tcb.SLOT_FAULT_HANDLER ∧ y ≠ slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER :=
+  h.vfh.ne_slot c
 
 /-- The base of an object of `th` is no TCB's fault-handler slot. -/
 theorem base_ne_fhA {th : TypedHeapA} {kb p t : U64} {k : ObjKindA} (P : PlaceA th kb) (ht : th t = some .tcb)
@@ -103,23 +112,56 @@ theorem base_ne_fhA {th : TypedHeapA} {kb p t : U64} {k : ObjKindA} (P : PlaceA 
   · omega
   · rw [hsz] at a; omega
 
+/-- The base of an object of `th` is no TCB's timeout-handler slot. -/
+theorem base_ne_tmoA {th : TypedHeapA} {kb p t : U64} {k : ObjKindA} (P : PlaceA th kb) (ht : th t = some .tcb)
+    (hp : th p = some k) : p ≠ slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER := by
+  intro e
+  have hf := P.fit t _ ht
+  have hsz : ObjKindA.tcb.size = 4096 := by first | rfl | decide | simp [ObjKindA.size]
+  rw [hsz] at hf
+  have e3 : layout.tcb.SLOT_TIMEOUT_HANDLER.val = 4 := by simp [layout.tcb.SLOT_TIMEOUT_HANDLER]
+  have hv : (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER).val = t.val + 128 := by
+    rw [slotIdx_valm t _ (by rw [e3]; omega), e3]
+    exact Nat.mod_eq_of_lt (by omega)
+  have hpv : p.val = t.val + 128 := by rw [e]; exact hv
+  have ne : p ≠ t := fun q => by rw [q] at hpv; omega
+  rcases P.apart p t _ _ hp ht ne with a | a
+  · omega
+  · rw [hsz] at a; omega
+
+theorem base_ne_hA {th : TypedHeapA} {kb p t : U64} {k : ObjKindA} (P : PlaceA th kb) (ht : th t = some .tcb)
+    (hp : th p = some k) :
+    p ≠ slotIdx t layout.tcb.SLOT_FAULT_HANDLER ∧ p ≠ slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER :=
+  ⟨base_ne_fhA P ht hp, base_ne_tmoA P ht hp⟩
+
 /-- `DelCapFxA` across a step in which a typed slot's cap is kept, nulled, or (off the fault-handler slots) replaced by
 a cap some typed slot held or by no mapped page-table cap. -/
 theorem DelCapFxA.stepA {Z : XSetsA} {H : Heap} {s r : S} (h : DelCapFxA st Z H s)
     (e : ∀ y, IsSlotA Z.th y →
       Fl4ProofsA64.P1.W7.R.ST.capA st r y = Fl4ProofsA64.P1.W7.R.ST.capA st s y ∨
       Fl4ProofsA64.P1.W7.R.ST.capA st r y = .Null ∨
-      ((∀ t ∈ Z.T, y ≠ slotIdx t layout.tcb.SLOT_FAULT_HANDLER) ∧
+      ((∀ t ∈ Z.T, y ≠ slotIdx t layout.tcb.SLOT_FAULT_HANDLER ∧ y ≠ slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER) ∧
         ((∃ z, IsSlotA Z.th z ∧
             Fl4ProofsA64.P1.W7.R.ST.capA st r y = Fl4ProofsA64.P1.W7.R.ST.capA st s z) ∨
           ∀ ptr asid va, Fl4ProofsA64.P1.W7.R.ST.capA st r y ≠ .PageTable ptr true asid va))) :
     DelCapFxA st Z H r where
   fhSlot := h.fhSlot
+  tmoSlot := h.tmoSlot
   fhOK := fun t ht => by
     rcases e _ (h.fhSlot t ht) with k | k | ⟨k, -⟩
     · rw [k]; exact h.fhOK t ht
     · rw [k]; exact Or.inl rfl
-    · exact absurd rfl (k t ht)
+    · exact absurd rfl (k t ht).1
+  vfh := fun t ht => by
+    refine ⟨?_, ?_⟩
+    · rcases e _ (h.fhSlot t ht) with k | k | ⟨k, -⟩
+      · rw [k]; exact (h.vfh t ht).1
+      · rw [k]; exact VfhC.null
+      · exact absurd rfl (k t ht).1
+    · rcases e _ (h.tmoSlot t ht) with k | k | ⟨k, -⟩
+      · rw [k]; exact (h.vfh t ht).2
+      · rw [k]; exact VfhC.null
+      · exact absurd rfl (k t ht).2
   ptCapIn := fun y hy ptr asid va c => by
     rw [capAtA_eq] at c
     rcases e y hy with k | k | ⟨-, ⟨z, hz, k⟩ | k⟩

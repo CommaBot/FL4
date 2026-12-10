@@ -89,6 +89,12 @@ theorem andn_qr_qr (x : U64) : (x &&& ~~~sched.Q_RELEASE) &&& sched.Q_RELEASE = 
   rw [qr_val]; apply eq_of_bv; apply BitVec.eq_of_getLsbD_eq; intro i hi
   simp only [UScalar.bv_and, UScalar.bv_not, BitVec.getLsbD_and, BitVec.getLsbD_not, two_bit, this, BitVec.getLsbD_zero]
   by_cases h0 : i = 1 <;> simp [h0]
+theorem or_lt4 (x f : U64) (hx : x.val < 4) (hf : f.val < 4) : (x ||| f).val < 4 := by
+  rw [UScalar.val_or]; simpa using @Nat.or_lt_two_pow x.val f.val 2 (by simpa using hx) (by simpa using hf)
+theorem andn_lt4 (x f : U64) (hx : x.val < 4) : (x &&& ~~~f).val < 4 := by
+  rw [UScalar.val_and]; exact lt_of_le_of_lt Nat.and_le_left hx
+theorem qq_lt4 : sched.Q_QUEUED.val < 4 := by rw [qq_val]; simp
+theorem qr_lt4 : sched.Q_RELEASE.val < 4 := by rw [qr_val]; simp
 theorem qq_ne : sched.Q_QUEUED ≠ 0#u64 := by rw [qq_val]; intro h; have := congrArg UScalar.val h; simp at this
 theorem qr_ne : sched.Q_RELEASE ≠ 0#u64 := by rw [qr_val]; intro h; have := congrArg UScalar.val h; simp at this
 
@@ -266,6 +272,8 @@ structure SchedQueuesInvX (st : machine.Store S) [L : LawfulStore st] (T Cs Ω :
   /-- `Ω`, the words of the other kernel objects (scheduling contexts,
   replies, the kernel-global area), lies outside the TCBs and nodes. -/
   omega : ∀ a ∈ Ω, OutsideObjs st T Cs s a
+  /-- The `IN_QUEUES` word holds only the `Q_QUEUED` and `Q_RELEASE` bits (`set_flag` is its only writer). -/
+  inqLt : ∀ t ∈ T, (L.mem s (inqA t)).val < 4
 
 /-- The invariant, with no exceptions. -/
 abbrev SchedQueuesInv (st : machine.Store S) [L : LawfulStore st] (T Cs Ω : Set U64) (H : Heap) (s : S)
@@ -440,6 +448,7 @@ theorem inv_ready_step {Cs : Set U64} {s s' : S} {Q : U64 → U64 → List U64} 
     (hmem : ∀ y, y ∈ xs' ↔ (y = t ∧ tIn) ∨ (y ≠ t ∧ y ∈ Q c p))
     (hqq : (L.mem s' (inqA t) &&& sched.Q_QUEUED) ≠ 0#u64 ↔ tIn)
     (hqr : L.mem s' (inqA t) &&& sched.Q_RELEASE = L.mem s (inqA t) &&& sched.Q_RELEASE)
+    (hlt : (L.mem s' (inqA t)).val < 4)
     (hnr : tIn → t ∉ R c) (hrun : tIn → Runnable (L.mem s (stA t))) :
     SchedQueuesInvX st T Cs Ω H X s' (Function.update Q c (Function.update (Q c) p xs')) R := by
   have hT := h.tcbs
@@ -476,7 +485,10 @@ theorem inv_ready_step {Cs : Set U64} {s s' : S} {Q : U64 → U64 → List U64} 
   refine ⟨hT, fun c' hc' => (h.nodes c' hc').ksb hw.1, hw.2.1 ▸ h.cur, fun y hy => (haff y hy) ▸ h.aff y hy,
     fun y hy => (hprio y hy) ▸ h.prio y hy, fun c' hc' => ?_, fun c' hc' => ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, h.eps.agree hw.1 hsb hEp hout, ?_, ?_, by rw [hw.1]; exact h.ksOut,
-    fun a ha => (h.omega a ha).ksb hw.1⟩
+    fun a ha => (h.omega a ha).ksb hw.1, fun y hy => by
+      by_cases e : y = t
+      · subst e; exact hlt
+      · rw [hinq y hy e]; exact h.inqLt y hy⟩
   · by_cases e : c' = c
     · subst e; rw [Function.update_self]; exact hRc
     · rw [Function.update_of_ne e]
@@ -578,7 +590,7 @@ theorem sched.enqueue.inv {Cs : Set U64} (s : S) (t : obj.Tcb) (Q : U64 → U64 
     have := inv_ready_step (W := t :: Q _ _) (xs' := Q (L.mem s (affA t)) (L.mem s (prioA t))) (tIn := True)
       h ht rfl rfl (fun w hw => List.mem_cons.1 hw)
       (fun _ c' hc' hm => h.QR hc hp htq hc' hm) hw (by rw [Function.update_eq_self]; exact hRc)
-      (fun y => by by_cases e : y = t <;> simp [e, htq]) (by rw [hinq]; simpa using hqd) (by rw [hinq])
+      (fun y => by by_cases e : y = t <;> simp [e, htq]) (by rw [hinq]; simpa using hqd) (by rw [hinq]) (by rw [hinq]; exact h.inqLt t ht)
       (fun _ => h.QR hc hp htq hc) (fun _ => h.runQ _ hc _ hp t htq)
     simpa [Function.update_eq_self] using this
   · have hq0 : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64 := not_not.1 hqd
@@ -588,6 +600,7 @@ theorem sched.enqueue.inv {Cs : Set U64} (s : S) (t : obj.Tcb) (Q : U64 → U64 
       (fun _ c' hc' => h.notR ht (hr hq0) hc') hw hRc
       (fun y => by by_cases e : y = t <;> simp [e])
       (by rw [hinq, or_qq_qq]; simpa using qq_ne) (by rw [hinq, or_qq_qr])
+      (by rw [hinq]; exact or_lt4 _ _ (h.inqLt t ht) qq_lt4)
       (fun _ => h.notR ht (hr hq0) hc) (fun _ => hrun hq0)
 
 /-- `tcbSchedDequeue` preserves the invariant. -/
@@ -616,7 +629,8 @@ theorem sched.dequeue.inv {Cs : Set U64} (s : S) (t : obj.Tcb) (Q : U64 → U64 
     exact inv_ready_step (W := Q _ _) (tIn := False) h ht rfl rfl (fun w hw => Or.inr hw)
       (fun htW c' hc' hm => h.QR hc hp htW hc' hm) hw hRc
       (fun y => by rw [hnd.mem_erase_iff]; simp [and_comm])
-      (by rw [hinq, andn_qq_qq]; simp) (by rw [hinq, andn_qq_qr]) (fun h => h.elim) (fun h => h.elim)
+      (by rw [hinq, andn_qq_qq]; simp) (by rw [hinq, andn_qq_qr])
+      (by rw [hinq]; exact andn_lt4 _ _ (h.inqLt t ht)) (fun h => h.elim) (fun h => h.elim)
   · have hq0 : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64 := not_not.1 hqd
     rw [if_neg hqd] at hRc hinq ⊢
     have htq := h.notQ ht hq0 hc hp
@@ -624,7 +638,8 @@ theorem sched.dequeue.inv {Cs : Set U64} (s : S) (t : obj.Tcb) (Q : U64 → U64 
       h ht rfl rfl (fun w hw => Or.inr hw) (fun htW => absurd htW htq) hw
       (by rw [Function.update_eq_self]; exact hRc)
       (fun y => by by_cases e : y = t <;> simp [e, htq])
-      (by rw [hinq]; exact iff_false_intro (not_not.2 hq0)) (by rw [hinq]) (fun h => h.elim) (fun h => h.elim)
+      (by rw [hinq]; exact iff_false_intro (not_not.2 hq0)) (by rw [hinq])
+      (by rw [hinq]; exact h.inqLt t ht) (fun h => h.elim) (fun h => h.elim)
     simpa [Function.update_eq_self] using this
 
 /-! ## A step on one release queue -/
@@ -655,6 +670,7 @@ theorem inv_release_step {Cs : Set U64} {s s' : S} {Q : U64 → U64 → List U64
     (hmem : ∀ y, y ∈ ys' ↔ (y = t ∧ tIn) ∨ (y ≠ t ∧ y ∈ R c))
     (hqr : (L.mem s' (inqA t) &&& sched.Q_RELEASE) ≠ 0#u64 ↔ tIn)
     (hqq : L.mem s' (inqA t) &&& sched.Q_QUEUED = L.mem s (inqA t) &&& sched.Q_QUEUED)
+    (hlt : (L.mem s' (inqA t)).val < 4)
     (hnq : tIn → t ∉ Q c (L.mem s (prioA t))) (hrun : tIn → Runnable (L.mem s (stA t)))
     (hna : tIn → L.actionW s ≠ t) :
     SchedQueuesInvX st T Cs Ω H X s' Q (Function.update R c ys') := by
@@ -690,7 +706,10 @@ theorem inv_release_step {Cs : Set U64} {s s' : S} {Q : U64 → U64 → List U64
   refine ⟨hT, fun c' hc' => (h.nodes c' hc').ksb hw.1, hw.2.1 ▸ h.cur, fun y hy => (haff y hy) ▸ h.aff y hy,
     fun y hy => (hprio y hy) ▸ h.prio y hy, fun c' hc' => ?_, fun c' hc' => ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, h.eps.agree hw.1 hsb hEp hout, ?_, ?_, by rw [hw.1]; exact h.ksOut,
-    fun a ha => (h.omega a ha).ksb hw.1⟩
+    fun a ha => (h.omega a ha).ksb hw.1, fun y hy => by
+      by_cases e : y = t
+      · subst e; exact hlt
+      · rw [hinq y hy e]; exact h.inqLt y hy⟩
   · exact (h.ready c' hc').qfoot hT hW hN hN' ht hw (h.nodes c' hc')
       (fun _ o ho _ => by simp only [RelOffs]; omega) (hWQ c' hc')
   · by_cases e : c' = c
@@ -784,6 +803,7 @@ theorem sched.release_enqueue.inv {Cs : Set U64} (s : S) (t : obj.Tcb) (Q : U64 
     (fun _ c' hc' p' hp' => h.notQ ht hq0 hc' hp') hw hRc
     (fun y => by rw [mem_relIns]; by_cases e : y = t <;> simp [e])
     (by rw [hinq, or_qr_qr]; simpa using qr_ne) (by rw [hinq, or_qr_qq])
+    (by rw [hinq]; exact or_lt4 _ _ (h.inqLt t ht) qr_lt4)
     (fun _ => h.notQ ht hq0 hc (h.prio t ht)) (fun _ => hrun) (fun _ => hna)
 
 /-- `tcbReleaseRemove` preserves the invariant. -/
@@ -808,14 +828,16 @@ theorem sched.release_remove.inv {Cs : Set U64} (s : S) (t : obj.Tcb) (Q : U64 �
   · rw [if_pos hqd] at hRc hinq ⊢
     exact inv_release_step (W := R _) (tIn := False) h ht rfl (fun w hw => Or.inr hw) hWt hw hRc
       (fun y => by rw [hnd.mem_erase_iff]; simp [and_comm])
-      (by rw [hinq, andn_qr_qr]; simp) (by rw [hinq, andn_qr_qq]) (fun h => h.elim) (fun h => h.elim) (fun h => h.elim)
+      (by rw [hinq, andn_qr_qr]; simp) (by rw [hinq, andn_qr_qq])
+      (by rw [hinq]; exact andn_lt4 _ _ (h.inqLt t ht)) (fun h => h.elim) (fun h => h.elim) (fun h => h.elim)
   · have hr0 : (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64 := not_not.1 hqd
     rw [if_neg hqd] at hRc hinq ⊢
     have htr := h.notR ht hr0 hc
     have := inv_release_step (W := R _) (ys' := R (L.mem s (affA t))) (tIn := False) h ht rfl
       (fun w hw => Or.inr hw) hWt hw hRc
       (fun y => by by_cases e : y = t <;> simp [e, htr])
-      (by rw [hinq]; exact iff_false_intro (not_not.2 hr0)) (by rw [hinq]) (fun h => h.elim) (fun h => h.elim) (fun h => h.elim)
+      (by rw [hinq]; exact iff_false_intro (not_not.2 hr0)) (by rw [hinq])
+      (by rw [hinq]; exact h.inqLt t ht) (fun h => h.elim) (fun h => h.elim) (fun h => h.elim)
     simpa [Function.update_eq_self] using this
 
 /-! ## Ready times in the post-state (SC placement) -/
@@ -908,7 +930,7 @@ theorem inv_of_agree' {Cs : Set U64} {s s' : S} {Q : U64 → U64 → List U64} {
   refine ⟨hT, fun c hc => (h.nodes c hc).ksb hk, hcpu ▸ h.cur, fun y hy => (haff y hy) ▸ h.aff y hy,
     fun y hy => ?_, fun c hc => ?_, fun c hc => ?_, ?_, ?_, ?_, ?_, ?_, hact,
     hrq, hrr, hact2, heps, hcurT, hidleT, by rw [hk]; exact h.ksOut,
-    fun a ha => (h.omega a ha).ksb hk⟩
+    fun a ha => (h.omega a ha).ksb hk, fun y hy => by rw [hinq y hy]; exact h.inqLt y hy⟩
   · rcases hprio y hy with e | ⟨-, hlt⟩
     · rw [e]; exact h.prio y hy
     · exact hlt
@@ -987,7 +1009,7 @@ theorem inv_of_agree {Cs : Set U64} {s s' : S} {Q : U64 → U64 → List U64} {R
     fun c hc p hp y hy => by rw [(hsb y (h.memT hc hp hy)).1]; exact h.runQ c hc p hp y hy,
     fun c hc y hy => by rw [(hsb y (h.memTR hc hy)).1]; exact h.runR c hc y hy,
     hact2, heps, hcurT, hidleT, by rw [hk]; exact h.ksOut,
-    fun a ha => (h.omega a ha).ksb hk⟩
+    fun a ha => (h.omega a ha).ksb hk, fun y hy => by rw [hinq y hy]; exact h.inqLt y hy⟩
   · rcases hprio y hy with e | ⟨-, hlt⟩
     · rw [e]; exact h.prio y hy
     · exact hlt

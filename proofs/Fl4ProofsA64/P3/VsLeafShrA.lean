@@ -194,7 +194,7 @@ theorem VsUniqA.of_descEqA {th : TypedHeapA} (U : VsUniqA th Pp S1 X Y T2 Sh2 me
   exact
     { t2 := fun y hy ptr asid va hcap hT w hw h3 hd => by
         obtain ⟨y0, hy0, hc0⟩ := (hc.pt y hy ptr asid va true hcap).resolve_right
-          (fun h => h.elim (fun h => h.2 hT) (fun h => h.2 hT))
+          (fun h => h.2 hT)
         obtain ⟨hw0, em⟩ := e2 w hw
         obtain ⟨r, hr, hws⟩ := U.t2 y0 hy0 ptr asid va hc0 hT w hw0 (em.1.symm.trans h3) (em.2.symm.trans hd)
         refine ⟨r, hr.of_spec hP.1 hP.2, hws.descEq fun t' sh' n' hh => ?_⟩
@@ -205,7 +205,7 @@ theorem VsUniqA.of_descEqA {th : TypedHeapA} (U : VsUniqA th Pp S1 X Y T2 Sh2 me
         · exact K.s2t _ h _ (walkIdx_lt va sh' 512 (by norm_num) (by norm_num))
       s1 := fun y hy ptr asid va hcap hS tag sh t i hpath htab h12 hi h3 hd => by
         obtain ⟨y0, hy0, hc0⟩ := (hc.pt y hy ptr asid va true hcap).resolve_right
-          (fun h => h.elim (fun h => h.1 hS) (fun h => by cases h.1))
+          (fun h => h.1 hS)
         have em := K.s1 t htab i hi
         obtain ⟨raw, hact, hw⟩ := U.s1 y0 hy0 ptr asid va hc0 hS tag sh t i (p1 _ _ _ hpath) htab h12 hi
           (em.1.symm.trans h3) (em.2.symm.trans hd)
@@ -216,7 +216,7 @@ theorem VsUniqA.of_descEqA {th : TypedHeapA} (U : VsUniqA th Pp S1 X Y T2 Sh2 me
       out := fun y hy ptr asid va hcap => by
         rcases hc.pt y hy ptr asid va false hcap with ⟨y0, hy0, hc0⟩ | h
         · exact U.out y0 hy0 ptr asid va hc0
-        · exact h.elim (fun h => h.2) (fun h => h.2)
+        · exact h
       inj2 := fun a b ha hb va vb e hT => by
         obtain ⟨ha0, ea⟩ := e2 a ha
         obtain ⟨hb0, eb⟩ := e2 b hb

@@ -14,6 +14,8 @@ New module.
 -/
 import Fl4ProofsA64.P3.Stage3QKeepPresA
 import Fl4ProofsA64.P3.Stage3SchedWrTA
+import Fl4ProofsA64.P3.Stage3SchedWrNTA
+import Fl4ProofsA64.P3.Stage3BA
 import Fl4ProofsA64.P3.Stage3PreemptA
 import Fl4ProofsA64.P3.Stage3RestartA
 import Fl4ProofsA64.P3.Stage3EntryProjA
@@ -352,21 +354,6 @@ theorem ppEntA3 {H : Heap} {Cs OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {s s'
   obtain ⟨b1, b2, b3, b4, b5⟩ := hb
   exact ⟨h.heap, ⟨b1, b2, b3, b5, b4⟩, h.os, h.user.ksb hk, hvs, by rw [hk]; exact h.ksw⟩
 
-/-- The VSpace words are kept by a scheduler step. -/
-theorem JStage3TA.pp_vsrA {J5 J7 : JSlotA S} [J7PpA st J7]
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
-    (wS : WritesIn st s s' (SchedStepWA (st := st) Z m σ s)) :
-    ∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt → VsKeep st (L.ksb s) Pt s s' := by
-  intro Pt Ub vr b hb
-  have hks : (L.ksb s).val + 788736 ≤ 2 ^ 64 := J.ent.ksw
-  refine wS.mem_eq (vr.al _ hb) ?_
-  by_cases h : AsW (L.ksb s) b
-  · obtain ⟨o, o1, o2, -, e⟩ := h
-    have ev : b.val = (L.ksb s).val + o.val := by
-      rw [e, wa_valm]; exact Nat.mod_eq_of_lt (by omega)
-    exact J.asid_offStepA (by omega) (by omega)
-  · exact J.vsr_offStepA vr hb h
-
 /-- The kinds of word the record reads outside the cap slots. -/
 inductive PpWhereA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (H : Heap) (m : McState) (s : S)
     (σ : State Unit) (a : U64) : Prop
@@ -380,25 +367,40 @@ inductive PpWhereA (st : machine.Store S) [L : LawfulStore st] (Z : XSetsA) (H :
   | glob (o : U64) : o.val = 8 ∨ o.val = 16 → a = wa (L.ksb s) o → PpWhereA st Z H m s σ a
 
 
+/-- The VSpace words are kept by a scheduler step (`JStage3BA`). -/
+theorem JStage3BA.pp_vsrA {J5 J7 : JSlotA S} [J7PpA st J7]
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (wS : WritesIn st s s' (SchedStepWA (st := st) Z m σ s)) :
+    ∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt → VsKeep st (L.ksb s) Pt s s' := by
+  intro Pt Ub vr b hb
+  have hks : (L.ksb s).val + 788736 ≤ 2 ^ 64 := J.ent.ksw
+  refine wS.mem_eq (vr.al _ hb) ?_
+  by_cases h : AsW (L.ksb s) b
+  · obtain ⟨o, o1, o2, -, e⟩ := h
+    have ev : b.val = (L.ksb s).val + o.val := by
+      rw [e, wa_valm]; exact Nat.mod_eq_of_lt (by omega)
+    exact J.asid_offStepA (by omega) (by omega)
+  · exact J.vsr_offStepA vr hb h
+
 section
-variable {J5 : JSlotA S} (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+variable {J5 : JSlotA S} (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
 include J
 
-theorem pp_tcbThA {t : U64} (ht : t ∈ Z.T) : Z.th t = some .tcb ∧ t.val + 4096 ≤ 2 ^ 64 := by
+theorem ppB_tcbThA {t : U64} (ht : t ∈ Z.T) : Z.th t = some .tcb ∧ t.val + 4096 ≤ 2 ^ 64 := by
   have h := (J.j.1.thT t).2 ht
   exact ⟨h, J.j.1.place.fit t _ h⟩
 
-theorem pp_tcbFieldA {t K : U64} (ht : t ∈ Z.T) (h1 : 224 ≤ K.val) (h2 : K.val < 4096) :
+theorem ppB_tcbFieldA {t K : U64} (ht : t ∈ Z.T) (h1 : 224 ≤ K.val) (h2 : K.val < 4096) :
     PpWhereA st Z H m s σ (wa t K) := by
-  have hf := (pp_tcbThA J ht).2
+  have hf := (ppB_tcbThA J ht).2
   have e : (wa t K).val = t.val + K.val := by
     rw [wa_valP]; exact Nat.mod_eq_of_lt (by omega)
   exact .tcb t ht (by omega) (by omega)
 
 /-- **Every word of `UtRdA` is of one of these kinds.** -/
-theorem pp_rd_whereA {b : U64} (h : UtRdA st Z N E Rp Bf m s σ b) : PpWhereA st Z H m s σ b := by
+theorem ppB_rd_whereA {b : U64} (h : UtRdA st Z N E Rp Bf m s σ b) : PpWhereA st Z H m s σ b := by
   have tf : ∀ t ∈ Z.T, ∀ K : U64, 224 ≤ K.val → K.val < 4096 → PpWhereA st Z H m s σ (wa t K) :=
-    fun t ht K h1 h2 => pp_tcbFieldA J ht h1 h2
+    fun t ht K h1 h2 => ppB_tcbFieldA J ht h1 h2
   have other : ∀ q len, Z.th q = some (.other len) → ∀ c : U64, q.val ≤ c.val → c.val < q.val + len →
       PpWhereA st Z H m s σ c := fun q len h c h1 h2 => .other q len h h1 h2
   rcases h with h | h | h | ⟨r, hr, h⟩ | ⟨t, ht, h⟩
@@ -413,7 +415,7 @@ theorem pp_rd_whereA {b : U64} (h : UtRdA st Z N E Rp Bf m s σ b) : PpWhereA st
   · rcases h with ⟨e, he, hv⟩ | ⟨r, hr, hv⟩ | ⟨t, ht, hv⟩ | hv
     · exact other e _ (J.ipcPlace.endpoint e he) b (by omega) (by omega)
     · exact other r _ (J.ipcPlace.reply r hr) b (by omega) (by omega)
-    · have hf := (pp_tcbThA J ht).2
+    · have hf := (ppB_tcbThA J ht).2
       rcases hv with ⟨h1, h2⟩ | h2
       · refine .tcb t ht ?_ ?_ <;> (unfold TOffN at h2; omega)
       · unfold TL at h2
@@ -454,9 +456,9 @@ theorem pp_rd_whereA {b : U64} (h : UtRdA st Z N E Rp Bf m s σ b) : PpWhereA st
     · rw [e]; exact tf t ht 3664#u64 (by simp) (by simp)
     · rw [e]; exact tf t ht 3456#u64 (by simp) (by simp)
 
-theorem pp_sbValA {t : U64} (ht : t ∈ Z.T) :
+theorem ppB_sbValA {t : U64} (ht : t ∈ Z.T) :
     (sbWordA t).val = t.val + 64 ∧ (wa (sbWordA t) 8#u64).val = t.val + 72 := by
-  have hf := (pp_tcbThA J ht).2
+  have hf := (ppB_tcbThA J ht).2
   have e : sbWordA t = wa t 64#u64 := by
     unfold sbWordA layout.tcb.SLOT_BUFFER layout.cte.SIZE
     apply UScalar.eq_of_val_eq
@@ -467,9 +469,8 @@ theorem pp_sbValA {t : U64} (ht : t ∈ Z.T) :
   rw [wa_valP, e1]; exact Nat.mod_eq_of_lt (by simp; omega)
 
 end
-
-theorem pp_j5A
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+theorem ppB_j5A
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (osk : OSKeep st OS s s') (kb : L.ksb s' = L.ksb s)
     (hirq : ∀ i : U64, i.val < 5376 → L.mem s' (irqStAddrA (L.ksb s) i) = L.mem s (irqStAddrA (L.ksb s) i))
     (σ' : State Unit) : J5A st Z H OS s' σ' m := by
@@ -482,9 +483,9 @@ theorem pp_j5A
   exact j5
 
 /-- **The record's words outside the scheduler's are in a TCB or an `other` object of the typed heap** (the
-non-scheduler disjuncts of `pp_rd_whereA`). -/
-theorem pp_objA
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+non-scheduler disjuncts of `ppB_rd_whereA`). -/
+theorem ppB_objA
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     {b : U64}
     (h : EFoot Z.T E Rp Bf b ∨ NFoot N Z.T b ∨ (∃ r ∈ Rp, b = rNextA r ∨ b = rPrevA r) ∨
       ∃ t ∈ Z.T, b = mcpA t ∨ b = yieldA t ∨ b = sbWordA t ∨ b = wa (sbWordA t) 8#u64 ∨ b = wa t 3512#u64 ∨
@@ -503,20 +504,20 @@ theorem pp_objA
       (∃ t' ∈ Z.T, t'.val ≤ (wa t K).val ∧ (wa t K).val < t'.val + 4096) ∨
         ∃ q len, Z.th q = some (.other len) ∧ q.val ≤ (wa t K).val ∧ (wa t K).val < q.val + len := by
     intro t ht K h1 h2
-    have hf := (pp_tcbThA J ht).2
+    have hf := (ppB_tcbThA J ht).2
     have e : (wa t K).val = t.val + K.val := by rw [wa_valP]; exact Nat.mod_eq_of_lt (by omega)
     exact Or.inl ⟨t, ht, by omega, by omega⟩
   have ibuf : ∀ t ∈ Z.T, b = sbWordA t ∨ b = wa (sbWordA t) 8#u64 →
       (∃ t ∈ Z.T, t.val ≤ b.val ∧ b.val < t.val + 4096) ∨
         ∃ q len, Z.th q = some (.other len) ∧ q.val ≤ b.val ∧ b.val < q.val + len := by
     intro t ht h
-    have g := pp_sbValA J ht
+    have g := ppB_sbValA J ht
     refine Or.inl ⟨t, ht, ?_, ?_⟩ <;> rcases h with h | h <;> rw [h] <;> omega
   rcases h with h | h | ⟨r, hr, h⟩ | ⟨t, ht, h⟩
   · rcases h with ⟨e, he, hv⟩ | ⟨r, hr, hv⟩ | ⟨t, ht, hv⟩ | hv
     · exact other e _ (J.ipcPlace.endpoint e he) b (by omega) (by omega)
     · exact other r _ (J.ipcPlace.reply r hr) b (by omega) (by omega)
-    · have hf := (pp_tcbThA J ht).2
+    · have hf := (ppB_tcbThA J ht).2
       rcases hv with ⟨h1, h2⟩ | h2
       · refine tcb t ht ?_ ?_ <;> (unfold TOffN at h2; omega)
       · unfold TL at h2
@@ -556,6 +557,70 @@ theorem pp_objA
     · rw [e]; exact tf t ht 3512#u64 (by simp) (by simp)
     · rw [e]; exact tf t ht 3664#u64 (by simp) (by simp)
     · rw [e]; exact tf t ht 3456#u64 (by simp) (by simp)
+
+
+/-- A stacked reply's `TCB` word: aligned, at the reply's address. -/
+theorem JStage3BA.rTcbValA (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {r : U64} (hr : r ∈ Rp) : (Fl4ProofsA64.P1.rTcbA r).val = r.val ∧ Aligned (Fl4ProofsA64.P1.rTcbA r) := by
+  have rep := J.iplaced.e.rep r hr
+  have e : (Fl4ProofsA64.P1.rTcbA r).val = r.val := by
+    unfold Fl4ProofsA64.P1.rTcbA layout.reply.TCB
+    simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]
+  exact ⟨e, by unfold Aligned; rw [e]; omega⟩
+
+/-- **`vr` across a step keeping the replies' `TCB` words and the TCBs' state words** (`ReplyInv.back`: a reply's
+caller is a TCB). -/
+theorem JStage3BA.vr_keepA (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    {s' : S} (hr : ∀ r ∈ Rp, L.mem s' (Fl4ProofsA64.P1.rTcbA r) = L.mem s (Fl4ProofsA64.P1.rTcbA r))
+    (hs : ∀ t ∈ Z.T, L.mem s' (stA t) = L.mem s (stA t)) : ∀ sc ∈ Z.C, ∀ r ∈ stack sc, RBlk st s' r := by
+  intro sc hc r h
+  have mR : r ∈ Rp := (J.reply.stackRel sc hc).2.1 r h
+  have old := J.vr sc hc r h
+  have mt : L.mem s (Fl4ProofsA64.P1.rTcbA r) ∈ Z.T := by
+    rw [← J.tcbs]
+    exact (J.ent.bxi.2.2.1.2.1.back r (J.utIpc.reply r mR) old.tcb).2.1
+  exact ⟨by rw [hr r mR]; exact old.tcb, by rw [hr r mR, hs _ mt]; exact old.blk⟩
+
+
+/-- The VSpace words are kept by a scheduler step. -/
+theorem JStage3TA.pp_vsrA {J5 J7 : JSlotA S} [J7PpA st J7]
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+    (wS : WritesIn st s s' (SchedStepWA (st := st) Z m σ s)) :
+    ∀ Pt Ub : Set U64, VrOK H.omega H.frame H.scs H.scBits OS Z.V Ub (L.ksb s) Pt → VsKeep st (L.ksb s) Pt s s' := J.toBA.pp_vsrA wS
+
+section
+variable {J5 : JSlotA S} (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n J5 J7 s a σ m)
+include J
+
+theorem pp_tcbThA {t : U64} (ht : t ∈ Z.T) : Z.th t = some .tcb ∧ t.val + 4096 ≤ 2 ^ 64 := ppB_tcbThA J.toBA ht
+
+theorem pp_tcbFieldA {t K : U64} (ht : t ∈ Z.T) (h1 : 224 ≤ K.val) (h2 : K.val < 4096) :
+    PpWhereA st Z H m s σ (wa t K) := ppB_tcbFieldA J.toBA ht h1 h2
+
+/-- **Every word of `UtRdA` is of one of these kinds.** -/
+theorem pp_rd_whereA {b : U64} (h : UtRdA st Z N E Rp Bf m s σ b) : PpWhereA st Z H m s σ b := ppB_rd_whereA J.toBA h
+
+theorem pp_sbValA {t : U64} (ht : t ∈ Z.T) :
+    (sbWordA t).val = t.val + 64 ∧ (wa (sbWordA t) 8#u64).val = t.val + 72 := ppB_sbValA J.toBA ht
+
+end
+
+theorem pp_j5A
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+    (osk : OSKeep st OS s s') (kb : L.ksb s' = L.ksb s)
+    (hirq : ∀ i : U64, i.val < 5376 → L.mem s' (irqStAddrA (L.ksb s) i) = L.mem s (irqStAddrA (L.ksb s) i))
+    (σ' : State Unit) : J5A st Z H OS s' σ' m := ppB_j5A J.toBA osk kb hirq σ'
+
+/-- **The record's words outside the scheduler's are in a TCB or an `other` object of the typed heap** (the
+non-scheduler disjuncts of `pp_rd_whereA`). -/
+theorem pp_objA
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+    {b : U64}
+    (h : EFoot Z.T E Rp Bf b ∨ NFoot N Z.T b ∨ (∃ r ∈ Rp, b = rNextA r ∨ b = rPrevA r) ∨
+      ∃ t ∈ Z.T, b = mcpA t ∨ b = yieldA t ∨ b = sbWordA t ∨ b = wa (sbWordA t) 8#u64 ∨ b = wa t 3512#u64 ∨
+        b = wa t 3664#u64 ∨ b = flagsA t) :
+    (∃ t ∈ Z.T, t.val ≤ b.val ∧ b.val < t.val + 4096) ∨
+      ∃ q len, Z.th q = some (.other len) ∧ q.val ≤ b.val ∧ b.val < q.val + len := ppB_objA J.toBA h
 
 set_option maxHeartbeats 2000000 in
 /-- **`JStage3A` across the `WORK_UNITS` write** (module docstring). -/
@@ -820,15 +885,17 @@ theorem CurEntryGA.of_cur {m : Fl4SpecA64.McState} {σ : State Unit} (CI : CurIn
 
 set_option maxHeartbeats 2000000 in
 /-- **`preemption_point_refinesA`'s `hTs`** (module docstring). -/
-theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
-    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+theorem JStage3BA.timestampBA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
+    (J : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
     (hvp : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ ¬ PPW st s b)
     {Clock : A → MachineState → Prop} (P : NowAgreeA ar Clock) (hClock : Clock a σ.machineState)
     (hnd : numDomains = 1) (V : ValidMachineTimeA σ) (C : CounterStepA σ)
     (hNow : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState) (hE : CurEntryGA σ)
     (hAr : sched.update_timestamp st ar s a ⦃ r => AR r.2 Z.hw ⦄) :
     sched.update_timestamp st ar s a ⦃ r => ∃ σ1, ((), σ1) ∈ (updateTimeStamp (Z := Unit) σ).1 ∧
-      JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 r.1 r.2 σ1 m ∧
+      JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 r.1 r.2 σ1 m ∧
+      (σ1.kheap = σ.kheap ∧ σ1.schedulerAction = σ.schedulerAction ∧ σ1.curThread = σ.curThread ∧
+        σ1.idleThread = σ.idleThread) ∧
       (∀ y ∈ OS, capA st r.1 y = capA st s y) ∧ ValidMachineTimeA σ1 ∧ Clock r.2 σ1.machineState ∧
       OSKeep st OS s r.1 ∧ L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ∧ CurEntryGA σ1 ∧
       σ1.machineState = rawStateA σ.machineState ⦄ := by
@@ -992,11 +1059,11 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
     refine J.ep.frame J.iplaced.e (fun b hb hf => ?_)
       ⟨fun q y hk => by rw [kh]; exact hk, fun q y hk => ⟨y, by rw [kh]; exact hk, rfl⟩,
         fun q y hk => ⟨y, by rw [kh]; exact hk, rfl, rfl, rfl, rfl, rfl⟩, um⟩
-    exact offW b hb (offObj b (pp_objA J (Or.inl hf)))
+    exact offW b hb (offObj b (ppB_objA J (Or.inl hf)))
   have ntfn : NtfnStateRel N Z.T (L.mem s') τ := by
     refine J.ntfn.frame J.iplaced.n (fun b hb hf => ?_)
       ⟨fun q y hk => by rw [kh]; exact hk, fun q y hk => ⟨y, by rw [kh]; exact hk, rfl, rfl, rfl⟩⟩
-    exact offW b hb (offObj b (pp_objA J (Or.inr (Or.inl hf))))
+    exact offW b hb (offObj b (ppB_objA J (Or.inr (Or.inl hf))))
   have reply : ReplyStackRelA (L.mem s') Rp Z.C τ (scNameA m) stack := by
     refine J.reply.frame (fun r hr => ?_) (fun c _ y k h => ⟨y, k, by rw [kh]; exact h, rfl⟩)
       (fun r _ y h => ⟨y, by rw [← kh]; exact h, rfl⟩)
@@ -1010,11 +1077,11 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
         rw [wa_valP]; exact Nat.mod_eq_of_lt (by simp; omega)
       constructor <;> show _ % 8 = 0 <;> omega
     have k : ∀ b, (b = rNextA r ∨ b = rPrevA r) → ¬ (b = tA ∨ b = cA) := fun b h =>
-      offObj b (pp_objA J (Or.inr (Or.inr (Or.inl ⟨r, hr, h⟩))))
+      offObj b (ppB_objA J (Or.inr (Or.inr (Or.inl ⟨r, hr, h⟩))))
     exact ⟨offW _ al.1 (k _ (Or.inl rfl)), offW _ al.2 (k _ (Or.inr rfl))⟩
   have bufCover : BufCover st Z.T Bf s' τ := by
     intro t ht y b sb w hy hb hl
-    have g := pp_sbValA J ht
+    have g := ppB_sbValA J ht
     have al := (J.sr.core.tcbs t ht).align
     have f := (J.sr.core.tcbs t ht).fits
     have hib : IbSame (L := L) s s' t := by
@@ -1074,19 +1141,18 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
   have vr' : ∀ sc ∈ Z.C, ∀ r ∈ stack sc, RBlk st s' r := J.vr_keepA
     (fun r hr => by
       obtain ⟨e, al⟩ := J.rTcbValA hr
-      exact offW _ al (offObj _ (pp_objA J (Or.inl (Or.inr (Or.inl ⟨r, hr, e⟩))))))
+      exact offW _ al (offObj _ (ppB_objA J (Or.inl (Or.inr (Or.inl ⟨r, hr, e⟩))))))
     (fun t ht => by rw [stA_eq]; exact tK t ht _ (by simp) (by simp))
-  have noSwitch : ∀ u, τ.schedulerAction ≠ .switchThread u := fun u => by rw [eτ']; exact J.noSwitch u
-  have J2 : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s' a' τ m :=
-    JStage3TA.of_schedWr (blkQ := J.blkQ.keepA (fun t ht => tK t ht 3336#u64 (by simp) (by simp))
+  have J2 : JStage3BA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s' a' τ m :=
+    JStage3BA.of_schedWrN (blkQ := J.blkQ.keepA (fun t ht => tK t ht 3336#u64 (by simp) (by simp))
       (fun _ _ x' hx => Or.inr ⟨x', by rwa [kh] at hx, rfl⟩) (fun _ _ h => by rw [kh]; exact h)
       (fun _ _ h => by rw [kh]; exact h))
-      J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) wS HS SSz (Sched.qk_of mem) um har
+      J (Q := Z.Q) (Rl := Z.R) (curOf := Z.curOf) (curScOf := Z.curScOf) (wS.mono fun _ h => Or.inl h) HS SSz (Sched.qk_of mem) um har
       (fun _ _ => rfl) (fun t ht y hy => J.bufAl t ht y (by rw [← kh]; exact hy))
       (ppEntA3 J.ent blk2 kb hvsT) sq2 (poolOff_keepTableA (Z := Z) J.poolOff kb hTable)
       E1.sched scCov ep ntfn reply bufCover idle E1.mcp E1.links sinv (J.sidle.congr kh SSm.idle (by rw [eτ']; exact BitVec.le_trans V C))
-      runVcpu vr' noSwitch
-      (J.sact.congr kh (by rw [eτ']; rfl) SSm.cur SSm.idle) (pp_j5A J osk kb hirqW τ)
+      runVcpu vr'
+      (ppB_j5A J osk kb hirqW τ)
       (J7PpKA.keep (st := st) _ _ _ _ _ σ τ _ J.j7 kb osk (J.pp_vsrA wS))
   have cE : CurEntryGA τ := fun _ y k hy a => by
     rw [ecs, kh] at hy
@@ -1099,7 +1165,26 @@ theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
       rw [kh] at hx; rw [ecs] at e; rw [ers] at hr
       exact hc0 (J.sinv.zc t x hx e hr)
   have ems : τ.machineState = rawStateA σ.machineState := by rw [eτ']; rfl
-  exact ⟨τ, mem, J2, fun y hy => osk.capA hy, V1, hCl, osk, kb, cpu, cE, ems⟩
+  exact ⟨τ, mem, J2, ⟨kh, by rw [eτ']; rfl, by rw [eτ']; rfl, by rw [eτ']; rfl⟩, fun y hy => osk.capA hy, V1, hCl, osk, kb, cpu, cE, ems⟩
+
+set_option maxHeartbeats 2000000 in
+/-- **`preemption_point_refinesA`'s `hTs`** (module docstring). -/
+theorem JStage3TA.timestampA [J7PpA st J7] [J7PpKA st J7] {ar : machine.Arch A}
+    (J : JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 s a σ m)
+    (hvp : ∀ b, VsR (L.ksb s) (utVsPtA st Pp Tb Lv s) b → Aligned b ∧ ¬ PPW st s b)
+    {Clock : A → MachineState → Prop} (P : NowAgreeA ar Clock) (hClock : Clock a σ.machineState)
+    (hnd : numDomains = 1) (V : ValidMachineTimeA σ) (C : CounterStepA σ)
+    (hNow : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState) (hE : CurEntryGA σ)
+    (hAr : sched.update_timestamp st ar s a ⦃ r => AR r.2 Z.hw ⦄) :
+    sched.update_timestamp st ar s a ⦃ r => ∃ σ1, ((), σ1) ∈ (updateTimeStamp (Z := Unit) σ).1 ∧
+      JStage3TA st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) J7 r.1 r.2 σ1 m ∧
+      (∀ y ∈ OS, capA st r.1 y = capA st s y) ∧ ValidMachineTimeA σ1 ∧ Clock r.2 σ1.machineState ∧
+      OSKeep st OS s r.1 ∧ L.ksb r.1 = L.ksb s ∧ L.cpu r.1 = L.cpu s ∧ CurEntryGA σ1 ∧
+      σ1.machineState = rawStateA σ.machineState ⦄ := by
+  refine WP.spec_mono (J.toBA.timestampBA hvp P hClock hnd V C hNow hE hAr) ?_
+  rintro ⟨s', a'⟩ ⟨σ1, mem, J1, ⟨kh, ha, hc, hi⟩, caps, V1, Cl, osk, kb, cpu, cE, ems⟩
+  exact ⟨σ1, mem, J1.toTA (fun u => by rw [ha]; exact J.noSwitch u) (J.sact.congr kh ha hc hi), caps, V1, Cl, osk, kb,
+    cpu, cE, ems⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **The invariant across a machine-state change that keeps the memory** (module docstring). -/

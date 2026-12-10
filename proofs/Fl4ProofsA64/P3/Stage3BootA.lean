@@ -730,6 +730,15 @@ theorem boot_stage3_ex {A : Type} (AR : A → HwRootA → Prop) {a : A} (r now m
         obtain ⟨c, hc, e, -⟩ := tw (r := r) (now := now) (mt := mt) P (hT t ht) (K := 0#u64) (k := 0) rfl (by omega)
         exact Or.inl (nul _ (Or.inl ⟨t, ⟨c, hc, e⟩, layout.tcb.SLOT_FAULT_HANDLER,
           by simp [layout.tcb.SLOT_FAULT_HANDLER], rfl⟩))
+      vfh := fun t ht => by
+        obtain ⟨c, hc, e, -⟩ := tw (r := r) (now := now) (mt := mt) P (hT t ht) (K := 0#u64) (k := 0) rfl (by omega)
+        refine ⟨?_, ?_⟩
+        · rw [nul _ (Or.inl ⟨t, ⟨c, hc, e⟩, layout.tcb.SLOT_FAULT_HANDLER,
+            by simp [layout.tcb.SLOT_FAULT_HANDLER], rfl⟩)]
+          exact VfhC.null
+        · rw [nul _ (Or.inl ⟨t, ⟨c, hc, e⟩, layout.tcb.SLOT_TIMEOUT_HANDLER,
+            by simp [layout.tcb.SLOT_TIMEOUT_HANDLER], rfl⟩)]
+          exact VfhC.null
       zwf := fun y hy p zt n h => by
         rw [nul y ((Set.ext_iff.1 (bootOS_eq hL hK) y).1 hy)] at h; cases h
       schedValid := boot_schedValidA _ _ _ _ _
@@ -1037,6 +1046,28 @@ theorem w1_stage3 {kb ib : U64} {nc : Nat} (P : BootLay1 kb ib nc) (Q : BootCano
             (i := layout.tcb.SLOT_FAULT_HANDLER) (by omega)
           rw [e3, if_neg (by omega), if_neg (by omega), if_neg (by omega)] at h
           exact Or.inl h
+      vfh := fun t ht => by
+        have ht' : t ∈ (w1H kb ib nc).tcbs := by rw [J.tcbs]; exact ht
+        rcases w1T P ht' with h | rfl
+        · obtain ⟨c, hc, e, -⟩ := tw (r := r) (now := now) (mt := mt) P.w0 h (K := 0#u64) (k := 0) rfl (by omega)
+          refine ⟨?_, ?_⟩
+          · rw [cap_idle P (Or.inl ⟨t, ⟨c, hc, e⟩, layout.tcb.SLOT_FAULT_HANDLER,
+              by simp [layout.tcb.SLOT_FAULT_HANDLER], rfl⟩)]
+            exact VfhC.null
+          · rw [cap_idle P (Or.inl ⟨t, ⟨c, hc, e⟩, layout.tcb.SLOT_TIMEOUT_HANDLER,
+              by simp [layout.tcb.SLOT_TIMEOUT_HANDLER], rfl⟩)]
+            exact VfhC.null
+        · refine ⟨?_, ?_⟩
+          · have e3 : layout.tcb.SLOT_FAULT_HANDLER.val = 3 := by simp [layout.tcb.SLOT_FAULT_HANDLER]
+            have h := cap_rt (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
+              (i := layout.tcb.SLOT_FAULT_HANDLER) (by omega)
+            rw [e3, if_neg (by omega), if_neg (by omega), if_neg (by omega)] at h
+            rw [h]; exact VfhC.null
+          · have e4 : layout.tcb.SLOT_TIMEOUT_HANDLER.val = 4 := by simp [layout.tcb.SLOT_TIMEOUT_HANDLER]
+            have h := cap_rt (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P
+              (i := layout.tcb.SLOT_TIMEOUT_HANDLER) (by omega)
+            rw [e4, if_neg (by omega), if_neg (by omega), if_neg (by omega)] at h
+            rw [h]; exact VfhC.null
       zwf := fun y hy p zt n h =>
         absurd h (w1_no_zombie P ((Set.ext_iff.1 (w1OS_eqA hL hK P) y).1 hy) p zt n)
       schedValid := w1_schedValidA _ _ _ _ _ _ _

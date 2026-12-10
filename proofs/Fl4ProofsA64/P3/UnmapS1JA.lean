@@ -208,10 +208,10 @@ theorem JAtZAX.of_msA (J : JAtZAX (L := L) AR Z s a σ m) {σ' : Fl4SpecA64.Stat
 
 variable {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat} {ia ie : Nat}
 
-/-- An unmapped page-table cap of a table outside `T2` is a cap source. -/
-theorem PtSrcA.unmPtA {th : TypedHeapA} {S1 T2 : Set U64} {mem : U64 → U64} {p x y : U64} (h : p ∉ T2) :
+/-- An unmapped page-table cap of a table outside `S1 ∪ T2` is a cap source. -/
+theorem PtSrcA.unmPtA {th : TypedHeapA} {S1 T2 : Set U64} {mem : U64 → U64} {p x y : U64} (h : p ∉ S1 ∧ p ∉ T2) :
     PtSrcA th S1 T2 mem (.PageTable p false x y) :=
-  fun _ _ _ _ e => by cases e; exact Or.inr (Or.inr ⟨rfl, h⟩)
+  fun _ _ _ _ e => by cases e; exact Or.inr h
 
 set_option maxHeartbeats 1000000 in
 /-- **The cap write after a step that keeps the slots** (module docstring): the invoked slot's abstract cap is

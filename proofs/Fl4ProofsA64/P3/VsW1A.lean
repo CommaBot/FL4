@@ -235,7 +235,16 @@ theorem w1_vsuA_of (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 k
       | exact wB
       | exact wC
       | exact absurd q (w1_bwvNeA (by norm_num) (by norm_num) (by norm_num))
-  out _ _ _ _ _ _ := Set.notMem_empty _
+  out y hy ptr asid va hc := by
+    refine ⟨fun _ => ?_, Set.notMem_empty _⟩
+    exfalso
+    have hy' : y ∈ w1OS kb ib nc :=
+      (congrArg (fun slots : Set U64 => y ∈ slots) (w1OS_eqA hL hK P)).mp hy
+    have h : PtUnmA ptr (capA bst (w1S kb ib nc r now mt sl uw) y) := ⟨asid, va, hc⟩
+    rcases w1_capS P hy' with e | ⟨j, -, -, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨_, -, -, -, e⟩ <;> rw [e] at h
+    all_goals first
+      | exact capOf_noPtUnmA _ _ h
+      | (rcases h with ⟨a, v, h⟩ <;> cases h)
   inj2 w1 _ h1 := by
     rcases h1 with ⟨_, _, ha, -⟩ | ⟨_, _, -, ht, -⟩
     · exact absurd ha.1 (Set.notMem_empty _)

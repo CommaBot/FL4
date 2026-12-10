@@ -131,24 +131,22 @@ variable {Vc Ub Pt : Set U64} {ia ie : Nat}
 variable {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 set_option maxHeartbeats 4000000 in
-/-- **The fault-handler install with the scheduling frame** (module docstring). -/
-theorem tcb.install_tcb_cap.delRC {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
+/-- **The install with the scheduling frame at any slot index `i`** (module docstring): `delRC`'s statement with `SLOT_FAULT_HANDLER`
+replaced by a thread-slot index `i` (`hi hi2 hi5`: below 7, not the buffer slot 2, not the endpoint slot 5). -/
+theorem tcb.install_tcb_cap.delRI {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
     (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K) (hPI : PoolIdx st OS s0)
     (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) (Q : PoolR st OS s0 s)
     (Z : ArmVsZ st H OS Vc s0 s ∧ FrC st OS s0 s) {a : A} {target slot src : U64}
-    {nc : capability.Cap} (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    {nc : capability.Cap} {i : U64} (hi : i.val < 7) (hi2 : i.val ≠ 2) (hi5 : i.val ≠ 5) (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
     (ht : target ∈ H.tcbs) (hslot : slot ∈ OS) (hsrc : src ≠ 0#u64 → src ∈ OS)
     (hnc : nc ≠ .Null → TcbK nc ∧ CapRt.EncWf nc)
-    (hfh : NullOrEp H (capA st s (slotIdx target layout.tcb.SLOT_FAULT_HANDLER))) :
-    tcb.install_tcb_cap st ar s a target slot layout.tcb.SLOT_FAULT_HANDLER nc src ⦃ r =>
+    (hfh : NullOrEp H (capA st s (slotIdx target i))) :
+    tcb.install_tcb_cap st ar s a target slot i nc src ⦃ r =>
       (DelR st H Cs OS Vc Ub Ac Ty ia ie s0 r.2.1 ∧ PoolR st OS s0 r.2.1 ∧ ArmVsZ st H OS Vc s0 r.2.1 ∧
         FrC st OS s0 r.2.1) ∧
       BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 ∧
       CaiFr st H.tcbs H.scs 0#u64 s r.2.1 ∧ (L.actionW r.2.1 = L.actionW s ∨ L.actionW r.2.1 = 1#u64) ∧
-      (∀ z ∈ OS, z ≠ slotIdx target layout.tcb.SLOT_FAULT_HANDLER → z ≠ src → capA st r.2.1 z = capA st s z) ⦄ := by
-  have hi : layout.tcb.SLOT_FAULT_HANDLER.val < 7 := by simp [layout.tcb.SLOT_FAULT_HANDLER]
-  have hi2 : layout.tcb.SLOT_FAULT_HANDLER.val ≠ 2 := by simp [layout.tcb.SLOT_FAULT_HANDLER]
-  have hi5 : layout.tcb.SLOT_FAULT_HANDLER.val ≠ 5 := by simp [layout.tcb.SLOT_FAULT_HANDLER]
+      (∀ z ∈ OS, z ≠ slotIdx target i → z ≠ src → capA st r.2.1 z = capA st s z) ⦄ := by
   have hx := R.slot I ht hi
   have hO := I.del.os
   have hTp := hb.1.choose_spec.choose_spec.tcbs
@@ -167,7 +165,7 @@ theorem tcb.install_tcb_cap.delRC {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K
       bind_tc_ok]
     exact (WP.spec_ok _).2 ⟨⟨R1, Q1, Z1⟩, h1, F1, ha1, fun z hz h1' _ => c1 z hz h1'⟩
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  have hy0 : capA st s1 (slotIdx target layout.tcb.SLOT_FAULT_HANDLER) = .Null :=
+  have hy0 : capA st s1 (slotIdx target i) = .Null :=
     okinj ((capA_eq s1 _).symm.trans (n1 v rfl))
   refine WP.spec_bind (spec_eqv (P0.capability.Cap.is_null.p0 nc)) fun bn hbn => ?_
   split
@@ -185,7 +183,7 @@ theorem tcb.install_tcb_cap.delRC {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K
   obtain ⟨hs0, hso, hst⟩ := hb' hbt
   obtain ⟨hK, hw⟩ := hnc hnc0
   have C := InsC.of_soa hK hso
-  have hxy : src ≠ slotIdx target layout.tcb.SLOT_FAULT_HANDLER := fun e => C.nn (by rw [e]; exact hy0)
+  have hxy : src ≠ slotIdx target i := fun e => C.nn (by rw [e]; exact hy0)
   have hsO := hsrc hs0
   have hty := CapTy.of_soa hK hso ((R1.jv.1.2 src hsO).1 _ (by rw [← DPF.slot_cap_dec]; exact capA_eq s1 src))
   have hnsc : NoAp (capA st s1 src) := fun p b e => by
@@ -212,6 +210,24 @@ theorem tcb.install_tcb_cap.delRC {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K
   exact (WP.spec_ok _).2 ⟨⟨R2, Q2, Z2⟩, (W7.blk_of_capw h1 w2 (fun b hb => hb)).1,
     F1.trans hTp (CaiFr.of_capw7 h1 w2 fun b hb => hb), by rw [ea2]; exact ha1,
     fun z hz h1' h2' => (ek z hz h2' h1').trans (c1 z hz h1')⟩
+
+/-- **The fault-handler install with the scheduling frame** (module docstring): `delRI` at `SLOT_FAULT_HANDLER`. -/
+theorem tcb.install_tcb_cap.delRC {s0 s : S} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
+    (hKZ : FinKZ st ar (L.ksb s0) Pt Ty K) (hPI : PoolIdx st OS s0)
+    (R : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s) (Q : PoolR st OS s0 s)
+    (Z : ArmVsZ st H OS Vc s0 s ∧ FrC st OS s0 s) {a : A} {target slot src : U64}
+    {nc : capability.Cap} (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
+    (ht : target ∈ H.tcbs) (hslot : slot ∈ OS) (hsrc : src ≠ 0#u64 → src ∈ OS)
+    (hnc : nc ≠ .Null → TcbK nc ∧ CapRt.EncWf nc)
+    (hfh : NullOrEp H (capA st s (slotIdx target layout.tcb.SLOT_FAULT_HANDLER))) :
+    tcb.install_tcb_cap st ar s a target slot layout.tcb.SLOT_FAULT_HANDLER nc src ⦃ r =>
+      (DelR st H Cs OS Vc Ub Ac Ty ia ie s0 r.2.1 ∧ PoolR st OS s0 r.2.1 ∧ ArmVsZ st H OS Vc s0 r.2.1 ∧
+        FrC st OS s0 r.2.1) ∧
+      BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac r.2.1 ∧
+      CaiFr st H.tcbs H.scs 0#u64 s r.2.1 ∧ (L.actionW r.2.1 = L.actionW s ∨ L.actionW r.2.1 = 1#u64) ∧
+      (∀ z ∈ OS, z ≠ slotIdx target layout.tcb.SLOT_FAULT_HANDLER → z ≠ src → capA st r.2.1 z = capA st s z) ⦄ :=
+  tcb.install_tcb_cap.delRI I hKZ hPI R Q Z (by simp [layout.tcb.SLOT_FAULT_HANDLER])
+    (by simp [layout.tcb.SLOT_FAULT_HANDLER]) (by simp [layout.tcb.SLOT_FAULT_HANDLER]) hb ht hslot hsrc hnc hfh
 
 end ST
 end R
