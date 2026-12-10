@@ -9,10 +9,13 @@ of the structure; nothing about them is assumed beyond `DelIn`'s own fields):
 * **`S1aChain.ofSW`**, **`S1aChainD`** (`S1aChain ∧ DelIn`), **`S1aChainD.ofSW`**.
 * **`sched.schedule.chainD`**, **`sched.activate_thread.chainD`**, **`sched.switch_to_thread.chainD`**.
 Named premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv` (`schedule`), and `switch_to_thread`'s per-state facts, as in the stage theorems. No new [J]/[W]/`Ty`.
+Wave 32: **`vcpu.check.swCKDA`** is `swCKD`'s proof with the active-SC set `Ac` of the chain fixed (`BlkOK.retarget`, `S1aAcRet`) and `OSKeep` at the exit;
+`swCKD` is its corollary, statement unchanged.
 Wave 21 (rule R): also hosts `vcpu.check.swCK` and `syscall.finish.chainK` (the kernel-base-keeping twins, moved from `S1aKsbFin`); `swC` / `finish.chain` are their one-line corollaries.
 -/
 import Fl4ProofsA64.P1.S1aEntryChain
 import Fl4ProofsA64.P1.S1aCFinish
+import Fl4ProofsA64.P1.S1aAcRet
 
 open Aeneas Aeneas.Std Result
 
@@ -227,14 +230,15 @@ theorem vcpu.check.ds (hA : P0.ArchTotal ar) {T Ω Sg Rp Scs Nt : Set U64} {Z : 
 
 
 set_option maxHeartbeats 16000000 in
-/-- **`vcpu::check` of the current thread at the end of a walk, over the chain, the kernel base kept** (module docstring). -/
-theorem vcpu.check.swCKD (hA : P0.ArchTotal ar) {s0 s : S} (a : A)
+/-- **`vcpu::check` of the current thread at the end of a walk, over the chain, the kernel base kept, the active set `Ac` fixed** (Wave 32: `vcpu.check.swCKD`'s proof with `BlkOK.retarget`; `swCKD` is its corollary). -/
+theorem vcpu.check.swCKDA (hA : P0.ArchTotal ar) {s0 s : S} (a : A)
     (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s0)
     (W : SW st H Cs OS Vc ia ie Ac s0 s)
     (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
     (hna : ∀ y ∈ H.tcbs, L.actionW s ≠ y) :
-    vcpu.check st ar s a (L.curW s) ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
-      S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ∧ L.ksb s' = L.ksb s ⦄ := by
+    vcpu.check st ar s a (L.curW s) ⦃ s' _ => ∃ Ub', Ub' ⊆ Ub ∧
+      S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s' ∧ L.ksb s' = L.ksb s ∧
+        OSKeep st OS s s' ⦄ := by
   obtain ⟨Dc, I⟩ := id D
   have hc0 := Dc.hc0
   have hks := Dc.hks
@@ -256,7 +260,7 @@ theorem vcpu.check.swCKD (hA : P0.ArchTotal ar) {s0 s : S} (a : A)
       ((RunB.osk I.del.os I.del.sca I.del.vc h ((w.mono fun b hb => rnn_runW hUF hct hb).mono
         fun _ hb => Or.inl hb)).capA (I.del.vc.bcov _ hct))
   have fin : ∀ {x : S}, (C0 s x) → RQ st H Cs Vc U0 (L.curW s) s x →
-      L.mem s (stA (L.curW s)) = sched.TS_RUNNING_VM → DS st H.tcbs OS Vc s x → ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty x ∧ L.ksb x = L.ksb s := fun {x} c d hvm ds => by
+      L.mem s (stA (L.curW s)) = sched.TS_RUNNING_VM → DS st H.tcbs OS Vc s x → ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty x ∧ L.ksb x = L.ksb s ∧ OSKeep st OS s x := fun {x} c d hvm ds => by
     have f : WritesIn st s x (RunW st H Cs Vc OS s s) := d.w.mono fun b hb => rnn_runW hUF hct hb
     have fB : WritesIn st s x (RunB st H Cs Vc OS s s) := f.mono fun _ hb => Or.inl hb
     have dm : DMU st H Cs Vc OS s (L.curW s) 0#u64 s x :=
@@ -276,15 +280,18 @@ theorem vcpu.check.swCKD (hA : P0.ArchTotal ar) {s0 s : S} (a : A)
     obtain ⟨S', Y'⟩ := SysL.dfMDU I.del.heap I.del.os I.del.vc (fun b hb => (hvx.w hb).2.1) h I.del.sca hp0 hp0
       R.sys d0
     obtain ⟨Ac', hb'⟩ := c.bxi
+    have hbA : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac x :=
+      BlkOK.retarget h hb'.blk (rnn_rmax_kept h hct (fun b hb => (hUs b hb).sg)
+        (by rintro b ⟨v, hv, o, ho, h8, rfl⟩; exact (hW' v hv o ho h8).2.2) d.w)
     have k : OSKeep st OS s x := RunB.osk I.del.os I.del.sca I.del.vc h fB
     have A' := ArmQIAt.ofRunBK I.del.heap hvr' hks' (TabF.of hvr' q R.sys.ly.ksw hc0) h fB k ⟨S', Y'⟩ hb'.blk
     have xc' := R.xc.trans (XC.keep k A'.2.1)
     have xv' := R.xv.trans (XV.keep A'.2.2 k)
     have Q' := ArmQIAt.ofXC (Vc := Vc) (ia := ia) (ie := ie) ⟨S', Y'⟩ ⟨Ac', hb'.blk⟩ xc' xv'.1.toVs
-    obtain ⟨Ub', hs', c'⟩ := Dc.ofKeepA ⟨Q'.1, Q'.2, xv'.1, W.2.1.trans' k⟩ hb'.blk
+    obtain ⟨Ub', hs', c'⟩ := Dc.ofKeepA ⟨Q'.1, Q'.2, xv'.1, W.2.1.trans' k⟩ hbA
     have I1 : DelIn st ar H Cs OS Vc Uq Pt K Ty s := I.ofSW W
-    exact ⟨Ac', Ub', hs', ⟨c', DelIn.ofCarryZ I1 (XC.keep k A'.2.1) (XV.keep A'.2.2 k) ds.2 -- audit:anon-ok (outer ∃/∧ tuple; S1aChainD has 2 fields)
-      (by rw [f.1]; exact IrqN.oka I1.del.irq I1.irq (OKA.of_osk k))⟩, f.1⟩
+    exact ⟨Ub', hs', ⟨c', DelIn.ofCarryZ I1 (XC.keep k A'.2.1) (XV.keep A'.2.2 k) ds.2 -- audit:anon-ok (outer ∃/∧ tuple; S1aChainD has 2 fields)
+      (by rw [f.1]; exact IrqN.oka I1.del.irq I1.irq (OKA.of_osk k))⟩, f.1, k⟩
   by_cases hvm : L.mem s (stA (L.curW s)) = sched.TS_RUNNING_VM
   · have hnb : ¬ BlockedR (L.mem s (stA (L.curW s))) := by
       rw [hvm]; simp [BlockedR, Blocked, sched.TS_RUNNING_VM, sched.TS_BLOCKED_ON_SEND, sched.TS_BLOCKED_ON_RECV,
@@ -307,7 +314,23 @@ theorem vcpu.check.swCKD (hA : P0.ArchTotal ar) {s0 s : S} (a : A)
     rw [if_pos (by rw [ei]; exact bne_iff_ne.mpr hvm)]
     simp only [WP.spec_ok, WP.uncurry'_pair]
     obtain ⟨Ub', hs', c'⟩ := S1aChainD.ofSW (⟨Dc, I⟩ : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s0) W
-    exact ⟨Ac, Ub', hs', c', by first | trivial | rfl⟩
+    exact ⟨Ub', hs', c', by first | trivial | rfl, OSKeep.rfl' s⟩
+
+
+/-- **`vcpu::check` of the current thread at the end of a walk, over the chain, the kernel base kept** (module docstring);
+the corollary of `vcpu.check.swCKDA`. -/
+theorem vcpu.check.swCKD (hA : P0.ArchTotal ar) {s0 s : S} (a : A)
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s0)
+    (W : SW st H Cs OS Vc ia ie Ac s0 s)
+    (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
+    (hna : ∀ y ∈ H.tcbs, L.actionW s ≠ y) :
+    vcpu.check st ar s a (L.curW s) ⦃ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
+      S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ∧ L.ksb s' = L.ksb s ⦄ :=
+  WP.spec_mono (vcpu.check.swCKDA hA a D W hcsc hna) fun r h => by
+    obtain ⟨s', a'⟩ := r
+    simp only [WP.uncurry'_pair] at h ⊢
+    obtain ⟨Ub', hs, c, k, -⟩ := h
+    exact ⟨Ac, Ub', hs, c, k⟩
 
 /-- **`vcpu::check` of the current thread at the end of a walk, over the chain, the kernel base kept** (module docstring);
 the corollary of `vcpu.check.swCKD`. -/

@@ -2,10 +2,11 @@ import Fl4ProofsA64.P1.S1aActEntDFam
 import Fl4ProofsA64.P1.S1aActUnkX
 import Fl4ProofsA64.P1.S1aActVmEnter
 import Fl4ProofsA64.P1.S1aActRecvW31
+import Fl4ProofsA64.P1.S1aActVcRunEnt
 
 /-!
 P1 (aarch64, A64-P1 Wave-30 slot 1): **closure under "user step; entry"** over `Yield`, `Send` / `NBSend`, `Call`, the receive entries and the
-out-of-range syscalls (`SysVMEnter` included, Wave 31), and over any number of entries.
+out-of-range syscalls (`SysVMEnter` included, Wave 31), **`SysCall` on a VCPU cap with label `ARMVCPURun`** (Wave 32, `vcRun`), and over any number of entries.
 
 * **`S1aEntryOK … extra slot s a number`**: syscall `number` from `s` is one of the covered entries, with that family's per-run premise (its
   syscall number, the caller not in `TS_RUNNING_VM`, and `S1aPre` on its arm; `Yield` has no condition on the caller's state; `recvF`, the
@@ -62,6 +63,8 @@ inductive S1aEntryOK {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A
       S1aEntryOK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie K Ty extra slot s a fl4_abi.syscall.SysCall
   | callE (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hpre : S1aPre st ar s a (S1aCapArm st fun s c => EpArm st s c)) :
       S1aEntryOK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie K Ty extra slot s a fl4_abi.syscall.SysCall
+  | vcRun (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hpre : S1aPre st ar s a (S1aCapArm st fun s c => VrArm st s c)) :
+      S1aEntryOK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie K Ty extra slot s a fl4_abi.syscall.SysCall
   | recvF {number : Std.I64} {blk rep : Bool} (hnum : RecvNum number blk rep) (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
       (hpre : S1aPre st ar s a (fun _ _ => True)) :
       S1aEntryOK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie K Ty extra slot s a number
@@ -109,6 +112,7 @@ theorem S1aEntryState.entry (hA : P0.ArchTotal ar) {s : S} {a : A} {number : Std
   | callC nvm hpre => exact fin (syscall.syscall.callC3.entD hA a D Pz hU hC ni nvm hRV hpre)
   | callG2 nvm hpre => exact fin (syscall.syscall.callG2.entD hA a D Pz hU hC ni nvm hRV hpre)
   | callE nvm hpre => exact fin (syscall.syscall.callE.entD hA a D Pz hU hC ni nvm hRV hpre)
+  | vcRun nvm hpre => exact fin (syscall.syscall.callVcRun.entD hA a D Pz hU hC ni nvm hRV hpre)
   | recvF hnum nvm hpre => exact fin (syscall.syscall.recv.entDF hA a hnum D Pz hU hC ni nvm hRV hpre)
   | unk hu hN1 hN2 nvm hpre =>
     exact fin (syscall.syscall.unk.entD hA a hu hN1 hN2 D Pz hC hRV nvm (hpre _ _ D) hU)
