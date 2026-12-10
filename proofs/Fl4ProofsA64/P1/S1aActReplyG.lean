@@ -2,6 +2,7 @@ import Fl4ProofsA64.P1.S1aActReplyInv
 import Fl4ProofsA64.P1.S1aKsbRr
 import Fl4ProofsA64.P1.S1aActRecvEnt
 import Fl4ProofsA64.P1.S1aActSendRv
+import Fl4ProofsA64.P1.S1aActRecvW31
 
 /-!
 P1 (aarch64, W30 slot 2): **the `ReplyRecv`-class entry over any first-phase arm** (`replyRecvG`), the twin of S1aActReplyEntA's Reply-cap entry with
@@ -10,7 +11,7 @@ the decode hooks of S1aActCallEnt's `callGen`.
 * **`RrQG`**: the per-run facts at the state after `update_timestamp`, for the register `rg`: the lookup predicate `Dec`, the arm predicate
   `Arm`, and `RrRun` / `RrSA` (S1aEntrySysReplyRecvA / S1aActReplyEnt).
 * **`syscall.replyRecvBodyG.act`**: `handle_invocation` (over the decode hooks `KDec` / `InvDec` at `call = false, blocking = false,
-  can_donate = true, first_phase = true`), `after_invocation` (answers `true`), `handle_recv` (`handle_recv.sndr`): the chain with the kernel base
+  can_donate = true, first_phase = true`), `after_invocation` (answers `true`), `handle_recv` (`handle_recv.allArms`): the chain with the kernel base
   kept, `RunVcpuInv` and `SchedAct`.
 * **`syscall.dispatch_syscall.replyRecvG.act`**: the three arms' dispatch.
 * **`syscall.syscall.replyRecvG.entCA`**: `S1aStepEnt`, `SchedAct`, `CurRun` and [J] `RunVcpuInv` at the exit (`gen.entK`, `gen.schedAct`, `gen.rv`).
@@ -40,11 +41,11 @@ local notation "ID" Ub:max s:max a:max c:max call:max blk:max don:max fp:max =>
 
 variable (st ar) in
 /-- **The receive-phase facts after the invocation**: at the state after `after_invocation` (`b = true`) the user words (`UserOK`, they depend on the
-kernel base only) and the receive arms (`RecvA`). -/
+kernel base only); the receive arms are not constrained (`handle_recv.allArms`). -/
 def RrSA (H : Heap) (U : Set U64) (s : S) (a : A) (cptr : U64) : Prop :=
   syscall.handle_invocation st ar s a false false true true cptr ⦃ r s1 a1 =>
     syscall.after_invocation st ar s1 a1 r ⦃ b s2 a2 =>
-      b = true → UserOK st H.tcbs Cs H.omega H U s2 ∧ RecvA st s2 ⦄ ⦄
+      b = true → UserOK st H.tcbs Cs H.omega H U s2 ⦄ ⦄
 
 variable (st ar) in
 /-- **The per-run facts of a `ReplyRecv`-class entry** (module docstring). -/
@@ -80,10 +81,10 @@ theorem syscall.replyRecvBodyG.act (hA : P0.ArchTotal ar) {s : S} (a : A) (cptr 
         (KD Ub s s' ∧ RunVcpuInv st H.tcbs s') ∧ SchedAct st s' ⦄
   rw [e]
   simp only [bind_ok, ite_true, if_true, ↓reduceIte, Aeneas.Std.bind_ok]
-  obtain ⟨Pz2, hc, hrun, -, hRV, hvm, hhi⟩ := hq'.1 rfl
-  obtain ⟨hU2, hRS⟩ := hsq' rfl
+  obtain ⟨Pz2, hc, hrun, hRV, hvm, hhi⟩ := hq'.1 rfl
+  have hU2 := hsq' rfl
   refine WP.spec_mono (WP.spec_and (WP.spec_and (syscall.handle_recv.chainDK hA a1 blk rep D1 Pz2 hc hrun hRV hvm) hhi)
-    (syscall.handle_recv.sndr hA a1 blk rep D1 Pz2 hU2 hsa1 hc hrun hRV hvm hRS)) fun r h => ?_
+    (syscall.handle_recv.allArms hA a1 blk rep D1 Pz2 hU2 hsa1 hc hrun hRV hvm)) fun r h => ?_
   obtain ⟨s3, a3⟩ := r
   simp only [WP.uncurry'_pair] at h ⊢
   obtain ⟨⟨h3', hR⟩, hsa3, -⟩ := h

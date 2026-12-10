@@ -109,7 +109,7 @@ theorem syscall.syscall.recv.chain (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Ar
     step with obj.Tcb.reg.spec as ⟨reply⟩
     have key : syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 a3 => ∃ Ac3, ∃ Ub3, Ub3 ⊆ Ub2 ∧
         S1aChainD st ar H Cs OS Vc Uq Ub3 Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac3 K Ty s3 ∧ RunVcpuInv st H.tcbs s3 ⦄ :=
-      WP.spec_mono (WP.spec_and (syscall.handle_recv.chainD hA a2 blk rep D2 Pz2 hc hrun h3 hRV hvm) hhi) fun r h => by
+      WP.spec_mono (WP.spec_and (syscall.handle_recv.chainD hA a2 blk rep D2 Pz2 hc hrun hRV hvm) hhi) fun r h => by
         obtain ⟨s3, a3⟩ := r
         simp only [WP.uncurry'_pair] at h ⊢
         obtain ⟨⟨Ac3, Ub3, hs3, D3⟩, hR⟩ := h
