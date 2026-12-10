@@ -2,7 +2,6 @@ import Fl4ProofsA64.P1.S1aActSched
 import Fl4ProofsA64.P1.S1aActSig
 import Fl4ProofsA64.P1.QueueKeeps
 import Fl4ProofsA64.P1.QueueYield
-import Fl4ProofsA64.P1.VcpuCheckInv
 
 /-!
 P1 (aarch64, A64-P1 Wave-26 slot 1): **`SchedAct` through `activate_thread`** (second block of the `Yield` vertical slice).
@@ -13,7 +12,15 @@ P1 (aarch64, A64-P1 Wave-26 slot 1): **`SchedAct` through `activate_thread`** (s
   `SchedAct.wrTcb`) and `set_thread_state ct RUNNING` (`sched.set_thread_state.schedAct`), the queue invariant at the middle states taken from
   `QueueKeeps` (`regW_all`, `complete_yield_to.blk`) as in `sched.activate_thread.entry`.
 
-No premise. New file only.
+* **`sched.schedule_activate.schedAct`**: the first two steps of `syscall::finish`.
+
+**Not proved: `vcpu::check`** (the third step of `finish`). The `vcpu.check.vck` route needs `hpw` (the run VCPU's `RUN_CALLER` word in the user words
+`U`), which P1 cannot give (a VCPU is a heap object, no `UsrW`); the `RQ` route of `S1aCFinish` (`vcpu.check.rq`) carries no `STATE` value. Closing it
+means re-walking `vcpu.check` / `vcpu.complete_run` (about 150 lines, with `Vc`-word footprints). Its `v = 0` branch and the non-`RUNNING_VM` branch
+are routine (`set_reg.schedAct`, `set_thread_state.schedAct`).
+
+Premises (via `schedule.schedAct`): `hfire` (`timer.fire ⦃ Good ⦄`, the same premise as `sched.schedule.inv`; at `finish` level it comes from
+`timer.fire.sw`, as in `syscall.finish.chainK`) and `hawk` [S] (see `S1aActSched`). No other premise. New file only.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -101,33 +108,6 @@ theorem sched.activate_thread.schedAct (hA : P0.ArchTotal ar) (s : S) (a : A)
     intro s3 h3
     exact (WP.spec_ok _).2 h3
   · exact (WP.spec_ok _).2 hs1
-
-/-- **`vcpu::check` of the current thread keeps `SchedAct`**, from `vcpu.check.vck`: the `VckW` footprint keeps the current and idle words and
-every `IN_QUEUES` word of the thread (`VckW.frames`), the action is kept or becomes `1`, and the `STATE` word is kept or becomes
-`RUNNING` from a runnable state. Same premises `hbuf` [P] / `hpw` [P] as `vcpu.check.vck`. -/
-theorem vcpu.check.schedAct {U : Set U64} (hA : P0.ArchTotal ar) (hNt : ∀ n ∈ Nt, H n = some .ntfn) (s : S) (a : A)
-    (h : EntryInv st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hU : ∀ b ∈ U, UsrW st T Cs H Sg Scs Z s b)
-    (hbuf : RunBuf st U s (L.curW s))
-    (hpw : L.mem s (runVcpuA (L.curW s)) ≠ 0#u64 →
-      core.num.U64.wrapping_add (L.mem s (runVcpuA (L.curW s))) vcpu.RUN_CALLER ∈ U) (hs : SchedAct st s) :
-    vcpu.check st ar s a (L.curW s) ⦃ s' _ => SchedAct st s' ⦄ := by
-  refine WP.spec_mono (vcpu.check.vck hA hNt s a h hU hbuf hpw) ?_
-  rintro ⟨s', a'⟩ hh
-  simp only [WP.uncurry'_pair] at hh ⊢
-  obtain ⟨-, w, ha, hst, -⟩ := hh
-  have hq := h.1.choose_spec.choose_spec
-  have hcT : L.curW s ∈ T := hq.curT
-  obtain ⟨-, ec, -, ei, fld, -⟩ := VckW.frames hq hcT w
-  intro h0 hn
-  rcases ha with ha | ha
-  · rw [ei, ec] at hn
-    obtain ⟨hr, hq0, hr0⟩ := hs (ha ▸ h0) hn
-    rw [ec, inqA_eq, fld _ hcT 3592#u64 (by simp) (by simp) (fun _ => Or.inr ⟨by simp, by simp⟩), ← inqA_eq]
-    refine ⟨?_, hq0, hr0⟩
-    rcases hst with e | ⟨-, e⟩
-    · rw [e]; exact hr
-    · rw [e]; exact Or.inl rfl
-  · rw [ha, choose_val] at h0; exact absurd h0 (by decide)
 
 /-- **`schedule` then `activate_thread` (the first two steps of `syscall::finish`) keep `SchedAct`**: `schedule.schedAct` with
 `schedule.inv` (for the `BlkOK` that `activate_thread.schedAct` needs at the middle state). Premise `hawk` [S] as in `schedule.schedAct`. -/
