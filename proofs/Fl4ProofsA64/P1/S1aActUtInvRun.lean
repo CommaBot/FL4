@@ -98,8 +98,7 @@ theorem S1aRtEnd.tcbKeep : ∀ t ∈ H.tcbs, L.mem q (runVcpuA t) = L.mem s (run
   exact E.tcbWord D ht (k := 3328#u64) (Or.inl rfl) (fun _ => ne)
 
 /-- **[J] `RunVcpuInv` is carried to the end of the decode, over the grown heap** (an Endpoint or a Notification: `tcbs_en`). -/
-theorem S1aRtEnd.rvi (hnt : nt.val = 2 ∨ nt.val = 3) (hRV : RunVcpuInv st H.tcbs s) : RunVcpuInv st H'.tcbs q := by
-  have eT := E.rt.tcbs_en hnt rfl
+theorem S1aRtEnd.rvi (eT : H'.tcbs = H.tcbs) (hRV : RunVcpuInv st H.tcbs s) : RunVcpuInv st H'.tcbs q := by
   have cur : L.curW s ∈ H.tcbs := D.ch.blk.1.choose_spec.choose_spec.curT
   have curZero := hRV.zero cur E.rt.pre.nvm
   intro t ht running
@@ -127,7 +126,6 @@ theorem syscall.handle_invocation.untyped.runG {a a' : A} {cptr buf length : U64
     (E : S1aRtEnd st H Cs OS Vc Ub U Ac0 s ia ie r1.slot p sb fi false extra H' OS1 Ac' s1 q lo hi aligned nt us dest
       off win)
     (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
-    (hRV : RunVcpuInv st H.tcbs s)
     (hP1 : SysPlace st H' Cs H'.frame H'.replies H'.ntfns (s1aRtSlots OS1 false nt us aligned win) q extra r1.slot)
     (hRVq : RunVcpuInv st H'.tcbs q) (hsub : H.tcbs ⊆ H'.tcbs)
     (hzero : L.mem q (runVcpuA (L.curW s)) = 0#u64)
@@ -196,8 +194,8 @@ theorem syscall.handle_invocation.untyped.run {a a' : A} {cptr buf length : U64}
     syscall.handle_invocation st ar s a false blk false false cptr ⦃ r s2 _ => r = core.result.Result.Ok () ∧
       SysPlace st H' Cs H'.frame H'.replies H'.ntfns (s1aRtSlots OS1 false nt us aligned win) s2 extra r1.slot ∧
       RunVcpuInv st H'.tcbs s2 ⦄ :=
-  syscall.handle_invocation.untyped.runG E D hRV
-    (E.rt.sysPlace_nt (Or.inl two) rfl rfl D.ch.col.«case».slot E.sys) (E.rvi D (Or.inl two) hRV)
+  syscall.handle_invocation.untyped.runG E D
+    (E.rt.sysPlace_nt (Or.inl two) rfl rfl D.ch.col.«case».slot E.sys) (E.rvi D (E.rt.tcbs_en (Or.inl two) rfl) hRV)
     (fun t ht => by rw [E.rt.tcbs_en (Or.inl two) rfl]; exact ht)
     ((E.tcbKeep D _ D.ch.blk.1.choose_spec.choose_spec.curT).1.trans
       (hRV.zero D.ch.blk.1.choose_spec.choose_spec.curT E.rt.pre.nvm))
@@ -234,7 +232,6 @@ theorem syscall.handle_invocation.untyped.runXG (hA : P0.ArchTotal ar) (KT : KTa
     (E : S1aRtEnd st H Cs OS Vc Ub U Ac0 s ia ie r1.slot p sb fi false extra H' OS1 Ac' s1 q lo hi aligned nt us dest
       off win)
     (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
-    (hRV : RunVcpuInv st H.tcbs s)
     (hP1 : SysPlace st H' Cs H'.frame H'.replies H'.ntfns (s1aRtSlots OS1 false nt us aligned win) q extra r1.slot)
     (hRVq : RunVcpuInv st H'.tcbs q) (hsub : H.tcbs ⊆ H'.tcbs)
     (hzero : L.mem q (runVcpuA (L.curW s)) = 0#u64)
@@ -264,7 +261,7 @@ theorem syscall.handle_invocation.untyped.runXG (hA : P0.ArchTotal ar) (KT : KTa
               SysPlace st H2 Cs H2.frame H2.replies H2.ntfns OS2 s2' extra r1.slot ∧ RunVcpuInv st H2.tcbs s2' ⦄ ⦄) ∧
         syscall.after_invocation st ar s2 a2 r ⦃ _ s3 _ => RunVcpuInv st H2.tcbs s3 ⦄) ∧
       r = core.result.Result.Ok () ∧ SchedAct st s2 ∧ L.curW s ∈ H'.tcbs ⦄ := by
-  have base := syscall.handle_invocation.untyped.runG E D hRV hP1 hRVq hsub hzero hlk hcap hinfo hbuf hex hlen run
+  have base := syscall.handle_invocation.untyped.runG E D hP1 hRVq hsub hzero hlk hcap hinfo hbuf hex hlen run
   have cur : L.curW s ∈ H.tcbs := D.ch.blk.1.choose_spec.choose_spec.curT
   have hct : L.curW s ∈ H'.tcbs := hsub cur
   have chain : syscall.handle_invocation st ar s a call blk don false cptr ⦃ _ s2 _ =>
@@ -341,8 +338,8 @@ theorem syscall.handle_invocation.untyped.runX (hA : P0.ArchTotal ar) (KT : KTab
               SysPlace st H2 Cs H2.frame H2.replies H2.ntfns OS2 s2' extra r1.slot ∧ RunVcpuInv st H2.tcbs s2' ⦄ ⦄) ∧
         syscall.after_invocation st ar s2 a2 r ⦃ _ s3 _ => RunVcpuInv st H2.tcbs s3 ⦄) ∧
       r = core.result.Result.Ok () ∧ SchedAct st s2 ∧ L.curW s ∈ H'.tcbs ⦄ :=
-  syscall.handle_invocation.untyped.runXG hA KT E D hRV
-    (E.rt.sysPlace_nt (Or.inl two) rfl rfl D.ch.col.«case».slot E.sys) (E.rvi D (Or.inl two) hRV)
+  syscall.handle_invocation.untyped.runXG hA KT E D
+    (E.rt.sysPlace_nt (Or.inl two) rfl rfl D.ch.col.«case».slot E.sys) (E.rvi D (E.rt.tcbs_en (Or.inl two) rfl) hRV)
     (fun t ht => by rw [E.rt.tcbs_en (Or.inl two) rfl]; exact ht)
     ((E.tcbKeep D _ D.ch.blk.1.choose_spec.choose_spec.curT).1.trans
       (hRV.zero D.ch.blk.1.choose_spec.choose_spec.curT E.rt.pre.nvm))

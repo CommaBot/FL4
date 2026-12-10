@@ -35,12 +35,15 @@ def RtEN (nt p sb : U64) : Prop :=
 
 theorem RtEN.en (h : RtEN nt p sb) : nt.val = 2 ∨ nt.val = 3 := h.imp id And.left
 
-/-- **The object types a Retype step may create** (module docstring). -/
-def RtFam (nt p sb : U64) : Prop := RtEN nt p sb
+/-- **The Scheduling Context branch** (Wave 36): `new_type = 5` from an Untyped in the kernel window (the new SC's words join `Ω`, so `SysPlace.win` needs the window; `S1aActUtRtG1`). -/
+def RtSC (nt p sb : U64) : Prop := nt.val = 5 ∧ RtWin p sb
 
-theorem RtFam.cases (h : RtFam nt p sb) : RtEN nt p sb := h
+/-- **The object types a Retype step may create** (module docstring): a disjunction, one disjunct per type with its chain / placement / `RunVcpuInv` lemmas (today Endpoint, Notification, Scheduling Context). -/
+def RtFam (nt p sb : U64) : Prop := RtEN nt p sb ∨ RtSC nt p sb
 
-theorem RtEN.fam (h : RtEN nt p sb) : RtFam nt p sb := h
+theorem RtEN.fam (h : RtEN nt p sb) : RtFam nt p sb := Or.inl h
+
+theorem RtSC.fam (h : RtSC nt p sb) : RtFam nt p sb := Or.inr h
 
 /-- **`SysPlace` over the grown heap for an Endpoint or a Notification, when the source Untyped lies in the kernel window.** -/
 theorem S1aRtIn.sysPlace_inWin

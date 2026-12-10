@@ -96,7 +96,7 @@ theorem ut_retype_closedN {mn mu : U64} {ot : ApiObjectType} {sz : Nat} (hpin : 
       HK (bwv UTb) = none ∧
       capA bst (witSuN mn mu r wNow mt sl uw) (bwv (RRb + 32 * 1000)) = .Null ∧
       capA bst q (bwv (RRb + 32 * 1000)) = cc ∧ cc ≠ .Null ∧ (∀ a b d e, cc ≠ .Untyped a b d e) ∧
-      (∀ {k : Nat} {base us : U64} {dev : Bool}, cc = newCapA k base us dev →
+      (∀ {k : Nat} {base us : U64} {dev : Bool}, cc = newCapA k base us dev → (k = 5 → 7 ≤ us.val) →
         k = mn.val ∧ base = bwv UTb ∧ (k = 4 ∨ k = 5 → us.val = mu.val)) := by
   obtain ⟨s', a', _, _, _, _, _, _, _, hdec', hcur', hrel, hk', hs, -⟩ := ut_decodeRelN hpin O OU U hsl hr a
   have rtMem : slotIdx (bwv RTb) 0#u64 ∈ w1OS KB IB 1 := Or.inl (Or.inr ⟨0#u64, by simp, rfl⟩)
@@ -199,7 +199,7 @@ theorem ut_rtEndN {mn mu : U64} {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn
         (IB : U64).val ((IB : U64).val + 1 * 8192) (bwv (RRb + 32 * 53)) (bwv UTb) 20#u64 0#u64 false witExtra
         H' OS1 Ac' s1 q lo hi aligned nt us dest off win ∧
       nt.val = mn.val ∧ (nt.val = 4 ∨ nt.val = 5 → us.val = mu.val) ∧ HK (bwv UTb) = none ∧
-      (∀ k, newKind nt.val us.val = some k → H' (bwv UTb) = some k) ∧ Ub' ⊆ w1Ub ∧
+      (∃ k, newKind nt.val us.val = some k ∧ H' (bwv UTb) = some k) ∧ Ub' ⊆ w1Ub ∧
       (∃ Pp : Set U64,
         S1aChainD bst AR1 H' (bootCs 1) (s1aRtSlots OS1 false nt us aligned win) ∅ w1Ub Ub' (w1Pt ∪ {bwv KTb}) Pp
           (insert (bwv KTb) w1Tb) (HvRt bst (s1aRtSlots OS1 false nt us aligned win) q) ∅ {bwv KTb}
@@ -240,14 +240,23 @@ theorem ut_rtEndN {mn mu : U64} {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn
     rcases E.rt.capAt member hcc hnn hnu with ⟨-, -, old⟩ | new
     · exact absurd (null1000.symm.trans old).symm hnn
     · exact new
-  obtain ⟨hnt, hbase, hus⟩ := hty new
-  have hk : ∀ k, newKind nt.val us.val = some k → H' (bwv UTb) = some k := fun k hk => by
-    rw [← hbase]
-    exact E.rt.creation.hn rfl j hj k hk
+  obtain ⟨hnt, hbase, hus⟩ := hty new E.rt.creation.A.sc
+  have hk : ∃ k, newKind nt.val us.val = some k ∧ H' (bwv UTb) = some k := by
+    obtain ⟨k, hkk⟩ := hpin.kind us
+    have hkk' : newKind nt.val us.val = some k := by rw [hnt]; exact hkk
+    exact ⟨k, hkk', by rw [← hbase]; exact E.rt.creation.hn rfl j hj k hkk'⟩
   have ntm : nt = mn := UScalar.eq_of_val_eq hnt
   have hfam' : RtFam nt (bwv UTb) 20#u64 := by rw [ntm]; exact hfam
   exact ⟨q, a', H', OS1, Ub', Ac', s1, lo, hi, aligned, nt, us, dest, off, win, run, E, hnt, hus, absent, hk, hUb, Pp,
     E.chainD_fam Wit2.ar1_total (w1Ar_ktab Wit2.witArA) D0 rfl hsp hfresh run hfam'⟩
+
+/-- **What a RAM Retype of one object leaves at the end state `q`** (Wave 36): the object is at `UTb` (`aligned = UTb`, window `1`), root slot `1000` holds the new cap `newCapA nt.val UTb us`, it is one of the end slots, and,
+for a type that writes nothing but zeros (`¬ WKA nt`: not a TCB, VCPU or `HighVSpace`), every word of the object is zero at `q`. -/
+def RtNewFacts (q : BS) (OS1 : Set U64) (aligned nt us win : U64) : Prop :=
+  aligned = bwv UTb ∧ win.val = 1 ∧ capA bst q (bwv (RRb + 32 * 1000)) = newCapA nt.val (bwv UTb) us false ∧
+  bwv (RRb + 32 * 1000) ∈ s1aRtSlots OS1 false nt us aligned win ∧
+  (¬ WKA nt → ∀ b : U64, Aligned b → (bwv UTb).val ≤ b.val → b.val < (bwv UTb).val + 2 ^ (zA nt.val us).val →
+    bL.mem q b = 0#u64)
 
 set_option maxHeartbeats 8000000 in
 /-- **Any bundle of the witness's Retype has the heap `HK` away from `UTb`** (module docstring: the window length is `1`). -/
@@ -259,7 +268,8 @@ theorem ut_rtEnd_heapN {mn mu : U64} {ot : ApiObjectType} {sz : Nat} (hpin : UtP
     (E : S1aRtEnd bst HK (bootCs 1) (w1OS KB IB 1) ∅ Ub' w1U (H1).scs (witSuN mn mu r wNow mt sl uw)
       (IB : U64).val ((IB : U64).val + 1 * 8192) (bwv (RRb + 32 * 53)) (bwv UTb) 20#u64 0#u64 false witExtra
       H' OS1 Ac' s1 q lo hi aligned nt us dest off win)
-    (hnt : nt.val = mn.val) : ∀ t, t ≠ bwv UTb → H' t = HK t := by
+    (hnt : nt.val = mn.val) :
+    (∀ t, t ≠ bwv UTb → H' t = HK t) ∧ RtNewFacts q OS1 aligned nt us win := by
   obtain ⟨q1, a1, cc, run1, -, null1000, hcc, hnn, hnu, hty⟩ :=
     ut_retype_closedN hpin O OU U hsl hr (fun _ => 0) (fun _ => 0) 0#u64 a
   obtain rfl : q1 = q := (Prod.mk.inj (Prod.mk.inj (ok_inj_ff (run1.symm.trans run))).2).1
@@ -292,7 +302,7 @@ theorem ut_rtEnd_heapN {mn mu : U64} {ot : ApiObjectType} {sz : Nat} (hpin : UtP
     rcases E.rt.capAt member hcc hnn hnu with ⟨-, -, old⟩ | new
     · exact absurd (null1000.symm.trans old).symm hnn
     · exact new
-  have base0 : bwv UTb = bjA aligned (zA nt.val us) j0 := ((hty new0).2.1).symm
+  have base0 : bwv UTb = bjA aligned (zA nt.val us) j0 := ((hty new0 E.rt.creation.A.sc).2.1).symm
   -- no other destination: its slot would be next to `1000` and hold an Endpoint cap
   have winLt : win.val < 2 ^ 64 := by scalar_tac
   have noNext : ∀ j, j < win.val → ∀ i, 54 ≤ i → i < 8192 → i ≠ 1000 → (djA dest off j).val ≠ RRb + 32 * i := by
@@ -330,7 +340,21 @@ theorem ut_rtEnd_heapN {mn mu : U64} {ot : ApiObjectType} {sz : Nat} (hpin : UtP
       | some k =>
         rw [E.rt.creation.grow t k e0] at e
         cases e
-  exact heap
+  have hfit : aligned.val + win.val * 2 ^ (zA nt.val us).val ≤ 2 ^ 64 := le_trans E.rt.creation.A.aw E.rt.creation.A.pf
+  have hA : aligned = bwv UTb := by
+    apply UScalar.eq_of_val_eq
+    have hb := (bj_facts hj0 hfit).1
+    have b0 := base0
+    rw [first] at hb b0
+    have : (bwv UTb).val = aligned.val := by rw [b0]; simpa using hb
+    omega
+  have hwin : win.val = 1 := by
+    by_contra hne
+    have := one (win.val - 1) (by omega)
+    omega
+  refine ⟨heap, hA, hwin, ?_, member, fun hW b hb h1 h2 => ?_⟩
+  · rw [hcc, new0, ← base0]
+  · exact E.rt.creation.E.zero rfl hW b hb (by rw [hA]; exact h1) (by rw [hA, hwin]; omega)
 
 
 set_option maxHeartbeats 8000000 in
@@ -391,7 +415,8 @@ theorem ut_rtEndUN {mn mu : U64} {ot : ApiObjectType} {sz : Nat} (hpin : UtPin m
         (IB : U64).val ((IB : U64).val + 1 * 8192) (bwv (RRb + 32 * 53)) (bwv UTb) 20#u64 0#u64 false witExtra
         H' OS1 Ac' s1 q lo hi aligned nt us dest off win ∧
       nt.val = mn.val ∧ (nt.val = 4 ∨ nt.val = 5 → us.val = mu.val) ∧ HK (bwv UTb) = none ∧
-      (∀ k, newKind nt.val us.val = some k → H' (bwv UTb) = some k) ∧ (∀ x, x ≠ bwv UTb → H' x = HK x) := by
+      (∃ k, newKind nt.val us.val = some k ∧ H' (bwv UTb) = some k) ∧ (∀ x, x ≠ bwv UTb → H' x = HK x) ∧
+      RtNewFacts q OS1 aligned nt us win := by
   obtain ⟨q, a', cc, run, absent, null1000, hcc, hnn, hnu, hty⟩ :=
     ut_retype_closedN hpin O OU U hsl hr (fun _ => 0) (fun _ => 0) 0#u64 a
   obtain ⟨_, D0⟩ := ut_chainKUN (mn := mn) (mu := mu) (r := r) (mt := mt) (sl := sl) (uw := uw) (fun _ => 0) (fun _ => 0) 0#u64
@@ -419,12 +444,13 @@ theorem ut_rtEndUN {mn mu : U64} {ot : ApiObjectType} {sz : Nat} (hpin : UtPin m
     rcases E.rt.capAt member hcc hnn hnu with ⟨-, -, old⟩ | new
     · exact absurd (null1000.symm.trans old).symm hnn
     · exact new
-  obtain ⟨hnt, hbase, hus⟩ := hty new
-  have hk : ∀ k, newKind nt.val us.val = some k → H' (bwv UTb) = some k := fun k hk => by
-    rw [← hbase]
-    exact E.rt.creation.hn rfl j hj k hk
-  exact ⟨q, a', H', OS1, Ac', s1, lo, hi, aligned, nt, us, dest, off, win, run, E, hnt, hus, absent, hk,
-    ut_rtEnd_heapN hpin O OU U hsl hr a run E hnt⟩
+  obtain ⟨hnt, hbase, hus⟩ := hty new E.rt.creation.A.sc
+  have hk : ∃ k, newKind nt.val us.val = some k ∧ H' (bwv UTb) = some k := by
+    obtain ⟨k, hkk⟩ := hpin.kind us
+    have hkk' : newKind nt.val us.val = some k := by rw [hnt]; exact hkk
+    exact ⟨k, hkk', by rw [← hbase]; exact E.rt.creation.hn rfl j hj k hkk'⟩
+  obtain ⟨heap, facts⟩ := ut_rtEnd_heapN hpin O OU U hsl hr a run E hnt
+  exact ⟨q, a', H', OS1, Ac', s1, lo, hi, aligned, nt, us, dest, off, win, run, E, hnt, hus, absent, hk, heap, facts⟩
 
 end
 
