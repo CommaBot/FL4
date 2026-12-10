@@ -12,8 +12,8 @@ P1 (aarch64, A64-P1 Wave-26 slot 4): **`SchedAct` through `awaken`** (the resume
 * **`timer.fire.schedAct`**, **`sched.awaken.schedAct`**: each round of `fire` is `timer::remove`, the bound notification's
   `send_signal` and the `REPROGRAM` write.
 
-Premises: `hSig`, `send_signal` keeps `SchedAct` under the hypotheses of `notification.send_signal.dmd` (a hypothesis of `fire` and
-`awaken`, to be instantiated at integration); [J] `RunVcpuInv`.
+Premises: [S] `hSig`, `send_signal` keeps `SchedAct` under the hypotheses of `notification.send_signal.dmd` (a hypothesis of
+`fire` and `awaken`; discharged by `notification.send_signal.schedAct` in `S1aActSig2`); [J] `RunVcpuInv`.
 -/
 
 open Aeneas Aeneas.Std Result
