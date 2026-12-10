@@ -3469,3 +3469,5 @@ import Fl4ProofsA64.P1.S1aActExit
 import Fl4ProofsA64.P1.S1aActReplyRm
 import Fl4ProofsA64.P1.S1aActReplyCc
 import Fl4ProofsA64.P1.S1aActReplyRv
+import Fl4ProofsA64.P1.S1aActReplyArm
+import Fl4ProofsA64.P1.S1aActReplyInv

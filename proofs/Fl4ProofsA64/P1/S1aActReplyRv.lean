@@ -14,7 +14,7 @@ The hooks of S1aActReplyCc get their `RunVcpuInv` half:
   (`RunVcpuInv.zero`);
 * **`wr_fault.pcrc`** (`hCF`): `RunVcpuInv.wr_field` (the fault word is TCB offset 3376).
 * **`ipc.do_reply_transfer.pcrC`**: `do_reply_transfer` keeps `BXI`, `SchedAct` and `RunVcpuInv`. The same two **[S]** as `pcC`
-  (`hTLC` now with `RunVcpuInv` in its post: the timeout fault's tail; `hXGt` is trivial for the guard `G := fun _ => True`).
+  (`hTLC` now with `RunVcpuInv` in its post: the timeout fault's tail; `hGX` is trivial for the guard `G := fun _ => True`).
 
 Named premises: those of S1aActReplyCc. New file only.
 -/
@@ -123,9 +123,8 @@ theorem ipc.do_reply_transfer.pcrC {extra : Aeneas.Std.Array obj.Slot 3#usize} {
     (G : S → Prop) (hGF : ∀ s s', G s → Foot st H.tcbs Cs H.frame H.scs H.scBits (EH H) s s' → G s')
     (hGD : ∀ s s', G s → FootD st H.tcbs Cs H.frame H.scs H.scBits (EH H) s s' → G s')
     (hGW : ∀ s s', G s → WritesIn st s s' (Cur0W st H.tcbs Cs H.omega H H.frame H.scs H.scBits s) → G s')
-    (hXGt : ∀ (s1 : S) (a1 : A) (snd ep badge : U64) (grant : Bool) (rcv : U64), CcR st H Cs OS Vc ia ie Ac s0 s1 →
-      G s1 →
-      ipc.do_ipc_transfer st ar s1 a1 snd ep badge grant rcv ⦃ s' => G s' ⦄)
+    (hGX : ∀ (s1 s' : S) (Q : U64 → U64 → List U64) (R : U64 → List U64), G s1 →
+      XferPost st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac ∅ Q R s1 s' → G s')
     (hTLC : ∀ (s1 : S) (a1 : A) (i ft : U64), BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s1 →
       RTail st H.tcbs Ac s1 i →
       G s1 → i = L.mem s (rTcbA r) →
@@ -155,8 +154,8 @@ theorem ipc.do_reply_transfer.pcrC {extra : Aeneas.Std.Array obj.Slot 3#usize} {
     (fun s1 a1 r1 i1 hb hr1 hi1 hrt hst hrv hp hc => ipc.reply_remove.pcrc hA _ I hc0 hks a1 r1 i1 hr1 hi1 hrt hst hp hc)
     (fun s1 t i Q R q hB hX hS hSg ht hi hi0 hiA hp hc => sporadic.unblock_check.pcrc _ I hc0 hks t i ht hi hi0 hiA hp hc)
     (fun s1 a1 snd ep badge grant1 rcv Q R hsnd hrcv q hB hX hS hSg hG1 hp hc =>
-      WP.spec_mono (WP.spec_and (ipc.do_ipc_transfer.pcrc hA _ a1 P0 hSA hTS hc hsnd hrcv q hp)
-        (hXGt s1 a1 snd ep badge grant1 rcv hc hG1)) fun _ ⟨⟨xp, pc⟩, xg⟩ => ⟨⟨xp, xg⟩, pc⟩)
+      WP.spec_mono (ipc.do_ipc_transfer.pcrc hA _ a1 P0 hSA hTS hc hsnd hrcv q hp)
+        fun _ ⟨xp, pc⟩ => ⟨⟨xp, hGX s1 _ Q R hG1 xp⟩, pc⟩)
     (fun s1 a1 rcv snd hb hr' hsnd hp =>
       faults.handle_fault_reply.pcrc _ s1 a1 rcv snd hb.1.choose_spec.choose_spec hr' hp)
     (fun s1 i v hb hi hst _ hp => sched.set_thread_state.pcrc _ s1 i v hb hi hst hp)
