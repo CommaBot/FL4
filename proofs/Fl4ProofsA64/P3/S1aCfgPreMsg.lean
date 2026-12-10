@@ -36,7 +36,6 @@ theorem cfg_rl_lt : ∀ p ∈ cfgRl bud, p.1.val < 37 := by
 theorem cfg_rl_nodup : ((cfgRl bud).map Prod.fst).Nodup := by
   simp [cfgRl, layout.reg.CAP, layout.reg.MSG_INFO, layout.reg.X0, layout.reg.X1, layout.reg.X2, layout.reg.X3,
     layout.reg.X4, layout.reg.X5]
-  decide
 
 theorem cfg_bl_al : ∀ p ∈ cfgBl, Aligned p.1 := by
   intro p hp
@@ -69,19 +68,19 @@ theorem cfg_writes {bud : U64} {y : BS} (hT : TcbAddr RT) :
   have a3 : ∀ b, b = Endp.regA RT layout.reg.FAULT_IP → AW b := fun b e =>
     Or.inr (Or.inr ⟨_, by simp [layout.reg.FAULT_IP], e⟩)
   unfold rcPre
-  exact (w1.mono a1).trans ((w2.mono a2).trans (w3.mono a3))
+  exact ((w1.mono a1).trans ((w2.mono a2).trans (w3.mono a3))).mono fun b h => h.elim id fun h => h.elim id id
 
 /-- **Every `OS` slot word is the same after the user step and the prefix** (module docstring). -/
 theorem cfg_osKeep {T Ω Sg : Set U64} {bud : U64} {y : BS} (hT : TcbAddr RT) (hO : OSOK T Ω Sg (w1OS KB IB 1)) :
     OSKeep bst (w1OS KB IB 1) y (rcPre (cfgS4 bud y) RT) :=
   OSKeep.ofApart hO (cfg_writes hT) (fun b hb y' hy' => AW_osApart hb hy')
 
-theorem regWA_eq (t r : U64) : regWA t r = Endp.regA t r := (regA_eq_regWA t r).symm
+theorem regWA_eq (t r : U64) : regWA t r = Endp.regA t r := rfl
 
 /-- **A written register reads its value at `rcPre (cfgS4 bud y) RT`**. -/
 theorem cfg_regRd {bud : U64} {y : BS} (hT : TcbAddr RT) {r v : U64} (hm : (r, v) ∈ cfgRl bud) :
     bL.mem (rcPre (cfgS4 bud y) RT) (regWA RT r) = v := by
-  have hr := cfg_rl_lt r.1 hm
+  have hr : r.val < 37 := cfg_rl_lt (r, v) hm
   have hne : Endp.regA RT layout.reg.FAULT_IP ≠ regWA RT r := by
     rw [regWA_eq]
     intro e
@@ -95,7 +94,7 @@ theorem cfg_regRd {bud : U64} {y : BS} (hT : TcbAddr RT) {r v : U64} (hm : (r, v
         layout.reg.X0, layout.reg.X1, layout.reg.X2, layout.reg.X3, layout.reg.X4, layout.reg.X5])
     exact hrr (UScalar.eq_of_val_eq (by omega))
   unfold rcPre
-  rw [bL.mem_wr_ne (regAl hT _ (by simp [layout.reg.FAULT_IP])) (by rw [regWA_eq]; exact regAl hT _ hr) hne, regWA_eq]
+  rw [bL.mem_wr_ne (regAl hT _ (by simp [layout.reg.FAULT_IP])) (by rw [regWA_eq]; exact regAl hT _ hr) (fun e => hne (UScalar.eq_of_val_eq e)), regWA_eq]
   exact usrReg_mem_in (st := bst) hT cfg_rl_lt cfg_rl_nodup _ hm
 
 theorem bufWA_val (k : U64) (hk : k.val < 512) : (bufWA (bwv IPb) k).val = IPb + 8 * k.val := by
@@ -106,23 +105,34 @@ theorem bufWA_val (k : U64) (hk : k.val < 512) : (bufWA (bwv IPb) k).val = IPb +
   rw [wa_valm, vIP, m, Nat.mod_eq_of_lt (by omega)]
   omega
 
-/-- **A written buffer word reads its value at `rcPre (cfgS4 bud y) RT`**. -/
-theorem cfg_bufRd {bud : U64} {y : BS} (hT : TcbAddr RT) {b v : U64} (hm : (b, v) ∈ cfgBl) (hb : b = UW1 ∨ b = UW5) :
-    bL.mem (rcPre (cfgS4 bud y) RT) b = v := by
-  have hv : b.val = IPb + 976 ∨ b.val = IPb + 40 := hb.imp (fun e => by rw [e]; exact vUW1) (fun e => by rw [e]; exact vUW5)
-  have hal : Aligned b := hb.elim (fun e => e ▸ aUW1) (fun e => e ▸ aUW5)
+theorem cfg_bufRd' {bud : U64} {y : BS} (hT : TcbAddr RT) {b v : U64} (hm : (b, v) ∈ cfgBl) (hv : b.val = IPb + 976 ∨ b.val = IPb + 40)
+    (hal : Aligned b) : bL.mem (rcPre (cfgS4 bud y) RT) b = v := by
   have hne : Endp.regA RT layout.reg.FAULT_IP ≠ b := fun e => by
     have a := ut_regVal layout.reg.FAULT_IP (by simp [layout.reg.FAULT_IP])
     have := congrArg UScalar.val e
     omega
   unfold rcPre
-  rw [bL.mem_wr_ne (regAl hT _ (by simp [layout.reg.FAULT_IP])) hal hne]
+  rw [bL.mem_wr_ne (regAl hT _ (by simp [layout.reg.FAULT_IP])) hal (fun e => hne (UScalar.eq_of_val_eq e))]
   unfold cfgS4
   rw [usrReg_mem_out hT cfg_rl_lt _ hal (fun p hp e => by
     have a := ut_regVal p.1 (cfg_rl_lt p hp)
     have := congrArg UScalar.val e
     omega)]
   exact usrBuf_mem_in (st := bst) cfg_bl_al cfg_bl_nodup _ hm
+
+/-- **Buffer word `122` (the extra cap's cptr) reads `1000`** at `rcPre (cfgS4 bud y) RT`. -/
+theorem cfg_w122 {bud : U64} {y : BS} (hT : TcbAddr RT) : bL.mem (rcPre (cfgS4 bud y) RT) (bufWA (bwv IPb) 122#u64) = 1000#u64 := by
+  have e : bufWA (bwv IPb) 122#u64 = UW1 :=
+    UScalar.eq_of_val_eq (by rw [bufWA_val _ (by simp), vUW1]; simp)
+  rw [e]
+  exact cfg_bufRd' hT (b := UW1) (v := 1000#u64) (by simp [cfgBl]) (Or.inl vUW1) aUW1
+
+/-- **Buffer word `5` (the flags) reads `0`** at `rcPre (cfgS4 bud y) RT`. -/
+theorem cfg_w5 {bud : U64} {y : BS} (hT : TcbAddr RT) : bL.mem (rcPre (cfgS4 bud y) RT) (bufWA (bwv IPb) 5#u64) = 0#u64 := by
+  have e : bufWA (bwv IPb) 5#u64 = UW5 :=
+    UScalar.eq_of_val_eq (by rw [bufWA_val _ (by simp), vUW5]; simp)
+  rw [e]
+  exact cfg_bufRd' hT (b := UW5) (v := 0#u64) (by simp [cfgBl]) (Or.inr vUW5) aUW5
 
 end
 
