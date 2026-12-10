@@ -8,7 +8,7 @@ and has the same period. Proved here:
 * the two loops of `refill_budget_check` (`budget_check_loop0`, the overrun loop; `budget_check_loop1`, the
   merge-below-`MIN_BUDGET` loop) and `refill_budget_check` itself: `sporadic.budget_check.sum`;
 * the round-robin transfers of `commit_time` (head `−= c`, tail `+= c`) and of `charge_budget` (head `+= tail`,
-  tail `:= 0`) as state-level lemmas `RefillsWF.rrCommit` / `RefillsWF.rrCharge`, with `BudgetOK` preserved
+  tail `:= 0`) as state-level lemmas `BudgetOK.rrCommit` / `BudgetOK.rrCharge`, with `BudgetOK` preserved
   (`rrCharge` needs `head ≠ tail`, which is `BudgetOK`'s second conjunct for `period = 0`).
 
 No hypothesis beyond `RefillsWF`: every transfer is a wrapping add/sub, so only `amtSum % 2 ^ 64` is conserved

@@ -8,7 +8,7 @@ The run is `set_action RESUME_CURRENT`, then `switch_sched_context`, `set_next_i
 `SwB'` (`SwB` without offset 16), so the word keeps the value `set_action` gave it. The proof is that of `SwOK.schedRes` with the footprint `SwB'` for the three later steps (their `fp` lemmas take it as a parameter `B`).
 
 * `SwB'`: `SwB` minus the `SCHED_ACTION` word; `SwOK.sw_fp'` (`SwOK.sw_fp` over `SwB'`);
-* **`SwOK.schedRes_act`**: from `SwOK` at the start, the run's end state `y` has `mem y (nodeAt y (cpu y) SCHED_ACTION) = RESUME_CURRENT`, and the run writes `SwB`.
+* **`SwOK.schedRes_act`**: from `SwOK` at the start, the run's end state `y` has `mem y (nodeAt y (cpu y) SCHED_ACTION) = RESUME_CURRENT`.
 Stated for any store `st` (not the witness store), so that `SwOK.schedRes` can later be its corollary (`SwB x c zc b ↔ SwB' x c zc b ∨ b = nodeAt x (cpu x) SCHED_ACTION`).
 Premises: `SwOK`. Not covered: the other five `SwNode` words. New file only.
 -/

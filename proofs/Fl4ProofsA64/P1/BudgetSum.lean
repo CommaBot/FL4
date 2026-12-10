@@ -1,11 +1,11 @@
 /-
 # W35 S4 (1/5): `BudgetOK` and the algebra of the ring sum modulo `2 ^ 64`
 
-`BudgetOK s sc` is the chain invariant "an active scheduling context has a usable budget":
+`BudgetOK s sc` is a candidate invariant, not yet a field of the chain: "an active scheduling context has a usable budget":
 
 * `MIN_BUDGET ≤ amtSum s sc % 2 ^ 64` (the ring's amounts, summed with the wrapping the kernel uses);
-* a round-robin SC (`period = 0`) keeps head and tail apart (`charge_budget`'s round-robin branch moves the head's
-  amount into the tail and the tail's into the head, which needs two ring entries).
+* a round-robin SC (`period = 0`) keeps head and tail apart (`charge_budget`'s round-robin branch adds the tail's
+  amount to the head and sets the tail's amount to `0`, which needs two ring entries).
 
 It is meant for an SC with `rmax ≠ 0`; this module defines it for any SC and proves how the ring writes move `amtSum`.
 Every kernel transfer is a wrapping add or sub, so the *natural-number* sum `amtSum` is not preserved, only its residue
