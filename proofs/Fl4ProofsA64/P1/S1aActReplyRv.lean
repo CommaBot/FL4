@@ -119,8 +119,6 @@ theorem ipc.do_reply_transfer.pcrC {extra : Aeneas.Std.Array obj.Slot 3#usize} {
     (hA : P0.ArchTotal ar) (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0) (hc0 : 0#u64 ∈ Cs) (hks : HeapKsOff H (L.ksb s0))
     (P0 : SysPlace st H Cs H.frame H.replies H.ntfns OS s0 extra slot) (hSA : ScApart H.scs H.scBits OS)
     (hTS : TcbSlotsOS H.tcbs OS) (W : CcR st H Cs OS Vc ia ie Ac s0 s)
-    (userOK : ∀ (Ac : Set U64) (s : S), BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s →
-      UserOK st H.tcbs Cs H.omega H U s)
     (a : A) (ct r : U64) (grant : Bool)
     (G : S → Prop) (hGF : ∀ s s', G s → Foot st H.tcbs Cs H.frame H.scs H.scBits (EH H) s s' → G s')
     (hGD : ∀ s s', G s → FootD st H.tcbs Cs H.frame H.scs H.scBits (EH H) s s' → G s')
@@ -129,7 +127,7 @@ theorem ipc.do_reply_transfer.pcrC {extra : Aeneas.Std.Array obj.Slot 3#usize} {
       G s1 →
       ipc.do_ipc_transfer st ar s1 a1 snd ep badge grant rcv ⦃ s' => G s' ⦄)
     (hTLC : ∀ (s1 : S) (a1 : A) (i ft : U64), BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s1 →
-      RTail st H.tcbs Ac s1 i → UserOK st H.tcbs Cs H.omega H U s1 →
+      RTail st H.tcbs Ac s1 i →
       G s1 → i = L.mem s (rTcbA r) →
       (PC st (L.mem s (rTcbA r)) s1 ∧ RunVcpuInv st H.tcbs s1) →
       replyTailProg ar st s1 a1 i ft ⦃ s' _ => BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ∧
@@ -152,11 +150,11 @@ theorem ipc.do_reply_transfer.pcrC {extra : Aeneas.Std.Array obj.Slot 3#usize} {
       · exact SchedAct.curNeR hs h.2.1 (by rw [e]; exact Or.inr rfl) (by rw [e]; exact not_runnable_reply) h0a
       · exact SchedAct.curNeR hs h.2.1 (by rw [e]; exact Or.inl (Or.inr (Or.inl rfl)))
           (by rw [e]; exact not_runnable_of_blocked (Or.inr (Or.inl rfl))) h0a
-  refine WP.spec_mono (ipc.do_reply_transfer.bxiPC hA userOK G hGF hGD hGW (L.mem s (rTcbA r))
+  refine WP.spec_mono (ipc.do_reply_transfer.bxiPC hA G hGF hGD hGW (L.mem s (rTcbA r))
     (fun s1 => PC st (L.mem s (rTcbA r)) s1 ∧ RunVcpuInv st H.tcbs s1) (CcR st H Cs OS Vc ia ie Ac s0)
     (fun s1 a1 r1 i1 hb hr1 hi1 hrt hst hrv hp hc => ipc.reply_remove.pcrc hA _ I hc0 hks a1 r1 i1 hr1 hi1 hrt hst hp hc)
     (fun s1 t i Q R q hB hX hS hSg ht hi hi0 hiA hp hc => sporadic.unblock_check.pcrc _ I hc0 hks t i ht hi hi0 hiA hp hc)
-    (fun s1 a1 snd ep badge grant1 rcv Q R hsnd hrcv q hB hX hS hSg hU hG1 hp hc =>
+    (fun s1 a1 snd ep badge grant1 rcv Q R hsnd hrcv q hB hX hS hSg hG1 hp hc =>
       WP.spec_mono (WP.spec_and (ipc.do_ipc_transfer.pcrc hA _ a1 P0 hSA hTS hc hsnd hrcv q hp)
         (hXGt s1 a1 snd ep badge grant1 rcv hc hG1)) fun _ ⟨⟨xp, pc⟩, xg⟩ => ⟨⟨xp, xg⟩, pc⟩)
     (fun s1 a1 rcv snd hb hr' hsnd hp =>
