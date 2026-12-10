@@ -506,8 +506,45 @@ def SchedMid (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A) (
     ∀ P : S → Prop, (∀ (x y : S) (Q' : U64 → U64 → List U64) (R' : U64 → List U64),
       SchedQueuesInv st T Cs Ω H x Q' R' → WritesIn st x y (L.Free x Ω Cs) → P x → P y) → P s4 → P s'
 
-/-- `sched.schedule.mid` with the thread states framed: they are those of the state `awaken` leaves. -/
-theorem sched.schedule.midF (hA : P0.ArchTotal ar) (s : S) (a : A)
+/-- **`SchedDisp` with the link from the state `s1` after `awaken` to the state `s4` the dispatch starts from** (Wave 32, Rule R: the existential `s4` of
+`SchedDisp` lost its relation to `s1`): `s4` is `s1`, or `s1` with the current thread (runnable) enqueued. -/
+def SchedDispE (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A) (T Cs Ω : Set U64) (H : Heap)
+    (Sg Scs Ac : Set U64) (Z : U64 → Nat) (s1 : S) (a1 : A) (r : S × A) : Prop :=
+  (L.actionW s1 = 0#u64 ∧ r = (s1, a1)) ∨
+  ∃ (s4 : S) (Q : U64 → U64 → List U64) (R : U64 → List U64), SchedQueuesInv st T Cs Ω H s4 Q R ∧
+    BoundInv st T Ac s4 ∧ SCsOK st T Ω Sg Scs Z Ac s4 ∧
+    (s4 = s1 ∨ (Runnable (L.mem s1 (stA (L.curW s1))) ∧ sched.enqueue st s1 (L.curW s1) = ok s4)) ∧
+    (sched.schedule_choose_new_thread st ar s4 a1 = ok r ∨
+      (L.actionW s4 ∈ T ∧
+        ((∃ app : Bool, (do
+            let s5 ← if app then sched.append st s4 (L.actionW s4) else sched.enqueue st s4 (L.actionW s4)
+            let s6 ← sched.set_action st s5 sched.ACTION_CHOOSE_NEW
+            sched.schedule_choose_new_thread st ar s6 a1) = ok r) ∨
+          sched.switch_to_thread st ar s4 a1 (L.actionW s4) = ok r)))
+
+theorem SchedDispE.toDisp {s1 : S} {a1 : A} {r : S × A} (h : SchedDispE st ar T Cs Ω H Sg Scs Ac Z s1 a1 r) :
+    SchedDisp st ar T Cs Ω H Sg Scs Ac Z s1 a1 r := by
+  rcases h with h | ⟨s4, Q, R, h4, hB4, hS4, -, hr⟩
+  · exact Or.inl h
+  · exact Or.inr ⟨s4, Q, R, h4, hB4, hS4, hr⟩
+
+/-- `SchedMid` over `SchedDispE`. -/
+def SchedMidE (st : machine.Store S) [L : LawfulStore st] (ar : machine.Arch A) (T Cs Ω : Set U64) (H : Heap)
+    (Sg Scs Ac : Set U64) (Z : U64 → Nat) (s : S) (a : A) (s' : S) : Prop :=
+  ∃ (s1 : S) (a1 : A) (r : S × A) (s4 : S) (Q : U64 → U64 → List U64) (R : U64 → List U64),
+    sched.awaken st ar s a = ok (s1, a1) ∧ SchedDispE st ar T Cs Ω H Sg Scs Ac Z s1 a1 r ∧
+    SchedQueuesInv st T Cs Ω H r.1 Q R ∧ sched.set_action st r.1 0#u64 = ok s4 ∧
+    ∀ P : S → Prop, (∀ (x y : S) (Q' : U64 → U64 → List U64) (R' : U64 → List U64),
+      SchedQueuesInv st T Cs Ω H x Q' R' → WritesIn st x y (L.Free x Ω Cs) → P x → P y) → P s4 → P s'
+
+theorem SchedMidE.toMid {s : S} {a : A} {s' : S} (h : SchedMidE st ar T Cs Ω H Sg Scs Ac Z s a s') :
+    SchedMid st ar T Cs Ω H Sg Scs Ac Z s a s' := by
+  obtain ⟨s1, a1, r, s4, Q, R, haw, hd, hq, hs, t⟩ := h
+  exact ⟨s1, a1, r, s4, Q, R, haw, hd.toDisp, hq, hs, t⟩
+
+/-- `sched.schedule.mid` with the thread states framed: they are those of the state `awaken` leaves; (Wave 32) with the dispatch's link
+from the state `s1` after `awaken` to the state `s4` it starts from (`SchedDispE`); `midF` is its corollary. -/
+theorem sched.schedule.midG (hA : P0.ArchTotal ar) (s : S) (a : A)
     (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hS : SCsOK st T Ω Sg Scs Z Ac s)
     (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
@@ -515,7 +552,7 @@ theorem sched.schedule.midF (hA : P0.ArchTotal ar) (s : S) (a : A)
     sched.schedule st ar s a ⦃ s' _ => (∃ Q' R', SchedQueuesInv st T Cs Ω H s' Q' R') ∧ BoundInv st T Ac s' ∧
       XInv st T Cs Ω Sg Rp Scs Nt Z s' ∧ SCsOK st T Ω Sg Scs Z Ac s' ∧ L.cscW s' ∈ Ac ∧
       L.actionW s' = 0#u64 ∧ L.cscW s' = L.mem s' (scA (L.curW s')) ∧
-      SchedMid st ar T Cs Ω H Sg Scs Ac Z s a s' ∧
+      SchedMidE st ar T Cs Ω H Sg Scs Ac Z s a s' ∧
       (∃ s1 a1, sched.awaken st ar s a = ok (s1, a1) ∧ ∀ y ∈ T, L.mem s' (stA y) = L.mem s1 (stA y)) ⦄ := by
   have hgood : sched.awaken st ar s a ⦃ r => Good st T Cs Ω H Sg Rp Scs Nt Z Ac r.1 ⦄ := by
     unfold sched.awaken
@@ -537,20 +574,22 @@ theorem sched.schedule.midF (hA : P0.ArchTotal ar) (s : S) (a : A)
   step with sched.action.spec as ⟨act, act_post⟩
   -- the action
   refine WP.spec_bind (Pₘ := fun r => Good st T Cs Ω H Sg Rp Scs Nt Z Ac r.1 ∧ L.mem r.1 (scA (L.curW r.1)) ≠ 0#u64 ∧
-      L.mem r.1 (scA (L.curW r.1)) ∈ Ac ∧ SchedDisp st ar T Cs Ω H Sg Scs Ac Z s1 a1 r ∧ Fr st T Sg s1 r.1) ?_ ?_
+      L.mem r.1 (scA (L.curW r.1)) ∈ Ac ∧ SchedDispE st ar T Cs Ω H Sg Scs Ac Z s1 a1 r ∧ Fr st T Sg s1 r.1) ?_ ?_
   · split
     · rename_i hnr
       step with sched.cur_thread.spec as ⟨ct, ct_post⟩
       have hctT : ct ∈ T := by rw [ct_post]; exact h1.curT
       step with sched.is_schedulable.spec' as ⟨wr, wr_post⟩
-      refine WP.spec_bind (Pₘ := fun s4 => Post st T Cs Ω H Sg Ac s1 s4 ∧ L.actionW s4 = L.actionW s1) ?_ ?_
+      have ect : ct = L.curW s1 := ct_post
+      refine WP.spec_bind (Pₘ := fun s4 => Post st T Cs Ω H Sg Ac s1 s4 ∧ L.actionW s4 = L.actionW s1 ∧
+        (s4 = s1 ∨ (Runnable (L.mem s1 (stA (L.curW s1))) ∧ sched.enqueue st s1 (L.curW s1) = ok s4))) ?_ ?_
       · split
-        · exact WP.spec_mono (sched.enqueue.sch s1 ct Q1 R1 h1 hB1 hS1.sg hctT (fun _ => (wr_post ‹_›).2.2.1)
+        · exact WP.spec_mono (spec_eqS (sched.enqueue.sch s1 ct Q1 R1 h1 hB1 hS1.sg hctT (fun _ => (wr_post ‹_›).2.2.1)
             (fun _ => (wr_post ‹_›).1) (fun _ => (wr_post ‹_›).2.1)
-            (fun _ => (hS1.act _ (hX1.2.2.bound _ hctT (wr_post ‹_›).2.1).1).2 (wr_post ‹_›).2.2.2))
-            fun s4 h4 => ⟨h4.1, h4.2.1⟩
-        · exact (WP.spec_ok _).2 ⟨⟨⟨Q1, R1, h1⟩, hB1, Fr.refl _ _⟩, rfl⟩
-      rintro s4 ⟨⟨⟨Q4, R4, h4⟩, hB4, f4⟩, ea4⟩
+            (fun _ => (hS1.act _ (hX1.2.2.bound _ hctT (wr_post ‹_›).2.1).1).2 (wr_post ‹_›).2.2.2)))
+            fun s4 h4 => ⟨h4.2.1, h4.2.2.1, Or.inr ⟨by rw [← ect]; exact (wr_post ‹_›).1, by rw [← ect]; exact h4.1⟩⟩
+        · exact (WP.spec_ok _).2 ⟨⟨⟨Q1, R1, h1⟩, hB1, Fr.refl _ _⟩, rfl, Or.inl rfl⟩
+      rintro s4 ⟨⟨⟨Q4, R4, h4⟩, hB4, f4⟩, ea4, lk⟩
       have hS4 := hS1.fr f4
       have hX4 := hX1.fr f4
       have hact4 : L.actionW s4 = act := ea4.trans act_post.symm
@@ -559,7 +598,7 @@ theorem sched.schedule.midF (hA : P0.ArchTotal ar) (s : S) (a : A)
           fun r hr => by
           obtain ⟨x, y⟩ := r
           simp only [WP.uncurry'_pair, and_assoc] at hr ⊢
-          exact ⟨hr.2.1, hr.2.2.1, hr.2.2.2.1, Or.inr ⟨s4, Q4, R4, h4, hB4, hS4, Or.inl hr.1⟩, f4.trans hr.2.2.2.2⟩
+          exact ⟨hr.2.1, hr.2.2.1, hr.2.2.2.1, Or.inr ⟨s4, Q4, R4, h4, hB4, hS4, lk, Or.inl hr.1⟩, f4.trans hr.2.2.2.2⟩
       rename_i hnc
       have hT : act ∈ T := by
         rcases h4.action with e | e | e
@@ -582,8 +621,8 @@ theorem sched.schedule.midF (hA : P0.ArchTotal ar) (s : S) (a : A)
             let s5 ← if app then sched.append st s4 (L.actionW s4) else sched.enqueue st s4 (L.actionW s4)
             let s6 ← sched.set_action st s5 sched.ACTION_CHOOSE_NEW
             sched.schedule_choose_new_thread st ar s6 a1) = ok r) ∨
-          sched.switch_to_thread st ar s4 a1 (L.actionW s4) = ok r → SchedDisp st ar T Cs Ω H Sg Scs Ac Z s1 a1 r :=
-        fun r e => Or.inr ⟨s4, Q4, R4, h4, hB4, hS4, Or.inr ⟨hT, e⟩⟩
+          sched.switch_to_thread st ar s4 a1 (L.actionW s4) = ok r → SchedDispE st ar T Cs Ω H Sg Scs Ac Z s1 a1 r :=
+        fun r e => Or.inr ⟨s4, Q4, R4, h4, hB4, hS4, lk, Or.inr ⟨hT, e⟩⟩
       step with sched.cur_thread.spec as ⟨ct1, _⟩
       step with sched.idle_thread.spec' as ⟨t, _⟩
       step with tcb_eq.spec as ⟨b⟩
@@ -744,7 +783,7 @@ theorem sched.schedule.midF (hA : P0.ArchTotal ar) (s : S) (a : A)
       simp [layout.node.CUR_SC] at this; omega
   have mid : ∀ x : S, (∀ P : S → Prop, (∀ (x y : S) (Q' : U64 → U64 → List U64) (R' : U64 → List U64),
       SchedQueuesInv st T Cs Ω H x Q' R' → WritesIn st x y (L.Free x Ω Cs) → P x → P y) → P s4 → P x) →
-      SchedMid st ar T Cs Ω H Sg Scs Ac Z s a x ∧
+      SchedMidE st ar T Cs Ω H Sg Scs Ac Z s a x ∧
       (∃ s1 a1, sched.awaken st ar s a = ok (s1, a1) ∧ ∀ y ∈ T, L.mem x (stA y) = L.mem s1 (stA y)) := fun x t =>
     ⟨⟨s1, a1, (s3, a2), s4, Q3, R3, haw, hdisp, h3, hsa4, t⟩, s1, a1, haw,
       t (fun z => ∀ y ∈ T, L.mem z (stA y) = L.mem s1 (stA y))
@@ -829,6 +868,23 @@ theorem sched.schedule.midF (hA : P0.ArchTotal ar) (s : S) (a : A)
     by rw [cs2, cs1]; exact hA6, by rw [ka2, ka1]; exact ha6,
     by rw [cs2, cs1, kc2, kc1, ks2 (L.curW s6) h6.curT, ks1 (L.curW s6) h6.curT]; exact hcs6,
     mid _ fun P hc p => hc _ _ _ _ h1 wf2 (hc _ _ _ _ h6 wf1 (t6 P hc p))⟩
+
+/-- `sched.schedule.midG` with `SchedMid` (the original statement: the dispatch's link `s1` – `s4` forgotten). -/
+theorem sched.schedule.midF (hA : P0.ArchTotal ar) (s : S) (a : A)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hS : SCsOK st T Ω Sg Scs Z Ac s)
+    (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hfire : timer.fire st ar s a ⦃ s1 _ => Good st T Cs Ω H Sg Rp Scs Nt Z Ac s1 ⦄) :
+    sched.schedule st ar s a ⦃ s' _ => (∃ Q' R', SchedQueuesInv st T Cs Ω H s' Q' R') ∧ BoundInv st T Ac s' ∧
+      XInv st T Cs Ω Sg Rp Scs Nt Z s' ∧ SCsOK st T Ω Sg Scs Z Ac s' ∧ L.cscW s' ∈ Ac ∧
+      L.actionW s' = 0#u64 ∧ L.cscW s' = L.mem s' (scA (L.curW s')) ∧
+      SchedMid st ar T Cs Ω H Sg Scs Ac Z s a s' ∧
+      (∃ s1 a1, sched.awaken st ar s a = ok (s1, a1) ∧ ∀ y ∈ T, L.mem s' (stA y) = L.mem s1 (stA y)) ⦄ :=
+  WP.spec_mono (sched.schedule.midG hA s a Q R h hB hS hX hfire) fun r hr => by
+    obtain ⟨s', a'⟩ := r
+    simp only [WP.uncurry'_pair] at hr ⊢
+    obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ := hr
+    exact ⟨h1, h2, h3, h4, h5, h6, h7, h8.toMid, h9⟩
 
 /-- `sched.schedule.inv` with the middle states exported (`SchedMid`). -/
 theorem sched.schedule.mid (hA : P0.ArchTotal ar) (s : S) (a : A)
