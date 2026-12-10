@@ -106,6 +106,48 @@ theorem RunCtx.usrReg {T : Set U64} {c sc cn ib : U64} {s : S} (R : RunCtx st T 
     {rl : List (U64 × U64)} (hr : ∀ p ∈ rl, p.1.val < 37) : RunCtx st T c sc cn ib (usrReg st c s rl) :=
   R.userRegs hTP ((usrReg_writes R.taddr hr s).mono fun b ⟨p, hp, e⟩ => ⟨c, R.inT, p.1, hr p hp, e⟩)
 
+/-- A word off the written registers is unchanged (aligned). -/
+theorem usrReg_mem_out {c : U64} (hc : TcbAddr c) {rl : List (U64 × U64)} (hr : ∀ p ∈ rl, p.1.val < 37) (s : S) {b : U64}
+    (hb : Aligned b) (hn : ∀ p ∈ rl, Endp.regA c p.1 ≠ b) : L.mem (usrReg st c s rl) b = L.mem s b :=
+  (usrReg_writes hc hr s).mem_eq hb (fun ⟨p, hp, e⟩ => hn p hp e.symm)
+
+/-- A written register reads its value (the indices are distinct and `< 37`). -/
+theorem usrReg_mem_in {c : U64} (hc : TcbAddr c) {rl : List (U64 × U64)} (hr : ∀ p ∈ rl, p.1.val < 37)
+    (hnd : (rl.map Prod.fst).Nodup) (s : S) {p : U64 × U64} (hp : p ∈ rl) : L.mem (usrReg st c s rl) (Endp.regA c p.1) = p.2 := by
+  have hal : ∀ r : U64, r.val < 37 → Aligned (Endp.regA c r) := fun r hr' => by
+    have := Endp.regA_val hc (i := r) hr'
+    have := hc.align
+    unfold Aligned; omega
+  have inj : ∀ r r' : U64, r.val < 37 → r'.val < 37 → Endp.regA c r = Endp.regA c r' → r = r' := fun r r' h1 h2 e => by
+    have a := Endp.regA_val hc (i := r) h1
+    have b := Endp.regA_val hc (i := r') h2
+    have := congrArg UScalar.val e
+    exact UScalar.eq_of_val_eq (by omega)
+  induction rl generalizing s with
+  | nil => exact absurd hp List.not_mem_nil
+  | cons q l ih =>
+    obtain ⟨r, v⟩ := q
+    rw [List.map_cons, List.nodup_cons] at hnd
+    have hr' : ∀ x ∈ l, x.1.val < 37 := fun x hx => hr x (List.mem_cons_of_mem _ hx)
+    rcases List.mem_cons.1 hp with rfl | hp'
+    · simp only [usrReg]
+      rw [usrReg_mem_out hc hr' (L.wr s (Endp.regA c r) v) (hal _ (hr _ List.mem_cons_self))
+        (fun x hx e => hnd.1 (List.mem_map.2 ⟨x, hx, inj _ _ (hr' x hx) (hr _ List.mem_cons_self) e⟩))]
+      exact L.mem_wr_same (hal _ (hr _ List.mem_cons_self))
+    · simp only [usrReg]
+      exact ih hr' hnd.2 _ hp'
+
+/-- **Writes that touch no `OS` slot word keep every `OS` slot word** (the words of a page the user step writes). -/
+theorem OSKeep.ofApart {T Ω Sg OS : Set U64} (hO : OSOK T Ω Sg OS) {s s' : S} {F : U64 → Prop} (w : WritesIn st s s' F)
+    (hF : ∀ b, F b → ∀ y ∈ OS, ¬ (y.val ≤ b.val ∧ b.val < y.val + 32)) : OSKeep st OS s s' := by
+  intro y hy
+  have hf := hO.fit y hy
+  have v : ∀ o : U64, o.val < 32 → (core.num.U64.wrapping_add y o).val = y.val + o.val := fun o ho => wadd_val (by omega)
+  refine ⟨w.mem_eq (hO.al0 hy) (fun h => hF _ h y hy ⟨le_refl _, by omega⟩), ?_, ?_, ?_⟩
+  · exact w.mem_eq (hO.al hy (by simp) (by simp)) (fun h => hF _ h y hy ⟨by rw [v 8#u64 (by simp)]; simp <;> omega, by rw [v 8#u64 (by simp)]; simp <;> omega⟩)
+  · exact w.mem_eq (hO.al hy (by simp) (by simp)) (fun h => hF _ h y hy ⟨by rw [v 16#u64 (by simp)]; simp <;> omega, by rw [v 16#u64 (by simp)]; simp <;> omega⟩)
+  · exact w.mem_eq (hO.al hy (by simp) (by simp)) (fun h => hF _ h y hy ⟨by rw [v 24#u64 (by simp)]; simp <;> omega, by rw [v 24#u64 (by simp)]; simp <;> omega⟩)
+
 end
 
 end Fl4ProofsA64.P3
