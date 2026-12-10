@@ -134,18 +134,21 @@ set_option hygiene false in
 local notation "S1" => w1S kb ib nc r now mt sl uw
 
 /-- A root CNode slot's MDB word. -/
-theorem rs_md {i : Nat} (hi : i < 8192) {K : U64} {k : Nat} (hK : K.val = k) (hk1 : 16 ≤ k) (hk2 : k < 32) :
-    bL.mem S1 (wa (rs i) K) = mdbR nc i k := by
+theorem rs_md {i : Nat} (hi : i < 8192) {K : U64} {k : Nat} (hK : K.val = k) (hk1 : 16 ≤ k) (hk2 : k < 32)
+    (hk8 : k % 8 = 0 := by omega) : bL.mem S1 (wa (rs i) K) = mdbR nc i k := by
   have hv : (wa (rs i) K).val = RRb + (32 * i + k) := by rw [wadd_val (by rw [rs_val hi, hK]; omega), rs_val hi, hK]; omega
-  show w1M kb ib nc r now mt sl uw _ = _
+  show (w1S kb ib nc r now mt sl uw).m (wa (rs i) K) = _
+  rw [w1S_m (by show (wa (rs i) K).val % 8 = 0; omega)]
   rw [w1M_root P (o := 32 * i + k) (by omega) hv, rootW_md hi hk1 hk2]
 
 /-- A root TCB slot's word. -/
-theorem ts_w {i : U64} (hi : i.val < 7) {K : U64} {k : Nat} (hK : K.val = k) (hk : k < 32) :
+theorem ts_w {i : U64} (hi : i.val < 7) {K : U64} {k : Nat} (hK : K.val = k) (hk : k < 32)
+    (hk8 : k % 8 = 0 := by omega) :
     bL.mem S1 (wa (ts i) K) = rtW ib (i.val * 32 + k) := by
   have hv : (wa (ts i) K).val = RTb + (i.val * 32 + k) := by
     rw [wadd_val (by rw [ts_val hi, hK]; omega), ts_val hi, hK]; omega
-  show w1M kb ib nc r now mt sl uw _ = _
+  show (w1S kb ib nc r now mt sl uw).m (wa (ts i) K) = _
+  rw [w1S_m (by show (wa (ts i) K).val % 8 = 0; omega)]
   exact w1M_rt P (by omega) hv
 
 theorem rs_prev {i : Nat} (hi : i < 8192) : bL.mem S1 (wa (rs i) 16#u64) = 0#u64 := by
@@ -493,6 +496,7 @@ theorem w1_mdbLk : MdbLk bst OS1 (w1G nc) S1 := by
 theorem w1_oldLk {x : U64} (hx : x ∈ bootOS kb ib nc) {K : U64} (hK : K.val = 16 ∨ K.val = 24) :
     bL.mem S1 (wa x K) = bL.mem (bootS kb ib nc r now mt) (wa x K) := by
   have hw := P.w0.ibw; have hk := P.w0.kbw; have hA := P.w0.apart
+  refine BS.of_m_congr _ (fun _ => ?_)
   show w1M kb ib nc r now mt sl uw _ = bootM kb ib nc r now mt _
   rcases bootOS_val P.w0 hx with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨j, hj, -, ex⟩
   · have hv : (wa x K).val = x.val + K.val := wadd_val (by omega)

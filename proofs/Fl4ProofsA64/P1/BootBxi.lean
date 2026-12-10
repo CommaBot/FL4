@@ -160,7 +160,7 @@ theorem tw (P : BootLay kb ib nc) {t : U64} (ht : t ∈ (bootH kb ib nc).tcbs) {
     (hK : k < 4096) : ∃ c, c < nc ∧ t.val = ib.val + c * 8192 ∧
       bL.mem (bootS kb ib nc r now mt) (wa t K) = tcbW ib c k := by
   obtain ⟨c, hc, e⟩ := bootH_tcbs ht
-  exact ⟨c, hc, e, (tcbM (K := K) P hc e (by omega)).trans (by rw [hk])⟩
+  exact ⟨c, hc, e, (bootS_mem P _).trans ((tcbM (K := K) P hc e (by omega)).trans (by rw [hk]))⟩
 
 theorem tz (P : BootLay kb ib nc) {t : U64} (ht : t ∈ (bootH kb ib nc).tcbs) {K : U64} {k : Nat} (hk : K.val = k)
     (hK : k < 4096) (hz : TZ k) : bL.mem (bootS kb ib nc r now mt) (wa t K) = 0#u64 := by
@@ -172,7 +172,7 @@ theorem sw (P : BootLay kb ib nc) {p : U64} (hp : p ∈ (bootH kb ib nc).scs) {K
     (hK : k < 256) : ∃ c, c < nc ∧ p.val = ib.val + c * 8192 + 4096 ∧
       bL.mem (bootS kb ib nc r now mt) (wa p K) = scW ib c now mt k := by
   obtain ⟨c, hc, e, -⟩ := memS P hp
-  exact ⟨c, hc, e, (scM (K := K) P hc e (by omega)).trans (by rw [hk])⟩
+  exact ⟨c, hc, e, (bootS_mem P _).trans ((scM (K := K) P hc e (by omega)).trans (by rw [hk]))⟩
 
 theorem sz (P : BootLay kb ib nc) {p : U64} (hp : p ∈ (bootH kb ib nc).scs) {K : U64} {k : Nat} (hk : K.val = k)
     (hK : k < 256) (hz : SZ k) : bL.mem (bootS kb ib nc r now mt) (wa p K) = 0#u64 := by
@@ -183,7 +183,7 @@ theorem sz (P : BootLay kb ib nc) {p : U64} (hp : p ∈ (bootH kb ib nc).scs) {K
 theorem nw (P : BootLay kb ib nc) {c : U64} (hc : c ∈ bootCs nc) {K : U64} {k : Nat} (hk : K.val = k)
     (hK : k < 4288) :
     bL.mem (bootS kb ib nc r now mt) (bL.nodeAt (bootS kb ib nc r now mt) c K) = nodeW ib c.val now k :=
-  (nodeM (o := K) P hc (by omega)).trans (by rw [hk])
+  (bootS_mem P _).trans ((nodeM (o := K) P hc (by omega)).trans (by rw [hk]))
 
 theorem nz (P : BootLay kb ib nc) {c : U64} (hc : c ∈ bootCs nc) {K : U64} {k : Nat} (hk : K.val = k)
     (hK : k < 4288) (hz : NZ k) :
@@ -323,11 +323,11 @@ end scw
 
 theorem scTcb_v (P : BootLay kb ib nc) {c : Nat} (hc : c < nc) :
     bL.mem (bootS kb ib nc r now mt) (scTcbA (bwv (ib.val + c * 8192 + 4096))) = bwv (ib.val + c * 8192) :=
-  (scM (K := layout.sc.TCB) P hc (idS_v P hc) (by simp [layout.sc.TCB])).trans (by simp [scW, layout.sc.TCB])
+  (bootS_mem P _).trans ((scM (K := layout.sc.TCB) P hc (idS_v P hc) (by simp [layout.sc.TCB])).trans (by simp [scW, layout.sc.TCB]))
 
 theorem scCore_v (P : BootLay kb ib nc) {c : Nat} (hc : c < nc) :
     bL.mem (bootS kb ib nc r now mt) (scCoreA (bwv (ib.val + c * 8192 + 4096))) = bwv c :=
-  (scM (K := layout.sc.CORE) P hc (idS_v P hc) (by simp [layout.sc.CORE])).trans (by simp [scW, layout.sc.CORE])
+  (bootS_mem P _).trans ((scM (K := layout.sc.CORE) P hc (idS_v P hc) (by simp [layout.sc.CORE])).trans (by simp [scW, layout.sc.CORE]))
 
 /-! ### Core 0's node: the current and idle thread and SC, the action -/
 

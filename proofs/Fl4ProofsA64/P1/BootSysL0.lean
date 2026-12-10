@@ -62,7 +62,7 @@ theorem boot_lk0 : ∀ x ∈ bootOS kb ib nc, bL.mem (bootS kb ib nc r now mt) (
   have hw := P.ibw
   have hk := P.kbw
   have hA := P.apart
-  show bootM kb ib nc r now mt (wa x 16#u64) = 0#u64 ∧ bootM kb ib nc r now mt (wa x 24#u64) = 0#u64
+  rw [bootS_mem P, bootS_mem P]
   rcases bootOS_val P hx with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨j, hj, -, ex⟩
   · have v16 : (wa x 16#u64).val = ib.val + c * 8192 + (i.val * 32 + 16) := by
       rw [wa_lit (n := 16) (by simp) (by omega)]; omega

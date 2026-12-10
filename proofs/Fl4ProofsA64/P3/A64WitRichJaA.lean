@@ -464,10 +464,10 @@ theorem rich_w24_keep {j : Nat} (hj : j < 8192) (h1 : 60 + nc ≤ j) (h2 : j ≠
   have hv := rs_val hj
   have v : (wa (rs j) 24#u64).val = RRb + 32 * j + 24 := by
     rw [wa_lit (y := 24#u64) (n := 24) rfl (by omega), hv]
-  rw [richMem, richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+  refine richMem_S1 (fun _ => ?_)
+  rw [richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
   show w1vFM nc _ _ = _
   rw [w1vFM_out (by omega), w1vM_keep (by omega) (by omega) (by omega)]
-  rfl
 
 omit hL hK hW in
 /-- **The revocable bit of root slot `j` at `w1r`** is "`rcapOf` is non-`Null`". -/
@@ -518,7 +518,7 @@ theorem rich_rev_tv {i : Nat} (hi : i < 7) :
   have v : (wa (slotAddrA (specPtr (bwv TVn)) (BitVec.ofNat 64 i)) 24#u64).val = TVn + (32 * i + 24) := by
     rw [wa_lit (y := 24#u64) (n := 24) rfl (by omega), hv]; omega
   unfold revA
-  rw [richMem, richFM_tv (o := 32 * i + 24) hnc (by omega) v]
+  rw [richMem (by show (wa (slotAddrA (specPtr (bwv TVn)) (BitVec.ofNat 64 i)) 24#u64).val % 8 = 0; rw [v]; omega), richFM_tv (o := 32 * i + 24) hnc (by omega) v]
   have z : tvW (32 * i + 24) = 0#u64 := by
     unfold tvW; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
   rw [z]; decide
@@ -537,7 +537,7 @@ theorem rich_origA : ∀ x, AbsSlotA (richThA kb ib nc) x →
     richOrigA nc x = revA (bL.mem SR) (cslotAddrA x) := by
   have hnc := P.w0.nc128
   have C := w1SA_cs (now := now) (mt := mt) (sl := sl) hL hK P
-  have W := w1_origA (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hL hK P C
+  have W := w1_origS (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hL hK P C
   rintro ⟨q, idx⟩ hx
   by_cases hRR : q = specPtr (bwv RRb) ∧ idx.length = 13
   · obtain ⟨rfl, hl⟩ := hRR

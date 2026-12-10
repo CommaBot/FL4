@@ -202,7 +202,7 @@ theorem lookupS2frG (ag : VsAg r now mt sl uw s) :
   have w0 : bL.mem s (peAF (bwv S2n) 0#u64) = bwv (tabE T2n) := by
     have v : (peAF (bwv S2n) 0#u64).val = S2n := by
       rw [peAF_valA (by rw [vS2]; norm_num) (by decide), vS2]; rfl
-    rw [ag.vs (b := peAF (bwv S2n) 0#u64) (by omega) (Or.inr (by omega)) (by omega)]
+    rw [ag.vs (b := peAF (bwv S2n) 0#u64) (by show (peAF (bwv S2n) 0#u64).val % 8 = 0; rw [v]) (by omega) (Or.inr (by omega)) (by omega)]
     exact w1vM_s2e v
   have w1 : bL.mem s (peAF (bwv T2n) (idxA IPAfr 21#u64)) = 0#u64 := by
     have v : (peAF (bwv T2n) (idxA IPAfr 21#u64)).val = T2n + 8 := by

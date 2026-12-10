@@ -130,7 +130,10 @@ theorem p7 : (2 : Nat) ^ (HKind.sc 7).bits = 128 := by simp [HKind.bits]
 theorem w1M_kt {o : U64} (ho : o.val < 4096) : bL.mem S1 (wa (bwv KTb) o) = 0#u64 := by
   have hv : (wa (bwv KTb) o).val = KTb + o.val := by rw [wadd_val (by rw [vKT]; omega), vKT]
   have := P.kbR; have := P.ibR; have := P.w0.nc0
-  show w1M kb ib nc r now mt sl uw _ = 0#u64
+  by_cases hal : Aligned (wa (bwv KTb) o)
+  swap; exact BS.m_un _ hal
+  show (w1S kb ib nc r now mt sl uw).m (wa (bwv KTb) o) = 0#u64
+  rw [w1S_m hal]
   unfold w1M bootM
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
     if_neg (by omega)]

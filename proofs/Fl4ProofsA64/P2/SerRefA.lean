@@ -11,8 +11,9 @@ definitions; not proved either way). Here the obligation sits on the steps of th
   `Fl4StepPA.ser`);
 * **`serializable_ser`** / **`serializable_fl4_localVPL_ser`**: `BufSH` of the memory and `MdbSH` of the history along
   it, with no `hSer` / `hSerB`;
-* **`w1_ser_nonvacuous`**: from `w1`, an execution of `ExecPARSer` whose serial program really writes (one word of the
-  user image). It shows only that `SerRefP1` and `ExecPARSer` are inhabited: **the program is not a kernel entry**.
+* **`w1_ser_nonvacuous`**: from `w1`, an execution of `ExecPARSer` whose serial program really writes (one 8-aligned
+  word `a` of the user image; Wave 33: the store keeps only aligned words, so `a` is `Aligned`; **`w1_ser_nonvacuous_IM`** is
+  the instance at `a = bwv IMb`). It shows only that `SerRefP1` and `ExecPARSer` are inhabited: **the program is not a kernel entry**.
 
 Not proved: `SerKeep` for any kernel entry.
 -/
@@ -165,10 +166,11 @@ theorem w1M_upd (P : BootLay1 kb ib nc) {a : U64} (h1 : IMb ≤ a.val) (h2 : a.v
   · rw [Function.update_of_ne e]
     simp only [w1M, rootW, Function.update_of_ne e]
 
+set_option maxRecDepth 20000 in
 /-- **`ExecPARSer` from `w1` with a serial entry that writes** (module docstring): core 0 takes the gate, scans itself,
 drains and runs `wr a v` on the user image. -/
 theorem w1_ser_nonvacuous (P : BootLay1 kb ib nc) {A : Type} {ar : machine.Arch A} {hA : P0.ArchTotal ar}
-    {hm : E2E.MasksWr bst} {a : U64} (h1 : IMb ≤ a.val) (h2 : a.val < IMb + 4096) :
+    {hm : E2E.MasksWr bst} {a : U64} (h1 : IMb ≤ a.val) (h2 : a.val < IMb + 4096) (h8 : Aligned a) :
     ∃ (s0 s : Cfg U64 U64 U64 U64) (K : KLayoutP) (p : Prog U64 U64 U64),
       Init s0 ∧ ArmInv s0 ∧ s0.mem = (w1S kb ib nc r now mt sl uw).m ∧ MapsPA (w1KP kb ib nc r now mt sl uw) s0 ∧
       SerRefP1 bst (w1KP kb ib nc r now mt sl uw).toKLayout K.toKLayout p s0.mem ∧
@@ -181,10 +183,24 @@ theorem w1_ser_nonvacuous (P : BootLay1 kb ib nc) {A : Type} {ar : machine.Arch 
     · simp only [v, if_neg e]; exact Ne.symm e
   let K0 := w1KP kb ib nc r now mt sl uw
   let K1 := w1KP kb ib nc r now mt sl (Function.update uw a v)
-  let m0 := w1M kb ib nc r now mt sl uw
-  let m1 := w1M kb ib nc r now mt sl (Function.update uw a v)
+  let m0 := (w1S kb ib nc r now mt sl uw).m
+  let m1 := (w1S kb ib nc r now mt sl (Function.update uw a v)).m
   let p : Prog U64 U64 U64 := .wr a v .done
-  have hup : Function.update m0 a v = m1 := w1M_upd P h1 h2 v
+  have hup : Function.update m0 a v = m1 := by
+    funext b
+    by_cases e : b = a
+    · subst e
+      rw [Function.update_self]
+      show v = (w1S kb ib nc r now mt sl (Function.update uw b v)).m b
+      rw [w1S_m h8, w1M_im P h1 h2, Function.update_self]
+    · rw [Function.update_of_ne e]
+      by_cases hb : Aligned b
+      · show (w1S kb ib nc r now mt sl uw).m b = (w1S kb ib nc r now mt sl (Function.update uw a v)).m b
+        rw [w1S_m hb, w1S_m hb]
+        have := congrFun (w1M_upd (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P h1 h2 v) b
+        rw [Function.update_of_ne e] at this
+        exact this
+      · exact (BS.m_un _ hb).trans (BS.m_un _ hb).symm
   have keep : SerKeep bst K0.toKLayout K1.toKLayout m0 m1 :=
     ⟨w1S kb ib nc r now mt sl uw, w1S kb ib nc r now mt sl (Function.update uw a v), fun _ _ _ => rfl,
       fun _ _ => rfl, fun _ _ _ => rfl, fun _ _ => rfl,
@@ -238,9 +254,23 @@ theorem w1_ser_nonvacuous (P : BootLay1 kb ib nc) {A : Type} {ar : machine.Arch 
     .step x3 (.step t4) f4 fun _ => keep, rfl, ?_⟩
   show m1 a ≠ m0 a
   rw [← hup, Function.update_self]
-  show v ≠ w1M kb ib nc r now mt sl uw a
-  rw [w1M_im P h1 h2]
+  show v ≠ (w1S kb ib nc r now mt sl uw).m a
+  rw [w1S_m h8, w1M_im P h1 h2]
   exact hv
+
+/-- **`w1_ser_nonvacuous` at a concrete word**: `a = bwv IMb`, the first (8-aligned) word of the user image. The theorem
+speaks of 8-aligned `a` in the user image only (an unaligned word is 0 in the store, so no write there changes the memory);
+this instance shows the aligned hypothesis is satisfiable. -/
+theorem w1_ser_nonvacuous_IM (P : BootLay1 kb ib nc) {A : Type} {ar : machine.Arch A} {hA : P0.ArchTotal ar}
+    {hm : E2E.MasksWr bst} :
+    ∃ (s0 s : Cfg U64 U64 U64 U64) (K : KLayoutP) (p : Prog U64 U64 U64),
+      Init s0 ∧ ArmInv s0 ∧ s0.mem = (w1S kb ib nc r now mt sl uw).m ∧ MapsPA (w1KP kb ib nc r now mt sl uw) s0 ∧
+      SerRefP1 bst (w1KP kb ib nc r now mt sl uw).toKLayout K.toKLayout p s0.mem ∧
+      ExecPARSer bst (EpochAP bst) (fl4LocPBL bst ar hA hm) s0 (w1KP kb ib nc r now mt sl uw) s K ∧
+      s.log = [p] ∧ s.mem (bwv IMb) ≠ s0.mem (bwv IMb) := by
+  have hv : (bwv IMb).val = IMb := BootWit.wv (by norm_num)
+  exact w1_ser_nonvacuous P (a := bwv IMb) (by rw [hv]) (by rw [hv]; norm_num)
+    (by show (bwv IMb).val % 8 = 0; rw [hv])
 
 end wit
 

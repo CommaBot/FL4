@@ -114,25 +114,88 @@ noncomputable section
 
 /-! ## A word-addressed store -/
 
-/-- The store state: memory, the kernel-state base, the current core. -/
-structure BS where
-  m : U64 → U64
-  kb : U64
-  cpu : U64
+/-- The store state: the aligned words (0 at every unaligned address), the kernel-state base, the current core
+(a subtype, so two states with the same aligned words are equal: `bs_ext`; x86_64 `BootStore.BS`). -/
+def BS : Type := { p : (U64 → U64) × U64 × U64 // ∀ a : U64, ¬ Aligned a → p.1 a = 0#u64 }
+
+/-- The word map. -/
+def BS.m (s : BS) : U64 → U64 := s.1.1
+
+/-- The kernel-state base. -/
+def BS.kb (s : BS) : U64 := s.1.2.1
+
+/-- The current core. -/
+def BS.cpu (s : BS) : U64 := s.1.2.2
+
+/-- **The smart constructor**: the state with aligned words `m`, base `kb` and core `c` (unaligned words are 0). -/
+def BS.of (m : U64 → U64) (kb c : U64) : BS :=
+  ⟨(fun a => if Aligned a then m a else 0#u64, kb, c), fun a ha => by
+    show (if Aligned a then m a else 0#u64) = 0#u64
+    rw [if_neg ha]⟩
+
+@[simp] theorem BS.of_kb (m : U64 → U64) (kb c : U64) : (BS.of m kb c).kb = kb := rfl
+@[simp] theorem BS.of_cpu (m : U64 → U64) (kb c : U64) : (BS.of m kb c).cpu = c := rfl
+
+/-- The word at an aligned address of `BS.of m kb c` is `m` there. -/
+theorem BS.of_m (m : U64 → U64) (kb c : U64) {a : U64} (ha : Aligned a) : (BS.of m kb c).m a = m a := by
+  show (if Aligned a then m a else 0#u64) = m a
+  rw [if_pos ha]
+
+/-- The word at an unaligned address is 0. -/
+theorem BS.m_un (s : BS) {a : U64} (ha : ¬ Aligned a) : s.m a = 0#u64 := s.2 a ha
+
+/-- Two `BS.of` states agree at `a` when their maps agree there, if `a` is aligned. -/
+theorem BS.of_m_congr {f g : U64 → U64} {kb c kb' c' : U64} (a : U64) (h : Aligned a → f a = g a) :
+    (BS.of f kb c).m a = (BS.of g kb' c').m a := by
+  by_cases ha : Aligned a
+  · rw [BS.of_m _ _ _ ha, BS.of_m _ _ _ ha]; exact h ha
+  · exact (BS.m_un _ ha).trans (BS.m_un _ ha).symm
+
+/-- A state is `BS.of` of its own parts. -/
+theorem BS.of_eta (s : BS) : BS.of s.m s.kb s.cpu = s := by
+  apply Subtype.ext
+  obtain ⟨⟨m, k, c⟩, hz⟩ := s
+  show ((fun a => if Aligned a then m a else 0#u64), k, c) = (m, k, c)
+  congr 1
+  funext a
+  by_cases ha : Aligned a
+  · rw [if_pos ha]
+  · rw [if_neg ha]; exact (hz a ha).symm
 
 /-- `zero a n`: the words of `[a, a + n)` cleared. -/
 def zm (m : U64 → U64) (a n : U64) : U64 → U64 := fun b =>
   if a.val ≤ b.val ∧ b.val < a.val + n.val then 0#u64 else m b
+
+/-- Write an aligned word (an unaligned address leaves the state). -/
+def BS.wr (s : BS) (a v : U64) : BS := BS.of (Function.update s.m a v) s.kb s.cpu
+
+/-- Clear the aligned words of `[a, a + n)`. -/
+def BS.zr (s : BS) (a n : U64) : BS := BS.of (zm s.m a n) s.kb s.cpu
+
+/-- A write leaves every other word. -/
+theorem BS.wr_m_ne (s : BS) (a v : U64) {b : U64} (h : b ≠ a) : (s.wr a v).m b = s.m b := by
+  by_cases hb : Aligned b
+  · show (BS.of (Function.update s.m a v) s.kb s.cpu).m b = _
+    rw [BS.of_m _ _ _ hb, Function.update_of_ne h]
+  · exact (BS.m_un _ hb).trans (BS.m_un s hb).symm
+
+/-- A write to an aligned address sets the word. -/
+theorem BS.wr_m_self (s : BS) {a : U64} (v : U64) (ha : Aligned a) : (s.wr a v).m a = v := by
+  show (BS.of (Function.update s.m a v) s.kb s.cpu).m a = v
+  rw [BS.of_m _ _ _ ha, Function.update_self]
+
+@[simp] theorem BS.wr_kb (s : BS) (a v : U64) : (s.wr a v).kb = s.kb := rfl
+@[simp] theorem BS.wr_cpu (s : BS) (a v : U64) : (s.wr a v).cpu = s.cpu := rfl
 
 /-- **The store.** -/
 def bst : machine.Store BS where
   frame_masks _ := ok (0#u64, 0#u64)
   read s a := ok (s.m a)
   read_pair s a := ok (s.m a, s.m (wa a 8#u64))
-  write s a v := ok { s with m := Function.update s.m a v }
-  fetch_and s a k := ok (s.m a, { s with m := Function.update s.m a (s.m a &&& k) })
-  zero s a n := ok { s with m := zm s.m a n }
-  clear_free s a n := ok { s with m := zm s.m a n }
+  write s a v := ok (s.wr a v)
+  fetch_and s a k := ok (s.m a, s.wr a (s.m a &&& k))
+  zero s a n := ok (s.zr a n)
+  clear_free s a n := ok (s.zr a n)
   ks_base s := ok s.kb
   cur_cpu s := ok s.cpu
 
@@ -140,8 +203,8 @@ def bst : machine.Store BS where
 instance bL : LawfulStore bst where
   frame_masks_total _ := (WP.spec_ok _).2 trivial
   mem s := s.m
-  wr s a v := { s with m := Function.update s.m a v }
-  zr s a n := { s with m := zm s.m a n }
+  wr := BS.wr
+  zr := BS.zr
   ksb s := s.kb
   cpu s := s.cpu
   read_eq _ _ := rfl
@@ -152,17 +215,36 @@ instance bL : LawfulStore bst where
   ks_base_eq _ := rfl
   cur_cpu_eq _ := rfl
   fetch_and_eq _ _ _ := rfl
-  mem_wr s a v b _ _ := by
-    show Function.update s.m a v b = _
-    rw [Function.update_apply]
+  mem_wr s a v b _ hb := by
+    show (BS.of (Function.update s.m a v) s.kb s.cpu).m b = _
+    rw [BS.of_m _ _ _ hb, Function.update_apply]
     by_cases h : a = b
     · subst h; simp
     · rw [if_neg (Ne.symm h), if_neg h]
-  mem_zr _ _ _ _ _ _ _ _ := rfl
+  mem_zr s a n b _ _ _ hb := by
+    show (BS.of (zm s.m a n) s.kb s.cpu).m b = _
+    rw [BS.of_m _ _ _ hb]; rfl
   ksb_wr _ _ _ := rfl
   cpu_wr _ _ _ := rfl
   ksb_zr _ _ _ := rfl
   cpu_zr _ _ _ := rfl
+
+/-- **`bst` is extensional** (`StoreExt`): equal aligned words, base and core give the same state. -/
+theorem bs_ext : StoreExt (L := bL) bst := by
+  intro s s' hm hk hc
+  rw [← BS.of_eta s, ← BS.of_eta s']
+  have hmm : s.m = s'.m := by
+    funext x
+    by_cases hx : Aligned x
+    · exact hm x hx
+    · exact (s.m_un hx).trans (s'.m_un hx).symm
+  have hk' : s.kb = s'.kb := hk
+  have hc' : s.cpu = s'.cpu := hc
+  rw [hmm, hk', hc']
+
+/-- The aligned word of a state built with `BS.of`, in the store's view `bL.mem`. -/
+theorem bL_mem_of (m : U64 → U64) (kb c : U64) {a : U64} (ha : Aligned a) :
+    bL.mem (BS.of m kb c) a = m a := BS.of_m m kb c ha
 
 /-! ## The boot state, heap and slot set -/
 
@@ -296,7 +378,10 @@ def bootM (kb ib : U64) (nc : Nat) (r now mt : U64) (b : U64) : U64 :=
   else 0#u64
 
 /-- **The boot state** (module docstring): the memory `bootM`, the block at `kb`, core 0. -/
-def bootS (kb ib : U64) (nc : Nat) (r now mt : U64) : BS := ⟨bootM kb ib nc r now mt, kb, 0#u64⟩
+def bootS (kb ib : U64) (nc : Nat) (r now mt : U64) : BS := BS.of (bootM kb ib nc r now mt) kb 0#u64
+
+theorem bootS_m {kb ib : U64} {nc : Nat} {r now mt a : U64} (ha : Aligned a) :
+    (bootS kb ib nc r now mt).m a = bootM kb ib nc r now mt a := BS.of_m _ _ _ ha
 
 /-- **The boot layout facts** (module docstring). -/
 structure BootLay (kb ib : U64) (nc : Nat) : Prop where
@@ -311,6 +396,44 @@ structure BootLay (kb ib : U64) (nc : Nat) : Prop where
   apart : ib.val + nc * 8192 ≤ kb.val ∨ kb.val + 788736 ≤ ib.val
 
 variable {kb ib r now mt : U64} {nc : Nat}
+
+
+theorem tcbW_un {ib : U64} {c o : Nat} (h : o % 8 ≠ 0) : tcbW ib c o = 0#u64 := by
+  unfold tcbW; split_ifs <;> first | omega | rfl
+
+theorem scW_un {ib : U64} {c : Nat} {now mt : U64} {o : Nat} (h : o % 8 ≠ 0) : scW ib c now mt o = 0#u64 := by
+  unfold scW; split_ifs <;> first | omega | rfl
+
+theorem nodeW_un {ib : U64} {c : Nat} {now : U64} {o : Nat} (h : o % 8 ≠ 0) : nodeW ib c now o = 0#u64 := by
+  unfold nodeW; split_ifs <;> first | omega | rfl
+
+theorem ksW_un {ib : U64} {nc : Nat} {r now : U64} {o : Nat} (h : o % 8 ≠ 0) : ksW ib nc r now o = 0#u64 := by
+  unfold ksW; split_ifs <;> first | omega | exact nodeW_un (by omega) | rfl
+
+/-- **The boot memory is zero at an unaligned address.** -/
+theorem bootM_un (P : BootLay kb ib nc) {b : U64} (hb : ¬ Aligned b) : bootM kb ib nc r now mt b = 0#u64 := by
+  have h1 := P.kb64
+  have h0 := P.ib4k
+  have hb' : b.val % 8 ≠ 0 := hb
+  unfold bootM
+  by_cases c1 : kb.val ≤ b.val ∧ b.val < kb.val + 788736
+  · rw [if_pos c1]; exact ksW_un (by omega)
+  by_cases c2 : ib.val ≤ b.val ∧ b.val < ib.val + nc * 8192
+  · rw [if_neg c1, if_pos c2]
+    by_cases c3 : (b.val - ib.val) % 8192 < 4096
+    · rw [if_pos c3]; exact tcbW_un (by omega)
+    · rw [if_neg c3]
+      by_cases c4 : (b.val - ib.val) % 8192 < 4352
+      · rw [if_pos c4]; exact scW_un (by omega)
+      · rw [if_neg c4]
+  · rw [if_neg c1, if_neg c2]
+
+/-- **The boot state's memory is `bootM` at every address** (aligned words by `BS.of_m`, the rest are 0 on both sides). -/
+theorem bootS_mem (P : BootLay kb ib nc) (a : U64) :
+    bL.mem (bootS kb ib nc r now mt) a = bootM kb ib nc r now mt a := by
+  by_cases ha : Aligned a
+  · exact BS.of_m _ _ _ ha
+  · exact (BS.m_un _ ha).trans (bootM_un P ha).symm
 
 theorem bw_two12 : (2 : Nat) ^ 12 = 4096 := by norm_num
 theorem bw_two8 : (2 : Nat) ^ 8 = 256 := by norm_num
@@ -369,6 +492,14 @@ theorem tcbM (P : BootLay kb ib nc) {t K : U64} {c : Nat} (hc : c < nc) (ht : t.
   have hw := P.ibw
   have hv : (wa t K).val = ib.val + c * 8192 + K.val := by rw [wa_lit rfl (by omega), ht]
   exact tcbV P hc hK hv
+
+/-- A word of core `c`'s idle TCB `t`, at an aligned offset, is at an aligned address. -/
+theorem alT (P : BootLay kb ib nc) {t K : U64} {c : Nat} (hc : c < nc) (e : t.val = ib.val + c * 8192)
+    (h8 : K.val % 8 = 0) (h4 : K.val < 4096) : Aligned (wa t K) := by
+  have h0 := P.ib4k
+  have hw := P.ibw
+  show (wa t K).val % 8 = 0
+  rw [wadd_val (by omega)]; omega
 
 /-- A word of core `c`'s idle SC `p`, by offset. -/
 theorem scM (P : BootLay kb ib nc) {p K : U64} {c : Nat} (hc : c < nc) (hp : p.val = ib.val + c * 8192 + 4096)
@@ -623,11 +754,14 @@ theorem boot_osOK (P : BootLay kb ib nc) :
 theorem boot_null (P : BootLay kb ib nc) : ∀ x ∈ bootOS kb ib nc, capA bst (bootS kb ib nc r now mt) x = .Null := by
   intro x hx
   refine capA_null ?_
-  show bootM kb ib nc r now mt x = 0#u64
+  have h0 := P.ib4k
+  have h1 := P.kb64
   rcases bootOS_val P hx with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨j, hj, -, ex⟩
-  · rw [tcbV P hc (o := i.val * 32) (by omega) (by omega)]
+  · rw [bootS_m (by show x.val % 8 = 0; omega)]
+    rw [tcbV P hc (o := i.val * 32) (by omega) (by omega)]
     exact tcbW_zero ⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega⟩
-  · exact bootM_irqZ P (o := 43232 + 32 * j.val) (by omega) (by omega) (by omega)
+  · rw [bootS_m (by show x.val % 8 = 0; omega)]
+    exact bootM_irqZ P (o := 43232 + 32 * j.val) (by omega) (by omega) (by omega)
 
 /-! ## The memory facts -/
 
@@ -637,7 +771,8 @@ theorem boot_asZero (P : BootLay kb ib nc) : ∀ b, AsW kb b → (bootS kb ib nc
   have hk := P.kbw
   have h128 := P.nc128
   have hv : (wa kb o).val = kb.val + o.val := wadd_val (by omega)
-  show bootM kb ib nc r now mt (wa kb o) = 0#u64
+  have h64 := P.kb64
+  rw [bootS_m (by show (wa kb o).val % 8 = 0; omega)]
   rw [bootM_ks hk (o := o.val) (by omega) hv]
   unfold ksW
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
@@ -647,8 +782,11 @@ theorem boot_vcW (P : BootLay kb ib nc) : ∀ t ∈ (bootH kb ib nc).tcbs,
     (bootS kb ib nc r now mt).m (wa t 3664#u64) = 0#u64 ∧ (bootS kb ib nc r now mt).m (runVcpuA t) = 0#u64 := by
   intro t ht
   obtain ⟨c, hc, e⟩ := bootH_tcbs ht
-  exact ⟨(tcbM (K := 3664#u64) P hc e (by simp)).trans (tcbW_zero (by simp [TZ])),
-    (tcbM (K := 3672#u64) P hc e (by simp)).trans (tcbW_zero (by simp [TZ]))⟩
+  have h0 := P.ib4k
+  have hw := P.ibw
+  have al : ∀ K : U64, K.val % 8 = 0 → K.val < 4096 → Aligned (wa t K) := fun K h8 h4 => alT P hc e h8 h4
+  exact ⟨(bootS_m (al 3664#u64 (by simp) (by simp))).trans ((tcbM (K := 3664#u64) P hc e (by simp)).trans (tcbW_zero (by simp [TZ]))),
+    (bootS_m (al 3672#u64 (by simp) (by simp))).trans ((tcbM (K := 3672#u64) P hc e (by simp)).trans (tcbW_zero (by simp [TZ])))⟩
 
 /-- The idle TCB `t` of core `c` holds its idle SC and the affinity `c`. -/
 theorem boot_tcbSc (P : BootLay kb ib nc) {t : U64} {c : Nat} (hc : c < nc) (e : t.val = ib.val + c * 8192) :
@@ -662,8 +800,17 @@ theorem boot_scAff (P : BootLay kb ib nc) : ScAff bst (bootH kb ib nc).tcbs (boo
   obtain ⟨c, hc, e⟩ := bootH_tcbs ht
   obtain ⟨h1, h2⟩ := boot_tcbSc (r := r) (now := now) (mt := mt) P hc e
   have hw := P.ibw
-  show bootM kb ib nc r now mt (scCoreA (bootM kb ib nc r now mt (scA t))) = bootM kb ib nc r now mt (affA t)
-  rw [h1, h2]
+  have h0 := P.ib4k
+  have a1 : Aligned (scA t) := alT (K := 3464#u64) P hc e (by simp) (by simp)
+  have a2 : Aligned (affA t) := alT (K := 3520#u64) P hc e (by simp) (by simp)
+  have a3 : Aligned (scCoreA (bwv (ib.val + c * 8192 + 4096))) := by
+    have hbw := P.ibw
+    show (wa (bwv (ib.val + c * 8192 + 4096)) layout.sc.CORE).val % 8 = 0
+    have hc8 : layout.sc.CORE.val % 8 = 0 := by simp [layout.sc.CORE]
+    have hc9 : layout.sc.CORE.val < 256 := by simp [layout.sc.CORE]
+    rw [wadd_val (by rw [bwv_val (by omega)]; omega), bwv_val (by omega)]; omega
+  show (bootS kb ib nc r now mt).m (scCoreA ((bootS kb ib nc r now mt).m (scA t))) = (bootS kb ib nc r now mt).m (affA t)
+  rw [bootS_m a1, h1, bootS_m a3, bootS_m a2, h2]
   unfold scCoreA
   rw [scM (K := layout.sc.CORE) (p := bwv (ib.val + c * 8192 + 4096)) P hc (bwv_val (by omega))
     (by simp [layout.sc.CORE])]

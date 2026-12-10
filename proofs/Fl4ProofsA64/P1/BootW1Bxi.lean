@@ -51,12 +51,15 @@ theorem w1_tI {t : U64} (ht : t ∈ (bootH kb ib nc).tcbs) {K : U64} (hK : K.val
   obtain ⟨c, hc, e⟩ := bootH_tcbs ht
   have hw := P.w0.ibw
   have hv : (wa t K).val = t.val + K.val := wadd_val (by omega)
+  refine BS.of_m_congr _ (fun _ => ?_)
   exact w1M_idle P (by omega) (by omega) (fun h' => h (by omega) (by omega))
 
 /-- **The root TCB's word.** -/
 theorem w1_tR {K : U64} (hK : K.val < 4096) : bL.mem S1 (wa (bwv RTb) K) = rtW ib K.val := by
   have hv : (wa (bwv RTb) K).val = (bwv RTb).val + K.val := wadd_val (by rw [vRT]; omega)
-  exact w1M_rt P hK (by rw [hv, vRT])
+  refine w1S_m_of (fun _ => w1M_rt P hK (by rw [hv, vRT])) (fun hna => rtW_un ?_)
+  have : ¬ (wa (bwv RTb) K).val % 8 = 0 := hna
+  rw [hv, vRT] at this; omega
 
 /-- **An idle SC's word** is `w0`'s. -/
 theorem w1_sI {p : U64} (hp : p ∈ (bootH kb ib nc).scs) {K : U64} (hK : K.val < 256) :
@@ -64,6 +67,7 @@ theorem w1_sI {p : U64} (hp : p ∈ (bootH kb ib nc).scs) {K : U64} (hK : K.val 
   obtain ⟨c, hc, e, -⟩ := memS P.w0 hp
   have hw := P.w0.ibw
   have hv : (wa p K).val = p.val + K.val := wadd_val (by omega)
+  refine BS.of_m_congr _ (fun _ => ?_)
   exact w1M_idle P (by omega) (by omega) (by omega)
 
 theorem rootW_sc {k : Nat} (hk : k < 128) (b : U64) : rootW ib nc now sl uw (425984 + k) b = rscW now sl k := by
@@ -75,7 +79,10 @@ theorem rootW_sc {k : Nat} (hk : k < 128) (b : U64) : rootW ib nc now sl uw (425
 /-- **The root SC's word.** -/
 theorem w1_sR {K : U64} (hK : K.val < 128) : bL.mem S1 (wa (bwv SCb) K) = rscW now sl K.val := by
   have hv : (wa (bwv SCb) K).val = (bwv SCb).val + K.val := wadd_val (by rw [vSC]; omega)
-  exact (w1M_root P (o := 425984 + K.val) (by omega) (by rw [hv, vSC]; omega)).trans (rootW_sc P hK _)
+  refine w1S_m_of (fun _ => (w1M_root P (o := 425984 + K.val) (by omega) (by rw [hv, vSC]; omega)).trans (rootW_sc P hK _))
+    (fun hna => rscW_un ?_)
+  have : ¬ (wa (bwv SCb) K).val % 8 = 0 := hna
+  rw [hv, vSC] at this; omega
 
 /-- A node word off core 0's `SCHED_ACTION`, zero at `w0`. -/
 theorem nz1 {c : U64} (hc : c ∈ bootCs nc) {K : U64} {k : Nat} (hk : K.val = k) (hK : k < 4288) (hz : NZ k)
@@ -533,9 +540,11 @@ theorem m1_dn (P : BootLay1 kb ib nc) {y : U64} (hy : y ∈ (H1).tcbs) : Tz (H1)
     by_cases h0 : c = 0
     · subst h0
       have hw := P.w0.ibw
-      rw [show bL.mem S1 (dnA y) = bwv RTb from w1M_dn0 P (by
-        show (wa y 3576#u64).val = _
-        rw [wa_lit (n := 3576) (by simp) (by omega)]; omega)]
+      have h0' := P.w0.ib4k
+      have hdn : (wa y 3576#u64).val = ib.val + 3576 := by
+        rw [wa_lit (n := 3576) (by simp) (by omega)]; omega
+      rw [show bL.mem S1 (dnA y) = bwv RTb from (w1S_m (a := dnA y) (by show (wa y 3576#u64).val % 8 = 0; omega)).trans
+        (w1M_dn0 P hdn)]
       exact Or.inr w1_rtT
     · rw [show bL.mem S1 (dnA y) = bL.mem S0 (dnA y) from
         w1_tI P h (K := 3576#u64) (by simp) (fun e' => by omega), m_dn P.w0 h]

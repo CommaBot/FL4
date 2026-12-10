@@ -176,11 +176,11 @@ theorem wit_faultCap_wr {v : U64} :
   show CapRt.decodeF (bL.mem _ _).bv (bL.mem _ _).bv = _
   rw [show ∀ x, x ≠ Endp.regA (bwv RTb) layout.reg.FAULT_IP →
       bL.mem (bL.wr S1 (Endp.regA (bwv RTb) layout.reg.FAULT_IP) v) x = bL.mem S1 x from
-        fun x hx => Function.update_of_ne hx _ _] <;> try assumption
+        fun x hx => BS.wr_m_ne _ _ _ hx] <;> try assumption
   rw [show bL.mem (bL.wr S1 (Endp.regA (bwv RTb) layout.reg.FAULT_IP) v)
       (core.num.U64.wrapping_add (slotIdx (bwv RTb) layout.tcb.SLOT_FAULT_HANDLER) 8#u64) =
       bL.mem S1 (core.num.U64.wrapping_add (slotIdx (bwv RTb) layout.tcb.SLOT_FAULT_HANDLER) 8#u64) from
-        Function.update_of_ne n1 _ _]
+        BS.wr_m_ne _ _ _ n1]
   exact h
 
 /-- The `FAULT_IP := NEXT_IP` write after the gate at `w1`: the spec state, its record, and no thread in a guest. -/

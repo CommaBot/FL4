@@ -65,7 +65,7 @@ def mWB (n : Nat) : U64 :=
 
 def mVB (b : U64) : U64 := mWB b.val
 
-def sB : BS := ⟨mVB, kbV, 0#u64⟩
+def sB : BS := BS.of mVB kbV 0#u64
 
 /-! ## Address and word facts -/
 
@@ -114,7 +114,15 @@ theorem mWB_zero (n : Nat) (h1 : n < vcN + 64 ∨ vcN + 64 + 512 ≤ n ∨ n % 8
 theorem mWB_zeroB' {n : Nat} (h : ZeroNB n) : mWB n = 0#u64 :=
   mWB_zero n h.1 h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2.1 h.2.2.2.2.2
 
-theorem bmemB (b : U64) : bL.mem sB b = mVB b := rfl
+theorem mWB_un {n : Nat} (h : n % 8 ≠ 0) : mWB n = 0#u64 := by
+  unfold mWB
+  split_ifs <;> first | omgB | rfl
+
+theorem bmemB (b : U64) : bL.mem sB b = mVB b := by
+  by_cases ha : Aligned b
+  · exact BS.of_m _ _ _ ha
+  · have hn : ¬ b.val % 8 = 0 := ha
+    exact (BS.m_un _ ha).trans (mWB_un hn).symm
 
 /-! ## The spec heap -/
 
@@ -230,7 +238,8 @@ theorem vmB_rel : VcpuRelA (L := bL) ZV OSV ∅ sB σB where
     intro v hv
     have hv : v = vcV := hv
     subst hv
-    change (mVB (wa vcV 8#u64)).val ≤ 128
+    change (bL.mem sB (wa vcV 8#u64)).val ≤ 128
+    rw [bmemB]
     rw [mVB_wa vcV vcN vcV_val 8#u64 8 rfl (by unfold vcN; norm_num), mWB_vc8]
     simp
   vppi := by
@@ -242,13 +251,15 @@ theorem vmB_rel : VcpuRelA (L := bL) ZV OSV ∅ sB σB where
   runOff := by
     intro v hv x h
     obtain ⟨rfl, rfl⟩ := vcpuB_of h
-    change (mVB (wa vcV 32#u64)).bv = _
+    change (bL.mem sB (wa vcV 32#u64)).bv = _
+    rw [bmemB]
     rw [mVB_wa vcV vcN vcV_val 32#u64 32 rfl (by unfold vcN; norm_num), mWB_vc32]
     simp [vcpuB, ExtVcpu.blank]
   runOut := by
     intro v hv x h
     obtain ⟨rfl, rfl⟩ := vcpuB_of h
-    change (mVB (wa vcV 40#u64)).bv = _ ∧ _
+    change (bL.mem sB (wa vcV 40#u64)).bv = _ ∧ _
+    rw [bmemB]
     rw [mVB_wa vcV vcN vcV_val 40#u64 40 rfl (by unfold vcN; norm_num), mWB_vc40]
     simp [vcpuB, ExtVcpu.blank]
   regs := by
@@ -258,7 +269,8 @@ theorem vmB_rel : VcpuRelA (L := bL) ZV OSV ∅ sB σB where
       show (BitVec.ofNat 64 (64 + 8 * i)).toNat = _
       rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
     unfold vcpuRegWA
-    change (mVB (wa vcV (vcpuRegOffA i))).bv = _
+    change (bL.mem sB (wa vcV (vcpuRegOffA i))).bv = _
+    rw [bmemB]
     rw [mVB_wa vcV vcN vcV_val _ (64 + 8 * i) ho (by unfold vcN; omega), ← Nat.add_assoc, mWB_reg i hi]
   bind_v2t := by
     intro v hv t ht tne

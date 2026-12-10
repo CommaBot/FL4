@@ -31,7 +31,7 @@ theorem richMemV_keep {b : U64} (h1 : b.val < vcLo nc ∨ vcLo nc + 64 ≤ b.val
     (h2 : b.val < tsLo nc ∨ dvLo nc + 32 ≤ b.val) (h3 : b.val < TVn ∨ TVn + 4096 ≤ b.val)
     (h4 : b.val < VRn ∨ VRn + 4096 ≤ b.val) (h5 : b.val < VBn ∨ VBn + 4096 ≤ b.val)
     (h6 : b.val ≠ RTb + 3664) : bL.mem SR b = bL.mem SV b := by
-  rw [richMem, w1vMem, richFM_keep h1 h2 h3 h4 h5 h6]
+  exact richMem_keepEq (fun _ => richFM_keep h1 h2 h3 h4 h5 h6)
 
 /-- **The word at offset `o` of the new slot `k`** (read at `richS`). -/
 theorem richMem_new {b : U64} {k o : Nat} (hk : k < 5) (ho : o < 32) (hnc : nc ≤ 128)

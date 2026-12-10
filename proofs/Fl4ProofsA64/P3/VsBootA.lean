@@ -39,7 +39,9 @@ theorem boot_vsRelA (P : BootLay kb ib nc) (Lv : U64 → Nat) :
 theorem boot_vsRelA_s (P : BootLay kb ib nc) (Lv : U64 → Nat) :
     VsRelA ∅ ∅ Lv ∅ ∅ (bL.mem (bootS kb ib nc r now mt)) (bL.ksb (bootS kb ib nc r now mt))
       (bootSA kb ib nc now mt) :=
-  boot_vsRelA P Lv
+  by
+    have e : bL.mem (bootS kb ib nc r now mt) = bootM kb ib nc r now mt := funext (bootS_mem P)
+    rw [e]; exact boot_vsRelA P Lv
 
 /-- **`SpecVsA` at the abstract boot state** (module docstring). -/
 theorem boot_specVsA (hL : BootLayA ib nc) : SpecVsA (bootSA kb ib nc now mt) where

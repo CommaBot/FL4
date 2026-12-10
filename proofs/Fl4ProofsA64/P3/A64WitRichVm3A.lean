@@ -46,13 +46,13 @@ theorem rwvm3_hbind : bL.mem S2 (wa (bwv RTb) 3664#u64) = bwv VBn := by
   have v : (wa (bwv RTb) 3664#u64).val = RTb + 3664 := rwvm_rtv rfl (by omega)
   have e1 : bL.mem S2 (wa (bwv RTb) 3664#u64) = bL.mem S1 (wa (bwv RTb) 3664#u64) :=
     ks_keep (Or.inr (Or.inr (by rw [v]; omega)))
-  rw [e1, richMem]
+  rw [e1, richMem (by show (wa (bwv RTb) 3664#u64).val % 8 = 0; rw [v])]
   exact richFM_rt (by norm_num) v
 
 theorem rwvm3_hback : bL.mem S2 (bwv VBn) = bwv RTb := by
   have e1 : bL.mem S2 (bwv VBn) = bL.mem S1 (bwv VBn) :=
     ks_keep (Or.inr (Or.inr (by rw [vVB]; omega)))
-  rw [e1, richMem]
+  rw [e1, richMem (by show (bwv VBn).val % 8 = 0; rw [vVB])]
   exact (richFM_vb (nc := 1) (by norm_num) (o := 0) (by norm_num) (by rw [vVB])).trans (by simp [vbW])
 
 end

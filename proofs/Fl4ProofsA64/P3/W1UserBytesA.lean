@@ -218,7 +218,7 @@ theorem w1M_ipbA (P : BootLay1 kb ib nc) {k : U64} (hk : k.val < 128) :
 
 /-- **`EpStateRel.buf` at `w1`** (module docstring): the root buffer's words against `userBytesA uw`. -/
 theorem w1_bufRelA (P : BootLay1 kb ib nc) : ∀ bp ∈ w1BfA, ∀ k : U64, k.val < 128 →
-    (w1M kb ib nc r now mt sl uw (bufW bp.1 k)).bv =
+    ((w1S kb ib nc r now mt sl uw).m (bufW bp.1 k)).bv =
       loadWordAt (w1SUA kb ib nc now mt sl uw).machineState.underlyingMemory (bufAddr bp.2 k.val) ∧
       (bufAddr bp.2 k.val).toNat % 8 = 0 := by
   intro bp hbp k hk
@@ -230,6 +230,7 @@ theorem w1_bufRelA (P : BootLay1 kb ib nc) : ∀ bp ∈ w1BfA, ∀ k : U64, k.va
   dsimp only
   rw [ha]
   refine ⟨?_, hal⟩
+  rw [w1S_m (a := bufW (bwv IPb) k) (by show (bufW (bwv IPb) k).val % 8 = 0; rw [hv]; omega)]
   show _ = loadWordAt (userBytesA uw) _
   have hU : (fl4Ptr (specPtr (bufW (bwv IPb) k))).val + 8 ≤ UTb ∨
       UTb + 1048576 ≤ (fl4Ptr (specPtr (bufW (bwv IPb) k))).val := by

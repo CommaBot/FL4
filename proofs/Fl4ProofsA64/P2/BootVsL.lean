@@ -360,16 +360,21 @@ theorem w1_walkW :
   have hp : (wa (bwv PLb) 8#u64).val = RRb + (397312 + 8) := by
     rw [wadd_val (by rw [vPL]; simp), vPL]; simp
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · show w1M kb ib nc r now mt sl uw _ = _
+  · have := P.w0.kb64
+    refine (w1S_m_val ha (by omega)).trans ?_
     rw [w1M_ks P (o := 772352) (by omega) ha]
     unfold ksW1; rw [if_neg (by omega), if_pos rfl]
-  · show w1M kb ib nc r now mt sl uw _ = _
+  · have := P.w0.kb64
+    refine (w1S_m_val hp (by omega)).trans ?_
     rw [w1M_root P (o := 397312 + 8) (by omega) hp, rootW_pl (by omega), if_pos rfl]
-  · show w1M kb ib nc r now mt sl uw _ = _
+  · have := P.w0.kb64
+    refine (w1S_m_val vVS (by omega)).trans ?_
     rw [w1M_root P (o := 393216 + 0) (by omega) (by rw [vVS]), rootW_vs (by omega), if_pos rfl]
-  · show w1M kb ib nc r now mt sl uw _ = _
+  · have := P.w0.kb64
+    refine (w1S_m_val vL1 (by omega)).trans ?_
     rw [w1M_root P (o := 413696 + 0) (by omega) (by rw [vL1]), rootW_l1 (by omega), if_pos rfl]
-  · show w1M kb ib nc r now mt sl uw _ = _
+  · have := P.w0.kb64
+    refine (w1S_m_val (BootWit.wv (by norm_num)) (by omega)).trans ?_
     rw [w1M_root P (o := 417792 + 16) (by omega) (BootWit.wv (by norm_num)), rootW_l2 (by omega), if_pos rfl]
 
 /-- **The convention at `w1` is the `l3` entries** (module docstring). -/

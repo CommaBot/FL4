@@ -30,11 +30,17 @@ theorem s2_scWord {K : U64} (hK : K.val < 128) :
   have v : (core.num.U64.wrapping_add (bwv SCb) K).val = SCb + K.val := by
     rw [wa_valm, vSC]; exact Nat.mod_eq_of_lt (by scalar_tac)
   have h1 := w1_sR (kb := KB) (ib := IB) (nc := 1) (r := r) (now := wNow) (mt := mt) (sl := 0#u64) (uw := uw) lay1 hK
-  change witM WitMsg.copy (w1M KB IB 1 r wNow mt 0#u64 uw) _ = _
-  change w1M KB IB 1 r wNow mt 0#u64 uw _ = _ at h1
+  by_cases hal : Aligned (core.num.U64.wrapping_add (bwv SCb) K)
+  swap
+  · have hn : ¬ (core.num.U64.wrapping_add (bwv SCb) K).val % 8 = 0 := hal
+    rw [v] at hn
+    exact (BS.m_un _ hal).trans (rscW_un (by omega)).symm
+  rw [witSc_m hal]
+  have h1' : w1M KB IB 1 r wNow mt 0#u64 uw (core.num.U64.wrapping_add (bwv SCb) K) = rscW wNow 0#u64 K.val :=
+    (w1S_m hal).symm.trans h1
   unfold witM
   repeat rw [if_neg (by rw [v]; omega)]
-  exact h1
+  exact h1'
 
 /-- **`BudgetSuff` fails at `S2` with an empty budget** (module docstring). -/
 theorem s2_notSuff (a : WA) :

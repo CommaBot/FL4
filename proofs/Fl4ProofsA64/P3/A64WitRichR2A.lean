@@ -43,11 +43,10 @@ theorem rich_mem_old (hnc : nc ≤ 128) {p o : U64} (hp : p ∈ w1Pt) (hpl : p.v
     bL.mem SR (wa p o) = bL.mem S1 (wa p o) := by
   have hp' : p.val = VSb ∨ p.val = PLb ∨ p.val = L1b ∨ p.val = L2b ∨ p.val = L3b := hp
   have hv : (wa p o).val = p.val + o.val := wa_val_lt' (by omega)
-  show richFM nc _ _ = _
+  refine richMem_S1 (fun _ => ?_)
   rw [richFM_keep (b := wa p o) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
   unfold w1vFM
   rw [if_neg (by omega), w1vM_keep (b := wa p o) (by omega) (by omega) (by omega)]
-  rfl
 
 /-- **The table-key caps of `richOS`**: an old `w1` cap with its table in `w1Pt`, or one of the four new table caps in
 its slot. -/
@@ -175,11 +174,10 @@ theorem rich_mem_pt (hnc : nc ≤ 128) {p o : U64} (hp : p ∈ w1Pt ∪ ({bwv KT
     · rw [Set.mem_singleton_iff.1 h]
       exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (bwv_val (by norm_num))))))
   have hv' : (wa p o).val = p.val + o.val := wa_val_lt' (by omega)
-  show richFM nc _ _ = _
+  refine richMem_S1 (fun _ => ?_)
   rw [richFM_keep (b := wa p o) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
   unfold w1vFM
   rw [if_neg (by omega), w1vM_keep (b := wa p o) (by omega) (by omega) (by omega)]
-  rfl
 
 /-- **`S1aPoolCaps` at `w1r`**, from `w1`'s. -/
 theorem rich_poolCaps (P : BootLay1 kb ib nc)

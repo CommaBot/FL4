@@ -287,7 +287,7 @@ theorem rich_asidW (P : BootLay1 kb ib nc) {hi : U64} (hh : hi.val < 128) :
   have h128 := P.w0.nc128
   have hk := P.w0.kbw
   have v := atAF_valA (kb := kb) hk hh
-  rw [richMem, richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+  rw [richMem (by show (atAF kb hi).val % 8 = 0; rw [v]; have := P.w0.kb64; omega), richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
   show w1vFM nc _ _ = _
   rw [w1vFM_out (by omega)]
   exact w1v_asidW (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) P hh

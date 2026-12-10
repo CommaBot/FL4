@@ -100,8 +100,8 @@ theorem sub2_ipb {k : U64} (hk : k.val < 128) :
   have hv := bufW_ipb hk
   have hkb := lay1.kbR
   have h128 := lay1.w0.nc128
-  rw [mem2 (b := bufW (bwv IPb) k) (by unfold WitW; omega)]
-  show richFM 1 (w1M KB IB 1 r now mt sl uw) _ = _
+  rw [mem2 (b := bufW (bwv IPb) k) (by unfold WitW; omega),
+    richMem (b := bufW (bwv IPb) k) (by show (bufW (bwv IPb) k).val % 8 = 0; rw [hv]; omega)]
   rw [richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega), w1vFM_out (by omega),
     w1vM_keep (by omega) (by omega) (by omega)]
   exact w1M_ipbA lay1 hk
@@ -130,7 +130,7 @@ theorem sub2_x2 : bL.mem S2 (regWA (bwv RTb) layout.reg.X2) = subMsg.x2 := by
   have hx : (layout.reg.X2 : U64).val = 2 := by simp [layout.reg.X2]
   have h := sub2_regAv (k := layout.reg.X2) (by omega)
   rw [hx] at h
-  show witM subMsg _ _ = _
+  rw [richWS_m (by show (regWA (bwv RTb) layout.reg.X2).val % 8 = 0; rw [h])]
   unfold witM
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_pos (by omega)]
 
@@ -138,7 +138,7 @@ theorem sub2_x3 : bL.mem S2 (regWA (bwv RTb) layout.reg.X3) = subMsg.x3 := by
   have hx : (layout.reg.X3 : U64).val = 3 := by simp [layout.reg.X3]
   have h := sub2_regAv (k := layout.reg.X3) (by omega)
   rw [hx] at h
-  show witM subMsg _ _ = _
+  rw [richWS_m (by show (regWA (bwv RTb) layout.reg.X3).val % 8 = 0; rw [h])]
   unfold witM
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
     if_pos (by omega)]
@@ -147,7 +147,7 @@ theorem sub2_x4 : bL.mem S2 (regWA (bwv RTb) layout.reg.X4) = subMsg.x4 := by
   have hx : (layout.reg.X4 : U64).val = 4 := by simp [layout.reg.X4]
   have h := sub2_regAv (k := layout.reg.X4) (by omega)
   rw [hx] at h
-  show witM subMsg _ _ = _
+  rw [richWS_m (by show (regWA (bwv RTb) layout.reg.X4).val % 8 = 0; rw [h])]
   unfold witM
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
     if_neg (by omega), if_pos (by omega)]
@@ -156,7 +156,7 @@ theorem sub2_x5 : bL.mem S2 (regWA (bwv RTb) layout.reg.X5) = subMsg.x5 := by
   have hx : (layout.reg.X5 : U64).val = 5 := by simp [layout.reg.X5]
   have h := sub2_regAv (k := layout.reg.X5) (by omega)
   rw [hx] at h
-  show witM subMsg _ _ = _
+  rw [richWS_m (by show (regWA (bwv RTb) layout.reg.X5).val % 8 = 0; rw [h])]
   unfold witM
   rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
     if_neg (by omega), if_neg (by omega), if_pos (by omega)]

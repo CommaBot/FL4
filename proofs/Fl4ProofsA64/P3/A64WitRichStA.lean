@@ -89,7 +89,7 @@ def richWSA (c0 : WitMsg) (kb ib : U64) (nc : Nat) (now mt sl : U64) (uw : U64 �
 
 /-- **The post-`schedule` store**: `witM`'s nine words over `w1r`'s memory. -/
 def richWS (c0 : WitMsg) (nc : Nat) (r now mt sl : U64) (uw : U64 → U64) : BS :=
-  ⟨witM c0 (richFM nc (w1M KB IB nc r now mt sl uw)), KB, 0#u64⟩
+  BS.of (witM c0 (richFM nc (w1M KB IB nc r now mt sl uw))) KB 0#u64
 
 /-- **The multi-core state**: `w1`'s with `tv` on core 0. -/
 def richMA (ib : U64) (nc : Nat) : Fl4SpecA64.McState :=

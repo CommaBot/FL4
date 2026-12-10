@@ -187,15 +187,20 @@ theorem rM_keep {b : U64} (h : (b.val < vcLo nc ∨ vcLo nc + 64 ≤ b.val) ∧ 
     b.val ≠ RTb + 3664 ∧ (b.val < newLo nc ∨ newLo nc + 160 ≤ b.val) ∧ b.val ≠ PLn + 16 ∧ b.val ≠ PLn + 24 ∧
     (b.val < S2n ∨ NEn ≤ b.val)) : bL.mem SR b = bL.mem S1 b := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ := h
-  rw [richMem, richFM_keep h1 h2 h3 h4 h5 h6]
-  exact memV_keep h7 h8 h9 h10
+  refine richMem_S1 (fun _ => ?_)
+  rw [richFM_keep h1 h2 h3 h4 h5 h6]
+  show w1vFM nc _ b = _
+  rw [w1vFM_out h7, w1vM_keep h8 h9 h10]
 
 /-- **The new block's words** (`w1vM`). -/
 theorem rM_nb (hnc : nc ≤ 128) {b : U64} (h1 : S2n ≤ b.val) (h2 : b.val < NEn) :
     bL.mem SR b = if b.val = S2n then bwv (tabE T2n) else if b.val = HWn + 4088 then bwv (tabE H1n) else 0#u64 := by
-  rw [richMem, richFM_keep (b := b) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
-  unfold w1vFM; rw [if_neg (by omega)]; unfold w1vM
-  rw [if_neg (by omega), if_neg (by omega), if_pos (by omega)]
+  refine richMem_val (fun _ => ?_) (fun hna => ?_)
+  · rw [richFM_keep (b := b) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+    unfold w1vFM; rw [if_neg (by omega)]; unfold w1vM
+    rw [if_neg (by omega), if_neg (by omega), if_pos (by omega)]
+  · have : ¬ b.val % 8 = 0 := hna
+    rw [if_neg (by omega), if_neg (by omega)]
 
 /-- **The root pool's words** at offsets `16` and `24` are the Stage-2 root's and the window's. -/
 theorem rM_pool (hnc : nc ≤ 128) {o : U64} (ho : o.val < 4096) :
@@ -203,10 +208,10 @@ theorem rM_pool (hnc : nc ≤ 128) {o : U64} (ho : o.val < 4096) :
       else bL.mem S1 (wa (bwv PLb) o) := by
   have hv : (wa (bwv PLb) o).val = PLn + o.val := by rw [wadd_val (by rw [vPL]; omega), vPL]
   by_cases h16 : o.val = 16
-  · rw [if_pos h16, richMem, richFM_keep (b := wa (bwv PLb) o) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+  · rw [if_pos h16, richMem (by show (wa (bwv PLb) o).val % 8 = 0; rw [hv]; omega), richFM_keep (b := wa (bwv PLb) o) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
     unfold w1vFM; rw [if_neg (by omega)]; unfold w1vM; rw [if_pos (by omega)]
   by_cases h24 : o.val = 24
-  · rw [if_neg h16, if_pos h24, richMem, richFM_keep (b := wa (bwv PLb) o) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+  · rw [if_neg h16, if_pos h24, richMem (by show (wa (bwv PLb) o).val % 8 = 0; rw [hv]; omega), richFM_keep (b := wa (bwv PLb) o) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
     unfold w1vFM; rw [if_neg (by omega)]; unfold w1vM; rw [if_neg (by omega), if_pos (by omega)]
   rw [if_neg h16, if_neg h24]
   exact rM_keep (by omega)
@@ -338,7 +343,9 @@ theorem rd_old (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (H1).tcbs) {K : U64
 theorem rd_tv (P : BootLay1 kb ib nc) {K : U64} {k : Nat} (hk : K.val = k) (hK : k < 4096) :
     bL.mem SR (wa (bwv TVn) K) = tvW k := by
   have hv : (wa (bwv TVn) K).val = TVn + k := by rw [wal hk (by rw [vTV]; omega), vTV]
-  rw [richMem, richFM_tv P.w0.nc128 hK hv]
+  refine richMem_val (fun _ => richFM_tv P.w0.nc128 hK hv) (fun hna => tvW_un ?_)
+  have : ¬ (wa (bwv TVn) K).val % 8 = 0 := hna
+  rw [hv] at this; omega
 
 theorem rd_zero (P : BootLay1 kb ib nc) {t : U64} (ht : t ∈ (HR).tcbs) {K : U64} {k : Nat} (hk : K.val = k)
     (hK : k < 4096) (h3 : k ≠ 3664) (htv : tvW k = 0#u64) (h1 : ∀ t ∈ (H1).tcbs, bL.mem S1 (wa t K) = 0#u64) :

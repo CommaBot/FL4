@@ -42,7 +42,7 @@ def witM (c0 : WitMsg) (mem : U64 → U64) (b : U64) : U64 :=
   else mem b
 
 /-- **The witness state.** -/
-def witSc (c0 : WitMsg) (r now mt sl : U64) (uw : U64 → U64) : BS := ⟨witM c0 (w1M KB IB 1 r now mt sl uw), KB, 0#u64⟩
+def witSc (c0 : WitMsg) (r now mt sl : U64) (uw : U64 → U64) : BS := BS.of (witM c0 (w1M KB IB 1 r now mt sl uw)) KB 0#u64
 
 /-- **The Send witness**: the CAP register names slot 2 (the root CNode cap, a CNode Copy message). -/
 abbrev witS (r now mt sl : U64) (uw : U64 → U64) : BS := witSc WitMsg.copy r now mt sl uw
@@ -63,7 +63,12 @@ local notation "S1" => w1S KB IB 1 r now mt sl uw
 local notation "S2" => witSc c0 r now mt sl uw
 local notation "H1" => w1H KB IB 1
 
-theorem mem2 {b : U64} (h : ¬ WitW b) : bL.mem S2 b = bL.mem S1 b := witM_keep h
+theorem witSc_m {a : U64} (hal : Aligned a) :
+    bL.mem S2 a = witM c0 (w1M KB IB 1 r now mt sl uw) a := BS.of_m _ _ _ hal
+
+theorem mem2 {b : U64} (h : ¬ WitW b) : bL.mem S2 b = bL.mem S1 b := by
+  refine BS.of_m_congr _ (fun _ => ?_)
+  exact witM_keep h
 
 theorem ksb2 : bL.ksb S2 = KB := rfl
 theorem ksb1 : bL.ksb S1 = KB := rfl
@@ -72,11 +77,11 @@ theorem cpu1 : bL.cpu S1 = 0#u64 := rfl
 
 theorem writes12 : WritesIn bst S1 S2 WitW := ⟨rfl, rfl, fun _ _ h => mem2 h⟩
 
-theorem nodeAt21 (c o : U64) : bL.nodeAt S2 c o = bL.nodeAt S1 c o := nodeAt_of_ksb (by rfl) c o
+theorem nodeAt21 (c o : U64) : bL.nodeAt S2 c o = bL.nodeAt S1 c o := nodeAt_of_ksb (ksb2.trans ksb1.symm) c o
 
 theorem nodeV {c o : U64} (hc : c.val ≤ 128) (ho : o.val < 4288) :
     (bL.nodeAt S1 c o).val = KBn + 223488 + c.val * 4288 + o.val := by
-  have e : bL.nodeAt S1 c o = bL.nodeAt (bootS KB IB 1 r now mt) c o := nodeAt_of_ksb (by rfl) c o
+  have e : bL.nodeAt S1 c o = bL.nodeAt (bootS KB IB 1 r now mt) c o := nodeAt_of_ksb (Eq.trans ksb1 (BS.of_kb (bootM KB IB 1 r now mt) KB 0#u64).symm) c o
   rw [e, nodeAt_bv (r := r) (now := now) (mt := mt) lay0 hc ho, kbv]
 
 /-- A node word other than core 0's `CUR_THREAD`, `SCHED_ACTION`, `CUR_SC`. -/
@@ -167,8 +172,11 @@ theorem scW_keep {c o : U64} (hc : c ∈ (H1).scs) (ho : o.val < 128) : bL.mem S
 theorem curW2 : bL.curW S2 = bwv RTb := by
   have v := nodeV (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (c := 0#u64)
     (o := layout.node.CUR_THREAD) (by simp) (by simp [layout.node.CUR_THREAD])
-  change witM c0 _ (bL.nodeAt S2 0#u64 layout.node.CUR_THREAD) = _
-  rw [nodeAt21]
+  have hal : Aligned (bL.nodeAt S2 0#u64 layout.node.CUR_THREAD) := by
+    rw [nodeAt21]; show (bL.nodeAt S1 0#u64 layout.node.CUR_THREAD).val % 8 = 0
+    rw [v]; simp [layout.node.CUR_THREAD]
+  change bL.mem S2 (bL.nodeAt S2 0#u64 layout.node.CUR_THREAD) = _
+  rw [witSc_m hal, nodeAt21]
   unfold witM
   rw [if_pos (by rw [v]; simp [layout.node.CUR_THREAD])]
 
@@ -177,8 +185,11 @@ theorem actW2 : bL.actionW S2 = 0#u64 := by
     (o := layout.node.SCHED_ACTION) (by simp) (by simp [layout.node.SCHED_ACTION])
   have e : (bL.nodeAt S1 0#u64 layout.node.SCHED_ACTION).val = KBn + 223504 := by
     rw [v]; simp [layout.node.SCHED_ACTION]
-  change witM c0 _ (bL.nodeAt S2 0#u64 layout.node.SCHED_ACTION) = _
-  rw [nodeAt21]
+  have hal : Aligned (bL.nodeAt S2 0#u64 layout.node.SCHED_ACTION) := by
+    rw [nodeAt21]; show (bL.nodeAt S1 0#u64 layout.node.SCHED_ACTION).val % 8 = 0
+    rw [e]
+  change bL.mem S2 (bL.nodeAt S2 0#u64 layout.node.SCHED_ACTION) = _
+  rw [witSc_m hal, nodeAt21]
   unfold witM
   rw [if_neg (by omega), if_pos e]
 
@@ -187,8 +198,11 @@ theorem cscW2 : bL.cscW S2 = bwv SCb := by
     (o := layout.node.CUR_SC) (by simp) (by simp [layout.node.CUR_SC])
   have e : (bL.nodeAt S1 0#u64 layout.node.CUR_SC).val = KBn + 223512 := by
     rw [v]; simp [layout.node.CUR_SC]
-  change witM c0 _ (bL.nodeAt S2 0#u64 layout.node.CUR_SC) = _
-  rw [nodeAt21]
+  have hal : Aligned (bL.nodeAt S2 0#u64 layout.node.CUR_SC) := by
+    rw [nodeAt21]; show (bL.nodeAt S1 0#u64 layout.node.CUR_SC).val % 8 = 0
+    rw [e]
+  change bL.mem S2 (bL.nodeAt S2 0#u64 layout.node.CUR_SC) = _
+  rw [witSc_m hal, nodeAt21]
   unfold witM
   rw [if_neg (by omega), if_neg (by omega), if_pos e]
 
@@ -204,7 +218,9 @@ theorem rtMem1 : bwv RTb ∈ (H1).tcbs := w1_rtT
 theorem rt_word {o : U64} {k : Nat} (hk : o.val = k) (h : k < 4096) :
     bL.mem S1 (wa (bwv RTb) o) = rtW IB k := by
   have v := fldV (t := bwv RTb) (K := o) rtMem1 (by omega)
-  exact w1M_rt lay1 h (by rw [v, vRT, hk])
+  refine w1S_m_of (fun _ => w1M_rt lay1 h (by rw [v, vRT, hk])) (fun hna => rtW_un ?_)
+  have : ¬ (wa (bwv RTb) o).val % 8 = 0 := hna
+  rw [v, vRT, hk] at this; omega
 
 theorem rt_scA1 : bL.mem S1 (scA (bwv RTb)) = bwv SCb :=
   (rt_word (o := 3464#u64) (k := 3464) (by simp) (by omega)).trans (by simp [rtW])

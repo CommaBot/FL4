@@ -525,8 +525,10 @@ theorem richMemR_keep {b : U64} (h1 : b.val < vcLo nc ∨ vcLo nc + 64 ≤ b.val
     (h6 : b.val ≠ RTb + 3664) (h0 : b.val < newLo nc ∨ newLo nc + 160 ≤ b.val)
     (p1 : b.val ≠ PLn + 16) (p2 : b.val ≠ PLn + 24) (p3 : b.val < S2n ∨ NEn ≤ b.val) :
     bL.mem SR b = bL.mem S1 b := by
-  rw [richMem, richFM_keep h1 h2 h3 h4 h5 h6]
-  exact memV_keep h0 p1 p2 p3
+  refine richMem_S1 (fun _ => ?_)
+  rw [richFM_keep h1 h2 h3 h4 h5 h6]
+  show w1vFM nc _ b = _
+  rw [w1vFM_out h0, w1vM_keep p1 p2 p3]
 
 theorem rs_old_mem {i : Nat} (hi : i < 8192) (hn : i < 53 + nc ∨ (60 + nc ≤ i ∧ i < 62 + nc) ∨ 64 + nc ≤ i)
     (hnc : nc ≤ 128) {K : U64} (hK : K.val = 16 ∨ K.val = 24) :
@@ -547,11 +549,13 @@ theorem rs_new {i : Nat} (h1 : 53 + nc ≤ i) (h2 : i < 58 + nc) (hnc : nc ≤ 1
     memV_new (k := i - (53 + nc)) (o := 16) (by omega) (by omega) (by omega)
   have e24 : bL.mem (w1vS kb ib nc r now mt sl uw) (wa (rs i) 24#u64) = newSlotW (32 * (i - (53 + nc)) + 24) :=
     memV_new (k := i - (53 + nc)) (o := 24) (by omega) (by omega) (by omega)
+  have hal16 : Aligned (wa (rs i) 16#u64) := by show (wa (rs i) 16#u64).val % 8 = 0; rw [v16]; omega
+  have hal24 : Aligned (wa (rs i) 24#u64) := by show (wa (rs i) 24#u64).val % 8 = 0; rw [v24]; omega
   refine ⟨?_, ?_⟩
-  · rw [richMem, richFM_keep (b := wa (rs i) 16#u64) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+  · rw [richMem hal16, richFM_keep (b := wa (rs i) 16#u64) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega), ← w1vMem hal16]
     exact e16.trans (newSlotW_16 _)
   · unfold NxA
-    rw [richMem, richFM_keep (b := wa (rs i) 24#u64) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+    rw [richMem hal24, richFM_keep (b := wa (rs i) 24#u64) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega), ← w1vMem hal24]
     show sxF (bL.mem (w1vS kb ib nc r now mt sl uw) (wa (rs i) 24#u64)) = _
     rw [e24, newSlotW_24]; exact sx_flag
 
@@ -562,16 +566,18 @@ theorem rs_sp {i : Nat} (hi : (58 + nc ≤ i ∧ i < 60 + nc) ∨ i = 62 + nc �
     rw [wadd_val (by rw [rs_val hi8]; simp; omega), rs_val hi8]; simp
   have v24 : (wa (rs i) 24#u64).val = RRb + 32 * i + 24 := by
     rw [wadd_val (by rw [rs_val hi8]; simp; omega), rs_val hi8]; simp
+  have hal16 : Aligned (wa (rs i) 16#u64) := by show (wa (rs i) 16#u64).val % 8 = 0; rw [v16]; omega
+  have hal24 : Aligned (wa (rs i) 24#u64) := by show (wa (rs i) 24#u64).val % 8 = 0; rw [v24]; omega
   unfold NxA
   rcases hi with h | h | h
-  · rw [richMem, richMem, richFM_vc (b := wa (rs i) 16#u64) (d := 32 * (i - (58 + nc)) + 16) (by omega) (by omega),
+  · rw [richMem hal16, richMem hal24, richFM_vc (b := wa (rs i) 16#u64) (d := 32 * (i - (58 + nc)) + 16) (by omega) (by omega),
       richFM_vc (b := wa (rs i) 24#u64) (d := 32 * (i - (58 + nc)) + 24) (by omega) (by omega),
       vcSlotW_16, vcSlotW_24]
     exact ⟨rfl, sx_flag⟩
-  · rw [richMem, richMem, richFM_ts (b := wa (rs i) 16#u64) (d := 16) (by omega) (by omega),
+  · rw [richMem hal16, richMem hal24, richFM_ts (b := wa (rs i) 16#u64) (d := 16) (by omega) (by omega),
       richFM_ts (b := wa (rs i) 24#u64) (d := 24) (by omega) (by omega), tsSlotW_16, tsSlotW_24]
     exact ⟨rfl, sx_flag⟩
-  · rw [richMem, richMem, richFM_dv (b := wa (rs i) 16#u64) (d := 16) (by omega) (by omega),
+  · rw [richMem hal16, richMem hal24, richFM_dv (b := wa (rs i) 16#u64) (d := 16) (by omega) (by omega),
       richFM_dv (b := wa (rs i) 24#u64) (d := 24) (by omega) (by omega), devSlotW_16, devSlotW_24]
     exact ⟨rfl, sx_flag⟩
 
@@ -752,7 +758,7 @@ theorem rich_nullLk (P : BootLay1 kb ib nc) : NullLk bst OSR SR := by
       intro K hK
       have hb : (wa (slotIdx (bwv TVn) i) K).val = TVn + (32 * i.val + K.val) := by
         rw [wadd_val (by rw [hv]; omega), hv]; omega
-      rw [richMem, richFM_tv (b := wa (slotIdx (bwv TVn) i) K) (o := 32 * i.val + K.val) hnc (by omega) (by omega)]
+      rw [richMem (by show (wa (slotIdx (bwv TVn) i) K).val % 8 = 0; rw [hb]; omega), richFM_tv (b := wa (slotIdx (bwv TVn) i) K) (o := 32 * i.val + K.val) hnc (by omega) (by omega)]
       unfold tvW; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
     exact ⟨hw 16#u64 (Or.inl (by simp)), nxA_zero _ _ (hw 24#u64 (Or.inr (by simp)))⟩
 

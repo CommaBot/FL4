@@ -170,7 +170,7 @@ theorem rich_highLink (hnc : nc ≤ 128) : ∀ p ∈ ({bwv HWn} : Set U64),
   have hh := vHW
   have v : (wa (bwv HWn) 4088#u64).val = HWn + 4088 := by
     rw [wa_lit (y := 4088#u64) (n := 4088) rfl (by omega), hh]
-  rw [richMem, richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega),
+  rw [richMem (by show (wa (bwv HWn) 4088#u64).val % 8 = 0; rw [v]), richFM_keep (by omega) (by omega) (by omega) (by omega) (by omega) (by omega),
     w1vFM_out (by omega), w1vM_wl v, waHW]
   rw [← (tabDesc_of (Or.inr rfl)).tab]
   unfold dTabA dAddrA
