@@ -8,6 +8,8 @@ P1 (aarch64, Wave 32 slot 4, heap growth step 3): **Retype keeps the `VcTy` word
 proved here from `HeapOK` (disjoint objects), `SlotPlaced` (a slot lies in one object: a TCB's slot words are below offset 224), `NodePlaced` (a node is off every TCB),
 `HeapKsOff` (a TCB is off the state block) and the source's `valid` (a TCB is off the free part of the source region).
 
+`untyped.decode.keepVcpuWords` is the same for the VCPU object words (`VcW Vc`, a `VcTy` + `VcOK` + `VcH` instance).
+
 Premises: `SlotPlaced H OS`, `HeapKsOff H (ksb s)` (the S1a case facts, ruled gen 132) and **`hres`** — under a RAM reset of a childless source, each `t ∈ T0` lies off the
 source's region (not a chain field; the caller derives it from `S1aRetypeWordOwner`-style held caps, or restricts `T0` to the TCBs outside the region). New file only.
 -/
@@ -136,5 +138,68 @@ theorem untyped.decode.keepTcbWords (hA : P0.ArchTotal ar) {U Ac : Set U64}
     omega
   · rintro ⟨x, s', a'⟩ keep t ht
     exact ⟨keep _ ⟨t, ht, Or.inl rfl⟩, keep _ ⟨t, ht, Or.inr rfl⟩⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **Retype keeps every word of the VCPU objects of `Vc`** (the other words `VcTy` reads): an instance of `keepWords` with `X = VcW Vc`.
+Premises: the start's `VcTy` (its `w` gives alignment and membership in `Ω`, its `ks` the state-block clause), `VcOK` (`os`: no VCPU word in an `OS` slot),
+`VcH` (each VCPU a 4 KiB `other` object) and `hres` (under a RAM reset of a childless source every VCPU of `Vc` lies off the source's region). -/
+theorem untyped.decode.keepVcpuWords (hA : P0.ArchTotal ar) {U Ac Vc Ub : Set U64}
+    {s : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot p sb fi : U64} {dev : Bool}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Untyped p sb fi dev) extra)
+    (P : SysPlace st H Cs H.frame Rp Nt OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (cap : obj.Slot.cap st slot s = ok (.Untyped p sb fi dev)) (mask : A64FrameMasks st s)
+    (hvty : VcTy st H.tcbs Cs H.omega H H.frame H.scs H.scBits Vc Ub s)
+    (hvc : VcOK H.tcbs H.scs H.scBits OS Vc Ub) (hvh : VcH H Vc)
+    (hres : dev = false → cdt.ensure_no_children st s slot = ok (.Ok ()) →
+      ∀ v ∈ Vc, v.val + 4096 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ v.val)
+    (a : A) (lbl len buf : U64) :
+    untyped.decode st ar s a lbl len slot (.Untyped p sb fi dev) buf extra ⦃ r s' _ =>
+      ∀ v ∈ Vc, ∀ o : U64, o.val < 4096 → o.val % 8 = 0 → L.mem s' (wa v o) = L.mem s (wa v o) ⦄ := by
+  have R := UtDecP.of_live D B.sys P cap B.ln B.vr B.ly
+  obtain ⟨_, hb⟩ := R.blk
+  obtain ⟨_, _, q⟩ := hb.1
+  have source : capA st s slot = .Untyped p sb fi dev := okinj ((capA_eq s slot).symm.trans cap)
+  have vfit : ∀ v ∈ Vc, v.val + 4096 ≤ 2 ^ 64 := fun v hv => by
+    have := P.heap.fits v _ (hvh v hv)
+    simpa [HKind.bits] using this
+  have vval : ∀ v ∈ Vc, ∀ o : U64, o.val < 4096 → (wa v o).val = v.val + o.val := fun v hv o ho =>
+    wadd_val (by have := vfit v hv; omega)
+  refine WP.spec_mono (untyped.decode.keepWords hA D P B cap mask (X := {b | VcW Vc b}) ?_ ?_ ?_ ?_ ?_ ?_ ?_ a lbl len buf) ?_
+  · intro b hb
+    exact (hvty.w hb).1
+  · intro x hx o ho hin
+    have value := wv (R.os.fit x hx) ho
+    exact hvc.os _ hin ⟨x, hx, by rw [value]; omega, by rw [value]; omega⟩
+  · intro t k b ht hk hb eq
+    obtain ⟨v, hv, o, ho, h8, rfl⟩ := hb
+    have ne : t ≠ v := fun e => by
+      have := hvh v hv
+      rw [← e, ht] at this
+      cases this
+    have d := P.heap.disj t .tcb v (.other 12) ht (hvh v hv) ne
+    simp only [HKind.bits] at d
+    have v1 : (wa t k).val = t.val + k.val := field_val (q.tcbs t ht) (by omega)
+    have vv := vval v hv o ho
+    have ev := congrArg UScalar.val eq
+    omega
+  · intro s1 c o b hks hc ho hb eq
+    rw [nodeAt_of_ksb hks] at eq
+    exact out_ne_node (q.omega b (hvty.w hb).2.1) hc (q.nodes c hc) ho (congrArg UScalar.val eq)
+  · intro b hb o ho eq
+    exact hvty.ks b hb o ho eq
+  · intro ram b hb touch
+    obtain ⟨v, hv, o, ho, h8, rfl⟩ := hb
+    obtain ⟨⟨_, _, valid, _, _⟩, _, _⟩ := R.stz
+    have off := valid slot P.src p sb fi (ram ▸ source) v (.other 12) (hvh v hv)
+    simp only [HKind.bits] at off
+    have vv := vval v hv o ho
+    omega
+  · intro ram childless b hb touch
+    obtain ⟨v, hv, o, ho, h8, rfl⟩ := hb
+    have off := hres ram childless v hv
+    have vv := vval v hv o ho
+    omega
+  · rintro ⟨x, s', a'⟩ keep v hv o ho h8
+    exact keep _ ⟨v, hv, o, ho, h8, rfl⟩
 
 end Fl4ProofsA64.P1.W7.R.ST
