@@ -25,7 +25,7 @@ interrupt, user-exception, VM-fault, VCPU-fault, vGIC-maintenance, vPPI-event, V
 S1aActEntRun, S1aActVppiW31), the exhausted-budget syscall entry (S1aActExh), the `TRAP_SYSCALLS` syscall entries (S1aActTrapExit), the insufficient-budget interrupt and fault entries (S1aActIntrExh, S1aActNsExh, S1aActIdleExh) and the
 `ReplyRecv` / `NBSendRecv` / `NBSendWait` entries with an Endpoint-send or a Reply-cap first phase (S1aActReplyEpD, Slot 2):
 
-* **`S1aStepAny … extra slot s s'`**: `s'` is reached from `s` by one entry — a covered syscall (`S1aEntryOK`), an exhausted-budget syscall, a `TRAP_SYSCALLS` syscall (either budget), one of the eight non-syscall entries (also with an insufficient budget, below), or
+* **`S1aStepAny … extra slot s s'`**: `s'` is reached from `s` by one entry — a covered syscall (`S1aEntryOK`), an exhausted-budget syscall, a `TRAP_SYSCALLS` syscall (either budget), one of the eight non-syscall entries (`intr`, `userExc`, `vmFault`, `vcpuFault`, `vgicMaint`, `vppiEvent`, `vcpuRunExit`, `vcpuRunVppi`; six of them also with an insufficient budget, below), or
   one of the two reply-receive entries — with that entry's per-run premise (the fault entries' premise is the interrupt entry's plus
   `stA cur ≠ TS_RUNNING_VM`: `CanBlock` and `stA cur ≠ TS_INACTIVE` after `update_timestamp` come from `CurRun`).
   `userExc` / `vmFault` / `vcpuFault` / `vgicMaint` require `stA cur ≠ TS_RUNNING_VM`, so they do not cover events taken while the current thread is in an
@@ -41,7 +41,7 @@ S1aActEntRun, S1aActVppiW31), the exhausted-budget syscall entry (S1aActExh), th
   `fastpath.reply_caps` at the state after the budget check, not done) and [P] `StoreTotal`, `StoreExt`.
   **Limit**: `StoreExt bst` is false for the witness store `bst` (`not_storeExt_bst`: its memory is a function on all addresses, so two states that differ only at unaligned addresses
   satisfy `StoreExt`'s premise without being equal). The `hX` premise of `sysFast` is therefore unsatisfiable on `bst`: no run from `S2` contains a `fast = true` step and
-  `s2_run_exit` says nothing about that constructor. It has content only for stores satisfying `StoreExt`, of which the tree has no known instance.
+  `s2_run_exit` says nothing about that constructor. It has content only for stores satisfying `StoreExt`, of which the AArch64 tree has no known instance.
   `sysTrap` / `sysTrapExh` (S1aActTrapExit, Wave 32 slot 1): a syscall with `TRAP_SYSCALLS` set takes `unknown_syscall_fault` whatever the number, with a sufficient / an
   insufficient budget; the flag word is `≠ 0` there, so at `S2` (flags `= 0`) they have no witness [V?]. With `sys` and `sysExhausted`, the flag condition and `BudgetSuff` of a
   syscall entry are case splits, not premises; what is left of each run's premise is the arm condition, `SysPlace` and [J] `RunVcpuInv` after `update_timestamp`, and the way the
@@ -92,7 +92,7 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {Cs OS Vc Uq U Pt Pp Tb Hr Te Kt : Set U64} {Lv Re bits KLv : U64 → Nat} {n : U64} {ia ie : Nat}
   {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
-/-- **One entry: a covered syscall, an exhausted-budget syscall, one of the eight non-syscall entries or a reply-receive entry** (module docstring; `[S]` in one disjunct of `vppiEvent`'s `hpre`). -/
+/-- **One entry: a covered syscall, an exhausted-budget syscall, one of the eight non-syscall entries (six also with an insufficient budget) or a reply-receive entry** (module docstring; `[S]` in one disjunct of `vppiEvent`'s `hpre`). -/
 inductive S1aStepAny {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine.Arch A) (H : Heap)
     (Cs OS Vc Uq Pt Pp Tb Hr Te Kt U : Set U64) (Lv Re bits KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop)
     (Ty : S → Prop) (extra : Aeneas.Std.Array obj.Slot 3#usize) (slot : U64) : S → S → Prop
