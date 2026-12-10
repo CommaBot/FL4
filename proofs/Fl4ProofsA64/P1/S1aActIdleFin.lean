@@ -1,4 +1,5 @@
 import Fl4ProofsA64.P1.S1aActIdleBud
+import Fl4ProofsA64.P1.S1aActIdleNoVm
 import Fl4ProofsA64.P1.QueueYield
 import Fl4ProofsA64.P1.QueueKeeps
 
@@ -6,7 +7,8 @@ import Fl4ProofsA64.P1.QueueKeeps
 P1 (aarch64, Wave 33 slot 2): **`IdleInv` through the tail of `syscall::finish`** (`activate_thread`, `vcpu::check`).
 
 * **`IdleInv.ofYW`**: a footprint inside `YW` (an `Ω` word, a thread's register word or its `YIELD_TO` word) keeps `IdleInv`.
-* **`sched.activate_thread.idleInv`**: `complete_yield_to` (`YW`), then for a `TS_RESTART` thread the `NEXT_IP` register and `set_thread_state … TS_RUNNING`
+* **`NoVm.ofYW`**: a `YW` footprint keeps `NoVm`.
+* **`sched.activate_thread.idleInv`** (`IdleInv ∧ NoVm`): `complete_yield_to` (`YW`), then for a `TS_RESTART` thread the `NEXT_IP` register and `set_thread_state … TS_RUNNING`
   (a restarting thread is runnable, hence not the idle thread).
 
 Named premises: none. New file only.
@@ -46,10 +48,20 @@ theorem IdleInv.ofYW {s s' : S} (h : SchedQueuesInv st T Cs Ω H s Q R) (hI : Id
     (field_aligned hiT (K := 3592#u64) (by simp) (by simp)) (hf 3592#u64 (by simp) (by simp) (by simp) (by simp))
     (field_aligned hiT (K := 3464#u64) (by simp) (by simp)) (hf 3464#u64 (by simp) (by simp) (by simp) (by simp))
 
-/-- **`activate_thread` keeps `IdleInv`.** -/
+/-- **A `YW` footprint keeps `NoVm`** (no `YW` word is a `STATE` word). -/
+theorem NoVm.ofYW {s s' : S} (h : SchedQueuesInv st T Cs Ω H s Q R) (hv : NoVm st T s)
+    (w : WritesIn st s s' (YW T Ω)) : NoVm st T s' := by
+  have hT := h.tcbs
+  refine NoVm.ofWrites hT w (fun y hy hb => ?_) hv
+  rcases hb with hm | ⟨z, hz, K, hK, hK8, e⟩
+  · exact out_ne_field (h.omega _ hm) hy (hT y hy) (K := 3328#u64) (by simp) (by rw [stA_eq])
+  · exact tcb_word_ne (hT y hy) (hT z hz) (K1 := 3328#u64) (K2 := K) (by simp) (by omega) (fun _ => by omega)
+      (by rw [stA_eq] at e; exact e)
+
+/-- **`activate_thread` keeps `IdleInv` and `NoVm`** (a restarting thread is made `TS_RUNNING`). -/
 theorem sched.activate_thread.idleInv (hA : P0.ArchTotal ar) (s : S) (a : A)
-    (hb : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hI : IdleInv st s) :
-    sched.activate_thread st ar s a ⦃ r => IdleInv st r.1 ⦄ := by
+    (hb : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hI : IdleInv st s) (hv : NoVm st T s) :
+    sched.activate_thread st ar s a ⦃ r => IdleInv st r.1 ∧ NoVm st T r.1 ⦄ := by
   have h0 := hb.1.choose_spec.choose_spec
   have hT := h0.tcbs
   have hcT : L.curW s ∈ T := h0.curT
@@ -59,19 +71,19 @@ theorem sched.activate_thread.idleInv (hA : P0.ArchTotal ar) (s : S) (a : A)
   subst ect'
   step with obj.Tcb.yield_to.spec as ⟨i, ei⟩
   refine WP.spec_bind (Pₘ := fun r : S × A => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac r.1 ∧ IdleInv st r.1 ∧
-      L.curW r.1 = L.curW s) ?_ ?_
+      NoVm st T r.1 ∧ L.curW r.1 = L.curW s) ?_ ?_
   · split
     · refine WP.spec_mono (WP.spec_and (schedcontext.complete_yield_to.blk hA s a _ hb (fun _ => hcT))
         (schedcontext.complete_yield_to.yw hA s a _ hb (fun _ => hcT))) ?_
       rintro ⟨s1, a1⟩ ⟨⟨h1, -, n1⟩, w1⟩
-      exact ⟨h1, IdleInv.ofYW h0 hI w1, n1.2.2⟩
-    · exact (WP.spec_ok _).2 ⟨hb, hI, rfl⟩
-  rintro ⟨s1, a1⟩ ⟨h1, hI1, hc1⟩
+      exact ⟨h1, IdleInv.ofYW h0 hI w1, NoVm.ofYW h0 hv w1, n1.2.2⟩
+    · exact (WP.spec_ok _).2 ⟨hb, hI, hv, rfl⟩
+  rintro ⟨s1, a1⟩ ⟨h1, hI1, hv1, hc1⟩
   try simp only [WP.uncurry'_pair]
   have q1 := h1.1.choose_spec.choose_spec
   step with obj.Tcb.state.spec as ⟨v, ev⟩
   split
-  · rename_i hv
+  · rename_i hv'
     step with obj.Tcb.reg.spec as ⟨pc, _⟩
     refine WP.spec_bind (obj.Tcb.set_reg.wrK s1 _ layout.reg.NEXT_IP pc (hT _ hcT)
       (by simp [layout.reg.NEXT_IP])) ?_
@@ -83,18 +95,23 @@ theorem sched.activate_thread.idleInv (hA : P0.ArchTotal ar) (s : S) (a : A)
     obtain ⟨h2, -, -⟩ := regW_all (K := K) (v := pc) h1 hcT (by omega) hK' (by omega)
     have hI2 : IdleInv st (L.wr s1 (core.num.U64.wrapping_add (L.curW s) K) pc) :=
       IdleInv.wrField hT (q1.nodes _ q1.cur) q1.idleT hcT hI1 (by omega) (by omega) (by omega) (by omega) (by omega)
+    have hv2 : NoVm st T (L.wr s1 (core.num.U64.wrapping_add (L.curW s) K) pc) :=
+      NoVm.ofWrites hT (writesIn_wr (field_aligned (hT _ hcT) (by omega) (by omega)))
+        (fun y hy e => tcb_word_ne (hT y hy) (hT _ hcT) (K1 := 3328#u64) (K2 := K) (by simp) (by omega)
+          (fun _ => by omega) (by rw [stA_eq] at e; exact e)) hv1
     have st2 : L.mem (L.wr s1 (core.num.U64.wrapping_add (L.curW s) K) pc) (stA (L.curW s)) = sched.TS_RESTART := by
       rw [stA_eq, L.mem_wr_ne (field_aligned (hT _ hcT) (by omega) (by omega))
         (field_aligned (hT _ hcT) (by simp) (by simp))
         (fun e => field_ne (hT _ hcT) (hT _ hcT) (by omega) (by simp) (fun _ => by simp; omega)
           (UScalar.eq_of_val_eq e)), ← stA_eq, ← ev]
-      exact hv
+      exact hv'
     obtain ⟨⟨Q2, R2, q2⟩, -⟩ := h2
     have hne : L.idleW (L.wr s1 (core.num.U64.wrapping_add (L.curW s) K) pc) ≠ L.curW s := fun e =>
       hI2.1.1 (by rw [e, st2]; exact Or.inr (Or.inl rfl))
-    refine WP.spec_bind (sched.set_thread_state.idleInv _ _ sched.TS_RUNNING q2 hcT hI2 hne) fun s3 h3 => ?_
+    refine WP.spec_bind (WP.spec_and (sched.set_thread_state.idleInv _ _ sched.TS_RUNNING q2 hcT hI2 hne)
+      (sched.set_thread_state.noVm _ _ sched.TS_RUNNING q2 hcT (by unfold sched.TS_RUNNING sched.TS_RUNNING_VM; decide) hv2)) fun s3 h3 => ?_
     simp only [WP.spec_ok, WP.uncurry'_pair]; exact h3
-  · exact (WP.spec_ok _).2 hI1
+  · exact (WP.spec_ok _).2 ⟨hI1, hv1⟩
 
 end
 end Fl4ProofsA64.P1
