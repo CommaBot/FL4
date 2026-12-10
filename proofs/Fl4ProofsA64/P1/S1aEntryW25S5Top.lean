@@ -1,5 +1,5 @@
 /-
-P1 (aarch64, A64-P1 Wave-25 slot 5, part 4): **the `Send` / `NBSend` entry premise with the per-run facts discharged on three arms**.
+P1 (aarch64, A64-P1 Wave-25 slot 5, part 4): **the `Send` / `NBSend` entry premise with the per-run facts discharged on five arms**.
 
 * **`SnRunR2`**: `SnRun` is not needed on the Notification signal arm (`NtfnArm`, W24), the CNode `Copy` / `Mint` arm (`CnCpArm`, S1aEntryW25S5Cn), the `SetTLSBase` / `SetFlags` arms
   (`TlsArm`, `FlagsArm`) or the `Domain` cap arm (`DomainArm`, S1aEntryW25S5Df); every other arm takes the last disjunct. **`SnRunR.toR2`**: `SnRunR → SnRunR2`.
@@ -21,7 +21,7 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
 
 variable (st ar) in
-/-- **`SnRun` outside the Notification signal, CNode `Copy` / `Mint` and `SetTLSBase` arms**. -/
+/-- **`SnRun` outside the Notification signal, CNode `Copy` / `Mint`, `SetTLSBase`, `SetFlags` (`FlagsArm`, S1aEntryW25S5Df) and `Domain` cap (`DomainArm`, no label condition) arms**. -/
 def SnRunR2 (H : Heap) (Cs OS Ac : Set U64) (extra : Aeneas.Std.Array obj.Slot 3#usize) (slot : U64) (blk : Bool)
     (s : S) (a : A) (cptr : U64) : Prop :=
   NtfnArm st s cptr ∨ CnCpArm st s cptr ∨ TlsArm st s cptr ∨ FlagsArm st s cptr ∨ DomainArm st s cptr ∨ SnRun st ar H Cs OS Ac extra slot blk s a cptr

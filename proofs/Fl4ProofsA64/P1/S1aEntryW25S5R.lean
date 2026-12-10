@@ -1,6 +1,6 @@
 /-
 P1 (aarch64, A64-P1 Wave-25 slot 5, part 5): **the `Send` / `NBSend` entries `.entR2`** — `.entR` (S1aEntryR) with the per-run premise `SnPreR2` (S1aEntryW25S5Top) in place of `SnPreR`.
-Only the families that gain: `sendC` (CNode `Copy` / `Mint`), `sendC3` (also `Move` / `Mutate` / `Rotate`, which take the `SnRun` disjunct), `sendG2` (`SetTLSBase`; `Flags`, `Domain`, … take `SnRun`).
+Only the families that gain: `sendC` (CNode `Copy` / `Mint`), `sendC3` (also `Move` / `Mutate` / `Rotate`, which take the `SnRun` disjunct), `sendG2` (`SetTLSBase`, `SetFlags` and the `Domain` cap arm; the other arms of the gate take `SnRun`).
 Each `.entR2` is `.entN` after `SnPreR2.toG`; `SnPreR.toR2` shows its premise is strictly weaker than the `.entR` one. The `SysCall` shape keeps `.entR`.
 All other premises are those of `.entR`. Named premises: [P] `P0.ArchTotal`. No new [S]/[J]/[W]. New file only.
 -/
