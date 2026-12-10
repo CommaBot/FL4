@@ -89,14 +89,16 @@ namespace ST
 variable {OS : Set U64}
 
 set_option maxHeartbeats 2000000 in
-/-- **The exposed deletion of a slot holding `Null` or an endpoint** (module docstring). -/
-theorem cdt.delete.ep8 {A : Type _} {ar : machine.Arch A} (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS) (s : S)
+/-- **The exposed deletion of a slot holding `Null` or an endpoint**, with every placed VSpace word kept (`ep8` is the
+projection without it). -/
+theorem cdt.delete.ep8G {A : Type _} {ar : machine.Arch A} (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS) (s : S)
     (a : A) {x : U64} (hx : x ∈ OS) (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s)
     (hT : SlotTy st T Ω Sg H Rp Nt OS s) (hm : MdbS st OS s) (hcap : NullOrEp H (capA st s x)) :
     cdt.delete st ar s a x true ⦃ r =>
       BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac r.2.1 ∧ CaiFr st T Scs 0#u64 s r.2.1 ∧
       (L.actionW r.2.1 = L.actionW s ∨ L.actionW r.2.1 = 1#u64) ∧
-      (∀ z ∈ OS, z ≠ x → capA st r.2.1 z = capA st s z) ⦄ := by
+      (∀ z ∈ OS, z ≠ x → capA st r.2.1 z = capA st s z) ∧
+      (∀ (Vc Ub Pt : Set U64) (kb : U64), VrOK Ω Sg Scs Z OS Vc Ub kb Pt → VsKeep st kb Pt s r.2.1) ⦄ := by
   have hTp := h.1.choose_spec.choose_spec.tcbs
   obtain ⟨Q, R, q⟩ := h.1
   unfold cdt.delete
@@ -105,19 +107,26 @@ theorem cdt.delete.ep8 {A : Type _} {ar : machine.Arch A} (hO : OSOK T Ω Sg OS)
   rintro ⟨r, s1, a1⟩ ⟨h1, f1, F1, ha1, hcl⟩
   have k1 : OSKeep st OS s s1 :=
     OSKeep.of_kw7 hO q h.2.2.2.2.sub hA (fun _ he => he) (WritesIn.mono f1 fun _ hb => K8.KW.to7 hb)
+  have v1 : ∀ (Vc Ub Pt : Set U64) (kb : U64), VrOK Ω Sg Scs Z OS Vc Ub kb Pt → VsKeep st kb Pt s s1 :=
+    fun _ _ _ _ hR => vsk_fwo h.1.choose_spec.choose_spec hR
+      (WritesIn.mono f1 fun _ hb => Or.inl (FW.of8 rfl (Or.inl hb)))
   simp only [uncurry_apply_pair, WP.uncurry'_pair] at hcl ⊢
   cases r with
   | Ok v =>
     have hv := hcl v rfl
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, hv]
-    refine WP.spec_bind (WP.spec_and (cdt.empty_slot.cw (ar := ar) hO (hT.keep k1) hx)
+    refine WP.spec_bind (WP.spec_and (WP.spec_and (cdt.empty_slot.cw (ar := ar) hO (hT.keep k1) hx)
       (cdt.empty_slot.caps (ar := ar) hO (hm.keep k1) hx (Pw := fun _ => False) (fun _ h => h.elim)
-        fun s2 a2 _ => by unfold objects.post_cap_deletion; exact (WP.spec_ok _).2 (WritesIn.refl _ _))) ?_
-    rintro ⟨s2, a2⟩ ⟨w2, c2, -⟩
+        fun s2 a2 _ => by unfold objects.post_cap_deletion; exact (WP.spec_ok _).2 (WritesIn.refl _ _)))
+      (cdt.empty_slot.os (ar := ar) (P := fun _ => False) hO (hT.keep k1) hx fun s2 a2 _ => by
+        rw [pcd_null]; exact (WP.spec_ok _).2 (WritesIn.refl _ _))) ?_
+    rintro ⟨s2, a2⟩ ⟨⟨w2, c2, -⟩, wo2⟩
     obtain ⟨-, -, -, -, ea2, -, -, -⟩ := W7.blk_of_capw h1 w2 (fun b hb => hb)
     simp only [uncurry_apply_pair, WP.uncurry'_pair, WP.spec_ok]
     exact ⟨(W7.blk_of_capw h1 w2 (fun b hb => hb)).1, F1.trans hTp (CaiFr.of_capw7 h1 w2 (fun b hb => hb)),
-      by rw [ea2]; exact ha1, fun z hz hzx => (c2 z hz hzx).trans (k1.capA hz)⟩
+      by rw [ea2]; exact ha1, fun z hz hzx => (c2 z hz hzx).trans (k1.capA hz),
+      fun _ _ _ _ hR => (v1 _ _ _ _ hR).trans (VsKeep.of_w hR.al wo2 fun _ hb' h' =>
+        h'.elim (vsr_not_cw h.1.choose_spec.choose_spec hR hb') False.elim)⟩
   | Err e =>
     simp only [core.result.Result.Insts.CoreOpsTry.branch,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
@@ -125,7 +134,18 @@ theorem cdt.delete.ep8 {A : Type _} {ar : machine.Arch A} (hO : OSOK T Ω Sg OS)
     refine WP.spec_bind (Pₘ := fun _ => True)
       (WP.spec_bind (Pₘ := fun _ => True) ((WP.spec_ok _).2 trivial) fun _ _ => (WP.spec_ok _).2 trivial) ?_
     intro _ _
-    exact (WP.spec_ok _).2 ⟨h1, F1, ha1, fun z hz _ => k1.capA hz⟩
+    exact (WP.spec_ok _).2 ⟨h1, F1, ha1, fun z hz _ => k1.capA hz, v1⟩
+
+set_option maxHeartbeats 2000000 in
+/-- **The exposed deletion of a slot holding `Null` or an endpoint** (module docstring). -/
+theorem cdt.delete.ep8 {A : Type _} {ar : machine.Arch A} (hO : OSOK T Ω Sg OS) (hA : ScApart Scs Z OS) (s : S)
+    (a : A) {x : U64} (hx : x ∈ OS) (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s)
+    (hT : SlotTy st T Ω Sg H Rp Nt OS s) (hm : MdbS st OS s) (hcap : NullOrEp H (capA st s x)) :
+    cdt.delete st ar s a x true ⦃ r =>
+      BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac r.2.1 ∧ CaiFr st T Scs 0#u64 s r.2.1 ∧
+      (L.actionW r.2.1 = L.actionW s ∨ L.actionW r.2.1 = 1#u64) ∧
+      (∀ z ∈ OS, z ≠ x → capA st r.2.1 z = capA st s z) ⦄ :=
+  WP.spec_mono (cdt.delete.ep8G hO hA s a hx h hT hm hcap) fun _ d => ⟨d.1, d.2.1, d.2.2.1, d.2.2.2.1⟩
 
 variable {Vc Ub Pt : Set U64} {ia ie : Nat}
 variable {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
