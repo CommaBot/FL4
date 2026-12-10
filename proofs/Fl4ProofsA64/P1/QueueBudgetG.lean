@@ -42,13 +42,14 @@ checks run (`append` of the current thread, `postpone` of its SC, `reschedule_re
 structure BudPrimG (st : machine.Store S) [L : LawfulStore st] (T Cs Ω : Set U64) (H : Heap)
     (Sg Rp Scs Nt : Set U64) (Z : U64 → Nat) (Ac : Set U64) (G : S → Prop) : Prop where
   app : ∀ (s : S) (Q : U64 → U64 → List U64) (R : U64 → List U64), SchedQueuesInv st T Cs Ω H s Q R →
-    CurOK st T s → G s → sched.append st s (L.curW s) ⦃ s' => G s' ⦄
+    SgOK st Ω Sg s → CurOK st T s → G s → sched.append st s (L.curW s) ⦃ s' => G s' ⦄
   post : ∀ (s : S) (Q : U64 → U64 → List U64) (R : U64 → List U64), SchedQueuesInv st T Cs Ω H s Q R →
     XInv st T Cs Ω Sg Rp Scs Nt Z s → SgOK st Ω Sg s → CurOK st T s → G s →
     sched.postpone st s (L.cscW s) ⦃ s' => G s' ⦄
   resched : ∀ (s : S) (Q : U64 → U64 → List U64) (R : U64 → List U64), SchedQueuesInv st T Cs Ω H s Q R →
     BoundInv st T Ac s → SgOK st Ω Sg s → G s → sched.reschedule_required st s ⦃ s' => G s' ⦄
-  node : ∀ s1 s2 : S, L.cpu s1 ∈ Cs → G s1 → WritesIn st s1 s2 (BudNW st Scs Z s1) → G s2
+  node : ∀ (s1 s2 : S) (Q : U64 → U64 → List U64) (R : U64 → List U64), SchedQueuesInv st T Cs Ω H s1 Q R →
+    XInv st T Cs Ω Sg Rp Scs Nt Z s1 → G s1 → WritesIn st s1 s2 (BudNW st Scs Z s1) → G s2
 
 /-- `postpone` of the current SC's thread: a `KW` footprint. -/
 theorem end_suff.post_kw (s : S) (Q : U64 → U64 → List U64) (R : U64 → List U64)
@@ -91,11 +92,12 @@ theorem end_suff.foot (hA : P0.ArchTotal ar) (s : S) (a : A) (Q : U64 → U64 �
 theorem BudPrimG.ofFoot {Ac : Set U64} {G : S → Prop}
     (hGF : ∀ s1 s2 : S, G s1 → Foot st T Cs Sg Scs Z (EH H) s1 s2 → G s2) :
     BudPrimG st T Cs Ω H Sg Rp Scs Nt Z Ac G where
-  app s Q R h _ g := WP.spec_mono (sched.append.kw s _ h h.curT) fun _ f => hGF _ _ g f
+  app s Q R h _ _ g := WP.spec_mono (sched.append.kw s _ h h.curT) fun _ f => hGF _ _ g f
   post s Q R h hX hSg hc g := WP.spec_mono (end_suff.post_kw s Q R h hX hSg hc) fun _ f => hGF _ _ g f
   resched s Q R h _ _ g := WP.spec_mono (sched.reschedule_required.kw (Sg := Sg) (Scs := Scs) (Z := Z) (Es := EH H) s h)
     fun _ f => hGF _ _ g f
-  node s1 s2 hc g w := hGF _ _ g (Foot.of w fun b hb => by
+  node s1 s2 Q R h _ g w := hGF _ _ g (Foot.of w fun b hb => by
+    have hc := h.cur
     rcases hb with (⟨c, hc', hin⟩ | e) | e
     · exact kw_sc hc' hin
     · rw [e]; exact kw_node hc (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED])
@@ -117,7 +119,7 @@ theorem end_suffGP (hA : P0.ArchTotal ar) (s : S) (a : A) (Q : U64 → U64 → L
   have P : (do let s1 ← sched.postpone st s (L.cscW s); ok (s1, a)) ⦃ s' _ => G s' ⦄ :=
     WP.spec_bind (PG.post s Q R h hX hSg hc hG) fun s1 f1 => by simp only [WP.spec_ok, WP.uncurry'_pair]; exact f1
   have Ap : (do let s1 ← sched.append st s (L.curW s); ok (s1, a)) ⦃ s' _ => G s' ⦄ :=
-    WP.spec_bind (PG.app s Q R h hc hG) fun s1 f1 => by simp only [WP.spec_ok, WP.uncurry'_pair]; exact f1
+    WP.spec_bind (PG.app s Q R h hSg hc hG) fun s1 f1 => by simp only [WP.spec_ok, WP.uncurry'_pair]; exact f1
   have F : (do
       let b ← sporadic.ready st s (L.cscW s)
       if b = true then do
@@ -270,7 +272,7 @@ theorem sched.charge_budget.allGP (hA : P0.ArchTotal ar) (s : S) (a : A) (used :
     · exact Or.inl ⟨_, hcS, hh.inSC⟩
     · exact Or.inl ⟨_, hcS, by rw [hv]; simp, by rw [hv]; simp [layout.sc.CONSUMED]; omega⟩
     · exact Or.inr (by rw [nodeAt_of_ksb w2.1, w2.2.1])
-  have G3 : G s3 := PG.node _ _ h.cur hG (W3.mono fun b hb => Or.inl hb)
+  have G3 : G s3 := PG.node _ _ Q R h hX hG (W3.mono fun b hb => Or.inl hb)
   have K3 : CurK st s s3 := CurK.of h.tcbs hcT0 (ec3.trans ec2) ((f3 _ hcT0).1.trans (f2 _ hcT0).1)
     (Or.inl (ea3.trans ea2))
   step with sched.cur_thread.spec as ⟨ct, ct_post⟩
@@ -297,7 +299,7 @@ theorem sched.charge_budget.allGP (hA : P0.ArchTotal ar) (s : S) (a : A) (used :
     simp only [WP.spec_ok, WP.uncurry'_pair]
     have g6 : G s6 := by
       rw [e6]
-      exact PG.node _ _ h5.cur g5 ((writesIn_wr (nodeAt_aligned (h5.nodes _ h5.cur) (by simp [layout.node.REPROGRAM])
+      exact PG.node _ _ Q5 R5 h5 (hX4.fr f5) g5 ((writesIn_wr (nodeAt_aligned (h5.nodes _ h5.cur) (by simp [layout.node.REPROGRAM])
         (by simp [layout.node.REPROGRAM]))).mono fun b hb => Or.inr hb)
     exact ⟨⟨⟨Q5, R5, h6⟩, hB6, (hX4.fr f5).fr f6, (hSg4.fr f5).fr f6, (hS4.fr f5).fr f6⟩, g6⟩
   · simp only [WP.spec_ok, WP.uncurry'_pair]
@@ -383,7 +385,7 @@ theorem syscall.mcs_preemption_point.allGP (hA : P0.ArchTotal ar) (s : S) (a : A
       subst cpu_post
       step with obj.node_set.spec as ⟨s2, e2⟩
       subst e2
-      exact ⟨consumed0_bxi h hB hX hSg hS, PG.node _ _ h.cur hG ((writesIn_wr (nodeAt_aligned (h.nodes _ h.cur)
+      exact ⟨consumed0_bxi h hB hX hSg hS, PG.node _ _ Q R h hX hG ((writesIn_wr (nodeAt_aligned (h.nodes _ h.cur)
         (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED]))).mono fun b hb => Or.inl (Or.inr hb))⟩
 
 /-- `end_suff` keeps `G`, a property `KW` steps keep. -/
