@@ -335,7 +335,7 @@ theorem syscall.fault_ip_set.osk {s : S} (v : U64) (D : CD Ub s) :
   obtain ⟨h2, -, -⟩ := regW_all (K := K) (v := v) hb1 hct (by omega) hKb (by omega)
   have d2 : DMD st H Cs 0#u64 s (L.wr s (wa (L.curW s) K) v) :=
     DMD.ofFld 0#u64 hb1 h0 D.ch.sym D.ch.sys.vr ((writesIn_wr (field_aligned (q.tcbs _ hct) (by omega) (by omega))).mono
-      fun b e => ⟨_, hct, K, by omega, by omega, by omega, by unfold LvO; omega, by omega, by omega, by omega, e⟩)
+      fun b e => ⟨_, hct, K, by omega, by omega, by omega, by unfold LvO; omega, by omega, by omega, by omega, e⟩) -- audit:anon-ok (FldW witness)
   have W0 : RpWV st H Cs OS Vc ia ie Ac s s := RpWV.start D.ch.sys D.ch.sym hb1
   exact (W0.1.dmdK I.del.heap I.del.os I.del.sca D.ch.hc0 I.del.vr D.ch.hks
     (fun k hk _ => by rw [h0] at hk; cases hk) d2 h2).2

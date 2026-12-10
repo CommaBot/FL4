@@ -28,15 +28,16 @@ local notation "CD" Ub:max s:max =>
 /-- **The per-run prefix premise from the flags word at `s`**: writing `FAULT_IP` leaves the flags word. -/
 theorem syscall.prefix.ofFlags {s : S} (D : CD Ub s) {P : S → Prop}
     (hf : (L.mem s (wa (L.curW s) 3456#u64) &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64)
-    (h : ∀ v : U64, obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP v ⦃ s1 => P s1 ⦄) :
+    (h : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 => P s1 ⦄ ⦄) :
     obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
       obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
         obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧ P s1 ⦄ ⦄ ⦄ := by
   have q := D.ch.blk.1.choose_spec.choose_spec
   have ht := q.tcbs _ q.curT
-  step with obj.Tcb.reg.spec as ⟨next⟩
+  refine WP.spec_mono h fun next hn => ?_
   refine WP.spec_mono (WP.spec_and (obj.Tcb.set_reg.wrK s _ layout.reg.FAULT_IP _ ht (by simp [layout.reg.FAULT_IP]))
-    (h _)) ?_
+    hn) ?_
   rintro s1 ⟨⟨K, hK, e⟩, hP⟩
   have hKb : K.val < 3328 := by
     have : layout.reg.FAULT_IP.val < 384 := by simp [layout.reg.FAULT_IP]
