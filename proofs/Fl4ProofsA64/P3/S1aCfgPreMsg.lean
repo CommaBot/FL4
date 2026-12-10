@@ -90,8 +90,9 @@ theorem cfg_mem_prefix {bud : U64} {y : BS} (hT : TcbAddr RT) {b : U64} (hb : Al
   exact bL.mem_wr_ne (regAl hT _ (by simp [layout.reg.FAULT_IP])) hb hne
 
 theorem cfg_reg_s4 {bud : U64} {y : BS} (hT : TcbAddr RT) {r v : U64} (hm : (r, v) ∈ cfgRl bud) :
-    bL.mem (cfgS4 bud y) (Endp.regA RT r) = v :=
-  usrReg_mem_in (st := bst) hT cfg_rl_lt cfg_rl_nodup _ hm
+    bL.mem (cfgS4 bud y) (Endp.regA RT r) = v := by
+  unfold cfgS4
+  exact usrReg_mem_in (st := bst) (c := RT) (rl := cfgRl bud) hT cfg_rl_lt cfg_rl_nodup (usrBuf bst y cfgBl) (p := (r, v)) hm
 
 /-- **A written register reads its value at `rcPre (cfgS4 bud y) RT`**. -/
 theorem cfg_regRd {bud : U64} {y : BS} (hT : TcbAddr RT) {r v : U64} (hm : (r, v) ∈ cfgRl bud) :

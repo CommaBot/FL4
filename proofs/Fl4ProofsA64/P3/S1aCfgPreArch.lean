@@ -44,8 +44,6 @@ theorem cfgArchOK (O : OpaqueWA) (a : WA) (s : BS) : CfgArchOK a s 20#u64 mx0 20
   · obtain ⟨v, ev, hv⟩ := specEx (Wit2.ar1_usToTicks a1 20#u64)
     have : v = 20000#u64 := by
       cases v
-      have h20 : (20#u64 : U64).bv = 20#64 := rfl
-      rw [h20] at hv
       exact congrArg UScalar.mk (hv.trans (us20 O))
     rw [ev, this]
   · obtain ⟨v, ev, hv⟩ := specEx (Wit2.ar1_minBudget a1)
