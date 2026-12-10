@@ -112,6 +112,78 @@ theorem RunCtx.of_writes {T : Set U64} {c sc cn ib : U64} {s s' : S} {A : U64 �
   · rw [tw 3512#u64 _ rfl (by simp) (by simp) (by unfold RcFoot; simp)]; exact R.ibw
   · rw [cp 2#u64 (by simp) n2 n3]; exact R.ibcap
 
+
+/-- **A word of the footprint is a TCB word of `c` at a small or high offset, or lies outside every TCB of `T`.** -/
+theorem rcFoot_cases {T : Set U64} {c sc cn ib : U64} {s : S} {b : U64} (R : RunCtx st T c sc cn ib s) (h : RcFoot st c s b) :
+    (∃ K : Nat, b.val = c.val + K ∧ (K < 256 ∨ (3328 ≤ K ∧ K < 4096))) ∨ (∀ t ∈ T, b.val < t.val ∨ t.val + 4096 ≤ b.val) := by
+  have c5 := R.taddr.fits
+  have s0 : (slotIdx c 0#u64).val = c.val := by
+    have := slotIdx_val (t := c) (i := 0#u64) c5 (by simp)
+    simpa using this
+  have s2 : (slotIdx c 2#u64).val = c.val + 64 := by
+    have := slotIdx_val (t := c) (i := 2#u64) c5 (by simp)
+    simpa using this
+  have w : ∀ x : U64, x.val + 8 < 2 ^ 64 → (wa x 8#u64).val = x.val + 8 := by
+    intro x hx
+    rw [core.num.U64.wrapping_add_val_eq]
+    simp [U64.size_def, U64.numBits]
+    omega
+  have tk : ∀ K : U64, K.val < 4096 → (wa c K).val = c.val + K.val := fun K hK => tw_val c5 hK
+  have hn : ∀ o : U64, o.val < 4288 → ∀ t ∈ T, (L.nodeAt s (L.cpu s) o).val < t.val ∨ t.val + 4096 ≤ (L.nodeAt s (L.cpu s) o).val :=
+    fun o ho t ht => nodeAt_out R.placed ho ht
+  unfold RcFoot at h
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · exact Or.inl ⟨0, by omega, Or.inl (by norm_num)⟩
+  · exact Or.inl ⟨8, by rw [w _ (by omega)]; omega, Or.inl (by norm_num)⟩
+  · exact Or.inl ⟨64, by omega, Or.inl (by norm_num)⟩
+  · exact Or.inl ⟨72, by rw [w _ (by omega)]; omega, Or.inl (by norm_num)⟩
+  · exact Or.inl ⟨3328, by rw [stA_eq, tk _ (by simp)]; simp, Or.inr (by norm_num)⟩
+  · exact Or.inl ⟨3456, by rw [tk _ (by simp)]; simp, Or.inr (by norm_num)⟩
+  · exact Or.inl ⟨3464, by unfold scA; rw [tk _ (by simp)]; simp, Or.inr (by norm_num)⟩
+  · exact Or.inl ⟨3472, by unfold yieldA; rw [tk _ (by simp)]; simp, Or.inr (by norm_num)⟩
+  · exact Or.inl ⟨3512, by rw [tk _ (by simp)]; simp, Or.inr (by norm_num)⟩
+  · exact Or.inl ⟨3592, by unfold inqA; rw [tk _ (by simp)]; simp, Or.inr (by norm_num)⟩
+  · exact Or.inr (hn _ (by simp [layout.node.CUR_THREAD]))
+  · exact Or.inr (hn _ (by simp [layout.node.IDLE_THREAD]))
+  · exact Or.inr (hn _ (by simp [layout.node.SCHED_ACTION]))
+  · exact Or.inr (hn _ (by simp [layout.node.CUR_SC]))
+  · exact Or.inr (hn _ (by simp [layout.node.REPROGRAM]))
+  · exact Or.inr (hn _ (by simp [layout.node.TIMER_MIN]))
+  · exact Or.inr (hn _ (by simp [layout.node.RELEASE_HEAD]))
+
+/-- **A saved register word (`r < 37`) of a TCB of `T` is no footprint word.** -/
+theorem RcFoot.not_reg {T : Set U64} {c sc cn ib : U64} {s : S} (R : RunCtx st T c sc cn ib s)
+    {t r : U64} (ht : t ∈ T) (hta : TcbAddr t) (hr : r.val < 37) : ¬ RcFoot st c s (Endp.regA t r) := by
+  intro hF
+  have va := Endp.regA_val hta hr
+  have ac := R.taddr.align
+  have at' := hta.align
+  rcases rcFoot_cases R hF with ⟨K, h1, h2⟩ | hn
+  · by_cases hte : t = c
+    · subst hte
+      omega
+    · have hne : t.val ≠ c.val := fun e => hte (UScalar.eq_of_val_eq e)
+      omega
+  · have := hn t ht
+    omega
+
+/-- **`RunCtx` survives a user step**: any thread's saved registers `r < 37` may change. -/
+theorem RunCtx.userRegs {T : Set U64} {c sc cn ib : U64} {s s' : S} (R : RunCtx st T c sc cn ib s) (hTP : TcbPlaced T)
+    (w : WritesIn st s s' (fun b => ∃ t ∈ T, ∃ r : U64, r.val < 37 ∧ b = Endp.regA t r)) :
+    RunCtx st T c sc cn ib s' :=
+  R.of_writes w (fun b ⟨t, ht, r, hr, e⟩ => e ▸ RcFoot.not_reg R ht (hTP t ht) hr)
+
+/-- **`RunCtx` survives the entry prefix's `FAULT_IP` write of the current thread.** -/
+theorem RunCtx.wrFip {T : Set U64} {c sc cn ib : U64} {s : S} (R : RunCtx st T c sc cn ib s) (v : U64) :
+    RunCtx st T c sc cn ib (L.wr s (Endp.regA c layout.reg.FAULT_IP) v) := by
+  have va := Endp.regA_val R.taddr (i := layout.reg.FAULT_IP) (by simp [layout.reg.FAULT_IP])
+  have hal : Aligned (Endp.regA c layout.reg.FAULT_IP) := by
+    unfold Aligned
+    have := R.taddr.align
+    omega
+  exact R.of_writes (writesIn_wr hal) (fun b hb => by
+    rw [hb]; exact RcFoot.not_reg R R.inT R.taddr (by simp [layout.reg.FAULT_IP]))
+
 end
 
 end Fl4ProofsA64.P3
