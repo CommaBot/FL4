@@ -36,14 +36,26 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
   {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
 
+/-- **`S1aRtEnd` over a smaller `Ub`**: the two `Ub`-dependent fields (`col`, `kc`) only say `∀ b ∈ Ub, …`. -/
+theorem S1aRtEnd.mono {s : S} {H' : Heap} {OS1 Ac' Ac0 Ub2 : Set U64} {s1 q : S} {lo hi : Nat} {aligned nt us dest off win : U64}
+    {slot p sb fi : U64} (hsub : Ub2 ⊆ Ub)
+    (E : S1aRtEnd st H Cs OS Vc Ub U Ac0 s ia ie slot p sb fi false extra H' OS1 Ac' s1 q lo hi aligned nt us dest off win) :
+    S1aRtEnd st H Cs OS Vc Ub2 U Ac0 s ia ie slot p sb fi false extra H' OS1 Ac' s1 q lo hi aligned nt us dest off win :=
+  { E with
+    col := { E.col with
+      kb := { E.col.kb with ksU := fun b hb => E.col.kb.ksU b (hsub hb) }
+      nt := fun b hb => E.col.nt b (hsub hb)
+      pool := fun i h b hb => E.col.pool i h b (hsub hb) }
+    kc := { E.kc with uf := fun b hb => E.kc.uf b (hsub hb) } }
+
 variable (st ar) in
-/-- **The per-run premise of the Untyped Retype entry** [V?]. -/
-def UtRetHook (H : Heap) (Cs OS Vc Uq Pt Pp Tb Hr Te Kt : Set U64) (Lv Re bits KLv : U64 → Nat) (n : U64) (ia ie : Nat)
-    (Ac : Set U64) (K : capability.Cap → Prop) (Ty : S → Prop) (U : Set U64)
-    (extra : Aeneas.Std.Array obj.Slot 3#usize) (slot : U64) (blk : Bool) (Arm : S → U64 → Prop)
+/-- **The per-run premise of the Untyped Retype entry** [V?]: at the prefix's result `s2` (with the arch state `a2` pinned by `Ca`) and a
+cptr satisfying `Arm`, the lookups succeed on a RAM `Untyped` cap, the decode returns `Ok` to the pinned `q`, with the creation record
+`S1aRtEnd … H' OS1 … q …` over the entry's `Ub`. -/
+def UtRetHook (H : Heap) (Cs OS Vc Ub : Set U64) (ia ie : Nat) (U : Set U64)
+    (extra : Aeneas.Std.Array obj.Slot 3#usize) (slot : U64) (blk : Bool) (Arm : S → U64 → Prop) (Ca : A → Prop)
     (H' : Heap) (OS1 : Set U64) (q : S) (aligned nt us win : U64) : Prop :=
-  ∀ {Ub2 : Set U64} {s2 : S} {a2 : A} {cptr : U64},
-    S1aChainD st ar H Cs OS Vc Uq Ub2 Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s2 → Arm s2 cptr →
+  ∀ {s2 : S} {a2 : A} {cptr : U64}, Arm s2 cptr → Ca a2 →
     ∃ (r1 : cspace.Resolved) (p sb fi : U64) (info : msginfo.MessageInfo) (buf length dest off : U64) (a' : A)
       (lo hi : Nat) (Ac0 Ac' : Set U64) (s1 : S),
       r1.slot = slot ∧
@@ -55,11 +67,11 @@ def UtRetHook (H : Heap) (Cs OS Vc Uq Pt Pp Tb Hr Te Kt : Set U64) (Lv Re bits K
       (if info.length > msg.N_MSG_REGISTERS then
         if buf = 0#u64 then ok msg.N_MSG_REGISTERS else ok info.length else ok info.length) = ok length ∧
       DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac0 s2 (.Untyped p sb fi false) extra ∧
-      A64FrameMasks st s2 ∧ PoolNamed st OS s2 ∧ SlotPlaced H OS ∧ (∀ b ∈ Ub2, Aligned b) ∧
+      A64FrameMasks st s2 ∧ PoolNamed st OS s2 ∧ SlotPlaced H OS ∧
       (cdt.ensure_no_children st s2 r1.slot = ok (.Ok ()) → fi = 0#u64) ∧
       syscall.decode_invocation st ar s2 a2 info.label length r1.slot (.Untyped p sb fi false) blk false false false buf
         extra = ok (core.result.Result.Ok (), q, a') ∧
-      S1aRtEnd st H Cs OS Vc Ub2 U Ac0 s2 ia ie r1.slot p sb fi false extra H' OS1 Ac' s1 q lo hi aligned nt us dest off win ∧
+      S1aRtEnd st H Cs OS Vc Ub U Ac0 s2 ia ie r1.slot p sb fi false extra H' OS1 Ac' s1 q lo hi aligned nt us dest off win ∧
       nt.val = 2
 
 set_option maxHeartbeats 1500000 in
@@ -71,10 +83,9 @@ theorem syscall.syscall.utRetype.entD (hA : P0.ArchTotal ar) (KT : KTab ar Kt KL
     (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
     (hU : UserOK st H.tcbs Cs H.omega H U s) (hC : CurRun st s) (ni : L.idleW s ≠ L.curW s)
     (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hRV : RunVcpuInv st H.tcbs s)
-    {Arm : S → U64 → Prop} {H' : Heap} {OS1 : Set U64} {q : S} {aligned nt us win : U64}
-    (hpre : S1aPre st ar s a (S1aCapArm st Arm))
-    (hRet : UtRetHook st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty U extra slot blk Arm H' OS1 q
-      aligned nt us win) :
+    {Arm : S → U64 → Prop} {Ca : A → Prop} {H' : Heap} {OS1 : Set U64} {q : S} {aligned nt us win : U64}
+    (hpre : S1aPre st ar s a (fun s2 a2 => S1aCapArm st Arm s2 a2 ∧ Ca a2))
+    (hRet : UtRetHook st ar H Cs OS Vc Ub ia ie U extra slot blk Arm Ca H' OS1 q aligned nt us win) :
     syscall.syscall st ar s a number false ⦃ _ s' _ =>
       (S1aStepEnt st H' Cs (s1aRtSlots OS1 false nt us aligned win) (rtUserSet U aligned nt us win) ia ie s' ∧
         SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H'.tcbs s') ∧
@@ -85,18 +96,18 @@ theorem syscall.syscall.utRetype.entD (hA : P0.ArchTotal ar) (KT : KTab ar Kt KL
     have f := hC hn
     ⟨f.2.1, f.2.2.2.2.1, f.2.2.2.2.2.1⟩
   have hR := syscall.prefix.addRv hA a D Pz hU hRV
-    (Q' := fun s2 a2 => RunVcpuInv st H.tcbs s2 ∧ S1aCapArm st Arm s2 a2) (fun _ _ _ _ _ rv hq => ⟨rv, hq⟩) hpre
+    (Q' := fun s2 a2 => RunVcpuInv st H.tcbs s2 ∧ (S1aCapArm st Arm s2 a2 ∧ Ca a2)) (fun _ _ _ _ _ rv hq => ⟨rv, hq⟩) hpre
   have hP := syscall.prefix.addKeep hA a D Pz hU
-    (Q' := fun s2 a2 => ((RunVcpuInv st H.tcbs s2 ∧ S1aCapArm st Arm s2 a2) ∧ SchedAct st s2 ∧
+    (Q' := fun s2 a2 => ((RunVcpuInv st H.tcbs s2 ∧ (S1aCapArm st Arm s2 a2 ∧ Ca a2)) ∧ SchedAct st s2 ∧
       UserOK st H.tcbs Cs H.omega H U s2) ∧ SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot)
     (fun s2 a2 _ Pz2 hU2 k hq => ⟨⟨hq, SchedAct.ofCurKeep hs k, hU2⟩, Pz2⟩) hR
   refine WP.spec_mono (syscall.syscall.gen.chainKD2 hA a (syscall.send_range hnum)
     (Pin := fun H2 OS2 Hr2 U2 => H2 = H' ∧ OS2 = s1aRtSlots OS1 false nt us aligned win ∧ Hr2 = HvRt st OS2 q ∧
-      U2 = rtUserSet U aligned nt us win) D Pz hP (fun {Ub2 s2 a2} hQ D2 => ?_)) ?_
-  · obtain ⟨⟨⟨hrv2, harm⟩, hsa2, hU2⟩, Pz2⟩ := hQ
+      U2 = rtUserSet U aligned nt us win) D Pz hP (fun {Ub2 s2 a2} hsub hQ D2 => ?_)) ?_
+  · obtain ⟨⟨⟨hrv2, harmCa⟩, hsa2, hU2⟩, Pz2⟩ := hQ
     refine syscall.dispatch_syscall.sendGen.chainDK2 hA a2 hnum (extra := extra) (slot := slot) (fun cptr hc => ?_)
     obtain ⟨r1, p, sb, fi, info, buf, length, dest, off, a', lo, hi, Ac0, Ac', s1, hslot, hlk, hcap, hinfo, hbuf, hex,
-      hlen, hdp, masks, pools, hsp, hal, hfresh, hdec, E, two⟩ := hRet D2 (harm cptr hc)
+      hlen, hdp, masks, pools, hsp, hfresh, hdec, E, two⟩ := hRet (harmCa.1 cptr hc) harmCa.2
     have Pz2' : SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra r1.slot := hslot ▸ Pz2
     have hdec' : untyped.decode st ar s2 a2 info.label length r1.slot (.Untyped p sb fi false) buf extra =
         ok (core.result.Result.Ok (), q, a') := by
@@ -106,7 +117,7 @@ theorem syscall.syscall.utRetype.entD (hA : P0.ArchTotal ar) (KT : KTab ar Kt KL
       rw [hdec', WP.spec_ok] at h
       exact h
     rw [← hslot]
-    refine WP.spec_mono (syscall.handle_invocation.untyped.runX hA KT E D2 two hrv2 hlk hcap hinfo hbuf hex hlen hdec
+    refine WP.spec_mono (syscall.handle_invocation.untyped.runX hA KT (E.mono hsub) D2 two hrv2 hlk hcap hinfo hbuf hex hlen hdec
       masks hfresh hsq hU2) ?_
     rintro ⟨r, s3, a3⟩ h
     simp only [WP.uncurry'_pair] at h ⊢
