@@ -140,4 +140,25 @@ theorem syscall.handle_interrupt_entry.exh.exitX (hA : P0.ArchTotal ar) {extra :
   simp only [WP.uncurry'_pair] at h ⊢
   exact S1aExitState.ofEntD h
 
+set_option maxHeartbeats 16000000 in
+/-- **`update_timestamp` from an entry state keeps `SysPlace` and [J] `RunVcpuInv`, and the seven `CurRun` words** (the common part of the per-run premises of the
+entries; the witnesses at `S2` combine it with `¬ BudgetSuff`). -/
+theorem sched.update_timestamp.entPre (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {s : S} (a : A)
+    (E : S1aEntryState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s) :
+    sched.update_timestamp st ar s a ⦃ s1 _ => SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧
+      RunVcpuInv st H.tcbs s1 ∧ CurKeep st s s1 ⦄ := by
+  obtain ⟨⟨Ac, Ub, D⟩, Pz, hU, hC, ni, hRV⟩ := E
+  have C := D.ch
+  have q1 := C.blk.1.choose_spec.choose_spec
+  have hT := sched.update_timestamp.chainDK hA a D
+  have hK := sched.update_timestamp.keepS (Vc := Vc) (Vc' := Vc) (Ub' := Uq) (Pt' := Pt) hA a C.sys C.sym C.blk C.del.heap
+    C.del.os C.hc0 C.del.vr C.del.wu
+  have hu := sched.update_timestamp.rvSt hA a q1.tcbs (q1.nodes _ q1.cur)
+  refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and hT hK) hu) (sched.update_timestamp.curKeep hA a D)) ?_
+  rintro ⟨s2, a2⟩ h
+  simp only [WP.uncurry'_pair] at h
+  obtain ⟨⟨⟨⟨Ub2, hs2, D2, k2⟩, ⟨⟨-, -, -, ok⟩, -⟩⟩, fu⟩, ck⟩ := h
+  exact ⟨Pz.keepO ok k2, hRV.rvSt fu, ck⟩
+
 end Fl4ProofsA64.P1.W7.R.ST
