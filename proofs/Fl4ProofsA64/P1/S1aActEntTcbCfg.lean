@@ -7,7 +7,7 @@ import Fl4ProofsA64.P1.S1aSeamCfgPost
 P1 (aarch64, Wave 36 slot 2, leaf 3b): **TCB `Configure` over `Null` old slots as a D-layer arm** (the pieces that do not depend on the family's gate; the family's `TcbGate.cfg` / `TcbArm.cfg` cases use them).
 
 * **`SnArmCfg`**, **`XCfg`**, **`CfgArm st H s cptr`**: the lookups succeed on a `Thread` cap, the label is `TCBConfigure`, and the arm's per-run conditions (its domain), **[V?]**: the old CSpace-root, VSpace-root and IPC-buffer slots of
-  the target hold `Null`, and the **message word 2 (the buffer address) is `0`** (`msg.syscall_arg … 2 = 0`: Configure with no IPC buffer; selected by the call's argument, not by the target's state).
+  the target hold `Null`, and the caller's entry word **`X4` (message word 2, the buffer address) is `0`** (Configure with no IPC buffer; `msg.syscall_arg.two`: `msg.syscall_arg … 2` reads that word for every buffer, and the arm derives the `∀`-buffer form from it).
 * **`CfgArm.snRun` / `.caRun`** (`cfg_post`'s `E := True` instance through `run_of_dec`), **`InvDec.ofCfg`** (`cfg_postE` with `E := SchedAct`, the step hooks of `S1aActEntTcbCfgAct`).
 
 Premises: [P] `P0.ArchTotal`, `ArchPlat`; **[V?]** the arm's per-run conditions (its domain): the `Null` slots and the buffer word (inside `CfgArm`); [J] `RunVcpuInv` at the start. New file only.
@@ -32,7 +32,7 @@ variable (st) in
 def XCfg (s : S) (cap : capability.Cap) (lbl : U64) : Prop :=
   ∀ t, cap = .Thread t → lbl = fl4_abi.label.TCBConfigure →
     capA st s (slotIdx t layout.tcb.SLOT_CTABLE) = .Null ∧ capA st s (slotIdx t layout.tcb.SLOT_VTABLE) = .Null ∧
-    capA st s (slotIdx t layout.tcb.SLOT_BUFFER) = .Null ∧ ∀ b, msg.syscall_arg st s (L.curW s) b 2#u64 = ok 0#u64
+    capA st s (slotIdx t layout.tcb.SLOT_BUFFER) = .Null ∧ L.mem s (Fl4ProofsA64.P3.regWA (L.curW s) layout.reg.X4) = 0#u64
 
 variable (st) in
 /-- **The arm** (module docstring). -/
@@ -43,20 +43,29 @@ def CfgArm (s : S) (cptr : U64) : Prop :=
     ipc.lookup_extra_caps st s (L.curW s) buf info = ok (core.result.Result.Ok e) ∧
     info.label = fl4_abi.label.TCBConfigure ∧
     capA st s (slotIdx t layout.tcb.SLOT_CTABLE) = .Null ∧ capA st s (slotIdx t layout.tcb.SLOT_VTABLE) = .Null ∧
-    capA st s (slotIdx t layout.tcb.SLOT_BUFFER) = .Null ∧ ∀ b, msg.syscall_arg st s (L.curW s) b 2#u64 = ok 0#u64
+    capA st s (slotIdx t layout.tcb.SLOT_BUFFER) = .Null ∧ L.mem s (Fl4ProofsA64.P3.regWA (L.curW s) layout.reg.X4) = 0#u64
 
 /-- **`CfgArm` gives the lookups.** -/
 theorem InvLk.ofCfg {s : S} {cptr : U64} (h : CfgArm st s cptr) : InvLk st s cptr := by
   obtain ⟨r1, t, buf, info, e, h1, h2, h3, h4, h5, -⟩ := h
   exact ⟨r1, .Thread t, buf, info, e, h1, h2, h3, h4, h5⟩
 
-/-- **The buffer-address word is `0` as `tcb.arg`** (the arm's `msg.syscall_arg` fact; `2 < N_MSG_REGISTERS`, so the buffer is not read). -/
-theorem tcb.arg.zero_of {s : S} (hbf : ∀ b, msg.syscall_arg st s (L.curW s) b 2#u64 = ok 0#u64)
+/-- **`msg.syscall_arg` at index 2 reads register `X4`, whatever the buffer is** (`2 < N_MSG_REGISTERS`). -/
+theorem msg.syscall_arg.two (s : S) (t buf : U64) :
+    msg.syscall_arg st s t buf 2#u64 = ok (L.mem s (Fl4ProofsA64.P3.regWA t layout.reg.X4)) := by
+  unfold msg.syscall_arg
+  simp only [show (2#u64 < msg.N_MSG_REGISTERS) = True from by simp [msg.N_MSG_REGISTERS], ite_true]
+  simp only [msg.msg_register, Aeneas.Std.bind_ok, show (2#u64 = 0#u64) = False from by decide,
+    show (2#u64 = 1#u64) = False from by decide, ite_false, ite_true]
+  unfold obj.Tcb.reg Fl4ProofsA64.P3.regWA
+  simp only [lift, bind_ok, L.read_eq]
+
+/-- **The buffer-address word is `0` as `tcb.arg`** (the arm's `R9` word fact: `msg.syscall_arg … 2` is that word for every buffer). -/
+theorem tcb.arg.zero_of {s : S} (hbf : L.mem s (Fl4ProofsA64.P3.regWA (L.curW s) layout.reg.X4) = 0#u64)
     (len buf : U64) (call : Bool) (slot' : obj.Slot) (extra' : Aeneas.Std.Array obj.Slot 3#usize) :
     tcb.arg st s { length := len, buf, call, slot := slot', extra := extra' } 2#u64 = ok 0#u64 := by
   unfold tcb.arg
-  rw [cur_thread_ok, bind_ok]
-  exact hbf buf
+  rw [cur_thread_ok, bind_ok, msg.syscall_arg.two, hbf]
 
 /-- **`cfg_postE` at `E := True`.** -/
 theorem syscall.decode_invocation.cfg_postT (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) {s : S} {t : U64}
