@@ -34,11 +34,6 @@ def PtMapSiteA (Z : XSetsA) (H : Heap) (OS : Set U64) (σ : Fl4SpecA64.State Uni
   ∀ u ∈ OS, ∀ (ptr asid va : U64), capA st s u = .PageTable ptr false asid va →
     UnmPtA Z.S1 Z.Y OS H.tcbs (L.mem s) σ ptr ∧ ptr ∉ S2PgE Z.X Z.T2 ∧ ptr ∉ Z.Y
 
-/-- **[J] Placement of a frame cap in a slot** (`ARMPageMap`'s decode site). -/
-def FrMapSiteA (OS : Set U64) (s : S) : Prop :=
-  ∀ u ∈ OS, ∀ (fp : U64) (sz : capability.FrameSize) (rt : U64) (dev mp e : Bool) (asid va : U64),
-    capA st s u = .Frame fp sz rt dev mp e asid va → FrPlA sz fp mp asid
-
 end feSites
 
 /-- The Untyped caps. -/

@@ -279,14 +279,17 @@ theorem swapHyp_delPA {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit �
     bufHold_swapA hBH hxB hpB hcap, ctOff_swapA hCT w.1 hx hp hcap, by
       have sx := hA.isSlot D.place
       have sp : IsSlotA Z.th p := hpa ▸ hAp.isSlot D.place
-      have nx : ∀ t ∈ Z.T, cslotAddrA sl ≠ slotIdx t layout.tcb.SLOT_FAULT_HANDLER :=
-        hFx.ne_fhA st (by
+      have nx : ∀ t ∈ Z.T, cslotAddrA sl ≠ slotIdx t layout.tcb.SLOT_FAULT_HANDLER ∧
+          cslotAddrA sl ≠ slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER :=
+        hFx.ne_hA st (by
           rw [hz]
-          rintro (e | ⟨_, _, _, _, _, _, e, -⟩) <;> cases e)
-      have np : ∀ t ∈ Z.T, p ≠ slotIdx t layout.tcb.SLOT_FAULT_HANDLER := fun t ht => by
+          intro hv
+          rcases hv.shape with e | ⟨_, _, _, _, _, _, e⟩ <;> cases e)
+      have np : ∀ t ∈ Z.T, p ≠ slotIdx t layout.tcb.SLOT_FAULT_HANDLER ∧ p ≠ slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER :=
+        fun t ht => by
         rcases hzok with ⟨-, hq, -⟩ | ⟨-, hq, -⟩
-        · exact base_ne_fhA D.place (hT t ht) hq
-        · exact base_ne_fhA D.place (hT t ht) hq
+        · exact base_ne_hA D.place (hT t ht) hq
+        · exact base_ne_hA D.place (hT t ht) hq
       refine hFx.stepA st fun y hy => ?_
       have e := hcap y (D.sub y hy)
       by_cases e1 : y = cslotAddrA sl
@@ -520,9 +523,11 @@ theorem zombieHyp_delPA {Φ : Set (U64 × Fl4SpecA64.Word) → S → State Unit 
   exact ⟨hcore.writes w, ⟨Q, R, hw, Ac, Bf, stack, J', X'⟩, j5'.1.1.parentAdj, zv,
     bufHold_zombieA hBH hxB hcap,
     ctOff_zombieA hCT w.1 D.place hx hc zok cv same hnz ptr hcap, by
-      have nx : ∀ t ∈ Z.T, cslotAddrA sl ≠ slotIdx t layout.tcb.SLOT_FAULT_HANDLER :=
-        hFx.ne_fhA st (by
-          rintro (e | ⟨_, _, _, _, _, _, e, -⟩) <;>
+      have nx : ∀ t ∈ Z.T, cslotAddrA sl ≠ slotIdx t layout.tcb.SLOT_FAULT_HANDLER ∧
+          cslotAddrA sl ≠ slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER :=
+        hFx.ne_hA st (by
+          intro hv
+          rcases hv.shape with e | ⟨_, _, _, _, _, _, e⟩ <;>
             rcases cont with ⟨_, _, _, h⟩ | ⟨_, h⟩ | ⟨_, _, _, _, h⟩ <;> (rw [e] at h; cases h))
       refine hFx.stepA st fun y hy => ?_
       by_cases e1 : y = cslotAddrA sl
