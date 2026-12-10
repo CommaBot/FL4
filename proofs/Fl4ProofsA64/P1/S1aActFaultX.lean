@@ -29,15 +29,15 @@ local notation "CD" Ub:max s:max =>
 
 set_option maxHeartbeats 8000000 in
 /-- **`handle_fault` keeps `SchedAct`, from chain-state facts** (module docstring). -/
-theorem faults.handle_fault.schedRvX (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+theorem faults.handle_fault.schedRvXW (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     {s0 s : S} (a : A) (i : U64) (f : error.Fault)
-    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s0 extra slot) (RV : RpWV st H Cs OS Vc ia ie Ac s0 s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s0 extra slot) (RV : RpW st H Cs OS Vc ia ie Ac s0 s)
     (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0) (hks : HeapKsOff H (L.ksb s0))
     (hc : CanBlock st H.tcbs Ac s i) (hRV : RunVcpuInv st H.tcbs s)
     (hvm : L.mem s (stA i) ≠ sched.TS_RUNNING_VM) (hs : SchedAct st s)
     (hcur : L.actionW s = 0#u64 → L.curW s = i) :
     faults.handle_fault st ar s a i f ⦃ s' _ => SchedAct st s' ∧ RunVcpuInv st H.tcbs s' ⦄ := by
-  have R := RV.1
+  have R := RV
   have hSA := I.del.sca
   have hTS := I.ts
   have ht := hc.mem
@@ -96,6 +96,18 @@ theorem faults.handle_fault.schedRvX (hA : P0.ArchTotal ar) {extra : Aeneas.Std.
       (by rw [(rv1 i ht).1]; exact hvm))) ?_
   rintro ⟨s2, a1⟩ h2
   exact (WP.spec_ok _).2 ⟨by simpa using h2, fun e => by cases e⟩
+
+/-- **`handle_fault.schedRvXW` over `RpWV`** (the `RpW` half is all it uses). -/
+theorem faults.handle_fault.schedRvX (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {s0 s : S} (a : A) (i : U64) (f : error.Fault)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s0 extra slot) (RV : RpWV st H Cs OS Vc ia ie Ac s0 s)
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0) (hks : HeapKsOff H (L.ksb s0))
+    (hc : CanBlock st H.tcbs Ac s i) (hRV : RunVcpuInv st H.tcbs s)
+    (hvm : L.mem s (stA i) ≠ sched.TS_RUNNING_VM) (hs : SchedAct st s)
+    (hcur : L.actionW s = 0#u64 → L.curW s = i) :
+    faults.handle_fault st ar s a i f ⦃ s' _ => SchedAct st s' ∧ RunVcpuInv st H.tcbs s' ⦄ :=
+  faults.handle_fault.schedRvXW hA a i f Pz RV.1 I hks hc hRV hvm hs hcur
+
 
 /-- **`cap_fault_recv` keeps `SchedAct` from a chain state** (`handle_fault.schedActX` on the current thread): the first component of
 `RecvS` (`recv.entA`'s `[S] hCF`). -/
