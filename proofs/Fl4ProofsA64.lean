@@ -3470,3 +3470,5 @@ import Fl4ProofsA64.P1.S1aEntryW30S5Ent
 import Fl4ProofsA64.P1.S1aActFaultX
 import Fl4ProofsA64.P1.S1aActRecvF
 import Fl4ProofsA64.P1.S1aActUnkX
+import Fl4ProofsA64.P1.S1aActIntr
+import Fl4ProofsA64.P1.S1aActEntNS
