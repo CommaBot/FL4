@@ -2,8 +2,8 @@ import Fl4ProofsA64.P3.S1aRunRead
 
 /-!
 P3 (aarch64, W36 slot 4): **the generic message reads of a `RunCtx` state** (`rc_msgInfo`, `rc_ipcBuffer`, `rc_extraCaps`): `wit_msgInfoSc` / `wit_ipcBuffer` / `wit_extraCapsK` at any state, from the thread's words.
-`rc_msgInfo`: the `MSG_INFO` register word `163973 = 40·4096 + 133` reads as label `40` (`SchedControlConfigureFlags`), no unwrapped caps, one extra cap, length `5`.
-`rc_ipcBuffer`: the IPC buffer is `ib` (the TCB's buffer word and its slot-2 frame cap, `RunCtx.ibw/ibcap/ibal`). `rc_extraCaps`: the one extra cap is the slot at `sa = cn + 32 k`, `k` the buffer's word `122`.
+`rc_msgInfo`: the `MSG_INFO` register word `147589 = 36·4096 + 133` reads as label `36` (`SchedControlConfigureFlags`), no unwrapped caps, one extra cap, length `5`.
+`rc_ipcBuffer`: the IPC buffer is `ib` (the TCB's buffer word and its slot-2 frame cap, `RunCtx.ibv/ibcap`). `rc_extraCaps`: the one extra cap is the slot at `sa = cn + 32 k`, `k` the buffer's word `122`.
 Premises: hypotheses only (`cn` does not wrap, `k < 8192`). No [S]/[J]/[W]/[V?].
 -/
 
@@ -17,14 +17,14 @@ noncomputable section
 local notation "wa" => core.num.U64.wrapping_add
 
 /-- **`msg_info`** of the ConfigureFlags message, from the `MSG_INFO` register word. -/
-theorem rc_msgInfo {s : BS} {c : U64} (hw : bL.mem s (regWA c layout.reg.MSG_INFO) = 163973#u64) :
-    msg.msg_info bst s c = ok { label := 40#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 5#u64 } := by
-  have s12 : (163973#u64 : U64) >>> 12#i32 = ok 40#u64 := by rfl
-  have s9 : (163973#u64 : U64) >>> 9#i32 = ok 320#u64 := by rfl
-  have s7 : (163973#u64 : U64) >>> 7#i32 = ok 1281#u64 := by rfl
-  have m1 : (320#u64 : U64) &&& 7#u64 = 0#u64 := by rfl
-  have m2 : (1281#u64 : U64) &&& 3#u64 = 1#u64 := by rfl
-  have m3 : (163973#u64 : U64) &&& 127#u64 = 5#u64 := by rfl
+theorem rc_msgInfo {s : BS} {c : U64} (hw : bL.mem s (regWA c layout.reg.MSG_INFO) = 147589#u64) :
+    msg.msg_info bst s c = ok { label := 36#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 5#u64 } := by
+  have s12 : (147589#u64 : U64) >>> 12#i32 = ok 36#u64 := by rfl
+  have s9 : (147589#u64 : U64) >>> 9#i32 = ok 288#u64 := by rfl
+  have s7 : (147589#u64 : U64) >>> 7#i32 = ok 1153#u64 := by rfl
+  have m1 : (288#u64 : U64) &&& 7#u64 = 0#u64 := by rfl
+  have m2 : (1153#u64 : U64) &&& 3#u64 = 1#u64 := by rfl
+  have m3 : (147589#u64 : U64) &&& 127#u64 = 5#u64 := by rfl
   have le : ¬ (5#u64 : U64) > fl4_abi.consts.MSG_MAX_LENGTH := by
     simp [fl4_abi.consts.MSG_MAX_LENGTH]
   unfold msg.msg_info
@@ -41,11 +41,12 @@ theorem rc_ipcBuffer {T : Set U64} {s : BS} {c sc cn ib : U64} (R : RunCtx bst T
     msg.lookup_ipc_buffer bst s false c = ok ib := by
   have ipo : layout.tcb.IPC_BUFFER = ok 3512#u64 := by
     unfold layout.tcb.IPC_BUFFER layout.tcb.F; rfl
-  have w : obj.Tcb.ipc_buffer bst c s = ok ib := by
+  obtain ⟨iv, hiv, hiv4⟩ := R.ibv
+  have w : obj.Tcb.ipc_buffer bst c s = ok iv := by
     unfold obj.Tcb.ipc_buffer
     rw [ipo]
     simp only [bind_ok, lift]
-    exact congrArg ok R.ibw
+    exact congrArg ok hiv
   have sb : layout.tcb.SLOT_BUFFER = 2#u64 := by simp [layout.tcb.SLOT_BUFFER]
   have s5 : wa ib 0#u64 = ib := by
     apply UScalar.eq_of_val_eq
@@ -64,7 +65,7 @@ theorem rc_ipcBuffer {T : Set U64} {s : BS} {c sc cn ib : U64} (R : RunCtx bst T
   rw [fb, bind_ok]
   simp only [lift, bind_ok, s1]
   rw [s2, bind_ok]
-  simp only [bind_ok, s3, R.ibal, s5]
+  simp only [bind_ok, s3, hiv4, s5]
 
 /-- The extra caps: root CNode slot `k`. -/
 def rcExtra (sa : U64) : Aeneas.Std.Array obj.Slot 3#usize :=
@@ -74,7 +75,7 @@ theorem rc_extraCaps {T : Set U64} {s : BS} {c sc cn ib : U64} (R : RunCtx bst T
     (hcn : cn.val + 32 * 8192 ≤ 2 ^ 64) {k sa : U64} (hk : k.val < 8192) (hsa : sa.val = cn.val + 32 * k.val)
     (hw : bL.mem s (bufWA ib 122#u64) = k) :
     ipc.lookup_extra_caps bst s c ib
-    { label := 40#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 5#u64 } = ok (.Ok (rcExtra sa)) := by
+    { label := 36#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 5#u64 } = ok (.Ok (rcExtra sa)) := by
   have bc : msg.BUF_CAPS = ok 122#u64 := by
     have a : (1#u64 : U64) + 120#u64 = ok 121#u64 := by rfl
     have b : (121#u64 : U64) + 1#u64 = ok 122#u64 := by rfl
