@@ -124,7 +124,7 @@ theorem tcb.decode.writeRegsAct (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t le
   refine WP.spec_bind (WP.spec_and (smp.remote_tcb_stall.bxi hA s a t D.bxi)
     (smp.remote_tcb_stall.schedAct hA s a t D.bxi hs)) ?_
   rintro ⟨s1, a1⟩ ⟨⟨hb1, ea, ec, eid, ecs, fld, eΩ, wn⟩, hs1, -⟩
-  have h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1 := ⟨hb1, ea, ec, ecs, fld, wn⟩
+  have h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1 := { bxi := hb1, act := ea, cur := ec, csc := ecs, fld := fld, node := wn }
   try simp only [uncurry_apply_pair, WP.uncurry'_pair]
   iterate 4
     refine spec_ite (fun hc => absurd (hl.symm.trans hc) ?_) fun _ => ?_
