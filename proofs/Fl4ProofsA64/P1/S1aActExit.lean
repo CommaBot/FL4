@@ -14,7 +14,9 @@ P1 (aarch64, A64-P1 Wave-29 slot 1): **the two-entry composition `Yield; user; Y
   own clock and flag premise) ends in an exit state.
 
 **Premises**: [P] `P0.ArchTotal`; [J] `RunVcpuInv` (inside the states); each entry's clock and flag premise; [W] `hW` (the user's write set); `SysPlace` and `idle ≠ cur`
-at the second entry. No `[S]`. The state definitions carry no `Ub` / `Ac`: the shrinking column set and the SC set of one entry are existentials of the next.
+at the second entry. The user step is a `WritesIn`: it leaves every word outside `W` unchanged, so it does not change the saved register context in the
+current thread's TCB, the CPU or the kernel-state base, and contains no interrupt or preemption (saving the registers at a trap is not modelled). The second entry
+uses the same `extra` and `slot` as the first. No theorem here shows that some state satisfies `S1aEntryState`. No `[S]`. The state definitions carry no `Ub` / `Ac`: the shrinking column set and the SC set of one entry are existentials of the next.
 -/
 
 open Aeneas Aeneas.Std Result
