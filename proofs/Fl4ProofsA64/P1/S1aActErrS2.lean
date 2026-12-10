@@ -80,7 +80,7 @@ theorem s2c_finish (c0 : WitMsg) (r mt sl : U64) (uw : U64 → U64) {Ac Ub : Set
     { rd := fun _ _ _ => trivial, wr := fun _ _ _ => trivial, cons := trivial }
   have io : IoAcc bst (fun _ => True) (fun _ => True) s (bL.cscW s) ((H1).scBits (bL.cscW s)) :=
     { acc := acc _ _, nd := fun _ _ _ => ⟨trivial, trivial⟩, sc := trivial, dt := trivial, td := fun _ => trivial,
-      rs := fun _ => ⟨trivial, trivial, trivial, trivial⟩, ryl := trivial, rst := trivial, rfi := trivial,
+      rs := fun _ => ⟨trivial, trivial, trivial, trivial⟩, ryl := trivial, rst := trivial, rfi := trivial, -- audit:anon-ok conjunction R ∧ RdHead, not IoAcc
       wnx := trivial, rin := trivial }
   have F := SwOK.of_bxi (R := fun _ => True) (W := fun _ => True) (BlkOK.bxi h) hAc (by rw [cur, hsc, hcsc]) io
   have zr : ∀ (K : U64) (k : Nat), K.val = k → k < 4288 → NZ k → k ≠ 16 → k ≠ 0 → k ≠ 24 →
