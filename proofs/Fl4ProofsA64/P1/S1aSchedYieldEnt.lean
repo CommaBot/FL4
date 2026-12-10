@@ -87,7 +87,7 @@ theorem chg_vals_sc (s : S) {sc : obj.Sc} {sb : Nat} {hi ti used : U64} (hW : Re
   exact ⟨this.1, this.2.1, this.2.2.2.1, this.2.2.2.2⟩
 
 /-- The words `chg_vals_sc` writes: the node's `CONSUMED`, the SC's `consumed`, the head and tail amounts. -/
-def ChgW (st : machine.Store S) [L : LawfulStore st] (x : S) (sc : obj.Sc) (hi ti : U64) (b : U64) : Prop :=
+def YChgW (st : machine.Store S) [L : LawfulStore st] (x : S) (sc : obj.Sc) (hi ti : U64) (b : U64) : Prop :=
   b = L.nodeA x layout.node.CONSUMED ∨ b = core.num.U64.wrapping_add sc layout.sc.CONSUMED ∨
     b = raA sc hi ∨ b = raA sc ti
 
@@ -95,7 +95,7 @@ def ChgW (st : machine.Store S) [L : LawfulStore st] (x : S) (sc : obj.Sc) (hi t
 theorem chgW_tcb {x : S} {Ω Cs : Set U64} {sc : obj.Sc} {hi ti y K : U64} (hT : TcbPlaced T)
     (hN : NodePlaced st T x (L.cpu x)) (homega : ∀ a ∈ Ω, OutsideObjs st T Cs x a) (hy : y ∈ T) (hK : K.val < 4096)
     (hcw : core.num.U64.wrapping_add sc layout.sc.CONSUMED ∈ Ω) (ha : raA sc hi ∈ Ω) (hb : raA sc ti ∈ Ω) :
-    ¬ ChgW st x sc hi ti (core.num.U64.wrapping_add y K) := by
+    ¬ YChgW st x sc hi ti (core.num.U64.wrapping_add y K) := by
   rintro (e | e | e | e)
   · exact node_ne_field hN (by simp [layout.node.CONSUMED]) hy (hT y hy) hK e.symm
   · exact out_ne_field (homega _ hcw) hy (hT y hy) hK (congrArg UScalar.val e)
@@ -106,7 +106,7 @@ theorem chgW_tcb {x : S} {Ω Cs : Set U64} {sc : obj.Sc} {hi ti y K : U64} (hT :
 theorem chgW_node {x : S} {Ω Cs : Set U64} {sc : obj.Sc} {hi ti o : U64} (hN : NodePlaced st T x (L.cpu x))
     (hc : L.cpu x ∈ Cs) (homega : ∀ a ∈ Ω, OutsideObjs st T Cs x a) (ho : o.val < 4288) (hne : o.val ≠ 40)
     (hcw : core.num.U64.wrapping_add sc layout.sc.CONSUMED ∈ Ω) (ha : raA sc hi ∈ Ω) (hb : raA sc ti ∈ Ω) :
-    ¬ ChgW st x sc hi ti (L.nodeAt x (L.cpu x) o) := by
+    ¬ YChgW st x sc hi ti (L.nodeAt x (L.cpu x) o) := by
   rintro (e | e | e | e)
   · exact nodeAt_ne hN ho (show layout.node.CONSUMED.val < 4288 by simp [layout.node.CONSUMED])
       (by simp [layout.node.CONSUMED]; omega) e
@@ -150,7 +150,7 @@ theorem qfoot_of_ksb {s s' : S} (hk : L.ksb s' = L.ksb s) (hc : L.cpu s' = L.cpu
 theorem chgW_hdrs {x : S} {sc : obj.Sc} {sb : Nat} {hi ti : U64} (hW : RefillsWF st x sc sb)
     (hhi : L.rhead x sc = hi) (hti : L.rtail x sc = ti) (hdist : hi ≠ ti)
     (hconsO : Outside (L.nodeA x layout.node.CONSUMED) sc sb) :
-    ¬ ChgW st x sc hi ti (maxA sc) ∧ ¬ ChgW st x sc hi ti (headA sc) ∧ ¬ ChgW st x sc hi ti (rtA sc hi) := by
+    ¬ YChgW st x sc hi ti (maxA sc) ∧ ¬ YChgW st x sc hi ti (headA sc) ∧ ¬ YChgW st x sc hi ti (rtA sc hi) := by
   have hm0 := hW.min_le; simp at hm0
   obtain ⟨h8, hm, hfit⟩ := hW.bounds
   have hhl := hW.head_lt
@@ -206,7 +206,7 @@ theorem syscall.handle_yield.rrV (hA : P0.ArchTotal ar) (x : S) (a : A) {Q : U64
       L.curW s' = L.curW x ∧ L.mem s' (inqA (L.curW x)) = (L.mem x (inqA (L.curW x)) ||| sched.Q_QUEUED) ∧
       WritesIn st x s' (fun b => L.QFoot x (L.curW x :: Q (L.mem x (affA (L.curW x))) (L.mem x (prioA (L.curW x))))
         (L.mem x (affA (L.curW x))) (136 ≤ ·) (L.curW x) b ∨ b = L.nodeA x layout.node.SCHED_ACTION ∨
-        b = L.nodeA x layout.node.REPROGRAM ∨ ChgW st x osc hi ti b) ⦄ := by
+        b = L.nodeA x layout.node.REPROGRAM ∨ YChgW st x osc hi ti b) ⦄ := by
   have hW := hq.1 hact
   have hqS := hq.2.1
   have hN := h.nodes _ h.cur
@@ -238,7 +238,7 @@ theorem syscall.handle_yield.rrV (hA : P0.ArchTotal ar) (x : S) (a : A) {Q : U64
       (core.num.U64.wrapping_add osc layout.sc.CONSUMED) (L.nodeA x layout.node.CONSUMED) (L.mem x (raA osc hi))
     with hx1
   have n1 : ∀ o, L.nodeAt x1 (L.cpu x1) o = L.nodeAt x (L.cpu x) o := fun o => by rw [cv1.2.1, nodeAt_of_ksb cv1.1]
-  have kp : ∀ b, Aligned b → ¬ ChgW st x osc hi ti b → L.mem x1 b = L.mem x b := fun b hb hn => cv1.mem_eq hb hn
+  have kp : ∀ b, Aligned b → ¬ YChgW st x osc hi ti b → L.mem x1 b = L.mem x b := fun b hb hn => cv1.mem_eq hb hn
   have hm0 := hW.min_le; simp at hm0
   obtain ⟨h8, hm, hfit⟩ := hW.bounds
   have hhl := hW.head_lt
