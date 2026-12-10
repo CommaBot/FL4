@@ -490,10 +490,12 @@ structure XJX (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS : Se
     L.mem s (wa y K) = L.mem s0 (wa y K)
   /-- (gen 124) The action word kept since `s0`. -/
   act : L.actionW s = L.actionW s0
+  /-- (W28) The current thread kept since `s0`. -/
+  cur : L.curW s = L.curW s0
 
 theorem XJX.start {s : S} (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s)
     (b : BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s) : XJX st H Cs OS ia ie Ac Xq s s :=
-  ⟨B, Y, b, LvF.refl _ _, fun _ _ _ _ _ _ _ => rfl, rfl⟩
+  ⟨B, Y, b, LvF.refl _ _, fun _ _ _ _ _ _ _ => rfl, rfl, rfl⟩
 
 /-- **A `DFB` step writing no liveness word keeps `SysL ∧ SymL`** (`SysL.dfT`; `IpcAl` by `IbK`). -/
 theorem SysL.dfNX {Bw : U64 → Prop} {s s' : S} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS)
@@ -536,11 +538,11 @@ theorem XJX.dfb {Bw : U64 → Prop} {s s' : S} (h : XJX st H Cs OS ia ie Ac Xq s
     (d : DFB st H Cs (L.curW s) ∅ Bw s s') (l : LvF st H.tcbs Cs H.replies H.scs H.ntfns LvX.none s s')
     (b : BlkOKX st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac Xq s')
     (fr : ∀ y ∈ H.tcbs, ∀ K : U64, 3328 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3392 →
-      L.mem s' (wa y K) = L.mem s (wa y K)) (ac : L.actionW s' = L.actionW s) :
+      L.mem s' (wa y K) = L.mem s (wa y K)) (ac : L.actionW s' = L.actionW s) (cu : L.curW s' = L.curW s) :
     XJX st H Cs OS ia ie Ac Xq s0 s' ∧ OSKeep st OS s s' :=
   have e := SysL.dfNX hH hO h.blk hBw hBo h.sys h.sym d l
   ⟨⟨e.1, e.2, b, h.lv.trans0 l, fun y hy K k1 k2 k3 k4 => (fr y hy K k1 k2 k3 k4).trans (h.fr y hy K k1 k2 k3 k4),
-    ac.trans h.act⟩, DFB.oskX hO h.blk hBo d⟩
+    ac.trans h.act, cu.trans h.cur⟩, DFB.oskX hO h.blk hBo d⟩
 
 /-- **A register of any thread** (module docstring). -/
 theorem XJX.reg {s : S} (h : XJX st H Cs OS ia ie Ac Xq s0 s) {t r v : U64} (ht : t ∈ H.tcbs) (hr : r.val < 384) :
@@ -548,8 +550,11 @@ theorem XJX.reg {s : S} (h : XJX st H Cs OS ia ie Ac Xq s0 s) {t r v : U64} (ht 
   WP.spec_mono (WP.spec_and (obj.Tcb.set_reg.dfX (c := L.curW s) (Ko := ∅) (v := v) (LvC.of_blkX h.blk) ht hr)
     (regW_lv (LvC.of_blkX h.blk) (v := v) ht hr)) fun _ ⟨⟨d, w⟩, l⟩ =>
     have e := blk_rfXF h.blk w
+    have cu : L.curW _ = L.curW s := by
+      obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := h.blk
+      exact (xfer_all (U := ∅) q hB hX hS hSg (fun b hb => absurd hb (by simp)) w).2.2.2.2.2.2.1
     XJX.dfb hH hO (Bw := fun _ => False) h (fun _ h => h.elim) (fun _ _ _ _ _ h => h) (DFB.ofDF d) l
-      e.1 (fun y hy K k1 k2 k3 _ => e.2.2 y hy K k1 k2 k3) e.2.1
+      e.1 (fun y hy K k1 k2 k3 _ => e.2.2 y hy K k1 k2 k3) e.2.1 cu
 
 /-- **A word of a `BufIn` buffer** (module docstring). -/
 theorem XJX.buf {s : S} (h : XJX st H Cs OS ia ie Ac Xq s0 s) {buf : U64} (hb : BufIn H OS buf) (h0 : buf ≠ 0#u64)
@@ -571,10 +576,10 @@ theorem XJX.buf {s : S} (h : XJX st H Cs OS ia ie Ac Xq s0 s) {buf : U64} (hb : 
   have w : WritesIn st s (L.wr s (wa buf (core.num.U64.wrapping_mul j 8#u64)) v) (RRBw buf) :=
     (writesIn_wr (st := st) (s := s) (v := v) hW.2.1).mono fun b e => by subst e; exact hW
   have C := LvC.of_blkX h.blk
-  obtain ⟨b1, -, -, -, a1, f1, -⟩ := blk_of_capwX h.blk w fun b hb' => Or.inr (hBw b hb')
+  obtain ⟨b1, -, c1, -, a1, f1, -⟩ := blk_of_capwX h.blk w fun b hb' => Or.inr (hBw b hb')
   exact XJX.dfb hH hO h hBw (fun x hx b h1 h2 hb' => (BufIn.word hH hb hb').2 x hx ⟨h1, h2⟩) (DFB.ofBw C w hBw)
     (LvF.ofCwN C w fun b _ hb' => Or.inl (Or.inr (hBw b hb'))) b1 (fun y hy K k1 k2 k3 _ => f1 y hy K (by omega) k2 k3)
-    a1
+    a1 c1
 
 /-- **A TCB's `FAULT_W1` word** (module docstring). -/
 theorem XJX.fw1 {s : S} (h : XJX st H Cs OS ia ie Ac Xq s0 s) {t v : U64} (ht : t ∈ H.tcbs) :
@@ -595,7 +600,8 @@ theorem XJX.fw1 {s : S} (h : XJX st H Cs OS ia ie Ac Xq s0 s) {t v : U64} (ht : 
     (blk_fw1X h.blk ht) (fun y hy K _ k2 k3 k4 => L.mem_wr_ne ha (field_aligned (q.tcbs y hy) k2 k3)
       (fun e => field_ne (q.tcbs t ht) (q.tcbs y hy) (by simp) k2 (fun _ e' => k4 (by simp at e'; omega))
         (UScalar.eq_of_val_eq e)))
-    (ani_field q.tcbs (q.nodes _ q.cur) ht (by simp) (by simp)).1).1
+    (ani_field q.tcbs (q.nodes _ q.cur) ht (by simp) (by simp)).1
+    (ani_field q.tcbs (q.nodes _ q.cur) ht (by simp) (by simp)).2.2).1
 
 end steps
 
@@ -615,7 +621,7 @@ theorem XJX.cons {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {Rp N
       (fun _ _ hk => hk.elim) (BorK.of_lv g1 fun _ _ hk => hk.elim)) f1 g1 (fun _ _ hk => hk.elim)
       (fun _ _ hk => hk.elim) (fun _ _ hk => hk.elim) (fun _ _ hk => hk.elim)
   obtain ⟨B1, Y1⟩ := SysL.dfMDX P h.blk hSA (fun k hk => by rw [h.sys.ly.h0] at hk; cases hk) h.sys d.toDMD
-  exact ⟨B1, Y1, b1, g1, fun y hy K _ k2 k3 _ => t1 y hy K k2 k3, n1.1⟩
+  exact ⟨B1, Y1, b1, g1, fun y hy K _ k2 k3 _ => t1 y hy K k2 k3, n1.1, n1.2.2⟩
 
 set_option maxHeartbeats 2000000 in
 /-- **`cdt.insert` of `derive_cap`'s result into the loop's destination** (module docstring). -/
@@ -636,9 +642,10 @@ theorem XJX.ins {s0 s : S} (hH : HeapOK H) (hO : OSOK H.tcbs H.omega H.frame OS)
     (hO.canon hW hdO) rfl hdN (Or.inl hdB) (fun _ => hcv) hw hnc C (Or.inl hdE) hT hut)
     (cdt.insert_with_cap.lrF hO (LR.self s) hx hdO hxd (hO.canon hW hdO) rfl C.nn hw nn)) ?_
   rintro s' ⟨⟨B', Y', -⟩, w, -⟩
-  obtain ⟨b1, -, -, -, a1, f1, -⟩ := blk_of_capwX h.blk w fun b hb => hb
+  obtain ⟨b1, -, c1, -, a1, f1, -⟩ := blk_of_capwX h.blk w fun b hb => hb
   exact ⟨B', Y', b1, h.lv.trans0 (LvF.ofCwN (LvC.of_blkX h.blk) w fun _ _ hb => Or.inl hb),
-    fun y hy K k1 k2 k3 k4 => (f1 y hy K (by omega) k2 k3).trans (h.fr y hy K k1 k2 k3 k4), a1.trans h.act⟩
+    fun y hy K k1 k2 k3 k4 => (f1 y hy K (by omega) k2 k3).trans (h.fr y hy K k1 k2 k3 k4), a1.trans h.act,
+    c1.trans h.cur⟩
 
 /-! ## `transfer_caps` and the normal transfer (over `Xq`) -/
 
@@ -803,7 +810,7 @@ structure XJ (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS : Set
 
 /-- (gen 120) `XJ` is `XJX` with no queue exclusion; (gen 124) restarted at `s` (`XJX.fr` / `.act` from `s`). -/
 theorem XJ.toX {s0 s : S} (h : XJ st H Cs OS ia ie Ac s0 s) : XJX st H Cs OS ia ie Ac ∅ s s :=
-  ⟨h.sys, h.sym, h.blk, LvF.refl _ _, fun _ _ _ _ _ _ _ => rfl, rfl⟩
+  ⟨h.sys, h.sym, h.blk, LvF.refl _ _, fun _ _ _ _ _ _ _ => rfl, rfl, rfl⟩
 
 theorem XJX.toJ {s0 s : S} (h : XJX st H Cs OS ia ie Ac ∅ s0 s) : XJ st H Cs OS ia ie Ac s0 s :=
   ⟨h.sys, h.sym, h.blk, h.lv⟩
