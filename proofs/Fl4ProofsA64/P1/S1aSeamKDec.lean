@@ -45,7 +45,8 @@ theorem S1aVsSame.step {s q r : S} (h : S1aVsSame st OS Pt s q) (base : L.ksb r 
 
 /-- The exposed deletion of a slot holding `Null` or an endpoint keeps every VSpace word. Same walk as `cdt.delete.ep8`
 (`P1/MdbSspIns.lean:93`) with the conclusion `VsKeep`; the original cannot be reused because its conclusion keeps the `OS`
-slots' capabilities, not the VSpace words. -/
+slots' capabilities, not the VSpace words. To merge into `ep8` the next time the modules downstream of `MdbSspIns` are
+rebuilt anyway. -/
 theorem cdt.delete.vsKeepOld {kb : U64} (hO : OSOK H.tcbs H.omega H.frame OS) (hA : ScApart H.scs H.scBits OS)
     (hR : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub kb Pt) (s : S) (a : A) {x : U64} (hx : x ∈ OS)
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
@@ -128,31 +129,8 @@ theorem tcb.install_tcb_cap.vsSame (hA : P0.ArchTotal ar) {s0 s : S} (J : DelIn 
     exact S1aCapSame.insertSource turned
   exact Or.inl (other y hy hs hd)
 
-set_option hygiene false in
-/-- A decode exit with no writes after its stall. -/
-local macro "leafS" : tactic => `(tactic| first
-  | exact (WP.spec_ok _).2 p1
-  | (simp only [error.invalid_cap, error.truncated, error.illegal, bind_ok,
-      core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-      bind_tc_ok]
-     exact (WP.spec_ok _).2 p1))
-
-local macro "lbl_neK" : tactic => `(tactic| exact lbl_ne_of_val (by
-  simp [fl4_abi.label.TCBReadRegisters, fl4_abi.label.TCBWriteRegisters, fl4_abi.label.TCBCopyRegisters,
-    fl4_abi.label.TCBConfigure, fl4_abi.label.TCBSetPriority, fl4_abi.label.TCBSetMCPriority,
-    fl4_abi.label.TCBSetSchedParams, fl4_abi.label.TCBSetTimeoutEndpoint, fl4_abi.label.TCBSetIPCBuffer,
-    fl4_abi.label.TCBSetSpace, fl4_abi.label.TCBSuspend, fl4_abi.label.TCBResume, fl4_abi.label.TCBBindNotification,
-    fl4_abi.label.TCBUnbindNotification, fl4_abi.label.TCBSetTLSBase, fl4_abi.label.TCBSetPACKeys,
-    fl4_abi.label.TCBSetHighVSpace, fl4_abi.label.TCBSetBreakpoint, fl4_abi.label.TCBGetBreakpoint,
-    fl4_abi.label.TCBUnsetBreakpoint, fl4_abi.label.TCBConfigureSingleStepping, fl4_abi.label.TCBSetEPTRoot,
-    fl4_abi.label.TCBSetFlags, fl4_abi.label.TCBSetTimer, fl4_abi.label.TCBReadFPU, core.num.U64.MAX, U64.rMax]))
-
 set_option maxHeartbeats 4000000 in
-/-- **The Thread arm of `decode_invocation` at `TCBSetTimeoutEndpoint` keeps `S1aVsSame`.** Same walk as `tcb.decode.tmoIn`
-(`P1/S1aCArmIT.lean:123`) and `tcb.decode_set_timeout_endpoint.s1aPhi` (`P1/S1aHiDelTcb.lean:214`) with the conclusion
-`S1aVsSame`; the originals cannot be reused because they take the install through `S1aTcbSteps.install`, which has no
-premise on the old cap. -/
+/-- **The Thread arm of `decode_invocation` at `TCBSetTimeoutEndpoint` keeps `S1aVsSame`** (`armInG` at `Φ := S1aVsSame`). -/
 theorem syscall.decode_invocation.tmo_vsSame (hA : P0.ArchTotal ar) {s : S} {t : U64}
     (J : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
@@ -163,46 +141,16 @@ theorem syscall.decode_invocation.tmo_vsSame (hA : P0.ArchTotal ar) {s : S} {t :
       S1aVsSame st OS Pt s s' ⦄ := by
   refine syscall.decode_invocation.tcbG (Φ := S1aVsSame st OS Pt s) (.refl s) a len blk call don fp buf
     fun _ _ e => ?_
-  have hl' := e.trans hl
-  unfold tcb.decode
-  refine WP.spec_bind (smp.remote_tcb_stall.delS hA D J a t) ?_
-  rintro ⟨s1, a1⟩ ⟨⟨h1, d1⟩, ds1, vk1⟩
-  try simp only [uncurry_apply_pair]
-  iterate 14
-    refine spec_ite (fun hc => absurd (hl'.symm.trans hc) ?_) fun _ => ?_
-    · lbl_neK
-  refine spec_ite (fun _ => ?_) fun hc => absurd hl' hc
-  have p1 : S1aVsSame st OS Pt s s1 := (S1aVsSame.refl s).step d1.w.1 vk1 fun y hy => Or.inl (ds1.1.capA hy)
-  unfold tcb.decode_set_timeout_endpoint
-  refine WP.spec_bind (tcb.extra_with_length.memi _ 0#usize _ (by simp)) fun r hr => ?_
-  cases r with
-  | Err _ => leafS
-  | Ok x =>
-    obtain ⟨hx, hx0⟩ := hr x rfl
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-    rw [capA_eq, bind_ok]
-    refine WP.spec_bind (spec_eqv (P0.faults.valid_fault_handler.p0 (capA st s1 x))) fun _ h => ?_
-    split
-    swap
-    · leafS
-    rename_i valid
-    have hw : capA st s1 x ≠ .Null → TcbK (capA st s1 x) ∧ CapRt.EncWf (capA st s1 x) := fun hn =>
-      ⟨vfh_tk (valid ▸ h.1) hn, CapRt.decodeF_encWf _ _⟩
-    refine WP.spec_bind (WP.spec_and (tcb.restart_caller.delRP J D P B Y h1 d1 ds1 vk1)
-      (tcb.restart_caller.armVsK J D P B h1 d1 ds1)) fun s2 ⟨d, keep, os⟩ => ?_
-    have p2 : S1aVsSame st OS Pt s s2 :=
-      (S1aVsSame.refl s).step d.1.2.jv.ksb (keep.2 Ub Pt J.del.vr J.fu) fun y hy => Or.inl (os.capA hy)
-    have ht := D.cap.2.1 t rfl
-    have hi : layout.tcb.SLOT_TIMEOUT_HANDLER.val < 7 := by simp [layout.tcb.SLOT_TIMEOUT_HANDLER]
-    have hth2 : NullOrEp H (capA st s2 (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER)) := by
-      rw [os.capA (d.1.2.slot J ht hi).1]; exact hth
-    unfold tcb.thread_control_caps
-    simp only [lift, bind_ok, tcb.UPDATE_FAULT, tcb.UPDATE_TIMEOUT, tcb.UPDATE_SPACE, tcb.UPDATE_IPC_BUFFER]
-    simp
-    exact qq_bind (Q1 := fun q => S1aVsSame st OS Pt s q) (Q2 := fun q => S1aVsSame st OS Pt s q)
-      (tcb.install_tcb_cap.vsSame hA J hKZ hPI d.1.2 d.2.1 d.1.1.blk ht hi (fun _ => P.ext x hx hx0) hw hth2
-        (faults.valid_fault_handler.unread (valid ▸ h.1)) p2)
-      (fun _ _ h => (WP.spec_ok _).2 h) fun _ h => h
+  have ht := D.cap.2.1 t rfl
+  have hi : layout.tcb.SLOT_TIMEOUT_HANDLER.val < 7 := by simp [layout.tcb.SLOT_TIMEOUT_HANDLER]
+  refine tcb.decode.tmoStall hA J D (e.trans hl) (Q := S1aVsSame st OS Pt s) fun _ _ h1 d1 ds1 vk1 => ?_
+  exact WP.spec_mono (tcb.decode_set_timeout_endpoint.armInG J J hKZ hPI D P B Y h1 d1 ds1 vk1
+    (Φ := S1aVsSame st OS Pt s)
+    (fun q r h hq hr mem keep => h.step (hr.trans hq.symm) mem fun y hy => Or.inl (keep.capA hy))
+    (fun q a nc src h Rq Qq _ blk hold hsrc hnc valid =>
+      tcb.install_tcb_cap.vsSame hA J hKZ hPI Rq Qq blk ht hi hsrc hnc hold
+        (faults.valid_fault_handler.unread valid) h)
+    (.refl s) hth) fun _ d => d.2.1
 
 set_option maxHeartbeats 4000000 in
 /-- **The Thread arm of `decode_invocation` at `TCBSetSchedParams` keeps `S1aVsSame`** (`tcb.decode.sspV`'s walk). -/
