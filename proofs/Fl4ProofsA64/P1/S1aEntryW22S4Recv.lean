@@ -98,12 +98,10 @@ theorem s3_recv_entK (O : Wit2.OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
   · rw [s2_flags0 (c0 := cFail) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)]
     first | simp | (apply UScalar.eq_of_val_eq; simp)
   · rw [hup]
-    refine (WP.spec_ok _).2 ⟨bs, s3_sysPlace, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine (WP.spec_ok _).2 ⟨bs, s3_sysPlace, ?_, ?_, ?_, ?_, ?_⟩
     · rw [curW2]; exact s3_canBlock
     · rw [curW2, s3_rt_running]
       first | decide | simp [sched.TS_RUNNING, sched.TS_INACTIVE]
-    · intro n hn
-      exact absurd rfl (w1H_kinds (k := .ntfn) hn).2.1
     · exact fun y hy h0 => absurd (s2c_runVcpu_zero hy) h0
     · rw [curW2, s3_rt_running]
       first | decide | simp [sched.TS_RUNNING, sched.TS_RUNNING_VM]

@@ -59,15 +59,15 @@ theorem syscall.syscall.recv.entBN (hA : P0.ArchTotal ar) {s : S} (a : A) {numbe
         obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
           sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
             CanBlock st H.tcbs Ac s2 (L.curW s2) ∧
-            L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE ∧ (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧
+            L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE ∧
             RunVcpuInv st H.tcbs s2 ∧ L.mem s2 (stA (L.curW s2)) ≠ sched.TS_RUNNING_VM ∧
             syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄ ⦄ ⦄ ⦄ :=
     WP.spec_mono hpre fun _ hn => WP.spec_mono hn fun _ h1 => WP.spec_mono h1 fun _ hf =>
       ⟨hf.1, WP.spec_mono hf.2 fun r hr => by
         obtain ⟨s2, a2⟩ := r
         simp only [WP.uncurry'_pair] at hr ⊢
-        obtain ⟨b1, b2, b3, b4, b5, b6, b7, -⟩ := hr
-        exact ⟨b1, b2, b3, b4, b5, b6, b7⟩⟩
+        obtain ⟨b1, b2, b3, -, b5, b6, b7, -⟩ := hr
+        exact ⟨b1, b2, b3, b5, b6, b7⟩⟩
   have hP := syscall.prefix.addKeep hA a D Pz hU
     (Q' := fun s2 a2 => (SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot ∧ CanBlock st H.tcbs Ac s2 (L.curW s2) ∧
       L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE ∧ (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧
@@ -98,10 +98,10 @@ theorem syscall.syscall.recv.entBN (hA : P0.ArchTotal ar) {s : S} (a : A) {numbe
   step with obj.Tcb.reg.spec as ⟨cptr⟩
   step with obj.Tcb.reg.spec as ⟨reply⟩
   have hSA : syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 _ => SchedAct st s3 ⦄ :=
-    syscall.handle_recv.schedActN hA (fun n hn => hn) s2 a2 blk rep D2.ch.blk hsa hc hlk h3 hRV hvm hRS.1 hRS.2.1 hRS.2.2.1 hRS.2.2.2
+    syscall.handle_recv.schedActN hA (fun n hn => hn) s2 a2 blk rep D2.ch.blk hsa hc hlk hRV hvm hRS.1 hRS.2.1 hRS.2.2.1 hRS.2.2.2
   have key : syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 a3 => KD Ub2 s2 s3 ∧ RunVcpuInv st H.tcbs s3 ∧
       SchedAct st s3 ⦄ :=
-    WP.spec_mono (WP.spec_and (WP.spec_and (syscall.handle_recv.chainDK hA a2 blk rep D2 Pz2 hc hrun h3 hRV hvm) hhi) hSA)
+    WP.spec_mono (WP.spec_and (WP.spec_and (syscall.handle_recv.chainDK hA a2 blk rep D2 Pz2 hc hrun hRV hvm) hhi) hSA)
       fun r h => by
         obtain ⟨s3, a3⟩ := r
         simp only [WP.uncurry'_pair] at h ⊢

@@ -8,7 +8,6 @@ P1 (aarch64, A64-P1 Wave-28 slot 1): **`do_ipc_transfer` keeps `SchedAct` on the
   the action, the current thread (`XJX.cur`), the idle thread and every TCB field from 3328 but `FAULT_W1`.
 
 No premise beyond `xjV`'s ([P] `P0.ArchTotal`) and the state fact `SchedAct s`. New file only.
-Needs the field `XJX.cur` (`MdbXferL`, W28 batch branch `par/w28-s1-xjx`).
 -/
 
 open Aeneas Aeneas.Std Result

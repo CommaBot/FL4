@@ -4215,7 +4215,7 @@ theorem ntfn_idle_val0 : obj.NTFN_IDLE &&& 3#u64 = 0#u64 := by unfold obj.NTFN_I
 invariants. -/
 theorem ntfn_idle_all {X : Set U64} {s : S} {Q : U64 → U64 → List U64} {R : U64 → List U64} {n : U64}
     (h : SchedQueuesInvX st T Cs Ω H X s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
-    (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s) (hn : H n = some .ntfn) (hact : L.epState s n = 2#u64) :
+    (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s) (hn : H n = some .ntfn) (hact : L.epState s n ≠ 1#u64) :
     SchedQueuesInvX st T Cs Ω H X
         (L.wr s (epTSA n) ((L.mem s (epTSA n) &&& ~~~3#u64) ||| (obj.NTFN_IDLE &&& 3#u64))) Q R ∧
       BoundInv st T Ac (L.wr s (epTSA n) ((L.mem s (epTSA n) &&& ~~~3#u64) ||| (obj.NTFN_IDLE &&& 3#u64))) ∧
@@ -4244,7 +4244,7 @@ theorem ntfn_idle_all {X : Set U64} {s : S} {Q : U64 → U64 → List U64} {R : 
     rcases hbl with hb | hb | hb
     · have := k1 y hyT hyX (Or.inl hb); rw [hbe, hn] at this; cases this
     · have := k1 y hyT hyX (Or.inr hb); rw [hbe, hn] at this; cases this
-    · have := c3 hb; rw [hact] at this; exact absurd this (by decide)
+    · exact hact (c3 hb)
   obtain ⟨a1, a2⟩ := ep_aligned hE
   set w := (L.mem s (epTSA n) &&& ~~~3#u64) ||| (obj.NTFN_IDLE &&& 3#u64) with hw0
   have hw : WritesIn st s (L.wr s (epTSA n) w) (EpFoot (EQ n) n) :=
@@ -4418,7 +4418,7 @@ theorem notification.complete_signal.ipc {A : Type _} {ar : machine.Arch A} (hA 
   set s1 := L.wr s (core.num.U64.wrapping_add t 256#u64) b1 with hs1
   refine WP.spec_bind (obj.Ntfn.set_state.val s1 n _) fun s2 e2 => ?_
   subst e2
-  obtain ⟨h2, hB2, hX2, hS2, hSg2, f2, o2, ea2, ei2, ec2⟩ := ntfn_idle_all h1 hB1 hX1 hS1 hSg1 hn hact1
+  obtain ⟨h2, hB2, hX2, hS2, hSg2, f2, o2, ea2, ei2, ec2⟩ := ntfn_idle_all h1 hB1 hX1 hS1 hSg1 hn (by rw [hact1]; decide)
   set s2 := L.wr s1 (epTSA n) ((L.mem s1 (epTSA n) &&& ~~~3#u64) ||| (obj.NTFN_IDLE &&& 3#u64)) with hs2
   have F : ∀ y ∈ T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3496 → K.val ≠ 3504 → (y = t → K.val ≠ 256) →
       L.mem s2 (core.num.U64.wrapping_add y K) = L.mem s (core.num.U64.wrapping_add y K) :=
