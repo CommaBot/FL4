@@ -2896,11 +2896,9 @@ theorem sched.set_blocked_on_reply.ipc {X : Set U64} (s : S) (caller r : U64) (Q
     k1, fun a ha hne => k2 a ha (fun _ => hne), a2, k3 _ (by rw [curth0]; omega) (by rw [curth0]) (by rw [curth0]; omega),
     k3 _ (by rw [idle8]; omega) (by rw [idle8]) (by rw [idle8]; omega), v2⟩
 
-/-- (W27) `reply_push` with a carried predicate `P` (hooks `hWΩ`: a write of an `Ω` word; `hBr`: `set_blocked_on_reply`; `hDn`: the donation, from the
-state after the stack writes); `ipc.reply_push.ipc` is `P := True`. seL4 `reply_push` (MCS): the caller blocks on the reply object, which goes
-on top of the caller's SC's reply stack when the SC is donated to the callee. a64: the callee runs no VCPU
-(`hcrv`, `RUN_VCPU` 0), for the donation's `migrate_tcb`. -/
-theorem ipc.reply_push.ipcAP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {X : Set U64} (s : S) (a : A)
+/-- **`ipcAP` with the donation hook given what the donation arm knows** (W29): every thread's `SC` / `INQ` words as at the
+start, the callee has no SC (`reply_push` donates only then), and the action word is the start's or `1`. -/
+theorem ipc.reply_push.ipcAQ {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {X : Set U64} (s : S) (a : A)
     (caller callee r : U64) (can_donate : Bool) (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (h : SchedQueuesInvX st T Cs Ω H X s Q R) (hXc : ExcT X caller)
     (hx : caller ∈ X ∨ ¬ Blocked (L.mem s (stA caller)))
@@ -2925,6 +2923,8 @@ theorem ipc.reply_push.ipcAP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTot
       SCsOK st T Ω Sg Scs Z Ac s6 → SgOK st Ω Sg s6 → L.mem s (scA caller) ∈ Scs → callee ∈ T → caller ∈ T →
       L.mem s6 (runVcpuA callee) = 0#u64 →
       L.mem s6 (stA caller) = sched.TS_BLOCKED_ON_REPLY → L.curW s6 = L.curW s → L.idleW s6 = L.idleW s →
+      (∀ y ∈ T, L.mem s6 (scA y) = L.mem s (scA y) ∧ L.mem s6 (inqA y) = L.mem s (inqA y)) →
+      L.mem s (scA callee) = 0#u64 → (L.actionW s6 = L.actionW s ∨ L.actionW s6 = 1#u64) →
       schedcontext.donate st ar s6 a (L.mem s (scA caller)) callee = ok r' → P s6 → P r'.1) :
     ipc.reply_push st ar s a caller callee r can_donate ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧
       (∀ y ∈ T, y ≠ caller → L.mem s' (stA y) = L.mem s (stA y)) ∧
@@ -3146,7 +3146,9 @@ theorem ipc.reply_push.ipcAP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTot
           obtain ⟨eqD, hh⟩ := hh
           refine ⟨hh.1, fun y hy hyc => ?_, Or.inr (by rw [hh.2.2.2, ei]), hDn s6 (s', a') Q R h6 hB6 hX6 hS6 hSg6 (by rw [← ei]; exact hiS) hce hcl ((F callee hce 3672#u64 (by simp) (by simp)).trans rv2)
             (by rw [stA_eq, F caller hcl _ (by simp) (by simp), ← stA_eq]; exact v2) cc6 (by rw [ei6, id2])
-            (by rw [← ei]; exact eqD) p6⟩
+            (fun y hy => ⟨by rw [scA_eq, F y hy _ (by simp) (by simp), ← scA_eq, sc2 y hy],
+              by rw [inqA_eq, F y hy _ (by simp) (by simp), ← inqA_eq, iq2 y hy]⟩)
+            ((sc2 callee hce).symm.trans hd0) (by rw [ea6]; exact a2) (by rw [← ei]; exact eqD) p6⟩
           rw [hh.2.1 y hy, stA_eq, F y hy _ (by simp) (by simp), ← stA_eq]; exact st2 y hy hyc
       split
       · rename_i hne0
@@ -3182,6 +3184,44 @@ theorem ipc.reply_push.ipcAP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTot
     · exact (WP.spec_ok _).2 ⟨ok2.1, ok2.2.1, ok2.2.2, p2⟩
   · exact (WP.spec_ok _).2 ⟨ok2.1, ok2.2.1, ok2.2.2, p2⟩
 
+
+/-- (W27) `reply_push` with a carried predicate `P` (hooks `hWΩ`: a write of an `Ω` word; `hBr`: `set_blocked_on_reply`; `hDn`: the donation, from the
+state after the stack writes); `ipc.reply_push.ipc` is `P := True`. seL4 `reply_push` (MCS): the caller blocks on the reply object, which goes
+on top of the caller's SC's reply stack when the SC is donated to the callee. a64: the callee runs no VCPU
+(`hcrv`, `RUN_VCPU` 0), for the donation's `migrate_tcb`. -/
+theorem ipc.reply_push.ipcAP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {X : Set U64} (s : S) (a : A)
+    (caller callee r : U64) (can_donate : Bool) (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInvX st T Cs Ω H X s Q R) (hXc : ExcT X caller)
+    (hx : caller ∈ X ∨ ¬ Blocked (L.mem s (stA caller)))
+    (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s) (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s)
+    (hcl : caller ∈ T) (hcq : (L.mem s (inqA caller) &&& sched.Q_QUEUED) = 0#u64)
+    (hcr : (L.mem s (inqA caller) &&& sched.Q_RELEASE) = 0#u64) (hca : L.actionW s ≠ caller)
+    (hci : L.idleW s ≠ caller)
+    (hcold : L.mem s (stA caller) ≠ sched.TS_BLOCKED_ON_REPLY ∧ L.mem s (stA caller) ≠ sched.TS_BLOCKED_ON_RECV)
+    (hr : r ∈ Rp) (hr00 : r ≠ 0#u64) (hr0 : L.mem s (rTcbA r) = 0#u64)
+    (hce : callee ∈ T) (hne : callee ≠ caller) (heq : (L.mem s (inqA callee) &&& sched.Q_QUEUED) = 0#u64)
+    (her : (L.mem s (inqA callee) &&& sched.Q_RELEASE) = 0#u64) (hea : L.actionW s ≠ callee)
+    (hcei : L.idleW s ≠ callee)
+    (hcA : L.mem s (scA caller) ≠ 0#u64 → L.mem s (scA caller) ∈ Ac)
+    (hcrv : L.mem s (runVcpuA callee) = 0#u64)
+    (P : S → Prop) (hP : P s)
+    (hWΩ : ∀ (X : Set U64) (s3 s4 : S) (b v : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64),
+      SchedQueuesInvX st T Cs Ω H X s3 Q R → b ∈ Ω → s4 = L.wr s3 b v → P s3 → P s4)
+    (hBr : ∀ (s2 : S), SchedQueuesInvX st T Cs Ω H X s Q R → caller ∈ T →
+      sched.set_blocked_on_reply st (L.wr s (rTcbA r) caller) caller r = ok s2 → P (L.wr s (rTcbA r) caller) → P s2)
+    (hDn : ∀ (s6 : S) (r' : S × A) (Q6 : U64 → U64 → List U64) (R6 : U64 → List U64),
+      SchedQueuesInv st T Cs Ω H s6 Q6 R6 → BoundInv st T Ac s6 → XInv st T Cs Ω Sg Rp Scs Nt Z s6 →
+      SCsOK st T Ω Sg Scs Z Ac s6 → SgOK st Ω Sg s6 → L.mem s (scA caller) ∈ Scs → callee ∈ T → caller ∈ T →
+      L.mem s6 (runVcpuA callee) = 0#u64 →
+      L.mem s6 (stA caller) = sched.TS_BLOCKED_ON_REPLY → L.curW s6 = L.curW s → L.idleW s6 = L.idleW s →
+      schedcontext.donate st ar s6 a (L.mem s (scA caller)) callee = ok r' → P s6 → P r'.1) :
+    ipc.reply_push st ar s a caller callee r can_donate ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧
+      (∀ y ∈ T, y ≠ caller → L.mem s' (stA y) = L.mem s (stA y)) ∧
+      (L.mem s' (scA callee) = L.mem s (scA callee) ∨ L.mem s' (scA callee) = L.mem s (scA caller)) ∧ P s' ⦄ :=
+  ipc.reply_push.ipcAQ hA s a caller callee r can_donate Q R h hXc hx hB hX hS hSg hcl hcq hcr hca hci hcold hr hr00 hr0 hce
+    hne heq her hea hcei hcA hcrv P hP hWΩ hBr
+    (fun s6 r' Q6 R6 h6 hB6 hX6 hS6 hSg6 hiS hce' hcl' hrv6 hst6 hc6 hi6 _ _ _ heq' hP6 =>
+      hDn s6 r' Q6 R6 h6 hB6 hX6 hS6 hSg6 hiS hce' hcl' hrv6 hst6 hc6 hi6 heq' hP6)
 
 /-- seL4 `reply_push` (MCS): the caller blocks on the reply object, which goes
 on top of the caller's SC's reply stack when the SC is donated to the callee. a64: the callee runs no VCPU
