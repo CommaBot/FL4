@@ -873,7 +873,7 @@ theorem schedcontext.donate.curRP {A : Type _} {ar : machine.Arch A} (hA : P0.Ar
           let i1 ← obj.Sc.cpu st sc s3
           smp.migrate_tcb st ar s3 a1 dst i1 : Result (S × A)) = ok r →
       L.curW r.1 = L.curW s1 → L.idleW r.1 = L.idleW s1 → L.actionW r.1 = L.actionW s1 →
-      (∀ y ∈ T, y ≠ dst → L.mem r.1 (stA y) = L.mem s1 (stA y) ∧ L.mem r.1 (inqA y) = L.mem s1 (inqA y)) →
+      (∀ y ∈ T, L.mem r.1 (stA y) = L.mem s1 (stA y) ∧ L.mem r.1 (inqA y) = L.mem s1 (inqA y)) →
       P s1 → P r.1) :
     schedcontext.donate st ar s a sc dst ⦃ s' _ => CurR st c s s' ∧ P s' ⦄ := by
   obtain ⟨⟨Q, R, h0⟩, hB, hX, hS, hSg⟩ := h
@@ -989,7 +989,7 @@ theorem schedcontext.donate.curRP {A : Type _} {ar : machine.Arch A} (hA : P0.Ar
     fun K h1 h2 h3 h4 => fk c hc K h1 h2 h3 h4 (fun e => absurd e.symm hne)
   refine ⟨i1.trans ⟨ec, ecs, Or.inl (by rw [scA_eq]; exact k _ (by simp) (by simp) (by simp) (by simp)),
     Or.inl ea, fun hb => by rw [stA_eq, k _ (by simp) (by simp) (by simp) (by simp), ← stA_eq]; exact hb⟩,
-    hTl _ s1 a1 (s', a') _ _ h1 hc eqT ec ei' ea (fun y hy hyd => ⟨by rw [stA_eq]; exact fk y hy _ (by simp) (by simp) (by simp) (by simp) (fun e => absurd e hyd), by rw [inqA_eq]; exact fk y hy _ (by simp) (by simp) (by simp) (by simp) (fun e => absurd e hyd)⟩) p1⟩
+    hTl _ s1 a1 (s', a') _ _ h1 hc eqT ec ei' ea (fun y hy => ⟨by rw [stA_eq]; exact fk y hy _ (by simp) (by simp) (by simp) (by simp) (fun _ => ⟨by simp, by simp⟩), by rw [inqA_eq]; exact fk y hy _ (by simp) (by simp) (by simp) (by simp) (fun _ => ⟨by simp, by simp⟩)⟩) p1⟩
 
 /-- **`donate`'s frame** for a thread `c` other than the receiver. -/
 theorem schedcontext.donate.curR {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s : S) (a : A)
