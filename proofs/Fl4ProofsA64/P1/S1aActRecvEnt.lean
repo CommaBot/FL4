@@ -105,7 +105,7 @@ theorem syscall.syscall.recv.entA (hA : P0.ArchTotal ar) {s : S} (a : A) {number
   have hcO : L.curW s2 ∈ OS := by
     have := D2.I.ts _ hc.mem 0#u64 (by simp)
     rwa [slotIdx0] at this
-  have hlk : ∀ cptr, cspace.lookup_cap st s2 (L.curW s2) cptr ⦃ r => ∀ c, r = .Ok c → CapTyped H H.replies H.ntfns c ⦄ :=
+  have hlk : ∀ cptr, cspace.lookup_cap st s2 (L.curW s2) cptr ⦃ r => ∀ c, r = .Ok c → CapTyped H H.replies H.ntfns c ⦄ :=  -- audit:sat-ok proved here
     fun cptr => WP.spec_mono (cspace.lookup_cap.os (s := s2) Pz2.ty hcO cptr) fun r hr c e => by
       obtain ⟨x, -, -, ht⟩ := hr c e
       exact ht

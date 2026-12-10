@@ -82,7 +82,7 @@ theorem vcpu.handle_vppi_event.schedRv (hA : P0.ArchTotal ar) {extra : Aeneas.St
         obtain ⟨h1, -, -, h4, -, h6⟩ := eek_vppi_wr D Pz hc hrn hRV hvc
           (L.mem s (wa v vcpu.VPPI_MASKED) ||| 1#u64)
         exact ⟨h1, h4, h6, curKeep_vcwr D hvc _⟩
-      · exact (WP.spec_ok _).2 ⟨RpW.start D.ch.sys D.ch.sym D.ch.blk, hc, hRV, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      · exact (WP.spec_ok _).2 ⟨RpW.start D.ch.sys D.ch.sym D.ch.blk, hc, hRV, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩  -- audit:anon-ok conjunction
     · obtain ⟨R, hc1, hRV1, k⟩ := hh
       step with LawfulStore.cur_cpu_spec as ⟨c1, _⟩
       step with P0.layout.irq.of.p0 as ⟨i2⟩
@@ -111,7 +111,7 @@ theorem syscall.handle_vppi_event_entry.entD' (hA : P0.ArchTotal ar) {extra : Ae
   have C1 : CurRun st s1 := hC.of_keep ck
   have ni1 : L.idleW s1 ≠ L.curW s1 := by rw [ck.1, ck.2.1]; exact ni
   have hc : CanBlock st H.tcbs Ac s1 (L.curW s1) := CanBlock.ofCur D1.ch.sys D1.ch.blk C1 ni1
-  exact ⟨hsuf, Pz, hRV1, vcpu.handle_vppi_event.schedRv hA a1 irq_id D1 Pz hc (C1 ni1).2.1 hRV1 hvm
+  exact ⟨hsuf, Pz, hRV1, vcpu.handle_vppi_event.schedRv hA a1 irq_id D1 Pz hc (C1 ni1).2.1 hRV1 hvm  -- audit:anon-ok conjunction
     (SchedAct.ofCurKeep (SchedAct.ofCurRun hC) ck)⟩
 
 /-- **The vPPI event entry from an entry state ends in an exit state, no `[S]`.** -/
