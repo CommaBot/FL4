@@ -3482,3 +3482,11 @@ import Fl4ProofsA64.P1.S1aActEntRun
 import Fl4ProofsA64.P1.S1aActRunSA
 import Fl4ProofsA64.P1.S1aActCloseK
 import Fl4ProofsA64.P1.S1aActCloseS2
+import Fl4ProofsA64.P1.S1aActReplyRm
+import Fl4ProofsA64.P1.S1aActReplyCc
+import Fl4ProofsA64.P1.S1aActReplyRv
+import Fl4ProofsA64.P1.S1aActReplyArm
+import Fl4ProofsA64.P1.S1aActReplyInv
+import Fl4ProofsA64.P1.S1aActReplyG
+import Fl4ProofsA64.P1.S1aActReplyEp
+import Fl4ProofsA64.P1.S1aActReplyEpD
