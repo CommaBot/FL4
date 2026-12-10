@@ -1,12 +1,13 @@
 import Fl4ProofsA64.P1.S1aActUtEnd
 import Fl4ProofsA64.P1.S1aActUtPlaceN
 import Fl4ProofsA64.P1.S1aActUtInvRun
+import Fl4ProofsA64.P1.S1aActUtRtG1
 
 /-!
 P1 (aarch64, Wave 36 slot 1): **the dispatch over the object types a Retype may create** (`RtFam`).
 
 `RtFam nt p sb` (`S1aActUtPlaceN`) is the family of creatable types the Untyped-Retype entry (`utRetype.entD`) supports. The entry needs four facts about the end of the decode,
-each from the type's own lemma; this file is where they are dispatched on `RtFam.cases`, so a new type is one new disjunct of `RtFam` and one new case in each lemma below
+each from the type's own lemma; this file is where they are dispatched on `RtFam`, so a new type is one new disjunct of `RtFam` and one new case in each lemma below
 (its chain, placement and `RunVcpuInv` lemmas live in the type's own leaf), and `entD` / `runG` / `runXG` do not change:
 
 * `S1aRtEnd.sysPlace_fam`: `SysPlace` over the grown heap `H'`;
@@ -15,7 +16,7 @@ each from the type's own lemma; this file is where they are dispatched on `RtFam
 * `S1aRtEnd.tcbZero`: the current thread's `RUN_VCPU` word at `q` is `0`;
 * `S1aRtEnd.chainD_fam`: the chain over `H'` at `q`.
 
-Today `RtFam = RtEN`: every case is the Endpoint / Notification lemma. No new premise. New file only.
+`RtFam = RtEN ∨ RtSC`: Endpoint / Notification (`S1aActUtPlace`, `…Grow*`, `S1aRtEnd.chainD`) and Scheduling Context (`S1aActUtRtG1`). No new premise. New file only.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -38,15 +39,18 @@ include E D hnt
 /-- **`SysPlace` over the grown heap, for a creatable type.** -/
 theorem S1aRtEnd.sysPlace_fam (hd : dev = false) :
     SysPlace st H' Cs H'.frame H'.replies H'.ntfns (s1aRtSlots OS1 dev nt us aligned win) q extra slot :=
-  E.rt.sysPlace_nt hnt.cases rfl hd D.ch.col.«case».slot E.sys
+  hnt.elim (fun h => E.rt.sysPlace_nt h rfl hd D.ch.col.«case».slot E.sys)
+    (fun h => E.rt.sysPlace_sc h.1 rfl hd D.ch.col.«case».slot E.sys h.2)
 
 /-- **[J] `RunVcpuInv` over the grown heap, for a creatable type.** -/
 theorem S1aRtEnd.rvi_fam (hRV : RunVcpuInv st H.tcbs s) : RunVcpuInv st H'.tcbs q :=
-  E.rvi D hnt.cases.en hRV
+  hnt.elim (fun h => E.rvi D (E.rt.tcbs_en h.en rfl) hRV) (fun h => E.rvi D (E.rt.tcbs_sc h.1 rfl) hRV)
 
 /-- **The TCBs of the start heap are TCBs of the grown heap.** -/
 theorem S1aRtEnd.tcbs_sub : H.tcbs ⊆ H'.tcbs := fun t ht => by
-  rw [E.rt.tcbs_en hnt.cases.en rfl]; exact ht
+  rcases hnt with h | h
+  · rw [E.rt.tcbs_en h.en rfl]; exact ht
+  · rw [E.rt.tcbs_sc h.1 rfl]; exact ht
 
 /-- **The current thread's `RUN_VCPU` word is zero at the end of the decode.** -/
 theorem S1aRtEnd.tcbZero (hRV : RunVcpuInv st H.tcbs s) : L.mem q (runVcpuA (L.curW s)) = 0#u64 :=
@@ -69,6 +73,7 @@ theorem S1aRtEnd.chainD_fam (hA : P0.ArchTotal ar) (KT : KTab ar Kt KLv)
     (hnt : RtFam nt p sb) :
     S1aChainD st ar H' Cs (s1aRtSlots OS1 dev nt us aligned win) Vc Uq Ub Pt Pp Tb
       (HvRt st (s1aRtSlots OS1 dev nt us aligned win) q) Te Kt Lv Re bits KLv n ia ie Ac' K Ty q :=
-  E.chainD hA KT D0 masks hsp hfresh run hnt.cases.en
+  hnt.elim (fun h => E.chainD hA KT D0 masks hsp hfresh run h.en)
+    (fun h => E.chainD_sc hA KT D0 masks hsp hfresh run h.1)
 
 end Fl4ProofsA64.P1.W7.R.ST

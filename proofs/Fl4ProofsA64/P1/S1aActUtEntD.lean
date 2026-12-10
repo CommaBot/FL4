@@ -142,7 +142,7 @@ theorem syscall.syscall.utRetype.entD (hA : P0.ArchTotal ar) (KT : KTab ar Kt KL
       exact h
     rw [← hslot]
     have E2 := E.mono (UbFr.subUq D2.ch.kc.uf D2.ch.fu fun b hb => hal b (hsub hb))
-    refine WP.spec_mono (syscall.handle_invocation.untyped.runXG hA KT E2 D2 hrv2
+    refine WP.spec_mono (syscall.handle_invocation.untyped.runXG hA KT E2 D2
       (E2.sysPlace_fam D2 ntok rfl) (E2.rvi_fam D2 ntok hrv2) (E2.tcbs_sub D2 ntok) (E2.tcbZero D2 ntok hrv2)
       (E2.chainD_fam hA KT D2 masks D2.ch.col.«case».slot (fun _ => hfresh) hdec' ntok)
       hlk hcap hinfo hbuf hex hlen hdecC hsq hU2) ?_

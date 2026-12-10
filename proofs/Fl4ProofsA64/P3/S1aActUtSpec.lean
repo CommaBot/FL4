@@ -118,7 +118,7 @@ structure UtPin (mn mu : U64) (ot : ApiObjectType) (sz : Nat) : Prop extends UtP
     ∀ {cs : CnodeContents}, σ'.kheap (specPtr (bwv RRb)) = some (.cnode 13 cs) →
     cs (natToCref 13 1000) = some (defaultCap ot (specPtr (bwv UTb)) sz false) →
     ∃ c : capability.Cap, capA bst s' (bwv (RRb + 32 * 1000)) = c ∧ c ≠ .Null ∧ (∀ a b d e, c ≠ .Untyped a b d e) ∧
-      ∀ {k : Nat} {base us : U64} {dev : Bool}, c = newCapA k base us dev →
+      ∀ {k : Nat} {base us : U64} {dev : Bool}, c = newCapA k base us dev → (k = 5 → 7 ≤ us.val) →
         k = mn.val ∧ base = bwv UTb ∧ (k = 4 ∨ k = 5 → us.val = mu.val)
   /-- the type makes an object of every size -/
   kind : ∀ us : U64, ∃ k, newKind mn.val us.val = some k
@@ -174,7 +174,7 @@ theorem ut_pin_ep : UtPin 2#u64 0#u64 .endpointObject 0 :=
     slot := fun hS hne _ h => ut_specSlotF hS hne h
     cap := fun hrel hcur hroot _ hk hs => by
       obtain ⟨badge, x, y, z, w, hc⟩ := ut_capOfRel hrel hcur hroot hk hs
-      refine ⟨_, hc, by simp, by intros; simp, fun {k base us dev} h => ?_⟩ -- audit:anon-ok
+      refine ⟨_, hc, by simp, by intros; simp, fun {k base us dev} h _ => ?_⟩ -- audit:anon-ok
       obtain ⟨two, hb⟩ := Fl4ProofsA64.P1.W7.R.ST.newCapA_endpoint h.symm
       exact ⟨by rw [two]; rfl, hb.symm, fun h4 => by omega⟩
     kind := fun us => ⟨.ep, by simp [newKind]⟩
