@@ -80,6 +80,17 @@ theorem ut_hown :
       (show RngKeyA (capability.Cap.PageTable (bwv L3b) true 1#u64 (bwv 4194304)) from RngKeyA.pt _ _ _ _)
       (by show ptrA (capability.Cap.PageTable (bwv L3b) true 1#u64 (bwv 4194304)) = p; rw [ptrA_pt]; exact hpe.symm)
 
+/-- **Every TCB of `w1H` lies off the RAM untyped `[UTb, UTb + 2^20)`** (`hresT` of `untyped.decode.growChain`, any `dev`, any `sb = 20`). -/
+theorem ut_hresT : ∀ t ∈ (H1).tcbs, t.val + 4096 ≤ UTb ∨ UTb + 2 ^ (20#u64).val ≤ t.val := by
+  intro t ht
+  rcases w1_tcbV lay1 ht with h | h
+  · left; omega
+  · left; omega
+
+/-- **`hresV` at `S2`: no VCPU** (`Vc = ∅`). -/
+theorem ut_hresV : ∀ v ∈ (∅ : Set U64), v.val + 4096 ≤ UTb ∨ UTb + 2 ^ (20#u64).val ≤ v.val :=
+  fun v hv => hv.elim
+
 end
 
 end Fl4ProofsA64.P3.Wit
