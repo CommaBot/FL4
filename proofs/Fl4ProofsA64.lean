@@ -3565,3 +3565,11 @@ import Fl4ProofsA64.P1.S1aActFaultS2
 import Fl4ProofsA64.P1.S1aActFaultS2Ns
 import Fl4ProofsA64.P1.S1aActIdleIntrS2
 import Fl4ProofsA64.P1.S1aActRun3S2
+import Fl4ProofsA64.P1.S1aActIdleBud
+import Fl4ProofsA64.P1.S1aActIdleTmz
+import Fl4ProofsA64.P1.S1aActIdleNoVm
+import Fl4ProofsA64.P1.S1aActIdleFin
+import Fl4ProofsA64.P1.S1aActIdleAwk
+import Fl4ProofsA64.P1.S1aActIdleFinish
+import Fl4ProofsA64.P1.S1aActIdleYldChain
+import Fl4ProofsA64.P1.S1aActIdleS2Yield
