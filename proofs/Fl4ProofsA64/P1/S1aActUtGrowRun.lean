@@ -41,9 +41,9 @@ theorem S1aRtIn.osokEnd {U0 Ac0 : Set U64} {q s1 : S} {lo hi : Nat}
     unfold s1aRtSlots
     rw [hN, Set.union_empty]
     refine U.os1.mono fun w hw' => ?_
-    rcases hw' with ⟨t, ht, K', hK, e⟩ | ⟨⟨ha, q', k, hq, hk, hin⟩, hn⟩
+    rcases hw' with ⟨t, ht, K', hK, e⟩ | ⟨⟨ha, q', k, hq, hk, hin⟩, hn⟩  -- audit:anon-ok existential witnesses of an `OSOK.mono` set membership, not an `OSOK` record
     · exact Or.inl ⟨t, U.grow t .tcb ht, K', hK, e⟩
-    · refine Or.inr ⟨⟨ha, q', k, U.grow q' k hq, hk, hin⟩, ?_⟩
+    · refine Or.inr ⟨⟨ha, q', k, U.grow q' k hq, hk, hin⟩, ?_⟩  -- audit:anon-ok existential witnesses of an `OSOK.mono` set membership, not an `OSOK` record
       rintro ⟨-, q'', k', hq', hk', hin'⟩
       rcases U.ex q'' k' hq' with h1 | ⟨hd', -⟩
       · exact hn ⟨ha, q'', k', U.sub q'' k' h1, hk', hin'⟩
