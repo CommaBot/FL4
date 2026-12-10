@@ -6,14 +6,14 @@ P3 (aarch64, Wave 34 slot 3): **a run of `S1aRunG` that creates an Endpoint** (`
 
 One step from the Retype witness `witSu` (the root task's `Untyped_Retype` of the RAM Untyped in root slot `53`, `Send` or `NBSend`):
 `S1aRunG.first` over `S1aStepG.utRetype`. The conclusion has the run, the syscall's `ok` result, the heap before (no object at `UTb`) and after
-(the new Endpoint at `UTb`), `nt = 2`, the decode's run that returned `Ok` with end state `q` (at some arch state `a1`), the quantities after the step as a record update of those before (`Pp` apart, which the chain at `witSu`
+(the new Endpoint at `UTb`), `nt = 2`, the budget prefix `budget_ok … a = ok (true, SU, a1)` (`a1` is the arch state the decode runs at), the decode's run that returned `Ok` with end state `q`, the quantities after the step as a record update of those before (`Pp` apart, which the chain at `witSu`
 chooses), and the exit state of the new quantities (`S1aRunG.exit`). It is closed: no hypothesis is left on the state or the run.
 
 Success path: the exit chain and `utRetype.entD`; the decode equation is stated, `OS1` is not described beyond `UtRetHook`.
 Away from `UTb` the heap is unchanged (from `ut_hRet`). No second entry follows: no step here uses the new Endpoint.
 
 Premises (those of `utRetype_closed`): [P] `Wit2.OpaqueWA`; [W] `OpaqueUtWA`; [W] `UtUw uw`; `MIN_BUDGET ≤ sl`; `specPtr r = armGlobalPtPtr`; `WClock`.
-No [S], no [V?]. New file only.
+No [S], no [V?].
 -/
 
 open Aeneas Aeneas.Std Result
@@ -53,12 +53,13 @@ theorem utRetype_run (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
         Hr := HvRt bst (s1aRtSlots OS1 false nt us aligned win) q,
         U := rtUserSet w1U aligned nt us win } ∧
       untyped.decode bst AR1 SU a1 1#u64 6#u64 SLU (.Untyped (bwv UTb) 20#u64 0#u64 false) (bwv IPb) witExtra = ok (.Ok (), q, a2) ∧
+      syscall.budget_ok bst AR1 SU a = ok (true, SU, a1) ∧
       syscall.syscall bst AR1 SU a number false = ok (res, s', a') ∧
       S1aRunG bst AR1 {bwv KTb} Re (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q
         (utG r mt sl uw Re bits Pp) SU g' s' ∧
       S1aExitState bst AR1 g'.H g'.Cs g'.OS g'.Vc g'.Uq g'.Pt g'.Pp g'.Tb g'.Hr g'.Te {bwv KTb} g'.U g'.Lv Re g'.bits (fun _ => 1) n
         (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q g'.Ty s' := by
-  obtain ⟨a1, hpre⟩ := ut_hpre O hsl hr a ha
+  obtain ⟨a1, hbud, hpre⟩ := ut_hpre O hsl hr a ha
   obtain ⟨Pp, D0⟩ := ut_chainKU (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
   have hC : CurRun bst SU := (ut_entryState (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits (fun _ => 1) n).2.2.2.1
   have ni : bL.idleW SU ≠ bL.curW SU := (ut_entryState (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits (fun _ => 1) n).2.2.2.2.1
@@ -89,7 +90,7 @@ theorem utRetype_run (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
   have ne : H' ≠ HK := fun h => by
     rw [h, absent] at ep
     cases ep
-  exact ⟨Pp, H', OS1, q, aligned, nt, us, win, _, res, s', a', a1, a2, two, absent, ep, ne, frame, rfl, hrun, e, run,
+  exact ⟨Pp, H', OS1, q, aligned, nt, us, win, _, res, s', a', a1, a2, two, absent, ep, ne, frame, rfl, hrun, hbud, e, run,
     S1aRunG.exit Wit2.ar1_total E run⟩
 
 end
