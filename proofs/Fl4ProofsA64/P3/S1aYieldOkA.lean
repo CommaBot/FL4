@@ -11,7 +11,7 @@ The entry prefix is the identity at a `RunCtx` state: `RunCtx.fip` says `FAULT_I
 Then `fast = false` runs `dispatch_syscall ; finish`, exactly `syscall.yield.switchV` (at `x = s`, arch state `a1`).
 
 * **`YieldExit`** (the exit, over the entry state `s`): `t` is current and `Running`, its `NEXT_IP` word is the entry value of its `FAULT_IP`; `SchedQueuesInv` with `Q` after `QApp` and then `[r]` at `(cpu, 255)`; `CUR_SC = tsc`, `CONSUMED = REPROGRAM = ACTION = 0`;
-  `t`'s `IN_QUEUES = 0`, `r`'s `Q_QUEUED`; `osc`'s `consumed` word `old + c`, head amount `old_head + old_tail`, tail amount `0`; and the idle thread is unchanged (`idleW s' = idleW s`), so `t ≠ idle` becomes `curW s' ≠ idleW s'`.
+  `t`'s `IN_QUEUES = 0`, `r`'s `Q_QUEUED`; `osc`'s `consumed` word `old + c`, head amount `old_head + old_tail`, tail amount `0`; the idle thread is unchanged (`idleW s' = idleW s`), `t`'s TCB words other than `NEXT_IP`/`STATE`/the scheduler links/`IN_QUEUES` are unchanged, and the core's `TIMER_MIN`/`RELEASE_HEAD` words stay `0`;, so `t ≠ idle` becomes `curW s' ≠ idleW s'`.
 * **`syscall.syscall.yield.switch_ok`**: `syscall.syscall bst AR1 s a SysYield false ⦃ _ s' _ => YieldExit … ⦄`.
 
 Premises: the fields of `RunCtx` (S4), `RRSc` of `osc` (head ≠ tail, `head.time ≤ CUR_TIME`) and `ClockStill`; the `Pre_yield` increment (word values and queue contents at `s`: `t` in `Q cpu 255`, `Restart`, its SC `tsc` and the words of both SCs, the numbers `hbud`); `hdtY`/`htY` are address facts a witness computes from the layout. No [S].
@@ -44,7 +44,11 @@ def YieldExit (st : machine.Store S) [L : LawfulStore st] (T Cs Ω : Set U64) (H
   L.mem s' (core.num.U64.wrapping_add osc layout.sc.CONSUMED) =
     core.num.U64.wrapping_add (L.mem s (core.num.U64.wrapping_add osc layout.sc.CONSUMED)) c ∧
   L.mem s' (raA osc hi) = core.num.U64.wrapping_add (L.mem s (raA osc hi)) (L.mem s (raA osc ti)) ∧
-  L.mem s' (raA osc ti) = 0#u64 ∧ L.idleW s' = L.idleW s
+  L.mem s' (raA osc ti) = 0#u64 ∧ L.idleW s' = L.idleW s ∧
+  (∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 512 → K.val ≠ 3328 → K.val ≠ 3480 → K.val ≠ 3488 →
+    K.val ≠ 3496 → K.val ≠ 3504 → K.val ≠ 3592 →
+    L.mem s' (core.num.U64.wrapping_add t K) = L.mem s (core.num.U64.wrapping_add t K)) ∧
+  L.mem s' (L.nodeA s layout.node.TIMER_MIN) = 0#u64 ∧ L.mem s' (L.nodeA s layout.node.RELEASE_HEAD) = 0#u64
 
 end
 
@@ -115,7 +119,7 @@ theorem syscall.syscall.yield.switch_ok {T Cs Ω Sg Ac : Set U64} {H : Heap} {s 
     refine WP.spec_bind sv ?_
     rintro ⟨s', a'⟩ hx
     refine (WP.spec_ok _).2 ⟨hx, ?_⟩
-    obtain ⟨hcur, -, -, -, -, -, -, -, -, -, -, -, -, hid⟩ := hx
+    obtain ⟨hcur, -, -, -, -, -, -, -, -, -, -, -, -, hid, -⟩ := hx
     rw [hcur, hid]
     exact fun e => htI e.symm
   simp only [Std.bind_assoc] at key
