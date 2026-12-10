@@ -61,7 +61,7 @@ theorem YieldExit.runCtx {T Cs Ω : Set U64} {H : Heap} {x s' : BS} {Q : U64 →
     {t osc tsc hi ti c cn ib : U64} (E : YieldExit bst T Cs Ω H x s' Q R t osc tsc hi ti c) (htT : t ∈ T)
     (htI : bL.idleW x ≠ t) (hflags : bL.mem x (wa t 3456#u64) = 0#u64) (hyld : bL.mem x (yieldA t) = 0#u64)
     (hsc : bL.mem x (scA t) = tsc) (hcn : capA bst x (slotIdx t 0#u64) = .CNode cn 13#u64 51#u64 0#u64)
-    (hib : bL.mem x (wa t 3512#u64) = ib) (hal : ib &&& 4095#u64 = 0#u64)
+    (hib : ∃ iv : U64, bL.mem x (wa t 3512#u64) = iv ∧ iv &&& 4095#u64 = 0#u64)
     (hcap : capA bst x (slotIdx t 2#u64) = .Frame ib .Small 3#u64 false false false 0#u64 0#u64) :
     RunCtx bst T t tsc cn ib s' := by
   obtain ⟨ecur, erun, -, einv, ecs, -, eact, erep, einq, -, -, -, -, eidle, eks, ecp, ek, etm, erh⟩ := E
@@ -95,8 +95,7 @@ theorem YieldExit.runCtx {T Cs Ω : Set U64} {H : Heap} {x s' : BS} {Q : U64 →
       scw := ?_
       inq := einq
       cnode := ?_
-      ibw := ?_
-      ibal := hal
+      ibv := ?_
       ibcap := ?_
       placed := einv.nodes _ einv.cur
       csc := ?_
@@ -115,7 +114,8 @@ theorem YieldExit.runCtx {T Cs Ω : Set U64} {H : Heap} {x s' : BS} {Q : U64 →
     rw [kf 0#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp),
       kf 8#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)]
     exact hcn
-  · rw [kf 3512#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)]; exact hib
+  · obtain ⟨iv, h1, h2⟩ := hib
+    exact ⟨iv, by rw [kf 3512#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)]; exact h1, h2⟩
   · unfold capA at hcap ⊢
     rw [e72, e2] at hcap ⊢
     rw [kf 64#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp),
