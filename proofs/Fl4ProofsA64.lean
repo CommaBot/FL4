@@ -3412,3 +3412,5 @@ import Fl4ProofsA64.P1.S1aActSw
 import Fl4ProofsA64.P1.S1aActComp
 import Fl4ProofsA64.P1.S1aActSw2
 import Fl4ProofsA64.P1.S1aActSig
+import Fl4ProofsA64.P1.S1aActPst
+import Fl4ProofsA64.P1.S1aActAwaken
