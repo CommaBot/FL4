@@ -269,6 +269,26 @@ theorem syscall.handle_unknown_syscall.curRun (hA : P0.ArchTotal ar) {extra : Ae
     exact syscall.unknown_syscall_fault.curRun hA _ _ D hC nvm (hFl hn)
   exact tail
 
+/-- **`UnkPreR` gives `UnkPre` through the entry prefix** (the `FAULT_IP` write keeps `CurKeep`; `UnkPre.ofR` at the state after it). -/
+theorem syscall.syscall.unk.preOfR (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {s : S} (a : A) {number : Std.I64} (hN1 : number ≠ fl4_abi.syscall.SysDebugNameThread)
+    (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (hC : CurRun st s)
+    (hRV : RunVcpuInv st H.tcbs s) (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+    (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
+          UnkPreR st ar H Ac Cs OS extra slot number s1 a ⦄ ⦄ ⦄) :
+    obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
+          UnkPre st ar H Ac Cs OS extra slot number s1 a ⦄ ⦄ ⦄ := by
+  have B := D.ch.blk
+  refine WP.spec_mono hpre fun next hn => ?_
+  refine WP.spec_mono (WP.spec_and (syscall.fault_ip_set.chainDK _ D Pz hn)
+    (curreg_set.keep layout.reg.FAULT_IP _ (by simp [layout.reg.FAULT_IP]) B)) ?_
+  rintro s1 ⟨⟨⟨Ub1, hs1, D1, k1⟩, Pz1, h1⟩, c1, -⟩
+  exact WP.spec_mono h1 fun f ⟨hf0, hr⟩ => ⟨hf0, UnkPre.ofR hA a number hN1 D1 Pz1 (hC.of_keep c1) (c1.nvm nvm) hr⟩
+
 set_option maxHeartbeats 16000000 in
 /-- **The out-of-range `syscall` from the start state with `CurRun`** (module docstring). -/
 theorem syscall.syscall.unk.entCA (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
@@ -286,15 +306,7 @@ theorem syscall.syscall.unk.entCA (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Arr
     syscall.syscall st ar s a number false ⦃ _ s' _ =>
       S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H.tcbs s' ⦄ := by
   have B := D.ch.blk
-  have hpre' : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
-      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
-        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
-          UnkPre st ar H Ac Cs OS extra slot number s1 a ⦄ ⦄ ⦄ := by
-    refine WP.spec_mono hpre fun next hn => ?_
-    refine WP.spec_mono (WP.spec_and (syscall.fault_ip_set.chainDK _ D Pz hn)
-      (curreg_set.keep layout.reg.FAULT_IP _ (by simp [layout.reg.FAULT_IP]) B)) ?_
-    rintro s1 ⟨⟨⟨Ub1, hs1, D1, k1⟩, Pz1, h1⟩, c1, -⟩
-    exact WP.spec_mono h1 fun f ⟨hf0, hr⟩ => ⟨hf0, UnkPre.ofR hA a number hN1 D1 Pz1 (hC.of_keep c1) (c1.nvm nvm) hr⟩
+  have hpre' := syscall.syscall.unk.preOfR hA a hN1 D Pz hC hRV nvm hpre
   have KS : syscall.syscall st ar s a number false ⦃ _ s' _ => SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H.tcbs s' ⦄ := by
     unfold syscall.syscall
     step with sched.cur_thread.spec as ⟨t, et⟩
@@ -318,5 +330,35 @@ theorem syscall.syscall.unk.entCA (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Arr
     obtain ⟨b, s', a'⟩ := r
     simp only [WP.uncurry'_pair] at h ⊢
     exact h
+
+set_option maxHeartbeats 16000000 in
+/-- **The out-of-range `syscall`'s exit four-piece with `S1aChainD`** (`unk.entCA` with `[S] hksb` discharged by `unk.chainKD`, the exit chain
+state with `DelIn`): the instantiation check of `unk.chainKD`. -/
+theorem syscall.syscall.unk.entD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {s : S} (a : A) {number : Std.I64}
+    (hu : number < fl4_abi.syscall.SYSCALL_MIN ∨ number > fl4_abi.syscall.SYSCALL_MAX)
+    (hN1 : number ≠ fl4_abi.syscall.SysDebugNameThread) (hN2 : number ≠ fl4_abi.syscall.SysVMEnter)
+    (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (hC : CurRun st s)
+    (hRV : RunVcpuInv st H.tcbs s) (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+    (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
+          UnkPreR st ar H Ac Cs OS extra slot number s1 a ⦄ ⦄ ⦄)
+    (hU : UserOK st H.tcbs Cs H.omega H U s) :
+    syscall.syscall st ar s a number false ⦃ _ s' _ =>
+      (S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H.tcbs s') ∧
+      ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
+        S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ⦄ := by
+  have KC := syscall.syscall.unk.chainKD hA a hu hN1 hN2 D Pz (syscall.syscall.unk.preOfR hA a hN1 D Pz hC hRV nvm hpre)
+  refine WP.spec_mono (WP.spec_and (syscall.syscall.unk.entCA hA a hu hN1 hN2 D Pz hC hRV nvm hpre hU
+    (WP.spec_mono KC fun r h => by
+      obtain ⟨b, s', a'⟩ := r
+      simp only [WP.uncurry'_pair] at h ⊢
+      obtain ⟨Ac', Ub', hs, c, k⟩ := h
+      exact k)) KC) fun r h => ?_
+  obtain ⟨b, s', a'⟩ := r
+  simp only [WP.uncurry'_pair] at h ⊢
+  obtain ⟨h1, Ac', Ub', hs, c, -⟩ := h
+  exact ⟨h1, Ac', Ub', hs, c⟩
 
 end Fl4ProofsA64.P1.W7.R.ST
