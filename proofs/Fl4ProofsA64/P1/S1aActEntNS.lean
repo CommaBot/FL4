@@ -13,8 +13,8 @@ step `syscall.finish.chainK` replaced by `syscall.finish.entD` (S1aActFinD), joi
 `(S1aStepEnt ∧ SchedAct ∧ CurRun ∧ RunVcpuInv) ∧ ∃ Ac' Ub', Ub' ⊆ Ub ∧ S1aChainD … s'` — the same shape as `syscall.syscall.yield.entD`.
 
 * **`sched.update_timestamp.schedAct`**: `update_timestamp` keeps `SchedAct` (its footprint keeps the seven `CurRun` words: `CurKeep.ofPP`).
-* **`eek_fault_finD`**: the fault tail `handle_fault; finish` with the exit chain: `faults.handle_fault.schedActX` (Slot 3, S1aActFaultX) gives `SchedAct`
-  after the fault, `finish.entD` the rest.
+* **`eek_fault_finD`**: the fault tail `handle_fault; finish` with the exit chain: `faults.handle_fault.schedRvX` (Slot 3, S1aActFaultX) gives `SchedAct` and `RunVcpuInv`
+  after the fault (the per-run premise is the pure state fact `stA cur ≠ TS_RUNNING_VM`, not a `handle_fault ⦃ RunVcpuInv ⦄` statement), `finish.entD` the rest.
 * The interrupt entry uses `interrupt.handle_interrupt.schedAct` (S1aActIntr) for `SchedAct` after the interrupt.
 
 **Premises**: those of the `.chainK` of each entry (the per-run `hpre`), `UserOK` of the entry's user words and `SchedAct` at the start. No `[S]`.
@@ -61,18 +61,18 @@ theorem eek_fault_finD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot
     (f : error.Fault) (D : CD Ub s) (hU : UserOK st H.tcbs Cs H.omega H U s0) (hk0 : L.ksb s = L.ksb s0)
     (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
     (hc : CanBlock st H.tcbs Ac s (L.curW s)) (hrun : L.mem s (stA (L.curW s)) ≠ sched.TS_INACTIVE) (hRV : RunVcpuInv st H.tcbs s)
-    (hhi : faults.handle_fault st ar s a (L.curW s) f ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄) (hs : SchedAct st s) :
+    (hvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hs : SchedAct st s) :
     (do
       let (s2, a2) ← faults.handle_fault st ar s a (L.curW s) f
       syscall.finish st ar s2 a2) ⦃ s' _ =>
         (S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H.tcbs s') ∧
         ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ⦄ := by
-  refine WP.spec_bind (WP.spec_and (WP.spec_and (faults.handle_fault.chainDK hA a (L.curW s) f D Pz hc hrun hRV) hhi)
-    (faults.handle_fault.schedActX hA a (L.curW s) f Pz (RpWV.start D.ch.sys D.ch.sym D.ch.blk) D.I D.ch.hks hc hRV hs
+  refine WP.spec_bind (WP.spec_and (faults.handle_fault.chainDK hA a (L.curW s) f D Pz hc hrun hRV)
+    (faults.handle_fault.schedRvX hA a (L.curW s) f Pz (RpWV.start D.ch.sys D.ch.sym D.ch.blk) D.I D.ch.hks hc hRV hvm hs
       (fun _ => rfl))) ?_
   rintro ⟨s3, a3⟩ h3
   simp only [WP.uncurry'_pair] at h3
-  obtain ⟨⟨⟨Ub3, hs3, D3, k3⟩, hRV3⟩, hsa3⟩ := h3
+  obtain ⟨⟨Ub3, hs3, D3, k3⟩, hsa3, hRV3⟩ := h3
   exact WP.spec_mono (finish.entDK hA a3 D3 hRV3 hsa3 hU (k3.trans hk0)) fun r hr => by
     obtain ⟨s', a'⟩ := r
     simp only [WP.uncurry'_pair] at hr ⊢
@@ -86,27 +86,27 @@ theorem syscall.handle_user_exception.entD (hA : P0.ArchTotal ar) {extra : Aenea
     (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
       SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ CanBlock st H.tcbs Ac s1 (L.curW s1) ∧
       L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s1 ∧
-      faults.handle_fault st ar s1 a1 (L.curW s1) (.UserException number code) ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄) :
+      L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄) :
     syscall.handle_user_exception st ar s a number code ⦃ s' _ => (S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H.tcbs s') ∧
       ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ⦄ := by
   unfold syscall.handle_user_exception
   refine WP.spec_bind (syscall.budget_ok.chainDK hA a D (Q := fun s1 a1 =>
       (SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ CanBlock st H.tcbs Ac s1 (L.curW s1) ∧
       L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s1 ∧
-      faults.handle_fault st ar s1 a1 (L.curW s1) (.UserException number code) ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄) ∧
+      L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM) ∧
       SchedAct st s1)
     (WP.spec_mono (WP.spec_and hpre (sched.update_timestamp.schedAct hA a D hs)) fun r h => by
       obtain ⟨s1, a1⟩ := r
       simp only [WP.uncurry'_pair] at h ⊢
       exact ⟨h.1.1, h.1.2, h.2⟩)) ?_
   rintro ⟨b, s1, a1⟩ h1
-  obtain ⟨hb, ⟨Ub1, hs1, D1, k1⟩, ⟨Pz, hc, hrun, hRV1, hhi⟩, hsA1⟩ := h1
+  obtain ⟨hb, ⟨Ub1, hs1, D1, k1⟩, ⟨Pz, hc, hrun, hRV1, hvm1⟩, hsA1⟩ := h1
   subst hb
   simp
   step with sched.cur_thread.spec as ⟨t, et⟩
   have et' : t = L.curW s1 := et
   subst et'
-  refine WP.spec_mono (eek_fault_finD hA a1 _ D1 hU k1 Pz hc hrun hRV1 hhi hsA1) fun r hr => ?_
+  refine WP.spec_mono (eek_fault_finD hA a1 _ D1 hU k1 Pz hc hrun hRV1 hvm1 hsA1) fun r hr => ?_
   obtain ⟨s', a'⟩ := r
   simp only [WP.uncurry'_pair] at hr ⊢
   obtain ⟨h1, Ac', Ub', hsub, c⟩ := hr
@@ -119,21 +119,21 @@ theorem syscall.handle_vm_fault.entD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.
     (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
       SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ CanBlock st H.tcbs Ac s1 (L.curW s1) ∧
       L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s1 ∧
-      ∀ i : Bool, faults.handle_fault st ar s1 a1 (L.curW s1) (.VmFault addr code i) ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄) :
+      L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄) :
     syscall.handle_vm_fault st ar s a addr code ⦃ s' _ => (S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H.tcbs s') ∧
       ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧ S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ⦄ := by
   unfold syscall.handle_vm_fault
   refine WP.spec_bind (syscall.budget_ok.chainDK hA a D (Q := fun s1 a1 =>
       (SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ CanBlock st H.tcbs Ac s1 (L.curW s1) ∧
       L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s1 ∧
-      ∀ i : Bool, faults.handle_fault st ar s1 a1 (L.curW s1) (.VmFault addr code i) ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄) ∧
+      L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM) ∧
       SchedAct st s1)
     (WP.spec_mono (WP.spec_and hpre (sched.update_timestamp.schedAct hA a D hs)) fun r h => by
       obtain ⟨s1, a1⟩ := r
       simp only [WP.uncurry'_pair] at h ⊢
       exact ⟨h.1.1, h.1.2, h.2⟩)) ?_
   rintro ⟨b, s1, a1⟩ h1
-  obtain ⟨hb, ⟨Ub1, hs1, D1, k1⟩, ⟨Pz, hc, hrun, hRV1, hhi⟩, hsA1⟩ := h1
+  obtain ⟨hb, ⟨Ub1, hs1, D1, k1⟩, ⟨Pz, hc, hrun, hRV1, hvm1⟩, hsA1⟩ := h1
   subst hb
   simp
   step with sched.cur_thread.spec as ⟨t, et⟩
@@ -141,7 +141,7 @@ theorem syscall.handle_vm_fault.entD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.
   subst et'
   step as ⟨i, ei⟩
   simp only [lift, vspace.vm_fault, bind_ok]
-  refine WP.spec_mono (eek_fault_finD hA a1 _ D1 hU k1 Pz hc hrun hRV1 (hhi _) hsA1) fun r hr => ?_
+  refine WP.spec_mono (eek_fault_finD hA a1 _ D1 hU k1 Pz hc hrun hRV1 hvm1 hsA1) fun r hr => ?_
   obtain ⟨s', a'⟩ := r
   simp only [WP.uncurry'_pair] at hr ⊢
   obtain ⟨h1, Ac', Ub', hsub, c⟩ := hr

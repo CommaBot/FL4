@@ -58,7 +58,7 @@ theorem syscall.handle_user_exception.exit (hA : P0.ArchTotal ar) {s : S} (a : A
       sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
         SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ CanBlock st H.tcbs Ac s1 (L.curW s1) ∧
         L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s1 ∧
-        faults.handle_fault st ar s1 a1 (L.curW s1) (.UserException number code) ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄) :
+        L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄) :
     syscall.handle_user_exception st ar s a number code ⦃ s' _ => S1aExitState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s' ⦄ := by
   obtain ⟨⟨Ac, Ub, D⟩, -, hU, hC, ni, -⟩ := E
   refine WP.spec_mono (syscall.handle_user_exception.entD hA a number code D hU (SchedAct.ofCurRun hC ni) (hpre Ac Ub D))
@@ -74,7 +74,7 @@ theorem syscall.handle_vm_fault.exit (hA : P0.ArchTotal ar) {s : S} (a : A) (add
       sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
         SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ CanBlock st H.tcbs Ac s1 (L.curW s1) ∧
         L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s1 ∧
-        ∀ i : Bool, faults.handle_fault st ar s1 a1 (L.curW s1) (.VmFault addr code i) ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄) :
+        L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄) :
     syscall.handle_vm_fault st ar s a addr code ⦃ s' _ => S1aExitState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s' ⦄ := by
   obtain ⟨⟨Ac, Ub, D⟩, -, hU, hC, ni, -⟩ := E
   refine WP.spec_mono (syscall.handle_vm_fault.entD hA a addr code D hU (SchedAct.ofCurRun hC ni) (hpre Ac Ub D))
