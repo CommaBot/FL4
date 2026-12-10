@@ -6,21 +6,23 @@ import Fl4ProofsA64.P1.S1aActRunSA
 import Fl4ProofsA64.P1.S1aActReplyEpD
 import Fl4ProofsA64.P1.S1aEntryW30S5Ent
 import Fl4ProofsA64.P1.S1aActUserR
+import Fl4ProofsA64.P1.S1aActVppiW31
 
 /-!
 P1 (aarch64, Wave 30 slot 5): **runs over the syscall entries, the seven non-syscall entries and the reply-receive entries.**
 
 `S1aActClose` (Slot 1) closes `S1aExitState` under "user step; syscall entry" for the covered syscalls (`S1aEntryOK`, `S1aRun`). This file adds the
-interrupt, user-exception, VM-fault, VCPU-fault, vGIC-maintenance, vPPI-event and VCPU-run-exit entries (S1aActExitNS, S1aActEntVg, S1aActEntRun) and the
+interrupt, user-exception, VM-fault, VCPU-fault, vGIC-maintenance, vPPI-event, VCPU-run-exit and VPPI-run-exit entries (S1aActExitNS, S1aActEntVg,
+S1aActEntRun, S1aActVppiW31) and the
 `ReplyRecv` / `NBSendRecv` / `NBSendWait` entries with an Endpoint-send or a Reply-cap first phase (S1aActReplyEpD, Slot 2):
 
-* **`S1aStepAny … extra slot s s'`**: `s'` is reached from `s` by one entry — a covered syscall (`S1aEntryOK`), one of the seven non-syscall entries, or
+* **`S1aStepAny … extra slot s s'`**: `s'` is reached from `s` by one entry — a covered syscall (`S1aEntryOK`), one of the eight non-syscall entries, or
   one of the two reply-receive entries — with that entry's per-run premise (the fault entries' premise is the interrupt entry's plus
   `stA cur ≠ TS_RUNNING_VM`: `CanBlock` and `stA cur ≠ TS_INACTIVE` after `update_timestamp` come from `CurRun`).
   `userExc` / `vmFault` / `vcpuFault` / `vgicMaint` require `stA cur ≠ TS_RUNNING_VM`, so they do not cover events taken while the current thread is in an
   `ARMVCPURun` guest. In `fl4-kernel-aarch64/src/entry.rs` that case does not call these handlers: `fl4_entry_vcpu_run` goes to `handle_vcpu_run_exit`
-  (guest faults and VGIC maintenance: `vcpuRunExit`), `handle_interrupt_entry` (`intr`) or `handle_vcpu_run_vppi` (see Not covered); `vppiEvent` is the
-  bound-VCPU path of `fl4_entry` only.
+  (guest faults and VGIC maintenance: `vcpuRunExit`), `handle_interrupt_entry` (`intr`) or `handle_vcpu_run_vppi` (`vcpuRunVppi`); `vppiEvent` is the
+  bound-VCPU path of `fl4_entry` only. `recvF` (the receive entries, cap-fault arm included, no arm condition) is part of `sys`.
 * **`S1aStepAny.exit`**: from an entry state, one such entry ends in an exit state.
 * **`S1aRunK … s s'`**: a step, then any number of "user step; step". The user step is a frame write as in `S1aRun` (`idle ≠ cur`, [W] `hW`, `WritesIn`,
   the next entry's own `SysPlace` after it) followed by [W] `UserRegs` (S1aActUserR): any finitely many writes to saved registers `r < 37` of threads of
@@ -32,14 +34,14 @@ interrupt, user-exception, VM-fault, VCPU-fault, vGIC-maintenance, vPPI-event an
 * **`s2_run_exit`**: every run from the concrete state `S2` (`s2_entryState`) ends in an exit state; no premise besides the run itself.
 
 **Named premises `[S]` (two, each inside the per-run premise `hpre` of one constructor of `S1aStepAny`)**: `replyRecv` (Reply-cap first phase) takes
-`TlcHook` (S1aActReplyEpD: the timeout-fault tail of the reply keeps `BXI`, `PC` and `RunVcpuInv`); `vppiEvent` takes
-`vcpu.handle_vppi_event ⦃ SchedAct ∧ RunVcpuInv ⦄` at the state after `update_timestamp` (S1aActEntVg). A run through either step carries that premise.
-`replyRecvEp` (Endpoint-send first phase), `vcpuRunExit` (S1aActRunSA) and the other constructors have none.
+`TlcHook` (S1aActReplyEpD: the timeout-fault tail of the reply keeps `BXI`, `PC` and `RunVcpuInv`). `vppiEvent` takes either
+`vcpu.handle_vppi_event ⦃ SchedAct ∧ RunVcpuInv ⦄` at the state after `update_timestamp` ([S], kept so that the premise only weakened) or
+`stA cur ≠ TS_RUNNING_VM` there (no `[S]`, S1aActVppiW31). `replyRecvEp` (Endpoint-send first phase), `vcpuRunExit` (S1aActRunSA), `vcpuRunVppi` and the
+other constructors have none.
 
 **Premises**: [P] `P0.ArchTotal` (`ar1_total` at `S2`); [J] `RunVcpuInv` (inside the states); [W] `hW` and `UserRegs`; each entry's per-run premise (those of the
-non-syscall and reply-receive entries are not instantiated at a concrete state anywhere); the two `[S]` above. Not covered: the receive entries (`Recv` / `NBRecv` /
-`Wait` / `NBWait`: their `S1aEntryOK` constructors, whose premises were unsatisfiable, are removed), `handle_vcpu_run_vppi`, `SysDebugNameThread`, FPU-area writes and `record_exit_regs`'s VCPU-object writes. The full
-list is in `DESIGN.md` §9.
+non-syscall and reply-receive entries are not instantiated at a concrete state anywhere); the `[S]` above. Not covered: `SysDebugNameThread`, FPU-area
+writes and `record_exit_regs`'s VCPU-object writes. The full list is in `DESIGN.md` §9.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -51,7 +53,7 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {Cs OS Vc Uq U Pt Pp Tb Hr Te Kt : Set U64} {Lv Re bits KLv : U64 → Nat} {n : U64} {ia ie : Nat}
   {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
-/-- **One entry: a covered syscall, one of the seven non-syscall entries or a reply-receive entry** (module docstring; `[S]` in the `hpre` of `vppiEvent` and of `replyRecv`). -/
+/-- **One entry: a covered syscall, one of the eight non-syscall entries or a reply-receive entry** (module docstring; `[S]` in the `hpre` of `replyRecv` and in one disjunct of `vppiEvent`'s). -/
 inductive S1aStepAny {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine.Arch A) (H : Heap)
     (Cs OS Vc Uq Pt Pp Tb Hr Te Kt U : Set U64) (Lv Re bits KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop)
     (Ty : S → Prop) (extra : Aeneas.Std.Array obj.Slot 3#usize) (slot : U64) : S → S → Prop
@@ -91,7 +93,8 @@ inductive S1aStepAny {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A
   | vppiEvent {s s' : S} {a a' : A} {irq : U64}
       (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
         SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ∧
-        vcpu.handle_vppi_event st ar s1 a1 irq ⦃ s3 _ => SchedAct st s3 ∧ RunVcpuInv st H.tcbs s3 ⦄ ⦄)
+        (vcpu.handle_vppi_event st ar s1 a1 irq ⦃ s3 _ => SchedAct st s3 ∧ RunVcpuInv st H.tcbs s3 ⦄ ∨
+          L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM) ⦄)
       (e : syscall.handle_vppi_event_entry st ar s a irq = ok (s', a')) :
       S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
   | vcpuRunExit {s s' : S} {a a' : A} {stop w1 w2 w3 : U64}
@@ -99,6 +102,16 @@ inductive S1aStepAny {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A
         vcpu.complete_run st ar s1 a1 (L.curW s1) stop w1 w2 w3 ⦃ s2 a2 =>
           BudgetSuff st ar s2 a2 ⦄ ⦄)
       (e : syscall.handle_vcpu_run_exit st ar s a stop w1 w2 w3 = ok (s', a')) :
+      S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
+  | vcpuRunVppi {s s' : S} {a a' : A} {irq : U64}
+      (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => RunVcpuInv st H.tcbs s1 ∧
+        SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧
+        ∀ s2, (s2 = s1 ∨ s2 = L.wr s1 (core.num.U64.wrapping_add (L.mem s1 (core.num.U64.wrapping_add (L.curW s1) 3672#u64)) vcpu.VPPI_MASKED)
+            (L.mem s1 (core.num.U64.wrapping_add (L.mem s1 (core.num.U64.wrapping_add (L.curW s1) 3672#u64)) vcpu.VPPI_MASKED) ||| 1#u64)) →
+          machine.Store.cur_cpu st s2 ⦃ c => layout.irq.of irq c ⦃ i3 => machine.Arch.mask_irq ar a1 i3 true ⦃ a2 =>
+            vcpu.complete_run st ar s2 a2 (L.curW s1) fl4_abi.consts.vcpu_run_stop.VPPI irq 0#u64 0#u64 ⦃ s3 a3 =>
+              BudgetSuff st ar s3 a3 ⦄ ⦄ ⦄ ⦄ ⦄)
+      (e : syscall.handle_vcpu_run_vppi st ar s a irq = ok (s', a')) :
       S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
   | replyRecvEp {s s' : S} {a a' : A} {number : Std.I64} {rg : U64} {blk rep : Bool} {r}
       (hnum : (number = fl4_abi.syscall.SysReplyRecv ∧ rg = layout.reg.REPLY ∧ blk = true ∧ rep = true) ∨
@@ -150,10 +163,13 @@ theorem S1aStepAny.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slo
     have h := spec_of_eq (syscall.handle_vgic_maintenance_entry.exit hA _ _ E hpre) e
     simpa only [WP.uncurry'_pair] using h
   | vppiEvent hpre e =>
-    have h := spec_of_eq (syscall.handle_vppi_event_entry.exit hA _ _ E hpre) e
+    have h := spec_of_eq (syscall.handle_vppi_event_entry.exitX hA _ _ E hpre) e
     simpa only [WP.uncurry'_pair] using h
   | vcpuRunExit hpre e =>
     have h := spec_of_eq (syscall.handle_vcpu_run_exit.exitS hA _ _ _ _ _ E hpre) e
+    simpa only [WP.uncurry'_pair] using h
+  | vcpuRunVppi hpre e =>
+    have h := spec_of_eq (syscall.handle_vcpu_run_vppi.exit hA _ _ E hpre) e
     simpa only [WP.uncurry'_pair] using h
   | @replyRecvEp a _ number rg blk rep r hnum hpre e =>
     obtain ⟨⟨Ac, Ub, D⟩, Pz, hU, hC, ni, -⟩ := E
