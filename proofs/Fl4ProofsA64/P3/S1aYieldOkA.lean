@@ -1,14 +1,15 @@
 import Fl4ProofsA64.P1.S1aSchedYieldEnt2
 import Fl4ProofsA64.P3.A64BudgetWordsA
 import Fl4ProofsA64.P3.S1aRunCtx
+import Fl4ProofsA64.P3.S1aRunStab
 
 /-!
 P3 (aarch64, Wave 36 slot 5): **the whole `syscall.syscall … SysYield` success branch of the root `Yield` that switches to another thread** (`syscall.syscall.yield.switch_ok`, mainline step 8), in the state-predicate form
 (`RunCtx … s ∧ Pre_yield ∧ message words ∧ ClockStill ⇒ the entry closes ∧ Post_yield`).
 
-The entry prefix is the identity at a `RunCtx` state: `RunCtx.fip` says `FAULT_IP = NEXT_IP − 4`, so the `FAULT_IP` write rewrites the state with its own word (`bwr_self`); `FLAGS = 0` (`RunCtx.flags`) so `TRAP_SYSCALLS` is clear;
-`SysYield` is in `[SYSCALL_MIN, SYSCALL_MAX]`; `ClockStill` (S4: `ar.now a = ok (CUR_TIME word, a1)`) and the head/amount words make `syscall.budget_ok = ok (true, s, a1)` (`budget_ok_true_of_words`; `NUM_DOMAINS = 1`, no domain-time word is read).
-Then `fast = false` runs `dispatch_syscall ; finish`, exactly `syscall.yield.switchV` (at `x = s`, arch state `a1`).
+The entry prefix writes `FAULT_IP := NEXT_IP − 4` of the current thread `r`: `x` is the state after it, and `RunCtx` crosses it by `RunCtx.wrFip` (S4: `RunCtx` mentions no saved register); `FLAGS = 0` (`RunCtx.flags`) so `TRAP_SYSCALLS` is clear;
+`SysYield` is in `[SYSCALL_MIN, SYSCALL_MAX]`; `ClockStill` (S4: `ar.now a = ok (CUR_TIME word, a1)`) at `x` and the head/amount words make `syscall.budget_ok = ok (true, x, a1)` (`budget_ok_true_of_words`; `NUM_DOMAINS = 1`, no domain-time word is read).
+Then `fast = false` runs `dispatch_syscall ; finish`, exactly `syscall.yield.switchV` (at `x`, arch state `a1`). `Pre_yield` (the invariants, SC and thread words) is stated at `x`, the state after the prefix, as S4's `rc_prefix` does.
 
 * **`YieldExit`** (the exit, over the entry state `s`): `t` is current and `Running`, its `NEXT_IP` word is the entry value of its `FAULT_IP`; `SchedQueuesInv` with `Q` after `QApp` and then `[r]` at `(cpu, 255)`; `CUR_SC = tsc`, `CONSUMED = REPROGRAM = ACTION = 0`;
   `t`'s `IN_QUEUES = 0`, `r`'s `Q_QUEUED`; `osc`'s `consumed` word `old + c`, head amount `old_head + old_tail`, tail amount `0`; the idle thread is unchanged (`idleW s' = idleW s`), `t`'s TCB words other than `NEXT_IP`/`STATE`/the scheduler links/`IN_QUEUES` are unchanged, and the core's `TIMER_MIN`/`RELEASE_HEAD` words stay `0`;, so `t ≠ idle` becomes `curW s' ≠ idleW s'`.
@@ -31,7 +32,7 @@ noncomputable section
 section
 variable {S : Type _} {st : machine.Store S} [L : LawfulStore st]
 
-/-- **The exit of the root `Yield` that switches to `t`** (module docstring), over the entry state `s`. -/
+/-- **The exit of the root `Yield` that switches to `t`** (module docstring), over the post-prefix state `s`. -/
 def YieldExit (st : machine.Store S) [L : LawfulStore st] (T Cs Ω : Set U64) (H : Heap) (s s' : S)
     (Q : U64 → U64 → List U64) (R : U64 → List U64) (t osc tsc hi ti c : U64) : Prop :=
   L.curW s' = t ∧ L.mem s' (stA t) = sched.TS_RUNNING ∧
@@ -45,6 +46,7 @@ def YieldExit (st : machine.Store S) [L : LawfulStore st] (T Cs Ω : Set U64) (H
     core.num.U64.wrapping_add (L.mem s (core.num.U64.wrapping_add osc layout.sc.CONSUMED)) c ∧
   L.mem s' (raA osc hi) = core.num.U64.wrapping_add (L.mem s (raA osc hi)) (L.mem s (raA osc ti)) ∧
   L.mem s' (raA osc ti) = 0#u64 ∧ L.idleW s' = L.idleW s ∧
+  L.ksb s' = L.ksb s ∧ L.cpu s' = L.cpu s ∧
   (∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 512 → K.val ≠ 3328 → K.val ≠ 3480 → K.val ≠ 3488 →
     K.val ≠ 3496 → K.val ≠ 3504 → K.val ≠ 3592 →
     L.mem s' (core.num.U64.wrapping_add t K) = L.mem s (core.num.U64.wrapping_add t K)) ∧
@@ -54,68 +56,139 @@ end
 
 local notation "wa" => core.num.U64.wrapping_add
 
+/-- **`Post_yield`: the thread switched in satisfies `RunCtx`** (module docstring). `hflags`.. `hcap` are `t`'s own words at `x` (the yield writes none of them). -/
+theorem YieldExit.runCtx {T Cs Ω : Set U64} {H : Heap} {x s' : BS} {Q : U64 → U64 → List U64} {R : U64 → List U64}
+    {t osc tsc hi ti c cn ib : U64} (E : YieldExit bst T Cs Ω H x s' Q R t osc tsc hi ti c) (htT : t ∈ T)
+    (htI : bL.idleW x ≠ t) (hflags : bL.mem x (wa t 3456#u64) = 0#u64) (hyld : bL.mem x (yieldA t) = 0#u64)
+    (hsc : bL.mem x (scA t) = tsc) (hcn : capA bst x (slotIdx t 0#u64) = .CNode cn 13#u64 51#u64 0#u64)
+    (hib : bL.mem x (wa t 3512#u64) = ib) (hal : ib &&& 4095#u64 = 0#u64)
+    (hcap : capA bst x (slotIdx t 2#u64) = .Frame ib .Small 3#u64 false false false 0#u64 0#u64) :
+    RunCtx bst T t tsc cn ib s' := by
+  obtain ⟨ecur, erun, -, einv, ecs, -, eact, erep, einq, -, -, -, -, eidle, eks, ecp, ek, etm, erh⟩ := E
+  have hta : TcbAddr t := einv.tcbs t htT
+  have nA : ∀ o, bL.nodeA s' o = bL.nodeA x o := fun o => by
+    unfold LawfulStore.nodeA; rw [ecp, nodeAt_of_ksb eks]
+  have kf : ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 512 → K.val ≠ 3328 → K.val ≠ 3480 → K.val ≠ 3488 →
+      K.val ≠ 3496 → K.val ≠ 3504 → K.val ≠ 3592 → bL.mem s' (wa t K) = bL.mem x (wa t K) := ek
+  have e0 : slotIdx t 0#u64 = wa t 0#u64 := by
+    apply UScalar.eq_of_val_eq
+    rw [slotIdx_val (by have := hta.fits; omega) (by simp), Endp.tw_val hta (by simp)]; simp
+  have e8 : wa (slotIdx t 0#u64) 8#u64 = wa t 8#u64 := by
+    rw [e0]; apply UScalar.eq_of_val_eq
+    rw [core.num.U64.wrapping_add_val_eq, Endp.tw_val hta (by simp), Endp.tw_val hta (by simp)]
+    have := hta.fits; simp [U64.size_def, U64.numBits]; omega
+  have e2 : slotIdx t 2#u64 = wa t 64#u64 := by
+    apply UScalar.eq_of_val_eq
+    rw [slotIdx_val (by have := hta.fits; omega) (by simp), Endp.tw_val hta (by simp)]; simp
+  have e72 : wa (slotIdx t 2#u64) 8#u64 = wa t 72#u64 := by
+    rw [e2]; apply UScalar.eq_of_val_eq
+    rw [core.num.U64.wrapping_add_val_eq, Endp.tw_val hta (by simp), Endp.tw_val hta (by simp)]
+    have := hta.fits; simp [U64.size_def, U64.numBits]; omega
+  refine
+    { inT := htT
+      taddr := hta
+      cur := ecur
+      nidle := ?_
+      run := erun
+      flags := ?_
+      yld := ?_
+      scw := ?_
+      inq := einq
+      cnode := ?_
+      ibw := ?_
+      ibal := hal
+      ibcap := ?_
+      placed := einv.nodes _ einv.cur
+      csc := ?_
+      act := eact
+      repr := ?_
+      tmin := ?_
+      rhd := ?_ }
+  · rw [eidle]; exact htI
+  · rw [kf 3456#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)]; exact hflags
+  · rw [show yieldA t = wa t 3472#u64 from rfl, kf 3472#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)]
+    exact hyld
+  · rw [show scA t = wa t 3464#u64 from rfl, kf 3464#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)]
+    exact hsc
+  · unfold capA at hcn ⊢
+    rw [e8, e0] at hcn ⊢
+    rw [kf 0#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp),
+      kf 8#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)]
+    exact hcn
+  · rw [kf 3512#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)]; exact hib
+  · unfold capA at hcap ⊢
+    rw [e72, e2] at hcap ⊢
+    rw [kf 64#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp),
+      kf 72#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)]
+    exact hcap
+  · unfold LawfulStore.cscW; rw [nA]; exact ecs
+  · rw [nA]; exact erep
+  · rw [nA]; exact etm
+  · rw [nA]; exact erh
+
 set_option maxHeartbeats 16000000 in
 /-- **The whole `Yield` entry, success branch, root thread → another thread** (module docstring). -/
-theorem syscall.syscall.yield.switch_ok {T Cs Ω Sg Ac : Set U64} {H : Heap} {s : BS} {a : WA}
-    {Q : U64 → U64 → List U64} {R : U64 → List U64} {zo zt : Nat} {osc tsc hi ti c t cn ib : U64}
-    (hA : P0.ArchTotal AR1) (ctx : RunCtx bst T (bL.curW s) osc cn ib s)
-    (rr : RRSc bst s osc (bL.mem s (bL.nodeA s layout.node.CUR_TIME))) (clk : ClockStill (st := bst) AR1 a s)
-    (h : SchedQueuesInv bst T Cs Ω H s Q R) (hB : BoundInv bst T Ac s) (hS : SgOK bst Ω Sg s)
-    (homega : ∀ y ∈ Ω, OutsideObjs bst T Cs s y) (hq : SCq bst s Ω osc zo)
-    (hidle : bL.mem s (bL.nodeA s layout.node.IDLE_SC) ≠ osc)
-    (hhi : bL.rhead s osc = hi) (hti : bL.rtail s osc = ti)
-    (hc : bL.mem s (bL.nodeA s layout.node.CONSUMED) = c) (hosc0 : osc ≠ 0#u64) (hba : osc ∈ Ac)
+theorem syscall.syscall.yield.switch_ok {T Cs Ω Sg Ac : Set U64} {H : Heap} {s x : BS} {a : WA}
+    {Q : U64 → U64 → List U64} {R : U64 → List U64} {zo zt : Nat} {osc tsc hi ti c t cn ib r : U64}
+    (hA : P0.ArchTotal AR1) (ctx : RunCtx bst T r osc cn ib s)
+    (hx : x = bL.wr s (Endp.regA r layout.reg.FAULT_IP)
+      (core.num.U64.wrapping_sub (bL.mem s (regWA r layout.reg.NEXT_IP)) 4#u64))
+    (rr : RRSc bst x osc (bL.mem x (bL.nodeA x layout.node.CUR_TIME))) (clk : ClockStill (st := bst) AR1 a x)
+    (h : SchedQueuesInv bst T Cs Ω H x Q R) (hB : BoundInv bst T Ac x) (hS : SgOK bst Ω Sg x)
+    (homega : ∀ y ∈ Ω, OutsideObjs bst T Cs x y) (hq : SCq bst x Ω osc zo)
+    (hidle : bL.mem x (bL.nodeA x layout.node.IDLE_SC) ≠ osc)
+    (hhi : bL.rhead x osc = hi) (hti : bL.rtail x osc = ti)
+    (hc : bL.mem x (bL.nodeA x layout.node.CONSUMED) = c) (hosc0 : osc ≠ 0#u64) (hba : osc ∈ Ac)
     (hbud : ∀ (a1 : WA) (m : U64), sporadic.min_budget AR1 a1 = ok m →
-      c.val ≤ (bL.mem s (raA osc hi)).val ∧ m.val ≤ (bL.mem s (raA osc hi)).val - c.val ∧
-        m.val ≤ (wa (bL.mem s (raA osc hi)) (bL.mem s (raA osc ti))).val)
-    (hQt : Q (bL.cpu s) 255#u64 = [t]) (htst : bL.mem s (stA t) = sched.TS_RESTART)
-    (htinq : bL.mem s (inqA t) = sched.Q_QUEUED) (hty : bL.mem s (yieldA t) = 0#u64) (htsc : bL.mem s (scA t) = tsc)
-    (htsc0 : tsc ≠ 0#u64) (hne : tsc ≠ osc) (hpt : bL.mem s (prioA t) = 255#u64) (hat : bL.mem s (affA t) = bL.cpu s)
-    (hrp : bL.mem s (prioA (bL.curW s)) = 255#u64) (hra : bL.mem s (affA (bL.curW s)) = bL.cpu s)
-    (htin : SCin bst s Ω tsc zt) (htr : bL.rperiod s tsc = 0#u64) (htact : bL.rmax s tsc ≠ 0#u64)
-    (htY : ∀ w, Aligned w → InSC tsc zt w → ¬ YChgW bst s osc hi ti w)
-    (hdt : bL.mem s (wa (bL.ksb s) layout.ks.DOMAIN_TIME) ≠ 0#u64)
-    (hdtY : ¬ YChgW bst s osc hi ti (wa (bL.ksb s) layout.ks.DOMAIN_TIME)) (htI : bL.idleW s ≠ t) :
+      c.val ≤ (bL.mem x (raA osc hi)).val ∧ m.val ≤ (bL.mem x (raA osc hi)).val - c.val ∧
+        m.val ≤ (wa (bL.mem x (raA osc hi)) (bL.mem x (raA osc ti))).val)
+    (hQt : Q (bL.cpu x) 255#u64 = [t]) (htst : bL.mem x (stA t) = sched.TS_RESTART)
+    (htinq : bL.mem x (inqA t) = sched.Q_QUEUED) (hty : bL.mem x (yieldA t) = 0#u64) (htsc : bL.mem x (scA t) = tsc)
+    (htsc0 : tsc ≠ 0#u64) (hne : tsc ≠ osc) (hpt : bL.mem x (prioA t) = 255#u64) (hat : bL.mem x (affA t) = bL.cpu x)
+    (hrp : bL.mem x (prioA r) = 255#u64) (hra : bL.mem x (affA r) = bL.cpu x)
+    (htin : SCin bst x Ω tsc zt) (htr : bL.rperiod x tsc = 0#u64) (htact : bL.rmax x tsc ≠ 0#u64)
+    (htY : ∀ w, Aligned w → InSC tsc zt w → ¬ YChgW bst x osc hi ti w)
+    (hdt : bL.mem x (wa (bL.ksb x) layout.ks.DOMAIN_TIME) ≠ 0#u64)
+    (hdtY : ¬ YChgW bst x osc hi ti (wa (bL.ksb x) layout.ks.DOMAIN_TIME)) (htI : bL.idleW x ≠ t) :
     syscall.syscall bst AR1 s a fl4_abi.syscall.SysYield false ⦃ _ s' _ =>
-      YieldExit bst T Cs Ω H s s' Q R t osc tsc hi ti c ∧ bL.curW s' ≠ bL.idleW s' ⦄ := by
+      YieldExit bst T Cs Ω H x s' Q R t osc tsc hi ti c ∧ bL.curW s' ≠ bL.idleW s' ⦄ := by
+  have ctxx : RunCtx bst T r osc cn ib x := hx ▸ ctx.wrFip _
+  have hcx : bL.curW x = r := ctxx.cur
   obtain ⟨a1, hn⟩ := clk
   obtain ⟨mb, emb, -⟩ := specEx (Wit2.ar1_minBudget a1)
   obtain ⟨hcle, hmbc, hge⟩ := hbud a1 mb emb
-  have hosc : bL.mem s (bL.nodeA s layout.node.CUR_SC) = osc := ctx.csc
-  have hc' : bL.mem s (bL.nodeAt s (bL.cpu s) layout.node.CONSUMED) = c := hc
-  have hbo : syscall.budget_ok bst AR1 s a = ok (true, s, a1) :=
-    budget_ok_true_of_words (T := T) (sc := osc) (h := hi) (amt := bL.mem s (raA osc hi)) (mb := mb) ctx.placed hn rfl hosc
+  have hosc : bL.mem x (bL.nodeA x layout.node.CUR_SC) = osc := ctxx.csc
+  have hc' : bL.mem x (bL.nodeAt x (bL.cpu x) layout.node.CONSUMED) = c := hc
+  have hbo : syscall.budget_ok bst AR1 x a = ok (true, x, a1) :=
+    budget_ok_true_of_words (T := T) (sc := osc) (h := hi) (amt := bL.mem x (raA osc hi)) (mb := mb) ctxx.placed hn rfl hosc
       hhi rfl emb (by rw [hc']; exact hcle) (by rw [hc']; exact hmbc)
-  have fid : bL.wr s (Endp.regA (bL.curW s) layout.reg.FAULT_IP)
-      (core.num.U64.wrapping_sub (bL.mem s (regWA (bL.curW s) layout.reg.NEXT_IP)) 4#u64) = s := by
-    rw [show Endp.regA (bL.curW s) layout.reg.FAULT_IP = regWA (bL.curW s) layout.reg.FAULT_IP from rfl, ← ctx.fip]
-    exact bwr_self s _
   have c1 : ¬ ((0#u64 : U64) &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS != 0#u64) = true := by
     simp [fl4_abi.consts.tcb_flag.TRAP_SYSCALLS]
-  have hready : (bL.mem s (rtA osc hi)).val ≤ (bL.curTime s).val := by
+  have hready : (bL.mem x (rtA osc hi)).val ≤ (bL.curTime x).val := by
     have := rr.rdy
     rw [hhi] at this
     exact UScalar.le_equiv _ _ |>.1 this
-  have sv := syscall.yield.switchV (st := bst) (T := T) (Cs := Cs) (Ω := Ω) (Sg := Sg) (Ac := Ac) (H := H) hA s a1
+  have sv := syscall.yield.switchV (st := bst) (T := T) (Cs := Cs) (Ω := Ω) (Sg := Sg) (Ac := Ac) (H := H) hA x a1
     (Q := Q) (R := R) (zo := zo) (zt := zt) (osc := osc) (tsc := tsc) (hi := hi) (ti := ti) (c := c) (m := mb) (t := t)
-    h hB hS homega hosc hq rr.act hidle rr.per hhi hti (hhi ▸ hti ▸ rr.ht) hc ctx.scw hosc0 ctx.inq
-    (Or.inl ctx.run) ctx.act emb hge hba hready hQt htst htinq hty htsc htsc0 hne hpt hat hrp hra htin htr htact htY
-    ctx.tmin ctx.rhd hdt hdtY
-  unfold syscall.syscall
-  rw [cur_thread_ok, bind_ok, tcb_reg_eqA, bind_ok]
-  simp only [lift, bind_ok, ut_set_regA]
-  rw [fid]
-  simp only [bind_ok, flags_ok, ctx.flags]
+    h hB hS homega hosc hq rr.act hidle rr.per hhi hti (hhi ▸ hti ▸ rr.ht) hc (by rw [hcx]; exact ctxx.scw) hosc0
+    (by rw [hcx]; exact ctxx.inq) (Or.inl (by rw [hcx]; exact ctxx.run)) ctxx.act emb hge hba hready hQt htst htinq hty
+    htsc htsc0 hne hpt hat (by rw [hcx]; exact hrp) (by rw [hcx]; exact hra) htin htr htact htY
+    ctxx.tmin ctxx.rhd hdt hdtY
   have n1 : ¬ (fl4_abi.syscall.SysYield < fl4_abi.syscall.SYSCALL_MIN) := by
     simp [fl4_abi.syscall.SysYield, fl4_abi.syscall.SYSCALL_MIN]
   have n2 : ¬ (fl4_abi.syscall.SysYield > fl4_abi.syscall.SYSCALL_MAX) := by
     simp [fl4_abi.syscall.SysYield, fl4_abi.syscall.SYSCALL_MAX]
+  unfold syscall.syscall
+  rw [cur_thread_ok, ctx.cur, bind_ok, tcb_reg_eqA, bind_ok]
+  simp only [lift, bind_ok, ut_set_regA]
+  rw [← hx]
+  simp only [bind_ok, flags_ok, hcx, ctxx.flags]
   simp only [c1, n1, n2, hbo]
   simp only [bind_ok, Std.bind_assoc, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, if_true]
-  have key : (Std.bind (do let (s1, a1') ← syscall.dispatch_syscall bst AR1 s a1 fl4_abi.syscall.SysYield
+  have key : (Std.bind (do let (s1, a1') ← syscall.dispatch_syscall bst AR1 x a1 fl4_abi.syscall.SysYield
                            syscall.finish bst AR1 s1 a1')
       fun p => (ok (false, p.1, p.2) : Result (Bool × BS × WA))) ⦃ _ s' _ =>
-      YieldExit bst T Cs Ω H s s' Q R t osc tsc hi ti c ∧ bL.curW s' ≠ bL.idleW s' ⦄ := by
+      YieldExit bst T Cs Ω H x s' Q R t osc tsc hi ti c ∧ bL.curW s' ≠ bL.idleW s' ⦄ := by
     refine WP.spec_bind sv ?_
     rintro ⟨s', a'⟩ hx
     refine (WP.spec_ok _).2 ⟨hx, ?_⟩
