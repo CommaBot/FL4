@@ -206,6 +206,21 @@ theorem sched.schedule_choose_new_thread.curFacts (hA : P0.ArchTotal ar) {Scs Sg
   rintro s1 ⟨⟨Q1, R1, h1⟩, hB1, f1⟩
   exact sched.choose_thread.curFacts hA s1 a Q1 R1 h1 hB1 (hS.fr f1).sg
 
+/-- **The switch-to candidate case of `schedule`**: `switch_to_thread act` with `act` a TCB (`actOK`: runnable, in no release queue) leaves
+`CurFacts` and the queue invariant. -/
+theorem sched.switch_to_thread.curFactsAct (hA : P0.ArchTotal ar) (s : S) (a : A) (t : obj.Tcb)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hS : SgOK st Ω Sg s) (ht : t ∈ T)
+    (hrun : Runnable (L.mem s (stA t))) (hR : ∀ c ∈ Cs, t ∉ R c)
+    (hbd : L.mem s (scA t) ≠ 0#u64) (hta : L.mem s (scA t) ∈ Ac) :
+    sched.switch_to_thread st ar s a t ⦃ s' _ => (∃ Q' R', SchedQueuesInv st T Cs Ω H s' Q' R') ∧ CurFacts st s' ⦄ := by
+  have hnr : (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64 := by
+    by_contra hn
+    exact hR _ (h.aff t ht) ((h.released t ht).1 hn)
+  refine WP.spec_mono (WP.spec_and (sched.switch_to_thread.sch hA s a t Q R h hB hS ht hbd hta)
+    (sched.switch_to_thread.curFacts hA s a t Q R h hB hS ht hrun hnr)) fun r hr => ?_
+  exact ⟨hr.1.1.inv, hr.2.1⟩
+
 end
 
 end Fl4ProofsA64.P1
