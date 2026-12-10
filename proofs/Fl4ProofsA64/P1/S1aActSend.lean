@@ -11,8 +11,9 @@ P1 (aarch64, A64-P1 Wave-28 slot 1): **`SchedAct` through the `Send` / `NBSend` 
 * **`syscall.syscall.send.entA`**: `send.entR`'s premises, `SchedAct s` and, for the blocking `Send`, `SnLk` (the lookups succeed at the
   decode state) give `S1aStepEnt`, `SchedAct` and `CurRun` at the exit. `SnLk` is needed because a failed lookup of a blocking send runs
   `handle_fault`, which has no `SchedAct` lemma yet.
-* **`syscall.syscall.send.entB`**: on the Notification signal arm (`NtfnArm` at the decode state), with `CurRun`, `idle ≠ cur`,
-  `STATE cur ≠ RUNNING_VM` and [J] `RunVcpuInv` at the start; the per-run premise left is the clock and flag facts and the arm.
+* **`syscall.syscall.send.entB`**: the same gate with `CurRun`, `idle ≠ cur`, `STATE cur ≠ RUNNING_VM` and [J] `RunVcpuInv` at the
+  start; per run: the clock and flag facts, the cap gate, `SnRunR` and, blocking, the lookups.
+* **`syscall.syscall.send.entBN`**: on the Notification signal arm (`NtfnArm`) only the clock and flag facts and the arm are left.
 
 **Premises**: [P] `P0.ArchTotal`; [J] `RunVcpuInv`; `SchedAct s` / `CurRun s` (state facts). No `[S]`. New file only.
 -/
@@ -211,8 +212,47 @@ theorem syscall.syscall.send.entA (hA : P0.ArchTotal ar) {s : S} (a : A) {number
   exact h
 
 set_option maxHeartbeats 4000000 in
-/-- **The `Send` / `NBSend` entry on a Notification signal, from state facts at the start** (module docstring). -/
+/-- **The `Send` / `NBSend` entry on the whole `SnArm` gate, from state facts at the start** (module docstring). The per-run premise is
+the clock and flag facts and, of the invocation: the gate, `SnRunR` (free on the Notification signal arm) and, blocking, `InvLk`. -/
 theorem syscall.syscall.send.entB (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64} {blk : Bool}
+    (hnum : (number = fl4_abi.syscall.SysSend ∧ blk = true) ∨ (number = fl4_abi.syscall.SysNBSend ∧ blk = false))
+    (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hU : UserOK st H.tcbs Cs H.omega H U s) (hC : CurRun st s) (ni : L.idleW s ≠ L.curW s)
+    (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hRV : RunVcpuInv st H.tcbs s)
+    (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
+          sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
+            (∀ cptr, obj.Tcb.reg st (L.curW s2) s2 layout.reg.CAP = ok cptr →
+              SnDecL st SnArm XnoneG s2 cptr ∧ SnRunR st ar H Cs OS Ac extra slot blk s2 a2 cptr ∧
+              (blk = true → InvLk st s2 cptr)) ⦄ ⦄ ⦄ ⦄) :
+    syscall.syscall st ar s a number false ⦃ _ s' _ =>
+      S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ⦄ := by
+  have hs : SchedAct st s := fun _ hn =>
+    have f := hC hn
+    ⟨f.2.1, f.2.2.2.2.1, f.2.2.2.2.2.1⟩
+  have hR := syscall.prefix.addRv hA a D Pz hU hRV
+    (Q' := fun s2 a2 => RunVcpuInv st H.tcbs s2 ∧
+      ∀ cptr, obj.Tcb.reg st (L.curW s2) s2 layout.reg.CAP = ok cptr →
+        SnDecL st SnArm XnoneG s2 cptr ∧ SnRunR st ar H Cs OS Ac extra slot blk s2 a2 cptr ∧
+        (blk = true → InvLk st s2 cptr))
+    (fun _ _ _ _ _ rv hq => ⟨rv, hq⟩) hpre
+  have hP := syscall.prefix.addKeep hA a D Pz hU
+    (Q' := fun s2 a2 => SnQR st ar (fun s c => SnDecMinX' st SnArm XnoneG H Ac s c) H Cs OS Ac extra slot blk s2 a2 ∧
+      SnLk st blk s2)
+    (fun s2 a2 d Pz2 _ k hq => by
+      obtain ⟨_, _, D2⟩ := d
+      have C2 := hC.of_keep k
+      have ni2 := k.ni ni
+      refine ⟨fun cptr hc => ?_, fun hb cptr hc => (hq.2 cptr hc).2.2 hb⟩
+      obtain ⟨hg, hrun, -⟩ := hq.2 cptr hc
+      exact ⟨SnDecMinX'.ofL C2 ni2 (k.nvm nvm) hq.1 hg,
+        fun _ => SnFlt.ofCur D2.ch.sys D2.ch.blk Pz2 C2 ni2 hq.1, hrun⟩) hR
+  exact syscall.syscall.send.entA hA a hnum D Pz hP hU hs
+
+set_option maxHeartbeats 4000000 in
+/-- **`send.entB` on the Notification signal arm**: only the clock and flag facts and `NtfnArm` are left per run. -/
+theorem syscall.syscall.send.entBN (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64} {blk : Bool}
     (hnum : (number = fl4_abi.syscall.SysSend ∧ blk = true) ∨ (number = fl4_abi.syscall.SysNBSend ∧ blk = false))
     (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
     (hU : UserOK st H.tcbs Cs H.omega H U s) (hC : CurRun st s) (ni : L.idleW s ≠ L.curW s)
@@ -224,32 +264,21 @@ theorem syscall.syscall.send.entB (hA : P0.ArchTotal ar) {s : S} (a : A) {number
             (∀ cptr, obj.Tcb.reg st (L.curW s2) s2 layout.reg.CAP = ok cptr → NtfnArm st s2 cptr) ⦄ ⦄ ⦄ ⦄) :
     syscall.syscall st ar s a number false ⦃ _ s' _ =>
       S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ⦄ := by
-  have hs : SchedAct st s := fun _ hn =>
-    have f := hC hn
-    ⟨f.2.1, f.2.2.2.2.1, f.2.2.2.2.2.1⟩
-  have hR := syscall.prefix.addRv hA a D Pz hU hRV
-    (Q' := fun s2 _ => RunVcpuInv st H.tcbs s2 ∧
-      ∀ cptr, obj.Tcb.reg st (L.curW s2) s2 layout.reg.CAP = ok cptr → NtfnArm st s2 cptr)
-    (fun _ _ _ _ _ rv hq => ⟨rv, hq⟩) hpre
-  have hP := syscall.prefix.addKeep hA a D Pz hU
-    (Q' := fun s2 a2 => SnQR st ar (fun s c => SnDecMinX' st SnArm XnoneG H Ac s c) H Cs OS Ac extra slot blk s2 a2 ∧
-      SnLk st blk s2)
-    (fun s2 a2 d Pz2 _ k hq => by
-      obtain ⟨_, _, D2⟩ := d
-      have C2 := hC.of_keep k
-      have ni2 := k.ni ni
-      refine ⟨fun cptr hc => ?_, fun _ cptr hc => ?_⟩
-      · have harm := hq.2 cptr hc
-        refine ⟨SnDecMinX'.ofL C2 ni2 (k.nvm nvm) hq.1 ?_,
-          fun _ => SnFlt.ofCur D2.ch.sys D2.ch.blk Pz2 C2 ni2 hq.1, Or.inl harm⟩
-        intro r1 cap buf info e er ec _ _ _
-        obtain ⟨r1', nn, b, rv, _, _, _, hlk, hcap, -⟩ := harm
-        rw [er] at hlk
-        cases ok_inj_ff hlk
-        rw [ec] at hcap
-        exact ⟨Or.inl ⟨nn, b, true, rv, ok_inj_ff hcap⟩, trivial⟩
-      · obtain ⟨r1, nn, b, rv, buf, info, e, h1, h2, h3, h4, h5⟩ := hq.2 cptr hc
-        exact ⟨r1, _, buf, info, e, h1, h2, h3, h4, h5⟩) hR
-  exact syscall.syscall.send.entA hA a hnum D Pz hP hU hs
+  refine syscall.syscall.send.entB hA a hnum D Pz hU hC ni nvm hRV
+    (WP.spec_mono hpre fun _ hn => WP.spec_mono hn fun _ h1 => WP.spec_mono h1 fun _ hf =>
+      ⟨hf.1, WP.spec_mono hf.2 fun r hr => ?_⟩)
+  obtain ⟨s2, a2⟩ := r
+  simp only [WP.uncurry'_pair] at hr ⊢
+  refine ⟨hr.1, fun cptr hc => ?_⟩
+  have harm := hr.2 cptr hc
+  refine ⟨?_, Or.inl harm, fun _ => ?_⟩
+  · intro r1 cap buf info e er ec _ _ _
+    obtain ⟨r1', nn, b, rv, _, _, _, hlk, hcap, -⟩ := harm
+    rw [er] at hlk
+    cases ok_inj_ff hlk
+    rw [ec] at hcap
+    exact ⟨Or.inl ⟨nn, b, true, rv, ok_inj_ff hcap⟩, trivial⟩
+  · obtain ⟨r1, nn, b, rv, buf, info, e, h1, h2, h3, h4, h5⟩ := harm
+    exact ⟨r1, _, buf, info, e, h1, h2, h3, h4, h5⟩
 
 end Fl4ProofsA64.P1.W7.R.ST
