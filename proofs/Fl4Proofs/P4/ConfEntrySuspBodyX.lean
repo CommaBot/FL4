@@ -39,7 +39,7 @@ theorem sus_susp {τ : State Unit} {x : Tcb} (h : τ.kheap rT.bv = some (.tcb (s
     rfl
   have e2 : (NonDet.when (ThreadState.restart = ThreadState.running) (updateRestartPc (Z := Unit) rT.bv)) τ =
       ({((), τ)}, False) := by
-    unfold NonDet.when; rw [if_neg (by decide)]; rfl
+    unfold NonDet.when; rw [ite_eq_right (by decide)]; rfl
   have e3 : tcbSchedAction (Z := Unit) tcbSchedDequeue rT.bv τ = ({((), τ)}, False) := by
     unfold tcbSchedAction
     rw [Notif.nd_bind_one (threadGet_eq _ h), Notif.nd_bind_one (threadGet_eq _ h)]
@@ -59,7 +59,7 @@ theorem sus_susp {τ : State Unit} {x : Tcb} (h : τ.kheap rT.bv = some (.tcb (s
     rw [nd_gets_bind]
     have hw : (NonDet.when (τ.releaseQueue ≠ [] ∧ the τ.releaseQueue.head? = rT.bv)
         (NonDet.modify fun s : State Unit => { s with reprogramTimer := true })) τ = ({((), τ)}, False) := by
-      unfold NonDet.when; rw [if_neg (fun c => c.1 hrq)]; rfl
+      unfold NonDet.when; rw [ite_eq_right (fun c => c.1 hrq)]; rfl
     rw [Notif.nd_bind_one hw, nd_pure_bind']
     show ({((), { τ with releaseQueue := tcbSchedDequeue rT.bv τ.releaseQueue })}, False) = _
     have hr : tcbSchedDequeue rT.bv τ.releaseQueue = τ.releaseQueue := by rw [hrq]; rfl
@@ -76,8 +76,8 @@ theorem sus_susp {τ : State Unit} {x : Tcb} (h : τ.kheap rT.bv = some (.tcb (s
     cewu_schedFalse (T := { x with tcbState := .inactive }) (by simp [updK, scb_xr]) (by simp [runnable])
   unfold stsAct
   rcases hact with ha | ha
-  · rw [if_pos ⟨hcur.symm, ha, by rw [hs]; exact Bool.false_ne_true⟩]; rfl
-  · rw [if_neg (fun c => by have := c.2.1; simp [updK, ha] at this)]
+  · rw [ite_eq_left ⟨hcur.symm, ha, by rw [hs]; exact Bool.false_ne_true⟩]; rfl
+  · rw [ite_eq_right (fun c => by have := c.2.1; simp [updK, ha] at this)]
     unfold updK scb_xr
     rw [← ha]
 
@@ -121,7 +121,6 @@ theorem sus_run {σ : State Unit} {x : Tcb} (h : SusH σ x) :
   rw [h.cur]
   refine scb_E_bind (a := dataToMessageInfo sus_m) (scb_E_liftE (σ' := σ) ?_) ?_
   · rw [getMessageInfo_eq h.tcb, h.msgReg]
-  try dsimp only
   unfold syscall
   refine scb_E_bind (a := Except.ok ((rC.bv, [false]), Cap.threadCap rT.bv, ([] : List (Cap × CslotPtr)), (none : Option ObjRef)))
     (scb_E_run ?_) ?_

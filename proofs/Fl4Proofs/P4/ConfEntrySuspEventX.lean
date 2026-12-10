@@ -62,7 +62,7 @@ theorem sus_run_mem (hB : CwBodyF J B) {s : State Unit} (hJ : J s) {x : Except U
     have hs2 : s2 = s1 := Fl4Proofs.P3.SInvB.checkBudgetRestart_true_eq (x := (restart, s2)) hcb hr
     refine ⟨hr, hs2, ?_⟩
     unfold NonDetE.whenE at h2'
-    rw [if_pos hr] at h2'
+    rw [ite_eq_left hr] at h2'
     have hJ2 : J s2 := by rw [hs2]; exact hB.jts s hJ (u1, s1) hts
     have e3 := hB.res s2 hJ2 y1 h2'
     rw [e3] at hx
@@ -71,7 +71,7 @@ theorem sus_run_mem (hB : CwBodyF J B) {s : State Unit} (hJ : J s) {x : Except U
     have hr' : restart = false := by simpa using hr
     refine ⟨hr', ?_⟩
     unfold NonDetE.whenE at h2'
-    rw [if_neg hr] at h2'
+    rw [ite_eq_right hr] at h2'
     have e3 : y1 = (Except.ok (), s2) := h2'
     rw [e3] at hx
     exact Set.mem_singleton_iff.1 hx
