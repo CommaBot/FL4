@@ -154,6 +154,49 @@ theorem RecvPre.sw {s s2 : S} {a : A} {t : U64} {rc : capability.Cap} (D : CD Ub
   obtain ⟨⟨d2, b2⟩, -⟩ := M
   exact W1.dmd0 D.I D.ch.hc0 D.ch.hks d2 b2
 
+set_option maxHeartbeats 16000000 in
+/-- **The two facts of `receive_from_sender` at the `RecvPre` states** (it keeps `SchedAct`, and [J] `RunVcpuInv`), for an endpoint named by a slot
+of `OS` (moved out of `handle_recv.sndr`). -/
+theorem RecvPre.rfs (hA : P0.ArchTotal ar) {s : S} (a : A) (D : CD Ub s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (hU : UserOK st H.tcbs Cs H.omega H U s)
+    (hc : CanBlock st H.tcbs Ac s (L.curW s)) (hrun : L.mem s (stA (L.curW s)) ≠ sched.TS_INACTIVE)
+    (hRV : RunVcpuInv st H.tcbs s) (hvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+    {rc : capability.Cap} {e : U64} (hcap : ∀ p g, rc = .Reply p g → p ∈ H.replies) (hH : H e = some .ep)
+    (hn : ∃ y ∈ OS, NamesA (capA st s y) e .ep) :
+    ∀ (s2 : S) (a2 : A) (r : U64), (BK s2) → CanBlock st H.tcbs Ac s2 (L.curW s) →
+      (r ≠ 0#u64 → r ∈ H.replies ∧ (L.mem s2 (rTcbA r) = 0#u64 ∨ L.mem s2 (rTcbA r) = L.curW s)) → L.ksb s2 = L.ksb s →
+      L.epState s2 e ≠ 0#u64 → L.epState s2 e ≠ 2#u64 → RecvPre st ar s a (L.curW s) rc s2 →
+      (SchedAct st s2 → endpoint.receive_from_sender st ar s2 a2 (L.curW s) e r ⦃ s' _ => (BK s') ∧ SchedAct st s' ⦄) ∧
+      (RunVcpuInv st H.tcbs s2 → endpoint.receive_from_sender st ar s2 a2 (L.curW s) e r ⦃ s' _ => (BK s') ∧
+        RVK st H.tcbs s2 s' ⦄) := by
+  obtain ⟨⟨Q, R, q⟩, hB, hX, hS, hSg⟩ := id D.ch.blk
+  intro s2 a2 r hok hc2 hr2 kb h0 h2 hp
+  have W := RecvPre.sw (ia := ia) (ie := ie) (Vc := Vc) (OS := OS) D hc hrun hcap hp
+  have P2 : SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot :=
+    SysPlace.ofXfer Pz W.1.sys.sys.stz.1.1.mdbS W.1.xs W.1.ksb
+  have hn2 : ∀ k, H e = some k → ∃ x ∈ OS, NamesA (capA st s2 x) e k := fun k hk => by
+    rw [hH] at hk; cases hk
+    obtain ⟨y, hy, hny⟩ := hn
+    exact ⟨y, hy, by rw [W.2.1.capA hy]; exact hny⟩
+  have hvm2 : L.mem s2 (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := by
+    rw [RecvPre.stt Q R q hB hX hS hSg hc hcap hp]; exact hvm
+  refine ⟨fun hs2 => ?_, fun hRV2 => ?_⟩
+  · exact endpoint.receive_from_sender.schedActX hA s2 a2 (L.curW s) e r P2 D.I.del.sca D.I.ts W.1.sys W.1.sym hn2 hok
+      (hU.ksb kb) hc2 hH ⟨h0, h2⟩ hr2 (RecvPre.rvi Q R q hB hX hS hSg hc hcap hRV hp) hvm2 hs2
+  · obtain ⟨⟨Q2, R2, q2⟩, hB2, hX2, hS2, hSg2⟩ := id hok
+    have hst1 : L.epState s2 e = 1#u64 := by
+      rcases ep_state3 q2 hH with e0 | e0 | e0
+      · exact absurd e0 h0
+      · exact e0
+      · exact absurd e0 h2
+    refine endpoint.receive_from_sender.rvC hA s2 a2 (L.curW s) e r Q2 R2
+      (fun X s1 a1 badge grant eq1 h1 hB1 hX1 hS1 hSg1 _ => ?_) q2 hB2 hX2 hS2 hSg2 (hU.ksb kb) hc2 hH ⟨h0, h2⟩ hr2
+      hRV2 hvm2
+    obtain ⟨B1, Y1, -, P1, -⟩ :=
+      spec_of_eq (endpoint.ep_dequeue.sysLS P2 hok D.I.del.sca W.1.sys W.1.sym hH hst1 hn2) eq1
+    exact ipc.do_ipc_transfer.xferCallX hA a1 P1 D.I.del.sca D.I.ts B1 Y1 ⟨⟨Q2, R2, h1⟩, hB1, hX1, hS1, hSg1⟩
+      (ep_head q2 hH (Or.inl rfl) hst1).1 hc2.mem h1
+
 /-- **`handle_recv` keeps `SchedAct` and [J] `RunVcpuInv` on the receive arms, a waiting sender included.** -/
 theorem syscall.handle_recv.sndr (hA : P0.ArchTotal ar) {s : S} (a : A) (blk rep : Bool) (D : CD Ub s)
     (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (hU : UserOK st H.tcbs Cs H.omega H U s)
@@ -184,39 +227,7 @@ theorem syscall.handle_recv.sndr (hA : P0.ArchTotal ar) {s : S} (a : A) (blk rep
         obtain ⟨s', a'⟩ := r
         simp only [WP.uncurry'_pair] at x ⊢
         exact ⟨x.1.2, x.2.1⟩)
-  -- the endpoint arm: the two facts of `receive_from_sender` at the `RecvPre` states
-  have rfs : ∀ (s2 : S) (a2 : A) (r : U64), (BK s2) → CanBlock st H.tcbs Ac s2 (L.curW s) →
-      (r ≠ 0#u64 → r ∈ H.replies ∧ (L.mem s2 (rTcbA r) = 0#u64 ∨ L.mem s2 (rTcbA r) = L.curW s)) → L.ksb s2 = L.ksb s →
-      L.epState s2 e ≠ 0#u64 → L.epState s2 e ≠ 2#u64 → RecvPre st ar s a (L.curW s) rc s2 →
-      (SchedAct st s2 → endpoint.receive_from_sender st ar s2 a2 (L.curW s) e r ⦃ s' _ => (BK s') ∧ SchedAct st s' ⦄) ∧
-      (RunVcpuInv st H.tcbs s2 → endpoint.receive_from_sender st ar s2 a2 (L.curW s) e r ⦃ s' _ => (BK s') ∧
-        RVK st H.tcbs s2 s' ⦄) := by
-    intro s2 a2 r hok hc2 hr2 kb h0 h2 hp
-    have W := RecvPre.sw (ia := ia) (ie := ie) (Vc := Vc) (OS := OS) D hc hrun hcap hp
-    have P2 : SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot :=
-      SysPlace.ofXfer Pz W.1.sys.sys.stz.1.1.mdbS W.1.xs W.1.ksb
-    have hn2 : ∀ k, H e = some k → ∃ x ∈ OS, NamesA (capA st s2 x) e k := fun k hk => by
-      rw [hH] at hk; cases hk
-      obtain ⟨y, hy, hny⟩ := hn
-      exact ⟨y, hy, by rw [W.2.1.capA hy]; exact hny⟩
-    have hvm2 : L.mem s2 (stA (L.curW s)) ≠ sched.TS_RUNNING_VM := by
-      rw [RecvPre.stt Q R q hB hX hS hSg hc hcap hp]; exact hvm
-    refine ⟨fun hs2 => ?_, fun hRV2 => ?_⟩
-    · exact endpoint.receive_from_sender.schedActX hA s2 a2 (L.curW s) e r P2 D.I.del.sca D.I.ts W.1.sys W.1.sym hn2 hok
-        (hU.ksb kb) hc2 hH ⟨h0, h2⟩ hr2 (RecvPre.rvi Q R q hB hX hS hSg hc hcap hRV hp) hvm2 hs2
-    · obtain ⟨⟨Q2, R2, q2⟩, hB2, hX2, hS2, hSg2⟩ := id hok
-      have hst1 : L.epState s2 e = 1#u64 := by
-        rcases ep_state3 q2 hH with e0 | e0 | e0
-        · exact absurd e0 h0
-        · exact e0
-        · exact absurd e0 h2
-      refine endpoint.receive_from_sender.rvC hA s2 a2 (L.curW s) e r Q2 R2
-        (fun X s1 a1 badge grant eq1 h1 hB1 hX1 hS1 hSg1 _ => ?_) q2 hB2 hX2 hS2 hSg2 (hU.ksb kb) hc2 hH ⟨h0, h2⟩ hr2
-        hRV2 hvm2
-      obtain ⟨B1, Y1, -, P1, -⟩ :=
-        spec_of_eq (endpoint.ep_dequeue.sysLS P2 hok D.I.del.sca W.1.sys W.1.sym hH hst1 hn2) eq1
-      exact ipc.do_ipc_transfer.xferCallX hA a1 P1 D.I.del.sca D.I.ts B1 Y1 ⟨⟨Q2, R2, h1⟩, hB1, hX1, hS1, hSg1⟩
-        (ep_head q2 hH (Or.inl rfl) hst1).1 hc2.mem h1
+  have rfs := RecvPre.rfs hA a D Pz hU hc hrun hRV hvm hcap hH hn
   refine WP.spec_mono (WP.spec_and
     (endpoint.receive_ipc.schedAct hA s a _ c blk rc e Q R q hB hX hS hSg hc hptr hH hcap hNt hRV hvm hs
       (fun s2 a2 r hok hc2 hr2 kb _ h0 h2 hp hs2 => (rfs s2 a2 r hok hc2 hr2 kb h0 h2 hp).1 hs2))
