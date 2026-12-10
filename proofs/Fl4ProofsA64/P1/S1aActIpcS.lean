@@ -137,6 +137,20 @@ theorem endpoint.ep_append.schedAct {X : Set U64} {Q : U64 → U64 → List U64}
   · exact ht
   · exact hq.mem y hy
 
+/-- `ep_append` keeps every `STATE` word. -/
+theorem endpoint.ep_append.stKeep {X : Set U64} {Q : U64 → U64 → List U64} {R : U64 → List U64} (s : S) (ep : U64)
+    (t : obj.Tcb) (state : U64) (xs : List U64) (h : SchedQueuesInvX st T Cs Ω H X s Q R) (hH : H ep = some .ep)
+    (hE : EpPlaced T ep) (hq : QueueRel (L.mem s) T .Ep (L.epQ s ep) xs) (ht : t ∈ T) (hn : t ∉ xs) :
+    endpoint.ep_append st s ep t state ⦃ s' => ∀ y ∈ T, L.mem s' (stA y) = L.mem s (stA y) ⦄ := by
+  refine WP.spec_mono (endpoint.ep_append.foot s ep t state xs h.tcbs hE hq ht hn) fun s' w y hy => ?_
+  obtain ⟨E, EQ, hEW⟩ := h.eps
+  have he : ep ∈ E := (hEW.2.2.2.2.2.2.2.1 ep).2 (Or.inl hH)
+  obtain ⟨kf, -, -⟩ := epfoot_keep h hEW he (fun y hy => by
+    rcases List.mem_cons.1 hy with rfl | hy
+    · exact ht
+    · exact hq.mem y hy) w
+  rw [stA_eq]; exact kf y hy _ (by simp) (by simp) (by simp) (by simp)
+
 theorem endpoint.ep_dequeue.schedAct {X : Set U64} (s : S) (t : obj.Tcb) (Q : U64 → U64 → List U64)
     (R : U64 → List U64) (h : SchedQueuesInvX st T Cs Ω H X s Q R) (ht : t ∈ T) (htX : t ∉ X)
     (hb : Blocked (L.mem s (stA t))) (hs : SchedAct st s) :
@@ -194,8 +208,9 @@ theorem schedcontext.donate.schedAct_ne {A : Type _} {ar : machine.Arch A} (hA :
   · exact absurd (e.symm.trans h0) ha
   · rw [e] at h0; exact absurd h0 (by decide)
 
-/-- The writes of the blocking arm of `send_ipc` (the queue facts after `schedule_tcb` as `send_ipc.blockFoot`). -/
-theorem endpoint.send_ipc.blockArm.schedAct {A : Type _} (s : S) (a : A) (t e badge f : U64)
+/-- The writes of the blocking arm of `send_ipc` (the queue facts after `schedule_tcb` as `send_ipc.blockFoot`), with the sender's new
+`STATE` (W28: `endpoint.send_ipc.blockArm.schedAct` below is the corollary without it). -/
+theorem endpoint.send_ipc.blockArm.schedAct' {A : Type _} (s : S) (a : A) (t e badge f : U64)
     (Q : U64 → U64 → List U64) (R : U64 → List U64) (h : SchedQueuesInv st T Cs Ω H s Q R)
     (hc : CanBlock st T Ac s t) (hH : H e = some .ep) (hs : SchedAct st s) :
     (do
@@ -205,7 +220,7 @@ theorem endpoint.send_ipc.blockArm.schedAct {A : Type _} (s : S) (a : A) (t e ba
       let s4 ← obj.Tcb.set_block_flags st t s3 f
       let s5 ← sched.schedule_tcb st s4 t
       let s6 ← endpoint.ep_append st s5 e t obj.EP_SEND
-      ok (s6, a)) ⦃ s' _ => SchedAct st s' ⦄ := by
+      ok (s6, a)) ⦃ s' _ => SchedAct st s' ∧ L.mem s' (stA t) = sched.TS_BLOCKED_ON_SEND ⦄ := by
   have ht := hc.mem
   have hta := h.tcbs t ht
   have hT := h.tcbs
@@ -246,7 +261,7 @@ theorem endpoint.send_ipc.blockArm.schedAct {A : Type _} (s : S) (a : A) (t e ba
   refine WP.spec_bind (WP.spec_and (sched.schedule_tcb.blk s4 t h4 (by rw [v4]; exact blocked_not_runnable (Or.inl rfl)))
     (hs.block t b4 hN)) ?_
   rintro s5 ⟨⟨h5, e5, -⟩, hs5⟩
-  obtain ⟨w5, -, -, -, -, -⟩ := blk_sched h4 ht w4 b4.1 e5
+  obtain ⟨w5, -, st5, -, -, -⟩ := blk_sched h4 ht w4 b4.1 e5
   obtain ⟨E, EQ, hEW⟩ := h.eps
   have heE : e ∈ E := (hEW.2.2.2.2.2.2.2.1 e).2 (Or.inl hH)
   obtain ⟨hE, -, hq⟩ := hEW.1 e heE
@@ -258,8 +273,53 @@ theorem endpoint.send_ipc.blockArm.schedAct {A : Type _} (s : S) (a : A) (t e ba
         ⟨kf y (hq.mem y hy) (prevOff .Ep) (by simp [prevOff]) (by simp [prevOff]) (fun _ => by simp [prevOff]),
          kf y (hq.mem y hy) (nextOff .Ep) (by simp [nextOff]) (by simp [nextOff]) (fun _ => by simp [nextOff])⟩ }
   have hn : t ∉ EQ e := fun hm => hc.nb (hEW.2.2.2.1 e heE t hm).2.2
-  refine WP.spec_bind (endpoint.ep_append.schedAct s5 e t obj.EP_SEND (EQ e) h5 hH hE hq5 ht hn hs5)
-    fun s6 hs6 => (WP.spec_ok _).2 hs6
+  refine WP.spec_bind (WP.spec_and (endpoint.ep_append.schedAct s5 e t obj.EP_SEND (EQ e) h5 hH hE hq5 ht hn hs5)
+    (endpoint.ep_append.stKeep s5 e t obj.EP_SEND (EQ e) h5 hH hE hq5 ht hn))
+    fun s6 ⟨hs6, st6⟩ => (WP.spec_ok _).2 ⟨hs6, by rw [st6 t ht, st5, v4]⟩
+
+theorem endpoint.send_ipc.blockArm.schedAct {A : Type _} (s : S) (a : A) (t e badge f : U64)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64) (h : SchedQueuesInv st T Cs Ω H s Q R)
+    (hc : CanBlock st T Ac s t) (hH : H e = some .ep) (hs : SchedAct st s) :
+    (do
+      let s1 ← obj.Tcb.set_state st t s sched.TS_BLOCKED_ON_SEND
+      let s2 ← obj.Tcb.set_block_obj st t s1 e
+      let s3 ← obj.Tcb.set_block_badge st t s2 badge
+      let s4 ← obj.Tcb.set_block_flags st t s3 f
+      let s5 ← sched.schedule_tcb st s4 t
+      let s6 ← endpoint.ep_append st s5 e t obj.EP_SEND
+      ok (s6, a)) ⦃ s' _ => SchedAct st s' ⦄ :=
+  WP.spec_mono (endpoint.send_ipc.blockArm.schedAct' s a t e badge f Q R h hc hH hs) fun _ hh => hh.1
+
+/-- **`send_ipc` on an idle or sending endpoint** keeps `SchedAct`, the blocking sender in `BLOCKED_ON_SEND` (W28; `block.schedAct` below is
+the corollary without it). -/
+theorem endpoint.send_ipc.block.schedAct' {A : Type _} (ar : machine.Arch A) (s : S) (a : A) (blocking do_call : Bool)
+    (badge : U64) (can_grant can_grant_reply can_donate : Bool) (t e : U64) (Q : U64 → U64 → List U64)
+    (R : U64 → List U64) (h : SchedQueuesInv st T Cs Ω H s Q R) (hc : blocking = true → CanBlock st T Ac s t)
+    (hH : H e = some .ep) (hst0 : L.epState s e = 0#u64 ∨ L.epState s e = 1#u64) (hs : SchedAct st s) :
+    endpoint.send_ipc st ar s a blocking do_call badge can_grant can_grant_reply can_donate t e
+      ⦃ s' _ => SchedAct st s' ∧ (blocking = true → L.mem s' (stA t) = sched.TS_BLOCKED_ON_SEND) ⦄ := by
+  unfold endpoint.send_ipc
+  step with obj.Ep.state.spec as ⟨v, hv⟩
+  split
+  · split
+    · cases can_grant <;> cases can_grant_reply <;> cases do_call <;>
+        simp only [Bool.false_eq_true, ↓reduceIte, Aeneas.Std.bind_ok, lift] <;>
+        exact WP.spec_mono (endpoint.send_ipc.blockArm.schedAct' s a t e badge _ Q R h (hc ‹_›) hH hs)
+          fun _ hh => ⟨hh.1, fun _ => hh.2⟩
+    · rename_i hnb
+      simp only [WP.spec_ok, WP.uncurry'_pair]; exact ⟨hs, fun hb => absurd hb hnb⟩
+  · split
+    · split
+      · cases can_grant <;> cases can_grant_reply <;> cases do_call <;>
+          simp only [Bool.false_eq_true, ↓reduceIte, Aeneas.Std.bind_ok, lift] <;>
+          exact WP.spec_mono (endpoint.send_ipc.blockArm.schedAct' s a t e badge _ Q R h (hc ‹_›) hH hs)
+          fun _ hh => ⟨hh.1, fun _ => hh.2⟩
+      · rename_i hnb
+        simp only [WP.spec_ok, WP.uncurry'_pair]; exact ⟨hs, fun hb => absurd hb hnb⟩
+    · exfalso
+      rename_i h1 h2
+      rw [ep_idle_val] at h1; rw [ep_send_val'] at h2
+      rcases hst0 with e0 | e0 <;> rw [← hv] at e0 <;> contradiction
 
 /-- **`send_ipc` on an idle or sending endpoint** (the sender blocks, or returns if non-blocking) keeps `SchedAct`, with
 `send_ipc.block`'s hypotheses. -/
@@ -268,25 +328,8 @@ theorem endpoint.send_ipc.block.schedAct {A : Type _} (ar : machine.Arch A) (s :
     (R : U64 → List U64) (h : SchedQueuesInv st T Cs Ω H s Q R) (hc : blocking = true → CanBlock st T Ac s t)
     (hH : H e = some .ep) (hst0 : L.epState s e = 0#u64 ∨ L.epState s e = 1#u64) (hs : SchedAct st s) :
     endpoint.send_ipc st ar s a blocking do_call badge can_grant can_grant_reply can_donate t e
-      ⦃ s' _ => SchedAct st s' ⦄ := by
-  unfold endpoint.send_ipc
-  step with obj.Ep.state.spec as ⟨v, hv⟩
-  split
-  · split
-    · cases can_grant <;> cases can_grant_reply <;> cases do_call <;>
-        simp only [Bool.false_eq_true, ↓reduceIte, Aeneas.Std.bind_ok, lift] <;>
-        exact endpoint.send_ipc.blockArm.schedAct s a t e badge _ Q R h (hc ‹_›) hH hs
-    · simp only [WP.spec_ok, WP.uncurry'_pair]; exact hs
-  · split
-    · split
-      · cases can_grant <;> cases can_grant_reply <;> cases do_call <;>
-          simp only [Bool.false_eq_true, ↓reduceIte, Aeneas.Std.bind_ok, lift] <;>
-          exact endpoint.send_ipc.blockArm.schedAct s a t e badge _ Q R h (hc ‹_›) hH hs
-      · simp only [WP.spec_ok, WP.uncurry'_pair]; exact hs
-    · exfalso
-      rename_i h1 h2
-      rw [ep_idle_val] at h1; rw [ep_send_val'] at h2
-      rcases hst0 with e0 | e0 <;> rw [← hv] at e0 <;> contradiction
+      ⦃ s' _ => SchedAct st s' ⦄ :=
+  WP.spec_mono (endpoint.send_ipc.block.schedAct' ar s a blocking do_call badge can_grant can_grant_reply can_donate t e Q R h hc hH hst0 hs) fun _ hh => hh.1
 
 end
 
