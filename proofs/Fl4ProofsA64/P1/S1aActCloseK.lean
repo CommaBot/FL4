@@ -39,7 +39,7 @@ S1aActEntRun, S1aActVppiW31), the exhausted-budget syscall entry (S1aActExh), th
   `MIN_BUDGET ≤ sl` assumed by other `S2` theorems.
   `sysFast` (S1aActFast, Wave 32 slot 1): every other entry theorem and constructor here is `fast = false` (`handle_syscall_general`); `fast = true` (`handle_syscall_fast`: the
   fastpath misses, or hits `reply_recv` / the fault fastpath) is reduced once to the general run by W16's `syscall.syscall.fast_of_general`. `hgen` (the general run ends in an exit state) is a
-  semantic premise: the coverage is that of the general entries × `FastPre`, no independent coverage. New per-run premises `FastPre` and [P] `StoreTotal`, `StoreExt`.
+  semantic premise: the coverage is that of the general entries × `FastPre`, no independent coverage. New per-run premises `FastPre` [V?] (its witness is vacuous: `Yield` does not enter the reply fast path, so `rr` holds by the absence of a reply cap, and the hit branch has no witness) and [P] `StoreTotal`, `StoreExt`.
   `StoreExt bst` holds (`S1aActFastWit.storeExt_bst`, from `BootWit.bs_ext`: `BS` keeps only the aligned words), and `FastPre` holds at `S2` for
   `Yield` (`s2_fastPre_yield`, S1aActFastS2; its `rr` field vacuously, there being no reply cap): `s2_yield_fast_decline` is the declining
   `fast = true` entry. No fast-path hit (`reply_recv`) has a witness.

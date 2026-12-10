@@ -22,10 +22,12 @@ What the second syscall does is stated by what `check_budget_restart` returns; t
 **Which of the two happens is not decided**, so the branch that uses the new object is **not shown to be reachable**. Deciding it needs facts the first step does not give at its end state:
 `CUR_TIME` and `CONSUMED` (the creation record `UtEnd.w1` allows writes to them), the SC's refills, the domain time, and the second clock reading.
 
+The conclusion pins the first step's record (`g'` is a record update of `utG` with the new heap `H'`, the `OS`, `Hr`, `U` of the creation record, and equals it off `EP`) and, on the `true` branch, keeps the `set_thread_state t RT TS_RESTART = ok s1` and `dispatch_syscall t a3 … = ok (X, a3)` equations that tie `s1` and `X` to `t`.
+
 The first step is built from `ut_hpre` / `ut_hRet`, as in `utRetype_run`, because `SysPlace` at its end state (needed by the second step) needs the creation record of the same heap:
 it comes from `handle_invocation.untyped.runX`, carried through `finish`, and then re-pointed at root slot `1000` (`SysPlace.ofLookups`, no extra caps).
 
-Premises (those of `utRetype_run`): [P] `Wit2.OpaqueWA`; [W] `OpaqueUtWA`; [W] `UtUw uw`; `MIN_BUDGET ≤ sl`; `specPtr r = armGlobalPtPtr`; `WClock`. No [S], no [V?]. New file only.
+Premises (those of `utRetype_run`): [P] `Wit2.OpaqueWA`; [W] `OpaqueUtWA`; [W] `UtUw uw`; `MIN_BUDGET ≤ sl`; `specPtr r = armGlobalPtPtr`; `WClock`. No [S], no [V?].
 -/
 
 open Aeneas Aeneas.Std Result
@@ -86,8 +88,13 @@ set_option maxHeartbeats 32000000 in
 theorem ut_retype_send_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U64} (U : UtUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (Re bits : U64 → Nat) (n : U64) (a : WA)
     (ha : Wit2.WClock a (witSAc WitMsg.retype wNow mt sl uw).machineState) :
-    ∃ (Pp : Set U64) (g' : S1aG BS) (y u : BS) (a' : WA),
+    ∃ (Pp : Set U64) (H' : Heap) (OS1 : Set U64) (q : BS) (aligned nt us win : U64) (g' : S1aG BS) (y u : BS) (a' : WA),
       (utG r mt sl uw Re bits Pp).H EP = none ∧ g'.H EP = some .ep ∧
+      g' = { utG r mt sl uw Re bits Pp with
+        H := H', OS := s1aRtSlots OS1 false nt us aligned win,
+        Hr := HvRt bst (s1aRtSlots OS1 false nt us aligned win) q,
+        U := rtUserSet w1U aligned nt us win } ∧
+      (∀ x, x ≠ EP → g'.H x = (utG r mt sl uw Re bits Pp).H x) ∧
       syscall.syscall bst AR1 (witSu r wNow mt sl uw) a fl4_abi.syscall.SysSend false = ok (false, y, a') ∧
       UserRegs bst g'.H.tcbs y u ∧ bL.mem u (regWA RT layout.reg.CAP) = 1000#u64 ∧ FreshEp bst SL EP u ∧
       ∀ a2 : WA, ∃ (res : Bool) (s' : BS) (a'' : WA),
@@ -106,7 +113,9 @@ theorem ut_retype_send_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw 
               (do let (y2, a5) ← syscall.finish bst AR1 t' a4; ok (false, y2, a5))) ∧
           (sched.check_budget_restart bst AR1 t a3 = ok (true, t, a3) →
             ∃ s1 X : BS,
+              sched.set_thread_state bst t RT sched.TS_RESTART = ok s1 ∧
               endpoint.send_ipc bst AR1 s1 a3 false false 0#u64 true true false RT EP = ok (s1, a3) ∧
+              syscall.dispatch_syscall bst AR1 t a3 fl4_abi.syscall.SysNBSend = ok (X, a3) ∧
               syscall.syscall bst AR1 u a2 fl4_abi.syscall.SysNBSend false =
                 (do let (y2, a4) ← syscall.finish bst AR1 X a3; ok (false, y2, a4)) ∧
               bL.curW X = RT ∧ bL.mem X (stA RT) = sched.TS_RUNNING ∧ FreshEp bst SL EP X) := by
@@ -116,8 +125,8 @@ theorem ut_retype_send_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw 
   obtain ⟨ey, ea⟩ := same
   subst ey ea
   -- the first step, with its hook in hand
-  obtain ⟨a1, hpre⟩ := ut_hpre O hsl hr a ha
-  obtain ⟨H', OS1, q, aligned, nt, us, win, ep, two, -, hRet⟩ := ut_hRet O OU U hsl hr a1 true
+  obtain ⟨a1, hbud, hpre⟩ := ut_hpre O hsl hr a ha
+  obtain ⟨H', OS1, q, aligned, nt, us, win, ep, two, ⟨frame, -, -⟩, hRet⟩ := ut_hRet O OU U hsl hr a1 true
   obtain ⟨Pp, D0⟩ := ut_chainKU (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
   have hC : CurRun bst (witSu r wNow mt sl uw) :=
     (ut_entryState (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits (fun _ => 1) n).2.2.2.1
@@ -156,14 +165,7 @@ theorem ut_retype_send_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw 
     have h := wit_faultIP_id (c0 := WitMsg.retype) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)
     rw [show bL.curW (witSc WitMsg.retype r wNow mt sl uw) = RT from curW2] at h
     exact h
-  have e2 : aw = a1 := by
-    have h := hpre
-    unfold S1aPre at h
-    rw [cur0, tcb_reg_eqA, WP.spec_ok, ut_set_regA, WP.spec_ok, fid, flags_ok, WP.spec_ok] at h
-    have h2 := h.2
-    rw [huw, WP.spec_ok] at h2
-    simp only [WP.uncurry'_pair] at h2
-    exact h2.2.2
+  have e2 : aw = a1 := (Prod.mk.inj (Prod.mk.inj (ok_inj_ff (hbw.symm.trans hbud))).2).2
   rw [e1, e2] at dsp
   -- `handle_invocation` of the first step: `SysPlace` and the chain at its end
   obtain ⟨r1, p, sb, fi, info, buf, length, dest, off, a5, lo, hi, Ac0, Ac', s1r, hslot, hlk, hcap, hinfo, hbuf, hex,
@@ -225,9 +227,9 @@ theorem ut_retype_send_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw 
     omega
   have userH : UserRegs bst H2.tcbs y u := by rw [eT]; exact user
   have Eu := (S1aEntryState.userRegs (S1aExitState.user exit1 ni (W := ∅) (fun _ h => h.elim) (WritesIn.refl _ _) P2) userH).1
-  refine ⟨Pp, { utG r mt sl uw Re bits Pp with
-      H := H2, OS := s1aRtSlots OS1 false nt us aligned win, Hr := HvRt bst (s1aRtSlots OS1 false nt us aligned win) q, U := rtUserSet w1U aligned nt us win },
-    y, u, a', absent, ep, esys, userH, capU, freshU, fun a2 => ?_⟩
+  refine ⟨Pp, _, OS1, q, aligned, nt, us, win, { utG r mt sl uw Re bits Pp with
+      H := _, OS := s1aRtSlots OS1 false nt us aligned win, Hr := HvRt bst (s1aRtSlots OS1 false nt us aligned win) q, U := rtUserSet w1U aligned nt us win },
+    y, u, a', absent, ep, rfl, frame, esys, userH, capU, freshU, fun a2 => ?_⟩
   obtain ⟨t, a3, eut, flf, curT, creg', arm, bfalse, btrue⟩ := after2 a2
   have pre : ∀ Q : BS → WA → Prop, Q t a3 →
       obj.Tcb.reg bst (bL.curW u) u layout.reg.NEXT_IP ⦃ next =>
@@ -275,8 +277,8 @@ theorem ut_retype_send_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw 
       H := H2, OS := s1aRtSlots OS1 false nt us aligned win, Hr := HvRt bst (s1aRtSlots OS1 false nt us aligned win) q, U := rtUserSet w1U aligned nt us win })
     (s2 := y) (s3 := u) (s4 := u) (W := ∅) run1 ni (fun _ h => h.elim) (WritesIn.refl _ _) P2 userH (UserVcpu.refl u) k
   refine ⟨res, s', a'', e, run2, S1aRunG.exit Wit2.ar1_total E0 run2, t, a3, eut, ut_restartCases t a3, bfalse, fun h => ?_⟩
-  obtain ⟨s1, X2, -, send, -, esc, curX, stX, fr⟩ := btrue h
-  exact ⟨s1, X2, send, esc, curX, stX, fr⟩
+  obtain ⟨s1, X2, hset, send, hdisp, esc, curX, stX, fr⟩ := btrue h
+  exact ⟨s1, X2, hset, send, hdisp, esc, curX, stX, fr⟩
 
 end
 

@@ -13,11 +13,13 @@ soundness.
   (`hX := BootWit.bs_ext`, the cap `Thread RT` in slot `SL1`, label 17, length 2, `clear = 0`, `set = 2` read off the message registers,
   `hfl` from the root TCB's flags word `0` and the spec's empty `tcbFlags`, `hrel` the `else` branch: `fl4TcbFlagsWord 0 0 2 &&& 1 = 0`, so **no
   `fpu_release` computation** is needed and the arch state stays `a`; `howner` vacuous).
-* `s2_setFlags_decode`: `TcbScopeA.soundOk` on it: `decode_invocation` returns `Ok ()` (the arch state `a'` it leaves is not pinned), the same current
-  thread, `A64RelS3`, and the spec outcome as `flagsOut` (the root TCB read from `σ`, restarted, `invokeFl4Tcb (.setFlags RT 0 2)` run from it).
+* `s2_setFlags_decode`: `TcbScopeA.soundOk` on it: `decode_invocation` returns `Ok ()` (the arch state `a'` it leaves is **not pinned**: `soundOk` does not give
+  `a' = a`), the same current thread, `A64RelS3` **at the concrete parameters** of the witness (`AR = fun _ _ => True`, `nA = ar1_plat.ipa`, `N = numNodes`,
+  `Cs = witZA.Cs`, `m = w1MA IB 1`; these were existentially quantified before), and the spec outcome as `flagsOut` (the root TCB read from `σ`, restarted,
+  `invokeFl4Tcb (.setFlags RT 0 2)` run from it).
 
 Not pinned: the spec's invocation result `d` and the state `σ2` are given by membership in the (non-deterministic) spec monad.
-Named premises: [P] `Wit2.OpaqueWA`, witness parameters (`MIN_BUDGET ≤ sl`, `specPtr r`). No `[S]`/`[J]`/`[V?]`. New file only.
+Named premises: [P] `Wit2.OpaqueWA`, witness parameters (`MIN_BUDGET ≤ sl`, `specPtr r`). No `[S]`/`[J]`/`[V?]`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -142,10 +144,10 @@ theorem s2_setFlags_scope (O : OpaqueWA) (a : WA) (blk call don : Bool) {info : 
 /-- **`TcbScopeA.soundOk` on it: the `SetFlags` decode succeeds at `S2`** (module docstring). -/
 theorem s2_setFlags_decode (O : OpaqueWA) (hsl : MIN_BUDGET ≤ sl.bv) (hr : specPtr r = armGlobalPtPtr) (a : WA)
     (blk call don : Bool) :
-    ∃ (q : BS) (a' : WA) (σ' : State Unit) (AR : WA → HwRootA → Prop) (nA : U64) (N : Nat) (Cs : Set U64) (m : McState),
+    ∃ (q : BS) (a' : WA) (σ' : State Unit),
       syscall.decode_invocation bst AR1 S2g a 17#u64 2#u64 SL1 (.Thread RT) blk call don false (bwv IPb)
         ipc.NO_EXTRA_CAPS = ok (.Ok (), q, a') ∧
-      bL.curW q = RT ∧ A64RelS3 bst AR AR1 nA N Cs q a' σ' m ∧
+      bL.curW q = RT ∧ A64RelS3 bst (fun _ _ => True) AR1 Wit2.ar1_plat.ipa Fl4SpecA64.fl4A64Platform.numNodes witZA.Cs q a' σ' (w1MA IB 1) ∧
       flagsOut (witSAc WitMsg.flagsSet wNow mt sl uw) call σ' := by
   have J0 : WitJ witZA WitMsg.flagsSet r wNow mt sl uw S2g a (witSAc WitMsg.flagsSet wNow mt sl uw) := by
     rw [WitJ, O.nodes]
@@ -170,7 +172,7 @@ theorem s2_setFlags_decode (O : OpaqueWA) (hsl : MIN_BUDGET ≤ sl.bv) (hr : spe
   obtain ⟨s', a', σ', hdec, hOut, hcur, hrel⟩ := TcbScopeA.soundOk Wit2.ar1_total Wit2.ar1_spi Wit2.ar1_plat J0 rfl S
   rw [flagsSet_msgLen, flagsSet_cap1] at hdec
   rw [curW2] at hcur
-  exact ⟨s', a', σ', _, _, _, _, _, hdec, hcur, hrel, hOut⟩
+  exact ⟨s', a', σ', hdec, hcur, hrel, hOut⟩
 
 end
 
