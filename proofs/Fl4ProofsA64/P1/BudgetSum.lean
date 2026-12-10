@@ -1,7 +1,9 @@
 /-
 # W35 S4 (1/5): `BudgetOK` and the algebra of the ring sum modulo `2 ^ 64`
 
-`BudgetOK s sc` is a candidate invariant, not yet a field of the chain: "an active scheduling context has a usable budget":
+`BudgetOK s sc` is a modular-sum fact about the refill ring (the amounts summed modulo 2^64 are at least `MIN_BUDGET`;
+a round-robin SC has distinct head and tail entries). It is not a field of the chain invariant and does not bound the
+head refill. It says:
 
 * `MIN_BUDGET ≤ amtSum s sc % 2 ^ 64` (the ring's amounts, summed with the wrapping the kernel uses);
 * a round-robin SC (`period = 0`) keeps head and tail apart (`charge_budget`'s round-robin branch adds the tail's
