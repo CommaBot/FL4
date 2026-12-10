@@ -48,36 +48,37 @@ theorem cfgMsg_scArm {T : Set U64} {sP : BS} {c sc cn ib k16 s16 cpu kx sa p sz 
 /-- **The round-robin null-thread ConfigureFlags is one step of the run relation, and `y` satisfies `Post_cfg`** (module docstring). -/
 theorem rc_cfg_step {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat} {K : capability.Cap → Prop}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (g : S1aG BS)
-    {T : Set U64} {s : BS} {a a1 : WA} {c sc cn ib k16 s16 cpu kx sa p sz bud badge fl tk mx mnu mb mr n h amt : U64}
+    {T : Set U64} {s : BS} {a : WA} {c sc cn ib k16 s16 cpu kx sa p sz bud badge fl tk mx mb mr h amt : U64}
     {sb : Nat} (R : RunCtx bst T c sc cn ib s) (hcn : cn.val + 32 * 8192 ≤ 2 ^ 64)
     (M : CfgMsg (rcPre s c) c cn ib k16 s16 cpu kx sa p sz bud badge fl) (G : CfgTgt T (rcPre s c) c sc p sb)
     {number : Std.I64} (hn : number = fl4_abi.syscall.SysSend ∨ number = fl4_abi.syscall.SysNBSend)
     (hcpu : cpu ∈ g.Cs) (hszb : sz.val = g.H.scBits p)
     (nvm : bL.mem s (stA (bL.curW s)) ≠ sched.TS_RUNNING_VM)
-    (hclk : AR1.now a = ok (n, a1))
-    (hT : bL.mem (rcPre s c) (bL.nodeAt (rcPre s c) (bL.cpu (rcPre s c)) layout.node.CUR_TIME) = n)
+    (clk : ClockStill (st := bst) AR1 a (rcPre s c)) (hAr : CfgArchOK a (rcPre s c) bud mx tk mb)
     (hh : bL.mem (rcPre s c) (core.num.U64.wrapping_add sc layout.sc.REFILL_HEAD) = h)
     (ha : bL.mem (rcPre s c) (core.num.U64.wrapping_add (core.num.U64.wrapping_add (core.num.U64.wrapping_add sc layout.sc.REFILLS)
       (core.num.U64.wrapping_mul h layout.sc.REFILL_SIZE)) 8#u64) = amt)
     (hle : (bL.mem (rcPre s c) (bL.nodeAt (rcPre s c) (bL.cpu (rcPre s c)) layout.node.CONSUMED)).val ≤ amt.val)
     (hge2 : mb.val ≤ amt.val - (bL.mem (rcPre s c) (bL.nodeAt (rcPre s c) (bL.cpu (rcPre s c)) layout.node.CONSUMED)).val)
-    (hmx : sporadic.max_period_us AR1 a1 = ok mx) (hbmx : bud ≤ mx) (hmin : sporadic.min_budget_us = ok mnu)
-    (htk : AR1.us_to_ticks a1 bud = ok tk) (hmb : sporadic.min_budget AR1 a1 = ok mb) (hge : mb ≤ tk)
     (hmr : sporadic.refill_absolute_max sz = ok mr) :
-    ∃ (X y : BS) (a' : WA),
+    ∃ (y : BS) (a' : WA),
       S1aStepAny bst AR1 g.H g.Cs g.OS g.Vc g.Uq g.Pt g.Pp g.Tb g.Hr g.Te Kt g.U g.Lv Re g.bits KLv n0 ia ie K g.Ty extra slot s y ∧
       syscall.syscall bst AR1 s a number false = ok (false, y, a') ∧
-      WritesIn bst (rcPre s c) y (fun b => (¬ Outside b p sb ∨ b = stA c) ∨ SchedResW X b) ∧ RunCtx bst T c sc cn ib y ∧
+      WritesIn bst (rcPre s c) y (fun b => (¬ Outside b p sb ∨ b = stA c) ∨ SchedResW (rcPre s c) b) ∧ RunCtx bst T c sc cn ib y ∧
       bL.rperiod y p = 0#u64 ∧ bL.rmax y p = 2#u64 ∧ bL.rhead y p = 0#u64 ∧ bL.rtail y p = 1#u64 ∧
-      bL.refill y p 0#u64 = { time := n, amount := tk } ∧ bL.refill y p 1#u64 = { time := n, amount := 0#u64 } ∧
+      bL.refill y p 0#u64 = { time := bL.mem (rcPre s c) (bL.nodeAt (rcPre s c) (bL.cpu (rcPre s c)) layout.node.CUR_TIME), amount := tk } ∧
+      bL.refill y p 1#u64 = { time := bL.mem (rcPre s c) (bL.nodeAt (rcPre s c) (bL.cpu (rcPre s c)) layout.node.CUR_TIME), amount := 0#u64 } ∧
       bL.mem y (scCoreA p) = cpu ∧ bL.mem y (core.num.U64.wrapping_add p layout.sc.BADGE) = badge ∧
       bL.mem y (core.num.U64.wrapping_add p layout.sc.SPORADIC) =
         (if fl &&& fl4_abi.consts.sc_flag.SPORADIC ≠ 0#u64 then 1#u64 else 0#u64) ∧ bL.mem y (scTcbA p) = 0#u64 ∧
       bL.mem y (bL.nodeAt (rcPre s c) (bL.cpu (rcPre s c)) layout.node.CONSUMED) = 0#u64 := by
-  obtain ⟨X, y, a', hsys, post⟩ := rc_syscall_cfg_post R hcn M G hn hclk hT hh ha hle hge2 hmx hbmx hmin htk hmb hge hmr
+  obtain ⟨y, a', hsys, post⟩ := rc_syscall_cfg_post R hcn M G hn clk hAr hh ha hle hge2 hmr
+  obtain ⟨a1, hclk0⟩ := clk
+  obtain ⟨-, -, -, hmb, -⟩ := hAr a1 hclk0
+  have hclk : AR1.now a = ok (bL.mem (rcPre s c) (bL.nodeAt (rcPre s c) (bL.cpu (rcPre s c)) layout.node.CUR_TIME), a1) := hclk0
   have R1 : RunCtx bst T c sc cn ib (rcPre s c) := R.wrFip _
   have hpre : S1aPre bst AR1 s a (S1aCapArm bst (ScArm bst g.H g.Cs)) := by
-    refine rc_prefix R hclk hT hh ha hmb hle hge2 (fun s2 a2 => S1aCapArm bst (ScArm bst g.H g.Cs) s2 a2) ?_
+    refine rc_prefix R hclk rfl hh ha hmb hle hge2 (fun s2 a2 => S1aCapArm bst (ScArm bst g.H g.Cs) s2 a2) ?_
     intro cptr hcp
     have hcw : bL.curW (rcPre s c) = c := R1.cur
     unfold rcPre at hcw
@@ -94,8 +95,7 @@ theorem rc_cfg_step {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
     rcases hn with h1 | h1
     · exact mk (blk := true) (Or.inl ⟨h1, rfl⟩)
     · exact mk (blk := false) (Or.inr (Or.inl ⟨h1, rfl⟩))
-  obtain ⟨a'', hsys''⟩ : ∃ a'', syscall.syscall bst AR1 s a number false = ok (false, y, a'') := ⟨a', hsys⟩
-  exact ⟨X, y, a', step, hsys, post⟩
+  exact ⟨y, a', step, hsys, post⟩
 
 
 /-- **The ConfigureFlags entry after a run, with the user step between**: `S1aRunG.next` with `S1aStepG.same (schedCtl step)`. The user step (`hW`, `w`, `hP`, `UserRegs`, `UserVcpu`) and the state `s4` the entry starts from are
@@ -107,35 +107,33 @@ theorem rc_cfg_run {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
     (w : WritesIn bst s1 s2 (fun b => b ∈ W))
     (hP : SysPlace bst g1.H g1.Cs g1.H.frame g1.H.replies g1.H.ntfns g1.OS s2 extra slot)
     (u : UserRegs bst g1.H.tcbs s2 s3) (uv : UserVcpu bst g1.Vc s3 s4)
-    {T : Set U64} {a a1 : WA} {c sc cn ib k16 s16 cpu kx sa p sz bud badge fl tk mx mnu mb mr n h amt : U64}
+    {T : Set U64} {a : WA} {c sc cn ib k16 s16 cpu kx sa p sz bud badge fl tk mx mb mr h amt : U64}
     {sb : Nat} (R : RunCtx bst T c sc cn ib s4) (hcn : cn.val + 32 * 8192 ≤ 2 ^ 64)
     (M : CfgMsg (rcPre s4 c) c cn ib k16 s16 cpu kx sa p sz bud badge fl) (G : CfgTgt T (rcPre s4 c) c sc p sb)
     {number : Std.I64} (hn : number = fl4_abi.syscall.SysSend ∨ number = fl4_abi.syscall.SysNBSend)
     (hcpu : cpu ∈ g1.Cs) (hszb : sz.val = g1.H.scBits p)
     (nvm : bL.mem s4 (stA (bL.curW s4)) ≠ sched.TS_RUNNING_VM)
-    (hclk : AR1.now a = ok (n, a1))
-    (hT : bL.mem (rcPre s4 c) (bL.nodeAt (rcPre s4 c) (bL.cpu (rcPre s4 c)) layout.node.CUR_TIME) = n)
+    (clk : ClockStill (st := bst) AR1 a (rcPre s4 c)) (hAr : CfgArchOK a (rcPre s4 c) bud mx tk mb)
     (hh : bL.mem (rcPre s4 c) (core.num.U64.wrapping_add sc layout.sc.REFILL_HEAD) = h)
     (ha : bL.mem (rcPre s4 c) (core.num.U64.wrapping_add (core.num.U64.wrapping_add (core.num.U64.wrapping_add sc layout.sc.REFILLS)
       (core.num.U64.wrapping_mul h layout.sc.REFILL_SIZE)) 8#u64) = amt)
     (hle : (bL.mem (rcPre s4 c) (bL.nodeAt (rcPre s4 c) (bL.cpu (rcPre s4 c)) layout.node.CONSUMED)).val ≤ amt.val)
     (hge2 : mb.val ≤ amt.val - (bL.mem (rcPre s4 c) (bL.nodeAt (rcPre s4 c) (bL.cpu (rcPre s4 c)) layout.node.CONSUMED)).val)
-    (hmx : sporadic.max_period_us AR1 a1 = ok mx) (hbmx : bud ≤ mx) (hmin : sporadic.min_budget_us = ok mnu)
-    (htk : AR1.us_to_ticks a1 bud = ok tk) (hmb : sporadic.min_budget AR1 a1 = ok mb) (hge : mb ≤ tk)
     (hmr : sporadic.refill_absolute_max sz = ok mr) :
-    ∃ (X y : BS) (a' : WA), S1aRunG bst AR1 Kt Re KLv n0 ia ie K g s g1 y ∧
+    ∃ (y : BS) (a' : WA), S1aRunG bst AR1 Kt Re KLv n0 ia ie K g s g1 y ∧
       syscall.syscall bst AR1 s4 a number false = ok (false, y, a') ∧
-      WritesIn bst (rcPre s4 c) y (fun b => (¬ Outside b p sb ∨ b = stA c) ∨ SchedResW X b) ∧ RunCtx bst T c sc cn ib y ∧
+      WritesIn bst (rcPre s4 c) y (fun b => (¬ Outside b p sb ∨ b = stA c) ∨ SchedResW (rcPre s4 c) b) ∧ RunCtx bst T c sc cn ib y ∧
       bL.rperiod y p = 0#u64 ∧ bL.rmax y p = 2#u64 ∧ bL.rhead y p = 0#u64 ∧ bL.rtail y p = 1#u64 ∧
-      bL.refill y p 0#u64 = { time := n, amount := tk } ∧ bL.refill y p 1#u64 = { time := n, amount := 0#u64 } ∧
+      bL.refill y p 0#u64 = { time := bL.mem (rcPre s4 c) (bL.nodeAt (rcPre s4 c) (bL.cpu (rcPre s4 c)) layout.node.CUR_TIME), amount := tk } ∧
+      bL.refill y p 1#u64 = { time := bL.mem (rcPre s4 c) (bL.nodeAt (rcPre s4 c) (bL.cpu (rcPre s4 c)) layout.node.CUR_TIME), amount := 0#u64 } ∧
       bL.mem y (scCoreA p) = cpu ∧ bL.mem y (core.num.U64.wrapping_add p layout.sc.BADGE) = badge ∧
       bL.mem y (core.num.U64.wrapping_add p layout.sc.SPORADIC) =
         (if fl &&& fl4_abi.consts.sc_flag.SPORADIC ≠ 0#u64 then 1#u64 else 0#u64) ∧ bL.mem y (scTcbA p) = 0#u64 ∧
       bL.mem y (bL.nodeAt (rcPre s4 c) (bL.cpu (rcPre s4 c)) layout.node.CONSUMED) = 0#u64 := by
-  obtain ⟨X, y, a', step, post⟩ := rc_cfg_step (Kt := Kt) (Re := Re) (KLv := KLv) (n0 := n0) (ia := ia) (ie := ie) (K := K)
-    (extra := extra) (slot := slot) g1 R hcn M G hn hcpu hszb nvm hclk hT hh ha hle hge2 hmx hbmx hmin htk hmb hge hmr
+  obtain ⟨y, a', step, post⟩ := rc_cfg_step (Kt := Kt) (Re := Re) (KLv := KLv) (n0 := n0) (ia := ia) (ie := ie) (K := K)
+    (extra := extra) (slot := slot) g1 R hcn M G hn hcpu hszb nvm clk hAr hh ha hle hge2 hmr
   obtain ⟨hsys, rest⟩ := post
-  exact ⟨X, y, a', S1aRunG.next prev ni hW w hP u uv (S1aStepG.same step), hsys, rest⟩
+  exact ⟨y, a', S1aRunG.next prev ni hW w hP u uv (S1aStepG.same step), hsys, rest⟩
 
 
 /-- **At the exit of a run, an SC with a non-zero `REFILL_MAX` word is in the chain's active set** (`S1aChainD.act_of_rmax` at the exit state of `S1aRunG.exit`):
