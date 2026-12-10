@@ -24,18 +24,21 @@ open fl4_core Classical Fl4AcBase Fl4Spec Fl4Proofs.P1 Fl4Proofs.P3 Fl4Proofs.P3
 noncomputable section
 
 /-- **What the entry needs of a blocking `SysCall` body**: invariant `J`, outcome function `B` ending in `cewf_B`. -/
-structure CwBodyF (J : State Unit → Prop) (B : State Unit → State Unit) : Prop where
-  res : ∀ σ, J σ → ∀ y ∈ ((fl4HandleSyscall (Z := Unit) true .sysCall : PMonad Unit Unit) σ).1, y = (Except.ok (), B σ)
+structure CwBodyFG (c : Syscall) (J : State Unit → Prop) (B : State Unit → State Unit) : Prop where
+  res : ∀ σ, J σ → ∀ y ∈ ((fl4HandleSyscall (Z := Unit) true c : PMonad Unit Unit) σ).1, y = (Except.ok (), B σ)
   jR : ∀ {s t}, cewx2_R s t → J s → J t
   jts : ∀ σ, J σ → ∀ x ∈ (updateTimeStamp σ).1, J x.2
   bR : ∀ {s t}, cewx2_R s t → J s → cewx2_R (B s) (B t)
   bB : ∀ σ, cewu_E σ → J σ → cewf_B (B σ)
 
+/-- The `SysCall` body record (Rule R: `CwBodyFG` at `.sysCall`). -/
+abbrev CwBodyF (J : State Unit → Prop) (B : State Unit → State Unit) : Prop := CwBodyFG .sysCall J B
+
 section
 variable {J : State Unit → Prop} {B : State Unit → State Unit}
 
-theorem sus_run_mem (hB : CwBodyF J B) {s : State Unit} (hJ : J s) {x : Except Unit Unit × State Unit}
-    (hx : x ∈ (ExceptT.run (NonDetE.handleE (fl4HandleEvent (Z := Unit) true (.syscallEvent .sysCall))
+theorem sus_run_memG {c : Syscall} (hB : CwBodyFG c J B) {s : State Unit} (hJ : J s) {x : Except Unit Unit × State Unit}
+    (hx : x ∈ (ExceptT.run (NonDetE.handleE (fl4HandleEvent (Z := Unit) true (.syscallEvent c))
       (fun _ => withoutPreemption preemptionPath)) s).1) :
     ∃ x1 ∈ (updateTimeStamp s).1, ∃ x2 ∈ (checkBudgetRestart x1.2).1,
       (x2.1 = true ∧ x2.2 = x1.2 ∧ x = (Except.ok (), B x2.2)) ∨ (x2.1 = false ∧ x = (Except.ok (), x2.2)) := by
@@ -76,14 +79,14 @@ theorem sus_run_mem (hB : CwBodyF J B) {s : State Unit} (hJ : J s) {x : Except U
     rw [e3] at hx
     exact Set.mem_singleton_iff.1 hx
 
-theorem sus_event (hnd : numDomains = 1) (hB : CwBodyF J B) :
+theorem sus_eventG {c : Syscall} (hnd : numDomains = 1) (hB : CwBodyFG c J B) :
     Rl (fun s => cewu_P s ∧ J s) (fun _ s => cewf_B s)
-      (ExceptT.run (NonDetE.handleE (fl4HandleEvent (Z := Unit) true (.syscallEvent .sysCall))
+      (ExceptT.run (NonDetE.handleE (fl4HandleEvent (Z := Unit) true (.syscallEvent c))
         (fun _ => withoutPreemption preemptionPath))) := by
   intro s t hR hP x hx y hy
   obtain ⟨hPE, hJ⟩ := hP
-  obtain ⟨x1, hx1, x2, hx2, hxx⟩ := sus_run_mem hB hJ hx
-  obtain ⟨y1, hy1, y2, hy2, hyy⟩ := sus_run_mem hB (hB.jR hR hJ) hy
+  obtain ⟨x1, hx1, x2, hx2, hxx⟩ := sus_run_memG hB hJ hx
+  obtain ⟨y1, hy1, y2, hy2, hyy⟩ := sus_run_memG hB (hB.jR hR hJ) hy
   obtain ⟨-, hR1, hE1, hS1⟩ := cewu_stepA hnd s t hR hPE x1 hx1 y1 hy1
   obtain ⟨hxy, hR2, hr, hE2⟩ := cewu_stepBR hnd x1.2 y1.2 hR1 ⟨hE1, hS1⟩ x2 hx2 y2 hy2
   rcases hxx with ⟨-, e2, ex⟩ | ⟨hf, -⟩
@@ -98,11 +101,11 @@ theorem sus_event (hnd : numDomains = 1) (hB : CwBodyF J B) :
   exact ⟨rfl, hB.bR hR2 hJ2, hB.bB _ hE2 hJ2⟩
 
 /-- **All pairs of outcomes of the entry** from an `R`-related pair with the entry invariant. -/
-theorem sus_pair_all (hnd : numDomains = 1) (hB : CwBodyF J B) {s0 t0 : State Unit} (hR : cewx2_R s0 t0) (hE : cewu_E s0)
+theorem sus_pair_allG {c : Syscall} (hnd : numDomains = 1) (hB : CwBodyFG c J B) {s0 t0 : State Unit} (hR : cewx2_R s0 t0) (hE : cewu_E s0)
     (hSuf : ∀ w ∈ (fl4SyscallFaultIP s0.curThread s0).1, ∀ x ∈ (updateTimeStamp w.2).1, cewx4_Suf x.2)
     (hJ : ∀ w ∈ (fl4SyscallFaultIP s0.curThread s0).1, J w.2) :
-    ∀ a ∈ (fl4KernelEntrySyscall (Z := Unit) true .sysCall s0).1,
-      ∀ b ∈ (fl4KernelEntrySyscall (Z := Unit) true .sysCall t0).1,
+    ∀ a ∈ (fl4KernelEntrySyscall (Z := Unit) true c s0).1,
+      ∀ b ∈ (fl4KernelEntrySyscall (Z := Unit) true c t0).1,
       ReadsEquivX aagWX (liftX a.2 xExt) (liftX b.2 xExt) ∧ AffectsEquivX aagWX ExL.lo (liftX a.2 xExt) (liftX b.2 xExt) := by
   intro a ho₁ b ho₂
   unfold fl4KernelEntrySyscall at ho₁ ho₂
@@ -111,14 +114,14 @@ theorem sus_pair_all (hnd : numDomains = 1) (hB : CwBodyF J B) {s0 t0 : State Un
   obtain rfl := Set.mem_singleton_iff.1 hy1
   obtain rfl := Set.mem_singleton_iff.1 hy2
   obtain ⟨hRw, hEw⟩ := cewk_fip_pair hR hE w hw w' hw'
-  obtain ⟨-, hR', hC⟩ := cewr_call hnd (sus_event hnd hB) w.2 w'.2 hRw ⟨⟨hEw, hSuf w hw⟩, hJ w hw⟩ a ho₁ b ho₂
+  obtain ⟨-, hR', hC⟩ := cewr_call hnd (sus_eventG hnd hB) w.2 w'.2 hRw ⟨⟨hEw, hSuf w hw⟩, hJ w hw⟩ a ho₁ b ho₂
   exact ⟨cewxc_reads hR' xExt hC.D.fpu, cewxc_affects hR' xExt hC.D.fpu⟩
 
 /-- **Every outcome of the entry** is the scheduling tail run from the body's state. -/
-theorem sus_cwp_entry (hnd : numDomains = 1) (hB : CwBodyF J B) {s : State Unit} (hE : cewu_E s)
+theorem sus_cwp_entryG {c : Syscall} (hnd : numDomains = 1) (hB : CwBodyFG c J B) {s : State Unit} (hE : cewu_E s)
     (hSuf : ∀ w ∈ (fl4SyscallFaultIP s.curThread s).1, ∀ x ∈ (updateTimeStamp w.2).1, cewx4_Suf x.2)
     (hJ : ∀ w ∈ (fl4SyscallFaultIP s.curThread s).1, J w.2) :
-    ∀ a ∈ (fl4KernelEntrySyscall (Z := Unit) true .sysCall s).1,
+    ∀ a ∈ (fl4KernelEntrySyscall (Z := Unit) true c s).1,
       ∃ w ∈ (fl4SyscallFaultIP s.curThread s).1, ∃ x1 ∈ (updateTimeStamp w.2).1, a ∈ (cwp_tail (B x1.2)).1 := by
   intro a ha
   unfold fl4KernelEntrySyscall at ha
@@ -127,13 +130,44 @@ theorem sus_cwp_entry (hnd : numDomains = 1) (hB : CwBodyF J B) {s : State Unit}
   unfold fl4CallKernel at ha
   obtain ⟨y, hy, ha⟩ := ha
   have hEw := (cewk_fip_pair (cwp_refl s) hE w hw w hw).2
-  obtain ⟨x1, hx1, x2, hx2, hxx⟩ := sus_run_mem hB (hJ w hw) hy
+  obtain ⟨x1, hx1, x2, hx2, hxx⟩ := sus_run_memG hB (hJ w hw) hy
   obtain ⟨-, -, hr, -⟩ := cewu_stepBR hnd x1.2 x1.2 (cwp_refl _) ⟨cewu_E_ts hnd hEw x1 hx1, hSuf w hw x1 hx1⟩ x2 hx2 x2 hx2
   rcases hxx with ⟨-, e2, ex⟩ | ⟨hf, -⟩
   swap
   · rw [hf] at hr; exact absurd hr (by decide)
   rw [ex, e2] at ha
   exact ⟨w, hw, x1, hx1, ha⟩
+
+
+theorem sus_run_mem (hB : CwBodyF J B) {s : State Unit} (hJ : J s) {x : Except Unit Unit × State Unit}
+    (hx : x ∈ (ExceptT.run (NonDetE.handleE (fl4HandleEvent (Z := Unit) true (.syscallEvent .sysCall))
+      (fun _ => withoutPreemption preemptionPath)) s).1) :
+    ∃ x1 ∈ (updateTimeStamp s).1, ∃ x2 ∈ (checkBudgetRestart x1.2).1,
+      (x2.1 = true ∧ x2.2 = x1.2 ∧ x = (Except.ok (), B x2.2)) ∨ (x2.1 = false ∧ x = (Except.ok (), x2.2)) :=
+  sus_run_memG hB hJ hx
+
+theorem sus_event (hnd : numDomains = 1) (hB : CwBodyF J B) :
+    Rl (fun s => cewu_P s ∧ J s) (fun _ s => cewf_B s)
+      (ExceptT.run (NonDetE.handleE (fl4HandleEvent (Z := Unit) true (.syscallEvent .sysCall))
+        (fun _ => withoutPreemption preemptionPath))) :=
+  sus_eventG hnd hB
+
+/-- **All pairs of outcomes of the entry** from an `R`-related pair with the entry invariant. -/
+theorem sus_pair_all (hnd : numDomains = 1) (hB : CwBodyF J B) {s0 t0 : State Unit} (hR : cewx2_R s0 t0) (hE : cewu_E s0)
+    (hSuf : ∀ w ∈ (fl4SyscallFaultIP s0.curThread s0).1, ∀ x ∈ (updateTimeStamp w.2).1, cewx4_Suf x.2)
+    (hJ : ∀ w ∈ (fl4SyscallFaultIP s0.curThread s0).1, J w.2) :
+    ∀ a ∈ (fl4KernelEntrySyscall (Z := Unit) true .sysCall s0).1,
+      ∀ b ∈ (fl4KernelEntrySyscall (Z := Unit) true .sysCall t0).1,
+      ReadsEquivX aagWX (liftX a.2 xExt) (liftX b.2 xExt) ∧ AffectsEquivX aagWX ExL.lo (liftX a.2 xExt) (liftX b.2 xExt) :=
+  sus_pair_allG hnd hB hR hE hSuf hJ
+
+/-- **Every outcome of the entry** is the scheduling tail run from the body's state. -/
+theorem sus_cwp_entry (hnd : numDomains = 1) (hB : CwBodyF J B) {s : State Unit} (hE : cewu_E s)
+    (hSuf : ∀ w ∈ (fl4SyscallFaultIP s.curThread s).1, ∀ x ∈ (updateTimeStamp w.2).1, cewx4_Suf x.2)
+    (hJ : ∀ w ∈ (fl4SyscallFaultIP s.curThread s).1, J w.2) :
+    ∀ a ∈ (fl4KernelEntrySyscall (Z := Unit) true .sysCall s).1,
+      ∃ w ∈ (fl4SyscallFaultIP s.curThread s).1, ∃ x1 ∈ (updateTimeStamp w.2).1, a ∈ (cwp_tail (B x1.2)).1 :=
+  sus_cwp_entryG hnd hB hE hSuf hJ
 
 end
 
