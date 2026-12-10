@@ -9,8 +9,8 @@ Step 2 (`rc_cfg_step`, `S1aStepAny.schedCtl`): `SchedControl_ConfigureFlags` of 
 Conclusion: one `S1aRunG` from the Retype witness to the exit state `y2`, `S1aExitState` at `y2`, and for the new SC `UTb`: `rperiod = 0`, `rmax = 2`, head 0 / tail 1, refill 0 = `(wNow, 20000)`, refill 1 = `(wNow, 0)`, `CORE = 0`, `BADGE = 0`, `SPORADIC = 0`, `scTcb = 0`; it is in the chain's active set.
 
 Which conjunct pins which existential: `g'` and `Pp H' OS1 q aligned nt us win` by the `g' = { utG … with … }` conjunct with `nt.val = 5 ∧ us.val = 7 ∧ aligned = bwv UTb ∧ win.val = 1`; `y`, `a'` by the first syscall equation
-(`syscall … SU a SysSend false = ok (false, y, a')`); `y2`, `a4` by the second syscall equation (`syscall … (cfgS4 20 y) a3 SysSend false = ok (false, y2, a4)`), where `cfgS4 20 y` writes explicitly the two buffer words and the six registers above (`usrBuf`, `usrReg`);
-the run by `S1aRunG … SU g' y2`; the activity by `bwv UTb ∈ Ac` with the chain over `y2`.
+(`syscall … (witSuN 5#u64 7#u64 r wNow mt sl uw) a SysSend false = ok (false, y, a')`); `y2`, `a4` by the second syscall equation (`syscall … (cfgS4 20 y) a3 SysSend false = ok (false, y2, a4)`), where `cfgS4 20 y` writes explicitly the two buffer words and the six registers above (`usrBuf`, `usrReg`);
+the run by `S1aRunG … (witSuN 5#u64 7#u64 r wNow mt sl uw) g' y2`; the activity by `bwv UTb ∈ Ac` with the chain over `y2`.
 Premises: [P] `OpaqueWA`; [W] `OpaqueUtWA`, `UtUw uw`; `MIN_BUDGET ≤ sl`; `specPtr r = armGlobalPtPtr`; `WClock` (as `utRetype_run_sc`); [W] `ClockStill` at the second entry (the arch clock still reads the core's `CUR_TIME` word). No [S].
 -/
 
@@ -31,7 +31,6 @@ local notation "UW5" => (bwv (IPb + 40))
 local notation "SL16" => (bwv (RRb + 32 * 16))
 local notation "SL1000" => (bwv (RRb + 32 * 1000))
 local notation "SL53" => (bwv (RRb + 32 * 53))
-local notation "SU" => witSuN 5#u64 7#u64 r wNow mt sl uw
 local notation "wa" => core.num.U64.wrapping_add
 
 variable {r mt sl : U64} {uw : U64 → U64}
@@ -48,13 +47,13 @@ theorem cfg_two_step (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
         Hr := HvRt bst (s1aRtSlots OS1 false nt us aligned win) q,
         U := rtUserSet w1U aligned nt us win } ∧
       g'.H (bwv UTb) = some (.sc 7) ∧ bwv UTb ∈ g'.H.scs ∧ g'.H.scBits (bwv UTb) = 7 ∧
-      syscall.syscall bst AR1 (SU) a fl4_abi.syscall.SysSend false = ok (false, y, a') ∧
+      syscall.syscall bst AR1 ((witSuN 5#u64 7#u64 r wNow mt sl uw)) a fl4_abi.syscall.SysSend false = ok (false, y, a') ∧
       S1aRunG bst AR1 {bwv KTb} Re (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q
-        (utG r mt sl uw Re bits Pp) (SU) g' y ∧
+        (utG r mt sl uw Re bits Pp) ((witSuN 5#u64 7#u64 r wNow mt sl uw)) g' y ∧
       ∀ a3 : WA, ClockStill (st := bst) AR1 a3 (rcPre (cfgS4 20#u64 y) RT) →
         ∃ (y2 : BS) (a4 : WA),
           S1aRunG bst AR1 {bwv KTb} Re (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q
-            (utG r mt sl uw Re bits Pp) (SU) g' y2 ∧
+            (utG r mt sl uw Re bits Pp) ((witSuN 5#u64 7#u64 r wNow mt sl uw)) g' y2 ∧
           syscall.syscall bst AR1 (cfgS4 20#u64 y) a3 fl4_abi.syscall.SysSend false = ok (false, y2, a4) ∧
           S1aExitState bst AR1 g'.H g'.Cs g'.OS g'.Vc g'.Uq g'.Pt g'.Pp g'.Tb g'.Hr g'.Te {bwv KTb} g'.U g'.Lv Re g'.bits (fun _ => 1) n
             (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q g'.Ty y2 ∧
@@ -88,9 +87,9 @@ theorem cfg_two_step (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     obtain ⟨⟨Ac, Ub, D⟩, -⟩ := exit
     obtain ⟨Q, Rq, q0⟩ := D.ch.blk.1
     rw [← teq]; exact q0.tcbs
-  have cSU : bL.cpu (SU) = 0#u64 := rfl
-  have kSU : bL.ksb (SU) = KB := rfl
-  have nY : ∀ o, bL.nodeAt s' (bL.cpu s') o = bL.nodeAt (SU) (bL.cpu (SU)) o := fun o => by
+  have cSU : bL.cpu ((witSuN 5#u64 7#u64 r wNow mt sl uw)) = 0#u64 := rfl
+  have kSU : bL.ksb ((witSuN 5#u64 7#u64 r wNow mt sl uw)) = KB := rfl
+  have nY : ∀ o, bL.nodeAt s' (bL.cpu s') o = bL.nodeAt ((witSuN 5#u64 7#u64 r wNow mt sl uw)) (bL.cpu ((witSuN 5#u64 7#u64 r wNow mt sl uw))) o := fun o => by
     rw [cy, cSU]; exact nodeAt_of_ksb (ky.trans kSU.symm) _ _
   have Y : CfgY s' wNow sl :=
     { R := R, tcbs := hTP, ky := ky, cy := cy, win := winY, rsc := rscY, cons := by rw [nY]; exact consY }
