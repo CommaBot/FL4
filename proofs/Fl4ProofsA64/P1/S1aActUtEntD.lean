@@ -14,7 +14,7 @@ run's creation record as parameters (`H' OS1 q aligned nt us win`, pinned by `hR
 * **`UbFr.subUq`**: a chain's user-frame set `Ub` (aligned) lies below the chain's frame-word bound `Uq` (`UbFr` and `FrUb`).
   **`S1aRtEnd.mono`**: `S1aRtEnd` over a smaller `Ub` (its `col` and `kc` say `∀ b ∈ Ub, …`).
 * **`UtRetHook`** [V?]: the per-run premise, at the prefix's result `s2`, an arch state `a2` pinned by `Ca`, and a cptr satisfying `Arm s2 cptr`: the lookups
-  of `handle_invocation` succeed on a RAM `Untyped` cap (`r1.slot = slot`), `DecPre`, `A64FrameMasks`, `PoolNamed`, `SlotPlaced`, `hfresh` (a childless
+  of `handle_invocation` succeed on a RAM `Untyped` cap (`r1.slot = slot`), `DecPre`, `A64FrameMasks`, `hfresh` (a childless
   source has free index 0), and the decode `syscall.decode_invocation … = ok (.Ok (), q, a')` with its creation record `S1aRtEnd … H' OS1 … q …`
   over `Uq` (Slot 4's) and `nt = 2` (an Endpoint). It is satisfiable only for an `Arm` that pins the prefix's result state and a `Ca` that pins the arch state
   (a pending interrupt makes the reset return `Preempted`); `utRetype_closed` (`P3/S1aActUtRetypeClosed`) takes such an `Arm` and `Ca`.
@@ -78,7 +78,7 @@ def UtRetHook (H : Heap) (Cs OS Vc Uq : Set U64) (ia ie : Nat) (U : Set U64)
       (if info.length > msg.N_MSG_REGISTERS then
         if buf = 0#u64 then ok msg.N_MSG_REGISTERS else ok info.length else ok info.length) = ok length ∧
       DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac0 s2 (.Untyped p sb fi false) extra ∧
-      A64FrameMasks st s2 ∧ PoolNamed st OS s2 ∧ SlotPlaced H OS ∧
+      A64FrameMasks st s2 ∧
       (cdt.ensure_no_children st s2 r1.slot = ok (.Ok ()) → fi = 0#u64) ∧
       syscall.decode_invocation st ar s2 a2 info.label length r1.slot (.Untyped p sb fi false) blk false false false buf
         extra = ok (core.result.Result.Ok (), q, a') ∧
@@ -119,7 +119,7 @@ theorem syscall.syscall.utRetype.entD (hA : P0.ArchTotal ar) (KT : KTab ar Kt KL
   · obtain ⟨⟨⟨hrv2, harmCa⟩, hsa2, hU2⟩, Pz2⟩ := hQ
     refine syscall.dispatch_syscall.sendGen.chainDK2 hA a2 hnum (extra := extra) (slot := slot) (fun cptr hc => ?_)
     obtain ⟨r1, p, sb, fi, info, buf, length, dest, off, a', lo, hi, Ac0, Ac', s1, hslot, hlk, hcap, hinfo, hbuf, hex,
-      hlen, hdp, masks, pools, hsp, hfresh, hdec, E, two⟩ := hRet (harmCa.1 cptr hc) harmCa.2
+      hlen, hdp, masks, hfresh, hdec, E, two⟩ := hRet (harmCa.1 cptr hc) harmCa.2
     have Pz2' : SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra r1.slot := hslot ▸ Pz2
     have hdec' : untyped.decode st ar s2 a2 info.label length r1.slot (.Untyped p sb fi false) buf extra =
         ok (core.result.Result.Ok (), q, a') := by

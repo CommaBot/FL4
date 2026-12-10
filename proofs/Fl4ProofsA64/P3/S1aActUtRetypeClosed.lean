@@ -82,12 +82,8 @@ theorem ut_hRet (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw) (hsl : Fl4SpecA64
       simp [msg.N_MSG_REGISTERS]
     rw [ite_eq_left long, ite_eq_right ne]
     rfl
-  have X := ut_ktOut (r := r) (mt := mt) (sl := sl) (uw := uw)
-  have hsp : SlotPlaced HK (w1OS KB IB 1) := fun x hx => by
-    obtain ⟨h1, q', k, hq, rest⟩ := w1_slotPlaced lay1 x hx
-    exact ⟨h1, q', k, X.hg _ _ hq, rest⟩
   refine ⟨{ slot := SLU, bits_left := 0#u64 }, bwv UTb, 20#u64, 0#u64, witInfoU, bwv IPb, 6#u64, dest, off, a', lo, hi,
-    (H1).scs, Ac', s1, rfl, elr, source, einfo, ebuf, eex, elen, ut_decPreK, wit_frameMasksU, ut_poolNamed, hsp,
+    (H1).scs, Ac', s1, rfl, elr, source, einfo, ebuf, eex, elen, ut_decPreK, wit_frameMasksU,
     fun _ => rfl, ?_, E, two⟩
   rw [syscall.decode_invocation.untyped_eq]
   exact run
