@@ -174,7 +174,7 @@ theorem ut_pin_ep : UtPin 2#u64 0#u64 .endpointObject 0 :=
     slot := fun hS hne _ h => ut_specSlotF hS hne h
     cap := fun hrel hcur hroot _ hk hs => by
       obtain ⟨badge, x, y, z, w, hc⟩ := ut_capOfRel hrel hcur hroot hk hs
-      refine ⟨_, hc, by simp, by intros; simp, fun {k base us dev} h => ?_⟩
+      refine ⟨_, hc, by simp, by intros; simp, fun {k base us dev} h => ?_⟩ -- audit:anon-ok
       obtain ⟨two, hb⟩ := Fl4ProofsA64.P1.W7.R.ST.newCapA_endpoint h.symm
       exact ⟨by rw [two]; rfl, hb.symm, fun h4 => by omega⟩
     kind := fun us => ⟨.ep, by simp [newKind]⟩
