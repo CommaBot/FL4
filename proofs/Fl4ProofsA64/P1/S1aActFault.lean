@@ -236,7 +236,7 @@ not being current at the resume action). **`hTO`** (discharged below in `ipc.do_
 is not current) keeps `PC`. -/
 theorem replyTailProg.pc {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {s3 : S} {a2 : A} {i ft : U64}
     (h : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s3) (r : RTail st T Ac s3 i) (hP : PC st i s3)
-    (hTO : ∀ badge : U64, faults.handle_timeout st ar s3 a2 i (error.Fault.Timeout badge) ⦃ r' => PC st i r'.1 ⦄) :
+    (hTO : ∀ badge : U64, faults.handle_timeout st ar s3 a2 i (error.Fault.Timeout badge) ⦃ r' => PC st i r'.1 ⦄) : -- audit:sat-ok discharged by `RTail.timeoutPC` in `ipc.do_reply_transfer.schedAct'`; `badge` is any value of the SC's badge word
     replyTailProg ar st s3 a2 i ft ⦃ r' => PC st i r'.1 ⦄ := by
   obtain ⟨⟨Q, R, h0⟩, hB, hX, hSg, -⟩ := id h
   refine replyTailProg.gen hA hP ?_ ?_ fun _ badge => hTO badge
