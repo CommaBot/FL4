@@ -11,7 +11,7 @@ the decode hooks of S1aActCallEnt's `callGen`.
 * **`RrQG`**: the per-run facts at the state after `update_timestamp`, for the register `rg`: the lookup predicate `Dec`, the arm predicate
   `Arm`, and `RrRun` / `RrSA` (S1aEntrySysReplyRecvA / S1aActReplyEnt).
 * **`syscall.replyRecvBodyG.act`**: `handle_invocation` (over the decode hooks `KDec` / `InvDec` at `call = false, blocking = false,
-  can_donate = true, first_phase = true`), `after_invocation` (answers `true`), `handle_recv` (`handle_recv.sndr`): the chain with the kernel base
+  can_donate = true, first_phase = true`), `after_invocation` (answers `true`), `handle_recv` (`handle_recv.allArms`): the chain with the kernel base
   kept, `RunVcpuInv` and `SchedAct`.
 * **`syscall.dispatch_syscall.replyRecvG.act`**: the three arms' dispatch.
 * **`syscall.syscall.replyRecvG.entCA`**: `S1aStepEnt`, `SchedAct`, `CurRun` and [J] `RunVcpuInv` at the exit (`gen.entK`, `gen.schedAct`, `gen.rv`).
