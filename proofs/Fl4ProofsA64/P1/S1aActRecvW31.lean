@@ -47,9 +47,9 @@ theorem RecvN.not {A : Type _} {ar : machine.Arch A} (s : S) (a : A) : ¬ W7.R.S
 
 /-- **`handle_recv` on every arm**, for any post (module docstring). `E` carries a fact of the looked-up endpoint to `RI`. -/
 theorem syscall.handle_recv.armF {A : Type _} {ar : machine.Arch A} (s : S) (a : A) (blk rep : Bool)
-    (hlk : ∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∀ c, r = .Ok c → CapTyped H Rp Nt c ⦄)
+    (hlk : ∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∀ c, r = .Ok c → CapTyped H Rp Nt c ⦄)  -- audit:sat-ok conditional on the looked-up cap: `lookup_cap.os` proves it
     (Post : S → Prop) (h0 : Post s) (E : U64 → Prop)
-    (hE : ∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∀ p b x rcv z w, r = .Ok (.Endpoint p b x rcv z w) → E p ⦄)
+    (hE : ∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∀ p b x rcv z w, r = .Ok (.Endpoint p b x rcv z w) → E p ⦄)  -- audit:sat-ok conditional on an endpoint result
     (CF : ∀ cptr lf, syscall.cap_fault_recv st ar s a cptr lf ⦃ s' _ => Post s' ⦄)
     (RI : ∀ (c rc : capability.Cap) (e : U64), capability.Cap.ptr c = ok e → H e = some .ep → E e →
       (∀ p g, rc = .Reply p g → p ∈ Rp) → endpoint.receive_ipc st ar s a (L.curW s) c blk rc ⦃ s' _ => Post s' ⦄)
@@ -124,7 +124,7 @@ theorem syscall.handle_recv.allArms (hA : P0.ArchTotal ar) {s : S} (a : A) (blk 
     have := D.I.ts _ hc.mem 0#u64 (by simp)
     rwa [slotIdx0] at this
   have hos := cspace.lookup_cap.os (s := s) Pz.ty hcO
-  have hlk : ∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∀ c, r = .Ok c →
+  have hlk : ∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∀ c, r = .Ok c →  -- audit:sat-ok proved here
       CapTyped H H.replies H.ntfns c ⦄ := fun cptr => WP.spec_mono (hos cptr) fun r hr c e => by
     obtain ⟨x, -, -, ht⟩ := hr c e
     exact ht

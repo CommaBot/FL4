@@ -208,7 +208,7 @@ theorem syscall.handle_recv.sndr (hA : P0.ArchTotal ar) {s : S} (a : A) (blk rep
     have := D.I.ts _ hc.mem 0#u64 (by simp)
     rwa [slotIdx0] at this
   have hos := cspace.lookup_cap.os (s := s) Pz.ty hcO
-  have hlk : ∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∀ c, r = .Ok c →
+  have hlk : ∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∀ c, r = .Ok c →  -- audit:sat-ok proved here
       CapTyped H H.replies H.ntfns c ⦄ := fun cptr => WP.spec_mono (hos cptr) fun r hr c e => by
     obtain ⟨x, -, -, ht⟩ := hr c e
     exact ht
