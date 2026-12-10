@@ -3,24 +3,27 @@ import Fl4ProofsA64.P1.S1aEntrySysSendA
 import Fl4ProofsA64.P1.S1aEntryKeep
 import Fl4ProofsA64.P1.S1aActSendEEnt
 import Fl4ProofsA64.P1.S1aCUtDisj
+import Fl4ProofsA64.P1.S1aActUtPlaceN
+import Fl4ProofsA64.P1.S1aActCall
 
 /-!
 P1 (aarch64, Wave 34 slot 4): **the per-run facts of an Endpoint Retype through `handle_invocation`, over the grown heap**, for any state (not a witness).
 
-`E : S1aRtEnd … H … H' … q` is the bundle of a RAM Retype (`dev = false`) ending at `q`, with `new_type = 2` (the type the creation record holds), `D` the chain at the start.
+`E : S1aRtEnd … H … H' … q` is the bundle of a RAM Retype (`dev = false`) ending at `q`, with `new_type` (the type the creation record holds) 2, or, in the `G` versions, also 3, `D` the chain at the start.
 
 * **`S1aRtEnd.tcbKeep`**: every TCB keeps `RUN_VCPU`, and every TCB but the current one keeps `STATE` (from the creation record's write frames).
 * **`S1aRtEnd.rvi`**: [J] `RunVcpuInv` is carried from the start to the end of the decode, over `H'`.
 * **`syscall.decode_invocation.untyped_eq`**: the `Untyped` arm of `decode_invocation` is `untyped::decode` (so `S1aRtEnd.ofExec` applies to its run).
+* **`syscall.handle_invocation.untyped.runG`** / **`.runXG`** (Wave 35): `run` / `runX` for any shape that is not a first phase, `Call` included, and for `UtNtOK` (an Endpoint, or a Notification from an Untyped in the kernel window; [V?] the latter has no witness); `run` / `runX` are their `Send`-shape Endpoint cases.
 * **`syscall.handle_invocation.untyped.run`** (`Send` shape, `is_call = false`): when the decode returned `Ok`, `handle_invocation` returns `Ok`, and `SysPlace` and [J] `RunVcpuInv` hold over `H'` at its end; **`.snRun`** is the same as `SnRun` over `H'`.
 * **`syscall.handle_invocation.untyped.runX`**: also the chain with the state block kept (`S1aKD`) over `H'`, `UserOK` over `H'`, in the shape `S1aActUtEpi`'s wrappers take (the exit sets existential, with a `Pin` of four equations saying they are those of `E`), and `SchedAct`; needs the decode-level `SchedAct` ([V?] `hsq`).
 * **`rtUserSet`**, **`S1aRtEnd.userOK`**: the user words off the new objects' window are user words over `H'`.
 * **`S1aRtEnd.stepEnt`**: `S1aStepEnt` over `H'` from a chain over `H'` at a later state with the same state block.
 
-Not covered: the `Call` shape (`is_call = true`), an `Err` result of the decode, Notification (no `SysPlace` over `H'`), the syscall entry around `handle_invocation`, and any step of the run relation.
+Not covered: an `Err` result of the decode, the syscall entry around `handle_invocation`, and any step of the run relation.
 
 Premises: [J] `RunVcpuInv st H.tcbs s` at the start; the per-run lookups, `new_type = 2` and the decode returning `Ok`. No [S]. `runX` also takes [P] `P0.ArchTotal`, `KTab`, `A64FrameMasks`, `hfresh`, `UserOK` at the start for the same `U` as `E`'s and [V?] `hsq`.
-The premises of `run` and `stepEnt` are witnessed together at the Retype state: `ut_invRunG` (`S1aActUtInvRunWit`). New file only.
+The premises of `run` and `stepEnt` are witnessed together at the Retype state: `ut_invRunG` (`S1aActUtInvRunWit`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -39,8 +42,8 @@ section
 variable {dev : Bool}
   (E : S1aRtEnd st H Cs OS Vc Ub U Ac0 s ia ie slot p sb fi dev extra H' OS1 Ac' s1 q lo hi aligned nt us dest off win)
   (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
-  (two : nt.val = 2)
-include E D two
+  (hnt : nt.val = 2 ∨ nt.val = 3)
+include E D hnt
 
 /-- **A TCB's `RUN_VCPU` word is kept, and so is the `STATE` word of every TCB but the current one.** -/
 theorem S1aRtEnd.tcbWord {t k : U64} (ht : t ∈ H.tcbs) (hk : k.val = 3328 ∨ k.val = 3672)
@@ -91,18 +94,18 @@ theorem S1aRtEnd.tcbWord {t k : U64} (ht : t ∈ H.tcbs) (hk : k.val = 3328 ∨ 
 
 theorem S1aRtEnd.tcbKeep : ∀ t ∈ H.tcbs, L.mem q (runVcpuA t) = L.mem s (runVcpuA t) ∧
     (t ≠ L.curW s → L.mem q (stA t) = L.mem s (stA t)) := fun t ht => by
-  refine ⟨E.tcbWord D two ht (k := 3672#u64) (Or.inr rfl) (fun h => by simp at h), fun ne => ?_⟩
+  refine ⟨E.tcbWord D hnt ht (k := 3672#u64) (Or.inr rfl) (fun h => by simp at h), fun ne => ?_⟩
   rw [stA_eq]
-  exact E.tcbWord D two ht (k := 3328#u64) (Or.inl rfl) (fun _ => ne)
+  exact E.tcbWord D hnt ht (k := 3328#u64) (Or.inl rfl) (fun _ => ne)
 
 /-- **[J] `RunVcpuInv` is carried to the end of the decode, over the grown heap.** -/
 theorem S1aRtEnd.rvi (hRV : RunVcpuInv st H.tcbs s) : RunVcpuInv st H'.tcbs q := by
-  have eT := E.rt.tcbs_en (Or.inl two) rfl
+  have eT := E.rt.tcbs_en hnt rfl
   have cur : L.curW s ∈ H.tcbs := D.ch.blk.1.choose_spec.choose_spec.curT
   have curZero := hRV.zero cur E.rt.pre.nvm
   intro t ht running
   rw [eT] at ht
-  have keep := E.tcbKeep D two t ht
+  have keep := E.tcbKeep D hnt t ht
   rw [keep.1] at running
   have other : t ≠ L.curW s := fun e => running (e ▸ curZero)
   rw [keep.2 other]
@@ -119,6 +122,62 @@ theorem syscall.decode_invocation.untyped_eq (s : S) (a : A) (lbl len : U64) (bl
   rw [cur_thread_ok, bind_ok]
 
 set_option maxHeartbeats 8000000 in
+/-- **`handle_invocation` of an Endpoint or Notification Retype**, in any shape that is not a first phase (`Send` / `NBSend`: `call = false`; `Call`: `call = don = blk = true`, with the empty success reply): `Ok`, and `SysPlace` and [J] `RunVcpuInv` over the grown heap after. -/
+theorem syscall.handle_invocation.untyped.runG {a a' : A} {cptr buf length : U64} {call blk don : Bool}
+    {r1 : cspace.Resolved} {info : msginfo.MessageInfo}
+    (E : S1aRtEnd st H Cs OS Vc Ub U Ac0 s ia ie r1.slot p sb fi false extra H' OS1 Ac' s1 q lo hi aligned nt us dest
+      off win)
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
+    (hnt : UtNtOK nt p sb) (hRV : RunVcpuInv st H.tcbs s)
+    (hlk : cspace.lookup_slot st s (L.curW s) cptr = ok (core.result.Result.Ok r1))
+    (hcap : obj.Slot.cap st r1.slot s = ok (.Untyped p sb fi false))
+    (hinfo : msg.msg_info st s (L.curW s) = ok info)
+    (hbuf : msg.lookup_ipc_buffer st s false (L.curW s) = ok buf)
+    (hex : ipc.lookup_extra_caps st s (L.curW s) buf info = ok (core.result.Result.Ok extra))
+    (hlen : (if info.length > msg.N_MSG_REGISTERS then
+      if buf = 0#u64 then ok msg.N_MSG_REGISTERS else ok info.length else ok info.length) = ok length)
+    (run : syscall.decode_invocation st ar s a info.label length r1.slot (.Untyped p sb fi false) blk call don false
+      buf extra = ok (core.result.Result.Ok (), q, a')) :
+    syscall.handle_invocation st ar s a call blk don false cptr ⦃ r s2 _ => r = core.result.Result.Ok () ∧
+      SysPlace st H' Cs H'.frame H'.replies H'.ntfns (s1aRtSlots OS1 false nt us aligned win) s2 extra r1.slot ∧
+      RunVcpuInv st H'.tcbs s2 ⦄ := by
+  have P1 := E.rt.sysPlace_nt hnt rfl rfl D.ch.col.«case».slot E.sys
+  have hRVq := E.rvi D hnt.en hRV
+  have eT := E.rt.tcbs_en hnt.en rfl
+  have cur : L.curW s ∈ H.tcbs := D.ch.blk.1.choose_spec.choose_spec.curT
+  have hct : L.curW s ∈ H'.tcbs := by rw [eT]; exact cur
+  have zero : L.mem q (runVcpuA (L.curW s)) = 0#u64 :=
+    (E.tcbKeep D hnt.en _ cur).1.trans (hRV.zero cur E.rt.pre.nvm)
+  unfold syscall.handle_invocation
+  rw [cur_thread_ok, bind_ok, hinfo, bind_ok, hlk, bind_ok]
+  dsimp only
+  rw [hcap, bind_ok, hbuf, bind_ok, hex, bind_ok]
+  dsimp only
+  rw [hlen, bind_ok, run, bind_ok]
+  step with obj.Tcb.state.spec as ⟨i, ei⟩
+  by_cases hrs : i = sched.TS_RESTART
+  · rw [ite_eq_left hrs]
+    obtain ⟨⟨Q, Rq, sq⟩, -, hX, -, hSg⟩ := E.blk
+    cases call
+    · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+      refine WP.spec_bind (WP.spec_and (sched.set_thread_state.sysPlace sq P1 hct sched.TS_RUNNING)
+        (sched.set_thread_state.rvi q _ _ Q Rq sq hct hX.1 hSg.sub hRVq (Or.inr zero))) fun s3 h3 => ?_
+      exact (WP.spec_ok _).2 ⟨rfl, h3.1, h3.2.2⟩
+    · simp only [↓reduceIte]
+      have hsr : L.mem q (stA (L.curW s)) = sched.TS_RESTART := by rw [← ei]; exact hrs
+      refine WP.spec_bind (WP.spec_and (msg.reply_success_empty.sysPlace E.blk P1 hct)
+        (msg.reply_success_empty.rvSt sq.tcbs hct)) ?_
+      rintro s2 ⟨⟨h2, P2, -, e2⟩, v2⟩
+      have R2 : RunVcpuInv st H'.tcbs s2 := hRVq.rvSt v2
+      have hz : L.mem s2 (runVcpuA (L.curW s)) = 0#u64 :=
+        R2.zero hct (by rw [e2, hsr]; simp [sched.TS_RESTART, sched.TS_RUNNING_VM])
+      obtain ⟨⟨Q2, Rq2, sq2⟩, -, hX2, -, hSg2⟩ := h2
+      refine WP.spec_bind (WP.spec_and (sched.set_thread_state.sysPlace sq2 P2 hct sched.TS_RUNNING)
+        (sched.set_thread_state.rvi s2 _ _ Q2 Rq2 sq2 hct hX2.1 hSg2.sub R2 (Or.inr hz))) fun s3 h3 => ?_
+      exact (WP.spec_ok _).2 ⟨rfl, h3.1, h3.2.2⟩
+  · rw [ite_eq_right hrs]
+    exact (WP.spec_ok _).2 ⟨rfl, P1, hRVq⟩
+
 /-- **`handle_invocation` of an Endpoint Retype** (`Send` shape): `Ok`, and `SysPlace` and [J] `RunVcpuInv` over the grown heap after (module docstring). -/
 theorem syscall.handle_invocation.untyped.run {a a' : A} {cptr buf length : U64} {blk : Bool}
     {r1 : cspace.Resolved} {info : msginfo.MessageInfo}
@@ -137,30 +196,8 @@ theorem syscall.handle_invocation.untyped.run {a a' : A} {cptr buf length : U64}
       buf extra = ok (core.result.Result.Ok (), q, a')) :
     syscall.handle_invocation st ar s a false blk false false cptr ⦃ r s2 _ => r = core.result.Result.Ok () ∧
       SysPlace st H' Cs H'.frame H'.replies H'.ntfns (s1aRtSlots OS1 false nt us aligned win) s2 extra r1.slot ∧
-      RunVcpuInv st H'.tcbs s2 ⦄ := by
-  have P1 := E.rt.sysPlace_ep two rfl rfl D.ch.col.«case».slot E.sys
-  have hRVq := E.rvi D two hRV
-  have eT := E.rt.tcbs_en (Or.inl two) rfl
-  have cur : L.curW s ∈ H.tcbs := D.ch.blk.1.choose_spec.choose_spec.curT
-  have hct : L.curW s ∈ H'.tcbs := by rw [eT]; exact cur
-  have zero : L.mem q (runVcpuA (L.curW s)) = 0#u64 :=
-    (E.tcbKeep D two _ cur).1.trans (hRV.zero cur E.rt.pre.nvm)
-  unfold syscall.handle_invocation
-  rw [cur_thread_ok, bind_ok, hinfo, bind_ok, hlk, bind_ok]
-  dsimp only
-  rw [hcap, bind_ok, hbuf, bind_ok, hex, bind_ok]
-  dsimp only
-  rw [hlen, bind_ok, run, bind_ok]
-  step with obj.Tcb.state.spec as ⟨i, ei⟩
-  by_cases hrs : i = sched.TS_RESTART
-  · rw [ite_eq_left hrs]
-    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
-    obtain ⟨⟨Q, Rq, sq⟩, -, hX, -, hSg⟩ := E.blk
-    refine WP.spec_bind (WP.spec_and (sched.set_thread_state.sysPlace sq P1 hct sched.TS_RUNNING)
-      (sched.set_thread_state.rvi q _ _ Q Rq sq hct hX.1 hSg.sub hRVq (Or.inr zero))) fun s3 h3 => ?_
-    exact (WP.spec_ok _).2 ⟨rfl, h3.1, h3.2.2⟩
-  · rw [ite_eq_right hrs]
-    exact (WP.spec_ok _).2 ⟨rfl, P1, hRVq⟩
+      RunVcpuInv st H'.tcbs s2 ⦄ :=
+  syscall.handle_invocation.untyped.runG E D (Or.inl two) hRV hlk hcap hinfo hbuf hex hlen run
 
 /-- **The new objects' window is no longer user memory.** -/
 def rtUserSet (U0 : Set U64) (aligned nt us win : U64) : Set U64 :=
@@ -188,6 +225,87 @@ end
 set_option maxHeartbeats 8000000 in
 /-- **`untyped.run` with the chain, `UserOK` and `SchedAct`**: the shape the syscall wrappers take (exit sets existential, with a `Pin` saying they are those of `E`: `H'`, its slots, its chain's `Hr`, `U` off its window), and `Ok`, `SchedAct`, the current thread a TCB of `H'`.
 [V?] `hsq` (`SchedAct` after the decode): not instantiated in this wave's witness files. -/
+theorem syscall.handle_invocation.untyped.runXG (hA : P0.ArchTotal ar) (KT : KTab ar Kt KLv)
+    {a a' : A} {cptr buf length : U64} {call blk don : Bool} {r1 : cspace.Resolved} {info : msginfo.MessageInfo}
+    (E : S1aRtEnd st H Cs OS Vc Ub U Ac0 s ia ie r1.slot p sb fi false extra H' OS1 Ac' s1 q lo hi aligned nt us dest
+      off win)
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
+    (hnt : UtNtOK nt p sb) (hRV : RunVcpuInv st H.tcbs s)
+    (hlk : cspace.lookup_slot st s (L.curW s) cptr = ok (core.result.Result.Ok r1))
+    (hcap : obj.Slot.cap st r1.slot s = ok (.Untyped p sb fi false))
+    (hinfo : msg.msg_info st s (L.curW s) = ok info)
+    (hbuf : msg.lookup_ipc_buffer st s false (L.curW s) = ok buf)
+    (hex : ipc.lookup_extra_caps st s (L.curW s) buf info = ok (core.result.Result.Ok extra))
+    (hlen : (if info.length > msg.N_MSG_REGISTERS then
+      if buf = 0#u64 then ok msg.N_MSG_REGISTERS else ok info.length else ok info.length) = ok length)
+    (run : syscall.decode_invocation st ar s a info.label length r1.slot (.Untyped p sb fi false) blk call don false
+      buf extra = ok (core.result.Result.Ok (), q, a'))
+    (masks : A64FrameMasks st s)
+    (hfresh : cdt.ensure_no_children st s r1.slot = ok (.Ok ()) → fi = 0#u64)
+    (hsq : SchedAct st q) (hU : UserOK st H.tcbs Cs H.omega H U s) :
+    syscall.handle_invocation st ar s a call blk don false cptr ⦃ r s2 a2 =>
+      (∃ (H2 : Heap) (OS2 Hr2 Ac2 U2 : Set U64),
+        (fun H2 OS2 Hr2 U2 => H2 = H' ∧ OS2 = s1aRtSlots OS1 false nt us aligned win ∧ Hr2 = HvRt st OS2 q ∧
+          U2 = rtUserSet U aligned nt us win) H2 OS2 Hr2 U2 ∧
+        r = core.result.Result.Ok () ∧ SchedAct st s2 ∧
+        UserOK st H2.tcbs Cs H2.omega H2 U2 s2 ∧
+        S1aKD st ar H2 Cs OS2 Vc Uq Ub Pt Pp Tb Hr2 Te Kt Lv Re bits KLv n ia ie Ac2 K Ty s s2 ∧
+        SysPlace st H2 Cs H2.frame H2.replies H2.ntfns OS2 s2 extra r1.slot ∧
+        (∀ e, r = core.result.Result.Err e → McsPre st ar H2 Ac2 s2 a2 ∧
+          syscall.mcs_preemption_point st ar s2 a2 ⦃ s2' a2' => ar.take_pending_irq a2' ⦃ irq a3 =>
+            (irq != syscall.NO_IRQ) = true →
+              SysPlace st H2 Cs H2.frame H2.replies H2.ntfns OS2 s2' extra r1.slot ∧ RunVcpuInv st H2.tcbs s2' ⦄ ⦄) ∧
+        syscall.after_invocation st ar s2 a2 r ⦃ _ s3 _ => RunVcpuInv st H2.tcbs s3 ⦄) ∧
+      r = core.result.Result.Ok () ∧ SchedAct st s2 ∧ L.curW s ∈ H'.tcbs ⦄ := by
+  have base := syscall.handle_invocation.untyped.runG E D hnt hRV hlk hcap hinfo hbuf hex hlen run
+  have run' : untyped.decode st ar s a info.label length r1.slot (.Untyped p sb fi false) buf extra =
+      ok (core.result.Result.Ok (), q, a') :=
+    (syscall.decode_invocation.untyped_eq s a info.label length blk call don false buf false).symm.trans run
+  have C := E.chainD hA KT D masks D.ch.col.«case».slot (fun _ => hfresh) run' hnt.en
+  have cur : L.curW s ∈ H.tcbs := D.ch.blk.1.choose_spec.choose_spec.curT
+  have hct : L.curW s ∈ H'.tcbs := by rw [E.rt.tcbs_en hnt.en rfl]; exact cur
+  have chain : syscall.handle_invocation st ar s a call blk don false cptr ⦃ _ s2 _ =>
+      S1aKD st ar H' Cs (s1aRtSlots OS1 false nt us aligned win) Vc Uq Ub Pt Pp Tb
+        (HvRt st (s1aRtSlots OS1 false nt us aligned win) q) Te Kt Lv Re bits KLv n ia ie Ac' K Ty s s2 ∧
+      SchedAct st s2 ⦄ := by
+    unfold syscall.handle_invocation
+    rw [cur_thread_ok, bind_ok, hinfo, bind_ok, hlk, bind_ok]
+    dsimp only
+    rw [hcap, bind_ok, hbuf, bind_ok, hex, bind_ok]
+    dsimp only
+    rw [hlen, bind_ok, run, bind_ok]
+    step with obj.Tcb.state.spec as ⟨i, ei⟩
+    by_cases hrs : i = sched.TS_RESTART
+    · rw [ite_eq_left hrs]
+      have hsr : L.mem q (stA (L.curW s)) = sched.TS_RESTART := by rw [← ei]; exact hrs
+      obtain ⟨⟨Q, Rq, sq⟩, -⟩ := E.blk
+      cases call
+      · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
+        refine WP.spec_bind (WP.spec_and (sched.set_thread_state.running.chainDK C hct hsr)
+          (sched.set_thread_state.schedAct q _ sched.TS_RUNNING sq hct hsq)) fun s3 h3 => ?_
+        exact (WP.spec_ok _).2 ⟨S1aKD.tr (Set.Subset.refl _) E.rt.ksb h3.1, h3.2⟩
+      · simp only [↓reduceIte]
+        refine WP.spec_bind (WP.spec_and
+          (msg.reply_success_empty.rpwv (L.curW s) C.I C.ch.sys C.ch.sym C.ch.blk C.ch.hc0 hct)
+          (msg.reply_success_empty.schedAct sq hct hsq)) ?_
+        rintro s2 ⟨⟨P2, e2⟩, sa2⟩
+        obtain ⟨Ub2, hs2, D2, k2⟩ := C.ofRpPIK P2
+        obtain ⟨⟨Q2, Rq2, sq2⟩, -⟩ := D2.ch.blk
+        refine WP.spec_bind (WP.spec_and (sched.set_thread_state.running.chainDK D2 hct (e2.trans hsr))
+          (sched.set_thread_state.schedAct s2 _ sched.TS_RUNNING sq2 hct sa2)) fun s3 h3 => ?_
+        exact (WP.spec_ok _).2 ⟨S1aKD.tr (Set.Subset.refl _) E.rt.ksb (S1aKD.tr hs2 k2 h3.1), h3.2⟩
+    · rw [ite_eq_right hrs]
+      exact (WP.spec_ok _).2 ⟨⟨Ub, Set.Subset.refl _, C, E.rt.ksb⟩, hsq⟩
+  refine WP.spec_mono (WP.spec_and base chain) ?_
+  rintro ⟨r, s2, a2⟩ ⟨h1, h2⟩
+  simp only [WP.uncurry'_pair] at h1 h2 ⊢
+  obtain ⟨rfl, P, R⟩ := h1
+  have user : UserOK st H'.tcbs Cs H'.omega H' (rtUserSet U aligned nt us win) s2 := by
+    obtain ⟨_, -, -, k⟩ := h2.1
+    exact (E.userOK hU).ksb (k.trans E.rt.ksb.symm)
+  exact ⟨⟨H', _, _, Ac', _, ⟨rfl, rfl, rfl, rfl⟩, rfl, h2.2, user, h2.1, P, fun e he => by simp at he, (WP.spec_ok _).2 R⟩, rfl, h2.2, hct⟩  -- audit:anon-ok existential witnesses and conjunctions; no structure is built
+
+/-- **`runXG` in the `Send` shape for an Endpoint.** -/
 theorem syscall.handle_invocation.untyped.runX (hA : P0.ArchTotal ar) (KT : KTab ar Kt KLv)
     {a a' : A} {cptr buf length : U64} {blk : Bool} {r1 : cspace.Resolved} {info : msginfo.MessageInfo}
     (E : S1aRtEnd st H Cs OS Vc Ub U Ac0 s ia ie r1.slot p sb fi false extra H' OS1 Ac' s1 q lo hi aligned nt us dest
@@ -219,43 +337,8 @@ theorem syscall.handle_invocation.untyped.runX (hA : P0.ArchTotal ar) (KT : KTab
             (irq != syscall.NO_IRQ) = true →
               SysPlace st H2 Cs H2.frame H2.replies H2.ntfns OS2 s2' extra r1.slot ∧ RunVcpuInv st H2.tcbs s2' ⦄ ⦄) ∧
         syscall.after_invocation st ar s2 a2 r ⦃ _ s3 _ => RunVcpuInv st H2.tcbs s3 ⦄) ∧
-      r = core.result.Result.Ok () ∧ SchedAct st s2 ∧ L.curW s ∈ H'.tcbs ⦄ := by
-  have base := syscall.handle_invocation.untyped.run E D two hRV hlk hcap hinfo hbuf hex hlen run
-  have run' : untyped.decode st ar s a info.label length r1.slot (.Untyped p sb fi false) buf extra =
-      ok (core.result.Result.Ok (), q, a') :=
-    (syscall.decode_invocation.untyped_eq s a info.label length blk false false false buf false).symm.trans run
-  have C := E.chainD hA KT D masks D.ch.col.«case».slot (fun _ => hfresh) run' (Or.inl two)
-  have cur : L.curW s ∈ H.tcbs := D.ch.blk.1.choose_spec.choose_spec.curT
-  have hct : L.curW s ∈ H'.tcbs := by rw [E.rt.tcbs_en (Or.inl two) rfl]; exact cur
-  have chain : syscall.handle_invocation st ar s a false blk false false cptr ⦃ _ s2 _ =>
-      S1aKD st ar H' Cs (s1aRtSlots OS1 false nt us aligned win) Vc Uq Ub Pt Pp Tb
-        (HvRt st (s1aRtSlots OS1 false nt us aligned win) q) Te Kt Lv Re bits KLv n ia ie Ac' K Ty s s2 ∧
-      SchedAct st s2 ⦄ := by
-    unfold syscall.handle_invocation
-    rw [cur_thread_ok, bind_ok, hinfo, bind_ok, hlk, bind_ok]
-    dsimp only
-    rw [hcap, bind_ok, hbuf, bind_ok, hex, bind_ok]
-    dsimp only
-    rw [hlen, bind_ok, run, bind_ok]
-    step with obj.Tcb.state.spec as ⟨i, ei⟩
-    by_cases hrs : i = sched.TS_RESTART
-    · rw [ite_eq_left hrs]
-      simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
-      have hsr : L.mem q (stA (L.curW s)) = sched.TS_RESTART := by rw [← ei]; exact hrs
-      obtain ⟨⟨Q, Rq, sq⟩, -⟩ := E.blk
-      refine WP.spec_bind (WP.spec_and (sched.set_thread_state.running.chainDK C hct hsr)
-        (sched.set_thread_state.schedAct q _ sched.TS_RUNNING sq hct hsq)) fun s3 h3 => ?_
-      exact (WP.spec_ok _).2 ⟨S1aKD.tr (Set.Subset.refl _) E.rt.ksb h3.1, h3.2⟩
-    · rw [ite_eq_right hrs]
-      exact (WP.spec_ok _).2 ⟨⟨Ub, Set.Subset.refl _, C, E.rt.ksb⟩, hsq⟩
-  refine WP.spec_mono (WP.spec_and base chain) ?_
-  rintro ⟨r, s2, a2⟩ ⟨h1, h2⟩
-  simp only [WP.uncurry'_pair] at h1 h2 ⊢
-  obtain ⟨rfl, P, R⟩ := h1
-  have user : UserOK st H'.tcbs Cs H'.omega H' (rtUserSet U aligned nt us win) s2 := by
-    obtain ⟨_, -, -, k⟩ := h2.1
-    exact (E.userOK hU).ksb (k.trans E.rt.ksb.symm)
-  exact ⟨⟨H', _, _, Ac', _, ⟨rfl, rfl, rfl, rfl⟩, rfl, h2.2, user, h2.1, P, fun e he => by simp at he, (WP.spec_ok _).2 R⟩, rfl, h2.2, hct⟩  -- audit:anon-ok existential witnesses and conjunctions; no structure is built
+      r = core.result.Result.Ok () ∧ SchedAct st s2 ∧ L.curW s ∈ H'.tcbs ⦄ :=
+  syscall.handle_invocation.untyped.runXG hA KT E D (Or.inl two) hRV hlk hcap hinfo hbuf hex hlen run masks hfresh hsq hU
 
 /-- **`SnRun` over the grown heap** (the shape of the `Send` arms' run hook). -/
 theorem syscall.handle_invocation.untyped.snRun {a a' : A} {cptr buf length : U64} {blk : Bool}

@@ -69,7 +69,7 @@ S1aActEntRun, S1aActVppiW31), the exhausted-budget syscall entry (S1aActExh), th
   `vppiEvent` paths are taken only when a non-VM thread receives them). The other entries (`intr`, `intrExit`, `userExc`, `vmFault`, `vcpuFault`, `vgicMaint`, `vppiEvent`, `vcpuRunExit`, `vcpuRunVppi`) each
   take a `BudgetSuff` premise (after `update_timestamp`, or after `complete_run` for the two `vcpuRun*` constructors).
 * **`S1aRunG.exit`**: from an entry state, every run ends in an exit state of the quantities `g'` it ends with (induction on the run);
-  **`S1aRunK.exit`** is its case `g' = g`. The quantities change only through `S1aStepG.utRetype` (an Endpoint
+  **`S1aRunK.exit`** is its case `g' = g`. The quantities change only through `S1aStepG.utRetype` (an Endpoint or Notification
   `Retype`), which `first` and `next` may take.
   **`S1aRunG` is the run relation; `S1aRunK` is its fixed-heap case (a definition, with `first` / `next` / `intr…` as lemmas), kept so that the earlier
   statements read as before. New constructors are added to `S1aRunG` only**, so a statement over `S1aRunK` says nothing about a run that ends with another `g'`.
@@ -386,8 +386,8 @@ theorem S1aChainD.subUb {Ub Ub2 Ac : Set U64} {s : S}
       kc := { D.ch.kc with uf := fun b hb => D.ch.kc.uf b (hsub hb) } } }
 
 /-- **One entry that may change the quantities** (module docstring): `S1aStepG … extra slot g s g' s'`. `same` is an entry of `S1aStepAny`, which keeps
-`g`. `utRetype` is a `Send` / `NBSend` on an Untyped cap whose `Retype` creates Endpoints: it constrains the type **this run created** (`nt.val = 2`,
-inside `UtRetHook`), not the type the user asked for; a `Retype` of any other type is not a step. Its per-run premises: [P] `KTab`, `hpre` (the entry's
+`g`. `utRetype` is a `Send` / `NBSend` / `Call` on an Untyped cap whose `Retype` creates Endpoints or Notifications: it constrains the type **this run created** (`UtNtOK`,
+inside `UtRetHook`: `nt = 2`, or `nt = 3` from an Untyped in the kernel window; [V?] no witness creates a Notification), not the type the user asked for; a `Retype` of any other type is not a step. Its per-run premises: [P] `KTab`, `hpre` (the entry's
 prefix and arm) and `hRet` (`UtRetHook`) [V?]. A new entry that changes the quantities is a new constructor here, whatever its position in a run. -/
 inductive S1aStepG {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine.Arch A)
     (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop)
@@ -398,7 +398,8 @@ inductive S1aStepG {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A :
   | utRetype {g : S1aG S} {s s' : S} {a a' : A} {number : Std.I64} {blk : Bool} {r} {Arm : S → U64 → Prop} {Ca : A → Prop} {H' : Heap} {OS1 : Set U64} {q : S}
       {aligned nt us win : U64}
       (KT : KTab ar Kt KLv)
-      (hnum : (number = fl4_abi.syscall.SysSend ∧ blk = true) ∨ (number = fl4_abi.syscall.SysNBSend ∧ blk = false))
+      (hnum : (number = fl4_abi.syscall.SysSend ∧ blk = true) ∨ (number = fl4_abi.syscall.SysNBSend ∧ blk = false) ∨
+        (number = fl4_abi.syscall.SysCall ∧ blk = true))
       (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
       (hpre : S1aPre st ar s a (fun s2 a2 => S1aCapArm st Arm s2 a2 ∧ Ca a2))
       (hRet : UtRetHook st ar g.H g.Cs g.OS g.Vc g.Uq ia ie g.U extra slot blk Arm Ca H' OS1 q aligned nt us win)
@@ -428,7 +429,7 @@ theorem S1aStepG.exit (hA : P0.ArchTotal ar) {g g' : S1aG S} {extra : Aeneas.Std
 
 /-- **A run: entries separated by user steps, or an interrupt directly after an exit** (module docstring). `S1aRunG … g s g' s'`: from `s`, whose
 objects are described by `g`, to `s'`, described by `g'`. `first` and `next` take one entry of `S1aStepG`, which may change the quantities
-(an Endpoint `Retype`); the `intr…` constructors keep them. -/
+(an Endpoint or Notification `Retype`); the `intr…` constructors keep them. -/
 inductive S1aRunG {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine.Arch A)
     (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop) : S1aG S → S → S1aG S → S → Prop
   | first {g g' : S1aG S} {s s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
