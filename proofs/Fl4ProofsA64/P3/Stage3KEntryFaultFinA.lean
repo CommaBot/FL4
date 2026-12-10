@@ -1,18 +1,20 @@
 /-
 P3 (aarch64, A64-P3 dispatch restore step 5): **the producer of the fault entries' `finish`**.
 
-* `FinishInA`: the premises of `JStage3A.finishEA` past the record and `BodyOKA` (integration exec 8: `hSched`,
-  `hAct` and `hExit` of the old `finishA` route are discharged by `finishEA`; `hSig` by `JStage3A.fireSigA`);
+* `FinishInA`: the premises of `JStage3A.finishVmEA` past the record and `BodyOKA` (integration exec 8: `hSched`,
+  `hAct` and `hExit` of the old `finishA` route are discharged by `finishVmEA`; `hSig` by `JStage3A.fireSigA`);
   `FinPlatA`: its platform facts.
 * `userException_recFinA`, `vmFault_recFinA`, `unknownSyscall_recFinA`: the three entries with `finish` discharged.
 * `kernelEntry_recA`: the unified top (`kernelEntry_stage3A`) with its `hfin` discharged for every event whose body
   ends in the record with `BodyOKA`.
 
-Named premises: those of the `*_recFA` entries without `finish`; `FinishInA` at the body's end record: [J] `hGap` (`SchedGapA`: [P] `ticks`, `timer`, `minAgree`, [S] `oneDomain`), [S4]
-`hNative`; [P] `ArchSwFA`, `FinPlatA` ([S] `h1`, [P] `arK`, `toUs`, `hmax`, `htu`). New module.
+Named premises: those of the `*_recFA` entries without `finish`; `FinishInA` at the body's end record: [J] `hGap` (`SchedGapA`: [P] `ticks`, `timer`, `minAgree`, [S] `oneDomain`); [P] `ArchSwFA`,
+`FinPlatA` ([S] `h1`, [P] `arK`, `toUs`, `hmax`, `htu`, `vcpuPlat`, `vcpuKeeps`, `vcpuVmRoot`). New module.
 -/
 import Fl4ProofsA64.P3.Stage3KEntryFaultA
+import Fl4ProofsA64.P3.VcpuPremisesA
 import Fl4ProofsA64.P3.Stage3KEntryFinishA
+import Fl4ProofsA64.P3.Stage3KEntryFinishVmA
 import Fl4ProofsA64.P3.Stage3KEntryActRecA
 import Fl4ProofsA64.P3.Stage3KEntryFireSigA
 import Fl4ProofsA64.P3.Stage3KEntryTopA
@@ -36,16 +38,21 @@ structure FinPlatA (ar : machine.Arch A) (AR : A → HwRootA → Prop) : Prop wh
   toUs : ∀ a', Fl4TicksToUsAgreeA ar a'
   hmax : maxTicksToUs = core.num.U64.MAX.bv
   htu : ∀ a v, ar.ticks_to_us a v ⦃ r => r.bv = ticksToUs v.bv ⦄
+  /-- [P] (A64 P6 guest-A) the VCPU platform constants agree with the spec's (the guest-resume `finish`'s
+  `vcpu::check` reads them, as the VM-exit entries' `VcpuExitInA.hP`). -/
+  vcpuPlat : Vcpu.VcpuPlatAgreeA ar
+  /-- [P] (A64 P6 guest-A) VCPU / FPU / IRQ architecture operations keep the hardware root relation. -/
+  vcpuKeeps : Vcpu.VcpuArchKeepsA ar AR
+  /-- [P] (A64 P6 guest-A) `vspace.set_vm_root` keeps the store and the hardware root relation, over every store
+  (the relation `VcpuVmRootA` names the store; `FinPlatA` does not). -/
+  vcpuVmRoot : ∀ {S : Type} (st : machine.Store S) [LawfulStore st], Vcpu.VcpuVmRootA st ar AR
 
-/-- **The premises of `finish` past the record and `BodyOKA`** (module docstring): [J] `hGap` (`SchedGapA`), [S4] `hNative`. -/
+/-- **The premises of `finish` past the record and `BodyOKA`** (module docstring): [J] `hGap` (`SchedGapA`). -/
 structure FinishInA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp Tb : Set U64)
     (Lv : U64 → Nat) (ia ie : Nat) (N E Rp : Set U64) (Bf : Set (U64 × Fl4SpecA64.Word))
     (stack : U64 → List U64) (κ : U64 → U64) (m : McState) (s : S) (a : A) (σ : State Unit)
     (tm : A → Nat → DeadlineViewA) (view : State Unit → Fl4TimerView) (hPl : ArchPlat ar) : Prop where
   hGap : SchedGapA (st := st) Z m κ s a σ ar tm view
-  hNative : ∀ τ1 τ2, ((), τ1) ∈ (fl4Schedule kLimitA view σ).1 →
-      ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
-      ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM
 
 variable {st ar}
 variable {AR AR' : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
@@ -66,7 +73,7 @@ def FinishAtA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U Ac Pp 
       Bf stack κ m s a σ tm view hPl
 
 set_option maxHeartbeats 2000000 in
-/-- **`syscall.finish` after a fault delivery**, from `FaultRelA` and `BodyOKA` (`JStage3A.finishEA`). -/
+/-- **`syscall.finish` after a fault delivery**, from `FaultRelA` and `BodyOKA` (`JStage3A.finishVmEA`). -/
 theorem FaultRelA.finishA {tm : A → Nat → DeadlineViewA} {view : State Unit → Fl4TimerView}
     (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch : ArchSwFA st ar)
     (hCs : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes) (P : FinPlatA ar AR)
@@ -77,10 +84,9 @@ theorem FaultRelA.finishA {tm : A → Nat → DeadlineViewA} {view : State Unit 
   have I := F stack' Q Rl curOf curScOf J
   have hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄ := fun a =>
     WP.spec_mono (I.hGap.ticks a).minBudget fun _ h => h.trans I.hGap.minAgree
-  refine WP.spec_mono (JStage3A.finishEA (Z := { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf }) hA hPl arch hCs P.h1 J
-    B.sw B.toBodyExitA (JStage3A.fireSigA hA hPl hCs P.h1 hmb P.hmax P.htu) I.hGap P.arK P.toUs I.hNative) ?_
-  rintro r ⟨τ, hm, k⟩
-  exact ⟨τ, hm, KExitA.ofSame st ar k⟩
+  exact JStage3A.finishVmEA (Z := { Z with Q := Q, R := Rl, curOf := curOf, curScOf := curScOf }) hA hPl arch hCs P.h1
+    P.vcpuPlat P.vcpuKeeps (P.vcpuVmRoot st) J B.sw B.toBodyExitA
+    (JStage3A.fireSigA hA hPl hCs P.h1 hmb P.hmax P.htu) I.hGap P.arK P.toUs
 
 end finish
 
