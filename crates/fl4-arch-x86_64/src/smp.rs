@@ -90,9 +90,14 @@ impl Inbox {
     }
 
     fn snapshot(&self, word: usize) -> u64 {
+        let pending = &self.words[word];
+        // Empty polls stay read-only. A later post raises its own IPI.
+        if pending.load(Ordering::Relaxed) == 0 {
+            return 0;
+        }
         #[cfg(test)]
         self.round_rmws[word].fetch_add(1, Ordering::Relaxed);
-        self.words[word].swap(0, Ordering::AcqRel)
+        pending.swap(0, Ordering::AcqRel)
     }
 
     fn restore(&self, word: usize, mask: u64) {
@@ -459,6 +464,9 @@ mod tests {
     #[test]
     fn a_round_takes_its_snapshot_only() {
         let mb: Mailboxes<128> = Mailboxes::new();
+        assert!(!mb.round(5, false, |_, _, _| panic!("empty inbox")));
+        assert_eq!(mb.inbox[5].round_rmws.each_ref().map(|n| n.load(Ordering::Relaxed)), [0, 0]);
+
         mb.post(127, CALL_INVLPG, 1, 0, fl4_core::machine::core_bit(5), |_| {});
         let mut seen = Vec::new();
         mb.round(5, false, |k, a0, _| {
@@ -469,7 +477,7 @@ mod tests {
             }
         });
         assert_eq!(seen, [(CALL_INVLPG, 1)]);
-        assert_eq!(mb.inbox[5].round_rmws.each_ref().map(|n| n.load(Ordering::Relaxed)), [1, 1]);
+        assert_eq!(mb.inbox[5].round_rmws.each_ref().map(|n| n.load(Ordering::Relaxed)), [0, 1]);
         assert!(mb.done(127) && !mb.done(0));
         assert_eq!(mb.inbox(5), 1);
         mb.round(5, false, |_, _, _| {});
