@@ -7,6 +7,10 @@ that `KW` steps keep, when their timeout faults keep it (`TmoKG`).  With
 `G := XG` (QueueEntry) this is what the IRQ handler slots' typedness
 (`EntryHyps.irqcap`, stated at `XG` states) needs after a preemption point
 or a budget check.
+
+Wave 33 (Rule R): `allGP` versions take `BudPrimG G` (the queue operations the checks run, and the narrow footprint `BudNW`)
+instead of a `KW`-footprint closure `hGF`, and `end_timeslice`/`charge_budget` need `TmoKG` only when `cto = true` (a timeout
+fault is raised only then).  The `allG` statements are unchanged: corollaries through `BudPrimG.ofFoot`.  Named premises: none.
 -/
 import Fl4ProofsA64.P1.QueueFootS
 open Aeneas Aeneas.Std Result
@@ -27,6 +31,36 @@ def TmoKG (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine
     SCsOK st T Ω Sg Scs Z Ac s → G s →
     faults.handle_timeout st ar s a (L.curW s) f ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ G s' ⦄
 
+/-- The words a budget check writes outside the queue operations: the SC words, the current node's `CONSUMED` and
+`REPROGRAM` words. -/
+def BudNW (st : machine.Store S) [L : LawfulStore st] (Scs : Set U64) (Z : U64 → Nat) (s0 : S) (b : U64) : Prop :=
+  ChgW st Scs Z s0 b ∨ b = L.nodeAt s0 (L.cpu s0) layout.node.REPROGRAM
+
+/-- **What a property `G` of the states must keep for the budget checks (Rule R, `allGP`)**: the queue operations the
+checks run (`append` of the current thread, `postpone` of its SC, `reschedule_required`), and the narrow footprint
+`BudNW`.  For `G` kept by every `KW` step it is `BudPrimG.ofFoot`. -/
+structure BudPrimG (st : machine.Store S) [L : LawfulStore st] (T Cs Ω : Set U64) (H : Heap)
+    (Sg Rp Scs Nt : Set U64) (Z : U64 → Nat) (Ac : Set U64) (G : S → Prop) : Prop where
+  app : ∀ (s : S) (Q : U64 → U64 → List U64) (R : U64 → List U64), SchedQueuesInv st T Cs Ω H s Q R →
+    CurOK st T s → G s → sched.append st s (L.curW s) ⦃ s' => G s' ⦄
+  post : ∀ (s : S) (Q : U64 → U64 → List U64) (R : U64 → List U64), SchedQueuesInv st T Cs Ω H s Q R →
+    XInv st T Cs Ω Sg Rp Scs Nt Z s → SgOK st Ω Sg s → CurOK st T s → G s →
+    sched.postpone st s (L.cscW s) ⦃ s' => G s' ⦄
+  resched : ∀ (s : S) (Q : U64 → U64 → List U64) (R : U64 → List U64), SchedQueuesInv st T Cs Ω H s Q R →
+    BoundInv st T Ac s → SgOK st Ω Sg s → G s → sched.reschedule_required st s ⦃ s' => G s' ⦄
+  node : ∀ s1 s2 : S, L.cpu s1 ∈ Cs → G s1 → WritesIn st s1 s2 (BudNW st Scs Z s1) → G s2
+
+/-- `postpone` of the current SC's thread: a `KW` footprint. -/
+theorem end_suff.post_kw (s : S) (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hSg : SgOK st Ω Sg s) (hc : CurOK st T s) :
+    sched.postpone st s (L.cscW s) ⦃ s' => Foot st T Cs Sg Scs Z (EH H) s s' ⦄ := by
+  have hcT : L.curW s ∈ T := h.curT
+  obtain ⟨hSc, htc, hcore⟩ := hX.2.2.bound (L.curW s) hcT hc.bnd
+  rw [← hc.csc] at hSc htc hcore
+  have hco : OutsideObjs st T Cs s (scCoreA (L.cscW s)) := h.omega _ ((objs_omega hX.1 hSg.sub).2 _ hSc).2.1
+  exact sched.postpone.kw s _ Q R h (by rw [htc]; exact hcT) (by rw [htc]; exact hc.rel) hco hcore
+
 /-- `end_suff`'s footprint: `append` or `postpone`. -/
 theorem end_suff.foot (hA : P0.ArchTotal ar) (s : S) (a : A) (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (h : SchedQueuesInv st T Cs Ω H s Q R) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
@@ -40,11 +74,8 @@ theorem end_suff.foot (hA : P0.ArchTotal ar) (s : S) (a : A) (Q : U64 → U64 �
       else do let s1 ← sched.postpone st s (L.cscW s); ok (s1, a))
       ⦃ s' _ => Foot st T Cs Sg Scs Z (EH H) s s' ⦄ := by
   have hcT : L.curW s ∈ T := h.curT
-  obtain ⟨hSc, htc, hcore⟩ := hX.2.2.bound (L.curW s) hcT hc.bnd
-  rw [← hc.csc] at hSc htc hcore
-  have hco : OutsideObjs st T Cs s (scCoreA (L.cscW s)) := h.omega _ ((objs_omega hX.1 hSg.sub).2 _ hSc).2.1
   have P : (do let s1 ← sched.postpone st s (L.cscW s); ok (s1, a)) ⦃ s' _ => Foot st T Cs Sg Scs Z (EH H) s s' ⦄ :=
-    WP.spec_bind (sched.postpone.kw s _ Q R h (by rw [htc]; exact hcT) (by rw [htc]; exact hc.rel) hco hcore)
+    WP.spec_bind (end_suff.post_kw s Q R h hX hSg hc)
       fun s1 f1 => by simp only [WP.spec_ok, WP.uncurry'_pair]; exact f1
   have Ap : (do let s1 ← sched.append st s (L.curW s); ok (s1, a)) ⦃ s' _ => Foot st T Cs Sg Scs Z (EH H) s s' ⦄ :=
     WP.spec_bind (sched.append.kw s _ h hcT) fun s1 f1 => by simp only [WP.spec_ok, WP.uncurry'_pair]; exact f1
@@ -56,11 +87,25 @@ theorem end_suff.foot (hA : P0.ArchTotal ar) (s : S) (a : A) (Q : U64 → U64 �
     · exact P
   · exact P
 
+/-- **A property `G` kept by `KW` steps satisfies `BudPrimG`.** -/
+theorem BudPrimG.ofFoot {Ac : Set U64} {G : S → Prop}
+    (hGF : ∀ s1 s2 : S, G s1 → Foot st T Cs Sg Scs Z (EH H) s1 s2 → G s2) :
+    BudPrimG st T Cs Ω H Sg Rp Scs Nt Z Ac G where
+  app s Q R h _ g := WP.spec_mono (sched.append.kw s _ h h.curT) fun _ f => hGF _ _ g f
+  post s Q R h hX hSg hc g := WP.spec_mono (end_suff.post_kw s Q R h hX hSg hc) fun _ f => hGF _ _ g f
+  resched s Q R h _ _ g := WP.spec_mono (sched.reschedule_required.kw (Sg := Sg) (Scs := Scs) (Z := Z) (Es := EH H) s h)
+    fun _ f => hGF _ _ g f
+  node s1 s2 hc g w := hGF _ _ g (Foot.of w fun b hb => by
+    rcases hb with (⟨c, hc', hin⟩ | e) | e
+    · exact kw_sc hc' hin
+    · rw [e]; exact kw_node hc (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED])
+    · rw [e]; exact kw_node hc (by simp [layout.node.REPROGRAM]) (by simp [layout.node.REPROGRAM]))
+
 /-- `end_suff` keeps `G`, a property `KW` steps keep. -/
-theorem end_suffG (hA : P0.ArchTotal ar) (s : S) (a : A) (Q : U64 → U64 → List U64) (R : U64 → List U64)
+theorem end_suffGP (hA : P0.ArchTotal ar) (s : S) (a : A) (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
     (hSg : SgOK st Ω Sg s) (hS : SCsOK st T Ω Sg Scs Z Ac s) (hc : CurOK st T s)
-    {G : S → Prop} (hGF : ∀ s1 s2 : S, G s1 → Foot st T Cs Sg Scs Z (EH H) s1 s2 → G s2) (hG : G s) :
+    {G : S → Prop} (PG : BudPrimG st T Cs Ω H Sg Rp Scs Nt Z Ac G) (hG : G s) :
     (do
       let b ← sporadic.ready st s (L.cscW s)
       if b = true then do
@@ -68,22 +113,40 @@ theorem end_suffG (hA : P0.ArchTotal ar) (s : S) (a : A) (Q : U64 → U64 → Li
         if b1 = true then do let s1 ← sched.append st s (L.curW s); ok (s1, a)
         else do let s1 ← sched.postpone st s (L.cscW s); ok (s1, a)
       else do let s1 ← sched.postpone st s (L.cscW s); ok (s1, a))
-      ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ G s' ⦄ :=
-  WP.spec_mono (WP.spec_and (end_suff hA s a Q R h hB hX hSg hS hc) (end_suff.foot hA s a Q R h hX hSg hc))
+      ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ G s' ⦄ := by
+  have P : (do let s1 ← sched.postpone st s (L.cscW s); ok (s1, a)) ⦃ s' _ => G s' ⦄ :=
+    WP.spec_bind (PG.post s Q R h hX hSg hc hG) fun s1 f1 => by simp only [WP.spec_ok, WP.uncurry'_pair]; exact f1
+  have Ap : (do let s1 ← sched.append st s (L.curW s); ok (s1, a)) ⦃ s' _ => G s' ⦄ :=
+    WP.spec_bind (PG.app s Q R h hc hG) fun s1 f1 => by simp only [WP.spec_ok, WP.uncurry'_pair]; exact f1
+  have F : (do
+      let b ← sporadic.ready st s (L.cscW s)
+      if b = true then do
+        let b1 ← sporadic.sufficient st ar s a (L.cscW s) 0#u64
+        if b1 = true then do let s1 ← sched.append st s (L.curW s); ok (s1, a)
+        else do let s1 ← sched.postpone st s (L.cscW s); ok (s1, a)
+      else do let s1 ← sched.postpone st s (L.cscW s); ok (s1, a)) ⦃ s' _ => G s' ⦄ := by
+    step with sporadic.ready.spec as ⟨b⟩
+    split
+    · step with sporadic.sufficient.ok (st := st) hA as ⟨b1⟩
+      split
+      · exact Ap
+      · exact P
+    · exact P
+  exact WP.spec_mono (WP.spec_and (end_suff hA s a Q R h hB hX hSg hS hc) F)
     fun r hr => by
       obtain ⟨s', a'⟩ := r
       simp only [WP.uncurry'_pair] at hr ⊢
-      exact ⟨hr.1, hGF _ _ hG hr.2⟩
+      exact hr
 
 /-- seL4 `endTimeslice`. -/
-theorem sched.end_timeslice.allG (hA : P0.ArchTotal ar) (s : S) (a : A) (cto : Bool)
+theorem sched.end_timeslice.allGP (hA : P0.ArchTotal ar) (s : S) (a : A) (cto : Bool)
     (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
     (hSg : SgOK st Ω Sg s) (hS : SCsOK st T Ω Sg Scs Z Ac s) (hc : CurOK st T s)
-    {G : S → Prop} (hGF : ∀ s1 s2 : S, G s1 → Foot st T Cs Sg Scs Z (EH H) s1 s2 → G s2) (hG : G s)
-    (htmo : TmoKG st ar T Cs Ω H Sg Rp Scs Nt Z Ac G) :
+    {G : S → Prop} (PG : BudPrimG st T Cs Ω H Sg Rp Scs Nt Z Ac G) (hG : G s)
+    (htmo : cto = true → TmoKG st ar T Cs Ω H Sg Rp Scs Nt Z Ac G) :
     sched.end_timeslice st ar s a cto ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ G s' ⦄ := by
-  have E := end_suffG hA s a Q R h hB hX hSg hS hc hGF hG
+  have E := end_suffGP hA s a Q R h hB hX hSg hS hc PG hG
   unfold sched.end_timeslice
   step with sched.cur_sc.spec as ⟨sc, sc_post⟩
   step with sched.cur_thread.spec as ⟨ct, ct_post⟩
@@ -101,21 +164,21 @@ theorem sched.end_timeslice.allG (hA : P0.ArchTotal ar) (s : S) (a : A) (cto : B
     · exact E
     · split
       · step with P0.obj.Sc.badge.p0 st _ s L.total as ⟨badge⟩
-        exact htmo s a _ Q R h hB hX hSg hS hG
+        exact htmo (by assumption) s a _ Q R h hB hX hSg hS hG
       · exact E
   · exact E
 
 /-- seL4 `chargeBudget` keeps the invariants, when the current SC is the
 current thread's (if it is schedulable), the current thread is not the
 switch-to candidate, and timeout faults keep them. -/
-theorem sched.charge_budget.allG (hA : P0.ArchTotal ar) (s : S) (a : A) (used : U64) (cto : Bool)
+theorem sched.charge_budget.allGP (hA : P0.ArchTotal ar) (s : S) (a : A) (used : U64) (cto : Bool)
     (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
     (hSg : SgOK st Ω Sg s) (hS : SCsOK st T Ω Sg Scs Z Ac s)
     (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
     (hna : L.actionW s ≠ L.curW s) (hcA : L.cscW s ∈ Ac)
-    {G : S → Prop} (hGF : ∀ s1 s2 : S, G s1 → Foot st T Cs Sg Scs Z (EH H) s1 s2 → G s2) (hG : G s)
-    (htmo : TmoKG st ar T Cs Ω H Sg Rp Scs Nt Z Ac G) :
+    {G : S → Prop} (PG : BudPrimG st T Cs Ω H Sg Rp Scs Nt Z Ac G) (hG : G s)
+    (htmo : cto = true → TmoKG st ar T Cs Ω H Sg Rp Scs Nt Z Ac G) :
     sched.charge_budget st ar s a used cto ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ G s' ⦄ := by
   have hcS : L.cscW s ∈ Scs := hX.2.2.cur
   have hcT0 : L.curW s ∈ T := h.curT
@@ -207,10 +270,7 @@ theorem sched.charge_budget.allG (hA : P0.ArchTotal ar) (s : S) (a : A) (used : 
     · exact Or.inl ⟨_, hcS, hh.inSC⟩
     · exact Or.inl ⟨_, hcS, by rw [hv]; simp, by rw [hv]; simp [layout.sc.CONSUMED]; omega⟩
     · exact Or.inr (by rw [nodeAt_of_ksb w2.1, w2.2.1])
-  have G3 : G s3 := hGF _ _ hG (Foot.of W3 fun b hb => by
-    rcases hb with ⟨c, hc', hin⟩ | e
-    · exact kw_sc hc' hin
-    · rw [e]; exact kw_node h.cur (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED]))
+  have G3 : G s3 := PG.node _ _ h.cur hG (W3.mono fun b hb => Or.inl hb)
   have K3 : CurK st s s3 := CurK.of h.tcbs hcT0 (ec3.trans ec2) ((f3 _ hcT0).1.trans (f2 _ hcT0).1)
     (Or.inl (ea3.trans ea2))
   step with sched.cur_thread.spec as ⟨ct, ct_post⟩
@@ -225,32 +285,32 @@ theorem sched.charge_budget.allG (hA : P0.ArchTotal ar) (s : S) (a : A) (used : 
       rw [ec3, ec2, (f3 _ hcT).1, (f2 _ hcT).1]
     have hc : CurOK st T s3 := ⟨hrun, hbd, hrl, by
       rw [ecs3, ecs2, esc]; exact hcsc (by rw [← esc]; exact hbd), by rw [ea3, ea2, ec3, ec2]; exact hna, hrm⟩
-    refine WP.spec_bind (sched.end_timeslice.allG hA s3 a cto Q R h3 hB3 hX3 hSg3 hS3 hc hGF G3 htmo) ?_
+    refine WP.spec_bind (sched.end_timeslice.allGP hA s3 a cto Q R h3 hB3 hX3 hSg3 hS3 hc PG G3 htmo) ?_
     rintro ⟨s4, a1⟩ ⟨⟨⟨Q4, R4, h4⟩, hB4, hX4, hSg4, hS4⟩, g4⟩
     try simp only [WP.uncurry'_pair]
     refine WP.spec_bind (WP.spec_and (sched.reschedule_required.sch s4 Q4 R4 h4 hB4 hSg4)
-      (sched.reschedule_required.kw (Sg := Sg) (Scs := Scs) (Z := Z) (Es := EH H) s4 h4)) ?_
-    rintro s5 ⟨⟨⟨⟨Q5, R5, h5⟩, hB5, f5⟩, ea5, ec5, -⟩, k5⟩
+      (PG.resched s4 Q4 R4 h4 hB4 hSg4 g4)) ?_
+    rintro s5 ⟨⟨⟨⟨Q5, R5, h5⟩, hB5, f5⟩, ea5, ec5, -⟩, g5⟩
     refine WP.spec_bind (WP.spec_and (sched.set_reprogram.sch s5 Q5 R5 h5 hB5 (hSg4.fr f5))
       (sched.set_reprogram.spec s5)) ?_
     rintro s6 ⟨⟨⟨h6, hB6, f6⟩, ea6, ec6⟩, e6⟩
     simp only [WP.spec_ok, WP.uncurry'_pair]
     have g6 : G s6 := by
       rw [e6]
-      exact hGF _ _ (hGF _ _ g4 k5) (foot_node (h5.nodes _ h5.cur) h5.cur (o := layout.node.REPROGRAM)
-        (by simp [layout.node.REPROGRAM]) (by simp [layout.node.REPROGRAM]) (by simp [layout.node.REPROGRAM]))
+      exact PG.node _ _ h5.cur g5 ((writesIn_wr (nodeAt_aligned (h5.nodes _ h5.cur) (by simp [layout.node.REPROGRAM])
+        (by simp [layout.node.REPROGRAM]))).mono fun b hb => Or.inr hb)
     exact ⟨⟨⟨Q5, R5, h6⟩, hB6, (hX4.fr f5).fr f6, (hSg4.fr f5).fr f6, (hS4.fr f5).fr f6⟩, g6⟩
   · simp only [WP.spec_ok, WP.uncurry'_pair]
     exact ⟨⟨⟨Q, R, h3⟩, hB3, hX3, hSg3, hS3⟩, G3⟩
 
 /-- seL4 `checkBudget`. -/
-theorem sched.check_budget.allG (hA : P0.ArchTotal ar) (s : S) (a : A)
+theorem sched.check_budget.allGP (hA : P0.ArchTotal ar) (s : S) (a : A)
     (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
     (hSg : SgOK st Ω Sg s) (hS : SCsOK st T Ω Sg Scs Z Ac s)
     (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
     (hna : L.actionW s ≠ L.curW s) (hcA : L.cscW s ∈ Ac)
-    {G : S → Prop} (hGF : ∀ s1 s2 : S, G s1 → Foot st T Cs Sg Scs Z (EH H) s1 s2 → G s2) (hG : G s)
+    {G : S → Prop} (PG : BudPrimG st T Cs Ω H Sg Rp Scs Nt Z Ac G) (hG : G s)
     (htmo : TmoKG st ar T Cs Ω H Sg Rp Scs Nt Z Ac G) :
     sched.check_budget st ar s a ⦃ r s' _ => (BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ G s') ∧ (r = true → s' = s) ⦄ := by
   unfold sched.check_budget
@@ -269,7 +329,7 @@ theorem sched.check_budget.allG (hA : P0.ArchTotal ar) (s : S) (a : A)
       | exact ⟨⟨hb, hG⟩, fun _ => rfl⟩
       | exact ⟨hb, hG, fun _ => rfl⟩
       | exact ⟨hb, hG⟩
-  · refine WP.spec_bind (sched.charge_budget.allG hA s a c true Q R h hB hX hSg hS hcsc hna hcA hGF hG htmo) ?_
+  · refine WP.spec_bind (sched.charge_budget.allGP hA s a c true Q R h hB hX hSg hS hcsc hna hcA PG hG (fun _ => htmo)) ?_
     rintro ⟨s1, a1⟩ h1
     try simp only [WP.uncurry'_pair] at h1
     obtain ⟨hb1, g1⟩ := h1
@@ -285,14 +345,14 @@ active: either the current thread is schedulable and runs on it (or it is
 active anyway), or `sc_active` was checked.  `hcur` is what holds inside a
 kernel entry: the current SC is active, or the current thread has no other
 SC than it (it may have lost its SC, e.g. after the SC was deleted). -/
-theorem syscall.mcs_preemption_point.allG (hA : P0.ArchTotal ar) (s : S) (a : A)
+theorem syscall.mcs_preemption_point.allGP (hA : P0.ArchTotal ar) (s : S) (a : A)
     (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
     (hSg : SgOK st Ω Sg s) (hS : SCsOK st T Ω Sg Scs Z Ac s)
     (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
     (hna : L.actionW s ≠ L.curW s)
     (hcur : L.cscW s ∈ Ac ∨ L.mem s (scA (L.curW s)) = L.cscW s ∨ L.mem s (scA (L.curW s)) = 0#u64)
-    {G : S → Prop} (hGF : ∀ s1 s2 : S, G s1 → Foot st T Cs Sg Scs Z (EH H) s1 s2 → G s2) (hG : G s)
+    {G : S → Prop} (PG : BudPrimG st T Cs Ω H Sg Rp Scs Nt Z Ac G) (hG : G s)
     (htmo : TmoKG st ar T Cs Ω H Sg Rp Scs Nt Z Ac G) :
     syscall.mcs_preemption_point st ar s a ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ G s' ⦄ := by
   unfold syscall.mcs_preemption_point
@@ -308,7 +368,7 @@ theorem syscall.mcs_preemption_point.allG (hA : P0.ArchTotal ar) (s : S) (a : A)
       · exact e
       · rw [← e]; exact (hS.act _ (hX.2.2.bound _ h.curT hbd).1).2 hrm
       · exact absurd e hbd
-    refine WP.spec_bind (sched.check_budget.allG hA s a Q R h hB hX hSg hS hcsc hna hcA hGF hG htmo) ?_
+    refine WP.spec_bind (sched.check_budget.allGP hA s a Q R h hB hX hSg hS hcsc hna hcA PG hG htmo) ?_
     rintro ⟨r, s1, a1⟩ h1
     exact (WP.spec_ok _).2 h1.1
   · step with sched.cur_sc.spec as ⟨c, ec⟩
@@ -318,13 +378,81 @@ theorem syscall.mcs_preemption_point.allG (hA : P0.ArchTotal ar) (s : S) (a : A)
       have hcA : L.cscW s ∈ Ac := (hS.act _ hX.2.2.cur).2 (by
         have := eb1 hb1; rwa [ec] at this)
       step with sched.consumed.spec as ⟨u⟩
-      exact sched.charge_budget.allG hA s a u false Q R h hB hX hSg hS hcsc hna hcA hGF hG htmo
+      exact sched.charge_budget.allGP hA s a u false Q R h hB hX hSg hS hcsc hna hcA PG hG (fun h => absurd h (by simp))
     · step with LawfulStore.cur_cpu_spec as ⟨cpu, cpu_post⟩
       subst cpu_post
       step with obj.node_set.spec as ⟨s2, e2⟩
       subst e2
-      exact ⟨consumed0_bxi h hB hX hSg hS, hGF _ _ hG (foot_node (h.nodes _ h.cur) h.cur (o := layout.node.CONSUMED)
-        (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED]))⟩
+      exact ⟨consumed0_bxi h hB hX hSg hS, PG.node _ _ h.cur hG ((writesIn_wr (nodeAt_aligned (h.nodes _ h.cur)
+        (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED]))).mono fun b hb => Or.inl (Or.inr hb))⟩
+
+/-- `end_suff` keeps `G`, a property `KW` steps keep. -/
+theorem end_suffG (hA : P0.ArchTotal ar) (s : S) (a : A) (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hSg : SgOK st Ω Sg s) (hS : SCsOK st T Ω Sg Scs Z Ac s) (hc : CurOK st T s)
+    {G : S → Prop} (hGF : ∀ s1 s2 : S, G s1 → Foot st T Cs Sg Scs Z (EH H) s1 s2 → G s2) (hG : G s) :
+    (do
+      let b ← sporadic.ready st s (L.cscW s)
+      if b = true then do
+        let b1 ← sporadic.sufficient st ar s a (L.cscW s) 0#u64
+        if b1 = true then do let s1 ← sched.append st s (L.curW s); ok (s1, a)
+        else do let s1 ← sched.postpone st s (L.cscW s); ok (s1, a)
+      else do let s1 ← sched.postpone st s (L.cscW s); ok (s1, a))
+      ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ G s' ⦄ :=
+  end_suffGP hA s a Q R h hB hX hSg hS hc (BudPrimG.ofFoot hGF) hG
+
+/-- seL4 `endTimeslice`. -/
+theorem sched.end_timeslice.allG (hA : P0.ArchTotal ar) (s : S) (a : A) (cto : Bool)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hSg : SgOK st Ω Sg s) (hS : SCsOK st T Ω Sg Scs Z Ac s) (hc : CurOK st T s)
+    {G : S → Prop} (hGF : ∀ s1 s2 : S, G s1 → Foot st T Cs Sg Scs Z (EH H) s1 s2 → G s2) (hG : G s)
+    (htmo : TmoKG st ar T Cs Ω H Sg Rp Scs Nt Z Ac G) :
+    sched.end_timeslice st ar s a cto ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ G s' ⦄ :=
+  sched.end_timeslice.allGP hA s a cto Q R h hB hX hSg hS hc (BudPrimG.ofFoot hGF) hG (fun _ => htmo)
+
+/-- seL4 `chargeBudget` keeps the invariants, when the current SC is the
+current thread's (if it is schedulable), the current thread is not the
+switch-to candidate, and timeout faults keep them. -/
+theorem sched.charge_budget.allG (hA : P0.ArchTotal ar) (s : S) (a : A) (used : U64) (cto : Bool)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hSg : SgOK st Ω Sg s) (hS : SCsOK st T Ω Sg Scs Z Ac s)
+    (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
+    (hna : L.actionW s ≠ L.curW s) (hcA : L.cscW s ∈ Ac)
+    {G : S → Prop} (hGF : ∀ s1 s2 : S, G s1 → Foot st T Cs Sg Scs Z (EH H) s1 s2 → G s2) (hG : G s)
+    (htmo : TmoKG st ar T Cs Ω H Sg Rp Scs Nt Z Ac G) :
+    sched.charge_budget st ar s a used cto ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ G s' ⦄ :=
+  sched.charge_budget.allGP hA s a used cto Q R h hB hX hSg hS hcsc hna hcA (BudPrimG.ofFoot hGF) hG (fun _ => htmo)
+
+/-- seL4 `checkBudget`. -/
+theorem sched.check_budget.allG (hA : P0.ArchTotal ar) (s : S) (a : A)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hSg : SgOK st Ω Sg s) (hS : SCsOK st T Ω Sg Scs Z Ac s)
+    (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
+    (hna : L.actionW s ≠ L.curW s) (hcA : L.cscW s ∈ Ac)
+    {G : S → Prop} (hGF : ∀ s1 s2 : S, G s1 → Foot st T Cs Sg Scs Z (EH H) s1 s2 → G s2) (hG : G s)
+    (htmo : TmoKG st ar T Cs Ω H Sg Rp Scs Nt Z Ac G) :
+    sched.check_budget st ar s a ⦃ r s' _ => (BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ G s') ∧ (r = true → s' = s) ⦄ :=
+  sched.check_budget.allGP hA s a Q R h hB hX hSg hS hcsc hna hcA (BudPrimG.ofFoot hGF) hG htmo
+
+/-- seL4 `mcsPreemptionPoint`.  The current SC is charged only when it is
+active: either the current thread is schedulable and runs on it (or it is
+active anyway), or `sc_active` was checked.  `hcur` is what holds inside a
+kernel entry: the current SC is active, or the current thread has no other
+SC than it (it may have lost its SC, e.g. after the SC was deleted). -/
+theorem syscall.mcs_preemption_point.allG (hA : P0.ArchTotal ar) (s : S) (a : A)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hSg : SgOK st Ω Sg s) (hS : SCsOK st T Ω Sg Scs Z Ac s)
+    (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
+    (hna : L.actionW s ≠ L.curW s)
+    (hcur : L.cscW s ∈ Ac ∨ L.mem s (scA (L.curW s)) = L.cscW s ∨ L.mem s (scA (L.curW s)) = 0#u64)
+    {G : S → Prop} (hGF : ∀ s1 s2 : S, G s1 → Foot st T Cs Sg Scs Z (EH H) s1 s2 → G s2) (hG : G s)
+    (htmo : TmoKG st ar T Cs Ω H Sg Rp Scs Nt Z Ac G) :
+    syscall.mcs_preemption_point st ar s a ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ G s' ⦄ :=
+  syscall.mcs_preemption_point.allGP hA s a Q R h hB hX hSg hS hcsc hna hcur (BudPrimG.ofFoot hGF) hG htmo
 
 end
 
