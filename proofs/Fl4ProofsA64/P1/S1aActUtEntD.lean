@@ -11,19 +11,23 @@ P1 (aarch64, Wave 34 slot 2): **the `Send` / `NBSend` entry of an Untyped Retype
 The existing `.entD` entries (`S1aActEntDGen`) end in the chain over the *entry* heap `H`. A retype grows the heap, so this entry takes the
 run's creation record as parameters (`H' OS1 q aligned nt us win`, pinned by `hRet`) and ends in the chain over `H'`.
 
-* **`UtRetHook`** [V?]: the per-run premise, over the chain after the prefix (`Ub2`, `s2`), the arm condition `Arm s2 cptr`: the lookups of
-  `handle_invocation` succeed on an `Untyped` cap of a RAM source (`r1.slot = slot`), `DecPre`, `A64FrameMasks`, `PoolNamed`, `SlotPlaced`,
-  `hfresh` (a childless source has free index 0), and the decode `syscall.decode_invocation … = ok (.Ok (), q, a')` with its creation
-  record `S1aRtEnd … H' OS1 … q …` (Slot 4's, over `Ub2` and the entry user set `U`) and `nt = 2` (an Endpoint). It quantifies over the
-  states satisfying `Arm`; it is satisfiable only for an `Arm` that pins the prefix's result state, which the closed witness chooses.
-* **`syscall.syscall.utRetype.entD`**: with `hpre : S1aPre … (S1aCapArm st Arm)` as in `sendGen.entD`, `Send` / `NBSend` ends in
-  `S1aStepEnt` over `H'` / `OS' = s1aRtSlots OS1 …` / `U' = rtUserSet U …`, `SchedAct`, `CurRun`, [J] `RunVcpuInv H'.tcbs`, and the chain over
-  `H'` with `Hr' = HvRt st OS' q`. The chain's `Vc Uq Pt Pp Tb Te Lv Re bits KLv K Ty` are the entry's. Built from the prefix lemmas
-  (`prefix.addRv` / `addKeep`), Slot 4's wrappers (`gen.chainKD2`, `dispatch_syscall.sendGen.chainDK2`) and `handle_invocation.untyped.runX`, with
-  `untyped.decode.schedAct` (`S1aActUtSched`) supplying `SchedAct` at the decode's end.
+* **`UbFr.subUq`**: a chain's user-frame set `Ub` (aligned) lies below the chain's frame-word bound `Uq` (`UbFr` and `FrUb`).
+  **`S1aRtEnd.mono`**: `S1aRtEnd` over a smaller `Ub` (its `col` and `kc` say `∀ b ∈ Ub, …`).
+* **`UtRetHook`** [V?]: the per-run premise, at the prefix's result `s2`, an arch state `a2` pinned by `Ca`, and a cptr satisfying `Arm s2 cptr`: the lookups
+  of `handle_invocation` succeed on a RAM `Untyped` cap (`r1.slot = slot`), `DecPre`, `A64FrameMasks`, `PoolNamed`, `SlotPlaced`, `hfresh` (a childless
+  source has free index 0), and the decode `syscall.decode_invocation … = ok (.Ok (), q, a')` with its creation record `S1aRtEnd … H' OS1 … q …`
+  over `Uq` (Slot 4's) and `nt = 2` (an Endpoint). It is satisfiable only for an `Arm` that pins the prefix's result state and a `Ca` that pins the arch state
+  (a pending interrupt makes the reset return `Preempted`); `utRetype_closed` (`P3/S1aActUtRetypeClosed`) takes such an `Arm` and `Ca`.
+* **`syscall.syscall.utRetype.entD`**: with `hpre : S1aPre … (S1aCapArm st Arm ∧ Ca)`, `Send` / `NBSend` ends in `S1aStepEnt` over `H'` /
+  `OS' = s1aRtSlots OS1 …` / `U' = rtUserSet U …`, `SchedAct`, `CurRun`, [J] `RunVcpuInv H'.tcbs`, and the chain over `H'` with `Hr' = HvRt st OS' q`.
+  The chain's `Vc Uq Pt Pp Tb Te Lv Re bits KLv K Ty` are the entry's. Built from the prefix lemmas (`prefix.addRv` / `addKeep`), Slot 4's wrappers
+  (`gen.chainKD2`, `dispatch_syscall.sendGen.chainDK2`) and `handle_invocation.untyped.runX`, with `untyped.decode.schedAct` (`S1aActUtSched`) supplying
+  `SchedAct` at the decode's end. `hal : ∀ b ∈ Ub, Aligned b` is the alignment of the chain's `Ub` (a chain does not carry it).
 
-Named premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv` at the start; [V?] `hRet` (`UtRetHook`; the closed witness is a separate theorem); `KT : KTab`.
-No [S]. Not covered: `Call`, other object types (`nt = 2` only), a source with children or a used free index (`hfresh`), the shared-frame path.
+Named premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv` at the start; [V?] `hRet` (`UtRetHook`, witnessed by `utRetype_closed`); `KT : KTab`.
+No [S]. Covered: `Send` / `NBSend` of a Retype of one Endpoint (`nt = 2`) from a RAM Untyped whose retype drops no object (`hfresh`: a childless source has free index 0).
+Not covered: `Call`, Notification and the other object types, a source with children or a used free index (a reset that drops objects), device sources,
+the shared-frame path (`mask.noShare`).
 -/
 
 open Aeneas Aeneas.Std Result
