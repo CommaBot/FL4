@@ -13,7 +13,11 @@ P1 (aarch64, A64-P1 Wave-28 slot 2): **`SchedAct` through the Domain cap's `deco
   `set_thread_state.schedAct`, then the `insert_with_cap` footprint `CapW` keeps action / current / idle / fields; `is_move` is
   impossible for these labels).
 
-Premises: `DecPre` (as `domain.decode.dfK`) and `SchedAct s`. No new `[J]`/`[P]`/`[W]`/`[S]` premise. New file only.
+* **`tcb.decode_set_priority.schedAct`**, **`tcb.decode.prioAct`**, **`syscall.decode_invocation.prioAct`**: TCB `SetPriority` /
+  `SetMCPriority` (the stall, the restart, then `set_priority.schedAct` or the `MCP` field write by `wrTcb`).
+
+Premises: `DecPre` (as `domain.decode.dfK`), `SchedAct s`; for the TCB arms also the existing arm premises `hmcp` (every `MCP` field `< 256`)
+and `hcs` (the caller has a scheduling context), as in `tcb.decode_set_priority.prioDM`. No new `[J]`/`[P]`/`[W]`/`[S]` premise. New file only.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -230,6 +234,137 @@ theorem syscall.decode_invocation.cnodeCpAct {OS Rp Nt Vc Ub Pt : Set U64} {ia i
       (hw2 nc false rfl).2 nn) ?_
     rintro s' ⟨hWr, -⟩
     exact hs2.capw b2 hWr fun _ h => h
+
+local notation "wa" => core.num.U64.wrapping_add
+
+set_option hygiene false in
+local macro "pleaf" : tactic => `(tactic| first
+  | exact (WP.spec_ok _).2 hs1
+  | (simp only [error.invalid_cap, error.truncated, error.illegal, error.range, bind_ok,
+      core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
+      bind_tc_ok]
+     exact (WP.spec_ok _).2 hs1))
+
+set_option maxHeartbeats 2000000 in
+/-- **`decode_set_priority` (SetPriority / SetMCPriority) after the stall keeps `SchedAct`.** -/
+theorem tcb.decode_set_priority.schedAct {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : obj.Slot}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {prio : Bool}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1) (hs1 : SchedAct st s1)
+    (hmcp : ∀ y ∈ H.tcbs, (L.mem s (wa y 3440#u64)).val < 256) (hcs : L.mem s (scA (L.curW s)) ≠ 0#u64) :
+    tcb.decode_set_priority st ar s1 a1 t { length := len, buf, call, slot, extra } prio ⦃ r =>
+      SchedAct st r.2.1 ⦄ := by
+  have hS : P0.StoreTotal st := L.total
+  have ht : t ∈ H.tcbs := D.cap.2.1 t rfl
+  have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
+  obtain ⟨Q1, R1, q1⟩ := h1.bxi.1
+  unfold tcb.decode_set_priority
+  refine WP.spec_bind (tcb.extra_with_length.memi _ 0#usize _ (by simp)) ?_
+  rintro r hx
+  rcases r with x | e
+  swap
+  · pleaf
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  obtain ⟨hxm, hx0⟩ := hx x rfl
+  refine WP.spec_bind (P0.tcb.arg.p0 st s1 _ _ hS) fun p _ => ?_
+  refine WP.spec_bind (tcb.thread_arg.tcb (pos := 1#u64) D h1.node hxm hx0) ?_
+  rintro r ⟨-, hT2⟩
+  rcases r with auth | e
+  swap
+  · pleaf
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  have hauth := hT2 auth rfl
+  refine WP.spec_bind (tcb.check_prio.le s1 p auth) ?_
+  rintro r ⟨-, hle⟩
+  rcases r with u | e
+  swap
+  · pleaf
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+  have RA : tcb.restart_caller st s1 ⦃ s2 => SchedAct st s2 ⦄ := by
+    unfold tcb.restart_caller
+    refine WP.spec_bind (sched.cur_thread.spec s1) fun ct ect => ?_
+    rw [ect]
+    exact sched.set_thread_state.schedAct s1 _ sched.TS_RESTART q1 q1.curT hs1
+  refine WP.spec_bind (WP.spec_and (h1.restart D) RA) fun s2 ⟨⟨R, _, ec2, k⟩, hs2⟩ => ?_
+  obtain ⟨⟨Q2, R2, q2⟩, hB2, hX2, hS2, hSg2⟩ := R
+  have cur : t = L.mem s2 (L.nodeAt s2 (L.cpu s2) layout.node.CUR_THREAD) → t = L.curW s := fun e => e.trans ec2
+  have esc : L.mem s2 (scA (L.curW s)) = L.mem s (scA (L.curW s)) := by
+    rw [k.scf hct, scA_eq]; exact h1.fld _ hct _ (by simp) (by simp)
+  have einq : L.mem s2 (inqA (L.curW s)) = L.mem s (inqA (L.curW s)) := by
+    rw [k.inqf hct, inqA_eq]; exact h1.fld _ hct _ (by simp) (by simp)
+  cases prio
+  · unfold tcb.thread_control_sched
+    simp only [lift, bind_ok, tcb.SCHED_UPDATE_PRIO, tcb.SCHED_UPDATE_FAULT, tcb.SCHED_UPDATE_MCP,
+      tcb.SCHED_UPDATE_SC]
+    simp
+    refine WP.spec_bind (obj.Tcb.set_mcp.wr s2 t p) fun s3 e3 => ?_
+    subst e3
+    refine (WP.spec_ok _).2 ?_
+    exact hs2.wrTcb q2.tcbs q2.curT ht (q2.nodes _ q2.cur) (K := 3440#u64) (by simp) (by simp) (by simp) (by simp)
+  · have hv : p.val < 256 := lt_of_le_of_lt (hle rfl)
+      (by rw [h1.fld auth hauth 3440#u64 (by simp) (by simp)]; exact hmcp auth hauth)
+    unfold tcb.thread_control_sched
+    simp only [lift, bind_ok, tcb.SCHED_UPDATE_PRIO, tcb.SCHED_UPDATE_FAULT, tcb.SCHED_UPDATE_MCP,
+      tcb.SCHED_UPDATE_SC]
+    simp
+    refine WP.spec_bind (sched.set_priority.schedAct s2 t p Q2 R2 q2 ht hv
+      (fun e => by rw [cur e, einq]; exact D.cb.nr) (fun e => by rw [cur e, esc]; exact hcs)
+      (fun e => by rw [cur e, esc]; exact D.cb.ac hcs) hB2 hX2 hSg2 hS2 hs2) fun s3 hs3 => ?_
+    exact (WP.spec_ok _).2 hs3
+
+local macro "lbl_neP" : tactic => `(tactic| exact lbl_ne_of_val (by
+  simp [fl4_abi.label.TCBReadRegisters, fl4_abi.label.TCBWriteRegisters, fl4_abi.label.TCBCopyRegisters,
+    fl4_abi.label.TCBConfigure, fl4_abi.label.TCBSetPriority, fl4_abi.label.TCBSetMCPriority,
+    fl4_abi.label.TCBSetSchedParams, fl4_abi.label.TCBSetTimeoutEndpoint, fl4_abi.label.TCBSetIPCBuffer,
+    fl4_abi.label.TCBSetSpace, fl4_abi.label.TCBSuspend, fl4_abi.label.TCBResume, fl4_abi.label.TCBBindNotification,
+    fl4_abi.label.TCBUnbindNotification, fl4_abi.label.TCBSetTLSBase, fl4_abi.label.TCBSetPACKeys,
+    fl4_abi.label.TCBSetHighVSpace, fl4_abi.label.TCBSetBreakpoint, fl4_abi.label.TCBGetBreakpoint,
+    fl4_abi.label.TCBUnsetBreakpoint, fl4_abi.label.TCBConfigureSingleStepping, fl4_abi.label.TCBSetEPTRoot,
+    fl4_abi.label.TCBSetFlags, fl4_abi.label.TCBSetTimer, fl4_abi.label.TCBReadFPU, core.num.U64.MAX, U64.rMax]))
+
+set_option maxHeartbeats 2000000 in
+/-- **`tcb.decode` at SetPriority / SetMCPriority keeps `SchedAct`.** -/
+theorem tcb.decode.prioAct (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
+    {slot : obj.Slot} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (hl : lbl = fl4_abi.label.TCBSetPriority ∨ lbl = fl4_abi.label.TCBSetMCPriority) (hs : SchedAct st s)
+    (hmcp : ∀ y ∈ H.tcbs, (L.mem s (wa y 3440#u64)).val < 256) (hcs : L.mem s (scA (L.curW s)) ≠ 0#u64) :
+    tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r => SchedAct st r.2.1 ⦄ := by
+  unfold tcb.decode
+  refine WP.spec_bind (WP.spec_and (smp.remote_tcb_stall.schedAct hA s a t D.bxi hs)
+    (smp.remote_tcb_stall.stS hA a t D.bxi)) ?_
+  rintro ⟨s1, a1⟩ ⟨⟨hs1, -⟩, h1, -⟩
+  try simp only [uncurry_apply_pair]
+  rcases hl with hl | hl
+  · iterate 9
+      refine spec_ite (fun hc => absurd (hl.symm.trans hc) ?_) fun _ => ?_
+      · lbl_neP
+    refine spec_ite (fun _ => ?_) fun hc => absurd hl hc
+    exact tcb.decode_set_priority.schedAct D h1 hs1 hmcp hcs
+  · iterate 10
+      refine spec_ite (fun hc => absurd (hl.symm.trans hc) ?_) fun _ => ?_
+      · lbl_neP
+    refine spec_ite (fun _ => ?_) fun hc => absurd hl hc
+    exact tcb.decode_set_priority.schedAct D h1 hs1 hmcp hcs
+
+/-- **The Thread arm of `decode_invocation` at SetPriority / SetMCPriority keeps `SchedAct`.** -/
+theorem syscall.decode_invocation.prioAct (hA : P0.ArchTotal ar) {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {t : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (hs : SchedAct st s) (hmcp : ∀ y ∈ H.tcbs, (L.mem s (wa y 3440#u64)).val < 256)
+    (hcs : L.mem s (scA (L.curW s)) ≠ 0#u64) (a : A) {lbl : U64}
+    (hl : lbl = fl4_abi.label.TCBSetPriority ∨ lbl = fl4_abi.label.TCBSetMCPriority) (len slot : U64)
+    (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
+      SchedAct st s' ⦄ := by
+  unfold syscall.decode_invocation
+  step with sched.cur_thread.spec as ⟨ct, _⟩
+  split
+  · exact (WP.spec_ok _).mpr hs
+  · exact WP.spec_mono (tcb.decode.prioAct hA D hl hs hmcp hcs) fun r d => by
+      obtain ⟨_, s', a'⟩ := r
+      exact d
 
 end
 end Fl4ProofsA64.P1
