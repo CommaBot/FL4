@@ -3,16 +3,15 @@ import Fl4ProofsA64.P1.S1aActSig
 import Fl4ProofsA64.P1.QueueXferA
 
 /-!
-P1 (aarch64, A64-P1 Wave-28 slot 4): **`SchedAct` through the receive entry**, instantiating `wait_for_sender.invP`, `receive_ipc.invPR` and
+P1 (aarch64, A64-P1 Wave-28 slot 4): **`SchedAct` through the receive entry**, instantiating `wait_for_sender.invP`, `receive_ipc.invPR`,
 `receive_signal.blockP` (QueueBlock, Rule R, W28).
-* **`wait_for_sender.schedAct`** (hooks: `recv_block.schedAct`, `SchedAct.wrΩ`, `ep_append.schedAct`, `SchedAct.wrTcb`): no premise.
-* **`maybe_donate_sched_context.schedAct'`** (`hne` from `BoundInv.resume`), **`ntfn_take.schedAct`**, **`complete_signal.schedAct`**:
-  no `[S]` (about 45 lines of `complete_signal.ipc`'s frame facts are re-derived).
+* **`wait_for_sender.schedAct`**: no premise. **`maybe_donate_sched_context.schedAct'`** (`hne` from `BoundInv.resume`),
+  **`ntfn_take.schedAct`**, **`complete_signal.schedAct`**: no `[S]` (about 45 lines of `complete_signal.ipc`'s frame facts are re-derived).
 * **`ntfnHead.schedAct`**, **`ntfn_append.schedAct`**, **`receive_signal.schedAct`**: premises as `receive_signal.ipc`, no `[S]`.
-* **`receive_ipc.schedAct`**: premises of `receive_ipc.ipc` ([J] `hRV`, [J] `hvm`, `hNt`) and **[S] `hRFS`** (`receive_from_sender`
-  keeps `SchedAct ∧ BlkOK`; Slot 3's `receive_from_sender.schedAct'` instantiates it).
-* **`handle_recv.schedAct`**: `handle_recv.bxiA`'s dispatch walk with the exits' leaves; **[S] `hCF`** (`cap_fault_recv` keeps
-  `SchedAct`: Slot 5's `handle_fault.schedAct` instantiates it) and **[S] `hRFS`**.
+* **`receive_ipc.schedAct`**: premises of `receive_ipc.ipc` ([J] `hRV`, [J] `hvm`, `hNt`) and **[S] `hRFS`** (`receive_from_sender` keeps
+  `SchedAct ∧ BlkOK`; Slot 3's `receive_from_sender.schedAct'` instantiates it).
+* **`handle_recv.schedAct`**: `handle_recv.bxiA`'s dispatch walk (re-walked, about 55 lines) with the exits' leaves; **[S] `hCF`**
+  (`cap_fault_recv` keeps `SchedAct`; Slot 5's `handle_fault.schedAct` instantiates it) and **[S] `hRFS`**.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -368,10 +367,9 @@ theorem endpoint.receive_ipc.schedAct {A : Type _} {ar : machine.Arch A} (hA : P
         · exact hc1.nrp e)
     hRFS hs
 
-/-- **`handle_recv` keeps `SchedAct`**: `bxiA`'s dispatch walk (cap lookups, then `receive_ipc`,
-`receive_signal` or a cap fault) with the exits' `SchedAct` leaves. Two named premises: **[S] `hCF`** (`cap_fault_recv` keeps
-`SchedAct`: `handle_fault.schedAct` is not delivered) and **[S] `hRFS`** (`receive_from_sender` keeps `SchedAct` and `BlkOK`
-at the `RecvPre` states: Slot 3's `schedAct'`). [J] `hRV`, `hvm`, as in `handle_recv.bxiA`. -/
+/-- **`handle_recv` keeps `SchedAct`**: `bxiA`'s dispatch walk (cap lookups, then `receive_ipc`, `receive_signal` or a cap fault) with
+the exits' `SchedAct` leaves. Named premises: **[S] `hCF`** (`cap_fault_recv` keeps `SchedAct`) and **[S] `hRFS`**
+(`receive_from_sender` keeps `SchedAct` and `BlkOK` at the `RecvPre` states). [J] `hRV`, `hvm`, as in `handle_recv.bxiA`. -/
 theorem syscall.handle_recv.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
     (hNt : ∀ n ∈ Nt, H n = some .ntfn) (s : S) (a : A) (blk rep : Bool)
     (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hs : SchedAct st s) (hc : CanBlock st T Ac s (L.curW s))
