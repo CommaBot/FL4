@@ -7,7 +7,7 @@ P1 (aarch64, Wave 36 slot 5): **`choose_thread` picks the head of the best ready
 `S1aActSw` (`choose_thread.curFacts`) says `CurFacts` and the queue invariant survive `choose_thread`; `choose_thread_pick` (`QueueChoose`) says which thread it reads. Neither says that the *current thread afterwards* is that thread, nor what the queues are.
 
 * **`sched.switch_to_thread.invQ`**: `switch_to_thread t` leaves the queue invariant with the **explicit** queues (`t` erased from its queue if it was queued: `dequeue.inv`) and `curW = t`.
-* **`sched.choose_thread.picks`**: with a non-empty L1 word, `choose_thread` makes `p`, the highest priority with a non-empty queue, `Q (cpu) p`'s head the current thread (`curW s' = (Q cpu p).headD 0`), keeps the idle thread and `CurFacts`, and the queue invariant holds for `Q` updated at `(cpu, p)` by erasing the head.
+* **`sched.choose_thread.picks`**: with a non-empty L1 word, `choose_thread` makes `p`, the highest priority with a non-empty queue, `Q (cpu) p`'s head the current thread (`curW s' = (Q cpu p).headD 0`), keeps the idle thread and `CurFacts`, and the queue invariant holds, with the same release queues `R`, for `Q` updated at `(cpu, p)` by erasing the head.
 * **`sched.choose_thread.via` / `.eq_switch`**: from a non-empty queue `p0` no lower queue beats, `choose_thread` *is* `switch_to_thread` of that queue's head (the equation, under `P0.ArchTotal`; `via` carries any postcondition).
 * **`sched.choose_thread.picks_at`**: the same from any `p0` that holds a non-empty queue no lower queue beats (no L1 premise: the bitmap invariant gives it).
 
@@ -58,9 +58,9 @@ theorem sched.choose_thread.picks (hA : P0.ArchTotal ar) (s : S) (a : A)
       ∃ p : U64, p.val < 256 ∧ Q (L.cpu s) p ≠ [] ∧
         (∀ p' : U64, p'.val < 256 → Q (L.cpu s) p' ≠ [] → p'.val ≤ p.val) ∧
         L.curW s' = (Q (L.cpu s) p).headD 0#u64 ∧ L.idleW s' = L.idleW s ∧ CurFacts st s' ∧
-        ∃ R', SchedQueuesInv st T Cs Ω H s'
+        SchedQueuesInv st T Cs Ω H s'
           (Function.update Q (L.cpu s) (Function.update (Q (L.cpu s)) p
-            ((Q (L.cpu s) p).erase ((Q (L.cpu s) p).headD 0#u64)))) R' ⦄ := by
+            ((Q (L.cpu s) p).erase ((Q (L.cpu s) p).headD 0#u64)))) R ⦄ := by
   unfold sched.choose_thread
   simp only [layout.NUM_DOMAINS, fl4_abi.config.NUM_DOMAINS]
   rw [ite_cond_eq_false _ _ (by simp)]
@@ -96,7 +96,7 @@ theorem sched.choose_thread.picks (hA : P0.ArchTotal ar) (s : S) (a : A)
     obtain ⟨s', a'⟩ := r
     simp only [WP.uncurry'_pair] at hr ⊢
     obtain ⟨⟨cf, ec, ei⟩, hinv, -⟩ := hr
-    refine ⟨p, hp, hpne, hmax, by rw [ec, hhd], ei, cf, R, ?_⟩
+    refine ⟨p, hp, hpne, hmax, by rw [ec, hhd], ei, cf, ?_⟩
     rw [if_pos hqq, e1, e2, hhd] at hinv
     exact hinv
   · rename_i hz
@@ -167,9 +167,9 @@ theorem sched.choose_thread.picks_at (hA : P0.ArchTotal ar) (s : S) (a : A)
     (hmax : ∀ p' : U64, p'.val < 256 → Q (L.cpu s) p' ≠ [] → p'.val ≤ p0.val) :
     sched.choose_thread st ar s a ⦃ s' _ =>
       L.curW s' = (Q (L.cpu s) p0).headD 0#u64 ∧ L.idleW s' = L.idleW s ∧ CurFacts st s' ∧
-        ∃ R', SchedQueuesInv st T Cs Ω H s'
+        SchedQueuesInv st T Cs Ω H s'
           (Function.update Q (L.cpu s) (Function.update (Q (L.cpu s)) p0
-            ((Q (L.cpu s) p0).erase ((Q (L.cpu s) p0).headD 0#u64)))) R' ⦄ := by
+            ((Q (L.cpu s) p0).erase ((Q (L.cpu s) p0).headD 0#u64)))) R ⦄ := by
   have hRQ := (h.ready _ h.cur).2
   have hb2 := (hRQ.l2 p0 hp0).2 hq
   have hw2 : L.l2W s (L.cpu s) (p0.val / 64) ≠ 0#u64 := (ne_zero_iff_bit _).2 ⟨_, by omega, hb2⟩
@@ -178,10 +178,10 @@ theorem sched.choose_thread.picks_at (hA : P0.ArchTotal ar) (s : S) (a : A)
   refine WP.spec_mono (sched.choose_thread.picks hA s a Q R h hB hS hne) fun r hr => ?_
   obtain ⟨s', a'⟩ := r
   simp only [WP.uncurry'_pair] at hr ⊢
-  obtain ⟨p, hp, hpne, hpmax, ec, ei, cf, R', hinv⟩ := hr
+  obtain ⟨p, hp, hpne, hpmax, ec, ei, cf, hinv⟩ := hr
   have e : p = p0 := UScalar.eq_of_val_eq (le_antisymm (hmax p hp hpne) (hpmax p0 hp0 hq))
   subst e
-  exact ⟨ec, ei, cf, R', hinv⟩
+  exact ⟨ec, ei, cf, hinv⟩
 
 end
 
