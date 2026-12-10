@@ -367,7 +367,7 @@ theorem syscall.handle_yield.sw (hA : P0.ArchTotal ar)
 set_option maxHeartbeats 16000000 in
 /-- **`syscall` (`fast = false`) on the `Yield` arm maps a chain state with `DelIn` to a chain state** (module docstring; premises as
 `syscall.syscall.recv.chain`, here at the state after `update_timestamp` the facts `handle_yield.sw` reads and `handle_yield` keeps `RunVcpuInv`). -/
-theorem syscall.syscall.yield.chain (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+theorem syscall.syscall.yield.chainD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     {s : S} (a : A)
     (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
     (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
@@ -381,7 +381,7 @@ theorem syscall.syscall.yield.chain (hA : P0.ArchTotal ar) {extra : Aeneas.Std.A
             RunVcpuInv st H.tcbs s2 ∧
             syscall.handle_yield st ar s2 a2 ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄ ⦄ ⦄ ⦄) :
     syscall.syscall st ar s a fl4_abi.syscall.SysYield false ⦃ _ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
-      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ⦄ := by
+      S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ⦄ := by
   have hmm : ¬ fl4_abi.syscall.SysYield < fl4_abi.syscall.SYSCALL_MIN ∧
       ¬ fl4_abi.syscall.SysYield > fl4_abi.syscall.SYSCALL_MAX := by
     simp [fl4_abi.syscall.SysYield, fl4_abi.syscall.SYSCALL_MIN, fl4_abi.syscall.SYSCALL_MAX]
@@ -422,11 +422,34 @@ theorem syscall.syscall.yield.chain (hA : P0.ArchTotal ar) {extra : Aeneas.Std.A
   simp only [ite_true, if_true, ↓reduceIte, Bool.false_eq_true, if_false]
   refine WP.spec_bind hd ?_
   rintro ⟨s3, a3⟩ ⟨Ac3, Ub3, hs3, D3, hRV3⟩
-  refine WP.spec_bind (syscall.finish.chain hA a3 D3 hRV3) ?_
+  refine WP.spec_bind (syscall.finish.chainKD hA a3 D3 hRV3) ?_
   rintro ⟨s', a'⟩ hr
   simp only [WP.uncurry'_pair] at hr
-  obtain ⟨Ac', Ub', hs, c⟩ := hr
+  obtain ⟨Ac', Ub', hs, c, -⟩ := hr
   exact (WP.spec_ok _).2 ⟨Ac', Ub', fun x hx => hs1 (hs2 (hs3 (hs hx))), c⟩
+
+set_option maxHeartbeats 16000000 in
+/-- **`syscall` (`fast = false`) on the `Yield` arm maps a chain state with `DelIn` to a chain state** (the corollary of `yield.chainD`). -/
+theorem syscall.syscall.yield.chain (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {s : S} (a : A)
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
+          sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
+            SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot ∧
+            (L.mem s2 (scA (L.curW s2)) ≠ 0#u64 → L.cscW s2 = L.mem s2 (scA (L.curW s2))) ∧
+            L.actionW s2 ≠ L.curW s2 ∧ L.cscW s2 ∈ Ac ∧ CanBlock st H.tcbs Ac s2 (L.curW s2) ∧
+            RunVcpuInv st H.tcbs s2 ∧
+            syscall.handle_yield st ar s2 a2 ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄ ⦄ ⦄ ⦄) :
+    syscall.syscall st ar s a fl4_abi.syscall.SysYield false ⦃ _ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
+      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ⦄ :=
+  WP.spec_mono (syscall.syscall.yield.chainD hA a D Pz hpre) fun r h => by
+    obtain ⟨x, y, z⟩ := r
+    simp only [WP.uncurry'_pair] at h ⊢
+    obtain ⟨Ac', Ub', hs, c⟩ := h
+    exact ⟨Ac', Ub', hs, c.ch⟩
 
 set_option maxHeartbeats 16000000 in
 /-- **The `Yield`-arm `syscall`'s `S1aStepEnt`** (`S1aStepEnt.ofChain` on `syscall.syscall.yield.chain`; [S] the run keeps `ksb`). -/
