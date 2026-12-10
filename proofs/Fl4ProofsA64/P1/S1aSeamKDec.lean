@@ -43,7 +43,9 @@ theorem S1aVsSame.step {s q r : S} (h : S1aVsSame st OS Pt s q) (base : L.ksb r 
   · exact Or.inr ⟨a1, by rw [b]; exact a2⟩
   · exact Or.inr ⟨a1, b2⟩
 
-/-- The exposed deletion of a slot holding `Null` or an endpoint keeps every VSpace word. -/
+/-- The exposed deletion of a slot holding `Null` or an endpoint keeps every VSpace word. Same walk as `cdt.delete.ep8`
+(`P1/MdbSspIns.lean:93`) with the conclusion `VsKeep`; the original cannot be reused because its conclusion keeps the `OS`
+slots' capabilities, not the VSpace words. -/
 theorem cdt.delete.vsKeepOld {kb : U64} (hO : OSOK H.tcbs H.omega H.frame OS) (hA : ScApart H.scs H.scBits OS)
     (hR : VrOK H.omega H.frame H.scs H.scBits OS Vc Ub kb Pt) (s : S) (a : A) {x : U64} (hx : x ∈ OS)
     (hb : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s)
@@ -147,8 +149,10 @@ local macro "lbl_neK" : tactic => `(tactic| exact lbl_ne_of_val (by
     fl4_abi.label.TCBSetFlags, fl4_abi.label.TCBSetTimer, fl4_abi.label.TCBReadFPU, core.num.U64.MAX, U64.rMax]))
 
 set_option maxHeartbeats 4000000 in
-/-- **The Thread arm of `decode_invocation` at `TCBSetTimeoutEndpoint` keeps `S1aVsSame`** (`S1aTcbSteps.install` has no premise on
-the old cap, so the walk is written out). -/
+/-- **The Thread arm of `decode_invocation` at `TCBSetTimeoutEndpoint` keeps `S1aVsSame`.** Same walk as `tcb.decode.tmoIn`
+(`P1/S1aCArmIT.lean:123`) and `tcb.decode_set_timeout_endpoint.s1aPhi` (`P1/S1aHiDelTcb.lean:214`) with the conclusion
+`S1aVsSame`; the originals cannot be reused because they take the install through `S1aTcbSteps.install`, which has no
+premise on the old cap. -/
 theorem syscall.decode_invocation.tmo_vsSame (hA : P0.ArchTotal ar) {s : S} {t : U64}
     (J : DelIn st ar H Cs OS Vc Ub Pt K Ty s) (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
