@@ -1,5 +1,6 @@
 import Fl4ProofsA64.P1.S1aActIpcS
 import Fl4ProofsA64.P1.S1aActPush
+import Fl4ProofsA64.P1.S1aActPst
 
 /-!
 P1 (aarch64, A64-P1 Wave-27 slot 5): **`SchedAct` through the whole of `endpoint.send_ipc`**.
@@ -43,9 +44,12 @@ theorem SAK.step {s0 s1 s2 : S} (hP : SAK st s0 s1) (hs2 : SchedAct st s2)
     exact ⟨a, ec.trans c, (ei h0).trans i⟩
   · exact absurd h0 e
 
-/-- **`send_ipc` keeps `SchedAct`.** Call condition `hcur`: the sender is the current thread at the resume action. **[S]** `hInactS`, `hDonS`,
-`hTailS`: the `rcvAP` hooks of the `INACTIVE` write, the donation of the sender's own SC (the action-`0` donation from the current thread needs
-`BoundInv` along `curRP`'s steps) and the receiver's wake-up, as `send_ipc.rcvAP` states them with `P := SAK s`. -/
+/-- A `KeepT` step (the state write of `set_thread_state t`): the current thread is kept, the action stays or becomes `1`. -/
+theorem SAK.ofK {Cs Rp Scs Nt : Set U64} {s0 s1 s2 : S} {t : U64} (hP : SAK st s0 s1) (hs2 : SchedAct st s2)
+    (k : KeepT st T Cs Rp Scs Nt t s1 s2) : SAK st s0 s2 :=
+  hP.step hs2 (k.act.imp id fun e => by rw [e]; decide) k.curW fun _ => k.idleW
+
+/-- **`send_ipc` keeps `SchedAct`.** Call condition `hcur`: the sender is the current thread at the resume action. **[S]** `hDonS`: the `rcvAP` hook of the donation of the sender's own SC (`donate.schedActP` asks `BlkOK`, which does not hold at `s3` when the receiver is still in the exception set `X3`), as `send_ipc.rcvAP` states it with `P := SAK s`. The `INACTIVE` write (`hInact`) and the receiver's wake-up (`hTail`) are proved here. -/
 theorem endpoint.send_ipc.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64}
     {G : S → Prop} (hxf : XferOKA st ar T Cs Ω H Sg Rp Scs Nt Z U G) (s : S) (a : A) (blocking do_call : Bool)
     (badge : U64) (can_grant can_grant_reply can_donate : Bool) (t e : U64)
@@ -56,10 +60,6 @@ theorem endpoint.send_ipc.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0.A
     (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s) (hU : UserOK st T Cs Ω H U s)
     (hc : CanBlock st T Ac s t) (hdon : can_donate = true → L.mem s (scA t) ≠ 0#u64)
     (hH : H e = some .ep) (hRV : RunVcpuInv st T s) (hs : SchedAct st s) (hcur : L.actionW s = 0#u64 → L.curW s = t)
-    (hInactS : ∀ (s3 : S) (i : U64) (r : S × A), SndRcvP3 st T Cs Ω H Sg Rp Scs Nt Ac Z Q R s t (L.epQ s e).head i s3 →
-          (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head →
-          (do let s5 ← sched.set_thread_state st s3 t sched.TS_INACTIVE
-              ok (s5, a) : Result (S × A)) = ok r → SAK st s s3 → SAK st s r.1)
     (hDonS : can_donate = true → ∀ (s3 : S) (i : U64) (r : S × A),
           SndRcvP3 st T Cs Ω H Sg Rp Scs Nt Ac Z Q R s t (L.epQ s e).head i s3 →
           (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head →
@@ -67,12 +67,7 @@ theorem endpoint.send_ipc.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0.A
               if i2 = 0#u64 then do
                   let i3 ← obj.Tcb.sc st t s3
                   schedcontext.donate st ar s3 a i3 (L.epQ s e).head
-                else ok (s3, a) : Result (S × A)) = ok r → SAK st s s3 → SAK st s r.1)
-    (hTailS : ∀ (s4 : S) (a1 : A) (r : S × A), (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head → SndRcvP4 st T Cs Ω H Sg Rp Scs Nt Ac Z (L.epQ s e).head s4 →
-          (do let s5 ← sched.set_thread_state st s4 (L.epQ s e).head sched.TS_RUNNING
-              let s6 ← endpoint.unblock_sporadic st s5 (L.epQ s e).head
-              let s7 ← sched.possible_switch_to st s6 (L.epQ s e).head
-              ok (s7, a1) : Result (S × A)) = ok r → SAK st s s4 → SAK st s r.1) :
+                else ok (s3, a) : Result (S × A)) = ok r → SAK st s s3 → SAK st s r.1) :
     endpoint.send_ipc st ar s a blocking do_call badge can_grant can_grant_reply can_donate t e
       ⦃ s' _ => SchedAct st s' ⦄ := by
   have ht := hc.mem
@@ -85,8 +80,73 @@ theorem endpoint.send_ipc.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0.A
   have hds := hds rfl
   have hdt : (L.epQ s e).head ≠ t := fun e' => hc.nb (by rw [← e', hds]; exact Or.inr (Or.inl rfl))
   have hcT : L.curW s ∈ T := h.curT
+  have hT := h.tcbs
+  have hta := hT t ht
+  have hInact : ∀ (s3 : S) (i : U64) (r : S × A), SndRcvP3 st T Cs Ω H Sg Rp Scs Nt Ac Z Q R s t (L.epQ s e).head i s3 →
+          (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head →
+          (do let s5 ← sched.set_thread_state st s3 t sched.TS_INACTIVE
+              ok (s5, a) : Result (S × A)) = ok r → SAK st s s3 → SAK st s r.1 := by
+    intro s3 i r hP3 _ _ _ he hP
+    obtain ⟨X3, h3, hB3, hX3, hS3, hSg3, hXc3, hx3, hnr3, hz3, hin3, hpu3, st3, iq3, sc3, na3, ei3, shd3, rv3⟩ := hP3
+    have hnb3 : ¬ Blocked (L.mem s3 (stA t)) := by rw [st3]; exact hc.nb
+    have htq3 : (L.mem s3 (inqA t) &&& sched.Q_QUEUED) = 0#u64 := by rw [iq3]; exact hc.nq
+    have htr3 : (L.mem s3 (inqA t) &&& sched.Q_RELEASE) = 0#u64 := by rw [iq3]; exact hc.nr
+    have hnrp3 : L.mem s3 (stA t) ≠ sched.TS_BLOCKED_ON_REPLY := by rw [st3]; exact hc.nrp
+    have hnt3 : ∀ r ∈ Rp, L.mem s3 (rTcbA r) ≠ t :=
+      hX3.noref hta hnrp3 (fun e' => hnb3 (Or.inr (Or.inl e')))
+    have key : (do let s5 ← sched.set_thread_state st s3 t sched.TS_INACTIVE
+                   ok (s5, a) : Result (S × A)) ⦃ r => SAK st s r.1 ⦄ := by
+      refine WP.spec_bind (WP.spec_and (sts_all s3 t _ Q R h3 hB3 hX3 hS3 hSg3 ht not_blocked_inactive inactive_ne (Or.inr hnb3)
+        hnt3 ⟨fun c hc' p hp hm => absurd hm (h3.notQ ht htq3 hc' hp), fun c hc' hm => absurd hm (h3.notR ht htr3 hc'),
+          fun e' => absurd e' na3⟩) (sched.set_thread_state.schedAct s3 t sched.TS_INACTIVE h3 ht hP.1)) fun s4 hh => ?_
+      obtain ⟨⟨-, -, -, -, -, -, k4⟩, hs4⟩ := hh
+      exact (WP.spec_ok _).2 (SAK.ofK hP hs4 k4)
+    exact spec_of_eq (r := r) key he
+  have hTail : ∀ (s4 : S) (a1 : A) (r : S × A), (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head →
+          SndRcvP4 st T Cs Ω H Sg Rp Scs Nt Ac Z (L.epQ s e).head s4 →
+          (do let s5 ← sched.set_thread_state st s4 (L.epQ s e).head sched.TS_RUNNING
+              let s6 ← endpoint.unblock_sporadic st s5 (L.epQ s e).head
+              let s7 ← sched.possible_switch_to st s6 (L.epQ s e).head
+              ok (s7, a1) : Result (S × A)) = ok r → SAK st s s4 → SAK st s r.1 := by
+    intro s4 a1 r hdT hdt _ hP4 he hP
+    obtain ⟨X4, ⟨Q4, R4, h4⟩, hB4, hX4, hS4, hSg4, hXc4, hx4, hnr4, hdA4⟩ := id hP4
+    have hd0 : (L.epQ s e).head ≠ 0#u64 := fun e2 => notT_small hT (by simp) (e2 ▸ hdT)
+    have key : (do let s5 ← sched.set_thread_state st s4 (L.epQ s e).head sched.TS_RUNNING
+                   let s6 ← endpoint.unblock_sporadic st s5 (L.epQ s e).head
+                   let s7 ← sched.possible_switch_to st s6 (L.epQ s e).head
+                   ok (s7, a1) : Result (S × A)) ⦃ r => SAK st s r.1 ⦄ := by
+      refine WP.spec_bind (WP.spec_and (sts_all s4 (L.epQ s e).head _ Q4 R4 h4 hB4 hX4 hS4 hSg4 hdT not_blocked_running running_ne hx4 hnr4
+        ⟨fun _ _ _ _ _ => runnable_running, fun _ _ _ => runnable_running, fun _ => runnable_running⟩)
+        (sched.set_thread_state.schedAct s4 (L.epQ s e).head sched.TS_RUNNING h4 hdT hP.1)) fun s5 hh => ?_
+      obtain ⟨⟨h5, hB5, hX5, hS5, hSg5, e5, k5⟩, hs5⟩ := hh
+      have P5 : SAK st s s5 := SAK.ofK hP hs5 k5
+      have h5' := h5.congrX (excT_congr hXc4)
+      refine WP.spec_bind (WP.spec_and (endpoint.unblock_sporadic.all s5 (L.epQ s e).head h5' hB5 hX5 hS5 hSg5 hdT)
+        (endpoint.unblock_sporadic.schedAct s5 (L.epQ s e).head Q4 R4 h5' hB5 hX5 hS5 hSg5 hdT hs5)) fun s6 hh => ?_
+      obtain ⟨⟨h6, hB6, hX6, hS6, hSg6, ea6, ec6, ei6, f6, -⟩, hs6⟩ := hh
+      have P6 : SAK st s s6 := P5.step hs6 (Or.inl ea6) ec6 fun _ => ei6
+      have e6 : L.mem s6 (stA (L.epQ s e).head) = sched.TS_RUNNING := by
+        rw [stA_eq, f6 _ hdT _ (by simp) (by simp), ← stA_eq]; exact e5
+      have sc6 : L.mem s6 (scA (L.epQ s e).head) = L.mem s4 (scA (L.epQ s e).head) := by
+        rw [scA_eq, f6 _ hdT _ (by simp) (by simp), ← scA_eq]; exact k5.scf hdT
+      have hrun : Runnable (L.mem s6 (stA (L.epQ s e).head)) := by rw [e6]; exact runnable_running
+      have hta6 : L.mem s6 (scA (L.epQ s e).head) ≠ 0#u64 → L.mem s6 (scA (L.epQ s e).head) ∈ Ac :=
+        fun h0 => by rw [sc6] at h0 ⊢; exact hdA4 h0
+      refine WP.spec_bind (WP.spec_and (WP.spec_and
+        (sched.possible_switch_to.sch s6 (L.epQ s e).head Q4 R4 h6 hB6 hSg6 hdT hrun hta6)
+        (sched.possible_switch_to.inq s6 (L.epQ s e).head Q4 R4 h6 hB6 hSg6 hdT hrun hta6))
+        (sched.possible_switch_to.schedAct' s6 (L.epQ s e).head Q4 R4 h6 hB6 hSg6 hdT hrun hta6 hs6 fun h0 _ => by
+          obtain ⟨a0, c0, -⟩ := P6.2 h0
+          rw [c0, hcur a0]; exact fun e2 => hdt e2.symm)) fun s7 hh => ?_
+      obtain ⟨⟨⟨p7, ec7, -⟩, -, a7⟩, hs7⟩ := hh
+      refine (WP.spec_ok _).2 (P6.step hs7 ?_ ec7 fun _ => p7.fr.idle)
+      rcases a7 with e7 | e7 | e7
+      · exact Or.inl e7
+      · exact Or.inr (by rw [e7]; exact hd0)
+      · exact Or.inr (by rw [e7]; decide)
+    exact spec_of_eq (r := r) key he
   refine WP.spec_mono (endpoint.send_ipc.rcvAP hA hxf s a blocking do_call badge can_grant can_grant_reply can_donate t e Q R hG
-    h hB hX hS hSg hU hc hdon hH hRV e0 (SAK st s) (SAK.refl s hs) ?_ ?_ ?_ ?_ hInactS hDonS hTailS) fun r hh => ?_
+    h hB hX hS hSg hU hc hdon hH hRV e0 (SAK st s) (SAK.refl s hs) ?_ ?_ ?_ ?_ hInact hDonS hTail) fun r hh => ?_
   · -- `ep_dequeue`
     intro s1 he hdT' hbe' hds' hP
     have he' : endpoint.ep_dequeue st s (L.mem s (blockA (L.epQ s e).head)) (L.epQ s e).head = ok s1 := by rw [hbe']; exact he
