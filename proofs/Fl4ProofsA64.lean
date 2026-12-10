@@ -3646,6 +3646,8 @@ import Fl4ProofsA64.P1.S1aSeamWrLoops
 import Fl4ProofsA64.P1.S1aSeamKDec
 import Fl4ProofsA64.P1.S1aSeamSysPlace
 import Fl4ProofsA64.P1.S1aSeamSspPost
+import Fl4ProofsA64.P1.S1aSeamCfgPost
+import Fl4ProofsA64.P1.S1aSeamCfgKD
 import Fl4ProofsA64.P3.S1aRunCtx
 import Fl4ProofsA64.P3.S1aRunStab
 import Fl4ProofsA64.P3.S1aRunRead
