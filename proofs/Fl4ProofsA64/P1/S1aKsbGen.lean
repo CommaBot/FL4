@@ -149,8 +149,8 @@ theorem syscall.dispatch_syscall.callGen.chainDK (hA : P0.ArchTotal ar) {s : S} 
 /-! ## `syscall.syscall` -/
 
 set_option maxHeartbeats 4000000 in
-/-- **`syscall` (`fast = false`) over any arm maps a chain state with `DelIn` to a chain state, the kernel base kept** (module docstring). -/
-theorem syscall.syscall.gen.chainK (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64}
+/-- **`gen.chainK` with `DelIn` kept at the exit** (`finish.chainKD`). -/
+theorem syscall.syscall.gen.chainKD (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64}
     (hmm : ¬ number < fl4_abi.syscall.SYSCALL_MIN ∧ ¬ number > fl4_abi.syscall.SYSCALL_MAX)
     (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) {Q : S → A → Prop}
     (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
@@ -160,7 +160,7 @@ theorem syscall.syscall.gen.chainK (hA : P0.ArchTotal ar) {s : S} (a : A) {numbe
     (hd : ∀ {Ub2 : Set U64} {s2 : S} {a2 : A}, Q s2 a2 → CD Ub2 s2 →
       syscall.dispatch_syscall st ar s2 a2 number ⦃ s3 _ => KD Ub2 s2 s3 ∧ RunVcpuInv st H.tcbs s3 ⦄) :
     syscall.syscall st ar s a number false ⦃ _ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
-      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ∧ L.ksb s' = L.ksb s ⦄ := by
+      S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ∧ L.ksb s' = L.ksb s ⦄ := by
   unfold syscall.syscall
   step with sched.cur_thread.spec as ⟨t, et⟩
   have et' : t = L.curW s := et
@@ -180,11 +180,29 @@ theorem syscall.syscall.gen.chainK (hA : P0.ArchTotal ar) {s : S} (a : A) {numbe
   simp only [ite_true, if_true, ↓reduceIte, Bool.false_eq_true, if_false]
   refine WP.spec_bind hd' ?_
   rintro ⟨s3, a3⟩ ⟨⟨Ub3, hs3, D3, k3⟩, hRV3⟩
-  refine WP.spec_bind (syscall.finish.chainK hA a3 D3 hRV3) ?_
+  refine WP.spec_bind (syscall.finish.chainKD hA a3 D3 hRV3) ?_
   rintro ⟨s', a'⟩ hr
   simp only [WP.uncurry'_pair] at hr
   obtain ⟨Ac', Ub', hs, c, k⟩ := hr
   exact (WP.spec_ok _).2 ⟨Ac', Ub', fun x hx => hs1 (hs2 (hs3 (hs hx))), c, k.trans (k3.trans (k2.trans k1))⟩
+
+/-- **`syscall` (`fast = false`) over any arm maps a chain state with `DelIn` to a chain state, the kernel base kept** (module docstring). -/
+theorem syscall.syscall.gen.chainK (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64}
+    (hmm : ¬ number < fl4_abi.syscall.SYSCALL_MIN ∧ ¬ number > fl4_abi.syscall.SYSCALL_MAX)
+    (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) {Q : S → A → Prop}
+    (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
+          sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧ Q s2 a2 ⦄ ⦄ ⦄ ⦄)
+    (hd : ∀ {Ub2 : Set U64} {s2 : S} {a2 : A}, Q s2 a2 → CD Ub2 s2 →
+      syscall.dispatch_syscall st ar s2 a2 number ⦃ s3 _ => KD Ub2 s2 s3 ∧ RunVcpuInv st H.tcbs s3 ⦄) :
+    syscall.syscall st ar s a number false ⦃ _ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
+      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ∧ L.ksb s' = L.ksb s ⦄ :=
+  WP.spec_mono (syscall.syscall.gen.chainKD hA a hmm D Pz hpre hd) fun r h => by
+    obtain ⟨x, y, z⟩ := r
+    simp only [WP.uncurry'_pair] at h ⊢
+    obtain ⟨Ac', Ub', hs, c, k⟩ := h
+    exact ⟨Ac', Ub', hs, c.ch, k⟩
 
 /-- **`syscall` over any arm: `S1aStepEnt` without `[S] hksb`** (`S1aStepEnt.ofChain` on `.gen.chainK`). -/
 theorem syscall.syscall.gen.entK (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64}

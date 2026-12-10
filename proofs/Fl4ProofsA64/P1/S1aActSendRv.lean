@@ -66,6 +66,42 @@ theorem syscall.syscall.gen.rv (hA : P0.ArchTotal ar) {s : S} (a : A) {number : 
   exact (WP.spec_ok _).2 hr
 
 set_option maxHeartbeats 8000000 in
+/-- **The entry prefix of a `Send` / `NBSend` entry from the start-state facts**: the post-prefix state satisfies `SnQG`. -/
+theorem syscall.syscall.sendGen.pre (hA : P0.ArchTotal ar) {s : S} (a : A) {blk : Bool}
+    (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hU : UserOK st H.tcbs Cs H.omega H U s) (hC : CurRun st s) (ni : L.idleW s ≠ L.curW s)
+    (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hRV : RunVcpuInv st H.tcbs s)
+    {G : capability.Cap → U64 → Prop} {Dec Arm : S → U64 → Prop}
+    (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
+          sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
+            ∀ cptr, obj.Tcb.reg st (L.curW s2) s2 layout.reg.CAP = ok cptr → Arm s2 cptr ⦄ ⦄ ⦄ ⦄)
+    (hL : ∀ {s2 : S} {cptr : U64}, Arm s2 cptr → SnDecL st G XnoneG s2 cptr)
+    (hFull : ∀ {s2 : S} {cptr : U64}, SnDecFull st G XnoneG H Cs OS U Ac s2 cptr → Dec s2 cptr)
+    (hRun : ∀ {Ub2 : Set U64} {s2 : S} {a2 : A} {cptr : U64}, CD Ub2 s2 →
+      SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot → LkDec st H Cs OS U Ac s2 cptr → Arm s2 cptr →
+      SnRun st ar H Cs OS Ac extra slot blk s2 a2 cptr) :
+    obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
+          sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
+            SnQG st ar Dec H Cs OS Ac extra slot blk s2 a2 ⦄ ⦄ ⦄ ⦄ := by
+  have hR := syscall.prefix.addRv hA a D Pz hU hRV
+    (Q' := fun s2 a2 => RunVcpuInv st H.tcbs s2 ∧
+      ∀ cptr, obj.Tcb.reg st (L.curW s2) s2 layout.reg.CAP = ok cptr → Arm s2 cptr)
+    (fun _ _ _ _ _ rv hq => ⟨rv, hq⟩) hpre
+  exact syscall.prefix.addKeep hA a D Pz hU (Q' := SnQG st ar Dec H Cs OS Ac extra slot blk)
+    (fun s2 a2 d Pz2 hU2 k hq cptr hc => by
+      obtain ⟨_, _, D2⟩ := d
+      have C2 := hC.of_keep k
+      have ni2 := k.ni ni
+      have harm := hq.2 cptr hc
+      have m := SnDecMinX'.toMinX D2 Pz2 (SnDecMinX'.ofL C2 ni2 (k.nvm nvm) hq.1 (hL harm))
+      exact ⟨hFull (SnDecMinX.toFull D2 Pz2 hU2 m), fun _ => SnFlt.ofCur D2.ch.sys D2.ch.blk Pz2 C2 ni2 hq.1,
+        hRun D2 Pz2 (LkDec.ofMinX D2 Pz2 hU2 m) harm⟩) hR
+
+set_option maxHeartbeats 8000000 in
 /-- **A `Send` / `NBSend` entry also gives `RunVcpuInv` at the exit** (module docstring). -/
 theorem syscall.syscall.sendGen.entCA (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64} {blk : Bool}
     (hnum : (number = fl4_abi.syscall.SysSend ∧ blk = true) ∨ (number = fl4_abi.syscall.SysNBSend ∧ blk = false))
@@ -87,19 +123,7 @@ theorem syscall.syscall.sendGen.entCA (hA : P0.ArchTotal ar) {s : S} (a : A) {nu
       ∀ call blk' don fp : Bool, KDc Ub2 s2 a2 cptr call blk' don fp)
     {Post : S → Prop} (hPost : syscall.syscall st ar s a number false ⦃ _ s' _ => Post s' ⦄) :
     syscall.syscall st ar s a number false ⦃ _ s' _ => Post s' ∧ RunVcpuInv st H.tcbs s' ⦄ := by
-  have hR := syscall.prefix.addRv hA a D Pz hU hRV
-    (Q' := fun s2 a2 => RunVcpuInv st H.tcbs s2 ∧
-      ∀ cptr, obj.Tcb.reg st (L.curW s2) s2 layout.reg.CAP = ok cptr → Arm s2 cptr)
-    (fun _ _ _ _ _ rv hq => ⟨rv, hq⟩) hpre
-  have hP := syscall.prefix.addKeep hA a D Pz hU (Q' := SnQG st ar Dec H Cs OS Ac extra slot blk)
-    (fun s2 a2 d Pz2 hU2 k hq cptr hc => by
-      obtain ⟨_, _, D2⟩ := d
-      have C2 := hC.of_keep k
-      have ni2 := k.ni ni
-      have harm := hq.2 cptr hc
-      have m := SnDecMinX'.toMinX D2 Pz2 (SnDecMinX'.ofL C2 ni2 (k.nvm nvm) hq.1 (hL harm))
-      exact ⟨hFull (SnDecMinX.toFull D2 Pz2 hU2 m), fun _ => SnFlt.ofCur D2.ch.sys D2.ch.blk Pz2 C2 ni2 hq.1,
-        hRun D2 Pz2 (LkDec.ofMinX D2 Pz2 hU2 m) harm⟩) hR
+  have hP := syscall.syscall.sendGen.pre hA a D Pz hU hC ni nvm hRV hpre hL hFull hRun
   refine WP.spec_mono (WP.spec_and hPost (syscall.syscall.gen.rv hA a (syscall.send_range hnum) D Pz hP
     (fun hQ D2 => syscall.dispatch_syscall.sendGen.chainDK hA _ hnum D2 (Dec := Dec) hQ
       (fun _ h => hKD D2 h _ _ _ _)))) fun r h => by
