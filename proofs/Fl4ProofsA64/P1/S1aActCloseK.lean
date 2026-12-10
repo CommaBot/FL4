@@ -23,8 +23,8 @@ interrupt, user-exception, VM-fault, VCPU-fault, vGIC-maintenance, vPPI-event an
   bound-VCPU path of `fl4_entry` only.
 * **`S1aStepAny.exit`**: from an entry state, one such entry ends in an exit state.
 * **`S1aRunK … s s'`**: a step, then any number of "user step; step". The user step is a frame write as in `S1aRun` (`idle ≠ cur`, [W] `hW`, `WritesIn`,
-  the next entry's own `SysPlace` after it) followed by [W] `UserRegs` (S1aActUserR): any finitely many writes to the current thread's saved registers
-  `r < 37`; the next entry starts from the state after them. Constructor `intrExit`: an interrupt entry taken directly from the previous exit state, with no
+  the next entry's own `SysPlace` after it) followed by [W] `UserRegs` (S1aActUserR): any finitely many writes to saved registers `r < 37` of threads of
+  the heap (so also the guest's on a trap from `TS_RUNNING_VM`); the next entry starts from the state after them. Constructor `intrExit`: an interrupt entry taken directly from the previous exit state, with no
   user step and no `idle ≠ cur` (**`S1aExitState.intr`**), so an exit that switched to the idle thread can be followed by a timer or device interrupt
   (`fl4_kernel_irq` of `fl4-kernel-aarch64/src/entry.rs`, its serial path; the idle loop saves no registers). Its per-run premise (`BudgetSuff`, `SysPlace`,
   [J] `RunVcpuInv` after `update_timestamp`) is that of `S1aStepAny.intr` and is instantiated at no concrete state [V?].
@@ -38,7 +38,7 @@ interrupt, user-exception, VM-fault, VCPU-fault, vGIC-maintenance, vPPI-event an
 
 **Premises**: [P] `P0.ArchTotal` (`ar1_total` at `S2`); [J] `RunVcpuInv` (inside the states); [W] `hW` and `UserRegs`; each entry's per-run premise (those of the
 non-syscall and reply-receive entries are not instantiated at a concrete state anywhere); the two `[S]` above. Not covered: the receive's cap-fault arm,
-`handle_vcpu_run_vppi`, `SysDebugNameThread`, `SysVMEnter`, a trap's register save into a guest TCB (from `TS_RUNNING_VM`) and FPU-area writes. The full
+`handle_vcpu_run_vppi`, `SysDebugNameThread`, `SysVMEnter`, FPU-area writes and `record_exit_regs`'s VCPU-object writes. The full
 list is in `DESIGN.md` §9.
 -/
 
@@ -201,7 +201,7 @@ inductive S1aRunK {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : 
       (prev : S1aRunK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s s1)
       (ni : L.idleW s1 ≠ L.curW s1) (hW : ∀ b ∈ W, b ∈ Uq ∧ FrBw H OS b ∧ FrCw st OS s1 b)
       (w : WritesIn st s1 s2 (fun b => b ∈ W)) (hP : SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot)
-      (u : UserRegs st s2 s3)
+      (u : UserRegs st H.tcbs s2 s3)
       (k : S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s3 s') :
       S1aRunK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s s'
   | intrExit {s s1 s' : S} {a a' : A} {irq : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}

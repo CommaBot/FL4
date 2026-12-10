@@ -2,7 +2,7 @@
 P1 (aarch64, A64-P1 entry composition, Wave 14 slot 1, T2): **`syscall.syscall` (`fast = false`) on an out-of-range number**, `.chain` and `.ent`, and the dead `dispatch_syscall` fallback.
 
 `fl4_abi.config.PRINTING`, `DEBUG_BUILD`, `SET_TLS_BASE_SELF` and `ENABLE_SMP_SUPPORT` are all `true` on A64, so every debug arm of `handle_unknown_syscall` is reachable:
-* `curreg_set.chainD`: a register write of the current thread (`r.val < 384`) keeps the chain state and the placement (`syscall.fault_ip_set.chainD` for any register);
+* `curreg_set.chainD`: a register write of the current thread (`r.val < 384`) keeps the chain state and the placement (`syscall.fault_ip_set.chainD` for any register); `curreg_set.chainDT` is the same for any TCB of the heap (Wave 31);
 * `syscall.debug_syscall.chainD`: `Halt` / `Snapshot` / `SendIPI` keep the state, `CapIdentify` / `GetThreadAffinity` are `curreg_set.chainD` writes of `CAP`;
   `b = false` is the state kept unchanged;
 * `syscall.handle_unknown_syscall.chain`: `PutChar` / `DumpScheduler` keep the state; `SetTLSBase` is `set_tls_base_self` (`budget_ok.chainD`, `sanitise`,
@@ -35,11 +35,12 @@ local notation "CD" Ub:max s:max =>
   S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s
 
 set_option maxHeartbeats 16000000 in
-/-- **A register write of the current thread keeps the chain state with `DelIn` and the placement** (`syscall.fault_ip_set.chainD` for any register). -/
-theorem curreg_set.chainD {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : S} (r v : U64) (hr : r.val < 384)
+/-- **A register write of any TCB of the heap keeps the chain state with `DelIn` and the placement** (`syscall.fault_ip_set.chainD` for any register and thread). -/
+theorem curreg_set.chainDT {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : S} {t : U64} (hct : t ∈ H.tcbs)
+    (r v : U64) (hr : r.val < 384)
     (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
     (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) :
-    obj.Tcb.set_reg st (L.curW s) s r v ⦃ s3 => ∃ Ub3, Ub3 ⊆ Ub ∧
+    obj.Tcb.set_reg st t s r v ⦃ s3 => ∃ Ub3, Ub3 ⊆ Ub ∧
       S1aChainD st ar H Cs OS Vc Uq Ub3 Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s3 ∧
       SysPlace st H Cs H.frame H.replies H.ntfns OS s3 extra slot ⦄ := by
   have I := D.I
@@ -50,13 +51,12 @@ theorem curreg_set.chainD {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U6
   have hks := D.ch.hks
   have h0 := B.ly.h0
   have q := hb1.1.choose_spec.choose_spec
-  have hct : L.curW s ∈ H.tcbs := q.curT
   refine WP.spec_mono (obj.Tcb.set_reg.wrK s _ r v (q.tcbs _ hct) hr) ?_
   rintro s3 ⟨K, hK, e3⟩
   subst e3
   have hKb : K.val < 3328 := by omega
   obtain ⟨h2, -, -⟩ := regW_all (K := K) (v := v) hb1 hct (by omega) hKb (by omega)
-  have d2 : DMD st H Cs 0#u64 s (L.wr s (wa (L.curW s) K) v) :=
+  have d2 : DMD st H Cs 0#u64 s (L.wr s (wa t K) v) :=
     DMD.ofFld 0#u64 hb1 h0 Y B.vr ((writesIn_wr (field_aligned (q.tcbs _ hct) (by omega) (by omega))).mono
       fun b e => ⟨_, hct, K, by omega, by omega, by omega, by unfold LvO; omega, by omega, by omega, by omega, e⟩)
   have hp : ∀ k, H 0#u64 = some k → ¬ (ia ≤ (0#u64).val ∧ (0#u64).val < ie) →
@@ -66,6 +66,15 @@ theorem curreg_set.chainD {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U6
   have W3 := W0.dmd I hc0 hks hp d2 h2
   obtain ⟨Ub3, hs3, D3⟩ := S1aChainD.ofRpWV D W3 (IrqN.ofK I rfl R3.ksb I.irq k3)
   exact ⟨Ub3, hs3, D3, SysPlace.ofXfer Pz R3.sys.sys.stz.1.1.mdbS R3.xs R3.ksb⟩
+
+/-- **A register write of the current thread keeps the chain state with `DelIn` and the placement** (`curreg_set.chainDT` at `curW`). -/
+theorem curreg_set.chainD {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : S} (r v : U64) (hr : r.val < 384)
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) :
+    obj.Tcb.set_reg st (L.curW s) s r v ⦃ s3 => ∃ Ub3, Ub3 ⊆ Ub ∧
+      S1aChainD st ar H Cs OS Vc Uq Ub3 Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s3 ∧
+      SysPlace st H Cs H.frame H.replies H.ntfns OS s3 extra slot ⦄ :=
+  curreg_set.chainDT D.ch.blk.1.choose_spec.choose_spec.curT r v hr D Pz
 
 set_option maxHeartbeats 16000000 in
 theorem curreg_set.chainDK {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : S} (r v : U64) (hr : r.val < 384)
