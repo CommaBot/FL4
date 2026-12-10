@@ -6,6 +6,7 @@ import Fl4ProofsA64.P1.QueueBudgetG
 P1 (aarch64, Wave 33 slot 2): **`IdleInv` through the budget checks** (`BudPrimG` for `G := IdleInv`).
 
 * **`IdleInv.ofBud`**: a footprint inside `BudNW` (the SC words, the current node's `CONSUMED` and `REPROGRAM` words) keeps `IdleInv`.
+* **`syscall.handle_yield.idleInv`**: `handle_yield` keeps `IdleInv` (`charge_budget.allGP`, `cto = false`, then the SC's `CONSUMED` word).
 * **`BudPrimG.idleInv`**: `IdleInv` satisfies `BudPrimG` (`QueueBudgetG`): `append` of the current thread and `postpone` of its SC's thread
   (the current thread is runnable, the idle thread is not), `reschedule_required`, and the `BudNW` footprint. So `charge_budget.allGP`,
   `check_budget.allGP`, `mcs_preemption_point.allGP` keep `IdleInv`.
@@ -62,6 +63,36 @@ theorem BudPrimG.idleInv : BudPrimG st T Cs Ω H Sg Rp Scs Nt Z Ac (IdleInv st) 
       (fun e => g.1.1 (by rw [e, htc]; exact hc.run))
   resched s Q R h hB hS g := sched.reschedule_required.idleInv s Q R h hB hS g
   node s1 s2 Q R h hX g w := IdleInv.ofBud h hX g w
+
+/-- **`handle_yield` keeps `IdleInv`** (`charge_budget.allGP` with `cto = false`, so no timeout fault; then the SC's `CONSUMED` word). -/
+theorem syscall.handle_yield.idleInv {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s : S) (a : A)
+    (h : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hcA : L.cscW s ∈ Ac) (hna : L.actionW s ≠ L.curW s)
+    (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s))) (hI : IdleInv st s) :
+    syscall.handle_yield st ar s a ⦃ s' _ => IdleInv st s' ⦄ := by
+  obtain ⟨⟨Q, R, h0⟩, hB, hX, hSg, hS⟩ := h
+  unfold syscall.handle_yield
+  step with sched.cur_sc.spec as ⟨csc, ecsc⟩
+  have e1 : csc = L.cscW s := ecsc
+  subst e1
+  step with obj.Sc.consumed.spec as ⟨i⟩
+  step with sched.consumed.spec as ⟨i1⟩
+  step as ⟨total, _⟩
+  step with sporadic.head.spec as ⟨hd, ehd⟩
+  refine WP.spec_bind (sched.charge_budget.allGP hA s a hd.amount false Q R h0 hB hX hSg hS hcsc hna hcA
+    BudPrimG.idleInv hI (fun h => absurd h (by simp))) ?_
+  rintro ⟨s1, a1⟩ ⟨⟨⟨Q1, R1, h1⟩, hB1, hX1, hSg1, hS1⟩, g1⟩
+  step with obj.Sc.set_consumed.spec as ⟨s2, e2⟩
+  subst e2
+  have hcS : L.cscW s ∈ Scs := hX.2.2.cur
+  obtain ⟨hP, hz⟩ := hX1.1.sc _ hcS
+  obtain ⟨h8, h128, -⟩ := sc_lo hP hz
+  have hv := sc_word_val hP hz (o := layout.sc.CONSUMED) (by simp [layout.sc.CONSUMED])
+  have hcv : layout.sc.CONSUMED.val = 8 := by simp [layout.sc.CONSUMED]
+  have hal : Aligned (core.num.U64.wrapping_add (L.cscW s) layout.sc.CONSUMED) := by
+    unfold Aligned; rw [hv, hcv]; omega
+  have hin : InSC (L.cscW s) (Z (L.cscW s)) (core.num.U64.wrapping_add (L.cscW s) layout.sc.CONSUMED) :=
+    ⟨by rw [hv]; omega, by rw [hv]; omega⟩
+  exact IdleInv.ofBud h1 hX1 g1 ((writesIn_wr hal).mono fun b hb => Or.inl (Or.inl ⟨_, hcS, hb ▸ hin⟩))
 
 end
 end Fl4ProofsA64.P1
