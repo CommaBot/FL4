@@ -69,8 +69,8 @@ S1aActEntRun, S1aActVppiW31), the exhausted-budget syscall entry (S1aActExh), th
   `vppiEvent` paths are taken only when a non-VM thread receives them). The other entries (`intr`, `intrExit`, `userExc`, `vmFault`, `vcpuFault`, `vgicMaint`, `vppiEvent`, `vcpuRunExit`, `vcpuRunVppi`) each
   take a `BudgetSuff` premise (after `update_timestamp`, or after `complete_run` for the two `vcpuRun*` constructors).
 * **`S1aRunG.exit`**: from an entry state, every run ends in an exit state of the quantities `g'` it ends with (induction on the run);
-  **`S1aRunK.exit`** is its case `g' = g`. Every constructor keeps `g` except `utRetype` / `utRetypeFirst` (an Endpoint
-  `Retype`).
+  **`S1aRunK.exit`** is its case `g' = g`. The quantities change only through `S1aStepG.utRetype` (an Endpoint
+  `Retype`), which `first` and `next` may take.
   **`S1aRunG` is the run relation; `S1aRunK` is its fixed-heap case (a definition, with `first` / `next` / `intr…` as lemmas), kept so that the earlier
   statements read as before. New constructors are added to `S1aRunG` only**, so a statement over `S1aRunK` says nothing about a run that ends with another `g'`.
 * **`s2_run_exit`**: every run from the concrete state `S2` (`s2_entryState`) ends in an exit state; no premise besides the run itself.
@@ -85,7 +85,7 @@ other constructors have none.
 Wave 32 slot 4); the insufficient-budget `intrExh`, `userExcExh`, `vmFaultExh`, `vcpuFaultExh` (`s2_nsExh`, `s2_intrExh_run`: a run whose first step is `intrExh`, S1aActIntrExhS2).
 
 **Premises**: [P] `P0.ArchTotal` (`ar1_total` at `S2`); [J] `RunVcpuInv` (inside the states); [W] `hW`, `UserRegs` and `UserVcpu`; the `utRetype`
-constructor: [P] `KTab` and `hRet` (`UtRetHook`) [V?], no witness in this file; each entry's per-run premise (those of the
+step: [P] `KTab` and `hRet` (`UtRetHook`) [V?], no witness in this file; each entry's per-run premise (those of the
 non-syscall and reply-receive entries are not instantiated at a concrete state anywhere); the `[S]` above. Not covered: `SysDebugNameThread`, FPU-area
 writes and writes to the VCPU objects' words below offset 64. The full list is in `DESIGN.md` §9.
 -/
@@ -373,25 +373,62 @@ theorem S1aExitState.intr (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.S
   simp only [WP.uncurry'_pair] at h ⊢
   exact S1aExitState.ofEntD h
 
+/-- **One entry that may change the quantities** (module docstring): `S1aStepG … extra slot g s g' s'`. `same` is an entry of `S1aStepAny`, which keeps
+`g`. `utRetype` is a `Send` / `NBSend` on an Untyped cap whose `Retype` creates Endpoints: it constrains the type **this run created** (`nt.val = 2`,
+inside `UtRetHook`), not the type the user asked for; a `Retype` of any other type is not a step. Its per-run premises: [P] `KTab`, `hpre` (the entry's
+prefix and arm) and `hRet` (`UtRetHook`) [V?]. A new entry that changes the quantities is a new constructor here, whatever its position in a run. -/
+inductive S1aStepG {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine.Arch A)
+    (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop)
+    (extra : Aeneas.Std.Array obj.Slot 3#usize) (slot : U64) : S1aG S → S → S1aG S → S → Prop
+  | same {g : S1aG S} {s s' : S}
+      (k : S1aStepAny st ar g.H g.Cs g.OS g.Vc g.Uq g.Pt g.Pp g.Tb g.Hr g.Te Kt g.U g.Lv Re g.bits KLv n ia ie K g.Ty extra slot s s') :
+      S1aStepG st ar Kt Re KLv n ia ie K extra slot g s g s'
+  | utRetype {g : S1aG S} {s s' : S} {a a' : A} {number : Std.I64} {blk : Bool} {r} {Arm : S → U64 → Prop} {H' : Heap} {OS1 : Set U64} {q : S}
+      {aligned nt us win : U64}
+      (KT : KTab ar Kt KLv)
+      (hnum : (number = fl4_abi.syscall.SysSend ∧ blk = true) ∨ (number = fl4_abi.syscall.SysNBSend ∧ blk = false))
+      (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+      (hpre : S1aPre st ar s a (S1aCapArm st Arm))
+      (hRet : ∀ Ac : Set U64, UtRetHook st ar g.H g.Cs g.OS g.Vc g.Uq g.Pt g.Pp g.Tb g.Hr g.Te Kt g.Lv Re g.bits KLv n ia ie
+        Ac K g.Ty g.U extra slot blk Arm H' OS1 q aligned nt us win)
+      (e : syscall.syscall st ar s a number false = ok (r, s', a')) :
+      S1aStepG st ar Kt Re KLv n ia ie K extra slot g s
+        { g with
+          H := H', OS := s1aRtSlots OS1 false nt us aligned win,
+          Hr := HvRt st (s1aRtSlots OS1 false nt us aligned win) q,
+          U := rtUserSet g.U aligned nt us win }
+        s'
+
+/-- **From an entry state of `g`, one entry ends in an exit state of `g'`** (module docstring). -/
+theorem S1aStepG.exit (hA : P0.ArchTotal ar) {g g' : S1aG S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s s' : S}
+    (E : S1aEntryState st ar g.H g.Cs g.OS g.Vc g.Uq g.Pt g.Pp g.Tb g.Hr g.Te Kt g.U g.Lv Re g.bits KLv n ia ie K g.Ty extra slot s)
+    (k : S1aStepG st ar Kt Re KLv n ia ie K extra slot g s g' s') :
+    S1aExitState st ar g'.H g'.Cs g'.OS g'.Vc g'.Uq g'.Pt g'.Pp g'.Tb g'.Hr g'.Te Kt g'.U g'.Lv Re g'.bits KLv n ia ie K g'.Ty s' := by
+  cases k with
+  | same k => exact S1aStepAny.exit hA E k
+  | utRetype KT hnum nvm hpre hRet e =>
+    obtain ⟨⟨Ac, Ub, D⟩, Pz, hU, hC, ni, hRV⟩ := E
+    have h := spec_of_eq (syscall.syscall.utRetype.entD hA KT _ hnum D Pz hU hC ni nvm hRV hpre (hRet Ac)) e
+    simp only [WP.uncurry'_pair] at h
+    obtain ⟨⟨h1, h2, h3, h4⟩, Ac', Ub', -, c⟩ := h
+    exact ⟨⟨Ac', Ub', c⟩, h1, h2, h3, h4⟩
+
 /-- **A run: entries separated by user steps, or an interrupt directly after an exit** (module docstring). `S1aRunG … g s g' s'`: from `s`, whose
-objects are described by `g`, to `s'`, described by `g'`. Every constructor keeps `g` except `utRetype` and `utRetypeFirst` (the same entry as the first step,
-with no user step before it).
-**`utRetype`**: a user step, then a `Send` / `NBSend` on an Untyped cap whose `Retype` creates Endpoints. It constrains the type **this run created**
-(`nt.val = 2`, inside `UtRetHook`), not the type the user asked for; a `Retype` of any other type is not a step of the run. Per-run premises: [P] `KTab`,
-`hpre` (the entry's prefix and arm) and `hRet` (`UtRetHook`) [V?]. -/
+objects are described by `g`, to `s'`, described by `g'`. `first` and `next` take one entry of `S1aStepG`, which may change the quantities
+(an Endpoint `Retype`); the `intr…` constructors keep them. -/
 inductive S1aRunG {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine.Arch A)
     (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop) : S1aG S → S → S1aG S → S → Prop
-  | first {g : S1aG S} {s s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+  | first {g g' : S1aG S} {s s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
       (hP : SysPlace st g.H g.Cs g.H.frame g.H.replies g.H.ntfns g.OS s extra slot)
-      (k : S1aStepAny st ar g.H g.Cs g.OS g.Vc g.Uq g.Pt g.Pp g.Tb g.Hr g.Te Kt g.U g.Lv Re g.bits KLv n ia ie K g.Ty extra slot s s') :
-      S1aRunG st ar Kt Re KLv n ia ie K g s g s'
-  | next {g g1 : S1aG S} {s s1 s2 s3 s4 s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {W : Set U64}
+      (k : S1aStepG st ar Kt Re KLv n ia ie K extra slot g s g' s') :
+      S1aRunG st ar Kt Re KLv n ia ie K g s g' s'
+  | next {g g1 g2 : S1aG S} {s s1 s2 s3 s4 s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {W : Set U64}
       (prev : S1aRunG st ar Kt Re KLv n ia ie K g s g1 s1)
       (ni : L.idleW s1 ≠ L.curW s1) (hW : ∀ b ∈ W, b ∈ g1.Uq ∧ FrBw g1.H g1.OS b ∧ FrCw st g1.OS s1 b)
       (w : WritesIn st s1 s2 (fun b => b ∈ W)) (hP : SysPlace st g1.H g1.Cs g1.H.frame g1.H.replies g1.H.ntfns g1.OS s2 extra slot)
       (u : UserRegs st g1.H.tcbs s2 s3) (uv : UserVcpu st g1.Vc s3 s4)
-      (k : S1aStepAny st ar g1.H g1.Cs g1.OS g1.Vc g1.Uq g1.Pt g1.Pp g1.Tb g1.Hr g1.Te Kt g1.U g1.Lv Re g1.bits KLv n ia ie K g1.Ty extra slot s4 s') :
-      S1aRunG st ar Kt Re KLv n ia ie K g s g1 s'
+      (k : S1aStepG st ar Kt Re KLv n ia ie K extra slot g1 s4 g2 s') :
+      S1aRunG st ar Kt Re KLv n ia ie K g s g2 s'
   | intrExit {g g1 : S1aG S} {s s1 s' : S} {a a' : A} {irq : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
       (prev : S1aRunG st ar Kt Re KLv n ia ie K g s g1 s1)
       (hpre : sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
@@ -412,44 +449,6 @@ inductive S1aRunG {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : 
         SysPlace st g1.H g1.Cs g1.H.frame g1.H.replies g1.H.ntfns g1.OS s2 extra slot ∧ RunVcpuInv st g1.H.tcbs s2 ⦄)
       (e : syscall.handle_interrupt_entry st ar s1 a irq = ok (s', a')) :
       S1aRunG st ar Kt Re KLv n ia ie K g s g1 s'
-  | utRetype {g g1 : S1aG S} {s s1 s2 s3 s4 s' : S} {a a' : A} {number : Std.I64} {blk : Bool} {r}
-      {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {W : Set U64} {Arm : S → U64 → Prop} {H' : Heap} {OS1 : Set U64} {q : S}
-      {aligned nt us win : U64}
-      (prev : S1aRunG st ar Kt Re KLv n ia ie K g s g1 s1)
-      (ni : L.idleW s1 ≠ L.curW s1) (hW : ∀ b ∈ W, b ∈ g1.Uq ∧ FrBw g1.H g1.OS b ∧ FrCw st g1.OS s1 b)
-      (w : WritesIn st s1 s2 (fun b => b ∈ W)) (hP : SysPlace st g1.H g1.Cs g1.H.frame g1.H.replies g1.H.ntfns g1.OS s2 extra slot)
-      (u : UserRegs st g1.H.tcbs s2 s3) (uv : UserVcpu st g1.Vc s3 s4)
-      (KT : KTab ar Kt KLv)
-      (hnum : (number = fl4_abi.syscall.SysSend ∧ blk = true) ∨ (number = fl4_abi.syscall.SysNBSend ∧ blk = false))
-      (nvm : L.mem s4 (stA (L.curW s4)) ≠ sched.TS_RUNNING_VM)
-      (hpre : S1aPre st ar s4 a (S1aCapArm st Arm))
-      (hRet : ∀ Ac : Set U64, UtRetHook st ar g1.H g1.Cs g1.OS g1.Vc g1.Uq g1.Pt g1.Pp g1.Tb g1.Hr g1.Te Kt g1.Lv Re g1.bits KLv n ia ie
-        Ac K g1.Ty g1.U extra slot blk Arm H' OS1 q aligned nt us win)
-      (e : syscall.syscall st ar s4 a number false = ok (r, s', a')) :
-      S1aRunG st ar Kt Re KLv n ia ie K g s
-        { g1 with
-          H := H', OS := s1aRtSlots OS1 false nt us aligned win,
-          Hr := HvRt st (s1aRtSlots OS1 false nt us aligned win) q,
-          U := rtUserSet g1.U aligned nt us win }
-        s'
-  | utRetypeFirst {g : S1aG S} {s s' : S} {a a' : A} {number : Std.I64} {blk : Bool} {r}
-      {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {Arm : S → U64 → Prop} {H' : Heap} {OS1 : Set U64} {q : S}
-      {aligned nt us win : U64}
-      (hP : SysPlace st g.H g.Cs g.H.frame g.H.replies g.H.ntfns g.OS s extra slot)
-      (KT : KTab ar Kt KLv)
-      (hnum : (number = fl4_abi.syscall.SysSend ∧ blk = true) ∨ (number = fl4_abi.syscall.SysNBSend ∧ blk = false))
-      (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
-      (hpre : S1aPre st ar s a (S1aCapArm st Arm))
-      (hRet : ∀ Ac : Set U64, UtRetHook st ar g.H g.Cs g.OS g.Vc g.Uq g.Pt g.Pp g.Tb g.Hr g.Te Kt g.Lv Re g.bits KLv n ia ie
-        Ac K g.Ty g.U extra slot blk Arm H' OS1 q aligned nt us win)
-      (e : syscall.syscall st ar s a number false = ok (r, s', a')) :
-      S1aRunG st ar Kt Re KLv n ia ie K g s
-        { g with
-          H := H', OS := s1aRtSlots OS1 false nt us aligned win,
-          Hr := HvRt st (s1aRtSlots OS1 false nt us aligned win) q,
-          U := rtUserSet g.U aligned nt us win }
-        s'
-
 /-- **From an entry state, every run ends in an exit state of the quantities it ends with** (module docstring). -/
 theorem S1aRunG.exit (hA : P0.ArchTotal ar) {g g' : S1aG S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s s' : S}
     (E : S1aEntryState st ar g.H g.Cs g.OS g.Vc g.Uq g.Pt g.Pp g.Tb g.Hr g.Te Kt g.U g.Lv Re g.bits KLv n ia ie K g.Ty extra slot s)
@@ -457,9 +456,9 @@ theorem S1aRunG.exit (hA : P0.ArchTotal ar) {g g' : S1aG S} {extra : Aeneas.Std.
     S1aExitState st ar g'.H g'.Cs g'.OS g'.Vc g'.Uq g'.Pt g'.Pp g'.Tb g'.Hr g'.Te Kt g'.U g'.Lv Re g'.bits KLv n ia ie K g'.Ty s' := by
   revert E
   induction run with
-  | first hP k => exact fun E => S1aStepAny.exit hA ⟨E.1, hP, E.2.2⟩ k
+  | first hP k => exact fun E => S1aStepG.exit hA ⟨E.1, hP, E.2.2⟩ k
   | next _ ni hW w hP u uv k ih =>
-    exact fun E => S1aStepAny.exit hA (S1aEntryState.userVcpu (S1aEntryState.userRegs (S1aExitState.user (ih E) ni hW w hP) u).1 uv).1 k
+    exact fun E => S1aStepG.exit hA (S1aEntryState.userVcpu (S1aEntryState.userRegs (S1aExitState.user (ih E) ni hW w hP) u).1 uv).1 k
   | intrExit _ hpre e ih =>
     intro E
     have h := spec_of_eq (S1aExitState.intr hA _ _ (ih E) hpre) e
@@ -472,22 +471,6 @@ theorem S1aRunG.exit (hA : P0.ArchTotal ar) {g g' : S1aG S} {extra : Aeneas.Std.
     intro E
     have h := spec_of_eq (syscall.handle_interrupt_entry.exh.exitX hA _ _ (ih E) ni hpre) e
     simpa only [WP.uncurry'_pair] using h
-  | utRetype _ ni hW w hP u uv KT hnum nvm hpre hRet e ih =>
-    intro E
-    have E4 := (S1aEntryState.userVcpu (S1aEntryState.userRegs (S1aExitState.user (ih E) ni hW w hP) u).1 uv).1
-    obtain ⟨⟨Ac, Ub, D⟩, Pz, hU, hC, ni4, hRV⟩ := E4
-    have h := spec_of_eq (syscall.syscall.utRetype.entD hA KT _ hnum D Pz hU hC ni4 nvm hRV hpre (hRet Ac)) e
-    simp only [WP.uncurry'_pair] at h
-    obtain ⟨⟨h1, h2, h3, h4⟩, Ac', Ub', -, c⟩ := h
-    exact ⟨⟨Ac', Ub', c⟩, h1, h2, h3, h4⟩
-  | utRetypeFirst hP KT hnum nvm hpre hRet e =>
-    intro E
-    obtain ⟨⟨Ac, Ub, D⟩, -, hU, hC, ni, hRV⟩ := E
-    have h := spec_of_eq (syscall.syscall.utRetype.entD hA KT _ hnum D hP hU hC ni nvm hRV hpre (hRet Ac)) e
-    simp only [WP.uncurry'_pair] at h
-    obtain ⟨⟨h1, h2, h3, h4⟩, Ac', Ub', -, c⟩ := h
-    exact ⟨⟨Ac', Ub', c⟩, h1, h2, h3, h4⟩
-
 /-- **A run over one fixed heap**: `S1aRunG` that ends with the quantities it starts with (module docstring). -/
 def S1aRunK {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine.Arch A) (H : Heap)
     (Cs OS Vc Uq Pt Pp Tb Hr Te Kt U : Set U64) (Lv Re bits KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop)
@@ -500,7 +483,7 @@ theorem S1aRunK.first {s s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {sl
       (hP : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
       (k : S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s') :
     S1aRunK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s s' :=
-  S1aRunG.first hP k
+  S1aRunG.first hP (S1aStepG.same k)
 
 /-- `S1aRunG.next` over one fixed heap. -/
 theorem S1aRunK.next {s s1 s2 s3 s4 s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {W : Set U64}
@@ -510,7 +493,7 @@ theorem S1aRunK.next {s s1 s2 s3 s4 s' : S} {extra : Aeneas.Std.Array obj.Slot 3
       (u : UserRegs st H.tcbs s2 s3) (uv : UserVcpu st Vc s3 s4)
       (k : S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s4 s') :
     S1aRunK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s s' :=
-  S1aRunG.next prev ni hW w hP u uv k
+  S1aRunG.next prev ni hW w hP u uv (S1aStepG.same k)
 
 /-- `S1aRunG.intrExit` over one fixed heap. -/
 theorem S1aRunK.intrExit {s s1 s' : S} {a a' : A} {irq : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
