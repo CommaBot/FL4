@@ -3500,3 +3500,6 @@ import Fl4ProofsA64.P1.S1aActExh
 import Fl4ProofsA64.P1.S1aActExhW
 import Fl4ProofsA64.P1.S1aActExhS2
 import Fl4ProofsA64.P1.S1aActSendCur
+import Fl4ProofsA64.P1.S1aActVckRv
+import Fl4ProofsA64.P1.S1aActVcRun
+import Fl4ProofsA64.P1.S1aActVcRunChain
