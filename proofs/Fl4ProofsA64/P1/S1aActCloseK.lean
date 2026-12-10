@@ -2,6 +2,7 @@ import Fl4ProofsA64.P1.S1aActClose
 import Fl4ProofsA64.P1.S1aActExitNS
 import Fl4ProofsA64.P1.S1aActEntVg
 import Fl4ProofsA64.P1.S1aActEntRun
+import Fl4ProofsA64.P1.S1aActRunSA
 import Fl4ProofsA64.P1.S1aEntryW30S5Ent
 
 /-!
@@ -19,7 +20,7 @@ interrupt, user-exception and VM-fault entries (`syscall.handle_interrupt_entry.
 * **`S1aRunK.exit`**: from an entry state, every run ends in an exit state (induction on the run).
 * **`s2_run_exit`**: every run from the concrete state `S2` (`s2_entryState`) ends in an exit state; no premise besides the run itself.
 
-The `vppiEvent` and `vcpuRunExit` steps carry **one `[S]`** each in their `hpre` (`SchedAct` after `handle_vppi_event` / `complete_run`, see S1aActEntVg, S1aActEntRun).
+The `vppiEvent` step carries **one `[S]`** in its `hpre` (`SchedAct` after `handle_vppi_event`, see S1aActEntVg); `vcpuRunExit` has none (S1aActRunSA).
 
 **Premises**: [P] `P0.ArchTotal` (`ar1_total` at `S2`); [J] `RunVcpuInv` (inside the states); [W] `hW`; each entry's per-run premise (the three non-syscall
 entries' are not instantiated at a concrete state anywhere). Not covered: reply-receive, the receive's cap-fault arm, the VCPU entries, `SysDebugNameThread`
@@ -81,7 +82,7 @@ inductive S1aStepAny {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A
   | vcpuRunExit {s s' : S} {a a' : A} {stop w1 w2 w3 : U64}
       (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => RunVcpuInv st H.tcbs s1 ∧
         vcpu.complete_run st ar s1 a1 (L.curW s1) stop w1 w2 w3 ⦃ s2 a2 =>
-          BudgetSuff st ar s2 a2 ∧ RunVcpuInv st H.tcbs s2 ∧ SchedAct st s2 ⦄ ⦄)
+          BudgetSuff st ar s2 a2 ⦄ ⦄)
       (e : syscall.handle_vcpu_run_exit st ar s a stop w1 w2 w3 = ok (s', a')) :
       S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie K Ty extra slot s s'
 
@@ -113,7 +114,7 @@ theorem S1aStepAny.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slo
     have h := spec_of_eq (syscall.handle_vppi_event_entry.exit hA _ _ E hpre) e
     simpa only [WP.uncurry'_pair] using h
   | vcpuRunExit hpre e =>
-    have h := spec_of_eq (syscall.handle_vcpu_run_exit.exit hA _ _ _ _ _ E hpre) e
+    have h := spec_of_eq (syscall.handle_vcpu_run_exit.exitS hA _ _ _ _ _ E hpre) e
     simpa only [WP.uncurry'_pair] using h
 
 /-- **A run: entries separated by user steps** (module docstring). -/
