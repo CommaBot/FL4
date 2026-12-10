@@ -10,7 +10,7 @@ Premises: [P] `Wit2.OpaqueWA` (the platform constants). No [S]/[J]/[W]/[V?].
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Wit
-open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3 Fl4SpecA64
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3 Fl4SpecA64
 
 noncomputable section
 
@@ -36,7 +36,7 @@ theorem cfgArchOK (O : OpaqueWA) (a : WA) (s : BS) : CfgArchOK a s 20#u64 mx0 20
   intro a1 _
   refine ⟨?_, ?_, ?_, ?_, minBudget_le O⟩
   · obtain ⟨v, ev, hv⟩ := specEx (Wit2.ar1_maxPeriod' O a1)
-    have : v = mx0 := by cases v; simp only [mx0] at hv ⊢; rw [hv]
+    have : v = mx0 := by cases v; exact congrArg UScalar.mk hv
     rw [ev, this]
   · show (20#64) ≤ fl4MaxPeriodUs
     rw [O.period]
@@ -44,13 +44,12 @@ theorem cfgArchOK (O : OpaqueWA) (a : WA) (s : BS) : CfgArchOK a s 20#u64 mx0 20
   · obtain ⟨v, ev, hv⟩ := specEx (Wit2.ar1_usToTicks a1 20#u64)
     have : v = 20000#u64 := by
       cases v
-      show _ = (20000#u64 : U64)
-      simp only [UScalar.mk.injEq]
-      rw [hv]
-      exact us20 O
+      have h20 : (20#u64 : U64).bv = 20#64 := rfl
+      rw [h20] at hv
+      exact congrArg UScalar.mk (hv.trans (us20 O))
     rw [ev, this]
   · obtain ⟨v, ev, hv⟩ := specEx (Wit2.ar1_minBudget a1)
-    have : v = mb0 := by cases v; simp only [mb0] at hv ⊢; rw [hv]
+    have : v = mb0 := by cases v; exact congrArg UScalar.mk hv
     rw [ev, this]
 
 end

@@ -83,6 +83,16 @@ theorem cfg_osKeep {T Ω Sg : Set U64} {bud : U64} {y : BS} (hT : TcbAddr RT) (h
 
 theorem regWA_eq (t r : U64) : regWA t r = Endp.regA t r := rfl
 
+theorem cfg_mem_prefix {bud : U64} {y : BS} (hT : TcbAddr RT) {b : U64} (hb : Aligned b)
+    (hne : (Endp.regA RT layout.reg.FAULT_IP).val ≠ b.val) :
+    bL.mem (rcPre (cfgS4 bud y) RT) b = bL.mem (cfgS4 bud y) b := by
+  unfold rcPre
+  exact bL.mem_wr_ne (regAl hT _ (by simp [layout.reg.FAULT_IP])) hb hne
+
+theorem cfg_reg_s4 {bud : U64} {y : BS} (hT : TcbAddr RT) {r v : U64} (hm : (r, v) ∈ cfgRl bud) :
+    bL.mem (cfgS4 bud y) (Endp.regA RT r) = v :=
+  usrReg_mem_in (st := bst) hT cfg_rl_lt cfg_rl_nodup _ hm
+
 /-- **A written register reads its value at `rcPre (cfgS4 bud y) RT`**. -/
 theorem cfg_regRd {bud : U64} {y : BS} (hT : TcbAddr RT) {r v : U64} (hm : (r, v) ∈ cfgRl bud) :
     bL.mem (rcPre (cfgS4 bud y) RT) (regWA RT r) = v := by
@@ -91,11 +101,9 @@ theorem cfg_regRd {bud : U64} {y : BS} (hT : TcbAddr RT) {r v : U64} (hm : (r, v
   have a := ut_regVal layout.reg.FAULT_IP (by simp [layout.reg.FAULT_IP])
   have b := ut_regVal r hr
   have h34 : layout.reg.FAULT_IP.val = 34 := by simp [layout.reg.FAULT_IP]
-  rw [regWA_eq]
-  unfold rcPre
-  rw [bL.mem_wr_ne (regAl hT _ (by simp [layout.reg.FAULT_IP])) (regAl hT _ hr) (by omega)]
-  unfold cfgS4
-  exact usrReg_mem_in (st := bst) hT cfg_rl_lt cfg_rl_nodup _ hm
+  have e1 := cfg_mem_prefix (bud := bud) (y := y) hT (regAl hT _ hr) (by omega)
+  have e2 := cfg_reg_s4 (bud := bud) (y := y) hT hm
+  exact e1.trans e2
 
 theorem bufWA_val (k : U64) (hk : k.val < 512) : (bufWA (bwv IPb) k).val = IPb + 8 * k.val := by
   unfold bufWA
