@@ -3,6 +3,8 @@ import Fl4ProofsA64.P1.S1aActRecvS2W31
 import Fl4ProofsA64.P1.S1aEntryW22S4Flt
 import Fl4ProofsA64.P3.A64Wit2EntryA
 import Fl4ProofsA64.P3.A64WitTopA
+import Fl4ProofsA64.P1.S1aActFaultX
+import Fl4ProofsA64.P1.S1aSysPlaceCp2
 
 /-!
 P1 (aarch64, Wave 33 slot 4, fault line 2): **what the `S2` witnesses that go through a fault actually do.** Every theorem here is about an **error / fault branch**.
@@ -50,10 +52,18 @@ theorem s2_noTimer : bL.mem S2 (bL.nodeAt S2 (bL.cpu S2) layout.node.TIMER_MIN) 
   simp [ksW, nodeW]
 
 set_option maxHeartbeats 8000000 in
-/-- **Fault branch**: `handle_fault` of the root thread at `S2` (no fault handler), then `finish`: the root thread is `TS_INACTIVE`. -/
-theorem s2_fault_finish (a : WA) (f : error.Fault) :
-    faults.handle_fault bst AR1 S2 a RT f ⦃ s3 a3 =>
-      syscall.finish bst AR1 s3 a3 ⦃ s4 _ => bL.mem s4 (stA RT) = sched.TS_INACTIVE ⦄ ⦄ := by
+/-- **Fault branch**: the state after `handle_fault` of the root thread at `S2` (no fault handler): the chain, `RunVcpuInv`, no timeout, every thread `TS_INACTIVE`
+or idle (`7`), the root `TS_INACTIVE`, `SysPlace`, and `SchedAct` if `S2` has it. -/
+theorem s2_fault_state (a : WA) (f : error.Fault) :
+    faults.handle_fault bst AR1 S2 a RT f ⦃ s3 _ =>
+      (∃ (Ty : BS → Prop) (Ub : Set U64), S1aChainD bst AR1 H1 (bootCs 1) (w1OS KB IB 1) ∅ w1Ub Ub w1Pt Set.univ w1Tb ∅ ∅ ∅ w1Lv
+        (fun _ => 0) (fun _ => 0) (fun _ => 0) 0#u64 (IB : U64).val ((IB : U64).val + 1 * 8192) (H1).scs S2Q Ty s3) ∧
+      RunVcpuInv bst (H1).tcbs s3 ∧ bL.mem s3 (bL.nodeAt s3 (bL.cpu s3) layout.node.TIMER_MIN) = 0#u64 ∧
+      (∀ y ∈ (H1).tcbs, bL.mem s3 (stA y) = sched.TS_INACTIVE ∨ bL.mem s3 (stA y) = 7#u64) ∧
+      bL.mem s3 (stA RT) = sched.TS_INACTIVE ∧
+      SysPlace bst H1 (bootCs 1) (H1).frame (H1).replies (H1).ntfns (w1OS KB IB 1) s3
+        (Aeneas.Std.Array.repeat 3#usize (0#u64 : obj.Slot)) (bwv RRb) ∧
+      (SchedAct bst S2 → SchedAct bst s3) ⦄ := by
   obtain ⟨Ub', -, D⟩ := s2_chainAR1 (c0 := c0) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)
     (fun _ => 0) (fun _ => 0) (fun _ => 0) 0#u64
   have hz : ∀ y ∈ (H1).tcbs, bL.mem S2 (runVcpuA y) = 0#u64 := fun y hy => s2c_runVcpu_zero hy
@@ -85,10 +95,29 @@ theorem s2_fault_finish (a : WA) (f : error.Fault) :
     simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
     refine WP.spec_bind (sched.set_thread_state.state S2 RT sched.TS_INACTIVE Q R q ht hX.1 hSg.sub) fun s3 h3 => ?_
     exact (WP.spec_ok _).2 h3
-  refine WP.spec_mono (WP.spec_and (WP.spec_and chain rv) run) ?_
-  rintro ⟨s3, a3⟩ h
-  try simp only [WP.uncurry'_pair] at h ⊢
-  obtain ⟨⟨⟨_, -, D3, -⟩, rv3⟩, inactive, keep⟩ := h
+  have place : faults.handle_fault bst AR1 S2 a RT f ⦃ s3 _ =>
+      SysPlace bst H1 (bootCs 1) (H1).frame (H1).replies (H1).ntfns (w1OS KB IB 1) s3
+        (Aeneas.Std.Array.repeat 3#usize (0#u64 : obj.Slot)) (bwv RRb) ⦄ := by
+    have hs : obj.Tcb.slot RT layout.tcb.SLOT_FAULT_HANDLER = ok (slotIdx RT layout.tcb.SLOT_FAULT_HANDLER) := by
+      simp [obj.Tcb.slot, lift, slotIdx, layout.cte.SIZE]
+    unfold faults.handle_fault
+    rw [hs, bind_ok, capA_eq, bind_ok]
+    step with obj.Tcb.sc.spec as ⟨sci, esci⟩
+    rw [hnull]
+    unfold faults.send_fault_ipc
+    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+    refine WP.spec_bind (sched.set_thread_state.sysPlace q Pz ht sched.TS_INACTIVE) fun s3 h3 => ?_
+    exact (WP.spec_ok _).2 h3
+  have act : SchedAct bst S2 → faults.handle_fault bst AR1 S2 a RT f ⦃ s3 _ => SchedAct bst s3 ⦄ := fun hs =>
+    WP.spec_mono (faults.handle_fault.schedRvXW Wit2.ar1_total a RT f Pz (RpWV.start D.ch.sys D.ch.sym D.ch.blk).1 D.I D.ch.hks
+      (s2c_canBlock (c0 := c0) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw)) hRV
+      (by rw [running]; simp [sched.TS_RUNNING, sched.TS_RUNNING_VM]) hs (fun _ => curW2)) fun _ h => h.1
+  have all := WP.spec_and (WP.spec_and (WP.spec_and chain rv) run) place
+  obtain ⟨⟨s3, a3⟩, ev, h⟩ := fault_spec_exists all
+  try simp only [WP.uncurry'_pair] at h
+  obtain ⟨⟨⟨⟨Ub3, -, D3, -⟩, rv3⟩, inactive, keep⟩, place3⟩ := h
+  rw [ev, WP.spec_ok]
+  try simp only [WP.uncurry'_pair]
   have timer : bL.mem s3 (bL.nodeAt s3 (bL.cpu s3) layout.node.TIMER_MIN) = 0#u64 := by
     have kept := keep.tnd (bL.cpu S2) (show (0#u64 : U64) ∈ bootCs 1 from lay1.w0.nc0) layout.node.TIMER_MIN
       (Or.inr (Or.inr timer_min_val))
@@ -104,6 +133,20 @@ theorem s2_fault_finish (a : WA) (f : error.Fault) :
     rcases m1_st (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) lay1 hy with ⟨-, idle⟩ | ⟨e, -⟩
     · exact Or.inr (by rw [other, stA2 hy]; exact idle)
     · exact absurd e root
+  refine ⟨⟨_, _, D3⟩, rv3, timer, states, inactive, place3, fun hs => ?_⟩
+  have h := act hs
+  rw [ev] at h
+  simpa only [WP.spec_ok, WP.uncurry'_pair] using h
+
+/-- **Fault branch**: `handle_fault` of the root thread at `S2` (no fault handler), then `finish`: the root thread is `TS_INACTIVE`. -/
+theorem s2_fault_finish (a : WA) (f : error.Fault) :
+    faults.handle_fault bst AR1 S2 a RT f ⦃ s3 a3 =>
+      syscall.finish bst AR1 s3 a3 ⦃ s4 _ => bL.mem s4 (stA RT) = sched.TS_INACTIVE ⦄ ⦄ := by
+  refine WP.spec_mono (s2_fault_state (c0 := c0) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) a f) ?_
+  rintro ⟨s3, a3⟩ h
+  try simp only [WP.uncurry'_pair] at h ⊢
+  obtain ⟨⟨_, _, D3⟩, rv3, timer, states, inactive, -, -⟩ := h
+  have ht : RT ∈ (H1).tcbs := w1_rtT
   refine WP.spec_mono (syscall.finish.keepSt Wit2.ar1_total a3 D3 rv3 timer (fun y hy => ?_)) ?_
   · rcases states y hy with e | e <;> rw [e] <;>
       simp [sched.TS_INACTIVE, sched.TS_RESTART, sched.TS_RUNNING_VM]
@@ -141,6 +184,73 @@ theorem s2_exit_idle {Vc Uq Pt Pp Tb Hr Te Kt U : Set U64} {Lv Re bits KLv : U64
   rw [idleVal _ curT curNotRt, idleVal _ idleT idleNotRt]
 
 set_option maxHeartbeats 16000000 in
+/-- **Fault branch**: at `S2` the `Recv` entry is `handle_fault` of the root thread (the receive cap word names a CNode cap), then `finish`. -/
+theorem s2_recv_shape (O : Wit2.OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
+    (ha : Wit2.WClock a (witSAc WitMsg.copy wNow mt sl uw).machineState) :
+    ∃ a1 : WA,
+      syscall.handle_recv bst AR1 (witS r wNow mt sl uw) a1 true true =
+        faults.handle_fault bst AR1 (witS r wNow mt sl uw) a1 RT
+          (error.Fault.Cap 2#u64 true (error.LookupFault.MissingCapability 0#u64)) ∧
+      syscall.syscall bst AR1 (witS r wNow mt sl uw) a fl4_abi.syscall.SysRecv false =
+        (do
+          let (s3, a2) ← faults.handle_fault bst AR1 (witS r wNow mt sl uw) a1 RT
+            (error.Fault.Cap 2#u64 true (error.LookupFault.MissingCapability 0#u64))
+          let (s4, a3) ← syscall.finish bst AR1 s3 a2
+          ok (false, s4, a3)) := by
+  obtain ⟨a1, hb, -⟩ := wit_budget_id (c0 := WitMsg.copy) (uw := uw) (mt := mt) (r := r) O hsl hr a ha
+  -- `handle_recv` is the fault
+  have recv : syscall.handle_recv bst AR1 (witS r wNow mt sl uw) a1 true true =
+      faults.handle_fault bst AR1 (witS r wNow mt sl uw) a1 RT
+        (error.Fault.Cap 2#u64 true (error.LookupFault.MissingCapability 0#u64)) := by
+    have ct : bL.curW (witS r wNow mt sl uw) = RT := curW2
+    have reg : obj.Tcb.reg bst RT (witS r wNow mt sl uw) layout.reg.CAP = ok 2#u64 := by
+      rw [tcb_reg_eqA, wit_capWord]
+    have slot : cspace.lookup_slot bst (witS r wNow mt sl uw) RT 2#u64 =
+        ok (.Ok { slot := bwv (RRb + 64), bits_left := 0#u64 }) :=
+      wit_lookupSlot (c0 := WitMsg.copy) (cptr := 2#u64) (by simp) (slot := bwv (RRb + 64))
+        (by rw [bwv_val (by omega)]; simp)
+    have cap : obj.Slot.cap bst (bwv (RRb + 64)) (witS r wNow mt sl uw) = ok RC := by
+      rw [capA_eq, sl2_cap (c0 := WitMsg.copy)]
+    unfold syscall.handle_recv
+    rw [cur_thread_ok, ct, bind_ok, reg, bind_ok]
+    unfold cspace.lookup_cap
+    rw [slot, bind_ok]
+    dsimp only
+    rw [cap, bind_ok, bind_ok]
+    dsimp only
+    unfold syscall.cap_fault_recv
+    rw [cur_thread_ok, ct, bind_ok]
+  have shape : syscall.syscall bst AR1 (witS r wNow mt sl uw) a fl4_abi.syscall.SysRecv false =
+      (do
+        let (s3, a2) ← faults.handle_fault bst AR1 (witS r wNow mt sl uw) a1 RT
+          (error.Fault.Cap 2#u64 true (error.LookupFault.MissingCapability 0#u64))
+        let (s4, a3) ← syscall.finish bst AR1 s3 a2
+        ok (false, s4, a3)) := by
+    have fid := wit_faultIP_id (c0 := WitMsg.copy) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)
+    have flags := s2_flags0 (c0 := WitMsg.copy) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)
+    have dispatch : syscall.dispatch_syscall bst AR1 (witS r wNow mt sl uw) a1 fl4_abi.syscall.SysRecv =
+        syscall.handle_recv bst AR1 (witS r wNow mt sl uw) a1 true true := by
+      unfold syscall.dispatch_syscall
+      rw [cur_thread_ok, bind_ok]
+      simp [fl4_abi.syscall.SysSend, fl4_abi.syscall.SysNBSend, fl4_abi.syscall.SysCall, fl4_abi.syscall.SysRecv,
+        tcb_reg_eqA]
+    unfold syscall.syscall
+    rw [cur_thread_ok, bind_ok, tcb_reg_eqA, bind_ok]
+    simp only [lift, bind_ok]
+    rw [ut_set_regA, bind_ok, fid, flags_ok, bind_ok, curW2, flags]
+    have trap : (((0#u64 : U64) &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) != 0#u64) = false := by
+      have : (0#u64 : U64) &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS = 0#u64 := by
+        apply UScalar.eq_of_val_eq; simp
+      rw [this]; rfl
+    have low : ¬ fl4_abi.syscall.SysRecv < fl4_abi.syscall.SYSCALL_MIN := by
+      simp [fl4_abi.syscall.SysRecv, fl4_abi.syscall.SYSCALL_MIN]
+    have high : ¬ fl4_abi.syscall.SysRecv > fl4_abi.syscall.SYSCALL_MAX := by
+      simp [fl4_abi.syscall.SysRecv, fl4_abi.syscall.SYSCALL_MAX]
+    simp only [trap, Bool.false_eq_true, ↓reduceIte, ite_eq_right low, ite_eq_right high, hb, bind_ok,
+      uncurry_apply_pair, dispatch, recv]
+  exact ⟨a1, recv, shape⟩
+
+set_option maxHeartbeats 16000000 in
 /-- **Fault branch, closed**: `Recv` from `S2` finds a CNode cap, faults with no handler; the root thread ends `TS_INACTIVE` and the idle thread is current. -/
 theorem s2_recv_fault (O : Wit2.OpaqueWA) :
     ∃ (r mt sl : U64) (uw : U64 → U64) (a a1 : WA),
@@ -160,7 +270,6 @@ theorem s2_recv_fault (O : Wit2.OpaqueWA) :
   obtain ⟨r, hr⟩ := wit_r_ex
   obtain ⟨a, ha⟩ := wa_clock_ex (witSAc WitMsg.copy wNow 0#u64 sl uw).machineState
   have E := s2_entryState (r := r) (mt := 0#u64) (sl := sl) (uw := uw) (fun _ => 0) (fun _ => 0) (fun _ => 0) 0#u64
-  obtain ⟨a1, hb, -⟩ := wit_budget_id (c0 := WitMsg.copy) (uw := uw) (mt := 0#u64) (r := r) O hsl hr a ha
   -- the exit state (`s2_recv_closed`'s run)
   have exit : syscall.syscall bst AR1 (witS r wNow 0#u64 sl uw) a fl4_abi.syscall.SysRecv false ⦃ _ s' _ =>
       S1aExitState bst AR1 (w1H KB IB 1) (bootCs 1) (w1OS KB IB 1) ∅ w1Ub w1Pt Set.univ w1Tb ∅ ∅ ∅ w1U w1Lv
@@ -179,56 +288,7 @@ theorem s2_recv_fault (O : Wit2.OpaqueWA) :
     try simp only [WP.uncurry'_pair] at h ⊢
     obtain ⟨⟨hSE, hsa, hcr, hrv⟩, Ac', Ub', -, c⟩ := h
     exact ⟨⟨Ac', Ub', c⟩, hSE, hsa, hcr, hrv⟩
-  -- `handle_recv` is the fault
-  have recv : syscall.handle_recv bst AR1 (witS r wNow 0#u64 sl uw) a1 true true =
-      faults.handle_fault bst AR1 (witS r wNow 0#u64 sl uw) a1 RT
-        (error.Fault.Cap 2#u64 true (error.LookupFault.MissingCapability 0#u64)) := by
-    have ct : bL.curW (witS r wNow 0#u64 sl uw) = RT := curW2
-    have reg : obj.Tcb.reg bst RT (witS r wNow 0#u64 sl uw) layout.reg.CAP = ok 2#u64 := by
-      rw [tcb_reg_eqA, wit_capWord]
-    have slot : cspace.lookup_slot bst (witS r wNow 0#u64 sl uw) RT 2#u64 =
-        ok (.Ok { slot := bwv (RRb + 64), bits_left := 0#u64 }) :=
-      wit_lookupSlot (c0 := WitMsg.copy) (cptr := 2#u64) (by simp) (slot := bwv (RRb + 64))
-        (by rw [bwv_val (by omega)]; simp)
-    have cap : obj.Slot.cap bst (bwv (RRb + 64)) (witS r wNow 0#u64 sl uw) = ok RC := by
-      rw [capA_eq, sl2_cap (c0 := WitMsg.copy)]
-    unfold syscall.handle_recv
-    rw [cur_thread_ok, ct, bind_ok, reg, bind_ok]
-    unfold cspace.lookup_cap
-    rw [slot, bind_ok]
-    dsimp only
-    rw [cap, bind_ok, bind_ok]
-    dsimp only
-    unfold syscall.cap_fault_recv
-    rw [cur_thread_ok, ct, bind_ok]
-  have shape : syscall.syscall bst AR1 (witS r wNow 0#u64 sl uw) a fl4_abi.syscall.SysRecv false =
-      (do
-        let (s3, a2) ← faults.handle_fault bst AR1 (witS r wNow 0#u64 sl uw) a1 RT
-          (error.Fault.Cap 2#u64 true (error.LookupFault.MissingCapability 0#u64))
-        let (s4, a3) ← syscall.finish bst AR1 s3 a2
-        ok (false, s4, a3)) := by
-    have fid := wit_faultIP_id (c0 := WitMsg.copy) (r := r) (now := wNow) (mt := 0#u64) (sl := sl) (uw := uw)
-    have flags := s2_flags0 (c0 := WitMsg.copy) (r := r) (now := wNow) (mt := 0#u64) (sl := sl) (uw := uw)
-    have dispatch : syscall.dispatch_syscall bst AR1 (witS r wNow 0#u64 sl uw) a1 fl4_abi.syscall.SysRecv =
-        syscall.handle_recv bst AR1 (witS r wNow 0#u64 sl uw) a1 true true := by
-      unfold syscall.dispatch_syscall
-      rw [cur_thread_ok, bind_ok]
-      simp [fl4_abi.syscall.SysSend, fl4_abi.syscall.SysNBSend, fl4_abi.syscall.SysCall, fl4_abi.syscall.SysRecv,
-        tcb_reg_eqA]
-    unfold syscall.syscall
-    rw [cur_thread_ok, bind_ok, tcb_reg_eqA, bind_ok]
-    simp only [lift, bind_ok]
-    rw [ut_set_regA, bind_ok, fid, flags_ok, bind_ok, curW2, flags]
-    have trap : (((0#u64 : U64) &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) != 0#u64) = false := by
-      have : (0#u64 : U64) &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS = 0#u64 := by
-        apply UScalar.eq_of_val_eq; simp
-      rw [this]; rfl
-    have low : ¬ fl4_abi.syscall.SysRecv < fl4_abi.syscall.SYSCALL_MIN := by
-      simp [fl4_abi.syscall.SysRecv, fl4_abi.syscall.SYSCALL_MIN]
-    have high : ¬ fl4_abi.syscall.SysRecv > fl4_abi.syscall.SYSCALL_MAX := by
-      simp [fl4_abi.syscall.SysRecv, fl4_abi.syscall.SYSCALL_MAX]
-    simp only [trap, Bool.false_eq_true, ↓reduceIte, ite_eq_right low, ite_eq_right high, hb, bind_ok,
-      uncurry_apply_pair, dispatch, recv]
+  obtain ⟨a1, recv, shape⟩ := s2_recv_shape (mt := 0#u64) (uw := uw) O hsl hr a ha
   have faulted : syscall.syscall bst AR1 (witS r wNow 0#u64 sl uw) a fl4_abi.syscall.SysRecv false ⦃ b s' _ =>
       b = false ∧ bL.mem s' (stA RT) = sched.TS_INACTIVE ⦄ := by
     rw [shape]
