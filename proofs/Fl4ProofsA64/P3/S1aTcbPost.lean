@@ -28,7 +28,8 @@ theorem rc_tcb_post {T : Set U64} {x X y : BS} {a1 a' : WA} {r rsc cn ib : U64} 
     (hcons : bL.mem x (bL.nodeA x layout.node.CONSUMED) = 0#u64)
     (ef : syscall.finish bst AR1 X a1 = ok (y, a')) :
     WritesIn bst x y (fun b => A b ∨ SchedResW X b) ∧ RunCtx bst T r rsc cn ib y ∧
-      (∀ b, Aligned b → A b → bL.mem y b = bL.mem X b) ∧ bL.mem y (bL.nodeAt x (bL.cpu x) layout.node.CONSUMED) = 0#u64 := by
+      (∀ b, Aligned b → A b → bL.mem y b = bL.mem X b) ∧ bL.mem y (bL.nodeAt x (bL.cpu x) layout.node.CONSUMED) = 0#u64 ∧
+      (∀ b, Aligned b → ¬ A b → (∀ o : U64, o.val < 4288 → b ≠ bL.nodeAt x (bL.cpu x) o) → bL.mem y b = bL.mem x b) := by
   have ar := R1.taddr
   have aSr : Aligned (stA r) := by rw [stA_eq]; exact field_aligned ar (by simp) (by simp)
   have np : NodePlaced bst T x (bL.cpu x) := R1.placed
@@ -88,7 +89,7 @@ theorem rc_tcb_post {T : Set U64} {x X y : BS} {a1 a' : WA} {r rsc cn ib : U64} 
     rintro (e | e | e | e | e) <;> rw [nA] at e <;>
       exact h _ (by simp [layout.node.SCHED_ACTION, layout.node.ARMED, layout.node.REPROGRAM, layout.node.IPI_PENDING,
         layout.node.IPI_PENDING_HI]) e
-  refine ⟨WY, ?_, fun b hb hA => FW.mem_eq hb (nSR b (hNoNode b hA)), ?_⟩
+  refine ⟨WY, ?_, fun b hb hA => FW.mem_eq hb (nSR b (hNoNode b hA)), ?_, fun b hb hA hN => ?_⟩
   · refine R1.of_writes WY (fun b hb => ?_)
     rcases hb with h | h
     · by_cases hs : b = stA r
@@ -111,6 +112,7 @@ theorem rc_tcb_post {T : Set U64} {x X y : BS} {a1 a' : WA} {r rsc cn ib : U64} 
   · have := FCons
     rw [show bL.nodeA X layout.node.CONSUMED = bL.nodeAt x (bL.cpu x) layout.node.CONSUMED from nodeEq _] at this
     exact this
+  · exact WY.mem_eq hb (fun h => h.elim hA (nSR b hN))
 
 end
 
