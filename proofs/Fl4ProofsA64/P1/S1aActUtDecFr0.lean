@@ -74,13 +74,28 @@ theorem CrtP.of0t {s0 s2 : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot 
     simp only [utHeap, Bool.not_false, Bool.and_true, ite_true] at h
     rw [utDrop_fresh R] at h
     exact h
-  exact ⟨R.heap, R.os, hSt2, R.fr.keepO k, R.cz.keepO k w.1, R.src, by rw [k.capA R.src]; exact R.cap, hn, hus,
-      by rw [← hval]; exact hv64, hAr, R.core0, q2.nodes _ R.core0,
-      fun hb' => capw_ne_node q2 hb' R.core0 (by rw [debug_val]; omega) rfl, hDb2.dh _ R.core0,
-      fun j hj => (hdc' j hj).1, fun j hj => by rw [k.capA (hdc' j hj).1]; exact hdn j hj,
-      fun j hj => R.os.canon R.win (hdc' j hj).1, fun j hj => by
+  exact
+    { heap := R.heap
+      os := R.os
+      stz := hSt2
+      fr := R.fr.keepO k
+      cz := R.cz.keepO k w.1
+      src := R.src
+      cap := by rw [k.capA R.src]; exact R.cap
+      hn := hn
+      hus := hus
+      hz := by rw [← hval]; exact hv64
+      ar := hAr
+      core0 := R.core0
+      n0 := q2.nodes _ R.core0
+      nc := fun hb' => capw_ne_node q2 hb' R.core0 (by rw [debug_val]; omega) rfl
+      hd := hDb2.dh _ R.core0
+      dO := fun j hj => (hdc' j hj).1
+      dn := fun j hj => by rw [k.capA (hdc' j hj).1]; exact hdn j hj
+      dc := fun j hj => R.os.canon R.win (hdc' j hj).1
+      zO := fun j hj => by
         obtain ⟨z, hz, p', r', g', b', ez, hcv⟩ := (hdc' j hj).2
-        exact ⟨z, hz, p', r', g', b', by rw [k.capA hz, ez], hcv⟩⟩
+        exact ⟨z, hz, p', r', g', b', by rw [k.capA hz, ez], hcv⟩ }  -- audit:anon-ok existential witnesses of the field `zO`, not a record
 
 set_option maxHeartbeats 8000000 in
 /-- **The decode of a free-index-0 RAM Untyped writes only `Fr0` words** (module docstring). -/
