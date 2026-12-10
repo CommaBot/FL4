@@ -5,13 +5,11 @@ import Fl4ProofsA64.P1.S1aActTlcCc
 /-!
 P1 (aarch64, W30 slot 2): **the Reply arm of `decode_invocation` keeps `SchedAct` and [J] `RunVcpuInv`**, from the chain's start-state facts.
 
-* **`TlcHook`**: the **[S]** premise (`hTLC` of `ipc.do_reply_transfer.pcrC`) in the form the entries carry: the scheduling tail of `reply_tail`
-  (its timeout fault runs `send_fault_ipc`'s own transfer) keeps `BXI` and `PC` / `RunVcpuInv`, for any replied-to thread `t0`.
 * **`syscall.decode_invocation.reply.pcr`**: the arm (`restart` of the caller, then `do_reply_transfer`) answers `Ok` and keeps `SchedAct` and
-  `RunVcpuInv`: the restart by `sched.set_thread_state.schedAct` / `.restartQ`, the transfer by `ipc.do_reply_transfer.pcrC` with the chain
-  start `CcR.start` at the state after the restart (the facts of `syscall.decode_invocation.reply_armV`) and the guard `G := fun _ => True`.
+  `RunVcpuInv`: the restart by `sched.set_thread_state.schedAct` / `.restartQ`, the transfer by `ipc.do_reply_transfer.pcrCC` (S1aActTlcCc) with the chain
+  start `CcR.start` at the state after the restart (the facts of `syscall.decode_invocation.reply_armV`).
 
-Named premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv` (inside `DecPre`). W32: no `[S]` (`TlcHook` is no longer a premise; `pcr` uses `pcrCC` of S1aActTlcCc).
+Named premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv` (inside `DecPre`). W32: no `[S]` (W30's `TlcHook` is removed; the scheduling tail is `replyTailProg.tlc`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -22,15 +20,6 @@ open fl4_core_a64 Fl4ProofsA64.P0.Consts Fl4Proofs.P3
 variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {Cs OS Vc Uq Pt U Ac : Set U64} {ia ie : Nat} {A : Type _} {ar : machine.Arch A}
   {K : capability.Cap → Prop} {Ty : S → Prop}
-
-variable (st ar) in
-/-- **The scheduling-tail premise** (module docstring). -/
-def TlcHook (H : Heap) (Cs Ac : Set U64) : Prop :=
-  ∀ (t0 : U64) (s1 : S) (a1 : A) (i ft : U64),
-    BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s1 → RTail st H.tcbs Ac s1 i → i = t0 →
-    (PC st t0 s1 ∧ RunVcpuInv st H.tcbs s1) →
-    replyTailProg ar st s1 a1 i ft ⦃ s' _ => BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ∧
-      (PC st t0 s' ∧ RunVcpuInv st H.tcbs s') ⦄
 
 set_option maxHeartbeats 16000000 in
 /-- **The Reply arm of `decode_invocation` keeps `SchedAct` and `RunVcpuInv`** (module docstring). -/

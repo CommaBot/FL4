@@ -330,101 +330,6 @@ theorem RTail.timeout {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
     hcap hRV) fun r hr => by
     obtain ⟨s', a'⟩ := r; exact BlkOK.bxi (by simpa using hr)
 
-/-- The tail of `do_reply_transfer`: the replied-to thread with an SC is
-switched to, has its timeout fault raised, or is postponed. -/
-theorem reply_tail {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
-    (E : XferHyps st T Cs Ω H Sg Rp Scs Nt Z U P3Ok)
-    (tmoAny : ∀ (Ac : Set U64) (s : S) (t : U64), BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s → t ∈ T →
-      obj.Tcb.slot t layout.tcb.SLOT_TIMEOUT_HANDLER ⦃ sl => obj.Slot.cap st sl s ⦃ c => CapTyped H Rp Nt c ⦄ ⦄)
-    (rvAt : ∀ (Ac : Set U64) (s : S), XG st T Cs Ω H Sg Scs Z P3Ok s → BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s →
-      RunVcpuInv st T s)  -- a64: [J] `RunVcpuInv` at `XG` states (`P3Place.rvAt`)
-    {s3 : S} {a2 : A} {i ft : U64}
-    (h : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s3) (r : RTail st T Ac s3 i) (hU : UserOK st T Cs Ω H U s3)
-    (hG : XG st T Cs Ω H Sg Scs Z P3Ok s3) :
-    (do
-      let i3 ← obj.Tcb.sc st i s3
-      let b2 ← obj.Sc.is_null i3
-      if b2 then ok (s3, a2)
-      else
-        let b3 ← sched.is_runnable st s3 i
-        if b3 then
-          let b4 ← sporadic.ready st s3 i3
-          if b4 then
-            let b5 ← sporadic.sufficient st ar s3 a2 i3 0#u64
-            if b5 then
-              let s4 ← sched.possible_switch_to st s3 i
-              ok (s4, a2)
-            else
-              let b6 ← faults.valid_timeout_handler st s3 i
-              if b6 then
-                if ft != fl4_abi.consts.fault.Timeout then
-                  let badge ← obj.Sc.badge st i3 s3
-                  faults.handle_timeout st ar s3 a2 i (error.Fault.Timeout badge)
-                else
-                  let s4 ← sched.postpone st s3 i3
-                  ok (s4, a2)
-              else
-                let s4 ← sched.postpone st s3 i3
-                ok (s4, a2)
-          else
-            let b5 ← faults.valid_timeout_handler st s3 i
-            if b5 then
-              if ft != fl4_abi.consts.fault.Timeout then
-                let badge ← obj.Sc.badge st i3 s3
-                faults.handle_timeout st ar s3 a2 i (error.Fault.Timeout badge)
-              else
-                let s4 ← sched.postpone st s3 i3
-                ok (s4, a2)
-            else
-              let s4 ← sched.postpone st s3 i3
-              ok (s4, a2)
-        else ok (s3, a2)) ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ⦄ := by
-  have hS : P0.StoreTotal st := L.total
-  step with obj.Tcb.sc.spec as ⟨i3, ei3⟩
-  step with obj.Sc.is_null.spec as ⟨b2, eb2⟩
-  split
-  · exact (WP.spec_ok _).2 h
-  rename_i hb2
-  have hi0 : L.mem s3 (scA i) ≠ 0#u64 := fun e => hb2 (by rw [eb2, ei3, e]; rfl)
-  subst ei3
-  refine WP.spec_bind (sched.is_runnable.spec' s3 i) fun b3 hb3 => ?_
-  split
-  swap
-  · exact (WP.spec_ok _).2 h
-  rename_i hb3t
-  have hrun := hb3 hb3t
-  have PP : (do
-      let s4 ← sched.postpone st s3 (L.mem s3 (scA i))
-      ok (s4, a2)) ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ⦄ :=
-    WP.spec_bind (r.postpone h hrun hi0) fun s4 h4 => (WP.spec_ok _).2 h4
-  have TO : ∀ badge : U64, faults.handle_timeout st ar s3 a2 i (error.Fault.Timeout badge) ⦃ s' _ =>
-      BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ⦄ := fun badge => r.timeout hA E h hU (tmoAny Ac s3 i h r.mem) hG (rvAt Ac s3 hG h)
-  have VT : (do
-      let b6 ← faults.valid_timeout_handler st s3 i
-      if b6 then
-        if ft != fl4_abi.consts.fault.Timeout then
-          let badge ← obj.Sc.badge st (L.mem s3 (scA i)) s3
-          faults.handle_timeout st ar s3 a2 i (error.Fault.Timeout badge)
-        else
-          let s4 ← sched.postpone st s3 (L.mem s3 (scA i))
-          ok (s4, a2)
-      else
-        let s4 ← sched.postpone st s3 (L.mem s3 (scA i))
-        ok (s4, a2)) ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ⦄ := by
-    refine WP.spec_bind (P0.faults.valid_timeout_handler.p0 st s3 i hS) fun b6 _ => ?_
-    split
-    · split
-      · exact WP.spec_bind (P0.obj.Sc.badge.p0 st _ s3 hS) fun badge _ => TO badge
-      · exact PP
-    · exact PP
-  refine WP.spec_bind (sporadic.ready.spec s3 _) fun b4 _ => ?_
-  split
-  · refine WP.spec_bind (sporadic.sufficient.ok hA s3 a2 _ 0#u64) fun b5 _ => ?_
-    split
-    · exact WP.spec_bind (r.switch h hrun) fun s4 h4 => (WP.spec_ok _).2 h4
-    · exact VT
-  · exact VT
-
 /-- The replied-to thread `i` once off the reply, before its new state. -/
 structure RPre (st : machine.Store S) [L : LawfulStore st] (T : Set U64) (Ac : Set U64) (s : S) (i : U64) :
     Prop where
@@ -455,7 +360,7 @@ theorem RPre.setE {s : S} {i v : U64} (h : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s)
   have o3 : L.mem s (stA i) ≠ sched.TS_BLOCKED_ON_RECV := by rw [r.st0]; exact inactive_ne.2
   refine WP.spec_mono (sts_bxi h r.mem hv hvr ⟨o1, o2, o3⟩ r.nq r.nr r.na) ?_
   rintro s' ⟨h', e', k⟩
-  refine ⟨⟨h', r.mem, by rw [e']; exact hv, by rw [e']; exact hvr.1, by rw [e']; exact hvr.2,
+  refine ⟨⟨h', r.mem, by rw [e']; exact hv, by rw [e']; exact hvr.1, by rw [e']; exact hvr.2,  -- audit:anon-ok RTail is defined in this module
     by rw [k.inqf r.mem]; exact r.nq, by rw [k.inqf r.mem]; exact r.nr, ?_, by rw [k.idleW]; exact r.ni,
     by rw [k.scf r.mem]; exact r.ac⟩, e'⟩
   rcases k.act with e | e
@@ -509,6 +414,112 @@ def replyTailProg {A : Type _} (ar : machine.Arch A) (st : machine.Store S) (s3 
                 let s4 ← sched.postpone st s3 i3
                 ok (s4, a2)
           else ok (s3, a2)
+
+/-- **The program of `replyTailProg` over a state predicate `Q`** (module docstring). -/
+theorem replyTailProg.gen {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {s3 : S} {a2 : A} {i ft : U64} {Q : S → Prop} (hQ : Q s3)
+    (hsw : Runnable (L.mem s3 (stA i)) → L.mem s3 (scA i) ≠ 0#u64 → sched.possible_switch_to st s3 i ⦃ s4 => Q s4 ⦄)
+    (hpp : Runnable (L.mem s3 (stA i)) → L.mem s3 (scA i) ≠ 0#u64 →
+      sched.postpone st s3 (L.mem s3 (scA i)) ⦃ s4 => Q s4 ⦄)
+    (hto : Runnable (L.mem s3 (stA i)) → ∀ badge : U64,
+      faults.handle_timeout st ar s3 a2 i (error.Fault.Timeout badge) ⦃ r' => Q r'.1 ⦄) :
+    replyTailProg ar st s3 a2 i ft ⦃ r' => Q r'.1 ⦄ := by
+  have hS : P0.StoreTotal st := L.total
+  unfold replyTailProg
+  step with obj.Tcb.sc.spec as ⟨i3, ei3⟩
+  step with obj.Sc.is_null.spec as ⟨b2, eb2⟩
+  split
+  · exact (WP.spec_ok _).2 hQ
+  rename_i hb2
+  have hi0 : L.mem s3 (scA i) ≠ 0#u64 := fun e => hb2 (by rw [eb2, ei3, e]; rfl)
+  subst ei3
+  refine WP.spec_bind (sched.is_runnable.spec' s3 i) fun b3 hb3 => ?_
+  split
+  swap
+  · exact (WP.spec_ok _).2 hQ
+  rename_i hb3t
+  have hrun := hb3 hb3t
+  have PP : (do
+      let s4 ← sched.postpone st s3 (L.mem s3 (scA i))
+      ok (s4, a2) : Result (S × A)) ⦃ r' => Q r'.1 ⦄ :=
+    WP.spec_bind (hpp hrun hi0) fun s4 h4 => (WP.spec_ok _).2 h4
+  have VT : (do
+      let b6 ← faults.valid_timeout_handler st s3 i
+      if b6 then
+        if ft != fl4_abi.consts.fault.Timeout then
+          let badge ← obj.Sc.badge st (L.mem s3 (scA i)) s3
+          faults.handle_timeout st ar s3 a2 i (error.Fault.Timeout badge)
+        else
+          let s4 ← sched.postpone st s3 (L.mem s3 (scA i))
+          ok (s4, a2)
+      else
+        let s4 ← sched.postpone st s3 (L.mem s3 (scA i))
+        ok (s4, a2)) ⦃ r' => Q r'.1 ⦄ := by
+    refine WP.spec_bind (P0.faults.valid_timeout_handler.p0 st s3 i hS) fun b6 _ => ?_
+    split
+    · split
+      · exact WP.spec_bind (P0.obj.Sc.badge.p0 st _ s3 hS) fun badge _ => hto hrun badge
+      · exact PP
+    · exact PP
+  refine WP.spec_bind (sporadic.ready.spec s3 _) fun b4 _ => ?_
+  split
+  · refine WP.spec_bind (sporadic.sufficient.ok hA s3 a2 _ 0#u64) fun b5 _ => ?_
+    split
+    · exact WP.spec_bind (hsw hrun hi0) fun s4 h4 => (WP.spec_ok _).2 h4
+    · exact VT
+  · exact VT
+
+/-- The tail of `do_reply_transfer`: the replied-to thread with an SC is
+switched to, has its timeout fault raised, or is postponed. -/
+theorem reply_tail {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
+    (E : XferHyps st T Cs Ω H Sg Rp Scs Nt Z U P3Ok)
+    (tmoAny : ∀ (Ac : Set U64) (s : S) (t : U64), BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s → t ∈ T →
+      obj.Tcb.slot t layout.tcb.SLOT_TIMEOUT_HANDLER ⦃ sl => obj.Slot.cap st sl s ⦃ c => CapTyped H Rp Nt c ⦄ ⦄)
+    (rvAt : ∀ (Ac : Set U64) (s : S), XG st T Cs Ω H Sg Scs Z P3Ok s → BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s →
+      RunVcpuInv st T s)  -- a64: [J] `RunVcpuInv` at `XG` states (`P3Place.rvAt`)
+    {s3 : S} {a2 : A} {i ft : U64}
+    (h : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s3) (r : RTail st T Ac s3 i) (hU : UserOK st T Cs Ω H U s3)
+    (hG : XG st T Cs Ω H Sg Scs Z P3Ok s3) :
+    (do
+      let i3 ← obj.Tcb.sc st i s3
+      let b2 ← obj.Sc.is_null i3
+      if b2 then ok (s3, a2)
+      else
+        let b3 ← sched.is_runnable st s3 i
+        if b3 then
+          let b4 ← sporadic.ready st s3 i3
+          if b4 then
+            let b5 ← sporadic.sufficient st ar s3 a2 i3 0#u64
+            if b5 then
+              let s4 ← sched.possible_switch_to st s3 i
+              ok (s4, a2)
+            else
+              let b6 ← faults.valid_timeout_handler st s3 i
+              if b6 then
+                if ft != fl4_abi.consts.fault.Timeout then
+                  let badge ← obj.Sc.badge st i3 s3
+                  faults.handle_timeout st ar s3 a2 i (error.Fault.Timeout badge)
+                else
+                  let s4 ← sched.postpone st s3 i3
+                  ok (s4, a2)
+              else
+                let s4 ← sched.postpone st s3 i3
+                ok (s4, a2)
+          else
+            let b5 ← faults.valid_timeout_handler st s3 i
+            if b5 then
+              if ft != fl4_abi.consts.fault.Timeout then
+                let badge ← obj.Sc.badge st i3 s3
+                faults.handle_timeout st ar s3 a2 i (error.Fault.Timeout badge)
+              else
+                let s4 ← sched.postpone st s3 i3
+                ok (s4, a2)
+            else
+              let s4 ← sched.postpone st s3 i3
+              ok (s4, a2)
+        else ok (s3, a2)) ⦃ s' _ => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s' ⦄ :=
+  replyTailProg.gen (Q := fun s' => BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s') hA h (fun hrun _ => r.switch h hrun)
+    (fun hrun hi0 => r.postpone h hrun hi0)
+    (fun _ badge => r.timeout hA E h hU (tmoAny Ac s3 i h r.mem) hG (rvAt Ac s3 hG h))
 
 set_option maxHeartbeats 4000000 in
 /-- **`do_reply_transfer` with a step-preserved predicate `P`, a chain predicate `Cc` up to the message transfer and a second chain
