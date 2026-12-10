@@ -13,6 +13,7 @@ P1 (aarch64, Wave 33 slot 5): **`Send` of `TCBSetFlags` to the current thread's 
 * **`syscall.finish.resumeW`**: with nothing due, action `RESUME_CURRENT`, the current thread running and not yielding, `finish`
   writes only `SwB` (node words other than `CUR_THREAD`, and the current SC).
 
+Depends on `P2` (`P2.AccessIoEnt`: `SwOK.of_bxi`, `SwOK.schedRes`; `FootTimerFin`: `schedule_res_eq`, `awaken.guard_none`).
 Premises: none beyond the stated state facts. No `[S]`/`[J]`/`[W]`. New file only.
 -/
 
