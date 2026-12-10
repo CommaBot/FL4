@@ -13,13 +13,13 @@ P1 (aarch64, Wave 34 slot 4): **the per-run facts of an Endpoint Retype through 
 * **`S1aRtEnd.rvi`**: [J] `RunVcpuInv` is carried from the start to the end of the decode, over `H'`.
 * **`syscall.decode_invocation.untyped_eq`**: the `Untyped` arm of `decode_invocation` is `untyped::decode` (so `S1aRtEnd.ofExec` applies to its run).
 * **`syscall.handle_invocation.untyped.run`** (`Send` shape, `is_call = false`): when the decode returned `Ok`, `handle_invocation` returns `Ok`, and `SysPlace` and [J] `RunVcpuInv` hold over `H'` at its end; **`.snRun`** is the same as `SnRun` over `H'`.
-* **`syscall.handle_invocation.untyped.runX`**: also the chain with the state block kept (`S1aKD`) over `H'`, `UserOK` over `H'`, in the shape `S1aActUtEpi`'s wrappers take (the exit sets existential, with `Pin :=` **`UtPin`**: they are those of a creation record), and `SchedAct`; needs the decode-level `SchedAct` ([V?] `hq`).
+* **`syscall.handle_invocation.untyped.runX`**: also the chain with the state block kept (`S1aKD`) over `H'`, `UserOK` over `H'`, in the shape `S1aActUtEpi`'s wrappers take (the exit sets existential, with `Pin :=` **`UtPin`**: they are those of a creation record), and `SchedAct`; needs the decode-level `SchedAct` ([V?] `hsq`).
 * **`rtUserSet`**, **`S1aRtEnd.userOK`**: the user words off the new objects' window are user words over `H'`.
 * **`S1aRtEnd.stepEnt`**: `S1aStepEnt` over `H'` from a chain over `H'` at a later state with the same state block.
 
 Not covered: the `Call` shape (`is_call = true`), an `Err` result of the decode, Notification (no `SysPlace` over `H'`), the syscall entry around `handle_invocation`, and any step of the run relation.
 
-Premises: [J] `RunVcpuInv st H.tcbs s` at the start; the per-run lookups, `new_type = 2` and the decode returning `Ok`. No [S]. `runX` also takes [P] `P0.ArchTotal`, `KTab`, `A64FrameMasks`, `hfresh`, `UserOK` at the start and [V?] `hq`.
+Premises: [J] `RunVcpuInv st H.tcbs s` at the start; the per-run lookups, `new_type = 2` and the decode returning `Ok`. No [S]. `runX` also takes [P] `P0.ArchTotal`, `KTab`, `A64FrameMasks`, `hfresh`, `UserOK` at the start and [V?] `hsq`.
 The premises of `run` and `stepEnt` are witnessed together at the Retype state: `ut_invRunG` (`S1aActUtInvRunWit`). New file only.
 -/
 
@@ -196,7 +196,7 @@ def UtPin (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs OS Vc Ub U 
 
 set_option maxHeartbeats 8000000 in
 /-- **`untyped.run` with the chain, `UserOK` and `SchedAct`**: the shape the syscall wrappers take (exit sets existential, with `Pin := UtPin …`), and `Ok`, `SchedAct`, the current thread a TCB of `H'`.
-[V?] `hq` (`SchedAct` after the decode): not instantiated in this wave's witness files. -/
+[V?] `hsq` (`SchedAct` after the decode): not instantiated in this wave's witness files. -/
 theorem syscall.handle_invocation.untyped.runX (hA : P0.ArchTotal ar) (KT : KTab ar Kt KLv)
     {a a' : A} {cptr buf length : U64} {blk : Bool} {r1 : cspace.Resolved} {info : msginfo.MessageInfo}
     (E : S1aRtEnd st H Cs OS Vc Ub U Ac0 s ia ie r1.slot p sb fi false extra H' OS1 Ac' s1 q lo hi aligned nt us dest
@@ -214,10 +214,11 @@ theorem syscall.handle_invocation.untyped.runX (hA : P0.ArchTotal ar) (KT : KTab
       buf extra = ok (core.result.Result.Ok (), q, a'))
     (masks : A64FrameMasks st s)
     (hfresh : cdt.ensure_no_children st s r1.slot = ok (.Ok ()) → fi = 0#u64)
-    (hq : SchedAct st q) {U0 : Set U64} (hU : UserOK st H.tcbs Cs H.omega H U0 s) :
+    (hsq : SchedAct st q) {U0 : Set U64} (hU : UserOK st H.tcbs Cs H.omega H U0 s) :
     syscall.handle_invocation st ar s a false blk false false cptr ⦃ r s2 a2 =>
       (∃ (H2 : Heap) (OS2 Hr2 Ac2 U2 : Set U64),
         UtPin st H Cs OS Vc Ub U Ac0 s ia ie r1.slot p sb fi extra U0 H2 OS2 Hr2 U2 ∧
+        r = core.result.Result.Ok () ∧ SchedAct st s2 ∧
         UserOK st H2.tcbs Cs H2.omega H2 U2 s2 ∧
         S1aKD st ar H2 Cs OS2 Vc Uq Ub Pt Pp Tb Hr2 Te Kt Lv Re bits KLv n ia ie Ac2 K Ty s s2 ∧
         SysPlace st H2 Cs H2.frame H2.replies H2.ntfns OS2 s2 extra r1.slot ∧
@@ -251,10 +252,10 @@ theorem syscall.handle_invocation.untyped.runX (hA : P0.ArchTotal ar) (KT : KTab
       have hsr : L.mem q (stA (L.curW s)) = sched.TS_RESTART := by rw [← ei]; exact hrs
       obtain ⟨⟨Q, Rq, sq⟩, -⟩ := E.blk
       refine WP.spec_bind (WP.spec_and (sched.set_thread_state.running.chainDK C hct hsr)
-        (sched.set_thread_state.schedAct q _ sched.TS_RUNNING sq hct hq)) fun s3 h3 => ?_
+        (sched.set_thread_state.schedAct q _ sched.TS_RUNNING sq hct hsq)) fun s3 h3 => ?_
       exact (WP.spec_ok _).2 ⟨S1aKD.tr (Set.Subset.refl _) E.rt.ksb h3.1, h3.2⟩
     · rw [ite_eq_right hrs]
-      exact (WP.spec_ok _).2 ⟨⟨Ub, Set.Subset.refl _, C, E.rt.ksb⟩, hq⟩
+      exact (WP.spec_ok _).2 ⟨⟨Ub, Set.Subset.refl _, C, E.rt.ksb⟩, hsq⟩
   refine WP.spec_mono (WP.spec_and base chain) ?_
   rintro ⟨r, s2, a2⟩ ⟨h1, h2⟩
   simp only [WP.uncurry'_pair] at h1 h2 ⊢
@@ -262,11 +263,11 @@ theorem syscall.handle_invocation.untyped.runX (hA : P0.ArchTotal ar) (KT : KTab
   have pin : UtPin st H Cs OS Vc Ub U Ac0 s ia ie r1.slot p sb fi extra U0 H'
       (s1aRtSlots OS1 false nt us aligned win) (HvRt st (s1aRtSlots OS1 false nt us aligned win) q)
       (rtUserSet U0 aligned nt us win) :=
-    ⟨OS1, Ac', s1, q, lo, hi, aligned, nt, us, dest, off, win, E, two, rfl, rfl, rfl⟩
+    ⟨OS1, Ac', s1, q, lo, hi, aligned, nt, us, dest, off, win, E, two, rfl, rfl, rfl⟩  -- audit:anon-ok `UtPin` is a `def` of ∃ / ∧
   have user : UserOK st H'.tcbs Cs H'.omega H' (rtUserSet U0 aligned nt us win) s2 := by
     obtain ⟨_, -, -, k⟩ := h2.1
     exact (E.userOK hU).ksb (k.trans E.rt.ksb.symm)
-  exact ⟨⟨H', _, _, Ac', _, pin, user, h2.1, P, fun e he => by simp at he, (WP.spec_ok _).2 R⟩, rfl, h2.2, hct⟩
+  exact ⟨⟨H', _, _, Ac', _, pin, rfl, h2.2, user, h2.1, P, fun e he => by simp at he, (WP.spec_ok _).2 R⟩, rfl, h2.2, hct⟩  -- audit:anon-ok existential witnesses and conjunctions; no structure is built
 
 /-- **`SnRun` over the grown heap** (the shape of the `Send` arms' run hook). -/
 theorem syscall.handle_invocation.untyped.snRun {a a' : A} {cptr buf length : U64} {blk : Bool}
