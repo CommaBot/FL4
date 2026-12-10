@@ -7,6 +7,7 @@ invariant's leaf lemmas; `S1aActPrim` has `dequeue`, `release_remove`, `enqueue`
 
 * **`SchedAct.wrReprogram`**: a write of a node's `REPROGRAM` word keeps `SchedAct` (the key words are other words of the same node or
   TCB fields).
+* **`SchedAct.wrOut`**: a write outside every TCB and node keeps `SchedAct`.
 * **`sched.release_enqueue.schedAct`**: needs the edge hypothesis `cur = t → action ≠ 0` (it sets the thread's `Q_RELEASE` flag).
 * **`sched.postpone.schedAct`**: `dequeue`; `release_enqueue`; `set_reprogram_on`, with the same edge hypothesis on the SC's thread.
 * **`sched.possible_switch_to.schedAct`**: with `cur ≠ t`. Its three branches are `enqueue t`, `reschedule_required; enqueue t` and
@@ -60,6 +61,37 @@ theorem SchedAct.wrReprogram {s : S} {c v : U64} (hs : SchedAct st s) (hT : TcbP
         L.mem s (core.num.U64.wrapping_add (L.curW s) K) := fun K hK hK8 =>
     L.mem_wr_ne (nodeAt_aligned hN (by rw [repr_val]; omega) (by rw [repr_val])) (field_aligned (hT _ hcT) hK hK8)
       (fun e => node_ne_field hN (by rw [repr_val]; omega) hcT (hT _ hcT) hK (UScalar.eq_of_val_eq e))
+  simp only [ActKey, ea, ec, ei]
+  rw [stA_eq, inqA_eq, hne 3328#u64 (by decide) (by decide), hne 3592#u64 (by decide) (by decide)]
+
+/-- **A write outside every TCB and every node keeps `SchedAct`** (the five key words are TCB fields and words of the current node). -/
+theorem SchedAct.wrOut {s : S} {b v : U64} (hs : SchedAct st s) (hT : TcbPlaced T) (hcT : L.curW s ∈ T)
+    (hN : NodePlaced st T s (L.cpu s)) (hcs : L.cpu s ∈ Cs) (hb : OutsideObjs st T Cs s b) :
+    SchedAct st (L.wr s b v) := by
+  refine hs.ofKey ?_
+  have hn : ∀ o : U64, o.val < 4288 → L.nodeAt s (L.cpu s) o ≠ b := fun o ho e => by
+    have hv := nodeAt_val hN ho
+    rw [e] at hv
+    rcases hb.2.2 _ hcs with h | h <;> omega
+  have nd : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 →
+      L.mem (L.wr s b v) (L.nodeAt s (L.cpu s) o) = L.mem s (L.nodeAt s (L.cpu s) o) := fun o ho h8 =>
+    L.mem_wr_ne hb.1 (nodeAt_aligned hN ho h8) (fun e => hn o ho (UScalar.eq_of_val_eq e.symm))
+  have ea : L.actionW (L.wr s b v) = L.actionW s := by
+    unfold LawfulStore.actionW
+    simp only [LawfulStore.cpu_wr, nodeAt_wr]
+    exact nd _ (by rw [act_val]; omega) (by rw [act_val])
+  have ec : L.curW (L.wr s b v) = L.curW s := by
+    unfold LawfulStore.curW
+    simp only [LawfulStore.cpu_wr, nodeAt_wr]
+    exact nd _ (by rw [curth0]; omega) (by rw [curth0])
+  have ei : L.idleW (L.wr s b v) = L.idleW s := by
+    unfold LawfulStore.idleW
+    simp only [LawfulStore.cpu_wr, nodeAt_wr]
+    exact nd _ (by rw [idle8]; omega) (by rw [idle8])
+  have hne : ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
+      L.mem (L.wr s b v) (core.num.U64.wrapping_add (L.curW s) K) = L.mem s (core.num.U64.wrapping_add (L.curW s) K) :=
+    fun K hK hK8 => L.mem_wr_ne hb.1 (field_aligned (hT _ hcT) hK hK8)
+      (fun e => out_ne_field hb hcT (hT _ hcT) hK e.symm)
   simp only [ActKey, ea, ec, ei]
   rw [stA_eq, inqA_eq, hne 3328#u64 (by decide) (by decide), hne 3592#u64 (by decide) (by decide)]
 
