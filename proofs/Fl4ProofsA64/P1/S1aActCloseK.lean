@@ -7,25 +7,29 @@ import Fl4ProofsA64.P1.S1aActReplyEpD
 import Fl4ProofsA64.P1.S1aEntryW30S5Ent
 
 /-!
-P1 (aarch64, Wave 30 slot 5): **runs over the syscall entries and the three non-syscall entries.**
+P1 (aarch64, Wave 30 slot 5): **runs over the syscall entries, the seven non-syscall entries and the reply-receive entries.**
 
 `S1aActClose` (Slot 1) closes `S1aExitState` under "user step; syscall entry" for the covered syscalls (`S1aEntryOK`, `S1aRun`). This file adds the
-interrupt, user-exception and VM-fault entries (`syscall.handle_interrupt_entry.exit` and siblings, S1aActExitNS):
+interrupt, user-exception, VM-fault, VCPU-fault, vGIC-maintenance, vPPI-event and VCPU-run-exit entries (S1aActExitNS, S1aActEntVg, S1aActEntRun) and the
+`ReplyRecv` / `NBSendRecv` / `NBSendWait` entries with an Endpoint-send or a Reply-cap first phase (S1aActReplyEpD, Slot 2):
 
-* **`S1aStepAny … extra slot s s'`**: `s'` is reached from `s` by one entry — a covered syscall (`S1aEntryOK`), the interrupt entry, the user-exception
-  entry or the VM-fault entry — with that entry's per-run premise (the fault entries' premise is the interrupt entry's plus `stA cur ≠ TS_RUNNING_VM`:
-  `CanBlock` and `stA cur ≠ TS_INACTIVE` after `update_timestamp` come from `CurRun`).
+* **`S1aStepAny … extra slot s s'`**: `s'` is reached from `s` by one entry — a covered syscall (`S1aEntryOK`), one of the seven non-syscall entries, or
+  one of the two reply-receive entries — with that entry's per-run premise (the fault entries' premise is the interrupt entry's plus
+  `stA cur ≠ TS_RUNNING_VM`: `CanBlock` and `stA cur ≠ TS_INACTIVE` after `update_timestamp` come from `CurRun`).
 * **`S1aStepAny.exit`**: from an entry state, one such entry ends in an exit state.
 * **`S1aRunK … s s'`**: a step, then any number of "user step; step" (the user step as in `S1aRun`: `idle ≠ cur`, [W] `hW`, `WritesIn`, the next entry's own
   `SysPlace`).
 * **`S1aRunK.exit`**: from an entry state, every run ends in an exit state (induction on the run).
 * **`s2_run_exit`**: every run from the concrete state `S2` (`s2_entryState`) ends in an exit state; no premise besides the run itself.
 
-The `replyRecv` step (Reply-cap first phase) carries **one `[S]`**, `TlcHook` (S1aActReplyEpD, Slot 2); `replyRecvEp` (Endpoint-send first phase) none. The `vppiEvent` step carries **one `[S]`** in its `hpre` (`SchedAct` after `handle_vppi_event`, see S1aActEntVg); `vcpuRunExit` has none (S1aActRunSA).
+**Named premises `[S]` (two, each inside the per-run premise `hpre` of one constructor of `S1aStepAny`)**: `replyRecv` (Reply-cap first phase) takes
+`TlcHook` (S1aActReplyEpD: the timeout-fault tail of the reply keeps `BXI`, `PC` and `RunVcpuInv`); `vppiEvent` takes
+`vcpu.handle_vppi_event ⦃ SchedAct ∧ RunVcpuInv ⦄` at the state after `update_timestamp` (S1aActEntVg). A run through either step carries that premise.
+`replyRecvEp` (Endpoint-send first phase), `vcpuRunExit` (S1aActRunSA) and the other constructors have none.
 
-**Premises**: [P] `P0.ArchTotal` (`ar1_total` at `S2`); [J] `RunVcpuInv` (inside the states); [W] `hW`; each entry's per-run premise (the three non-syscall
-entries' are not instantiated at a concrete state anywhere). Not covered: reply-receive, the receive's cap-fault arm, the VCPU entries, `SysDebugNameThread`
-and `SysVMEnter`. No `[S]`. New file only.
+**Premises**: [P] `P0.ArchTotal` (`ar1_total` at `S2`); [J] `RunVcpuInv` (inside the states); [W] `hW`; each entry's per-run premise (those of the
+non-syscall and reply-receive entries are not instantiated at a concrete state anywhere); the two `[S]` above. Not covered: the receive's cap-fault arm,
+`handle_vcpu_run_vppi`, `SysDebugNameThread` and `SysVMEnter`. New file only.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -37,7 +41,7 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {Cs OS Vc Uq U Pt Pp Tb Hr Te Kt : Set U64} {Lv Re bits KLv : U64 → Nat} {n : U64} {ia ie : Nat}
   {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
-/-- **One entry: a covered syscall or one of the four non-syscall entries** (module docstring). -/
+/-- **One entry: a covered syscall, one of the seven non-syscall entries or a reply-receive entry** (module docstring; `[S]` in the `hpre` of `vppiEvent` and of `replyRecv`). -/
 inductive S1aStepAny {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine.Arch A) (H : Heap)
     (Cs OS Vc Uq Pt Pp Tb Hr Te Kt U : Set U64) (Lv Re bits KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop)
     (Ty : S → Prop) (extra : Aeneas.Std.Array obj.Slot 3#usize) (slot : U64) : S → S → Prop

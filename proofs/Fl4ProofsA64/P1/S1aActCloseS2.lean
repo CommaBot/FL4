@@ -8,7 +8,7 @@ P1 (aarch64, Wave 30 slot 5): **`S1aRunK` is inhabited at the concrete state `S2
 (`S1aStepAny.sys` with `S1aEntryOK.yield`, whose prefix is `s2_prefixB`) from `S2`, with `S2`'s own `SysPlace` (`s2_sysPlace`). So `s2_run_exit` is not
 vacuous. **`s2_run_exists`**: `∃ s', S1aRunK … S2 s'` (witness parameters as `s2_yield_user_yield`'s; [P] `OpaqueWA`).
 
-Premises: [P] `Wit2.OpaqueWA`; witness parameters `MIN_BUDGET ≤ sl.bv`, `specPtr r = armGlobalPtPtr`, `WClock a …`. No `[S]`/`[J]`/`[W]`. New file only.
+Premises: [P] `Wit2.OpaqueWA`; witness parameters `MIN_BUDGET ≤ sl.bv`, `specPtr r = armGlobalPtPtr`, `WClock a …`. No `[S]`/`[J]`/`[W]` in the theorem of this file (the run it exhibits is one `Yield` entry). New file only.
 -/
 
 open Aeneas Aeneas.Std Result
