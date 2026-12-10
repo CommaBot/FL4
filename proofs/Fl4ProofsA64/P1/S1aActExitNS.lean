@@ -1,12 +1,13 @@
 import Fl4ProofsA64.P1.S1aActExit
 import Fl4ProofsA64.P1.S1aActEntNS
+import Fl4ProofsA64.P1.S1aActUnkX
 
 /-!
 P1 (aarch64, Wave 30 slot 5): **the three non-syscall entries from an entry state to an exit state.**
 
 `S1aEntryState` (S1aActExit) is what a `Yield` entry starts from; `S1aExitState` what it ends in. This file gives the same shape for
 `handle_interrupt_entry`, `handle_user_exception` and `handle_vm_fault` (S1aActEntNS): from an entry state, the entry's per-run premise
-`hpre` (the one of its `.chainK`) gives an exit state. `SchedAct` at the start is `CurRun` and `idle ≠ cur` (the entry state's), as in `yield.entC`.
+`hpre` (the one of its `.chainK`) gives an exit state. `SchedAct` at the start is `SchedAct.ofCurRun` (S1aActUnkX) of the entry state's `CurRun`.
 
 * **`syscall.handle_interrupt_entry.exit`**, **`syscall.handle_user_exception.exit`**, **`syscall.handle_vm_fault.exit`**.
 
@@ -24,11 +25,6 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
   {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
 
-/-- **`CurRun` with `idle ≠ cur` gives `SchedAct`** (the first lines of `yield.entC`). -/
-theorem SchedAct.ofCurRun {s : S} (hC : CurRun st s) (ni : L.idleW s ≠ L.curW s) : SchedAct st s := fun _ _ =>
-  have f := hC ni
-  ⟨f.2.1, f.2.2.2.2.1, f.2.2.2.2.2.1⟩
-
 /-- **An entry's `entD` post is an exit state.** -/
 theorem S1aExitState.ofEntD {s' : S}
     (h : (S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H.tcbs s') ∧
@@ -44,8 +40,8 @@ theorem syscall.handle_interrupt_entry.exit (hA : P0.ArchTotal ar) {s : S} (a : 
       SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ∧
       interrupt.handle_interrupt st ar s1 a1 irq ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄) :
     syscall.handle_interrupt_entry st ar s a irq ⦃ s' _ => S1aExitState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s' ⦄ := by
-  obtain ⟨⟨Ac, Ub, D⟩, -, hU, hC, ni, -⟩ := E
-  refine WP.spec_mono (syscall.handle_interrupt_entry.entD hA a irq D hU (SchedAct.ofCurRun hC ni) hpre) fun r h => ?_
+  obtain ⟨⟨Ac, Ub, D⟩, -, hU, hC, -, -⟩ := E
+  refine WP.spec_mono (syscall.handle_interrupt_entry.entD hA a irq D hU (SchedAct.ofCurRun hC) hpre) fun r h => ?_
   obtain ⟨s', a'⟩ := r
   simp only [WP.uncurry'_pair] at h ⊢
   exact S1aExitState.ofEntD h
@@ -60,8 +56,8 @@ theorem syscall.handle_user_exception.exit (hA : P0.ArchTotal ar) {s : S} (a : A
         L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s1 ∧
         L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄) :
     syscall.handle_user_exception st ar s a number code ⦃ s' _ => S1aExitState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s' ⦄ := by
-  obtain ⟨⟨Ac, Ub, D⟩, -, hU, hC, ni, -⟩ := E
-  refine WP.spec_mono (syscall.handle_user_exception.entD hA a number code D hU (SchedAct.ofCurRun hC ni) (hpre Ac Ub D))
+  obtain ⟨⟨Ac, Ub, D⟩, -, hU, hC, -, -⟩ := E
+  refine WP.spec_mono (syscall.handle_user_exception.entD hA a number code D hU (SchedAct.ofCurRun hC) (hpre Ac Ub D))
     fun r h => ?_
   obtain ⟨s', a'⟩ := r
   simp only [WP.uncurry'_pair] at h ⊢
@@ -76,8 +72,8 @@ theorem syscall.handle_vm_fault.exit (hA : P0.ArchTotal ar) {s : S} (a : A) (add
         L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s1 ∧
         L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄) :
     syscall.handle_vm_fault st ar s a addr code ⦃ s' _ => S1aExitState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s' ⦄ := by
-  obtain ⟨⟨Ac, Ub, D⟩, -, hU, hC, ni, -⟩ := E
-  refine WP.spec_mono (syscall.handle_vm_fault.entD hA a addr code D hU (SchedAct.ofCurRun hC ni) (hpre Ac Ub D))
+  obtain ⟨⟨Ac, Ub, D⟩, -, hU, hC, -, -⟩ := E
+  refine WP.spec_mono (syscall.handle_vm_fault.entD hA a addr code D hU (SchedAct.ofCurRun hC) (hpre Ac Ub D))
     fun r h => ?_
   obtain ⟨s', a'⟩ := r
   simp only [WP.uncurry'_pair] at h ⊢
