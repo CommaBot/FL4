@@ -39,7 +39,7 @@ theorem ipc.do_ipc_transfer.xferCall (hA : P0.ArchTotal ar) {Rp Nt Vc' Ub' Pt' X
   have J := h.1
   obtain ⟨-, hB, hX, hS, hSg⟩ := J.blk
   have o0 : LvRO layout.reply.TCB.val := by unfold LvRO; simp [layout.reply.TCB]
-  exact ⟨J.q X Q R hq, hB, hX, hS, hSg, J.act, J.cur, J.lv.idle, fun y hy K k1 k2 k3 k4 => J.fr y hy K k1 k2 k3 k4,
+  exact ⟨J.q X Q R hq, hB, hX, hS, hSg, J.act, J.cur, J.lv.idle, fun y hy K k1 k2 k3 k4 => J.fr y hy K k1 k2 k3 k4, -- audit:anon-ok (`XferPost` is a conjunction)
     fun r hr' => J.lv.r r hr' _ o0 (by simp [LvX.none])⟩
 
 end Fl4ProofsA64.P1.W7.R.ST
