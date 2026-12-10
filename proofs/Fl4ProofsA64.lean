@@ -3518,3 +3518,10 @@ import Fl4ProofsA64.P1.S1aActRunExh
 import Fl4ProofsA64.P1.S1aActVppiExh
 import Fl4ProofsA64.P1.S1aAcRet
 import Fl4ProofsA64.P1.S1aActVcRunEnt
+import Fl4ProofsA64.P1.S1aActIdleInv
+import Fl4ProofsA64.P1.S1aActIdleInvWit
+import Fl4ProofsA64.P1.S1aActIdlePrim
+import Fl4ProofsA64.P1.S1aActIdlePrim2
+import Fl4ProofsA64.P1.S1aActIdlePrim3
+import Fl4ProofsA64.P1.S1aActIdleInvWit2
+import Fl4ProofsA64.P1.S1aActIdleSched
