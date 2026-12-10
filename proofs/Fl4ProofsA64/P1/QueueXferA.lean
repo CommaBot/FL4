@@ -241,21 +241,24 @@ theorem endpoint.send_ipc.rcvAP {A : Type _} {ar : machine.Arch A} (hA : P0.Arch
     (hUl : ∀ (X : Set U64) (i : U64) (s2 s3 : S), SchedQueuesInvX st T Cs Ω H X s2 Q R →
       ObjsOK st Ω Sg Rp Scs Nt Z s2 → (∀ b ∈ Sg, b ∈ Ω) → i ∈ Rp → L.mem s2 (rTcbA i) = (L.epQ s e).head →
       ¬ Runnable (L.mem s2 (stA (L.epQ s e).head)) → ((L.epQ s e).head ∈ X ∨ ¬ Blocked (L.mem s2 (stA (L.epQ s e).head))) →
-      L.idleW s2 ≠ (L.epQ s e).head → ipc.reply_unlink st s2 i (L.epQ s e).head = ok s3 → P s2 → P s3)
+      L.idleW s2 ≠ (L.epQ s e).head → (L.epQ s e).head ∈ T → ipc.reply_unlink st s2 i (L.epQ s e).head = ok s3 → P s2 → P s3)
     (hPush : ∀ (s3 : S) (cd : Bool) (i : U64) (r : S × A),
       SndRcvP3 st T Cs Ω H Sg Rp Scs Nt Ac Z Q R s t (L.epQ s e).head i s3 →
+      (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head →
       ipc.reply_push st ar s3 a t (L.epQ s e).head i cd = ok r → P s3 → P r.1)
     (hInact : ∀ (s3 : S) (i : U64) (r : S × A), SndRcvP3 st T Cs Ω H Sg Rp Scs Nt Ac Z Q R s t (L.epQ s e).head i s3 →
+      (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head →
       (do let s5 ← sched.set_thread_state st s3 t sched.TS_INACTIVE
           ok (s5, a) : Result (S × A)) = ok r → P s3 → P r.1)
     (hDon : can_donate = true → ∀ (s3 : S) (i : U64) (r : S × A),
       SndRcvP3 st T Cs Ω H Sg Rp Scs Nt Ac Z Q R s t (L.epQ s e).head i s3 →
+      (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head →
       (do let i2 ← obj.Tcb.sc st (L.epQ s e).head s3
           if i2 = 0#u64 then do
               let i3 ← obj.Tcb.sc st t s3
               schedcontext.donate st ar s3 a i3 (L.epQ s e).head
             else ok (s3, a) : Result (S × A)) = ok r → P s3 → P r.1)
-    (hTail : ∀ (s4 : S) (a1 : A) (r : S × A), (L.epQ s e).head ∈ T → SndRcvP4 st T Cs Ω H Sg Rp Scs Nt Ac Z (L.epQ s e).head s4 →
+    (hTail : ∀ (s4 : S) (a1 : A) (r : S × A), (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head → SndRcvP4 st T Cs Ω H Sg Rp Scs Nt Ac Z (L.epQ s e).head s4 →
       (do let s5 ← sched.set_thread_state st s4 (L.epQ s e).head sched.TS_RUNNING
           let s6 ← endpoint.unblock_sporadic st s5 (L.epQ s e).head
           let s7 ← sched.possible_switch_to st s6 (L.epQ s e).head
@@ -335,7 +338,7 @@ theorem endpoint.send_ipc.rcvAP {A : Type _} {ar : machine.Arch A} (hA : P0.Arch
         (k3.stf ht (Ne.symm hdt)).trans (Fst t ht), (k3.inqf ht).trans (Fiq t ht), (k3.scf ht).trans (Fsc t ht),
         ?_, k3.idleW.trans ei2', (k3.scf hdT).trans (Fsc hd hdT),
         (k3.fld hd hdT 3672#u64 (by simp) (by simp) (by simp) (by simp) (fun _ => ⟨by simp, by simp⟩)).trans rv2⟩,
-        hUl _ i s2 s3 h2 hX2.1 hsub hiR hit hnrun (Or.inl (Or.inr rfl)) hid2 eqU p2⟩
+        hUl _ i s2 s3 h2 hX2.1 hsub hiR hit hnrun (Or.inl (Or.inr rfl)) hid2 hdT eqU p2⟩
       · obtain ⟨hy1, hy2⟩ := hy
         rcases hy1 with hy1 | hy1
         · exact absurd hy1 (Set.notMem_empty _)
@@ -379,7 +382,7 @@ theorem endpoint.send_ipc.rcvAP {A : Type _} {ar : machine.Arch A} (hA : P0.Arch
     refine WP.spec_mono (spec_eq' (send_tail s4 a1 hd Q4 R4 h4 hB4 hX4 hS4 hSg4 hdT hXc4 hx4 hnr4 hdA4)) ?_
     rintro ⟨s7, a7⟩ ⟨eqT, hb⟩
     try simp only [WP.uncurry'_pair] at hb ⊢
-    exact ⟨hb, hTail s4 a1 (s7, a7) hdT hP4 eqT p4⟩
+    exact ⟨hb, hTail s4 a1 (s7, a7) hdT hdt hdi hP4 eqT p4⟩
   have Ppush : ∀ cd : Bool, (i != 0#u64) = true → ipc.reply_push st ar s3 a t hd i cd ⦃ r => SndRcvP4 st T Cs Ω H Sg Rp Scs Nt Ac Z hd r.1 ⦄ := by
     intro cd hi
     obtain ⟨hdX, hiR, hiz⟩ := hpu3 hi
@@ -448,14 +451,14 @@ theorem endpoint.send_ipc.rcvAP {A : Type _} {ar : machine.Arch A} (hA : P0.Arch
   split
   · repeat' split
     all_goals first
-      | exact WP3 Pinact (fun r he hp => hInact s3 i r hP3 he hp)
-      | exact WP3 (Ppush _ (by assumption)) (fun r he hp => hPush s3 _ i r hP3 he hp)
+      | exact WP3 Pinact (fun r he hp => hInact s3 i r hP3 hdT hdt hdi he hp)
+      | exact WP3 (Ppush _ (by assumption)) (fun r he hp => hPush s3 _ i r hP3 hdT hdt hdi he hp)
   · step with obj.Tcb.fault_type.any as ⟨i1, _⟩
     repeat' split
     all_goals first
-      | exact WP3 Pinact (fun r he hp => hInact s3 i r hP3 he hp)
-      | exact WP3 (Ppush _ (by assumption)) (fun r he hp => hPush s3 _ i r hP3 he hp)
-      | exact WP3 (Pdon (by assumption)) (fun r he hp => hDon (by assumption) s3 i r hP3 he hp)
+      | exact WP3 Pinact (fun r he hp => hInact s3 i r hP3 hdT hdt hdi he hp)
+      | exact WP3 (Ppush _ (by assumption)) (fun r he hp => hPush s3 _ i r hP3 hdT hdt hdi he hp)
+      | exact WP3 (Pdon (by assumption)) (fun r he hp => hDon (by assumption) s3 i r hP3 hdT hdt hdi he hp)
       | exact WP3 Pok (fun r he hp => by simp only [Result.ok.injEq] at he; subst he; exact hp)
 
 -- a64: `_A` twin (`XferOKA`) of the QueueIpc lemma below
