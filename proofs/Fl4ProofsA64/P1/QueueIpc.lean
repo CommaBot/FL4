@@ -2875,6 +2875,7 @@ theorem ipc.reply_push.ipcAP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTot
       SchedQueuesInv st T Cs Ω H s6 Q6 R6 → BoundInv st T Ac s6 → XInv st T Cs Ω Sg Rp Scs Nt Z s6 →
       SCsOK st T Ω Sg Scs Z Ac s6 → SgOK st Ω Sg s6 → L.mem s (scA caller) ∈ Scs → callee ∈ T → caller ∈ T →
       L.mem s6 (runVcpuA callee) = 0#u64 →
+      L.mem s6 (stA caller) = sched.TS_BLOCKED_ON_REPLY → L.curW s6 = L.curW s → L.idleW s6 = L.idleW s →
       schedcontext.donate st ar s6 a (L.mem s (scA caller)) callee = ok r' → P s6 → P r'.1) :
     ipc.reply_push st ar s a caller callee r can_donate ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧
       (∀ y ∈ T, y ≠ caller → L.mem s' (stA y) = L.mem s (stA y)) ∧
@@ -2930,7 +2931,7 @@ theorem ipc.reply_push.ipcAP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTot
           SCsOK st T Ω Sg Scs Z Ac s3 → SgOK st Ω Sg s3 →
           (∀ y ∈ T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
             L.mem s3 (core.num.U64.wrapping_add y K) = L.mem s2 (core.num.U64.wrapping_add y K)) →
-          (L.actionW s3 = L.actionW s2) → L.idleW s3 = L.idleW s2 →
+          (L.actionW s3 = L.actionW s2) → L.idleW s3 = L.idleW s2 → L.curW s3 = L.curW s2 →
           L.mem s3 (scReplyA i) = i2 → (i2 ≠ 0#u64 → headBit (L.mem s3 (rNextA i2)) = false) → P s3 →
           (do
             let s4 ← obj.Reply.set_prev st r s3 i2
@@ -2939,13 +2940,13 @@ theorem ipc.reply_push.ipcAP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTot
             schedcontext.donate st ar s6 a i callee) ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧
               (∀ y ∈ T, y ≠ caller → L.mem s' (stA y) = L.mem s (stA y)) ∧
               (L.mem s' (scA callee) = L.mem s (scA callee) ∨ L.mem s' (scA callee) = L.mem s (scA caller)) ∧ P s' ⦄ := by
-        intro s3 h3 hB3 hX3 hS3 hSg3 f3 a3 i3 hr3 hn3 p3
+        intro s3 h3 hB3 hX3 hS3 hSg3 f3 a3 i3 c3 hr3 hn3 p3
         obtain ⟨r32, rt0, rp8, rn16⟩ := rp_facts hO hr
         have ri : ∀ c ∈ Scs, r.val + 32 ≤ c.val ∨ c.val + 2 ^ Z c ≤ r.val := hO.rpSc r hr
         have rr : ∀ r' ∈ Rp, r'.val % 32 = 0 := fun r' hr' => (hO.rp r' hr').1
         -- `r.prev := i2`
         step with obj.Reply.set_prev.val as ⟨s4, e4⟩
-        obtain ⟨h4, hB4, hX4, hS4, hSg4, a4, -, i4, f4, o4⟩ := link_all (w := i2 &&& ~~~1#u64) h3 hB3 hX3 hS3 hSg3
+        obtain ⟨h4, hB4, hX4, hS4, hSg4, a4, c4, i4, f4, o4⟩ := link_all (w := i2 &&& ~~~1#u64) h3 hB3 hX3 hS3 hSg3
           ((hrΩ r hr).2.1)
           (fun r' hr' e => by rw [rp8, rTcbA_val (hO.rp r' hr')] at e; have := rr r' hr'; omega)
           (rword_ne_sc hO hr (by rw [rp8]; omega))
@@ -2964,7 +2965,7 @@ theorem ipc.reply_push.ipcAP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTot
           (rword_ne_spor hO hr (by rw [rp8]; omega))
           (fun r' hr' e => by rw [rp8, rNextA_val (hO.rp r' hr')] at e; have := rr r' hr'; omega)
           (fun c hc e => absurd e (rword_ne_screp hO hr (by rw [rp8]; omega) c hc))
-        rw [← e4] at h4 hB4 hX4 hS4 hSg4 a4 i4 f4 o4
+        rw [← e4] at h4 hB4 hX4 hS4 hSg4 a4 c4 i4 f4 o4
         have p4 := hWΩ _ s3 s4 _ _ Q R h3 ((hrΩ r hr).2.1) e4 p3
         have tci4 : L.mem s4 (scTcbA i) = caller := by
           have e : L.mem s4 (scA caller) = i := by
@@ -2982,7 +2983,7 @@ theorem ipc.reply_push.ipcAP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTot
         step with obj.Sc.set_reply.spec as ⟨s5, e5⟩
         have hiR : ∀ c ∈ Scs, c ≠ i → i.val + 2 ^ Z i ≤ c.val ∨ c.val + 2 ^ Z c ≤ i.val := fun c hc hne =>
           hO.scDisj i hiS c hc (Ne.symm hne)
-        obtain ⟨h5, hB5, hX5, hS5, hSg5, a5, -, i5, f5, -⟩ := link_all (w := r) h4 hB4 hX4 hS4 hSg4
+        obtain ⟨h5, hB5, hX5, hS5, hSg5, a5, c5, i5, f5, -⟩ := link_all (w := r) h4 hB4 hX4 hS4 hSg4
           (hsub _ (hO.repW i hiS))
           (fun r' hr' e => by
             rw [hiv.2.2.2.2.2.2.1, rTcbA_val (hO.rp r' hr')] at e
@@ -3040,12 +3041,12 @@ theorem ipc.reply_push.ipcAP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTot
             by_cases hz : i2 = 0#u64
             · exact hO.rp0 r' hr' (hh.symm.trans hz)
             · have := hn4 hz; rw [hh] at this; rw [this] at hb; exact absurd hb (by decide))
-        rw [← e5] at h5 hB5 hX5 hS5 hSg5 a5 i5 f5
+        rw [← e5] at h5 hB5 hX5 hS5 hSg5 a5 c5 i5 f5
         have p5 := hWΩ _ s4 s5 _ _ Q R h4 (hsub _ (hO.repW i hiS)) e5 p4
         -- `r.next := i` (head)
         step with obj.Reply.set_next.val1 as ⟨s6, e6⟩
         have hi_ev : i &&& ~~~1#u64 = i := mask1_of_even (by omega)
-        obtain ⟨h6, hB6, hX6, hS6, hSg6, a6, -, i6, f6, -⟩ := link_all (w := (i &&& ~~~1#u64) ||| 1#u64)
+        obtain ⟨h6, hB6, hX6, hS6, hSg6, a6, c6, i6, f6, -⟩ := link_all (w := (i &&& ~~~1#u64) ||| 1#u64)
           h5 hB5 hX5 hS5 hSg5 ((hrΩ r hr).2.2)
           (fun r' hr' e => by rw [rn16, rTcbA_val (hO.rp r' hr')] at e; have := rr r' hr'; omega)
           (rword_ne_sc hO hr (by rw [rn16]; omega))
@@ -3065,7 +3066,7 @@ theorem ipc.reply_push.ipcAP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTot
             rw [nx_mask _ _ (Or.inr rfl), hi_ev, e5]
             exact L.mem_wr_same (h4.omega _ (hsub _ (hO.repW i hiS))).1)
           (fun c hc e => absurd e (rword_ne_screp hO hr (by rw [rn16]; omega) c hc))
-        rw [← e6] at h6 hB6 hX6 hS6 hSg6 a6 i6 f6
+        rw [← e6] at h6 hB6 hX6 hS6 hSg6 a6 c6 i6 f6
         have p6 := hWΩ _ s5 s6 _ _ Q R h5 ((hrΩ r hr).2.2) e6 p5
         -- the donation
         have F : ∀ y ∈ T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → L.mem s6 (core.num.U64.wrapping_add y K) =
@@ -3073,6 +3074,7 @@ theorem ipc.reply_push.ipcAP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTot
           ((f6 y hy K hK hK8).trans ((f5 y hy K hK hK8).trans (f4 y hy K hK hK8))).trans (f3 y hy K hK hK8)
         have ea6 : L.actionW s6 = L.actionW s2 := (a6.trans (a5.trans a4)).trans a3
         have ei6 : L.idleW s6 = L.idleW s2 := (i6.trans (i5.trans i4)).trans i3
+        have cc6 : L.curW s6 = L.curW s := ((c6.trans (c5.trans c4)).trans c3).trans c2
         refine WP.spec_mono (spec_eq' (schedcontext.donate.ipc hA s6 a i callee caller Q R h6 hB6 hX6 hS6 hSg6 hcl ?_ hi0
           ⟨?_, ?_, ?_⟩ ?_ hce ?_ ?_ ?_ ?_ hne (by rw [ei]; exact hcA hci0) (by rw [ei6, id2]; exact hcei)
           ((F callee hce 3672#u64 (by simp) (by simp)).trans rv2)))
@@ -3093,7 +3095,9 @@ theorem ipc.reply_push.ipcAP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTot
         · obtain ⟨s', a'⟩ := r'
           simp only [WP.uncurry'_pair] at hh ⊢
           obtain ⟨eqD, hh⟩ := hh
-          refine ⟨hh.1, fun y hy hyc => ?_, Or.inr (by rw [hh.2.2.2, ei]), hDn s6 (s', a') Q R h6 hB6 hX6 hS6 hSg6 (by rw [← ei]; exact hiS) hce hcl ((F callee hce 3672#u64 (by simp) (by simp)).trans rv2) (by rw [← ei]; exact eqD) p6⟩
+          refine ⟨hh.1, fun y hy hyc => ?_, Or.inr (by rw [hh.2.2.2, ei]), hDn s6 (s', a') Q R h6 hB6 hX6 hS6 hSg6 (by rw [← ei]; exact hiS) hce hcl ((F callee hce 3672#u64 (by simp) (by simp)).trans rv2)
+            (by rw [stA_eq, F caller hcl _ (by simp) (by simp), ← stA_eq]; exact v2) cc6 (by rw [ei6, id2])
+            (by rw [← ei]; exact eqD) p6⟩
           rw [hh.2.1 y hy, stA_eq, F y hy _ (by simp) (by simp), ← stA_eq]; exact st2 y hy hyc
       split
       · rename_i hne0
@@ -3102,7 +3106,7 @@ theorem ipc.reply_push.ipcAP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTot
         obtain ⟨p32, pt0, pp8, pn16⟩ := rp_facts hO hp2
         have rr : ∀ r' ∈ Rp, r'.val % 32 = 0 := fun r' hr' => (hO.rp r' hr').1
         step with obj.Reply.set_next.val0 as ⟨s3, e3⟩
-        obtain ⟨h3, hB3, hX3, hS3, hSg3, a3, -, i3, f3, -⟩ := link_all (w := (r &&& ~~~1#u64) ||| 0#u64)
+        obtain ⟨h3, hB3, hX3, hS3, hSg3, a3, c3, i3, f3, -⟩ := link_all (w := (r &&& ~~~1#u64) ||| 0#u64)
           h2 hB2 hX2 hS2 hSg2 ((hrΩ i2 hp2).2.2)
           (fun r' hr' e => by rw [pn16, rTcbA_val (hO.rp r' hr')] at e; have := rr r' hr'; omega)
           (rword_ne_sc hO hp2 (by rw [pn16]; omega))
@@ -3117,15 +3121,15 @@ theorem ipc.reply_push.ipcAP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTot
           (rword_ne_spor hO hp2 (by rw [pn16]; omega))
           (fun r' hr' _ hb1 => absurd hb1 (by rw [nx_head0]; simp))
           (fun c hc e => absurd e (rword_ne_screp hO hp2 (by rw [pn16]; omega) c hc))
-        rw [← e3] at h3 hB3 hX3 hS3 hSg3 a3 i3 f3
-        refine pre s3 h3 hB3 hX3 hS3 hSg3 f3 a3 i3 ?_ (fun _ => ?_) (hWΩ _ s2 s3 _ _ Q R h2 ((hrΩ i2 hp2).2.2) e3 p2)
+        rw [← e3] at h3 hB3 hX3 hS3 hSg3 a3 c3 i3 f3
+        refine pre s3 h3 hB3 hX3 hS3 hSg3 f3 a3 i3 c3 ?_ (fun _ => ?_) (hWΩ _ s2 s3 _ _ Q R h2 ((hrΩ i2 hp2).2.2) e3 p2)
         · rw [e3, L.mem_wr_ne (h2.omega _ (hrΩ i2 hp2).2.2).1 (h2.omega _ (hsub _ (hO.repW i hiS))).1
             (rword_ne_screp hO hp2 (by rw [pn16]; omega) i hiS)]; exact ei2.symm
         · rw [e3, L.mem_wr_same (h2.omega _ (hrΩ i2 hp2).2.2).1]; exact nx_head0 _
       · try simp only [Aeneas.Std.bind_ok]
         rename_i hz
         have hz' : i2 = 0#u64 := UScalar.eq_of_val_eq (by simpa using hz)
-        exact pre s2 h2 hB2 hX2 hS2 hSg2 (fun _ _ _ _ _ => rfl) rfl rfl ei2.symm (fun h0 => absurd hz' h0) p2
+        exact pre s2 h2 hB2 hX2 hS2 hSg2 (fun _ _ _ _ _ => rfl) rfl rfl rfl ei2.symm (fun h0 => absurd hz' h0) p2
     · exact (WP.spec_ok _).2 ⟨ok2.1, ok2.2.1, ok2.2.2, p2⟩
   · exact (WP.spec_ok _).2 ⟨ok2.1, ok2.2.1, ok2.2.2, p2⟩
 
