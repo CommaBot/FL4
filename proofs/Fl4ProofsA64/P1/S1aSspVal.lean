@@ -267,13 +267,6 @@ variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar :
 
 local notation "wa" => core.num.U64.wrapping_add
 
-local macro "lbl_neS" : tactic => `(tactic| exact lbl_ne_of_val (by
-  simp [fl4_abi.label.TCBReadRegisters, fl4_abi.label.TCBWriteRegisters, fl4_abi.label.TCBCopyRegisters,
-    fl4_abi.label.TCBConfigure, fl4_abi.label.TCBSetPriority, fl4_abi.label.TCBSetMCPriority,
-    fl4_abi.label.TCBSetSchedParams, fl4_abi.label.TCBSuspend, fl4_abi.label.TCBResume,
-    fl4_abi.label.TCBSetPACKeys, fl4_abi.label.TCBSetHighVSpace, fl4_abi.label.TCBSetEPTRoot,
-    core.num.U64.MAX, U64.rMax]))
-
 set_option maxHeartbeats 16000000 in
 /-- **`Send` of `TCBSetSchedParams(mcp, 255; auth, sc, Null)` to a stopped thread `t`, as values** (module docstring): `dispatch_syscall … SysSend = ok (X, a)`,
 `X = wr (wr (wr (wr (wr (wr s STATE_r RESTART) (MCP t) mcp) (PRIO t) 255) (SC t) sc) (TCB sc) t) STATE_r RUNNING`. -/

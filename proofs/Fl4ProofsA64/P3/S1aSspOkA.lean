@@ -1,5 +1,5 @@
 import Fl4ProofsA64.P1.S1aSspVal
-import Fl4ProofsA64.P3.S1aRunFin
+import Fl4ProofsA64.P3.S1aTcbPost
 import Fl4ProofsA64.P3.S1aRunPre
 import Fl4ProofsA64.P3.S1aRunMsgGen
 
@@ -32,7 +32,7 @@ def SspW (x : BS) (r t sc mcp : U64) (b : U64) : Prop :=
   (b = stA r ∨ b = wa t 3440#u64 ∨ b = prioA t ∨ b = scA t ∨ b = scTcbA sc) ∨ SchedResW (sspX x r t sc mcp) b
 
 set_option maxHeartbeats 8000000 in
-/-- **What `finish` leaves after `sspX`** (module docstring). -/
+/-- **What `finish` leaves after `sspX`** (module docstring; `rc_tcb_post` at the five written words). -/
 theorem rc_ssp_post {T : Set U64} {x y : BS} {a1 a' : WA} {r rsc cn ib t sc mcp : U64}
     (R1 : RunCtx bst T r rsc cn ib x) (htT : t ∈ T) (ht : TcbAddr t) (hne : t ≠ r) (haT : Aligned (scTcbA sc))
     (hfoot : ∀ b, RcFoot bst r x b → b ≠ wa t 3440#u64 ∧ b ≠ prioA t ∧ b ≠ scA t ∧ b ≠ scTcbA sc)
@@ -79,104 +79,23 @@ theorem rc_ssp_post {T : Set U64} {x y : BS} {a1 a' : WA} {r rsc cn ib t sc mcp 
       (writesIn_wr haT)).trans (writesIn_wr aSr)).mono (fun b hb => ?_)
     rcases hb with (((((h | h) | h) | h) | h) | h) <;> simp [h]
   have np : NodePlaced bst T x (bL.cpu x) := R1.placed
-  have hk : bL.ksb (sspX x r t sc mcp) = bL.ksb x := WX.1
-  have hc' : bL.cpu (sspX x r t sc mcp) = bL.cpu x := WX.2.1
-  have nodeEq : ∀ o, bL.nodeAt (sspX x r t sc mcp) (bL.cpu (sspX x r t sc mcp)) o = bL.nodeAt x (bL.cpu x) o := fun o => by
-    rw [hc', nodeAt_of_ksb hk]
-  have keepN : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 →
-      bL.mem (sspX x r t sc mcp) (bL.nodeAt x (bL.cpu x) o) = bL.mem x (bL.nodeAt x (bL.cpu x) o) := fun o ho h8 =>
-    WX.mem_eq (nodeAt_aligned np ho h8) (by
-      rintro (h | h | h | h | h)
-      · rw [stA_eq] at h; exact node_ne_field np ho R1.inT ar (K := 3328#u64) (by simp) h
-      · exact node_ne_field np ho htT ht (K := 3440#u64) (by simp) h
-      · exact node_ne_field np ho htT ht (K := 3448#u64) (by simp) h
-      · exact node_ne_field np ho htT ht (K := 3464#u64) (by simp) h
-      · exact hNS o ho h)
-  have rcKeep : ∀ b, Aligned b → RcFoot bst r x b → b ≠ stA r → bL.mem (sspX x r t sc mcp) b = bL.mem x b := fun b hb hF hn =>
-    WX.mem_eq hb (by
-      rintro (h | h | h | h | h)
-      · exact hn h
-      · exact (hfoot b hF).1 h
-      · exact (hfoot b hF).2.1 h
-      · exact (hfoot b hF).2.2.1 h
-      · exact (hfoot b hF).2.2.2 h)
-  have curX : bL.curW (sspX x r t sc mcp) = r := by
-    unfold LawfulStore.curW; rw [nodeEq]
-    exact (keepN layout.node.CUR_THREAD (by simp [layout.node.CUR_THREAD]) (by simp [layout.node.CUR_THREAD])).trans R1.cur
-  have hact : bL.actionW (sspX x r t sc mcp) = sched.ACTION_RESUME_CURRENT := by
-    unfold LawfulStore.actionW; rw [nodeEq]
-    exact (keepN layout.node.SCHED_ACTION (by simp [layout.node.SCHED_ACTION]) (by simp [layout.node.SCHED_ACTION])).trans
-      (R1.act.trans resume_val.symm)
-  have htm : bL.mem (sspX x r t sc mcp) (bL.nodeAt (sspX x r t sc mcp) (bL.cpu (sspX x r t sc mcp)) layout.node.TIMER_MIN) = 0#u64 := by
-    rw [nodeEq]
-    exact (keepN layout.node.TIMER_MIN (by simp [layout.node.TIMER_MIN]) (by simp [layout.node.TIMER_MIN])).trans R1.tmin
-  have hrh : bL.mem (sspX x r t sc mcp) (bL.nodeAt (sspX x r t sc mcp) (bL.cpu (sspX x r t sc mcp)) layout.node.RELEASE_HEAD) = 0#u64 := by
-    rw [nodeEq]
-    exact (keepN layout.node.RELEASE_HEAD (by simp [layout.node.RELEASE_HEAD]) (by simp [layout.node.RELEASE_HEAD])).trans R1.rhd
-  have nYS : yieldA r ≠ stA r := by
-    rw [stA_eq]; exact field_ne (K1 := 3472#u64) (K2 := 3328#u64) ar ar (by simp) (by simp) (fun _ => by simp)
-  have nSS : scA r ≠ stA r := by
-    rw [stA_eq]; exact field_ne (K1 := 3464#u64) (K2 := 3328#u64) ar ar (by simp) (by simp) (fun _ => by simp)
-  have hy : bL.mem (sspX x r t sc mcp) (yieldA (bL.curW (sspX x r t sc mcp))) = 0#u64 := by
-    rw [curX]
-    exact (rcKeep (yieldA r) (field_aligned (K := 3472#u64) ar (by simp) (by simp)) (by unfold RcFoot; simp) nYS).trans R1.yld
-  have hst : bL.mem (sspX x r t sc mcp) (stA (bL.curW (sspX x r t sc mcp))) = sched.TS_RUNNING := by
-    rw [curX]; unfold sspX; exact wr_on aSr
-  have hc : bL.mem (sspX x r t sc mcp) (bL.nodeA (sspX x r t sc mcp) layout.node.CONSUMED) = 0#u64 := by
-    show bL.mem (sspX x r t sc mcp) (bL.nodeAt (sspX x r t sc mcp) (bL.cpu (sspX x r t sc mcp)) layout.node.CONSUMED) = 0#u64
-    rw [nodeEq]
-    exact (keepN layout.node.CONSUMED (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED])).trans hcons
-  have hcur : bL.mem (sspX x r t sc mcp) (bL.nodeA (sspX x r t sc mcp) layout.node.CUR_SC) = rsc := by
-    show bL.mem (sspX x r t sc mcp) (bL.nodeAt (sspX x r t sc mcp) (bL.cpu (sspX x r t sc mcp)) layout.node.CUR_SC) = rsc
-    rw [nodeEq]
-    exact (keepN layout.node.CUR_SC (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC])).trans R1.csc
-  have hsc : obj.Tcb.sc bst (bL.curW (sspX x r t sc mcp)) (sspX x r t sc mcp) = ok rsc := by
-    rw [curX]
-    rw [eq_of_spec_fd (obj.Tcb.sc.spec (st := bst) (sspX x r t sc mcp) r)]
-    exact congrArg ok ((rcKeep (scA r) (field_aligned (K := 3464#u64) ar (by simp) (by simp)) (by unfold RcFoot; simp) nSS).trans R1.scw)
-  have hrp : bL.mem (sspX x r t sc mcp) (bL.nodeA (sspX x r t sc mcp) layout.node.REPROGRAM) = 0#u64 := by
-    show bL.mem (sspX x r t sc mcp) (bL.nodeAt (sspX x r t sc mcp) (bL.cpu (sspX x r t sc mcp)) layout.node.REPROGRAM) = 0#u64
-    rw [nodeEq]
-    exact (keepN layout.node.REPROGRAM (by simp [layout.node.REPROGRAM]) (by simp [layout.node.REPROGRAM])).trans R1.repr
-  have npX : NodePlaced bst T (sspX x r t sc mcp) (bL.cpu (sspX x r t sc mcp)) := by rw [hc']; exact R1.placed.ksb hk
-  obtain ⟨FW, FC, FS, FRP, FCons, FCurSc, FSA⟩ := finish_resume_vals0 (ar := AR1) Wit2.ar1_total (sspX x r t sc mcp) y a1 a' npX
-    (by rw [curX]; exact R1.inT) (by rw [curX]; exact R1.taddr) hact htm hrh hy hst hc hcur hsc hrp ef
-  have nA : ∀ o, bL.nodeA (sspX x r t sc mcp) o = bL.nodeAt x (bL.cpu x) o := nodeEq
-  have FS' : bL.mem y (stA r) = sched.TS_RUNNING := by simpa [curX] using FS
-  have WY : WritesIn bst x y (SspW x r t sc mcp) := WritesIn.trans WX FW
-  have nSR : ∀ b, (∀ o : U64, o.val < 4288 → b ≠ bL.nodeAt x (bL.cpu x) o) → ¬ SchedResW (sspX x r t sc mcp) b := fun b h => by
-    rintro (e | e | e | e | e) <;> rw [nA] at e <;>
-      exact h _ (by simp [layout.node.SCHED_ACTION, layout.node.ARMED, layout.node.REPROGRAM, layout.node.IPI_PENDING,
-        layout.node.IPI_PENDING_HI]) e
-  refine ⟨WY, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · refine R1.of_writes WY (fun b hb => ?_)
-    rcases hb with (h | h | h | h | h) | h
-    · refine Or.inr ?_
-      rw [h, FS']; exact R1.run.symm
-    · exact Or.inl (fun hF => (hfoot b hF).1 h)
-    · exact Or.inl (fun hF => (hfoot b hF).2.1 h)
-    · exact Or.inl (fun hF => (hfoot b hF).2.2.1 h)
-    · exact Or.inl (fun hF => (hfoot b hF).2.2.2 h)
-    · rcases h with e | e | e | e | e
-      · refine Or.inr ?_
-        rw [e, FSA, nA]
-        rw [resume_val]; exact R1.act.symm
-      · rw [e, nA]
-        refine Or.inl (RcFoot.not_node R1 ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_) <;> simp [layout.node.ARMED]
-      · refine Or.inr ?_
-        rw [e, FRP, nA]
-        exact R1.repr.symm
-      · rw [e, nA]
-        refine Or.inl (RcFoot.not_node R1 ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_) <;> simp [layout.node.IPI_PENDING]
-      · rw [e, nA]
-        refine Or.inl (RcFoot.not_node R1 ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_) <;> simp [layout.node.IPI_PENDING_HI]
-  · rw [FW.mem_eq aM (nSR _ fun o ho => (node_ne_field np ho htT ht (K := 3440#u64) (by simp)).symm)]; exact vM
-  · rw [FW.mem_eq aP (nSR _ fun o ho => (node_ne_field np ho htT ht (K := 3448#u64) (by simp)).symm)]; exact vP
-  · rw [FW.mem_eq aC (nSR _ fun o ho => (node_ne_field np ho htT ht (K := 3464#u64) (by simp)).symm)]; exact vC
-  · rw [FW.mem_eq haT (nSR _ fun o ho => (hNS o ho).symm)]; exact vZ
-  · have := FCons
-    rw [show bL.nodeA (sspX x r t sc mcp) layout.node.CONSUMED = bL.nodeAt x (bL.cpu x) layout.node.CONSUMED from nodeEq _] at this
-    exact this
+  obtain ⟨WY, RY, vals, hcs⟩ := rc_tcb_post R1 WX (Or.inl rfl) (by unfold sspX; exact wr_on aSr)
+    (fun b hF h => by
+      rcases h with h | h | h | h | h
+      · exact h
+      · exact absurd h (hfoot b hF).1
+      · exact absurd h (hfoot b hF).2.1
+      · exact absurd h (hfoot b hF).2.2.1
+      · exact absurd h (hfoot b hF).2.2.2)
+    (fun b h o ho => by
+      rcases h with h | h | h | h | h
+      · rw [h, stA_eq]; exact (node_ne_field np ho R1.inT ar (K := 3328#u64) (by simp)).symm
+      · rw [h]; exact (node_ne_field np ho htT ht (K := 3440#u64) (by simp)).symm
+      · rw [h]; exact (node_ne_field np ho htT ht (K := 3448#u64) (by simp)).symm
+      · rw [h]; exact (node_ne_field np ho htT ht (K := 3464#u64) (by simp)).symm
+      · rw [h]; exact (hNS o ho).symm) hcons ef
+  exact ⟨WY, RY, (vals _ aM (Or.inr (Or.inl rfl))).trans vM, (vals _ aP (Or.inr (Or.inr (Or.inl rfl)))).trans vP,
+    (vals _ aC (Or.inr (Or.inr (Or.inr (Or.inl rfl))))).trans vC, (vals _ haT (Or.inr (Or.inr (Or.inr (Or.inr rfl))))).trans vZ, hcs⟩
 
 set_option maxHeartbeats 16000000 in
 /-- **The whole `syscall` of `Send` of `TCBSetSchedParams(mcp, 255; auth, sc, Null)` to a stopped thread `t`** (module docstring): the entry prefix (`FAULT_IP` write, `ClockStill`, the budget words), `dispatch_syscall.ssp` and `finish`; the exit is `rc_ssp_post`'s. -/

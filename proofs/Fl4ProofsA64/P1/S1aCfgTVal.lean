@@ -63,19 +63,22 @@ theorem obj.Slot.set_next_flags.val0 (s : S) (self n : U64) :
     apply UScalar.eq_of_val_eq; rw [UScalar.val_or]; simp
   simp only [obj.Slot.next_word.val, bind_ok, lift, L.write_eq, e, m, r, f, Bool.false_eq_true, ↓reduceIte, z]
 
+/-- **The words after a CDT insert** (`insert_with_cap` of a non-`Untyped`, non-revocable cap): `dest` gets `w0, w1`, `PREV := src`, `NEXT := nx` (flags cleared); `src.NEXT := dest`; `nx.PREV := dest` when `nx ≠ 0`. -/
+def insW (st : machine.Store S) [L : LawfulStore st] (s : S) (dest src nx w0 w1 : U64) : S :=
+  let s2 := L.wr (L.wr s dest w0) (wa dest 8#u64) w1
+  let s3 := L.wr s2 (wa dest 16#u64) src
+  let s4 := L.wr s3 (wa dest 24#u64) ((L.mem s3 (wa dest 24#u64) &&&
+    ~~~ (281474976710655#u64 ||| 281474976710656#u64 ||| 562949953421312#u64)) ||| (nx &&& 281474976710655#u64))
+  let s5 := L.wr s4 (wa src 24#u64) ((L.mem s4 (wa src 24#u64) &&& ~~~ 281474976710655#u64) |||
+    (dest &&& 281474976710655#u64))
+  if nx = 0#u64 then s5 else L.wr s5 (wa nx 16#u64) dest
+
 set_option maxHeartbeats 2000000 in
-/-- **`cdt.insert_with_cap` of a non-`Untyped`, non-revocable cap, as writes** (module docstring): `nx` the source's old successor (`next`). -/
+/-- **`cdt.insert_with_cap` of a non-`Untyped`, non-revocable cap, as writes** (module docstring; `insW`): `nx` the source's old successor (`next`). -/
 theorem cdt.insert_with_cap.val (s : S) {c : capability.Cap} {src dest nx w0 w1 : U64}
     (hfull : cdt.set_untyped_cap_as_full st s c c src = ok s) (hrev : objects.is_cap_revocable c c = ok false)
     (hE : capability.Cap.encode c = ok (w0, w1)) (hnx : obj.sext48 (L.mem s (wa src 24#u64)) = ok nx) :
-    cdt.insert_with_cap st s c c src dest =
-      ok (let s2 := L.wr (L.wr s dest w0) (wa dest 8#u64) w1
-          let s3 := L.wr s2 (wa dest 16#u64) src
-          let s4 := L.wr s3 (wa dest 24#u64) ((L.mem s3 (wa dest 24#u64) &&&
-            ~~~ (281474976710655#u64 ||| 281474976710656#u64 ||| 562949953421312#u64)) ||| (nx &&& 281474976710655#u64))
-          let s5 := L.wr s4 (wa src 24#u64) ((L.mem s4 (wa src 24#u64) &&& ~~~ 281474976710655#u64) |||
-            (dest &&& 281474976710655#u64))
-          if nx = 0#u64 then s5 else L.wr s5 (wa nx 16#u64) dest) := by
+    cdt.insert_with_cap st s c c src dest = ok (insW st s dest src nx w0 w1) := by
   have nl : obj.Slot.is_null nx = ok (decide (nx = 0#u64)) := rfl
   have nxr : obj.Slot.next st src s = ok nx := by
     unfold obj.Slot.next
@@ -84,7 +87,7 @@ theorem cdt.insert_with_cap.val (s : S) {c : capability.Cap} {src dest nx w0 w1 
   unfold cdt.insert_with_cap
   simp only [hrev, nxr, hfull, obj.Slot.set_cap.val s dest w0 w1 hE, obj.Slot.set_prev.val, obj.Slot.set_next_flags.val0,
     obj.Slot.set_next.val, nl, bind_ok]
-  by_cases h : nx = 0#u64 <;> simp [h]
+  by_cases h : nx = 0#u64 <;> simp [h, insW]
 
 /-- **A cap is the same object as itself** (`CNode`, `Pml4`, `Thread`). -/
 theorem same_object_as.cnode (p r g d : U64) :
@@ -98,7 +101,7 @@ theorem same_object_as.thread (p : U64) :
   simp [objects.same_object_as, objects.same_region_as]
 
 /-- **`still_valid` holds**: the source is non-null and still holds the cap, and the invoked TCB cap is still in place. -/
-theorem tcb.still_valid.true (s : S) (target slot src c : U64) {cap : capability.Cap} (hs : src ≠ 0#u64)
+theorem tcb.still_valid.true (s : S) (target slot src : U64) {cap : capability.Cap} (hs : src ≠ 0#u64)
     (hcs : obj.Slot.cap st src s = ok cap) (hso : objects.same_object_as cap cap = ok true)
     (hsl : obj.Slot.cap st slot s = ok (.Thread target)) :
     tcb.still_valid st s target slot cap src = ok true := by
@@ -106,6 +109,142 @@ theorem tcb.still_valid.true (s : S) (target slot src c : U64) {cap : capability
     unfold obj.Slot.is_null; exact congrArg ok (decide_eq_false hs)
   unfold tcb.still_valid
   simp only [nul, hcs, hso, hsl, same_object_as.thread, bind_ok, Bool.false_eq_true, ↓reduceIte]
+
+
+/-- **The kernel insert of the source slot `src` into `D`**: `insW` with the source's old successor read from the state. -/
+def insSl (st : machine.Store S) [L : LawfulStore st] (s : S) (D src w0 w1 : U64) : S := insW st s D src (sxF (L.mem s (wa src 24#u64))) w0 w1
+
+/-- The two space caps (`CNode`, `Pml4`): inserted as themselves, they are not `Untyped`, not revocable, non-null, the same object. -/
+def IsSpaceCap : capability.Cap → Prop
+  | .CNode .. => True
+  | .Pml4 .. => True
+  | _ => False
+
+theorem IsSpaceCap.facts {c : capability.Cap} (h : IsSpaceCap c) (s : S) (src : U64) :
+    cdt.set_untyped_cap_as_full st s c c src = ok s ∧ objects.is_cap_revocable c c = ok false ∧
+      capability.Cap.is_null c = ok false ∧ objects.same_object_as c c = ok true := by
+  cases c <;> simp_all [IsSpaceCap, cdt.set_untyped_cap_as_full, objects.is_cap_revocable, capability.Cap.is_null,
+    objects.same_object_as, objects.same_region_as]
+
+/-- **`install_tcb_cap` of a space cap `c` from `src` (still holding `c`) into a `Null` slot of `t`, as writes** (`insSl`); the invoked TCB cap is still in `slot`. -/
+theorem tcb.install_tcb_cap.insV {A : Type _} {ar : machine.Arch A} (s : S) (a : A) {t slot idx src w0 w1 : U64} {c : capability.Cap}
+    (hc : IsSpaceCap c) (hN : capA st s (slotIdx t idx) = .Null) (hs : src ≠ 0#u64) (hcs : capA st s src = c)
+    (hsl : capA st s slot = .Thread t) (hE : capability.Cap.encode c = ok (w0, w1)) :
+    tcb.install_tcb_cap st ar s a t slot idx c src = ok (.Ok (), insSl st s (slotIdx t idx) src w0 w1, a) := by
+  obtain ⟨hf, hr, hn, hso⟩ := IsSpaceCap.facts (st := st) hc s src
+  have still := tcb.still_valid.true (st := st) s t slot src (cap := c) hs ((capA_eq s src).trans (by rw [hcs])) hso
+    ((capA_eq s slot).trans (by rw [hsl]))
+  have ci : cdt.insert st s c src (slotIdx t idx) = ok (insSl st s (slotIdx t idx) src w0 w1) := by
+    unfold cdt.insert
+    rw [capA_eq, hcs, bind_ok]
+    exact cdt.insert_with_cap.val s hf hr hE (sext48_eq _)
+  unfold tcb.install_tcb_cap
+  repeat (first
+    | (simp only [uncurry_apply_pair, tcb_slot_val, bind_ok, cdt.delete.null (ar := ar) s a hN, core.result.Result.Insts.CoreOpsTry.branch,
+        hn, Bool.false_eq_true, ↓reduceIte, still, ci])
+    | dsimp only
+    | (simp only [uncurry_apply_pair]))
+
+/-- **`still_valid` fails for a null source** (the zero-address buffer). -/
+theorem tcb.still_valid.zero (s : S) (target slot : U64) (cap : capability.Cap) :
+    tcb.still_valid st s target slot cap 0#u64 = ok false := by
+  simp [tcb.still_valid, obj.Slot.is_null]
+
+/-- **`install_buffer` of address `0` (a null source) into a `Null` buffer slot of a non-current `t`**: only the `IPC_BUFFER` word is written, to `0`
+(`hcur`: `t` is not the current thread after that write). -/
+theorem tcb.install_buffer.zero {A : Type _} {ar : machine.Arch A} (s : S) (a : A) {t slot : U64} (cb : capability.Cap)
+    (hN : capA st s (slotIdx t layout.tcb.SLOT_BUFFER) = .Null) (hcur : L.curW (L.wr s (wa t 3512#u64) 0#u64) ≠ t) :
+    tcb.install_buffer st ar s a t slot 0#u64 (cb, 0#u64) = ok (.Ok (), L.wr s (wa t 3512#u64) 0#u64, a) := by
+  have sb : obj.Tcb.set_ipc_buffer st t s 0#u64 = ok (L.wr s (wa t 3512#u64) 0#u64) := by
+    obtain ⟨z, hz, hzv⟩ := spec_ex_fd (obj.Tcb.set_ipc_buffer.wr (st := st) s t 0#u64)
+    rw [hz, hzv]
+  have ne : obj.Tcb.Insts.CoreCmpPartialEqTcb.eq t (L.curW (L.wr s (wa t 3512#u64) 0#u64)) = ok false := by
+    unfold obj.Tcb.Insts.CoreCmpPartialEqTcb.eq
+    exact congrArg ok (decide_eq_false (fun e => hcur e.symm))
+  unfold tcb.install_buffer
+  repeat (first
+    | (simp only [uncurry_apply_pair, tcb_slot_val, bind_ok, cdt.delete.null (ar := ar) s a hN, core.result.Result.Insts.CoreOpsTry.branch,
+        sb, tcb.still_valid.zero, cur_thread_ok, ne, Bool.false_eq_true, ↓reduceIte])
+    | dsimp only
+    | (simp only [uncurry_apply_pair]))
+
+set_option maxHeartbeats 4000000 in
+/-- **`thread_control_caps` with `UPDATE_SPACE | UPDATE_IPC_BUFFER` (flags `12`), `Null` handlers, address `0`, as writes**: the `CTABLE` slot of `t` receives `cc` from `sa0`,
+the `VTABLE` slot `vc` from `sa1`, then the `IPC_BUFFER` word is `0`. Premises: the three target slots `Null`, the sources non-null holding the caps (the second at the state after the first insert),
+`slot` holds the `Thread t` cap (likewise), `t` not current after the writes. -/
+theorem tcb.thread_control_caps.cfgV {A : Type _} {ar : machine.Arch A} (s : S) (a : A) {t slot sa0 sa1 w0 w1 v0 v1 : U64} {cc vc cb : capability.Cap}
+    (hcc : IsSpaceCap cc) (hvc : IsSpaceCap vc) (hE0 : capability.Cap.encode cc = ok (w0, w1)) (hE1 : capability.Cap.encode vc = ok (v0, v1))
+    (hN0 : capA st s (slotIdx t layout.tcb.SLOT_CTABLE) = .Null) (hs0 : sa0 ≠ 0#u64) (hcs0 : capA st s sa0 = cc) (hsl0 : capA st s slot = .Thread t)
+    (hN1 : capA st (insSl st s (slotIdx t layout.tcb.SLOT_CTABLE) sa0 w0 w1) (slotIdx t layout.tcb.SLOT_VTABLE) = .Null) (hs1 : sa1 ≠ 0#u64)
+    (hcs1 : capA st (insSl st s (slotIdx t layout.tcb.SLOT_CTABLE) sa0 w0 w1) sa1 = vc)
+    (hsl1 : capA st (insSl st s (slotIdx t layout.tcb.SLOT_CTABLE) sa0 w0 w1) slot = .Thread t)
+    (hN2 : capA st (insSl st (insSl st s (slotIdx t layout.tcb.SLOT_CTABLE) sa0 w0 w1) (slotIdx t layout.tcb.SLOT_VTABLE) sa1 v0 v1)
+      (slotIdx t layout.tcb.SLOT_BUFFER) = .Null)
+    (hcur : L.curW (L.wr (insSl st (insSl st s (slotIdx t layout.tcb.SLOT_CTABLE) sa0 w0 w1) (slotIdx t layout.tcb.SLOT_VTABLE) sa1 v0 v1)
+      (wa t 3512#u64) 0#u64) ≠ t) :
+    tcb.thread_control_caps st ar s a t slot (.Null, 0#u64) (.Null, 0#u64) (cc, sa0) (vc, sa1) 0#u64 (cb, 0#u64) 12#u64 =
+      ok (.Ok (), L.wr (insSl st (insSl st s (slotIdx t layout.tcb.SLOT_CTABLE) sa0 w0 w1) (slotIdx t layout.tcb.SLOT_VTABLE) sa1 v0 v1)
+        (wa t 3512#u64) 0#u64, a) := by
+  have e1 : (12#u64 : U64) &&& 1#u64 = 0#u64 := by rfl
+  have e2 : (12#u64 : U64) &&& 2#u64 = 0#u64 := by rfl
+  have e3 : (12#u64 : U64) &&& 4#u64 = 4#u64 := by rfl
+  have e4 : (12#u64 : U64) &&& 8#u64 = 8#u64 := by rfl
+  have u1 : tcb.UPDATE_FAULT = 1#u64 := by simp [tcb.UPDATE_FAULT]
+  have u2 : tcb.UPDATE_TIMEOUT = 2#u64 := by simp [tcb.UPDATE_TIMEOUT]
+  have u4 : tcb.UPDATE_SPACE = 4#u64 := by simp [tcb.UPDATE_SPACE]
+  have u8 : tcb.UPDATE_IPC_BUFFER = 8#u64 := by simp [tcb.UPDATE_IPC_BUFFER]
+  have n0 : ((0#u64 : U64) != 0#u64) = false := by first | rfl | decide | simp
+  have n4 : ((4#u64 : U64) != 0#u64) = true := by first | rfl | decide | simp
+  have n8 : ((8#u64 : U64) != 0#u64) = true := by first | rfl | decide | simp
+  have i0 := tcb.install_tcb_cap.insV (ar := ar) s a (slot := slot) (idx := layout.tcb.SLOT_CTABLE) hcc hN0 hs0 hcs0 hsl0 hE0
+  have i1 := tcb.install_tcb_cap.insV (ar := ar) (insSl st s (slotIdx t layout.tcb.SLOT_CTABLE) sa0 w0 w1) a (slot := slot)
+    (idx := layout.tcb.SLOT_VTABLE) hvc hN1 hs1 hcs1 hsl1 hE1
+  have ib := tcb.install_buffer.zero (ar := ar) (insSl st (insSl st s (slotIdx t layout.tcb.SLOT_CTABLE) sa0 w0 w1) (slotIdx t layout.tcb.SLOT_VTABLE) sa1 v0 v1)
+    a (slot := slot) cb hN2 hcur
+  unfold tcb.thread_control_caps
+  repeat (first
+    | (simp only [uncurry_apply_pair, u1, u2, u4, u8, e1, e2, e3, e4, lift, bind_ok, n0, n4, n8, Bool.false_eq_true, ↓reduceIte, i0, i1, ib,
+        core.result.Result.Insts.CoreOpsTry.branch])
+    | dsimp only
+    | (simp only [uncurry_apply_pair]))
+
+
+set_option maxHeartbeats 4000000 in
+/-- **`decode_configure` of `Configure(0, 0, 0; CNode, Pml4 (mapped), buffer-slot)` reduces to the `thread_control_caps` call at the restart's state**: the three extras `sa0, sa1, sa2`
+(`CNode p r g d`, `Pml4 q true m`, any cap `cb`), the three data words `0` (no guard update), `Null` `CTABLE` / `VTABLE` slots of `t`, address `0`;
+the call is `htc` (`thread_control_caps.cfgV`) with the derived caps (themselves) and the buffer `(cb, 0)`. -/
+theorem tcb.decode_configure.cfgV {A : Type _} {ar : machine.Arch A} (s s1 : S) (a : A) {t sa0 sa1 sa2 p r g d q m : U64} {cb : capability.Cap}
+    {R : core.result.Result Unit error.Exc × S × A} (c : tcb.Ctx) (hge : c.length >= 3#u64)
+    (hx0 : tcb.extra c 0#usize = ok (some sa0)) (hx1 : tcb.extra c 1#usize = ok (some sa1)) (hx2 : tcb.extra c 2#usize = ok (some sa2))
+    (hca0 : capA st s sa0 = .CNode p r g d) (hca1 : capA st s sa1 = .Pml4 q true m) (hca2 : capA st s sa2 = cb)
+    (h0 : tcb.arg st s c 0#u64 = ok 0#u64) (h1 : tcb.arg st s c 1#u64 = ok 0#u64) (h2 : tcb.arg st s c 2#u64 = ok 0#u64)
+    (hN0 : capA st s (slotIdx t layout.tcb.SLOT_CTABLE) = .Null) (hN1 : capA st s (slotIdx t layout.tcb.SLOT_VTABLE) = .Null)
+    (hrc : tcb.restart_caller st s = ok s1)
+    (htc : tcb.thread_control_caps st ar s1 a t c.slot (.Null, 0#u64) (.Null, 0#u64) (.CNode p r g d, sa0) (.Pml4 q true m, sa1) 0#u64
+      (cb, 0#u64) 12#u64 = ok R) :
+    tcb.decode_configure st ar s a t c = ok R := by
+  have ew : ∀ (i : Std.Usize) (x : U64), tcb.extra c i = ok (some x) → tcb.extra_with_length c i 3#u64 = ok (.Ok x) :=
+    fun i x hx => by
+      unfold tcb.extra_with_length
+      simp only [hx, bind_ok, hge, ↓reduceIte]
+  have lr : ∀ (i : U64), capA st s (slotIdx t i) = .Null → cdt.slot_cap_long_running_delete st s (slotIdx t i) = ok false := fun i h => by
+    unfold cdt.slot_cap_long_running_delete
+    simp only [capA_eq, h, capability.Cap.is_null, bind_ok, ↓reduceIte]
+  have z0 : ((0#u64 : U64) != 0#u64) = false := by first | rfl | decide | simp
+  have dr : tcb.derive_roots st s t 0#u64 0#u64 sa0 sa1 = ok (.Ok (.CNode p r g d, .Pml4 q true m)) := by
+    unfold tcb.derive_roots tcb.derive_with_data
+    simp only [tcb_slot_val, lr _ hN0, lr _ hN1, bind_ok, capA_eq, hca0, hca1, z0, Bool.false_eq_true, ↓reduceIte,
+      objects.derive_cap, tcb.is_cnode, vspace.is_valid_vtable_root, core.result.Result.Insts.CoreOpsTry.branch]
+  have dfb : tcb.derive_for_buffer st s 0#u64 sa2 = ok (.Ok (cb, 0#u64)) := by
+    unfold tcb.derive_for_buffer
+    simp only [↓reduceIte, capA_eq, hca2, bind_ok]
+  have f12 : (tcb.UPDATE_SPACE ||| tcb.UPDATE_IPC_BUFFER) = 12#u64 := by
+    simp [tcb.UPDATE_SPACE, tcb.UPDATE_IPC_BUFFER]; rfl
+  unfold tcb.decode_configure
+  repeat (first
+    | (simp only [ew _ _ hx0, ew _ _ hx1, ew _ _ hx2, h0, h1, h2, dr, dfb, f12, hrc, htc, lift, bind_ok, Bool.false_eq_true, ↓reduceIte,
+        uncurry_apply_pair, core.result.Result.Insts.CoreOpsTry.branch])
+    | dsimp only)
 
 end
 

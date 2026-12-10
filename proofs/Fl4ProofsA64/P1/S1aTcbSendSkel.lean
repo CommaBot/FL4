@@ -32,6 +32,13 @@ theorem rd_state (s : S) (t : U64) : obj.Tcb.state st t s = ok (L.mem s (stA t))
   eq_of_spec_fd (obj.Tcb.state.spec (L := L) s t)
 end
 
+macro "lbl_neS" : tactic => `(tactic| exact lbl_ne_of_val (by
+  simp [fl4_abi.label.TCBReadRegisters, fl4_abi.label.TCBWriteRegisters, fl4_abi.label.TCBCopyRegisters,
+    fl4_abi.label.TCBConfigure, fl4_abi.label.TCBSetPriority, fl4_abi.label.TCBSetMCPriority,
+    fl4_abi.label.TCBSetSchedParams, fl4_abi.label.TCBSuspend, fl4_abi.label.TCBResume,
+    fl4_abi.label.TCBSetPACKeys, fl4_abi.label.TCBSetHighVSpace, fl4_abi.label.TCBSetEPTRoot,
+    core.num.U64.MAX, U64.rMax]))
+
 section d
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st] {A : Type} {ar : machine.Arch A}
 
