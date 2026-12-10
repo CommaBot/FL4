@@ -2250,10 +2250,9 @@ theorem smp.remote_tcb_stall.all {A : Type _} {ar : machine.Arch A} (hA : P0.Arc
   exact ⟨a2, b2, c2, d2, e2, f2.trans f1, g2.trans g1, h2.trans h1, i2.trans i1,
     fun y hy K hK hK8 => (j2 y hy K hK hK8).trans (j1 y hy K hK hK8), fun a ha => (k2 a ha).trans (k1 a ha)⟩
 
-/-- seL4 `schedContext_donate` of the SC `sc` of `fr` (in no ready or
-release queue, not the switch-to candidate, not idle) to `dst` (unbound, in no
-queue, not the candidate). -/
-theorem schedcontext.donate.ipcP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {X : Set U64} (s : S) (a : A)
+/-- **`donate.ipcP` with the tail hook also given the `RUN_VCPU` frame** (W29): the second half (`set_tcb`, `set_sc`,
+`migrate_tcb`) keeps every thread's `RUN_VCPU` word. -/
+theorem schedcontext.donate.ipcQ {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {X : Set U64} (s : S) (a : A)
     (sc dst fr : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64)
     (h : SchedQueuesInvX st T Cs Ω H X s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
     (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s) (hfr : fr ∈ T) (hscf : L.mem s (scA fr) = sc)
@@ -2284,7 +2283,8 @@ theorem schedcontext.donate.ipcP {A : Type _} {ar : machine.Arch A} (hA : P0.Arc
           let i1 ← obj.Sc.cpu st sc s3
           smp.migrate_tcb st ar s3 a1 dst i1 : Result (S × A)) = ok r →
       L.curW r.1 = L.curW s1 → L.idleW r.1 = L.idleW s1 → L.actionW r.1 = L.actionW s1 →
-      (∀ y ∈ T, L.mem r.1 (stA y) = L.mem s1 (stA y) ∧ L.mem r.1 (inqA y) = L.mem s1 (inqA y)) → P s1 → P r.1) :
+      (∀ y ∈ T, L.mem r.1 (stA y) = L.mem s1 (stA y) ∧ L.mem r.1 (inqA y) = L.mem s1 (inqA y)) →
+      (∀ y ∈ T, L.mem r.1 (runVcpuA y) = L.mem s1 (runVcpuA y)) → P s1 → P r.1) :
     schedcontext.donate st ar s a sc dst ⦃ s' _ => BlkOKX st T Cs Ω H Sg Rp Scs Nt Z Ac X s' ∧
       (∀ y ∈ T, L.mem s' (stA y) = L.mem s (stA y)) ∧ (∀ y ∈ T, L.mem s' (replyA y) = L.mem s (replyA y)) ∧
       L.mem s' (scA dst) = sc ∧ P s' ⦄ := by
@@ -2335,7 +2335,8 @@ theorem schedcontext.donate.ipcP {A : Type _} {ar : machine.Arch A} (hA : P0.Arc
       obtain ⟨⟨eqT, hh⟩, w, -⟩ := hh
       obtain ⟨ec, ei', ea, -, fk⟩ := donW_keeps hT h6.nodes h6.cur (h6.omega _ (hSg.sub _ hfixΩ.1)) hdst w
       refine ⟨hh.1, fun y hy => (hh.2.1 y hy).trans (st6 y hy), fun y hy => (hh.2.2.1 y hy).trans (rp6 y hy),
-        hh.2.2.2.2.1, hTl s6 a6 (s', a') Q6 R6 h6 eqT ec ei' ea (fun y hy => ⟨?_, ?_⟩) p6⟩
+        hh.2.2.2.2.1, hTl s6 a6 (s', a') Q6 R6 h6 eqT ec ei' ea (fun y hy => ⟨?_, ?_⟩)
+          (fun y hy => fk y hy 3672#u64 (by simp) (by simp) (by simp) (by simp) (fun _ => ⟨by simp, by simp⟩)) p6⟩
       · rw [stA_eq]; exact fk y hy _ (by simp) (by simp) (by simp) (by simp) (fun _ => ⟨by simp, by simp⟩)
       · rw [inqA_eq]; exact fk y hy _ (by simp) (by simp) (by simp) (by simp) (fun _ => ⟨by simp, by simp⟩)
   split
@@ -2422,6 +2423,48 @@ theorem schedcontext.donate.ipcP {A : Type _} {ar : machine.Arch A} (hA : P0.Arc
     · try simp only [Aeneas.Std.bind_ok]
       refine (WP.spec_ok _).2 ?_
       exact ⟨Q, R, k1, kB2, k3, ktx', k4, k5, st5, rp5, ks0, sy5, iq5, sg5, cs5, ki.trans (ei2), af5, rv5, p5⟩
+
+/-- seL4 `schedContext_donate` of the SC `sc` of `fr` (in no ready or
+release queue, not the switch-to candidate, not idle) to `dst` (unbound, in no
+queue, not the candidate). -/
+theorem schedcontext.donate.ipcP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {X : Set U64} (s : S) (a : A)
+    (sc dst fr : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInvX st T Cs Ω H X s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s) (hfr : fr ∈ T) (hscf : L.mem s (scA fr) = sc)
+    (hsc0 : sc ≠ 0#u64)
+    (hfout : (L.mem s (inqA fr) &&& sched.Q_QUEUED) = 0#u64 ∧ (L.mem s (inqA fr) &&& sched.Q_RELEASE) = 0#u64 ∧
+      L.actionW s ≠ fr)
+    (hfi : L.idleW s ≠ fr) (hdst : dst ∈ T) (hd0 : L.mem s (scA dst) = 0#u64)
+    (hdq : (L.mem s (inqA dst) &&& sched.Q_QUEUED) = 0#u64) (hdr : (L.mem s (inqA dst) &&& sched.Q_RELEASE) = 0#u64)
+    (hda : L.actionW s ≠ dst) (hne : dst ≠ fr) (hscA : sc ∈ Ac) (hdi : L.idleW s ≠ dst)
+    (hdrv : L.mem s (runVcpuA dst) = 0#u64)
+    (P : S → Prop) (hP : P s)
+    -- hook: the remote stall of the SC's thread keeps `P`
+    (hSt : ∀ (i : U64) (s2 : S) (a2 : A), i ∈ T → smp.remote_tcb_stall st ar s a i = ok (s2, a2) →
+      L.actionW s2 = L.actionW s → L.curW s2 = L.curW s → L.idleW s2 = L.idleW s →
+      (∀ y ∈ T, ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
+        L.mem s2 (core.num.U64.wrapping_add y K) = L.mem s (core.num.U64.wrapping_add y K)) → P s → P s2)
+    -- hook: the clear of the SC thread's `SC` field keeps `P`
+    (hWr : ∀ (s4 : S) (i : U64) (Q' : U64 → U64 → List U64) (R' : U64 → List U64),
+      SchedQueuesInvX st T Cs Ω H X s4 Q' R' → i ∈ T → P s4 → P (L.wr s4 (scA i) 0#u64))
+    -- hook: `reschedule_required` keeps `P`
+    (hRs : ∀ (s5 s6 : S) (Q' : U64 → U64 → List U64) (R' : U64 → List U64),
+      SchedQueuesInvX st T Cs Ω H X s5 Q' R' → SgOK st Ω Sg s5 → sched.reschedule_required st s5 = ok s6 → P s5 → P s6)
+    -- hook: the second half (`set_tcb`, `set_sc`, `migrate_tcb`) keeps `P`
+    (hTl : ∀ (s1 : S) (a1 : A) (r : S × A) (Q' : U64 → U64 → List U64) (R' : U64 → List U64),
+      SchedQueuesInvX st T Cs Ω H X s1 Q' R' →
+      (do let s2 ← obj.Sc.set_tcb st sc s1 dst
+          let s3 ← obj.Tcb.set_sc st dst s2 sc
+          let i1 ← obj.Sc.cpu st sc s3
+          smp.migrate_tcb st ar s3 a1 dst i1 : Result (S × A)) = ok r →
+      L.curW r.1 = L.curW s1 → L.idleW r.1 = L.idleW s1 → L.actionW r.1 = L.actionW s1 →
+      (∀ y ∈ T, L.mem r.1 (stA y) = L.mem s1 (stA y) ∧ L.mem r.1 (inqA y) = L.mem s1 (inqA y)) → P s1 → P r.1) :
+    schedcontext.donate st ar s a sc dst ⦃ s' _ => BlkOKX st T Cs Ω H Sg Rp Scs Nt Z Ac X s' ∧
+      (∀ y ∈ T, L.mem s' (stA y) = L.mem s (stA y)) ∧ (∀ y ∈ T, L.mem s' (replyA y) = L.mem s (replyA y)) ∧
+      L.mem s' (scA dst) = sc ∧ P s' ⦄ :=
+  schedcontext.donate.ipcQ hA s a sc dst fr Q R h hB hX hS hSg hfr hscf hsc0 hfout hfi hdst hd0 hdq hdr hda hne hscA hdi
+    hdrv P hP hSt hWr hRs
+    (fun s1 a1 r Q' R' h1 he hc hi ha hf _ p1 => hTl s1 a1 r Q' R' h1 he hc hi ha hf p1)
 
 theorem schedcontext.donate.ipc {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {X : Set U64} (s : S) (a : A)
     (sc dst fr : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64)
