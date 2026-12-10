@@ -255,6 +255,39 @@ theorem sched.charge_budget.exh (hA : P0.ArchTotal ar) {s : S} (a : A) (used : U
     exact ⟨P3, hRV3, ec⟩
 
 set_option maxHeartbeats 16000000 in
+/-- **Without `BudgetSuff`, `check_budget` returns false** after charging the budget (timeout fault included); the current thread is unchanged. -/
+theorem sched.check_budget.exh (hA : P0.ArchTotal ar) {s : S} (a : A)
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (h : BK s)
+    (hks : HeapKsOff H (L.ksb s)) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+    (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
+    (hna : L.actionW s ≠ L.curW s) (hcA : L.cscW s ∈ Ac)
+    (hcb : CanBlock st H.tcbs Ac s (L.curW s)) (hRV : RunVcpuInv st H.tcbs s) (hs : SchedAct st s) (hc0 : 0#u64 ∈ Cs)
+    (hx : ¬ BudgetSuff st ar s a) :
+    sched.check_budget st ar s a ⦃ r s' _ =>
+      r = false ∧ RpPI st H Cs OS Vc ia ie Ac s s' ∧ SchedAct st s' ∧
+        RunVcpuInv st H.tcbs s' ∧ L.curW s' = L.curW s ⦄ := by
+  have h0 := B.ly.h0
+  have hcT : L.curW s ∈ H.tcbs := h.1.choose_spec.choose_spec.curT
+  unfold sched.check_budget
+  obtain ⟨sc, esc, -⟩ := specEx (sched.cur_sc.spec (st := st) s)
+  obtain ⟨c, ec', -⟩ := specEx (sched.consumed.spec (st := st) s)
+  rw [esc, bind_ok, ec', bind_ok]
+  obtain ⟨b, eb, -⟩ := specEx (sporadic.sufficient.ok (st := st) hA s a sc c)
+  have hbf : b = false := by
+    cases b
+    · rfl
+    exact absurd ⟨sc, c, esc, ec', eb⟩ hx
+  rw [eb, bind_ok, hbf]
+  simp only [Bool.false_eq_true, if_false]
+  refine WP.spec_bind (WP.spec_and
+    (sched.charge_budget.exh hA a c true I B Y h hks Pz hcsc hna hcA hRV hc0 hcb hs)
+    (sched.charge_budget.schedActT hA a c true B Y h Pz I.del.sca I.ts hks I.del.vr (fun _ => hcsc) hna hcA
+      (fun _ => hcb) hRV hs)) ?_
+  rintro ⟨s1, a1⟩ P1
+  simp only [WP.uncurry'_pair] at P1
+  exact (WP.spec_ok _).2 ⟨rfl, P1.1.1, P1.2, P1.1.2.1, P1.1.2.2⟩
+
+set_option maxHeartbeats 16000000 in
 /-- **Without `BudgetSuff`, `check_budget_restart` returns false.** -/
 theorem sched.check_budget_restart.exh (hA : P0.ArchTotal ar) {s : S} (a : A)
     (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (h : BK s)
@@ -268,27 +301,7 @@ theorem sched.check_budget_restart.exh (hA : P0.ArchTotal ar) {s : S} (a : A)
         RunVcpuInv st H.tcbs s' ⦄ := by
   have h0 := B.ly.h0
   have hcT : L.curW s ∈ H.tcbs := h.1.choose_spec.choose_spec.curT
-  have CB : sched.check_budget st ar s a ⦃ r s' _ =>
-      r = false ∧ RpPI st H Cs OS Vc ia ie Ac s s' ∧ SchedAct st s' ∧
-        RunVcpuInv st H.tcbs s' ∧ L.curW s' = L.curW s ⦄ := by
-    unfold sched.check_budget
-    obtain ⟨sc, esc, -⟩ := specEx (sched.cur_sc.spec (st := st) s)
-    obtain ⟨c, ec', -⟩ := specEx (sched.consumed.spec (st := st) s)
-    rw [esc, bind_ok, ec', bind_ok]
-    obtain ⟨b, eb, -⟩ := specEx (sporadic.sufficient.ok (st := st) hA s a sc c)
-    have hbf : b = false := by
-      cases b
-      · rfl
-      exact absurd ⟨sc, c, esc, ec', eb⟩ hx
-    rw [eb, bind_ok, hbf]
-    simp only [Bool.false_eq_true, if_false]
-    refine WP.spec_bind (WP.spec_and
-      (sched.charge_budget.exh hA a c true I B Y h hks Pz hcsc hna hcA hRV hc0 hcb hs)
-      (sched.charge_budget.schedActT hA a c true B Y h Pz I.del.sca I.ts hks I.del.vr (fun _ => hcsc) hna hcA
-        (fun _ => hcb) hRV hs)) ?_
-    rintro ⟨s1, a1⟩ P1
-    simp only [WP.uncurry'_pair] at P1
-    exact (WP.spec_ok _).2 ⟨rfl, P1.1.1, P1.2, P1.1.2.1, P1.1.2.2⟩
+  have CB := sched.check_budget.exh (Ac := Ac) (extra := extra) (slot := slot) hA a I B Y h hks Pz hcsc hna hcA hcb hRV hs hc0 hx
   unfold sched.check_budget_restart
   refine WP.spec_bind CB ?_
   rintro ⟨r, s1, a1⟩ P1
@@ -343,6 +356,45 @@ theorem syscall.fault_ip_set.osk {s : S} (v : U64) (D : CD Ub s) :
     (fun k hk _ => by rw [h0] at hk; cases hk) d2 h2).2
 
 set_option maxHeartbeats 16000000 in
+/-- **`budget_ok` without `BudgetSuff` returns false** (after `update_timestamp`; the caller is not in `TS_RUNNING_VM`): the budget is charged
+(timeout fault included) and the chain, `SchedAct` and [J] `RunVcpuInv` hold. -/
+theorem syscall.budget_ok.exh (hA : P0.ArchTotal ar) {s1 : S} (a : A) {Ub1 : Set U64} (D1 : CD Ub1 s1)
+    (Pz1 : SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot) (hC : CurRun st s1)
+    (ni : L.idleW s1 ≠ L.curW s1) (hRV : RunVcpuInv st H.tcbs s1)
+    (nvm : L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM)
+    (hrest : sched.update_timestamp st ar s1 a ⦃ s2 a2 => ¬ BudgetSuff st ar s2 a2 ⦄) :
+    syscall.budget_ok st ar s1 a ⦃ b s3 _ => b = false ∧
+      (∃ Ac3 : Set U64, ∃ Ub3, Ub3 ⊆ Ub1 ∧
+        S1aChainD st ar H Cs OS Vc Uq Ub3 Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac3 K Ty s3) ∧
+      SchedAct st s3 ∧ RunVcpuInv st H.tcbs s3 ∧ L.ksb s3 = L.ksb s1 ⦄ := by
+  unfold syscall.budget_ok
+  have C := D1.ch
+  have q1 := C.blk.1.choose_spec.choose_spec
+  have hT := sched.update_timestamp.chainDK hA a D1
+  have hK := sched.update_timestamp.keepS (Vc := Vc) (Vc' := Vc) (Ub' := Uq) (Pt' := Pt) hA a C.sys C.sym C.blk C.del.heap
+    C.del.os C.hc0 C.del.vr C.del.wu
+  have hu := sched.update_timestamp.rvSt hA a q1.tcbs (q1.nodes _ q1.cur)
+  have hw := sched.update_timestamp.w (T := H.tcbs) hA s1 a (q1.nodes _ q1.cur)
+  refine WP.spec_bind (WP.spec_and (WP.spec_and (WP.spec_and (WP.spec_and hT hK) hu) hw) hrest) ?_
+  rintro ⟨s2, a2⟩ ⟨⟨⟨⟨⟨Ub2, hs2, D2, k2⟩, ⟨⟨-, -, -, ok⟩, -⟩⟩, fu⟩, w2⟩, hx⟩
+  have w2' : WritesIn st s1 s2 (PPW st s1) := w2
+  have c2 : CurKeep st s1 s2 := CurKeep.ofPP q1 (ks_work_units C.blk).2.1 w2'
+  have C2 := hC.of_keep c2
+  have ni2 := c2.ni ni
+  have g := C2 ni2
+  have hB := D2.ch.blk
+  have hRV2 : RunVcpuInv st H.tcbs s2 := hRV.rvSt fu
+  have nvm2 : L.mem s2 (stA (L.curW s2)) ≠ sched.TS_RUNNING_VM := by rw [c2.1, c2.2.2.2.2.1]; exact nvm
+  refine WP.spec_mono (sched.check_budget_restart.exh hA a2 D2.I D2.ch.sys D2.ch.sym hB D2.ch.hks (Pz1.keepO ok k2)
+    g.2.2.2.2.2.2 (na_of_act D2.ch.sys hB g.1) (cur_ac hB.2.1 (BlkOK.curMem hB) g.1 g.2.2.2.2.2.2).2
+    (CanBlock.ofCur D2.ch.sys hB C2 ni2) hRV2 (SchedAct.ofCurRun C2) D2.ch.hc0 nvm2 hx) ?_
+  rintro ⟨b, s3, a3⟩ h3
+  simp only [WP.uncurry'_pair] at h3 ⊢
+  obtain ⟨hb, P3, hs3', hRV3⟩ := h3
+  obtain ⟨Ub3, hs3, D3⟩ := S1aChainD.ofRpPI D2 P3
+  exact ⟨hb, ⟨Ac, Ub3, fun x hx => hs2 (hs3 hx), D3⟩, hs3', hRV3, (RpPI.ksb P3).trans k2⟩
+
+set_option maxHeartbeats 16000000 in
 /-- **A syscall with an insufficient budget ends in an exit state** (module docstring; branch conditions [V?]). -/
 theorem syscall.syscall.exh.exit (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64}
     (hmm : ¬ number < fl4_abi.syscall.SYSCALL_MIN ∧ ¬ number > fl4_abi.syscall.SYSCALL_MAX)
@@ -384,31 +436,12 @@ theorem syscall.syscall.exh.exit (hA : P0.ArchTotal ar) {s : S} (a : A) {number 
       (∃ Ac3 : Set U64, ∃ Ub3, Ub3 ⊆ Ub ∧
         S1aChainD st ar H Cs OS Vc Uq Ub3 Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac3 K Ty s3) ∧
       SchedAct st s3 ∧ RunVcpuInv st H.tcbs s3 ∧ L.ksb s3 = L.ksb s ⦄ from ?_) ?_
-  · unfold syscall.budget_ok
-    have hT := sched.update_timestamp.chainDK hA a D1
-    have hK := sched.update_timestamp.keepS (Vc := Vc) (Vc' := Vc) (Ub' := Uq) (Pt' := Pt) hA a C.sys C.sym C.blk C.del.heap
-      C.del.os C.hc0 C.del.vr C.del.wu
-    have hu := sched.update_timestamp.rvSt hA a q1.tcbs (q1.nodes _ q1.cur)
-    have hw := sched.update_timestamp.w (T := H.tcbs) hA s1 a (q1.nodes _ q1.cur)
-    refine WP.spec_bind (WP.spec_and (WP.spec_and (WP.spec_and (WP.spec_and hT hK) hu) hw) hrest) ?_
-    rintro ⟨s2, a2⟩ ⟨⟨⟨⟨⟨Ub2, hs2, D2, k2⟩, ⟨⟨-, -, -, ok⟩, -⟩⟩, fu⟩, w2⟩, hx⟩
-    have w2' : WritesIn st s1 s2 (PPW st s1) := w2
-    have c2 : CurKeep st s1 s2 := CurKeep.ofPP q1 (ks_work_units C.blk).2.1 w2'
-    have c := c1.trans c2
-    have C2 := hC.of_keep c
-    have ni2 := c.ni ni
-    have g := C2 ni2
-    have hB := D2.ch.blk
-    have hRV2 : RunVcpuInv st H.tcbs s2 := hRV.rvSt (f1.trans fu)
-    have nvm2 : L.mem s2 (stA (L.curW s2)) ≠ sched.TS_RUNNING_VM := by rw [c.1, c.2.2.2.2.1]; exact nvm
-    refine WP.spec_mono (sched.check_budget_restart.exh hA a2 D2.I D2.ch.sys D2.ch.sym hB D2.ch.hks (Pz1.keepO ok k2)
-      g.2.2.2.2.2.2 (na_of_act D2.ch.sys hB g.1) (cur_ac hB.2.1 (BlkOK.curMem hB) g.1 g.2.2.2.2.2.2).2
-      (CanBlock.ofCur D2.ch.sys hB C2 ni2) hRV2 (SchedAct.ofCurRun C2) D2.ch.hc0 nvm2 hx) ?_
+  · refine WP.spec_mono (syscall.budget_ok.exh hA a D1 Pz1 (hC.of_keep c1)
+      (by rw [c1.1, c1.2.1]; exact ni) (hRV.rvSt f1) (by rw [c1.1, c1.2.2.2.2.1]; exact nvm) hrest) ?_
     rintro ⟨b, s3, a3⟩ h3
     simp only [WP.uncurry'_pair] at h3 ⊢
-    obtain ⟨hb, P3, hs3', hRV3⟩ := h3
-    obtain ⟨Ub3, hs3, D3⟩ := S1aChainD.ofRpPI D2 P3
-    exact ⟨hb, ⟨Ac, Ub3, fun x hx => hs1 (hs2 (hs3 hx)), D3⟩, hs3', hRV3, (RpPI.ksb P3).trans (k2.trans k1)⟩
+    obtain ⟨hb, ⟨Ac3, Ub3, hsub, D3⟩, hs3, hRV3, k3⟩ := h3
+    exact ⟨hb, ⟨Ac3, Ub3, fun x hx => hs1 (hsub hx), D3⟩, hs3, hRV3, k3.trans k1⟩
   rintro ⟨b, s3, a3⟩ h3
   simp only [WP.uncurry'_pair] at h3
   obtain ⟨hb, ⟨Ac3, Ub3, -, D3⟩, hs3, hRV3, k3⟩ := h3
