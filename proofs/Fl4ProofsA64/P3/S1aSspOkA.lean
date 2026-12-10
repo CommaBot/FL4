@@ -9,7 +9,7 @@ P3 (aarch64, Wave 36 slot 5): **the whole `syscall` of `Send` of `TCBSetSchedPar
 * **`sspX x r t sc mcp`**: the state `dispatch_syscall` leaves (`syscall.dispatch_syscall.ssp`): the caller `r`'s `STATE` (`RESTART` then `RUNNING`), `t`'s `MCP`, `PRIO` (`255`) and `SC` words, and `sc`'s `TCB` word.
 * **`rc_ssp_post`**: `finish` (`finish_resume_vals0`, S4: the caller resumes on its own SC, `REPROGRAM = CONSUMED = 0`) after `sspX` is the identity but for `SchedResW` (five node words); the explicit write set is `SspW` (the five words above, `STATE_r` included, and `SchedResW`);
   `RunCtx` holds again (`RunCtx.of_writes`: the written `RcFoot` words, `STATE_r`, `SCHED_ACTION`, `REPROGRAM`, get their entry values back); `t`'s `MCP` / `PRIO` / `SC` words and `sc`'s `TCB` word read `mcp`, `255`, `sc`, `t`.
-Premises: hypotheses only (`hfoot`: no `RunCtx` word is one of the four written words; the geometry facts). No [S]/[J]/[W]. Not covered: a non-stopped target, another core's SC, a sporadic SC (see `S1aSspVal`). New file only.
+Premises: hypotheses only (`hfoot`: no `RunCtx` word is one of the four written words — derivable from `hne`, `hRS`, `hNS` and `rcFoot_nodeCases` (`S1aRunStab`), kept as a premise to avoid the layout case split; the geometry facts). No [S]/[J]/[W]. Not covered: a non-stopped target, another core's SC, a sporadic SC (see `S1aSspVal`). New file only.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -42,7 +42,7 @@ theorem rc_ssp_post {T : Set U64} {x y : BS} {a1 a' : WA} {r rsc cn ib t sc mcp 
     (ef : syscall.finish bst AR1 (sspX x r t sc mcp) a1 = ok (y, a')) :
     WritesIn bst x y (SspW x r t sc mcp) ∧ RunCtx bst T r rsc cn ib y ∧ bL.mem y (wa t 3440#u64) = mcp ∧
     bL.mem y (prioA t) = 255#u64 ∧ bL.mem y (scA t) = sc ∧ bL.mem y (scTcbA sc) = t ∧
-    bL.mem y (bL.nodeAt x (bL.cpu x) layout.node.CONSUMED) = 0#u64 := by
+    bL.mem y (bL.nodeAt x (bL.cpu x) layout.node.CONSUMED) = 0#u64 ∧ bL.mem y (stA t) = bL.mem x (stA t) := by
   have ar := R1.taddr
   have aSr : Aligned (stA r) := by rw [stA_eq]; exact field_aligned ar (by simp) (by simp)
   have aM : Aligned (wa t 3440#u64) := field_aligned ht (by simp) (by simp)
@@ -148,7 +148,18 @@ theorem rc_ssp_post {T : Set U64} {x y : BS} {a1 a' : WA} {r rsc cn ib t sc mcp 
     rintro (e | e | e | e | e) <;> rw [nA] at e <;>
       exact h _ (by simp [layout.node.SCHED_ACTION, layout.node.ARMED, layout.node.REPROGRAM, layout.node.IPI_PENDING,
         layout.node.IPI_PENDING_HI]) e
-  refine ⟨WY, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  have eT : stA t = wa t 3328#u64 := by unfold stA layout.tcb.STATE layout.tcb.F; rfl
+  have aSt : Aligned (stA t) := by rw [eT]; exact field_aligned ht (by simp) (by simp)
+  have vSt : bL.mem y (stA t) = bL.mem x (stA t) := by
+    refine WY.mem_eq aSt ?_
+    rintro ((h | h | h | h | h) | h)
+    · exact fR 3328#u64 (by simp) (by rw [← eT]; exact h)
+    · exact fT 3328#u64 3440#u64 (by simp) (by simp) (by simp) (by rw [← eT]; exact h)
+    · exact fT 3328#u64 3448#u64 (by simp) (by simp) (by simp) (by rw [← eT]; exact h)
+    · exact fT 3328#u64 3464#u64 (by simp) (by simp) (by simp) (by rw [← eT]; exact h)
+    · exact hZt 3328#u64 (by simp) (by rw [← eT]; exact h)
+    · exact nSR (stA t) (fun o ho => by rw [eT]; exact (node_ne_field np ho htT ht (K := 3328#u64) (by simp)).symm) h
+  refine ⟨WY, ?_, ?_, ?_, ?_, ?_, ?_, vSt⟩
   · refine R1.of_writes WY (fun b hb => ?_)
     rcases hb with (h | h | h | h | h) | h
     · refine Or.inr ?_
@@ -180,13 +191,13 @@ theorem rc_ssp_post {T : Set U64} {x y : BS} {a1 a' : WA} {r rsc cn ib t sc mcp 
 
 set_option maxHeartbeats 16000000 in
 /-- **The whole `syscall` of `Send` of `TCBSetSchedParams(mcp, 255; auth, sc, Null)` to a stopped thread `t`** (module docstring): the entry prefix (`FAULT_IP` write, `ClockStill`, the budget words), `dispatch_syscall.ssp` and `finish`; the exit is `rc_ssp_post`'s. -/
-theorem syscall.syscall.setSchedParams.entryV {T : Set U64} {s x : BS} {a a1 : WA} {r rsc cn ib t c0 sc n cptr buf bl mcp m slot sa0 sa1 sa2 hi amt mb : U64}
+theorem syscall.syscall.setSchedParams.entryV {T : Set U64} {s x : BS} {a : WA} {r rsc cn ib t c0 sc n cptr buf bl mcp m slot sa0 sa1 sa2 hi amt : U64}
     {ex : Aeneas.Std.Array obj.Slot 3#usize} (ctx : RunCtx bst T r rsc cn ib s)
     (hx : x = bL.wr s (Endp.regA r layout.reg.FAULT_IP) (core.num.U64.wrapping_sub (bL.mem s (regWA r layout.reg.NEXT_IP)) 4#u64))
-    (hn : AR1.now a = ok (bL.mem x (bL.nodeA x layout.node.CUR_TIME), a1))
-    (hhi : bL.rhead x rsc = hi) (hamt : bL.mem x (raA rsc hi) = amt) (hmb : sporadic.min_budget AR1 a1 = ok mb)
-    (hcle : (bL.mem x (bL.nodeA x layout.node.CONSUMED)).val ≤ amt.val)
-    (hmbc : mb.val ≤ amt.val - (bL.mem x (bL.nodeA x layout.node.CONSUMED)).val)
+    (clk : ClockStill (st := bst) AR1 a x)
+    (hhi : bL.rhead x rsc = hi) (hamt : bL.mem x (raA rsc hi) = amt)
+    (hbud : ∀ (a1 : WA) (mb : U64), sporadic.min_budget AR1 a1 = ok mb →
+      (bL.mem x (bL.nodeA x layout.node.CONSUMED)).val ≤ amt.val ∧ mb.val ≤ amt.val - (bL.mem x (bL.nodeA x layout.node.CONSUMED)).val)
     (hrsc0 : rsc ≠ 0#u64) (hca : Aligned (wa rsc layout.sc.REFILL_MAX)) (hrm : bL.mem x (wa rsc layout.sc.REFILL_MAX) ≠ 0#u64)
     (htT : t ∈ T) (ht : TcbAddr t) (hne : t ≠ r)
     (hcap : obj.Tcb.reg bst r x layout.reg.CAP = ok cptr)
@@ -215,9 +226,12 @@ theorem syscall.syscall.setSchedParams.entryV {T : Set U64} {s x : BS} {a a1 : W
     ∃ (y : BS) (a' : WA), syscall.syscall bst AR1 s a fl4_abi.syscall.SysSend false = ok (false, y, a') ∧
       WritesIn bst x y (SspW x r t sc mcp) ∧ RunCtx bst T r rsc cn ib y ∧ bL.mem y (wa t 3440#u64) = mcp ∧
       bL.mem y (prioA t) = 255#u64 ∧ bL.mem y (scA t) = sc ∧ bL.mem y (scTcbA sc) = t ∧
-      bL.mem y (bL.nodeAt x (bL.cpu x) layout.node.CONSUMED) = 0#u64 := by
+      bL.mem y (bL.nodeAt x (bL.cpu x) layout.node.CONSUMED) = 0#u64 ∧ bL.mem y (stA t) = sched.TS_INACTIVE := by
   have ctxx : RunCtx bst T r rsc cn ib x := hx ▸ ctx.wrFip _
   have hcx : bL.curW x = r := ctxx.cur
+  obtain ⟨a1, hn⟩ := clk
+  obtain ⟨mb, hmb, -⟩ := specEx (Wit2.ar1_minBudget a1)
+  obtain ⟨hcle, hmbc⟩ := hbud a1 mb hmb
   have hbo : syscall.budget_ok bst AR1 x a = ok (true, x, a1) :=
     budget_ok_true_of_words (T := T) (sc := rsc) (h := hi) (amt := amt) (mb := mb) ctxx.placed hn rfl ctxx.csc hhi
       (by rw [← hamt]; rfl) hmb hcle hmbc
@@ -227,9 +241,9 @@ theorem syscall.syscall.setSchedParams.entryV {T : Set U64} {s x : BS} {a a1 : W
     (by simp [ctxx.inq]) hcap hmi hlk hc hbuf hex hexv h0 h1 h2 haff0 hvc ha0 ha1 hca0 hca1 hca2 hm hmc hpc hts hs0 hsctcb
     hsc0 ht0 hfh hcore hsp hscb haT haC haP hOut hRS hNS hCT hCR hCS
   obtain ⟨⟨y, a'⟩, ef, -⟩ := spec_ex_fd (Fl4ProofsA64.P0.syscall.finish.p0 bst AR1 (sspX x r t sc mcp) a1 bstTotal Wit2.ar1_total)
-  obtain ⟨W, RY, v1, v2, v3, v4, v5⟩ := rc_ssp_post ctxx htT ht hne haT hfoot (fun K hK => (hOut K hK).1)
+  obtain ⟨W, RY, v1, v2, v3, v4, v5, vS0⟩ := rc_ssp_post ctxx htT ht hne haT hfoot (fun K hK => (hOut K hK).1)
     (by rw [stA_eq]; exact (hRS 3328#u64 (by simp)).1.symm) hNS hcons ef
-  refine ⟨y, a', ?_, W, RY, v1, v2, v3, v4, v5⟩
+  refine ⟨y, a', ?_, W, RY, v1, v2, v3, v4, v5, vS0.trans hts⟩
   have n1 : ¬ (fl4_abi.syscall.SysSend < fl4_abi.syscall.SYSCALL_MIN) := by
     simp [fl4_abi.syscall.SysSend, fl4_abi.syscall.SYSCALL_MIN]
   have n2 : ¬ (fl4_abi.syscall.SysSend > fl4_abi.syscall.SYSCALL_MAX) := by
