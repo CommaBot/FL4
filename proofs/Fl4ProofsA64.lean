@@ -3511,3 +3511,5 @@ import Fl4ProofsA64.P1.S1aActTlcCc
 import Fl4ProofsA64.P1.S1aActIdleExh
 import Fl4ProofsA64.P1.S1aActIdleWit
 import Fl4ProofsA64.P1.S1aActUserVc
+import Fl4ProofsA64.P1.S1aActTrap
+import Fl4ProofsA64.P1.S1aActTrapExit
