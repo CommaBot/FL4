@@ -96,7 +96,7 @@ set_option maxHeartbeats 8000000 in
 replied-to thread is not in `TS_RUNNING_VM` (after `set_thread_state i v` with `v ∈ {RUNNING, RESTART, INACTIVE}`; the hook `hST` of `bxiPC` must
 carry it, with `hCF`). -/
 theorem replyTailProg.tlc (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s0 s : S} (a : A)
-    (i ft : U64) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s0 extra slot) (W : CcR st H Cs OS Vc ia ie Ac s0 s)
+    (i ft : U64) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s0 extra slot) (W : RpWI st H Cs OS Vc ia ie Ac s0 s)
     (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0) (hks : HeapKsOff H (L.ksb s0)) (h : BX s) (r : RTail st H.tcbs Ac s i)
     (hP : PC st i s) (hRV : RunVcpuInv st H.tcbs s) (hvm : L.mem s (stA i) ≠ sched.TS_RUNNING_VM) :
     replyTailProg ar st s a i ft ⦃ r' => (BX r'.1) ∧ PC st i r'.1 ∧ RunVcpuInv st H.tcbs r'.1 ⦄ := by
@@ -129,7 +129,7 @@ theorem replyTailProg.tlc (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.S
     exact ⟨b4, ⟨hs4, CurNeW.of_frames hP.2 (Or.inl ea4) ec4 fr4.idle⟩, hRV.rvSt (RvSt.ofFld2 f1 f2)⟩
   · intro hrun badge
     have hrunI : L.mem s (stA i) ≠ sched.TS_INACTIVE := fun e => not_runnable_inactive (e ▸ hrun)
-    refine WP.spec_mono (faults.handle_timeout.schedRvXWG hA a i (error.Fault.Timeout badge) Pz W.1 I hks r.cb hrunI hRV hvm
+    refine WP.spec_mono (faults.handle_timeout.schedRvXWG hA a i (error.Fault.Timeout badge) Pz W I hks r.cb hrunI hRV hvm
       hP.1 (Or.inr hP.2)) ?_
     rintro ⟨s2, a2⟩ hh
     simp only [WP.uncurry'_pair] at hh ⊢
