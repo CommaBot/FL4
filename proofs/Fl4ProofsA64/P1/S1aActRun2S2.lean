@@ -59,13 +59,16 @@ abbrev S2Run (r mt sl : U64) (uw : U64 → U64) (s' : BS) : Prop :=
       (fun _ => 0) (fun _ => 0) (fun _ => 0) 0#u64 (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q
       (s2entK r mt sl uw (fun _ => 0) (fun _ => 0)) (witS r wNow mt sl uw) s'
 
-/-- **A run of two entries from `S2`: the first `Yield`, then an interrupt entry, under the sufficient-budget hypothesis** (module docstring). -/
+/-- **A run of two entries from `S2`: the first `Yield`, then an interrupt entry, under the sufficient-budget hypothesis** (module docstring): the first entry is the `Yield` syscall `syscall bst AR1 (witS r wNow mt sl uw) a SysYield false = ok (x, s', a')`, the second the interrupt entry
+`handle_interrupt_entry s' a1 irq = ok (s'', a'')`, and `S2Run s''` is the `S1aRunK` that ends with the `intrExit` constructor over the run to `s'`. -/
 theorem s2_run2_suff (O : Wit2.OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
     (ha : Wit2.WClock a (witSAc WitMsg.copy wNow mt sl uw).machineState) :
-    ∃ s' : BS, S2Run r mt sl uw s' ∧
+    ∃ s' : BS, (∃ x a', syscall.syscall bst AR1 (witS r wNow mt sl uw) a fl4_abi.syscall.SysYield false = ok (x, s', a')) ∧
+      S2Run r mt sl uw s' ∧
     ∀ a1 : WA, sched.update_timestamp bst AR1 s' a1 ⦃ s1 a1' => BudgetSuff bst AR1 s1 a1' ⦄ →
-      ∃ s'' : BS, S2Run r mt sl uw s'' := by
+      ∃ (irq : U64) (s'' : BS) (a'' : WA), syscall.handle_interrupt_entry bst AR1 s' a1 irq = ok (s'', a'') ∧
+        S2Run r mt sl uw s'' := by
   obtain ⟨⟨Ac, Ub, D⟩, Pz, hU, hC, ni, hRV⟩ :=
     s2_entryState (r := r) (mt := mt) (sl := sl) (uw := uw) (fun _ => 0) (fun _ => 0) (fun _ => 0) 0#u64
   have hpre := s2_prefixB (r := r) (mt := mt) (sl := sl) (uw := uw) O hsl hr a ha
@@ -75,7 +78,7 @@ theorem s2_run2_suff (O : Wit2.OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
   simp only [WP.uncurry'_pair] at h
   obtain ⟨⟨⟨hSE, hsa, hcr, hrv⟩, Ac', Ub', -, c⟩, Pz'⟩ := h
   have Run1 : S2Run r mt sl uw s' := S1aRunK.first Pz (S1aStepAny.sys (S1aEntryOK.yield hpre) e)
-  refine ⟨s', Run1, fun a1 hsuf => ?_⟩
+  refine ⟨s', ⟨x, a', e⟩, Run1, fun a1 hsuf => ?_⟩
   have hpre2 : sched.update_timestamp bst AR1 s' a1 ⦃ s2 a2 => BudgetSuff bst AR1 s2 a2 ∧
       SysPlace bst (w1H KB IB 1) (bootCs 1) (w1H KB IB 1).frame (w1H KB IB 1).replies (w1H KB IB 1).ntfns (w1OS KB IB 1) s2
         witExtra (bwv (RRb + 64)) ∧ RunVcpuInv bst (w1H KB IB 1).tcbs s2 ⦄ := WP.spec_mono (WP.spec_and hsuf (sched.update_timestamp.place Wit2.ar1_total a1 c Pz' hrv))
@@ -85,7 +88,7 @@ theorem s2_run2_suff (O : Wit2.OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
       exact ⟨h.1, h.2.1, h.2.2⟩
   obtain ⟨⟨s'', a''⟩, e2, -⟩ := spec_exists_u (P := fun _ => True)
     (WP.spec_mono (S1aExitState.intr (s := s') Wit2.ar1_total a1 0#u64 ⟨⟨Ac', Ub', c⟩, hSE, hsa, hcr, hrv⟩ hpre2) fun _ _ => trivial)
-  exact ⟨s'', S1aRunK.intrExit Run1 hpre2 e2⟩
+  exact ⟨0#u64, s'', a'', e2, S1aRunK.intrExit Run1 hpre2 e2⟩
 
 end
 
