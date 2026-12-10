@@ -117,7 +117,7 @@ theorem wit_combScope {Z : XSetsA} {r mt sl : U64} {uw : U64 → U64} {ab : WA} 
   subst hs3
   exact .capFaultNull (wit_lookupCap_fail (c0 := cFail) rfl) wit_faultCap (wit_faultHandler_null Jr)
 
-/-! ## `hNat`: every outcome of the combined call creates no `runningVM` thread -/
+/-! ## Every outcome of the combined call creates no `runningVM` thread (no longer needed by the top) -/
 
 set_option maxHeartbeats 4000000 in
 theorem wit_combNoVm (O : OpaqueWA) {r mt sl : U64} {uw : U64 → U64}
@@ -253,11 +253,6 @@ structure CombEntryHyps (st : machine.Store S) [L : LawfulStore st] (ar : machin
   hGap : ∀ s' a' τ, kBodyA st ar s a (.syscall number rep call) = ok (s', a') →
       ((), τ) ∈ (kOpA (.syscall number rep call) σ).1 →
       ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view
-  hNat : ∀ s' a' τ, kBodyA st ar s a (.syscall number rep call) = ok (s', a') →
-      ((), τ) ∈ (kOpA (.syscall number rep call) σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m → ∀ τ1 τ2,
-      ((), τ1) ∈ (fl4Schedule kLimitA view τ).1 → ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
-      ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM
 
 variable {AR AR' : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
@@ -272,7 +267,7 @@ theorem CombEntryHyps.concl (h : CombEntryHyps st ar AR AR' Z H OS U Ac Pp Tb Lv
         (kOpA (.syscall number rep call) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ := by
   haveI := h.plain
   exact kernelEntryComb_recGA h.hM h.hPl h.Env h.hlimit h.hag h.hconv h.v2 h.arch h.P number rep call h.hnum h.hc h.run
-    h.I h.hCharge h.hScope h.hGap h.hNat
+    h.I h.hCharge h.hScope h.hGap
 
 end
 
@@ -332,8 +327,7 @@ theorem wit_comb_top (O : Wit2.OpaqueWA) {r mt sl : U64} {uw : U64 → U64}
         have hsb : sb = witSc cFail r wNow mt sl uw := (congrArg (fun p => p.2.1) e).symm
         subst hsb
         exact wit_combScope Jr rep
-      hGap := Wit2.wit2b_hGapA O Wit2.witArchSwOf (wit_hCs O) _ a _ (.syscall number rep .sysReplyRecv)
-      hNat := hNat_of_noVmA fun _ _ _ _ op _ => wit_combNoVm O hsl hr a ha number rep op }
+      hGap := Wit2.wit2b_hGapA O Wit2.witArchSwOf (wit_hCs O) _ a _ (.syscall number rep .sysReplyRecv) }
   exact ⟨Hy, Hy.concl⟩
 
 /-- **Non-vacuity of `kernelEntryComb_recGA`**: with `OpaqueWA` the only hypothesis, every witness-side parameter is

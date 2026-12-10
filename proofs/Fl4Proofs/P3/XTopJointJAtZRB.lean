@@ -629,9 +629,12 @@ theorem fire_loopJZR (P : Fl4Spec.State Unit → Prop) {σ : Fl4Spec.State Unit}
           have hn0' : L.mem s2 (P1.boundA t) ≠ 0#u64 := by rw [← en]; exact P1.bne_ne hn0
           have hnH : n ∈ P1.Heap.ntfns H := by rw [en]; exact h2.2.2.1.2.2.bnd t htT hn0'
           have hnN : n ∈ Z.N := J2'.hset.2.1 n hnH
+          have hIb := J2'.xtop.irelK J2'.ks J2'.buf
+          obtain ⟨xb, -, hkb, hbb, -, -⟩ := bound_ntfn_of hIb J2'.sv J2'.obj
+            (show t ∈ Z.T by rw [J1.tcbs_eq.1]; exact htT) hn0'
           refine WP.spec_mono (hSig _ _ _ _ _ _ _ n bd J2' (hP σ1 hF1) hnN) ?_
           rintro r ⟨σ2, V2, Ac2, Lst2, D2, hss, hd2, J3⟩
-          exact ⟨σ2, V2, Ac2, Lst2, D2, Or.inr ⟨n.bv, bd.bv, hss⟩, hd2, J3⟩
+          exact ⟨σ2, V2, Ac2, Lst2, D2, Or.inr ⟨t.bv, xb, n.bv, bd.bv, hkb, by rw [en]; exact hbb, hss⟩, hd2, J3⟩
         · exact (WP.spec_ok _).2 ⟨σ1, V1, Ac1, Lst1, D1, Or.inl rfl, rfl, J2'⟩
       rintro ⟨s3, a3⟩ ⟨σ2, V2, Ac2, Lst2, D2, hsig, hd2, J3⟩
       try simp only at J3

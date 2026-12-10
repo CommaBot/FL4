@@ -644,7 +644,8 @@ def SignalJHypE (E : TypedHeap → S → Prop) (AR : A → Fl4Spec.Cr3 → Prop)
 /-- (mmuAD gen 42b72) **One fired TCB timer over a spec signal `sig`**: `Fire` (P3/ScAwaken) is it at `sendSignal`,
 the extended spec's `fl4TimerFireVF on rc` at `sendSignalVF on rc`. -/
 def FireG (sig : Fl4Spec.ObjRef → Fl4Spec.Badge → Fl4Spec.SMonad Unit Unit) (σ σ' : Fl4Spec.State Unit) : Prop :=
-  ∃ σ1, (σ1 = σ ∨ ∃ n b, sig n b σ = ({((), σ1)}, False)) ∧ σ' = { σ1 with reprogramTimer := true }
+  ∃ σ1, (σ1 = σ ∨ ∃ t tc n b, σ.kheap t = some (.tcb tc) ∧ tc.tcbBoundNotification = some n ∧
+    sig n b σ = ({((), σ1)}, False)) ∧ σ' = { σ1 with reprogramTimer := true }
 
 /-- (mmuAD gen 42b72) **The fire loop's invariant over a record `P` and a spec signal `sig`**: some fired timers
 (`FireG sig`), the domain time kept, `P` after. -/
@@ -751,15 +752,19 @@ theorem fire_loopG {P : S → A → Fl4Spec.State Unit → Prop}
       have hP2 : P s2 a1 σ1 := hTm hP1 J2' hw2'
       step with P1.obj.Tcb.bound_ntfn.val as ⟨n, en⟩
       refine WP.spec_bind (Pₘ := fun r : S × A => ∃ σ2 : Fl4Spec.State Unit,
-          (σ2 = σ1 ∨ ∃ n b, sig n b σ1 = ({((), σ2)}, False)) ∧ σ2.domainTime = σ1.domainTime ∧ P r.1 r.2 σ2) ?_ ?_
+          (σ2 = σ1 ∨ ∃ t tc n b, σ1.kheap t = some (.tcb tc) ∧ tc.tcbBoundNotification = some n ∧
+            sig n b σ1 = ({((), σ2)}, False)) ∧ σ2.domainTime = σ1.domainTime ∧ P r.1 r.2 σ2) ?_ ?_
       · split
         · rename_i hn0
           have hn0' : L.mem s2 (P1.boundA t) ≠ 0#u64 := by rw [← en]; exact P1.bne_ne hn0
           have hnH : n ∈ P1.Heap.ntfns H := by rw [en]; exact h2.2.2.1.2.2.bnd t htT hn0'
           have hnN : n ∈ Z.N := J2'.hset.2.1 n hnH
+          obtain ⟨V1', Ac1', Lst1', D1', J1'⟩ := hB hP2
+          have hIb := J1'.xtop.irelK J1'.ks J1'.buf
+          obtain ⟨xb, -, hkb, hbb, -, -⟩ := bound_ntfn_of hIb J1'.sv J1'.obj (show t ∈ Z.T by rw [hTe]; exact htT) hn0'
           refine WP.spec_mono (hSig n bd hP2 hnN) ?_
           rintro r ⟨σ2, hss, hd2, hP3⟩
-          exact ⟨σ2, Or.inr ⟨n.bv, bd.bv, hss⟩, hd2, hP3⟩
+          exact ⟨σ2, Or.inr ⟨t.bv, xb, n.bv, bd.bv, hkb, by rw [en]; exact hbb, hss⟩, hd2, hP3⟩
         · exact (WP.spec_ok _).2 ⟨σ1, Or.inl rfl, rfl, hP2⟩
       rintro ⟨s3, a3⟩ ⟨σ2, hsig, hd2, hP3⟩
       try simp only at hP3

@@ -187,7 +187,8 @@ theorem w1_ppNe (P : BootLay1 kb ib nc) : bwv PLb ∈ w1Pp kb ib nc r now mt sl 
   have hv : (wa kb 772352#u64).val = kb.val + 772352 := by
     have := wadd_val (x := kb) (y := 772352#u64) (by rw [e7]; omega); rw [this, e7]
   have hm : bL.mem S1 (wa kb 772352#u64) = bwv PLb := by
-    show w1M kb ib nc r now mt sl uw _ = _
+    have := P.w0.kb64
+    refine (w1S_m_val hv (by omega)).trans ?_
     rw [w1M_ks P (o := 772352) (by omega) hv]
     unfold ksW1; rw [if_neg (by omega), if_pos rfl]
   refine ⟨Set.mem_univ _, 772352#u64, by simp, by simp, by simp, hm, ?_⟩

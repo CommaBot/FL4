@@ -681,13 +681,6 @@ inductive VsScopeA (AR : A → HwRootA → Prop) (Z : XSetsA) (H : Heap) (OS U A
       (hkR : Fl4SpecA64.asidRootKind σ (BitVec.ofNat 16 asid.val) = some k)
       (hkR1 : k ≠ .stage1)
       (hno : ∀ y ∈ OS, y ≠ cslotAddrA cte → ∀ (mp : Bool) (a0 v0 : U64), capA st s y ≠ .PageTable ptr mp a0 v0)
-      -- [J] the unmapped table is named by no reachable valid descriptor that the unmap does not clear
-      (hUniq : ∀ (s2 : S) (a2 : A),
-        vspace.unmap_page_table st ar (L.wr s (stA (L.curW s)) sched.TS_RESTART) a asid va ptr = ok (s2, a2) →
-        ∀ w, S2EntryA Z.Pp Z.X Z.T2 Z.Sh2 (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART)) σ w →
-          dBitA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART) w) 0 = true →
-          dBitA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART) w) 1 = true →
-          dTabA (L.mem (L.wr s (stA (L.curW s)) sched.TS_RESTART) w) = ptr → L.mem s2 w = 0#u64)
       (hcov : SlotCov st OS s (cslotAddrA cte))
       (hext : ∀ x ∈ ex.val, x ≠ 0#u64 → x ∈ OS)
       (hSC : ∀ x ∈ ex.val, x ≠ 0#u64 → SlotCov st OS s x)
@@ -846,8 +839,8 @@ theorem VsScopeA.soundOk {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {
       decFrame_s2A hx hlen h0 h1 h2 hr hvm (by rw [capA_eq, hx0c]) hrt (fun hz => hemp.trans (FP.mz.2 hz))]
     exact hres
 
-  | @ptUnmapT2 bB bC bD bF K hnvm hTO hEO hIpa length buf ex cte hab ptr asid va hpT hcap hf k hkR hkR1 hno hUniq hcov hext hSC hpin =>
-    obtain ⟨x, s3, a', σ3, Ac', hc0, hc1, hdec1, hc3, J3, K3⟩ := JSyscallA.ptUnmapT2A (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hK := J.toJStage3A.ksbAligned) (hT := J.toJStage3A.offAsE) (K := K) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (hIpa := hIpa) (length := length) (buf := buf) (ex := ex) (cte := cte) (hab := hab) (ptr := ptr) (asid := asid) (va := va) (hpT := hpT) (hcap := hcap) (hf := hf) (k := k) (hkR := hkR) (hkR1 := hkR1) (hno := hno) (hUniq := hUniq) (hcov := hcov) (hext := hext) (hSC := hSC)
+  | @ptUnmapT2 bB bC bD bF K hnvm hTO hEO hIpa length buf ex cte hab ptr asid va hpT hcap hf k hkR hkR1 hno hcov hext hSC hpin =>
+    obtain ⟨x, s3, a', σ3, Ac', hc0, hc1, hdec1, hc3, J3, K3⟩ := JSyscallA.ptUnmapT2A (J := J) (hA := hA) (hM := hM) (hPl := hPl) (hfm := hfm) (hK := J.toJStage3A.ksbAligned) (hT := J.toJStage3A.offAsE) (K := K) (hnvm := hnvm) (hTO := hTO) (hEO := hEO) (hIpa := hIpa) (length := length) (buf := buf) (ex := ex) (cte := cte) (hab := hab) (ptr := ptr) (asid := asid) (va := va) (hpT := hpT) (hcap := hcap) (hf := hf) (k := k) (hkR := hkR) (hkR1 := hkR1) (hno := hno) (hcov := hcov) (hext := hext) (hSC := hSC)
     refine ⟨s3, a', σ3, ?_, ⟨x, hc0, hc1, hc3⟩, curW_keptA J.toJStage3A J3 K3.cur, A64RelS3.ofJ J3 (Sched.BodyOKA.ofKeep J hc0 K3)⟩
     rw [show capA st s (cslotAddrA cte) = (.PageTable ptr true asid va) from hcap]
     exact (decInv_ptA ar s a _ length _ ptr true asid va bB bC bD bF buf ex).trans hdec1

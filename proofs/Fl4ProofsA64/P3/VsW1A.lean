@@ -75,15 +75,39 @@ theorem w1_bwvNeA {a b : Nat} (ha : a < 2 ^ 64) (hb : b < 2 ^ 64) (h : a ≠ b) 
 theorem w1_tabE_and3A {t : Nat} (ht : t = L1b ∨ t = L2b ∨ t = L3b) : (bwv (tabE t) &&& 3#u64) = 3#u64 := by
   rcases ht with rfl | rfl | rfl <;> rfl
 
+/-- **The ASID table at `w1`, through the store.** -/
+theorem w1_asidW' (P : BootLay1 kb ib nc) {hi : U64} (hh : hi.val < 128) :
+    (w1S kb ib nc r now mt sl uw).m (atAF kb hi) = if hi.val = 0 then bwv PLb else 0#u64 := by
+  have hv := atAF_valA (kb := kb) P.w0.kbw hh
+  have := P.w0.kb64
+  rw [w1S_m (by show (atAF kb hi).val % 8 = 0; rw [hv]; omega)]
+  exact w1_asidW P hh
+
+/-- **The pool's words at `w1`, through the store.** -/
+theorem w1_poolW' (P : BootLay1 kb ib nc) {lo : U64} (hl : lo.val < 512) :
+    (w1S kb ib nc r now mt sl uw).m (peAF (bwv PLb) lo) = if lo.val = 1 then bwv VSb else 0#u64 := by
+  have hv := peAF_valA (p := bwv PLb) (by rw [vPL]; norm_num) hl
+  rw [vPL] at hv
+  rw [w1S_m (by show (peAF (bwv PLb) lo).val % 8 = 0; rw [hv]; omega)]
+  exact w1_poolW P hl
+
+/-- **A table's words at `w1`, through the store.** -/
+theorem w1_ptMem' (P : BootLay1 kb ib nc) {p : U64} (hp : p ∈ w1Tb) {i : U64} (hi : i.val < 512) :
+    (w1S kb ib nc r now mt sl uw).m (peAF p i) = ptWA p.val (8 * i.val) := by
+  have hb := w1Tb_val hp
+  have hv := peAF_valA (p := p) (by omega) hi
+  rw [w1S_m (by show (peAF p i).val % 8 = 0; rw [hv]; omega)]
+  exact w1_ptMem P hp hi
+
 /-- The only active ASID of `w1` is 1, with the root task's VSpace root. -/
 theorem w1_activeA (P : BootLay1 kb ib nc) {asid raw : U64}
-    (h : ActiveAsidRootA (w1M kb ib nc r now mt sl uw) kb w1Pp asid raw) : asid = 1#u64 ∧ raw = bwv VSb := by
+    (h : ActiveAsidRootA ((w1S kb ib nc r now mt sl uw).m) kb w1Pp asid raw) : asid = 1#u64 ∧ raw = bwv VSb := by
   obtain ⟨hi, lo, hhi, hlo, he, pool, hp, hpne, htab, hw, hrne⟩ := h
-  rw [w1_asidW P hhi] at htab
+  rw [w1_asidW' P hhi] at htab
   by_cases h0 : hi.val = 0
   · rw [if_pos h0] at htab
     subst htab
-    rw [w1_poolW P hlo] at hw
+    rw [w1_poolW' P hlo] at hw
     by_cases h1 : lo.val = 1
     · rw [if_pos h1] at hw
       refine ⟨UScalar.eq_of_val_eq ?_, hw.symm⟩
@@ -92,34 +116,34 @@ theorem w1_activeA (P : BootLay1 kb ib nc) {asid raw : U64}
   · rw [if_neg h0] at htab; exact absurd htab.symm hpne
 
 theorem w1_activeIA (P : BootLay1 kb ib nc) :
-    ActiveAsidRootA (w1M kb ib nc r now mt sl uw) kb w1Pp 1#u64 (bwv VSb) := by
+    ActiveAsidRootA ((w1S kb ib nc r now mt sl uw).m) kb w1Pp 1#u64 (bwv VSb) := by
   refine ⟨0#u64, 1#u64, by decide, by decide, by rfl, bwv PLb, vPL, bwv_PL_ne0, ?_, ?_, ?_⟩
-  · rw [w1_asidW P (hi := 0#u64) (by decide), if_pos (show (0#u64 : U64).val = 0 from rfl)]
-  · rw [w1_poolW P (lo := 1#u64) (by decide), if_pos (show (1#u64 : U64).val = 1 from rfl)]
+  · rw [w1_asidW' P (hi := 0#u64) (by decide), if_pos (show (0#u64 : U64).val = 0 from rfl)]
+  · rw [w1_poolW' P (lo := 1#u64) (by decide), if_pos (show (1#u64 : U64).val = 1 from rfl)]
   · exact fun e => by have := congrArg UScalar.val e; rw [vVS] at this; simp at this
 
 /-- The valid table descriptors of the three upper tables of `w1`: one each. -/
 theorem w1_descA (P : BootLay1 kb ib nc) {t i : U64} (ht : t = bwv VSb ∨ t = bwv L1b ∨ t = bwv L2b)
-    (hi : i.val < 512) (h3 : (w1M kb ib nc r now mt sl uw (peAF t i) &&& 3#u64) = 3#u64) :
-    (t = bwv VSb ∧ i = 0#u64 ∧ dTabA (w1M kb ib nc r now mt sl uw (peAF t i)) = bwv L1b) ∨
-    (t = bwv L1b ∧ i = 0#u64 ∧ dTabA (w1M kb ib nc r now mt sl uw (peAF t i)) = bwv L2b) ∨
-    (t = bwv L2b ∧ i = 2#u64 ∧ dTabA (w1M kb ib nc r now mt sl uw (peAF t i)) = bwv L3b) := by
+    (hi : i.val < 512) (h3 : ((w1S kb ib nc r now mt sl uw).m (peAF t i) &&& 3#u64) = 3#u64) :
+    (t = bwv VSb ∧ i = 0#u64 ∧ dTabA ((w1S kb ib nc r now mt sl uw).m (peAF t i)) = bwv L1b) ∨
+    (t = bwv L1b ∧ i = 0#u64 ∧ dTabA ((w1S kb ib nc r now mt sl uw).m (peAF t i)) = bwv L2b) ∨
+    (t = bwv L2b ∧ i = 2#u64 ∧ dTabA ((w1S kb ib nc r now mt sl uw).m (peAF t i)) = bwv L3b) := by
   have vL1 : (bwv L1b).val = L1b := wv (by norm_num)
   have vL2 : (bwv L2b).val = L2b := wv (by norm_num)
   have z : ¬ ((0#u64 : U64) &&& 3#u64) = 3#u64 := by
     intro e; have := congrArg UScalar.val e; simp at this
   rcases ht with rfl | rfl | rfl
-  · rw [w1_ptMem P (Or.inl vVS) hi, vVS, ptWA_VS] at h3 ⊢
+  · rw [w1_ptMem' P (Or.inl vVS) hi, vVS, ptWA_VS] at h3 ⊢
     by_cases h : 8 * i.val = 0
     · rw [if_pos h]
       exact Or.inl ⟨rfl, UScalar.eq_of_val_eq (show i.val = 0 by omega), (tabE_okA (Or.inl rfl)).2.2.2⟩
     · rw [if_neg h] at h3; exact absurd h3 z
-  · rw [w1_ptMem P (Or.inr (Or.inl vL1)) hi, vL1, ptWA_L1] at h3 ⊢
+  · rw [w1_ptMem' P (Or.inr (Or.inl vL1)) hi, vL1, ptWA_L1] at h3 ⊢
     by_cases h : 8 * i.val = 0
     · rw [if_pos h]
       exact Or.inr (Or.inl ⟨rfl, UScalar.eq_of_val_eq (show i.val = 0 by omega), (tabE_okA (Or.inr (Or.inl rfl))).2.2.2⟩)
     · rw [if_neg h] at h3; exact absurd h3 z
-  · rw [w1_ptMem P (Or.inr (Or.inr (Or.inl vL2))) hi, vL2, ptWA_L2] at h3 ⊢
+  · rw [w1_ptMem' P (Or.inr (Or.inr (Or.inl vL2))) hi, vL2, ptWA_L2] at h3 ⊢
     by_cases h : 8 * i.val = 16
     · rw [if_pos h]
       exact Or.inr (Or.inr ⟨rfl, UScalar.eq_of_val_eq (show i.val = 2 by omega), (tabE_okA (Or.inr (Or.inr rfl))).2.2.2⟩)
@@ -127,7 +151,7 @@ theorem w1_descA (P : BootLay1 kb ib nc) {t i : U64} (ht : t = bwv VSb ∨ t = b
 
 /-- The Stage-1 walk of `w1`: four tables. -/
 theorem w1_vsPathA (P : BootLay1 kb ib nc) {tag : U64} {sh : Nat} {t : U64}
-    (h : VsPathA w1Pp w1Tb ∅ (w1M kb ib nc r now mt sl uw) kb tag sh t) :
+    (h : VsPathA w1Pp w1Tb ∅ ((w1S kb ib nc r now mt sl uw).m) kb tag sh t) :
     (sh = 39 ∧ t = bwv VSb) ∨ (sh = 30 ∧ t = bwv L1b) ∨ (sh = 21 ∧ t = bwv L2b) ∨ (sh = 12 ∧ t = bwv L3b) := by
   induction h with
   | native hact _ _ => exact Or.inl ⟨rfl, (w1_activeA P hact).2⟩
@@ -150,11 +174,11 @@ theorem w1_vsPathA (P : BootLay1 kb ib nc) {tag : U64} {sh : Nat} {t : U64}
 
 /-- A reachable valid table descriptor of `w1` above level 3 is one of three. -/
 theorem w1_pathDescA (P : BootLay1 kb ib nc) {tag : U64} {sh : Nat} {t i : U64}
-    (h : VsPathA w1Pp w1Tb ∅ (w1M kb ib nc r now mt sl uw) kb tag sh t) (h12 : 12 < sh) (hi : i.val < 512)
-    (h3 : (w1M kb ib nc r now mt sl uw (peAF t i) &&& 3#u64) = 3#u64) :
-    (t = bwv VSb ∧ i = 0#u64 ∧ dTabA (w1M kb ib nc r now mt sl uw (peAF t i)) = bwv L1b) ∨
-    (t = bwv L1b ∧ i = 0#u64 ∧ dTabA (w1M kb ib nc r now mt sl uw (peAF t i)) = bwv L2b) ∨
-    (t = bwv L2b ∧ i = 2#u64 ∧ dTabA (w1M kb ib nc r now mt sl uw (peAF t i)) = bwv L3b) := by
+    (h : VsPathA w1Pp w1Tb ∅ ((w1S kb ib nc r now mt sl uw).m) kb tag sh t) (h12 : 12 < sh) (hi : i.val < 512)
+    (h3 : ((w1S kb ib nc r now mt sl uw).m (peAF t i) &&& 3#u64) = 3#u64) :
+    (t = bwv VSb ∧ i = 0#u64 ∧ dTabA ((w1S kb ib nc r now mt sl uw).m (peAF t i)) = bwv L1b) ∨
+    (t = bwv L1b ∧ i = 0#u64 ∧ dTabA ((w1S kb ib nc r now mt sl uw).m (peAF t i)) = bwv L2b) ∨
+    (t = bwv L2b ∧ i = 2#u64 ∧ dTabA ((w1S kb ib nc r now mt sl uw).m (peAF t i)) = bwv L3b) := by
   refine w1_descA P ?_ hi h3
   rcases w1_vsPathA P h with ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨e, -⟩
   · exact Or.inl e
@@ -164,7 +188,7 @@ theorem w1_pathDescA (P : BootLay1 kb ib nc) {tag : U64} {sh : Nat} {t i : U64}
 
 /-- The three descriptors are on the walks of the three caps' addresses. -/
 theorem w1_walkA (P : BootLay1 kb ib nc) :
-    let M := w1M kb ib nc r now mt sl uw
+    let M := (w1S kb ib nc r now mt sl uw).m
     WalkSlotA (S1TabA w1Tb ∅) M 0#u64 (bwv VSb) 39 512 (peAF (bwv VSb) 0#u64) ∧
     WalkSlotA (S1TabA w1Tb ∅) M 0#u64 (bwv VSb) 39 512 (peAF (bwv L1b) 0#u64) ∧
     WalkSlotA (S1TabA w1Tb ∅) M (bwv 4194304) (bwv VSb) 39 512 (peAF (bwv L2b) 2#u64) := by
@@ -177,11 +201,11 @@ theorem w1_walkA (P : BootLay1 kb ib nc) :
   have a30 : walkIdx (bwv 4194304) 30 512 = 0#u64 := by unfold walkIdx; rfl
   have a21 : walkIdx (bwv 4194304) 21 512 = 2#u64 := by unfold walkIdx; rfl
   have mVS : M (peAF (bwv VSb) 0#u64) = bwv (tabE L1b) := by
-    show w1M kb ib nc r now mt sl uw _ = _
-    rw [w1_ptMem P (Or.inl vVS) (by decide), vVS, ptWA_VS]; rfl
+    show (w1S kb ib nc r now mt sl uw).m _ = _
+    rw [w1_ptMem' P (Or.inl vVS) (by decide), vVS, ptWA_VS]; rfl
   have mL1 : M (peAF (bwv L1b) 0#u64) = bwv (tabE L2b) := by
-    show w1M kb ib nc r now mt sl uw _ = _
-    rw [w1_ptMem P (Or.inr (Or.inl vL1)) (by decide), vL1, ptWA_L1]; rfl
+    show (w1S kb ib nc r now mt sl uw).m _ = _
+    rw [w1_ptMem' P (Or.inr (Or.inl vL1)) (by decide), vL1, ptWA_L1]; rfl
   have tL1 : S1TabA w1Tb ∅ (bwv L1b) := Or.inl (Or.inr (Or.inl vL1))
   have tL2 : S1TabA w1Tb ∅ (bwv L2b) := Or.inl (Or.inr (Or.inr (Or.inl vL2)))
   have dVS : dTabA (M (peAF (bwv VSb) 0#u64)) = bwv L1b := by rw [mVS]; exact (tabE_okA (Or.inl rfl)).2.2.2
@@ -210,7 +234,7 @@ theorem w1_walkA (P : BootLay1 kb ib nc) :
 /-- **`VsUniqA` at `w1`.** -/
 theorem w1_vsuA_of (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 kb ib nc) (σ : Fl4SpecA64.State Unit)
     (Sh2 : U64 → Nat) :
-    VsUniqA (w1ThA kb ib nc) w1Pp w1Tb ∅ ∅ ∅ Sh2 (w1M kb ib nc r now mt sl uw) kb σ where
+    VsUniqA (w1ThA kb ib nc) w1Pp w1Tb ∅ ∅ ∅ Sh2 ((w1S kb ib nc r now mt sl uw).m) kb σ where
   t2 _ _ _ _ _ _ h := absurd h (Set.notMem_empty _)
   s1 y hy ptr asid va hc _ tag sh t i hp _ h12 hi h3 hd := by
     have hy' : y ∈ w1OS kb ib nc :=
@@ -235,7 +259,17 @@ theorem w1_vsuA_of (hL : BootLayA ib nc) (hK : BootKsA kb ib nc) (P : BootLay1 k
       | exact wB
       | exact wC
       | exact absurd q (w1_bwvNeA (by norm_num) (by norm_num) (by norm_num))
-  out _ _ _ _ _ _ := Set.notMem_empty _
+  out y hy ptr asid va hc := by
+    refine ⟨fun _ => ?_, Set.notMem_empty _⟩
+    exfalso
+    have hy' : y ∈ w1OS kb ib nc :=
+      (congrArg (fun slots : Set U64 => y ∈ slots) (w1OS_eqA hL hK P)).mp hy
+    have h : PtUnmA ptr (capA bst (w1S kb ib nc r now mt sl uw) y) :=
+      ⟨asid, va, hc⟩
+    rcases w1_capS P hy' with e | ⟨j, -, -, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨-, e⟩ | ⟨_, -, -, -, e⟩ <;> rw [e] at h
+    all_goals first
+      | exact capOf_noPtUnmA _ _ h
+      | (rcases h with ⟨a, v, h⟩ <;> cases h)
   inj2 w1 _ h1 := by
     rcases h1 with ⟨_, _, ha, -⟩ | ⟨_, _, -, ht, -⟩
     · exact absurd ha.1 (Set.notMem_empty _)

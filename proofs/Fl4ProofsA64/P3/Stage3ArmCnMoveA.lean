@@ -526,6 +526,11 @@ theorem JStage3A.cnodeMoveA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     ek _ (J1.j5.2.1 _ (isSlot_fhA ((J1.j.1.thT t).2 ht)))
       (cnSlot_ne_fhA J1.j.1.place hCs.1 hCs.2 ((J1.j.1.thT t).2 ht))
       (cnSlot_ne_fhA J1.j.1.place hCd.1 hCd.2 ((J1.j.1.thT t).2 ht))
+  have htmo : ∀ t ∈ Z.T, capA st s2 (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER) =
+      capA st s1 (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER) := fun t ht =>
+    ek _ (J1.j5.2.1 _ (isSlot_tmoA ((J1.j.1.thT t).2 ht)))
+      (cnSlot_ne_tmoA J1.j.1.place hCs.1 hCs.2 ((J1.j.1.thT t).2 ht))
+      (cnSlot_ne_tmoA J1.j.1.place hCd.1 hCd.2 ((J1.j.1.thT t).2 ht))
   have hvt : IdleSlotNewA σ1 σ2 m n := IdleSlotNewA.of_cnodeA J1.sidle fun sl c h => by
     rcases capE sl c h with h | ⟨e, -⟩ | ⟨e, -⟩
     · exact Or.inl h
@@ -534,7 +539,7 @@ theorem JStage3A.cnodeMoveA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap
     · obtain ⟨cs, hk1, -⟩ := J1.j.1.st.cnode ps _ hCs.2
       exact Or.inr ⟨_, cs, by rw [e, hCs.1]; exact hk1⟩
   refine ⟨?_, by rw [hσ1]; exact Sched.BodyKeepA.ofSlot HS hms⟩
-  exact J1.of_capDerivA (hsub := J1.j5.2.1) (hnul := J1.j5.2.2) (hfh := hfh) (hvt := hvt)
+  exact J1.of_capDerivA (hsub := J1.j5.2.1) (hnul := J1.j5.2.2) (hfh := hfh) (htmo := htmo) (hvt := hvt)
     (symL := symL s2 hs2) (G' := mvGA Z.G (cslotAddrA ss) (cslotAddrA sd)) w F HS W hms hoff hfal hcdtS horig
     origLive nullOrig hsc (sysl s2 hs2) jx sinv bufCover bufNative unmPt bufOff j5' hm'
 

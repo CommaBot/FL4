@@ -71,7 +71,7 @@ theorem wit_sub_ipb (P : BootLay1 kb ib nc) {k : U64} (hk : k.val < 128) :
   have h128 := P.w0.nc128
   have hv := bufW_ipb hk
   rw [memR_keep (by omega) (by omega), memV_keep (by omega) (by omega) (by omega) (by omega)]
-  exact w1M_ipbA P hk
+  exact (w1S_m (by show (bufW (bwv IPb) k).val % 8 = 0; rw [hv]; omega)).trans (w1M_ipbA P hk)
 
 /-- Message words 3, 4, 5: `offset = 0` (register `X5`), `count` and `mask` (IPC buffer words 5 and 6). -/
 theorem wit_sub_args (P : BootLay1 kb ib nc) :
@@ -95,7 +95,7 @@ theorem wit_sub_args (P : BootLay1 kb ib nc) :
       memV_keep (by omega) (by omega) (by omega) (by omega)]
     have x : (regWA (bwv RTn) layout.reg.X5).val = RTb + 296 := by
       omega
-    exact (w1M_rt P (by omega) x).trans (by simp [rtW])
+    exact ((w1S_m (a := regWA (bwv RTn) layout.reg.X5) (by show (regWA (bwv RTn) layout.reg.X5).val % 8 = 0; rw [x])).trans (w1M_rt P (by omega) x)).trans (by simp [rtW])
   · unfold msg.syscall_arg
     rw [n, if_neg (by decide), if_pos (by simpa using hne)]
     simp only [lift, bind_ok]

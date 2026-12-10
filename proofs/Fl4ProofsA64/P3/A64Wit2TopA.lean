@@ -6,7 +6,7 @@ P3 (aarch64, A64-P3 non-vacuity witness 2, Tier B): **`kernelEntrySend_recGA` at
 * `wit_top_send`: an inhabitant of `SendEntryHyps` at the witness together with the theorem's conclusion there:
   the store `witS`, the arch state `a`, the spec state `witSA`, the ghost sets `witZA`, `KtH ..`, `w1OS ..`, ... satisfy
   each premise (`ArchTotal`, `MaxSpi`, `ArchPlat`, `IrqPlatA`, `FaultEnvA`, the four platform agreements, `witArchSwOf`,
-  `FinPlatA`, the call, `kRuns`, `KEntryFaultInA`, `SysChargeA`, the scope, `hGap`, `hNat`), and `kCodeA ... (.syscall ..)`
+  `FinPlatA`, the call, `kRuns`, `KEntryFaultInA`, `SysChargeA`, the scope, `hGap`), and `kCodeA ... (.syscall ..)`
   ends in `StepPostA (KExitA ..)`.
 
 Named premises: `OpaqueWA` [P], the witness parameters. New module.
@@ -61,11 +61,6 @@ structure SendEntryHyps (st : machine.Store S) [L : LawfulStore st] (ar : machin
   hGap : ∀ s' a' τ, kBodyA st ar s a (.syscall number rep call) = ok (s', a') →
       ((), τ) ∈ (kOpA (.syscall number rep call) σ).1 →
       ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view
-  hNat : ∀ s' a' τ, kBodyA st ar s a (.syscall number rep call) = ok (s', a') →
-      ((), τ) ∈ (kOpA (.syscall number rep call) σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m → ∀ τ1 τ2,
-      ((), τ1) ∈ (fl4Schedule kLimitA view τ).1 → ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
-      ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM
 
 variable {AR AR' : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
@@ -80,7 +75,7 @@ theorem SendEntryHyps.concl (h : SendEntryHyps st ar AR AR' Z H OS U Ac Pp Tb Lv
         (kOpA (.syscall number rep call) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ := by
   haveI := h.plain
   exact kernelEntrySend_recGA h.hA h.hM h.hPl h.hIP h.Env h.hlimit h.hag h.hconv h.v2 h.arch h.P number rep call h.hnum
-    h.hc h.run h.I h.hCharge h.hScope h.hGap h.hNat
+    h.hc h.run h.I h.hCharge h.hScope h.hGap
 
 end
 
@@ -141,8 +136,7 @@ theorem wit_top_send (O : Wit2.OpaqueWA) (hI : ∀ n, Fl4SpecA64.irqOracle n = F
         have hsb : sb = witS r wNow mt sl uw := (congrArg (fun p => p.2.1) e).symm
         subst hsb
         exact wit_scope O hI U rep call Jr
-      hGap := Wit2.wit2b_hGapA O Wit2.witArchSwOf (wit_hCs O) _ a _ (.syscall number rep call)
-      hNat := wit2b_hNatA O U hsl hr a ha number rep call hc }
+      hGap := Wit2.wit2b_hGapA O Wit2.witArchSwOf (wit_hCs O) _ a _ (.syscall number rep call) }
   exact ⟨Hy, Hy.concl⟩
 
 

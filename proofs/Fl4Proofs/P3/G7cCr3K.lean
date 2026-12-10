@@ -361,7 +361,7 @@ theorem crF_fires {σ σ1 : State Unit} (h : Fires σ σ1) : Vs.crF σ1 = Vs.crF
   | refl => rfl
   | tail _ hf ih =>
     obtain ⟨σa, ho, rfl⟩ := hf
-    rcases ho with rfl | ⟨n, b, he⟩
+    rcases ho with rfl | ⟨_, _, n, b, _, _, he⟩
     · exact ih
     · have := Vs.crk_sendSignal n b _ ((), σa) (by rw [he]; exact Set.mem_singleton _)
       exact this.trans ih

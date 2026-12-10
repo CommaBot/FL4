@@ -506,7 +506,7 @@ theorem VsUniqA.of_shrink (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (E : ExtV
     (hA : ∀ b, AsidWordsA Pp ksb b → mem' b = mem b) (hP : PoolKeepA Pp σ σ')
     (hc : PtClosedA th S1 T2 mem mem') : VsUniqA th Pp S1 X Y T2 Sh2 mem' ksb σ' where
   t2 y hy ptr asid va hcap hT w hw h3 hd := by
-    obtain ⟨yc, hyc, hcap0⟩ := (hc.pt y hy ptr asid va true hcap).resolve_right (fun h => h.elim (fun h => h.2 hT) (fun h => h.2 hT))
+    obtain ⟨yc, hyc, hcap0⟩ := (hc.pt y hy ptr asid va true hcap).resolve_right (fun h => h.2 hT)
     have hw0 := hw.shrink E.xal hmE hP
     have hf : mem' w = mem w := eqOfValidA (hmE w hw) h3
     rw [hf] at h3 hd
@@ -514,7 +514,7 @@ theorem VsUniqA.of_shrink (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (E : ExtV
     refine ⟨r, hr.of_spec hP.1 hP.2, ?_⟩
     exact (walk_shrink2 E U.forest E.xal hmE hP hws (Or.inl ⟨hr.active, rfl, rfl⟩) hw).2
   s1 y hy ptr asid va hcap hS tag sh t i hpath htab h12 hi h3 hd := by
-    obtain ⟨yc, hyc, hcap0⟩ := (hc.pt y hy ptr asid va true hcap).resolve_right (fun h => h.elim (fun h => h.1 hS) (fun h => by cases h.1))
+    obtain ⟨yc, hyc, hcap0⟩ := (hc.pt y hy ptr asid va true hcap).resolve_right (fun h => h.1 hS)
     have hf : mem' (peAF t i) = mem (peAF t i) := eqOfValidA (hmV _ ⟨tag, sh, t, i, hpath, htab, h12, hi, rfl⟩) h3
     rw [hf] at h3 hd
     obtain ⟨raw, hact, hw⟩ := U.s1 yc hyc ptr asid va hcap0 hS tag sh t i (hpath.shrink hA hmV) htab h12 hi h3 hd
@@ -529,7 +529,7 @@ theorem VsUniqA.of_shrink (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (E : ExtV
   out y hy ptr asid va hcap := by
     rcases hc.pt y hy ptr asid va false hcap with ⟨yc, hyc, hcap0⟩ | hu
     · exact U.out yc hyc ptr asid va hcap0
-    · exact hu.elim (fun h => h.2) (fun h => h.2)
+    · exact hu
   inj2 w1 w2 h1 h2 v1 v2 hd hT := by
     have h1' := h1.shrink E.xal hmE hP
     have h2' := h2.shrink E.xal hmE hP

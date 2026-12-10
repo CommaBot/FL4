@@ -17,6 +17,27 @@ open Aeneas Aeneas.Std Result
 namespace Fl4ProofsA64.P1
 open fl4_core_a64 Fl4ProofsA64.P0.Consts
 
+section PHooks
+variable {S : Type _} (st : machine.Store S) [L : LawfulStore st] (T Cs Ω : Set U64) (H : Heap)
+  (Sg Rp Scs Nt : Set U64) (Z : U64 → Nat) (Ac : Set U64)
+
+/-- Hook (Rule R, W30): a write to a word of `Ω` keeps the predicate `P` (the reply, SC and neighbour words of
+`reply_pop`/`reply_remove` are outside every TCB and node; states with a scheduling-queue invariant only). -/
+def PWr (P : S → Prop) : Prop :=
+  ∀ (s1 : S) (b v : U64), (∃ (Q : U64 → U64 → List U64) (R : U64 → List U64), SchedQueuesInv st T Cs Ω H s1 Q R) →
+    b ∈ Ω → P s1 → P (L.wr s1 b v)
+
+/-- Hook: the donation (`schedcontext.donate`) of the SC `sc` to a thread `dst` that runs no VCPU keeps `P`. -/
+def PDon {A : Type _} (ar : machine.Arch A) (P : S → Prop) : Prop :=
+  ∀ (s1 : S) (a1 : A) (sc dst : U64), BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s1 → sc ∈ Scs → dst ∈ T →
+    L.mem s1 (runVcpuA dst) = 0#u64 → L.idleW s1 ≠ dst → P s1 → Pres P Prod.fst (schedcontext.donate st ar s1 a1 sc dst)
+
+/-- Hook: `reply_unlink` of the reply `r` of the thread `t` blocked on it keeps `P`. -/
+def PUnl (r t : U64) (P : S → Prop) : Prop :=
+  ∀ (s1 : S), BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s1 → r ∈ Rp → t ∈ T → L.mem s1 (rTcbA r) = t →
+    L.mem s1 (stA t) = sched.TS_BLOCKED_ON_REPLY → P s1 → Pres P id (ipc.reply_unlink st s1 r t)
+end PHooks
+
 section
 variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {T : Set U64} {Ω : Set U64} {H : Heap}
 variable {Cs Sg Rp Scs Nt : Set U64} {Z : U64 → Nat} {Es : Set U64}
@@ -377,14 +398,16 @@ theorem schedcontext.donate.idle {A : Type _} {ar : machine.Arch A} (hA : P0.Arc
 head `r` names gets `r`'s `prev` as its new head, which takes over `r`'s
 `NEXT` word; `r`'s links are cleared; `c` goes back to `t` if `t` has no
 SC; `t` becomes inactive. -/
-theorem ipc.reply_pop.blk {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s : S) (a : A) (r t : U64)
+theorem ipc.reply_pop.blkP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s : S) (a : A) (r t : U64)
     (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hr : r ∈ Rp) (ht : t ∈ T) (hrt : L.mem s (rTcbA r) = t)
     (hst : L.mem s (stA t) = sched.TS_BLOCKED_ON_REPLY)
     (hb : headBit (L.mem s (rNextA r)) = true) (hn0 : L.mem s (rNextA r) &&& ~~~1#u64 ≠ 0#u64)
-    (hrv : L.mem s (runVcpuA t) = 0#u64) :  -- a64: `t` runs no VCPU (the SC goes back to it)
-    ipc.reply_pop st ar s a r t ⦃ res => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac res.1 ∧
+    (hrv : L.mem s (runVcpuA t) = 0#u64)  -- a64: `t` runs no VCPU (the SC goes back to it)
+    (P : S → Prop) (hP : P s) (hW : PWr st T Cs Ω H P)
+    (hDon : PDon st T Cs Ω H Sg Rp Scs Nt Z Ac ar P) (hUL : PUnl st T Cs Ω H Sg Rp Scs Nt Z Ac r t P) :
+    ipc.reply_pop st ar s a r t ⦃ res => (BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac res.1 ∧
       L.mem res.1 (stA t) = sched.TS_INACTIVE ∧ FootD st T Cs Sg Scs Z Es s res.1 ∧
-      (L.mem res.1 (scA t) ≠ 0#u64 → L.mem res.1 (scA t) ∈ Ac) ∧ L.idleW res.1 = L.idleW s ⦄ := by
+      (L.mem res.1 (scA t) ≠ 0#u64 → L.mem res.1 (scA t) ∈ Ac) ∧ L.idleW res.1 = L.idleW s) ∧ P res.1 ⦄ := by
   obtain ⟨⟨Q, R, h0⟩, hB, hX, hS, hSg⟩ := h
   have hO := hX.1
   have hsub := hSg.sub
@@ -418,6 +441,7 @@ theorem ipc.reply_pop.blk {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal 
   obtain ⟨h1, hB1, hX1, hS1, hSg1, a1, i1, f1, o1⟩ :=
     screp_wrR (w := p) h0 hB hX.xr hS hSg hcS (fun hp0 => ⟨hpR hp0, hcA, hci⟩)
   have G1 : Foot st T Cs Sg Scs Z Es s (L.wr s (scReplyA c) p) := foot_sgw (hal _ hcm) (hO.repW c hcS)
+  have P1 : P (L.wr s (scReplyA c) p) := hW _ _ _ ⟨Q, R, h0⟩ hcm hP
   -- the new head takes `r`'s `NEXT` word
   refine WP.spec_bind (Pₘ := fun s2 => SchedQueuesInv st T Cs Ω H s2 Q R ∧ BoundInv st T Ac s2 ∧
       XInvR st T Cs Ω Sg Rp Scs Nt Z s2 ∧ SCsOK st T Ω Sg Scs Z Ac s2 ∧ SgOK st Ω Sg s2 ∧
@@ -426,7 +450,7 @@ theorem ipc.reply_pop.blk {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal 
         L.mem s2 (core.num.U64.wrapping_add y K) = L.mem s (core.num.U64.wrapping_add y K)) ∧
       (∀ b ∈ Ω, (scReplyA c).val ≠ b.val → (p ≠ 0#u64 → (rNextA p).val ≠ b.val) → L.mem s2 b = L.mem s b) ∧
       L.mem s2 (scReplyA c) = p ∧ (p ≠ 0#u64 → L.mem s2 (rNextA p) = L.mem s (rNextA r)) ∧
-      Foot st T Cs Sg Scs Z Es s s2) ?_ ?_
+      Foot st T Cs Sg Scs Z Es s s2 ∧ P s2) ?_ ?_
   · split
     · rename_i hp0
       have hp0' : p ≠ 0#u64 := by simpa using hp0
@@ -440,13 +464,14 @@ theorem ipc.reply_pop.blk {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal 
       have hpn : (rNextA p).val ≠ (scReplyA c).val := rword_ne_screp hO hpR' (by omega) c hcS
       refine ⟨h2, hB2, hX2, hS2, hSg2, a2.trans a1, i2.trans i1, fun y hy K h1' h2' => (f2 y hy K h1' h2').trans
         (f1 y hy K h1' h2'), fun b hb n1 n2 => (o2 b hb (n2 hp0')).trans (o1 b hb n1), ?_,
-        fun _ => L.mem_wr_same (hal _ (hrΩ p hpR').2.2), G1.trans (foot_sgw (hal _ (hrΩ p hpR').2.2) (hO.nextW hpR'))⟩
+        fun _ => L.mem_wr_same (hal _ (hrΩ p hpR').2.2), G1.trans (foot_sgw (hal _ (hrΩ p hpR').2.2) (hO.nextW hpR')),
+        hW _ _ _ ⟨Q, R, h1⟩ (hrΩ p hpR').2.2 P1⟩
       rw [o2 _ hcm hpn]; exact L.mem_wr_same (hal _ hcm)
     · rename_i hp0
       have hp0' : p = 0#u64 := UScalar.eq_of_val_eq (by simpa using hp0)
       exact (WP.spec_ok _).2 ⟨h1, hB1, hX1, hS1, hSg1, a1, i1, f1, fun b hb n1 _ => o1 b hb n1,
-        L.mem_wr_same (hal _ hcm), fun h' => absurd hp0' h', G1⟩
-  intro s2 ⟨h2, hB2, hX2, hS2, hSg2, a2, i2, f2, o2, r2, n2, G2⟩
+        L.mem_wr_same (hal _ hcm), fun h' => absurd hp0' h', G1, P1⟩
+  intro s2 ⟨h2, hB2, hX2, hS2, hSg2, a2, i2, f2, o2, r2, n2, G2, P2⟩
   -- `r`'s `NEXT` word is cleared: `RHead` again
   refine WP.spec_bind (obj.Reply.set_next.val0 s2 r 0#u64) fun s3 e3 => ?_
   rw [zero_link] at e3
@@ -454,6 +479,7 @@ theorem ipc.reply_pop.blk {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal 
   obtain ⟨h3, hB3, hX3, hS3, hSg3, a3, i3, f3, o3⟩ := rword_wrR (w := 0#u64) h2 hB2 hX2 hS2 hSg2 hr (Or.inr rfl)
     (fun _ h0' => absurd zero_or_masked h0') (fun e => by
       exfalso; have h' := congrArg (fun x : U64 => x.val) e; rw [rp8, rn16] at h'; omega)
+  have P3 : P (L.wr s2 (rNextA r) 0#u64) := hW _ _ _ ⟨Q, R, h2⟩ (hrΩ r hr).2.2 P2
   have hd : RHead st Rp (L.wr s2 (rNextA r) 0#u64) := by
     intro r' hr' hb' h0'
     by_cases e : r' = r
@@ -495,6 +521,7 @@ theorem ipc.reply_pop.blk {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal 
     fun y hy K h1' h2' => (f3 y hy K h1' h2').trans (f2 y hy K h1' h2')
   have hst3 : L.mem (L.wr s2 (rNextA r) 0#u64) (stA t) = sched.TS_BLOCKED_ON_REPLY := by
     rw [stA_eq, F3 t ht _ (by simp) (by simp), ← stA_eq]; exact hst
+  have hdi3 : L.idleW (L.wr s2 (rNextA r) 0#u64) ≠ t := fun e => hB3.idleNB (by rw [e, hst3]; exact Or.inr rfl)
   have hrp3 : L.mem (L.wr s2 (rNextA r) 0#u64) (replyA t) = r := by
     exact (F3 t ht 3360#u64 (by simp) (by simp)).trans hrp
   have rv3 : L.mem (L.wr s2 (rNextA r) 0#u64) (runVcpuA t) = 0#u64 :=
@@ -512,38 +539,39 @@ theorem ipc.reply_pop.blk {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal 
       L.mem res.1 (stA t) = sched.TS_BLOCKED_ON_REPLY ∧ L.mem res.1 (replyA t) = r ∧
       FootD st T Cs Sg Scs Z Es (L.wr s2 (rNextA r) 0#u64) res.1 ∧
       (L.mem res.1 (scA t) ≠ 0#u64 → L.mem res.1 (scA t) ∈ Ac) ∧
-      L.idleW res.1 = L.idleW (L.wr s2 (rNextA r) 0#u64)) ?_ ?_
+      L.idleW res.1 = L.idleW (L.wr s2 (rNextA r) 0#u64) ∧ P res.1) ?_ ?_
   · split
     · rename_i hi0
       have hsc0 : L.mem (L.wr s2 (rNextA r) 0#u64) (scA t) = 0#u64 := by rw [← ei]; exact hi0
       obtain ⟨dq, dr, da⟩ := blocked_out h3 ht (by rw [hst3]; exact not_runnable_reply)
       by_cases hf0 : L.mem (L.wr s2 (rNextA r) 0#u64) (scTcbA c) = 0#u64
-      · refine WP.spec_mono (WP.spec_and (WP.spec_and (schedcontext.donate.unbound hA (X := ∅) _ a c t Q R h3 hB3 hX3' hS3 hSg3 ht dq dr
+      · refine WP.spec_mono (hDon _ a c t hk3 hcS ht rv3 hdi3 P3 _ (WP.spec_and (WP.spec_and (schedcontext.donate.unbound hA (X := ∅) _ a c t Q R h3 hB3 hX3' hS3 hSg3 ht dq dr
           hcS hn0 hf0 (hX3'.2.2.core c hcS) (fun _ => hcA) hsc0
           (fun e => hB3.idleNB (by rw [e, hst3]; exact Or.inr rfl)) rv3)
-          (schedcontext.donate.kw (Es := Es) hA _ a c t hk3 hcS ht rv3)) (schedcontext.donate.idle hA _ a c t hk3 hcS ht rv3)) ?_
-        rintro ⟨s4, a4⟩ ⟨⟨⟨hk, st4, rp4, -, sc4, -, -⟩, fk⟩, id4⟩
-        exact ⟨hk, by rw [st4 t ht]; exact hst3, by rw [rp4 t ht]; exact hrp3, fk, fun _ => by rw [sc4]; exact hcA, id4⟩
+          (schedcontext.donate.kw (Es := Es) hA _ a c t hk3 hcS ht rv3)) (schedcontext.donate.idle hA _ a c t hk3 hcS ht rv3))) ?_
+        rintro ⟨s4, a4⟩ ⟨⟨⟨⟨hk, st4, rp4, -, sc4, -, -⟩, fk⟩, id4⟩, hP4⟩
+        exact ⟨hk, by rw [st4 t ht]; exact hst3, by rw [rp4 t ht]; exact hrp3, fk, fun _ => by rw [sc4]; exact hcA, id4, hP4⟩
       · have hfT := hX3'.2.2.yt.1 c hcS hf0
         have hscf := hX3'.2.2.tsc c hcS hn0 hf0
-        refine WP.spec_mono (WP.spec_and (WP.spec_and (schedcontext.donate.gen hA _ a c t _ Q R h3 hB3 hX3' hS3 hSg3 hfT hscf hn0
+        refine WP.spec_mono (hDon _ a c t hk3 hcS ht rv3 hdi3 P3 _ (WP.spec_and (WP.spec_and (schedcontext.donate.gen hA _ a c t _ Q R h3 hB3 hX3' hS3 hSg3 hfT hscf hn0
           ?_ ht hsc0 dq dr da ?_ hcA (fun e => hB3.idleNB (by rw [e, hst3]; exact Or.inr rfl)) rv3)
-          (schedcontext.donate.kw (Es := Es) hA _ a c t hk3 hcS ht rv3)) (schedcontext.donate.idle hA _ a c t hk3 hcS ht rv3)) ?_
+          (schedcontext.donate.kw (Es := Es) hA _ a c t hk3 hcS ht rv3)) (schedcontext.donate.idle hA _ a c t hk3 hcS ht rv3))) ?_
         · rw [i3, i2, tc3]; exact fun e => hci e.symm
         · intro e; rw [← e, hsc0] at hscf; exact hn0 hscf.symm
-        · rintro ⟨s4, a4⟩ ⟨⟨⟨hk, st4, rp4, sc4⟩, fk⟩, id4⟩
-          exact ⟨hk, by rw [st4 t ht]; exact hst3, by rw [rp4 t ht]; exact hrp3, fk, fun _ => by rw [sc4]; exact hcA, id4⟩
+        · rintro ⟨s4, a4⟩ ⟨⟨⟨⟨hk, st4, rp4, sc4⟩, fk⟩, id4⟩, hP4⟩
+          exact ⟨hk, by rw [st4 t ht]; exact hst3, by rw [rp4 t ht]; exact hrp3, fk, fun _ => by rw [sc4]; exact hcA, id4, hP4⟩
     · exact (WP.spec_ok _).2 ⟨hk3, hst3, hrp3, WritesIn.refl _ _, by
         have e3 : L.mem (L.wr s2 (rNextA r) 0#u64) (scA t) = L.mem s (scA t) := by
           rw [scA_eq]; exact F3 t ht _ (by simp) (by simp)
-        rw [e3]; exact scs, rfl⟩
-  rintro ⟨s4, a4⟩ ⟨hk4, st4, rp4, G4, sc4, id4⟩
+        rw [e3]; exact scs, rfl, P3⟩
+  rintro ⟨s4, a4⟩ ⟨hk4, st4, rp4, G4, sc4, id4, P4⟩
   try simp only [WP.uncurry'_pair]
   dsimp only at hk4 st4 rp4 G4 ⊢
   refine WP.spec_bind (obj.Reply.set_prev.val s4 r 0#u64) fun s5 e5 => ?_
   rw [zero_or_masked] at e5
   subst e5
   obtain ⟨hk5, -, id5, f5, -⟩ := rprev_wr_all hk4 hr (fun h0' => absurd zero_or_masked h0')
+  have P5 : P (L.wr s4 (rPrevA r) 0#u64) := hW _ _ _ hk4.1 (hrΩ r hr).2.1 P4
   have hst5 : L.mem (L.wr s4 (rPrevA r) 0#u64) (stA t) = sched.TS_BLOCKED_ON_REPLY := by
     rw [stA_eq, f5 t ht _ (by simp) (by simp), ← stA_eq]; exact st4
   have hrp5 : L.mem (L.wr s4 (rPrevA r) 0#u64) (replyA t) = r := by
@@ -554,10 +582,22 @@ theorem ipc.reply_pop.blk {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal 
     foot_sgw (hal _ (hrΩ r hr).2.1) (hO.prevW hr)
   have sc5 : L.mem (L.wr s4 (rPrevA r) 0#u64) (scA t) = L.mem s4 (scA t) := by
     rw [scA_eq]; exact f5 t ht _ (by simp) (by simp)
-  refine WP.spec_bind (ipc.reply_unlink.blk (Es := Es) _ r t hk5 hr ht hrt5 hst5) ?_
-  rintro s6 ⟨h6, e6, k6, -, G6⟩
+  refine WP.spec_bind (hUL _ hk5 hr ht hrt5 hst5 P5 _ (ipc.reply_unlink.blk (Es := Es) _ r t hk5 hr ht hrt5 hst5)) ?_
+  rintro s6 ⟨⟨h6, e6, k6, -, G6⟩, hP6⟩
   exact (WP.spec_ok _).2 ⟨h6, e6, G3.d.trans (G4.trans (G5.trans G6).d), by
-    rw [k6.scf ht, sc5]; exact sc4, by rw [k6.idleW, id5, id4, i3, i2]⟩
+    rw [k6.scf ht, sc5]; exact sc4, by rw [k6.idleW, id5, id4, i3, i2], hP6⟩
+
+theorem ipc.reply_pop.blk {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s : S) (a : A) (r t : U64)
+    (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hr : r ∈ Rp) (ht : t ∈ T) (hrt : L.mem s (rTcbA r) = t)
+    (hst : L.mem s (stA t) = sched.TS_BLOCKED_ON_REPLY)
+    (hb : headBit (L.mem s (rNextA r)) = true) (hn0 : L.mem s (rNextA r) &&& ~~~1#u64 ≠ 0#u64)
+    (hrv : L.mem s (runVcpuA t) = 0#u64) :  -- a64: `t` runs no VCPU (the SC goes back to it)
+    ipc.reply_pop st ar s a r t ⦃ res => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac res.1 ∧
+      L.mem res.1 (stA t) = sched.TS_INACTIVE ∧ FootD st T Cs Sg Scs Z Es s res.1 ∧
+      (L.mem res.1 (scA t) ≠ 0#u64 → L.mem res.1 (scA t) ∈ Ac) ∧ L.idleW res.1 = L.idleW s ⦄ := by
+  refine WP.spec_mono (ipc.reply_pop.blkP (Es := Es) hA s a r t h hr ht hrt hst hb hn0 hrv (fun _ => True) trivial
+    (fun _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ => Pres.triv _ _)) ?_
+  exact fun _ hh => hh.1
 
 /-- Clearing a reply's `PREV` or `NEXT` word keeps `BlkOK`. -/
 theorem rword_wr0_all {s : S} {r a : U64} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hr : r ∈ Rp)
@@ -585,17 +625,20 @@ theorem rword_wr0_all {s : S} {r a : U64} (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z
     (fun r' hr' h0 hb => (hX.2.1.next r' hr' h0).1 hb)
   exact ⟨⟨⟨Q, R, h1⟩, hB1, hX1.x hd, hS1, hSg1⟩, f1⟩
 
+set_option maxHeartbeats 800000 in
 /-- seL4 `reply_remove`: a stack head is popped (`reply_pop`); otherwise the
 reply leaves the middle of its stack (its neighbours' links to it are
 cleared) or is on no stack.  Then `t` (blocked on the reply) becomes
 inactive. -/
-theorem ipc.reply_remove.blk {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s : S) (a : A) (r t : U64)
+theorem ipc.reply_remove.blkP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s : S) (a : A) (r t : U64)
     (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hr : r ∈ Rp) (ht : t ∈ T) (hrt : L.mem s (rTcbA r) = t)
     (hst : L.mem s (stA t) = sched.TS_BLOCKED_ON_REPLY)
-    (hRV : RunVcpuInv st T s) :  -- a64: [J] `RunVcpuInv` (`t`, blocked on the reply, runs no VCPU)
-    ipc.reply_remove st ar s a r t ⦃ res => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac res.1 ∧
+    (hRV : RunVcpuInv st T s)  -- a64: [J] `RunVcpuInv` (`t`, blocked on the reply, runs no VCPU)
+    (P : S → Prop) (hP : P s) (hW : PWr st T Cs Ω H P)
+    (hDon : PDon st T Cs Ω H Sg Rp Scs Nt Z Ac ar P) (hUL : PUnl st T Cs Ω H Sg Rp Scs Nt Z Ac r t P) :
+    ipc.reply_remove st ar s a r t ⦃ res => (BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac res.1 ∧
       L.mem res.1 (stA t) = sched.TS_INACTIVE ∧ FootD st T Cs Sg Scs Z Es s res.1 ∧
-      (L.mem res.1 (scA t) ≠ 0#u64 → L.mem res.1 (scA t) ∈ Ac) ∧ L.idleW res.1 = L.idleW s ⦄ := by
+      (L.mem res.1 (scA t) ≠ 0#u64 → L.mem res.1 (scA t) ∈ Ac) ∧ L.idleW res.1 = L.idleW s) ∧ P res.1 ⦄ := by
   have scs : L.mem s (scA t) ≠ 0#u64 → L.mem s (scA t) ∈ Ac := fun h0' =>
     h.2.1.sact t ht (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr hst)))))) h0'
   have hX := h.2.2.1
@@ -607,12 +650,12 @@ theorem ipc.reply_remove.blk {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTot
   -- the unlinking writes keep `BlkOK` and `t`'s fields
   have W : ∀ {s₁ : S} {r' a' : U64}, BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s₁ →
       L.mem s₁ (stA t) = sched.TS_BLOCKED_ON_REPLY → L.mem s₁ (replyA t) = r → r' ∈ Rp →
-      (a' = rPrevA r' ∨ a' = rNextA r') →
+      (a' = rPrevA r' ∨ a' = rNextA r') → P s₁ →
       BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac (L.wr s₁ a' 0#u64) ∧
         L.mem (L.wr s₁ a' 0#u64) (stA t) = sched.TS_BLOCKED_ON_REPLY ∧ L.mem (L.wr s₁ a' 0#u64) (replyA t) = r ∧
         Foot st T Cs Sg Scs Z Es s₁ (L.wr s₁ a' 0#u64) ∧ L.mem (L.wr s₁ a' 0#u64) (scA t) = L.mem s₁ (scA t) ∧
-        L.idleW (L.wr s₁ a' 0#u64) = L.idleW s₁ :=
-    fun h₁ e₁ e₂ hr' ha' => by
+        L.idleW (L.wr s₁ a' 0#u64) = L.idleW s₁ ∧ P (L.wr s₁ a' 0#u64) :=
+    fun h₁ e₁ e₂ hr' ha' hp₁ => by
       obtain ⟨k, f⟩ := rword_wr0_all h₁ hr' ha'
       have hO₁ := h₁.2.2.1.1
       refine ⟨k, by rw [stA_eq, f t ht _ (by simp) (by simp), ← stA_eq]; exact e₁,
@@ -620,60 +663,64 @@ theorem ipc.reply_remove.blk {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTot
         idleW_wr_out h₁.1.choose_spec.choose_spec (by
           rcases ha' with rfl | rfl
           · exact h₁.2.2.2.2.sub _ (hO₁.prevW hr')
-          · exact h₁.2.2.2.2.sub _ (hO₁.nextW hr'))⟩
+          · exact h₁.2.2.2.2.sub _ (hO₁.nextW hr')),
+        hW _ _ _ h₁.1 (by
+          rcases ha' with rfl | rfl
+          · exact h₁.2.2.2.2.sub _ (hO₁.prevW hr')
+          · exact h₁.2.2.2.2.sub _ (hO₁.nextW hr')) hp₁⟩
       rcases ha' with rfl | rfl
       · exact foot_sgw (rp_aligned hO hr').2.1 (hO.prevW hr')
       · exact foot_sgw (rp_aligned hO hr').2.2 (hO.nextW hr')
   have tail : ∀ s₂ : S, BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s₂ →
       L.mem s₂ (stA t) = sched.TS_BLOCKED_ON_REPLY → L.mem s₂ (replyA t) = r →
-      L.mem s₂ (scA t) = L.mem s (scA t) →
+      L.mem s₂ (scA t) = L.mem s (scA t) → P s₂ →
       (do
         let s3 ← obj.Reply.set_prev st r s₂ 0#u64
         let s4 ← obj.Reply.set_next st r s3 0#u64 false
         let s5 ← ipc.reply_unlink st s4 r t
-        ok (s5, a)) ⦃ res => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac res.1 ∧
+        ok (s5, a)) ⦃ res => (BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac res.1 ∧
           L.mem res.1 (stA t) = sched.TS_INACTIVE ∧ Foot st T Cs Sg Scs Z Es s₂ res.1 ∧
-          (L.mem res.1 (scA t) ≠ 0#u64 → L.mem res.1 (scA t) ∈ Ac) ∧ L.idleW res.1 = L.idleW s₂ ⦄ := by
-    intro s₂ h₂ e₂ r₂ c₂
+          (L.mem res.1 (scA t) ≠ 0#u64 → L.mem res.1 (scA t) ∈ Ac) ∧ L.idleW res.1 = L.idleW s₂) ∧ P res.1 ⦄ := by
+    intro s₂ h₂ e₂ r₂ c₂ hp₂
     refine WP.spec_bind (obj.Reply.set_prev.val s₂ r 0#u64) fun s3 e3 => ?_
     rw [zero_or_masked] at e3; subst e3
-    obtain ⟨h3, e3, r3, g3, c3, i3⟩ := W h₂ e₂ r₂ hr (Or.inl rfl)
+    obtain ⟨h3, e3, r3, g3, c3, i3, p3⟩ := W h₂ e₂ r₂ hr (Or.inl rfl) hp₂
     refine WP.spec_bind (obj.Reply.set_next.val0 _ r 0#u64) fun s4 e4 => ?_
     rw [zero_link] at e4; subst e4
-    obtain ⟨h4, e4, r4, g4, c4, i4⟩ := W h3 e3 r3 hr (Or.inr rfl)
+    obtain ⟨h4, e4, r4, g4, c4, i4, p4⟩ := W h3 e3 r3 hr (Or.inr rfl) p3
     have hrt4 := (h4.2.2.1.2.1.reply t ht e4).2
     rw [r4] at hrt4
-    refine WP.spec_bind (ipc.reply_unlink.blk (Es := Es) _ r t h4 hr ht hrt4 e4) ?_
-    rintro s5 ⟨h5, e5, k5, -, g5⟩
-    exact (WP.spec_ok _).2 ⟨h5, e5, g3.trans (g4.trans g5), by rw [k5.scf ht, c4, c3, c₂]; exact scs,
-      by rw [k5.idleW, i4, i3]⟩
+    refine WP.spec_bind (hUL _ h4 hr ht hrt4 e4 p4 _ (ipc.reply_unlink.blk (Es := Es) _ r t h4 hr ht hrt4 e4)) ?_
+    rintro s5 ⟨⟨h5, e5, k5, -, g5⟩, hp5⟩
+    exact (WP.spec_ok _).2 ⟨⟨h5, e5, g3.trans (g4.trans g5), by rw [k5.scf ht, c4, c3, c₂]; exact scs,
+      by rw [k5.idleW, i4, i3]⟩, hp5⟩
   unfold ipc.reply_remove
   step with obj.Reply.next.spec as ⟨nx, enx⟩
   step with obj.Reply.prev.spec as ⟨pv, epv⟩
   subst nx pv
   have hpR : L.mem s (rPrevA r) &&& ~~~1#u64 ≠ 0#u64 → L.mem s (rPrevA r) &&& ~~~1#u64 ∈ Rp := hX.2.1.prev r hr
   -- the prev neighbour's `NEXT` word, then the tail
-  have P : ∀ s₁ : S, BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s₁ →
+  have Pmid : ∀ s₁ : S, BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s₁ →
       L.mem s₁ (stA t) = sched.TS_BLOCKED_ON_REPLY → L.mem s₁ (replyA t) = r →
-      L.mem s₁ (scA t) = L.mem s (scA t) →
+      L.mem s₁ (scA t) = L.mem s (scA t) → P s₁ →
       (do
         let s2 ← if (L.mem s (rPrevA r) &&& ~~~1#u64) != 0#u64
           then obj.Reply.set_next st (L.mem s (rPrevA r) &&& ~~~1#u64) s₁ 0#u64 false else ok s₁
         let s3 ← obj.Reply.set_prev st r s2 0#u64
         let s4 ← obj.Reply.set_next st r s3 0#u64 false
         let s5 ← ipc.reply_unlink st s4 r t
-        ok (s5, a)) ⦃ res => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac res.1 ∧
+        ok (s5, a)) ⦃ res => (BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac res.1 ∧
           L.mem res.1 (stA t) = sched.TS_INACTIVE ∧ Foot st T Cs Sg Scs Z Es s₁ res.1 ∧
-          (L.mem res.1 (scA t) ≠ 0#u64 → L.mem res.1 (scA t) ∈ Ac) ∧ L.idleW res.1 = L.idleW s₁ ⦄ := by
-    intro s₁ h₁ e₁ r₁ c₁
+          (L.mem res.1 (scA t) ≠ 0#u64 → L.mem res.1 (scA t) ∈ Ac) ∧ L.idleW res.1 = L.idleW s₁) ∧ P res.1 ⦄ := by
+    intro s₁ h₁ e₁ r₁ c₁ hp₁
     split
     · rename_i hp0
       refine WP.spec_bind (obj.Reply.set_next.val0 s₁ _ 0#u64) fun s2 e2 => ?_
       rw [zero_link] at e2; subst e2
-      obtain ⟨h2, e2, r2, g2, c2, i2⟩ := W h₁ e₁ r₁ (hpR (by simpa using hp0)) (Or.inr rfl)
-      exact WP.spec_mono (tail _ h2 e2 r2 (c2.trans c₁)) fun r hr =>
-        ⟨hr.1, hr.2.1, g2.trans hr.2.2.1, hr.2.2.2.1, hr.2.2.2.2.trans i2⟩
-    · simp only [Aeneas.Std.bind_ok]; exact tail s₁ h₁ e₁ r₁ c₁
+      obtain ⟨h2, e2, r2, g2, c2, i2, p2⟩ := W h₁ e₁ r₁ (hpR (by simpa using hp0)) (Or.inr rfl) hp₁
+      exact WP.spec_mono (tail _ h2 e2 r2 (c2.trans c₁) p2) fun r ⟨⟨a1, a2, a3, a4, a5⟩, hq⟩ =>
+        ⟨⟨a1, a2, g2.trans a3, a4, a5.trans i2⟩, hq⟩
+    · simp only [Aeneas.Std.bind_ok]; exact tail s₁ h₁ e₁ r₁ c₁ hp₁
   split
   · rename_i hn0
     have hn0' : L.mem s (rNextA r) &&& ~~~1#u64 ≠ 0#u64 := by simpa using hn0
@@ -681,19 +728,31 @@ theorem ipc.reply_remove.blk {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTot
     split
     · rename_i hb
       have hb' : headBit (L.mem s (rNextA r)) = true := by rw [← eb]; exact hb
-      exact ipc.reply_pop.blk hA s a r t h hr ht hrt hst hb' hn0'
-        (hRV.zero ht (fun hv => runnable_ne_reply (Or.inr (Or.inr hv)) hst))
+      exact WP.spec_mono (ipc.reply_pop.blkP (Es := Es) hA s a r t h hr ht hrt hst hb' hn0'
+        (hRV.zero ht (fun hv => runnable_ne_reply (Or.inr (Or.inr hv)) hst)) P hP hW hDon hUL)
+        fun _ ⟨⟨a1, a2, a3, a4, a5⟩, hq⟩ => ⟨a1, a2, a3, a4, a5, hq⟩
     · rename_i hb
       have hb' : headBit (L.mem s (rNextA r)) = false := by rw [← eb]; simpa using hb
       have hnR := (hX.2.1.next r hr hn0').2 hb'
       refine WP.spec_bind (obj.Reply.set_prev.val s _ 0#u64) fun s1 e1 => ?_
       rw [zero_or_masked] at e1; subst e1
-      obtain ⟨h1, e1, r1, g1, c1, i1⟩ := W h hst hrp hnR (Or.inl rfl)
-      exact WP.spec_mono (P _ h1 e1 r1 c1) fun r hr =>
-        ⟨hr.1, hr.2.1, (g1.trans hr.2.2.1).d, hr.2.2.2.1, hr.2.2.2.2.trans i1⟩
+      obtain ⟨h1, e1, r1, g1, c1, i1, p1⟩ := W h hst hrp hnR (Or.inl rfl) hP
+      exact WP.spec_mono (Pmid _ h1 e1 r1 c1 p1) fun r ⟨⟨a1, a2, a3, a4, a5⟩, hq⟩ =>
+        ⟨a1, a2, (g1.trans a3).d, a4, a5.trans i1, hq⟩
   · rename_i hn0
     simp only [Aeneas.Std.bind_ok]
-    exact WP.spec_mono (P s h hst hrp rfl) fun r hr => ⟨hr.1, hr.2.1, hr.2.2.1.d, hr.2.2.2.1, hr.2.2.2.2⟩
+    exact WP.spec_mono (Pmid s h hst hrp rfl hP) fun r ⟨⟨a1, a2, a3, a4, a5⟩, hq⟩ => ⟨a1, a2, a3.d, a4, a5, hq⟩
+
+theorem ipc.reply_remove.blk {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s : S) (a : A) (r t : U64)
+    (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hr : r ∈ Rp) (ht : t ∈ T) (hrt : L.mem s (rTcbA r) = t)
+    (hst : L.mem s (stA t) = sched.TS_BLOCKED_ON_REPLY)
+    (hRV : RunVcpuInv st T s) :  -- a64: [J] `RunVcpuInv` (`t`, blocked on the reply, runs no VCPU)
+    ipc.reply_remove st ar s a r t ⦃ res => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac res.1 ∧
+      L.mem res.1 (stA t) = sched.TS_INACTIVE ∧ FootD st T Cs Sg Scs Z Es s res.1 ∧
+      (L.mem res.1 (scA t) ≠ 0#u64 → L.mem res.1 (scA t) ∈ Ac) ∧ L.idleW res.1 = L.idleW s ⦄ := by
+  refine WP.spec_mono (ipc.reply_remove.blkP (Es := Es) hA s a r t h hr ht hrt hst hRV (fun _ => True) trivial
+    (fun _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ => Pres.triv _ _)) ?_
+  exact fun _ hh => hh.1
 
 /-! ## The Reply branch of `finalise_cap` -/
 

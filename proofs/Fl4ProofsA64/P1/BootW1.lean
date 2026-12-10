@@ -248,7 +248,8 @@ def rootW (ib : U64) (nc : Nat) (now sl : U64) (uw : U64 → U64) (o : Nat) (b :
   else if 425984 ≤ o ∧ o < 426112 then rscW now sl (o - 425984)
   else 0#u64
 
-/-- **The memory after `create_root_task`** (module docstring). -/
+/-- **The memory after `create_root_task`** (module docstring). `w1M` is not the store's memory: the store `w1S` keeps only the
+8-aligned words, and at an aligned address `(w1S ..).m = w1M` (`w1S_m`). -/
 def w1M (kb ib : U64) (nc : Nat) (r now mt sl : U64) (uw : U64 → U64) (b : U64) : U64 :=
   if kb.val ≤ b.val ∧ b.val < kb.val + 788736 then ksW1 ib nc r now (b.val - kb.val)
   else if b.val = ib.val + 3576 then bwv RTb
@@ -257,7 +258,7 @@ def w1M (kb ib : U64) (nc : Nat) (r now mt sl : U64) (uw : U64 → U64) (b : U64
   else bootM kb ib nc r now mt b
 
 /-- **The state `w1`**: the memory `w1M`, the block at `kb`, core 0. -/
-def w1S (kb ib : U64) (nc : Nat) (r now mt sl : U64) (uw : U64 → U64) : BS := ⟨w1M kb ib nc r now mt sl uw, kb, 0#u64⟩
+def w1S (kb ib : U64) (nc : Nat) (r now mt sl : U64) (uw : U64 → U64) : BS := BS.of (w1M kb ib nc r now mt sl uw) kb 0#u64
 
 open Classical in
 /-- **The heap after `create_root_task`**: `w0`'s, the root CNode (`other 18`), the 4 KiB root objects (pages 64–103
@@ -302,6 +303,28 @@ structure BootLay1 (kb ib : U64) (nc : Nat) : Prop where
   ibR : ib.val + nc * 8192 ≤ RRb
 
 variable {kb ib r now mt sl : U64} {nc : Nat} {uw : U64 → U64}
+
+theorem w1S_m {a : U64} (ha : Aligned a) :
+    (w1S kb ib nc r now mt sl uw).m a = w1M kb ib nc r now mt sl uw a := BS.of_m _ _ _ ha
+
+/-- A word of `w1`: its value at an aligned address, and 0 at an unaligned one. -/
+theorem w1S_m_of {a v : U64} (hA : Aligned a → w1M kb ib nc r now mt sl uw a = v) (hU : ¬ Aligned a → v = 0#u64) :
+    (w1S kb ib nc r now mt sl uw).m a = v := by
+  by_cases ha : Aligned a
+  · exact (w1S_m ha).trans (hA ha)
+  · exact (BS.m_un _ ha).trans (hU ha).symm
+
+theorem w1S_m_val {a : U64} {n : Nat} (hv : a.val = n) (h8 : n % 8 = 0) :
+    (w1S kb ib nc r now mt sl uw).m a = w1M kb ib nc r now mt sl uw a :=
+  w1S_m (by show a.val % 8 = 0; rw [hv]; exact h8)
+
+theorem rtW_un {ib : U64} {o : Nat} (h : o % 8 ≠ 0) : rtW ib o = 0#u64 := by
+  unfold rtW
+  repeat rw [if_neg (by omega)]
+
+theorem rscW_un {now sl : U64} {o : Nat} (h : o % 8 ≠ 0) : rscW now sl o = 0#u64 := by
+  unfold rscW
+  repeat rw [if_neg (by omega)]
 
 /-! ## Reading the memory -/
 
@@ -360,7 +383,8 @@ theorem w1_node {c K : U64} (hc : c.val < nc) (hK : K.val < 4288) (h0 : ¬ (c.va
       bL.mem (bootS kb ib nc r now mt) (bL.nodeAt (bootS kb ib nc r now mt) c K) := by
   have h128 := P.w0.nc128
   have hv := nodeAt_bv (r := r) (now := now) (mt := mt) P.w0 (c := c) (by omega) hK
-  show w1M kb ib nc r now mt sl uw (bL.nodeAt (bootS kb ib nc r now mt) c K) = _
+  refine BS.of_m_congr _ (fun _ => ?_)
+  show w1M kb ib nc r now mt sl uw (bL.nodeAt (bootS kb ib nc r now mt) c K) = bootM kb ib nc r now mt (bL.nodeAt (bootS kb ib nc r now mt) c K)
   exact w1M_ksOld P (o := 223488 + c.val * 4288 + K.val) (by omega) (by rw [hv]; omega) (by omega) (by omega)
     (by omega)
 
@@ -368,8 +392,13 @@ theorem w1_node {c K : U64} (hc : c.val < nc) (hK : K.val < 4288) (h0 : ¬ (c.va
 theorem w1_act : bL.actionW (w1S kb ib nc r now mt sl uw) = bwv RTb := by
   have hv := nodeAt_bv (r := r) (now := now) (mt := mt) P.w0 (c := 0#u64) (o := layout.node.SCHED_ACTION)
     (by simp) (by simp [layout.node.SCHED_ACTION])
-  show w1M kb ib nc r now mt sl uw (bL.nodeAt (bootS kb ib nc r now mt) 0#u64 layout.node.SCHED_ACTION) = _
   have hk := P.w0.kbw
+  have h64 := P.w0.kb64
+  have hal : Aligned (bL.nodeAt (bootS kb ib nc r now mt) 0#u64 layout.node.SCHED_ACTION) := by
+    show (bL.nodeAt (bootS kb ib nc r now mt) 0#u64 layout.node.SCHED_ACTION).val % 8 = 0
+    rw [hv]; simp [layout.node.SCHED_ACTION]; omega
+  show (w1S kb ib nc r now mt sl uw).m (bL.nodeAt (bootS kb ib nc r now mt) 0#u64 layout.node.SCHED_ACTION) = _
+  rw [w1S_m hal]
   rw [w1M_ks P (o := 223504) (by omega) (by rw [hv]; simp [layout.node.SCHED_ACTION] <;> omega)]
   unfold ksW1; rw [if_pos rfl]
 
@@ -678,7 +707,8 @@ theorem cap_root (P : BootLay1 kb ib nc) {x : U64} {i : Nat} (hi : i < 8192) (hx
   have e8 : (8#u64 : U64).val = 8 := by simp
   have h8' : (wa x 8#u64).val = x.val + (8#u64 : U64).val := wadd_val (by rw [e8]; omega)
   have h8 : (wa x 8#u64).val = RRb + (32 * i + 8) := by rw [h8', e8]; omega
-  show CapRt.decodeF (w1M kb ib nc r now mt sl uw x).bv (w1M kb ib nc r now mt sl uw (wa x 8#u64)).bv = _
+  show CapRt.decodeF ((w1S kb ib nc r now mt sl uw).m x).bv ((w1S kb ib nc r now mt sl uw).m (wa x 8#u64)).bv = _
+  rw [w1S_m (by show x.val % 8 = 0; omega), w1S_m (by show (wa x 8#u64).val % 8 = 0; omega)]
   rw [w1M_root P (o := 32 * i) (by omega) hx, w1M_root P (o := 32 * i + 8) (by omega) h8, rootW_c0 hi,
     rootW_c1 hi]
   exact cap_dec nc i
@@ -703,7 +733,10 @@ theorem cap_rt (P : BootLay1 kb ib nc) {i : U64} (hi : i.val < 7) :
   have h8' : (wa (slotIdx (bwv RTb) i) 8#u64).val = (slotIdx (bwv RTb) i).val + (8#u64 : U64).val :=
     wadd_val (by rw [e8]; omega)
   have h8 : (wa (slotIdx (bwv RTb) i) 8#u64).val = RTb + (i.val * 32 + 8) := by rw [h8', e8]; omega
-  show CapRt.decodeF (w1M kb ib nc r now mt sl uw _).bv (w1M kb ib nc r now mt sl uw _).bv = _
+  show CapRt.decodeF ((w1S kb ib nc r now mt sl uw).m (slotIdx (bwv RTb) i)).bv
+    ((w1S kb ib nc r now mt sl uw).m (wa (slotIdx (bwv RTb) i) 8#u64)).bv = _
+  rw [w1S_m (by show (slotIdx (bwv RTb) i).val % 8 = 0; omega),
+    w1S_m (by show (wa (slotIdx (bwv RTb) i) 8#u64).val % 8 = 0; omega)]
   rw [w1M_rt P (o := i.val * 32) (by omega) hx, w1M_rt P (o := i.val * 32 + 8) (by omega) h8]
   have : i.val = 0 ∨ i.val = 1 ∨ i.val = 2 ∨ i.val = 3 ∨ i.val = 4 ∨ i.val = 5 ∨ i.val = 6 := by omega
   rcases this with e | e | e | e | e | e | e <;> (simp [e, rtW] <;> rfl)
@@ -712,8 +745,11 @@ theorem cap_rt (P : BootLay1 kb ib nc) {i : U64} (hi : i.val < 7) :
 theorem cap_idle (P : BootLay1 kb ib nc) {x : U64} (hx : x ∈ bootOS kb ib nc) :
     capA bst (w1S kb ib nc r now mt sl uw) x = .Null := by
   refine capA_null ?_
-  show w1M kb ib nc r now mt sl uw x = 0#u64
   have hw := P.w0.ibw
+  have h0 := P.w0.ib4k
+  have h1 := P.w0.kb64
+  rw [w1S_m (a := x) (by rcases bootOS_val P.w0 hx with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨j, hj, -, ex⟩ <;>
+    (show x.val % 8 = 0; omega))]
   rcases bootOS_val P.w0 hx with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨j, hj, -, ex⟩
   · rw [w1M_idle P (by omega) (by omega) (by omega), tcbV P.w0 hc (o := i.val * 32) (by omega) (by omega)]
     exact tcbW_zero ⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega⟩

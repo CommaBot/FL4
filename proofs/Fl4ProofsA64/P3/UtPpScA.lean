@@ -52,7 +52,7 @@ theorem UtRstInvA.machineA
       { σ with machineState := ms } i := by
   have J := I.rec_
   have J2 := ((J.toTA I.sact I.noSwitch).machineA hm har).toJA J.sys.sysl J.vcSym1 J.vcSym2 J.heapWin
-    J.coresAll J.ptCapIn J.symL J.fhOK J.zwf ⟨J.schedValid.rq, J.schedValid.act, J.schedValid.blk, J.schedValid.rls⟩
+    J.coresAll J.ptCapIn J.symL J.fhOK J.vfh J.zwf ⟨J.schedValid.rq, J.schedValid.act, J.schedValid.blk, J.schedValid.rls⟩
     J.utWin J.devWin J.vcBack J.runBack ⟨J.vcSnap.snap, J.vcSnap.mask⟩ J.vcOS J.userFr J.frTh J.bfSpec
   obtain ⟨σ2, e2⟩ : ∃ σ2 : State Unit, σ2 = { σ with machineState := ms } := ⟨_, rfl⟩
   rw [← e2] at J2 ⊢

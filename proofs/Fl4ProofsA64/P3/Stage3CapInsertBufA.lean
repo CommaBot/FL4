@@ -226,8 +226,38 @@ theorem JStage3A.capInsertTcbBufA {AR : A → HwRootA → Prop} {Z : XSetsA} {H 
     rw [ek _ (J.j5.2.1 _ (isSlot_fhA ((J.j.1.thT t).2 ht)))
       (cnSlot_ne_fhA J.j.1.place hCs.1 hCs.2 ((J.j.1.thT t).2 ht)) ne]
     exact J.fhOK t ht
+  have vfh2 : VfhA st Z.T s2 := fun t ht => by
+    have ne3 : slotIdx t layout.tcb.SLOT_FAULT_HANDLER ≠ cslotAddrA sd := fun e => by
+      have eaF : cslotAddrA (specPtr t, tcbCnodeIndex 3) = slotIdx t layout.tcb.SLOT_FAULT_HANDLER := by
+        unfold cslotAddrA
+        rw [ofBl_tcbIdx 3 (by omega)]
+        exact (slotIdx_fhA t).symm
+      rw [← eaF] at e
+      have hA : AbsSlotA Z.th (specPtr t, tcbCnodeIndex 3) :=
+        ⟨t, rfl, Or.inr ⟨(J.j.1.thT t).2 ht, 3, by simp [tcbSlotsA], rfl⟩⟩
+      have e2 := cslotAddrA_inj hP hA hAd e
+      rw [hsd] at e2
+      have e3 : tcbCnodeIndex 3 = tcbCnodeIndex 2 := congrArg Prod.snd e2
+      exact absurd ((tcbIdx_eq (by simp [tcbSlotsA]) (by simp [tcbSlotsA])).1 e3) (by decide)
+    have ne4 : slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER ≠ cslotAddrA sd := fun e => by
+      have eaT : cslotAddrA (specPtr t, tcbCnodeIndex 4) = slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER := by
+        unfold cslotAddrA
+        rw [ofBl_tcbIdx 4 (by omega)]
+        exact (slotIdx_tmoA t).symm
+      rw [← eaT] at e
+      have hA : AbsSlotA Z.th (specPtr t, tcbCnodeIndex 4) :=
+        ⟨t, rfl, Or.inr ⟨(J.j.1.thT t).2 ht, 4, by simp [tcbSlotsA], rfl⟩⟩
+      have e2 := cslotAddrA_inj hP hA hAd e
+      rw [hsd] at e2
+      have e3 : tcbCnodeIndex 4 = tcbCnodeIndex 2 := congrArg Prod.snd e2
+      exact absurd ((tcbIdx_eq (by simp [tcbSlotsA]) (by simp [tcbSlotsA])).1 e3) (by decide)
+    rw [ek _ (J.j5.2.1 _ (isSlot_fhA ((J.j.1.thT t).2 ht)))
+      (cnSlot_ne_fhA J.j.1.place hCs.1 hCs.2 ((J.j.1.thT t).2 ht)) ne3,
+      ek _ (J.j5.2.1 _ (isSlot_tmoA ((J.j.1.thT t).2 ht)))
+      (cnSlot_ne_tmoA J.j.1.place hCs.1 hCs.2 ((J.j.1.thT t).2 ht)) ne4]
+    exact J.vfh t ht
   have bfS := bfSpec_insertA J.bfSpec w
-  exact ⟨s2, σ2, hs2, hm, hbk, scF, J.of_capDerivBfA (hsub := J.j5.2.1) (hnul := J.j5.2.2) (fhOK' := hfh) (hvt := hvt)
+  exact ⟨s2, σ2, hs2, hm, hbk, scF, J.of_capDerivBfA (hsub := J.j5.2.1) (hnul := J.j5.2.2) (fhOK' := hfh) (vfh' := vfh2) (hvt := hvt)
     (symL := symL s2 hs2) w0 F HS W hms hoff hfal hcdtS horig origLive nullOrig hsc (sysl s2 hs2) jx sinv
     (J.ep.bufGrowA hl.2.1 hag) (J.bufNewPlaceA hl) (J.ipcPlace.growA (J.bufThA hl))
     (fun b hb => by

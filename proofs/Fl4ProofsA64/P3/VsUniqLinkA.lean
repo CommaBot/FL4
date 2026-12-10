@@ -51,7 +51,8 @@ theorem VsUniqA.of_link (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (R : VsRelA
     (hw : ∃ raw, ActiveAsidRootA mem ksb Pp asid raw ∧
       ((tagA raw = 0 ∧ raw ∈ S1 ∧ WalkSlotA (S1TabA S1 Y) mem va raw 39 512 (peAF p i0)) ∨
        (tagA raw = 2 ∧ untagA raw ∈ Y ∧
-         WalkSlotA (S1TabA S1 Y) mem va (wa (untagA raw) 4096#u64) 30 512 (peAF p i0)))) :
+         WalkSlotA (S1TabA S1 Y) mem va (wa (untagA raw) 4096#u64) 30 512 (peAF p i0))))
+    (hpm : ∃ y0, IsSlotA th y0 ∧ capAtA mem y0 = .PageTable ptr true asid va) :
     VsUniqA th Pp (insert ptr S1) X Y T2 Sh2 mem' ksb σ' := by
   have hmod : ∀ t, S1TabA S1 Y t → t.val % 4096 = 0 := fun t h => S1TabA.mod4k R h
   have hword : ∀ t i : U64, S1TabA S1 Y t → i.val < 512 → peAF t i ≠ peAF p i0 → mem' (peAF t i) = mem (peAF t i) :=
@@ -155,7 +156,15 @@ theorem VsUniqA.of_link (U : VsUniqA th Pp S1 X Y T2 Sh2 mem ksb σ) (R : VsRelA
       exact hraw _ _ _ (U.s1 y hy ptr' a v hc hS tag sh t i path0 htab0 h12 hi h3 hd)
   · intro y hy ptr' a v hc
     rw [hcap y hy] at hc
-    exact U.out y hy ptr' a v hc
+    have ho := U.out y hy ptr' a v hc
+    refine ⟨fun h => ?_, ho.2⟩
+    rcases Set.mem_insert_iff.1 h with e | e
+    · subst e
+      obtain ⟨y0, hy0, h0⟩ := hpm
+      have := U.ptOnce y hy ptr' ⟨a, v, hc⟩ y0 hy0 ⟨true, asid, va, h0⟩
+      subst this
+      rw [h0] at hc; cases hc
+    · exact ho.1 e
   · intro w1 w2 h1 h2 v1 v2 hd hT
     obtain ⟨h1', f1⟩ := s2f w1 h1
     obtain ⟨h2', f2⟩ := s2f w2 h2

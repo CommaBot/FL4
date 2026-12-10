@@ -16,6 +16,7 @@ Named premises: `OpaqueWA` [P]. New module; no existing statement changed.
 -/
 import Fl4ProofsA64.P3.A64Wit2TopA
 import Fl4ProofsA64.P3.Stage3KEntryIrqTopA
+import Fl4ProofsA64.P3.Stage3KEntryIrqVmA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.Wit
@@ -357,11 +358,6 @@ structure IrqEntryHyps (st : machine.Store S) [L : LawfulStore st] (ar : machine
   hGap : ∀ s' a' τ, kBodyA st ar s a (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) = ok (s', a') →
       ((), τ) ∈ (kOpA (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) σ).1 →
       ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view
-  hNat : ∀ s' a' τ, kBodyA st ar s a (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) = ok (s', a') →
-      ((), τ) ∈ (kOpA (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m → ∀ τ1 τ2,
-      ((), τ1) ∈ (fl4Schedule kLimitA view τ).1 → ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
-      ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM
 
 /-- The premises give `kernelEntryIrq_recGA`'s conclusion. -/
 theorem IrqEntryHyps.concl {st : machine.Store S} [L : LawfulStore st] {ar : machine.Arch A}
@@ -372,7 +368,7 @@ theorem IrqEntryHyps.concl {st : machine.Store S} [L : LawfulStore st] {ar : mac
     (h : IrqEntryHyps st ar AR AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ m Cs Clock s a σ tm view irq) :
     kCodeA st ar s a (.interrupt irq (fl4MaybeHandleInterrupt (Z := Unit) false)) ⦃ out =>
       StepPostA (KExitA st ar AR' h.hPl.ipa m) (fl4CallKernel kLimitA view false .interrupt) σ out ⦄ :=
-  kernelEntryIrq_recGA h.hA h.hPl h.IE h.h1 h.hCs h.hZ h.hmbA h.hag h.hmax h.htu h.v2 irq h.J h.sact h.noSwitch h.hvp h.P h.hClock h.hnd h.V h.C h.CI h.R h.Act h.hNow h.hAr h.hEnt h.hni h.hct h.hsch h.hCharge h.line h.hres h.orc h.arch h.PF h.hGap h.hNat
+  kernelEntryIrq_recGA h.hA h.hPl h.IE h.h1 h.hCs h.hZ h.hmbA h.hag h.hmax h.htu h.v2 irq h.J h.sact h.noSwitch h.hvp h.P h.hClock h.hnd h.V h.C h.CI h.R h.Act h.hNow h.hAr h.hEnt h.hni h.hct h.hsch h.hCharge h.line h.hres h.orc h.arch h.PF h.hGap
 
 end
 
@@ -457,9 +453,32 @@ theorem wit_top_irq (hL : ∀ n, irqOracle n = BitVec.ofNat 13 wIrq.val) (O : Op
       PF := Wit2.ar1_finPlat O
       hGap := Wit2.wit2b_hGapA (st := bst) (AR' := fun _ _ => True) (m := w1MA IB 1) O Wit2.witArchSwOf (wit_hCs O)
         (witS r wNow mt sl uw) a (witISA mt sl uw)
-        (.interrupt wIrq (fl4MaybeHandleInterrupt (Z := Unit) false))
-      hNat := hNat_of_noVmA fun _ _ _ _ op _ => wit_bodyNoVmI hL O hsl hr a ha op }
+        (.interrupt wIrq (fl4MaybeHandleInterrupt (Z := Unit) false)) }
   exact ⟨Hy, Hy.concl⟩
+
+/-- **`kernelEntryIrq_recVmGA` at the witness** (A64 P6 guest-A A3): the guest-run-capable interrupt top, whose entry facts
+are `ChargeEntryVmA` and which needs no `SActA`, is satisfied at `wit_top_irq`'s state (a root-TCB caller that is *not* in
+`runningVM`). This shows the new binder list is consistent with the old witness; it does **not** inhabit a guest-run caller:
+that needs the unified live-VCPU witness world (A1w). The exhausted-budget plug-in is vacuous here as in `wit_top_irq`. -/
+theorem wit_top_irqVm (hL : ∀ n, irqOracle n = BitVec.ofNat 13 wIrq.val) (O : OpaqueWA)
+    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
+    (ha : WClock a (witISA mt sl uw).machineState) :
+    kCodeA bst AR1 (witS r wNow mt sl uw) a (.interrupt wIrq (fl4MaybeHandleInterrupt (Z := Unit) false)) ⦃ out =>
+      StepPostA (KExitA bst AR1 (fun _ _ => True) Wit2.ar1_plat.ipa (w1MA IB 1))
+        (fl4CallKernel kLimitA
+          (gapViewA bst AR1 (kBodyA bst AR1 (witS r wNow mt sl uw) a
+            (.interrupt wIrq (fl4MaybeHandleInterrupt (Z := Unit) false)))) false .interrupt)
+        (witISA mt sl uw) out ⦄ := by
+  obtain ⟨Hy, -⟩ := wit_top_irq hL O hsl hr a ha (uw := uw) (mt := mt) (r := r)
+  rw [fl4CallKernel_interruptA]
+  exact kernelEntry_recGA Hy.hA Hy.hPl Hy.arch Hy.hCs Hy.PF _ a _ (.interrupt wIrq (fl4MaybeHandleInterrupt (Z := Unit) false))
+    trivial
+    (interruptBodyVmA Hy.hA Hy.hPl Hy.IE Hy.h1 Hy.hCs Hy.hZ Hy.hmbA Hy.hag Hy.hmax Hy.htu Hy.v2 wIrq Hy.J Hy.noSwitch
+      Hy.hvp Hy.P Hy.hClock Hy.hnd Hy.V Hy.C Hy.CI Hy.R Hy.Act Hy.hNow Hy.hAr Hy.hEnt.toVm Hy.hni Hy.hct Hy.hsch
+      (fun s1 a1 σ1 _ e _ _ _ _ _ _ _ suf => by
+        rw [wit_hsufI O hsl e] at suf
+        exact absurd (Prod.mk.inj (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst suf))).1 (by decide))
+      Hy.line Hy.hres Hy.orc) Hy.hGap
 
 /-- **Non-vacuity of `kernelEntryIrq_recGA`**: with `OpaqueWA` and the oracle fact `hL` (the witness world `OpaqueWIrqA`),
 every premise is satisfied at one state: the root TCB's entry, line 5 accepted. -/
