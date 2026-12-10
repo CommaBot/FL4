@@ -88,11 +88,12 @@ theorem BudPrimG.idleInv : BudPrimG st T Cs Ω H Sg Rp Scs Nt Z Ac (IdleInv st) 
   resched s Q R h hB hS g := sched.reschedule_required.idleInv s Q R h hB hS g
   node s1 s2 Q R h hX g w := IdleInv.ofBud h hX g w
 
-/-- **`handle_yield` keeps `IdleInv`** (`charge_budget.allGP` with `cto = false`, so no timeout fault; then the SC's `CONSUMED` word). -/
-theorem syscall.handle_yield.idleInv {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s : S) (a : A)
+/-- **`handle_yield` keeps a property `G` with `BudPrimG`** (`charge_budget.allGP` with `cto = false`, so no timeout fault; then the SC's `CONSUMED` word, a `BudNW` word). -/
+theorem syscall.handle_yield.allGP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s : S) (a : A)
     (h : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hcA : L.cscW s ∈ Ac) (hna : L.actionW s ≠ L.curW s)
-    (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s))) (hI : IdleInv st s) :
-    syscall.handle_yield st ar s a ⦃ s' _ => IdleInv st s' ⦄ := by
+    (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s)))
+    {G : S → Prop} (PG : BudPrimG st T Cs Ω H Sg Rp Scs Nt Z Ac G) (hG : G s) :
+    syscall.handle_yield st ar s a ⦃ s' _ => G s' ⦄ := by
   obtain ⟨⟨Q, R, h0⟩, hB, hX, hSg, hS⟩ := h
   unfold syscall.handle_yield
   step with sched.cur_sc.spec as ⟨csc, ecsc⟩
@@ -103,7 +104,7 @@ theorem syscall.handle_yield.idleInv {A : Type _} {ar : machine.Arch A} (hA : P0
   step as ⟨total, _⟩
   step with sporadic.head.spec as ⟨hd, ehd⟩
   refine WP.spec_bind (sched.charge_budget.allGP hA s a hd.amount false Q R h0 hB hX hSg hS hcsc hna hcA
-    BudPrimG.idleInv hI (fun h => absurd h (by simp))) ?_
+    PG hG (fun h => absurd h (by simp))) ?_
   rintro ⟨s1, a1⟩ ⟨⟨⟨Q1, R1, h1⟩, hB1, hX1, hSg1, hS1⟩, g1⟩
   step with obj.Sc.set_consumed.spec as ⟨s2, e2⟩
   subst e2
@@ -116,7 +117,14 @@ theorem syscall.handle_yield.idleInv {A : Type _} {ar : machine.Arch A} (hA : P0
     unfold Aligned; rw [hv, hcv]; omega
   have hin : InSC (L.cscW s) (Z (L.cscW s)) (core.num.U64.wrapping_add (L.cscW s) layout.sc.CONSUMED) :=
     ⟨by rw [hv]; omega, by rw [hv]; omega⟩
-  exact IdleInv.ofBud h1 hX1 g1 ((writesIn_wr hal).mono fun b hb => Or.inl (Or.inl ⟨_, hcS, hb ▸ hin⟩))
+  exact PG.node _ _ Q1 R1 h1 hX1 g1 ((writesIn_wr hal).mono fun b hb => Or.inl (Or.inl ⟨_, hcS, hb ▸ hin⟩))
+
+/-- **`handle_yield` keeps `IdleInv`.** -/
+theorem syscall.handle_yield.idleInv {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) (s : S) (a : A)
+    (h : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hcA : L.cscW s ∈ Ac) (hna : L.actionW s ≠ L.curW s)
+    (hcsc : L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s))) (hI : IdleInv st s) :
+    syscall.handle_yield st ar s a ⦃ s' _ => IdleInv st s' ⦄ :=
+  syscall.handle_yield.allGP hA s a h hcA hna hcsc BudPrimG.idleInv hI
 
 end
 end Fl4ProofsA64.P1
