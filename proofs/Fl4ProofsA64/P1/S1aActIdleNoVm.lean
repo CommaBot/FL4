@@ -26,10 +26,11 @@ theorem NoVm.wrState {s : S} {t v : U64} (hT : TcbPlaced T) (ht : t ∈ T) (hv :
   have aly : Aligned (stA y) := by rw [stA_eq]; exact field_aligned (hT y hy) (by simp) (by simp)
   by_cases e : y = t
   · subst e; rw [L.mem_wr_same aly]; exact hv
-  · rw [L.mem_wr_ne alt aly (fun e' => e (by
+  · have ne : stA t ≠ stA y := fun e' => e (by
       have := congrArg UScalar.val e'
       rw [stA_eq, stA_eq, tcb_wadd_val (hT t ht) (by simp), tcb_wadd_val (hT y hy) (by simp)] at this
-      exact UScalar.eq_of_val_eq (by omega)).symm)]
+      exact UScalar.eq_of_val_eq (by omega : y.val = t.val))
+    rw [L.mem_wr_ne alt aly (fun e' => ne (UScalar.eq_of_val_eq e'))]
     exact h y hy
 
 /-- **`set_action` keeps `NoVm`.** -/

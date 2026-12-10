@@ -41,9 +41,9 @@ theorem sched.update_timestamp.idleTmn (hA : P0.ArchTotal ar) (s : S) (a : A)
   refine ⟨hI', TmN.ofWrites hT hN w ?_ ?_ hz⟩
   · rintro (e | e | e)
     · exact out_ne_node (o := layout.node.TIMER_MIN) (q.omega _ hΩ) q.cur hN (by rw [tmin112]; omega) (congrArg UScalar.val e)
-    · exact nodeAt_ne_of_off hN (by rw [tmin112]; omega) (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME, tmin112])
+    · exact nodeAt_ne_of_off hN (o2 := layout.node.CUR_TIME) (by rw [tmin112]; omega) (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME, tmin112])
         (by unfold LawfulStore.nodeA at e; exact e)
-    · exact nodeAt_ne_of_off hN (by rw [tmin112]; omega) (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED, tmin112])
+    · exact nodeAt_ne_of_off hN (o2 := layout.node.CONSUMED) (by rw [tmin112]; omega) (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED, tmin112])
         (by unfold LawfulStore.nodeA at e; exact e)
   · intro y hy
     rintro (e | e | e)
@@ -65,7 +65,7 @@ theorem obj.Tcb.set_reg.idleTmn (s : S) (t : obj.Tcb) (r v : U64) (h : SchedQueu
   refine ⟨IdleInv.wrField hT hN h.idleT ht hI (by omega) (by omega) (by omega) (by omega) (by omega),
     TmN.ofWrites hT hN hw (fun e => node_ne_field hN (by rw [tmin112]; omega) ht (hT t ht) (by omega) e)
       (fun y hy e => tcb_word_ne (hT y hy) (hT t ht) (K1 := 3328#u64) (K2 := K) (by simp) (by omega)
-        (fun _ => by omega) (by rw [stA_eq] at e; exact e)) hz⟩
+        (fun _ => by first | omega | (simp; omega) | simp) (by rw [stA_eq] at e; exact e)) hz⟩
 
 /-- **With the timer tree empty, `awaken` is a `Fr` step.** -/
 theorem sched.awaken.fr (s : S) (a : A) (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hS : SgOK st Ω Sg s)

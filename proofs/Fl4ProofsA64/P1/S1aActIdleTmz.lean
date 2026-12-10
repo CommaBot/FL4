@@ -134,7 +134,7 @@ theorem sched.postpone.tmz (s : S) (sc : obj.Sc) (Q : U64 → U64 → List U64) 
   have hN2 : NodePlaced st T s2 (L.mem s (scCoreA sc)) := (h.nodes _ hcs).ksb hksb
   have hN2' : NodePlaced st T s2 (L.cpu s2) := by
     rw [hw2.2.1, hw1.2.1]; exact (h.nodes _ h.cur).ksb hksb
-  simp only [WP.spec_ok]
+  try simp only [WP.spec_ok]
   exact TmN.ofWrites hT hN2' (writesIn_wr (nodeAt_aligned hN2 (by rw [repr_val]; omega) (by rw [repr_val])))
     (fun e => nodeAt_ne_gen hN2' hN2 (by rw [tmin112]; omega) (by rw [repr_val]; omega)
       (fun _ => by rw [tmin112, repr_val]; omega) e)
@@ -142,39 +142,43 @@ theorem sched.postpone.tmz (s : S) (sc : obj.Sc) (Q : U64 → U64 → List U64) 
       (by rw [stA_eq] at e; exact e.symm)) z2
 
 /-- **`IdleInv ∧ TmN` satisfies `BudPrimG`.** -/
-theorem BudPrimG.idleTmz : BudPrimG st T Cs Ω H Sg Rp Scs Nt Z Ac (fun s => IdleInv st s ∧ TmN st T s) where
-  app s Q R h hS hc g := by
-    refine WP.spec_mono (WP.spec_and (BudPrimG.idleInv.app s Q R h hS hc g.1)
-      (sched.append.tmz s (L.curW s) Q R h hS h.curT g.2)) ?_
-    exact fun s' hh => hh
-  post s Q R h hX hSg hc g := by
-    have hcT : L.curW s ∈ T := h.curT
-    obtain ⟨hSc, htc, hcore⟩ := hX.2.2.bound (L.curW s) hcT hc.bnd
-    rw [← hc.csc] at hSc htc hcore
-    have hco : OutsideObjs st T Cs s (scCoreA (L.cscW s)) := h.omega _ ((objs_omega hX.1 hSg.sub).2 _ hSc).2.1
-    refine WP.spec_mono (WP.spec_and (BudPrimG.idleInv.post s Q R h hX hSg hc g.1)
-      (sched.postpone.tmz s _ Q R h hSg (by rw [htc]; exact hcT) (by rw [htc]; exact hc.rel) hco hcore g.2)) ?_
-    exact fun s' hh => hh
-  resched s Q R h hB hS g := by
-    refine WP.spec_mono (WP.spec_and (BudPrimG.idleInv.resched s Q R h hB hS g.1)
-      (sched.reschedule_required.sch s Q R h hB hS)) ?_
-    rintro s' ⟨hi, ⟨⟨-, -, f⟩, -⟩⟩
-    exact ⟨hi, TmN.ofFr (h.nodes _ h.cur) f g.2⟩
-  node s1 s2 Q R h hX g w := by
-    have hN := h.nodes _ h.cur
-    have hT := h.tcbs
-    refine ⟨IdleInv.ofBud h hX g.1 w, TmN.ofWrites hT hN w ?_ ?_ g.2⟩
-    · rintro ((⟨c, hc, hin⟩ | e) | e)
-      · exact out_ne_node (h.omega _ (hX.1.scW c hc _ (nodeAt_aligned hN (by rw [tmin112]; omega) (by rw [tmin112])) hin))
-          h.cur hN (by rw [tmin112]; omega) rfl
-      · exact nodeAt_ne_of_off hN (by rw [tmin112]; omega) (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED, tmin112]) e
-      · exact nodeAt_ne_of_off hN (by rw [tmin112]; omega) (by rw [repr_val]; omega) (by rw [repr_val, tmin112]; omega) e
-    · intro y hy
-      rintro ((⟨c, hc, hin⟩ | e) | e)
-      · exact out_ne_field (h.omega _ (hX.1.scW c hc _ (by rw [stA_eq]; exact field_aligned (hT y hy) (by simp) (by simp)) hin))
-          hy (hT y hy) (K := 3328#u64) (by simp) (by rw [stA_eq])
-      · exact node_ne_field hN (by simp [layout.node.CONSUMED]) hy (hT y hy) (K := 3328#u64) (by simp) (by rw [stA_eq] at e; exact e.symm)
-      · exact node_ne_field hN (by rw [repr_val]; omega) hy (hT y hy) (K := 3328#u64) (by simp) (by rw [stA_eq] at e; exact e.symm)
+theorem BudPrimG.idleTmz : BudPrimG st T Cs Ω H Sg Rp Scs Nt Z Ac (fun s => IdleInv st s ∧ TmN st T s) :=
+  let PI : BudPrimG st T Cs Ω H Sg Rp Scs Nt Z Ac (IdleInv st) := BudPrimG.idleInv
+  { app := fun s Q R h hS hc g => by
+      refine WP.spec_mono (WP.spec_and (PI.app s Q R h hS hc g.1)
+        (sched.append.tmz s (L.curW s) Q R h hS h.curT g.2)) ?_
+      exact fun s' hh => hh
+    post := fun s Q R h hX hSg hc g => by
+      have hcT : L.curW s ∈ T := h.curT
+      obtain ⟨hSc, htc, hcore⟩ := hX.2.2.bound (L.curW s) hcT hc.bnd
+      rw [← hc.csc] at hSc htc hcore
+      have hco : OutsideObjs st T Cs s (scCoreA (L.cscW s)) := h.omega _ ((objs_omega hX.1 hSg.sub).2 _ hSc).2.1
+      refine WP.spec_mono (WP.spec_and (PI.post s Q R h hX hSg hc g.1)
+        (sched.postpone.tmz s _ Q R h hSg (by rw [htc]; exact hcT) (by rw [htc]; exact hc.rel) hco hcore g.2)) ?_
+      exact fun s' hh => hh
+    resched := fun s Q R h hB hS g => by
+      refine WP.spec_mono (WP.spec_and (PI.resched s Q R h hB hS g.1)
+        (sched.reschedule_required.sch s Q R h hB hS)) ?_
+      rintro s' ⟨hi, ⟨⟨-, -, f⟩, -⟩⟩
+      exact ⟨hi, TmN.ofFr (h.nodes _ h.cur) f g.2⟩
+    node := fun s1 s2 Q R h hX g w => by
+      have hN := h.nodes _ h.cur
+      have hT := h.tcbs
+      refine ⟨IdleInv.ofBud h hX g.1 w, TmN.ofWrites hT hN w ?_ ?_ g.2⟩
+      · rintro ((⟨c, hc, hin⟩ | e) | e)
+        · exact out_ne_node (h.omega _ (hX.1.scW c hc _ (nodeAt_aligned hN (by rw [tmin112]; omega) (by rw [tmin112])) hin))
+            h.cur hN (by rw [tmin112]; omega) rfl
+        · exact nodeAt_ne_of_off hN (by rw [tmin112]; omega) (o2 := layout.node.CONSUMED) (by simp [layout.node.CONSUMED])
+            (by simp [layout.node.CONSUMED, tmin112]) e
+        · exact nodeAt_ne_of_off hN (by rw [tmin112]; omega) (by rw [repr_val]; omega) (by rw [repr_val, tmin112]; omega) e
+      · intro y hy
+        rintro ((⟨c, hc, hin⟩ | e) | e)
+        · exact out_ne_field (h.omega _ (hX.1.scW c hc _ (by rw [stA_eq]; exact field_aligned (hT y hy) (by simp) (by simp)) hin))
+            hy (hT y hy) (K := 3328#u64) (by simp) (by rw [stA_eq])
+        · exact node_ne_field hN (o := layout.node.CONSUMED) (by simp [layout.node.CONSUMED]) hy (hT y hy) (K := 3328#u64) (by simp)
+            (by rw [stA_eq] at e; exact e.symm)
+        · exact node_ne_field hN (o := layout.node.REPROGRAM) (by rw [repr_val]; omega) hy (hT y hy) (K := 3328#u64) (by simp)
+            (by rw [stA_eq] at e; exact e.symm) }
 
 end
 end Fl4ProofsA64.P1

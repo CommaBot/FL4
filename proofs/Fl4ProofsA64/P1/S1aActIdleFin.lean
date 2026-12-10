@@ -39,7 +39,7 @@ theorem IdleInv.ofYW {s s' : S} (h : SchedQueuesInv st T Cs Ω H s Q R) (hI : Id
       ¬ YW T Ω (core.num.U64.wrapping_add (L.idleW s) K0) := fun K0 hK0 hK08 h1 h2 hb => by
     rcases hb with hm | ⟨y, hy, K, hK, hK8, e⟩
     · exact out_ne_field (h.omega _ hm) hidT hiT hK0 rfl
-    · exact tcb_word_ne hiT (hT y hy) hK0 (by omega) (fun _ => by omega) e
+    · exact tcb_word_ne hiT (hT y hy) hK0 (by omega) (fun _ => by first | omega | (simp; omega) | simp) e
   refine hI.of_writesIn w
     (nodeAt_aligned hN (by rw [idle8]; omega) (by rw [idle8])) (hn _ (by rw [idle8]; omega) (by rw [idle8]))
     (nodeAt_aligned hN (by rw [curth0]; omega) (by rw [curth0])) (hn _ (by rw [curth0]; omega) (by rw [curth0]))
@@ -55,7 +55,7 @@ theorem NoVm.ofYW {s s' : S} (h : SchedQueuesInv st T Cs Ω H s Q R) (hv : NoVm 
   refine NoVm.ofWrites hT w (fun y hy hb => ?_) hv
   rcases hb with hm | ⟨z, hz, K, hK, hK8, e⟩
   · exact out_ne_field (h.omega _ hm) hy (hT y hy) (K := 3328#u64) (by simp) (by rw [stA_eq])
-  · exact tcb_word_ne (hT y hy) (hT z hz) (K1 := 3328#u64) (K2 := K) (by simp) (by omega) (fun _ => by omega)
+  · exact tcb_word_ne (hT y hy) (hT z hz) (K1 := 3328#u64) (K2 := K) (by simp) (by omega) (fun _ => by first | omega | (simp; omega) | simp)
       (by rw [stA_eq] at e; exact e)
 
 /-- **`activate_thread` keeps `IdleInv` and `NoVm`** (a restarting thread is made `TS_RUNNING`). -/
@@ -98,7 +98,7 @@ theorem sched.activate_thread.idleInv (hA : P0.ArchTotal ar) (s : S) (a : A)
     have hv2 : NoVm st T (L.wr s1 (core.num.U64.wrapping_add (L.curW s) K) pc) :=
       NoVm.ofWrites hT (writesIn_wr (field_aligned (hT _ hcT) (by omega) (by omega)))
         (fun y hy e => tcb_word_ne (hT y hy) (hT _ hcT) (K1 := 3328#u64) (K2 := K) (by simp) (by omega)
-          (fun _ => by omega) (by rw [stA_eq] at e; exact e)) hv1
+          (fun _ => by first | omega | (simp; omega) | simp) (by rw [stA_eq] at e; exact e)) hv1
     have st2 : L.mem (L.wr s1 (core.num.U64.wrapping_add (L.curW s) K) pc) (stA (L.curW s)) = sched.TS_RESTART := by
       rw [stA_eq, L.mem_wr_ne (field_aligned (hT _ hcT) (by omega) (by omega))
         (field_aligned (hT _ hcT) (by simp) (by simp))

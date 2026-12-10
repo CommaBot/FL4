@@ -34,14 +34,14 @@ theorem s2_noVm : NoVm bst (w1H KB IB 1).tcbs (witS r wNow mt sl uw) := by
 
 /-- **At `S2` the current node's timer tree is empty** (module docstring). -/
 theorem s2_tmz : TmZ bst (witS r wNow mt sl uw) := by
-  have hk := node_keep (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) (c := 0#u64) (o := layout.node.TIMER_MIN)
+  have hk := node_keep (c0 := WitMsg.copy) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) (c := 0#u64) (o := layout.node.TIMER_MIN)
     (by simp) (by simp [layout.node.TIMER_MIN]) (fun _ => by simp [layout.node.TIMER_MIN])
   have h1 := w1_node lay1 (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) (c := 0#u64) (K := layout.node.TIMER_MIN)
     (by simp) (by simp [layout.node.TIMER_MIN]) (by simp [layout.node.TIMER_MIN])
   have h0 := nz (r := r) (now := wNow) (mt := mt) lay1.w0 (zero_cs lay1.w0) (K := layout.node.TIMER_MIN) (k := 112)
     (by simp [layout.node.TIMER_MIN]) (by omega) (NZ.ge (by omega))
   show bL.mem (witS r wNow mt sl uw) (bL.nodeAt (witS r wNow mt sl uw) 0#u64 layout.node.TIMER_MIN) = 0#u64
-  rw [nodeAt21, hk, h1, h0]
+  rw [nodeAt21 (c0 := WitMsg.copy), hk, h1, h0]
 
 /-- **`IdleInv` at the exit of `S2`'s `Yield` entry** (module docstring). -/
 theorem s2_yield_exit_idleInv (O : Wit2.OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
