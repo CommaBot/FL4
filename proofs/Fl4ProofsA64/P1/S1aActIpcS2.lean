@@ -116,11 +116,30 @@ theorem endpoint.send_ipc.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0.A
     have ei : L.idleW s3 = L.idleW s2 := k.nd _ (Or.inr (Or.inl idle8))
     exact hP.step (hP.1.keepT h2.curT k hne) (k.act.imp id fun e' => by rw [e']; decide) k.curW fun _ => ei
   · -- `reply_push`
-    intro s3 cd i r hP3 hdT' hdt' hdi he hp
-    sorry
+    intro s3 cd i r hP3 hi hdT' hdt' hdi he hp
+    obtain ⟨X3, h3, hB3, hX3, hS3, hSg3, hXc3, hx3, hnr3, hz3, hin3, hpu3, st3, iq3, sc3, na3, ei3, shd3, rv3⟩ := hP3
+    obtain ⟨hdX, hiR, hiz⟩ := hpu3 hi
+    have hi0 : i ≠ 0#u64 := by simpa using hi
+    have hnb3 : ¬ Blocked (L.mem s3 (stA t)) := by rw [st3]; exact hc.nb
+    have htq3 : (L.mem s3 (inqA t) &&& sched.Q_QUEUED) = 0#u64 := by rw [iq3]; exact hc.nq
+    have htr3 : (L.mem s3 (inqA t) &&& sched.Q_RELEASE) = 0#u64 := by rw [iq3]; exact hc.nr
+    have hidle3 : L.idleW s3 ≠ t := by rw [ei3]; exact hc.ni
+    have hnrp3 : L.mem s3 (stA t) ≠ sched.TS_BLOCKED_ON_REPLY := by rw [st3]; exact hc.nrp
+    have hcold3 : L.mem s3 (stA t) ≠ sched.TS_BLOCKED_ON_REPLY ∧ L.mem s3 (stA t) ≠ sched.TS_BLOCKED_ON_RECV :=
+      ⟨hnrp3, fun e' => hnb3 (Or.inr (Or.inl e'))⟩
+    obtain ⟨dq, dr, da⟩ := blocked_out h3 hdT' hnr3
+    have htA3 : L.mem s3 (scA t) ≠ 0#u64 → L.mem s3 (scA t) ∈ Ac := fun h0 => by
+      rw [sc3] at h0 ⊢; exact hc.ac h0
+    have hcur3 : L.actionW s3 = 0#u64 → L.curW s3 = t := fun h0 => by
+      obtain ⟨a0, c0, -⟩ := hp.2 h0
+      rw [c0]; exact hcur a0
+    have key := spec_of_eq (ipc.reply_push.schedAct hA s3 a t (L.epQ s e).head i cd Q R h3
+      (fun y hy => absurd (hXc3 y hy ▸ hy) hdX) (Or.inr hnb3) hB3 hX3 hS3 hSg3 ht htq3 htr3 na3 hidle3 hcold3 hiR hi0 hiz hdT'
+      hdt' dq dr da (by rw [ei3]; exact hdi) htA3 rv3 hp.1 hcur3) he
+    exact hp.step key.1 key.2.2.2 key.2.1 key.2.2.1
   · obtain ⟨s', a'⟩ := r
     simp only [WP.uncurry'_pair] at hh ⊢
-    exact hh.1.1
+    exact hh.2.1
 
 end
 
