@@ -49,11 +49,14 @@ S1aActEntRun, S1aActVppiW31), the exhausted-budget syscall entry (S1aActExh) and
 * **`S1aRunK.exit`**: from an entry state, every run ends in an exit state (induction on the run).
 * **`s2_run_exit`**: every run from the concrete state `S2` (`s2_entryState`) ends in an exit state; no premise besides the run itself.
 
-**Named premises `[S]` (two, each inside the per-run premise `hpre` of one constructor of `S1aStepAny`)**: `replyRecv` (Reply-cap first phase) takes
-`TlcHook` (S1aActReplyEpD: the timeout-fault tail of the reply keeps `BXI`, `PC` and `RunVcpuInv`). `vppiEvent` takes either
+**Named premise `[S]` (one, inside the per-run premise `hpre` of one constructor of `S1aStepAny`)**: `vppiEvent` takes either
 `vcpu.handle_vppi_event ⦃ SchedAct ∧ RunVcpuInv ⦄` at the state after `update_timestamp` ([S], kept so that the premise only weakened) or
-`stA cur ≠ TS_RUNNING_VM` there (no `[S]`, S1aActVppiW31). `replyRecvEp` (Endpoint-send first phase), `vcpuRunExit` (S1aActRunSA), `vcpuRunVppi` and the
+`stA cur ≠ TS_RUNNING_VM` there (no `[S]`, S1aActVppiW31). The `replyRecv` constructor (Reply-cap first phase) no longer takes `TlcHook`: the timeout-fault tail of the
+reply keeps `BXI`, `PC` and `RunVcpuInv` by `bxiPCC` (S1aActTlcCc, Wave 32 slot 1). `replyRecvEp` (Endpoint-send first phase), `vcpuRunExit` (S1aActRunSA), `vcpuRunVppi` and the
 other constructors have none.
+
+**Witnesses at `S2`** (the per-run premises are otherwise instantiated at no concrete state [V?]): the six budget-sufficient non-syscall entries `s2_ns_closed` (S1aActNsS2,
+Wave 32 slot 4); the insufficient-budget `intrExh`, `userExcExh`, `vmFaultExh`, `vcpuFaultExh` (`s2_nsExh`, `s2_intrExh_run`: a run whose first step is `intrExh`, S1aActIntrExhS2).
 
 **Premises**: [P] `P0.ArchTotal` (`ar1_total` at `S2`); [J] `RunVcpuInv` (inside the states); [W] `hW` and `UserRegs`; each entry's per-run premise (those of the
 non-syscall and reply-receive entries are not instantiated at a concrete state anywhere); the `[S]` above. Not covered: `SysDebugNameThread`, FPU-area
@@ -69,7 +72,7 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {Cs OS Vc Uq U Pt Pp Tb Hr Te Kt : Set U64} {Lv Re bits KLv : U64 → Nat} {n : U64} {ia ie : Nat}
   {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
-/-- **One entry: a covered syscall, an exhausted-budget syscall, one of the eight non-syscall entries or a reply-receive entry** (module docstring; `[S]` in the `hpre` of `replyRecv` and in one disjunct of `vppiEvent`'s). -/
+/-- **One entry: a covered syscall, an exhausted-budget syscall, one of the eight non-syscall entries or a reply-receive entry** (module docstring; `[S]` in one disjunct of `vppiEvent`'s `hpre`). -/
 inductive S1aStepAny {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine.Arch A) (H : Heap)
     (Cs OS Vc Uq Pt Pp Tb Hr Te Kt U : Set U64) (Lv Re bits KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop)
     (Ty : S → Prop) (extra : Aeneas.Std.Array obj.Slot 3#usize) (slot : U64) : S → S → Prop
@@ -174,7 +177,7 @@ inductive S1aStepAny {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A
       (hnum : (number = fl4_abi.syscall.SysReplyRecv ∧ rg = layout.reg.REPLY ∧ blk = true ∧ rep = true) ∨
         (number = fl4_abi.syscall.SysNBSendRecv ∧ rg = layout.reg.NBSEND_RECV_DEST ∧ blk = true ∧ rep = true) ∨
         (number = fl4_abi.syscall.SysNBSendWait ∧ rg = layout.reg.REPLY ∧ blk = true ∧ rep = false))
-      (hpre : ∀ (Ac Ub : Set U64), S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s →TlcHook st ar H Cs Ac ∧
+      (hpre : ∀ (Ac Ub : Set U64), S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s →
         obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
           obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
             obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
@@ -243,9 +246,9 @@ theorem S1aStepAny.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slo
     simpa only [WP.uncurry'_pair] using h
   | @replyRecv a _ number rg blk rep r hnum hpre e =>
     obtain ⟨⟨Ac, Ub, D⟩, Pz, hU, hC, ni, -⟩ := E
-    obtain ⟨hTL, hp⟩ := hpre Ac Ub D
+    have hp := hpre Ac Ub D
     have h2 : syscall.syscall st ar s a number false ⦃ _ s' _ => S1aExitState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s' ⦄ :=
-      WP.spec_mono (syscall.syscall.replyRecv.entD hA a hnum D Pz hU (SchedAct.ofCurRun hC) hTL hp)
+      WP.spec_mono (syscall.syscall.replyRecv.entD hA a hnum D Pz hU (SchedAct.ofCurRun hC) hp)
         fun r h => by
           obtain ⟨x, s', a'⟩ := r
           simp only [WP.uncurry'_pair] at h ⊢
