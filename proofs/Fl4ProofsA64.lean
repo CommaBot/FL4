@@ -3686,3 +3686,6 @@ import Fl4ProofsA64.P1.S1aActEntTcbWrAct
 import Fl4ProofsA64.P1.S1aActEntTcbWrEnt
 import Fl4ProofsA64.P1.S1aActEntTcbWrCall
 import Fl4ProofsA64.P1.S1aActEntTcb
+import Fl4ProofsA64.P1.S1aActEntTcbCaiAct
+import Fl4ProofsA64.P1.S1aActEntTcbCfgAct
+import Fl4ProofsA64.P1.S1aActEntTcbCfg
