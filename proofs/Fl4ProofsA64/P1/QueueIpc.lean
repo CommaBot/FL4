@@ -3642,7 +3642,7 @@ theorem endpoint.receive_from_sender.ipcPXC {A : Type _} {ar : machine.Arch A} (
     -- hook: `unblock_sporadic` of the sender keeps `P`
     (hUS : ∀ (X : Set U64) (s : S) (t : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64),
       SchedQueuesInvX st T Cs Ω H X s Q R → BoundInv st T Ac s → XInv st T Cs Ω Sg Rp Scs Nt Z s →
-      SCsOK st T Ω Sg Scs Z Ac s → SgOK st Ω Sg s → t ∈ T → P s → Pres P id (endpoint.unblock_sporadic st s t))
+      SCsOK st T Ω Sg Scs Z Ac s → SgOK st Ω Sg s → t ∈ T → t = t0 → P s → Pres P id (endpoint.unblock_sporadic st s t))
     -- hook: `reply_push` (the call's reply bookkeeping and SC donation) keeps `P`
     (hRP : ∀ (X : Set U64) (s : S) (a : A) (hd thread reply : U64) (cd : Bool) (Q : U64 → U64 → List U64)
       (R : U64 → List U64), SchedQueuesInvX st T Cs Ω H X s Q R → BoundInv st T Ac s →
@@ -3656,7 +3656,7 @@ theorem endpoint.receive_from_sender.ipcPXC {A : Type _} {ar : machine.Arch A} (
       Pres P Prod.fst (ipc.reply_push st ar s a hd thread reply cd))
     -- hook: `set_thread_state` of the sender keeps `P`
     (hST : ∀ (X : Set U64) (s : S) (t v : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64),
-      SchedQueuesInvX st T Cs Ω H X s Q R → t ∈ T → P s → Pres P id (sched.set_thread_state st s t v))
+      SchedQueuesInvX st T Cs Ω H X s Q R → t ∈ T → t = t0 → P s → Pres P id (sched.set_thread_state st s t v))
     -- hook: `possible_switch_to` of the sender keeps `P`
     (hPS : ∀ (s : S) (t : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64),
       SchedQueuesInv st T Cs Ω H s Q R → BoundInv st T Ac s → SgOK st Ω Sg s → t ∈ T →
@@ -3709,7 +3709,7 @@ theorem endpoint.receive_from_sender.ipcPXC {A : Type _} {ar : machine.Arch A} (
   simp only [lift, Aeneas.Std.bind_ok]
   refine WP.spec_bind (hXferC _ s1 a badge _ eq1 h1 hB1 hX1 hS1 hSg1 (hU.ksb k1) hP1) ?_
   rintro s2 ⟨⟨h2, hB2, hX2, hS2, hSg2, ea2, -, ei2, f2, o2⟩, hP2⟩
-  refine WP.spec_bind (hUS _ s2 hd _ _ h2 hB2 hX2 hS2 hSg2 hdT hP2 _
+  refine WP.spec_bind (hUS _ s2 hd _ _ h2 hB2 hX2 hS2 hSg2 hdT ht0.symm hP2 _
     (endpoint.unblock_sporadic.all s2 hd h2 hB2 hX2 hS2 hSg2 hdT)) ?_
   rintro s3 ⟨⟨h3, hB3, hX3, hS3, hSg3, ea3, ec3, ei3, f3, r3⟩, hP3⟩
   step with obj.Tcb.fault_type.any as ⟨ftype, _⟩
@@ -3764,7 +3764,7 @@ theorem endpoint.receive_from_sender.ipcPXC {A : Type _} {ar : machine.Arch A} (
   have E2 : (do
       let s4 ← sched.set_thread_state st s3 hd sched.TS_INACTIVE
       ok (s4, a)) ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ P s' ⦄ := by
-    refine WP.spec_bind (hST _ s3 hd _ Q R h3 hdT hP3 _ (sts_all s3 hd _ Q R h3 hB3 hX3 hS3 hSg3 hdT not_blocked_inactive inactive_ne
+    refine WP.spec_bind (hST _ s3 hd _ Q R h3 hdT ht0.symm hP3 _ (sts_all s3 hd _ Q R h3 hB3 hX3 hS3 hSg3 hdT not_blocked_inactive inactive_ne
       (Or.inl hx3) (hX3.noref (h3.tcbs _ hdT) (by rw [hds3]; exact send_ne.1) (by rw [hds3]; exact send_ne.2))
       ⟨fun c hc' p hp hm => absurd hm (h3.notQ hdT dq hc' hp),
         fun c hc' hm => absurd hm (h3.notR hdT dr hc'), fun e' => absurd e' da⟩)) fun s4 ⟨hh, hP4⟩ => ?_
@@ -3774,7 +3774,7 @@ theorem endpoint.receive_from_sender.ipcPXC {A : Type _} {ar : machine.Arch A} (
       let s4 ← sched.set_thread_state st s3 hd sched.TS_RUNNING
       let s5 ← sched.possible_switch_to st s4 hd
       ok (s5, a)) ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ P s' ⦄ := by
-    refine WP.spec_bind (hST _ s3 hd _ Q R h3 hdT hP3 _ (sts_all s3 hd _ Q R h3 hB3 hX3 hS3 hSg3 hdT not_blocked_running running_ne
+    refine WP.spec_bind (hST _ s3 hd _ Q R h3 hdT ht0.symm hP3 _ (sts_all s3 hd _ Q R h3 hB3 hX3 hS3 hSg3 hdT not_blocked_running running_ne
       (Or.inl hx3) (hX3.noref (h3.tcbs _ hdT) (by rw [hds3]; exact send_ne.1) (by rw [hds3]; exact send_ne.2))
       ⟨fun _ _ _ _ _ => runnable_running, fun _ _ _ => runnable_running,
         fun _ => runnable_running⟩)) fun s4 ⟨hh, hP4⟩ => ?_
@@ -3847,7 +3847,8 @@ theorem endpoint.receive_from_sender.ipcPX {A : Type _} {ar : machine.Arch A} (h
     · exact absurd e0 hst.1
     · exact e0
     · exact absurd e0 hst.2
-  endpoint.receive_from_sender.ipcPXC hA t0 P hDQ hUS hRP hST hPS s a thread e reply Q R
+  endpoint.receive_from_sender.ipcPXC hA t0 P hDQ (fun X s t Q R h hB hX hS hSg ht _ hP => hUS X s t Q R h hB hX hS hSg ht hP)
+    hRP (fun X s t v Q R h ht _ hP => hST X s t v Q R h ht hP) hPS s a thread e reply Q R
     (fun X s1 a1 badge grant eq1 h1 hB1 hX1 hS1 hSg1 hU1 hP1 => by
       have hdT := (ep_head h hH (Or.inl rfl) (hh hH)).1
       have g := hG s1 hH (Or.inl (hh hH)) eq1
