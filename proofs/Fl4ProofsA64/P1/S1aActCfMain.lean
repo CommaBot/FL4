@@ -30,7 +30,8 @@ theorem schedcontext.configure_flags.schedAct {A : Type _} {ar : machine.Arch A}
     (hna : ∀ y ∈ T, L.actionW s ≠ y)
     (hpo : ∀ p ∈ T, L.mem s (runVcpuA p) ≠ 0#u64 → VcWords Ω Sg (L.mem s (runVcpuA p))) (hs : SchedAct st s) :
     schedcontext.configure_flags st ar s a target cpu budget period max_refills badge flags ⦃ r =>
-      BlkOK st T Cs Ω H Sg Rp Scs Nt Z (insert target Ac) r.1 ∧ SchedAct st r.1 ⦄ := by
+      BlkOK st T Cs Ω H Sg Rp Scs Nt Z (insert target Ac) r.1 ∧ SchedAct st r.1 ∧
+        (∀ y ∈ T, L.mem r.1 (stA y) = L.mem s (stA y)) ⦄ := by
   have hX := h.2.2.1
   have hO := hX.1
   obtain ⟨hP, hz⟩ := hO.sc target htS
@@ -48,12 +49,13 @@ theorem schedcontext.configure_flags.schedAct {A : Type _} {ar : machine.Arch A}
       (b = false → (L.mem r.1 (inqA i) &&& sched.Q_QUEUED) = 0#u64 ∧ (L.mem r.1 (inqA i) &&& sched.Q_RELEASE) = 0#u64 ∧
         L.mem r.1 (scA i) = target) ∧ (∀ y ∈ T, L.actionW r.1 ≠ y) ∧
         (∀ y ∈ T, L.mem r.1 (scA y) = target → y = i) ∧
-        (b = false → L.mem r.1 (runVcpuA i) = L.mem s (runVcpuA i)) ∧ L.ksb r.1 = L.ksb s ∧ SchedAct st r.1) ?_ ?_
+        (b = false → L.mem r.1 (runVcpuA i) = L.mem s (runVcpuA i)) ∧ L.ksb r.1 = L.ksb s ∧ SchedAct st r.1 ∧
+        (∀ y ∈ T, L.mem r.1 (stA y) = L.mem s (stA y))) ?_ ?_
   · split
     · rename_i hb
       exact (WP.spec_ok _).2 ⟨h, fun hf => absurd (hf.symm.trans hb) (by simp), hna, fun y hy e => by
         have := (hX.2.2.bound y hy (by rw [e]; exact ht0)).2.1
-        rw [e, ← ei] at this; exact this.symm, fun hf => absurd (hf.symm.trans hb) (by simp), rfl, hs⟩
+        rw [e, ← ei] at this; exact this.symm, fun hf => absurd (hf.symm.trans hb) (by simp), rfl, hs, fun _ _ => rfl⟩
     · rename_i hb
       have hi0 : i ≠ 0#u64 := hbi (by simpa using hb)
       exact WP.spec_mono (cfA' hA a i target h (hiT hi0) hna) fun r ⟨h1, q1, r1, a1, s1, iw1, rv1, kb1, ea1, ec1, st1, iq1⟩ =>
@@ -68,8 +70,8 @@ theorem schedcontext.configure_flags.schedAct {A : Type _} {ar : machine.Arch A}
             refine ⟨hr, ?_⟩
             by_cases hcur : L.curW s = i
             · rw [hcur]; exact ⟨q1, r1⟩
-            · rw [iq1 _ hcT hcur]; exact ⟨hq, hrl⟩⟩
-  rintro ⟨s1, a1⟩ ⟨h1, hq1, ha1, hu1, rv1, kb1, hs1⟩
+            · rw [iq1 _ hcT hcur]; exact ⟨hq, hrl⟩, st1⟩
+  rintro ⟨s1, a1⟩ ⟨h1, hq1, ha1, hu1, rv1, kb1, hs1, hst1⟩
   try simp only [WP.uncurry'_pair]
   -- the refills
   have keep : ∀ s2 : S, BlkOK st T Cs Ω H Sg Rp Scs Nt Z (insert target Ac) s2 →
@@ -79,37 +81,40 @@ theorem schedcontext.configure_flags.schedAct {A : Type _} {ar : machine.Arch A}
       BlkOK st T Cs Ω H Sg Rp Scs Nt Z (insert target Ac) s2 ∧
       (b = false → (L.mem s2 (inqA i) &&& sched.Q_QUEUED) = 0#u64 ∧ (L.mem s2 (inqA i) &&& sched.Q_RELEASE) = 0#u64 ∧
         L.mem s2 (scA i) = target) ∧ (∀ y ∈ T, L.actionW s2 ≠ y) ∧
-        (∀ y ∈ T, L.mem s2 (scA y) = target → y = i) := fun s2 h2' ea fl =>
+        (∀ y ∈ T, L.mem s2 (scA y) = target → y = i) ∧ (∀ y ∈ T, L.mem s2 (stA y) = L.mem s1 (stA y)) := fun s2 h2' ea fl =>
     ⟨h2', fun hf => by
       have hiT' := hiT (hbi hf)
       obtain ⟨q, r, sc⟩ := hq1 hf
       rw [(fl i hiT').2.2, (fl i hiT').1]; exact ⟨q, r, sc⟩, fun y hy => by rw [ea]; exact ha1 y hy,
-      fun y hy e => hu1 y hy (by rw [← (fl y hy).1]; exact e)⟩
+      fun y hy e => hu1 y hy (by rw [← (fl y hy).1]; exact e), fun y hy => (fl y hy).2.1⟩
   have RN : ∀ m bud per : U64, sporadic.MIN_REFILLS.val ≤ m.val → m.val ≤ absMax (Z target) →
       sporadic.refill_new st s1 target m bud per ⦃ s2 =>
         BlkOK st T Cs Ω H Sg Rp Scs Nt Z (insert target Ac) s2 ∧
         (b = false → (L.mem s2 (inqA i) &&& sched.Q_QUEUED) = 0#u64 ∧ (L.mem s2 (inqA i) &&& sched.Q_RELEASE) = 0#u64 ∧
           L.mem s2 (scA i) = target) ∧ (∀ y ∈ T, L.actionW s2 ≠ y) ∧
-        (∀ y ∈ T, L.mem s2 (scA y) = target → y = i) ∧ WritesIn st s1 s2 (RFW target (Z target)) ⦄ := fun m bud per hm2 hmm =>
+        (∀ y ∈ T, L.mem s2 (scA y) = target → y = i) ∧ (∀ y ∈ T, L.mem s2 (stA y) = L.mem s1 (stA y)) ∧
+        WritesIn st s1 s2 (RFW target (Z target)) ⦄ := fun m bud per hm2 hmm =>
     WP.spec_mono (sporadic.refill_new.fr m bud per hP hz hm2 hmm) fun s2 ⟨wf, w⟩ => by
       obtain ⟨h2', ea, -, -, fl⟩ := refill_blk h1 htS w wf
-      obtain ⟨k1, k2, k3, k4⟩ := keep s2 h2' ea fl
-      exact ⟨k1, k2, k3, k4, w⟩
+      obtain ⟨k1, k2, k3, k4, k5⟩ := keep s2 h2' ea fl
+      exact ⟨k1, k2, k3, k4, k5, w⟩
   have RU : ∀ per bud m : U64, sporadic.MIN_REFILLS.val ≤ m.val → m.val ≤ absMax (Z target) →
       sporadic.refill_update st s1 target per bud m ⦃ s2 =>
         BlkOK st T Cs Ω H Sg Rp Scs Nt Z (insert target Ac) s2 ∧
         (b = false → (L.mem s2 (inqA i) &&& sched.Q_QUEUED) = 0#u64 ∧ (L.mem s2 (inqA i) &&& sched.Q_RELEASE) = 0#u64 ∧
           L.mem s2 (scA i) = target) ∧ (∀ y ∈ T, L.actionW s2 ≠ y) ∧
-        (∀ y ∈ T, L.mem s2 (scA y) = target → y = i) ∧ WritesIn st s1 s2 (RFW target (Z target)) ⦄ := fun per bud m hm2 hmm =>
+        (∀ y ∈ T, L.mem s2 (scA y) = target → y = i) ∧ (∀ y ∈ T, L.mem s2 (stA y) = L.mem s1 (stA y)) ∧
+        WritesIn st s1 s2 (RFW target (Z target)) ⦄ := fun per bud m hm2 hmm =>
     WP.spec_mono (sporadic.refill_update.fr per bud m hP hz hm2 hmm) fun s2 ⟨wf, w⟩ => by
       obtain ⟨h2', ea, -, -, fl⟩ := refill_blk h1 htS w wf
-      obtain ⟨k1, k2, k3, k4⟩ := keep s2 h2' ea fl
-      exact ⟨k1, k2, k3, k4, w⟩
+      obtain ⟨k1, k2, k3, k4, k5⟩ := keep s2 h2' ea fl
+      exact ⟨k1, k2, k3, k4, k5, w⟩
   have hmin : sporadic.MIN_REFILLS.val ≤ absMax (Z target) := h2.trans hm
   refine WP.spec_bind (Pₘ := fun s2 => BlkOK st T Cs Ω H Sg Rp Scs Nt Z (insert target Ac) s2 ∧
       (b = false → (L.mem s2 (inqA i) &&& sched.Q_QUEUED) = 0#u64 ∧ (L.mem s2 (inqA i) &&& sched.Q_RELEASE) = 0#u64 ∧
         L.mem s2 (scA i) = target) ∧ (∀ y ∈ T, L.actionW s2 ≠ y) ∧
-        (∀ y ∈ T, L.mem s2 (scA y) = target → y = i) ∧ WritesIn st s1 s2 (RFW target (Z target))) ?_ ?_
+        (∀ y ∈ T, L.mem s2 (scA y) = target → y = i) ∧ (∀ y ∈ T, L.mem s2 (stA y) = L.mem s1 (stA y)) ∧
+        WritesIn st s1 s2 (RFW target (Z target))) ?_ ?_
   · split
     · exact RN _ _ _ (le_refl _) hmin
     · step with obj.Sc.cpu.spec as ⟨i1, _⟩
@@ -124,7 +129,7 @@ theorem schedcontext.configure_flags.schedAct {A : Type _} {ar : machine.Arch A}
             · exact RN _ _ _ h2 hm
         · exact RN _ _ _ h2 hm
       · exact RN _ _ _ h2 hm
-  rintro s2 ⟨h2', hq2, ha2, hu2, w2⟩
+  rintro s2 ⟨h2', hq2, ha2, hu2, hst2, w2⟩
   have hs2 : SchedAct st s2 := SchedAct.scW h1 htS w2 (fun b hb => RFW.insc hP hz hb) hs1
   -- the core
   refine WP.spec_bind (obj.Sc.set_cpu.wr s2 target cpu) fun s3 e3 => ?_
@@ -148,12 +153,13 @@ theorem schedcontext.configure_flags.schedAct {A : Type _} {ar : machine.Arch A}
       (fun e => out_ne_field (q2.omega _ hcO) hiT' (q2.tcbs i hiT') (K := 3672#u64) (by simp) e.symm), hrv2]
     exact rv1 hf
   -- the thread
-  refine WP.spec_bind (Pₘ := fun r : S × A => BlkOK st T Cs Ω H Sg Rp Scs Nt Z (insert target Ac) r.1 ∧ SchedAct st r.1) ?_ ?_
+  refine WP.spec_bind (Pₘ := fun r : S × A => BlkOK st T Cs Ω H Sg Rp Scs Nt Z (insert target Ac) r.1 ∧ SchedAct st r.1 ∧
+      (∀ y ∈ T, L.mem r.1 (stA y) = L.mem (L.wr s2 (scCoreA target) cpu) (stA y))) ?_ ?_
   · split
     · rename_i hb
       have hi0 : i = 0#u64 := by rw [eb] at hb; simpa using hb
       exact (WP.spec_ok _).2 ⟨⟨h3.1, h3.2.1, h3.2.2.1.1.x h3.2.2.1.2.1 (h3.2.2.1.2.2.full fun hiT0 _ =>
-        ((h3.1.choose_spec.choose_spec.tcbs _ hiT0).ne0 (by rw [hi0]; simp)).elim), h3.2.2.2⟩, hs3⟩
+        ((h3.1.choose_spec.choose_spec.tcbs _ hiT0).ne0 (by rw [hi0]; simp)).elim), h3.2.2.2⟩, hs3, fun _ _ => rfl⟩
     · rename_i hb
       have hbf : b = false := by simpa using hb
       have hiT' := hiT (hbi hbf)
@@ -162,8 +168,8 @@ theorem schedcontext.configure_flags.schedAct {A : Type _} {ar : machine.Arch A}
         (by rw [(fl3 i hiT').2.2]; exact r2) (by rw [(fl3 i hiT').1]; exact sc2) ht0 htS hTA hcpu
         (fun y hy => by rw [ea3]; exact ha2 y hy) hco3
         (fun hne => by rw [rv3 hbf] at hne ⊢; exact hpo i hiT' hne) hs3
-  rintro ⟨s4, a2⟩ ⟨h4, hs4⟩
-  try simp only [WP.uncurry'_pair] at h4 hs4 ⊢
+  rintro ⟨s4, a2⟩ ⟨h4, hs4, hst4⟩
+  try simp only [WP.uncurry'_pair] at h4 hs4 hst4 ⊢
   -- the badge and the sporadic flag
   have hbad : (core.num.U64.wrapping_add target layout.sc.BADGE).val = target.val + 48 := by
     rw [sc_word_val hP hz (o := layout.sc.BADGE) (by simp [layout.sc.BADGE])]; simp [layout.sc.BADGE]
@@ -171,22 +177,27 @@ theorem schedcontext.configure_flags.schedAct {A : Type _} {ar : machine.Arch A}
     rw [sc_word_val hP hz (o := layout.sc.SPORADIC) (by simp [layout.sc.SPORADIC])]; simp [layout.sc.SPORADIC]
   refine WP.spec_bind (obj.Sc.set_badge.wr s4 target badge) fun s5 e5 => ?_
   subst e5
-  have h5 := (scword_blk (v := badge) h4 htS hTA (Or.inr (Or.inl hbad))
+  have h5f := scword_blk (v := badge) h4 htS hTA (Or.inr (Or.inl hbad))
     (fun e => by
       have := congrArg UScalar.val e
-      rw [hbad, scCoreA_val hP hz] at this; omega)).1
+      rw [hbad, scCoreA_val hP hz] at this; omega)
+  have h5 := h5f.1
   have hs5 := SchedAct.scWr (v := badge) h4 htS (Or.inr (Or.inl hbad)) hs4
   simp only [lift, bind_ok]
   have spv : ∀ v : U64, BlkOK st T Cs Ω H Sg Rp Scs Nt Z (insert target Ac)
       (L.wr (L.wr s4 (core.num.U64.wrapping_add target layout.sc.BADGE) badge)
         (core.num.U64.wrapping_add target layout.sc.SPORADIC) v) ∧
       SchedAct st (L.wr (L.wr s4 (core.num.U64.wrapping_add target layout.sc.BADGE) badge)
-        (core.num.U64.wrapping_add target layout.sc.SPORADIC) v) := fun v =>
-    ⟨(scword_blk (v := v) h5 htS hTA (Or.inr (Or.inr hspo))
+        (core.num.U64.wrapping_add target layout.sc.SPORADIC) v) ∧
+      (∀ y ∈ T, L.mem (L.wr (L.wr s4 (core.num.U64.wrapping_add target layout.sc.BADGE) badge)
+        (core.num.U64.wrapping_add target layout.sc.SPORADIC) v) (stA y) = L.mem s (stA y)) := fun v =>
+    have h6f := scword_blk (v := v) h5 htS hTA (Or.inr (Or.inr hspo))
       (fun e => by
         have := congrArg UScalar.val e
-        rw [hspo, scCoreA_val hP hz] at this; omega)).1,
-      SchedAct.scWr h5 htS (Or.inr (Or.inr hspo)) hs5⟩
+        rw [hspo, scCoreA_val hP hz] at this; omega)
+    ⟨h6f.1, SchedAct.scWr h5 htS (Or.inr (Or.inr hspo)) hs5, fun y hy =>
+      (((h6f.2.2.2.2 y hy).2.1.trans ((h5f.2.2.2.2 y hy).2.1)).trans (hst4 y hy)).trans
+        (((fl3 y hy).2.1).trans ((hst2 y hy).trans (hst1 y hy)))⟩
   split
   · exact WP.spec_bind (obj.Sc.set_sporadic.wr _ target 1#u64) fun s6 e6 => (WP.spec_ok _).2 (by subst e6; exact spv _)
   · exact WP.spec_bind (obj.Sc.set_sporadic.wr _ target 0#u64) fun s6 e6 => (WP.spec_ok _).2 (by subst e6; exact spv _)
