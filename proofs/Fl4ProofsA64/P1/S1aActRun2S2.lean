@@ -66,7 +66,7 @@ theorem s2_run2_suff (O : Wit2.OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (ha : Wit2.WClock a (witSAc WitMsg.copy wNow mt sl uw).machineState) :
     ∃ s' : BS, (∃ x a', syscall.syscall bst AR1 (witS r wNow mt sl uw) a fl4_abi.syscall.SysYield false = ok (x, s', a')) ∧
       S2Run r mt sl uw s' ∧
-    ∀ a1 : WA, sched.update_timestamp bst AR1 s' a1 ⦃ s1 a1' => BudgetSuff bst AR1 s1 a1' ⦄ →
+    ∀ a1 : WA, sched.update_timestamp bst AR1 s' a1 ⦃ s1 a1' => BudgetSuff bst AR1 s1 a1' ⦄ → -- audit:sat-ok a1 is the arch state of the second entry, the hypothesis is the branch condition BudgetSuff [V?] (not witnessed at S2)
       ∃ (irq : U64) (s'' : BS) (a'' : WA), syscall.handle_interrupt_entry bst AR1 s' a1 irq = ok (s'', a'') ∧
         S2Run r mt sl uw s'' := by
   obtain ⟨⟨Ac, Ub, D⟩, Pz, hU, hC, ni, hRV⟩ :=
