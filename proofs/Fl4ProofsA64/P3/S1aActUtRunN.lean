@@ -1,6 +1,7 @@
 import Fl4ProofsA64.P3.S1aActUtWitN
 import Fl4ProofsA64.P3.S1aActUtRunWit
 import Fl4ProofsA64.P1.S1aActUtEntD
+import Fl4ProofsA64.P1.S1aActYieldPlace
 
 /-!
 P3 (aarch64, Wave 36 slot 1): **the closed Retype witness of `utRetype.entD`, and a run that creates the object, for any type `(mn, mu)`** (R5: `ut_hpreN`, `ut_hRetN`, `utRetype_closedN`, `utRetype_runN`).
@@ -174,7 +175,10 @@ theorem utRetype_runN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz)
       S1aRunG bst AR1 {bwv KTb} Re (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q
         (utG r mt sl uw Re bits Pp) SU g' s' ∧
       S1aExitState bst AR1 g'.H g'.Cs g'.OS g'.Vc g'.Uq g'.Pt g'.Pp g'.Tb g'.Hr g'.Te {bwv KTb} g'.U g'.Lv Re g'.bits (fun _ => 1) n
-        (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q g'.Ty s' := by
+        (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q g'.Ty s' ∧
+      (number = fl4_abi.syscall.SysSend →
+        SysPlace bst g'.H g'.Cs g'.H.frame g'.H.replies g'.H.ntfns g'.OS s' witExtra SLU) ∧
+      (nt.val = 5 → s1aRtSlots OS1 false nt us aligned win = w1OS KB IB 1) := by
   obtain ⟨a1, hbud, hpre⟩ := ut_hpreN O hsl hr a ha
   obtain ⟨Pp, D0⟩ := ut_chainKUN (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
   have hC : CurRun bst SU := (ut_entryState (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits (fun _ => 1) n).2.2.2.1
@@ -208,8 +212,97 @@ theorem utRetype_runN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz)
     obtain ⟨k, -, hk⟩ := ep
     rw [h, absent] at hk
     cases hk
+  have place : number = fl4_abi.syscall.SysSend →
+      SysPlace bst H' (bootCs 1) H'.frame H'.replies H'.ntfns (s1aRtSlots OS1 false nt us aligned win) s' witExtra SLU := by
+    intro hsend
+    subst hsend
+    have hblk : blk = true := by
+      rcases hnum with ⟨-, h⟩ | ⟨h, -⟩ | ⟨h, -⟩
+      · exact h
+      · exact absurd h (by simp [fl4_abi.syscall.SysSend, fl4_abi.syscall.SysNBSend])
+      · exact absurd h (by simp [fl4_abi.syscall.SysSend, fl4_abi.syscall.SysCall])
+    subst hblk
+    obtain ⟨r1, p, sb, fi, info, buf, length, dest, off, a5, lo, hi, Ac0, Ac', s1r, hslot, hlk, hcap, hinfo, hbuf, hex,
+      hlen, hdp, masks, hfr, hdec, Er, ntok⟩ := hRet (s2 := SU) (a2 := a1) (cptr := 53#u64) ⟨rfl, rfl⟩ rfl
+    have Pz : SysPlace bst HK (bootCs 1) (HK).frame (HK).replies (HK).ntfns (w1OS KB IB 1) SU witExtra r1.slot :=
+      hslot ▸ ut_sysPlaceK
+    have hsa0 : SchedAct bst SU := fun _ hn =>
+      have f := hC hn
+      ⟨f.2.1, f.2.2.2.2.1, f.2.2.2.2.2.1⟩
+    have hdec' : untyped.decode bst AR1 SU a1 info.label length r1.slot (.Untyped p sb fi false) buf witExtra =
+        ok (core.result.Result.Ok (), q, a5) := by
+      rw [← syscall.decode_invocation.untyped_eq]; exact hdec
+    have hsq : SchedAct bst q := by
+      have h := untyped.decode.schedAct Wit2.ar1_total hdp Pz D0.ch.sys hcap masks (fun _ => hfr) hsa0 a1 info.label length buf
+      rw [hdec', WP.spec_ok] at h
+      exact h
+    have E2 := Er.mono (UbFr.subUq D0.ch.kc.uf D0.ch.fu fun b hb => hal b hb)
+    have hrunX := syscall.handle_invocation.untyped.runXG Wit2.ar1_total (w1Ar_ktab Wit2.witArA) E2 D0
+      (E2.sysPlace_fam D0 ntok rfl) (E2.rvi_fam D0 ntok hRV) (E2.tcbs_sub D0 ntok) (E2.tcbZero D0 ntok hRV)
+      (E2.chainD_fam Wit2.ar1_total (w1Ar_ktab Wit2.witArA) D0 masks D0.ch.col.«case».slot (fun _ => hfr) hdec' ntok)
+      hlk hcap hinfo hbuf hex hlen hdec hsq ut_decPreK.user
+    obtain ⟨⟨res1, X1, a2h⟩, hand, hx⟩ := specEx hrunX
+    simp only [WP.uncurry'_pair] at hx
+    obtain ⟨⟨H2, OS2, Hr2, Ac2, U2, ⟨eH, eO, -, -⟩, eres, -, -, kd, PX, -, hafter⟩, -⟩ := hx
+    subst eres
+    have cur0 : bL.curW SU = bwv RTb := curW2
+    have creg : obj.Tcb.reg bst (bwv RTb) SU layout.reg.CAP = ok 53#u64 := by
+      have h := s2_cap_reg (c0 := WitMsg.retypeN mn mu) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)
+      rw [curW2] at h
+      exact h
+    have eafter : syscall.after_invocation bst AR1 X1 a2h (core.result.Result.Ok ()) = ok (true, X1, a2h) := rfl
+    have dsp1 : syscall.dispatch_syscall bst AR1 SU a1 fl4_abi.syscall.SysSend = ok (X1, a2h) := by
+      unfold syscall.dispatch_syscall
+      rw [cur_thread_ok, cur0, bind_ok, creg, bind_ok, tcb_reg_eqA, bind_ok]
+      simp only [↓reduceIte]
+      rw [hand, bind_ok]
+      show (syscall.after_invocation bst AR1 X1 a2h (core.result.Result.Ok ()) >>= fun x => ok (x.2.1, x.2.2)) = ok (X1, a2h)
+      rw [eafter]
+      simp only [bind_tc_ok]
+    have pre : syscall.syscall bst AR1 SU a fl4_abi.syscall.SysSend false =
+        (do let (s4, a3) ← syscall.finish bst AR1 X1 a2h; ok (false, s4, a3)) := by
+      have fid := wit_faultIP_id (c0 := WitMsg.retypeN mn mu) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)
+      rw [show witSc (WitMsg.retypeN mn mu) r wNow mt sl uw = SU from rfl, cur0] at fid
+      have fl0 : bL.mem SU (core.num.U64.wrapping_add (bwv RTb) 3456#u64) = 0#u64 :=
+        s2_flags0 (c0 := WitMsg.retypeN mn mu) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)
+      have trap0 : ((0#u64 : U64) &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS != 0#u64) = false := by
+        simp only [fl4_abi.consts.tcb_flag.TRAP_SYSCALLS]; rfl
+      have mn' : ¬ fl4_abi.syscall.SysSend < fl4_abi.syscall.SYSCALL_MIN := by
+        simp [fl4_abi.syscall.SysSend, fl4_abi.syscall.SYSCALL_MIN]
+      have mx' : ¬ fl4_abi.syscall.SysSend > fl4_abi.syscall.SYSCALL_MAX := by
+        simp [fl4_abi.syscall.SysSend, fl4_abi.syscall.SYSCALL_MAX]
+      unfold syscall.syscall
+      rw [cur_thread_ok, cur0, bind_ok, tcb_reg_eqA, bind_ok]
+      simp only [lift, bind_ok]
+      rw [ut_set_regA, bind_ok, fid, flags_ok, bind_ok, fl0]
+      simp only [lift, bind_ok, trap0, Bool.false_eq_true, if_false, if_neg mn', if_neg mx']
+      rw [show syscall.budget_ok bst AR1 SU a = ok (true, SU, a1) from hbud, bind_ok]
+      simp only [uncurry_apply_pair, if_true, Bool.false_eq_true, if_false]
+      rw [dsp1, bind_ok]
+      simp only [uncurry_apply_pair]
+    rw [eafter, WP.spec_ok] at hafter
+    simp only [WP.uncurry'_pair] at hafter
+    obtain ⟨UbX, -, DX, -⟩ := kd
+    have keep := syscall.finish.osKeep Wit2.ar1_total a2h DX hafter
+    obtain ⟨⟨y, af⟩, hfin, keepY⟩ := specEx keep
+    have esys : syscall.syscall bst AR1 SU a fl4_abi.syscall.SysSend false = ok (false, y, af) := by
+      rw [pre, hfin]; simp only [bind_ok, uncurry_apply_pair]
+    have ey := ok_inj_ff (e.symm.trans esys)
+    simp only [Prod.mk.injEq] at ey
+    obtain ⟨-, rfl, -⟩ := ey
+    subst eH eO
+    rw [hslot] at PX
+    have wuY : WuApart (s1aRtSlots OS1 false nt us aligned win) (bL.ksb s') := by
+      rw [keepY.2]
+      exact PX.wu
+    exact ⟨PX.heap, PX.os, PX.win, PX.ty.keep keepY.1, PX.core0, PX.ext, PX.src, PX.slotw, wuY⟩
+  have osEq : nt.val = 5 → s1aRtSlots OS1 false nt us aligned win = w1OS KB IB 1 := by
+    intro h5
+    obtain ⟨r1, p, sb, fi, info, buf, length, dest, off, a5, lo, hi, Ac0, Ac', s1r, hslot, hlk, hcap, hinfo, hbuf, hex,
+      hlen, hdp, masks, hfr, hdec, Er, ntok⟩ := hRet (s2 := SU) (a2 := a1) (cptr := 53#u64) ⟨rfl, rfl⟩ rfl
+    exact Er.rt.slots_sc h5 rfl D0.ch.col.«case».slot
   exact ⟨Pp, H', OS1, q, aligned, nt, us, win, _, res, s', a', a1, a2, two, hus, absent, ep, ne, frame, rfl, hrun, facts, hbud, e, run,
-    S1aRunG.exit Wit2.ar1_total E run⟩
+    S1aRunG.exit Wit2.ar1_total E run, place, osEq⟩
 
 
 end
