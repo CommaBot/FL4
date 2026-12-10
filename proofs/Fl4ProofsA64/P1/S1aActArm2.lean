@@ -1,4 +1,5 @@
 import Fl4ProofsA64.P1.S1aActArm
+import Fl4ProofsA64.P1.S1aSysPlaceCp2
 /-!
 P1 (aarch64, A64-P1 Wave-28 slot 2): **`SchedAct` through the Domain cap's `decode_invocation` arm**.
 
@@ -7,6 +8,10 @@ P1 (aarch64, A64-P1 Wave-28 slot 2): **`SchedAct` through the Domain cap's `deco
 * **`domain.decode.schedAct`** / **`syscall.decode_invocation.domainAct`**: every arm of `domain::decode` keeps `SchedAct`: SetSet
   (the stall, the restart, `set_domain.schedAct`), ScheduleConfigure (the restart, `set_dom_sched`), ScheduleSetStart (the
   restart, three state-block words, `reschedule_required`), and the error leaves (no write).
+
+* **`SchedAct.capw`**, **`syscall.decode_invocation.cnodeCpAct`**: CNode `Copy` / `Mint` keep `SchedAct` (the restart by
+  `set_thread_state.schedAct`, then the `insert_with_cap` footprint `CapW` keeps action / current / idle / fields; `is_move` is
+  impossible for these labels).
 
 Premises: `DecPre` (as `domain.decode.dfK`) and `SchedAct s`. No new `[J]`/`[P]`/`[W]`/`[S]` premise. New file only.
 -/
@@ -170,6 +175,61 @@ theorem syscall.decode_invocation.domainAct (hA : P0.ArchTotal ar) {s : S}
   · exact WP.spec_mono (domain.decode.schedAct hA s a lbl len buf extra D hs) fun r d => by
       obtain ⟨r, s', a'⟩ := r
       exact d
+
+/-- **A `CapW` footprint keeps `SchedAct`** (`W7.blk_of_capw`: action, current, idle, fields from offset 224). -/
+theorem SchedAct.capw {s s' : S} {B : U64 → Prop} (hs : SchedAct st s)
+    (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hw : WritesIn st s s' B) (hB : ∀ b, B b → W7.CapW T Ω Sg b) :
+    SchedAct st s' := by
+  obtain ⟨-, -, ec, -, ea, f, nd, -⟩ := W7.blk_of_capw h hw hB
+  have q := h.1.choose_spec.choose_spec
+  have hct : L.curW s ∈ T := q.curT
+  have ei : L.idleW s' = L.idleW s := by
+    unfold LawfulStore.idleW; rw [hw.2.1, nodeAt_of_ksb hw.1]
+    exact nd _ q.cur _ (by rw [idle8]; omega) (by rw [idle8])
+  refine hs.keep' (Or.inl ea) ec ei ?_ ?_
+  · rw [stA_eq, f _ hct 3328#u64 (by simp) (by simp) (by simp), ← stA_eq]
+  · rw [inqA_eq, f _ hct 3592#u64 (by simp) (by simp) (by simp), ← inqA_eq]
+
+/-- **The CNode `Copy` / `Mint` arm of `decode_invocation` keeps `SchedAct`.** -/
+theorem syscall.decode_invocation.cnodeCpAct {OS Rp Nt Vc Ub Pt : Set U64} {ia ie : Nat} {s : S} {cap : capability.Cap}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (hcap : obj.Slot.cap st slot s = ok cap) (hs : SchedAct st s)
+    (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint)
+    (hf : capFam cap = .cnode) (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ _ s' _ => SchedAct st s' ⦄ := by
+  have hl4 : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨ lbl = fl4_abi.label.CNodeMove ∨
+      lbl = fl4_abi.label.CNodeMutate := hl.elim Or.inl fun h => Or.inr (Or.inl h)
+  obtain ⟨Q, Rq, q⟩ := D.bxi.1
+  have hB : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s := D.bxi.blk
+  have hm : MdbST st OS s := B.sys.stz.1.1
+  have hct : L.curW s ∈ H.tcbs := q.curT
+  have R1 : ∀ s2, sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok s2 →
+      BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s2 ∧ SchedAct st s2 := fun s2 er =>
+    let r := spec_at (WP.spec_and (sched.set_thread_state.dfR s (L.curW s) hB hct D.run)
+      (sched.set_thread_state.schedAct s (L.curW s) sched.TS_RESTART q hct hs)) er
+    ⟨r.1.1, r.2⟩
+  refine syscall.decode_invocation.cnodeG hs a len slot cap blk call don fp buf extra hf ?_
+  refine cnode.decode.copyG (P := SchedAct st) hs a hl4 cap (lookup_tgt_in P.ty cap (RootOK.of_slot P.ty P.src hcap)) ?_
+  intro dest hd
+  refine cnode.decode_copy.genR P.os q hs
+    (fun sl hsl hs0 i d => lookup_src_in P.ty _ (RootOK.of_slot P.ty (P.ext sl hsl hs0) (capA_eq s sl)) i d) ?_ ?_
+  · intro s2 v nc er k2 _ hv hs0 hd0 he hn0
+    exfalso
+    have hwf : CapRt.EncWf (capA st s v) := CapRt.decodeF_encWf _ _
+    exact lbl_mv_ne hl (cnode.copied_cap.lblT hl4 hwf he)
+  · intro s2 v nc er k2 _ hv hs0 hd0 he hn0
+    have hwf : CapRt.EncWf (capA st s v) := CapRt.decodeF_encWf _ _
+    have hw2 := cnode.copied_cap.wf (st := st) s lbl len buf v (capA st s v) (cnode.copied_cap.lblF hl4 hwf he) hwf
+    rw [he, WP.spec_ok] at hw2
+    have hsd : v ≠ dest := fun e => hs0 (by rw [e]; exact hd0)
+    obtain ⟨-, nn⟩ := (hm.mdbS.keep k2).lnk P.os hv
+    obtain ⟨b2, hs2⟩ := R1 s2 er
+    refine WP.spec_mono (cdt.insert_with_cap.lrF P.os (LR.self s2) hv hd hsd (P.os.canon P.win hd) (k2.capA hv) hs0
+      (hw2 nc false rfl).2 nn) ?_
+    rintro s' ⟨hWr, -⟩
+    exact hs2.capw b2 hWr fun _ h => h
 
 end
 end Fl4ProofsA64.P1
