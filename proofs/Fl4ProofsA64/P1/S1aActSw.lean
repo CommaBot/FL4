@@ -13,6 +13,13 @@ after `S1aActPrim`).
   neither queue; needs `t` runnable and out of the release queue before (what `actOK`/`runQ`/`excl` give). **No `SchedAct` is assumed.**
 * **`sched.set_action.curFacts`**: `set_action v` keeps `CurFacts` and sets the action; at `v = 0` it yields `SchedAct`.
 
+* **`sched.choose_thread.curFacts`, `sched.schedule_choose_new_thread.curFacts`**: the choose-new path of `schedule` leaves `CurFacts` and the
+  queue invariant, from the queue invariant alone (head of the best queue: `runQ`, `excl`, `released`; or idle: guard false).
+  With `sched.set_action.schedAct0` (the `set_action 0` that ends `schedule`) this is `SchedAct` at the exit of the choose-new path.
+
+**Not done**: the candidate branch of `schedule` (`cand_choose`, `enqueue cand`/`append cand` then `switch_to_thread` with `actOK`),
+the resume branch (needs `SchedAct` through `awaken`, i.e. through `timer::fire`: not a leaf), `smp::stall`.
+
 No premise. New file only.
 -/
 
@@ -126,6 +133,78 @@ theorem sched.switch_to_thread.curFacts (hA : P0.ArchTotal ar) (s : S) (a : A) (
   refine ⟨fun _ => ?_, ec, ei.trans ei2⟩
   rw [ec, hi3 _ ht, hst3 _ ht, hst2 _ ht, hr2, hnr]
   exact ⟨hrun, hq2, rfl⟩
+
+/-- **`choose_thread` leaves `CurFacts`** (and the queue invariant): the head of the best ready queue is dequeued (runnable by `runQ`,
+out of the release queue by `excl`), or the idle thread becomes current (the guard of `CurFacts` is then false). -/
+theorem sched.choose_thread.curFacts (hA : P0.ArchTotal ar) (s : S) (a : A)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hS : SgOK st Ω Sg s) :
+    sched.choose_thread st ar s a ⦃ s' _ => (∃ Q' R', SchedQueuesInv st T Cs Ω H s' Q' R') ∧ CurFacts st s' ⦄ := by
+  unfold sched.choose_thread
+  simp only [layout.NUM_DOMAINS, fl4_abi.config.NUM_DOMAINS]
+  rw [ite_cond_eq_false _ _ (by simp)]
+  simp only [bind_ok]
+  step with LawfulStore.cur_cpu_spec as ⟨cpu, cpu_post⟩
+  subst cpu_post
+  unfold sched.bitmap_dom
+  simp only [layout.NUM_DOMAINS, fl4_abi.config.NUM_DOMAINS]
+  rw [ite_cond_eq_false _ _ (by simp)]
+  simp only [bind_ok]
+  step with l1_off_zero as ⟨i1, i1_post⟩
+  subst i1_post
+  step with obj.node_get.spec as ⟨i2, i2_post⟩
+  split
+  · have hne : L.l1W s (L.cpu s) ≠ 0#u64 := by
+      rw [show L.l1W s (L.cpu s) = i2 from i2_post.symm]; simpa using ‹(i2 != 0#u64) = true›
+    refine WP.spec_bind (sched.highest_prio.spec s 0#u64 _ (h.nodes _ h.cur) (h.ready _ h.cur).2 hne) ?_
+    rintro p ⟨hp, hpne, -⟩
+    step with sched.rq_head_off.spec as ⟨off, off_post, off_post1⟩
+    step with sched.q_get.spec as ⟨q, q_post⟩
+    have hq : q = L.rqQ s (L.cpu s) p := by rw [q_post, off_post1, off_post]; rfl
+    have hrel := (h.ready _ h.cur).1.rel p hp
+    have hmem : q.head ∈ Q (L.cpu s) p := by rw [hq, hrel.head]; exact headD_mem hpne _
+    have htT : q.head ∈ T := hrel.mem _ hmem
+    obtain ⟨e1, e2⟩ := h.inQ _ h.cur p hp _ hmem
+    have hnr : (L.mem s (inqA q.head) &&& sched.Q_RELEASE) = 0#u64 := by
+      by_contra hn
+      exact h.excl _ htT (by rw [e1, e2]; exact hmem) ((h.released _ htT).1 hn)
+    have hqq : (L.mem s (inqA q.head) &&& sched.Q_QUEUED) ≠ 0#u64 :=
+      (h.queued _ htT).2 (by rw [e1, e2]; exact hmem)
+    have hbd : L.mem s (scA q.head) ≠ 0#u64 := hB.q _ htT hqq
+    refine WP.spec_mono (WP.spec_and (sched.switch_to_thread.sch hA s a q.head Q R h hB hS htT hbd (hB.qA htT hqq))
+      (sched.switch_to_thread.curFacts hA s a q.head Q R h hB hS htT (h.runQ _ h.cur p hp _ hmem) hnr)) fun r hr => ?_
+    exact ⟨hr.1.1.inv, hr.2.1⟩
+  · unfold sched.switch_to_idle_thread
+    step with sched.idle_thread.spec' as ⟨idle, idle_post⟩
+    refine WP.spec_bind (set_kernel_vm_root_same (st := st) hA s a) ?_
+    rintro ⟨s1, a1⟩ e
+    simp only [WP.uncurry'_pair] at e
+    subst s1
+    have hiT : idle ∈ T := by rw [idle_post]; exact h.idleT
+    have hbd : L.mem s (scA idle) ≠ 0#u64 := by rw [idle_post]; exact hB.idle
+    refine WP.spec_bind (WP.spec_and (sched.set_cur_thread.sch s idle Q R h hB hS hiT (fun _ => hbd)
+      (fun _ => by rw [idle_post]; exact hB.idleA h.idleT)) (sched.set_cur_thread.spec s idle)) ?_
+    rintro s2 ⟨⟨P, ec, -⟩, e2⟩
+    simp only [WP.spec_ok, WP.uncurry'_pair]
+    obtain ⟨-, -, hn2, -⟩ := wr_node_keys h (o := layout.node.CUR_THREAD) (by rw [curth0]; omega) (by rw [curth0]) e2
+    have ei : L.idleW s2 = L.idleW s := by
+      unfold LawfulStore.idleW; exact hn2 _ (by rw [idle8]; omega) (by rw [idle8]) (by rw [idle8, curth0]; omega)
+    refine ⟨P.inv, fun hne => absurd ?_ hne⟩
+    rw [ei, ec, idle_post]; rfl
+
+/-- **`schedule_choose_new_thread` leaves `CurFacts`** (and the queue invariant). -/
+theorem sched.schedule_choose_new_thread.curFacts (hA : P0.ArchTotal ar) {Scs Sg : Set U64} {Rp Nt : Set U64} {Z : U64 → Nat}
+    (s : S) (a : A) (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hS : SCsOK st T Ω Sg Scs Z Ac s) :
+    sched.schedule_choose_new_thread st ar s a ⦃ s' _ => (∃ Q' R', SchedQueuesInv st T Cs Ω H s' Q' R') ∧ CurFacts st s' ⦄ := by
+  unfold sched.schedule_choose_new_thread
+  step with sched.domain_time.spec as ⟨i⟩
+  refine WP.spec_bind (Pₘ := fun s1 => Post st T Cs Ω H Sg Ac s s1) ?_ ?_
+  · split
+    · exact WP.spec_mono (sched.next_domain.sch s Q R h hB hS.sg) fun s1 h1 => h1.1
+    · exact (WP.spec_ok _).2 ⟨⟨Q, R, h⟩, hB, Fr.refl _ _⟩
+  rintro s1 ⟨⟨Q1, R1, h1⟩, hB1, f1⟩
+  exact sched.choose_thread.curFacts hA s1 a Q1 R1 h1 hB1 (hS.fr f1).sg
 
 end
 
