@@ -13,8 +13,12 @@ parallel predicate: `SchedAct` is carried beside `BoundInv`, never inside it, so
 **Premise `hawk` [S]**: `SchedAct s → awaken ⦃ SchedAct ⦄` for this very `s` (Slot 4's `sched.awaken.schedAct`, which in turn carries the
 named `hSig` [S] "`send_signal` keeps `SchedAct`", removed in W27). Instantiated at integration.
 
-**Copied** (about 45 lines): the action-dispatch glue and the `hcq`/`htin` facts of `sched.schedule.inv` (`QueueSchedule`, frozen; it does not
-expose them), and its tail's step sequence reduced to the footprints (no `XInv`/`SCsOK` upkeep).
+**Copied (one-time exemption, Architect)**: about 110 lines re-walk `schedule.inv`'s action dispatch and its tail-hypothesis construction
+(`hcq`/`htin` etc.; `sched.schedule.inv` in `QueueSchedule`, frozen, exposes neither), the tail reduced to its footprints (no `XInv`/`SCsOK` upkeep).
+W27 replaces this after `schedule.inv` is split.
+
+**[S] `hawk`**: the premise `SchedAct s → awaken ⦃SchedAct⦄` is instantiated by Slot 4's `sched.awaken.schedAct`, which still carries `hSig` [S]
+("`send_signal` keeps `SchedAct`"); W27 removes it through the Rule-R split of `send_signal`.
 -/
 
 open Aeneas Aeneas.Std Result
