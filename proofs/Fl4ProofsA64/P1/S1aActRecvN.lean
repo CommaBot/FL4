@@ -29,13 +29,14 @@ def RecvArm (c : capability.Cap) : Prop :=
   (∃ p b x z w, c = .Endpoint p b x true z w) ∨ (∃ p b x, c = .Notification p b x true)
 
 /-- **`handle_recv` on the receive arms**, for any post: `receive_ipc` (`hRI`) and `receive_signal` (`hRS`) are its only exits
-(`RecvArm` cap, Reply cap, bound notification bound to the caller). -/
+(`RecvArm` cap, Reply cap, bound notification bound to the caller). `E` carries a fact of the looked-up endpoint to `RI`. -/
 theorem syscall.handle_recv.armP {A : Type _} {ar : machine.Arch A} (s : S) (a : A) (blk rep : Bool)
     (hlk : ∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∀ c, r = .Ok c → CapTyped H Rp Nt c ⦄)
     (hArm : ∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∃ c, r = .Ok c ∧ RecvArm c ⦄)
     (hRep : ∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∃ q g, r = .Ok (.Reply q g) ⦄)
-    (hbd : ∀ p, obj.Ntfn.bound_tcb st p s ⦃ bd => bd = 0#u64 ∨ bd = L.curW s ⦄) (Post : S → Prop)
-    (RI : ∀ (c rc : capability.Cap) (e : U64), capability.Cap.ptr c = ok e → H e = some .ep →
+    (hbd : ∀ p, obj.Ntfn.bound_tcb st p s ⦃ bd => bd = 0#u64 ∨ bd = L.curW s ⦄) (Post : S → Prop) (E : U64 → Prop)
+    (hE : ∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∀ p b x rcv z w, r = .Ok (.Endpoint p b x rcv z w) → E p ⦄)
+    (RI : ∀ (c rc : capability.Cap) (e : U64), capability.Cap.ptr c = ok e → H e = some .ep → E e →
       (∀ p g, rc = .Reply p g → p ∈ Rp) → endpoint.receive_ipc st ar s a (L.curW s) c blk rc ⦃ s' _ => Post s' ⦄)
     (RS : ∀ n, n ∈ Nt → H n = some .ntfn → notification.receive_signal st ar s a (L.curW s) n blk ⦃ s' _ => Post s' ⦄) :
     syscall.handle_recv st ar s a blk rep ⦃ s' _ => Post s' ⦄ := by
@@ -44,7 +45,8 @@ theorem syscall.handle_recv.armP {A : Type _} {ar : machine.Arch A} (s : S) (a :
   have et' : t = L.curW s := et
   subst et'
   step with obj.Tcb.reg.spec as ⟨cptr⟩
-  refine WP.spec_bind (WP.spec_and (hlk cptr) (hArm cptr)) fun r hh => ?_
+  refine WP.spec_bind (WP.spec_and (WP.spec_and (hlk cptr) (hArm cptr)) (hE cptr)) fun r hh0 => ?_
+  obtain ⟨hh, hEr⟩ := hh0
   split
   · rename_i c
     obtain ⟨hr, hg⟩ := hh
@@ -71,9 +73,9 @@ theorem syscall.handle_recv.armP {A : Type _} {ar : machine.Arch A} (s : S) (a :
             cases e1
             split
             all_goals first | (exfalso; contradiction; done) | skip
-            exact RI (capability.Cap.Endpoint p b x _ z w) _ p rfl hpH (fun q g e => hct1.2.2 q g e)
+            exact RI (capability.Cap.Endpoint p b x _ z w) _ p rfl hpH (hEr p b x _ z w rfl) (fun q g e => hct1.2.2 q g e)
           · exfalso; obtain ⟨-, q, g, e1⟩ := hh1; cases e1
-        · exact RI (capability.Cap.Endpoint p b x _ z w) _ p rfl hpH (fun q g e => by cases e)
+        · exact RI (capability.Cap.Endpoint p b x _ z w) _ p rfl hpH (hEr p b x _ z w rfl) (fun q g e => by cases e)
       · exfalso; contradiction
     · rename_i p b x rcv
       obtain ⟨hpN, hpH⟩ := hct.2.1 p b x rcv rfl
@@ -128,7 +130,8 @@ theorem syscall.handle_recv.schedActN {A : Type _} {ar : machine.Arch A} (hA : P
         obtain ⟨s', a'⟩ := r
         simp only [WP.uncurry'_pair] at h ⊢
         exact h.2
-  exact syscall.handle_recv.armP s a blk rep hlk hArm hRep hbd _ RI RS
+  exact syscall.handle_recv.armP s a blk rep hlk hArm hRep hbd _ (fun _ => True)
+    (fun cptr => WP.spec_mono (hlk cptr) fun _ _ _ _ _ _ _ _ _ => trivial) (fun c rc e hp hH _ => RI c rc e hp hH) RS
 
 end
 
