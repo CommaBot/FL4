@@ -9,6 +9,7 @@ P3 (aarch64, Wave 34 slot 4): **the witness's Retype through the whole `syscall`
 At the Retype state `S = witSu …`, `syscall … SysSend` is `finish` after the decode and `set_thread_state`, and ends in a state `y` where
 the root thread is current and `TS_RUNNING` with flags word `0` (no `TRAP_SYSCALLS`), **root slot `1000` holds the new Endpoint cap on `UTb` with the endpoint idle** (`FreshEp`),
 and looking up cptr `1000` from the root thread finds that slot (also: the root TCB's CNode cap, and the state-block address and core unchanged).
+W35 (Slot 5, conclusion strengthened): at `y` the core's `TIMER_MIN` and `RELEASE_HEAD` words are `0`, the root thread's yield word (`+3472`) is `0` and its `SC` field (`+3464`) is the root SC (node words from `SwOK.nodeM` across `finish.resumeW`'s write frame, thread words from `SwOK.tcbM`); `SCHED_ACTION` / `CUR_SC` at `y` are not stated.
 The success path (the decode returns `Ok`). This is the state a second syscall on the new endpoint starts from; that second syscall is not covered here.
 
 **[S] `hsa`**: the `Untyped` decode keeps any property that holds at its start, holds after its restart (`set_thread_state … Restart`), and is kept by writes avoiding the words `SchedAct` reads (`UtSaW`).
@@ -51,7 +52,10 @@ theorem ut_exit (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U
       FreshEp bst (bwv (RRb + 32 * 1000)) (bwv UTb) y ∧
       cspace.lookup_slot bst y (bwv RTb) 1000#u64 = ok (.Ok { slot := bwv (RRb + 32 * 1000), bits_left := 0#u64 }) ∧
       capA bst y (slotIdx (bwv RTb) 0#u64) = .CNode (bwv RRb) 13#u64 51#u64 0#u64 ∧
-      bL.ksb y = bL.ksb (witSu r wNow mt sl uw) ∧ bL.cpu y = bL.cpu (witSu r wNow mt sl uw) := by
+      bL.ksb y = bL.ksb (witSu r wNow mt sl uw) ∧ bL.cpu y = bL.cpu (witSu r wNow mt sl uw) ∧
+      (bL.mem y (bL.nodeAt y (bL.cpu y) layout.node.TIMER_MIN) = 0#u64 ∧
+        bL.mem y (bL.nodeAt y (bL.cpu y) layout.node.RELEASE_HEAD) = 0#u64 ∧
+        bL.mem y (wa RT 3472#u64) = 0#u64 ∧ bL.mem y (wa RT 3464#u64) = bwv SCb) := by
   set s : BS := witSu r wNow mt sl uw with hs
   obtain ⟨a1, hb, -⟩ := wit_budget_id (c0 := WitMsg.retype) (r := r) (mt := mt) (sl := sl) (uw := uw) O hsl hr a ha
   -- the decode, its creation record and the chain at its end
@@ -436,12 +440,20 @@ theorem ut_exit (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U
     (keepY.1.capA atQ.1).trans ((keepX.capA atQ.1).trans (atQ.2.trans root0))
   have look := ut_lookupAny y rootY (cptr := 1000#u64) (by simp) (slot := bwv (RRb + 32 * 1000)) (by rw [v1000]; simp)
   refine ⟨a1, a2, a', X, y, hb, dsp, hfin, esys, (FX.curM wY).trans curX, ?_, ?_, ?_, look, rootY,
-    wY.1.trans (wX.1.trans kq), wY.2.1.trans (wX.2.1.trans cq)⟩
+    wY.1.trans (wX.1.trans kq), wY.2.1.trans (wX.2.1.trans cq), ⟨?_, ?_, ?_, ?_⟩⟩
   · rw [stA_eq]
     exact (FX.tcbM wY hct (K := 3328#u64) (by simp) (by simp)).trans (by rw [← stA_eq]; exact stX)
   · exact (FX.tcbM wY hct (K := 3456#u64) (by simp) (by simp)).trans
       ((fldX 3456#u64 (by simp) (by simp) (by simp)).trans flq)
   · rw [at1000, base]; exact fY
+  · exact (FX.nodeM wY _ (by simp [layout.node.TIMER_MIN]) (by simp [layout.node.TIMER_MIN])
+      (by simp [SwNode, layout.node.TIMER_MIN])).trans tmX
+  · exact (FX.nodeM wY _ (by simp [layout.node.RELEASE_HEAD]) (by simp [layout.node.RELEASE_HEAD])
+      (by simp [SwNode, layout.node.RELEASE_HEAD])).trans rhX
+  · exact (FX.tcbM wY hct (K := 3472#u64) (by simp) (by simp)).trans
+      ((fldX 3472#u64 (by simp) (by simp) (by simp)).trans yq)
+  · exact (FX.tcbM wY hct (K := 3464#u64) (by simp) (by simp)).trans
+      ((fldX 3464#u64 (by simp) (by simp) (by simp)).trans scq)
 
 end
 
