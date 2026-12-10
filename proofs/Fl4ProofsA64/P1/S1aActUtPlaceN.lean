@@ -5,11 +5,13 @@ P1 (aarch64, Wave 35 slot 3): **`SysPlace` over the grown heap after a Retype of
 
 A Notification's words join `Ω`, so `SysPlace.win` needs the new object inside the kernel window. The chain does not say that every RAM Untyped is in the window (`UtWinCapA` is a field of P3's joint record), so it is taken for the one Untyped this run retypes.
 
-* **`UtNtOK nt p sb`**: the object type this run created is an Endpoint (`nt = 2`), or it is a Notification (`nt = 3`) and the source Untyped `[p, p + 2^sb)` lies in the kernel window. `UtNtOK.en`: in both cases `nt ∈ {2, 3}`.
+* **`RtWin p sb`**: the source Untyped `[p, p + 2^sb)` lies in the kernel window `[PPTR_BASE, PPTR_BASE + 2^44)` (the body of P3's `UtWinCapA` for one Untyped; `RtWin` is that body, so `UtWinCapA st OS s` gives it by `rfl`).
+* **`RtEN nt p sb`** (Wave 36: was `UtNtOK`): the object type this run created is an Endpoint (`nt = 2`), or it is a Notification (`nt = 3`) and `RtWin p sb`. `RtEN.en`: in both cases `nt ∈ {2, 3}`.
+* **`RtFam nt p sb`** (Wave 36): the object types a Retype step may create; today `RtFam = RtEN`, and a type joins it together with its chain/placement/`RunVcpuInv` lemmas (the dispatch module `S1aActUtFam`), as one disjunct.
 * **`S1aRtIn.sysPlace_inWin`**: `SysPlace` for `nt ∈ {2, 3}` when the source Untyped is in the window.
-* **`S1aRtIn.sysPlace_nt`**: `SysPlace` from `UtNtOK` (the Endpoint case is `sysPlace_ep`, which needs no window fact).
+* **`S1aRtIn.sysPlace_nt`**: `SysPlace` from `RtEN` (the Endpoint case is `sysPlace_ep`, which needs no window fact).
 
-[V?] the `nt = 3` branch of `UtNtOK`: its window fact holds at the Retype witness state (`ut_utWin`), but no witness message creates a Notification.
+[V?] the `nt = 3` branch of `RtEN`: its window fact holds at the Retype witness state (`ut_utWin`), but no witness message creates a Notification.
 Premises: those of `sysPlace_ep`. No [S].
 -/
 
@@ -23,19 +25,34 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st]
   {slot p sb fi aligned nt us dest off win : U64} {dev : Bool}
   {extra : Aeneas.Std.Array obj.Slot 3#usize}
 
-/-- **The object type of a Retype step**: an Endpoint, or a Notification from an Untyped in the kernel window (module docstring). -/
-def UtNtOK (nt p sb : U64) : Prop :=
-  nt.val = 2 ∨ (nt.val = 3 ∧ layout.PPTR_BASE.val ≤ p.val ∧ p.val + 2 ^ sb.val ≤ layout.PPTR_BASE.val + 2 ^ 44)
+/-- **The kernel window of one Untyped** (module docstring): the body of `UtWinCapA`. -/
+def RtWin (p sb : U64) : Prop :=
+  layout.PPTR_BASE.val ≤ p.val ∧ p.val + 2 ^ sb.val ≤ layout.PPTR_BASE.val + 2 ^ 44
 
-theorem UtNtOK.en (h : UtNtOK nt p sb) : nt.val = 2 ∨ nt.val = 3 := h.imp id And.left
+/-- **The Endpoint / Notification branch of the object type of a Retype step** (module docstring; was `UtNtOK`). -/
+def RtEN (nt p sb : U64) : Prop :=
+  nt.val = 2 ∨ (nt.val = 3 ∧ RtWin p sb)
+
+theorem RtEN.en (h : RtEN nt p sb) : nt.val = 2 ∨ nt.val = 3 := h.imp id And.left
+
+/-- **The Scheduling Context branch** (Wave 36): `new_type = 5` from an Untyped in the kernel window (the new SC's words join `Ω`, so `SysPlace.win` needs the window; `S1aActUtRtG1`). -/
+def RtSC (nt p sb : U64) : Prop := nt.val = 5 ∧ RtWin p sb
+
+/-- **The object types a Retype step may create** (module docstring): a disjunction, one disjunct per type with its chain / placement / `RunVcpuInv` lemmas (today Endpoint, Notification, Scheduling Context). -/
+def RtFam (nt p sb : U64) : Prop := RtEN nt p sb ∨ RtSC nt p sb
+
+theorem RtEN.fam (h : RtEN nt p sb) : RtFam nt p sb := Or.inl h
+
+theorem RtSC.fam (h : RtSC nt p sb) : RtFam nt p sb := Or.inr h
 
 /-- **`SysPlace` over the grown heap for an Endpoint or a Notification, when the source Untyped lies in the kernel window.** -/
 theorem S1aRtIn.sysPlace_inWin
     (E : S1aRtIn st H Cs OS U0 Ac s ia ie slot p sb fi dev extra H1 H' OS1 s1 q lo hi aligned nt us dest off win)
     (hnt : nt.val = 2 ∨ nt.val = 3) (h1 : H1 = H) (hd : dev = false) (hsp : SlotPlaced H OS)
     (B : SysL st H' Cs (s1aRtSlots OS1 dev nt us aligned win) ia ie q)
-    (inWin : layout.PPTR_BASE.val ≤ p.val ∧ p.val + 2 ^ sb.val ≤ layout.PPTR_BASE.val + 2 ^ 44) :
+    (inWin : RtWin p sb) :
     SysPlace st H' Cs H'.frame H'.replies H'.ntfns (s1aRtSlots OS1 dev nt us aligned win) q extra slot := by
+  unfold RtWin at inWin
   have eOS := E.slots_en hnt h1 hsp
   have eT := E.tcbs_en hnt h1
   have omegaWin : ∀ b ∈ H'.omega, layout.PPTR_BASE.val ≤ b.val ∧ b.val < layout.PPTR_TOP.val := by
@@ -73,10 +90,10 @@ theorem S1aRtIn.sysPlace_inWin
           ⟨E.omega_en h1 g.1, fun f => g.2 (E.frame_en h1 g.1 f)⟩⟩
       wu := by rw [E.ksb]; exact E.place.wu }
 
-/-- **`SysPlace` over the grown heap after a Retype step of type `UtNtOK`.** -/
+/-- **`SysPlace` over the grown heap after a Retype step of type `RtEN`.** -/
 theorem S1aRtIn.sysPlace_nt
     (E : S1aRtIn st H Cs OS U0 Ac s ia ie slot p sb fi dev extra H1 H' OS1 s1 q lo hi aligned nt us dest off win)
-    (hnt : UtNtOK nt p sb) (h1 : H1 = H) (hd : dev = false) (hsp : SlotPlaced H OS)
+    (hnt : RtEN nt p sb) (h1 : H1 = H) (hd : dev = false) (hsp : SlotPlaced H OS)
     (B : SysL st H' Cs (s1aRtSlots OS1 dev nt us aligned win) ia ie q) :
     SysPlace st H' Cs H'.frame H'.replies H'.ntfns (s1aRtSlots OS1 dev nt us aligned win) q extra slot := by
   rcases hnt with two | ⟨three, inWin⟩

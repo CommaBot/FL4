@@ -46,7 +46,7 @@ theorem ut_invoke_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64
   · rw [show q = witSu r wNow mt sl uw from same, null1000] at cap
     cases cap
   have fresh : H1' = HK := rt.heap1_fresh rfl rfl
-  have X := ut_ktOut (r := r) (mt := mt) (sl := sl) (uw := uw)
+  have X := ut_ktOut (mn := 2#u64) (mu := 0#u64) (r := r) (mt := mt) (sl := sl) (uw := uw)
   have v1000 : (bwv (RRb + 32 * 1000)).val = RRb + 32 * 1000 := bwv_val (by omega)
   have mem1000 : bwv (RRb + 32 * 1000) ∈ w1OS KB IB 1 := Or.inr ⟨1000, by norm_num, v1000⟩
   have vRR' : (bwv RRb).val = RRb := vRR
@@ -57,7 +57,7 @@ theorem ut_invoke_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64
     omega
   obtain ⟨two, ep⟩ := rt.endpointOf rfl mem1000 offHole null1000 cap
   obtain ⟨_, _, D'⟩ := chain (Or.inl two) fresh
-  obtain ⟨_, _, _, D0⟩ := ut_chainK (r := r) (mt := mt) (sl := sl) (uw := uw) (fun _ => 0) (fun _ => 0) 0#u64
+  obtain ⟨_, _, _, D0⟩ := ut_chainK (mn := 2#u64) (mu := 0#u64) (r := r) (mt := mt) (sl := sl) (uw := uw) (fun _ => 0) (fun _ => 0) 0#u64
   have P1 := rt.sysPlace_ep two fresh rfl D0.ch.col.«case».slot D'.ch.sys
   -- no VCPU, so every RUN_VCPU word is zero
   have runZero : ∀ t ∈ H'.tcbs, bL.mem q (runVcpuA t) = 0#u64 := fun t ht =>

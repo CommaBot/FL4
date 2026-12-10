@@ -2,6 +2,7 @@ import Fl4ProofsA64.P1.S1aActEntDGen
 import Fl4ProofsA64.P1.S1aActUtSched
 import Fl4ProofsA64.P1.S1aActUtEnd
 import Fl4ProofsA64.P1.S1aActUtInvRun
+import Fl4ProofsA64.P1.S1aActUtFam
 import Fl4ProofsA64.P1.S1aActUtEpi
 import Fl4ProofsA64.P1.S1aActUtCallEpi
 
@@ -17,7 +18,7 @@ run's creation record as parameters (`H' OS1 q aligned nt us win`, pinned by `hR
 * **`UtRetHook`** [V?]: the per-run premise, at the prefix's result `s2`, an arch state `a2` pinned by `Ca`, and a cptr satisfying `Arm s2 cptr`: the lookups
   of `handle_invocation` succeed on a RAM `Untyped` cap (`r1.slot = slot`), `DecPre`, `A64FrameMasks`, `hfresh` (a childless
   source has free index 0), and the decode `syscall.decode_invocation … = ok (.Ok (), q, a')` with its creation record `S1aRtEnd … H' OS1 … q …`
-  over `Uq` (Slot 4's) and `UtNtOK nt p sb` (Wave 35: an Endpoint, or a Notification from an Untyped in the kernel window). It is satisfiable only for an `Arm` that pins the prefix's result state and a `Ca` that pins the arch state
+  over `Uq` (Slot 4's) and `RtFam nt p sb` (Wave 36: the creatable types; today an Endpoint, or a Notification from an Untyped in the kernel window). It is satisfiable only for an `Arm` that pins the prefix's result state and a `Ca` that pins the arch state
   (a pending interrupt makes the reset return `Preempted`); `utRetype_closed` (`P3/S1aActUtRetypeClosed`) takes such an `Arm` and `Ca`.
 * **`syscall.syscall.utRetype.entD`**: with `hpre : S1aPre … (S1aCapArm st Arm ∧ Ca)`, `Send` / `NBSend` / `Call` ends in `S1aStepEnt` over `H'` /
   `OS' = s1aRtSlots OS1 …` / `U' = rtUserSet U …`, `SchedAct`, `CurRun`, [J] `RunVcpuInv H'.tcbs`, and the chain over `H'` with `Hr' = HvRt st OS' q`.
@@ -26,7 +27,7 @@ run's creation record as parameters (`H' OS1 q aligned nt us win`, pinned by `hR
   `SchedAct` at the decode's end. `hal : ∀ b ∈ Ub, Aligned b` is the alignment of the chain's `Ub` (a chain does not carry it).
 
 Named premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv` at the start; [V?] `hRet` (`UtRetHook`, witnessed by `utRetype_closed`); `KT : KTab`.
-No [S]. [V?] the `nt = 3` (Notification) branch of `UtNtOK`: the entry allows it, but no witness message creates a Notification (the window fact alone is witnessed, `ut_utWin`).
+No [S]. [V?] the `nt = 3` (Notification) branch of `RtFam` (was `UtNtOK`): the entry allows it, but no witness message creates a Notification (the window fact alone is witnessed, `ut_utWin`).
 Covered: `Send` / `NBSend` / `Call` of a Retype of an Endpoint (`nt = 2`; `nt = 3` only as above) from a RAM Untyped whose retype drops no object (`hfresh`: a childless source has free index 0).
 Not covered: the other object types, a source with children or a used free index (a reset that drops objects), device sources,
 the shared-frame path (`mask.noShare`).
@@ -85,7 +86,7 @@ def UtRetHook (H : Heap) (Cs OS Vc Uq : Set U64) (ia ie : Nat) (U : Set U64)
       syscall.decode_invocation st ar s2 a2 info.label length r1.slot (.Untyped p sb fi false) blk false false false buf
         extra = ok (core.result.Result.Ok (), q, a') ∧
       S1aRtEnd st H Cs OS Vc Uq U Ac0 s2 ia ie r1.slot p sb fi false extra H' OS1 Ac' s1 q lo hi aligned nt us dest off win ∧
-      UtNtOK nt p sb
+      RtFam nt p sb
 
 set_option maxHeartbeats 1500000 in
 /-- **A `Send` / `NBSend` / `Call` of the Untyped Retype, with the grown heap at the exit** (module docstring). -/
@@ -140,8 +141,11 @@ theorem syscall.syscall.utRetype.entD (hA : P0.ArchTotal ar) (KT : KTab ar Kt KL
       rw [hdec', WP.spec_ok] at h
       exact h
     rw [← hslot]
-    refine WP.spec_mono (syscall.handle_invocation.untyped.runXG hA KT (E.mono (UbFr.subUq D2.ch.kc.uf D2.ch.fu fun b hb => hal b (hsub hb))) D2 ntok hrv2 hlk hcap hinfo hbuf hex hlen hdecC
-      masks hfresh hsq hU2) ?_
+    have E2 := E.mono (UbFr.subUq D2.ch.kc.uf D2.ch.fu fun b hb => hal b (hsub hb))
+    refine WP.spec_mono (syscall.handle_invocation.untyped.runXG hA KT E2 D2
+      (E2.sysPlace_fam D2 ntok rfl) (E2.rvi_fam D2 ntok hrv2) (E2.tcbs_sub D2 ntok) (E2.tcbZero D2 ntok hrv2)
+      (E2.chainD_fam hA KT D2 masks D2.ch.col.«case».slot (fun _ => hfresh) hdec' ntok)
+      hlk hcap hinfo hbuf hex hlen hdecC hsq hU2) ?_
     rintro ⟨r, s3, a3⟩ h
     simp only [WP.uncurry'_pair] at h ⊢
     exact h.1

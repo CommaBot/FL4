@@ -18,6 +18,7 @@ import Fl4ProofsA64.P1.S1aActTrapExit
 import Fl4ProofsA64.P1.S1aActFast
 import Fl4ProofsA64.P1.S1aActRunExh
 import Fl4ProofsA64.P1.S1aActVppiExh
+import Fl4ProofsA64.P1.S1aActScEnt
 
 /-!
 P1 (aarch64, Wave 30 slot 5 / Wave 31): **runs over the syscall entries (exhausted-budget one included), the eight non-syscall entries and the reply-receive entries.**
@@ -75,10 +76,10 @@ S1aActEntRun, S1aActVppiW31), the exhausted-budget syscall entry (S1aActExh), th
   statements read as before. New constructors are added to `S1aRunG` only**, so a statement over `S1aRunK` says nothing about a run that ends with another `g'`.
 * **`s2_run_exit`**: every run from the concrete state `S2` (`s2_entryState`) ends in an exit state; no premise besides the run itself.
 
-**Named premises `[S]` (two, each inside the per-run premise `hpre` of one constructor)**: `intrExhIdleExit` takes `IdleSk` (above). `vppiEvent` takes either
+**Named premises `[S]` (three, each inside the per-run premise `hpre` of one constructor)**: `intrExhIdleExit` takes `IdleSk` (above). `schedCtl` takes `hsz` (below). `vppiEvent` takes either
 `vcpu.handle_vppi_event ⦃ SchedAct ∧ RunVcpuInv ⦄` at the state after `update_timestamp` ([S], kept so that the premise only weakened) or
 `stA cur ≠ TS_RUNNING_VM` there (no `[S]`, S1aActVppiW31). The `replyRecv` constructor (Reply-cap first phase) no longer takes `TlcHook`: the timeout-fault tail of the
-reply keeps `BXI`, `PC` and `RunVcpuInv` by `bxiPCC` (S1aActTlcCc, Wave 32 slot 1). `replyRecvEp` (Endpoint-send first phase), `vcpuRunExit` (S1aActRunSA), `vcpuRunVppi` and the
+reply keeps `BXI`, `PC` and `RunVcpuInv` by `bxiPCC` (S1aActTlcCc, Wave 32 slot 1). `schedCtl` (W36 slot 4: `Send` / `NBSend` / `Call` of `SchedControl_ConfigureFlags`, S1aActScEnt: the exit chain is over some set of active SCs (existentially quantified, as in the exit state `S1aExitState`; for an SC of the heap membership is decided by the state's `refill_max` word); per-run premise `ScArm`: [J] `cpu ∈ Cs`, **[S] `hsz`** (an SC cap's recorded size is the object's size in the heap)). `replyRecvEp` (Endpoint-send first phase), `vcpuRunExit` (S1aActRunSA), `vcpuRunVppi` and the
 other constructors have none.
 
 **Witnesses at `S2`** (the per-run premises are otherwise instantiated at no concrete state [V?]): the six budget-sufficient non-syscall entries `s2_ns_closed` (S1aActNsS2,
@@ -275,6 +276,13 @@ inductive S1aStepAny {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A
                 RrQG st ar H Cs OS U Ac extra slot (fun s c => RrDec st H Cs OS U Ac s c) (fun _ _ => True) rg blk rep s2 a2 ⦄ ⦄ ⦄ ⦄)
       (e : syscall.syscall st ar s a number false = ok (r, s', a')) :
       S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
+  | schedCtl {s s' : S} {a a' : A} {number : Std.I64} {blk : Bool} {r}
+      (hnum : (number = fl4_abi.syscall.SysSend ∧ blk = true) ∨ (number = fl4_abi.syscall.SysNBSend ∧ blk = false) ∨
+        (number = fl4_abi.syscall.SysCall ∧ blk = true))
+      (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+      (hpre : S1aPre st ar s a (S1aCapArm st (ScArm st H Cs)))
+      (e : syscall.syscall st ar s a number false = ok (r, s', a')) :
+      S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
 
 /-- **From an entry state, one entry ends in an exit state** (module docstring). -/
 theorem S1aStepAny.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s s' : S}
@@ -360,6 +368,16 @@ theorem S1aStepAny.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slo
           exact S1aExitState.ofEntD h
     have h := spec_of_eq h2 e
     simpa only [WP.uncurry'_pair] using h
+  | @schedCtl a _ number blk r hnum nvm hpre e =>
+    obtain ⟨⟨Ac, Ub, D⟩, Pz, hU, hC, ni, hRV⟩ := E
+    have h2 : syscall.syscall st ar s a number false ⦃ _ s' _ => S1aExitState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s' ⦄ :=
+      WP.spec_mono (syscall.syscall.schedCtl.entD hA a hnum D Pz hU hC ni nvm hRV hpre)
+        fun r h => by
+          obtain ⟨x, s', a'⟩ := r
+          simp only [WP.uncurry'_pair] at h ⊢
+          exact S1aExitState.ofEntD h
+    have h := spec_of_eq h2 e
+    simpa only [WP.uncurry'_pair] using h
 
 /-- **The interrupt entry taken directly from an exit state** (no user step, no `idle ≠ cur`; module docstring). -/
 theorem S1aExitState.intr (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s : S} (a : A) (irq : U64)
@@ -386,7 +404,7 @@ theorem S1aChainD.subUb {Ub Ub2 Ac : Set U64} {s : S}
       kc := { D.ch.kc with uf := fun b hb => D.ch.kc.uf b (hsub hb) } } }
 
 /-- **One entry that may change the quantities** (module docstring): `S1aStepG … extra slot g s g' s'`. `same` is an entry of `S1aStepAny`, which keeps
-`g`. `utRetype` is a `Send` / `NBSend` / `Call` on an Untyped cap whose `Retype` creates Endpoints or Notifications: it constrains the type **this run created** (`UtNtOK`,
+`g`. `utRetype` is a `Send` / `NBSend` / `Call` on an Untyped cap whose `Retype` creates Endpoints or Notifications: it constrains the type **this run created** (`RtFam` (was `UtNtOK`),
 inside `UtRetHook`: `nt = 2`, or `nt = 3` from an Untyped in the kernel window; [V?] no witness creates a Notification), not the type the user asked for; a `Retype` of any other type is not a step. Its per-run premises: [P] `KTab`, `hpre` (the entry's
 prefix and arm) and `hRet` (`UtRetHook`) [V?]. A new entry that changes the quantities is a new constructor here, whatever its position in a run. -/
 inductive S1aStepG {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine.Arch A)

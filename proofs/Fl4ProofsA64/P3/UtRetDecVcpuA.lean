@@ -5,9 +5,9 @@ path too, and paired with A64 P1's `UtEnd` (lead 01:35Z).
 * `utRetype_vcpu0_crtA`: `utRetype_vcpu0A` from P1's creation-start record `CrtP`.
 * `utCrt_threadA`: a thread cap in a slot that was null at the creation's start is a new TCB (`CrtE`).
 * **`utDecode_vcpuA`**: after `untyped::decode` (with or without reset, at every exit), every thread cap in a slot of
-  `OS` that was null at the decode's start names a TCB whose VCPU word is 0. Under a reset the slot is asked to lie off
+  `OS` that was null at the decode's start names a TCB with `TcbInit0` (Wave 36: its VCPU word, its RUN_VCPU word and its cap-slot words are 0). Under a reset the slot is asked to lie off
   the untyped's region.
-* **`utEnd_vcpu0A`**: with `UtEnd`'s destinations, every new TCB's VCPU word is 0.
+* **`utEnd_vcpu0A`**: with `UtEnd`'s destinations, every new TCB has `TcbInit0`.
 
 `utDecode_vcpuA`'s premises are those of P1's `untyped.decode.sysLBH`; it is a second postcondition of that program.
 No named premise.
@@ -44,7 +44,7 @@ theorem utRetype_vcpu0_crtA {H1 : Heap} {Cs Sg OS1 : Set U64} (hA : P0.ArchTotal
     (C : CrtP st H1 Cs Sg OS1 s1 slot p sb fi1 false aligned nt us dest off win) (hn1 : nt.val = 1)
     (hal4 : aligned.val % 4096 = 0) (hb0 : 0 < aligned.val) (a : A) :
     untyped.retype st ar s1 a slot false aligned nt us dest off win false ⦃ r => r.1 = .Ok () ∧
-      ∀ l, l < win.val → L.mem r.2.1 (wa (bjA aligned (zA nt.val us) l) 3664#u64) = 0#u64 ⦄ := by
+      ∀ l, l < win.val → TcbInit0 st r.2.1 (bjA aligned (zA nt.val us) l) ⦄ := by
   obtain ⟨hSA, -, hK⟩ := C.stz
   obtain ⟨hS, hR, hV, hUZ, -⟩ := hSA
   obtain ⟨-, -, hfi, hA0, hAw, hinj, hcan, -⟩ := C.ar
@@ -101,14 +101,14 @@ theorem utDecode_vcpuA {H : Heap} {Cs Rp Nt OS : Set U64} (hA : P0.ArchTotal ar)
     untyped.decode st ar s0 a lbl len slot (.Untyped p sb fi dev) buf extra ⦃ _ s' _ =>
       ∀ y ∈ OS, ((∃ v, cdt.ensure_no_children st s0 slot = ok (.Ok v)) →
           y ∈ OffR p.val (p.val + 2 ^ sb.val) OS) →
-        ∀ t, capA st s0 y = .Null → capA st s' y = .Thread t → L.mem s' (wa t 3664#u64) = 0#u64 ⦄ := by
+        ∀ t, capA st s0 y = .Null → capA st s' y = .Thread t → TcbInit0 st s' t ⦄ := by
   have R := UtDecP.of_live D B.sys P hcap B.ln B.vr B.ly
   have hslot : ∀ y, capA st s0 y = .Null → y ≠ slot := fun y h e => by
     rw [e, R.cap] at h; cases h
   refine untyped.decode.decG
     (P := fun _ s' => ∀ y ∈ OS, ((∃ v, cdt.ensure_no_children st s0 slot = ok (.Ok v)) →
         y ∈ OffR p.val (p.val + 2 ^ sb.val) OS) →
-      ∀ t, capA st s0 y = .Null → capA st s' y = .Thread t → L.mem s' (wa t 3664#u64) = 0#u64) hA a lbl
+      ∀ t, capA st s0 y = .Null → capA st s' y = .Thread t → TcbInit0 st s' t) hA a lbl
     len slot buf p sb fi dev (fun _ y _ _ t h0 ht => by rw [h0] at ht; cases ht) (fun h => (hfm.noShare h).elim)
     fun s2 reset aligned nt us dest off win e hU => ?_
   have hUA := hU
@@ -129,7 +129,7 @@ theorem utDecode_vcpuA {H : Heap} {Cs Rp Nt OS : Set U64} (hA : P0.ArchTotal ar)
       CrtP st H1 Cs H.frame OS1 s1 slot p sb fi1 d aligned nt us dest off win →
       untyped.retype st ar s1 a1 slot false aligned nt us dest off win d ⦃ r =>
         ∀ y ∈ OS1, ∀ t, capA st s1 y = .Null → capA st r.2.1 y = .Thread t →
-          L.mem r.2.1 (wa t 3664#u64) = 0#u64 ⦄ := by
+          TcbInit0 st r.2.1 t ⦄ := by
     intro H1 OS1 s1 a1 fi1 d hd C
     cases d
     · have hb := hb0 hd.symm
@@ -158,7 +158,7 @@ theorem utDecode_vcpuA {H : Heap} {Cs Rp Nt OS : Set U64} (hA : P0.ArchTotal ar)
     · refine WP.spec_mono (untyped.retype.stZFCRUG hA R e a hU
         (fun _ _ s' => ∀ y ∈ OS, ((∃ v, cdt.ensure_no_children st s0 slot = ok (.Ok v)) →
             y ∈ OffR p.val (p.val + 2 ^ sb.val) OS) →
-          ∀ t, capA st s0 y = .Null → capA st s' y = .Thread t → L.mem s' (wa t 3664#u64) = 0#u64)
+          ∀ t, capA st s0 y = .Null → capA st s' y = .Thread t → TcbInit0 st s' t)
         (fun s1 i _ _ keep y hy hoff t h0 ht => by
           rw [keep y (hoff he) (hslot y h0), h0] at ht; cases ht)
         (fun s1 a1 _ keep C H' _ _ _ _ => WP.spec_mono (create _ _ s1 a1 _ false rfl C) fun r h y _ hoff t h0 ht =>
@@ -168,7 +168,7 @@ theorem utDecode_vcpuA {H : Heap} {Cs Rp Nt OS : Set U64} (hA : P0.ArchTotal ar)
     · refine WP.spec_mono (untyped.retype.stZFCRdUG hA R e a hU
         (fun _ _ s' => ∀ y ∈ OS, ((∃ v, cdt.ensure_no_children st s0 slot = ok (.Ok v)) →
             y ∈ OffR p.val (p.val + 2 ^ sb.val) OS) →
-          ∀ t, capA st s0 y = .Null → capA st s' y = .Thread t → L.mem s' (wa t 3664#u64) = 0#u64)
+          ∀ t, capA st s0 y = .Null → capA st s' y = .Thread t → TcbInit0 st s' t)
         (fun s1 a1 _ keep C H' _ _ _ _ => WP.spec_mono (create _ _ s1 a1 _ true rfl C) fun r h y hy _ t h0 ht =>
           h y hy t ((keep y hy (hslot y h0)).trans h0) ht)) ?_
       rintro ⟨r, s', a'⟩ ⟨H', OS', -, -, -, -, hK⟩
@@ -182,8 +182,8 @@ theorem utEnd_vcpu0A {H H1 H' : Heap} {Cs OS OS1 : Set U64} {s0 s1 s' : S} {slot
       djA dest off j ∈ OffR p.val (p.val + 2 ^ sb.val) OS)
     (hpost : ∀ y ∈ OS, ((∃ v, cdt.ensure_no_children st s0 slot = ok (.Ok v)) →
         y ∈ OffR p.val (p.val + 2 ^ sb.val) OS) →
-      ∀ t, capA st s0 y = .Null → capA st s' y = .Thread t → L.mem s' (wa t 3664#u64) = 0#u64) :
-    ∀ j, j < win.val → L.mem s' (wa (bjA aligned (zA nt.val us) j) 3664#u64) = 0#u64 := by
+      ∀ t, capA st s0 y = .Null → capA st s' y = .Thread t → TcbInit0 st s' t) :
+    ∀ j, j < win.val → TcbInit0 st s' (bjA aligned (zA nt.val us) j) := by
   intro j hj
   refine hpost _ (U.os _ (U.dO j hj)) (fun he => hoff he j hj) _ (U.A.dn0 j hj) ?_
   rw [U.E.new j hj, h1]

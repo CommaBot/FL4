@@ -101,7 +101,7 @@ theorem ut_epFacts {r mt sl : U64} {uw : U64 → U64} {H' : Heap} {OS1 U0 Ac0 Ac
     (cap : capA bst q SL = .Endpoint EP badge x y0 z w0) :
     SL ∈ s1aRtSlots OS1 false nt us aligned win ∧
       ∀ b, Aligned b → InObj EP .ep b → OutsideObjs bst H'.tcbs (bootCs 1) q b ∧ b ∉ H'.omega := by
-  have X0 := ut_ktOut (r := r) (mt := mt) (sl := sl) (uw := uw)
+  have X0 := ut_ktOut (mn := 2#u64) (mu := 0#u64) (r := r) (mt := mt) (sl := sl) (uw := uw)
   have v1000 : (SL).val = RRb + 32 * 1000 := bwv_val (by omega)
   have mem1000 : SL ∈ w1OS KB IB 1 := Or.inr ⟨1000, by norm_num, v1000⟩
   have rootObj : HK (bwv RRb) = some (.other 18) := X0.hg _ _ (w1H_cn vRR)

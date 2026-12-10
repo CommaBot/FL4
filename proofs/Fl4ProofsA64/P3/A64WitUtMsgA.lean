@@ -23,14 +23,24 @@ open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.S
 
 noncomputable section
 
-/-- **The Retype message of the Untyped witness** (module docstring). -/
-abbrev WitMsg.retype : WitMsg := ⟨53#u64, 4230#u64, 2#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩
+/-- **The Retype message of the Untyped witness for the object type `nt` and size `us`** (Wave 36: parameterised; module docstring). -/
+abbrev WitMsg.retypeN (nt us : U64) : WitMsg := ⟨53#u64, 4230#u64, nt, us, 0#u64, 0#u64, 0#u64⟩
+
+/-- **The Retype message of the Untyped witness** (an Endpoint of size `0`; module docstring). -/
+abbrev WitMsg.retype : WitMsg := WitMsg.retypeN 2#u64 0#u64
+
+/-- The Untyped witness's store, for the object type `nt` and size `us`. -/
+abbrev witSuN (nt us r now mt sl : U64) (uw : U64 → U64) : BS := witSc (WitMsg.retypeN nt us) r now mt sl uw
 
 /-- The Untyped witness's store. -/
-abbrev witSu (r now mt sl : U64) (uw : U64 → U64) : BS := witSc WitMsg.retype r now mt sl uw
+abbrev witSu (r now mt sl : U64) (uw : U64 → U64) : BS := witSuN 2#u64 0#u64 r now mt sl uw
+
+/-- The Untyped witness's spec state, for the object type `nt` and size `us`. -/
+abbrev witSAuN (nt us now mt sl : U64) (uw : U64 → U64) : Fl4SpecA64.State Unit :=
+  witSAc (WitMsg.retypeN nt us) now mt sl uw
 
 /-- The Untyped witness's spec state. -/
-abbrev witSAu (now mt sl : U64) (uw : U64 → U64) : Fl4SpecA64.State Unit := witSAc WitMsg.retype now mt sl uw
+abbrev witSAu (now mt sl : U64) (uw : U64 → U64) : Fl4SpecA64.State Unit := witSAuN 2#u64 0#u64 now mt sl uw
 
 /-- The three IPC-buffer words of the Retype message. -/
 structure UtUw (uw : U64 → U64) : Prop where
@@ -44,9 +54,9 @@ theorem utUw_ex : ∃ uw, UtUw uw :=
     ⟨fun _ h => if_pos h, fun _ h => by rw [if_neg (by omega), if_pos h],
       fun _ h => by rw [if_neg (by omega), if_neg (by omega)]⟩⟩
 
-variable {r now mt sl : U64} {uw : U64 → U64}
+variable {mn mu r now mt sl : U64} {uw : U64 → U64}
 
-local notation "SU" => witSu r now mt sl uw
+local notation "SU" => witSuN mn mu r now mt sl uw
 local notation "RT" => (bwv RTb)
 local notation "SLU" => (bwv (RRb + 32 * 53))
 
@@ -54,7 +64,7 @@ local notation "SLU" => (bwv (RRb + 32 * 53))
 theorem wit_msgInfoU : msg.msg_info bst SU RT =
     ok { label := 1#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 6#u64 } := by
   have e : layout.reg.MSG_INFO = 1#u64 := by simp [layout.reg.MSG_INFO, layout.reg.X1]
-  have v : witRtW WitMsg.retype (256 + 8 * (1#u64 : U64).val) = 4230#u64 := by simp [witRtW, WitMsg.retype]
+  have v : witRtW (WitMsg.retypeN mn mu) (256 + 8 * (1#u64 : U64).val) = 4230#u64 := by simp [witRtW, WitMsg.retypeN]
   have s12 : (4230#u64 : U64) >>> 12#i32 = ok 1#u64 := by rfl
   have s9 : (4230#u64 : U64) >>> 9#i32 = ok 8#u64 := by rfl
   have s7 : (4230#u64 : U64) >>> 7#i32 = ok 33#u64 := by rfl
@@ -64,7 +74,7 @@ theorem wit_msgInfoU : msg.msg_info bst SU RT =
   have le : ¬ (6#u64 : U64) > fl4_abi.consts.MSG_MAX_LENGTH := by
     simp [fl4_abi.consts.MSG_MAX_LENGTH]
   unfold msg.msg_info
-  rw [e, regW2 (c0 := WitMsg.retype) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) 1#u64 (by simp),
+  rw [e, regW2 (c0 := WitMsg.retypeN mn mu) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) 1#u64 (by simp),
     bind_ok, v]
   unfold msginfo.MessageInfo.from_word_clamped msginfo.MessageInfo.from_word
   rw [s12, bind_ok, s9, bind_ok]
@@ -76,25 +86,25 @@ theorem wit_msgInfoU : msg.msg_info bst SU RT =
 /-- The extra cap: root CNode slot 2. -/
 theorem wit_extraCapsU (U : UtUw uw) : ipc.lookup_extra_caps bst SU RT (bwv IPb)
     { label := 1#u64, caps_unwrapped := 0#u64, extra_caps := 1#u64, length := 6#u64 } = ok (.Ok witExtra) :=
-  wit_extraCapsG (c0 := WitMsg.retype) U.cap0
+  wit_extraCapsG (c0 := WitMsg.retypeN mn mu) U.cap0
 
 /-- **The CSpace walk of cptr `53`** is root CNode slot 53. -/
 theorem wit_slotU : cspace.lookup_slot bst SU RT 53#u64 = ok (.Ok { slot := SLU, bits_left := 0#u64 }) :=
-  wit_lookupSlot (c0 := WitMsg.retype) (cptr := 53#u64) (by simp) (slot := SLU)
+  wit_lookupSlot (c0 := WitMsg.retypeN mn mu) (cptr := 53#u64) (by simp) (slot := SLU)
     (by rw [bwv_val (by omega)]; simp)
 
 /-- **The invoked cap**: the RAM Untyped, free index `0`. -/
 theorem wit_capU : capA bst SU SLU = .Untyped (bwv UTb) 20#u64 0#u64 false := by
-  rw [capS2_rs (c0 := WitMsg.retype) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (i := 53) (by norm_num)
+  rw [capS2_rs (c0 := WitMsg.retypeN mn mu) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) (i := 53) (by norm_num)
     (by rw [bwv_val (by omega)])]
   rfl
 
 theorem wit_capWordU : bL.mem SU (regWA RT layout.reg.CAP) = 53#u64 := by
   have e : layout.reg.CAP = 0#u64 := by simp [layout.reg.CAP, layout.reg.X0]
-  have h := regW2 (c0 := WitMsg.retype) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) 0#u64 (by simp)
+  have h := regW2 (c0 := WitMsg.retypeN mn mu) (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) 0#u64 (by simp)
   rw [tcb_reg_eqA] at h
   rw [e]
-  exact (ok_inj_ff h).trans (by simp [witRtW, WitMsg.retype])
+  exact (ok_inj_ff h).trans (by simp [witRtW, WitMsg.retypeN])
 
 /-- The message info the Untyped witness reads. -/
 def witInfoU : msginfo.MessageInfo :=
@@ -110,7 +120,7 @@ theorem wit_prefixU (U : UtUw uw) {info : msginfo.MessageInfo} {buf : U64} {r1 :
     info = witInfoU ∧ buf = bwv IPb ∧ r1 = { slot := SLU, bits_left := 0#u64 } ∧ e = witExtra := by
   rw [curW2] at h1 h2 h3 h4
   rw [wit_msgInfoU] at h1
-  rw [wit_ipcBuffer (c0 := WitMsg.retype)] at h2
+  rw [wit_ipcBuffer (c0 := WitMsg.retypeN mn mu)] at h2
   rw [wit_capWordU, wit_slotU] at h3
   have e1 := ok_inj_ff h1
   have e2 := ok_inj_ff h2

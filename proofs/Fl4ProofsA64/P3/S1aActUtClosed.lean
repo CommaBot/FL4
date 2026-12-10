@@ -50,7 +50,7 @@ theorem ut_decodeRel (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 
       cs (natToCref 13 1000) = some (defaultCap .endpointObject (specPtr (bwv UTb)) 0 false) ∧
       (∀ i < 8192, i ≠ 53 → i ≠ 1000 → cs (natToCref 13 i) = rootCsA 1 (natToCref 13 i)) := by
   -- the decode succeeds and refines the spec's invocation
-  have J0 := wit_JU (mt := mt) (uw := uw) O hsl hr a
+  have J0 := wit_JU (mn := 2#u64) (mu := 0#u64) (mt := mt) (uw := uw) O hsl hr a
   have einfo : msg.msg_info bst (witSu r wNow mt sl uw) (bL.curW (witSu r wNow mt sl uw)) = ok witInfoU := by
     rw [curW2]; exact wit_msgInfoU
   have ebuf : msg.lookup_ipc_buffer bst (witSu r wNow mt sl uw) false (bL.curW (witSu r wNow mt sl uw)) =
@@ -63,7 +63,7 @@ theorem ut_decodeRel (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 
       witInfoU = ok (.Ok witExtra) := by
     rw [curW2]; exact wit_extraCapsU U
   obtain ⟨mi, sl', c, excaps, buffer, argsU, Q⟩ := J0.siteA einfo ebuf elr eex
-  obtain ⟨Out, S⟩ := wit_utScopeU (Z := witZA) O OU U rfl rfl rfl rfl einfo ebuf elr eex Q a false false false
+  obtain ⟨Out, S⟩ := wit_utScopeU ut_decPin_ep (Z := witZA) O OU U rfl rfl rfl rfl einfo ebuf elr eex Q a false false false
   obtain ⟨s', a', σ', hdec, hOut, hcur, hrel⟩ := UtScopeA.soundOk Wit2.ar1_total Wit2.ar1_plat J0 wit_frameMasksU S
   have hrr : specPtr (bwv RRb) ≠ specPtr (bwv RTb) := fun h => by
     have := congrArg UScalar.val (specPtr_inj h)
@@ -135,7 +135,7 @@ theorem ut_retype_closed (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : 
     (rt.capKeep rtMem (by rw [root0]; simp) notSrc).2.trans root0
   obtain ⟨badge, x, y, z, w, cap⟩ := ut_capOfRel hrel hcur' root' hk' hs
   have fresh : H1' = HK := rt.heap1_fresh rfl rfl
-  have X := ut_ktOut (r := r) (mt := mt) (sl := sl) (uw := uw)
+  have X := ut_ktOut (mn := 2#u64) (mu := 0#u64) (r := r) (mt := mt) (sl := sl) (uw := uw)
   have vRR' : (bwv RRb).val = RRb := vRR
   have rootObj : H1' (bwv RRb) = some (.other 18) := by
     rw [fresh]; exact X.hg _ _ (w1H_cn vRR')

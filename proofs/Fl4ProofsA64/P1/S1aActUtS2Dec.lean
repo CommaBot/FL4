@@ -5,7 +5,7 @@ import Fl4ProofsA64.P1.S1aActUtGrowRun
 /-!
 P1 (aarch64, Wave 32 slot 4, S2 instance 1): **the premises of `untyped.decode.growChain` at the Retype state** (`ut_growChain`).
 
-At `witSu r wNow mt sl uw` (the root task's `Untyped_Retype` of the RAM Untyped, cap register `53`) every hypothesis of `untyped.decode.growChain` is discharged:
+At `witSuN mn mu r wNow mt sl uw` (the root task's `Untyped_Retype` of the RAM Untyped, cap register `53`) every hypothesis of `untyped.decode.growChain` is discharged:
 the chain `D0` (`s2_s1aChainD`), `DecPre` / `SysPlace` (`ut_decPre`, `ut_sysPlace`), the source cap (`wit_capU`), `A64FrameMasks` (`wit_frameMasksU`),
 `PoolNamed` (the ASID table is `w1`'s: `w1_column`), `hal` (`Ub' ⊆ w1Ub`), `SlotPlaced` (`w1_slotPlaced`), `hresT` (`ut_hresT`), `hresV` (no VCPU), `hown` (`ut_hown`),
 and the kernel-table fact `KTab witArA ∅` (the model arch's TTBR1 entries are `0`).
@@ -29,11 +29,11 @@ noncomputable section
 local notation "wa" => core.num.U64.wrapping_add
 local notation "H1" => w1H KB IB 1
 
-variable {r mt sl : U64} {uw : U64 → U64}
+variable {mn mu r mt sl : U64} {uw : U64 → U64}
 
 /-- **Every slot of `w1OS` reads the same cap at the Retype state as at `w1`**: its two words lie off the current core's node. -/
 theorem ut_osKeep {y : U64} (hy : y ∈ w1OS KB IB 1) :
-    capA bst (witSu r wNow mt sl uw) y = capA bst (w1S KB IB 1 r wNow mt sl uw) y := by
+    capA bst (witSuN mn mu r wNow mt sl uw) y = capA bst (w1S KB IB 1 r wNow mt sl uw) y := by
   have hk := kbv
   have hi := ibv
   have loc : y.val + 40 ≤ KBn + 223488 ∨ (KBn + 223520 ≤ y.val ∧ y.val + 40 ≤ RTb + 256) := by
@@ -43,26 +43,26 @@ theorem ut_osKeep {y : U64} (hy : y ∈ w1OS KB IB 1) :
     · right; omega
     · left; omega
   have v8 : (wa y 8#u64).val = y.val + 8 := wadd_val (by simp; omega)
-  have e0 : bL.mem (witSu r wNow mt sl uw) y = bL.mem (w1S KB IB 1 r wNow mt sl uw) y :=
-    ks_keep (c0 := WitMsg.retype) (by omega)
-  have e8 : bL.mem (witSu r wNow mt sl uw) (wa y 8#u64) = bL.mem (w1S KB IB 1 r wNow mt sl uw) (wa y 8#u64) :=
-    ks_keep (c0 := WitMsg.retype) (by rw [v8]; omega)
+  have e0 : bL.mem (witSuN mn mu r wNow mt sl uw) y = bL.mem (w1S KB IB 1 r wNow mt sl uw) y :=
+    ks_keep (c0 := WitMsg.retypeN mn mu) (by omega)
+  have e8 : bL.mem (witSuN mn mu r wNow mt sl uw) (wa y 8#u64) = bL.mem (w1S KB IB 1 r wNow mt sl uw) (wa y 8#u64) :=
+    ks_keep (c0 := WitMsg.retypeN mn mu) (by rw [v8]; omega)
   unfold capA
   rw [e0, e8]
 
 /-- **`PoolNamed` at the Retype state**: the ASID table words and the slots' caps are `w1`'s. -/
-theorem ut_poolNamed : PoolNamed bst (w1OS KB IB 1) (witSu r wNow mt sl uw) := by
+theorem ut_poolNamed : PoolNamed bst (w1OS KB IB 1) (witSuN mn mu r wNow mt sl uw) := by
   obtain ⟨⟨-, -, hpn, -⟩, -⟩ := w1_column (kb := KB) (ib := IB) (nc := 1) (r := r) (now := wNow) (mt := mt) (sl := sl)
     (uw := uw) lay1 Set.univ
   intro i
   have hk := kbv
   have hA := AtOff.v i
   have v : (wa KB (AtOff i)).val = (KB : U64).val + (AtOff i).val := wadd_val (by omega)
-  have hb : bL.mem (witSu r wNow mt sl uw) (wa KB (AtOff i)) = bL.mem (w1S KB IB 1 r wNow mt sl uw) (wa KB (AtOff i)) :=
-    ks_keep (c0 := WitMsg.retype) (Or.inr (Or.inl ⟨by rw [v]; omega, by rw [v]; omega⟩))
-  have e : vspace.asid_table bst (witSu r wNow mt sl uw) i = vspace.asid_table bst (w1S KB IB 1 r wNow mt sl uw) i := by
+  have hb : bL.mem (witSuN mn mu r wNow mt sl uw) (wa KB (AtOff i)) = bL.mem (w1S KB IB 1 r wNow mt sl uw) (wa KB (AtOff i)) :=
+    ks_keep (c0 := WitMsg.retypeN mn mu) (Or.inr (Or.inl ⟨by rw [v]; omega, by rw [v]; omega⟩))
+  have e : vspace.asid_table bst (witSuN mn mu r wNow mt sl uw) i = vspace.asid_table bst (w1S KB IB 1 r wNow mt sl uw) i := by
     rw [vspace.asid_table.eq, vspace.asid_table.eq]
-    show ok (bL.mem (witSu r wNow mt sl uw) (wa KB (AtOff i))) = ok (bL.mem (w1S KB IB 1 r wNow mt sl uw) (wa KB (AtOff i)))
+    show ok (bL.mem (witSuN mn mu r wNow mt sl uw) (wa KB (AtOff i))) = ok (bL.mem (w1S KB IB 1 r wNow mt sl uw) (wa KB (AtOff i)))
     rw [hb]
   rw [e]
   refine WP.spec_mono (hpn i) fun pool hp hne => ?_
@@ -88,19 +88,19 @@ set_option maxHeartbeats 16000000 in
 /-- **The chain over the grown heap after an Endpoint / Notification retype, at the Retype state** (module docstring; conditional). -/
 theorem ut_growChain (Re bits KLv : U64 → Nat) (n : U64) (a : Wit2.WA) (lbl len buf : U64) :
     ∃ Ub', Ub' ⊆ w1Ub ∧
-      untyped.decode bst Wit2.witArA (witSu r wNow mt sl uw) a lbl len (bwv (RRb + 32 * 53))
+      untyped.decode bst Wit2.witArA (witSuN mn mu r wNow mt sl uw) a lbl len (bwv (RRb + 32 * 53))
         (.Untyped (bwv UTb) 20#u64 0#u64 false) buf witExtra ⦃ _ q _ =>
         ∃ (H' : Heap) (OS' : Set U64),
           (∃ (H1' : Heap) (OS1 : Set U64) (s1 : BS) (lo hi : Nat) (aligned nt us dest off win : U64),
-              S1aRtIn bst (H1) (bootCs 1) (w1OS KB IB 1) w1U (H1).scs (witSu r wNow mt sl uw)
+              S1aRtIn bst (H1) (bootCs 1) (w1OS KB IB 1) w1U (H1).scs (witSuN mn mu r wNow mt sl uw)
                 (IB : U64).val ((IB : U64).val + 1 * 8192) (bwv (RRb + 32 * 53)) (bwv UTb) 20#u64 0#u64 false witExtra
                 H1' H' OS1 s1 q lo hi aligned nt us dest off win ∧
               OS' = s1aRtSlots OS1 false nt us aligned win ∧
               ((nt.val = 2 ∨ nt.val = 3) → H1' = H1 →
                 ∃ (Hr' Ac' : Set U64), S1aChainD bst Wit2.witArA H' (bootCs 1) OS' ∅ w1Ub Ub' w1Pt Set.univ w1Tb Hr' ∅ ∅ w1Lv Re bits KLv n
                   (IB : U64).val ((IB : U64).val + 1 * 8192) Ac' S2Q (s2entK r mt sl uw Re bits) q)) ∨
-          (H' = H1 ∧ OS' = w1OS KB IB 1 ∧ q = witSu r wNow mt sl uw) ⦄ := by
-  obtain ⟨Ub', hUb, D0⟩ := s2_s1aChainD (c0 := WitMsg.retype) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)
+          (H' = H1 ∧ OS' = w1OS KB IB 1 ∧ q = witSuN mn mu r wNow mt sl uw) ⦄ := by
+  obtain ⟨Ub', hUb, D0⟩ := s2_s1aChainD (c0 := WitMsg.retypeN mn mu) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)
     ut_total ut_plat Re bits KLv n
   refine ⟨Ub', hUb, ?_⟩
   exact untyped.decode.growChain ut_total (ut_ktab KLv) (Ac0 := (H1).scs) D0 ut_decPre ut_sysPlace

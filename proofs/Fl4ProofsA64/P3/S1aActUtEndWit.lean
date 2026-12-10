@@ -42,7 +42,7 @@ theorem ut_rtEnd (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → 
   obtain ⟨q, a', -, -, -, -, -, -, run, absent, -, null1000, ⟨badge, x, y, z, w, cap⟩, -, -⟩ :=
     ut_retype_closed O OU U hsl hr Re bits n a
   obtain ⟨Pp, Ub', hUb, D0⟩ := ut_chainK (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
-  have X := ut_ktOut (r := r) (mt := mt) (sl := sl) (uw := uw)
+  have X := ut_ktOut (mn := 2#u64) (mu := 0#u64) (r := r) (mt := mt) (sl := sl) (uw := uw)
   have hsp : SlotPlaced HK (w1OS KB IB 1) := fun x hx => by
     obtain ⟨h1, q', k, hq, rest⟩ := w1_slotPlaced lay1 x hx
     exact ⟨h1, q', k, X.hg _ _ hq, rest⟩
