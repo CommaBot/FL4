@@ -64,16 +64,16 @@ theorem utNoChild_congrA {s s' : S} {x : U64}
 variable {AR : A → HwRootA → Prop} {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
   {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)} {stack : U64 → List U64} {κ : U64 → U64}
   {n : Nat} {nA : U64} {s : S} {a : A} {σ : State Unit} {m : McState} {Ud Acd Rq Nt : Set U64}
-  {ex : Aeneas.Std.Array obj.Slot 3#usize} {x p sb fi : U64}
+  {ex : Aeneas.Std.Array obj.Slot 3#usize} {x p sb fi : U64} {dev : Bool}
 
 set_option maxHeartbeats 1000000 in
 /-- **`UtRstReadyA` after the caller's restart** (module docstring). -/
 theorem utRstReady_restartA
     (sact : SActA σ)
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi false) ex)
+    (Dp : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ud Acd s (.Untyped p sb fi dev) ex)
     (P : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x)
-    (hcap : obj.Slot.cap st x s = ok (.Untyped p sb fi false))
+    (hcap : obj.Slot.cap st x s = ok (.Untyped p sb fi dev))
     (he : cdt.ensure_no_children st s x = ok (.Ok ()))
     (symL : SymL st H Z.Cs s)
     (hrun : Runnable (L.mem s (stA (L.curW s))))
@@ -88,8 +88,8 @@ theorem utRstReady_restartA
     ∃ y, σ.kheap σ.curThread = some (.tcb y) ∧
       sched.set_thread_state st s (L.curW s) sched.TS_RESTART = ok (L.wr s (stA (L.curW s)) sched.TS_RESTART) ∧
       setThreadState (Z := Unit) σ.curThread .restart σ = ({((), stUpdA σ σ.curThread y .restart)}, False) ∧
-      UtRstReadyA (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m U Ac Rq Nt (Array.repeat 3#usize 0#u64)
-        x p sb fi (L.wr s (stA (L.curW s)) sched.TS_RESTART) a (stUpdA σ σ.curThread y .restart) := by
+      UtRstReadyG (ar := ar) st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n nA m U Ac Rq Nt (Array.repeat 3#usize 0#u64)
+        x p sb fi dev (L.wr s (stA (L.curW s)) sched.TS_RESTART) a (stUpdA σ σ.curThread y .restart) := by
   obtain ⟨y, hk, hst, hsp, J2, Y2, hOS, -⟩ := JStage3A.of_restartCurA J P symL hrun Dp.nvm hcur hvs hvc
   refine ⟨y, hk, hst, hsp, ?_⟩
   set t := L.curW s with ht
@@ -159,7 +159,7 @@ theorem utRstReady_restartA
     rw [kc, kst]
     exact restart_runnable
   have Dp2 : DecPre st H.tcbs Z.Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s2
-      (.Untyped p sb fi false) (Array.repeat 3#usize 0#u64) :=
+      (.Untyped p sb fi dev) (Array.repeat 3#usize 0#u64) :=
     { bxi := J2.sys.ent.bxi
       csc := by rw [kcsc]; exact hcscA
       cap := ⟨⟨(fun _ _ _ _ _ _ h => by cases h), (fun _ _ _ _ h => by cases h), (fun _ _ h => by cases h)⟩,
@@ -209,7 +209,7 @@ theorem utRstReady_restartA
       src := hx
       slotw := P.slotw
       wu := by rw [kksb]; exact P.wu }
-  have cap2 : obj.Slot.cap st x s2 = ok (.Untyped p sb fi false) := by
+  have cap2 : obj.Slot.cap st x s2 = ok (.Untyped p sb fi dev) := by
     rw [capA_eq, OSKeep.capA hOS hx, ← capA_eq (st := st), hcap]
   have noch2 : cdt.ensure_no_children st s2 x = ok (.Ok ()) := by
     rw [utNoChild_congrA (s := s) ?_ (P.os.nz x hx)]

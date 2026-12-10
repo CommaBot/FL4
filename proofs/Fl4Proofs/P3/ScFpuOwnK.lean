@@ -307,7 +307,7 @@ theorem owF_firesP {σ σ1 : State Unit} (h : Fires σ σ1) : Vs.owF σ1 = Vs.ow
   | refl => rfl
   | tail _ hf ih =>
     obtain ⟨σa, ho, rfl⟩ := hf
-    rcases ho with rfl | ⟨n, b, he⟩
+    rcases ho with rfl | ⟨_, _, n, b, _, _, he⟩
     · exact ih
     · have := Vs.owk_sendSignal n b _ ((), σa) (by rw [he]; exact Set.mem_singleton _)
       exact this.trans ih
@@ -325,7 +325,7 @@ theorem fires_dom {σ σ1 : State Unit} (h : Fires σ σ1) :
     | refl => rfl
     | tail _ hf ih =>
       obtain ⟨σa, ho, rfl⟩ := hf
-      rcases ho with rfl | ⟨n, b, he⟩
+      rcases ho with rfl | ⟨_, _, n, b, _, _, he⟩
       · exact ih
       · have := (Vs.dk_sendSignal' n b).dom (σ := _) (x := ((), σa)) (by rw [he]; exact Set.mem_singleton _)
         first | exact this.1.trans ih | exact this.2.trans ih

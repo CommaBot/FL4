@@ -168,7 +168,7 @@ theorem ba_fl4Awaken : BAK (fl4Awaken (Z := Unit)) := by
   induction h with
   | refl => exact hσ
   | tail _ hstep ih =>
-    obtain ⟨σ1, h1 | ⟨n, bd, hs⟩, rfl⟩ := hstep
+    obtain ⟨σ1, h1 | ⟨_, _, n, bd, _, _, hs⟩, rfl⟩ := hstep
     · subst h1; exact bsa_kh ih rfl
     · have := ba_sendSignal n bd _ ih ((), σ1) (by rw [hs]; exact Set.mem_singleton _)
       exact bsa_kh this rfl

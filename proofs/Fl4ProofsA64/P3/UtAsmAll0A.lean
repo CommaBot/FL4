@@ -232,6 +232,7 @@ theorem utRt_asmAll0A
       ptCapIn := R5.ptCapIn
       symL := R5.symL
       fhOK := R5.fhOK
+      vfh := R5.vfh
       zwf := R5.zwf
       schedValid := utVc_schedValidA Hτ R5.schedValid
       utWin := R6.utWin

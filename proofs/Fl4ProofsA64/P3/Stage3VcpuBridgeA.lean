@@ -1186,6 +1186,7 @@ theorem JStage3A.of_vcpuNonLinkWrA {ar : machine.Arch A} {nA : U64}
       ptCapIn := fun y hy => by have := J.ptCapIn y hy; rwa [capAtA_eq, Eq.capE y (J.j5.2.1 y hy), ← capAtA_eq]
       symL := symL
       fhOK := fun t ht => by rw [Eq.capE _ (J.j5.2.1 _ (isSlot_fhA ((J.sr.thT t).2 ht)))]; exact J.fhOK t ht
+      vfh := J.vfh.keepW (th := Z.th) (fun t ht => (J.sr.thT t).2 ht) fun y hy => Eq.capE y (J.j5.2.1 y hy)
       zwf := fun y hy p zt n hc' => J.zwf y hy p zt n ((Eq.capE y (J.j5.2.1 y hy)).symm.trans hc')
       schedValid := hValid', utWin := J.utWin.keepA Eq.capE
       devWin := fun u hu =>
@@ -1243,6 +1244,7 @@ theorem JStage3TA.toJA_vcpuA
     (fun y hy => by have := J0.ptCapIn y hy; rwa [capAtA_eq, capE y (J0.j5.2.1 y hy), ← capAtA_eq])
     symL
     (fun t ht => by rw [capE _ (J0.j5.2.1 _ (isSlot_fhA ((J0.sr.thT t).2 ht)))]; exact J0.fhOK t ht)
+    (J0.vfh.keepW (th := Z.th) (fun t ht => (J0.sr.thT t).2 ht) (fun y hy => capE y (J0.j5.2.1 y hy)))
     (fun y hy p zt n hc => J0.zwf y hy p zt n ((capE y (J0.j5.2.1 y hy)).symm.trans hc))
     hSV' (J0.utWin.keepA capE) (J0.devWin.keepA capE)
     R6'.vcBack R6'.runBack R6'.snap R6'.vcOS R6'.userFr R6'.frTh R6'.bfSpec

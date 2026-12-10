@@ -512,6 +512,7 @@ theorem utDrop_genA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)]
         rw [e, show ptrA (.Endpoint ep b0 b1 b2 b3 b4) = ep from
           okinj ((ptrA_eq _).symm.trans (by unfold capability.Cap.ptr; rfl))] at g
         exact dropHA_someA.2 ⟨g, he⟩
+      vfh := fun t ht => J.vfh t ht.1
       zwf := fun y hy q zt k hc => by
         have kq : specPtr q ∉ D := by
           have g := C.nkey y (hsub y (utIsSlot_dropA hy)) (by rw [hc]; exact RngKeyA.zombie _ _ _)

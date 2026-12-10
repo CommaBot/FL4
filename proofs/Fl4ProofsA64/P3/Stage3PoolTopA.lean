@@ -352,6 +352,7 @@ theorem poolRecordA {Z Zn : XSetsA} {H0 : Heap} {OS0 U Ac Pp Tb : Set U64} {Lv :
       ptCapIn := RO.ptCapIn
       symL := RO.symL
       fhOK := RO.fhOK
+      vfh := RO.vfh
       zwf := RO.zwf
       schedValid := RO.schedValid
       utWin := RO.utWin

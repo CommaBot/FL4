@@ -5,12 +5,13 @@ P3 (aarch64, A64-P3 Lift 1b, batch a): **`DecErrSpecPA` for the VSpace / ASID / 
 to an `e'` the spec decode of the same cap and message returns. The record supplies `JEntA`, `RsSiteA`, `TreeA`, `hnul`, the
 slot facts and `ksbAligned`/`offAsE`/`tabS1`/`tabExt` as in `Stage3LiftFlushA`; everything the theorem asks beyond that is a
 premise of this one (the same names as `decInv_arch_jA`'s): [P] `K` (`ArchKeepsA`), [P] `hIpa` (`S2IpaE`), [J] `hvcR`,
-`hYAs`, `hPC`, `hFI`, `hcO`, `hD` (`DeadDrop4KA`), `hPtMap`, `hFrMap`, `hAsidAssign` (E0.5c: the subframe site's 2 MiB alignment / canonicality of a Large RAM frame
+`hYAs`, `hPC`, `hFI`, `hcO`, `hD` (`DeadDrop4KA`), `hPtMap`, `hAsidAssign` (E0.5c: the subframe site's 2 MiB alignment / canonicality of a Large RAM frame
 cap is derived here from `FrAt` + `HeapOK.align` and the cap decoder's `EncWf`, not a site premise).
 
 New module.
 -/
 import Fl4ProofsA64.P3.Stage3DecErrBaseA
+import Fl4ProofsA64.P3.Stage3VsArmFactsA
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3.ReplyErr
@@ -39,7 +40,7 @@ theorem DecErrSpecPA.archVs (K : ArchKeepsA ar AR)
     (hcO : ∀ y ∈ OS, obj.sext48 y = ok y)
     (hD : ∀ u frame fi, capA st s u = .Untyped frame 12#u64 fi false →
       cdt.ensure_no_children st s u = ok (core.result.Result.Ok ()) → DeadDrop4KA Z H frame fi)
-    (hPtMap : PtMapSiteA st Z H OS σ s) (hFrMap : FrMapSiteA st OS s)
+    (hPtMap : PtMapSiteA st Z H OS σ s)
     (hAsidAssign : ∀ (cap : capability.Cap) (lbl p base : U64), cap = .AsidPool p base → lbl = fl4_abi.label.ARMASIDPoolAssign →
       ∀ u ∈ OS, ∀ k root oldAsid oldVa, capA st s u = assignUnmappedA k root oldAsid oldVa →
         UnmRootAssignA k (L.mem s) σ root)
@@ -63,7 +64,8 @@ theorem DecErrSpecPA.archVs (K : ArchKeepsA ar AR)
     (fun y hy hn => J3.j5.2.2 y hy hn) hcO hD sl hab hslO (capA st s r1.slot) hP.1 hcap info.label (msgLenA info buf) buf
     blocking calling donate false e argsU hlen hargsU (Fl4SpecA64.toBl cptr.bv) excaps hok false buffer
     (fun ptr' mp' asid' va' hc _ hmp => hPtMap (cslotAddrA sl) hslO ptr' asid' va' (by subst hmp; rw [← hsl]; exact hc))
-    (fun fp sz rt dev mp e asid va hc _ => hFrMap (cslotAddrA sl) hslO fp sz rt dev mp e asid va (by rw [← hsl]; exact hc))
+    (fun fp sz rt dev mp e asid va hc _ => J.frPlA hslO (by rw [← hsl]; exact hc)
+      (J3.capWfA (hab.isSlot Je.j.1.place)))
     (fun fp sz rt dev mp e asid va hc _ hsz hdev => by
       subst hsz hdev
       have hc' : capA st s (cslotAddrA sl) = .Frame fp .Large rt false mp e asid va := by rw [← hsl]; exact hc

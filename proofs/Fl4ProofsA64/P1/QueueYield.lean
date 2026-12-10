@@ -607,33 +607,48 @@ theorem schedcontext.yield_switches.blkY (s : S) (sc ct : U64) (h : BlkOK st T C
 
 /-! ## `yield_to` -/
 
-/-- **The YieldTo gap holds** (`ScYieldGap`). -/
-theorem scYieldGap_holds (hA : P0.ArchTotal ar) (U : Set U64) : ScYieldGap st ar T Cs Ω H Sg Rp Scs Nt Z U := by
-  intro Ac s a sc call hx _ hsc _ hst hi0 hne _ hact hbd hba hnr
-  have h := hx.blk
+/-- **`yield_to` up to `resume`, with a free tail `K`** (`yield_from`, `is_null`, the conditional
+`complete_yield_to`, `resume`): the middle state `s2` is `BlkOK`; the scheduler words `SCHED_ACTION`, `CUR_THREAD`,
+`IDLE_THREAD` and the current thread's `SC`, `STATE`, `IN_QUEUES` words are as in `s`, so are the caller's SC's
+thread, and the footprint is `KO`. The tail `K` is any continuation proved from those facts (Rule-R split of
+`scYieldGap_holds`; no premises). -/
+theorem schedcontext.yield_to.pre (hA : P0.ArchTotal ar) (s : S) (a : A) (sc : U64)
+    (h : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hsc : sc ∈ Scs) (hi0 : L.mem s (scTcbA sc) ≠ 0#u64)
+    (hne : L.mem s (scTcbA sc) ≠ L.curW s) (hact : L.actionW s = 0#u64 ∨ L.actionW s = 1#u64)
+    (K : S → A → Result (S × A)) (P : S × A → Prop)
+    (hK : ∀ (s2 : S) (a2 : A), BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s2 →
+      L.actionW s2 = L.actionW s → L.curW s2 = L.curW s → L.idleW s2 = L.idleW s →
+      L.mem s2 (scA (L.curW s)) = L.mem s (scA (L.curW s)) → L.mem s2 (stA (L.curW s)) = L.mem s (stA (L.curW s)) →
+      L.mem s2 (inqA (L.curW s)) = L.mem s (inqA (L.curW s)) →
+      L.mem s2 (scTcbA sc) = L.mem s (scTcbA sc) → WritesIn st s s2 (KO st T Cs Ω H Sg Scs Z s) →
+      K s2 a2 ⦃ r => P r ⦄) :
+    (do
+      let i ← obj.Sc.yield_from st sc s
+      let b ← obj.Tcb.is_null i
+      let (s1, a1) ← if b then ok (s, a) else schedcontext.complete_yield_to st ar s a i
+      let (s2, a2) ← schedcontext.resume st ar s1 a1 sc
+      K s2 a2) ⦃ r => P r ⦄ := by
   obtain ⟨⟨Q0, R0, h00⟩, -, -, -, -⟩ := id h
   have hT := h00.tcbs
   have hct : L.curW s ∈ T := h00.curT
-  set ct := L.curW s with hctdef
-  unfold schedcontext.yield_to
   step with obj.Sc.yield_from.val as ⟨yf, eyf⟩
   step with obj.Tcb.is_null.spec as ⟨b, eb⟩
   refine WP.spec_bind (Pₘ := fun r : S × A => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac r.1 ∧
-      L.actionW r.1 = L.actionW s ∧ L.curW r.1 = L.curW s ∧
+      L.actionW r.1 = L.actionW s ∧ L.curW r.1 = L.curW s ∧ L.idleW r.1 = L.idleW s ∧
       (∀ y ∈ T, L.mem r.1 (scA y) = L.mem s (scA y) ∧ L.mem r.1 (stA y) = L.mem s (stA y) ∧
         L.mem r.1 (inqA y) = L.mem s (inqA y)) ∧ L.mem r.1 (scTcbA sc) = L.mem s (scTcbA sc) ∧
       WritesIn st s r.1 (KO st T Cs Ω H Sg Scs Z s)) ?_ ?_
   · split
-    · exact (WP.spec_ok _).2 ⟨h, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩, rfl, WritesIn.refl _ _⟩
+    · exact (WP.spec_ok _).2 ⟨h, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl, rfl⟩, rfl, WritesIn.refl _ _⟩
     · have hy : yf ≠ 0#u64 → yf ∈ T := fun hy0 => by
         rw [eyf]; exact h.2.2.1.2.2.yt.2.2 sc hsc (by rw [← eyf]; exact hy0)
       refine WP.spec_mono (WP.spec_and (schedcontext.complete_yield_to.blkS hA s a yf sc h hy hsc)
         (schedcontext.complete_yield_to.yw hA s a yf h hy)) ?_
       rintro ⟨s1, a1⟩ ⟨⟨h1, -, n1, k1⟩, w1⟩
       have kk := yw_keep h00 w1
-      exact ⟨h1, n1.1, n1.2.2, fun y hy => ⟨(kk y hy).1, (kk y hy).2.2.1, (kk y hy).2.2.2⟩, k1.1,
+      exact ⟨h1, n1.1, n1.2.2, n1.2.1, fun y hy => ⟨(kk y hy).1, (kk y hy).2.2.1, (kk y hy).2.2.2⟩, k1.1,
         WritesIn.mono w1 fun _ hb => YW.ko hT hb⟩
-  rintro ⟨s1, a1⟩ ⟨h1, ea1, ec1, k1, t1, W1⟩
+  rintro ⟨s1, a1⟩ ⟨h1, ea1, ec1, ei1, k1, t1, W1⟩
   try simp only [WP.uncurry'_pair]
   obtain ⟨⟨Q1, R1, h01⟩, hB1, hX1, hS1, hSg1⟩ := h1
   have hO1 := hX1.1
@@ -648,28 +663,39 @@ theorem scYieldGap_holds (hA : P0.ArchTotal ar) (U : Set U64) : ScYieldGap st ar
     (schedcontext.resume.kw (Sg := Sg) (Scs := Scs) (Z := Z) (Es := ∅) hA s1 a1 sc Q1 R1 h01 hsc')) ?_
   rintro ⟨s2, a2⟩ ⟨⟨Q2, R2, h02, hB2, hX2, hSg2, fr2, ea2, ec2, iq2⟩, F2⟩
   try simp only [WP.uncurry'_pair]
-  have h2 : BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s2 := ⟨⟨Q2, R2, h02⟩, hB2, hX2, hS1.fr fr2, hSg2⟩
+  have hnei : L.curW s ≠ L.mem s1 (scTcbA sc) := fun e => hne (by rw [← t1, ← e])
+  exact hK s2 a2 ⟨⟨Q2, R2, h02⟩, hB2, hX2, hS1.fr fr2, hSg2⟩ (ea2.trans ea1) (ec2.trans ec1)
+    (fr2.idle.trans ei1) ((fr2.sc _ hct).trans (k1 _ hct).1) ((fr2.st _ hct).trans (k1 _ hct).2.1)
+    ((iq2 _ hct hnei).trans (k1 _ hct).2.2) ((fr2.sig _ (hO1.fixW sc hsc).1).trans t1)
+    (KO.trans W1 (Foot.ko F2 (Set.empty_subset _)))
+
+/-- **The YieldTo gap holds** (`ScYieldGap`). -/
+theorem scYieldGap_holds (hA : P0.ArchTotal ar) (U : Set U64) : ScYieldGap st ar T Cs Ω H Sg Rp Scs Nt Z U := by
+  intro Ac s a sc call hx _ hsc _ hst hi0 hne _ hact hbd hba hnr
+  have h := hx.blk
+  obtain ⟨⟨Q0, R0, h00⟩, -, -, -, -⟩ := id h
+  have hT := h00.tcbs
+  have hct : L.curW s ∈ T := h00.curT
+  set ct := L.curW s with hctdef
+  unfold schedcontext.yield_to
+  refine schedcontext.yield_to.pre hA s a sc h hsc hi0 hne hact _ _ ?_
+  intro s2 a2 h2 ea2 ec2 ei2 sc2 st2 iq2 t2 W2
   step with sched.cur_thread.spec as ⟨ct', ect'⟩
-  have hc' : ct' = ct := by
-    have : L.curW s2 = L.curW s := ec2.trans ec1
-    rw [ect']; exact this
+  have hc' : ct' = ct := by rw [ect']; exact ec2
   subst hc'
-  have t2 : L.mem s2 (scTcbA sc) = L.mem s (scTcbA sc) := (fr2.sig _ (hO1.fixW sc hsc).1).trans t1
-  have hnei : ct ≠ L.mem s1 (scTcbA sc) := fun e => hne (by rw [← t1, ← e])
   refine WP.spec_bind (schedcontext.yield_switches.blkY s2 sc ct h2 hsc hct (by rw [t2]; exact hi0)
     (by rw [t2]; exact hne)
-    (by rw [fr2.st ct hct, (k1 ct hct).2.1, hst]; exact runnable_restart)
-    (by rw [fr2.sc ct hct, (k1 ct hct).1]; exact hbd)
-    (by rw [fr2.sc ct hct, (k1 ct hct).1]; exact hba)
-    (by rw [iq2 ct hct hnei, (k1 ct hct).2.2]; exact hnr)) ?_
+    (by rw [st2, hst]; exact runnable_restart)
+    (by rw [sc2]; exact hbd)
+    (by rw [sc2]; exact hba)
+    (by rw [iq2]; exact hnr)) ?_
   rintro ⟨b1, s3⟩ ⟨h3, hk3, F3⟩
   simp only at h3 hk3 F3
-  have W3 : WritesIn st s s3 (KO st T Cs Ω H Sg Scs Z s) :=
-    KO.trans (KO.trans W1 (Foot.ko F2 (Set.empty_subset _))) F3
+  have W3 : WritesIn st s s3 (KO st T Cs Ω H Sg Scs Z s) := KO.trans W2 F3
   cases b1
   · try simp only [Bool.false_eq_true, ↓reduceIte]
     have st3 : L.mem s3 (stA ct) = sched.TS_RESTART := by
-      rw [hk3 rfl, fr2.st ct hct, (k1 ct hct).2.1, hst]
+      rw [hk3 rfl, st2, hst]
     refine WP.spec_bind (WP.spec_and (schedcontext.set_consumed.blk hA s3 a2 sc ct call h3 hsc hct)
       (schedcontext.set_consumed.yw hA s3 a2 sc ct call h3 hsc hct)) fun s4 ⟨⟨h4, f4, _⟩, w4⟩ => ?_
     have st4 : L.mem s4 (stA ct) = sched.TS_RESTART := by

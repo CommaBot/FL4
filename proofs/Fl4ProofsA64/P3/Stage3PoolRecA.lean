@@ -142,6 +142,34 @@ theorem poolRec_fhOK : ∀ t ∈ Zn.T, NullOrEp (PoolH Hd frame 12) (capA st s5 
   rw [P.capK _ yO (poolRec_fhNe C J P tth C.holdP C.absP) (poolRec_fhNe C J P tth C.holdD C.absD)]
   exact was.imp id fun ⟨ep, b0, b1, b2, b3, b4, e, he⟩ => ⟨ep, b0, b1, b2, b3, b4, e, poolRec_grow C J P _ _ he⟩
 
+/-- The parent and destination slots are no TCB's timeout-handler slot. -/
+theorem poolRec_tmoNe {t : U64} (tth : Zd.th t = some .tcb) {d : CslotPtr}
+    (hd : ∃ q, d.1 = specPtr q ∧ Zd.th q = some (.cnode d.2.length)) (ad : AbsSlotA Zd.th d) :
+    slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER ≠ cslotAddrA d := by
+  obtain ⟨q, eq, hq⟩ := hd
+  intro e
+  have a1 : AbsSlotA Zd.th (specPtr t, Fl4SpecA64.tcbCnodeIndex 4) :=
+    ⟨t, rfl, Or.inr ⟨tth, 4, by unfold tcbSlotsA; omega, rfl⟩⟩
+  have ea : cslotAddrA (specPtr t, Fl4SpecA64.tcbCnodeIndex 4) = cslotAddrA d := by
+    rw [← e, slotIdx_tmoA]
+    unfold cslotAddrA
+    rw [ofBl_tcbIdx 4 (by omega)]
+  have := cslotAddrA_inj J.j.1.place a1 ad ea
+  rw [← this] at eq
+  have e2 := specPtr_inj eq
+  rw [← e2, tth] at hq
+  cases hq
+
+theorem poolRec_vfh : VfhA st Zn.T s5 := by
+  intro t ht
+  rw [C.eT] at ht
+  have tth : Zd.th t = some .tcb := (J.sr.thT t).2 ht
+  refine ⟨?_, ?_⟩
+  · rw [P.capK _ (P.sub _ (isSlot_fhA tth)) (poolRec_fhNe C J P tth C.holdP C.absP) (poolRec_fhNe C J P tth C.holdD C.absD)]
+    exact (J.vfh t ht).1
+  · rw [P.capK _ (P.sub _ (isSlot_tmoA tth)) (poolRec_tmoNe C J P tth C.holdP C.absP) (poolRec_tmoNe C J P tth C.holdD C.absD)]
+    exact (J.vfh t ht).2
+
 theorem poolRec_zwf : DelInvA st Zn.th s5 := by
   intro y hy p zt k h
   rw [C.eth] at hy ⊢
@@ -318,6 +346,7 @@ theorem poolRt_recA (symL : SymL st (PoolH Hd frame 12) Zn.Cs s5) :
     ptCapIn := poolRec_ptCapIn C J P
     symL := symL
     fhOK := poolRec_fhOK C J P
+    vfh := poolRec_vfh C J P
     zwf := poolRec_zwf C J P
     schedValid := poolRec_schedValid C J P
     utWin := poolRec_utWin C J P

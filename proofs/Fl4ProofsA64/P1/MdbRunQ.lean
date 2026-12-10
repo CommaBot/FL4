@@ -15,6 +15,8 @@ P1 (aarch64, gen 154): **VCPU Run (`decode_run`) to `ArmQIAt ∧ TabKeepOrZero`*
 * **`sched.set_thread_state.vm_cur0I`** (QueueDecVcpuRunB's `vm_cur0` with the idle word and the `RUN_VCPU` word kept)
   and **`vcpu.check.rq`** (QueueDecVcpuRunB's `check.ub` with the `RQ` carry; the run VCPU and run frame from the
   explicit facts: `RUN_VCPU ct = vc ∈ Vc`, `runBuf_of`).
+* (Wave 31) **`runTailProg`** / **`vcpu.decode_run.pcr`**: the walk up to the `RUN_VCPU` write with the tail as a hook
+  (`hTail`) and the error leaves' post as `hErr`; `runS` is its corollary (same statement).
 * **`vcpu.decode_run.runQ`**: the checks (state kept), the stall, `OWNER_CPU`, MdbRunW's
   `write_state_from_frame.vcjw`, `RUN_CALLER` / `RUN_OFFSET` / `RUN_OUT_MASK`, `RUN_VCPU(ct) := vc`,
   `set_thread_state ct TS_RUNNING_VM`, `vcpu.check.rq`; closed by MdbRunF's `DMU.ofTc` (`ct` runnable at the decode,
@@ -287,7 +289,7 @@ theorem vcpu.check.rq (hA : P0.ArchTotal ar) {s x : S} {ct vc : U64} (h : C0 s x
       refine WP.spec_bind (obj.Ntfn.set_state.val x n _) fun s1 e1 => ?_
       subst e1
       obtain ⟨h2, hB2, hX2, hS2, hSg2, f2, -, -, -, -⟩ :=
-        ntfn_idle_all hq hB hX hS hSg hnH (by rw [hact, ntfn_active_val])
+        ntfn_idle_all hq hB hX hS hSg hnH (by rw [hact, ntfn_active_val]; decide)
       have hout : OutsideObjs st H.tcbs Cs x (epTSA n) := by
         refine ⟨a2, fun t ht => ?_, fun c hc => ?_⟩
         · have := hE.disj t ht; rw [hTS]; omega
@@ -320,13 +322,22 @@ theorem vcpu.check.rq (hA : P0.ArchTotal ar) {s x : S} {ct vc : U64} (h : C0 s x
 
 /-! ## `decode_run` -/
 
+/-- **`decode_run`'s tail** from the state before the `RUN_VCPU` write: `RUN_VCPU(ct) := vc`, the guest's Stage-2 root,
+`set_thread_state ct TS_RUNNING_VM`, `vcpu.check`. -/
+def runTailProg (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine.Arch A) (x : S) (a : A)
+    (vc ct vt : U64) : Result (core.result.Result Unit error.Exc × S × A) := do
+  let (s9, a4) ← vspace.set_stage2_root st ar (L.wr x (core.num.U64.wrapping_add ct 3672#u64) vc) a vt
+  let s10 ← sched.set_thread_state st s9 ct sched.TS_RUNNING_VM
+  let (s11, a5) ← vcpu.check st ar s10 a4 ct
+  ok (core.result.Result.Ok (), s11, a5)
+
 set_option hygiene false in
 /-- An error leaf with the state unchanged. -/
 local macro "errQ" : tactic => `(tactic| first
-  | exact (WP.spec_ok _).2 E0
+  | exact (WP.spec_ok _).2 (hErr _)
   | (simp only [bind_ok, bind_tc_ok, lift, error.illegal, error.truncated, error.range, error.invalid_arg,
       error.invalid_cap]
-     first | exact E0 | exact (WP.spec_ok _).2 E0))
+     first | exact hErr _ | exact (WP.spec_ok _).2 (hErr _)))
 
 set_option hygiene false in
 /-- A total step whose value is not needed. -/
@@ -340,14 +351,15 @@ local macro "runQ" : tactic => `(tactic| (
   refine WP.spec_bind (Pₘ := fun r : S × A =>
       UbF st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s r.1 ∧
       WritesIn st s r.1 (RnV st H.tcbs Cs Vc U0 (L.curW s) (L.ksb s)) ∧
-      ∀ b ∈ H.omega, L.mem r.1 b = L.mem s b) ?_ ?_
+      (∀ b ∈ H.omega, L.mem r.1 b = L.mem s b) ∧
+      (r.1 = s ∨ smp.remote_tcb_stall st ar s a (L.mem s (wa vc vcpu.TCB)) = ok (r.1, r.2))) ?_ ?_
   · split
-    · refine WP.spec_mono (WP.spec_and (smp.remote_tcb_stall.ub hA c0 a _)
-        (smp.remote_tcb_stall.rnv (Vc := Vc) (U := U0) (ct := L.curW s) hA c0 a _)) ?_
-      rintro ⟨s2', a1'⟩ ⟨⟨F, -, -⟩, w, k⟩
-      exact ⟨F, w, k⟩
-    · exact (WP.spec_ok _).2 ⟨UbF.refl c0, WritesIn.refl _ _, fun _ _ => rfl⟩
-  rintro ⟨s2, a1⟩ ⟨F2, w2, k2⟩
+    · refine WP.spec_mono (spec_eqv (WP.spec_and (smp.remote_tcb_stall.ub hA c0 a _)
+        (smp.remote_tcb_stall.rnv (Vc := Vc) (U := U0) (ct := L.curW s) hA c0 a _))) ?_
+      rintro ⟨s2', a1'⟩ ⟨e, ⟨F, -, -⟩, w, k⟩
+      exact ⟨F, w, k, Or.inr e⟩
+    · exact (WP.spec_ok _).2 ⟨UbF.refl c0, WritesIn.refl _ _, fun _ _ => rfl, Or.inl rfl⟩
+  rintro ⟨s2, a1⟩ ⟨F2, w2, k2, hst⟩
   try simp only [uncurry_apply_pair, WP.uncurry'_pair]
   have d2 := stp c0 (RQ.refl s) w2 F2.idle
   have tc2 : L.mem s2 (wa vc vcpu.TCB) = 0#u64 ∨ L.mem s2 (wa vc vcpu.TCB) ∈ H.tcbs := by
@@ -364,8 +376,12 @@ local macro "runQ" : tactic => `(tactic| (
   have J3 := VcJ.wr (v := core.num.U64.wrapping_add cc 1#u64) (And.intro F2.cur tc2) hw (o := vcpu.OWNER_CPU)
     (by simp [vcpu.OWNER_CPU]) (by simp [vcpu.OWNER_CPU]) (by simp [vcpu.OWNER_CPU])
   have d3 := stp F2.cur d2 (rnv_wr_vc hvc (by simp [vcpu.OWNER_CPU]) (by simp [vcpu.OWNER_CPU]) hx8.1) F3.idle
+  have f3 : WritesIn st s2 (L.wr s2 (wa vc vcpu.OWNER_CPU) (core.num.U64.wrapping_add cc 1#u64)) (WsfW H.tcbs vc) :=
+    (writesIn_wr hx8.1).mono fun _ e => Or.inl ⟨vcpu.OWNER_CPU, by simp [vcpu.OWNER_CPU], by simp [vcpu.OWNER_CPU],
+      by simp [vcpu.OWNER_CPU], e⟩
   refine WP.spec_bind (vcpu.write_state_from_frame.vcjw hA D.user hw _ _ _ _ J3) fun s4 hJ4 => ?_
   obtain ⟨J4, w4⟩ := hJ4
+  have f4 : WritesIn st s2 s4 (WsfW H.tcbs vc) := (f3.trans w4).mono fun _ h => h.elim id id
   have i4 : L.idleW s4 = L.idleW (L.wr s2 (wa vc vcpu.OWNER_CPU) (core.num.U64.wrapping_add cc 1#u64)) := by
     obtain ⟨_, _, _, q3⟩ := Cur0.q F3.cur
     refine (ani_of_wi w4 (q3.nodes _ q3.cur) q3.cur q3.tcbs fun b hb => ?_).1.2.1
@@ -384,21 +400,121 @@ local macro "runQ" : tactic => `(tactic| (
   obtain ⟨F7, -, -⟩ := UbF.omega (v := outm) F6.cur hx40.1 hx40.2.1 hx40.2.2
   have d7 := stp F6.cur d6 (rnv_wr_vc hvc (by simp [vcpu.RUN_OUT_MASK]) (by simp [vcpu.RUN_OUT_MASK]) hx40.1)
     F7.idle
-  obtain ⟨c8, i8, e8, -⟩ := Cur0.vfC (K := 3672#u64) (v := vc) F7.cur hct (Or.inr (by simp))
-  have d8 := stp F7.cur d7 (rnv_wr_rv hT hct) i8
-  refine WP.spec_bind (set_stage2_root_same hA _ a2 _) ?_
-  rintro ⟨s9, a3⟩ e9
-  try simp only [uncurry_apply_pair, WP.uncurry'_pair] at e9 ⊢
-  subst e9
-  obtain ⟨_, _, _, q8⟩ := Cur0.q c8
-  refine WP.spec_bind (WP.spec_and (sched.set_thread_state.vm_cur0I c8 (Cur0.curEq c8))
-    (sts_fine _ (L.curW s) sched.TS_RUNNING_VM (q8.nodes _ q8.cur) (hT _ hct))) fun s10 hs10 => ?_
-  obtain ⟨⟨c10, i10, k10⟩, w10⟩ := hs10
-  have d10 := stp c8 d8 (rnv_sts q8.cur rfl w10) i10
-  refine WP.spec_bind (vcpu.check.rq hA c10 d10 hct (by rw [k10 _ hct]; exact e8) hvc hW' hUs hBuf a3) ?_
-  rintro ⟨s11, a4⟩ hs11
-  obtain ⟨c11, d11⟩ := hs11
-  exact (WP.spec_ok _).2 (fin c11 d11)))
+  have f7 := ((f4.trans (writesIn_wr (v := L.curW s) hx24.1)).trans
+    ((writesIn_wr (v := off) hx32.1).trans (writesIn_wr (v := outm) hx40.1))).mono (B := WsfW H.tcbs vc) fun _ h => by
+      rcases h with (h | e) | e | e
+      · exact h
+      · exact Or.inl ⟨vcpu.RUN_CALLER, by simp [vcpu.RUN_CALLER], by simp [vcpu.RUN_CALLER],
+          by simp [vcpu.RUN_CALLER], e⟩
+      · exact Or.inl ⟨vcpu.RUN_OFFSET, by simp [vcpu.RUN_OFFSET], by simp [vcpu.RUN_OFFSET],
+          by simp [vcpu.RUN_OFFSET], e⟩
+      · exact Or.inl ⟨vcpu.RUN_OUT_MASK, by simp [vcpu.RUN_OUT_MASK], by simp [vcpu.RUN_OUT_MASK],
+          by simp [vcpu.RUN_OUT_MASK], e⟩
+  have hrc : L.mem (L.wr (L.wr (L.wr s4 (wa vc vcpu.RUN_CALLER) (L.curW s)) (wa vc vcpu.RUN_OFFSET) off)
+      (wa vc vcpu.RUN_OUT_MASK) outm) (wa vc vcpu.RUN_CALLER) = L.curW s := by
+    have hfit := I.del.vc.fit vc hvc
+    have ev : ∀ o : U64, o.val < 4096 → (wa vc o).val = vc.val + o.val := fun o ho => by
+      simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+    have c24 : vcpu.RUN_CALLER.val = 24 := by simp [vcpu.RUN_CALLER]
+    have c32 : vcpu.RUN_OFFSET.val = 32 := by simp [vcpu.RUN_OFFSET]
+    have c40 : vcpu.RUN_OUT_MASK.val = 40 := by simp [vcpu.RUN_OUT_MASK]
+    have n1 : wa vc vcpu.RUN_OFFSET ≠ wa vc vcpu.RUN_CALLER := fun e => by
+      have h := congrArg UScalar.val e
+      rw [ev _ (by omega), ev _ (by omega)] at h
+      omega
+    have n2 : wa vc vcpu.RUN_OUT_MASK ≠ wa vc vcpu.RUN_CALLER := fun e => by
+      have h := congrArg UScalar.val e
+      rw [ev _ (by omega), ev _ (by omega)] at h
+      omega
+    rw [L.mem_wr _ _ _ _ hx40.1 hx24.1, if_neg n2, L.mem_wr _ _ _ _ hx32.1 hx24.1, if_neg n1, L.mem_wr_same hx24.1]
+  refine WP.spec_mono (hTail s2 _ a a1 a2 hst f7 hrc F7.cur d7) fun q h => ?_
+  obtain ⟨r, s', a'⟩ := q
+  exact h))
+
+set_option maxHeartbeats 4000000 in
+/-- **`decode_run` up to its tail** (`replyTailProg`'s shape): the error leaves keep the state (`hErr`); a run that passes the
+checks is the stall of the guest's TCB (or nothing), writes of `vc`'s and TCB registers' words (`WsfW`), then
+`runTailProg` (`hTail`, from the carry `Cur0` and `RQ`). -/
+theorem vcpu.decode_run.pcr (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot : U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Vcpu vc) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (hcap : obj.Slot.cap st slot s = ok (.Vcpu vc))
+    (a : A) (len : U64) (call : Bool) (buf : U64) {Φ : core.result.Result Unit error.Exc → S → Prop}
+    (hErr : ∀ e, Φ (.Err e) s)
+    (hTail : ∀ (x0 x : S) (a0 a1 a' : A),
+      (x0 = s ∨ smp.remote_tcb_stall st ar s a0 (L.mem s (wa vc vcpu.TCB)) = ok (x0, a1)) →
+      WritesIn st x0 x (WsfW H.tcbs vc) → L.mem x (wa vc vcpu.RUN_CALLER) = L.curW s → (C0 s x) →
+      RQ st H Cs Vc {b | b ∈ Ub ∧ FrBw H OS b ∧ FrCw st OS s b} (L.curW s) s x →
+      runTailProg st ar x a' vc (L.curW s) (L.mem s (wa vc vcpu.TCB)) ⦃ q => Φ q.1 q.2.1 ⦄) :
+    vcpu.decode_run st ar s a vc len call buf ⦃ r s' _ => Φ r s' ⦄ := by
+  have hS : P0.StoreTotal st := L.total
+  have hb0 : BK s := D.bxi.blk
+  have hT : TcbPlaced H.tcbs := hb0.1.choose_spec.choose_spec.tcbs
+  have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
+  have c0 : C0 s s := (Stalled.refl0 D).cur0 D
+  have hvc : vc ∈ Vc := I.vcc slot P.src vc (by rw [capA_eq] at hcap; exact okinj hcap)
+  have hW' : ∀ v ∈ Vc, VcWords H.omega H.frame v := fun v hv => (I.vty.obj v hv).1
+  have hw : VcWords H.omega H.frame vc := hW' vc hvc
+  have hT0 := (I.vty.obj vc hvc).2.1
+  have hWv : ∀ b, VcW Vc b → b ∈ H.omega ∧ b ∉ H.frame := fun b hb => (I.vty.w hb).2
+  let U0 : Set U64 := {b | b ∈ Ub ∧ FrBw H OS b ∧ FrCw st OS s b}
+  have hUs : ∀ b ∈ U0, UsrW st H.tcbs Cs H H.frame H.scs H.scBits s b := fun b hb => I.vty.usr b hb.1
+  have stp : ∀ {x x' : S}, (C0 s x) → RQ st H Cs Vc U0 (L.curW s) s x →
+      WritesIn st x x' (RnV st H.tcbs Cs Vc U0 (L.curW s) (L.ksb x)) → L.idleW x' = L.idleW x →
+      RQ st H Cs Vc U0 (L.curW s) s x' := fun {x x'} c d w hi => by
+    obtain ⟨Ac', hb⟩ := c.bxi
+    exact d.trans (RQ.ofV hb.blk hct (fun b hb' => (hUs b hb').ksb d.w.1) hWv w hi)
+  unfold vcpu.decode_run
+  rw [eq_of_spec_fd P0.Consts.layout.tcb.RUN_VCPU.spec]
+  refine spec_ite (fun _ => ?_) (fun _ => by errQ)
+  refine spec_ite (fun _ => by errQ) (fun _ => ?_)
+  step with sched.cur_thread.spec as ⟨ct, ect⟩
+  have e : ct = L.curW s := ect
+  subst e
+  refine WP.spec_bind (P0.msg.syscall_arg.p0 st s _ buf _ hS) fun off _ => ?_
+  refine WP.spec_bind (P0.msg.syscall_arg.p0 st s _ buf _ hS) fun inm _ => ?_
+  refine WP.spec_bind (P0.msg.syscall_arg.p0 st s _ buf _ hS) fun outm _ => ?_
+  tbQ
+  try simp only [lift, bind_ok]
+  refine spec_ite (fun _ => by errQ) (fun _ => ?_)
+  refine spec_ite (fun _ => by errQ) (fun _ => ?_)
+  rw [show obj.Tcb.slot (L.curW s) layout.tcb.SLOT_BUFFER = ok (sbWordA (L.curW s)) by
+    simp [obj.Tcb.slot, lift, sbWordA], bind_ok]
+  refine WP.spec_bind (P0.obj.Slot.cap.p0 st _ s hS) fun c _ => ?_
+  cases c
+  all_goals try errQ
+  rename_i ptr fsz rights dev x1 x2 x3 x4
+  try dsimp only
+  refine spec_ite (fun _ => by errQ) (fun _ => ?_)
+  refine spec_ite (fun _ => by errQ) (fun _ => ?_)
+  refine WP.spec_bind (P0.capability.FrameSize.bits.p0 fsz) fun bits _ => ?_
+  try simp only [lift, bind_ok]
+  refine WP.spec_bind (Pₘ := fun _ => True) (by p0_split) fun size1 _ => ?_
+  try simp only [lift, bind_ok]
+  refine spec_ite (fun _ => by errQ) (fun _ => ?_)
+  refine spec_ite (fun _ => by errQ) (fun hlt => ?_)
+  step as ⟨i8, _⟩
+  refine spec_ite (fun _ => by errQ) (fun _ => ?_)
+  try simp only [lift, bind_ok, L.read_eq]
+  refine spec_ite (fun _ => by errQ) (fun ht0 => ?_)
+  refine spec_ite (fun _ => by errQ) (fun _ => ?_)
+  -- #134: the current thread may not have a bound VCPU
+  tbQ
+  refine spec_ite (fun _ => by errQ) (fun _ => ?_)
+  refine spec_ite (fun _ => by errQ) (fun _ => ?_)
+  refine WP.spec_bind (P0.vcpu.num_lrs.p0 ar a hA) fun lrs hl => ?_
+  refine WP.spec_bind (hA.vcpu_gic_version a) fun i12 _ => ?_
+  tbQ
+  tbQ
+  try simp only [lift, bind_ok]
+  refine spec_ite (fun _ => ?_) (fun _ => by runQ)
+  refine WP.spec_bind (P0.vcpu.read_vgic_frame.p0 st s _ lrs _ hS) fun o _ => ?_
+  rcases o with _ | v
+  · try dsimp only
+    errQ
+  · rcases v with ⟨vh, va⟩
+    try dsimp only
+    runQ
 
 set_option maxHeartbeats 4000000 in
 /-- **`decode_run.runQ` exporting the slot fact** (A64-S1A gen 41). -/
@@ -451,57 +567,25 @@ theorem vcpu.decode_run.runS (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot : U
     obtain ⟨Ac', hb'⟩ := c.bxi
     have A' := ArmQIAt.ofRunW0 I B hks P.core0 hb0 f hS' hb'.blk
     exact ⟨A'.1, A'.2.1.toDel, A'.2.2, RunW.osk I hb0 f⟩
-  unfold vcpu.decode_run
-  rw [eq_of_spec_fd P0.Consts.layout.tcb.RUN_VCPU.spec]
-  refine spec_ite (fun _ => ?_) (fun _ => by errQ)
-  refine spec_ite (fun _ => by errQ) (fun _ => ?_)
-  step with sched.cur_thread.spec as ⟨ct, ect⟩
-  have e : ct = L.curW s := ect
-  subst e
-  refine WP.spec_bind (P0.msg.syscall_arg.p0 st s _ buf _ hS) fun off _ => ?_
-  refine WP.spec_bind (P0.msg.syscall_arg.p0 st s _ buf _ hS) fun inm _ => ?_
-  refine WP.spec_bind (P0.msg.syscall_arg.p0 st s _ buf _ hS) fun outm _ => ?_
-  tbQ
-  try simp only [lift, bind_ok]
-  refine spec_ite (fun _ => by errQ) (fun _ => ?_)
-  refine spec_ite (fun _ => by errQ) (fun _ => ?_)
-  rw [show obj.Tcb.slot (L.curW s) layout.tcb.SLOT_BUFFER = ok (sbWordA (L.curW s)) by
-    simp [obj.Tcb.slot, lift, sbWordA], bind_ok]
-  refine WP.spec_bind (P0.obj.Slot.cap.p0 st _ s hS) fun c _ => ?_
-  cases c
-  all_goals try errQ
-  rename_i ptr fsz rights dev x1 x2 x3 x4
-  try dsimp only
-  refine spec_ite (fun _ => by errQ) (fun _ => ?_)
-  refine spec_ite (fun _ => by errQ) (fun _ => ?_)
-  refine WP.spec_bind (P0.capability.FrameSize.bits.p0 fsz) fun bits _ => ?_
-  try simp only [lift, bind_ok]
-  refine WP.spec_bind (Pₘ := fun _ => True) (by p0_split) fun size1 _ => ?_
-  try simp only [lift, bind_ok]
-  refine spec_ite (fun _ => by errQ) (fun _ => ?_)
-  refine spec_ite (fun _ => by errQ) (fun hlt => ?_)
-  step as ⟨i8, _⟩
-  refine spec_ite (fun _ => by errQ) (fun _ => ?_)
-  try simp only [lift, bind_ok, L.read_eq]
-  refine spec_ite (fun _ => by errQ) (fun ht0 => ?_)
-  refine spec_ite (fun _ => by errQ) (fun _ => ?_)
-  -- #134: the current thread may not have a bound VCPU
-  tbQ
-  refine spec_ite (fun _ => by errQ) (fun _ => ?_)
-  refine spec_ite (fun _ => by errQ) (fun _ => ?_)
-  refine WP.spec_bind (P0.vcpu.num_lrs.p0 ar a hA) fun lrs hl => ?_
-  refine WP.spec_bind (hA.vcpu_gic_version a) fun i12 _ => ?_
-  tbQ
-  tbQ
-  try simp only [lift, bind_ok]
-  refine spec_ite (fun _ => ?_) (fun _ => by runQ)
-  refine WP.spec_bind (P0.vcpu.read_vgic_frame.p0 st s _ lrs _ hS) fun o _ => ?_
-  rcases o with _ | v
-  · try dsimp only
-    errQ
-  · rcases v with ⟨vh, va⟩
-    try dsimp only
-    runQ
+  refine vcpu.decode_run.pcr hA I D P hcap a len call buf (Φ := fun _ s' =>
+    ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ∧ OSKeep st OS s s')
+    (fun _ => E0) fun x0 x a0 a1 a2 _ _ _ c d => ?_
+  unfold runTailProg
+  obtain ⟨c8, i8, e8, -⟩ := Cur0.vfC (K := 3672#u64) (v := vc) c hct (Or.inr (by simp))
+  have d8 := stp c d (rnv_wr_rv hT hct) i8
+  refine WP.spec_bind (set_stage2_root_same hA _ a2 _) ?_
+  rintro ⟨s9, a3⟩ e9
+  try simp only [uncurry_apply_pair, WP.uncurry'_pair] at e9 ⊢
+  subst e9
+  obtain ⟨_, _, _, q8⟩ := Cur0.q c8
+  refine WP.spec_bind (WP.spec_and (sched.set_thread_state.vm_cur0I c8 (Cur0.curEq c8))
+    (sts_fine _ (L.curW s) sched.TS_RUNNING_VM (q8.nodes _ q8.cur) (hT _ hct))) fun s10 hs10 => ?_
+  obtain ⟨⟨c10, i10, k10⟩, w10⟩ := hs10
+  have d10 := stp c8 d8 (rnv_sts q8.cur rfl w10) i10
+  refine WP.spec_bind (vcpu.check.rq hA c10 d10 hct (by rw [k10 _ hct]; exact e8) hvc hW' hUs hBuf a3) ?_
+  rintro ⟨s11, a4⟩ hs11
+  obtain ⟨c11, d11⟩ := hs11
+  exact (WP.spec_ok _).2 (fin c11 d11)
 
 set_option maxHeartbeats 4000000 in
 /-- **`ARMVCPURun` to `ArmQIAt ∧ TabKeepOrZero`** (module docstring). -/

@@ -14,7 +14,7 @@ Declared [S] limits: F2 (a first half that performs a real invocation: Untyped /
 caller) and, with it, first-half `Err Preempted` (F3); every
 limit of `RecvScopeA` for the second half. No new premise kind: those of `syscallSend_refinesA` and
 `syscallRecv_refinesA` ([P] `ArchTotal`, `MaxSpi`, `ArchPlat`, `FaultEnvA`, `FinPlatA`, `ArchSwFA`, the four
-preemption-path agreements, `PlainStore`; [J] `SysChargeA`; guarded `hGap` [P]/[S], `hNat` [S4]; [S] `hScope`).
+preemption-path agreements, `PlainStore`; [J] `SysChargeA`; guarded `hGap` [P]/[S]; [S] `hScope`).
 New module.
 -/
 import Fl4ProofsA64.P3.Stage3FirstScopeA
@@ -124,17 +124,12 @@ theorem kernelEntryComb_recGA [PlainStore st] (hM : MaxSpi ar) (hPl : ArchPlat a
       CombScopeA st ar OS N E Rp Z.T rep call sb ab τ)
     (hGap : ∀ s' a' τ, kBodyA st ar s a (.syscall number rep call) = ok (s', a') →
       ((), τ) ∈ (kOpA (.syscall number rep call) σ).1 →
-      ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view)
-    (hNat : ∀ s' a' τ, kBodyA st ar s a (.syscall number rep call) = ok (s', a') →
-      ((), τ) ∈ (kOpA (.syscall number rep call) σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m → ∀ τ1 τ2,
-      ((), τ1) ∈ (fl4Schedule kLimitA view τ).1 → ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
-      ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM) :
+      ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view) :
     kCodeA st ar s a (.syscall number rep call) ⦃ out =>
       StepPostA (KExitA st ar AR' hPl.ipa m)
         (kOpA (.syscall number rep call) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ :=
   kernelEntry_recGA Env.hA hPl arch Env.hCs P s a σ _ run
-    (syscallComb_refinesA hM hPl Env hlimit hag hconv v2 number rep call hnum hc I hCharge hScope) hGap hNat
+    (syscallComb_refinesA hM hPl Env hlimit hag hconv v2 number rep call hnum hc I hCharge hScope) hGap
 
 end
 

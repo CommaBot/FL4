@@ -29,7 +29,7 @@ theorem gpk_fl4Awaken : GpK N (fl4Awaken (Z := Unit)) := by
   | refl => exact hσ
   | tail _ hst ih =>
     obtain ⟨σ1, h1, rfl⟩ := hst
-    rcases h1 with rfl | ⟨n, bd, hs⟩
+    rcases h1 with rfl | ⟨_, _, n, bd, _, _, hs⟩
     · exact ih
     · exact gpk_sendSignal n bd _ ih ((), σ1) (by rw [hs]; exact Set.mem_singleton _)
 macro_rules | `(tactic| gpk_leaf) => `(tactic| with_reducible exact gpk_fl4Awaken)

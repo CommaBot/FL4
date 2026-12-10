@@ -685,7 +685,7 @@ theorem gkb_fl4Awaken : GKB (fl4Awaken (Z := Unit)) := by
   | tail _ hst ih =>
     obtain ⟨σ1, h1, rfl⟩ := hst
     have h2 : P σ1 := by
-      rcases h1 with rfl | ⟨n, b, e⟩
+      rcases h1 with rfl | ⟨_, _, n, b, _, _, e⟩
       · exact ih
       · exact gkb_of_mtk (mtk_sendSignal' n b) P L _ ih ((), σ1) (by rw [e]; exact Set.mem_singleton _)
     exact L.view σ1 _ rfl h2

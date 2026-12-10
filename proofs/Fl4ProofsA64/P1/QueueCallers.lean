@@ -1094,7 +1094,7 @@ theorem sched.append.inv {Cs : Set U64} (s : S) (t : obj.Tcb) (Q : U64 â†’ U64 â
     have := inv_ready_step (W := t :: Q _ _) (xs' := Q (L.mem s (affA t)) (L.mem s (prioA t))) (tIn := True)
       h ht rfl rfl (fun w hw => List.mem_cons.1 hw)
       (fun _ c' hc' hm => h.QR hc hp htq hc' hm) hw (by rw [Function.update_eq_self]; exact hRc)
-      (fun y => by by_cases e : y = t <;> simp [e, htq]) (by rw [hinq]; simpa using hqd) (by rw [hinq])
+      (fun y => by by_cases e : y = t <;> simp [e, htq]) (by rw [hinq]; simpa using hqd) (by rw [hinq]) (by rw [hinq]; exact h.inqLt t ht)
       (fun _ => h.QR hc hp htq hc) (fun _ => h.runQ _ hc _ hp t htq)
     simpa [Function.update_eq_self] using this
   Â· have hq0 : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64 := not_not.1 hqd
@@ -1104,6 +1104,7 @@ theorem sched.append.inv {Cs : Set U64} (s : S) (t : obj.Tcb) (Q : U64 â†’ U64 â
       (fun _ c' hc' => h.notR ht (hr hq0) hc') hw hRc
       (fun y => by by_cases e : y = t <;> simp [e])
       (by rw [hinq, or_qq_qq]; simpa using qq_ne) (by rw [hinq, or_qq_qr])
+      (by rw [hinq]; exact or_lt4 _ _ (h.inqLt t ht) qq_lt4)
       (fun _ => h.notR ht (hr hq0) hc) (fun _ => hrun hq0)
 
 

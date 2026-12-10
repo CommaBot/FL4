@@ -5,7 +5,7 @@ P3 (aarch64, A64-P4 non-vacuity witness for the VM-exit tops, part 4): **`kernel
 * `wit_exitHyps` / `wit_vppiHyps`: an inhabitant of `ExitEntryHyps` / `VppiEntryHyps` (the tops' binders) at the Send
   witness's state `witS` / `witSA` (the root task running, no VCPU), for every `stop`, `w1 w2 w3`, `irq`: the model arch
   `AR1` and `witArchSwOf`, `WClock'` (`A64Wit3ClockA`), the entry record of `wit_entryIn`, `VcpuExitInA.ofWit` with the
-  run-guarded `hScPost` from `wit_scPostD` and the activation state of the root TCB, `hGap` from `wit2b_hGapA` and `hNat`
+  the activation state and run state of the root TCB (`wit_ctAct`, `wit_ctRun`), `hGap` from `wit2b_hGapA`
   from `NoVmA` at the body's one outcome (`A64Wit3RunA`). `.concl` is the tops' conclusion there.
 * `wit_runexit_nonvacuous` / `wit_runvppi_nonvacuous`: with `OpaqueWA` the only hypothesis, every witness-side parameter
   is existential.
@@ -29,6 +29,17 @@ noncomputable section
 theorem wit_ctAct {mt sl : U64} {uw : U64 → U64} :
     ∀ x, (witSA wNow mt sl uw).kheap (witSA wNow mt sl uw).curThread = some (.tcb x) →
       ActivateStateOKA x.tcbState := by
+  intro x hx
+  have hk : (witSA wNow mt sl uw).kheap (witSA wNow mt sl uw).curThread = some (.tcb (witTcbA WitMsg.copy)) :=
+    Function.update_self _ _ _
+  rw [hk] at hx
+  obtain rfl := KernelObject.tcb.inj (Option.some.inj hx)
+  exact Or.inl rfl
+
+/-- The root TCB is `running` (so `runningVM` with a run link does not arise). -/
+theorem wit_ctRun {mt sl : U64} {uw : U64 → U64} :
+    ∀ x, (witSA wNow mt sl uw).kheap (witSA wNow mt sl uw).curThread = some (.tcb x) →
+      x.tcbState = .running ∨ x.tcbState = .restart ∨ (x.tcbState = .ext .runningVM ∧ x.tcbExt.tcbRunVcpu ≠ none) := by
   intro x hx
   have hk : (witSA wNow mt sl uw).kheap (witSA wNow mt sl uw).curThread = some (.tcb (witTcbA WitMsg.copy)) :=
     Function.update_self _ _ _
@@ -67,13 +78,11 @@ def wit_exitHyps (O : Wit2.OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (hsl : F
     hCs := wit_hCs O
     P := Wit2.ar1_finPlat O
     J := Ew.J.toJStage3EntryA.toJStage3A
-    I := VcpuExitInA.ofWit O Ew wit_ctAct
-      (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hts _ K J2 => wit_scPostD O hsl hts K J2)
+    I := VcpuExitInA.ofWit O Ew wit_ctAct wit_ctRun
     hZ := rfl
     hstop := hstop
     hne := hne
-    hGap := Wit2.wit2b_hGapA O Wit2.witArchSwOf (wit_hCs O) _ a _ (kRunExitE stop w1 w2 w3 stopSpec)
-    hNat := hNat_of_noVmA fun _ _ _ _ op _ => wit_exit_noVm O hsl hne w1 w2 w3 op }
+    hGap := Wit2.wit2b_hGapA O Wit2.witArchSwOf (wit_hCs O) _ a _ (kRunExitE stop w1 w2 w3 stopSpec) }
 
 /-- **`kernelEntry_runVppiA`'s premises at the witness** (module docstring). -/
 def wit_vppiHyps (O : Wit2.OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
@@ -87,12 +96,10 @@ def wit_vppiHyps (O : Wit2.OpaqueWA) {r mt sl : U64} {uw : U64 → U64} (hsl : F
     hCs := wit_hCs O
     P := Wit2.ar1_finPlat O
     J := Ew.J.toJStage3EntryA.toJStage3A
-    I := VcpuExitInA.ofWit O Ew wit_ctAct
-      (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hts _ K J2 => wit_scPostD O hsl hts K J2)
+    I := VcpuExitInA.ofWit O Ew wit_ctAct wit_ctRun
     hZ := rfl
     hClMask := Wit3.ar1_clMask
-    hGap := Wit2.wit2b_hGapA O Wit2.witArchSwOf (wit_hCs O) _ a _ (kRunVppiE irq)
-    hNat := hNat_of_noVmA fun _ _ _ _ op _ => wit_vppi_noVm O hsl irq op }
+    hGap := Wit2.wit2b_hGapA O Wit2.witArchSwOf (wit_hCs O) _ a _ (kRunVppiE irq) }
 
 set_option maxHeartbeats 1000000 in
 /-- **Non-vacuity of `kernelEntry_runExitA`**: with `OpaqueWA` the only hypothesis, every witness-side parameter is

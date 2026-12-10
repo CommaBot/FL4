@@ -14,8 +14,7 @@ returns `true` with `(sb, ab)`, `fl4BudgetOk τPC` returns `(true, τ)`) and by 
 lists `Q`, `Rl` float. (A scope over every related state would be false: E6/N2, E2/E5, handler endpoints, ...) Its declared scope
 limits (E1–E6, N1, N2, cap-fault handler endpoint, `ntfnSc = curSc`) are listed in that module.
 
-Named premises: those of `syscallFront_refinesA` / `kernelEntry_recGA` (`SysChargeA` [J], guarded `hGap` [P]/[S],
-`hNat` [S4]; [P] `ArchTotal`, `ArchPlat`, `FaultEnvA`, `FinPlatA`, `ArchSwFA`, the four preemption-path agreements) and
+Named premises: those of `syscallFront_refinesA` / `kernelEntry_recGA` (`SysChargeA` [J], guarded `hGap` [P]/[S]; [P] `ArchTotal`, `ArchPlat`, `FaultEnvA`, `FinPlatA`, `ArchSwFA`, the four preemption-path agreements) and
 the [S] `hScope`. No new kind. New module.
 -/
 import Fl4ProofsA64.P3.Stage3SysSendA
@@ -90,17 +89,12 @@ theorem kernelEntryRecv_recGA (hPl : ArchPlat ar) (Env : FaultEnvA st ar Z)
         RecvScopeA st OS N E Rp Z.T sb τ blocking canReply)
     (hGap : ∀ s' a' τ, kBodyA st ar s a (.syscall number rep call) = ok (s', a') →
       ((), τ) ∈ (kOpA (.syscall number rep call) σ).1 →
-      ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view)
-    (hNat : ∀ s' a' τ, kBodyA st ar s a (.syscall number rep call) = ok (s', a') →
-      ((), τ) ∈ (kOpA (.syscall number rep call) σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m → ∀ τ1 τ2,
-      ((), τ1) ∈ (fl4Schedule kLimitA view τ).1 → ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
-      ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM) :
+      ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Z.Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view) :
     kCodeA st ar s a (.syscall number rep call) ⦃ out =>
       StepPostA (KExitA st ar AR' hPl.ipa m)
         (kOpA (.syscall number rep call) >>= fun _ => fl4Finish kLimitA view) σ out ⦄ :=
   kernelEntry_recGA Env.hA hPl arch Env.hCs P s a σ _ run
-    (syscallRecv_refinesA hPl Env hlimit hag hconv v2 number rep call hnum hc I hCharge hScope) hGap hNat
+    (syscallRecv_refinesA hPl Env hlimit hag hconv v2 number rep call hnum hc I hCharge hScope) hGap
 
 end
 

@@ -8,8 +8,7 @@ This is a **premise-level** witness. **Not shown:**
 * **the whole record (`JStage3A` / `JSyscallA`) is not proved satisfiable with non-empty Stage-2 roots, high
   windows or Stage-2 tables**;
 * hence the record-dependent premises: `TabOffA` / `ExtTabOffA` (`hTO`, `hEO`), `DecPre` (`d`), `DecPinA`
-  (`hpin`) and the success of the spec decode;
-* `ptUnmapT2`'s [J] premise `hUniq`.
+  (`hpin`) and the success of the spec decode.
 
 Hypotheses: `BootLayA`, `BootKsA`, `BootLay1` (inhabited by `layA`, `layK`, `lay1`); [P] `OpaqueWA` (`ipaBits`).
 New module; no existing statement changed.
@@ -242,8 +241,8 @@ theorem wit_frameMapS2_prems (O : OpaqueWA) (a : WA) (attr : U64) :
   rw [curR P]
   exact args
 
-/-- **`ptUnmapT2`**: its state premises, the finality run, the spec root kind and `hno`, jointly (`hUniq` [J] is not
-shown). -/
+/-- **`ptUnmapT2`**: its state premises, the finality run, the spec root kind and `hno`, jointly (the arm has no
+further premise since P7 `t2z`). -/
 theorem wit_ptUnmapT2_prems (O : OpaqueWA) (a : WA) (v0 v1 v2 : U64) :
     let s := (SR v0, v1, v2)
     let slot := rsV (53 + nc + 2)

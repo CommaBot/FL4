@@ -251,14 +251,6 @@ theorem RecvPreA.waitBlockScA
       (by rcases J.runW with e | e | e <;> rw [e] <;>
             simp [sched.TS_RUNNING, sched.TS_RESTART, sched.TS_RUNNING_VM, sched.TS_INACTIVE])
       (show p ∈ H.ntfns from hH) hH
-      (by
-        rw [epState_eq]
-        have : stOf (L.mem s) p = obj.NTFN_IDLE ∨ stOf (L.mem s) p = obj.NTFN_WAITING := by
-          cases h : x.ntfnObj with
-          | idleNtfn => exact Or.inl (stOf_idle (T := Z.T) (h ▸ hx.obj) rfl)
-          | waitingNtfn q => exact Or.inr (stOf_waiting (T := Z.T) (h ▸ hx.obj) rfl)
-          | activeNtfn b => exact absurd h (hna b)
-        rcases this with e | e <;> rw [e] <;> simp [ntfn_consts.1, ntfn_consts.2.1])
       (J.runVcpu.zero htZ hnvm)
       (fun k hk' _ => by
         rw [hH] at hk'

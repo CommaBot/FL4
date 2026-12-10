@@ -193,7 +193,7 @@ theorem mtk_fl4AwakenG : MTK (fl4Awaken (Z := Unit)) := by
   | refl => rfl
   | tail _ hst ih =>
     obtain ⟨σ1, h1, rfl⟩ := hst
-    rcases h1 with rfl | ⟨n, bd, hs⟩
+    rcases h1 with rfl | ⟨_, _, n, bd, _, _, hs⟩
     · exact ih
     · exact (mtk_sendSignal' n bd _ ((), σ1) (by rw [hs]; exact Set.mem_singleton _)).trans ih
 

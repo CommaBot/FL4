@@ -1,19 +1,15 @@
 /-
-P3 (aarch64, A64-P3 non-vacuity witness 2b): **`hNat` ([S4] `hNative`) from "no thread runs a guest" at the body's end**.
+P3 (aarch64, A64-P3 non-vacuity witness 2b): **"no thread runs a guest" is kept by `schedule` and `activate_thread`**.
 
-`hNat` of `kernelEntry_recGA` quantifies over every outcome of `fl4Schedule` (whose `fl4Awaken` is any finite sequence
-of notification signals) and of `fl4ActivateThread`. Neither creates `runningVM`:
+The tops no longer take the [S4] premise `hNat` (after `schedule` and `activate_thread` the current thread is not
+`runningVM`); this module is the infrastructure that derived it from `NoVmA` at the body's end, kept as witness facts:
 
 * `NoVmA σ`: no TCB of `σ` is `runningVM`;
 * `sendSignal_vm` / `noVm_timerFires`: a signal and the fires loop keep `NoVmA`; the rest of `schedule` keeps every TCB
   object (`schedTail_cells`);
-* `noVm_activate`: so does `activate_thread`;
-* `hNat_of_noVmA`: the premise `hNat` of `kernelEntry_recGA` / `kernelEntrySend_recGA` from `NoVmA` at every state the
-  body reaches.
+* `noVm_activate`: so does `activate_thread`.
 
-Premise left: [J] `NoVmA τ` at the body's end. The record does not give it: `RunVcpuInv` is the converse direction (a
-thread with a `RUN_VCPU` link is `runningVM`), and no field of `JStage3A` ties a `runningVM` thread to a VCPU, so a
-platform with no VCPU object is not enough. New module.
+New module.
 -/
 import Fl4ProofsA64.P3.Stage3SysTopA
 open Aeneas Aeneas.Std Result
@@ -149,7 +145,7 @@ theorem noVm_timerFires {σ σ' : State Unit} (h : fl4TimerFires σ σ') (nv : N
   | tail _ step ih =>
     obtain ⟨σ1, c, rfl⟩ := step
     change NoVmA σ1
-    rcases c with rfl | ⟨n, b, e⟩
+    rcases c with rfl | ⟨_, _, n, b, _, _, e⟩
     · exact ih
     · refine ih.of_vm (sendSignal_vm n b _ ((), σ1) ?_)
       rw [e]; exact Set.mem_singleton _
@@ -171,29 +167,6 @@ theorem noVm_activate {σ τ : State Unit} (nv : NoVmA σ)
     vmpres
   exact nv.of_vm (P σ ((), τ) h)
 
-/-- **`hNat` from the body's end state** (the shape `kernelEntry_recGA` hands out, at one `τ`). -/
-theorem hNat_atA {limit : Nat} {view : State Unit → Fl4TimerView} {τ : State Unit} (nv : NoVmA τ) :
-    ∀ τ1 τ2, ((), τ1) ∈ (fl4Schedule (Z := Unit) limit view τ).1 → ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
-      ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM :=
-  fun _ _ h1 h2 y hy => noVm_activate (noVm_schedule limit view nv h1) h2 _ y hy
-
-section
-open fl4_core_a64 Fl4ProofsA64.P1
-variable {S A : Type} {st : machine.Store S} {ar : machine.Arch A} [L : LawfulStore st]
-
-/-- **`hNat` of `kernelEntry_recGA`** (module docstring). For `kernelEntrySend_recGA` take
-`e := .syscall number rep call` and `Cs := Z.Cs`. -/
-theorem hNat_of_noVmA {AR : A → HwRootA → Prop} {nA : U64} {n : Nat} {Cs : Set U64} {m : McState} {limit : Nat}
-    {view : State Unit → Fl4TimerView} {s : S} {a : A} {σ : State Unit} {e : KEventA}
-    (nv : ∀ s' a' τ, kBodyA st ar s a e = ok (s', a') → ((), τ) ∈ (kOpA e σ).1 →
-      A64RelS3 st AR ar nA n Cs s' a' τ m → NoVmA τ) :
-    ∀ s' a' τ, kBodyA st ar s a e = ok (s', a') → ((), τ) ∈ (kOpA e σ).1 →
-      A64RelS3 st AR ar nA n Cs s' a' τ m → ∀ τ1 τ2, ((), τ1) ∈ (fl4Schedule (Z := Unit) limit view τ).1 →
-      ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
-      ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM :=
-  fun s' a' τ eb op R => hNat_atA (nv s' a' τ eb op R)
-
-end
 
 end
 
