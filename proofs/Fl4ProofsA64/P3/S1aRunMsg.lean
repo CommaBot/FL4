@@ -3,7 +3,7 @@ import Fl4ProofsA64.P3.S1aRunRead
 /-!
 P3 (aarch64, W36 slot 4): **the generic message reads of a `RunCtx` state** (`rc_msgInfo`, `rc_ipcBuffer`, `rc_extraCaps`): `wit_msgInfoSc` / `wit_ipcBuffer` / `wit_extraCapsK` at any state, from the thread's words.
 `rc_msgInfo`: the `MSG_INFO` register word `163973 = 40·4096 + 133` reads as label `40` (`SchedControlConfigureFlags`), no unwrapped caps, one extra cap, length `5`.
-`rc_ipcBuffer`: the IPC buffer is `ib` (the TCB's buffer word and its slot-2 frame cap, `RunCtx.ibw/ibcap/ibal`). `rc_extraCaps`: the one extra cap is the slot at `sa = cn + 32 k`, `k` the buffer's word `122`.
+`rc_ipcBuffer`: the IPC buffer is `ib` (the TCB's buffer word and its slot-2 frame cap, `RunCtx.ibv/ibcap`). `rc_extraCaps`: the one extra cap is the slot at `sa = cn + 32 k`, `k` the buffer's word `122`.
 Premises: hypotheses only (`cn` does not wrap, `k < 8192`). No [S]/[J]/[W]/[V?].
 -/
 
@@ -41,11 +41,12 @@ theorem rc_ipcBuffer {T : Set U64} {s : BS} {c sc cn ib : U64} (R : RunCtx bst T
     msg.lookup_ipc_buffer bst s false c = ok ib := by
   have ipo : layout.tcb.IPC_BUFFER = ok 3512#u64 := by
     unfold layout.tcb.IPC_BUFFER layout.tcb.F; rfl
-  have w : obj.Tcb.ipc_buffer bst c s = ok ib := by
+  obtain ⟨iv, hiv, hiv4⟩ := R.ibv
+  have w : obj.Tcb.ipc_buffer bst c s = ok iv := by
     unfold obj.Tcb.ipc_buffer
     rw [ipo]
     simp only [bind_ok, lift]
-    exact congrArg ok R.ibw
+    exact congrArg ok hiv
   have sb : layout.tcb.SLOT_BUFFER = 2#u64 := by simp [layout.tcb.SLOT_BUFFER]
   have s5 : wa ib 0#u64 = ib := by
     apply UScalar.eq_of_val_eq
@@ -64,7 +65,7 @@ theorem rc_ipcBuffer {T : Set U64} {s : BS} {c sc cn ib : U64} (R : RunCtx bst T
   rw [fb, bind_ok]
   simp only [lift, bind_ok, s1]
   rw [s2, bind_ok]
-  simp only [bind_ok, s3, R.ibal, s5]
+  simp only [bind_ok, s3, hiv4, s5]
 
 /-- The extra caps: root CNode slot `k`. -/
 def rcExtra (sa : U64) : Aeneas.Std.Array obj.Slot 3#usize :=

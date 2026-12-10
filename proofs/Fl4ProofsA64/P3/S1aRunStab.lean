@@ -96,7 +96,7 @@ theorem RunCtx.of_writes {T : Set U64} {c sc cn ib : U64} {s s' : S} {A : U64 �
     scw := ?_
     inq := ?_
     cnode := ?_
-    ibw := ?_
+    ibv := ?_
     ibcap := ?_
     placed := pl
     csc := eCsc.trans R.csc
@@ -111,7 +111,8 @@ theorem RunCtx.of_writes {T : Set U64} {c sc cn ib : U64} {s s' : S} {A : U64 �
   · rw [tw 3464#u64 (scA c) rfl (by simp) (by simp) (by unfold RcFoot; simp)]; exact R.scw
   · rw [tw 3592#u64 (inqA c) rfl (by simp) (by simp) (by unfold RcFoot; simp)]; exact R.inq
   · rw [cp 0#u64 (by simp) n0 n1]; exact R.cnode
-  · rw [tw 3512#u64 _ rfl (by simp) (by simp) (by unfold RcFoot; simp)]; exact R.ibw
+  · obtain ⟨iv, h1, h2⟩ := R.ibv
+    exact ⟨iv, (tw 3512#u64 _ rfl (by simp) (by simp) (by unfold RcFoot; simp)).trans h1, h2⟩
   · rw [cp 2#u64 (by simp) n2 n3]; exact R.ibcap
 
 
