@@ -232,7 +232,7 @@ theorem ut_retype_then_send_hop (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64}
             bL.mem X (bL.nodeAt X (bL.cpu X) layout.node.CUR_SC) = bwv SCb ∧
             bL.mem X (wa RT 3472#u64) = 0#u64 ∧ bL.mem X (wa RT 3464#u64) = bwv SCb) := by
   obtain ⟨a', y, u, esys, user, -, -, -, -, -, hrest⟩ := ut_retype_then_send O OU U hsl hr a ha
-  obtain ⟨-, -, a'', -, y', -, -, -, esys', cury, -, -, -, -, -, ky, cy, tm, rh, yl, scf, actY⟩ :=
+  obtain ⟨-, -, a'', -, y', -, -, -, esys', cury, -, -, -, -, -, ky, cy, tm, rh, yl, scf, actY, -⟩ :=
     ut_exit_closed O OU U hsl hr a ha
   have hy : (false, y', a'') = (false, y, a') := esys'.symm.trans esys |> ok_inj_ff
   simp only [Prod.mk.injEq, true_and] at hy
