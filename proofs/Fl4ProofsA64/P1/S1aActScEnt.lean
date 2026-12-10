@@ -4,7 +4,7 @@ import Fl4ProofsA64.P1.S1aActScRun
 P1 (aarch64, W36 slot 4): **the `Send` / `NBSend` / `Call` entry of `SchedControl_ConfigureFlags`, with the chain over the grown active set at the exit**
 (`syscall.syscall.schedCtl.entD`).
 
-The decode makes the target SchedContext active, so the exit chain is over a larger `Ac` (`gen.chainKD2` / `invGen.chainDK2`, S1aActUtEpi / S1aActUtCallEpi,
+The decode may make the target SchedContext active, so the exit chain is over some `Ac''` that is **existential** (`S1aExitState` quantifies it; `gen.chainKD2` / `invGen.chainDK2`, S1aActUtEpi / S1aActUtCallEpi,
 the shape of `syscall.syscall.utRetype.entD`; here the heap, the slots and the deletion tables are the entry's). Its hooks:
 
 * the per-run arm fact `ScArm st H Cs` (S1aActScRun): the lookups succeed on a `SchedControl cpu` cap and the label is `ConfigureFlags`, with
@@ -14,8 +14,10 @@ the shape of `syscall.syscall.utRetype.entD`; here the heap, the slots and the d
 * `syscall.handle_invocation.schedCtl.runKD2` (S1aActScRun) is the run.
 
 The exit gives `S1aStepEnt` over the entry's heap, `SchedAct`, `CurRun`, [J] `RunVcpuInv` and `∃ Ac'' Ub', Ub' ⊆ Ub ∧ S1aChainD … Ac''`.
+**`Ac''` is existential, and not pinned** (`finish.chainKD` hands back `∃ Ac'`, and the `Pin` of `chainKD2` carries no `Ac`): for an SC `c ∈ Scs` its membership is decided by the exit state's `REFILL_MAX` word (the chain's `SCsOK.act : c ∈ Ac ↔ rmax c ≠ 0`),
+so that a configured SC is active at the exit iff `rmax ≠ 0` there (`S1aChainD.act_of_rmax` / `.rmax_of_act` below). The entry is correct whatever the decode returns (an error return keeps the active set).
 
-Named premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv` at the start; [J] `cpu ∈ Cs`, `hsz` (in `ScArm`, per run; closed at the witness state). No [S].
+Named premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv` at the start; [J] `cpu ∈ Cs` (in `ScArm`, per run); **[S] `hsz`** (in `ScArm`, per run: an SC cap's recorded size is the object's size in the heap; a cap-legality invariant that the chain should give; closed at the witness state). Both are [V?] until a witness supplies them.
 Covered: `Send` / `NBSend` / `Call` of `SchedControl_ConfigureFlags` on any SchedContext cap in the extra slot (the target's thread null, the current one,
 or another: `configure_flags.schedAct`).
 -/
@@ -29,6 +31,18 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {Cs OS Vc Uq Ub U Ac Pt Pp Tb Hr Te Kt : Set U64} {Lv Re bits KLv : U64 → Nat} {n : U64} {ia ie : Nat}
   {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
   {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+
+/-- **The active set of an exit chain is decided by the exit state**: an SC `c ∈ Scs` with `REFILL_MAX ≠ 0` is in `Ac` (`SCsOK.act`). -/
+theorem S1aChainD.act_of_rmax {s : S} {Ub' : Set U64}
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s) {c : U64} (hc : c ∈ H.scs)
+    (h : L.rmax s c ≠ 0#u64) : c ∈ Ac :=
+  (D.ch.blk.2.2.2.1.act c hc).2 h
+
+/-- **… and conversely an SC not in `Ac` has `REFILL_MAX = 0`.** -/
+theorem S1aChainD.rmax_of_act {s : S} {Ub' : Set U64}
+    (D : S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s) {c : U64} (hc : c ∈ H.scs)
+    (h : c ∈ Ac) : L.rmax s c ≠ 0#u64 :=
+  (D.ch.blk.2.2.2.1.act c hc).1 h
 
 local notation "CD" Ub:max s:max =>
   S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s
