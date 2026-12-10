@@ -20,7 +20,8 @@ theorem utGrow_vsUniqA (V : VsRelA Pp Tb Lv X Y mem ksb σ) (E : ExtVsRelA Pp Tb
     (G : UtVsGrowA Pp Tb Tb' X X' Y Y' T2 Lv Lv' mem mem' ksb σ σ')
     (U : VsUniqA th Pp Tb X Y T2 Sh2 mem ksb σ)
     (hc : ∀ y, IsSlotA th' y → ∀ ptr asid va : U64, ∀ mp : Bool, capAtA mem' y = .PageTable ptr mp asid va →
-      (∃ y0, IsSlotA th y0 ∧ capAtA mem y0 = .PageTable ptr mp asid va) ∨ (mp = false ∧ ptr ∉ T2))
+      (∃ y0, IsSlotA th y0 ∧ capAtA mem y0 = .PageTable ptr mp asid va) ∨ (mp = false ∧ ptr ∉ Tb' ∧ ptr ∉ T2))
+    (hnw : ∀ y0, IsSlotA th y0 → ∀ ptr asid va : U64, capAtA mem y0 = .PageTable ptr false asid va → ptr ∉ Tb')
     (hr : ∀ y, IsSlotA th' y → ∀ r, RootUnmA r (capAtA mem' y) →
       (∃ y0, IsSlotA th y0 ∧ RootUnmA r (capAtA mem y0) ∧ ∀ z, IsSlotA th' z → RootKindA r (capAtA mem' z) →
         z = y ∨ ∃ s, IsSlotA th s ∧ RootKindA r (capAtA mem s) ∧ s ≠ y0) ∨
@@ -112,7 +113,7 @@ theorem utGrow_vsUniqA (V : VsRelA Pp Tb Lv X Y mem ksb σ) (E : ExtVsRelA Pp Tb
             (Or.inr ⟨untagA raw, hy2, rfl⟩)⟩
       out := fun y hy ptr asid va hcap => by
         rcases hc y hy ptr asid va false hcap with ⟨y0, hy0, hc0⟩ | h
-        · exact U.out y0 hy0 ptr asid va hc0
+        · exact ⟨hnw y0 hy0 ptr asid va hc0, (U.out y0 hy0 ptr asid va hc0).2⟩
         · exact h.2
       inj2 := fun a b ha hb va vb e hT => by
         obtain ⟨ha0, ea⟩ := e2 a ha

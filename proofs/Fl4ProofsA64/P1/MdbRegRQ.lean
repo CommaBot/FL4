@@ -142,14 +142,14 @@ theorem RRQ.buf {c buf : U64} {s3 s1 : S} (hH : HeapOK H) (hb : buf ≠ 0#u64 �
 
 set_option maxHeartbeats 1000000 in
 /-- **The caller set running** (module docstring). -/
-theorem RRQ.run {Rp Nt Vc' Ub' Pt' : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot c : U64}
+theorem RRQ.runX {Rp Nt Vc' Ub' Pt' : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot c : U64}
     {Bw : U64 → Prop} {s3 s5 : S}
     (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s3) Pt') (hks : HeapKsOff H (L.ksb s3))
     (P3 : SysPlace st H Cs H.frame Rp Nt OS s3 extra slot) (h3 : BK s3) (hc3 : L.curW s3 = c)
     (hrun : Runnable (L.mem s3 (stA c))) (B3 : SysL st H Cs OS ia ie s3) (Y3 : SymL st H Cs s3)
     (hc : c ∈ H.tcbs) (hFr : ∀ b, Bw b → FrBw H OS b ∧ FrCw st OS s3 b) (h : RRQ st H Cs Ac c Bw s3 s5) :
     sched.set_thread_state st s5 c sched.TS_RUNNING ⦃ s6 =>
-      (ArmQIAt st H Cs OS Vc ia ie s3 s6 ∧ TabKeep st s3 s6) ∧ ArmVsK st H OS Vc s3 s6 ∧ OSKeep st OS s3 s6 ⦄ := by
+      (ArmQIAt st H Cs OS Vc ia ie s3 s6 ∧ TabKeep st s3 s6) ∧ ArmVsK st H OS Vc s3 s6 ∧ OSKeep st OS s3 s6 ∧ BK s6 ⦄ := by
   refine WP.spec_mono (WP.spec_and (sched.set_thread_state.dfA s5 c _ h.1.2 hc)
     (sched.set_thread_state.running_bxi h.1.2.bxi hc h.2.1)) ?_
   rintro s6 ⟨⟨f6, l6⟩, b6⟩
@@ -158,10 +158,43 @@ theorem RRQ.run {Rp Nt Vc' Ub' Pt' : Set U64} {extra : Aeneas.Std.Array obj.Slot
   have hS := SysL.dfB P3 h3.bxi hrun (fun _ h => absurd h (Set.notMem_empty _)) (fun b hb => (hFr b hb).1.1)
     (fun x hx b h1 h2 hb => (hFr b hb).1.2.2 x hx ⟨h1, h2⟩) B3 Y3 d
   have X := ArmQIAt.ofDFBs (Vc := Vc) P3 B3 h3 hvr hks d hFr hS b6.blk
-  exact ⟨⟨X.1, X.2.1⟩, ArmVsK.ofDFBs P3 B3 h3 hvr hks d hFr, X.2.2⟩
+  exact ⟨⟨X.1, X.2.1⟩, ArmVsK.ofDFBs P3 B3 h3 hvr hks d hFr, X.2.2, b6.blk⟩
+
+/-- **The caller set running** (module docstring). Without the end state's `BlkOK` (`RRQ.runX`). -/
+theorem RRQ.run {Rp Nt Vc' Ub' Pt' : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot c : U64}
+    {Bw : U64 → Prop} {s3 s5 : S}
+    (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s3) Pt') (hks : HeapKsOff H (L.ksb s3))
+    (P3 : SysPlace st H Cs H.frame Rp Nt OS s3 extra slot) (h3 : BK s3) (hc3 : L.curW s3 = c)
+    (hrun : Runnable (L.mem s3 (stA c))) (B3 : SysL st H Cs OS ia ie s3) (Y3 : SymL st H Cs s3)
+    (hc : c ∈ H.tcbs) (hFr : ∀ b, Bw b → FrBw H OS b ∧ FrCw st OS s3 b) (h : RRQ st H Cs Ac c Bw s3 s5) :
+    sched.set_thread_state st s5 c sched.TS_RUNNING ⦃ s6 =>
+      (ArmQIAt st H Cs OS Vc ia ie s3 s6 ∧ TabKeep st s3 s6) ∧ ArmVsK st H OS Vc s3 s6 ∧ OSKeep st OS s3 s6 ⦄ :=
+  WP.spec_mono (RRQ.runX hvr hks P3 h3 hc3 hrun B3 Y3 hc hFr h) fun _ h => ⟨h.1, h.2.1, h.2.2.1⟩
 
 set_option maxHeartbeats 1000000 in
 /-- **The tail**: the message info, then the caller set running (`RRQ.run`). -/
+theorem RRQ.tailX {Rp Nt Vc' Ub' Pt' : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot c : U64}
+    {Bw : U64 → Prop} {s3 s' : S} {a1 : A}
+    (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s3) Pt') (hks : HeapKsOff H (L.ksb s3))
+    (P3 : SysPlace st H Cs H.frame Rp Nt OS s3 extra slot) (h3 : BK s3) (hc3 : L.curW s3 = c)
+    (hrun : Runnable (L.mem s3 (stA c))) (B3 : SysL st H Cs OS ia ie s3) (Y3 : SymL st H Cs s3)
+    (hc : c ∈ H.tcbs) (hFr : ∀ b, Bw b → FrBw H OS b ∧ FrCw st OS s3 b) (h : RRQ st H Cs Ac c Bw s3 s') (x y : U64) :
+    (do
+      let i ← lift (wa x y)
+      let mi ← msginfo.MessageInfo.new 0#u64 0#u64 0#u64 i
+      let s5 ← msg.set_msg_info st s' c mi
+      let s6 ← sched.set_thread_state st s5 c sched.TS_RUNNING
+      ok (s6, a1)) ⦃ r => (ArmQIAt st H Cs OS Vc ia ie s3 r.1 ∧ TabKeep st s3 r.1) ∧ ArmVsK st H OS Vc s3 r.1 ∧
+        OSKeep st OS s3 r.1 ∧ BK r.1 ⦄ := by
+  simp only [lift, bind_ok]
+  refine WP.spec_bind (P0.msginfo.MessageInfo.new.p0 _ _ _ _) fun mi _ => ?_
+  refine WP.spec_bind (Pₘ := RRQ st H Cs Ac c Bw s3) ?_ fun s5 h5 => ?_
+  · unfold msg.set_msg_info
+    exact WP.spec_bind (P0.msginfo.MessageInfo.to_word.p0 _) fun w _ =>
+      RRQ.reg h hc (by simp [layout.reg.MSG_INFO, layout.reg.X1])
+  exact WP.spec_bind (RRQ.runX hvr hks P3 h3 hc3 hrun B3 Y3 hc hFr h5) fun s6 h6 => (WP.spec_ok _).2 h6
+
+/-- **The tail**: the message info, then the caller set running (`RRQ.run`). Without the end state's `BlkOK` (`RRQ.tailX`). -/
 theorem RRQ.tail {Rp Nt Vc' Ub' Pt' : Set U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot c : U64}
     {Bw : U64 → Prop} {s3 s' : S} {a1 : A}
     (hvr : VrOK H.omega H.frame H.scs H.scBits OS Vc' Ub' (L.ksb s3) Pt') (hks : HeapKsOff H (L.ksb s3))
@@ -174,20 +207,14 @@ theorem RRQ.tail {Rp Nt Vc' Ub' Pt' : Set U64} {extra : Aeneas.Std.Array obj.Slo
       let s5 ← msg.set_msg_info st s' c mi
       let s6 ← sched.set_thread_state st s5 c sched.TS_RUNNING
       ok (s6, a1)) ⦃ r => (ArmQIAt st H Cs OS Vc ia ie s3 r.1 ∧ TabKeep st s3 r.1) ∧ ArmVsK st H OS Vc s3 r.1 ∧
-        OSKeep st OS s3 r.1 ⦄ := by
-  simp only [lift, bind_ok]
-  refine WP.spec_bind (P0.msginfo.MessageInfo.new.p0 _ _ _ _) fun mi _ => ?_
-  refine WP.spec_bind (Pₘ := RRQ st H Cs Ac c Bw s3) ?_ fun s5 h5 => ?_
-  · unfold msg.set_msg_info
-    exact WP.spec_bind (P0.msginfo.MessageInfo.to_word.p0 _) fun w _ =>
-      RRQ.reg h hc (by simp [layout.reg.MSG_INFO, layout.reg.X1])
-  exact WP.spec_bind (RRQ.run hvr hks P3 h3 hc3 hrun B3 Y3 hc hFr h5) fun s6 h6 => (WP.spec_ok _).2 h6
+        OSKeep st OS s3 r.1 ⦄ :=
+  WP.spec_mono (RRQ.tailX hvr hks P3 h3 hc3 hrun B3 Y3 hc hFr h x y) fun _ h => ⟨h.1, h.2.1, h.2.2.1⟩
 
 /-! ## ReadRegisters -/
 
 set_option maxHeartbeats 4000000 in
 /-- **`read_registers` after the caller's restart to `ArmQIAt ∧ TabKeep`** (module docstring). -/
-theorem tcb.read_registers.armQ {s0 s2 : S} {a : A} {src n : U64} {sus call : Bool}
+theorem tcb.read_registers.armQX {s0 s2 : S} {a : A} {src n : U64} {sus call : Bool}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
     (R2 : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s2)
     (R : RsR st H Cs OS ia ie H.replies H.ntfns Ac extra slot s0 s2) (hks : HeapKsOff H (L.ksb s0))
@@ -196,7 +223,8 @@ theorem tcb.read_registers.armQ {s0 s2 : S} {a : A} {src n : U64} {sus call : Bo
     (hnm : ∀ k, H src = some k → ∃ x ∈ OS, NamesA (capA st s2 x) src k)
     (hL : msg.lookup_ipc_buffer st s2 true (L.curW s0) ⦃ b => b ≠ 0#u64 → BufIn H OS b ∧ BufK H b ∧ BufCw st OS s2 b ⦄) :
     tcb.read_registers st ar s2 a src sus n call ⦃ r =>
-      (ArmQIAt st H Cs OS Vc ia ie s2 r.1 ∧ TabKeep st s2 r.1) ∧ ArmVsK st H OS Vc s2 r.1 ∧ OSKeep st OS s2 r.1 ⦄ := by
+      (ArmQIAt st H Cs OS Vc ia ie s2 r.1 ∧ TabKeep st s2 r.1) ∧ ArmVsK st H OS Vc s2 r.1 ∧ OSKeep st OS s2 r.1 ∧
+        BK r.1 ⦄ := by
   have hct : L.curW s0 ∈ H.tcbs := by rw [← hc2]; exact R.blk.1.choose_spec.choose_spec.curT
   have hT := R.blk.1.choose_spec.choose_spec.tcbs
   have hH := R.pl.heap
@@ -242,10 +270,10 @@ theorem tcb.read_registers.armQ {s0 s2 : S} {a : A} {src n : U64} {sus call : Bo
     ⟨⟨DFB.ofDF (DF.refl _), b3⟩, st3, ec3⟩
   split
   swap
-  · exact WP.spec_bind (RRQ.run (Bw := RRBw 0#u64) hvr3 hks3 P3 b3 ec3 hrun3 B3 Y3 hct
+  · exact WP.spec_bind (RRQ.runX (Bw := RRBw 0#u64) hvr3 hks3 P3 b3 ec3 hrun3 B3 Y3 hct
       (fun b hb => absurd rfl hb.1) I0) fun s4 h4 => (WP.spec_ok _).2
         ⟨⟨A23.1.transV h4.1.1 (K23.trans k23 h4.2.1).toVs, A23.2.trans h4.1.2⟩, K23.trans k23 h4.2.1,
-          OSKeep.trans' k23 h4.2.2⟩
+          OSKeep.trans' k23 h4.2.2.1, h4.2.2.2⟩
   rw [lk3]
   refine WP.spec_bind hL fun buf hbuf => ?_
   have hFr : ∀ b, RRBw buf b → FrBw H OS b ∧ FrCw st OS s3 b := fun b hb => by
@@ -266,10 +294,10 @@ theorem tcb.read_registers.armQ {s0 s2 : S} {a : A} {src n : U64} {sus call : Bo
         let s5 ← msg.set_msg_info st s' (L.curW s0) mi
         let s6 ← sched.set_thread_state st s5 (L.curW s0) sched.TS_RUNNING
         ok (s6, a1)) ⦃ r => ArmQIAt st H Cs OS Vc ia ie s2 r.1 ∧ TabKeep st s2 r.1 ∧ ArmVsK st H OS Vc s2 r.1 ∧
-          OSKeep st OS s2 r.1 ⦄ := fun {_} h x y =>
-    WP.spec_mono (RRQ.tail (Vc := Vc) (a1 := a1) hvr3 hks3 P3 b3 ec3 hrun3 B3 Y3 hct hFr h x y) fun _ h =>
+          OSKeep st OS s2 r.1 ∧ BK r.1 ⦄ := fun {_} h x y =>
+    WP.spec_mono (RRQ.tailX (Vc := Vc) (a1 := a1) hvr3 hks3 P3 b3 ec3 hrun3 B3 Y3 hct hFr h x y) fun _ h =>
       ⟨A23.1.transV h.1.1 (K23.trans k23 h.2.1).toVs, A23.2.trans h.1.2, K23.trans k23 h.2.1,
-        OSKeep.trans' k23 h.2.2⟩
+        OSKeep.trans' k23 h.2.2.1, h.2.2.2⟩
   refine WP.spec_bind (hRg s3 _ 0#u64 I0 (by simp [layout.reg.BADGE, layout.reg.X0])) fun s4 h4 => ?_
   refine WP.spec_bind (tcb.read_registers_loop0.gen h4 hRg) ?_
   rintro ⟨s5, i⟩ h5
@@ -298,9 +326,22 @@ theorem tcb.read_registers.armQ {s0 s2 : S} {a : A} {src n : U64} {sus call : Bo
     | split
     | (step as ⟨_, _⟩))
 
+/-- **`read_registers` after the caller's restart to `ArmQIAt ∧ TabKeep`** (module docstring). Without the end state's `BlkOK` (`tcb.read_registers.armQX`). -/
+theorem tcb.read_registers.armQ {s0 s2 : S} {a : A} {src n : U64} {sus call : Bool}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s0)
+    (R2 : DelR st H Cs OS Vc Ub Ac Ty ia ie s0 s2)
+    (R : RsR st H Cs OS ia ie H.replies H.ntfns Ac extra slot s0 s2) (hks : HeapKsOff H (L.ksb s0))
+    (hc2 : L.curW s2 = L.curW s0) (hst : L.mem s2 (stA (L.curW s0)) = sched.TS_RESTART)
+    (hsrc : src ∈ H.tcbs) (hne : src ≠ L.curW s0)
+    (hnm : ∀ k, H src = some k → ∃ x ∈ OS, NamesA (capA st s2 x) src k)
+    (hL : msg.lookup_ipc_buffer st s2 true (L.curW s0) ⦃ b => b ≠ 0#u64 → BufIn H OS b ∧ BufK H b ∧ BufCw st OS s2 b ⦄) :
+    tcb.read_registers st ar s2 a src sus n call ⦃ r =>
+      (ArmQIAt st H Cs OS Vc ia ie s2 r.1 ∧ TabKeep st s2 r.1) ∧ ArmVsK st H OS Vc s2 r.1 ∧ OSKeep st OS s2 r.1 ⦄ :=
+  WP.spec_mono (tcb.read_registers.armQX I R2 R hks hc2 hst hsrc hne hnm hL) fun _ h => ⟨h.1, h.2.1, h.2.2.1⟩
+
 set_option maxHeartbeats 4000000 in
 /-- **`decode_read_registers.armQAt` exporting the slot fact** (A64-S1A gen 41). -/
-theorem tcb.decode_read_registers.armSAt {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
+theorem tcb.decode_read_registers.armSAtX {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
@@ -308,7 +349,8 @@ theorem tcb.decode_read_registers.armSAt {s s1 : S} {a1 : A} {t len buf : U64} {
     (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
     (d1 : DF st H Cs (L.curW s) ∅ s s1) (ds1 : DS st H.tcbs OS Vc s s1) (vk1 : VsKeep st (L.ksb s) Pt s s1) :
     tcb.decode_read_registers st ar s1 a1 t { length := len, buf, call, slot, extra } ⦃ r =>
-      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ∧ ArmVsK st H OS Vc s r.2.1 ∧ OSKeep st OS s r.2.1 ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ∧ ArmVsK st H OS Vc s r.2.1 ∧ OSKeep st OS s r.2.1 ∧
+        BK r.2.1 ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have ht : t ∈ H.tcbs := D.cap.2.1 t rfl
   have hct : L.curW s ∈ H.tcbs := D.bxi.1.choose_spec.choose_spec.curT
@@ -322,19 +364,19 @@ theorem tcb.decode_read_registers.armSAt {s s1 : S} {a1 : A} {t len buf : U64} {
   have hr := runnable_ok D.run
   unfold tcb.decode_read_registers
   refine spec_ite (fun _ => ?_) fun _ => ?_
-  · simp only [error.truncated, error.sys, bind_ok]; exact (WP.spec_ok _).2 E1
+  · simp only [error.truncated, error.sys, bind_ok]; exact (WP.spec_ok _).2 ⟨E1.1, E1.2.1, E1.2.2.1, E1.2.2.2, h1.bxi.blk⟩
   refine WP.spec_bind (P0.tcb.arg.p0 st s1 _ _ hS) fun flags _ => ?_
   refine WP.spec_bind (P0.tcb.arg.p0 st s1 _ _ hS) fun n _ => ?_
   refine spec_ite (fun _ => ?_) fun _ => ?_
   · step as ⟨i, _⟩
-    simp only [error.range, error.sys, bind_ok]; exact (WP.spec_ok _).2 E1
+    simp only [error.range, error.sys, bind_ok]; exact (WP.spec_ok _).2 ⟨E1.1, E1.2.1, E1.2.2.1, E1.2.2.2, h1.bxi.blk⟩
   step as ⟨i, _⟩
   refine spec_ite (fun _ => ?_) fun _ => ?_
-  · simp only [error.range, error.sys, bind_ok]; exact (WP.spec_ok _).2 E1
+  · simp only [error.range, error.sys, bind_ok]; exact (WP.spec_ok _).2 ⟨E1.1, E1.2.1, E1.2.2.1, E1.2.2.2, h1.bxi.blk⟩
   refine WP.spec_bind (sched.cur_thread.spec s1) fun ct ect => ?_
   simp only [obj.Tcb.Insts.CoreCmpPartialEqTcb.eq, bind_ok]
   split
-  · simp only [error.illegal, error.sys, bind_ok]; exact (WP.spec_ok _).2 E1
+  · simp only [error.illegal, error.sys, bind_ok]; exact (WP.spec_ok _).2 ⟨E1.1, E1.2.1, E1.2.2.1, E1.2.2.2, h1.bxi.blk⟩
   rename_i hne
   have hne' : t ≠ L.curW s := by
     intro e; apply hne; rw [e, show ct = L.curW s from ect.trans h1.cur]; simp
@@ -348,10 +390,22 @@ theorem tcb.decode_read_registers.armSAt {s s1 : S} {a1 : A} {t len buf : U64} {
       BufCw st OS s2 b ⦄ :=
     lookup_bufKC R2.sys P.heap hx (R2.sys.ipc _ hct)
   simp only [lift, bind_ok]
-  refine WP.spec_bind (tcb.read_registers.armQ (ar := ar) I R2 RS2 hks ec2 est2 ht hne' (RS2.namedT hcap ht) hL) ?_
+  refine WP.spec_bind (tcb.read_registers.armQX (ar := ar) I R2 RS2 hks ec2 est2 ht hne' (RS2.namedT hcap ht) hL) ?_
   rintro ⟨s3, a3⟩ h3
-  exact (WP.spec_ok _).2 ((fun h => ⟨h.1, h.2, ArmVsK.trans K2.1 K2.2 h3.2.1, OSKeep.trans' K2.2 h3.2.2⟩)
-    (ArmQIAt.transZ (ArmQIAt.ofDelR R2 Q2 Z2.1.toVs) Z2 h3.1 h3.2))
+  exact (WP.spec_ok _).2 ((fun h => ⟨h.1, h.2, ArmVsK.trans K2.1 K2.2 h3.2.1, OSKeep.trans' K2.2 h3.2.2.1, h3.2.2.2⟩)
+    (ArmQIAt.transZ (ArmQIAt.ofDelR R2 Q2 Z2.1.toVs) Z2 h3.1 ⟨h3.2.1, h3.2.2.1⟩))
+
+/-- **`decode_read_registers.armQAt` exporting the slot fact** (A64-S1A gen 41). Without the end state's `BlkOK` (`tcb.decode_read_registers.armSAtX`). -/
+theorem tcb.decode_read_registers.armSAt {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
+    (h1 : Stalled st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s s1)
+    (d1 : DF st H Cs (L.curW s) ∅ s s1) (ds1 : DS st H.tcbs OS Vc s s1) (vk1 : VsKeep st (L.ksb s) Pt s s1) :
+    tcb.decode_read_registers st ar s1 a1 t { length := len, buf, call, slot, extra } ⦃ r =>
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ∧ ArmVsK st H OS Vc s r.2.1 ∧ OSKeep st OS s r.2.1 ⦄ :=
+  WP.spec_mono (tcb.decode_read_registers.armSAtX I D P B Y hks hcap h1 d1 ds1 vk1) fun _ h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩
 
 set_option maxHeartbeats 4000000 in
 /-- **`decode_read_registers` after the stall to `ArmQIAt ∧ TabKeepOrZero`** (module docstring). -/
@@ -378,14 +432,15 @@ local macro "lbl_neR" : tactic => `(tactic| exact lbl_ne_of_val (by
 
 set_option maxHeartbeats 2000000 in
 /-- **`readRegsQAt` exporting the slot fact** (A64-S1A gen 41). -/
-theorem tcb.decode.readRegsSAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
+theorem tcb.decode.readRegsSAtX (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
     {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
     (hl : lbl = fl4_abi.label.TCBReadRegisters) :
     tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r =>
-      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ∧ ArmVsK st H OS Vc s r.2.1 ∧ OSKeep st OS s r.2.1 ⦄ := by
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ∧ ArmVsK st H OS Vc s r.2.1 ∧ OSKeep st OS s r.2.1 ∧
+        BK r.2.1 ⦄ := by
   unfold tcb.decode
   refine WP.spec_bind (smp.remote_tcb_stall.delS hA D I a t) ?_
   rintro ⟨s1, a1⟩ ⟨⟨h1, d1⟩, ds1, vk1⟩
@@ -394,7 +449,18 @@ theorem tcb.decode.readRegsSAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len
     refine spec_ite (fun hc => absurd (hl.symm.trans hc) ?_) fun _ => ?_
     · lbl_neR
   refine spec_ite (fun _ => ?_) fun hc => absurd hl hc
-  exact tcb.decode_read_registers.armSAt I D P B Y hks hcap h1 d1 ds1 vk1
+  exact tcb.decode_read_registers.armSAtX I D P B Y hks hcap h1 d1 ds1 vk1
+
+/-- **`readRegsQAt` exporting the slot fact** (A64-S1A gen 41). Without the end state's `BlkOK` (`tcb.decode.readRegsSAtX`). -/
+theorem tcb.decode.readRegsSAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
+    {slot : U64} {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
+    (hl : lbl = fl4_abi.label.TCBReadRegisters) :
+    tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r =>
+      ArmQIAt st H Cs OS Vc ia ie s r.2.1 ∧ TabKeepOrZero st s r.2.1 ∧ ArmVsK st H OS Vc s r.2.1 ∧ OSKeep st OS s r.2.1 ⦄ :=
+  WP.spec_mono (tcb.decode.readRegsSAtX hA I D P B Y hks hcap hl) fun _ h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩
 
 set_option maxHeartbeats 2000000 in
 /-- **TCB ReadRegisters to `ArmQIAt ∧ TabKeepOrZero`** (module docstring). -/
@@ -409,6 +475,24 @@ theorem tcb.decode.readRegsQAt (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len
   WP.spec_mono (tcb.decode.readRegsSAt hA I D P B Y hks hcap hl) fun _ h => ⟨h.1, h.2.1, h.2.2.1⟩
 
 /-- **`readRegs_armQIAt` exporting the slot fact** (A64-S1A gen 41). -/
+theorem syscall.decode_invocation.readRegs_armSAtX (hA : P0.ArchTotal ar) {s : S}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {t : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (Y : SymL st H Cs s) (hks : HeapKsOff H (L.ksb s)) (hcap : obj.Slot.cap st slot s = ok (.Thread t))
+    (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.TCBReadRegisters)
+    (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
+      ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ∧ OSKeep st OS s s' ∧
+        BK s' ⦄ :=
+  syscall.decode_invocation.tcbG
+    (Φ := fun x => ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x ∧ ArmVsK st H OS Vc s x ∧
+      OSKeep st OS s x ∧ BK x)
+    ((fun h => ⟨h.1, h.2, ArmVsK.refl s, OSKeep.rfl' s, D.bxi.blk⟩) (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)))
+    a len blk call don fp buf
+    fun _ _ e => tcb.decode.readRegsSAtX hA I D P B Y hks hcap (e.trans hl)
+
+/-- **`readRegs_armQIAt` exporting the slot fact** (A64-S1A gen 41). Without the end state's `BlkOK` (`syscall.decode_invocation.readRegs_armSAtX`). -/
 theorem syscall.decode_invocation.readRegs_armSAt (hA : P0.ArchTotal ar) {s : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {t : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.Thread t) extra)
@@ -418,12 +502,7 @@ theorem syscall.decode_invocation.readRegs_armSAt (hA : P0.ArchTotal ar) {s : S}
     (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot (.Thread t) blk call don fp buf extra ⦃ r s' _ =>
       ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ∧ OSKeep st OS s s' ⦄ :=
-  syscall.decode_invocation.tcbG
-    (Φ := fun x => ArmQIAt st H Cs OS Vc ia ie s x ∧ TabKeepOrZero st s x ∧ ArmVsK st H OS Vc s x ∧
-      OSKeep st OS s x)
-    ((fun h => ⟨h.1, h.2, ArmVsK.refl s, OSKeep.rfl' s⟩) (ArmQIAt.ofPR ⟨B, Y⟩ ⟨Ac, D.bxi.blk⟩ id (PoolR.refl s) (ArmVs.refl s)))
-    a len blk call don fp buf
-    fun _ _ e => tcb.decode.readRegsSAt hA I D P B Y hks hcap (e.trans hl)
+  WP.spec_mono (syscall.decode_invocation.readRegs_armSAtX hA I D P B Y hks hcap a hl len blk call don fp buf) fun _ h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩
 
 /-- **The Thread arm of `decode_invocation` at ReadRegisters to `ArmQIAt ∧ TabKeepOrZero`** (module docstring). -/
 theorem syscall.decode_invocation.readRegs_armQIAt (hA : P0.ArchTotal ar) {s : S}

@@ -129,7 +129,7 @@ theorem JStage3A.ptUnmapT2StaleA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
     ⟨fun _ _ e => (by cases e), fun _ e => (by cases e), fun _ _ _ e => (by cases e)⟩
   have hno1 : ∀ y ∈ OS, y ≠ cslotAddrA cte → ∀ (mp : Bool) (a0 v0 : U64), capA st s1 y ≠ .PageTable ptr mp a0 v0 :=
     fun y hy e mp a0 v0 h => hno y hy e mp a0 v0 ((hOS1.capA hy).symm.trans h)
-  have main := J1.of_capVsFrameGA (hS := fun _ h => h)
+  have main := J1.of_capVsFrameGA (hS := fun _ _ _ _ _ _ _ h => h)
     (hptw := PtSetE.unmapHolder (by rw [capAtA_eq]; exact c1) (fun y hy hne mp a v => hno1 y (RS.sub y hy) hne mp a v))
     (hT2 := fun y hy e p0 a0' v0' hc hp0 => ⟨hp0, fun h => by
       have e0 := Set.mem_singleton_iff.1 h
@@ -269,7 +269,7 @@ theorem JStage3A.ptUnmapT2StaleA {AR : A → HwRootA → Prop} {Z : XSetsA} {H :
       obtain ⟨s5, σ6, hsc, ⟨c', heq', hg⟩, hσ6, HSu, J6, T6⟩ := setcap_core2TA hT' E0 RS J5' 
         ((hOS1.trans' hk2).trans' hk3) (hks3.trans hks2') (hcpu3.trans hcpu2') cte hab hcap hEnc hca
         ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ h => by cases h⟩ hok' (fun h => by cases h) (fun h => by cases h) hTr0 hnul0
-        (PtSrcA.unmPtA (fun h => h.2 rfl))
+        (PtSrcA.unmPtA ⟨fun hS => (E0.j.1.ext.pgd ptr (Or.inl hpT)).1 (Or.inr (Or.inl hS)), fun h => h.2 rfl⟩)
         (hptw := PtSetE.unmapHolder (by rw [capAtA_eq, ((hOS1.trans' hk2).trans' hk3).capA hx, hcap]) (fun y hy hne mp a v => by
           rw [capAtA_eq, ((hOS1.trans' hk2).trans' hk3).capA (RS.sub y hy)]; exact hno y (RS.sub y hy) hne mp a v))
       obtain ⟨asid', va', rfl, _, _⟩ := CapEqA.pt_mapped_iff.mp heq'

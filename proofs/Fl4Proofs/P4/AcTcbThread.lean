@@ -1,0 +1,127 @@
+/-
+P4 (DESIGN.md §9), S2c, AArch64: **TCB configuration** (row c3): the `threadControlCaps` arm of `invokeTcb`
+(four `installTcbCap`s and `installTcbFrameCap`) keeps `Integrity ∧ PasRefined ∧ FinK` (`FinPost`).
+
+The arm installs several slots of one TCB one after the other, and every delete needs `FinK` of the state the previous
+insert left: the combinators `FPS` / `FPE` (state-monad / exception-monad) carry `FinPost` through binds.
+Premises (named): `objAbs target = subject`; for each installed cap `(nc, src)`: `objAbs src.1 = subject`,
+`∀ σ, CapPolicyOk aag σ target nc` (state-free: `CapPolicyOk.stateFree` from the entry state for a non-Reply cap) and
+`FrameBound nc` (`InstOk`); `hmq` (`aag.mayEditReadyQueues`) for the final `rescheduleRequired` of the frame-cap install.
+-/
+import Fl4Proofs.P4.AcTcbInst
+import Fl4Proofs.P4.AcFinInvSched
+
+namespace Fl4Proofs.P4
+
+open Fl4AcBase Fl4Spec Fl4Proofs.P3
+open Classical
+
+noncomputable section
+
+variable {L : Type} [HasIoAbs L] {aag : PASX L}
+
+/-- `FinPost` along every outcome of a state-monad computation. -/
+def FPS (aag : PASX L) {α : Type} (m : SMonad Unit α) : Prop :=
+  ∀ σ, PasRefined aag σ → FinK σ → ∀ y ∈ (m σ).1, FinPost aag FinK σ y.2
+
+/-- `FinPost` along every outcome of an exception-monad computation. -/
+def FPE (aag : PASX L) {α : Type} (m : PMonad Unit α) : Prop :=
+  ∀ σ, PasRefined aag σ → FinK σ → ∀ y ∈ (m σ).1, FinPost aag FinK σ y.2
+
+theorem FPS.pure {α : Type} (a : α) : FPS aag (Pure.pure a : SMonad Unit α) := fun σ hp hk y hy => by
+  have : y = (a, σ) := hy
+  subst this
+  exact FinPost.refl hp hk
+
+theorem FPS.gets {α : Type} (f : State Unit → α) : FPS aag (NonDet.gets f : SMonad Unit α) := fun σ hp hk y hy => by
+  have : y = (f σ, σ) := hy
+  subst this
+  exact FinPost.refl hp hk
+
+theorem FPS.bind {α β : Type} {m : SMonad Unit α} {f : α → SMonad Unit β} (h1 : FPS aag m) (h2 : ∀ a, FPS aag (f a)) :
+    FPS aag (m >>= f) := fun σ hp hk y hy => by
+  obtain ⟨z, hz, hy'⟩ := bind_mem hy
+  have F := h1 σ hp hk z hz
+  exact F.trans (h2 z.1 z.2 F.2.1 F.2.2 y hy')
+
+theorem FPS.when (c : Prop) [Decidable c] {m : SMonad Unit Unit} (h : c → FPS aag m) :
+    FPS aag (NonDet.when c m) := by
+  unfold NonDet.when
+  by_cases hc : c
+  · rw [if_pos hc]; exact h hc
+  · rw [if_neg hc]; exact FPS.pure _
+
+/-- A computation that is `Integrity ∧ PasRefined`-preserving and keeps `FinK`. -/
+theorem FPS.of {α : Type} {m : SMonad Unit α} (hv : PIV aag m) (hk : KP m) : FPS aag m := fun σ hp hK y hy =>
+  ⟨(hv σ hp y hy).1, (hv σ hp y hy).2, hk σ hK y hy⟩
+
+theorem FPE.returnOk {α : Type} (a : α) : FPE aag (NonDetE.returnOk a : PMonad Unit α) := fun σ hp hk y hy => by
+  have := returnOkE_mem hy
+  subst this
+  exact FinPost.refl hp hk
+
+theorem FPE.liftE {α : Type} {m : SMonad Unit α} (h : FPS aag m) : FPE aag (NonDetE.liftE m : PMonad Unit α) :=
+  fun σ hp hk y hy => by
+  obtain ⟨a, s', ha, rfl⟩ := liftE_mem hy
+  exact h σ hp hk (a, s') ha
+
+theorem FPE.bind {α β : Type} {m : PMonad Unit α} {f : α → PMonad Unit β} (h1 : FPE aag m) (h2 : ∀ a, FPE aag (f a)) :
+    FPE aag (m >>= f) := fun σ hp hk y hy => by
+  rcases bindE_mem hy with ⟨a, s', h1', h2'⟩ | ⟨e, s', h1', h2'⟩
+  · have F := h1 σ hp hk _ h1'
+    exact F.trans (h2 a s' F.2.1 F.2.2 y h2')
+  · subst h2'
+    exact h1 σ hp hk _ h1'
+
+/-- The premises on one cap to install. -/
+def InstOk (aag : PASX L) (target : ObjRef) (o : Option (Cap × CslotPtr)) : Prop :=
+  ∀ nc src, o = some (nc, src) →
+    aag.objAbs src.1 = aag.subject ∧ (∀ σ' : State Unit, CapPolicyOk aag σ' target nc) ∧ FrameBound nc
+
+theorem KP.threadSet_ipc (ptr : VSpaceRef) (t : ObjRef) :
+    KP (Fl4Spec.threadSet (fun x => { x with tcbIpcBuffer := ptr }) t : SMonad Unit Unit) := fun σ hk y hy => by
+  obtain ⟨x, hold, rfl⟩ := threadSet_memF hy
+  exact hk.setTcb hold rfl (Or.inl rfl) (Or.inl rfl)
+
+/-- The `checkCapAt` chain of an install, from a state with `FinPost` data. -/
+theorem chkInsert_fin {target : ObjRef} {slot src : CslotPtr} {idx : CnodeIndex} {newCap : Cap} {σ : State Unit}
+    (hp : PasRefined aag σ) (hk : FinK σ) (hown : aag.objAbs target = aag.subject)
+    (hsrc : aag.objAbs src.1 = aag.subject) (hpol : ∀ σ' : State Unit, CapPolicyOk aag σ' target newCap)
+    (hfb : FrameBound newCap) {x : Unit × State Unit}
+    (hx : x ∈ ((do
+      let live ← getCap src
+      NonDet.when (sameObjectAs newCap live) (do
+        let live' ← getCap slot
+        NonDet.when (sameObjectAs (.threadCap target) live') (capInsert newCap src (target, idx))) :
+        SMonad Unit Unit) σ).1) : FinPost aag FinK σ x.2 := by
+  obtain ⟨⟨live, t1⟩, hg1, g1⟩ := bind_mem hx
+  obtain ⟨hl1, e1⟩ := getCap_memC hg1
+  have av1 := getCap_avail hg1
+  simp only at e1 g1 av1
+  subst e1
+  unfold NonDet.when at g1
+  by_cases c1 : sameObjectAs newCap live
+  · rw [if_pos c1] at g1
+    obtain ⟨⟨live', t2⟩, hg2, g2⟩ := bind_mem g1
+    obtain ⟨-, e2⟩ := getCap_memC hg2
+    simp only at e2 g2
+    subst e2
+    by_cases c2 : sameObjectAs (.threadCap target) live'
+    · rw [if_pos c2] at g2
+      have I := capInsert_step_pol hp hsrc hown hpol g2
+      have K := FinK.ofCapInsert hk (KeyIn.of_same av1 c1 hfb) g2
+      exact ⟨I.1, I.2, K⟩
+    · rw [if_neg c2] at g2
+      have e' := (Prod.mk.inj (show x = _ from g2)).2
+      show FinPost aag FinK _ x.2
+      rw [e']
+      exact FinPost.refl hp hk
+  · rw [if_neg c1] at g1
+    have e' := (Prod.mk.inj (show x = _ from g1)).2
+    show FinPost aag FinK _ x.2
+    rw [e']
+    exact FinPost.refl hp hk
+
+end
+
+end Fl4Proofs.P4

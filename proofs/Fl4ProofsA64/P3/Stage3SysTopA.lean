@@ -10,8 +10,7 @@ entries and false for an invocation (Retype / delete / insert change them). Arch
 * `kernelEntry_recGA`: the unified top with `hbody` ending in `A64RelS3`. The three fault entries stay as they are.
 
 Named premises: those of `kernelEntry_recA` ([P] `ArchTotal`, `ArchPlat`, `ArchSwFA`, `FinPlatA`, [S] `hCs`);
-`hGap` (`SchedGapFreeA` at the body's reached record `A64RelS3`: [S] `oneDomain`, [P] `minAgree`, [P] `ticks`, [J] `timer`, guarded by the run awaken → select → `switch_sched_context`); `hNat` ([S4]
-`hNative`, ghost-free).
+`hGap` (`SchedGapFreeA` at the body's reached record `A64RelS3`: [S] `oneDomain`, [P] `minAgree`, [P] `ticks`, [J] `timer`, guarded by the run awaken → select → `switch_sched_context`).
 New module.
 -/
 import Fl4ProofsA64.P3.Stage3KEntryFaultFinA
@@ -63,9 +62,6 @@ set_option maxHeartbeats 2000000 in
 theorem A64RelS3.finishA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch : ArchSwFA st ar)
     (hCs : ∀ c ∈ Cs, c.val < fl4A64Platform.numNodes) (P : FinPlatA ar AR')
     (G : ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s a σ m m' → SchedGapFreeA st m' s a σ ar tm view)
-    (hNat : ∀ τ1 τ2, ((), τ1) ∈ (fl4Schedule kLimitA view σ).1 →
-      ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
-      ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM)
     (R : A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s a σ m) :
     syscall.finish st ar s a ⦃ r => StepPostA (KExitA st ar AR' hPl.ipa m) (fl4Finish kLimitA view) σ r ⦄ := by
   obtain ⟨m', hg, Z, H, OS, U, Ac, Pp, Tb, Lv, ia, ie, N, E, Rp, Bf, stack, κ, hZ, J, B⟩ := R
@@ -73,34 +69,29 @@ theorem A64RelS3.finishA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch : Arch
   have hCs' : ∀ c ∈ Z.Cs, c.val < fl4A64Platform.numNodes := fun c hc => hCs c (hZ ▸ hc)
   have hmb : ∀ a, sporadic.min_budget ar a ⦃ mb => mb.bv = MIN_BUDGET ⦄ := fun a =>
     WP.spec_mono (G'.ticks a).minBudget fun _ h => h.trans G'.minAgree
-  refine WP.spec_mono (JStage3A.finishEA hA hPl arch hCs' P.h1 J B.sw B.toBodyExitA
-    (JStage3A.fireSigA hA hPl hCs' P.h1 hmb P.hmax P.htu)
-    (G'.toGap Z κ) P.arK P.toUs hNat) ?_
-  rintro r ⟨τ, hm, k⟩
-  exact ⟨τ, hm, KExitA.ofAt st ar hg k⟩
+  refine WP.spec_mono (JStage3A.finishVmEA hA hPl arch hCs' P.h1 P.vcpuPlat P.vcpuKeeps (P.vcpuVmRoot st) J B.sw
+    B.toBodyExitA (JStage3A.fireSigA hA hPl hCs' P.h1 hmb P.hmax P.htu)
+    (G'.toGap Z κ) P.arK P.toUs) ?_
+  rintro r ⟨τ, hm, m'', hg2, k⟩
+  exact ⟨τ, hm, m'', hg.trans hg2, k⟩
 
 /-- **The unified kernel-entry top for entries whose body changes the ghost sets** (module docstring).
 
 Coverage (s4w): the VCPU labels 60-69, including `ARMVCPU_Run`, refine at the body / dispatch level (`VcpuScopeA`);
 the VM-exit entries `runExit` and `runVppi` refine end to end (`P3/Stage3VcpuExitWireA`, which supplies `hbody`,
-`hGap` and `hNat` for them). The `finish` carries [S4] `hNat` (`hNative`), so a Run that resumes the guest (the caller
-stays current in `runningVM`) is outside this top. `vgic`, `vppi`, `vcpuExit` and `vcpuFault` are deferred to the S4
-guest-lifecycle follow-up. -/
+`hGap` for them). The `finish` is `JStage3A.finishVmEA` (`P3/Stage3KEntryFinishVmA`): the current thread may resume its
+guest (`KExitVmAt`), so a Run that leaves the caller current in `runningVM` is inside this top. -/
 theorem kernelEntry_recGA (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) (arch : ArchSwFA st ar)
     (hCs : ∀ c ∈ Cs, c.val < fl4A64Platform.numNodes) (P : FinPlatA ar AR')
     (s : S) (a : A) (σ : State Unit) (e : KEventA) (run : kRuns st s e)
     (hbody : kBodyA st ar s a e ⦃ r => StepPostA (fun s' a' τ =>
       A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m) (kOpA e) σ r ⦄)
     (hGap : ∀ s' a' τ, kBodyA st ar s a e = ok (s', a') → ((), τ) ∈ (kOpA e σ).1 →
-      ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view)
-    (hNat : ∀ s' a' τ, kBodyA st ar s a e = ok (s', a') → ((), τ) ∈ (kOpA e σ).1 →
-      A64RelS3 st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m → ∀ τ1 τ2,
-      ((), τ1) ∈ (fl4Schedule kLimitA view τ).1 → ((), τ2) ∈ (fl4ActivateThread (Z := Unit) τ1).1 →
-      ∀ y, τ2.kheap τ2.curThread = some (.tcb y) → y.tcbState ≠ .ext .runningVM) :
+      ∀ m', A64RelS3at st AR' ar hPl.ipa fl4A64Platform.numNodes Cs s' a' τ m m' → SchedGapFreeA st m' s' a' τ ar tm view) :
     kCodeA st ar s a e ⦃ out =>
       StepPostA (KExitA st ar AR' hPl.ipa m) (kOpA e >>= fun _ => fl4Finish kLimitA view) σ out ⦄ :=
   kernelEntry_stage3A s a σ e run hbody fun r τ eb op RB =>
-    A64RelS3.finishA hA hPl arch hCs P (hGap r.1 r.2 τ eb op) (hNat r.1 r.2 τ eb op RB) RB
+    A64RelS3.finishA hA hPl arch hCs P (hGap r.1 r.2 τ eb op) RB
 
 end
 

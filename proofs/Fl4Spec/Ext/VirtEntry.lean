@@ -140,7 +140,8 @@ def maybeHandleInterruptV (onCore : ObjRef → Bool) (inKernel : Bool) : SMonad 
 
 /-- `Ext/Timer`'s `fl4TimerSignal` with `sendSignalV`. -/
 def fl4TimerSignalV (onCore : ObjRef → Bool) (σ σ' : State Z) : Prop :=
-  ∃ n b, sendSignalV onCore n b σ = ({((), σ')}, False)
+  ∃ t tc n b, σ.kheap t = some (.tcb tc) ∧ tc.tcbBoundNotification = some n ∧
+    sendSignalV onCore n b σ = ({((), σ')}, False)
 
 /-- `Ext/Timer`'s `fl4TimerFire` with `fl4TimerSignalV`. -/
 def fl4TimerFireV (onCore : ObjRef → Bool) (σ σ' : State Z) : Prop :=

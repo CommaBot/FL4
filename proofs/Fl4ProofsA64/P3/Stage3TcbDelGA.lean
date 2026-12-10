@@ -74,7 +74,9 @@ theorem JSyscallA.delRestartWGA {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m 
           (e ▸ Or.inl (Or.inr (stA_tcbStepWA (fun t ht => J.sr.core.tcbs t ht) htZ)))) rfl
   have fx : DelCapFxA st Z H (L.wr s (stA (L.curW s)) sched.TS_RESTART) :=
     { fhSlot := fun t ht => isSlot_fhA ((J'.sr.thT t).2 ht)
+      tmoSlot := fun t ht => isSlot_tmoA ((J'.sr.thT t).2 ht)
       fhOK := J'.fhOK
+      vfh := J'.vfh
       ptCapIn := J'.ptCapIn }
   have X : DelXA6G st Ag AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar hPl.ipa))
       (L.wr s (stA (L.curW s)) sched.TS_RESTART) a (stUpdA σ σ.curThread x' .restart) Z.G :=
