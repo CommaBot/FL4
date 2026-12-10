@@ -1,5 +1,6 @@
 import Fl4ProofsA64.P3.S1aActUtThenSend
 import Fl4ProofsA64.P3.S1aActUtRunWit
+import Fl4ProofsA64.P3.S1aActUtFin2Sup
 import Fl4ProofsA64.P1.S1aSysPlaceLk
 import Fl4ProofsA64.P1.S1aActYieldPlace
 
@@ -126,9 +127,9 @@ theorem ut_retype_send_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw 
               syscall.dispatch_syscall bst AR1 t a3 fl4_abi.syscall.SysNBSend = ok (X, a3) ∧
               syscall.syscall bst AR1 u a2 fl4_abi.syscall.SysNBSend false =
                 (do let (y2, a4) ← syscall.finish bst AR1 X a3; ok (false, y2, a4)) ∧
-              bL.curW X = RT ∧ bL.mem X (stA RT) = sched.TS_RUNNING ∧ FreshEp bst SL EP X) := by
+              bL.curW X = RT ∧ bL.mem X (stA RT) = sched.TS_RUNNING ∧ FreshEp bst SL EP X ∧ Fin2Ch X) := by
   obtain ⟨a', y, u, esys, user, curu, capU, -, freshU, stU, after2⟩ := ut_retype_then_send O OU U hsl hr a ha
-  obtain ⟨a1e, a2e, af, X, y2, hb, dsp, hfin, esys2, cury2, -, -, -, look2, -, -, -⟩ := ut_exit_closed O OU U hsl hr a ha
+  obtain ⟨a1e, a2e, af, X, y2, hb, dsp, hfin, esys2, cury2, -, -, -, look2, -, kyy, -⟩ := ut_exit_closed O OU U hsl hr a ha
   have same := Prod.mk.inj (Prod.mk.inj (ok_inj_ff (esys.symm.trans esys2))).2
   obtain ⟨ey, ea⟩ := same
   subst ey ea
@@ -292,7 +293,36 @@ theorem ut_retype_send_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw 
     (s2 := y) (s3 := u) (s4 := u) (W := ∅) run1 ni (fun _ h => h.elim) (WritesIn.refl _ _) P2 userH (UserVcpu.refl u) k
   refine ⟨res, s', a'', e, run2, S1aRunG.exit Wit2.ar1_total E0 run2, t, a3, eut, ut_restartCases t a3, bfalse, fun h => ?_⟩
   obtain ⟨s1, X2, hset, send, hrunning, hdisp, esc, curX, stX, fr⟩ := btrue h
-  exact ⟨s1, X2, hset, send, hrunning, hdisp, esc, curX, stX, fr⟩
+  -- the chain facts at `X2` (`Fin2Ch`)
+  have hp : S1aPre bst AR1 u a2 (S1aCapArm bst fun s c => EpArm bst s c) :=
+    pre _ ⟨ut_suffOfRestart h, fun c hc => by
+      rw [curT, creg'] at hc
+      cases ok_inj_ff hc
+      exact arm⟩
+  obtain ⟨⟨Ac, Ub, Du⟩, Pu, hUu, hCu, niu, hRVu⟩ := id Eu
+  have px := syscall.syscall.sendE.prefixX Wit2.ar1_total a2 (blk := false) Du Pu hUu hCu niu nvm hRVu hp
+  rw [curu, tcb_reg_eqA, WP.spec_ok, ut_set_regA, WP.spec_ok, flags_ok, WP.spec_ok] at px
+  obtain ⟨-, px⟩ := px
+  rw [eut, WP.spec_ok] at px
+  simp only [WP.uncurry'_pair] at px
+  obtain ⟨-, ⟨Ub2, -, D2⟩, -, hQ⟩ := px
+  obtain ⟨Ub3, -, D3, rv3⟩ := syscall.dispatch_syscall.sendE.chainX Wit2.ar1_total a3 (Or.inr ⟨rfl, rfl⟩) D2 hQ hdisp
+  obtain ⟨q', ad', -, -, -, -, -, -, run', -, -, null1000, ⟨badge, xx, y0, zz, w0, cap⟩, -, -⟩ :=
+    ut_retype_closed O OU U hsl hr (fun _ => 0) (fun _ => 0) 0#u64 a1
+  have hq : q' = q := (Prod.mk.inj (Prod.mk.inj (ok_inj_ff (run'.symm.trans hrun))).2).1
+  subst hq
+  obtain ⟨hx, out⟩ := ut_epFacts Er null1000 cap
+  have q0y := Dy.ch.blk.1.choose_spec.choose_spec
+  have hcTy : bL.curW y ∈ H2.tcbs := q0y.curT
+  rw [cury2] at hcTy
+  have kX := ut_ksbX hcTy (q0y.tcbs _ hcTy) q0y.tcbs (q0y.nodes _ q0y.cur) userH eut hset hrunning
+  have hk : bL.ksb X2 = bL.ksb q' := kX.1.trans (kyy.trans Er.rt.ksb.symm)
+  have hcT2 : RT ∈ H2.tcbs := by
+    have this : bL.curW X2 ∈ H2.tcbs := D3.ch.blk.1.choose_spec.choose_spec.curT
+    rwa [curX] at this
+  exact ⟨s1, X2, hset, send, hrunning, hdisp, esc, curX, stX, fr,
+    ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, D3, rv3, hcT2, hx,
+      fun b al inside => ⟨(out b al inside).1.ksb hk, (out b al inside).2⟩⟩⟩
 
 end
 
