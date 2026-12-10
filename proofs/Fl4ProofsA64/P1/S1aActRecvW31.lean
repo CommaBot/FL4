@@ -1,20 +1,17 @@
-import Fl4ProofsA64.P1.S1aActRecvB
 import Fl4ProofsA64.P1.S1aActRecvD
 import Fl4ProofsA64.P1.S1aActEntDGen
 import Fl4ProofsA64.P1.S1aActFaultX
 
 /-!
-P1 (aarch64, Wave 31 slot 3): **`handle_recv` on every arm**, and why `RecvN` / `RecvA` cover no run.
+P1 (aarch64, Wave 31 slot 3): **`handle_recv` on every arm.**
 
-* **`RecvA.not` / `RecvN.not`**: the two arm conditions ask every `cptr` of the same state to look up both a receive cap (`RecvArm`) and a Reply cap, so they
-  are false at every state.
 * **`syscall.handle_recv.armF`**: the dispatch walk with no condition on the looked-up caps: the exits are `receive_ipc`, `receive_signal`, `cap_fault_recv`
   and the unchanged state.
 * **`syscall.handle_recv.allArms`**: from a chain state `handle_recv` keeps `SchedAct` and [J] `RunVcpuInv`, whatever the cap and reply pointers look up
   (cap fault, waiting sender, bound notification of another thread included): `armF` with `cap_fault_recv.schedActX`, `receive_signal` and
   `RecvPre.rfs`.
 * **`syscall.syscall.recv.entDF`**: the `Recv` / `NBRecv` / `Wait` / `NBWait` entry with the exit chain. Its per-run premise is the prefix's returns, the clear
-  trap flag and `BudgetSuff`; **no arm condition**, so it is not vacuous for the reason `RecvN` / `RecvA` are: the premise asks nothing of the receive.
+  trap flag and `BudgetSuff`; **no arm condition**: the premise asks nothing of the receive (instantiated at `S2` by `s2_recv_closed`, S1aActRecvS2W31).
 
 **Premises**: [P] `P0.ArchTotal`; [J] `RunVcpuInv` and `stA cur ≠ TS_RUNNING_VM` at the start; per run `BudgetSuff`; `UserOK`, `CurRun`, `SysPlace` of the entry
 state. No `[S]`.
@@ -28,22 +25,6 @@ open fl4_core_a64 Fl4ProofsA64.P0.Consts
 section
 variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
 variable {Rp Nt : Set U64}
-
-/-- **`RecvA` holds at no state** (module docstring). -/
-theorem RecvA.not (s : S) : ¬ RecvA st s := by
-  intro h
-  have x : cspace.lookup_cap st s (L.curW s) 0#u64 ⦃ _ => False ⦄ := by
-    refine WP.spec_mono (WP.spec_and (h.1 0#u64) (h.2.1 0#u64)) fun r hr => ?_
-    obtain ⟨⟨c, e, hc⟩, q, g, e'⟩ := hr
-    rw [e] at e'
-    cases e'
-    rcases hc with ⟨_, _, _, _, _, e⟩ | ⟨_, _, _, e⟩ <;> cases e
-  revert x
-  cases cspace.lookup_cap st s (L.curW s) 0#u64 <;> simp [WP.spec_vis, WP.spec_div, WP.spec_ok]
-
-/-- **`RecvN` holds at no state** (module docstring). -/
-theorem RecvN.not {A : Type _} {ar : machine.Arch A} (s : S) (a : A) : ¬ W7.R.ST.RecvN st H ar s a :=
-  fun h => RecvA.not (st := st) s ⟨h.1, h.2.1, h.2.2.1⟩
 
 /-- **`handle_recv` on every arm**, for any post (module docstring). `E` carries a fact of the looked-up endpoint to `RI`. -/
 theorem syscall.handle_recv.armF {A : Type _} {ar : machine.Arch A} (s : S) (a : A) (blk rep : Bool)

@@ -3444,8 +3444,6 @@ import Fl4ProofsA64.P1.S1aActIpcS3
 import Fl4ProofsA64.P1.S1aActArmEntRv
 import Fl4ProofsA64.P1.S1aActRecv
 import Fl4ProofsA64.P1.S1aActRecvEnt
-import Fl4ProofsA64.P1.S1aActRecvN
-import Fl4ProofsA64.P1.S1aActRecvB
 import Fl4ProofsA64.P1.S1aActRecvS
 import Fl4ProofsA64.P1.S1aActRecvC
 import Fl4ProofsA64.P1.S1aActRecvD
