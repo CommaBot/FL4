@@ -8,7 +8,7 @@ P1 (aarch64, W36 slot 4): **the SchedControl `ConfigureFlags` arm of `decode_inv
 (`set_thread_state.schedAct`, `configure_flags.schedAct`). Every error leaf leaves the state unchanged.
 **`syscall.decode_invocation.schedControl_armT`**: the same at `decode_invocation`.
 
-Named premises: [P] `P0.ArchTotal`. Case facts [J] as S1aCSchedCtlD (`hcpu`, `hsz`), and `SchedAct` at the start. New file only.
+Named premises: [P] `P0.ArchTotal`. Case facts as S1aCSchedCtlD ([J] `hcpu`, [S] `hsz`), and `SchedAct` at the start. New file only.
 -/
 import Fl4ProofsA64.P1.S1aCSchedCtlD
 import Fl4ProofsA64.P1.S1aCTcbSusV
@@ -170,7 +170,7 @@ theorem schedcontext.decode_sched_control.armT (hA : P0.ArchTotal ar) {s : S} {a
   exact rv1 y hy (by rw [← ry]; exact h0)
 
 set_option maxHeartbeats 8000000 in
-/-- **SchedControl ConfigureFlags posts `ArmTPost`** (the SchedControl arm of `decode_invocation`; case facts [J] `hcpu`, `hsz`). -/
+/-- **SchedControl ConfigureFlags posts `ArmTPost`** (the SchedControl arm of `decode_invocation`; case facts [J] `hcpu`, [S] `hsz`). -/
 theorem syscall.decode_invocation.schedControl_armT (hA : P0.ArchTotal ar) {s : S}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot cpu : U64} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s (.SchedControl cpu) extra)

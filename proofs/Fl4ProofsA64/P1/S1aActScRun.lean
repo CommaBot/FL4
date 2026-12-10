@@ -2,13 +2,13 @@
 P1 (aarch64, W36 slot 4): **`handle_invocation` on the SchedControl `ConfigureFlags` arm, ending over the grown active set** (the run of an invocation that makes a
 SchedContext active).
 
-`configure_flags` makes the target SC active (`insert target Ac`, `configure_flags.blkV`): the chain at the exit is over a larger `Ac`
+`configure_flags` may make the target SC active (`insert target Ac`, `configure_flags.blkV`): the chain at the exit is over some `Ac2`
 (`S1aKD` with `Ac2`, as the Untyped Retype's exit heap, `S1aActUtEpi`). The existing chain steps are stated at one `Ac`, so:
 
 * **`S1aChain.ofXfer2A`**, **`S1aChainD.ofArmTA`**, **`S1aChainD.ofArmTKA`**: `ofXfer2` / `ofArmT` / `ofArmTK` with the post's `BlkOK` over another active set `Ac2`
   (the chain's only `Ac` field is `blk`; `S1aChain.ofKeepParts` already takes `Ac'`).
 * **`ScArm`**: the per-run arm fact: the invocation's lookups succeed on a `SchedControl cpu` cap, the label is `SchedControlConfigureFlags`;
-  [J] `cpu ∈ Cs` and [J] `hsz` (every non-null SchedContext cap of the extra slots carries its object's size, `sz.val = H.scBits p`)
+  [J] `cpu ∈ Cs` and **[S] `hsz`** (every non-null SchedContext cap of the extra slots carries its object's size, `sz.val = H.scBits p`: a cap-legality invariant, kept per run until the chain gives it)
   (S1aCSchedCtlD: neither is a consequence of `SlotTy` / `CapTy`; the producer is the future cap-typing column; closed at the witness state).
   `SnArmSc`, `SnDecL.ofSc`: the label gate over it.
 * **`syscall.handle_invocation.schedCtl.runKD2`**: with the lookups and the decode's premises, `Send` / `NBSend` / `Call` shapes: the result is `Ok ()`, `SchedAct`,
@@ -16,7 +16,7 @@ SchedContext active).
   (the caller's restart completes: `reply_success_empty` for a call, `set_thread_state RUNNING`; `reply_error` for a decode error of a call) is
   S1aKsbHi's `chainW` success branch over the chain at `Ac2`.
 
-Named premises: [P] `P0.ArchTotal`; [J] `hcpu`, `hsz` (in `ScArm`). No [S]. New file only.
+Named premises: [P] `P0.ArchTotal`; [J] `hcpu`, [S] `hsz` (in `ScArm`). New file only.
 -/
 import Fl4ProofsA64.P1.S1aActScArmT
 import Fl4ProofsA64.P1.S1aActUtCallEpi
@@ -68,7 +68,7 @@ theorem S1aChainD.ofArmTKA {s q : S}
   S1aKD.mk (D.ofArmTA P) P.2.2.2.1.1.1
 
 variable (st) in
-/-- **The arm fact of the SchedControl `ConfigureFlags` entry** (module docstring; [J] `cpu ∈ Cs`, [J] `hsz`). -/
+/-- **The arm fact of the SchedControl `ConfigureFlags` entry** (module docstring; [J] `cpu ∈ Cs`, [S] `hsz`). -/
 def ScArm (H : Heap) (Cs : Set U64) (s : S) (cptr : U64) : Prop :=
   ∃ r1 cpu buf info e, cspace.lookup_slot st s (L.curW s) cptr = ok (core.result.Result.Ok r1) ∧
     obj.Slot.cap st r1.slot s = ok (.SchedControl cpu) ∧ msg.msg_info st s (L.curW s) = ok info ∧
