@@ -83,23 +83,18 @@ theorem cfg_osKeep {T Ω Sg : Set U64} {bud : U64} {y : BS} (hT : TcbAddr RT) (h
 
 theorem regWA_eq (t r : U64) : regWA t r = Endp.regA t r := rfl
 
-set_option maxHeartbeats 1600000 in
 /-- **A written register reads its value at `rcPre (cfgS4 bud y) RT`**. -/
 theorem cfg_regRd {bud : U64} {y : BS} (hT : TcbAddr RT) {r v : U64} (hm : (r, v) ∈ cfgRl bud) :
     bL.mem (rcPre (cfgS4 bud y) RT) (regWA RT r) = v := by
   have hr : r.val < 37 := cfg_rl_lt (r, v) hm
-  have hne : Endp.regA RT layout.reg.FAULT_IP ≠ regWA RT r := by
-    rw [regWA_eq]
-    intro e
-    have a := ut_regVal layout.reg.FAULT_IP (by simp [layout.reg.FAULT_IP])
-    have b := ut_regVal r hr
-    have := congrArg UScalar.val e
-    have h34 : layout.reg.FAULT_IP.val = 34 := by simp [layout.reg.FAULT_IP]
-    have h6 : r.val < 6 := cfg_rl_lt6 (r, v) hm
-    have hrr : r ≠ layout.reg.FAULT_IP := fun e => by rw [e] at h6; omega
-    exact hrr (UScalar.eq_of_val_eq (by omega))
+  have h6 : r.val < 6 := cfg_rl_lt6 (r, v) hm
+  have a := ut_regVal layout.reg.FAULT_IP (by simp [layout.reg.FAULT_IP])
+  have b := ut_regVal r hr
+  have h34 : layout.reg.FAULT_IP.val = 34 := by simp [layout.reg.FAULT_IP]
+  rw [regWA_eq]
   unfold rcPre
-  rw [bL.mem_wr_ne (regAl hT _ (by simp [layout.reg.FAULT_IP])) (by rw [regWA_eq]; exact regAl hT _ hr) (fun e => hne (UScalar.eq_of_val_eq e)), regWA_eq]
+  rw [bL.mem_wr_ne (regAl hT _ (by simp [layout.reg.FAULT_IP])) (regAl hT _ hr) (by omega)]
+  unfold cfgS4
   exact usrReg_mem_in (st := bst) hT cfg_rl_lt cfg_rl_nodup _ hm
 
 theorem bufWA_val (k : U64) (hk : k.val < 512) : (bufWA (bwv IPb) k).val = IPb + 8 * k.val := by
