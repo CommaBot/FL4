@@ -24,9 +24,9 @@ section
 variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {T : Set U64} {Ω : Set U64} {H : Heap}
 variable {Cs Sg Rp Scs Nt Ac : Set U64} {Z : U64 → Nat}
 
-variable (st H ar) in
+variable (st) in
 /-- `RecvN` without "the endpoint has no waiting sender": the receive arms (module docstring). -/
-def RecvA {A : Type _} {ar : machine.Arch A} (s : S) : Prop :=
+def RecvA (s : S) : Prop :=
   (∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∃ c, r = .Ok c ∧ RecvArm c ⦄) ∧
   (∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∃ q g, r = .Ok (.Reply q g) ⦄) ∧
   (∀ p, obj.Ntfn.bound_tcb st p s ⦃ bd => bd = 0#u64 ∨ bd = L.curW s ⦄)
@@ -85,10 +85,22 @@ theorem endpoint.receive_from_sender.rvC {A : Type _} {ar : machine.Arch A} (hA 
           obtain ⟨s3, a3⟩ := r
           simp only [WP.uncurry'_pair] at x ⊢
           exact hp.step x.1 x.2)))
-    (fun X s2 t v Q R h2 ht et hp => fun _ hq => WP.spec_and hq
-      (WP.spec_mono (sched.set_thread_state.state s2 t v Q R h2 ht hX.1 hSg.sub) fun s3 x => by
-        exact hp.step (hp.1.keepT x.2 (Or.inr (by rw [hp.2 _ ht, et]; exact hz))) fun y hy =>
-          x.2.fld y hy 3672#u64 (by simp) (by simp) (by simp) (by simp) (fun _ => ⟨by simp, by simp⟩)))
+    (fun X s2 t v Q R h2 ht et hp => fun _ hq => WP.spec_and hq (by
+      -- `t` is the head sender, which runs no VCPU (the hook has no object facts at `s2`: walk the two writes)
+      have hz2 : L.mem s2 (runVcpuA t) = 0#u64 := by rw [hp.2 _ ht, et]; exact hz
+      have r1 := Rv0.wr_st (v := v) ⟨hp.1, hz2⟩ h2.tcbs ht
+      unfold sched.set_thread_state
+      refine WP.spec_bind (obj.Tcb.set_state.spec s2 t v) fun s3 e3 => ?_
+      subst e3
+      have hN : NodePlaced st T (L.wr s2 (stA t) v) (L.cpu (L.wr s2 (stA t) v)) := by
+        rw [LawfulStore.cpu_wr]; exact (h2.nodes _ h2.cur).ksb (L.ksb_wr _ _ _)
+      refine WP.spec_mono (sched.schedule_tcb.rvst _ t h2.tcbs hN) fun s4 f => ?_
+      refine ⟨r1.1.rvSt f, fun y hy => (f y hy).2.trans (Eq.trans ?_ (hp.2 y hy))⟩
+      rw [stA_eq]
+      exact L.mem_wr_ne (field_aligned (h2.tcbs t ht) (by simp) (by simp))
+        (field_aligned (K := 3672#u64) (h2.tcbs y hy) (by simp) (by simp))
+        (fun e => field_ne (K1 := 3328#u64) (K2 := 3672#u64) (h2.tcbs t ht) (h2.tcbs y hy) (by simp) (by simp)
+          (fun _ => by simp) (UScalar.eq_of_val_eq e))))
     (fun s2 t Q R h2 hB2 hSg2 ht _ _ _ hp => fun _ hq => WP.spec_and hq
       (WP.spec_mono (WP.spec_and
         (sched.possible_switch_to.fld (K := 3328#u64) s2 t h2 hB2 hSg2 ht (by simp) (by simp) (by simp) (by simp))
@@ -147,7 +159,7 @@ theorem syscall.handle_recv.sndr (hA : P0.ArchTotal ar) {s : S} (a : A) (blk rep
     (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (hU : UserOK st H.tcbs Cs H.omega H U s)
     (hs : SchedAct st s) (hc : CanBlock st H.tcbs Ac s (L.curW s)) (hrun : L.mem s (stA (L.curW s)) ≠ sched.TS_INACTIVE)
     (h3 : ∀ n ∈ H.ntfns, L.epState s n ≠ 3#u64) (hRV : RunVcpuInv st H.tcbs s)
-    (hvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hRS : RecvA st ar s) :
+    (hvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hRS : RecvA st s) :
     syscall.handle_recv st ar s a blk rep ⦃ s' _ => SchedAct st s' ∧ RunVcpuInv st H.tcbs s' ⦄ := by
   have hcO : L.curW s ∈ OS := by
     have := D.I.ts _ hc.mem 0#u64 (by simp)
@@ -232,10 +244,10 @@ theorem syscall.syscall.recv.entCS (hA : P0.ArchTotal ar) {s : S} (a : A) {numbe
       obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
         obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
           sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
-            (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧ RecvA st ar s2 ⦄ ⦄ ⦄ ⦄) :
+            (∀ n ∈ H.ntfns, L.epState s2 n ≠ 3#u64) ∧ RecvA st s2 ⦄ ⦄ ⦄ ⦄) :
     syscall.syscall st ar s a number false ⦃ _ s' _ =>
       S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H.tcbs s' ⦄ :=
-  syscall.syscall.recv.entP hA a hnum D Pz hU hC ni nvm hRV (Arm := fun s2 _ => RecvA st ar s2)
+  syscall.syscall.recv.entP hA a hnum D Pz hU hC ni nvm hRV (Arm := fun s2 _ => RecvA st s2)
     (fun {_ _ a2} D2 Pz2 hU2 hs2 hc hrun h3 hRV2 hvm hRS =>
       syscall.handle_recv.sndr hA a2 blk rep D2 Pz2 hU2 hs2 hc hrun h3 hRV2 hvm hRS) hpre
 
