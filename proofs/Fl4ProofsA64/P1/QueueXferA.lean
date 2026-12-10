@@ -218,16 +218,12 @@ abbrev SndRcvP4 (st : machine.Store S) [L : LawfulStore st] (T Cs Ω : Set U64) 
       (L.mem s4 (scA hd) ≠ 0#u64 → L.mem s4 (scA hd) ∈ Ac)
 
 
-/-- (W27) `send_ipc` on a receiving endpoint (`e0`), **with a predicate `P` carried along**: the walk of `send_ipc.ipcA`, each step of
-which also hands `P` on through a hook (`hDq`, `hXf`, `hUl`, `hPush`, `hInact`, `hDon`, `hTail`: the step's result equation, the
-step's premises as the walk has them, `P` before ⇒ `P` after). The conclusion is the original one and `P s'`.
-`send_ipc.ipcA` is the case `P := True`. No new premise; the hooks are arguments of this lemma (per-step facts, no free `∀ σ`). -/
-theorem endpoint.send_ipc.rcvAP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64}
-    {G : S → Prop} (hxf : XferOKA st ar T Cs Ω H Sg Rp Scs Nt Z U G) (s : S) (a : A) (blocking do_call : Bool)
+/-- a64: **`send_ipc` with a receiver, from one transfer call** (W29): `rcvAP` with `XferOKA` and the transfer hook replaced by
+`hXferC`, which speaks only of this call (from the state `ep_dequeue` leaves) and asks no more than `XferPost`. -/
+theorem endpoint.send_ipc.rcvAPC {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64}
+    (s : S) (a : A) (blocking do_call : Bool)
     (badge : U64) (can_grant can_grant_reply can_donate : Bool) (t e : U64)
     (Q : U64 → U64 → List U64) (R : U64 → List U64)
-    (hG : ∀ s1, H e = some .ep → (L.epState s e = 1#u64 ∨ L.epState s e = 2#u64) →
-      endpoint.ep_dequeue st s e (L.epQ s e).head = ok s1 → G s1)
     (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
     (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s) (hU : UserOK st T Cs Ω H U s)
     (hc : CanBlock st T Ac s t) (hdon : can_donate = true → L.mem s (scA t) ≠ 0#u64)
@@ -235,9 +231,11 @@ theorem endpoint.send_ipc.rcvAP {A : Type _} {ar : machine.Arch A} (hA : P0.Arch
     (e0 : L.epState s e = 2#u64) (P : S → Prop) (hP : P s)
     (hDq : ∀ s1, endpoint.ep_dequeue st s e (L.epQ s e).head = ok s1 → (L.epQ s e).head ∈ T → L.mem s (blockA (L.epQ s e).head) = e →
       L.mem s (stA (L.epQ s e).head) = sched.TS_BLOCKED_ON_RECV → P s → P s1)
-    (hXf : ∀ (X : Set U64) (s1 s2 : S), SchedQueuesInvX st T Cs Ω H X s1 Q R → BoundInv st T Ac s1 →
-      XInv st T Cs Ω Sg Rp Scs Nt Z s1 → SCsOK st T Ω Sg Scs Z Ac s1 → SgOK st Ω Sg s1 → UserOK st T Cs Ω H U s1 → G s1 →
-      (L.epQ s e).head ∈ T → ipc.do_ipc_transfer st ar s1 a t e badge can_grant (L.epQ s e).head = ok s2 → P s1 → P s2)
+    (hXferC : ∀ (X : Set U64) (s1 : S), endpoint.ep_dequeue st s e (L.epQ s e).head = ok s1 →
+      SchedQueuesInvX st T Cs Ω H X s1 Q R → BoundInv st T Ac s1 → XInv st T Cs Ω Sg Rp Scs Nt Z s1 →
+      SCsOK st T Ω Sg Scs Z Ac s1 → SgOK st Ω Sg s1 → UserOK st T Cs Ω H U s1 → P s1 →
+      ipc.do_ipc_transfer st ar s1 a t e badge can_grant (L.epQ s e).head
+        ⦃ s2 => XferPost st T Cs Ω H Sg Rp Scs Nt Z Ac X Q R s1 s2 ∧ P s2 ⦄)
     (hUl : ∀ (X : Set U64) (i : U64) (s2 s3 : S), SchedQueuesInvX st T Cs Ω H X s2 Q R →
       ObjsOK st Ω Sg Rp Scs Nt Z s2 → (∀ b ∈ Sg, b ∈ Ω) → i ∈ Rp → L.mem s2 (rTcbA i) = (L.epQ s e).head →
       ¬ Runnable (L.mem s2 (stA (L.epQ s e).head)) → ((L.epQ s e).head ∈ X ∨ ¬ Blocked (L.mem s2 (stA (L.epQ s e).head))) →
@@ -293,12 +291,11 @@ theorem endpoint.send_ipc.rcvAP {A : Type _} {ar : machine.Arch A} (hA : P0.Arch
   obtain ⟨hB1, hX1, hS1, hSg1, ea1, ec1, ei1⟩ := frame_bx h hB hX hS hSg f1 o1 n1 k1
     (TmFr.mk0 ⟨k1, fun y hy K a b c => f1 y hy K (by omega) c (by omega) (by omega),
       fun c hc o ho => nc1 c hc o (by omega) (by omega), fun n' hn' => o1 _ (hSg.sub _ (hX.1.ntB n' hn').2)⟩)
-  refine WP.spec_bind (spec_eq' (hxf _ _ _ _ s1 a t e badge can_grant hd ht hdT h1 hB1 hX1 hS1 hSg1 (hU.ksb k1) (hG s1 hH (Or.inr e0) eq1))) ?_
-  rintro s2 ⟨eq2, h2, hB2, hX2, hS2, hSg2, ⟨ea2, ec2, ei2, ecs2, f2, o2, -⟩, -⟩
-  have p2 := hXf _ s1 s2 h1 hB1 hX1 hS1 hSg1 (hU.ksb k1) (hG s1 hH (Or.inr e0) eq1) hdT eq2 p1
+  refine WP.spec_bind (hXferC _ s1 eq1 h1 hB1 hX1 hS1 hSg1 (hU.ksb k1) p1) ?_
+  rintro s2 ⟨⟨h2, hB2, hX2, hS2, hSg2, ea2, -, ei2, f2, -⟩, p2⟩
   have F : ∀ y ∈ T, ∀ K : U64, 3328 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3496 → K.val ≠ 3504 → K.val ≠ 3392 →
       L.mem s2 (core.num.U64.wrapping_add y K) = L.mem s (core.num.U64.wrapping_add y K) :=
-    fun y hy K h0 hK hK8 h1' h2' h9 => (f2 y hy K h0 hK hK8 fun _ => h9).trans (f1 y hy K hK hK8 h1' h2')
+    fun y hy K h0 hK hK8 h1' h2' h9 => (f2 y hy K h0 hK hK8 h9).trans (f1 y hy K hK hK8 h1' h2')
   have Fst : ∀ y ∈ T, L.mem s2 (stA y) = L.mem s (stA y) := fun y hy => by
     rw [stA_eq]; exact F y hy _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
   have Frp : ∀ y ∈ T, L.mem s2 (replyA y) = L.mem s (replyA y) := fun y hy =>
@@ -460,6 +457,64 @@ theorem endpoint.send_ipc.rcvAP {A : Type _} {ar : machine.Arch A} (hA : P0.Arch
       | exact WP3 (Ppush _ (by assumption)) (fun r he hp => hPush s3 _ i r hP3 (by assumption) hdT hdt hdi he hp)
       | exact WP3 (Pdon (by assumption)) (fun r he hp => hDon (by assumption) s3 i r hP3 hdT hdt hdi he hp)
       | exact WP3 Pok (fun r he hp => by simp only [Result.ok.injEq] at he; subst he; exact hp)
+
+/-- (W27) `send_ipc` on a receiving endpoint (`e0`), **with a predicate `P` carried along**: the walk of `send_ipc.ipcA`, each step of
+which also hands `P` on through a hook (`hDq`, `hXf`, `hUl`, `hPush`, `hInact`, `hDon`, `hTail`: the step's result equation, the
+step's premises as the walk has them, `P` before ⇒ `P` after). The conclusion is the original one and `P s'`.
+`send_ipc.ipcA` is the case `P := True`. No new premise; the hooks are arguments of this lemma (per-step facts, no free `∀ σ`). -/
+theorem endpoint.send_ipc.rcvAP {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64}
+    {G : S → Prop} (hxf : XferOKA st ar T Cs Ω H Sg Rp Scs Nt Z U G) (s : S) (a : A) (blocking do_call : Bool)
+    (badge : U64) (can_grant can_grant_reply can_donate : Bool) (t e : U64)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (hG : ∀ s1, H e = some .ep → (L.epState s e = 1#u64 ∨ L.epState s e = 2#u64) →
+      endpoint.ep_dequeue st s e (L.epQ s e).head = ok s1 → G s1)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s) (hU : UserOK st T Cs Ω H U s)
+    (hc : CanBlock st T Ac s t) (hdon : can_donate = true → L.mem s (scA t) ≠ 0#u64)
+    (hH : H e = some .ep) (hRV : RunVcpuInv st T s)
+    (e0 : L.epState s e = 2#u64) (P : S → Prop) (hP : P s)
+    (hDq : ∀ s1, endpoint.ep_dequeue st s e (L.epQ s e).head = ok s1 → (L.epQ s e).head ∈ T → L.mem s (blockA (L.epQ s e).head) = e →
+      L.mem s (stA (L.epQ s e).head) = sched.TS_BLOCKED_ON_RECV → P s → P s1)
+    (hXf : ∀ (X : Set U64) (s1 s2 : S), SchedQueuesInvX st T Cs Ω H X s1 Q R → BoundInv st T Ac s1 →
+      XInv st T Cs Ω Sg Rp Scs Nt Z s1 → SCsOK st T Ω Sg Scs Z Ac s1 → SgOK st Ω Sg s1 → UserOK st T Cs Ω H U s1 → G s1 →
+      (L.epQ s e).head ∈ T → ipc.do_ipc_transfer st ar s1 a t e badge can_grant (L.epQ s e).head = ok s2 → P s1 → P s2)
+    (hUl : ∀ (X : Set U64) (i : U64) (s2 s3 : S), SchedQueuesInvX st T Cs Ω H X s2 Q R →
+      ObjsOK st Ω Sg Rp Scs Nt Z s2 → (∀ b ∈ Sg, b ∈ Ω) → i ∈ Rp → L.mem s2 (rTcbA i) = (L.epQ s e).head →
+      ¬ Runnable (L.mem s2 (stA (L.epQ s e).head)) → ((L.epQ s e).head ∈ X ∨ ¬ Blocked (L.mem s2 (stA (L.epQ s e).head))) →
+      L.idleW s2 ≠ (L.epQ s e).head → (L.epQ s e).head ∈ T → ipc.reply_unlink st s2 i (L.epQ s e).head = ok s3 → P s2 → P s3)
+    (hPush : ∀ (s3 : S) (cd : Bool) (i : U64) (r : S × A),
+      SndRcvP3 st T Cs Ω H Sg Rp Scs Nt Ac Z Q R s t (L.epQ s e).head i s3 →
+      (i != 0#u64) = true → (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head →
+      ipc.reply_push st ar s3 a t (L.epQ s e).head i cd = ok r → P s3 → P r.1)
+    (hInact : ∀ (s3 : S) (i : U64) (r : S × A), SndRcvP3 st T Cs Ω H Sg Rp Scs Nt Ac Z Q R s t (L.epQ s e).head i s3 →
+      (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head →
+      (do let s5 ← sched.set_thread_state st s3 t sched.TS_INACTIVE
+          ok (s5, a) : Result (S × A)) = ok r → P s3 → P r.1)
+    (hDon : can_donate = true → ∀ (s3 : S) (i : U64) (r : S × A),
+      SndRcvP3 st T Cs Ω H Sg Rp Scs Nt Ac Z Q R s t (L.epQ s e).head i s3 →
+      (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head →
+      (do let i2 ← obj.Tcb.sc st (L.epQ s e).head s3
+          if i2 = 0#u64 then do
+              let i3 ← obj.Tcb.sc st t s3
+              schedcontext.donate st ar s3 a i3 (L.epQ s e).head
+            else ok (s3, a) : Result (S × A)) = ok r → P s3 → P r.1)
+    (hTail : ∀ (s4 : S) (a1 : A) (r : S × A), (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head → SndRcvP4 st T Cs Ω H Sg Rp Scs Nt Ac Z (L.epQ s e).head s4 →
+      (do let s5 ← sched.set_thread_state st s4 (L.epQ s e).head sched.TS_RUNNING
+          let s6 ← endpoint.unblock_sporadic st s5 (L.epQ s e).head
+          let s7 ← sched.possible_switch_to st s6 (L.epQ s e).head
+          ok (s7, a1) : Result (S × A)) = ok r → P s4 → P r.1) :
+    endpoint.send_ipc st ar s a blocking do_call badge can_grant can_grant_reply can_donate t e
+      ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ P s' ⦄ :=
+  endpoint.send_ipc.rcvAPC hA s a blocking do_call badge can_grant can_grant_reply can_donate t e Q R h hB hX hS hSg hU
+    hc hdon hH hRV e0 P hP hDq
+    (fun X s1 eq1 h1 hB1 hX1 hS1 hSg1 hU1 p1 => by
+      have hdT := (ep_head h hH (Or.inr rfl) e0).1
+      have g := hG s1 hH (Or.inr e0) eq1
+      refine WP.spec_mono (spec_eq' (hxf _ _ _ _ s1 a t e badge can_grant _ hc.mem hdT h1 hB1 hX1 hS1 hSg1 hU1 g)) ?_
+      rintro s2 ⟨eq2, h2, hB2, hX2, hS2, hSg2, f, -⟩
+      exact ⟨⟨h2, hB2, hX2, hS2, hSg2, f.1, f.2.1, f.2.2.1, fun y hy K a b c d => f.2.2.2.2.1 y hy K a b c fun _ => d,
+        f.2.2.2.2.2.1⟩, hXf X s1 s2 h1 hB1 hX1 hS1 hSg1 hU1 g hdT eq2 p1⟩)
+    hUl hPush hInact hDon hTail
 
 -- a64: `_A` twin (`XferOKA`) of the QueueIpc lemma below
 /-- seL4 `sendIPC`: on an idle or sending endpoint the sender blocks (or

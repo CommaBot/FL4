@@ -49,16 +49,12 @@ theorem SAK.ofK {Cs Rp Scs Nt : Set U64} {s0 s1 s2 : S} {t : U64} (hP : SAK st s
     (k : KeepT st T Cs Rp Scs Nt t s1 s2) : SAK st s0 s2 :=
   hP.step hs2 (k.act.imp id fun e => by rw [e]; decide) k.curW fun _ => k.idleW
 
-/-- **`send_ipc` keeps `SchedAct` and the sender's non-currency, the message transfer and `reply_push` as hooks** (Rule R, W28: `schedActG` is the
-instance for the sender being the current thread at the resume action, `schedActN` the one for a sender that is not). `hcurN`: the receiving arm's
-head is not the current thread at the resume action. Post: `SchedAct`; and for a blocking send, the sender is not current at the resume
-action afterwards if it was not before (blocked in `BLOCKED_ON_SEND`, or the frames of `SAK`). `hXf`, `hPush` are `send_ipc.rcvAP`'s hooks with `P := SAK st s`. -/
-theorem endpoint.send_ipc.schedActG2 {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64}
-    {G : S → Prop} (hxf : XferOKA st ar T Cs Ω H Sg Rp Scs Nt Z U G) (s : S) (a : A) (blocking do_call : Bool)
+/-- **`send_ipc` keeps `SchedAct`, from one transfer call** (W29): `schedActG2` with `XferOKA` and the transfer hook replaced by
+`rcvAPC`'s `hXferC` with `P := SAK st s`. -/
+theorem endpoint.send_ipc.schedActG2C {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64}
+    (s : S) (a : A) (blocking do_call : Bool)
     (badge : U64) (can_grant can_grant_reply can_donate : Bool) (t e : U64)
     (Q : U64 → U64 → List U64) (R : U64 → List U64)
-    (hG : ∀ s1, H e = some .ep → (L.epState s e = 1#u64 ∨ L.epState s e = 2#u64) →
-      endpoint.ep_dequeue st s e (L.epQ s e).head = ok s1 → G s1)
     (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
     (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s) (hU : UserOK st T Cs Ω H U s)
     (hc : CanBlock st T Ac s t) (hdon : can_donate = true → L.mem s (scA t) ≠ 0#u64)
@@ -71,10 +67,11 @@ theorem endpoint.send_ipc.schedActG2 {A : Type _} {ar : machine.Arch A} (hA : P0
                   let i3 ← obj.Tcb.sc st t s3
                   schedcontext.donate st ar s3 a i3 (L.epQ s e).head
                 else ok (s3, a) : Result (S × A)) = ok r → SAK st s s3 → SAK st s r.1)
-    (hXf : ∀ (X : Set U64) (s1 s2 : S), SchedQueuesInvX st T Cs Ω H X s1 Q R → BoundInv st T Ac s1 →
-      XInv st T Cs Ω Sg Rp Scs Nt Z s1 → SCsOK st T Ω Sg Scs Z Ac s1 → SgOK st Ω Sg s1 → UserOK st T Cs Ω H U s1 → G s1 →
-      (L.epQ s e).head ∈ T → ipc.do_ipc_transfer st ar s1 a t e badge can_grant (L.epQ s e).head = ok s2 →
-      SAK st s s1 → SAK st s s2)
+    (hXferC : L.epState s e = 2#u64 → ∀ (X : Set U64) (s1 : S), endpoint.ep_dequeue st s e (L.epQ s e).head = ok s1 →
+      SchedQueuesInvX st T Cs Ω H X s1 Q R → BoundInv st T Ac s1 → XInv st T Cs Ω Sg Rp Scs Nt Z s1 →
+      SCsOK st T Ω Sg Scs Z Ac s1 → SgOK st Ω Sg s1 → UserOK st T Cs Ω H U s1 → SAK st s s1 →
+      ipc.do_ipc_transfer st ar s1 a t e badge can_grant (L.epQ s e).head
+        ⦃ s2 => XferPost st T Cs Ω H Sg Rp Scs Nt Z Ac X Q R s1 s2 ∧ SAK st s s2 ⦄)
     (hPush : ∀ (s3 : S) (cd : Bool) (i : U64) (r : S × A),
       SndRcvP3 st T Cs Ω H Sg Rp Scs Nt Ac Z Q R s t (L.epQ s e).head i s3 →
       (i != 0#u64) = true → (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head →
@@ -161,8 +158,8 @@ theorem endpoint.send_ipc.schedActG2 {A : Type _} {ar : machine.Arch A} (hA : P0
       · exact Or.inr (by rw [e7]; exact hd0)
       · exact Or.inr (by rw [e7]; decide)
     exact spec_of_eq (r := r) key he
-  refine WP.spec_mono (endpoint.send_ipc.rcvAP hA hxf s a blocking do_call badge can_grant can_grant_reply can_donate t e Q R hG
-    h hB hX hS hSg hU hc hdon hH hRV e0 (SAK st s) (SAK.refl s hs) ?_ hXf ?_ hPush hInact hDonS hTail) fun r hh => ?_
+  refine WP.spec_mono (endpoint.send_ipc.rcvAPC hA s a blocking do_call badge can_grant can_grant_reply can_donate t e Q R
+    h hB hX hS hSg hU hc hdon hH hRV e0 (SAK st s) (SAK.refl s hs) ?_ (hXferC e0) ?_ hPush hInact hDonS hTail) fun r hh => ?_
   · -- `ep_dequeue`
     intro s1 he hdT' hbe' hds' hP
     have he' : endpoint.ep_dequeue st s (L.mem s (blockA (L.epQ s e).head)) (L.epQ s e).head = ok s1 := by rw [hbe']; exact he
@@ -189,6 +186,50 @@ theorem endpoint.send_ipc.schedActG2 {A : Type _} {ar : machine.Arch A} (hA : P0
     rw [c0]
     exact hCN a0 (by rw [i0, c0] at hid; exact hid)
 
+
+/-- **`send_ipc` keeps `SchedAct` and the sender's non-currency, the message transfer and `reply_push` as hooks** (Rule R, W28: `schedActG` is the
+instance for the sender being the current thread at the resume action, `schedActN` the one for a sender that is not). `hcurN`: the receiving arm's
+head is not the current thread at the resume action. Post: `SchedAct`; and for a blocking send, the sender is not current at the resume
+action afterwards if it was not before (blocked in `BLOCKED_ON_SEND`, or the frames of `SAK`). `hXf`, `hPush` are `send_ipc.rcvAP`'s hooks with `P := SAK st s`. -/
+theorem endpoint.send_ipc.schedActG2 {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64}
+    {G : S → Prop} (hxf : XferOKA st ar T Cs Ω H Sg Rp Scs Nt Z U G) (s : S) (a : A) (blocking do_call : Bool)
+    (badge : U64) (can_grant can_grant_reply can_donate : Bool) (t e : U64)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (hG : ∀ s1, H e = some .ep → (L.epState s e = 1#u64 ∨ L.epState s e = 2#u64) →
+      endpoint.ep_dequeue st s e (L.epQ s e).head = ok s1 → G s1)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s) (hU : UserOK st T Cs Ω H U s)
+    (hc : CanBlock st T Ac s t) (hdon : can_donate = true → L.mem s (scA t) ≠ 0#u64)
+    (hH : H e = some .ep) (hRV : RunVcpuInv st T s) (hs : SchedAct st s) (hcurN : L.epState s e = 2#u64 → L.actionW s = 0#u64 → L.curW s ≠ (L.epQ s e).head)
+    (hDonS : can_donate = true → ∀ (s3 : S) (i : U64) (r : S × A),
+          SndRcvP3 st T Cs Ω H Sg Rp Scs Nt Ac Z Q R s t (L.epQ s e).head i s3 →
+          (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head →
+          (do let i2 ← obj.Tcb.sc st (L.epQ s e).head s3
+              if i2 = 0#u64 then do
+                  let i3 ← obj.Tcb.sc st t s3
+                  schedcontext.donate st ar s3 a i3 (L.epQ s e).head
+                else ok (s3, a) : Result (S × A)) = ok r → SAK st s s3 → SAK st s r.1)
+    (hXf : ∀ (X : Set U64) (s1 s2 : S), SchedQueuesInvX st T Cs Ω H X s1 Q R → BoundInv st T Ac s1 →
+      XInv st T Cs Ω Sg Rp Scs Nt Z s1 → SCsOK st T Ω Sg Scs Z Ac s1 → SgOK st Ω Sg s1 → UserOK st T Cs Ω H U s1 → G s1 →
+      (L.epQ s e).head ∈ T → ipc.do_ipc_transfer st ar s1 a t e badge can_grant (L.epQ s e).head = ok s2 →
+      SAK st s s1 → SAK st s s2)
+    (hPush : ∀ (s3 : S) (cd : Bool) (i : U64) (r : S × A),
+      SndRcvP3 st T Cs Ω H Sg Rp Scs Nt Ac Z Q R s t (L.epQ s e).head i s3 →
+      (i != 0#u64) = true → (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head →
+      ipc.reply_push st ar s3 a t (L.epQ s e).head i cd = ok r → SAK st s s3 → SAK st s r.1) :
+    endpoint.send_ipc st ar s a blocking do_call badge can_grant can_grant_reply can_donate t e
+      ⦃ s' _ => SchedAct st s' ∧ (blocking = true → (L.actionW s = 0#u64 → L.idleW s ≠ L.curW s → L.curW s ≠ t) →
+        (L.actionW s' = 0#u64 → L.idleW s' ≠ L.curW s' → L.curW s' ≠ t)) ⦄ :=
+  endpoint.send_ipc.schedActG2C hA s a blocking do_call badge can_grant can_grant_reply can_donate t e Q R h hB hX hS hSg hU hc
+    hdon hH hRV hs hcurN hDonS
+    (fun e0 X s1 eq1 h1 hB1 hX1 hS1 hSg1 hU1 p1 => by
+      have hdT := (ep_head h hH (Or.inr rfl) e0).1
+      have g := hG s1 hH (Or.inr e0) eq1
+      refine WP.spec_mono (spec_eq' (hxf _ _ _ _ s1 a t e badge can_grant _ hc.mem hdT h1 hB1 hX1 hS1 hSg1 hU1 g)) ?_
+      rintro s2 ⟨eq2, h2, hB2, hX2, hS2, hSg2, f, -⟩
+      exact ⟨⟨h2, hB2, hX2, hS2, hSg2, f.1, f.2.1, f.2.2.1, fun y hy K a b c d => f.2.2.2.2.1 y hy K a b c fun _ => d,
+        f.2.2.2.2.2.1⟩, hXf X s1 s2 h1 hB1 hX1 hS1 hSg1 hU1 g hdT eq2 p1⟩)
+    hPush
 
 /-- **`send_ipc` keeps `SchedAct`, the message transfer and `reply_push` as hooks** (Rule R, W28: `endpoint.send_ipc.schedAct` below is the instance with `hXf` by `do_ipc_transfer`'s `XferOKA` and `hPush` by `ipc.reply_push.schedAct`). `hXf` and `hPush` are `send_ipc.rcvAP`'s hooks of the same name with `P := SAK st s`. Call condition `hcur`, **[S]** `hDonS` as for `schedAct`. -/
 theorem endpoint.send_ipc.schedActG {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64}
