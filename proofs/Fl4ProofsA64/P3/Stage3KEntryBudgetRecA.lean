@@ -20,6 +20,7 @@ import Fl4ProofsA64.P3.UtPpTsA
 import Fl4ProofsA64.P3.MachKeepA
 import Fl4ProofsA64.P3.ScCheckA
 import Fl4ProofsA64.P3.ScEntryBudgetA
+import Fl4ProofsA64.P3.Stage3TsBA
 
 open Aeneas Aeneas.Std Result
 
@@ -51,11 +52,44 @@ structure ChargeEntryA (st : machine.Store S) [L : LawfulStore st] (Ac : Set U64
     (L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s))) ∧
     (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64
 
+/-- **`SActA` with a guest-run current thread allowed** (A64 P6 guest-A A3): a pending switch names neither the current
+nor the idle thread, and the current thread is a TCB running, restarting, inactive, idle or in `runningVM`. -/
+structure SActVmA (σ : Fl4SpecA64.State Unit) : Prop where
+  f1 : ∀ u, σ.schedulerAction = .switchThread u → u ≠ σ.curThread ∧ u ≠ σ.idleThread
+  f2 : ∃ x, σ.kheap σ.curThread = some (.tcb x) ∧
+    (x.tcbState = .running ∨ x.tcbState = .restart ∨ x.tcbState = .inactive ∨ x.tcbState = .idleThreadState ∨
+      x.tcbState = .ext .runningVM)
+
+theorem SActA.toVm {σ : Fl4SpecA64.State Unit} (h : SActA σ) : SActVmA σ where
+  f1 := h.f1
+  f2 := by
+    obtain ⟨x, hx, hs⟩ := h.f2
+    exact ⟨x, hx, by tauto⟩
+
+theorem SActVmA.congr {σ σ' : Fl4SpecA64.State Unit} (h : SActVmA σ) (hk : σ'.kheap = σ.kheap)
+    (ha : σ'.schedulerAction = σ.schedulerAction) (hc : σ'.curThread = σ.curThread)
+    (hi : σ'.idleThread = σ.idleThread) : SActVmA σ' where
+  f1 := fun u e => by rw [ha] at e; rw [hc, hi]; exact h.f1 u e
+  f2 := by rw [hk, hc]; exact h.f2
+
+
+/-- **The entry facts a budget charge reads, without `nvm`** (`ChargeEntryA` for a current thread that may be in
+`TS_RUNNING_VM`): the action is `resume`, the current SC is active, a runnable current thread has the current SC as its SC
+and is in no release queue. -/
+structure ChargeEntryVmA (st : machine.Store S) [L : LawfulStore st] (Ac : Set U64) (s : S) : Prop where
+  act : L.actionW s = 0#u64
+  cA : L.cscW s ∈ Ac
+  run : Fl4ProofsA64.P1.Runnable (L.mem s (stA (L.curW s))) →
+    (L.mem s (scA (L.curW s)) ≠ 0#u64 → L.cscW s = L.mem s (scA (L.curW s))) ∧
+    (L.mem s (inqA (L.curW s)) &&& sched.Q_RELEASE) = 0#u64 ∧ L.mem s (scA (L.curW s)) ≠ 0#u64
+
+theorem ChargeEntryA.toVm {Ac : Set U64} {s : S} (h : ChargeEntryA st Ac s) : ChargeEntryVmA st Ac s :=
+  ⟨h.act, h.cA, h.run⟩
+
 set_option maxHeartbeats 2000000 in
-/-- **`update_timestamp` keeps the record** (module docstring). -/
-theorem JStage3A.timestampA
+/-- **`update_timestamp` keeps the record at a guest-run current thread** (module docstring). -/
+theorem JStage3A.timestampVmA
     (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
-    (sact : SActA σ) (noSwitch : ∀ u, σ.schedulerAction ≠ .switchThread u)
     (hvp : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s b)
     {Clock : A → MachineState → Prop} (P : NowAgreeA ar Clock) (hClock : Clock a σ.machineState)
     (hnd : numDomains = 1) (V : ValidMachineTimeA σ) (C : CounterStepA σ) (CI : CurInvA σ) (R : OffReadyA σ)
@@ -63,20 +97,22 @@ theorem JStage3A.timestampA
     (hAr : sched.update_timestamp st ar s a ⦃ r => AR' r.2 Z.hw ⦄) :
     sched.update_timestamp st ar s a ⦃ r => ∃ σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) ∧
       JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) r.1 r.2 σ1 m ∧
-      SActA σ1 ∧ (∀ u, σ1.schedulerAction ≠ .switchThread u) ∧
+      (σ1.kheap = σ.kheap ∧ σ1.schedulerAction = σ.schedulerAction ∧ σ1.curThread = σ.curThread ∧
+        σ1.idleThread = σ.idleThread) ∧
       ValidMachineTimeA σ1 ∧ CurInvA σ1 ∧ OffReadyA σ1 ∧ ActIdleA σ1 ∧ Clock r.2 σ1.machineState ∧
-      (ChargeEntryA st Ac s → ChargeEntryA st Ac r.1) ⦄ := by
+      (ChargeEntryVmA st Ac s → ChargeEntryVmA st Ac r.1) ∧
+      (L.curW r.1 = L.curW s ∧ L.mem r.1 (stA (L.curW s)) = L.mem s (stA (L.curW s))) ⦄ := by
   have J0 := J.arSwapA (AR' := fun _ _ => True) trivial
   have E0 := J0.yieldQueueA
   refine WP.spec_mono (WP.spec_and (WP.spec_and (WP.spec_and (update_timestamp_refinesA E0 a P hClock hnd V C CI R Act)
     (update_timestamp_wordsA E0.sched.toSchedSRN a P hClock)) hAr)
-    ((J0.toTA sact noSwitch).timestampA (fun b hb => hvp b (hb.imp (ptw_mono utVsPtA_sub) id)) P hClock hnd V C hNow
+    (J0.toBA.timestampBA (fun b hb => hvp b (hb.imp (ptw_mono utVsPtA_sub) id)) P hClock hnd V C hNow
       (CurEntryGA.of_cur CI R J.sr.inv)
       (by
         refine WP.spec_mono (WP.spec_and hAr hAr) ?_
         intro _ _; trivial))) ?_
-  rintro ⟨s', a'⟩ ⟨⟨⟨⟨τ, hτ, E1, hCl, V1, CI1, R1, Act1, -, -, F⟩, now, -, -, es⟩, har⟩, σT, memT, JT, -, -, -⟩
-  dsimp only at hτ E1 hCl F es har memT JT ⊢
+  rintro ⟨s', a'⟩ ⟨⟨⟨⟨τ, hτ, E1, hCl, V1, CI1, R1, Act1, -, -, F⟩, now, -, -, es⟩, har⟩, σT, memT, JT, FK, -, -, -⟩
+  dsimp only at hτ E1 hCl F es har memT JT FK ⊢
   have eτ := fl4UpdateTimestamp_eqA σ
   rw [hτ] at eτ
   have eτ' : τ = fl4TimestampState (rawNextA σ.machineState) { σ with machineState := rawStateA σ.machineState } :=
@@ -239,8 +275,8 @@ theorem JStage3A.timestampA
       rw [← fl4UpdateTimestamp_eq_l4vA σ hnd hNow, hτ]
     rw [e] at memT
     exact (Prod.mk.inj (Set.mem_singleton_iff.1 memT)).2
-  rw [eT] at JT
-  have X := utTA_extraA J0 JT kh
+  rw [eT] at JT FK
+  have X := utBA_extraA J0 JT kh
   have sv : SchedValidA τ := J.schedValid.congr SSm.rq SSm.rls (by rw [eτ']; rfl) SSm.cur SSm.idle SSm.csc
     (fun q y k h => by rw [kh]; exact h) (fun t y h => ⟨y, by rw [kh]; exact h, rfl⟩)
     (fun t y h => ⟨y, by rw [← kh]; exact h, rfl, rfl⟩)
@@ -260,10 +296,11 @@ theorem JStage3A.timestampA
     (fhOK := fun t ht => by
       rw [osk.capA (J.j5.2.1 _ (isSlot_fhA ((J.sr.thT t).2 ht)))]
       exact J.fhOK t ht)
+    (vfh := J.vfh.keepW (th := Z.th) (fun t ht => (J.sr.thT t).2 ht) fun y hy => osk.capA (J.j5.2.1 y hy))
     (zwf := J.zwf.keepW fun y hy => osk.capA (J.j5.2.1 y hy))
     (schedValid := sv)
-  have entK : ChargeEntryA st Ac s → ChargeEntryA st Ac s' := by
-    intro En
+  have entK : (ChargeEntryVmA st Ac s → ChargeEntryVmA st Ac s') ∧
+      (L.curW s' = L.curW s ∧ L.mem s' (stA (L.curW s)) = L.mem s (stA (L.curW s))) := by
     have nodeK : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → o.val ≠ 40 → o.val ≠ 48 →
         L.mem s' (L.nodeAt s' (L.cpu s') o) = L.mem s (L.nodeAt s (L.cpu s) o) := by
       intro o h1 h2 h3 h4
@@ -288,10 +325,33 @@ theorem JStage3A.timestampA
       rw [scA_eq]; exact tK _ htZ _ (by simp) (by simp)
     have eq' : L.mem s' (inqA (L.curW s)) = L.mem s (inqA (L.curW s)) := by
       rw [inqA_eq]; exact tK _ htZ _ (by simp) (by simp)
-    refine ⟨by rw [eA]; exact En.act, by rw [eC, est]; exact En.nvm, by rw [eS]; exact En.cA, ?_⟩
+    refine ⟨fun En => ?_, eC, est⟩
+    refine ⟨by rw [eA]; exact En.act, by rw [eS]; exact En.cA, ?_⟩
     rw [eC, est, esc, eq', eS]
     exact En.run
-  exact ⟨τ, hτ, J2.arSwapA har, JT.sact, JT.noSwitch, V1, CI1, R1, Act1, hCl, entK⟩
+  exact ⟨τ, hτ, J2.arSwapA har, FK, V1, CI1, R1, Act1, hCl, entK.1, entK.2⟩
+
+set_option maxHeartbeats 2000000 in
+/-- **`update_timestamp` keeps the record** (module docstring). -/
+theorem JStage3A.timestampA
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (sact : SActA σ) (noSwitch : ∀ u, σ.schedulerAction ≠ .switchThread u)
+    (hvp : ∀ b, VsR (L.ksb s) (Pp ∪ Tb) b → Aligned b ∧ ¬ PPW st s b)
+    {Clock : A → MachineState → Prop} (P : NowAgreeA ar Clock) (hClock : Clock a σ.machineState)
+    (hnd : numDomains = 1) (V : ValidMachineTimeA σ) (C : CounterStepA σ) (CI : CurInvA σ) (R : OffReadyA σ)
+    (Act : ActIdleA σ) (hNow : fl4ReadRawCounter σ.machineState = getCurrentTime σ.machineState)
+    (hAr : sched.update_timestamp st ar s a ⦃ r => AR' r.2 Z.hw ⦄) :
+    sched.update_timestamp st ar s a ⦃ r => ∃ σ1, fl4UpdateTimestamp (Z := Unit) σ = ({((), σ1)}, False) ∧
+      JStage3A st AR' Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) r.1 r.2 σ1 m ∧
+      SActA σ1 ∧ (∀ u, σ1.schedulerAction ≠ .switchThread u) ∧
+      ValidMachineTimeA σ1 ∧ CurInvA σ1 ∧ OffReadyA σ1 ∧ ActIdleA σ1 ∧ Clock r.2 σ1.machineState ∧
+      (ChargeEntryA st Ac s → ChargeEntryA st Ac r.1) ⦄ := by
+  refine WP.spec_mono (J.timestampVmA hvp P hClock hnd V C CI R Act hNow hAr) ?_
+  rintro ⟨s', a'⟩ ⟨σ1, e1, J1, ⟨kh, ha, hc, hi⟩, V1, CI1, R1, Act1, Cl1, Ent1, ⟨eC, est⟩⟩
+  refine ⟨σ1, e1, J1, sact.congr kh ha hc hi, fun u => by rw [ha]; exact noSwitch u, V1, CI1, R1, Act1, Cl1,
+    fun En => ?_⟩
+  have E1 := Ent1 En.toVm
+  exact ⟨E1.act, by rw [eC, est]; exact En.nvm, E1.cA, E1.run⟩
 
 /-- The record at some ready queues and current-owner projections. -/
 def JStage3QA (st : machine.Store S) [LawfulStore st] (ar : machine.Arch A) (AR : A → HwRootA → Prop) (Z : XSetsA)

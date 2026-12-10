@@ -352,14 +352,17 @@ theorem smp.remote_tcb_stall.rnv (hA : P0.ArchTotal ar) {Vc : Set U64} {ct : U64
   · exact f1.2.2 b hal hk
 
 set_option maxHeartbeats 4000000 in
-/-- **`complete_run`'s words** (module docstring; QueueVsWs's `complete_run.vw` text over `RnV`, `VcTy` replaced by
-the facts it reads). -/
-theorem vcpu.complete_run.rnv (hA : P0.ArchTotal ar) {Vc Ub : Set U64}
+/-- `vcpu.complete_run.rnv` with the state before `set_thread_state` exported: up to there only user words, VCPU
+words, registers and `RUN_VCPU` words are written. -/
+theorem vcpu.complete_run.pre (hA : P0.ArchTotal ar) {Vc Ub : Set U64}
     {s0 s : S} (h : Cur0 st T Cs Ω H Sg Rp Scs Nt Z Ac s0 s) (hW : ∀ v ∈ Vc, VcWords Ω Sg v)
     (hU : ∀ b ∈ Ub, UsrW st T Cs H Sg Scs Z s b) (a : A) (y stop m1 m2 m3 : U64) (hy : y ∈ T)
     (hvc : L.mem s (runVcpuA y) ≠ 0#u64 → L.mem s (runVcpuA y) ∈ Vc)
     (hbuf : L.mem s (runVcpuA y) ≠ 0#u64 → RunBuf st Ub s y) :
-    vcpu.complete_run st ar s a y stop m1 m2 m3 ⦃ s' _ => WritesIn st s s' (RnV st T Cs Vc Ub y (L.ksb s)) ⦄ := by
+    vcpu.complete_run st ar s a y stop m1 m2 m3 ⦃ s' _ => WritesIn st s s' (RnV st T Cs Vc Ub y (L.ksb s)) ∧
+      (s' = s ∨ ∃ s10 : S, Cur0 st T Cs Ω H Sg Rp Scs Nt Z Ac s0 s10 ∧
+        WritesIn st s s10 (fun b => b ∈ Ub ∨ VcW Vc b ∨ ∃ z ∈ T, RegW z b ∨ b = wa z 3672#u64) ∧
+        sched.set_thread_state st s10 y sched.TS_RUNNING = ok s') ⦄ := by
   obtain ⟨Ac1, hb1⟩ := h.bxi
   have q := hb1.1.choose_spec.choose_spec
   have hT := q.tcbs
@@ -369,7 +372,7 @@ theorem vcpu.complete_run.rnv (hA : P0.ArchTotal ar) {Vc Ub : Set U64}
   rw [eq_of_spec_fd P0.Consts.layout.tcb.RUN_VCPU.spec]
   simp only [lift, bind_ok, L.read_eq, L.write_eq]
   by_cases hv0 : L.mem s (core.num.U64.wrapping_add y 3672#u64) = 0#u64
-  · rw [if_pos hv0]; exact (WP.spec_ok _).2 (WritesIn.refl _ _)
+  · rw [if_pos hv0]; exact (WP.spec_ok _).2 ⟨WritesIn.refl _ _, Or.inl rfl⟩
   rw [if_neg hv0]
   have hvc' : L.mem s (wa y 3672#u64) ∈ Vc := hvc hv0
   have hbuf' : RunBuf st Ub s y := hbuf hv0
@@ -427,9 +430,32 @@ theorem vcpu.complete_run.rnv (hA : P0.ArchTotal ar) {Vc Ub : Set U64}
   obtain ⟨F10, B10, S10⟩ := UbF.regs F4.cur hy w10
   have F := ((F2.trans F3).trans F4).trans F10
   obtain ⟨_, _, _, q10⟩ := Cur0.q F.cur
-  refine WP.spec_bind (sts_fine s10 y sched.TS_RUNNING (q10.nodes _ q10.cur) (q10.tcbs y hy)) fun s11 w11 => ?_
+  have N : WritesIn st s s10 (fun b => b ∈ Ub ∨ VcW Vc b ∨ ∃ z ∈ T, RegW z b ∨ b = wa z 3672#u64) := by
+    have N2 : WritesIn st s s2 (fun b => b ∈ Ub ∨ VcW Vc b ∨ ∃ z ∈ T, RegW z b ∨ b = wa z 3672#u64) :=
+      w2.mono fun _ hb => Or.inl hb
+    refine N2.trans1 (WritesIn.trans1 ((writesIn_wr hx.1).mono fun b e => ?_)
+      (WritesIn.trans1 ((writesIn_wr (field_aligned hta (by simp) (by simp))).mono fun b e => ?_)
+        (w10.mono fun _ hb => Or.inr (Or.inr ⟨y, hy, Or.inl hb⟩))))
+    · rw [e]; exact Or.inr (Or.inl (vcw_of hvc' (by simp [vcpu.RUN_CALLER]) (by simp [vcpu.RUN_CALLER])))
+    · rw [e]; exact Or.inr (Or.inr ⟨y, hy, Or.inr rfl⟩)
+  refine WP.spec_bind (spec_eq' (sts_fine s10 y sched.TS_RUNNING (q10.nodes _ q10.cur) (q10.tcbs y hy)))
+    fun s11 ⟨e11, w11⟩ => ?_
   have K11 := rnv_sts (T := T) (Vc := Vc) (U := Ub) q10.cur k10 w11
-  exact vck_vm_tail hA s11 a1 y (K2.trans1 (K3.trans1 (K4.trans1 (K10.trans1 K11))))
+  exact vck_vm_tail hA s11 a1 y (P := fun x => WritesIn st s x (RnV st T Cs Vc Ub y (L.ksb s)) ∧
+      (x = s ∨ ∃ s10 : S, Cur0 st T Cs Ω H Sg Rp Scs Nt Z Ac s0 s10 ∧
+        WritesIn st s s10 (fun b => b ∈ Ub ∨ VcW Vc b ∨ ∃ z ∈ T, RegW z b ∨ b = wa z 3672#u64) ∧
+        sched.set_thread_state st s10 y sched.TS_RUNNING = ok x))
+    ⟨K2.trans1 (K3.trans1 (K4.trans1 (K10.trans1 K11))), Or.inr ⟨s10, F.cur, N, e11⟩⟩
+
+/-- **`complete_run`'s words** (module docstring; QueueVsWs's `complete_run.vw` text over `RnV`, `VcTy` replaced by
+the facts it reads). -/
+theorem vcpu.complete_run.rnv (hA : P0.ArchTotal ar) {Vc Ub : Set U64}
+    {s0 s : S} (h : Cur0 st T Cs Ω H Sg Rp Scs Nt Z Ac s0 s) (hW : ∀ v ∈ Vc, VcWords Ω Sg v)
+    (hU : ∀ b ∈ Ub, UsrW st T Cs H Sg Scs Z s b) (a : A) (y stop m1 m2 m3 : U64) (hy : y ∈ T)
+    (hvc : L.mem s (runVcpuA y) ≠ 0#u64 → L.mem s (runVcpuA y) ∈ Vc)
+    (hbuf : L.mem s (runVcpuA y) ≠ 0#u64 → RunBuf st Ub s y) :
+    vcpu.complete_run st ar s a y stop m1 m2 m3 ⦃ s' _ => WritesIn st s s' (RnV st T Cs Vc Ub y (L.ksb s)) ⦄ :=
+  WP.spec_mono (vcpu.complete_run.pre hA h hW hU a y stop m1 m2 m3 hy hvc hbuf) fun _ hr => hr.1
 
 end ST
 end R

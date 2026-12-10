@@ -47,6 +47,8 @@ structure TcbInsKA (H : Heap) (th : TypedHeapA) (m : McState) (n i : Nat) (nc c0
   sameS : ∀ x, CapEqA c0 x → fl4TcbSameObject anc x
   idle : NoIdleCapV m n anc
   fh : i = 3 → NullOrEp H nc
+  /-- (VfhA) a handler cap (slot 3 or 4) passes `valid_fault_handler`. -/
+  vf : i = 3 ∨ i = 4 → VfhC nc
 
 /-- **The P1 facts at the state the insert reaches** (module docstring). -/
 def TcbInsP1A {S : Type} (st : machine.Store S) [L : LawfulStore st] {A : Type} (ar : machine.Arch A) (ipa : U64)
@@ -96,7 +98,7 @@ theorem rootDerivA_of_derive {S : Type} {st : machine.Store S} [L : LawfulStore 
 /-- **The discharge for an unchanged cap** (`nc` the source's own cap: a CNode root without data, a `Pml4` or Stage-2
 `Ept` VSpace root, a HighVSpace window, an endpoint handler). -/
 theorem tcbInsKA_selfA {H : Heap} {th : TypedHeapA} {m : McState} {n i : Nat} {c : capability.Cap} (hk : TcbK c)
-    (hrd : RootDerivA c c) (hfh : i = 3 → NullOrEp H c) : TcbInsKA H th m n i c c (absCapA c) where
+    (hrd : RootDerivA c c) (hfh : i = 3 → NullOrEp H c) (hvf : i = 3 ∨ i = 4 → VfhC c) : TcbInsKA H th m n i c c (absCapA c) where
   kind := hk
   same := by
     rcases hk with ⟨p, b, s, r, g, gr, rfl⟩ | ⟨p, r, g, b, rfl⟩ | ⟨p, m, a, rfl⟩ | ⟨p, l, m, ad, v, rfl⟩ |
@@ -121,17 +123,19 @@ theorem tcbInsKA_selfA {H : Heap} {th : TypedHeapA} {m : McState} {n i : Nat} {c
     exact tcbSame_selfA hk
   idle := tcbNoIdle_absA hk m n
   fh := hfh
+  vf := hvf
 
 /-- **The discharge for a CNode cap with a new guard** (the CSpace root derived with data): `hwf`, `henc` come from the
 decode (`deriveData_relA`, `objects.update_cap_data.wf`). -/
 theorem tcbInsKA_cnodeA {H : Heap} {th : TypedHeapA} {m : McState} {n i : Nat} {p r g gs g' gs' : U64}
-    (hi : i ≠ 3) (hwf : CapWfA (.CNode p r g' gs')) (henc : CapRt.EncWf (.CNode p r g' gs')) :
+    (hi : i ≠ 3 ∧ i ≠ 4) (hwf : CapWfA (.CNode p r g' gs')) (henc : CapRt.EncWf (.CNode p r g' gs')) :
     TcbInsKA H th m n i (.CNode p r g' gs') (.CNode p r g gs) (absCapA (.CNode p r g' gs')) := by
   have hk : TcbK (.CNode p r g' gs') := Or.inr (Or.inl ⟨_, _, _, _, rfl⟩)
   refine
     { kind := hk, same := by simp [objects.same_object_as, objects.same_region_as], hD := .cnode .., hrd := RootDerivA.of_no (NoRootKindA.of_ne (fun _ _ _ h => by cases h) (fun _ _ _ _ h => by cases h) (fun _ _ _ h => by cases h)) (NoPtKindA.of_ne (fun _ _ _ _ h => by cases h)), hal := ?_,
       hk := trivial, hsh := rfl, hsh1 := rfl, hbd1 := Or.inl rfl, hbd := ?_, hcv := id, wf := fun _ => hwf,
-      enc := fun _ => henc, anc_eq := rfl, sameS := ?_, idle := tcbNoIdle_absA hk m n, fh := fun h => absurd h hi }
+      enc := fun _ => henc, anc_eq := rfl, sameS := ?_, idle := tcbNoIdle_absA hk m n, fh := fun h => absurd h hi.1,
+      vf := fun h => (h.elim hi.1 hi.2).elim }
   · exact UA.of_shapeA rfl (fun h => by cases h)
   · intro r b rs h
     rcases h with h | h <;> simp [absCapA] at h
@@ -368,7 +372,7 @@ theorem JStage3A.installTcbCapA {s sd : S} {a ad : A} {σ σd : State Unit}
     hidles c hc (congrArg Prod.fst e).symm
   obtain ⟨s2, σ2, hs2, hm, hbk, -, J2, HS, w, ek0, ed, hfull⟩ := JStage3A.capInsertTcbSlotGA (hrd := by rw [hS']; exact k.hrd) (J := Jd) κsrc dd (ps := ps)
     hCs (t0 := t) ht hi hi2 hdd hsd1 (by rw [hS']; exact hc0.1) hnull hcan
-    (nc := nc) (anc := anc) k.fh (k.wf hwf0) (by rw [k.anc_eq]; exact CapEqA.of_abs rfl) (k.enc henc0) hN
+    (nc := nc) (anc := anc) k.fh k.vf (k.wf hwf0) (by rw [k.anc_eq]; exact CapEqA.of_abs rfl) (k.enc henc0) hN
     (by rw [hS']; exact k.hD) (by rw [hS']; exact k.hal) (by rw [hS']; exact k.hk) (by rw [hS']; exact k.hsh)
     (by rw [hS']; exact k.hsh1) (by rw [hS']; exact k.hbd1) (by rw [hS']; exact k.hbd)
     (fun v h => absurd (hS'.symm.trans h) (hc0.2.2.1 v)) (fun v h => absurd h (hirqnc v))

@@ -37,7 +37,7 @@ base. This file holds what you must not get wrong.
 ## Proof red lines
 
 - Never `sorry`, `admit`, `bv_decide` or `native_decide`. Axioms: only `propext`, `Classical.choice`, `Quot.sound`.
-- Hypotheses not yet discharged are **named premises**, tagged `[J]`, `[P]` or `[W]` in their docstrings as the
+- Hypotheses not yet discharged are **named premises**, tagged `[J]`, `[P]`, `[W]` or `[S]` (a premise left for a later wave to prove) in their docstrings as the
   existing `proofs/Fl4Proofs/P3` files do, and listed in the module docstring.
 - Extensions to the seL4 spec go in separate Lean modules on top of `Fl4Spec`, never as edits to the port; each
   ported definition names its Isabelle source.

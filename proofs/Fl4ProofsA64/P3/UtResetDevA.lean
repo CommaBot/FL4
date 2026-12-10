@@ -11,10 +11,13 @@ FL4 rewrites the cap with free index 0 and nothing else; the spec deletes the re
 Named premises:
 * [J] `symL`: A64 P1's `SymL`.
 * [S] `othT`, `othC`: another core's current thread and current SC are not in the region.
-* [P] `hPost`: the spec's `arch_post_reset_untyped` has the no-change outcome.
+* [P] `hPost`: the spec's `arch_post_reset_untyped` has the no-change outcome (a theorem for a device untyped:
+  `archPostResetUntyped_devA`, `P3/UtRtResetDevA`).
+`UtKeepCurA σ σ2`: the reset keeps the current thread and SC (as `utReset_smallA`).
 -/
 import Fl4ProofsA64.P3.UtDropDevA
 import Fl4ProofsA64.P3.UtResetA
+import Fl4ProofsA64.P3.UtKeepCurA
 import Fl4ProofsA64.P3.UtSbufA
 import Fl4ProofsA64.P1.MdbRstD
 import Fl4ProofsA64.P1.MdbSetCapG
@@ -141,7 +144,7 @@ theorem utReset_devA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : mac
       JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp
         (utBfOffA (utDA p sb.val) (dropBfA (utDA p sb.val) Bf)) stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s2 a σ2
         (dropMA (utDA p sb.val) m) ∧
-      SymL st H Z.Cs s2 ∧ capA st s2 x = .Untyped p sb 0#u64 true := by
+      SymL st H Z.Cs s2 ∧ capA st s2 x = .Untyped p sb 0#u64 true ∧ UtKeepCurA σ σ2 := by
   have hsal := J.bufAl
   have dO := J.devUtOff
   have hcx : capA st s x = .Untyped p sb fi true := okinj ((capA_eq s x).symm.trans hcap)
@@ -244,11 +247,16 @@ theorem utReset_devA [Fact (n ≤ Fl4SpecA64.fl4A64Platform.numNodes)] (ar : mac
   have hcx2 : capA st (L.wr (L.wr s x w0) (wa x 8#u64) w1) x = .Untyped p sb 0#u64 true := capA_wr2_self hO hx hd
   have e0 : (0#u64 : U64).val = 0 := rfl
   have P' : SysPlace st H Z.Cs H.frame Rq Nt OS s ex x := P
-  obtain ⟨σ2, hsc, J3, Y3, -, -, -, hc2, -⟩ := utChunk_coreA (c := p) (off := 0#u64) (len := 0#u64) J2 (p := p)
+  obtain ⟨σ2, hsc, J3, Y3, -, -, -, hc2, -, hstep, -⟩ := utChunk_coreA (c := p) (off := 0#u64) (len := 0#u64) J2 (p := p)
     (sb := sb) (i := fi) (x := x) C P' Dp.run hcx he cte hq hth hxc hslots (by rw [e0]; omega)
     (by rw [e0]; omega) hheap hlink horig hz s (L.wr (L.wr s x w0) (wa x 8#u64) w1) (WritesIn.refl _ _) hset hcapw.1 hcapw.2.1
     (fun y hy ne => capA_wr2_other hO hx hy ne) (set_cap_links hO hx) hcx2 hsys
-  refine ⟨_, σ2, ut_reset_devA ar hcx hfi0 hset, ?_, J3, Y3, hc2⟩
+  have hkeep : UtKeepCurA σ σ2 := by
+    have hm : σ2.machineState = σ1.machineState := ut_setCap_msA hsc
+    rw [← hσ1] at hstep
+    exact UtKeepCurA.ofDelStep (pu := specPtr p) (sz := sb.val) hstep
+      (by rw [hm, ← hσ1]; exact utDelStA_lastA _ _ σ) J3.sinv.curTcb J3.sinv.curSc
+  refine ⟨_, σ2, ut_reset_devA ar hcx hfi0 hset, ?_, J3, Y3, hc2, hkeep⟩
   -- the spec
   obtain ⟨ac, hg, hr⟩ := J.j.1.st.getAbsA hab
   have eac : ac = .untypedCap true (specPtr p) sb.val fi.val := by

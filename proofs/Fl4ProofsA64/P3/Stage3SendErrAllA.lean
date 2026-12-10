@@ -67,7 +67,6 @@ theorem _root_.Fl4ProofsA64.P3.JSyscallA.sendBodyErrAllA [PlainStore st] (hA : P
     (hFI : FinInvA Z.th (L.mem s) σ Z.G) (hcO : ∀ y ∈ OS, obj.sext48 y = ok y)
     (hD : ∀ u frame fi, capA st s u = .Untyped frame 12#u64 fi false →
       cdt.ensure_no_children st s u = ok (core.result.Result.Ok ()) → DeadDrop4KA Z H frame fi)
-    (hPtMap : PtMapSiteA st Z H OS σ s) (hFrMap : FrMapSiteA st OS s)
     (hAsidAssign : ∀ (cap : capability.Cap) (lbl p base : U64), cap = .AsidPool p base →
       lbl = fl4_abi.label.ARMASIDPoolAssign →
       ∀ u ∈ OS, ∀ k root oldAsid oldVa, capA st s u = assignUnmappedA k root oldAsid oldVa →
@@ -93,7 +92,7 @@ theorem _root_.Fl4ProofsA64.P3.JSyscallA.sendBodyErrAllA [PlainStore st] (hA : P
       StepPostA (fun s a τ => A64RelS3 st AR ar hPl.ipa n Z.Cs s a τ m)
         (fl4SettleDispatch pending (fl4DispatchSyscall (fl4HandleInvocationR (Z := Unit) true) call)) σ r ⦄ :=
   J.sendBodyErrA (hCnt := hCnt) hA hM hPl hfm hIP call hc hFault hArm
-    (fun _ _ _ => J.decErrSpecA hA hM hPl K hIP hT hP hAK hfm hfan hv hIpa hnum hCs hCsN h1 hsb hYAs hFI hcO hD hPtMap hFrMap
+    (fun _ _ _ => J.decErrSpecA hA hM hPl K hIP hT hP hAK hfm hfan hv hIpa hnum hCs hCsN h1 hsb hYAs hFI hcO hD
       hAsidAssign hNoS2 hAgreeWS hAgreeRun) hKeep XP HEnv
 
 end

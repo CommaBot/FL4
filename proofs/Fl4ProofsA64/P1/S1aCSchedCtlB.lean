@@ -138,8 +138,18 @@ theorem cf_cpuMig.dmv (hA : P0.ArchTotal ar) {s : S} (a : A) (target i cpu : U64
       · exact out_ne_field (q.omega _ hm) hy (hT y hy) (K := 3584#u64) (by simp) (congrArg UScalar.val e).symm
       · exact out_ne_node (q2.omega _ hm) hc (q2.nodes c hc) (by rw [debug_val]; omega) (congrArg UScalar.val e).symm
     · exact (howV h0').2 (e ▸ hsg)
-  refine ⟨BK3, ea3.trans ea2, sc3.trans ((fl3 i hi).1.trans hsci), co3, SspW.trans (((W2.mono fun b hb => ?_) : WritesIn st s s2 (SspW st H Cs Vc s)))
-      (w3.mono fun b hb => ?_), fun x hxt hxs hl => ?_, dk.idle, isc3, VR.donK hX.2.1 dk, Y3⟩
+  have wO : WritesIn st s s3 (SspWO st H Cs Vc s) :=
+    SspWO.trans (((W2.mono fun b hb => by
+        rw [hb]; exact Or.inl (Or.inr (Or.inr (Or.inl hsg)))) : WritesIn st s s2 (SspWO st H Cs Vc s)))
+      (w3.mono fun b hb => by
+        rcases hb with rfl | hd | ⟨h0', rfl⟩
+        · exact Or.inl (Or.inl ⟨i, hi, 3520#u64, by simp, by simp, by simp, ⟨by simp, by simp, by simp, by simp⟩, rfl⟩)
+        · exact Or.inr (Or.inl hd)
+        · exact Or.inr (Or.inr ⟨_, by rw [rv2]; exact hrv (by rw [← rv2]; exact h0'), rfl⟩))
+  refine ⟨BK3, ea3.trans ea2, sc3.trans ((fl3 i hi).1.trans hsci), co3,
+    { w := SspW.trans (((W2.mono fun b hb => ?_) : WritesIn st s s2 (SspW st H Cs Vc s)))
+        (w3.mono fun b hb => ?_)
+      lv := fun x hxt hxs hl => ?_, idle := dk.idle, isc := isc3, vr := VR.donK hX.2.1 dk, sym := Y3, wo := wO }⟩
   · rw [hb]; exact Or.inl (Or.inr (Or.inr (Or.inl hsg)))
   · rcases hb with rfl | hd | ⟨h0', rfl⟩
     · exact Or.inl (Or.inl ⟨i, hi, 3520#u64, by simp, by simp, by simp, ⟨by simp, by simp, by simp, by simp⟩, rfl⟩)
