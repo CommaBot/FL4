@@ -44,7 +44,7 @@ theorem notAW {b : U64} (h1 : b.val < IPb ∨ IPb + 4096 ≤ b.val) (h2 : b.val 
 
 theorem keep4 {bud : U64} {y : BS} (hT : TcbAddr RT) {b : U64} (hb : Aligned b) (h : ¬ AW b) :
     bL.mem (rcPre (cfgS4 bud y) RT) b = bL.mem y b :=
-  ((cfg_writes hT).mem_eq hb h).symm.symm
+  (cfg_writes hT).mem_eq hb h
 
 theorem cfg_runCtx {bud wNow sl : U64} {y : BS} (Y : CfgY y wNow sl) :
     RunCtx bst (HK).tcbs RT (bwv SCb) (bwv RRb) (bwv IPb) (rcPre (cfgS4 bud y) RT) := by
@@ -52,8 +52,8 @@ theorem cfg_runCtx {bud wNow sl : U64} {y : BS} (Y : CfgY y wNow sl) :
   have R1 := Y.R.usrBuf (bl := cfgBl) cfg_bl_al (fun p hp hF => by
     simp only [cfgBl, List.mem_cons, List.not_mem_nil, or_false] at hp
     rcases hp with rfl | rfl
-    · exact (AW_far Y.R Y.ky Y.cy (fun t ht => hTP t ht |>.fits |> fun _ => hTP t ht) (Or.inl rfl)).2.2 hF
-    · exact (AW_far Y.R Y.ky Y.cy (fun t ht => hTP t ht) (Or.inr (Or.inl rfl))).2.2 hF)
+    · exact (AW_far Y.R Y.ky Y.cy hTP (Or.inl rfl)).2.2 hF
+    · exact (AW_far Y.R Y.ky Y.cy hTP (Or.inr (Or.inl rfl))).2.2 hF)
   exact (R1.usrReg hTP cfg_rl_lt).wrFip _
 
 end
