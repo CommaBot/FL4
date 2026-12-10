@@ -15,16 +15,11 @@ through `reply_remove` and `unblock_check` only and consumed by the transfer hoo
 * **`ipc.reply_remove.pcc`**, **`sporadic.unblock_check.pcc`**: the hooks `hRR`, `hUB` of `bxiPC` for `P := PC st t0` (the `PC` part is
   `ipc.reply_remove.pc` / `PC.unblock_check`).
 * **`ipc.do_ipc_transfer.ccx`**: `XferPost` at a `CcR` state (`xferCallX`); **`ipc.do_ipc_transfer.pcc`**: the hook `hXFC`'s `PC` part.
-* **`ipc.do_reply_transfer.pcC`**: `do_reply_transfer` keeps `SchedAct` (and `BXI`) from `ipc.do_reply_transfer.bxiPC` (QueueReplyX) with
-  `P := PC`, `Cc := CcR s0`; no `XferHyps` / `XferOKA`. Of `bxiP`'s dependencies on `XferOKA` (the `hXF` transfer, `hRR`'s `RunVcpuInv`
-  via `rvAt`, `reply_tail`) the first two are discharged here (`xferCallX` at the chain state; `RunVcpuInv` a start-state premise);
-  the transfer's guard `G` (`XG` for `bxiP`) and the scheduling tail remain; `G` is an abstract parameter with footprint closure, so a
-  chain-level caller takes `G := fun _ => True` and the transfer premise `hGX` is trivial.
+* The composite theorem is `ipc.do_reply_transfer.pcrC` (S1aActReplyRv: `SchedAct` together with `RunVcpuInv`; it subsumes the `PC`-only
+  version, `bxiPC` with `P := PC`, `Cc := CcR s0`, whose hook premises are those of `pcrC`: `G`, `hGX`, `hTLC`).
 
 Named premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv` (as `reply_remove.rp`); the chain constants `DelIn` at `s0`, `HeapKsOff`, `0 ∈ Cs`,
-`ScApart`, `TcbSlotsOS`; of `pcC` one **[S]**: **`hTLC`** (the timeout-fault tail of `reply_tail` keeps `BXI` and `PC`: it runs `send_fault_ipc`'s own transfer,
-per call), and the guard transfer `hGX` (`XferPost` keeps `G`; with `XG` for `G` its `Cur0W` footprint needs the buffer / extra-cap /
-receive-slot / `cdt.insert` facts of `XferHyps`, absent from `XJX`; with `G := fun _ => True` it is trivial). New file only.
+`ScApart`, `TcbSlotsOS`. No `[S]` here. New file only.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -154,54 +149,5 @@ theorem ipc.do_ipc_transfer.pcc (hA : P0.ArchTotal ar) (t0 : U64) {Rp Nt : Set U
       XferPost st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac X Q R s s' ∧ PC st t0 s' ⦄ :=
   WP.spec_mono (ipc.do_ipc_transfer.ccx (Xq := ∅) hA a P0 hSA hTS W W.1.1.1.blk hs hr hq) fun _ h =>
     ⟨h, PC.xferPost hP hq.curT h⟩
-
-/-- **`do_reply_transfer` keeps `SchedAct` and `BXI`, from the chain's per-call facts** (module docstring): `bxiPC` with `P := PC`,
-`Cc := CcR s0`.  No `XferHyps` / `XferOKA`: the transfer's `XferPost` is `ipc.do_ipc_transfer.pcc` at the chain state, and the
-`RunVcpuInv` at the start is a premise.  `hGX`: the transfer's `XferPost` keeps the guard `G` (trivial for `G := fun _ => True`; for `G := XG` its writes fall in `Cur0W`: the
-message words, the cap slots, the sender's fault registers, which `XferHyps.buf/extra/slot/ins` give today).  **[S] `hTLC`**: the scheduling tail
-(`reply_tail`, its timeout fault runs `send_fault_ipc`'s own transfer) keeps `BXI` and `PC` (`replyTailProg.pc` with `XferHyps`). -/
-theorem ipc.do_reply_transfer.pcC {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s0 s : S}
-    (hA : P0.ArchTotal ar) (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0) (hc0 : 0#u64 ∈ Cs) (hks : HeapKsOff H (L.ksb s0))
-    (P0 : SysPlace st H Cs H.frame H.replies H.ntfns OS s0 extra slot) (hSA : ScApart H.scs H.scBits OS)
-    (hTS : TcbSlotsOS H.tcbs OS) (W : CcR st H Cs OS Vc ia ie Ac s0 s)
-    (a : A) (ct r : U64) (grant : Bool)
-    (G : S → Prop) (hGF : ∀ s s', G s → Foot st H.tcbs Cs H.frame H.scs H.scBits (EH H) s s' → G s')
-    (hGD : ∀ s s', G s → FootD st H.tcbs Cs H.frame H.scs H.scBits (EH H) s s' → G s')
-    (hGW : ∀ s s', G s → WritesIn st s s' (Cur0W st H.tcbs Cs H.omega H H.frame H.scs H.scBits s) → G s')
-    (hGX : ∀ (s1 s' : S) (Q : U64 → U64 → List U64) (R : U64 → List U64), G s1 →
-      XferPost st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac ∅ Q R s1 s' → G s')
-    (hTLC : ∀ (s1 : S) (a1 : A) (i ft : U64), BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s1 →
-      RTail st H.tcbs Ac s1 i →
-      G s1 → i = L.mem s (rTcbA r) → PC st (L.mem s (rTcbA r)) s1 →
-      replyTailProg ar st s1 a1 i ft ⦃ s' _ => BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ∧
-        PC st (L.mem s (rTcbA r)) s' ⦄)
-    (h : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (hr : r ∈ H.replies)
-    (hct : ct ∈ H.tcbs) (hRV : RunVcpuInv st H.tcbs s) (hG : G s)
-    (hs : SchedAct st s) :
-    ipc.do_reply_transfer st ar s a ct r grant ⦃ s' _ =>
-      BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ∧ SchedAct st s' ⦄ := by
-  have hT := h.1.choose_spec.choose_spec.tcbs
-  have hcT := h.1.choose_spec.choose_spec.curT
-  have hcur0 : CurNeW st (L.mem s (rTcbA r)) s := by
-    by_cases h0 : L.mem s (rTcbA r) = 0#u64
-    · intro _ _ e
-      exact (hT _ hcT).ne0 (by show (L.curW s).val = 0; rw [e.trans h0]; rfl)
-    · obtain ⟨-, -, -, hst2⟩ := h.2.2.1.2.1.back r hr h0
-      intro h0a _
-      rcases hst2 with e | e
-      · exact SchedAct.curNeR hs h.2.1 (by rw [e]; exact Or.inr rfl) (by rw [e]; exact not_runnable_reply) h0a
-      · exact SchedAct.curNeR hs h.2.1 (by rw [e]; exact Or.inl (Or.inr (Or.inl rfl)))
-          (by rw [e]; exact not_runnable_of_blocked (Or.inr (Or.inl rfl))) h0a
-  refine WP.spec_mono (ipc.do_reply_transfer.bxiPC hA G hGF hGD hGW (L.mem s (rTcbA r)) (PC st (L.mem s (rTcbA r)))
-    (CcR st H Cs OS Vc ia ie Ac s0)
-    (fun s1 a1 r1 i1 hb hr1 hi1 hrt hst hrv hp hc => ipc.reply_remove.pcc hA _ I hc0 hks a1 r1 i1 hr1 hi1 hrt hst hrv hp hc)
-    (fun s1 t i Q R q hB hX hS hSg ht hi hi0 hiA hp hc => sporadic.unblock_check.pcc _ I hc0 hks t i ht hi hi0 hiA hp hc)
-    (fun s1 a1 snd ep badge grant1 rcv Q R hsnd hrcv q hB hX hS hSg hG1 hp hc =>
-      WP.spec_mono (ipc.do_ipc_transfer.pcc hA _ a1 P0 hSA hTS hc hsnd hrcv q hp)
-        fun _ ⟨xp, pc⟩ => ⟨⟨xp, hGX s1 _ Q R hG1 xp⟩, pc⟩)
-    (fun s1 a1 rcv snd hb hr' hsnd hp => PC.handle_fault_reply s1 a1 rcv snd hb.1.choose_spec.choose_spec hr' hp)
-    (fun s1 i v hb hi _ _ hp => PC.set_thread_state s1 i v hb.1.choose_spec.choose_spec hi hp)
-    (fun s1 i hb hi hp => PC.clear_fault s1 i hb.1.choose_spec.choose_spec hi hp)
-    hTLC s a ct r grant h hr hct hRV hG rfl ⟨hs, hcur0⟩ W) fun _ hh => ⟨hh.1, hh.2.1⟩
 
 end Fl4ProofsA64.P1.W7.R.ST
