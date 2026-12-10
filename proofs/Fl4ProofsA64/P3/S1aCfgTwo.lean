@@ -5,16 +5,9 @@ import Fl4ProofsA64.P3.S1aActUtScRun
 import Fl4ProofsA64.P3.S1aCfgStep
 
 /-!
-P3 (aarch64, W36 slot 4): **the closed two-step run: Retype a Scheduling Context, then `SchedControl_ConfigureFlags` on it** (`cfg_two_step`) — the minimum delivery of the W36 main line (steps 1 → 2).
-
-Step 1 (`utRetype_run_sc` / `ut_postSc`, S1): `Untyped_Retype` of the RAM Untyped (root slot 53) into a Scheduling Context of size `2^7`, new cap in root slot `1000`; `g'` the new quantities, `s'` the exit state.
-User step (generic: `S1aRunUser`): the root thread writes `IPb + 976 := 1000` (the extra cap's cptr), `IPb + 40 := 0` (flags) and its registers `CAP = 16`, `MSG_INFO = 147589` (label 36), `X2 = X3 = 20` (budget = period = 20 µs), `X4 = X5 = 0`.
-Step 2 (`rc_cfg_step`, `S1aStepAny.schedCtl`): `SchedControl_ConfigureFlags` of the new SC: round-robin, no thread, `flags = 0`.
-Conclusion: one `S1aRunG` from the Retype witness to the exit state `y2`, `S1aExitState` at `y2`, and the new SC `UTb`: `rperiod = 0`, `rmax = 2`, head 0 / tail 1, refill 0 = `(CUR_TIME, 20000)`, refill 1 = `(CUR_TIME, 0)`, `CORE = 0`, `BADGE = 0`, `SPORADIC = 0`, `scTcb = 0`, and it is in the chain's active set.
-
-Which conjunct pins which existential: `g'`, `Pp H' OS1 q aligned nt us win` by the `g' = { utG … with … }` conjunct and `nt.val = 5 ∧ us.val = 7 ∧ aligned = bwv UTb ∧ win.val = 1`; `s'`, `a'` by the first syscall equation (`syscall … SU a SysSend false = ok (false, s', a')`); `y2`, `a4` by the second syscall equation
-(`syscall … (cfgS4 20 s') a3 SysSend false = ok (false, y2, a4)`, where `cfgS4 20 s'` is the state after the user step: the buffer words and registers above, written explicitly by `usrBuf` / `usrReg`); the run by `S1aRunG … SU g' y2`; the activity by `bwv UTb ∈ Ac` with the chain over `y2`.
-Premises: [P] `OpaqueWA`; [W] `OpaqueUtWA`, `UtUw uw`; `MIN_BUDGET ≤ sl`; `specPtr r = armGlobalPtPtr`; `WClock` (as `utRetype_run_sc`); [W] `ClockStill` at the second entry (the arch clock still reads the core's `CUR_TIME` word). No [S].
+P3 (aarch64, W36 slot 4): **parts of `cfg_two_step`**, the closed two-step run (Retype a Scheduling Context, then
+`SchedControl_ConfigureFlags` on it): `cfg_msg` (the ConfigureFlags message after the user step), `ipb_heap`, `cfgBl_AW` and
+`wit_capSc16`. The run and its premises are described in `S1aCfgTwo2`, which states the theorem.
 -/
 
 open Aeneas Aeneas.Std Result
