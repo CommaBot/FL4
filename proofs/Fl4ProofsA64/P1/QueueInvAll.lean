@@ -15,6 +15,8 @@ transfer's sender (`0#u64` where none transfers). `capFam` maps A64's `HighVSpac
 from `P3Place.rvAt` (**[J]**, as `EntryHyps0.rvAt`) and `P3Place.recvOK`'s A64 conjunct; they give the
 caller's `RUN_VCPU` = 0 that `ep_send.blkA` / `ntfn_signal.blkF` need (`RunVcpuInv.zero`). `P3Place` in the A64
 shape: `recvOK`'s conjunct, 5376 IRQs, `vmpl` [P] (`RunBuf`, `RUN_CALLER`), `rvAt` [J].
+
+W29 (per call): `syscall.reply_error.xsC` takes this call's buffer fact instead of `XferHyps`; `reply_error.xs` is its corollary.
 -/
 import Fl4ProofsA64.P1.QueueXfer
 open Aeneas Aeneas.Std Result
@@ -82,13 +84,15 @@ theorem XG.sendG {P3Ok : S → Prop} {Ac : Set U64} {s : S} {ct e : U64}
   obtain ⟨⟨⟨Q1, R1, h1⟩, -⟩, -⟩ := spec_at (sched.set_thread_state.restart_blk (Es := ∅) s ct h hc.mem hc.nb hc.nrp) e1
   exact (hG.foot F1).foot (spec_at (endpoint.ep_dequeue.head_kw (Scs := Scs) h1 hH hst) e2)
 
-theorem syscall.reply_error.xs (E : XferHyps st T Cs Ω H Sg Rp Scs Nt Z U P3Ok) {s0 s : S} {t : U64}
+/-- **`reply_error` with this call's buffer fact** (W29, per call): `reply_error.xs` with `E.buf` (and the `XG` it needs)
+replaced by `hbuf`, the fact of this call's `lookup_ipc_buffer`; `reply_error.xs` is the corollary from `XferHyps`. -/
+theorem syscall.reply_error.xsC {s0 s : S} {t : U64}
     {e : error.SysError} (h : XS st T Cs Ω H Sg Rp Scs Nt Z U Ac X Q R sx s0 s) (ht : t ∈ T)
-    (hG : XG st T Cs Ω H Sg Scs Z P3Ok s) :
+    (hbuf : msg.lookup_ipc_buffer st s true t ⦃ b => BufOK U b ⦄) :
     syscall.reply_error st s t e ⦃ s' => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac X Q R sx s0 s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
   unfold syscall.reply_error
-  refine WP.spec_bind (E.buf _ _ _ _ s t hG h.1 ht) fun buf hb => ?_
+  refine WP.spec_bind hbuf fun buf hb => ?_
   refine WP.spec_bind (obj.Tcb.set_reg.xs (v := 0#u64) h ht (by simp [layout.reg.BADGE, layout.reg.X0]))
     fun s1 h1 => ?_
   refine WP.spec_bind (syscall.error_mrs.xs (e := e) h1 ht hb) ?_
@@ -115,6 +119,12 @@ theorem syscall.reply_error.xs (E : XferHyps st T Cs Ω H Sg Rp Scs Nt Z U P3Ok)
   unfold msg.set_msg_info
   exact WP.spec_bind (P0.msginfo.MessageInfo.to_word.p0 _) fun w _ =>
     obj.Tcb.set_reg.xs (v := w) h3 ht (by simp [layout.reg.MSG_INFO, layout.reg.X1])
+
+theorem syscall.reply_error.xs (E : XferHyps st T Cs Ω H Sg Rp Scs Nt Z U P3Ok) {s0 s : S} {t : U64}
+    {e : error.SysError} (h : XS st T Cs Ω H Sg Rp Scs Nt Z U Ac X Q R sx s0 s) (ht : t ∈ T)
+    (hG : XG st T Cs Ω H Sg Scs Z P3Ok s) :
+    syscall.reply_error st s t e ⦃ s' => XS st T Cs Ω H Sg Rp Scs Nt Z U Ac X Q R sx s0 s' ⦄ :=
+  syscall.reply_error.xsC h ht (E.buf _ _ _ _ s t hG h.1 ht)
 
 /-- `XS` from `BXI` and back. -/
 theorem BXI.xs {s : S} (h : BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s) (hU : UserOK st T Cs Ω H U s) :
