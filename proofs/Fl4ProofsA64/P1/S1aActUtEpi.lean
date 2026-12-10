@@ -105,7 +105,8 @@ theorem syscall.dispatch_syscall.sendGen.chainDK2 (hA : P0.ArchTotal ar) {s : S}
     exact syscall.invBody.gen.chainDK2 hA a cptr false false false false h3
 
 set_option maxHeartbeats 4000000 in
-/-- **`syscall` (`fast = false`) from a chain over the entry heap to a chain over the exit heap** (shape of `S1aKsbGen:153`). -/
+/-- **`syscall` (`fast = false`) from a chain over the entry heap to a chain over the exit heap** (shape of `S1aKsbGen:153`).
+`hd` is also told that the user words of the chain after the prefix are among the entry's (`Ub2 ⊆ Ub`). -/
 theorem syscall.syscall.gen.chainKD2 (hA : P0.ArchTotal ar) {s : S} (a : A) {number : Std.I64}
     (hmm : ¬ number < fl4_abi.syscall.SYSCALL_MIN ∧ ¬ number > fl4_abi.syscall.SYSCALL_MAX)
     (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) {Q : S → A → Prop}
@@ -113,7 +114,7 @@ theorem syscall.syscall.gen.chainKD2 (hA : P0.ArchTotal ar) {s : S} (a : A) {num
       obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
         obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
           sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧ Q s2 a2 ⦄ ⦄ ⦄ ⦄)
-    (hd : ∀ {Ub2 : Set U64} {s2 : S} {a2 : A}, Q s2 a2 → CD Ub2 s2 →
+    (hd : ∀ {Ub2 : Set U64} {s2 : S} {a2 : A}, Ub2 ⊆ Ub → Q s2 a2 → CD Ub2 s2 →
       syscall.dispatch_syscall st ar s2 a2 number ⦃ s3 _ => ∃ (H2 : Heap) (OS2 Hr2 Ac2 U2 : Set U64), Pin H2 OS2 Hr2 U2 ∧
         KD2 H2 OS2 Hr2 Ac2 Ub2 s2 s3 ∧ RunVcpuInv st H2.tcbs s3 ∧ UserOK st H2.tcbs Cs H2.omega H2 U2 s3 ∧ SchedAct st s3 ⦄) :
     syscall.syscall st ar s a number false ⦃ _ s' _ => ∃ (H2 : Heap) (OS2 Hr2 U2 : Set U64), Pin H2 OS2 Hr2 U2 ∧
@@ -135,7 +136,7 @@ theorem syscall.syscall.gen.chainKD2 (hA : P0.ArchTotal ar) {s : S} (a : A) {num
   refine WP.spec_bind (syscall.budget_ok.chainDK (Q := Q) hA a D1 hrest) ?_
   rintro ⟨b, s2, a2⟩ ⟨hb, ⟨Ub2, hs2, D2, k2⟩, hQ⟩
   subst hb
-  have hd' := hd hQ D2
+  have hd' := hd (fun x hx => hs1 (hs2 hx)) hQ D2
   simp only [ite_true, if_true, ↓reduceIte, Bool.false_eq_true, if_false]
   refine WP.spec_bind hd' ?_
   rintro ⟨s3, a3⟩ ⟨H2, OS2, Hr2, Ac2, U2, hp, ⟨Ub3, hs3, D3, k3⟩, hRV3, hu3, hsa3⟩
