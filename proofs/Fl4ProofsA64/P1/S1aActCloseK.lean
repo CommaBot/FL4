@@ -18,6 +18,7 @@ import Fl4ProofsA64.P1.S1aActTrapExit
 import Fl4ProofsA64.P1.S1aActFast
 import Fl4ProofsA64.P1.S1aActRunExh
 import Fl4ProofsA64.P1.S1aActVppiExh
+import Fl4ProofsA64.P1.S1aActScEnt
 
 /-!
 P1 (aarch64, Wave 30 slot 5 / Wave 31): **runs over the syscall entries (exhausted-budget one included), the eight non-syscall entries and the reply-receive entries.**
@@ -78,7 +79,7 @@ S1aActEntRun, S1aActVppiW31), the exhausted-budget syscall entry (S1aActExh), th
 **Named premises `[S]` (two, each inside the per-run premise `hpre` of one constructor)**: `intrExhIdleExit` takes `IdleSk` (above). `vppiEvent` takes either
 `vcpu.handle_vppi_event ⦃ SchedAct ∧ RunVcpuInv ⦄` at the state after `update_timestamp` ([S], kept so that the premise only weakened) or
 `stA cur ≠ TS_RUNNING_VM` there (no `[S]`, S1aActVppiW31). The `replyRecv` constructor (Reply-cap first phase) no longer takes `TlcHook`: the timeout-fault tail of the
-reply keeps `BXI`, `PC` and `RunVcpuInv` by `bxiPCC` (S1aActTlcCc, Wave 32 slot 1). `replyRecvEp` (Endpoint-send first phase), `vcpuRunExit` (S1aActRunSA), `vcpuRunVppi` and the
+reply keeps `BXI`, `PC` and `RunVcpuInv` by `bxiPCC` (S1aActTlcCc, Wave 32 slot 1). `schedCtl` (W36 slot 4: `Send` / `NBSend` / `Call` of `SchedControl_ConfigureFlags`, S1aActScEnt: the exit chain is over a larger active set, `S1aExitState` quantifies `Ac`; per-run premise `ScArm`: [J] `cpu ∈ Cs`, [J] `hsz`), `replyRecvEp` (Endpoint-send first phase), `vcpuRunExit` (S1aActRunSA), `vcpuRunVppi` and the
 other constructors have none.
 
 **Witnesses at `S2`** (the per-run premises are otherwise instantiated at no concrete state [V?]): the six budget-sufficient non-syscall entries `s2_ns_closed` (S1aActNsS2,
@@ -275,6 +276,13 @@ inductive S1aStepAny {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A
                 RrQG st ar H Cs OS U Ac extra slot (fun s c => RrDec st H Cs OS U Ac s c) (fun _ _ => True) rg blk rep s2 a2 ⦄ ⦄ ⦄ ⦄)
       (e : syscall.syscall st ar s a number false = ok (r, s', a')) :
       S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
+  | schedCtl {s s' : S} {a a' : A} {number : Std.I64} {blk : Bool} {r}
+      (hnum : (number = fl4_abi.syscall.SysSend ∧ blk = true) ∨ (number = fl4_abi.syscall.SysNBSend ∧ blk = false) ∨
+        (number = fl4_abi.syscall.SysCall ∧ blk = true))
+      (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+      (hpre : S1aPre st ar s a (S1aCapArm st (ScArm st H Cs)))
+      (e : syscall.syscall st ar s a number false = ok (r, s', a')) :
+      S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
 
 /-- **From an entry state, one entry ends in an exit state** (module docstring). -/
 theorem S1aStepAny.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s s' : S}
@@ -354,6 +362,16 @@ theorem S1aStepAny.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slo
     have hp := hpre Ac Ub D
     have h2 : syscall.syscall st ar s a number false ⦃ _ s' _ => S1aExitState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s' ⦄ :=
       WP.spec_mono (syscall.syscall.replyRecv.entD hA a hnum D Pz hU (SchedAct.ofCurRun hC) hp)
+        fun r h => by
+          obtain ⟨x, s', a'⟩ := r
+          simp only [WP.uncurry'_pair] at h ⊢
+          exact S1aExitState.ofEntD h
+    have h := spec_of_eq h2 e
+    simpa only [WP.uncurry'_pair] using h
+  | @schedCtl a _ number blk r hnum nvm hpre e =>
+    obtain ⟨⟨Ac, Ub, D⟩, Pz, hU, hC, ni, hRV⟩ := E
+    have h2 : syscall.syscall st ar s a number false ⦃ _ s' _ => S1aExitState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s' ⦄ :=
+      WP.spec_mono (syscall.syscall.schedCtl.entD hA a hnum D Pz hU hC ni nvm hRV hpre)
         fun r h => by
           obtain ⟨x, s', a'⟩ := r
           simp only [WP.uncurry'_pair] at h ⊢
