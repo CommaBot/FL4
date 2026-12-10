@@ -69,7 +69,7 @@ theorem sched.update_timestamp.idleInv (hA : P0.ArchTotal ar) (s : S) (a : A) (h
 theorem sched.update_timestamp.idleSk (hA : P0.ArchTotal ar) (s : S) (a : A) (hT : TcbPlaced T)
     (hN : NodePlaced st T s (L.cpu s)) (hidT : L.idleW s ∈ T) (hI : IdleInv st s) :
     sched.update_timestamp st ar s a ⦃ s' _ => W7.R.ST.IdleSk st s' ⦄ :=
-  WP.spec_mono (sched.update_timestamp.idleInv hA s a hT hN hidT hI) fun _ _ h => IdleInv.sk h
+  WP.spec_mono (sched.update_timestamp.idleInv hA s a hT hN hidT hI) fun _ h => IdleInv.sk h
 
 end
 end Fl4ProofsA64.P1
