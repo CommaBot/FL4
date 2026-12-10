@@ -18,12 +18,13 @@ through `reply_remove` and `unblock_check` only and consumed by the transfer hoo
 * **`ipc.do_reply_transfer.pcC`**: `do_reply_transfer` keeps `SchedAct` (and `BXI`) from `ipc.do_reply_transfer.bxiPC` (QueueReplyX) with
   `P := PC`, `Cc := CcR s0`; no `XferHyps` / `XferOKA`. Of `bxiP`'s dependencies on `XferOKA` (the `hXF` transfer, `hRR`'s `RunVcpuInv`
   via `rvAt`, `reply_tail`) the first two are discharged here (`xferCallX` at the chain state; `RunVcpuInv` a start-state premise);
-  the transfer's `XG` and the scheduling tail remain.
+  the transfer's guard `G` (`XG` for `bxiP`) and the scheduling tail remain; `G` is an abstract parameter with footprint closure, so a
+  chain-level caller takes `G := fun _ => True` and the transfer premise `hXGt` is trivial.
 
 Named premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv` (as `reply_remove.rp`); the chain constants `DelIn` at `s0`, `HeapKsOff`, `0 ∈ Cs`,
-`ScApart`, `TcbSlotsOS`; of `pcC` two **[S]**: **`hXGt`** (the transfer keeps `XG`: its writes fall in `Cur0W`, which needs the buffer /
-extra-cap / receive-slot / `cdt.insert` footprints of `XferHyps`, absent from `XJX`) and **`hTLC`** (the timeout-fault tail of
-`reply_tail` keeps `BXI` and `PC`: it runs `send_fault_ipc`'s own transfer, per call). New file only.
+`ScApart`, `TcbSlotsOS`; of `pcC` one **[S]**: **`hTLC`** (the timeout-fault tail of `reply_tail` keeps `BXI` and `PC`: it runs `send_fault_ipc`'s own transfer,
+per call), and the guard transfer `hXGt` (the transfer keeps `G`; with `XG` for `G` its `Cur0W` footprint needs the buffer / extra-cap /
+receive-slot / `cdt.insert` facts of `XferHyps`, absent from `XJX`; with `G := fun _ => True` it is trivial). New file only.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -156,26 +157,29 @@ theorem ipc.do_ipc_transfer.pcc (hA : P0.ArchTotal ar) (t0 : U64) {Rp Nt : Set U
 
 /-- **`do_reply_transfer` keeps `SchedAct` and `BXI`, from the chain's per-call facts** (module docstring): `bxiPC` with `P := PC`,
 `Cc := CcR s0`.  No `XferHyps` / `XferOKA`: the transfer's `XferPost` is `ipc.do_ipc_transfer.pcc` at the chain state, and the
-`RunVcpuInv` at the start is a premise.  **[S] `hXGt`**: the transfer keeps `XG` (its writes fall in `Cur0W`: the message words, the cap
-slots, the sender's fault registers; `XferHyps.buf/extra/slot/ins` give it today).  **[S] `hTLC`**: the scheduling tail
+`RunVcpuInv` at the start is a premise.  `hXGt`: the transfer keeps the guard `G` (trivial for `G := fun _ => True`; for `G := XG` its writes fall in `Cur0W`: the
+message words, the cap slots, the sender's fault registers, which `XferHyps.buf/extra/slot/ins` give today).  **[S] `hTLC`**: the scheduling tail
 (`reply_tail`, its timeout fault runs `send_fault_ipc`'s own transfer) keeps `BXI` and `PC` (`replyTailProg.pc` with `XferHyps`). -/
-theorem ipc.do_reply_transfer.pcC {P3Ok : S → Prop} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s0 s : S}
+theorem ipc.do_reply_transfer.pcC {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s0 s : S}
     (hA : P0.ArchTotal ar) (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0) (hc0 : 0#u64 ∈ Cs) (hks : HeapKsOff H (L.ksb s0))
     (P0 : SysPlace st H Cs H.frame H.replies H.ntfns OS s0 extra slot) (hSA : ScApart H.scs H.scBits OS)
     (hTS : TcbSlotsOS H.tcbs OS) (W : CcR st H Cs OS Vc ia ie Ac s0 s)
     (userOK : ∀ (Ac : Set U64) (s : S), BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s →
       UserOK st H.tcbs Cs H.omega H U s)
     (a : A) (ct r : U64) (grant : Bool)
+    (G : S → Prop) (hGF : ∀ s s', G s → Foot st H.tcbs Cs H.frame H.scs H.scBits (EH H) s s' → G s')
+    (hGD : ∀ s s', G s → FootD st H.tcbs Cs H.frame H.scs H.scBits (EH H) s s' → G s')
+    (hGW : ∀ s s', G s → WritesIn st s s' (Cur0W st H.tcbs Cs H.omega H H.frame H.scs H.scBits s) → G s')
     (hXGt : ∀ (s1 : S) (a1 : A) (snd ep badge : U64) (grant : Bool) (rcv : U64), CcR st H Cs OS Vc ia ie Ac s0 s1 →
-      XG st H.tcbs Cs H.omega H H.frame H.scs H.scBits P3Ok s1 →
-      ipc.do_ipc_transfer st ar s1 a1 snd ep badge grant rcv ⦃ s' => XG st H.tcbs Cs H.omega H H.frame H.scs H.scBits P3Ok s' ⦄)
+      G s1 →
+      ipc.do_ipc_transfer st ar s1 a1 snd ep badge grant rcv ⦃ s' => G s' ⦄)
     (hTLC : ∀ (s1 : S) (a1 : A) (i ft : U64), BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s1 →
       RTail st H.tcbs Ac s1 i → UserOK st H.tcbs Cs H.omega H U s1 →
-      XG st H.tcbs Cs H.omega H H.frame H.scs H.scBits P3Ok s1 → i = L.mem s (rTcbA r) → PC st (L.mem s (rTcbA r)) s1 →
+      G s1 → i = L.mem s (rTcbA r) → PC st (L.mem s (rTcbA r)) s1 →
       replyTailProg ar st s1 a1 i ft ⦃ s' _ => BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ∧
         PC st (L.mem s (rTcbA r)) s' ⦄)
     (h : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (hr : r ∈ H.replies)
-    (hct : ct ∈ H.tcbs) (hRV : RunVcpuInv st H.tcbs s) (hG : XG st H.tcbs Cs H.omega H H.frame H.scs H.scBits P3Ok s)
+    (hct : ct ∈ H.tcbs) (hRV : RunVcpuInv st H.tcbs s) (hG : G s)
     (hs : SchedAct st s) :
     ipc.do_reply_transfer st ar s a ct r grant ⦃ s' _ =>
       BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ∧ SchedAct st s' ⦄ := by
@@ -191,7 +195,7 @@ theorem ipc.do_reply_transfer.pcC {P3Ok : S → Prop} {extra : Aeneas.Std.Array 
       · exact SchedAct.curNeR hs h.2.1 (by rw [e]; exact Or.inr rfl) (by rw [e]; exact not_runnable_reply) h0a
       · exact SchedAct.curNeR hs h.2.1 (by rw [e]; exact Or.inl (Or.inr (Or.inl rfl)))
           (by rw [e]; exact not_runnable_of_blocked (Or.inr (Or.inl rfl))) h0a
-  refine WP.spec_mono (ipc.do_reply_transfer.bxiPC hA userOK (L.mem s (rTcbA r)) (PC st (L.mem s (rTcbA r)))
+  refine WP.spec_mono (ipc.do_reply_transfer.bxiPC hA userOK G hGF hGD hGW (L.mem s (rTcbA r)) (PC st (L.mem s (rTcbA r)))
     (CcR st H Cs OS Vc ia ie Ac s0)
     (fun s1 a1 r1 i1 hb hr1 hi1 hrt hst hrv hp hc => ipc.reply_remove.pcc hA _ I hc0 hks a1 r1 i1 hr1 hi1 hrt hst hrv hp hc)
     (fun s1 t i Q R q hB hX hS hSg ht hi hi0 hiA hp hc => sporadic.unblock_check.pcc _ I hc0 hks t i ht hi hi0 hiA hp hc)

@@ -14,7 +14,7 @@ The hooks of S1aActReplyCc get their `RunVcpuInv` half:
   (`RunVcpuInv.zero`);
 * **`wr_fault.pcrc`** (`hCF`): `RunVcpuInv.wr_field` (the fault word is TCB offset 3376).
 * **`ipc.do_reply_transfer.pcrC`**: `do_reply_transfer` keeps `BXI`, `SchedAct` and `RunVcpuInv`. The same two **[S]** as `pcC`
-  (`hXGt`, `hTLC`; `hTLC` now with `RunVcpuInv` in its post: the timeout fault's tail).
+  (`hTLC` now with `RunVcpuInv` in its post: the timeout fault's tail; `hXGt` is trivial for the guard `G := fun _ => True`).
 
 Named premises: those of S1aActReplyCc. New file only.
 -/
@@ -115,24 +115,27 @@ theorem wr_fault.pcrc {T Cs Ω Sg Rp Scs Nt Ac : Set U64} {H : Heap} {Z : U64 �
     hP.2.wr_field (t := i) (K := 3376#u64) hb.1.choose_spec.choose_spec.tcbs hi (by simp) (by simp) (by simp) (by simp)⟩
 
 /-- **`do_reply_transfer` keeps `BXI`, `SchedAct` and `RunVcpuInv`, from the chain's per-call facts** (module docstring). -/
-theorem ipc.do_reply_transfer.pcrC {P3Ok : S → Prop} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s0 s : S}
+theorem ipc.do_reply_transfer.pcrC {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s0 s : S}
     (hA : P0.ArchTotal ar) (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0) (hc0 : 0#u64 ∈ Cs) (hks : HeapKsOff H (L.ksb s0))
     (P0 : SysPlace st H Cs H.frame H.replies H.ntfns OS s0 extra slot) (hSA : ScApart H.scs H.scBits OS)
     (hTS : TcbSlotsOS H.tcbs OS) (W : CcR st H Cs OS Vc ia ie Ac s0 s)
     (userOK : ∀ (Ac : Set U64) (s : S), BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s →
       UserOK st H.tcbs Cs H.omega H U s)
     (a : A) (ct r : U64) (grant : Bool)
+    (G : S → Prop) (hGF : ∀ s s', G s → Foot st H.tcbs Cs H.frame H.scs H.scBits (EH H) s s' → G s')
+    (hGD : ∀ s s', G s → FootD st H.tcbs Cs H.frame H.scs H.scBits (EH H) s s' → G s')
+    (hGW : ∀ s s', G s → WritesIn st s s' (Cur0W st H.tcbs Cs H.omega H H.frame H.scs H.scBits s) → G s')
     (hXGt : ∀ (s1 : S) (a1 : A) (snd ep badge : U64) (grant : Bool) (rcv : U64), CcR st H Cs OS Vc ia ie Ac s0 s1 →
-      XG st H.tcbs Cs H.omega H H.frame H.scs H.scBits P3Ok s1 →
-      ipc.do_ipc_transfer st ar s1 a1 snd ep badge grant rcv ⦃ s' => XG st H.tcbs Cs H.omega H H.frame H.scs H.scBits P3Ok s' ⦄)
+      G s1 →
+      ipc.do_ipc_transfer st ar s1 a1 snd ep badge grant rcv ⦃ s' => G s' ⦄)
     (hTLC : ∀ (s1 : S) (a1 : A) (i ft : U64), BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s1 →
       RTail st H.tcbs Ac s1 i → UserOK st H.tcbs Cs H.omega H U s1 →
-      XG st H.tcbs Cs H.omega H H.frame H.scs H.scBits P3Ok s1 → i = L.mem s (rTcbA r) →
+      G s1 → i = L.mem s (rTcbA r) →
       (PC st (L.mem s (rTcbA r)) s1 ∧ RunVcpuInv st H.tcbs s1) →
       replyTailProg ar st s1 a1 i ft ⦃ s' _ => BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ∧
         (PC st (L.mem s (rTcbA r)) s' ∧ RunVcpuInv st H.tcbs s') ⦄)
     (h : BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s) (hr : r ∈ H.replies)
-    (hct : ct ∈ H.tcbs) (hRV : RunVcpuInv st H.tcbs s) (hG : XG st H.tcbs Cs H.omega H H.frame H.scs H.scBits P3Ok s)
+    (hct : ct ∈ H.tcbs) (hRV : RunVcpuInv st H.tcbs s) (hG : G s)
     (hs : SchedAct st s) :
     ipc.do_reply_transfer st ar s a ct r grant ⦃ s' _ =>
       BXI st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s' ∧ SchedAct st s' ∧
@@ -149,7 +152,7 @@ theorem ipc.do_reply_transfer.pcrC {P3Ok : S → Prop} {extra : Aeneas.Std.Array
       · exact SchedAct.curNeR hs h.2.1 (by rw [e]; exact Or.inr rfl) (by rw [e]; exact not_runnable_reply) h0a
       · exact SchedAct.curNeR hs h.2.1 (by rw [e]; exact Or.inl (Or.inr (Or.inl rfl)))
           (by rw [e]; exact not_runnable_of_blocked (Or.inr (Or.inl rfl))) h0a
-  refine WP.spec_mono (ipc.do_reply_transfer.bxiPC hA userOK (L.mem s (rTcbA r))
+  refine WP.spec_mono (ipc.do_reply_transfer.bxiPC hA userOK G hGF hGD hGW (L.mem s (rTcbA r))
     (fun s1 => PC st (L.mem s (rTcbA r)) s1 ∧ RunVcpuInv st H.tcbs s1) (CcR st H Cs OS Vc ia ie Ac s0)
     (fun s1 a1 r1 i1 hb hr1 hi1 hrt hst hrv hp hc => ipc.reply_remove.pcrc hA _ I hc0 hks a1 r1 i1 hr1 hi1 hrt hst hp hc)
     (fun s1 t i Q R q hB hX hS hSg ht hi hi0 hiA hp hc => sporadic.unblock_check.pcrc _ I hc0 hks t i ht hi hi0 hiA hp hc)
