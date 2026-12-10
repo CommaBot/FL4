@@ -126,6 +126,41 @@ theorem rnState_derived (z : S) (now budget : U64)
     rw [hh]; exact this
   · rw [hh, ht]; decide
 
+variable {A : Type _} {ar : machine.Arch A}
+
+/-- The state a null-thread `configure_flags` with `budget = period` ends in: `rnState`, then `set_cpu`, `set_badge`, `set_sporadic` (module docstring). -/
+def cfNull (st : machine.Store S) [L : LawfulStore st] (s : S) (sc : obj.Sc) (now budget cpu badge sp : U64) : S :=
+  L.wr (L.wr (L.wr (rnState st s sc now budget) (scCoreA sc) cpu) (core.num.U64.wrapping_add sc layout.sc.BADGE) badge)
+    (core.num.U64.wrapping_add sc layout.sc.SPORADIC) sp
+
+/-- **`configure_flags` on an SC with no thread and `budget = period`** (mainline step 4): the arch value is kept and the state is `cfNull`, the `SPORADIC` word being `1` iff the flag bit is set. -/
+theorem schedcontext.configure_flags.null (a : A) (target : obj.Sc) (cpu budget period maxr badge flags : U64)
+    (hnull : L.mem s (scTcbA target) = 0#u64) (hbp : budget = period) (hP : Placed target sb) (hm : 2 ≤ absMax sb)
+    (hct : Aligned (L.nodeA s layout.node.CUR_TIME) ∧ Outside (L.nodeA s layout.node.CUR_TIME) target sb) :
+    schedcontext.configure_flags st ar s a target cpu budget period maxr badge flags
+      ⦃ r => r.2 = a ∧ r.1 = cfNull st s target (L.curTime s) budget cpu badge
+        (if flags &&& fl4_abi.consts.sc_flag.SPORADIC ≠ 0#u64 then 1#u64 else 0#u64) ⦄ := by
+  unfold schedcontext.configure_flags
+  step with obj.Sc.tcb.spec as ⟨i, hi⟩
+  step with obj.Tcb.is_null.spec as ⟨b, hb⟩
+  have hb' : b = true := by rw [hb, hi, hnull]; simp
+  subst hb'
+  simp only [if_true, bind_ok]
+  try dsimp only
+  simp only [if_pos hbp]
+  step with sporadic.refill_new.rr budget hP hm hct as ⟨s2, s2_post⟩
+  step with obj.Sc.set_cpu.wr as ⟨s3, s3_post⟩
+  try dsimp only
+  step with obj.Sc.set_badge.wr as ⟨s5, s5_post⟩
+  simp only [lift, bind_ok, bne_iff_ne, ne_eq]
+  split
+  · step with obj.Sc.set_sporadic.wr as ⟨s6, s6_post⟩
+    subst s6_post s5_post s3_post s2_post
+    simp_all [cfNull]
+  · step with obj.Sc.set_sporadic.wr as ⟨s6, s6_post⟩
+    subst s6_post s5_post s3_post s2_post
+    simp_all [cfNull]
+
 end
 
 end Fl4ProofsA64.P1
