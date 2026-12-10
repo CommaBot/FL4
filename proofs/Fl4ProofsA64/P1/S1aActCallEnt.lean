@@ -78,10 +78,10 @@ theorem syscall.syscall.callGen.entA (hA : P0.ArchTotal ar) {s : S} (a : A)
   exact h
 
 /-- The per-run facts of `callGen.entBA` at the state after `update_timestamp`. -/
-theorem CaQG.ofArm {s s2 : S} {a2 : A} {G : capability.Cap → U64 → Prop} {Dec Arm : S → U64 → Prop}
+theorem CaQG.ofArm {s s2 : S} {a2 : A} {G : capability.Cap → U64 → Prop} {X : S → capability.Cap → U64 → Prop} {Dec Arm : S → U64 → Prop}
     (hC : CurRun st s) (ni : L.idleW s ≠ L.curW s) (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
-    (hL : ∀ {s2 : S} {cptr : U64}, Arm s2 cptr → SnDecL st G XnoneG s2 cptr)
-    (hFull : ∀ {s2 : S} {cptr : U64}, SnDecFull st G XnoneG H Cs OS U Ac s2 cptr → Dec s2 cptr)
+    (hL : ∀ {s2 : S} {cptr : U64}, Arm s2 cptr → SnDecL st G X s2 cptr)
+    (hFull : ∀ {s2 : S} {cptr : U64}, SnDecFull st G X H Cs OS U Ac s2 cptr → Dec s2 cptr)
     (hRun : ∀ {Ub2 : Set U64} {s2 : S} {a2 : A} {cptr : U64}, CD Ub2 s2 →
       SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot → LkDec st H Cs OS U Ac s2 cptr → Dec s2 cptr →
       Arm s2 cptr → CaRun st ar H Cs OS Ac extra slot s2 a2 cptr)
@@ -103,14 +103,14 @@ theorem syscall.syscall.callGen.entBA (hA : P0.ArchTotal ar) {s : S} (a : A)
     (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
     (hU : UserOK st H.tcbs Cs H.omega H U s) (hC : CurRun st s) (ni : L.idleW s ≠ L.curW s)
     (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hRV : RunVcpuInv st H.tcbs s)
-    {G : capability.Cap → U64 → Prop} {Dec Arm : S → U64 → Prop}
+    {G : capability.Cap → U64 → Prop} {X : S → capability.Cap → U64 → Prop} {Dec Arm : S → U64 → Prop}
     (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
       obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
         obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
           sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
             ∀ cptr, obj.Tcb.reg st (L.curW s2) s2 layout.reg.CAP = ok cptr → Arm s2 cptr ⦄ ⦄ ⦄ ⦄)
-    (hL : ∀ {s2 : S} {cptr : U64}, Arm s2 cptr → SnDecL st G XnoneG s2 cptr)
-    (hFull : ∀ {s2 : S} {cptr : U64}, SnDecFull st G XnoneG H Cs OS U Ac s2 cptr → Dec s2 cptr)
+    (hL : ∀ {s2 : S} {cptr : U64}, Arm s2 cptr → SnDecL st G X s2 cptr)
+    (hFull : ∀ {s2 : S} {cptr : U64}, SnDecFull st G X H Cs OS U Ac s2 cptr → Dec s2 cptr)
     (hLk : ∀ {s2 : S} {cptr : U64}, Arm s2 cptr → InvLk st s2 cptr)
     (hRun : ∀ {Ub2 : Set U64} {s2 : S} {a2 : A} {cptr : U64}, CD Ub2 s2 →
       SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot → LkDec st H Cs OS U Ac s2 cptr → Dec s2 cptr →
@@ -142,14 +142,14 @@ theorem syscall.syscall.callGen.entCA (hA : P0.ArchTotal ar) {s : S} (a : A)
     (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
     (hU : UserOK st H.tcbs Cs H.omega H U s) (hC : CurRun st s) (ni : L.idleW s ≠ L.curW s)
     (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hRV : RunVcpuInv st H.tcbs s)
-    {G : capability.Cap → U64 → Prop} {Dec Arm : S → U64 → Prop}
+    {G : capability.Cap → U64 → Prop} {X : S → capability.Cap → U64 → Prop} {Dec Arm : S → U64 → Prop}
     (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
       obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
         obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
           sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
             ∀ cptr, obj.Tcb.reg st (L.curW s2) s2 layout.reg.CAP = ok cptr → Arm s2 cptr ⦄ ⦄ ⦄ ⦄)
-    (hL : ∀ {s2 : S} {cptr : U64}, Arm s2 cptr → SnDecL st G XnoneG s2 cptr)
-    (hFull : ∀ {s2 : S} {cptr : U64}, SnDecFull st G XnoneG H Cs OS U Ac s2 cptr → Dec s2 cptr)
+    (hL : ∀ {s2 : S} {cptr : U64}, Arm s2 cptr → SnDecL st G X s2 cptr)
+    (hFull : ∀ {s2 : S} {cptr : U64}, SnDecFull st G X H Cs OS U Ac s2 cptr → Dec s2 cptr)
     (hRun : ∀ {Ub2 : Set U64} {s2 : S} {a2 : A} {cptr : U64}, CD Ub2 s2 →
       SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot → LkDec st H Cs OS U Ac s2 cptr → Dec s2 cptr →
       Arm s2 cptr → CaRun st ar H Cs OS Ac extra slot s2 a2 cptr)

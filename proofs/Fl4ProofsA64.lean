@@ -3677,3 +3677,10 @@ import Fl4ProofsA64.P3.S1aCfgDisp
 import Fl4ProofsA64.P3.S1aCfgSys
 import Fl4ProofsA64.P3.S1aRunWr
 import Fl4ProofsA64.P3.S1aSspOkA
+import Fl4ProofsA64.P1.S1aActEntTcbWr
+import Fl4ProofsA64.P1.S1aActEntTcbWrRv
+import Fl4ProofsA64.P1.S1aActEntTcbWrArm
+import Fl4ProofsA64.P1.S1aActEntTcbWrAct
+import Fl4ProofsA64.P1.S1aActEntTcbWrEnt
+import Fl4ProofsA64.P1.S1aActEntTcbWrCall
+import Fl4ProofsA64.P1.S1aActEntTcb
