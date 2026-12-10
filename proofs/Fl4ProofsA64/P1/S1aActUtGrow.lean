@@ -413,6 +413,51 @@ theorem DelIn.ofGrow {A : Type _} {ar : machine.Arch A} {K : capability.Cap → 
       vcc := hvcc
       fu := hfu }
 
+/-- **An IPC-buffer slot of a kept TCB keeps its cap** (`VKeepO.cap`): it is no destination (a CNode's slots lie in a CNode object, apart from
+the TCB's) and not the source (`BufHold`: it holds `Null` or a frame, the source an `Untyped`). -/
+theorem S1aRtIn.sbCap {OS : Set U64} {U0 Ac : Set U64} {s q : S} {ia ie lo hi : Nat}
+    {slot p sb fi aligned nt us dest off win : U64} {dev : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {H1 H' : Heap} {OS1 : Set U64} {s1 : S}
+    (E : S1aRtIn st H Cs OS U0 Ac s ia ie slot p sb fi dev extra H1 H' OS1 s1 q lo hi aligned nt us dest off win)
+    {t : U64} (ht1 : H1 t = some .tcb) (hx : sbWordA t ∈ OS) :
+    capA st q (sbWordA t) = capA st s (sbWordA t) := by
+  have ht : H t = some .tcb := E.creation.sub t .tcb ht1
+  have hfit := E.creation.hp1.fits t .tcb ht1
+  have hole := E.creation.hole t .tcb ht1
+  simp only [HKind.bits] at hfit hole
+  have hv : (sbWordA t).val = t.val + 64 := by
+    rw [sbWordA_eq, wa_val, show (64#u64 : U64).val = 64 from rfl, Nat.mod_eq_of_lt (by omega)]
+  have hx1 : sbWordA t ∈ OS1 := E.creation.kin _ hx (by omega)
+  have hsl : sbWordA t ≠ slot := by
+    intro e
+    have bc := E.sys.bh (sbWordA t) hx ⟨t, ht, rfl⟩
+    rw [e, E.sourceCap] at bc
+    rcases bc with h | ⟨ptr, size, rights, x1, x2, x3, x4, h⟩ <;> cases h
+  have hdest : ∀ j, j < win.val → sbWordA t ≠ djA dest off j := by
+    intro j hj e
+    obtain ⟨z, hz, base, radix, guard, bits, hcap, i', hi', haddr⟩ := E.creation.dcv j hj
+    have object := (E.sys.cn z hz).1 base radix guard bits hcap
+    have fit := E.place.heap.fits base _ object
+    have small := E.place.heap.lt64 base _ object
+    simp only [HKind.bits] at fit small
+    have radix64 : radix.val % 64 = radix.val := Nat.mod_eq_of_lt (by omega)
+    rw [radix64] at hi'
+    have pow : 2 ^ (radix.val + 5) = 2 ^ radix.val * 32 := by rw [Nat.pow_add] <;> norm_num
+    have value : (slotIdx base i').val = base.val + 32 * i'.val := by
+      unfold slotIdx
+      simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits]
+      rw [Nat.mod_eq_of_lt (by omega)]
+      omega
+    have hb : base ≠ t := fun h => by
+      rw [h, ht] at object
+      cases object
+    have d := E.place.heap.disj base _ t .tcb object ht hb
+    simp only [HKind.bits] at d
+    have eq := congrArg UScalar.val (e.trans haddr)
+    rw [value, hv] at eq
+    omega
+  rw [E.creation.E.keep _ hx1 hsl (fun j hj eq => hdest j hj eq), E.creation.k1 _ hx1 hsl]
+
 end ends
 
 end ST
