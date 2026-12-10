@@ -210,7 +210,7 @@ theorem cfg_two_step (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     rw [h1]; rfl
   have clk : ClockStill (st := bst) AR1 a (rcPre (cfgS4 20#u64 s') RT) := by
     unfold ClockStill
-    refine ⟨_, ?_⟩
+    refine ⟨{ a with ms := Sched.rawStateA a.ms }, ?_⟩
     show AR1.now a = ok (bL.mem (rcPre (cfgS4 20#u64 s') RT) (bL.nodeAt (rcPre (cfgS4 20#u64 s') RT)
       (bL.cpu (rcPre (cfgS4 20#u64 s') RT)) layout.node.CUR_TIME), _)
     rw [wnow]; exact hnow
