@@ -80,10 +80,10 @@ theorem syscall.replyRecvBodyG.act (hA : P0.ArchTotal ar) {s : S} (a : A) (cptr 
         (KD Ub s s' ∧ RunVcpuInv st H.tcbs s') ∧ SchedAct st s' ⦄
   rw [e]
   simp only [bind_ok, ite_true, if_true, ↓reduceIte, Aeneas.Std.bind_ok]
-  obtain ⟨Pz2, hc, hrun, h3, hRV, hvm, hhi⟩ := hq'.1 rfl
+  obtain ⟨Pz2, hc, hrun, -, hRV, hvm, hhi⟩ := hq'.1 rfl
   obtain ⟨hU2, hRS⟩ := hsq' rfl
-  refine WP.spec_mono (WP.spec_and (WP.spec_and (syscall.handle_recv.chainDK hA a1 blk rep D1 Pz2 hc hrun h3 hRV hvm) hhi)
-    (syscall.handle_recv.sndr hA a1 blk rep D1 Pz2 hU2 hsa1 hc hrun h3 hRV hvm hRS)) fun r h => ?_
+  refine WP.spec_mono (WP.spec_and (WP.spec_and (syscall.handle_recv.chainDK hA a1 blk rep D1 Pz2 hc hrun hRV hvm) hhi)
+    (syscall.handle_recv.sndr hA a1 blk rep D1 Pz2 hU2 hsa1 hc hrun hRV hvm hRS)) fun r h => ?_
   obtain ⟨s3, a3⟩ := r
   simp only [WP.uncurry'_pair] at h ⊢
   obtain ⟨⟨h3', hR⟩, hsa3, -⟩ := h
