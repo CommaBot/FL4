@@ -7,6 +7,7 @@ W29's `S1aEntryState` / `syscall.syscall.yield.user.yield` (`S1aActExit`) had no
   `SysPlace` is `s2_sysPlace`; `UserOK` is `s2_decPre.user`; `CurRun`, `idle ≠ cur` and `RunVcpuInv` come from `s2_decPre` (`DecPre.act/run/hcsc`,
   `CanBlock.nb/nrp/nq/nr/ni`) and `s2_runVcpu_zero`.
 * **`s2_prefixB`**: `s2_prefix` without its innermost fact `Q` (the per-run prefix of `syscall.syscall` is the identity at `S2` and `BudgetSuff` holds).
+* **`s2_yield_closed`**: under [P] `OpaqueWA` alone, witness parameters and an arch state exist with `S1aEntryState … S2` and the first `Yield` entry ending in `S1aExitState`.
 * **`s2_yield_user_yield`**: `syscall.syscall.yield.user.yield` at `S2` (hence the first `Yield` entry is concrete). Its conclusion's own hypotheses (`idle ≠ cur`,
   the user's write set [W], the second entry's `SysPlace` and prefix) are conditions on the state after the first entry, which is not concrete.
 
@@ -94,6 +95,30 @@ theorem s2_yield_user_yield (O : Wit2.OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤
   syscall.syscall.yield.user.yield Wit2.ar1_total a
     (s2_entryState (r := r) (mt := mt) (sl := sl) (uw := uw) (fun _ => 0) (fun _ => 0) (fun _ => 0) 0#u64)
     (s2_prefixB O hsl hr a ha)
+
+/-- **The closed statement** (module docstring): under [P] `OpaqueWA` alone, there are witness parameters and an arch state for which `S2` is an entry state and
+the first `Yield` entry from it ends in an exit state. -/
+theorem s2_yield_closed (O : Wit2.OpaqueWA) :
+    ∃ (r mt sl : U64) (uw : U64 → U64) (a : WA),
+      S1aEntryState bst AR1 (H1) (bootCs 1) (w1OS KB IB 1) ∅ w1Ub w1Pt Set.univ w1Tb ∅ ∅ ∅ w1U w1Lv
+        (fun _ => 0) (fun _ => 0) (fun _ => 0) 0#u64 (IB : U64).val ((IB : U64).val + 1 * 8192)
+        S2Q (s2entK r mt sl uw (fun _ => 0) (fun _ => 0)) witExtra SL2 (witS r wNow mt sl uw) ∧
+      syscall.syscall bst AR1 (witS r wNow mt sl uw) a fl4_abi.syscall.SysYield false ⦃ _ s' _ =>
+        S1aExitState bst AR1 (H1) (bootCs 1) (w1OS KB IB 1) ∅ w1Ub w1Pt Set.univ w1Tb ∅ ∅ ∅ w1U w1Lv
+          (fun _ => 0) (fun _ => 0) (fun _ => 0) 0#u64 (IB : U64).val ((IB : U64).val + 1 * 8192)
+          S2Q (s2entK r mt sl uw (fun _ => 0) (fun _ => 0)) s' ⦄ := by
+  obtain ⟨sl, uw, hsl, -⟩ := witParams_ex
+  obtain ⟨r, hr⟩ := wit_r_ex
+  obtain ⟨a, ha⟩ := wa_clock_ex (witSAc WitMsg.copy wNow 0#u64 sl uw).machineState
+  have E := s2_entryState (r := r) (mt := 0#u64) (sl := sl) (uw := uw) (fun _ => 0) (fun _ => 0) (fun _ => 0) 0#u64
+  refine ⟨r, 0#u64, sl, uw, a, E, ?_⟩
+  obtain ⟨⟨Ac, Ub, D⟩, Pz, hU, hC, ni, hRV⟩ := E
+  refine WP.spec_mono (syscall.syscall.yield.entD Wit2.ar1_total a D Pz hU hC ni hRV
+    (s2_prefixB O hsl hr a ha)) fun res h => ?_
+  obtain ⟨x, y, z⟩ := res
+  simp only [WP.uncurry'_pair] at h ⊢
+  obtain ⟨⟨hSE, hsa, hcr, hrv⟩, Ac', Ub', -, c⟩ := h
+  exact ⟨⟨Ac', Ub', c⟩, hSE, hsa, hcr, hrv⟩
 
 end
 
