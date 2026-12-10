@@ -76,10 +76,10 @@ S1aActEntRun, S1aActVppiW31), the exhausted-budget syscall entry (S1aActExh), th
   statements read as before. New constructors are added to `S1aRunG` only**, so a statement over `S1aRunK` says nothing about a run that ends with another `g'`.
 * **`s2_run_exit`**: every run from the concrete state `S2` (`s2_entryState`) ends in an exit state; no premise besides the run itself.
 
-**Named premises `[S]` (two, each inside the per-run premise `hpre` of one constructor)**: `intrExhIdleExit` takes `IdleSk` (above). `vppiEvent` takes either
+**Named premises `[S]` (three, each inside the per-run premise `hpre` of one constructor)**: `intrExhIdleExit` takes `IdleSk` (above). `schedCtl` takes `hsz` (below). `vppiEvent` takes either
 `vcpu.handle_vppi_event ⦃ SchedAct ∧ RunVcpuInv ⦄` at the state after `update_timestamp` ([S], kept so that the premise only weakened) or
 `stA cur ≠ TS_RUNNING_VM` there (no `[S]`, S1aActVppiW31). The `replyRecv` constructor (Reply-cap first phase) no longer takes `TlcHook`: the timeout-fault tail of the
-reply keeps `BXI`, `PC` and `RunVcpuInv` by `bxiPCC` (S1aActTlcCc, Wave 32 slot 1). `schedCtl` (W36 slot 4: `Send` / `NBSend` / `Call` of `SchedControl_ConfigureFlags`, S1aActScEnt: the exit chain is over a larger active set, `S1aExitState` quantifies `Ac`; per-run premise `ScArm`: [J] `cpu ∈ Cs`, [J] `hsz`), `replyRecvEp` (Endpoint-send first phase), `vcpuRunExit` (S1aActRunSA), `vcpuRunVppi` and the
+reply keeps `BXI`, `PC` and `RunVcpuInv` by `bxiPCC` (S1aActTlcCc, Wave 32 slot 1). `schedCtl` (W36 slot 4: `Send` / `NBSend` / `Call` of `SchedControl_ConfigureFlags`, S1aActScEnt: the exit chain is over some set of active SCs (existentially quantified, as in the exit state `S1aExitState`; for an SC of the heap membership is decided by the state's `refill_max` word); per-run premise `ScArm`: [J] `cpu ∈ Cs`, **[S] `hsz`** (an SC cap's recorded size is the object's size in the heap)). `replyRecvEp` (Endpoint-send first phase), `vcpuRunExit` (S1aActRunSA), `vcpuRunVppi` and the
 other constructors have none.
 
 **Witnesses at `S2`** (the per-run premises are otherwise instantiated at no concrete state [V?]): the six budget-sufficient non-syscall entries `s2_ns_closed` (S1aActNsS2,
