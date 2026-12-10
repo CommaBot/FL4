@@ -20,6 +20,7 @@ import Fl4ProofsA64.P1.S1aActRunExh
 import Fl4ProofsA64.P1.S1aActVppiExh
 import Fl4ProofsA64.P1.S1aActScEnt
 import Fl4ProofsA64.P1.S1aActTcbFam
+import Fl4ProofsA64.P1.S1aActEntTcbSspArm
 
 /-!
 P1 (aarch64, Wave 30 slot 5 / Wave 31): **runs over the syscall entries (exhausted-budget one included), the eight non-syscall entries and the reply-receive entries.**
@@ -80,7 +81,7 @@ S1aActEntRun, S1aActVppiW31), the exhausted-budget syscall entry (S1aActExh), th
 **Named premises `[S]` (three, each inside the per-run premise `hpre` of one constructor)**: `intrExhIdleExit` takes `IdleSk` (above). `schedCtl` takes `hsz` (below). `vppiEvent` takes either
 `vcpu.handle_vppi_event ⦃ SchedAct ∧ RunVcpuInv ⦄` at the state after `update_timestamp` ([S], kept so that the premise only weakened) or
 `stA cur ≠ TS_RUNNING_VM` there (no `[S]`, S1aActVppiW31). The `replyRecv` constructor (Reply-cap first phase) no longer takes `TlcHook`: the timeout-fault tail of the
-reply keeps `BXI`, `PC` and `RunVcpuInv` by `bxiPCC` (S1aActTlcCc, Wave 32 slot 1). `schedCtl` (W36 slot 4: `Send` / `NBSend` / `Call` of `SchedControl_ConfigureFlags`, S1aActScEnt: the exit chain is over some set of active SCs (existentially quantified, as in the exit state `S1aExitState`; for an SC of the heap membership is decided by the state's `refill_max` word); per-run premise `ScArm`: [J] `cpu ∈ Cs`, **[S] `hsz`** (an SC cap's recorded size is the object's size in the heap)). `replyRecvEp` (Endpoint-send first phase), `tcb` (W36 slot 2: `Send` / `NBSend` / `Call` of a TCB-family arm, S1aActTcbFam: per-run premise `TcbArm`, a disjunction over the covered arms by label — now `WriteRegisters`, no `[S]`; an arm with tail facts carries them inside its disjunct), `vcpuRunExit` (S1aActRunSA), `vcpuRunVppi` and the
+reply keeps `BXI`, `PC` and `RunVcpuInv` by `bxiPCC` (S1aActTlcCc, Wave 32 slot 1). `schedCtl` (W36 slot 4: `Send` / `NBSend` / `Call` of `SchedControl_ConfigureFlags`, S1aActScEnt: the exit chain is over some set of active SCs (existentially quantified, as in the exit state `S1aExitState`; for an SC of the heap membership is decided by the state's `refill_max` word); per-run premise `ScArm`: [J] `cpu ∈ Cs`, **[S] `hsz`** (an SC cap's recorded size is the object's size in the heap)). `replyRecvEp` (Endpoint-send first phase), `tcbWr` (W36 slot 2: `Send` / `NBSend` / `Call` of TCB `WriteRegisters`, resume included, S1aActTcbFam: per-run premise `WriteRegsArm`, no `[S]`), `tcbSsp` (W36 slot 2: TCB `SetSchedParams`, S1aActEntTcbSspArm: per-run premise `SspArm` — **[S]** `NullOrEp` of the old fault-handler slot and `SnMcp` (P3's joint invariants), and the target's `RUN_VCPU = 0`; and the **[P]** field `∃ hPl : ArchPlat ar, n = hPl.ipa` that the IS chain needs), `vcpuRunExit` (S1aActRunSA), `vcpuRunVppi` and the
 other constructors have none.
 
 **Witnesses at `S2`** (the per-run premises are otherwise instantiated at no concrete state [V?]): the six budget-sufficient non-syscall entries `s2_ns_closed` (S1aActNsS2,
@@ -284,11 +285,19 @@ inductive S1aStepAny {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A
       (hpre : S1aPre st ar s a (S1aCapArm st (ScArm st H Cs)))
       (e : syscall.syscall st ar s a number false = ok (r, s', a')) :
       S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
-  | tcb {s s' : S} {a a' : A} {number : Std.I64} {blk : Bool} {r}
+  | tcbWr {s s' : S} {a a' : A} {number : Std.I64} {blk : Bool} {r}
       (hnum : (number = fl4_abi.syscall.SysSend ∧ blk = true) ∨ (number = fl4_abi.syscall.SysNBSend ∧ blk = false) ∨
         (number = fl4_abi.syscall.SysCall ∧ blk = true))
       (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
-      (hpre : S1aPre st ar s a (S1aCapArm st (TcbArm st)))
+      (hpre : S1aPre st ar s a (S1aCapArm st fun s c => WriteRegsArm st s c))
+      (e : syscall.syscall st ar s a number false = ok (r, s', a')) :
+      S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
+  | tcbSsp {s s' : S} {a a' : A} {number : Std.I64} {blk : Bool} {r}
+      (hP : ∃ hPl : ArchPlat ar, n = hPl.ipa)
+      (hnum : (number = fl4_abi.syscall.SysSend ∧ blk = true) ∨ (number = fl4_abi.syscall.SysNBSend ∧ blk = false) ∨
+        (number = fl4_abi.syscall.SysCall ∧ blk = true))
+      (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+      (hpre : S1aPre st ar s a (S1aCapArm st fun s c => SspArm st H s c))
       (e : syscall.syscall st ar s a number false = ok (r, s', a')) :
       S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
 
@@ -386,10 +395,20 @@ theorem S1aStepAny.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slo
           exact S1aExitState.ofEntD h
     have h := spec_of_eq h2 e
     simpa only [WP.uncurry'_pair] using h
-  | @tcb a _ number blk r hnum nvm hpre e =>
+  | @tcbWr a _ number blk r hnum nvm hpre e =>
     obtain ⟨⟨Ac, Ub, D⟩, Pz, hU, hC, ni, hRV⟩ := E
     have h2 : syscall.syscall st ar s a number false ⦃ _ s' _ => S1aExitState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s' ⦄ :=
-      WP.spec_mono (syscall.syscall.tcb.entD hA a hnum D Pz hU hC ni nvm hRV hpre)
+      WP.spec_mono (syscall.syscall.tcbWr.entD hA a hnum D Pz hU hC ni nvm hRV hpre)
+        fun r h => by
+          obtain ⟨x, s', a'⟩ := r
+          simp only [WP.uncurry'_pair] at h ⊢
+          exact S1aExitState.ofEntD h
+    have h := spec_of_eq h2 e
+    simpa only [WP.uncurry'_pair] using h
+  | @tcbSsp a _ number blk r hP hnum nvm hpre e =>
+    obtain ⟨⟨Ac, Ub, D⟩, Pz, hU, hC, ni, hRV⟩ := E
+    have h2 : syscall.syscall st ar s a number false ⦃ _ s' _ => S1aExitState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s' ⦄ :=
+      WP.spec_mono (syscall.syscall.tcbSsp.entD hA hP a hnum D Pz hU hC ni nvm hRV hpre)
         fun r h => by
           obtain ⟨x, s', a'⟩ := r
           simp only [WP.uncurry'_pair] at h ⊢
