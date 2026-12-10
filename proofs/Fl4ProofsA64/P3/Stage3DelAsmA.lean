@@ -360,7 +360,9 @@ theorem JSyscallA.delRestartWA {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m :
     { JT with j7 := J7A.toLA JT.j7 }
   have fx : DelCapFxA st Z H (L.wr s (stA (L.curW s)) sched.TS_RESTART) :=
     { fhSlot := fun t ht => isSlot_fhA ((J'.sr.thT t).2 ht)
+      tmoSlot := fun t ht => isSlot_tmoA ((J'.sr.thT t).2 ht)
       fhOK := J'.fhOK
+      vfh := J'.vfh
       ptCapIn := J'.ptCapIn }
   have X : DelXA6 st AR Z H OS U Pp Tb Lv ia ie N E Rp κ n m (J5A st) (J7LA st (J7R2A st ar hPl.ipa))
       (L.wr s (stA (L.curW s)) sched.TS_RESTART) a (stUpdA σ σ.curThread x' .restart) Z.G :=

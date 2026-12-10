@@ -552,7 +552,7 @@ def LfPostA (Pp Tb Y : Set U64) (Lv : U64 → Nat) (mem : U64 → U64) (ksb : U6
   | none => W = ({(.error .invalidRoot, σ)}, False)
   | some slot => ∃ p ∈ Tb, ∃ l, 0 < l ∧ l ≤ 3 ∧ Lv p + l = 3 ∧ (∃ sh : U64, sh.val = 12 + 9 * l ∧
       slot = peAF p (idxA v sh)) ∧ dTabA (mem slot) = pt ∧ W = ({(.ok (specPtr slot, lvA l), σ)}, False) ∧
-      VsReachA Pp Tb Y mem ksb p
+      VsReachA Pp Tb Y mem ksb p ∧ (mem slot &&& 3#u64) = 3#u64
 
 section
 variable {S : Type} {st : machine.Store S} [L : LawfulStore st]
@@ -606,8 +606,9 @@ theorem unmap_page_table_loopA {s : S} (hR : VsRelA Pp Tb Lv X Y (L.mem s) (L.ks
           by_cases hq : dTabA w = pt
           · rw [if_pos hq]
             rw [if_pos (show specPtr (dTabA w) = specPtr pt by rw [hq])] at hw
-            refine (WP.spec_ok _).2 ⟨tb, htb, m + 1, by omega, by omega, by omega, ⟨sh, hsh', rfl⟩, ?_, hw.symm, hreach⟩
-            rw [hew]; exact hq
+            refine (WP.spec_ok _).2 ⟨tb, htb, m + 1, by omega, by omega, by omega, ⟨sh, hsh', rfl⟩, ?_, hw.symm, hreach, ?_⟩
+            · rw [hew]; exact hq
+            · rw [hew]; exact ht3
           · rw [if_neg hq]
             have hreach' : VsReachA Pp Tb Y (L.mem s) (L.ksb s) (dTabA w) := by
               rw [← hew] at ht3 ⊢

@@ -36,6 +36,7 @@ structure UtRec5OutA {S : Type} (st : machine.Store S) [L : LawfulStore st] (Z' 
   ptCapIn : PtCapInA Z' (L.mem s')
   symL : SymL st H' Z'.Cs s'
   fhOK : ∀ t ∈ Z'.T, NullOrEp H' (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER))
+  vfh : VfhA st Z'.T s'
   zwf : DelInvA st Z'.th s'
   schedValid : SchedValidA σ'
 
@@ -116,6 +117,7 @@ theorem utRt_rec5A
       ptCapIn := ?pt
       symL := symL
       fhOK := ?fh
+      vfh := ?vf
       zwf := ?zw
       schedValid := ?sv }
   case win =>
@@ -182,6 +184,76 @@ theorem utRt_rec5A
       have e3 : layout.tcb.SLOT_FAULT_HANDLER.val = 3 := by simp [layout.tcb.SLOT_FAULT_HANDLER]
       rw [slotIdx_valm _ _ (by rw [e3]; omega), e3]
       try omega
+  case vf =>
+    have vfh3 : ∀ t ∈ (utRtZA Z G' nt us aligned win.val (UtOfTyA 1 nt us aligned win.val) Cn Vn).T, VfhC (capA st s' (slotIdx t layout.tcb.SLOT_FAULT_HANDLER)) := by
+      intro t ht
+      rcases ht with old | ⟨e1, j, hj, rfl⟩
+      · have tth : Z.th t = some .tcb := (J.sr.thT t).2 old
+        have isS := isSlot_fhA tth
+        have yO := J.j5.2.1 _ isS
+        have was := (J.vfh t old).1
+        have ne : slotIdx t layout.tcb.SLOT_FAULT_HANDLER ≠ slot := fun e => by
+          rw [e, hc] at was
+          rcases VfhC.shape was with g | ⟨_, _, _, _, _, _, g⟩ <;> cases g
+        have nd : ∀ j < win.val, slotIdx t layout.tcb.SLOT_FAULT_HANDLER ≠ djA dest off j := fun j hj e => by
+          obtain ⟨d, ⟨q, eq, hq⟩, ed⟩ := hdc j hj
+          have a1 : AbsSlotA Z.th (specPtr t, Fl4SpecA64.tcbCnodeIndex 3) :=
+            ⟨t, rfl, Or.inr ⟨tth, 3, by unfold tcbSlotsA; omega, rfl⟩⟩
+          have a2 : AbsSlotA Z.th d := ⟨q, eq, Or.inl hq⟩
+          have ea : cslotAddrA (specPtr t, Fl4SpecA64.tcbCnodeIndex 3) = cslotAddrA d := by
+            rw [← ed, ← e, slotIdx_fhA]
+            unfold cslotAddrA
+            rw [ofBl_tcbIdx 3 (by omega)]
+          have := cslotAddrA_inj hP a1 a2 ea
+          rw [← this] at eq
+          have e2 := specPtr_inj eq
+          rw [← e2, tth] at hq
+          cases hq
+        rw [Ec.keep _ yO ne nd]
+        exact was
+      · have hn : slotIdx (bjA aligned (zA nt.val us) j) layout.tcb.SLOT_FAULT_HANDLER ∈ NewSl false nt us aligned win := by
+          obtain ⟨v, le⟩ := bjv j hj
+          have z12 : 2 ^ (zA nt.val us).val = 4096 := by rw [e1, zA_1 us]; rfl
+          refine ⟨rfl, j, hj, 3, Or.inl ⟨e1, by omega⟩, ?_⟩
+          have e3 : layout.tcb.SLOT_FAULT_HANDLER.val = 3 := by simp [layout.tcb.SLOT_FAULT_HANDLER]
+          rw [slotIdx_valm _ _ (by rw [e3]; omega), e3]
+          try omega
+        rw [newNull _ hn]; exact VfhC.null
+    have vfh4 : ∀ t ∈ (utRtZA Z G' nt us aligned win.val (UtOfTyA 1 nt us aligned win.val) Cn Vn).T, VfhC (capA st s' (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER)) := by
+      intro t ht
+      rcases ht with old | ⟨e1, j, hj, rfl⟩
+      · have tth : Z.th t = some .tcb := (J.sr.thT t).2 old
+        have isS := isSlot_tmoA tth
+        have yO := J.j5.2.1 _ isS
+        have was := (J.vfh t old).2
+        have ne : slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER ≠ slot := fun e => by
+          rw [e, hc] at was
+          rcases VfhC.shape was with g | ⟨_, _, _, _, _, _, g⟩ <;> cases g
+        have nd : ∀ j < win.val, slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER ≠ djA dest off j := fun j hj e => by
+          obtain ⟨d, ⟨q, eq, hq⟩, ed⟩ := hdc j hj
+          have a1 : AbsSlotA Z.th (specPtr t, Fl4SpecA64.tcbCnodeIndex 4) :=
+            ⟨t, rfl, Or.inr ⟨tth, 4, by unfold tcbSlotsA; omega, rfl⟩⟩
+          have a2 : AbsSlotA Z.th d := ⟨q, eq, Or.inl hq⟩
+          have ea : cslotAddrA (specPtr t, Fl4SpecA64.tcbCnodeIndex 4) = cslotAddrA d := by
+            rw [← ed, ← e, slotIdx_tmoA]
+            unfold cslotAddrA
+            rw [ofBl_tcbIdx 4 (by omega)]
+          have := cslotAddrA_inj hP a1 a2 ea
+          rw [← this] at eq
+          have e2 := specPtr_inj eq
+          rw [← e2, tth] at hq
+          cases hq
+        rw [Ec.keep _ yO ne nd]
+        exact was
+      · have hn : slotIdx (bjA aligned (zA nt.val us) j) layout.tcb.SLOT_TIMEOUT_HANDLER ∈ NewSl false nt us aligned win := by
+          obtain ⟨v, le⟩ := bjv j hj
+          have z12 : 2 ^ (zA nt.val us).val = 4096 := by rw [e1, zA_1 us]; rfl
+          refine ⟨rfl, j, hj, 4, Or.inl ⟨e1, by omega⟩, ?_⟩
+          have e3 : layout.tcb.SLOT_TIMEOUT_HANDLER.val = 4 := by simp [layout.tcb.SLOT_TIMEOUT_HANDLER]
+          rw [slotIdx_valm _ _ (by rw [e3]; omega), e3]
+          try omega
+        rw [newNull _ hn]; exact VfhC.null
+    exact fun t ht => ⟨vfh3 t ht, vfh4 t ht⟩
   case zw =>
     intro y hy q zt k h
     rcases slots y hy with g | ⟨k', b, u, dv, g⟩ | ⟨i, g⟩ | ⟨old, g⟩

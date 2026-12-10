@@ -9,8 +9,10 @@ FL4's `timer::fire` / `sched::awaken` are architecture-independent
 * `Fl4TcbTimer`: an armed timer, its deadline and badge (the timer tree is not
   modelled; which core's tree holds it is the thread's affinity,
   `Ext/MultiCore`).
-* `fl4TimerSignal σ σ'`: one notification signal, l4v's `send_signal` with
-  one outcome.
+* `fl4TimerSignal σ σ'`: one notification signal, l4v's `send_signal` with one
+  outcome, **to the bound notification of some thread**; the definition does not
+  name the firing thread. The Rust `fire` signals the firing thread's, which is a
+  special case.
 * `fl4TimerFire σ σ'`: one fired timer: `σ` or a signal of it, then
   `reprogram_timer := true` (FL4 sets its reprogram flag after every fired
   timer).
@@ -41,10 +43,11 @@ noncomputable section
 section
 variable {Z : Type} [StateExt Z]
 
-/-- One notification signal of a fired TCB timer: l4v's `send_signal` on
-some notification and badge, with the one outcome `σ'`. -/
+/-- One notification signal of a fired TCB timer: l4v's `send_signal` on the **bound notification of some thread**
+(B1, Wave 4), with the one outcome `σ'`. The definition does not name the firing thread; the Rust `fire`
+(`timer.rs:375-387`, `send_signal(t.bound_ntfn(s), badge)`) signals the firing thread's, which is a special case. -/
 def fl4TimerSignal (σ σ' : State Z) : Prop :=
-  ∃ n b, sendSignal n b σ = ({((), σ')}, False)
+  ∃ t tc n b, σ.kheap t = some (.tcb tc) ∧ tc.tcbBoundNotification = some n ∧ sendSignal n b σ = ({((), σ')}, False)
 
 /-- One fired TCB timer (FL4's `timer::fire` loop body): its thread's bound
 notification signalled if it has one (`fl4TimerSignal`), then the timer

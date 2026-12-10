@@ -11,7 +11,9 @@ not modelled (as for `TCBSetTimer` in `Ext/Tcb`), so which timers expire is
 not decided here:
 
 * `fl4TimerSignal σ σ'`: one notification signal, l4v's `send_signal` with
-  one outcome.
+  one outcome, **to the bound notification of some thread** (a TCB `t` with
+  `tcbBoundNotification = some n`; FL4's timer fires its thread's bound
+  notification only, so the badge is the only free choice).
 * `fl4TimerFire σ σ'`: one fired timer: `σ` or a signal of it, then
   `reprogram_timer := true` (FL4 sets its reprogram flag after every fired
   timer).
@@ -34,10 +36,14 @@ noncomputable section
 section
 variable {Z : Type} [StateExt Z]
 
-/-- One notification signal of a fired TCB timer: l4v's `send_signal` on
-some notification and badge, with the one outcome `σ'`. -/
+/-- One notification signal of a fired TCB timer: l4v's `send_signal` on the
+bound notification `n` of a thread `t` and a badge `b`, with the one outcome
+`σ'`. (Architect ruling B1: the previous `∃ n b` over every notification was
+an over-approximation that let a timer signal a notification no thread of
+the timer tree is bound to.) -/
 def fl4TimerSignal (σ σ' : State Z) : Prop :=
-  ∃ n b, sendSignal n b σ = ({((), σ')}, False)
+  ∃ t tc n b, σ.kheap t = some (.tcb tc) ∧ tc.tcbBoundNotification = some n ∧
+    sendSignal n b σ = ({((), σ')}, False)
 
 /-- One fired TCB timer (FL4's `timer::fire` loop body): its thread's bound
 notification signalled if it has one (`fl4TimerSignal`), then the timer
