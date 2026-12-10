@@ -28,7 +28,7 @@ def sus_m64 : U64 := ⟨sus_m⟩
 theorem sus_lab_ne : (dataToMessageInfo ((cwr_xr sus_c sus_m).tcbArch.tcbContext.userRegs msg_info_register)).miLabel ≠
     (fl4_abi.label.TCBSetEPTRoot).bv := by
   rw [cwr_msg_reg, sus_info.1]
-  first | decide | (unfold fl4_abi.label.TCBSetEPTRoot; decide) | simp [fl4_abi.label.TCBSetEPTRoot]
+  unfold fl4_abi.label.TCBSetEPTRoot; decide
 
 /-- **`SysCall` (`TCBSuspend` on the root's own Thread cap) at the flag-set pair: a closed 0-`[J]`, 0-`[S]` Rust-level two-run non-interference theorem**. Scope: the performed invocation is the root thread suspending itself and the tail switches to the idle thread; **the kernel writes no reply**, so this is a second path that performs an invocation, not a second path with a reply. -/
 theorem witPair_suspend_call_closed_x (O : JBoot.OpaqueWK) (hFpu : Sched.FpuImplDet) (hFW : FpuWriteDet) (hCfg : KCfgFL4)

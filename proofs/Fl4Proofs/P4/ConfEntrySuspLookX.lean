@@ -34,14 +34,14 @@ theorem sus_gen : genInvocationType (12#64) = .tcbSuspend := by
   have lab : invocationType (12#64) = .genInvocationLabel .tcbSuspend := by
     rw [← sus_lab, Fl4Proofs.P3.invocationType_eq, Fl4Proofs.P3.dataToNat_bv,
       show fl4_abi.label.TCBSuspend.val = 12 by simp [fl4_abi.label.TCBSuspend]]
-    first | rfl | decide
+    rfl
   unfold genInvocationType
   rw [lab]
 
 theorem sus_info : (dataToMessageInfo sus_m).miLabel = 12#64 ∧
     (dataToMessageInfo sus_m).miLength = 0 ∧ (dataToMessageInfo sus_m).miExtraCaps = 0 := by
   unfold sus_m
-  refine ⟨?_, ?_, ?_⟩ <;> first | decide | rfl
+  refine ⟨?_, ?_, ?_⟩ <;> decide
 
 /-- **The lookup, for any state with the root TCB and its Thread cap in slot `[false]`.** -/
 theorem sus_look_gen {σ : State Unit} {x : Tcb} (hk : σ.kheap rT.bv = some (.tcb x)) (hc : x.tcbCtable = rootCnCap)
@@ -58,12 +58,12 @@ theorem sus_decode (args : List Data) (cp : CapRef) (slot : CslotPtr) (ex : List
       (Fl4Invocation.invokeTCB (.suspend rT.bv)) := by
   rw [sus_info.1]
   unfold fl4DecodeInvocation
-  simp only [Bool.false_eq_true, if_false]
+  simp only [Bool.false_eq_true, ite_false]
   unfold fl4DecodeTcbInvocation
-  rw [if_neg (by rw [sus_gen]; decide)]
+  rw [ite_eq_right (by rw [sus_gen]; decide)]
   have hx : fl4TcbExtLabelOf (12#64) = none := by
     unfold fl4TcbExtLabelOf
-    rw [if_neg (by rw [sus_gen]; decide)]
+    rw [ite_eq_right (by rw [sus_gen]; decide)]
   rw [hx]
   unfold NonDetE.liftME
   refine r1_D_bind (a := TcbInvocation.suspend rT.bv) ?_ (fun _ => Iff.rfl)
