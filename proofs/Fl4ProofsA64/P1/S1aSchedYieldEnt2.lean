@@ -169,7 +169,12 @@ theorem syscall.yield.switchV (hA : P0.ArchTotal ar) (x : S) (a : A) {Q : U64 �
       L.mem s' (core.num.U64.wrapping_add osc layout.sc.CONSUMED) =
         core.num.U64.wrapping_add (L.mem x (core.num.U64.wrapping_add osc layout.sc.CONSUMED)) c ∧
       L.mem s' (raA osc hi) = core.num.U64.wrapping_add (L.mem x (raA osc hi)) (L.mem x (raA osc ti)) ∧
-      L.mem s' (raA osc ti) = 0#u64 ⦄ := by
+      L.mem s' (raA osc ti) = 0#u64 ∧ L.idleW s' = L.idleW x ∧
+      L.ksb s' = L.ksb x ∧ L.cpu s' = L.cpu x ∧
+      (∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 512 → K.val ≠ 3328 → K.val ≠ 3480 → K.val ≠ 3488 →
+        K.val ≠ 3496 → K.val ≠ 3504 → K.val ≠ 3592 →
+        L.mem s' (core.num.U64.wrapping_add t K) = L.mem x (core.num.U64.wrapping_add t K)) ∧
+      L.mem s' (L.nodeA x layout.node.TIMER_MIN) = 0#u64 ∧ L.mem s' (L.nodeA x layout.node.RELEASE_HEAD) = 0#u64 ⦄ := by
   have rrv := syscall.handle_yield.rrV hA x a h hB hS homega hosc hq hact hidle hrr hhi hti hdist hc hsc hosc0
     (by simp [hrinq0]) (by simp [hrinq0]) hrun hact0 hmin hge hba hready
   refine WP.spec_bind (syscall.dispatch_syscall.yield_via x a rrv) ?_
@@ -199,7 +204,7 @@ theorem syscall.yield.switchV (hA : P0.ArchTotal ar) (x : S) (a : A) {Q : U64 �
   have hnd := chgW_hdrs hW hhi hti hdist oCN
   have kpΩ : ∀ w, w ∈ Ω → ¬ YChgW st x osc hi ti w → L.mem s1 w = L.mem x w :=
     fun w hw hn => hw1.mem_eq (homega w hw).1 (rb_omega h homega hw hn)
-  have kpN : ∀ o : U64, (o.val = 112 ∨ o.val = 64 ∨ o.val = 24 ∨ o.val = 32) →
+  have kpN : ∀ o : U64, (o.val = 112 ∨ o.val = 64 ∨ o.val = 24 ∨ o.val = 32 ∨ o.val = 8) →
       L.mem s1 (L.nodeAt x (L.cpu x) o) = L.mem x (L.nodeAt x (L.cpu x) o) := fun o ho =>
     hw1.mem_eq (nodeAt_aligned hN (by omega) (by omega)) (rb_node h homega cwΩ hiΩ tiΩ (by omega) (by omega) (by omega) (by omega))
   have kpT : ∀ y ∈ T, ∀ K : U64, (K.val = 3328 ∨ K.val = 3448 ∨ K.val = 3464 ∨ K.val = 3472 ∨ K.val = 3520 ∨
@@ -212,6 +217,9 @@ theorem syscall.yield.switchV (hA : P0.ArchTotal ar) (x : S) (a : A) {Q : U64 �
   have c1 : L.cpu s1 = L.cpu x := hc1
   have n1' : ∀ o, L.nodeAt s1 (L.cpu s1) o = L.nodeAt x (L.cpu x) o := fun o => by rw [c1, nodeAt_of_ksb k1]
   have tne : t ≠ L.curW x := fun e => by rw [e, hrinq0] at htinq; revert htinq; simp [sched.Q_QUEUED]
+  have kpT2 : ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3480 → K.val ≠ 3488 → K.val ≠ 3496 → K.val ≠ 3504 →
+      L.mem s1 (core.num.U64.wrapping_add t K) = L.mem x (core.num.U64.wrapping_add t K) := fun K h1 h2 h3 h4 h5 h6 =>
+    hw1.mem_eq (field_aligned (hT t htT) h1 h2) (rb_tcb h homega cwΩ hiΩ tiΩ htT h1 h2 ⟨h3, h4, h5, h6⟩ (fun e => absurd e tne))
   have hdtΩ : core.num.U64.wrapping_add (L.ksb x) layout.ks.DOMAIN_TIME ∈ Ω :=
     hS.ksΩ _ (by simp [layout.ks.DOMAIN_TIME]) (by simp [layout.ks.DOMAIN_TIME])
   have e_cs : L.mem s1 (L.nodeAt s1 (L.cpu s1) layout.node.CUR_SC) = osc := by
@@ -324,7 +332,19 @@ theorem syscall.yield.switchV (hA : P0.ArchTotal ar) (x : S) (a : A) {Q : U64 �
   have s3c : L.cpu s3 = L.cpu s2 := fw.2.1
   have nd : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → L.mem s3 (L.nodeA x o) = L.mem s2 (L.nodeAt s1 (L.cpu s1) o) :=
     fun o ho h8 => by unfold LawfulStore.nodeA; rw [← n1' o, ← n12 o]; exact k23 o ho h8
-  refine (WP.spec_ok _).2 ⟨fcur, fst, ?_, by rw [c1] at finv; exact finv, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  have keepN : ∀ o : U64, o.val < 4288 → o.val % 8 = 0 → ¬ ChooseSwitchOff o.val →
+      L.mem s2 (L.nodeAt s1 (L.cpu s1) o) = L.mem s1 (L.nodeAt s1 (L.cpu s1) o) := by
+    intro o ho h8 hn
+    have hmem : ∀ z ∈ [t, L.curW x], z ∈ T := by
+      intro z hz; simp at hz; rcases hz with rfl | rfl <;> assumption
+    have n := qfoot_node (L := L) (s := s1) (W := [t, L.curW x]) (c := L.cpu s1) (P := ChooseSwitchOff) (t := t)
+      hT hmem hN1 hN1 htT hN1 ho h8 (fun _ => hn) (fun _ => by unfold ChooseSwitchOff at hn; omega)
+    refine ew.mem_eq (nodeAt_aligned hN1 ho h8) ?_
+    rintro (hb | hb | hb)
+    · exact n (Or.inl hb)
+    · exact n (Or.inr (Or.inr (Or.inl hb)))
+    · exact n (Or.inr (Or.inl hb))
+  refine (WP.spec_ok _).2 ⟨fcur, fst, ?_, by rw [c1] at finv; exact finv, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [fe]; unfold activateWr
     have hne : (stA t).val ≠ (core.num.U64.wrapping_add t 512#u64).val := by
       rw [stA_eq, field_val hta (by simp), field_val hta (by simp)]; simp
@@ -350,6 +370,23 @@ theorem syscall.yield.switchV (hA : P0.ArchTotal ar) (x : S) (a : A) {Q : U64 �
   · rw [kΩ _ cwΩ, ecw]; exact hcw1
   · rw [kΩ _ hiΩ, erh]; exact hh1
   · rw [kΩ _ tiΩ, ert]; exact ht1
+  · unfold LawfulStore.idleW
+    rw [s3c, nodeAt_of_ksb s3k, k23 _ (by simp [layout.node.IDLE_THREAD]) (by simp [layout.node.IDLE_THREAD]), n12,
+      keepN _ (by simp [layout.node.IDLE_THREAD]) (by simp [layout.node.IDLE_THREAD])
+        (by simp [layout.node.IDLE_THREAD, ChooseSwitchOff]),
+      n1', kpN _ (by simp [layout.node.IDLE_THREAD])]
+  · exact s3k.trans k2
+  · exact s3c.trans (ew.2.1.trans c1)
+  · intro K h1 h2 h512 h3328 h3480 h3488 h3496 h3504 h3592
+    rw [kt23 K h1 h2 h512 h3328, ky K h1 h2 h3480 h3488 h3496 h3504 h3592, kpT2 K h1 h2 h3480 h3488 h3496 h3504]
+  · rw [nd layout.node.TIMER_MIN (by simp [layout.node.TIMER_MIN]) (by simp [layout.node.TIMER_MIN]),
+      keepN _ (by simp [layout.node.TIMER_MIN]) (by simp [layout.node.TIMER_MIN]) (by simp [layout.node.TIMER_MIN, ChooseSwitchOff]),
+      n1']
+    rw [kpN _ (by simp [layout.node.TIMER_MIN])]; exact htm
+  · rw [nd layout.node.RELEASE_HEAD (by simp [layout.node.RELEASE_HEAD]) (by simp [layout.node.RELEASE_HEAD]),
+      keepN _ (by simp [layout.node.RELEASE_HEAD]) (by simp [layout.node.RELEASE_HEAD]) (by simp [layout.node.RELEASE_HEAD, ChooseSwitchOff]),
+      n1']
+    rw [kpN _ (by simp [layout.node.RELEASE_HEAD])]; exact hrh
 
 end sw
 
