@@ -170,7 +170,7 @@ theorem RefillsWF.sumHead {s s' : S} {sc : obj.Sc} {sb : Nat} (hW : RefillsWF st
   obtain ⟨hm, hh, ht, hp⟩ := hW.putS_hdr (r := r) hW.head_lt
   subst hs'
   have hle := hW.size_le; have hpos := hW.size_pos
-  refine ⟨hW.putS hW.head_lt, hn, hh, ht, hp, hm, amtSum_replace (j := 0) hn (by omega) (fun k hk => ?_)⟩
+  refine ⟨hW.putS hW.head_lt, hn, hh, ht, hp, hm, amtSum_replace (j := 0) hn (by omega) (fun k hk => ?_)⟩  -- audit:anon-ok conjunction of facts, not a record
   exact hW.rf_set_head (by omega)
 
 /-- **Writing the tail.** -/
@@ -183,7 +183,7 @@ theorem RefillsWF.sumTail {s s' : S} {sc : obj.Sc} {sb : Nat} (hW : RefillsWF st
   obtain ⟨hm, hh, ht, hp⟩ := hW.putS_hdr (r := r) hW.tail_lt
   subst hs'
   have hle := hW.size_le; have hpos := hW.size_pos
-  refine ⟨hW.putS hW.tail_lt, hn, hh, ht, hp, hm, amtSum_replace hn (by omega) (fun k hk => ?_)⟩
+  refine ⟨hW.putS hW.tail_lt, hn, hh, ht, hp, hm, amtSum_replace hn (by omega) (fun k hk => ?_)⟩  -- audit:anon-ok conjunction of facts, not a record
   exact hW.rf_set_tail (by omega)
 
 
@@ -200,7 +200,7 @@ theorem RefillsWF.sumTwo {s s1 s2 : S} {sc : obj.Sc} {sb : Nat} (hW : RefillsWF 
   obtain ⟨hW1, hn1, hh1, ht1, hp1, -, hsum1⟩ := hW.sumHead hs1
   rw [← ht1] at hs2
   obtain ⟨hW2, hn2, hh2, ht2, hp2, -, hsum2⟩ := hW1.sumTail hs2
-  refine ⟨hW2, ?_, hp2.trans hp1, hh2.trans hh1, ht2.trans ht1⟩
+  refine ⟨hW2, ?_, hp2.trans hp1, hh2.trans hh1, ht2.trans ht1⟩  -- audit:anon-ok conjunction of facts, not a record
   have e : L.refill s1 sc (L.rtail s1 sc) = L.rf s1 sc (L.size s1 sc - 1) := by rw [LawfulStore.rf, hW1.ix_last]
   rw [e] at h2
   have hm : r1.amount.val + r2.amount.val ≡

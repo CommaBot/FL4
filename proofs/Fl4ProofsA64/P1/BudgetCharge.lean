@@ -69,7 +69,7 @@ theorem sporadic.add_tail.sum (r : sporadic.Refill) (hW : RefillsWF st s sc sb)
         (nextIdx (L.rmax s sc) (L.rtail s sc))) sc).val := by
       rw [rmax_wr_tail h8]; exact nextIdx_lt hW.tail_lt
     have hW' : RefillsWF st s' sc sb := by subst e; exact h1.putS hi
-    exact ⟨hW', hp', amtSum_add hs' (fun k hk => hrf k (by have := hW.size_le; omega)), hs'⟩
+    exact ⟨hW', hp', amtSum_add hs' (fun k hk => hrf k (by have := hW.size_le; omega)), hs'⟩  -- audit:anon-ok conjunction of facts, not a record
 
 /-! ## `schedule_used` -/
 
