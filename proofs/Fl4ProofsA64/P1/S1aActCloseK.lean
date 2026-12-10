@@ -386,7 +386,7 @@ theorem S1aChainD.subUb {Ub Ub2 Ac : Set U64} {s : S}
       kc := { D.ch.kc with uf := fun b hb => D.ch.kc.uf b (hsub hb) } } }
 
 /-- **One entry that may change the quantities** (module docstring): `S1aStepG … extra slot g s g' s'`. `same` is an entry of `S1aStepAny`, which keeps
-`g`. `utRetype` is a `Send` / `NBSend` / `Call` on an Untyped cap whose `Retype` creates Endpoints or Notifications: it constrains the type **this run created** (`UtNtOK`,
+`g`. `utRetype` is a `Send` / `NBSend` / `Call` on an Untyped cap whose `Retype` creates Endpoints or Notifications: it constrains the type **this run created** (`RtFam` (was `UtNtOK`),
 inside `UtRetHook`: `nt = 2`, or `nt = 3` from an Untyped in the kernel window; [V?] no witness creates a Notification), not the type the user asked for; a `Retype` of any other type is not a step. Its per-run premises: [P] `KTab`, `hpre` (the entry's
 prefix and arm) and `hRet` (`UtRetHook`) [V?]. A new entry that changes the quantities is a new constructor here, whatever its position in a run. -/
 inductive S1aStepG {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine.Arch A)
