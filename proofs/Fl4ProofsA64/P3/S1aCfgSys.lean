@@ -170,7 +170,7 @@ theorem rc_cfg_post {T : Set U64} {sP X y : BS} {a1 a' : WA} {c sc cn ib p cpu n
         refine Or.inl (RcFoot.not_node R1 ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_) <;> simp [layout.node.IPI_PENDING]
       · rw [e, nA]
         refine Or.inl (RcFoot.not_node R1 ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_) <;> simp [layout.node.IPI_PENDING_HI]
-  · have ring := cfX_vals_keep (st := bst) (sP := sP) (y := y) G.placed G.room hstA G.stOut now tk cpu badge sp
+  · have ring := cfX_vals_keep (st := bst) (sP := sP) (y := y) G.placed G.room hstA G.stOut G.null G.tcbne G.tcbal now tk cpu badge sp
       (by rw [← hX]; exact hkeep)
     obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10⟩ := ring
     refine ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, ?_⟩
