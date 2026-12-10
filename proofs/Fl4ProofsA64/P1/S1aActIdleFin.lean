@@ -4,7 +4,7 @@ import Fl4ProofsA64.P1.QueueYield
 import Fl4ProofsA64.P1.QueueKeeps
 
 /-!
-P1 (aarch64, Wave 33 slot 2): **`IdleInv` through the tail of `syscall::finish`** (`activate_thread`, `vcpu::check`).
+P1 (aarch64, Wave 33 slot 2): **`IdleInv` through `activate_thread`** (the middle step of `syscall::finish`; `vcpu::check` is handled in `S1aActIdleFinish`).
 
 * **`IdleInv.ofYW`**: a footprint inside `YW` (an `Ω` word, a thread's register word or its `YIELD_TO` word) keeps `IdleInv`.
 * **`NoVm.ofYW`**: a `YW` footprint keeps `NoVm`.

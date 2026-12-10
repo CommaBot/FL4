@@ -6,7 +6,8 @@ import Fl4ProofsA64.P1.QueueBudgetG
 P1 (aarch64, Wave 33 slot 2): **`IdleInv` through the budget checks** (`BudPrimG` for `G := IdleInv`).
 
 * **`IdleInv.ofBud`**: a footprint inside `BudNW` (the SC words, the current node's `CONSUMED` and `REPROGRAM` words) keeps `IdleInv`.
-* **`syscall.handle_yield.idleInv`**: `handle_yield` keeps `IdleInv` (`charge_budget.allGP`, `cto = false`, then the SC's `CONSUMED` word).
+* **`IdleInv.wrField`**: a write of a TCB word other than `STATE`/`IN_QUEUES`/`SC` keeps `IdleInv`.
+* **`syscall.handle_yield.allGP`**: `handle_yield` keeps any `G` with `BudPrimG` (`charge_budget.allGP`, `cto = false`, so `TmoKG` is not needed; then the SC's `CONSUMED` word, a `BudNW` word); **`syscall.handle_yield.idleInv`** is its `G := IdleInv` case.
 * **`BudPrimG.idleInv`**: `IdleInv` satisfies `BudPrimG` (`QueueBudgetG`): `append` of the current thread and `postpone` of its SC's thread
   (the current thread is runnable, the idle thread is not), `reschedule_required`, and the `BudNW` footprint. So `charge_budget.allGP`,
   `check_budget.allGP`, `mcs_preemption_point.allGP` keep `IdleInv`.
