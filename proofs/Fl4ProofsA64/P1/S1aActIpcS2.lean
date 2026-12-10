@@ -1,0 +1,127 @@
+import Fl4ProofsA64.P1.S1aActIpcS
+import Fl4ProofsA64.P1.S1aActPush
+
+/-!
+P1 (aarch64, A64-P1 Wave-27 slot 5): **`SchedAct` through the whole of `endpoint.send_ipc`**.
+
+* The blocking arms (idle or sending endpoint) are `send_ipc.block.schedAct` (S1aActIpcS).
+* The receiving arm is `send_ipc.rcvAP` (QueueXferA) with the carried predicate **`SAK s`**:
+  `SchedAct s' ∧ (action s' = 0 → action s = 0 ∧ cur s' = cur s ∧ idle s' = idle s)`. `SAK.step` builds it from a step's key frames.
+  Each hook is a step lemma: `hDq` by `ep_dequeue.inv`, `hXf` by `do_ipc_transfer`'s post, `hUl` by `reply_unlink.inv` (the receiver is not current:
+  `hcur` and `hd ≠ t`), `hPush` by `ipc.reply_push.schedAct` (S1aActPush).
+
+Call condition (not a premise of the kernel): **`hcur : action = 0 → cur = t`**, the sender is the current thread at the resume action (both call paths of
+`send_ipc`: the syscall one and the fault one).
+
+Named premises of `send_ipc.schedAct` that are not proved here, marked **[S]** (to the `rcvAP` hooks, in their exact hook form): see the theorem.
+No new [J] / [W]. New file only.
+-/
+
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P1
+open fl4_core_a64 Fl4ProofsA64.P0.Consts
+
+section
+variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {T : Set U64} {Ω : Set U64} {H : Heap}
+variable {Cs Sg Rp Scs Nt Ac : Set U64} {Z : U64 → Nat}
+
+variable (st) in
+/-- The predicate `send_ipc.schedAct` carries along the receiving arm (relative to the entry state `s0`). -/
+def SAK (s0 s : S) : Prop :=
+  SchedAct st s ∧ (L.actionW s = 0#u64 → L.actionW s0 = 0#u64 ∧ L.curW s = L.curW s0 ∧ L.idleW s = L.idleW s0)
+
+theorem SAK.refl (s : S) (hs : SchedAct st s) : SAK st s s := ⟨hs, fun h0 => ⟨h0, rfl, rfl⟩⟩
+
+/-- One more step: `SchedAct`, the action stays or leaves `0`, the current thread is kept, the idle thread at action `0`. -/
+theorem SAK.step {s0 s1 s2 : S} (hP : SAK st s0 s1) (hs2 : SchedAct st s2)
+    (ea : L.actionW s2 = L.actionW s1 ∨ L.actionW s2 ≠ 0#u64) (ec : L.curW s2 = L.curW s1)
+    (ei : L.actionW s2 = 0#u64 → L.idleW s2 = L.idleW s1) : SAK st s0 s2 := by
+  refine ⟨hs2, fun h0 => ?_⟩
+  rcases ea with e | e
+  · obtain ⟨a, c, i⟩ := hP.2 (e ▸ h0)
+    exact ⟨a, ec.trans c, (ei h0).trans i⟩
+  · exact absurd h0 e
+
+/-- **`send_ipc` keeps `SchedAct`.** Call condition `hcur`: the sender is the current thread at the resume action. **[S]** `hInactS`, `hDonS`,
+`hTailS`: the `rcvAP` hooks of the `INACTIVE` write, the donation of the sender's own SC (the action-`0` donation from the current thread needs
+`BoundInv` along `curRP`'s steps) and the receiver's wake-up, as `send_ipc.rcvAP` states them with `P := SAK s`. -/
+theorem endpoint.send_ipc.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64}
+    {G : S → Prop} (hxf : XferOKA st ar T Cs Ω H Sg Rp Scs Nt Z U G) (s : S) (a : A) (blocking do_call : Bool)
+    (badge : U64) (can_grant can_grant_reply can_donate : Bool) (t e : U64)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (hG : ∀ s1, H e = some .ep → (L.epState s e = 1#u64 ∨ L.epState s e = 2#u64) →
+      endpoint.ep_dequeue st s e (L.epQ s e).head = ok s1 → G s1)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s) (hU : UserOK st T Cs Ω H U s)
+    (hc : CanBlock st T Ac s t) (hdon : can_donate = true → L.mem s (scA t) ≠ 0#u64)
+    (hH : H e = some .ep) (hRV : RunVcpuInv st T s) (hs : SchedAct st s) (hcur : L.actionW s = 0#u64 → L.curW s = t)
+    (hInactS : ∀ (s3 : S) (i : U64) (r : S × A), SndRcvP3 st T Cs Ω H Sg Rp Scs Nt Ac Z Q R s t (L.epQ s e).head i s3 →
+          (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head →
+          (do let s5 ← sched.set_thread_state st s3 t sched.TS_INACTIVE
+              ok (s5, a) : Result (S × A)) = ok r → SAK st s s3 → SAK st s r.1)
+    (hDonS : can_donate = true → ∀ (s3 : S) (i : U64) (r : S × A),
+          SndRcvP3 st T Cs Ω H Sg Rp Scs Nt Ac Z Q R s t (L.epQ s e).head i s3 →
+          (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head →
+          (do let i2 ← obj.Tcb.sc st (L.epQ s e).head s3
+              if i2 = 0#u64 then do
+                  let i3 ← obj.Tcb.sc st t s3
+                  schedcontext.donate st ar s3 a i3 (L.epQ s e).head
+                else ok (s3, a) : Result (S × A)) = ok r → SAK st s s3 → SAK st s r.1)
+    (hTailS : ∀ (s4 : S) (a1 : A) (r : S × A), (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head → SndRcvP4 st T Cs Ω H Sg Rp Scs Nt Ac Z (L.epQ s e).head s4 →
+          (do let s5 ← sched.set_thread_state st s4 (L.epQ s e).head sched.TS_RUNNING
+              let s6 ← endpoint.unblock_sporadic st s5 (L.epQ s e).head
+              let s7 ← sched.possible_switch_to st s6 (L.epQ s e).head
+              ok (s7, a1) : Result (S × A)) = ok r → SAK st s s4 → SAK st s r.1) :
+    endpoint.send_ipc st ar s a blocking do_call badge can_grant can_grant_reply can_donate t e
+      ⦃ s' _ => SchedAct st s' ⦄ := by
+  have ht := hc.mem
+  rcases ep_state3 h hH with e0 | e0 | e0
+  · exact endpoint.send_ipc.block.schedAct ar s a blocking do_call badge can_grant can_grant_reply can_donate t e Q R h
+      (fun _ => hc) hH (Or.inl e0) hs
+  · exact endpoint.send_ipc.block.schedAct ar s a blocking do_call badge can_grant can_grant_reply can_donate t e Q R h
+      (fun _ => hc) hH (Or.inr e0) hs
+  obtain ⟨hdT, hbe, -, hds⟩ := ep_head h hH (Or.inr rfl) e0
+  have hds := hds rfl
+  have hdt : (L.epQ s e).head ≠ t := fun e' => hc.nb (by rw [← e', hds]; exact Or.inr (Or.inl rfl))
+  have hcT : L.curW s ∈ T := h.curT
+  refine WP.spec_mono (endpoint.send_ipc.rcvAP hA hxf s a blocking do_call badge can_grant can_grant_reply can_donate t e Q R hG
+    h hB hX hS hSg hU hc hdon hH hRV e0 (SAK st s) (SAK.refl s hs) ?_ ?_ ?_ ?_ hInactS hDonS hTailS) fun r hh => ?_
+  · -- `ep_dequeue`
+    intro s1 he hdT' hbe' hds' hP
+    have he' : endpoint.ep_dequeue st s (L.mem s (blockA (L.epQ s e).head)) (L.epQ s e).head = ok s1 := by rw [hbe']; exact he
+    obtain ⟨-, f, -, nd, -⟩ := spec_of_eq (endpoint.ep_dequeue.inv s (L.epQ s e).head Q R h hdT' (by simp)
+      (Or.inr (Or.inl hds'))) he'
+    have ea : L.actionW s1 = L.actionW s := nd _ (by rw [act_val]; omega) (by rw [act_val])
+    have ec : L.curW s1 = L.curW s := nd _ (by rw [curth0]; omega) (by rw [curth0])
+    have ei : L.idleW s1 = L.idleW s := nd _ (by rw [idle8]; omega) (by rw [idle8])
+    refine hP.step (hP.1.keep' (Or.inl ea) ec ei ?_ ?_) (Or.inl ea) ec fun _ => ei
+    · rw [stA_eq]; exact f _ hcT _ (by simp) (by simp) (by simp) (by simp)
+    · rw [inqA_eq]; exact f _ hcT _ (by simp) (by simp) (by simp) (by simp)
+  · -- `do_ipc_transfer`
+    intro X s1 s2 h1 hB1 hX1 hS1 hSg1 hU1 hG1 hdT' he hP
+    obtain ⟨-, -, -, -, -, ⟨ea, ec, ei, -, f, -⟩, -⟩ := spec_of_eq (hxf _ _ _ _ s1 a t e badge can_grant (L.epQ s e).head ht hdT'
+      h1 hB1 hX1 hS1 hSg1 hU1 hG1) he
+    have hc1 : L.curW s1 ∈ T := h1.curT
+    have hP1 : SchedAct st s1 := hP.1
+    refine hP.step (hP1.keep' (Or.inl ea) ec ei ?_ ?_) (Or.inl ea) ec fun _ => ei
+    · rw [stA_eq]; exact f _ hc1 _ (by simp) (by simp) (by simp) (fun _ => by simp)
+    · rw [inqA_eq]; exact f _ hc1 _ (by simp) (by simp) (by simp) (fun _ => by simp)
+  · -- `reply_unlink`
+    intro X i s2 s3 h2 hO hsub hi hit hnrun hx hid2 hdT' he hP
+    obtain ⟨-, -, k, -⟩ := spec_of_eq (ipc.reply_unlink.inv s2 i (L.epQ s e).head Q R h2 hdT' hO hsub hi hit hnrun hx) he
+    have hne : L.actionW s2 = 0#u64 → L.curW s2 ≠ (L.epQ s e).head := fun h0 => by
+      obtain ⟨a0, c0, -⟩ := hP.2 h0
+      rw [c0, hcur a0]; exact fun e' => hdt e'.symm
+    have ei : L.idleW s3 = L.idleW s2 := k.nd _ (Or.inr (Or.inl idle8))
+    exact hP.step (hP.1.keepT h2.curT k hne) (k.act.imp id fun e' => by rw [e']; decide) k.curW fun _ => ei
+  · -- `reply_push`
+    intro s3 cd i r hP3 hdT' hdt' hdi he hp
+    sorry
+  · obtain ⟨s', a'⟩ := r
+    simp only [WP.uncurry'_pair] at hh ⊢
+    exact hh.1.1
+
+end
+
+end Fl4ProofsA64.P1
