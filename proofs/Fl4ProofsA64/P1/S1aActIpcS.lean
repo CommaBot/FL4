@@ -7,7 +7,8 @@ P1 (aarch64, A64-P1 Wave-26 slot 3): **`SchedAct` through the sub-steps of `endp
 * **`SchedBut st t`**: the five words `SchedAct` reads are kept, except that the current thread's `STATE` may change when it is `t`.
   **`SchedBut.wr`**: a write of a word of `t` other than `IN_QUEUES`.
 * **`SchedAct.block`**: after `SchedBut st t` writes, `schedule_tcb t` restores `SchedAct` (the blocking thread may be current).
-* **`sched.set_blocked_on_reply.schedAct`**, **`endpoint.send_block.schedAct`** (the writes of the blocking send up to `schedule_tcb`).
+* **`sched.set_blocked_on_reply.schedAct`**, **`endpoint.send_block.schedAct`** (the writes of the blocking send up to `schedule_tcb`),
+  **`endpoint.send_ipc.block.schedAct`** (the whole blocking arm).
 * **`SchedAct.epFoot`**: a write inside an endpoint / notification queue footprint; **`ep_append`**, **`ep_dequeue`** follow.
 * **`reply_unlink`**, **`do_ipc_transfer`** (from `XferOKA`), **`SchedAct.wrΩ`** (reply and SC words), **`donate.schedAct_ne`**
   (at a non-zero action; the `action = 0` donation from the current thread is not covered).
@@ -192,6 +193,100 @@ theorem schedcontext.donate.schedAct_ne {A : Type _} {ar : machine.Arch A} (hA :
   rcases hh.2.2.2.1 with e | e
   · exact absurd (e.symm.trans h0) ha
   · rw [e] at h0; exact absurd h0 (by decide)
+
+/-- The writes of the blocking arm of `send_ipc` (the queue facts after `schedule_tcb` as `send_ipc.blockFoot`). -/
+theorem endpoint.send_ipc.blockArm.schedAct {A : Type _} (s : S) (a : A) (t e badge f : U64)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64) (h : SchedQueuesInv st T Cs Ω H s Q R)
+    (hc : CanBlock st T Ac s t) (hH : H e = some .ep) (hs : SchedAct st s) :
+    (do
+      let s1 ← obj.Tcb.set_state st t s sched.TS_BLOCKED_ON_SEND
+      let s2 ← obj.Tcb.set_block_obj st t s1 e
+      let s3 ← obj.Tcb.set_block_badge st t s2 badge
+      let s4 ← obj.Tcb.set_block_flags st t s3 f
+      let s5 ← sched.schedule_tcb st s4 t
+      let s6 ← endpoint.ep_append st s5 e t obj.EP_SEND
+      ok (s6, a)) ⦃ s' _ => SchedAct st s' ⦄ := by
+  have ht := hc.mem
+  have hta := h.tcbs t ht
+  have hT := h.tcbs
+  have hcT : L.curW s ∈ T := h.curT
+  have hN := h.nodes _ h.cur
+  have step : ∀ (x : S) (K v : U64), SchedBut st t s x → K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3592 →
+      SchedBut st t s (L.wr x (core.num.U64.wrapping_add t K) v) := fun x K v b hK hK8 h2 =>
+    b.trans (SchedBut.wr hT (by rw [b.2.1]; exact hcT) ht
+      (by rw [b.2.2.2.2.2.2]; exact hN.ksb b.2.2.2.2.2.1) hK hK8 h2)
+  have b0 : SchedBut st t s s := ⟨rfl, rfl, rfl, rfl, fun _ => rfl, rfl, rfl⟩
+  step with obj.Tcb.set_state.spec as ⟨s1, e1⟩
+  step with obj.Tcb.set_block_obj.wr as ⟨s2, e2⟩
+  step with obj.Tcb.set_block_badge.wr as ⟨s3, e3⟩
+  step with obj.Tcb.set_block_flags.wr as ⟨s4, e4⟩
+  have h1 : SchedQueuesInvX st T Cs Ω H {y | y ∈ (∅ : Set U64) ∨ y = t} s1 Q R := by
+    rw [e1]; exact blk_set_state h hc
+  have h2 : SchedQueuesInvX st T Cs Ω H {y | y ∈ (∅ : Set U64) ∨ y = t} s2 Q R := by
+    rw [e2]; exact inv_wr_fieldX (K := 3336#u64) h1 ht (Or.inr rfl) (by simp) (by simp) (by simp)
+  have h3 : SchedQueuesInvX st T Cs Ω H {y | y ∈ (∅ : Set U64) ∨ y = t} s3 Q R := by
+    rw [e3]; exact inv_wr_fieldX (K := 3344#u64) h2 ht (Or.inr rfl) (by simp) (by simp) (by simp)
+  have h4 : SchedQueuesInvX st T Cs Ω H {y | y ∈ (∅ : Set U64) ∨ y = t} s4 Q R := by
+    rw [e4]; exact inv_wr_fieldX (K := 3352#u64) h3 ht (Or.inr rfl) (by simp) (by simp) (by simp)
+  rw [stA_eq] at e1
+  have b4 : SchedBut st t s s4 := by
+    have b1 : SchedBut st t s s1 := e1 ▸ step s _ _ b0 (by simp) (by simp) (by simp)
+    have b2 : SchedBut st t s s2 := e2 ▸ step s1 _ _ b1 (by simp [blockA]) (by simp [blockA]) (by simp [blockA])
+    have b3 : SchedBut st t s s3 := e3 ▸ step s2 _ _ b2 (by simp) (by simp) (by simp)
+    exact e4 ▸ step s3 _ _ b3 (by simp) (by simp) (by simp)
+  have w4 : WritesIn st s s4 (BlkFoot st s t 0#u64) := by
+    rw [e4, e3, e2, e1]
+    exact blk_wr_field hta (blk_wr_field hta (blk_wr_field hta (blk_wr_field (K := 3328#u64) hta
+      (WritesIn.refl _ _) (by simp)) (by simp)) (by simp)) (by simp)
+  have v4 : L.mem s4 (stA t) = sched.TS_BLOCKED_ON_SEND := by
+    rw [e4, fld_wr_ne' hta rfl (stA_eq t) (by simp) (by simp) (by simp) (by simp) (by simp),
+      e3, fld_wr_ne' hta rfl (stA_eq t) (by simp) (by simp) (by simp) (by simp) (by simp),
+      e2, fld_wr_ne' hta (blockA_eq t) (stA_eq t) (by simp) (by simp) (by simp) (by simp) (by simp), e1, stA_eq]
+    exact L.mem_wr_same (field_aligned hta (by simp) (by simp))
+  refine WP.spec_bind (WP.spec_and (sched.schedule_tcb.blk s4 t h4 (by rw [v4]; exact blocked_not_runnable (Or.inl rfl)))
+    (hs.block t b4 hN)) ?_
+  rintro s5 ⟨⟨h5, e5, -⟩, hs5⟩
+  obtain ⟨w5, -, -, -, -, -⟩ := blk_sched h4 ht w4 b4.1 e5
+  obtain ⟨E, EQ, hEW⟩ := h.eps
+  have heE : e ∈ E := (hEW.2.2.2.2.2.2.2.1 e).2 (Or.inl hH)
+  obtain ⟨hE, -, hq⟩ := hEW.1 e heE
+  obtain ⟨kf, -, -, ke⟩ := blkfoot_keep h hEW ht (fun h0 => absurd rfl h0) w5
+  have hqe : L.epQ s5 e = L.epQ s e := by simp only [LawfulStore.epQ, (ke e heE).1, (ke e heE).2]
+  have hq5 : QueueRel (L.mem s5) T .Ep (L.epQ s5 e) (EQ e) :=
+    { nodup := hq.nodup, mem := hq.mem, head := by rw [hqe]; exact hq.head, last := by rw [hqe]; exact hq.last
+      seg := hq.seg.congr fun y hy =>
+        ⟨kf y (hq.mem y hy) (prevOff .Ep) (by simp [prevOff]) (by simp [prevOff]) (fun _ => by simp [prevOff]),
+         kf y (hq.mem y hy) (nextOff .Ep) (by simp [nextOff]) (by simp [nextOff]) (fun _ => by simp [nextOff])⟩ }
+  have hn : t ∉ EQ e := fun hm => hc.nb (hEW.2.2.2.1 e heE t hm).2.2
+  refine WP.spec_bind (endpoint.ep_append.schedAct s5 e t obj.EP_SEND (EQ e) h5 hH hE hq5 ht hn hs5)
+    fun s6 hs6 => (WP.spec_ok _).2 hs6
+
+/-- **`send_ipc` on an idle or sending endpoint** (the sender blocks, or returns if non-blocking) keeps `SchedAct`, with
+`send_ipc.block`'s hypotheses. -/
+theorem endpoint.send_ipc.block.schedAct {A : Type _} (ar : machine.Arch A) (s : S) (a : A) (blocking do_call : Bool)
+    (badge : U64) (can_grant can_grant_reply can_donate : Bool) (t e : U64) (Q : U64 → U64 → List U64)
+    (R : U64 → List U64) (h : SchedQueuesInv st T Cs Ω H s Q R) (hc : blocking = true → CanBlock st T Ac s t)
+    (hH : H e = some .ep) (hst0 : L.epState s e = 0#u64 ∨ L.epState s e = 1#u64) (hs : SchedAct st s) :
+    endpoint.send_ipc st ar s a blocking do_call badge can_grant can_grant_reply can_donate t e
+      ⦃ s' _ => SchedAct st s' ⦄ := by
+  unfold endpoint.send_ipc
+  step with obj.Ep.state.spec as ⟨v, hv⟩
+  split
+  · split
+    · cases can_grant <;> cases can_grant_reply <;> cases do_call <;>
+        simp only [Bool.false_eq_true, ↓reduceIte, Aeneas.Std.bind_ok, lift] <;>
+        exact endpoint.send_ipc.blockArm.schedAct s a t e badge _ Q R h (hc ‹_›) hH hs
+    · simp only [WP.spec_ok, WP.uncurry'_pair]; exact hs
+  · split
+    · split
+      · cases can_grant <;> cases can_grant_reply <;> cases do_call <;>
+          simp only [Bool.false_eq_true, ↓reduceIte, Aeneas.Std.bind_ok, lift] <;>
+          exact endpoint.send_ipc.blockArm.schedAct s a t e badge _ Q R h (hc ‹_›) hH hs
+      · simp only [WP.spec_ok, WP.uncurry'_pair]; exact hs
+    · exfalso
+      rename_i h1 h2
+      rw [ep_idle_val] at h1; rw [ep_send_val'] at h2
+      rcases hst0 with e0 | e0 <;> rw [← hv] at e0 <;> contradiction
 
 end
 
