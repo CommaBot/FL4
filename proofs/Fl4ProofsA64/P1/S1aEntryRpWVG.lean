@@ -159,15 +159,15 @@ theorem syscall.handle_vm_fault.chain (hA : P0.ArchTotal ar) {extra : Aeneas.Std
   exact ⟨Ac', Ub', hs, c⟩
 
 set_option maxHeartbeats 16000000 in
-/-- **The unknown-syscall fault arm (`fast = false`) maps a chain state to a chain state, the kernel base kept.** -/
-theorem syscall.unknown_syscall_fault.chainK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+/-- **The unknown-syscall fault arm (`fast = false`) maps a chain state with `DelIn` to one, the kernel base kept** (`finish.chainKD`). -/
+theorem syscall.unknown_syscall_fault.chainKD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     {s : S} (a : A) (number : U64) (D : CD Ub s)
     (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
       SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ CanBlock st H.tcbs Ac s1 (L.curW s1) ∧
       L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s1 ∧
       faults.handle_fault st ar s1 a1 (L.curW s1) (.UnknownSyscall number) ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄) :
     syscall.unknown_syscall_fault st ar s a number false ⦃ _ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
-      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ∧ L.ksb s' = L.ksb s ⦄ := by
+      S1aChainD st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' K Ty s' ∧ L.ksb s' = L.ksb s ⦄ := by
   unfold syscall.unknown_syscall_fault
   refine WP.spec_bind (syscall.budget_ok.chainDK hA a D hpre) ?_
   rintro ⟨b, s1, a1⟩ h1
@@ -181,11 +181,27 @@ theorem syscall.unknown_syscall_fault.chainK (hA : P0.ArchTotal ar) {extra : Aen
   rintro ⟨s3, a3⟩ h3
   simp only [WP.uncurry'_pair] at h3
   obtain ⟨⟨Ub3, hs3, D3, k3⟩, hRV3⟩ := h3
-  refine WP.spec_bind (syscall.finish.chainK hA a3 D3 hRV3) ?_
+  refine WP.spec_bind (syscall.finish.chainKD hA a3 D3 hRV3) ?_
   rintro ⟨s', a'⟩ hr
   simp only [WP.uncurry'_pair] at hr
   obtain ⟨Ac', Ub', hs, c, k⟩ := hr
   exact (WP.spec_ok _).2 ⟨Ac', Ub', fun x hx => hs1 (hs3 (hs hx)), c, k.trans (k3.trans k1)⟩
+
+set_option maxHeartbeats 16000000 in
+/-- **The unknown-syscall fault arm (`fast = false`) maps a chain state to a chain state, the kernel base kept** (the corollary of `chainKD`). -/
+theorem syscall.unknown_syscall_fault.chainK (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {s : S} (a : A) (number : U64) (D : CD Ub s)
+    (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
+      SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ CanBlock st H.tcbs Ac s1 (L.curW s1) ∧
+      L.mem s1 (stA (L.curW s1)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s1 ∧
+      faults.handle_fault st ar s1 a1 (L.curW s1) (.UnknownSyscall number) ⦃ s3 _ => RunVcpuInv st H.tcbs s3 ⦄ ⦄) :
+    syscall.unknown_syscall_fault st ar s a number false ⦃ _ s' _ => ∃ Ac', ∃ Ub', Ub' ⊆ Ub ∧
+      S1aChain st ar H Cs OS Vc Uq Ub' Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac' s' ∧ L.ksb s' = L.ksb s ⦄ :=
+  WP.spec_mono (syscall.unknown_syscall_fault.chainKD hA a number D hpre) fun r h => by
+    obtain ⟨b, s', a'⟩ := r
+    simp only [WP.uncurry'_pair] at h ⊢
+    obtain ⟨Ac', Ub', hs, c, k⟩ := h
+    exact ⟨Ac', Ub', hs, c.ch, k⟩
 
 set_option maxHeartbeats 16000000 in
 /-- **The unknown-syscall fault arm (`fast = false`) maps a chain state with `DelIn` to a chain state.** -/
