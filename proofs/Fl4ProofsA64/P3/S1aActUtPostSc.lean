@@ -49,14 +49,16 @@ theorem ut_postSc (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
       (∀ x ∈ w1OS KB IB 1, x ≠ bwv (RRb + 32 * 1000) → x ≠ bwv (RRb + 32 * 53) → capA bst y x = capA bst SU x) ∧
       capA bst y (bwv (RRb + 32 * 1000)) = .SchedContext (bwv UTb) 7#u64 ∧
       (∀ K : U64, 224 ≤ K.val → K.val < 4096 → K.val % 8 = 0 → K.val ≠ 3584 →
-        bL.mem y (wa RT K) = bL.mem SU (wa RT K)) := by
+        bL.mem y (wa RT K) = bL.mem SU (wa RT K)) ∧
+      bL.ksb y = KB ∧ bL.cpu y = 0#u64 := by
   obtain ⟨a1, a2, a', X, y, hb, dsp, hfin, esys, curY, stY, flY, look, rootY, kY, cY,
     ⟨tmY, rhY, y3472, sc3464, saY, q, ad, hdec, wX, curX, actX, stX, yX, scX, inqX⟩,
     winY, e3, capE, cap2y, ibY, idleX, plY, hcT, ht, cap1000y, tcbSame⟩ := ut_exitSc O OU U hsl hr a ha
   obtain ⟨-, -, timeY, consY, cscY, scY, inqY, reprY, idleY⟩ := ut_yWordsSc O OU U hsl hr a ha esys
   have nY : ∀ o : U64, bL.nodeAt y (bL.cpu y) o = bL.nodeAt SU (bL.cpu SU) o := fun o => by
     rw [cY]; exact nodeAt_of_ksb kY _ _
-  refine ⟨a', y, esys, ?_, timeY, consY, scY, look, winY, e3, capE, cap1000y, tcbSame⟩
+  refine ⟨a', y, esys, ?_, timeY, consY, scY, look, winY, e3, capE, cap1000y, tcbSame,
+    kY.trans (show bL.ksb SU = KB from rfl), cY.trans cpu2⟩
   have vIB : (bwv IPb).val = IPb := vIP
   exact
     { inT := hcT
