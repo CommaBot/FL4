@@ -21,6 +21,11 @@
 //! no remote call, and no call's service makes one. Every core a caller
 //! waits for is in user code, idle, or in the kernel heading for a loop
 //! that services calls (local paths wait only here), so the wait ends.
+#[allow(dead_code)]
+#[path = "../../atomic_cores.rs"]
+mod atomic_cores;
+use atomic_cores::Cores;
+
 use crate::{apic, percpu};
 use core::sync::atomic::{AtomicU64, Ordering};
 use fl4_core::layout::irq;
@@ -43,35 +48,7 @@ pub const CALL_VMCLEAR: u64 = 9;
 /// Kernel entries by how they ran, on all cores (DESIGN.md §7).
 pub static SERIAL_ENTRIES: AtomicU64 = AtomicU64::new(0);
 
-/// A core set (`CoreMask`) as two words: cores 0-63, then 64-127.
-pub(crate) struct Cores([AtomicU64; 2]);
-
-impl Cores {
-    pub(crate) const fn new(lo: u64) -> Cores {
-        Cores([AtomicU64::new(lo), AtomicU64::new(0)])
-    }
-    pub(crate) fn load(&self, o: Ordering) -> CoreMask {
-        (self.0[1].load(o) as u128) << 64 | self.0[0].load(o) as u128
-    }
-    /// Both words; a reader that tests one core reads its word only, so a
-    /// release store of each orders what came before for every reader.
-    pub(crate) fn store(&self, m: CoreMask, o: Ordering) {
-        self.0[1].store((m >> 64) as u64, o);
-        self.0[0].store(m as u64, o);
-    }
-    /// Add (`set`) or remove core `c`.
-    pub(crate) fn set(&self, c: usize, set: bool, o: Ordering) {
-        let w = &self.0[(c >> 6) & 1];
-        let bit = 1u64 << (c & 63);
-        if set {
-            w.fetch_or(bit, o);
-        } else {
-            w.fetch_and(!bit, o);
-        }
-    }
-}
-
-const _: () = assert!(percpu::MAX_CPUS <= 128 && fl4_core::layout::MAX_NODES <= 128);
+const _: () = assert!(percpu::MAX_CPUS <= CoreMask::BITS as usize);
 
 /// Cores that have finished starting.
 static ONLINE: Cores = Cores::new(1);
@@ -84,13 +61,46 @@ struct Call {
     kind: AtomicU64,
     arg0: AtomicU64,
     arg1: AtomicU64,
-    /// Cores that still have to service the call.
+    _padding: [u8; 40],
+    /// Cores that still have to service the call, on their own cache line.
     pending: Cores,
 }
 
+const _: () = assert!(core::mem::offset_of!(Call, pending) == 64 && core::mem::size_of::<Call>() == 128);
+
 /// One core's inbox: the cores whose calls it has yet to service.
 #[repr(C, align(128))]
-struct Inbox(Cores);
+struct Inbox {
+    words: [AtomicU64; 2],
+    #[cfg(test)]
+    round_rmws: [AtomicU64; 2],
+}
+
+impl Inbox {
+    const fn new() -> Self {
+        Self {
+            words: [const { AtomicU64::new(0) }; 2],
+            #[cfg(test)]
+            round_rmws: [const { AtomicU64::new(0) }; 2],
+        }
+    }
+
+    fn post(&self, src: usize) {
+        self.words[src / 64].fetch_or(1 << (src % 64), Ordering::Release);
+    }
+
+    fn snapshot(&self, word: usize) -> u64 {
+        #[cfg(test)]
+        self.round_rmws[word].fetch_add(1, Ordering::Relaxed);
+        self.words[word].swap(0, Ordering::AcqRel)
+    }
+
+    fn restore(&self, word: usize, mask: u64) {
+        #[cfg(test)]
+        self.round_rmws[word].fetch_add(1, Ordering::Relaxed);
+        self.words[word].fetch_or(mask, Ordering::AcqRel);
+    }
+}
 
 /// The remote-call protocol of `n` cores, free of hardware access (its
 /// host tests run it on threads): each core's mailbox and inbox.
@@ -103,9 +113,9 @@ impl<const N: usize> Mailboxes<N> {
     pub(crate) const fn new() -> Self {
         Mailboxes {
             calls: [const {
-                Call { kind: AtomicU64::new(0), arg0: AtomicU64::new(0), arg1: AtomicU64::new(0), pending: Cores::new(0) }
+                Call { kind: AtomicU64::new(0), arg0: AtomicU64::new(0), arg1: AtomicU64::new(0), _padding: [0; 40], pending: Cores::new(0) }
             }; N],
-            inbox: [const { Inbox(Cores::new(0)) }; N],
+            inbox: [const { Inbox::new() }; N],
         }
     }
 
@@ -125,7 +135,7 @@ impl<const N: usize> Mailboxes<N> {
         while t != 0 {
             let c = t.trailing_zeros() as usize;
             t &= t - 1;
-            self.inbox[c].0.set(me, true, Ordering::Release);
+            self.inbox[c].post(me);
             notify(c);
         }
     }
@@ -135,64 +145,40 @@ impl<const N: usize> Mailboxes<N> {
         self.calls[me].pending.load(Ordering::Acquire) == 0
     }
 
-    /// The cores whose calls `me`'s inbox holds now: a service round takes
-    /// these and no later ones (`take`), so callers that keep posting
-    /// cannot hold a core in one round, nor starve one with a higher index
-    /// than theirs. A call posted meanwhile has its own IPI, or is found
-    /// by the next round of a core that spins.
-    pub(crate) fn inbox(&self, me: usize) -> CoreMask {
-        self.inbox[me].0.load(Ordering::Acquire)
+    #[cfg(test)]
+    fn inbox(&self, me: usize) -> CoreMask {
+        let [lo, hi] = &self.inbox[me].words;
+        (hi.load(Ordering::Acquire) as u128) << 64 | lo.load(Ordering::Acquire) as u128
     }
 
-    /// Core `src`'s call in `me`'s inbox, taken out of it, as (kind, arg0,
-    /// arg1); none if `src` is not there or, with `skip_stalls`, its call
-    /// is a stall (left there). The caller posts no other call before
-    /// `me`'s acknowledgement (`ack`), so the call stays as read.
-    pub(crate) fn take(&self, me: usize, src: usize, skip_stalls: bool) -> Option<(u64, u64, u64)> {
-        let inbox = &self.inbox[me].0;
-        if inbox.load(Ordering::Acquire) & core_bit(src as u64) == 0 {
-            return None;
-        }
-        let call = &self.calls[src];
-        let kind = call.kind.load(Ordering::Relaxed);
-        if skip_stalls && kind == CALL_STALL {
-            return None;
-        }
-        inbox.set(src, false, Ordering::AcqRel);
-        Some((kind, call.arg0.load(Ordering::Relaxed), call.arg1.load(Ordering::Relaxed)))
-    }
-
-    /// One service round of `me`: each call its inbox holds now (`inbox`),
-    /// lowest caller first, run by `run` and acknowledged; with
-    /// `skip_stalls`, a stall is left pending.
-    pub(crate) fn round(&self, me: usize, skip_stalls: bool, mut run: impl FnMut(u64, u64, u64)) {
-        let mut left = self.inbox(me);
-        while left != 0 {
-            let src = left.trailing_zeros() as usize;
-            left &= left - 1;
-            if let Some((kind, a0, a1)) = self.take(me, src, skip_stalls) {
-                run(kind, a0, a1);
-                self.ack(src, me);
+    /// Service one snapshot of each inbox word, lowest caller first. A
+    /// caller cannot overwrite its arguments until every target acknowledges.
+    /// If a stall must use the full entry, restore it and return true.
+    /// Posts after a word's snapshot remain queued and have their own IPI.
+    pub(crate) fn round(&self, me: usize, skip_stalls: bool, mut run: impl FnMut(u64, u64, u64)) -> bool {
+        let inbox = &self.inbox[me];
+        let snapshots = [inbox.snapshot(0), inbox.snapshot(1)];
+        let mut deferred = false;
+        for (word, mut left) in snapshots.into_iter().enumerate() {
+            let mut stalls = 0;
+            while left != 0 {
+                let bit = left.trailing_zeros() as usize;
+                left &= left - 1;
+                let call = &self.calls[word * 64 + bit];
+                let kind = call.kind.load(Ordering::Relaxed);
+                if skip_stalls && kind == CALL_STALL {
+                    stalls |= 1 << bit;
+                    continue;
+                }
+                run(kind, call.arg0.load(Ordering::Relaxed), call.arg1.load(Ordering::Relaxed));
+                call.pending.set(me, false, Ordering::AcqRel);
+            }
+            if stalls != 0 {
+                inbox.restore(word, stalls);
+                deferred = true;
             }
         }
-    }
-
-    /// `me` has serviced `src`'s call.
-    pub(crate) fn ack(&self, src: usize, me: usize) {
-        self.calls[src].pending.set(me, false, Ordering::AcqRel);
-    }
-
-    /// A stall is addressed to `me` and not yet serviced.
-    pub(crate) fn stall_pending(&self, me: usize) -> bool {
-        let mut m = self.inbox[me].0.load(Ordering::Acquire);
-        while m != 0 {
-            let src = m.trailing_zeros() as usize;
-            m &= m - 1;
-            if self.calls[src].kind.load(Ordering::Relaxed) == CALL_STALL {
-                return true;
-            }
-        }
-        false
+        deferred
     }
 }
 
@@ -290,10 +276,9 @@ pub fn service(stall: impl FnOnce()) -> bool {
 pub fn service_unless_stall() -> bool {
     let me = percpu::cpu_index();
     let mut none = Some(|| debug_assert!(false, "stall in service_unless_stall"));
-    MAILBOXES.round(me, true, |kind, a0, a1| {
+    !MAILBOXES.round(me, true, |kind, a0, a1| {
         run_call(kind, a0, a1, &mut none);
-    });
-    !MAILBOXES.stall_pending(me)
+    })
 }
 
 /// Send reschedule IPIs to the cores in `mask` other than this one.
@@ -418,18 +403,54 @@ mod tests {
         let mb: Mailboxes<128> = Mailboxes::new();
         mb.post(127, CALL_STALL, 0, 0, fl4_core::machine::core_bit(64), |_| {});
         mb.post(3, CALL_FLUSH_TLB, 7, 0, fl4_core::machine::core_bit(64) | 1, |_| {});
-        assert!(mb.stall_pending(64) && !mb.stall_pending(0));
         let mut ran = Vec::new();
-        mb.round(64, true, |k, a0, a1| ran.push((k, a0, a1)));
+        assert!(mb.round(64, true, |k, a0, a1| ran.push((k, a0, a1))));
         assert_eq!(ran, [(CALL_FLUSH_TLB, 7, 0)]);
-        assert!(mb.stall_pending(64));
+        assert_eq!(mb.inbox(64), core_bit(127));
+        assert!(!mb.done(127));
+        assert_eq!(mb.inbox[64].round_rmws.each_ref().map(|n| n.load(Ordering::Relaxed)), [1, 2]);
         assert!(!mb.done(3), "core 0 has not serviced it");
         mb.round(0, true, |_, _, _| {});
         assert!(mb.done(3));
         ran.clear();
         mb.round(64, false, |k, a0, a1| ran.push((k, a0, a1)));
         assert_eq!(ran, [(CALL_STALL, 0, 0)]);
-        assert!(!mb.stall_pending(64) && mb.done(127));
+        assert!(mb.inbox(64) == 0 && mb.done(127));
+    }
+
+    /// A stall posted after both snapshots triggers a fresh IPI. Its
+    /// shallow entry defers the stall and the full entry handles it once.
+    #[test]
+    fn stall_posted_after_snapshot_reaches_the_full_entry() {
+        let mb: Mailboxes<128> = Mailboxes::new();
+        let target = 64usize;
+        let caller = 127usize;
+        let ready = std::sync::Barrier::new(2);
+        let posted = std::sync::Barrier::new(2);
+        let ipis = AtomicUsize::new(0);
+        mb.post(0, CALL_INVLPG, 1, 0, core_bit(target as u64), |_| {});
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                ready.wait();
+                mb.post(caller, CALL_STALL, 2, 3, core_bit(target as u64), |cpu| {
+                    assert_eq!(cpu, target);
+                    ipis.fetch_add(1, Ordering::Relaxed);
+                });
+                posted.wait();
+            });
+            assert!(!mb.round(target, true, |kind, _, _| {
+                assert_eq!(kind, CALL_INVLPG);
+                ready.wait();
+                posted.wait();
+            }));
+        });
+        assert_eq!(ipis.load(Ordering::Relaxed), 1);
+        assert!(mb.round(target, true, |_, _, _| panic!("stall needs the full entry")));
+        assert!(!mb.done(caller));
+        let mut ran = Vec::new();
+        mb.round(target, false, |kind, a0, a1| ran.push((kind, a0, a1)));
+        assert_eq!(ran, [(CALL_STALL, 2, 3)]);
+        assert!(mb.done(caller) && mb.inbox(target) == 0);
     }
 
     /// A round takes only what the inbox held when it began: a call posted
@@ -448,6 +469,7 @@ mod tests {
             }
         });
         assert_eq!(seen, [(CALL_INVLPG, 1)]);
+        assert_eq!(mb.inbox[5].round_rmws.each_ref().map(|n| n.load(Ordering::Relaxed)), [1, 1]);
         assert!(mb.done(127) && !mb.done(0));
         assert_eq!(mb.inbox(5), 1);
         mb.round(5, false, |_, _, _| {});

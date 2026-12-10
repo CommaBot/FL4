@@ -1,12 +1,12 @@
 //! The order `smp::start_aps` brings the application processors up in.
 //! Free of hardware access, so the backend's host tests run it.
 
-/// The most listings `select` weighs (`acpi::MAX_CPUS`).
-pub const MAX_LISTINGS: usize = 1024;
+use crate::acpi::MAX_CPUS;
+use fl4_core::layout::MAX_NODES;
 
 /// The cores to start, as `(cpu index, APIC ID)` with indices from 1: at
 /// most `max - 1` (`max` counts the boot core, `bsp`) and `out.len()`.
-/// `eligible(i, id)` is asked once for each of the first `MAX_LISTINGS`
+/// `eligible(i, id)` is asked once for each of the first `acpi::MAX_CPUS`
 /// listings, in MADT order.
 ///
 /// When every eligible listing fits, they are taken in MADT order. When
@@ -26,8 +26,8 @@ pub fn select(
     mut eligible: impl FnMut(usize, u32) -> bool,
     out: &mut [(usize, u32)],
 ) -> usize {
-    let ids = &apic_ids[..apic_ids.len().min(MAX_LISTINGS)];
-    let mut ok = [0u64; MAX_LISTINGS / 64];
+    let ids = &apic_ids[..apic_ids.len().min(MAX_CPUS)];
+    let mut ok = [0u64; MAX_CPUS / 64];
     let mut count = 0;
     for (i, &id) in ids.iter().enumerate() {
         if eligible(i, id) {
@@ -35,10 +35,10 @@ pub fn select(
             count += 1;
         }
     }
-    let is_ok = |ok: &[u64; MAX_LISTINGS / 64], i: usize| ok[i / 64] & (1 << (i % 64)) != 0;
-    let room = max.saturating_sub(1).min(out.len());
+    let is_ok = |ok: &[u64; MAX_CPUS / 64], i: usize| ok[i / 64] & (1 << (i % 64)) != 0;
+    let room = max.min(MAX_NODES as usize).saturating_sub(1).min(out.len());
     let mut n = 0;
-    let mut take = |ok: &mut [u64; MAX_LISTINGS / 64], i: usize, n: &mut usize| {
+    let mut take = |ok: &mut [u64; MAX_CPUS / 64], i: usize, n: &mut usize| {
         out[*n] = (*n + 1, ids[i]);
         *n += 1;
         ok[i / 64] &= !(1 << (i % 64));
@@ -46,7 +46,7 @@ pub fn select(
     if let (true, Some(shift)) = (count > room, smt_shift) {
         let core = |id: u32| id.checked_shr(shift).unwrap_or(0);
         // A core is taken once a thread of it is: the boot core's first.
-        let mut cores = [0u32; MAX_LISTINGS + 1];
+        let mut cores = [0u32; MAX_NODES as usize];
         cores[0] = core(bsp);
         let mut n_cores = 1;
         for i in 0..ids.len() {

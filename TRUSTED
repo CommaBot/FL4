@@ -18,6 +18,7 @@ link: crates/fl4-kernel/linker.ld
 link: crates/fl4-kernel-aarch64/linker.ld
 
 # Hardware backends.
+hardware: crates/atomic_cores.rs
 hardware: crates/fl4-arch-x86_64/src
 hardware: crates/fl4-arch-aarch64/src
 

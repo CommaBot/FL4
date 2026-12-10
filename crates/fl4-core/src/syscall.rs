@@ -482,56 +482,6 @@ pub fn handle_nbwait_local<S: Store, A: Arch>(s: &mut S, a: &mut A, number: i64,
     true
 }
 
-/// A Signal (`SysSend` or `SysNBSend` on a notification cap with the send
-/// right, as `seL4_Signal` makes it) of the current thread on the
-/// notification `n` its capability register names, beside the serial gate
-/// (`fl4-sync` `local_signal` found it, and holds the locks of the slots
-/// that lookup read and of `n`): the general path's own
-/// `handle_invocation` and `finish`, once reads show that it writes only
-/// the caller, `n`, a waiter it wakes on this core and this core's state
-/// (`notification::signal_local_plan`). That takes, as for an I/O port
-/// access, no reschedule pending or due on this core, budget left and no
-/// extra caps. l4h signals a vCPU's or a device server's notification for
-/// every I/O completion and interrupt it forwards; under the gate each
-/// such signal closed it for every core. Returns false, having written
-/// only `FAULT_IP` and the timestamp, which the general path repeats,
-/// otherwise.
-pub fn handle_signal_local<S: Store, A: Arch>(s: &mut S, a: &mut A, number: i64, n: u64) -> bool {
-    let t = sched::cur_thread(s);
-    if crate::layout::NUM_DOMAINS != 1
-        || (number != sc::SysSend && number != sc::SysNBSend)
-        || t.flags(s) & tcb_flag::TRAP_SYSCALLS != 0
-    {
-        return false;
-    }
-    // As `syscall` and `budget_ok` begin; the rest only reads.
-    let next = t.reg(s, reg::NEXT_IP);
-    t.set_reg(s, reg::FAULT_IP, next.wrapping_sub(syscall_insn_len!()));
-    sched::update_timestamp(s, a);
-    let csc = sched::cur_sc(s);
-    let cptr = t.reg(s, reg::CAP);
-    let may_send = match cspace::lookup_cap(s, t, cptr) {
-        Ok(Cap::Notification { ptr, send, .. }) => ptr == n && send,
-        _ => false,
-    };
-    if !may_send
-        || msg::msg_info(s, t).extra_caps != 0
-        || sched::action(s) != sched::ACTION_RESUME_CURRENT
-        || t.yield_to(s) != 0
-        || !sporadic::sufficient(s, a, csc, sched::consumed(s))
-        || !crate::fastpath::schedulable_here(s, t)
-        || crate::notification::signal_local_plan(s, a, n).is_none()
-    {
-        return false;
-    }
-    // `budget_ok` after its update_timestamp: sufficient, the domain not
-    // expired, so it writes nothing. `dispatch_syscall`'s Send or NBSend.
-    let r = handle_invocation(s, a, false, number == sc::SysSend, false, false, cptr);
-    after_invocation(s, a, r);
-    finish(s, a);
-    true
-}
-
 /// A frame-cap invocation (`localinv`) run beside the serial gate with its
 /// plan's words locked: the general path's own decode, as
 /// `handle_invocation` runs it, on the plan's invoked slot and extra caps,

@@ -199,13 +199,6 @@ fn add_cpu(info: &mut Info, id: u32) {
     info.n_cpus += 1;
 }
 
-/// Whether `ids[i]` is that APIC ID's first listing (false past the end):
-/// `smp::start_aps` starts each core once, as another INIT/SIPI (or SNP
-/// AP creation) would take the running core off the slot it started on.
-pub fn first_listing(ids: &[u32], i: usize) -> bool {
-    i < ids.len() && !ids[..i].contains(&ids[i])
-}
-
 fn parse_madt(r: &Reader, t: u64, info: &mut Info) {
     let len = rd32(t + 4) as u64;
     if !(MADT_HEADER..=MAX_SDT_LEN).contains(&len) || !r.ok(t, len) || !checksum(t, len) {

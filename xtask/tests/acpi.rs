@@ -274,15 +274,6 @@ fn duplicates_do_not_use_up_the_cpu_slots() {
     assert_eq!(&info.cpus[..info.n_cpus], &[7, 8]);
 }
 
-/// `start_aps` starts each APIC ID at most once whatever list it is given.
-#[test]
-fn each_apic_id_is_started_once() {
-    let ids = [0, 3, 3, 5, 0, 5, 6];
-    let started: Vec<u32> = (0..ids.len()).filter(|&i| acpi::first_listing(&ids, i)).map(|i| ids[i]).collect();
-    assert_eq!(started, [0, 3, 5, 6]);
-    assert!(!acpi::first_listing(&ids, ids.len()));
-}
-
 fn mp_wakeup(mailbox: u64, len: u8) -> Vec<u8> {
     mp_wakeup_version(mailbox, len, 0)
 }

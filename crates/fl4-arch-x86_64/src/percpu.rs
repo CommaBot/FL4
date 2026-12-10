@@ -3,7 +3,7 @@ use core::cell::{Cell, UnsafeCell};
 use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 /// Cores the backend has room for.
-pub const MAX_CPUS: usize = 128;
+pub const MAX_CPUS: usize = fl4_core::layout::MAX_NODES as usize;
 pub const KSTACK_SIZE: usize = 64 * 1024;
 pub const NO_IRQ: u64 = u64::MAX;
 
@@ -90,31 +90,38 @@ struct Locals([PerCpu; MAX_CPUS]);
 unsafe impl Sync for Locals {}
 static PERCPU: Locals = Locals([const { PerCpu::new() }; MAX_CPUS]);
 
-/// Fields accessed from another CPU. The AP publishes its APIC ID before
-/// joining the online mask; the FPU and TLB protocols synchronize separately.
+/// FPU and TLB state accessed from another CPU, each separately synchronized.
 /// Each core's on its own cache-line pair, as `PerCpu`: every address-space
 /// switch stores `asid`.
 #[repr(align(128))]
 struct Shared {
-    pub apic_id: AtomicU32,
     pub fpu_owner: AtomicU64,
     pub asid: AtomicU64,
 }
 
 static SHARED: [Shared; MAX_CPUS] = [const {
-    Shared { apic_id: AtomicU32::new(0), fpu_owner: AtomicU64::new(0), asid: AtomicU64::new(0) }
+    Shared { fpu_owner: AtomicU64::new(0), asid: AtomicU64::new(0) }
 }; MAX_CPUS];
 
 fn shared(cpu: usize) -> &'static Shared {
     &SHARED[cpu]
 }
 
+/// The AP writes its ID before publishing its online bit. The table is
+/// read-only after startup and lives apart from the frequently written SHARED.
+#[repr(C, align(64))]
+struct ApicIds([AtomicU32; fl4_core::machine::CoreMask::BITS as usize]);
+
+static APIC_IDS: ApicIds =
+    ApicIds([const { AtomicU32::new(0) }; fl4_core::machine::CoreMask::BITS as usize]);
+const _: () = assert!(core::mem::size_of::<ApicIds>() == 512 && core::mem::align_of::<ApicIds>() == 64);
+
 pub fn apic_id(cpu: usize) -> u32 {
-    shared(cpu).apic_id.load(Ordering::Relaxed)
+    APIC_IDS.0[cpu].load(Ordering::Relaxed)
 }
 
 pub fn set_apic_id(id: u32) {
-    shared(cpu_index()).apic_id.store(id, Ordering::Relaxed);
+    APIC_IDS.0[cpu_index()].store(id, Ordering::Relaxed);
 }
 
 pub(crate) fn fpu_owner(cpu: usize) -> u64 {

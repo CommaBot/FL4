@@ -7,6 +7,15 @@
 #![cfg(target_arch = "x86_64")]
 
 #[allow(dead_code)]
+#[path = "../../fl4-kernel/src/acpi.rs"]
+mod acpi;
+
+#[macro_export]
+macro_rules! kprintln {
+    ($($args:tt)*) => { eprintln!($($args)*) };
+}
+
+#[allow(dead_code)]
 #[path = "../../fl4-kernel/src/ap_order.rs"]
 mod ap_order;
 
@@ -178,17 +187,17 @@ fn ap_selection_with_no_smt_runs_first_threads_only() {
     assert!(pick(&small, 128, 0, None, true).is_empty());
 }
 
-/// The first `MAX_LISTINGS` listings are weighed; more are ignored.
+/// The first `acpi::MAX_CPUS` listings are weighed; more are ignored.
 #[test]
 fn ap_selection_weighs_at_most_max_listings() {
-    let ids: Vec<u32> = (0..(ap_order::MAX_LISTINGS as u32 + 64)).collect();
+    let ids: Vec<u32> = (0..(acpi::MAX_CPUS as u32 + 64)).collect();
     let mut asked = 0;
     let mut out = [(0, 0); 128];
     ap_order::select(&ids, 128, 0, Some(1), |_, id| {
         asked += 1;
         id != 0
     }, &mut out);
-    assert_eq!(asked, ap_order::MAX_LISTINGS);
+    assert_eq!(asked, acpi::MAX_CPUS);
 }
 
 /// The kernel uses the ordered bring-up, and `start_ap` itself changes no

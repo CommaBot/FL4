@@ -5,7 +5,7 @@ use fl4_arch_x86_64::cvm::halt_if_poisoned;
 use fl4_arch_x86_64::arch::TIMER_VECTOR;
 use fl4_arch_x86_64::{apic, cpu, fpu, percpu, pit, sev::snp, smp, timer};
 use fl4_core::boot::Region;
-use fl4_core::layout::{pptr, MAX_NODES};
+use fl4_core::layout::pptr;
 use fl4_core::sched;
 
 core::arch::global_asm!(include_str!("ap.S"), options(att_syntax));
@@ -75,14 +75,14 @@ fn wait_us(us: u64) {
 // Every per-core array the cores index by `percpu::cpu_index` without a
 // bounds check (the serial gate's active flags and policy slots)
 // and every core bit mask (`CoreMask`, u128) covers each core `start_aps`
-// may start; the MADT's listings fit what `ap_order::select` weighs.
+// may start.
 const _: () = assert!(
     percpu::MAX_CPUS <= fl4_sync::MAX_CPUS && percpu::MAX_CPUS <= 128
-        && crate::acpi::MAX_CPUS <= crate::ap_order::MAX_LISTINGS
 );
 
 /// Start every other core listed in the MADT, up to the kernel's node
-/// limit. Returns the number of cores running, the boot core included.
+/// limit. The MADT parser already deduplicated the APIC IDs.
+/// Returns the number of cores running, the boot core included.
 pub fn start_aps(apic_ids: &[u32], f: Features) -> usize {
     unsafe { FEATURES = f };
     let snp_guest = snp::active();
@@ -95,7 +95,7 @@ pub fn start_aps(apic_ids: &[u32], f: Features) -> usize {
     if tdx_guest && f.tdx_wakeup.is_none() {
         return 1;
     }
-    let max = (MAX_NODES as usize).min(percpu::MAX_CPUS);
+    let max = percpu::MAX_CPUS;
     let bsp = percpu::apic_id(percpu::cpu_index());
     let smt_shift = fl4_arch_x86_64::spec::smt_shift();
     let tramp = unsafe { &fl4_ap_trampoline as *const u8 };
@@ -107,8 +107,8 @@ pub fn start_aps(apic_ids: &[u32], f: Features) -> usize {
         None => paging::ap_boot_root(AP_BASE),
     };
     let mut aps = [(0usize, 0u32); percpu::MAX_CPUS];
-    let n = crate::ap_order::select(apic_ids, max, bsp, smt_shift, |i, id| {
-        if !crate::acpi::first_listing(apic_ids, i) || !fl4_arch_x86_64::spec::allow_ap(
+    let n = crate::ap_order::select(apic_ids, max, bsp, smt_shift, |_, id| {
+        if !fl4_arch_x86_64::spec::allow_ap(
             id, bsp, smt_shift, fl4_arch_x86_64::spec::no_smt()) {
             return false;
         }

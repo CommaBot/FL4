@@ -220,6 +220,10 @@ fn nested_root_records_each_core_once_without_rewriting_the_page_table() {
         }
         assert_eq!(s.writes, before + 1, "a cached root must remain read-only");
     }
+    for idx in 508..512 {
+        assert_eq!(s.read(root + idx * 8), (1 << 63) | (1 << 32), "root entry {idx}");
+    }
+    assert_eq!(s.words.len(), 4, "only the four history words were written");
     let before = s.writes;
     ept::invalidate(&mut s, &mut a, root);
     assert_eq!(

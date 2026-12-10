@@ -384,7 +384,7 @@ pub fn plan_timer_irq<S: Store>(s: &S, irq: u64) -> Option<TimerIrqPlan> {
 
 /// The head of this core's highest nonempty ready queue, which
 /// `choose_thread` takes, may run here (or there is none).
-pub(crate) fn top_ok<S: Store>(s: &S, cpu: u64) -> bool {
+fn top_ok<S: Store>(s: &S, cpu: u64) -> bool {
     if node_get(s, cpu, node::L1_BITMAP) == 0 {
         return true;
     }

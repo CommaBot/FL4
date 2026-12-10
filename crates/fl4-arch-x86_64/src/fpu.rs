@@ -592,7 +592,18 @@ pub fn release_local(t: u64) {
 
 /// The core whose registers hold `t`'s FPU state, if any.
 fn owner_core(t: u64) -> Option<usize> {
-    (0..percpu::MAX_CPUS).find(|&c| percpu::fpu_owner(c) == t)
+    find_online_owner(crate::smp::online_mask(), |c| percpu::fpu_owner(c) == t)
+}
+
+fn find_online_owner(mut online: fl4_core::machine::CoreMask, mut owns: impl FnMut(usize) -> bool) -> Option<usize> {
+    while online != 0 {
+        let core = online.trailing_zeros() as usize;
+        if owns(core) {
+            return Some(core);
+        }
+        online &= online - 1;
+    }
+    None
 }
 
 /// The remote call `flush` makes for state live on core `owner`, if any,
@@ -681,6 +692,19 @@ pub fn sanitise(t: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn owner_search_probes_only_online_cores() {
+        let online = core_bit(0) | core_bit(63) | core_bit(64) | core_bit(127);
+        let mut probes = 0;
+        assert_eq!(find_online_owner(online, |cpu| {
+            assert_ne!(online & core_bit(cpu as u64), 0);
+            probes += 1;
+            false
+        }), None);
+        assert_eq!(probes, online.count_ones());
+        assert_eq!(find_online_owner(online, |cpu| cpu == 127), Some(127));
+    }
 
     /// Standard-format image size for XCR0 `x` (CPUID 0DH.0 EBX), on a CPU
     /// with every component below and an unknown one at a high offset.

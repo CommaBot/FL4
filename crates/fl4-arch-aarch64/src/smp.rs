@@ -4,6 +4,11 @@
 //! handler or while spinning on the gate, and the caller waits for every
 //! acknowledgement. TLB maintenance is broadcast (l4h 0015); only cores
 //! running an invalidated ASID are called, to check it on their way out.
+#[allow(dead_code)]
+#[path = "../../atomic_cores.rs"]
+mod atomic_cores;
+use atomic_cores::Cores;
+
 use crate::{gic, percpu};
 use core::sync::atomic::{AtomicU64, Ordering};
 use fl4_core::layout::irq;
@@ -23,35 +28,6 @@ pub const CALL_VCPU_FLUSH: u64 = 10;
 pub const CALL_VMID_RETIRE: u64 = 11;
 /// Leave the `ArmHighVSpace` whose TTBR1 value is arg0 (`mmu::high_retired`).
 pub const CALL_HIGH_VSPACE: u64 = 12;
-
-/// A core set (`CoreMask`) as two words: cores 0-63, then 64-127.
-struct Cores([AtomicU64; 2]);
-
-impl Cores {
-    const fn new(lo: u64) -> Cores {
-        Cores([AtomicU64::new(lo), AtomicU64::new(0)])
-    }
-    fn load(&self, o: Ordering) -> CoreMask {
-        (self.0[1].load(o) as u128) << 64 | self.0[0].load(o) as u128
-    }
-    fn store(&self, m: CoreMask, o: Ordering) {
-        self.0[1].store((m >> 64) as u64, o);
-        self.0[0].store(m as u64, o);
-    }
-    /// Add (`set`) or remove core `c`.
-    fn set(&self, c: usize, set: bool, o: Ordering) {
-        let w = &self.0[(c >> 6) & 1];
-        let bit = 1u64 << (c & 63);
-        if set {
-            w.fetch_or(bit, o);
-        } else {
-            w.fetch_and(!bit, o);
-        }
-    }
-    fn has(&self, c: usize, o: Ordering) -> bool {
-        self.0[(c >> 6) & 1].load(o) & 1 << (c & 63) != 0
-    }
-}
 
 const _: () = assert!(percpu::MAX_CPUS <= 128);
 
