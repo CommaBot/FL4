@@ -36,6 +36,13 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
   {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
 
+/-- **A user-frame set `Ub` of a chain lies below the chain's frame-word bound `Uq`**: `Ub`'s words are aligned words of non-device frame
+caps (`UbFr`), and every such word is in `Uq` (`FrUb`). -/
+theorem UbFr.subUq {OS Ub Uq : Set U64} {s : S} (h : UbFr st OS Ub s) (f : FrUb st Uq OS s)
+    (hal : ∀ b ∈ Ub, Aligned b) : Ub ⊆ Uq := fun b hb => by
+  obtain ⟨y, hy, ptr, size, rights, x1, x2, x3, x4, bits, hc, hbits, h1, h2⟩ := h b hb
+  exact f y hy ptr size rights x1 x2 x3 x4 hc bits hbits b (hal b hb) h1 h2
+
 /-- **`S1aRtEnd` over a smaller `Ub`**: the two `Ub`-dependent fields (`col`, `kc`) only say `∀ b ∈ Ub, …`. -/
 theorem S1aRtEnd.mono {s : S} {H' : Heap} {OS1 Ac' Ac0 Ub2 : Set U64} {s1 q : S} {lo hi : Nat} {aligned nt us dest off win : U64}
     {slot p sb fi : U64} (hsub : Ub2 ⊆ Ub)
@@ -51,8 +58,8 @@ theorem S1aRtEnd.mono {s : S} {H' : Heap} {OS1 Ac' Ac0 Ub2 : Set U64} {s1 q : S}
 variable (st ar) in
 /-- **The per-run premise of the Untyped Retype entry** [V?]: at the prefix's result `s2` (with the arch state `a2` pinned by `Ca`) and a
 cptr satisfying `Arm`, the lookups succeed on a RAM `Untyped` cap, the decode returns `Ok` to the pinned `q`, with the creation record
-`S1aRtEnd … H' OS1 … q …` over the entry's `Ub`. -/
-def UtRetHook (H : Heap) (Cs OS Vc Ub : Set U64) (ia ie : Nat) (U : Set U64)
+`S1aRtEnd … H' OS1 … q …` over the chain's frame-word bound `Uq` (every user-frame set `Ub` of a chain is below it, `UbFr.subUq`). -/
+def UtRetHook (H : Heap) (Cs OS Vc Uq : Set U64) (ia ie : Nat) (U : Set U64)
     (extra : Aeneas.Std.Array obj.Slot 3#usize) (slot : U64) (blk : Bool) (Arm : S → U64 → Prop) (Ca : A → Prop)
     (H' : Heap) (OS1 : Set U64) (q : S) (aligned nt us win : U64) : Prop :=
   ∀ {s2 : S} {a2 : A} {cptr : U64}, Arm s2 cptr → Ca a2 →
@@ -71,7 +78,7 @@ def UtRetHook (H : Heap) (Cs OS Vc Ub : Set U64) (ia ie : Nat) (U : Set U64)
       (cdt.ensure_no_children st s2 r1.slot = ok (.Ok ()) → fi = 0#u64) ∧
       syscall.decode_invocation st ar s2 a2 info.label length r1.slot (.Untyped p sb fi false) blk false false false buf
         extra = ok (core.result.Result.Ok (), q, a') ∧
-      S1aRtEnd st H Cs OS Vc Ub U Ac0 s2 ia ie r1.slot p sb fi false extra H' OS1 Ac' s1 q lo hi aligned nt us dest off win ∧
+      S1aRtEnd st H Cs OS Vc Uq U Ac0 s2 ia ie r1.slot p sb fi false extra H' OS1 Ac' s1 q lo hi aligned nt us dest off win ∧
       nt.val = 2
 
 set_option maxHeartbeats 1500000 in
@@ -85,7 +92,8 @@ theorem syscall.syscall.utRetype.entD (hA : P0.ArchTotal ar) (KT : KTab ar Kt KL
     (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM) (hRV : RunVcpuInv st H.tcbs s)
     {Arm : S → U64 → Prop} {Ca : A → Prop} {H' : Heap} {OS1 : Set U64} {q : S} {aligned nt us win : U64}
     (hpre : S1aPre st ar s a (fun s2 a2 => S1aCapArm st Arm s2 a2 ∧ Ca a2))
-    (hRet : UtRetHook st ar H Cs OS Vc Ub ia ie U extra slot blk Arm Ca H' OS1 q aligned nt us win) :
+    (hal : ∀ b ∈ Ub, Aligned b)
+    (hRet : UtRetHook st ar H Cs OS Vc Uq ia ie U extra slot blk Arm Ca H' OS1 q aligned nt us win) :
     syscall.syscall st ar s a number false ⦃ _ s' _ =>
       (S1aStepEnt st H' Cs (s1aRtSlots OS1 false nt us aligned win) (rtUserSet U aligned nt us win) ia ie s' ∧
         SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H'.tcbs s') ∧
@@ -117,7 +125,7 @@ theorem syscall.syscall.utRetype.entD (hA : P0.ArchTotal ar) (KT : KTab ar Kt KL
       rw [hdec', WP.spec_ok] at h
       exact h
     rw [← hslot]
-    refine WP.spec_mono (syscall.handle_invocation.untyped.runX hA KT (E.mono hsub) D2 two hrv2 hlk hcap hinfo hbuf hex hlen hdec
+    refine WP.spec_mono (syscall.handle_invocation.untyped.runX hA KT (E.mono (UbFr.subUq D2.ch.kc.uf D2.ch.fu fun b hb => hal b (hsub hb))) D2 two hrv2 hlk hcap hinfo hbuf hex hlen hdec
       masks hfresh hsq hU2) ?_
     rintro ⟨r, s3, a3⟩ h
     simp only [WP.uncurry'_pair] at h ⊢
