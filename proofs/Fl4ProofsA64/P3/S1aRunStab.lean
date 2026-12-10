@@ -154,6 +154,45 @@ theorem rcFoot_cases {T : Set U64} {c sc cn ib : U64} {s : S} {b : U64} (R : Run
   · exact Or.inr (hn _ (by simp [layout.node.TIMER_MIN]))
   · exact Or.inr (hn _ (by simp [layout.node.RELEASE_HEAD]))
 
+/-- **A word of the footprint is a word of `c`'s TCB, or one of the seven node words.** -/
+theorem rcFoot_nodeCases {T : Set U64} {c sc cn ib : U64} {s : S} {b : U64} (R : RunCtx st T c sc cn ib s) (h : RcFoot st c s b) :
+    (∃ K : Nat, b.val = c.val + K ∧ K < 4096) ∨ (∃ o : U64, (o.val = 0 ∨ o.val = 8 ∨ o.val = 16 ∨ o.val = 24 ∨ o.val = 56 ∨ o.val = 64 ∨ o.val = 112) ∧ b = L.nodeAt s (L.cpu s) o) := by
+  have c5 := R.taddr.fits
+  have s0 : (slotIdx c 0#u64).val = c.val := by
+    have := slotIdx_val (t := c) (i := 0#u64) c5 (by simp)
+    simpa using this
+  have s2 : (slotIdx c 2#u64).val = c.val + 64 := by
+    have := slotIdx_val (t := c) (i := 2#u64) c5 (by simp)
+    simpa using this
+  have w : ∀ x : U64, x.val + 8 < 2 ^ 64 → (wa x 8#u64).val = x.val + 8 := by
+    intro x hx
+    rw [core.num.U64.wrapping_add_val_eq]
+    simp [U64.size_def, U64.numBits]
+    omega
+  have tk : ∀ K : U64, K.val < 4096 → (wa c K).val = c.val + K.val := fun K hK => tw_val c5 hK
+  have hn : ∀ o : U64, o.val < 4288 → ∀ t ∈ T, (L.nodeAt s (L.cpu s) o).val < t.val ∨ t.val + 4096 ≤ (L.nodeAt s (L.cpu s) o).val :=
+    fun o ho t ht => nodeAt_out R.placed ho ht
+  unfold RcFoot at h
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · exact Or.inl ⟨0, by omega, by norm_num⟩
+  · exact Or.inl ⟨8, by rw [w _ (by omega)]; omega, by norm_num⟩
+  · exact Or.inl ⟨64, by omega, by norm_num⟩
+  · exact Or.inl ⟨72, by rw [w _ (by omega)]; omega, by norm_num⟩
+  · exact Or.inl ⟨3328, by rw [stA_eq, tk _ (by simp)]; simp, by norm_num⟩
+  · exact Or.inl ⟨3456, by rw [tk _ (by simp)]; simp, by norm_num⟩
+  · exact Or.inl ⟨3464, by unfold scA; rw [tk _ (by simp)]; simp, by norm_num⟩
+  · exact Or.inl ⟨3472, by unfold yieldA; rw [tk _ (by simp)]; simp, by norm_num⟩
+  · exact Or.inl ⟨3512, by rw [tk _ (by simp)]; simp, by norm_num⟩
+  · exact Or.inl ⟨3592, by unfold inqA; rw [tk _ (by simp)]; simp, by norm_num⟩
+  · exact Or.inr ⟨layout.node.CUR_THREAD, by simp [layout.node.CUR_THREAD], rfl⟩
+  · exact Or.inr ⟨layout.node.IDLE_THREAD, by simp [layout.node.IDLE_THREAD], rfl⟩
+  · exact Or.inr ⟨layout.node.SCHED_ACTION, by simp [layout.node.SCHED_ACTION], rfl⟩
+  · exact Or.inr ⟨layout.node.CUR_SC, by simp [layout.node.CUR_SC], rfl⟩
+  · exact Or.inr ⟨layout.node.REPROGRAM, by simp [layout.node.REPROGRAM], rfl⟩
+  · exact Or.inr ⟨layout.node.TIMER_MIN, by simp [layout.node.TIMER_MIN], rfl⟩
+  · exact Or.inr ⟨layout.node.RELEASE_HEAD, by simp [layout.node.RELEASE_HEAD], rfl⟩
+
+
 /-- **A saved register word (`r < 37`) of a TCB of `T` is no footprint word.** -/
 theorem RcFoot.not_reg {T : Set U64} {c sc cn ib : U64} {s : S} (R : RunCtx st T c sc cn ib s)
     {t r : U64} (ht : t ∈ T) (hta : TcbAddr t) (hr : r.val < 37) : ¬ RcFoot st c s (Endp.regA t r) := by
@@ -186,6 +225,20 @@ theorem RunCtx.wrFip {T : Set U64} {c sc cn ib : U64} {s : S} (R : RunCtx st T c
     omega
   exact R.of_writes (writesIn_wr hal) (fun b hb => Or.inl (by
     rw [hb]; exact RcFoot.not_reg R R.inT R.taddr (by simp [layout.reg.FAULT_IP])))
+
+
+/-- **A node word that is none of the seven `RunCtx` reads is no footprint word.** -/
+theorem RcFoot.not_node {T : Set U64} {c sc cn ib : U64} {s : S} (R : RunCtx st T c sc cn ib s) {o : U64} (ho : o.val < 4288)
+    (h0 : o.val ≠ 0) (h8 : o.val ≠ 8) (h16 : o.val ≠ 16) (h24 : o.val ≠ 24) (h56 : o.val ≠ 56) (h64 : o.val ≠ 64)
+    (h112 : o.val ≠ 112) : ¬ RcFoot st c s (L.nodeAt s (L.cpu s) o) := by
+  intro h
+  rcases rcFoot_nodeCases R h with ⟨K, h1, h2⟩ | ⟨o', ho', e⟩
+  · have := nodeAt_out R.placed ho R.inT
+    omega
+  · have e' := congrArg UScalar.val e
+    have hlt : o'.val < 4288 := by omega
+    rw [nodeAt_val R.placed ho, nodeAt_val R.placed hlt] at e'
+    omega
 
 end
 
