@@ -4,7 +4,7 @@ P1 (aarch64, A64-P1 Wave-15 slot 5, T5b): **the error and success replies of a `
 
 * **`CJ`**: S1aCReplyErr's walk invariant (`XKoQ ∧ XV`, `∅` queue exclusion) with the sidecar `XSd` (`VKeep`, `IrqN` carried) of S1aEntryRpWVA; `CJ.reg` / `CJ.buf`
   (a register / an IPC-buffer word: `XJX.regT` / `.buf` with `XJX.regVK` / `msg.buf_set.vk`), `CJ.post` (to `RpPI`).
-* **`syscall.reply_error.rpwv`**, **`msg.reply_success_empty.rpwv`**: `reply_error.rpw` / `reply_success_empty.s1a`'s walks over `CJ`, posting `RpPI`;
+* **`syscall.reply_error.cj`** (W29: the walk to `CJ`), **`syscall.reply_error.rpwv`** (its `CJ.post`), **`msg.reply_success_empty.rpwv`**: `reply_error.rpw` / `reply_success_empty.s1a`'s walks over `CJ`, posting `RpPI`;
   **`msg.reply_success_empty.stA`**: the caller's state word is kept (`set_reg.blk`).
 * **`syscall.handle_invocation.call.chainD`**: `handle_invocation st ar s a true true true false cptr` (`SysCall`) maps a chain state with `DelIn` to one:
   S1aCSendVC's walk with `reply_error` on `Err (Sys _)` and `reply_success_empty` before the restart's `running.chainD`.
@@ -64,11 +64,12 @@ theorem CJ.post {s s' : S} (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (hf : CJ st
   exact ⟨RpW.post ⟨J.sys, J.sym, J.blk, XC.keep k tk, x, (XferSlots.refl s).keep fun z hz => k.capA hz⟩, sd.1, sd.2.2 I.irq⟩
 
 set_option maxHeartbeats 16000000 in
-/-- **`reply_error` to `RpPI`** (S1aCReplyErr's `reply_error.rpw` over `CJ`). -/
-theorem syscall.reply_error.rpwv {s : S} (t : U64) (e : error.SysError)
+/-- **`reply_error` keeps the walk invariant `CJ`** (S1aCReplyErr's `reply_error.rpw` over `CJ`; W29: split out of `rpwv` so
+that the leaves read the frame facts of `XKoQ` / `XSd`). -/
+theorem syscall.reply_error.cj {s : S} (t : U64) (e : error.SysError)
     (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (h : BK s)
     (hc0 : 0#u64 ∈ Cs) (hks : HeapKsOff H (L.ksb s)) (ht : t ∈ H.tcbs) :
-    syscall.reply_error st s t e ⦃ s' => RpPI st H Cs OS Vc ia ie Ac s s' ⦄ := by
+    syscall.reply_error st s t e ⦃ s' => CJ st H Cs OS Vc ia ie Ac s s' ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have hH := I.del.heap
   have hTp : TcbPlaced H.tcbs := h.1.choose_spec.choose_spec.tcbs
@@ -125,7 +126,14 @@ theorem syscall.reply_error.rpwv {s : S} (t : U64) (e : error.SysError)
   refine WP.spec_bind (P0.msginfo.MessageInfo.new.p0 _ _ _ _) fun mi _ => ?_
   unfold msg.set_msg_info
   refine WP.spec_bind (P0.msginfo.MessageInfo.to_word.p0 _) fun w _ => ?_
-  exact WP.spec_mono (hR s3 _ w h3 (by simp [layout.reg.MSG_INFO, layout.reg.X1])) fun s' hf => CJ.post I hf
+  exact hR s3 _ w h3 (by simp [layout.reg.MSG_INFO, layout.reg.X1])
+
+/-- **`reply_error` to `RpPI`** (`reply_error.cj`, then `CJ.post`). -/
+theorem syscall.reply_error.rpwv {s : S} (t : U64) (e : error.SysError)
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (B : SysL st H Cs OS ia ie s) (Y : SymL st H Cs s) (h : BK s)
+    (hc0 : 0#u64 ∈ Cs) (hks : HeapKsOff H (L.ksb s)) (ht : t ∈ H.tcbs) :
+    syscall.reply_error st s t e ⦃ s' => RpPI st H Cs OS Vc ia ie Ac s s' ⦄ :=
+  WP.spec_mono (syscall.reply_error.cj t e I B Y h hc0 hks ht) fun _ hf => CJ.post I hf
 
 set_option maxHeartbeats 4000000 in
 /-- **`reply_success_empty` to `RpPI`** (module docstring). -/
