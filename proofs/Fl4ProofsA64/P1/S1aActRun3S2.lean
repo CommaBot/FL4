@@ -10,6 +10,8 @@ is run (it is total: `sched.update_timestamp.place`), and the **actual result** 
 * (c) `¬ BudgetSuff ∧ idle = cur` at `s'`: `S1aRunK.intrExhIdleExit` (`handle_interrupt_entry.exhI.exitX`), whose per-run premise needs `IdleSk s1`, got from `IdleInv s'`
   by `sched.update_timestamp.idleSk` (the placement facts `TcbPlaced`, `NodePlaced`, `idle ∈ T` come from the exit chain's `BlkOK`).
 
+The first `Yield` has no error arm (its post-condition is `S2Run s'` with `= ok`); what the second entry actually *handles* depends on `irq` and is **not stated** (the interrupt is the constant `0`).
+
 `S1aRunK` is a `Prop`, so which constructor ends the run cannot be stated as an equality of proofs; the conclusion instead gives the second entry's `update_timestamp` result and
 the branch it falls in, then `S2Run s''`.
 
