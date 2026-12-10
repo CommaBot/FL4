@@ -27,6 +27,7 @@ local notation "wa" => core.num.U64.wrapping_add
 /-- **What the Retype exit state `y` gives the second entry** (module docstring). -/
 structure CfgY (y : BS) (wNow sl : U64) : Prop where
   R : RunCtx bst (HK).tcbs RT (bwv SCb) (bwv RRb) (bwv IPb) y
+  tcbs : TcbPlaced (HK).tcbs
   ky : bL.ksb y = KB
   cy : bL.cpu y = 0#u64
   win : ∀ b : U64, Aligned b → UTb ≤ b.val → b.val < UTb + 128 → bL.mem y b = 0#u64
@@ -48,7 +49,7 @@ theorem keep4 {bud : U64} {y : BS} (hT : TcbAddr RT) {b : U64} (hb : Aligned b) 
 
 theorem cfg_runCtx {bud wNow sl : U64} {y : BS} (Y : CfgY y wNow sl) :
     RunCtx bst (HK).tcbs RT (bwv SCb) (bwv RRb) (bwv IPb) (rcPre (cfgS4 bud y) RT) := by
-  have hTP : TcbPlaced (HK).tcbs := Y.R.placed.tcbs
+  have hTP : TcbPlaced (HK).tcbs := Y.tcbs
   have R1 := Y.R.usrBuf (bl := cfgBl) cfg_bl_al (fun p hp hF => by
     simp only [cfgBl, List.mem_cons, List.not_mem_nil, or_false] at hp
     rcases hp with rfl | rfl
@@ -84,8 +85,25 @@ theorem cfg_tgt {bud wNow sl : U64} {y : BS} (Y : CfgY y wNow sl) :
   have vU := vUT
   have out : ∀ a : U64, (a.val < UTb ∨ UTb + 128 ≤ a.val) → Outside a (bwv UTb) 7 := fun a h => by
     unfold Outside; rw [vU]; norm_num; omega
-  refine { sc0 := ?_, rmax := ?_, maxne := ?_, maxal := ?_, null := ?_, tcbne := ?_, tcbal := ?_, placed := ?_, room := ?_,
-    clock := ?_, stOut := ?_, maxOut := ?_, scOut := ?_, inqOut := ?_, nodeOut := ?_, yieldOut := ?_, footOut := ?_, cons := ?_ }
+  refine
+    { sc0 := ?_
+      rmax := ?_
+      maxne := ?_
+      maxal := ?_
+      null := ?_
+      tcbne := ?_
+      tcbal := ?_
+      placed := ?_
+      room := ?_
+      clock := ?_
+      stOut := ?_
+      maxOut := ?_
+      scOut := ?_
+      inqOut := ?_
+      nodeOut := ?_
+      yieldOut := ?_
+      footOut := ?_
+      cons := ?_ }
   · intro e; have := congrArg UScalar.val e; rw [vSC] at this; simp at this
   · unfold LawfulStore.rmax
     have al : Aligned (maxA (bwv SCb)) := by unfold Aligned; omega
@@ -103,7 +121,7 @@ theorem cfg_tgt {bud wNow sl : U64} {y : BS} (Y : CfgY y wNow sl) :
   · unfold Aligned; omega
   · refine ⟨by norm_num, ?_, ?_⟩ <;> rw [vU] <;> norm_num
   · simp [absMax]
-  · refine ⟨R4.placed.nodeA_aligned layout.node.CUR_TIME (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME]), ?_⟩
+  · refine ⟨nodeAt_aligned np (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME]), ?_⟩
     show Outside (bL.nodeAt (rcPre (cfgS4 bud y) RT) (bL.cpu (rcPre (cfgS4 bud y) RT)) layout.node.CUR_TIME) _ _
     exact out _ (Or.inl (by rw [nodeV _ (by simp [layout.node.CUR_TIME])]; simp [layout.node.CUR_TIME]; omega))
   · exact out _ (Or.inl (by omega))
