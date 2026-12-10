@@ -1,5 +1,6 @@
 import Fl4ProofsA64.P1.S1aSspVal
 import Fl4ProofsA64.P3.InsertA
+import Fl4ProofsA64.P1.S1aEntryW22S5TmoOk
 
 /-!
 P1 (aarch64, Wave 36 slot 5): **`TCBConfigure`, the success path as values** (store-generic), part 1: **`cdt.insert_with_cap` as a chain of writes** (`cdt.insert_with_cap.val`).
@@ -84,6 +85,27 @@ theorem cdt.insert_with_cap.val (s : S) {c : capability.Cap} {src dest nx w0 w1 
   simp only [hrev, nxr, hfull, obj.Slot.set_cap.val s dest w0 w1 hE, obj.Slot.set_prev.val, obj.Slot.set_next_flags.val0,
     obj.Slot.set_next.val, nl, bind_ok]
   by_cases h : nx = 0#u64 <;> simp [h]
+
+/-- **A cap is the same object as itself** (`CNode`, `Pml4`, `Thread`). -/
+theorem same_object_as.cnode (p r g d : U64) :
+    objects.same_object_as (.CNode p r g d) (.CNode p r g d) = ok true := by
+  simp [objects.same_object_as, objects.same_region_as]
+theorem same_object_as.pml4 (p : U64) (m : Bool) (a : U64) :
+    objects.same_object_as (.Pml4 p m a) (.Pml4 p m a) = ok true := by
+  simp [objects.same_object_as, objects.same_region_as]
+theorem same_object_as.thread (p : U64) :
+    objects.same_object_as (.Thread p) (.Thread p) = ok true := by
+  simp [objects.same_object_as, objects.same_region_as]
+
+/-- **`still_valid` holds**: the source is non-null and still holds the cap, and the invoked TCB cap is still in place. -/
+theorem tcb.still_valid.true (s : S) (target slot src c : U64) {cap : capability.Cap} (hs : src ≠ 0#u64)
+    (hcs : obj.Slot.cap st src s = ok cap) (hso : objects.same_object_as cap cap = ok true)
+    (hsl : obj.Slot.cap st slot s = ok (.Thread target)) :
+    tcb.still_valid st s target slot cap src = ok true := by
+  have nul : obj.Slot.is_null src = ok false := by
+    unfold obj.Slot.is_null; exact congrArg ok (decide_eq_false hs)
+  unfold tcb.still_valid
+  simp only [nul, hcs, hso, hsl, same_object_as.thread, bind_ok, Bool.false_eq_true, ↓reduceIte]
 
 end
 
