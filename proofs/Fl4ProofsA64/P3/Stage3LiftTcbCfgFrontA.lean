@@ -188,7 +188,7 @@ theorem JSyscallA.configFrontA [PlainStore st]
     (src := vs) (i := 1) hA hPl P hCs I R0' hthT (by simp [layout.tcb.SLOT_VTABLE]) (by decide) (by decide)
     (by decide) hidles (tcbSlotRootA t _ 1 (by simp [layout.tcb.SLOT_VTABLE]) (by decide)) hAκ hκ (ps := psv)
     hCv hκv hv0 hvOS hslot (nev 1 (by decide)) (neI 1 (by decide)) (c0 := vcap)
-    (fun h => by rw [h]; rfl) (fun _ => tcbInsKA_selfA hvk (rootDerivA_of_derive (hvdr s)) (fun h => absurd h (by decide)))
+    (fun h => by rw [h]; rfl) (fun _ => tcbInsKA_selfA hvk (rootDerivA_of_derive (hvdr s)) (fun h => absurd h (by decide)) (fun h => absurd h (by decide)))
     (fun _ s' => Or.inl (hvdr s')) (fun _ => ⟨hvk, capEnc_ofA s vs hvc⟩)
     (chgZ_keepA (hch0 vs hvOS (nev 0 (by decide))) (Or.inl ((hcapK vs hvOS).trans hvc)))
     (chgZ_keepA (hch0 slot hslot (neI 0 (by decide))) (Or.inl ((hcapK slot hslot).trans hcap)))

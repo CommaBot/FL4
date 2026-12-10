@@ -402,7 +402,7 @@ theorem JStage3A.capInsertTcbSlotGA {AR : A → HwRootA → Prop} {Z : XSetsA} {
     (hsd : sd = (specPtr t0, tcbCnodeIndex i)) (hsd1 : ∀ c < n, sd ≠ (m.idleThreadOf c, tcbCnodeIndex 1))
     (hsn : capA st s (cslotAddrA ss) ≠ .Null) (hdn : capA st s (cslotAddrA sd) = .Null)
     (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
-    {nc : capability.Cap} {anc : Fl4SpecA64.Cap} (hfh3 : i = 3 → NullOrEp H nc) (hwf : CapWfA nc) (hanc : CapEqA nc anc)
+    {nc : capability.Cap} {anc : Fl4SpecA64.Cap} (hfh3 : i = 3 → NullOrEp H nc) (hvf : i = 3 ∨ i = 4 → VfhC nc) (hwf : CapWfA nc) (hanc : CapEqA nc anc)
     (hw : CapRt.EncWf nc) (hn : nc ≠ .Null)
     (hD : Fl4ProofsA64.P3.DerivA nc (capA st s (cslotAddrA ss))) (hrd : RootDerivA nc (capA st s (cslotAddrA ss))) (hal : UA nc (capA st s (cslotAddrA ss)))
     (hk : SameBadgeKindA nc (capA st s (cslotAddrA ss)))
@@ -520,7 +520,51 @@ theorem JStage3A.capInsertTcbSlotGA {AR : A → HwRootA → Prop} {Z : XSetsA} {
       rw [ek _ (J.j5.2.1 _ (isSlot_fhA ((J.j.1.thT t).2 ht)))
         (cnSlot_ne_fhA J.j.1.place hCs.1 hCs.2 ((J.j.1.thT t).2 ht)) ne]
       exact J.fhOK t ht
-  refine ⟨s2, σ2, hs2, hm, hbk, scF, J.of_capDerivFhA (hsub := J.j5.2.1) (hnul := J.j5.2.2) (fhOK' := hfh) (hvt := hvt)
+  have vfh2 : VfhA st Z.T s2 := fun t ht => by
+    have eaT : cslotAddrA (specPtr t, tcbCnodeIndex 4) = slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER := by
+      unfold cslotAddrA
+      rw [ofBl_tcbIdx 4 (by omega)]
+      exact (slotIdx_tmoA t).symm
+    refine ⟨?_, ?_⟩
+    · by_cases h3 : i = 3 ∧ t = t0
+      · have e : slotIdx t layout.tcb.SLOT_FAULT_HANDLER = cslotAddrA sd := by
+          rw [← eaF t, hsd, h3.1, h3.2]
+        rw [e, ed]
+        exact hvf (Or.inl h3.1)
+      · have ne : slotIdx t layout.tcb.SLOT_FAULT_HANDLER ≠ cslotAddrA sd := fun e => by
+          rw [← eaF t] at e
+          have hA : AbsSlotA Z.th (specPtr t, tcbCnodeIndex 3) :=
+            ⟨t, rfl, Or.inr ⟨(J.j.1.thT t).2 ht, 3, by unfold tcbSlotsA; omega, rfl⟩⟩
+          have e2 := cslotAddrA_inj hP hA hAd e
+          rw [hsd] at e2
+          have e1 : specPtr t = specPtr t0 := congrArg Prod.fst e2
+          have e3 : tcbCnodeIndex 3 = tcbCnodeIndex i := congrArg Prod.snd e2
+          have : (3 : Nat) = i :=
+            (tcbIdx_eq (by omega) (by unfold tcbSlotsA at hi; omega)).1 e3
+          exact h3 ⟨this.symm, specPtr_inj e1⟩
+        rw [ek _ (J.j5.2.1 _ (isSlot_fhA ((J.j.1.thT t).2 ht)))
+          (cnSlot_ne_fhA J.j.1.place hCs.1 hCs.2 ((J.j.1.thT t).2 ht)) ne]
+        exact (J.vfh t ht).1
+    · by_cases h4 : i = 4 ∧ t = t0
+      · have e : slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER = cslotAddrA sd := by
+          rw [← eaT, hsd, h4.1, h4.2]
+        rw [e, ed]
+        exact hvf (Or.inr h4.1)
+      · have ne : slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER ≠ cslotAddrA sd := fun e => by
+          rw [← eaT] at e
+          have hA : AbsSlotA Z.th (specPtr t, tcbCnodeIndex 4) :=
+            ⟨t, rfl, Or.inr ⟨(J.j.1.thT t).2 ht, 4, by unfold tcbSlotsA; omega, rfl⟩⟩
+          have e2 := cslotAddrA_inj hP hA hAd e
+          rw [hsd] at e2
+          have e1 : specPtr t = specPtr t0 := congrArg Prod.fst e2
+          have e3 : tcbCnodeIndex 4 = tcbCnodeIndex i := congrArg Prod.snd e2
+          have : (4 : Nat) = i :=
+            (tcbIdx_eq (by omega) (by unfold tcbSlotsA at hi; omega)).1 e3
+          exact h4 ⟨this.symm, specPtr_inj e1⟩
+        rw [ek _ (J.j5.2.1 _ (isSlot_tmoA ((J.j.1.thT t).2 ht)))
+          (cnSlot_ne_tmoA J.j.1.place hCs.1 hCs.2 ((J.j.1.thT t).2 ht)) ne]
+        exact (J.vfh t ht).2
+  refine ⟨s2, σ2, hs2, hm, hbk, scF, J.of_capDerivFhA (hsub := J.j5.2.1) (hnul := J.j5.2.2) (fhOK' := hfh) (vfh' := vfh2) (hvt := hvt)
     (symL := symL s2 hs2) w F HS W hms hoff hfal hcdtS horig origLive nullOrig hsc (sysl s2 hs2) jx sinv bufCover
     bufNative unmPt bufOff j5' (j7 s2 σ2 hs2 hm), HS, w, ek, ed, hfull⟩
 
@@ -539,7 +583,7 @@ theorem JStage3A.capInsertTcbSlotA {AR : A → HwRootA → Prop} {Z : XSetsA} {H
     (hsd : sd = (specPtr t0, tcbCnodeIndex i))
     (hsn : capA st s (cslotAddrA ss) ≠ .Null) (hdn : capA st s (cslotAddrA sd) = .Null)
     (hdc : obj.sext48 (cslotAddrA sd) = ok (cslotAddrA sd))
-    {nc : capability.Cap} {anc : Fl4SpecA64.Cap} (hfh3 : i = 3 → NullOrEp H nc) (hwf : CapWfA nc) (hanc : CapEqA nc anc)
+    {nc : capability.Cap} {anc : Fl4SpecA64.Cap} (hfh3 : i = 3 → NullOrEp H nc) (hvf : i = 3 ∨ i = 4 → VfhC nc) (hwf : CapWfA nc) (hanc : CapEqA nc anc)
     (hw : CapRt.EncWf nc) (hn : nc ≠ .Null)
     (hD : Fl4ProofsA64.P3.DerivA nc (capA st s (cslotAddrA ss))) (hrd : RootDerivA nc (capA st s (cslotAddrA ss))) (hal : UA nc (capA st s (cslotAddrA ss)))
     (hk : SameBadgeKindA nc (capA st s (cslotAddrA ss)))
@@ -573,7 +617,7 @@ theorem JStage3A.capInsertTcbSlotA {AR : A → HwRootA → Prop} {Z : XSetsA} {H
   have hsd1 : ∀ c < n, sd ≠ (m.idleThreadOf c, tcbCnodeIndex 1) := fun c hc e =>
     hi1 ((tcbIdx_eq (by unfold tcbSlotsA at hi; omega) (by omega)).1 (by rw [hsd] at e; exact congrArg Prod.snd e))
   obtain ⟨s2, σ2, h1, h2, h3, h4, h5, -⟩ := JStage3A.capInsertTcbSlotGA (J := J) ss sd hCs ht0 hi hi2 hsd hsd1 hsn hdn
-    hdc hfh3 hwf hanc hw hn hD hrd hal hk hsh hsh1 hbd1 hbd hirqB hirqN hirqA hz hut hdo hcv hsci symL sysl j7
+    hdc hfh3 hvf hwf hanc hw hn hD hrd hal hk hsh hsh1 hbd1 hbd hirqB hirqN hirqA hz hut hdo hcv hsci symL sysl j7
   exact ⟨s2, σ2, h1, h2, h3, h4, h5⟩
 
 end

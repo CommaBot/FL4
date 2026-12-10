@@ -50,14 +50,17 @@ structure DMV (st : machine.Store S) [L : LawfulStore st] (H : Heap) (Cs Vc : Se
   isc : L.mem s' (scA (L.idleW s')) = L.mem s (scA (L.idleW s))
   vr : ValidReplies st H s'
   sym : SymL st H Cs s'
+  wo : WritesIn st s s' (SspWO st H Cs Vc s)
 
 theorem DMD.toV {p q : U64} {s s' : S} (d : DMD st H Cs p s s') : DMV st H Cs Vc p q s s' :=
-  ⟨SspW.ofD d.w, fun x hp _ hl => d.lv x hp hl, d.idle, d.isc, d.vr, d.sym⟩
+  { w := SspW.ofD d.w, lv := fun x hp _ hl => d.lv x hp hl, idle := d.idle, isc := d.isc, vr := d.vr, sym := d.sym,
+    wo := SspWO.ofD d.w }
 
 theorem DMV.trans {p q : U64} {s1 s2 s3 : S} (d1 : DMV st H Cs Vc p q s1 s2) (d2 : DMV st H Cs Vc p q s2 s3) :
     DMV st H Cs Vc p q s1 s3 :=
-  ⟨SspW.trans d1.w d2.w, fun x hp hq hl => d1.lv x hp hq (d2.lv x hp hq hl), d2.idle.trans d1.idle,
-    d2.isc.trans d1.isc, d2.vr, d2.sym⟩
+  { w := SspW.trans d1.w d2.w, lv := fun x hp hq hl => d1.lv x hp hq (d2.lv x hp hq hl),
+    idle := d2.idle.trans d1.idle, isc := d2.isc.trans d1.isc, vr := d2.vr, sym := d2.sym,
+    wo := SspWO.trans d1.wo d2.wo }
 
 theorem DMV.thenD {p q : U64} {s1 s2 s3 : S} (d1 : DMV st H Cs Vc p q s1 s2) (d2 : DMD st H Cs p s2 s3) :
     DMV st H Cs Vc p q s1 s3 :=
@@ -374,9 +377,19 @@ theorem schedcontext.bind_tcb.dmv (hA : P0.ArchTotal ar) {s : S} (a : A) (sc t :
     · exact notDbgW_field (K := 3464#u64) hT h2.nodes hI (by simp) ⟨by simp, by simp⟩ hd
     · exact out_ne_field (K := 3464#u64) (q.omega _ (howV h0').1) hI hia (by simp)
         (congrArg UScalar.val e)
+  have wO : WritesIn st s s3 (SspWO st H Cs Vc s) :=
+    SspWO.trans (((W2.mono fun b hb => by
+        rcases hb with rfl | rfl
+        · exact Or.inl (Or.inl ⟨t, ht, 3464#u64, by simp, by simp, by simp, ⟨by simp, by simp, by simp, by simp⟩, rfl⟩)
+        · exact Or.inl (Or.inr (Or.inr (Or.inl hsg)))) : WritesIn st s s2 (SspWO st H Cs Vc s)))
+      (w3.mono fun b hb => by
+        rcases hb with rfl | hd | ⟨h0', rfl⟩
+        · exact Or.inl (Or.inl ⟨t, ht, 3520#u64, by simp, by simp, by simp, ⟨by simp, by simp, by simp, by simp⟩, rfl⟩)
+        · exact Or.inr (Or.inl hd)
+        · exact Or.inr (Or.inr ⟨_, by rw [rv2]; exact hrv (by rw [← rv2]; exact h0'), rfl⟩))
   have d3 : DMV st H Cs Vc t sc s s3 := by
     refine ⟨SspW.trans (((W2.mono fun b hb => ?_) : WritesIn st s s2 (SspW st H Cs Vc s)))
-      (w3.mono fun b hb => ?_), fun x hxt hxs hl => ?_, dk.idle, isc3, VR.donK hX.2.1 dk, Y3⟩
+      (w3.mono fun b hb => ?_), fun x hxt hxs hl => ?_, dk.idle, isc3, VR.donK hX.2.1 dk, Y3, wO⟩
     · rcases hb with rfl | rfl
       · exact Or.inl (Or.inl ⟨t, ht, 3464#u64, by simp, by simp, by simp, ⟨by simp, by simp, by simp, by simp⟩, rfl⟩)
       · exact Or.inl (Or.inr (Or.inr (Or.inl hsg)))

@@ -1,0 +1,215 @@
+import Fl4ProofsA64.P1.S1aActClose
+import Fl4ProofsA64.P1.S1aActExitNS
+import Fl4ProofsA64.P1.S1aActEntVg
+import Fl4ProofsA64.P1.S1aActEntRun
+import Fl4ProofsA64.P1.S1aActRunSA
+import Fl4ProofsA64.P1.S1aActReplyEpD
+import Fl4ProofsA64.P1.S1aEntryW30S5Ent
+
+/-!
+P1 (aarch64, Wave 30 slot 5): **runs over the syscall entries, the seven non-syscall entries and the reply-receive entries.**
+
+`S1aActClose` (Slot 1) closes `S1aExitState` under "user step; syscall entry" for the covered syscalls (`S1aEntryOK`, `S1aRun`). This file adds the
+interrupt, user-exception, VM-fault, VCPU-fault, vGIC-maintenance, vPPI-event and VCPU-run-exit entries (S1aActExitNS, S1aActEntVg, S1aActEntRun) and the
+`ReplyRecv` / `NBSendRecv` / `NBSendWait` entries with an Endpoint-send or a Reply-cap first phase (S1aActReplyEpD, Slot 2):
+
+* **`S1aStepAny … extra slot s s'`**: `s'` is reached from `s` by one entry — a covered syscall (`S1aEntryOK`), one of the seven non-syscall entries, or
+  one of the two reply-receive entries — with that entry's per-run premise (the fault entries' premise is the interrupt entry's plus
+  `stA cur ≠ TS_RUNNING_VM`: `CanBlock` and `stA cur ≠ TS_INACTIVE` after `update_timestamp` come from `CurRun`).
+* **`S1aStepAny.exit`**: from an entry state, one such entry ends in an exit state.
+* **`S1aRunK … s s'`**: a step, then any number of "user step; step" (the user step as in `S1aRun`: `idle ≠ cur`, [W] `hW`, `WritesIn`, the next entry's own
+  `SysPlace`).
+* **`S1aRunK.exit`**: from an entry state, every run ends in an exit state (induction on the run).
+* **`s2_run_exit`**: every run from the concrete state `S2` (`s2_entryState`) ends in an exit state; no premise besides the run itself.
+
+**Named premises `[S]` (two, each inside the per-run premise `hpre` of one constructor of `S1aStepAny`)**: `replyRecv` (Reply-cap first phase) takes
+`TlcHook` (S1aActReplyEpD: the timeout-fault tail of the reply keeps `BXI`, `PC` and `RunVcpuInv`); `vppiEvent` takes
+`vcpu.handle_vppi_event ⦃ SchedAct ∧ RunVcpuInv ⦄` at the state after `update_timestamp` (S1aActEntVg). A run through either step carries that premise.
+`replyRecvEp` (Endpoint-send first phase), `vcpuRunExit` (S1aActRunSA) and the other constructors have none.
+
+**Premises**: [P] `P0.ArchTotal` (`ar1_total` at `S2`); [J] `RunVcpuInv` (inside the states); [W] `hW`; each entry's per-run premise (those of the
+non-syscall and reply-receive entries are not instantiated at a concrete state anywhere); the two `[S]` above. Not covered: the receive's cap-fault arm,
+`handle_vcpu_run_vppi`, `SysDebugNameThread` and `SysVMEnter`. New file only.
+-/
+
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P1.W7.R.ST
+open fl4_core_a64 Fl4ProofsA64.P0.Consts Fl4Proofs.P3 Fl4ProofsA64.P1
+
+variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
+  {Cs OS Vc Uq U Pt Pp Tb Hr Te Kt : Set U64} {Lv Re bits KLv : U64 → Nat} {n : U64} {ia ie : Nat}
+  {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
+
+/-- **One entry: a covered syscall, one of the seven non-syscall entries or a reply-receive entry** (module docstring; `[S]` in the `hpre` of `vppiEvent` and of `replyRecv`). -/
+inductive S1aStepAny {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine.Arch A) (H : Heap)
+    (Cs OS Vc Uq Pt Pp Tb Hr Te Kt U : Set U64) (Lv Re bits KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop)
+    (Ty : S → Prop) (extra : Aeneas.Std.Array obj.Slot 3#usize) (slot : U64) : S → S → Prop
+  | sys {s s' : S} {a a' : A} {number : Std.I64} {r}
+      (k : S1aEntryOK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie K Ty extra slot s a number)
+      (e : syscall.syscall st ar s a number false = ok (r, s', a')) :
+      S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
+  | intr {s s' : S} {a a' : A} {irq : U64}
+      (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
+        SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ⦄)
+      (e : syscall.handle_interrupt_entry st ar s a irq = ok (s', a')) :
+      S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
+  | userExc {s s' : S} {a a' : A} {number code : U64}
+      (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
+        SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ∧
+        L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄)
+      (e : syscall.handle_user_exception st ar s a number code = ok (s', a')) :
+      S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
+  | vmFault {s s' : S} {a a' : A} {addr code : U64}
+      (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
+        SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ∧
+        L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄)
+      (e : syscall.handle_vm_fault st ar s a addr code = ok (s', a')) :
+      S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
+  | vcpuFault {s s' : S} {a a' : A} {hsr : U64}
+      (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
+        SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ∧
+        L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄)
+      (e : syscall.handle_vcpu_fault st ar s a hsr = ok (s', a')) :
+      S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
+  | vgicMaint {s s' : S} {a a' : A} {eisr : U64}
+      (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
+        SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ∧
+        L.mem s1 (stA (L.curW s1)) ≠ sched.TS_RUNNING_VM ⦄)
+      (e : syscall.handle_vgic_maintenance_entry st ar s a eisr = ok (s', a')) :
+      S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
+  | vppiEvent {s s' : S} {a a' : A} {irq : U64}
+      (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => BudgetSuff st ar s1 a1 ∧
+        SysPlace st H Cs H.frame H.replies H.ntfns OS s1 extra slot ∧ RunVcpuInv st H.tcbs s1 ∧
+        vcpu.handle_vppi_event st ar s1 a1 irq ⦃ s3 _ => SchedAct st s3 ∧ RunVcpuInv st H.tcbs s3 ⦄ ⦄)
+      (e : syscall.handle_vppi_event_entry st ar s a irq = ok (s', a')) :
+      S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
+  | vcpuRunExit {s s' : S} {a a' : A} {stop w1 w2 w3 : U64}
+      (hpre : sched.update_timestamp st ar s a ⦃ s1 a1 => RunVcpuInv st H.tcbs s1 ∧
+        vcpu.complete_run st ar s1 a1 (L.curW s1) stop w1 w2 w3 ⦃ s2 a2 =>
+          BudgetSuff st ar s2 a2 ⦄ ⦄)
+      (e : syscall.handle_vcpu_run_exit st ar s a stop w1 w2 w3 = ok (s', a')) :
+      S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
+  | replyRecvEp {s s' : S} {a a' : A} {number : Std.I64} {rg : U64} {blk rep : Bool} {r}
+      (hnum : (number = fl4_abi.syscall.SysReplyRecv ∧ rg = layout.reg.REPLY ∧ blk = true ∧ rep = true) ∨
+        (number = fl4_abi.syscall.SysNBSendRecv ∧ rg = layout.reg.NBSEND_RECV_DEST ∧ blk = true ∧ rep = true) ∨
+        (number = fl4_abi.syscall.SysNBSendWait ∧ rg = layout.reg.REPLY ∧ blk = true ∧ rep = false))
+      (hpre : ∀ (Ac Ub : Set U64), S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s →
+        obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+          obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+            obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
+              sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
+                RrQG st ar H Cs OS U Ac extra slot (fun s c => SnDecE st H Cs OS U Ac s c) (fun s c => EpArm st s c) rg blk rep s2 a2 ⦄ ⦄ ⦄ ⦄)
+      (e : syscall.syscall st ar s a number false = ok (r, s', a')) :
+      S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
+  | replyRecv {s s' : S} {a a' : A} {number : Std.I64} {rg : U64} {blk rep : Bool} {r}
+      (hnum : (number = fl4_abi.syscall.SysReplyRecv ∧ rg = layout.reg.REPLY ∧ blk = true ∧ rep = true) ∨
+        (number = fl4_abi.syscall.SysNBSendRecv ∧ rg = layout.reg.NBSEND_RECV_DEST ∧ blk = true ∧ rep = true) ∨
+        (number = fl4_abi.syscall.SysNBSendWait ∧ rg = layout.reg.REPLY ∧ blk = true ∧ rep = false))
+      (hpre : ∀ (Ac Ub : Set U64), S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s →TlcHook st ar H Cs Ac ∧
+        obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+          obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+            obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
+              sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
+                RrQG st ar H Cs OS U Ac extra slot (fun s c => RrDec st H Cs OS U Ac s c) (fun _ _ => True) rg blk rep s2 a2 ⦄ ⦄ ⦄ ⦄)
+      (e : syscall.syscall st ar s a number false = ok (r, s', a')) :
+      S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s'
+
+/-- **From an entry state, one entry ends in an exit state** (module docstring). -/
+theorem S1aStepAny.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s s' : S}
+    (E : S1aEntryState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s)
+    (k : S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s') :
+    S1aExitState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s' := by
+  cases k with
+  | sys k e =>
+    have h := spec_of_eq (S1aEntryState.entry hA E k) e
+    simpa only [WP.uncurry'_pair] using h
+  | intr hpre e =>
+    have h := spec_of_eq (syscall.handle_interrupt_entry.exit hA _ _ E hpre) e
+    simpa only [WP.uncurry'_pair] using h
+  | userExc hpre e =>
+    have h := spec_of_eq (syscall.handle_user_exception.exit hA _ _ _ E hpre) e
+    simpa only [WP.uncurry'_pair] using h
+  | vmFault hpre e =>
+    have h := spec_of_eq (syscall.handle_vm_fault.exit hA _ _ _ E hpre) e
+    simpa only [WP.uncurry'_pair] using h
+  | vcpuFault hpre e =>
+    have h := spec_of_eq (syscall.handle_vcpu_fault.exit hA _ _ E hpre) e
+    simpa only [WP.uncurry'_pair] using h
+  | vgicMaint hpre e =>
+    have h := spec_of_eq (syscall.handle_vgic_maintenance_entry.exit hA _ _ E hpre) e
+    simpa only [WP.uncurry'_pair] using h
+  | vppiEvent hpre e =>
+    have h := spec_of_eq (syscall.handle_vppi_event_entry.exit hA _ _ E hpre) e
+    simpa only [WP.uncurry'_pair] using h
+  | vcpuRunExit hpre e =>
+    have h := spec_of_eq (syscall.handle_vcpu_run_exit.exitS hA _ _ _ _ _ E hpre) e
+    simpa only [WP.uncurry'_pair] using h
+  | @replyRecvEp a _ number rg blk rep r hnum hpre e =>
+    obtain ⟨⟨Ac, Ub, D⟩, Pz, hU, hC, ni, -⟩ := E
+    have h2 : syscall.syscall st ar s a number false ⦃ _ s' _ => S1aExitState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s' ⦄ :=
+      WP.spec_mono (syscall.syscall.replyRecvEp.entD hA a hnum D Pz hU (SchedAct.ofCurRun hC) (hpre Ac Ub D))
+        fun r h => by
+          obtain ⟨x, s', a'⟩ := r
+          simp only [WP.uncurry'_pair] at h ⊢
+          exact S1aExitState.ofEntD h
+    have h := spec_of_eq h2 e
+    simpa only [WP.uncurry'_pair] using h
+  | @replyRecv a _ number rg blk rep r hnum hpre e =>
+    obtain ⟨⟨Ac, Ub, D⟩, Pz, hU, hC, ni, -⟩ := E
+    obtain ⟨hTL, hp⟩ := hpre Ac Ub D
+    have h2 : syscall.syscall st ar s a number false ⦃ _ s' _ => S1aExitState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s' ⦄ :=
+      WP.spec_mono (syscall.syscall.replyRecv.entD hA a hnum D Pz hU (SchedAct.ofCurRun hC) hTL hp)
+        fun r h => by
+          obtain ⟨x, s', a'⟩ := r
+          simp only [WP.uncurry'_pair] at h ⊢
+          exact S1aExitState.ofEntD h
+    have h := spec_of_eq h2 e
+    simpa only [WP.uncurry'_pair] using h
+
+/-- **A run: entries separated by user steps** (module docstring). -/
+inductive S1aRunK {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine.Arch A) (H : Heap)
+    (Cs OS Vc Uq Pt Pp Tb Hr Te Kt U : Set U64) (Lv Re bits KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop)
+    (Ty : S → Prop) : S → S → Prop
+  | first {s s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+      (hP : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot)
+      (k : S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s s') :
+      S1aRunK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s s'
+  | next {s s1 s2 s' : S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {W : Set U64}
+      (prev : S1aRunK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s s1)
+      (ni : L.idleW s1 ≠ L.curW s1) (hW : ∀ b ∈ W, b ∈ Uq ∧ FrBw H OS b ∧ FrCw st OS s1 b)
+      (w : WritesIn st s1 s2 (fun b => b ∈ W)) (hP : SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot)
+      (k : S1aStepAny st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s2 s') :
+      S1aRunK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s s'
+
+/-- **From an entry state, every run ends in an exit state** (module docstring). -/
+theorem S1aRunK.exit (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s s' : S}
+    (E : S1aEntryState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s)
+    (run : S1aRunK st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s s') :
+    S1aExitState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty s' := by
+  induction run with
+  | first hP k => exact S1aStepAny.exit hA ⟨E.1, hP, E.2.2⟩ k
+  | next _ ni hW w hP k ih => exact S1aStepAny.exit hA (S1aExitState.user ih ni hW w hP) k
+
+end Fl4ProofsA64.P1.W7.R.ST
+
+namespace Fl4ProofsA64.P3.Wit
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3
+
+noncomputable section
+
+open Fl4ProofsA64.P3.Wit2 (WA AR1)
+
+variable {r mt sl : U64} {uw : U64 → U64}
+
+/-- **Every run from the concrete state `S2` ends in an exit state** (module docstring). -/
+theorem s2_run_exit {s' : BS} (Re bits KLv : U64 → Nat) (n : U64)
+    (run : S1aRunK bst AR1 (w1H KB IB 1) (bootCs 1) (w1OS KB IB 1) ∅ w1Ub w1Pt Set.univ w1Tb ∅ ∅ ∅ w1U w1Lv Re bits KLv n
+      (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q (s2entK r mt sl uw Re bits) (witS r wNow mt sl uw) s') :
+    S1aExitState bst AR1 (w1H KB IB 1) (bootCs 1) (w1OS KB IB 1) ∅ w1Ub w1Pt Set.univ w1Tb ∅ ∅ ∅ w1U w1Lv Re bits KLv n
+      (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q (s2entK r mt sl uw Re bits) s' :=
+  S1aRunK.exit Wit2.ar1_total (s2_entryState (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits KLv n) run
+
+end
+
+end Fl4ProofsA64.P3.Wit

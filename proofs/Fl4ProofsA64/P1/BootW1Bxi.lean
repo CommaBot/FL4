@@ -493,6 +493,8 @@ theorem w1_sqi (P : BootLay1 kb ib nc) :
         rcases hr with ⟨h1, h2⟩ | ⟨c'', hc'', h1, h2⟩ <;> omega
       all_goals omega
 
+  inqLt t ht := by rw [m1_inq P ht]; simp
+
 /-- **`BoundInv` at `w1`.** -/
 theorem w1_bound (P : BootLay1 kb ib nc) : BoundInv bst (H1).tcbs (H1).scs S1 where
   q t ht h := by rw [m1_inq P ht] at h; simp at h

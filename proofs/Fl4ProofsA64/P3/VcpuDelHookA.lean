@@ -3411,6 +3411,134 @@ theorem vcpu_complete_run_stage3A
       hNoSw11, hClf, by rw [hms11]; exact ht10, by rw [hms11]; exact hl10, hrt11,
       hksb11.trans hksb10, hcpu11.trans hcpu10, hOskF⟩
 
+set_option maxHeartbeats 2000000 in
+/-- **`vcpu::check` of a `TS_RUNNING_VM` thread with no run link, at the record** (A64 P6 guest-A, A1c): the thread
+returns to `Running` past the call (`FAULT_IP := NEXT_IP`, then `set_thread_state … TS_RUNNING`). The register write is
+`vcpu_tcb_reg_wr_step_coreA`, the state write `set_thread_state_running_stage3A`.
+
+Named premises: none new (the record, `hNoSw`, the thread's state and an empty run link). -/
+theorem vcpu_check_missing_stage3A
+    {AR : A → HwRootA → Prop} {nA : U64}
+    {Z : XSetsA} {H : Heap} {OS U Ac Pp Tb : Set U64} {Lv : U64 → Nat}
+    {ia ie : Nat} {N E Rp : Set U64} {Bf : Set (U64 × Fl4SpecA64.Word)}
+    {stack : U64 → List U64} {κ : U64 → U64} {n : Nat}
+    {s : S} {a : A} {σ : Fl4SpecA64.State Unit} {m : Fl4SpecA64.McState}
+    (J : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st) (J7A st (J7R2A st ar nA)) s a σ m)
+    (hNoSw : ∀ u, σ.schedulerAction ≠ .switchThread u)
+    {ct : U64} (hct : ct ∈ Z.T) (hcur : σ.curThread = specPtr ct)
+    (hvm : L.mem s (stA ct) = sched.TS_RUNNING_VM)
+    (hrv0 : L.mem s (runVcpuA ct) = 0#u64) :
+    vcpu.check st ar s a ct ⦃ res =>
+      ∃ σ' : Fl4SpecA64.State Unit,
+        fl4VcpuCheck (Z := Unit) (specPtr ct) σ = ({((), σ')}, False) ∧
+        JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+          (J7A st (J7R2A st ar nA)) res.1 res.2 σ' m ∧
+        (∀ u, σ'.schedulerAction ≠ .switchThread u) ∧
+        σ'.schedulerAction = σ.schedulerAction ∧ σ'.curThread = σ.curThread ∧
+        (∃ x', σ'.kheap (specPtr ct) = some (.tcb x') ∧ x'.tcbState = .running ∧
+          ∀ y, σ.kheap (specPtr ct) = some (.tcb y) → x'.tcbSchedContext = y.tcbSchedContext) ⦄ := by
+  obtain ⟨Pt, Ub, Pp', Tb', Hr, Te, Kt, Lv', Re, bits, KLv, W⟩ := J7A.unp J.j7
+  obtain ⟨xct, hkc, -, hrv_spec⟩ := J.j.2.1.tcb ct hct
+  have hct_st_spec : xct.tcbState = .ext .runningVM := by
+    have hcode := (J.ep.at_tcb hct hkc).st
+    rw [hvm] at hcode
+    have h8 : sched.TS_RUNNING_VM.val = 8 := by unfold sched.TS_RUNNING_VM; rfl
+    rw [h8] at hcode
+    cases hs : xct.tcbState with
+    | ext e => cases e; rfl
+    | _ => rw [hs] at hcode; simp [tsCode] at hcode
+  have hrv_const : layout.tcb.RUN_VCPU = ok 3672#u64 :=
+    eq_of_spec_fd Fl4ProofsA64.P0.Consts.layout.tcb.RUN_VCPU.spec
+  have hrun_eq : wa ct 3672#u64 = runVcpuA ct := rfl
+  have hnip_idx : layout.reg.NEXT_IP = regIdxA .nextIP := Endp.regIdxA_nextIP.symm
+  have hfip_idx : layout.reg.FAULT_IP = regIdxA .faultIP := by simp [layout.reg.FAULT_IP, regIdxA]
+  unfold vcpu.check
+  rw [eq_of_spec_fd (obj.Tcb.state.spec s ct), bind_ok]
+  rw [if_neg (by rw [bne_iff_ne]; exact not_not.2 hvm)]
+  rw [hrv_const, bind_ok, lift_okH, bind_ok, hrun_eq, L.read_eq, bind_ok, if_pos hrv0]
+  rw [hnip_idx, tcb_reg_eqH, bind_ok, hfip_idx, tcb_set_reg_eqH, bind_ok]
+  obtain ⟨σ1, x1, hsp1, hkc1, hne1, hst1, hv1, hb1, hsc1, J1c, hHS1, hw1, hSV1, R6_1, hCl1, hms1, hvc1, htcb1,
+      hksb1, hcpu1, osk1, fk1⟩ :=
+    vcpu_tcb_reg_wr_step_coreA (Clock := fun _ _ => True) (J.toVcpuCoreA hNoSw) J.schedValid (j3aVcpuRec6A J) trivial
+      hct hkc .faultIP (L.mem s (Endp.regA ct (regIdxA .nextIP)))
+  obtain ⟨sysl1, symL1⟩ := sysL_symL_of_vcpuWrA J W hNoSw hw1
+  have J1 : JStage3A st AR Z H OS U Ac Pp Tb Lv ia ie N E Rp Bf stack κ n (J5A st)
+      (J7A st (J7R2A st ar nA)) (L.wr s (Endp.regA ct (regIdxA .faultIP)) (L.mem s (Endp.regA ct (regIdxA .nextIP)))) a σ1 m := by
+    have hZ : ({ Z with hw := Z.hw } : XSetsA) = Z := by cases Z; rfl
+    have h := J1c.toJA_vcpuA J hSV1 R6_1 osk1 sysl1 symL1
+    rwa [hZ] at h
+  have hNoSw1 : ∀ u, σ1.schedulerAction ≠ .switchThread u := fun u => by rw [hHS1.act]; exact hNoSw u
+  have hrun1 : runnable x1.tcbState = true := by rw [hst1, hct_st_spec]; rfl
+  have hrv0_1 : L.mem (L.wr s (Endp.regA ct (regIdxA .faultIP)) (L.mem s (Endp.regA ct (regIdxA .nextIP))))
+      (runVcpuA ct) = 0#u64 :=
+    (htcb1 ct hct 3672#u64 (by decide) (by decide) (Or.inr (Or.inr (by decide)))).trans hrv0
+  refine WP.spec_bind (set_thread_state_running_stage3A (Clock := fun _ _ => True) J1 hNoSw1 trivial hct hkc1
+    hrun1 hrv0_1) ?_
+  rintro s2 ⟨σ2, hsts, hkh2, J2, hNoSw2, -, -, -, -, -, -⟩
+  have hcur' : σ.kheap σ.curThread = some (.tcb xct) := by rw [hcur]; exact hkc
+  have hne_idle : σ.curThread ≠ σ.idleThread := fun e => by
+    obtain ⟨z, hz, hs⟩ := J.sinv.idleTcb
+    rw [e, hz] at hcur'
+    have hzx := KernelObject.tcb.inj (Option.some.inj hcur')
+    rw [hzx, hct_st_spec] at hs
+    cases hs
+  have hs_sched : specPtr ct = σ1.curThread → σ1.schedulerAction = .resumeCurThread →
+      schedulable (specPtr ct) (setObjA σ1 (specPtr ct) (.tcb { x1 with tcbState := .running })) = true := by
+    intro _ hres
+    have hres0 : σ.schedulerAction = .resumeCurThread := hHS1.act ▸ hres
+    obtain ⟨⟨x0, sc, hx0, es, ha⟩, nr⟩ := J.schedValid.act hres0 hne_idle
+    rw [hcur'] at hx0
+    have hx0e : xct = x0 := KernelObject.tcb.inj (Option.some.inj hx0)
+    obtain ⟨y, k, hy, hact⟩ := ha
+    have hsc_ne : sc ≠ specPtr ct := fun e => by rw [e, hkc] at hy; cases hy
+    have hy1 : σ1.kheap sc = some (.schedContext y k) := by rw [hne1 sc hsc_ne]; exact hy
+    refine schedulable_ofA (x := { x1 with tcbState := .running }) (sc := sc) (y := y) (n := k) ?_ rfl ?_ ?_ ?_ ?_
+    · simp [setObjA]
+    · show x1.tcbSchedContext = some sc
+      rw [hsc1, hx0e]; exact es
+    · simp only [setObjA, Function.update_of_ne hsc_ne]; exact hy1
+    · have h := hact
+      simpa [scActive, activeSc] using h
+    · change specPtr ct ∉ σ1.releaseQueue
+      rw [hHS1.rls]
+      have : σ.curThread ∉ σ.releaseQueue := nr
+      rwa [hcur] at this
+  have hσ2eq : σ2 = setObjA σ1 (specPtr ct) (.tcb { x1 with tcbState := .running }) :=
+    congrArg Prod.snd (Set.singleton_eq_singleton_iff.1 (congrArg Prod.fst (hsts.symm.trans
+      (setThreadState_eqA σ1 (specPtr ct) x1 hkc1 .running hs_sched))))
+  rw [WP.spec_ok]
+  refine ⟨σ2, ?_, J2, hNoSw2, ?_, ?_, ⟨{ x1 with tcbState := .running }, ?_, rfl, fun y hy => ?_⟩⟩
+  · -- the spec side
+    have hget_ip : (L.mem s (Endp.regA ct (regIdxA .nextIP))).bv = xct.tcbArch.tcbContext.userRegs .nextIP :=
+      (J.ep.at_tcb hct hkc).regs .nextIP
+    have hf_eq : (do let ip0 ← getRegister .nextIP; setRegister .faultIP ip0) (archTcbContextGet xct.tcbArch) =
+        setRegister .faultIP (L.mem s (Endp.regA ct (regIdxA .nextIP))).bv (archTcbContextGet xct.tcbArch) := by
+      rw [nd_bind_oneSc (m := getRegister .nextIP) rfl]; dsimp only [archTcbContextGet]; rw [← hget_ip]
+    have hfault_eq : asUser (Z := Unit) (specPtr ct) (do let ip0 ← getRegister .nextIP; setRegister .faultIP ip0) σ =
+        asUser (Z := Unit) (specPtr ct) (setRegister .faultIP (L.mem s (Endp.regA ct (regIdxA .nextIP))).bv) σ := by
+      unfold asUser
+      have hg : NonDet.getsThe (getTcb (Z := Unit) (specPtr ct)) σ = ({(xct, σ)}, False) := by
+        simp [NonDet.getsThe, getTcb, readObject, hkc, NonDet.assertOpt]; rfl
+      rw [nd_bind_oneSc hg, nd_bind_oneSc (show (pure (archTcbContextGet xct.tcbArch) : SMonad Unit UserContext) σ = _ from rfl), hf_eq]
+      rw [nd_bind_oneSc hg, nd_bind_oneSc (show (pure (archTcbContextGet xct.tcbArch) : SMonad Unit UserContext) σ = _ from rfl)]
+    have hasU := hfault_eq.trans hsp1
+    unfold fl4VcpuCheck
+    rw [nd_bind_oneSc (by unfold getThreadState; exact threadGet_eqSc _ hkc), hct_st_spec]
+    unfold NonDet.when; rw [if_pos rfl]
+    rw [nd_bind_oneSc (getRunVcpu_eqA hkc), hrv_spec]; unfold optRefA; rw [if_pos hrv0]
+    dsimp only
+    have hfr : faultRegister = .faultIP := rfl
+    have hnr : nextInstructionRegister = .nextIP := rfl
+    rw [hnr, hfr, nd_bind_oneSc hasU]
+    exact hsts
+  · rw [hσ2eq]; exact hHS1.act
+  · rw [hσ2eq]; exact hHS1.cur.trans (rfl)
+  · rw [hkh2]; exact updKSc_same _ _ _
+  · rw [hkc] at hy
+    have hyx := KernelObject.tcb.inj (Option.some.inj hy)
+    subst hyx
+    exact hsc1
+
 /-! ## Section 3: `vcpu.unbind` on `JStage3TA` -/
 
 private theorem spec_bind_prodH {α β γ : Type} {m : Result (α × β)} {a : α} {b : β}
