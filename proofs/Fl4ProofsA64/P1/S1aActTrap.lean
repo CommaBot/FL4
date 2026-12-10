@@ -1,5 +1,6 @@
 import Fl4ProofsA64.P1.S1aActUnkX
 import Fl4ProofsA64.P1.S1aEntryEntA
+import Fl4ProofsA64.P1.S1aActEntNS
 
 /-!
 P1 (aarch64, Wave 32 slot 1): **the `TRAP_SYSCALLS` branch of `syscall.syscall`** — the flag as a branch, not a per-run premise.
@@ -64,14 +65,13 @@ set_option maxHeartbeats 16000000 in
 theorem syscall.syscall.trap.entD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     {s : S} (a : A) {number : Std.I64}
     (D : CD Ub s) (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (hC : CurRun st s)
-    (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
+    (ni : L.idleW s ≠ L.curW s) (nvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
     (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
       obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
         obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) ≠ 0#u64 ∧
           obj.Tcb.reg st (L.curW s) s1 layout.reg.X8 ⦃ _x8 =>
             sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
-              SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot ∧ CanBlock st H.tcbs Ac s2 (L.curW s2) ∧
-              L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s2 ⦄ ⦄ ⦄ ⦄ ⦄)
+              SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot ∧ RunVcpuInv st H.tcbs s2 ⦄ ⦄ ⦄ ⦄ ⦄)
     (hU : UserOK st H.tcbs Cs H.omega H U s) :
     syscall.syscall st ar s a number false ⦃ _ s' _ =>
       (S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ∧ RunVcpuInv st H.tcbs s') ∧
@@ -95,9 +95,21 @@ theorem syscall.syscall.trap.entD (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Arr
   intro x8 hrest
   have hC1 : CurRun st s1 := hC.of_keep c1
   have nvm1 := c1.nvm nvm
+  have ni1 : L.idleW s1 ≠ L.curW s1 := by rw [c1.1, c1.2.1]; exact ni
+  have hrest' : sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧
+      SysPlace st H Cs H.frame H.replies H.ntfns OS s2 extra slot ∧ CanBlock st H.tcbs Ac s2 (L.curW s2) ∧
+      L.mem s2 (stA (L.curW s2)) ≠ sched.TS_INACTIVE ∧ RunVcpuInv st H.tcbs s2 ⦄ := by
+    refine WP.spec_mono (WP.spec_and (WP.spec_and hrest (sched.update_timestamp.curKeep hA a D1))
+      (sched.update_timestamp.chainDK hA a D1)) ?_
+    rintro ⟨s2, a2⟩ h2
+    simp only [WP.uncurry'_pair] at h2
+    obtain ⟨⟨⟨hb, Pz2, hRV2⟩, ck⟩, ⟨Ub2, hs2, D2, k2⟩⟩ := h2
+    have C2 := hC1.of_keep ck
+    have ni2 : L.idleW s2 ≠ L.curW s2 := by rw [ck.1, ck.2.1]; exact ni1
+    exact ⟨hb, Pz2, CanBlock.ofCur D2.ch.sys D2.ch.blk C2 ni2, Runnable.ne_inactive (C2 ni2).2.1, hRV2⟩
   have KC := syscall.unknown_syscall_fault.chainKD hA a x8 D1
-    (syscall.unknown_syscall_fault.hookOfR hA a x8 D1 hC1 nvm1 hrest)
-  have KR := syscall.unknown_syscall_fault.curRun hA a x8 D1 hC1 nvm1 hrest
+    (syscall.unknown_syscall_fault.hookOfR hA a x8 D1 hC1 nvm1 hrest')
+  have KR := syscall.unknown_syscall_fault.curRun hA a x8 D1 hC1 nvm1 hrest'
   refine WP.spec_mono (WP.spec_and KC KR) fun r h => ?_
   obtain ⟨b, s', a'⟩ := r
   simp only [WP.uncurry'_pair] at h
