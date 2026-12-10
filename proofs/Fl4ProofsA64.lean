@@ -3550,3 +3550,13 @@ import Fl4ProofsA64.P1.S1aActFlagsSetMsg
 import Fl4ProofsA64.P1.S1aActFlagsSetS2
 import Fl4ProofsA64.P1.S1aActErrS2
 import Fl4ProofsA64.P1.S1aActCopyS2
+import Fl4ProofsA64.P1.S1aActUtPin
+import Fl4ProofsA64.P3.S1aActUtSpec
+import Fl4ProofsA64.P1.S1aActUtKtAdd
+import Fl4ProofsA64.P1.S1aActUtKtS2
+import Fl4ProofsA64.P3.S1aActUtClosed
+import Fl4ProofsA64.P1.S1aActUtPlace
+import Fl4ProofsA64.P3.S1aActUtPlaceWit
+import Fl4ProofsA64.P1.S1aActUtFresh
+import Fl4ProofsA64.P3.S1aActUtRun
+import Fl4ProofsA64.P3.S1aActUtWin
