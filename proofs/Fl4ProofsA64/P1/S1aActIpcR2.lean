@@ -11,9 +11,10 @@ predicate-parameterised walks `endpoint.receive_from_sender.ipcP` and `ipc.do_re
 * Hook lemmas (proved): `PC.ep_dequeue`, `PC.unblock_sporadic`, `PC.unblock_check`, `PC.do_ipc_transfer`,
   `PC.set_thread_state` (with `sched.schedule_tcb.keys`, `sched.set_thread_state.keys`), `PC.clear_fault`,
   `PC.handle_fault_reply`.
-* **`endpoint.receive_from_sender.schedAct`** with two named premises: **[S] `hRP`** (`reply_push` keeps `PC` for a caller that is
-  not current; needs `donate.curRP` at `action = 0`) and **[S] `hPS`** (`possible_switch_to` keeps `PC`: the frames of its
-  `enqueue` / `reschedule_required` / `set_action` arms). Both are removed in W28.
+* `sched.enqueue.keys`, `sched.possible_switch_to.keys`, `PC.possible_switch_to` (the action / current / idle frames of its
+  `enqueue` / `reschedule_required` / `set_action` arms).
+* **`endpoint.receive_from_sender.schedAct`** with one named premise: **[S] `hRP`** (`reply_push` keeps `PC` for a caller that is
+  not current; needs `donate.curRP` at `action = 0`); removed in W28.
 * **`ipc.do_reply_transfer.schedAct`** with two named premises: **[S] `hRR`** (`reply_remove`: its `reply_pop` arm's donation)
   and **[S] `hTL`** (the `reply_tail`: `handle_timeout` goes through the unsplit `send_fault_ipc` walk). Removed in W28.
 * `receive_ipc.schedAct` is **not** delivered: besides the two `[S]` of `receive_from_sender.schedAct` it would need `take_reply`
@@ -193,14 +194,80 @@ theorem PC.handle_fault_reply {t0 : U64} {A : Type _} {ar : machine.Arch A} {X :
   · rw [stA_eq]; exact f _ hcT _ (by simp) (by simp) (by simp)
   · rw [inqA_eq]; exact f _ hcT _ (by simp) (by simp) (by simp)
 
+/-- `enqueue` leaves the action, current and idle words. -/
+theorem sched.enqueue.keys (s : S) (t : obj.Tcb) (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hS : SgOK st Ω Sg s) (ht : t ∈ T) :
+    sched.enqueue st s t ⦃ s' => L.actionW s' = L.actionW s ∧ L.curW s' = L.curW s ∧ L.idleW s' = L.idleW s ⦄ := by
+  have hc := h.aff t ht
+  have hp := h.prio t ht
+  refine WP.spec_mono (sched.enqueue.foot s t _ h.tcbs ht hp (h.nodes _ hc) (h.nodes _ h.cur)
+    ((h.ready _ hc).1.rel _ hp) (fun h0 => h.notQ ht h0 hc hp)) ?_
+  rintro s' ⟨hw, hinq⟩
+  have hW : ∀ w ∈ t :: Q (L.mem s (affA t)) (L.mem s (prioA t)), w ∈ T := by
+    intro w hw; rcases List.mem_cons.1 hw with rfl | hw
+    · exact ht
+    · exact h.memT hc hp hw
+  obtain ⟨-, -, ea, ec, ei⟩ := qfoot_keep h hS hW hc ht p128 hw
+  exact ⟨ea, ec, ei⟩
+
+/-- `possible_switch_to` leaves the current and idle words and either keeps the action or makes it non-zero. -/
+theorem sched.possible_switch_to.keys (s : S) (t : obj.Tcb) (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hS : SgOK st Ω Sg s) (ht : t ∈ T)
+    (hrun : Runnable (L.mem s (stA t))) (hta : L.mem s (scA t) ≠ 0#u64 → L.mem s (scA t) ∈ Ac) :
+    sched.possible_switch_to st s t ⦃ s' => (L.actionW s' = L.actionW s ∨ L.actionW s' ≠ 0#u64) ∧
+      L.curW s' = L.curW s ∧ L.idleW s' = L.idleW s ⦄ := by
+  unfold sched.possible_switch_to
+  step with obj.Tcb.sc.spec as ⟨i, i_post⟩
+  split
+  · exact (WP.spec_ok _).2 ⟨Or.inl rfl, rfl, rfl⟩
+  rename_i hi0
+  have hbd : L.mem s (scA t) ≠ 0#u64 := by rw [← i_post]; exact hi0
+  step with sched.in_release_queue.spec as ⟨b, b_post⟩
+  split
+  · exact (WP.spec_ok _).2 ⟨Or.inl rfl, rfl, rfl⟩
+  rename_i hb
+  have hr0 : (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64 :=
+    not_not.1 (fun hc => hb (by rw [b_post]; exact decide_eq_true hc))
+  unfold sched.cur_domain
+  step with obj.ks_get.spec as ⟨i1, _⟩
+  step with obj.Tcb.domain.spec as ⟨i2, _⟩
+  split
+  · exact WP.spec_mono (sched.enqueue.keys s t Q R h hS ht) fun _ ⟨a, c, i⟩ => ⟨Or.inl a, c, i⟩
+  step with obj.Tcb.affinity.spec as ⟨i3, _⟩
+  step with LawfulStore.cur_cpu_spec as ⟨i4, _⟩
+  split
+  · exact WP.spec_mono (sched.enqueue.keys s t Q R h hS ht) fun _ ⟨a, c, i⟩ => ⟨Or.inl a, c, i⟩
+  step with sched.action.spec as ⟨i5, _⟩
+  split
+  · refine WP.spec_bind (sched.reschedule_required.sch s Q R h hB hS) ?_
+    rintro s1 ⟨⟨⟨Q1, R1, h1⟩, hB1, f1⟩, ea1, ec1, -⟩
+    refine WP.spec_mono (sched.enqueue.keys s1 t Q1 R1 h1 (hS.fr f1) ht) ?_
+    rintro s' ⟨a, c, i⟩
+    exact ⟨Or.inr (by rw [a, ea1]; decide), c.trans ec1, i.trans f1.idle⟩
+  · refine WP.spec_mono (sched.set_action.sch s t Q R h hB hS (Or.inr (Or.inr ht))
+      (fun _ => ⟨hrun, fun c hc => h.notR ht hr0 hc⟩) (fun _ => hbd)
+      (fun e => absurd (e ▸ ht) (notT_small h.tcbs (by simp))) (fun _ => hta hbd)) fun s' h' => ?_
+    refine ⟨Or.inr fun h0 => ?_, h'.2.2.1, h'.1.fr.idle⟩
+    have e0 : t = 0#u64 := h'.2.1.symm.trans h0
+    rw [e0] at ht
+    exact notT_small h.tcbs (by simp) ht
+
+/-- `possible_switch_to` of the carried thread keeps `PC`. -/
+theorem PC.possible_switch_to {t0 : U64} (s : S) (t : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hS : SgOK st Ω Sg s) (ht : t ∈ T)
+    (hrun : Runnable (L.mem s (stA t))) (hta : L.mem s (scA t) ≠ 0#u64 → L.mem s (scA t) ∈ Ac) (ht0 : t = t0)
+    (hP : PC st t0 s) : Pres (PC st t0) id (sched.possible_switch_to st s t) := by
+  subst ht0
+  refine fun Qp hq => WP.spec_and hq (WP.spec_mono (WP.spec_and
+    (sched.possible_switch_to.schedAct' s t Q R h hB hS ht hrun hta hP.1 hP.2)
+    (sched.possible_switch_to.keys s t Q R h hB hS ht hrun hta)) fun _ hh => ⟨hh.1, hP.2.of_frames hh.2.1 hh.2.2.1 hh.2.2.2⟩)
+
 /-- **`receive_from_sender` keeps `SchedAct`** (the leaf of `endpoint.receive_from_sender.ipcP`, `P := PC st (head sender)`).
-Named premises:
+Named premise:
 * **[S] `hRP`**: `reply_push` keeps `PC` when its caller `hd` (the sender, blocked on send) is not the current thread: the SC
   donation of a `Call` at `action = 0`.  Not proved this wave: it needs `schedcontext.donate.curRP` instantiated at `action = 0`
   (`BoundInv` through `dequeue` / `release_remove` / `set_sc`); W28 removes it.
-* **[S] `hPS`**: `possible_switch_to` of the woken sender `t0` keeps `PC` (`sched.possible_switch_to.schedAct'` gives `SchedAct`
-  from `CurNeW`; the `PC` frames for the action, current and idle words across its `enqueue` / `reschedule_required` /
-  `set_action` arms are not proved this wave). -/
+  (`possible_switch_to` is `PC.possible_switch_to`.) -/
 theorem endpoint.receive_from_sender.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar)
     {U : Set U64} {G : S → Prop} (hxf : XferOK st ar T Cs Ω H Sg Rp Scs Nt Z U G) (s : S) (a : A)
     (thread e reply : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64)
@@ -217,11 +284,7 @@ theorem endpoint.receive_from_sender.schedAct {A : Type _} {ar : machine.Arch A}
       XInv st T Cs Ω Sg Rp Scs Nt Z s1 → SCsOK st T Ω Sg Scs Z Ac s1 → SgOK st Ω Sg s1 → hd ∈ T →
       L.mem s1 (stA hd) = sched.TS_BLOCKED_ON_SEND → CanBlock st T Ac s1 thread → thread ≠ hd → reply ≠ 0#u64 →
       reply ∈ Rp → L.mem s1 (rTcbA reply) = 0#u64 → L.mem s1 (runVcpuA thread) = 0#u64 →
-      PC st (L.epQ s e).head s1 → Pres (PC st (L.epQ s e).head) Prod.fst (ipc.reply_push st ar s1 a1 hd thread reply cd))
-    (hPS : ∀ (s1 : S) (t : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64),
-      SchedQueuesInv st T Cs Ω H s1 Q R → BoundInv st T Ac s1 → SgOK st Ω Sg s1 → t ∈ T →
-      Runnable (L.mem s1 (stA t)) → (L.mem s1 (scA t) ≠ 0#u64 → L.mem s1 (scA t) ∈ Ac) → t = (L.epQ s e).head →
-      PC st (L.epQ s e).head s1 → Pres (PC st (L.epQ s e).head) id (sched.possible_switch_to st s1 t)) :
+      PC st (L.epQ s e).head s1 → Pres (PC st (L.epQ s e).head) Prod.fst (ipc.reply_push st ar s1 a1 hd thread reply cd)) :
     endpoint.receive_from_sender st ar s a thread e reply ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧
       SchedAct st s' ⦄ := by
   have hst1 : L.epState s e = 1#u64 := by
@@ -241,7 +304,7 @@ theorem endpoint.receive_from_sender.schedAct {A : Type _} {ar : machine.Arch A}
     (fun X s a hd thread reply cd Q R h hB hX hS hSg hdT hds hc hne h0 hrp hrt hrv hP =>
       hRP X s a hd thread reply cd Q R h hB hX hS hSg hdT hds hc hne h0 hrp hrt hrv hP)
     (fun X s t v Q R h ht hP => PC.set_thread_state s t v h ht hP)
-    (fun s t Q R h hB hSg ht hrun hsc ht0 hP => hPS s t Q R h hB hSg ht hrun hsc ht0 hP)
+    (fun s t Q R h hB hSg ht hrun hsc ht0 hP => PC.possible_switch_to s t Q R h hB hSg ht hrun hsc ht0 hP)
     s a thread e reply Q R hG h hB hX hS hSg hU hc hH hst hr hRV hvm rfl ⟨hs, hcur⟩) fun _ hh => ⟨hh.1, hh.2.1⟩
 
 variable {P3Ok : S → Prop} {U : Set U64}
