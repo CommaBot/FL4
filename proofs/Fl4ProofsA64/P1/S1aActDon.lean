@@ -42,7 +42,7 @@ theorem sched.dequeue.schedActX {s s' : S} {t : U64} {Q : U64 → U64 → List U
   have hcT : L.curW s ∈ T := h.curT
   refine hs.qstep hcT f hi ea ec fun e _ _ hq hr => ?_
   subst e
-  rw [hinq, if_neg fun hc => hc hq]
+  rw [hinq, ite_eq_right fun hc => hc hq]
   exact ⟨hq, hr⟩
 
 theorem sched.release_remove.schedActX {s s' : S} {t : U64} {Q : U64 → U64 → List U64} {R : U64 → List U64}
@@ -59,7 +59,7 @@ theorem sched.release_remove.schedActX {s s' : S} {t : U64} {Q : U64 → U64 →
   have hcT : L.curW s ∈ T := h.curT
   refine hs.qstep hcT f hi ea ec fun e _ _ hq hr => ?_
   subst e
-  rw [hinq, if_neg fun hc => hc hr]
+  rw [hinq, ite_eq_right fun hc => hc hr]
   exact ⟨hq, hr⟩
 
 /-- **`donate` keeps `SchedAct`**, the current and idle threads, and the action (or leaves it non-zero). -/
@@ -71,8 +71,9 @@ theorem schedcontext.donate.schedActP {A : Type _} {ar : machine.Arch A} (hA : P
   have hcur : L.curW s ∈ T := h.1.choose_spec.choose_spec.curT
   refine WP.spec_mono (WP.spec_and
     (schedcontext.donate.curRP hA s a sc dst c h hsc hdst hc hne hrv (SchedAct st) hs ?hSt ?hDq ?hRr ?hWr ?hRs ?hTl)
-    (schedcontext.donate.idle hA s a sc dst h hsc hdst hrv)) fun r hh => ?_
-  · obtain ⟨s', a'⟩ := r
+    (schedcontext.donate.idle hA s a sc dst h hsc hdst hrv)) fun r hh => ?hPost
+  case hPost =>
+    obtain ⟨s', a'⟩ := r
     simp only [WP.uncurry'_pair] at hh ⊢
     obtain ⟨⟨⟨ec, -, -, ea, -⟩, hs'⟩, ei⟩ := hh
     refine ⟨hs', ec, ei, ?_⟩
