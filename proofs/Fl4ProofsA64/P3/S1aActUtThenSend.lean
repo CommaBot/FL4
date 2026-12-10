@@ -1,4 +1,5 @@
 import Fl4ProofsA64.P3.S1aActUtEp3Closed
+import Fl4ProofsA64.P1.S1aActSendEEnt
 
 /-!
 P3 (aarch64, Wave 34 slot 4): **the witness's Retype, then a second syscall on the new endpoint** (`ut_retype_then_send`), at the level of states.
@@ -11,7 +12,7 @@ P3 (aarch64, Wave 34 slot 4): **the witness's Retype, then a second syscall on t
    * **Budget insufficient** (`(false, t', a4)`): the syscall is `finish t' a4`; no lookup or send happens. Nothing else is said about `t'`.
 
 **Which of the two branches the witness takes is not decided here**: it depends on what `update_timestamp` reads from the arch clock.
-Not covered: the state after the second `finish`; the run relation (`S1aRunG`).
+Not covered here: the state after the second `finish`; the run relation (`S1aRunG`: `ut_retype_send_run`, `S1aActUtSendRun`, for which the entry facts at `u` and `t` are also stated).
 
 Premises: those of `ut_exit_closed` ([P] `Wit2.OpaqueWA`; [W] `OpaqueUtWA`; [W] `UtUw uw`; `MIN_BUDGET ≤ sl`; `specPtr r = armGlobalPtPtr`; the witness arch clock `WClock`). The two budget cases are antecedents inside the conclusion. No [S]. New file only.
 -/
@@ -52,8 +53,7 @@ theorem ut_stsState {T : Set U64} (s : BS) (t v : U64) (hN : NodePlaced bst T s 
   refine WP.spec_bind (obj.Tcb.set_state.spec s t v) fun s1 e1 => ?_
   subst e1
   have v1 : bL.mem (bL.wr s (stA t) v) (stA t) = v := LawfulStore.mem_wr_on ha
-  have hN1 : NodePlaced bst T (bL.wr s (stA t) v) (bL.cpu (bL.wr s (stA t) v)) := by
-    rw [LawfulStore.cpu_wr]; exact hN.ksb (bL.ksb_wr _ _ _)
+  have hN1 : NodePlaced bst T (bL.wr s (stA t) v) (bL.cpu (bL.wr s (stA t) v)) := by rw [LawfulStore.cpu_wr]; exact hN.ksb (bL.ksb_wr _ _ _)
   unfold sched.schedule_tcb
   refine WP.spec_bind (sched.cur_thread.spec _) fun t1 _ => ?_
   refine WP.spec_bind (tcb_eq.blk t t1) fun b _ => ?_
@@ -118,8 +118,7 @@ theorem ut_sendIdle (z : BS) (a : WA) (h : bL.mem z (wa EP 8#u64) = 0#u64) :
   simp
 
 theorem ut_regVal (r : U64) (hr : r.val < 37) : (Endp.regA RT r).val = RTb + 256 + 8 * r.val := by
-  have m : (core.num.U64.wrapping_mul r 8#u64).val = r.val * 8 := by
-    simp [core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits]; omega
+  have m : (core.num.U64.wrapping_mul r 8#u64).val = r.val * 8 := by simp [core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits]; omega
   have g : layout.tcb.REGS.val = 256 := by simp
   unfold Endp.regA
   rw [wa_valm, wa_valm, vRT, m, g, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
@@ -138,10 +137,13 @@ theorem ut_retype_then_send (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw
       syscall.syscall bst AR1 (witSu r wNow mt sl uw) a fl4_abi.syscall.SysSend false = ok (false, y, a') ∧
       UserRegs bst (HK).tcbs y u ∧ bL.curW u = RT ∧
       bL.mem u (regWA RT layout.reg.CAP) = 1000#u64 ∧ msg.msg_info bst u RT = ok utEmptyInfo ∧
-      FreshEp bst SL EP u ∧
+      FreshEp bst SL EP u ∧ bL.mem u (stA RT) = sched.TS_RUNNING ∧
       ∀ a2 : WA, ∃ (t : BS) (a3 : WA),
         sched.update_timestamp bst AR1 (bL.wr u (Endp.regA RT layout.reg.FAULT_IP)
           (core.num.U64.wrapping_sub (bL.mem u (regWA RT layout.reg.NEXT_IP)) 4#u64)) a2 = ok (t, a3) ∧
+        bL.mem (bL.wr u (Endp.regA RT layout.reg.FAULT_IP) (core.num.U64.wrapping_sub (bL.mem u (regWA RT layout.reg.NEXT_IP)) 4#u64))
+          (wa RT 3456#u64) = 0#u64 ∧
+        bL.curW t = RT ∧ obj.Tcb.reg bst RT t layout.reg.CAP = ok 1000#u64 ∧ EpArm bst t 1000#u64 ∧
         (∀ (t' : BS) (a4 : WA), sched.check_budget_restart bst AR1 t a3 = ok (false, t', a4) →
           syscall.syscall bst AR1 u a2 fl4_abi.syscall.SysNBSend false =
             (do let (y2, a5) ← syscall.finish bst AR1 t' a4; ok (false, y2, a5))) ∧
@@ -163,8 +165,7 @@ theorem ut_retype_then_send (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw
   have cS : bL.cpu (witSu r wNow mt sl uw) = 0#u64 := cpu2
   have ky' : bL.ksb y = KB := ky.trans kS
   have cy' : bL.cpu y = 0#u64 := cy.trans cS
-  have np : NodePlaced bst (HK).tcbs y (bL.cpu y) := by
-    rw [cy]; exact (q0.nodes _ q0.cur).ksb ky
+  have np : NodePlaced bst (HK).tcbs y (bL.cpu y) := by rw [cy]; exact (q0.nodes _ q0.cur).ksb ky
   have nodeV : ∀ o : U64, o.val < 4288 → (bL.nodeAt y (bL.cpu y) o).val = KBn + 223488 + o.val := fun o ho => by
     rw [nodeAt_val np ho]
     simp [LawfulStore.nodeBase, ky', cy']
@@ -185,8 +186,7 @@ theorem ut_retype_then_send (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw
       hcT (r := layout.reg.MSG_INFO) (by omega) (ut_set_regA y1 RT _ 0#u64)
   set f : BS := bL.wr u (Endp.regA RT layout.reg.FAULT_IP)
     (core.num.U64.wrapping_sub (bL.mem u (regWA RT layout.reg.NEXT_IP)) 4#u64) with hf
-  have wu : WritesIn bst y u (fun b => b = Endp.regA RT layout.reg.CAP ∨ b = Endp.regA RT layout.reg.MSG_INFO) :=
-    (writesIn_wr aC).trans (writesIn_wr aI)
+  have wu : WritesIn bst y u (fun b => b = Endp.regA RT layout.reg.CAP ∨ b = Endp.regA RT layout.reg.MSG_INFO) := (writesIn_wr aC).trans (writesIn_wr aI)
   have wf : WritesIn bst u f (fun b => b = Endp.regA RT layout.reg.FAULT_IP) := writesIn_wr aF
   have capU : bL.mem u (regWA RT layout.reg.CAP) = 1000#u64 := by
     change bL.mem u (Endp.regA RT layout.reg.CAP) = 1000#u64
@@ -208,10 +208,8 @@ theorem ut_retype_then_send (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw
     rw [nodeV o ho] at h
     unfold UtOff at hb
     omega
-  have offU : ∀ b, Aligned b → UtOff b → bL.mem u b = bL.mem y b := fun b al o =>
-    wu.mem_eq al fun h => h.elim (notReg b _ o (by omega)) (notReg b _ o (by omega))
-  have offF : ∀ b, Aligned b → UtOff b → bL.mem f b = bL.mem y b := fun b al o =>
-    (wf.mem_eq al (notReg b _ o (by omega))).trans (offU b al o)
+  have offU : ∀ b, Aligned b → UtOff b → bL.mem u b = bL.mem y b := fun b al o => wu.mem_eq al fun h => h.elim (notReg b _ o (by omega)) (notReg b _ o (by omega))
+  have offF : ∀ b, Aligned b → UtOff b → bL.mem f b = bL.mem y b := fun b al o => (wf.mem_eq al (notReg b _ o (by omega))).trans (offU b al o)
   have n0 : layout.node.CUR_THREAD.val = 0 := by simp
   have n16 : layout.node.SCHED_ACTION.val = 16 := by simp
   have n48 : layout.node.CUR_TIME.val = 48 := by simp
@@ -239,10 +237,8 @@ theorem ut_retype_then_send (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw
   have vSL8 : (wa SL 8#u64).val = RRb + 32 * 1000 + 8 := by rw [wa_valm, vSL]; simp
   have vEP8 : (wa EP 8#u64).val = UTb + 8 := by rw [wa_valm, vEP]; simp
   have oSL : Aligned SL ∧ UtOff SL := ⟨by unfold Aligned; rw [vSL], by unfold UtOff; rw [vSL]; omega⟩
-  have oSL8 : Aligned (wa SL 8#u64) ∧ UtOff (wa SL 8#u64) :=
-    ⟨by unfold Aligned; rw [vSL8], by unfold UtOff; rw [vSL8]; omega⟩
-  have oEP8 : Aligned (wa EP 8#u64) ∧ UtOff (wa EP 8#u64) :=
-    ⟨by unfold Aligned; rw [vEP8], by unfold UtOff; rw [vEP8]; omega⟩
+  have oSL8 : Aligned (wa SL 8#u64) ∧ UtOff (wa SL 8#u64) := ⟨by unfold Aligned; rw [vSL8], by unfold UtOff; rw [vSL8]; omega⟩
+  have oEP8 : Aligned (wa EP 8#u64) ∧ UtOff (wa EP 8#u64) := ⟨by unfold Aligned; rw [vEP8], by unfold UtOff; rw [vEP8]; omega⟩
   have inEP8 : InObj EP .ep (wa EP 8#u64) := by
     simp only [InObj, HKind.bits]
     rw [vEP8, vEP]
@@ -284,7 +280,15 @@ theorem ut_retype_then_send (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw
     have e : (wa RT 3456#u64).val = RTb + 3456 := by rw [fv _ (by simp)]; simp
     rw [k _ (field_aligned ht (by simp) (by simp)) (by unfold UtOff; rw [e]; omega)]
     exact fly
-  refine ⟨a', y, u, esys, user, curu, capU, ut_emptyMsg u infoU, fresh u offU, fun a2 => ?_⟩
+  have stV : (stA RT).val = RTb + 3328 := by rw [stA_eq, fv _ (by simp)]; simp
+  have stU : bL.mem u (stA RT) = sched.TS_RUNNING := by
+    have al : Aligned (stA RT) := by rw [stA_eq]; exact field_aligned ht (by simp) (by simp)
+    have ne : ∀ x : U64, x.val < 37 → stA RT ≠ Endp.regA RT x := fun x hx e => by
+      have h := congrArg UScalar.val e
+      rw [stV, ut_regVal x hx] at h
+      omega
+    exact (wu.mem_eq al fun h => h.elim (ne _ (by omega)) (ne _ (by omega))).trans sty
+  refine ⟨a', y, u, esys, user, curu, capU, ut_emptyMsg u infoU, fresh u offU, stU, fun a2 => ?_⟩
   have npf : NodePlaced bst (HK).tcbs f (bL.cpu f) := by rw [cf]; exact np.ksb kf
   obtain ⟨⟨t, a3⟩, eut, wt⟩ := specEx (sched.update_timestamp.w (st := bst) Wit2.ar1_total f a2 npf)
   change WritesIn bst f t (PPW bst f) at wt
@@ -321,13 +325,21 @@ theorem ut_retype_then_send (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw
     · have h := congrArg UScalar.val e
       rw [ut_regVal x (by omega), ut_regVal _ (by omega)] at h
       omega
+  have cap1000 : (1000#u64 : U64).val = 1000 := by simp
+  have look := ut_lookupAny t (rootAt t offT) (cptr := 1000#u64) (by omega) (slot := SL) (by rw [vSL, cap1000])
+  have cap : obj.Slot.cap bst SL t = ok (.Endpoint EP 0#u64 true true true true) := by rw [capA_eq, (fresh t offT).1]
+  obtain ⟨buf, ebuf, -⟩ := specEx (P0.msg.lookup_ipc_buffer.p0 bst t false RT bL.total)
+  have einfo : msg.msg_info bst t RT = ok utEmptyInfo := ut_emptyMsg t ((regT _ (by omega)).trans infoU)
+  have creg : obj.Tcb.reg bst RT t layout.reg.CAP = ok 1000#u64 := by
+    rw [tcb_reg_eqA]
+    exact congrArg ok ((regT _ (by omega)).trans capU)
+  have arm : EpArm bst t 1000#u64 :=
+    ⟨{ slot := SL, bits_left := 0#u64 }, EP, 0#u64, true, true, true, buf, utEmptyInfo, ipc.NO_EXTRA_CAPS, by rw [curT]; exact look,
+      cap, by rw [curT]; exact einfo, by rw [curT]; exact ebuf, by rw [curT]; exact ut_noExtra t buf⟩
   -- the syscall up to `budget_ok`
-  have trap0 : ((0#u64 : U64) &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS != 0#u64) = false := by
-    simp only [fl4_abi.consts.tcb_flag.TRAP_SYSCALLS]; rfl
-  have mn : ¬ fl4_abi.syscall.SysNBSend < fl4_abi.syscall.SYSCALL_MIN := by
-    simp [fl4_abi.syscall.SysNBSend, fl4_abi.syscall.SYSCALL_MIN]
-  have mx : ¬ fl4_abi.syscall.SysNBSend > fl4_abi.syscall.SYSCALL_MAX := by
-    simp [fl4_abi.syscall.SysNBSend, fl4_abi.syscall.SYSCALL_MAX]
+  have trap0 : ((0#u64 : U64) &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS != 0#u64) = false := by simp only [fl4_abi.consts.tcb_flag.TRAP_SYSCALLS]; rfl
+  have mn : ¬ fl4_abi.syscall.SysNBSend < fl4_abi.syscall.SYSCALL_MIN := by simp [fl4_abi.syscall.SysNBSend, fl4_abi.syscall.SYSCALL_MIN]
+  have mx : ¬ fl4_abi.syscall.SysNBSend > fl4_abi.syscall.SYSCALL_MAX := by simp [fl4_abi.syscall.SysNBSend, fl4_abi.syscall.SYSCALL_MAX]
   have pre : syscall.syscall bst AR1 u a2 fl4_abi.syscall.SysNBSend false =
       (do
         let (b, s2, a1) ← syscall.budget_ok bst AR1 f a2
@@ -348,7 +360,7 @@ theorem ut_retype_then_send (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw
     unfold syscall.budget_ok
     rw [eut, bind_ok]
     exact h
-  refine ⟨t, a3, eut, fun t' a4 h => ?_, fun h => ?_⟩
+  refine ⟨t, a3, eut, flAt f offF, curT, creg, arm, fun t' a4 h => ?_, fun h => ?_⟩
   · rw [pre, bud _ _ _ h, bind_ok]
     simp only [uncurry_apply_pair, Bool.false_eq_true, ite_false]
   have npt : NodePlaced bst (HK).tcbs t (bL.cpu t) := by rw [ct]; exact np.ksb kt
@@ -357,15 +369,13 @@ theorem ut_retype_then_send (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw
   have c1 : bL.cpu s1 = bL.cpu y := w1.2.1.trans ct
   have nps : NodePlaced bst (HK).tcbs s1 (bL.cpu s1) := by rw [c1]; exact np.ksb k1
   obtain ⟨X, eX, wX, stX⟩ := specEx (ut_stsState s1 RT sched.TS_RUNNING nps ht hcT)
-  have stV : (stA RT).val = RTb + 3328 := by rw [stA_eq, fv _ (by simp)]; simp
   have stsOff : ∀ (z z' : BS), bL.ksb z = bL.ksb y → bL.cpu z = bL.cpu y →
       WritesIn bst z z' (fun b => b = stA RT ∨ b = bL.nodeAt z (bL.cpu z) layout.node.SCHED_ACTION) →
       (∀ b, Aligned b → UtOff b → bL.mem z' b = bL.mem z b) ∧
       bL.mem z' (bL.nodeAt y (bL.cpu y) layout.node.CUR_THREAD) =
         bL.mem z (bL.nodeAt y (bL.cpu y) layout.node.CUR_THREAD) := by
     intro z z' k c w
-    have na : bL.nodeAt z (bL.cpu z) layout.node.SCHED_ACTION = bL.nodeAt y (bL.cpu y) layout.node.SCHED_ACTION := by
-      rw [c, nodeAt_of_ksb k]
+    have na : bL.nodeAt z (bL.cpu z) layout.node.SCHED_ACTION = bL.nodeAt y (bL.cpu y) layout.node.SCHED_ACTION := by rw [c, nodeAt_of_ksb k]
     refine ⟨fun b al o => w.mem_eq al ?_, w.mem_eq aN ?_⟩
     · rintro (e | e)
       · have h := congrArg UScalar.val e
@@ -389,13 +399,7 @@ theorem ut_retype_then_send (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw
   have curX : bL.curW X = RT := by
     rw [curAt X kX cX, mX.2, m1.2, ← curAt t kt ct]
     exact curT
-  have send : endpoint.send_ipc bst AR1 s1 a3 false false 0#u64 true true false RT EP = ok (s1, a3) :=
-    ut_sendIdle s1 a3 ((off1 _ oEP8.1 oEP8.2).trans (fry.2 _ oEP8.1 inEP8))
-  have cap1000 : (1000#u64 : U64).val = 1000 := by simp
-  have look := ut_lookupAny t (rootAt t offT) (cptr := 1000#u64) (by omega) (slot := SL) (by rw [vSL, cap1000])
-  have cap : obj.Slot.cap bst SL t = ok (.Endpoint EP 0#u64 true true true true) := by rw [capA_eq, (fresh t offT).1]
-  obtain ⟨buf, ebuf, -⟩ := specEx (P0.msg.lookup_ipc_buffer.p0 bst t false RT bL.total)
-  have einfo : msg.msg_info bst t RT = ok utEmptyInfo := ut_emptyMsg t ((regT _ (by omega)).trans infoU)
+  have send : endpoint.send_ipc bst AR1 s1 a3 false false 0#u64 true true false RT EP = ok (s1, a3) := ut_sendIdle s1 a3 ((off1 _ oEP8.1 oEP8.2).trans (fry.2 _ oEP8.1 inEP8))
   have elen : (if utEmptyInfo.length > msg.N_MSG_REGISTERS then
       if buf = 0#u64 then ok msg.N_MSG_REGISTERS else ok utEmptyInfo.length
       else ok utEmptyInfo.length) = ok 0#u64 := by
@@ -427,9 +431,6 @@ theorem ut_retype_then_send (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw
     rw [state, bind_ok]
     simp only [ite_true, Bool.false_eq_true, ite_false, bind_ok]
     rw [eX, bind_ok]
-  have creg : obj.Tcb.reg bst RT t layout.reg.CAP = ok 1000#u64 := by
-    rw [tcb_reg_eqA]
-    exact congrArg ok ((regT _ (by omega)).trans capU)
   have dsp : syscall.dispatch_syscall bst AR1 t a3 fl4_abi.syscall.SysNBSend = ok (X, a3) := by
     have n1 : fl4_abi.syscall.SysNBSend ≠ fl4_abi.syscall.SysSend := by simp [fl4_abi.syscall.SysNBSend, fl4_abi.syscall.SysSend]
     unfold syscall.dispatch_syscall
