@@ -8,6 +8,8 @@ The conclusion of `ut_retype_closed` plus: **the grown heap `H'` agrees with the
 The creation record's window length is not read from the registers (`UtArgs` abstracts the reads). It is `1` because the spec's invocation leaves the root CNode unchanged apart from slots `53` and `1000`:
 a second new cap would sit in the slot next to `1000`, which stays `Null` (`ut_notEpOfRel`).
 
+**`ut_rtEnd_heap`** (the same fact for any `S1aRtEnd` of this run) is what the proof rests on.
+
 The success path (the decode returns `Ok`). Premises (those of `ut_retype_closed`): [P] `Wit2.OpaqueWA`; [W] `OpaqueUtWA`; [W] `UtUw uw`; `MIN_BUDGET ≤ sl`; `specPtr r = armGlobalPtPtr`. No [S], no [V?]. New file only.
 -/
 
@@ -78,23 +80,18 @@ theorem ut_djA_val (dest off : U64) {k : Nat} (hk : k < 2 ^ 64) :
   simp [core.num.U64.wrapping_add_val_eq, core.num.U64.wrapping_mul_val_eq, U64.size_def, U64.numBits, kv]
 
 set_option maxHeartbeats 8000000 in
-/-- **Closed** (success path): `ut_retype_closed` with `H' = HK` away from `UTb` (module docstring). -/
-theorem ut_retype_closedF (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U64} (U : UtUw uw)
-    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
-    (Re bits : U64 → Nat) (n : U64) (a : WA) :
-    ∃ (q : BS) (a' : WA) (H' : Heap) (OS' Pp Ub' Hr' Ac' : Set U64),
-      untyped.decode bst AR1 (witSu r wNow mt sl uw) a 1#u64 6#u64 (bwv (RRb + 32 * 53))
-        (.Untyped (bwv UTb) 20#u64 0#u64 false) (bwv IPb) witExtra = ok (.Ok (), q, a') ∧
-      HK (bwv UTb) = none ∧ H' (bwv UTb) = some .ep ∧ (∀ x, x ≠ bwv UTb → H' x = HK x) ∧
-      capA bst (witSu r wNow mt sl uw) (bwv (RRb + 32 * 1000)) = .Null ∧
-      (∃ badge x y z w, capA bst q (bwv (RRb + 32 * 1000)) = .Endpoint (bwv UTb) badge x y z w) ∧
-      Ub' ⊆ w1Ub ∧
-      S1aChainD bst AR1 H' (bootCs 1) OS' ∅ w1Ub Ub' (w1Pt ∪ {bwv KTb}) Pp (insert (bwv KTb) w1Tb) Hr' ∅ {bwv KTb}
-        (Function.update w1Lv (bwv KTb) 1) Re bits (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192) Ac' S2Q
-        (utTyK r mt sl uw Re bits) q := by
-  obtain ⟨q, a', H', OS1, Ub', Ac', s1, lo, hi, aligned, nt, us, dest, off, win, run, E, two, absent, ep, hUb, Pp,
-    chain⟩ := ut_rtEnd O OU U hsl hr Re bits n a
-  obtain ⟨q1, a1, -, -, -, -, -, -, run1, -, -, null1000, cap1000, -, -⟩ := ut_retype_closed O OU U hsl hr Re bits n a
+/-- **Any bundle of the witness's Retype has the heap `HK` away from `UTb`** (module docstring: the window length is `1`). -/
+theorem ut_rtEnd_heap (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U64} (U : UtUw uw)
+    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
+    {q : BS} {a' : WA} {H' : Heap} {OS1 Ub' Ac' : Set U64} {s1 : BS} {lo hi : Nat} {aligned nt us dest off win : U64}
+    (run : untyped.decode bst AR1 (witSu r wNow mt sl uw) a 1#u64 6#u64 (bwv (RRb + 32 * 53))
+      (.Untyped (bwv UTb) 20#u64 0#u64 false) (bwv IPb) witExtra = ok (.Ok (), q, a'))
+    (E : S1aRtEnd bst HK (bootCs 1) (w1OS KB IB 1) ∅ Ub' w1U (H1).scs (witSu r wNow mt sl uw)
+      (IB : U64).val ((IB : U64).val + 1 * 8192) (bwv (RRb + 32 * 53)) (bwv UTb) 20#u64 0#u64 false witExtra
+      H' OS1 Ac' s1 q lo hi aligned nt us dest off win)
+    (two : nt.val = 2) : ∀ t, t ≠ bwv UTb → H' t = HK t := by
+  obtain ⟨q1, a1, -, -, -, -, -, -, run1, -, -, null1000, cap1000, -, -⟩ :=
+    ut_retype_closed O OU U hsl hr (fun _ => 0) (fun _ => 0) 0#u64 a
   obtain rfl : q1 = q := (Prod.mk.inj (Prod.mk.inj (ok_inj_ff (run1.symm.trans run))).2).1
   obtain ⟨q2, a2, _, _, _, _, _, _, cs, run2, hcur, hrel, hk, -, hrest⟩ := ut_decodeRel O OU U hsl hr a
   obtain rfl : q2 = q1 := (Prod.mk.inj (Prod.mk.inj (ok_inj_ff (run2.symm.trans run))).2).1
@@ -164,6 +161,29 @@ theorem ut_retype_closedF (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw :
       | some k =>
         rw [E.rt.creation.grow t k e0] at e
         cases e
+  exact heap
+
+set_option maxHeartbeats 8000000 in
+/-- **Closed** (success path): `ut_retype_closed` with `H' = HK` away from `UTb` (module docstring). -/
+theorem ut_retype_closedF (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U64} (U : UtUw uw)
+    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
+    (Re bits : U64 → Nat) (n : U64) (a : WA) :
+    ∃ (q : BS) (a' : WA) (H' : Heap) (OS' Pp Ub' Hr' Ac' : Set U64),
+      untyped.decode bst AR1 (witSu r wNow mt sl uw) a 1#u64 6#u64 (bwv (RRb + 32 * 53))
+        (.Untyped (bwv UTb) 20#u64 0#u64 false) (bwv IPb) witExtra = ok (.Ok (), q, a') ∧
+      HK (bwv UTb) = none ∧ H' (bwv UTb) = some .ep ∧ (∀ x, x ≠ bwv UTb → H' x = HK x) ∧
+      capA bst (witSu r wNow mt sl uw) (bwv (RRb + 32 * 1000)) = .Null ∧
+      (∃ badge x y z w, capA bst q (bwv (RRb + 32 * 1000)) = .Endpoint (bwv UTb) badge x y z w) ∧
+      Ub' ⊆ w1Ub ∧
+      S1aChainD bst AR1 H' (bootCs 1) OS' ∅ w1Ub Ub' (w1Pt ∪ {bwv KTb}) Pp (insert (bwv KTb) w1Tb) Hr' ∅ {bwv KTb}
+        (Function.update w1Lv (bwv KTb) 1) Re bits (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192) Ac' S2Q
+        (utTyK r mt sl uw Re bits) q := by
+  obtain ⟨q, a', H', OS1, Ub', Ac', s1, lo, hi, aligned, nt, us, dest, off, win, run, E, two, absent, ep, hUb, Pp,
+    chain⟩ := ut_rtEnd O OU U hsl hr Re bits n a
+  obtain ⟨q1, a1, -, -, -, -, -, -, run1, -, -, null1000, cap1000, -, -⟩ := ut_retype_closed O OU U hsl hr Re bits n a
+  obtain rfl : q1 = q := (Prod.mk.inj (Prod.mk.inj (ok_inj_ff (run1.symm.trans run))).2).1
+  have heap := ut_rtEnd_heap O OU U hsl hr a run E two
+  obtain ⟨badge, x, y, z, w, cap⟩ := cap1000
   exact ⟨_, _, H', _, Pp, Ub', _, Ac', run, absent, ep, heap, null1000, ⟨badge, x, y, z, w, cap⟩, hUb, chain⟩
 
 end
