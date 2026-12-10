@@ -1,9 +1,9 @@
-import Fl4ProofsA64.P1.S1aActUtFresh
+import Fl4ProofsA64.P1.S1aActUtEnd
 
 /-!
 P1 (aarch64, Wave 34 slot 4): **`growChain` under `hfresh`** (`untyped.decode.growChainF`).
 
-The conclusion of `untyped.decode.growChain`, with its `hresT`, `hresV` and `hown` replaced by `hfresh` (a childless RAM Untyped has free index `0`).
+The conclusion of `untyped.decode.growChain`, with its `hresT`, `hresV` and `hown` replaced by `hfresh` (a childless RAM Untyped has free index `0`), and without its antecedent `H1 = H` on the chain: under `hfresh` the reset drops nothing (`S1aRtIn.heap1_hfresh`).
 It is a sibling, not a weakening: `hfresh` and `hown` do not imply each other (`hfresh` is about the invoked Untyped's free index, `hown` about who names each table word), and `growChain` is unchanged.
 It is `growChainOf` at `ut_hresT_fresh`, `ut_hresV_fresh` (through `keepTcbWords`, `keepVcpuWords`) and `vsKeepF`.
 
@@ -37,16 +37,22 @@ theorem untyped.decode.growChainF (hA : P0.ArchTotal ar) (KT : KTab ar Kt KLv)
         (∃ (H1 : Heap) (OS1 : Set U64) (s1 : S) (lo hi : Nat) (aligned nt us dest off win : U64),
             S1aRtIn st H Cs OS U Ac0 s ia ie slot p sb fi dev extra H1 H' OS1 s1 q lo hi aligned nt us dest off win ∧
             OS' = s1aRtSlots OS1 dev nt us aligned win ∧
-            ((nt.val = 2 ∨ nt.val = 3) → H1 = H →
+            ((nt.val = 2 ∨ nt.val = 3) →
               ∃ (Hr' Ac' : Set U64), S1aChainD st ar H' Cs OS' Vc Uq Ub Pt Pp Tb Hr' Te Kt Lv Re bits KLv n ia ie Ac' K Ty q)) ∨
         (H' = H ∧ OS' = OS ∧ q = s) ⦄ := by
   have V := D0.ch.sys.sys.stz.1.2.2.1
   have cap : capA st s slot = .Untyped p sb fi dev := okinj ((capA_eq s slot).symm.trans source)
-  exact untyped.decode.growChainOf hA KT D0 D P source masks pools hal hsp a lbl len buf
+  refine WP.spec_mono (untyped.decode.growChainOf hA KT D0 D P source masks pools hal hsp a lbl len buf
     (untyped.decode.keepTcbWords hA D P D0.ch.sys source masks hsp D0.ch.hks (T0 := H.tcbs)
       (Set.Subset.refl _) (ut_hresT_fresh V P.src cap hfresh) a lbl len buf)
     (untyped.decode.keepVcpuWords hA D P D0.ch.sys source masks D0.I.vty D0.ch.del.vc D0.ch.col.vh
       (ut_hresV_fresh V P.src cap hfresh D0.ch.col.vh) a lbl len buf)
-    (untyped.decode.vsKeepF hA D P D0.ch.sys source masks D0.ch.del.vr D0.ch.r2.footprint hfresh a lbl len buf)
+    (untyped.decode.vsKeepF hA D P D0.ch.sys source masks D0.ch.del.vr D0.ch.r2.footprint hfresh a lbl len buf))
+    fun r h => ?_
+  obtain ⟨x, q, a'⟩ := r
+  obtain ⟨H', OS', g⟩ := h
+  refine ⟨H', OS', g.imp ?_ id⟩
+  rintro ⟨H1, OS1, s1, lo, hi, aligned, nt, us, dest, off, win, rt, eOS, chain⟩
+  exact ⟨H1, OS1, s1, lo, hi, aligned, nt, us, dest, off, win, rt, eOS, fun hnt => chain hnt (rt.heap1_hfresh hfresh)⟩
 
 end Fl4ProofsA64.P1.W7.R.ST
