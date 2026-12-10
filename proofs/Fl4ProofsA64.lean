@@ -3632,5 +3632,9 @@ import Fl4ProofsA64.P1.S1aSchedSwitchVal
 import Fl4ProofsA64.P1.S1aActCfPrim
 import Fl4ProofsA64.P1.S1aActCfFlags
 import Fl4ProofsA64.P1.S1aActCfMain
+import Fl4ProofsA64.P1.S1aActScWo
+import Fl4ProofsA64.P1.S1aActScArmT
+import Fl4ProofsA64.P1.S1aActScRun
+import Fl4ProofsA64.P1.S1aActScEnt
 import Fl4ProofsA64.P3.S1aActUtSuffClosed
 import Fl4ProofsA64.P1.S1aSchedYieldVal
