@@ -205,7 +205,8 @@ theorem cfg_two_step (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
       unfold Sched.rawNextA at this
       rw [← ha] at this
       exact this
-    show ok (⟨Fl4SpecA64.fl4RawCounterOracle (a.ms.timeState + 1)⟩, _) = _
+    show (ok ((⟨Fl4SpecA64.fl4RawCounterOracle (a.ms.timeState + 1)⟩ : U64), { a with ms := Sched.rawStateA a.ms }) :
+      Result (U64 × WA)) = _
     rw [h1]; rfl
   have clk : ClockStill (st := bst) AR1 a (rcPre (cfgS4 20#u64 s') RT) := by
     unfold ClockStill
