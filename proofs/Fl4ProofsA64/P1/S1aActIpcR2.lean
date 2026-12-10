@@ -340,6 +340,62 @@ theorem endpoint.take_reply.schedAct {A : Type _} {ar : machine.Arch A} (s : S) 
     · exact (WP.spec_ok _).2 hs
   all_goals exact (WP.spec_ok _).2 hs
 
+/-- **`maybe_return_sched_context` keeps `SchedAct`** (hook `hMR` of `receive_ipc.invP` with `P := SchedAct`). -/
+theorem notification.maybe_return_sched_context.schedAct (s : S) (n t : U64) (Q : U64 → U64 → List U64)
+    (R : U64 → List U64) (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s)
+    (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s) (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s) (ht : t ∈ T)
+    (hout : (L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64 ∧ (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64 ∧
+      L.actionW s ≠ t)
+    (hidle : L.idleW s ≠ t) (hs : SchedAct st s) :
+    notification.maybe_return_sched_context st s n t ⦃ s' => SchedAct st s' ⦄ := by
+  have hta := h.tcbs t ht
+  unfold notification.maybe_return_sched_context
+  step with obj.Ntfn.sc.any as ⟨i, _⟩
+  step with obj.Sc.is_null.spec as ⟨b, eb⟩
+  split
+  · exact (WP.spec_ok _).2 hs
+  rename_i hb
+  have hi0 : i ≠ 0#u64 := fun e => hb (by rw [eb, e]; rfl)
+  step with obj.Tcb.sc.spec as ⟨i1, ei1⟩
+  split
+  · rename_i hii
+    have hsc : L.mem s (scA t) = i := by rw [← ei1, hii]
+    step with obj.Tcb.set_sc.wr as ⟨s1, e1⟩
+    step with obj.Sc.set_tcb.wr as ⟨s2, e2⟩
+    have key := unbind_state h hB hX hS hSg ht hout hidle hsc hi0
+    rw [← e1, ← e2] at key
+    obtain ⟨k1, kB, kB3, k3, k4, k5, q2, st2, a2, i2, r2, sa2, ks2⟩ := key
+    step with sched.cur_thread.spec as ⟨t1, et1⟩
+    step with tcb_eq.blk as ⟨b1, eb1⟩
+    split
+    · by_cases ha0 : L.actionW s2 = 0#u64
+      · refine WP.spec_mono (sched.reschedule_required.resume s2 ha0) fun s3 e3 => ?_
+        subst e3
+        intro h0
+        rw [actionW_wr_act (k1.nodes _ k1.cur)] at h0
+        exact absurd h0 (by decide)
+      · exact sched.reschedule_required.schedAct s2 Q R k1 (kB fun _ => ha0) k5
+    · -- `t` is not current: two writes outside the key words
+      have hw1 := wr_tcb_keys (K := 3464#u64) (v := 0#u64) h.tcbs ht (h.nodes _ h.cur) (by simp) (by simp) (by simp)
+        (by simp)
+      rw [← scA_eq] at hw1
+      obtain ⟨-, ec1, -⟩ := hw1
+      have hs1 : SchedAct st s1 := by
+        rw [e1, scA_eq]
+        exact hs.wrTcb h.tcbs h.curT ht (h.nodes _ h.cur) (by simp) (by simp) (by simp) (by simp)
+      obtain ⟨hiS, -, -⟩ := hX.2.2.bound t ht (by rw [hsc]; exact hi0)
+      rw [hsc] at hiS
+      have hm := h.omega _ (hSg.sub _ (hX.1.fixW i hiS).1)
+      have hN1 : NodePlaced st T s1 (L.cpu s1) := by
+        rw [e1, LawfulStore.cpu_wr]; exact (h.nodes _ h.cur).ksb (L.ksb_wr _ _ _)
+      refine (WP.spec_ok _).2 ?_
+      rw [e2]
+      refine SchedAct.wrOut (Cs := Cs) hs1 h.tcbs ?_ hN1 ?_ ?_
+      · rw [e1, ec1]; exact h.curT
+      · rw [e1, LawfulStore.cpu_wr]; exact h.cur
+      · rw [e1]; exact hm.ksb (L.ksb_wr _ _ _)
+  · exact (WP.spec_ok _).2 hs
+
 variable {P3Ok : S → Prop} {U : Set U64}
 
 /-- **`do_reply_transfer` keeps `SchedAct`** (the leaf of `ipc.do_reply_transfer.bxiP`, `P := PC st (the replied-to thread)`).
