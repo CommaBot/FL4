@@ -27,17 +27,16 @@ theorem FrBw.ofPage {H : Heap} {OS : Set U64} {b ptr : U64} {z : Nat} (hH : Heap
   · subst e
     rw [hp] at hq
     cases hq
-    rcases hk with hk | ⟨y, hk⟩ | ⟨-, hk⟩ <;> cases hk
+    rcases hk with hk | ⟨y, hk⟩ | ⟨hk, -⟩ <;> cases hk
   · have d := hH.disj q k ptr (.other z) hq hp e
     obtain ⟨i1, i2⟩ := hin
-    simp only [HKind.bits] at d
-    generalize 2 ^ k.bits = A at *
-    generalize 2 ^ z = B at *
-    omega
+    rcases d with d | d
+    · exact absurd (lt_of_lt_of_le i2 (le_trans d h1)) (lt_irrefl _)
+    · exact absurd (lt_of_lt_of_le h2 (le_trans d i1)) (lt_irrefl _)
 
 /-- **`hW` for words of a page**: each word `b ∈ W` is in `Uq`, in a page object, off every `OS` slot, aligned, and lies in the page of a `Frame` cap of an `OS` slot (`FrCw`). -/
 theorem hW_page {H : Heap} {OS Uq : Set U64} {s : S} {W : Set U64} {ptr : U64} {z : Nat} {y : U64} {size : capability.FrameSize}
-    {rights : U64} {x1 x2 x3 x4 : U64} {bits : U64} (hH : HeapOK H) (hp : H ptr = some (.other z)) (hz : 12 ≤ z)
+    {rights : U64} {x1 x2 : Bool} {x3 x4 : U64} {bits : U64} (hH : HeapOK H) (hp : H ptr = some (.other z)) (hz : 12 ≤ z)
     (hUq : ∀ b ∈ W, b ∈ Uq) (hal : ∀ b ∈ W, Aligned b) (hin : ∀ b ∈ W, ptr.val ≤ b.val ∧ b.val < ptr.val + 2 ^ z)
     (hos : ∀ b ∈ W, ∀ y ∈ OS, ¬ (y.val ≤ b.val ∧ b.val < y.val + 32))
     (hy : y ∈ OS) (hc : capA st s y = .Frame ptr size rights false x1 x2 x3 x4)
