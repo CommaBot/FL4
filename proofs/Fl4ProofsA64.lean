@@ -3544,3 +3544,8 @@ import Fl4ProofsA64.P1.S1aActUtS2Dec
 import Fl4ProofsA64.P1.S1aActIdleYield
 
 import Fl4ProofsA64.P1.S1aActFastWit
+import Fl4ProofsA64.P1.S1aActUtPin
+import Fl4ProofsA64.P3.S1aActUtSpec
+import Fl4ProofsA64.P1.S1aActUtKtAdd
+import Fl4ProofsA64.P1.S1aActUtKtS2
+import Fl4ProofsA64.P3.S1aActUtClosed
