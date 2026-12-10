@@ -1,14 +1,14 @@
 import Fl4ProofsA64.P1.S1aActReplyArm
 import Fl4ProofsA64.P1.S1aActCall
+import Fl4ProofsA64.P1.S1aEntrySysReplyRecvA
 import Fl4ProofsA64.P1.S1aActRecvD
 
 /-!
 P1 (aarch64, W30 slot 2): **the decode hook of `handle_invocation` on a Reply cap** (`ReplyRecv`'s first phase: `call = false`,
 `blocking = false`, `can_donate = true`, `first_phase = true`).
 
-* **`ReplyArm`**: the lookups give a Reply cap.
 * **`InvDec.ofReply`**: S1aActInv's `InvDec` with the arm's `SchedAct` from `syscall.decode_invocation.reply.pcr`, the chain decode (`KDec`) from
-  the entry's hook `hKD`, and `r ≠ Err Preempted` from the arm's answer `Ok`.
+  the entry's hook `hKD`, the Reply cap and the decode facts from `RrDec`, and `r ≠ Err Preempted` from the arm's answer `Ok`.
 
 Named premises: [P] `P0.ArchTotal`; **[S] `TlcHook`** (S1aActReplyArm). New file only.
 -/
@@ -30,24 +30,13 @@ local notation "KDc" Ub:max s:max a:max c:max call:max blk:max don:max fp:max =>
 local notation "ID" Ub:max s:max a:max c:max call:max blk:max don:max fp:max =>
   InvDec st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s a c call blk don fp
 
-variable (st) in
-/-- **The Reply arm**: the lookups give a Reply cap. -/
-def ReplyArm (s : S) (cptr : U64) : Prop :=
-  ∃ r1 p g buf info e', cspace.lookup_slot st s (L.curW s) cptr = ok (core.result.Result.Ok r1) ∧
-    obj.Slot.cap st r1.slot s = ok (.Reply p g) ∧ msg.msg_info st s (L.curW s) = ok info ∧
-    msg.lookup_ipc_buffer st s false (L.curW s) = ok buf ∧
-    ipc.lookup_extra_caps st s (L.curW s) buf info = ok (core.result.Result.Ok e')
-
 set_option maxHeartbeats 8000000 in
 /-- **The decode hook on a Reply cap, the `ReplyRecv` first-phase shape** (module docstring). -/
 theorem InvDec.ofReply (hA : P0.ArchTotal ar) {s : S} {a : A} {cptr : U64} (D : CD Ub s)
-    (hKD : KDc Ub s a cptr false false true true) (hLk : LkDec st H Cs OS U Ac s cptr) (hs : SchedAct st s)
-    (hTL : TlcHook st ar H Cs Ac) (harm : ReplyArm st s cptr) : ID Ub s a cptr false false true true := by
+    (hKD : KDc Ub s a cptr false false true true) (hDec : RrDec st H Cs OS U Ac s cptr) (hs : SchedAct st s)
+    (hTL : TlcHook st ar H Cs Ac) : ID Ub s a cptr false false true true := by
   intro r1 cap buf info e length er ec ei eb er2
-  obtain ⟨Dp, Pp'⟩ := hLk r1 cap buf info e er ec ei eb er2
-  obtain ⟨r1', p, g, buf', info', e', hlk, hcap, hi, hb, he⟩ := harm
-  rw [er] at hlk; cases ok_inj_ff hlk
-  rw [ec] at hcap; cases ok_inj_ff hcap
+  obtain ⟨⟨p, g, rfl⟩, Dp, Pp'⟩ := hDec r1 cap buf info e er ec ei eb er2
   refine WP.spec_mono (WP.spec_and (hKD r1 _ buf info e length er ec ei eb er2)
     (syscall.decode_invocation.reply.pcr hA D.I Dp Pp' D.ch.sys D.ch.sym D.ch.hks a info.label length false false true true
       buf hs hTL)) fun r h => ?_
