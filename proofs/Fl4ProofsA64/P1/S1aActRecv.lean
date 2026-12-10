@@ -3,7 +3,7 @@ import Fl4ProofsA64.P1.S1aActSig
 import Fl4ProofsA64.P1.QueueXferA
 
 /-!
-P1 (aarch64, A64-P1 Wave-28 slot 4): **`SchedAct` through the receive entry**, instantiating `wait_for_sender.invP`, `receive_ipc.invP` and
+P1 (aarch64, A64-P1 Wave-28 slot 4): **`SchedAct` through the receive entry**, instantiating `wait_for_sender.invP`, `receive_ipc.invPR` and
 `receive_signal.blockP` (QueueBlock, Rule R, W28).
 * **`wait_for_sender.schedAct`** (hooks: `recv_block.schedAct`, `SchedAct.wrΩ`, `ep_append.schedAct`, `SchedAct.wrTcb`): no premise.
 * **`maybe_donate_sched_context.schedAct'`** (`hne` from `BoundInv.resume`), **`ntfn_take.schedAct`**, **`complete_signal.schedAct`**:
@@ -12,7 +12,7 @@ P1 (aarch64, A64-P1 Wave-28 slot 4): **`SchedAct` through the receive entry**, i
 * **`receive_ipc.schedAct`**: premises of `receive_ipc.ipc` ([J] `hRV`, [J] `hvm`, `hNt`) and **[S] `hRFS`** (`receive_from_sender`
   keeps `SchedAct ∧ BlkOK`; Slot 3's `receive_from_sender.schedAct'` instantiates it).
 * **`handle_recv.schedAct`**: `handle_recv.bxiA`'s dispatch walk with the exits' leaves; **[S] `hCF`** (`cap_fault_recv` keeps
-  `SchedAct`: `handle_fault.schedAct` is not delivered) and **[S] `hRFS`**.
+  `SchedAct`: Slot 5's `handle_fault.schedAct` instantiates it) and **[S] `hRFS`**.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -341,7 +341,7 @@ theorem endpoint.receive_ipc.schedAct {A : Type _} {ar : machine.Arch A} (hA : P
       endpoint.receive_from_sender st ar s2 a2 t e r ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ SchedAct st s' ⦄) :
     endpoint.receive_ipc st ar s a t cap blocking reply_cap ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧
       SchedAct st s' ⦄ :=
-  endpoint.receive_ipc.invP ar s a t cap blocking reply_cap e (SchedAct st)
+  endpoint.receive_ipc.invPR ar s a t cap blocking reply_cap e (SchedAct st)
     (fun s a Q R h hB hX hS hSg hc hcap hP => fun _ hq =>
       WP.spec_and hq (endpoint.take_reply.schedAct s a t reply_cap Q R h hB hX hSg hcap hP))
     (fun s n Q R h hB hX hS hSg ht hout hidle hP => fun _ hq =>
@@ -368,7 +368,7 @@ theorem endpoint.receive_ipc.schedAct {A : Type _} {ar : machine.Arch A} (hA : P
         · exact hc1.nrp e)
     hRFS hs
 
-/-- **`handle_recv` keeps `SchedAct`** (with the `BlkOK` invariants): `bxiA`'s dispatch walk (cap lookups, then `receive_ipc`,
+/-- **`handle_recv` keeps `SchedAct`**: `bxiA`'s dispatch walk (cap lookups, then `receive_ipc`,
 `receive_signal` or a cap fault) with the exits' `SchedAct` leaves. Two named premises: **[S] `hCF`** (`cap_fault_recv` keeps
 `SchedAct`: `handle_fault.schedAct` is not delivered) and **[S] `hRFS`** (`receive_from_sender` keeps `SchedAct` and `BlkOK`
 at the `RecvPre` states: Slot 3's `schedAct'`). [J] `hRV`, `hvm`, as in `handle_recv.bxiA`. -/
@@ -378,8 +378,7 @@ theorem syscall.handle_recv.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0
     (hlk : ∀ cptr, cspace.lookup_cap st s (L.curW s) cptr ⦃ r => ∀ c, r = .Ok c → CapTyped H Rp Nt c ⦄)
     (h3 : ∀ n ∈ Nt, L.epState s n ≠ 3#u64) (hRV : RunVcpuInv st T s)
     (hvm : L.mem s (stA (L.curW s)) ≠ sched.TS_RUNNING_VM)
-    (hCF : ∀ cptr lf, syscall.cap_fault_recv st ar s a cptr lf ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧
-      SchedAct st s' ⦄)
+    (hCF : ∀ cptr lf, syscall.cap_fault_recv st ar s a cptr lf ⦃ s' _ => SchedAct st s' ⦄)
     (hRFS : ∀ (rc : capability.Cap) (e : U64), (∀ p g, rc = .Reply p g → p ∈ Rp) → H e = some .ep →
       ∀ (s2 : S) (a2 : A) (r : U64), BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s2 → CanBlock st T Ac s2 (L.curW s) →
       (r ≠ 0#u64 → r ∈ Rp ∧ (L.mem s2 (rTcbA r) = 0#u64 ∨ L.mem s2 (rTcbA r) = L.curW s)) →
@@ -387,18 +386,24 @@ theorem syscall.handle_recv.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0
       L.epState s2 e ≠ 0#u64 → L.epState s2 e ≠ 2#u64 → RecvPre st ar s a (L.curW s) rc s2 → SchedAct st s2 →
       endpoint.receive_from_sender st ar s2 a2 (L.curW s) e r ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧
         SchedAct st s' ⦄) :
-    syscall.handle_recv st ar s a blk rep ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ SchedAct st s' ⦄ := by
+    syscall.handle_recv st ar s a blk rep ⦃ s' _ => SchedAct st s' ⦄ := by
   obtain ⟨⟨Q, R, h0⟩, hB, hX, hS, hSg⟩ := h
-  have ok0 : (ok (s, a) : Result (S × A)) ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ SchedAct st s' ⦄ :=
-    (WP.spec_ok _).2 ⟨⟨⟨Q, R, h0⟩, hB, hX, hS, hSg⟩, hs⟩
+  have ok0 : (ok (s, a) : Result (S × A)) ⦃ s' _ => SchedAct st s' ⦄ := (WP.spec_ok _).2 hs
   have RI : ∀ (c rc : capability.Cap) (e : U64), capability.Cap.ptr c = ok e → H e = some .ep →
       (∀ p g, rc = .Reply p g → p ∈ Rp) →
-      endpoint.receive_ipc st ar s a (L.curW s) c blk rc ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧
-        SchedAct st s' ⦄ := fun c rc e hp hH hr =>
-    endpoint.receive_ipc.schedAct hA s a _ c blk rc e Q R h0 hB hX hS hSg hc hp hH hr hNt hRV hvm hs (hRFS rc e hr hH)
+      endpoint.receive_ipc st ar s a (L.curW s) c blk rc ⦃ s' _ => SchedAct st s' ⦄ := fun c rc e hp hH hr =>
+    WP.spec_mono (endpoint.receive_ipc.schedAct hA s a _ c blk rc e Q R h0 hB hX hS hSg hc hp hH hr hNt hRV hvm hs
+      (hRFS rc e hr hH)) fun r h => by
+        obtain ⟨s', a'⟩ := r
+        simp only [WP.uncurry'_pair] at h ⊢
+        exact h.2
   have RS : ∀ n, n ∈ Nt → H n = some .ntfn → notification.receive_signal st ar s a (L.curW s) n blk ⦃ s' _ =>
-      BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ SchedAct st s' ⦄ := fun n hn hH =>
-    notification.receive_signal.schedAct hA s a _ n blk Q R h0 hB hX hS hSg hc hn hH (h3 n hn) (hRV.zero hc.mem hvm) hs
+      SchedAct st s' ⦄ := fun n hn hH =>
+    WP.spec_mono (notification.receive_signal.schedAct hA s a _ n blk Q R h0 hB hX hS hSg hc hn hH (h3 n hn)
+      (hRV.zero hc.mem hvm) hs) fun r h => by
+        obtain ⟨s', a'⟩ := r
+        simp only [WP.uncurry'_pair] at h ⊢
+        exact h.2
   have CF := hCF
   unfold syscall.handle_recv
   step with sched.cur_thread.spec as ⟨t, et⟩

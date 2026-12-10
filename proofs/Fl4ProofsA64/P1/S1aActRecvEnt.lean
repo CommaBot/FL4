@@ -35,8 +35,7 @@ local notation "CD" Ub:max s:max =>
 variable (st ar H Cs Ac) in
 /-- The two **[S]** premises of `handle_recv.schedAct` at the state `s` (`blk`, `rep` are `handle_recv`'s flags). -/
 def RecvS (s : S) (a : A) : Prop :=
-  (∀ cptr lf, syscall.cap_fault_recv st ar s a cptr lf ⦃ s' _ => BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns
-    H.scBits Ac s' ∧ SchedAct st s' ⦄) ∧
+  (∀ cptr lf, syscall.cap_fault_recv st ar s a cptr lf ⦃ s' _ => SchedAct st s' ⦄) ∧
   (∀ (rc : capability.Cap) (e : U64), (∀ p g, rc = .Reply p g → p ∈ H.replies) → H e = some .ep →
     ∀ (s2 : S) (a2 : A) (r : U64), BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s2 →
     CanBlock st H.tcbs Ac s2 (L.curW s) →
@@ -111,11 +110,7 @@ theorem syscall.syscall.recv.entA (hA : P0.ArchTotal ar) {s : S} (a : A) {number
   step with obj.Tcb.reg.spec as ⟨cptr⟩
   step with obj.Tcb.reg.spec as ⟨reply⟩
   have hSA : syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 _ => SchedAct st s3 ⦄ :=
-    WP.spec_mono (syscall.handle_recv.schedAct hA (fun n hn => hn) s2 a2 blk rep D2.ch.blk hsa hc hlk h3 hRV hvm
-      hRS.1 hRS.2) fun r h => by
-        obtain ⟨s3, a3⟩ := r
-        simp only [WP.uncurry'_pair] at h ⊢
-        exact h.2
+    syscall.handle_recv.schedAct hA (fun n hn => hn) s2 a2 blk rep D2.ch.blk hsa hc hlk h3 hRV hvm hRS.1 hRS.2
   have key : syscall.handle_recv st ar s2 a2 blk rep ⦃ s3 a3 => KD Ub2 s2 s3 ∧ RunVcpuInv st H.tcbs s3 ∧
       SchedAct st s3 ⦄ :=
     WP.spec_mono (WP.spec_and (WP.spec_and (syscall.handle_recv.chainDK hA a2 blk rep D2 Pz2 hc hrun h3 hRV hvm) hhi) hSA)

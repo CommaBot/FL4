@@ -1968,10 +1968,10 @@ theorem ntfn_active_val : obj.NTFN_ACTIVE = 2#u64 := by unfold obj.NTFN_ACTIVE; 
 theorem ep_recv_val' : obj.EP_RECV = 2#u64 := by unfold obj.EP_RECV; rfl
 
 
-/-- **`receive_ipc` with a step-preserved predicate `P`** (Rule R, W27; see `ipc.do_reply_transfer.bxiP`): the hooks
-say that `take_reply`, `maybe_return_sched_context` and `wait_for_sender` keep `P`, and `hcs`/`hrfs` carry `P`; `P := fun _ => True`
-gives `.inv`. -/
-theorem endpoint.receive_ipc.invP {A : Type _} (ar : machine.Arch A) (s : S) (a : A) (t : U64)
+/-- **`receive_ipc` with a step-preserved predicate `P` and the `RecvPre` fact at the `complete_signal` end** (Rule R, W28):
+`invP` with `RecvPre st ar s a t reply_cap s1` added to the premises of the `hcs` hook (the `RunVcpuInv` of `complete_signal.ipc`
+needs it); `invP` is its consequence. -/
+theorem endpoint.receive_ipc.invPR {A : Type _} (ar : machine.Arch A) (s : S) (a : A) (t : U64)
     (cap : capability.Cap) (blocking : Bool) (reply_cap : capability.Cap) (e : U64)
     (P : S → Prop)
     -- hook: `take_reply` keeps `P`
@@ -2085,6 +2085,47 @@ theorem endpoint.receive_ipc.invP {A : Type _} (ar : machine.Arch A) (s : S) (a 
   · try simp only [Aeneas.Std.bind_ok]
     exact tail s1 a1 Q R h1 hB1 hX1 hS1 hSg1 hc1 hr1 kb1 ib1 hP1 (Or.inl rfl)
 
+/-- **`receive_ipc` with a step-preserved predicate `P`** (Rule R, W27; see `ipc.do_reply_transfer.bxiP`): the hooks
+say that `take_reply`, `maybe_return_sched_context` and `wait_for_sender` keep `P`, and `hcs`/`hrfs` carry `P`; `P := fun _ => True`
+gives `.inv`. -/
+theorem endpoint.receive_ipc.invP {A : Type _} (ar : machine.Arch A) (s : S) (a : A) (t : U64)
+    (cap : capability.Cap) (blocking : Bool) (reply_cap : capability.Cap) (e : U64)
+    (P : S → Prop)
+    -- hook: `take_reply` keeps `P`
+    (hTR : ∀ (s : S) (a : A) (Q : U64 → U64 → List U64) (R : U64 → List U64), SchedQueuesInv st T Cs Ω H s Q R →
+      BoundInv st T Ac s → XInv st T Cs Ω Sg Rp Scs Nt Z s → SCsOK st T Ω Sg Scs Z Ac s → SgOK st Ω Sg s →
+      CanBlock st T Ac s t → (∀ p g, reply_cap = .Reply p g → p ∈ Rp) → P s →
+      Pres P (fun r => r.2.1) (endpoint.take_reply st ar s a t reply_cap))
+    -- hook: the bound notification's SC going back (`maybe_return_sched_context`) keeps `P`
+    (hMR : ∀ (s : S) (n : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64), SchedQueuesInv st T Cs Ω H s Q R →
+      BoundInv st T Ac s → XInv st T Cs Ω Sg Rp Scs Nt Z s → SCsOK st T Ω Sg Scs Z Ac s → SgOK st Ω Sg s → t ∈ T →
+      ((L.mem s (inqA t) &&& sched.Q_QUEUED) = 0#u64 ∧ (L.mem s (inqA t) &&& sched.Q_RELEASE) = 0#u64 ∧
+        L.actionW s ≠ t) → L.idleW s ≠ t → P s → Pres P id (notification.maybe_return_sched_context st s n t))
+    -- hook: blocking on the endpoint (`wait_for_sender`) keeps `P`
+    (hWS : ∀ (s : S) (reply : U64) (Q : U64 → U64 → List U64) (R : U64 → List U64), SchedQueuesInv st T Cs Ω H s Q R →
+      BoundInv st T Ac s → XInv st T Cs Ω Sg Rp Scs Nt Z s → SCsOK st T Ω Sg Scs Z Ac s → SgOK st Ω Sg s → t ∈ T →
+      (blocking = true → CanBlock st T Ac s t) → H e = some .ep →
+      (L.epState s e = 0#u64 ∨ L.epState s e = 2#u64) →
+      (reply ≠ 0#u64 → reply ∈ Rp ∧ (L.mem s (rTcbA reply) = 0#u64 ∨ L.mem s (rTcbA reply) = t)) → P s →
+      Pres P id (endpoint.wait_for_sender st s t e blocking reply))
+    (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s) (hc : CanBlock st T Ac s t)
+    (hptr : capability.Cap.ptr cap = ok e) (hH : H e = some .ep)
+    (hcap : ∀ p g, reply_cap = .Reply p g → p ∈ Rp)
+    (hcs : ∀ (s1 : S) (a1 : A) (n : U64), BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s1 → CanBlock st T Ac s1 t →
+      n = L.mem s1 (boundA t) → n ≠ 0#u64 → L.epState s1 n = 2#u64 → P s1 →
+      notification.complete_signal st ar s1 a1 n t ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ P s' ⦄)
+    (hrfs : ∀ (s2 : S) (a2 : A) (r : U64), BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s2 → CanBlock st T Ac s2 t →
+      (r ≠ 0#u64 → r ∈ Rp ∧ (L.mem s2 (rTcbA r) = 0#u64 ∨ L.mem s2 (rTcbA r) = t)) →
+      L.ksb s2 = L.ksb s → ¬ BlockedR (L.mem s2 (stA (L.idleW s2))) →
+      L.epState s2 e ≠ 0#u64 → L.epState s2 e ≠ 2#u64 → RecvPre st ar s a t reply_cap s2 → P s2 →
+      endpoint.receive_from_sender st ar s2 a2 t e r ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ P s' ⦄)
+    (hP0 : P s) :
+    endpoint.receive_ipc st ar s a t cap blocking reply_cap ⦃ s' _ => BlkOK st T Cs Ω H Sg Rp Scs Nt Z Ac s' ∧ P s' ⦄ :=
+  endpoint.receive_ipc.invPR ar s a t cap blocking reply_cap e P hTR hMR hWS Q R h hB hX hS hSg hc hptr hH hcap
+    (fun s1 a1 n h1 h2 h3 h4 h5 _ hP => hcs s1 a1 n h1 h2 h3 h4 h5 hP) hrfs hP0
+
 /-- seL4 `receiveIPC`: the reply bookkeeping (`take_reply`), the bound
 notification's SC going back to it (`maybe_return_sched_context`), and the
 blocking (or polling) end on an idle or receiving endpoint keep the
@@ -2109,7 +2150,7 @@ theorem endpoint.receive_ipc.inv {A : Type _} (ar : machine.Arch A) (s : S) (a :
   WP.spec_mono (endpoint.receive_ipc.invP ar s a t cap blocking reply_cap e (fun _ => True)
     (fun _ _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _) (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => Pres.triv _ _)
     Q R h hB hX hS hSg hc hptr hH hcap
-    (fun s1 a1 n h1 h2 h3 h4 h5 _ _ => WP.spec_mono (hcs s1 a1 n h1 h2 h3 h4 h5) fun _ hh => ⟨hh, trivial⟩)
+    (fun s1 a1 n h1 h2 h3 h4 h5 _ => WP.spec_mono (hcs s1 a1 n h1 h2 h3 h4 h5) fun _ hh => ⟨hh, trivial⟩)
     (fun s2 a2 r h1 h2 h3 h4 h5 h6 h7 h8 _ => WP.spec_mono (hrfs s2 a2 r h1 h2 h3 h4 h5 h6 h7 h8) fun _ hh => ⟨hh, trivial⟩)
     trivial) fun _ hh => hh.1
 
