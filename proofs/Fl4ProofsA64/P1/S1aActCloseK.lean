@@ -462,6 +462,7 @@ inductive S1aRunG {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : 
         SysPlace st g1.H g1.Cs g1.H.frame g1.H.replies g1.H.ntfns g1.OS s2 extra slot ∧ RunVcpuInv st g1.H.tcbs s2 ⦄)
       (e : syscall.handle_interrupt_entry st ar s1 a irq = ok (s', a')) :
       S1aRunG st ar Kt Re KLv n ia ie K g s g1 s'
+
 /-- **From an entry state, every run ends in an exit state of the quantities it ends with** (module docstring). -/
 theorem S1aRunG.exit (hA : P0.ArchTotal ar) {g g' : S1aG S} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {s s' : S}
     (E : S1aEntryState st ar g.H g.Cs g.OS g.Vc g.Uq g.Pt g.Pp g.Tb g.Hr g.Te Kt g.U g.Lv Re g.bits KLv n ia ie K g.Ty extra slot s)
@@ -484,6 +485,7 @@ theorem S1aRunG.exit (hA : P0.ArchTotal ar) {g g' : S1aG S} {extra : Aeneas.Std.
     intro E
     have h := spec_of_eq (syscall.handle_interrupt_entry.exh.exitX hA _ _ (ih E) ni hpre) e
     simpa only [WP.uncurry'_pair] using h
+
 /-- **A run over one fixed heap**: `S1aRunG` that ends with the quantities it starts with (module docstring). -/
 def S1aRunK {S : Type _} (st : machine.Store S) [L : LawfulStore st] {A : Type _} (ar : machine.Arch A) (H : Heap)
     (Cs OS Vc Uq Pt Pp Tb Hr Te Kt U : Set U64) (Lv Re bits KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop)

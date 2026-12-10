@@ -6,10 +6,10 @@ P3 (aarch64, Wave 34 slot 3): **a run of `S1aRunG` that creates an Endpoint** (`
 
 One step from the Retype witness `witSu` (the root task's `Untyped_Retype` of the RAM Untyped in root slot `53`, `Send` or `NBSend`):
 `S1aRunG.first` over `S1aStepG.utRetype`. The conclusion has the run, the syscall's `ok` result, the heap before (no object at `UTb`) and after
-(the new Endpoint at `UTb`), `nt = 2`, the quantities after the step as a record update of those before (`Pp` apart, which the chain at `witSu`
+(the new Endpoint at `UTb`), `nt = 2`, the decode's run that returned `Ok` with end state `q` (at some arch state `a1`), the quantities after the step as a record update of those before (`Pp` apart, which the chain at `witSu`
 chooses), and the exit state of the new quantities (`S1aRunG.exit`). It is closed: no hypothesis is left on the state or the run.
 
-Success path: the exit chain and `utRetype.entD`; the statement does not say what the decode returned beyond what `UtRetHook` pins.
+Success path: the exit chain and `utRetype.entD`; the decode equation is stated, `OS1` is not described beyond `UtRetHook`.
 Away from `UTb` the heap is unchanged (`ut_rtEnd_heap`). No second entry follows: no step here uses the new Endpoint.
 
 Premises (those of `utRetype_closed`): [P] `Wit2.OpaqueWA`; [W] `OpaqueUtWA`; [W] `UtUw uw`; `MIN_BUDGET ≤ sl`; `specPtr r = armGlobalPtPtr`; `WClock`.
@@ -44,7 +44,7 @@ theorem utRetype_run (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (Re bits : U64 → Nat) (n : U64) (a : WA)
     (ha : Wit2.WClock a (witSAc WitMsg.retype wNow mt sl uw).machineState) (number : Std.I64)
     (hn : number = fl4_abi.syscall.SysNBSend ∨ number = fl4_abi.syscall.SysSend) :
-    ∃ (Pp : Set U64) (H' : Heap) (OS1 : Set U64) (q : BS) (aligned nt us win : U64) (g' : S1aG BS) (res : _) (s' : BS) (a' : WA),
+    ∃ (Pp : Set U64) (H' : Heap) (OS1 : Set U64) (q : BS) (aligned nt us win : U64) (g' : S1aG BS) (res : _) (s' : BS) (a' a1 a2 : WA),
       nt.val = 2 ∧ (utG r mt sl uw Re bits Pp).H (bwv UTb) = none ∧ g'.H (bwv UTb) = some .ep ∧
       g'.H ≠ (utG r mt sl uw Re bits Pp).H ∧
       (∀ x, x ≠ bwv UTb → g'.H x = (utG r mt sl uw Re bits Pp).H x) ∧
@@ -52,6 +52,7 @@ theorem utRetype_run (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
         H := H', OS := s1aRtSlots OS1 false nt us aligned win,
         Hr := HvRt bst (s1aRtSlots OS1 false nt us aligned win) q,
         U := rtUserSet w1U aligned nt us win } ∧
+      untyped.decode bst AR1 SU a1 1#u64 6#u64 SLU (.Untyped (bwv UTb) 20#u64 0#u64 false) (bwv IPb) witExtra = ok (.Ok (), q, a2) ∧
       syscall.syscall bst AR1 SU a number false = ok (res, s', a') ∧
       S1aRunG bst AR1 {bwv KTb} Re (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q
         (utG r mt sl uw Re bits Pp) SU g' s' ∧
@@ -68,7 +69,7 @@ theorem utRetype_run (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
   have hal : ∀ b ∈ w1Ub, Aligned b := fun b hb => hb.1
   have absent : HK (bwv UTb) = none := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, -, -, -, h, -, -⟩ :=
-      ut_rtEndU O OU U hsl hr (r := r) (mt := mt) (sl := sl) (fun _ => 0) (fun _ => 0) 0#u64 a
+      ut_rtEndU O OU U hsl hr (r := r) (mt := mt) (sl := sl) (fun _ => 0) (fun _ => 0) 0#u64 a1
     exact h
   have E : S1aEntryState bst AR1 HK (bootCs 1) (w1OS KB IB 1) ∅ w1Ub (w1Pt ∪ {bwv KTb}) Pp (insert (bwv KTb) w1Tb) ∅ ∅ {bwv KTb}
       w1U (Function.update w1Lv (bwv KTb) 1) Re bits (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q
@@ -93,7 +94,9 @@ theorem utRetype_run (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     rw [h, absent] at ep
     cases ep
   -- the heap away from the new Endpoint, read off the creation record that the hook gives at the prefix's result
-  have frame : ∀ x, x ≠ bwv UTb → H' x = HK x := by
+  obtain ⟨a2, hrun, frame⟩ : ∃ a2 : WA,
+      untyped.decode bst AR1 SU a1 1#u64 6#u64 SLU (.Untyped (bwv UTb) 20#u64 0#u64 false) (bwv IPb) witExtra =
+        ok (.Ok (), q, a2) ∧ ∀ x, x ≠ bwv UTb → H' x = HK x := by
     obtain ⟨r1, p, sb, fi, info, buf, length, _, _, a2', _, _, _, _, _, slotEq, -, hcap, hinfo, hbuf, -, hlen, -, -, -,
       hdec, E', two'⟩ := hRet (s2 := SU) (a2 := a1) (cptr := 53#u64) ⟨rfl, rfl⟩ rfl
     have source : obj.Slot.cap bst SLU SU = ok (.Untyped (bwv UTb) 20#u64 0#u64 false) :=
@@ -120,8 +123,8 @@ theorem utRetype_run (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     rw [slotEq] at hcap hdec E'
     obtain ⟨rfl, rfl, rfl, -⟩ := capability.Cap.Untyped.inj (ok_inj_ff (hcap.symm.trans source))
     rw [syscall.decode_invocation.untyped_eq] at hdec
-    exact ut_rtEnd_heap O OU U hsl hr a1 hdec E' two'
-  exact ⟨Pp, H', OS1, q, aligned, nt, us, win, _, res, s', a', two, absent, ep, ne, frame, rfl, e, run,
+    exact ⟨a2', hdec, ut_rtEnd_heap O OU U hsl hr a1 hdec E' two'⟩
+  exact ⟨Pp, H', OS1, q, aligned, nt, us, win, _, res, s', a', a1, a2, two, absent, ep, ne, frame, rfl, hrun, e, run,
     S1aRunG.exit Wit2.ar1_total E run⟩
 
 end
