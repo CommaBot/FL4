@@ -11,7 +11,7 @@ Conclusion: one `S1aRunG` from the Retype witness to the exit state `y2`, `S1aEx
 Which conjunct pins which existential: `g'` and `Pp H' OS1 q aligned nt us win` by the `g' = { utG … with … }` conjunct with `nt.val = 5 ∧ us.val = 7 ∧ aligned = bwv UTb ∧ win.val = 1`; `y`, `a'` by the first syscall equation
 (`syscall … (witSuN 5#u64 7#u64 r wNow mt sl uw) a SysSend false = ok (false, y, a')`); `y2`, `a4` by the second syscall equation (`syscall … (cfgS4 20 y) a SysSend false = ok (false, y2, a4)`), where `cfgS4 20 y` writes explicitly the two buffer words and the six registers above (`usrBuf`, `usrReg`);
 the run by `S1aRunG … (witSuN 5#u64 7#u64 r wNow mt sl uw) g' y2`; the activity by `bwv UTb ∈ Ac` with the chain over `y2`.
-**The second entry runs from the first entry's initial arch state `a`, not from the state `a'` the first entry returned.** `AR1.now` (`P3/A64Wit2ArchA.lean:64`) reads `fl4RawCounterOracle (a.ms.timeState + 1)` and bumps `timeState`; from `a'` it reads the *second* raw sample, and `OpaqueWA` knows the oracle only as monotone
+**The second entry runs from the first entry's initial arch state `a`, not from the state `a'` the first entry returned.** `AR1.now` (`P3/A64Wit2ArchA.lean:64`) reads `Fl4SpecA64.fl4RawCounterOracle (a.ms.timeState + 1)` and bumps `timeState`; from `a'` it reads the *second* raw sample, and `OpaqueWA` knows the oracle only as monotone
 (`hC`, `A64Wit2ArchA.lean:155`), so the second sample is `≥ wNow`, not `= wNow`: `ClockStill` at `a'` would need a new [P] premise "the raw oracle is constant" (the witness world has it, `OpaqueWA`'s docstring says so, but it is not a field). At `a` the read is `wTick = wNow` (`WClock a`, `wit_rawNext`), so `ClockStill AR1 a (rcPre (cfgS4 20 y) RT)` is proved here (`clk`), not assumed.
 Premises: [P] `OpaqueWA`; [W] `OpaqueUtWA`, `UtUw uw`; `MIN_BUDGET ≤ sl`; `specPtr r = armGlobalPtPtr`; `WClock` (as `utRetype_run_sc`). No [S], and no `ClockStill` hypothesis.
 -/
@@ -199,15 +199,16 @@ theorem cfg_two_step (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     have ho : (layout.node.CUR_TIME).val < 4288 := by simp [layout.node.CUR_TIME]
     rw [cfg_nodeRd Y _ ho (by simp [layout.node.CUR_TIME]), nY]
     exact timeY
-  have hnow : AR1.now a = ok (wNow, { a with ms := rawStateA a.ms }) := by
-    have h1 : fl4RawCounterOracle (a.ms.timeState + 1) = wTick := by
+  have hnow : AR1.now a = ok (wNow, { a with ms := Sched.rawStateA a.ms }) := by
+    have h1 : Fl4SpecA64.fl4RawCounterOracle (a.ms.timeState + 1) = wTick := by
       have := wit_rawNext (c0 := WitMsg.retypeN 5#u64 7#u64) (mt := mt) (sl := sl) (uw := uw)
       unfold Sched.rawNextA at this
       rw [← ha] at this
       exact this
-    show ok (⟨fl4RawCounterOracle (a.ms.timeState + 1)⟩, _) = _
+    show ok (⟨Fl4SpecA64.fl4RawCounterOracle (a.ms.timeState + 1)⟩, _) = _
     rw [h1]; rfl
   have clk : ClockStill (st := bst) AR1 a (rcPre (cfgS4 20#u64 s') RT) := by
+    unfold ClockStill
     refine ⟨_, ?_⟩
     show AR1.now a = ok (bL.mem (rcPre (cfgS4 20#u64 s') RT) (bL.nodeAt (rcPre (cfgS4 20#u64 s') RT)
       (bL.cpu (rcPre (cfgS4 20#u64 s') RT)) layout.node.CUR_TIME), _)
