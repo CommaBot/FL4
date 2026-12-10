@@ -9,9 +9,9 @@ P1 (aarch64, A64-P1 Wave-28 slot 2): **`SchedAct` through the Domain cap's `deco
   (the stall, the restart, `set_domain.schedAct`), ScheduleConfigure (the restart, `set_dom_sched`), ScheduleSetStart (the
   restart, three state-block words, `reschedule_required`), and the error leaves (no write).
 
-* **`SchedAct.capw`**, **`syscall.decode_invocation.cnodeCpAct`**: CNode `Copy` / `Mint` keep `SchedAct` (the restart by
-  `set_thread_state.schedAct`, then the `insert_with_cap` footprint `CapW` keeps action / current / idle / fields; `is_move` is
-  impossible for these labels).
+* **`SchedAct.capw`**, **`syscall.decode_invocation.cnode4Act`** (and `cnodeCpAct` for `Copy` / `Mint`): the CNode `Copy` / `Mint` /
+  `Move` / `Mutate` arm keeps `SchedAct` (the restart by `set_thread_state.schedAct`, then the `insert_with_cap` / `move_cap`
+  footprint `CapW` keeps action / current / idle / fields).
 
 * **`tcb.decode_set_priority.schedAct`**, **`tcb.decode.prioAct`**, **`syscall.decode_invocation.prioAct`**: TCB `SetPriority` /
   `SetMCPriority` (the stall, the restart, then `set_priority.schedAct` or the `MCP` field write by `wrTcb`).
@@ -194,17 +194,15 @@ theorem SchedAct.capw {s s' : S} {B : U64 → Prop} (hs : SchedAct st s)
   · rw [stA_eq, f _ hct 3328#u64 (by simp) (by simp) (by simp), ← stA_eq]
   · rw [inqA_eq, f _ hct 3592#u64 (by simp) (by simp) (by simp), ← inqA_eq]
 
-/-- **The CNode `Copy` / `Mint` arm of `decode_invocation` keeps `SchedAct`.** -/
-theorem syscall.decode_invocation.cnodeCpAct {OS Rp Nt Vc Ub Pt : Set U64} {ia ie : Nat} {s : S} {cap : capability.Cap}
+/-- **The CNode `Copy` / `Mint` / `Move` / `Mutate` arm of `decode_invocation` keeps `SchedAct`.** -/
+theorem syscall.decode_invocation.cnode4Act {OS : Set U64} {ia ie : Nat} {s : S} {cap : capability.Cap}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
     (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
     (hcap : obj.Slot.cap st slot s = ok cap) (hs : SchedAct st s)
-    (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint)
-    (hf : capFam cap = .cnode) (len : U64) (blk call don fp : Bool) (buf : U64) :
+    (a : A) {lbl : U64} (hl4 : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨ lbl = fl4_abi.label.CNodeMove ∨
+      lbl = fl4_abi.label.CNodeMutate) (hf : capFam cap = .cnode) (len : U64) (blk call don fp : Bool) (buf : U64) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ _ s' _ => SchedAct st s' ⦄ := by
-  have hl4 : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint ∨ lbl = fl4_abi.label.CNodeMove ∨
-      lbl = fl4_abi.label.CNodeMutate := hl.elim Or.inl fun h => Or.inr (Or.inl h)
   obtain ⟨Q, Rq, q⟩ := D.bxi.1
   have hB : BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac s := D.bxi.blk
   have hm : MdbST st OS s := B.sys.stz.1.1
@@ -220,9 +218,15 @@ theorem syscall.decode_invocation.cnodeCpAct {OS Rp Nt Vc Ub Pt : Set U64} {ia i
   refine cnode.decode_copy.genR P.os q hs
     (fun sl hsl hs0 i d => lookup_src_in P.ty _ (RootOK.of_slot P.ty (P.ext sl hsl hs0) (capA_eq s sl)) i d) ?_ ?_
   · intro s2 v nc er k2 _ hv hs0 hd0 he hn0
-    exfalso
     have hwf : CapRt.EncWf (capA st s v) := CapRt.decodeF_encWf _ _
-    exact lbl_mv_ne hl (cnode.copied_cap.lblT hl4 hwf he)
+    have h2 := cnode.copied_cap.mv (st := st) s lbl len buf v (capA st s v) (cnode.copied_cap.lblT hl4 hwf he) hwf
+    rw [he, WP.spec_ok] at h2
+    have hsd : v ≠ dest := fun e => hs0 (by rw [e]; exact hd0)
+    obtain ⟨pp, nn⟩ := (hm.mdbS.keep k2).lnk P.os hv
+    obtain ⟨b2, hs2⟩ := R1 s2 er
+    refine WP.spec_mono (cdt.move_cap.lrF P.os (LR.self s2) hv hd hsd (P.os.canon P.win hd) (h2 nc true rfl).2.2 pp nn) ?_
+    rintro s' ⟨hWr, -⟩
+    exact hs2.capw b2 hWr fun _ h => h
   · intro s2 v nc er k2 _ hv hs0 hd0 he hn0
     have hwf : CapRt.EncWf (capA st s v) := CapRt.decodeF_encWf _ _
     have hw2 := cnode.copied_cap.wf (st := st) s lbl len buf v (capA st s v) (cnode.copied_cap.lblF hl4 hwf he) hwf
@@ -234,6 +238,17 @@ theorem syscall.decode_invocation.cnodeCpAct {OS Rp Nt Vc Ub Pt : Set U64} {ia i
       (hw2 nc false rfl).2 nn) ?_
     rintro s' ⟨hWr, -⟩
     exact hs2.capw b2 hWr fun _ h => h
+
+/-- **The CNode `Copy` / `Mint` arm keeps `SchedAct`** (`cnode4Act` at two labels). -/
+theorem syscall.decode_invocation.cnodeCpAct {OS : Set U64} {ia ie : Nat} {s : S} {cap : capability.Cap}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    (D : DecPre st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits U Ac s cap extra)
+    (P : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (B : SysL st H Cs OS ia ie s)
+    (hcap : obj.Slot.cap st slot s = ok cap) (hs : SchedAct st s)
+    (a : A) {lbl : U64} (hl : lbl = fl4_abi.label.CNodeCopy ∨ lbl = fl4_abi.label.CNodeMint)
+    (hf : capFam cap = .cnode) (len : U64) (blk call don fp : Bool) (buf : U64) :
+    syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ _ s' _ => SchedAct st s' ⦄ :=
+  syscall.decode_invocation.cnode4Act D P B hcap hs a (hl.elim Or.inl fun h => Or.inr (Or.inl h)) hf len blk call don fp buf
 
 local notation "wa" => core.num.U64.wrapping_add
 
