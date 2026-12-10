@@ -1,6 +1,7 @@
 import Fl4ProofsA64.P1.S1aActIdlePrim3
 import Fl4ProofsA64.P1.S1aActIdleExh
 import Fl4ProofsA64.P1.QueueEntry
+import Fl4ProofsA64.P1.QueueSchedInv
 
 /-!
 P1 (aarch64, Wave 32 slot 2): **`IdleInv` along the `Yield` path** (fourth leaf of the idle invariant's price).
@@ -28,6 +29,23 @@ theorem idleW_wrNode {s : S} {v off : U64} (hN : NodePlaced st T s (L.cpu s)) (h
   rw [w.2.1, nodeAt_of_ksb w.1]
   refine w.2.2 _ (nodeAt_aligned hN (by rw [idle8]; omega) (by rw [idle8])) ?_
   exact fun e => nodeAt_ne_of_off hN (by rw [idle8]; omega) hlt (by rw [idle8]; omega) e
+
+/-- **`IdleInv0` from the queue invariant and the idle thread's state alone.**  Queued and released threads are runnable (`runQ`, `runR`),
+the idle thread is not, so its `IN_QUEUES` word has neither bit (`queued`, `released`).  After this, `IdleInv0` through any step with
+`SchedQueuesInv` at its end is the single fact that the step keeps the idle thread's `STATE` word. -/
+theorem IdleInv0.of_queues {Ω : Set U64} {H : Heap} {Cs X : Set U64} {s : S} {Q : U64 → U64 → List U64} {R : U64 → List U64}
+    (h : SchedQueuesInvX st T Cs Ω H X s Q R) (hn : ¬ Runnable (L.mem s (stA (L.idleW s)))) : IdleInv0 st s := by
+  have hT : L.idleW s ∈ T := h.idleT
+  refine ⟨hn, ?_, ?_⟩
+  · by_contra hq
+    exact hn (h.runQ _ (h.aff _ hT) _ (h.prio _ hT) _ ((h.queued _ hT).1 hq))
+  · by_contra hq
+    exact hn (h.runR _ (h.aff _ hT) _ ((h.released _ hT).1 hq))
+
+/-- `IdleInv` from the queue invariant, the idle thread's state and `IdleCsc`. -/
+theorem IdleInv.of_queues {Ω : Set U64} {H : Heap} {Cs X : Set U64} {s : S} {Q : U64 → U64 → List U64} {R : U64 → List U64}
+    (h : SchedQueuesInvX st T Cs Ω H X s Q R) (hn : ¬ Runnable (L.mem s (stA (L.idleW s)))) (hc : IdleCsc st s) :
+    IdleInv st s := ⟨IdleInv0.of_queues h hn, hc⟩
 
 theorem sched.update_timestamp.idleInv (hA : P0.ArchTotal ar) (s : S) (a : A) (hT : TcbPlaced T)
     (hN : NodePlaced st T s (L.cpu s)) (hidT : L.idleW s ∈ T) (hI : IdleInv st s) :
