@@ -3,11 +3,11 @@ import Fl4ProofsA64.P1.S1aActCloseS2
 
 /-!
 P1 (aarch64, Wave 31 slot 1): **the entry prefix as one flags-word fact, and `S2` instances of the exhausted-budget branch
-conditions.**
+facts.**
 
 * **`syscall.prefix.ofFlags`**: the per-run prefix premise of the syscall entries follows from the flags word of the current
   thread being clear at `s` and the fact asked after `update_timestamp`.
-* **`s2_noTmo`**: at `S2` the root thread's timeout-handler slot is a `Null` cap, not an Endpoint.
+* **`s2_noTmo`**: at `S2` the root thread's timeout-handler slot is a `Null` cap (a fact; `exh.exit` does not ask it).
 
 The flags word at `S2` is `s2_flags0`'s; `¬ BudgetSuff` at `S2` is `s2_notSuff` (S1aActExhS2). No premise.
 -/

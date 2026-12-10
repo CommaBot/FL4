@@ -1,8 +1,10 @@
 import Fl4ProofsA64.P1.S1aActFaultX
+import Fl4ProofsA64.P1.S1aActSendCur
 
 /-!
 P1 (aarch64, Wave 31 slot 1): **the timeout-fault tail keeps `SchedAct` and [J] `RunVcpuInv`**
-(`faults.handle_timeout.schedRvXW`), with the premise shape of `handle_fault.schedRvXW` (S1aActFaultX); a chain state itself
+and the current
+thread** (`faults.handle_timeout.schedRvXWC`; `.schedRvXW` without the last), with the premise shape of `handle_fault.schedRvXW` (S1aActFaultX); a chain state itself
 is the case `s0 = s` (`RpW.start`). Premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv`. No [S] / [W].
 -/
 
@@ -16,15 +18,16 @@ variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {H : Heap}
   {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
 
 set_option maxHeartbeats 8000000 in
-/-- **`handle_timeout` keeps `SchedAct` and `RunVcpuInv`** (module docstring). -/
-theorem faults.handle_timeout.schedRvXW (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+/-- **`handle_timeout` keeps `SchedAct`, `RunVcpuInv` and the current thread** (module docstring). -/
+theorem faults.handle_timeout.schedRvXWC (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
     {s0 s : S} (a : A) (i : U64) (f : error.Fault)
     (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s0 extra slot) (RV : RpW st H Cs OS Vc ia ie Ac s0 s)
     (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0) (hks : HeapKsOff H (L.ksb s0))
     (hc : CanBlock st H.tcbs Ac s i) (hRV : RunVcpuInv st H.tcbs s)
     (hvm : L.mem s (stA i) ≠ sched.TS_RUNNING_VM) (hs : SchedAct st s)
     (hcur : L.actionW s = 0#u64 → L.curW s = i) :
-    faults.handle_timeout st ar s a i f ⦃ s' _ => SchedAct st s' ∧ RunVcpuInv st H.tcbs s' ⦄ := by
+    faults.handle_timeout st ar s a i f ⦃ s' _ =>
+      SchedAct st s' ∧ RunVcpuInv st H.tcbs s' ∧ L.curW s' = L.curW s ⦄ := by
   have R := RV
   have hSA := I.del.sca
   have hTS := I.ts
@@ -41,12 +44,13 @@ theorem faults.handle_timeout.schedRvXW (hA : P0.ArchTotal ar) {extra : Aeneas.S
   unfold faults.handle_timeout
   rw [hsl, bind_ok, capA_eq, bind_ok]
   unfold faults.send_fault_ipc
-  refine WP.spec_bind (Pₘ := fun r : Bool × S × A => SchedAct st r.2.1 ∧ RunVcpuInv st H.tcbs r.2.1) ?_ ?_
+  refine WP.spec_bind (Pₘ := fun r : Bool × S × A =>
+    SchedAct st r.2.1 ∧ RunVcpuInv st H.tcbs r.2.1 ∧ L.curW r.2.1 = L.curW s) ?_ ?_
   swap
   · rintro ⟨x, s2, a2⟩ h2
     exact (WP.spec_ok _).2 h2
   split
-  all_goals first | exact (WP.spec_ok _).2 ⟨hs, hRV⟩ | skip
+  all_goals first | exact (WP.spec_ok _).2 ⟨hs, hRV, rfl⟩ | skip
   rename_i p b x y g gr hcx
   have hpH : H p = some .ep := by
     have := hty.1.1.1 p b x y g gr
@@ -66,12 +70,26 @@ theorem faults.handle_timeout.schedRvXW (hA : P0.ArchTotal ar) {extra : Aeneas.S
     rw [hpH] at hk; cases hk
     exact ⟨_, hx, by rw [k1.capA hx, hcx]; exact names_ep⟩
   have hRV1 : RunVcpuInv st H.tcbs s1 := hRV.rvSt rv1
-  refine WP.spec_bind (WP.spec_and (endpoint.send_ipc.schedActX hA s1 a true false b g gr false i p P1 hSA hTS R1.sys
+  refine WP.spec_bind (WP.spec_and (WP.spec_and (endpoint.send_ipc.schedActX hA s1 a true false b g gr false i p P1 hSA hTS R1.sys
     R1.sym hp b1 hU1 hc1 (fun e => by cases e) hpH hRV1 hs1
     (fun h0' => by rw [ec1]; exact hcur (by rw [← ea1]; exact h0')))
     (endpoint.send_ipc.rvX hA s1 a true false b g gr false i p P1 hSA hTS R1.sys R1.sym hp b1 hU1 hc1
-      (fun e => by cases e) hpH hRV1 (by rw [(rv1 i ht).1]; exact hvm))) ?_
+      (fun e => by cases e) hpH hRV1 (by rw [(rv1 i ht).1]; exact hvm)))
+    (endpoint.send_ipc.curX hA s1 a true false b g gr i p P1 hSA hTS R1.sys R1.sym hp b1 hU1 hc1 hpH hRV1 hs1
+      (fun h0' => by rw [ec1]; exact hcur (by rw [← ea1]; exact h0')))) ?_
   rintro ⟨s2, a1⟩ h2
-  exact (WP.spec_ok _).2 (by simpa using h2)
+  simp only [WP.uncurry'_pair] at h2
+  exact (WP.spec_ok _).2 ⟨h2.1.1, h2.1.2, h2.2.trans ec1⟩
+
+/-- `schedRvXWC` without the current thread. -/
+theorem faults.handle_timeout.schedRvXW (hA : P0.ArchTotal ar) {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64}
+    {s0 s : S} (a : A) (i : U64) (f : error.Fault)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s0 extra slot) (RV : RpW st H Cs OS Vc ia ie Ac s0 s)
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s0) (hks : HeapKsOff H (L.ksb s0))
+    (hc : CanBlock st H.tcbs Ac s i) (hRV : RunVcpuInv st H.tcbs s)
+    (hvm : L.mem s (stA i) ≠ sched.TS_RUNNING_VM) (hs : SchedAct st s)
+    (hcur : L.actionW s = 0#u64 → L.curW s = i) :
+    faults.handle_timeout st ar s a i f ⦃ s' _ => SchedAct st s' ∧ RunVcpuInv st H.tcbs s' ⦄ :=
+  WP.spec_mono (faults.handle_timeout.schedRvXWC hA a i f Pz RV I hks hc hRV hvm hs hcur) fun _ h => ⟨h.1, h.2.1⟩
 
 end Fl4ProofsA64.P1.W7.R.ST
