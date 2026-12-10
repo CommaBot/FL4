@@ -3750,3 +3750,4 @@ import Fl4Proofs.P4.ConfEntrySuspLookX
 import Fl4Proofs.P4.ConfEntrySuspBodyX
 import Fl4Proofs.P4.ConfEntrySuspEventX
 import Fl4Proofs.P4.ConfEntrySuspClosedX
+import Fl4Proofs.P4.ConfEntrySuspSendClosedX

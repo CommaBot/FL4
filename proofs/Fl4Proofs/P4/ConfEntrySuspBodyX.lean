@@ -112,9 +112,9 @@ theorem sus_getMrs {σ : State Unit} {x : Tcb} (hk : σ.kheap rT.bv = some (.tcb
   simp only [nd_pure_bind', sus_info.2.1]
   rfl
 
-/-- **`fl4HandleInvocationR` at the self-`Suspend`** has exactly one outcome. -/
-theorem sus_run {σ : State Unit} {x : Tcb} (h : SusH σ x) :
-    scb_E (fl4HandleInvocationR (Z := Unit) true true true true false (toBl sus_c)) σ () (cewu_post x σ) := by
+/-- **`fl4HandleInvocationR` at the self-`Suspend`, any `calling`/`blocking`/`canDonate`**: exactly one outcome (those flags are only read by error/reply branches this path does not take). -/
+theorem sus_runG (cl bl dn : Bool) {σ : State Unit} {x : Tcb} (h : SusH σ x) :
+    scb_E (fl4HandleInvocationR (Z := Unit) true cl bl dn false (toBl sus_c)) σ () (cewu_post x σ) := by
   unfold fl4HandleInvocationR
   refine scb_E_bind (a := σ.curThread) (scb_E_liftE (σ' := σ) rfl) ?_
   try dsimp only
@@ -149,7 +149,7 @@ theorem sus_run {σ : State Unit} {x : Tcb} (h : SusH σ x) :
     rw [h.cur]
     split <;> simp [updK, Function.update_idem] <;> exact h.cur
   rw [e] at hS
-  refine scb_E_bind (a := ([] : List Data)) (?_ : scb_E (fl4PerformInvocation true true true
+  refine scb_E_bind (a := ([] : List Data)) (?_ : scb_E (fl4PerformInvocation bl cl dn
     (Fl4Invocation.invokeTCB (.suspend rT.bv)) : PMonad Unit (List Data)) (scb_a σ x) [] (cewu_post x σ)) ?_
   · refine scb_E_liftE ?_
     rw [Notif.nd_bind_one hS]
@@ -163,18 +163,26 @@ theorem sus_run {σ : State Unit} {x : Tcb} (h : SusH σ x) :
   rw [Notif.nd_bind_one (threadGet_eq _ hk)]
   rfl
 
-/-- **`SysCall` (`fl4HandleSyscall`) at the self-`Suspend` state has exactly one outcome.** -/
-theorem sus_sys {σ : State Unit} {x : Tcb} (h : SusH σ x) :
-    scb_E (fl4HandleSyscall (Z := Unit) true .sysCall : PMonad Unit Unit) σ () (cewu_post x σ) := by
-  unfold fl4HandleSyscall
-  have hc : getCapReg (Z := Unit) cap_register σ = ({(toBl sus_c, σ)}, False) := by
+/-- **`fl4HandleInvocationR` at the self-`Suspend`** has exactly one outcome. -/
+theorem sus_run {σ : State Unit} {x : Tcb} (h : SusH σ x) :
+    scb_E (fl4HandleInvocationR (Z := Unit) true true true true false (toBl sus_c)) σ () (cewu_post x σ) :=
+  sus_runG true true true h
+
+/-- **`SysCall`/`SysSend`/`SysNBSend` (`fl4HandleSyscall`) at the self-`Suspend` state have exactly one outcome.** -/
+theorem sus_sysG (c : Syscall) (hc : c = .sysCall ∨ c = .sysSend ∨ c = .sysNBSend) {σ : State Unit} {x : Tcb} (h : SusH σ x) :
+    scb_E (fl4HandleSyscall (Z := Unit) true c : PMonad Unit Unit) σ () (cewu_post x σ) := by
+  have hcr : getCapReg (Z := Unit) cap_register σ = ({(toBl sus_c, σ)}, False) := by
     unfold getCapReg
     rw [Notif.nd_bind_one (show (NonDet.gets fun s : State Unit => s.curThread : SMonad Unit ObjRef) σ = ({(σ.curThread, σ)}, False) from rfl)]
     show (asUser σ.curThread (getRegister cap_register) >>= fun y => (pure (dataToCptr y) : SMonad Unit CapRef)) σ = _
     rw [h.cur, Notif.nd_bind_one (asUser_getRegister_eq h.tcb _), h.capReg]
     rfl
-  refine scb_E_bind (a := toBl sus_c) (scb_E_liftE (σ' := σ) hc) ?_
-  exact sus_run h
+  rcases hc with rfl | rfl | rfl <;> (unfold fl4HandleSyscall; refine scb_E_bind (a := toBl sus_c) (scb_E_liftE (σ' := σ) hcr) ?_; exact sus_runG _ _ _ h)
+
+/-- **`SysCall` (`fl4HandleSyscall`) at the self-`Suspend` state has exactly one outcome.** -/
+theorem sus_sys {σ : State Unit} {x : Tcb} (h : SusH σ x) :
+    scb_E (fl4HandleSyscall (Z := Unit) true .sysCall : PMonad Unit Unit) σ () (cewu_post x σ) :=
+  sus_sysG .sysCall (Or.inl rfl) h
 
 end
 
