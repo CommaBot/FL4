@@ -42,8 +42,8 @@ theorem cfg_msg {T Ω Sg : Set U64} {bud : U64} {y : BS} (hT : TcbAddr RT) (hO :
   have K := cfg_osKeep (bud := bud) (y := y) hT hO
   have m16 : SL16 ∈ w1OS KB IB 1 := Or.inr ⟨16, by norm_num, bwv_val (n := RRb + 32 * 16) (by omega)⟩
   have m1000 : SL1000 ∈ w1OS KB IB 1 := Or.inr ⟨1000, by norm_num, bwv_val (n := RRb + 32 * 1000) (by omega)⟩
-  have v16 : SL16.val = RRb + 32 * 16 := bwv_val (by omega)
-  have v1000 : SL1000.val = RRb + 32 * 1000 := bwv_val (by omega)
+  have v16 : (SL16).val = RRb + 32 * 16 := bwv_val (by omega)
+  have v1000 : (SL1000).val = RRb + 32 * 1000 := bwv_val (by omega)
   refine
     { cptr := cfg_regRd hT (r := layout.reg.CAP) (v := 16#u64) (by simp [cfgRl])
       k16lt := by simp
@@ -71,7 +71,21 @@ theorem ipb_heap : (HK) (bwv IPb) = some (.other 12) := by
     norm_num at this
   show (w1H KB IB 1).add (· ∈ ({bwv KTb} : Set U64)) (.other 12) (bwv IPb) = _
   rw [Heap.add_of_not hn]
-  exact w1H_pg (j := 98) (by norm_num) (by norm_num) (by norm_num) (by rw [vIP]; norm_num)
+  exact w1H_pg (j := 98) (by norm_num) (by norm_num) (by norm_num) (by rw [vIP])
+
+theorem cfgBl_AW {b : U64} (h : ∃ p ∈ cfgBl, p.1 = b) : AW b := by
+  obtain ⟨p, hp, e⟩ := h
+  simp only [cfgBl, List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with rfl | rfl
+  · exact Or.inl e.symm
+  · exact Or.inr (Or.inl e.symm)
+
+/-- **The boot cap in root slot 16 is `SchedControl 0`.** -/
+theorem wit_capSc16 {r mt sl : U64} {uw : U64 → U64} :
+    capA bst (witSuN 5#u64 7#u64 r wNow mt sl uw) SL16 = .SchedControl (bwv 0) := by
+  rw [capS2_rs (c0 := WitMsg.retypeN 5#u64 7#u64) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) (i := 16) (by norm_num)
+    (by rw [bwv_val (n := RRb + 32 * 16) (by omega)])]
+  rfl
 
 end
 

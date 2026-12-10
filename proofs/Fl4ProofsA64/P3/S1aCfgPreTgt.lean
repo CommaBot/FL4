@@ -47,15 +47,20 @@ theorem keep4 {bud : U64} {y : BS} (hT : TcbAddr RT) {b : U64} (hb : Aligned b) 
     bL.mem (rcPre (cfgS4 bud y) RT) b = bL.mem y b :=
   (cfg_writes hT).mem_eq hb h
 
-theorem cfg_runCtx {bud wNow sl : U64} {y : BS} (Y : CfgY y wNow sl) :
-    RunCtx bst (HK).tcbs RT (bwv SCb) (bwv RRb) (bwv IPb) (rcPre (cfgS4 bud y) RT) := by
+theorem cfg_runCtx4 {bud wNow sl : U64} {y : BS} (Y : CfgY y wNow sl) :
+    RunCtx bst (HK).tcbs RT (bwv SCb) (bwv RRb) (bwv IPb) (cfgS4 bud y) := by
   have hTP : TcbPlaced (HK).tcbs := Y.tcbs
   have R1 := Y.R.usrBuf (bl := cfgBl) cfg_bl_al (fun p hp hF => by
     simp only [cfgBl, List.mem_cons, List.not_mem_nil, or_false] at hp
     rcases hp with rfl | rfl
     · exact (AW_far Y.R Y.ky Y.cy hTP (Or.inl rfl)).2.2 hF
     · exact (AW_far Y.R Y.ky Y.cy hTP (Or.inr (Or.inl rfl))).2.2 hF)
-  exact (R1.usrReg hTP cfg_rl_lt).wrFip _
+  unfold cfgS4
+  exact R1.usrReg hTP cfg_rl_lt
+
+theorem cfg_runCtx {bud wNow sl : U64} {y : BS} (Y : CfgY y wNow sl) :
+    RunCtx bst (HK).tcbs RT (bwv SCb) (bwv RRb) (bwv IPb) (rcPre (cfgS4 bud y) RT) :=
+  (cfg_runCtx4 Y).wrFip _
 
 theorem tcbWordVal (hT : TcbAddr RT) (K : U64) (hK : K.val < 4096) : (wa RT K).val = RTb + K.val := by
   rw [tw_val hT.fits hK, vRT]
