@@ -17,7 +17,7 @@ Premises: [P] `P0.ArchTotal`; the decode's entry facts (`DecPre`, `Stalled`) as 
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P1
-open fl4_core_a64 Fl4ProofsA64.P0.Consts
+open fl4_core_a64 Fl4ProofsA64.P0.Consts Fl4ProofsA64.P1.W7.R.ST
 
 section
 variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {T : Set U64} {Ω : Set U64} {H : Heap}
@@ -106,6 +106,27 @@ theorem tcb.decode_write_registers.rvi (hA : P0.ArchTotal ar)
   refine WP.spec_bind (tcb.write_registers.rvi hA h2 ht rv2) ?_
   rintro ⟨s3, a3⟩ h3
   exact (WP.spec_ok _).2 h3.2
+
+local macro "lbl_ne4" : tactic => `(tactic| exact lbl_ne_of_val (by
+  simp [fl4_abi.label.TCBReadRegisters, fl4_abi.label.TCBWriteRegisters, fl4_abi.label.TCBSetPACKeys,
+    fl4_abi.label.TCBSetHighVSpace, fl4_abi.label.TCBSetEPTRoot, core.num.U64.MAX, U64.rMax]))
+
+set_option maxHeartbeats 2000000 in
+/-- **`tcb.decode` at `TCBWriteRegisters` keeps `RunVcpuInv`** (the stall, the label walk, `decode_write_registers.rvi`). -/
+theorem tcb.decode.writeRegsRv (hA : P0.ArchTotal ar) {s : S} {a : A} {lbl t len buf : U64} {call : Bool}
+    {slot : obj.Slot} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    (D : DecPre st T Cs Ω H Sg Rp Scs Nt Z U Ac s (.Thread t) extra) (hl : lbl = fl4_abi.label.TCBWriteRegisters) :
+    tcb.decode st ar s a lbl t { length := len, buf, call, slot, extra } ⦃ r => RunVcpuInv st T r.2.1 ⦄ := by
+  unfold tcb.decode
+  refine WP.spec_bind (smp.remote_tcb_stall.bxi hA s a t D.bxi) ?_
+  rintro ⟨s1, a1⟩ ⟨hb1, ea, ec, eid, ecs, fld, eΩ, wn⟩
+  have h1 : Stalled st T Cs Ω H Sg Rp Scs Nt Z Ac s s1 := ⟨hb1, ea, ec, ecs, fld, wn⟩
+  try simp only [uncurry_apply_pair, WP.uncurry'_pair]
+  iterate 4
+    refine spec_ite (fun hc => absurd (hl.symm.trans hc) ?_) fun _ => ?_
+    · lbl_ne4
+  refine spec_ite (fun _ => ?_) fun hc => absurd hl hc
+  exact WP.spec_mono (tcb.decode_write_registers.rvi hA D h1) fun _ h => h
 
 end
 
