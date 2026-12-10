@@ -49,8 +49,8 @@ theorem SAK.ofK {Cs Rp Scs Nt : Set U64} {s0 s1 s2 : S} {t : U64} (hP : SAK st s
     (k : KeepT st T Cs Rp Scs Nt t s1 s2) : SAK st s0 s2 :=
   hP.step hs2 (k.act.imp id fun e => by rw [e]; decide) k.curW fun _ => k.idleW
 
-/-- **`send_ipc` keeps `SchedAct`.** Call condition `hcur`: the sender is the current thread at the resume action. **[S]** `hDonS`: the `rcvAP` hook of the donation of the sender's own SC (`donate.schedActP` asks `BlkOK`, which does not hold at `s3` when the receiver is still in the exception set `X3`), as `send_ipc.rcvAP` states it with `P := SAK s`. The `INACTIVE` write (`hInact`) and the receiver's wake-up (`hTail`) are proved here. -/
-theorem endpoint.send_ipc.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64}
+/-- **`send_ipc` keeps `SchedAct`, the message transfer and `reply_push` as hooks** (Rule R, W28: `endpoint.send_ipc.schedAct` below is the instance with `hXf` by `do_ipc_transfer`'s `XferOKA` and `hPush` by `ipc.reply_push.schedAct`). `hXf` and `hPush` are `send_ipc.rcvAP`'s hooks of the same name with `P := SAK st s`. Call condition `hcur`, **[S]** `hDonS` as for `schedAct`. -/
+theorem endpoint.send_ipc.schedActG {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64}
     {G : S → Prop} (hxf : XferOKA st ar T Cs Ω H Sg Rp Scs Nt Z U G) (s : S) (a : A) (blocking do_call : Bool)
     (badge : U64) (can_grant can_grant_reply can_donate : Bool) (t e : U64)
     (Q : U64 → U64 → List U64) (R : U64 → List U64)
@@ -67,7 +67,15 @@ theorem endpoint.send_ipc.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0.A
               if i2 = 0#u64 then do
                   let i3 ← obj.Tcb.sc st t s3
                   schedcontext.donate st ar s3 a i3 (L.epQ s e).head
-                else ok (s3, a) : Result (S × A)) = ok r → SAK st s s3 → SAK st s r.1) :
+                else ok (s3, a) : Result (S × A)) = ok r → SAK st s s3 → SAK st s r.1)
+    (hXf : ∀ (X : Set U64) (s1 s2 : S), SchedQueuesInvX st T Cs Ω H X s1 Q R → BoundInv st T Ac s1 →
+      XInv st T Cs Ω Sg Rp Scs Nt Z s1 → SCsOK st T Ω Sg Scs Z Ac s1 → SgOK st Ω Sg s1 → UserOK st T Cs Ω H U s1 → G s1 →
+      (L.epQ s e).head ∈ T → ipc.do_ipc_transfer st ar s1 a t e badge can_grant (L.epQ s e).head = ok s2 →
+      SAK st s s1 → SAK st s s2)
+    (hPush : ∀ (s3 : S) (cd : Bool) (i : U64) (r : S × A),
+      SndRcvP3 st T Cs Ω H Sg Rp Scs Nt Ac Z Q R s t (L.epQ s e).head i s3 →
+      (i != 0#u64) = true → (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head →
+      ipc.reply_push st ar s3 a t (L.epQ s e).head i cd = ok r → SAK st s s3 → SAK st s r.1) :
     endpoint.send_ipc st ar s a blocking do_call badge can_grant can_grant_reply can_donate t e
       ⦃ s' _ => SchedAct st s' ⦄ := by
   have ht := hc.mem
@@ -146,7 +154,7 @@ theorem endpoint.send_ipc.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0.A
       · exact Or.inr (by rw [e7]; decide)
     exact spec_of_eq (r := r) key he
   refine WP.spec_mono (endpoint.send_ipc.rcvAP hA hxf s a blocking do_call badge can_grant can_grant_reply can_donate t e Q R hG
-    h hB hX hS hSg hU hc hdon hH hRV e0 (SAK st s) (SAK.refl s hs) ?_ ?_ ?_ ?_ hInact hDonS hTail) fun r hh => ?_
+    h hB hX hS hSg hU hc hdon hH hRV e0 (SAK st s) (SAK.refl s hs) ?_ hXf ?_ hPush hInact hDonS hTail) fun r hh => ?_
   · -- `ep_dequeue`
     intro s1 he hdT' hbe' hds' hP
     have he' : endpoint.ep_dequeue st s (L.mem s (blockA (L.epQ s e).head)) (L.epQ s e).head = ok s1 := by rw [hbe']; exact he
@@ -158,6 +166,42 @@ theorem endpoint.send_ipc.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0.A
     refine hP.step (hP.1.keep' (Or.inl ea) ec ei ?_ ?_) (Or.inl ea) ec fun _ => ei
     · rw [stA_eq]; exact f _ hcT _ (by simp) (by simp) (by simp) (by simp)
     · rw [inqA_eq]; exact f _ hcT _ (by simp) (by simp) (by simp) (by simp)
+  · -- `reply_unlink`
+    intro X i s2 s3 h2 hO hsub hi hit hnrun hx hid2 hdT' he hP
+    obtain ⟨-, -, k, -⟩ := spec_of_eq (ipc.reply_unlink.inv s2 i (L.epQ s e).head Q R h2 hdT' hO hsub hi hit hnrun hx) he
+    have hne : L.actionW s2 = 0#u64 → L.curW s2 ≠ (L.epQ s e).head := fun h0 => by
+      obtain ⟨a0, c0, -⟩ := hP.2 h0
+      rw [c0, hcur a0]; exact fun e' => hdt e'.symm
+    have ei : L.idleW s3 = L.idleW s2 := k.nd _ (Or.inr (Or.inl idle8))
+    exact hP.step (hP.1.keepT h2.curT k hne) (k.act.imp id fun e' => by rw [e']; decide) k.curW fun _ => ei
+  · obtain ⟨s', a'⟩ := r
+    simp only [WP.uncurry'_pair] at hh ⊢
+    exact hh.2.1
+
+/-- **`send_ipc` keeps `SchedAct`.** Call condition `hcur`: the sender is the current thread at the resume action. **[S]** `hDonS`: the `rcvAP` hook of the donation of the sender's own SC (`donate.schedActP` asks `BlkOK`, which does not hold at `s3` when the receiver is still in the exception set `X3`), as `send_ipc.rcvAP` states it with `P := SAK s`. The `INACTIVE` write (`hInact`) and the receiver's wake-up (`hTail`) are proved here. -/
+theorem endpoint.send_ipc.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {U : Set U64}
+    {G : S → Prop} (hxf : XferOKA st ar T Cs Ω H Sg Rp Scs Nt Z U G) (s : S) (a : A) (blocking do_call : Bool)
+    (badge : U64) (can_grant can_grant_reply can_donate : Bool) (t e : U64)
+    (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (hG : ∀ s1, H e = some .ep → (L.epState s e = 1#u64 ∨ L.epState s e = 2#u64) →
+      endpoint.ep_dequeue st s e (L.epQ s e).head = ok s1 → G s1)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hS : SCsOK st T Ω Sg Scs Z Ac s) (hSg : SgOK st Ω Sg s) (hU : UserOK st T Cs Ω H U s)
+    (hc : CanBlock st T Ac s t) (hdon : can_donate = true → L.mem s (scA t) ≠ 0#u64)
+    (hH : H e = some .ep) (hRV : RunVcpuInv st T s) (hs : SchedAct st s) (hcur : L.actionW s = 0#u64 → L.curW s = t)
+    (hDonS : can_donate = true → ∀ (s3 : S) (i : U64) (r : S × A),
+          SndRcvP3 st T Cs Ω H Sg Rp Scs Nt Ac Z Q R s t (L.epQ s e).head i s3 →
+          (L.epQ s e).head ∈ T → (L.epQ s e).head ≠ t → L.idleW s ≠ (L.epQ s e).head →
+          (do let i2 ← obj.Tcb.sc st (L.epQ s e).head s3
+              if i2 = 0#u64 then do
+                  let i3 ← obj.Tcb.sc st t s3
+                  schedcontext.donate st ar s3 a i3 (L.epQ s e).head
+                else ok (s3, a) : Result (S × A)) = ok r → SAK st s s3 → SAK st s r.1) :
+    endpoint.send_ipc st ar s a blocking do_call badge can_grant can_grant_reply can_donate t e
+      ⦃ s' _ => SchedAct st s' ⦄ := by
+  have ht := hc.mem
+  refine endpoint.send_ipc.schedActG hA hxf s a blocking do_call badge can_grant can_grant_reply can_donate t e Q R hG
+    h hB hX hS hSg hU hc hdon hH hRV hs hcur hDonS ?_ ?_
   · -- `do_ipc_transfer`
     intro X s1 s2 h1 hB1 hX1 hS1 hSg1 hU1 hG1 hdT' he hP
     obtain ⟨-, -, -, -, -, ⟨ea, ec, ei, -, f, -⟩, -⟩ := spec_of_eq (hxf _ _ _ _ s1 a t e badge can_grant (L.epQ s e).head ht hdT'
@@ -167,14 +211,6 @@ theorem endpoint.send_ipc.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0.A
     refine hP.step (hP1.keep' (Or.inl ea) ec ei ?_ ?_) (Or.inl ea) ec fun _ => ei
     · rw [stA_eq]; exact f _ hc1 _ (by simp) (by simp) (by simp) (fun _ => by simp)
     · rw [inqA_eq]; exact f _ hc1 _ (by simp) (by simp) (by simp) (fun _ => by simp)
-  · -- `reply_unlink`
-    intro X i s2 s3 h2 hO hsub hi hit hnrun hx hid2 hdT' he hP
-    obtain ⟨-, -, k, -⟩ := spec_of_eq (ipc.reply_unlink.inv s2 i (L.epQ s e).head Q R h2 hdT' hO hsub hi hit hnrun hx) he
-    have hne : L.actionW s2 = 0#u64 → L.curW s2 ≠ (L.epQ s e).head := fun h0 => by
-      obtain ⟨a0, c0, -⟩ := hP.2 h0
-      rw [c0, hcur a0]; exact fun e' => hdt e'.symm
-    have ei : L.idleW s3 = L.idleW s2 := k.nd _ (Or.inr (Or.inl idle8))
-    exact hP.step (hP.1.keepT h2.curT k hne) (k.act.imp id fun e' => by rw [e']; decide) k.curW fun _ => ei
   · -- `reply_push`
     intro s3 cd i r hP3 hi hdT' hdt' hdi he hp
     obtain ⟨X3, h3, hB3, hX3, hS3, hSg3, hXc3, hx3, hnr3, hz3, hin3, hpu3, st3, iq3, sc3, na3, ei3, shd3, rv3⟩ := hP3
@@ -197,9 +233,6 @@ theorem endpoint.send_ipc.schedAct {A : Type _} {ar : machine.Arch A} (hA : P0.A
       (fun y hy => absurd (hXc3 y hy ▸ hy) hdX) (Or.inr hnb3) hB3 hX3 hS3 hSg3 ht htq3 htr3 na3 hidle3 hcold3 hiR hi0 hiz hdT'
       hdt' dq dr da (by rw [ei3]; exact hdi) htA3 rv3 hp.1 hcur3) he
     exact hp.step key.1 key.2.2.2 key.2.1 key.2.2.1
-  · obtain ⟨s', a'⟩ := r
-    simp only [WP.uncurry'_pair] at hh ⊢
-    exact hh.2.1
 
 end
 
