@@ -13,6 +13,8 @@ Each lemma takes the creation's end record `UtEnd` and `UtX` (the hooks `untyped
 
 Premises: none beyond the start facts and `hks : dev = false → kb + 788736 ≤ p ∨ p + 2^sb ≤ kb` (the source region is off the state block, `UtEnd.heapKsOff`'s). No [P]/[J]/[S]/[W].
 * `UtEnd.vcOK_en`, `UtEnd.vrOK_en`, **`UtEnd.delS_en`**: `VcOK`, `VrOK` and the whole `DelS` at the end of an **Endpoint / Notification** creation (`nt = 2 ∨ nt = 3`: no new slot, TCB, SC, VCPU or table) **without a reset** (`H1 = H`), at `Vc`, `Ub`, `Pt` unchanged. Extra hypotheses beyond the start's `DelS`: `SlotPlaced H OS`, `HeapKsOff H kb`, the source region off the state block (`hks`), and the end's `HeapOK H'`, `OSOK` (both from `UtEnd`/`S1aRtIn`, S1aCEntGrow's `untyped.decode.s1aEnt`).
+* `S1aRtIn.capInv` (any cap-local invariant true of `Null`, every `Untyped`, the new caps), `S1aRtIn.frUb_en` (`FrUb`), `S1aRtIn.vcCap_en` (`VcCap`) at an Endpoint / Notification creation (`Uq`, `Vc` kept); `S1aRtIn.irqN`: `IrqN` at a creation's end (an IRQ-node slot is no destination, by `SysL.ct`, and not the source).
+* `DelIn.ofGrow`: `DelIn` over `H'` from the parts above, with `vty` (`VcTy` at `H'`) and `ty` (`Ty` at the end) as explicit hypotheses: the two `DelIn` fields not proved here.
 Not here: the reset case (`H1 ≠ H`), the other types (`DelS.vc`/`vr` for new tables, VCPUs; `dcan` for new slots: no canonical-address fact for the untyped region); `S1aChain.fu`, `hik`; `DelIn.ty`, `irq`, `vty` (the others are derived from the post facts or are state-free; see the report).
 New file only.
 -/
@@ -316,6 +318,100 @@ theorem UtEnd.delS_en {A : Type _} {ar : machine.Arch A}
       wu := fun y hy => hd.wu y (mem y hy)
       irq := ⟨U.irqSlots X (Or.inl hr1) hks hkw hP hK hd.irq.1, fun y hy => hy.2⟩
       irqSt := U.irqStApart X hks hkw hd.irqSt }
+
+/-! ## Cap-local invariants at a creation's end -/
+
+/-- **A cap-local invariant true of `Null`, of every `Untyped` and of the new caps survives a creation**: a slot of the
+end holds a kept cap, or a new cap, or (the source) an `Untyped`. -/
+theorem S1aRtIn.capInv {OS : Set U64} {U0 Ac : Set U64} {s q : S} {ia ie lo hi : Nat}
+    {slot p sb fi aligned nt us dest off win : U64} {dev : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {H1 H' : Heap} {OS1 : Set U64} {s1 : S}
+    (E : S1aRtIn st H Cs OS U0 Ac s ia ie slot p sb fi dev extra H1 H' OS1 s1 q lo hi aligned nt us dest off win)
+    {P : capability.Cap → Prop} (hnull : P .Null) (hut : ∀ a b d e, P (.Untyped a b d e))
+    (hnew : ∀ base us' dev', P (newCapA nt.val base us' dev')) (h : CapInv st P OS s) :
+    CapInv st P (s1aRtSlots OS1 dev nt us aligned win) q := by
+  intro x hx
+  by_cases hn : capA st q x = .Null
+  · rw [hn]; exact hnull
+  by_cases hu : ∃ a b d e, capA st q x = .Untyped a b d e
+  · obtain ⟨a, b, d, e, hh⟩ := hu
+    rw [hh]; exact hut a b d e
+  rcases E.capAt hx rfl hn (fun a b d e hc => hu ⟨a, b, d, e, hc⟩) with ⟨hxOS, -, hcap⟩ | ⟨j, hj, -, hc⟩
+  · rw [← hcap]; exact h x hxOS
+  · rw [hc]; exact hnew _ _ _
+
+/-- **`FrUb` at an Endpoint / Notification creation's end** (`Uq` kept: no new frame cap). -/
+theorem S1aRtIn.frUb_en {OS : Set U64} {U0 Ac : Set U64} {s q : S} {ia ie lo hi : Nat}
+    {slot p sb fi aligned nt us dest off win : U64} {dev : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {H1 H' : Heap} {OS1 : Set U64} {s1 : S}
+    (E : S1aRtIn st H Cs OS U0 Ac s ia ie slot p sb fi dev extra H1 H' OS1 s1 q lo hi aligned nt us dest off win)
+    (hnt : nt.val = 2 ∨ nt.val = 3) {Uq : Set U64} (h : FrUb st Uq OS s) :
+    FrUb st Uq (s1aRtSlots OS1 dev nt us aligned win) q :=
+  E.capInv (P := FrUbP Uq) (FrUbP.null Uq) (fun a b d e _ _ _ _ _ _ _ hf => by cases hf)
+    (fun base us' dev' ptr size rights x1 x2 x3 x4 hf => by
+      rcases hnt with h2 | h2 <;> rw [h2] at hf <;> simp [newCapA] at hf) h
+
+/-- **`VcCap` at an Endpoint / Notification creation's end** (`Vc` kept: no new VCPU cap). -/
+theorem S1aRtIn.vcCap_en {OS : Set U64} {U0 Ac : Set U64} {s q : S} {ia ie lo hi : Nat}
+    {slot p sb fi aligned nt us dest off win : U64} {dev : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {H1 H' : Heap} {OS1 : Set U64} {s1 : S}
+    (E : S1aRtIn st H Cs OS U0 Ac s ia ie slot p sb fi dev extra H1 H' OS1 s1 q lo hi aligned nt us dest off win)
+    (hnt : nt.val = 2 ∨ nt.val = 3) {Vc : Set U64} (h : VcCap st Vc OS s) :
+    VcCap st Vc (s1aRtSlots OS1 dev nt us aligned win) q :=
+  E.capInv (P := VcCapP Vc) (fun v hv => by cases hv) (fun a b d e v hv => by cases hv)
+    (fun base us' dev' v hv => by
+      rcases hnt with h2 | h2 <;> rw [h2] at hv <;> simp [newCapA] at hv) h
+
+/-- **`IrqN` at a creation's end**: an IRQ-node slot kept in `OS1` is no destination (a CNode's slots are off the IRQ
+node, `SysL.ct`) and not the source (it holds an `Untyped`, the IRQ node holds notifications), so its cap is kept. -/
+theorem S1aRtIn.irqN {OS : Set U64} {U0 Ac : Set U64} {s q : S} {ia ie lo hi : Nat}
+    {slot p sb fi aligned nt us dest off win : U64} {dev : Bool} {extra : Aeneas.Std.Array obj.Slot 3#usize}
+    {H1 H' : Heap} {OS1 : Set U64} {s1 : S}
+    (E : S1aRtIn st H Cs OS U0 Ac s ia ie slot p sb fi dev extra H1 H' OS1 s1 q lo hi aligned nt us dest off win)
+    {kb : U64} (hk : kb = L.ksb s)
+    (hI : ∀ i : U64, i.val < 5376 → irqSlotA kb i ∈ OS1) (h : IrqN st kb s) : IrqN st kb q := by
+  intro i hi c hc
+  have hx := hI i hi
+  have hcq : capA st q (irqSlotA kb i) = c := okinj ((capA_eq q (irqSlotA kb i)).symm.trans hc)
+  by_cases hsl : irqSlotA kb i = slot
+  · exfalso
+    have e := h i hi _ (capA_eq s (irqSlotA kb i))
+    rw [hsl, E.sourceCap] at e
+    rcases e with ⟨n, b0, b1, b2, e⟩ | e <;> cases e
+  · by_cases hdest : ∃ j, j < win.val ∧ irqSlotA kb i = djA dest off j
+    · exfalso
+      obtain ⟨j, hj, hx'⟩ := hdest
+      obtain ⟨z, hz, base, radix, guard, bits, hcap, i', hi', haddr⟩ := E.creation.dcv j hj
+      have ct := (E.sys.ct z hz).1 base radix guard bits (by rw [← hcap]) i' hi'
+      exact ct (by rw [← haddr, ← hx', hk]; exact ⟨i, hi, rfl⟩)
+    · have keep : capA st q (irqSlotA kb i) = capA st s (irqSlotA kb i) := by
+        rw [E.creation.E.keep _ hx hsl (fun j hj eq => hdest ⟨j, hj, eq⟩), E.creation.k1 _ hx hsl]
+      rw [← hcq, keep]
+      exact h i hi _ (capA_eq s (irqSlotA kb i))
+
+/-- **`DelIn` over the grown heap from its parts**: the state-free fields (`fin`, `tyk`, `kl`, `kv`, `s2`) are the start's
+(the state block's base is kept); `del`, `ts`, `vcc`, `fu`, `irq` are the creation-end lemmas of this module; the two
+fields not proved here, `vty` (`VcTy` at `H'`) and `ty` (`Ty` at the end: `TyK` and the kept `VsR` words), stay explicit. -/
+theorem DelIn.ofGrow {A : Type _} {ar : machine.Arch A} {K : capability.Cap → Prop} {Ty : S → Prop}
+    {Vc Uq Pt OS' : Set U64} {H' : Heap} {s q : S}
+    (I : DelIn st ar H Cs OS Vc Uq Pt K Ty s) (hksb : L.ksb q = L.ksb s)
+    (hdel : DelS ar H' OS' (OSN OS' (L.ksb q)) Vc Uq Pt (L.ksb q)) (hts : TcbSlotsOS H'.tcbs OS')
+    (hvty : VcTy st H'.tcbs Cs H'.omega H' H'.frame H'.scs H'.scBits Vc Uq q) (hty : Ty q)
+    (hirq : IrqN st (L.ksb q) q) (hvcc : VcCap st Vc OS' q) (hfu : FrUb st Uq OS' q) :
+    DelIn st ar H' Cs OS' Vc Uq Pt K Ty q := by
+  refine
+    { del := hdel
+      fin := by rw [hksb]; exact I.fin
+      tyk := by rw [hksb]; exact I.tyk
+      kl := I.kl
+      kv := I.kv
+      s2 := I.s2
+      ts := hts
+      vty := hvty
+      ty := hty
+      irq := hirq
+      vcc := hvcc
+      fu := hfu }
 
 end ends
 
