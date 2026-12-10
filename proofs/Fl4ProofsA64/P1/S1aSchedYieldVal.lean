@@ -1,4 +1,5 @@
 import Fl4ProofsA64.P1.S1aSchedSwitchVal
+import Fl4ProofsA64.P1.S1aSchedPick
 
 /-!
 P1 (aarch64, Wave 36 slot 5): **`charge_budget` on a round-robin current SC: the state its first half leaves, with the values** (the part of `handle_yield` before `end_timeslice`).
@@ -9,8 +10,13 @@ to the SC's `consumed` word and clears the node's `CONSUMED`; then it runs `char
 * **`chgState`**: that state, explicitly (six writes; the two `time` words are rewritten with their own value).
 * **`chg_vals`**: its values: node `CONSUMED = 0`, the SC's `consumed` word `old + used`, head amount `old_head + old_tail`, tail amount `0`; it writes only those four words (`WritesIn`).
 * **`sched.charge_budget.rr_pre`**: `charge_budget` is `chargeTail` at `chgState`, for any postcondition.
+* **`chargeTail.rr_append`**: `chargeTail` (no timeout fault) at a state `x` whose current thread is schedulable and whose current SC is `ready` and `sufficient`: `end_timeslice` is `append` (the thread goes to the tail of its ready queue: explicit `Q'`), `reschedule_required` writes `ACTION := CHOOSE_NEW`
+  (the action word is `RESUME_CURRENT` before), `set_reprogram` writes `REPROGRAM := 1`; the result has the arch state unchanged, the same `ksb` and core, and the queue invariant with `Q'`.
+* **`sporadic.sufficient.of_amount`**: `sufficient … 0 = true` once the head's amount word is at least the minimum budget (instantiated at `chg_vals`'s `old_head + old_tail`).
 
-Premises: word values and ring facts at the entry state. No [S]. Not covered: a non-round-robin SC (`budget_check`); `head = tail`; the tail `chargeTail` (a later leaf). New file only.
+Premises: word values and ring facts at the entry state; for the tail the queue, bound-thread and `SgOK` invariants at `x`, the thread not queued, runnable, its SC non-null and among `Ac`. No [S]. `charge_budget`'s SC words and node words other than `ACTION`/`REPROGRAM` are untouched by the tail
+(the footprint of `append`, `Fr` of `Post`; not restated here).
+Not covered: a non-round-robin SC (`budget_check`); `head = tail`; the `postpone` branch (not ready / insufficient); a timeout fault (`can_timeout_fault`); a pending `ACTION` other than `RESUME_CURRENT`. New file only.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -118,5 +124,116 @@ theorem sched.charge_budget.rr_pre {A : Type _} {ar : machine.Arch A} (s : S) (a
   exact h
 
 end
+
+section tail
+variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {T Ω Cs : Set U64} {H : Heap} {A : Type _}
+  {ar : machine.Arch A}
+
+theorem chargeTail.rr_append {Ac Sg : Set U64} (hA : P0.ArchTotal ar) (x : S) (a : A)
+    {Q : U64 → U64 → List U64} {R : U64 → List U64}
+    (h : SchedQueuesInv st T Cs Ω H x Q R) (hB : BoundInv st T Ac x) (hS : SgOK st Ω Sg x)
+    (hsch : sched.is_schedulable st x (L.curW x) = ok true)
+    (hready : sporadic.ready st x (L.cscW x) = ok true)
+    (hsuf : sporadic.sufficient st ar x a (L.cscW x) 0#u64 = ok true)
+    (hnq : (L.mem x (inqA (L.curW x)) &&& sched.Q_QUEUED) = 0#u64)
+    (hrun : Runnable (L.mem x (stA (L.curW x)))) (hbd : L.mem x (scA (L.curW x)) ≠ 0#u64)
+    (hba : L.mem x (scA (L.curW x)) ∈ Ac) (hact0 : L.actionW x = 0#u64) :
+    chargeTail st ar a false x ⦃ r => r.2 = a ∧ L.ksb r.1 = L.ksb x ∧ L.cpu r.1 = L.cpu x ∧
+      L.actionW r.1 = 1#u64 ∧ L.mem r.1 (L.nodeA r.1 layout.node.REPROGRAM) = 1#u64 ∧
+      SchedQueuesInv st T Cs Ω H r.1 (Function.update Q (L.mem x (affA (L.curW x)))
+        (Function.update (Q (L.mem x (affA (L.curW x)))) (L.mem x (prioA (L.curW x)))
+          (Q (L.mem x (affA (L.curW x))) (L.mem x (prioA (L.curW x))) ++ [L.curW x]))) R ⦄ := by
+  have hct : L.curW x ∈ T := h.curT
+  have hrel : (L.mem x (inqA (L.curW x)) &&& sched.Q_RELEASE) = 0#u64 := by
+    obtain ⟨v, ev, pv⟩ := spec_ex_rr (sched.is_schedulable.spec (L := L) x (L.curW x))
+    have e : true = v := by simpa using hsch.symm.trans ev
+    exact pv e.symm
+  unfold chargeTail
+  step with sched.cur_thread.spec as ⟨ct, ct_post⟩
+  have ect : ct = L.curW x := ct_post
+  subst ect
+  rw [hsch]
+  simp only [bind_ok, ↓reduceIte]
+  unfold sched.end_timeslice
+  step with sched.cur_sc.spec as ⟨sc, sc_post⟩
+  step with sched.cur_thread.spec as ⟨ct2, ct2_post⟩
+  have e1 : sc = L.cscW x := sc_post
+  have e2 : ct2 = L.curW x := ct2_post
+  subst e1 e2
+  step with sporadic.is_round_robin.spec as ⟨rr⟩
+  step with obj.Tcb.state.spec as ⟨ts, ts_post⟩
+  refine WP.spec_bind (Pₘ := fun _ => True) ?_ fun valid _ => ?_
+  · split
+    · exact WP.spec_mono (P0.faults.valid_timeout_handler.p0 st x _ L.total) fun _ _ => trivial
+    · simp
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  rw [hready, bind_ok]
+  simp only [↓reduceIte]
+  rw [hsuf, bind_ok]
+  simp only [↓reduceIte]
+  have rp : layout.node.REPROGRAM.val = 56 := by simp [layout.node.REPROGRAM]
+  refine WP.spec_bind (Pₘ := fun p : S × A => p.2 = a ∧ L.ksb p.1 = L.ksb x ∧ L.cpu p.1 = L.cpu x ∧
+    L.actionW p.1 = 0#u64 ∧ SchedQueuesInv st T Cs Ω H p.1 (Function.update Q (L.mem x (affA (L.curW x)))
+      (Function.update (Q (L.mem x (affA (L.curW x)))) (L.mem x (prioA (L.curW x)))
+        (Q (L.mem x (affA (L.curW x))) (L.mem x (prioA (L.curW x))) ++ [L.curW x]))) R) ?_ ?_
+  · refine WP.spec_bind (WP.spec_and (sched.append.inv x _ Q R h hct (fun _ => hrel) (fun _ => hrun))
+      (sched.append.sch x _ Q R h hB hS hct (fun _ => hrel) (fun _ => hrun) (fun _ => hbd) (fun _ => hba))) ?_
+    rintro s1 ⟨hi, hp, hact, -, -⟩
+    rw [if_neg (by simp [hnq])] at hi
+    simp only [WP.spec_ok, WP.uncurry'_pair]
+    exact ⟨trivial, hp.fr.ksb, hp.fr.cpu, hact.trans hact0, hi⟩
+  · rintro ⟨s4, a1⟩ ⟨ha, hk4, hc4, hact4, hinv⟩
+    simp only [WP.uncurry'_pair] at ha ⊢
+    refine WP.spec_bind (sched.reschedule_required.resume s4 hact4) ?_
+    intro s5 e5
+    obtain ⟨hi5, ea5⟩ := inv_set_action hinv (Or.inr (Or.inl rfl)) (fun hT => absurd hT (notT_small hinv.tcbs (by simp)))
+    rw [← e5] at hi5 ea5
+    refine WP.spec_bind (sched.set_reprogram.spec _) ?_
+    intro s6 e6
+    simp only [WP.spec_ok, WP.uncurry'_pair]
+    have k5 : L.ksb s5 = L.ksb s4 := by rw [e5]; exact L.ksb_wr _ _ _
+    have c5 : L.cpu s5 = L.cpu s4 := by rw [e5]; exact L.cpu_wr _ _ _
+    have k6 : L.ksb s6 = L.ksb s5 := by rw [e6]; exact L.ksb_wr _ _ _
+    have c6 : L.cpu s6 = L.cpu s5 := by rw [e6]; exact L.cpu_wr _ _ _
+    have n65 : ∀ o, L.nodeA s6 o = L.nodeA s5 o := fun o => by simp [LawfulStore.nodeA, LawfulStore.nodeAt, k6, c6]
+    have aR : Aligned (L.nodeA s5 layout.node.REPROGRAM) :=
+      nodeAt_aligned (hi5.nodes _ hi5.cur) (by rw [rp]; omega) (by rw [rp])
+    have hA6 : L.actionW (L.wr s5 (L.nodeAt s5 (L.cpu s5) layout.node.REPROGRAM) 1#u64) = 1#u64 := by
+      unfold LawfulStore.actionW
+      simp only [LawfulStore.cpu_wr, nodeAt_wr]
+      rw [nodeword_other hi5 hi5.cur hi5.cur (o := layout.node.REPROGRAM) (o' := layout.node.SCHED_ACTION)
+        (by rw [rp]; omega) (by rw [rp]) (by rw [act_val]; omega) (by rw [act_val])
+        (fun _ => by rw [rp, act_val]; omega)]
+      exact ea5
+    refine ⟨ha, by rw [k6, k5]; exact hk4, by rw [c6, c5]; exact hc4, by rw [e6]; exact hA6, ?_, ?_⟩
+    · rw [n65, e6]; exact L.mem_wr_same aR
+    · rw [e6]
+      refine inv_wr_node_low hi5 hi5.cur (o := layout.node.REPROGRAM) (by rw [rp]; omega)
+        ⟨by rw [rp]; omega, by rw [rp]; omega⟩ (by rw [rp]) (Or.inr (Or.inl hA6))
+        (fun hT => absurd (hA6 ▸ hT) (notT_small hi5.tcbs (by simp))) ?_ ?_
+      · rw [nodeword_other hi5 hi5.cur hi5.cur (o := layout.node.REPROGRAM) (o' := layout.node.CUR_THREAD)
+          (by rw [rp]; omega) (by rw [rp]) (by rw [curth0]; omega) (by rw [curth0])
+          (fun _ => by rw [rp, curth0]; omega)]
+        exact hi5.curT
+      · rw [nodeword_other hi5 hi5.cur hi5.cur (o := layout.node.REPROGRAM) (o' := layout.node.IDLE_THREAD)
+          (by rw [rp]; omega) (by rw [rp]) (by rw [idle8]; omega) (by rw [idle8])
+          (fun _ => by rw [rp, idle8]; omega)]
+        exact hi5.idleT
+
+/-- **`sufficient … 0` is `true` once the head's amount word reaches the minimum budget** (for `chargeTail.rr_append`'s premise; the head word after `charge_budget` is `chg_vals`'s `old_head + old_tail`). -/
+theorem sporadic.sufficient.of_amount (x : S) (a : A) (sc : obj.Sc) {m : U64}
+    (hm : sporadic.min_budget ar a = ok m) (hge : m.val ≤ (L.mem x (raA sc (L.rhead x sc))).val) :
+    sporadic.sufficient st ar x a sc 0#u64 = ok true := by
+  unfold sporadic.sufficient sporadic.capacity
+  obtain ⟨r, er, hr⟩ := spec_ex_rr (sporadic.head.spec (L := L) x sc)
+  rw [er, bind_ok, hm]
+  have hra : r.amount = L.mem x (raA sc (L.rhead x sc)) := by rw [hr]; rfl
+  simp [hra, UScalar.lt_equiv] at *
+  obtain ⟨i, hi, hv⟩ := spec_ex_rr (UScalar.sub_spec (x := L.mem x (raA sc (L.rhead x sc))) (y := 0#u64) (by simp))
+  rw [hi, bind_ok]
+  have : decide (m.val ≤ i.val) = true := by simp at hv ⊢; omega
+  rw [this]
+
+end tail
 
 end Fl4ProofsA64.P1
