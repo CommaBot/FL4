@@ -432,6 +432,12 @@ theorem JStage3A.cnodeRotateA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
       (cnSlot_ne_fhA J1.j.1.place hCs.1 hCs.2 ((J1.j.1.thT t).2 ht))
       (cnSlot_ne_fhA J1.j.1.place hCp.1 hCp.2 ((J1.j.1.thT t).2 ht))
       (cnSlot_ne_fhA J1.j.1.place hCd.1 hCd.2 ((J1.j.1.thT t).2 ht))
+  have htmo : ∀ t ∈ Z.T, capA st s3 (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER) =
+      capA st s0 (slotIdx t layout.tcb.SLOT_TIMEOUT_HANDLER) := fun t ht =>
+    ek _ (J1.j5.2.1 _ (isSlot_tmoA ((J1.j.1.thT t).2 ht)))
+      (cnSlot_ne_tmoA J1.j.1.place hCs.1 hCs.2 ((J1.j.1.thT t).2 ht))
+      (cnSlot_ne_tmoA J1.j.1.place hCp.1 hCp.2 ((J1.j.1.thT t).2 ht))
+      (cnSlot_ne_tmoA J1.j.1.place hCd.1 hCd.2 ((J1.j.1.thT t).2 ht))
   have hvt : IdleSlotNewA σ0 σ3 m n := IdleSlotNewA.of_cnodeA J1.sidle fun sl c h => by
     have kS : sl = ss ∨ sl = sp ∨ sl = sd → ∃ r cs, σ0.kheap sl.1 = some (.cnode r cs) := by
       rintro (e | e | e)
@@ -449,7 +455,7 @@ theorem JStage3A.cnodeRotateA {AR : A → HwRootA → Prop} {Z : XSetsA} {H : He
     · exact Or.inr (kS (Or.inr (Or.inl e)))
     · exact Or.inr (kS (Or.inl e))
   refine ⟨?_, by rw [hσ0]; exact Sched.BodyKeepA.ofSlot HS hms⟩
-  exact J1.of_capDerivA (hsub := J1.j5.2.1) (hnul := J1.j5.2.2) (hfh := hfh) (hvt := hvt)
+  exact J1.of_capDerivA (hsub := J1.j5.2.1) (hnul := J1.j5.2.2) (hfh := hfh) (htmo := htmo) (hvt := hvt)
     (symL := symL s1 s3 hs1 hs3) (G' := rotGA Z.G (cslotAddrA ss) (cslotAddrA sp) (cslotAddrA sd)) w F HS W hms hoff hfal
     hcdtS horig origLive nullOrig hsc (sysl s1 s3 hs1 hs3) jx sinv bufCover bufNative unmPt bufOff j5' hm'
 
