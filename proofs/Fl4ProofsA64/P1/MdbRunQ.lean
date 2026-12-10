@@ -410,7 +410,24 @@ local macro "runQ" : tactic => `(tactic| (
           by simp [vcpu.RUN_OFFSET], e⟩
       · exact Or.inl ⟨vcpu.RUN_OUT_MASK, by simp [vcpu.RUN_OUT_MASK], by simp [vcpu.RUN_OUT_MASK],
           by simp [vcpu.RUN_OUT_MASK], e⟩
-  refine WP.spec_mono (hTail s2 _ a a1 a2 hst f7 F7.cur d7) fun q h => ?_
+  have hrc : L.mem (L.wr (L.wr (L.wr s4 (wa vc vcpu.RUN_CALLER) (L.curW s)) (wa vc vcpu.RUN_OFFSET) off)
+      (wa vc vcpu.RUN_OUT_MASK) outm) (wa vc vcpu.RUN_CALLER) = L.curW s := by
+    have hfit := I.del.vc.fit vc hvc
+    have ev : ∀ o : U64, o.val < 4096 → (wa vc o).val = vc.val + o.val := fun o ho => by
+      simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+    have c24 : vcpu.RUN_CALLER.val = 24 := by simp [vcpu.RUN_CALLER]
+    have c32 : vcpu.RUN_OFFSET.val = 32 := by simp [vcpu.RUN_OFFSET]
+    have c40 : vcpu.RUN_OUT_MASK.val = 40 := by simp [vcpu.RUN_OUT_MASK]
+    have n1 : wa vc vcpu.RUN_OFFSET ≠ wa vc vcpu.RUN_CALLER := fun e => by
+      have h := congrArg UScalar.val e
+      rw [ev _ (by omega), ev _ (by omega)] at h
+      omega
+    have n2 : wa vc vcpu.RUN_OUT_MASK ≠ wa vc vcpu.RUN_CALLER := fun e => by
+      have h := congrArg UScalar.val e
+      rw [ev _ (by omega), ev _ (by omega)] at h
+      omega
+    rw [L.mem_wr _ _ _ _ hx40.1 hx24.1, if_neg n2, L.mem_wr _ _ _ _ hx32.1 hx24.1, if_neg n1, L.mem_wr_same hx24.1]
+  refine WP.spec_mono (hTail s2 _ a a1 a2 hst f7 hrc F7.cur d7) fun q h => ?_
   obtain ⟨r, s', a'⟩ := q
   exact h))
 
@@ -426,7 +443,7 @@ theorem vcpu.decode_run.pcr (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot : U6
     (hErr : ∀ e, Φ (.Err e) s)
     (hTail : ∀ (x0 x : S) (a0 a1 a' : A),
       (x0 = s ∨ smp.remote_tcb_stall st ar s a0 (L.mem s (wa vc vcpu.TCB)) = ok (x0, a1)) →
-      WritesIn st x0 x (WsfW H.tcbs vc) → (C0 s x) →
+      WritesIn st x0 x (WsfW H.tcbs vc) → L.mem x (wa vc vcpu.RUN_CALLER) = L.curW s → (C0 s x) →
       RQ st H Cs Vc {b | b ∈ Ub ∧ FrBw H OS b ∧ FrCw st OS s b} (L.curW s) s x →
       runTailProg st ar x a' vc (L.curW s) (L.mem s (wa vc vcpu.TCB)) ⦃ q => Φ q.1 q.2.1 ⦄) :
     vcpu.decode_run st ar s a vc len call buf ⦃ r s' _ => Φ r s' ⦄ := by
@@ -552,7 +569,7 @@ theorem vcpu.decode_run.runS (hA : P0.ArchTotal ar) {s : S} {vc : U64} {slot : U
     exact ⟨A'.1, A'.2.1.toDel, A'.2.2, RunW.osk I hb0 f⟩
   refine vcpu.decode_run.pcr hA I D P hcap a len call buf (Φ := fun _ s' =>
     ArmQIAt st H Cs OS Vc ia ie s s' ∧ TabKeepOrZero st s s' ∧ ArmVsK st H OS Vc s s' ∧ OSKeep st OS s s')
-    (fun _ => E0) fun x0 x a0 a1 a2 _ _ c d => ?_
+    (fun _ => E0) fun x0 x a0 a1 a2 _ _ _ c d => ?_
   unfold runTailProg
   obtain ⟨c8, i8, e8, -⟩ := Cur0.vfC (K := 3672#u64) (v := vc) c hct (Or.inr (by simp))
   have d8 := stp c d (rnv_wr_rv hT hct) i8
