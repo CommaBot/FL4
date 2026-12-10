@@ -20,6 +20,9 @@ P1 (aarch64, A64-P1 Wave-27 slot 1): **`SchedAct` through the whole `Yield` entr
 the action-names-no-thread fact), `check.swCK` (same file: the VCPU premises), `yield.entK` (`S1aKsbGen`: the dispatch block),
 `activate_thread.schedAct` (`S1aActFinish`).
 
+* **`syscall.syscall.yield.entB`**: `entA` with its per-run facts at the decode state replaced by `CurRun`, `idle ≠ cur` and [J] `rv`
+  at the start (`prefix.addRv`, `prefix.addKeep`, `CanBlock.ofCur`); the per-run premise left is the clock and flag facts.
+
 **Premises**: [P] `P0.ArchTotal`; `yield.entN`'s per-run premise (with its [J] `RunVcpuInv`) and `hU`; `SchedAct s` (state fact);
 `finish.schedAct` takes [J] `RunVcpuInv`. No `[S]`.
 -/
@@ -212,5 +215,45 @@ theorem syscall.syscall.yield.entA (hA : P0.ArchTotal ar) {s : S} (a : A) (D : C
   obtain ⟨⟨W, f⟩, hsa3⟩ := h
   -- the `simp` above reassociated the goal's conjunction
   exact ⟨D2.ofRpWVK (SW.toV W) (IrqN.ofK D2.I rfl W.1.ksb D2.I.irq W.2.1), hRV.rvSt f, hsa3⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **The `Yield` entry from state facts at the start**: `CurRun s` (which gives `SchedAct s`), the idle thread not current and [J]
+`RunVcpuInv s` replace `entA`'s per-run facts at the decode state; only the clock and flag facts of the prefix are left. -/
+theorem syscall.syscall.yield.entB (hA : P0.ArchTotal ar) {s : S} (a : A) (D : CD Ub s)
+    (Pz : SysPlace st H Cs H.frame H.replies H.ntfns OS s extra slot) (hU : UserOK st H.tcbs Cs H.omega H U s)
+    (hC : CurRun st s) (ni : L.idleW s ≠ L.curW s) (hRV : RunVcpuInv st H.tcbs s)
+    (hpre : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
+          sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ⦄ ⦄ ⦄ ⦄) :
+    syscall.syscall st ar s a fl4_abi.syscall.SysYield false ⦃ _ s' _ =>
+      S1aStepEnt st H Cs OS U ia ie s' ∧ SchedAct st s' ∧ CurRun st s' ⦄ := by
+  have hs : SchedAct st s := fun _ hn =>
+    have f := hC hn
+    ⟨f.2.1, f.2.2.2.2.1, f.2.2.2.2.2.1⟩
+  have h0 : obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP ⦃ next =>
+      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) ⦃ s1 =>
+        obj.Tcb.flags st (L.curW s) s1 ⦃ f => (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) = 0#u64 ∧
+          sched.update_timestamp st ar s1 a ⦃ s2 a2 => BudgetSuff st ar s2 a2 ∧ True ⦄ ⦄ ⦄ ⦄ :=
+    WP.spec_mono hpre fun _ hn => WP.spec_mono hn fun _ h1 => WP.spec_mono h1 fun _ hf =>
+      ⟨hf.1, WP.spec_mono hf.2 fun r hr => by
+        obtain ⟨s2, a2⟩ := r
+        simp only [WP.uncurry'_pair] at hr ⊢
+        exact ⟨hr, trivial⟩⟩
+  have hR := syscall.prefix.addRv hA a D Pz hU hRV (Q' := fun s2 _ => RunVcpuInv st H.tcbs s2)
+    (fun _ _ _ _ _ rv _ => rv) h0
+  have hP := syscall.prefix.addKeep hA a D Pz hU
+    (Q' := fun s2 _ => (L.mem s2 (scA (L.curW s2)) ≠ 0#u64 → L.cscW s2 = L.mem s2 (scA (L.curW s2))) ∧
+      L.actionW s2 ≠ L.curW s2 ∧ L.cscW s2 ∈ Ac ∧ CanBlock st H.tcbs Ac s2 (L.curW s2) ∧
+      RunVcpuInv st H.tcbs s2)
+    (fun s2 a2 d _ _ k rv => by
+      obtain ⟨Ub', -, D2⟩ := d
+      have C2 := hC.of_keep k
+      have ni2 : L.idleW s2 ≠ L.curW s2 := by rw [k.1, k.2.1]; exact ni
+      have f := C2 ni2
+      have hB := D2.ch.blk
+      exact ⟨f.2.2.2.2.2.2, na_of_act D2.ch.sys hB f.1, (cur_ac hB.2.1 (BlkOK.curMem hB) f.1 f.2.2.2.2.2.2).2,
+        CanBlock.ofCur D2.ch.sys hB C2 ni2, rv⟩) hR
+  exact syscall.syscall.yield.entA hA a D Pz hP hU hs
 
 end Fl4ProofsA64.P1.W7.R.ST
