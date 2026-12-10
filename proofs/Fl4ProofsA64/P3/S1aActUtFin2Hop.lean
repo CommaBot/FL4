@@ -13,8 +13,8 @@ Premises: the witness steps as write frames and the two `set_thread_state` equat
 (`CUR_SC y = SCb`, `REFILL_MAX`, `IN_QUEUES` at `y` are the `finish` value lemmas of Slot 2). No [S].
 
 * **`ut_userRegs_wr`**: `UserRegs` as a write frame over the saved registers of the threads `T` (`UtRegW`).
-* **`ut_retype_then_send_hop`**: `ut_retype_then_send`'s sufficient-budget branch with the `ut_hop` words at `X` added, **conditional on `Hy`**: the three `y` values above, for the `y` the first syscall returns. `Hy` is a hypothesis, not witnessed here ([V?]: Slot 2's value lemmas).
-* **`Fin2Ch X`** / **`ut_finish2_of_chain`**: from the chain facts at `X` (`Fin2Ch`, the instance of `dispatch_syscall.sendE.chainD`; not witnessed here, [V?]) and the words above, the second `finish` returns, the root thread stays current and `TS_RUNNING`, and the new endpoint stays fresh (`syscall.finish.again`).
+* **`ut_retype_then_send_hop`**: `ut_retype_then_send`'s sufficient-budget branch with the `ut_hop` words at `X` added, **conditional on `Hy`**: the three `y` values above, for the `y` the first syscall returns. `Hy` is a hypothesis of this lemma; it is witnessed by `ut_Hy` (`P3/A64UtHyWit`).
+* **`Fin2Ch X`** / **`ut_finish2_of_chain`**: from the chain facts at `X` (`Fin2Ch`, the instance of `dispatch_syscall.sendE.chainD`; given for the witness by `ut_retype_send_run`'s sufficient-budget conclusion) and the words above, the second `finish` returns, the root thread stays current and `TS_RUNNING`, and the new endpoint stays fresh (`syscall.finish.again`).
 The closed theorem is the composition of these with Slot 2's `Hy` and `Fin2Ch` instances. New file only.
 -/
 
@@ -205,6 +205,76 @@ theorem ut_userRegs_wr {T : Set U64} {y u : BS} (hTA : ∀ t ∈ T, TcbAddr t) (
     exact (ih.trans w1).mono fun b hb => hb.elim id id
 
 set_option maxHeartbeats 16000000 in
+/-- **`ut_hop` at the states of any run** (module docstring): for the `y`, `u`, `t`, `s1`, `X` a run of the second `NBSend` goes through (`esys`, `user`, `hut`, `hs1`, `hX`), the words `finish` reads at `X`; conditional on `Hy`. -/
+theorem ut_hop_at (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U64} (U : UtUw uw)
+    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
+    (ha : Wit2.WClock a (witSAc WitMsg.retype wNow mt sl uw).machineState)
+    (Hy : ∀ (y : BS) (a' : WA), syscall.syscall bst AR1 (witSu r wNow mt sl uw) a fl4_abi.syscall.SysSend false = ok (false, y, a') →
+      bL.mem y (bL.nodeAt y (bL.cpu y) layout.node.CUR_SC) = bwv SCb ∧
+        bL.mem y (wa (bwv SCb) layout.sc.REFILL_MAX) ≠ 0#u64 ∧ bL.mem y (inqA RT) &&& sched.Q_RELEASE = 0#u64)
+    {y u : BS} {a' : WA}
+    (esys : syscall.syscall bst AR1 (witSu r wNow mt sl uw) a fl4_abi.syscall.SysSend false = ok (false, y, a'))
+    (user : UserRegs bst (HK).tcbs y u) {a2 : WA} {t : BS} {a3 : WA} {s1 X : BS}
+    (eut : sched.update_timestamp bst AR1 (bL.wr u (Endp.regA RT layout.reg.FAULT_IP)
+      (core.num.U64.wrapping_sub (bL.mem u (regWA RT layout.reg.NEXT_IP)) 4#u64)) a2 = ok (t, a3))
+    (ests : sched.set_thread_state bst t RT sched.TS_RESTART = ok s1)
+    (eX : sched.set_thread_state bst s1 RT sched.TS_RUNNING = ok X) :
+    bL.actionW X = 0#u64 ∧ bL.mem X (bL.nodeAt X (bL.cpu X) layout.node.TIMER_MIN) = 0#u64 ∧
+      bL.mem X (bL.nodeAt X (bL.cpu X) layout.node.RELEASE_HEAD) = 0#u64 ∧
+      bL.mem X (bL.nodeAt X (bL.cpu X) layout.node.CUR_SC) = bwv SCb ∧
+      bL.mem X (wa RT 3472#u64) = 0#u64 ∧ bL.mem X (wa RT 3464#u64) = bwv SCb := by
+  obtain ⟨-, -, a'', -, y', -, -, -, esys', cury, -, -, -, -, -, ky, cy, tm, rh, yl, scf, actY, -⟩ :=
+    ut_exit_closed O OU U hsl hr a ha
+  have hy : (false, y', a'') = (false, y, a') := esys'.symm.trans esys |> ok_inj_ff
+  simp only [Prod.mk.injEq, true_and] at hy
+  obtain ⟨hy1, hy2⟩ := hy
+  subst hy1 hy2
+  obtain ⟨cscY, rmax, inq⟩ := Hy y' a'' esys
+  obtain ⟨_, _, _, D0⟩ := ut_chainK (r := r) (mt := mt) (sl := sl) (uw := uw) (fun _ => 0) (fun _ => 0) 0#u64
+  have q0 := D0.ch.blk.1.choose_spec.choose_spec
+  have hcT : RT ∈ (HK).tcbs := (curW2 (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)) ▸ q0.curT
+  have hTA : ∀ t ∈ (HK).tcbs, TcbAddr t := q0.tcbs
+  have ht : TcbAddr RT := hTA _ hcT
+  have hT : ∀ t ∈ (HK).tcbs, t = RT ∨ t.val + 4096 ≤ RRb := fun t htT => by
+    have h1 : t ∈ (w1H KB IB 1).tcbs := by
+      have h : KtH (w1H KB IB 1) {bwv KTb} t = some .tcb := htT
+      by_cases hm : t ∈ ({bwv KTb} : Set U64)
+      · rw [KtH.kt t hm] at h
+        cases h
+      · unfold KtH at h
+        rw [Heap.add_of_not (show ¬ (t ∈ ({bwv KTb} : Set U64)) from hm)] at h
+        exact h
+    rcases w1_tcbV lay1 h1 with h | h
+    · exact Or.inr h
+    · exact Or.inl (UScalar.eq_of_val_eq (by rw [h, vRT]))
+  have np : NodePlaced bst (HK).tcbs y' (bL.cpu y') := by
+    rw [cy]
+    exact (q0.nodes _ q0.cur).ksb ky
+  have ky' : bL.ksb y' = KB := ky.trans rfl
+  have cy' : bL.cpu y' = 0#u64 := cy.trans (cpu2 (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw))
+  have regAl : ∀ x : U64, x.val < 37 → Aligned (Endp.regA RT x) := fun x hx => by
+    unfold Aligned; rw [ut_regVal x hx]; omega
+  have wu := ut_userRegs_wr hTA user
+  have wf : WritesIn bst u (bL.wr u (Endp.regA RT layout.reg.FAULT_IP)
+      (core.num.U64.wrapping_sub (bL.mem u (regWA RT layout.reg.NEXT_IP)) 4#u64)) (UtRegW (HK).tcbs) :=
+    (writesIn_wr (regAl layout.reg.FAULT_IP (by simp))).mono fun b hb => ⟨RT, hcT, layout.reg.FAULT_IP, by simp, hb⟩
+  have kf := wf.1.trans wu.1
+  have cf := wf.2.1.trans wu.2.1
+  have npf : NodePlaced bst (HK).tcbs (bL.wr u (Endp.regA RT layout.reg.FAULT_IP)
+      (core.num.U64.wrapping_sub (bL.mem u (regWA RT layout.reg.NEXT_IP)) 4#u64))
+      (bL.cpu (bL.wr u (Endp.regA RT layout.reg.FAULT_IP)
+        (core.num.U64.wrapping_sub (bL.mem u (regWA RT layout.reg.NEXT_IP)) 4#u64))) := by
+    rw [cf]
+    exact np.ksb kf
+  obtain ⟨⟨t', a3'⟩, eut', wt⟩ := specEx (sched.update_timestamp.w (st := bst) Wit2.ar1_total _ a2 npf)
+  have et : (t, a3) = (t', a3') := ok_inj_ff (eut.symm.trans eut')
+  simp only [Prod.mk.injEq] at et
+  obtain ⟨rfl, rfl⟩ := et
+  have H := ut_hop hcT ht hTA hT np ky' cy' wu wf wt ests eX cury
+    (show bL.mem y' (bL.nodeAt y' (bL.cpu y') layout.node.SCHED_ACTION) = 0#u64 by simpa [sched.ACTION_RESUME_CURRENT] using actY) tm rh cscY yl scf rmax inq
+  exact ⟨H.2.1, H.2.2.1, H.2.2.2.1, H.2.2.2.2.1, H.2.2.2.2.2.1, H.2.2.2.2.2.2⟩
+
+set_option maxHeartbeats 16000000 in
 /-- **The second `NBSend` of `ut_retype_then_send`, with the words `finish` reads at `X`** (module docstring), conditional on the `y` values `Hy`. -/
 theorem ut_retype_then_send_hop (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U64} (U : UtUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a : WA)
@@ -232,60 +302,12 @@ theorem ut_retype_then_send_hop (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64}
             bL.mem X (bL.nodeAt X (bL.cpu X) layout.node.CUR_SC) = bwv SCb ∧
             bL.mem X (wa RT 3472#u64) = 0#u64 ∧ bL.mem X (wa RT 3464#u64) = bwv SCb) := by
   obtain ⟨a', y, u, esys, user, -, -, -, -, -, hrest⟩ := ut_retype_then_send O OU U hsl hr a ha
-  obtain ⟨-, -, a'', -, y', -, -, -, esys', cury, -, -, -, -, -, ky, cy, tm, rh, yl, scf, actY, -⟩ :=
-    ut_exit_closed O OU U hsl hr a ha
-  have hy : (false, y', a'') = (false, y, a') := esys'.symm.trans esys |> ok_inj_ff
-  simp only [Prod.mk.injEq, true_and] at hy
-  obtain ⟨rfl, rfl⟩ := hy
-  obtain ⟨cscY, rmax, inq⟩ := Hy y' a'' esys
-  obtain ⟨_, _, _, D0⟩ := ut_chainK (r := r) (mt := mt) (sl := sl) (uw := uw) (fun _ => 0) (fun _ => 0) 0#u64
-  have q0 := D0.ch.blk.1.choose_spec.choose_spec
-  have hcT : RT ∈ (HK).tcbs := (curW2 (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)) ▸ q0.curT
-  have hTA : ∀ t ∈ (HK).tcbs, TcbAddr t := q0.tcbs
-  have ht : TcbAddr RT := hTA _ hcT
-  have hT : ∀ t ∈ (HK).tcbs, t = RT ∨ t.val + 4096 ≤ RRb := fun t htT => by
-    have h1 : t ∈ (w1H KB IB 1).tcbs := by
-      have h : KtH (w1H KB IB 1) {bwv KTb} t = some .tcb := htT
-      by_cases hm : t ∈ ({bwv KTb} : Set U64)
-      · rw [KtH.kt t hm] at h
-        cases h
-      · unfold KtH at h
-        rw [Heap.add_of_not (show ¬ (t ∈ ({bwv KTb} : Set U64)) from hm)] at h
-        exact h
-    rcases w1_tcbV lay1 h1 with h | h
-    · exact Or.inr h
-    · exact Or.inl (UScalar.eq_of_val_eq (by rw [h, vRT]))
-  have np : NodePlaced bst (HK).tcbs y' (bL.cpu y') := by
-    rw [cy]
-    exact (q0.nodes _ q0.cur).ksb ky
-  have ky' : bL.ksb y' = KB := ky.trans rfl
-  have cy' : bL.cpu y' = 0#u64 := cy.trans (cpu2 (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw))
-  have regAl : ∀ x : U64, x.val < 37 → Aligned (Endp.regA RT x) := fun x hx => by
-    unfold Aligned; rw [ut_regVal x hx]; omega
-  refine ⟨a'', y', u, esys, fun a2 => ?_⟩
+  refine ⟨a', y, u, esys, fun a2 => ?_⟩
   obtain ⟨t, a3, eut, -, -, -, -, -, hb⟩ := hrest a2
   refine ⟨t, a3, eut, fun hc => ?_⟩
   obtain ⟨s1, X, ests, send, eX, dsp, sysE, curX, stX, freshX⟩ := hb hc
-  have wu := ut_userRegs_wr hTA user
-  have wf : WritesIn bst u (bL.wr u (Endp.regA RT layout.reg.FAULT_IP)
-      (core.num.U64.wrapping_sub (bL.mem u (regWA RT layout.reg.NEXT_IP)) 4#u64)) (UtRegW (HK).tcbs) :=
-    (writesIn_wr (regAl layout.reg.FAULT_IP (by simp))).mono fun b hb => ⟨RT, hcT, layout.reg.FAULT_IP, by simp, hb⟩
-  have kf := wf.1.trans wu.1
-  have cf := wf.2.1.trans wu.2.1
-  have npf : NodePlaced bst (HK).tcbs (bL.wr u (Endp.regA RT layout.reg.FAULT_IP)
-      (core.num.U64.wrapping_sub (bL.mem u (regWA RT layout.reg.NEXT_IP)) 4#u64))
-      (bL.cpu (bL.wr u (Endp.regA RT layout.reg.FAULT_IP)
-        (core.num.U64.wrapping_sub (bL.mem u (regWA RT layout.reg.NEXT_IP)) 4#u64))) := by
-    rw [cf]
-    exact np.ksb kf
-  obtain ⟨⟨t', a3'⟩, eut', wt⟩ := specEx (sched.update_timestamp.w (st := bst) Wit2.ar1_total _ a2 npf)
-  have et : (t, a3) = (t', a3') := ok_inj_ff (eut.symm.trans eut')
-  simp only [Prod.mk.injEq] at et
-  obtain ⟨rfl, rfl⟩ := et
-  have H := ut_hop hcT ht hTA hT np ky' cy' wu wf wt ests eX cury
-    (show bL.mem y' (bL.nodeAt y' (bL.cpu y') layout.node.SCHED_ACTION) = 0#u64 by simpa [sched.ACTION_RESUME_CURRENT] using actY) tm rh cscY yl scf rmax inq
-  exact ⟨s1, X, ests, send, eX, dsp, sysE, curX, stX, freshX, H.2.1, H.2.2.1, H.2.2.2.1, H.2.2.2.2.1, H.2.2.2.2.2.1,
-    H.2.2.2.2.2.2⟩
+  have H := ut_hop_at O OU U hsl hr a ha Hy esys user eut ests eX
+  exact ⟨s1, X, ests, send, eX, dsp, sysE, curX, stX, freshX, H.1, H.2.1, H.2.2.1, H.2.2.2.1, H.2.2.2.2.1, H.2.2.2.2.2⟩
 
 /-- **The chain facts at `X`** that `finish` needs (what Slot 2's `dispatch_syscall.sendE.chainD` instance gives, with its parameters existential): the chain, [J] `RunVcpuInv`, the root thread a TCB of the heap,
 the new endpoint's slot an `OS` slot and its words outside the objects. -/
