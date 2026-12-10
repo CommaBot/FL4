@@ -181,8 +181,8 @@ theorem cfg_two_step (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
       (core.num.U64.wrapping_mul 0#u64 layout.sc.REFILL_SIZE)) 8#u64) = sl := by
     rw [eaddr]
     have v := vSC' 104#u64 (by simp)
-    have al : Aligned (wa (bwv SCb) 104#u64) := by unfold Aligned; rw [v]; simp; omega
-    rw [keep4 hT al (notAW (by rw [v]; simp; omega) (by rw [v]; simp; omega)), rscY _ (by simp) (by simp)]
+    have al : Aligned (wa (bwv SCb) 104#u64) := by unfold Aligned; rw [v]; simp <;> omega
+    rw [keep4 hT al (notAW (by rw [v]; simp <;> omega) (by rw [v]; simp <;> omega)), rscY _ (by simp) (by simp)]
     simp [rscW]
   have hle : (bL.mem (rcPre (cfgS4 20#u64 s') RT) (bL.nodeAt (rcPre (cfgS4 20#u64 s') RT) (bL.cpu (rcPre (cfgS4 20#u64 s') RT))
       layout.node.CONSUMED)).val ≤ sl.val := by rw [hc0]; simp
@@ -192,7 +192,7 @@ theorem cfg_two_step (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     rw [hc0, h0, Nat.sub_zero]
     exact BitVec.le_def.1 hsl
   have teT : g'.H.tcbs = (HK).tcbs := teq
-  refine ⟨Pp, H', OS1, q, s', aligned, nt, us, win, g', a', five', us7', hal, hw1, hg, hker, hscs, hbits, esys, run, ?_⟩
+  refine ⟨Pp, H', OS1, q, s', aligned, nt, us, win, g', a', five, us7, hal, hw1, hg, hker, hscs, hbits, esys, run, ?_⟩
   intro a3 clk
   obtain ⟨y2, a4, step, hsys, Wr, R5, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, rc⟩ :=
     rc_cfg_step (Kt := {bwv KTb}) (Re := Re) (KLv := fun _ => 1) (n0 := n) (ia := (IB : U64).val) (ie := (IB : U64).val + 1 * 8192)
