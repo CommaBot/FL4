@@ -8,7 +8,8 @@ P1 (aarch64, Wave 33 slot 5): **one `TRAP_SYSCALLS` syscall from an entry state 
   the two constructors are derived: the prefix reads are total, the flags word survives the `FAULT_IP` write, and the branch on `BudgetSuff`
   after `update_timestamp` is a case split, not a premise.
 
-* **`syscall.syscall.trap.arm`**: in the same states `syscall` equals `unknown_syscall_fault` after the `FAULT_IP` write.
+* **`syscall.syscall.trap.arm`**: in the same states `syscall` equals `unknown_syscall_fault` from the state `s0` left by the
+  `FAULT_IP := NEXT_IP - 4` write, with fault number `x8`, the current thread's `X8` register in `s0` (not the syscall `number`).
 
 Premises: [P] `P0.ArchTotal`; [J] `RunVcpuInv` (inside the entry state). No `[S]`/`[W]`. New file only.
 -/
@@ -84,12 +85,16 @@ theorem syscall.syscall.trap.step (hA : P0.ArchTotal ar) {s : S}
     obtain ⟨⟨r, s', a'⟩, e, hx⟩ := spec_exists_u (syscall.syscall.trap.exh.exit hA a (number := number) E nvm hpre)
     exact ⟨r, s', a', e, S1aStepAny.sysTrapExh nvm hpre e, by simpa only [WP.uncurry'_pair] using hx⟩
 
-/-- **With the flag set, `syscall` is `unknown_syscall_fault`** (after the `FAULT_IP` write), whatever the number. -/
+/-- **With the flag set, `syscall` is `unknown_syscall_fault`**, whatever `number`: from `s0`, the state after the
+`FAULT_IP := NEXT_IP - 4` write, with fault number `x8` = the current thread's `X8` register read in `s0`. -/
 theorem syscall.syscall.trap.arm {s : S}
     (E : S1aEntryState st ar H Cs OS Vc Uq Pt Pp Tb Hr Te Kt U Lv Re bits KLv n ia ie K Ty extra slot s)
     (hf : L.mem s (core.num.U64.wrapping_add (L.curW s) 3456#u64) &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS ≠ 0#u64)
     (a : A) (number : Std.I64) :
-    ∃ s0 x8, syscall.syscall st ar s a number false = syscall.unknown_syscall_fault st ar s0 a x8 false := by
+    ∃ next s0 x8, obj.Tcb.reg st (L.curW s) s layout.reg.NEXT_IP = ok next ∧
+      obj.Tcb.set_reg st (L.curW s) s layout.reg.FAULT_IP (core.num.U64.wrapping_sub next 4#u64) = ok s0 ∧
+      obj.Tcb.reg st (L.curW s) s0 layout.reg.X8 = ok x8 ∧
+      syscall.syscall st ar s a number false = syscall.unknown_syscall_fault st ar s0 a x8 false := by
   obtain ⟨⟨Ac, Ub, D⟩, -⟩ := E
   have q := D.ch.blk.1.choose_spec.choose_spec
   have ht : TcbAddr (L.curW s) := q.tcbs _ q.curT
@@ -110,7 +115,7 @@ theorem syscall.syscall.trap.arm {s : S}
     (WP.spec_mono (P0.obj.Tcb.reg.p0 st (L.curW s) s1 layout.reg.X8 L.total) fun _ _ => trivial)
   have hc : ((L.mem s (core.num.U64.wrapping_add (L.curW s) 3456#u64) &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS) !=
       0#u64) = true := by simpa using hf
-  refine ⟨s1, x8, ?_⟩
+  refine ⟨next, s1, x8, enext, e1, ex8, ?_⟩
   unfold syscall.syscall
   rw [cur_thread_ok, bind_ok, enext, bind_ok]
   simp only [lift, bind_ok]

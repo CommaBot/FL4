@@ -9,7 +9,7 @@ Both messages have length 1 and no extra cap, so their invocations are **rejecte
 * **`s2_err_closed`**: for a `G2Arm` message whose `decode_invocation` returns `Err (Sys _)` without touching the state, `NBSend`
   and `Send` run `finish` from `S2` and end in `S1aExitState` with the root thread current and running and **every root TCB word as
   at `S2`**.
-* **`flags_trunc_closed`**: `TCBSetFlags` (`decode_set_flags` needs two words): the flags word stays `0`.
+* **`flags_trunc_closed`**: `TCBSetFlags` (`decode_set_flags` needs two words): the flags word is `0` at `S2` and stays so.
 * **`domain_trunc_closed`**: `DomainSetSet` (needs a thread extra cap): the domain word stays as at `S2`.
 
 `Call` is not covered (its error reply writes the caller's registers). Depends on `P2` through `S1aActFlagsSet` (`finish.resumeW`).
@@ -261,7 +261,7 @@ theorem s2c_stall (c0 : WitMsg) (r mt sl : U64) (uw : U64 → U64) (a : WA) :
   rw [aff, bind_ok, bL.cur_cpu_eq, bind_ok]
   simp [vc]
 
-/-- **`TCBSetFlags` of length 1 is `TruncatedMessage`**; the flags word stays `0`. -/
+/-- **`TCBSetFlags` of length 1 is `TruncatedMessage`** (error branch); the flags word is `0` at `S2` and stays so. -/
 theorem flags_trunc_closed (O : Wit2.OpaqueWA) :
     ∃ (r mt sl : U64) (uw : U64 → U64) (a : WA),
       S1aEntryState bst AR1 (w1H KB IB 1) (bootCs 1) (w1OS KB IB 1) ∅ w1Ub w1Pt Set.univ w1Tb ∅ ∅ ∅ w1U w1Lv
@@ -278,6 +278,8 @@ theorem flags_trunc_closed (O : Wit2.OpaqueWA) :
             (fun _ => 0) (fun _ => 0) (fun _ => 0) 0#u64 (IB : U64).val ((IB : U64).val + 1 * 8192)
             S2Q (s2entK r mt sl uw (fun _ => 0) (fun _ => 0)) s' ∧
           bL.curW s' = bwv RTb ∧ bL.mem s' (stA (bwv RTb)) = sched.TS_RUNNING ∧
+          bL.mem s' (core.num.U64.wrapping_add (bwv RTb) 3456#u64) =
+            bL.mem (witSc WitMsg.flags r wNow mt sl uw) (core.num.U64.wrapping_add (bwv RTb) 3456#u64) ∧
           bL.mem s' (core.num.U64.wrapping_add (bwv RTb) 3456#u64) = 0#u64 := by
   obtain ⟨r, mt, sl, uw, a, E, h⟩ := s2_err_closed O WitMsg.flags (cap := .Thread (bwv RTb)) (slot := bwv (RRb + 32))
     (info := { label := 17#u64, caps_unwrapped := 0#u64, extra_caps := 0#u64, length := 1#u64 })
@@ -304,8 +306,8 @@ theorem flags_trunc_closed (O : Wit2.OpaqueWA) :
       simp [error.truncated])
   refine ⟨r, mt, sl, uw, a, E, fun number hn => ?_⟩
   obtain ⟨s', a1, a', blk, d, e, x, c, run, t⟩ := h number hn
-  refine ⟨s', a1, a', blk, d, e, x, c, run, ?_⟩
-  rw [t 3456#u64 (by simp) (by simp)]
+  have eq := t 3456#u64 (by simp) (by simp)
+  refine ⟨s', a1, a', blk, d, e, x, c, run, eq, eq.trans ?_⟩
   exact s2_flags0 (c0 := WitMsg.flags) (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw)
 
 /-- **`DomainSetSet` without a thread cap is `TruncatedMessage`**; the root's domain stays `0`. -/

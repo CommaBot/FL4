@@ -12,8 +12,10 @@ P1 (aarch64, Wave 32 slot 4): **the `TlsArm` and `FlagsArm` send / call entries 
   (`S1aEntryOK.sendG2` / `callG2` with `S1aEntryState.entry`; the per-run premise is `s2_prefix` and the `CAP` register).
 * **`tls_closed`**: `c0 = WitMsg.tls` (W21's `TCBSetTLSBase` message, `TlsArm`).
 * **`WitMsg.flags`**: the `TCBSetFlags` message (`x0 = 1`, label 17, no extra cap, length 1) on root slot 1, the root TCB's own `Thread` cap; **`flags_closed`**: the same for `FlagsArm`.
+  Its length-1 message is too short for `TCBSetFlags`: this is the **`TruncatedMessage` error return** (`flags_trunc_closed`, `S1aActErrS2`).
 
-Premises: [P] `Wit2.OpaqueWA`. **`WitMsg.domain`**, **`domain_closed`**: `DomainArm` (root slot 11 holds the `Domain` cap, `BootW1.fixC 11`). Not witnessed: the `NtfnArm` disjunct. New file only.
+Premises: [P] `Wit2.OpaqueWA`. **`WitMsg.domain`**, **`domain_closed`**: `DomainArm` (root slot 11 holds the `Domain` cap, `BootW1.fixC 11`);
+without a thread extra cap this is the **`TruncatedMessage` error return** (`domain_trunc_closed`, `S1aActErrS2`). Not witnessed: the `NtfnArm` disjunct. New file only.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -120,7 +122,8 @@ theorem tls_closed (O : Wit2.OpaqueWA) :
 
 /-! ## `FlagsArm` -/
 
-/-- **The `TCBSetFlags` message**: `NBSend` on root slot 1 (the root TCB's `Thread` cap), label 17, no extra cap, length 1. -/
+/-- **The `TCBSetFlags` message**: `NBSend` on root slot 1 (the root TCB's `Thread` cap), label 17, no extra cap, length 1
+(too short: the invocation returns `TruncatedMessage`). -/
 abbrev WitMsg.flags : WitMsg :=
   { x0 := 1#u64, x1 := 69633#u64, x2 := 0#u64, x3 := 0#u64, x4 := 0#u64, x5 := 0#u64, x6 := 0#u64 }
 
@@ -185,7 +188,8 @@ theorem flags_flagsArm : FlagsArm bst (witSc WitMsg.flags r wNow mt sl uw) 1#u64
   · rw [curW2]; exact wit_ipcBuffer
   · rw [curW2]; exact flags_extra
 
-/-- **`NBSend`, `Send` and `Call` of `TCBSetFlags` end in an exit state** (module docstring). -/
+/-- **`NBSend`, `Send` and `Call` of `TCBSetFlags` end in an exit state** (module docstring):
+the `TruncatedMessage` **error return** (stated for `NBSend` / `Send`, with the flags word, by `flags_trunc_closed`). -/
 theorem flags_closed (O : Wit2.OpaqueWA) :
     ∃ (r mt sl : U64) (uw : U64 → U64) (a : WA),
       S1aEntryState bst AR1 (w1H KB IB 1) (bootCs 1) (w1OS KB IB 1) ∅ w1Ub w1Pt Set.univ w1Tb ∅ ∅ ∅ w1U w1Lv
@@ -205,7 +209,8 @@ theorem flags_closed (O : Wit2.OpaqueWA) :
 
 /-! ## `DomainArm` -/
 
-/-- **The `DomainSetSet` message**: `NBSend` on root slot 11 (the `Domain` cap, `fixC 11`), label 33, no extra cap, length 1. -/
+/-- **The `DomainSetSet` message**: `NBSend` on root slot 11 (the `Domain` cap, `fixC 11`), label 33, no extra cap, length 1
+(no thread extra cap: the invocation returns `TruncatedMessage`). -/
 abbrev WitMsg.domain : WitMsg :=
   { x0 := 11#u64, x1 := 135169#u64, x2 := 0#u64, x3 := 0#u64, x4 := 0#u64, x5 := 0#u64, x6 := 0#u64 }
 
@@ -281,7 +286,8 @@ theorem domain_domainArm : DomainArm bst (witSc WitMsg.domain r wNow mt sl uw) 1
   · rw [curW2]; exact wit_ipcBuffer
   · rw [curW2]; exact domain_extra
 
-/-- **`NBSend`, `Send` and `Call` of `DomainSetSet` end in an exit state** (module docstring). -/
+/-- **`NBSend`, `Send` and `Call` of `DomainSetSet` end in an exit state** (module docstring):
+the `TruncatedMessage` **error return** (stated for `NBSend` / `Send` by `domain_trunc_closed`). -/
 theorem domain_closed (O : Wit2.OpaqueWA) :
     ∃ (r mt sl : U64) (uw : U64 → U64) (a : WA),
       S1aEntryState bst AR1 (w1H KB IB 1) (bootCs 1) (w1OS KB IB 1) ∅ w1Ub w1Pt Set.univ w1Tb ∅ ∅ ∅ w1U w1Lv
