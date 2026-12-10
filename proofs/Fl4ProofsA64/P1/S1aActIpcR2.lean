@@ -307,6 +307,39 @@ theorem endpoint.receive_from_sender.schedAct {A : Type _} {ar : machine.Arch A}
     (fun s t Q R h hB hSg ht hrun hsc ht0 hP => PC.possible_switch_to s t Q R h hB hSg ht hrun hsc ht0 hP)
     s a thread e reply Q R hG h hB hX hS hSg hU hc hH hst hr hRV hvm rfl ⟨hs, hcur⟩) fun _ hh => ⟨hh.1, hh.2.1⟩
 
+/-- **`take_reply` keeps `SchedAct`** (hook `hTR` of `receive_ipc.invP` with `P := SchedAct`): only its `cancel_ipc` of the
+thread blocked on the reply object (not the receiver) writes; that thread is not current at the resume action. -/
+theorem endpoint.take_reply.schedAct {A : Type _} {ar : machine.Arch A} (s : S) (a : A) (t : U64)
+    (reply_cap : capability.Cap) (Q : U64 → U64 → List U64) (R : U64 → List U64)
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hB : BoundInv st T Ac s) (hX : XInv st T Cs Ω Sg Rp Scs Nt Z s)
+    (hSg : SgOK st Ω Sg s) (hcap : ∀ p g, reply_cap = .Reply p g → p ∈ Rp) (hs : SchedAct st s) :
+    endpoint.take_reply st ar s a t reply_cap ⦃ reply s' _ => SchedAct st s' ⦄ := by
+  unfold endpoint.take_reply
+  split
+  case h_5 p g =>
+    have hp := hcap p g rfl
+    step with obj.Reply.tcb.blk as ⟨i, ei⟩
+    step with obj.Tcb.is_null.spec as ⟨b, eb⟩
+    split
+    · exact (WP.spec_ok _).2 hs
+    rename_i hb
+    have hi0 : i ≠ 0#u64 := fun e => hb (by rw [eb, e]; rfl)
+    step with tcb_ne.blk as ⟨b1, eb1⟩
+    split
+    · rename_i hb1
+      obtain ⟨-, hiT, -, hst2⟩ := hX.2.1.back p hp (by rw [← ei]; exact hi0)
+      rw [← ei] at hiT hst2
+      have hne : L.actionW s = 0#u64 → L.curW s ≠ i := by
+        rcases hst2 with e | e
+        · exact SchedAct.curNeR hs hB (by rw [e]; exact Or.inr rfl) (by rw [e]; exact not_runnable_reply)
+        · exact SchedAct.curNeR hs hB (by rw [e]; exact Or.inl (Or.inr (Or.inl rfl)))
+            (by rw [e]; exact not_runnable_of_blocked (Or.inr (Or.inl rfl)))
+      refine WP.spec_bind (ipc.cancel_ipc.schedAct s a i Q R h hiT hB hX hSg.sub hs hne) ?_
+      rintro ⟨s1, a1⟩ h1
+      exact (WP.spec_ok _).2 h1
+    · exact (WP.spec_ok _).2 hs
+  all_goals exact (WP.spec_ok _).2 hs
+
 variable {P3Ok : S → Prop} {U : Set U64}
 
 /-- **`do_reply_transfer` keeps `SchedAct`** (the leaf of `ipc.do_reply_transfer.bxiP`, `P := PC st (the replied-to thread)`).
