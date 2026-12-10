@@ -47,6 +47,7 @@ theorem s2_noTimer : bL.mem S2 (bL.nodeAt S2 (bL.cpu S2) layout.node.TIMER_MIN) 
       (by simp) (by rw [off]; omega)
     rw [h, off]
     simp
+  refine (bootS_mem lay1.w0 _).trans ?_
   show bootM KB IB 1 r now mt (bL.nodeAt (bootS KB IB 1 r now mt) 0#u64 layout.node.TIMER_MIN) = 0#u64
   rw [bootM_ks lay1.w0.kbw (o := 223600) (by omega) v]
   simp [ksW, nodeW]
