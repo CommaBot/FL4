@@ -25,7 +25,11 @@ S1aActEntRun, S1aActVppiW31), the exhausted-budget syscall entry (S1aActExh) and
   (guest faults and VGIC maintenance: `vcpuRunExit`), `handle_interrupt_entry` (`intr`) or `handle_vcpu_run_vppi` (`vcpuRunVppi`); `vppiEvent` is the
   bound-VCPU path of `fl4_entry` only. `recvF` (the receive entries, cap-fault arm included, no arm condition) is part of `sys`.
   `sysExhausted` (S1aActExh): any syscall number in range on the insufficient-budget branch, which only runs `finish` (no arm condition). It needs the current
-  thread's timeout-handler slot not to be an Endpoint cap (`hth`; witnessed at `S2` by `s2_noTmo`); its `¬ BudgetSuff` has no witness at `S2` [V?].
+  thread's timeout-handler slot not to be an Endpoint cap (`hth`). All premises of `exh.exit` hold together at `S2` (`s2_exh`, S1aActExhS2): that is an empty budget (`sl = 0`), a different parameter choice from the
+  `MIN_BUDGET ≤ sl` assumed by other `S2` theorems.
+  The receive phase of the two reply-receive entries is covered on every arm (`handle_recv.allArms`).
+  Other single steps from `S2` than the `Yield` of `s2_run_exists` (S1aActCloseS2): `s2_exh`, `s2_recv_closed` (`Recv`, S1aActRecvS2W31) and, for the
+  premise of `S1aEntryOK.unkVm`, `s2_unkVm` (S1aActVmWit). No concrete run of two or more entries is shown.
 * **`S1aStepAny.exit`**: from an entry state, one such entry ends in an exit state.
 * **`S1aRunK … s s'`**: a step, then any number of "user step; step". The user step is a frame write as in `S1aRun` (`idle ≠ cur`, [W] `hW`, `WritesIn`,
   the next entry's own `SysPlace` after it) followed by [W] `UserRegs` (S1aActUserR): any finitely many writes to saved registers `r < 37` of threads of
