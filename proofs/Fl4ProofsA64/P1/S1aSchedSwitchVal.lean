@@ -3,17 +3,17 @@ import Fl4ProofsA64.P1.QueueSc
 /-!
 P1 (aarch64, Wave 36 slot 5): **the values `switch_sched_context` writes when the thread runs on a different (round-robin) scheduling context** (the SC switch of mainline step 8).
 
-* **`sched.commit_time.rr`**: `commit_time` on the current SC `sc` (active, not the idle SC), `CONSUMED = c > 0`, a round-robin SC (`PERIOD = 0`) with distinct head and tail indices `hi ≠ ti`:
+* **`sched.commit_time.rr`**: `commit_time` on the current SC `sc` (active, not the idle SC), `CONSUMED = c` (any `c`, including `0`), a round-robin SC (`PERIOD = 0`) with distinct head and tail indices `hi ≠ ti`:
   the node's `CONSUMED` becomes `0`, the SC's `CONSUMED` word `old + c` (`wrapping_add`), the head refill's amount word `old − c` (`wrapping_sub`), the tail refill's `old + c`;
-  it writes only those four words (the refills' `time` words are rewritten with their own value). Helper: `rrState` (the explicit state) and `rr_vals` (its values over abstract addresses).
+  it writes only those four words (the refills' `time` words are rewritten with their own value; for `c = 0` the ring is not touched and `old − 0 = old`, `old + 0 = old`). Helper: `rrState` (the explicit state) and `rr_vals` (its values over abstract addresses).
 * **`sched.switch_sched_context.diff`**: the same under `switch_sched_context` to a thread whose SC `tsc` differs from the current SC `osc`, both round-robin: `CUR_SC := tsc`, `REPROGRAM := 1`, `CONSUMED := 0`,
   `osc`'s `CONSUMED` word `old + c`, the head refill's amount `old − c`, the tail refill's `old + c`; the arch state is returned unchanged; `WritesIn` the six words `CUR_SC`, `REPROGRAM`, `CONSUMED` of the current node,
   `osc`'s `CONSUMED` word and the amount words of its head and tail refills.
   The new SC is round-robin (`PERIOD = 0`), so `unblock_check` returns at once (whether or not `sc_constant_bandwidth` holds) and no value lemma for it is needed.
 
 Premises (word values and queue facts a witness state supplies): the current node (`CUR_SC`, `IDLE_SC`, `CONSUMED` words), the current core placed and in `Cs`, `Ω` outside the TCBs and the nodes, `osc`'s ring invariant (`SCq`, `RefillsWF`) with `REFILL_MAX ≠ 0`,
-`tsc`'s `SCin` (words among `Ω`) with `PERIOD = 0`, `osc`'s `PERIOD = 0`, `head ≠ tail`, `c > 0`. No [S].
-Not covered: a new SC that is constant-bandwidth and not round-robin (needs an `unblock_check` value lemma); an old SC that is not round-robin (`budget_check`); `c = 0` (nothing is written besides the three node words). New file only.
+`tsc`'s `SCin` (words among `Ω`) with `PERIOD = 0`, `osc`'s `PERIOD = 0`, `head ≠ tail`. No [S].
+Not covered: a new SC that is constant-bandwidth and not round-robin (needs an `unblock_check` value lemma); an old SC that is not round-robin (`budget_check`). New file only.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -91,7 +91,7 @@ theorem rr_vals (s : S) {r1 r2 r3 r4 cw nc c : U64} (a1 : Aligned r1) (a2 : Alig
 theorem sched.commit_time.rr {A : Type _} {ar : machine.Arch A} (s : S) (a : A) {sc : obj.Sc} {sb : Nat}
     {c hi ti : U64} (hW : RefillsWF st s sc sb) (hcur : L.mem s (L.nodeA s layout.node.CUR_SC) = sc)
     (hidle : L.mem s (L.nodeA s layout.node.IDLE_SC) ≠ sc) (hrr : L.rperiod s sc = 0#u64)
-    (hc : L.mem s (L.nodeA s layout.node.CONSUMED) = c) (hcp : 0 < c.val)
+    (hc : L.mem s (L.nodeA s layout.node.CONSUMED) = c)
     (hhi : L.rhead s sc = hi) (hti : L.rtail s sc = ti) (hdist : hi ≠ ti)
     (hcons : Aligned (L.nodeA s layout.node.CONSUMED)) (hconsO : Outside (L.nodeA s layout.node.CONSUMED) sc sb) :
     sched.commit_time st ar s a ⦃ s' =>
@@ -124,60 +124,100 @@ theorem sched.commit_time.rr {A : Type _} {ar : machine.Arch A} (s : S) (a : A) 
   step with sched.consumed.val as ⟨c1, c1_post⟩
   rw [hc] at c1_post
   subst c1_post
-  have hg : c1 > 0#u64 := by
-    show (0#u64 : U64).val < c1.val
-    simpa using hcp
-  rw [if_pos hg]
-  step with sporadic.is_round_robin.spec as ⟨b2, b2_post⟩
-  rw [hrr] at b2_post
-  simp only [decide_true] at b2_post
-  subst b2_post
-  simp only [↓reduceIte]
-  step with obj.Sc.refill_head.spec as ⟨hi', hi'_post⟩
-  step with obj.Sc.refill_tail.spec as ⟨ti', ti'_post⟩
-  step with sporadic.get.spec as ⟨hh, hh_post⟩
-  step as ⟨i, i_post⟩
-  step with sporadic.put.spec as ⟨s4, s4_post⟩
-  step with sporadic.get.spec as ⟨tt, tt_post⟩
-  step as ⟨i1, i1_post⟩
-  step with sporadic.put.spec as ⟨s5, s5_post⟩
-  step with obj.Sc.consumed.val as ⟨i2, i2_post⟩
-  step as ⟨used, used_post⟩
-  step with obj.Sc.set_consumed.spec as ⟨s6, s6_post⟩
-  step with sched.set_consumed.spec as ⟨s7, s7_post⟩
-  have e1 : hi' = hi := hi'_post.trans hhi
-  have e2 : ti' = ti := ti'_post.trans hti
-  subst e1 e2
-  have nv : ∀ {x y : U64}, x.val ≠ y.val → x ≠ y := fun h e => h (congrArg UScalar.val e)
-  have cwv : (core.num.U64.wrapping_add c0 layout.sc.CONSUMED).val = c0.val + 8 := by
-    simp [layout.sc.CONSUMED, core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
-  have a1 : Aligned (rtA c0 hi') := by addr
-  have a2 : Aligned (raA c0 hi') := by addr
-  have a3 : Aligned (rtA c0 ti') := by addr
-  have a4 : Aligned (raA c0 ti') := by addr
-  have acw : Aligned (core.num.U64.wrapping_add c0 layout.sc.CONSUMED) := by unfold Aligned; rw [cwv]; omega
-  have n12 : rtA c0 hi' ≠ raA c0 hi' := nv (by addr)
-  have n13 : rtA c0 hi' ≠ rtA c0 ti' := nv (by addr)
-  have n14 : rtA c0 hi' ≠ raA c0 ti' := nv (by addr)
-  have n23 : raA c0 hi' ≠ rtA c0 ti' := nv (by addr)
-  have n24 : raA c0 hi' ≠ raA c0 ti' := nv (by addr)
-  have n34 : rtA c0 ti' ≠ raA c0 ti' := nv (by addr)
-  have d1 : core.num.U64.wrapping_add c0 layout.sc.CONSUMED ≠ rtA c0 hi' := nv (by rw [cwv]; addr)
-  have d2 : core.num.U64.wrapping_add c0 layout.sc.CONSUMED ≠ raA c0 hi' := nv (by rw [cwv]; addr)
-  have d3 : core.num.U64.wrapping_add c0 layout.sc.CONSUMED ≠ rtA c0 ti' := nv (by rw [cwv]; addr)
-  have d4 : core.num.U64.wrapping_add c0 layout.sc.CONSUMED ≠ raA c0 ti' := nv (by rw [cwv]; addr)
-  have hnc : L.nodeA s6 layout.node.CONSUMED = L.nodeA s layout.node.CONSUMED := by
-    subst s6_post s5_post s4_post
-    simp [LawfulStore.nodeA, LawfulStore.nodeAt, LawfulStore.putS, L.ksb_wr, L.cpu_wr]
-  rw [hnc] at s7_post
-  subst s7_post s6_post s5_post s4_post hh_post tt_post i_post i1_post i2_post used_post
-  have m1 : L.nodeA s layout.node.CONSUMED ≠ rtA c0 hi' := nv (by unfold Outside at hconsO; addr)
-  have m2 : L.nodeA s layout.node.CONSUMED ≠ raA c0 hi' := nv (by unfold Outside at hconsO; addr)
-  have m3 : L.nodeA s layout.node.CONSUMED ≠ rtA c0 ti' := nv (by unfold Outside at hconsO; addr)
-  have m4 : L.nodeA s layout.node.CONSUMED ≠ raA c0 ti' := nv (by unfold Outside at hconsO; addr)
-  have m5 : L.nodeA s layout.node.CONSUMED ≠ core.num.U64.wrapping_add c0 layout.sc.CONSUMED :=
-    nv (by unfold Outside at hconsO; rw [cwv]; omega)
-  exact rr_vals s a1 a2 a3 a4 acw hcons n13 n14 n23 n24 d1 d2 d3 d4 m2 m4 m5
+  by_cases hcp : 0 < c1.val
+  · have hg : c1 > 0#u64 := by
+      show (0#u64 : U64).val < c1.val
+      simpa using hcp
+    rw [if_pos hg]
+    step with sporadic.is_round_robin.spec as ⟨b2, b2_post⟩
+    rw [hrr] at b2_post
+    simp only [decide_true] at b2_post
+    subst b2_post
+    simp only [↓reduceIte]
+    step with obj.Sc.refill_head.spec as ⟨hi', hi'_post⟩
+    step with obj.Sc.refill_tail.spec as ⟨ti', ti'_post⟩
+    step with sporadic.get.spec as ⟨hh, hh_post⟩
+    step as ⟨i, i_post⟩
+    step with sporadic.put.spec as ⟨s4, s4_post⟩
+    step with sporadic.get.spec as ⟨tt, tt_post⟩
+    step as ⟨i1, i1_post⟩
+    step with sporadic.put.spec as ⟨s5, s5_post⟩
+    step with obj.Sc.consumed.val as ⟨i2, i2_post⟩
+    step as ⟨used, used_post⟩
+    step with obj.Sc.set_consumed.spec as ⟨s6, s6_post⟩
+    step with sched.set_consumed.spec as ⟨s7, s7_post⟩
+    have e1 : hi' = hi := hi'_post.trans hhi
+    have e2 : ti' = ti := ti'_post.trans hti
+    subst e1 e2
+    have nv : ∀ {x y : U64}, x.val ≠ y.val → x ≠ y := fun h e => h (congrArg UScalar.val e)
+    have cwv : (core.num.U64.wrapping_add c0 layout.sc.CONSUMED).val = c0.val + 8 := by
+      simp [layout.sc.CONSUMED, core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+    have a1 : Aligned (rtA c0 hi') := by addr
+    have a2 : Aligned (raA c0 hi') := by addr
+    have a3 : Aligned (rtA c0 ti') := by addr
+    have a4 : Aligned (raA c0 ti') := by addr
+    have acw : Aligned (core.num.U64.wrapping_add c0 layout.sc.CONSUMED) := by unfold Aligned; rw [cwv]; omega
+    have n12 : rtA c0 hi' ≠ raA c0 hi' := nv (by addr)
+    have n13 : rtA c0 hi' ≠ rtA c0 ti' := nv (by addr)
+    have n14 : rtA c0 hi' ≠ raA c0 ti' := nv (by addr)
+    have n23 : raA c0 hi' ≠ rtA c0 ti' := nv (by addr)
+    have n24 : raA c0 hi' ≠ raA c0 ti' := nv (by addr)
+    have n34 : rtA c0 ti' ≠ raA c0 ti' := nv (by addr)
+    have d1 : core.num.U64.wrapping_add c0 layout.sc.CONSUMED ≠ rtA c0 hi' := nv (by rw [cwv]; addr)
+    have d2 : core.num.U64.wrapping_add c0 layout.sc.CONSUMED ≠ raA c0 hi' := nv (by rw [cwv]; addr)
+    have d3 : core.num.U64.wrapping_add c0 layout.sc.CONSUMED ≠ rtA c0 ti' := nv (by rw [cwv]; addr)
+    have d4 : core.num.U64.wrapping_add c0 layout.sc.CONSUMED ≠ raA c0 ti' := nv (by rw [cwv]; addr)
+    have hnc : L.nodeA s6 layout.node.CONSUMED = L.nodeA s layout.node.CONSUMED := by
+      subst s6_post s5_post s4_post
+      simp [LawfulStore.nodeA, LawfulStore.nodeAt, LawfulStore.putS, L.ksb_wr, L.cpu_wr]
+    rw [hnc] at s7_post
+    subst s7_post s6_post s5_post s4_post hh_post tt_post i_post i1_post i2_post used_post
+    have m1 : L.nodeA s layout.node.CONSUMED ≠ rtA c0 hi' := nv (by unfold Outside at hconsO; addr)
+    have m2 : L.nodeA s layout.node.CONSUMED ≠ raA c0 hi' := nv (by unfold Outside at hconsO; addr)
+    have m3 : L.nodeA s layout.node.CONSUMED ≠ rtA c0 ti' := nv (by unfold Outside at hconsO; addr)
+    have m4 : L.nodeA s layout.node.CONSUMED ≠ raA c0 ti' := nv (by unfold Outside at hconsO; addr)
+    have m5 : L.nodeA s layout.node.CONSUMED ≠ core.num.U64.wrapping_add c0 layout.sc.CONSUMED :=
+      nv (by unfold Outside at hconsO; rw [cwv]; omega)
+    exact rr_vals s a1 a2 a3 a4 acw hcons n13 n14 n23 n24 d1 d2 d3 d4 m2 m4 m5
+  · have hc0 : c1 = 0#u64 := UScalar.eq_of_val_eq (by simp; omega)
+    have hg : ¬ c1 > 0#u64 := fun hh => hcp (by have h' : (0#u64 : U64).val < c1.val := hh; simpa using h')
+    rw [if_neg hg, bind_ok]
+    step with obj.Sc.consumed.val as ⟨i2, i2_post⟩
+    step as ⟨used, used_post⟩
+    step with obj.Sc.set_consumed.spec as ⟨s6, s6_post⟩
+    step with sched.set_consumed.spec as ⟨s7, s7_post⟩
+    have hnc : L.nodeA s6 layout.node.CONSUMED = L.nodeA s layout.node.CONSUMED := by
+      subst s6_post; simp [LawfulStore.nodeA, LawfulStore.nodeAt, L.ksb_wr, L.cpu_wr]
+    rw [hnc] at s7_post
+    subst s7_post s6_post used_post i2_post
+    have nv : ∀ {x y : U64}, x.val ≠ y.val → x ≠ y := fun h e => h (congrArg UScalar.val e)
+    have cwv : (core.num.U64.wrapping_add c0 layout.sc.CONSUMED).val = c0.val + 8 := by
+      simp [layout.sc.CONSUMED, core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]; omega
+    have acw : Aligned (core.num.U64.wrapping_add c0 layout.sc.CONSUMED) := by unfold Aligned; rw [cwv]; omega
+    have aA : Aligned (raA c0 hi) := by addr
+    have aB : Aligned (raA c0 ti) := by addr
+    have mc : L.nodeA s layout.node.CONSUMED ≠ core.num.U64.wrapping_add c0 layout.sc.CONSUMED :=
+      nv (by unfold Outside at hconsO; rw [cwv]; omega)
+    have mA : L.nodeA s layout.node.CONSUMED ≠ raA c0 hi := nv (by unfold Outside at hconsO; addr)
+    have mB : L.nodeA s layout.node.CONSUMED ≠ raA c0 ti := nv (by unfold Outside at hconsO; addr)
+    have dA : core.num.U64.wrapping_add c0 layout.sc.CONSUMED ≠ raA c0 hi := nv (by rw [cwv]; addr)
+    have dB : core.num.U64.wrapping_add c0 layout.sc.CONSUMED ≠ raA c0 ti := nv (by rw [cwv]; addr)
+    have w0 : ∀ x : U64, core.num.U64.wrapping_sub x c1 = x := fun x => by
+      subst hc0; apply UScalar.eq_of_val_eq
+      simp [core.num.U64.wrapping_sub_val_eq, U64.size_def, U64.numBits]
+    have w1 : ∀ x : U64, core.num.U64.wrapping_add x c1 = x := fun x => by
+      subst hc0; apply UScalar.eq_of_val_eq
+      simp [core.num.U64.wrapping_add_val_eq, U64.size_def, U64.numBits]
+    refine ⟨⟨by simp [L.ksb_wr], by simp [L.cpu_wr], fun b hb hn => ?_⟩, L.mem_wr_same hcons, ?_, ?_, ?_⟩
+    · simp only [not_or] at hn
+      obtain ⟨h1, h2, -, -⟩ := hn
+      rw [L.mem_wr_ne hcons hb (fun e => h1 (UScalar.eq_of_val_eq e).symm),
+        L.mem_wr_ne acw hb (fun e => h2 (UScalar.eq_of_val_eq e).symm)]
+    · rw [L.mem_wr_ne hcons acw (fun e => mc (UScalar.eq_of_val_eq e)), L.mem_wr_same acw]
+    · rw [L.mem_wr_ne hcons aA (fun e => mA (UScalar.eq_of_val_eq e)),
+        L.mem_wr_ne acw aA (fun e => dA (UScalar.eq_of_val_eq e)), w0]
+    · rw [L.mem_wr_ne hcons aB (fun e => mB (UScalar.eq_of_val_eq e)),
+        L.mem_wr_ne acw aB (fun e => dB (UScalar.eq_of_val_eq e)), w1]
 
 theorem u64_ne_of_val {x y : U64} (h : x.val ≠ y.val) : x ≠ y := fun e => h (congrArg UScalar.val e)
 
@@ -189,7 +229,7 @@ theorem sched.switch_sched_context.diff {A : Type _} {ar : machine.Arch A} {T Ω
     (htsc : L.mem s (scA (L.mem s (L.nodeA s layout.node.CUR_THREAD))) = tsc) (hne : tsc ≠ osc)
     (ht : SCin st s Ω tsc zt) (htr : L.rperiod s tsc = 0#u64)
     (hidle : L.mem s (L.nodeA s layout.node.IDLE_SC) ≠ osc) (hrr : L.rperiod s osc = 0#u64)
-    (hc : L.mem s (L.nodeA s layout.node.CONSUMED) = c) (hcp : 0 < c.val)
+    (hc : L.mem s (L.nodeA s layout.node.CONSUMED) = c)
     (hhi : L.rhead s osc = hi) (hti : L.rtail s osc = ti) (hdist : hi ≠ ti) :
     sched.switch_sched_context st ar s a ⦃ s' a' => a' = a ∧
       L.mem s' (L.nodeA s layout.node.CUR_SC) = tsc ∧ L.mem s' (L.nodeA s layout.node.REPROGRAM) = 1#u64 ∧
@@ -313,7 +353,7 @@ theorem sched.switch_sched_context.diff {A : Type _} {ar : machine.Arch A} {T Ω
   have hc3 : L.mem s3 (L.nodeA s3 layout.node.CONSUMED) = c := by rw [n3, h3 aCN nRN]; exact hc
   have hhi3 : L.rhead s3 osc = hi := by unfold LawfulStore.rhead at hhi ⊢; rw [h3 aHd nRH]; exact hhi
   have hti3 : L.rtail s3 osc = ti := by unfold LawfulStore.rtail at hti ⊢; rw [h3 aTl nRT]; exact hti
-  obtain ⟨s4, e4, w4, v1, v2, v3, v4⟩ := spec_ex_rr (sched.commit_time.rr (ar := ar) s3 a hW3 hcur3 hidle3 hrr3 hc3 hcp
+  obtain ⟨s4, e4, w4, v1, v2, v3, v4⟩ := spec_ex_rr (sched.commit_time.rr (ar := ar) s3 a hW3 hcur3 hidle3 hrr3 hc3
     hhi3 hti3 hdist (by rw [n3]; exact aCN) (by rw [n3]; exact oCN))
   rw [e4, bind_ok]
   simp only [n3] at w4 v1
