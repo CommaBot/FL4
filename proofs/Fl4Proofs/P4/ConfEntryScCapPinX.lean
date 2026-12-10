@@ -46,13 +46,13 @@ theorem cwp_refl (s : State Unit) : cewx2_R s s := by
 def cwp_tail : SMonad Unit Unit := do fl4Awaken; schedule; activateThread
 
 /-- **Under `hSuf` every outcome of the `SysCall` event is the body's outcome** `B x1.2` (the false branch of `cwx_run_mem` is impossible). -/
-theorem cwp_event_eq {J : State Unit → Prop} {B : State Unit → State Unit} (hnd : numDomains = 1) (hB : CwBody J B) {s : State Unit}
+theorem cwp_event_eqG {c : Syscall} {J : State Unit → Prop} {B : State Unit → State Unit} (hnd : numDomains = 1) (hB : CwBodyG c J B) {s : State Unit}
     (hJ : J s) (hE : cewu_E s) (hSuf : ∀ x ∈ (updateTimeStamp s).1, cewx4_Suf x.2)
     {x : Except Unit Unit × State Unit}
-    (hx : x ∈ (ExceptT.run (NonDetE.handleE (fl4HandleEvent (Z := Unit) true (.syscallEvent .sysCall))
+    (hx : x ∈ (ExceptT.run (NonDetE.handleE (fl4HandleEvent (Z := Unit) true (.syscallEvent c))
       (fun _ => withoutPreemption preemptionPath)) s).1) :
     ∃ x1 ∈ (updateTimeStamp s).1, x = (Except.ok (), B x1.2) := by
-  obtain ⟨x1, hx1, x2, hx2, hxx⟩ := cwx_run_mem hnd hB hJ hx
+  obtain ⟨x1, hx1, x2, hx2, hxx⟩ := cwx_run_memG hnd hB hJ hx
   refine ⟨x1, hx1, ?_⟩
   rcases hxx with ⟨-, e2, ex⟩ | ⟨hf, -⟩
   · rw [ex, e2]
@@ -61,12 +61,20 @@ theorem cwp_event_eq {J : State Unit → Prop} {B : State Unit → State Unit} (
     rw [hf] at hr
     exact absurd hr (by decide)
 
+theorem cwp_event_eq {J : State Unit → Prop} {B : State Unit → State Unit} (hnd : numDomains = 1) (hB : CwBody J B) {s : State Unit}
+    (hJ : J s) (hE : cewu_E s) (hSuf : ∀ x ∈ (updateTimeStamp s).1, cewx4_Suf x.2)
+    {x : Except Unit Unit × State Unit}
+    (hx : x ∈ (ExceptT.run (NonDetE.handleE (fl4HandleEvent (Z := Unit) true (.syscallEvent .sysCall))
+      (fun _ => withoutPreemption preemptionPath)) s).1) :
+    ∃ x1 ∈ (updateTimeStamp s).1, x = (Except.ok (), B x1.2) :=
+  cwp_event_eqG hnd hB hJ hE hSuf hx
+
 /-- **Every outcome of `SysCall`** (`FaultIP` write, clock read, the body `B`, the scheduling tail). -/
-theorem cwp_entry {J : State Unit → Prop} {B : State Unit → State Unit} (hnd : numDomains = 1) (hB : CwBody J B) {s : State Unit}
+theorem cwp_entryG {c : Syscall} {J : State Unit → Prop} {B : State Unit → State Unit} (hnd : numDomains = 1) (hB : CwBodyG c J B) {s : State Unit}
     (hE : cewu_E s)
     (hSuf : ∀ w ∈ (fl4SyscallFaultIP s.curThread s).1, ∀ x ∈ (updateTimeStamp w.2).1, cewx4_Suf x.2)
     (hJ : ∀ w ∈ (fl4SyscallFaultIP s.curThread s).1, J w.2):
-    ∀ a ∈ (fl4KernelEntrySyscall (Z := Unit) true .sysCall s).1,
+    ∀ a ∈ (fl4KernelEntrySyscall (Z := Unit) true c s).1,
       ∃ w ∈ (fl4SyscallFaultIP s.curThread s).1, ∃ x1 ∈ (updateTimeStamp w.2).1, a ∈ (cwp_tail (B x1.2)).1 := by
   intro a ha
   unfold fl4KernelEntrySyscall at ha
@@ -74,8 +82,16 @@ theorem cwp_entry {J : State Unit → Prop} {B : State Unit → State Unit} (hnd
   obtain rfl := Set.mem_singleton_iff.1 hy1
   unfold fl4CallKernel at ha
   obtain ⟨y, hy, ha⟩ := ha
-  obtain ⟨x1, hx1, rfl⟩ := cwp_event_eq hnd hB (hJ w hw) (cewk_fip_pair (cwp_refl s) hE w hw w hw).2 (hSuf w hw) hy
+  obtain ⟨x1, hx1, rfl⟩ := cwp_event_eqG hnd hB (hJ w hw) (cewk_fip_pair (cwp_refl s) hE w hw w hw).2 (hSuf w hw) hy
   exact ⟨w, hw, x1, hx1, ha⟩
+
+theorem cwp_entry {J : State Unit → Prop} {B : State Unit → State Unit} (hnd : numDomains = 1) (hB : CwBody J B) {s : State Unit}
+    (hE : cewu_E s)
+    (hSuf : ∀ w ∈ (fl4SyscallFaultIP s.curThread s).1, ∀ x ∈ (updateTimeStamp w.2).1, cewx4_Suf x.2)
+    (hJ : ∀ w ∈ (fl4SyscallFaultIP s.curThread s).1, J w.2):
+    ∀ a ∈ (fl4KernelEntrySyscall (Z := Unit) true .sysCall s).1,
+      ∃ w ∈ (fl4SyscallFaultIP s.curThread s).1, ∃ x1 ∈ (updateTimeStamp w.2).1, a ∈ (cwp_tail (B x1.2)).1 :=
+  cwp_entryG hnd hB hE hSuf hJ
 
 theorem witPair_scConsumed_call_closed_x' (O : JBoot.OpaqueWK) (hFpu : Sched.FpuImplDet) (hFW : FpuWriteDet) (hCfg : KCfgFL4)
     (hSuf : ∀ w ∈ (fl4SyscallFaultIP (cwr_sf scl_c scl_m).curThread (cwr_sf scl_c scl_m)).1,
