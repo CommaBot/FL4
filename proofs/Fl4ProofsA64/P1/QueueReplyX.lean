@@ -532,8 +532,10 @@ theorem ipc.do_reply_transfer.bxiPC {A : Type _} {ar : machine.Arch A} (hA : P0.
     -- hook: the fault reply (`handle_fault_reply`) keeps `P`
     (hHF : ∀ (s : S) (a : A) (rcv snd : U64), BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s → rcv ∈ T → snd ∈ T → P s →
       Pres P (fun r => r.2.1) (faults.handle_fault_reply st ar s a rcv snd))
-    -- hook: `set_thread_state` of the replied-to thread keeps `P`
-    (hST : ∀ (s : S) (i v : U64), BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s → i ∈ T → P s →
+    -- hook: `set_thread_state` of the replied-to thread (`inactive` until then, to running / restart / inactive) keeps `P`
+    (hST : ∀ (s : S) (i v : U64), BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s → i ∈ T →
+      L.mem s (stA i) = sched.TS_INACTIVE →
+      (v = sched.TS_RUNNING ∨ v = sched.TS_RESTART ∨ v = sched.TS_INACTIVE) → P s →
       Pres P id (sched.set_thread_state st s i v))
     -- hook: clearing the fault word of the replied-to thread keeps `P`
     (hCF : ∀ (s : S) (i : U64), BXI st T Cs Ω H Sg Rp Scs Nt Z Ac s → i ∈ T → P s →
@@ -612,7 +614,7 @@ theorem ipc.do_reply_transfer.bxiPC {A : Type _} {ar : machine.Arch A} (hA : P0.
       have R5 : RPre st T Ac s5 i := R4.keep (by rw [stA_eq]; exact f5 i hiT _ (by simp) (by simp) (by simp) (by simp))
         (by rw [inqA_eq]; exact f5 i hiT _ (by simp) (by simp) (by simp) (by simp))
         (by rw [scA_eq]; exact f5 i hiT _ (by simp) (by simp) (by simp) (by simp)) ea5 ei5
-      refine WP.spec_bind (hST s5 i _ h5 hiT hP5 _ (WP.spec_and (R5.set h5 not_blocked_running running_ne)
+      refine WP.spec_bind (hST s5 i _ h5 hiT R5.st0 (Or.inl rfl) hP5 _ (WP.spec_and (R5.set h5 not_blocked_running running_ne)
         (sched.set_thread_state.kw (Sg := Sg) (Scs := Scs) (Z := Z) (Es := ∅) s5 i _ q5 hiT))) fun s6 ⟨⟨h6, f6⟩, hP6⟩ => ?_
       exact (WP.spec_ok _).2 ⟨h6.1, h6.2, hG5.foot (f6.mono (Set.empty_subset _)), hP6⟩
     · -- the fault reply
@@ -651,11 +653,11 @@ theorem ipc.do_reply_transfer.bxiPC {A : Type _} {ar : machine.Arch A} (hA : P0.
           (by rw [inqA_eq]; exact fw _ (by simp) (by simp) (by simp))
           (by rw [scA_eq]; exact fw _ (by simp) (by simp) (by simp)) n6.1 n6.2.1
       split
-      · refine WP.spec_bind (hST _ i _ h6 hiT hP6 _ (WP.spec_and (R6.set h6 not_blocked_restart restart_ne)
+      · refine WP.spec_bind (hST _ i _ h6 hiT R6.st0 (Or.inr (Or.inl rfl)) hP6 _ (WP.spec_and (R6.set h6 not_blocked_restart restart_ne)
           (sched.set_thread_state.kw (Sg := Sg) (Scs := Scs) (Z := Z) (Es := ∅) _ i _
             h6.1.choose_spec.choose_spec hiT))) fun s7 ⟨⟨h7, f7⟩, hP7⟩ => ?_
         exact (WP.spec_ok _).2 ⟨h7.1, h7.2, hG6.foot (f7.mono (Set.empty_subset _)), hP7⟩
-      · refine WP.spec_bind (hST _ i _ h6 hiT hP6 _ (WP.spec_and (R6.set h6 not_blocked_inactive inactive_ne)
+      · refine WP.spec_bind (hST _ i _ h6 hiT R6.st0 (Or.inr (Or.inr rfl)) hP6 _ (WP.spec_and (R6.set h6 not_blocked_inactive inactive_ne)
           (sched.set_thread_state.kw (Sg := Sg) (Scs := Scs) (Z := Z) (Es := ∅) _ i _
             h6.1.choose_spec.choose_spec hiT))) fun s7 ⟨⟨h7, f7⟩, hP7⟩ => ?_
         exact (WP.spec_ok _).2 ⟨h7.1, h7.2, hG6.foot (f7.mono (Set.empty_subset _)), hP7⟩
@@ -717,7 +719,7 @@ theorem ipc.do_reply_transfer.bxiP {A : Type _} {ar : machine.Arch A} (hA : P0.A
         fun _ ⟨⟨q5, hB5, hX5, hS5, hSg5, ⟨ea5, ec5, ei5, _, f5, fr5, _⟩, hG5⟩, hP5⟩ =>
           ⟨⟨⟨q5, hB5, hX5, hS5, hSg5, ea5, ec5, ei5, fun y hy K a1 a2 a3 a4 => f5 y hy K a1 a2 a3 (fun _ => a4), fr5⟩,
             hG5⟩, hP5⟩)
-    hHF hST hCF
+    hHF (fun s i v hb hi _ _ hp => hST s i v hb hi hp) hCF
     (fun s a i ft h6 r6 u g hi hP => hTL s a i ft h6 r6 u g hi hP _ (reply_tail hA E tmoAny rvAt h6 r6 u g))
     s a ct r grant h hr hct (rvAt Ac s hG h) hG hir hP0 trivial
 
