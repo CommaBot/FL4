@@ -133,7 +133,7 @@ theorem s2_exh (Re bits KLv : U64 → Nat) (n : U64) (a : WA) {number : Std.I64}
     rw [curW2, stA_eq, wit_rtWords (c0 := WitMsg.copy) (r := r) (now := wNow) (mt := mt) (sl := 0#u64) (uw := uw) _ 3328
       (by norm_num) (by norm_num) v]
     simp [witRtW, rtW, sched.TS_RUNNING_VM]
-  refine syscall.syscall.exh.exit Wit2.ar1_total a hmm E nvm s2_noTmo
+  refine syscall.syscall.exh.exit Wit2.ar1_total a hmm E nvm
     (syscall.prefix.ofFlags D ?_ ?_)
   · rw [curW2, s2_flags0 (c0 := WitMsg.copy) (r := r) (now := wNow) (mt := mt) (sl := 0#u64) (uw := uw)]
     first | simp | (apply UScalar.eq_of_val_eq; simp)
