@@ -295,7 +295,7 @@ theorem utRetype_runN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz)
     have wuY : WuApart (s1aRtSlots OS1 false nt us aligned win) (bL.ksb s') := by
       rw [keepY.2]
       exact PX.wu
-    exact ⟨PX.heap, PX.os, PX.win, PX.ty.keep keepY.1, PX.core0, PX.ext, PX.src, PX.slotw, wuY⟩
+    exact { PX with ty := PX.ty.keep keepY.1, wu := wuY }
   have osEq : nt.val = 5 → s1aRtSlots OS1 false nt us aligned win = w1OS KB IB 1 := by
     intro h5
     obtain ⟨r1, p, sb, fi, info, buf, length, dest, off, a5, lo, hi, Ac0, Ac', s1r, hslot, hlk, hcap, hinfo, hbuf, hex,
