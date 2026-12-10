@@ -55,11 +55,11 @@ theorem endpoint.receive_from_sender.schedActC {A : Type _} {ar : machine.Arch A
     SchedAct.curNe (t := (L.epQ s e).head) hs hB (by rw [hds]; exact Or.inl rfl) h0
   refine WP.spec_mono (endpoint.receive_from_sender.ipcPXC hA (L.epQ s e).head (PC st (L.epQ s e).head)
     (fun s e hd Q R h hdT hH hhd hds hbe hP => PC.ep_dequeue s e hd Q R h hdT hds hbe hP)
-    (fun X s t Q R h hB hX hS hSg ht hP => PC.unblock_sporadic s t h hB hX hS hSg ht hP)
+    (fun X s t Q R h hB hX hS hSg ht _ hP => PC.unblock_sporadic s t h hB hX hS hSg ht hP)
     (fun X s a hd thread reply cd Q R h hB hX hS hSg hdT hds hc hne h0 hrp hrt hrv hXc hx hq hr' ha hi hcold hcA hP =>
       PC.reply_push hA s a hd thread reply cd Q R h hXc hx hB hX hS hSg hdT hq hr' ha hi hcold hrp h0 hrt hc.mem hne hc.nq
         hc.nr hc.na hc.ni hcA hrv hP)
-    (fun X s t v Q R h ht hP => PC.set_thread_state s t v h ht hP)
+    (fun X s t v Q R h ht _ hP => PC.set_thread_state s t v h ht hP)
     (fun s t Q R h hB hSg ht hrun hsc ht0 hP => PC.possible_switch_to s t Q R h hB hSg ht hrun hsc ht0 hP)
     s a thread e reply Q R
     (fun X s1 a1 badge grant eq1 h1 hB1 hX1 hS1 hSg1 hU1 hP1 =>
