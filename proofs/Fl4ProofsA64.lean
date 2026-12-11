@@ -3786,8 +3786,5 @@ import Fl4ProofsA64.P3.S1aMainRunCtxY2
 import Fl4ProofsA64.P3.S1aActUtStep3
 import Fl4ProofsA64.P3.S1aActUtTcbDomNR
 import Fl4ProofsA64.P3.S1aCfgTwoPost
-<<<<<<< HEAD
 import Fl4ProofsA64.P3.S1aMainStep3Y2
-=======
 import Fl4ProofsA64.P3.S1aMainRun3Y2
->>>>>>> eecf321d2
