@@ -349,6 +349,8 @@ structure Main6 (H : Heap) (p : MainP) (y : BS) : Prop where
   tFlags : bL.mem y (wa p.t 3456#u64) = 0#u64
   tYield : bL.mem y (yieldA p.t) = 0#u64
   tCn : capA bst y (slotIdx p.t 0#u64) = .CNode p.cp p.crg p.cg p.cd
+  /-- the idle thread's TCB is not `t`'s (`IdlDisj.it`) -/
+  idlNe : p.idl ≠ p.t
   dRsc : MainDisj bst y p.r p.t p.rsc p.cn
   dSc : MainDisj bst y p.r p.t p.sc p.cn
   ksDT : KsDisj (wa (bL.ksb y) layout.ks.DOMAIN_TIME) p.idl p.r p.t p.cn
@@ -437,6 +439,7 @@ theorem main_seam56 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
       tFlags := (tw 3456#u64 (by simp) (by simp)).trans inv.tFlags
       tYield := (tw 3472#u64 (by simp) (by simp)).trans inv.tYield
       tCn := capA_of_enc hE0 hW0 hS0 hS1
+      idlNe := show p.idl ≠ p.t from fun e => by have := inv.dIdlR.it; have := congrArg UScalar.val e; omega
       dRsc := M.node_congr hk hc
       dSc := inv.dSc.node_congr hk hc
       ksDT := by rw [hk]; exact inv.ksDT

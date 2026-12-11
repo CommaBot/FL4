@@ -51,6 +51,8 @@ structure Main7 (H : Heap) (p : MainP) (z : BS) : Prop where
   tFlags : bL.mem z (wa p.t 3456#u64) = 0#u64
   tCn : capA bst z (slotIdx p.t 0#u64) = .CNode p.cp p.crg p.cg p.cd
   q255 : Q255Words (st := bst) z (bL.cpu z) p.t
+  idleW : bL.idleW z = p.idl
+  idlNe : p.idl ≠ p.t
   -- the heap and the layout (independent of the state)
   tIn : p.t ∈ H.tcbs
   rscIn : p.rsc ∈ H.scs
@@ -187,6 +189,11 @@ theorem main_seam67 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
         rw [tw 0#u64 (by simp) (by simp) (by simp [W6Off]), tw 8#u64 (by simp) (by simp) (by simp [W6Off])]
         exact h
       q255 := by rw [hc]; exact qw
+      idleW := by
+        have := nw layout.node.IDLE_THREAD (by simp [layout.node.IDLE_THREAD]) (by simp [layout.node.IDLE_THREAD])
+          (by simp [W6NOff, layout.node.IDLE_THREAD])
+        exact this.trans o.idleW
+      idlNe := m.idlNe
       tIn := m.tIn
       rscIn := o.rscIn
       scIn := o.scIn
