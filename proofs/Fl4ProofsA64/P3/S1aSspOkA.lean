@@ -2,6 +2,7 @@ import Fl4ProofsA64.P1.S1aSspVal
 import Fl4ProofsA64.P3.S1aRunFin
 import Fl4ProofsA64.P3.S1aRunPre
 import Fl4ProofsA64.P3.S1aRunMsgGen
+import Fl4ProofsA64.P3.S1aBudArch
 
 /-!
 P3 (aarch64, Wave 36 slot 5): **the whole `syscall` of `Send` of `TCBSetSchedParams` to a stopped thread `t`** (mainline step 4): its exit state, in the state-predicate form.
@@ -196,8 +197,8 @@ theorem syscall.syscall.setSchedParams.entryV {T : Set U64} {s x : BS} {a : WA} 
     (hx : x = bL.wr s (Endp.regA r layout.reg.FAULT_IP) (core.num.U64.wrapping_sub (bL.mem s (regWA r layout.reg.NEXT_IP)) 4#u64))
     (clk : ClockStill (st := bst) AR1 a x)
     (hhi : bL.rhead x rsc = hi) (hamt : bL.mem x (raA rsc hi) = amt)
-    (hbud : ∀ (a1 : WA) (mb : U64), sporadic.min_budget AR1 a1 = ok mb →
-      (bL.mem x (bL.nodeA x layout.node.CONSUMED)).val ≤ amt.val ∧ mb.val ≤ amt.val - (bL.mem x (bL.nodeA x layout.node.CONSUMED)).val)
+    (hbud : BudArchOK a x (fun mb => (bL.mem x (bL.nodeA x layout.node.CONSUMED)).val ≤ amt.val ∧
+      mb.val ≤ amt.val - (bL.mem x (bL.nodeA x layout.node.CONSUMED)).val))
     (hrsc0 : rsc ≠ 0#u64) (hca : Aligned (wa rsc layout.sc.REFILL_MAX)) (hrm : bL.mem x (wa rsc layout.sc.REFILL_MAX) ≠ 0#u64)
     (htT : t ∈ T) (ht : TcbAddr t) (hne : t ≠ r)
     (hcap : obj.Tcb.reg bst r x layout.reg.CAP = ok cptr)
@@ -231,7 +232,7 @@ theorem syscall.syscall.setSchedParams.entryV {T : Set U64} {s x : BS} {a : WA} 
   have hcx : bL.curW x = r := ctxx.cur
   obtain ⟨a1, hn⟩ := clk
   obtain ⟨mb, hmb, -⟩ := specEx (Wit2.ar1_minBudget a1)
-  obtain ⟨hcle, hmbc⟩ := hbud a1 mb hmb
+  obtain ⟨hcle, hmbc⟩ := hbud a1 hn mb hmb
   have hbo : syscall.budget_ok bst AR1 x a = ok (true, x, a1) :=
     budget_ok_true_of_words (T := T) (sc := rsc) (h := hi) (amt := amt) (mb := mb) ctxx.placed hn rfl ctxx.csc hhi
       (by rw [← hamt]; rfl) hmb hcle hmbc
