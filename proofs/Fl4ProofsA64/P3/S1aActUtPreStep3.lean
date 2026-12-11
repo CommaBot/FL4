@@ -6,15 +6,12 @@ import Fl4ProofsA64.P3.S1aBudArch
 import Fl4ProofsA64.P3.S1aActUtPreGeom
 
 /-!
-P3 (aarch64, W36 slot 1): **the statement of main-line step 3, the Retype of a Thread (TCB) into root slot `1001`** (`Step3Stmt`; the `Post_3` bundle `Post3`, the write set `W3`).
-
-`Step3Stmt` is the *form* of the step-3 leaf (S4's assembly interface `w36-assembly-iface.md` §1), as a `Prop`: at a `RunCtx` state `s` (the state after the user step) whose chain is an entry state of `g` (`S1aEntryState`), with the message and target facts `TcbMsg` / `TcbTgt`, the arch clock and the budget words,
-the entry is one step of the run relation that **may change the quantities** (`S1aStepG … g s g' y`), the call returns `y`, the words it writes lie in the explicit set `W3` (no existential), `RunCtx` holds at `y` over the grown set of TCBs, and `Post3` holds.
+P3 (aarch64, W36 slot 1): **the definitions of main-line step 3, the Retype of a Thread (TCB) into root slot `1001`**: the `Post_3` bundle `Post3`, the write set `W3` and the conclusion `Step3Post`. The statement of the leaf is `Step3StmtG` (`S1aActUtStep3`).
 
 * `W3 s c cn UT t H`: the restart's words (`STATE` of the invoking thread, `SCHED_ACTION`), the creation's word-level footprint `RFw'` (source slot `cn + 32·53`, its old successor, the destination slot `cn + 32·1001`, the object window `[t, t + 2^12)`, the debug chain words), the prefix's `FAULT_IP` register word and `finish`'s five scheduler words (`SchedResW`).
 * `Post3 … y`: slot `1001` holds `Thread t`; `g'.H` is `g.H` plus the TCB `t`; `g'.OS` contains slot `1001`; `t` is a TCB address inside the Untyped (`UT + nfi ≤ t`, `t + 2^12 ≤ UT + 2^20`); the new TCB's window words (`WinT`) and zero words (`TcbInit0`) at `y`; its `domain` word is the `CUR_DOMAIN` word (`t + 3432`); slot `53` is `Untyped UT 20 (t + 2^12 - UT) false`; `SysPlace` over `g'` at `y` (`Send`); `ksb` / `cpu` unchanged.
 
-Premises: none (definitions only; the statement is the leaf's obligation). New file only.
+Premises: none (definitions only). New file only.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -58,24 +55,6 @@ def Step3Post (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K :
   syscall.syscall bst AR1 s a fl4_abi.syscall.SysSend false = ok (false, y, a') ∧
   WritesIn bst (rcPre s c) y (W3 s c cn t cf g.H) ∧ RunCtx bst g'.H.tcbs c sc cn ib y ∧
   Post3 g g' s y extra c cn UT nfi t cf
-
-/-- **The form of the step-3 leaf** (module docstring; S4's `w36-assembly-iface.md` §1). The budget premises are the unified ones (`BudArchOK`, S1aBudArch): the clock return as antecedent, the head refill's amount, `CONSUMED ≤ amt` and `min_budget ≤ amt − CONSUMED`. -/
-def Step3Stmt (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop) : Prop :=
-  ∀ {cf : Tcb3Cfg} {g : S1aG BS} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {T : Set U64}
-    {c sc cn ib UT nfi t hi amt : U64} {s : BS} {a : WA},
-    S1aEntryState bst AR1 g.H g.Cs g.OS g.Vc g.Uq g.Pt g.Pp g.Tb g.Hr g.Te Kt g.U g.Lv Re g.bits KLv n ia ie K g.Ty extra slot s →
-    RunCtx bst T c sc cn ib s → T = g.H.tcbs → cn.val + 32 * 8192 ≤ 2 ^ 64 →
-    TcbMsg (rcPre s c) c cn ib UT nfi cf → TcbTgt (rcPre s c) cn UT nfi t cf →
-    ClockStill (st := bst) AR1 a (rcPre s c) → bL.rhead (rcPre s c) sc = hi →
-    bL.mem (rcPre s c) (raA sc hi) = amt →
-    BudArchOK a (rcPre s c) (fun mb => (bL.mem (rcPre s c) (bL.nodeA (rcPre s c) layout.node.CONSUMED)).val ≤ amt.val ∧
-      mb.val ≤ amt.val - (bL.mem (rcPre s c) (bL.nodeA (rcPre s c) layout.node.CONSUMED)).val) →
-    KTab AR1 Kt KLv → CurScRun (rcPre s c) c sc →
-    TcbGeom (rcPre s c) g.H c sc cn t (nxA bst (bL.wr (rcPre s c) (stA c) sched.TS_RESTART) (tcbSrc cn cf)) →
-    extra = rcExtra (tcbExt cn cf) → slot = tcbSrc cn cf →
-    bL.mem (rcPre s c) (wa (bL.ksb (rcPre s c)) 8#u64) = 0#u64 →
-    ∃ (g' : S1aG BS) (y : BS) (a' : WA),
-      Step3Post Kt Re KLv n ia ie K g g' extra slot c sc cn ib UT nfi t cf s y a a'
 
 end
 
