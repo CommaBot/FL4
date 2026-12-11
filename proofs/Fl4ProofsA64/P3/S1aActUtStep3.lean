@@ -51,16 +51,43 @@ theorem NodePlaced.insertT {T : Set U64} {s : BS} {cpu t : U64} (h : NodePlaced 
       · omega
   · exact h.disj u hu
 
-/-- **Main-line step 3, the Retype of a Thread** (module docstring). -/
-theorem step3_leaf (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop) :
-    Step3Stmt Kt Re KLv n ia ie K := by
-  unfold Step3Stmt
+/-- **The quantities after step 3** (module docstring): the heap `H'` of the creation, the slot set `s1aRtSlots g.OS false 1 0 t 1` (no existential), `HvRt` at the retype's end state `q`, and the grown user-frame set. -/
+def tcbG (g : S1aG BS) (H' : Heap) (q : BS) (t : U64) : S1aG BS :=
+  { g with H := H', OS := s1aRtSlots g.OS false 1#u64 0#u64 t 1#u64,
+    Hr := HvRt bst (s1aRtSlots g.OS false 1#u64 0#u64 t 1#u64) q, U := rtUserSet g.U t 1#u64 0#u64 1#u64 }
+
+/-- **`Step3Stmt` with the explicit form of `g'`** (module docstring). -/
+def Step3StmtG (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop) : Prop :=
+  ∀ {cf : Tcb3Cfg} {g : S1aG BS} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {T : Set U64}
+    {c sc cn ib UT nfi t hi amt : U64} {s : BS} {a : WA},
+    S1aEntryState bst AR1 g.H g.Cs g.OS g.Vc g.Uq g.Pt g.Pp g.Tb g.Hr g.Te Kt g.U g.Lv Re g.bits KLv n ia ie K g.Ty extra slot s →
+    RunCtx bst T c sc cn ib s → T = g.H.tcbs → cn.val + 32 * 8192 ≤ 2 ^ 64 →
+    TcbMsg (rcPre s c) c cn ib UT nfi cf → TcbTgt (rcPre s c) cn UT nfi t cf →
+    ClockStill (st := bst) AR1 a (rcPre s c) → bL.rhead (rcPre s c) sc = hi →
+    bL.mem (rcPre s c) (raA sc hi) = amt →
+    BudArchOK a (rcPre s c) (fun mb => (bL.mem (rcPre s c) (bL.nodeA (rcPre s c) layout.node.CONSUMED)).val ≤ amt.val ∧
+      mb.val ≤ amt.val - (bL.mem (rcPre s c) (bL.nodeA (rcPre s c) layout.node.CONSUMED)).val) →
+    KTab AR1 Kt KLv → CurScRun (rcPre s c) c sc →
+    TcbGeom (rcPre s c) g.H c sc cn t (nxA bst (bL.wr (rcPre s c) (stA c) sched.TS_RESTART) (tcbSrc cn cf)) →
+    extra = rcExtra (tcbExt cn cf) → slot = tcbSrc cn cf →
+    bL.mem (rcPre s c) (wa (bL.ksb (rcPre s c)) 8#u64) = 0#u64 →
+    ∃ (g' : S1aG BS) (y : BS) (a' : WA),
+      S1aStepG bst AR1 Kt Re KLv n ia ie K extra slot g s g' y ∧
+      syscall.syscall bst AR1 s a fl4_abi.syscall.SysSend false = ok (false, y, a') ∧
+      WritesIn bst (rcPre s c) y (W3 s c cn t cf g.H) ∧ RunCtx bst g'.H.tcbs c sc cn ib y ∧
+      Post3 g g' s y extra c cn UT nfi t cf ∧
+      ∃ (q : BS) (H' : Heap), g' = tcbG g H' q t
+
+/-- **Main-line step 3, the Retype of a Thread, with `g' = tcbG g H' q t`** (module docstring). -/
+theorem step3_leaf_g (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop) :
+    Step3StmtG Kt Re KLv n ia ie K := by
+  unfold Step3StmtG
   intro cf g extra slot T c sc cn ib UT nfi t hi amt s a E R hT hcn M G clk hhd ha hbud KT hCur Gm hex hsl hks0
   subst hT
   have R1 : RunCtx bst g.H.tcbs c sc cn ib (rcPre s c) := R.wrFip _
   obtain ⟨a1, Ac1, Ub1, hb, -, D2, hal, Pz2, Dp, masks, pools, hU, hC, hRV⟩ :=
     tcb_pre E R hcn M clk hhd ha hbud
-  obtain ⟨a1r, H', OS1, q, ad, hbr, hdec, wr, stq, ht, hn, hother, htcbs, cdst, mdst, win, zero, capSrc, domT, domK, nxOS,
+  obtain ⟨a1r, H', q, ad, hbr, hdec, wr, stq, ht, hn, hother, htcbs, cdst, mdst, win, zero, capSrc, domT, domK, nxOS,
     hook, hpre⟩ := tcb_ret E R hcn M G clk hhd ha hbud KT hex hsl Gm hks0
   have ea : a1r = a1 := by
     have := ok_inj_ff (hbr.symm.trans hb)
@@ -167,7 +194,7 @@ theorem step3_leaf (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat)
   have RG : RunCtx bst (insert t g.H.tcbs) c sc cn ib y :=
     Rg'.grow (Set.subset_insert _ _) np
   have hsub : (insert t g.H.tcbs) = H'.tcbs := htcbs.symm
-  refine ⟨_, y, a', step, esys, wW, ?_, ?_⟩
+  refine ⟨_, y, a', step, esys, wW, ?_, ?_, q, H', rfl⟩
   · show RunCtx bst H'.tcbs c sc cn ib y
     rw [← hsub]; exact RG
   · have pl := utRetype_placeG KT D2 hal Pz2 hU hC hRV hook (cptr := cf.k) ⟨rfl, rfl⟩ rfl
@@ -185,6 +212,15 @@ theorem step3_leaf (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat)
         place := pl
         keep := kp
         nxOS := nxOS }
+
+/-- **Main-line step 3, the Retype of a Thread** (module docstring): `step3_leaf_g` without the explicit form of `g'`. -/
+theorem step3_leaf (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop) :
+    Step3Stmt Kt Re KLv n ia ie K := by
+  unfold Step3Stmt
+  intro cf g extra slot T c sc cn ib UT nfi t hi amt s a E R hT hcn M G clk hhd ha hbud KT hCur Gm hex hsl hks0
+  obtain ⟨g', y, a', st, es, w, r, p, -⟩ :=
+    step3_leaf_g Kt Re KLv n ia ie K E R hT hcn M G clk hhd ha hbud KT hCur Gm hex hsl hks0
+  exact ⟨g', y, a', st, es, w, r, p⟩
 
 end
 
