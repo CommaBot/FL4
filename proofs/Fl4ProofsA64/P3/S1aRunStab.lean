@@ -121,11 +121,13 @@ theorem RunCtx0.of_writes {T : Set U64} {c sc cn : U64} {s s' : S} {A : U64 → 
 
 /-- **`RcFoot0` is part of `RcFoot`, and `RcFoot` adds exactly the IPC buffer's three words.** -/
 theorem RcFoot0.toFoot {c : U64} {s : S} {b : U64} (h : RcFoot0 st c s b) : RcFoot st c s b := by
-  unfold RcFoot0 at h; unfold RcFoot; tauto
+  unfold RcFoot0 at h; unfold RcFoot
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
 
 theorem RcFoot.split {c : U64} {s : S} {b : U64} (h : RcFoot st c s b) :
     RcFoot0 st c s b ∨ b = slotIdx c 2#u64 ∨ b = wa (slotIdx c 2#u64) 8#u64 ∨ b = wa c 3512#u64 := by
-  unfold RcFoot at h; unfold RcFoot0; tauto
+  unfold RcFoot at h; unfold RcFoot0
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
 
 /-- **`RunCtx` survives a write that avoids its footprint** (module docstring): `RunCtx0.of_writes` and the buffer's two fields. -/
 theorem RunCtx.of_writes {T : Set U64} {c sc cn ib : U64} {s s' : S} {A : U64 → Prop} (R : RunCtx st T c sc cn ib s)
