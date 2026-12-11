@@ -146,6 +146,7 @@ theorem W3Geo.apart_of_num {b : U64} (hn : W3Num p.t b) : ¬ MainPinOld p y b �
   have thi := G.hthi
   refine ⟨fun hp => ?_, fun hc => ?_⟩
   · have := G.pin_num hp
+    clear hp
     unfold W3Num at hn
     omega
   · have := G.chg_num hc
@@ -243,6 +244,7 @@ theorem W3Geo.nx16 {x : U64} (hx : x ∈ w1OS KB IB 1) :
   have hiR := lay1.ibR
   rintro (hp | hc)
   · have hn := G.pin_num hp
+    clear hp
     rcases w1OS_val lay1 hx with ⟨t, c, i, -, hc, et, hi, -, ex⟩ | ⟨i, hi, -, ex⟩ | ⟨i, hi, ex⟩ | ⟨j, hj, -, ex⟩
     · have e : (wa x 16#u64).val = x.val + 16 := waL _ _ 16 (by simp) (by omega)
       omega

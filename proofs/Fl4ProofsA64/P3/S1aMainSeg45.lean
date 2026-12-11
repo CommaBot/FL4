@@ -7,7 +7,7 @@ user step and the `TCBConfigure` entry. The step-5 premises are the step-3 facts
 its write set.
 
 Premises: [P] `hP`, `hclk` (`ClockStill` at the step-3 exit state); [W] `hbud` (`BudArchOK`); [g] `UsrApart` and `SspWOS` (user
-words apart); `hsx0`/`hsx1` (the root TCB's slot addresses are canonical; to move into `MainInv`); the two cap encodings
+words apart); the two cap encodings
 `hE0`/`hE1`; step-3 exit facts not in `MainInv`: `RunCtx`, `SysPlace` (any `extra slot`), `ib ≠ 0`, `t ≠ 0`, `mcp ≤ 255`.
 The premises are not shown satisfiable together **[V?]**. No [S]/[J]. New file only.
 -/
@@ -87,7 +87,6 @@ theorem main_step45 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
     (hib : ib ≠ 0#u64) (ht0 : p.t ≠ 0#u64) (hmcp : mcp.val ≤ 255)
     (hSP : SysPlace bst g1.H g1.Cs g1.H.frame g1.H.replies g1.H.ntfns g1.OS y extra gslot)
     (U : UsrApart g1 p y ib mcp) (V : SspWOS g1 p y ib mcp)
-    (hsx0 : sxF p.r = p.r) (hsx1 : sxF (wa p.r 32#u64) = wa p.r 32#u64)
     (hE0 : capability.Cap.encode (.CNode p.cp p.crg p.cg p.cd) = ok (w0, w1))
     (hE1 : capability.Cap.encode (.Pml4 p.vq true p.vm) = ok (v0, v1)) :
     ∃ y' : BS,
