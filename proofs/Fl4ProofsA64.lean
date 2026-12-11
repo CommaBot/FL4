@@ -3723,3 +3723,7 @@ import Fl4ProofsA64.P3.S1aMainSsp
 import Fl4ProofsA64.P3.S1aMainCfgStep
 import Fl4ProofsA64.P1.S1aActEntTcbSspAct
 import Fl4ProofsA64.P1.S1aActEntTcbSspArm
+import Fl4ProofsA64.P3.S1aActUtPreDefs
+import Fl4ProofsA64.P3.S1aActUtPreOk
+import Fl4ProofsA64.P3.S1aActUtPreFi
+import Fl4ProofsA64.P3.S1aActUtPreStep3
