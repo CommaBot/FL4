@@ -2,6 +2,7 @@ import Fl4ProofsA64.P3.S1aMainSeg6
 import Fl4ProofsA64.P3.S1aMainRun3Y2
 import Fl4ProofsA64.P3.S1aMainUsr7
 import Fl4ProofsA64.P3.S1aMainConsts
+import Fl4ProofsA64.P3.S1aMainSysSeam
 
 /-!
 P3 (aarch64, W36 slot 1): **main-line step 6 on the boot parameters** (`main_run_6_of`): `main_step6` at
@@ -11,6 +12,8 @@ Proved inside: `hP` (`Wit2.ar1_plat`), `hrdy` (`t0 = now` at the boot positions)
 `MIN_BUDGET ≤ 20000`) and `Usr6` (from the step-3 record). The facts at `y5` supplied by the sibling leaves are
 hypotheses here: the run (`run5`), the exit state (`exit5`), `RunCtx` (`R5`), `Main6` (`M6`), `ClockStill` (`hclk`) and
 `SysPlace` (`hSP`).
+The conclusion also carries `SysPlace` at the step-6 exit `z`, with the same `extra gslot` (`wrResW_os`, `sysPlace_noOS`);
+`hcpu` (the current core's index is below `128`) is the premise this needs.
 Premises: the hypotheses above; [P] `Wit2.OpaqueWA` (`O`); `MIN_BUDGET ≤ sl` (`hsl`). No [S]/[J]. New file only.
 -/
 
@@ -56,7 +59,7 @@ theorem main_run_6_of {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Heap
     (hclk : ClockStill (st := bst) AR1 a y5)
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {gslot : U64}
     (hSP : SysPlace bst g3.H g3.Cs g3.H.frame g3.H.replies g3.H.ntfns g3.OS y5 extra gslot)
-    (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) :
+    (hcpu : (bL.cpu y5).val < 128) (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) :
     let p := (mainBootP TT sl).withV ((mainBootP TT sl).v56 y5)
     ∃ z : BS,
       S1aRunG bst AR1 {bwv KTb} Re (fun _ => 1) Wit2.ar1_plat.ipa (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q
@@ -75,7 +78,8 @@ theorem main_run_6_of {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Heap
         bL.mem z (bL.nodeAt y5 (bL.cpu y5) o) = bL.mem y5 (bL.nodeAt y5 (bL.cpu y5) o)) ∧
       WritesIn bst y5 z (fun b => UsrAW [] (rl6 main6Ip main6Sp) p.r b ∨
         WrResW bst (rcPre (usrS4 p.r y5 [] (rl6 main6Ip main6Sp)) p.r) p.r p.t b) ∧
-      ∃ a' : WA, syscall.syscall bst AR1 (usrS4 p.r y5 [] (rl6 main6Ip main6Sp)) a fl4_abi.syscall.SysSend false = ok (false, z, a') := by
+      ∃ a' : WA, syscall.syscall bst AR1 (usrS4 p.r y5 [] (rl6 main6Ip main6Sp)) a fl4_abi.syscall.SysSend false = ok (false, z, a') ∧
+      SysPlace bst g3.H g3.Cs g3.H.frame g3.H.replies g3.H.ntfns g3.OS z extra gslot := by
   intro p
   have hbud : BudArchOK a y5 (fun mb => mb.val ≤ p.hA.val ∧ mb.val ≤ p.a0.val) := by
     intro a1x _ mb hmb
@@ -89,7 +93,17 @@ theorem main_run_6_of {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Heap
   obtain ⟨hg, hOS, -, hIP, hheap, ht⟩ := step3_usr_facts P S
   have U6 := usr6_of_step3 (sl := sl) (ip := main6Ip) (sp := main6Sp) hg hOS hIP hheap ht exit5 R5
   have U : Usr6 g3 p y5 main6Ip main6Sp := { page := U6.page, os := U6.os }
-  exact main_step6 p run5 exit5 R5 M6 ⟨Wit2.ar1_plat, rfl⟩ a hclk (Nat.le_refl _) hbud hSP U
+  obtain ⟨z, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, w6, a', hs⟩ :=
+    main_step6 p run5 exit5 R5 M6 ⟨Wit2.ar1_plat, rfl⟩ a hclk (Nat.le_refl _) hbud hSP U
+  obtain ⟨⟨Ac, Ub, D⟩, -⟩ := exit5
+  have kc := usrS4_kc p.r y5 [] (rl6 main6Ip main6Sp)
+  have hW := wrResW_os (x := rcPre (usrS4 p.r y5 [] (rl6 main6Ip main6Sp)) p.r) D.ch.del.heap D.ch.col.«case».slot
+    D.ch.hks D.ch.sys.ly.ksw kc.1 (by rw [kc.2]; exact hcpu) R5.inT R5.taddr M6.tIn M6.dRsc.tt
+  have hW6 : ∀ b, (UsrAW [] (rl6 main6Ip main6Sp) p.r b ∨
+      WrResW bst (rcPre (usrS4 p.r y5 [] (rl6 main6Ip main6Sp)) p.r) p.r p.t b) →
+      ∀ z ∈ g3.OS, ¬ (z.val ≤ b.val ∧ b.val < z.val + 32) := fun b hb => hb.elim (U.os b) (hW b)
+  have hSP' := sysPlace_noOS hSP w6 hW6
+  exact ⟨z, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, w6, a', hs, hSP'⟩
 
 end
 
