@@ -47,7 +47,8 @@ structure RunCtx0 (st : machine.Store S) [L : LawfulStore st] (T : Set U64) (c s
   rhd : L.mem s (L.nodeA s layout.node.RELEASE_HEAD) = 0#u64
 
 /-- **The per-step context** (module docstring): the fields of `RunCtx0` and the IPC buffer (the TCB's buffer word and slot 2). Kept a flat structure (same fields, same order, so every record literal and anonymous constructor stays valid);
-`RunCtx.toRunCtx0` forgets the buffer, `RunCtx.mk0` adds it. -/
+`RunCtx.toRunCtx0` forgets the buffer, `RunCtx.mk0` adds it.
+**To add a field to `RunCtx0`, edit this file only**: the field list of `RunCtx0`, of `RunCtx`, and the two records in `RunCtx.toRunCtx0` and `RunCtx.mk0` (the 16 shared fields are listed twice by design: a flat `RunCtx` keeps every record literal and goal order of the users unchanged). -/
 structure RunCtx (st : machine.Store S) [L : LawfulStore st] (T : Set U64) (c sc cn ib : U64) (s : S) : Prop where
   inT : c ∈ T
   taddr : TcbAddr c
