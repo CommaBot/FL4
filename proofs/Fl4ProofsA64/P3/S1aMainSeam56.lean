@@ -47,7 +47,8 @@ theorem sc_words {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat} 
 /-- **The words step 6 reads that steps 4 and 5 do not write** (module docstring). -/
 def Keep6 (p : MainP) (y : BS) (b : U64) : Prop :=
   MainPinOld p y b ∨
-  (b.val = p.t.val + 3432 ∨ b.val = p.t.val + 3520 ∨ b.val = p.t.val + 3592 ∨ b.val = p.t.val + 3664) ∨
+  (b.val = p.t.val + 3432 ∨ b.val = p.t.val + 3520 ∨ b.val = p.t.val + 3592 ∨ b.val = p.t.val + 3664 ∨
+    b.val = p.t.val + 3456 ∨ b.val = p.t.val + 3472) ∨
   (b.val = p.cn.val + 32 * 1001 ∨ b.val = p.cn.val + 32 * 1001 + 8) ∨
   b = bL.nodeA y (rqOff 255#u64)
 
@@ -56,7 +57,7 @@ structure Safe45 (p : MainP) (y : BS) (ib b : U64) : Prop where
   buf : ∀ q ∈ bl4 ib, q.1 ≠ b
   r : b.val < p.r.val ∨ p.r.val + 4096 ≤ b.val ∨ b.val = p.r.val + 3440 ∨ b.val = p.r.val + 3448 ∨ b.val = p.r.val + 3520
   t : b.val < p.t.val ∨ p.t.val + 4096 ≤ b.val ∨ b.val = p.t.val + 3432 ∨ b.val = p.t.val + 3520 ∨
-    b.val = p.t.val + 3592 ∨ b.val = p.t.val + 3664
+    b.val = p.t.val + 3592 ∨ b.val = p.t.val + 3664 ∨ b.val = p.t.val + 3456 ∨ b.val = p.t.val + 3472
   sc : b.val ≠ p.sc.val + 24
   cn : b.val ≠ p.cn.val + 88 ∧ b.val ≠ p.cn.val + 120
   node : ∀ o : U64, o = layout.node.SCHED_ACTION ∨ o = layout.node.ARMED ∨ o = layout.node.REPROGRAM ∨
@@ -320,6 +321,16 @@ theorem keep45 {H : Heap} {T : Set U64} {p : MainP} {y y' : BS} {ib mcp : U64} (
       · have := hv _ _ h; omega
     · exact node5 h
 
+/-- **A cap written as its encoding reads back** (`decodeF ∘ encodeF = id` on a well-formed cap). -/
+theorem capA_of_enc {s : BS} {x w0 w1 : U64} {c : capability.Cap} (hE : capability.Cap.encode c = ok (w0, w1))
+    (hW : CapRt.EncWf c) (h0 : bL.mem s x = w0) (h1 : bL.mem s (wa x 8#u64) = w1) : capA bst s x = c := by
+  unfold capA
+  rw [h0, h1]
+  rw [CapRt.encode_eq] at hE
+  simp only [Result.ok.injEq, Prod.mk.injEq] at hE
+  obtain ⟨rfl, rfl⟩ := hE
+  exact CapRt.decodeF_encodeF c hW
+
 /-- **The facts step 6 reads** (module docstring). -/
 structure Main6 (H : Heap) (p : MainP) (y : BS) : Prop where
   old : MainOld H p y
@@ -334,6 +345,10 @@ structure Main6 (H : Heap) (p : MainP) (y : BS) : Prop where
   tRunVcpu : bL.mem y (wa p.t 3664#u64) = 0#u64
   tDom : bL.mem y (domA p.t) = p.dom
   tIn : p.t ∈ H.tcbs
+  /-- `t`'s FLAGS and yield words (zero from step 3, not written by steps 4 and 5) and its slot 0 (the root CNode cap that step 5 installs) -/
+  tFlags : bL.mem y (wa p.t 3456#u64) = 0#u64
+  tYield : bL.mem y (yieldA p.t) = 0#u64
+  tCn : capA bst y (slotIdx p.t 0#u64) = .CNode p.cp p.crg p.cg p.cd
   dRsc : MainDisj bst y p.r p.t p.rsc p.cn
   dSc : MainDisj bst y p.r p.t p.sc p.cn
   ksDT : KsDisj (wa (bL.ksb y) layout.ks.DOMAIN_TIME) p.idl p.r p.t p.cn
@@ -357,6 +372,10 @@ theorem main_seam56 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
     (hbo : ∀ q ∈ bl4 ib, BufOff p y q.1) (hal4 : ∀ q ∈ bl4 ib, Aligned q.1)
     (hprio : bL.mem y' (prioA p.t) = 255#u64) (hsct : bL.mem y' (scA p.t) = p.sc)
     (htcb : bL.mem y' (scTcbA p.sc) = p.t) (hst : bL.mem y' (stA p.t) = sched.TS_INACTIVE)
+    {w0 w1 : U64} (hS0 : bL.mem y' (slotIdx p.t layout.tcb.SLOT_CTABLE) = w0)
+    (hS1 : bL.mem y' (wa (slotIdx p.t layout.tcb.SLOT_CTABLE) 8#u64) = w1)
+    (hE0 : capability.Cap.encode (.CNode p.cp p.crg p.cg p.cd) = ok (w0, w1))
+    (hW0 : CapRt.EncWf (.CNode p.cp p.crg p.cg p.cd))
     (w : WritesIn bst y y' (fun b => (UsrAW (bl4 ib) (rl4 mcp) p.r b ∨
       SspW (rcPre (usrS4 p.r y (bl4 ib) (rl4 mcp)) p.r) p.r p.t p.sc mcp b) ∨ (UsrAW (bl5 ib) rl5 p.r b ∨ Cfg5W p y b))) :
     Main6 g1.H (p.withV (p.v56 y')) y' := by
@@ -387,7 +406,8 @@ theorem main_seam56 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
   have cc : MainChgOld (p.withV (p.v56 y')) y' := { nxCn := rfl, nxVs := rfl, scTcb := htcb, q255 := qE }
   have old : MainOld g1.H (p.withV (p.v56 y')) y' :=
     MainOld.of_writes inv.toMainOld w (fun b _ hb hp => off b (Or.inl hp) hb) R.placed inv.fit (fun _ h => h) cc
-  have tw : ∀ (K' : U64), K'.val % 8 = 0 → (K'.val = 3432 ∨ K'.val = 3520 ∨ K'.val = 3592 ∨ K'.val = 3664) →
+  have tw : ∀ (K' : U64), K'.val % 8 = 0 → (K'.val = 3432 ∨ K'.val = 3520 ∨ K'.val = 3592 ∨ K'.val = 3664 ∨
+      K'.val = 3456 ∨ K'.val = 3472) →
       bL.mem y' (wa p.t K') = bL.mem y (wa p.t K') := fun K' h8 h => by
     have e : (wa p.t K').val = p.t.val + K'.val := waV (by omega)
     exact kp _ (by unfold Aligned; omega) (Or.inr (Or.inl (by omega)))
@@ -399,6 +419,8 @@ theorem main_seam56 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
     unfold capA
     rw [kp _ (by unfold Aligned; omega) (Or.inr (Or.inr (Or.inl (Or.inl e1001)))),
       kp _ (by unfold Aligned; omega) (Or.inr (Or.inr (Or.inl (Or.inr e8))))]
+  have eC : layout.tcb.SLOT_CTABLE = 0#u64 := by simp [layout.tcb.SLOT_CTABLE]
+  rw [eC] at hS0 hS1
   exact
     { old := old
       scTcbT := htcb
@@ -412,6 +434,9 @@ theorem main_seam56 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
       tRunVcpu := (tw 3664#u64 (by simp) (by simp)).trans inv.tRunVcpu
       tDom := (tw 3432#u64 (by simp) (by simp)).trans inv.tDom
       tIn := inv.tIn
+      tFlags := (tw 3456#u64 (by simp) (by simp)).trans inv.tFlags
+      tYield := (tw 3472#u64 (by simp) (by simp)).trans inv.tYield
+      tCn := capA_of_enc hE0 hW0 hS0 hS1
       dRsc := M.node_congr hk hc
       dSc := inv.dSc.node_congr hk hc
       ksDT := by rw [hk]; exact inv.ksDT
