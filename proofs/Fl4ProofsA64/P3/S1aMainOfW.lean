@@ -82,9 +82,12 @@ theorem MainInv.chg {H : Heap} {p : MainP} {y : BS} (inv : MainInv H p y) : Main
   scTcb := inv.scTcb
   q255 := inv.q255
 
-/-- **The pinned words of `MainOld`**: every word a `MainOld` field that is not a changing word reads. -/
-def MainPinOld (p : MainP) (y : BS) (b : U64) : Prop :=
-  (p.sc.val ≤ b.val ∧ b.val < p.sc.val + 128 ∧ b.val ≠ p.sc.val + 24) ∨
+/-- **The new SC's pinned words**: its 128-byte window but the `TCB` word. -/
+abbrev MainPinSc (p : MainP) (b : U64) : Prop :=
+  p.sc.val ≤ b.val ∧ b.val < p.sc.val + 128 ∧ b.val ≠ p.sc.val + 24
+
+/-- **The pinned words of `MainOld` but the new SC's**: the root SC's window, three root-TCB words, the idle TCB's `MCP`, the root-CNode slots `0 1 2 3 1000`, three node words and the two kernel-state words. -/
+abbrev MainPinNoSc (p : MainP) (y : BS) (b : U64) : Prop :=
   (p.rsc.val ≤ b.val ∧ b.val < p.rsc.val + 128) ∨
   b.val = p.r.val + 3440 ∨ b.val = p.r.val + 3448 ∨ b.val = p.r.val + 3520 ∨
   b.val = p.idl.val + 3440 ∨
@@ -92,6 +95,9 @@ def MainPinOld (p : MainP) (y : BS) (b : U64) : Prop :=
     (b.val = p.cn.val + 32 * k ∨ b.val = p.cn.val + 32 * k + 8)) ∨
   b = bL.nodeA y layout.node.CONSUMED ∨ b = bL.nodeA y layout.node.CUR_TIME ∨ b = bL.nodeA y layout.node.IDLE_SC ∨
   b = wa (bL.ksb y) layout.ks.DOMAIN_TIME ∨ b = wa (bL.ksb y) layout.ks.CUR_DOMAIN
+
+/-- **The pinned words of `MainOld`**: `MainPinSc` and `MainPinNoSc`. -/
+abbrev MainPinOld (p : MainP) (y : BS) (b : U64) : Prop := MainPinSc p b ∨ MainPinNoSc p y b
 
 /-- **The pinned words of `MainNew`**: the new TCB's words but the changing ones, and the two words of root-CNode slot 1001. -/
 def MainPinNew (p : MainP) (b : U64) : Prop :=
@@ -200,9 +206,9 @@ theorem MainOld.of_writes {H H' : Heap} {T : Set U64} {p : MainP} {v : MainV} {y
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl))))))))
     · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))))))
   have dtK : bL.mem y' (wa (bL.ksb y) layout.ks.DOMAIN_TIME) = bL.mem y (wa (bL.ksb y) layout.ks.DOMAIN_TIME) :=
-    kp _ alDT (by unfold MainPinOld; simp)
+    kp _ alDT (by unfold MainPinOld MainPinSc MainPinNoSc; simp)
   have cdK : bL.mem y' (wa (bL.ksb y) layout.ks.CUR_DOMAIN) = bL.mem y (wa (bL.ksb y) layout.ks.CUR_DOMAIN) :=
-    kp _ alCD (by unfold MainPinOld; simp)
+    kp _ alCD (by unfold MainPinOld MainPinSc MainPinNoSc; simp)
   -- address values
   have sw : ∀ K : U64, K.val % 8 = 0 → K.val < 128 → K.val ≠ 24 → bL.mem y' (wa p.sc K) = bL.mem y (wa p.sc K) :=
     fun K h8 hl hn => sK _ K.val (waV (by omega)) h8 hl hn
