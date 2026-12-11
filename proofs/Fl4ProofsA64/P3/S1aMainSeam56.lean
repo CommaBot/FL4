@@ -237,25 +237,20 @@ theorem keep6_safe {H : Heap} {T : Set U64} {p : MainP} {y : BS} {ib b : U64} (i
 
 set_option maxHeartbeats 4000000 in
 /-- **Steps 4 and 5 do not write the `Keep6` words** (module docstring). -/
-theorem keep45 {H : Heap} {T : Set U64} {p : MainP} {y y4 y' : BS} {ib mcp w0 w1 v0 v1 : U64} (inv : MainInv H p y)
+theorem keep45 {H : Heap} {T : Set U64} {p : MainP} {y y' : BS} {ib mcp : U64} (inv : MainInv H p y)
     (hbo : ∀ q ∈ bl4 ib, BufOff p y q.1) (hN : NodePlaced bst T y (bL.cpu y))
     (hsc : ∀ a : U64, Aligned a → p.sc.val ≤ a.val → a.val < p.sc.val + 128 →
       a.val + 8 ≤ (bL.ksb y).val ∨ (bL.ksb y).val + 223488 ≤ a.val)
-    (w4 : WritesIn bst y y4 (fun b => UsrAW (bl4 ib) (rl4 mcp) p.r b ∨
-      SspW (rcPre (usrS4 p.r y (bl4 ib) (rl4 mcp)) p.r) p.r p.t p.sc mcp b))
-    (w5 : WritesIn bst y4 y' (fun b => UsrAW (bl5 ib) rl5 p.r b ∨
-      CfgTW (rcPre (usrS4 p.r y4 (bl5 ib) rl5) p.r) p.r p.t (mainSlot p.cn 2#u64) (mainSlot p.cn 3#u64) w0 w1 v0 v1 b))
-    (hal4 : ∀ q ∈ bl4 ib, Aligned q.1)
-    (nx0 : nxA bst (bL.wr (rcPre (usrS4 p.r y4 (bl5 ib) rl5) p.r) (stA p.r) sched.TS_RESTART) (mainSlot p.cn 2#u64) = p.r)
-    (nx1 : nxA bst (insSl bst (bL.wr (rcPre (usrS4 p.r y4 (bl5 ib) rl5) p.r) (stA p.r) sched.TS_RESTART)
-      (slotIdx p.t layout.tcb.SLOT_CTABLE) (mainSlot p.cn 2#u64) w0 w1) (mainSlot p.cn 3#u64) = wa p.r 32#u64) :
+    (w : WritesIn bst y y' (fun b => (UsrAW (bl4 ib) (rl4 mcp) p.r b ∨
+      SspW (rcPre (usrS4 p.r y (bl4 ib) (rl4 mcp)) p.r) p.r p.t p.sc mcp b) ∨ (UsrAW (bl5 ib) rl5 p.r b ∨ Cfg5W p y b)))
+    (hal4 : ∀ q ∈ bl4 ib, Aligned q.1) :
     WritesIn bst y y' (fun b => (UsrAW (bl4 ib) (rl4 mcp) p.r b ∨
         SspW (rcPre (usrS4 p.r y (bl4 ib) (rl4 mcp)) p.r) p.r p.t p.sc mcp b) ∨ (UsrAW (bl5 ib) rl5 p.r b ∨
-        CfgTW (rcPre (usrS4 p.r y4 (bl5 ib) rl5) p.r) p.r p.t (mainSlot p.cn 2#u64) (mainSlot p.cn 3#u64) w0 w1 v0 v1 b)) ∧
+        Cfg5W p y b)) ∧
       ∀ b : U64, Keep6 p y b → ¬ ((UsrAW (bl4 ib) (rl4 mcp) p.r b ∨
         SspW (rcPre (usrS4 p.r y (bl4 ib) (rl4 mcp)) p.r) p.r p.t p.sc mcp b) ∨ (UsrAW (bl5 ib) rl5 p.r b ∨
-        CfgTW (rcPre (usrS4 p.r y4 (bl5 ib) rl5) p.r) p.r p.t (mainSlot p.cn 2#u64) (mainSlot p.cn 3#u64) w0 w1 v0 v1 b)) := by
-  refine ⟨(w4.mono fun b h => Or.inl h).trans (w5.mono fun b h => Or.inr h) |>.mono fun b h => h.elim id id, fun b k => ?_⟩
+        Cfg5W p y b)) := by
+  refine ⟨w, fun b k => ?_⟩
   have s := keep6_safe inv hbo hN hsc k
   have M := inv.dRsc
   have hr := M.tr
@@ -278,9 +273,7 @@ theorem keep45 {H : Heap} {T : Set U64} {p : MainP} {y y4 y' : BS} {ib mcp w0 w1
   have hal5 : ∀ q ∈ bl5 ib, Aligned q.1 := fun q hq => by
     obtain ⟨q', hq', e⟩ := bl5_addr hq
     exact e ▸ hal4 q' hq'
-  have wx5 := usr_writes hr hal5 rl5_lt y4
   generalize rcPre (usrS4 p.r y (bl4 ib) (rl4 mcp)) p.r = x4 at wx4 ⊢
-  generalize rcPre (usrS4 p.r y4 (bl5 ib) rl5) p.r = x5 at wx5 nx0 nx1 ⊢
   have node4 : ¬ SchedResW (sspX x4 p.r p.t p.sc mcp) b := fun h => by
     have hk : bL.ksb (sspX x4 p.r p.t p.sc mcp) = bL.ksb y := by
       unfold sspX; simp only [LawfulStore.ksb_wr]; exact wx4.1
@@ -290,16 +283,8 @@ theorem keep45 {H : Heap} {T : Set U64} {p : MainP} {y y4 y' : BS} {ib mcp w0 w1
     rw [hc] at h
     simp only [nodeAt_of_ksb hk] at h
     rcases h with h | h | h | h | h <;> exact s.node _ (by simp) h.symm
-  have node5 : ¬ SchedResW (cfgX x5 p.r p.t (mainSlot p.cn 2#u64) (mainSlot p.cn 3#u64) w0 w1 v0 v1) b := fun h => by
-    have hk : bL.ksb (cfgX x5 p.r p.t (mainSlot p.cn 2#u64) (mainSlot p.cn 3#u64) w0 w1 v0 v1) = bL.ksb y := by
-      unfold cfgX cfgState insSl insW; dsimp only; split_ifs <;>
-        (simp only [LawfulStore.ksb_wr]; exact wx5.1.trans w4.1)
-    have hc : bL.cpu (cfgX x5 p.r p.t (mainSlot p.cn 2#u64) (mainSlot p.cn 3#u64) w0 w1 v0 v1) = bL.cpu y := by
-      unfold cfgX cfgState insSl insW; dsimp only; split_ifs <;>
-        (simp only [LawfulStore.cpu_wr]; exact wx5.2.1.trans w4.2.1)
+  have node5 : ¬ SchedResW y b := fun h => by
     unfold SchedResW LawfulStore.nodeA at h
-    rw [hc] at h
-    simp only [nodeAt_of_ksb hk] at h
     rcases h with h | h | h | h | h <;> exact s.node _ (by simp) h.symm
   rintro ((h | h) | (h | h))
   · exact notUsrAW4 hr s.buf rr h
@@ -322,12 +307,10 @@ theorem keep45 {H : Heap} {T : Set U64} {p : MainP} {y y4 y' : BS} {ib mcp w0 w1
     rcases h with (h | h) | h
     · have := hv _ _ h; omega
     · rcases h with (h | h) | h
-      · rw [nx0] at h
-        have := InsFoot.val h (by rw [eT0]; omega) (by rw [c2]; omega) (by omega)
+      · have := InsFoot.val h (by rw [eT0]; omega) (by rw [c2]; omega) (by omega)
         rw [eT0, c2] at this
         omega
-      · rw [nx1] at h
-        have := InsFoot.val h (by rw [eT1]; omega) (by rw [c3]; omega) (by rw [r32]; omega)
+      · have := InsFoot.val h (by rw [eT1]; omega) (by rw [c3]; omega) (by rw [r32]; omega)
         rw [eT1, c3, r32] at this
         omega
       · have := hv _ _ h; omega
@@ -364,26 +347,21 @@ def MainP.v56 (p : MainP) (y' : BS) : MainV :=
 set_option maxHeartbeats 2000000 in
 /-- **The seam 5→6** (module docstring): the changing values are `p.v56 y'`, not an existential. -/
 theorem main_seam56 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat} {K : capability.Cap → Prop} {g1 : S1aG BS}
-    {y y4 y' : BS} (p : MainP) {ib mcp w0 w1 v0 v1 : U64}
+    {y y' : BS} (p : MainP) {ib mcp : U64}
     (exit : S1aExitState bst AR1 g1.H g1.Cs g1.OS g1.Vc g1.Uq g1.Pt g1.Pp g1.Tb g1.Hr g1.Te Kt g1.U g1.Lv Re g1.bits KLv n0 ia ie K g1.Ty y)
     (R : RunCtx bst g1.H.tcbs p.r p.rsc p.cn ib y) (inv : MainInv g1.H p y) (e3 : p.AtExit3)
     (hbo : ∀ q ∈ bl4 ib, BufOff p y q.1) (hal4 : ∀ q ∈ bl4 ib, Aligned q.1)
     (hprio : bL.mem y' (prioA p.t) = 255#u64) (hsct : bL.mem y' (scA p.t) = p.sc)
     (htcb : bL.mem y' (scTcbA p.sc) = p.t) (hst : bL.mem y' (stA p.t) = sched.TS_INACTIVE)
-    (w4 : WritesIn bst y y4 (fun b => UsrAW (bl4 ib) (rl4 mcp) p.r b ∨
-      SspW (rcPre (usrS4 p.r y (bl4 ib) (rl4 mcp)) p.r) p.r p.t p.sc mcp b))
-    (w5 : WritesIn bst y4 y' (fun b => UsrAW (bl5 ib) rl5 p.r b ∨
-      CfgTW (rcPre (usrS4 p.r y4 (bl5 ib) rl5) p.r) p.r p.t (mainSlot p.cn 2#u64) (mainSlot p.cn 3#u64) w0 w1 v0 v1 b))
-    (nx0 : nxA bst (bL.wr (rcPre (usrS4 p.r y4 (bl5 ib) rl5) p.r) (stA p.r) sched.TS_RESTART) (mainSlot p.cn 2#u64) = p.r)
-    (nx1 : nxA bst (insSl bst (bL.wr (rcPre (usrS4 p.r y4 (bl5 ib) rl5) p.r) (stA p.r) sched.TS_RESTART)
-      (slotIdx p.t layout.tcb.SLOT_CTABLE) (mainSlot p.cn 2#u64) w0 w1) (mainSlot p.cn 3#u64) = wa p.r 32#u64) :
+    (w : WritesIn bst y y' (fun b => (UsrAW (bl4 ib) (rl4 mcp) p.r b ∨
+      SspW (rcPre (usrS4 p.r y (bl4 ib) (rl4 mcp)) p.r) p.r p.t p.sc mcp b) ∨ (UsrAW (bl5 ib) rl5 p.r b ∨ Cfg5W p y b))) :
     Main6 g1.H (p.withV (p.v56 y')) y' := by
   obtain ⟨-, -, -, -, -, -, -, -, -, -, eInq, eQ255⟩ := id e3
   have hm : bL.mem y (maxA p.sc) ≠ 0#u64 := by rw [inv.scMax]; decide
   have hsc : ∀ a : U64, Aligned a → p.sc.val ≤ a.val → a.val < p.sc.val + 128 →
       a.val + 8 ≤ (bL.ksb y).val ∨ (bL.ksb y).val + 223488 ≤ a.val :=
     fun a ha h1 h2 => (sc_words exit inv.scIn hm ha h1 h2).2
-  obtain ⟨w, off⟩ := keep45 inv hbo R.placed hsc w4 w5 hal4 nx0 nx1
+  obtain ⟨w, off⟩ := keep45 inv hbo R.placed hsc w hal4
   have kp : ∀ b : U64, Aligned b → Keep6 p y b → bL.mem y' b = bL.mem y b := fun b ab k => w.2.2 b ab (off b k)
   have hk : bL.ksb y' = bL.ksb y := w.1
   have hc : bL.cpu y' = bL.cpu y := w.2.1
