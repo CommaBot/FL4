@@ -244,7 +244,7 @@ theorem MainOld.of_writes {H H' : Heap} {T : Set U64} {p : MainP} {v : MainV} {y
       consumed := ?_, curTime := ?_, q255 := c.q255, idleSc := ?_, domTime := ?_, domTime0 := inv.domTime0,
       curDom := ?_, rscIn := hH _ inv.rscIn, scIn := hH _ inv.scIn, idlMcp := ?_,
       dScs := inv.dScs, scAl := inv.scAl, rscAl := inv.rscAl, sc0 := inv.sc0, rsc0 := inv.rsc0,
-      cnAl := inv.cnAl, cn0 := inv.cn0, ksbAl := ?_, hsx0 := inv.hsx0, hsx1 := inv.hsx1 }
+      cnAl := inv.cnAl, cn0 := inv.cn0, ksbAl := ?_ }
   · exact (capK 0#u64 (by simp)).trans inv.slFh
   · exact (capK 1#u64 (by simp)).trans inv.slTcb
   · exact (capK 2#u64 (by simp)).trans inv.slCn

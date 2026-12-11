@@ -434,7 +434,7 @@ theorem main_step45 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
     have k : bL.mem (bL.wr x (stA p.r) sched.TS_RESTART) (wa (mainSlot p.cn 2#u64) 24#u64) =
         bL.mem x (wa (mainSlot p.cn 2#u64) 24#u64) := bL.mem_wr_ne aS aR (by omega)
     show (sxF _).val = _
-    rw [k, c2.2.1 _ (by simp) (by simp), inv.nxCn, eNxCn, hsx0]
+    rw [k, c2.2.1 _ (by simp) (by simp), inv.nxCn, eNxCn]
   have eT0 : (slotIdx p.t layout.tcb.SLOT_CTABLE).val = p.t.val := by
     rw [show layout.tcb.SLOT_CTABLE = 0#u64 by simp [layout.tcb.SLOT_CTABLE]]
     exact slotIdx_val htf (by simp)
@@ -466,7 +466,7 @@ theorem main_step45 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
     have k2 : bL.mem (bL.wr x (stA p.r) sched.TS_RESTART) (wa (mainSlot p.cn 3#u64) 24#u64) =
         bL.mem x (wa (mainSlot p.cn 3#u64) 24#u64) := bL.mem_wr_ne aS aR (by omega)
     show (sxF _).val = _
-    rw [k1, k2, c3.2.1 _ (by simp) (by simp), inv.nxVs, eNxVs, hsx1]
+    rw [k1, k2, c3.2.1 _ (by simp) (by simp), inv.nxVs, eNxVs]
     exact waL _ _ 32 (by simp) (by omega)
   have sl3 : Slots3 p.cn (mainSlot p.cn 2#u64) (mainSlot p.cn 3#u64) (mainSlot p.cn 1001#u64) := by
     have a1 := (slotK 1001#u64 (by simp)).1
