@@ -1,4 +1,5 @@
 import Fl4ProofsA64.P3.S1aMainW3Apart
+import Fl4ProofsA64.P3.S1aMainRun3
 import Fl4ProofsA64.P3.S1aNewTcb
 import Fl4ProofsA64.P3.S1aActUtKeep
 
@@ -30,7 +31,7 @@ theorem MainP.withV_ofP (p : MainP) : p.withV (MainV.ofP p) = p := rfl
 
 /-- **`MainNew` at `y` from `Post3`** (module docstring). -/
 theorem mainNew_of_post3 {g1 g' : S1aG BS} {s4 y : BS} {extra : Aeneas.Std.Array obj.Slot 3#usize} {p : MainP} {UT nfi : U64}
-    (hP : p.AtExit3) (post : Post3 g1 g' s4 y extra p.cn UT nfi p.t) (hcur : bL.mem y (wa (bL.ksb y) 8#u64) = p.dom)
+    (hP : p.AtExit3) (post : Post3 g1 g' s4 y extra p.r p.cn UT nfi p.t mainCf) (hcur : bL.mem y (wa (bL.ksb y) 8#u64) = p.dom)
     (hcpu : bL.cpu y = 0#u64) (ht : TcbAddr p.t)
     (hT : ∀ u ∈ g1.H.tcbs, u = p.idl ∨ u = p.r)
     (dRsc : MainDisj bst y p.r p.t p.rsc p.cn) (dSc : MainDisj bst y p.r p.t p.sc p.cn)
@@ -43,7 +44,10 @@ theorem mainNew_of_post3 {g1 g' : S1aG BS} {s4 y : BS} {extra : Aeneas.Std.Array
   have nzw : ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → ¬ TcbInitK K.val → bL.mem y (wa p.t K) = 0#u64 :=
     fun K h1 h2 h3 => nz.word h1 h2 h3
   exact
-    { slNew := by simpa [mainSlot] using post.cap
+    { slNew := by
+        have h : tcbDst p.cn mainCf = mainSlot p.cn 1001#u64 := by
+          unfold tcbDst mainSlot; rw [show mainCf.d = 1001#u64 from rfl]
+        rw [← h]; exact post.cap
       tSlot0 := by
         have := nz.slot ht (i := 0#u64) (by simp)
         rw [hS0a, hS0b]; exact this
@@ -80,17 +84,17 @@ theorem mainNew_of_post3 {g1 g' : S1aG BS} {s4 y : BS} {extra : Aeneas.Std.Array
 
 /-- **`MainOld` at `y`** from `MainOld` before the step (`MainOld.of_writes` with `W3`; module docstring). -/
 theorem mainOld_of_w3 {g1 g' : S1aG BS} {s4 y : BS} {extra : Aeneas.Std.Array obj.Slot 3#usize} {p : MainP} {UT nfi : U64}
-    {T : Set U64} (G : W3Geo p s4 (rcPre s4 p.r)) (fit : MainFit p)
+    {T : Set U64} (G : W3Geo p mainCf s4 (rcPre s4 p.r)) (fit : MainFit p)
     (hN : NodePlaced bst T (rcPre s4 p.r) (bL.cpu (rcPre s4 p.r)))
     (old : MainOld g1.H p (rcPre s4 p.r))
-    (w : WritesIn bst (rcPre s4 p.r) y (W3 s4 p.r p.cn p.t g1.H))
-    (post : Post3 g1 g' s4 y extra p.cn UT nfi p.t)
+    (w : WritesIn bst (rcPre s4 p.r) y (W3 s4 p.r p.cn p.t mainCf g1.H))
+    (post : Post3 g1 g' s4 y extra p.r p.cn UT nfi p.t mainCf)
     (hT : ∀ u ∈ g1.H.tcbs, u = p.idl ∨ u = p.r) (hfresh : ∀ q ∈ g1.H.scs, q ≠ p.t)
-    (hnx : nxA bst (bL.wr s4 (stA p.r) sched.TS_RESTART) (tcbSrc p.cn) ≠ 0#u64 →
-      nxA bst (bL.wr s4 (stA p.r) sched.TS_RESTART) (tcbSrc p.cn) ∈ w1OS KB IB 1) :
+    (hnx : nxA bst (bL.wr (rcPre s4 p.r) (stA p.r) sched.TS_RESTART) (tcbSrc p.cn mainCf) ≠ 0#u64 →
+      nxA bst (bL.wr (rcPre s4 p.r) (stA p.r) sched.TS_RESTART) (tcbSrc p.cn mainCf) ∈ w1OS KB IB 1) :
     MainOld g'.H p y := by
-  have hAp := fun {b : U64} (h : W3 s4 p.r p.cn p.t g1.H b) => G.apart_old hT hnx h
-  have hK : ∀ b : U64, Aligned b → ¬ W3 s4 p.r p.cn p.t g1.H b → bL.mem y b = bL.mem (rcPre s4 p.r) b :=
+  have hAp := fun {b : U64} (h : W3 s4 p.r p.cn p.t mainCf g1.H b) => G.apart_old hT hnx h
+  have hK : ∀ b : U64, Aligned b → ¬ W3 s4 p.r p.cn p.t mainCf g1.H b → bL.mem y b = bL.mem (rcPre s4 p.r) b :=
     fun b hb hn => w.2.2 b hb hn
   have hal : ∀ b : U64, MainChgOldAddr p (rcPre s4 p.r) b → Aligned b := fun b hb => by
     have := G.chg_num hb
@@ -120,14 +124,14 @@ theorem mainOld_of_w3 {g1 g' : S1aG BS} {s4 y : BS} {extra : Aeneas.Std.Array ob
 
 /-- **`MainInv` at the exit of main-line step 3** (module docstring): `MainOld` by `MainOld.of_writes`, `MainNew` by `Post3`. -/
 theorem main_inv_3 {g1 g' : S1aG BS} {s4 y : BS} {extra : Aeneas.Std.Array obj.Slot 3#usize} {p : MainP} {UT nfi : U64}
-    {T : Set U64} (hP : p.AtExit3) (G : W3Geo p s4 (rcPre s4 p.r)) (fit : MainFit p)
+    {T : Set U64} (hP : p.AtExit3) (G : W3Geo p mainCf s4 (rcPre s4 p.r)) (fit : MainFit p)
     (hN : NodePlaced bst T (rcPre s4 p.r) (bL.cpu (rcPre s4 p.r)))
     (old : MainOld g1.H p (rcPre s4 p.r))
-    (w : WritesIn bst (rcPre s4 p.r) y (W3 s4 p.r p.cn p.t g1.H))
-    (post : Post3 g1 g' s4 y extra p.cn UT nfi p.t)
+    (w : WritesIn bst (rcPre s4 p.r) y (W3 s4 p.r p.cn p.t mainCf g1.H))
+    (post : Post3 g1 g' s4 y extra p.r p.cn UT nfi p.t mainCf)
     (hT : ∀ u ∈ g1.H.tcbs, u = p.idl ∨ u = p.r) (hfresh : ∀ q ∈ g1.H.scs, q ≠ p.t)
-    (hnx : nxA bst (bL.wr s4 (stA p.r) sched.TS_RESTART) (tcbSrc p.cn) ≠ 0#u64 →
-      nxA bst (bL.wr s4 (stA p.r) sched.TS_RESTART) (tcbSrc p.cn) ∈ w1OS KB IB 1)
+    (hnx : nxA bst (bL.wr (rcPre s4 p.r) (stA p.r) sched.TS_RESTART) (tcbSrc p.cn mainCf) ≠ 0#u64 →
+      nxA bst (bL.wr (rcPre s4 p.r) (stA p.r) sched.TS_RESTART) (tcbSrc p.cn mainCf) ∈ w1OS KB IB 1)
     (dRsc : MainDisj bst y p.r p.t p.rsc p.cn) (dSc : MainDisj bst y p.r p.t p.sc p.cn)
     (dIdlR : IdlDisj bst y p.idl p.r p.t p.rsc p.cn) (dIdlS : IdlDisj bst y p.idl p.r p.t p.sc p.cn)
     (ksDT : KsDisj (wa (bL.ksb y) layout.ks.DOMAIN_TIME) p.idl p.r p.t p.cn)
