@@ -26,7 +26,7 @@ local notation "wa" => core.num.U64.wrapping_add
 
 section g
 variable {kb ib r now mt sl : U64} {uw : U64 → U64} (P : BootLay1 kb ib 1)
-include P
+include r now mt sl uw P
 
 local notation "S1b" => w1S kb ib 1 r now mt sl uw
 
