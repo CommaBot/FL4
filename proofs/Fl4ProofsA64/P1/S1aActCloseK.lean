@@ -85,8 +85,9 @@ reply keeps `BXI`, `PC` and `RunVcpuInv` by `bxiPCC` (S1aActTlcCc, Wave 32 slot 
 other constructors have none.
   `invFail` (S1aActEntFail, W36): a `Send` / `NBSend` / `Call` that FAILS (cap lookup, extra-cap lookup, or a decode `Err` other than `Preempted`; per-run premise
   `InvFail`). It does not cover a successful invocation of a type or label without an arm, a decode that returns `Preempted`, a failing send phase of
-  `ReplyRecv` / `NBSendRecv` / `NBSendWait`, or a caller in `TS_RUNNING_VM`. [P] `hCs`, `numNodes = 1` (single core). Witness: `s2_nullSend_fail` (S1aActEntFailS2, a decode
-  `Err` on a `Null` cap); the lookup-failure, failed-`Call` and arch-cap branches have none [V?].
+  `ReplyRecv` / `NBSendRecv` / `NBSendWait`, a caller in `TS_RUNNING_VM`, or a decode `Err` on the x86-only cap kinds `PageDirectory`, `Pdpt`, `IoPortControl`,
+  `IoPort`, `TdxControl`. [P] `hCs`, `numNodes = 1` (single core). Witnesses (S1aActEntFailS2): `s2_nullSend_fail` (a decode `Err` on a `Null` cap) and
+  `s2_lookupFail_fail` (a lookup failure, through `handle_fault`); the failed-`Call` and arch-cap branches have none [V?].
 
 **Witnesses at `S2`** (the per-run premises are otherwise instantiated at no concrete state [V?]): the six budget-sufficient non-syscall entries `s2_ns_closed` (S1aActNsS2,
 Wave 32 slot 4); the insufficient-budget `intrExh`, `userExcExh`, `vmFaultExh`, `vcpuFaultExh` (`s2_nsExh`, `s2_intrExh_run`: a run whose first step is `intrExh`, S1aActIntrExhS2).

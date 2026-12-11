@@ -14,11 +14,12 @@ P1 (aarch64, Wave 36 slot 1): **the failing `Send` / `NBSend` / `Call`** as one 
 * **`syscall.syscall.invFail.entD`**: the entry, from the start-state facts to the exit state with the chain.
 
 **Not covered**: a *successful* invocation of a cap type or label with no arm; a decode that returns `Preempted`; a failing send phase of
-`ReplyRecv` / `NBSendRecv` / `NBSendWait`; a caller in `TS_RUNNING_VM`.
+`ReplyRecv` / `NBSendRecv` / `NBSendWait`; a caller in `TS_RUNNING_VM`; a decode `Err` on the x86-only cap kinds `PageDirectory`, `Pdpt`,
+`IoPortControl`, `IoPort`, `TdxControl`.
 
 **Premises**: [P] `P0.ArchTotal`; [J] `RunVcpuInv` and `stA cur ≠ TS_RUNNING_VM` at the start; per run `BudgetSuff`, the clear trap flag and
-`InvFail`, whose `DecStay` holds the single-core stall facts [P] for a non-arch cap; [P] `hCs : ∀ c ∈ Cs, c.val < numNodes` and `h1 : numNodes = 1`
-(single-core platform; with the chain they give the VCPU stall of an arch cap). No `[S]`.
+`InvFail` (its `DecStay` is a condition on the cap kind only); [P] `hCs : ∀ c ∈ Cs, c.val < numNodes` and `h1 : numNodes = 1` (single-core platform; with
+the chain they give the stalls of the Thread, SchedContext and VCPU decoders). No `[S]`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -36,55 +37,61 @@ local notation "KD" Ub:max s0:max s:max =>
 local notation "CD" Ub:max s:max =>
   S1aChainD st ar H Cs OS Vc Uq Ub Pt Pp Tb Hr Te Kt Lv Re bits KLv n ia ie Ac K Ty s
 
-variable (st ar) in
-/-- **What the decoders need to leave the store on an `Err`**, for this cap at this state: the cap is of a kind the A64 kernel decodes, and the
-remote stalls it can reach leave the store.  (For an arch cap the stall is derived from the chain, `vcpu.stall_vcpu.stayCD`.) -/
-def DecStay (s : S) (a : A) (cap : capability.Cap) : Prop :=
-  (Fl4ProofsA64.P3.NonArchA cap ∧ Fl4ProofsA64.P3.StallSitesA st ar s a cap) ∨ cap = .IrqControl ∨
-    Fl4ProofsA64.P3.ReplyErr.ArchKCapA cap
+/-- **The cap kinds whose decode `Err` is covered**: all A64 kinds.  Not covered: the x86-only kinds `PageDirectory`, `Pdpt`, `IoPortControl`,
+`IoPort`, `TdxControl`.  A condition on the kind only. -/
+def DecStay (cap : capability.Cap) : Prop :=
+  Fl4ProofsA64.P3.NonArchA cap ∨ cap = .IrqControl ∨ Fl4ProofsA64.P3.ReplyErr.ArchKCapA cap
 
-/-- **At one core the chain gives the VCPU stall**: it leaves the store for every VCPU of `Vc`.  [P] `hCs`, `h1` (single core). -/
-theorem vcpu.stall_vcpu.stayCD (hA : P0.ArchTotal ar) {s : S} (a : A) (D : CD Ub s)
-    (hCs : ∀ c ∈ Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes) (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1)
-    {v : U64} (hv : v ∈ Vc) : vcpu.stall_vcpu st ar s a v ⦃ r => r.1 = s ⦄ := by
+/-- **At one core the chain gives the remote stall of a TCB of the heap**: it leaves the store.  [P] `hCs`, `h1` (single core). -/
+theorem smp.remote_tcb_stall.stayCD {s : S} (D : CD Ub s) (hCs : ∀ c ∈ Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes)
+    (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) {t : U64} (ht : t ∈ H.tcbs) (b : A) :
+    smp.remote_tcb_stall st ar s b t = ok (s, b) := by
   obtain ⟨Q, R, q⟩ := D.ch.blk.1
   have eqc : ∀ c ∈ Cs, c = L.cpu s := fun c hc => by
     have a1 := hCs c hc
     have a2 := hCs _ q.cur
     apply UScalar.eq_of_val_eq; omega
   have eR : vcpu.RUN_CALLER = 24#u64 := by unfold vcpu.RUN_CALLER; rfl
-  have st1 : ∀ t ∈ H.tcbs, ∀ b : A, smp.remote_tcb_stall st ar s b t = ok (s, b) := fun t ht b => by -- audit:sat-ok 证明内部 have（非前提），guard t ∈ H.tcbs，由链不变量当场证出
-    refine Fl4ProofsA64.P3.stall_localA b (q.tcbs t ht) (eqc _ (q.aff t ht)) fun w hw hw0 => ?_
-    have hwV : w ∈ Vc := by
-      rcases D.I.vty.bnd t ht with h | h <;> rw [hw] at h
-      · exact absurd h hw0
-      · exact h
-    rcases (D.I.vty.obj w hwV).2.2 with h | h <;> rw [eR] at h
-    · exact Or.inl h
-    · exact Or.inr (eqc _ (q.aff _ h))
-  have br : ∀ t : U64, (t = 0#u64 ∨ t ∈ H.tcbs) → ∀ b : A,
-      (if t != 0#u64 then smp.remote_tcb_stall st ar s b t else ok (s, b)) = ok (s, b) := fun t ht b => by
-    by_cases h0 : t = 0#u64
-    · rw [if_neg (by simp [h0])]
-    · rw [if_pos (by simpa using h0)]
-      exact st1 t (ht.resolve_left h0) b
+  refine Fl4ProofsA64.P3.stall_localA b (q.tcbs t ht) (eqc _ (q.aff t ht)) fun w hw hw0 => ?_
+  have hwV : w ∈ Vc := by
+    rcases D.I.vty.bnd t ht with h | h <;> rw [hw] at h
+    · exact absurd h hw0
+    · exact h
+  rcases (D.I.vty.obj w hwV).2.2 with h | h <;> rw [eR] at h
+  · exact Or.inl h
+  · exact Or.inr (eqc _ (q.aff _ h))
+
+/-- **A guarded stall of a word that is `0` or a TCB of the heap** leaves the store (as above). -/
+theorem smp.remote_tcb_stall.stayCD0 {s : S} (D : CD Ub s) (hCs : ∀ c ∈ Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes)
+    (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1) {t : U64} (ht : t = 0#u64 ∨ t ∈ H.tcbs) (b : A) :
+    (if t != 0#u64 then smp.remote_tcb_stall st ar s b t else ok (s, b)) = ok (s, b) := by
+  by_cases h0 : t = 0#u64
+  · rw [if_neg (by simp [h0])]
+  · rw [if_pos (by simpa using h0)]
+    exact smp.remote_tcb_stall.stayCD D hCs h1 (ht.resolve_left h0) b
+
+/-- **At one core the chain gives the VCPU stall**: it leaves the store for every VCPU of `Vc`.  [P] `hCs`, `h1` (single core). -/
+theorem vcpu.stall_vcpu.stayCD (hA : P0.ArchTotal ar) {s : S} (a : A) (D : CD Ub s)
+    (hCs : ∀ c ∈ Cs, c.val < Fl4SpecA64.fl4A64Platform.numNodes) (h1 : Fl4SpecA64.fl4A64Platform.numNodes = 1)
+    {v : U64} (hv : v ∈ Vc) : vcpu.stall_vcpu st ar s a v ⦃ r => r.1 = s ⦄ := by
   have o := D.I.vty.obj v hv
   unfold vcpu.stall_vcpu
   simp only [lift, bind_ok, L.read_eq]
-  rw [br _ o.2.1, bind_ok]
+  rw [smp.remote_tcb_stall.stayCD0 D hCs h1 o.2.1, bind_ok]
   simp only [uncurry_apply_pair, lift, bind_ok, L.read_eq]
-  rw [br _ o.2.2, bind_ok]
+  rw [smp.remote_tcb_stall.stayCD0 D hCs h1 o.2.2, bind_ok]
   simp only [uncurry_apply_pair]
   exact WP.spec_bind (hA.vcpu_flush _ v) fun _ _ => (WP.spec_ok _).2 rfl
 
 /-- **A decode `Err` other than `Preempted` leaves the store** (the three families of `DecStay`). -/
 theorem syscall.decode_invocation.stay (hA : P0.ArchTotal ar) (s : S) (a : A) (lbl len : U64) (slot : obj.Slot)
     (cap : capability.Cap) (blk call don fp : Bool) (buf : U64) (extra : Aeneas.Std.Array obj.Slot 3#usize)
-    (h : DecStay st ar s a cap) (hst : ∀ v, cap = .Vcpu v → vcpu.stall_vcpu st ar s a v ⦃ r => r.1 = s ⦄) :
+    (h : DecStay cap) (hsn : Fl4ProofsA64.P3.NonArchA cap → Fl4ProofsA64.P3.StallSitesA st ar s a cap)
+    (hst : ∀ v, cap = .Vcpu v → vcpu.stall_vcpu st ar s a v ⦃ r => r.1 = s ⦄) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ r s' _ =>
       ∀ x, r = .Err x → x ≠ error.Exc.Preempted → s' = s ⦄ := by
-  rcases h with ⟨hn, hsn⟩ | rfl | hk
-  · refine WP.spec_mono (Fl4ProofsA64.P3.syscall.decode_invocation.errKA hA s a lbl len slot cap blk call don fp buf extra hn hsn)
+  rcases h with hn | rfl | hk
+  · refine WP.spec_mono (Fl4ProofsA64.P3.syscall.decode_invocation.errKA hA s a lbl len slot cap blk call don fp buf extra hn (hsn hn))
       fun r k => ?_
     obtain ⟨r, s', a'⟩ := r
     intro x hx hne
@@ -113,7 +120,7 @@ def InvFail (s : S) (a : A) (blk call : Bool) : Prop :=
        obj.Slot.cap st r1.slot s = ok cap ∧ msg.lookup_ipc_buffer st s false (L.curW s) = ok buf ∧
        ((∃ f, ipc.lookup_extra_caps st s (L.curW s) buf info = ok (core.result.Result.Err f)) ∨
         ∃ e x s' a', ipc.lookup_extra_caps st s (L.curW s) buf info = ok (core.result.Result.Ok e) ∧
-          DecStay st ar s a cap ∧
+          DecStay cap ∧
           syscall.decode_invocation st ar s a info.label (Fl4ProofsA64.P3.msgLenA info buf) r1.slot cap blk call call false buf e
             = ok (core.result.Result.Err x, s', a') ∧ x ≠ error.Exc.Preempted))
 
@@ -182,8 +189,19 @@ theorem syscall.handle_invocation.fail (hA : P0.ArchTotal ar) {s : S} (a : A) (c
     have k := D.I.vcc r1.slot hsl
     rw [capA_okZ ec] at k
     exact vcpu.stall_vcpu.stayCD hA a D hCs h1 (k v ev)
+  have hsn : Fl4ProofsA64.P3.NonArchA cap → Fl4ProofsA64.P3.StallSitesA st ar s a cap := fun _ => by
+    refine ⟨fun t ev => ?_, fun sc b ev => ?_⟩
+    · have k := (Pz.ty r1.slot hsl).1 cap (by rw [capA_dec, capA_okZ ec])
+      exact smp.remote_tcb_stall.stayCD D hCs h1 (k.1.2.2.2.2.2 t ev) a
+    · have k := D.ch.sys.sc r1.slot hsl
+      rw [capA_okZ ec] at k
+      have hS' : sc ∈ H.scs := (k sc b ev).1
+      refine ⟨L.mem s (scTcbA sc), eq_of_spec_fd (Fl4ProofsA64.P1.obj.Sc.tcb.spec s sc), smp.remote_tcb_stall.stayCD0 D hCs h1 ?_ a⟩
+      by_cases h0 : L.mem s (scTcbA sc) = 0#u64
+      · exact Or.inl h0
+      · exact Or.inr (D.ch.blk.2.2.1.2.2.yt.1 sc hS' h0)
   have es : s1 = s := by
-    have k := syscall.decode_invocation.stay hA s a info.label (Fl4ProofsA64.P3.msgLenA info buf) r1.slot cap blk call call false buf e hst hsv
+    have k := syscall.decode_invocation.stay hA s a info.label (Fl4ProofsA64.P3.msgLenA info buf) r1.slot cap blk call call false buf e hst hsn hsv
     rw [hd, WP.spec_ok] at k
     exact k x rfl hne
   rw [es] at hd
