@@ -178,7 +178,8 @@ theorem ut_retype_send_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw 
   rw [e1, e2] at dsp
   -- `handle_invocation` of the first step: `SysPlace` and the chain at its end
   obtain ⟨r1, p, sb, fi, info, buf, length, dest, off, a5, lo, hi, Ac0, Ac', s1r, hslot, hlk, hcap, hinfo, hbuf, hex,
-    hlen, hdp, masks, hfr, hdec, Er, -⟩ := hRet (s2 := witSu r wNow mt sl uw) (a2 := a1) (cptr := 53#u64) ⟨rfl, rfl⟩ rfl
+    hlen, hdp, masks, hfr, hdec, hE, -⟩ := hRet (s2 := witSu r wNow mt sl uw) (a2 := a1) (cptr := 53#u64) ⟨rfl, rfl⟩ rfl
+  have Er := hE _ (fun b hb => hal b hb) D0.ch.kc D0.ch.col D0.ch.fu
   have Pz : SysPlace bst HK (bootCs 1) (HK).frame (HK).replies (HK).ntfns (w1OS KB IB 1) (witSu r wNow mt sl uw)
       witExtra r1.slot := hslot ▸ ut_sysPlaceK
   have hsa0 : SchedAct bst (witSu r wNow mt sl uw) := fun _ hn =>
@@ -192,7 +193,7 @@ theorem ut_retype_send_run (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw 
     rw [hdec', WP.spec_ok] at h
     exact h
   have hrunX := syscall.handle_invocation.untyped.runX Wit2.ar1_total (w1Ar_ktab Wit2.witArA)
-    (Er.mono (UbFr.subUq D0.ch.kc.uf D0.ch.fu fun b hb => hal b hb)) D0 two hRV hlk hcap hinfo hbuf hex hlen hdec
+    Er D0 two hRV hlk hcap hinfo hbuf hex hlen hdec
     masks hfr hsq ut_decPreK.user
   obtain ⟨⟨res1, X1, a2h⟩, hand, hx⟩ := specEx hrunX
   simp only [WP.uncurry'_pair] at hx
