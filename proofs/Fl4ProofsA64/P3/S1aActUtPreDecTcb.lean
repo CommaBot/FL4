@@ -189,6 +189,16 @@ theorem untyped.decode.rtOk {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal 
       ⟨i2, _, e2, by simpa using e4, hwin⟩, fun h => absurd h (by decide)⟩
   exact ⟨s2, q, a', hst, hrt, hdec, hargs⟩
 
+/-- A Thread object is `2^12` bytes. -/
+theorem untyped.retype_size.tcb : untyped.retype_size 1#u64 0#u64 = ok (core.result.Result.Ok 12#u64) := by
+  unfold untyped.retype_size
+  rw [if_neg (by simp [fl4_abi.consts.object.Count]), object_size_eqA 1#u64 0#u64 (by norm_num), bind_ok]
+  dsimp only
+  rw [if_neg (by simp)]
+  simp_all [fl4_abi.consts.object.CapTable, fl4_abi.consts.object.Untyped, fl4_abi.consts.object.SchedContext,
+    fl4_abi.consts.bits.MAX_UNTYPED, fl4_abi.consts.bits.MIN_UNTYPED, fl4_abi.consts.bits.MIN_SCHED_CONTEXT, zA,
+    error.invalid_arg, error.range]
+
 /-- **The decode of the Retype of a Thread succeeds** (module docstring; the slot indices and the source's size bits are the step's parameters `cf`;
 `hcn0`: the root CNode is not at address `0`, so a first extra slot is nonzero). -/
 theorem untyped.decode.tcbOk {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal ar) {T : Set U64} {s : BS} (a : A)
@@ -201,15 +211,8 @@ theorem untyped.decode.tcbOk {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal
         (rcExtra (tcbExt cn cf)) = ok (core.result.Result.Ok (), q, a') ∧
       UtArgs bst (rcPre s c) (rcExtra (tcbExt cn cf)) (tcbSrc cn cf) UT cf.sb nfi false false t
         1#u64 0#u64 cn cf.d 1#u64 := by
-  have ers : untyped.retype_size 1#u64 0#u64 = ok (core.result.Result.Ok 12#u64) := by
-    unfold untyped.retype_size
-    rw [if_neg (by simp [fl4_abi.consts.object.Count]), object_size_eqA 1#u64 0#u64 (by norm_num), bind_ok]
-    dsimp only
-    rw [if_neg (by simp)]
-    simp_all [fl4_abi.consts.object.CapTable, fl4_abi.consts.object.Untyped, fl4_abi.consts.object.SchedContext,
-      fl4_abi.consts.bits.MAX_UNTYPED, fl4_abi.consts.bits.MIN_UNTYPED, fl4_abi.consts.bits.MIN_SCHED_CONTEXT, zA,
-      error.invalid_arg, error.range]
-  exact untyped.decode.rtOk hA a R hcn hcn0 M G (by simp [fl4_abi.consts.object.ArmVcpu]) (by simp [fl4_abi.consts.object.ArmStage2VSpace]) ers (by simp)
+  exact untyped.decode.rtOk hA a R hcn hcn0 M G (by simp [fl4_abi.consts.object.ArmVcpu]) (by simp [fl4_abi.consts.object.ArmStage2VSpace])
+    untyped.retype_size.tcb (by simp)
 
 end
 
