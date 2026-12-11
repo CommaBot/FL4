@@ -3704,3 +3704,7 @@ import Fl4ProofsA64.P1.S1aActEntTcbCaiAct
 import Fl4ProofsA64.P1.S1aActEntTcbCfgAct
 import Fl4ProofsA64.P1.S1aActEntTcbCfg
 import Fl4ProofsA64.P1.S1aCfgTVal
+import Fl4ProofsA64.P3.S1aMainKeep
+import Fl4ProofsA64.P1.S1aBlkScq
+import Fl4ProofsA64.P3.S1aMainDisj
+import Fl4ProofsA64.P3.S1aCfgTDisj
