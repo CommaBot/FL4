@@ -111,7 +111,9 @@ theorem main_step45 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
       bL.mem y' (bL.nodeAt y (bL.cpu y) layout.node.CONSUMED) = 0#u64 ∧
       WritesIn bst y y' (fun b => (UsrAW (bl4 ib) (rl4 mcp) p.r b ∨
           SspW (rcPre (usrS4 p.r y (bl4 ib) (rl4 mcp)) p.r) p.r p.t p.sc mcp b) ∨
-        (UsrAW (bl5 ib) rl5 p.r b ∨ Cfg5W p y b)) := by
+        (UsrAW (bl5 ib) rl5 p.r b ∨ Cfg5W p y b)) ∧
+      ∃ (y4 : BS) (a4 a5 : WA), syscall.syscall bst AR1 (usrS4 p.r y (bl4 ib) (rl4 mcp)) a fl4_abi.syscall.SysSend false = ok (false, y4, a4) ∧
+        syscall.syscall bst AR1 (usrS4 p.r y4 (bl5 ib) rl5) a fl4_abi.syscall.SysSend false = ok (false, y', a5) := by
   have hUP := U.page
   have hbo := U.off
   have hAp : ∀ b, UsrAW (bl4 ib) (rl4 mcp) p.r b → ∀ z ∈ g1.OS, ¬ (z.val ≤ b.val ∧ b.val < z.val + 32) :=
@@ -136,7 +138,7 @@ theorem main_step45 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
     have h := raHead_in inv
     have := inv.dRsc.scR
     omega
-  obtain ⟨y4, prev4, exit4, R4y, w4, q1, q2, q3, q4, q5, q6⟩ := main_step4 p prev exit R inv e3 hP a hclk hbud hib ht0 hmcp
+  obtain ⟨y4, prev4, exit4, R4y, w4, q1, q2, q3, q4, q5, q6, a4, hsys4⟩ := main_step4 p prev exit R inv e3 hP a hclk hbud hib ht0 hmcp
     hSP hUP hbo hAp
   have M := inv.dRsc
   have hr := M.tr
@@ -482,7 +484,7 @@ theorem main_step45 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
     exact { ha := by omega, hb := by omega, hc := by omega, ab := by omega, ac := by omega, bc := by omega }
   have c1001 := (slotK 1001#u64 (by simp)).1
   have c0' := (slotK 0#u64 (by simp)).1
-  obtain ⟨y', a', hstep, -, w, R', p1, p2, p3, p4, p5⟩ := rc_cfgT_step (Kt := Kt) (Re := Re) (KLv := KLv) (n0 := n0)
+  obtain ⟨y', a', hstep, hsys5, w, R', p1, p2, p3, p4, p5⟩ := rc_cfgT_step (Kt := Kt) (Re := Re) (KLv := KLv) (n0 := n0)
     (ia := ia) (ie := ie) (K := K) (extra := extra) (gslot := gslot) g1 hP (T := g1.H.tcbs) (s := usrS4 p.r y4 (bl5 ib) rl5)
     (x := x) (a := a) (cptr := 1001#u64) (buf := ib) (slot := mainSlot p.cn 1001#u64)
     (sa0 := mainSlot p.cn 2#u64) (sa1 := mainSlot p.cn 3#u64) (sa2 := mainSlot p.cn 0#u64) (hi := p.hi) (amt := p.hA)
@@ -578,7 +580,7 @@ theorem main_step45 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
     have hn4 : ∀ o : U64, o.val < 4288 → bL.nodeAt y (bL.cpu y) o ≠ scTcbA p.sc := fun o ho => ne _ _ (by
       have := inv.dSc.nSc o ho; omega)
     exact k5 _ a0 hb4 (by omega) (by omega) (ne _ _ (by omega)) hn4 (by omega)
-  refine ⟨y', step.1, step.2, R', ?_, ?_, ?_, ?_, p4, p1, p2, p3, ?_, ?_⟩
+  refine ⟨y', step.1, step.2, R', ?_, ?_, ?_, ?_, p4, p1, p2, p3, ?_, ?_, y4, a4, a', hsys4, hsys5⟩
   · rw [keepT _ (al _ _ (by omega) (by simp) (by simp; omega)) (by omega) (by omega)]; exact q1
   · have a0 : Aligned (prioA p.t) := by unfold Aligned; omega
     rw [keepT _ a0 (by omega) (by omega)]; exact q2

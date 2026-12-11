@@ -48,7 +48,8 @@ theorem main_step7 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
     ∃ y : BS,
       S1aRunG bst AR1 Kt Re KLv n0 ia ie K g s g1 y ∧
       S1aExitState bst AR1 g1.H g1.Cs g1.OS g1.Vc g1.Uq g1.Pt g1.Pp g1.Tb g1.Hr g1.Te Kt g1.U g1.Lv Re g1.bits KLv n0 ia ie K g1.Ty y ∧
-      RunCtx0 bst g1.H.tcbs p.t p.sc p.cp y ∧ MainEnd p.t y := by
+      RunCtx0 bst g1.H.tcbs p.t p.sc p.cp y ∧ MainEnd p.t y ∧
+      ∃ (b : Bool) (a' : WA), syscall.syscall bst AR1 (usrS4 p.r z [] []) a fl4_abi.syscall.SysYield false = ok (b, y, a') := by
   have hIdle : bL.idleW z ≠ p.t := by rw [m.idleW]; exact m.idlNe
   obtain ⟨Q, Rq, sq⟩ := sqi_of_exit exit
   obtain ⟨Ac, blk⟩ := exit_blk exit
@@ -306,6 +307,13 @@ theorem main_step7 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
   have ni : bL.idleW z ≠ bL.curW z := by rw [R.cur]; exact R.nidle
   have fin := run_next_user (bl := []) (rl := []) (c := p.r) (sc := p.rsc) (cn := p.cn) (ib := ib) prev exit ni R hSP U.page
     (fun q hq => absurd hq List.not_mem_nil) (fun q hq => absurd hq List.not_mem_nil) U.os step
-  exact ⟨y, fin.1, fin.2, R0, by unfold MainEnd; exact ⟨R0.cur, R0.run⟩⟩
+  exact ⟨y, fin.1, fin.2, R0, by unfold MainEnd; exact ⟨R0.cur, R0.run⟩, b, a', hsys⟩
+
+/-- **`ClockStill` along the main line** (the leaf of the step 4 → 7 segment): the arch state `a` of every entry of the segment is the same one, and the clock it reads is the core's `CUR_TIME` word, which no step of the segment writes. -/
+theorem ClockStill.of_curTime {a : WA} {s s' : BS} (h : ClockStill (st := bst) AR1 a s) (e : bL.curTime s' = bL.curTime s) :
+    ClockStill (st := bst) AR1 a s' := by
+  obtain ⟨a1, hn⟩ := h
+  exact ⟨a1, by rw [show bL.mem s' (bL.nodeA s' layout.node.CUR_TIME) = bL.mem s (bL.nodeA s layout.node.CUR_TIME) from e]; exact hn⟩
 
 end Fl4ProofsA64.P3
+
