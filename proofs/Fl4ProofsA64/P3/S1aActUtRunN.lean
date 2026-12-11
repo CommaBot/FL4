@@ -159,7 +159,8 @@ theorem utRetype_runN_pp {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot 
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (Re bits : U64 → Nat) (n : U64) (a : WA)
     (ha : Wit2.WClock a (witSAc (WitMsg.retypeN mn mu) wNow mt sl uw).machineState) (number : Std.I64)
     (hn : number = fl4_abi.syscall.SysNBSend ∨ number = fl4_abi.syscall.SysSend ∨ number = fl4_abi.syscall.SysCall) :
-    ∃ (Pp : Set U64) (H' : Heap) (OS1 : Set U64) (q : BS) (aligned nt us win : U64) (g' : S1aG BS) (res : _) (s' : BS) (a' a1 a2 : WA), Pp = PoolSet bst Set.univ (w1S KB IB 1 r wNow mt sl uw) ∧
+    ∃ (Pp : Set U64), Pp = PoolSet bst Set.univ (w1S KB IB 1 r wNow mt sl uw) ∧
+    ∃ (H' : Heap) (OS1 : Set U64) (q : BS) (aligned nt us win : U64) (g' : S1aG BS) (res : _) (s' : BS) (a' a1 a2 : WA),
       nt.val = mn.val ∧ (nt.val = 4 ∨ nt.val = 5 → us.val = mu.val) ∧ (utG r mt sl uw Re bits Pp).H (bwv UTb) = none ∧
       (∃ k, newKind nt.val us.val = some k ∧ g'.H (bwv UTb) = some k) ∧
       g'.H ≠ (utG r mt sl uw Re bits Pp).H ∧

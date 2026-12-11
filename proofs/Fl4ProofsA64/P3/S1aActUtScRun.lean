@@ -45,8 +45,9 @@ theorem utRetype_run_sc_pp (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (Re bits : U64 → Nat) (n : U64) (a : WA)
     (ha : Wit2.WClock a (witSAc (WitMsg.retypeN 5#u64 7#u64) wNow mt sl uw).machineState) (number : Std.I64)
     (hn : number = fl4_abi.syscall.SysNBSend ∨ number = fl4_abi.syscall.SysSend ∨ number = fl4_abi.syscall.SysCall) :
-    ∃ (Pp : Set U64) (H' : Heap) (OS1 : Set U64) (q : BS) (aligned nt us win : U64) (g' : S1aG BS) (res : _) (s' : BS)
-      (a' a1 a2 : WA), Pp = PoolSet bst Set.univ (w1S KB IB 1 r wNow mt sl uw) ∧
+    ∃ (Pp : Set U64), Pp = PoolSet bst Set.univ (w1S KB IB 1 r wNow mt sl uw) ∧
+    ∃ (H' : Heap) (OS1 : Set U64) (q : BS) (aligned nt us win : U64) (g' : S1aG BS) (res : _) (s' : BS)
+      (a' a1 a2 : WA),
       nt.val = 5 ∧ us.val = 7 ∧ aligned = bwv UTb ∧ win.val = 1 ∧
       (utG r mt sl uw Re bits Pp).H (bwv UTb) = none ∧ g'.H (bwv UTb) = some (.sc 7) ∧
       bwv UTb ∈ g'.H.scs ∧ g'.H.scBits (bwv UTb) = 7 ∧
