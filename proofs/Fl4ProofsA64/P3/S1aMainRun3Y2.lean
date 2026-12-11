@@ -1,3 +1,4 @@
+import Fl4ProofsA64.P3.S1aMainNx53
 import Fl4ProofsA64.P3.S1aMainOldY2Run
 import Fl4ProofsA64.P3.S1aMainRun3
 import Fl4ProofsA64.P3.S1aActUtStep3
@@ -82,6 +83,7 @@ theorem ensure_no_children_osKeep {OS : Set U64} {s s' : BS} {u : U64} (k : OSKe
       simp only [nwu, nwn, rpu, rpn]
     rw [hp]
 
+set_option maxHeartbeats 800000 in
 /-- **Main-line step 3 on the boot parameters** (module docstring). -/
 theorem main_run_3_of {Re bits : U64 → Nat} {n : U64} {a : WA} {Pp : Set U64} {H' : Heap} {OS1 : Set U64} {q : BS}
     {aligned nt us win : U64} {g' : S1aG BS} {res : Bool} {s' : BS} {a' a1 a2 : WA} {y2 : BS} {a4 : WA}
@@ -103,7 +105,9 @@ theorem main_run_3_of {Re bits : U64 → Nat} {n : U64} {a : WA} {Pp : Set U64} 
         (utG r mt sl uw Re bits Pp) SU g3 y3 ∧
       S1aExitState bst AR1 g3.H g3.Cs g3.OS g3.Vc g3.Uq g3.Pt g3.Pp g3.Tb g3.Hr g3.Te {bwv KTb} g3.U g3.Lv Re g3.bits (fun _ => 1) n
         (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q g3.Ty y3 ∧
-      MainInv g3.H (mainBootP TT sl) y3 := by
+      MainInv g3.H (mainBootP TT sl) y3 ∧
+      -- the CDT successor of the source slot is the new TCB's cap slot (`step3_nx53`)
+      nxA bst y3 (mainSlot (bwv RRb) 53#u64) = mainSlot (bwv RRb) 1001#u64 := by
   obtain ⟨C, hOld, hk2, hc2, htcbs⟩ := P
   obtain ⟨-, -, -, -, -, hker, hscs, -, hframe, hg, -, -, -, -, -, -, -, -, -, hOS, -, run2, -, X, -⟩ := C
   have old2 := hOld TT
@@ -445,7 +449,11 @@ theorem main_run_3_of {Re bits : U64 → Nat} {n : U64} {a : WA} {Pp : Set U64} 
       change nxA bst (bL.wr (rcPre (usrS4 RT y2 tcbBl tcbRl) RT) (stA RT) sched.TS_RESTART) (tcbSrc (bwv RRb) mainCf) ≠ 0#u64 at h
       rw [hnxx] at h ⊢
       exact hnx h) M3 MS3 ID3 IDS3 KDT3 KCD3
-  exact ⟨g3, y3, a5, q3, H3, a6, a7, post, run3, exit3, inv⟩
+  have nx53 := step3_nx53 E2 R4 (by rw [vRR]; norm_num) Msg Tgt clk hhd hraS hbud KT SC3 Gm rfl rfl dom0 post
+  have eSrc : ∀ cn : U64, tcbSrc cn mainCf = mainSlot cn 53#u64 := fun _ => rfl
+  have eDst : ∀ cn : U64, tcbDst cn mainCf = mainSlot cn 1001#u64 := fun _ => rfl
+  rw [eSrc, eDst] at nx53
+  exact ⟨g3, y3, a5, q3, H3, a6, a7, post, run3, exit3, inv, nx53⟩
 
 end
 

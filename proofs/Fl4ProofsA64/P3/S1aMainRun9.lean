@@ -80,17 +80,15 @@ theorem notPinOld_of {p : MainP} {y : BS} {b : U64}
 /-- **The words entry 9 may write, as numbers** (the root thread's `STATE`, `FAULT_IP`, `DEBUG_PREV`; the idle TCB's; the new thread's window; the node words; root slots `53`, `1001`'s `PREV`, `1002`). -/
 def W9Num (b : U64) : Prop := W3Num TT b ∨ (RRb + 32064 ≤ b.val ∧ b.val < RRb + 32096)
 
-set_option maxHeartbeats 2000000 in
-/-- **Step 9 as a step of the run, from the exit of entry 8** (module docstring). -/
-theorem main_run_9_step {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Heap} {OS1 : Set U64} {q : BS}
-    {aligned nt us win : U64} {g' : S1aG BS} {res : Bool} {s' : BS} {a' a1 a2 : WA} {y2 : BS} {a4 : WA}
-    {g3 : S1aG BS} {y3 : BS} {a5 : WA} {q3 : BS} {H3 : Heap} {a6 a7 : WA} {y4 y5 z y y8 : BS}
-    (P : MainRun8Post r mt sl uw Re bits a Pp H' OS1 q aligned nt us win g' res s' a' a1 a2 y2 a4 g3 y3 a5 q3 H3 a6 a7 y4 y5 z y y8)
-    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
-    (ha : Wit2.WClock a (witSAc (WitMsg.retypeN 5#u64 7#u64) wNow mt sl uw).machineState) :
-    ∃ (g9 : S1aG BS) (y9 : BS) (a9 : WA),
+/-- **The post-condition of `main_run_9`**: `MainRun8Post`, then step 9's run, exit state, step, `syscall` equation, `RunCtx`, `SysPlace`,
+the heap facts for the Endpoint, what step 10 reads, and `ksb`/`cpu` unchanged. The existentials `g9 y9 a9` are outside. -/
+def MainRun9Post (r mt sl : U64) (uw : U64 → U64) (Re bits : U64 → Nat) (a : WA) (Pp : Set U64) (H' : Heap) (OS1 : Set U64)
+    (q : BS) (aligned nt us win : U64) (g' : S1aG BS) (res : Bool) (s' : BS) (a' a1 a2 : WA) (y2 : BS) (a4 : WA)
+    (g3 : S1aG BS) (y3 : BS) (a5 : WA) (q3 : BS) (H3 : Heap) (a6 a7 : WA) (y4 y5 z y y8 : BS)
+    (g9 : S1aG BS) (y9 : BS) (a9 : WA) : Prop :=
+  MainRun8Post r mt sl uw Re bits a Pp H' OS1 q aligned nt us win g' res s' a' a1 a2 y2 a4 g3 y3 a5 q3 H3 a6 a7 y4 y5 z y y8 ∧
       S1aRunG bst AR1 {bwv KTb} Re (fun _ => 1) Wit2.ar1_plat.ipa (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q
-        (utG r mt sl uw Re bits Pp) SU g9 y9 ∧
+        (utG r mt sl uw Re bits Pp) (witSuN 5#u64 7#u64 r wNow mt sl uw) g9 y9 ∧
       S1aExitState bst AR1 g9.H g9.Cs g9.OS g9.Vc g9.Uq g9.Pt g9.Pp g9.Tb g9.Hr g9.Te {bwv KTb} g9.U g9.Lv Re g9.bits (fun _ => 1)
         Wit2.ar1_plat.ipa (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q g9.Ty y9 ∧
       S1aStepG bst AR1 {bwv KTb} Re (fun _ => 1) Wit2.ar1_plat.ipa (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q
@@ -106,7 +104,21 @@ theorem main_run_9_step {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : He
         bL.mem y9 (wa TT F) = bL.mem y8 (wa TT F)) ∧
       capA bst y9 (mainSlot (bwv RRb) 1002#u64) = .Endpoint EP 0#u64 true true true true ∧
       bL.mem y9 (epHeadA EP) = 0#u64 ∧ bL.mem y9 (wa EP layout.ep.TAIL_STATE) = 0#u64 ∧ Aligned EP ∧
-      (∀ b, Aligned b → InObj EP .ep b → OutsideObjs bst g3.H.tcbs g3.Cs y9 b ∧ b ∉ g9.H.omega) := by
+      (∀ b, Aligned b → InObj EP .ep b → OutsideObjs bst g3.H.tcbs g3.Cs y9 b ∧ b ∉ g9.H.omega) ∧
+  bL.ksb y9 = KB ∧ bL.cpu y9 = 0#u64 ∧
+  capA bst y9 (mainSlot (bwv RRb) 1001#u64) = .Thread TT
+
+set_option maxHeartbeats 2000000 in
+/-- **Step 9 as a step of the run, from the exit of entry 8** (module docstring). -/
+theorem main_run_9_step {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Heap} {OS1 : Set U64} {q : BS}
+    {aligned nt us win : U64} {g' : S1aG BS} {res : Bool} {s' : BS} {a' a1 a2 : WA} {y2 : BS} {a4 : WA}
+    {g3 : S1aG BS} {y3 : BS} {a5 : WA} {q3 : BS} {H3 : Heap} {a6 a7 : WA} {y4 y5 z y y8 : BS}
+    (P : MainRun8Post r mt sl uw Re bits a Pp H' OS1 q aligned nt us win g' res s' a' a1 a2 y2 a4 g3 y3 a5 q3 H3 a6 a7 y4 y5 z y y8)
+    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+    (ha : Wit2.WClock a (witSAc (WitMsg.retypeN 5#u64 7#u64) wNow mt sl uw).machineState) :
+    ∃ (g9 : S1aG BS) (y9 : BS) (a9 : WA),
+      MainRun9Post r mt sl uw Re bits a Pp H' OS1 q aligned nt us win g' res s' a' a1 a2 y2 a4 g3 y3 a5 q3 H3 a6 a7 y4 y5 z y y8 g9 y9 a9 := by
+  have P0 := P
   obtain ⟨P7, run8, exit8, R8, -, -, -, hSP, M⟩ := P
   obtain ⟨Pold, S3, -⟩ := P7.1.1.1.1
   have hg : g3 = tcbG g' H3 q3 TT := S3.2.2.2
@@ -451,6 +463,87 @@ theorem main_run_9_step {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : He
         exact node _ (by simp [layout.node.SCHED_ACTION, layout.node.ARMED, layout.node.REPROGRAM, layout.node.IPI_PENDING,
           layout.node.IPI_PENDING_HI]) (by simp [layout.node.SCHED_ACTION, layout.node.ARMED, layout.node.REPROGRAM,
           layout.node.IPI_PENDING, layout.node.IPI_PENDING_HI]) e
+  -- slot `1001`'s two cap words are not written by entry 9 (only its `PREV` is): `Thread TT` survives to `y9`
+  have cap1001 : capA bst y9 (mainSlot (bwv RRb) 1001#u64) = .Thread TT := by
+    have v1001 : (bwv (RRb + 32 * 1001)).val = RRb + 32032 := by rw [bwv_val (by omega)]
+    have vsrc : (tcbSrc (bwv RRb) epCf).val = RRb + 1696 := by rw [esrc, bwv_val (n := RRb + 32 * 53) (by omega)]
+    have vd : (djA (bwv RRb) epCf.d 0).val = RRb + 32064 := by
+      have b1 : (bwv (RRb + 32 * 1002)).val = RRb + 32 * 1002 := bwv_val (by omega)
+      have b2 := congrArg UScalar.val djd
+      omega
+    have vF : (Endp.regA RT layout.reg.FAULT_IP).val = RTb + 528 := by
+      rw [Endp.regA_val hT (i := layout.reg.FAULT_IP) (by simp [layout.reg.FAULT_IP]), show (RT).val = RTb from vRT,
+        show layout.reg.FAULT_IP.val = 34 by simp [layout.reg.FAULT_IP]]
+    have keep1 : ∀ b : U64, Aligned b → (b.val = RRb + 32032 ∨ b.val = RRb + 32040) →
+        bL.mem y9 b = bL.mem y8 b := fun b al hb => by
+      have hF : b ≠ Endp.regA RT layout.reg.FAULT_IP := fun e => by rw [e, vF] at hb; omega
+      have node : ∀ o : U64, o.val < 4288 → (o.val = 16 ∨ o.val = 80 ∨ o.val = 56 ∨ o.val = 120 ∨ o.val = 128 ∨ o.val = 88) →
+          b ≠ bL.nodeAt (rcPre (usrS4 RT y8 epBl epRl) RT) (bL.cpu (rcPre (usrS4 RT y8 epBl epRl) RT)) o := fun o ho hv e => by
+        have v := nodeAt_val R1.placed ho
+        have c0 : bL.cpu (rcPre (usrS4 RT y8 epBl epRl) RT) = 0#u64 := wU.2.1.trans hcx
+        have k0 : bL.ksb (rcPre (usrS4 RT y8 epBl epRl) RT) = KB := wU.1.trans hkx
+        have nb : bL.nodeBase (rcPre (usrS4 RT y8 epBl epRl) RT) 0#u64 = KBn + 223488 := by
+          unfold LawfulStore.nodeBase
+          rw [k0]
+          simp
+        rw [← e, c0, nb] at v
+        omega
+      have uk : ¬ UsrAW epBl epRl RT b := fun hu => by
+        have := ap b hu (bwv (RRb + 32 * 1001)) (mOS 1001 (by norm_num))
+        apply this
+        rw [v1001]; omega
+      refine (wr.2.2 b al ?_).trans ((bL.mem_wr_ne alF al (fun h => hF (UScalar.eq_of_val_eq h).symm)).symm.trans (wU.2.2 b al uk))
+      rintro (e | e | e | e)
+      · exact hF e
+      · rw [e, vStA hT, vRT] at hb; omega
+      · rw [hnxx] at e
+        rcases e with h | h | h | ⟨-, h⟩ | ⟨i, hi, h⟩ | ⟨h, -, -⟩ | h | ⟨u, hu, h⟩
+        · rw [h, vsrc] at hb; omega
+        · rw [h, waL _ _ 8 (by simp) (by rw [vsrc]; norm_num), vsrc] at hb; omega
+        · rw [h, waL _ _ 24 (by simp) (by rw [vsrc]; norm_num), vsrc] at hb; omega
+        · rw [h, waL _ _ 16 (by simp) (by rw [v1001]; norm_num), v1001] at hb; omega
+        · have i0 : i = 0 := by omega
+          subst i0
+          rcases h with h | h | h | h
+          · rw [h, vd] at hb; omega
+          · rw [h, waL _ _ 8 (by simp) (by rw [vd]; norm_num), vd] at hb; omega
+          · rw [h, waL _ _ 16 (by simp) (by rw [vd]; norm_num), vd] at hb; omega
+          · rw [h, waL _ _ 24 (by simp) (by rw [vd]; norm_num), vd] at hb; omega
+        · exact absurd h (by unfold WKA; simp)
+        · refine node layout.node.DEBUG_TCBS (by simp [layout.node.DEBUG_TCBS]) (by simp [layout.node.DEBUG_TCBS]) ?_
+          rw [h]
+          exact (nodeAt_of_ksb (LawfulStore.ksb_wr ..) 0#u64 layout.node.DEBUG_TCBS).trans
+            (congrArg (fun cpu => bL.nodeAt (rcPre (usrS4 RT y8 epBl epRl) RT) cpu layout.node.DEBUG_TCBS) (wU.2.1.trans hcx).symm)
+        · have hu3 := M.tcbs u hu
+          have ua : TcbAddr u := by
+            rcases hu3 with e' | e' | e'
+            · rw [e']; exact ID0.ti
+            · rw [e']; exact hT
+            · rw [e']; exact M.dRsc.tt
+          have vdp : (dpA u).val = u.val + 3584 := by
+            unfold dpA; rw [waV (by have := ua.fits; simp; omega)]; simp
+          rw [h, vdp] at hb
+          rcases hu3 with e' | e' | e'
+          · have : u.val = IBn := by rw [e']; show (bwv (IB : U64).val).val = _; rw [bwv_val (by rw [ibv]; norm_num), ibv]
+            omega
+          · have : u.val = RTb := by rw [e']; exact vRT
+            omega
+          · have : u.val = (TT).val := by rw [e']; rfl
+            omega
+      · unfold SchedResW at e
+        rcases e with e | e | e | e | e <;>
+          exact node _ (by simp [layout.node.SCHED_ACTION, layout.node.ARMED, layout.node.REPROGRAM, layout.node.IPI_PENDING,
+            layout.node.IPI_PENDING_HI]) (by simp [layout.node.SCHED_ACTION, layout.node.ARMED, layout.node.REPROGRAM,
+            layout.node.IPI_PENDING, layout.node.IPI_PENDING_HI]) e
+    have sv : (mainSlot (bwv RRb) 1001#u64).val = RRb + 32032 := by rw [sl_eq 1001#u64 (by simp)]; exact v1001
+    have al0 : Aligned (mainSlot (bwv RRb) 1001#u64) := by unfold Aligned; omega
+    have al8 : Aligned (wa (mainSlot (bwv RRb) 1001#u64) 8#u64) := by
+      unfold Aligned; rw [waL _ _ 8 (by simp) (by rw [sv]; norm_num), sv]
+    have k0 := keep1 _ al0 (Or.inl sv)
+    have k8 := keep1 _ al8 (Or.inr (by rw [waL _ _ 8 (by simp) (by rw [sv]; norm_num), sv]))
+    unfold capA
+    rw [k0, k8]
+    exact M.slNew
   -- `MainOld` at `y9`: `W9Num` words are not pinned and not changing
   have G : W3Geo (mainP8 sl y5) mainCf (rcPre (usrS4 RT y8 epBl epRl) RT) (rcPre (usrS4 RT y8 epBl epRl) RT) :=
     { hk := rfl, hd := rfl, hr := rfl, hcn := rfl, hrsc := rfl, hsc := rfl,
@@ -545,7 +638,7 @@ theorem main_run_9_step {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : He
     rw [sl_eq 1002#u64 (by simp)]
     rw [djd] at capY
     exact capY
-  exact ⟨g9, y9, a9, run9, exit9, step, esys, Rg, pl, hEp, hnone, same, old9, keepW, ttKeep, cap2, ehead, etail, eal, eout⟩
+  exact ⟨g9, y9, a9, P0, run9, exit9, step, esys, Rg, pl, hEp, hnone, same, old9, keepW, ttKeep, cap2, ehead, etail, eal, eout, hksn.trans (wU.1.trans hkx), hcn.trans (wU.2.1.trans hcx), cap1001⟩
 
 end
 
