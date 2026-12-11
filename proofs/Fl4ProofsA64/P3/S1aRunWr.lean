@@ -108,7 +108,7 @@ theorem rc_writeRegsResume {T Cs Ω : Set U64} {H : Heap} {s x : BS} {a : WA} {Q
       bL.mem y (wa t 528#u64) = bL.mem x (wa r 288#u64) ∧ bL.mem y (wa t 512#u64) = bL.mem x (wa r 288#u64) ∧
       bL.mem y (wa t 504#u64) = bL.mem x (wa r 296#u64) ∧
       bL.mem y (bL.nodeAt x (bL.cpu x) layout.node.CONSUMED) = bL.mem x (bL.nodeAt x (bL.cpu x) layout.node.CONSUMED) ∧
-      WritesIn bst x y (WrResW bst x r t) ⦄ := by
+      WritesIn bst x y (WrResW bst x r t) ∧ bL.mem y (faultA t) = 0#u64 ⦄ := by
   have ctxx : RunCtx bst T r rsc cn ib x := hx ▸ ctx.wrFip _
   have hta : TcbAddr r := ctx.taddr
   have htt : TcbAddr t := h.tcbs t ht
@@ -189,7 +189,7 @@ theorem rc_writeRegsResume {T Cs Ω : Set U64} {H : Heap} {s x : BS} {a : WA} {Q
     hflags hbit hcount (Or.inl ctxx.run) ctxx.scw hrsc0 ctxx.inq hractive hrΩ hpr har ctxx.yld ht tne hvcpu hst hinq hsc
     hsc0 hbound hactive hnsp hΩ hready hsuff hdom haff hpt ctxx.act (fun e => ctxx.nidle e.symm) ctxx.tmin ctxx.rhd hdt
     ctxx.repr ctxx.csc hq) ?_
-  rintro ⟨b, y, a'⟩ ⟨eb, cur, act, inv, stt, str, itq, irq, f528, f512, f504, cs, rep, cons, F1, F2, F3, ks, cp, WY⟩
+  rintro ⟨b, y, a'⟩ ⟨eb, cur, act, inv, stt, str, itq, irq, f528, f512, f504, cs, rep, cons, F1, F2, F3, ks, cp, WY, ftY⟩
   have kr : ∀ K : U64, K.val < 4096 → K.val % 8 = 0 →
       (K.val < 504 ∨ K.val = 3456 ∨ K.val = 3464 ∨ K.val = 3472 ∨ K.val = 3512) → bL.mem y (wa r K) = bL.mem x (wa r K) :=
     fun K hK h8 hr => F1 r hrT K hK h8 (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
@@ -259,7 +259,7 @@ theorem rc_writeRegsResume {T Cs Ω : Set U64} {H : Heap} {s x : BS} {a : WA} {Q
     · rw [nodeK layout.node.RELEASE_HEAD (by simp [layout.node.RELEASE_HEAD]) (by simp [layout.node.RELEASE_HEAD])
         (by simp [layout.node.RELEASE_HEAD])]
       exact ctxx.rhd
-  exact ⟨eb, RY, inv, stt, itq, f528, f512, f504, cons, WY⟩
+  exact ⟨eb, RY, inv, stt, itq, f528, f512, f504, cons, WY, ftY⟩
 
 end
 

@@ -79,7 +79,8 @@ theorem main_run_6_of {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Heap
       WritesIn bst y5 z (fun b => UsrAW [] (rl6 main6Ip main6Sp) p.r b ∨
         WrResW bst (rcPre (usrS4 p.r y5 [] (rl6 main6Ip main6Sp)) p.r) p.r p.t b) ∧
       ∃ a' : WA, syscall.syscall bst AR1 (usrS4 p.r y5 [] (rl6 main6Ip main6Sp)) a fl4_abi.syscall.SysSend false = ok (false, z, a') ∧
-      SysPlace bst g3.H g3.Cs g3.H.frame g3.H.replies g3.H.ntfns g3.OS z extra gslot := by
+      SysPlace bst g3.H g3.Cs g3.H.frame g3.H.replies g3.H.ntfns g3.OS z extra gslot ∧
+      bL.mem z (faultA p.t) = 0#u64 := by
   intro p
   have hbud : BudArchOK a y5 (fun mb => mb.val ≤ p.hA.val ∧ mb.val ≤ p.a0.val) := by
     intro a1x _ mb hmb
@@ -93,7 +94,7 @@ theorem main_run_6_of {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Heap
   obtain ⟨hg, hOS, -, hIP, hheap, ht⟩ := step3_usr_facts P S
   have U6 := usr6_of_step3 (sl := sl) (ip := main6Ip) (sp := main6Sp) hg hOS hIP hheap ht exit5 R5
   have U : Usr6 g3 p y5 main6Ip main6Sp := { page := U6.page, os := U6.os }
-  obtain ⟨z, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, w6, a', hs⟩ :=
+  obtain ⟨z, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, w6, ⟨a', hs⟩, ft⟩ :=
     main_step6 p run5 exit5 R5 M6 ⟨Wit2.ar1_plat, rfl⟩ a hclk (Nat.le_refl _) hbud hSP U
   obtain ⟨⟨Ac, Ub, D⟩, -⟩ := exit5
   have kc := usrS4_kc p.r y5 [] (rl6 main6Ip main6Sp)
@@ -103,7 +104,7 @@ theorem main_run_6_of {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Heap
       WrResW bst (rcPre (usrS4 p.r y5 [] (rl6 main6Ip main6Sp)) p.r) p.r p.t b) →
       ∀ z ∈ g3.OS, ¬ (z.val ≤ b.val ∧ b.val < z.val + 32) := fun b hb => hb.elim (U.os b) (hW b)
   have hSP' := sysPlace_noOS hSP w6 hW6
-  exact ⟨z, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, w6, a', hs, hSP'⟩
+  exact ⟨z, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, w6, a', hs, hSP', ft⟩
 
 end
 

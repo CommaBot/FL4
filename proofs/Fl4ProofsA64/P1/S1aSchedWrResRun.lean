@@ -136,7 +136,8 @@ theorem syscall.syscall.writeRegsResume.runF (hA : P0.ArchTotal ar) (s s1 : S) (
       (∀ b ∈ Ω, L.mem s' b = L.mem s1 b) ∧
       (∀ o : U64, o.val < 136 → o.val % 8 = 0 → (o.val ≠ 0 ∧ o.val ≠ 16 ∧ o.val ≠ 120 ∧ o.val ≠ 128) →
         L.mem s' (L.nodeAt s1 (L.cpu s1) o) = L.mem s1 (L.nodeAt s1 (L.cpu s1) o)) ∧
-      L.ksb s' = L.ksb s1 ∧ L.cpu s' = L.cpu s1 ∧ WritesIn st s1 s' (WrResW st s1 r t) ⦄ := by
+      L.ksb s' = L.ksb s1 ∧ L.cpu s' = L.cpu s1 ∧ WritesIn st s1 s' (WrResW st s1 r t) ∧
+      L.mem s' (faultA t) = 0#u64 ⦄ := by
   have hrT : r ∈ T := hcur ▸ h.curT
   have hra := h.tcbs r hrT
   have hta := h.tcbs t ht
@@ -164,7 +165,7 @@ theorem syscall.syscall.writeRegsResume.runF (hA : P0.ArchTotal ar) (s s1 : S) (
     (harg _ rfl _ _ hflags) hbit (harg _ rfl _ _ hcount) hrrun hrsc hrsc0 (by rw [hrinq]; exact r0) hractive hrΩ
     hst hinq hsc hsc0 hbound hactive hnsp hΩ hready hsuff hdom haff hres)
   simp only [WP.uncurry'_pair] at hp
-  obtain ⟨ex, -, h2, cur2, act2, st2, sr2, f528, f512, f504, w2⟩ := hp
+  obtain ⟨ex, -, h2, cur2, act2, st2, sr2, f528, f512, f504, w2, ft2⟩ := hp
   -- `r` returns to `Running`
   generalize e3 : L.wr s2 (stA r) sched.TS_RUNNING = s3
   have w23 : WritesIn st s2 s3 (· = stA r) := by rw [← e3]; exact writesIn_wr asr
@@ -369,8 +370,16 @@ theorem syscall.syscall.writeRegsResume.runF (hA : P0.ArchTotal ar) (s s1 : S) (
   have tr : ∀ K : U64, K.val < 3328 → K.val % 8 = 0 →
       L.mem s4 (core.num.U64.wrapping_add t K) = L.mem s2 (core.num.U64.wrapping_add t K) := fun K hK hK8 =>
     (kf t ht K (by omega) hK8 (by omega) (by omega)).trans (treg K hK hK8)
+  have ft4 : L.mem s4 (faultA t) = 0#u64 := by
+    have af : Aligned (faultA t) := field_aligned hta (K := 3376#u64) (by simp) (by simp)
+    refine (kf t ht 3376#u64 (by simp) (by simp) (by simp) (by simp)).trans
+      ((w23.mem_eq af fun e' => ?_).trans ft2)
+    have ev : (core.num.U64.wrapping_add t 3376#u64).val = (core.num.U64.wrapping_add r 3328#u64).val := by
+      rw [show core.num.U64.wrapping_add t 3376#u64 = faultA t from rfl, ← stA_eq]
+      exact congrArg UScalar.val e'
+    exact tcb_fields_ne hta hra tne (K := 3376#u64) (K' := 3328#u64) (by simp) (by simp) ev
   refine ⟨trivial, cur4, act4, h4q, st4, sr4, it4, ir4, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, w4.1.trans k3,
-    w4.2.1.trans c3, ?_⟩
+    w4.2.1.trans c3, ?_, ft4⟩
   · rw [tr _ (by simp) (by simp)]; exact f528
   · rw [tr _ (by simp) (by simp)]; exact f512
   · rw [tr _ (by simp) (by simp)]; exact f504

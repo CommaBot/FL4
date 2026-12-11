@@ -82,7 +82,8 @@ theorem tcb.decode_write_registers.resumeV2 (s : S) (a : A) (c : tcb.Ctx) {r t s
       L.mem s' (core.num.U64.wrapping_add t 504#u64) = L.mem s (core.num.U64.wrapping_add r 296#u64) ∧
       WritesIn st s s' (fun b => b = stA r ∨ b = core.num.U64.wrapping_add t 528#u64 ∨
         b = core.num.U64.wrapping_add t 504#u64 ∨ b = core.num.U64.wrapping_add t 512#u64 ∨ b = faultA t ∨ b = stA t ∨
-        b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) ⦄ := by
+        b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) ∧
+      L.mem s' (faultA t) = 0#u64 ⦄ := by
   have hrT : r ∈ T := hcur ▸ h.curT
   have hta := h.tcbs t ht
   have hra := h.tcbs r hrT
@@ -196,14 +197,14 @@ theorem tcb.decode_write_registers.resumeV2 (s : S) (a : A) (c : tcb.Ctx) {r t s
     hst hinq hsc hsc0 hbound hactive hnsp hΩ hready hsuff hdom haff hres) fun p hp => ?_
   obtain ⟨x, s', a'⟩ := p
   simp only [WP.uncurry'_pair] at hp ⊢
-  obtain ⟨q1, q2, q3, q4, q5, q6, q7, regs, w⟩ := hp
+  obtain ⟨q1, q2, q3, q4, q5, q6, q7, regs, w, ft⟩ := hp
   have a512 : Aligned (core.num.U64.wrapping_add t 512#u64) := field_aligned hta (by simp) (by simp)
   have off : ∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 512 →
       L.mem (L.wr sb (core.num.U64.wrapping_add t 512#u64) (L.mem sb (core.num.U64.wrapping_add t 528#u64)))
         (core.num.U64.wrapping_add t K) = L.mem sb (core.num.U64.wrapping_add t K) := fun K hK hK8 hne =>
     L.mem_wr_ne a512 (field_aligned hta hK hK8) fun e => by
       rw [field_val hta (by simp), field_val hta hK] at e; simp at e; omega
-  refine ⟨q1, q2, q3, q4, q5, q6, q7, ?_, ?_, ?_, w.mono fun b hb => ?_⟩
+  refine ⟨q1, q2, q3, q4, q5, q6, q7, ?_, ?_, ?_, w.mono fun b hb => ?_, ft⟩
   · rw [regs _ (by simp) (by simp) (by simp), off _ (by simp) (by simp) (by simp), f528]
   · rw [regs _ (by simp) (by simp) (by simp), L.mem_wr_same a512, f528]
   · rw [regs _ (by simp) (by simp) (by simp), off _ (by simp) (by simp) (by simp), f504]
