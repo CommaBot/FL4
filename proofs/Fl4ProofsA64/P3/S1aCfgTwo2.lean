@@ -255,13 +255,19 @@ theorem cfg_two_step (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
         rw [h, stA_eq, tcbWordVal hT _ (by simp)]; simp
       · right; right
         unfold SchedResW at h
-        rcases h with rfl | rfl | rfl | rfl | rfl <;>
-          · have := nv _ (by simp [layout.node.SCHED_ACTION, layout.node.ARMED, layout.node.REPROGRAM, layout.node.IPI_PENDING,
-              layout.node.IPI_PENDING_HI])
-            simp [layout.node.SCHED_ACTION, layout.node.ARMED, layout.node.REPROGRAM, layout.node.IPI_PENDING,
-              layout.node.IPI_PENDING_HI] at this ⊢
-            show KBn + 223488 ≤ (bL.nodeAt _ _ _).val ∧ _
-            omega
+        have nvA : ∀ o : U64, o.val < 4288 → (bL.nodeA (rcPre (cfgS4 20#u64 s') RT) o).val = KBn + 223488 + o.val :=
+          fun o ho => nv o ho
+        have a1 := nvA layout.node.SCHED_ACTION (by simp [layout.node.SCHED_ACTION])
+        have a2 := nvA layout.node.ARMED (by simp [layout.node.ARMED])
+        have a3 := nvA layout.node.REPROGRAM (by simp [layout.node.REPROGRAM])
+        have a4 := nvA layout.node.IPI_PENDING (by simp [layout.node.IPI_PENDING])
+        have a5 := nvA layout.node.IPI_PENDING_HI (by simp [layout.node.IPI_PENDING_HI])
+        have b1 : (layout.node.SCHED_ACTION).val < 4288 := by simp [layout.node.SCHED_ACTION]
+        have b2 : (layout.node.ARMED).val < 4288 := by simp [layout.node.ARMED]
+        have b3 : (layout.node.REPROGRAM).val < 4288 := by simp [layout.node.REPROGRAM]
+        have b4 : (layout.node.IPI_PENDING).val < 4288 := by simp [layout.node.IPI_PENDING]
+        have b5 : (layout.node.IPI_PENDING_HI).val < 4288 := by simp [layout.node.IPI_PENDING_HI]
+        rcases h with rfl | rfl | rfl | rfl | rfl <;> omega
     rcases w1OS_val lay1 hz with ⟨t, c, i, -, hc, et, hi', -, ex⟩ | ⟨i, hi', -, ex⟩ | ⟨i, hi', ex⟩ | ⟨j, hj, -, ex⟩ <;>
       (intro ⟨h1, h2⟩; omega)
   have capOK2 : capA bst y2 (bwv (RRb + 32 * 1000)) = .SchedContext (bwv UTb) 7#u64 :=
