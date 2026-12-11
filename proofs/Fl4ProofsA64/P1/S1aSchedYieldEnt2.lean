@@ -431,6 +431,7 @@ theorem syscall.yield.switchG (hA : P0.ArchTotal ar) (x : S) (a : A) {Q : U64 �
       n1']
     rw [kpN _ (by simp [layout.node.RELEASE_HEAD])]; exact hrh
 
+set_option maxRecDepth 100000 in
 set_option maxHeartbeats 16000000 in
 /-- **A `Yield` of the root thread that switches to another thread** (module docstring). -/
 theorem syscall.yield.switchV (hA : P0.ArchTotal ar) (x : S) (a : A) {Q : U64 → U64 → List U64} {R : U64 → List U64}
