@@ -1,6 +1,8 @@
 import Fl4ProofsA64.P3.S1aMainSeam56
 import Fl4ProofsA64.P3.S1aMainStep6
 import Fl4ProofsA64.P3.S1aMainQ
+import Fl4ProofsA64.P3.S1aMainW6
+import Fl4ProofsA64.P3.S1aMainFrame7
 
 /-!
 P3 (aarch64, W36 slot 2): **step 6 of the main line** (**`main_step6`**): from the exit of step 5 with `Main6`, the user
@@ -84,6 +86,11 @@ theorem main_step6 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
       bL.mem z (stA p.t) = sched.TS_RESTART ∧ bL.mem z (inqA p.t) = sched.Q_QUEUED ∧
       bL.mem z (wa p.t 528#u64) = ip ∧ bL.mem z (wa p.t 512#u64) = ip ∧ bL.mem z (wa p.t 504#u64) = sp ∧
       bL.mem z (bL.nodeAt y (bL.cpu y) layout.node.CONSUMED) = 0#u64 ∧
+      (∀ b ∈ g1.H.omega, bL.mem z b = bL.mem y b) ∧
+      (∀ u, (u = p.r ∨ u = p.t) → ∀ K : U64, K.val % 8 = 0 → K.val < 4096 → ¬ W6Off K.val →
+        bL.mem z (wa u K) = bL.mem y (wa u K)) ∧
+      (∀ o : U64, o.val < 136 → o.val % 8 = 0 → ¬ W6NOff o.val →
+        bL.mem z (bL.nodeAt y (bL.cpu y) o) = bL.mem y (bL.nodeAt y (bL.cpu y) o)) ∧
       WritesIn bst y z (fun b => UsrAW [] (rl6 ip sp) p.r b ∨
         WrResW bst (rcPre (usrS4 p.r y [] (rl6 ip sp)) p.r) p.r p.t b) := by
   have M := m.dRsc
@@ -305,7 +312,10 @@ theorem main_step6 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
   have qw : Q255Words (st := bst) z (bL.cpu y) p.t :=
     ReadyQueues.q255_words (sq'.ready _ sq.cur) (by simp)
   rw [nodeAt_of_ksb hk] at z6
-  refine ⟨z, step.1, step.2, R', qw, z1, z2, z3.trans x4, z4.trans x4, z5.trans x5, ?_, ?_⟩
+  have kw := wr6_keep_words (T := g1.H.tcbs) (y := y) (s := x) (z := z) (rl := rl6 ip sp) R.inT m.tIn hr M.tt M.trne hrl
+    (sqx.nodes _ sqx.cur) wU wz
+  refine ⟨z, step.1, step.2, R', qw, z1, z2, z3.trans x4, z4.trans x4, z5.trans x5, ?_,
+    wr6_keep_omega sqx R.inT m.tIn hrl wU wz, kw.1, kw.2, ?_⟩
   · refine z6.trans ?_
     have h := hcons
     unfold LawfulStore.nodeA at h
