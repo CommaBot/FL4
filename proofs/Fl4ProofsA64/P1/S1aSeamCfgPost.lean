@@ -8,10 +8,8 @@ Named premises: [P] `P0.ArchTotal`, `hPl : ArchPlat ar`. **The arm's per-run con
 CTABLE, VTABLE and IPC-buffer slots hold `Null`, and the buffer-address message word is `0` (`hbuf0`). A `Configure` with a
 non-zero buffer is outside the run relation: there is no lemma for `VcTy` across the frame insert into the buffer slot.
 
-**Copied walk** (approved exception): the part of `cfg_postE` from `unfold tcb.decode_configure` to the caller's restart repeats
-the first half of `tcb.decode_configure.s1aPhiG` (S1aHiDelTcb), because that lemma's `derived` hook drops the `tcb.arg`
-equation, so `hbuf0` cannot reach it. Cleanup: add the equations to its hooks and make this walk an instance, at the next
-rebuild that already recompiles `s1aPhiG`'s dependents.
+The walk is `tcb.decode_configure.s1aPhiG` (S1aHiDelTcb): its `derived` and `buffer` hooks are told that the buffer address is
+message word 2, which `hbuf0` makes `0`.
 
 New file only.
 -/
@@ -40,14 +38,6 @@ local macro "lbl_neP" : tactic => `(tactic| exact lbl_ne_of_val (by
     fl4_abi.label.TCBSetHighVSpace, fl4_abi.label.TCBSetBreakpoint, fl4_abi.label.TCBGetBreakpoint,
     fl4_abi.label.TCBUnsetBreakpoint, fl4_abi.label.TCBConfigureSingleStepping, fl4_abi.label.TCBSetEPTRoot,
     fl4_abi.label.TCBSetFlags, fl4_abi.label.TCBSetTimer, fl4_abi.label.TCBReadFPU, core.num.U64.MAX, U64.rMax]))
-
-set_option hygiene false in
-/-- An error exit before the restart: `?` returns the error from the stalled state. -/
-local macro "cfgErr" h:term : tactic => `(tactic| (
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from,
-    bind_tc_ok]
-  exact (WP.spec_ok _).2 $h))
 
 theorem tcb.derive_with_data.np (s : S) (slot data : U64) (r : core.result.Result capability.Cap error.Exc)
     (h : tcb.derive_with_data st s slot data = ok r) : NPe r := by
@@ -265,58 +255,13 @@ theorem syscall.decode_invocation.cfg_postE (hA : P0.ArchTotal ar) (hPl : ArchPl
   have harg : tcb.arg st s1 { length := len, buf, call, slot, extra } 2#u64 = ok 0#u64 := by
     rw [rd s1 h1.cur, ← hbuf0, rd s rfl]
     exact congrArg ok (h1.fld _ hct 288#u64 (by simp) (by simp))
-  -- the first half of `s1aPhiG` (module docstring)
-  unfold tcb.decode_configure
-  refine WP.spec_bind (spec_np (tcb.extra_with_length.memi _ 0#usize _ (by simp)) (tcb.extra_with_length.np _ _ _))
-    fun r ⟨result, np⟩ => ?_
-  rcases r with cslot | e
-  swap
-  · cfgErr (leaf e (np e rfl))
-  have hcslot : cslot ∈ OS := P.ext cslot (result cslot rfl).1 (result cslot rfl).2
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  refine WP.spec_bind (spec_np (tcb.extra_with_length.memi _ 1#usize _ (by simp)) (tcb.extra_with_length.np _ _ _))
-    fun r ⟨result, np⟩ => ?_
-  rcases r with vslot | e
-  swap
-  · cfgErr (leaf e (np e rfl))
-  have hvslot : vslot ∈ OS := P.ext vslot (result vslot rfl).1 (result vslot rfl).2
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  refine WP.spec_bind (spec_np (tcb.extra_with_length.memi _ 2#usize _ (by simp)) (tcb.extra_with_length.np _ _ _))
-    fun r ⟨_, np⟩ => ?_
-  rcases r with bslot | e
-  swap
-  · cfgErr (leaf e (np e rfl))
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  refine WP.spec_bind (P0.tcb.arg.p0 st s1 _ _ L.total) fun cdata _ => ?_
-  refine WP.spec_bind (P0.tcb.arg.p0 st s1 _ _ L.total) fun vdata _ => ?_
-  have dfb : tcb.derive_for_buffer st s1 0#u64 bslot = ok (.Ok (capA st s1 bslot, 0#u64)) := by
+  have dfb : ∀ bslot : U64, tcb.derive_for_buffer st s1 0#u64 bslot = ok (.Ok (capA st s1 bslot, 0#u64)) := fun _ => by -- audit:sat-ok proved have, not a premise
     unfold tcb.derive_for_buffer
     rw [if_pos rfl, capA_eq, bind_ok]
-  rw [harg, bind_ok, dfb, bind_ok]
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  try simp only [uncurry_apply_pair]
-  refine WP.spec_bind (spec_np (tcb.derive_roots.tk s1 t cdata vdata cslot vslot)
-    (tcb.derive_roots.np s1 t cdata vdata cslot vslot)) fun r ⟨rs, np⟩ => ?_
-  rcases r with ⟨cc, vc⟩ | e
-  swap
-  · cfgErr (leaf e (np e rfl))
-  obtain ⟨cvalid, vvalid⟩ := rs cc vc rfl
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  try simp only [uncurry_apply_pair]
+  have zero : ∀ b : U64, tcb.arg st s1 { length := len, buf, call, slot, extra } 2#u64 = ok b → b = 0#u64 :=
+    fun _ h => okinj (h.symm.trans harg)
   have q1 := h1.bxi.1.choose_spec.choose_spec
   have hct1 : L.curW s1 ∈ H.tcbs := q1.curT
-  refine WP.spec_bind (spec_eqv (WP.spec_and (WP.spec_and (tcb.restart_caller.delRP J Dp P D.ch.sys D.ch.sym h1 d1 ds1 vk1)
-    (tcb.restart_caller.armVsK J Dp P D.ch.sys h1 d1 ds1))
-    (tcb.restart_caller.sts (q1.nodes _ q1.cur) (q1.tcbs _ hct1)))) fun s2 ⟨rrun, ⟨init, keep, os⟩, w2⟩ => ?_
-  -- the two installs and the buffer
-  have R2 := init.1.2
-  have f2 : ∀ z ∈ H.tcbs, L.mem s2 (runVcpuA z) = L.mem s1 (runVcpuA z) := fun z hz =>
-    w2.mem_eq (field_aligned (q1.tcbs z hz) (by simp) (by simp)) fun h => h.elim
-      (fun e => field_ne (K1 := 3672#u64) (K2 := 3328#u64) (q1.tcbs z hz) (q1.tcbs _ hct1) (by simp) (by simp)
-        (fun _ => by simp) (e.trans (stA_eq _)))
-      (fun e => node_ne_field (K := 3672#u64) (q1.nodes _ q1.cur) (by rw [act_val]; omega) hz (q1.tcbs z hz) (by simp)
-        e.symm)
-  have p2 : E s2 := erestart Ty' s1 s2 rrun h1 (keep.2 Uq Pt J.del.vr J.fu) os R2 f2 e1
   have ic : layout.tcb.SLOT_CTABLE.val < 7 := by simp [layout.tcb.SLOT_CTABLE]
   have iv : layout.tcb.SLOT_VTABLE.val < 7 := by simp [layout.tcb.SLOT_VTABLE]
   have ib : layout.tcb.SLOT_BUFFER.val < 7 := by simp [layout.tcb.SLOT_BUFFER]
@@ -325,9 +270,13 @@ theorem syscall.decode_invocation.cfg_postE (hA : P0.ArchTotal ar) (hPl : ArchPl
     have := congrArg (·.val) e
     simp only [slotIdx_val (t := t) (by omega) hi, slotIdx_val (t := t) (by omega) hj] at this
     omega
-  have oc := (R2.slot J ht ic).1
-  have ov := (R2.slot J ht iv).1
-  have ob := (R2.slot J ht ib).1
+  have slotOS : ∀ index : U64, index.val < 7 → slotIdx t index ∈ OS := fun index hi => by
+    have R0 := tcb.restart_caller.delRP J Dp P D.ch.sys D.ch.sym h1 d1 ds1 vk1
+    obtain ⟨_, -, h⟩ := specEx R0
+    exact (h.1.2.slot J ht hi).1
+  have oc := slotOS _ ic
+  have ov := slotOS _ iv
+  have ob := slotOS _ ib
   have step : ∀ index : U64, index = layout.tcb.SLOT_CTABLE ∨ index = layout.tcb.SLOT_VTABLE →
       ∀ (q : S) (a : A) (nc : capability.Cap) (src : U64), DelR st H Cs OS Vc Uq Ac Ty' ia ie s q → PoolR st OS s q →
       (ArmVsZ st H OS Vc s q ∧ FrC st OS s q) → (BK q) → (SP q) → E q → capA st q (slotIdx t index) = .Null →
@@ -350,50 +299,76 @@ theorem syscall.decode_invocation.cfg_postE (hA : P0.ArchTotal ar) (hPl : ArchPl
     have okr := tcb.install_tcb_cap.okNullOrEp hA q a t slot index nc src H (Or.inl null) _ run
     exact ⟨okr, d.1, d.2.1, sp3,
       einstall index Ty' q s3 a a3 nc src r which eq Rq bk null hsrc valid run d.1.1 d.2.1 d.2.2.1 d.2.2.2.1 stays rv, stays⟩
-  simp only [lift, bind_ok]
-  unfold tcb.thread_control_caps
-  simp only [lift, bind_ok, tcb.UPDATE_FAULT, tcb.UPDATE_TIMEOUT, tcb.UPDATE_SPACE, tcb.UPDATE_IPC_BUFFER]
-  simp
-  have sp2 : SP s2 := P.ofKeep R2.jv.ksb os
-  have c2 : capA st s2 (slotIdx t layout.tcb.SLOT_CTABLE) = .Null := (os.capA oc).trans hc
-  have v2 : capA st s2 (slotIdx t layout.tcb.SLOT_VTABLE) = .Null := (os.capA ov).trans hv
-  have b2 : capA st s2 (slotIdx t layout.tcb.SLOT_BUFFER) = .Null := (os.capA ob).trans hb
   have still : ∀ (q r : S) (y : U64), S1aStays st q r y → capA st q y = .Null → capA st r y = .Null :=
     fun q r y h n => h.elim (fun e => e.trans n) (fun h => absurd n h.2)
-  refine rq_bind (Ψ := fun r q => NPe r ∧ (SP q) ∧ RunVcpuInv st H.tcbs q ∧ (BK q) ∧ E q) (Q1 := fun q => (DelR st H Cs OS Vc Uq Ac Ty' ia ie s q ∧ PoolR st OS s q ∧ ArmVsZ st H OS Vc s q ∧
+  refine tcb.decode_configure.s1aPhiG J z hPI Dp P D.ch.sys D.ch.sym h1 d1 ds1 vk1 (G := fun _ _ => True)
+    (Gb := fun bf => bf.2 = 0#u64) (Ψ := fun r q => NPe r ∧ (SP q) ∧ RunVcpuInv st H.tcbs q ∧ (BK q) ∧ E q)
+    (P0' := fun q => (DelR st H Cs OS Vc Uq Ac Ty' ia ie s q ∧ PoolR st OS s q ∧ ArmVsZ st H OS Vc s q ∧
+      FrC st OS s q) ∧ (BK q) ∧ (SP q) ∧ E q ∧ capA st q (slotIdx t layout.tcb.SLOT_CTABLE) = .Null ∧
+      capA st q (slotIdx t layout.tcb.SLOT_VTABLE) = .Null ∧ capA st q (slotIdx t layout.tcb.SLOT_BUFFER) = .Null)
+    (P1 := fun q => (DelR st H Cs OS Vc Uq Ac Ty' ia ie s q ∧ PoolR st OS s q ∧ ArmVsZ st H OS Vc s q ∧
       FrC st OS s q) ∧ (BK q) ∧ (SP q) ∧ E q ∧ capA st q (slotIdx t layout.tcb.SLOT_VTABLE) = .Null ∧
       capA st q (slotIdx t layout.tcb.SLOT_BUFFER) = .Null)
-    (WP.spec_mono (step _ (Or.inl rfl) s2 a1 _ _ R2 init.2.1 init.2.2 init.1.1.blk sp2 p2 c2 hcslot cvalid)
-      fun r h => ⟨fun _ => ⟨h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1,
-        still _ _ _ (h.2.2.2.2.2 _ ov (sne _ _ iv ic (by simp [layout.tcb.SLOT_CTABLE, layout.tcb.SLOT_VTABLE]))) v2,
-        still _ _ _ (h.2.2.2.2.2 _ ob (sne _ _ ib ic (by simp [layout.tcb.SLOT_CTABLE, layout.tcb.SLOT_BUFFER]))) b2⟩,
-        fun e he => by rw [h.1] at he; cases he⟩) fun s3 a3 p3 => ?_
-  obtain ⟨d3, bk3, sp3, e3, v3, b3⟩ := p3
-  refine rq_bind (Ψ := fun r q => NPe r ∧ (SP q) ∧ RunVcpuInv st H.tcbs q ∧ (BK q) ∧ E q) (Q1 := fun q => DelR st H Cs OS Vc Uq Ac Ty' ia ie s q ∧ (BK q) ∧ (SP q) ∧ E q ∧
+    (P2 := fun q => DelR st H Cs OS Vc Uq Ac Ty' ia ie s q ∧ (BK q) ∧ (SP q) ∧ E q ∧
       capA st q (slotIdx t layout.tcb.SLOT_BUFFER) = .Null)
-    (WP.spec_mono (step _ (Or.inr rfl) s3 a3 _ _ d3.1 d3.2.1 d3.2.2 bk3 sp3 e3 v3 hvslot vvalid)
+    leaf ?roots ?derived ?start ?ctable ?vtable ?buffer
+  case roots =>
+    intro cd vd cs vs _ _ _ _ _ _
+    exact WP.spec_mono (spec_np (tcb.derive_roots.tk s1 t cd vd cs vs) (tcb.derive_roots.np s1 t cd vd cs vs))
+      fun _ h => ⟨fun _ _ _ => ⟨True.intro, True.intro⟩, fun e he => leaf e (h.2 e he)⟩
+  case derived =>
+    intro baddr bslot _ _ eb
+    rw [zero _ eb, dfb]
+    exact (WP.spec_ok _).2 ⟨fun _ _ h => by cases h; rfl, fun _ h => by cases h⟩
+  case start =>
+    intro s2 R2 Q2 Z2 vk os bk rrun
+    have w2 := tcb.restart_caller.sts (st := st) (q1.nodes _ q1.cur) (q1.tcbs _ hct1)
+    rw [rrun, WP.spec_ok] at w2
+    have f2 : ∀ z ∈ H.tcbs, L.mem s2 (runVcpuA z) = L.mem s1 (runVcpuA z) := fun z hz =>
+      w2.mem_eq (field_aligned (q1.tcbs z hz) (by simp) (by simp)) fun h => h.elim
+        (fun e => field_ne (K1 := 3672#u64) (K2 := 3328#u64) (q1.tcbs z hz) (q1.tcbs _ hct1) (by simp) (by simp)
+          (fun _ => by simp) (e.trans (stA_eq _)))
+        (fun e => node_ne_field (K := 3672#u64) (q1.nodes _ q1.cur) (by rw [act_val]; omega) hz (q1.tcbs z hz) (by simp)
+          e.symm)
+    exact ⟨⟨R2, Q2, Z2⟩, bk, P.ofKeep R2.jv.ksb os, erestart Ty' s1 s2 rrun h1 vk os R2 f2 e1,
+      (os.capA oc).trans hc, (os.capA ov).trans hv, (os.capA ob).trans hb⟩
+  case ctable =>
+    intro q a nc src p hsrc valid _
+    obtain ⟨d, bk, sp, eq, c0, v0, b0⟩ := p
+    exact WP.spec_mono (step _ (Or.inl rfl) q a nc src d.1 d.2.1 d.2.2 bk sp eq c0 hsrc valid)
+      fun r h => ⟨fun _ => ⟨h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1,
+        still _ _ _ (h.2.2.2.2.2 _ ov (sne _ _ iv ic (by simp [layout.tcb.SLOT_CTABLE, layout.tcb.SLOT_VTABLE]))) v0,
+        still _ _ _ (h.2.2.2.2.2 _ ob (sne _ _ ib ic (by simp [layout.tcb.SLOT_CTABLE, layout.tcb.SLOT_BUFFER]))) b0⟩,
+        fun e he => by rw [h.1] at he; cases he⟩
+  case vtable =>
+    intro q a nc src p hsrc valid _
+    obtain ⟨d, bk, sp, eq, v0, b0⟩ := p
+    exact WP.spec_mono (step _ (Or.inr rfl) q a nc src d.1 d.2.1 d.2.2 bk sp eq v0 hsrc valid)
       fun r h => ⟨fun _ => ⟨h.2.1.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1,
-        still _ _ _ (h.2.2.2.2.2 _ ob (sne _ _ ib iv (by simp [layout.tcb.SLOT_VTABLE, layout.tcb.SLOT_BUFFER]))) b3⟩,
-        fun e he => by rw [h.1] at he; cases he⟩) fun s4 a4 p4 => ?_
-  obtain ⟨R4, bk4, sp4, e4, b4⟩ := p4
-  have hx := R4.slot J ht ib
-  refine rq_bind (Ψ := fun r q => NPe r ∧ (SP q) ∧ RunVcpuInv st H.tcbs q ∧ (BK q) ∧ E q) (Q1 := fun q => NPe (.Ok () : core.result.Result Unit error.Exc) ∧ (SP q) ∧ RunVcpuInv st H.tcbs q ∧
-      (BK q) ∧ E q) ?_ fun _ _ h => (WP.spec_ok _).2 h
-  refine WP.spec_mono (spec_eqv (tcb.install_buffer.phiG (s0 := s) J P.core0 R4 (a := a4) (slot := slot)
-    (baddr := 0#u64) (buffer := (capA st s1 bslot, 0#u64)) ht P.src (by simp) (fun h => absurd rfl h)
-    (Φ := fun x => (BK x) ∧ (SP x) ∧ RunVcpuInv st H.tcbs x ∧ E x) ?_ ?_ (fun _ _ _ h => absurd rfl h))) ?_
-  · refine WP.spec_mono (spec_eqv (WP.spec_and (cdt.delete.delR J R4 hx)
-      (cdt.delete.ep8G J.del.os J.del.sca s4 a4 hx.1 bk4 R4.jv.1.2 R4.sys.sys.stz.1.1.mdbS (Or.inl b4)))) ?_
-    rintro ⟨r, y, a5⟩ ⟨run, R5, bk5, -, -, c5, -⟩
-    exact ⟨bk5, SysPlace.ofDelR sp4 R5 R4.jv.ksb, R5.jv.1.1.2, ebufdel Ty' s4 y a4 a5 r e4 R4 bk4 b4 run R5 bk5 c5⟩
-  · intro q r h hq hr mem k rvk bkk which
-    refine ⟨bkk h.1, h.2.1.ofKeep (hr.trans hq.symm) k, rvk h.2.2.1, ?_⟩
-    rcases which with w | w
-    · exact eset q r h.2.2.2 h.1 hq hr mem k w (bkk h.1)
-    · exact eresched q r h.2.2.2 h.1 hq hr mem k w (bkk h.1)
-  · intro r ⟨run, h⟩
-    have okr := tcb.install_buffer.okNull hA s4 a4 t slot 0#u64 _ H b4 _ run
-    exact ⟨fun _ => ⟨NPe.ok _, h.2.1, h.2.2.1, h.1, h.2.2.2⟩, fun e he => by rw [okr] at he; cases he⟩
+        still _ _ _ (h.2.2.2.2.2 _ ob (sne _ _ ib iv (by simp [layout.tcb.SLOT_VTABLE, layout.tcb.SLOT_BUFFER]))) b0⟩,
+        fun e he => by rw [h.1] at he; cases he⟩
+  case buffer =>
+    intro s4 a4 baddr bf p _ _ (bf0 : bf.2 = 0#u64) eb
+    obtain ⟨R4, bk4, sp4, e4, b4⟩ := p
+    obtain ⟨c, src⟩ := bf
+    obtain rfl : src = 0#u64 := bf0
+    obtain rfl := zero _ eb
+    have hx := R4.slot J ht ib
+    refine WP.spec_mono (spec_eqv (tcb.install_buffer.phiG (s0 := s) J P.core0 R4 (a := a4) (slot := slot)
+      (baddr := 0#u64) (buffer := (c, 0#u64)) ht P.src (by simp) (fun h => absurd rfl h)
+      (Φ := fun x => (BK x) ∧ (SP x) ∧ RunVcpuInv st H.tcbs x ∧ E x) ?_ ?_ (fun _ _ _ h => absurd rfl h))) ?_
+    · refine WP.spec_mono (spec_eqv (WP.spec_and (cdt.delete.delR J R4 hx)
+        (cdt.delete.ep8G J.del.os J.del.sca s4 a4 hx.1 bk4 R4.jv.1.2 R4.sys.sys.stz.1.1.mdbS (Or.inl b4)))) ?_
+      rintro ⟨r, y, a5⟩ ⟨run, R5, bk5, -, -, c5, -⟩
+      exact ⟨bk5, SysPlace.ofDelR sp4 R5 R4.jv.ksb, R5.jv.1.1.2, ebufdel Ty' s4 y a4 a5 r e4 R4 bk4 b4 run R5 bk5 c5⟩
+    · intro q r h hq hr mem k rvk bkk which
+      refine ⟨bkk h.1, h.2.1.ofKeep (hr.trans hq.symm) k, rvk h.2.2.1, ?_⟩
+      rcases which with w | w
+      · exact eset q r h.2.2.2 h.1 hq hr mem k w (bkk h.1)
+      · exact eresched q r h.2.2.2 h.1 hq hr mem k w (bkk h.1)
+    · intro r ⟨run, h⟩
+      have okr := tcb.install_buffer.okNull hA s4 a4 t slot 0#u64 _ H b4 _ run
+      exact ⟨by rw [okr]; exact NPe.ok _, h.2.1, h.2.2.1, h.1, h.2.2.2⟩
 
 /-- **`Configure`'s decode, every return path** (module docstring). -/
 theorem syscall.decode_invocation.cfg_post (hA : P0.ArchTotal ar) (hPl : ArchPlat ar) {s : S} {t : U64}

@@ -350,7 +350,7 @@ theorem syscall.syscall.writeRegsResume.runF (hA : P0.ArchTotal ar) (s s1 : S) (
   have fip : layout.reg.FAULT_IP.val = 34 := by simp [layout.reg.FAULT_IP]
   have enext : obj.Tcb.reg st r s layout.reg.NEXT_IP = ok (L.mem s (core.num.U64.wrapping_add r 512#u64)) :=
     obj.Tcb.reg.val s hra (by rw [nip]; omega) (by rw [nip]; rfl)
-  have ewr : ∀ v, obj.Tcb.set_reg st r s layout.reg.FAULT_IP v = ok (L.wr s (core.num.U64.wrapping_add r 528#u64) v) :=
+  have ewr : ∀ v, obj.Tcb.set_reg st r s layout.reg.FAULT_IP v = ok (L.wr s (core.num.U64.wrapping_add r 528#u64) v) := -- audit:sat-ok proved have, not a premise
     fun v => obj.Tcb.set_reg.val s hra (by rw [fip]; omega) (by rw [fip]; rfl)
   obtain ⟨f, ef, -⟩ := W7.R.ST.specEx (P0.obj.Tcb.flags.p0 st r s1 L.total)
   have trap : (f &&& fl4_abi.consts.tcb_flag.TRAP_SYSCALLS != 0#u64) = false := by rw [htrap f ef]; simp

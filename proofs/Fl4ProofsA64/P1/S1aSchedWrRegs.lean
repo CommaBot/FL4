@@ -299,14 +299,14 @@ theorem tcb.decode_write_registers.resumeV (s : S) (a : A) (c : tcb.Ctx) {r t sc
       L.mem s' (stA t) = sched.TS_RESTART ∧ L.mem s' (stA r) = sched.TS_RESTART ∧
       WritesIn st s s' (fun b => b = stA r ∨ b = core.num.U64.wrapping_add t 512#u64 ∨ b = faultA t ∨ b = stA t ∨
         b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) ⦄ := by
-  have l0 : ∀ x : S, tcb.write_registers_loop0 st x t c.buf r 0#u64 0#u64 = ok x := by
+  have l0 : ∀ x : S, tcb.write_registers_loop0 st x t c.buf r 0#u64 0#u64 = ok x := by -- audit:sat-ok proved have, not a premise
     intro x
     unfold tcb.write_registers_loop0
     rw [loop]
     have c1 : (0#u64 : U64) < 17#u64 := by decide
     have c0 : ¬ ((0#u64 : U64) < 0#u64) := by decide
     simp [tcb.write_registers_loop0.body, tcb.N_FRAME, c1, c0]
-  have l1 : ∀ x : S, tcb.write_registers_loop1 st x t c.buf r 0#u64 0#u64 = ok x := by
+  have l1 : ∀ x : S, tcb.write_registers_loop1 st x t c.buf r 0#u64 0#u64 = ok x := by -- audit:sat-ok proved have, not a premise
     intro x
     unfold tcb.write_registers_loop1
     rw [loop]

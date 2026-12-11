@@ -60,7 +60,7 @@ theorem msg.syscall_arg.two (s : S) (t buf : U64) :
   unfold obj.Tcb.reg Fl4ProofsA64.P3.regWA
   simp only [lift, bind_ok, L.read_eq]
 
-/-- **The buffer-address word is `0` as `tcb.arg`** (the arm's `R9` word fact: `msg.syscall_arg … 2` is that word for every buffer). -/
+/-- **The buffer-address word is `0` as `tcb.arg`** (the arm's `X4` word fact: `msg.syscall_arg … 2` is that word for every buffer). -/
 theorem tcb.arg.zero_of {s : S} (hbf : L.mem s (Fl4ProofsA64.P3.regWA (L.curW s) layout.reg.X4) = 0#u64)
     (len buf : U64) (call : Bool) (slot' : obj.Slot) (extra' : Aeneas.Std.Array obj.Slot 3#usize) :
     tcb.arg st s { length := len, buf, call, slot := slot', extra := extra' } 2#u64 = ok 0#u64 := by

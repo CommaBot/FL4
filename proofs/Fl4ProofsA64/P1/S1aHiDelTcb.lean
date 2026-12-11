@@ -463,7 +463,9 @@ local macro "cfgErr" h:term : tactic => `(tactic| (
 set_option maxHeartbeats 4000000 in
 /-- **`Configure` after the stall for any result-and-state post `Ψ`**, with its three installs as separate steps (so that each
 can use what the earlier ones kept): `P0` after the restart (`start`), `P1` after the CSpace root (`ctable`), `P2` after the
-VSpace root (`vtable`), then the buffer (`buffer`). `leaf`, `derived`, `roots`: `Ψ` at the error exits before the restart. -/
+VSpace root (`vtable`), then the buffer (`buffer`). `leaf`, `derived`, `roots`: `Ψ` at the error exits before the restart.
+`roots` is told that its two data words are message words 0 and 1 and its two slots extra caps 0 and 1, `derived` that its
+slot is extra cap 2, `derived` and `buffer` that the buffer address is word 2. -/
 theorem tcb.decode_configure.s1aPhiG {s s1 : S} {a1 : A} {t len buf : U64} {call : Bool} {slot : U64}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} (I : DelIn st ar H Cs OS Vc Ub Pt K Ty s)
     (hKZ : FinKZ st ar (L.ksb s) Pt Ty K) (hPI : PoolIdx st OS s)
@@ -474,9 +476,15 @@ theorem tcb.decode_configure.s1aPhiG {s s1 : S} {a1 : A} {t len buf : U64} {call
     {G : capability.Cap → U64 → Prop} {Gb : capability.Cap × obj.Slot → Prop}
     {Ψ : core.result.Result Unit error.Exc → S → Prop} {P0' P1 P2 : S → Prop}
     (leaf : ∀ e : error.Exc, e ≠ .Preempted → Ψ (.Err e) s1)
-    (roots : ∀ cd vd cs vs : U64, cs ∈ OS → vs ∈ OS → tcb.derive_roots st s1 t cd vd cs vs ⦃ r =>
+    (roots : ∀ cd vd cs vs : U64, cs ∈ OS → vs ∈ OS →
+      tcb.extra_with_length { length := len, buf, call, slot, extra } 0#usize 3#u64 = ok (.Ok cs) →
+      tcb.extra_with_length { length := len, buf, call, slot, extra } 1#usize 3#u64 = ok (.Ok vs) →
+      tcb.arg st s1 { length := len, buf, call, slot, extra } 0#u64 = ok cd →
+      tcb.arg st s1 { length := len, buf, call, slot, extra } 1#u64 = ok vd → tcb.derive_roots st s1 t cd vd cs vs ⦃ r =>
       (∀ cc vc, r = .Ok (cc, vc) → G cc cs ∧ G vc vs) ∧ (∀ e, r = .Err e → Ψ (.Err e) s1) ⦄)
-    (derived : ∀ baddr bslot : U64, bslot ∈ OS → tcb.derive_for_buffer st s1 baddr bslot ⦃ r =>
+    (derived : ∀ baddr bslot : U64, bslot ∈ OS →
+      tcb.extra_with_length { length := len, buf, call, slot, extra } 2#usize 3#u64 = ok (.Ok bslot) →
+      tcb.arg st s1 { length := len, buf, call, slot, extra } 2#u64 = ok baddr → tcb.derive_for_buffer st s1 baddr bslot ⦃ r =>
       (∀ c src, r = .Ok (c, src) → Gb (c, src)) ∧ (∀ e, r = .Err e → Ψ (.Err e) s1) ⦄)
     (start : ∀ s2 : S, DelR st H Cs OS Vc Ub Ac Ty ia ie s s2 → PoolR st OS s s2 →
       (ArmVsZ st H OS Vc s s2 ∧ FrC st OS s s2) → VsKeep st (L.ksb s) Pt s s2 → OSKeep st OS s s2 →
@@ -492,35 +500,36 @@ theorem tcb.decode_configure.s1aPhiG {s s1 : S} {a1 : A} {t len buf : U64} {call
         (r.1 = .Ok () → P2 r.2.1) ∧ (∀ e, r.1 = .Err e → Ψ r.1 r.2.1) ⦄)
     (buffer : ∀ (q : S) (a : A) (baddr : U64) (bf : capability.Cap × obj.Slot), P2 q → baddr.val % 1024 = 0 →
       (bf.2 ≠ 0#u64 → bf.2 ∈ OS ∧ (∃ p sz rights m e aid va, bf.1 = .Frame p sz rights false m e aid va) ∧
-        CapRt.EncWf bf.1) → Gb bf → tcb.install_buffer st ar q a t slot baddr bf ⦃ r => Ψ r.1 r.2.1 ⦄) :
+        CapRt.EncWf bf.1) → Gb bf → tcb.arg st s1 { length := len, buf, call, slot, extra } 2#u64 = ok baddr →
+      tcb.install_buffer st ar q a t slot baddr bf ⦃ r => Ψ r.1 r.2.1 ⦄) :
     tcb.decode_configure st ar s1 a1 t { length := len, buf, call, slot, extra } ⦃ r => Ψ r.1 r.2.1 ⦄ := by
   unfold tcb.decode_configure
-  refine WP.spec_bind (spec_np (tcb.extra_with_length.memi _ 0#usize _ (by simp)) (tcb.extra_with_length.np _ _ _))
-    fun r ⟨result, np⟩ => ?_
+  refine WP.spec_bind (spec_eqv (spec_np (tcb.extra_with_length.memi _ 0#usize _ (by simp))
+    (tcb.extra_with_length.np _ _ _))) fun r ⟨ex0, result, np⟩ => ?_
   rcases r with cslot | e
   swap
   · cfgErr (leaf e (np e rfl))
   have hcslot : cslot ∈ OS := P.ext cslot (result cslot rfl).1 (result cslot rfl).2
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  refine WP.spec_bind (spec_np (tcb.extra_with_length.memi _ 1#usize _ (by simp)) (tcb.extra_with_length.np _ _ _))
-    fun r ⟨result, np⟩ => ?_
+  refine WP.spec_bind (spec_eqv (spec_np (tcb.extra_with_length.memi _ 1#usize _ (by simp))
+    (tcb.extra_with_length.np _ _ _))) fun r ⟨ex1, result, np⟩ => ?_
   rcases r with vslot | e
   swap
   · cfgErr (leaf e (np e rfl))
   have hvslot : vslot ∈ OS := P.ext vslot (result vslot rfl).1 (result vslot rfl).2
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  refine WP.spec_bind (spec_np (tcb.extra_with_length.memi _ 2#usize _ (by simp)) (tcb.extra_with_length.np _ _ _))
-    fun r ⟨result, np⟩ => ?_
+  refine WP.spec_bind (spec_eqv (spec_np (tcb.extra_with_length.memi _ 2#usize _ (by simp))
+    (tcb.extra_with_length.np _ _ _))) fun r ⟨ex2, result, np⟩ => ?_
   rcases r with bslot | e
   swap
   · cfgErr (leaf e (np e rfl))
   have hbslot : bslot ∈ OS := P.ext bslot (result bslot rfl).1 (result bslot rfl).2
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   have ht := D.cap.2.1 t rfl
-  refine WP.spec_bind (P0.tcb.arg.p0 st s1 _ _ L.total) fun cdata _ => ?_
-  refine WP.spec_bind (P0.tcb.arg.p0 st s1 _ _ L.total) fun vdata _ => ?_
-  refine WP.spec_bind (P0.tcb.arg.p0 st s1 _ _ L.total) fun addr _ => ?_
-  refine WP.spec_bind (WP.spec_and (tcb.derive_for_buffer.buf s1 addr bslot) (derived addr bslot hbslot))
+  refine WP.spec_bind (spec_eqv (P0.tcb.arg.p0 st s1 _ _ L.total)) fun cdata ⟨ecd, _⟩ => ?_
+  refine WP.spec_bind (spec_eqv (P0.tcb.arg.p0 st s1 _ _ L.total)) fun vdata ⟨evd, _⟩ => ?_
+  refine WP.spec_bind (spec_eqv (P0.tcb.arg.p0 st s1 _ _ L.total)) fun addr ⟨eaddr, _⟩ => ?_
+  refine WP.spec_bind (WP.spec_and (tcb.derive_for_buffer.buf s1 addr bslot) (derived addr bslot hbslot ex2 eaddr))
     fun r ⟨result, facts, dErr⟩ => ?_
   rcases r with ⟨bc, bs⟩ | e
   swap
@@ -529,7 +538,7 @@ theorem tcb.decode_configure.s1aPhiG {s s1 : S} {a1 : A} {t len buf : U64} {call
   try simp only [uncurry_apply_pair]
   obtain ⟨hba, hbs⟩ := result bc bs rfl
   refine WP.spec_bind (WP.spec_and (tcb.derive_roots.tk s1 t cdata vdata cslot vslot)
-    (roots cdata vdata cslot vslot hcslot hvslot)) fun r ⟨rs, gs, rErr⟩ => ?_
+    (roots cdata vdata cslot vslot hcslot hvslot ex0 ex1 ecd evd)) fun r ⟨rs, gs, rErr⟩ => ?_
   rcases r with ⟨cc, vc⟩ | e
   swap
   · cfgErr (rErr e rfl)
@@ -551,7 +560,7 @@ theorem tcb.decode_configure.s1aPhiG {s s1 : S} {a1 : A} {t len buf : U64} {call
   refine rq_bind (Q1 := P1) (ctable s2 _ _ _ p2 hcslot cvalid gc) fun s3 a3 p3 => ?_
   refine rq_bind (Q1 := P2) (vtable s3 a3 _ _ p3 hvslot vvalid gv) fun s4 a4 p4 => ?_
   exact rq_bind (Q1 := fun q => Ψ (.Ok ()) q)
-    (WP.spec_mono (buffer s4 a4 _ (bc, bs) p4 hba facts' (facts bc bs rfl)) fun _ h => ⟨fun e => e ▸ h, fun _ _ => h⟩)
+    (WP.spec_mono (buffer s4 a4 _ (bc, bs) p4 hba facts' (facts bc bs rfl) eaddr) fun _ h => ⟨fun e => e ▸ h, fun _ _ => h⟩)
     fun _ _ h => (WP.spec_ok _).2 h
 
 set_option maxHeartbeats 4000000 in
@@ -581,12 +590,12 @@ theorem tcb.decode_configure.s1aPhi {s s1 : S} {a1 : A} {t len buf : U64} {call 
   exact tcb.decode_configure.s1aPhiG I hKZ hPI D P B Y h1 d1 ds1 vk1 (G := fun c _ => G c) (Gb := Gb)
     (Ψ := fun _ q => Ty q ∧ Φ q) (P0' := afterInstall) (P1 := afterInstall) (P2 := afterInstall)
     (fun _ _ => ty1)
-    (fun cd vd cs vs hc hv => WP.spec_mono (W.roots cd vd cs vs hc hv) fun _ h => ⟨h, fun _ _ => ty1⟩)
-    (fun baddr bslot hb => WP.spec_mono (W.derived baddr bslot hb) fun _ h => ⟨h, fun _ _ => ty1⟩)
+    (fun cd vd cs vs hc hv _ _ _ _ => WP.spec_mono (W.roots cd vd cs vs hc hv) fun _ h => ⟨h, fun _ _ => ty1⟩)
+    (fun baddr bslot hb _ _ => WP.spec_mono (W.derived baddr bslot hb) fun _ h => ⟨h, fun _ _ => ty1⟩)
     (fun s2 d q z vk os _ _ => ⟨d, q, z, W.keep s s2 hΦ rfl d.jv.ksb vk os⟩)
     (step _ (by simp [layout.tcb.SLOT_CTABLE]) (by simp [layout.tcb.SLOT_CTABLE]) (by simp [layout.tcb.SLOT_CTABLE]))
     (step _ (by simp [layout.tcb.SLOT_VTABLE]) (by simp [layout.tcb.SLOT_VTABLE]) (by simp [layout.tcb.SLOT_VTABLE]))
-    (fun q a baddr bf p hal hb gb => WP.spec_and
+    (fun q a baddr bf p hal hb gb _ => WP.spec_and
       (tcb.install_buffer.s1aTy I P.core0 p.1 ht P.src hal hb) (W.buffer q a baddr bf p.2.2.2 p.1 hal hb gb))
 
 set_option maxHeartbeats 4000000 in
