@@ -60,7 +60,9 @@ theorem untyped.ensure_empty_slots_loop.ok (s : S) (cnode hi : U64) (i : U64)
       step as ⟨i2, hi2⟩
       have hi2' : i2.val = i1.val + 1 := by scalar_tac
       try rw [WP.spec_ok]
-      exact ⟨⟨rfl, fun k hk1 hk2 => w2 k (by omega) hk2⟩, by omega⟩
+      first
+        | exact ⟨⟨rfl, fun k hk1 hk2 => w2 k (by omega) hk2⟩, by omega⟩
+        | exact ⟨fun k hk1 hk2 => w2 k (by omega) hk2, by omega⟩
     · rw [if_neg hlt, WP.spec_ok]
       exact w1
   · exact ⟨rfl, hn⟩
@@ -119,7 +121,14 @@ theorem untyped.decode.tcbOk {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal
   rw [M.w5] at a4
   rw [M.w6] at a5
   -- the object size, destination, empty slot, no children
-  have ers : untyped.retype_size 1#u64 0#u64 = ok (core.result.Result.Ok 12#u64) := by rfl
+  have ers : untyped.retype_size 1#u64 0#u64 = ok (core.result.Result.Ok 12#u64) := by
+    unfold untyped.retype_size
+    rw [if_neg (by simp [fl4_abi.consts.object.Count]), object_size_eqA 1#u64 0#u64 (by norm_num), bind_ok]
+    dsimp only
+    rw [if_neg (by simp)]
+    simp_all [fl4_abi.consts.object.CapTable, fl4_abi.consts.object.Untyped, fl4_abi.consts.object.SchedContext,
+      fl4_abi.consts.bits.MAX_UNTYPED, fl4_abi.consts.bits.MIN_UNTYPED, fl4_abi.consts.bits.MIN_SCHED_CONTEXT, zA,
+      error.invalid_arg, error.range]
   have hcnd : obj.Slot.cap bst (wa cn (core.num.U64.wrapping_mul 2#u64 32#u64)) (rcPre s c) =
       ok (.CNode cn 13#u64 51#u64 0#u64) := (capA_eq _ _).trans (congrArg ok M.capCN)
   have erd : untyped.retype_dest bst (rcPre s c) (wa cn (core.num.U64.wrapping_mul 2#u64 32#u64)) 0#u64 0#u64 1001#u64 1#u64 =
@@ -140,7 +149,7 @@ theorem untyped.decode.tcbOk {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal
   have h63 : (12#u64 &&& 63#u64 : U64) = 12#u64 := by rfl
   have e4 : (core.num.U64.wrapping_sub i2 nfi >>> (12#u64 &&& 63#u64) : Result U64) =
       ok ⟨(core.num.U64.wrapping_sub i2 nfi).bv >>> 12⟩ := by
-    rw [h63]; exact shr_u64_eq _ _ (by simp)
+    rw [h63]; exact Fl4ProofsA64.P1.CapRt.shr_u64_eq _ _ (by simp)
   have hi4 : (UScalar.mk ((core.num.U64.wrapping_sub i2 nfi).bv >>> 12) : U64).val = (2 ^ 20 - nfi.val) / 4096 := by
     show ((core.num.U64.wrapping_sub i2 nfi).bv >>> 12).toNat = _
     rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
