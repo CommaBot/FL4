@@ -158,7 +158,7 @@ theorem main_run_10_of {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Hea
       MainRun10Post r mt sl uw Re bits a Pp g9 (mainP10 sl y5) EP y9 y10 := by
   have M : Main8 g3.H (mainP8 sl y5) y8 := P.2.2.2.2.2.2.2.2
   obtain ⟨g9, y9, a9, P9⟩ := main_run_9_step P hsl ha
-  obtain ⟨-, run9, exit9, -, -, R9, hSP, hEP, hEPn, other, old9, keep, ttw, slEp, hhd9, hts9, -, epOut, k9, c9, slNew9⟩ := id P9
+  obtain ⟨-, run9, exit9, -, -, R9, hSP, hEP, hEPn, other, old9, keep, ttw, slEp, hhd9, hts9, -, epOut, k9, c9, slNew9, -⟩ := id P9
   have htc : g9.H.tcbs = g3.H.tcbs := by
     ext u
     show g9.H u = some .tcb ↔ g3.H u = some .tcb

@@ -138,7 +138,7 @@ theorem main_run_11_of {r mt sl : U64} {uw : U64 → U64} {Re bits : U64 → Nat
   have Rs : RunCtx0 bst g.H.tcbs p.t p.sc p.cp s := by
     refine RunCtx0.userRegs R hTP (usrReg_writes (st := bst) hta hrl y |>.mono fun b hb => ?_)
     obtain ⟨q, hq, e'⟩ := hb
-    exact ⟨p.t, htT, q.1, hrl q hq, e'⟩
+    exact ⟨p.t, htT, q.1, hrl q hq, e'⟩ -- audit:anon-ok (witness of an `∃`, not a record)
   have hxs : x = bL.wr s (Endp.regA p.t layout.reg.FAULT_IP)
       (core.num.U64.wrapping_sub (bL.mem s (regWA p.t layout.reg.NEXT_IP)) 4#u64) := rfl
   have h34i : layout.reg.FAULT_IP.val < 37 := by simp [layout.reg.FAULT_IP]
