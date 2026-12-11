@@ -66,7 +66,7 @@ theorem cfg_two_step (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
         (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q g'.Ty s' ∧
       (fl4_abi.syscall.SysSend = fl4_abi.syscall.SysSend →
         SysPlace bst g'.H g'.Cs g'.H.frame g'.H.replies g'.H.ntfns g'.OS s' witExtra (bwv (RRb + 32 * 53))) ∧
-      g'.OS = w1OS KB IB 1 ∧
+      g'.OS = w1OS KB IB 1 ∧ res = false ∧
       ∃ (y2 : BS) (a4 : WA),
           S1aRunG bst AR1 {bwv KTb} Re (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q
             (utG r mt sl uw Re bits Pp) ((witSuN 5#u64 7#u64 r wNow mt sl uw)) g' y2 ∧
@@ -88,7 +88,7 @@ theorem cfg_two_step (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
   obtain ⟨a'p, y, esys, R, timeY, consY, rscY, look, winY, e3, capE, cap1000y, tcbSame, ky, cy⟩ := ut_postSc O OU U hsl hr a ha
   have hyy := ok_inj_ff (e.symm.trans esys)
   simp only [Prod.mk.injEq] at hyy
-  obtain ⟨-, hs, ha'⟩ := hyy
+  obtain ⟨hres, hs, ha'⟩ := hyy
   subst hs
   subst ha'
   have hPl' := hPl rfl
@@ -208,7 +208,7 @@ theorem cfg_two_step (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     exact BitVec.le_def.1 hsl
   have teT : g'.H.tcbs = (HK).tcbs := teq
   refine ⟨Pp, H', OS1, q, aligned, nt, us, win, g', res, s', a', a1, a2, five, us7, hal, hw1, absent, hker, hscs, hbits, hframe, hg,
-    hdec, hcap1, hmem1, hzero, hbud, e, run, exit, hPl, hOS, ?_⟩
+    hdec, hcap1, hmem1, hzero, hbud, e, run, exit, hPl, hOS, hres, ?_⟩
   have wnow : bL.mem (rcPre (cfgS4 20#u64 s') RT) (bL.nodeAt (rcPre (cfgS4 20#u64 s') RT) (bL.cpu (rcPre (cfgS4 20#u64 s') RT))
       layout.node.CUR_TIME) = wNow := by
     have ho : (layout.node.CUR_TIME).val < 4288 := by simp [layout.node.CUR_TIME]
