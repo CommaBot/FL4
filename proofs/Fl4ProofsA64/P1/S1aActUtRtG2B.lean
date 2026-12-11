@@ -261,11 +261,11 @@ theorem S1aRtIn.slotTy_tcb (hd : dev = false) (hsp : SlotPlaced H OS)
         rw [new, hnt]; rfl
       rw [isThread]
       have hnew : bjA aligned (zA nt.val us) j ∈ H'.tcbs := (hT _).2 (Or.inr ⟨hd, j, hj, rfl⟩)
-      refine ⟨⟨⟨fun _ _ _ _ _ _ e => by cases e, fun _ _ _ _ e => by cases e, fun _ _ e => by cases e⟩,
-        fun _ e => by cases e, fun _ _ _ e => by cases e, fun _ _ _ _ e => by cases e,
-        fun _ _ _ e => by cases e, fun p e => ?_⟩, fun _ _ _ _ e => by cases e, fun _ _ _ e => by cases e⟩
-      · cases e
-        exact hnew
+      refine ⟨⟨⟨?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩ <;> intros <;> try contradiction
+      rename_i p' e'
+      injection e' with e''
+      rw [← e'']
+      exact hnew
   · obtain ⟨G, links, -, -, nulls, -⟩ := B.sys.stz.1.1.mdbS
     by_cases null : capA st q x = .Null
     · obtain ⟨prev, next⟩ := nulls x hx null
@@ -292,6 +292,7 @@ theorem S1aRtIn.sysPlace_tcb
     (inWin : RtWin p sb) :
     SysPlace st H' Cs H'.frame H'.replies H'.ntfns (s1aRtSlots OS1 dev nt us aligned win) q extra slot := by
   unfold RtWin at inWin
+  subst hd
   have eOS := E.os1_tcb hnt h1 hsp
   have hT := fun t => E.creation.tcbs_tcb hnt h1 (t := t)
   have R := UtDecP.of_live E.pre E.sys.sys E.place E.source E.sys.ln E.sys.vr E.sys.ly
@@ -332,7 +333,9 @@ theorem S1aRtIn.sysPlace_tcb
       core0 := E.place.core0
       ext := fun x hx hne => Or.inl (by rw [eOS]; exact E.place.ext x hx hne)
       src := Or.inl E.creation.src
-      slotw := E.slotW_tcb hnt h1 E.place.slotw
+      slotw := ⟨E.place.slotw.1, fun o a b => (E.place.slotw.2 o a b).elim
+        (fun ⟨t, ht, K, hK, e⟩ => Or.inl ⟨t, E.creation.grow t .tcb (by rw [h1]; exact ht), K, hK, e⟩)
+        (fun g => Or.inr ⟨E.omega_en h1 g.1, fun f => g.2 (E.frame_en h1 g.1 f)⟩)⟩
       wu := by
         intro y hy
         rw [E.ksb]
