@@ -7,6 +7,7 @@ import Fl4ProofsA64.P3.S1aActUtEp3Lk
 import Fl4ProofsA64.P3.UtRtDecSiteA
 import Fl4ProofsA64.P1.S1aRtTopK
 import Fl4ProofsA64.P1.S1aActUtEntD
+import Fl4ProofsA64.P3.S1aActUtTcbDomNR
 
 /-!
 P3 (aarch64, Wave 36 slot 3, block A2 of slot 1's main-line step 3): **the Retype of a Thread at the state after the entry prefix** (`tcb_ret`).
@@ -121,7 +122,8 @@ theorem tcb_ret {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat} {K
       mb.val ≤ amt.val - (bL.mem (rcPre s c) (bL.nodeA (rcPre s c) layout.node.CONSUMED)).val))
     (KT : KTab AR1 Kt KLv) (hex : extra = rcExtra (tcbExt cn cf))
     (hsl : slot = tcbSrc cn cf)
-    (Gm : TcbGeom (rcPre s c) g.H c sc cn t (nxA bst (bL.wr (rcPre s c) (stA c) sched.TS_RESTART) (tcbSrc cn cf))) :
+    (Gm : TcbGeom (rcPre s c) g.H c sc cn t (nxA bst (bL.wr (rcPre s c) (stA c) sched.TS_RESTART) (tcbSrc cn cf)))
+    (hks0 : bL.mem (rcPre s c) (wa (bL.ksb (rcPre s c)) 8#u64) = 0#u64) :
     ∃ (a1 : WA) (H' : Heap) (OS1 : Set U64) (q : BS) (ad : WA),
       syscall.budget_ok bst AR1 (rcPre s c) a = ok (true, rcPre s c, a1) ∧
       untyped.decode bst AR1 (rcPre s c) a1 fl4_abi.label.UntypedRetype 6#u64 (tcbSrc cn cf) (.Untyped UT cf.sb nfi false) ib
@@ -134,6 +136,10 @@ theorem tcb_ret {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat} {K
       capA bst q (tcbDst cn cf) = .Thread t ∧ tcbDst cn cf ∈ s1aRtSlots OS1 false 1#u64 0#u64 t 1#u64 ∧
       WinT bst q t 12#u64 1 ∧ TcbInit0 bst q t ∧
       capA bst q (tcbSrc cn cf) = .Untyped UT cf.sb (core.num.U64.wrapping_sub (wa t 4096#u64) UT) false ∧
+      -- the new TCB's `DOMAIN` word and the `CUR_DOMAIN` word at `q` (`untyped.retype.domNR`), and the old CDT successor is a slot of `OS`
+      bL.mem q (wa t 3432#u64) = 0#u64 ∧ bL.mem q (wa (bL.ksb (rcPre s c)) 8#u64) = 0#u64 ∧
+      (nxA bst (bL.wr (rcPre s c) (stA c) sched.TS_RESTART) (tcbSrc cn cf) ≠ 0#u64 →
+        nxA bst (bL.wr (rcPre s c) (stA c) sched.TS_RESTART) (tcbSrc cn cf) ∈ g.OS) ∧
       -- the hook of `utRetype.entD` (arm: the prefix's result state, cptr `cf.k`; arch: `a1`)
       UtRetHook bst AR1 g.H g.Cs g.OS g.Vc g.Uq ia ie g.U extra slot true
         (fun s' c' => s' = rcPre s c ∧ c' = cf.k) (· = a1) H' OS1 q t 1#u64 0#u64 1#u64 ∧
@@ -231,7 +237,36 @@ theorem tcb_ret {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat} {K
       UScalar.eq_of_val_eq ((bjA_val (by rw [j0]; simp; exact t.hBounds)).trans (by rw [j0]; simp))
     rw [b0]
     exact ⟨zero 3664#u64 (Or.inl rfl), zero 3672#u64 (Or.inr (Or.inl rfl))⟩
-  refine ⟨a1, H', g.OS, q, a', hb, hdec, wrAll, stq, ht, hn, hother, htcbs, cdst, mdst, win, zero, capSrc, ?_, harm⟩
+  have hksO : HeapKsOff g.H (bL.ksb (rcPre s c)) := D2.ch.hks
+  have hcH : g.H c = some .tcb := R1.inT
+  have hbase : bL.nodeBase (rcPre s c) 0#u64 = (bL.ksb (rcPre s c)).val + 223488 := by
+    unfold LawfulStore.nodeBase
+    simp
+  have kb8 : (bL.ksb (rcPre s c)).val % 8 = 0 := by
+    have h := R1.placed.align
+    rw [Gm.cpu0, hbase] at h
+    omega
+  have kbf : (bL.ksb (rcPre s c)).val + 223488 + 4288 ≤ 2 ^ 64 := by
+    have h := R1.placed.fits
+    rw [Gm.cpu0, hbase] at h
+    exact h
+  have v8 : (wa (bL.ksb (rcPre s c)) 8#u64).val = (bL.ksb (rcPre s c)).val + 8 := by
+    rw [core.num.U64.wrapping_add_val_eq]; simp [U64.size_def, U64.numBits]; omega
+  have al8 : Aligned (wa (bL.ksb (rcPre s c)) 8#u64) := by unfold Aligned; rw [v8]; omega
+  have hne : wa (bL.ksb (rcPre s c)) 8#u64 ≠ stA c := fun h => by
+    have h1 := congrArg UScalar.val h
+    have h2 := vStA R1.taddr
+    have h3 := hksO.1 c .tcb hcH (fun z h => by cases h)
+    simp only [HKind.bits] at h3
+    rw [v8, h2] at h1
+    omega
+  have hks0' : bL.mem s2 (wa (bL.ksb s2) 8#u64) = 0#u64 := by
+    rw [es2, LawfulStore.ksb_wr, mem_wr_ne' hstA al8 hne.symm]
+    exact hks0
+  obtain ⟨domT, domK, nxOS⟩ := untyped.retype.domNR Wit2.ar1_total Dp Pz2 D2.ch.sys source e hargs hrt one one hksO hks0'
+  rw [es2] at domK nxOS
+  rw [LawfulStore.ksb_wr] at domK
+  refine ⟨a1, H', g.OS, q, a', hb, hdec, wrAll, stq, ht, hn, hother, htcbs, cdst, mdst, win, zero, capSrc, domT, domK, nxOS, ?_, harm⟩
   rintro s' a2 cptr ⟨rfl, rfl⟩ rfl
   obtain ⟨-, e_slot, e_cap, e_info, e_buf, e_ex⟩ := tcb_lookups R1 M hcn
   have hlbl : fl4_abi.label.UntypedRetype = 1#u64 := by simp [fl4_abi.label.UntypedRetype]
