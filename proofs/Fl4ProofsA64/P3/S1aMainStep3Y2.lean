@@ -25,6 +25,7 @@ open Fl4ProofsA64.P3.Wit2 (WA AR1 OpaqueWA)
 
 local notation "HK" => KtH (w1H KB IB 1) {bwv KTb}
 local notation "RT" => (bwv RTb)
+local notation "SU" => witSuN 5#u64 7#u64 r wNow mt sl uw
 local notation "SL53" => (bwv (RRb + 32 * 53))
 local notation "SL1000" => (bwv (RRb + 32 * 1000))
 local notation "SL1001" => (bwv (RRb + 32 * 1001))
@@ -187,9 +188,9 @@ theorem main_step3_nx (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
       first | decide | (simp; done) | (norm_num; done)
     exact (Heap.add_of_not (H := w1H KB IB 1) (N := (· ∈ ({bwv KTb} : Set U64))) (kd := .other 12) h2).trans h1
   · have hr : (HK) (bwv RTb) = some .tcb := by
-      obtain ⟨-, -, -, R, -⟩ := ut_postSc (r := r) (mt := mt) (sl := sl) (uw := uw) O OU U hsl hr a ha
+      obtain ⟨a'', y'', -, R, -⟩ := ut_postSc (r := r) (mt := mt) (sl := sl) (uw := uw) O OU U hsl hr a ha
       exact R.inT
-    exact Or.inr ⟨bwv RTb, i.val, inH _ hr, hi, by omega⟩
+    exact Or.inr ⟨bwv RTb, i.val, inH _ hr, hi, by rw [bwv_val (n := RTb) (by decide)]; omega⟩
   · refine Or.inl ?_
     rw [vRR]
     omega
