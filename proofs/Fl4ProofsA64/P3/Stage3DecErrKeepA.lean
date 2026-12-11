@@ -42,19 +42,21 @@ variable {AR : A → Hw → Prop} {hw : Hw}
 set_option maxHeartbeats 8000000 in
 /-- **An arch decoder's `Err` other than `Preempted` keeps the store and the arch relation** (`VKeepA`). -/
 theorem syscall.decode_invocation.errKArchA (hA : P0.ArchTotal ar) (s : S) (a : A) (hAR0 : AR a hw)
-    (hst : ∀ vc', vcpu.stall_vcpu st ar s a vc' ⦃ r => r.1 = s ∧ AR r.2 hw ⦄)
     (lbl len : U64) (slot : obj.Slot)
     (cap : capability.Cap) (blk call don fp : Bool) (buf : U64) (extra : Aeneas.Std.Array obj.Slot 3#usize)
+    (hst : ∀ vc', cap = .Vcpu vc' → vcpu.stall_vcpu st ar s a vc' ⦃ r => r.1 = s ∧ AR r.2 hw ⦄)
     (hcap : ArchKCapA cap) :
     syscall.decode_invocation st ar s a lbl len slot cap blk call don fp buf extra ⦃ VKeepA AR hw s ⦄ := by
   have hS : P0.StoreTotal st := L.total
   have h_vs := fun lbl len slot cap call buf ex => WP.spec_mono
     (@vspace.decode.errKA S A st ar L hA s a lbl len slot cap call buf ex) (fun _ h => VKeepA.of_keep hAR0 h)
-  have h_vc := @vcpu.decode.vkA S A st ar L Hw AR hw hA s a hAR0 hst
   have h_ep := fun lbl len cap slot buf ex => WP.spec_mono
     (@ept.decode.errKA S A st ar L hA s a lbl len cap slot buf ex) (fun _ h => VKeepA.of_keep hAR0 h)
   unfold syscall.decode_invocation
   cases cap
+  case Vcpu w =>
+    have h_vc := @vcpu.decode.vkA S A st ar L Hw AR hw hA s a hAR0 w (hst w rfl)
+    errk_steps <;> vk_close
   all_goals (simp only [ArchKCapA] at hcap <;> (try exact hcap.elim) <;> errk_steps <;> vk_close)
 
 end
@@ -76,8 +78,8 @@ theorem DecErrKeepA.arch (hA : P0.ArchTotal ar)
   have hk : ArchKCapA (capA st s r1.slot) := by
     generalize capA st s r1.slot = c at hn hi wf
     cases c <;> simp_all [NonArchA, CapWfA, ArchKCapA]
-  have k := syscall.decode_invocation.errKArchA hA s a J.j.1.ar hSt info.label (msgLenA info buf) r1.slot
-    (capA st s r1.slot) blocking calling donate false buf e hk
+  have k := syscall.decode_invocation.errKArchA hA s a J.j.1.ar info.label (msgLenA info buf) r1.slot
+    (capA st s r1.slot) blocking calling donate false buf e (fun vc _ => hSt vc) hk
   rw [hd, WP.spec_ok] at k
   exact k x rfl hne
 
