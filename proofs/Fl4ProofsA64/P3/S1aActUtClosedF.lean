@@ -177,14 +177,14 @@ theorem ut_retype_closedF (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw :
       Ub' ⊆ w1Ub ∧
       S1aChainD bst AR1 H' (bootCs 1) OS' ∅ w1Ub Ub' (w1Pt ∪ {bwv KTb}) Pp (insert (bwv KTb) w1Tb) Hr' ∅ {bwv KTb}
         (Function.update w1Lv (bwv KTb) 1) Re bits (fun _ => 1) n (IB : U64).val ((IB : U64).val + 1 * 8192) Ac' S2Q
-        (utTyK r mt sl uw Re bits) q := by
+        (utTyK r mt sl uw Re bits) q ∧ Pp = PoolSet bst Set.univ (w1S KB IB 1 r wNow mt sl uw) := by
   obtain ⟨q, a', H', OS1, Ub', Ac', s1, lo, hi, aligned, nt, us, dest, off, win, run, E, two, absent, ep, hUb, Pp,
-    chain, -⟩ := ut_rtEnd O OU U hsl hr Re bits n a
+    chain, hPp⟩ := ut_rtEnd O OU U hsl hr Re bits n a
   obtain ⟨q1, a1, -, -, -, -, -, -, run1, -, -, null1000, cap1000, -, -⟩ := ut_retype_closed O OU U hsl hr Re bits n a
   obtain rfl : q1 = q := (Prod.mk.inj (Prod.mk.inj (ok_inj_ff (run1.symm.trans run))).2).1
   have heap := ut_rtEnd_heap O OU U hsl hr a run E two
   obtain ⟨badge, x, y, z, w, cap⟩ := cap1000
-  exact ⟨_, _, H', _, Pp, Ub', _, Ac', run, absent, ep, heap, null1000, ⟨badge, x, y, z, w, cap⟩, hUb, chain⟩
+  exact ⟨_, _, H', _, Pp, Ub', _, Ac', run, absent, ep, heap, null1000, ⟨badge, x, y, z, w, cap⟩, hUb, chain, hPp⟩
 
 end
 
