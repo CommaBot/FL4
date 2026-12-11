@@ -8,7 +8,7 @@ disjointness as numeric facts (the regions are address facts, built once from th
 **`RcFoot.val`**: every word of `RcFoot r s` is a TCB-`r` word at one of ten offsets or a node word at one of seven offsets. `waV` / `vStA`: the word values the premises' `omega` steps need.
 **`Slots3 cn a b c`**: three root-CNode slots lie in `cn` and are pairwise 32 bytes apart (`OSOK.fit`, `OSOK.disj`).
 
-`MainDisj` and `Slots3` are hypotheses with no instance built yet on a concrete state **[V?]**. No [S]/[J]/[W]. New file only.
+Instances of `MainDisj` and `Slots3` on the boot witness `w1` are in `S1aMainWit`. No [S]/[J]/[W]. New file only.
 -/
 
 open Aeneas Aeneas.Std Result

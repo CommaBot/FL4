@@ -7,9 +7,9 @@ P3 (aarch64, W36 slot 2): **the disjointness premises of `syscall.syscall.config
 `CfgF s1 t sa0 sa1 w0 w1` (the words the two installs and the buffer word write) is, by value, in `t`'s CTABLE / VTABLE slots (`t` … `t + 63`),, `t + 3512`, the sources' `NEXT` words `sa0 + 24`, `sa1 + 24` and the old successors' `PREV` words `nx + 16`.
 On the main line the sources are the root CNode's slots 2 and 3 and their successors are the root TCB's slots 0 and 1 (`BootMdb1.sx_rt0 / sx_rt1`: the root TCB's slot inserts), so `nx0 = r`, `nx1 = r + 32` (hypotheses `hn0`, `hn1`).
 Then each premise of the entry (`hrd1`, `hrd2`, `hrd3`, `hnode`, `hrun`, `hSt`, `hfoot`, `hq1`, `hq2`, `hqT`, `hstT`) is a fact about words of five regions (`MainDisj`) and `omega`.
-One lemma per premise (`cfg_hrd1` … `cfg_hstT`); there is no combined statement, and `hstT`'s `hts` (`t` is inactive) is not a disjointness fact and is not covered.
+One lemma per premise (`cfg_hrd1` … `cfg_hstT`), and **`cfgDisj`** states all eleven; `hstT`'s `hts` (`t` is inactive) is not a disjointness fact and is not covered.
 
-Premises: hypotheses `MainDisj`, `Slots3`, `hn0`, `hn1`, none yet proved on a concrete state **[V?]**. No [J]/[W]. New file only.
+Premises: hypotheses `MainDisj`, `Slots3`, `hn0`, `hn1`; all four hold on the boot witness `w1` (`S1aMainWit`), not yet carried to the state after mainline step 4. No [J]/[W]. New file only.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -37,7 +37,7 @@ theorem Slots3.nat {cn a b c : U64} (h : Slots3 cn a b c) :
     (cn.val ≤ a.val ∧ a.val + 32 ≤ cn.val + 2 ^ 18) ∧ (cn.val ≤ b.val ∧ b.val + 32 ≤ cn.val + 2 ^ 18) ∧
     (cn.val ≤ c.val ∧ c.val + 32 ≤ cn.val + 2 ^ 18) ∧ (a.val + 32 ≤ b.val ∨ b.val + 32 ≤ a.val) ∧
     (a.val + 32 ≤ c.val ∨ c.val + 32 ≤ a.val) ∧ (b.val + 32 ≤ c.val ∨ c.val + 32 ≤ b.val) :=
-  ⟨h.ha, h.hb, h.hc, h.ab, h.ac, h.bc⟩
+  ⟨h.ha, h.hb, h.hc, h.ab, h.ac, h.bc⟩ -- audit:anon-ok the target is a conjunction
 
 theorem RdW.val {y b : U64} (h : RdW y b) (hy : y.val + 8 < 2 ^ 64) : b.val = y.val ∨ b.val = y.val + 8 := by
   rcases h with h | h
@@ -283,6 +283,35 @@ theorem cfg_hstT (M : MainDisj st x r t rsc cn) (sl : Slots3 cn sa0 sa1 slot) (h
   · have := CfgF.val M sl hn0 hn1 hc; omega
   · have N1 := M.nT o ho
     have e' := congrArg UScalar.val e; omega
+
+/-- **The eleven premises together** (`syscall.syscall.configureT.entryV`'s, in its order: `hrd1 hrd2 hrd3 hnode hrun hSt hfoot hq1 hq2 hqT hstT`; instantiate `s1 := bL.wr x (stA r) TS_RESTART`). -/
+theorem cfgDisj (M : MainDisj st x r t rsc cn) (sl : Slots3 cn sa0 sa1 slot) (hn0 : (nxA st s1 sa0).val = r.val)
+    (hn1 : (nxA st (insSl st s1 (slotIdx t layout.tcb.SLOT_CTABLE) sa0 w0 w1) sa1).val = r.val + 32) :
+    (∀ y, (y = slotIdx t layout.tcb.SLOT_CTABLE ∨ y = slotIdx t layout.tcb.SLOT_VTABLE ∨ y = slotIdx t layout.tcb.SLOT_BUFFER ∨
+        y = sa0 ∨ y = sa1 ∨ y = slot) → ∀ b, RdW y b → b ≠ stA r) ∧
+    (∀ y, (y = slotIdx t layout.tcb.SLOT_VTABLE ∨ y = sa1 ∨ y = slot) → ∀ b, RdW y b →
+        ¬ (InsFoot (slotIdx t layout.tcb.SLOT_CTABLE) sa0 (nxA st s1 sa0) b)) ∧
+    (∀ b, RdW (slotIdx t layout.tcb.SLOT_BUFFER) b → ¬ CfgF st s1 t sa0 sa1 w0 w1 b) ∧
+    (∀ o : U64, o.val < 4288 → L.nodeAt x (L.cpu x) o ≠ stA r ∧ ¬ CfgF st s1 t sa0 sa1 w0 w1 (L.nodeAt x (L.cpu x) o)) ∧
+    (∀ b, (b = scA r ∨ b = wa rsc layout.sc.REFILL_MAX ∨ b = inqA r) → b ≠ stA r ∧ ¬ CfgF st s1 t sa0 sa1 w0 w1 b) ∧
+    (¬ CfgF st s1 t sa0 sa1 w0 w1 (stA r)) ∧
+    (∀ b, RcFoot st r x b → ¬ CfgF st s1 t sa0 sa1 w0 w1 b) ∧
+    (∀ b, (b = slotIdx t layout.tcb.SLOT_CTABLE ∨ b = wa (slotIdx t layout.tcb.SLOT_CTABLE) 8#u64 ∨
+        b = wa (slotIdx t layout.tcb.SLOT_CTABLE) 16#u64) → b ≠ stA r ∧
+      ¬ InsFoot (slotIdx t layout.tcb.SLOT_VTABLE) sa1
+        (nxA st (insSl st s1 (slotIdx t layout.tcb.SLOT_CTABLE) sa0 w0 w1) sa1) b ∧
+      b ≠ wa t 3512#u64 ∧ b ≠ wa (slotIdx t layout.tcb.SLOT_CTABLE) 24#u64 ∧ b ≠ wa sa0 24#u64 ∧
+      (nxA st s1 sa0 ≠ 0#u64 → b ≠ wa (nxA st s1 sa0) 16#u64)) ∧
+    (∀ b, (b = slotIdx t layout.tcb.SLOT_VTABLE ∨ b = wa (slotIdx t layout.tcb.SLOT_VTABLE) 8#u64 ∨
+        b = wa (slotIdx t layout.tcb.SLOT_VTABLE) 16#u64) → b ≠ stA r ∧ b ≠ wa t 3512#u64 ∧
+      b ≠ wa (slotIdx t layout.tcb.SLOT_VTABLE) 24#u64 ∧ b ≠ wa sa1 24#u64 ∧
+      (nxA st (insSl st s1 (slotIdx t layout.tcb.SLOT_CTABLE) sa0 w0 w1) sa1 ≠ 0#u64 →
+        b ≠ wa (nxA st (insSl st s1 (slotIdx t layout.tcb.SLOT_CTABLE) sa0 w0 w1) sa1) 16#u64)) ∧
+    (wa t 3512#u64 ≠ stA r) ∧
+    (stA t ≠ stA r ∧ ¬ CfgF st s1 t sa0 sa1 w0 w1 (stA t) ∧ ∀ o : U64, o.val < 4288 → stA t ≠ L.nodeAt x (L.cpu x) o) :=
+  ⟨cfg_hrd1 M sl, cfg_hrd2 M sl hn0, cfg_hrd3 M sl hn0 hn1, cfg_hnode M sl hn0 hn1, cfg_hrun M sl hn0 hn1,
+    cfg_hSt M sl hn0 hn1, cfg_hfoot M sl hn0 hn1, cfg_hq1 M sl hn0 hn1, cfg_hq2 M sl hn0 hn1, cfg_hqT M,
+    cfg_hstT M sl hn0 hn1⟩
 
 end
 
