@@ -2,6 +2,7 @@ import Fl4ProofsA64.P3.S1aActUtPreDefs
 import Fl4ProofsA64.P1.S1aActCloseK
 import Fl4ProofsA64.P1.S1aActUtDecFr0
 import Fl4ProofsA64.P3.UtRetVcpuA
+import Fl4ProofsA64.P3.S1aBudArch
 
 /-!
 P3 (aarch64, W36 slot 1): **the statement of main-line step 3, the Retype of a Thread (TCB) into root slot `1001`** (`Step3Stmt`; the `Post_3` bundle `Post3`, the write set `W3`).
@@ -50,20 +51,17 @@ structure Post3 (g g' : S1aG BS) (s y : BS) (extra : Aeneas.Std.Array obj.Slot 3
   place : SysPlace bst g'.H g'.Cs g'.H.frame g'.H.replies g'.H.ntfns g'.OS y extra (tcbSrc cn)
   keep : bL.ksb y = bL.ksb s ∧ bL.cpu y = bL.cpu s
 
-/-- **The form of the step-3 leaf** (module docstring; S4's `w36-assembly-iface.md` §1). The budget words are those of `rc_cfg_run` (`hT`: `CUR_TIME`, `hh`/`ha`: the head refill's amount, `hle`/`hge2`: `CONSUMED` and the minimum budget). -/
+/-- **The form of the step-3 leaf** (module docstring; S4's `w36-assembly-iface.md` §1). The budget premises are the unified ones (`BudArchOK`, S1aBudArch): the clock return as antecedent, the head refill's amount, `CONSUMED ≤ amt` and `min_budget ≤ amt − CONSUMED`. -/
 def Step3Stmt (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop) : Prop :=
   ∀ {g : S1aG BS} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {T : Set U64}
-    {c sc cn ib UT nfi t n' h amt mb : U64} {s : BS} {a a1 : WA},
+    {c sc cn ib UT nfi t hi amt : U64} {s : BS} {a : WA},
     S1aEntryState bst AR1 g.H g.Cs g.OS g.Vc g.Uq g.Pt g.Pp g.Tb g.Hr g.Te Kt g.U g.Lv Re g.bits KLv n ia ie K g.Ty extra slot s →
     RunCtx bst T c sc cn ib s → T = g.H.tcbs → cn.val + 32 * 8192 ≤ 2 ^ 64 →
     TcbMsg (rcPre s c) c cn ib UT nfi → TcbTgt (rcPre s c) cn UT nfi t →
-    ClockStill (st := bst) AR1 a (rcPre s c) → AR1.now a = ok (n', a1) →
-    bL.mem (rcPre s c) (bL.nodeAt (rcPre s c) (bL.cpu (rcPre s c)) layout.node.CUR_TIME) = n' →
-    bL.mem (rcPre s c) (wa sc layout.sc.REFILL_HEAD) = h →
-    bL.mem (rcPre s c) (wa (wa (wa sc layout.sc.REFILLS) (core.num.U64.wrapping_mul h layout.sc.REFILL_SIZE)) 8#u64) = amt →
-    (bL.mem (rcPre s c) (bL.nodeAt (rcPre s c) (bL.cpu (rcPre s c)) layout.node.CONSUMED)).val ≤ amt.val →
-    sporadic.min_budget AR1 a1 = ok mb →
-    mb.val ≤ amt.val - (bL.mem (rcPre s c) (bL.nodeAt (rcPre s c) (bL.cpu (rcPre s c)) layout.node.CONSUMED)).val →
+    ClockStill (st := bst) AR1 a (rcPre s c) → bL.rhead (rcPre s c) sc = hi →
+    bL.mem (rcPre s c) (raA sc hi) = amt →
+    BudArchOK a (rcPre s c) (fun mb => (bL.mem (rcPre s c) (bL.nodeA (rcPre s c) layout.node.CONSUMED)).val ≤ amt.val ∧
+      mb.val ≤ amt.val - (bL.mem (rcPre s c) (bL.nodeA (rcPre s c) layout.node.CONSUMED)).val) →
     ∃ (g' : S1aG BS) (y : BS) (a' : WA),
       S1aStepG bst AR1 Kt Re KLv n ia ie K extra slot g s g' y ∧
       syscall.syscall bst AR1 s a fl4_abi.syscall.SysSend false = ok (false, y, a') ∧
