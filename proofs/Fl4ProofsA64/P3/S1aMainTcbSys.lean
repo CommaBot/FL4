@@ -3,7 +3,7 @@ import Fl4ProofsA64.P3.S1aActUtPreLk
 import Fl4ProofsA64.P3.S1aCfgSts
 
 /-!
-P3 (aarch64, Wave 36 slot 3, block B of slot 1's main-line step 3): **the whole `syscall` of the Retype of one fixed-size object** (`rc_syscall_rt`, any object type; the Thread instance `rc_syscall_tcb`).
+P3 (aarch64, Wave 36 slot 3, block B of slot 1's main-line step 3): **the whole `syscall` of the Retype of one fixed-size object** (`rc_syscall_rt`, any object type; the Thread instance `rc_syscall_tcb`; `rt_post_keep`: the tail `q → y` keeps every aligned word that is neither `c`'s `STATE` word nor a node word).
 
 At a `RunCtx` state `s` with the message and target facts (`TcbMsg`, `TcbTgt` at `rcPre s c`), the arch clock and the budget words: the entry prefix, `budget_ok` (true), the lookups (invoked cptr `cf.k`, one extra cap), the decode,
 `handle_invocation`'s `Restart → Running` write and `finish` (the current thread resumes) return `(false, y, a')`. It is generic in the Retype's word-level write set `Wq`:
@@ -247,6 +247,19 @@ theorem rc_syscall_tcb {T : Set U64} {s : BS} {a : WA} {c sc cn ib UT nfi t hi a
       ∃ (X : BS) (a2 : WA), syscall.dispatch_syscall bst AR1 (rcPre s c) a1 fl4_abi.syscall.SysSend = ok (X, a2) ∧
         syscall.finish bst AR1 X a2 = ok (y, a') ∧ X = bL.wr q (stA c) sched.TS_RUNNING :=
   rc_syscall_rt R hcn M K clk hhd ha hbud hRet hOut
+
+/-- **The tail `q → y` keeps every aligned word that is neither `c`'s `STATE` word nor a node word** (the type-agnostic part of `tcb_post_y`). -/
+theorem rt_post_keep {s q y : BS} {c : U64}
+    (tail : WritesIn bst q y (fun b => b = stA c ∨ SchedResW (rcPre s c) b)) {b : U64} (ab : Aligned b)
+    (hs : b ≠ stA c) (hn : ∀ o : U64, o.val < 4288 → b ≠ bL.nodeAt (rcPre s c) (bL.cpu (rcPre s c)) o) :
+    bL.mem y b = bL.mem q b := by
+  refine tail.2.2 b ab ?_
+  rintro (e | e)
+  · exact hs e
+  · unfold SchedResW at e
+    rcases e with e | e | e | e | e <;>
+      exact hn _ (by simp [layout.node.SCHED_ACTION, layout.node.ARMED, layout.node.REPROGRAM, layout.node.IPI_PENDING,
+        layout.node.IPI_PENDING_HI]) e
 
 end
 
