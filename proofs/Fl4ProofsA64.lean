@@ -3825,3 +3825,5 @@ import Fl4ProofsA64.P3.S1aSendGeom
 import Fl4ProofsA64.P3.S1aMainSeg8
 import Fl4ProofsA64.P3.S1aPin8Keep
 import Fl4ProofsA64.P3.S1aMainRun9
+import Fl4ProofsA64.P3.S1aMain10
+import Fl4ProofsA64.P3.S1aMainStep10Pre
