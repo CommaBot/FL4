@@ -7,7 +7,7 @@ import Fl4ProofsA64.P3.S1aCfgDec
 P3 (aarch64, Wave 36 slot 5 for slot 1): **the decode of the Retype of a Thread succeeds, from the words** (`untyped.decode.tcbOk`).
 
 At the state `P = rcPre s c` (the `RunCtx` state after the entry prefix) with the message and target facts `TcbMsg P c cn ib UT nfi` / `TcbTgt P cn UT nfi t`: the decode of `UntypedRetype` (length `6`, buffer `ib`, source slot `cn + 32·53` holding `Untyped UT 20 nfi false`, first extra cap the root CNode slot `cn + 32·2`)
-returns `Ok`, ending in the retype's state `q`: `set_thread_state P c TS_RESTART = ok s2` and `untyped.retype … s2 … slot53 false t 1 0 cn 1001 1 false = ok (Ok (), q, a')`. Built on `untyped.decode.okNR` (`S1aActUtPreOk`): the six arguments are `X2..X5 = 1, 0, 0, 0` and buffer words `5, 6 = 1001, 1`,
+returns `Ok`, ending in the retype's state `q` (and its `UtArgs`, the decode's checks as one record): `set_thread_state P c TS_RESTART = ok s2` and `untyped.retype … s2 … slot53 false t 1 0 cn 1001 1 false = ok (Ok (), q, a')`. Built on `untyped.decode.okNR` (`S1aActUtPreOk`): the six arguments are `X2..X5 = 1, 0, 0, 0` and buffer words `5, 6 = 1001, 1`,
 `retype_size 1 0 = 12`, `retype_dest` from `retype_dest_okCn` (`S1aActUtScFacts`: radix 13, offset 1001, window 1), `ensure_empty_slots` of the one slot `1001` (`TcbTgt.dest`), `ensure_no_children = Err` (`TcbTgt.child`), the free-space shifts (`sb = 20`), `align_up` (`TcbTgt.align`).
 Premises: hypotheses only (`TcbTgt.lo` and `fits` give `nfi + 4096 ≤ 2^20`, so the free-space shifts do not wrap). No [S]/[J]/[W]. New file only.
 -/
@@ -89,7 +89,9 @@ theorem untyped.decode.tcbOk {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal
     ∃ (s2 q : BS) (a' : A), sched.set_thread_state bst (rcPre s c) c sched.TS_RESTART = ok s2 ∧
       untyped.retype bst ar s2 a (tcbSrc cn) false t 1#u64 0#u64 cn 1001#u64 1#u64 false = ok (core.result.Result.Ok (), q, a') ∧
       untyped.decode bst ar (rcPre s c) a fl4_abi.label.UntypedRetype 6#u64 (tcbSrc cn) (.Untyped UT 20#u64 nfi false) ib
-        (rcExtra (wa cn (core.num.U64.wrapping_mul 2#u64 32#u64))) = ok (core.result.Result.Ok (), q, a') := by
+        (rcExtra (wa cn (core.num.U64.wrapping_mul 2#u64 32#u64))) = ok (core.result.Result.Ok (), q, a') ∧
+      UtArgs bst (rcPre s c) (rcExtra (wa cn (core.num.U64.wrapping_mul 2#u64 32#u64))) (tcbSrc cn) UT 20#u64 nfi false false t
+        1#u64 0#u64 cn 1001#u64 1#u64 := by
   have R1 : RunCtx bst T c sc cn ib (rcPre s c) := R.wrFip _
   have m2 : (core.num.U64.wrapping_mul 2#u64 32#u64).val = 64 := by
     rw [core.num.U64.wrapping_mul_val_eq]; simp [U64.size_def, U64.numBits]
@@ -162,7 +164,12 @@ theorem untyped.decode.tcbOk {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal
     (fi := nfi) a fl4_abi.label.UntypedRetype 6#u64 ib rfl (by simp) hx hsa0 hct a0 a1 a2 a3 a4 a5
     (by simp [fl4_abi.consts.object.ArmVcpu]) (by simp [fl4_abi.consts.object.ArmStage2VSpace])
     ers (by simp) erd ere ern e2 e4 hwin G.align
-  exact ⟨s2, q, a', hst, hrt, hdec⟩
+  have hargs : UtArgs bst (rcPre s c) (rcExtra (wa cn (core.num.U64.wrapping_mul 2#u64 32#u64))) (tcbSrc cn) UT 20#u64 nfi
+      false false t 1#u64 0#u64 cn 1001#u64 1#u64 :=
+    ⟨wa cn (core.num.U64.wrapping_mul 2#u64 32#u64), by simp [rcExtra], hsa0, 0#u64, 0#u64, 12#u64, ers, by decide, erd, ere,
+      ⟨fun h => absurd h (by decide), fun ⟨v, hv⟩ => absurd hv (G.child v)⟩, by simpa using G.align,
+      ⟨i2, _, e2, by simpa using e4, hwin⟩, fun h => absurd h (by decide)⟩
+  exact ⟨s2, q, a', hst, hrt, hdec, hargs⟩
 
 end
 

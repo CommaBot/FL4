@@ -64,7 +64,7 @@ theorem ut_hpreN (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : sp
 
 set_option maxHeartbeats 16000000 in
 /-- **`UtRetHook` at the Retype state** (module docstring). -/
-theorem ut_hRetN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz) (hfam : RtFam mn (bwv UTb) 20#u64) (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+theorem ut_hRetN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz) (hfam : RtFam0 mn (bwv UTb) 20#u64) (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a1 : WA) (blk : Bool) :
     ∃ (H' : Heap) (OS1 : Set U64) (q : BS) (aligned nt us win : U64), (∃ k, newKind nt.val us.val = some k ∧ H' (bwv UTb) = some k) ∧
       nt.val = mn.val ∧ (nt.val = 4 ∨ nt.val = 5 → us.val = mu.val) ∧
@@ -102,14 +102,14 @@ theorem ut_hRetN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz) (hfa
     rfl
   refine ⟨{ slot := SLU, bits_left := 0#u64 }, bwv UTb, 20#u64, 0#u64, witInfoU, bwv IPb, 6#u64, dest, off, a', lo, hi,
     (H1).scs, Ac', s1, rfl, elr, source, einfo, ebuf, eex, elen, ut_decPreK, wit_frameMasksU,
-    fun _ => rfl, ?_, E, by rw [UScalar.eq_of_val_eq two]; exact hfam⟩
+    fun _ => rfl, ?_, fun _ h c _ f => E.mono (UbFr.subUq c.uf f h), by rw [UScalar.eq_of_val_eq two]; exact hfam.fam⟩
   rw [syscall.decode_invocation.untyped_eq]
   exact run
 
 
 set_option maxHeartbeats 16000000 in
 /-- **`utRetype.entD` at the Retype state: `Send`, `NBSend` and `Call` end in the chain over the grown heap** (module docstring). -/
-theorem utRetype_closedN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz) (hfam : RtFam mn (bwv UTb) 20#u64) (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+theorem utRetype_closedN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz) (hfam : RtFam0 mn (bwv UTb) 20#u64) (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (Re bits : U64 → Nat) (n : U64) (a : WA)
     (ha : Wit2.WClock a (witSAc (WitMsg.retypeN mn mu) wNow mt sl uw).machineState) (number : Std.I64)
     (hn : number = fl4_abi.syscall.SysNBSend ∨ number = fl4_abi.syscall.SysSend ∨ number = fl4_abi.syscall.SysCall) :
@@ -155,7 +155,7 @@ theorem utRetype_closedN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot 
 
 set_option maxHeartbeats 16000000 in
 /-- **Closed** (success path): a run whose one step retypes an Untyped into an Endpoint (module docstring). -/
-theorem utRetype_runN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz) (hfam : RtFam mn (bwv UTb) 20#u64) (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
+theorem utRetype_runN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz) (hfam : RtFam0 mn (bwv UTb) 20#u64) (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (Re bits : U64 → Nat) (n : U64) (a : WA)
     (ha : Wit2.WClock a (witSAc (WitMsg.retypeN mn mu) wNow mt sl uw).machineState) (number : Std.I64)
     (hn : number = fl4_abi.syscall.SysNBSend ∨ number = fl4_abi.syscall.SysSend ∨ number = fl4_abi.syscall.SysCall) :
@@ -223,7 +223,7 @@ theorem utRetype_runN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz)
       · exact absurd h (by simp [fl4_abi.syscall.SysSend, fl4_abi.syscall.SysCall])
     subst hblk
     obtain ⟨r1, p, sb, fi, info, buf, length, dest, off, a5, lo, hi, Ac0, Ac', s1r, hslot, hlk, hcap, hinfo, hbuf, hex,
-      hlen, hdp, masks, hfr, hdec, Er, ntok⟩ := hRet (s2 := SU) (a2 := a1) (cptr := 53#u64) ⟨rfl, rfl⟩ rfl
+      hlen, hdp, masks, hfr, hdec, hE, ntok⟩ := hRet (s2 := SU) (a2 := a1) (cptr := 53#u64) ⟨rfl, rfl⟩ rfl
     have Pz : SysPlace bst HK (bootCs 1) (HK).frame (HK).replies (HK).ntfns (w1OS KB IB 1) SU witExtra r1.slot :=
       hslot ▸ ut_sysPlaceK
     have hsa0 : SchedAct bst SU := fun _ hn =>
@@ -236,7 +236,7 @@ theorem utRetype_runN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz)
       have h := untyped.decode.schedAct Wit2.ar1_total hdp Pz D0.ch.sys hcap masks (fun _ => hfr) hsa0 a1 info.label length buf
       rw [hdec', WP.spec_ok] at h
       exact h
-    have E2 := Er.mono (UbFr.subUq D0.ch.kc.uf D0.ch.fu fun b hb => hal b hb)
+    have E2 := hE _ (fun b hb => hal b hb) D0.ch.kc D0.ch.col D0.ch.fu
     have hrunX := syscall.handle_invocation.untyped.runXG Wit2.ar1_total (w1Ar_ktab Wit2.witArA) E2 D0
       (E2.sysPlace_fam D0 ntok rfl) (E2.rvi_fam D0 ntok hRV) (E2.tcbs_sub D0 ntok) (E2.tcbZero D0 ntok hRV)
       (E2.chainD_fam Wit2.ar1_total (w1Ar_ktab Wit2.witArA) D0 masks D0.ch.col.«case».slot (fun _ => hfr) hdec' ntok)
@@ -299,8 +299,8 @@ theorem utRetype_runN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz)
   have osEq : nt.val = 5 → s1aRtSlots OS1 false nt us aligned win = w1OS KB IB 1 := by
     intro h5
     obtain ⟨r1, p, sb, fi, info, buf, length, dest, off, a5, lo, hi, Ac0, Ac', s1r, hslot, hlk, hcap, hinfo, hbuf, hex,
-      hlen, hdp, masks, hfr, hdec, Er, ntok⟩ := hRet (s2 := SU) (a2 := a1) (cptr := 53#u64) ⟨rfl, rfl⟩ rfl
-    exact Er.rt.slots_sc h5 rfl D0.ch.col.«case».slot
+      hlen, hdp, masks, hfr, hdec, hE, ntok⟩ := hRet (s2 := SU) (a2 := a1) (cptr := 53#u64) ⟨rfl, rfl⟩ rfl
+    exact (hE _ (fun b hb => hal b hb) D0.ch.kc D0.ch.col D0.ch.fu).rt.slots_sc h5 rfl D0.ch.col.«case».slot
   exact ⟨Pp, H', OS1, q, aligned, nt, us, win, _, res, s', a', a1, a2, two, hus, absent, ep, ne, frame, rfl, hrun, facts, hbud, e, run,
     S1aRunG.exit Wit2.ar1_total E run, place, osEq⟩
 

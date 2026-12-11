@@ -38,12 +38,27 @@ theorem RtEN.en (h : RtEN nt p sb) : nt.val = 2 ∨ nt.val = 3 := h.imp id And.l
 /-- **The Scheduling Context branch** (Wave 36): `new_type = 5` from an Untyped in the kernel window (the new SC's words join `Ω`, so `SysPlace.win` needs the window; `S1aActUtRtG1`). -/
 def RtSC (nt p sb : U64) : Prop := nt.val = 5 ∧ RtWin p sb
 
-/-- **The object types a Retype step may create** (module docstring): a disjunction, one disjunct per type with its chain / placement / `RunVcpuInv` lemmas (today Endpoint, Notification, Scheduling Context). -/
-def RtFam (nt p sb : U64) : Prop := RtEN nt p sb ∨ RtSC nt p sb
+/-- **The Thread branch** (Wave 36): `new_type = 1` from an Untyped in the kernel window, **and the state fact the TCB creation owes the chain**: the new TCBs' `BOUND_VCPU` (`+3664`) and `RUN_VCPU` words are zero at the end state `q`
+(the creation's words are pinned by the execution, not by the heap: `WinT` keeps them as "zero or `TcbInitK`"; the value comes from `create_object`'s Thread branch, P3's `factsNR` / `utRetype_vcpu0A`). The branch carries the fact, not the common hook (`S1aActUtRtG2`). -/
+def RtTCB (st : machine.Store S) [L : LawfulStore st] (q : S) (aligned nt us win p sb : U64) : Prop :=
+  nt.val = 1 ∧ RtWin p sb ∧ ∀ j, j < win.val →
+    L.mem q (core.num.U64.wrapping_add (bjA aligned (zA nt.val us) j) 3664#u64) = 0#u64 ∧
+    L.mem q (runVcpuA (bjA aligned (zA nt.val us) j)) = 0#u64
 
-theorem RtEN.fam (h : RtEN nt p sb) : RtFam nt p sb := Or.inl h
+/-- **The object types a Retype step may create** (module docstring): a disjunction, one disjunct per type with its chain / placement / `RunVcpuInv` lemmas (today Endpoint, Notification, Scheduling Context and Thread); a branch may carry facts about the end state `q` of the decode. -/
+def RtFam (st : machine.Store S) [L : LawfulStore st] (q : S) (aligned nt us win p sb : U64) : Prop :=
+  RtEN nt p sb ∨ RtSC nt p sb ∨ RtTCB st q aligned nt us win p sb
 
-theorem RtSC.fam (h : RtSC nt p sb) : RtFam nt p sb := Or.inr h
+/-- The state-free part of `RtFam`: the Endpoint / Notification and Scheduling Context branches (what the closed witnesses of `P3/S1aActUt*N` establish). -/
+def RtFam0 (nt p sb : U64) : Prop := RtEN nt p sb ∨ RtSC nt p sb
+
+theorem RtFam0.fam (h : RtFam0 nt p sb) : RtFam st q aligned nt us win p sb := h.elim Or.inl (fun h => Or.inr (Or.inl h))
+
+theorem RtEN.fam (h : RtEN nt p sb) : RtFam st q aligned nt us win p sb := Or.inl h
+
+theorem RtSC.fam (h : RtSC nt p sb) : RtFam st q aligned nt us win p sb := Or.inr (Or.inl h)
+
+theorem RtTCB.fam (h : RtTCB st q aligned nt us win p sb) : RtFam st q aligned nt us win p sb := Or.inr (Or.inr h)
 
 /-- **`SysPlace` over the grown heap for an Endpoint or a Notification, when the source Untyped lies in the kernel window.** -/
 theorem S1aRtIn.sysPlace_inWin

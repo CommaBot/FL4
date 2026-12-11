@@ -3597,7 +3597,10 @@ import Fl4ProofsA64.P3.S1aActUtExitSc2
 import Fl4ProofsA64.P3.S1aActUtPostSc
 import Fl4ProofsA64.P1.S1aActUtSched
 import Fl4ProofsA64.P1.S1aActUtRtG1
+import Fl4ProofsA64.P1.S1aActUtRtG2C
+import Fl4ProofsA64.P1.S1aActUtRtG2
 import Fl4ProofsA64.P1.S1aActUtRtG2A
+import Fl4ProofsA64.P1.S1aActUtRtG2B
 import Fl4ProofsA64.P1.S1aActScCfgVal
 import Fl4ProofsA64.P1.S1aActUtFam
 import Fl4ProofsA64.P1.S1aActUtEntD
@@ -3743,6 +3746,7 @@ import Fl4ProofsA64.P3.S1aMainTcbSys
 import Fl4ProofsA64.P3.S1aActUtPreA
 import Fl4ProofsA64.P3.S1aMainOldBoot
 import Fl4ProofsA64.P3.S1aActUtPreStep3
+import Fl4ProofsA64.P3.S1aActUtPlaceG
 import Fl4ProofsA64.P3.S1aMainSspStep
 import Fl4ProofsA64.P3.S1aMainQ
 import Fl4ProofsA64.P3.S1aNewTcb

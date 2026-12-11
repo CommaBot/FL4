@@ -129,7 +129,7 @@ theorem ut_exitSc (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 →
   obtain ⟨five, base, usI⟩ := hty new E.rt.creation.A.sc
   have five' : nt.val = 5 := by simpa using five
   have hwin : RtWin (bwv UTb) 20#u64 := rtWin_sc (mt := mt) (uw := uw) O hsl hr a
-  have hfam : RtFam nt (bwv UTb) 20#u64 := Or.inr ⟨five', hwin⟩
+  have hfam : RtFam0 nt (bwv UTb) 20#u64 := Or.inr ⟨five', hwin⟩
   have C := E.chainD_sc Wit2.ar1_total (w1Ar_ktab Wit2.witArA) D0 rfl D0.ch.col.«case».slot hfresh run five'
   have q0 := D0.ch.blk.1.choose_spec.choose_spec
   have cur : bL.curW s = RT := by rw [hs]; exact curW2
@@ -373,7 +373,7 @@ theorem ut_exitSc (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 →
   have hRV : RunVcpuInv bst (HK).tcbs s := fun t htt h => absurd ((D0.I.vty.run t htt).resolve_right id) h
   have hRVX : RunVcpuInv bst H'.tcbs X := by
     have h := syscall.handle_invocation.untyped.runG (r1 := { slot := bwv (RRb + 32 * 53), bits_left := 0#u64 })
-      E D0 (E.sysPlace_fam D0 hfam rfl) (E.rvi_fam D0 hfam hRV) (E.tcbs_sub D0 hfam) (E.tcbZero D0 hfam hRV)
+      E D0 (E.sysPlace_fam D0 hfam.fam rfl) (E.rvi_fam D0 hfam.fam hRV) (E.tcbs_sub D0 hfam.fam) (E.tcbZero D0 hfam.fam hRV)
       elr source einfo ebuf eex elen edec
     rw [ehand, WP.spec_ok] at h
     exact h.2.2

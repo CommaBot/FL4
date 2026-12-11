@@ -188,7 +188,7 @@ theorem ut_notCapOfRel {s' : BS} {a' : WA} {σ' : State Unit} {AR : WA → HwRoo
 
 set_option maxHeartbeats 8000000 in
 /-- **Closed** (success path): the bundle at the Retype witness, with `new_type = mn`, the new object of kind `newKind` at `UTb`, and the chain over the grown heap (module docstring). -/
-theorem ut_rtEndN {mn mu : U64} {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz) (hfam : RtFam mn (bwv UTb) 20#u64)
+theorem ut_rtEndN {mn mu : U64} {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz) (hfam : RtFam0 mn (bwv UTb) 20#u64)
     (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U64} (U : UtUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
     (Re bits : U64 → Nat) (n : U64) (a : WA) :
@@ -246,9 +246,9 @@ theorem ut_rtEndN {mn mu : U64} {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn
     have hkk' : newKind nt.val us.val = some k := by rw [hnt]; exact hkk
     exact ⟨k, hkk', by rw [← hbase]; exact E.rt.creation.hn rfl j hj k hkk'⟩
   have ntm : nt = mn := UScalar.eq_of_val_eq hnt
-  have hfam' : RtFam nt (bwv UTb) 20#u64 := by rw [ntm]; exact hfam
+  have hfam' : RtFam0 nt (bwv UTb) 20#u64 := by rw [ntm]; exact hfam
   exact ⟨q, a', H', OS1, Ub', Ac', s1, lo, hi, aligned, nt, us, dest, off, win, run, E, hnt, hus, absent, hk, hUb, Pp,
-    E.chainD_fam Wit2.ar1_total (w1Ar_ktab Wit2.witArA) D0 rfl hsp hfresh run hfam'⟩
+    E.chainD_fam Wit2.ar1_total (w1Ar_ktab Wit2.witArA) D0 rfl hsp hfresh run hfam'.fam⟩
 
 /-- **What a RAM Retype of one object leaves at the end state `q`** (Wave 36): the object is at `UTb` (`aligned = UTb`, window `1`), root slot `1000` holds the new cap `newCapA nt.val UTb us`, it is one of the end slots, and,
 for a type that writes nothing but zeros (`¬ WKA nt`: not a TCB, VCPU or `HighVSpace`), every word of the object is zero at `q`. -/
@@ -404,7 +404,7 @@ theorem ut_chainKUN {mn mu : U64} {r mt sl : U64} {uw : U64 → U64} (Re bits : 
 
 set_option maxHeartbeats 8000000 in
 /-- **Closed** (success path): the Retype's bundle with `Ub = w1Ub` (module docstring). -/
-theorem ut_rtEndUN {mn mu : U64} {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz) (hfam : RtFam mn (bwv UTb) 20#u64)
+theorem ut_rtEndUN {mn mu : U64} {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz) (hfam : RtFam0 mn (bwv UTb) 20#u64)
     (O : OpaqueWA) (OU : OpaqueUtWA) {r mt sl : U64} {uw : U64 → U64} (U : UtUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
     (Re bits : U64 → Nat) (n : U64) (a : WA) :
