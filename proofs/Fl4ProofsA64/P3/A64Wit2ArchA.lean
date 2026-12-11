@@ -122,6 +122,11 @@ def WClock (a : WA) (ms : MachineState) : Prop := a.ms = ms
 /-- The deadline view of the model: core 0 is `dl`, every other core `dlO`. -/
 def witTm (a : WA) (c : Nat) : DeadlineViewA := if c = 0 then a.dl else a.dlO
 
+/-- **[W] The spec's clock and the raw counter agree** at a state whose last observation is the next raw sample. A witness-world fact about
+two `opaque` oracles (both `0` there); a separate named premise, carried as the field `OpaqueWA.hNow`. -/
+def WitClockAgree : Prop := ∀ ms : MachineState, ms.lastMachineTime = fl4RawCounterOracle (ms.timeState + 1) →
+  fl4ReadRawCounter ms = getCurrentTime ms
+
 /-- **The facts about `opaque` constants the witness world needs** [P] (module docstring). Only independent facts, one per
 constant (a value of the constant's type is a model: `P3/A64Wit2PlatA`); `hag`, `hconv`, `hlimit`, `maxP` and `v2` are
 *derived* below from the real definitions (`fl4MinBudget`, `MIN_BUDGET`, `fl4TicksToUs`, ...). `irq` is a property of
@@ -153,10 +158,8 @@ structure OpaqueWA : Prop where
   period : fl4MaxPeriodUs = MAX_PERIOD_US
   /-- the raw counter oracle is monotone (`opaque fl4RawCounterOracle`) -/
   hC : ∀ i, fl4RawCounterOracle i ≤ fl4RawCounterOracle (i + 1)
-  /-- the spec's clock and the raw counter agree at a state whose last observation is the next raw sample (`opaque
-  timeOracle`, `opaque fl4RawCounterOracle`; witness world: both oracles are `0`; `KEntryFaultInA.hNow`) -/
-  hNow : ∀ ms : MachineState, ms.lastMachineTime = fl4RawCounterOracle (ms.timeState + 1) →
-    fl4ReadRawCounter ms = getCurrentTime ms
+  /-- **[W]** `WitClockAgree` (`opaque timeOracle`, `opaque fl4RawCounterOracle`; `KEntryFaultInA.hNow`) -/
+  hNow : WitClockAgree
 
 theorem wConvA (t : Word64) : BitVec.ofNat 64 (t.toNat * 1000000 / 1000000000) = t / (1000 / 1) := by
   apply BitVec.eq_of_toNat_eq
