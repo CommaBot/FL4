@@ -87,7 +87,7 @@ theorem tcb_foot_out {s : BS} {H : Heap} {c sc cn t nx : U64} {cf : Tcb3Cfg} (G 
   have e0 : wa cf.d ⟨BitVec.ofNat 64 0⟩ = cf.d := by
     apply UScalar.eq_of_val_eq
     rw [wa_valP]
-    have : (⟨BitVec.ofNat 64 0⟩ : U64).val = 0 := by simp
+    have : (⟨BitVec.ofNat 64 0⟩ : U64).val = 0 := rfl
     rw [this, Nat.add_zero]
     exact Nat.mod_eq_of_lt (by omega)
   have hd0 : djA cn cf.d 0 = slotIdx cn cf.d := by
