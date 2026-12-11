@@ -324,7 +324,7 @@ theorem S1aRtIn.sysPlace_tcb
       have high := E.creation.A.aw
       rw [hz12] at high
       omega
-  have ty := E.slotTy_tcb hnt h1 hd hsp B
+  have ty := E.slotTy_tcb hnt h1 rfl hsp B
   exact
     { heap := E.heapOK
       os := E.creation.osok E.kept pos
@@ -342,7 +342,6 @@ theorem S1aRtIn.sysPlace_tcb
         rcases hy with hy | hy
         · exact E.place.wu y (E.creation.os y hy)
         · have hk : (L.ksb s).val + 788736 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ (L.ksb s).val := by
-            subst hd
             exact (R.stz.2.2 slot R.src p sb fi R.cap).2
           obtain ⟨r1, r2⟩ := E.creation.newSl_region E.kept hy
           have wl : (layout.ks.WORK_UNITS).val < 788736 := by simp [layout.ks.WORK_UNITS]
