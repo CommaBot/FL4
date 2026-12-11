@@ -3681,6 +3681,7 @@ import Fl4ProofsA64.P3.S1aCfgSys
 import Fl4ProofsA64.P3.S1aRunWr
 import Fl4ProofsA64.P1.S1aCfgTDisp
 import Fl4ProofsA64.P3.S1aCfgTOkA
+import Fl4ProofsA64.P3.S1aBudArch
 import Fl4ProofsA64.P3.S1aTcbPost
 import Fl4ProofsA64.P3.S1aSspOkA
 import Fl4ProofsA64.P1.S1aActEntTcbWr

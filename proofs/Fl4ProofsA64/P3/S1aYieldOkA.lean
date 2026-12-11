@@ -2,6 +2,7 @@ import Fl4ProofsA64.P1.S1aSchedYieldEnt2
 import Fl4ProofsA64.P3.A64BudgetWordsA
 import Fl4ProofsA64.P3.S1aRunCtx
 import Fl4ProofsA64.P3.S1aRunStab
+import Fl4ProofsA64.P3.S1aBudArch
 
 /-!
 P3 (aarch64, Wave 36 slot 5): **the whole `syscall.syscall … SysYield` success branch of the root `Yield` that switches to another thread** (`syscall.syscall.yield.switch_ok`, mainline step 8), in the state-predicate form
@@ -139,9 +140,9 @@ theorem syscall.syscall.yield.switch_ok {T Cs Ω Sg Ac : Set U64} {H : Heap} {s 
     (hidle : bL.mem x (bL.nodeA x layout.node.IDLE_SC) ≠ osc)
     (hhi : bL.rhead x osc = hi) (hti : bL.rtail x osc = ti)
     (hc : bL.mem x (bL.nodeA x layout.node.CONSUMED) = c) (hosc0 : osc ≠ 0#u64) (hba : osc ∈ Ac)
-    (hbud : ∀ (a1 : WA) (m : U64), sporadic.min_budget AR1 a1 = ok m →
+    (hbud : BudArchOK a x (fun m =>
       c.val ≤ (bL.mem x (raA osc hi)).val ∧ m.val ≤ (bL.mem x (raA osc hi)).val - c.val ∧
-        m.val ≤ (wa (bL.mem x (raA osc hi)) (bL.mem x (raA osc ti))).val)
+        m.val ≤ (wa (bL.mem x (raA osc hi)) (bL.mem x (raA osc ti))).val))
     (hQt : Q (bL.cpu x) 255#u64 = [t]) (htst : bL.mem x (stA t) = sched.TS_RESTART)
     (htinq : bL.mem x (inqA t) = sched.Q_QUEUED) (hty : bL.mem x (yieldA t) = 0#u64) (htsc : bL.mem x (scA t) = tsc)
     (htsc0 : tsc ≠ 0#u64) (hne : tsc ≠ osc) (hpt : bL.mem x (prioA t) = 255#u64) (hat : bL.mem x (affA t) = bL.cpu x)
@@ -156,7 +157,7 @@ theorem syscall.syscall.yield.switch_ok {T Cs Ω Sg Ac : Set U64} {H : Heap} {s 
   have hcx : bL.curW x = r := ctxx.cur
   obtain ⟨a1, hn⟩ := clk
   obtain ⟨mb, emb, -⟩ := specEx (Wit2.ar1_minBudget a1)
-  obtain ⟨hcle, hmbc, hge⟩ := hbud a1 mb emb
+  obtain ⟨hcle, hmbc, hge⟩ := hbud a1 hn mb emb
   have hosc : bL.mem x (bL.nodeA x layout.node.CUR_SC) = osc := ctxx.csc
   have hc' : bL.mem x (bL.nodeAt x (bL.cpu x) layout.node.CONSUMED) = c := hc
   have hbo : syscall.budget_ok bst AR1 x a = ok (true, x, a1) :=
