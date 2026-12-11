@@ -108,7 +108,14 @@ def MainRun9Post (r mt sl : U64) (uw : U64 → U64) (Re bits : U64 → Nat) (a :
       bL.mem y9 (epHeadA EP) = 0#u64 ∧ bL.mem y9 (wa EP layout.ep.TAIL_STATE) = 0#u64 ∧ Aligned EP ∧
       (∀ b, Aligned b → InObj EP .ep b → OutsideObjs bst g3.H.tcbs g3.Cs y9 b ∧ b ∉ g9.H.omega) ∧
   bL.ksb y9 = KB ∧ bL.cpu y9 = 0#u64 ∧
-  capA bst y9 (mainSlot (bwv RRb) 1001#u64) = .Thread TT
+  capA bst y9 (mainSlot (bwv RRb) 1001#u64) = .Thread TT ∧
+  -- the exit record, with `q9` pinned by the decode
+  (∃ (H9 : Heap) (q9 : BS) (a1 ad : WA),
+    g9 = { g3 with H := H9, OS := s1aRtSlots g3.OS false 2#u64 0#u64 EP 1#u64,
+                   Hr := HvRt bst (s1aRtSlots g3.OS false 2#u64 0#u64 EP 1#u64) q9, U := rtUserSet g3.U EP 2#u64 0#u64 1#u64 } ∧
+    syscall.budget_ok bst AR1 (rcPre (usrS4 RT y8 epBl epRl) RT) a = ok (true, rcPre (usrS4 RT y8 epBl epRl) RT, a1) ∧
+    untyped.decode bst AR1 (rcPre (usrS4 RT y8 epBl epRl) RT) a1 fl4_abi.label.UntypedRetype 6#u64 (tcbSrc (bwv RRb) epCf)
+      (.Untyped (bwv UTb) epCf.sb 8192#u64 false) (bwv IPb) (rcExtra (tcbExt (bwv RRb) epCf)) = ok (core.result.Result.Ok (), q9, ad))
 
 set_option maxHeartbeats 2000000 in
 /-- **Step 9 as a step of the run, from the exit of entry 8** (module docstring). -/
@@ -378,7 +385,7 @@ theorem main_run_9_step {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : He
     ep_retype E2 R4 (by rw [vRR]; norm_num) Msg Tgt clk hhd hraS hbud KT SC3 Gm rfl rfl
   have run9 := S1aRunG.next run8 ni hW w hP2 u uv step
   have exit9 := S1aStepG.exit Wit2.ar1_total E2 step
-  obtain ⟨capY, ehead, etail, eal, eout, -, tcbKeep, -, same⟩ := hrest
+  obtain ⟨capY, ehead, etail, eal, eout, -, tcbKeep, -, same, hg9⟩ := hrest
   have djd : djA (bwv RRb) epCf.d 0 = bwv (RRb + 32 * 1002) := by
     have z : wa epCf.d (⟨BitVec.ofNat 64 0⟩ : U64) = epCf.d := by
       apply UScalar.eq_of_val_eq
@@ -640,7 +647,7 @@ theorem main_run_9_step {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : He
     rw [sl_eq 1002#u64 (by simp)]
     rw [djd] at capY
     exact capY
-  exact ⟨g9, y9, a9, P0, run9, exit9, step, esys, Rg, pl, hEp, hnone, same, old9, keepW, ttKeep, cap2, ehead, etail, eal, eout, hksn.trans (wU.1.trans hkx), hcn.trans (wU.2.1.trans hcx), cap1001⟩
+  exact ⟨g9, y9, a9, P0, run9, exit9, step, esys, Rg, pl, hEp, hnone, same, old9, keepW, ttKeep, cap2, ehead, etail, eal, eout, hksn.trans (wU.1.trans hkx), hcn.trans (wU.2.1.trans hcx), cap1001, hg9⟩
 
 end
 
