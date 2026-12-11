@@ -30,7 +30,7 @@ def NewTcbZero (st : machine.Store S) [L : LawfulStore st] (s : S) (t : U64) : P
 theorem newTcbZero_of_win {s : S} {t z : U64} (ht : TcbAddr t) (hz : z.val = 12) (hW : WinT st s t z 1) (hI : TcbInit0 st s t) :
     NewTcbZero st s t := by
   refine ⟨fun K hK h8 hn => ?_, hI⟩
-  have hv : (wa t K).val = t.val + K.val := tw_val ht hK
+  have hv : (wa t K).val = t.val + K.val := tw_val ht.fits hK
   have hal : Aligned (wa t K) := by
     have := ht.align
     unfold Aligned; rw [hv]; omega
@@ -53,22 +53,28 @@ theorem NewTcbZero.state {s : S} {t : U64} (h : NewTcbZero st s t) : L.mem s (st
 theorem NewTcbZero.word {s : S} {t : U64} (h : NewTcbZero st s t) {K : U64} (hK : K.val < 4096) (h8 : K.val % 8 = 0)
     (hn : ¬ TcbInitK K.val) : L.mem s (wa t K) = 0#u64 := h.1 K hK h8 hn
 
+theorem u64_val_ofNat (n : Nat) (h : n < 2 ^ 64) : (⟨BitVec.ofNat 64 n⟩ : U64).val = n := by
+  show (BitVec.ofNat 64 n).toNat = n
+  rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt h
+
 /-- **Both words of a cap slot `i < 7` of a new TCB are zero.** -/
 theorem NewTcbZero.slot {s : S} {t i : U64} (h : NewTcbZero st s t) (ht : TcbAddr t) (hi : i.val < 7) :
     L.mem s (slotIdx t i) = 0#u64 ∧ L.mem s (wa (slotIdx t i) 8#u64) = 0#u64 := by
   have v : (slotIdx t i).val = t.val + i.val * 32 := slotIdx_val ht.fits hi
+  have k0 := u64_val_ofNat (i.val * 32) (by omega)
+  have k8 := u64_val_ofNat (i.val * 32 + 8) (by omega)
   have e0 : slotIdx t i = wa t ⟨BitVec.ofNat 64 (i.val * 32)⟩ := by
     apply UScalar.eq_of_val_eq
-    rw [v, tw_val ht (by simp; omega)]; simp
+    rw [v, tw_val ht.fits (by omega)]; omega
   have e8 : wa (slotIdx t i) 8#u64 = wa t ⟨BitVec.ofNat 64 (i.val * 32 + 8)⟩ := by
     apply UScalar.eq_of_val_eq
-    rw [core.num.U64.wrapping_add_val_eq, v, tw_val ht (by simp; omega)]
+    rw [core.num.U64.wrapping_add_val_eq, v, tw_val ht.fits (by omega)]
     have := ht.fits
     simp [U64.size_def, U64.numBits]
     omega
   constructor
-  · rw [e0]; exact h.2 _ (Or.inr (Or.inr (by simp; omega)))
-  · rw [e8]; exact h.2 _ (Or.inr (Or.inr (by simp; omega)))
+  · rw [e0]; exact h.2 _ (Or.inr (Or.inr ⟨by omega, by omega⟩))
+  · rw [e8]; exact h.2 _ (Or.inr (Or.inr ⟨by omega, by omega⟩))
 
 end
 
