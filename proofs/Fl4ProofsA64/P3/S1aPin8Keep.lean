@@ -5,8 +5,8 @@ import Fl4ProofsA64.P3.S1aMainSeg7
 P3 (aarch64, W36 slot 5): **steps 6 and 7 keep the words `Main8` reads** (`keep8_step6`, `keep8_step7`).
 
 `pin8_cases` sorts a word of `Pin8` into: a word of the root thread or of `t` at an offset neither step writes; one of the node words `CONSUMED`, `CUR_TIME`,
-`IDLE_SC`, `IDLE_THREAD`; or a word outside both TCBs and the node block. The two write sets are then read off against it. Step 6 writes `t`'s `FAULT_TYPE`,
-so `keep8_step6` excludes that word (its value is exported by `MainRun6Post`). Step 7 rewrites the root SC's two refill amounts and `CONSUMED` with the
+`IDLE_SC`, `IDLE_THREAD`; or a word outside both TCBs and the node block. The two write sets are then read off against it. `t`'s `FAULT_TYPE`, which step 6 writes,
+is not a word of `Pin8` (its value is exported by `MainRun6Post`). Step 7 rewrites the root SC's two refill amounts and `CONSUMED` with the
 values they had; the root SC's `consumed` word (`rsc + 8`) is excluded.
 Premises: hypotheses only. No [S]/[J]. New file only.
 -/
@@ -81,7 +81,7 @@ theorem pin8_cases {p : MainP} {y : BS} (G : Geo8 p y) {b : U64} (h : Pin8 p y b
     have := congrArg UScalar.val (e.symm.trans e')
     rw [kv, nv, nb] at this
     omega
-  rcases h with (hs | hn) | ht | hr | ⟨o, hc, e⟩
+  rcases h with (hs | hn) | ht | hr | hc
   · exact Or.inr (Or.inr (Or.inr (scFar p.sc N hs.1 hs.2.1)))
   · rcases hn with ⟨lo, hi, -⟩ | e | e | e | e | ⟨k, hk, e⟩ | e | e | e | e | e | e
     · exact Or.inr (Or.inr (Or.inr (scFar p.rsc M lo hi)))
@@ -110,20 +110,23 @@ theorem pin8_cases {p : MainP} {y : BS} (G : Geo8 p y) {b : U64} (h : Pin8 p y b
   · rcases hr with e | e
     · exact Or.inl ⟨3432, by simp [ROff8], e⟩
     · exact Or.inl ⟨3368, by simp [ROff8], e⟩
-  · refine Or.inr (Or.inr (Or.inr (cnFar o ?_ e)))
-    unfold COff8 at hc
-    omega
+  · rcases hc with ⟨o, hc, e⟩ | e | e | e
+    · refine Or.inr (Or.inr (Or.inr (cnFar o ?_ e)))
+      unfold COff8 at hc
+      omega
+    · exact Or.inr (Or.inr (Or.inr (cnFar 88 (by omega) e)))
+    · exact Or.inr (Or.inr (Or.inr (cnFar 120 (by omega) e)))
+    · exact Or.inr (Or.inr (Or.inr (scFar p.sc N (by omega) (by omega))))
 
 /-- Two 4096-aligned TCBs share a word only at the same thread and offset. -/
 theorem tcbWord_eq {u v : U64} (hu : u.val % 4096 = 0) (hv : v.val % 4096 = 0) {k j : Nat} (hk : k < 4096) (hj : j < 4096)
     (e : u.val + k = v.val + j) : k = j := by omega
 
-/-- **Step 6 keeps the pinned words but `t`'s `FAULT_TYPE`.** -/
+/-- **Step 6 keeps the pinned words.** -/
 theorem keep8_step6 {p : MainP} {y5 z : BS} {rl : List (U64 × U64)} (G : Geo8 p y5) (hrl : ∀ q ∈ rl, q.1.val < 37)
     (w : WritesIn bst y5 z (fun b => UsrAW [] rl p.r b ∨ WrResW bst (rcPre (usrS4 p.r y5 [] rl) p.r) p.r p.t b)) :
-    KeepW bst y5 z (fun b => Pin8 p y5 b ∧ b.val ≠ p.t.val + 3376) := by
-  refine KeepW.of_writes w (fun b _ hb hW => ?_)
-  obtain ⟨hp, hf⟩ := hb
+    KeepW bst y5 z (Pin8 p y5) := by
+  refine KeepW.of_writes w (fun b _ hp hW => ?_)
   have M := G.dRsc
   have hr := M.tr
   have ht := M.tt
@@ -253,6 +256,55 @@ theorem step7W_shape {r t rsc hi ti b : U64} {z : BS} (hr : TcbAddr r) (ht : Tcb
   · exact Or.inl ⟨t, Or.inr rfl, 512, by simp [W7Off], by rw [w, fv t ht _ (by simp)]; simp⟩
   · exact Or.inl ⟨t, Or.inr rfl, 3328, by simp [W7Off], by rw [w, stA_eq, fv t ht _ (by simp)]; simp⟩
 
+/-- **No pinned word is a word step 7 writes in a TCB or the node block**, `CONSUMED` aside. -/
+theorem pin8_not_w7 {p : MainP} {z : BS} {b : U64} (G : Geo8 p z) (hp : Pin8 p z b)
+    (h3 : b ≠ bL.nodeAt z (bL.cpu z) layout.node.CONSUMED)
+    (hs : (∃ u, (u = p.r ∨ u = p.t) ∧ ∃ j : Nat, W7Off j ∧ b.val = u.val + j) ∨
+      ∃ o : U64, W7NOff o.val ∧ o.val < 4288 ∧ b = bL.nodeAt z (bL.cpu z) o) : False := by
+  have M := G.dRsc
+  have hr := M.tr
+  have ht := M.tt
+  have ra : p.r.val % 4096 = 0 := by simpa using hr.align
+  have ta : p.t.val % 4096 = 0 := by simpa using ht.align
+  have ua : ∀ u, (u = p.r ∨ u = p.t) → u.val % 4096 = 0 := fun u h => by rcases h with rfl | rfl <;> assumption
+  have jlt : ∀ j, W7Off j → j < 4096 := fun j h => by unfold W7Off at h; omega
+  have un : ∀ u, (u = p.r ∨ u = p.t) → ∀ o : U64, o.val < 4288 → ∀ j < 4096, u.val + j ≠ (bL.nodeAt z (bL.cpu z) o).val := by
+    intro u hu o ho j hj e
+    rcases hu with rfl | rfl
+    · have := M.nR o ho; omega
+    · have := M.nT o ho; omega
+  rcases hs with ⟨u, hu, j, hj, e'⟩ | ⟨o', ho', hl, e'⟩
+  all_goals rcases pin8_cases G hp with ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | ⟨o, ho, e⟩ | far
+  · have kl : k < 4096 := by unfold ROff8 at hk; omega
+    have := tcbWord_eq ra (ua u hu) kl (jlt j hj) (e.symm.trans e')
+    subst this
+    unfold ROff8 W7Off at *; omega
+  · have kl : k < 4096 := by unfold TOff8 at hk; omega
+    have := tcbWord_eq ta (ua u hu) kl (jlt j hj) (e.symm.trans e')
+    subst this
+    unfold TOff8 W7Off at *; omega
+  · have ol : o.val < 4288 := by
+      rcases ho with rfl | rfl | rfl | rfl <;> simp [layout.node.CONSUMED, layout.node.CUR_TIME, layout.node.IDLE_SC, layout.node.IDLE_THREAD]
+    exact un u hu o ol j (jlt j hj) (by rw [← e', e])
+  · have := jlt j hj
+    rcases hu with rfl | rfl
+    · have := far.1; omega
+    · have := far.2.1; omega
+  · have kl : k < 4096 := by unfold ROff8 at hk; omega
+    exact un p.r (Or.inl rfl) o' hl k kl (by rw [← e, e'])
+  · have kl : k < 4096 := by unfold TOff8 at hk; omega
+    exact un p.t (Or.inr rfl) o' hl k kl (by rw [← e, e'])
+  · have ol : o.val < 4288 := by
+      rcases ho with rfl | rfl | rfl | rfl <;> simp [layout.node.CONSUMED, layout.node.CUR_TIME, layout.node.IDLE_SC, layout.node.IDLE_THREAD]
+    by_cases hoo : o = o'
+    · rcases ho with h | h | h | h
+      · exact h3 (by rw [e, h])
+      all_goals
+        rw [← hoo, h] at ho'
+        simp [W7NOff, layout.node.CUR_TIME, layout.node.IDLE_SC, layout.node.IDLE_THREAD] at ho'
+    · exact nodeAt_ne G.placed ol hl (fun h => hoo (UScalar.eq_of_val_eq h)) (e.symm.trans e')
+  · exact far.2.2 o' hl e'
+
 /-- **Step 7 keeps the pinned words but the root SC's `consumed` word** (the rewritten words keep their values). -/
 theorem keep8_step7 {p : MainP} {z y : BS} (G : Geo8 p z) (hcur : bL.curW z = p.r) (haff : bL.mem z (affA p.r) = bL.cpu z)
     (hF : bL.curW (bL.wr z (Endp.regA p.r layout.reg.FAULT_IP)
@@ -288,53 +340,17 @@ theorem keep8_step7 {p : MainP} {z y : BS} (G : Geo8 p z) (hcur : bL.curW z = p.
     rw [← e, vc, e, h3]
     exact hc0.symm
   refine w.mem_eq ab (fun hW => ?_)
-  have ua : ∀ u, (u = p.r ∨ u = p.t) → u.val % 4096 = 0 := fun u h => by rcases h with rfl | rfl <;> assumption
-  have jlt : ∀ j, W7Off j → j < 4096 := fun j h => by unfold W7Off at h; omega
-  have un : ∀ u, (u = p.r ∨ u = p.t) → ∀ o : U64, o.val < 4288 → ∀ j < 4096, u.val + j ≠ (bL.nodeAt z (bL.cpu z) o).val := by
-    intro u hu o ho j hj e
-    rcases hu with rfl | rfl
-    · have := M.nR o ho; omega
-    · have := M.nT o ho; omega
   have sc8 : (core.num.U64.wrapping_add p.rsc layout.sc.CONSUMED).val = p.rsc.val + 8 := by
     have e8 : layout.sc.CONSUMED.val = 8 := by simp [layout.sc.CONSUMED]
     rw [core.num.U64.wrapping_add_val_eq, e8,
       show UScalar.size UScalarTy.U64 = 2 ^ 64 by simp [U64.size_def, U64.numBits]]
     exact Nat.mod_eq_of_lt (by have := M.scFit; omega)
-  rcases step7W_shape hr ht hcur haff hF hA hW with ⟨u, hu, j, hj, e'⟩ | ⟨o', ho', hl, e'⟩ | e' | e' | e'
-  rotate_left 2
+  rcases step7W_shape hr ht hcur haff hF hA hW with s | s | e' | e' | e'
+  · exact pin8_not_w7 G hp h3 (Or.inl s)
+  · exact pin8_not_w7 G hp h3 (Or.inr s)
   · exact hne8 (by rw [e', sc8])
   · exact h1 e'
   · exact h2 e'
-  all_goals rcases pin8_cases G hp with ⟨k, hk, e⟩ | ⟨k, hk, e⟩ | ⟨o, ho, e⟩ | far
-  · have kl : k < 4096 := by unfold ROff8 at hk; omega
-    have := tcbWord_eq ra (ua u hu) kl (jlt j hj) (e.symm.trans e')
-    subst this
-    unfold ROff8 W7Off at *; omega
-  · have kl : k < 4096 := by unfold TOff8 at hk; omega
-    have := tcbWord_eq ta (ua u hu) kl (jlt j hj) (e.symm.trans e')
-    subst this
-    unfold TOff8 W7Off at *; omega
-  · have ol : o.val < 4288 := by
-      rcases ho with rfl | rfl | rfl | rfl <;> simp [layout.node.CONSUMED, layout.node.CUR_TIME, layout.node.IDLE_SC, layout.node.IDLE_THREAD]
-    exact un u hu o ol j (jlt j hj) (by rw [← e', e])
-  · have := jlt j hj
-    rcases hu with rfl | rfl
-    · have := far.1; omega
-    · have := far.2.1; omega
-  · have kl : k < 4096 := by unfold ROff8 at hk; omega
-    exact un p.r (Or.inl rfl) o' hl k kl (by rw [← e, e'])
-  · have kl : k < 4096 := by unfold TOff8 at hk; omega
-    exact un p.t (Or.inr rfl) o' hl k kl (by rw [← e, e'])
-  · have ol : o.val < 4288 := by
-      rcases ho with rfl | rfl | rfl | rfl <;> simp [layout.node.CONSUMED, layout.node.CUR_TIME, layout.node.IDLE_SC, layout.node.IDLE_THREAD]
-    by_cases hoo : o = o'
-    · rcases ho with h | h | h | h
-      · exact h3 (by rw [e, h])
-      all_goals
-        rw [← hoo, h] at ho'
-        simp [W7NOff, layout.node.CUR_TIME, layout.node.IDLE_SC, layout.node.IDLE_THREAD] at ho'
-    · exact nodeAt_ne G.placed ol hl (fun h => hoo (UScalar.eq_of_val_eq h)) (e.symm.trans e')
-  · exact far.2.2 o' hl e'
 
 end
 
