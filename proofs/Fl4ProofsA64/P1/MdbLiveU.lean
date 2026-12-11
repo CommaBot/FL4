@@ -926,7 +926,7 @@ theorem untyped.retype.liveRF (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64}
         (fun _ => WinT.zero s2 aligned (zA nt.val us)), fun _ _ h => (Nat.not_lt_zero _ h).elim⟩)) ?_
   rintro r ⟨-, ⟨⟨G', -, -, -, hold, -, hnew⟩, nf, -, hsr⟩, hF, -, hD, hX, hWT, hHi⟩
   have hW : WritesIn st s1 r.2.1 (RFw st H1 Sg s1 (WKA nt) aligned (zA nt.val us) win.val) :=
-    hF.mono fun b hb => RFw'.toRFw C.src C.dO hnx hb
+    hF.mono fun b hb => RFw'.toRFw C.os C.src C.dO hnx hb
   refine ⟨⟨hW, hold, ⟨nf, hsr⟩, hnew, hD, fun _ hwk b hb h1 h2 => ?_⟩, hX, hWT, hHi, hF⟩
   have hnf : (nwA st s1).val < p.val + fi1.val ∨ p.val + 2 ^ sb.val ≤ (nwA st s1).val :=
     hnF slot C.src p sb fi1 C.cap
