@@ -27,7 +27,7 @@ theorem mainFit_boot (t sl : U64) : MainFit (mainBootP t sl) where
   cnFit := by show (bwv RRb).val + 2 ^ 18 ≤ _; rw [vRR]; norm_num
 
 theorem W3Geo.of_post3 {t sl nfi : U64} {s4 y : BS} {g1 g' : S1aG BS} {extra : Aeneas.Std.Array obj.Slot 3#usize}
-    (post : Post3 g1 g' s4 y extra (bwv RRb) (bwv UTb) nfi t) (hnfi : nfi.val = 128)
+    (post : Post3 g1 g' s4 y extra (bwv RTb) (bwv RRb) (bwv UTb) nfi t mainCf) (hnfi : nfi.val = 128)
     (hk : bL.ksb s4 = KB) (hc : bL.cpu s4 = 0#u64) :
     W3Geo (mainBootP t sl) s4 (rcPre s4 (bwv RTb)) := by
   have ha := post.addr
@@ -44,7 +44,7 @@ theorem W3Geo.of_post3 {t sl nfi : U64} {s4 y : BS} {g1 g' : S1aG BS} {extra : A
     simpa [mainBootP] using h2
   · have h3 := ha.2.2
     rw [vUT] at h3
-    exact h3
+    simpa [mainBootP] using h3
 
 end
 
