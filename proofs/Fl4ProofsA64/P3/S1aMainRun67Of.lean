@@ -6,8 +6,8 @@ import Fl4ProofsA64.P3.S1aMainRun7Y
 P3 (aarch64, W36 slot 5): **main-line steps 6 and 7 on the boot parameters** (`main_run_67_of`):
 `main_run_6_of`, then the seam `main_seam67_of`, then `main_run_7_of`.
 
-The premises are those of `main_run_6_of` (the step-2 and step-3 posts, `run5` / `exit5` / `R5`, `M6`, `hclk`, `hSP`, `O` / `hsl`)
-and `hSP7`: `SysPlace` at the exit of the step-6 syscall (to be released by the `SysPlace` exit of `main_run_6_of`).
+The premises are those of `main_run_6_of` (the step-2 and step-3 posts, `run5` / `exit5` / `R5`, `M6`, `hclk`, `hSP`, `hcpu`, `O` / `hsl`);
+`SysPlace` at the exit of step 6, which step 7 reads, is the one `main_run_6_of` returns.
 The step-7 clock is released inside (`ClockStill.of_curTime`: step 6 does not write `CUR_TIME`); it is the initial `a`.
 Premises: hypotheses only. No [S]/[J]. New file only.
 -/
@@ -47,9 +47,7 @@ theorem main_run_67_of {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Hea
     (hclk : ClockStill (st := bst) AR1 a y5)
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {gslot : U64}
     (hSP : SysPlace bst g3.H g3.Cs g3.H.frame g3.H.replies g3.H.ntfns g3.OS y5 extra gslot)
-    (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
-    (hSP7 : ∀ (z : BS) (a6' : WA), syscall.syscall bst AR1 (usrS4 RT y5 [] (rl6 main6Ip main6Sp)) a fl4_abi.syscall.SysSend false = ok (false, z, a6') →
-      SysPlace bst g3.H g3.Cs g3.H.frame g3.H.replies g3.H.ntfns g3.OS z extra gslot) :
+    (hcpu : (bL.cpu y5).val < 128) (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) :
     ∃ (z y : BS),
       (∃ a6' : WA, syscall.syscall bst AR1 (usrS4 RT y5 [] (rl6 main6Ip main6Sp)) a fl4_abi.syscall.SysSend false = ok (false, z, a6')) ∧
       S1aRunG bst AR1 {bwv KTb} Re (fun _ => 1) Wit2.ar1_plat.ipa (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q
@@ -58,8 +56,8 @@ theorem main_run_67_of {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Hea
         (fun _ => 1) Wit2.ar1_plat.ipa (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q g3.Ty y ∧
       RunCtx0 bst g3.H.tcbs (mainP7 sl y5).t (mainP7 sl y5).sc (mainP7 sl y5).cp y ∧ MainEnd (mainP7 sl y5).t y ∧
       ∃ (b : Bool) (a8 : WA), syscall.syscall bst AR1 (usrS4 RT z [] []) a fl4_abi.syscall.SysYield false = ok (b, y, a8) := by
-  obtain ⟨z, run6, exit6, R6, qw, zst, zinq, -, -, -, zcons, fΩ, fT, fN, W, hsys⟩ :=
-    main_run_6_of P S run5 exit5 R5 M6 hclk hSP O hsl
+  obtain ⟨z, run6, exit6, R6, qw, zst, zinq, -, -, -, zcons, fΩ, fT, fN, W, a6', hsys, hSPz⟩ :=
+    main_run_6_of P S run5 exit5 R5 M6 hclk hSP hcpu O hsl
   obtain ⟨M7, hr7, hrsc7, hcn7, hsc7, hcrg, hcg, hcd, hA7, hrr⟩ := main_seam67_of exit5 M6 W qw zst zinq zcons fΩ fT fN
   have hct : bL.mem z (bL.nodeA z layout.node.CUR_TIME) = bL.mem y5 (bL.nodeA y5 layout.node.CUR_TIME) := by
     unfold LawfulStore.nodeA
@@ -67,10 +65,8 @@ theorem main_run_67_of {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Hea
     exact fN layout.node.CUR_TIME (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME])
       (by simp [W6NOff, layout.node.CUR_TIME])
   obtain ⟨y, run7, exit7, R0, hend, hy⟩ := main_run_7_of (mainP7 sl y5) P S hr7 hrsc7 hcn7 hsc7 hcrg hcg hcd hA7
-    run6 exit6 R6 M7 hrr a (hclk.of_curTime hct) hsl (by
-      obtain ⟨a6', e⟩ := hsys
-      exact hSP7 z a6' e)
-  exact ⟨z, y, hsys, run7, exit7, R0, hend, hy⟩
+    run6 exit6 R6 M7 hrr a (hclk.of_curTime hct) hsl hSPz
+  exact ⟨z, y, ⟨a6', hsys⟩, run7, exit7, R0, hend, hy⟩
 
 end
 
