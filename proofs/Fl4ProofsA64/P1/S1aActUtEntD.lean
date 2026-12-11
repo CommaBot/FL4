@@ -86,7 +86,7 @@ def UtRetHook (H : Heap) (Cs OS Vc Uq : Set U64) (ia ie : Nat) (U : Set U64)
       syscall.decode_invocation st ar s2 a2 info.label length r1.slot (.Untyped p sb fi false) blk false false false buf
         extra = ok (core.result.Result.Ok (), q, a') ∧
       S1aRtEnd st H Cs OS Vc Uq U Ac0 s2 ia ie r1.slot p sb fi false extra H' OS1 Ac' s1 q lo hi aligned nt us dest off win ∧
-      RtFam nt p sb
+      RtFam st q aligned nt us win p sb
 
 set_option maxHeartbeats 1500000 in
 /-- **A `Send` / `NBSend` / `Call` of the Untyped Retype, with the grown heap at the exit** (module docstring). -/

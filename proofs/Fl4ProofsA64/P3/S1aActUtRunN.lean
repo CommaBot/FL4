@@ -64,7 +64,7 @@ theorem ut_hpreN (O : OpaqueWA) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : sp
 
 set_option maxHeartbeats 16000000 in
 /-- **`UtRetHook` at the Retype state** (module docstring). -/
-theorem ut_hRetN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz) (hfam : RtFam mn (bwv UTb) 20#u64) (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+theorem ut_hRetN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz) (hfam : RtFam0 mn (bwv UTb) 20#u64) (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (a1 : WA) (blk : Bool) :
     ∃ (H' : Heap) (OS1 : Set U64) (q : BS) (aligned nt us win : U64), (∃ k, newKind nt.val us.val = some k ∧ H' (bwv UTb) = some k) ∧
       nt.val = mn.val ∧ (nt.val = 4 ∨ nt.val = 5 → us.val = mu.val) ∧
@@ -102,14 +102,14 @@ theorem ut_hRetN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz) (hfa
     rfl
   refine ⟨{ slot := SLU, bits_left := 0#u64 }, bwv UTb, 20#u64, 0#u64, witInfoU, bwv IPb, 6#u64, dest, off, a', lo, hi,
     (H1).scs, Ac', s1, rfl, elr, source, einfo, ebuf, eex, elen, ut_decPreK, wit_frameMasksU,
-    fun _ => rfl, ?_, E, by rw [UScalar.eq_of_val_eq two]; exact hfam⟩
+    fun _ => rfl, ?_, E, by rw [UScalar.eq_of_val_eq two]; exact hfam.fam⟩
   rw [syscall.decode_invocation.untyped_eq]
   exact run
 
 
 set_option maxHeartbeats 16000000 in
 /-- **`utRetype.entD` at the Retype state: `Send`, `NBSend` and `Call` end in the chain over the grown heap** (module docstring). -/
-theorem utRetype_closedN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz) (hfam : RtFam mn (bwv UTb) 20#u64) (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
+theorem utRetype_closedN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz) (hfam : RtFam0 mn (bwv UTb) 20#u64) (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw) (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv)
     (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (Re bits : U64 → Nat) (n : U64) (a : WA)
     (ha : Wit2.WClock a (witSAc (WitMsg.retypeN mn mu) wNow mt sl uw).machineState) (number : Std.I64)
     (hn : number = fl4_abi.syscall.SysNBSend ∨ number = fl4_abi.syscall.SysSend ∨ number = fl4_abi.syscall.SysCall) :
@@ -155,7 +155,7 @@ theorem utRetype_closedN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot 
 
 set_option maxHeartbeats 16000000 in
 /-- **Closed** (success path): a run whose one step retypes an Untyped into an Endpoint (module docstring). -/
-theorem utRetype_runN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz) (hfam : RtFam mn (bwv UTb) 20#u64) (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
+theorem utRetype_runN {ot : ApiObjectType} {sz : Nat} (hpin : UtPin mn mu ot sz) (hfam : RtFam0 mn (bwv UTb) 20#u64) (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (Re bits : U64 → Nat) (n : U64) (a : WA)
     (ha : Wit2.WClock a (witSAc (WitMsg.retypeN mn mu) wNow mt sl uw).machineState) (number : Std.I64)
     (hn : number = fl4_abi.syscall.SysNBSend ∨ number = fl4_abi.syscall.SysSend ∨ number = fl4_abi.syscall.SysCall) :
