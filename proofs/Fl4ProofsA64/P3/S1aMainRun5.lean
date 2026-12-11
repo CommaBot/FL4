@@ -8,7 +8,7 @@ import Fl4ProofsA64.P3.S1aMainConsts
 P3 (aarch64, W36 slot 4): **`main_run_5`: the closed five-step prefix of the main line** (`main_run_4`, then the user step and `TCBConfigure` on the new TCB).
 
 `MainRun5Post` = `MainRun4Post … ∧` the run, the exit state `y5`, `RunCtx`, the write set from `y3`, `Main6` (what step 6 reads, `main_seam56`)
-and the `syscall` equation that pins `y5` from `y4`. The run, `y4` and its equation are those of `main_run_4`: `main_step45` is run from the same `y3`, and its own
+the `syscall` equation that pins `y5` from `y4` and `SysPlace` at `y5`. The run, `y4` and its equation are those of `main_run_4`: `main_step45` is run from the same `y3`, and its own
 step-4 exit is `y4` (`syscall` is a function).
 Premises: those of `cfg_two_step` only: [P] `OpaqueWA`; [W] `OpaqueUtWA`, `UtUw uw`; `MIN_BUDGET ≤ sl`; `specPtr r = armGlobalPtPtr`; `WClock`. No [S]. New file only.
 -/
@@ -49,7 +49,9 @@ def MainRun5Post (r mt sl : U64) (uw : U64 → U64) (Re bits : U64 → Nat) (a :
   WritesIn bst y3 y5 (W45 sl y3) ∧
   Main6 g3.H ((mainBootP TT sl).withV ((mainBootP TT sl).v56 y5)) y5 ∧
   -- the exit state of step 5 is pinned by its `syscall`
-  ∃ a9 : WA, syscall.syscall bst AR1 (usrS4 RT y4 (bl5 IP) rl5) a fl4_abi.syscall.SysSend false = ok (false, y5, a9)
+  (∃ a9 : WA, syscall.syscall bst AR1 (usrS4 RT y4 (bl5 IP) rl5) a fl4_abi.syscall.SysSend false = ok (false, y5, a9)) ∧
+  -- `SysPlace` at the exit, for step 3's extra cap and source slot (`main_step45`)
+  SysPlace bst g3.H g3.Cs g3.H.frame g3.H.replies g3.H.ntfns g3.OS y5 (rcExtra (tcbExt (bwv RRb) mainCf)) (bwv (RRb + 32 * 53))
 
 /-- **Closed** (module docstring). -/
 theorem main_run_5 (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
@@ -99,7 +101,7 @@ theorem main_run_5 (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     (.CNode (mainBootP TT sl).cp (mainBootP TT sl).crg (mainBootP TT sl).cg (mainBootP TT sl).cd))
   obtain ⟨⟨v0, v1⟩, hE1, -⟩ := specEx (Fl4ProofsA64.P0.capability.Cap.encode.p0
     (.Pml4 (mainBootP TT sl).vq true (mainBootP TT sl).vm))
-  obtain ⟨y5, run5, exit5, R5, -, hprio, hsct, htcb, hst, ⟨hS0, hS1, -⟩, -, -, -, w, y4', a4', a5', es4', es5⟩ :=
+  obtain ⟨y5, run5, exit5, R5, -, hprio, hsct, htcb, hst, ⟨hS0, hS1, -⟩, -, -, -, w, y4', a4', a5', es4', es5, hSPy5⟩ :=
     main_step45 (p := mainBootP TT sl) (ib := IP) (mcp := 255#u64) run3 exit3 R inv (mainBoot_atExit3 TT sl)
       ⟨Wit2.ar1_plat, rfl⟩ a hclk hbud hib ht0 (by simp) hp3.place U4 V hE0 hE1
   have e4 : y4 = y4' := (Prod.mk.inj (Prod.mk.inj (ok_inj_ff (es4.symm.trans es4'))).2).1
@@ -107,7 +109,7 @@ theorem main_run_5 (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
   have M6 := main_seam56 (p := mainBootP TT sl) exit3 R inv (mainBoot_atExit3 TT sl) U4.off (fun q hq => (bl4_ipb q hq).1)
     hprio hsct htcb hst hS0 hS1 hE0 (mainBoot_encWf TT sl) w
   exact ⟨Pp, H', OS1, q, aligned, nt, us, win, g', res, s', a', a1, a2, y2, a4, g3, y3, a5, q3, H3, a6, a7, y4, y5,
-    M, run5, exit5, R5, w, M6, a5', es5⟩
+    M, run5, exit5, R5, w, M6, ⟨a5', es5⟩, hSPy5⟩
 
 end
 

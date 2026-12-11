@@ -1,5 +1,6 @@
 import Fl4ProofsA64.P3.S1aMainSeg4
 import Fl4ProofsA64.P3.S1aMainCfgStep
+import Fl4ProofsA64.P3.S1aMainCfgPlace
 
 /-!
 P3 (aarch64, W36 slot 2): **steps 4 and 5 of the main line from `MainInv`** (**`main_step45`**): `main_step4`, then the
@@ -9,7 +10,7 @@ its write set.
 Premises: [P] `hP`, `hclk` (`ClockStill` at the step-3 exit state); [W] `hbud` (`BudArchOK`); [g] `UsrApart` and `SspWOS` (user
 words apart); the two cap encodings
 `hE0`/`hE1`; step-3 exit facts not in `MainInv`: `RunCtx`, `SysPlace` (any `extra slot`), `ib ≠ 0`, `t ≠ 0`, `mcp ≤ 255`.
-The premises are not shown satisfiable together **[V?]**. No [S]/[J]. New file only.
+The conclusion ends with `SysPlace` at the step-5 exit (same `extra gslot` as `hSP`, `cfg_place_next`). The premises are not shown satisfiable together **[V?]**. No [S]/[J]. New file only.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -113,7 +114,8 @@ theorem main_step45 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
           SspW (rcPre (usrS4 p.r y (bl4 ib) (rl4 mcp)) p.r) p.r p.t p.sc mcp b) ∨
         (UsrAW (bl5 ib) rl5 p.r b ∨ Cfg5W p y b)) ∧
       ∃ (y4 : BS) (a4 a5 : WA), syscall.syscall bst AR1 (usrS4 p.r y (bl4 ib) (rl4 mcp)) a fl4_abi.syscall.SysSend false = ok (false, y4, a4) ∧
-        syscall.syscall bst AR1 (usrS4 p.r y4 (bl5 ib) rl5) a fl4_abi.syscall.SysSend false = ok (false, y', a5) := by
+        syscall.syscall bst AR1 (usrS4 p.r y4 (bl5 ib) rl5) a fl4_abi.syscall.SysSend false = ok (false, y', a5) ∧
+        SysPlace bst g1.H g1.Cs g1.H.frame g1.H.replies g1.H.ntfns g1.OS y' extra gslot := by
   have hUP := U.page
   have hbo := U.off
   have hAp : ∀ b, UsrAW (bl4 ib) (rl4 mcp) p.r b → ∀ z ∈ g1.OS, ¬ (z.val ≤ b.val ∧ b.val < z.val + 32) :=
@@ -580,7 +582,19 @@ theorem main_step45 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
     have hn4 : ∀ o : U64, o.val < 4288 → bL.nodeAt y (bL.cpu y) o ≠ scTcbA p.sc := fun o ho => ne _ _ (by
       have := inv.dSc.nSc o ho; omega)
     exact k5 _ a0 hb4 (by omega) (by omega) (ne _ _ (by omega)) hn4 (by omega)
-  refine ⟨y', step.1, step.2, R', ?_, ?_, ?_, ?_, p4, p1, p2, p3, ?_, ?_, y4, a4, a', hsys4, hsys5⟩
+  have hPre := rc_cfg_pre (a := a) (cptr := 1001#u64) (buf := ib) (slot := mainSlot p.cn 1001#u64)
+    (sa0 := mainSlot p.cn 2#u64) (sa1 := mainSlot p.cn 3#u64) (sa2 := mainSlot p.cn 0#u64) (hi := p.hi) (amt := p.hA)
+    (bc := 122#u64) (cp0 := 2#u64) (cp1 := 3#u64) (cp2 := 0#u64) (t := p.t)
+    R5 hx clk hhi hamt hbudx (by have := Mx.cnFit; omega) inv.cn0 hcap
+    (rg _ _ (by simp [rl5])) (rg _ _ (by simp [rl5])) hib
+    (eq_of_spec_fd Fl4ProofsA64.P0.Consts.msg.BUF_CAPS.spec)
+    (bg _ _ (by simp [bl5]; rfl)) (bg _ _ (by simp [bl5]; rfl)) (bg _ _ (by simp [bl5]; rfl))
+    (by simp) (by simp) (by simp) (by simp)
+    (by simpa using c1001) (by simpa using c2.1) (by simpa using c3.1) (by simpa using c0')
+    (capK _ (by simp) _ inv.slNew) hbufx
+    (hN _ (by simp [layout.tcb.SLOT_CTABLE])) (hN _ (by simp [layout.tcb.SLOT_VTABLE])) (hN _ (by simp [layout.tcb.SLOT_BUFFER]))
+  have hSP5 := cfg_place_next (a := a) exit4 (by rw [R4y.cur]; exact R4y.nidle) R4y hSP4 hUP5 hal5 hrl hAp5 hP R5 hPre hsys5
+  refine ⟨y', step.1, step.2, R', ?_, ?_, ?_, ?_, p4, p1, p2, p3, ?_, ?_, y4, a4, a', hsys4, hsys5, hSP5⟩
   · rw [keepT _ (al _ _ (by omega) (by simp) (by simp; omega)) (by omega) (by omega)]; exact q1
   · have a0 : Aligned (prioA p.t) := by unfold Aligned; omega
     rw [keepT _ a0 (by omega) (by omega)]; exact q2
