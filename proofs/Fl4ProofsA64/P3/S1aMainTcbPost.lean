@@ -209,7 +209,7 @@ theorem tcb_post_y {H : Heap} {c sc cn t nx UT nfi : U64} {cf : Tcb3Cfg} {s q y 
       rcases e with e | e | e | e | e <;>
         exact nodeOut _ (by simp [layout.node.SCHED_ACTION, layout.node.ARMED, layout.node.REPROGRAM, layout.node.IPI_PENDING,
           layout.node.IPI_PENDING_HI]) e
-  have capKeep : ∀ x : U64, cn.val + 8 ≤ x.val → x.val + 16 ≤ cn.val + 2 ^ 18 → x.val % 8 = 0 →
+  have capKeep : ∀ x : U64, cn.val ≤ x.val → x.val + 16 ≤ cn.val + 2 ^ 18 → x.val % 8 = 0 →
       capA bst y x = capA bst q x := fun x l1 l2 l3 => by
     have x8 : (wa x 8#u64).val = x.val + 8 := waV (by simp; omega)
     unfold capA

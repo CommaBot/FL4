@@ -152,11 +152,14 @@ theorem untyped.decode.tcbOk {A : Type} {ar : machine.Arch A} (hA : P0.ArchTotal
     unfold RtWin at h
     by_contra hc
     have : 2 ^ 64 ≤ 2 ^ cf.sb.val := Nat.pow_le_pow_right (by norm_num) (by omega)
-    rw [layout.PPTR_BASE.val_eq] at h
+    rw [Fl4ProofsA64.P0.Consts.layout.PPTR_BASE.val_eq] at h
     omega
   obtain ⟨i2, e2, hi2⟩ := spec_exists_u (shl1_val (x := cf.sb) hsb)
   have hfi : nfi.val + 4096 ≤ i2.val := by
     have := G.lo; have := G.fits; rw [hi2]; omega
+  have b2 := UScalar.hBounds i2
+  have bn := UScalar.hBounds nfi
+  simp [U64.size_def, U64.numBits] at b2 bn
   have hs3 : (core.num.U64.wrapping_sub i2 nfi).val = i2.val - nfi.val := by
     rw [core.num.U64.wrapping_sub_val_eq]; simp [U64.size_def, U64.numBits]; omega
   have h63 : (12#u64 &&& 63#u64 : U64) = 12#u64 := by rfl
