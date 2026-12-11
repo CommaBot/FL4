@@ -29,7 +29,9 @@ theorem tcbAddr_lit {u : U64} {n : Nat} (hu : u.val = n) (h0 : n ≠ 0) (h4 : n 
   { ne0 := fun e => h0 (by rw [e] at hu; simpa using hu.symm), align := by rw [hu]; exact h4, fits := by rw [hu]; exact hf }
 
 /-- **Boot positions of the parameters and arch facts** (module docstring). -/
-structure W3Geo (p : MainP) (s y : BS) : Prop where
+structure W3Geo (p : MainP) (cf : Tcb3Cfg) (s y : BS) : Prop where
+  hk : cf.k = 53#u64
+  hd : cf.d = 1001#u64
   hr : p.r = bwv RTb
   hcn : p.cn = bwv RRb
   hrsc : p.rsc = bwv SCb
@@ -44,7 +46,7 @@ structure W3Geo (p : MainP) (s y : BS) : Prop where
   hthi : p.t.val + 4096 ≤ UTb + 2 ^ 20
 
 section geo
-variable {p : MainP} {s y : BS} (G : W3Geo p s y)
+variable {p : MainP} {cf : Tcb3Cfg} {s y : BS} (G : W3Geo p cf s y)
 include G
 
 theorem W3Geo.vr : p.r.val = RTb := by rw [G.hr]; exact vRT
@@ -62,10 +64,15 @@ theorem W3Geo.nv {o : U64} (ho : o.val < 4288) : (bL.nodeAt y (bL.cpu y) o).val 
 theorem W3Geo.nsy (o : U64) : bL.nodeAt s (bL.cpu s) o = bL.nodeAt y (bL.cpu y) o := by
   rw [G.hcs, nodeAt_of_ksb G.hks]
 
+/-- The node words of the state after the entry prefix (`rcPre s p.r`) are the state `y`'s. -/
+theorem W3Geo.nsr (o : U64) : bL.nodeAt (rcPre s p.r) (bL.cpu (rcPre s p.r)) o = bL.nodeAt y (bL.cpu y) o := by
+  unfold rcPre
+  rw [LawfulStore.cpu_wr, nodeAt_of_ksb (LawfulStore.ksb_wr ..), G.nsy]
+
 end geo
 
 section pinnum
-variable {p : MainP} {s y : BS} (G : W3Geo p s y)
+variable {p : MainP} {cf : Tcb3Cfg} {s y : BS} (G : W3Geo p cf s y)
 include G
 
 /-- **The pinned words of `MainOld` as numbers** (boot positions). -/
@@ -137,7 +144,7 @@ def W3Num (t : U64) (b : U64) : Prop :=
   (t.val ≤ b.val ∧ b.val < t.val + 4096)
 
 section apart
-variable {p : MainP} {s y : BS} (G : W3Geo p s y)
+variable {p : MainP} {cf : Tcb3Cfg} {s y : BS} (G : W3Geo p cf s y)
 include G
 
 /-- **A word of `W3Num` is no pinned and no changing word** (the arithmetic). -/
@@ -154,8 +161,9 @@ theorem W3Geo.apart_of_num {b : U64} (hn : W3Num p.t b) : ¬ MainPinOld p y b �
     omega
 
 /-- **`W3` as numbers, but the PREV word of the old successor** (`nx + 16`). -/
-theorem W3Geo.num_of_W3 {H : Heap} (hT : ∀ u, H u = some .tcb → u = p.idl ∨ u = p.r) {b : U64} (h : W3 s p.r p.cn p.t H b)
-    (hnx : ¬ ∃ nx : U64, nx ≠ 0#u64 ∧ nx = nxA bst (bL.wr s (stA p.r) sched.TS_RESTART) (tcbSrc p.cn) ∧ b = wa nx 16#u64) :
+theorem W3Geo.num_of_W3 {H : Heap} (hT : ∀ u, H u = some .tcb → u = p.idl ∨ u = p.r) {b : U64} (h : W3 s p.r p.cn p.t cf H b)
+    (hnx : ¬ ∃ nx : U64, nx ≠ 0#u64 ∧ nx = nxA bst (bL.wr (rcPre s p.r) (stA p.r) sched.TS_RESTART) (tcbSrc p.cn cf) ∧
+      b = wa nx 16#u64) :
     W3Num p.t b := by
   have vr := G.vr
   have vcn := G.vcn
@@ -165,22 +173,27 @@ theorem W3Geo.num_of_W3 {H : Heap} (hT : ∀ u, H u = some .tcb → u = p.idl �
   have ai : TcbAddr p.idl := tcbAddr_lit hid (by norm_num) (by norm_num) (by norm_num)
   have sl : ∀ k : U64, k.val < 8192 → (mainSlot p.cn k).val = RRb + 32 * k.val := fun k hk => by
     rw [mainSlot_val (by rw [vcn]; omega) (by omega), vcn]
-  have s53 : (tcbSrc p.cn).val = RRb + 1696 := by
+  have s53 : (tcbSrc p.cn cf).val = RRb + 1696 := by
     have e := sl 53#u64 (by simp)
+    unfold tcbSrc
+    rw [G.hk]
     show (mainSlot p.cn 53#u64).val = _
     rw [e]; simp
-  have s1001 : (tcbDst p.cn).val = RRb + 32032 := by
+  have s1001 : (tcbDst p.cn cf).val = RRb + 32032 := by
     have e := sl 1001#u64 (by simp)
+    unfold tcbDst
+    rw [G.hd]
     show (mainSlot p.cn 1001#u64).val = _
     rw [e]; simp
-  have nw : ∀ o : U64, o.val < 4288 → (bL.nodeAt s (bL.cpu s) o).val = KBn + 223488 + o.val := fun o ho => by
-    rw [G.nsy, G.nv ho]
-  have hkw : bL.ksb (bL.wr s (stA p.r) sched.TS_RESTART) = bL.ksb s := LawfulStore.ksb_wr ..
-  have nwv : (nwA bst (bL.wr s (stA p.r) sched.TS_RESTART)).val = KBn + 223488 + 88 := by
-    have hf : (bL.ksb (bL.wr s (stA p.r) sched.TS_RESTART)).val + ksSizeA ≤ 2 ^ 64 := by
-      rw [hkw, G.hks, vk]; unfold ksSizeA; norm_num
+  have nw : ∀ o : U64, o.val < 4288 → (bL.nodeAt (rcPre s p.r) (bL.cpu (rcPre s p.r)) o).val = KBn + 223488 + o.val := fun o ho => by
+    rw [G.nsr, G.nv ho]
+  have hksr : bL.ksb (rcPre s p.r) = bL.ksb s := LawfulStore.ksb_wr ..
+  have hkw : bL.ksb (bL.wr (rcPre s p.r) (stA p.r) sched.TS_RESTART) = bL.ksb (rcPre s p.r) := LawfulStore.ksb_wr ..
+  have nwv : (nwA bst (bL.wr (rcPre s p.r) (stA p.r) sched.TS_RESTART)).val = KBn + 223488 + 88 := by
+    have hf : (bL.ksb (bL.wr (rcPre s p.r) (stA p.r) sched.TS_RESTART)).val + ksSizeA ≤ 2 ^ 64 := by
+      rw [hkw, hksr, G.hks, vk]; unfold ksSizeA; norm_num
     unfold nwA
-    rw [Fl4ProofsA64.P3.Sched.nodeAt_valSc hf (by simp) (by simp), hkw, G.hks, vk]; simp
+    rw [Fl4ProofsA64.P3.Sched.nodeAt_valSc hf (by simp) (by simp), hkw, hksr, G.hks, vk]; simp
   unfold W3Num
   rcases h with h | h | h | h | h
   · have hv : b.val = RTb + 3328 := by rw [h, vStA ar, vr]
@@ -190,7 +203,7 @@ theorem W3Geo.num_of_W3 {H : Heap} (hT : ∀ u, H u = some .tcb → u = p.idl �
   · have hv : b.val = RTb + 528 := by
       rw [h, Endp.regA_val ar (by simp [layout.reg.FAULT_IP]), vr]; simp [layout.reg.FAULT_IP]
     omega
-  · have hv : ∀ o : U64, b = bL.nodeA s o → o.val < 4288 → b.val = KBn + 223488 + o.val := fun o e ho => by
+  · have hv : ∀ o : U64, b = bL.nodeA (rcPre s p.r) o → o.val < 4288 → b.val = KBn + 223488 + o.val := fun o e ho => by
       rw [e]; unfold LawfulStore.nodeA; exact nw o ho
     rcases h with h | h | h | h | h
     · have := hv _ h (by simp); simp at this; omega
@@ -208,7 +221,9 @@ theorem W3Geo.num_of_W3 {H : Heap} (hT : ∀ u, H u = some .tcb → u = p.idl �
     · exact absurd ⟨_, h0, rfl, h⟩ hnx
     · have : i = 0 := by omega
       subst this
-      simp only at h
+      have hd0 : djA p.cn cf.d 0 = tcbDst p.cn cf := by
+        unfold djA tcbDst; rw [G.hd]; rfl
+      rw [hd0] at h
       rcases h with h | h | h | h
       · have hv : b.val = RRb + 32032 := by rw [h, s1001]
         omega
@@ -232,7 +247,7 @@ theorem W3Geo.num_of_W3 {H : Heap} (hT : ∀ u, H u = some .tcb → u = p.idl �
 end apart
 
 section nxsec
-variable {p : MainP} {s y : BS} (G : W3Geo p s y)
+variable {p : MainP} {cf : Tcb3Cfg} {s y : BS} (G : W3Geo p cf s y)
 include G
 
 /-- **The PREV word of an `OS` slot is no pinned and no changing word** (`nx + 16`, `nx ∈ w1OS`; the four shapes of `w1OS_val`). -/
@@ -267,10 +282,11 @@ theorem W3Geo.nx16 {x : U64} (hx : x ∈ w1OS KB IB 1) :
 
 /-- **`W3` is apart from the pinned and the changing words of `MainOld`** (the `hW` of `MainOld.of_writes`; module docstring). `hnx`: the source's old successor, if non-null, is an `OS` slot (`MdbST`). -/
 theorem W3Geo.apart_old {H : Heap} (hT : ∀ u, H u = some .tcb → u = p.idl ∨ u = p.r)
-    (hnx : nxA bst (bL.wr s (stA p.r) sched.TS_RESTART) (tcbSrc p.cn) ≠ 0#u64 →
-      nxA bst (bL.wr s (stA p.r) sched.TS_RESTART) (tcbSrc p.cn) ∈ w1OS KB IB 1)
-    {b : U64} (h : W3 s p.r p.cn p.t H b) : ¬ MainPinOld p y b ∧ ¬ MainChgOldAddr p y b := by
-  by_cases hx : ∃ nx : U64, nx ≠ 0#u64 ∧ nx = nxA bst (bL.wr s (stA p.r) sched.TS_RESTART) (tcbSrc p.cn) ∧ b = wa nx 16#u64
+    (hnx : nxA bst (bL.wr (rcPre s p.r) (stA p.r) sched.TS_RESTART) (tcbSrc p.cn cf) ≠ 0#u64 →
+      nxA bst (bL.wr (rcPre s p.r) (stA p.r) sched.TS_RESTART) (tcbSrc p.cn cf) ∈ w1OS KB IB 1)
+    {b : U64} (h : W3 s p.r p.cn p.t cf H b) : ¬ MainPinOld p y b ∧ ¬ MainChgOldAddr p y b := by
+  by_cases hx : ∃ nx : U64, nx ≠ 0#u64 ∧ nx = nxA bst (bL.wr (rcPre s p.r) (stA p.r) sched.TS_RESTART) (tcbSrc p.cn cf) ∧
+      b = wa nx 16#u64
   · obtain ⟨nx, h0, he, hb⟩ := hx
     subst hb
     have hm : nx ∈ w1OS KB IB 1 := he ▸ hnx (he ▸ h0)
