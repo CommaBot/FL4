@@ -3773,6 +3773,7 @@ import Fl4ProofsA64.P3.S1aMainSeg6
 import Fl4ProofsA64.P3.S1aMainUsr6
 import Fl4ProofsA64.P3.S1aMainSeam67
 import Fl4ProofsA64.P3.S1aMainSeg7
+import Fl4ProofsA64.P3.S1aMainUsrApart
 import Fl4ProofsA64.P3.S1aMainOfW
 import Fl4ProofsA64.P3.S1aMainRun3
 import Fl4ProofsA64.P3.S1aMainOldUsr
