@@ -47,7 +47,7 @@ theorem schedcontext.bind_tcb.schedActG (hA : P0.ArchTotal ar) {s : S} (a : A) (
   have tc4 : L.mem s4 (scTcbA sc) = t := by
     have := (hX4.2.2.bound t ht (by rw [sc4]; exact hsc0)).2.1; rwa [sc4] at this
   have hsc' : sc ≠ 0#u64 → L.mem s4 (scTcbA sc) ≠ 0#u64 →
-      L.mem s4 (scTcbA sc) ∈ T ∧ OutsideObjs st T Cs s4 (scCoreA sc) ∧ L.mem s4 (scCoreA sc) ∈ Cs ∧
+      L.mem s4 (scTcbA sc) ∈ H.tcbs ∧ OutsideObjs st H.tcbs Cs s4 (scCoreA sc) ∧ L.mem s4 (scCoreA sc) ∈ Cs ∧
         L.actionW s4 ≠ L.mem s4 (scTcbA sc) := fun _ _ => by
     rw [tc4]
     exact ⟨ht, h4.omega _ ((objs_omega hX4.1 hSg4.sub).2 sc hsc).2.1, hX4.2.2.core sc hsc, by rw [ea4]; exact hna⟩
@@ -67,9 +67,9 @@ theorem schedcontext.bind_tcb.schedActG (hA : P0.ArchTotal ar) {s : S} (a : A) (
       hnc (by rw [← ea4, ← ea5]; exact h0) (by rw [← ec4, ← ec5]; exact e)
     refine WP.spec_bind (WP.spec_and (sched.enqueue.sch s5 t Q5 R5 h5 hB5 hSg5 ht (fun _ => hrl) (fun _ => hrun)
       (fun _ => hbd) (fun _ => hA5))
-      (sched.enqueue.schedAct (Sg := Sg) s5 t Q5 R5 h5 hSg5 ht hs5 hcur5)) ?_
+      (sched.enqueue.schedAct (Sg := H.frame) s5 t Q5 R5 h5 hSg5 ht hs5 hcur5)) ?_
     rintro s6 ⟨⟨⟨⟨Q6, R6, h6⟩, hB6, f6⟩, -, -, -⟩, hs6⟩
-    refine WP.spec_bind (sched.reschedule_required.schedAct (Sg := Sg) s6 Q6 R6 h6 hB6 (hSg5.fr f6)) ?_
+    refine WP.spec_bind (sched.reschedule_required.schedAct (Sg := H.frame) s6 Q6 R6 h6 hB6 (hSg5.fr f6)) ?_
     intro s7 h7
     exact (WP.spec_ok _).2 h7
   · exact (WP.spec_ok _).2 hs5

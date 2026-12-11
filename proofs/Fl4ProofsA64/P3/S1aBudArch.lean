@@ -1,4 +1,5 @@
 import Fl4ProofsA64.P3.S1aRunCtx
+import Fl4ProofsA64.P3.A64Wit2ArchA
 
 /-!
 P3 (aarch64, Wave 36 slot 5): **`BudArchOK`, the arch number of the budget check, with the clock return as its antecedent** (one named predicate for the entry lemmas).
@@ -11,7 +12,7 @@ Premises: none (a definition). Not covered: the other arch numbers (`CfgArchOK`'
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
-open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit
 open Fl4ProofsA64.P3.Wit2 (WA AR1)
 
 noncomputable section
