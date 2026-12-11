@@ -164,7 +164,7 @@ theorem sched.activate_thread.either (s : S) (a : A) {t sc ts K : U64} {Q : U64 
       WritesIn st s s' (fun b => b = core.num.U64.wrapping_add t 512#u64 ∨ b = stA t) ⦄ := by
   rcases hK with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
   · refine WP.spec_mono (sched.activate_thread.restartV (ar := ar) s a h hcur hy hst hsc hsc0 hrel hactive hΩ hres) ?_
-    rintro s' a' ⟨ha, fe, finv, fcur, fst, fw⟩
+    rintro ⟨s', a'⟩ ⟨ha, fe, finv, fcur, fst, fw⟩
     refine ⟨ha, ?_, finv, fcur, fst, fw⟩
     have hta := h.tcbs t (hcur ▸ h.curT)
     rw [fe]; unfold activateWr
