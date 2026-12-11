@@ -472,7 +472,7 @@ theorem syscall.yield.switchV (hA : P0.ArchTotal ar) (x : S) (a : A) {Q : U64 �
       L.ksb s' = L.ksb x ∧ L.cpu s' = L.cpu x ∧
       (∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 512 → K.val ≠ 3328 → K.val ≠ 3480 → K.val ≠ 3488 →
         K.val ≠ 3496 → K.val ≠ 3504 → K.val ≠ 3592 →
-        L.mem s' (core.num.U64.wrapping_add t K) = L.mem x (core.num.U64.wrapping_add t 528#u64)) ∧
+        L.mem s' (core.num.U64.wrapping_add t K) = L.mem x (core.num.U64.wrapping_add t K)) ∧
       L.mem s' (L.nodeA x layout.node.TIMER_MIN) = 0#u64 ∧ L.mem s' (L.nodeA x layout.node.RELEASE_HEAD) = 0#u64 ⦄ := by
   have hG := syscall.yield.switchG (ts := sched.TS_RESTART) (K := 528#u64) hA x a h hB hS homega hosc hq hact hidle hrr hhi hti hdist hc hsc hosc0 hrinq0 hrun hact0 hmin hge hba hready hQt htst (Or.inl ⟨rfl, rfl⟩) htinq hty htsc htsc0 hne hpt hat hrp hra htin htr htact htY htm hrh hdt hdtY
   exact hG
