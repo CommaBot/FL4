@@ -98,10 +98,10 @@ theorem UtEnd.vcOK_tcb
       omega
     · obtain ⟨e1, e2⟩ := bj_facts hj hfit
       have hz : (zA nt.val us).val = 12 := by rw [hnt]; simp [zA]
-      rw [hz] at e1 e2
+      rw [hz] at e1 e2 hfit
       refine Or.inr ⟨hd, j, hj, 2, Or.inl ⟨hnt, by norm_num⟩, ?_⟩
       rw [sbWordA_eq, wa_val, show (64#u64 : U64).val = 64 from rfl, Nat.mod_eq_of_lt (by omega)]
-      omega
+      first | done | omega
 
 /-- **`VrOK` at a Thread creation's end without a reset.** -/
 theorem UtEnd.vrOK_tcb
