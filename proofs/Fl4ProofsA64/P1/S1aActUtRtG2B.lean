@@ -125,7 +125,7 @@ theorem VcTy.heap_tcb
       buf := fun t ht hne => ?_
       ks := h.ks }
   · obtain ⟨hw, h1, h2⟩ := h.obj v hv
-    refine And.intro (fun o ho h8 => ?_) (And.intro (h1.imp id g) (h2.imp id g))
+    refine And.intro (fun o ho h8 => ?_) (And.intro (h1.imp id fun m => g _ .tcb m) (h2.imp id fun m => g _ .tcb m))
     obtain ⟨c1, c2, c3⟩ := hw o ho h8
     exact ⟨c1, Heap.omega_mono g c2, U.frame_en X hr1 c2 c3⟩
   · rcases (U.tcbs_tcb hnt hr1).1 ht with ht0 | ⟨hd, j, hj, rfl⟩
@@ -219,5 +219,135 @@ theorem S1aRtEnd.rvi_tcb
   · exact absurd (hz j hj) running
 
 end
+
+section place2
+variable
+  (E : S1aRtIn st H Cs OS U0 Ac s ia ie slot p sb fi dev extra H1 H' OS1 s1 q lo hi aligned nt us dest off win)
+  (hnt : nt.val = 1) (h1 : H1 = H)
+include E hnt h1
+
+/-- **Every slot is typed over the grown heap at the end state** (a Thread creation; the new TCBs' seven slots are `Null`; as `slotTy_sc`). -/
+theorem S1aRtIn.slotTy_tcb (hd : dev = false) (hsp : SlotPlaced H OS)
+    (B : SysL st H' Cs (s1aRtSlots OS1 dev nt us aligned win) ia ie q) :
+    SlotTy st H'.tcbs H'.omega H'.frame H' H'.replies H'.ntfns (s1aRtSlots OS1 dev nt us aligned win) q := by
+  have eOS := E.os1_tcb hnt h1 hsp
+  have hT := fun t => E.creation.tcbs_tcb hnt h1 (t := t)
+  intro x hx
+  refine ⟨fun c hc => ?_, ?_⟩
+  · have cap : capA st q x = c := okinj ((CapRt.decode_eq _ _).symm.trans hc)
+    by_cases null : c = .Null
+    · rw [null]; exact CapTy.null
+    by_cases untyped : ∃ a b d e, c = .Untyped a b d e
+    · obtain ⟨a, b, d, e, rfl⟩ := untyped
+      refine ⟨⟨⟨?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩ <;> intros <;> contradiction
+    rcases E.capAt hx cap null (fun a b d e h => untyped ⟨a, b, d, e, h⟩) with ⟨old, -, kept⟩ | ⟨j, hj, -, new⟩
+    · have typed := (E.place.ty x old).1 c (by rw [CapRt.decode_eq]; exact congrArg ok kept)
+      obtain ⟨⟨ht, hirq, hio, hcn, hz, hth⟩, hin⟩ := typed  -- audit:anon-ok `A5.I.DelCapOK` is a `def` of conjunctions
+      refine ⟨⟨⟨?_, ?_, ?_⟩, hirq, hio, ?_, ?_, ?_⟩, ?_, ?_⟩  -- audit:anon-ok `A5.I.DelCapOK` / `CapTyped` are `def`s of conjunctions
+      · exact fun p b x y z w e => E.grow_en h1 (ht.1 p b x y z w e)
+      · exact fun p b x y e => ⟨E.grow_en h1 (ht.2.1 p b x y e).2, E.grow_en h1 (ht.2.1 p b x y e).2⟩
+      · intro p g e
+        rw [E.replies_tcb hnt h1]
+        exact ht.2.2 p g e
+      · exact fun p r g b e => ⟨E.slotW_tcb hnt h1 (hcn p r g b e).1, fun i hi => E.slotW_tcb hnt h1 ((hcn p r g b e).2 i hi)⟩
+      · exact fun p t n e => ⟨E.slotW_tcb hnt h1 (hz p t n e).1, fun i hi => E.slotW_tcb hnt h1 ((hz p t n e).2 i hi)⟩
+      · intro p e
+        exact (hT p).2 (Or.inl (hth p e))
+      · intro p r g b e i hi
+        exact Or.inl (by rw [eOS]; exact hin.1 p r g b e i hi)
+      · intro p t n e i hi
+        exact Or.inl (by rw [eOS]; exact hin.2 p t n e i hi)
+    · have isThread : c = .Thread (bjA aligned (zA nt.val us) j) := by
+        rw [new, hnt]; rfl
+      rw [isThread]
+      have hnew : bjA aligned (zA nt.val us) j ∈ H'.tcbs := (hT _).2 (Or.inr ⟨hd, j, hj, rfl⟩)
+      refine ⟨⟨⟨fun _ _ _ _ _ _ e => by cases e, fun _ _ _ _ e => by cases e, fun _ _ e => by cases e⟩,
+        fun _ e => by cases e, fun _ _ _ e => by cases e, fun _ _ _ _ e => by cases e,
+        fun _ _ _ e => by cases e, fun p e => ?_⟩, fun _ _ _ _ e => by cases e, fun _ _ _ e => by cases e⟩
+      · cases e
+        exact hnew
+  · obtain ⟨G, links, -, -, nulls, -⟩ := B.sys.stz.1.1.mdbS
+    by_cases null : capA st q x = .Null
+    · obtain ⟨prev, next⟩ := nulls x hx null
+      refine ⟨Or.inl prev, fun n e => Or.inl ?_⟩
+      exact (okinj ((sext48_eq _).symm.trans e)).symm.trans next
+    have member : x ∈ G.flatten := (links.members x).2 ⟨hx, null⟩
+    refine ⟨?_, fun n e => ?_⟩
+    · by_cases zero : L.mem q (wa x 16#u64) = 0#u64
+      · exact Or.inl zero
+      exact Or.inr ((links.members _).1 (links.prev_linkA member zero).1).1
+    · have en : n = NxA st q x := (okinj ((sext48_eq _).symm.trans e)).symm
+      rw [en]
+      by_cases zero : NxA st q x = 0#u64
+      · exact Or.inl zero
+      exact Or.inr ((links.members _).1 (links.next_linkA member zero).1).1
+
+end place2
+
+/-- **`SysPlace` over the grown heap after a Thread creation, when the source Untyped lies in the kernel window.** -/
+theorem S1aRtIn.sysPlace_tcb
+    (E : S1aRtIn st H Cs OS U0 Ac s ia ie slot p sb fi dev extra H1 H' OS1 s1 q lo hi aligned nt us dest off win)
+    (hnt : nt.val = 1) (h1 : H1 = H) (hd : dev = false) (hsp : SlotPlaced H OS)
+    (B : SysL st H' Cs (s1aRtSlots OS1 dev nt us aligned win) ia ie q)
+    (inWin : RtWin p sb) :
+    SysPlace st H' Cs H'.frame H'.replies H'.ntfns (s1aRtSlots OS1 dev nt us aligned win) q extra slot := by
+  unfold RtWin at inWin
+  have eOS := E.os1_tcb hnt h1 hsp
+  have hT := fun t => E.creation.tcbs_tcb hnt h1 (t := t)
+  have R := UtDecP.of_live E.pre E.sys.sys E.place E.source E.sys.ln E.sys.vr E.sys.ly
+  have pos : 0 < aligned.val :=
+    lt_of_lt_of_le (E.sys.ly.ut0 slot E.place.src p sb fi E.sourceCap) E.creation.A.pa
+  have top : layout.PPTR_BASE.val + 2 ^ 44 ≤ layout.PPTR_TOP.val := by
+    rw [layout.PPTR_BASE.val_eq, layout.PPTR_TOP.val_eq]; norm_num
+  have hz12 : (zA nt.val us).val = 12 := by rw [hnt]; simp [zA]
+  have omegaWin : ∀ b ∈ H'.omega, layout.PPTR_BASE.val ≤ b.val ∧ b.val < layout.PPTR_TOP.val := by
+    rintro b ⟨al, t, k, obj, kind, inside⟩
+    rcases E.creation.ex t k obj with old | ⟨-, j, hj, base, new⟩
+    · rw [h1] at old
+      exact E.place.win.omega b ⟨al, t, k, old, kind, inside⟩
+    have bits := newKind_bitsA new E.creation.A.hn E.kept.us64
+    have at_j := bj_facts hj (E.creation.A.aw.trans E.creation.A.pf)
+    rw [← base] at at_j
+    unfold InObj at inside
+    rw [bits] at inside
+    have low := E.creation.A.pa
+    have high := E.creation.A.aw
+    omega
+  have tcbWin : ∀ t ∈ H'.tcbs, layout.PPTR_BASE.val ≤ t.val ∧ t.val + 2 ^ 12 ≤ layout.PPTR_TOP.val := by
+    intro t ht
+    rcases (hT t).1 ht with ht0 | ⟨-, j, hj, rfl⟩
+    · exact E.place.win.tcb t ht0
+    · have at_j := bj_facts hj (E.creation.A.aw.trans E.creation.A.pf)
+      rw [hz12] at at_j
+      have low := E.creation.A.pa
+      have high := E.creation.A.aw
+      rw [hz12] at high
+      omega
+  have ty := E.slotTy_tcb hnt h1 hd hsp B
+  exact
+    { heap := E.heapOK
+      os := E.creation.osok E.kept pos
+      win := ⟨tcbWin, omegaWin⟩
+      ty := ty
+      core0 := E.place.core0
+      ext := fun x hx hne => Or.inl (by rw [eOS]; exact E.place.ext x hx hne)
+      src := Or.inl E.creation.src
+      slotw := E.slotW_tcb hnt h1 E.place.slotw
+      wu := by
+        intro y hy
+        rw [E.ksb]
+        rcases hy with hy | hy
+        · exact E.place.wu y (E.creation.os y hy)
+        · have hk : (L.ksb s).val + 788736 ≤ p.val ∨ p.val + 2 ^ sb.val ≤ (L.ksb s).val := by
+            subst hd
+            exact (R.stz.2.2 slot R.src p sb fi R.cap).2
+          obtain ⟨r1, r2⟩ := E.creation.newSl_region E.kept hy
+          have wl : (layout.ks.WORK_UNITS).val < 788736 := by simp [layout.ks.WORK_UNITS]
+          have hkw := E.sys.ly.ksw
+          have hv : (wa (L.ksb s) layout.ks.WORK_UNITS).val = (L.ksb s).val + (layout.ks.WORK_UNITS).val := by
+            rw [wa_val, Nat.mod_eq_of_lt (by omega)]
+          rw [hv]
+          rintro ⟨h1', h2'⟩
+          omega }
 
 end Fl4ProofsA64.P1.W7.R.ST
