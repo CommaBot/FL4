@@ -164,6 +164,16 @@ theorem cfg_nodeRd {bud wNow sl : U64} {y : BS} (Y : CfgY y wNow sl) (o : U64) (
   have al := nodeAt_aligned np ho h8
   rw [keep4 hT al (notAW (by rw [nv]; omega) (by rw [nv]; omega)), nodeEq]
 
+/-- **A node word of the core, after the user step and the prefix, lies at `KB + 223488 + o`.** -/
+theorem cfg_nodeV {bud wNow sl : U64} {y : BS} (Y : CfgY y wNow sl) (o : U64) (ho : o.val < 4288) :
+    (bL.nodeAt (rcPre (cfgS4 bud y) RT) (bL.cpu (rcPre (cfgS4 bud y) RT)) o).val = KBn + 223488 + o.val := by
+  have hT : TcbAddr RT := Y.R.taddr
+  have np := (cfg_runCtx (bud := bud) Y).placed
+  have hk : bL.ksb (rcPre (cfgS4 bud y) RT) = bL.ksb y := (cfg_writes hT).1
+  have hc : bL.cpu (rcPre (cfgS4 bud y) RT) = bL.cpu y := (cfg_writes hT).2.1
+  rw [nodeAt_val np ho]
+  simp [LawfulStore.nodeBase, hk, hc, Y.ky, Y.cy]
+
 end
 
 end Fl4ProofsA64.P3.Wit
