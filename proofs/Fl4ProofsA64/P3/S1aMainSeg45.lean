@@ -76,6 +76,14 @@ structure SspWOS (g1 : S1aG BS) (p : MainP) (y : BS) (ib mcp : U64) : Prop where
   os : ∀ b, SspW (rcPre (usrS4 p.r y (bl4 ib) (rl4 mcp)) p.r) p.r p.t p.sc mcp b →
     ∀ z ∈ g1.OS, ¬ (z.val ≤ b.val ∧ b.val < z.val + 32)
 
+/-- **The write set of the step-5 `syscall`, stated on the exit state `y` of step 3**: the shape of `CfgTW`, with the
+two CDT successors read at the main line's root slots 2 and 3 replaced by their values (`p.r`, `p.r + 32`), and the
+scheduler words taken at `y` (steps 4 and 5 keep `ksb` and `cpu`). No intermediate state appears. -/
+def Cfg5W (p : MainP) (y : BS) (b : U64) : Prop :=
+  (b = stA p.r ∨ ((InsFoot (slotIdx p.t layout.tcb.SLOT_CTABLE) (mainSlot p.cn 2#u64) p.r b ∨
+      InsFoot (slotIdx p.t layout.tcb.SLOT_VTABLE) (mainSlot p.cn 3#u64) (wa p.r 32#u64) b) ∨ b = wa p.t 3512#u64)) ∨
+    SchedResW y b
+
 /-- **Steps 4 and 5 of the main line** (module docstring). -/
 theorem main_step45 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat} {K : capability.Cap → Prop}
     {extra : Aeneas.Std.Array obj.Slot 3#usize} {gslot : U64} {g g1 : S1aG BS} {s y : BS} (p : MainP) {ib mcp w0 w1 v0 v1 : U64}
@@ -101,10 +109,9 @@ theorem main_step45 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
         bL.mem y' (wa (slotIdx p.t layout.tcb.SLOT_VTABLE) 16#u64) = mainSlot p.cn 3#u64) ∧
       bL.mem y' (wa p.t 3512#u64) = 0#u64 ∧
       bL.mem y' (bL.nodeAt y (bL.cpu y) layout.node.CONSUMED) = 0#u64 ∧
-      ∃ y4 : BS, WritesIn bst y y4 (fun b => UsrAW (bl4 ib) (rl4 mcp) p.r b ∨
-          SspW (rcPre (usrS4 p.r y (bl4 ib) (rl4 mcp)) p.r) p.r p.t p.sc mcp b) ∧
-        WritesIn bst y4 y' (fun b => UsrAW (bl5 ib) rl5 p.r b ∨
-          CfgTW (rcPre (usrS4 p.r y4 (bl5 ib) rl5) p.r) p.r p.t (mainSlot p.cn 2#u64) (mainSlot p.cn 3#u64) w0 w1 v0 v1 b) := by
+      WritesIn bst y y' (fun b => (UsrAW (bl4 ib) (rl4 mcp) p.r b ∨
+          SspW (rcPre (usrS4 p.r y (bl4 ib) (rl4 mcp)) p.r) p.r p.t p.sc mcp b) ∨
+        (UsrAW (bl5 ib) rl5 p.r b ∨ Cfg5W p y b)) := by
   have hUP := U.page
   have hbo := U.off
   have hAp : ∀ b, UsrAW (bl4 ib) (rl4 mcp) p.r b → ∀ z ∈ g1.OS, ¬ (z.val ≤ b.val ∧ b.val < z.val + 32) :=
@@ -500,6 +507,22 @@ theorem main_step45 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
   have nx1 : nxA bst (insSl bst (bL.wr x (stA p.r) sched.TS_RESTART) (slotIdx p.t layout.tcb.SLOT_CTABLE)
       (mainSlot p.cn 2#u64) w0 w1) (mainSlot p.cn 3#u64) = wa p.r 32#u64 :=
     UScalar.eq_of_val_eq (hn1.trans (waL _ _ 32 (by simp) (by omega)).symm)
+  have w5' : WritesIn bst y4 y' (fun b => UsrAW (bl5 ib) rl5 p.r b ∨ Cfg5W p y b) := w5.mono fun b h => by
+    rcases h with h | ((h | ((h | h) | h)) | h)
+    · exact Or.inl h
+    · exact Or.inr (Or.inl (Or.inl h))
+    · rw [nx0] at h; exact Or.inr (Or.inl (Or.inr (Or.inl (Or.inl h))))
+    · rw [nx1] at h; exact Or.inr (Or.inl (Or.inr (Or.inl (Or.inr h))))
+    · exact Or.inr (Or.inl (Or.inr (Or.inr h)))
+    · refine Or.inr (Or.inr ?_)
+      have hk' : bL.ksb (cfgX x p.r p.t (mainSlot p.cn 2#u64) (mainSlot p.cn 3#u64) w0 w1 v0 v1) = bL.ksb y := by
+        unfold cfgX cfgState insSl insW; dsimp only; split_ifs <;> (simp only [LawfulStore.ksb_wr]; exact hk)
+      have hc' : bL.cpu (cfgX x p.r p.t (mainSlot p.cn 2#u64) (mainSlot p.cn 3#u64) w0 w1 v0 v1) = bL.cpu y := by
+        unfold cfgX cfgState insSl insW; dsimp only; split_ifs <;> (simp only [LawfulStore.cpu_wr]; exact hc)
+      unfold SchedResW LawfulStore.nodeA at h ⊢
+      rw [hc'] at h
+      simp only [nodeAt_of_ksb hk'] at h
+      exact h
   have k5 : ∀ b : U64, Aligned b → (∀ q ∈ bl4 ib, q.1 ≠ b) → (b.val < p.r.val ∨ p.r.val + 4096 ≤ b.val) →
       (b.val < p.cn.val ∨ p.cn.val + 2 ^ 18 ≤ b.val) → b ≠ wa p.t 3512#u64 →
       (∀ o : U64, o.val < 4288 → bL.nodeAt y (bL.cpu y) o ≠ b) →
@@ -555,7 +578,7 @@ theorem main_step45 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
     have hn4 : ∀ o : U64, o.val < 4288 → bL.nodeAt y (bL.cpu y) o ≠ scTcbA p.sc := fun o ho => ne _ _ (by
       have := inv.dSc.nSc o ho; omega)
     exact k5 _ a0 hb4 (by omega) (by omega) (ne _ _ (by omega)) hn4 (by omega)
-  refine ⟨y', step.1, step.2, R', ?_, ?_, ?_, ?_, p4, p1, p2, p3, ?_, y4, ?_, ?_⟩
+  refine ⟨y', step.1, step.2, R', ?_, ?_, ?_, ?_, p4, p1, p2, p3, ?_, ?_⟩
   · rw [keepT _ (al _ _ (by omega) (by simp) (by simp; omega)) (by omega) (by omega)]; exact q1
   · have a0 : Aligned (prioA p.t) := by unfold Aligned; omega
     rw [keepT _ a0 (by omega) (by omega)]; exact q2
@@ -563,7 +586,6 @@ theorem main_step45 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Na
     rw [keepT _ a0 (by omega) (by omega)]; exact q3
   · rw [keepS]; exact q4
   · rw [← en]; exact p5
-  · exact w4
-  · rw [ex]; exact w5
+  · exact ((w4.mono fun b h => Or.inl h).trans (w5'.mono fun b h => Or.inr h)).mono fun b h => h.elim id id
 
 end Fl4ProofsA64.P3

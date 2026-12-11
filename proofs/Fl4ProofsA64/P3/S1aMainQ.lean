@@ -33,6 +33,45 @@ theorem ReadyQueues.nil_of_head {T : Set U64} {s : S} {cpu : U64} {Q : U64 → L
     (R : ReadyQueues st T s cpu Q) {p : U64} (hp : p.val < 256) (h0 : (L.rqQ s cpu p).head = 0#u64) : Q p = [] :=
   QueueRel.nil_of_head hT (R.1.rel p hp) h0
 
+/-- **The `(cpu, 255)` ready queue is `[t]`, as words** (no `Q`): the head and end words are `t`, `t`'s `prev`/`next` words
+are `0`, and the bitmap bit of priority 255 is set (L2 group 3 bit 63, L1 bit 3). -/
+structure Q255Words (s : S) (cpu t : U64) : Prop where
+  head : (L.rqQ s cpu 255#u64).head = t
+  tail : (L.rqQ s cpu 255#u64).end = t
+  prev : L.mem s (prevA .Sched t) = 0#u64
+  next : L.mem s (nextA .Sched t) = 0#u64
+  l2 : (L.l2W s cpu 3).bv.getLsbD 63 = true
+  l1 : (L.l1W s cpu).bv.getLsbD 3 = true
+
+/-- Words ⇒ list: the queue of priority 255 is `[t]` (head word `t`, `t`'s links empty). -/
+theorem ReadyQueues.eq_single_of_words {T : Set U64} {s : S} {cpu : U64} {Q : U64 → List U64} (hT : TcbPlaced T)
+    (R : ReadyQueues st T s cpu Q) {t : U64} (ht : t ∈ T) (W : Q255Words (st := st) s cpu t) : Q 255#u64 = [t] := by
+  have h := R.1.rel 255#u64 (by simp)
+  have t0 : t ≠ 0#u64 := fun h0 => (hT t ht).ne0 (by simp [h0])
+  refine Seg.unique h.seg (ys := [t]) (p' := 0#u64) ?_ (h.ne0 hT) (fun y hy => by rw [List.mem_singleton.mp hy]; exact t0) ?_
+  · simp [W.prev, W.next]
+  · simpa using h.head.symm.trans W.head
+
+/-- List ⇒ words: if the queue of priority 255 is `[t]`, the words say so. -/
+theorem ReadyQueues.q255_words {T : Set U64} {s : S} {cpu : U64} {Q : U64 → List U64}
+    (R : ReadyQueues st T s cpu Q) {t : U64} (hQ : Q 255#u64 = [t]) : Q255Words (st := st) s cpu t := by
+  have h := R.1.rel 255#u64 (by simp)
+  rw [hQ] at h
+  have sg := h.seg
+  simp at sg
+  have b2 : (L.l2W s cpu 3).bv.getLsbD 63 = true := by
+    have := (R.2.l2 255#u64 (by simp)).2 (by simp [hQ])
+    simpa using this
+  exact
+    { head := by simpa using h.head
+      tail := by simpa using h.last
+      prev := sg.1
+      next := sg.2
+      l2 := b2
+      l1 := by
+        refine ((R.2.l1 3 (by omega)).2 ⟨by omega, fun h0 => ?_⟩)
+        rw [h0] at b2; simp at b2 }
+
 /-- **`RunCtx0` over a larger TCB set** (a Retype of a TCB grows `H.tcbs`): only `inT` and the node's placement mention `T`. -/
 theorem RunCtx0.grow {T T' : Set U64} {c sc cn : U64} {s : S} (R : RunCtx0 st T c sc cn s) (hsub : T ⊆ T')
     (hn : NodePlaced st T' s (L.cpu s)) : RunCtx0 st T' c sc cn s :=
