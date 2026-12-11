@@ -51,7 +51,7 @@ theorem usr_regRd {c : U64} (hT : TcbAddr c) {bl rl : List (U64 × U64)} (hr : �
   have h34 : layout.reg.FAULT_IP.val = 34 := by simp [layout.reg.FAULT_IP]
   have a := Endp.regA_val hT (i := layout.reg.FAULT_IP) (by omega)
   have b := Endp.regA_val hT (i := r) hr'
-  have hn := hne (r, v) hm
+  have hn : r.val ≠ 34 := hne (r, v) hm
   have hal : ∀ i : U64, i.val < 37 → Aligned (Endp.regA c i) := fun i hi => by
     have := Endp.regA_val hT (i := i) hi
     have := hT.align
