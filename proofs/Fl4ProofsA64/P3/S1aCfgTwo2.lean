@@ -81,11 +81,15 @@ theorem cfg_two_step (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
           bL.refill y2 (bwv UTb) 1#u64 = { time := wNow, amount := 0#u64 } ∧
           bL.mem y2 (scCoreA (bwv UTb)) = bwv 0 ∧ bL.mem y2 (wa (bwv UTb) layout.sc.BADGE) = 0#u64 ∧
           bL.mem y2 (wa (bwv UTb) layout.sc.SPORADIC) = 0#u64 ∧ bL.mem y2 (scTcbA (bwv UTb)) = 0#u64 ∧
-          capA bst y2 (bwv (RRb + 32 * 1000)) = .SchedContext (bwv UTb) 7#u64 := by
+          capA bst y2 (bwv (RRb + 32 * 1000)) = .SchedContext (bwv UTb) 7#u64 ∧
+          -- the two write sets (step 1 and step 2), for carrying boot words to `y2`
+          WritesIn bst (witSuN 5#u64 7#u64 r wNow mt sl uw) s' (ScW (witSuN 5#u64 7#u64 r wNow mt sl uw)) ∧
+          WritesIn bst (rcPre (cfgS4 20#u64 s') RT) y2 (fun b => (¬ Outside b (bwv UTb) 7 ∨ b = stA RT) ∨
+            SchedResW (rcPre (cfgS4 20#u64 s') RT) b) := by
   obtain ⟨Pp, H', OS1, q, aligned, nt, us, win, g', res, s', a', a1, a2, five, us7, hal, hw1, absent, hker, hscs, hbits, hframe, hg,
     hdec, hcap1, hmem1, hzero, hbud, e, run, exit, hPl, hOS, -⟩ :=
     utRetype_run_sc O OU U hsl hr Re bits n a ha fl4_abi.syscall.SysSend (Or.inr (Or.inl rfl))
-  obtain ⟨a'p, y, esys, R, timeY, consY, rscY, look, winY, e3, capE, cap1000y, tcbSame, ky, cy, -, -⟩ := ut_postSc O OU U hsl hr a ha
+  obtain ⟨a'p, y, esys, R, timeY, consY, rscY, look, winY, e3, capE, cap1000y, tcbSame, ky, cy, hWsc, -⟩ := ut_postSc O OU U hsl hr a ha
   have hyy := ok_inj_ff (e.symm.trans esys)
   simp only [Prod.mk.injEq] at hyy
   obtain ⟨hres, hs, ha'⟩ := hyy
@@ -276,7 +280,7 @@ theorem cfg_two_step (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
   have hsp : (0#u64 &&& fl4_abi.consts.sc_flag.SPORADIC) = 0#u64 := UScalar.eq_of_val_eq (by rw [UScalar.val_and]; simp)
   rw [hsp] at r9
   obtain ⟨⟨Ac, Ub, D⟩, -⟩ := id X
-  refine ⟨y2, a4, run2, hsys, X, ⟨Ac, Ub, D, S1aChainD.act_of_rmax D hscs (by rw [r2]; simp)⟩, r1, r2, r3, r4, r5, r6, r7, r8, ?_, r10, capOK2⟩
+  refine ⟨y2, a4, run2, hsys, X, ⟨Ac, Ub, D, S1aChainD.act_of_rmax D hscs (by rw [r2]; simp)⟩, r1, r2, r3, r4, r5, r6, r7, r8, ?_, r10, capOK2, hWsc, Wr⟩
   simpa using r9
 
 end
