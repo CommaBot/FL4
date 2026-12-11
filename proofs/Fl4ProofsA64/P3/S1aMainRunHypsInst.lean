@@ -80,7 +80,7 @@ theorem main_run_5_inst (O : OpaqueWA) (OU : OpaqueUtWA) :
   exact ⟨r, mt, sl, uw, a, main_run_5 O OU U hsl hr _ _ a ha⟩
 
 /-- **The end of the seven-step main line** (module docstring).
-Non-vacuity witness: its existentials are unpinned by design, it shows the premise group is
+Non-vacuity witness: its existentials but `Pp` are unpinned by design, it shows the premise group is
 inhabited. Cite `main_run_7` for the main line, not this theorem. -/
 theorem main_run_7_inst (O : OpaqueWA) (OU : OpaqueUtWA) :
     ∃ (r mt sl : U64) (uw : U64 → U64) (Pp : Set U64) (g3 : S1aG BS) (y : BS),
@@ -90,12 +90,15 @@ theorem main_run_7_inst (O : OpaqueWA) (OU : OpaqueUtWA) :
       bL.curW y = bwv (UTb + 4096) ∧ bL.mem y (stA (bwv (UTb + 4096))) = sched.TS_RUNNING ∧
       -- the root thread is `Running`, queued, alone in the priority-255 ready queue
       bL.mem y (stA (bwv RTb)) = sched.TS_RUNNING ∧ bL.mem y (inqA (bwv RTb)) = sched.Q_QUEUED ∧
-      Q255Words (st := bst) y (bL.cpu y) (bwv RTb) := by
+      Q255Words (st := bst) y (bL.cpu y) (bwv RTb) ∧ Pp = PoolSet bst Set.univ (w1S KB IB 1 r wNow mt sl uw) := by
   obtain ⟨r, mt, sl, uw, a, U, hsl, hr, ha⟩ := main_hyps_inst
   obtain ⟨Pp, H', OS1, q, aligned, nt, us, win, g', res, s', a', a1, a2, y2, a4, g3, y3, a5, q3, H3, a6, a7, y4, y5,
     z, y, M⟩ := main_run_7 O OU U hsl hr (fun _ => 0) (fun _ => 0) a ha
+  have hPp := M.1.1.1.1.1.1
+  unfold CfgTwoPost at hPp
+  repeat replace hPp := hPp.2
   obtain ⟨-, run7, -, -, hend, -, hst, hinq, hq, -, -⟩ := M
-  exact ⟨r, mt, sl, uw, Pp, g3, y, run7, hend.1, hend.2, hst, hinq, hq⟩
+  exact ⟨r, mt, sl, uw, Pp, g3, y, run7, hend.1, hend.2, hst, hinq, hq, hPp⟩
 
 end
 
