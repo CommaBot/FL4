@@ -7,8 +7,7 @@ P3 (aarch64, W36 slot 5): **`main_run_7`: the seven-step main line** (`main_run_
 `MainRun7Post` = `MainRun6Post … ∧` the run and exit state `y` of step 7, `RunCtx0` and `MainEnd` of the new thread, the `syscall` equation that pins `y`
 from `z`, and the root thread at `y` (`Running`, queued, alone in the priority-255 ready queue). The proof is `main_run_67_of` on the step-5 exit facts of
 `MainRun6Post`; its step-6 exit is `z` (`syscall` is a function).
-Premises: those of `main_run_6`: [P] `OpaqueWA`; [W] `OpaqueUtWA`, `UtUw uw`; `MIN_BUDGET ≤ sl`; `specPtr r = armGlobalPtPtr`; `WClock`; and
-[S] `hSP5` (`SysPlace` at the step-5 exit), passed through unchanged. New file only.
+Premises: those of `main_run_6`: [P] `OpaqueWA`; [W] `OpaqueUtWA`, `UtUw uw`; `MIN_BUDGET ≤ sl`; `specPtr r = armGlobalPtPtr`; `WClock`. No [S]. New file only.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -41,14 +40,14 @@ variable {r mt sl : U64} {uw : U64 → U64}
 
 /-- **The seven-step main line** (module docstring). -/
 theorem main_run_7 (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
-    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (hSP5 : SysPlace5 r mt sl uw)
+    (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr)
     (Re bits : U64 → Nat) (a : WA)
     (ha : Wit2.WClock a (witSAc (WitMsg.retypeN 5#u64 7#u64) wNow mt sl uw).machineState) :
     ∃ (Pp : Set U64) (H' : Heap) (OS1 : Set U64) (q : BS) (aligned nt us win : U64) (g' : S1aG BS) (res : Bool) (s' : BS)
       (a' a1 a2 : WA) (y2 : BS) (a4 : WA) (g3 : S1aG BS) (y3 : BS) (a5 : WA) (q3 : BS) (H3 : Heap) (a6 a7 : WA) (y4 y5 : BS),
       ∃ (z y : BS), MainRun7Post r mt sl uw Re bits a Pp H' OS1 q aligned nt us win g' res s' a' a1 a2 y2 a4 g3 y3 a5 q3 H3 a6 a7 y4 y5 z y := by
   obtain ⟨Pp, H', OS1, q, aligned, nt, us, win, g', res, s', a', a1, a2, y2, a4, g3, y3, a5, q3, H3, a6, a7, y4, y5, z, M⟩ :=
-    main_run_6 (r := r) (mt := mt) (sl := sl) (uw := uw) O OU U hsl hr hSP5 Re bits a ha
+    main_run_6 (r := r) (mt := mt) (sl := sl) (uw := uw) O OU U hsl hr Re bits a ha
   have M' := M
   obtain ⟨M5, hclk, hSP, hc5, -, -, -, -, -, -, -, -, -, -, -, -, -, -, a6', hsys, -⟩ := M'
   have hcpu : (bL.cpu y5).val < 128 := by rw [hc5]; norm_num
