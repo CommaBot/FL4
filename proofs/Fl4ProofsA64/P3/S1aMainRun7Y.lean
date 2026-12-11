@@ -55,7 +55,7 @@ theorem main_run_7_of {Re bits : U64 → Nat} {n : U64} {a : WA} {Pp : Set U64} 
       RunCtx0 bst g3.H.tcbs p7.t p7.sc p7.cp y ∧ MainEnd p7.t y ∧
       (∃ (b : Bool) (a' : WA), syscall.syscall bst AR1 (usrS4 p7.r z [] []) aw fl4_abi.syscall.SysYield false = ok (b, y, a')) ∧
       bL.mem y (stA p7.r) = sched.TS_RUNNING ∧ bL.mem y (inqA p7.r) = sched.Q_QUEUED ∧ Q255Words (st := bst) y (bL.cpu y) p7.r ∧
-      WritesIn bst z y (Step7W p7.r p7.t p7.rsc p7.hi p7.ti z) := by
+      WritesIn bst z y (Step7W p7.r p7.t p7.rsc p7.hi p7.ti z) ∧ Step7Vals p7.sc p7.rsc p7.hi p7.ti z y := by
   have hmin : ∀ mb : U64, mb.bv = Fl4SpecA64.MIN_BUDGET → mb.val ≤ p7.hA.val := by
     intro mb hm
     rw [hA7]

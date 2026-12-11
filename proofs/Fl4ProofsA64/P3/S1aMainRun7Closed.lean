@@ -37,7 +37,8 @@ def MainRun7Post (r mt sl : U64) (uw : U64 → U64) (Re bits : U64 → Nat) (a :
   RunCtx0 bst g3.H.tcbs (mainP7 sl y5).t (mainP7 sl y5).sc (mainP7 sl y5).cp y ∧ MainEnd (mainP7 sl y5).t y ∧
   (∃ (b : Bool) (a8 : WA), syscall.syscall bst AR1 (usrS4 RT z [] []) a fl4_abi.syscall.SysYield false = ok (b, y, a8)) ∧
   bL.mem y (stA RT) = sched.TS_RUNNING ∧ bL.mem y (inqA RT) = sched.Q_QUEUED ∧ Q255Words (st := bst) y (bL.cpu y) RT ∧
-  WritesIn bst z y (Step7W (mainP7 sl y5).r (mainP7 sl y5).t (mainP7 sl y5).rsc (mainP7 sl y5).hi (mainP7 sl y5).ti z)
+  WritesIn bst z y (Step7W (mainP7 sl y5).r (mainP7 sl y5).t (mainP7 sl y5).rsc (mainP7 sl y5).hi (mainP7 sl y5).ti z) ∧
+  Step7Vals (mainP7 sl y5).sc (mainP7 sl y5).rsc (mainP7 sl y5).hi (mainP7 sl y5).ti z y
 
 variable {r mt sl : U64} {uw : U64 → U64}
 
