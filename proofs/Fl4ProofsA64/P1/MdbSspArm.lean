@@ -282,7 +282,8 @@ theorem tcb.decode_set_sched_params.armQIPAtG {s s1 : S} {a1 : A} {t len buf : U
     (eunb : ∀ (x y : S) (c : U64), E x → BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac x → c ∈ H.scs → c ≠ 0#u64 → L.mem x (scTcbA c) = t →
       (∀ z ∈ H.tcbs, L.actionW x ≠ z) → L.idleW x ≠ t → schedcontext.unbind_tcb st x c = ok y →
       (∀ z ∈ H.tcbs, L.mem y (runVcpuA z) = L.mem x (runVcpuA z)) → E y)
-    (ebind : ∀ (x y : S) (a a' : A) (c : U64), E x → BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac x → c ∈ H.scs → c ≠ 0#u64 → L.mem x (scA t) = 0#u64 →
+    (ebind : ∀ (x y : S) (a a' : A) (c : U64), E x → BlkOK st H.tcbs Cs H.omega H H.frame H.replies H.scs H.ntfns H.scBits Ac x →
+      SymL st H Cs x → ValidReplies st H x → (L.mem x (runVcpuA t) ≠ 0#u64 → L.mem x (runVcpuA t) ∈ Vc) → c ∈ H.scs → c ≠ 0#u64 → L.mem x (scA t) = 0#u64 →
       L.mem x (scTcbA c) = 0#u64 → (BlockedR (L.mem x (stA t)) → c ∈ Ac) → (∀ z ∈ H.tcbs, L.actionW x ≠ z) →
       L.idleW x ≠ t → schedcontext.bind_tcb st ar x a c t = ok (y, a') →
       (∀ z ∈ H.tcbs, L.mem y (runVcpuA z) = L.mem x (runVcpuA z)) → E y) :
@@ -488,7 +489,8 @@ theorem tcb.decode_set_sched_params.armQIPAtG {s s1 : S} {a1 : A} {t len buf : U
               exact (R3.jv.2.run t ht).resolve_left hnz) (fun w hw => (R3.jv.2.obj w hw).1))) fun r ⟨brun, hr⟩ => ?_
           have dd : DMV st H Cs Vc t v s3 r.1 := (DMD.toV (q := v) d4).trans hr.2.1
           exact ⟨⟨hr.1, SysL.dfMDOV I.del.heap I.del.os I.del.vc (fun b hb => (R3.jv.2.w hb).2.1) h3 I.del.sca hnt3 hnv3
-            R3.sys dd, dd.wo⟩, fun e => ⟨e.1.rvSt hr.2.2, ebind s4 r.1 a3 r.2 v e.2 h4 hvS hv0
+            R3.sys dd, dd.wo⟩, fun e => ⟨e.1.rvSt hr.2.2, ebind s4 r.1 a3 r.2 v e.2 h4 d4.sym d4.vr
+              (fun hnz => by rw [hrv4] at hnz ⊢; exact (R3.jv.2.run t ht).resolve_left hnz) hvS hv0
               (by rw [pf4.sc t ht]; exact ht0) (by rw [pf4.sig _ (h3.2.2.1.1.fixW v hvS).1]; exact hc0)
               (fun hb => hbA (by rw [← pf4.st t ht]; exact hb)) na4 (by rw [d4.idle]; exact fun e => hti3 e.symm) brun
               (fun z hz => (hr.2.2 z hz).2)⟩⟩
@@ -587,7 +589,7 @@ theorem tcb.decode_set_sched_params.armQIPAtV {s s1 : S} {a1 : A} {t len buf : U
     install (E := fun _ => True) True.intro (fun _ _ _ _ => True.intro)
     (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => True.intro)
     (fun _ _ _ _ _ _ _ => True.intro) (fun _ _ _ _ _ _ _ _ _ _ => True.intro) (fun _ _ _ _ _ _ _ _ _ _ _ _ => True.intro)
-    (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => True.intro)) fun _ d => ⟨d.1, d.2.1, d.2.2.1, d.2.2.2.1, d.2.2.2.2.1, d.2.2.2.2.2.1, d.2.2.2.2.2.2.1, d.2.2.2.2.2.2.2.1⟩
+    (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => True.intro)) fun _ d => ⟨d.1, d.2.1, d.2.2.1, d.2.2.2.1, d.2.2.2.2.1, d.2.2.2.2.2.1, d.2.2.2.2.2.2.1, d.2.2.2.2.2.2.2.1⟩
 
 /-- The SetSchedParams walk with any state predicate `Φ` kept by the slot-and-table-keeping steps (`keep`) and by
 the fault-handler install (`install`), with the end state's `BlkOK Ac`, `FrUb` and `IrqN` appended (`armQIPAt` is the
