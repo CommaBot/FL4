@@ -35,7 +35,8 @@ def MainRun3Post (r mt sl : U64) (uw : U64 → U64) (Re bits : U64 → Nat) (n :
     (utG r mt sl uw Re bits Pp) (witSuN 5#u64 7#u64 r wNow mt sl uw) g3 y3 ∧
   S1aExitState bst AR1 g3.H g3.Cs g3.OS g3.Vc g3.Uq g3.Pt g3.Pp g3.Tb g3.Hr g3.Te {bwv KTb} g3.U g3.Lv Re g3.bits (fun _ => 1) n
     (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q g3.Ty y3 ∧
-  MainInv g3.H (mainBootP TT sl) y3
+  MainInv g3.H (mainBootP TT sl) y3 ∧
+  nxA bst y3 (mainSlot (bwv RRb) 53#u64) = mainSlot (bwv RRb) 1001#u64
 
 variable {r mt sl : U64} {uw : U64 → U64}
 
@@ -51,8 +52,8 @@ theorem main_run_3 (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
   have R := runCtx_y2 P
   obtain ⟨c53, c1001, hSP⟩ := main_step3_y2 O OU U hsl hr ha P
   obtain ⟨hnxW, hnx⟩ := main_step3_nx O OU U hsl hr ha P
-  obtain ⟨g3, y3, a5, q3, H3, a6, a7, post, run3, exit3, inv⟩ := main_run_3_of P R c53 c1001 hnxW hnx hSP hsl ha
-  exact ⟨Pp, H', OS1, q, aligned, nt, us, win, g', res, s', a', a1, a2, y2, a4, g3, y3, a5, q3, H3, a6, a7, P, post, run3, exit3, inv⟩
+  obtain ⟨g3, y3, a5, q3, H3, a6, a7, post, run3, exit3, inv, nx53⟩ := main_run_3_of P R c53 c1001 hnxW hnx hSP hsl ha
+  exact ⟨Pp, H', OS1, q, aligned, nt, us, win, g', res, s', a', a1, a2, y2, a4, g3, y3, a5, q3, H3, a6, a7, P, post, run3, exit3, inv, nx53⟩
 
 end
 

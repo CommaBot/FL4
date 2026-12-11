@@ -70,10 +70,12 @@ theorem node_keep_of {x y s : S} {P : Nat → Prop} (w : WritesIn st x y (L.Node
   w.mem_eq (nodeAt_aligned hN ho h8) fun ⟨_, hp, hlt, _, e⟩ => nodeAt_ne hN ho hlt (fun h => hn (h ▸ hp)) e
 
 set_option maxHeartbeats 1000000 in
-/-- **`schedule` in choose-new, switching to `t` on another SC** (module docstring). -/
-theorem sched.schedule.chooseSwitchV (hA : P0.ArchTotal ar) (s : S) (a : A) {Q : U64 → U64 → List U64}
-    {R : U64 → List U64} {r t osc tsc hi ti : U64} {zo zt : Nat}
-    (h : SchedQueuesInv st T Cs Ω H s Q R) (hq : Q (L.cpu s) 255#u64 = [t, r])
+/-- **`schedule` in choose-new, taking `t`**, the old thread `r` either appended behind `t` and runnable (it stays queued) or not runnable and not in
+the queue (it blocked); `l` is what is left of the queue.  `chooseSwitchV` is the first case. -/
+theorem sched.schedule.chooseSwitchG (hA : P0.ArchTotal ar) (s : S) (a : A) {Q : U64 → U64 → List U64}
+    {R : U64 → List U64} {r t osc tsc hi ti : U64} {l : List U64} {zo zt : Nat}
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hq : Q (L.cpu s) 255#u64 = t :: l)
+    (hold : (l = [r] ∧ Runnable (L.mem s (stA r)) ∧ L.mem s (inqA r) = sched.Q_QUEUED) ∨ (l = [] ∧ ¬ Runnable (L.mem s (stA r))))
     -- the core
     (htm : L.mem s (L.nodeAt s (L.cpu s) layout.node.TIMER_MIN) = 0#u64)
     (hrh : L.mem s (L.nodeAt s (L.cpu s) layout.node.RELEASE_HEAD) = 0#u64)
@@ -83,8 +85,8 @@ theorem sched.schedule.chooseSwitchV (hA : P0.ArchTotal ar) (s : S) (a : A) {Q :
     (hcons : L.mem s (L.nodeAt s (L.cpu s) layout.node.CONSUMED) = 0#u64)
     (hidle : L.mem s (L.nodeAt s (L.cpu s) layout.node.IDLE_SC) ≠ osc)
     -- the two threads
-    (hrrun : Runnable (L.mem s (stA r))) (hrsc : L.mem s (scA r) = osc) (hosc0 : osc ≠ 0#u64)
-    (hrinq : L.mem s (inqA r) = sched.Q_QUEUED) (htinq : L.mem s (inqA t) = sched.Q_QUEUED)
+    (hrsc : L.mem s (scA r) = osc) (hosc0 : osc ≠ 0#u64)
+    (htinq : L.mem s (inqA t) = sched.Q_QUEUED)
     (htsc : L.mem s (scA t) = tsc) (hne : tsc ≠ osc)
     (hpt : L.mem s (prioA t) = 255#u64) (hat : L.mem s (affA t) = L.cpu s)
     -- the two SCs
@@ -93,8 +95,8 @@ theorem sched.schedule.chooseSwitchV (hA : P0.ArchTotal ar) (s : S) (a : A) {Q :
     (htin : SCin st s Ω tsc zt) (htr : L.rperiod s tsc = 0#u64) :
     sched.schedule st ar s a ⦃ s' _ =>
       L.curW s' = t ∧ L.actionW s' = 0#u64 ∧
-      SchedQueuesInv st T Cs Ω H s' (Function.update Q (L.cpu s) (Function.update (Q (L.cpu s)) 255#u64 [r])) R ∧
-      L.mem s' (inqA t) = 0#u64 ∧ L.mem s' (inqA r) = sched.Q_QUEUED ∧
+      SchedQueuesInv st T Cs Ω H s' (Function.update Q (L.cpu s) (Function.update (Q (L.cpu s)) 255#u64 l)) R ∧
+      L.mem s' (inqA t) = 0#u64 ∧ L.mem s' (inqA r) = L.mem s (inqA r) ∧
       L.mem s' (L.nodeAt s (L.cpu s) layout.node.CUR_SC) = tsc ∧
       L.mem s' (L.nodeAt s (L.cpu s) layout.node.REPROGRAM) = 0#u64 ∧
       L.mem s' (L.nodeAt s (L.cpu s) layout.node.CONSUMED) = 0#u64 ∧
@@ -106,6 +108,10 @@ theorem sched.schedule.chooseSwitchV (hA : P0.ArchTotal ar) (s : S) (a : A) {Q :
   have hrT : r ∈ T := hcur ▸ h.curT
   have h255 : (255#u64 : U64).val = 255 := by decide
   have htT : t ∈ T := ((h.ready _ h.cur).1.rel 255#u64 (by rw [h255]; omega)).mem t (by rw [hq]; simp)
+  have sub : ∀ x ∈ t :: l, x ∈ [t, r] := fun x hx => by
+    rcases hold with ⟨rfl, -⟩ | ⟨rfl, -⟩
+    · exact hx
+    · exact List.mem_cons.2 (Or.inl (List.mem_singleton.1 hx))
   have tne : t ≠ r := fun e => hne (by rw [← htsc, ← hrsc, e])
   have hN := h.nodes _ h.cur
   have qrel : (sched.Q_QUEUED &&& sched.Q_RELEASE) = 0#u64 := by unfold sched.Q_QUEUED sched.Q_RELEASE; rfl
@@ -140,14 +146,21 @@ theorem sched.schedule.chooseSwitchV (hA : P0.ArchTotal ar) (s : S) (a : A) {Q :
     simp only [bind_ok, bind_tc_ok]
   have eact : sched.action st s = ok sched.ACTION_CHOOSE_NEW :=
     eq_of_spec_fd (WP.spec_mono (sched.action.spec s) fun _ e => e.trans hact)
-  have esch : sched.is_schedulable st s r = ok true :=
-    eq_of_spec_fd (W7.R.ST.sched.is_schedulable.true_of s r hrrun (by rw [hrsc]; exact hosc0) (by rw [hrinq]; exact qrel)
-      (by rw [hrsc]; exact hactive))
-  have eenq : sched.enqueue st s r = ok s := by
-    unfold sched.enqueue
-    have eqd : sched.queued st s r = ok true :=
-      eq_of_spec_fd (WP.spec_mono (sched.queued.spec s r) fun _ e => by rw [e, hrinq]; exact decide_eq_true qne)
-    rw [eqd]; simp only [bind_ok, ↓reduceIte]
+  have eenq : ∃ b, sched.is_schedulable st s r = ok b ∧ (if b = true then sched.enqueue st s r else ok s) = ok s := by
+    rcases hold with ⟨-, hrrun, hrinq⟩ | ⟨-, hstop⟩
+    · refine ⟨true, eq_of_spec_fd (W7.R.ST.sched.is_schedulable.true_of s r hrrun (by rw [hrsc]; exact hosc0) (by rw [hrinq]; exact qrel)
+        (by rw [hrsc]; exact hactive)), ?_⟩
+      unfold sched.enqueue
+      have eqd : sched.queued st s r = ok true :=
+        eq_of_spec_fd (WP.spec_mono (sched.queued.spec s r) fun _ e => by rw [e, hrinq]; exact decide_eq_true qne)
+      rw [eqd]; simp only [bind_ok, ↓reduceIte]
+    · refine ⟨false, ?_, by simp⟩
+      obtain ⟨b, eb, hb⟩ := spec_ex_rr (sched.is_runnable.spec (L := L) s r)
+      have hb' : b = false := by rw [hb]; exact decide_eq_false hstop
+      unfold sched.is_schedulable
+      rw [eb, bind_ok, hb']
+      rfl
+  obtain ⟨wr, ewr, eenq⟩ := eenq
   have edt : sched.domain_time st s = ok (L.mem s (core.num.U64.wrapping_add (L.ksb s) layout.ks.DOMAIN_TIME)) := by
     unfold sched.domain_time
     exact eq_of_spec_fd (obj.ks_get.spec s _)
@@ -164,15 +177,17 @@ theorem sched.schedule.chooseSwitchV (hA : P0.ArchTotal ar) (s : S) (a : A) {Q :
   rw [check_domain_time_one]
   simp only [bind_ok]
   rw [eact]
-  simp only [bind_ok, c1, ↓reduceIte, cur_thread_ok, hcur, esch, eenq]
+  simp only [bind_ok, c1, ↓reduceIte, cur_thread_ok, hcur, ewr]
+  rw [eenq]
+  simp only [bind_ok]
   unfold sched.schedule_choose_new_thread
   simp only [edt, bind_ok, if_neg hdt, echoose]
   -- `switch_to_thread t`
   have hct := h.aff t htT
   have hpr := h.prio t htT
   have hsw : sched.switch_to_thread st ar s a t ⦃ s2 _ => ∃ s1,
-      SchedQueuesInv st T Cs Ω H s1 (Function.update Q (L.cpu s) (Function.update (Q (L.cpu s)) 255#u64 [r])) R ∧
-      WritesIn st s s1 (L.QFootS s [t, r] (L.cpu s) (136 ≤ ·) t) ∧ L.mem s1 (inqA t) = 0#u64 ∧
+      SchedQueuesInv st T Cs Ω H s1 (Function.update Q (L.cpu s) (Function.update (Q (L.cpu s)) 255#u64 l)) R ∧
+      WritesIn st s s1 (L.QFootS s (t :: l) (L.cpu s) (136 ≤ ·) t) ∧ L.mem s1 (inqA t) = 0#u64 ∧
       s2 = L.wr s1 (L.nodeAt s1 (L.cpu s1) layout.node.CUR_THREAD) t ⦄ := by
     unfold sched.switch_to_thread
     refine WP.spec_bind (set_vm_root_same hA s a t) ?_
@@ -194,16 +209,19 @@ theorem sched.schedule.chooseSwitchV (hA : P0.ArchTotal ar) (s : S) (a : A) {Q :
   simp only [WP.uncurry'_pair] at hh ⊢
   obtain ⟨s1, h1, w1, i1, e2⟩ := hh
   try dsimp only
-  have m1 : ∀ x ∈ [t, r], x ∈ T := by
-    intro x hx; simp at hx; rcases hx with rfl | rfl <;> assumption
+  have m1 : ∀ x ∈ t :: l, x ∈ T := by
+    intro x hx
+    have hx' := sub x hx
+    simp at hx'; rcases hx' with rfl | rfl <;> assumption
   have W1 : WritesIn st s s1 (ChooseSwitchW st s r t) := w1.mono fun b hb => by
     rcases hb with hb | ⟨o, ho, h1', h2', e⟩ | e | ⟨hn, -⟩
-    · exact Or.inl hb
+    · obtain ⟨x, hx, e⟩ := hb
+      exact Or.inl ⟨x, sub x hx, e⟩
     · exact Or.inr (Or.inr ⟨o, Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ho))))))), h1', h2', e⟩)
     · exact Or.inr (Or.inl e)
     · exact absurd rfl hn
-  have ir1 : L.mem s1 (inqA r) = sched.Q_QUEUED :=
-    (inq_qfoot h.tcbs m1 hN hN htT (w1.mono fun _ hb => hb.toQFoot) hrT tne.symm).trans hrinq
+  have ir1 : L.mem s1 (inqA r) = L.mem s (inqA r) :=
+    inq_qfoot h.tcbs m1 hN hN htT (w1.mono fun _ hb => hb.toQFoot) hrT tne.symm
   have node1 : ∀ o : U64, o.val < 136 → o.val % 8 = 0 →
       L.mem s1 (L.nodeAt s (L.cpu s) o) = L.mem s (L.nodeAt s (L.cpu s) o) := by
     intro o ho h8
@@ -394,6 +412,48 @@ theorem sched.schedule.chooseSwitchV (hA : P0.ArchTotal ar) (s : S) (a : A) {Q :
   · rw [after4 _ (by rw [csv]; omega) (by rw [csv]) (Or.inl csv)]; exact cs4
   · rw [node_keep_of w67 hN (by rw [rpv]; omega) (by rw [rpv]) (by rw [rpv]; omega)]; exact rp6
   · rw [after4 _ (by rw [cnv]; omega) (by rw [cnv]) (Or.inr cnv)]; exact cn4
+
+set_option maxHeartbeats 1000000 in
+/-- **`schedule` in choose-new, switching to `t` on another SC** (module docstring). -/
+theorem sched.schedule.chooseSwitchV (hA : P0.ArchTotal ar) (s : S) (a : A) {Q : U64 → U64 → List U64}
+    {R : U64 → List U64} {r t osc tsc hi ti : U64} {zo zt : Nat}
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hq : Q (L.cpu s) 255#u64 = [t, r])
+    -- the core
+    (htm : L.mem s (L.nodeAt s (L.cpu s) layout.node.TIMER_MIN) = 0#u64)
+    (hrh : L.mem s (L.nodeAt s (L.cpu s) layout.node.RELEASE_HEAD) = 0#u64)
+    (hdt : L.mem s (core.num.U64.wrapping_add (L.ksb s) layout.ks.DOMAIN_TIME) ≠ 0#u64)
+    (hact : L.actionW s = sched.ACTION_CHOOSE_NEW) (hcur : L.curW s = r)
+    (hcsc : L.mem s (L.nodeAt s (L.cpu s) layout.node.CUR_SC) = osc)
+    (hcons : L.mem s (L.nodeAt s (L.cpu s) layout.node.CONSUMED) = 0#u64)
+    (hidle : L.mem s (L.nodeAt s (L.cpu s) layout.node.IDLE_SC) ≠ osc)
+    -- the two threads
+    (hrrun : Runnable (L.mem s (stA r))) (hrsc : L.mem s (scA r) = osc) (hosc0 : osc ≠ 0#u64)
+    (hrinq : L.mem s (inqA r) = sched.Q_QUEUED) (htinq : L.mem s (inqA t) = sched.Q_QUEUED)
+    (htsc : L.mem s (scA t) = tsc) (hne : tsc ≠ osc)
+    (hpt : L.mem s (prioA t) = 255#u64) (hat : L.mem s (affA t) = L.cpu s)
+    -- the two SCs
+    (hscq : SCq st s Ω osc zo) (hactive : L.rmax s osc ≠ 0#u64) (hrr : L.rperiod s osc = 0#u64)
+    (hhi : L.rhead s osc = hi) (hti : L.rtail s osc = ti) (hdist : hi ≠ ti)
+    (htin : SCin st s Ω tsc zt) (htr : L.rperiod s tsc = 0#u64) :
+    sched.schedule st ar s a ⦃ s' _ =>
+      L.curW s' = t ∧ L.actionW s' = 0#u64 ∧
+      SchedQueuesInv st T Cs Ω H s' (Function.update Q (L.cpu s) (Function.update (Q (L.cpu s)) 255#u64 [r])) R ∧
+      L.mem s' (inqA t) = 0#u64 ∧ L.mem s' (inqA r) = sched.Q_QUEUED ∧
+      L.mem s' (L.nodeAt s (L.cpu s) layout.node.CUR_SC) = tsc ∧
+      L.mem s' (L.nodeAt s (L.cpu s) layout.node.REPROGRAM) = 0#u64 ∧
+      L.mem s' (L.nodeAt s (L.cpu s) layout.node.CONSUMED) = 0#u64 ∧
+      L.mem s' (core.num.U64.wrapping_add osc layout.sc.CONSUMED) =
+        L.mem s (core.num.U64.wrapping_add osc layout.sc.CONSUMED) ∧
+      L.mem s' (raA osc hi) = L.mem s (raA osc hi) ∧ L.mem s' (raA osc ti) = L.mem s (raA osc ti) ∧
+      (∀ b ∈ Ω, L.mem s' b = L.mem s b) ∧
+      WritesIn st s s' (ChooseSwitchW st s r t) ⦄ := by
+  refine WP.spec_mono (sched.schedule.chooseSwitchG (T := T) (Cs := Cs) (Ω := Ω) (H := H) (zo := zo) (zt := zt) (l := [r]) hA s a h hq
+    (Or.inl ⟨rfl, hrrun, hrinq⟩) htm hrh hdt hact hcur hcsc hcons hidle hrsc hosc0 htinq htsc hne hpt hat hscq hactive hrr hhi hti
+    hdist htin htr) fun p hp => ?_
+  obtain ⟨s', a'⟩ := p
+  simp only [WP.uncurry'_pair] at hp ⊢
+  obtain ⟨c1, c2, c3, c4, c5, c6⟩ := hp
+  exact ⟨c1, c2, c3, c4, c5.trans hrinq, c6⟩
 
 end
 

@@ -93,7 +93,8 @@ theorem main_step6 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
         bL.mem z (bL.nodeAt y (bL.cpu y) o) = bL.mem y (bL.nodeAt y (bL.cpu y) o)) ∧
       WritesIn bst y z (fun b => UsrAW [] (rl6 ip sp) p.r b ∨
         WrResW bst (rcPre (usrS4 p.r y [] (rl6 ip sp)) p.r) p.r p.t b) ∧
-      ∃ a' : WA, syscall.syscall bst AR1 (usrS4 p.r y [] (rl6 ip sp)) a fl4_abi.syscall.SysSend false = ok (false, z, a') := by
+      (∃ a' : WA, syscall.syscall bst AR1 (usrS4 p.r y [] (rl6 ip sp)) a fl4_abi.syscall.SysSend false = ok (false, z, a')) ∧
+      bL.mem z (faultA p.t) = 0#u64 := by
   have M := m.dRsc
   have hr := M.tr
   have hrf := hr.fits
@@ -288,7 +289,7 @@ theorem main_step6 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
     rw [hcons, sA0.1, m.old.scR0.2]
     exact ⟨by simpa using h.1, h.2⟩
   have hcn : p.cn.val + 32 * 8192 ≤ 2 ^ 64 := by omega
-  obtain ⟨z, a', hstep, hsys, R', sq', z1, z2, z3, z4, z5, z6, wz⟩ := rc_wr_step (Kt := Kt) (Re := Re) (KLv := KLv) (n0 := n0)
+  obtain ⟨z, a', hstep, hsys, R', sq', z1, z2, z3, z4, z5, z6, wz, ft⟩ := rc_wr_step (Kt := Kt) (Re := Re) (KLv := KLv) (n0 := n0)
     (ia := ia) (ie := ie) (K := K) (extra := extra) (gslot := gslot) g1 hP (T := g1.H.tcbs)
     (s := usrS4 p.r y [] (rl6 ip sp)) (x := x) (a := a) (t := p.t) (tsc := p.sc) (cptr := 1001#u64)
     (slot := mainSlot p.cn 1001#u64) (hi := p.hi) (amt := p.hA) (thi := 0#u64)
@@ -316,7 +317,7 @@ theorem main_step6 {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
   have kw := wr6_keep_words (T := g1.H.tcbs) (y := y) (s := x) (z := z) (rl := rl6 ip sp) R.inT m.tIn hr M.tt M.trne hrl
     (sqx.nodes _ sqx.cur) wU wz
   refine ⟨z, step.1, step.2, R', qw, z1, z2, z3.trans x4, z4.trans x4, z5.trans x5, ?_, -- audit:anon-ok
-    wr6_keep_omega sqx R.inT m.tIn hrl wU wz, kw.1, kw.2, ?_, a', hsys⟩
+    wr6_keep_omega sqx R.inT m.tIn hrl wU wz, kw.1, kw.2, ?_, ⟨a', hsys⟩, ft⟩
   · refine z6.trans ?_
     have h := hcons
     unfold LawfulStore.nodeA at h

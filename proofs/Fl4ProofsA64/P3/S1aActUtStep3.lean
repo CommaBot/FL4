@@ -6,11 +6,11 @@ import Fl4ProofsA64.P3.S1aMainTcbPost
 import Fl4ProofsA64.P3.S1aMainQ
 
 /-!
-P3 (aarch64, Wave 36 slot 1): **main-line step 3, the Retype of a Thread: the leaf `Step3Stmt` proved** (`step3_leaf`).
+P3 (aarch64, Wave 36 slot 1): **main-line step 3, the Retype of a Thread: the leaf proved** (`step3_leaf_g`: `Step3StmtG`, with `g' = tcbG g H' q t`).
 
 The assembly of the pieces: `tcb_pre`/`tcb_ret` (A, with the `DOMAIN`/`CUR_DOMAIN` facts of `untyped.retype.domNR`), `rc_syscall_tcb` (B: the whole `syscall`, `RunCtx` at `y`, the dispatch and `finish` halves), `tcb_foot_out`/`tcb_post_y` (C), `utRetype_placeG` (`SysPlace` over `g'`),
 `step3_keep_W3`, and `S1aStepG.utRetype`. New here: `NodePlaced.insertT` (the core node stays placed when a TCB disjoint from its words joins the set).
-Premises: hypotheses of `Step3Stmt` only. No [S]/[J]/[W]/[V?]. New file only.
+Premises: hypotheses of `Step3StmtG` only. No [S]/[J]/[W]/[V?]. New file only.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -67,7 +67,7 @@ def Step3PostG (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K 
     (rcExtra (tcbExt cn cf)) = ok (core.result.Result.Ok (), q, ad) ∧
   g' = tcbG g H' q t
 
-/-- **`Step3Stmt` with the explicit form of `g'`** (`Step3PostG`). -/
+/-- **The form of the step-3 leaf** (`Step3PostG`). The budget premises are the unified ones (`BudArchOK`, S1aBudArch): the clock return as antecedent, the head refill's amount, `CONSUMED ≤ amt` and `min_budget ≤ amt − CONSUMED`. -/
 def Step3StmtG (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop) : Prop :=
   ∀ {cf : Tcb3Cfg} {g : S1aG BS} {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {T : Set U64}
     {c sc cn ib UT nfi t hi amt : U64} {s : BS} {a : WA},
@@ -219,15 +219,6 @@ theorem step3_leaf_g (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Na
         place := pl
         keep := kp
         nxOS := nxOS }
-
-/-- **Main-line step 3, the Retype of a Thread** (module docstring): `step3_leaf_g` without the explicit form of `g'`. -/
-theorem step3_leaf (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat) (K : capability.Cap → Prop) :
-    Step3Stmt Kt Re KLv n ia ie K := by
-  unfold Step3Stmt
-  intro cf g extra slot T c sc cn ib UT nfi t hi amt s a E R hT hcn M G clk hhd ha hbud KT hCur Gm hex hsl hks0
-  obtain ⟨g', y, a', -, -, -, -, h, -⟩ :=
-    step3_leaf_g Kt Re KLv n ia ie K E R hT hcn M G clk hhd ha hbud KT hCur Gm hex hsl hks0
-  exact ⟨g', y, a', h⟩
 
 end
 

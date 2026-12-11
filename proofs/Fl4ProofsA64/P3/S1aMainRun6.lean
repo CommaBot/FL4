@@ -55,7 +55,8 @@ def MainRun6Post (r mt sl : U64) (uw : U64 → U64) (Re bits : U64 → Nat) (a :
   WritesIn bst y5 z (fun b => UsrAW [] (rl6 main6Ip main6Sp) p.r b ∨
     WrResW bst (rcPre (usrS4 p.r y5 [] (rl6 main6Ip main6Sp)) p.r) p.r p.t b) ∧
   ∃ a' : WA, syscall.syscall bst AR1 (usrS4 p.r y5 [] (rl6 main6Ip main6Sp)) a fl4_abi.syscall.SysSend false = ok (false, z, a') ∧
-  SysPlace bst g3.H g3.Cs g3.H.frame g3.H.replies g3.H.ntfns g3.OS z (rcExtra (tcbExt (bwv RRb) mainCf)) SL53)
+  SysPlace bst g3.H g3.Cs g3.H.frame g3.H.replies g3.H.ntfns g3.OS z (rcExtra (tcbExt (bwv RRb) mainCf)) SL53 ∧
+  bL.mem z (faultA p.t) = 0#u64)
 
 /-- **Closed** (module docstring). -/
 theorem main_run_6 (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)

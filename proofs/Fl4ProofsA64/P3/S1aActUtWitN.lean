@@ -359,12 +359,12 @@ theorem ut_rtEnd_heapN {mn mu : U64} {ot : ApiObjectType} {sz : Nat} (hpin : UtP
 
 set_option maxHeartbeats 8000000 in
 /-- **The chain at the Retype state over `Ub = w1Ub`** (module docstring). -/
-theorem ut_chainKUN {mn mu : U64} {r mt sl : U64} {uw : U64 → U64} (Re bits : U64 → Nat) (n : U64) :
-    ∃ Pp : Set U64,
+theorem ut_chainKUN_pp {mn mu : U64} {r mt sl : U64} {uw : U64 → U64} (Re bits : U64 → Nat) (n : U64) :
+    ∃ Pp : Set U64, Pp = PoolSet bst Set.univ (w1S KB IB 1 r wNow mt sl uw) ∧
       S1aChainD bst AR1 HK (bootCs 1) (w1OS KB IB 1) ∅ w1Ub w1Ub (w1Pt ∪ {bwv KTb}) Pp (insert (bwv KTb) w1Tb) ∅ ∅
         {bwv KTb} (Function.update w1Lv (bwv KTb) 1) Re bits (fun _ => 1) n
         (IB : U64).val ((IB : U64).val + 1 * 8192) (H1).scs S2Q (utTyK r mt sl uw Re bits) (witSuN mn mu r wNow mt sl uw) := by
-  obtain ⟨Pp, D1⟩ := ut_chainK1 (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
+  obtain ⟨Pp, hPp, D1⟩ := ut_chainK1_pp (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
   have X := w1K_out (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) lay1
   have X2 := ut_ktOut (mn := mn) (mu := mu) (r := r) (mt := mt) (sl := sl) (uw := uw)
   have P := SysPlace.addKt X (w1_sysPlace0 (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) lay1 canon1.1
@@ -396,11 +396,19 @@ theorem ut_chainKUN {mn mu : U64} {r mt sl : U64} {uw : U64 → U64} (Re bits : 
       exact ks_keep (c0 := WitMsg.retypeN mn mu) (by rw [v]; omega)
     exact ⟨ks_keep (c0 := WitMsg.retypeN mn mu) (by omega), word 8#u64 (by simp), word 16#u64 (by simp),
       word 24#u64 (by simp)⟩
-  exact ⟨Pp,
+  exact ⟨Pp, hPp,
     { ch := S1aChain.ofParts D'.ch.del D'.ch.fu D'.ch.vcc D'.ch.sys D'.ch.sym D'.ch.blk D'.ch.hc0 D'.ch.ts D'.ch.hks
         (S1aArmCol.ofTab tab D1.ch.col) (S1aCapCol.ofOSK osk D1.ch.kc) D'.ch.df D'.ch.r2 D'.ch.sep D'.ch.hik
       I := D'.I }⟩
 
+/-- `ut_chainKUN_pp` without the value of the pool pages. -/
+theorem ut_chainKUN {mn mu : U64} {r mt sl : U64} {uw : U64 → U64} (Re bits : U64 → Nat) (n : U64) :
+    ∃ Pp : Set U64,
+      S1aChainD bst AR1 HK (bootCs 1) (w1OS KB IB 1) ∅ w1Ub w1Ub (w1Pt ∪ {bwv KTb}) Pp (insert (bwv KTb) w1Tb) ∅ ∅
+        {bwv KTb} (Function.update w1Lv (bwv KTb) 1) Re bits (fun _ => 1) n
+        (IB : U64).val ((IB : U64).val + 1 * 8192) (H1).scs S2Q (utTyK r mt sl uw Re bits) (witSuN mn mu r wNow mt sl uw) := by
+  obtain ⟨Pp, -, h⟩ := ut_chainKUN_pp (mn := mn) (mu := mu) (r := r) (mt := mt) (sl := sl) (uw := uw) Re bits n
+  exact ⟨Pp, h⟩
 
 set_option maxHeartbeats 8000000 in
 /-- **Closed** (success path): the Retype's bundle with `Ub = w1Ub` (module docstring). -/

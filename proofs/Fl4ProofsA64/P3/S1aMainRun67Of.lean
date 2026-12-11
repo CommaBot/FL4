@@ -59,7 +59,7 @@ theorem main_run_67_of {Re bits : U64 → Nat} {a : WA} {Pp : Set U64} {H' : Hea
       bL.mem y (stA RT) = sched.TS_RUNNING ∧ bL.mem y (inqA RT) = sched.Q_QUEUED ∧ Q255Words (st := bst) y (bL.cpu y) RT ∧
       WritesIn bst z y (Step7W (mainP7 sl y5).r (mainP7 sl y5).t (mainP7 sl y5).rsc (mainP7 sl y5).hi (mainP7 sl y5).ti z) ∧
       Step7Vals (mainP7 sl y5).sc (mainP7 sl y5).rsc (mainP7 sl y5).hi (mainP7 sl y5).ti z y := by
-  obtain ⟨z, run6, exit6, R6, qw, zst, zinq, -, -, -, zcons, fΩ, fT, fN, W, a6', hsys, hSPz⟩ :=
+  obtain ⟨z, run6, exit6, R6, qw, zst, zinq, -, -, -, zcons, fΩ, fT, fN, W, a6', hsys, hSPz, -⟩ :=
     main_run_6_of P S run5 exit5 R5 M6 hclk hSP hcpu O hsl
   obtain ⟨M7, hr7, hrsc7, hcn7, hsc7, hcrg, hcg, hcd, hA7, hrr⟩ := main_seam67_of exit5 M6 W qw zst zinq zcons fΩ fT fN
   have hct : bL.mem z (bL.nodeA z layout.node.CUR_TIME) = bL.mem y5 (bL.nodeA y5 layout.node.CUR_TIME) := by

@@ -87,10 +87,12 @@ theorem cfg_two_step (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
           WritesIn bst (witSuN 5#u64 7#u64 r wNow mt sl uw) s' (ScW (witSuN 5#u64 7#u64 r wNow mt sl uw)) ∧
           WritesIn bst (rcPre (cfgS4 20#u64 s') RT) y2 (fun b => (¬ Outside b (bwv UTb) 7 ∨ b = stA RT) ∨
             SchedResW (rcPre (cfgS4 20#u64 s') RT) b) ∧
-          RunCtx bst g'.H.tcbs RT (bwv SCb) (bwv RRb) (bwv IPb) y2 := by
-  obtain ⟨Pp, H', OS1, q, aligned, nt, us, win, g', res, s', a', a1, a2, five, us7, hal, hw1, absent, hker, hscs, hbits, hframe, hg,
+          RunCtx bst g'.H.tcbs RT (bwv SCb) (bwv RRb) (bwv IPb) y2 ∧
+          -- the pool pages of the boot state
+          Pp = PoolSet bst Set.univ (w1S KB IB 1 r wNow mt sl uw) := by
+  obtain ⟨Pp, hPp, H', OS1, q, aligned, nt, us, win, g', res, s', a', a1, a2, five, us7, hal, hw1, absent, hker, hscs, hbits, hframe, hg,
     hdec, hcap1, hmem1, hzero, hbud, e, run, exit, hPl, hOS, -⟩ :=
-    utRetype_run_sc O OU U hsl hr Re bits n a ha fl4_abi.syscall.SysSend (Or.inr (Or.inl rfl))
+    utRetype_run_sc_pp O OU U hsl hr Re bits n a ha fl4_abi.syscall.SysSend (Or.inr (Or.inl rfl))
   obtain ⟨a'p, y, esys, R, timeY, consY, rscY, look, winY, e3, capE, cap1000y, tcbSame, ky, cy, hWsc, -⟩ := ut_postSc O OU U hsl hr a ha
   have hyy := ok_inj_ff (e.symm.trans esys)
   simp only [Prod.mk.injEq] at hyy
@@ -282,7 +284,7 @@ theorem cfg_two_step (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
   have hsp : (0#u64 &&& fl4_abi.consts.sc_flag.SPORADIC) = 0#u64 := UScalar.eq_of_val_eq (by rw [UScalar.val_and]; simp)
   rw [hsp] at r9
   obtain ⟨⟨Ac, Ub, D⟩, -⟩ := id X
-  refine ⟨y2, a4, run2, hsys, X, ⟨Ac, Ub, D, S1aChainD.act_of_rmax D hscs (by rw [r2]; simp)⟩, r1, r2, r3, r4, r5, r6, r7, r8, ?_, r10, capOK2, hWsc, Wr, by rw [teT]; exact R5⟩
+  refine ⟨y2, a4, run2, hsys, X, ⟨Ac, Ub, D, S1aChainD.act_of_rmax D hscs (by rw [r2]; simp)⟩, r1, r2, r3, r4, r5, r6, r7, r8, ?_, r10, capOK2, hWsc, Wr, by rw [teT]; exact R5, hPp⟩
   simpa using r9
 
 end
