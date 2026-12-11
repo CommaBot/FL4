@@ -271,8 +271,146 @@ theorem RFw.ofFr {Sg : Set U64} {s0 : S} {nt base z : U64} {j : Nat} {b : U64}
   · exact Or.inr (Or.inr (Or.inl h))
   · exact Or.inr (Or.inr (Or.inr h))
 
+/-- (gen 150) **A retype's exact write frame after `j` objects** (module docstring of `RFw'`): the source's cap words and `NEXT`, the old
+successor's `PREV` (`nx = NxA src` at the start), the `j` destination slots' four words, the object window, the `nwA` word and the `dpA` words.
+`RFw'` is below `RFw` (`RFw'.toRFw`). -/
+def RFw' (st : machine.Store S) [L : LawfulStore st] (H : Heap) (s0 : S) (wk : Prop) (src nx base z : U64)
+    (dst : Nat → U64) (j : Nat) (b : U64) : Prop :=
+  b = src ∨ b = wa src 8#u64 ∨ b = wa src 24#u64 ∨ (nx ≠ 0#u64 ∧ b = wa nx 16#u64) ∨
+  (∃ i, i < j ∧ (b = dst i ∨ b = wa (dst i) 8#u64 ∨ b = wa (dst i) 16#u64 ∨ b = wa (dst i) 24#u64)) ∨
+  (wk ∧ base.val ≤ b.val ∧ b.val < base.val + j * 2 ^ z.val) ∨ b = nwA st s0 ∨ ∃ t, H t = some .tcb ∧ b = dpA t
+
+theorem RFw'.mono {s0 : S} {wk : Prop} {src nx base z : U64} {dst : Nat → U64} {j : Nat} {b : U64}
+    (h : RFw' st H s0 wk src nx base z dst j b) : RFw' st H s0 wk src nx base z dst (j + 1) b := by
+  rcases h with h | h | h | h | ⟨i, hi, h⟩ | ⟨w, h1, h2⟩ | h | h
+  · exact Or.inl h
+  · exact Or.inr (Or.inl h)
+  · exact Or.inr (Or.inr (Or.inl h))
+  · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨i, by omega, h⟩))))
+  · refine Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨w, h1, ?_⟩)))))
+    have := Nat.mul_le_mul_right (2 ^ z.val) (Nat.le_add_right j 1)
+    omega
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h))))))
+
+/-- `create_object.frZ`'s frame is in `RFw'` at `j + 1`. -/
+theorem RFw'.ofFr {s0 : S} {nt base z src nx : U64} {dst : Nat → U64} {j : Nat} {b : U64}
+    (h : (WKA nt ∧ base.val ≤ b.val ∧ b.val < base.val + (j + 1) * 2 ^ z.val) ∨ b = nwA st s0 ∨
+      ∃ t, H t = some .tcb ∧ b = dpA t) : RFw' st H s0 (WKA nt) src nx base z dst (j + 1) b := by
+  rcases h with h | h | h
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h)))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl h))))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr h))))))
+
+/-- **The `i`-th insert's `InsFoot` is in `RFw'` at `i + 1`**, the source's old successor being the original one or an earlier destination. -/
+theorem RFw'.ofIns {s0 : S} {wk : Prop} {src nx base z n : U64} {dst : Nat → U64} {i : Nat} {b : U64}
+    (hn : n = nx ∨ ∃ k, k < i ∧ n = dst k) (h : InsFoot (dst i) src n b) :
+    RFw' st H s0 wk src nx base z dst (i + 1) b := by
+  rcases h with h | h | h | h | h | ⟨h0, h⟩
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨i, Nat.lt_succ_self i, Or.inl h⟩))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨i, Nat.lt_succ_self i, Or.inr (Or.inl h)⟩))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨i, Nat.lt_succ_self i, Or.inr (Or.inr (Or.inl h))⟩))))
+  · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨i, Nat.lt_succ_self i, Or.inr (Or.inr (Or.inr h))⟩))))
+  · exact Or.inr (Or.inr (Or.inl h))
+  · rcases hn with e | ⟨k, hk, e⟩
+    · subst e; exact Or.inr (Or.inr (Or.inr (Or.inl ⟨h0, h⟩)))
+    · subst e; exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨k, by omega, Or.inr (Or.inr (Or.inl h))⟩))))
+
+/-- **`RFw'` is below the old `RFw`**: the source and destinations are cap slots of `OS`, the old successor an `OS` slot or null. -/
+theorem RFw'.toRFw {Sg : Set U64} (hO : OSOK H.tcbs H.omega Sg OS) {s0 : S} {wk : Prop}
+    {src nx base z : U64} {dst : Nat → U64} {j : Nat} {b : U64}
+    (hsrc : src ∈ OS) (hdst : ∀ i, i < j → dst i ∈ OS) (hnx : nx ∈ OS ∨ nx = 0#u64) :
+    RFw' st H s0 wk src nx base z dst j b → RFw st H Sg s0 wk base z j b := by
+  rintro (h | h | h | ⟨h0, h⟩ | ⟨i, hi, h⟩ | h | h | h)
+  · exact Or.inl (h ▸ hO.cw0 hsrc)
+  · exact Or.inl (h ▸ hO.cw hsrc (by simp) (by simp))
+  · exact Or.inl (h ▸ hO.cw hsrc (by simp) (by simp))
+  · rcases hnx with hx | hx
+    · exact Or.inl (h ▸ hO.cw hx (by simp) (by simp))
+    · exact absurd hx h0
+  · refine Or.inl ?_
+    rcases h with h | h | h | h
+    · exact h ▸ hO.cw0 (hdst i hi)
+    · exact h ▸ hO.cw (hdst i hi) (by simp) (by simp)
+    · exact h ▸ hO.cw (hdst i hi) (by simp) (by simp)
+    · exact h ▸ hO.cw (hdst i hi) (by simp) (by simp)
+  · exact Or.inr (Or.inl h)
+  · exact Or.inr (Or.inr (Or.inl h))
+  · exact Or.inr (Or.inr (Or.inr h))
+
 section arch2
 variable {A : Type _} {ar : machine.Arch A}
+
+/-- **The source's old successor is an `OS` slot or null** (the premise of `RFw'.toRFw`). -/
+theorem untyped.retype.nxOS {Sg : Set U64} (hO : OSOK H.tcbs H.omega Sg OS) {G : List (List U64)} {par : U64 → Option U64} {s : S}
+    (hT : TreeA st OS G par s) {src p sb fi : U64} {dev : Bool} (hsrc : src ∈ OS) (hcs : capA st s src = .Untyped p sb fi dev) :
+    NxA st s src ∈ OS ∨ NxA st s src = 0#u64 := by
+  have hs0 : capA st s src ≠ .Null := by rw [hcs]; exact fun h => by cases h
+  have hsG : src ∈ G.flatten := (hT.lk.members src).2 ⟨hsrc, hs0⟩
+  by_cases h : NxA st s src = 0#u64
+  · exact Or.inr h
+  · exact Or.inl ((MdbLk.nxG hO hT.lk hsG).2 h)
+
+set_option maxHeartbeats 4000000 in
+/-- (gen 150) **`lvRG` with the exact frame `RFw'`** (the primary; `lvRG` is its corollary through `RFw'.toRFw`): the loop `loopVF` with `Zq := (ZTc ∧ the frame) ∧ Z2`;
+each insert's `InsFoot` (`cdt.insert_new_cap.fpG`) stays in `RFw'` (`RFw'.ofIns`), the coarse frame for `hCO2` is `RFw'.toRFw`. -/
+theorem untyped.retype.lvRF {Sg : Set U64} (hA : P0.ArchTotal ar) (hH : HeapOK H)
+    (hO : OSOK H.tcbs H.omega Sg OS) {G : List (List U64)} {par : U64 → Option U64} {s : S}
+    (hT : TreeA st OS G par s) (hN : NullLk st OS s) (hV : ValidUntypedA st H OS s) (hUZ : UtZeroA st OS s)
+    (a : A) {src p sb fi : U64} (hsrc : src ∈ OS) (hcs : capA st s src = .Untyped p sb fi false)
+    (nt us dcn off len base : U64) (device : Bool) (hdv : device = false) (hn : nt.val < 15)
+    (hz : (zA nt.val us).val < 64) (hal : base.val % 8 = 0)
+    (hfi : fi.val < 2 ^ sb.val) (hA0 : p.val + fi.val ≤ base.val)
+    (hAw : base.val + len.val * 2 ^ (zA nt.val us).val ≤ p.val + 2 ^ sb.val)
+    (hnA : Aligned (nwA st s)) (hnC : ¬ W7.CapW H.tcbs H.omega Sg (nwA st s))
+    (hnF : ∀ u ∈ OS, ∀ p b i, capA st s u = .Untyped p b i false →
+      (nwA st s).val < p.val + i.val ∨ p.val + 2 ^ b.val ≤ (nwA st s).val)
+    (hhd0 : L.mem s (nwA st s) = 0#u64 ∨ H (L.mem s (nwA st s)) = some .tcb)
+    (hdO : ∀ j, j < len.val → djA dcn off j ∈ OS)
+    (hdn : ∀ j, j < len.val → capA st s (djA dcn off j) = .Null)
+    (hdc : ∀ j, j < len.val → obj.sext48 (djA dcn off j) = ok (djA dcn off j))
+    (hinj : ∀ j l, j < len.val → l < len.val → djA dcn off j = djA dcn off l → j = l)
+    (hcan : ∀ j, j < len.val → CapRt.Canonical (bjA base (zA nt.val us) j)) (hus : us.val < 64)
+    {Z2 : S → Nat → Prop}
+    (hCO2 : ∀ (s' : S) (a' : A) (j : Nat), j < len.val → ZTc st H s base (zA nt.val us) len.val s' j →
+      WritesIn st s s' (RFw st H Sg s (WKA nt) base (zA nt.val us) j) → Z2 s' j →
+      objects.create_object st ar s' a' nt (bjA base (zA nt.val us) j) us device ⦃ r => Z2 r.2.1 (j + 1) ⦄)
+    (hZW2 : ∀ (s1 s2 : S) (j : Nat), Z2 s1 j → WritesIn st s1 s2 (W7.CapW H.tcbs H.omega Sg) → Z2 s2 j)
+    (hZ02 : ∀ s1 : S, WritesIn st s s1 (fun b => b = src ∨ b = wa src 8#u64) → Z2 s1 0) :
+    untyped.retype st ar s a src false base nt us dcn off len device ⦃ r => r.1 = .Ok () ∧
+      LoopV st OS s src p sb false (base.val + len.val * 2 ^ (zA nt.val us).val - p.val) (djA dcn off)
+        (fun j => newCapA nt.val (bjA base (zA nt.val us) j) us device) r.2.1 len.val ∧
+      WritesIn st s r.2.1 (RFw' st H s (WKA nt) src (NxA st s src) base (zA nt.val us) (djA dcn off) len.val) ∧ Z2 r.2.1 len.val ⦄ := by
+  have hU := hT.ut
+  obtain ⟨-, -, hpfit⟩ := ut_rangeA (capA_ut_b hcs) (by
+    have := hU.reg src hsrc (by rw [hcs]; exact physA_ut _ _ _ _); rwa [hcs] at this)
+  have hnFs := hnF src hsrc p sb fi hcs
+  have hnx := untyped.retype.nxOS hO hT hsrc hcs
+  have toR : ∀ j, j < len.val → ∀ b, RFw' st H s (WKA nt) src (NxA st s src) base (zA nt.val us) (djA dcn off) j b →
+      RFw st H Sg s (WKA nt) base (zA nt.val us) j b := fun j hj b =>
+    RFw'.toRFw hO hsrc (fun i hi => hdO i (by omega)) hnx
+  have hsw : ∀ b, (b = src ∨ b = wa src 8#u64) → W7.CapW H.tcbs H.omega Sg b := fun b hb => by
+    rcases hb with e | e
+    · subst e; exact hO.cw0 hsrc
+    · subst e; exact hO.cw hsrc (by simp) (by simp)
+  refine WP.spec_mono (untyped.retype.loopVF ar hO hT hN a hsrc hcs nt us dcn off len base device hn hz hA0 hAw
+    (Zq := fun s' j => (ZTc st H s base (zA nt.val us) len.val s' j ∧
+      WritesIn st s s' (RFw' st H s (WKA nt) src (NxA st s src) base (zA nt.val us) (djA dcn off) j)) ∧ Z2 s' j)
+    (fun s' a' j hj hq => WP.spec_mono (spec_andA (spec_andA
+      (create_object.hCOZ hA hH hO hV hsrc hcs nt us len base device hn (fun h => by cases h) hal hA0 hAw hpfit
+        hnA hnC hnFs s' a' j hj hq.1.1)
+      (create_object.frZ hA hH nt us len base device hn hal hA0 hAw hpfit hnA hnFs s' a' j hj hq.1.1))
+      (hCO2 s' a' j hj hq.1.1 (hq.1.2.mono fun b hb => toR j hj b hb) hq.2))
+      fun r ⟨⟨⟨hc, hk, hz'⟩, hw⟩, h2⟩ => ⟨hc, hk, ⟨hz', (hq.1.2.trans hw).mono fun b hb =>
+        hb.elim RFw'.mono RFw'.ofFr⟩, h2⟩)
+    (fun s1 s2 i hi hq hn w hf => ⟨⟨ZTc.capw hH hO hV hsrc hcs hA0 hAw hnA hnC hq.1.1 w,
+      (hq.1.2.trans hf).mono fun b hb => hb.elim id (RFw'.ofIns hn)⟩, hZW2 s1 s2 (i + 1) hq.2 w⟩)
+    (fun s1 w => ⟨⟨ZTc.start hH hO hV hsrc hcs hA0 hAw hnA hnC hUZ hhd0 w,
+      w.mono fun b hb => hb.elim Or.inl fun h => Or.inr (Or.inl h)⟩, hZ02 s1 w⟩)
+    hdO hdn hdc hinj hcan hus) ?_
+  rintro r ⟨hok, hLV, ⟨-, hW⟩, h2⟩
+  exact ⟨hok, hLV, hW, h2⟩
 
 set_option maxHeartbeats 4000000 in
 /-- (gen 75) **`lvR` with a further loop invariant `Z2`** (stepped by `create_object` under `ZTc` and the frame so
@@ -303,35 +441,9 @@ theorem untyped.retype.lvRG {Sg : Set U64} (hA : P0.ArchTotal ar) (hH : HeapOK H
     untyped.retype st ar s a src false base nt us dcn off len device ⦃ r => r.1 = .Ok () ∧
       LoopV st OS s src p sb false (base.val + len.val * 2 ^ (zA nt.val us).val - p.val) (djA dcn off)
         (fun j => newCapA nt.val (bjA base (zA nt.val us) j) us device) r.2.1 len.val ∧
-      WritesIn st s r.2.1 (RFw st H Sg s (WKA nt) base (zA nt.val us) len.val) ∧ Z2 r.2.1 len.val ⦄ := by
-  have hU := hT.ut
-  obtain ⟨-, -, hpfit⟩ := ut_rangeA (capA_ut_b hcs) (by
-    have := hU.reg src hsrc (by rw [hcs]; exact physA_ut _ _ _ _); rwa [hcs] at this)
-  have hsb : 2 ^ sb.val < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) (capA_ut_b hcs)
-  have hk1 : 1 ≤ 2 ^ (zA nt.val us).val := Nat.one_le_two_pow
-  have hnFs := hnF src hsrc p sb fi hcs
-  have hsw : ∀ b, (b = src ∨ b = wa src 8#u64) → W7.CapW H.tcbs H.omega Sg b := fun b hb => by
-    rcases hb with e | e
-    · subst e; exact hO.cw0 hsrc
-    · subst e; exact hO.cw hsrc (by simp) (by simp)
-  refine WP.spec_mono (untyped.retype.loopVG ar hO hT hN a hsrc hcs nt us dcn off len base device hn hz hA0 hAw
-    (Zq := fun s' j => (ZTc st H s base (zA nt.val us) len.val s' j ∧
-      WritesIn st s s' (RFw st H Sg s (WKA nt) base (zA nt.val us) j)) ∧ Z2 s' j)
-    (fun s' a' j hj hq => WP.spec_mono (spec_andA (spec_andA
-      (create_object.hCOZ hA hH hO hV hsrc hcs nt us len base device hn (fun h => by cases h) hal hA0 hAw hpfit
-        hnA hnC hnFs s' a' j hj hq.1.1)
-      (create_object.frZ hA hH nt us len base device hn hal hA0 hAw hpfit hnA hnFs s' a' j hj hq.1.1))
-      (hCO2 s' a' j hj hq.1.1 hq.1.2 hq.2))
-      fun r ⟨⟨⟨hc, hk, hz'⟩, hw⟩, h2⟩ => ⟨hc, hk, ⟨hz', (hq.1.2.trans hw).mono fun b hb =>
-        hb.elim RFw.mono RFw.ofFr⟩, h2⟩)
-    (fun s1 s2 j hq w => ⟨⟨ZTc.capw hH hO hV hsrc hcs hA0 hAw hnA hnC hq.1.1 w,
-      (hq.1.2.trans w).mono fun b hb => hb.elim id Or.inl⟩, hZW2 s1 s2 j hq.2 w⟩)
-    (fun s1 w => ⟨⟨ZTc.start hH hO hV hsrc hcs hA0 hAw hnA hnC hUZ hhd0 w, w.mono fun b hb => Or.inl (hsw b hb)⟩,
-      hZ02 s1 w⟩)
-    hdO hdn hdc hinj hcan hus) ?_
-  rintro r ⟨hok, hLV, ⟨-, hW⟩, h2⟩
-  exact ⟨hok, hLV, hW, h2⟩
-
+      WritesIn st s r.2.1 (RFw st H Sg s (WKA nt) base (zA nt.val us) len.val) ∧ Z2 r.2.1 len.val ⦄ :=
+  WP.spec_mono (untyped.retype.lvRF hA hH hO hT hN hV hUZ a hsrc hcs nt us dcn off len base device hdv hn hz hal hfi hA0 hAw hnA hnC hnF hhd0 hdO hdn hdc hinj hcan hus (Z2 := Z2) hCO2 hZW2 hZ02) fun r ⟨hok, hLV, hW, h2⟩ => ⟨hok, hLV, hW.mono fun b hb =>
+    RFw'.toRFw hO hsrc (fun i hi => hdO i hi) (untyped.retype.nxOS hO hT hsrc hcs) hb, h2⟩
 
 set_option maxHeartbeats 4000000 in
 /-- **The `LoopV` run of retype (no reset) from a RAM source, no `hCO`** (gen 60: `uzR`'s loop part, shared

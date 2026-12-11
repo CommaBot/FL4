@@ -71,28 +71,40 @@ section loopv
 variable {OS : Set U64} {s0 : S} {src p sb : U64} {dev : Bool} {F : Nat} {dslot : Nat → U64}
 variable {cj : Nat → capability.Cap}
 
-theorem LoopV.step (hO : OSOK T Ω Sg OS) {s : S} {i w : Nat} (hi : i < w)
+/-- **`LoopV.step`, with the new successor of the source** (`stepX`; `step` is its projection): after the insert `NxA src = dest`. -/
+theorem LoopV.stepX (hO : OSOK T Ω Sg OS) {s : S} {i w : Nat} (hi : i < w)
     (h : LoopV st OS s0 src p sb dev F dslot cj s i) (hsrc : src ∈ OS) (hdO : ∀ j, j < w → dslot j ∈ OS)
     (hdn : ∀ j, j < w → capA st s0 (dslot j) = .Null) (hdc : ∀ j, j < w → obj.sext48 (dslot j) = ok (dslot j))
     (hinj : ∀ j l, j < w → l < w → dslot j = dslot l → j = l) (hsn : ∀ j, j < w → src ≠ dslot j)
     (hwf : ∀ j, j < w → CapRt.EncWf (cj j)) (hcn : ∀ j, j < w → cj j ≠ .Null) :
-    cdt.insert_new_cap st s src (dslot i) (cj i) ⦃ s' => LoopV st OS s0 src p sb dev F dslot cj s' (i + 1) ⦄ := by
+    cdt.insert_new_cap st s src (dslot i) (cj i) ⦃ s' =>
+      LoopV st OS s0 src p sb dev F dslot cj s' (i + 1) ∧ NxA st s' src = dslot i ⦄ := by
   obtain ⟨hN', nf, hnf, hsc⟩ := h
   obtain ⟨G, hM, hs, -⟩ := id hN'
   have Fl := hM.lkF hO.nz
   have hnN : NxA st s src ≠ 0#u64 → NxA st s src ∈ OS := fun h0 => ((hM.members _).1 (Fl.nxm _ hs h0)).1
   refine WP.spec_mono (spec_andA (LoopN.step hO hi hN' hdO hdn hdc hinj hsn hwf hcn)
     (cdt.insert_new_cap.lr hO (LR.self s) hsrc (hdO i hi) (hsn i hi) (hdc i hi) (hwf i hi) hnN)) ?_
-  rintro s' ⟨h1, -, -, ek⟩
-  exact ⟨h1, nf, hnf, by rw [ek src hsrc (hsn i hi)]; exact hsc⟩
+  rintro s' ⟨h1, lrp, -, ek⟩
+  refine ⟨⟨h1, nf, hnf, by rw [ek src hsrc (hsn i hi)]; exact hsc⟩, ?_⟩
+  have := (lrp src hsrc).2
+  simpa using this
+
+theorem LoopV.step (hO : OSOK T Ω Sg OS) {s : S} {i w : Nat} (hi : i < w)
+    (h : LoopV st OS s0 src p sb dev F dslot cj s i) (hsrc : src ∈ OS) (hdO : ∀ j, j < w → dslot j ∈ OS)
+    (hdn : ∀ j, j < w → capA st s0 (dslot j) = .Null) (hdc : ∀ j, j < w → obj.sext48 (dslot j) = ok (dslot j))
+    (hinj : ∀ j l, j < w → l < w → dslot j = dslot l → j = l) (hsn : ∀ j, j < w → src ≠ dslot j)
+    (hwf : ∀ j, j < w → CapRt.EncWf (cj j)) (hcn : ∀ j, j < w → cj j ≠ .Null) :
+    cdt.insert_new_cap st s src (dslot i) (cj i) ⦃ s' => LoopV st OS s0 src p sb dev F dslot cj s' (i + 1) ⦄ :=
+  WP.spec_mono (LoopV.stepX hO hi h hsrc hdO hdn hdc hinj hsn hwf hcn) fun _ h => h.1
 
 end loopv
 
 set_option maxHeartbeats 4000000 in
-/-- **The `LoopV` run of retype (no reset), with an extra invariant** (gen 60: the common loop part of `vuG`,
+/-- (gen 150, exact footprint) **`loopVG` with the insert frame exposed**: `hZW` (cap-slot writes) is replaced by `hZI`, which is given both the cap-slot write and the exact `InsFoot` of the `i`-th insert (and the source's old successor `NxA src` is the original one or an earlier destination). `loopVG` is its corollary. (gen 60: the common loop part of `vuG`,
 MdbUZR's `uzR` / `uzD` and MdbCovR's retype run): `Ok`, `LoopV` after `len` objects (the source's free index pinned
 at `base + len·2^z − p`) and `Zq`. -/
-theorem untyped.retype.loopVG {A : Type _} (ar : machine.Arch A) {OS : Set U64} (hO : OSOK T Ω Sg OS)
+theorem untyped.retype.loopVF {A : Type _} (ar : machine.Arch A) {OS : Set U64} (hO : OSOK T Ω Sg OS)
     {G : List (List U64)} {par : U64 → Option U64} {s : S} (hT : TreeA st OS G par s) (hN : NullLk st OS s)
     (a : A) {src p sb fi : U64} {dev : Bool} (hsrc : src ∈ OS) (hcs : capA st s src = .Untyped p sb fi dev)
     (nt us dcn off len base : U64) (device : Bool) (hn : nt.val < 15) (hz : (zA nt.val us).val < 64)
@@ -102,7 +114,9 @@ theorem untyped.retype.loopVG {A : Type _} (ar : machine.Arch A) {OS : Set U64} 
     (hCOZ : ∀ (s' : S) (a' : A) (j : Nat), j < len.val → Zq s' j →
       objects.create_object st ar s' a' nt (bjA base (zA nt.val us) j) us device ⦃ r =>
         r.1 = newCapA nt.val (bjA base (zA nt.val us) j) us device ∧ OSKeep st OS s' r.2.1 ∧ Zq r.2.1 (j + 1) ⦄)
-    (hZW : ∀ (s1 s2 : S) (j : Nat), Zq s1 j → WritesIn st s1 s2 (W7.CapW T Ω Sg) → Zq s2 j)
+    (hZI : ∀ (s1 s2 : S) (i : Nat), i < len.val → Zq s1 (i + 1) →
+      (NxA st s1 src = NxA st s src ∨ ∃ k, k < i ∧ NxA st s1 src = djA dcn off k) →
+      WritesIn st s1 s2 (W7.CapW T Ω Sg) → WritesIn st s1 s2 (InsFoot (djA dcn off i) src (NxA st s1 src)) → Zq s2 (i + 1))
     (hZ0 : ∀ s1 : S, WritesIn st s s1 (fun b => b = src ∨ b = wa src 8#u64) → Zq s1 0)
     (hdO : ∀ j, j < len.val → djA dcn off j ∈ OS)
     (hdn : ∀ j, j < len.val → capA st s (djA dcn off j) = .Null)
@@ -126,16 +140,52 @@ theorem untyped.retype.loopVG {A : Type _} (ar : machine.Arch A) {OS : Set U64} 
   have hfit : base.val + len.val * 2 ^ (zA nt.val us).val ≤ 2 ^ 64 := by omega
   have hpb : p.val ≤ base.val := by omega
   have hlt : base.val + len.val * 2 ^ (zA nt.val us).val - p.val < 2 ^ 64 := by omega
-  exact untyped.retype.genFG ar hO a hsrc hcs nt us dcn off len base device hn hz hfit hCOZ hZ0
-    (I := LoopV st OS s src p sb dev (base.val + len.val * 2 ^ (zA nt.val us).val - p.val) (djA dcn off)
-      (fun j => newCapA nt.val (bjA base (zA nt.val us) j) us device))
-    (fun s1 nfi hv h1 h2 h3 => ⟨LoopN.start hM hsG hN hcs h1 h2 h3, nfi, hv hpb hlt, h1⟩)
-    (fun s s' i hi h k => ⟨h.1.keep (fun j hj => hdO j (by omega)) hsrc k, h.2.elim fun nf hnf =>
-      ⟨nf, hnf.1, (k.capA hsrc).trans hnf.2⟩⟩)
-    (fun s i hi h hz => spec_andA
-      (LoopV.step hO hi h hsrc hdO hdn hdc hinj hsn hwf (fun j _ => newCapA_ne _ _ _ _))
-      (cdt.insert_new_cap.zqW hO hZW (hdO i hi)
-        (by obtain ⟨⟨G1, hM1, hs1, -⟩, -⟩ := h; exact MdbLk.nxG hO hM1 hs1) hz))
+  refine WP.spec_mono (untyped.retype.genFG ar hO a hsrc hcs nt us dcn off len base device hn hz hfit hCOZ hZ0
+    (I := fun s' j => LoopV st OS s src p sb dev (base.val + len.val * 2 ^ (zA nt.val us).val - p.val) (djA dcn off)
+      (fun j => newCapA nt.val (bjA base (zA nt.val us) j) us device) s' j ∧
+      (NxA st s' src = NxA st s src ∨ ∃ k, k < j ∧ NxA st s' src = djA dcn off k))
+    (fun s1 nfi hv h1 h2 h3 => ⟨⟨LoopN.start hM hsG hN hcs h1 h2 h3, nfi, hv hpb hlt, h1⟩,
+      Or.inl (by unfold NxA; rw [(h3 src hsrc).2])⟩)
+    (fun s s' i hi h k => ⟨⟨h.1.1.keep (fun j hj => hdO j (by omega)) hsrc k, h.1.2.elim fun nf hnf =>
+      ⟨nf, hnf.1, (k.capA hsrc).trans hnf.2⟩⟩, by
+        have e : NxA st s' src = NxA st s src := by unfold NxA; rw [(k src hsrc).2.2.2]
+        rcases h.2 with h2 | ⟨j, hj, h2⟩
+        · exact Or.inl (e.trans h2)
+        · exact Or.inr ⟨j, hj, e.trans h2⟩⟩)
+    (fun s i hi h hz => by
+      have hnx : src ∈ OS ∧ (NxA st s src ≠ 0#u64 → NxA st s src ∈ OS) := by
+        obtain ⟨⟨⟨G1, hM1, hs1, -⟩, -⟩, -⟩ := h; exact MdbLk.nxG hO hM1 hs1
+      refine WP.spec_mono (spec_andA (spec_andA
+        (LoopV.stepX hO hi h.1 hsrc hdO hdn hdc hinj hsn hwf (fun j _ => newCapA_ne _ _ _ _))
+        (cdt.insert_new_cap.capwG hO hsrc (hdO i hi) hnx.2))
+        (cdt.insert_new_cap.fpG (hO.slot src hsrc).1 (hO.slot _ (hdO i hi)).1 fun h0 => (hO.slot _ (hnx.2 h0)).1)) ?_
+      rintro s' ⟨⟨hL, hw⟩, hf⟩
+      exact ⟨⟨hL.1, Or.inr ⟨i, Nat.lt_succ_self i, hL.2⟩⟩, hZI s s' i hi hz h.2 hw hf⟩)) fun _ h => ⟨h.1, h.2.1.1, h.2.2⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **The `LoopV` run of retype (no reset), with an extra invariant** (gen 60: the common loop part of `vuG`, MdbUZR's `uzR` / `uzD` and MdbCovR's retype run): `loopVF` with `hZI` from `hZW` (cap-slot writes) alone. -/
+theorem untyped.retype.loopVG {A : Type _} (ar : machine.Arch A) {OS : Set U64} (hO : OSOK T Ω Sg OS)
+    {G : List (List U64)} {par : U64 → Option U64} {s : S} (hT : TreeA st OS G par s) (hN : NullLk st OS s)
+    (a : A) {src p sb fi : U64} {dev : Bool} (hsrc : src ∈ OS) (hcs : capA st s src = .Untyped p sb fi dev)
+    (nt us dcn off len base : U64) (device : Bool) (hn : nt.val < 15) (hz : (zA nt.val us).val < 64)
+    (hA : p.val + fi.val ≤ base.val)
+    (hAw : base.val + len.val * 2 ^ (zA nt.val us).val ≤ p.val + 2 ^ sb.val)
+    {Zq : S → Nat → Prop}
+    (hCOZ : ∀ (s' : S) (a' : A) (j : Nat), j < len.val → Zq s' j →
+      objects.create_object st ar s' a' nt (bjA base (zA nt.val us) j) us device ⦃ r =>
+        r.1 = newCapA nt.val (bjA base (zA nt.val us) j) us device ∧ OSKeep st OS s' r.2.1 ∧ Zq r.2.1 (j + 1) ⦄)
+    (hZW : ∀ (s1 s2 : S) (j : Nat), Zq s1 j → WritesIn st s1 s2 (W7.CapW T Ω Sg) → Zq s2 j)
+    (hZ0 : ∀ s1 : S, WritesIn st s s1 (fun b => b = src ∨ b = wa src 8#u64) → Zq s1 0)
+    (hdO : ∀ j, j < len.val → djA dcn off j ∈ OS)
+    (hdn : ∀ j, j < len.val → capA st s (djA dcn off j) = .Null)
+    (hdc : ∀ j, j < len.val → obj.sext48 (djA dcn off j) = ok (djA dcn off j))
+    (hinj : ∀ j l, j < len.val → l < len.val → djA dcn off j = djA dcn off l → j = l)
+    (hcan : ∀ j, j < len.val → CapRt.Canonical (bjA base (zA nt.val us) j)) (hus : us.val < 64) :
+    untyped.retype st ar s a src false base nt us dcn off len device ⦃ r => r.1 = .Ok () ∧
+      LoopV st OS s src p sb dev (base.val + len.val * 2 ^ (zA nt.val us).val - p.val) (djA dcn off)
+        (fun j => newCapA nt.val (bjA base (zA nt.val us) j) us device) r.2.1 len.val ∧ Zq r.2.1 len.val ⦄ :=
+  untyped.retype.loopVF ar hO hT hN a hsrc hcs nt us dcn off len base device hn hz hA hAw hCOZ
+    (fun s1 s2 i _ hz _ w _ => hZW s1 s2 (i + 1) hz w) hZ0 hdO hdn hdc hinj hcan hus
 
 set_option maxHeartbeats 4000000 in
 /-- **Retype (no reset) keeps `ValidUntypedA` over the grown heap, with an extra invariant** (gen 60: the common

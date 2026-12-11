@@ -1,6 +1,7 @@
 import Fl4ProofsA64.P1.S1aSspVal
 import Fl4ProofsA64.P3.InsertA
 import Fl4ProofsA64.P1.S1aEntryW22S5TmoOk
+import Fl4ProofsA64.P1.S1aInsFoot
 
 /-!
 P1 (aarch64, Wave 36 slot 5): **`TCBConfigure`, the success path as values** (store-generic), part 1: **`cdt.insert_with_cap` as a chain of writes** (`cdt.insert_with_cap.val`).
@@ -247,20 +248,6 @@ theorem tcb.decode_configure.cfgV {A : Type _} {ar : machine.Arch A} (s s1 : S) 
     | dsimp only)
 
 
-/-- **A slot's words** `x`, `x+8` (its cap). -/
-def RdW (x b : U64) : Prop := b = x ∨ b = wa x 8#u64
-
-/-- **The words a CDT insert writes**: the destination's four words, the source's `NEXT`, the old successor's `PREV`. -/
-def InsFoot (D src nx b : U64) : Prop := b = D ∨ b = wa D 8#u64 ∨ b = wa D 16#u64 ∨ b = wa D 24#u64 ∨ b = wa src 24#u64 ∨ b = wa nx 16#u64
-
-/-- The source's old successor, as the kernel reads it. -/
-abbrev nxA (st : machine.Store S) [L : LawfulStore st] (s : S) (src : U64) : U64 := sxF (L.mem s (wa src 24#u64))
-
-theorem al_wa {x k : U64} (hx : Aligned x) (hk : k.val % 8 = 0) : Aligned (wa x k) := by
-  unfold Aligned at *
-  rw [core.num.U64.wrapping_add_val_eq]
-  simp [U64.size_def, U64.numBits]; omega
-
 /-- **An insert writes only `InsFoot`** (aligned slot addresses; the successor aligned when present). -/
 theorem insW.writes (s : S) {D src nx w0 w1 : U64} (hD : Aligned D) (hS : Aligned src) (hX : nx ≠ 0#u64 → Aligned nx) :
     WritesIn st s (insW st s D src nx w0 w1) (InsFoot D src nx) := by
@@ -279,7 +266,7 @@ theorem insW.writes (s : S) {D src nx w0 w1 : U64} (hD : Aligned D) (hS : Aligne
     have n16 := al_wa (hX h) (k := 16#u64) (by simp)
     refine ((((((writesIn_wr hD).trans (writesIn_wr a8)).trans (writesIn_wr a16)).trans (writesIn_wr a24)).trans
       (writesIn_wr s24)).trans (writesIn_wr n16)).mono (fun b hb => ?_)
-    rcases hb with (((((e | e) | e) | e) | e) | e) <;> simp [InsFoot, e]
+    rcases hb with (((((e | e) | e) | e) | e) | e) <;> simp [InsFoot, e, h]
 
 /-- **A slot's cap is unchanged by writes that avoid its two words.** -/
 theorem capA_wr {s s' : S} {A : U64 → Prop} (h : WritesIn st s s' A) {x : U64} (hx : Aligned x) (h0 : ¬ A x) (h8 : ¬ A (wa x 8#u64)) :
