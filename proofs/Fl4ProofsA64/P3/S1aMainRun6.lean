@@ -48,7 +48,7 @@ def MainRun6Post (r mt sl : U64) (uw : U64 → U64) (Re bits : U64 → Nat) (a :
   bL.cpu y5 = 0#u64 ∧
   (let p := (mainBootP TT sl).withV ((mainBootP TT sl).v56 y5);
   S1aRunG bst AR1 {bwv KTb} Re (fun _ => 1) Wit2.ar1_plat.ipa (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q
-    (utG r mt sl uw Re bits Pp) SU g3 z ∧
+    (utG r mt sl uw Re bits Pp) (witSuN 5#u64 7#u64 r wNow mt sl uw) g3 z ∧
   S1aExitState bst AR1 g3.H g3.Cs g3.OS g3.Vc g3.Uq g3.Pt g3.Pp g3.Tb g3.Hr g3.Te {bwv KTb} g3.U g3.Lv Re g3.bits
     (fun _ => 1) Wit2.ar1_plat.ipa (IB : U64).val ((IB : U64).val + 1 * 8192) S2Q g3.Ty z ∧
   RunCtx bst g3.H.tcbs p.r p.rsc p.cn (bwv IPb) z ∧
