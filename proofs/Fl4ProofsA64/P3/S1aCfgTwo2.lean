@@ -83,9 +83,9 @@ theorem cfg_two_step (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
           bL.mem y2 (wa (bwv UTb) layout.sc.SPORADIC) = 0#u64 ∧ bL.mem y2 (scTcbA (bwv UTb)) = 0#u64 ∧
           capA bst y2 (bwv (RRb + 32 * 1000)) = .SchedContext (bwv UTb) 7#u64 := by
   obtain ⟨Pp, H', OS1, q, aligned, nt, us, win, g', res, s', a', a1, a2, five, us7, hal, hw1, absent, hker, hscs, hbits, hframe, hg,
-    hdec, hcap1, hmem1, hzero, hbud, e, run, exit, hPl, hOS⟩ :=
+    hdec, hcap1, hmem1, hzero, hbud, e, run, exit, hPl, hOS, -⟩ :=
     utRetype_run_sc O OU U hsl hr Re bits n a ha fl4_abi.syscall.SysSend (Or.inr (Or.inl rfl))
-  obtain ⟨a'p, y, esys, R, timeY, consY, rscY, look, winY, e3, capE, cap1000y, tcbSame, ky, cy⟩ := ut_postSc O OU U hsl hr a ha
+  obtain ⟨a'p, y, esys, R, timeY, consY, rscY, look, winY, e3, capE, cap1000y, tcbSame, ky, cy, -, -⟩ := ut_postSc O OU U hsl hr a ha
   have hyy := ok_inj_ff (e.symm.trans esys)
   simp only [Prod.mk.injEq] at hyy
   obtain ⟨hres, hs, ha'⟩ := hyy

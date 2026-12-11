@@ -95,6 +95,7 @@ theorem cfg_tgt {bud wNow sl : U64} {y : BS} (Y : CfgY y wNow sl) :
       rmax := ?_
       maxne := ?_
       maxal := ?_
+      cons := ?_
       null := ?_
       tcbne := ?_
       tcbal := ?_
@@ -107,8 +108,7 @@ theorem cfg_tgt {bud wNow sl : U64} {y : BS} (Y : CfgY y wNow sl) :
       inqOut := ?_
       nodeOut := ?_
       yieldOut := ?_
-      footOut := ?_
-      cons := ?_ }
+      footOut := ?_ }
   · intro e; have := congrArg UScalar.val e; rw [vSC] at this; simp at this
   · unfold LawfulStore.rmax
     have al : Aligned (maxA (bwv SCb)) := by unfold Aligned; omega
@@ -119,6 +119,11 @@ theorem cfg_tgt {bud wNow sl : U64} {y : BS} (Y : CfgY y wNow sl) :
     simp [rscW, layout.sc.REFILL_MAX]
   · intro e; have := congrArg UScalar.val e; omega
   · unfold Aligned; omega
+  · show bL.mem (rcPre (cfgS4 bud y) RT) (bL.nodeAt (rcPre (cfgS4 bud y) RT) (bL.cpu (rcPre (cfgS4 bud y) RT)) layout.node.CONSUMED) = 0#u64
+    have ho : (layout.node.CONSUMED).val < 4288 := by simp [layout.node.CONSUMED]
+    have al := nodeAt_aligned np ho (by simp [layout.node.CONSUMED])
+    rw [keep4 hT al (notAW (by rw [nodeV _ ho]; omega) (by rw [nodeV _ ho]; omega)), nodeEq]
+    exact Y.cons
   · have al : Aligned (scTcbA (bwv UTb)) := by unfold Aligned; omega
     rw [keep4 hT al (notAW (by omega) (by omega))]
     exact Y.win _ al (by omega) (by omega)
@@ -141,11 +146,6 @@ theorem cfg_tgt {bud wNow sl : U64} {y : BS} (Y : CfgY y wNow sl) :
     · rw [vRT] at h1; exact out _ (Or.inl (by omega))
     · have hlt : o.val < 4288 := by omega
       exact out _ (Or.inl (by rw [e, nodeV o hlt]; omega))
-  · show bL.mem (rcPre (cfgS4 bud y) RT) (bL.nodeAt (rcPre (cfgS4 bud y) RT) (bL.cpu (rcPre (cfgS4 bud y) RT)) layout.node.CONSUMED) = 0#u64
-    have ho : (layout.node.CONSUMED).val < 4288 := by simp [layout.node.CONSUMED]
-    have al := nodeAt_aligned np ho (by simp [layout.node.CONSUMED])
-    rw [keep4 hT al (notAW (by rw [nodeV _ ho]; omega) (by rw [nodeV _ ho]; omega)), nodeEq]
-    exact Y.cons
 
 /-- **A node word of the core is the same after the user step and the prefix as at `y`.** -/
 theorem cfg_nodeRd {bud wNow sl : U64} {y : BS} (Y : CfgY y wNow sl) (o : U64) (ho : o.val < 4288) (h8 : o.val % 8 = 0) :

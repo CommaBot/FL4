@@ -36,10 +36,11 @@ structure TcbMsg (s : BS) (c cn ib UT nfi : U64) : Prop where
   capUT : capA bst s (wa cn (core.num.U64.wrapping_mul 53#u64 32#u64)) = .Untyped UT 20#u64 nfi false
   capCN : capA bst s (wa cn (core.num.U64.wrapping_mul 2#u64 32#u64)) = .CNode cn 13#u64 51#u64 0#u64
 
-/-- **The target of the Retype of a Thread**: the source slot has a CDT child (so the decode does not reset), the object is the aligned window `[t, t + 2^12)` inside the free part of the source, and the destination slot `1001` is empty. -/
+/-- **The target of the Retype of a Thread**: the source slot has a CDT child (so the decode does not reset), the object is the aligned window `[t, t + 2^12)` inside the free part of the source (`lo`: `t` is not below the free index, i.e. the alignment did not wrap), and the destination slot `1001` is empty. -/
 structure TcbTgt (s : BS) (cn UT nfi t : U64) : Prop where
   child : ∀ v, cdt.ensure_no_children bst s (wa cn (core.num.U64.wrapping_mul 53#u64 32#u64)) ≠ ok (core.result.Result.Ok v)
   align : untyped.align_up (wa UT nfi) 12#u64 = ok t
+  lo : UT.val + nfi.val ≤ t.val
   fits : t.val + 2 ^ 12 ≤ UT.val + 2 ^ 20
   dest : capA bst s (wa cn (core.num.U64.wrapping_mul 1001#u64 32#u64)) = .Null
 

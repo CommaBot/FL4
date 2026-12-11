@@ -3689,6 +3689,12 @@ import Fl4ProofsA64.P3.S1aBudArch
 import Fl4ProofsA64.P1.S1aInsFoot
 import Fl4ProofsA64.P1.S1aSlotFp
 import Fl4ProofsA64.P3.S1aTcbPost
+import Fl4ProofsA64.P3.S1aActUtPreLk
+import Fl4ProofsA64.P3.S1aActUtPreFacts
+import Fl4ProofsA64.P3.S1aActUtPreFactsNR
+import Fl4ProofsA64.P3.S1aActUtPreDecTcb
+import Fl4ProofsA64.P3.S1aActUtPreGeom
+import Fl4ProofsA64.P3.S1aActUtKeep
 import Fl4ProofsA64.P3.S1aActUtTcbNew
 import Fl4ProofsA64.P3.S1aActUtTcbDom
 import Fl4ProofsA64.P3.S1aMainBootFacts
@@ -3729,6 +3735,9 @@ import Fl4ProofsA64.P1.S1aActEntTcbSspArm
 import Fl4ProofsA64.P3.S1aActUtPreDefs
 import Fl4ProofsA64.P3.S1aActUtPreOk
 import Fl4ProofsA64.P3.S1aActUtPreFi
+import Fl4ProofsA64.P3.S1aActUtScFacts
+import Fl4ProofsA64.P3.S1aActUtScPre2
+import Fl4ProofsA64.P3.S1aMainTcbSys
 import Fl4ProofsA64.P3.S1aActUtPreStep3
 import Fl4ProofsA64.P3.S1aMainSspStep
 import Fl4ProofsA64.P3.S1aMainQ
@@ -3746,3 +3755,5 @@ import Fl4ProofsA64.P3.S1aMainSeg45
 import Fl4ProofsA64.P3.S1aMainOfW
 import Fl4ProofsA64.P3.S1aMainRun3
 import Fl4ProofsA64.P3.S1aMainOldUsr
+import Fl4ProofsA64.P3.S1aMainW3Apart
+import Fl4ProofsA64.P3.S1aMainInv3
