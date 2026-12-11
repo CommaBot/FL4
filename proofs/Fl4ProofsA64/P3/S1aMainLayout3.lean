@@ -34,10 +34,9 @@ theorem layout3_nodes {y : BS} (hk : bL.ksb y = KB) (hc : bL.cpu y = 0#u64) {o :
     (bL.nodeAt y (bL.cpu y) o).val < RRb := by
   have e : bL.nodeAt y (bL.cpu y) o = bL.nodeAt S1b (bL.cpu S1b) o := by
     rw [hc, nodeAt_of_ksb (hk.trans ksb1.symm), cpu1]
-  have v : (bL.nodeAt S1b (bL.cpu S1b) o).val = KBn + 223488 + (0#u64 : U64).val * 4288 + o.val :=
+  have v : (bL.nodeAt S1b (bL.cpu S1b) o).val = (KB : U64).val + 223488 + (0#u64 : U64).val * 4288 + o.val :=
     nodeAt_bv (r := r) (now := now) (mt := mt) lay1.w0 (c := 0#u64) (by simp) ho
   have := lay1.kbR
-  rw [kbv] at this
   rw [e]
   simp at v
   omega
@@ -63,7 +62,8 @@ theorem layout3_boot_g {t : U64} {y : BS} (ht4 : t.val % 4096 = 0) (hlo : UTb + 
     { ne0 := fun e => by rw [e] at hlo; simp at hlo
       align := by simpa using ht4
       fits := by omega }
-  have hn := fun {o : U64} (ho : o.val < 4288) => layout3_nodes hk hc ho
+  have hn := fun {o : U64} (ho : o.val < 4288) =>
+    layout3_nodes (r := r) (now := now) (mt := mt) (sl := sl) (uw := uw) hk hc ho
   have hk' : bL.ksb y = bL.ksb S1b := hk.trans ksb1.symm
   have hc' : bL.cpu y = bL.cpu S1b := hc.trans cpu1.symm
   -- the root SC
