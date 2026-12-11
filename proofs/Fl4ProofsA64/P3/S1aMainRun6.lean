@@ -81,6 +81,7 @@ theorem main_run_6 (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
   have hSP := hSP5 Re bits a Pp H' OS1 q aligned nt us win g' res s' a' a1 a2 y2 a4 g3 y3 a5 q3 H3 a6 a7 y4 y5 M
   have M' := M
   obtain ⟨⟨P, post, -, -, -⟩, -, run5, exit5, R5, w5, M6, -⟩ := M'
+  have S := post
   obtain ⟨⟨-, -, hwr, -, -⟩, -, -, -⟩ := post
   have R2 := runCtx_y2 P
   have hc2 : bL.cpu y2 = 0#u64 := P.2.2.2.1
@@ -89,7 +90,6 @@ theorem main_run_6 (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
   have hc3 : bL.cpu y3 = 0#u64 := hwr.2.1.trans (wU.2.1.trans hc2)
   have hc5 : bL.cpu y5 = 0#u64 := w5.2.1.trans hc3
   have hcpu : (bL.cpu y5).val < 128 := by rw [hc5]; norm_num
-  obtain ⟨⟨-, S, -, -, -⟩, -⟩ := M
   exact ⟨Pp, H', OS1, q, aligned, nt, us, win, g', res, s', a', a1, a2, y2, a4, g3, y3, a5, q3, H3, a6, a7, y4, y5,
     ⟨M, hclk, hSP, hc5⟩, main_run_6_of P S run5 exit5 R5 M6 hclk hSP hcpu O hsl⟩
 
