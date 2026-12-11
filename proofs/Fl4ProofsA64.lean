@@ -3736,7 +3736,5 @@ import Fl4ProofsA64.P3.S1aNewTcb
 import Fl4ProofsA64.P3.S1aMainUsr
 import Fl4ProofsA64.P3.S1aMainIdl
 import Fl4ProofsA64.P3.S1aMainInv
-import Fl4ProofsA64.P3.S1aActUtPreDefs
-import Fl4ProofsA64.P3.S1aActUtPreOk
 import Fl4ProofsA64.P3.S1aMainChain
 import Fl4ProofsA64.P3.S1aMainTcbUsr
