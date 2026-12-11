@@ -1,5 +1,6 @@
 import Fl4ProofsA64.P3.S1aMainCfgStep
 import Fl4ProofsA64.P1.S1aActYieldPlace
+import Fl4ProofsA64.P3.S1aRunUser2
 
 /-!
 P3 (aarch64, W36 slot 2): **`SysPlace` at the exit of a `Send` entry on the `Configure` arm** (**`cfg_placeG`**). The arm writes `OS` slots (the target's CSpace / VSpace root slots), so
@@ -100,5 +101,32 @@ theorem cfg_placeG {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat}
     exact (WP.spec_ok _).2 (SysPlace.keepO P3 ko ks)
   rw [hsys, WP.spec_ok] at key
   exact key
+
+/-- **`cfg_placeG` after a user step** (`run_next_user`'s premises): the entry facts at the user state come from the previous exit state. -/
+theorem cfg_place_next {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat} {K : capability.Cap → Prop}
+    {extra : Aeneas.Std.Array obj.Slot 3#usize} {slot : U64} {g1 : S1aG BS} {y y' : BS} {bl rl : List (U64 × U64)}
+    {c sc cn ib : U64} {a a' : WA}
+    (exit : S1aExitState bst AR1 g1.H g1.Cs g1.OS g1.Vc g1.Uq g1.Pt g1.Pp g1.Tb g1.Hr g1.Te Kt g1.U g1.Lv Re g1.bits KLv n0 ia ie K g1.Ty y)
+    (ni : bL.idleW y ≠ bL.curW y) (R : RunCtx bst g1.H.tcbs c sc cn ib y)
+    (hPl : SysPlace bst g1.H g1.Cs g1.H.frame g1.H.replies g1.H.ntfns g1.OS y extra slot)
+    (P : UsrPage g1 y bl) (hal : ∀ p ∈ bl, Aligned p.1) (hr : ∀ p ∈ rl, p.1.val < 37)
+    (hAp : ∀ b, UsrAW bl rl c b → ∀ z ∈ g1.OS, ¬ (z.val ≤ b.val ∧ b.val < z.val + 32))
+    (hP : ∃ hPl : ArchPlat AR1, n0 = hPl.ipa) (R' : RunCtx bst g1.H.tcbs c sc cn ib (usrS4 c y bl rl))
+    (hpre : S1aPre bst AR1 (usrS4 c y bl rl) a (S1aCapArm bst fun s c => CfgArm bst s c))
+    (hsys : syscall.syscall bst AR1 (usrS4 c y bl rl) a fl4_abi.syscall.SysSend false = ok (false, y', a')) :
+    SysPlace bst g1.H g1.Cs g1.H.frame g1.H.replies g1.H.ntfns g1.OS y' extra slot := by
+  have hW := P.hW hPl.heap
+  have w : WritesIn bst y (usrBuf bst y bl) (fun b => b ∈ {b : U64 | ∃ p ∈ bl, p.1 = b}) := usrBuf_writes hal y
+  have kOS : OSKeep bst g1.OS y (usrBuf bst y bl) :=
+    OSKeep.ofApart hPl.os w (fun b hb z hz => hAp b (Or.inl hb) z hz)
+  have hP' := SysPlace.keepO hPl kOS w.1
+  have u : UserRegs bst g1.H.tcbs (usrBuf bst y bl) (usrS4 c y bl rl) := usrReg_userRegs R.inT hr _
+  have uv : UserVcpu bst g1.Vc (usrS4 c y bl rl) (usrS4 c y bl rl) := UserVcpu.refl _
+  have E0 := S1aExitState.user exit ni hW w hP'
+  have E1 := (S1aEntryState.userRegs E0 u).1
+  obtain ⟨⟨Ac, Ub, D⟩, Pz, hU, hC, ni', hRV⟩ := (S1aEntryState.userVcpu E1 uv).1
+  have nvm : bL.mem (usrS4 c y bl rl) (stA (bL.curW (usrS4 c y bl rl))) ≠ sched.TS_RUNNING_VM := by
+    rw [R'.cur, R'.run]; simp [sched.TS_RUNNING, sched.TS_RUNNING_VM]
+  exact cfg_placeG hP D Pz hU hC ni' nvm hRV hpre hsys
 
 end Fl4ProofsA64.P3
