@@ -21,8 +21,8 @@ theorem step3_keep {s y : BS} {c : U64} {W : U64 → Prop} (w : WritesIn bst (rc
   exact ⟨w.1.trans (LawfulStore.ksb_wr ..), w.2.1.trans (LawfulStore.cpu_wr ..)⟩
 
 /-- `step3_keep` at `W3`. -/
-theorem step3_keep_W3 {s y : BS} {c cn t : U64} {H : Heap}
-    (w : WritesIn bst (rcPre s c) y (W3 s c cn t H)) : bL.ksb y = bL.ksb s ∧ bL.cpu y = bL.cpu s :=
+theorem step3_keep_W3 {s y : BS} {c cn t : U64} {cf : Tcb3Cfg} {H : Heap}
+    (w : WritesIn bst (rcPre s c) y (W3 s c cn t cf H)) : bL.ksb y = bL.ksb s ∧ bL.cpu y = bL.cpu s :=
   step3_keep w
 
 end
