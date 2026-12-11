@@ -79,10 +79,15 @@ theorem main_run_6 (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     main_run_5 (r := r) (mt := mt) (sl := sl) (uw := uw) O OU U hsl hr Re bits a ha
   have hclk := clockStill_y5 M ha
   have hSP := hSP5 Re bits a Pp H' OS1 q aligned nt us win g' res s' a' a1 a2 y2 a4 g3 y3 a5 q3 H3 a6 a7 y4 y5 M
-  have M' := M
-  obtain ⟨⟨P, post, -, -, -⟩, -, run5, exit5, R5, w5, M6, -⟩ := M'
+  have P := M.1.1.1
+  have post := M.1.1.2.1
   have S := post
   have hwr := post.1.2.2.1
+  have run5 := M.2.1
+  have exit5 := M.2.2.1
+  have R5 := M.2.2.2.1
+  have w5 := M.2.2.2.2.1
+  have M6 := M.2.2.2.2.2.1
   have R2 := runCtx_y2 P
   have hc2 : bL.cpu y2 = 0#u64 := P.2.2.2.1
   have wU : WritesIn bst y2 (rcPre (usrS4 RT y2 tcbBl tcbRl) RT) (UsrAW tcbBl tcbRl RT) :=
