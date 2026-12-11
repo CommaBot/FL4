@@ -60,6 +60,7 @@ theorem mainNew_of_post3 {g1 g' : S1aG BS} {s4 y : BS} {extra : Aeneas.Std.Array
       tMcp := by rw [hMcp]; exact nzw 3440#u64 (by simp) (by simp) (by simp [TcbInitK])
       tSc := by rw [hSc, scA_eq]; exact nzw 3464#u64 (by simp) (by simp) (by simp [TcbInitK])
       tYield := nzw 3472#u64 (by simp) (by simp) (by simp [TcbInitK])
+      tFlags := nzw 3456#u64 (by simp) (by simp) (by simp [TcbInitK])
       tAff := by rw [affA_eq, hcpu]; exact nzw 3520#u64 (by simp) (by simp) (by simp [TcbInitK])
       tInq := by rw [hInq]; exact nzw 3592#u64 (by simp) (by simp) (by simp [TcbInitK])
       tRunVcpu := post.zero 3664#u64 (by unfold TcbZK; simp)

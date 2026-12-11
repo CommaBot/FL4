@@ -327,7 +327,7 @@ theorem MainNew.of_writes {H : Heap} {p : MainP} {v : MainV} {y y' : BS} {W : U6
       tK _ (32 * i.val + 8) (by omega) (by omega) (by omega) (by omega)⟩
   refine
     { slNew := ?_, tSlot0 := c.tSlot0, tSlot1 := c.tSlot1, tSlot2 := ?_, tSlot3 := ?_,
-      tState := c.tState, tMcp := c.tMcp, tSc := c.tSc, tYield := ?_, tAff := ?_, tInq := c.tInq,
+      tState := c.tState, tMcp := c.tMcp, tSc := c.tSc, tYield := ?_, tFlags := ?_, tAff := ?_, tInq := c.tInq,
       tRunVcpu := ?_, tVcpu := ?_, tDom := ?_,
       tIn := inv.tIn, tcbs := inv.tcbs,
       dRsc := M.node_congr hk hc, dSc := inv.dSc.node_congr hk hc, dIdlR := inv.dIdlR.node_congr hk hc,
@@ -336,6 +336,7 @@ theorem MainNew.of_writes {H : Heap} {p : MainP} {v : MainV} {y y' : BS} {W : U6
   · exact ⟨(slotT 2#u64 (by simp)).1.trans inv.tSlot2.1, (slotT 2#u64 (by simp)).2.trans inv.tSlot2.2⟩
   · exact ⟨(slotT 3#u64 (by simp)).1.trans inv.tSlot3.1, (slotT 3#u64 (by simp)).2.trans inv.tSlot3.2⟩
   · exact (tw _ (by simp) (by simp) (by simp)).trans inv.tYield
+  · exact (tw _ (by simp) (by simp) (by simp)).trans inv.tFlags
   · exact ((tw _ (by simp) (by simp) (by simp)).trans inv.tAff).trans hc.symm
   · exact (tw _ (by simp) (by simp) (by simp)).trans inv.tRunVcpu
   · dsimp only [MainP.withV]

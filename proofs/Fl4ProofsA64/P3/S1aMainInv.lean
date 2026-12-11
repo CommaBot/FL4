@@ -140,6 +140,8 @@ structure MainNew (H : Heap) (p : MainP) (y : BS) : Prop where
   tMcp : bL.mem y (wa p.t 3440#u64) = p.vMcp
   tSc : bL.mem y (scA p.t) = p.vSc
   tYield : bL.mem y (yieldA p.t) = 0#u64
+  /-- `FLAGS` of the new TCB (step 7's `RunCtx0.flags`) -/
+  tFlags : bL.mem y (wa p.t 3456#u64) = 0#u64
   tAff : bL.mem y (affA p.t) = bL.cpu y
   tInq : bL.mem y (inqA p.t) = p.vInq
   tRunVcpu : bL.mem y (wa p.t 3664#u64) = 0#u64
