@@ -40,7 +40,8 @@ local notation "wa" => core.num.U64.wrapping_add
 variable {r mt sl : U64} {uw : U64 → U64}
 
 set_option maxHeartbeats 16000000 in
-/-- **Closed** (module docstring). -/
+/-- **Closed** (module docstring). The conclusion ends with the full run context at the exit (出口处的完整运行上下文):
+`RunCtx` of the root thread at `y2`, from the config step (`rc_cfg_step`). -/
 theorem cfg_two_step (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
     (hsl : Fl4SpecA64.MIN_BUDGET ≤ sl.bv) (hr : specPtr r = Fl4SpecA64.armGlobalPtPtr) (Re bits : U64 → Nat) (n : U64) (a : WA)
     (ha : Wit2.WClock a (witSAc (WitMsg.retypeN 5#u64 7#u64) wNow mt sl uw).machineState) :
@@ -85,7 +86,8 @@ theorem cfg_two_step (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
           -- the two write sets (step 1 and step 2), for carrying boot words to `y2`
           WritesIn bst (witSuN 5#u64 7#u64 r wNow mt sl uw) s' (ScW (witSuN 5#u64 7#u64 r wNow mt sl uw)) ∧
           WritesIn bst (rcPre (cfgS4 20#u64 s') RT) y2 (fun b => (¬ Outside b (bwv UTb) 7 ∨ b = stA RT) ∨
-            SchedResW (rcPre (cfgS4 20#u64 s') RT) b) := by
+            SchedResW (rcPre (cfgS4 20#u64 s') RT) b) ∧
+          RunCtx bst g'.H.tcbs RT (bwv SCb) (bwv RRb) (bwv IPb) y2 := by
   obtain ⟨Pp, H', OS1, q, aligned, nt, us, win, g', res, s', a', a1, a2, five, us7, hal, hw1, absent, hker, hscs, hbits, hframe, hg,
     hdec, hcap1, hmem1, hzero, hbud, e, run, exit, hPl, hOS, -⟩ :=
     utRetype_run_sc O OU U hsl hr Re bits n a ha fl4_abi.syscall.SysSend (Or.inr (Or.inl rfl))
@@ -280,7 +282,7 @@ theorem cfg_two_step (O : OpaqueWA) (OU : OpaqueUtWA) (U : UtUw uw)
   have hsp : (0#u64 &&& fl4_abi.consts.sc_flag.SPORADIC) = 0#u64 := UScalar.eq_of_val_eq (by rw [UScalar.val_and]; simp)
   rw [hsp] at r9
   obtain ⟨⟨Ac, Ub, D⟩, -⟩ := id X
-  refine ⟨y2, a4, run2, hsys, X, ⟨Ac, Ub, D, S1aChainD.act_of_rmax D hscs (by rw [r2]; simp)⟩, r1, r2, r3, r4, r5, r6, r7, r8, ?_, r10, capOK2, hWsc, Wr⟩
+  refine ⟨y2, a4, run2, hsys, X, ⟨Ac, Ub, D, S1aChainD.act_of_rmax D hscs (by rw [r2]; simp)⟩, r1, r2, r3, r4, r5, r6, r7, r8, ?_, r10, capOK2, hWsc, Wr, by rw [teT]; exact R5⟩
   simpa using r9
 
 end
