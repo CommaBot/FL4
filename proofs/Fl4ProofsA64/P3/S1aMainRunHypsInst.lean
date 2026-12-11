@@ -1,0 +1,69 @@
+import Fl4ProofsA64.P3.S1aMainRun5
+
+/-!
+P3 (aarch64, W36 slot 1): **the premise group of the closed main-line combos is jointly inhabited**.
+
+* **`main_hyps_inst`**: parameters and an arch state satisfy the four parameter premises together (`UtUw uw`,
+  `MIN_BUDGET ≤ sl`, `specPtr r = armGlobalPtPtr`, `WClock a …`). No premise.
+* **`opaque_kernelConfig_ex`**: one `KernelConfig` value has every `kernelConfig` field that `OpaqueWA` and
+  `OpaqueUtWA` constrain (`retypeFanOutLimit = 256` with the four of `kernelConfig_ex`).
+* **`main_run_3_inst`** / **`main_run_5_inst`**: `main_run_3` / `main_run_5` applied at such parameters, under `O` and
+  `OU` only.
+
+`OpaqueWA` ([P]) and `OpaqueUtWA` ([W]) are premises about `opaque` constants: no Lean term proves or refutes them, and the
+model values (`P3/A64Wit2PlatA`, `opaque_kernelConfig_ex`, `fl4A64Virt := false`) only show that the constants' types have
+such values. New file only.
+-/
+
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3.Wit
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3
+  Fl4ProofsA64.P0.Consts
+
+noncomputable section
+
+open Fl4ProofsA64.P3.Wit2 (WA AR1 OpaqueWA)
+
+/-- **The parameter premises hold together** (module docstring). -/
+theorem main_hyps_inst : ∃ (r mt sl : U64) (uw : U64 → U64) (a : WA), UtUw uw ∧ Fl4SpecA64.MIN_BUDGET ≤ sl.bv ∧
+    specPtr r = Fl4SpecA64.armGlobalPtPtr ∧
+    Wit2.WClock a (witSAc (WitMsg.retypeN 5#u64 7#u64) wNow mt sl uw).machineState := by
+  obtain ⟨uw, U⟩ := utUw_ex
+  obtain ⟨sl, -, hsl, -⟩ := witParams_ex
+  obtain ⟨r, hr⟩ := wit_r_ex
+  obtain ⟨a, ha⟩ := wa_clock_ex (witSAc (WitMsg.retypeN 5#u64 7#u64) wNow 0#u64 sl uw).machineState
+  exact ⟨r, 0#u64, sl, uw, a, U, hsl, hr, ha⟩
+
+/-- **One `KernelConfig` value for both `opaque` premises** (module docstring). -/
+theorem opaque_kernelConfig_ex : ∃ kc : Fl4SpecA64.KernelConfig, kc.numDomains = 1 ∧ kc.maxIRQ = 5375 ∧
+    kc.configArmGicV3 = false ∧ kc.resetChunkBits = 16 ∧ kc.retypeFanOutLimit = 256#64 :=
+  ⟨{ numDomains := 1, numDomains_not_zero := by decide, numDomains_fits_domainBits := by decide,
+     resetChunkBits := 16, retypeFanOutLimit := 256, maxIRQ := 5375, maxIRQ_less_2p_irqBits := by decide,
+     irqVTimerEvent_le_maxIRQ := by decide, physBase := 0x40000000, configArmGicV3 := false,
+     configDisableWfiWfeTraps := false, l1CacheLineSizeBits := 6, cacheLineBits_sanity := by decide },
+    rfl, rfl, rfl, rfl, rfl⟩
+
+/-- **`main_run_3` has a run under the two `opaque` premises alone** (module docstring). -/
+theorem main_run_3_inst (O : OpaqueWA) (OU : OpaqueUtWA) :
+    ∃ (r mt sl : U64) (uw : U64 → U64) (a : WA) (Pp : Set U64) (H' : Heap) (OS1 : Set U64) (q : BS)
+      (aligned nt us win : U64) (g' : S1aG BS) (res : Bool) (s' : BS) (a' a1 a2 : WA) (y2 : BS) (a4 : WA) (g3 : S1aG BS)
+      (y3 : BS) (a5 : WA) (q3 : BS) (H3 : Heap) (a6 a7 : WA),
+      MainRun3Post r mt sl uw (fun _ => 0) (fun _ => 0) Wit2.ar1_plat.ipa a Pp H' OS1 q aligned nt us win g' res s' a' a1
+        a2 y2 a4 g3 y3 a5 q3 H3 a6 a7 := by
+  obtain ⟨r, mt, sl, uw, a, U, hsl, hr, ha⟩ := main_hyps_inst
+  exact ⟨r, mt, sl, uw, a, main_run_3 O OU U hsl hr _ _ _ a ha⟩
+
+/-- **`main_run_5` has a run under the two `opaque` premises alone** (module docstring). -/
+theorem main_run_5_inst (O : OpaqueWA) (OU : OpaqueUtWA) :
+    ∃ (r mt sl : U64) (uw : U64 → U64) (a : WA) (Pp : Set U64) (H' : Heap) (OS1 : Set U64) (q : BS)
+      (aligned nt us win : U64) (g' : S1aG BS) (res : Bool) (s' : BS) (a' a1 a2 : WA) (y2 : BS) (a4 : WA) (g3 : S1aG BS)
+      (y3 : BS) (a5 : WA) (q3 : BS) (H3 : Heap) (a6 a7 : WA) (y4 y5 : BS),
+      MainRun5Post r mt sl uw (fun _ => 0) (fun _ => 0) a Pp H' OS1 q aligned nt us win g' res s' a' a1 a2 y2 a4 g3 y3
+        a5 q3 H3 a6 a7 y4 y5 := by
+  obtain ⟨r, mt, sl, uw, a, U, hsl, hr, ha⟩ := main_hyps_inst
+  exact ⟨r, mt, sl, uw, a, main_run_5 O OU U hsl hr _ _ a ha⟩
+
+end
+
+end Fl4ProofsA64.P3.Wit
