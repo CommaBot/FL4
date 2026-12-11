@@ -82,6 +82,8 @@ structure MainOldNoSc (H : Heap) (p : MainP) (y : BS) : Prop where
   rMcp : bL.mem y (wa p.r 3440#u64) = 255#u64
   rPrio : bL.mem y (prioA p.r) = 255#u64
   rAff : bL.mem y (affA p.r) = bL.cpu y
+  rDom : bL.mem y (domA p.r) = p.dom
+  rBntfn : bL.mem y (wa p.r 3368#u64) = 0#u64
   rscMax : bL.mem y (maxA p.rsc) = p.mx
   rscMax0 : p.mx ≠ 0#u64
   rscMx2 : p.mx = 2#u64
@@ -90,12 +92,14 @@ structure MainOldNoSc (H : Heap) (p : MainP) (y : BS) : Prop where
   rscHead : bL.mem y (headA p.rsc) = p.hi
   rscTail : bL.mem y (tailA p.rsc) = p.ti
   rscPeriod : bL.mem y (periodA p.rsc) = 0#u64
+  rscSpor : bL.mem y (sporA p.rsc) = 0#u64
   rscRh : bL.mem y (rtA p.rsc p.hi) = p.hT ∧ bL.mem y (raA p.rsc p.hi) = p.hA
   rscRt : bL.mem y (rtA p.rsc p.ti) = p.tT ∧ bL.mem y (raA p.rsc p.ti) = p.tA
   consumed : bL.mem y (bL.nodeA y layout.node.CONSUMED) = 0#u64
   curTime : bL.curTime y = p.now
   q255 : (bL.rqQ y (bL.cpu y) 255#u64).head = p.vQ255
   idleSc : bL.mem y (bL.nodeA y layout.node.IDLE_SC) ≠ p.rsc
+  idleScNew : bL.mem y (bL.nodeA y layout.node.IDLE_SC) ≠ p.sc
   idleW : bL.idleW y = p.idl
   domTime : bL.mem y (wa (bL.ksb y) layout.ks.DOMAIN_TIME) = p.dtime
   domTime0 : p.dtime ≠ 0#u64
@@ -114,9 +118,9 @@ structure MainOldNoSc (H : Heap) (p : MainP) (y : BS) : Prop where
 /-- **`MainOld` has all of them.** -/
 theorem MainOld.noSc {H : Heap} {p : MainP} {y : BS} (m : MainOld H p y) : MainOldNoSc H p y :=
   { slFh := m.slFh, slTcb := m.slTcb, slCn := m.slCn, slVs := m.slVs, nxCn := m.nxCn, nxVs := m.nxVs, rMcp := m.rMcp,
-    rPrio := m.rPrio, rAff := m.rAff, rscMax := m.rscMax, rscMax0 := m.rscMax0, rscMx2 := m.rscMx2, rscHi2 := m.rscHi2,
+    rPrio := m.rPrio, rAff := m.rAff, rDom := m.rDom, rBntfn := m.rBntfn, rscSpor := m.rscSpor, rscMax := m.rscMax, rscMax0 := m.rscMax0, rscMx2 := m.rscMx2, rscHi2 := m.rscHi2,
     rscTi2 := m.rscTi2, rscHead := m.rscHead, rscTail := m.rscTail, rscPeriod := m.rscPeriod, rscRh := m.rscRh,
-    rscRt := m.rscRt, consumed := m.consumed, curTime := m.curTime, q255 := m.q255, idleSc := m.idleSc, domTime := m.domTime,
+    rscRt := m.rscRt, consumed := m.consumed, curTime := m.curTime, q255 := m.q255, idleSc := m.idleSc, idleScNew := m.idleScNew, domTime := m.domTime,
     domTime0 := m.domTime0, idleW := m.idleW, curDom := m.curDom, rscIn := m.rscIn, idlMcp := m.idlMcp, dScs := m.dScs, scAl := m.scAl,
     rscAl := m.rscAl, sc0 := m.sc0, rsc0 := m.rsc0, cnAl := m.cnAl, cn0 := m.cn0, ksbAl := m.ksbAl }
 
@@ -228,6 +232,9 @@ theorem mainBoot_old : MainOldNoSc (w1H KB IB 1) (mainBootP t sl) S1 := by
       rMcp := (rt 3440#u64 3440 rfl (by omega) (by omega)).trans (by simp [rtW, mainBootP])
       rPrio := (rt 3448#u64 3448 rfl (by omega) (by omega)).trans (by simp [rtW, mainBootP])
       rAff := (rt 3520#u64 3520 rfl (by omega) (by omega)).trans (by rw [cpu0]; simp [rtW])
+      rDom := (rt 3432#u64 3432 rfl (by omega) (by omega)).trans (by simp [rtW, mainBootP])
+      rBntfn := (rt 3368#u64 3368 rfl (by omega) (by omega)).trans (by simp [rtW])
+      rscSpor := (sc layout.sc.SPORADIC 64 (by simp [layout.sc.SPORADIC]) (by omega) (by omega)).trans (by simp [rscW])
       rscMax := (sc layout.sc.REFILL_MAX 72 (by simp [layout.sc.REFILL_MAX]) (by omega) (by omega)).trans
         (by simp [rscW, mainBootP])
       rscMax0 := by simp [mainBootP]
@@ -256,6 +263,7 @@ theorem mainBoot_old : MainOldNoSc (w1H KB IB 1) (mainBootP t sl) S1 := by
         show bL.mem S1 (bL.nodeAt S1 0#u64 (rqOff 255#u64)) = 0#u64
         exact node0 _ 4256 rq (by omega) (by simp [NZ]) (by omega)
       idleSc := idleSc_w1 (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) lay1
+      idleScNew := idleScNew_w1 (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) lay1
       domTime := (ksv layout.ks.DOMAIN_TIME 16 (by simp [layout.ks.DOMAIN_TIME]) (by omega) (by omega)).trans
         (by simp [ksW, mainBootP])
       domTime0 := by simp [mainBootP]
