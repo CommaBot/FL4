@@ -15,7 +15,7 @@ Premises: hypotheses only (`hfi : nfi ≤ 2^20`, the Untyped's free index; `hroo
 open Aeneas Aeneas.Std Result
 
 namespace Fl4ProofsA64.P3
-open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P3.Wit
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3.Wit
 
 noncomputable section
 
