@@ -36,16 +36,16 @@ theorem NodePlaced.insertT {T : Set U64} {s : BS} {cpu t : U64} (h : NodePlaced 
     rw [nodeAt_val h (by simp)] at h0
     have z0 : (0#u64 : U64).val = 0 := by first | rfl | decide | simp
     rw [z0] at h0
-    by_cases hb : L.nodeBase s cpu + 4288 ≤ u.val
+    by_cases hb : bL.nodeBase s cpu + 4288 ≤ u.val
     · exact Or.inr hb
     · left
       rcases h0 with h0 | h0
       · exfalso
-        have d : (⟨BitVec.ofNat 64 (u.val - L.nodeBase s cpu)⟩ : U64).val = u.val - L.nodeBase s cpu := by
-          show (BitVec.ofNat 64 (u.val - L.nodeBase s cpu)).toNat = _
+        have d : (⟨BitVec.ofNat 64 (u.val - bL.nodeBase s cpu)⟩ : U64).val = u.val - bL.nodeBase s cpu := by
+          show (BitVec.ofNat 64 (u.val - bL.nodeBase s cpu)).toNat = _
           rw [BitVec.toNat_ofNat]
           exact Nat.mod_eq_of_lt (by omega)
-        have h1 := ht ⟨BitVec.ofNat 64 (u.val - L.nodeBase s cpu)⟩ (by rw [d]; omega)
+        have h1 := ht ⟨BitVec.ofNat 64 (u.val - bL.nodeBase s cpu)⟩ (by rw [d]; omega)
         rw [nodeAt_val h (by rw [d]; omega), d] at h1
         omega
       · omega
@@ -127,7 +127,7 @@ theorem step3_leaf (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat)
   have hcH : g.H c = some .tcb := R1.inT
   have h3 := hksO.1 c .tcb hcH (fun z h => by cases h)
   simp only [HKind.bits] at h3
-  have keepK : bL.mem y (wa (bL.ksb (rcPre s c)) 8#u64) = bL.mem q (wa (bL.ksb (rcPre s c)) 8#u64) := by
+  have keepK : bL.mem y (wa (bL.ksb (rcPre s c)) 8#u64) = bL.mem q' (wa (bL.ksb (rcPre s c)) 8#u64) := by
     refine tail.2.2 _ al8 (fun h => ?_)
     rcases h with h | h
     · have h1 := congrArg UScalar.val h
@@ -141,7 +141,7 @@ theorem step3_leaf (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat)
   have tf := Gm.tt.fits
   have v3432 : (wa t 3432#u64).val = t.val + 3432 := tcb_wadd_val Gm.tt (by decide)
   have al3 : Aligned (wa t 3432#u64) := by unfold Aligned; rw [v3432]; omega
-  have keepT : bL.mem y (wa t 3432#u64) = bL.mem q (wa t 3432#u64) := by
+  have keepT : bL.mem y (wa t 3432#u64) = bL.mem q' (wa t 3432#u64) := by
     refine tail.2.2 _ al3 (fun h => ?_)
     have hct := Gm.tct
     rcases h with h | h
@@ -153,7 +153,7 @@ theorem step3_leaf (Kt : Set U64) (Re KLv : U64 → Nat) (n : U64) (ia ie : Nat)
       rw [v3432] at h1
       have := Gm.nt o ho
       omega
-  obtain ⟨winY, zeroY, srcY, capY⟩ := tcb_post_y Gm win zero capSrc cdst tail
+  obtain ⟨winY, zeroY, srcY, capY⟩ := tcb_post_y (nfi := nfi) Gm win zero capSrc cdst tail
   have kp := step3_keep_W3 wW
   -- the nodes stay placed
   have np : NodePlaced bst (insert t g.H.tcbs) y (bL.cpu y) := by
