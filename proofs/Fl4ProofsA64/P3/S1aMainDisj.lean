@@ -64,11 +64,11 @@ structure Slots3 (cn a b c : U64) : Prop where
   ac : a.val + 32 ≤ c.val ∨ c.val + 32 ≤ a.val
   bc : b.val + 32 ≤ c.val ∨ c.val + 32 ≤ b.val
 
-/-- **`RcFoot r s` words by value.** -/
-theorem RcFoot.val {c : U64} {s : S} {b : U64} (hc : TcbAddr c) (h : RcFoot st c s b) :
+/-- `RcFoot c s` words by value, with the node word's offset (the offset is none of `DEBUG_TCBS`). -/
+theorem rcFoot_val' {c : U64} {s : S} {b : U64} (hc : TcbAddr c) (h : RcFoot st c s b) :
     (∃ K : Nat, b.val = c.val + K ∧ (K = 0 ∨ K = 8 ∨ K = 64 ∨ K = 72 ∨ K = 3328 ∨ K = 3456 ∨ K = 3464 ∨ K = 3472 ∨
       K = 3512 ∨ K = 3592)) ∨
-    ∃ o : U64, o.val < 4288 ∧ b = L.nodeAt s (L.cpu s) o := by
+    ∃ o : U64, o.val < 4288 ∧ o ≠ layout.node.DEBUG_TCBS ∧ b = L.nodeAt s (L.cpu s) o := by
   have f := hc.fits
   have s0 : (slotIdx c 0#u64).val = c.val := by
     have := slotIdx_val (t := c) (i := 0#u64) f (by simp); simpa using this
@@ -95,13 +95,22 @@ theorem RcFoot.val {c : U64} {s : S} {b : U64} (hc : TcbAddr c) (h : RcFoot st c
   all_goals
     right
     first
-    | exact ⟨layout.node.CUR_THREAD, by simp [layout.node.CUR_THREAD], h⟩
-    | exact ⟨layout.node.IDLE_THREAD, by simp [layout.node.IDLE_THREAD], h⟩
-    | exact ⟨layout.node.SCHED_ACTION, by simp [layout.node.SCHED_ACTION], h⟩
-    | exact ⟨layout.node.CUR_SC, by simp [layout.node.CUR_SC], h⟩
-    | exact ⟨layout.node.REPROGRAM, by simp [layout.node.REPROGRAM], h⟩
-    | exact ⟨layout.node.TIMER_MIN, by simp [layout.node.TIMER_MIN], h⟩
-    | exact ⟨layout.node.RELEASE_HEAD, by simp [layout.node.RELEASE_HEAD], h⟩
+    | exact ⟨layout.node.CUR_THREAD, by simp [layout.node.CUR_THREAD], by simp [layout.node.CUR_THREAD, layout.node.DEBUG_TCBS], h⟩
+    | exact ⟨layout.node.IDLE_THREAD, by simp [layout.node.IDLE_THREAD], by simp [layout.node.IDLE_THREAD, layout.node.DEBUG_TCBS], h⟩
+    | exact ⟨layout.node.SCHED_ACTION, by simp [layout.node.SCHED_ACTION], by simp [layout.node.SCHED_ACTION, layout.node.DEBUG_TCBS], h⟩
+    | exact ⟨layout.node.CUR_SC, by simp [layout.node.CUR_SC], by simp [layout.node.CUR_SC, layout.node.DEBUG_TCBS], h⟩
+    | exact ⟨layout.node.REPROGRAM, by simp [layout.node.REPROGRAM], by simp [layout.node.REPROGRAM, layout.node.DEBUG_TCBS], h⟩
+    | exact ⟨layout.node.TIMER_MIN, by simp [layout.node.TIMER_MIN], by simp [layout.node.TIMER_MIN, layout.node.DEBUG_TCBS], h⟩
+    | exact ⟨layout.node.RELEASE_HEAD, by simp [layout.node.RELEASE_HEAD], by simp [layout.node.RELEASE_HEAD, layout.node.DEBUG_TCBS], h⟩
+
+/-- **`RcFoot r s` words by value.** -/
+theorem RcFoot.val {c : U64} {s : S} {b : U64} (hc : TcbAddr c) (h : RcFoot st c s b) :
+    (∃ K : Nat, b.val = c.val + K ∧ (K = 0 ∨ K = 8 ∨ K = 64 ∨ K = 72 ∨ K = 3328 ∨ K = 3456 ∨ K = 3464 ∨ K = 3472 ∨
+      K = 3512 ∨ K = 3592)) ∨
+    ∃ o : U64, o.val < 4288 ∧ b = L.nodeAt s (L.cpu s) o := by
+  rcases rcFoot_val' hc h with hl | ⟨o, ho, -, e⟩
+  · exact Or.inl hl
+  · exact Or.inr ⟨o, ho, e⟩
 
 end
 
