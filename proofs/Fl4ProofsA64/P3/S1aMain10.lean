@@ -3,7 +3,7 @@ import Fl4ProofsA64.P3.S1aSendWake
 
 /-!
 P3 (aarch64, W36 slot 1): **the definitions of the exit of entry 10** (`RT`'s `SysWait` on the new endpoint, the second thread `TT` current):
-`Main10`, `MainRun10Post`. Definitions only: nothing here is proved, and no theorem yet has `MainRun10Post` as its conclusion.
+`Main10`, `MainRun10Post`. Definitions only: nothing is proved here; `MainRun10Post` is the conclusion of `main_run_10` (`S1aMainRun10Closed`, through `main_run_10_of` in `S1aMainRun10`).
 
 `Main10 H p e y` is what step 11 (`TT`'s `Send`) reads at `y`; `p.vQ255 = 0` (no thread of the current core is ready at priority 255).
 `MainRun10Post` is stated over the record `g` of step 9 and does not mention the post-condition of step 9: the chain of conclusions adds it.

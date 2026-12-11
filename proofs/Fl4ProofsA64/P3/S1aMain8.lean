@@ -2,7 +2,7 @@ import Fl4ProofsA64.P3.S1aMainRun7Closed
 
 /-!
 P3 (aarch64, W36 slot 4): **the definitions of the exit of entry 8** (`TT`'s `SysYield`, the root thread `RT` current again):
-`Step8W`, `Step8Vals`, `Main8`, `MainRun8Post`. Definitions only: nothing here is proved, and no theorem yet has `MainRun8Post` as its conclusion.
+`Step8W`, `Step8Vals`, `Main8`, `MainRun8Post`. Definitions only: nothing is proved here; `MainRun8Post` is the conclusion of `main_run_8` (`S1aMainRun8`).
 
 Source of each `Main8` field, tagged in its docstring: [C] an existing fact at the exit of step 5 / 7 carried over the write sets,
 [V] a value of the step-8 exit, [N] a fact no earlier record states, [L] boot layout.

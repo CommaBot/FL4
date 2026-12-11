@@ -10,7 +10,7 @@ import Fl4ProofsA64.P3.S1aMainOfW
 /-!
 P3 (aarch64, W36, c3): **main-line step 9 assembled on `MainRun8Post`** (`main_run_9_step`): the user step, `Untyped_Retype` of an Endpoint into root slot `1002`, one step of the run, with what step 10 reads at the exit (`MainOld`, the unchanged words, the new thread's words, the Endpoint).
 
-Premises: `MainRun8Post` (the conjuncts S4's `main_run_8` is to prove; not yet proved), `MIN_BUDGET ≤ sl`, `WClock`. No [S]/[J]. New file only.
+Premises: `MainRun8Post` (the conclusion of `main_run_8`, `S1aMainRun8`; a hypothesis of `main_run_9_step`, discharged in `S1aMainRun9Closed`), `MIN_BUDGET ≤ sl`, `WClock`. No [S]/[J]. New file only.
 -/
 
 open Aeneas Aeneas.Std Result
