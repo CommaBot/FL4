@@ -5,7 +5,9 @@ import Fl4ProofsA64.P1.S1aActUtEp2
 P3 (aarch64, W36, c3, step 9): **the main line's Retype of an Endpoint** (`ep_retype`), with the exits steps 10–11 read (`handoff/w36-ep2-waitsend-stmt.md`).
 
 The instance of `rt_step` at `nt = 2` (size `2^4`), plus `S1aRtEnd.freshEp` / `.epOff`. Slot index `cf.d` of the root CNode `cn` and the object address `t` are parameters.
-Exits at `y`: the slot's Endpoint cap; `epHeadA t = 0` and the `TAIL_STATE` word `0`; the object is aligned, outside every TCB window and `Ω`; `CONSUMED = 0`; the words of every other TCB above its cap slots (state, ready-queue words) unchanged.
+Exits at `y`: the slot's Endpoint cap; `epHeadA t = 0` and the `TAIL_STATE` word `0`; the object is aligned, outside every TCB window and `Ω`; `CONSUMED = 0`; the words of every other TCB above its cap slots (state, ready-queue words) and the two cap words of each of its slots unchanged.
+The configuration record `Tcb3Cfg` (`tcbSrc`, `tcbExt`) is shared with the TCB step; the name is historical (rename at wave close).
+The word `+3584` (`DEBUG_PREV`, the debug TCB list) of other TCBs is excluded from the unchanged words because the generic frame `RFw'` lists it.
 Premises: hypotheses only (`EpGeom`: geometry of the entry state). No [S]/[J]/[W]/[V?]. Not covered: a joint witness of the premises (checked only when the main line is assembled). New file only.
 -/
 
@@ -43,6 +45,11 @@ theorem ep_retype {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat} 
       S1aStepG bst AR1 Kt Re KLv n ia ie K extra slot g s g' y ∧
       syscall.syscall bst AR1 s a fl4_abi.syscall.SysSend false = ok (false, y, a') ∧
       RunCtx bst g.H.tcbs c sc cn ib y ∧
+      -- the write set of the whole entry
+      WritesIn bst s y (fun b => b = Endp.regA c layout.reg.FAULT_IP ∨ b = stA c ∨
+        RFw' bst g.H (bL.wr (rcPre s c) (stA c) sched.TS_RESTART) (WKA 2#u64) (tcbSrc cn cf)
+          (nxA bst (bL.wr (rcPre s c) (stA c) sched.TS_RESTART) (tcbSrc cn cf)) t 4#u64 (djA cn cf.d) 1 b ∨
+        SchedResW (rcPre s c) b) ∧
       SysPlace bst g'.H g'.Cs g'.H.frame g'.H.replies g'.H.ntfns g'.OS y extra slot ∧
       -- the heap
       g'.H t = some .ep ∧ g.H t = none ∧ g'.H.tcbs = g.H.tcbs ∧ g'.Cs = g.Cs ∧
@@ -51,7 +58,7 @@ theorem ep_retype {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat} 
       bL.mem y (epHeadA t) = 0#u64 ∧ bL.mem y (wa t layout.ep.TAIL_STATE) = 0#u64 ∧
       Aligned t ∧ (∀ b, Aligned b → InObj t .ep b → OutsideObjs bst g.H.tcbs g.Cs y b ∧ b ∉ g'.H.omega) ∧
       bL.mem y (bL.nodeA (rcPre s c) layout.node.CONSUMED) = 0#u64 ∧
-      (∀ u F : U64, g.H u = some .tcb → u ≠ c → 224 ≤ F.val → F.val < 4096 → F.val % 8 = 0 → F.val ≠ 3584 →
+      (∀ u F : U64, g.H u = some .tcb → u ≠ c → (224 ≤ F.val ∨ F.val % 32 = 0 ∨ F.val % 32 = 8) → F.val < 4096 → F.val % 8 = 0 → F.val ≠ 3584 →
         bL.mem y (wa u F) = bL.mem (rcPre s c) (wa u F)) ∧
       -- the source Untyped
       (∃ nfi' : U64, nfi'.val = t.val + 16 - UT.val ∧ capA bst y (tcbSrc cn cf) = .Untyped UT cf.sb nfi' false) := by
@@ -215,7 +222,7 @@ theorem ep_retype {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat} 
         exact Gm.ninj _ _ lt (by simp [layout.node.SCHED_ACTION, layout.node.ARMED, layout.node.REPROGRAM,
           layout.node.IPI_PENDING, layout.node.IPI_PENDING_HI]) (by simp [layout.node.CONSUMED, layout.node.SCHED_ACTION,
           layout.node.ARMED, layout.node.REPROGRAM, layout.node.IPI_PENDING, layout.node.IPI_PENDING_HI]) e
-  have tcbKeep : ∀ u F : U64, g.H u = some .tcb → u ≠ c → 224 ≤ F.val → F.val < 4096 → F.val % 8 = 0 → F.val ≠ 3584 →
+  have tcbKeep : ∀ u F : U64, g.H u = some .tcb → u ≠ c → (224 ≤ F.val ∨ F.val % 32 = 0 ∨ F.val % 32 = 8) → F.val < 4096 → F.val % 8 = 0 → F.val ≠ 3584 →
       bL.mem y (wa u F) = bL.mem (rcPre s c) (wa u F) := fun u F hu hne l1 l2 l3 l4 => by
     have ta := Gm.tcbs u hu
     have ua : u.val % 4096 = 0 := by simpa using ta.align
@@ -306,7 +313,23 @@ theorem ep_retype {Kt : Set U64} {Re KLv : U64 → Nat} {n : U64} {ia ie : Nat} 
     exact ⟨o.ksb tail.1, om⟩
   have e4 : (2 : Nat) ^ (4#u64 : U64).val = 16 := rfl
   rw [e4] at hnfi
-  refine ⟨_, y, a', step, esys, Rg, pl, obj, none0, htcbs, rfl, capY, ?_, ?_, alt, outY, consY, tcbKeep, nfi', hnfi, srcY⟩ -- audit:anon-ok ∃/∧, no structure
+  have alF : Aligned (Endp.regA c layout.reg.FAULT_IP) := by
+    have va := Endp.regA_val R.taddr (i := layout.reg.FAULT_IP) (by simp [layout.reg.FAULT_IP])
+    have := R.taddr.align
+    unfold Aligned
+    omega
+  have wS : WritesIn bst s y _ := WritesIn.trans (writesIn_wr alF) wW
+  have wr : WritesIn bst s y (fun b => b = Endp.regA c layout.reg.FAULT_IP ∨ b = stA c ∨
+      RFw' bst g.H (bL.wr (rcPre s c) (stA c) sched.TS_RESTART) (WKA 2#u64) (tcbSrc cn cf)
+        (nxA bst (bL.wr (rcPre s c) (stA c) sched.TS_RESTART) (tcbSrc cn cf)) t 4#u64 (djA cn cf.d) 1 b ∨
+      SchedResW (rcPre s c) b) := wS.mono (fun b hb => by
+    rcases hb with e | ((e | e) | (e | e))
+    · exact Or.inl e
+    · exact Or.inr (Or.inl e)
+    · exact Or.inr (Or.inr (Or.inl e))
+    · exact Or.inr (Or.inl e)
+    · exact Or.inr (Or.inr (Or.inr e)))
+  refine ⟨_, y, a', step, esys, Rg, wr, pl, obj, none0, htcbs, rfl, capY, ?_, ?_, alt, outY, consY, tcbKeep, nfi', hnfi, srcY⟩ -- audit:anon-ok ∃/∧, no structure
   · rw [ehead]
     exact zeroY t alt (by unfold InObj; rw [bits]; omega)
   · refine zeroY _ (by unfold Aligned; rw [ets]; omega) (by unfold InObj; rw [bits, ets]; omega)
