@@ -25,13 +25,14 @@ open Fl4ProofsA64.P3.Wit2 (WA AR1 OpaqueWA)
 
 local notation "HK" => KtH (w1H KB IB 1) {bwv KTb}
 local notation "RT" => (bwv RTb)
-local notation "SU" => witSuN 5#u64 7#u64 r wNow mt sl uw
 local notation "SL53" => (bwv (RRb + 32 * 53))
 local notation "SL1000" => (bwv (RRb + 32 * 1000))
 local notation "SL1001" => (bwv (RRb + 32 * 1001))
 local notation "wa" => core.num.U64.wrapping_add
 
 variable {r mt sl : U64} {uw : U64 → U64}
+
+local notation "SU" => witSuN 5#u64 7#u64 r wNow mt sl uw
 
 set_option maxHeartbeats 16000000 in
 /-- The facts of `main_step3_y2` and the caps of the other `w1OS` slots at `y2`. -/
