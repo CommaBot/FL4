@@ -64,6 +64,13 @@ def mainBootP (t sl : U64) : MainP where
   vInq := 0#u64
   vQ255 := 0#u64
 
+/-- **Step-7 root-SC facts on `MainP`** (S2's `RRSc`): the root SC has two distinct refill slots, its head refill time
+is not after `now`, and the tail amount is `0`. -/
+def MainP.RrOk (p : MainP) : Prop := p.hi ≠ p.ti ∧ p.hT.val ≤ p.now.val ∧ p.tA = 0#u64
+
+theorem mainBootP_rrOk (t sl : U64) : (mainBootP t sl).RrOk :=
+  ⟨show (0#u64 : U64) ≠ 1#u64 by decide, le_refl _, rfl⟩
+
 /-- **`MainOld` without the new SchedContext's words** (module docstring). -/
 structure MainOldNoSc (H : Heap) (p : MainP) (y : BS) : Prop where
   slFh : capA bst y (mainSlot p.cn 0#u64) = .Null
