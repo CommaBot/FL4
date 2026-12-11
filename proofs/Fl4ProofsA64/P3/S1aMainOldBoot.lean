@@ -96,6 +96,7 @@ structure MainOldNoSc (H : Heap) (p : MainP) (y : BS) : Prop where
   curTime : bL.curTime y = p.now
   q255 : (bL.rqQ y (bL.cpu y) 255#u64).head = p.vQ255
   idleSc : bL.mem y (bL.nodeA y layout.node.IDLE_SC) ≠ p.rsc
+  idleW : bL.idleW y = p.idl
   domTime : bL.mem y (wa (bL.ksb y) layout.ks.DOMAIN_TIME) = p.dtime
   domTime0 : p.dtime ≠ 0#u64
   curDom : bL.mem y (wa (bL.ksb y) layout.ks.CUR_DOMAIN) = p.dom
@@ -116,7 +117,7 @@ theorem MainOld.noSc {H : Heap} {p : MainP} {y : BS} (m : MainOld H p y) : MainO
     rPrio := m.rPrio, rAff := m.rAff, rscMax := m.rscMax, rscMax0 := m.rscMax0, rscMx2 := m.rscMx2, rscHi2 := m.rscHi2,
     rscTi2 := m.rscTi2, rscHead := m.rscHead, rscTail := m.rscTail, rscPeriod := m.rscPeriod, rscRh := m.rscRh,
     rscRt := m.rscRt, consumed := m.consumed, curTime := m.curTime, q255 := m.q255, idleSc := m.idleSc, domTime := m.domTime,
-    domTime0 := m.domTime0, curDom := m.curDom, rscIn := m.rscIn, idlMcp := m.idlMcp, dScs := m.dScs, scAl := m.scAl,
+    domTime0 := m.domTime0, idleW := m.idleW, curDom := m.curDom, rscIn := m.rscIn, idlMcp := m.idlMcp, dScs := m.dScs, scAl := m.scAl,
     rscAl := m.rscAl, sc0 := m.sc0, rsc0 := m.rsc0, cnAl := m.cnAl, cn0 := m.cn0, ksbAl := m.ksbAl }
 
 /-- **Every equation of `AtExit3` holds of the boot parameters** (the successor words encode the root thread's slots 0 and 1). -/
@@ -215,8 +216,10 @@ theorem mainBoot_old : MainOldNoSc (w1H KB IB 1) (mainBootP t sl) S1 := by
       w1M_idle P (by omega) (by omega) (by omega),
       tcbV P.w0 (c := 0) (o := 3440) (by omega) (by omega) (by omega)]
     simp [tcbW]
+  have hidle : bL.idleW S1 = bwv (IB : U64).val := idle_w1 (r := r) (now := wNow) (mt := mt) (sl := sl) (uw := uw) lay1
   exact
-    { slFh := s01.2
+    { idleW := hidle
+      slFh := s01.2
       slTcb := s01.1
       slCn := c2
       slVs := c3

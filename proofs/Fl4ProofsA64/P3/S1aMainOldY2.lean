@@ -27,6 +27,7 @@ def Pin2 (v : Nat) : Prop :=
   v = RRb ∨ v = RRb + 8 ∨ v = RRb + 32 ∨ v = RRb + 40 ∨ v = RRb + 64 ∨ v = RRb + 72 ∨ v = RRb + 96 ∨ v = RRb + 104 ∨
   v = RRb + 88 ∨ v = RRb + 120 ∨
   v = KBn + 223488 + 40 ∨ v = KBn + 223488 + 48 ∨ v = KBn + 223488 + 32 ∨ v = KBn + 223488 + 4256 ∨
+  v = KBn + 223488 + 8 ∨
   v = KBn + 16 ∨ v = KBn + 8
 
 /-- **The four write sets as numbers.** -/
@@ -314,6 +315,10 @@ theorem mainOld_of_y2 (t : U64) {g' : S1aG BS} {s' y2 : BS}
         show bL.mem y2 (bL.nodeA y2 (rqOff 255#u64)) = _
         exact (nodeKeep (rqOff 255#u64) (by rw [rq]; norm_num) (by rw [rq]) (by rw [rq]; unfold Pin2; omega)).trans B.q255
       idleSc := fun h => B.idleSc ((nodeKeep layout.node.IDLE_SC (by simp) (by simp) (by simp [Pin2])).symm.trans h)
+      idleW := by
+        show bL.mem y2 (bL.nodeA y2 layout.node.IDLE_THREAD) = _
+        exact (nodeKeep layout.node.IDLE_THREAD (by simp [layout.node.IDLE_THREAD]) (by simp [layout.node.IDLE_THREAD])
+          (by simp [Pin2, layout.node.IDLE_THREAD])).trans B.idleW
       domTime := by
         show bL.mem y2 (wa (bL.ksb y2) layout.ks.DOMAIN_TIME) = _
         rw [hk2]

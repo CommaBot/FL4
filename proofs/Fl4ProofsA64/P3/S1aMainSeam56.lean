@@ -148,7 +148,7 @@ theorem keep6_safe {H : Heap} {T : Set U64} {p : MainP} {y : BS} {ib b : U64} (i
         sc := h3
         cn := by omega
         node := fun o ho e => by have := S.nSc o (sres o ho); rw [e] at this; omega }
-  · rcases h with h | h | h | h | h | h | h | h | h | h | h
+  · rcases h with h | h | h | h | h | h | h | h | h | h | h | h
     · have a1 := M.scR
       have a2 := M.scT
       have a3 := M.cnSc
@@ -209,6 +209,10 @@ theorem keep6_safe {H : Heap} {T : Set U64} {p : MainP} {y : BS} {ib b : U64} (i
       exact ksCase 16 (by omega) e (fun q hq e' => (hbo q hq).dt (e'.trans h)) (h ▸ inv.ksDT) (ksSc b 16 (by omega) e)
     · have e : b.val = (bL.ksb y).val + 8 := h ▸ ksW _ 8 (by simp [layout.ks.CUR_DOMAIN]) (by omega)
       exact ksCase 8 (by omega) e (fun q hq e' => (hbo q hq).cd (e'.trans h)) (h ▸ inv.ksCD) (ksSc b 8 (by omega) e)
+    · refine nodeCase layout.node.IDLE_THREAD (by simp [layout.node.IDLE_THREAD]) (fun o ho => ?_) h
+      rcases ho with rfl | rfl | rfl | rfl | rfl <;>
+        simp [layout.node.IDLE_THREAD, layout.node.SCHED_ACTION, layout.node.ARMED, layout.node.REPROGRAM,
+          layout.node.IPI_PENDING, layout.node.IPI_PENDING_HI]
   · have a1 := S.scT
     have a2 := M.cnT
     exact
