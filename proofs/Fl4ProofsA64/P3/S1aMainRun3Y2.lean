@@ -294,7 +294,12 @@ theorem main_run_3_of {Re bits : U64 → Nat} {n : U64} {a : WA} {Pp : Set U64} 
         · rcases R with h' | ⟨r1, r2⟩
           · exact h'.cd h
           · have := KCD0.kr; rw [← h] at this; simp only [mainBootP] at this; omega
-        · exact hnode _ (by simp [layout.node.IDLE_THREAD]) h
+        · rcases h with h | h | h
+          · exact hnode _ (by simp [layout.node.IDLE_THREAD]) h
+          all_goals
+            rcases R with h' | ⟨r1, r2⟩
+            · have := h'.r; omega
+            · simp only [mainBootP] at h; omega
   have oldx : MainOld g'.H (mainBootP TT sl) (rcPre (usrS4 RT y2 tcbBl tcbRl) RT) :=
     MainOld.usr (T := g'.H.tcbs) old2 hT tcb_bl_al tcb_rl_lt hWpin hbo ro R.placed (mainFit_boot TT sl)
   -- the clock, the budget, the context words

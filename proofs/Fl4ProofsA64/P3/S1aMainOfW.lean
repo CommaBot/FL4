@@ -95,7 +95,8 @@ abbrev MainPinNoSc (p : MainP) (y : BS) (b : U64) : Prop :=
     (b.val = p.cn.val + 32 * k ∨ b.val = p.cn.val + 32 * k + 8)) ∨
   b = bL.nodeA y layout.node.CONSUMED ∨ b = bL.nodeA y layout.node.CUR_TIME ∨ b = bL.nodeA y layout.node.IDLE_SC ∨
   b = wa (bL.ksb y) layout.ks.DOMAIN_TIME ∨ b = wa (bL.ksb y) layout.ks.CUR_DOMAIN ∨
-  b = bL.nodeA y layout.node.IDLE_THREAD
+  b = bL.nodeA y layout.node.IDLE_THREAD ∨
+  b.val = p.r.val + 3432 ∨ b.val = p.r.val + 3368
 
 /-- **The pinned words of `MainOld`**: `MainPinSc` and `MainPinNoSc`. -/
 abbrev MainPinOld (p : MainP) (y : BS) (b : U64) : Prop := MainPinSc p b ∨ MainPinNoSc p y b
@@ -242,18 +243,24 @@ theorem MainOld.of_writes {H H' : Heap} {T : Set U64} {p : MainP} {v : MainV} {y
       bL.mem y' (wa p.r K) = bL.mem y (wa p.r K) := fun K h8 h => by
     have e : (wa p.r K).val = p.r.val + K.val := waV (by omega)
     exact rK _ (by omega) (by omega)
+  have hrt2 : ∀ K : U64, K.val % 8 = 0 → (K.val = 3432 ∨ K.val = 3368) →
+      bL.mem y' (wa p.r K) = bL.mem y (wa p.r K) := fun K h8 h => by
+    have e : (wa p.r K).val = p.r.val + K.val := waV (by omega)
+    exact kp _ (by omega) (by
+      unfold MainPinOld MainPinSc MainPinNoSc
+      rcases h with h | h <;> simp [e, h])
   have iw : bL.mem y' (wa p.idl 3440#u64) = bL.mem y (wa p.idl 3440#u64) := by
     have e : (wa p.idl 3440#u64).val = p.idl.val + 3440 := waL _ _ 3440 (by simp) (by omega)
     exact iK _ e (by omega)
   refine
     { slFh := ?_, slTcb := ?_, slCn := ?_, slVs := ?_, slSc := ?_,
       nxCn := c.nxCn, nxVs := c.nxVs,
-      rMcp := ?_, rPrio := ?_, rAff := ?_,
+      rMcp := ?_, rPrio := ?_, rAff := ?_, rDom := ?_, rBntfn := ?_,
       scTcb := c.scTcb, scCore := ?_, scSpor := ?_, scPeriod := ?_, scMax := ?_, scHead := ?_, scTail := ?_,
       scR0 := ?_, scR1 := ?_,
       rscMax := ?_, rscMax0 := inv.rscMax0, rscMx2 := inv.rscMx2, rscHi2 := inv.rscHi2, rscTi2 := inv.rscTi2,
-      rscHead := ?_, rscTail := ?_, rscPeriod := ?_, rscRh := ?_, rscRt := ?_,
-      consumed := ?_, curTime := ?_, q255 := c.q255, idleSc := ?_, idleW := itK.trans inv.idleW, domTime := ?_, domTime0 := inv.domTime0,
+      rscHead := ?_, rscTail := ?_, rscPeriod := ?_, rscSpor := ?_, rscRh := ?_, rscRt := ?_,
+      consumed := ?_, curTime := ?_, q255 := c.q255, idleSc := ?_, idleScNew := ?_, idleW := itK.trans inv.idleW, domTime := ?_, domTime0 := inv.domTime0,
       curDom := ?_, rscIn := hH _ inv.rscIn, scIn := hH _ inv.scIn, idlMcp := ?_,
       dScs := inv.dScs, scAl := inv.scAl, rscAl := inv.rscAl, sc0 := inv.sc0, rsc0 := inv.rsc0,
       cnAl := inv.cnAl, cn0 := inv.cn0, ksbAl := ?_ }
@@ -265,6 +272,8 @@ theorem MainOld.of_writes {H H' : Heap} {T : Set U64} {p : MainP} {v : MainV} {y
   · exact (hrt _ (by simp) (by simp)).trans inv.rMcp
   · exact (hrt _ (by simp) (by simp)).trans inv.rPrio
   · exact ((hrt _ (by simp) (by simp)).trans inv.rAff).trans hc.symm
+  · exact (hrt2 _ (by simp) (by simp)).trans inv.rDom
+  · exact (hrt2 _ (by simp) (by simp)).trans inv.rBntfn
   · exact ((sw _ (by simp [layout.sc.CORE]) (by simp [layout.sc.CORE]) (by simp [layout.sc.CORE])).trans inv.scCore).trans hc.symm
   · exact (sw _ (by simp [layout.sc.SPORADIC]) (by simp [layout.sc.SPORADIC]) (by simp [layout.sc.SPORADIC])).trans inv.scSpor
   · exact (sw _ (by simp [layout.sc.PERIOD]) (by simp [layout.sc.PERIOD]) (by simp [layout.sc.PERIOD])).trans inv.scPeriod
@@ -277,6 +286,7 @@ theorem MainOld.of_writes {H H' : Heap} {T : Set U64} {p : MainP} {v : MainV} {y
   · exact (rsw _ (by simp [layout.sc.REFILL_HEAD]) (by simp [layout.sc.REFILL_HEAD]) (by simp [layout.sc.REFILL_HEAD])).trans inv.rscHead
   · exact (rsw _ (by simp [layout.sc.REFILL_TAIL]) (by simp [layout.sc.REFILL_TAIL]) (by simp [layout.sc.REFILL_TAIL])).trans inv.rscTail
   · exact (rsw _ (by simp [layout.sc.PERIOD]) (by simp [layout.sc.PERIOD]) (by simp [layout.sc.PERIOD])).trans inv.rscPeriod
+  · exact (rsw _ (by simp [layout.sc.SPORADIC]) (by simp [layout.sc.SPORADIC]) (by simp [layout.sc.SPORADIC])).trans inv.rscSpor
   · exact ⟨(rts p.hi (by have := inv.rscHi2; omega) _ (Or.inl rfl)).trans inv.rscRh.1,
       (rts p.hi (by have := inv.rscHi2; omega) _ (Or.inr rfl)).trans inv.rscRh.2⟩
   · exact ⟨(rts p.ti (by have := inv.rscTi2; omega) _ (Or.inl rfl)).trans inv.rscRt.1,
@@ -284,6 +294,7 @@ theorem MainOld.of_writes {H H' : Heap} {T : Set U64} {p : MainP} {v : MainV} {y
   · exact (nK _ (Or.inl rfl) (al _ (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED]))).trans inv.consumed
   · exact (nK _ (Or.inr (Or.inl rfl)) (al _ (by simp [layout.node.CUR_TIME]) (by simp [layout.node.CUR_TIME]))).trans inv.curTime
   · exact fun h => inv.idleSc ((nK _ (Or.inr (Or.inr rfl)) (al _ (by simp [layout.node.IDLE_SC]) (by simp [layout.node.IDLE_SC]))).symm.trans h)
+  · exact fun h => inv.idleScNew ((nK _ (Or.inr (Or.inr rfl)) (al _ (by simp [layout.node.IDLE_SC]) (by simp [layout.node.IDLE_SC]))).symm.trans h)
   · show bL.mem y' (wa (bL.ksb y') layout.ks.DOMAIN_TIME) = p.dtime
     rw [hk]; exact dtK.trans inv.domTime
   · show bL.mem y' (wa (bL.ksb y') layout.ks.CUR_DOMAIN) = p.dom

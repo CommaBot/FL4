@@ -55,7 +55,8 @@ def Keep6 (p : MainP) (y : BS) (b : U64) : Prop :=
 /-- A word none of the writes of steps 4 and 5 can be. -/
 structure Safe45 (p : MainP) (y : BS) (ib b : U64) : Prop where
   buf : ∀ q ∈ bl4 ib, q.1 ≠ b
-  r : b.val < p.r.val ∨ p.r.val + 4096 ≤ b.val ∨ b.val = p.r.val + 3440 ∨ b.val = p.r.val + 3448 ∨ b.val = p.r.val + 3520
+  r : b.val < p.r.val ∨ p.r.val + 4096 ≤ b.val ∨ b.val = p.r.val + 3440 ∨ b.val = p.r.val + 3448 ∨ b.val = p.r.val + 3520 ∨
+    b.val = p.r.val + 3432 ∨ b.val = p.r.val + 3368
   t : b.val < p.t.val ∨ p.t.val + 4096 ≤ b.val ∨ b.val = p.t.val + 3432 ∨ b.val = p.t.val + 3520 ∨
     b.val = p.t.val + 3592 ∨ b.val = p.t.val + 3664 ∨ b.val = p.t.val + 3456 ∨ b.val = p.t.val + 3472
   sc : b.val ≠ p.sc.val + 24
@@ -210,10 +211,21 @@ theorem keep6_safe {H : Heap} {T : Set U64} {p : MainP} {y : BS} {ib b : U64} (i
       exact ksCase 16 (by omega) e (fun q hq e' => (hbo q hq).dt (e'.trans h)) (h ▸ inv.ksDT) (ksSc b 16 (by omega) e)
     · have e : b.val = (bL.ksb y).val + 8 := h ▸ ksW _ 8 (by simp [layout.ks.CUR_DOMAIN]) (by omega)
       exact ksCase 8 (by omega) e (fun q hq e' => (hbo q hq).cd (e'.trans h)) (h ▸ inv.ksCD) (ksSc b 8 (by omega) e)
-    · refine nodeCase layout.node.IDLE_THREAD (by simp [layout.node.IDLE_THREAD]) (fun o ho => ?_) h
-      rcases ho with rfl | rfl | rfl | rfl | rfl <;>
-        simp [layout.node.IDLE_THREAD, layout.node.SCHED_ACTION, layout.node.ARMED, layout.node.REPROGRAM,
-          layout.node.IPI_PENDING, layout.node.IPI_PENDING_HI]
+    · rcases h with h | h | h
+      · refine nodeCase layout.node.IDLE_THREAD (by simp [layout.node.IDLE_THREAD]) (fun o ho => ?_) h
+        rcases ho with rfl | rfl | rfl | rfl | rfl <;>
+          simp [layout.node.IDLE_THREAD, layout.node.SCHED_ACTION, layout.node.ARMED, layout.node.REPROGRAM,
+            layout.node.IPI_PENDING, layout.node.IPI_PENDING_HI]
+      all_goals
+        have a1 := S.scR
+        have a2 := M.cnR
+        exact
+          { buf := fun q hq e => by have := (hbo q hq).r; rw [e] at this; omega
+            r := by omega
+            t := by omega
+            sc := by omega
+            cn := by omega
+            node := fun o ho e => by have := M.nR o (sres o ho); rw [e] at this; omega }
   · have a1 := S.scT
     have a2 := M.cnT
     exact

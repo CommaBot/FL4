@@ -83,7 +83,8 @@ theorem W3Geo.pin_num {b : U64} (h : MainPinOld p y b) :
     b.val = RRb ∨ b.val = RRb + 8 ∨ b.val = RRb + 32 ∨ b.val = RRb + 40 ∨ b.val = RRb + 64 ∨ b.val = RRb + 72 ∨
     b.val = RRb + 96 ∨ b.val = RRb + 104 ∨ b.val = RRb + 32000 ∨ b.val = RRb + 32008 ∨
     b.val = KBn + 223488 + 40 ∨ b.val = KBn + 223488 + 48 ∨ b.val = KBn + 223488 + 32 ∨
-    b.val = KBn + 16 ∨ b.val = KBn + 8 ∨ b.val = KBn + 223488 + 8 := by
+    b.val = KBn + 16 ∨ b.val = KBn + 8 ∨ b.val = KBn + 223488 + 8 ∨
+    b.val = RTb + 3432 ∨ b.val = RTb + 3368 := by
   have vsc := G.vsc
   have vrsc := G.vrsc
   have vr := G.vr
@@ -91,7 +92,7 @@ theorem W3Geo.pin_num {b : U64} (h : MainPinOld p y b) :
   have hid := G.hidl
   have vcn := G.vcn
   have nA : ∀ o : U64, o.val < 4288 → (bL.nodeA y o).val = KBn + 223488 + o.val := fun o ho => G.nv ho
-  rcases h with ⟨h1, h2, h3⟩ | ⟨h1, h2⟩ | h | h | h | h | ⟨k, hk, hb⟩ | h | h | h | h | h | h
+  rcases h with ⟨h1, h2, h3⟩ | ⟨h1, h2⟩ | h | h | h | h | ⟨k, hk, hb⟩ | h | h | h | h | h | h | h | h
   · omega
   · omega
   · omega
@@ -110,6 +111,8 @@ theorem W3Geo.pin_num {b : U64} (h : MainPinOld p y b) :
     omega
   · have := nA layout.node.IDLE_THREAD (by simp [layout.node.IDLE_THREAD]); rw [h]
     simp [layout.node.IDLE_THREAD] at this ⊢; omega
+  · omega
+  · omega
 
 /-- **The four changing words of `MainOld` as numbers.** -/
 theorem W3Geo.chg_num {b : U64} (h : MainChgOldAddr p y b) :

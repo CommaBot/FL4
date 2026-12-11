@@ -23,7 +23,7 @@ local notation "RT" => (bwv RTb)
 
 /-- **The words of `MainOld` the boot state fixes and the two steps keep** (as numbers): the root SC's window, three root-TCB words, the idle TCB's `MCP`, root slots `0 1 2 3` (cap words) and the CDT successor words of slots 2, 3, four node words and the two kernel-state words. -/
 def Pin2 (v : Nat) : Prop :=
-  (SCb ≤ v ∧ v < SCb + 128) ∨ v = RTb + 3440 ∨ v = RTb + 3448 ∨ v = RTb + 3520 ∨ v = IBn + 3440 ∨
+  (SCb ≤ v ∧ v < SCb + 128) ∨ v = RTb + 3440 ∨ v = RTb + 3448 ∨ v = RTb + 3520 ∨ v = RTb + 3432 ∨ v = RTb + 3368 ∨ v = IBn + 3440 ∨
   v = RRb ∨ v = RRb + 8 ∨ v = RRb + 32 ∨ v = RRb + 40 ∨ v = RRb + 64 ∨ v = RRb + 72 ∨ v = RRb + 96 ∨ v = RRb + 104 ∨
   v = RRb + 88 ∨ v = RRb + 120 ∨
   v = KBn + 223488 + 40 ∨ v = KBn + 223488 + 48 ∨ v = KBn + 223488 + 32 ∨ v = KBn + 223488 + 4256 ∨
@@ -290,6 +290,9 @@ theorem mainOld_of_y2 (t : U64) {g' : S1aG BS} {s' y2 : BS}
       rPrio := (keepV (b := wa RT 3448#u64) (rt 3448#u64 3448 (by simp) (by norm_num)) (by norm_num) (by unfold Pin2; omega)).trans B.rPrio
       rAff := (keepV (b := wa RT 3520#u64) (rt 3520#u64 3520 (by simp) (by norm_num)) (by norm_num) (by unfold Pin2; omega)).trans
         (B.rAff.trans (hcS.trans hc2.symm))
+      rDom := (keepV (b := wa RT 3432#u64) (rt 3432#u64 3432 (by simp) (by norm_num)) (by norm_num) (by unfold Pin2; omega)).trans B.rDom
+      rBntfn := (keepV (b := wa RT 3368#u64) (rt 3368#u64 3368 (by simp) (by norm_num)) (by norm_num) (by unfold Pin2; omega)).trans B.rBntfn
+      rscSpor := (scK layout.sc.SPORADIC (by simp [layout.sc.SPORADIC]) (by simp [layout.sc.SPORADIC])).trans B.rscSpor
       scTcb := r10
       scCore := r7.trans (by rw [hc2]; rfl)
       scSpor := r9
@@ -315,6 +318,7 @@ theorem mainOld_of_y2 (t : U64) {g' : S1aG BS} {s' y2 : BS}
         show bL.mem y2 (bL.nodeA y2 (rqOff 255#u64)) = _
         exact (nodeKeep (rqOff 255#u64) (by rw [rq]; norm_num) (by rw [rq]) (by rw [rq]; unfold Pin2; omega)).trans B.q255
       idleSc := fun h => B.idleSc ((nodeKeep layout.node.IDLE_SC (by simp) (by simp) (by simp [Pin2])).symm.trans h)
+      idleScNew := fun h => B.idleScNew ((nodeKeep layout.node.IDLE_SC (by simp) (by simp) (by simp [Pin2])).symm.trans h)
       idleW := by
         show bL.mem y2 (bL.nodeA y2 layout.node.IDLE_THREAD) = _
         exact (nodeKeep layout.node.IDLE_THREAD (by simp [layout.node.IDLE_THREAD]) (by simp [layout.node.IDLE_THREAD])
