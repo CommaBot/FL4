@@ -40,7 +40,7 @@ theorem rc_extra3 {S : Type _} (st : machine.Store S) (s : S) {c buf bc cp0 cp1 
     have hi3 : i < 3#u64 := by scalar_tac
     unfold ipc.lookup_extra_caps_loop.body
     simp only [hi3, ↓reduceIte, hbc, bind_ok, lift, g, l, u, a]
-  have stop : ∀ caps, ipc.lookup_extra_caps_loop.body st s c buf 3#u64 caps 3#u64 = ok (ControlFlow.done (.Ok caps)) := by
+  have stop : ∀ caps, ipc.lookup_extra_caps_loop.body st s c buf 3#u64 caps 3#u64 = ok (ControlFlow.done (.Ok caps)) := by -- audit:sat-ok proved here (a local fact, not a premise)
     intro caps
     unfold ipc.lookup_extra_caps_loop.body
     rw [if_neg (by simp)]
