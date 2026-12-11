@@ -48,7 +48,10 @@ theorem InsFoot.val {D src nx b : U64} (h : InsFoot D src nx b) (hD : D.val + 32
     (hn : nx.val + 32 ≤ 2 ^ 64) :
     b.val = D.val ∨ b.val = D.val + 8 ∨ b.val = D.val + 16 ∨ b.val = D.val + 24 ∨ b.val = src.val + 24 ∨
       b.val = nx.val + 16 := by
-  rcases h with h | h | h | h | h | h
+  -- holds for `InsFoot` with or without the `nx ≠ 0` condition on the last disjunct
+  have h' : b = D ∨ b = wa D 8#u64 ∨ b = wa D 16#u64 ∨ b = wa D 24#u64 ∨ b = wa src 24#u64 ∨ b = wa nx 16#u64 := by
+    unfold Fl4ProofsA64.P1.W7.R.ST.InsFoot at h; tauto
+  rcases h' with h | h | h | h | h | h
   · left; rw [h]
   · right; left; rw [h]; exact waL _ _ 8 (by simp) (by omega)
   · right; right; left; rw [h]; exact waL _ _ 16 (by simp) (by omega)
