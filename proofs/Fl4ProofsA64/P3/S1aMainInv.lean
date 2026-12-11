@@ -1,0 +1,140 @@
+import Fl4ProofsA64.P3.S1aMainWit
+import Fl4ProofsA64.P3.S1aMainPin
+import Fl4ProofsA64.P3.S1aMainKeep
+import Fl4ProofsA64.P3.S1aMainIdl
+
+/-!
+P3 (aarch64, W36 slot 4): **the state predicate of the main line** (`MainP`, `MainInv`, `MainEnd`).
+`MainInv p y` is stated at the exit of step 3 (the Retype of the new TCB), before the user step of step 4: the words, caps, heap members and layout facts that steps 4 to 7 read. `RunCtx` and the clock facts are not repeated here.
+The values that are fixed along the line but have no literal (cap contents, times, refill words, domain) are the parameters `MainP`.
+Premises: none (definitions). No [S]/[J]/[W]. Satisfiability on the run is not shown here **[V?]**. New file only.
+-/
+
+open Aeneas Aeneas.Std Result
+
+namespace Fl4ProofsA64.P3
+open fl4_core_a64 Fl4ProofsA64.P1 Fl4ProofsA64.P1.W7.R.ST Fl4ProofsA64.P1.W7.R.ST.BootWit Fl4ProofsA64.P3.Wit
+
+local notation "wa" => core.num.U64.wrapping_add
+
+/-- Root-CNode slot `k` of the CNode at `cn`. -/
+def mainSlot (cn k : U64) : U64 := wa cn (core.num.U64.wrapping_mul k 32#u64)
+
+/-- **The parameters of the main line.** `r` the root thread, `t` the new TCB, `cn` the root CNode, `rsc` the root SC, `sc` the new SC, `idl` the idle TCB. -/
+structure MainP where
+  r : U64
+  t : U64
+  cn : U64
+  rsc : U64
+  sc : U64
+  idl : U64
+  /-- the second field of the `SchedContext` cap in slot `1000` -/
+  c0 : U64
+  /-- the root `CNode` cap (slot `2`) -/
+  cp : U64
+  crg : U64
+  cg : U64
+  cd : U64
+  /-- the VSpace cap (slot `3`) -/
+  vq : U64
+  vm : U64
+  /-- `CUR_TIME`, `CUR_DOMAIN`, `DOMAIN_TIME` -/
+  now : U64
+  dom : U64
+  dtime : U64
+  /-- the root SC ring: size, head, tail and the head / tail refills -/
+  mx : U64
+  hi : U64
+  ti : U64
+  hT : U64
+  hA : U64
+  tT : U64
+  tA : U64
+  /-- the two refills of the new SC -/
+  t0 : U64
+  a0 : U64
+  t1 : U64
+  a1 : U64
+
+/-- **The facts steps 4 to 7 read**, at the exit of step 3 (module docstring). -/
+structure MainInv (H : Heap) (p : MainP) (y : BS) : Prop where
+  -- the root CNode
+  slFh : capA bst y (mainSlot p.cn 0#u64) = .Null
+  slTcb : capA bst y (mainSlot p.cn 1#u64) = .Thread p.r
+  slCn : capA bst y (mainSlot p.cn 2#u64) = .CNode p.cp p.crg p.cg p.cd
+  slVs : capA bst y (mainSlot p.cn 3#u64) = .Pml4 p.vq true p.vm
+  slSc : capA bst y (mainSlot p.cn 1000#u64) = .SchedContext p.sc p.c0
+  slNew : capA bst y (mainSlot p.cn 1001#u64) = .Thread p.t
+  /-- the CDT successors of slots `2` and `3` (step 5 inserts after them) -/
+  nxCn : bL.mem y (wa (mainSlot p.cn 2#u64) 24#u64) = p.r
+  nxVs : bL.mem y (wa (mainSlot p.cn 3#u64) 24#u64) = wa p.r 32#u64
+  -- the root thread
+  rMcp : bL.mem y (wa p.r 3440#u64) = 255#u64
+  rPrio : bL.mem y (prioA p.r) = 255#u64
+  rAff : bL.mem y (affA p.r) = bL.cpu y
+  -- the new TCB
+  tSlot0 : bL.mem y (slotIdx p.t 0#u64) = 0#u64 ∧ bL.mem y (wa (slotIdx p.t 0#u64) 8#u64) = 0#u64
+  tSlot1 : bL.mem y (slotIdx p.t 1#u64) = 0#u64 ∧ bL.mem y (wa (slotIdx p.t 1#u64) 8#u64) = 0#u64
+  tSlot2 : bL.mem y (slotIdx p.t 2#u64) = 0#u64 ∧ bL.mem y (wa (slotIdx p.t 2#u64) 8#u64) = 0#u64
+  tSlot3 : bL.mem y (slotIdx p.t 3#u64) = 0#u64 ∧ bL.mem y (wa (slotIdx p.t 3#u64) 8#u64) = 0#u64
+  tState : bL.mem y (stA p.t) = sched.TS_INACTIVE
+  tMcp : bL.mem y (wa p.t 3440#u64) = 0#u64
+  tSc : bL.mem y (scA p.t) = 0#u64
+  tYield : bL.mem y (yieldA p.t) = 0#u64
+  tAff : bL.mem y (affA p.t) = bL.cpu y
+  tInq : bL.mem y (inqA p.t) = 0#u64
+  tRunVcpu : bL.mem y (wa p.t 3664#u64) = 0#u64
+  tVcpu : vcpu.bound bst y p.t = ok 0#u64
+  tDom : bL.mem y (domA p.t) = p.dom
+  -- the new SC
+  scTcb : bL.mem y (scTcbA p.sc) = 0#u64
+  scCore : bL.mem y (scCoreA p.sc) = bL.cpu y
+  scSpor : bL.mem y (sporA p.sc) = 0#u64
+  scPeriod : bL.mem y (periodA p.sc) = 0#u64
+  scMax : bL.mem y (maxA p.sc) = 2#u64
+  scHead : bL.mem y (headA p.sc) = 0#u64
+  scTail : bL.mem y (tailA p.sc) = 1#u64
+  scR0 : bL.mem y (rtA p.sc 0#u64) = p.t0 ∧ bL.mem y (raA p.sc 0#u64) = p.a0
+  scR1 : bL.mem y (rtA p.sc 1#u64) = p.t1 ∧ bL.mem y (raA p.sc 1#u64) = p.a1
+  -- the root SC
+  rscMax : bL.mem y (maxA p.rsc) = p.mx
+  rscMax0 : p.mx ≠ 0#u64
+  rscHead : bL.mem y (headA p.rsc) = p.hi
+  rscTail : bL.mem y (tailA p.rsc) = p.ti
+  rscPeriod : bL.mem y (periodA p.rsc) = 0#u64
+  rscRh : bL.mem y (rtA p.rsc p.hi) = p.hT ∧ bL.mem y (raA p.rsc p.hi) = p.hA
+  rscRt : bL.mem y (rtA p.rsc p.ti) = p.tT ∧ bL.mem y (raA p.rsc p.ti) = p.tA
+  -- the node and the kernel state
+  consumed : bL.mem y (bL.nodeA y layout.node.CONSUMED) = 0#u64
+  curTime : bL.curTime y = p.now
+  q255 : (bL.rqQ y (bL.cpu y) 255#u64).head = 0#u64
+  idleSc : bL.mem y (bL.nodeA y layout.node.IDLE_SC) ≠ p.rsc
+  domTime : bL.mem y (wa (bL.ksb y) layout.ks.DOMAIN_TIME) = p.dtime
+  domTime0 : p.dtime ≠ 0#u64
+  curDom : bL.mem y (wa (bL.ksb y) layout.ks.CUR_DOMAIN) = p.dom
+  -- the heap
+  tIn : p.t ∈ H.tcbs
+  rscIn : p.rsc ∈ H.scs
+  scIn : p.sc ∈ H.scs
+  tcbs : ∀ u ∈ H.tcbs, u = p.idl ∨ u = p.r ∨ u = p.t
+  idlMcp : (bL.mem y (wa p.idl 3440#u64)).val < 256
+  -- layout
+  dRsc : MainDisj bst y p.r p.t p.rsc p.cn
+  dSc : MainDisj bst y p.r p.t p.sc p.cn
+  dIdlR : IdlDisj bst y p.idl p.r p.t p.rsc p.cn
+  dIdlS : IdlDisj bst y p.idl p.r p.t p.sc p.cn
+  /-- the pinned kernel-state words are outside every region a retype writes (`dpA` of each TCB, the new window, the root CNode) -/
+  ksDT : KsDisj (wa (bL.ksb y) layout.ks.DOMAIN_TIME) p.idl p.r p.t p.cn
+  ksCD : KsDisj (wa (bL.ksb y) layout.ks.CUR_DOMAIN) p.idl p.r p.t p.cn
+  dScs : p.sc.val + 128 ≤ p.rsc.val ∨ p.rsc.val + 128 ≤ p.sc.val
+  scAl : p.sc.val % 8 = 0
+  rscAl : p.rsc.val % 8 = 0
+  sc0 : p.sc ≠ 0#u64
+  rsc0 : p.rsc ≠ 0#u64
+  cnAl : p.cn.val % 8 = 0
+  cn0 : 0 < p.cn.val
+
+/-- **The end of the main line**: the new thread is the current one and runs. -/
+def MainEnd (t : U64) (y : BS) : Prop := bL.curW y = t ∧ bL.mem y (stA t) = sched.TS_RUNNING
+
+end Fl4ProofsA64.P3
