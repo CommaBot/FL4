@@ -880,15 +880,16 @@ theorem create_object.winHi (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64} {
       fun _ _ hn' => (hn hn').elim
 
 set_option maxHeartbeats 1000000 in
-/-- (gen 142) **`liveR` with the created `Tcb` window** (`WinT`, stepped by `create_object.dbgXW`; `liveR`'s body,
-moved); `liveR` is its projection. -/
-theorem untyped.retype.liveRWH (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64} {s1 : S}
+/-- (gen 142) **`liveR` with the created `Tcb` window** (`WinT`, stepped by `create_object.dbgXW`), and (W36) the
+word-level write frame `RFw'`; `liveRWH` and `liveR` are its projections. -/
+theorem untyped.retype.liveRF (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64} {s1 : S}
     {slot p sb fi1 aligned nt us dest off win : U64}
     (C : CrtP st H1 Cs Sg OS1 s1 slot p sb fi1 false aligned nt us dest off win) (hb0 : 0 < aligned.val) (a1 : A) :
     untyped.retype st ar s1 a1 slot false aligned nt us dest off win false ⦃ r =>
       CrtE st H1 Sg OS1 s1 r.2.1 slot p sb false aligned nt us dest off win ∧
       DbgX st H1 s1 nt aligned (zA nt.val us) r.2.1 win.val ∧
-      (nt.val = 1 → WinT st r.2.1 aligned (zA nt.val us) win.val) ∧ WinHi st r.2.1 aligned nt us win.val ⦄ := by
+      (nt.val = 1 → WinT st r.2.1 aligned (zA nt.val us) win.val) ∧ WinHi st r.2.1 aligned nt us win.val ∧
+      WritesIn st s1 r.2.1 (RFw' st H1 s1 (WKA nt) slot (nxA st s1 slot) aligned (zA nt.val us) (djA dest off) win.val) ⦄ := by
   obtain ⟨-, hal, hfi, hA0, hAw, hinj, hcan, -⟩ := C.ar
   obtain ⟨hSA, -, hK1⟩ := C.stz
   obtain ⟨hS1', -, hV1, hUZ1, -⟩ := hSA
@@ -898,7 +899,8 @@ theorem untyped.retype.liveRWH (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64
   have hnF := KsOffA.node hK1 C.core0 C.n0 (by rw [debug_val]; omega)
   obtain ⟨-, -, hpf⟩ := ut_rangeA (capA_ut_b C.cap) (by
     have := hT.ut.reg slot C.src (by rw [C.cap]; exact physA_ut _ _ _ _); rwa [C.cap] at this)
-  refine WP.spec_mono (untyped.retype.lvRG hA C.heap C.os hT hNl1 hV1 hUZ1 a1 C.src C.cap nt us dest off win aligned
+  have hnx : nxA st s1 slot ∈ OS1 ∨ nxA st s1 slot = 0#u64 := (hM1.lnk C.os C.src).2.symm
+  refine WP.spec_mono (untyped.retype.lvRF hA C.heap C.os hT hNl1 hV1 hUZ1 a1 C.src C.cap nt us dest off win aligned
     false rfl C.hn C.hz hal hfi hA0 hAw hnA C.nc hnF C.hd C.dO C.dn C.dc hinj hcan C.hus
     (Z2 := fun s j => j ≤ win.val ∧ DbgV st H1 s1 nt aligned (zA nt.val us) s j ∧
       DbgX st H1 s1 nt aligned (zA nt.val us) s j ∧ (nt.val = 1 → WinT st s aligned (zA nt.val us) j) ∧ WinHi st s aligned nt us j)
@@ -919,8 +921,10 @@ theorem untyped.retype.liveRWH (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64
         (DbgV.start H1 s1 nt aligned (zA nt.val us)) w',
         DbgX.capw C hpf (Nat.zero_le _) (DbgX.start H1 s1 nt aligned (zA nt.val us)) w',
         (fun _ => WinT.zero s2 aligned (zA nt.val us)), fun _ _ h => (Nat.not_lt_zero _ h).elim⟩)) ?_
-  rintro r ⟨-, ⟨⟨G', -, -, -, hold, -, hnew⟩, nf, -, hsr⟩, hW, -, hD, hX, hWT, hHi⟩
-  refine ⟨⟨hW, hold, ⟨nf, hsr⟩, hnew, hD, fun _ hwk b hb h1 h2 => ?_⟩, hX, hWT, hHi⟩
+  rintro r ⟨-, ⟨⟨G', -, -, -, hold, -, hnew⟩, nf, -, hsr⟩, hF, -, hD, hX, hWT, hHi⟩
+  have hW : WritesIn st s1 r.2.1 (RFw st H1 Sg s1 (WKA nt) aligned (zA nt.val us) win.val) :=
+    hF.mono fun b hb => RFw'.toRFw C.src C.dO hnx hb
+  refine ⟨⟨hW, hold, ⟨nf, hsr⟩, hnew, hD, fun _ hwk b hb h1 h2 => ?_⟩, hX, hWT, hHi, hF⟩
   have hnf : (nwA st s1).val < p.val + fi1.val ∨ p.val + 2 ^ sb.val ≤ (nwA st s1).val :=
     hnF slot C.src p sb fi1 C.cap
   have hne : ¬ RFw st H1 Sg s1 (WKA nt) aligned (zA nt.val us) win.val b := fun hr => by
@@ -935,6 +939,17 @@ theorem untyped.retype.liveRWH (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64
       rcases g with g | g <;> omega
   rw [hW.mem_eq hb hne]
   exact hUZ1 slot C.src p sb fi1 C.cap b hb (by omega) (by omega)
+
+set_option maxHeartbeats 1000000 in
+/-- (gen 142) **`liveR` with the created `Tcb` window**: `liveRF` without the word-level frame. -/
+theorem untyped.retype.liveRWH (hA : P0.ArchTotal ar) {H1 : Heap} {OS1 : Set U64} {s1 : S}
+    {slot p sb fi1 aligned nt us dest off win : U64}
+    (C : CrtP st H1 Cs Sg OS1 s1 slot p sb fi1 false aligned nt us dest off win) (hb0 : 0 < aligned.val) (a1 : A) :
+    untyped.retype st ar s1 a1 slot false aligned nt us dest off win false ⦃ r =>
+      CrtE st H1 Sg OS1 s1 r.2.1 slot p sb false aligned nt us dest off win ∧
+      DbgX st H1 s1 nt aligned (zA nt.val us) r.2.1 win.val ∧
+      (nt.val = 1 → WinT st r.2.1 aligned (zA nt.val us) win.val) ∧ WinHi st r.2.1 aligned nt us win.val ⦄ :=
+  WP.spec_mono (untyped.retype.liveRF hA C hb0 a1) fun _ h => ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩
 
 set_option maxHeartbeats 1000000 in
 /-- The original RAM creation post is the projection of the shared HighVSpace-aware loop. -/
