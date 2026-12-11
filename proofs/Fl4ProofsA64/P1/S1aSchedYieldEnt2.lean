@@ -1,6 +1,7 @@
 import Fl4ProofsA64.P1.S1aSchedYieldEnt
 import Fl4ProofsA64.P1.S1aSchedChooseSw
 import Fl4ProofsA64.P1.S1aSchedActivate
+import Fl4ProofsA64.P1.S1aActUtFin2
 
 /-!
 P1 (aarch64, Wave 36 slot 5): **the root `Yield` that switches to another thread: `dispatch_syscall` and `finish`, as values** (`syscall.yield.switchV`, mainline step 8).
@@ -149,10 +150,36 @@ section sw
 variable {S : Type _} {st : machine.Store S} [L : LawfulStore st] {T Cs Ω Sg Ac : Set U64} {H : Heap} {A : Type _}
   {ar : machine.Arch A}
 
+/-- **`activate_thread` of a schedulable current thread that is either `Restart` (its `NEXT_IP` is loaded from `FAULT_IP`: `K = 528`) or already `Running` (the identity: `K = 512`)**:
+the same post-condition for both (the word `t + 512` becomes the word `t + K` of the entry state). -/
+theorem sched.activate_thread.either (s : S) (a : A) {t sc ts K : U64} {Q : U64 → U64 → List U64} {R : U64 → List U64}
+    (h : SchedQueuesInv st T Cs Ω H s Q R) (hcur : L.curW s = t) (hy : L.mem s (yieldA t) = 0#u64)
+    (hst : L.mem s (stA t) = ts) (hK : (ts = sched.TS_RESTART ∧ K = 528#u64) ∨ (ts = sched.TS_RUNNING ∧ K = 512#u64))
+    (hsc : L.mem s (scA t) = sc) (hsc0 : sc ≠ 0#u64)
+    (hrel : L.mem s (inqA t) &&& sched.Q_RELEASE = 0#u64) (hactive : L.mem s (maxA sc) ≠ 0#u64) (hΩ : maxA sc ∈ Ω)
+    (hres : L.actionW s = 0#u64) :
+    sched.activate_thread st ar s a ⦃ s' a' => a' = a ∧
+      L.mem s' (core.num.U64.wrapping_add t 512#u64) = L.mem s (core.num.U64.wrapping_add t K) ∧
+      SchedQueuesInv st T Cs Ω H s' Q R ∧ L.curW s' = t ∧ L.mem s' (stA t) = sched.TS_RUNNING ∧
+      WritesIn st s s' (fun b => b = core.num.U64.wrapping_add t 512#u64 ∨ b = stA t) ⦄ := by
+  rcases hK with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · refine WP.spec_mono (sched.activate_thread.restartV (ar := ar) s a h hcur hy hst hsc hsc0 hrel hactive hΩ hres) ?_
+    rintro s' a' ⟨ha, fe, finv, fcur, fst, fw⟩
+    refine ⟨ha, ?_, finv, fcur, fst, fw⟩
+    have hta := h.tcbs t (hcur ▸ h.curT)
+    rw [fe]; unfold activateWr
+    have hne : (stA t).val ≠ (core.num.U64.wrapping_add t 512#u64).val := by
+      rw [stA_eq, field_val hta (by simp), field_val hta (by simp)]; simp
+    rw [L.mem_wr_ne (by rw [stA_eq]; exact field_aligned hta (by simp) (by simp)) (field_aligned hta (by simp) (by simp)) hne,
+      L.mem_wr_same (field_aligned hta (by simp) (by simp))]
+  · subst hcur
+    rw [Fl4ProofsA64.P1.W7.R.ST.sched.activate_thread.id_running a hy hst]
+    exact (WP.spec_ok _).2 ⟨rfl, rfl, h, rfl, hst, WritesIn.refl _ _⟩
+
 set_option maxHeartbeats 16000000 in
-/-- **A `Yield` of the root thread that switches to another thread** (module docstring). -/
-theorem syscall.yield.switchV (hA : P0.ArchTotal ar) (x : S) (a : A) {Q : U64 → U64 → List U64} {R : U64 → List U64}
-    {zo zt : Nat} {osc tsc hi ti c m t : U64} (h : SchedQueuesInv st T Cs Ω H x Q R) (hB : BoundInv st T Ac x)
+/-- **`switchV` with the new thread `Restart` or `Running`** (`K` = 528 resp. 512 picks the word that becomes `t + 512`). -/
+theorem syscall.yield.switchG (hA : P0.ArchTotal ar) (x : S) (a : A) {Q : U64 → U64 → List U64} {R : U64 → List U64}
+    {zo zt : Nat} {osc tsc hi ti c m t ts K : U64} (h : SchedQueuesInv st T Cs Ω H x Q R) (hB : BoundInv st T Ac x)
     (hS : SgOK st Ω Sg x) (homega : ∀ y ∈ Ω, OutsideObjs st T Cs x y)
     (hosc : L.mem x (L.nodeA x layout.node.CUR_SC) = osc) (hq : SCq st x Ω osc zo) (hact : L.rmax x osc ≠ 0#u64)
     (hidle : L.mem x (L.nodeA x layout.node.IDLE_SC) ≠ osc) (hrr : L.rperiod x osc = 0#u64)
@@ -162,7 +189,8 @@ theorem syscall.yield.switchV (hA : P0.ArchTotal ar) (x : S) (a : A) {Q : U64 �
     (hact0 : L.actionW x = 0#u64) (hmin : sporadic.min_budget ar a = ok m)
     (hge : m.val ≤ (core.num.U64.wrapping_add (L.mem x (raA osc hi)) (L.mem x (raA osc ti))).val) (hba : osc ∈ Ac)
     (hready : (L.mem x (rtA osc hi)).val ≤ (L.curTime x).val)
-    (hQt : Q (L.cpu x) 255#u64 = [t]) (htst : L.mem x (stA t) = sched.TS_RESTART)
+    (hQt : Q (L.cpu x) 255#u64 = [t]) (htst : L.mem x (stA t) = ts)
+    (hK : (ts = sched.TS_RESTART ∧ K = 528#u64) ∨ (ts = sched.TS_RUNNING ∧ K = 512#u64))
     (htinq : L.mem x (inqA t) = sched.Q_QUEUED) (hty : L.mem x (yieldA t) = 0#u64) (htsc : L.mem x (scA t) = tsc)
     (htsc0 : tsc ≠ 0#u64) (hne : tsc ≠ osc) (hpt : L.mem x (prioA t) = 255#u64) (hat : L.mem x (affA t) = L.cpu x)
     (hrp : L.mem x (prioA (L.curW x)) = 255#u64) (hra : L.mem x (affA (L.curW x)) = L.cpu x)
@@ -176,7 +204,7 @@ theorem syscall.yield.switchV (hA : P0.ArchTotal ar) (x : S) (a : A) {Q : U64 �
         syscall.finish st ar s1 a1) ⦃ s' _ =>
       WritesIn st x s' (YieldW st x Q osc hi ti t) ∧
       L.curW s' = t ∧ L.mem s' (stA t) = sched.TS_RUNNING ∧
-      L.mem s' (core.num.U64.wrapping_add t 512#u64) = L.mem x (core.num.U64.wrapping_add t 528#u64) ∧
+      L.mem s' (core.num.U64.wrapping_add t 512#u64) = L.mem x (core.num.U64.wrapping_add t K) ∧
       SchedQueuesInv st T Cs Ω H s' (Function.update (QApp st x Q) (L.cpu x)
         (Function.update (QApp st x Q (L.cpu x)) 255#u64 [L.curW x])) R ∧
       L.mem s' (L.nodeA x layout.node.CUR_SC) = tsc ∧ L.mem s' (L.nodeA x layout.node.CONSUMED) = 0#u64 ∧
@@ -311,7 +339,7 @@ theorem syscall.yield.switchV (hA : P0.ArchTotal ar) (x : S) (a : A) {Q : U64 �
     show L.mem s2 (core.num.U64.wrapping_add t 3472#u64) = 0#u64
     rw [ky _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp), kpT t htT 3472#u64 (by simp)]
     exact hty
-  have hst2 : L.mem s2 (stA t) = sched.TS_RESTART := by
+  have hst2 : L.mem s2 (stA t) = ts := by
     rw [stA_eq, ky _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp),
       kpT t htT 3328#u64 (by simp), ← stA_eq]; exact htst
   have hsc2 : L.mem s2 (scA t) = tsc := by
@@ -319,10 +347,10 @@ theorem syscall.yield.switchV (hA : P0.ArchTotal ar) (x : S) (a : A) {Q : U64 �
       kpT t htT 3464#u64 (by simp), ← scA_eq]; exact htsc
   have hact2 : L.mem s2 (maxA tsc) ≠ 0#u64 := by
     rw [eΩ _ (htin.2 _ hmaxp.2 hmaxp.1), kpΩ _ (htin.2 _ hmaxp.2 hmaxp.1) (htY _ hmaxp.2 hmaxp.1)]; exact htact
-  have rs := sched.activate_thread.restartV (ar := ar) s2 a2 (sc := tsc) einv ec hty2 hst2 hsc2 htsc0
+  have rs := sched.activate_thread.either (ar := ar) s2 a2 (sc := tsc) einv ec hty2 hst2 hK hsc2 htsc0
     (by rw [eit]; simp) hact2 (htin.2 _ hmaxp.2 hmaxp.1) ea
   refine WP.spec_bind rs ?_
-  rintro ⟨s3, a3⟩ ⟨fa, fe, finv, fcur, fst, fw⟩
+  rintro ⟨s3, a3⟩ ⟨fa, f512, finv, fcur, fst, fw⟩
   step with sched.cur_thread.spec as ⟨ct, ct_post⟩
   have ect : ct = t := (show ct = L.curW s3 from ct_post).trans fcur
   rw [ect, vcpu.check.running' s3 a3 t fst]
@@ -362,14 +390,12 @@ theorem syscall.yield.switchV (hA : P0.ArchTotal ar) (x : S) (a : A) {Q : U64 �
     · exact n (Or.inr (Or.inl hb))
   refine (WP.spec_ok _).2 ⟨?_, fcur, fst, ?_, by rw [c1] at finv; exact finv, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact (hw1.trans (ew.mono fun b hb => ChooseSwitchW.ofKsb k1 c1 hb)).trans fw
-  · rw [fe]; unfold activateWr
-    have hne : (stA t).val ≠ (core.num.U64.wrapping_add t 512#u64).val := by
-      rw [stA_eq, field_val hta (by simp), field_val hta (by simp)]; simp
-    rw [L.mem_wr_ne (by rw [stA_eq]; exact field_aligned hta (by simp) (by simp)) (field_aligned hta (by simp) (by simp)) hne,
-      L.mem_wr_same (field_aligned hta (by simp) (by simp))]
-    rw [show L.mem s2 (core.num.U64.wrapping_add t 528#u64) = L.mem s1 (core.num.U64.wrapping_add t 528#u64) from
-      ky _ (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)]
-    exact kpT t htT 528#u64 (by simp)
+  · have hK' : K.val ≠ 3480 ∧ K.val ≠ 3488 ∧ K.val ≠ 3496 ∧ K.val ≠ 3504 ∧ K.val ≠ 3592 ∧ K.val < 4096 ∧ K.val % 8 = 0 := by
+      rcases hK with ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> simp
+    rw [f512, ky K hK'.2.2.2.2.2.1 hK'.2.2.2.2.2.2 hK'.1 hK'.2.1 hK'.2.2.1 hK'.2.2.2.1 hK'.2.2.2.2.1]
+    rcases hK with ⟨-, rfl⟩ | ⟨-, rfl⟩
+    · exact kpT t htT 528#u64 (by simp)
+    · exact kpT2 512#u64 (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
   · rw [nd layout.node.CUR_SC (by simp [layout.node.CUR_SC]) (by simp [layout.node.CUR_SC])]; exact ecs
   · rw [nd layout.node.CONSUMED (by simp [layout.node.CONSUMED]) (by simp [layout.node.CONSUMED])]; exact eco
   · unfold LawfulStore.actionW; rw [s3c, nodeAt_of_ksb s3k, k23 _ (by simp [layout.node.SCHED_ACTION]) (by simp [layout.node.SCHED_ACTION])]
@@ -404,6 +430,50 @@ theorem syscall.yield.switchV (hA : P0.ArchTotal ar) (x : S) (a : A) {Q : U64 �
       keepN _ (by simp [layout.node.RELEASE_HEAD]) (by simp [layout.node.RELEASE_HEAD]) (by simp [layout.node.RELEASE_HEAD, ChooseSwitchOff]),
       n1']
     rw [kpN _ (by simp [layout.node.RELEASE_HEAD])]; exact hrh
+
+set_option maxHeartbeats 16000000 in
+/-- **A `Yield` of the root thread that switches to another thread** (module docstring). -/
+theorem syscall.yield.switchV (hA : P0.ArchTotal ar) (x : S) (a : A) {Q : U64 → U64 → List U64} {R : U64 → List U64}
+    {zo zt : Nat} {osc tsc hi ti c m t : U64} (h : SchedQueuesInv st T Cs Ω H x Q R) (hB : BoundInv st T Ac x)
+    (hS : SgOK st Ω Sg x) (homega : ∀ y ∈ Ω, OutsideObjs st T Cs x y)
+    (hosc : L.mem x (L.nodeA x layout.node.CUR_SC) = osc) (hq : SCq st x Ω osc zo) (hact : L.rmax x osc ≠ 0#u64)
+    (hidle : L.mem x (L.nodeA x layout.node.IDLE_SC) ≠ osc) (hrr : L.rperiod x osc = 0#u64)
+    (hhi : L.rhead x osc = hi) (hti : L.rtail x osc = ti) (hdist : hi ≠ ti)
+    (hc : L.mem x (L.nodeA x layout.node.CONSUMED) = c) (hsc : L.mem x (scA (L.curW x)) = osc) (hosc0 : osc ≠ 0#u64)
+    (hrinq0 : L.mem x (inqA (L.curW x)) = 0#u64) (hrun : Runnable (L.mem x (stA (L.curW x))))
+    (hact0 : L.actionW x = 0#u64) (hmin : sporadic.min_budget ar a = ok m)
+    (hge : m.val ≤ (core.num.U64.wrapping_add (L.mem x (raA osc hi)) (L.mem x (raA osc ti))).val) (hba : osc ∈ Ac)
+    (hready : (L.mem x (rtA osc hi)).val ≤ (L.curTime x).val)
+    (hQt : Q (L.cpu x) 255#u64 = [t]) (htst : L.mem x (stA t) = sched.TS_RESTART)
+    (htinq : L.mem x (inqA t) = sched.Q_QUEUED) (hty : L.mem x (yieldA t) = 0#u64) (htsc : L.mem x (scA t) = tsc)
+    (htsc0 : tsc ≠ 0#u64) (hne : tsc ≠ osc) (hpt : L.mem x (prioA t) = 255#u64) (hat : L.mem x (affA t) = L.cpu x)
+    (hrp : L.mem x (prioA (L.curW x)) = 255#u64) (hra : L.mem x (affA (L.curW x)) = L.cpu x)
+    (htin : SCin st x Ω tsc zt) (htr : L.rperiod x tsc = 0#u64) (htact : L.rmax x tsc ≠ 0#u64)
+    (htY : ∀ w, Aligned w → InSC tsc zt w → ¬ YChgW st x osc hi ti w)
+    (htm : L.mem x (L.nodeAt x (L.cpu x) layout.node.TIMER_MIN) = 0#u64)
+    (hrh : L.mem x (L.nodeAt x (L.cpu x) layout.node.RELEASE_HEAD) = 0#u64)
+    (hdt : L.mem x (core.num.U64.wrapping_add (L.ksb x) layout.ks.DOMAIN_TIME) ≠ 0#u64)
+    (hdtY : ¬ YChgW st x osc hi ti (core.num.U64.wrapping_add (L.ksb x) layout.ks.DOMAIN_TIME)) :
+    (do let (s1, a1) ← syscall.dispatch_syscall st ar x a fl4_abi.syscall.SysYield
+        syscall.finish st ar s1 a1) ⦃ s' _ =>
+      WritesIn st x s' (YieldW st x Q osc hi ti t) ∧
+      L.curW s' = t ∧ L.mem s' (stA t) = sched.TS_RUNNING ∧
+      L.mem s' (core.num.U64.wrapping_add t 512#u64) = L.mem x (core.num.U64.wrapping_add t 528#u64) ∧
+      SchedQueuesInv st T Cs Ω H s' (Function.update (QApp st x Q) (L.cpu x)
+        (Function.update (QApp st x Q (L.cpu x)) 255#u64 [L.curW x])) R ∧
+      L.mem s' (L.nodeA x layout.node.CUR_SC) = tsc ∧ L.mem s' (L.nodeA x layout.node.CONSUMED) = 0#u64 ∧
+      L.actionW s' = 0#u64 ∧ L.mem s' (L.nodeA x layout.node.REPROGRAM) = 0#u64 ∧
+      L.mem s' (inqA t) = 0#u64 ∧ L.mem s' (inqA (L.curW x)) = sched.Q_QUEUED ∧
+      L.mem s' (core.num.U64.wrapping_add osc layout.sc.CONSUMED) =
+        core.num.U64.wrapping_add (L.mem x (core.num.U64.wrapping_add osc layout.sc.CONSUMED)) c ∧
+      L.mem s' (raA osc hi) = core.num.U64.wrapping_add (L.mem x (raA osc hi)) (L.mem x (raA osc ti)) ∧
+      L.mem s' (raA osc ti) = 0#u64 ∧ L.idleW s' = L.idleW x ∧
+      L.ksb s' = L.ksb x ∧ L.cpu s' = L.cpu x ∧
+      (∀ K : U64, K.val < 4096 → K.val % 8 = 0 → K.val ≠ 512 → K.val ≠ 3328 → K.val ≠ 3480 → K.val ≠ 3488 →
+        K.val ≠ 3496 → K.val ≠ 3504 → K.val ≠ 3592 →
+        L.mem s' (core.num.U64.wrapping_add t K) = L.mem x (core.num.U64.wrapping_add t 528#u64)) ∧
+      L.mem s' (L.nodeA x layout.node.TIMER_MIN) = 0#u64 ∧ L.mem s' (L.nodeA x layout.node.RELEASE_HEAD) = 0#u64 ⦄ := by
+  exact syscall.yield.switchG (ts := sched.TS_RESTART) (K := 528#u64) hA x a h hB hS homega hosc hq hact hidle hrr hhi hti hdist hc hsc hosc0 hrinq0 hrun hact0 hmin hge hba hready hQt htst (Or.inl ⟨rfl, rfl⟩) htinq hty htsc htsc0 hne hpt hat hrp hra htin htr htact htY htm hrh hdt hdtY
 
 end sw
 
