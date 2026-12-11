@@ -80,7 +80,9 @@ theorem syscall.dispatch_syscall.sendWake {x s2 : S} (a : A) {e r t osc c cptr b
       L.mem s3 (stA r) = sched.TS_RUNNING ∧ L.mem s3 (L.nodeAt s2 (L.cpu s2) layout.node.SCHED_ACTION) = r ∧
       L.mem s3 (epHeadA e) = 0#u64 ∧ L.mem s3 (epTSA e) = 0#u64 ∧
       L.mem s3 (nextA .Ep r) = 0#u64 ∧ L.mem s3 (prevA .Ep r) = 0#u64 ∧
-      L.mem s3 (stA t) = sched.TS_RESTART ∧ WritesIn st s2 s3 (SendIpcW st s2 e r) := by
+      L.mem s3 (stA t) = sched.TS_RESTART ∧ WritesIn st s2 s3 (SendIpcW st s2 e r) ∧
+      syscall.decode_invocation st ar x a lb n slot (.Endpoint e bd true rv cg cgr) true false false false 0#u64
+        ipc.NO_EXTRA_CAPS = ok (.Ok (), s3, a) := by
   have hta := hP t htT
   have hra := hP r hrT
   have aSt : Aligned (stA t) := by rw [stA_eq]; exact field_aligned hta (by simp) (by simp)
@@ -138,7 +140,14 @@ theorem syscall.dispatch_syscall.sendWake {x s2 : S} (a : A) {e r t osc c cptr b
     rw [wr3.mem_eq aSt stOff, hs2, wr_on aSt]
   have k3 : L.ksb s3 = L.ksb s2 := wr3.1
   have c3 : L.cpu s3 = L.cpu s2 := wr3.2.1
-  refine ⟨s3, ?_, regs, mi, bdg, str, act3, eh, et, nx, pv, st3, wr3⟩
+  have di : syscall.decode_invocation st ar x a lb n slot (.Endpoint e bd true rv cg cgr) true false false false 0#u64
+      ipc.NO_EXTRA_CAPS = ok (.Ok (), s3, a) := by
+    unfold syscall.decode_invocation
+    rw [ct, bind_ok]
+    simp only [↓reduceIte, set1, bind_ok]
+    rw [esend]
+    simp only [bind_ok, uncurry_apply_pair]
+  refine ⟨s3, ?_, regs, mi, bdg, str, act3, eh, et, nx, pv, st3, wr3, di⟩
   -- the write back to `Running`
   have actS3 : L.actionW s3 = r := by
     unfold LawfulStore.actionW; rw [c3, nodeAt_of_ksb k3]; exact act3
@@ -192,13 +201,6 @@ theorem syscall.dispatch_syscall.sendWake {x s2 : S} (a : A) {e r t osc c cptr b
     unfold sched.set_thread_state sched.schedule_tcb
     rw [eq_of_spec_fd (WP.spec_mono (obj.Tcb.set_state.spec s3 t _) fun _ h => h), bind_ok, cur_thread_ok, bind_ok, cur3]
     simp only [eqt, eac, r0, bind_ok, ↓reduceIte]
-  have di : syscall.decode_invocation st ar x a lb n slot (.Endpoint e bd true rv cg cgr) true false false false 0#u64
-      ipc.NO_EXTRA_CAPS = ok (.Ok (), s3, a) := by
-    unfold syscall.decode_invocation
-    rw [ct, bind_ok]
-    simp only [↓reduceIte, set1, bind_ok]
-    rw [esend]
-    simp only [bind_ok, uncurry_apply_pair]
   have hex : ipc.lookup_extra_caps st x t 0#u64 { label := lb, caps_unwrapped := 0#u64, extra_caps := 0#u64, length := n } =
       ok (.Ok ipc.NO_EXTRA_CAPS) := Fl4ProofsA64.P2.PathObl.ipc.lookup_extra_caps.zero st x t _ rfl
   have hl4 : ¬ n > msg.N_MSG_REGISTERS := by
