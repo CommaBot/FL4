@@ -91,7 +91,7 @@ theorem rc_wr_step {Kt : Set U64} {Re KLv : U64 → Nat} {n0 : U64} {ia ie : Nat
       bL.mem y (wa t 528#u64) = bL.mem x (wa r 288#u64) ∧ bL.mem y (wa t 512#u64) = bL.mem x (wa r 288#u64) ∧
       bL.mem y (wa t 504#u64) = bL.mem x (wa r 296#u64) ∧
       bL.mem y (bL.nodeAt x (bL.cpu x) layout.node.CONSUMED) = bL.mem x (bL.nodeAt x (bL.cpu x) layout.node.CONSUMED) ∧
-      WritesIn bst x y (WrResW bst x r t) := by
+      WritesIn bst x y (WrResW bst x r t) ∧ bL.mem y (faultA t) = 0#u64 := by
   obtain ⟨info, hmi, hlbl, hlen, hec⟩ := msg_info_wr (st := bst) x r hX1
   have W := rc_writeRegsResume (flags := 1#u64) ctx hx clk hhi hamt hcle h hq hcap hmi hlbl hlen hec hX2 wr_flags_bit hX3
     hcptr hcn hslot hc hrsc0 hractive hrΩ hpr har ht tne hvcpu hst hinq hsc hsc0 hbound hactive hnsp hΩ haff hpt hdom hthi

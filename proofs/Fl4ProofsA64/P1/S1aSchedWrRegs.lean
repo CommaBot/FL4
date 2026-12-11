@@ -82,7 +82,8 @@ theorem tcb.decode_write_registers.resumeG (s : S) (a : A) (c : tcb.Ctx) {r t sc
         L.mem (L.wr sL (core.num.U64.wrapping_add t 512#u64) (L.mem sL (core.num.U64.wrapping_add t 528#u64)))
           (core.num.U64.wrapping_add t K)) ∧
       WritesIn st s s' (fun b => b = stA r ∨ P b ∨ b = core.num.U64.wrapping_add t 512#u64 ∨ b = faultA t ∨ b = stA t ∨
-        b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) ⦄ := by
+        b = L.nodeAt s (L.cpu s) layout.node.SCHED_ACTION) ∧
+      L.mem s' (faultA t) = 0#u64 ⦄ := by
   have hrT : r ∈ T := hcur ▸ h.curT
   have hta := h.tcbs t ht
   have hra := h.tcbs r hrT
@@ -194,7 +195,26 @@ theorem tcb.decode_write_registers.resumeG (s : S) (a : A) (c : tcb.Ctx) {r t sc
       dom2 (by rw [w2.2.1]; exact (kt _ (by simp) (by simp) (by simp)).trans haff)
       ((node _ (by rw [act_val]; omega) (by rw [act_val])).2.trans hres))
   simp only [WP.uncurry'_pair] at hp
-  obtain ⟨ea, -, h3, W3, act3, st3⟩ := hp
+  obtain ⟨ea, esq, h3, W3, act3, st3⟩ := hp
+  have ft3 : L.mem s3 (faultA t) = 0#u64 := by
+    have aft : Aligned (faultA t) := field_aligned hta (K := 3376#u64) (by simp) (by simp)
+    have ast : Aligned (stA t) := by rw [stA_eq]; exact field_aligned hta (by simp) (by simp)
+    have hN2' := h2.nodes _ h2.cur
+    have o16 : layout.node.SCHED_ACTION.val < 4288 := by rw [act_val]; omega
+    have an' : Aligned (L.nodeAt s2 (L.cpu s2) layout.node.SCHED_ACTION) := nodeAt_aligned hN2' o16 (by rw [act_val])
+    have W1 : WritesIn st (resumeWr st s2 t) s3 (· = L.nodeAt s2 (L.cpu s2) layout.node.SCHED_ACTION) := by
+      rw [esq]; exact writesIn_wr an'
+    have n1 : faultA t ≠ L.nodeAt s2 (L.cpu s2) layout.node.SCHED_ACTION := fun e =>
+      node_ne_field hN2' o16 ht hta (K := 3376#u64) (by simp) (e.symm.trans (show faultA t = core.num.U64.wrapping_add t 3376#u64 from rfl))
+    have W2 : WritesIn st (L.wr s2 (faultA t) fl4_abi.consts.fault.NullFault) (resumeWr st s2 t) (· = stA t) := by
+      unfold resumeWr; exact writesIn_wr ast
+    have n2 : faultA t ≠ stA t := fun e => by
+      have ev := congrArg UScalar.val e
+      rw [show faultA t = core.num.U64.wrapping_add t 3376#u64 from rfl, stA_eq, field_val hta (by simp),
+        field_val hta (by simp)] at ev
+      simp at ev
+    rw [W1.mem_eq aft n1, W2.mem_eq aft n2, L.mem_wr_same aft]
+    simp [fl4_abi.consts.fault.NullFault]
   have hN2 := h2.nodes _ h2.cur
   have cur3 : L.curW s3 = r := by
     refine Eq.trans ?_ cur2
@@ -265,7 +285,7 @@ theorem tcb.decode_write_registers.resumeG (s : S) (a : A) (c : tcb.Ctx) {r t sc
   simp only [i0, cur_thread_ok, eqc, erc, lift, bit, ewr, bind_ok, bind_tc_ok, Aeneas.Std.uncurry_apply_pair,
     Bool.false_eq_true, ↓reduceIte]
   simp only [WP.spec_ok, WP.uncurry'_pair]
-  refine ⟨trivial, ea, h3, cur3, act3, st3, sr3, regs3, ?_⟩
+  refine ⟨trivial, ea, h3, cur3, act3, st3, sr3, regs3, ?_, ft3⟩
   refine (wP.trans W3).mono fun b hb => ?_
   rcases hb with ((hb | hb) | hb) | (hb | hb | hb)
   · exact Or.inl hb
@@ -320,7 +340,7 @@ theorem tcb.decode_write_registers.resumeV (s : S) (a : A) (c : tcb.Ctx) {r t sc
     hst hinq hsc hsc0 hbound hactive hnsp hΩ hready hsuff hdom haff hres) fun p hp => ?_
   obtain ⟨x, s', a'⟩ := p
   simp only [WP.uncurry'_pair] at hp ⊢
-  obtain ⟨e1, e2, e3, e4, e5, e6, e7, -, w⟩ := hp
+  obtain ⟨e1, e2, e3, e4, e5, e6, e7, -, w, -⟩ := hp
   refine ⟨e1, e2, e3, e4, e5, e6, e7, w.mono fun b hb => ?_⟩
   rcases hb with hb | hb | hb
   · exact Or.inl hb
