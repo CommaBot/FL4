@@ -53,7 +53,8 @@ theorem MainOld.usr {H : Heap} {T : Set U64} {p : MainP} {y : BS} {bl rl : List 
     have R : (∃ q ∈ bl, q.1 = b) ∨ (p.r.val ≤ b.val ∧ b.val < p.r.val + 4096) := by
       rcases hu with h | ⟨q, hq, e⟩ | e
       · exact Or.inl h
-      · have := Endp.regA_val hT (i := q.1) (hr q hq)
+      · have hq37 := hr q hq
+        have := Endp.regA_val hT (i := q.1) hq37
         have := congrArg UScalar.val e
         exact Or.inr ⟨by omega, by omega⟩
       · have h34 : layout.reg.FAULT_IP.val = 34 := by simp [layout.reg.FAULT_IP]
